@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwoChain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.LookupRun
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
@@ -82,31 +83,14 @@ section Honest
 
 variable {k : ℕ} {State : Type} [Fintype State] (eS : State ↪ ℕ) (M : MultiTapeTM k Bool State)
 
-/-- An input symbol of a word of bits is encoded within two bits. -/
-lemma length_eSym_inputSymbol_le (y : List Bool) (q : ℕ) :
-    (eSym (inputSymbol (y.map eBit) q)).length ≤ 2 := by
-  unfold inputSymbol
-  split_ifs
-  · simp
-  · rcases h : ((y.map eBit).drop (q - 1)).head? with _ | o
-    · simp
-    · obtain ⟨b, -, rfl⟩ : ∃ b ∈ y, eBit b = o := by
-        have := List.mem_of_mem_head? h
-        exact List.mem_map.mp (List.mem_of_mem_drop this)
-      cases b <;> simp only [encSilentOption_some, List.length_cons, encUnary_apply,
-        List.length_replicate] <;> decide
-
 /-- **Honest configurations.** Along the simulation of the description of a machine within the
-space `s`, the configuration is encoded within `O(s + log n)` bits, the emitted symbols (at most
-one, while the machine computes a single bit) within `2 D + 1` bits for a description of length
-`D`, and the input head stays on the input. -/
+space `s`, the configuration is encoded within `O(s + log n)` bits, at most one symbol is
+emitted while the machine computes a single bit, and the input head stays on the input. -/
 lemma honest_bounds {y : List Bool} {b : Bool} {T s : ℕ}
     (hM : M.ComputesInTimeAndSpace y [b] T s) (j : ℕ) :
     (eCfg ((stepOut (desc eS eBit M) (y.map eBit))^[j] (init (desc eS eBit M), [])).1).length ≤
         (12 * descLen (desc eS eBit M) + 40) * (s + (encNat y.length).length + 2) ∧
-      (encList encUnary
-          ((stepOut (desc eS eBit M) (y.map eBit))^[j] (init (desc eS eBit M), [])).2).length ≤
-        2 * descLen (desc eS eBit M) + 1 ∧
+      ((stepOut (desc eS eBit M) (y.map eBit))^[j] (init (desc eS eBit M), [])).2.length ≤ 1 ∧
       ((stepOut (desc eS eBit M) (y.map eBit))^[j] (init (desc eS eBit M), [])).1.inputPos ≤
         y.length + 1 := by
   set d := desc eS eBit M
@@ -122,30 +106,25 @@ lemma honest_bounds {y : List Bool} {b : Bool} {T s : ℕ}
     simp only [List.length_map] at hc
     change (eCfg (run d (y.map eBit) j)).length ≤ _
     nlinarith
-  · have hlen : ((stepOut d (y.map eBit))^[j] (init d, [])).2.length ≤ 1 := by
-      rw [hout, List.length_map]
-      simpa using (hM.output_runFrom_prefix j).length_le
-    have h := length_encList_le encUnary ((stepOut d (y.map eBit))^[j] (init d, [])).2
-      (b := descLen d) fun o ho => by
-        simpa only [encUnary_apply, List.length_replicate] using
-          (inv_iterate d (y.map eBit) j).2.2 o ho
-    have := Nat.mul_le_mul_right (2 * descLen d + 1) hlen
-    omega
+  · rw [hout, List.length_map]
+    simpa using (hM.output_runFrom_prefix j).length_le
   · simpa using (inv_iterate d (y.map eBit) j).1.inputPos
 
-/-- The time of a step without the input, in the length of the description, of the configuration
-and of the position of the input head, for any bound `K` on the number of work tapes and table
-entries. -/
-lemma wTime_le_of_tapes_add_table_le (d : Desc) (c : SCfg) (o : Option ℕ)
-    (ho : (eSym o).length ≤ 2) {K : ℕ} (hK : c.workTapes.length + d.table.length + 1 ≤ K) :
-    wTime ((d, c), o) ≤ K * (descLen d + 1) * (4 * descLen d + 2 * (eCfg c).length + 12) +
-      ((encNat c.inputPos).length + 1) ^ 2 := by
-  have hl : (eWCtx ((d, c), o)).length + 1 ≤ 4 * descLen d + 2 * (eCfg c).length + 12 := by
-    enc_len [eWCtx, descLen]
-  unfold wTime
-  simp only [WCtx.cfg, WCtx.desc]
-  have h₂ := Nat.mul_le_mul (Nat.mul_le_mul hK (le_refl ((eDesc d).length + 1))) hl
-  exact Nat.add_le_add_right h₂ _
+/-- Along the same simulation, the emitted symbols are encoded within `2 D + 1` bits for a
+description of length `D`. -/
+lemma length_encList_output_stepOut_le {y : List Bool} {b : Bool} {T s : ℕ}
+    (hM : M.ComputesInTimeAndSpace y [b] T s) (j : ℕ) :
+    (encList encUnary
+        ((stepOut (desc eS eBit M) (y.map eBit))^[j] (init (desc eS eBit M), [])).2).length ≤
+      2 * descLen (desc eS eBit M) + 1 := by
+  obtain ⟨-, hlen, -⟩ := honest_bounds eS M hM j
+  have h := length_encList_le encUnary
+    ((stepOut (desc eS eBit M) (y.map eBit))^[j] (init (desc eS eBit M), [])).2
+    (b := descLen (desc eS eBit M)) fun o ho => by
+      simpa only [encUnary_apply, List.length_replicate] using
+        (inv_iterate (desc eS eBit M) (y.map eBit) j).2.2 o ho
+  have := Nat.mul_le_mul_right (2 * descLen (desc eS eBit M) + 1) hlen
+  omega
 
 /-- The constant of the cost of honest steps, for a description of length `D`. -/
 private def honestK (D : ℕ) : ℕ :=
@@ -171,7 +150,8 @@ private lemma honest_cost {π : Type} {encP : π ↪ List Bool} {look : π × �
   have hlook' : ∀ q ≤ (y.map eBit).length + 1, look (p, q) = inputSymbol (y.map eBit) q := by
     simpa only [List.length_map] using hlook
   rw [lookStep_iterate_eq_stepOut (desc eS eBit M) look (x := y.map eBit) hlook' j]
-  obtain ⟨hc, hlist, hpos⟩ := honest_bounds eS M hM j
+  obtain ⟨hc, -, hpos⟩ := honest_bounds eS M hM j
+  have hlist := length_encList_output_stepOut_le eS M hM j
   have hinv := inv_iterate (desc eS eBit M) (y.map eBit) j
   set d := desc eS eBit M
   set c := (stepOut d (y.map eBit))^[j] (init d, [])

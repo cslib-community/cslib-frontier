@@ -15,12 +15,16 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Preprocess
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Tactic.PolyTime
@@ -30,7 +34,7 @@ import CslibFrontier.Tactic.EncLen
 # Time–space simulations in nondeterministic time, up to the golden ratio
 
 Suppose nondeterministic linear time is in deterministic time `O(n ^ (p / q))`, with `p / q` below
-the golden ratio. Then there are positive `x` and `y` with `y / x < q / p` such that every problem
+the golden ratio. Then there are positive `x` and `y` with `y p < x q` such that every problem
 decided in time `(n + 1) ^ (N x)` and space `(n + 1) ^ N` is in nondeterministic time
 `(n + 1) ^ (N y)`, for every `N > 0`
 (`Cslib.Complexity.exists_TISP_succ_pow_subset_NTIME_succ_pow`). With a fast machine for a problem
@@ -51,7 +55,7 @@ puts the problem in `Σ₂TIME((n + 1) ^ (N N₁ y))`
 `c y / (x + y)` with `c = p / q`, which is below `y / x` by a fixed amount as long as
 `y / x ≥ 1 / c` and `c ^ 2 < c + 1`.
 
-This is the induction of Fortnow and van Melkebeek, as in [van Melkebeek, Lemma 4.1]
+This adapts the induction of Fortnow and van Melkebeek, as in [van Melkebeek, Lemma 4.1]
 [VanMelkebeek2007]: the exponents `α` of its recurrence `α' = c α / (1 + α)` are the ratios `y / x`
 here. The survey states it for machines with random access, subpolynomial space and the weaker
 hypothesis that nondeterministic linear time is in co-nondeterministic time `n ^ c`; here the
@@ -75,44 +79,63 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
 
 /-! ### Steps of the simulation of a machine on a word, within a bound on the configuration -/
 
-/-- A parameter of the simulation: the input of the simulated machine, and a bound in unary on the
-length of its configurations. -/
-private abbrev eParam : List Bool × ℕ ↪ List Bool := encProd encBits encUnary
+/-- A parameter of the guarded simulation: what it simulates on, and how far it may grow. -/
+private structure SimParam where
+  /-- The input of the simulated machine. -/
+  word : List Bool
+  /-- A bound on the length of the encoded states, which also fixes the length of a block. -/
+  bound : ℕ
+
+private instance : Inhabited SimParam := ⟨⟨[], 0⟩⟩
+
+/-- The code of a parameter: the framed pair of the word and the bound in unary. -/
+private enc_structure eParam : SimParam where
+  word : encBits, bound : encUnary
+
+private lemma length_eParam (p : SimParam) :
+    (eParam p).length = 2 * p.word.length + 1 + p.bound := by
+  rw [eParam_apply]
+  enc_len
 
 /-- A state of the simulation: a configuration of the universal machine and its output. -/
 private abbrev eState : SCfg × List ℕ ↪ List Bool := encProd eCfg (encList encUnary)
 
-/-- A claim that a bit is wrong: a parameter, a state, a position and the claimed bit. -/
-private abbrev eClaim :
-    (List Bool × ℕ) × ((SCfg × List ℕ) × (ℕ × List Bool)) ↪ List Bool :=
-  encProd eParam (encProd eState (encProd encUnary encBits))
-
 /-- The input of the simulated machine, read from the word of the parameter. -/
-private def wordLook (q : (List Bool × ℕ) × ℕ) : Option ℕ :=
-  inputSymbol (q.1.1.map eBit) q.2
+private def wordLook (q : SimParam × ℕ) : Option ℕ :=
+  inputSymbol (q.1.word.map eBit) q.2
 
-private theorem wordLook_polyTime : ComputableInPolyTime wordLook (encProd eParam encNat) eSym := by
-  have hw : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => q.1.1) (encProd eParam encNat)
-      encBits := by polytime
-  have hq : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => q.2) (encProd eParam encNat)
-      encNat := by polytime
-  have hread := ComputableInPolyTime.listGetElem?_binary_with
-    (ComputableInPolyTime.bitsToList.comp hw) (ComputableInPolyTime.binary_sub' hq (.const 1))
-  have hmap : ComputableInPolyTime (Option.map eBit) (encSilentOption encBool) eSym :=
-    ComputableInPolyTime.of_finite _
-  have hzero : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => decide (q.2 = 0))
-      (encProd eParam encNat) encBool := by fun_prop
-  refine (hzero.ite (.const none) (hmap.comp hread)).of_enc_eq fun q => ?_
-  simp only [wordLook, inputSymbol, Function.comp_apply, List.head?_drop, List.getElem?_map]
-  split_ifs <;> simp_all
+/-- The lookup is computable within a polynomial of some degree in the length of its argument. -/
+private theorem exists_wordLook_inO : ∃ dL : ℕ,
+    ComputableInO wordLook (encProd eParam encNat) eSym
+      (fun q => ((encProd eParam encNat q).length + 1) ^ dL)
+      fun q => ((encProd eParam encNat q).length + 1) ^ dL := by
+  have hg : ComputableInPolyTime (fun q : SimParam × ℕ => (q.1.word.map eBit, q.2))
+      (encProd eParam encNat) (encProd (encList encUnary) encNat) := by polytime
+  have hT (q : List ℕ × ℕ) :
+      ((encList encUnary q.1).length + 1) * ((encNat q.2).length + 1) ^ 2 ≤
+        2 ^ 0 * ((encProd (encList encUnary) encNat q).length + 1) ^ 3 := by
+    rw [pow_zero, Nat.one_mul, pow_succ' _ 2, length_encProd]
+    exact Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by omega) 2)
+  have hS (q : List ℕ × ℕ) : (encProd (encList encUnary) encNat q).length ≤
+      ((encProd (encList encUnary) encNat q).length + 1) ^ 1 := by
+    rw [pow_one]
+    exact Nat.le_succ _
+  obtain ⟨e, b, h⟩ := inputSymbol_stream_inO.comp_polyTime (E := fun _ => 0) hg
+    (fun q => hT _) fun q => hS _
+  refine ⟨e + b, (h.of_enc_eq (g := wordLook) (encC := eSym) fun _ => rfl).mono 1
+    (fun q => ?_) fun q => ?_⟩
+  · rw [pow_zero, Nat.one_mul, Nat.one_mul]
+    exact (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right e b)).trans (Nat.le_succ _)
+  · rw [Nat.one_mul]
+    exact (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_left b e)).trans (Nat.le_succ _)
 
 /-- One step of the simulation of the description `d` on the word of the parameter `p`, taken only
-if the new state is encoded within `p.2` bits. -/
-private def guardStep (d : Desc) (p : List Bool × ℕ) (s : SCfg × List ℕ) : SCfg × List ℕ :=
-  if (eState (lookStep d wordLook p s)).length ≤ p.2 then lookStep d wordLook p s else s
+if the new state is encoded within `p.bound` bits. -/
+private def guardStep (d : Desc) (p : SimParam) (s : SCfg × List ℕ) : SCfg × List ℕ :=
+  if (eState (lookStep d wordLook p s)).length ≤ p.bound then lookStep d wordLook p s else s
 
-private lemma length_iterate_guardStep_le (d : Desc) (p : List Bool × ℕ) (s : SCfg × List ℕ)
-    (k : ℕ) : (eState ((guardStep d p)^[k] s)).length ≤ max (eState s).length p.2 := by
+private lemma length_iterate_guardStep_le (d : Desc) (p : SimParam) (s : SCfg × List ℕ)
+    (k : ℕ) : (eState ((guardStep d p)^[k] s)).length ≤ max (eState s).length p.bound := by
   induction k with
   | zero => exact le_max_left _ _
   | succ k ih =>
@@ -123,8 +146,8 @@ private lemma length_iterate_guardStep_le (d : Desc) (p : List Bool × ℕ) (s :
     · exact h.trans (le_max_right _ _)
     · exact ih
 
-private lemma iterate_guardStep_eq {d : Desc} {p : List Bool × ℕ} {s : SCfg × List ℕ}
-    (h : ∀ j, (eState ((lookStep d wordLook p)^[j] s)).length ≤ p.2) (k : ℕ) :
+private lemma iterate_guardStep_eq {d : Desc} {p : SimParam} {s : SCfg × List ℕ}
+    (h : ∀ j, (eState ((lookStep d wordLook p)^[j] s)).length ≤ p.bound) (k : ℕ) :
     (guardStep d p)^[k] s = (lookStep d wordLook p)^[k] s := by
   induction k with
   | zero => rfl
@@ -136,12 +159,12 @@ private lemma iterate_guardStep_eq {d : Desc} {p : List Bool × ℕ} {s : SCfg �
 /-- The cost of a step with the oracle `wordLook` of degree `dL`, and the length of its result,
 within a power of the length of the arguments. -/
 private lemma lookStep_cost_le (d : Desc) (dL c : ℕ)
-    (hc : ∀ x : (List Bool × ℕ) × (SCfg × List ℕ),
+    (hc : ∀ x : SimParam × (SCfg × List ℕ),
       (eState (lookStep d wordLook x.1 x.2)).length ≤
         c * ((encProd eParam eState x).length + lookStepTime d wordLook
           (fun q => ((encProd eParam encNat q).length + 1) ^ dL)
           (fun q => ((encProd eParam encNat q).length + 1) ^ dL) x + 1))
-    (x : (List Bool × ℕ) × (SCfg × List ℕ)) :
+    (x : SimParam × (SCfg × List ℕ)) :
     lookStepTime d wordLook (fun q => ((encProd eParam encNat q).length + 1) ^ dL)
         (fun q => ((encProd eParam encNat q).length + 1) ^ dL) x ≤
       (2 ^ (dL + 1) + (d.table.length + 1) * ((eDesc d).length + 1) *
@@ -237,16 +260,16 @@ private lemma guard_space_arith {n L len bd P Q I X C₀ c Y : ℕ} (hn : n + 1 
 /-- A guarded step is computable within a fixed degree, which does not depend on the simulated
 machine. -/
 private theorem exists_guardStep_inO : ∃ k, ∀ d : Desc,
-    ComputableInO (fun x : (List Bool × ℕ) × (SCfg × List ℕ) => (x.1, guardStep d x.1 x.2))
+    ComputableInO (fun x : SimParam × (SCfg × List ℕ) => (x.1, guardStep d x.1 x.2))
       (encProd eParam eState) (encProd eParam eState)
       (fun x => ((encProd eParam eState x).length + 1) ^ k)
       fun x => ((encProd eParam eState x).length + 1) ^ k := by
-  obtain ⟨dL, eL, hL⟩ := wordLook_polyTime.exists_degree
+  obtain ⟨dL, hL⟩ := exists_wordLook_inO
   refine ⟨4 * (dL + 2), fun d => ?_⟩
-  have hstep := lookStep_inO d wordLook hL.inO
+  have hstep := lookStep_inO d wordLook hL
   have hlen := ComputableInO.lengthUnary.comp' (hstep.of_enc_eq (encC := encBits)
     (g := fun x => eState (lookStep d wordLook x.1 x.2)) fun _ => by rw [encBits_apply])
-  have hbound := (ComputableInO.snd encBits encUnary).comp' (ComputableInO.fst eParam eState)
+  have hbound := eParam_bound_inO.comp' (ComputableInO.fst eParam eState)
   have hle := ComputableInO.unaryLe.comp' (hlen.prod hbound)
   have h := (ComputableInO.fst eParam eState).prod
     (hle.ite hstep (ComputableInO.snd eParam eState))
@@ -254,19 +277,19 @@ private theorem exists_guardStep_inO : ∃ k, ∀ d : Desc,
   set C₀ := 2 ^ (dL + 1) + (d.table.length + 1) * ((eDesc d).length + 1) *
     (4 * (eDesc d).length + 12) + 3 with hC₀
   -- the parts of an argument
-  have hparts (x : (List Bool × ℕ) × (SCfg × List ℕ)) :
-      x.1.2 ≤ (encProd eParam eState x).length ∧
-        (encProd encBits encUnary x.1).length ≤ (encProd eParam eState x).length := by
-    have h1 : x.1.2 ≤ (eParam x.1).length := by
-      rw [length_encProd, encBits_apply, encUnary_apply, List.length_replicate]; omega
+  have hparts (x : SimParam × (SCfg × List ℕ)) :
+      x.1.bound ≤ (encProd eParam eState x).length ∧
+        (eParam x.1).length ≤ (encProd eParam eState x).length := by
+    have h1 := length_eParam x.1
     have h2 : (encProd eParam eState x).length =
         2 * (eParam x.1).length + 1 + (eState x.2).length := length_encProd _ _ _
-    exact ⟨by omega, by change (eParam x.1).length ≤ _; omega⟩
+    omega
   have hXY (n : ℕ) : (n + 1) ^ (dL + 2) ≤ (n + 1) ^ (4 * (dL + 2)) :=
     Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
   have hX2 (n : ℕ) : ((n + 1) ^ (dL + 2)) ^ 2 ≤ (n + 1) ^ (4 * (dL + 2)) := by
-    rw [← pow_mul]; exact Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
-  have hite (x : (List Bool × ℕ) × (SCfg × List ℕ)) {A : Prop} [Decidable A] {L : ℕ} :
+    rw [← pow_mul]
+    exact Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
+  have hite (x : SimParam × (SCfg × List ℕ)) {A : Prop} [Decidable A] {L : ℕ} :
       (if A then (encProd eParam (encProd eCfg (encList encUnary)) x).length + L
         else (encProd eParam eState x).length) ≤ (encProd eParam eState x).length + L := by
     split_ifs
@@ -275,7 +298,7 @@ private theorem exists_guardStep_inO : ∃ k, ∀ d : Desc,
   have hQ (len bd : ℕ) : (encProd encUnary encUnary (len, bd)).length = 2 * len + 1 + bd := by
     rw [length_encProd, encUnary_apply, encUnary_apply, List.length_replicate,
       List.length_replicate]
-  refine (h.of_enc_eq (g := fun x => (x.1, guardStep d x.1 x.2))
+  refine (h.of_enc_eq (g := fun x : SimParam × (SCfg × List ℕ) => (x.1, guardStep d x.1 x.2))
     (encC := encProd eParam eState) fun x => by
       simp only [guardStep, decide_eq_true_eq]).mono
     (5 + 2 * C₀ + c * (C₀ + 2) + (2 * c * (C₀ + 2) + 3) ^ 2) (fun x => ?_) fun x => ?_
@@ -288,27 +311,27 @@ private theorem exists_guardStep_inO : ∃ k, ∀ d : Desc,
 
 /-! ### The claims about a block of steps -/
 
-/-- The number of steps of a block, `2 ^ (e |R + 1|) - 1` for the bound `R = p.2`: at least `R ^ e`,
-and written in binary by `e |R + 1|` ones. -/
-private def blockLen (e : ℕ) (p : List Bool × ℕ) : ℕ :=
-  ofBits (List.replicate (e * (p.2 + 1).size) true)
+/-- The number of steps of a block, `2 ^ (e |R + 1|) - 1` for the bound `R = p.bound`: at least
+`R ^ e`, and written in binary by `e |R + 1|` ones. -/
+private def blockLen (e : ℕ) (p : SimParam) : ℕ :=
+  ofBits (List.replicate (e * (p.bound + 1).size) true)
 
 /-- A block of guarded steps. -/
-private def blockStep (d : Desc) (e : ℕ) (x : (List Bool × ℕ) × (SCfg × List ℕ)) :
+private def blockStep (d : Desc) (e : ℕ) (x : SimParam × (SCfg × List ℕ)) :
     SCfg × List ℕ :=
   (guardStep d x.1)^[blockLen e x.1] x.2
 
-private lemma blockLen_bounds {e : ℕ} (he : 0 < e) (p : List Bool × ℕ) :
-    p.2 ^ e ≤ blockLen e p ∧ blockLen e p + 1 ≤ 2 ^ e * (p.2 + 1) ^ e := by
-  have h : blockLen e p + 1 = (2 ^ (p.2 + 1).size) ^ e := by
+private lemma blockLen_bounds {e : ℕ} (he : 0 < e) (p : SimParam) :
+    p.bound ^ e ≤ blockLen e p ∧ blockLen e p + 1 ≤ 2 ^ e * (p.bound + 1) ^ e := by
+  have h : blockLen e p + 1 = (2 ^ (p.bound + 1).size) ^ e := by
     rw [← pow_mul, Nat.mul_comm _ e, blockLen, ofBits_eq_lsbValue]
     exact Cslib.BitString.lsbValue_replicate_true _
-  have hlow : p.2 + 2 ≤ 2 ^ (p.2 + 1).size := Nat.lt_size_self (p.2 + 1)
-  have hhigh : 2 ^ (p.2 + 1).size ≤ 2 * (p.2 + 1) := by
-    have := (polynomialPaddingPower_bounds 1 p.2).2
+  have hlow : p.bound + 2 ≤ 2 ^ (p.bound + 1).size := Nat.lt_size_self (p.bound + 1)
+  have hhigh : 2 ^ (p.bound + 1).size ≤ 2 * (p.bound + 1) := by
+    have := (polynomialPaddingPower_bounds 1 p.bound).2
     simpa using this
   refine ⟨?_, ?_⟩
-  · have h1 : p.2 ^ e < (p.2 + 2) ^ e := Nat.pow_lt_pow_left (by omega) he.ne'
+  · have h1 : p.bound ^ e < (p.bound + 2) ^ e := Nat.pow_lt_pow_left (by omega) he.ne'
     have h2 := Nat.pow_le_pow_left hlow e
     omega
   · rw [h, ← mul_pow]
@@ -356,9 +379,12 @@ private lemma block_term_le {m e k₀ K ℓ n : ℕ} (hK : k₀ + 2 ≤ K)
     rw [mul_pow]
     exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
   have a4 : (m + 1) ^ e * (m + 1) ^ (k₀ + 2) ≤ (m + 1) ^ (e + K) := by
-    rw [← pow_add]; exact Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
+    rw [← pow_add]
+    exact Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
   calc _ ≤ (2 ^ e * (m + 1) ^ e) * ((2 ^ k₀ + 2 + (e + 1) ^ 2) * (m + 1) ^ (k₀ + 2)) :=
-        Nat.mul_le_mul hlen (by rw [Nat.add_mul, Nat.add_mul]; omega)
+        Nat.mul_le_mul hlen (by
+          rw [Nat.add_mul, Nat.add_mul]
+          omega)
     _ = 2 ^ e * (2 ^ k₀ + 2 + (e + 1) ^ 2) * ((m + 1) ^ e * (m + 1) ^ (k₀ + 2)) := by ring
     _ ≤ _ := Nat.mul_le_mul_left _ a4
 
@@ -366,7 +392,7 @@ private lemma block_term_le {m e k₀ K ℓ n : ℕ} (hK : k₀ + 2 ≤ K)
 private lemma claim_time_arith {m Y P cnt rep blk st tst a b c e f : ℕ}
     (hP : P ≤ m) (hY : m + 1 ≤ Y) (hcnt : cnt ≤ a * Y) (hrep : rep ≤ e * Y) (hblk : blk ≤ b * Y)
     (hst : st ≤ 2 * m + 1) (htst : tst ≤ f * Y) :
-    m + P + cnt + rep + (m + m) + blk + st + m + tst ≤
+    m + P + cnt + rep + (m + m) + blk + st + (m + m) + tst ≤
       (40 + a + b + c + 2 * e + f) * (Y + 1) := by
   nlinarith [Nat.zero_le (c * Y), Nat.zero_le (e * Y)]
 
@@ -374,122 +400,128 @@ private lemma claim_time_arith {m Y P cnt rep blk st tst a b c e f : ℕ}
 private lemma claim_space_arith {m Y P cnt rep pw bits st tst a b c e f : ℕ}
     (hP : P ≤ m) (hY : m + 1 ≤ Y) (hcnt : cnt ≤ a * Y) (hrep : rep ≤ e * Y) (hpw : pw ≤ c * Y)
     (hbits : bits ≤ e * Y) (hst : st ≤ 2 * m + 1) (htst : tst ≤ f * Y) :
-    m + P + cnt + rep + (m + m) + pw + (2 * m + 1) + bits + st + m + tst ≤
+    m + P + cnt + rep + (m + m) + pw + (2 * m + 1) + bits + st + (m + m) + tst ≤
       (40 + a + b + c + 2 * e + f) * (Y + 1) := by
   nlinarith [Nat.zero_le (b * Y), Nat.zero_le (e * Y)]
 
 /-- Iterating the guarded step on a pair keeps the first component. -/
-private lemma iterate_guardStep_pair (d : Desc) (k : ℕ) (p : List Bool × ℕ)
-    (s : SCfg × List ℕ) :
-    (fun z : (List Bool × ℕ) × (SCfg × List ℕ) => (z.1, guardStep d z.1 z.2))^[k] (p, s) =
+private lemma iterate_guardStep_pair (d : Desc) (k : ℕ) (p : SimParam) (s : SCfg × List ℕ) :
+    (fun z : SimParam × (SCfg × List ℕ) => (z.1, guardStep d z.1 z.2))^[k] (p, s) =
       (p, (guardStep d p)^[k] s) := by
   have h : Function.Semiconj (Prod.mk p) (guardStep d p)
       (fun z => (z.1, guardStep d z.1 z.2)) := fun _ => rfl
   exact (h.iterate_right k s).symm
 
 /-- The state after any number of steps fits in the code of the claim. -/
-private lemma length_iterate_claim_le (d : Desc)
-    (x : (List Bool × ℕ) × ((SCfg × List ℕ) × (ℕ × List Bool))) (k : ℕ) :
-    (encProd eParam eState (x.1, (guardStep d x.1)^[k] x.2.1)).length ≤
-      2 * (eClaim x).length + 1 := by
-  have h1 := length_iterate_guardStep_le d x.1 x.2.1 k
-  have h2 : x.1.2 ≤ (eParam x.1).length := by
-    rw [length_encProd, encUnary_apply, List.length_replicate]; omega
-  have h3 : 2 * (eParam x.1).length + 1 + (2 * (eState x.2.1).length + 1) ≤
-      (eClaim x).length := by
-    simp only [eClaim, length_encProd]; omega
+private lemma length_iterate_claim_le (d : Desc) (x : ChainClaim SimParam (SCfg × List ℕ))
+    (k : ℕ) :
+    (encProd eParam eState (x.param, (guardStep d x.param)^[k] x.state)).length ≤
+      2 * (encChainClaim eParam eState x).length + 1 := by
+  have h1 := length_iterate_guardStep_le d x.param x.state k
+  have h2 := length_eParam x.param
+  have h3 := length_encChainClaim eParam eState x
   rw [length_encProd]
   dsimp only
   omega
 
 /-- The length bounds on the parts of a claim and of its test. -/
 private lemma claim_facts {d : Desc} {e : ℕ} (k₁ k₂ : ℕ) (he : 0 < e)
-    (x : (List Bool × ℕ) × ((SCfg × List ℕ) × (ℕ × List Bool))) :
-    (eParam x.1).length ≤ (eClaim x).length ∧
-    (x.1.2 + 1) ^ k₁ ≤ 1 * ((eClaim x).length + 1) ^ k₁ ∧
-    (List.replicate (e * (x.1.2 + 1).size) true).length ≤ e * ((eClaim x).length + 1) ∧
-    blockLen e x.1 + 1 ≤ 2 ^ e * ((eClaim x).length + 1) ^ e ∧
-    (encNat (blockLen e x.1)).length ≤ e * ((eClaim x).length + 1) ∧
-    (encProd eParam eState (x.1, (guardStep d x.1)^[blockLen e x.1] x.2.1)).length ≤
-      2 * (eClaim x).length + 1 ∧
-    ((encProd eState (encProd encUnary encBits) (blockStep d e (x.1, x.2.1), x.2.2)).length +
-        1) ^ k₂ ≤ 6 ^ k₂ * ((eClaim x).length + 1) ^ k₂ := by
-  set m := (eClaim x).length with hm
-  have hparts : (eParam x.1).length + (eState x.2.1).length +
-      (encProd encUnary encBits x.2.2).length ≤ m := by
-    simp only [hm, eClaim, length_encProd]; omega
-  have hR' : x.1.2 ≤ (eParam x.1).length := by
-    rw [length_encProd, encUnary_apply, List.length_replicate]; omega
-  have hRm : x.1.2 ≤ m := by omega
-  have hword : (List.replicate (e * (x.1.2 + 1).size) true).length ≤ e * (m + 1) := by
+    (x : ChainClaim SimParam (SCfg × List ℕ)) :
+    (eParam x.param).length ≤ (encChainClaim eParam eState x).length ∧
+    (x.param.bound + 1) ^ k₁ ≤ 1 * ((encChainClaim eParam eState x).length + 1) ^ k₁ ∧
+    (List.replicate (e * (x.param.bound + 1).size) true).length ≤
+      e * ((encChainClaim eParam eState x).length + 1) ∧
+    blockLen e x.param + 1 ≤ 2 ^ e * ((encChainClaim eParam eState x).length + 1) ^ e ∧
+    (encNat (blockLen e x.param)).length ≤ e * ((encChainClaim eParam eState x).length + 1) ∧
+    (encProd eParam eState (x.param, (guardStep d x.param)^[blockLen e x.param] x.state)).length ≤
+      2 * (encChainClaim eParam eState x).length + 1 ∧
+    ((encProd eState (encProd encUnary encBits)
+        (blockStep d e (x.param, x.state), x.pos, x.bit)).length + 1) ^ k₂ ≤
+      6 ^ k₂ * ((encChainClaim eParam eState x).length + 1) ^ k₂ := by
+  have hsplit := length_encChainClaim eParam eState x
+  have hfit := length_iterate_claim_le d x (blockLen e x.param)
+  set m := (encChainClaim eParam eState x).length with hm
+  have hR : x.param.bound ≤ (eParam x.param).length := by
+    rw [length_eParam]
+    omega
+  have hword : (List.replicate (e * (x.param.bound + 1).size) true).length ≤ e * (m + 1) := by
     rw [List.length_replicate]
     exact Nat.mul_le_mul_left _ ((Nat.size_le.2 Nat.lt_two_pow_self).trans (by omega))
-  refine ⟨by omega, ?_, hword, ?_, (length_encNat_ofBits_le _).trans hword,
-    length_iterate_claim_le d x _, ?_⟩
-  · rw [Nat.one_mul]; exact Nat.pow_le_pow_left (by omega) _
-  · exact (blockLen_bounds he x.1).2.trans
+  refine ⟨by omega, ?_, hword, ?_, (length_encNat_ofBits_le _).trans hword, hfit, ?_⟩
+  · rw [Nat.one_mul]
+    exact Nat.pow_le_pow_left (by omega) _
+  · exact (blockLen_bounds he x.param).2.trans
       (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
-  · have hresult : (eState (blockStep d e (x.1, x.2.1))).length ≤ 2 * m + 1 := by
-      have := length_iterate_claim_le d x (blockLen e x.1)
-      rw [length_encProd] at this
-      dsimp only at this
-      change (eState ((guardStep d x.1)^[blockLen e x.1] x.2.1)).length ≤ _
+  · have hresult : (eState (blockStep d e (x.param, x.state))).length ≤ 2 * m + 1 := by
+      rw [length_encProd] at hfit
+      dsimp only at hfit
+      change (eState ((guardStep d x.param)^[blockLen e x.param] x.state)).length ≤ _
       omega
     rw [← mul_pow]
     refine Nat.pow_le_pow_left ?_ _
-    rw [length_encProd]
-    dsimp only
+    have htest : (encProd eState (encProd encUnary encBits)
+        (blockStep d e (x.param, x.state), x.pos, x.bit)).length =
+        2 * (eState (blockStep d e (x.param, x.state))).length + 1 +
+          (2 * x.pos + 1 + x.bit.length) := by
+      enc_len
     omega
 
-/-- **Claims about blocks.** The claims that a bit of the framed state after a block of about
-`R ^ e` steps is wrong form a problem in time `(m + 1) ^ (e + K)` and space `(m + 1) ^ K`, where
-`m` is the length of the claim and `K` depends neither on `e` nor on the simulated machine. -/
+/-- **Claims about blocks.** The wrong claims about a block of about `R ^ e` steps form a problem in
+time `(m + 1) ^ (e + K)` and space `(m + 1) ^ K`, where `m` is the length of the claim and `K`
+depends neither on `e` nor on the simulated machine. -/
 private theorem exists_claim_mem_TISP : ∃ K : ℕ, ∀ (d : Desc) (e : ℕ), 0 < e →
-    {x : (List Bool × ℕ) × ((SCfg × List ℕ) × (ℕ × List Bool)) |
-        ((delimit (eState (blockStep d e (x.1, x.2.1))) ++ [true]).drop x.2.2.1).take 1 ≠
-          x.2.2.2} ∈
-      TISP eClaim (fun m => (m + 1) ^ (e + K)) fun m => (m + 1) ^ K := by
+    {x : ChainClaim SimParam (SCfg × List ℕ) | x.IsWrong eState (blockStep d e)} ∈
+      TISP (encChainClaim eParam eState) (fun m => (m + 1) ^ (e + K)) fun m => (m + 1) ^ K := by
   obtain ⟨k₀, hstep⟩ := exists_guardStep_inO
   obtain ⟨k₁, -, hcount⟩ := exists_computableInO_replicate_size
   obtain ⟨k₂, _, htest⟩ := wrongBit_polyTime.exists_degree
   refine ⟨k₀ + k₁ + k₂ + 3, fun d e he => ?_⟩
   -- the counter
-  have hR := (ComputableInO.snd encBits encUnary).comp'
-    (ComputableInO.fst eParam (encProd eState (encProd encUnary encBits)))
+  have hparam := encChainClaim_param_inO eParam eState
+  have hR := eParam_bound_inO.comp' hparam
   have hword := ((hcount e 0).comp' hR).of_enc_eq (encC := encBits)
-    (g := fun x : (List Bool × ℕ) × ((SCfg × List ℕ) × (ℕ × List Bool)) =>
-      List.replicate (e * (x.1.2 + 1).size) true) fun _ => rfl
+    (g := fun x : ChainClaim SimParam (SCfg × List ℕ) =>
+      List.replicate (e * (x.param.bound + 1).size) true) fun _ => rfl
   have hn := ComputableInO.bitsToNat.comp' hword
   -- the run of the block
-  have hrest := ComputableInO.snd eParam (encProd eState (encProd encUnary encBits))
-  have hinit := (ComputableInO.fst eParam (encProd eState (encProd encUnary encBits))).prod
-    hrest.fst'
+  have hinit := hparam.prod (encChainClaim_state_inO eParam eState)
   have hiter := iterate_guardStep_pair d
   have hsize := length_iterate_claim_le d
-  have hrun := ComputableInO.iterate (encIn := eClaim) (encB := encProd eParam eState)
-    (n := fun x => blockLen e x.1) (init := fun x => (x.1, x.2.1))
+  have hrun := ComputableInO.iterate (encIn := encChainClaim eParam eState)
+    (encB := encProd eParam eState)
+    (n := fun x => blockLen e x.param) (init := fun x => (x.param, x.state))
     (step := fun z => (z.1, guardStep d z.1 z.2))
-    (R := fun x => (2 * (eClaim x).length + 2) ^ k₀)
-    (Q := fun x => (2 * (eClaim x).length + 2) ^ k₀) (B := fun x => 2 * (eClaim x).length + 1)
+    (R := fun x => (2 * (encChainClaim eParam eState x).length + 2) ^ k₀)
+    (Q := fun x => (2 * (encChainClaim eParam eState x).length + 2) ^ k₀)
+    (B := fun x => 2 * (encChainClaim eParam eState x).length + 1)
     hn hinit (hstep d)
-    (fun x k _ => by rw [hiter]; exact Nat.pow_le_pow_left (Nat.succ_le_succ (hsize x k)) _)
-    (fun x k _ => by rw [hiter]; exact Nat.pow_le_pow_left (Nat.succ_le_succ (hsize x k)) _)
-    (fun x k _ => by rw [hiter]; exact hsize x k)
+    (fun x k _ => by
+      rw [hiter]
+      exact Nat.pow_le_pow_left (Nat.succ_le_succ (hsize x k)) _)
+    (fun x k _ => by
+      rw [hiter]
+      exact Nat.pow_le_pow_left (Nat.succ_le_succ (hsize x k)) _)
+    (fun x k _ => by
+      rw [hiter]
+      exact hsize x k)
   have hres := ((ComputableInO.snd eParam eState).comp' hrun).of_enc_eq
-    (encC := eState) (g := fun x => blockStep d e (x.1, x.2.1)) fun x => by rw [hiter]; rfl
-  have hfinal := htest.inO.comp' (hres.prod hrest.snd')
+    (encC := eState) (g := fun x => blockStep d e (x.param, x.state)) fun x => by
+      rw [hiter]
+      rfl
+  have hclaimed := (encChainClaim_pos_inO eParam eState).prod
+    (encChainClaim_bit_inO eParam eState)
+  have hfinal := htest.inO.comp' (hres.prod hclaimed)
   have hfacts := fun x => claim_facts (d := d) k₁ k₂ he x
-  have hset : {x : (List Bool × ℕ) × ((SCfg × List ℕ) × (ℕ × List Bool)) |
-        ((delimit (eState (blockStep d e (x.1, x.2.1))) ++ [true]).drop x.2.2.1).take 1 ≠
-          x.2.2.2} =
-      {x | decide (((delimit (eState (blockStep d e (x.1, x.2.1))) ++ [true]).drop
-        x.2.2.1).take 1 ≠ x.2.2.2) = true} := by
-    ext x; exact decide_eq_true_iff.symm
+  have hset : {x : ChainClaim SimParam (SCfg × List ℕ) | x.IsWrong eState (blockStep d e)} =
+      {x | decide (((delimit (eState (blockStep d e (x.param, x.state))) ++ [true]).drop
+        x.pos).take 1 ≠ x.bit) = true} := by
+    ext x
+    exact ChainClaim.isWrong_iff.trans decide_eq_true_iff.symm
   rw [hset, mem_TISP_iff_computableInO, indicator_eq_iff.mpr fun _ => Iff.rfl]
   refine hfinal.mono (40 + 1 + 2 ^ e * (2 ^ k₀ + 2 + (e + 1) ^ 2) + 2 ^ k₀ +
     2 * e + 6 ^ k₂) (fun x => ?_) fun x => ?_
   · obtain ⟨hP, hcnt, hrep, hlen, hbits, hfirst, htest⟩ := hfacts x
-    set m := (eClaim x).length with hm
+    set m := (encChainClaim eParam eState x).length with hm
     set K := k₀ + k₁ + k₂ + 3 with hK
     have hY : m + 1 ≤ (m + 1) ^ (e + K) := Nat.le_self_pow (by omega) _
     have hpow (a : ℕ) (ha : a ≤ e + K) : (m + 1) ^ a ≤ (m + 1) ^ (e + K) :=
@@ -500,7 +532,7 @@ private theorem exists_claim_mem_TISP : ∃ K : ℕ, ∀ (d : Desc) (e : ℕ), 0
       (hrep.trans (Nat.mul_le_mul_left e hY)) (block_term_le (K := K) (by omega) hlen hbits)
       hfirst (htest.trans (Nat.mul_le_mul_left _ (hpow _ (by omega))))
   · obtain ⟨hP, hcnt, hrep, hlen, hbits, hfirst, htest⟩ := hfacts x
-    set m := (eClaim x).length with hm
+    set m := (encChainClaim eParam eState x).length with hm
     set K := k₀ + k₁ + k₂ + 3 with hK
     have hY : m + 1 ≤ (m + 1) ^ K := Nat.le_self_pow (by omega) _
     have hpow (a : ℕ) (ha : a ≤ K) : (m + 1) ^ a ≤ (m + 1) ^ K :=
@@ -521,25 +553,27 @@ private def honestBound (c D : ℕ) : ℕ := 2 * ((12 * D + 40) * (2 * c + 3)) +
 /-- **Honest configurations are short.** The states of the simulation of a machine within the
 space `S ≤ c (|w| ^ N + 1)`, with the oracle `wordLook`, are encoded in `O(|w| ^ N)` bits. -/
 private lemma honest_length {k : ℕ} {State : Type} [Fintype State] (eSt : State ↪ ℕ)
-    (M : MultiTapeTM k Bool State) {p : List Bool × ℕ} {b : Bool} {T S c N : ℕ} (hN : 0 < N)
-    (hM : M.ComputesInTimeAndSpace p.1 [b] T S) (hS : S ≤ c * ((p.1.length + 1) ^ N + 1))
+    (M : MultiTapeTM k Bool State) {p : SimParam} {b : Bool} {T S c N : ℕ} (hN : 0 < N)
+    (hM : M.ComputesInTimeAndSpace p.word [b] T S) (hS : S ≤ c * ((p.word.length + 1) ^ N + 1))
     (j : ℕ) :
     (eState ((lookStep (desc eSt eBit M) wordLook p)^[j] (init (desc eSt eBit M), []))).length ≤
-      honestBound c (descLen (desc eSt eBit M)) * (p.1.length + 1) ^ N := by
+      honestBound c (descLen (desc eSt eBit M)) * (p.word.length + 1) ^ N := by
   set d := desc eSt eBit M with hd
   set D := descLen d with hD
-  have hfaith : ∀ q ≤ (p.1.map eBit).length + 1,
-      wordLook (p, q) = inputSymbol (p.1.map eBit) q := fun _ _ => rfl
+  have hfaith : ∀ q ≤ (p.word.map eBit).length + 1,
+      wordLook (p, q) = inputSymbol (p.word.map eBit) q := fun _ _ => rfl
   rw [lookStep_iterate_eq_stepOut d wordLook hfaith]
-  obtain ⟨hc, hlist, -⟩ := honest_bounds eSt M hM j
-  set s := (stepOut d (p.1.map eBit))^[j] (init d, [])
-  set n := p.1.length with hn
+  obtain ⟨hc, -, -⟩ := honest_bounds eSt M hM j
+  have hlist := length_encList_output_stepOut_le eSt M hM j
+  set s := (stepOut d (p.word.map eBit))^[j] (init d, [])
+  set n := p.word.length with hn
   set Y := (n + 1) ^ N with hY
   have hnY : n + 1 ≤ Y := Nat.le_self_pow hN.ne' _
   have hY1 : 1 ≤ Y := le_trans (by omega) hnY
   have hSY : S + (encNat n).length + 2 ≤ (2 * c + 3) * Y := by
     have h1 : (encNat n).length ≤ n := by
-      rw [length_encNat_eq_size]; exact Nat.size_le.2 Nat.lt_two_pow_self
+      rw [length_encNat_eq_size]
+      exact Nat.size_le.2 Nat.lt_two_pow_self
     have h3 : c * (Y + 1) ≤ c * (2 * Y) := Nat.mul_le_mul_left _ (by omega)
     nlinarith only [hS, h1, h3, hnY, hY1]
   have hcfg : (eCfg s.1).length ≤ (12 * D + 40) * ((2 * c + 3) * Y) :=
@@ -554,7 +588,7 @@ private lemma honest_length {k : ℕ} {State : Type} [Fintype State] (eSt : Stat
 private def padLen (N CM n : ℕ) : ℕ := 2 ^ (N * (n + 1).size + CM)
 
 /-- The padded instance: the word, and a bound on the length of the configurations. -/
-private def padWord (N CM : ℕ) (w : List Bool) : List Bool × ℕ := (w, padLen N CM w.length)
+private def padWord (N CM : ℕ) (w : List Bool) : SimParam := ⟨w, padLen N CM w.length⟩
 
 private lemma padLen_bounds (N CM n : ℕ) :
     CM * (n + 1) ^ N ≤ padLen N CM n ∧ padLen N CM n ≤ 2 ^ (N + CM) * (n + 1) ^ N := by
@@ -568,8 +602,8 @@ private lemma padLen_bounds (N CM n : ℕ) :
       _ = 2 ^ (N + CM) * (n + 1) ^ N := by rw [pow_add]; ring
 
 private lemma length_eParam_padWord (N CM : ℕ) (w : List Bool) :
-    (eParam (padWord N CM w)).length = 2 * w.length + 1 + padLen N CM w.length := by
-  simp only [padWord, length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
+    (eParam (padWord N CM w)).length = 2 * w.length + 1 + padLen N CM w.length :=
+  length_eParam _
 
 private lemma length_eParam_padWord_le {N CM : ℕ} (hN : 0 < N) (w : List Bool) :
     (eParam (padWord N CM w)).length ≤ (2 ^ (N + CM) + 3) * (w.length + 1) ^ N := by
@@ -587,25 +621,25 @@ private theorem padWord_inO {α : Type} (enc : α ↪ List Bool) {N : ℕ} (hN :
         ((enc a).length + (enc a).length + ((enc a).length + 1) ^ N)) := by
   have henc : ComputableInO (fun a : α => enc a) enc encBits (fun a => (enc a).length)
       fun a => (enc a).length := ComputableInO.of_eq fun _ => rfl
-  exact henc.prod
+  exact eParam_mk_inO henc
     ((computableInO_unary_roundedPower hN CM).comp' (ComputableInO.lengthNat.comp' henc))
 
 /-- **Soundness of the guarded run.** If the guarded run outputs the bit `1`, the machine
 accepts. -/
 private lemma guard_output_sound {k : ℕ} {State : Type} [Fintype State] (eSt : State ↪ ℕ)
-    (M : MultiTapeTM k Bool State) {p : List Bool × ℕ} {b : Bool} {T S : ℕ}
-    (hM : M.ComputesInTimeAndSpace p.1 [b] T S)
+    (M : MultiTapeTM k Bool State) {p : SimParam} {b : Bool} {T S : ℕ}
+    (hM : M.ComputesInTimeAndSpace p.word [b] T S)
     (hshort : ∀ j, (eState ((lookStep (desc eSt eBit M) wordLook p)^[j]
-      (init (desc eSt eBit M), []))).length ≤ p.2) (m : ℕ)
+      (init (desc eSt eBit M), []))).length ≤ p.bound) (m : ℕ)
     (h : decide ([1] = ((guardStep (desc eSt eBit M) p)^[m] (init (desc eSt eBit M), [])).2) =
       true) : b = true := by
-  have hfaith : ∀ q ≤ (p.1.map eBit).length + 1,
-      wordLook (p, q) = inputSymbol (p.1.map eBit) q := fun _ _ => rfl
+  have hfaith : ∀ q ≤ (p.word.map eBit).length + 1,
+      wordLook (p, q) = inputSymbol (p.word.map eBit) q := fun _ _ => rfl
   rw [iterate_guardStep_eq hshort, lookStep_iterate_eq_stepOut _ wordLook hfaith] at h
-  have hsim := congrArg Prod.fst (simulate_desc eSt eBit M p.1 m)
+  have hsim := congrArg Prod.fst (simulate_desc eSt eBit M p.word m)
   simp only [simulate] at hsim
   rw [hsim] at h
-  have h' : [1] = (M.runFrom (M.initCfg p.1) m).output.map eBit := of_decide_eq_true h
+  have h' : [1] = (M.runFrom (M.initCfg p.word) m).output.map eBit := of_decide_eq_true h
   obtain ⟨b', hb, h1⟩ := List.map_eq_singleton_iff.mp h'.symm
   have hpre := hM.output_runFrom_prefix m
   rw [hb] at hpre
@@ -620,16 +654,16 @@ private lemma guard_output_sound {k : ℕ} {State : Type} [Fintype State] (eSt :
 /-- **Completeness of the guarded run.** If the machine accepts, the guarded run outputs the bit
 `1` after the running time of the machine. -/
 private lemma guard_output_complete {k : ℕ} {State : Type} [Fintype State] (eSt : State ↪ ℕ)
-    (M : MultiTapeTM k Bool State) {p : List Bool × ℕ} {T S : ℕ}
-    (hM : M.ComputesInTimeAndSpace p.1 [true] T S)
+    (M : MultiTapeTM k Bool State) {p : SimParam} {T S : ℕ}
+    (hM : M.ComputesInTimeAndSpace p.word [true] T S)
     (hshort : ∀ j, (eState ((lookStep (desc eSt eBit M) wordLook p)^[j]
-      (init (desc eSt eBit M), []))).length ≤ p.2) {m : ℕ} (hm : T ≤ m) :
+      (init (desc eSt eBit M), []))).length ≤ p.bound) {m : ℕ} (hm : T ≤ m) :
     decide ([1] = ((guardStep (desc eSt eBit M) p)^[m] (init (desc eSt eBit M), [])).2) =
       true := by
-  have hfaith : ∀ q ≤ (p.1.map eBit).length + 1,
-      wordLook (p, q) = inputSymbol (p.1.map eBit) q := fun _ _ => rfl
+  have hfaith : ∀ q ≤ (p.word.map eBit).length + 1,
+      wordLook (p, q) = inputSymbol (p.word.map eBit) q := fun _ _ => rfl
   rw [iterate_guardStep_eq hshort, lookStep_iterate_eq_stepOut _ wordLook hfaith]
-  have hsim := congrArg Prod.fst (simulate_desc eSt eBit M p.1 m)
+  have hsim := congrArg Prod.fst (simulate_desc eSt eBit M p.word m)
   simp only [simulate] at hsim
   rw [hsim, (hM.runFrom_of_le hm).2]
   rfl
@@ -646,7 +680,7 @@ private lemma pad_time_le {n N Mt Dt : ℕ} (hMN : N + 1 ≤ Mt) (hD : 3 ≤ Dt)
 /-- The length of a claim about a state of the run, in the length of the instance. -/
 private lemma claim_len_le {Y L R j wl B : ℕ} (hY : 1 ≤ Y) (hL : L ≤ (B + 3) * Y)
     (hR : R ≤ B * Y) (hj : j ≤ 2 * L + 2) (hw : wl ≤ 1) :
-    2 * L + 1 + (2 * R + 1 + (2 * j + 1 + wl)) + 1 ≤ (8 * (B + 3) + 12) * Y := by
+    2 * L + 2 * R + 2 * j + wl + 3 + 1 ≤ (8 * (B + 3) + 12) * Y := by
   nlinarith only [hY, hL, hR, hj, hw]
 
 /-- The length of the state and its output, in the length of the parameter. -/
@@ -661,7 +695,9 @@ private lemma list_len_le {m R Z Y B c W Dt : ℕ} (hmZ : m ≤ (2 * c + 1) * Z)
   have h1 : 2 * R + 1 ≤ 3 * (B * Y) := by omega
   calc m * (2 * R + 1) ≤ ((2 * c + 1) * Z) * (3 * (B * Y)) := Nat.mul_le_mul hmZ h1
     _ = ((2 * c + 1) * (3 * B)) * (Z * Y) := by ring
-    _ ≤ Dt * W := by rw [hZY]; exact Nat.mul_le_mul_right _ hD
+    _ ≤ Dt * W := by
+      rw [hZY]
+      exact Nat.mul_le_mul_right _ hD
     _ ≤ Dt * W + Dt := Nat.le_add_right _ _
 
 /-- The run is cut into blocks: a block count `m` covers the time. -/
@@ -705,9 +741,9 @@ private theorem sigma_of_blocks {α : Type} {enc : α ↪ List Bool} {A : Set α
     (hx'e : x' = e + (N₁ * y - 1))
     (hM : ∀ a, M.ComputesInTimeAndSpace (enc a) [indicator A a]
       (c * (((enc a).length + 1) ^ (N * x') + 1)) (c * (((enc a).length + 1) ^ N + 1)))
-    (hclaims : {x : (List Bool × ℕ) × ((SCfg × List ℕ) × (ℕ × List Bool)) |
-        ((delimit (eState (blockStep (desc eSt eBit M) e (x.1, x.2.1))) ++ [true]).drop
-          x.2.2.1).take 1 ≠ x.2.2.2} ∈ NTIME eClaim fun m => (m + 1) ^ (N₁ * y)) :
+    (hclaims : {x : ChainClaim SimParam (SCfg × List ℕ) |
+        x.IsWrong eState (blockStep (desc eSt eBit M) e)} ∈
+      NTIME (encChainClaim eParam eState) fun m => (m + 1) ^ (N₁ * y)) :
     A ∈ SigmaTwoTIME enc fun n => (n + 1) ^ (N * (N₁ * y)) := by
   set d := desc eSt eBit M with hd
   obtain ⟨CM, hCM⟩ : ∃ CM, CM = honestBound c (descLen d) := ⟨_, rfl⟩
@@ -724,7 +760,8 @@ private theorem sigma_of_blocks {α : Type} {enc : α ↪ List Bool} {A : Set α
     exact h.trans (padLen_bounds N CM _).1
   have hRL (a : α) :
       padLen N CM (enc a).length ≤ (eParam (padWord N CM (enc a))).length := by
-    rw [length_eParam_padWord]; omega
+    rw [length_eParam_padWord]
+    omega
   have hiter (a : α) (i : ℕ) :
       (fun s => blockStep d e (padWord N CM (enc a), s))^[i] (init d, []) =
         (guardStep d (padWord N CM (enc a)))^[blockLen e (padWord N CM (enc a)) * i]
@@ -765,20 +802,11 @@ private theorem sigma_of_blocks {α : Type} {enc : α ↪ List Bool} {A : Set α
   · -- the claims about a state of the run
     have hY1 : 1 ≤ ((enc a).length + 1) ^ N := Nat.pow_pos (Nat.succ_pos _)
     have hs := (hshort a i).trans (padLen_bounds N CM _).2
-    have hlen : (eClaim (padWord N CM (enc a),
-        ((fun s => blockStep d e (padWord N CM (enc a), s))^[i] (init d, []), (j, w)))).length +
-          1 ≤ Q * ((enc a).length + 1) ^ N := by
-      have hsplit : (eClaim (padWord N CM (enc a),
-          ((fun s => blockStep d e (padWord N CM (enc a), s))^[i] (init d, []), (j, w)))).length =
-          2 * (eParam (padWord N CM (enc a))).length + 1 +
-            (2 * (eState ((fun s => blockStep d e (padWord N CM (enc a), s))^[i]
-              (init d, []))).length + 1 + (2 * j + 1 + w.length)) := by
-        simp only [eClaim, length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-      rw [hsplit]
+    have hlen : (encChainClaim eParam eState ⟨padWord N CM (enc a),
+        (fun s => blockStep d e (padWord N CM (enc a), s))^[i] (init d, []), j, w⟩).length + 1 ≤
+          Q * ((enc a).length + 1) ^ N := by
+      rw [length_encChainClaim]
       exact claim_len_le hY1 (length_eParam_padWord_le hN0 (enc a)) hs hj hw
-    change ((eClaim (padWord N CM (enc a),
-        ((fun s => blockStep d e (padWord N CM (enc a), s))^[i] (init d, []), (j, w)))).length +
-          1) ^ (N₁ * y) ≤ Dt * ((enc a).length + 1) ^ (N * (N₁ * y)) + Dt
     refine (Nat.pow_le_pow_left hlen _).trans ?_
     rw [mul_pow, ← pow_mul]
     exact (Nat.mul_le_mul_right _ hD3).trans (Nat.le_add_right _ _)
@@ -818,10 +846,8 @@ private theorem sigma_of_blocks {α : Type} {enc : α ↪ List Bool} {A : Set α
 gives one with exponents `N₁ (x + y) - K - 1` and `⌈N₁ y p / q⌉`. -/
 private theorem Simulation.step {K : ℕ}
     (hK : ∀ (d : Desc) (e : ℕ), 0 < e →
-      {x : (List Bool × ℕ) × ((SCfg × List ℕ) × (ℕ × List Bool)) |
-          ((delimit (eState (blockStep d e (x.1, x.2.1))) ++ [true]).drop x.2.2.1).take 1 ≠
-            x.2.2.2} ∈
-        TISP eClaim (fun m => (m + 1) ^ (e + K)) fun m => (m + 1) ^ K)
+      {x : ChainClaim SimParam (SCfg × List ℕ) | x.IsWrong eState (blockStep d e)} ∈
+        TISP (encChainClaim eParam eState) (fun m => (m + 1) ^ (e + K)) fun m => (m + 1) ^ K)
     {t' : ℕ → ℕ} {p q C : ℕ} (hq : 0 < q) (hqp : q ≤ p) (ht' : ∀ m, t' m ^ q ≤ C * (m + 1) ^ p)
     (hN : NTIME encBits id ⊆ DTIME encBits t') {x y N₁ : ℕ} (hx : 0 < x) (hy : 0 < y)
     (hN₁ : K + 2 ≤ N₁) (h : Simulation x y) :
@@ -854,7 +880,7 @@ private theorem Simulation.step {K : ℕ}
       (c * (((enc a).length + 1) ^ (N * x') + 1)) (c * (((enc a).length + 1) ^ N + 1)) := by
     simpa only [encBool_apply] using hM a
   -- the claims about blocks, in nondeterministic time
-  have hclaims := h N₁ (by omega) eClaim
+  have hclaims := h N₁ (by omega) (encChainClaim eParam eState)
     (TISP_mono (fun m => (congrArg ((m + 1) ^ ·) heK).le)
       (fun m => Nat.pow_le_pow_right (Nat.succ_pos m) (show K ≤ N₁ by omega))
       (hK (desc eSt eBit M) e he0))
@@ -935,7 +961,9 @@ private theorem exists_ratio_step {p q x y K N₁ y' : ℕ} (hq : 0 < q) (hqp : 
       have b2 := mul_le_mul_of_nonneg_right a2 (show (0 : ℤ) ≤ x by positivity)
       linarith
     have h7 := mul_le_mul_of_nonneg_left h6 (show (0 : ℤ) ≤ q by positivity)
-    have h8 : (x' : ℤ) ≤ N₁ * (x + y) := by rw [hx'Z]; omega
+    have h8 : (x' : ℤ) ≤ N₁ * (x + y) := by
+      rw [hx'Z]
+      omega
     have h9 := mul_le_mul_of_nonneg_left h8 (show (0 : ℤ) ≤ q * x by positivity)
     linarith
   have hfinal : (x : ℤ) * (G * y' + (n + 1) * x') ≤ x * (G * x') := by
@@ -946,14 +974,16 @@ private theorem exists_ratio_step {p q x y K N₁ y' : ℕ} (hq : 0 < q) (hqp : 
   exact_mod_cast this
 
 /-- **Simulations up to the golden ratio.** Let `p / q` be below the golden ratio, that is
-`p ^ 2 < p q + q ^ 2` (which forces `q > 0`). There are exponents `x` and `y` with
-`y / x < q / p`, depending only on `p` and `q`, such that if nondeterministic linear time is in
-deterministic time `t'` with `t' m = O(m ^ (p / q))`, then every problem decided in time
-`(n + 1) ^ (N x)` and space `(n + 1) ^ N` is in nondeterministic time `(n + 1) ^ (N y)`. This is
-Fortnow and van Melkebeek's induction ([van Melkebeek, Lemma 4.1][VanMelkebeek2007]) for multitape
-machines, with a deterministic hypothesis. On a sequential input tape its consequence for
-satisfiability is not a frontier bound: crossing-sequence arguments already give
-`T · S = Ω(n ^ 2)` there. -/
+`p ^ 2 < p q + q ^ 2` (which forces `q > 0`). There are positive exponents `x` and `y` with
+`y p < x q`, depending only on `p` and `q`, such that if nondeterministic linear time is in
+deterministic time `t'` with `t' m ^ q = O((m + 1) ^ p)`, then every problem decided in time
+`(n + 1) ^ (N x)` and space `(n + 1) ^ N` is in nondeterministic time `(n + 1) ^ (N y)`. This adapts
+Fortnow and van Melkebeek's induction ([van Melkebeek, Lemma 4.1][VanMelkebeek2007]), which the
+survey states for machines with random access, subpolynomial space and the hypothesis that
+nondeterministic linear time is in co-nondeterministic time `n ^ c`: here the machines are
+multitape machines, the space is polynomial and the hypothesis is deterministic. On a sequential
+input tape its consequence for satisfiability is not a frontier bound: crossing-sequence arguments
+already give `T · S = Ω(n ^ 2)` there. -/
 theorem exists_TISP_succ_pow_subset_NTIME_succ_pow {p q : ℕ} (hgap : p ^ 2 < p * q + q ^ 2) :
     ∃ x y : ℕ, 0 < x ∧ 0 < y ∧ y * p < x * q ∧
       ∀ {t' : ℕ → ℕ} {C : ℕ}, (∀ m, t' m ^ q ≤ C * (m + 1) ^ p) →
