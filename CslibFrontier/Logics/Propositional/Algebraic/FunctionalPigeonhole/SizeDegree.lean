@@ -20,6 +20,7 @@ import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Degree
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -374,9 +375,8 @@ theorem pc_refutableInDegree_algFPHP_sqrt_log_size {ls : List (MvPolynomial (Fin
     rw [Nat.cast_one, Real.one_le_sqrt]
     have hlog : Real.log 2 ≤ Real.log (PC.size ls) :=
       Real.log_le_log two_pos (by exact_mod_cast hS)
-    have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (show 1 ≤ n by omega)
     have := Real.log_two_gt_d9
-    nlinarith
+    cast_nlinarith [show 1 ≤ n by omega]
   refine ⟨t + 1, by omega, lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.le_of_succ_le hLS))
     (Nat.mul_sub_pow_lt_pow_of_mul_log_lt (by omega) ?_)⟩
   have := (Real.sqrt_lt' (by positivity)).1
@@ -402,10 +402,9 @@ theorem exp_sq_div_le_size_of_isProof_algFPHP [Nontrivial R]
   set t := ⌊√(2 * n * Real.log (PC.size ls))⌋₊
   have hlog : 0 ≤ Real.log (PC.size ls) := Real.log_natCast_nonneg _
   have ht : (t : ℝ) ≤ √(2 * n * Real.log (PC.size ls)) := Nat.floor_le (Real.sqrt_nonneg _)
-  have hlin : (n : ℝ) ≤ 4 * t + 2 := by exact_mod_cast (show n ≤ 4 * t + 2 by omega)
-  have hn' : (2 : ℝ) ≤ n := by exact_mod_cast hn
-  have hsq := pow_le_pow_left₀ (show (0 : ℝ) ≤ ((n : ℝ) - 2) / 4 by linarith)
-    (show ((n : ℝ) - 2) / 4 ≤ √(2 * n * Real.log (PC.size ls)) by linarith) 2
+  have hsq := pow_le_pow_left₀ (show (0 : ℝ) ≤ ((n : ℝ) - 2) / 4 by cast_linarith)
+    (show ((n : ℝ) - 2) / 4 ≤ √(2 * n * Real.log (PC.size ls)) by
+      cast_linarith [show n ≤ 4 * t + 2 by omega]) 2
   rw [Real.sq_sqrt (by positivity)] at hsq
   refine (Real.exp_le_exp.2 ?_).trans_eq (Real.exp_log (Nat.cast_pos.2 hS))
   rw [div_le_iff₀ (by positivity)]
@@ -427,10 +426,9 @@ theorem isBigO_natCast_log_size_of_isProof_algFPHP {ι : Type*} {l : Filter ι} 
   have hlow := exp_sq_div_le_size_of_isProof_algFPHP (by omega) h h1
   rw [← Real.le_log_iff_exp_le ((Real.exp_pos _).trans_le hlow),
     div_le_iff₀ (by positivity)] at hlow
-  have h4 : (4 : ℝ) ≤ n i := by exact_mod_cast hi
   rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (Real.log_natCast_nonneg _)]
-  have hsq : (n i : ℝ) ^ 2 ≤ 4 * ((n i : ℝ) - 2) ^ 2 := by nlinarith
-  refine le_of_mul_le_mul_right ?_ (show (0 : ℝ) < n i by linarith)
-  nlinarith
+  have hsq : (n i : ℝ) ^ 2 ≤ 4 * ((n i : ℝ) - 2) ^ 2 := by cast_nlinarith
+  refine le_of_mul_le_mul_right ?_ (show (0 : ℝ) < n i by cast_linarith)
+  cast_nlinarith
 
 end Cslib.Logic.PL.Algebraic
