@@ -163,7 +163,7 @@ theorem IsPolyEquivalence.comap {encC : β ↪ List Bool} {r : β × β → Bool
   obtain ⟨q, hq⟩ := hg.polyBounded_length.exists_polynomial
   refine ⟨⟨fun a => hr.equivalence.refl _, fun h => hr.equivalence.symm h,
     fun h h' => hr.equivalence.trans h h'⟩,
-    hr.polyTime.comp' (g := fun p : α × α => (g p.1, g p.2)) (by polytime),
+    by polytime,
     fun n => c (q.eval n), by fun_prop, fun n => ?_⟩
   obtain ⟨T, hTc, hTr⟩ := hT (q.eval n)
   -- the classes met by images of instances up to length `n`, each with a chosen preimage
@@ -321,9 +321,6 @@ theorem compl_mem_NPPoly_of_orCompression (D : Decoder enc) {r : α × α → Bo
       decide ((encList enc p.2).length ≤ Q.eval (enc p.1.2).length)
   have hcheck : ComputableInPolyTime check (encProd (encProd encBits enc) (encList enc))
       encBool := by
-    have _ : ComputableInPolyTime (fun p : (List Bool × α) × List α => encB (f p.2))
-        (encProd (encProd encBits enc) (encList enc)) encBits :=
-      of_enc_eq (hf.comp (snd _ _)) fun _ => rfl
     polytime [check]
   have hNP : {x : List Bool × α | ∃ l, check (x, l) = true} ∈ NP (encProd encBits enc) := by
     refine mem_NP_of_witness (p := Q) (R := fun x l => check (x, l) = true) (Decoder.list D) hcheck

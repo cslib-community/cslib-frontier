@@ -20,15 +20,17 @@ namespace Cslib.Complexity.RealAlgebraic
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
+attribute [local fun_prop] binary_mul' binary_max'
+
 /-- The uniform derivative norm allowance is computable from binary bounds. -/
 theorem iterateDerivativeNormExponent_polyTime {α : Type} {enc : α ↪ List Bool}
     {D b : α → ℕ} (hD : ComputableInPolyTime D enc encNat)
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun w => Polynomial.iterateDerivativeNormExponent (D w) (b w))
-      enc encNat :=
-  binary_add' hb (binary_mul' (unary_to_binary.comp (binary_size.comp hD)) hD)
+      enc encNat := by
+  polytime [Polynomial.iterateDerivativeNormExponent]
 
-attribute [local fun_prop] binary_mul' binary_max' iterateDerivativeNormExponent_polyTime
+attribute [local fun_prop] iterateDerivativeNormExponent_polyTime
 
 /-- The common root-label precision is computable in polynomial time from binary bounds. -/
 @[fun_prop] theorem derivativeRootLabelPrecision_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -36,8 +38,6 @@ attribute [local fun_prop] binary_mul' binary_max' iterateDerivativeNormExponent
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun w => Polynomial.derivativeRootLabelPrecision (D w) (b w))
       enc encNat := by
-  have _ : ComputableInPolyTime (fun w => (D w + D w).size) enc encNat :=
-    unary_to_binary.comp (binary_size.comp (by polytime))
   polytime [Polynomial.derivativeRootLabelPrecision, Polynomial.algebraicValuePrecision]
 
 end Cslib.Complexity.RealAlgebraic

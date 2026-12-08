@@ -93,14 +93,11 @@ theorem exists_normalFormReduction {α : Type} {enc : α ↪ List Bool} {A : Set
   let time (a : α) := c * (2 * (enc a).length + 2 * width a + 2) ^ d
   let tab (a : α) := CookLevin.tableau tm (delimit (enc a)) (2 * width a) (time a)
   let f (a : α) := instanceOfTableau (tab a) (width a) (2 * p.eval (enc a).length) i r
-  have htab : ComputableInPolyTime tab enc
-      (encList (encList (encProd CookLevin.encVar encBool))) := by
-    polytime [tab, time, width]
   have _ := @instanceOfTableau_polyTime
   have _ := @polytime_orientMatrix
   have _ := @polytime_tableauDNF
   refine ⟨fun a => orientMatrix r ⟨(f a).blocks, tableauDNF (tab a) (width a)⟩,
-    by polytime [f, width], ?_, ?_⟩
+    by polytime [f, tab, time, width], ?_, ?_⟩
   · intro a
     have hmul : i * (2 * p.eval (enc a).length) = 2 * width a := by dsimp only [width]; ring
     have well := instanceOfTableau_wellFormed (tab a) (width a) _ i hi hmul r

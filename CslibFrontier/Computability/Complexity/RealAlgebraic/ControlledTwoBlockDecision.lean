@@ -74,9 +74,6 @@ private theorem nonnegative_twoBlock_mem (C : Controlled P enc a) (E : Decoder e
   let squareFamily := liftFamily.pow (fun _ => 2) (.const 2)
   let decoder := Decoder.pair E Decoder.bits
   have _ := sectionFamily.degree_computable
-  have hd : ComputableInPolyTime d enc encNat := by
-    dsimp only [d, D, N]
-    polytime
   have hdegree (q : α × List Bool) : squareFamily.degreeBound q = D q.1 * 2 := by
     change liftFamily.degreeBound q * 2 = _
     simp only [liftFamily, wordDegreePiece, degreeBound_boundedDegreePiece]
@@ -96,16 +93,16 @@ private theorem nonnegative_twoBlock_mem (C : Controlled P enc a) (E : Decoder e
   have hpositive (q : α × List Bool) : 0 < m q.1 + 1 := Nat.succ_pos _
   have hdpos (q : α × List Bool) : 1 ≤ d q.1 := by dsimp only [d]; omega
   let selection := squareFamily.selectionFeasibility decoder hpositive hdpos hbounded
-    (by polytime) suffix hsuffix
+    (by polytime [d, D, N]) suffix hsuffix
   let counterexample := ((C.counterexampleOrder hn hm).preprocess Prod.fst (fst enc encBits)).mono
     (show a ≤ (a + 10 + 2) + 20 by omega)
   let rejection := squareFamily.selectionCounterexample counterexample (by polytime) decoder
-    hpositive hdpos hbounded (by polytime) suffix hsuffix
+    hpositive hdpos hbounded (by polytime [d, D, N]) suffix hsuffix
   let width (w : α) :=
     (N w).size + coordinateFingerprintWitnessWidth ((d w + 1) ^ (m w + 1)) (m w + 1)
   have hwidth : ComputableInPolyTime width enc encUnary := by
     have _ := @coordinateFingerprintWitnessWidth_polyTime
-    polytime
+    polytime [width, d, D, N]
   have hdecision := selection.boundedFeasibilityTests_mem rejection E width hwidth
   convert hdecision using 1
   ext w

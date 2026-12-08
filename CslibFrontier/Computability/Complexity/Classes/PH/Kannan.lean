@@ -420,11 +420,8 @@ private theorem computableInPolyTime_verifier (k : ℕ) :
       (encProd encBits encBits) encUnary :=
     binary_to_unary_bounded (by polytime [arity]) (by polytime)
       fun _ => two_pow_arity_le k _
-  have _ : ComputableInPolyTime (fun p : List Bool × List Bool => threshold k p.1.length)
-      (encProd encBits encBits) encNat :=
-    unary_to_binary.comp (by polytime)
   have _ := MCSP.computableInPolyTime_tableVerifier
-  polytime [verifier, table, arity, tableBound, certBound, certLength]
+  polytime [verifier, table, arity, tableBound, certBound, certLength, threshold]
 
 /-- **Kannan's language is in `Σ₃`.** -/
 theorem language_mem_SigmaP_three (k : ℕ) :

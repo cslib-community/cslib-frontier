@@ -76,9 +76,6 @@ private theorem computableInPolyTime_paddedQuery :
       ((List.range p.2).map fun i => R.clause (undelimit p.1, i),
         Cslib.BitString.binaryValue (dropDelimited p.1)))
       (encProd encBits encUnary) (encProd encCNF encNat) := by
-  have _ : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => R.clause (undelimit q.1.1, q.2))
-      (encProd (encProd encBits encUnary) encUnary) (encList (encProd encNat encBool)) :=
-    R.clause_polyTime.comp' (by polytime)
   polytime
 
 /-- **The witness language is in `E ^ NP`**: on a word `delimit x ++ y`, write out the formula of

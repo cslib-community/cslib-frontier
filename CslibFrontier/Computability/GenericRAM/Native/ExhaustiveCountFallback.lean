@@ -402,9 +402,7 @@ theorem computableInPolyTime_evalSystem_word :
       (step := fun word acc m => xor acc (m.all (fun v => word.getD v false)))
       (snd _ _) (fst _ _) (const false) ?_ (B := fun _ => 1) (PolyBounded.const 1)
       (fun _ _ _ => by cases (((_ : List (List ℕ)).take _).foldl _ false) <;> decide)
-    exact (of_finite (fun r : Bool × Bool => xor r.1 r.2)).comp'
-      (g := fun q : (List Bool × Bool) × List ℕ => (q.1.2, q.2.all fun v => q.1.1.getD v false))
-      (by polytime)
+    polytime
   polytime [evalSystem]
 
 /-- Native resource certificate for `countSystemExhaustive` over

@@ -128,8 +128,8 @@ theorem decodeCoordinateFingerprint_parameter_polyTime {α : Type} {enc : α ↪
     (hD : ComputableInPolyTime D enc encNat) (hi : ComputableInPolyTime i enc encNat)
     (hw : ComputableInPolyTime word enc encBits) :
     ComputableInPolyTime (fun w => (decodeCoordinateFingerprint (D w) (word w) (i w)).parameter)
-      enc encNat := by
-  polytime [decodeCoordinateFingerprint, normalize, normalizeModulus]
+      enc encNat :=
+  binary_mod' (entry_polyTime hw hi 1) (decodeCoordinateFingerprint_modulus_polyTime hD hi hw)
 
 /-- Reading the bounded target in signed binary takes polynomial time. -/
 theorem decodeCoordinateFingerprint_target_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -138,14 +138,9 @@ theorem decodeCoordinateFingerprint_target_polyTime {α : Type} {enc : α ↪ Li
     (hw : ComputableInPolyTime word enc encBits) :
     ComputableInPolyTime (fun w => (decodeCoordinateFingerprint (D w) (word w) (i w)).target)
       enc encIntBin := by
-  have hmag : ComputableInPolyTime (fun w => entry (word w) (i w) 2 / 2 %
-      (D w * normalizeModulus (D w) (entry (word w) (i w) 0) + 1)) enc encNat := by
-    polytime [normalizeModulus]
-  have hpar : ComputableInPolyTime (fun w => decide (entry (word w) (i w) 2 % 2 = 0))
-      enc encBool := by
-    polytime
-  simpa only [decodeCoordinateFingerprint, normalize, Function.comp_apply, decide_eq_true_eq] using
-    ite' hpar (intBin_natCast.comp hmag) (intBin_neg.comp (intBin_natCast.comp hmag))
+  unfold decodeCoordinateFingerprint normalize
+  refine ite_decide (by polytime)
+    (by polytime [normalizeModulus]) (by polytime [normalizeModulus])
 
 private def entryBound (D : ℕ) : ℕ := max (modulusBound D) (2 * (D * modulusBound D) + 1)
 
