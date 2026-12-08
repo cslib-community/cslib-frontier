@@ -618,21 +618,13 @@ private theorem computableInO_gatherScan {β : Type} (encB : β ↪ List Bool) :
         obtain ⟨⟨k, q, hq_mem, hk⟩, hv⟩ := hm r hr
         have hq_le : (Nat.bits q).length ≤ listMax (fun r => (encItem r).length) p.2 := by
           have h1 := le_listMax (f := fun r => (encItem r).length) hq_mem
-          have hpair : (encItem (k, Sum.inr q)).length =
-              2 * (encBits k).length + 1 + ((encNat q).length + 1) := by
-            dsimp only [encItem, encVal]; rw [length_encProd, length_encSum]; rfl
-          simpa only [encNat_apply] using (by omega : (encNat q).length ≤ _)
+          enc_len [encItem, encVal, encNat_apply] at h1 ⊢
         have hv_le : (encB r.2).length ≤ lMaxG p := by
           rcases hv with heq | ⟨k', hmem'⟩
           · rw [heq]; exact Nat.le_add_right _ _
           · have h1 := le_listMax (f := fun r => (encItem r).length) hmem'
-            have hpair : (encItem (k', Sum.inl r.2)).length =
-                2 * (encBits k').length + 1 + ((encB r.2).length + 1) := by
-              dsimp only [encItem, encVal]; rw [length_encProd, length_encSum]; rfl
-            dsimp only [lMaxG]; omega
-        dsimp only [encPairOut]
-        rw [length_encProd, hk]
-        dsimp only [lMaxG, encBits_apply] at hv_le ⊢; omega
+            enc_len [encItem, encVal, lMaxG] at h1 ⊢
+        enc_len [encPairOut, hk, lMaxG] at hv_le ⊢
       have hlen := length_encList_le encPairOut (gatherScan p.1 p.2) hmem
       nlinarith⟩
 
@@ -662,8 +654,7 @@ private theorem length_encTagged_le {α β : Type} (encA : α ↪ List Bool) (en
     (encProd encBits (encSum encA encB) (Nat.bits k, v)).length ≤ 3 * w + c + 6 := by
   have hbits : (Nat.bits k).length ≤ w + 2 := by
     simpa only [encNat_apply] using (log2_two_mul_add_one_le hk).trans (by omega)
-  rw [length_encProd, length_encSum]
-  cases v <;> dsimp only [encBits_apply, Sum.elim] at hv ⊢ <;> omega
+  cases v <;> enc_len [Sum.elim] at hv ⊢
 
 private theorem gatherTagged_mem_len {β : Type} (encB : β ↪ List Bool)
     (q : (β × List β) × List ℕ) {p : List Bool × (β ⊕ ℕ)} (hp : p ∈ gatherTagged q) :

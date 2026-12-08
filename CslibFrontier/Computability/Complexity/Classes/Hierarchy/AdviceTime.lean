@@ -1188,32 +1188,23 @@ private theorem exists_computableInO_minorityBit :
     hnext hfin
     (lMax := fun p => 4 * (Nat.log 2 (p.2.length + p.1.1 + p.1.2 + 1) +
       listMax (fun a => a.2.length) p.2 + 4))
-    (fun p j hj => by
-      change (encProd encNat encNat ((p.2.take j).foldl
+    (fun ⟨⟨z, o⟩, L⟩ j hj => by
+      change (encProd encNat encNat ((L.take j).foldl
         (fun (c : ℕ × ℕ) (a : Bool × List Bool) =>
-          if a.1 then (c.1, c.2 + 1) else (c.1 + 1, c.2)) p.1)).length ≤ _
+          if a.1 then (c.1, c.2 + 1) else (c.1 + 1, c.2)) (z, o))).length ≤ _
       rw [foldl_count_eq]
-      have hle1 : ((p.2.take j).filter fun a : Bool × List Bool => !a.1).length ≤ p.2.length :=
+      have hle1 : ((L.take j).filter fun a : Bool × List Bool => !a.1).length ≤ L.length :=
         (List.length_filter_le ..).trans ((List.length_take_le ..).trans hj)
-      have hle2 : ((p.2.take j).filter fun a : Bool × List Bool => a.1).length ≤ p.2.length :=
+      have hle2 : ((L.take j).filter fun a : Bool × List Bool => a.1).length ≤ L.length :=
         (List.length_filter_le ..).trans ((List.length_take_le ..).trans hj)
-      have hlenNat (m : ℕ) (hm : m ≤ p.2.length + p.1.1 + p.1.2) :
-          (encNat m).length ≤ Nat.log 2 (p.2.length + p.1.1 + p.1.2 + 1) + 1 :=
+      have hlenNat (m : ℕ) (hm : m ≤ L.length + z + o) :
+          (encNat m).length ≤ Nat.log 2 (L.length + z + o + 1) + 1 :=
         (length_encNat_le_of_lt_two_pow
           ((Nat.lt_succ_self m).trans (Nat.lt_pow_succ_log_self (by decide) (m + 1)))).trans
             (Nat.succ_le_succ (Nat.log_mono_right (by omega)))
-      simp only [length_encProd]
-      have h1 := hlenNat (p.1.1 + ((p.2.take j).filter fun p : Bool × List Bool => !p.1).length)
-        (by omega)
-      have h2 := hlenNat (p.1.2 + ((p.2.take j).filter fun p : Bool × List Bool => p.1).length)
-        (by omega)
-      have hcomb := Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2 h1) 1) h2
-      refine hcomb.trans ?_
-      have hmul : 4 * (Nat.log 2 (p.2.length + p.1.1 + p.1.2 + 1) +
-          listMax (fun a : Bool × List Bool => a.2.length) p.2 + 4) =
-          4 * Nat.log 2 (p.2.length + p.1.1 + p.1.2 + 1) +
-          4 * listMax (fun a : Bool × List Bool => a.2.length) p.2 + 16 := by ring
-      omega)
+      have h1 := hlenNat (z + ((L.take j).filter fun p => !p.1).length) (by omega)
+      have h2 := hlenNat (o + ((L.take j).filter fun p => p.1).length) (by omega)
+      enc_len)
     (fun p j hj => by
       have hmem := le_listMax (f := fun a : Bool × List Bool => a.2.length) (List.getElem_mem hj)
       enc_len)
@@ -1305,11 +1296,8 @@ private theorem exists_computableInO_filterMatched :
       | nil => simp [encList_nil]
       | cons p rest ih =>
         rw [List.filter_cons, encList_cons, List.length_append]
-        have hpf : (delimit (encBits p.2)).length ≤
-            (delimit (encProd encBool encBits p)).length := by
-          enc_len
         split_ifs
-        · rw [List.map_cons, encList_cons, List.length_append]; omega
+        · enc_len [List.map_cons]
         · exact ih.trans (Nat.le_add_left _ _)
     exact (haux q.2).trans (by enc_len)
   have h5 : 1 ≤ 5 ^ d0 := Nat.one_le_pow _ _ (by decide)
@@ -1640,8 +1628,6 @@ private theorem dyadicRoundStep_sub_bounds (Dc Dm Df : ℕ) (st : RoundState) :
       have hBD : ((u.drop ra).length + 1) ^ Dc * Y ≤ B ^ D * Y :=
         Nat.mul_le_mul_right Y ((Nat.pow_le_pow_left huB Dc).trans
           (Nat.pow_le_pow_right (by omega) (by omega)))
-      have hpair : (encProd encCandKey encBits (key, u)).length =
-          2 * (encCandKey key).length + 1 + u.length := by simp only [length_encProd, encBits_apply]
       enc_len
   have hmap_prod : (act.length + 1) * ((encCandKey key).length +
       listMax (fun a => (g.length + s.length + ra + a.length + ((a.drop ra).length + 1) ^ Dc * Y +
@@ -1671,11 +1657,9 @@ private theorem dyadicRoundStep_sub_bounds (Dc Dm Df : ℕ) (st : RoundState) :
       _ = (act.length + 1) * U := by rw [htagged_len]
   have hsub7 : (encProd encBits encBits (s, posBits)).length ≤
       2 * (s.length + posBits.length + 1) ^ 2 := by
-    have h1 : (encProd encBits encBits (s, posBits)).length =
-        2 * s.length + 1 + posBits.length := by simp only [length_encProd, encBits_apply]
     have h2 : s.length + posBits.length + 1 ≤ (s.length + posBits.length + 1) ^ 2 :=
       Nat.le_self_pow (by decide : 2 ≠ 0) _
-    omega
+    enc_len
   have hprod_eq : (s.length + 1) * (s.length + posBits.length + 1) ≤
       (s.length + posBits.length + 1) ^ 2 := by rw [sq]; exact Nat.mul_le_mul_right _ (by omega)
   exact ⟨hlen_key, htagged_le, hmap_prod, hmul_m, hmul_f, hsub7, hprod_eq,
