@@ -622,7 +622,6 @@ def rewrite_external_dependency_links(docs, index, external_pages):
         if (docs / rel).is_file() or (docs.parent / "doc-data" / f"declaration-data-{module}.bmp").is_file():
             valid_local_pages.add(rel)
 
-    anchor_cache = {}
     local_anchors_by_page = {
         rel: set(legacy_local_anchors.get(rel, ())) for rel in valid_local_pages
     }
@@ -633,7 +632,7 @@ def rewrite_external_dependency_links(docs, index, external_pages):
             return
         page_path = docs / rel
         if page_path.is_file():
-            local_anchors_by_page[rel].update(page_anchors(page_path, anchor_cache))
+            local_anchors_by_page[rel].update(page_anchors(page_path))
         scanned_local_pages.add(rel)
 
     for info in index.get("declarations", {}).values():

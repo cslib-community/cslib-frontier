@@ -300,29 +300,28 @@ def uncertified(reductions: dict[str, Reduction]) -> dict[str, Reduction]:
     return {name: r for name, r in reductions.items() if not r.certificate}
 
 
-CONTROL_DELIMITERS = ("\t", "\n", "\r")
-
-
 def _valid_serialized_token(value: object) -> bool:
-    """Whether `value` is a non-empty string safe to embed in tab-separated stdin lines."""
-    return (isinstance(value, str) and bool(value.strip())
-            and not any(ch in value for ch in CONTROL_DELIMITERS))
+    """Whether `value` is a non-empty string without leading/trailing whitespace or ASCII control
+    characters, safe to embed in tab-separated stdin lines trimmed by `SecurityPremises.lean`."""
+    return (isinstance(value, str) and bool(value) and value == value.strip()
+            and not any(ord(ch) < 0x20 or ch == "\x7f" for ch in value))
 
 
 def _valid_module_path(value: object) -> bool:
-    """Whether `value` is a clean `.lean` source path safe to serialize to `SecurityPremises.lean`."""
-    return (_valid_serialized_token(value)
-            and value == value.strip()
-            and value.endswith(".lean")
-            and bool(value.removesuffix(".lean").strip()))
+    """Whether `value` is a clean relative `.lean` source path safe to serialize to
+    `SecurityPremises.lean`."""
+    if not (_valid_serialized_token(value) and value.endswith(".lean") and "\\" not in value):
+        return False
+    parts = value.removesuffix(".lean").split("/")
+    return all(part and part not in (".", "..") and part == part.strip() for part in parts)
 
 
 def valid_entry(value: object) -> bool:
     """Whether a baseline value has the fields of its kind, the optional ones aside, as strings
-    with a non-empty `.lean` module path and no tab/newline delimiter characters in fields
-    serialized to `SecurityPremises.lean`, a `via_certified_program` entry names its four
-    declarations, and an entry scoped to one instance has `"scope": "instance"` with its
-    consumers, an object from names to `TAGS`."""
+    with a clean relative `.lean` module path and no leading/trailing whitespace or ASCII control
+    characters in fields serialized to `SecurityPremises.lean`, a `via_certified_program` entry
+    names its four declarations, and an entry scoped to one instance has `"scope": "instance"`
+    with its consumers, an object from names to `TAGS`."""
     if not isinstance(value, dict) or value.get("kind") not in KINDS:
         return False
     fields = set(FIELDS[value["kind"]])
