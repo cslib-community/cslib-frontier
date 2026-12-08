@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Languages.Electrical.ReturnRatio
 import CslibFrontierTests.PLLBanerjee
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-! # Tests for kernel-checked gain margins and loops named in netlist text
@@ -164,8 +164,8 @@ abbrev pll3Parsed : ParsedNetlist where
     "R2".toList, "R3".toList, "C3".toList]
 
 /-- **The reading of the third-order text.** -/
-theorem pll3Text_parse : parse pll3Text = .ok pll3Parsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem pll3Text_parse : parse pll3Text = .ok pll3Parsed := by
+  decide_parse
 
 /-- The loop certificate of `GVCO` in `pll3Text`. -/
 def pll3Loop : LoopCert where
@@ -299,8 +299,8 @@ abbrev tipdParsed : ParsedNetlist where
     "LO1".toList, "RL1".toList, "R4".toList, "C9".toList]
 
 /-- **The reading of the TIPD118 text.** -/
-theorem tipdText_parse : parse tipdText = .ok tipdParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem tipdText_parse : parse tipdText = .ok tipdParsed := by
+  decide_parse
 
 /-- The loop certificate of `G1` in `tipdText`. -/
 def tipdLoop : LoopCert where
@@ -476,8 +476,8 @@ abbrev tipd22Parsed : ParsedNetlist where
     "LO1".toList, "RL1".toList, "R4".toList, "C9".toList]
 
 /-- **The reading of the `R4 = 2.2 Ω` text.** -/
-theorem tipd22Text_parse : parse tipd22Text = .ok tipd22Parsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem tipd22Text_parse : parse tipd22Text = .ok tipd22Parsed := by
+  decide_parse
 
 /-- The loop certificate of `G1` in `tipd22Text`. -/
 def tipd22Loop : LoopCert where

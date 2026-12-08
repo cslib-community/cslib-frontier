@@ -8,18 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Lookup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Correct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputHead
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.AppendOutput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
-import Mathlib.Data.Fin.Tuple.Embedding
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -33,8 +30,6 @@ and leaves parked work heads where they are.
 
 ## Main results
 
-* `Turing.MultiTapeTM.Universal.LocalLookup.action_clip`: capping the input symbol preserves
-  the lookup result.
 * `Turing.MultiTapeTM.Universal.LocalLookup.exists_lookup`: a fixed native lookup and work-action
   projection with cubic time and linear visited space in the description length.
 -/
@@ -44,16 +39,6 @@ public section
 namespace Turing.MultiTapeTM.Universal.LocalLookup
 
 open ComputableInO
-
-/-- Look up the first row for an active state and the three symbols at the simulated heads. -/
-@[expose] def action (d : Desc) (q : ℕ) (input left right : Option ℕ) : Option Act :=
-  (d.table.find? (·.1 = key q input ![left, right])).map Prod.snd
-
-/-- The capped input word produced by the physical sampler determines the same first row. -/
-theorem action_clip (d : Desc) (q : ℕ) (input left right : Option ℕ) :
-    action d q (input.map (min (descLen d + 1))) left right = action d q input left right := by
-  exact congrArg (Option.map Prod.snd) (find?_clip d q (List.ofFn ![left, right]) input
-    (descLen d + 1) (Nat.lt_succ_self _))
 
 /-- Decode the first work instruction of a lookup result. A hit with an empty work-action list
 has the same no-write, stay-put instruction as a hit with an explicit no-op. -/
@@ -83,95 +68,27 @@ private theorem key_linear : ComputableInO requestKey eRequest eKey
   · simp [requestKey, key, List.ofFn_succ]
   all_goals omega
 
-private theorem table_linear :
-    ComputableInO (fun r : Request => r.desc.table) eRequest (encList (encProd eKey eAct))
-      (fun r => (eRequest r).length) fun r => (eRequest r).length :=
-  eDesc_table_inO.comp_linear eRequest_desc_inO
-
-private theorem result_inO :
-    ComputableInO (fun r : Request => action r.desc r.state r.input r.left r.right) eRequest
-      (encOption eAct) (fun r => ((eRequest r).length + 1) ^ 3)
-      fun r => (eRequest r).length := by
-  have hmap := optionMap_linear (ComputableInDegree.snd eKey eAct)
-  refine (hmap.comp_linear (find_inO key_linear table_linear)).mono 16
-    (fun r => ?_) fun r => ?_
-  all_goals
-    have hd : (eDesc r.desc).length ≤ (eRequest r).length := by
-      simp only [eRequest_apply, length_encProd]
-      omega
-    have ht := (eDesc_table_length_le r.desc).trans hd
-    have hn := (table_le r.desc).trans hd
-    have hk : (eKey (requestKey r)).length ≤ 2 * (eRequest r).length + 1 := by
-      change (eKey ⟨r.state, r.input, [r.left, r.right]⟩).length ≤ _
-      simp only [eKey_apply, eRequest_apply, length_encProd, encDelimited_apply, encList_cons,
-        List.length_append, length_delimit, encList_nil, List.length_nil]
-      omega
-    generalize (eRequest r).length = n at *
-  · have hm := Nat.mul_le_mul (Nat.mul_le_mul (Nat.add_le_add_right hn 1)
-      (Nat.add_le_add_right ht 1))
-      (show (encList (encProd eKey eAct) r.desc.table).length +
-        (eKey (requestKey r)).length + 1 ≤ 3 * (n + 1) by omega)
-    have hp : n ≤ (n + 1) ^ 3 := by
-      exact (Nat.le_succ n).trans (Nat.le_self_pow (by decide) _)
-    nlinarith
-  · omega
-
 private theorem firstWork_linear :
     ComputableInO firstWork (encOption eAct) (encOption eTA)
       (fun out => (encOption eAct out).length) fun out => (encOption eAct out).length :=
   optionMap_linear ((ComputableInDegree.listHeadD eTA (none, 0)).comp eAct_workTapes_deg)
 
-private noncomputable def appendFrame {k : ℕ} (e : Fin 3 ↪ Fin k) :=
-  ((((Encodings.frameT.toTM.seq (rewindInput Bool)).inputFromWord true).freezeInput).appendOutput)
-    |>.extendTapes e
-
-private theorem appendFrame_run {k : ℕ} (e : Fin 3 ↪ Fin k) (x : List Bool)
-    (p : ℕ) (ws : Fin k → List Bool) (hblank : ws (e 1) = []) :
-    let w := ws (e 0)
-    let v := ws (e 2)
-    TransformsWordsAt (appendFrame e) x p p ws
-      (Function.update ws (e 2) (v ++ delimit w)) []
-      (4 * w.length + 2 * v.length + (delimit w).length + 15)
-      (2 * w.length + 3 * v.length + 2 * (delimit w).length + k + 19) := by
-  dsimp only
-  let w := ws (e 0)
-  let v := ws (e 2)
-  have hframe := (Encodings.frameT.computesTidily w).inputFromWord true
-  rw [Encodings.frameT_run] at hframe
-  have hword : TransformsWords ((Encodings.frameT.toTM.seq (rewindInput Bool)).inputFromWord true)
-      (![w, []] : Fin 2 → List Bool) ![w, []]
-      (delimit w) (4 * w.length + 8 + 4) (0 + 2 * (w.length + 2) + 2 * 0 + 8) := by
-    apply hframe.words
-    · intro _
-      exact ⟨trivial, by funext i; fin_cases i <;> simp⟩
-    · rintro _ _ _ ⟨h, rfl⟩
-      exact ⟨h.trans (by funext i; fin_cases i <;> simp), rfl⟩
-  have hk : 3 ≤ k := by simpa using Fintype.card_le_of_embedding e
-  have h := ((hword.freezeInput x p).appendOutput v)
-  refine (h.extendTapes e ?_ ?_ ?_).mono (by simp only [w, v, List.length_append]; omega)
-    (by simp only [w, v, List.length_append]; omega)
-  · intro j
-    fin_cases j
-    · rfl
-    · exact hblank
-    · rfl
-  · intro j
-    fin_cases j <;>
-      simp [w, v, e.injective.eq_iff, hblank]
-  · intro j hj
-    exact Function.update_of_ne (fun hj' => hj ⟨2, hj'.symm⟩) _ _
-
 private theorem callback_run {k K : ℕ} {State : Type} {tm : MultiTapeTM k Bool State}
     {w y : List Bool} {t s : ℕ} (h : tm.ComputesTidilyInTimeAndSpace w y t s)
     (e : Fin (k + 3) ↪ Fin K) (x : List Bool) (p : ℕ) (ws : Fin K → List Bool)
     (hw : ∀ j, ws (e j) = Function.update (fun _ => []) (Fin.natAdd (k + 1) (0 : Fin 2)) w j) :
-    TransformsWordsAt ((tm.onWords true).extendTapes e).freezeInput x p p ws
+    TransformsWordsAt ((tm.onWords true).freezeInput.extendTapes e) x p p ws
       (Function.update ws (e ((Fin.last k).castAdd 2)) y) []
       (t + y.length + 6) (s + 2 * w.length + 2 * y.length + 3 * k + 18 + (K - (k + 3))) := by
-  have hcall := (transformsTapes_onWords_embed h true e).freezeInput
-  exact hcall.wordsAt
-    (fun _ _ => ⟨by simp [hw], fun j hj => by simp [hw, Function.update_of_ne hj]⟩)
-    (fun _ _ _ _ hp ⟨rfl, hws, he⟩ => ⟨hp, hws, he⟩)
+  rintro input pos initial out ⟨rfl, hp, rfl⟩
+  let c := wordsCfgAt input pos (none : Option Unit) initial out
+  have hcall := h.runsBetween_onWords true e c (fun i => congrArg tapeOfList (hw i))
+    (fun _ => rfl)
+  let dest := e ((Fin.last k).castAdd 2)
+  refine ⟨pos, Function.update initial dest y, [], ?_, ⟨rfl, hp, rfl, rfl⟩, hcall.2⟩
+  rw [List.append_nil]
+  exact hcall.1.trans
+    (Cfg.ext rfl rfl (Function.comp_update tapeOfList initial dest y).symm rfl rfl)
 
 private theorem clearPacked_run {k : ℕ} (i : Fin k) (x : List Bool) (p : ℕ)
     (ws : Fin k → List Bool) :
@@ -217,9 +134,9 @@ private def frameTapes (s : ℕ) (i : Fin 5) : Fin 3 ↪ Fin (s + 9) :=
     (by decide)).trans (Fin.natAddEmb s)
 
 private noncomputable def prepare (s : ℕ) :=
-  (appendFrame (frameTapes s 0)).seq ((appendFrame (frameTapes s 1)).seq
-    ((appendFrame (frameTapes s 2)).seq ((appendFrame (frameTapes s 3)).seq
-      (appendFrame (frameTapes s 4)))))
+  (appendWorkField true (frameTapes s 0)).seq ((appendWorkField true (frameTapes s 1)).seq
+    ((appendWorkField true (frameTapes s 2)).seq ((appendWorkField true (frameTapes s 3)).seq
+      (appendWorkField true (frameTapes s 4)))))
 
 private def requestFields (r : Request) : Fin 5 → List Bool :=
   ![eDesc r.desc, encUnary r.state, eSym r.input, eSym r.left, eSym r.right]
@@ -227,7 +144,7 @@ private def requestFields (r : Request) : Fin 5 → List Bool :=
 private theorem prepareField_run (s : ℕ) (r : Request) (x : List Bool) (p : ℕ)
     (i : Fin 5) (v : List Bool) :
     let w := requestFields r i
-    TransformsWordsAt (appendFrame (frameTapes s i)) x p p (words s r [] [] v)
+    TransformsWordsAt (appendWorkField true (frameTapes s i)) x p p (words s r [] [] v)
       (words s r [] [] (v ++ delimit w)) []
       (4 * w.length + 2 * v.length + (delimit w).length + 15)
       (2 * w.length + 3 * v.length + 2 * (delimit w).length + (s + 9) + 19) := by
@@ -245,8 +162,8 @@ private theorem prepareField_run (s : ℕ) (r : Request) (x : List Bool) (p : �
     change words s r [] [] v (Fin.natAdd s 8) = []
     rw [words, Fin.append_right]
     rfl
-  have h := appendFrame_run (frameTapes s i) x p (words s r [] [] v) hb
-  simpa only [h₀, h₁, h₂, update_packed] using h
+  have h := appendWorkField_run true (frameTapes s i) x p (words s r [] [] v) hb
+  simpa only [ite_true, h₀, h₁, h₂, update_packed] using h
 
 private theorem prepare_run (s : ℕ) (r : Request) (x : List Bool) (p : ℕ) :
     TransformsWordsAt (prepare s) x p p (words s r [] [] []) (words s r [] [] (eRequest r)) []
@@ -280,14 +197,7 @@ private theorem prepare_run (s : ℕ) (r : Request) (x : List Bool) (p : ℕ) :
 private def callTapes {k s : ℕ} (scratch : Fin k ↪ Fin s)
     (out input : Fin 9) (h₀ : out ≠ input) (h₁ : out ≠ 8) (h₂ : input ≠ 8) :
     Fin (k + 3) ↪ Fin (s + 9) :=
-  Fin.Embedding.append (x := scratch.trans (Fin.castAddEmb 9))
-    (y := (threeTapes out input 8 h₀ h₁ h₂).trans (Fin.natAddEmb s)) (by
-      rw [Set.disjoint_left]
-      rintro _ ⟨j, rfl⟩ ⟨i, hi⟩
-      have h := congrArg Fin.val hi
-      have hj := (scratch j).isLt
-      change s + (threeTapes out input 8 h₀ h₁ h₂ i).val = (scratch j).val at h
-      omega)
+  onWordsTapes scratch (threeTapes out input 8 h₀ h₁ h₂)
 
 private theorem callTapes_words {k s : ℕ} (e : Fin k ↪ Fin s)
     (out src : Fin 9) (h₀ : out ≠ src) (h₁ : out ≠ 8) (h₂ : src ≠ 8)
@@ -303,12 +213,11 @@ private theorem callTapes_words {k s : ℕ} (e : Fin k ↪ Fin s)
       have hh := congrArg Fin.val h
       simp only [Fin.val_castAdd, Fin.val_natAdd, Fin.val_zero, add_zero] at hh
       exact (not_lt_of_ge (by omega) j.isLt).elim
-    simp [callTapes, words, Function.update_of_ne hn]
+    simp [callTapes, onWordsTapes_left, words, Function.update_of_ne hn]
   | right j =>
     have he : Fin.natAdd (k + 1) (0 : Fin 2) = Fin.natAdd k (1 : Fin 3) := rfl
     rw [he]
-    simp only [callTapes, Fin.Embedding.coe_append, Fin.append_right,
-      Function.Embedding.trans_apply, Fin.natAddEmb_apply]
+    rw [callTapes, onWordsTapes_right]
     fin_cases j
     · change words s r a b v (Fin.natAdd s out) =
         Function.update (fun _ => []) (Fin.natAdd k (1 : Fin 3)) w (Fin.natAdd k 0)
@@ -323,32 +232,31 @@ private theorem callTapes_words {k s : ℕ} (e : Fin k ↪ Fin s)
 
 private theorem callTapes_out {k s : ℕ} (e : Fin k ↪ Fin s)
     (out src : Fin 9) (h₀ : out ≠ src) (h₁ : out ≠ 8) (h₂ : src ≠ 8) :
-    callTapes e out src h₀ h₁ h₂ ((Fin.last k).castAdd 2) = Fin.natAdd s out := by
-  rw [show (Fin.last k).castAdd 2 = Fin.natAdd k (0 : Fin 3) from rfl]
-  simp only [callTapes, Fin.Embedding.coe_append, Fin.append_right]
-  rfl
+    callTapes e out src h₀ h₁ h₂ ((Fin.last k).castAdd 2) = Fin.natAdd s out :=
+  onWordsTapes_target e _
 
 private theorem exists_lookupWords :
     ∃ s, ∃ (State : Type) (_ : Finite State) (tm : MultiTapeTM (s + 9) Bool State) (C : ℕ),
       ∀ (r : Request) (x : List Bool) (p : ℕ),
-        let result := action r.desc r.state r.input r.left r.right
+        let result := lookupAction (r.desc, requestKey r)
         TransformsWordsAt tm x p p (words s r [] [] [])
           (words s r (encOption eAct result) (encOption eTA (firstWork result)) []) []
           (C * ((eRequest r).length + 1) ^ 3) (C * ((eRequest r).length + 1)) := by
-  obtain ⟨c, ⟨k, State, _, lookup, hlookup⟩, hlen⟩ := Internal.NormalForm.inO result_inO
+  obtain ⟨c, ⟨k, State, _, lookup, hlookup⟩, hlen⟩ :=
+    Internal.NormalForm.inO (lookupAction_inO eRequest_desc_inO key_linear)
   obtain ⟨b, ⟨l, DecState, _, decode, hdecode⟩, hdeclen⟩ := Internal.NormalForm.inO firstWork_linear
   let s := k + l
   let el := callTapes (k := k) (s := s) (Fin.castAddEmb l) 5 7 (by decide) (by decide) (by decide)
   let ed := callTapes (k := l) (s := s) (Fin.natAddEmb k) 6 5 (by decide) (by decide) (by decide)
   let clear := ((clearWork Bool).extendTapes (tapeEmb (Fin.natAdd s (7 : Fin 9)))).freezeInput
-  let scan := ((lookup.onWords true).extendTapes el).freezeInput
-  let project := ((decode.onWords true).extendTapes ed).freezeInput
+  let scan := (lookup.onWords true).freezeInput.extendTapes el
+  let project := (decode.onWords true).freezeInput.extendTapes ed
   let tm := (prepare s).seq (scan.seq (project.seq clear))
   let z := (c + 1) * (b + 1)
   -- Each of the five framing phases contributes a finite sum to the control type.
   refine ⟨s, _, by set_option synthInstance.maxSize 1024 in infer_instance,
     tm, 200 + 10 * (z + s + c), fun r x p => ?_⟩
-  let result := action r.desc r.state r.input r.left r.right
+  let result := lookupAction (r.desc, requestKey r)
   let raw := encOption eAct result
   let instruction := encOption eTA (firstWork result)
   let packed := eRequest r
@@ -435,7 +343,7 @@ theorem exists_lookup :
               ![eDesc d, encUnary q, eSym (input.map (min (descLen d + 1))),
                 eSym left, eSym right, [], [], [], []] i)) →
           (∀ i, c.workTapePos (registers i) = 0) →
-          let result := action d q input left right
+          let result := lookupAction (d, key q input ![left, right])
           let tapes := Function.update
             (Function.update c.workTapes (registers (Fin.natAdd scratch 5))
               (tapeOfList (encOption eAct result))) (registers (Fin.natAdd scratch 6))
@@ -446,13 +354,13 @@ theorem exists_lookup :
   refine ⟨s, fun {K} e => ⟨State, inferInstance, tm.extendTapes e, 8000 * C + K, ?_⟩⟩
   intro d q input left right x c hq hl hr hw hh
   let r : Request := ⟨d, q, input.map (min (descLen d + 1)), left, right⟩
-  have hclip : action r.desc r.state r.input r.left r.right = action d q input left right :=
-    action_clip d q input left right
+  have hclip : lookupAction (r.desc, requestKey r) = lookupAction (d, key q input ![left, right]) :=
+    lookupAction_clip d q input (List.ofFn ![left, right])
   have hi : r.input.getD 0 ≤ descLen d + 1 := by
     cases input with
     | none => exact Nat.zero_le _
     | some i => exact Nat.min_le_left _ _
-  let result := action d q input left right
+  let result := lookupAction (d, key q input ![left, right])
   let raw := encOption eAct result
   let instruction := encOption eTA (firstWork result)
   let tapes := Function.update (Function.update c.workTapes (e (Fin.natAdd s 5))

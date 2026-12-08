@@ -108,15 +108,12 @@ structure RowBasisSelection {m col K : Type*} [Field K] [Fintype col] (M : Matri
 /-- Select a `RowBasisSelection` from the rows of any finite matrix `M` over a field `K` (including
 `K = ℚ`). -/
 noncomputable def selectRowBasis {m col K : Type*} [Field K] [Finite m] [Fintype col]
-    (M : Matrix m col K) : RowBasisSelection M := by
-  classical
+    (M : Matrix m col K) : RowBasisSelection M :=
+  open Classical in
   let hex := exists_linearIndependent' K M.row
   let κ := hex.choose
   let a : κ → m := hex.choose_spec.choose
-  have ha : Function.Injective a := hex.choose_spec.choose_spec.1
-  have hspan : Submodule.span K (Set.range (M.row ∘ a)) = Submodule.span K (Set.range M.row) :=
-    hex.choose_spec.choose_spec.2.1
-  have hli : LinearIndependent K (M.row ∘ a) := hex.choose_spec.choose_spec.2.2
+  have ⟨ha, hspan, hli⟩ := hex.choose_spec.choose_spec
   have : Finite κ := Finite.of_injective a ha
   letI : Fintype κ := Fintype.ofFinite κ
   have hcard : Fintype.card κ = M.rank := by
@@ -136,30 +133,29 @@ noncomputable def selectRowBasis {m col K : Type*} [Field K] [Finite m] [Fintype
   let rowMem (i : m) : Submodule.span K (Set.range fun k => M.row (idx k)) :=
     ⟨M.row i, hspan_idx.symm ▸ Submodule.subset_span ⟨i, rfl⟩⟩
   let C : Matrix m (Fin M.rank) K := of fun i k => b.repr (rowMem i) k
-  refine
-    { rowIdx := idx
-      rowIdx_injective := ha.comp e.injective
-      linearIndependent_rows := hli_idx
-      span_eq := hspan_idx
-      reconstruct := C.mulVecLin
-      reconstruct_submatrix_mulVec := fun x => ?_ }
-  funext i
-  have hb : ∀ k : Fin M.rank, (b k : col → K) = M.row (idx k) := fun k => by
-    simp [b, Module.Basis.span_apply]
-  have hrepr := congrArg (fun v : Submodule.span K (Set.range fun k => M.row (idx k)) =>
-      (v : col → K)) (b.sum_repr (rowMem i))
-  simp only [Submodule.coe_sum, Submodule.coe_smul, hb] at hrepr
-  have hi : ∀ j : col, (∑ k : Fin M.rank, b.repr (rowMem i) k * M (idx k) j) = M i j := by
-    intro j
-    simpa [rowMem, Pi.smul_apply, smul_eq_mul] using congrFun hrepr j
-  calc (C.mulVecLin ((M.submatrix idx id) *ᵥ x)) i
-      = ∑ k : Fin M.rank, b.repr (rowMem i) k * ∑ j : col, M (idx k) j * x j := by
-          simp [C, mulVec, dotProduct]
-    _ = ∑ j : col, (∑ k : Fin M.rank, b.repr (rowMem i) k * M (idx k) j) * x j := by
-          simp_rw [mul_sum, sum_mul, mul_assoc]
-          exact sum_comm
-    _ = (M *ᵥ x) i := by
-          simp only [hi, mulVec, dotProduct]
+  { rowIdx := idx
+    rowIdx_injective := ha.comp e.injective
+    linearIndependent_rows := hli_idx
+    span_eq := hspan_idx
+    reconstruct := C.mulVecLin
+    reconstruct_submatrix_mulVec := fun x => by
+      funext i
+      have hb : ∀ k : Fin M.rank, (b k : col → K) = M.row (idx k) := fun k => by
+        simp [b, Module.Basis.span_apply]
+      have hrepr := congrArg (fun v : Submodule.span K (Set.range fun k => M.row (idx k)) =>
+          (v : col → K)) (b.sum_repr (rowMem i))
+      simp only [Submodule.coe_sum, Submodule.coe_smul, hb] at hrepr
+      have hi : ∀ j : col, (∑ k : Fin M.rank, b.repr (rowMem i) k * M (idx k) j) = M i j := by
+        intro j
+        simpa [rowMem, Pi.smul_apply, smul_eq_mul] using congrFun hrepr j
+      calc (C.mulVecLin ((M.submatrix idx id) *ᵥ x)) i
+          = ∑ k : Fin M.rank, b.repr (rowMem i) k * ∑ j : col, M (idx k) j * x j := by
+              simp [C, mulVec, dotProduct]
+        _ = ∑ j : col, (∑ k : Fin M.rank, b.repr (rowMem i) k * M (idx k) j) * x j := by
+              simp_rw [mul_sum, sum_mul, mul_assoc]
+              exact sum_comm
+        _ = (M *ᵥ x) i := by
+              simp only [hi, mulVec, dotProduct] }
 
 /-- The selected `M.rank`-row submatrix has the same rank `M.rank` as `M`. -/
 @[simp]

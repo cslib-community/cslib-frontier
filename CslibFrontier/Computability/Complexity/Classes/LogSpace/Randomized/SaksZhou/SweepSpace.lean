@@ -121,7 +121,7 @@ hit count, while the letter selector acts on the saved sweep position. -/
 theorem sweepLoop_body_inSpace {S : SweepInput α → ℕ} {n steps starts scale : α → ℕ}
     {letter : α → ℕ → ℕ → ℕ} {base : α → SweepJob → ℕ} {roundValue : α → ℕ → ℕ → ℕ}
     (hconfig : ComputableInSpace (Prod.fst : SweepInput α → _)
-      (encSweepInput enc) (encProd encSweepFrame (encOption encNat)) S)
+      (encSweepInput enc) (encProd encSweepFrame (encSilentOption encNat)) S)
     (hn : ComputableInSpace (fun p : SweepInput α => n p.2) (encSweepInput enc) encNat S)
     (hl : ComputableInSpace (fun p : SweepInput α => steps p.2) (encSweepInput enc) encNat S)
     (hst : ComputableInSpace (fun p : SweepInput α => starts p.2) (encSweepInput enc) encNat S)
@@ -247,7 +247,7 @@ theorem sweepLoop_inSpace {D S G answerBits n steps starts scale : α → ℕ}
       enc encSweepFrame S)
     (hbody : ComputableInSpace (sweepLoop n steps starts scale letter base roundValue).body
       (encSweepInput enc) (NestedLoop.encBodyOutput encSweepJob encSweepState encNat)
-      fun p => (encProd encSweepFrame (encOption encNat) p.1).length + G p.2) :
+      fun p => (encProd encSweepFrame (encSilentOption encNat) p.1).length + G p.2) :
     ComputableInSpace (fun a => (sweepLoop n steps starts scale letter base roundValue).run a
       (D a) (root a)) enc encNat fun a =>
         let total := starts a * ((n a + 2) * steps a + 1)
@@ -299,10 +299,10 @@ theorem sweepLoop_inSpace {D S G answerBits n steps starts scale : α → ℕ}
     have hlen : (encSweepFrame f).length ≤ F a := hf.length_le
     rw [length_encProd]
     cases o with
-    | none => simp only [encOption_none, List.length_nil]; omega
+    | none => simp only [encSilentOption_none, List.length_nil]; omega
     | some v =>
       have := ho v rfl
-      simp only [encOption_some, List.length_cons]
+      simp only [encSilentOption_some, List.length_cons]
       omega
 
 end Cslib.Probability.SaksZhou

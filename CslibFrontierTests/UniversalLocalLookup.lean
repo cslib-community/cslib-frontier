@@ -56,15 +56,15 @@ example : ∃ (s : ℕ) (State : Type) (tm : MultiTapeTM (s + 9 + 1) Bool State)
     (Nat.zero_le _) (Nat.zero_le _) (Nat.zero_le _) (hwords _ _) (hpos _ _)
   have hmiss := htm description 0 none none (some 0) (start s none (some 0))
     (Nat.zero_le _) (Nat.zero_le _) (Nat.zero_le _) (hwords _ _) (hpos _ _)
-  have hitEq : LocalLookup.action description 0 none (some 0) none = some shortAction := rfl
-  have missEq : LocalLookup.action description 0 none none (some 0) = none := rfl
+  have hitEq : lookupAction (description, key 0 none ![some 0, none]) = some shortAction := rfl
+  have missEq : lookupAction (description, key 0 none ![none, some 0]) = none := rfl
   rw [hitEq] at hhit
   rw [missEq] at hmiss
   exact ⟨s, State, tm, C, hhit, hmiss⟩
 
 example :
-    LocalLookup.action description 0 ((some 1000000).map (min (descLen description + 1)))
-      (some 0) none = none :=
-  (LocalLookup.action_clip description 0 (some 1000000) (some 0) none).trans rfl
+    lookupAction (description,
+      key 0 ((some 1000000).map (min (descLen description + 1))) ![some 0, none]) = none :=
+  (lookupAction_clip description 0 (some 1000000) [some 0, none]).trans rfl
 
 end CslibFrontierTests.UniversalLocalLookup

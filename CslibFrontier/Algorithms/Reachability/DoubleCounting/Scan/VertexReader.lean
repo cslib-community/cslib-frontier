@@ -87,7 +87,7 @@ enc_structure encState : State where
   next := fun (s, bit) => advance s bit
   emit _ := []
   halted := isHalted
-  finish s := encOption encNat (result s)
+  finish s := encSilentOption encNat (result s)
 
 /-- Every live state contains precisely the numeric value of the prefix already read. -/
 private theorem run_prefix (N : ℕ) (w : List Bool) (t : ℕ) (ht : t ≤ N.size) :
@@ -206,8 +206,8 @@ theorem advance_inSpace :
     ComputableInSpace (fun p : State × Option Bool => advance p.1 p.2)
       (QueryMachine.encStateRead encState) encState
       (fun p => (QueryMachine.encStateRead encState p).length) := by
-  have hs := fst encState (encOption encBool)
-  have hb := snd encState (encOption encBool)
+  have hs := fst encState (encSilentOption encBool)
+  have hb := snd encState (encSilentOption encBool)
   have hc := encState_cursor_budget hs
   have hv := encState_value_budget hs
   have hf := encState_truncated_budget hs
@@ -229,7 +229,7 @@ theorem next_inSpace (N : ℕ) :
 
 /-- The rank check and optional binary result are native scalar operations. -/
 theorem result_inSpace :
-    ComputableInSpace result encState (encOption encNat) (fun s => (encState s).length) := by
+    ComputableInSpace result encState (encSilentOption encNat) (fun s => (encState s).length) := by
   have hid := of_inO (ComputableInO.of_eq (encIn := encState) (encMid := encState) fun _ => rfl)
   have hv := encState_value_budget hid
   have hok := budget_finite (encC := encBool)
@@ -249,7 +249,7 @@ theorem finish_inSpace (N : ℕ) :
 
 /-- Only the final optional rank is emitted. -/
 theorem output_eq (N : ℕ) (w : List Bool) (t : ℕ) :
-    (machine N).output w t = encOption encNat (result ((machine N).run w t)) :=
+    (machine N).output w t = encSilentOption encNat (result ((machine N).run w t)) :=
   (machine N).output_eq_finish_of_emit_nil w (fun _ => rfl) t
 
 /-- For each fixed dimension, the existing query-machine simulation certifies actual native
@@ -258,7 +258,7 @@ theorem native_decoder (N : ℕ) :
     ∃ time c, ComputableInTimeAndSpace
       (fun w : List Bool =>
         (Cslib.BitString.decodeFinWord (N := N) (w.take N.size)).map Fin.val)
-      encBits (encOption encNat) time
+      encBits (encSilentOption encNat) time
       (fun w => c * (N.size + Nat.log2 w.length + 1)) := by
   apply (machine N).computableInSpace (query_inSpace N) (next_inSpace N)
     (emit_inSpace N) (halted_inSpace N) (finish_inSpace N) (fun _ => N.size)

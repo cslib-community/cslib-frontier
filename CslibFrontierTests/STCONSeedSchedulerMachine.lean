@@ -188,7 +188,8 @@ example {α σ : Type} {enc : α ↪ List Bool} {S : α → ℕ} (encScan : σ �
     let M := machine setup scan start verdict
     ComputableInSpace (fun a => M.query (state a)) enc encNat S ∧
       ComputableInSpace (fun a => M.halted (state a)) enc encBool S ∧
-      ComputableInSpace (fun a => reply (state a)) enc (encOption (encOption encAnswer)) S ∧
+      ComputableInSpace (fun a => reply (state a)) enc (encSilentOption (encSilentOption encAnswer))
+        S ∧
       ComputableInSpace (fun a => M.accept (state a)) enc encBool S := by
   obtain ⟨hq, hh, hr, ha⟩ := observations_inSpace encScan setup scan start verdict hquery
   exact ⟨budget_comp_linear hq hstate, budget_comp_linear hh hstate,
@@ -215,7 +216,7 @@ example {α σ : Type} {enc : α ↪ List Bool} {S : α → ℕ} (encScan : σ �
     {current : α → SeedSchedulerFrame} {returned : α → Option ControllerVerdict}
     (hcurrent : ComputableInSpace current enc encSeedSchedulerFrame S)
     (hreturned : ComputableInSpace returned enc
-      (encOption Turing.DoubleCounting.SourceRoundLoop.encVerdict) S) :
+      (encSilentOption Turing.DoubleCounting.SourceRoundLoop.encVerdict) S) :
     ComputableInSpace (fun a => resume start (current a) (returned a)) enc (encState encScan) S :=
   budget_comp_linear (resume_inSpace encScan start hstart) (budget_prod hcurrent hreturned)
 
@@ -228,7 +229,8 @@ example {α σ : Type} {enc : α ↪ List Bool} {S : α → ℕ} (encScan : σ �
       (fun r => (encSeedScanRequest r).length))
     (hhalt : ComputableInSpace call.halted encScan encBool (fun s => (encScan s).length))
     (hreply : ComputableInSpace readVerdict encScan
-      (encOption Turing.DoubleCounting.SourceRoundLoop.encVerdict) (fun s => (encScan s).length))
+      (encSilentOption Turing.DoubleCounting.SourceRoundLoop.encVerdict)
+        (fun s => (encScan s).length))
     (hnext : ComputableInSpace call.next (encProd encScan encReadChoice) encScan
       (fun p => (encProd encScan encReadChoice p).length))
     {current : α → State σ} {readChoice : α → Option Bool × Bool}
@@ -243,7 +245,7 @@ open MultiTapeTM in
 /-- The fixture scanner's uniform bound charges the initial source ID and its one-step reply.
 The scheduler bound then covers arbitrary selector prefixes, including rejected scans. -/
 example (w bits : List Bool) :
-    (encState (encSum encNat (encOption encBool)) (scheduler.run w bits)).length ≤
+    (encState (encSum encNat (encSilentOption encBool)) (scheduler.run w bits)).length ≤
       36 * (encSeedSearchSetup setup).length + 31 := by
   have hsource : setup.sourceID < setup.parameters.search.subdivision.vertexCount := by decide
   have hroot (j : ℕ) (hj : j < setup.parameters.search.subdivision.originalCount) :
@@ -252,7 +254,7 @@ example (w bits : List Bool) :
     have he : j = 0 ∨ j = 1 := by omega
     rcases he with rfl | rfl <;> decide
   have hbound := length_run_le setup scan (fun r => .inl r.sourceID) verdict
-    (encSum encNat (encOption encBool)) w (12 * (encSeedSearchSetup setup).length + 10)
+    (encSum encNat (encSilentOption encBool)) w (12 * (encSeedSearchSetup setup).length + 10)
     hsource hroot (by
       intro f hs hf _ choices
       cases choices with
@@ -264,16 +266,18 @@ example (w bits : List Bool) :
         omega
       | cons bit rest =>
         rw [scan.replay_cons]
-        change (encSum encNat (encOption encBool)
+        change (encSum encNat (encSilentOption encBool)
           (scan.replay w rest (.inr (if bit then none else w[f.request.sourceID]?)))).length ≤ _
         rw [scan.replay_of_halted w (by rfl)]
         cases (if bit then none else w[f.request.sourceID]?)
-        · simp only [encSum_inr, encOption_none, List.length_cons, List.length_nil]
+        · simp only [encSum_inr, encSilentOption_none, List.length_cons, List.length_nil]
           omega
-        · simp only [encSum_inr, encOption_some, encBool_apply, List.length_cons, List.length_nil]
+        · simp only
+            [encSum_inr, encSilentOption_some, encBool_apply, List.length_cons, List.length_nil]
           omega)
     bits
-  change (encState (encSum encNat (encOption encBool)) (scheduler.run w bits)).length ≤ _ at hbound
+  change (encState (encSum encNat (encSilentOption encBool))
+    (scheduler.run w bits)).length ≤ _ at hbound
   omega
 
 end CslibFrontierTests.STCONSeedSchedulerMachine

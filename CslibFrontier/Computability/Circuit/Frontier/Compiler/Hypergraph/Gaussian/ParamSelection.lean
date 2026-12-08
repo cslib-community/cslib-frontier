@@ -9,22 +9,20 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Compiler
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.DualCert
-import all CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.EuclideanSheppard
-import all CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.WalkKernel
-import all CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.CorrelationBounds
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
+public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.WalkKernel
+public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.CorrelationBounds
+public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
+import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.EuclideanSheppard
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
+import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 
 /-!
 # Uniform `(θ, S)` Parameter Selection for `HyperDualCert`
 
-Private `hyperScore` definition and uniform `(θ, S)` selection across all hyperedge sizes
-`2 ≤ k ≤ K₀` (`exists_uniform_theta_radius`), imported via `import all` by `Layout.lean`.
+Gaussian vertex score `hyperScore` and uniform `(θ, S)` parameter selection across all hyperedge
+sizes `2 ≤ k ≤ K₀` (`exists_uniform_theta_radius`), used by `Layout.lean`.
 -/
-
--- Internal proof-only helpers; `Layout.lean` imports all.
-set_option linter.privateModule false
 
 public section
 
@@ -60,7 +58,7 @@ private theorem twoStepCorr_lt_one {r k : ℕ} (hr : 2 ≤ r) (hk : 2 ≤ k) : t
   nlinarith [sq_pos_of_pos (sub_pos.mpr hq_lt)]
 
 /-- Gaussian vertex score induced by `hyperUnitRow c K₀ r θ S`. -/
-private noncomputable def hyperScore (r : ℕ) (θ : ℝ) (S : ℕ) (ω : HyperNode c → ℝ)
+@[expose] noncomputable def hyperScore (r : ℕ) (θ : ℝ) (S : ℕ) (ω : HyperNode c → ℝ)
     (v : HyperNode c) : ℝ :=
   ⟪hyperUnitRow c K₀ r θ S v, WithLp.toLp 2 ω⟫
 
@@ -340,7 +338,7 @@ private theorem exists_theta_radius_starCone {r k K₀ : ℕ} (hr : 2 ≤ r) (hk
   rw [Finset.sum_congr rfl fun pq _ => InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one
     (norm_hyperUnitRow c K₀ r θ S pq.1) (norm_hyperUnitRow c K₀ r θ S pq.2), ← hcard]
   refine Real.sum_arccos_le_card_mul_arccos _ (fun pq _ => ⟨?_, ?_⟩) ?_
-  · exact inner_hyperUnitRow_nonneg c K₀ r hθ0.le S pq.1 pq.2
+  · exact inner_hyperUnitRow_nonneg c K₀ r θ S pq.1 pq.2
   · exact (real_inner_le_norm _ _).trans_eq
       (by rw [norm_hyperUnitRow, norm_hyperUnitRow, one_mul])
   · rw [hcard]
@@ -366,7 +364,7 @@ private theorem exists_theta_radius_of_hyperEdgeBound {r k K₀ : ℕ} (hr : 2 �
   | starCone hk3 hlo hhi hp => exact exists_theta_radius_starCone hr hk hη hk3 hlo hhi hp
 
 /-- Uniform `(θ, S)` across all `k ∈ [2, K₀]` for a `HyperDualCert r K₀ a b`. -/
-private theorem exists_uniform_theta_radius {r K₀ : ℕ} {a b : ℚ}
+theorem exists_uniform_theta_radius {r K₀ : ℕ} {a b : ℚ}
     (hcert : HyperDualCert r K₀ a b) {η : ℝ} (hη : 0 < η) :
     ∃ θ ∈ Ioo (0 : ℝ) 1, ∃ S : ℕ, 1 ≤ S ∧
       ∀ {σ : Signature} {n : ℕ} (c : Circuit σ n 1), c.FanInAtMost r →

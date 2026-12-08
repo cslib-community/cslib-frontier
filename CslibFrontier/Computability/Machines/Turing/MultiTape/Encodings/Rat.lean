@@ -108,7 +108,7 @@ theorem length_encRat_divInt_le (a b : ℤ) :
 
 /-- Negation preserves the encoded length of a rational number. -/
 theorem length_encRat_neg (q : ℚ) : (encRat (-q)).length = (encRat q).length := by
-  simp only [length_encRat, Rat.num_neg_eq_neg_num, Rat.den_neg_eq_den, Int.natAbs_neg]
+  simp only [length_encRat, Rat.neg_num, Rat.neg_den, Int.natAbs_neg]
 
 /-- Encoded length of `q⁻¹` is at most twice that of `q`. -/
 theorem length_encRat_inv_le (q : ℚ) : (encRat q⁻¹).length ≤ 2 * (encRat q).length := by

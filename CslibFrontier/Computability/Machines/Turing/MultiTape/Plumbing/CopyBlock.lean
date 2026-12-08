@@ -112,7 +112,8 @@ theorem writeBlock_tapeOfList (initial word : List Symbol) (hlen : initial.lengt
       (tapeOfList_eq_none_iff _ _).mpr (by simpa only [hlen] using hout),
       (tapeOfList_eq_none_iff _ _).mpr hout]
 
-private theorem writeBlock_succ (tape : ℤ → Option Symbol) (start : ℤ)
+/-- Extending the replacement block by one cell updates only its new endpoint. -/
+theorem writeBlock_succ (tape : ℤ → Option Symbol) (start : ℤ)
     (values : ℤ → Option Symbol) (count : ℕ) :
     Function.update (writeBlock tape start values count) (start + count) (values count) =
       writeBlock tape start values (count + 1) := by

@@ -113,11 +113,11 @@ public noncomputable def windowProtocolCert :
       have hrep : ComputableInPolyTime
           (fun x : PPTParam 2 × (iP.Channel × List Bool) × List Bool =>
             coinPartyPort.reply (some (List.take x.1.secParam x.2.2))) EIn encBits :=
-        (ComputableInPolyTime.of_eq (encIn := encOption encBits) (encOut := encBits)
+        (ComputableInPolyTime.of_eq (encIn := encSilentOption encBits) (encOut := encBits)
           (f := coinPartyPort.reply) (fun _ => rfl)).comp
           (by fun_prop : ComputableInPolyTime
             (fun x : PPTParam 2 × (iP.Channel × List Bool) × List Bool =>
-              some (List.take x.1.secParam x.2.2)) EIn (encOption encBits))
+              some (List.take x.1.secParam x.2.2)) EIn (encSilentOption encBits))
       exact (hrep.prod hstate).isPPTOn.isOraclePPTOn
     have hnet : IsOraclePPTOn (Operation := WordInterface.empty.Channel) EIn
         (encProd encBits encBits)
@@ -216,12 +216,12 @@ public theorem windowProtocol_isReplyBounded :
       rcases OracleComp.mem_supportWith_bind_iff.mp hx with ⟨c, _, hc⟩
       have h1 : x.1 = none := congrArg Prod.fst (OracleComp.eq_of_mem_supportWith_pure hc)
       change (coinPartyPort.reply x.1).length ≤ p.secParam + 1
-      rw [h1]; simp [coinPartyPort, WordPort.party, encOption_none]
+      rw [h1]; simp [coinPartyPort, WordPort.party, encSilentOption_none]
     · simp only [windowProtocol, StateT.run, hi, ↓reduceIte, ProbOracleComp.lowerWith,
         ProbOracleComp.simulate_pure, OracleComp.support] at hx
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
       change (coinPartyPort.reply (some (List.take p.secParam s'))).length ≤ p.secParam + 1
-      simp only [coinPartyPort, WordPort.party, coinInputPort, encOption_some, encBits_apply,
+      simp only [coinPartyPort, WordPort.party, coinInputPort, encSilentOption_some, encBits_apply,
         List.length_cons]
       have := List.length_take_le p.secParam s'; omega
   · simp only [windowProtocol, StateT.run, ProbOracleComp.lowerWith,
@@ -254,7 +254,7 @@ theorem coinStore_not_isReplyBounded :
     exact (PMF.mem_support_pure_iff _ _).mpr rfl
   have hlen := hle p (Sum.inl ((1 : Fin 2), false)) s ((some s : Option (List Bool)), s) hmem
   change (coinPartyPort.reply (some s)).length ≤ bound p at hlen
-  simp only [coinPartyPort, WordPort.party, coinInputPort, encOption_some, encBits_apply,
+  simp only [coinPartyPort, WordPort.party, coinInputPort, encSilentOption_some, encBits_apply,
     List.length_cons, s, List.length_replicate] at hlen; omega
 
 end ReplyBoundWitnesses
@@ -668,7 +668,7 @@ private theorem honestWordEcho_isPPT : honestWordEcho.IsPPT echoPartyPort unitPo
   have hrep : ComputableInPolyTime
       (fun x : PPTParam 2 × (iP.Channel × List Bool) × List Bool =>
         echoPartyPort.reply (some (echoPartyPort.queryDecoder.decode x.2.1.2).2)) EIn encBits :=
-    (ComputableInPolyTime.of_eq (encIn := encOption encBits) (encOut := encBits)
+    (ComputableInPolyTime.of_eq (encIn := encSilentOption encBits) (encOut := encBits)
       (f := echoPartyPort.reply) (fun _ => rfl)).comp
       ((ComputableInPolyTime.optionSome encBits).comp hreq)
   let branch : iP.Channel → PPTParam 2 × (iP.Channel × List Bool) × List Bool →
@@ -716,7 +716,7 @@ private theorem honestWordEcho_not_isReplyBounded :
     rfl
   have hlen := h p (Sum.inl ((0 : Fin 2), w)) PUnit.unit (some w, PUnit.unit) hmem
   change (echoPartyPort.reply (some w)).length ≤ bound p at hlen
-  simp only [echoPartyPort, WordPort.party, msgPort, encOption_some, encBits_apply,
+  simp only [echoPartyPort, WordPort.party, msgPort, encSilentOption_some, encBits_apply,
     List.length_cons, w, List.length_replicate] at hlen
   omega
 
@@ -731,7 +731,7 @@ private def readAuxEcho : Environment 2 (List Bool) (List Bool) Unit Unit :=
 private theorem readAuxEcho_link_answer (κ : ℕ) (z : List Bool) :
     (honestWordEcho κ ∅).link (readAuxEcho κ z) = pure (z.reverse.headD false) := by
   simp [Machine.link, readAuxEcho, honestWordEcho, StateT.run, lastEchoBit,
-    echoPartyPort, WordPort.party, msgPort, encOption_some, encBits_apply]
+    echoPartyPort, WordPort.party, msgPort, encSilentOption_some, encBits_apply]
 
 private theorem readAuxEcho_isPPT : readAuxEcho.IsPPT echoPartyPort unitPort := by
   let iE := WordInterface.exec echoPartyPort unitPort
@@ -776,7 +776,7 @@ private theorem readAuxEcho_link_isOraclePPT :
       ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure] at hx
     obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx
     change (echoPartyPort.reply (some e.aux)).length ≤ e.aux.length + 1
-    simp [echoPartyPort, WordPort.party, msgPort, encOption_some, encBits_apply]
+    simp [echoPartyPort, WordPort.party, msgPort, encSilentOption_some, encBits_apply]
   · intro x _
     exact .pure _ _ _
 

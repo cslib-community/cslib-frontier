@@ -119,6 +119,18 @@ private theorem isChain_range_of {R : ℕ → ℕ → Prop} {n : ℕ} (h : ∀ m
 /-- A state of the cursor: the node, the point, the exponents and the group. -/
 abbrev State : Type := ℕ × ℕ × List ℕ × ℕ
 
+/-- The node index of a cursor state. -/
+abbrev State.node (s : State) : ℕ := s.1
+
+/-- The interpolation point index of a cursor state. -/
+abbrev State.point (s : State) : ℕ := s.2.1
+
+/-- The exponent tuple of a cursor state. -/
+abbrev State.exps (s : State) : List ℕ := s.2.2.1
+
+/-- The group index of a cursor state. -/
+abbrev State.group (s : State) : ℕ := s.2.2.2
+
 variable (ws : ℕ → List ℕ) (ps : ℕ → ℕ) (T n r : ℕ)
 
 /-- The children of one exponent tuple: one per group. -/
@@ -146,13 +158,13 @@ groups `g < r`. -/
 /-- **The successor of an index**: the next group, else the next exponent tuple, else the next
 point, else the next node, with the inner indices reset to their first values. -/
 @[expose] def cursorNext (s : State) : Option State :=
-  if s.2.2.2 + 1 < r then some (s.1, s.2.1, s.2.2.1, s.2.2.2 + 1)
+  if s.group + 1 < r then some (s.node, s.point, s.exps, s.group + 1)
   else
-    match budgetNext (ws s.1) (ps s.1) s.2.2.1 with
-    | some β => some (s.1, s.2.1, β, 0)
+    match budgetNext (ws s.node) (ps s.node) s.exps with
+    | some β => some (s.node, s.point, β, 0)
     | none =>
-      if s.2.1 + 1 < n then some (s.1, s.2.1 + 1, List.replicate (ws s.1).length 0, 0)
-      else if s.1 + 1 < T then some (s.1 + 1, 0, List.replicate (ws (s.1 + 1)).length 0, 0)
+      if s.point + 1 < n then some (s.node, s.point + 1, List.replicate (ws s.node).length 0, 0)
+      else if s.node + 1 < T then some (s.node + 1, 0, List.replicate (ws (s.node + 1)).length 0, 0)
       else none
 
 variable {ws ps T n r}
@@ -315,12 +327,12 @@ end Walk
 /-- One step of the cursor, from the counts `(T, n, r)`, the current node's weights and budget, and
 the next node's number of modes: `cursorNext` with the data of the nodes read off. -/
 @[expose] def cursorStep (T n r : ℕ) (wt : List ℕ) (pt nextLen : ℕ) (s : State) : Option State :=
-  if s.2.2.2 + 1 < r then some (s.1, s.2.1, s.2.2.1, s.2.2.2 + 1)
+  if s.group + 1 < r then some (s.node, s.point, s.exps, s.group + 1)
   else
-    (budgetNext wt pt s.2.2.1).elim
-      (if s.2.1 + 1 < n then some (s.1, s.2.1 + 1, List.replicate wt.length 0, 0)
-        else if s.1 + 1 < T then some (s.1 + 1, 0, List.replicate nextLen 0, 0) else none)
-      fun β => some (s.1, s.2.1, β, 0)
+    (budgetNext wt pt s.exps).elim
+      (if s.point + 1 < n then some (s.node, s.point + 1, List.replicate wt.length 0, 0)
+        else if s.node + 1 < T then some (s.node + 1, 0, List.replicate nextLen 0, 0) else none)
+      fun β => some (s.node, s.point, β, 0)
 
 /-- The cursor is its step at the current node. -/
 theorem cursorNext_eq_cursorStep (ws : ℕ → List ℕ) (ps : ℕ → ℕ) (T n r : ℕ) (s : State) :
@@ -347,7 +359,7 @@ abbrev StepInput : Type := ((ℕ × ℕ × ℕ) × (List ℕ × ℕ × ℕ)) × 
 theorem computableInPolyTime_cursorStep :
     ComputableInPolyTime (fun x : StepInput =>
       cursorStep x.1.1.1 x.1.1.2.1 x.1.1.2.2 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2) encStepInput
-      (encOption encState) := by
+      (encSilentOption encState) := by
   let e := encStepInput
   have hT : ComputableInPolyTime (fun x : StepInput => x.1.1.1) e encUnary := by fun_prop
   have hn : ComputableInPolyTime (fun x : StepInput => x.1.1.2.1) e encUnary := by fun_prop
@@ -360,7 +372,7 @@ theorem computableInPolyTime_cursorStep :
   have hβ : ComputableInPolyTime (fun x : StepInput => x.2.2.2.1) e (encList encNat) := by fun_prop
   have hg : ComputableInPolyTime (fun x : StepInput => x.2.2.2.2) e encUnary := by fun_prop
   have hsome {f : StepInput → State} (hf : ComputableInPolyTime f e encState) :
-      ComputableInPolyTime (fun x => some (f x)) e (encOption encState) :=
+      ComputableInPolyTime (fun x => some (f x)) e (encSilentOption encState) :=
     (ComputableInPolyTime.optionSome encState).comp hf
   have hmk {t k g : StepInput → ℕ} {β : StepInput → List ℕ}
       (h1 : ComputableInPolyTime t e encUnary) (h2 : ComputableInPolyTime k e encUnary)
@@ -381,10 +393,10 @@ theorem computableInPolyTime_cursorStep :
         some ((x.2.1, x.2.2.1 + 1, List.replicate x.1.2.1.length 0, 0) : State)
       else if x.2.1 + 1 < x.1.1.1 then
         some ((x.2.1 + 1, 0, List.replicate x.1.2.2.2 0, 0) : State)
-      else none) e (encOption encState) := by fun_prop
+      else none) e (encSilentOption encState) := by fun_prop
   have hbody : ComputableInPolyTime (fun p : StepInput × List ℕ =>
       some ((p.1.2.1, p.1.2.2.1, p.2, 0) : State)) (encProd e (encList encNat))
-      (encOption encState) := by fun_prop
+      (encSilentOption encState) := by fun_prop
   have helim := ComputableInPolyTime.optionElimWithInput
     (body := fun x β => some ((x.2.1, x.2.2.1, β, 0) : State)) hbudget hfallback hbody
   have h := ComputableInPolyTime.ite' (ComputableInPolyTime.unary_lt' (hsucc hg) hr)
@@ -405,14 +417,23 @@ variable {S R : Type*} [CommSemiring R] (mul add : S → S → S) (one zero : S)
 so far, and the stored values, one per node and point. -/
 abbrev Acc (S : Type*) : Type _ := S × S × List S
 
+/-- The product over the groups accumulated so far. -/
+abbrev Acc.prod {S : Type*} (acc : Acc S) : S := acc.1
+
+/-- The sum over the exponent tuples accumulated so far. -/
+abbrev Acc.sum {S : Type*} (acc : Acc S) : S := acc.2.1
+
+/-- The stored sums, one per completed node and point. -/
+abbrev Acc.stored {S : Type*} (acc : Acc S) : List S := acc.2.2
+
 /-- **Absorb the value `y` of the child at `s`**: multiply it into the product over the groups;
 after the last group, add the product to the sum over the exponent tuples; after the last tuple,
 store the sum. -/
 @[expose] def absorbAt (s : State) (acc : Acc S) (y : S) : Acc S :=
-  if s.2.2.2 + 1 < r then (mul acc.1 y, acc.2.1, acc.2.2)
-  else if (budgetNext (ws s.1) (ps s.1) s.2.2.1).isNone then
-    (one, zero, acc.2.2 ++ [add acc.2.1 (mul acc.1 y)])
-  else (one, add acc.2.1 (mul acc.1 y), acc.2.2)
+  if s.group + 1 < r then (mul acc.prod y, acc.sum, acc.stored)
+  else if (budgetNext (ws s.node) (ps s.node) s.exps).isNone then
+    (one, zero, acc.stored ++ [add acc.sum (mul acc.prod y)])
+  else (one, add acc.sum (mul acc.prod y), acc.stored)
 
 /-- The accumulator after the children `l` with the values `val`. -/
 @[expose] def runAcc (val : State → S) (l : List State) (acc : Acc S) : Acc S :=
@@ -470,7 +491,8 @@ private theorem runAcc_groupBlock (hr : 0 < r) (val : State → S) (t k : ℕ) (
       simp only [groupBlock, runAcc, mid, List.range_succ, List.map_append, List.map_singleton,
         List.foldl_append, List.foldl_cons, List.foldl_nil]
     rw [hsplit]
-    simp only [absorbAt, lt_irrefl, ↓reduceIte, h1]
+    simp only [absorbAt, State.node, State.exps, Acc.prod, Acc.sum, Acc.stored, lt_irrefl,
+      ↓reduceIte, h1]
 
 include hmul hadd hone in
 /-- Over a list of tuples whose last one alone has no successor, the sum over the tuples is

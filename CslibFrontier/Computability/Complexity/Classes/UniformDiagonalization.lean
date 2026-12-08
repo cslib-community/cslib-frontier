@@ -282,7 +282,7 @@ theorem computableInPolyTime_side : ComputableInPolyTime side encUnary encBool :
 
 private theorem computableInPolyTime_disagree :
     ComputableInPolyTime (fun p : Option Bool × Option Bool => disagree p.1 p.2)
-      (encProd (encOption encBool) (encOption encBool)) encBool := by
+      (encProd (encSilentOption encBool) (encSilentOption encBool)) encBool := by
   fun_prop [disagree]
 
 private theorem computableInPolyTime_witnessAt :

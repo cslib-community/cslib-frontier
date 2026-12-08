@@ -32,7 +32,7 @@ example : reader.withOffset.runFrom [] ⟨3, true⟩ 7 = ⟨3, true⟩ := by rfl
 
 private theorem next_space : ComputableInSpace reader.next (encStateRead encBool) encBool
     (fun p => (encStateRead encBool p).length) :=
-  (budget_optionGetD false (snd encBool (encOption encBool))).of_enc_eq fun _ => rfl
+  (budget_optionGetD false (snd encBool (encSilentOption encBool))).of_enc_eq fun _ => rfl
 
 example : ComputableInSpace reader.withOffset.query (encLocated Bool encBool) encNat
     (fun q => (encLocated Bool encBool q).length) :=

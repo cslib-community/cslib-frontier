@@ -12,8 +12,8 @@ open Turing.MultiTapeTM
 
 example {α β γ : Type} (enc : α ↪ List Bool) {a : α ↪ List Bool} {b : β ↪ List Bool}
     {c : γ ↪ List Bool} (e : Empty ↪ List Bool)
-    {value : α → Option β} (hvalue : ComputableInPolyTime value a (encOption b))
-    {valueE : α → Option Empty} (hvalueE : ComputableInPolyTime valueE a (encOption e))
+    {value : α → Option β} (hvalue : ComputableInPolyTime value a (encSilentOption b))
+    {valueE : α → Option Empty} (hvalueE : ComputableInPolyTime valueE a (encSilentOption e))
     {fallbackB _ufallbackB : α → β} (hfallbackB : ComputableInPolyTime fallbackB a b)
     {fallbackC : α → γ} (hfallbackC : ComputableInPolyTime fallbackC a c)
     {fallbackP : α → α × β} (hfallbackP : ComputableInPolyTime fallbackP a (encProd a b))
@@ -21,12 +21,12 @@ example {α β γ : Type} (enc : α ↪ List Bool) {a : α ↪ List Bool} {b : �
     (hbody : ComputableInPolyTime (fun p : α × β => body p.1 p.2) (encProd a b) c)
     {bodyE : α → Empty → γ}
     (hbodyE : ComputableInPolyTime (fun p : α × Empty => bodyE p.1 p.2) (encProd a e) c) :
-    ComputableInPolyTime (some (α := α)) enc (encOption enc) ∧
+    ComputableInPolyTime (some (α := α)) enc (encSilentOption enc) ∧
     ComputableInPolyTime (fun x => (value x).isSome) a encBool ∧
     ComputableInPolyTime (fun p : Option α × α => p.1.getD p.2)
-      (encProd (encOption enc) enc) enc ∧
+      (encProd (encSilentOption enc) enc) enc ∧
     ComputableInPolyTime (fun p : Option Empty × Empty => p.1.getD p.2)
-      (encProd (encOption e) e) e ∧
+      (encProd (encSilentOption e) e) e ∧
     (none : Option Bool).getD false = false ∧
     (some true : Option Bool).getD false = true ∧
     (some false : Option Bool).getD true = false ∧
@@ -46,12 +46,12 @@ example {α β γ : Type} (enc : α ↪ List Bool) {a : α ↪ List Bool} {b : �
 
 /-- The captured map rule is available with only the low plain option API imported. -/
 example {α β γ : Type} {a : α ↪ List Bool} {b : β ↪ List Bool} {c : γ ↪ List Bool}
-    {value : α → Option β} (hvalue : ComputableInPolyTime value a (encOption b))
+    {value : α → Option β} (hvalue : ComputableInPolyTime value a (encSilentOption b))
     {f _missing : α → β → γ}
     (hf : ComputableInPolyTime (fun p : α × β => f p.1 p.2) (encProd a b) c) :
-    ComputableInPolyTime (fun x => (value x).map (f x)) a (encOption c) := by
+    ComputableInPolyTime (fun x => (value x).map (f x)) a (encSilentOption c) := by
   fail_if_success
-    have : ComputableInPolyTime (fun x => (value x).map (_missing x)) a (encOption c) := by
+    have : ComputableInPolyTime (fun x => (value x).map (_missing x)) a (encSilentOption c) := by
       fun_prop
   fun_prop
 

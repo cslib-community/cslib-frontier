@@ -465,8 +465,9 @@ and at most `2 ^ (⌊log₂ s⌋ / 32768)` row ports (`modes_le_of_packetShape`,
 `rowPorts_le_of_packetShape`). -/
 def PacketShape (x : Call T) : Prop :=
   ∀ v ∈ x.net.vertices, ∀ d : PacketDesc, v.2 = .inr d →
-    d.1.i < d.1.a ∧ d.1.a ≤ Nat.log 2 x.scale / 32768 ∧ d.1.tiles = 2 ^ (d.1.i + 1) ∧
-      d.1.nb ≤ x.prec ∧ (∀ y ∈ d.2.1, y.2 < 2 ^ d.1.a) ∧ ((d.2.1.filter (·.1)).map (·.2)).Nodup
+    d.ctx.i < d.ctx.a ∧ d.ctx.a ≤ Nat.log 2 x.scale / 32768 ∧
+      d.ctx.tiles = 2 ^ (d.ctx.i + 1) ∧ d.ctx.nb ≤ x.prec ∧
+      (∀ y ∈ d.ports, y.2 < 2 ^ d.ctx.a) ∧ ((d.ports.filter (·.1)).map (·.2)).Nodup
 
 /-- **A call on a root network has no packets**: its descriptors are those of a network
 `G`, by `rootNet G`. -/
@@ -488,28 +489,29 @@ vertex keeps its descriptor, at a precision that only grows, and a new packet ha
 as its number of exponents per tile, and the slots of the packing, distinct within a packet. -/
 theorem packetShape_child {x : Call T} (hx : WF x) (ha : active x = true) (hs : PacketShape x)
     {c : State} (hc : c ∈ children x) : PacketShape (child x nativeMk c) := by
+  rcases c with ⟨j, i, β, g⟩
   -- The builder at a cursor state of a well-formed active call: the uncapped native child.
-  have hmk : (nativeMk x c).2 = nativeChild x.fl (slots x) (level x ((nodes x).getD c.1 0))
-      (nodePrec x c.1) (node (slots x) ((nodes x).getD c.1 0)) ((points x).getD c.2.1 []) x.rows
-      x.net (nativeParentPacking x.rows (slots x) x.net) c.2.2.1 c.2.2.2 := by
+  have hmk : (nativeMk x (j, i, β, g)).2 = nativeChild x.fl (slots x) (level x ((nodes x).getD j 0))
+      (nodePrec x j) (node (slots x) ((nodes x).getD j 0)) ((points x).getD i []) x.rows
+      x.net (nativeParentPacking x.rows (slots x) x.net) β g := by
     rw [nativeMk_eq hx ha hc]
   obtain ⟨-, hD⟩ := hx
   obtain ⟨hj, -, hg⟩ := lt_of_mem_children hc
   have ha' := ha
   simp only [active, decide_eq_true_eq] at ha'
   obtain ⟨-, -, -, hua, -, -, -⟩ := ha'
-  have hkmem : (nodes x).getD c.1 0 ∈ nodes x := by
+  have hkmem : (nodes x).getD j 0 ∈ nodes x := by
     rw [List.getD_eq_getElem _ _ hj]; exact List.getElem_mem hj
   obtain ⟨hk, -, hq⟩ := mem_nodes.mp hkmem
-  have hia : level x ((nodes x).getD c.1 0) < slots x := by
+  have hia : level x ((nodes x).getD j 0) < slots x := by
     rw [level_eq hk]
     exact padicValInt_lt_of_taperMult_pos (by rwa [← mult_eq _ _ hk]) hua
-  have hp : x.prec ≤ nodePrec x c.1 := by unfold nodePrec nodePrecision; omega
+  have hp : x.prec ≤ nodePrec x j := by unfold nodePrec nodePrecision; omega
   intro v hv d hd
-  have hv' : v ∈ (nativeChild x.fl (slots x) (level x ((nodes x).getD c.1 0)) (nodePrec x c.1)
-      (node (slots x) ((nodes x).getD c.1 0)) ((points x).getD c.2.1 []) x.rows x.net
-      (nativeParentPacking x.rows (slots x) x.net) c.2.2.1 (⟨c.2.2.2, hg⟩ : Fin 64)).vertices := by
-    change v ∈ (nativeMk x c).2.vertices at hv
+  have hv' : v ∈ (nativeChild x.fl (slots x) (level x ((nodes x).getD j 0)) (nodePrec x j)
+      (node (slots x) ((nodes x).getD j 0)) ((points x).getD i []) x.rows x.net
+      (nativeParentPacking x.rows (slots x) x.net) β (⟨g, hg⟩ : Fin 64)).vertices := by
+    change v ∈ (nativeMk x (j, i, β, g)).2.vertices at hv
     rwa [hmk] at hv
   rcases NativeChild.desc_of_mem_nativeChild hD (pow_slots_le_edges_of_active ha) hia _ _ _ _ _
       hv' with ⟨w, hw, hvw⟩ | ⟨q, tags, hvq, hslot, hnodup⟩

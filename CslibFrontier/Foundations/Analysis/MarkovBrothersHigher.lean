@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Extremal
 public import Mathlib.Order.Interval.Set.Defs
 
+import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.LocalExtr.Rolle
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
@@ -120,36 +121,6 @@ private theorem HasSimpleRoots.roots_unique {g : ℝ[X]} {m : ℕ} {a b : Fin m 
       (fun i ↦ mem_image_of_mem a (mem_univ i)) ha.strictMono).trans
     (Finset.orderEmbOfFin_unique hs hb_mem hb.strictMono).symm
 
-/-- Rewrites `(-1)^(r - m) * ∏ i, (t - x i)` by flipping the sign of the last `r - m` factors. -/
-private theorem neg_one_pow_mul_prod_sub {r : ℕ} (x : Fin r → ℝ) (t : ℝ) (m : ℕ) :
-    (-1 : ℝ) ^ (r - m) * ∏ i : Fin r, (t - x i) =
-      (∏ i ∈ univ.filter (fun i : Fin r ↦ i.val < m), (t - x i)) *
-        (∏ i ∈ univ.filter (fun i : Fin r ↦ m ≤ i.val), (x i - t)) := by
-  classical
-  let s1 : Finset (Fin r) := univ.filter fun i ↦ i.val < m
-  let s2 : Finset (Fin r) := univ.filter fun i ↦ m ≤ i.val
-  have hdisj : Disjoint s1 s2 := disjoint_left.mpr fun i h1 h2 ↦ by
-    have := (mem_filter.mp h1).2; have := (mem_filter.mp h2).2; omega
-  have hunion : s1 ∪ s2 = univ := by
-    ext i
-    simp only [s1, s2, mem_union, mem_filter, mem_univ, true_and, iff_true]
-    omega
-  have hcard2 : #s2 = r - m := by
-    have hbij : #s2 = #(Finset.Ico m r) := by
-      refine Finset.card_bij (fun i _ ↦ i.val) (fun i hi ↦ ?_) (fun _ _ _ _ h ↦ Fin.ext h)
-        (fun k hk ↦ ⟨⟨k, (Finset.mem_Ico.mp hk).2⟩, ?_, rfl⟩)
-      · exact Finset.mem_Ico.mpr ⟨(mem_filter.mp hi).2, i.isLt⟩
-      · simp [s2, (Finset.mem_Ico.mp hk).1]
-    rw [hbij, Nat.card_Ico]
-  have h2 : (-1 : ℝ) ^ (r - m) * ∏ i ∈ s2, (t - x i) = ∏ i ∈ s2, (x i - t) := by
-    rw [← hcard2, ← Finset.prod_neg]
-    exact Finset.prod_congr rfl fun _ _ ↦ by ring
-  calc (-1 : ℝ) ^ (r - m) * ∏ i : Fin r, (t - x i)
-      = (-1 : ℝ) ^ (r - m) * ∏ i ∈ s1 ∪ s2, (t - x i) := by rw [hunion]
-    _ = (∏ i ∈ s1, (t - x i)) * ((-1 : ℝ) ^ (r - m) * ∏ i ∈ s2, (t - x i)) := by
-        rw [Finset.prod_union hdisj]; ring
-    _ = (∏ i ∈ s1, (t - x i)) * (∏ i ∈ s2, (x i - t)) := by rw [h2]
-
 private theorem HasSimpleRoots.eval_sign_nonneg {g : ℝ[X]} {r : ℕ} {a : Fin r → ℝ}
     (hg : HasSimpleRoots g r a) {t : ℝ} {m : ℕ}
     (hlo : ∀ i : Fin r, i.val < m → a i ≤ t) (hhi : ∀ i : Fin r, m ≤ i.val → t ≤ a i) :
@@ -171,23 +142,6 @@ private theorem HasSimpleRoots.eval_sign_pos {g : ℝ[X]} {r : ℕ} {a : Fin r �
   exact mul_pos hg.leadingCoeff_pos (mul_pos
     (Finset.prod_pos fun i hi ↦ sub_pos.mpr (hlo i (mem_filter.mp hi).2))
     (Finset.prod_pos fun i hi ↦ sub_pos.mpr (hhi i (mem_filter.mp hi).2)))
-
-/-- Sign of `∏ j ∈ univ.erase i, (a i - a j)` for a strictly increasing sequence `a`. -/
-private theorem prod_erase_sub_sign_pos {r : ℕ} {a : Fin (r + 1) → ℝ} (ha : StrictMono a)
-    (i : Fin (r + 1)) :
-    0 < (-1 : ℝ) ^ (r - i.val) * ∏ j ∈ (univ : Finset (Fin (r + 1))).erase i, (a i - a j) := by
-  have herase : (univ : Finset (Fin (r + 1))).erase i = univ.image i.succAbove := by ext j; simp
-  rw [herase, Finset.prod_image fun _ _ _ _ h ↦ i.succAbove_right_injective h]
-  have hcomp : (∏ j : Fin r, (a i - a (i.succAbove j))) =
-      ∏ j : Fin r, (a i - (a ∘ i.succAbove) j) := rfl
-  rw [hcomp, neg_one_pow_mul_prod_sub (a ∘ i.succAbove) (a i) i.val]
-  refine mul_pos (Finset.prod_pos fun j hj ↦ ?_) (Finset.prod_pos fun j hj ↦ ?_)
-  · have hji : j.castSucc < i := Fin.lt_def.mpr (mem_filter.mp hj).2
-    rw [Function.comp_apply, Fin.succAbove_of_castSucc_lt i j hji]
-    exact sub_pos.mpr (ha hji)
-  · have hij : i ≤ j.castSucc := Fin.le_def.mpr (mem_filter.mp hj).2
-    rw [Function.comp_apply, Fin.succAbove_of_le_castSucc i j hij]
-    exact sub_pos.mpr (ha (hij.trans_lt Fin.castSucc_lt_succ))
 
 /-- Sign of `g'(a i)` at the `i`-th simple root `a i` of `g`. -/
 private theorem HasSimpleRoots.deriv_at_root_sign_pos {g : ℝ[X]} {r : ℕ} {a : Fin r → ℝ}

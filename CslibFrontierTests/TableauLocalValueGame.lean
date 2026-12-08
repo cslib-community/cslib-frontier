@@ -96,8 +96,8 @@ example (x : List Bool) (T w : ℕ) (v : Bool) (hw : w < x.length + numGates k S
       ComputableInSpace M.accept encLocalState encBool (fun s => (encLocalState s).length) ∧
       ComputableInSpace M.universal encLocalState encBool (fun s => (encLocalState s).length) ∧
       ComputableInSpace M.next
-        (encProd encLocalState (encProd (encOption encBool) encBool)) encLocalState
-        (fun p => (encProd encLocalState (encProd (encOption encBool) encBool) p).length) ∧
+        (encProd encLocalState (encProd (encSilentOption encBool) encBool)) encLocalState
+        (fun p => (encProd encLocalState (encProd (encSilentOption encBool) encBool) p).length) ∧
       (∀ choices : List Bool, w < choices.length → M.halted (M.run x choices) = true) ∧
       (∃ c, ∀ choices : List Bool,
         (encLocalState (M.run x choices)).length ≤

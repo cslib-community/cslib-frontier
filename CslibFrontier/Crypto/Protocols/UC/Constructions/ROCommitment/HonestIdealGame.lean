@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestGames
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
@@ -490,7 +491,7 @@ theorem g2_to_ideal (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
   obtain ⟨⟨cache, sc, so, rs, ex⟩, fs, bad⟩ := s
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
   · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-    · erw [closeEval_ideal_inl saltBits outBits κ C h0]
+    · erw [closeEval_execMachine_ideal_inl_of_notMem fcom (roCommitSim saltBits outBits) κ h0]
       cases x <;> cases fs <;>
         simp only [g2Step, ↓reduceIte, fcom, fcomVal, StateT.run, ProbComp.eval_pure,
           PMF.pure_map] <;>
@@ -499,7 +500,7 @@ theorem g2_to_ideal (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
       · rw [execMachine_handle_inl_of_mem _ _ _ _ h1c]
         erw [StateT.run_pure, Machine.closeEval_pure]
         simp only [g2Step, one_ne_zero, h1c, ↓reduceIte, PMF.pure_map]
-      · erw [closeEval_ideal_inl saltBits outBits κ C h1c]
+      · erw [closeEval_execMachine_ideal_inl_of_notMem fcom (roCommitSim saltBits outBits) κ h1c]
         rcases fs with _ | ⟨b, ⟨op, _ | _, _ | _⟩⟩ <;> cases x <;>
           simp only [g2Step, one_ne_zero, h1c, ↓reduceIte, Bool.false_eq_true, fcom, fcomVal,
             StateT.run, ProbComp.eval_pure, PMF.pure_map] <;>

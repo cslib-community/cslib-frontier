@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Correct
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.DescriptionLookup
 
 /-!
@@ -59,7 +60,9 @@ A missing transition, a mismatched action, or a row after halting rejects the tr
       some (entry.2.output.toList ++ out)
     else none
 
-private theorem checkControl_cons {d : Desc} {input : List ℕ} {state : Option ℕ}
+/-- A successful control check of a nonempty log determines its first action and
+a successful check of the remaining rows from that action's next state. -/
+theorem checkControl_cons {d : Desc} {input : List ℕ} {state : Option ℕ}
     {pos : ℕ} {row : WorkTranscriptRow k} {rest : List (WorkTranscriptRow k)} {out : List ℕ}
     (h : checkControl d input state pos (row :: rest) = some out) :
     ∃ q, state = some q ∧ ∃ entry,
@@ -268,6 +271,85 @@ theorem exists_check_desc {Symbol State : Type} [Fintype State] [Fintype Symbol]
   obtain ⟨rows, out, hlen, ht, hc, ho⟩ := h (fun i _ => hlegal i) hhalt
   rw [List.nil_append, hout] at ho
   exact ⟨rows, hlen, by simpa only [check, ite_eq_left ht, ho] using hc⟩
+
+/-- Every work-tape observation is blank or one of the two bit symbols. -/
+@[expose] def BinaryReads (rows : List (WorkTranscriptRow k)) : Prop :=
+  ∀ row ∈ rows, ∀ i, ∃ bit : Option Bool, bit.map eBit = row.read i
+
+/-- Acceptance by a completed transcript of a bounded binary-machine run. Every step
+must have a matching table entry. The output must consist of one true symbol. -/
+@[expose] def AcceptsBinaryTranscript (d : Desc) (input : List Bool) (fuel : ℕ) : Prop :=
+  ∃ rows : List (WorkTranscriptRow d.tapes), rows.length ≤ fuel ∧ BinaryReads rows ∧
+    check d (input.map eBit) (fun _ => Tape.blank) (some d.q₀) 1 rows = some [eBit true]
+
+/-- A binary transcript needs at least one transition to leave its initial state. -/
+public theorem not_acceptsBinaryTranscript_zero (d : Desc) (input : List Bool) :
+    ¬ AcceptsBinaryTranscript d input 0 := by
+  rintro ⟨rows, hrows, _, hcheck⟩
+  have hn : rows = [] := List.length_eq_zero_iff.mp (Nat.eq_zero_of_le_zero hrows)
+  subst rows
+  simp [check, checkControl] at hcheck
+
+private theorem binaryReads_of_checkControl {d : Desc} {input : List ℕ}
+    (hTable : ∀ entry ∈ d.table, ∀ val ∈ entry.1.work, ∃ bit : Option Bool, bit.map eBit = val)
+    {state : Option ℕ} {pos : ℕ} {rows : List (WorkTranscriptRow k)} {out : List ℕ}
+    (h : checkControl d input state pos rows = some out) :
+    BinaryReads rows := by
+  induction rows generalizing state pos out with
+  | nil => simp [BinaryReads]
+  | cons row tail ih =>
+    obtain ⟨q, rfl, entry, he, _, rest, ht, _⟩ := checkControl_cons h
+    have hk := List.find?_some he
+    simp only [decide_eq_true_eq] at hk
+    intro r hr i
+    rcases List.mem_cons.mp hr with rfl | hr
+    · apply hTable entry (List.mem_of_find?_eq_some he)
+      rw [hk]
+      exact List.mem_ofFn.mpr ⟨i, rfl⟩
+    · exact ih ht r hr i
+
+/-- A description obtained from a native binary machine has an accepting transcript
+exactly when that machine halts with one true symbol within the supplied clock. -/
+theorem acceptsBinaryTranscript_desc_iff {State : Type} [Fintype State]
+    (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State) (input : List Bool) (fuel : ℕ) :
+    AcceptsBinaryTranscript (desc eS eBit tm) input fuel ↔
+      (tm.runFrom (tm.initCfg input) fuel).Halted ∧
+        (tm.runFrom (tm.initCfg input) fuel).output = [true] := by
+  let d := desc eS eBit tm
+  let x := input.map eBit
+  have hinit : init d = ⟨some (eS tm.q₀), 1, List.ofFn (fun _ : Fin k => Tape.blank)⟩ := by
+    simp [init, d, desc, Tape.blank, List.ofFn_const]
+  constructor
+  · rintro ⟨rows, hlen, _, hcheck⟩
+    have hc : check d x (fun _ : Fin k => Tape.blank) (some (eS tm.q₀)) 1 rows =
+        some [eBit true] := hcheck
+    obtain ⟨final, hh, hr⟩ := run_of_check_eq_some hc
+    rw [← hinit] at hr
+    have hs : simulate d x rows.length = ([eBit true], true) := by
+      refine (congrArg (fun c : SCfg × List ℕ => (c.2, c.1.state.isNone)) hr).trans ?_
+      simp [hh]
+    rw [show simulate d x rows.length = _ from simulate_desc eS eBit tm input rows.length] at hs
+    obtain ⟨hword, halted⟩ := Prod.mk.inj hs
+    have hhalt : (tm.runFrom (tm.initCfg input) rows.length).Halted :=
+      Option.isNone_iff_eq_none.mp halted
+    have houtput : (tm.runFrom (tm.initCfg input) rows.length).output = [true] :=
+      List.map_injective_iff.mpr eBit.injective (hword.trans List.map_singleton.symm)
+    rw [runFrom_eq_of_halt _ _ hlen hhalt]
+    exact ⟨hhalt, houtput⟩
+  · rintro ⟨hhalt, houtput⟩
+    obtain ⟨rows, hlen, hcheck⟩ := exists_check_desc eS eBit tm input hhalt
+    rw [houtput, List.map_singleton] at hcheck
+    have table (entry : Key × Act) (he : entry ∈ d.table) (val : Option ℕ)
+        (hw : val ∈ entry.1.work) : ∃ bit : Option Bool, bit.map eBit = val := by
+      obtain ⟨⟨q, inp, reads⟩, _, rfl⟩ := List.mem_map.mp he
+      change val ∈ List.ofFn (fun i => (reads i).map eBit) at hw
+      obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hw
+      exact ⟨reads i, rfl⟩
+    refine ⟨rows, hlen, ?_, hcheck⟩
+    unfold check at hcheck
+    split at hcheck
+    · exact binaryReads_of_checkControl table hcheck
+    · contradiction
 
 end WorkTranscriptRow
 

@@ -15,13 +15,13 @@ example {α : Type*} (a : α ↪ List Bool) (o _o : Option α ↪ List Bool) [Op
     ComputableInDegree some a o 1 1 ∧
     ComputableInDegree (fun x => x.getD d) o a 1 1 ∧
     ComputableInDegree some (Function.Embedding.refl (List Bool))
-      (encOption (Function.Embedding.refl _)) 1 1 ∧
+      (encSilentOption (Function.Embedding.refl _)) 1 1 ∧
     ComputableInDegree (fun x => x.getD dBits)
-      (encOption (Function.Embedding.refl _)) (Function.Embedding.refl _) 1 1 ∧
-    (encOption (Function.Embedding.refl _) (some (List.replicate n true))).length = n + 1 ∧
-    ComputableInDegree (fun _ : Option α => none) (encOption a) (encOption a) 1 0 ∧
-    ComputableInDegree (fun opt : Option α => opt.isSome) (encOption a) encBool 1 0 ∧
-    ComputableInDegree (fun opt : Option Empty => opt.isSome) (encOption aEmpty) encBool 1 0 ∧
+      (encSilentOption (Function.Embedding.refl _)) (Function.Embedding.refl _) 1 1 ∧
+    (encSilentOption (Function.Embedding.refl _) (some (List.replicate n true))).length = n + 1 ∧
+    ComputableInDegree (fun _ : Option α => none) (encSilentOption a) (encSilentOption a) 1 0 ∧
+    ComputableInDegree (fun opt : Option α => opt.isSome) (encSilentOption a) encBool 1 0 ∧
+    ComputableInDegree (fun opt : Option Empty => opt.isSome) (encSilentOption aEmpty) encBool 1 0 ∧
     (none : Option (List Bool)).isSome = false ∧
     (some ([] : List Bool)).isSome = true ∧
     (none : Option (List Bool)).getD dBits = dBits ∧
