@@ -58,13 +58,20 @@ class RuleTests(unittest.TestCase):
             self.assertEqual([h.rule for h in hits], ["polytime-bypass"])
             self.assertIn("never invoked", hits[0].message)
 
-        # Invoking `polytime`, `ppt`, or `realize_ppt` in tactic position suppresses.
+        # Invoking `polytime`, `ppt`, or `realize_ppt` in tactic position suppresses (including
+        # `case`/`next` arms and first or later `first | ...` branches).
         for call_snippet in (
             "theorem q : True := by polytime\n",
             "theorem q : True := by\n  · ppt [h]\n",
             "theorem q : True := by\n  intro x; realize_ppt\n",
             "theorem q : True := by\n  cases x <;> polytime\n",
+            "theorem q : True := by\n  case h => polytime\n",
+            "theorem q : True := by\n  · case h => polytime\n",
+            "theorem q : True := by\n  next => polytime\n",
+            "theorem q : True := by\n  next x => ppt [h]\n",
             "theorem q : True := by\n  first | polytime | trivial\n",
+            "theorem q : True := by\n  first | rfl | polytime\n",
+            "theorem q : True := by\n  first\n  | rfl\n  | polytime\n",
         ):
             with self.subTest(call_snippet=call_snippet.splitlines()[-1]):
                 self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", with_pt + call_snippet), [])
@@ -163,11 +170,45 @@ class RuleTests(unittest.TestCase):
             "  have c := fst q\n"
             "  trivial\n"
         )
+        # Command-local top-level `open ... ComputableInPolyTime in` (multi-line or single-line)
+        # must NOT leak into subsequent commands in the same section/file.
+        local_open_multiline_no_leak = (
+            "open ComputableInPolyTime in\n"
+            "theorem first_local (h : ComputableInPolyTime f enc enc) : True := by\n"
+            "  have _ := fst enc enc\n"
+            "  trivial\n"
+            "theorem second_unrelated (h : ComputableInPolyTime f enc enc) : True := by\n"
+            "  have a := s.prod g\n"
+            "  have b := t.prod g\n"
+            "  have c := u.comp v\n"
+            "  trivial\n"
+        )
+        local_open_inline_no_leak = (
+            "open ComputableInPolyTime in theorem first_inline (h : ComputableInPolyTime f enc enc) : True := by\n"
+            "  have _ := snd enc enc\n"
+            "  trivial\n"
+            "theorem second_inline (h : ComputableInPolyTime f enc enc) : True := by\n"
+            "  have a := fst p\n"
+            "  have b := snd p\n"
+            "  have c := s.prod g\n"
+            "  trivial\n"
+        )
+        # Under persistent `open ComputableInPolyTime`, statement-side `.prod`/`.comp` (e.g.
+        # `List.prod` or `Polynomial.comp` before `:=`) must NOT count as manual proof combinators.
+        stmt_side_dot_comp_prod = (
+            "open ComputableInPolyTime\n"
+            "theorem stmt_only (p q r : Polynomial ℕ) (xs : List ℕ) :\n"
+            "    ComputableInPolyTime (fun _ => (p.comp q).eval (xs.prod + (q.comp r).eval 0)) enc enc := by\n"
+            "  exact h_already_proved\n"
+        )
         for label, src in (
             ("space_not_poly", space_not_poly),
             ("mixed_space_and_poly", mixed_space_and_poly),
             ("non_poly_dot_and_binders", non_poly_dot_and_binders),
             ("closed_open_ns", closed_open_ns),
+            ("local_open_multiline_no_leak", local_open_multiline_no_leak),
+            ("local_open_inline_no_leak", local_open_inline_no_leak),
+            ("stmt_side_dot_comp_prod", stmt_side_dot_comp_prod),
         ):
             with self.subTest(label=label):
                 self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", HEADER + src), [])

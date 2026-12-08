@@ -13,7 +13,7 @@ Detected rules:
    (qualified `ComputableInPolyTime.{comp,prod,fst,snd,fst',snd',unary_add',unary_mul'}`,
    dot-notation `.{fst',snd',unary_add',unary_mul'}` inside a `ComputableInPolyTime` command, or
    under `open ... ComputableInPolyTime`, unqualified `fst`/`snd`/`fst'`/`snd'`/`unary_add'`/
-   `unary_mul'` or lowercase/paren `.comp`/`.prod`) outside the import closure of
+   `unary_mul'` or body-side lowercase/paren `.comp`/`.prod`) outside the import closure of
    `CslibFrontier.Tactic.{PolyTime,RealizePPT}` when the file never invokes `polytime`, `ppt`,
    or `realize_ppt` in tactic position (merely importing `Tactic.PolyTime` does not exempt).
 2. `cast-linarith-bypass`: in an ordered-field proof (`ℝ`/`ℚ`/`Field`), `push_cast` (without extra
@@ -108,7 +108,6 @@ _OPEN_POLYTIME_RE = re.compile(r"(?<![A-Za-z0-9_'])open\b[^\n]*\bComputableInPol
 _OPEN_POLYTIME_CMD_RE = re.compile(
     r"^[ \t]*open(?:\s+scoped)?\b[^\n]*\bComputableInPolyTime\b"
 )
-_TRAILING_IN_RE = re.compile(r"(?<![A-Za-z0-9_'.!?])in\Z")
 _NON_POLYTIME_COMP_RE = re.compile(
     r"\bComputableIn(?:LogSpace|Space|PolySpace|TimeAndSpace|Time|Degree|O)\b"
 )
@@ -118,8 +117,10 @@ _POLYTIME_IMPORT_RE = re.compile(
     re.M,
 )
 _POLYTIME_TACTIC_CALL_RE = re.compile(
-    r"(?:(?:^[ \t]*(?:·[ \t]*)*|^[ \t]*\|[^\n]*=>[ \t]*|(?<![A-Za-z0-9_'.])by[ \t]+|;[ \t]*"
-    r"|<;>[ \t]*|\{[ \t]*|\[[ \t]*|first[ \t]*\|[ \t]*))"
+    r"(?:(?:^[ \t]*(?:·[ \t]*)*"
+    r"|^[ \t]*(?:·[ \t]*)*(?:\||case\b|next\b)[^\n]*=>[ \t]*"
+    r"|(?<![A-Za-z0-9_'.])by[ \t]+|;[ \t]*|<;>[ \t]*|\{[ \t]*|\[[ \t]*"
+    r"|(?<![A-Za-z0-9_'.])first(?:\s*\|[^\n|]*)*\s*\|[ \t]*))"
     r"(?:(?:try|all_goals|any_goals|repeat|focus)[ \t]+)*"
     r"(?:polytime|ppt|realize_ppt)(?![A-Za-z0-9_']|[ \t]*(?::|=>))",
     re.M,
@@ -550,7 +551,7 @@ def _open_polytime_sections(
                 scopes.extend([False] * len(components))
             checkpoints.append((cmd_start, any(scopes)))
             continue
-        if _OPEN_POLYTIME_CMD_RE.match(cmd) and not _TRAILING_IN_RE.search(cmd.rstrip()):
+        if _OPEN_POLYTIME_CMD_RE.match(cmd) and _cmd_decl_offset(cmd) == 0:
             scopes[-1] = True
             checkpoints.append((cmd_start, True))
     return checkpoints
@@ -592,7 +593,11 @@ def _collect_polytime_manual_lines(
                 abs_off = cmd_start + m.start()
                 if not any(a <= abs_off < b for a, b in qual_spans):
                     hit_offsets.add(abs_off)
-        for m in _POLYTIME_DOT_COMP_PROD_RE.finditer(cmd):
+        try:
+            _, body_off = signature_end(cmd)
+        except ValueError:
+            body_off = len(cmd)
+        for m in _POLYTIME_DOT_COMP_PROD_RE.finditer(cmd, body_off):
             abs_off = cmd_start + m.start()
             if any(a <= abs_off < b for a, b in qual_spans):
                 continue

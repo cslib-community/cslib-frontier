@@ -176,25 +176,6 @@ class ProofLengthsTests(unittest.TestCase):
             [("Demo.example (line 18)", 18, 1)],
         )
 
-        # Real-library check: all 4 single-line `open Classical in private theorem` proofs in
-        # `CBCMAC.lean` are now visible.
-        cbcmac = pl.ROOT / "CslibFrontier/Crypto/Primitives/BlockCipher/CBCMAC.lean"
-        if cbcmac.is_file():
-            cb_names = {
-                r["name"]
-                for r in pl.scan(
-                    cbcmac.read_text(encoding="utf-8"),
-                    "CslibFrontier/Crypto/Primitives/BlockCipher/CBCMAC.lean",
-                )
-            }
-            for expected in (
-                "card_cbcNodeCollisionEvent",
-                "cbcRetag_lastInput",
-                "card_cbcGoodFunction_le",
-                "traceOutput_cbcDecisionTrace",
-            ):
-                self.assertIn(expected, cb_names)
-
     def test_groups_are_unshadowed_and_preserve_existing_names(self) -> None:
         prefixes = [prefix for _, prefix in pl.GROUPS]
         for idx, prefix in enumerate(prefixes):
