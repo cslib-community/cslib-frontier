@@ -467,7 +467,7 @@ theorem advantage_hashThenRandomFunctionWord_le_multiQuery {K : ℕ → Type}
   simpa only [law, eval_hashThenPRFWordIdealRun, digest, ProbOracleComp.run_simulate,
     ProbOracleComp.run_query, hrun] using h
 
-/-- The word-model ideal-game step (7.22) of [BonehShoup2023], v0.6, §7.3, printed p. 264.
+/-- The word-model ideal-game step (7.22) of [BonehShoup2023], v0.6, §7.3, printed p. 263.
 The advantage between a random function called on hashed valid words and a random function
 called on the valid words themselves is bounded by the certified collector's success in
 Attack Game 7.2. Digests have the PRF's input width. Both games reject invalid words and

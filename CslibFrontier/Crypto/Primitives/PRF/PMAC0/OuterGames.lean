@@ -18,7 +18,8 @@ import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerSwitch
 # The PMAC0 outer challenger games
 
 The outer reduction implements the switch after the inner PMAC0 table has been
-made uniform ([BonehShoup2023], v0.6, §7.3, printed pp. 264 and 266).
+made uniform ([BonehShoup2023], v0.6, §7.3, printed pp. 263–264, and §7.3.3,
+printed p. 265).
 A real outer challenger reproduces the lazy inner-table experiment. An ideal
 outer challenger gives two independent tables, one on tagged blocks and one on
 digests.
