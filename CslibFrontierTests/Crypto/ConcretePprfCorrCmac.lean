@@ -188,14 +188,15 @@ example :
   simpa only [hval] using h3
 
 example :
-    (1 / 2 : ℝ≥0) ≤ advantage (atLevel headHash 4 2)
-      (shiftCoherentDistinguisher headHash (fun _ => 2) 4) := by
+    (shiftCoherentDistinguisher headHash (fun _ => 2)).IsPPT ∧
+      (1 / 2 : ℝ≥0) ≤ advantage (atLevel headHash 4 2)
+        (shiftCoherentDistinguisher headHash (fun _ => 2) 4) := by
   have hsub := sub_le_advantage_shiftCoherentDistinguisher (fun _ => 2) 4
     (headHash_shiftCoherent 4)
   have hval : 1 - (2 : ℝ≥0) / (2 : ℝ≥0) ^ 2 = (1 / 2 : ℝ≥0) := by
     rw [← NNReal.coe_inj, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
     norm_num
-  simpa only [hval] using hsub
+  exact ⟨isPPT_shiftCoherentDistinguisher polyTime_headHash _, by simpa only [hval] using hsub⟩
 
 example : ¬ CorrelationRobust headHash :=
   not_correlationRobust_of_shiftCoherent (Filter.Frequently.of_forall headHash_shiftCoherent)

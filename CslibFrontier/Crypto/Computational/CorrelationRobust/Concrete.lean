@@ -15,7 +15,7 @@ import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -31,11 +31,11 @@ impossibility results:
   exponential batch size `m k = 2 ^ k` (using `ComputableInPolyTime.bitsEnumList_of_polyBounded`),
   establishing the impossibility of batch correlation robustness at `m k = 2 ^ k` for every
   polynomial-time hash.
-* `shiftCoherentDistinguisher`, `sub_le_advantage_shiftCoherentDistinguisher`, and
-  `not_correlationRobust_of_shiftCoherent`: polynomial-time `IsPPT` attack breaking
-  `𝔽₂`-affine / shift-coherent hashes (and length-invariant hashes as a special case) with
-  advantage at least `1 - 2 / 2 ^ (m k)` at every level `k` where `hash` is shift-coherent; shift
-  coherence at infinitely many levels refutes `CorrelationRobust`.
+* `shiftCoherentDistinguisher`, `isPPT_shiftCoherentDistinguisher`,
+  `sub_le_advantage_shiftCoherentDistinguisher`, and `not_correlationRobust_of_shiftCoherent`:
+  polynomial-time `IsPPT` attack breaking `𝔽₂`-affine / shift-coherent hashes (and length-invariant
+  hashes as a special case) with advantage at least `1 - 2 / 2 ^ (m k)` at every level `k` where
+  `hash` is shift-coherent; shift coherence at infinitely many levels refutes `CorrelationRobust`.
 -/
 
 public section
@@ -107,13 +107,6 @@ theorem sub_le_advantage_bruteForceAdversary {m : ℕ} {K L : Type} [Fintype K] 
     ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_natCast]
   exact idealGame_bruteForceAdversary_true_le H
 
-/-- Specialization of `sub_le_advantage_bruteForceAdversary` to bit-valued hashes
-`atLevel hash k m`: advantage at least `1 - 2 ^ k / 2 ^ m` (`≥ 3 / 4` once `m = k + 2`). -/
-theorem sub_le_advantage_atLevel_bruteForce (hash : List Bool → Bool) (k m : ℕ) :
-    1 - (2 : ℝ≥0) ^ k / (2 : ℝ≥0) ^ m ≤
-      advantage (atLevel hash k m) (bruteForceAdversary (atLevel hash k m)) := by
-  simpa [BitString.card] using sub_le_advantage_bruteForceAdversary (atLevel hash k m)
-
 /-! ### PPT realization at exponential batch size (`m k = 2 ^ k`) -/
 
 /-- List-enumeration formulation of `bruteForceAdversary` over `BitString.enumList k`, realized in
@@ -184,49 +177,8 @@ theorem isPPT_bruteForceDistinguisher_twoPow {hash : List Bool → Bool}
   have henum : ComputableInPolyTime (fun x : Input m => BitString.enumList x.level)
       (encInput m) (encList encBits) :=
     ComputableInPolyTime.bitsEnumList_of_polyBounded hlevel hbudget
-  have htest : ComputableInPolyTime
-      (fun p : Input m × List Bool =>
-        List.ofFn p.1.outputs ==
-          (List.ofFn fun j => List.ofFn (p.1.inputs j)).map
-            fun tj => hash (List.zipWith xor tj p.2))
-      (encProd (encInput m) encBits) encBool := by
-    have hf1 : ComputableInPolyTime (fun p : Input m × List Bool => List.ofFn p.1.outputs)
-        (encProd (encInput m) encBits) encBits := hout.comp (ComputableInPolyTime.fst _ _)
-    have hf2 : ComputableInPolyTime
-        (fun p : Input m × List Bool => List.ofFn fun j => List.ofFn (p.1.inputs j))
-        (encProd (encInput m) encBits) (encList encBits) :=
-      hinputs.comp (ComputableInPolyTime.fst _ _)
-    have hs : ComputableInPolyTime (fun p : Input m × List Bool => p.2)
-        (encProd (encInput m) encBits) encBits := ComputableInPolyTime.snd _ _
-    have hmap : ComputableInPolyTime
-        (fun p : Input m × List Bool =>
-          (List.ofFn fun j => List.ofFn (p.1.inputs j)).map
-            fun tj => hash (List.zipWith xor tj p.2))
-        (encProd (encInput m) encBits) (encList encBool) := by
-      refine ComputableInPolyTime.mapWithInput hf2 ?_
-      let E := encProd (encProd (encInput m) encBits) encBits
-      have harg : ComputableInPolyTime
-          (fun q : (Input m × List Bool) × List Bool => List.zipWith xor q.2 q.1.2) E encBits := by
-        have htj : ComputableInPolyTime (fun q : (Input m × List Bool) × List Bool => q.2)
-            E encBits := ComputableInPolyTime.snd _ _
-        have hsk : ComputableInPolyTime (fun q : (Input m × List Bool) × List Bool => q.1.2)
-            E encBits := (ComputableInPolyTime.fst _ _).snd'
-        polytime
-      exact hhash.comp harg
-    have hmapBits : ComputableInPolyTime
-        (fun p : Input m × List Bool =>
-          (List.ofFn fun j => List.ofFn (p.1.inputs j)).map
-            fun tj => hash (List.zipWith xor tj p.2))
-        (encProd (encInput m) encBits) encBits :=
-      ComputableInPolyTime.listToBits.comp hmap
-    exact hf1.beq hmapBits
-  have hcomp : ComputableInPolyTime
-      (fun x : Input m => (BitString.enumList x.level).any fun s =>
-        List.ofFn x.outputs ==
-          (List.ofFn fun j => List.ofFn (x.inputs j)).map fun tj => hash (List.zipWith xor tj s))
-      (encInput m) encBool :=
-    ComputableInPolyTime.anyWithInput henum htest
-  simpa only [Distinguisher.IsPPT, bruteForceDistinguisher] using hcomp.isPPTOn
+  unfold Distinguisher.IsPPT bruteForceDistinguisher
+  realize_ppt
 
 /-- **Impossibility of exponential-batch correlation robustness (`m k = 2 ^ k`)**: every
 polynomial-time hash is broken by a polynomial-in-input-length `IsPPT` distinguisher at
@@ -239,7 +191,7 @@ theorem exists_ppt_distinguisher_twoPow_ge {hash : List Bool → Bool}
   refine ⟨bruteForceDistinguisher hash (fun k => 2 ^ k),
     isPPT_bruteForceDistinguisher_twoPow hhash, fun k => ?_⟩
   rw [bruteForceDistinguisher_eq_bruteForceAdversary]
-  exact sub_le_advantage_atLevel_bruteForce hash k (2 ^ k)
+  simpa [BitString.card] using sub_le_advantage_bruteForceAdversary (atLevel hash k (2 ^ k))
 
 /-! ### Polynomial-time attack against shift-coherent hashes -/
 
@@ -258,32 +210,20 @@ noncomputable def shiftCoherentDistinguisher (hash : List Bool → Bool) (m : �
   let expected := List.ofFn fun j => atLevel hash k (m k) j (p.1 j)
   pure ((List.ofFn p.2 == expected) || (List.ofFn p.2 == expected.map Bool.not))
 
-private theorem isPPT_shiftCoherentDistinguisher {hash : List Bool → Bool}
+/-- `shiftCoherentDistinguisher hash m` runs in polynomial time in its input length whenever `hash`
+is computable in polynomial time. -/
+theorem isPPT_shiftCoherentDistinguisher {hash : List Bool → Bool}
     (hhash : ComputableInPolyTime hash encBits encBool) (m : ℕ → ℕ) :
     (shiftCoherentDistinguisher hash m).IsPPT := by
   have hinputs := encInput_inputsList_polyTime m
   have hout := encInput_outputsBits_polyTime m
-  have hexp : ComputableInPolyTime
-      (fun x : Input m => List.ofFn fun j => atLevel hash x.level (m x.level) j (x.inputs j))
-      (encInput m) encBits := by
-    have hmap : ComputableInPolyTime
-        (fun x : Input m => (List.ofFn fun j => List.ofFn (x.inputs j)).map hash)
-        (encInput m) (encList encBool) :=
-      (ComputableInPolyTime.map hhash).comp hinputs
-    simpa only [List.map_ofFn, Function.comp_def, atLevel] using
-      ComputableInPolyTime.listToBits.comp hmap
-  have hflip : ComputableInPolyTime
-      (fun x : Input m =>
-        (List.ofFn fun j => atLevel hash x.level (m x.level) j (x.inputs j)).map Bool.not)
-      (encInput m) encBits := by polytime
-  have hres : ComputableInPolyTime
-      (fun x : Input m =>
-        (List.ofFn x.outputs ==
-            List.ofFn fun j => atLevel hash x.level (m x.level) j (x.inputs j)) ||
-          (List.ofFn x.outputs ==
-            (List.ofFn fun j => atLevel hash x.level (m x.level) j (x.inputs j)).map Bool.not))
-      (encInput m) encBool := by polytime
-  exact hres.isPPTOn
+  unfold Distinguisher.IsPPT shiftCoherentDistinguisher
+  have hmapEq (x : Input m) :
+      (List.ofFn fun j => atLevel hash x.level (m x.level) j (x.inputs j)) =
+        (List.ofFn fun j => List.ofFn (x.inputs j)).map hash := by
+    simp [atLevel, Function.comp_def]
+  simp_rw [hmapEq]
+  realize_ppt
 
 private theorem idealGame_shiftCoherentDistinguisher_le (hash : List Bool → Bool) (m : ℕ → ℕ)
     (k : ℕ) :
@@ -339,9 +279,9 @@ theorem sub_le_advantage_shiftCoherentDistinguisher {hash : List Bool → Bool} 
   rw [ENNReal.coe_div (by positivity), ENNReal.coe_ofNat, ENNReal.coe_pow, ENNReal.coe_ofNat]
   exact idealGame_shiftCoherentDistinguisher_le hash m k
 
-/-- Any polynomial-time hash whose outputs transform coherently under additive input shifts at
-infinitely many levels fails `CorrelationRobust`: at batch size `2` the advantage of
-`shiftCoherentDistinguisher` is at least `1 / 2` at each such level. -/
+/-- Any hash whose outputs transform coherently under additive input shifts at infinitely many
+levels fails `CorrelationRobust`: at batch size `2` the advantage of `shiftCoherentDistinguisher`
+is at least `1 / 2` at each such level. -/
 theorem not_correlationRobust_of_shiftCoherent {hash : List Bool → Bool}
     (hshift : ∃ᶠ k in Filter.atTop, ∀ s : BitString k, ∃ b : Bool,
       ∀ t : BitString k, hash (List.ofFn (t + s)) = xor (hash (List.ofFn t)) b) :

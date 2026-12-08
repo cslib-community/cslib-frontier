@@ -38,8 +38,9 @@ Boolean-circuit resource model.
 
 ## Main definitions
 
-* `Cslib.Crypto.pprfLeafTest`, `Cslib.Crypto.pprfLeafEqTest`: Boolean tests evaluating a relation
-  (respectively equality) on the leaf sibling and the punctured value of a packed PPRF output.
+* `Cslib.Crypto.pprfLeafTest` (characterized by `Cslib.Crypto.pprfLeafTest_apply`),
+  `Cslib.Crypto.pprfLeafEqTest`: Boolean tests evaluating a relation (respectively equality) on the
+  leaf sibling and the punctured value of a packed PPRF output.
 
 ## Main results
 
@@ -123,6 +124,14 @@ depth-`n` packed PPRF output (`0 < n`). -/
 def pprfLeafTest {κ n : ℕ} (hn : 0 < n) (R : BitString κ → BitString κ → Bool) :
     BooleanFunction ((n + 1) * κ) :=
   fun z => R (pprfLeafBlockPair hn z).1 (pprfLeafBlockPair hn z).2
+
+/-- Evaluation equation for `pprfLeafTest` on an arbitrary depth-`n` packed PPRF word. -/
+theorem pprfLeafTest_apply {κ n : ℕ} (hn : 0 < n) (R : BitString κ → BitString κ → Bool)
+    (z : BitString ((n + 1) * κ)) :
+    pprfLeafTest hn R z =
+      R (BitString.blocksEquiv z ⟨n - 1, by omega⟩)
+        (BitString.blocksEquiv z ⟨n, Nat.lt_succ_self n⟩) := by
+  rfl
 
 private theorem pprfLeafBlockPair_packPPRF {κ n : ℕ} (hn : 0 < n) (cp : Fin n → BitString κ)
     (y : BitString κ) :

@@ -12,17 +12,19 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum
 
 /-!
 # Single-mask CMAC (`k₁ = k₂`) 2-query PPT collision separation in the word model
 
-Complements independent-mask CMAC with a tight concrete necessity counterexample
-(`[BonehShoup2023]`, §6.10):
+An original separation showing the insecurity of single-mask CMAC (`k₁ = k₂`), contrasting with
+independent-mask CMAC (`cmacIndependentMasks_word_indistinguishable`, `#5801`; see
+`[BonehShoup2023]`, §6.10, for background on CMAC's two-mask encoding, which itself derives two
+distinct dependent masks from `E(k, 0^n)`):
 
 * `Cslib.Crypto.PRF.cmacSingleMaskWord` and `Cslib.Crypto.PRF.cmacSingleMaskWord_nil_eq_onePad`:
   single-mask CMAC (`k₁ = k₂`) collides deterministically on `[]` and `1 ‖ 0^(n - 1)` for every
@@ -47,8 +49,8 @@ open scoped NNReal ENNReal
 
 /-! ### Single-mask CMAC (`k₁ = k₂`) 2-query PPT collision separation -/
 
-/-- Single-mask variant of CMAC's word encoding, reusing the same `n`-bit mask for both aligned
-and padded messages (`[BonehShoup2023]`, §6.10). -/
+/-- Single-mask variant of CMAC's word encoding, setting `k₁ = k₂ = key` for both aligned and padded
+messages (for background on CMAC's two-mask encoding, see `[BonehShoup2023]`, §6.10). -/
 @[expose] def PRF.cmacSingleMaskWord (n : ℕ) (key msg : List Bool) : List Bool :=
   PRF.cmacRpfWord n (key ++ key) msg
 
@@ -85,25 +87,8 @@ noncomputable def cmacSingleMaskCollisionAdv : OracleDistinguisher := fun n _ =>
 /-- `cmacSingleMaskCollisionAdv` is uniform strict oracle PPT. -/
 theorem isOraclePPT_cmacSingleMaskCollisionAdv :
     IsOraclePPT encBool cmacSingleMaskCollisionAdv := by
-  let EIn := encProd encUnary encBits
-  have hq1 : IsOraclePPTOn EIn encBits
-      (fun p : ℕ × List Bool => List.take p.1 <$> ProbOracleComp.query ((), [])) :=
-    IsOraclePPTOn.query_take () (ComputableInPolyTime.const []) (by dsimp only [EIn]; fun_prop)
-  let EPost := encProd EIn encBits
-  have hq2 : IsOraclePPTOn EPost encBool
-      (fun p : (ℕ × List Bool) × List Bool =>
-        (fun t₁ => p.2 == t₁) <$>
-          (List.take p.1.1 <$>
-            ProbOracleComp.query ((), true :: List.replicate (p.1.1 - 1) false))) := by
-    have hmsg : ComputableInPolyTime
-        (fun p : (ℕ × List Bool) × List Bool => true :: List.replicate (p.1.1 - 1) false)
-        EPost encBits := by dsimp only [EPost, EIn]; polytime
-    have hnPost : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => p.1.1)
-        EPost encUnary := by dsimp only [EPost, EIn]; fun_prop
-    refine (IsOraclePPTOn.query_take () hmsg hnPost).map_with ?_
-    dsimp only [EPost, EIn]
-    polytime
-  exact (hq1.bind_with hq2).isOraclePPT
+  unfold cmacSingleMaskCollisionAdv
+  realize_ppt
 
 /-- `cmacSingleMaskCollisionAdv` makes at most `2` oracle queries at every security parameter. -/
 theorem isQueryBounded_cmacSingleMaskCollisionAdv (n : ℕ) :
@@ -187,21 +172,12 @@ private theorem eval_prfIdealGameOn_cmacSingleMaskCollisionAdv_true (ℓ : ℕ �
     have hl1 : t₁.length = n := BitString.length_of_mem_support_uniformList ht₁
     simp [List.take_of_length_le hl0.le, List.take_of_length_le hl1.le]
   rw [hrun, BitString.uniformList]
-  simp only [PMF.bind_map, PMF.bind_apply, Function.comp_def, PMF.uniformOfFintype_apply,
-    BitString.card, Nat.cast_pow, Nat.cast_ofNat]
-  have hinner (x : BitString n) :
-      (∑' y : BitString n, ((2 : ℝ≥0∞) ^ n)⁻¹ * PMF.pure (List.ofFn x == List.ofFn y) true) =
-        ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-    rw [tsum_fintype, Finset.sum_eq_single x]
-    · simp
-    · intro y _ hy
-      simp [PMF.pure_apply, hy.symm, List.ofFn_injective.ne]
-    · intro hmem
-      exact absurd (Finset.mem_univ _) hmem
-  simp_rw [hinner]
-  rw [tsum_fintype, Finset.sum_const, Finset.card_univ, BitString.card, nsmul_eq_mul,
-    Nat.cast_pow, Nat.cast_ofNat, ← mul_assoc,
-    ENNReal.mul_inv_cancel (by positivity) (by simp), one_mul]
+  have hbeq (x y : BitString n) : (List.ofFn x == List.ofFn y) = decide (x = y) :=
+    Bool.eq_iff_iff.mpr (by simp [List.ofFn_injective.eq_iff])
+  simp only [PMF.bind_map, Function.comp_def, hbeq]
+  refine PMF.bind_apply_of_forall _ fun x => ?_
+  simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
+    PMF.uniformOfFintype_bind_decide_eq_apply_true x
 
 /-- Exact distinguishing advantage `1 - 2 ^ (-n)` of the 2-query PPT distinguisher
 `cmacSingleMaskCollisionAdv` against single-mask CMAC, for every block family `F`. -/
@@ -220,10 +196,12 @@ theorem advantage_cmacSingleMaskCollisionAdv_eq
     NNReal.coe_sub hnn]
   simp
 
-/-- **Necessity of two independent masks in CMAC** (`[BonehShoup2023]`, §6.10): for every block
-family `F`, single-mask CMAC is not `Game.Indistinguishable` from a random function against uniform
-strict oracle-PPT distinguishers whenever `1 ≤ ℓ n` for infinitely many `n`. Independent-mask CMAC
-satisfies this property for pseudorandom `F` (`cmacIndependentMasks_word_indistinguishable`). -/
+/-- **Insecurity of single-mask CMAC (`k₁ = k₂`)** (original separation; see `[BonehShoup2023]`,
+§6.10, for background on CMAC's two-mask encoding): for every block family `F`, single-mask CMAC
+fails `Game.Indistinguishable` against uniform strict oracle-PPT distinguishers whenever `1 ≤ ℓ n`
+for infinitely many `n`. Distinct masks are therefore required (though not necessarily independent
+ones); independent-mask CMAC is proved secure for pseudorandom `F` in
+`cmacIndependentMasks_word_indistinguishable`. -/
 theorem not_indistinguishable_cmacSingleMask {F : List Bool → List Bool → List Bool}
     (ℓ : ℕ → ℕ) (hℓ : ∃ᶠ n in Filter.atTop, 1 ≤ ℓ n) :
     ¬ Game.Indistinguishable
