@@ -111,38 +111,44 @@ and gives the empty reply to malformed words. -/
   (A n []).run fun q => pure (pmac0WordEval p ℓ width digestWidth outWidth inner outer
     ⟨n, maskKey, innerKey, outerKey, q.2⟩)
 
-/-- Only the inner evaluator's values on encoded residues affect the real PMAC0 game. -/
+/-- Only the inner evaluator's values on encoded residues affect the real PMAC0 game.
+At modulus zero there are no such residues, so every accepted word makes no inner calls. -/
 theorem eval_pmac0RealWordGame_congr_inner {p ℓ width digestWidth outWidth : ℕ → ℕ}
     {inner inner' : List Bool → List Bool → List Bool}
     (outer : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ)
-    (hpos : 0 < p n) (hfit : p n ≤ 2 ^ width n)
+    (hfit : p n ≤ 2 ^ width n)
     (hinner : ∀ key query, key.length = n → query.length = width n →
       BitString.binaryValue query < p n → inner key query = inner' key query) :
     ProbComp.eval (pmac0RealWordGame p ℓ width digestWidth outWidth inner outer A n) =
       ProbComp.eval (pmac0RealWordGame p ℓ width digestWidth outWidth inner' outer A n) := by
-  simp only [pmac0RealWordGame, pmac0WordEval_eq_table, ProbComp.eval_bind,
-    BitString.eval_sampleList]
+  simp only [pmac0RealWordGame, ProbComp.eval_bind, BitString.eval_sampleList]
   refine PMF.bind_congr_on_support _ _ _ fun maskKey _ =>
-    PMF.bind_congr_on_support _ _ _ fun innerKey hkey => ?_
-  have htable :
-      (fun q : BitString (ℓ n + width n) => BitString.ofList (digestWidth n)
-        (inner innerKey (pmac0MaskWordHash p ℓ width n maskKey (List.ofFn q)))) =
-      (fun q : BitString (ℓ n + width n) => BitString.ofList (digestWidth n)
-        (inner' innerKey (pmac0MaskWordHash p ℓ width n maskKey (List.ofFn q)))) := by
-    funext q
-    obtain ⟨hwidth, hresidue⟩ :=
-      pmac0MaskWordHash_width_and_residue hfit hpos maskKey (List.ofFn q)
-    rw [hinner _ _ (BitString.length_of_mem_support_uniformList hkey) hwidth hresidue]
-  rw [htable]
+    PMF.bind_congr_on_support _ _ _ fun innerKey hkey =>
+      congrArg (PMF.bind _) (funext fun outerKey => ?_)
+  refine congrArg (fun oracle => ProbComp.eval ((A n []).run oracle)) (funext fun req => ?_)
+  dsimp only [pmac0WordEval]
+  split_ifs with hvalid
+  · apply congrArg pure
+    refine congrArg (fun replies =>
+      (outer outerKey (BitString.listXor (digestWidth n) replies)).take (outWidth n)) ?_
+    apply List.map_congr_left
+    rintro ⟨block, i⟩ hmem
+    have hrow := List.mem_of_mem_take (List.fst_mem_of_mem_zipIdx hmem)
+    simp only [pmac0MessageWordValid, Bool.and_eq_true, List.all_eq_true,
+      decide_eq_true_eq] at hvalid
+    obtain ⟨hwidth, hresidue⟩ := pmac0MaskWordHash_width_and_residue (ℓ := ℓ) hfit
+      (Nat.zero_lt_of_lt (hvalid.2 block hrow)) maskKey (UHF.xorHashTaggedWord (ℓ n) block i)
+    exact hinner _ _ (BitString.length_of_mem_support_uniformList hkey) hwidth hresidue
+  · rfl
 
 /-- The real inner experiment of the reduction implements the flat-word PMAC0 game
-when the keyed inner function returns the declared width on well-sized blocks. -/
+when the keyed inner function returns the declared width on encoded residues. -/
 theorem eval_hashThenPRFWordRealGame_pmac0DigestReduction
     {p ℓ width digestWidth outWidth : ℕ → ℕ}
     (inner outer : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ)
     (hfit : p n ≤ 2 ^ width n)
     (hinner : ∀ key query, key.length = n → query.length = width n →
-      (inner key query).length = digestWidth n) :
+      BitString.binaryValue query < p n → (inner key query).length = digestWidth n) :
     ProbComp.eval (hashThenPRFWordRealGame (fun k => pmac0MaskKeyWidth (p k) k)
       (fun k => pmac0TaggedWordValid (p k) (ℓ k) (width k)) (pmac0MaskWordHash p ℓ width)
       inner (pmac0DigestReduction p ℓ width digestWidth outWidth outer A) n) =
@@ -165,9 +171,11 @@ theorem eval_hashThenPRFWordRealGame_pmac0DigestReduction
   have hp : 0 < p n := by
     simp only [pmac0TaggedWordValid, Bool.and_eq_true, decide_eq_true_eq] at hq
     exact Nat.zero_lt_of_lt hq.1.2
-  have hmasked := (pmac0MaskWordHash_width_and_residue (ℓ := ℓ) hfit hp maskKey q.2).1
+  obtain ⟨hmasked, hresidue⟩ :=
+    pmac0MaskWordHash_width_and_residue (ℓ := ℓ) hfit hp maskKey q.2
   have hkeyLen := BitString.length_of_mem_support_uniformList hkey
-  have hreply := hinner innerKey (pmac0MaskWordHash p ℓ width n maskKey q.2) hkeyLen hmasked
+  have hreply := hinner innerKey (pmac0MaskWordHash p ℓ width n maskKey q.2)
+    hkeyLen hmasked hresidue
   simp only [hq, ite_true, hashThenPRF, ProbComp.eval_pure, randomFunctionOracle,
     ite_eq_left hlen, BitString.ofFn_ofList hlen, table, BitString.ofFn_ofList hreply]
 

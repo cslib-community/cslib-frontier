@@ -20,7 +20,9 @@ the digest XORs distinct replies from the two positions. The digest itself disre
 excess and partial blocks, which the fixed-table fixtures exercise.
 The reduction caps a two-bit outer reply at one bit after a valid query.
 The real-game fixture checks that the capped reply has the expected length
-exactly when the message passes validation.
+exactly when the message passes validation. At modulus zero, changing the inner
+evaluator leaves the real game unchanged. The real-game equality also admits an inner
+function that returns a short word on unused encodings.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -83,5 +85,30 @@ example (word : List Bool) :
     PMF.map_const _ b
   cases h : pmac0MessageWordValid 5 2 3 word <;>
     simp [pmac0RealWordGame, pmac0WordEval_eq_table, digestProbe, h, hconstant]
+
+example (A : OracleDistinguisher) :
+    let inner : List Bool → List Bool → List Bool := fun _ word =>
+      if BitString.binaryValue word < 5 then [true] else []
+    let outer : List Bool → List Bool → List Bool := fun _ digest => digest
+    ProbComp.eval (hashThenPRFWordRealGame (pmac0MaskKeyWidth 5)
+      (fun _ => pmac0TaggedWordValid 5 2 3)
+      (pmac0MaskWordHash (fun _ => 5) (fun _ => 2) (fun _ => 3))
+      inner (pmac0DigestReduction (fun _ => 5) (fun _ => 2) (fun _ => 3) (fun _ => 1)
+        (fun _ => 1) outer A) 3) =
+    ProbComp.eval (pmac0RealWordGame (fun _ => 5) (fun _ => 2) (fun _ => 3)
+      (fun _ => 1) (fun _ => 1) inner outer A 3) := by
+  intro inner outer
+  refine eval_hashThenPRFWordRealGame_pmac0DigestReduction inner outer A 3 (by decide) ?_
+  intro _ _ _ _ hresidue
+  simp [inner, hresidue]
+
+example (A : OracleDistinguisher) :
+    ProbComp.eval (pmac0RealWordGame (fun _ => 0) (fun _ => 2) (fun _ => 3)
+      (fun _ => 1) (fun _ => 1) (fun _ _ => [true]) (fun _ digest => digest) A 3) =
+    ProbComp.eval (pmac0RealWordGame (fun _ => 0) (fun _ => 2) (fun _ => 3)
+      (fun _ => 1) (fun _ => 1) (fun _ _ => []) (fun _ digest => digest) A 3) := by
+  apply eval_pmac0RealWordGame_congr_inner _ _ _ (by decide)
+  intro _ query _ _ hresidue
+  exact ((Nat.not_lt_zero (BitString.binaryValue query)) hresidue).elim
 
 end Cslib.Crypto.PRF.Tests
