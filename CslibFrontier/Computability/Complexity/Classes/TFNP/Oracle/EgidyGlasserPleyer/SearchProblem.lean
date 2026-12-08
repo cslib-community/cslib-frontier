@@ -32,7 +32,8 @@ relative to every oracle that meets every search space, both are total search pr
 relative to `O`, and the solutions of `S′^O` have length `l(|x|)`, polylogarithmic in `|x|`. These
 are steps of [EgidyGlasserPleyer2026, Theorem 58], not that theorem: the oracle construction
 (validity, Lemma 64 and the diagonalization) is not formalized here, so neither `Q′` relative to
-`O` nor `S^O ∉ FP^O` is claimed.
+`O` nor `S^O ∉ FP^O` is claimed. Theorem 58 is tracked in
+[#12774](https://github.com/cslib-community/cslib-frontier/issues/12774).
 
 The source's numbered items map to this module as follows.
 
@@ -56,8 +57,10 @@ The source's numbered items map to this module as follows.
   polylogarithmic length; the two theorems state its two parts.
 
 The source's hypothesis on `O` is condition V4 of its valid triples, in the limit: every search
-space contains a word of `O`. The theorems take it as the hypothesis `∀ d ∈ searchLengths,
-∃ u ∈ searchSpace d, u ∈ O`.
+space contains a word of `O`. The theorem on `S′^O` takes it as the hypothesis
+`∀ d ∈ searchLengths, ∃ u ∈ searchSpace d, u ∈ O`. The theorem on `S^O` needs only the weaker
+hypothesis that `O` has a word of every length in `D`, since `S^O` does not mention the search
+spaces; `length_eq_of_mem_searchSpace` derives it from V4.
 
 ## Main definitions
 
@@ -76,7 +79,7 @@ space contains a word of `O`. The theorems take it as the hypothesis `∀ d ∈ 
   in `D` is decidable in polynomial time on unary input.
 * `Cslib.Complexity.EgidyGlasserPleyer.three_le_ncard_searchSpace`: Observation 20.
 * `Cslib.Complexity.EgidyGlasserPleyer.searchProblem_mem_TFNPWithOracle`: `S^O ∈ TFNP^O` for
-  every oracle meeting every search space (Claims 59 and 60).
+  every oracle with a word of every length in `D` (Claims 59 and 60).
 * `Cslib.Complexity.EgidyGlasserPleyer.prefixSearchProblem_mem_TFNPWithOracle`,
   `.length_eq_of_prefixSearchProblem`: `S′^O ∈ TFNP^O` with solutions of length `l(|x|)` (Claims 59
   and 61).
@@ -138,7 +141,8 @@ private theorem mem_stages_iff {m : ℕ} :
     exact ⟨Nat.log 2 (Nat.log 2 m), by rw [stage, ← hlog, ← hm]⟩
 
 /-- `n ∈ D` exactly when `m = n - 1` is a power of two whose exponent is a power of two: `m` is
-`2 ^ ⌊log₂ m⌋` and `⌊log₂ m⌋` is `2 ^ ⌊log₂ ⌊log₂ m⌋⌋`. This decides membership in `D`. -/
+`2 ^ ⌊log₂ m⌋` and `⌊log₂ m⌋` is `2 ^ ⌊log₂ ⌊log₂ m⌋⌋`. This decides membership in `D`: the
+`DecidablePred` instance below uses it, and since an instance body is exposed, it is public. -/
 theorem mem_searchLengths_iff {n : ℕ} : n ∈ searchLengths ↔
     n - 1 = 2 ^ Nat.log 2 (n - 1) ∧ Nat.log 2 (n - 1) = 2 ^ Nat.log 2 (Nat.log 2 (n - 1)) := by
   rw [← mem_stages_iff]
@@ -157,7 +161,8 @@ instance : DecidablePred (· ∈ searchLengths) := fun _ =>
 /-- **Membership in `D` is decidable in polynomial time** on unary input, so whether the length of
 an input word lies in `D` is decidable in polynomial time. This is the use that
 [EgidyGlasserPleyer2026] makes of Claim 11 in Claims 60 and 61; the machine checks
-`mem_searchLengths_iff` instead of iterating squaring. -/
+that `m = n - 1` satisfies `m = 2 ^ ⌊log₂ m⌋` and `⌊log₂ m⌋ = 2 ^ ⌊log₂ ⌊log₂ m⌋⌋` instead of
+iterating squaring. -/
 theorem computableInPolyTime_decide_mem_searchLengths :
     ComputableInPolyTime (fun n => decide (n ∈ searchLengths)) encUnary encBool := by
   have hm : ComputableInPolyTime (fun n : ℕ => n - 1) encUnary encUnary := by fun_prop
@@ -189,6 +194,13 @@ after their first `l(d)` bits [EgidyGlasserPleyer2026, Definition 19]. -/
   {w | ∃ u : List Bool, u.length = solutionLength d ∧
     w = u ++ List.replicate (d - solutionLength d) false}
 
+/-- The words of a search space `S_d` have length `d`. -/
+theorem length_eq_of_mem_searchSpace {d : ℕ} {w : List Bool} (hw : w ∈ searchSpace d) :
+    w.length = d := by
+  obtain ⟨u, hu, rfl⟩ := hw
+  simp only [List.length_append, List.length_replicate, hu]
+  exact Nat.add_sub_cancel' (solutionLength_le d)
+
 private theorem two_le_solutionLength {d : ℕ} (hd : 3 ≤ d) : 2 ≤ solutionLength d := by
   have : 1 < Nat.clog 2 d := (Nat.lt_clog_iff_pow_lt one_lt_two).2 (by omega)
   exact le_min (by omega) (by nlinarith)
@@ -204,9 +216,7 @@ theorem three_le_ncard_searchSpace {d : ℕ} (hd : d ∈ searchLengths) :
   obtain ⟨k, hk⟩ : ∃ k, solutionLength d = k + 2 :=
     ⟨solutionLength d - 2, by have := two_le_solutionLength hd; omega⟩
   have hfin : (searchSpace d).Finite :=
-    (List.finite_length_eq Bool d).subset fun w ⟨u, hu, hw⟩ => by
-      simp only [Set.mem_ofPred_eq, hw, List.length_append, List.length_replicate, hu]
-      exact Nat.add_sub_cancel' (solutionLength_le d)
+    (List.finite_length_eq Bool d).subset fun _ => length_eq_of_mem_searchSpace
   have hmem (a b : Bool) : a :: b :: List.replicate k false ++
       List.replicate (d - solutionLength d) false ∈ searchSpace d :=
     ⟨_, by simp [hk], rfl⟩
@@ -245,10 +255,9 @@ private theorem isTotalSearch_prefixSearchProblem {O : Set (List Bool)}
     IsTotalSearch (prefixSearchProblem O) := by
   intro x
   by_cases hx : x.length ∈ searchLengths
-  · obtain ⟨_, ⟨v, hv, rfl⟩, hu⟩ := hO _ hx
-    refine ⟨v, Or.inl ⟨hx, ?_, hu⟩⟩
-    simp only [List.length_append, List.length_replicate, hv]
-    exact Nat.add_sub_cancel' (solutionLength_le _)
+  · obtain ⟨_, hw, hu⟩ := hO _ hx
+    obtain ⟨v, -, rfl⟩ := id hw
+    exact ⟨v, Or.inl ⟨hx, length_eq_of_mem_searchSpace hw, hu⟩⟩
   · refine ⟨List.replicate (solutionLength x.length) false, Or.inr ⟨hx, ?_⟩⟩
     rw [← List.replicate_add, Nat.add_sub_cancel' (solutionLength_le _)]
 
@@ -275,21 +284,26 @@ private theorem searchProblem_mem_FNPWithOracle (O : Set (List Bool)) :
   · unfold searchProblem
     by_cases hx : x.length ∈ searchLengths <;> simp [hx]
 
-/-- **`S^O` is a total search problem in `TFNP` relative to `O`** for every oracle `O` that meets
-every search space [EgidyGlasserPleyer2026, Claims 59 and 60]. This is a step of
-[EgidyGlasserPleyer2026, Theorem 58], whose oracle construction is not formalized here. -/
+/-- **`S^O` is a total search problem in `TFNP` relative to `O`** for every oracle `O` that has a
+word of every length in `D` [EgidyGlasserPleyer2026, Claims 59 and 60]; an oracle that meets every
+search space has one, by `length_eq_of_mem_searchSpace`. This is a step of
+[EgidyGlasserPleyer2026, Theorem 58], whose oracle construction is not formalized here and is
+tracked in [#12774](https://github.com/cslib-community/cslib-frontier/issues/12774). -/
 theorem searchProblem_mem_TFNPWithOracle {O : Set (List Bool)}
-    (hO : ∀ d ∈ searchLengths, ∃ u ∈ searchSpace d, u ∈ O) :
-    searchProblem O ∈ TFNPWithOracle O encBits :=
-  ⟨searchProblem_mem_FNPWithOracle O, fun x =>
-    let ⟨_, hv⟩ := isTotalSearch_prefixSearchProblem hO x
-    ⟨_, hv⟩⟩
+    (hO : ∀ d ∈ searchLengths, ∃ u : List Bool, u.length = d ∧ u ∈ O) :
+    searchProblem O ∈ TFNPWithOracle O encBits := by
+  refine ⟨searchProblem_mem_FNPWithOracle O, fun x => ?_⟩
+  by_cases hx : x.length ∈ searchLengths
+  · obtain ⟨u, hu, huO⟩ := hO _ hx
+    exact ⟨u, Or.inl ⟨hx, hu, huO⟩⟩
+  · exact ⟨_, Or.inr ⟨hx, rfl⟩⟩
 
 /-- **`S′^O` is a total search problem in `TFNP` relative to `O`** for every oracle `O` that meets
 every search space [EgidyGlasserPleyer2026, Claims 59 and 61]. With
 `length_eq_of_prefixSearchProblem`, its solutions are polylogarithmically short, so `S′^O` is in the
 source's class `TFNP′` relative to `O`. This is a step of [EgidyGlasserPleyer2026, Theorem 58],
-whose oracle construction is not formalized here. -/
+whose oracle construction is not formalized here and is tracked in
+[#12774](https://github.com/cslib-community/cslib-frontier/issues/12774). -/
 theorem prefixSearchProblem_mem_TFNPWithOracle {O : Set (List Bool)}
     (hO : ∀ d ∈ searchLengths, ∃ u ∈ searchSpace d, u ∈ O) :
     prefixSearchProblem O ∈ TFNPWithOracle O encBits := by

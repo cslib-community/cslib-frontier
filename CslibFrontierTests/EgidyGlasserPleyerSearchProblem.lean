@@ -47,10 +47,31 @@ theorem zeroWords_meets (d : ℕ) : ∃ u ∈ searchSpace d, u ∈ zeroWords := 
   rw [← List.replicate_add, Nat.add_sub_cancel' (solutionLength_le d)]
 
 example : searchProblem zeroWords ∈ TFNPWithOracle zeroWords encBits :=
-  searchProblem_mem_TFNPWithOracle fun d _ => zeroWords_meets d
+  searchProblem_mem_TFNPWithOracle fun d _ =>
+    let ⟨u, hu, huO⟩ := zeroWords_meets d
+    ⟨u, length_eq_of_mem_searchSpace hu, huO⟩
 
 example : prefixSearchProblem zeroWords ∈ TFNPWithOracle zeroWords encBits :=
   prefixSearchProblem_mem_TFNPWithOracle fun d _ => zeroWords_meets d
+
+/-! ### An oracle with a word of every length in `D` but none in `S_257` -/
+
+/-- The words consisting only of ones. -/
+def oneWords : Set (List Bool) := {w | w = List.replicate w.length true}
+
+/-- `S^O` needs only a word of every length in `D`, which `oneWords` has, so its theorem holds
+relative to `oneWords`. -/
+example : searchProblem oneWords ∈ TFNPWithOracle oneWords encBits :=
+  searchProblem_mem_TFNPWithOracle fun d _ => ⟨List.replicate d true, by simp, by simp [oneWords]⟩
+
+/-- `oneWords` misses the search space `S_257`, whose words end in zeros, so the hypothesis of
+the theorem on `S′^O` is strictly stronger than that of the theorem on `S^O`. -/
+example : ¬∃ u ∈ searchSpace 257, u ∈ oneWords := by
+  rintro ⟨_, ⟨v, -, rfl⟩, hu⟩
+  have h81 : solutionLength 257 = 81 := by decide
+  have hu : _ = List.replicate _ true := hu
+  exact Bool.false_ne_true <| (List.eq_replicate_iff.1 hu).2 false <|
+    List.mem_append_right _ (List.mem_replicate.2 ⟨by rw [h81]; decide, rfl⟩)
 
 /-! ### An oracle meeting no search space -/
 
