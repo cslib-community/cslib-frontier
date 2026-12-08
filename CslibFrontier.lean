@@ -3851,6 +3851,7 @@ public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Basic
 public import CslibFrontier.Computability.Circuit.ScalarTropical.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.HardCore
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PrefixLocality
+public import CslibFrontier.Crypto.Computational.Factoring.Concrete
 public import CslibFrontier.Probability.PMF.Bool
 public import CslibFrontier.Foundations.Analysis.Lattice.Dual
 public import CslibFrontier.Probability.StatisticalDistance.CommitmentAmplification
@@ -8080,6 +8081,7 @@ public import CslibFrontier.Crypto.Computational.GGM.Security
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Matrix
 public import CslibFrontier.Computability.MCSP.PartialHardness.Evaluator
 public import CslibFrontier.DataStructure.BTree.NodeAccess.Query
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncryptionConcrete
 public import CslibFrontier.Crypto.Computational.HigherResiduosity
 public import CslibFrontier.Computability.MCSP.SharpMagnification.HighGirthDetector
 public import CslibFrontier.Foundations.Quantum.LocalOrthogonalization

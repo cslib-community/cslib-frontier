@@ -66,9 +66,7 @@ theorem run_pmac0DigestQueries_randomFunctionOracle {ℓ width digestWidth : ℕ
   exact UHF.run_xorHashWordQueries_of_blockWidth
     (fun _ hb => BitString.length_of_mem_listRows (List.mem_of_mem_take hb))
     (fun q => table (BitString.ofList (ℓ + width) q)) (randomFunctionOracle (ℓ + width) table)
-    (fun b i => by
-      simp only [randomFunctionOracle, UHF.length_xorHashTaggedWord i.isLt.le, List.length_ofFn,
-        ite_true])
+    (UHF.randomFunctionOracle_xorHashTaggedWord table)
 
 /-- A uniform tagged table gives collision probability at most `2⁻ᵈ` for distinct
 aligned words within the block cap, where `d` is the digest width. -/
