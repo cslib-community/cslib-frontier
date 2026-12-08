@@ -390,4 +390,35 @@ example (p q r : PMF α) (f : α → α → β) :
   intro ν
   pmf_swap
 
+-- Point-free identity binds `p.bind PMF.pure` and `p.bind pure` are eliminated directly.
+example (p : PMF α) : p.bind PMF.pure = p := by
+  pmf_swap
+
+example (p : PMF α) : (p.bind pure) = p := by
+  pmf_swap
+
+-- Disjoint 5-vs-4 chains do not exhaust `searchBudget` via symmetric dead-bind interleavings;
+-- they fail cleanly with `noCommonSample`.
+/--
+error: pmf_swap: the two sides have no independent sample in common.
+Left side samples:
+  p
+  p
+  p
+  p
+  p
+Right side samples:
+  q
+  q
+  q
+  q
+A sample can move to the front only when its distribution does not depend on earlier samples.
+-/
+#guard_msgs in
+example (p q : PMF α) (f : α → α → α → α → α → PMF β) (g : α → α → α → α → PMF β) :
+    (p.bind fun a => p.bind fun b => p.bind fun c => p.bind fun d => p.bind fun e =>
+      f a b c d e) =
+      q.bind fun w => q.bind fun x => q.bind fun y => q.bind fun z => g w x y z := by
+  pmf_swap
+
 end CslibFrontierTests.PMFSwap

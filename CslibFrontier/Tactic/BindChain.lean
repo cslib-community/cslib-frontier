@@ -27,27 +27,6 @@ namespace Cslib.Tactic.BindChain
 
 open Lean Meta Elab Tactic
 
-/-- Eta-expand a structure expression `e` up to nesting `depth` without introducing redundant
-projections on existing constructor applications. -/
-private partial def mkStructEta (e : Expr) (depth : Nat) : MetaM Expr := do
-  if depth == 0 then return e
-  let e := e.cleanupAnnotations
-  let ty ← whnfR (← inferType e)
-  let .const structName us := ty.getAppFn | return e
-  unless isStructure (← getEnv) structName do return e
-  let info := getStructureInfo (← getEnv) structName
-  let ctor := getStructureCtor (← getEnv) structName
-  let params := ty.getAppArgs
-  if params.size != ctor.numParams then return e
-  let fields :=
-    if e.getAppFn.isConstOf ctor.name &&
-        e.getAppNumArgs == ctor.numParams + info.fieldNames.size then
-      e.getAppArgs[ctor.numParams:].toArray
-    else
-      (Array.range info.fieldNames.size).map fun i => Expr.proj structName i e
-  let fields' ← fields.mapM fun f => mkStructEta f (depth - 1)
-  return mkAppN (mkAppN (mkConst ctor.name us) params) fields'
-
 /-- Head-beta-reduce and substitute top-level `let` bindings, local `let` `fvar`s of `PMF` type,
 and single-branch structure matchers (e.g. `fun ⟨a, b⟩ => ...`) at the root of `e` (definitionally
 equal by `beta`/`zeta`/`zetaDelta`/structure eta). -/
@@ -62,15 +41,10 @@ partial def stripSpineLetsM (e : Expr) : MetaM Expr := do
         return ← stripSpineLetsM val
     return e'
   | _ =>
-    if let some app ← matchMatcherApp? e' (alsoCasesOn := true) then
+    if let some app ← matchMatcherApp? e' then
       if app.alts.size == 1 && app.discrs.size == 1 then
-        let mut prev := app.discrs[0]!
-        for d in [0, 1, 2, 3, 4] do
-          let discr ← mkStructEta app.discrs[0]! d
-          if d > 0 && discr == prev then break
-          prev := discr
-          if let .reduced eRed ← reduceMatcher? ({ app with discrs := #[discr] }.toExpr) then
-            return ← stripSpineLetsM eRed
+        if let .reduced eRed ← reduceMatcher? e' then
+          return ← stripSpineLetsM eRed
     return e'
 
 /-- Cast a proof `h : a' = b'` to `a = b` when `a ≡ a'` and `b ≡ b'` definitionally. -/
@@ -225,29 +199,31 @@ partial def normalizeBindHead (e : Expr) (preserveMap := false) (dropConstBind :
       return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
     if dropConstBind then
       let f0 := f.cleanupAnnotations
-      let constBody? : Option Expr := match f0 with
-        | .lam _ _ body _ => if !body.hasLooseBVar 0 then some body else none
-        | _ => if f0.isAppOfArity ``Function.const 3 then some (f0.getAppArgs[2]!) else none
-      if let some body := constBody? then
-        let hConst ← castEqProof cur body (← mkAppM ``PMF.bind_const #[p', body])
-        let hTot? ← chainEqOpt e body hCur? (some hConst)
-        let (eFinal, hRest?) ← normalizeBindHead body preserveMap dropConstBind
-        return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
-      let isPureId ← match f0 with
-        | .const ``PMF.pure _ => pure true
-        | .lam n dom body _ =>
-          withLocalDeclD n dom fun x => do
-            let b ← stripSpineLetsM (body.instantiate1 x)
-            let arg? :=
-              if b.isAppOfArity ``PMF.pure 2 then some (b.getAppArgs[1]!)
-              else if b.isAppOfArity ``Pure.pure 4 &&
-                  b.getAppArgs[0]!.cleanupAnnotations.isConstOf ``PMF then
-                some (b.getAppArgs[3]!)
-              else none
-            match arg? with
-            | some arg => withNewMCtxDepth <| withReducible <| isDefEq arg x
-            | none => pure false
-        | _ => pure false
+      if let .lam _ _ body _ := f0 then
+        if !body.hasLooseBVar 0 then
+          let hConst ← castEqProof cur body (← mkAppM ``PMF.bind_const #[p', body])
+          let hTot? ← chainEqOpt e body hCur? (some hConst)
+          let (eFinal, hRest?) ← normalizeBindHead body preserveMap dropConstBind
+          return (eFinal, ← chainEqOpt e eFinal hTot? hRest?)
+      let isPureId ←
+        if f0.isAppOfArity ``PMF.pure 1 ||
+            (f0.isAppOfArity ``Pure.pure 3 &&
+              f0.getAppArgs[0]!.cleanupAnnotations.isConstOf ``PMF) then
+          pure true
+        else match f0 with
+          | .lam n dom body _ =>
+            withLocalDeclD n dom fun x => do
+              let b ← stripSpineLetsM (body.instantiate1 x)
+              let arg? :=
+                if b.isAppOfArity ``PMF.pure 2 then some (b.getAppArgs[1]!)
+                else if b.isAppOfArity ``Pure.pure 4 &&
+                    b.getAppArgs[0]!.cleanupAnnotations.isConstOf ``PMF then
+                  some (b.getAppArgs[3]!)
+                else none
+              match arg? with
+              | some arg => withNewMCtxDepth <| withReducible <| isDefEq arg x
+              | none => pure false
+          | _ => pure false
       if isPureId then
         let hPure ← castEqProof cur p' (← mkAppM ``PMF.bind_pure #[p'])
         let hTot? ← chainEqOpt e p' hCur? (some hPure)

@@ -119,8 +119,8 @@ continuations are equal, trying every matching sample of the other side and drop
 unmatched binds via `PMF.bind_const`. Each call spends one unit of `fuel`; when `fuel` reaches zero
 the search gives up, so `none` with no fuel left means that the budget ran out, not that no
 matching exists. An alignment that a commutation lemma does not prove is skipped. -/
-private partial def search (ctx : BindChain.Context) (fuel : IO.Ref Nat) (lhs rhs : Expr) :
-    MetaM (Option Expr) := do
+private partial def search (ctx : BindChain.Context) (fuel : IO.Ref Nat) (lhs rhs : Expr)
+    (allowDropLeft := true) : MetaM (Option Expr) := do
   if (← fuel.get) == 0 then return none
   fuel.modify (· - 1)
   let ctx := { ctx with dropConstBind := true }
@@ -152,23 +152,30 @@ private partial def search (ctx : BindChain.Context) (fuel : IO.Ref Nat) (lhs rh
     let some h := h? | return none
     let hCongr ← stepCongr { head := p } f (← mkFunExt h)
     return some (← mkEqTrans hCongr (← mkAppM ``PMF.bind_pure #[p]))
-  let tryDeadBind (side target : Expr) : MetaM (Option Expr) := do
+  -- Enforce canonical left-before-right dead-bind order (`allowDropLeft`) until a sample aligns,
+  -- avoiding `C(k + m, k)` interleaving blowup on disjoint chains.
+  let tryDeadBind (fromLeft : Bool) : MetaM (Option Expr) := do
+    let (side, target) := if fromLeft then (l, r) else (r, l)
     let some (_, _, p, f) := side.app4? ``PMF.bind | return none
     let nTarget := (← findDepths ctx { head := p } target).size
     unless nTarget < (← findDepths ctx { head := p } side).size do return none
     let h? ← withBody f fun x fx => do
-      let some h ← search ctx fuel fx target | return none
+      let some h ←
+          if fromLeft then search ctx fuel fx target (allowDropLeft := true)
+          else search ctx fuel target fx (allowDropLeft := false) | return none
+      let h ← if fromLeft then pure h else mkEqSymm h
       return some (← mkLambdaFVars #[x] h)
     let some h := h? | return none
     let hCongr ← stepCongr { head := p } f (← mkFunExt h)
     return some (← mkEqTrans hCongr (← mkAppM ``PMF.bind_const #[p, target]))
   if let some h ← tryPureBind l r then return some (← finishEq h)
   if let some h ← tryPureBind r l then return some (← finishEq (← mkEqSymm h))
-  if let some h ← tryDeadBind l r then return some (← finishEq h)
-  if let some h ← tryDeadBind r l then return some (← finishEq (← mkEqSymm h))
-  -- At a leaf (neither side exposes a sample), allow default-transparency definitional equality
-  -- so structure-matcher reductions (`fun ⟨a, b⟩ => ...`) and transparent helpers close directly.
-  if (← sample? ctx l).isNone && (← sample? ctx r).isNone then
+  if allowDropLeft then
+    if let some h ← tryDeadBind true then return some (← finishEq h)
+  if let some h ← tryDeadBind false then return some (← finishEq (← mkEqSymm h))
+  -- At a `PMF.pure` leaf, allow default-transparency definitional equality on the payload without
+  -- unfolding arbitrary named `PMF`-returning definitions during backtracking.
+  if l.isAppOfArity ``PMF.pure 2 && r.isAppOfArity ``PMF.pure 2 then
     if ← withNewMCtxDepth <| isDefEq l r then
       return some (← finishEq (← mkEqRefl l))
   return none
