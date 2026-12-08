@@ -2730,6 +2730,7 @@ class RuleTests(unittest.TestCase):
             "theorem t : True := by\n  split_ifs <;> simp [Function.update_of_ne hne]\n",
             "theorem t : True := by\n  funext i\n  simp only [Function.update_apply]\n  split_ifs <;> omega\n",
             "theorem t : True := by\n  rw [Function.update_apply]\n  split_ifs with hzx\n  exacts [by omega, h.lt z]\n",
+            "theorem t : True := by\n  rw [Function.update_apply]; exact my_split_ifs_helper (by omega)\n",
         ):
             with self.subTest(clean=clean.splitlines()[1]):
                 self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + clean), [])
@@ -6188,6 +6189,50 @@ class GitAndCLITests(unittest.TestCase):
             cta.scan_file("CslibFrontier/Crypto/A.lean", rep_enn, [(1, 1)], exemptions=empty_ex),
             [],
         )
+        # Backtracking regressions: `first | t0 | ... | t31` across Rules 29-32 (both unguarded
+        # direct regex and end-to-end `scan_file`), masked-comment `.prod` in Rule 1, and
+        # masked-comment `rw [Function.update_self] at ...` in Rule 13 must stay O(n).
+        first_chain = "first " + " ".join(f"| t{i}" for i in range(32))
+        self.assertIsNone(cta._ENN_NN_TACTIC_CALL_RE.search(first_chain))
+        self.assertIsNotNone(
+            cta._ENN_NN_TACTIC_CALL_RE.search(first_chain + " | ennreal_to_nnreal")
+        )
+        self.assertIsNone(cta._ENN_NN_TACTIC_CALL_RE.search("first | " * 200 + "!"))
+        for rel_p, body_extra in (
+            (
+                "CslibFrontier/Crypto/A.lean",
+                f"theorem t : True := by\n  have _ := ENNReal.toNNReal_one\n  {first_chain}\n",
+            ),
+            (
+                "CslibFrontier/Foundations/A.lean",
+                f"open MvPolynomial\ntheorem t : 0 ≤ 1 := by\n  have _ := totalDegree_add\n  {first_chain}\n",
+            ),
+            (
+                "CslibFrontier/Crypto/A.lean",
+                f"theorem t : True := by\n  have _ := PMF.uniformOfFintype_map_equiv\n  have _ := PMF.bind_const\n  {first_chain}\n",
+            ),
+            (
+                "CslibFrontier/Algorithms/WordRAM/A.lean",
+                f"theorem t : True := by\n  have _ := FramedTriple.pure\n  have _ := WP.seq\n  have _ := ExecWithin.loop_iter\n  have _ := ExecWithin.loop_exit\n  {first_chain}\n",
+            ),
+        ):
+            self.assertEqual(cta.scan_file(rel_p, HEADER + body_extra, exemptions=empty_ex), [])
+        comment_prod = (
+            HEADER
+            + "theorem t : ComputableInPolyTime f encA encB := by\n"
+            + f"  exact h.prod /-{'a' * 16000}-/ g\n"
+        )
+        self.assertEqual(cta.scan_file("CslibFrontier/Crypto/A.lean", comment_prod, exemptions=empty_ex), [])
+        comment_upd_at = (
+            HEADER
+            + "theorem t : True := by\n"
+            + f"  rw [Function.update_self] at /-{'a' * 16000}-/ h rw [Function.update_self]\n"
+        )
+        self.assertEqual(
+            cta.scan_file("CslibFrontier/Algorithms/WordRAM/A.lean", comment_upd_at, exemptions=empty_ex),
+            [],
+        )
+        self.assertIsNone(cta._UPD_SAME_LINE_SEMI_RE.match(" at " + " " * 16000 + "!"))
 
     def test_advisory_exits_zero_on_bad_base(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

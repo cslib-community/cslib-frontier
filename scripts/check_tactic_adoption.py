@@ -297,7 +297,7 @@ _POLYTIME_UNQUAL_UNAMBIG_RE = re.compile(
 )
 _POLYTIME_DOT_CP_RE = re.compile(r"\.(comp|prod|cons)(?![A-Za-z0-9_'])")
 _POLYTIME_POLY_LINE_RE = re.compile(r":\s*Polynomial\b|\bPolynomial\.(?:X|C)\b")
-_PROD_FUN_RE = re.compile(r"\s+\(?\s*fun(?![A-Za-z0-9_'])")
+_PROD_FUN_RE = re.compile(r"(?:\(\s*)?fun(?![A-Za-z0-9_'])")
 _POLYTIME_ANON_FS_RE = re.compile(r"(?<![A-Za-z0-9_'\)\]}⟩>])\.(?:fst|snd)(?![A-Za-z0-9_'])")
 _POLYTIME_BARE_FS_RE = re.compile(
     r"(?<![A-Za-z0-9_.'])(?:fst|snd)(?![A-Za-z0-9_']|\s*(?::|=>|\)|,|\}|\]|⟩))"
@@ -328,7 +328,8 @@ def _tactic_call_prefix(*, allow_bracket: bool = True) -> str:
         r"(?:(?:^[ \t]*(?:·[ \t]*)*"
         r"|^[ \t]*(?:·[ \t]*)*(?:\||case\b|next\b)[^\n]*=>[ \t]*"
         rf"|(?<![A-Za-z0-9_'.])by[ \t]+|;[ \t]*|<;>[ \t]*|\{{[ \t]*{bracket}"
-        r"|(?<![A-Za-z0-9_'.])first(?:\s*\|[^\n|]*)*\s*\|[ \t]*))"
+        r"|(?<![A-Za-z0-9_'.])first[ \t]*(?:\n[ \t]*)*\|"
+        r"(?:(?:(?!\bfirst\b)[^\n|])*(?:\n[ \t]*)*\|)*[ \t]*))"
         r"(?:(?:try|all_goals|any_goals|repeat|focus)[ \t]+)*"
     )
 
@@ -807,7 +808,7 @@ _ANY_OMEGA_RE = re.compile(
 )
 _UPD_RW_LINE_RE = re.compile(r"^\s*(?:·\s*)?rw\s*\[")
 _UPD_SAME_LINE_SEMI_RE = re.compile(
-    r"(?:[ \t]+at(?![A-Za-z0-9_'])[^;<,\[\]()\}⟩\n]*)?[ \t]*;[ \t]*$"
+    r"(?:[ \t]+at(?![A-Za-z0-9_'])[^;<,\[\]()\}⟩\n]*|[ \t]*);[ \t]*$"
 )
 _UPD_REPEAT_RE = re.compile(
     r"\brepeat\b[^\n]*\bFunction\.update_(?:of_ne|noteq)(?![A-Za-z0-9_'])"
@@ -822,6 +823,7 @@ _UPD_APPLY_SIMP_DISCH_RE = re.compile(
 _UPD_APPLY_TOK_RE = re.compile(r"\bFunction\.update_apply(?![A-Za-z0-9_'])")
 _UPD_APPLY_SPLIT_LINE_RE = re.compile(r"^[ \t]*(?:·[ \t]*)?split_ifs(?![A-Za-z0-9_'])")
 _UPD_APPLY_IF_NEG_RE = re.compile(r"(?<![A-Za-z0-9_'])if_neg(?![A-Za-z0-9_'])")
+_UPD_APPLY_COND_RE = re.compile(r"(?<![A-Za-z0-9_'])(?:split_ifs|if_neg)(?![A-Za-z0-9_'])")
 _UPD_APPLY_FUNEXT_RE = re.compile(r"(?<![A-Za-z0-9_'])funext(?![A-Za-z0-9_'])")
 
 # Rule 14: enc-len-bypass
@@ -2157,7 +2159,7 @@ def _polytime_decl_calls(
                         or recv in _NON_POLYTIME_LOWER_RECEIVERS
                     ):
                         continue
-                if m.group(1) == "prod" and _PROD_FUN_RE.match(bsub, m.end()):
+                if m.group(1) == "prod" and _PROD_FUN_RE.match(bsub, k):
                     continue
                 if m.group(1) == "comp" and has_poly_word:
                     if dot_pos >= poly_ln_end:
@@ -5795,12 +5797,11 @@ def scan_file(
                                     tail_info = apply_tail_cache.get(e_ln)
                                     if tail_info is None:
                                         line_s = max(0, starts[e_ln - 1] - body_abs)
-                                        last_cond = tb_body.rfind("split_ifs", line_s, line_end)
-                                        for im in _UPD_APPLY_IF_NEG_RE.finditer(
+                                        last_cond = -1
+                                        for im in _UPD_APPLY_COND_RE.finditer(
                                             tb_body, line_s, line_end
                                         ):
-                                            if im.start() > last_cond:
-                                                last_cond = im.start()
+                                            last_cond = im.start()
                                         last_om = -1
                                         for om in _ANY_OMEGA_RE.finditer(
                                             tb_body, line_s, line_end
@@ -7186,7 +7187,9 @@ def scan_file(
                         check_ennreal_to_nnreal
                         and "ENNReal." in tb_body
                         and "toNNReal" in tb_body
-                        and not _ENN_NN_TACTIC_CALL_RE.search(tb_body)
+                        and not _cmd_has_tactic_call(
+                            decl_syntax, ("ennreal_to_nnreal",), _ENN_NN_TACTIC_CALL_RE
+                        )
                     ):
                         _scan_ennreal_push_bypass(
                             findings,
@@ -7211,7 +7214,9 @@ def scan_file(
                     if (
                         check_total_degree
                         and "totalDegree_" in tb_body
-                        and not _TD_TACTIC_CALL_RE.search(tb_body)
+                        and not _cmd_has_tactic_call(
+                            decl_syntax, ("total_degree",), _TD_TACTIC_CALL_RE
+                        )
                         and ("≤" in sig_syn or "≤" in tb_body or "_le" in tb_body)
                         and not _TD_LT_TARGET_RE.search(sig_syn)
                     ):
@@ -7283,7 +7288,9 @@ def scan_file(
                         ur_emitted = False
                         if (
                             "uniformOfFintype_" in tb_body
-                            and not _UR_RELABEL_CALL_RE.search(tb_body)
+                            and not _cmd_has_tactic_call(
+                                decl_syntax, ("relabel_uniform",), _UR_RELABEL_CALL_RE
+                            )
                         ):
                             ur_hits = sorted({
                                 _line_of(starts, body_abs + m.start())
@@ -7410,7 +7417,9 @@ def scan_file(
                         if (
                             not ur_emitted
                             and "PMF.bind_const" in tb_body
-                            and not _UR_DROP_CALL_RE.search(tb_body)
+                            and not _cmd_has_tactic_call(
+                                decl_syntax, ("drop_uniform",), _UR_DROP_CALL_RE
+                            )
                         ):
                             bc_lines = sorted({
                                 _line_of(starts, body_abs + m.start())
@@ -7488,7 +7497,11 @@ def scan_file(
                         if (
                             check_wram_framed_triple
                             and "FramedTriple." in tb_body
-                            and not _WF_FT_CALL_RE.search(tb_body)
+                            and not _cmd_has_tactic_call(
+                                decl_syntax,
+                                ("framed_triple", "framed_walk", "framed_triple_step"),
+                                _WF_FT_CALL_RE,
+                            )
                         ):
                             ft_lines = [
                                 _line_of(starts, body_abs + m.start())
@@ -7516,7 +7529,9 @@ def scan_file(
                             not wf_emitted
                             and check_wram_call
                             and ("WP." in tb_body or "rename_post" in tb_body)
-                            and not _WF_CALL_CALL_RE.search(tb_body)
+                            and not _cmd_has_tactic_call(
+                                decl_syntax, ("wram_call",), _WF_CALL_CALL_RE
+                            )
                         ):
                             wc_lines = [
                                 _line_of(starts, body_abs + m.start())
@@ -7544,7 +7559,9 @@ def scan_file(
                             and "loop_iter" in tb_body
                             and "loop_exit" in tb_body
                             and "WP.loop_list" not in tb_body
-                            and not _WF_FOLD_CALL_RE.search(tb_body)
+                            and not _cmd_has_tactic_call(
+                                decl_syntax, ("wram_fold",), _WF_FOLD_CALL_RE
+                            )
                         ):
                             m_iter = _WF_LOOP_ITER_RE.search(tb_body)
                             m_exit = _WF_LOOP_EXIT_RE.search(tb_body)
