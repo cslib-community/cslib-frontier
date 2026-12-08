@@ -1648,12 +1648,13 @@ class ProofLengthsTests(unittest.TestCase):
             f"attribute [local simp] Nat.add_zero in theorem t_inline_attr : True := by\n{body70}\n"
             "include h in theorem t_inline_include : True := by\n  exact trivial\n\n"
             "omit [DecidableEq α] in lemma t_inline_omit : True := by\n  exact trivial\n\n"
-            "variable (x : Nat) in theorem t_inline_var : True := by\n  exact trivial\n\n"
+            "variable (x : Nat) in theorem t_inline_var : x = x := by\n  rfl\n\n"
             "unseal f in theorem t_inline_unseal : True := by\n  exact trivial\n\n"
+            "#guard_msgs in theorem t_inline_guard : True := by\n  exact trivial\n\n"
             "set_option pp.all true in attribute [local simp] Nat.add_zero in "
-            "open Classical in @[\n  simp,\n  ext] private theorem t_chained : True := by\n"
-            "  exact trivial\n\n"
-            f"@[simp,\n  ext] theorem t_ml_attr_same : True := by\n{body70}\n"
+            "open Classical in @[\n  simp,\n  ext] private theorem t_chained (a b : Unit) : a = b := by\n"
+            "  cases a; cases b; rfl\n\n"
+            f"@[simp,\n  ext] theorem t_ml_attr_same (a b : Unit) : a = b := by\n{body70}\n"
             "@[to_additive /-- doc line 1\n  doc line 2 -/]\n"
             "theorem t_to_add : True := by\n  exact trivial\n\n"
             "@[aesop safe [constructors]] theorem t_nested_attr : True := by\n  exact trivial\n\n"
@@ -1667,7 +1668,8 @@ class ProofLengthsTests(unittest.TestCase):
             "theorem t_after_non_thm : True := by\n  exact trivial\n\n"
             "set_option maxHeartbeats 200000 in example : True := by\n  exact trivial\n\n"
             "attribute [local simp] Nat.add_zero in example : True := by\n  exact trivial\n\n"
-            "@[simp,\n  ext] example : True := by\n  exact trivial\n"
+            "#guard_msgs in example : True := by\n  exact trivial\n\n"
+            "@[simp,\n  ext] example (a b : Unit) : a = b := by\n  cases a; cases b; rfl\n"
             "end Demo\n"
         )
         rows = pl.scan(source, "CslibFrontier/Crypto/Demo.lean")
@@ -1680,6 +1682,7 @@ class ProofLengthsTests(unittest.TestCase):
                 ("t_inline_omit", 1),
                 ("t_inline_var", 1),
                 ("t_inline_unseal", 1),
+                ("t_inline_guard", 1),
                 ("t_chained", 1),
                 ("t_ml_attr_same", 71),
                 ("t_to_add", 1),
@@ -1699,11 +1702,13 @@ class ProofLengthsTests(unittest.TestCase):
         self.assertEqual(matched[1], "theorem")
         self.assertEqual(matched[2], "foo")
         ex_rows = [r for r, _ in pl.scan_example_bodies(source, "CslibFrontier/Crypto/Demo.lean")]
-        self.assertEqual([r["body_lines"] for r in ex_rows], [1, 1, 1])
+        self.assertEqual([r["body_lines"] for r in ex_rows], [1, 1, 1, 1])
 
     def test_verbatim_copy_paste_of_long_proof_is_flagged(self) -> None:
         body65 = "\n".join(f"  have h{i} : {i} = {i} := rfl" for i in range(65)) + "\n  exact trivial\n"
+        body66 = body65 + "  have extra : True := trivial\n"
         orig = f"theorem orig : True := by\n{body65}"
+        orig_grown = f"theorem orig : True := by\n{body66}"
         copy_pasted = f"theorem copy_pasted : True := by\n{body65}"
 
         # Pasting verbatim copy below OR above `orig` flags `copy_pasted`.
@@ -1714,10 +1719,40 @@ class ProofLengthsTests(unittest.TestCase):
                     [("copy_pasted", 66)],
                 )
 
+        # Growing `orig` by +1 line (<= LONG_GROWTH) while copy-pasting `orig`'s old body must not
+        # double-count `orig`'s old body to excuse `copy_pasted`.
+        self.assertEqual(
+            [(r["name"], r["body_lines"]) for r in pl.long_proofs(
+                {"A.lean": orig},
+                {"A.lean": orig_grown + "\n" + copy_pasted},
+            )],
+            [("copy_pasted", 66)],
+        )
+
         # Moving `orig` to another file AND pasting a duplicate above it flags the duplicate only.
         self.assertEqual(
             [r["name"] for r in pl.long_proofs({"A.lean": orig}, {"B.lean": copy_pasted + "\n" + orig})],
             ["copy_pasted"],
+        )
+
+        # Moving `f` + `g` with identical bodies while duplicating `f` into a third file (2 -> 3
+        # copies) must flag the extra copy whether `g` is unchanged or edited (+1 line).
+        f65 = f"theorem f : True := by\n{body65}"
+        g65 = f"theorem g : True := by\n{body65}"
+        g66 = f"theorem g : True := by\n{body66}"
+        self.assertEqual(
+            [(r["file"], r["name"]) for r in pl.long_proofs(
+                {"A.lean": f65 + "\n" + g65},
+                {"B.lean": f65, "C.lean": f65, "D.lean": g65},
+            )],
+            [("C.lean", "f")],
+        )
+        self.assertEqual(
+            [(r["file"], r["name"]) for r in pl.long_proofs(
+                {"A.lean": f65 + "\n" + g65},
+                {"B.lean": f65, "C.lean": f65, "D.lean": g66},
+            )],
+            [("C.lean", "f")],
         )
 
         # Keeping `orig` unchanged and replacing a short theorem with `orig`'s 66L body flags `short`.
@@ -1749,9 +1784,18 @@ class ProofLengthsTests(unittest.TestCase):
             ["copy_pasted"],
         )
 
-        # Unnamed `example` copy-paste is also flagged (multiplicity respected).
+        # Unnamed `example` copy-paste is also flagged (both unpaired 1->2 and paired edit+copy).
         ex65 = f"example : True := by\n{body65}"
+        ex66 = f"example : True := by\n{body66}"
+        ex1 = "example : True := by\n  exact trivial\n"
         self.assertEqual(len(pl.long_examples({"T.lean": ex65}, {"T.lean": ex65 + "\n" + ex65})), 1)
+        self.assertEqual(
+            [r["body_lines"] for r in pl.long_examples(
+                {"T.lean": ex65 + "\n" + ex1},
+                {"T.lean": ex66 + "\n" + ex65},
+            )],
+            [66],
+        )
 
         # Semicolon-packed proof copy-paste is also flagged (59 raw lines, 6 packed `;` -> crosses >60).
         packed = "theorem p : True := by\n" + "  have h := trivial\n" * 53 + "  rw [h]; exact h\n" * 6
@@ -1761,65 +1805,54 @@ class ProofLengthsTests(unittest.TestCase):
             ["p_copy"],
         )
 
-    def test_signature_end_have_from_and_multiline_or_eq_typed_do_let(self) -> None:
+    def test_signature_end_have_show_from_and_multiline_or_eq_typed_do_let(self) -> None:
         cases = (
             (
-                "depth-0 have from",
-                "theorem t_have_from : have h : True from trivial; True := by\n"
-                + "  have h1 : 1 = 1 := rfl\n" * 70
+                "valid Lean 4 have with show ... from ... in type",
+                "theorem t_have_show_from :\n"
+                "    have h : show Prop from True := trivial\n"
+                "    True := by\n"
+                + "  have h1 : 1 = 1 := rfl\n" * 65
                 + "  exact trivial\n",
-                ("t_have_from", 1, 71),
-            ),
-            (
-                "depth-0 haveI from",
-                "theorem t_haveI_from : haveI : True from trivial; True := by\n"
-                "  exact trivial\n",
-                ("t_haveI_from", 1, 1),
-            ),
-            (
-                "have from does not truncate body at later have :=",
-                "theorem t_have_from_trunc : have h : True from trivial; True := by\n"
-                + "  exact trivial\n" * 65
-                + "  have k := trivial\n"
-                + "  exact k\n",
-                ("t_have_from_trunc", 1, 67),
+                ("t_have_show_from", 3, 66),
             ),
             (
                 "multiline let <- in do statement",
-                "theorem t_do_ml : Id.run do\n"
+                "theorem t_do_ml : some 1 = do\n"
                 "  let x : Nat\n"
-                "    ← pure 1\n"
-                "  pure (x = 1) := by\n"
+                "    ← some 1\n"
+                "  return x := by\n"
                 + "  have h1 : 1 = 1 := rfl\n" * 70
                 + "  rfl\n",
                 ("t_do_ml", 4, 71),
             ),
             (
                 "let with = inside subtype annotation before <-",
-                "theorem t_do_eq : Id.run do\n"
-                "  let x : {k : Nat // k = 1} ← pure ⟨1, rfl⟩\n"
-                "  pure (x.1 = 1) := by\n"
+                "theorem t_do_eq : some 1 = do\n"
+                "  let x : {k : Nat // k = 1} ← some ⟨1, rfl⟩\n"
+                "  return x.1 := by\n"
                 + "  have h1 : 1 = 1 := rfl\n" * 70
                 + "  rfl\n",
                 ("t_do_eq", 3, 71),
             ),
             (
+                "multiline subtype-annotated let <- in do statement",
+                "theorem t_do_ml_eq : some 1 = do\n"
+                "  let x : {k : Nat // k = 1}\n"
+                "    ← some ⟨1, rfl⟩\n"
+                "  return x.1 := by\n"
+                "  rfl\n",
+                ("t_do_ml_eq", 4, 1),
+            ),
+            (
                 "nested do let <- inside have type",
                 "theorem t_nested_have_do :\n"
-                "    have h : Id.run do\n"
-                "      let x ← pure 1\n"
-                "      pure (x = 1) := rfl\n"
+                "    have h : some 1 = do\n"
+                "      let x ← some 1\n"
+                "      return x := rfl\n"
                 "    True := by\n"
                 "  exact trivial\n",
                 ("t_nested_have_do", 5, 1),
-            ),
-            (
-                "let with have from in type before :=",
-                "theorem t_let_have_from :\n"
-                "    let x : have h : True from trivial; Nat := 1\n"
-                "    x = 1 := by\n"
-                "  rfl\n",
-                ("t_let_have_from", 3, 1),
             ),
         )
         for label, src, expected in cases:
@@ -1863,13 +1896,26 @@ class ProofLengthsTests(unittest.TestCase):
                 self.assertEqual(pl.count_packed_semicolons(body), expected)
 
     def test_adversarial_linear_time_inputs(self) -> None:
-        self.assertEqual(pl.scan("@[simp]\n" * 4000 + "def f := 1\n", "T.lean"), [])
-        rows = pl.scan("@[\n" * 4000 + "]\ntheorem t : True := trivial\n", "T.lean")
-        self.assertEqual([(r["name"], r["body_lines"]) for r in rows], [("t", 1)])
-        rows_chained = pl.scan("open A in " * 1000 + "theorem t : True := trivial\n", "T.lean")
-        self.assertEqual([(r["name"], r["body_lines"]) for r in rows_chained], [("t", 1)])
-        self.assertEqual(pl.scan("set_option a b in " * 1000 + "def f := 1\n", "T.lean"), [])
-        self.assertEqual(pl.count_packed_semicolons("  " + "simp " * 4000 + "; omega\n"), 0)
+        import time
+
+        cases = (
+            ("4000x @[simp] + def", lambda: pl.scan("@[simp]\n" * 4000 + "def f := 1\n", "T.lean"), []),
+            ("4000x unclosed @[", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("@[\n" * 4000 + "]\ntheorem t : True := trivial\n", "T.lean")], [("t", 1)]),
+            ("2000x balanced nested open (\\n", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("open (\n" * 2000 + ")\n" * 2000 + "theorem t : True := trivial\n", "T.lean")], [("t", 1)]),
+            ("2000x balanced nested open (\\n + same-line )", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("open (\n" * 2000 + ")" * 2000 + "\ntheorem t : True := trivial\n", "T.lean")], [("t", 1)]),
+            ("2000x balanced nested attribute [\\n", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("attribute [\n" * 2000 + "]\n" * 2000 + "theorem t : True := trivial\n", "T.lean")], [("t", 1)]),
+            ("1000x chained open in + theorem", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("open A in " * 1000 + "theorem t : True := trivial\n", "T.lean")], [("t", 1)]),
+            ("1000x chained set_option in + def", lambda: pl.scan("set_option a b in " * 1000 + "def f := 1\n", "T.lean"), []),
+            ("4000x flat simp + ; omega", lambda: pl.count_packed_semicolons("  " + "simp " * 4000 + "; omega\n"), 0),
+            ("2000x nested simp (", lambda: pl.count_packed_semicolons("  simp (" * 2000 + ")" * 2000 + "; omega\n"), 0),
+        )
+        for label, fn, expected in cases:
+            with self.subTest(case=label):
+                t0 = time.perf_counter()
+                result = fn()
+                elapsed = time.perf_counter() - t0
+                self.assertEqual(result, expected)
+                self.assertLess(elapsed, 0.5, f"{label} took {elapsed:.3f}s")
 
 
 if __name__ == "__main__":

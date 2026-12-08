@@ -337,6 +337,12 @@ class CanonicalTest(unittest.TestCase):
                           r"Display \\$$a. B$$ done.", "Next.")
         self.assertSplits(r"Display $$a. B \\$$ done. Next.",
                           r"Display $$a. B \\$$ done.", "Next.")
+        # Escaped `\$` immediately before `$$...$$` or `$...$` must advance by 1, not skip over `$$`.
+        self.assertSplits(r"Cost \$$$a. B$$. Next sentence. Also $x$ here.",
+                          r"Cost \$$$a. B$$.", "Next sentence.", "Also $x$ here.")
+        self.assertSplits(r"Cost \$$a. B$ done. Next.",
+                          r"Cost \$$a. B$ done.", "Next.")
+        self.assertSplits(r"Cost \$$5. Next.", r"Cost \$$5.", "Next.")
         # Linear-time sanity check on pathological unclosed dollars and backslash runs.
         many_dollars = " ".join(["$a"] * 2000) + "\n"
         self.assertEqual(sf.canonical(many_dollars), many_dollars)

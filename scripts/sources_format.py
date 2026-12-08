@@ -145,8 +145,8 @@ def protected(text: str) -> list[tuple[int, int]]:
     # Shield `$$...$$` before single-`$` math so `$$` never splits or leaves a stray `$`.
     i, double_math = 0, []
     while (start := text.find("$$", i)) != -1:
-        i = start + 2
         if shielded[start] or _escaped(text, start):
+            i = start + 1
             continue
         end = start + 2
         while (end := text.find("$$", end)) != -1:

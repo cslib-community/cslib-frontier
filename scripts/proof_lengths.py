@@ -82,8 +82,10 @@ SEMICOLON_NEW_HEAVY_MIN = 8
 CHAR_LITERAL = re.compile(r"(?<![\w'!?])'(?:\\(?:[\\\"'rnt]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|[^\\'])'")
 MODIFIERS = r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)\s+)*"
 _OPEN_TO_CLOSE = {"(": ")", "[": "]", "{": "}", "⟨": "⟩", "⦃": "⦄"}
+_CLOSE_BRACKETS = frozenset(_OPEN_TO_CLOSE.values())
+_BRACKET_SCAN_BUDGET = 256
 _INLINE_PREFIX_START = re.compile(
-    r"(?:open|set_option|attribute|include|omit|variable|universe|unseal|seal)(?=[ \t\[({⦃])"
+    r"(?:open|set_option|attribute|include|omit|variable|universe|unseal|seal|#[A-Za-z_]\w*)(?=[ \t\[({⦃])"
 )
 _IN_WORD_BEFORE = re.compile(r"[\w'!?«.`]")
 
@@ -97,18 +99,19 @@ def _find_matching_bracket(
 ) -> int:
     """Index of the matching `close_ch` for `text[open_pos] == open_ch`, or `-1` if unclosed.
 
-    On valid balanced input this scans only to the matching closer; if an unclosed opener ever
-    reaches EOF, it builds one linear-time stack table for `(open_ch, close_ch)` so repeated
-    unclosed openers stay O(n) overall.
+    Short balanced groups resolve directly within `_BRACKET_SCAN_BUDGET` characters; once a scan
+    exceeds that budget or hits EOF unclosed, one O(n) stack pass caches every `(open_ch, close_ch)`
+    pair in `text` so nested balanced or unclosed groups stay O(n) overall.
     """
     key = (open_ch, close_ch)
     table = cache.get(key)
     if table is not None:
         return table.get(open_pos, -1)
     size = len(text)
+    limit = min(size, open_pos + 1 + _BRACKET_SCAN_BUDGET)
     depth = 1
     i = open_pos + 1
-    while i < size:
+    while i < limit:
         ch = text[i]
         if ch == open_ch:
             depth += 1
@@ -119,7 +122,7 @@ def _find_matching_bracket(
         i += 1
     table = {}
     stack: list[int] = []
-    for k in range(open_pos, size):
+    for k in range(size):
         ch = text[k]
         if ch == open_ch:
             stack.append(k)
@@ -133,8 +136,8 @@ def _skip_inline_prefix(
     text: str, pos: int, cache: dict[tuple[str, str], dict[int, int]]
 ) -> int | None:
     """If an inline `open`/`set_option`/`attribute`/`include`/`omit`/`variable`/`universe`/
-    `unseal`/`seal … in <rest>` prefix starts at `pos`, return the offset of `<rest>` on the same
-    logical line (allowing newlines inside balanced brackets), else `None`."""
+    `unseal`/`seal`/`#… … in <rest>` prefix starts at `pos`, return the offset of `<rest>` on the
+    same logical line (allowing newlines inside balanced brackets), else `None`."""
     head = _INLINE_PREFIX_START.match(text, pos)
     if not head:
         return None
@@ -142,7 +145,7 @@ def _skip_inline_prefix(
     i = head.end()
     while i < size:
         ch = text[i]
-        if ch == "\n":
+        if ch == "\n" or ch in _CLOSE_BRACKETS:
             return None
         close_ch = _OPEN_TO_CLOSE.get(ch)
         if close_ch is not None:
@@ -272,11 +275,11 @@ COMMAND = re.compile(
 # `open Foo in`, `set_option … in` and `#guard_msgs in` prefix the command that follows.
 COMMAND_PREFIX = re.compile(r"(?<![\w'.!?])in\Z")
 # Tokens that decide where a theorem statement ends: brackets, `:=`, binders in the statement
-# that take their own `:=`, `←` (`do`-bind) or `from` (`have … from`), `match … with`/`fun`
-# alternatives, a `where` body and equation clauses.
+# that take their own `:=` or `←` (`do`-bind), `match … with`/`fun` alternatives, a `where` body
+# and equation clauses.
 STATEMENT_TOKEN = re.compile(
     r"(?P<open>[([{⟨⦃])|(?P<close>[)\]}⟩⦄])|(?P<assign>:=)|(?P<bind_arrow>←)|(?P<bar>\|(?![|>]))"
-    r"|(?<![\w'.!?])(?:(?P<binder>let|letI|have|haveI)|(?P<from_kw>from)"
+    r"|(?<![\w'.!?])(?:(?P<binder>let|letI|have|haveI)"
     r"|(?P<alternatives>match|fun(?=\s*\|))|(?P<where>where)|(?P<with>with))(?![\w'!?])"
 )
 # The commands that open or close a scope, with the scope's name.
@@ -495,9 +498,6 @@ def signature_end(statement: str) -> tuple[int, int]:
         elif kind == "bind_arrow":
             if pending and pending[-1] == "let":
                 pending.pop()
-        elif kind == "from_kw":
-            if pending and pending[-1] == "have":
-                pending.pop()
         elif kind == "assign":
             if not pending:
                 return start, token.end()
@@ -642,8 +642,17 @@ _SIMP_AT_ITEM = re.compile(r"(?:[^\W\d][\w'!?]*|⊢|\*)(?:[ \t]+(?:[^\W\d][\w'!?
 def _terminal_simp_semicolon_offsets(text: str) -> set[int]:
     """Offsets of `;` in idiomatic single- or multi-line `simp`/`dsimp`/`simp_all`/`wram_simp ...; <closer>` pairs."""
     excluded: set[int] = set()
-    size = len(text)
     matches = list(SIMP_HEAD.finditer(text))
+    if not matches:
+        return excluded
+    size = len(text)
+    close_of: dict[int, int] = {}
+    stack: list[int] = []
+    for idx, ch in enumerate(text):
+        if ch in _OPEN_DELIMS:
+            stack.append(idx)
+        elif ch in _CLOSE_DELIMS and stack:
+            close_of[stack.pop()] = idx
     head_starts = {m.start() for m in matches}
     covered: set[int] = set()
     for match in matches:
@@ -652,67 +661,67 @@ def _terminal_simp_semicolon_offsets(text: str) -> set[int]:
         simp_line = text.rfind("\n", 0, match.start()) + 1
         simp_col = match.start() - simp_line
         i = match.end()
-        depth = 0
         seen_brackets = False
         seen_at = False
         while i < size:
             ch = text[i]
             if ch in _OPEN_DELIMS:
-                if depth == 0 and ch == "[":
+                if ch == "[":
                     seen_brackets = True
-                depth += 1
-            elif ch in _CLOSE_DELIMS:
-                depth -= 1
-                if depth < 0:
+                close = close_of.get(i)
+                if close is None:
                     break
-            elif depth == 0:
-                if i in head_starts:
-                    covered.add(i)
-                if ch == ",":
+                i = close + 1
+                continue
+            if ch in _CLOSE_DELIMS:
+                break
+            if i in head_starts:
+                covered.add(i)
+            if ch == ",":
+                break
+            if ch == "\n":
+                j = i + 1
+                line_start = j
+                while j < size and text[j] in " \t\n":
+                    if text[j] == "\n":
+                        line_start = j + 1
+                    j += 1
+                if j >= size:
                     break
-                if ch == "\n":
-                    j = i + 1
-                    line_start = j
-                    while j < size and text[j] in " \t\n":
-                        if text[j] == "\n":
-                            line_start = j + 1
-                        j += 1
-                    if j >= size:
-                        break
-                    next_col = j - line_start
-                    if text[j] == ";":
-                        i = j
-                        continue
-                    if not seen_at and _SIMP_AT_KW.match(text, j):
-                        seen_at = True
-                        i = j + 2
-                        continue
-                    if not seen_at and not seen_brackets and _SIMP_PRE_BRACKET_CONT.match(text, j):
-                        i = j
-                        continue
-                    if seen_at and next_col > simp_col and _SIMP_AT_ITEM.match(text, j):
-                        i = j
-                        continue
-                    break
-                if (
-                    not seen_at
-                    and ch == "a"
-                    and _SIMP_AT_KW.match(text, i)
-                    and (i == 0 or not _IN_WORD_BEFORE.match(text[i - 1]))
-                ):
-                    seen_at = True
-                    i += 2
+                next_col = j - line_start
+                if text[j] == ";":
+                    i = j
                     continue
-                if ch == ";":
-                    if not (i > 0 and text[i - 1] == "<" and i + 1 < size and text[i + 1] == ">"):
-                        closer = TERMINAL_CLOSER.match(text, i + 1)
-                        if closer:
-                            line_end = text.find("\n", closer.end())
-                            if line_end < 0:
-                                line_end = size
-                            if not _followed_by_semicolon(text, closer.end(), line_end):
-                                excluded.add(i)
-                    break
+                if not seen_at and _SIMP_AT_KW.match(text, j):
+                    seen_at = True
+                    i = j + 2
+                    continue
+                if not seen_at and not seen_brackets and _SIMP_PRE_BRACKET_CONT.match(text, j):
+                    i = j
+                    continue
+                if seen_at and next_col > simp_col and _SIMP_AT_ITEM.match(text, j):
+                    i = j
+                    continue
+                break
+            if (
+                not seen_at
+                and ch == "a"
+                and _SIMP_AT_KW.match(text, i)
+                and (i == 0 or not _IN_WORD_BEFORE.match(text[i - 1]))
+            ):
+                seen_at = True
+                i += 2
+                continue
+            if ch == ";":
+                if not (i > 0 and text[i - 1] == "<" and i + 1 < size and text[i + 1] == ">"):
+                    closer = TERMINAL_CLOSER.match(text, i + 1)
+                    if closer:
+                        line_end = text.find("\n", closer.end())
+                        if line_end < 0:
+                            line_end = size
+                        if not _followed_by_semicolon(text, closer.end(), line_end):
+                            excluded.add(i)
+                break
             i += 1
     return excluded
 
@@ -819,78 +828,102 @@ def scan_example_bodies(text: str, path: str) -> list[tuple[dict, str]]:
 
 
 def _example_deltas(old: dict[str, str], new: dict[str, str]) -> list[tuple[dict, dict | None]]:
-    """Changed or added unnamed `example` proofs (excluding verbatim unchanged bodies, counting
-    multiplicities) with old row."""
+    """Changed or added unnamed `example` proofs (excluding verbatim unchanged/moved bodies,
+    counting multiplicities without double-counting surviving paired examples) with old row."""
     old_by_file = {path: scan_example_bodies(text, path) for path, text in old.items()}
     new_by_file = {path: scan_example_bodies(text, path) for path, text in new.items()}
-    available = Counter(body for entries in old_by_file.values() for _, body in entries)
-    unchanged: set[tuple[str, int]] = set()
-    for path, new_entries in new_by_file.items():
-        old_entries = old_by_file.get(path)
-        if old_entries is not None and len(old_entries) == len(new_entries):
-            for idx, (_, body) in enumerate(new_entries):
-                if old_entries[idx][1] == body and available[body] > 0:
-                    available[body] -= 1
-                    unchanged.add((path, idx))
+    paired_paths = {
+        path for path, new_entries in new_by_file.items()
+        if path in old_by_file and len(old_by_file[path]) == len(new_entries)
+    }
+    # Only examples from deleted or count-changed files remain available to excuse unpaired moves.
+    available = Counter(
+        body for path, entries in old_by_file.items()
+        if path not in paired_paths
+        for _, body in entries
+    )
     deltas: list[tuple[dict, dict | None]] = []
     for path, new_entries in new_by_file.items():
-        old_entries = old_by_file.get(path)
-        paired = old_entries is not None and len(old_entries) == len(new_entries)
-        for idx, (row, body) in enumerate(new_entries):
-            if (path, idx) in unchanged:
-                continue
-            if available[body] > 0:
-                available[body] -= 1
-                continue
-            prev = old_entries[idx][0] if paired else None
-            deltas.append((row, prev))
+        if path in paired_paths:
+            old_entries = old_by_file[path]
+            for idx, (row, body) in enumerate(new_entries):
+                if old_entries[idx][1] == body:
+                    continue
+                deltas.append((row, old_entries[idx][0]))
+        else:
+            for row, body in new_entries:
+                if available[body] > 0:
+                    available[body] -= 1
+                    continue
+                deltas.append((row, None))
     return deltas
 
 
 def _proof_deltas(old: dict[str, str], new: dict[str, str]) -> list[tuple[dict, dict | None]]:
-    """Changed or added proofs (excluding verbatim unchanged/moved/renamed bodies, counting
-    multiplicities so verbatim duplicates are not skipped) with their old row."""
+    """Changed or added proofs (excluding verbatim unchanged/moved/renamed bodies, consuming
+    each `before` declaration at most once) with their old row."""
     def declarations(sources: dict[str, str]) -> dict[tuple[str, str], tuple[dict, str]]:
         return {(path, row["full_name"]): (row, body) for path, text in sources.items()
                 for row, body in scan_bodies(text, path)}
 
     before, after = declarations(old), declarations(new)
-    available = Counter(body for _, body in before.values())
-    removed, added = defaultdict(list), defaultdict(list)
-    for key, entry in before.items():
-        if key not in after:
-            removed[key[1]].append(entry)
-    for key, entry in after.items():
-        if key not in before:
-            added[key[1]].append(entry)
-
-    def old_row(key: tuple[str, str]) -> dict | None:
-        if key in before:
-            return before[key][0]
-        moved = removed[key[1]]
-        return moved[0][0] if len(moved) == len(added[key[1]]) == 1 else None
-
-    # Consume available `before` bodies at most once: unchanged same-key declarations first,
-    # then verbatim same-name moves, then any remaining verbatim renames/moves.
-    unchanged: set[tuple[str, str]] = set()
-    for key, (_, body) in after.items():
-        if key in before and before[key][1] == body and available[body] > 0:
-            available[body] -= 1
-            unchanged.add(key)
-    for key, (_, body) in after.items():
-        if key in unchanged or key in before or available[body] <= 0:
-            continue
-        if any(prev_body == body for _, prev_body in removed[key[1]]):
-            available[body] -= 1
-            unchanged.add(key)
     deltas: list[tuple[dict, dict | None]] = []
+
+    # Pass 1: surviving same-(path, full_name) declarations consume their own `before` entry
+    # (whether unchanged or edited), so their old body cannot also excuse another declaration.
+    added_keys: list[tuple[str, str]] = []
     for key, (row, body) in after.items():
-        if key in unchanged:
-            continue
+        if key in before:
+            if before[key][1] != body:
+                deltas.append((row, before[key][0]))
+        else:
+            added_keys.append(key)
+
+    # Only removed `before` declarations can excuse added declarations as moves or renames.
+    removed_by_name_body: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    for key, (prev_row, prev_body) in before.items():
+        if key not in after:
+            removed_by_name_body[(key[1], prev_body)].append(prev_row)
+
+    # Pass 2: verbatim same-name moves consume a matching removed `(full_name, body)` entry.
+    unmatched_added: list[tuple[str, str]] = []
+    for key in added_keys:
+        _, body = after[key]
+        bucket = removed_by_name_body.get((key[1], body))
+        if bucket:
+            bucket.pop()
+        else:
+            unmatched_added.append(key)
+
+    # Remaining unused removed entries, grouped by `full_name` for unambiguous modified moves.
+    rem_by_name: dict[str, list[tuple[dict, str]]] = defaultdict(list)
+    for (full_name, prev_body), prev_rows in removed_by_name_body.items():
+        for prev_row in prev_rows:
+            rem_by_name[full_name].append((prev_row, prev_body))
+    add_by_name: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for key in unmatched_added:
+        add_by_name[key[1]].append(key)
+
+    # Pass 3: unambiguous 1-to-1 modified same-name moves consume their removed entry.
+    remaining_added: list[tuple[str, str]] = []
+    for key in unmatched_added:
+        full_name = key[1]
+        if len(rem_by_name[full_name]) == len(add_by_name[full_name]) == 1:
+            prev_row, _ = rem_by_name[full_name].pop()
+            deltas.append((after[key][0], prev_row))
+        else:
+            remaining_added.append(key)
+
+    # Pass 4: remaining unused removed bodies may excuse verbatim renames at most once each.
+    available = Counter(
+        prev_body for entries in rem_by_name.values() for _, prev_body in entries
+    )
+    for key in remaining_added:
+        row, body = after[key]
         if available[body] > 0:
             available[body] -= 1
             continue
-        deltas.append((row, old_row(key)))
+        deltas.append((row, None))
     return deltas
 
 
