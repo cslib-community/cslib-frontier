@@ -159,11 +159,10 @@ private noncomputable def PricedDictionarySources.toDictionarySources {K : Type}
   sharing := S.sharing
   sharing_nonneg := S.sharing_nonneg
   exists_pricing α η Cη hα hη hlt := by
-    filter_upwards [S.exists_pricing α η Cη hα hη hlt, eventually_ge_atTop 1] with d hd hd1
+    filter_upwards [S.exists_pricing α η Cη hα hη hlt] with d hd
     intro a t D L hde ha ht hD A term hdict
     obtain ⟨X, _, P, u, o, pairing, supplierNorm, hu, habs, hcert, hrad, ⟨v₀, hv₀, h14⟩, hup⟩ :=
       hd a t D L hde ha ht hD A term hdict
-    have : NeZero d := ⟨by omega⟩
     -- The weighted price of a Vandermonde minor table is above `⊥`.
     have hbot (v : Fin (d * a) → K) (hv : Function.Injective v) :
         P.weightedPrice (u ∘ siteOf)

@@ -15,12 +15,12 @@ public import Mathlib.Data.Rat.Floor
 public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Rat.Lemmas
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -310,8 +310,7 @@ that pays for root-list suffix-min repairs so `shExtractMin` stays `O(1)` indepe
 theorem itemPhi_ge_threshold (r k : ℕ) : (r : ℚ) ≤ itemPhi r k := by
   dsimp only [itemPhi]
   split_ifs with h1 h2
-  · have : (k : ℚ) ≤ r := by exact_mod_cast h1
-    push_cast; linarith
+  · cast_linarith only [h1]
   all_goals exact le_add_of_nonneg_right (by positivity)
 
 /-- Item potential is always non-negative. -/
@@ -328,16 +327,17 @@ theorem itemPhi_nonneg (r k : ℕ) : 0 ≤ itemPhi r k :=
 theorem itemPhi_le_zero (r k : ℕ) : itemPhi r k ≤ 2 * (r : ℚ) + 3 := by
   dsimp only [itemPhi]
   split_ifs with h1 h2
-  · have hk0 : (0 : ℚ) ≤ k := Nat.cast_nonneg k
-    push_cast; linarith
+  · cast_linarith only
   · have hpos := targetSize_pos r k
     have heven := targetSize_even_of_gt (by omega : r < k)
-    have h2ts : (2 : ℚ) ≤ targetSize r k := by exact_mod_cast (by omega : 2 ≤ targetSize r k)
-    have hdiv2 : 4 / (targetSize r k : ℚ) ≤ 2 := (div_le_iff₀ (by linarith)).mpr (by linarith)
-    linarith
-  · have h1q : (1 : ℚ) ≤ targetSize r k := by exact_mod_cast targetSize_pos r k
-    have hdiv : 3 / (targetSize r k : ℚ) ≤ 3 := (div_le_iff₀ (by linarith)).mpr (by linarith)
-    linarith
+    have h2 : 2 ≤ targetSize r k := by omega
+    have hdiv2 : 4 / (targetSize r k : ℚ) ≤ 2 :=
+      (div_le_iff₀ (by cast_linarith only [h2])).mpr (by cast_linarith only [h2])
+    linarith only [hdiv2]
+  · have hpos := targetSize_pos r k
+    have hdiv : 3 / (targetSize r k : ℚ) ≤ 3 :=
+      (div_le_iff₀ (by cast_linarith only [hpos])).mpr (by cast_linarith only [hpos])
+    linarith only [hdiv]
 
 /-- Exact telescoping drop `itemPhi r k - itemPhi r (k + 1) = 1 / targetSize r k`. -/
 theorem itemPhi_sub_succ (r k : ℕ) :

@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingFits
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingRoutes
-public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingCounts
-public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesPrefix
+import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingCounts
+import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesPrefix
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Logics.Propositional.CNF.Occurrence

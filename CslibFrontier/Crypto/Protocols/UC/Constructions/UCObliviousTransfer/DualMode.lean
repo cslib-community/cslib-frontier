@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
-import CslibFrontier.Foundations.Data.ZMod.Basic
-import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.UnifFinZMod
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -63,9 +62,9 @@ Compared with the DDH instantiation of [PeikertVaikuntanathanWaters2008] (Sectio
    contributes the explicit `q⁻¹` term).
 5. **Fixed real-world CRS mode**: The real CRS `pvwRealCRS` is always sampled in decryption mode.
 6. **Total word decryption without ciphertext validation**: `pvwDecrypt` applies the total word
-   operations `pvwWordSub` and `pvwDecodeBit` to any `PVWSendMsg` without checking group membership,
-   returning a `Bool` and never aborting; only a corrupted receiver's public key is validated with
-   `DecodablePrimeOrderGroupFamily.isElem` (in `Protocol.lean`).
+   operations `PrimeOrderGroupFamily.wordSub` and `pvwDecodeBit` to any `PVWSendMsg` without
+   checking group membership, returning a `Bool` and never aborting; only a corrupted receiver's
+   public key is validated with `DecodablePrimeOrderGroupFamily.isElem` (in `Protocol.lean`).
 
 ## Main definitions
 
@@ -73,7 +72,7 @@ Compared with the DDH instantiation of [PeikertVaikuntanathanWaters2008] (Sectio
 * `Cslib.Crypto.Protocols.UC.PVWCRS`, `Cslib.Crypto.Protocols.UC.PVWRecvMsg`,
   `Cslib.Crypto.Protocols.UC.PVWCiphertext`, `Cslib.Crypto.Protocols.UC.PVWSendMsg`: wire records.
 * `Cslib.Crypto.Protocols.UC.pvwCRSOfExponents`, `Cslib.Crypto.Protocols.UC.pvwRealCRS`,
-  `Cslib.Crypto.Protocols.UC.pvwWordSub`, `Cslib.Crypto.Protocols.UC.pvwDecodeBit`,
+  `Cslib.Crypto.Protocols.UC.pvwDecodeBit`,
   `Cslib.Crypto.Protocols.UC.pvwChoosePK`, `Cslib.Crypto.Protocols.UC.pvwBranchPK`,
   `Cslib.Crypto.Protocols.UC.pvwEncryptBranch`, `Cslib.Crypto.Protocols.UC.pvwEncryptPair`,
   `Cslib.Crypto.Protocols.UC.pvwSampleEncPair`, `Cslib.Crypto.Protocols.UC.pvwDecrypt`,
@@ -105,20 +104,10 @@ open Cslib.Crypto Probability
 @[expose] def pvwUnifExp (q : ℕ) : ProbComp ℕ :=
   Fin.val <$> ProbComp.unifFin (q - 1)
 
-
-/-- The law of `pvwUnifExp q` is the pushforward of uniform `ZMod q` under `ZMod.val`. -/
-private theorem eval_pvwUnifExp (q : ℕ) [NeZero q] :
-    (pvwUnifExp q).eval = (PMF.uniformOfFintype (ZMod q)).map ZMod.val := by
-  have hq : q - 1 + 1 = q := Nat.sub_add_cancel (NeZero.pos q)
-  let e : Fin (q - 1 + 1) ≃ ZMod q := (finCongr hq).trans (ZMod.finEquiv q).toEquiv
-  rw [pvwUnifExp, ProbComp.eval_map, ProbComp.eval_unifFin,
-    ← PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-  exact congrArg (PMF.map · _) (funext fun i => (ZMod.val_finEquiv (finCongr hq i)).symm)
-
 /-- Binding against `pvwUnifExp q` rewrites to binding against uniform `ZMod q` via `ZMod.val`. -/
 theorem bind_eval_pvwUnifExp {α : Type} (q : ℕ) [NeZero q] (f : ℕ → PMF α) :
     (pvwUnifExp q).eval.bind f = (PMF.uniformOfFintype (ZMod q)).bind fun x => f x.val := by
-  rw [eval_pvwUnifExp, PMF.bind_map]; rfl
+  rw [pvwUnifExp, ProbComp.eval_map_unifFinVal, PMF.bind_map]; rfl
 
 /-! ### Core wire record types -/
 
@@ -172,17 +161,6 @@ structure PVWSendMsg : Type where
   let wg := F.encode desc (F.generator desc); let wh := F.smul (desc, α, wg)
   return { h := wh, u := F.smul (desc, y, wg), v := F.smul (desc, y, wh) }
 
-/-- Word-level group subtraction `x - y`, computed as `x + (q - 1) • y`. -/
-@[expose] def pvwWordSub (F : PrimeOrderGroupFamily) (desc : F.Desc) (x y : List Bool) :
-    List Bool :=
-  F.add (desc, x, F.smul (desc, F.order desc - 1, y))
-
-private theorem pvwWordSub_encode (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (x y : F.Carrier desc) :
-    pvwWordSub F desc (F.encode desc x) (F.encode desc y) = F.encode desc (x - y) := by
-  simp only [pvwWordSub, F.smul_encode, ZMod.natCast_self_sub_one, neg_one_smul, F.add_encode,
-    sub_eq_add_neg]
-
 /-- Encode a bit into the prime-order group: `false ↦ 0`, `true ↦ g`. -/
 private def pvwEncodeBit (F : PrimeOrderGroupFamily) (desc : F.Desc) (b : Bool) :
     F.Carrier desc :=
@@ -209,7 +187,7 @@ private theorem pvwDecodeBit_encodeBit (F : PrimeOrderGroupFamily) (desc : F.Des
 /-- Shifted branch public key: `(A, B)` for branch `false`, `(A - u, B - v)` for branch `true`. -/
 @[expose] def pvwBranchPK (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs : PVWCRS)
     (branch : Bool) (pk : PVWRecvMsg) : PVWRecvMsg :=
-  if branch then { a := pvwWordSub F desc pk.a crs.u, b := pvwWordSub F desc pk.b crs.v } else pk
+  if branch then { a := F.wordSub desc pk.a crs.u, b := F.wordSub desc pk.b crs.v } else pk
 
 /-- Encrypt bit `m` on `branch` under `crs` and `pk` using randomness `(s, t)`. -/
 @[expose] def pvwEncryptBranch (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs : PVWCRS)
@@ -251,7 +229,7 @@ theorem eval_pvwSampleEncPair (F : PrimeOrderGroupFamily) (desc : F.Desc)
 @[expose] def pvwDecrypt (F : PrimeOrderGroupFamily) (desc : F.Desc) (b : Bool) (r : ℕ)
     (ct : PVWSendMsg) : Bool :=
   let chosen := if b then ct.ct₁ else ct.ct₀
-  pvwDecodeBit F desc (pvwWordSub F desc chosen.d (F.smul (desc, r, chosen.c)))
+  pvwDecodeBit F desc (F.wordSub desc chosen.d (F.smul (desc, r, chosen.c)))
 
 /-- Messy-mode choice extractor: `false` iff `pk.b = α • pk.a`, `true` otherwise. -/
 @[expose] def pvwExtractChoice (F : PrimeOrderGroupFamily) (desc : F.Desc) (α : ℕ)
@@ -301,7 +279,7 @@ private theorem pvwEncryptBranch_encode (F : PrimeOrderGroupFamily) (desc : F.De
         d := F.encode desc (σ • A' + τ • B' + pvwEncodeBit F desc m) } := by
   cases branch <;> cases m <;>
     simp only [pvwEncryptBranch, pvwBranchPK, pvwCRSOfExponents, pvwEncodeBit,
-      pvwWordSub_encode, Bool.false_eq_true, ↓reduceIte, F.smul_encode, F.add_encode, add_zero]
+      F.wordSub_encode, Bool.false_eq_true, ↓reduceIte, F.smul_encode, F.add_encode, add_zero]
 
 /-- **Exact algebraic correctness (both modes):** decrypting branch `b` of `pvwEncryptPair` with
 the receiver's exponent `r` always recovers `msgs.select b`, for every CRS `(α • g, y • g, z • g)`
@@ -315,7 +293,7 @@ theorem pvw_decrypt_correct (F : PrimeOrderGroupFamily) (desc : F.Desc)
   have hbr : ∀ (s t : ℕ) (m : Bool),
       let ct := pvwEncryptBranch F desc (pvwCRSOfExponents F desc α y z) b
         (pvwChoosePK F desc (pvwCRSOfExponents F desc α y z) b r) s t m
-      pvwDecodeBit F desc (pvwWordSub F desc ct.d (F.smul (desc, r, ct.c))) = m := by
+      pvwDecodeBit F desc (F.wordSub desc ct.d (F.smul (desc, r, ct.c))) = m := by
     intro s t m
     have hct : pvwEncryptBranch F desc (pvwCRSOfExponents F desc α y z) b
         (pvwChoosePK F desc (pvwCRSOfExponents F desc α y z) b r) s t m =
@@ -327,7 +305,7 @@ theorem pvw_decrypt_correct (F : PrimeOrderGroupFamily) (desc : F.Desc)
         ← sub_smul, add_sub_cancel_right, smul_smul, ← add_smul] <;>
         exact congrArg (PVWCiphertext.mk _) (congrArg (F.encode desc)
           (congrArg (· + pvwEncodeBit F desc m) (congrArg (· • g) (by ring))))
-    dsimp only; rw [hct, F.smul_encode, pvwWordSub_encode, smul_smul, add_sub_cancel_left]
+    dsimp only; rw [hct, F.smul_encode, F.wordSub_encode, smul_smul, add_sub_cancel_left]
     exact pvwDecodeBit_encodeBit F desc m
   cases b <;> [exact hbr s₀ t₀ msgs.m₀; exact hbr s₁ t₁ msgs.m₁]
 

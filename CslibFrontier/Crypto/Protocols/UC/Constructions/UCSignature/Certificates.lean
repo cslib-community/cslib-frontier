@@ -42,10 +42,9 @@ the sense of `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn` between `sigSo
 
 * `Cslib.Crypto.Protocols.UC.sigSimCertificate`: the strict polynomial-time certificate of
   `sigSim S`.
-* `Cslib.Crypto.Protocols.UC.SigReplyFit`: a computable cap on the replies of the signature
-  protocol to one environment.
 * `Cslib.Crypto.Protocols.UC.sigSource`, `Cslib.Crypto.Protocols.UC.sigTarget`: the profiles of
-  the signature protocol and of `fsig`.
+  the signature protocol (`Computational.Profile.execCut`) and of `fsig`
+  (`Computational.Profile.all`).
 
 ## Main results
 
@@ -368,36 +367,19 @@ theorem compSim_sigSim_isPPT (S : WordSignatureScheme) {Q R : Type} {control : W
 
 /-! ### Endpoint profiles -/
 
-/-- Library construction (no cited definition): a polynomial-time computable cap, in the sense
-of `Computational.ReplyCap`, on the encoded replies that the corruption-routed signature protocol
-gives to the environment `Z` on its reachable activations. The capped machine is the protocol
-together with its private resource, so it imports nothing, and the cap covers the keys and the
-signatures that the resource computes. The certificates of `S` bound the length of a signature
-by a polynomial in the lengths of the key and of the message, so such a cap is a condition on
-`S` and `Z` together. -/
-@[expose] def SigReplyFit (S : WordSignatureScheme) (C : Finset (Fin 2))
-    (Z : Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
-      (RoutedNetR SigOutput Unit)) : Prop :=
-  Computational.ReplyCap (fun κ set => corruptRouter set (sigProtocol S κ set))
-    WordInterface.empty sigPartyPort sigRealNetPort C Z
-
-/-- Library construction (no cited definition): the profile of the signature protocol of `S` at
-the control port `ctl`. Adversaries are encoded at `sigRealNetPort`. A test is admitted when the
-replies of the adversary to the environment are capped and the replies of the protocol to the
-environment that runs the adversary internally are capped (`SigReplyFit`). -/
+/-- Library construction (no cited definition): the execution-capped profile
+(`Computational.Profile.execCut`) of the signature protocol of `S` at the control port `ctl`.
+Adversaries are encoded at `sigRealNetPort = WordPort.sum sigPartyPort sigTickPort`. A test is
+admitted when the replies of the adversary to the environment are capped (`AdversaryCap`) and the
+replies of the protocol to the absorbed environment are capped (`ProtocolCap`). -/
 @[expose] def sigSource (S : WordSignatureScheme) {Q R : Type} (ctl : WordPort Q R) :
-    Computational.Profile 2 SigInput SigOutput SigNetQ Unit Q R where
-  network := sigRealNetPort
-  adversary _ := True
-  tester A C Z := Computational.AdversaryCap sigPartyPort sigRealNetPort ctl A C Z ∧
-    SigReplyFit S C (absorbAdversary C A Z)
+    Computational.Profile 2 SigInput SigOutput SigNetQ Unit Q R :=
+  Computational.Profile.execCut sigPartyPort sigTickPort ctl (sigProtocol S)
 
 /-- Library construction (no cited definition): the profile of the functionality `fsig`.
 Adversaries are encoded at `sigIdealNetPort`, with no further condition on them or on tests. -/
 @[expose] def sigTarget (Q R : Type) :
-    Computational.Profile 2 SigInput SigOutput SigBackQ SigBackR Q R where
-  network := sigIdealNetPort
-  adversary _ := True
-  tester _ _ _ := True
+    Computational.Profile 2 SigInput SigOutput SigBackQ SigBackR Q R :=
+  Computational.Profile.all sigIdealNetPort
 
 end Cslib.Crypto.Protocols.UC

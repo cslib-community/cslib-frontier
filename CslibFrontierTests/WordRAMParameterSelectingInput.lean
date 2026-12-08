@@ -126,7 +126,8 @@ example (n : ℕ) (z : ℤ) (hn : 2 ^ 2394 ≤ n) :
       (List.replicate (3 * (n * n)) z) (by simp)
       (by simp) le_rfl
   have cell (i j : Fin n) : pairIndex (i, j) < n * n := by
-    simpa only [pairIndex, Fin.coe_mkDivMod, Nat.mul_comm] using (Fin.mkDivMod i j).isLt
+    simpa only [pairIndex, Fin.coe_mkDivMod, Nat.mkDivMod_def, Nat.mul_comm] using
+      (Fin.mkDivMod i j).isLt
   have one (q : ℕ) (hq : q < 3 * (n * n)) :
       (List.replicate (3 * (n * n)) z).getD q 0 = z := List.getD_replicate z hq
   have triangle : HasZeroTriangle
