@@ -61,18 +61,22 @@ theorem test_router_round_regimes :
     omega
   have hdt := routerRoundGenProg_framedTriple (w := 16) (totalBits := 77) (t_step := 1)
     (U := 16) (rp := rpDt) (z := ⟨11, by decide⟩) (s₀ := tabInitState)
-    (fun _ => ⟨rfl, by decide, hfr77⟩) (fun h0 => absurd rfl h0) tabInitState_spec.2.2.1
+    ⟨fun _ => rfl, fun _ => by decide, fun _ => hfr77,
+      fun h0 => absurd rfl h0, fun h0 => absurd rfl h0, fun h0 => absurd rfl h0⟩
+    (fun h0 => absurd rfl h0) (fun h0 => absurd rfl h0) tabInitState_spec.2.2.1
   have htri := routerRoundGenProg_framedTriple (w := 16) (totalBits := 77) (t_step := 1)
     (U := 64) (rp := witnessRp) (z := ⟨5, by decide⟩) (s₀ := tabInitState)
-    (fun h1 => by simp at h1)
-    (fun _ => ⟨trinomial_witness_valid (by decide) (by decide), tabInitState_spec.1,
-      by decide, by decide, by decide⟩)
-    tabInitState_spec.2.2.1
+    ⟨fun h1 => by simp at h1, fun h1 => by simp at h1, fun h1 => by simp at h1,
+      fun _ => trinomial_witness_valid (by decide) (by decide),
+      fun _ => tabInitState_spec.1, fun _ => by decide⟩
+    (fun _ => by decide) (fun _ => by decide) tabInitState_spec.2.2.1
   obtain ⟨_, _, _, hr_dt, _⟩ := framedTriple_iff.mp hdt
-  obtain ⟨_, _, _, _, hr_tri, _⟩ := framedTriple_iff.mp htri
+  obtain ⟨_, _, _, hr_tri, _⟩ := framedTriple_iff.mp htri
   rw [clientResult_width] at hr_dt hr_tri
   constructor
-  · rw [hr_dt rfl]
+  · rw [hr_dt]
+    dsimp only [routerRoundEval, rpDt, witnessDt]
+    rw [dite_eq_left rfl]
     have hcon := extractDoubleTabSeed_congr (streamBase := 1) (seedBitOff := 13) (c := 2) (d := 2)
       (b := 2) (M := 4) (w := 16) (totalBits := 77) (by decide) (by decide)
       fun a h1 h2 => tabInitState_spec.2.2.2 a (by
@@ -80,12 +84,12 @@ theorem test_router_round_regimes :
         omega) (by
         have hp : packedWords 77 1 16 = 7 := by decide
         omega)
-    dsimp only [rpDt, witnessDt]
     rw [hcon]
     decide
-  · have hr := hr_tri (by simp)
-    dsimp only [witnessRp, witnessTp4] at hr ⊢
-    rw [hr, trinomialPolyHash_deg2_val _ _ (by decide), extractSeed_k2_val.1, extractSeed_k2_val.2]
+  · rw [hr_tri]
+    dsimp only [routerRoundEval, witnessRp, witnessTp4]
+    rw [dite_eq_right (by decide)]
+    rw [trinomialPolyHash_deg2_val _ _ (by decide), extractSeed_k2_val.1, extractSeed_k2_val.2]
     exact eval_poly_5_eq_9
 
 /-- Single-step `idCompressorGenProg` helper on `witnessTp4` and `z = 5`. -/
@@ -181,9 +185,9 @@ theorem test_native_router_execWithin :
     exact ⟨77, 1, htw, tabInitState_spec.1, by decide, by decide, by decide⟩
   have hft := routerRoundGenProg_framedTriple (w := 16) (totalBits := 77) (t_step := 1)
     (U := 64) (rp := witnessRp) (z := ⟨5, by decide⟩) (s₀ := tabInitState)
-    (fun h1 => by simp at h1)
-    (fun _ => ⟨htw, tabInitState_spec.1, by decide, by decide, by decide⟩)
-    tabInitState_spec.2.2.1
+    ⟨fun h1 => by simp at h1, fun h1 => by simp at h1, fun h1 => by simp at h1,
+      fun _ => htw, fun _ => tabInitState_spec.1, fun _ => by decide⟩
+    (fun _ => by decide) (fun _ => by decide) tabInitState_spec.2.2.1
   obtain ⟨x, y, hinit, hsrc, hm_x, hex, hm, hout⟩ := hrun 16 (witnessRp, 5) tabInitState
     (fun i => by fin_cases i <;> decide) tabInitState_spec.2.2.1 hpre hft.validHistory
   have hr_eq : y.regs (res 0) = 9 := (hout 0).trans (by
@@ -192,7 +196,7 @@ theorem test_native_router_execWithin :
   have hst : memoryState f y =
       (Memory.spec 0).clientState tabInitState (routerRoundGenProg (witnessRp, 5)) := by
     rw [hm, clientState_width]
-  obtain ⟨_, _, _, _, _, hfr, _⟩ := framedTriple_iff.mp hft
+  obtain ⟨_, _, _, _, hfr, _⟩ := framedTriple_iff.mp hft
   rw [clientState_width] at hfr
   have hfr_y : y.regs f = 26 := (congrArg Memory.State.frontier hst).trans
     (hfr.trans tabInitState_spec.2.1)

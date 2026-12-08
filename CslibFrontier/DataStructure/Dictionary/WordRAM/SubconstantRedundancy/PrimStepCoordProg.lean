@@ -24,7 +24,7 @@ import CslibFrontier.Tactic.Realize
 Layer 1 toward `#5349` ([LiLiangYuZhou2024], Section 5.1, `arXiv:2310.20536v1`).
 Specializes `RouterEvalProg` and `TrinomialEvalProg` to the level `0 ↔ 1` coordinate pipeline in
 `TreeRouting.lean` over `LevelCoordWord` (`node`, `id`, `quot`), together with shared router/layout
-and sequential composition lemmas (`routerRoundEval`, `RouterLevelLayout`, `IdLevelLayout`,
+and sequential composition lemmas (`RouterLevelLayout`, `IdLevelLayout`,
 `routerThenId_framedTriple`, `idThenRouter_framedTriple`):
 
 * **Level `0 ↔ 1` conversion (`primZeroToCoordOneGenProg`, `coordOneToPrimZeroGenProg`)**:
@@ -36,7 +36,6 @@ and sequential composition lemmas (`routerRoundEval`, `RouterLevelLayout`, `IdLe
 ## Main definitions
 
 * `LevelCoordWord`: 3-word `(node, id, quot)` coordinate matching `TreeSchedule.LevelCoord`.
-* `routerRoundEval`: shared host-level value of `routerRoundGenProg` across both regimes.
 * `PrimZeroOneParams`, `primZeroToCoordOneGenProg`, `PrimZeroToCoordOnePre`,
   `coordOneToPrimZeroGenProg`, `CoordOneToPrimZeroPre`: level `0 ↔ 1` parameters, forward/inverse
   programs, and safety domains.
@@ -49,10 +48,13 @@ and sequential composition lemmas (`routerRoundEval`, `RouterLevelLayout`, `IdLe
   `Memory.FramedTriple` composition lemmas.
 * `primZeroToCoordOneGenProg_framedTriple`, `realizes_primZeroToCoordOneGen`,
   `coordOneToPrimZeroGenProg_framedTriple`, `realizes_coordOneToPrimZeroGen`,
-  `primZeroOne_roundtrip_framedTriple`: concrete framed specs, `Realizes .exact` certificates, and
-  round-trip correctness for `0 ↔ 1`.
-* `primZeroToCoordOneGenProg_refines`, `coordOneToPrimZeroGenProg_refines`: exact refinement of
-  `primZeroToOneEquiv.trans primOneToCoordOneEquiv` and its inverse via `extractNodeSeed`.
+  `routerSeed_congr_modifies`, `primZeroOne_roundtrip_framedTriple`: concrete framed specs,
+  `Realizes .exact` certificates, and round-trip correctness for `0 ↔ 1`.
+* `routerLevelLayout_valid`, `idLevelLayout_fit_deg`, `routerRound_eq_extractRouterSeed`,
+  `idCompressor_eq_extractIdSeed`, `primZeroToCoordOneGenProg_refines`,
+  `coordOneToPrimZeroGenProg_refines`: layout validity and exact refinement of
+  `primZeroToOneEquiv.trans primOneToCoordOneEquiv` and its inverse via `extractRouterSeed` and
+  `extractIdSeed`.
 
 ## References
 
@@ -91,57 +93,23 @@ word_enc_structure encLevelCoordWord : LevelCoordWord where
 
 instance : WordEncoding LevelCoordWord := ⟨3, encLevelCoordWord⟩
 
-/-- Host-level value computed by `routerRoundGenProg` across the double-tabulation and trinomial
-regimes. -/
-@[expose] noncomputable def routerRoundEval (w t_step U : ℕ) (rp : RouterEvalParams)
-    (mem : ℕ → ℕ)
-    (hdeg : rp.usesDoubleTab ≠ 1 → 2 * rp.tri.halfLimbs * rp.tri.cEff = 2 * 3 ^ t_step)
-    (z : Fin U) : ℕ :=
-  if h1 : rp.usesDoubleTab = 1 then
-    let θ := extractDoubleTabSeed rp.dt.streamBase rp.dt.seedBitOff rp.dt.c rp.dt.d
-      rp.dt.b rp.dt.outBits w mem
-    (doubleTabHash rp.dt.c rp.dt.d rp.dt.b U rp.dt.outBits θ.1 θ.2 z).val
-  else
-    let θ := extractTrinomialSeed rp.tri.streamBase rp.tri.seedBitOff rp.tri.cEff
-      rp.tri.halfLimbs rp.tri.kDeg t_step w (hdeg h1) mem
-    (trinomialPolyHash t_step rp.tri.kDeg U rp.tri.sOut θ z).val
-
 /-- Sequential router-then-ID `Memory.FramedTriple` composition across both router regimes. -/
 theorem routerThenId_framedTriple {w totalBitsR t_stepR U_R totalBitsI t_stepI U_I : ℕ}
     {rp : RouterEvalParams} {zR : Fin U_R} {tp_id : TrinomialEvalParams} {xL' : ℕ} {zI : Fin U_I}
     {s₀ : Memory.State} {γ : Type} (out : ℕ → ℕ × ℕ → γ)
-    (hdt : rp.usesDoubleTab = 1 →
-      rp.dt.w = w ∧
-      rp.dt.seedBitOff + rp.dt.c * rp.dt.d * 2 ^ rp.dt.b * rp.dt.b +
-        rp.dt.d * 2 ^ rp.dt.b * rp.dt.outBits ≤ totalBitsR ∧
-      rp.dt.streamBase + packedWords totalBitsR 1 w ≤ s₀.frontier)
-    (htri : rp.usesDoubleTab ≠ 1 →
-      TrinomialParamsValid w totalBitsR t_stepR rp.tri s₀ ∧
-      ClmulTabRep rp.tri.clmulBase rp.tri.bTri w s₀.mem ∧ Fits w zR.val ∧
-      zR.val < 2 ^ (2 * 3 ^ t_stepR) ∧ Fits w (2 * 3 ^ t_stepR))
+    (hr : RouterRoundValid w totalBitsR t_stepR rp s₀)
+    (hzR_fit : rp.usesDoubleTab ≠ 1 → Fits w zR.val)
+    (hzR_deg : rp.usesDoubleTab ≠ 1 → zR.val < 2 ^ (2 * 3 ^ t_stepR))
     (hvpI : TrinomialParamsValid w totalBitsI t_stepI tp_id s₀)
     (htabI : ClmulTabRep tp_id.clmulBase tp_id.bTri w s₀.mem)
     (hzI_fit : Fits w zI.val) (hzI_deg : zI.val < 2 ^ (2 * 3 ^ t_stepI))
     (hfit_degI : Fits w (2 * 3 ^ t_stepI)) (hwf₀ : Memory.WellFormed w s₀)
-    (hdisj_stream : ∀ a ∈ routerScratchSet w rp,
-      ¬(tp_id.streamBase ≤ a ∧ a < tp_id.streamBase + packedWords totalBitsI 1 w))
-    (hdisj_clmul : ∀ a ∈ routerScratchSet w rp,
-      ¬(tp_id.clmulBase ≤ a ∧
-        a < tp_id.clmulBase + packedWords (2 ^ (2 * tp_id.bTri)) (2 * tp_id.bTri) w))
+    (hdisj_stream : Disjoint (routerScratchSet w rp) (triStreamSet w totalBitsI tp_id))
+    (hdisj_clmul : Disjoint (routerScratchSet w rp) (triClmulSet w tp_id))
     (cont : ℕ → Memory.Prog (ℕ × ℕ))
-    (hcont : ∀ f_r,
-      (∀ _h1 : rp.usesDoubleTab = 1,
-        let θ := extractDoubleTabSeed rp.dt.streamBase rp.dt.seedBitOff rp.dt.c rp.dt.d
-          rp.dt.b rp.dt.outBits w s₀.mem
-        f_r = (doubleTabHash rp.dt.c rp.dt.d rp.dt.b U_R rp.dt.outBits θ.1 θ.2 zR).val) →
-      (∀ h0 : rp.usesDoubleTab ≠ 1,
-        let hvp := (htri h0).1
-        let θ := extractTrinomialSeed rp.tri.streamBase rp.tri.seedBitOff rp.tri.cEff
-          rp.tri.halfLimbs rp.tri.kDeg t_stepR w hvp.two_mul_halfLimbs_mul_cEff s₀.mem
-        f_r = (trinomialPolyHash t_stepR rp.tri.kDeg U_R rp.tri.sOut θ zR).val) →
+    (hcont : ∀ f_r, f_r = routerRoundEval w t_stepR U_R rp s₀.mem hr.deg_eq zR →
       cont f_r = idCompressorGenProg (tp_id, (xL', zI.val))) :
-    let fR_val := routerRoundEval w t_stepR U_R rp s₀.mem
-        (fun h1 => (htri h1).1.two_mul_halfLimbs_mul_cEff) zR
+    let fR_val := routerRoundEval w t_stepR U_R rp s₀.mem hr.deg_eq zR
     let θ_id := extractTrinomialSeed tp_id.streamBase tp_id.seedBitOff tp_id.cEff
       tp_id.halfLimbs tp_id.kDeg t_stepI w hvpI.two_mul_halfLimbs_mul_cEff s₀.mem
     let idRes := (xL' ^^^ (trinomialPolyHash t_stepI tp_id.kDeg U_I tp_id.sOut θ_id zI).val,
@@ -154,31 +122,17 @@ theorem routerThenId_framedTriple {w totalBitsR t_stepR U_R totalBitsI t_stepI U
       (routerRoundCost rp + trinomialEvalCost tp_id.halfLimbs tp_id.kDeg)
       (routerScratchSet w rp ∪ triScratchSet w tp_id)
       fun r t => r = out fR_val idRes ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t := by
-  have hR := routerRoundGenProg_framedTriple hdt htri hwf₀
-  obtain ⟨r₁, t₁, hr₁_res, hr₁_st, -, hmod₁, ⟨hr1_dt, hr1_tri, hfr₁, hwf₁⟩⟩ := hR.exists_eq
-  have htab₁ : ClmulTabRep tp_id.clmulBase tp_id.bTri w t₁.mem :=
-    htabI.congr hvpI.w_pos fun a hlo hhi =>
-      hmod₁.2 a (lt_of_lt_of_le hhi hvpI.clmul_le_frontier)
-        (fun ha => hdisj_clmul a ha ⟨hlo, hhi⟩)
-  have hθ_eq : extractTrinomialSeed tp_id.streamBase tp_id.seedBitOff tp_id.cEff tp_id.halfLimbs
-      tp_id.kDeg t_stepI w hvpI.two_mul_halfLimbs_mul_cEff t₁.mem =
-      extractTrinomialSeed tp_id.streamBase tp_id.seedBitOff tp_id.cEff tp_id.halfLimbs
-        tp_id.kDeg t_stepI w hvpI.two_mul_halfLimbs_mul_cEff s₀.mem :=
-    extractTrinomialSeed_congr hvpI.w_pos hvpI.seed_end_le fun a hlo hhi =>
-      hmod₁.2 a (lt_of_lt_of_le hhi hvpI.stream_le_frontier)
-        (fun ha => hdisj_stream a ha ⟨hlo, hhi⟩)
-  refine hR.seq Set.subset_union_left ?_
-  rw [hr₁_res, hr₁_st, hcont r₁ hr1_dt hr1_tri]
-  have hI := idCompressorGenProg_framedTriple (xL := xL')
-    (hvpI.with_frontier hfr₁) hwf₁ htab₁ hzI_fit hzI_deg hfit_degI
-  refine (hI.frame_mono Set.subset_union_right).call
-    (c₂ := 0) subset_rfl fun r₂ t₂ ⟨hr₂, hfr₂, hwf₂⟩ _ => ?_
-  refine Memory.FramedTriple.pure ⟨?_, hfr₂.trans hfr₁, hwf₂⟩
-  rw [hr₂, hθ_eq]
-  dsimp only [routerRoundEval]
-  by_cases h1 : rp.usesDoubleTab = 1
-  · rw [dite_eq_left h1, hr1_dt h1]
-  · rw [dite_eq_right h1, hr1_tri h1]
+  intro fR_val θ_id idRes
+  have hR := routerRoundGenProg_framedTriple hr hzR_fit hzR_deg hwf₀
+  refine hR.call Set.subset_union_left fun f_r t₁ ⟨hf_r, hfr₁, hwf₁⟩ hmod₁ => ?_
+  rw [hf_r, hcont _ rfl]
+  have htab₁ := clmulTabRep_of_modifies_disjoint hvpI htabI hmod₁ hdisj_clmul
+  have hθ_eq := trinomialSeed_eq_of_modifies hvpI hmod₁ hdisj_stream
+  have hI := idCompressorGenProg_framedTriple (xL := xL') (hvpI.with_frontier hfr₁) hwf₁ htab₁
+    hzI_fit hzI_deg hfit_degI
+  rw [bind_pure_comp]
+  exact ((hI.frame_mono Set.subset_union_right).mono le_rfl fun r₂ t₂ ⟨hr₂, hfr₂, hwf₂⟩ =>
+    ⟨by rw [hr₂, hθ_eq], hfr₂.trans hfr₁, hwf₂⟩).map (out fR_val)
 
 /-- Sequential ID-then-router `Memory.FramedTriple` composition across both router regimes. -/
 theorem idThenRouter_framedTriple {w totalBitsI t_stepI U_I totalBitsR t_stepR U_R : ℕ}
@@ -188,22 +142,11 @@ theorem idThenRouter_framedTriple {w totalBitsI t_stepI U_I totalBitsR t_stepR U
     (htabI : ClmulTabRep tp_id.clmulBase tp_id.bTri w s₀.mem)
     (hzI_fit : Fits w zI.val) (hzI_deg : zI.val < 2 ^ (2 * 3 ^ t_stepI))
     (hfit_degI : Fits w (2 * 3 ^ t_stepI)) (hwf₀ : Memory.WellFormed w s₀)
-    (hdt : rp.usesDoubleTab = 1 →
-      rp.dt.w = w ∧
-      rp.dt.seedBitOff + rp.dt.c * rp.dt.d * 2 ^ rp.dt.b * rp.dt.b +
-        rp.dt.d * 2 ^ rp.dt.b * rp.dt.outBits ≤ totalBitsR ∧
-      rp.dt.streamBase + packedWords totalBitsR 1 w ≤ s₀.frontier ∧
-      ∀ a ∈ triScratchSet w tp_id,
-        ¬(rp.dt.streamBase ≤ a ∧ a < rp.dt.streamBase + packedWords totalBitsR 1 w))
-    (htri : rp.usesDoubleTab ≠ 1 →
-      TrinomialParamsValid w totalBitsR t_stepR rp.tri s₀ ∧
-      ClmulTabRep rp.tri.clmulBase rp.tri.bTri w s₀.mem ∧ Fits w zR.val ∧
-      zR.val < 2 ^ (2 * 3 ^ t_stepR) ∧ Fits w (2 * 3 ^ t_stepR) ∧
-      (∀ a ∈ triScratchSet w tp_id,
-        ¬(rp.tri.streamBase ≤ a ∧ a < rp.tri.streamBase + packedWords totalBitsR 1 w)) ∧
-      ∀ a ∈ triScratchSet w tp_id,
-        ¬(rp.tri.clmulBase ≤ a ∧
-          a < rp.tri.clmulBase + packedWords (2 ^ (2 * rp.tri.bTri)) (2 * rp.tri.bTri) w))
+    (hr : RouterRoundValid w totalBitsR t_stepR rp s₀)
+    (hzR_fit : rp.usesDoubleTab ≠ 1 → Fits w zR.val)
+    (hzR_deg : rp.usesDoubleTab ≠ 1 → zR.val < 2 ^ (2 * 3 ^ t_stepR))
+    (hdisj_stream : Disjoint (triScratchSet w tp_id) (routerStreamSet w totalBitsR rp))
+    (hdisj_clmul : Disjoint (triScratchSet w tp_id) (routerClmulSet w rp))
     (cont : ℕ × ℕ → Memory.Prog ℕ)
     (hcont : ∀ primL,
       let θ_id := extractTrinomialSeed tp_id.streamBase tp_id.seedBitOff tp_id.cEff
@@ -213,8 +156,7 @@ theorem idThenRouter_framedTriple {w totalBitsI t_stepI U_I totalBitsR t_stepR U
     let θ_id := extractTrinomialSeed tp_id.streamBase tp_id.seedBitOff tp_id.cEff
       tp_id.halfLimbs tp_id.kDeg t_stepI w hvpI.two_mul_halfLimbs_mul_cEff s₀.mem
     let primL := xL' ^^^ (trinomialPolyHash t_stepI tp_id.kDeg U_I tp_id.sOut θ_id zI).val
-    let fR_val := routerRoundEval w t_stepR U_R rp s₀.mem
-        (fun h1 => (htri h1).1.two_mul_halfLimbs_mul_cEff) zR
+    let fR_val := routerRoundEval w t_stepR U_R rp s₀.mem hr.deg_eq zR
     Memory.FramedTriple w s₀
       (do
         let r₁ ← idCompressorGenProg (tp_id, (xL', zI.val))
@@ -223,39 +165,16 @@ theorem idThenRouter_framedTriple {w totalBitsI t_stepI U_I totalBitsR t_stepR U
       (trinomialEvalCost tp_id.halfLimbs tp_id.kDeg + routerRoundCost rp)
       (triScratchSet w tp_id ∪ routerScratchSet w rp)
       fun r t => r = out primL fR_val ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t := by
+  intro θ_id primL fR_val
   have hI := idCompressorGenProg_framedTriple (xL := xL') hvpI hwf₀ htabI hzI_fit hzI_deg hfit_degI
-  obtain ⟨r₁, t₁, hr₁_res, hr₁_st, -, hmod₁, ⟨hr₁, hfr₁, hwf₁⟩⟩ := hI.exists_eq
-  refine hI.seq Set.subset_union_left ?_
-  rw [hr₁_res, hr₁_st, hr₁, hcont _ rfl]
-  have hR := routerRoundGenProg_framedTriple (w := w) (totalBits := totalBitsR) (t_step := t_stepR)
-    (rp := rp) (z := zR) (s₀ := t₁)
-    (fun h1 => ⟨(hdt h1).1, (hdt h1).2.1, hfr₁ ▸ (hdt h1).2.2.1⟩)
-    (fun h0 =>
-      let ⟨hvpR, htabR, hzR_fit, hzR_deg, hfit_degR, _, hdisjC⟩ := htri h0
-      ⟨hvpR.with_frontier hfr₁, htabR.congr hvpI.w_pos fun a hlo hhi =>
-        hmod₁.2 a (lt_of_lt_of_le hhi hvpR.clmul_le_frontier) fun ha => hdisjC a ha ⟨hlo, hhi⟩,
-        hzR_fit, hzR_deg, hfit_degR⟩) hwf₁
-  refine (hR.frame_mono Set.subset_union_right).call
-    (c₂ := 0) subset_rfl fun r₂ t₂ ⟨hr2_dt, hr2_tri, hfr₂, hwf₂⟩ _ => ?_
-  refine Memory.FramedTriple.pure ⟨?_, hfr₂.trans hfr₁, hwf₂⟩
-  dsimp only [routerRoundEval]
-  split_ifs with h1
-  · have hdt_eq : extractDoubleTabSeed rp.dt.streamBase rp.dt.seedBitOff rp.dt.c rp.dt.d
-        rp.dt.b rp.dt.outBits w t₁.mem =
-        extractDoubleTabSeed rp.dt.streamBase rp.dt.seedBitOff rp.dt.c rp.dt.d
-          rp.dt.b rp.dt.outBits w s₀.mem :=
-      extractDoubleTabSeed_congr hvpI.w_pos (hdt h1).2.1 fun a hlo hhi =>
-        hmod₁.2 a (lt_of_lt_of_le hhi (hdt h1).2.2.1) fun ha => (hdt h1).2.2.2 a ha ⟨hlo, hhi⟩
-    rw [hr2_dt h1, hdt_eq]
-  · have hvpR := (htri h1).1
-    have htri_eq : extractTrinomialSeed rp.tri.streamBase rp.tri.seedBitOff rp.tri.cEff
-        rp.tri.halfLimbs rp.tri.kDeg t_stepR w hvpR.two_mul_halfLimbs_mul_cEff t₁.mem =
-        extractTrinomialSeed rp.tri.streamBase rp.tri.seedBitOff rp.tri.cEff
-          rp.tri.halfLimbs rp.tri.kDeg t_stepR w hvpR.two_mul_halfLimbs_mul_cEff s₀.mem :=
-      extractTrinomialSeed_congr hvpI.w_pos hvpR.seed_end_le fun a hlo hhi =>
-        hmod₁.2 a (lt_of_lt_of_le hhi hvpR.stream_le_frontier)
-          fun ha => (htri h1).2.2.2.2.2.1 a ha ⟨hlo, hhi⟩
-    rw [hr2_tri h1, htri_eq]
+  refine hI.call Set.subset_union_left fun r₁ t₁ ⟨hr₁, hfr₁, hwf₁⟩ hmod₁ => ?_
+  rw [hr₁, hcont _ rfl]
+  have hr₁' := hr.of_modifies hmod₁ hfr₁ hdisj_clmul
+  have hR := routerRoundGenProg_framedTriple hr₁' hzR_fit hzR_deg hwf₁
+  have heval := hr.eval_eq_of_modifies hwf₀ hmod₁ hdisj_stream zR
+  rw [bind_pure_comp]
+  exact ((hR.frame_mono Set.subset_union_right).mono le_rfl fun r₂ t₂ ⟨hr₂, hfr₂, hwf₂⟩ =>
+    ⟨by rw [hr₂, heval], hfr₂.trans hfr₁, hwf₂⟩).map (out primL)
 
 /-! ## Section 2: Level `0 ↔ 1` conversion -/
 
@@ -265,7 +184,8 @@ structure PrimZeroOneParams where
   topRouter : RouterEvalParams
   /-- Starting bit offset of level-1 node seeds in `streamBase`. -/
   lvl1BaseBitOff : ℕ
-  /-- Bit width `P.nodeHashSeedBits 1` per level-1 node. -/
+  /-- Stride in bits between level-1 ID seed slots (`P.nodeHashSeedBits 1` in a full-node layout;
+  ID seed width in an ID-only array). -/
   lvl1NodeSeedBits : ℕ
   /-- `P.idBits 1`. -/
   idBits1 : ℕ
@@ -311,19 +231,11 @@ def primZeroToCoordOneGenProg :
 /-- Concrete `Memory.FramedTriple` specification of `primZeroToCoordOneGenProg`. -/
 theorem primZeroToCoordOneGenProg_framedTriple {w totalBitsR t_stepR U_R totalBitsI t_stepI U_I : ℕ}
     {xL : ℕ} {xR : Fin U_R} {p : PrimZeroOneParams} {s₀ : Memory.State}
-    (hdt : p.topRouter.usesDoubleTab = 1 →
-      p.topRouter.dt.w = w ∧
-      p.topRouter.dt.seedBitOff + p.topRouter.dt.c * p.topRouter.dt.d * 2 ^ p.topRouter.dt.b *
-        p.topRouter.dt.b + p.topRouter.dt.d * 2 ^ p.topRouter.dt.b * p.topRouter.dt.outBits ≤
-        totalBitsR ∧
-      p.topRouter.dt.streamBase + packedWords totalBitsR 1 w ≤ s₀.frontier)
-    (htri : p.topRouter.usesDoubleTab ≠ 1 →
-      TrinomialParamsValid w totalBitsR t_stepR p.topRouter.tri s₀ ∧
-      ClmulTabRep p.topRouter.tri.clmulBase p.topRouter.tri.bTri w s₀.mem ∧ Fits w xR.val ∧
-      xR.val < 2 ^ (2 * 3 ^ t_stepR) ∧ Fits w (2 * 3 ^ t_stepR))
+    (hr : RouterRoundValid w totalBitsR t_stepR p.topRouter s₀)
+    (hxR_fit : p.topRouter.usesDoubleTab ≠ 1 → Fits w xR.val)
+    (hxR_deg : p.topRouter.usesDoubleTab ≠ 1 → xR.val < 2 ^ (2 * 3 ^ t_stepR))
     (f0 : ℕ)
-    (hf0 : f0 = routerRoundEval w t_stepR U_R p.topRouter s₀.mem
-        (fun h1 => (htri h1).1.two_mul_halfLimbs_mul_cEff) xR)
+    (hf0 : f0 = routerRoundEval w t_stepR U_R p.topRouter s₀.mem hr.deg_eq xR)
     (hvpI : let tp1 : TrinomialEvalParams :=
         { p.idTriTemplate with seedBitOff := p.lvl1BaseBitOff + (xL ^^^ f0) * p.lvl1NodeSeedBits }
       TrinomialParamsValid w totalBitsI t_stepI tp1 s₀)
@@ -332,13 +244,10 @@ theorem primZeroToCoordOneGenProg_framedTriple {w totalBitsR t_stepR U_R totalBi
     (hprimR_fit : Fits w (xR.val >>> p.idBits1))
     (hprimR_deg : xR.val >>> p.idBits1 < 2 ^ (2 * 3 ^ t_stepI))
     (hfit_degI : Fits w (2 * 3 ^ t_stepI)) (hwf₀ : Memory.WellFormed w s₀)
-    (hdisj_stream : ∀ a ∈ routerScratchSet w p.topRouter,
-      ¬(p.idTriTemplate.streamBase ≤ a ∧
-        a < p.idTriTemplate.streamBase + packedWords totalBitsI 1 w))
-    (hdisj_clmul : ∀ a ∈ routerScratchSet w p.topRouter,
-      ¬(p.idTriTemplate.clmulBase ≤ a ∧
-        a < p.idTriTemplate.clmulBase +
-          packedWords (2 ^ (2 * p.idTriTemplate.bTri)) (2 * p.idTriTemplate.bTri) w)) :
+    (hdisj_stream :
+      Disjoint (routerScratchSet w p.topRouter) (triStreamSet w totalBitsI p.idTriTemplate))
+    (hdisj_clmul :
+      Disjoint (routerScratchSet w p.topRouter) (triClmulSet w p.idTriTemplate)) :
     let u1 := xL ^^^ f0
     let tp1 : TrinomialEvalParams :=
       { p.idTriTemplate with seedBitOff := p.lvl1BaseBitOff + u1 * p.lvl1NodeSeedBits }
@@ -354,15 +263,15 @@ theorem primZeroToCoordOneGenProg_framedTriple {w totalBitsR t_stepR U_R totalBi
   subst hf0
   have hcomp := routerThenId_framedTriple
     (zR := xR) (zI := ⟨xR.val >>> p.idBits1, hprimR_lt⟩)
-    (xL' := xR.val &&& (2 ^ p.idBits1 - 1)) (fun f_r r => (⟨xL ^^^ f_r, r.1, r.2⟩ : LevelCoordWord))
-    hdt htri hvpI htabI hprimR_fit hprimR_deg hfit_degI hwf₀ hdisj_stream hdisj_clmul
+    (xL' := xR.val &&& (2 ^ p.idBits1 - 1))
+    (fun f_r r => (⟨xL ^^^ f_r, r.1, r.2⟩ : LevelCoordWord))
+    hr hxR_fit hxR_deg hvpI htabI hprimR_fit hprimR_deg hfit_degI hwf₀ hdisj_stream hdisj_clmul
     (fun f_r => idCompressorGenProg
       ({ p.idTriTemplate with seedBitOff := p.lvl1BaseBitOff + (xL ^^^ f_r) * p.lvl1NodeSeedBits },
         (xR.val &&& (2 ^ p.idBits1 - 1), xR.val >>> p.idBits1)))
-    (fun f_r h1 h0 => by
-      by_cases hd : p.topRouter.usesDoubleTab = 1
-      · simp only [routerRoundEval, dite_eq_left hd, h1 hd]
-      · simp only [routerRoundEval, dite_eq_right hd, h0 hd])
+    (fun f_r hf => by
+      dsimp only
+      rw [hf])
   simpa only [primZeroToCoordOneGenProg, Nat.shiftLeft_eq, one_mul] using hcomp
 
 /-- Parameter-free (`¬ReadsWidth`) `Realizes .exact` certificate for
@@ -375,6 +284,7 @@ theorem realizes_primZeroToCoordOneGen :
   realize [realizes_routerRoundGen, realizes_idCompressorGen]
   all_goals (
     rcases d with ⟨p, ⟨xL, xR⟩⟩
+    dsimp only at *
     obtain ⟨hid1_lt, hr_pre, hcont⟩ := h
     obtain ⟨hu1_fit, hoff_fit, hid_pre⟩ := hcont _ rfl
     have hpow_id : Fits w (2 ^ p.idBits1) := Nat.pow_lt_pow_right Nat.one_lt_two hid1_lt)
@@ -432,33 +342,19 @@ theorem coordOneToPrimZeroGenProg_framedTriple
         t_stepI w hvpI.two_mul_halfLimbs_mul_cEff s₀.mem
       primL = c.id ^^^ (trinomialPolyHash t_stepI tp1.kDeg U_I tp1.sOut θ_id ⟨c.quot, hq⟩).val)
     (hxR_lt : primL + (c.quot <<< p.idBits1) < U_R)
-    (hdt : p.topRouter.usesDoubleTab = 1 →
-      p.topRouter.dt.w = w ∧
-      p.topRouter.dt.seedBitOff + p.topRouter.dt.c * p.topRouter.dt.d * 2 ^ p.topRouter.dt.b *
-        p.topRouter.dt.b + p.topRouter.dt.d * 2 ^ p.topRouter.dt.b * p.topRouter.dt.outBits ≤
-        totalBitsR ∧
-      p.topRouter.dt.streamBase + packedWords totalBitsR 1 w ≤ s₀.frontier ∧
-      ∀ a ∈ triScratchSet w p.idTriTemplate,
-        ¬(p.topRouter.dt.streamBase ≤ a ∧
-          a < p.topRouter.dt.streamBase + packedWords totalBitsR 1 w))
-    (htri : p.topRouter.usesDoubleTab ≠ 1 →
-      TrinomialParamsValid w totalBitsR t_stepR p.topRouter.tri s₀ ∧
-      ClmulTabRep p.topRouter.tri.clmulBase p.topRouter.tri.bTri w s₀.mem ∧
-      Fits w (primL + (c.quot <<< p.idBits1)) ∧
-      primL + (c.quot <<< p.idBits1) < 2 ^ (2 * 3 ^ t_stepR) ∧ Fits w (2 * 3 ^ t_stepR) ∧
-      (∀ a ∈ triScratchSet w p.idTriTemplate,
-        ¬(p.topRouter.tri.streamBase ≤ a ∧
-          a < p.topRouter.tri.streamBase + packedWords totalBitsR 1 w)) ∧
-      ∀ a ∈ triScratchSet w p.idTriTemplate,
-        ¬(p.topRouter.tri.clmulBase ≤ a ∧
-          a < p.topRouter.tri.clmulBase +
-            packedWords (2 ^ (2 * p.topRouter.tri.bTri)) (2 * p.topRouter.tri.bTri) w))
+    (hr : RouterRoundValid w totalBitsR t_stepR p.topRouter s₀)
+    (hxR_fit : p.topRouter.usesDoubleTab ≠ 1 → Fits w (primL + (c.quot <<< p.idBits1)))
+    (hxR_deg : p.topRouter.usesDoubleTab ≠ 1 →
+      primL + (c.quot <<< p.idBits1) < 2 ^ (2 * 3 ^ t_stepR))
+    (hdisj_stream :
+      Disjoint (triScratchSet w p.idTriTemplate) (routerStreamSet w totalBitsR p.topRouter))
+    (hdisj_clmul :
+      Disjoint (triScratchSet w p.idTriTemplate) (routerClmulSet w p.topRouter))
     (hwf₀ : Memory.WellFormed w s₀) :
     let tp1 : TrinomialEvalParams :=
       { p.idTriTemplate with seedBitOff := p.lvl1BaseBitOff + c.node * p.lvl1NodeSeedBits }
     let xR : Fin U_R := ⟨primL + (c.quot <<< p.idBits1), hxR_lt⟩
-    let f0 := routerRoundEval w t_stepR U_R p.topRouter s₀.mem
-        (fun h1 => (htri h1).1.two_mul_halfLimbs_mul_cEff) xR
+    let f0 := routerRoundEval w t_stepR U_R p.topRouter s₀.mem hr.deg_eq xR
     Memory.FramedTriple w s₀ (coordOneToPrimZeroGenProg (p, c))
       (trinomialEvalCost tp1.halfLimbs tp1.kDeg + routerRoundCost p.topRouter)
       (triScratchSet w tp1 ∪ routerScratchSet w p.topRouter)
@@ -470,7 +366,7 @@ theorem coordOneToPrimZeroGenProg_framedTriple
       seedBitOff := p.lvl1BaseBitOff + c.node * p.lvl1NodeSeedBits })
     (xL' := c.id) (zI := ⟨c.quot, hq⟩) (rp := p.topRouter)
     (zR := ⟨_, hxR_lt⟩) (fun pL f0 => (c.node ^^^ f0, pL + (c.quot <<< p.idBits1)))
-    hvpI htabI hq_fit hq_deg hfit_degI hwf₀ hdt htri
+    hvpI htabI hq_fit hq_deg hfit_degI hwf₀ hr hxR_fit hxR_deg hdisj_stream hdisj_clmul
     (fun r => routerRoundGenProg (p.topRouter, r.1 + (c.quot <<< p.idBits1)))
     (fun pL hpL => by rw [hpL])
 
@@ -484,124 +380,35 @@ theorem realizes_coordOneToPrimZeroGen :
   realize [realizes_idCompressorGen, realizes_routerRoundGen]
   all_goals (
     rcases d with ⟨p, c⟩
+    dsimp only at *
     obtain ⟨hoff_fit, hid_pre, hcont⟩ := h
     obtain ⟨hxR_fit, hr_pre, hxL_fit⟩ := hcont _ rfl)
   all_goals trivial
 
 /-! ## Section 3: Forward-then-inverse round-trip correctness -/
 
-/-- Bitwise low/high mask-and-shift reconstruction identity. -/
-theorem unpack_pack_roundtrip (x bits : ℕ) :
-    (x &&& (2 ^ bits - 1)) + ((x >>> bits) <<< bits) = x := by
-  simpa only [Nat.shiftLeft_eq, one_mul] using (Nat.mask_split_pow x bits).1
-
-/-- Scratch-set union disjointness combining `routerScratchSet` and `triScratchSet`. -/
-theorem routerScratch_union_disj {w totalBitsI t_stepI totalBitsR t_stepR : ℕ}
-    {rp : RouterEvalParams} {tp_id : TrinomialEvalParams} {offI : ℕ} {s₀ : Memory.State}
-    (hvpI : TrinomialParamsValid w totalBitsI t_stepI { tp_id with seedBitOff := offI } s₀)
-    (hdisj_stream : ∀ a ∈ routerScratchSet w rp,
-      ¬(tp_id.streamBase ≤ a ∧ a < tp_id.streamBase + packedWords totalBitsI 1 w))
-    (hdisj_clmul : ∀ a ∈ routerScratchSet w rp,
-      ¬(tp_id.clmulBase ≤ a ∧
-        a < tp_id.clmulBase + packedWords (2 ^ (2 * tp_id.bTri)) (2 * tp_id.bTri) w))
-    (hdt_disj : rp.usesDoubleTab = 1 → ∀ a ∈ triScratchSet w tp_id,
-      ¬(rp.dt.streamBase ≤ a ∧ a < rp.dt.streamBase + packedWords totalBitsR 1 w))
-    (htri_disj : rp.usesDoubleTab ≠ 1 →
-      TrinomialParamsValid w totalBitsR t_stepR rp.tri s₀ ∧
-      (∀ a ∈ triScratchSet w tp_id,
-        ¬(rp.tri.streamBase ≤ a ∧ a < rp.tri.streamBase + packedWords totalBitsR 1 w)) ∧
-      ∀ a ∈ triScratchSet w tp_id,
-        ¬(rp.tri.clmulBase ≤ a ∧
-          a < rp.tri.clmulBase +
-            packedWords (2 ^ (2 * rp.tri.bTri)) (2 * rp.tri.bTri) w)) :
-    (∀ a ∈ routerScratchSet w rp ∪ triScratchSet w tp_id,
-      ¬(tp_id.streamBase ≤ a ∧ a < tp_id.streamBase + packedWords totalBitsI 1 w)) ∧
-    (∀ a ∈ routerScratchSet w rp ∪ triScratchSet w tp_id,
-      ¬(tp_id.clmulBase ≤ a ∧
-        a < tp_id.clmulBase + packedWords (2 ^ (2 * tp_id.bTri)) (2 * tp_id.bTri) w)) ∧
-    (rp.usesDoubleTab = 1 → ∀ a ∈ routerScratchSet w rp ∪ triScratchSet w tp_id,
-      ¬(rp.dt.streamBase ≤ a ∧ a < rp.dt.streamBase + packedWords totalBitsR 1 w)) ∧
-    (rp.usesDoubleTab ≠ 1 → ∀ a ∈ routerScratchSet w rp ∪ triScratchSet w tp_id,
-      ¬(rp.tri.streamBase ≤ a ∧ a < rp.tri.streamBase + packedWords totalBitsR 1 w)) ∧
-    (rp.usesDoubleTab ≠ 1 → ∀ a ∈ routerScratchSet w rp ∪ triScratchSet w tp_id,
-      ¬(rp.tri.clmulBase ≤ a ∧
-        a < rp.tri.clmulBase +
-          packedWords (2 ^ (2 * rp.tri.bTri)) (2 * rp.tri.bTri) w)) := by
-  refine ⟨fun a ha => ha.elim (hdisj_stream a) fun ha' => ?_,
-    fun a ha => ha.elim (hdisj_clmul a) fun ha' => ?_,
-    fun h1 a ha => ?_, fun h0 a ha => ?_, fun h0 a ha => ?_⟩
-  · rcases hvpI.stream_disjoint_scratch with h | h <;>
-      dsimp only at h <;> simp only [triScratchSet, Set.mem_Ico] at ha' h ⊢ <;> omega
-  · rcases hvpI.clmul_disjoint_scratch with h | h <;>
-      dsimp only at h <;> simp only [triScratchSet, Set.mem_Ico] at ha' h ⊢ <;> omega
-  · rcases ha with ha | ha
-    · simp only [routerScratchSet, ite_eq_left h1, Set.mem_empty_iff_false] at ha
-    · exact hdt_disj h1 a ha
-  · rcases ha with ha | ha
-    · simp only [routerScratchSet, ite_eq_right h0, triScratchSet, Set.mem_Ico] at ha
-      rcases (htri_disj h0).1.stream_disjoint_scratch with h | h <;> omega
-    · exact (htri_disj h0).2.1 a ha
-  · rcases ha with ha | ha
-    · simp only [routerScratchSet, ite_eq_right h0, triScratchSet, Set.mem_Ico] at ha
-      rcases (htri_disj h0).1.clmul_disjoint_scratch with h | h <;> omega
-    · exact (htri_disj h0).2.2 a ha
-
-/-- Invariance of `routerRoundEval` under memory modifications disjoint from seed streams. -/
+/-- Invariance of `routerRoundEval` under memory modifications disjoint from `routerStreamSet`. -/
 theorem routerSeed_congr_modifies {w totalBitsR t_stepR U_R : ℕ}
     {rp : RouterEvalParams} {z : Fin U_R} {s₀ t₁ : Memory.State} {S : Set ℕ}
-    (hw₀ : 0 < w) (hmod : Memory.Modifies S s₀ t₁)
-    (hdt : rp.usesDoubleTab = 1 →
-      rp.dt.seedBitOff + rp.dt.c * rp.dt.d * 2 ^ rp.dt.b * rp.dt.b +
-        rp.dt.d * 2 ^ rp.dt.b * rp.dt.outBits ≤ totalBitsR ∧
-      rp.dt.streamBase + packedWords totalBitsR 1 w ≤ s₀.frontier ∧
-      ∀ a ∈ S, ¬(rp.dt.streamBase ≤ a ∧ a < rp.dt.streamBase + packedWords totalBitsR 1 w))
-    (htri : rp.usesDoubleTab ≠ 1 →
-      TrinomialParamsValid w totalBitsR t_stepR rp.tri s₀ ∧
-      ∀ a ∈ S, ¬(rp.tri.streamBase ≤ a ∧ a < rp.tri.streamBase + packedWords totalBitsR 1 w))
-    (hfr₁ : t₁.frontier = s₀.frontier) :
-    routerRoundEval w t_stepR U_R rp t₁.mem
-        (fun h1 => ((htri h1).1.with_frontier hfr₁).two_mul_halfLimbs_mul_cEff) z =
-      routerRoundEval w t_stepR U_R rp s₀.mem
-        (fun h1 => (htri h1).1.two_mul_halfLimbs_mul_cEff) z := by
-  dsimp only [routerRoundEval]
-  split_ifs with h1
-  · have hdt_eq := extractDoubleTabSeed_congr hw₀ (hdt h1).1 fun a hlo hhi =>
-      hmod.2 a (lt_of_lt_of_le hhi (hdt h1).2.1) fun ha => (hdt h1).2.2 a ha ⟨hlo, hhi⟩
-    rw [hdt_eq]
-  · have hvpR := (htri h1).1
-    have htri_eq := extractTrinomialSeed_congr (hdeg := hvpR.two_mul_halfLimbs_mul_cEff) hw₀
-      hvpR.seed_end_le fun a hlo hhi =>
-        hmod.2 a (lt_of_lt_of_le hhi hvpR.stream_le_frontier) fun ha => (htri h1).2 a ha ⟨hlo, hhi⟩
-    congr 2
+    (hwf₀ : Memory.WellFormed w s₀) (hmod : Memory.Modifies S s₀ t₁)
+    (hdisj : Disjoint S (routerStreamSet w totalBitsR rp))
+    (hr : RouterRoundValid w totalBitsR t_stepR rp s₀) :
+    routerRoundEval w t_stepR U_R rp t₁.mem hr.deg_eq z =
+      routerRoundEval w t_stepR U_R rp s₀.mem hr.deg_eq z :=
+  hr.eval_eq_of_modifies hwf₀ hmod hdisj z
 
-/-- Forward-then-inverse level `0 → 1 → 0` round-trip correctness under matching output bit-widths
-and non-overlapping scratch sets. -/
+/-- Forward-then-inverse level `0 → 1 → 0` round-trip correctness when each call's seed stream and
+lookup table are disjoint from the other call's scratch region (the router and ID-compressor scratch
+sets themselves may overlap or coincide), with XOR cancellation in each direction from repeating the
+same round value. -/
 theorem primZeroOne_roundtrip_framedTriple
     {w totalBitsR t_stepR U_R totalBitsI t_stepI U_I : ℕ}
     {xL : ℕ} {xR : Fin U_R} {p : PrimZeroOneParams} {s₀ : Memory.State}
-    (hdt : p.topRouter.usesDoubleTab = 1 →
-      p.topRouter.dt.w = w ∧
-      p.topRouter.dt.seedBitOff + p.topRouter.dt.c * p.topRouter.dt.d * 2 ^ p.topRouter.dt.b *
-        p.topRouter.dt.b + p.topRouter.dt.d * 2 ^ p.topRouter.dt.b * p.topRouter.dt.outBits ≤
-        totalBitsR ∧
-      p.topRouter.dt.streamBase + packedWords totalBitsR 1 w ≤ s₀.frontier ∧
-      ∀ a ∈ triScratchSet w p.idTriTemplate,
-        ¬(p.topRouter.dt.streamBase ≤ a ∧
-          a < p.topRouter.dt.streamBase + packedWords totalBitsR 1 w))
-    (htri : p.topRouter.usesDoubleTab ≠ 1 →
-      TrinomialParamsValid w totalBitsR t_stepR p.topRouter.tri s₀ ∧
-      ClmulTabRep p.topRouter.tri.clmulBase p.topRouter.tri.bTri w s₀.mem ∧ Fits w xR.val ∧
-      xR.val < 2 ^ (2 * 3 ^ t_stepR) ∧ Fits w (2 * 3 ^ t_stepR) ∧
-      (∀ a ∈ triScratchSet w p.idTriTemplate,
-        ¬(p.topRouter.tri.streamBase ≤ a ∧
-          a < p.topRouter.tri.streamBase + packedWords totalBitsR 1 w)) ∧
-      ∀ a ∈ triScratchSet w p.idTriTemplate,
-        ¬(p.topRouter.tri.clmulBase ≤ a ∧
-          a < p.topRouter.tri.clmulBase +
-            packedWords (2 ^ (2 * p.topRouter.tri.bTri)) (2 * p.topRouter.tri.bTri) w))
+    (hr : RouterRoundValid w totalBitsR t_stepR p.topRouter s₀)
+    (hxR_fit : p.topRouter.usesDoubleTab ≠ 1 → Fits w xR.val)
+    (hxR_deg : p.topRouter.usesDoubleTab ≠ 1 → xR.val < 2 ^ (2 * 3 ^ t_stepR))
     (f0 : ℕ)
-    (hf0 : f0 = routerRoundEval w t_stepR U_R p.topRouter s₀.mem
-        (fun h1 => (htri h1).1.two_mul_halfLimbs_mul_cEff) xR)
+    (hf0 : f0 = routerRoundEval w t_stepR U_R p.topRouter s₀.mem hr.deg_eq xR)
     (hvpI : let tp1 : TrinomialEvalParams :=
         { p.idTriTemplate with seedBitOff := p.lvl1BaseBitOff + (xL ^^^ f0) * p.lvl1NodeSeedBits }
       TrinomialParamsValid w totalBitsI t_stepI tp1 s₀)
@@ -610,13 +417,14 @@ theorem primZeroOne_roundtrip_framedTriple
     (hprimR_fit : Fits w (xR.val >>> p.idBits1))
     (hprimR_deg : xR.val >>> p.idBits1 < 2 ^ (2 * 3 ^ t_stepI))
     (hfit_degI : Fits w (2 * 3 ^ t_stepI)) (hwf₀ : Memory.WellFormed w s₀)
-    (hdisj_stream : ∀ a ∈ routerScratchSet w p.topRouter,
-      ¬(p.idTriTemplate.streamBase ≤ a ∧
-        a < p.idTriTemplate.streamBase + packedWords totalBitsI 1 w))
-    (hdisj_clmul : ∀ a ∈ routerScratchSet w p.topRouter,
-      ¬(p.idTriTemplate.clmulBase ≤ a ∧
-        a < p.idTriTemplate.clmulBase +
-          packedWords (2 ^ (2 * p.idTriTemplate.bTri)) (2 * p.idTriTemplate.bTri) w)) :
+    (hdisj_stream :
+      Disjoint (routerScratchSet w p.topRouter) (triStreamSet w totalBitsI p.idTriTemplate))
+    (hdisj_clmul :
+      Disjoint (routerScratchSet w p.topRouter) (triClmulSet w p.idTriTemplate))
+    (hdisj_rstream :
+      Disjoint (triScratchSet w p.idTriTemplate) (routerStreamSet w totalBitsR p.topRouter))
+    (hdisj_rclmul :
+      Disjoint (triScratchSet w p.idTriTemplate) (routerClmulSet w p.topRouter)) :
     let u1 := xL ^^^ f0
     let tp1 : TrinomialEvalParams :=
       { p.idTriTemplate with seedBitOff := p.lvl1BaseBitOff + u1 * p.lvl1NodeSeedBits }
@@ -628,57 +436,50 @@ theorem primZeroOne_roundtrip_framedTriple
         (trinomialEvalCost tp1.halfLimbs tp1.kDeg + routerRoundCost p.topRouter))
       (routerScratchSet w p.topRouter ∪ triScratchSet w tp1)
       fun r t => r = (xL, xR.val) ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t := by
+  intro u1 tp1
   have hF := primZeroToCoordOneGenProg_framedTriple (xL := xL) (xR := xR) (p := p)
-    (fun h1 => ⟨(hdt h1).1, (hdt h1).2.1, (hdt h1).2.2.1⟩)
-    (fun h0 => ⟨(htri h0).1, (htri h0).2.1, (htri h0).2.2.1, (htri h0).2.2.2.1,
-      (htri h0).2.2.2.2.1⟩)
-    f0 hf0 hvpI htabI hprimR_lt hprimR_fit hprimR_deg hfit_degI hwf₀ hdisj_stream hdisj_clmul
-  obtain ⟨c₁, t₁, hc₁_res, hc₁_st, -, hmod₁, ⟨hc₁, hfr₁, hwf₁⟩⟩ := hF.exists_eq
-  refine hF.seq subset_rfl ?_
-  rw [hc₁_res, hc₁_st, hc₁]
-  obtain ⟨hdisj_sI, hdisj_cI, hdisj_sR_dt, hdisj_sR_tri, hdisj_cR_tri⟩ :=
-    routerScratch_union_disj hvpI hdisj_stream hdisj_clmul (fun h1 => (hdt h1).2.2.2)
-      (fun h0 => ⟨(htri h0).1, (htri h0).2.2.2.2.2.1, (htri h0).2.2.2.2.2.2⟩)
-  have hθI : ∀ hdeg1, extractTrinomialSeed p.idTriTemplate.streamBase
-      (p.lvl1BaseBitOff + (xL ^^^ f0) * p.lvl1NodeSeedBits) p.idTriTemplate.cEff
-      p.idTriTemplate.halfLimbs p.idTriTemplate.kDeg t_stepI w hdeg1 t₁.mem =
-      extractTrinomialSeed p.idTriTemplate.streamBase
-        (p.lvl1BaseBitOff + (xL ^^^ f0) * p.lvl1NodeSeedBits) p.idTriTemplate.cEff
-        p.idTriTemplate.halfLimbs p.idTriTemplate.kDeg t_stepI w hdeg1 s₀.mem := fun hdeg1 =>
-    extractTrinomialSeed_congr hvpI.w_pos hvpI.seed_end_le fun a hlo hhi =>
-      hmod₁.2 a (lt_of_lt_of_le hhi hvpI.stream_le_frontier) fun ha => hdisj_sI a ha ⟨hlo, hhi⟩
+    hr hxR_fit hxR_deg f0 hf0 hvpI htabI hprimR_lt hprimR_fit hprimR_deg hfit_degI hwf₀
+    hdisj_stream hdisj_clmul
+  refine hF.call subset_rfl fun c₁ t₁ ⟨hc₁, hfr₁, hwf₁⟩ hmod₁ => ?_
+  rw [hc₁]
+  have hdisj_sI : Disjoint (routerScratchSet w p.topRouter ∪ triScratchSet w tp1)
+      (triStreamSet w totalBitsI tp1) :=
+    Set.disjoint_union_left.mpr ⟨hdisj_stream, triScratch_disjoint_stream hvpI⟩
+  have hdisj_cI : Disjoint (routerScratchSet w p.topRouter ∪ triScratchSet w tp1)
+      (triClmulSet w tp1) :=
+    Set.disjoint_union_left.mpr ⟨hdisj_clmul, triScratch_disjoint_clmul hvpI⟩
+  have hdisj_sR : Disjoint (routerScratchSet w p.topRouter ∪ triScratchSet w tp1)
+      (routerStreamSet w totalBitsR p.topRouter) :=
+    Set.disjoint_union_left.mpr ⟨hr.scratch_disjoint_stream, hdisj_rstream⟩
+  have hdisj_cR : Disjoint (routerScratchSet w p.topRouter ∪ triScratchSet w tp1)
+      (routerClmulSet w p.topRouter) :=
+    Set.disjoint_union_left.mpr ⟨hr.scratch_disjoint_clmul, hdisj_rclmul⟩
+  have hθI := trinomialSeed_eq_of_modifies hvpI hmod₁ hdisj_sI
+  have htab₁ := clmulTabRep_of_modifies_disjoint hvpI htabI hmod₁ hdisj_cI
+  have hr₁' := hr.of_modifies hmod₁ hfr₁ hdisj_cR
   have hxR_rec : (xR.val &&& (2 ^ p.idBits1 - 1)) + ((xR.val >>> p.idBits1) <<< p.idBits1) =
-      xR.val := unpack_pack_roundtrip xR.val p.idBits1
-  set f1 := (trinomialPolyHash t_stepI p.idTriTemplate.kDeg U_I p.idTriTemplate.sOut
-    (extractTrinomialSeed p.idTriTemplate.streamBase
-      (p.lvl1BaseBitOff + (xL ^^^ f0) * p.lvl1NodeSeedBits) p.idTriTemplate.cEff
-      p.idTriTemplate.halfLimbs p.idTriTemplate.kDeg t_stepI w hvpI.two_mul_halfLimbs_mul_cEff
-      s₀.mem) ⟨xR.val >>> p.idBits1, hprimR_lt⟩).val
+      xR.val := by
+    simpa only [Nat.one_shiftLeft, Nat.shiftLeft_eq, one_mul] using
+      (Nat.mask_split_pow xR.val p.idBits1).1
+  set f1 := (trinomialPolyHash t_stepI tp1.kDeg U_I tp1.sOut
+    (extractTrinomialSeed tp1.streamBase tp1.seedBitOff tp1.cEff tp1.halfLimbs tp1.kDeg t_stepI w
+      hvpI.two_mul_halfLimbs_mul_cEff s₀.mem) ⟨xR.val >>> p.idBits1, hprimR_lt⟩).val
   have hInv := coordOneToPrimZeroGenProg_framedTriple (U_R := U_R)
-    (c := ⟨xL ^^^ f0, xR.val &&& (2 ^ p.idBits1 - 1) ^^^ f1, xR.val >>> p.idBits1⟩)
-    (hq := hprimR_lt) (hvpI := hvpI.with_frontier hfr₁)
-    (htabI := htabI.congr hvpI.w_pos fun a hlo hhi =>
-      hmod₁.2 a (lt_of_lt_of_le hhi hvpI.clmul_le_frontier) fun ha => hdisj_cI a ha ⟨hlo, hhi⟩)
+    (c := ⟨xL ^^^ f0, (xR.val &&& (2 ^ p.idBits1 - 1)) ^^^ f1, xR.val >>> p.idBits1⟩)
+    (hq := hprimR_lt) (hvpI := hvpI.with_frontier hfr₁) (htabI := htab₁)
     hprimR_fit hprimR_deg hfit_degI (xR.val &&& (2 ^ p.idBits1 - 1))
     (by
       dsimp only
       rw [hθI, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero])
-    (hxR_rec.symm ▸ xR.isLt)
-    (fun h1 => ⟨(hdt h1).1, (hdt h1).2.1, hfr₁ ▸ (hdt h1).2.2.1, (hdt h1).2.2.2⟩)
-    (fun h0 => let ⟨hvpR, htabR, hxR_fit, hxR_deg, hfit_degR, hdsR, hdcR⟩ := htri h0
-      ⟨hvpR.with_frontier hfr₁, htabR.congr hvpI.w_pos fun a hlo hhi =>
-        hmod₁.2 a (lt_of_lt_of_le hhi hvpR.clmul_le_frontier)
-          fun ha => hdisj_cR_tri h0 a ha ⟨hlo, hhi⟩,
-        hxR_rec.symm ▸ hxR_fit, hxR_rec.symm ▸ hxR_deg, hfit_degR, hdsR, hdcR⟩)
-    hwf₁
-  refine (hInv.frame_mono (by
-    simp only [triScratchSet]
-    exact (Set.union_comm _ _).le)).mono le_rfl fun r t ⟨hr, hfr, hwf⟩ => ?_
-  have hf0_eq := routerSeed_congr_modifies hvpI.w_pos hmod₁
-    (fun h1 => ⟨(hdt h1).2.1, (hdt h1).2.2.1, hdisj_sR_dt h1⟩)
-    (fun h0 => ⟨(htri h0).1, hdisj_sR_tri h0⟩) hfr₁ (z := ⟨_, hxR_rec.symm ▸ xR.isLt⟩)
+    (hxR_rec.symm ▸ xR.isLt) hr₁'
+    (fun h0 => hxR_rec.symm ▸ hxR_fit h0) (fun h0 => hxR_rec.symm ▸ hxR_deg h0)
+    hdisj_rstream hdisj_rclmul hwf₁
+  refine (hInv.frame_mono (Set.union_comm _ _).subset).mono le_rfl
+    fun r t ⟨hr_res, hfr, hwf⟩ => ?_
+  have hf0_eq := routerSeed_congr_modifies hwf₀ hmod₁ hdisj_sR hr
+    (z := ⟨_, hxR_rec.symm ▸ xR.isLt⟩)
   refine ⟨?_, hfr.trans hfr₁, hwf⟩
-  rw [hr]
+  rw [hr_res]
   dsimp only
   rw [hf0_eq, show (⟨_, hxR_rec.symm ▸ xR.isLt⟩ : Fin U_R) = xR from Fin.ext hxR_rec,
     ← hf0, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero, hxR_rec]
@@ -723,12 +524,6 @@ structure IdLevelLayout (P : TreeSchedule) (ℓ streamBase bitOff n_clmul w tota
   kDeg_eq : tp.kDeg = 2
   sOut_eq : tp.sOut = P.idBits ℓ
 
-/-- Right shift preserves `Fits w`. -/
-theorem fits_shiftRight {w a k : ℕ} (ha : Fits w a) : Fits w (a >>> k) :=
-  lt_of_le_of_lt (by
-    rw [Nat.shiftRight_eq_div_pow]
-    exact Nat.div_le_self _ _) ha
-
 private theorem fits_deg_of_trinomial {w totalBits t_step : ℕ} {tp : TrinomialEvalParams}
     {s : Memory.State} (hvp : TrinomialParamsValid w totalBits t_step tp s) (hk : 1 ≤ tp.kDeg) :
     Fits w (2 * 3 ^ t_step) := by
@@ -744,24 +539,30 @@ theorem idLevelLayout_fit_deg {P : TreeSchedule} {ℓ streamBase bitOff n_clmul 
     rw [hlay.kDeg_eq]
     decide)
 
-/-- Trinomial-regime router obligations implied by `RouterLevelLayout`. -/
-theorem routerLevelLayout_htri {P : TreeSchedule} {ℓ streamBase bitOff n_clmul w : ℕ}
+/-- Build `RouterRoundValid` from `RouterLevelLayout` across both router regimes. -/
+theorem routerLevelLayout_valid {P : TreeSchedule} {ℓ streamBase bitOff n_clmul w : ℕ}
     {totalBits : ℕ} {rp : RouterEvalParams} {s : Memory.State}
-    (hlay : RouterLevelLayout P ℓ streamBase bitOff n_clmul w totalBits rp s)
-    (hz : ℕ) (hz_fit : Fits w hz) (hz_lt : hz < P.routerRightUniv ℓ)
-    (h0 : rp.usesDoubleTab ≠ 1) :
-    TrinomialParamsValid w totalBits (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ))
-      rp.tri s ∧
-    ClmulTabRep rp.tri.clmulBase rp.tri.bTri w s.mem ∧ Fits w hz ∧
-    hz < 2 ^ (2 * 3 ^ trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ)) ∧
-    Fits w (2 * 3 ^ trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ)) := by
-  have h1' : ¬P.usesDoubleTabRouter ℓ := fun h => h0 (hlay.uses_iff.mpr h)
-  obtain ⟨hvp, htab, -, -, -, -, hk, -⟩ := hlay.tri_spec h1'
-  have hk_pos : 1 ≤ rp.tri.kDeg := by
-    rw [hk, FeistelPerm.childRouterHalfInd_eq]
+    (hlay : RouterLevelLayout P ℓ streamBase bitOff n_clmul w totalBits rp s) :
+    RouterRoundValid w totalBits (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ)) rp s where
+  dt_w_eq h1 := by rw [(hlay.dt_spec (hlay.uses_iff.mp h1)).1]
+  dt_seed_end_le h1 := by
+    obtain ⟨hdt_eq, hbd, -⟩ := hlay.dt_spec (hlay.uses_iff.mp h1)
+    rw [routerSeedBitsEquiv_dt_eq P (hlay.uses_iff.mp h1)] at hbd
+    rw [hdt_eq]
+    dsimp only
     omega
-  exact ⟨hvp, htab, hz_fit, hz_lt.trans_le (le_two_pow_trinomialDeg _ _),
-    fits_deg_of_trinomial hvp hk_pos⟩
+  dt_stream_le_frontier h1 := by
+    obtain ⟨hdt_eq, -, hfr⟩ := hlay.dt_spec (hlay.uses_iff.mp h1)
+    rw [hdt_eq]
+    exact hfr
+  tri_vp h0 := (hlay.tri_spec fun h => h0 (hlay.uses_iff.mpr h)).1
+  tri_tab h0 := (hlay.tri_spec fun h => h0 (hlay.uses_iff.mpr h)).2.1
+  tri_fit_deg h0 := by
+    obtain ⟨hvp, -, -, -, -, -, hk, -⟩ := hlay.tri_spec fun h => h0 (hlay.uses_iff.mpr h)
+    have hk_pos : 1 ≤ rp.tri.kDeg := by
+      rw [hk, FeistelPerm.childRouterHalfInd_eq]
+      omega
+    exact fits_deg_of_trinomial hvp hk_pos
 
 /-- Equivalence between `TreeSchedule.routerRound` on `extractRouterSeed` and `routerRoundEval`. -/
 theorem routerRound_eq_extractRouterSeed {P : TreeSchedule}
@@ -814,26 +615,6 @@ theorem idCompressor_eq_extractIdSeed {P : TreeSchedule} {ℓ streamBase bitOff 
   subst hs ho hc hh hk hsOut
   rfl
 
-/-- Double-tabulation router obligations implied by `RouterLevelLayout`. -/
-theorem routerLevelLayout_hdt {P : TreeSchedule} {ℓ streamBase bitOff n_clmul w : ℕ}
-    {totalBits : ℕ} {rp : RouterEvalParams} {s : Memory.State}
-    (hlay : RouterLevelLayout P ℓ streamBase bitOff n_clmul w totalBits rp s)
-    (h1 : rp.usesDoubleTab = 1) :
-    rp.dt.w = w ∧
-    rp.dt.seedBitOff + rp.dt.c * rp.dt.d * 2 ^ rp.dt.b * rp.dt.b +
-      rp.dt.d * 2 ^ rp.dt.b * rp.dt.outBits ≤ totalBits ∧
-    rp.dt.streamBase + packedWords totalBits 1 w ≤ s.frontier := by
-  obtain ⟨hdt_eq, hbd, hfr⟩ := hlay.dt_spec (hlay.uses_iff.mp h1)
-  have hbits : P.routerSeedBits ℓ = rp.dt.c * rp.dt.d * 2 ^ rp.dt.b * rp.dt.b +
-      rp.dt.d * 2 ^ rp.dt.b * rp.dt.outBits := by
-    dsimp only [TreeSchedule.routerSeedBits]
-    rw [ite_eq_left (show FeistelPerm.childRouterThreshold P.epsInv P.alphaInv ≤ P.nLow ℓ from
-      hlay.uses_iff.mp h1), FeistelPerm.childRouterSeedBits_eq, hdt_eq]
-    ring
-  rw [hdt_eq] at hbits ⊢
-  dsimp only at hbits ⊢
-  exact ⟨rfl, by omega, hfr⟩
-
 private theorem primZeroOne_fwd_coords {P : TreeSchedule} (seeds : P.SeedAssignment)
     {streamBase lvl0Off lvl1Off lvl1Bits n_clmul w : ℕ} {mem : ℕ → ℕ}
     (xL : Fin (2 ^ P.branchBits 0)) (xR : Fin (P.routerRightUniv 0))
@@ -842,8 +623,8 @@ private theorem primZeroOne_fwd_coords {P : TreeSchedule} (seeds : P.SeedAssignm
     (h1_seed :
       let c := seeds.primOneToCoordOneEquiv
         (seeds.primZeroToOneEquiv (⟨0, P.numNodes_pos 0⟩, (xL, xR)))
-      seeds.seed 1 (Nat.one_le_of_lt P.two_le_depth) c.node =
-        extractNodeSeed P 1 streamBase (lvl1Off + c.node.val * lvl1Bits) n_clmul w mem) :
+      P.idSeedOfNodeSeed (seeds.seed 1 (Nat.one_le_of_lt P.two_le_depth) c.node) =
+        extractIdSeed P 1 streamBase (lvl1Off + c.node.val * lvl1Bits) n_clmul w mem) :
     let p1 := seeds.primZeroToOneEquiv (⟨0, P.numNodes_pos 0⟩, (xL, xR))
     let c := seeds.primOneToCoordOneEquiv p1
     let f0 := (P.routerRound 0 (extractRouterSeed P 0 streamBase lvl0Off n_clmul w mem) xR).val
@@ -886,9 +667,6 @@ private theorem primZeroOne_fwd_coords {P : TreeSchedule} (seeds : P.SeedAssignm
     have hnode : c.node = p1.1 := congrArg (fun q => q.1) ha
     dsimp only [FeistelPerm.feistelPair] at h
     rw [h, FeistelPerm.val_feistelHead, ← hnode, h1_seed]
-    dsimp only [extractNodeSeed, TreeSchedule.idSeedOfNodeSeed]
-    rw [dite_eq_left (Nat.lt_of_lt_of_le Nat.one_lt_two P.two_le_depth)]
-    rfl
   have hquot : c.quot.val = xR.val >>> P.idBits 1 := by
     have h := congrArg (fun q => q.2.2.val) ha
     change c.quot.val = p1.2.2.val at h
@@ -896,7 +674,7 @@ private theorem primZeroOne_fwd_coords {P : TreeSchedule} (seeds : P.SeedAssignm
   exact ⟨hu1, hp1_1, hp1_2, hid, hquot⟩
 
 /-- `primZeroToCoordOneGenProg` refines `primZeroToOneEquiv.trans primOneToCoordOneEquiv` on
-seeds extracted via `extractNodeSeed`. -/
+seeds extracted via `extractNodeSeed` and `extractIdSeed`. -/
 theorem primZeroToCoordOneGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssignment)
     {streamBase lvl0Off n_clmul w totalBitsR totalBitsI : ℕ} {p : PrimZeroOneParams}
     {s₀ : Memory.State} (xL : Fin (2 ^ P.branchBits 0)) (xR : Fin (P.routerRightUniv 0))
@@ -908,8 +686,8 @@ theorem primZeroToCoordOneGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssi
     (h1_seed :
       let c := seeds.primOneToCoordOneEquiv
         (seeds.primZeroToOneEquiv (⟨0, P.numNodes_pos 0⟩, (xL, xR)))
-      seeds.seed 1 (Nat.one_le_of_lt P.two_le_depth) c.node =
-        extractNodeSeed P 1 streamBase (p.lvl1BaseBitOff + c.node.val * p.lvl1NodeSeedBits)
+      P.idSeedOfNodeSeed (seeds.seed 1 (Nat.one_le_of_lt P.two_le_depth) c.node) =
+        extractIdSeed P 1 streamBase (p.lvl1BaseBitOff + c.node.val * p.lvl1NodeSeedBits)
           n_clmul w s₀.mem)
     (hI_lay :
       let c := seeds.primOneToCoordOneEquiv
@@ -919,13 +697,10 @@ theorem primZeroToCoordOneGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssi
       IdLevelLayout P 1 streamBase (p.lvl1BaseBitOff + c.node.val * p.lvl1NodeSeedBits)
         n_clmul w totalBitsI tp1 s₀)
     (hwf₀ : Memory.WellFormed w s₀)
-    (hdisj_stream : ∀ a ∈ routerScratchSet w p.topRouter,
-      ¬(p.idTriTemplate.streamBase ≤ a ∧
-        a < p.idTriTemplate.streamBase + packedWords totalBitsI 1 w))
-    (hdisj_clmul : ∀ a ∈ routerScratchSet w p.topRouter,
-      ¬(p.idTriTemplate.clmulBase ≤ a ∧
-        a < p.idTriTemplate.clmulBase +
-          packedWords (2 ^ (2 * p.idTriTemplate.bTri)) (2 * p.idTriTemplate.bTri) w)) :
+    (hdisj_stream :
+      Disjoint (routerScratchSet w p.topRouter) (triStreamSet w totalBitsI p.idTriTemplate))
+    (hdisj_clmul :
+      Disjoint (routerScratchSet w p.topRouter) (triClmulSet w p.idTriTemplate)) :
     let c := seeds.primOneToCoordOneEquiv
       (seeds.primZeroToOneEquiv (⟨0, P.numNodes_pos 0⟩, (xL, xR)))
     let tp1 : TrinomialEvalParams :=
@@ -947,11 +722,12 @@ theorem primZeroToCoordOneGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssi
       simp only [↓reduceIte, Nat.le_refl]))
   have hid_eq := idCompressor_eq_extractIdSeed hI_lay ⟨xR.val >>> p.idBits1, hprimR_lt⟩
   have hft := primZeroToCoordOneGenProg_framedTriple (xL := xL.val) (xR := xR) (p := p)
-    (routerLevelLayout_hdt hR_lay) (routerLevelLayout_htri hR_lay xR.val hxR_fit xR.isLt)
+    (routerLevelLayout_valid hR_lay) (fun _ => hxR_fit)
+    (fun _ => xR.isLt.trans_le (le_two_pow_trinomialDeg _ _))
     _ hf0 (by
       rw [← hu1_eq]
       exact hI_lay.vp) hI_lay.tab hprimR_lt
-    (fits_shiftRight hxR_fit) (hprimR_lt.trans_le (le_two_pow_trinomialDeg _ _))
+    (hxR_fit.of_le (Nat.shiftRight_le _ _)) (hprimR_lt.trans_le (le_two_pow_trinomialDeg _ _))
     (idLevelLayout_fit_deg hI_lay) hwf₀ hdisj_stream hdisj_clmul
   refine hft.mono le_rfl fun r t ⟨hr, hfr, hwf⟩ => ⟨?_, hfr, hwf⟩
   have hxR_low : xR.val &&& (2 ^ p.idBits1 - 1) =
@@ -975,14 +751,15 @@ theorem primZeroToCoordOneGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssi
     rw [hbits1, ← hquot_eq]
 
 /-- `coordOneToPrimZeroGenProg` refines `(primZeroToOneEquiv.trans primOneToCoordOneEquiv).symm`
-on seeds extracted via `extractNodeSeed`. -/
+on seeds extracted via `extractNodeSeed` and `extractIdSeed`. -/
 theorem coordOneToPrimZeroGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssignment)
     {streamBase lvl0Off n_clmul w totalBitsI totalBitsR : ℕ} {p : PrimZeroOneParams}
     {c : P.LevelCoord 1} {s₀ : Memory.State}
     (hbits1 : p.idBits1 = P.idBits 1)
-    (h1_seed : seeds.seed 1 (Nat.one_le_of_lt P.two_le_depth) c.node =
-      extractNodeSeed P 1 streamBase (p.lvl1BaseBitOff + c.node.val * p.lvl1NodeSeedBits)
-        n_clmul w s₀.mem)
+    (h1_seed :
+      P.idSeedOfNodeSeed (seeds.seed 1 (Nat.one_le_of_lt P.two_le_depth) c.node) =
+        extractIdSeed P 1 streamBase (p.lvl1BaseBitOff + c.node.val * p.lvl1NodeSeedBits)
+          n_clmul w s₀.mem)
     (hI_lay : let tp1 : TrinomialEvalParams :=
         { p.idTriTemplate with seedBitOff := p.lvl1BaseBitOff + c.node.val * p.lvl1NodeSeedBits }
       IdLevelLayout P 1 streamBase (p.lvl1BaseBitOff + c.node.val * p.lvl1NodeSeedBits)
@@ -993,18 +770,10 @@ theorem coordOneToPrimZeroGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssi
     (hxR_fit : let (_, _, xR0) :=
         (seeds.primZeroToOneEquiv.trans seeds.primOneToCoordOneEquiv).symm c
       Fits w xR0.val)
-    (hdt_disj : p.topRouter.usesDoubleTab = 1 →
-      ∀ a ∈ triScratchSet w p.idTriTemplate,
-        ¬(p.topRouter.dt.streamBase ≤ a ∧
-          a < p.topRouter.dt.streamBase + packedWords totalBitsR 1 w))
-    (htri_disj : p.topRouter.usesDoubleTab ≠ 1 →
-      (∀ a ∈ triScratchSet w p.idTriTemplate,
-        ¬(p.topRouter.tri.streamBase ≤ a ∧
-          a < p.topRouter.tri.streamBase + packedWords totalBitsR 1 w)) ∧
-      ∀ a ∈ triScratchSet w p.idTriTemplate,
-        ¬(p.topRouter.tri.clmulBase ≤ a ∧
-          a < p.topRouter.tri.clmulBase +
-            packedWords (2 ^ (2 * p.topRouter.tri.bTri)) (2 * p.topRouter.tri.bTri) w))
+    (hdisj_stream :
+      Disjoint (triScratchSet w p.idTriTemplate) (routerStreamSet w totalBitsR p.topRouter))
+    (hdisj_clmul :
+      Disjoint (triScratchSet w p.idTriTemplate) (routerClmulSet w p.topRouter))
     (hwf₀ : Memory.WellFormed w s₀) :
     let (_, xL0, xR0) := (seeds.primZeroToOneEquiv.trans seeds.primOneToCoordOneEquiv).symm c
     let tp1 : TrinomialEvalParams :=
@@ -1045,20 +814,18 @@ theorem coordOneToPrimZeroGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssi
   have hxR_eq : (seeds.primZeroToOneEquiv p0).2.1.val + (c.quot.val <<< p.idBits1) =
       p0.2.2.val := by
     rw [hp1_1, hq_eq, hbits1]
-    exact unpack_pack_roundtrip p0.2.2.val (P.idBits 1)
+    simpa only [Nat.one_shiftLeft, Nat.shiftLeft_eq, one_mul] using
+      (Nat.mask_split_pow p0.2.2.val (P.idBits 1)).1
   have hq_fit : Fits w c.quot.val := by
     rw [hq_eq]
-    exact fits_shiftRight hxR_fit
+    exact hxR_fit.of_le (Nat.shiftRight_le _ _)
   have hft := coordOneToPrimZeroGenProg_framedTriple (p := p)
     (c := ⟨c.node.val, c.id.val, c.quot.val⟩) (hq := c.quot.isLt) hI_lay.vp hI_lay.tab hq_fit
     (c.quot.isLt.trans_le (le_two_pow_trinomialDeg _ _)) (idLevelLayout_fit_deg hI_lay) _ hprimL_eq
-    (hxR_eq.symm ▸ p0.2.2.isLt)
-    (fun h1 =>
-      let ⟨a, b, d⟩ := routerLevelLayout_hdt hR_lay h1
-      ⟨a, b, d, hdt_disj h1⟩)
-    (fun h0' => let ⟨a, b, hf, hd, hfd⟩ := routerLevelLayout_htri hR_lay _ hxR_fit p0.2.2.isLt h0'
-      ⟨a, b, hxR_eq.symm ▸ hf, hxR_eq.symm ▸ hd, hfd, (htri_disj h0').1, (htri_disj h0').2⟩)
-    hwf₀
+    (hxR_eq.symm ▸ p0.2.2.isLt) (routerLevelLayout_valid hR_lay)
+    (fun _ => hxR_eq.symm ▸ hxR_fit)
+    (fun _ => (hxR_eq.symm ▸ p0.2.2.isLt).trans_le (le_two_pow_trinomialDeg _ _))
+    hdisj_stream hdisj_clmul hwf₀
   refine hft.mono le_rfl fun r t ⟨hr, hfr, hwf⟩ => ⟨?_, hfr, hwf⟩
   have hr0 := routerRound_eq_extractRouterSeed hR_lay p0.2.2
   rw [hr]

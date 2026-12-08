@@ -44,8 +44,11 @@ double-tabulation evaluator (`DoubleTabEvalProg`), and the trinomial polynomial 
 * `extractRouterSeed`, `extractIdSeed`, `extractNodeSeed`, `routerSeedBitsEquiv`,
   `idSeedBitsEquiv`, `nodeSeedBitsEquiv`: bitstream node-seed extractors and canonical
   bit-vector equivalences.
-* `RouterEvalParams`, `routerRoundCost`, `routerScratchSet`: 18-word runtime router parameters,
-  worst-case cost budget, and scratch footprint.
+* `RouterEvalParams`, `routerRoundCost`, `routerScratchSet`, `triStreamSet`, `triClmulSet`,
+  `routerStreamSet`, `routerClmulSet`: 18-word runtime router parameters, worst-case cost budget,
+  scratch footprints, and read-slice sets.
+* `routerRoundEval`, `RouterRoundValid`: host-level evaluation value and memory/parameter validity
+  contract across the double-tabulation and trinomial regimes.
 * `routerRoundGenProg`, `RouterRoundPre`: generic regime-switched `doubleTabHash` /
   `trinomialPolyHash` dispatcher and safety domain.
 * `idCompressorGenProg`, `IdCompressorPre`: XOR-hash step `(xL, xR) ↦ (xL ^^^ f xR, xR)` and
@@ -53,9 +56,14 @@ double-tabulation evaluator (`DoubleTabEvalProg`), and the trinomial polynomial 
 
 ## Main results
 
-* `extractRouterSeed_eq_equiv`, `extractIdSeed_eq_equiv`, `extractNodeSeed_eq_equiv`,
-  `extractRouterSeed_congr`, `extractIdSeed_congr`, `extractNodeSeed_congr`: exact equivalence
-  and word-range framing laws for bitstream seed extraction.
+* `routerSeedBitsEquiv_dt_eq`, `extractRouterSeed_eq_equiv`, `extractIdSeed_eq_equiv`,
+  `extractNodeSeed_eq_equiv`, `extractRouterSeed_congr`, `extractIdSeed_congr`,
+  `extractNodeSeed_congr`: seed-width identity, exact equivalence, and word-range framing laws for
+  bitstream seed extraction.
+* `triScratch_disjoint_stream`, `triScratch_disjoint_clmul`, `trinomialSeed_eq_of_modifies`,
+  `clmulTabRep_of_modifies_disjoint`, `RouterRoundValid.of_modifies`,
+  `RouterRoundValid.eval_eq_of_modifies`, `RouterRoundValid.scratch_disjoint_stream`,
+  `RouterRoundValid.scratch_disjoint_clmul`: set-disjointness and `Memory.Modifies` transport API.
 * `routerRoundGenProg_framedTriple`, `realizes_routerRoundGen`: framed correctness-and-cost and
   parameter-free `Realizes .exact` certificates across double-tabulation and trinomial regimes.
 * `idCompressorGenProg_framedTriple`, `realizes_idCompressorGen`: framed correctness-and-cost
@@ -120,7 +128,8 @@ open Cslib.Probability
     else
       .leaf hlt idS
 
-private theorem routerSeedBitsEquiv_dt_eq (P : TreeSchedule) {ℓ : ℕ}
+/-- Double-tabulation seed-width identity in terms of `TreeSchedule` parameters. -/
+theorem routerSeedBitsEquiv_dt_eq (P : TreeSchedule) {ℓ : ℕ}
     (h : P.usesDoubleTabRouter ℓ) :
     P.routerSeedBits ℓ =
       FeistelPerm.childRouterChars P.epsInv *
@@ -432,44 +441,191 @@ def routerRoundGenProg : RouterEvalParams × ℕ → Memory.Prog ℕ
     else
       EvalTrinomialPre w (rp.tri, zVal) s
 
+/-- Seed-stream word range read by `evalTrinomialGenProg` / `idCompressorGenProg`. -/
+abbrev triStreamSet (w totalBits : ℕ) (tp : TrinomialEvalParams) : Set ℕ :=
+  Set.Ico tp.streamBase (tp.streamBase + packedWords totalBits 1 w)
+
+/-- Four-Russians `clmul` table word range read by `evalTrinomialGenProg` and
+`idCompressorGenProg`. -/
+abbrev triClmulSet (w : ℕ) (tp : TrinomialEvalParams) : Set ℕ :=
+  Set.Ico tp.clmulBase (tp.clmulBase + packedWords (2 ^ (2 * tp.bTri)) (2 * tp.bTri) w)
+
+/-- Trinomial evaluator scratch writes are disjoint from the seed-stream slice. -/
+theorem triScratch_disjoint_stream {w totalBits t_step : ℕ} {tp : TrinomialEvalParams}
+    {s : Memory.State} (hvp : TrinomialParamsValid w totalBits t_step tp s) :
+    Disjoint (triScratchSet w tp) (triStreamSet w totalBits tp) := by
+  rw [Set.disjoint_left]
+  rcases hvp.stream_disjoint_scratch with h | h <;>
+    simp only [triScratchSet, triStreamSet, Set.mem_Ico] <;> omega
+
+/-- Trinomial evaluator scratch writes are disjoint from the Four-Russians `clmul` table slice. -/
+theorem triScratch_disjoint_clmul {w totalBits t_step : ℕ} {tp : TrinomialEvalParams}
+    {s : Memory.State} (hvp : TrinomialParamsValid w totalBits t_step tp s) :
+    Disjoint (triScratchSet w tp) (triClmulSet w tp) := by
+  rw [Set.disjoint_left]
+  rcases hvp.clmul_disjoint_scratch with h | h <;>
+    simp only [triScratchSet, triClmulSet, Set.mem_Ico] <;> omega
+
+/-- Preserve `extractTrinomialSeed` across `Memory.Modifies S` when `S` is disjoint from
+`triStreamSet`. -/
+theorem trinomialSeed_eq_of_modifies {w totalBits t_step : ℕ} {tp : TrinomialEvalParams}
+    {s s' : Memory.State} {S : Set ℕ} (hvp : TrinomialParamsValid w totalBits t_step tp s)
+    (hmod : Memory.Modifies S s s') (hdisj : Disjoint S (triStreamSet w totalBits tp)) :
+    extractTrinomialSeed tp.streamBase tp.seedBitOff tp.cEff tp.halfLimbs tp.kDeg t_step w
+        hvp.two_mul_halfLimbs_mul_cEff s'.mem =
+      extractTrinomialSeed tp.streamBase tp.seedBitOff tp.cEff tp.halfLimbs tp.kDeg t_step w
+        hvp.two_mul_halfLimbs_mul_cEff s.mem :=
+  extractTrinomialSeed_congr hvp.w_pos hvp.seed_end_le fun _ hlo hhi =>
+    hmod.mem_eq_of_disjoint hdisj (lt_of_lt_of_le hhi hvp.stream_le_frontier) ⟨hlo, hhi⟩
+
+/-- Preserve `ClmulTabRep` across `Memory.Modifies S` when `S` is disjoint from `triClmulSet`. -/
+theorem clmulTabRep_of_modifies_disjoint {w totalBits t_step : ℕ} {tp : TrinomialEvalParams}
+    {s s' : Memory.State} {S : Set ℕ} (hvp : TrinomialParamsValid w totalBits t_step tp s)
+    (htab : ClmulTabRep tp.clmulBase tp.bTri w s.mem) (hmod : Memory.Modifies S s s')
+    (hdisj : Disjoint S (triClmulSet w tp)) :
+    ClmulTabRep tp.clmulBase tp.bTri w s'.mem :=
+  htab.congr hvp.w_pos fun _ hlo hhi =>
+    hmod.mem_eq_of_disjoint hdisj (lt_of_lt_of_le hhi hvp.clmul_le_frontier) ⟨hlo, hhi⟩
+
+/-- Seed-stream word range read by `routerRoundGenProg`. -/
+abbrev routerStreamSet (w totalBits : ℕ) (rp : RouterEvalParams) : Set ℕ :=
+  if rp.usesDoubleTab = 1 then
+    Set.Ico rp.dt.streamBase (rp.dt.streamBase + packedWords totalBits 1 w)
+  else
+    triStreamSet w totalBits rp.tri
+
+/-- Four-Russians `clmul` table word range read by `routerRoundGenProg` (`∅` in double-tab). -/
+abbrev routerClmulSet (w : ℕ) (rp : RouterEvalParams) : Set ℕ :=
+  if rp.usesDoubleTab = 1 then ∅ else triClmulSet w rp.tri
+
+/-- Host-level value computed by `routerRoundGenProg` across the double-tabulation and trinomial
+regimes. -/
+@[expose] noncomputable def routerRoundEval (w t_step U : ℕ) (rp : RouterEvalParams)
+    (mem : ℕ → ℕ)
+    (hdeg : rp.usesDoubleTab ≠ 1 → 2 * rp.tri.halfLimbs * rp.tri.cEff = 2 * 3 ^ t_step)
+    (z : Fin U) : ℕ :=
+  if h1 : rp.usesDoubleTab = 1 then
+    let θ := extractDoubleTabSeed rp.dt.streamBase rp.dt.seedBitOff rp.dt.c rp.dt.d
+      rp.dt.b rp.dt.outBits w mem
+    (doubleTabHash rp.dt.c rp.dt.d rp.dt.b U rp.dt.outBits θ.1 θ.2 z).val
+  else
+    let θ := extractTrinomialSeed rp.tri.streamBase rp.tri.seedBitOff rp.tri.cEff
+      rp.tri.halfLimbs rp.tri.kDeg t_step w (hdeg h1) mem
+    (trinomialPolyHash t_step rp.tri.kDeg U rp.tri.sOut θ z).val
+
+/-- Memory and parameter validity contract for `routerRoundGenProg` across both regimes. -/
+structure RouterRoundValid (w totalBits t_step : ℕ) (rp : RouterEvalParams)
+    (s : Memory.State) : Prop where
+  /-- Word width match in double-tabulation mode. -/
+  dt_w_eq : rp.usesDoubleTab = 1 → rp.dt.w = w
+  /-- Seed-stream bit bound in double-tabulation mode. -/
+  dt_seed_end_le : rp.usesDoubleTab = 1 →
+    rp.dt.seedBitOff + rp.dt.c * rp.dt.d * 2 ^ rp.dt.b * rp.dt.b +
+      rp.dt.d * 2 ^ rp.dt.b * rp.dt.outBits ≤ totalBits
+  /-- Stream allocation bound in double-tabulation mode. -/
+  dt_stream_le_frontier : rp.usesDoubleTab = 1 →
+    rp.dt.streamBase + packedWords totalBits 1 w ≤ s.frontier
+  /-- Trinomial parameter validity in trinomial mode. -/
+  tri_vp : rp.usesDoubleTab ≠ 1 → TrinomialParamsValid w totalBits t_step rp.tri s
+  /-- Four-Russians `clmul` table representation in trinomial mode. -/
+  tri_tab : rp.usesDoubleTab ≠ 1 → ClmulTabRep rp.tri.clmulBase rp.tri.bTri w s.mem
+  /-- Word-fit bound for the trinomial degree `2 * 3 ^ t_step`. -/
+  tri_fit_deg : rp.usesDoubleTab ≠ 1 → Fits w (2 * 3 ^ t_step)
+
+namespace RouterRoundValid
+
+/-- Positivity of `w` from `RouterRoundValid` and `Memory.WellFormed`. -/
+theorem w_pos {w totalBits t_step : ℕ} {rp : RouterEvalParams} {s : Memory.State}
+    (hr : RouterRoundValid w totalBits t_step rp s) (hwf : Memory.WellFormed w s) : 0 < w := by
+  by_cases h1 : rp.usesDoubleTab = 1
+  · exact Bitstream.pos_of_packedWords_le hwf (hr.dt_stream_le_frontier h1)
+  · exact (hr.tri_vp h1).w_pos
+
+/-- Limb-degree identity `2 * halfLimbs * cEff = 2 * 3 ^ t_step` in the trinomial regime. -/
+theorem deg_eq {w totalBits t_step : ℕ} {rp : RouterEvalParams} {s : Memory.State}
+    (hr : RouterRoundValid w totalBits t_step rp s) (h0 : rp.usesDoubleTab ≠ 1) :
+    2 * rp.tri.halfLimbs * rp.tri.cEff = 2 * 3 ^ t_step :=
+  (hr.tri_vp h0).two_mul_halfLimbs_mul_cEff
+
+/-- Transport `RouterRoundValid` across `Memory.Modifies S` when `S` preserves frontier and is
+disjoint from `routerClmulSet`. -/
+theorem of_modifies {w totalBits t_step : ℕ} {rp : RouterEvalParams}
+    {s s' : Memory.State} {S : Set ℕ} (hr : RouterRoundValid w totalBits t_step rp s)
+    (hmod : Memory.Modifies S s s') (hfr : s'.frontier = s.frontier)
+    (hdisj : Disjoint S (routerClmulSet w rp)) :
+    RouterRoundValid w totalBits t_step rp s' where
+  dt_w_eq := hr.dt_w_eq
+  dt_seed_end_le := hr.dt_seed_end_le
+  dt_stream_le_frontier h1 := hfr ▸ hr.dt_stream_le_frontier h1
+  tri_vp h0 := (hr.tri_vp h0).with_frontier hfr
+  tri_tab h0 := clmulTabRep_of_modifies_disjoint (hr.tri_vp h0) (hr.tri_tab h0) hmod
+    (by simpa only [routerClmulSet, ite_eq_right h0] using hdisj)
+  tri_fit_deg := hr.tri_fit_deg
+
+/-- Invariance of `routerRoundEval` across `Memory.Modifies S` when `S` is disjoint from
+`routerStreamSet`. -/
+theorem eval_eq_of_modifies {w totalBits t_step U : ℕ} {rp : RouterEvalParams}
+    {s s' : Memory.State} {S : Set ℕ} (hr : RouterRoundValid w totalBits t_step rp s)
+    (hwf : Memory.WellFormed w s) (hmod : Memory.Modifies S s s')
+    (hdisj : Disjoint S (routerStreamSet w totalBits rp)) (z : Fin U) :
+    routerRoundEval w t_step U rp s'.mem hr.deg_eq z =
+      routerRoundEval w t_step U rp s.mem hr.deg_eq z := by
+  dsimp only [routerRoundEval]
+  split_ifs with h1
+  · have hd : Disjoint S
+        (Set.Ico rp.dt.streamBase (rp.dt.streamBase + packedWords totalBits 1 w)) := by
+      simpa only [routerStreamSet, ite_eq_left h1] using hdisj
+    have hdt_eq := extractDoubleTabSeed_congr (hr.w_pos hwf) (hr.dt_seed_end_le h1)
+      fun a hlo hhi =>
+        hmod.mem_eq_of_disjoint hd (lt_of_lt_of_le hhi (hr.dt_stream_le_frontier h1)) ⟨hlo, hhi⟩
+    rw [hdt_eq]
+  · have htri_eq := trinomialSeed_eq_of_modifies (hr.tri_vp h1) hmod
+      (by simpa only [routerStreamSet, ite_eq_right h1] using hdisj)
+    rw [htri_eq]
+
+/-- Router scratch writes are disjoint from `routerStreamSet`. -/
+theorem scratch_disjoint_stream {w totalBits t_step : ℕ} {rp : RouterEvalParams}
+    {s : Memory.State} (hr : RouterRoundValid w totalBits t_step rp s) :
+    Disjoint (routerScratchSet w rp) (routerStreamSet w totalBits rp) := by
+  by_cases h1 : rp.usesDoubleTab = 1
+  · simp only [routerScratchSet, ite_eq_left h1]
+    exact Set.empty_disjoint _
+  · simpa only [routerScratchSet, routerStreamSet, ite_eq_right h1] using
+      triScratch_disjoint_stream (hr.tri_vp h1)
+
+/-- Router scratch writes are disjoint from `routerClmulSet`. -/
+theorem scratch_disjoint_clmul {w totalBits t_step : ℕ} {rp : RouterEvalParams}
+    {s : Memory.State} (hr : RouterRoundValid w totalBits t_step rp s) :
+    Disjoint (routerScratchSet w rp) (routerClmulSet w rp) := by
+  by_cases h1 : rp.usesDoubleTab = 1
+  · simp only [routerScratchSet, ite_eq_left h1]
+    exact Set.empty_disjoint _
+  · simpa only [routerScratchSet, routerClmulSet, ite_eq_right h1] using
+      triScratch_disjoint_clmul (hr.tri_vp h1)
+
+end RouterRoundValid
+
 /-- `Memory.FramedTriple` specification of `routerRoundGenProg` across both regimes. -/
 theorem routerRoundGenProg_framedTriple {w totalBits t_step U : ℕ} {rp : RouterEvalParams}
-    {z : Fin U} {s₀ : Memory.State}
-    (hdt : rp.usesDoubleTab = 1 →
-      rp.dt.w = w ∧
-      rp.dt.seedBitOff + rp.dt.c * rp.dt.d * 2 ^ rp.dt.b * rp.dt.b +
-        rp.dt.d * 2 ^ rp.dt.b * rp.dt.outBits ≤ totalBits ∧
-      rp.dt.streamBase + packedWords totalBits 1 w ≤ s₀.frontier)
-    (htri : rp.usesDoubleTab ≠ 1 →
-      TrinomialParamsValid w totalBits t_step rp.tri s₀ ∧
-      ClmulTabRep rp.tri.clmulBase rp.tri.bTri w s₀.mem ∧ Fits w z.val ∧
-      z.val < 2 ^ (2 * 3 ^ t_step) ∧ Fits w (2 * 3 ^ t_step))
+    {z : Fin U} {s₀ : Memory.State} (hr : RouterRoundValid w totalBits t_step rp s₀)
+    (hz_fit : rp.usesDoubleTab ≠ 1 → Fits w z.val)
+    (hz_deg : rp.usesDoubleTab ≠ 1 → z.val < 2 ^ (2 * 3 ^ t_step))
     (hwf₀ : Memory.WellFormed w s₀) :
     Memory.FramedTriple w s₀ (routerRoundGenProg (rp, z.val)) (routerRoundCost rp)
       (routerScratchSet w rp) fun r t =>
-        (∀ _h1 : rp.usesDoubleTab = 1,
-          let θ := extractDoubleTabSeed rp.dt.streamBase rp.dt.seedBitOff rp.dt.c rp.dt.d
-            rp.dt.b rp.dt.outBits w s₀.mem
-          r = (doubleTabHash rp.dt.c rp.dt.d rp.dt.b U rp.dt.outBits θ.1 θ.2 z).val) ∧
-        (∀ h0 : rp.usesDoubleTab ≠ 1,
-          let hvp := (htri h0).1
-          let θ := extractTrinomialSeed rp.tri.streamBase rp.tri.seedBitOff rp.tri.cEff
-            rp.tri.halfLimbs rp.tri.kDeg t_step w hvp.two_mul_halfLimbs_mul_cEff s₀.mem
-          r = (trinomialPolyHash t_step rp.tri.kDeg U rp.tri.sOut θ z).val) ∧
+        r = routerRoundEval w t_step U rp s₀.mem hr.deg_eq z ∧
         t.frontier = s₀.frontier ∧ Memory.WellFormed w t := by
   unfold routerRoundGenProg
-  dsimp only [routerRoundCost, routerScratchSet]
+  dsimp only [routerRoundCost, routerScratchSet, routerRoundEval]
   split_ifs with h1
-  · obtain ⟨hw_eq, hbd, hfr⟩ := hdt h1
-    have hw_pos : 0 < w := Bitstream.pos_of_packedWords_le hwf₀ hfr
-    have hft := evalDoubleTabGenProg_framedTriple hw_eq hw_pos hbd hfr (z := z)
-    refine hft.mono le_rfl fun r t ⟨hr, ht⟩ => ?_
+  · have hft := evalDoubleTabGenProg_framedTriple (hr.dt_w_eq h1) (hr.w_pos hwf₀)
+      (hr.dt_seed_end_le h1) (hr.dt_stream_le_frontier h1) (z := z)
+    refine hft.mono le_rfl fun r t ⟨hres, ht⟩ => ?_
     subst ht
-    exact ⟨fun _ => hr, fun h0 => absurd h1 h0, rfl, hwf₀⟩
-  · obtain ⟨hvp, htab, hz_fit, hz_deg, hfit_deg⟩ := htri h1
-    have hft := evalTrinomialGenProg_framedTriple hvp hwf₀ htab hz_fit hz_deg hfit_deg (z := z)
-    refine hft.mono le_rfl fun r t ⟨hr, hfr, hwf⟩ =>
-      ⟨fun h1' => absurd h1' h1, fun _ => hr, hfr, hwf⟩
+    exact ⟨hres, rfl, hwf₀⟩
+  · have hft := evalTrinomialGenProg_framedTriple (hr.tri_vp h1) hwf₀ (hr.tri_tab h1)
+      (hz_fit h1) (hz_deg h1) (hr.tri_fit_deg h1) (z := z)
+    exact hft
 
 /-- Parameter-free (`¬ReadsWidth`) `Realizes .exact` certificate for `routerRoundGenProg`. -/
 theorem realizes_routerRoundGen :
@@ -480,6 +636,7 @@ theorem realizes_routerRoundGen :
   realize [realizes_evalDoubleTabGen, realizes_evalTrinomialGen]
   all_goals (
     rcases d with ⟨rp, zVal⟩
+    try dsimp only at *
     dsimp only [RouterRoundPre] at h
     have hw_pos : 0 < w := by
       by_cases h1 : rp.usesDoubleTab = 1
@@ -534,6 +691,7 @@ theorem realizes_idCompressorGen :
   realize [realizes_evalTrinomialGen]
   all_goals (
     rcases d with ⟨tp, ⟨xL, xR⟩⟩
+    dsimp only at *
     obtain ⟨totalBits, t_step, hvp, htab, hxR, hxR_deg, hfit_deg⟩ := h
     have hxL : Fits w xL := by
       have h10 := hwords (Fin.natAdd (WordEncoding.width TrinomialEvalParams)
