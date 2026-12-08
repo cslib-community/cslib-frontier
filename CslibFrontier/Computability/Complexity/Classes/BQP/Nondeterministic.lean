@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.BQP.ReturnTest
 import CslibFrontier.Computability.Complexity.Classes.QMA.MA
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Combinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Nondeterministic quantum computation and nonzero counting gaps
@@ -110,11 +111,8 @@ private theorem exists_uniformCircuitFamily_bias_of_mem_GapP {g : α → ℤ} (h
   rw [h₁'] at htotal
   rw [hr, acceptCount_selectVerifier, h₂', hg a, pow_succ]
   change 1 - 2 * _ = _ / (2 : ℝ) ^ r
-  push_cast
-  have hsum : (f₁ a : ℝ) + (acceptCount (fun x => !W₁ x) a r : ℝ) = (2 : ℝ) ^ r := by
-    exact_mod_cast htotal
   field_simp
-  linarith
+  cast_linarith
 
 private def phaseFamily (F : UniformCircuitFamily) : UniformCircuitFamily :=
   { F with

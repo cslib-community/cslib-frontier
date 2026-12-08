@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateReplyBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.NodeReply
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerQuery
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
+import CslibFrontier.Tactic.Space
 
 /-!
 # Concrete native requests for the uniform raw evaluator
@@ -67,47 +67,27 @@ abbrev Args := RawController.Query.RequestArgs Context
 /-- Node argument extraction is native in actual request storage. -/
 theorem nodeArgs_inSpace : ComputableInSpace nodeArgs encArgs NodeReply.encArgs
     (fun a => (encArgs a).length) := by
-  have hc := fst encContext (encProd RawController.encParams RawController.encNeed)
-  have hr := snd encContext (encProd RawController.encParams RawController.encNeed)
-  have hp := hr.fst'
-  have hn := hr.snd'
-  have hσ := hc.snd'.snd'.fst'
-  have hq := hc.snd'.snd'.snd'.fst'
-  have hm := hc.snd'.snd'.snd'.snd'.fst'
-  have hlimit := hc.snd'.snd'.snd'.snd'.snd'.snd'
-  have hpath := hn.snd'.fst'
-  have hcount := hp.snd'.snd'
-  exact (budget_prod (budget_prod hσ (budget_prod hq hpath))
-    (budget_prod hlimit (budget_prod hm hcount))).of_enc_eq fun _ => rfl
+  unfold encArgs encContext NodeReply.encArgs
+  space [nodeArgs]
 
 /-- Gate argument extraction performs only binary products and retains the actual point. -/
 theorem gateArgs_inSpace : ComputableInSpace gateArgs encArgs QueryReplay.GateReply.encArgs
     (fun a => (encArgs a).length) := by
-  have hc := fst encContext (encProd RawController.encParams RawController.encNeed)
-  have hr := snd encContext (encProd RawController.encParams RawController.encNeed)
-  have hp := hr.fst'
-  have hn := hr.snd'
-  have hN := hc.fst'
-  have hb := hc.snd'.fst'
-  have hσ := hc.snd'.snd'.fst'
-  have hq := hc.snd'.snd'.snd'.fst'
-  have hm := hc.snd'.snd'.snd'.snd'.fst'
-  have halphabet := hc.snd'.snd'.snd'.snd'.snd'.fst'
-  have hlimit := hc.snd'.snd'.snd'.snd'.snd'.snd'
-  have hmodulus := hp.fst'
-  have hd := hp.snd'.fst'
-  have hcount := hp.snd'.snd'
-  have hpath := hn.snd'.fst'
-  have hpoint := hn.snd'.snd'.fst'
-  have hchunk := hn.snd'.snd'.snd'
-  have hzero :=
-    budget_const (Bs := fun a => (encArgs a).length) (encIn := encArgs) (encB := encNat) 0
-  have hcontext := QueryReplay.Interpolation.encContext_mk_budget
-    hN hb hσ hzero hm hchunk (budget_natMul hcount hm)
-  have hgrid := QueryGate.encGridParams_mk_budget hmodulus halphabet (budget_natMul hd hcount)
-  exact (budget_prod (budget_prod hσ (budget_prod hq hpath))
-    (budget_prod (QueryGate.encParams_mk_budget QueryReplay.Interpolation.encContext
-      hcontext hgrid hpoint hlimit) hcount)).of_enc_eq fun _ => rfl
+  unfold encArgs encContext QueryReplay.GateReply.encArgs QueryReplay.GateVector.encParams
+  have : ComputableInSpace (fun a : Args =>
+      QueryGate.Params.mk
+        ⟨a.1.1, a.1.2.1, a.1.2.2.1, 0, a.1.2.2.2.2.1, a.2.2.2.2.2, a.2.1.2.2 * a.1.2.2.2.2.1⟩
+        ⟨a.2.1.1, a.1.2.2.2.2.2.1, a.2.1.2.1 * a.2.1.2.2⟩ a.2.2.2.2.1 a.1.2.2.2.2.2.2)
+      (RawController.Query.encRequestArgs (encProd encNat (encProd encNat (encProd encNat
+        (encProd encNat (encProd encNat (encProd encNat encNat)))))))
+      (QueryGate.encParams QueryReplay.Interpolation.encContext)
+      (fun a => (RawController.Query.encRequestArgs (encProd encNat (encProd encNat (encProd encNat
+        (encProd encNat (encProd encNat (encProd encNat encNat)))))) a).length) :=
+    QueryGate.encParams_mk_budget QueryReplay.Interpolation.encContext
+      (QueryReplay.Interpolation.encContext_mk_budget (by space) (by space) (by space) (by space)
+        (by space) (by space) (by space))
+      (QueryGate.encGridParams_mk_budget (by space) (by space) (by space)) (by space) (by space)
+  space [gateArgs]
 
 variable [Finite Q]
 
@@ -115,20 +95,9 @@ variable [Finite Q]
 theorem start_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (start M e) encArgs QueryReplay.GateReply.encState
       (fun a => (encArgs a).length) := by
-  have hr := snd encContext (encProd RawController.encParams RawController.encNeed)
-  have htag := hr.snd'.fst'
-  have hnode := budget_natIsZero htag
-  have hgate := budget_natEq htag (budget_const (encB := encNat) 1)
-  have hreply := budget_comp_linear (NodeReply.reply_inSpace M e) nodeArgs_inSpace
-  have hleft := budget_comp_linear
-    (of_inO (ComputableInO.inl RawController.encReply
-      (QueryReplay.GateVector.encState (k := k) (Q := Q)))) hreply
-  have hright := budget_comp_linear (QueryReplay.GateReply.initial_inSpace M e) gateArgs_inSpace
-  have hempty := budget_const (Bs := fun a => (encArgs a).length) (encIn := encArgs)
-    (encB := QueryReplay.GateReply.encState (k := k) (Q := Q))
-    (.inl (0, []))
-  refine (budget_ite hnode hleft (budget_ite hgate hright hempty)).of_enc_eq ?_
-  rintro ⟨context, params, tag, path, point, chunk⟩
-  by_cases hz : tag = 0 <;> by_cases ho : tag = 1 <;> simp [start, hz, ho] <;> rfl
+  have := budget_comp_linear (NodeReply.reply_inSpace M e) nodeArgs_inSpace
+  have := budget_comp_linear (QueryReplay.GateReply.initial_inSpace M e) gateArgs_inSpace
+  unfold encArgs encContext QueryReplay.GateReply.encState
+  space [start]
 
 end Turing.MultiTapePTM.BlockComputation.ConcreteSupplier

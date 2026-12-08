@@ -67,11 +67,11 @@ example : OuterSearch.caller.halted ⟨3, 4, none⟩ = false := rfl
 example : OuterSearch.caller.finish ⟨3, 4, some false⟩ = [false] := rfl
 example : OuterSearch.caller.finish ⟨3, 4, some true⟩ = [true] := rfl
 
-example : (Driver.machine evaluator 0 params).run [] 1 = .inl (0, true) := rfl
+example : (Driver.machine evaluator 0 params).run [] 1 = .inl ⟨0, true⟩ := rfl
 example : (Driver.machine evaluator 0 params).run [] 2 =
     .inr (OuterSearch.initial evaluator 0) := rfl
 example : (Driver.machine evaluator 0 params).run [true, false] 2 =
-    .inl (2, false) := rfl
+    .inl ⟨2, false⟩ := rfl
 example : (Driver.machine evaluator 0 params).run [true, false] 4 =
     .inr (OuterSearch.initial evaluator 2) := rfl
 

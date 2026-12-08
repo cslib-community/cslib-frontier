@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 
@@ -142,33 +143,26 @@ private theorem length_encPathLoopState_step_le (a b : ℕ) (st next : PathLoopS
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hnext
     omega
   · dsimp only [pathLoopPopStep] at hnext
-    have htail : (encList (encOption encGateCode) rest).length <
-        (encList (encOption encGateCode) (none :: rest)).length := by
-      simp only [encList_cons, List.length_append, length_delimit]; omega
     split_ifs at hnext with h
     · cases hdec : decodeQueryWord (s.take a) with
       | none =>
         rw [hdec, OracleComp.interpret_pure] at hnext
         obtain rfl := OracleComp.eq_of_mem_supportWith_pure hnext
-        simp only [length_encProd]; omega
+        enc_len
       | some w =>
         rw [hdec, OracleComp.interpret_map] at hnext
         obtain ⟨ans, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-        simp only [length_encProd, encBits_apply, List.length_set]; omega
+        enc_len [List.length_set]
     · rw [OracleComp.interpret_pure] at hnext
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hnext
-      simp only [length_encProd]; omega
+      enc_len
   · dsimp only [pathLoopPopStep] at hnext
     rw [OracleComp.interpret_pure] at hnext
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hnext
-    have htail : (encList (encOption encGateCode) rest).length <
-        (encList (encOption encGateCode) (some g :: rest)).length := by
-      simp only [encList_cons, List.length_append, length_delimit]; omega
     have hp : (encProd encBits (encProd encBits encBool) (pathStep (s, π, σ) g)).length ≤
         (encProd encBits (encProd encBits encBool) (s, π, σ)).length := by
       obtain ⟨_ | _, t, cs⟩ := g <;> simp [pathStep]
-    simp only [length_encProd] at hp ⊢
-    omega
+    enc_len at hp ⊢
 
 private theorem pathLoopPopStep_interpret_eq (qW rW : ℕ) (st : PathLoopState) :
     OracleComp.interpret ProbOracleComp.query (pathLoopPopStep qW rW st) =

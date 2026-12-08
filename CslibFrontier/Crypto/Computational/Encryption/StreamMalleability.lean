@@ -13,8 +13,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.IVStream.Malleabilit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The one-block PRF cipher is not CCA-secure
@@ -102,15 +101,13 @@ polynomial-time. -/
 private theorem computableInPolyTime_prfCipherMaul :
     ComputableInPolyTime
       (fun p : ℕ × List Bool => ivStreamXorBody p.1 (List.replicate p.1 true) p.2)
-      (encProd encUnary encBits) encBits := by
-  have hp := ComputableInPolyTime.id' (encIn := encProd encUnary encBits)
-  exact computableInPolyTime_ivStreamXorBody hp.fst'
-    ((ComputableInPolyTime.bitsReplicate true).comp hp.fst') hp.snd'
+      (encProd encUnary encBits) encBits :=
+  computableInPolyTime_ivStreamXorBody (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-- `prfCipherCCAAdversary` is an efficient oracle adversary. -/
 theorem isOraclePPT_prfCipherCCAAdversary : IsOraclePPT encBool prfCipherCCAAdversary :=
   SymmetricCipher.isOraclePPT_maulCCAAdversary computableInPolyTime_prfCipherMaul false
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) .id')
+    (by realize_ppt)
 
 /-- For `n ≥ 1`, XORing `1ⁿ` into an honest encryption of `bit^n` under `prfCipher` gives a
 different word that decrypts to the complement `(!bit)^n`. -/

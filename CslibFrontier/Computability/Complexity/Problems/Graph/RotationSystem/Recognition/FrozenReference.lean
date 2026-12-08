@@ -12,6 +12,7 @@ public import Mathlib.Topology.Homeomorph.Defs
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.GetD
 import Mathlib.Topology.Order.IntermediateValue
 import Mathlib.Topology.Order.MonotoneContinuity
@@ -205,10 +206,8 @@ theorem exists_frozen_reference_strips {I : FixedRotationInput} (hI : Valid I) :
       (referencePoint I x).re < right v := by
     by_cases hn : v + 1 < I.graph.vertices.length
     · have hr := centerBlocks_separated hI hv hn (Nat.lt_succ_self v) hx List.mem_cons_self
-      have hg : ((referenceOrder I).idxOf x : ℝ) + 1 ≤ (referenceOrder I).idxOf (v + 1) := by
-        exact_mod_cast hr
       simp only [right, ite_eq_left hn, referencePoint, parabolaPoint]
-      linarith only [hg]
+      cast_linarith only [hr]
     · simp only [right, ite_eq_right hn, referencePoint, parabolaPoint]
       exact Nat.cast_lt.mpr (List.idxOf_lt_length_of_mem (centerBlock_mem_reference hv hx))
   refine ⟨right, fun v hv => hbound v v (hname v hv) List.mem_cons_self, ?_, ?_⟩
@@ -220,8 +219,7 @@ theorem exists_frozen_reference_strips {I : FixedRotationInput} (hI : Valid I) :
       · exact (centerBlocks_separated hI hn (hname v hv) he
           List.mem_cons_self List.mem_cons_self).le
     simp only [right, ite_eq_left hn, referencePoint, parabolaPoint]
-    have hr' := Nat.cast_le (α := ℝ) |>.mpr hr
-    linarith only [hr']
+    cast_linarith only [hr]
   · intro d hd z hz
     obtain ⟨i, t, ht, rfl⟩ := (Route.mem_support_iff _ _).mp hz
     have h := eval_re_mem_original_interval hI d hd i ht

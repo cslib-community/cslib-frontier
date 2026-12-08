@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.LocallyDecodable.Smoothing
 public import CslibFrontier.Foundations.BooleanAnalysis.FiberWeight
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Tactic.Linarith
 
 /-!
 # One-query locally decodable codes are short
@@ -265,8 +265,7 @@ theorem IsSmoothDecoder.four_mul_card_mul_sq_le [DecidableEq P] [Nonempty Γ]
   set B : ℝ := K * (Fintype.card Γ - 1)
   have hY (j : P) : (∑ σ, ∑ i, F j σ i) ^ 2 ≤ B :=
     sq_sum_sum_abs_fourierCoeff_fiber_le fun x => C x j
-  have hΓ : (1 : ℝ) ≤ Fintype.card Γ := by exact_mod_cast Fintype.card_pos
-  have hB : 0 ≤ B := mul_nonneg (Nat.cast_nonneg _) (by linarith)
+  have hB : 0 ≤ B := mul_nonneg (Nat.cast_nonneg _) (by cast_linarith [Fintype.card_pos (α := Γ)])
   have hXsq : X ^ 2 ≤ n ^ 2 * B := by
     calc X ^ 2 ≤ n * ∑ j, (∑ σ, ∑ i, F j σ i) ^ 2 := by
           simpa only [card_univ] using sq_sum_le_card_mul_sum_sq (s := univ)
@@ -288,7 +287,7 @@ theorem IsSmoothDecoder.four_mul_card_mul_sq_le [DecidableEq P] [Nonempty Γ]
       _ = c ^ 2 * (X / n) ^ 2 := by ring
       _ ≤ c ^ 2 * B := by gcongr
   rcases hK.eq_or_lt with hK0 | hKpos
-  · rw [← hK0]; nlinarith [sq_nonneg c]
+  · rw [← hK0]; cast_nlinarith [Fintype.card_pos (α := Γ), sq_nonneg c]
   · refine le_of_mul_le_mul_left ?_ hKpos
     calc K * (4 * K * ε ^ 2) = (2 * K * ε) ^ 2 := by ring
       _ ≤ c ^ 2 * B := hsq

@@ -250,9 +250,7 @@ private theorem length_encList_ofFn_le {n : ℕ} (u v : Fin n → List Bool) (d 
   | succ n ih =>
     have h0 := h 0
     have hs := ih (fun i => u i.succ) (fun i => v i.succ) (fun i => h i.succ)
-    simp only [List.ofFn_succ, encList_cons, List.length_append, length_delimit,
-      encBits_apply, Nat.add_mul, Nat.one_mul]
-    omega
+    enc_len [List.ofFn_succ, Nat.add_mul, Nat.one_mul]
 
 private theorem length_encPi_append_le {m : ℕ} (f delta : Fin m → List Bool) (d : ℕ)
     (h : ∀ i : Fin m, (delta i).length ≤ d) :

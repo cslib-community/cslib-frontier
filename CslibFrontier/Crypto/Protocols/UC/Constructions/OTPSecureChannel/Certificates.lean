@@ -681,13 +681,10 @@ private theorem clean_after_cleanHandle {P : PadScheme} {gen : ℕ → ProbComp 
 private theorem optWordLen_le {o : Option (List Bool)} {b : ℕ}
     (ho : ∀ w, o = some w → w.length ≤ b) : optWordLen o ≤ b + 1 := by
   cases o <;> [exact Nat.zero_le _; exact Nat.succ_le_succ (ho _ rfl)]
-private theorem polyBounded_secParam :
-    PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length) (·.secParam) := by
-  simpa only [encUnary_apply, List.length_replicate] using poly_secParam.polyBounded_length
 private theorem polyBounded_polyEval_secParam (ℓ : Polynomial ℕ) :
     PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length) (fun p => ℓ.eval p.secParam) :=
   PolyBounded.of_polynomiallyBounded_comp (Cslib.PolynomiallyBounded.polynomial_eval ℓ)
-    polyBounded_secParam
+    (by growth_poly)
 private theorem clean_words_le {P : PadScheme} {ℓ : Polynomial ℕ}
     (hℓ : ∀ κ w, P.keyDom κ w ∨ P.ctDom κ w → w.length ≤ ℓ.eval κ)
     {κ : ℕ} {C : F2} {s : PadSimState} (hs : s.clean P κ C = s) :
@@ -783,9 +780,7 @@ noncomputable def padSimCleanCertificate (P : PadScheme) {gen : ℕ → ProbComp
   normalize := WordCodec.computable_normalize_ofDecoder decPadSimState
   handle := isOraclePPTOn_cleanHandle P h
   growth p _ := 6 * p.secParam + 6 * (Classical.choose h.dom_length).eval p.secParam + 28
-  growth_poly := ((((PolyBounded.const 6).mul polyBounded_secParam).add ((PolyBounded.const 6).mul
-    (polyBounded_polyEval_secParam (Classical.choose h.dom_length)))).add (PolyBounded.const
-      28)).comp (ComputableInPolyTime.fst encP encBits).polyBounded_length
+  growth_poly := by growth_poly [polyBounded_polyEval_secParam _]
   preserve p _ s result hresult := by
     dsimp only [wordHandle, padSimWordCodec] at hresult; erw [decPadSimState.decode_enc] at hresult
     obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
@@ -797,8 +792,8 @@ theorem padSimCleanWith_isReplyBounded (P : PadScheme) {gen : ℕ → ProbComp (
     (h : P.Efficient gen) : Machine.IsReplyBounded (padSimCleanWith P gen) (WordInterface.net
       smtNet) (WordInterface.net padRealPort) := by
   obtain ⟨ℓ, hℓ⟩ := h.dom_length
-  refine ⟨fun p => ℓ.eval p.secParam + 9, (polyBounded_polyEval_secParam ℓ).add
-    (PolyBounded.const 9), fun p q s y hy => ?_⟩
+  refine ⟨fun p => ℓ.eval p.secParam + 9,
+    by growth_poly [polyBounded_polyEval_secParam ℓ], fun p q s y hy => ?_⟩
   rcases support_padSimWith_handle hy with rfl | rfl | ⟨j, a, st, got, c, rfl⟩
   · simp only [WordInterface.net, padRealPort, WordPort.sum, smtParty, WordPort.party,
       encSum_inl, encSilentOption_none, List.length_cons, List.length_nil]; omega
@@ -815,10 +810,9 @@ theorem padSimCleanWith_boundedState (P : PadScheme) {gen : ℕ → ProbComp (Li
         (((padSimCleanCertificate P h).codec p.secParam p.corrupted).enc y.2).length ≤
           max (B p) (((padSimCleanCertificate P h).codec p.secParam p.corrupted).enc s).length := by
   obtain ⟨ℓ, hℓ⟩ := h.dom_length
-  exact ⟨fun p => 6 * p.secParam + 6 * ℓ.eval p.secParam + 28, (((PolyBounded.const 6).mul
-    polyBounded_secParam).add ((PolyBounded.const 6).mul (polyBounded_polyEval_secParam ℓ))).add
-    (PolyBounded.const 28), fun _ _ _ _ hy => (clean_length_le hℓ
-      (clean_after_cleanHandle hy)).trans (le_max_left _ _)⟩
+  exact ⟨fun p => 6 * p.secParam + 6 * ℓ.eval p.secParam + 28,
+    by growth_poly [polyBounded_polyEval_secParam ℓ],
+    fun _ _ _ _ hy => (clean_length_le hℓ (clean_after_cleanHandle hy)).trans (le_max_left _ _)⟩
 
 /-! ### Exact equivalence, computational UC profiles, and XOR instantiation -/
 

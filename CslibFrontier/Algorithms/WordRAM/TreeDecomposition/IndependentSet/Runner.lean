@@ -14,6 +14,7 @@ import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.Process
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.RootPass
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Tactic.Ring
 
 /-!
@@ -162,19 +163,11 @@ theorem runMWISProg_spec {w : ℕ} (inst : MWISInstance)
     (arr0 := (tablesInst inst.adj inst.wt n inst.parFin inst.bagAt n)[zeroFin]) (s := s₂)
     hlay₂.adj_holds hlay₂.wt_holds rfl h0_bag h0_len.symm (inst.bagAt_mem_lt zeroFin)
     h0_tbl (h0_tlen.trans h0_pow.symm) (h0_pow.symm ▸ hagree₂ zeroFin)
-  have hd_lt (off : ℕ) (hoff : off < 4) : descBase + off < s₂.frontier :=
-    Nat.lt_of_lt_of_le (by omega) hlay₂.desc_hi
   refine ⟨?_, ?_, ?_⟩
-  · dsimp only [runMWISProg]
-    refine validHistory_read_bind (by omega) ?_
-    rw [hm1]
-    refine validHistory_read_bind (by omega) ?_
-    rw [hm2]
-    refine validHistory_bind_step hv_init (validHistory_bind_step hv_proc ?_)
-    refine validHistory_read_bind (hd_lt 0 (by decide)) ?_
-    refine validHistory_read_bind (hd_lt 1 (by decide)) ?_
-    refine validHistory_read_bind (hd_lt 2 (by decide)) ?_
-    exact validHistory_read_bind (hd_lt 3 (by decide)) hv_rp
+  · have hdh := hlay₂.desc_hi
+    dsimp only [runMWISProg, s₂, s₁, s₀, procArgs, rawBagsPtr, descBase, m, n] at hdh ⊢
+    valid_prog [hv_init, hv_proc, hv_rp] with [hm1, hm2]
+    all_goals omega
   · dsimp only [runMWISProg]
     rw [StateTransitionSpec.clientResult_bind, clientState_read, clientResult_read, hm1,
       StateTransitionSpec.clientResult_bind, clientState_read, clientResult_read, hm2,
@@ -183,21 +176,14 @@ theorem runMWISProg_spec {w : ℕ} (inst : MWISInstance)
     iterate 4 rw [StateTransitionSpec.clientResult_bind, clientState_read, clientResult_read]
     rw [hr_rp, MWISInstance.result_eq]
     exact congrArg _ h0_pow
-  · dsimp only [runMWISProg]
-    rw [memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, hm1,
-      memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, hm2,
-      memoryCost_bind', memoryCost_bind']
-    change 1 + (1 + (memoryCost (initNodesProg ⟨rawBagsPtr, n + 1⟩) s₀ +
-      (memoryCost (processNodesProg procArgs) s₁ +
-        memoryCost (Memory.read descBase >>= _) s₂))) ≤ inst.stepBound
-    iterate 4 rw [memoryCost_bind', memoryCost_read, clientState_read, clientResult_read]
-    have h0_len_le : (inst.bagAt zeroFin).length ≤ M := inst.bagAt_length_le zeroFin
+  · have h0_len_le : (inst.bagAt zeroFin).length ≤ M := inst.bagAt_length_le zeroFin
     have hc_rp_M : memoryCost (rootPassProg rpArgs) s₂ ≤ 2 ^ M * (5 * M ^ 2 + 5 * M + 17) := by
       refine hc_rp.trans ?_
       dsimp only [rpArgs]
       rw [h0_len, h0_pow]
       exact Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) h0_len_le) (rp_cost_poly_le h0_len_le)
-    dsimp only [s₀, s₁, descBase, rawBagsPtr, procArgs, rpArgs, m, n, M,
+    prog_cost [runMWISProg, hm1, hm2]
+    dsimp only [s₀, s₁, s₂, descBase, rawBagsPtr, procArgs, rpArgs, m, n, M,
       MWISInstance.stepBound] at hc_init hc_proc hc_rp_M ⊢
     exact total_stepBound_le (Nat.one_le_pow M 2 (by decide)) hc_init hc_proc hc_rp_M
 

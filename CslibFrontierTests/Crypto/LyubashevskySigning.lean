@@ -22,7 +22,7 @@ open scoped ENNReal
 
 abbrev params : LyubashevskyParams :=
   { n := 1, m := 1, k := 1, width := 6, q := 7, γ := 2, β := 1 }
-abbrev input : LyubashevskySignInput := (params, [[1]], [[1]], [])
+abbrev input : LyubashevskySignInput := ⟨params, [[1]], [[1]], []⟩
 def hashTrue : List Bool × List Bool → List Bool := fun _ => [true]
 
 /-- Randomness zero yields commitment zero and response one. -/
@@ -42,7 +42,7 @@ example : lyubashevskyVerifySig 1 1 1 7 2 1
   decide
 
 /-- Missing secret/public rows and randomness coordinates use the documented zero defaults. -/
-example : lyubashevskySignPostprocess hashTrue ((params, [], [], []), []) =
+example : lyubashevskySignPostprocess hashTrue (⟨params, [], [], []⟩, []) =
     some (encList encIntBin [0], encList encIntBin [0]) := by decide
 
 /-- Only the configured challenge prefix is used. -/
@@ -75,5 +75,12 @@ example : CloseTo
   norm_num [params]
   rw [← mul_div_assoc]
   norm_num
+
+-- `encLyubashevskySignInput` agrees bit-for-bit with the former right-nested tuple encoding.
+example (x : LyubashevskySignInput) :
+    encLyubashevskySignInput x =
+      encProd encLyubashevskyParams
+        (encProd (encList (encList encIntBin)) (encProd (encList (encList encIntBin)) encBits))
+        (x.params, x.secret, x.matrix, x.msg) := rfl
 
 end CslibFrontierTests.Crypto.LyubashevskySigning

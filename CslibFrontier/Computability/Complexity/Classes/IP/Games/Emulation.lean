@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.AffineHash
 import CslibFrontier.Foundations.Data.BitString.WordCount
 
@@ -584,10 +585,7 @@ theorem computableInPolyTime_check {γ : Type} {encIn : γ ↪ List Bool}
   have hbound : PolyBounded (fun x => (encIn x).length)
       (fun x => 2 * ((encUnary (B x)).length + (encUnary (κ x)).length) +
         4 * ((encBits (p x)).length + (encGameShape (g x)).length + (encBits (w x)).length) + 8) :=
-    (((PolyBounded.const 2).mul (hB.polyBounded_length.add hκ.polyBounded_length)).add
-      ((PolyBounded.const 4).mul
-        ((hp.polyBounded_length.add hg.polyBounded_length).add hw.polyBounded_length))).add
-        (.const 8)
+    by growth_poly
   have hspec := ComputableInPolyTime.foldlWith_spec
     (encP := encCheckParam) (encB := encCheckState)
     (encA := encProd encGamePlayer encUnary) (encL := encGameShape)

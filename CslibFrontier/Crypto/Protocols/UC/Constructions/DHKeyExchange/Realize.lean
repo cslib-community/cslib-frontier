@@ -30,6 +30,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Computational UC emulation for sampled-setup Diffie–Hellman key exchange
@@ -302,13 +303,7 @@ private theorem dhTupleChallenge_isReplyBounded (F : DecodablePrimeOrderGroupFam
       (WordInterface.protocol (keGroupPartyPort F descDecoder) (dhRawNetPort F descDecoder)) := by
   obtain ⟨c, k, hc⟩ := (dhTupleDecoder F descDecoder).computableInPolyTime
     |>.polyBounded_length.exists_le
-  have hrb : PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length) (·.replyBound) := by
-    simpa only [encUnary_apply, List.length_replicate] using
-      (by fun_prop : ComputableInPolyTime (fun p : PPTParam 2 => p.replyBound)
-        (encPPTParam 2) encUnary).polyBounded_length
-  refine ⟨fun p => c * (p.replyBound + 1) ^ k + 5,
-    ((PolyBounded.const c).mul ((hrb.add (PolyBounded.const 1)).pow k)).add (PolyBounded.const 5),
-    fun p q s x hx => ?_⟩
+  refine ⟨fun p => c * (p.replyBound + 1) ^ k + 5, by growth_poly, fun p q s x hx => ?_⟩
   have htuple {α : Type} {kfun : DhTuple F → ProbOracleComp (DhTuplePort F) α} {z : α}
       (hz : z ∈ OracleComp.support (ProbOracleComp.lowerWith (dhTupleWire F descDecoder)
         p.replyBound (ProbOracleComp.query (spec := DhTuplePort F) () >>= kfun))) :

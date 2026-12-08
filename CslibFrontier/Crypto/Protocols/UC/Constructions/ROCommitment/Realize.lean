@@ -20,7 +20,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Strict-PPT Computational UC Emulation for Random-Oracle Bit Commitment
@@ -137,7 +137,7 @@ private theorem realStep_plain_pure_inv {sb ob : ℕ → ℕ} {κ : ℕ} {C : Fi
     (hr : rlen (.inr (.inl r)) ≤ roReplyCap sb ob κ) (hi : RealInv sb ob κ (st', ro)) :
     rlen x.1 ≤ roReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
   have hmem := (closeEval_real_plainNet_pure sb ob κ C nq st st' ro r hp) ▸ hx
-  obtain rfl := (PMF.mem_support_pure_iff _ _).mp hmem
+  supp_cases hmem
   exact ⟨hr, hi⟩
 
 private theorem realStep_deliverCommit_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (c : ℕ)
@@ -207,7 +207,7 @@ private theorem realStep_plain_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset 
         ((0 : Fin 2) ∈ C ∨ ∃ h', comm = .opened h' o)
     · obtain ⟨h1, ⟨h, rfl⟩, hc⟩ := hcond
       have hmem := (closeEval_real_deliverOpen_query sb ob κ C h1 comm h o ro hsec hc) ▸ hx
-      obtain ⟨_, hm, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
+      supp_cases hmem with ⟨_, hm, rfl⟩
       exact ⟨hcap 2 (by omega), hsec, (memoize_dyadic_inv hca hm).2, hcomm⟩
     · refine realStep_plain_pure_inv (r := .ack) ?_ hx (hcap 2 (by omega)) ⟨hsec, hca, hcomm⟩
       by_cases h1 : (1 : Fin 2) ∈ C
@@ -233,26 +233,21 @@ private theorem realStep_inl_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (F
   have hrep : ∀ r, (fcomPartyPort.reply r).length ≤ roReplyCap sb ob κ := fun r =>
     (length_fcomPartyPort_reply_le r).trans (by unfold roReplyCap; omega)
   by_cases hi : i ∈ C
-  · have h1 : Machine.closeEval (((corruptRouter C (roCommitProtocol sb ob κ C)).handle
-        (.inl (i, inp))).run ((comm, recS), ro)) =
-        PMF.pure ((none : Option CommitmentOutput), ((comm, recS), ro)) := by
-      rw [corruptRouter_handle_inl_of_mem _ _ hi]
-      exact Machine.closeEval_pure _
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp (h1 ▸ hx)
+  · erw [corruptRouter_handle_inl_of_mem _ _ hi, StateT.run_pure, Machine.closeEval_pure] at hx
+    supp_cases hx
     exact ⟨hrep _, hsec, hca, hcomm⟩
   have ofInl {st' r} (hp : ((roCommitHybrid sb κ C).handle (.inl (i, inp))).run (comm, recS) =
       pure (r, st')) (hc : RealInv sb ob κ (st', ro)) :
       (fcomPartyPort.reply x.1).length ≤ roReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
     have hmem := (closeEval_real_inl_pure sb ob κ C hi inp (comm, recS) st' ro r hp) ▸ hx
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hmem
+    supp_cases hmem
     exact ⟨hrep _, hc⟩
   fin_cases i
   · have hi0 : (0 : Fin 2) ∉ C := hi
     dsimp only at hi hx ofInl ⊢
     cases inp <;> cases comm
     · have hmem := (closeEval_real_inl_commit sb ob κ C hi0 _ recS ro hsec) ▸ hx
-      obtain ⟨r, hr, hm⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
-      obtain ⟨⟨h, _⟩, hmem', rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
+      supp_cases hmem with ⟨r, hr, ⟨h, _⟩, hmem', rfl⟩
       obtain ⟨hh, hca'⟩ := memoize_dyadic_inv hca hmem'
       exact ⟨hrep _, hsec, hca', hh, lt_two_pow_dyadic hr⟩
     case openCom.committed =>
@@ -277,20 +272,18 @@ private theorem realStep_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2
   rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (nq | (⟨_, _⟩ | _)))
   · exact realStep_inl_inv sb ob κ C i inp comm recS ro ⟨hsec, hca, hcomm⟩ hx
   · have hmem := (closeEval_real_inr_inl sb ob κ C _ _ (comm, recS) ro) ▸ hx
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hmem
+    supp_cases hmem
     exact ⟨by change 1 ≤ _; unfold roReplyCap; omega, hsec, hca, hcomm⟩
   · exact realStep_plain_inv sb ob κ C nq comm recS ro ⟨hsec, hca, hcomm⟩ hx
   · have hmem := (closeEval_real_roParty sb ob κ C _ _ (comm, recS) ro) ▸ hx
     rw [hsec] at hmem
-    split_ifs at hmem
-    · obtain ⟨⟨v, _⟩, hm, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-      obtain ⟨hv, hca'⟩ := memoize_dyadic_inv hca hm
+    supp_cases hmem with ⟨-, ⟨v, _⟩, hm, rfl⟩ | ⟨-, rfl⟩
+    · obtain ⟨hv, hca'⟩ := memoize_dyadic_inv hca hm
       exact ⟨(reply_len_ro (sb := sb) hv).1, rfl, hca', hcomm⟩
-    · obtain rfl := (PMF.mem_support_pure_iff _ _).mp hmem
-      exact ⟨by change 3 ≤ _; unfold roReplyCap; omega, hsec, hca, hcomm⟩
+    · exact ⟨by change 3 ≤ _; unfold roReplyCap; omega, hsec, hca, hcomm⟩
   · have hmem := (closeEval_real_roBackdoor sb ob κ C _ (comm, recS) ro) ▸ hx
     rw [hsec] at hmem
-    obtain ⟨⟨v, _⟩, hm, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
+    supp_cases hmem with ⟨⟨v, _⟩, hm, rfl⟩
     obtain ⟨hv, hca'⟩ := memoize_dyadic_inv hca hm
     exact ⟨(reply_len_ro (sb := sb) hv).2, rfl, hca', hcomm⟩
 
@@ -307,33 +300,27 @@ private theorem mem_support_of_runFrom_lift {ιL ιR α : Type} {L : ιL → Typ
     a ∈ OracleComp.support prog := by
   induction prog generalizing s with
   | pure b =>
-    have heq : Machine.closeEval (M.runFrom (Machine.liftRightProgram L (pure b)) s) =
-        PMF.pure (b, s) := by
-      simp only [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure]
-    have hmem : (a, s') = (b, s) := (PMF.mem_support_pure_iff _ _).mp (heq ▸ h)
-    cases (Prod.mk.inj hmem).1
+    change (a, s') ∈ (Machine.closeEval (M.runFrom (Machine.liftRightProgram L (pure b)) s)).support
+      at h
+    supp_cases h [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure]
     exact Set.mem_singleton _
   | liftBind op cont ih =>
     cases op with
     | inl k =>
-      have heq : Machine.closeEval (M.runFrom (Machine.liftRightProgram L
-            (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)) s) =
-          (ProbComp.unifFin k).eval.bind fun u =>
-            Machine.closeEval (M.runFrom (Machine.liftRightProgram L (cont u)) s) := by
-        simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample,
-          Machine.runFrom_bind, Machine.runFrom_sample, Machine.closeEval_bind,
-          Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map, Function.comp_def]
-      obtain ⟨u, hu, h2⟩ := (PMF.mem_support_bind_iff _ _ _).mp (heq ▸ h)
+      change (a, s') ∈ (Machine.closeEval (M.runFrom (Machine.liftRightProgram L
+        (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)) s)).support at h
+      supp_cases h [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample,
+        Machine.runFrom_bind, Machine.runFrom_sample, Machine.closeEval_bind,
+        Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map, Function.comp_def]
+        with ⟨u, h2⟩
+      change a ∈ OracleComp.support (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)
       exact OracleComp.mem_supportWith_bind_iff.mpr
-        ⟨u, by rwa [← ProbOracleComp.support_sample] at hu, ih u s h2⟩
+        ⟨u, by simp only [ProbOracleComp.support_sample, supp_norm], ih u s h2⟩
     | inr q =>
-      have heq : Machine.closeEval (M.runFrom (Machine.liftRightProgram L
-            (ProbOracleComp.query q >>= cont)) s) =
-          (Machine.closeEval ((M.handle (.inr q)).run s)).bind fun rs =>
-            Machine.closeEval (M.runFrom (Machine.liftRightProgram L (cont rs.1)) rs.2) := by
-        simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-          Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
-      obtain ⟨⟨r, s₁⟩, _, h2⟩ := (PMF.mem_support_bind_iff _ _ _).mp (heq ▸ h)
+      change (a, s') ∈ (Machine.closeEval (M.runFrom (Machine.liftRightProgram L
+        (ProbOracleComp.query q >>= cont)) s)).support at h
+      supp_cases h [Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
+        Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind] with ⟨⟨r, s₁⟩, -, h2⟩
       exact OracleComp.mem_supportWith_bind_iff.mpr
         ⟨r, by rw [ProbOracleComp.supportWith_query]; exact Set.mem_univ _, ih r s₁ h2⟩
 
@@ -349,20 +336,16 @@ private theorem idealStep_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 
   · have hrep : ∀ r, (fcomPartyPort.reply r).length ≤ roReplyCap sb ob κ := fun r =>
       (length_fcomPartyPort_reply_le r).trans (by unfold roReplyCap; omega)
     by_cases hi : i ∈ C
-    · have h1 : Machine.closeEval (((execMachine fcom.toProtocol (roCommitSim sb ob) κ C).handle
-          (.inl (i, inp))).run (s, sF)) =
-          PMF.pure ((none : Option CommitmentOutput), (s, sF)) := by
-        rw [execMachine_handle_inl_of_mem _ _ _ _ hi]
-        exact Machine.closeEval_pure _
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp (h1 ▸ hx)
+    · erw [execMachine_handle_inl_of_mem _ _ _ _ hi, StateT.run_pure, Machine.closeEval_pure] at hx
+      supp_cases hx
       exact ⟨hrep _, hca, hsc, hso, hrec⟩
     · have hmem := (closeEval_execMachine_ideal_inl_of_notMem fcom (roCommitSim sb ob)
         κ hi inp (s, sF)) ▸ hx
-      obtain ⟨⟨_, _⟩, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
+      supp_cases hmem
       exact ⟨hrep _, hca, hsc, hso, hrec⟩
   · have hmem := (Machine.closeEval_comp_handle (liftAdversary (roCommitSim sb ob κ C))
       (corruptRouter C (fcom.toProtocol κ C)) (.inr nq) s sF) ▸ hx
-    obtain ⟨⟨⟨r, s'⟩, _⟩, hm, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
+    supp_cases hmem with ⟨⟨⟨r, s'⟩, _⟩, hm, rfl⟩
     have hack : 2 ≤ roReplyCap sb ob κ := by
       unfold roReplyCap
       omega

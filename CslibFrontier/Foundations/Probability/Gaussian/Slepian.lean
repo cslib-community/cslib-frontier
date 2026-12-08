@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Probability.Gaussian.QuadrantDeriv
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Calculus.ParametricIntegral
@@ -1531,8 +1532,7 @@ private theorem le_two_mul_integral_Ioi_cdf_sub_half_pow {d m_in m_out S_out : �
       push_cast; rw [div_pow]
     rw [hcast]
     exact mul_le_mul_of_nonneg_left hgordon (pow_nonneg hQB_nn d)
-  push_cast at hmain htail ⊢
-  linarith only [hmain, htail]
+  cast_linarith only [hmain, htail]
 
 /-- Rational upper-bound certificate for `equicorrStraddle k ρ` (`k ∈ {4, 5, 6, 7}`). -/
 @[expose] def qEquicorrUpperCert (k m_in m_out S_out : ℕ) (arc_ub γ_lo B s_hi : ℚ) : ℚ :=

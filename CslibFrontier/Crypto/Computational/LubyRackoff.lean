@@ -10,25 +10,16 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.Neg
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
-import CslibFrontier.Probability.IID
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The Luby–Rackoff block ciphers from a pseudorandom function
@@ -270,40 +261,6 @@ private theorem lubyRackoffDecrypt_eq
   exact feistelNetworkWordInv_joinBlock
     (.cons (hrep (by decide)) (.cons (hrep (by decide)) (.cons (hrep (by decide)) .nil))) _
 
-private theorem computableInPolyTime_feistelRoundWord {α : Type} {enc : α ↪ List Bool}
-    {g : α → List Bool → List Bool} {n : α → ℕ} {block : α → List Bool}
-    (hg : ∀ {q : α → List Bool}, ComputableInPolyTime q enc encBits →
-      ComputableInPolyTime (fun a => g a (q a)) enc encBits)
-    (hn : ComputableInPolyTime n enc encUnary)
-    (hblock : ComputableInPolyTime block enc encBits) :
-    ComputableInPolyTime (fun a => feistelRoundWord (g a) (n a) (block a)) enc encBits :=
-  let hdrop := hblock.bitsDropWithInput hn
-  hdrop.bitsAppend ((ComputableInPolyTime.bitsZipWith Bool.xor).comp
-    ((hblock.bitsTakeWithInput hn).prod (hg hdrop)))
-
-private theorem computableInPolyTime_feistelInvRoundWord {α : Type} {enc : α ↪ List Bool}
-    {g : α → List Bool → List Bool} {n : α → ℕ} {block : α → List Bool}
-    (hg : ∀ {q : α → List Bool}, ComputableInPolyTime q enc encBits →
-      ComputableInPolyTime (fun a => g a (q a)) enc encBits)
-    (hn : ComputableInPolyTime n enc encUnary)
-    (hblock : ComputableInPolyTime block enc encBits) :
-    ComputableInPolyTime (fun a => feistelInvRoundWord (g a) (n a) (block a)) enc encBits :=
-  let htake := hblock.bitsTakeWithInput hn
-  ((ComputableInPolyTime.bitsZipWith Bool.xor).comp
-    ((hblock.bitsDropWithInput hn).prod (hg htake))).bitsAppend htake
-
-private theorem computableInPolyTime_keyRound
-    (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encProd encBits encBits) encBits)
-    (i : ℕ) {q : ℕ × List Bool × List Bool → List Bool}
-    (hq : ComputableInPolyTime q (encProd encUnary (encProd encBits encBits)) encBits) :
-    ComputableInPolyTime (fun x => family (keyBlock x.1 i x.2.1) (q x))
-      (encProd encUnary (encProd encBits encBits)) encBits :=
-  let hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-  let hk := (ComputableInPolyTime.snd encUnary (encProd encBits encBits)).fst'
-  hpoly.comp (((hk.bitsDropWithInput
-    (ComputableInPolyTime.unary_mul' (.const i) hn)).bitsTakeWithInput hn).prod hq)
-
 variable (family) in
 /-- The three-round Luby–Rackoff block cipher with `3 * n`-bit keys and `2 * n`-bit blocks, built
 from a length-preserving keyed family computable in polynomial time ([BonehShoup2023],
@@ -315,22 +272,16 @@ Section 4.5). -/
     BlockCipher where
   keyLen n := 3 * n
   blockLen n := 2 * n
-  keyLen_polyTime := by exact ComputableInPolyTime.unary_mul' (.const 3) .id'
-  blockLen_polyTime := by exact ComputableInPolyTime.unary_mul' (.const 2) .id'
+  keyLen_polyTime := by realize_ppt
+  blockLen_polyTime := by realize_ppt
   encrypt := lubyRackoffEncrypt family
   decrypt := lubyRackoffDecrypt family
   encrypt_polyTime := by
-    have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-    have hb := (ComputableInPolyTime.snd encUnary (encProd encBits encBits)).snd'
-    exact computableInPolyTime_feistelRoundWord (computableInPolyTime_keyRound hpoly 2) hn
-      (computableInPolyTime_feistelRoundWord (computableInPolyTime_keyRound hpoly 1) hn
-        (computableInPolyTime_feistelRoundWord (computableInPolyTime_keyRound hpoly 0) hn hb))
+    simp only [lubyRackoffEncrypt, feistelNetworkWord, List.foldl_cons, List.foldl_nil]
+    realize_ppt [feistelRoundWord, keyBlock]
   decrypt_polyTime := by
-    have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-    have hb := (ComputableInPolyTime.snd encUnary (encProd encBits encBits)).snd'
-    exact computableInPolyTime_feistelInvRoundWord (computableInPolyTime_keyRound hpoly 0) hn
-      (computableInPolyTime_feistelInvRoundWord (computableInPolyTime_keyRound hpoly 1) hn
-        (computableInPolyTime_feistelInvRoundWord (computableInPolyTime_keyRound hpoly 2) hn hb))
+    simp only [lubyRackoffDecrypt, feistelNetworkWordInv, List.foldr_cons, List.foldr_nil]
+    realize_ppt [feistelInvRoundWord, keyBlock]
   length_encrypt n key block hkey hblock := by
     rw [lubyRackoffEncrypt_eq hlength hkey hblock, length_joinBlock]
   length_decrypt n key block hkey hblock := by
@@ -424,57 +375,6 @@ private theorem interpret_feistelNetworkInvQuery (oracle : Fin t × List Bool �
     rw [feistelNetworkInvQuery, List.foldrM_cons, OracleComp.interpret_bind, hrest,
       Probability.PMF.monad_bind_eq_bind, PMF.pure_bind, interpret_feistelInvRoundQuery]
     rfl
-
-private theorem isOraclePPTOn_feistelRoundQuery {α : Type} {input : α ↪ List Bool}
-    (i : Fin t) {n : α → ℕ} {block : α → List Bool}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hblock : ComputableInPolyTime block input encBits) :
-    IsOraclePPTOn input encBits (fun a => feistelRoundQuery i (n a) (block a)) :=
-  let hfst := ComputableInPolyTime.fst input encBits
-  (IsOraclePPTOn.query_take i (hblock.bitsDropWithInput hn) hn).map_with
-    (f := fun a reply => (block a).drop (n a) ++
-      List.zipWith Bool.xor ((block a).take (n a)) reply)
-    (computableInPolyTime_feistelRoundWord (g := fun p : α × List Bool => fun _ => p.2)
-      (fun _ => ComputableInPolyTime.snd input encBits) (hfst.trans hn) (hfst.trans hblock))
-
-private theorem isOraclePPTOn_feistelInvRoundQuery {α : Type} {input : α ↪ List Bool}
-    (i : Fin t) {n : α → ℕ} {block : α → List Bool}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hblock : ComputableInPolyTime block input encBits) :
-    IsOraclePPTOn input encBits (fun a => feistelInvRoundQuery i (n a) (block a)) :=
-  let hfst := ComputableInPolyTime.fst input encBits
-  (IsOraclePPTOn.query_take i (hblock.bitsTakeWithInput hn) hn).map_with
-    (f := fun a reply => List.zipWith Bool.xor ((block a).drop (n a)) reply ++
-      (block a).take (n a))
-    (computableInPolyTime_feistelInvRoundWord (g := fun p : α × List Bool => fun _ => p.2)
-      (fun _ => ComputableInPolyTime.snd input encBits) (hfst.trans hn) (hfst.trans hblock))
-
-private theorem isOraclePPTOn_feistelNetworkQuery (rounds : List (Fin t)) :
-    ∀ {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {block : α → List Bool},
-      ComputableInPolyTime n input encUnary → ComputableInPolyTime block input encBits →
-      IsOraclePPTOn input encBits (fun a => feistelNetworkQuery rounds (n a) (block a)) := by
-  induction rounds with
-  | nil => exact fun _ hblock => hblock.isPPTOn.isOraclePPTOn (Operation := Fin t)
-  | cons i rounds ih =>
-    intro α input n block hn hblock
-    exact (isOraclePPTOn_feistelRoundQuery i hn hblock).bind_with
-      (second := fun a word => feistelNetworkQuery rounds (n a) word)
-      (ih ((ComputableInPolyTime.fst input encBits).trans hn)
-        (ComputableInPolyTime.snd input encBits))
-
-private theorem isOraclePPTOn_feistelNetworkInvQuery (rounds : List (Fin t)) :
-    ∀ {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {block : α → List Bool},
-      ComputableInPolyTime n input encUnary → ComputableInPolyTime block input encBits →
-      IsOraclePPTOn input encBits (fun a => feistelNetworkInvQuery rounds (n a) (block a)) := by
-  induction rounds with
-  | nil => exact fun _ hblock => hblock.isPPTOn.isOraclePPTOn (Operation := Fin t)
-  | cons i rounds ih =>
-    intro α input n block hn hblock
-    simp only [feistelNetworkInvQuery, List.foldrM_cons]
-    exact (ih hn hblock).bind_with (second := fun a word => feistelInvRoundQuery i (n a) word)
-      (isOraclePPTOn_feistelInvRoundQuery i
-        ((ComputableInPolyTime.fst input encBits).trans hn)
-        (ComputableInPolyTime.snd input encBits))
 
 /-- Feistel query rounds never lengthen a word. -/
 private theorem length_le_of_mem_support_feistelNetworkQuery (rounds : List (Fin t)) (n : ℕ) :
@@ -585,20 +485,11 @@ Malformed blocks are answered with `[]` without querying. -/
 theorem isOraclePPT_lubyRackoffAdversary {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (lubyRackoffAdversary adversary) := by
-  have hn := (ComputableInPolyTime.fst (encProd encUnary encBits)
-    (encProd (encFinEnum Unit) encBits)).fst'
-  have hblock := (ComputableInPolyTime.snd (encProd encUnary encBits)
-    (encProd (encFinEnum Unit) encBits)).snd'
-  refine isOraclePPT_interpret_handler hadversary
-    (IsOraclePPTOn.ite
-      (ComputableInPolyTime.unary_decide_eq (hblock.trans ComputableInPolyTime.length_bits)
-        (ComputableInPolyTime.unary_mul' (.const 2) hn))
-      (isOraclePPTOn_feistelNetworkQuery [0, 1, 2] hn hblock)
-      ((ComputableInPolyTime.const ([] : List Bool)).isPPTOn.isOraclePPTOn (Operation := Fin 3)))
-    (resources := fun n _ => 2 * n)
-    (ComputableInPolyTime.unary_mul' (.const 2)
-      (ComputableInPolyTime.fst (encProd encUnary encBits) encBits).fst')
-    fun n request reply hreply => ?_
+  refine isOraclePPT_interpret_handler hadversary (by
+      simp only [lubyRackoffQuery, feistelNetworkQuery, List.foldlM_cons, List.foldlM_nil,
+        bind_pure]
+      realize_ppt [feistelRoundQuery])
+    (resources := fun n _ => 2 * n) (by realize_ppt) fun n request reply hreply => ?_
   simp only [lubyRackoffQuery] at hreply
   split_ifs at hreply with hblock
   · exact (length_le_of_mem_support_feistelNetworkQuery _ _ _ _ hreply).trans hblock.le
@@ -916,24 +807,16 @@ from a length-preserving keyed family computable in polynomial time ([LubyRackof
     BlockCipher where
   keyLen n := 4 * n
   blockLen n := 2 * n
-  keyLen_polyTime := by exact ComputableInPolyTime.unary_mul' (.const 4) .id'
-  blockLen_polyTime := by exact ComputableInPolyTime.unary_mul' (.const 2) .id'
+  keyLen_polyTime := by realize_ppt
+  blockLen_polyTime := by realize_ppt
   encrypt := lubyRackoff4Encrypt family
   decrypt := lubyRackoff4Decrypt family
   encrypt_polyTime := by
-    have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-    have hb := (ComputableInPolyTime.snd encUnary (encProd encBits encBits)).snd'
-    exact computableInPolyTime_feistelRoundWord (computableInPolyTime_keyRound hpoly 3) hn
-      (computableInPolyTime_feistelRoundWord (computableInPolyTime_keyRound hpoly 2) hn
-        (computableInPolyTime_feistelRoundWord (computableInPolyTime_keyRound hpoly 1) hn
-          (computableInPolyTime_feistelRoundWord (computableInPolyTime_keyRound hpoly 0) hn hb)))
+    simp only [lubyRackoff4Encrypt, feistelNetworkWord, List.foldl_cons, List.foldl_nil]
+    realize_ppt [feistelRoundWord, keyBlock]
   decrypt_polyTime := by
-    have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-    have hb := (ComputableInPolyTime.snd encUnary (encProd encBits encBits)).snd'
-    exact computableInPolyTime_feistelInvRoundWord (computableInPolyTime_keyRound hpoly 0) hn
-      (computableInPolyTime_feistelInvRoundWord (computableInPolyTime_keyRound hpoly 1) hn
-        (computableInPolyTime_feistelInvRoundWord (computableInPolyTime_keyRound hpoly 2) hn
-          (computableInPolyTime_feistelInvRoundWord (computableInPolyTime_keyRound hpoly 3) hn hb)))
+    simp only [lubyRackoff4Decrypt, feistelNetworkWordInv, List.foldr_cons, List.foldr_nil]
+    realize_ppt [feistelInvRoundWord, keyBlock]
   length_encrypt n key block hkey hblock := by
     rw [lubyRackoff4Encrypt_eq hlength hkey hblock, length_joinBlock]
   length_decrypt n key block hkey hblock := by
@@ -974,22 +857,14 @@ with `strongLubyRackoffQuery`. -/
 theorem isOraclePPT_strongLubyRackoffAdversary {adversary : StrongPRPDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (strongLubyRackoffAdversary adversary) := by
-  have hn := (ComputableInPolyTime.fst (encProd encUnary encBits)
-    (encProd (encFinEnum Bool) encBits)).fst'
-  have hreq := ComputableInPolyTime.snd (encProd encUnary encBits)
-    (encProd (encFinEnum Bool) encBits)
-  have hblock := hreq.snd'
-  refine isOraclePPT_interpret_handler hadversary
-    (IsOraclePPTOn.ite
-      (ComputableInPolyTime.unary_decide_eq (hblock.trans ComputableInPolyTime.length_bits)
-        (ComputableInPolyTime.unary_mul' (.const 2) hn))
-      (IsOraclePPTOn.cond (hreq.fst'.trans (.of_finite id))
-        (isOraclePPTOn_feistelNetworkInvQuery [0, 1, 2, 3] hn hblock)
-        (isOraclePPTOn_feistelNetworkQuery [0, 1, 2, 3] hn hblock))
-      ((ComputableInPolyTime.const ([] : List Bool)).isPPTOn.isOraclePPTOn (Operation := Fin 4)))
-    (resources := fun n _ => 2 * n)
-    (ComputableInPolyTime.unary_mul' (.const 2)
-      (ComputableInPolyTime.fst (encProd encUnary encBits) encBits).fst')
+  refine isOraclePPT_interpret_handler hadversary (by
+      have _ : ComputableInPolyTime (fun x : (ℕ × List Bool) × (Bool × List Bool) => x.2.1)
+          (encProd (encProd encUnary encBits) (encProd (encFinEnum Bool) encBits)) encBool :=
+        (ComputableInPolyTime.of_finite id).comp (by realize_ppt)
+      simp only [strongLubyRackoffQuery, feistelNetworkQuery, feistelNetworkInvQuery,
+        List.foldlM_cons, List.foldlM_nil, List.foldrM_cons, List.foldrM_nil, pure_bind, bind_pure]
+      realize_ppt [feistelRoundQuery, feistelInvRoundQuery])
+    (resources := fun n _ => 2 * n) (by realize_ppt)
     fun n ⟨inverse, block⟩ reply hreply => ?_
   simp only [strongLubyRackoffQuery] at hreply
   split_ifs at hreply with hblock hinverse

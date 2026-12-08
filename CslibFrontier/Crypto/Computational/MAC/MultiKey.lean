@@ -26,6 +26,7 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 -- `recordFirstWinningSlot`, `projectSlotLog`, `multiKeyVqFirstWinExperiment` and
 -- `multiKeyVqToSingleDyadicForger`.
 import all CslibFrontier.Crypto.Game.Forgery.MultiKey
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
@@ -615,10 +616,7 @@ theorem MACScheme.multiKeyVqWordGameWithSetup_le_mul_single (M : MACScheme) (tag
     exact mul_le_mul_of_nonneg_right
       (Nat.cast_le.mpr ((dyadicSize_le choice.additionalKeys).trans
         (Nat.mul_le_mul_left 2 (hkeys choice hchoice)))) zero_le
-  have hfinite := ENNReal.mul_ne_top (ENNReal.natCast_ne_top (2 * maxKeys))
-    (PMF.apply_ne_top (M.sufCmaVqGame reduction n).eval true)
-  simpa only [Game.succProbability, ENNReal.toNNReal_mul, ENNReal.toNNReal_natCast] using
-    ENNReal.toNNReal_mono hfinite hpoint
+  ennreal_to_nnreal [Game.succProbability] using hpoint
 
 /-- A strict private setup and strict word-oracle adversary give a strict single-key reduction.
 The unary output of setup charges the chosen number of keys. The tag limit is a plain

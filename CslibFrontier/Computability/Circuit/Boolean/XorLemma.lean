@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Combinators
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -99,9 +99,8 @@ theorem card_eq_sum_le {X : Type*} [Fintype X] (f : X → Bool) {M : X → ℝ}
       (#{t | G t = ∑ i, f (t i)} : ℝ) ≤
         (1 / 2 + ε) * Fintype.card X ^ k + (1 / 2 - ε) * (Fintype.card X - ∑ y, M y) ^ k
   | 0, G, _ => by
-    have : (#{t : Fin 0 → X | G t = ∑ i, f (t i)} : ℝ) ≤ 1 := by
-      exact_mod_cast (card_filter_le _ _).trans (by simp)
-    linarith
+    cast_linarith [show #{t : Fin 0 → X | G t = ∑ i, f (t i)} ≤ 1 from
+      (card_filter_le _ _).trans (by simp)]
   | k + 1, G, hG => by
     rcases isEmpty_or_nonempty X with _ | ⟨⟨z⟩⟩
     · simp

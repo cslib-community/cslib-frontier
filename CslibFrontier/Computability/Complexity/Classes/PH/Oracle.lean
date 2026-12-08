@@ -14,8 +14,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.CanonicalReplay
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Complement
 import CslibFrontier.Computability.Complexity.Classes.PH.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Oracle characterization of the polynomial hierarchy
@@ -57,23 +56,21 @@ theorem oracleTranscriptYes_mem_SigmaP {t : ℕ} {Control Operation : Type}
     [DecidableEq Operation] [Finite Control] [Finite Operation]
     {machine : MultiTapePTM t Bool Control Operation} (hA : A ∈ SigmaP k encBits) :
     oracleTranscriptYes machine enc A ∈ SigmaP k (encProd enc encBits) := by
-  have hreplay : ComputableInPolyTime
-      (fun y : (α × List Bool) × ℕ => ((enc y.1.1, y.1.2), y.2))
-      (encProd (encProd enc encBits) encUnary) (encProd (encProd encBits encBits) encUnary) := by
-    fun_prop
-  have hquery := machine.replayPrefix_isQuery_pt.comp hreplay
-  have hreq := machine.replayPrefix_pendingRequest_pt.comp hreplay
+  have _ := machine.replayPrefix_isQuery_pt
+  have _ := machine.replayPrefix_pendingRequest_pt
   let G : Set ((α × List Bool) × ℕ) := {y | y.1.2.getD y.2 false = false}
   let Q : Set ((α × List Bool) × ℕ) :=
     {y | (machine.pendingQuery (machine.replayPrefix (enc y.1.1) y.1.2 y.2)).isSome = true}
   have hG : G ∈ P (encProd (encProd enc encBits) encUnary) :=
-    ⟨fun y => !y.1.2.getD y.2 false, by fun_prop, by simp [G]⟩
+    ⟨fun y => !y.1.2.getD y.2 false, by polytime, by simp [G]⟩
   have hQ : Q ∈ P (encProd (encProd enc encBits) encUnary) :=
-    ⟨_, hquery, fun _ => Iff.rfl⟩
+    ⟨fun y => (machine.pendingQuery (machine.replayPrefix (enc y.1.1) y.1.2 y.2)).isSome,
+      by polytime, fun _ => Iff.rfl⟩
   have hR := (show PolyTimeReducible _ encBits
     {y : (α × List Bool) × ℕ |
       machine.pendingRequest (machine.replayPrefix (enc y.1.1) y.1.2 y.2) ∈ A} A from
-    ⟨_, hreq, fun _ => Iff.rfl⟩).mem_SigmaP hA
+    ⟨fun y => machine.pendingRequest (machine.replayPrefix (enc y.1.1) y.1.2 y.2),
+      by polytime, fun _ => Iff.rfl⟩).mem_SigmaP hA
   have hall := mem_SigmaP_of_forall_lt (by fun_prop : ComputableInPolyTime
     (fun x : α × List Bool => x.2.length) (encProd enc encBits) encUnary)
     (union_mem_SigmaP (SigmaP_mono (Nat.zero_le k) (SigmaP_zero ▸ hG))
@@ -91,26 +88,23 @@ theorem oracleTranscriptNo_mem_PiP {t : ℕ} {Control Operation : Type}
     [DecidableEq Operation] [Finite Control] [Finite Operation]
     {machine : MultiTapePTM t Bool Control Operation} (hA : A ∈ SigmaP k encBits) :
     oracleTranscriptNo machine enc A ∈ PiP k (encProd enc encBits) := by
-  have hreplay : ComputableInPolyTime
-      (fun y : (α × List Bool) × ℕ => ((enc y.1.1, y.1.2), y.2))
-      (encProd (encProd enc encBits) encUnary) (encProd (encProd encBits encBits) encUnary) := by
-    fun_prop
-  have hquery := machine.replayPrefix_isQuery_pt.comp hreplay
-  have hreq := machine.replayPrefix_pendingRequest_pt.comp hreplay
+  have _ := machine.replayPrefix_isQuery_pt
+  have _ := machine.replayPrefix_pendingRequest_pt
   let G : Set ((α × List Bool) × ℕ) := {y | y.1.2.getD y.2 false = true ∨
     (machine.pendingQuery (machine.replayPrefix (enc y.1.1) y.1.2 y.2)).isSome = false}
-  have hbit := ComputableInPolyTime.bitsGetDWithInput
-    (ComputableInPolyTime.fst (encProd enc encBits) encUnary).snd'
-    (ComputableInPolyTime.snd (encProd enc encBits) encUnary) false
-  have hG : G ∈ P (encProd (encProd enc encBits) encUnary) :=
-    ⟨fun y => y.1.2.getD y.2 false ||
+  have hG : G ∈ P (encProd (encProd enc encBits) encUnary) := by
+    have hq : ComputableInPolyTime
+        (fun y : (α × List Bool) × ℕ =>
+          (machine.pendingQuery (machine.replayPrefix (enc y.1.1) y.1.2 y.2)).isSome)
+        (encProd (encProd enc encBits) encUnary) encBool := by polytime
+    exact ⟨fun y => y.1.2.getD y.2 false ||
       !(machine.pendingQuery (machine.replayPrefix (enc y.1.1) y.1.2 y.2)).isSome,
-      ComputableInPolyTime.bool_or' hbit (ComputableInPolyTime.bool_not.comp hquery),
-      by simp [G]⟩
+      by fun_prop, by simp [G]⟩
   have hR := (show PolyTimeReducible _ encBits
     {y : (α × List Bool) × ℕ |
       machine.pendingRequest (machine.replayPrefix (enc y.1.1) y.1.2 y.2) ∈ Aᶜ} Aᶜ from
-    ⟨_, hreq, fun _ => Iff.rfl⟩).mem_PiP (compl_mem_PiP_of_mem_SigmaP hA)
+    ⟨fun y => machine.pendingRequest (machine.replayPrefix (enc y.1.1) y.1.2 y.2),
+      by polytime, fun _ => Iff.rfl⟩).mem_PiP (compl_mem_PiP_of_mem_SigmaP hA)
   have hall := mem_PiP_of_forall_lt (by fun_prop : ComputableInPolyTime
     (fun x : α × List Bool => x.2.length) (encProd enc encBits) encUnary)
     (union_mem_PiP (PiP_mono (Nat.zero_le k) (PiP_zero ▸ hG)) hR)
@@ -134,11 +128,9 @@ theorem ComputableInPolyTimeWithOracle.encoded_mem_SigmaP_succ {f : α → β}
   let good : Set (α × List Bool) :=
     {x | P (x.1, machine.replayOutput (enc x.1) x.2) = true}
   have hgood : good ∈ SigmaP (k + 1) (encProd enc encBits) := by
+    have _ := machine.computableInPolyTime_replayOutput
     have hgoodP : good ∈ Complexity.P (encProd enc encBits) :=
-      ⟨fun x => P (x.1, machine.replayOutput (enc x.1) x.2), hP.comp
-        ((ComputableInPolyTime.fst _ _).prod
-          (machine.computableInPolyTime_replayOutput.comp
-            (g := fun x : α × List Bool => (enc x.1, x.2)) (by fun_prop))), fun _ => Iff.rfl⟩
+      ⟨fun x => P (x.1, machine.replayOutput (enc x.1) x.2), by polytime, fun _ => Iff.rfl⟩
     rw [← SigmaP_zero] at hgoodP
     exact SigmaP_mono (Nat.zero_le _) hgoodP
   have hYes : oracleTranscriptYes machine enc A ∈ SigmaP (k + 1) (encProd enc encBits) :=

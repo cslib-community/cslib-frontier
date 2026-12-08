@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
 
@@ -562,15 +563,13 @@ theorem Type2PolyTime.pair {Φ Ψ : (ℕ → ℕ) → ℕ → ℕ}
     fun s => by
       change (encSum (encProd encNat MΦ.encState) (encProd encNat MΨ.encState)
         (.inl (x, s))).length = _
-      simp only [length_encSum, Sum.elim_inl, length_encProd, encNat_apply, Nat.size_eq_bits_len]
-      omega
+      enc_len [encNat_apply, Nat.size_eq_bits_len]
   have henc_r : ∀ (y : ℕ) (s : SΨ),
       (BigM.encState (.inr (y, s))).length = (MΨ.encState s).length + (2 * y.size + 2) :=
     fun y s => by
       change (encSum (encProd encNat MΦ.encState) (encProd encNat MΨ.encState)
         (.inr (y, s))).length = _
-      simp only [length_encSum, Sum.elim_inr, length_encProd, encNat_apply, Nat.size_eq_bits_len]
-      omega
+      enc_len [encNat_apply, Nat.size_eq_bits_len]
   obtain ⟨fuelΦ, hcurΦ, hcostΦ⟩ := hMΦ f x
   obtain ⟨fuelΨ, hcurΨ, hcostΨ⟩ := hMΨ f x
   set y₁ := Φ f x
@@ -636,8 +635,7 @@ private theorem compOracleMachine_simulate_query_step {SΦ SΨ : Type}
       (BigM.encState (.inr (r, u))).length =
         2 * (MΦ.encState r).length + (MΨ.encState u).length + 2 := fun u => by
     change (encSum MΦ.encState (encProd MΦ.encState MΨ.encState) (.inr (r, u))).length = _
-    simp only [length_encSum, Sum.elim_inr, length_encProd]
-    omega
+    enc_len
   have hinitq : (MΨ.encState (MΨ.init q)).length ≤ Bin := by
     have := MΨ.initialRunState_cost_le f hcostq
     omega

@@ -549,11 +549,8 @@ private theorem homogenizeAffine_isHomogeneous {R : Type*} [CommRing R] {p : MvP
     subst hdz
     rw [mem_support_iff, AddMonoidAlgebra.coeff_sub_apply, coeff_zero_C, sub_self] at hd
     exact hd rfl
-  have hdeg_le : d.sum (fun _ e => e) ≤ 1 := by
-    have hsub : (p - C (p.coeff 0)).totalDegree ≤ 1 := by
-      rw [sub_eq_add_neg]
-      exact (totalDegree_add _ _).trans (max_le hp (by simp))
-    exact (le_totalDegree hd).trans hsub
+  have hdeg_le : d.sum (fun _ e => e) ≤ 1 :=
+    (le_totalDegree hd).trans (by total_degree : (p - C (p.coeff 0)).totalDegree ≤ 1)
   have hdeg_pos : 0 < d.sum (fun _ e => e) := by
     obtain ⟨j, hj⟩ := Finsupp.ne_iff.1 hdne
     exact lt_of_lt_of_le (Nat.pos_of_ne_zero hj)

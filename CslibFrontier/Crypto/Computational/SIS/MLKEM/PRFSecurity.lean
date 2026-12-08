@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
@@ -221,9 +222,7 @@ theorem isOraclePPTOn_queryNoise {P : α → Params} {count : α → ℕ} {width
   obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
   have htake : (List.take (width a N) raw).length ≤ bound a :=
     (List.length_take ..).trans_le ((min_le_left _ _).trans (hle a N))
-  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
-    List.length_append]
-  omega
+  enc_len
 
 end PolyTime
 
