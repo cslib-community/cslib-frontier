@@ -786,9 +786,7 @@ theorem blockTiledEditDist_eq_editDist (σ : ℕ) (hσ : 1 ≤ σ) (t : ℕ) (ht
           (lt_of_lt_of_le j.isLt (le_colBlocks_mul ht))⟩
         ⟨j.val % t, Nat.mod_lt _ ht⟩ = horizDiff x y (P * t) j.val := by
     intro j
-    rw [hblocks]
-    have hdm : j.val / t * t + j.val % t = j.val := by stride_omega
-    rw [hdm]
+    rw [hblocks, Nat.div_add_mod']
     exact horizDiff_padTarget hσ x y j.isLt
   have hrem := sweepRemainderRows_eq_diffs x y (P * t) _ hunpack (x.length - P * t) (by omega)
   rw [editDist_eq_sum_horizDiff x y]
@@ -880,11 +878,7 @@ private theorem flatBlockIdx_decode {σ t idx : ℕ} (hσ : 1 ≤ σ)
   have hu : idx / 3 ^ t / 3 ^ t / σ ^ t < σ ^ t := (Nat.div_lt_iff_lt_mul hps).mpr hq2
   refine ⟨hu, hv, hh, hvi, ?_⟩
   unfold flatBlockIdx
-  have e1 : idx / 3 ^ t / 3 ^ t / σ ^ t * σ ^ t + idx / 3 ^ t / 3 ^ t % σ ^ t =
-      idx / 3 ^ t / 3 ^ t := by stride_omega
-  have e2 : idx / 3 ^ t / 3 ^ t * 3 ^ t + idx / 3 ^ t % 3 ^ t = idx / 3 ^ t := by stride_omega
-  have e3 : idx / 3 ^ t * 3 ^ t + idx % 3 ^ t = idx := by stride_omega
-  rw [e1, e2, e3]
+  rw [Nat.div_add_mod', Nat.div_add_mod', Nat.div_add_mod']
 
 /-! ## Section 3: Finite-Alphabet Instances, Parameters, and Word-Width Certificates -/
 
@@ -2134,7 +2128,7 @@ private theorem exec_packBufHCode {σ m n w : ℕ} (hσ : 1 ≤ σ)
     wram_simp
     omega
 
-private theorem flatBlockIdx_decode_eq {σ t uC vC hInC vInC : ℕ} (_hσ : 1 ≤ σ)
+private theorem flatBlockIdx_decode_eq {σ t uC vC hInC vInC : ℕ}
     (hv : vC < σ ^ t) (hh : hInC < 3 ^ t) (hvi : vInC < 3 ^ t) :
     let idx := flatBlockIdx σ t uC vC hInC vInC
     idx % 3 ^ t = vInC ∧ idx / 3 ^ t % 3 ^ t = hInC ∧
@@ -2286,7 +2280,7 @@ private theorem exec_buildTablesCode {σ m n w : ℕ} (hσ : 1 ≤ σ)
       linarith [hstep_bd]
     · intro uC vC hInC vInC hu hv hh hvi
       have htab := hytab _ (flatBlockIdx_lt hu hv hh hvi)
-      obtain ⟨hmod1, hmod2, hmod3, hdiv3⟩ := flatBlockIdx_decode_eq (uC := uC) hσ hv hh hvi
+      obtain ⟨hmod1, hmod2, hmod3, hdiv3⟩ := flatBlockIdx_decode_eq (uC := uC) hv hh hvi
       simpa only [t, hmod1, hmod2, hmod3, hdiv3] using htab
 
 /-! ### Phases 3–5: Packing source/target blocks and initializing `H` -/

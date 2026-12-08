@@ -2174,7 +2174,7 @@ private theorem commitPopBktBack_fields {bp₁ : BlockPoolState} (hbal₁ : bp�
   have hns_sub : bp'.bFull * bp₁.K + bp'.rem = bp₁.nSide - 1 := by
     unfold bFull rem
     rw [hn', hK']
-    stride_omega
+    exact Nat.div_add_mod' _ _
   have hrem_pos : 0 < bp₁.rem → bp'.bFull = bp₁.bFull ∧ bp'.rem = bp₁.rem - 1 := fun hr => by
     unfold rem at hr
     unfold bFull rem

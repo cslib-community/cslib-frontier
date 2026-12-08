@@ -352,7 +352,6 @@ theorem reducedTableWords_le {t w : ℕ} (hc : 2 * reducedChunkBits t ≤ w) :
     have hlt_pow : w / c2 < 2 * 2 ^ reducedPackShift t w := by
       simpa only [hp, pow_succ'] using Nat.lt_pow_succ_log_self one_lt_two (w / c2)
     have hw_le : w ≤ 2 * c2 * 2 ^ reducedPackShift t w := by
-      have := Nat.mul_comm c2 (2 * 2 ^ reducedPackShift t w)
       stride_omega [show 2 * c2 * 2 ^ reducedPackShift t w =
         (2 * 2 ^ reducedPackShift t w) * c2 by ring]
     have hmul : w * reducedTableWords t w ≤ 2 * reducedTableBits t := by
@@ -702,10 +701,7 @@ theorem and_lt_of_lt_of_shiftRight_eq {i idx p : ℕ}
     i &&& (2 ^ p - 1) < idx &&& (2 ^ p - 1) := by
   rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow] at heq
   rw [Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod]
-  have hi := Nat.div_add_mod i (2 ^ p)
-  have hidx := Nat.div_add_mod idx (2 ^ p)
-  rw [heq] at hi
-  omega
+  stride_omega
 
 theorem two_pow_two_mul_chunkBits_shiftRight (t w : ℕ) :
     2 ^ (2 * reducedChunkBits t) >>> reducedPackShift t w = reducedTableWords t w := by

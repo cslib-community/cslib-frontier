@@ -1240,13 +1240,7 @@ private theorem baseDigit_sub_half_mul_pow {β L : ℕ} (hβ : 0 < β) (hβ2 : 2
   have hm_le_q : m ≤ q' := by stride_omega
   refine ⟨by stride_omega, ?_⟩
   change ¬ m ≤ (t' - m * β ^ h) / β ^ h % β
-  have hsub : (t' - m * β ^ h) / β ^ h = q' - m := by
-    have hmul : (q' - m) * β ^ h + m * β ^ h = q' * β ^ h := by
-      rw [← add_mul, Nat.sub_add_cancel hm_le_q]
-    have hsub_eq : t' - m * β ^ h = (q' - m) * β ^ h + t' % β ^ h := by stride_omega
-    rw [hsub_eq]
-    stride_omega [Nat.mod_lt t' hpow]
-  rw [hsub]
+  rw [Nat.mul_comm m (β ^ h), Nat.sub_mul_div]
   stride_omega
 
 private theorem pow_le_two_mul_card_goodDigit {β L : ℕ} (hβ : 0 < β) (hβ2 : 2 ∣ β)
