@@ -318,10 +318,8 @@ private theorem thresholdCode_exec {w k : ℕ} {x : Data 24} (hk : 7 ≤ k)
     y.regs val1 = 2 * y.regs targetT * (y.regs targetT - 1)
   refine WP.exists_execWithin ?_
   wram_exec * [thresholdCode, thresholdPre, hactiveK]
-  refine WP.loop_invariant (T := 4) I (fun z => t_star - z.regs targetT)
-    ⟨rfl, by wram_simp, by wram_simp [ht_ge2, t_star], by wram_simp⟩ ?_ ?_
+  wram_loop_invariant I measure (fun z => t_star - z.regs targetT) cost 4 [ht_ge2]
   · intro v m ⟨hym, hyt_ge, hyt_le, hyv1⟩ hc
-    wram_simp [Cond.holds_lt] at hym hyt_ge hyt_le hyv1 hc
     have hlt_prod : 2 * v targetT * (v targetT - 1) < k * (k - 1) := by omega
     have ht_lt : v targetT < t_star := by
       by_contra hge
@@ -337,14 +335,11 @@ private theorem thresholdCode_exec {w k : ℕ} {x : Data 24} (hk : 7 ≤ k)
     wram_simp [I, hym]
     exact ⟨⟨by omega, by omega⟩, by omega⟩
   · intro v m ⟨hym, hyt_ge, hyt_le, hyv1⟩ hc_exit
-    wram_simp [Cond.holds_lt] at hym hyt_ge hyt_le hyv1 hc_exit
     have hyt_eq : v targetT = t_star := le_antisymm hyt_le <| by
       by_contra hlt'
       have := fastCutThreshold_lt_of_lt (by omega : 4 ≤ k) hyt_ge (Nat.lt_of_not_ge hlt')
       omega
-    refine ⟨?_, by wram_simp [hym], by wram_simp [hactiveK], by wram_simp [hyt_eq, t_star]⟩
-    wram_simp
-    omega
+    exact ⟨by omega, hym, hactiveK, hyt_eq⟩
 
 /-- Inner column loop body of `copySubmatrixCode`: copy `mem[idx + vReg]` to `mem[rem + vReg]`. -/
 def copySubColBody : Code .standard 24 := ram[

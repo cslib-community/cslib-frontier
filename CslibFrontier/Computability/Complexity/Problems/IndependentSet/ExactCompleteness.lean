@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet.Exact
 public import CslibFrontier.Computability.Complexity.Problems.SATUNSAT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # DP-completeness of exact independent set
@@ -120,29 +119,16 @@ theorem toExactIndependentSet_mem_iff (p : CNF ℕ × CNF ℕ) :
     exists_countUnsat_guardFormula_le_one, exists_countUnsat_guardFormula_eq_zero]
   tauto
 
+@[local fun_prop]
 private theorem computableInPolyTime_guardFormula :
     ComputableInPolyTime guardFormula (encProd encCNF encCNF) encCNF := by
-  have hdouble : ComputableInPolyTime (fun v : ℕ => 2 * v) encNat encNat := by
-    rw [show (fun v : ℕ => 2 * v) = fun v => v + v from funext two_mul]
-    exact .binary_add' .id' .id'
-  have hfirst := (CNF.computableInPolyTime_relabel (.binary_add' hdouble (.const 2))).comp
-    (.fst encCNF encCNF)
-  have hclause := Clause.computableInPolyTime_relabel (.binary_add' hdouble (.const 1))
-  exact .listAppend' (.listAppend' hfirst hfirst)
-    (.cons' (.const [(0, false)]) ((ComputableInPolyTime.map
-      (by fun_prop : ComputableInPolyTime
-        (fun c : Clause ℕ => (0, true) :: c.relabel (fun v => 2 * v + 1))
-        (encClause encNat) (encClause encNat))).comp (.snd encCNF encCNF)))
+  polytime [guardFormula]
 
 /-- The exact independent-set map is polynomial-time under the framed CNF-pair encoding. -/
 theorem computableInPolyTime_toExactIndependentSet :
-    ComputableInPolyTime toExactIndependentSet (encProd encCNF encCNF) encIndependentSetInstance :=
-  encIndependentSetInstance_mk_polyTime
-    (encIndependentSetInstance_graph_polyTime
-      (SAT.computableInPolyTime_toIndependentSet.comp computableInPolyTime_guardFormula))
-    (ComputableInPolyTime.unary_to_binary.comp
-      (.unary_sub' (SAT.computableInPolyTime_length computableInPolyTime_guardFormula)
-        (.const 1)))
+    ComputableInPolyTime toExactIndependentSet (encProd encCNF encCNF)
+      encIndependentSetInstance := by
+  polytime [toExactIndependentSet]
 
 end SATUNSAT
 

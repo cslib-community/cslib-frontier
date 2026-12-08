@@ -561,7 +561,6 @@ theorem exec_addPairCode {w : ℕ} {L : Layout} {P : PackedState} {c : ℕ × �
         b + 5 + 3 * N + E + n + 2 * P.pairs.length + 1 < a) → y.mem a = x.mem a := by
     refine WP.exists_execWithin ?_
     unfold addPairCode
-    refine WP.seq ?_
     wram_call (exec_pairBase (L := ⟨b, N, E, n⟩) (m := P.pairs.length) x ..) framed
         [hcnt, Layout.pairAddr]
       with v₁ m₁ ⟨hm₁, ht₁, hq₁, hs₁, -⟩
@@ -856,24 +855,17 @@ private theorem exec_pairFilterCode {w x : ℕ} {L : Layout} {P : PackedState} (
       ∀ c, c ≠ b + 4 → (c < R ∨ R + 2 * m ≤ c) → y.mem c = y₀.mem c := by
     refine WP.exists_execWithin ?_
     unfold pairFilterCode pfStart
-    refine WP.seq ?_
-    refine WP.seq ?_
     wram_call (exec_pairBase (L := ⟨b, N, E, n⟩) (m := m) y₀ ..) framed [hcnt, Layout.pairAddr]
       with v₁ m₁ ⟨hm₁, ht₁, hq₁, hs₁, -⟩
     have hs₁' : v₁ wS = R := hs₁
     wram_exec *
-    refine WP.loop_count (N := m) (T := 18)
+    wram_loop_count
       (fun j z => z.regs fK = (F j).length ∧
         (∀ i < (F j).length, z.mem (R + 2 * i) = ((F j).getD i (0, 0)).1 ∧
           z.mem (R + 2 * i + 1) = ((F j).getD i (0, 0)).2) ∧
-        ∀ c, (c < R ∨ R + 2 * j ≤ c) → z.mem c = y₀.mem c)
-      (by decide) (by wram_simp [hq₁]) (by wram_simp [Nat.zero_le])
-      ⟨by wram_simp [F, List.take_zero, List.filter_nil, List.length_nil],
-        fun i hi => by wram_simp [F, List.take_zero, List.filter_nil, List.length_nil,
-          Nat.not_lt_zero] at hi,
-        fun c _ => by wram_simp [hm₁]⟩ ?_ ?_
+        ∀ c, (c < R ∨ R + 2 * j ≤ c) → z.mem c = y₀.mem c) limit m cost 18 [hq₁, hm₁]
+    · simp [F]
     · intro j hj v mem hidx ⟨hK, hrec, hfr⟩
-      wram_simp at hidx hK hrec hfr
       set p := P.pairs[j]
       have hpD : P.pairs.getD j (0, 0) = p := List.getD_eq_getElem _ _ hj
       obtain ⟨o₁, o₂⟩ : y₀.mem (R + 2 * j) = p.1 ∧ y₀.mem (R + 2 * j + 1) = p.2 :=
@@ -912,7 +904,6 @@ private theorem exec_pairFilterCode {w x : ℕ} {L : Layout} {P : PackedState} (
             rw [List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero]
             exact ⟨by wram_simp, by wram_simp⟩
     · rintro v mem hidx ⟨hK, hrec, hfr⟩
-      wram_simp at hidx hK hrec hfr
       wram_exec * [ht₁, hK]
       have hFm : F m = P.pairs.filter (pairAvoids x) := by simp [F, m]
       refine ⟨Stored.setPairs hI hgl hel hpl _ (by wram_simp [hFm]) (fun i hi => ?_)

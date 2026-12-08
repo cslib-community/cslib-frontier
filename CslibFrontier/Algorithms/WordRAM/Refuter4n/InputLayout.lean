@@ -1164,11 +1164,9 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
   refine WP.exists_execWithin ?_
   unfold initCode initTime
   wram_call he₀ with _ rfl
-  refine WP.seq ?_
-  refine WP.loop_count (N := n) (T := 4) P₁ (by decide) eN (by simp only [eI₀, Nat.zero_le])
-    (eI₀ ▸ ⟨eP₀, fun _ hk => absurd hk (Nat.not_lt_zero _), fun a _ => congrFun hm₀ a⟩) ?_ ?_
+  wram_loop_count P₁ limit n cost 4 [eI₀, eP₀]
+  · exact ⟨rfl, fun a _ => congrFun hm₀ a⟩
   · intro k hlt _ mem hk_eq ⟨hp, hm, hf⟩
-    wram_simp at hk_eq hp hm hf
     have := hpw k (by omega)
     wram_exec * [phiBody, ePhi, eOne, hk_eq, hp]
     refine ⟨by wram_simp, by wram_simp; rw [pow_succ]; ring, fun j hj => ?_, fun a ha => ?_⟩
@@ -1177,7 +1175,6 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
       · wram_simp
     · wram_simp [hf a (by omega)]
   · intro v₁ m₁ hI₁ ⟨hP₁, hphi₁, hf₁⟩
-    wram_simp at hI₁ hP₁ hphi₁ hf₁
     have := hpw n (by omega)
     wram_exec * [mid, hP₁]
     set m₂ : ℕ → ℕ := Function.update m₁ base (2 ^ n - 1)
@@ -1188,14 +1185,10 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
       update_simp [m₂]
       rw [hf₁ a (by omega)]
       exact hi0 a (by omega)
-    refine WP.loop_count (N := s) (T := 71) (Q m₂) (by decide) (by wram_simp [eS])
-      (by wram_simp [Nat.zero_le])
-      ⟨by wram_simp, by wram_simp [hP₁], by wram_simp [eG₀]; rfl,
-        fun j hj => absurd hj (Nat.not_lt_zero _),
-        fun j hj => absurd hj (Nat.not_lt_zero _),
-        fun _ _ _ => by simp only [m₂, Data.set_mem, Data.write_mem, Data.havoc_mem]⟩ ?_ ?_
+    wram_loop_count (Q m₂) limit s cost 71 [Q, eS]
+    · exact ⟨by wram_simp [hP₁], by wram_simp [eG₀]; rfl,
+        fun _ _ _ => by simp only [m₂, Data.set_mem, Data.write_mem, Data.havoc_mem]⟩
     · intro k hks v mem hk ⟨hA, hp, hg, hlit, hrw, hf⟩
-      wram_simp at hk hA hp hg hlit hrw hf
       have hin : ∀ a, a < base → mem a = m₀ a := fun a ha => by
         rw [hf a (by omega) (by omega), hm₁in a ha]
       have hgm := gmask_add C k
@@ -1237,7 +1230,6 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
         · exact (fz _ (by omega) (by omega)).trans (hrw j hj c hc)
         · exact rowz c hc
     · intro v₃ m₃ hI₃ ⟨hA₃, hP₃, hG₃, hlit₃, hrow₃, hf₃⟩
-      wram_simp at hI₃ hA₃ hP₃ hG₃ hlit₃ hrow₃ hf₃
       have hin₃ : ∀ a, a < base → m₃ a = m₀ a := fun a ha => by
         rw [hf₃ a (by omega) (by omega), hm₁in a ha]
       have hwo := Wire.toNat_lt (C.outputs 0)

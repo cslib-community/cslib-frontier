@@ -1273,18 +1273,16 @@ theorem eval_prfRealGameOn_restrictLengthDistinguisher
     (adversary : OracleDistinguisher) :
     ProbComp.eval
       (prfRealGameOn valid tagFamily (restrictLengthDistinguisher inLen adversary) n) =
-    ProbComp.eval (prfRealGame inLen tagFamily adversary n) :=
-  eval_sampleKey_interpret_wordHandler (prfOracleOn (valid n) tagFamily)
-    (prfOracle tagFamily (inLen n)) (restrictLengthQuery inLen n) (adversary n [])
-    fun key hkey req => by
-      unfold restrictLengthQuery guardWordOracleQuery prfOracleOn prfOracle
-      by_cases hq : req.2.length = inLen n
-      · have hv : valid n req.2 = true := hsub req.2 hq
-        have htLen : (tagFamily key req.2).length = n :=
-          hkey ▸ hlen key req.2 (hkey.symm ▸ hv)
-        simp [hq, hv, ProbOracleComp.run_map, ProbOracleComp.run_query,
-          List.take_of_length_le htLen.le]
-      · simp [hq]
+    ProbComp.eval (prfRealGame inLen tagFamily adversary n) := by
+  rw [← eval_prfRealGameOn_length_eq]
+  unfold restrictLengthDistinguisher
+  simpa only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret, restrictLengthQuery,
+    id_eq] using
+    eval_prfRealGameOn_simulate_guard (valid := valid) (cap := id)
+      (guard := fun m word => word.length == inLen m) (n := n)
+      (fun word h => hsub word (beq_iff_eq.mp h))
+      (fun key word hk h => (hk ▸ hlen key word (hk.symm ▸ hsub word (beq_iff_eq.mp h))).le)
+      adversary
 
 /-- Evaluating `prfIdealGameOn` through `restrictLengthDistinguisher inLen` agrees with
 `prfIdealGame inLen`. -/

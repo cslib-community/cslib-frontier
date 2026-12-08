@@ -12,11 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Probabilistic.Repeat
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.IntBox
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
 
@@ -65,26 +62,15 @@ theorem computableInPolyTime_sampleModNatCoins :
 theorem computableInPolyTime_sampleIntBoxCoins :
     ComputableInPolyTime (fun p : ℕ × List Bool => sampleIntBoxCoins p.1 p.2)
       (encProd encNat encBits) encIntBin := by
-  unfold sampleIntBoxCoins
-  exact computableInPolyTime_boxShift.comp
-    (g := fun p : ℕ × List Bool => (p.1, sampleModNatCoins (2 * p.1 + 1) p.2))
-    ((ComputableInPolyTime.fst _ _).prod (computableInPolyTime_sampleModNatCoins.comp
-      ((ComputableInPolyTime.binary_add' (by fun_prop) (by fun_prop)).prod (by fun_prop))))
+  fun_prop [sampleIntBoxCoins]
 
 /-- `sampleIntBox` is uniformly strict PPT when the radius `B` is supplied in binary and the bit
 width `width` is supplied in unary. -/
 theorem isPPTOn_sampleIntBox {α : Type} {input : α ↪ List Bool} {B width : α → ℕ}
     (hB : ComputableInPolyTime B input encNat)
     (hwidth : ComputableInPolyTime width input encUnary) :
-    IsPPTOn input encIntBin (fun a => sampleIntBox (B a) (width a)) := by
-  have hmod : ComputableInPolyTime (fun a => 2 * B a + 1) input encNat :=
-    ComputableInPolyTime.binary_add'
-      (ComputableInPolyTime.binary_mul' (.const 2) hB) (.const 1)
-  have hshift : ComputableInPolyTime (fun p : α × ℕ => boxShift (B p.1) p.2)
-      (encProd input encNat) encIntBin :=
-    computableInPolyTime_boxShift.comp (g := fun p : α × ℕ => (B p.1, p.2))
-      ((hB.comp (.fst input encNat)).prod (.snd input encNat))
-  exact (isPPTOn_sampleModNat hwidth hmod).map_with hshift
+    IsPPTOn input encIntBin (fun a => sampleIntBox (B a) (width a)) :=
+  (isPPTOn_sampleModNat hwidth (by polytime)).map_with (by polytime)
 
 /-- `sampleIntBoxListCoins` is computable in polynomial time when `B` is in binary and `m, width`
 are in unary. -/
@@ -113,8 +99,6 @@ theorem computableInPolyTime_sampleDyadicIntBoxCoins :
 theorem isPPTOn_sampleDyadicIntBox {α : Type} {input : α ↪ List Bool} {width : α → ℕ}
     (hwidth : ComputableInPolyTime width input encUnary) :
     IsPPTOn input encIntBin (fun a => sampleDyadicIntBox (width a)) :=
-  (ComputableInPolyTime.sampleBinaryNat hwidth).map_with
-    (show ComputableInPolyTime (fun p : α × ℕ => (p.2 : ℤ) - (2 : ℤ) ^ (width p.1 - 1))
-      (encProd input encNat) encIntBin by fun_prop)
+  (ComputableInPolyTime.sampleBinaryNat hwidth).map_with (by polytime)
 
 end Cslib.Probability

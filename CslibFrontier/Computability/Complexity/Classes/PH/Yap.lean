@@ -14,11 +14,10 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Yap's theorem (`coNP ⊆ NP/poly ⇒ PH = Σ₃`)
@@ -118,14 +117,10 @@ theorem SigmaP_two_subset_NPPoly_of_coNP_subset_NPPoly
   let B' : Set ((List Bool × α) × List Bool) := {x | (x.1.1, (x.1.2, x.2)) ∈ B}
   have hred : PolyTimeReducible (encProd (encProd encBits enc) encBits)
       (encProd encBits (encProd enc encBits)) B' B :=
-    ⟨fun x => (x.1.1, (x.1.2, x.2)),
-      (fst _ _).fst'.prod ((fst _ _).snd'.prod (snd _ _)), fun _ => Iff.rfl⟩
-  have hN : ComputableInPolyTime (fun y : List Bool × α => p.eval (enc y.2).length)
-      (encProd encBits enc) encUnary :=
-    (unary_eval p).comp ((encoding_length enc).comp (snd encBits enc))
+    ⟨fun x => (x.1.1, (x.1.2, x.2)), by polytime, fun _ => Iff.rfl⟩
   have hNP : {y : List Bool × α | ∃ u : List Bool,
       u.length = p.eval (enc y.2).length ∧ (y, u) ∈ B'} ∈ NP (encProd encBits enc) :=
-    SigmaP_one ▸ mem_SigmaP_of_exists_length le_rfl hN (SigmaP_one ▸ hred.mem_NP hB)
+    SigmaP_one ▸ mem_SigmaP_of_exists_length le_rfl (by polytime) (SigmaP_one ▸ hred.mem_NP hB)
   refine ⟨fun n => adv (M.eval n), hadv.comp (PolynomiallyBounded.polynomial_eval M),
     _, hNP, fun a => ?_⟩
   rw [hAC a]
@@ -151,7 +146,7 @@ theorem PiP_three_subset_SigmaP_three_of_coNP_subset_NPPoly
   let E : Set (α × List Bool) :=
     {y | ∃ u₃ : List Bool, u₃.length = p₃.eval (enc y.1).length ∧ (!V (y.1, y.2 ++ u₃)) = true}
   have hE : E ∈ NP (encProd enc encBits) :=
-    mem_NP_setOf_exists_append (V := fun x => !V x) (bool_not.comp hV) p₃
+    mem_NP_setOf_exists_append (V := fun x => !V x) (by polytime) p₃
   obtain ⟨adv, hadv, B, hB, hEB⟩ :=
     h (show Eᶜ ∈ coNP (encProd enc encBits) by rwa [mem_coNP, compl_compl])
   let m : Polynomial ℕ := p₁ + p₂
@@ -169,39 +164,28 @@ theorem PiP_three_subset_SigmaP_three_of_coNP_subset_NPPoly
   have hBadB : PolyTimeReducible (encProd (encProd enc encBits) encBits)
       (encProd encBits (encProd enc encBits))
       {z : (α × List Bool) × List Bool | (undelimit z.1.2, (z.1.1, z.2)) ∈ B} B :=
-    ⟨fun z => (undelimit z.1.2, (z.1.1, z.2)),
-      (undelimit.comp (fst _ _).snd').prod ((fst _ _).fst'.prod (snd _ _)), fun _ => Iff.rfl⟩
+    ⟨fun z => (undelimit z.1.2, (z.1.1, z.2)), by polytime, fun _ => Iff.rfl⟩
   have hBadE : PolyTimeReducible (encProd (encProd enc encBits) encBits) (encProd enc encBits)
       {z : (α × List Bool) × List Bool | (z.1.1, z.2) ∈ E} E :=
-    ⟨fun z => (z.1.1, z.2), (fst _ _).fst'.prod (snd _ _), fun _ => Iff.rfl⟩
+    ⟨fun z => (z.1.1, z.2), by polytime, fun _ => Iff.rfl⟩
   have hBadPair : BadPair ∈ SigmaP 1 (encProd (encProd enc encBits) encBits) :=
     inter_mem_SigmaP (SigmaP_one ▸ hBadB.mem_NP hB) (SigmaP_one ▸ hBadE.mem_NP hE)
-  have hNm : ComputableInPolyTime (fun x : α × List Bool => m.eval (enc x.1).length)
-      (encProd enc encBits) encUnary :=
-    (unary_eval m).comp ((encoding_length enc).comp (fst enc encBits))
   let SoundSet : Set (α × List Bool) :=
     {x | ∀ s : List Bool, s.length = m.eval (enc x.1).length → (x, s) ∈ BadPairᶜ}
   have hSoundSet : SoundSet ∈ PiP 2 (encProd enc encBits) :=
     PiP_subset_PiP_succ 1
-      (mem_PiP_of_forall_length le_rfl hNm (compl_mem_PiP_of_mem_SigmaP hBadPair))
+      (mem_PiP_of_forall_length le_rfl (by polytime) (compl_mem_PiP_of_mem_SigmaP hBadPair))
   -- Main check: for every `u₁`, some `u₂` has `(undelimit w, (a, u₁ ++ u₂)) ∈ B`
-  have hNp₂ : ComputableInPolyTime
-      (fun y : (α × List Bool) × List Bool => p₂.eval (enc y.1.1).length)
-      (encProd (encProd enc encBits) encBits) encUnary :=
-    (unary_eval p₂).comp ((encoding_length enc).comp (fst _ _).fst')
-  have hNp₁ : ComputableInPolyTime (fun x : α × List Bool => p₁.eval (enc x.1).length)
-      (encProd enc encBits) encUnary :=
-    (unary_eval p₁).comp ((encoding_length enc).comp (fst enc encBits))
   let InnerSet : Set ((α × List Bool) × List Bool) :=
     {y | ∃ u₂ : List Bool, u₂.length = p₂.eval (enc y.1.1).length ∧
       (y.1, y.2 ++ u₂) ∈ {z : (α × List Bool) × List Bool | (undelimit z.1.2, (z.1.1, z.2)) ∈ B}}
   have hInner : InnerSet ∈ PiP 2 (encProd (encProd enc encBits) encBits) :=
     SigmaP_subset_PiP_succ 1
-      (mem_SigmaP_of_exists_append le_rfl hNp₂ (SigmaP_one ▸ hBadB.mem_NP hB))
+      (mem_SigmaP_of_exists_append le_rfl (by polytime) (SigmaP_one ▸ hBadB.mem_NP hB))
   let MainSet : Set (α × List Bool) :=
     {x | ∀ u₁ : List Bool, u₁.length = p₁.eval (enc x.1).length → (x, u₁) ∈ InnerSet}
   have hMainSet : MainSet ∈ PiP 2 (encProd enc encBits) :=
-    mem_PiP_of_forall_length (by decide) hNp₁ hInner
+    mem_PiP_of_forall_length (by decide) (by polytime) hInner
   -- Combine soundness and main check, then quantify existentially over `w`
   convert mem_SigmaP_of_exists (by decide)
     (PiP_subset_SigmaP_succ 2 (inter_mem_PiP hSoundSet hMainSet)) W using 1

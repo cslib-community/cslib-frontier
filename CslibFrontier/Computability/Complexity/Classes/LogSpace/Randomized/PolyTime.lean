@@ -12,12 +12,11 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Reachability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Randomized logarithmic space is within polynomial time
@@ -128,15 +127,11 @@ theorem computableInPolyTime_viewCoinStep (machine : MultiTapePTM k Bool State) 
   change ComputableInPolyTime
     (fun finite => branch (finite.state, finite.inputSymbol, finite.workTapeSymbols) finite) _ _
   refine ComputableInPolyTime.finite_cases
-    (tagEncoding := encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _)))
-    (ComputableInPolyTime.finiteCfg_state.prod
-      (ComputableInPolyTime.finiteCfg_inputSymbol.prod
-        ComputableInPolyTime.finiteCfg_workTapeSymbols))
+    (tagEncoding := encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _))) (by polytime)
     fun ⟨opt, _, _⟩ => ?_
   cases opt
   · exact .id'
-  · exact ComputableInPolyTime.finiteCfg_summarizeOutput.comp
-      (ComputableInPolyTime.finiteCfg_step _)
+  · polytime
 
 end Turing.MultiTapePTM
 
@@ -241,13 +236,10 @@ theorem computableInPolyTime_acceptCoins [Finite State] {α : Type} {enc : α �
           (List.mem_toFinset.mp hf) bit)) (List.mem_toFinset.mpr (hinitMem a))]
   -- certificates
   have hcount0 : ComputableInPolyTime (M.viewAcceptCount 0) encFiniteCfg encNat :=
-    MultiTapeNTM.computableInPolyTime_acceptingView.ite (ComputableInPolyTime.const 1)
-      (ComputableInPolyTime.const 0)
+    MultiTapeNTM.computableInPolyTime_acceptingView.ite (.const 1) (.const 0)
   have htable0 : ComputableInPolyTime
       (fun a => (views a).map fun view => (view, M.viewAcceptCount 0 view)) enc
-      (encList (encProd encFiniteCfg encNat)) :=
-    ComputableInPolyTime.mapWithInput hsearch
-      ((ComputableInPolyTime.snd _ _).prod (hcount0.comp (ComputableInPolyTime.snd _ _)))
+      (encList (encProd encFiniteCfg encNat)) := by polytime
   -- every table has polynomially many entries of polynomial length
   set D := MultiTapeNTM.logSpaceClockExponent k State c
   set viewBound : α → ℕ := fun a =>
@@ -293,14 +285,10 @@ strings. -/
 theorem BPL_subset_P : BPL enc ⊆ P enc := fun A h => by
   obtain ⟨k, State, hfin, M, c, d, hM, herr⟩ := exists_polyClock_of_mem_BPL h
   set T : α → ℕ := fun a => polyClock d (enc a).length
-  have hT : ComputableInPolyTime T enc encUnary := by
-    simp only [T, polyClock]
-    fun_prop
-  refine ⟨fun a => decide (2 * 2 ^ T a ≤ 3 * M.acceptCoins (enc a) (T a)),
-    ComputableInPolyTime.binary_le'
-      (ComputableInPolyTime.binary_mul' (.const 2) (ComputableInPolyTime.binary_two_pow.comp hT))
-      (ComputableInPolyTime.binary_mul' (.const 3)
-        (M.computableInPolyTime_acceptCoins hM.runsInSpace hT)), fun a => ?_⟩
+  have hT : ComputableInPolyTime T enc encUnary := by polytime [T, polyClock]
+  have := M.computableInPolyTime_acceptCoins hM.runsInSpace hT
+  refine ⟨fun a => decide (2 * 2 ^ T a ≤ 3 * M.acceptCoins (enc a) (T a)), by polytime,
+    fun a => ?_⟩
   simp only [decide_eq_true_eq]
   refine ⟨(herr a).1, fun hle => by_contra fun ha => ?_⟩
   have := (herr a).2 ha

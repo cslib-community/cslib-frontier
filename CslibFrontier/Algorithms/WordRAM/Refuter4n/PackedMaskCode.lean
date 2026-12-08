@@ -239,7 +239,6 @@ private theorem exec_gateItem {w b N E n j A B : ℕ} {P : PackedState} (z : Dat
   have hNw : 2 ^ N ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
   have hg : z.mem (b + 2) = P.gates := hI.gates
   have f₂ : Fits w P.gates := hP.gates_lt.trans_le hNw
-  have hbit : (P.gates.testBit j).toNat ≤ 1 := Bool.toNat_le _
   have hmul := gateMask_eq_mul P j
   have f₇ : Fits w (B ||| (A &&& gateMask P j)) :=
     Nat.or_lt_two_pow hBw (Nat.and_lt_two_pow _ f₆)
@@ -290,7 +289,6 @@ private theorem exec_eqnItem {w b N E n j A B : ℕ} {P : PackedState} (z : Data
     (congrArg z.mem (by simp only [Layout.eqnAddr]; omega)).trans
       (hI.eqnRow (by rw [hP.eqnRows_length]; exact hjE))
   have f₂ : Fits w (P.eqnRows.getD j 0) := hP.fits_eqn hw j hjE
-  have hbit : ((P.eqnRows.getD j 0).testBit (N + 1)).toNat ≤ 1 := Bool.toNat_le _
   have f₃ : Fits w (N + 1) := fits_succ hw
   have hmul := eqnMask_eq_mul N P j
   have f₆ : Fits w (eqnMask N P j) := (eqnMask_le N P j).trans_lt f₂
@@ -382,10 +380,9 @@ private theorem exec_shGateScan {w b N E n a c : ℕ} {P : PackedState} (x : Dat
       have hg : z.mem (b + 2) = P.gates := by rw [hm]; exact hI.gates
       have f₂ : Fits w P.gates := hP.gates_lt.trans_le hNw
       have h11 : (1 : ℕ) + 1 = 2 := rfl
-      have hbit : ∀ d : Bool, Fits w d.toNat := fun d => by have := Bool.toNat_le d; fits
       have hmul := gateMask_eq_mul P K
       refine WP.exists_execWithin ?_
-      wram_exec * [shGateTest, hbz, hpz, haz, hcz, hK, ho, hl', hr'', hg, h11, hbit, hcl, hcr,
+      wram_exec * [shGateTest, hbz, hpz, haz, hcz, hK, ho, hl', hr'', hg, h11, hcl, hcr,
         ← hmul, Nat.shiftRight_and_one, Bool.toNat_and_toNat]
       exact ⟨rfl, by wram_simp, fun i hi => by
         rcases hi with rfl | rfl | rfl | rfl | hi
@@ -422,12 +419,11 @@ private theorem exec_shEqnScan {w b N E n a c : ℕ} {P : PackedState} (x : Data
       have hv : z.mem (b + 5 + 3 * N + K) = P.eqnRows.getD K 0 := by
         rw [hm]; exact hI.eqnRow (by rw [hP.eqnRows_length]; exact hlt)
       have f₂ : Fits w (P.eqnRows.getD K 0) := hP.fits_eqn hw K hlt
-      have hbit : ∀ d : Bool, Fits w d.toNat := fun d => by have := Bool.toNat_le d; fits
       have f₃ : Fits w (N + 1) := fits_succ hw
       have hmul := eqnMask_eq_mul N P K
       have f₆ : Fits w (eqnMask N P K) := (eqnMask_le N P K).trans_lt f₂
       refine WP.exists_execWithin ?_
-      wram_exec * [shEqnTest, hNz, hpz, haz, hcz, hK, ho, hv, hbit, ← hmul,
+      wram_exec * [shEqnTest, hNz, hpz, haz, hcz, hK, ho, hv, ← hmul,
         Nat.shiftRight_and_one, Bool.toNat_and_toNat]
       exact ⟨rfl, by wram_simp, fun i hi => by
         rcases hi with rfl | rfl | rfl | rfl | hi

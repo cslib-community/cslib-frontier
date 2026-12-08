@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepMachine
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering
 import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Output
@@ -71,12 +70,10 @@ private theorem budget_polyEval {α : Type} {encIn : α ↪ List Bool} {Bs : α 
       (fun x => ∑ i ∈ Finset.range k, p.coeff i * f x ^ i) encIn encNat Bs := by
     intro k
     induction k with
-    | zero => simpa using ComputableInSpace.budget_const (encB := encNat) 0
+    | zero => simpa using (by space : ComputableInSpace (fun _ => 0) encIn encNat Bs)
     | succ k ih =>
-      have hterm : ComputableInSpace (fun x => p.coeff k * f x ^ k) encIn encNat Bs :=
-        ComputableInSpace.budget_natMul (ComputableInSpace.budget_const (p.coeff k))
-          (ComputableInSpace.budget_natPow hf k)
-      simpa only [Finset.sum_range_succ] using ComputableInSpace.budget_natAdd ih hterm
+      simp only [Finset.sum_range_succ]
+      space
   simpa only [Polynomial.eval_eq_sum_range] using hsum (p.natDegree + 1)
 
 /-! ### Stripped universal interface for the clean tapes of a catalytic machine -/
@@ -360,12 +357,11 @@ private theorem budget_stepWith {d : Desc}
     ComputableInSpace (fun x => stepWith d (cfg x) (sym x))
       (encStepInput eReduceState) (encProd eCfg eSym)
       fun x => (encStepInput eReduceState x).length :=
-  ComputableInSpace.budget_comp_linear
-    (encB := eWCtx) (f := fun x => ((d, cfg x), sym x))
-    (g := fun c : WCtx => stepWith c.desc c.cfg c.sym)
+  ComputableInSpace.budget_comp_linear (encB := eWCtx)
+    (f := fun x => ((d, cfg x), sym x)) (g := fun c : WCtx => stepWith c.desc c.cfg c.sym)
     (ComputableInSpace.of_inO stepWith_inO)
-    (ComputableInSpace.budget_prod
-      (ComputableInSpace.budget_prod (ComputableInSpace.budget_const d) hcfg) hsym)
+    (by space [eWCtx] : ComputableInSpace (fun x => ((d, cfg x), sym x))
+      (encStepInput eReduceState) eWCtx fun x => (encStepInput eReduceState x).length)
 
 @[local fun_prop]
 private theorem scfg_state_inSpace {f : StepInput ReduceSimState → SCfg}
