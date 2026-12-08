@@ -476,11 +476,33 @@ class HoldTests(unittest.TestCase):
         # Same-line list marker opening fence (`- ```text`) stays fenced inside the list item.
         same_line = "- ```text\n  HOLD owner=rev-2 until=2026-11-30T00:00Z reason=quoted\n  ```\n"
         self.assertEqual(gr.holds(thread(same_line)), [])
-        # Thematic break `- - -` does not open a list item, so a following top-level 4-space fence
-        # still does not swallow a live record.
-        after_rule = f"- - -\n    ```\n{live}\n"
-        [after] = gr.holds(thread(after_rule))
-        self.assertEqual(after.owner, "rev-1")
+        # Thematic breaks (`- - -`, `- - - -`, `* * *`, `_ _ _`) do not open a list item, whereas
+        # nested thematic breaks (`- * * *`, `1. * * *`) open only the outer list item and stop
+        # before the inner thematic break.
+        for rule in ("- - -", "- - - -", "* * *", "_ _ _"):
+            with self.subTest(rule=rule):
+                [after] = gr.holds(thread(f"{rule}\n    ```\n{live}\n"))
+                self.assertEqual(after.owner, "rev-1")
+        # `- * * *` opens `- ` at col 2 (not `* ` at col 4): 4-space fence stays fenced, 6-space
+        # does not.
+        self.assertEqual(gr.holds(thread(f"- * * *\n    ```\n    {live}\n    ```\n")), [])
+        [after_nested_bullet] = gr.holds(thread(f"- * * *\n      ```\n{live}\n"))
+        self.assertEqual(after_nested_bullet.owner, "rev-1")
+        # `1. * * *` opens `1. ` at col 3 (not `* ` at col 5): 6-space fence stays fenced, 7-space
+        # does not.
+        self.assertEqual(gr.holds(thread(f"1. * * *\n      ```\n      {live}\n      ```\n")), [])
+        [after_nested_num] = gr.holds(thread(f"1. * * *\n       ```\n{live}\n"))
+        self.assertEqual(after_nested_num.owner, "rev-1")
+        # Linear-time scaling check on long single-line repeated list markers.
+        for payload in (
+                "- " * 50_000 + "x\n" + live + "\n",
+                "* " * 50_000 + "x\n" + live + "\n",
+                "1. " * 30_000 + "x\n" + live + "\n",
+                "- " * 50_000 + "* * *\n" + live + "\n",
+                "- " * 50_000 + "\n" + live + "\n"):
+            with self.subTest(payload=payload[:12]):
+                lines = gr.unfenced_lines(payload)
+                self.assertEqual(lines[-1], (1, live))
 
 
 class ReleaseRecordTests(unittest.TestCase):
