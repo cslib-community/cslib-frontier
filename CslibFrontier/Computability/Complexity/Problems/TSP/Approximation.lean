@@ -454,11 +454,8 @@ private theorem length_encList_unary_flatGrowOnce_le (F : List FlatEdge) (t : Li
   | some e =>
     have he := SizedListEncoding.length_elem_le (encA := encFlatEdge)
       (encL := encList encFlatEdge) F e (List.mem_of_find?_eq_some h)
-    simp only [encFlatEdge_apply, length_encProd, encUnary_apply, List.length_replicate] at he
     simp only [Option.elim_some, flatGrowStep]
-    split_ifs
-    · rw [length_encList_unary_insertAfter]; omega
-    · rw [length_encList_unary_insertAfter]; omega
+    split_ifs <;> enc_len [encFlatEdge_apply, length_encList_unary_insertAfter] at he ⊢
 
 /-- **Polynomial-time computability.** The MST tour `approxTour` is computable in polynomial time
 from a binary-encoded distance matrix. -/

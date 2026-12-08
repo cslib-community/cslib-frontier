@@ -199,12 +199,10 @@ theorem scanTime_le_cube (q : Address × SparseMemory Address Value) :
 /-- The scan's workspace bound is linear in its encoded input length. -/
 theorem scanSpace_le_linear (q : Address × SparseMemory Address Value) :
     scanSpace encA encV q ≤ 30 * ((queryEncoding encA encV q).length + 1) := by
-  have hE : (queryEncoding encA encV q).length =
-      2 * (encA q.1).length + 1 + (encoding encA encV q.2).length := length_encProd _ _ q
   have hk := maxKeyLength_le_encoding encA encV q.2
   have hv := maxValueLength_le_encoding encA encV q.2
   have h := scanSpace_le encA encV q
-  omega
+  enc_len [queryEncoding] at h ⊢
 
 variable [DecidableEq Address]
 

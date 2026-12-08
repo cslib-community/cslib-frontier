@@ -116,16 +116,12 @@ theorem length_runFrom_entry_le [Finite Q]
   by_cases hinit : t ≤ cells
   · have hbound := Initializer.length_runFrom_prepare_le k s args w t
     rw [runFrom_initializer_prefix M e args w t hinit]
-    change (Initializer.encState ((Initializer.machine k).runFrom w
-      (Initializer.prepare k s args) t)).length + 1 ≤ _
-    omega
+    enc_len [encState]
   · obtain ⟨u, rfl⟩ := Nat.exists_eq_add_of_le (Nat.not_le.mp hinit)
     dsimp only [cells] at ht
     have hbound := hspace u (by omega)
     rw [QueryMachine.runFrom_add, hentry, runFrom_inr]
-    change (ConcreteEvaluator.encState
-      ((ConcreteEvaluator.machine M e).runFrom w active u)).length + 1 ≤ _
-    omega
+    enc_len [encState]
 
 /-- Native initialization followed by concrete evaluation returns the existing encoded tree's
 root, with selected packing and field hypotheses discharged internally. -/

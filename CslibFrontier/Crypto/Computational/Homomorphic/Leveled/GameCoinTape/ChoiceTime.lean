@@ -128,9 +128,7 @@ public theorem exists_link_time_bound :
     rw [List.length_map] at hlength
     have hmult := Nat.mul_le_mul hN
       (show 2*K j+1 ≤ 2*((encModLeveledChoiceJob j).length + K j)+1 by omega)
-    simpa only [length_encProd, post] using (show 2*(encModLeveledChoiceJob j).length+1+
-      (encList (encProd encBits encBits) (j.linkSeeds.map (evalK j.primitive.n))).length+1 ≤
-      post ((encModLeveledChoiceJob j).length + K j) by dsimp only [post]; omega)
+    enc_len [post]
   have reduceTime (j : ModLeveledChoiceJob) :
       let size := (encModLeveledChoiceJob j).length
       let s := size + K j

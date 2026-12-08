@@ -126,16 +126,14 @@ private theorem length_iterate_le (p : ℕ × ℕ) (i : ℕ) :
   rw [iterate_advance hpass hsmall]
   have hj := Nat.min_le_right i s
   have hT := length_threshold_le p
-  simp only [encDimensions, length_encProd] at hT
   have hp := power_le hsmall (min i s) hj
   have hlen (n : ℕ) : (encNat n).length ≤ n :=
     length_encNat_eq_size n ▸ Nat.size_le_self n
   have hpower := (hlen _).trans hp
-  simp only [encCapacityState_apply, encCapacityStateFields, length_encProd]
-  dsimp only [atScale, scaleDegree] at *
   have hd := hlen (16 * (min i s + 1))
   have ht := hlen (threshold p)
-  omega
+  enc_len [encDimensions, encCapacityState_apply, encCapacityStateFields, atScale, scaleDegree]
+    at hT hpower ⊢
 
 private theorem threshold_inSpace : ComputableInSpace threshold encDimensions encNat
     (fun p => (encDimensions p).length) := by

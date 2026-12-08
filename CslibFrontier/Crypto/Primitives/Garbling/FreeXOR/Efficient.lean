@@ -218,8 +218,7 @@ private theorem length_evalGateCut_le (k w : ℕ) (body : List Bool)
       (encProd (encList encBits) encUnary state).length + (8 * (k + 2) + 2 * w + 10) := by
   obtain ⟨labels, pos⟩ := state
   simp only [evalGateCut, evalUnmasked]
-  split <;> enc_len [length_encList, List.map_append, List.sum_append, List.map_cons,
-    List.map_nil, List.sum_cons, List.sum_nil, List.length_zipWith, List.length_take]
+  split <;> enc_len [encList_append, List.length_zipWith, List.length_take]
 
 /-! ### The garbled function from gate data -/
 

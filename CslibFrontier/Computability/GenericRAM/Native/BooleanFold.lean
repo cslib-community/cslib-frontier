@@ -176,12 +176,9 @@ No word list or exponential history contributes to this prefix bound. -/
 theorem length_prefix_le (body : (ℕ × List Bool) × β → β) (n j B : ℕ) (initial : β)
     (hj : j ≤ 2 ^ n) (hB : (encB (accumulator (runPrefix body n j initial))).length ≤ B) :
     (encStreamState encB (runPrefix body n j initial)).length ≤ 4 * n + 4 + B := by
-  simp only [length_encProd, prefix_width, encUnary_apply, List.length_replicate]
-  dsimp only [accumulator] at hB
   have hi : (runPrefix body n j initial).1 = j := IndexFold.run_index _ _ _
-  rw [hi]
   have hn := length_encNat_le_of_le_two_pow hj
-  omega
+  enc_len [prefix_width, accumulator, hi] at hB ⊢
 
 /-- The decoded word itself always has the declared runtime dimension, even on arbitrary
 indices. This bounds temporary callback input as well as the persistent state. -/

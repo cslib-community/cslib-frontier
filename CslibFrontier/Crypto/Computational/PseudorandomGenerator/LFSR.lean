@@ -183,7 +183,7 @@ theorem computableInPolyTime_wordGenerator {taps : ℕ → List Bool} {ℓ : ℕ
     (htaps.comp ComputableInPolyTime.length_bits) (hℓ.comp ComputableInPolyTime.length_bits)
     ((ComputableInPolyTime.const []).prod ComputableInPolyTime.id') computableInPolyTime_clock
     (growth := fun _ => 2) (.const 2) fun _ _ => by
-      enc_len [clock, step, encProd_apply, zero_add, List.length_tail, add_tsub_cancel_right]
+      enc_len [clock, step, List.length_tail]
   have h : wordGenerator taps ℓ =
       fun seed => ((clock (taps seed.length))^[ℓ seed.length] ([], seed)).1 := by
     funext seed

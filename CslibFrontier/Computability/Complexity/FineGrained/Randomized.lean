@@ -900,7 +900,7 @@ theorem exists_solvesWithErrorInTimeO_poly_iff {Q : PromiseProblem α} {E : Erro
         omega
       have h2 : cp * (L + 1) ^ dp ≤ cp * (L + 1) ^ (dp + 1) :=
         Nat.mul_le_mul_left cp (Nat.pow_le_pow_right hL1 (Nat.le_succ dp))
-      enc_len [encBits, Function.Embedding.refl_apply, Nat.add_mul, Nat.mul_assoc, L] at *
+      enc_len [Nat.add_mul, Nat.mul_assoc, L] at *
     have hTv : ((encProd enc encBits (a, w)).length + 1) ^ dV ≤
         (2 * cp + 5) ^ dV * (L + 1) ^ D := by
       calc ((encProd enc encBits (a, w)).length + 1) ^ dV
