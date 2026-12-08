@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.PolyTime.BinaryField
 public import Mathlib.Algebra.MvPolynomial.Eval
+public import Mathlib.Algebra.Polynomial.CoeffList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import Mathlib.Data.List.GetD
@@ -31,6 +32,8 @@ See #12028 for the underlying affine verifier.
   multivariate polynomial.
 * `Cslib.BinaryField.computableInPolyTime_evalPolynomialWords`: evaluation takes polynomial
   time in the explicit table, term list and variable words.
+* `Cslib.BinaryField.polynomialOfTerms_ofCoefficients`: converting constant-first coefficients
+  to terms represents the corresponding polynomial in one chosen variable.
 -/
 
 public section
@@ -117,6 +120,54 @@ theorem polynomialOfTerms_eq_sum {F : Type*} [Field F] [Algebra (ZMod 2) F] {n :
         MvPolynomial.C (fieldOfBits B term.coefficient) *
           (term.factors.map MvPolynomial.X).prod).sum := by
   simp only [polynomialOfTerms]
+
+/-- Turn constant-first coefficients into terms in one variable. The term for degree `i`
+contains `i` copies of the binary variable index. -/
+def PolynomialTerm.ofCoefficients (index : ℕ) (coefficients : List (List Bool)) :
+    List PolynomialTerm :=
+  coefficients.zipIdx.map fun (coefficient, degree) =>
+    ⟨coefficient, List.replicate degree index⟩
+
+/-- The converted terms represent the coefficient-list polynomial in the chosen variable. -/
+theorem polynomialOfTerms_ofCoefficients {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    (B : Basis (Fin n) (ZMod 2) F) (index : ℕ) (coefficients : List (List Bool)) :
+    polynomialOfTerms B (PolynomialTerm.ofCoefficients index coefficients) =
+      Polynomial.aeval (MvPolynomial.X index)
+        (Polynomial.ofCoeffList (coefficients.map (fieldOfBits B))) := by
+  let X : MvPolynomial ℕ F := MvPolynomial.X index
+  have hsum (offset : ℕ) :
+      ((coefficients.zipIdx offset).map fun (word, degree) =>
+        MvPolynomial.C (fieldOfBits B word) * X ^ degree).sum =
+      X ^ offset * Polynomial.aeval X
+        (Polynomial.ofCoeffList (coefficients.map (fieldOfBits B))) := by
+    induction coefficients generalizing offset with
+    | nil => simp
+    | cons word rest ih =>
+      rw [List.zipIdx_cons, List.map_cons, List.sum_cons, ih, List.map_cons,
+        Polynomial.ofCoeffList_cons, map_add, map_mul, Polynomial.aeval_C, Polynomial.aeval_X]
+      simp only [MvPolynomial.algebraMap_eq, pow_succ]
+      ring
+  rw [polynomialOfTerms_eq_sum]
+  simpa only [PolynomialTerm.ofCoefficients, List.map_map, Function.comp_def, List.map_replicate,
+    List.prod_replicate, pow_zero, one_mul, X] using hsum 0
+
+/-- Expanding the powers into repeated variable indices takes polynomial time in the input
+coefficient list and the binary variable index. -/
+theorem computableInPolyTime_ofCoefficients {I : Type} {enc : I ↪ List Bool}
+    {index : I → ℕ} {coefficients : I → List (List Bool)}
+    (hindex : ComputableInPolyTime index enc encNat)
+    (hcoefficients : ComputableInPolyTime coefficients enc (encList encBits)) :
+    ComputableInPolyTime (fun a => PolynomialTerm.ofCoefficients (index a) (coefficients a))
+      enc (encList PolynomialTerm.enc) := by
+  let entry := encProd encBits encUnary
+  have hentry := snd encNat entry
+  have hstep : ComputableInPolyTime
+      (fun p : ℕ × (List Bool × ℕ) => (⟨p.2.1, List.replicate p.2.2 p.1⟩ : PolynomialTerm))
+      (encProd encNat entry) PolynomialTerm.enc :=
+    PolynomialTerm.enc_mk_polyTime ((fst encBits encUnary).comp hentry)
+      (replicate ((snd encBits encUnary).comp hentry) (fst encNat entry))
+  unfold PolynomialTerm.ofCoefficients
+  exact mapWith hstep hindex ((zipIdx encBits).comp hcoefficients)
 
 /-- Under the multiplication-table specification, the evaluator computes the represented
 multivariate polynomial on the decoded inputs. An out-of-range variable has value zero. -/

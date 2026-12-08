@@ -4642,6 +4642,7 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Generator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 public import CslibFrontier.Probability.OptimalStopping.Basic
+public import CslibFrontier.Computability.PCP.BinaryAlphabetConstraint
 public import CslibFrontier.Computability.Circuit.Boolean.Karatsuba
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.Emit

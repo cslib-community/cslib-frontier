@@ -212,15 +212,15 @@ theorem ofCoeffList_nodalWords (tail : List Bool) (nodes : List (List Bool)) :
   rw [galoisBinaryEquiv_val_getD_bits]
 
 /-- Over the binary field, the nodal polynomial vanishes precisely at the decoded nodes. -/
-theorem fieldOfBits_eval_nodalWords_eq_zero_iff (tail : List Bool)
+theorem eval_nodalWords_eq_zero_iff (tail : List Bool)
     [Fact (Irreducible (polyOfBits (tail ++ [true])))] (nodes : List (List Bool))
-    (point : List Bool) :
+    (point : AdjoinRoot (polyOfBits (tail ++ [true]))) :
     let decode := fieldOfBits (modulusBasis tail)
-    decode (evalCoefficientWords tail (nodalWords tail nodes) point) = 0 ↔
-      decode point ∈ nodes.map decode := by
+    (ofCoeffList ((nodalWords tail nodes).map decode)).eval point = 0 ↔
+      point ∈ nodes.map decode := by
   intro decode
   dsimp only [decode]
-  rw [fieldOfBits_evalCoefficientWords, ofCoeffList_nodalWords, eval_prod]
+  rw [ofCoeffList_nodalWords, eval_prod]
   simp only [prod_eq_zero_iff, mem_range, eval_sub, eval_X, eval_C, sub_eq_zero,
     List.mem_iff_getElem, List.length_map, List.getElem_map]
   refine exists_congr fun j => ?_
