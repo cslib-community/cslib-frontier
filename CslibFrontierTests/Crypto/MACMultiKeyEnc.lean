@@ -11,7 +11,6 @@ module
 -- `encMultiKeyVqHandlerInput` and `encIndexedWordInput` keep encoded words unchanged
 -- while leaving the encodings private.
 import all CslibFrontier.Crypto.Computational.MAC.MultiKey
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 
 /-!
 # Encoding word-equality tests for `MAC.MultiKey` handler inputs

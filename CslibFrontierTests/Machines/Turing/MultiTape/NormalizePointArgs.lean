@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.NormalizePoint
+import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.NormalizePoint
 
 /-!
 # Encoding word-equality tests for `NormalizePoint.Args`
@@ -15,8 +15,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 Checks that the `enc_structure` migration of `NormalizePoint.Args` preserves the exact
 right-nested `encProd` word layout of the former `ℕ × List ℕ` tuple encoding.
 -/
-
-public section
 
 namespace CslibFrontierTests.NormalizePointArgs
 
