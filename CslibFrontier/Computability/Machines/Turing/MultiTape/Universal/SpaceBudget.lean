@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.In
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Foundations.Data.List.Extract
@@ -187,43 +188,75 @@ public theorem budgetedUniversal_desc {k : ℕ} {Symbol S : Type} [Fintype S] [F
 
 /-- The states of the fold within a budget: the state of the in-place fold
 (`Turing.MultiTapeTM.Universal.St`), the budget and the first two symbols of the output so far. -/
-public abbrev SSt := St × ℕ × List ℕ
+private structure SSt where
+  /-- The state of the in-place fold (`Turing.MultiTapeTM.Universal.St`). -/
+  state : St
+  /-- The space budget on encoded configurations. -/
+  budget : ℕ
+  /-- The first two symbols of the output collected so far. -/
+  output : List ℕ
 
 /-- The encoding of the states of the fold within a budget, with the budget in unary. -/
-private abbrev eSSt : SSt ↪ List Bool := encProd eSt (encProd encUnary (encList encUnary))
+private enc_structure eSSt : SSt where
+  state : eSt,
+  budget : encUnary,
+  output : (encList encUnary)
+
+/-- The extracted header of an input to `budgetedUniversal`: description, step count and space
+budget (dropping the input tape `x`). -/
+private structure BudgetHeader where
+  /-- The description of the simulated machine. -/
+  desc : Desc
+  /-- The number of steps to simulate. -/
+  steps : ℕ
+  /-- The space budget on encoded configurations. -/
+  budget : ℕ
+
+/-- The encoding of `BudgetHeader`: description, binary step count and unary space budget. -/
+private enc_structure eBudgetHeader : BudgetHeader where
+  desc : eDesc,
+  steps : encNat,
+  budget : encUnary
 
 /-- The initial state: the initial state of the in-place fold, the budget and no output. -/
 private def foldInitS (i : Desc × List ℕ × ℕ × ℕ) : SSt :=
-  (foldInit (i.1, i.2.1, i.2.2.1), i.2.2.2, [])
+  let (d, x, t, b) := i
+  ⟨foldInit (d, x, t), b, []⟩
 
 /-- A round: one event of the countdown, as in the in-place fold. -/
-private def foldNextS (p : SSt × Bool) : SSt := (foldNext (p.1.1, p.2), p.1.2)
+private def foldNextS (p : SSt × Bool) : SSt :=
+  ⟨foldNext (p.1.state, p.2), p.1.budget, p.1.output⟩
 
 /-- The end of a pass within the budget: the step of the in-place fold if the configuration it
 reaches is encoded within the budget, keeping the first two symbols of the output; otherwise the
 configuration stays, one step less is left and the countdown is reset to the input head. -/
 private def foldEndS (s : SSt) : SSt :=
-  if (eCfg (stepAt s.1).1).length ≤ s.2.1 then
-    (foldEnd s.1, s.2.1, (s.2.2 ++ (stepAt s.1).2.toList).take 2)
-  else (((s.1.1.1, s.1.1.2), (s.1.2.1 - 1, s.1.1.2.inputPos, 0)), s.2)
+  if (eCfg (stepAt s.state).1).length ≤ s.budget then
+    ⟨foldEnd s.state, s.budget, (s.output ++ (stepAt s.state).2.toList).take 2⟩
+  else
+    ⟨((s.state.desc, s.state.cfg), (s.state.stepsLeft - 1, s.state.cfg.inputPos, 0)),
+      s.budget, s.output⟩
 
 /-- Whether another pass follows. -/
-private def foldContS (s : SSt) : Bool := foldCont s.1
+private def foldContS (s : SSt) : Bool := foldCont s.state
 
 /-- The result: the first two symbols of the output, and whether the machine has halted. -/
-private def foldFinishS (s : SSt) : List ℕ × Bool := (s.2.2, s.1.1.2.state.isNone)
+private def foldFinishS (s : SSt) : List ℕ × Bool := (s.output, s.state.cfg.state.isNone)
 
 lemma streamState_foldNextS (s : SSt) (l : List Bool) (j : ℕ) :
-    streamState s foldNextS l j = ((s.1.1, (s.1.2.1, (l.take j).foldl scan s.1.2.2)), s.2) :=
-  List.foldl_hom (fun a => ((s.1.1, (s.1.2.1, a)), s.2)) (fun _ _ => rfl)
+    streamState s foldNextS l j =
+      ⟨(s.state.1, (s.state.stepsLeft, (l.take j).foldl scan s.state.scanState)),
+        s.budget, s.output⟩ :=
+  List.foldl_hom (fun a => SSt.mk (s.state.1, (s.state.stepsLeft, a)) s.budget s.output)
+    (fun _ _ => rfl)
 
 /-- **The passes within the budget** follow the run within the budget, as long as steps are
 left. -/
 private theorem passState_foldS (t i : ℕ) :
     passState (foldInitS (d, x, t, b)) foldNextS foldEndS (events x) i =
-      (((d, ((budgetStep d x b)^[min i t] (init d, [])).1),
+      ⟨((d, ((budgetStep d x b)^[min i t] (init d, [])).1),
         (t - i, ((budgetStep d x b)^[min i t] (init d, [])).1.inputPos, 0)), b,
-        ((budgetStep d x b)^[min i t] (init d, [])).2) := by
+        ((budgetStep d x b)^[min i t] (init d, [])).2⟩ := by
   induction i with
   | zero => rfl
   | succ i ih =>
@@ -234,12 +267,12 @@ private theorem passState_foldS (t i : ℕ) :
         Function.iterate_succ_apply', foldEndS, stepAt_scan d x, budgetStep]
       simp only [Nat.sub_ne_zero_iff_lt.mpr h, ↓reduceIte, foldEnd, St.desc, St.stepsLeft,
         stepAt_scan d x]
-      split_ifs <;> simp only [Prod.mk.injEq, true_and, and_true] <;> omega
+      split_ifs <;> simp only [SSt.mk.injEq, Prod.mk.injEq, true_and, and_true] <;> omega
     · rw [Nat.min_eq_right (Nat.le_succ_of_le h), Nat.min_eq_right h, foldEndS, stepAt_scan d x]
       simp only [Nat.sub_eq_zero_of_le h, ↓reduceIte, foldEnd, St.desc, St.stepsLeft,
         stepAt_scan d x, Option.toList_none,
         List.append_nil, List.take_of_length_le (length_budgetStep_iterate_le d x b t)]
-      split_ifs <;> simp only [Prod.mk.injEq, true_and, and_true] <;> omega
+      split_ifs <;> simp only [SSt.mk.injEq, Prod.mk.injEq, true_and, and_true] <;> omega
 
 /-! ### The events of the input -/
 
@@ -277,7 +310,7 @@ private lemma length_eSSt_le (t i j : ℕ) :
     (b := descLen d) fun o ho => by
       simpa only [encUnary_apply, List.length_replicate] using hinv₂ o (List.mem_of_mem_take ho)
   have ho' := Nat.mul_le_mul_right (2 * descLen d + 1) hout
-  enc_len [budgetSpace, descLen] at *
+  enc_len [budgetSpace, descLen, eSSt_apply, St.stepsLeft, St.scanState] at *
 
 /-! ### The parts of the fold, within bounds in the length of the state -/
 
@@ -313,20 +346,21 @@ private lemma foldInitS_inO : ComputableInO foldInitS eInS eSSt
     (fun i => (eInS i).length +
       ((encProd eDesc (encProd encNat encUnary) (i.1, i.2.2)).length + 1) ^ 2)
     fun i => (encProd eDesc (encProd encNat encUnary) (i.1, i.2.2)).length + 1 := by
-  have hext := ComputableInO.of_transducer extractT (f := fun i : Desc × List ℕ × ℕ × ℕ =>
-    (i.1, i.2.2)) (encIn := eInS) (encOut := encProd eDesc (encProd encNat encUnary)) fun i =>
-    (extractT_run_delimit (eDesc i.1) (encList encUnary i.2.1) (encProd encNat encUnary i.2.2)).symm
-  have hd := fst eDesc (encProd encNat encUnary)
-  have hr := snd eDesc (encProd encNat encUnary)
-  have hg := ((hd.prod (init_inO.comp hd)).prod
-    (hr.fst'.prod ((const (encMid := encNat) 1).prod (const (encMid := encUnary) 0)))).prod
-    (hr.snd'.prod (const (encMid := encList encUnary) []))
-  refine ((hg.comp hext).of_enc_eq (g := foldInitS) fun i => rfl).mono 20 (fun i => ?_)
+  have hext := ComputableInO.of_transducer extractT
+    (f := fun i : Desc × List ℕ × ℕ × ℕ => BudgetHeader.mk i.1 i.2.2.1 i.2.2.2)
+    (encIn := eInS) (encOut := eBudgetHeader) fun ⟨d, x, t, b⟩ =>
+    (extractT_run_delimit (eDesc d) (encList encUnary x) (encProd encNat encUnary (t, b))).symm
+  have hd := eBudgetHeader_desc_inO
+  have hst := (hd.prod (init_inO.comp hd)).prod
+    (eBudgetHeader_steps_inO.prod
+      ((const (encMid := encNat) 1).prod (const (encMid := encUnary) 0)))
+  have hg := eSSt_mk_inO hst eBudgetHeader_budget_inO (const (encMid := encList encUnary) [])
+  refine ((hg.comp hext).of_enc_eq (g := foldInitS) fun ⟨_, _, _, _⟩ => rfl).mono 20 (fun i => ?_)
     fun i => ?_
   all_goals
     have : (eDesc i.1).length ≤ (encProd eDesc (encProd encNat encUnary) (i.1, i.2.2)).length := by
       enc_len
-    dsimp only [Function.comp_apply]
+    dsimp only [Function.comp_apply, eBudgetHeader_apply, eBudgetHeaderFields]
     nlinarith
 
 /-- A round of the countdown. -/
@@ -334,83 +368,81 @@ private lemma foldNextS_inO : ComputableInO foldNextS (encProd eSSt encBool) eSS
     (fun p => ((encProd eSSt encBool p).length + 1) ^ 2)
     fun p => (encProd eSSt encBool p).length + 1 := by
   have h₁ := fst eSSt encBool
-  refine (((foldNext_inO.comp (h₁.fst'.prod (snd eSSt encBool))).prod h₁.snd').of_enc_eq
-    (g := foldNextS) fun _ => rfl).mono 20 (fun p => ?_) fun p => ?_
+  have hst := eSSt_state_inO.comp_linear h₁
+  have hbud := eSSt_budget_inO.comp_linear h₁
+  have hout := eSSt_output_inO.comp_linear h₁
+  refine ((eSSt_mk_inO (foldNext_inO.comp (hst.prod (snd eSSt encBool))) hbud hout).of_enc_eq
+    (g := foldNextS) fun _ => rfl).mono 25 (fun p => ?_) fun p => ?_
   all_goals
-    have : (encProd eSt encBool (p.1.1, p.2)).length ≤ (encProd eSSt encBool p).length := by
-      enc_len
+    have : (encProd eSt encBool (p.1.state, p.2)).length ≤ (encProd eSSt encBool p).length := by
+      enc_len [eSSt_apply]
+    dsimp only [Function.comp_apply]
     nlinarith
 
 /-- Whether another pass follows. -/
 private lemma foldContS_inO : ComputableInO foldContS eSSt encBool
     (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
-  have h := foldCont_inO.comp (fst eSt (encProd encUnary (encList encUnary)))
-  refine (h.of_enc_eq (g := foldContS) fun s => rfl).mono 2 (fun s => ?_) fun s => ?_
+  have h := foldCont_inO.comp eSSt_state_inO
+  refine (h.of_enc_eq (g := foldContS) fun _ => rfl).mono 2 (fun s => ?_) fun s => ?_
   all_goals
-    have hle : (eSt s.1).length + 1 ≤ (eSSt s).length + 1 := by
-      enc_len [eSSt]
+    have hle : (eSt s.state).length + 1 ≤ (eSSt s).length + 1 :=
+      Nat.add_le_add_right (eSSt_state_length_le s) 1
     have := Nat.pow_le_pow_left hle 3
     have := Nat.le_self_pow (by decide : 3 ≠ 0) ((eSSt s).length + 1)
-    dsimp only [eSSt] at *
     omega
 
 /-- The result: the first two symbols of the output, and whether the machine has halted. -/
 private lemma foldFinishS_inO : ComputableInO foldFinishS eSSt eOut
     (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
-  have h₁ := fst eSt (encProd encUnary (encList encUnary))
-  have h₂ := snd eSt (encProd encUnary (encList encUnary))
   -- bridge for #862: tidy client of the plain `state_inO`
-  have hst := state_inO.comp_linear h₁.fst'.snd'
+  have hst := state_inO.comp_linear eSSt_state_inO.fst'.snd'
   have hnone := (by degree : ComputableInDegree (fun o : Option ℕ => !o.isSome)
     eSym encBool 1 0).inO_one.comp_linear hst
-  refine ((h₂.snd'.prod hnone).of_enc_eq (g := foldFinishS) fun s => ?_).mono 2 (fun s => ?_)
-    fun s => ?_
+  refine ((eSSt_output_inO.prod hnone).of_enc_eq (g := foldFinishS) fun s => ?_).mono 2
+    (fun s => ?_) fun s => ?_
   · simp only [foldFinishS, Function.comp_apply]
-    cases s.1.1.2.state <;> rfl
+    cases s.state.cfg.state <;> rfl
   all_goals
     have := Nat.le_self_pow (by decide : 3 ≠ 0) ((eSSt s).length + 1)
-    dsimp only [eSSt] at *
     omega
 
 lemma length_eSSt (s : SSt) : (eSSt s).length =
-    2 * (eSt s.1).length + 1 + (2 * s.2.1 + 1 + (encList encUnary s.2.2).length) := by
-  rw [length_encProd (enc₁ := eSt) (enc₂ := encProd encUnary (encList encUnary)),
+    2 * (eSt s.state).length + 1 + (2 * s.budget + 1 + (encList encUnary s.output).length) := by
+  rw [eSSt_apply, length_encProd (enc₁ := eSt) (enc₂ := encProd encUnary (encList encUnary)),
     length_encProd (enc₁ := encUnary) (enc₂ := encList encUnary), encUnary_apply,
     List.length_replicate]
 
 /-- The budget test: whether the configuration the step reaches is encoded within the budget. -/
 lemma budgetTest_inO : ComputableInO
-    (fun s : SSt => decide ((eCfg (stepAt s.1).1).length ≤ s.2.1))
+    (fun s : SSt => decide ((eCfg (stepAt s.state).1).length ≤ s.budget))
     eSSt encBool (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
-  have h₁ := fst eSt (encProd encUnary (encList encUnary))
-  have hbud := (snd eSt (encProd encUnary (encList encUnary))).fst'
-  have hword := (stepAt_inO.comp h₁).fst'.of_enc_eq (encOut := encBits)
-    (g := fun s : SSt => eCfg (stepAt s.1).1) fun _ => rfl
+  have hword := (stepAt_inO.comp eSSt_state_inO).fst'.of_enc_eq (encOut := encBits)
+    (g := fun s : SSt => eCfg (stepAt s.state).1) fun _ => rfl
   obtain ⟨cS, hcS⟩ := stepAt_inO.length_le
   refine ((ComputableInO.unaryLe.comp ((ComputableInO.lengthUnary.comp
-    hword).prod hbud)).of_enc_eq fun s => rfl).mono (3 * (4 * cS + 5) ^ 2 + 3) (fun s => ?_)
-    fun s => ?_
+    hword).prod eSSt_budget_inO)).of_enc_eq fun _ => rfl).mono (3 * (4 * cS + 5) ^ 2 + 3)
+    (fun s => ?_) fun s => ?_
   all_goals
     dsimp only [Function.comp_apply, encBits_apply]
     have e₁ := length_eSSt s
     have e₃ := length_encProd (enc₁ := encUnary) (enc₂ := encUnary)
-      ((eCfg (stepAt s.1).1).length, s.2.1)
-    have h₄ := hcS s.1
+      ((eCfg (stepAt s.state).1).length, s.budget)
+    have h₄ := hcS s.state
     rw [length_encProd (enc₁ := eCfg) (enc₂ := eSym)] at h₄
     simp only [encUnary_apply, List.length_replicate] at e₃
     rw [e₃]
-    dsimp only [eSSt] at e₁ ⊢
-    generalize ((encProd eSt (encProd encUnary (encList encUnary))) s).length = L at *
-    generalize (eCfg (stepAt s.1).1).length = w at *
-    generalize (eSt s.1).length = A at *
+    generalize (eSSt s).length = L at *
+    generalize (eCfg (stepAt s.state).1).length = w at *
+    generalize (eSt s.state).length = A at *
     have h₅ : cS * (A + 1 + 1) ≤ cS * (2 * (L + 1)) := Nat.mul_le_mul_left _ (by omega)
-    have hw : 2 * w + 1 + s.2.1 + 1 ≤ (4 * cS + 5) * (L + 1) := by nlinarith
+    have hw : 2 * w + 1 + s.budget + 1 ≤ (4 * cS + 5) * (L + 1) := by nlinarith
     have hX : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
     have hA : (A + 1) ^ 3 ≤ (L + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
     have hQ : (4 * cS + 5) * (L + 1) ≤ (4 * cS + 5) ^ 2 * (L + 1) ^ 3 :=
       Nat.mul_le_mul (Nat.le_self_pow (by norm_num) _) hX
-    have hS : (2 * w + 1 + s.2.1 + 1) ^ 2 ≤ (4 * cS + 5) ^ 2 * (L + 1) ^ 3 :=
-      calc (2 * w + 1 + s.2.1 + 1) ^ 2 ≤ ((4 * cS + 5) * (L + 1)) ^ 2 := Nat.pow_le_pow_left hw 2
+    have hS : (2 * w + 1 + s.budget + 1) ^ 2 ≤ (4 * cS + 5) ^ 2 * (L + 1) ^ 3 :=
+      calc (2 * w + 1 + s.budget + 1) ^ 2 ≤ ((4 * cS + 5) * (L + 1)) ^ 2 :=
+            Nat.pow_le_pow_left hw 2
         _ = (4 * cS + 5) ^ 2 * (L + 1) ^ 2 := mul_pow ..
         _ ≤ (4 * cS + 5) ^ 2 * (L + 1) ^ 3 :=
           Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (by omega))
@@ -429,42 +461,44 @@ lemma budgetTest_inO : ComputableInO
 length of the configuration it reaches, and either branch. -/
 private lemma foldEndS_inO : ComputableInO foldEndS eSSt eSSt
     (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
-  have h₁ := fst eSt (encProd encUnary (encList encUnary))
-  have h₂ := snd eSt (encProd encUnary (encList encUnary))
   -- the step taken
-  have hkeep := keepTwo_deg.inO_one.comp_linear (h₂.snd'.prod (stepAt_inO.comp h₁).snd')
+  have hkeep := keepTwo_deg.inO_one.comp_linear
+    (eSSt_output_inO.prod (stepAt_inO.comp eSSt_state_inO).snd')
   have htaken : ComputableInO (fun s : SSt =>
-      (foldEnd s.1, s.2.1, (s.2.2 ++ (stepAt s.1).2.toList).take 2)) eSSt eSSt
-      (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
-    refine ((foldEnd_inO.comp h₁).prod (h₂.fst'.prod hkeep)).mono 8 (fun s => ?_) fun s => ?_
+      SSt.mk (foldEnd s.state) s.budget ((s.output ++ (stepAt s.state).2.toList).take 2))
+      eSSt eSSt (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
+    refine (eSSt_mk_inO (foldEnd_inO.comp eSSt_state_inO) eSSt_budget_inO hkeep).mono 8
+      (fun s => ?_) fun s => ?_
     all_goals
       have e₁ := length_eSSt s
-      dsimp only [eSSt] at e₁ ⊢
-      generalize ((encProd eSt (encProd encUnary (encList encUnary))) s).length = L at *
-      generalize (eSt s.1).length = A at *
+      generalize (eSSt s).length = L at *
+      generalize (eSt s.state).length = A at *
       have hX : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
       have hA : (A + 1) ^ 3 ≤ (L + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
       omega
   -- the configuration stays
-  have hpos := (h₁.fst'.snd'.of_enc_eq (encOut := eCfgFields)
-    (g := fun s : SSt => (s.1.1.2.state, s.1.1.2.inputPos, s.1.1.2.workTapes))
+  have hpos := (eSSt_state_inO.fst'.snd'.of_enc_eq (encOut := eCfgFields)
+    (g := fun s : SSt => (s.state.cfg.state, s.state.cfg.inputPos, s.state.cfg.workTapes))
     fun _ => rfl).snd'.fst'
   have hstay : ComputableInO (fun s : SSt =>
-      (((s.1.1.1, s.1.1.2), (s.1.2.1 - 1, s.1.1.2.inputPos, 0)), s.2)) eSSt eSSt
-      (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
-    refine ((h₁.fst'.prod ((ComputableInO.natPred.comp h₁.snd'.fst').prod
-      (hpos.prod (const (encMid := encUnary) 0)))).prod h₂).mono 8 (fun s => ?_) fun s => ?_
+      SSt.mk ((s.state.desc, s.state.cfg), (s.state.stepsLeft - 1, s.state.cfg.inputPos, 0))
+        s.budget s.output)
+      eSSt eSSt (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
+    have hst := eSSt_state_inO.fst'.prod ((ComputableInO.natPred.comp eSSt_state_inO.snd'.fst').prod
+      (hpos.prod (const (encMid := encUnary) 0)))
+    refine (eSSt_mk_inO hst eSSt_budget_inO eSSt_output_inO).mono 10 (fun s => ?_) fun s => ?_
     all_goals
       have e₁ := length_eSSt s
       have e₃ := length_encProd (enc₁ := encProd eDesc eCfg)
-        (enc₂ := encProd encNat (encProd encNat encUnary)) s.1
-      have e₄ := length_encProd (enc₁ := encNat) (enc₂ := encProd encNat encUnary) s.1.2
-      dsimp only [eSSt] at e₁ ⊢
-      generalize ((encProd eSt (encProd encUnary (encList encUnary))) s).length = L at *
-      have hr : (encNat s.1.2.1).length + 1 ≤ L + 1 := by
-        change (eSt s.1).length = _ at e₃
+        (enc₂ := encProd encNat (encProd encNat encUnary)) s.state
+      have e₄ := length_encProd (enc₁ := encNat) (enc₂ := encProd encNat encUnary) s.state.2
+      generalize (eSSt s).length = L at *
+      have hr : (encNat s.state.stepsLeft).length + 1 ≤ L + 1 := by
+        change (eSt s.state).length = _ at e₃
+        dsimp only [St.stepsLeft]
         omega
       have hsq := Nat.pow_le_pow_left hr 2
+      dsimp only [St.stepsLeft] at hr hsq
       have hX : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
       have hX2 : (L + 1) ^ 2 ≤ (L + 1) ^ 3 := Nat.pow_le_pow_right (by omega) (by omega)
       omega
