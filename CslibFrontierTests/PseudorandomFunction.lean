@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
 import CslibFrontier.Tactic.PPT
@@ -45,6 +46,20 @@ example :
   isOraclePPT_simulate_guardWordOracleQuery
     ((IsOraclePPTOn.query_take () (ComputableInPolyTime.snd encUnary encBits)
       (ComputableInPolyTime.const 1)).isOraclePPT) (by fun_prop) (ComputableInPolyTime.const 0)
+
+-- The ideal comparison also applies at a reply width larger than the security parameter.
+example :
+    let guard := fun _ (word : List Bool) => word.length == 1
+    let A : OracleDistinguisher := fun _ _ => do
+      let first ← ProbOracleComp.query ((), [false])
+      let rejected ← ProbOracleComp.query ((), [])
+      let again ← ProbOracleComp.query ((), [false])
+      return rejected.isEmpty && first.length == 2 && first == again
+    ProbComp.eval (prfIdealGameOn (fun _ _ => true) (fun _ => 2)
+      (fun n aux => ProbOracleComp.simulate
+        (guardWordOracleQuery (guard n) (List.take 2)) (A n aux)) 1) =
+      ProbComp.eval (prfIdealGameOn guard (fun _ => 2) A 1) :=
+  eval_prfIdealGameOn_simulate_guard (fun _ _ => rfl) _
 
 private noncomputable def repeatQuery (n : ℕ) (_ : List Bool) : WordOracleComp Unit Bool := do
   let word ← ProbOracleComp.sample (BitString.sampleList n)

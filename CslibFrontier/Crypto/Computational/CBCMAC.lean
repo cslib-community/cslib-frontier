@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.BitString.PadBlocks
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -1285,16 +1286,6 @@ theorem eval_prfRealGameOn_restrictLengthDistinguisher
           List.take_of_length_le htLen.le]
       · simp [hq]
 
-private theorem lookup_map_take {n : ℕ} (q : List Bool) :
-    ∀ cache : List (List Bool × List Bool),
-      (cache.map fun (k, v) => (k, v.take n)).lookup q = (cache.lookup q).map (List.take n)
-  | [] => rfl
-  | (k, v) :: rest => by
-    simp only [List.map_cons, List.lookup_cons]
-    cases q == k
-    · exact lookup_map_take q rest
-    · rfl
-
 /-- Evaluating `prfIdealGameOn` through `restrictLengthDistinguisher inLen` agrees with
 `prfIdealGame inLen`. -/
 theorem eval_prfIdealGameOn_restrictLengthDistinguisher
@@ -1304,45 +1295,12 @@ theorem eval_prfIdealGameOn_restrictLengthDistinguisher
     ProbComp.eval (prfIdealGameOn valid id (restrictLengthDistinguisher inLen adversary) n) =
       ProbComp.eval (prfIdealGame inLen id adversary n) := by
   rw [← eval_prfIdealGameOn_length_eq]
-  simp only [prfIdealGameOn, id_eq, ProbComp.eval_map, restrictLengthDistinguisher_eq_simulate,
-    ProbOracleComp.eval_run_interpret]
-  rw [ProbOracleComp.interpret_simulate, ← ProbOracleComp.runWith_eq_run_interpret,
-    ← ProbOracleComp.runWith_eq_run_interpret]
-  let rep : List (List Bool × List Bool) → List (List Bool × List Bool) :=
-    List.map fun (k, v) => (k, v.take n)
-  have hsim := ProbOracleComp.runWith_map_state
-    (oracle := fun req =>
-      OracleComp.interpret
-        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-          (fun r state => (cachedRandomFunctionOracle (valid n) n r.2 state).eval))
-        (restrictLengthQuery inLen n req))
-    (oracle' := fun req s =>
-      (cachedRandomFunctionOracle (fun q => q.length == inLen n) n req.2 s).eval)
-    (represent := rep)
-    (step := fun req cache => by
-      change (StateT.run (OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-            (fun r state => (cachedRandomFunctionOracle (valid n) n r.2 state).eval))
-          (restrictLengthQuery inLen n req)) cache).map _ = _
-      rw [← ProbOracleComp.runWith_eq_run_interpret]
-      unfold restrictLengthQuery guardWordOracleQuery cachedRandomFunctionOracle cachedSamplerOracle
-      by_cases hq : req.2.length = inLen n
-      · have hv : valid n req.2 = true := hsub req.2 hq
-        simp only [hq, beq_self_eq_true, ↓reduceIte, hv, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_query, ProbComp.eval_memoize,
-          BitString.eval_sampleList, PMF.map_comp]
-        rw [memoize, memoize, lookup_map_take]
-        cases cache.lookup req.2 with
-        | some v => simp [rep, PMF.pure_map]
-        | none =>
-          simp only [← PMF.bind_pure_comp, pmf_norm]
-          refine PMF.bind_congr_on_support _ _ _ fun v hvMem => ?_
-          have hvLen : v.length = n := BitString.length_of_mem_support_uniformList hvMem
-          simp [rep, List.take_of_length_le hvLen.le]
-      · simp [hq, ProbOracleComp.runWith_pure, ProbComp.eval_pure])
-    (adversary n []) []
-  have hfst := congrArg (PMF.map Prod.fst) hsim
-  simpa only [PMF.map_comp, Function.comp_def, rep, List.map_nil] using hfst
+  unfold restrictLengthDistinguisher
+  simpa only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret, restrictLengthQuery,
+    id_eq] using
+    eval_prfIdealGameOn_simulate_guard (valid := valid) (outLen := id)
+      (guard := fun m word => word.length == inLen m) (n := n)
+      (fun word h => hsub word (beq_iff_eq.mp h)) adversary
 
 /-- **Fixed-block-count CBC-MAC is a pseudorandom function** ([BonehShoup2023], Section 6.4.1,
 Theorem 6.3, printed pp. 226–229, specialized to fixed positive block count `ℓ n`): for any
