@@ -1023,7 +1023,7 @@ theorem memoryCost_gmPopSlabProg_le (U V w n_max h_space : ℕ) (d : ℕ × ℕ)
   simp only [gmPopSlabProg, gmPopSlabGenProg, gmUnlinkTopSlabGenProg_mk, gmCompactSlabGenProg_mk]
   rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_gmUnlinkTopSlabProg]
   exact (Nat.add_le_add_left (memoryCost_gmCompactSlabProg_le _ _ _ _ _ _ _) _).trans (by decide)
-attribute [local wram_arith] gmSlabMetaBase gmTailOwnerBase gmTailPtrBase gmSlabDirBase
+
 /-- Pure slab-compaction bounds after unlinking bucket `b`'s top slab from a `SlabBijection`. -/
 theorem gmUnlinkTopSlab_compactBounds {n_max b : ℕ} {gm : ℕ → ℕ}
     (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max)

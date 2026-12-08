@@ -3149,10 +3149,8 @@ private theorem addPow_spec (prev : List ℕ) (bufBase pow2 : ℕ) (r d2 : ℕ) 
   have haddr_lt : bufBase + k < u.frontier := by
     have : 2 ^ r ≤ 2 ^ d2 := Nat.pow_le_pow_right (by decide) hr.le
     omega
-  refine ⟨⟨hfit_buf.of_le (by
-      dsimp only
-      have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hr.le; omega),
-    hfit_buf.of_le (by dsimp only; omega),
+  refine ⟨⟨by dsimp only; fits [Nat.pow_le_pow_right (by decide : 1 ≤ 2) hr.le],
+    by dsimp only; fits,
     by fits [Nat.pow_le_pow_right (by decide : 1 ≤ 2) hr.le]⟩, ?_⟩
   have hfit_wr : Fits w (u.mem (bufBase + k) + pow2) := by fits
   unfold addPowStep
@@ -3753,9 +3751,8 @@ private theorem pmScatter_ternYates_spec (I : PartialMatchInstance) (d1 dataBase
       exact clear_of_owns (by wram_omega))
     (fun i hi k hk => by
       have hlt : dataBase + i * d + k < baseG := by
-        have : (i + 1) * d ≤ I.db.length * d := Nat.mul_le_mul_right d hi
         rw [hbaseG, Nat.add_mul]
-        nlinarith
+        stride_omega
       rw [hs₅_mem]
       exact (clear_of_not_owns (by wram_omega)).trans (hmem_db i hi k hk))
     ⟨hfit_3, hfit_G, hfit_n⟩

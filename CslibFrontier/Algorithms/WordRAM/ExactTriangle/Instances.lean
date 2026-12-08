@@ -484,9 +484,7 @@ private theorem exec_loop {w : ℕ} (x : Data 64) (L R : ℕ → ℕ)
     rcases eq_or_ne j (v produced) with rfl | hji
     · exact ⟨hzrecord, hzL, hzR⟩
     · obtain ⟨hjrecord, hjL, hjR⟩ := hywritten j (by omega)
-      have hprev : j * x.regs stride + x.regs stride ≤ v produced * x.regs stride := by
-        simpa only [Nat.succ_mul] using
-          Nat.mul_le_mul_right (x.regs stride) (show j + 1 ≤ v produced by omega)
+      have hprev : j * x.regs stride + x.regs stride ≤ v produced * x.regs stride := by stride_omega
       have hrealize {base len : ℕ} {f : Fin len → ℕ}
           (h : (Block.mk base len).Realizes (x.havoc visit v m).mem f)
           (hle : base + len ≤ x.regs output + v produced * x.regs stride) :

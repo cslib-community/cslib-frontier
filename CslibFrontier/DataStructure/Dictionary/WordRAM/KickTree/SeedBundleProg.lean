@@ -434,10 +434,7 @@ private theorem resampleLoopSegment_law {c U w n_max base k : ℕ}
     simp [PMF.uniformOfFintype_apply]
   | j + 1, hj => by
     have h1 := resampleLoopSegment_law hw hU hfit hx h0 h12 h13 h14 j (Nat.le_of_succ_le hj)
-    have hfit_idx : Fits w (seedBase c w n_max base j + seedSpace c w n_max) := by
-      unfold seedBase
-      fits [Nat.add_mul j 1 (seedSpace c w n_max),
-        Nat.mul_le_mul_right (seedSpace c w n_max) hj]
+    have hfit_idx : Fits w (seedBase c w n_max base j + seedSpace c w n_max) := by stride_omega
     have hsp_pos : 0 < seedSpace c w n_max := BitPackedDoubleTabulation.space_pos _ _ _ _ _
     have hseq := LoopSegmentLaw.trans h1 (Q := LoopInv base c U w n_max k (j + 1) x)
       (T₂ := resampleLoopStepSteps c w n_max) (R₂ := seedSpace c w n_max)
