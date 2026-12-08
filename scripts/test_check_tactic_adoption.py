@@ -2998,6 +2998,13 @@ class RuleTests(unittest.TestCase):
         res_late = cta.scan_file("CslibFrontier/Algorithms/WordRAM/A.lean", two_calls, [(11, 11)])
         self.assertEqual([(f.rule, f.line) for f in res_late], [("fits-bypass", 11)])
 
+        # Shared strict tactic-call matcher distinguishes bare `[` between `space` and `fits`.
+        self.assertIsNotNone(cta._SP_TACTIC_CALL_RE.search("  [space; rfl]"))
+        self.assertIsNone(cta._FITS_TACTIC_CALL_RE.search("  [fits; rfl]"))
+        self.assertIsNone(cta._FITS_TACTIC_CALL_RE.search("  simp only [fits]"))
+        self.assertIsNotNone(cta._FITS_TACTIC_CALL_RE.search("  by fits"))
+        self.assertIsNotNone(cta._FITS_TACTIC_CALL_RE.search("  fits [h]"))
+
     def test_stride_omega_bypass(self) -> None:
         # Pattern A1: Nat.mul_le_mul* + Nat.succ_mul within 4 lines in same branch.
         p_succ = (
@@ -3091,6 +3098,7 @@ class RuleTests(unittest.TestCase):
             "  have h1 := Nat.mul_le_mul_right s (by omega)\n  exact h1\n",
             "  have h1 := Nat.mul_le_mul_right s\n    (by omega)\n  exact h1\n",
             "  have h1 := Nat.mul_le_mul_right s h\n  have h2 : x < y := by omega\n  exact h1\n",
+            "  have h1 := Nat.mul_le_mul_right s h\n  suffices h2 : x < y by simp; omega\n  exact h1\n",
             "  have h1 := foo (Nat.mul_le_mul_right s h) (by simp; omega)\n  exact h1\n",
         ):
             neg_inline_om = "theorem t : True := by\n" + neg_om_body
@@ -3099,6 +3107,15 @@ class RuleTests(unittest.TestCase):
                 [],
                 neg_om_body.strip(),
             )
+        nested_stride_om = HEADER + (
+            "theorem t (h : a ≤ b) : n ≤ n + 2 := by\n"           # line 8
+            "  have hm := Nat.mul_le_mul_right s h\n"             # line 9
+            "  have unrelated : n ≤ n + 2 := by omega\n"          # line 10
+            "  exact unrelated\n"                                 # line 11
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Algorithms/WordRAM/A.lean", nested_stride_om, [(10, 10)]), []
+        )
         neg_sibling = (
             "theorem t : True ∧ True := by\n"
             "  constructor\n"
@@ -3410,6 +3427,20 @@ class RuleTests(unittest.TestCase):
             rules("CslibFrontier/DataStructure/A.lean", full_vp, [(8, 8)]),
             [],
         )
+        # Nested `have ... := by simp only [...]` must not pair with an unrelated outer `omega`.
+        nested_pc_scope = HEADER + (
+            "theorem nestedProgCostScopeProbe (n : ℕ) : n < n + 2 := by\n"               # line 8
+            "  have h : Realization.memoryCost (pure () >>= fun _ => pure ()) s = 0 := "
+            "by simp only [Realization.memoryCost_bind, Realization.memoryCost_pure, "
+            "Nat.zero_add]\n"                                                            # line 9
+            "  omega\n"                                                                  # line 10
+        )
+        self.assertEqual(
+            rules("CslibFrontier/DataStructure/A.lean", nested_pc_scope), []
+        )
+        self.assertEqual(
+            rules("CslibFrontier/DataStructure/A.lean", nested_pc_scope, [(10, 10)]), []
+        )
 
     def test_circuit_bound_bypass(self) -> None:
         # Positive 1: >= 2 circuit depth/size bound lemmas (with >= 1 qualified).
@@ -3551,6 +3582,15 @@ class RuleTests(unittest.TestCase):
             rules("CslibFrontier/Area/A.lean", full_fi, [(10, 10)]), ["fin-index-bypass"]
         )
         self.assertEqual(rules("CslibFrontier/Area/A.lean", full_fi, [(8, 8)]), [])
+        # Nested `have ... := by simp only [...]` must not pair with an unrelated outer `omega`.
+        nested_fin_scope = HEADER + (
+            "theorem nestedFinScopeProbe (n : ℕ) (i : Fin 1) : n < n + 2 := by\n"        # line 8
+            "  have h : ((i.castLE (show 1 ≤ 2 from by decide)).succ : Fin 3).val = "
+            "i.val + 1 := by simp only [Fin.val_castLE, Fin.val_succ]\n"                 # line 9
+            "  omega\n"                                                                  # line 10
+        )
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", nested_fin_scope), [])
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", nested_fin_scope, [(10, 10)]), [])
 
     def test_comments_and_strings_are_masked(self) -> None:
         code = (

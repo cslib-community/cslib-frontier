@@ -249,11 +249,20 @@ _POLYTIME_IMPORT_RE = re.compile(
     r"CslibFrontier\.Tactic\.(?:PolyTime|PPT|RealizePPT)\b",
     re.M,
 )
-_TACTIC_CALL_PREFIX = (
-    r"(?:(?:^[ \t]*(?:·[ \t]*)*"
-    r"|^[ \t]*(?:·[ \t]*)*(?:\||case\b|next\b)[^\n]*=>[ \t]*"
-    r"|(?<![A-Za-z0-9_'.])by[ \t]+|;[ \t]*|<;>[ \t]*|\{[ \t]*|\[[ \t]*"
-    r"|(?<![A-Za-z0-9_'.])first(?:\s*\|[^\n|]*)*\s*\|[ \t]*))"
+def _tactic_call_prefix(*, allow_bracket: bool = True) -> str:
+    bracket = r"|\[[ \t]*" if allow_bracket else ""
+    return (
+        r"(?:(?:^[ \t]*(?:·[ \t]*)*"
+        r"|^[ \t]*(?:·[ \t]*)*(?:\||case\b|next\b)[^\n]*=>[ \t]*"
+        rf"|(?<![A-Za-z0-9_'.])by[ \t]+|;[ \t]*|<;>[ \t]*|\{{[ \t]*{bracket}"
+        r"|(?<![A-Za-z0-9_'.])first(?:\s*\|[^\n|]*)*\s*\|[ \t]*))"
+        r"(?:(?:try|all_goals|any_goals|repeat|focus)[ \t]+)*"
+    )
+
+
+_TACTIC_CALL_PREFIX = _tactic_call_prefix(allow_bracket=True)
+_EXPLICIT_TACTIC_PREFIX = (
+    r"(?:(?<![A-Za-z0-9_'.])by[ \t]+|;[ \t]*|<;>[ \t]*)"
     r"(?:(?:try|all_goals|any_goals|repeat|focus)[ \t]+)*"
 )
 
@@ -261,6 +270,15 @@ _TACTIC_CALL_PREFIX = (
 def _tactic_call_re(names_pattern: str) -> re.Pattern[str]:
     return re.compile(
         rf"{_TACTIC_CALL_PREFIX}(?:{names_pattern})(?![A-Za-z0-9_']|[ \t]*(?::|=>))",
+        re.M,
+    )
+
+
+def _strict_tactic_call_re(name: str, *, allow_bracket: bool = True) -> re.Pattern[str]:
+    prefix = _TACTIC_CALL_PREFIX if allow_bracket else _tactic_call_prefix(allow_bracket=False)
+    return re.compile(
+        rf"(?:{prefix}(?:{name})(?=[ \t]*(?:$|;|<;>|\[|\)|\}}))"
+        rf"|{_EXPLICIT_TACTIC_PREFIX}(?:{name})(?=[ \t]*(?:,|⟩)))",
         re.M,
     )
 
@@ -798,15 +816,7 @@ _SP_IMPORT_RE = re.compile(
     re.M,
 )
 _LS_TACTIC_CALL_RE = _tactic_call_re(r"logspace")
-_SP_EXPLICIT_TACTIC_PREFIX = (
-    r"(?:(?<![A-Za-z0-9_'.])by[ \t]+|;[ \t]*|<;>[ \t]*)"
-    r"(?:(?:try|all_goals|any_goals|repeat|focus)[ \t]+)*"
-)
-_SP_TACTIC_CALL_RE = re.compile(
-    rf"(?:{_TACTIC_CALL_PREFIX}space(?=[ \t]*(?:$|;|<;>|\[|\)|\}}))"
-    rf"|{_SP_EXPLICIT_TACTIC_PREFIX}space(?=[ \t]*(?:,|⟩)))",
-    re.M,
-)
+_SP_TACTIC_CALL_RE = _strict_tactic_call_re(r"space", allow_bracket=True)
 _LS_CALL_RE = re.compile(
     r"\bComputableInLogSpace\.(?:comp|pair|prod|fst|snd|id|const|ite|ite_decide|ite_subtype|"
     r"bool_and|bool_not|bool_or|equal|bitsLength|bitsAppend|listLength|listHeadD|unaryToBinary|"
@@ -820,18 +830,8 @@ _SP_CALL_RE = re.compile(
 )
 
 # Rule 22: fits-bypass
-_FITS_TACTIC_PREFIX = (
-    r"(?:(?:^[ \t]*(?:·[ \t]*)*"
-    r"|^[ \t]*(?:·[ \t]*)*(?:\||case\b|next\b)[^\n]*=>[ \t]*"
-    r"|(?<![A-Za-z0-9_'.])by[ \t]+|;[ \t]*|<;>[ \t]*|\{[ \t]*"
-    r"|(?<![A-Za-z0-9_'.])first(?:\s*\|[^\n|]*)*\s*\|[ \t]*))"
-    r"(?:(?:try|all_goals|any_goals|repeat|focus)[ \t]+)*"
-)
-_FITS_TACTIC_CALL_RE = re.compile(
-    rf"(?:{_FITS_TACTIC_PREFIX}fits(?=[ \t]*(?:$|;|<;>|\[|\)|\}}))"
-    rf"|{_SP_EXPLICIT_TACTIC_PREFIX}fits(?=[ \t]*(?:,|⟩)))",
-    re.M,
-)
+# Exclude bare `[` before `fits` so lemma/hypothesis names like `simp only [fits]` do not match.
+_FITS_TACTIC_CALL_RE = _strict_tactic_call_re(r"fits", allow_bracket=False)
 _FITS_OF_LE_RE = re.compile(
     r"(?:\bFits\.of_le\b|\b(?:hfit\w*|h\w*[Ff]it\w*|hwb\w*|hw\w*)\.of_le\b)"
 )
@@ -996,7 +996,7 @@ def _fits_of_le_arg_span(text: str, start: int) -> str:
 
 
 def _is_closing_omega_line(line: str) -> bool:
-    """Return True if `line` is a standalone `omega` or non-`have` tactic ending with `; omega`."""
+    """Return True if `line` is a standalone `omega` or top-level tactic ending with `; omega`."""
     if _STANDALONE_OMEGA_RE.match(line):
         return True
     if _STRIDE_HAVE_RE.search(line):
@@ -1004,8 +1004,12 @@ def _is_closing_omega_line(line: str) -> bool:
     m = _STRIDE_CLOSING_SEMI_OMEGA_RE.search(line)
     if m is None:
         return False
+    prefix = line[:m.start()]
+    depths = _bracket_depths(prefix)
+    if any(depths[bm.start()] == 0 for bm in _BY_TOKEN_RE.finditer(prefix)):
+        return False
     depth = 0
-    for ch in line[:m.start()]:
+    for ch in prefix:
         if ch in "([⟨{":
             depth += 1
         elif ch in ")]⟩}":
@@ -4520,6 +4524,7 @@ def scan_file(
                                 ):
                                     pc_span_end = e_ln
                                 elif len(all_pc) >= 2:
+                                    before_match = syntax[starts[s_ln - 1]:body_abs + sm.start()]
                                     om_ln = _immediately_followed_by_omega(
                                         body_lines,
                                         body_first_line,
@@ -4527,6 +4532,7 @@ def scan_file(
                                         e_ln,
                                         after_line,
                                         allow_at=False,
+                                        before_match=before_match,
                                     )
                                     if om_ln is not None and _span_in_ranges(
                                         s_ln, om_ln, changed_ranges
@@ -4662,6 +4668,7 @@ def scan_file(
                                 after = tb_body[close_idx + 1:]
                                 nl_pos = after.find("\n")
                                 after_line = after if nl_pos < 0 else after[:nl_pos]
+                                before_match = syntax[starts[s_ln - 1]:body_abs + sm.start()]
                                 om_ln = _immediately_followed_by_omega(
                                     body_lines,
                                     body_first_line,
@@ -4669,6 +4676,7 @@ def scan_file(
                                     e_ln,
                                     after_line,
                                     allow_at=True,
+                                    before_match=before_match,
                                 )
                                 if om_ln is not None and _span_in_ranges(
                                     s_ln, om_ln, changed_ranges
