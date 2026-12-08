@@ -63,6 +63,62 @@ theorem coefficientCutoff_polyTime (C : Controlled P enc a) :
   ComputableInPolyTime.binary_max' C.cutoff_computable
     (ComputableInPolyTime.binary_add' C.degree_computable (.const 1))
 
+private theorem coefficientAccess_residue_eq (C : Controlled P enc a)
+    (e : (w : α) → Fin (n w) →₀ ℕ) (β : α → List ℕ)
+    (hβ : ∀ w (i : Fin (n w)), (β w)[i.val]?.getD 0 = e w i)
+    (w : α) (p : ℕ) (hp : p.Prime ∧ C.coefficientCutoff w < p) :
+    (if C.degreeBound w < ((β w).take (n w)).sum then 0 else
+      multivariateCoefficientResidue p (n w) (β w)
+        (fun coordinates => C.evaluate (w, p, coordinates))) =
+      ((P w).coeff (e w) % (p : ℤ)).toNat := by
+  let : Fact p.Prime := ⟨hp.1⟩
+  have hcut := hp.2
+  change max (C.cutoff w) (C.degreeBound w + 1) < p at hcut
+  have hold : C.cutoff w < p := by omega
+  have sum_take (m : ℕ) (l : List ℕ) :
+      (l.take m).sum = ∑ i : Fin m, l[i.val]?.getD 0 := by
+    induction m generalizing l with
+    | zero => simp
+    | succ m ih =>
+      cases l with
+      | nil => simp
+      | cons x l =>
+        simpa [Fin.sum_univ_succ] using congrArg (x + ·) (ih l)
+  have hindex : (e w).sum (fun _ k => k) = ((β w).take (n w)).sum := by
+    rw [Finsupp.sum_fintype _ _ (fun _ => rfl), sum_take]
+    exact Finset.sum_congr rfl fun i _ => (hβ w i).symm
+  by_cases hhigh : C.degreeBound w < ((β w).take (n w)).sum
+  · have hz : (P w).coeff (e w) = 0 := by
+      apply MvPolynomial.coeff_eq_zero_of_totalDegree_lt
+      change (P w).totalDegree < (e w).sum (fun _ k => k)
+      rw [hindex]
+      exact (C.degree_le w).trans_lt hhigh
+    simp only [hhigh, ↓reduceIte, hz, Int.zero_emod, Int.toNat_zero]
+  rw [ite_eq_right hhigh]
+  let Q := (P w).map (Int.castRingHom (ZMod p))
+  have hmap : Q.totalDegree ≤ (P w).totalDegree :=
+    Finset.sup_mono (MvPolynomial.support_map_subset _ _)
+  have hQ : Q.totalDegree < p - 1 := by
+    have := C.degree_le w
+    omega
+  have he (i : Fin (n w)) : e w i < p - 1 := by
+    have hi : e w i ≤ (e w).sum (fun _ k => k) :=
+      Finsupp.single_eval_le_sum (e w) (g := id) rfl (fun _ => Nat.zero_le _) i
+    rw [hindex] at hi
+    omega
+  have hvalue (r : ℕ) (_hr : r < p ^ n w) :
+      (C.evaluate (w, p, gridPoint p (n w) r) : ZMod p) =
+        MvPolynomial.eval
+          (fun i : Fin (n w) => (((gridPoint p (n w) r)[i.val]?.getD 0 : ℕ) : ZMod p)) Q := by
+    rw [C.evaluate_eq w p _ hp.1 hold]
+    simp only [evaluation, ZMod.natCast_zmod_val, Q, MvPolynomial.eval_map]
+  have hres := multivariateCoefficientResidue_eq_val Q (e w) (β w)
+    (fun z => C.evaluate (w, p, z)) hQ he (hβ w) hvalue
+  rw [hres]
+  simp only [Q, MvPolynomial.coeff_map, Int.coe_castRingHom]
+  simpa only [Int.toNat_natCast] using
+    congrArg Int.toNat (ZMod.val_intCast (n := p) ((P w).coeff (e w)))
+
 /-- The coefficient is a mathematical integer; its actual realizing function
 uses only the controlled evaluator and short grid addresses. -/
 @[expose] noncomputable def coefficientAccess (C : Controlled P enc a)
@@ -77,55 +133,7 @@ uses only the controlled evaluator and short grid addresses. -/
       multivariateCoefficientResidue modulus (n w) (β w)
         (fun coordinates => C.evaluate (w, modulus, coordinates))
   magnitude_le w := (MvPolynomial.natAbs_coeff_le_coeffNorm1 _ _).trans (C.mass_le w)
-  residue_eq w p hp := by
-    dsimp only
-    let : Fact p.Prime := ⟨hp.1⟩
-    have hcut := hp.2
-    change max (C.cutoff w) (C.degreeBound w + 1) < p at hcut
-    have hold : C.cutoff w < p := by omega
-    have sum_take (m : ℕ) (l : List ℕ) :
-        (l.take m).sum = ∑ i : Fin m, l[i.val]?.getD 0 := by
-      induction m generalizing l with
-      | zero => simp
-      | succ m ih =>
-        cases l with
-        | nil => simp
-        | cons x l =>
-          simpa [Fin.sum_univ_succ] using congrArg (x + ·) (ih l)
-    have hindex : (e w).sum (fun _ k => k) = ((β w).take (n w)).sum := by
-      rw [Finsupp.sum_fintype _ _ (fun _ => rfl), sum_take]
-      exact Finset.sum_congr rfl fun i _ => (hβ w i).symm
-    by_cases hhigh : C.degreeBound w < ((β w).take (n w)).sum
-    · have hz : (P w).coeff (e w) = 0 := by
-        apply MvPolynomial.coeff_eq_zero_of_totalDegree_lt
-        change (P w).totalDegree < (e w).sum (fun _ k => k)
-        rw [hindex]
-        exact (C.degree_le w).trans_lt hhigh
-      simp only [hhigh, ↓reduceIte, hz, Int.zero_emod, Int.toNat_zero]
-    rw [ite_eq_right hhigh]
-    let Q := (P w).map (Int.castRingHom (ZMod p))
-    have hmap : Q.totalDegree ≤ (P w).totalDegree :=
-      Finset.sup_mono (MvPolynomial.support_map_subset _ _)
-    have hQ : Q.totalDegree < p - 1 := by
-      have := C.degree_le w
-      omega
-    have he (i : Fin (n w)) : e w i < p - 1 := by
-      have hi : e w i ≤ (e w).sum (fun _ k => k) :=
-        Finsupp.single_eval_le_sum (e w) (g := id) rfl (fun _ => Nat.zero_le _) i
-      rw [hindex] at hi
-      omega
-    have hvalue (r : ℕ) (_hr : r < p ^ n w) :
-        (C.evaluate (w, p, gridPoint p (n w) r) : ZMod p) =
-          MvPolynomial.eval
-            (fun i : Fin (n w) => (((gridPoint p (n w) r)[i.val]?.getD 0 : ℕ) : ZMod p)) Q := by
-      rw [C.evaluate_eq w p _ hp.1 hold]
-      simp only [evaluation, ZMod.natCast_zmod_val, Q, MvPolynomial.eval_map]
-    have hres := multivariateCoefficientResidue_eq_val Q (e w) (β w)
-      (fun z => C.evaluate (w, p, z)) hQ he (hβ w) hvalue
-    rw [hres]
-    simp only [Q, MvPolynomial.coeff_map, Int.coe_castRingHom]
-    simpa only [Int.toNat_natCast] using
-      congrArg Int.toNat (ZMod.val_intCast (n := p) ((P w).coeff (e w)))
+  residue_eq w p hp := by exact coefficientAccess_residue_eq C e β hβ w p hp
 
 /-- All indexed coefficient residues use a single oracle at one higher level. -/
 theorem coefficientAccess_mem (C : Controlled P enc a) (E : Decoder enc)

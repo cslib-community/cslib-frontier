@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.WordRAM.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 public import CslibFrontier.Computability.WordRAM.Notation
 public import Mathlib.Data.Nat.GCD.Basic
 
@@ -55,22 +55,21 @@ stays below `max a b`, so no fit hypothesis beyond the arguments is needed. -/
 theorem exec {w : ℕ} (x : Data 4) (ha : Fits w (x.regs a)) (hb : Fits w (x.regs b)) :
     ∃ y, ExecWithin w program x y (5 * x.regs b + 3) ∧
       y.regs a = Nat.gcd (x.regs a) (x.regs b) ∧ y.mem = x.mem := by
-  wram_exec [program]
+  wram_exec * [program]
   let I (y : Data 4) : Prop := y.regs zero = 0 ∧
     Nat.gcd (y.regs a) (y.regs b) = Nat.gcd (x.regs a) (x.regs b) ∧
     Fits w (y.regs a) ∧ Fits w (y.regs b) ∧ y.mem = x.mem
-  refine WP.of_spec (ExecWithin.loop_invariant (T := 3) I (fun y => y.regs b) ?_ ?_) ?_
-  · rintro y ⟨hz, hg, hfa, hfb, hm⟩ hc
-    have hpos : 0 < y.regs b := by simpa only [Cond.holds_lt, hz] using hc
-    wram_exec [body]
+  refine WP.loop_invariant (T := 3) I (fun y => y.regs b)
+    (by dsimp only [I]; wram_simp [ha, hb]) ?_ fun v m ⟨hz, hg, _, _, hm⟩ hc => ?_
+  · rintro v m ⟨hz, hg, hfa, hfb, hm⟩ hc
+    wram_simp [Cond.holds_lt] at hz hg hfa hfb hm hc
+    wram_exec * [body]
     dsimp only [I]
     wram_simp [hz, hfb, hm]
-    refine ⟨⟨?_, by fits⟩, Nat.mod_lt _ hpos⟩
-    rw [← hg, Nat.gcd_comm (y.regs b), ← Nat.gcd_rec, Nat.gcd_comm]
-  · dsimp only [I]; wram_simp [ha, hb]
-  · rintro y ⟨⟨hz, hg, -, -, hm⟩, hc⟩
-    have hb0 : y.regs b = 0 := by simp only [Cond.holds_lt, hz] at hc; omega
-    exact ⟨by wram_simp; omega, by rwa [hb0, Nat.gcd_zero_right] at hg, hm⟩
+    refine ⟨⟨?_, by fits⟩, Nat.mod_lt _ (by omega)⟩
+    rw [← hg, Nat.gcd_comm (v b), ← Nat.gcd_rec, Nat.gcd_comm]
+  · wram_simp [Cond.holds_lt] at hz hg hm hc ⊢
+    exact ⟨by omega, by rwa [show v b = 0 by omega, Nat.gcd_zero_right] at hg, hm⟩
 
 /-- Run Euclid's algorithm on any injectively chosen registers. -/
 theorem exec_rename {r w : ℕ} (f : Fin 4 → Fin r) (hf : f.Injective) (x : Data r)

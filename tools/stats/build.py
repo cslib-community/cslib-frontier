@@ -8,6 +8,7 @@ import csv
 import datetime as dt
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
@@ -23,14 +24,38 @@ def git(repo, *args):
     return subprocess.check_output(["git", "-C", str(repo), *args])
 
 
+def _write_atomic(path: Path, text: str) -> None:
+    """Write `text` to `path` atomically via a same-directory temporary file and `os.replace`."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = Path(fh.name)
+            fh.write(text)
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+
 def daily_snapshots(repo, ref, until):
     """Latest first-parent ancestor at each UTC day end; carry forward quiet days.
 
     Compare timestamps but choose by ancestry order, even with skewed commit clocks.
     """
     commits = [line.split() for line in git(
-        repo, "rev-list", "--first-parent", "--reverse", "--timestamp", ref
+        repo, "rev-list", "--first-parent", "--reverse", "--timestamp", "--end-of-options", ref, "--"
     ).decode().splitlines()]
+    if not commits:
+        return []
     first = min(dt.datetime.fromtimestamp(int(t), dt.timezone.utc).date() for t, _ in commits)
     rows = []
     day = first
@@ -56,7 +81,7 @@ def count_snapshot(repo, sha, tokei, categories):
     # Do not extract tar paths or symlinks; write only regular Lean blobs under a temporary root.
     with tempfile.TemporaryDirectory(prefix="frontier-stats-") as scratch:
         root = Path(scratch)
-        proc = subprocess.Popen(["git", "-C", str(repo), "archive", sha], stdout=subprocess.PIPE)
+        proc = subprocess.Popen(["git", "-C", str(repo), "archive", "--", sha], stdout=subprocess.PIPE)
         try:
             with tarfile.open(fileobj=proc.stdout, mode="r|") as archive:
                 for member in archive:
@@ -111,13 +136,14 @@ def build(repo, ref, until, tokei, config, cache, output):
         else:
             print(f"Counting {date} {sha[:10]}", flush=True)
             counts = count_snapshot(repo, sha, tokei, categories)
-            saved.write_text(json.dumps(counts, sort_keys=True) + "\n")
+            _write_atomic(saved, json.dumps(counts, sort_keys=True) + "\n")
         snapshots.append({"date": date, "commit": sha, "categories": counts})
     output.mkdir(parents=True, exist_ok=True)
     data = {"schema": 1, "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "head": git(repo, "rev-parse", ref).decode().strip(), "tokei": VERSION,
+            "head": git(repo, "rev-parse", "--verify", "--end-of-options", ref).decode().strip(),
+            "tokei": VERSION,
             "categories": categories, "snapshots": snapshots}
-    (output / "data.json").write_text(json.dumps(data, indent=2) + "\n")
+    _write_atomic(output / "data.json", json.dumps(data, indent=2) + "\n")
     with (output / "data.csv").open("w", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(["date", "commit", "category", *METRICS])

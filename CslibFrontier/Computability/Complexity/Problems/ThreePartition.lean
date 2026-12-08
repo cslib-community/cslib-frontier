@@ -12,12 +12,10 @@ public import CslibFrontier.Computability.Complexity.Problems.ThreeDimensionalMa
 public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.OfFn
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -221,44 +219,25 @@ private theorem check_iff (inst : ThreePartitionInstance) (g : List ℕ) :
 private theorem computableInPolyTime_check :
     ComputableInPolyTime check (encProd encThreePartition (encList encUnary)) encBool := by
   let encIn := encProd encThreePartition (encList encUnary)
-  have hnums := encThreePartition_numbers_polyTime (fst encThreePartition (encList encUnary))
-  have hng := encThreePartition_numGroups_polyTime (fst encThreePartition (encList encUnary))
-  have ht := encThreePartition_target_polyTime (fst encThreePartition (encList encUnary))
-  have hg := snd encThreePartition (encList encUnary)
-  have hnlen := (length_list encNat).comp hnums
-  have h4 : ComputableInPolyTime (fun x : ThreePartitionInstance × List ℕ =>
-      x.1.numbers.all fun s => decide (x.1.target < 4 * s) && decide (2 * s < x.1.target))
-      encIn encBool :=
-    allWithInput hnums (bool_and'
-      (binary_lt' (ht.comp (fst encIn encNat)) (binary_mul' (const 4) (snd encIn encNat)))
-      (binary_lt' (binary_mul' (const 2) (snd encIn encNat)) (ht.comp (fst encIn encNat))))
   have h6 : ComputableInPolyTime (fun x : ThreePartitionInstance × List ℕ =>
       x.2.all fun j => decide (j < x.1.numGroups)) encIn encBool :=
-    allWithInput hg
-      (binary_lt' (unary_to_binary.comp (snd encIn encUnary)) (hng.comp (fst encIn encUnary)))
+    allWithInput (snd _ _) (by polytime)
   have h7 : ComputableInPolyTime (fun x : ThreePartitionInstance × List ℕ =>
       (List.range (x.1.numbers.length / 3)).all fun j =>
         decide ((((List.range x.1.numbers.length).filter fun i => x.2.getD i 0 == j).map
-          fun i => x.1.numbers.getD i 0).sum = x.1.target)) encIn encBool := by
-    refine allWithInput (range.comp ((unary_div_const 3).comp hnlen)) ?_
-    let encQ := encProd encIn encUnary
-    have hfilt : ComputableInPolyTime (fun q : (ThreePartitionInstance × List ℕ) × ℕ =>
-        (List.range q.1.1.numbers.length).filter fun i => q.1.2.getD i 0 == q.2)
-        encQ (encList encUnary) :=
-      filterWithInput (range.comp (hnlen.comp (fst encIn encUnary))) (unary_beq
-        (listGetDWithInput ((hg.comp (fst encIn encUnary)).comp (fst encQ encUnary))
-          (snd encQ encUnary) 0) ((snd encIn encUnary).comp (fst encQ encUnary)))
-    have hmapped : ComputableInPolyTime (fun q : (ThreePartitionInstance × List ℕ) × ℕ =>
-        ((List.range q.1.1.numbers.length).filter fun i => q.1.2.getD i 0 == q.2).map
-          fun i => q.1.1.numbers.getD i 0) encQ (encList encNat) :=
-      mapWithInput hfilt (listGetDWithInput
-        ((hnums.comp (fst encIn encUnary)).comp (fst encQ encUnary)) (snd encQ encUnary) 0)
-    exact decide_eq' (binary_sum.comp hmapped) (ht.comp (fst encIn encUnary))
-  exact bool_and' (bool_and' (bool_and' (bool_and' (bool_and' (bool_and'
-    (binary_lt' (const 0) hng) (decide_eq' (unary_to_binary.comp hnlen)
-      (binary_mul' (const 3) hng)))
-    (decide_eq' (binary_sum.comp hnums) (binary_mul' hng ht))) h4)
-    (decide_eq' ((length_list encUnary).comp hg) hnlen)) h6) h7
+          fun i => x.1.numbers.getD i 0).sum = x.1.target)) encIn encBool :=
+    allWithInput (by polytime) (by polytime)
+  have h13 : ComputableInPolyTime (fun x : ThreePartitionInstance × List ℕ =>
+      decide (0 < x.1.numGroups) && decide (x.1.numbers.length = 3 * x.1.numGroups) &&
+        decide (x.1.numbers.sum = x.1.numGroups * x.1.target)) encIn encBool := by
+    polytime
+  have h4 : ComputableInPolyTime (fun x : ThreePartitionInstance × List ℕ =>
+      x.1.numbers.all fun s => decide (x.1.target < 4 * s) && decide (2 * s < x.1.target))
+      encIn encBool := by polytime
+  have h5 : ComputableInPolyTime (fun x : ThreePartitionInstance × List ℕ =>
+      decide (x.2.length = x.1.numbers.length)) encIn encBool :=
+    decide_eq' (by polytime) (by polytime)
+  exact bool_and' (bool_and' (bool_and' (bool_and' h13 h4) h5) h6) h7
 
 private theorem computableInPolyTime_id_unary_to_binary :
     ComputableInPolyTime (fun x : ThreePartitionInstance => x)
@@ -365,45 +344,13 @@ private theorem computableInPolyTime_coordCount {β : Type} {encIn : β ↪ List
 private theorem computableInPolyTime_coreNumbers :
     ComputableInPolyTime (fun inst : ThreeDMInstance =>
       coreNumbers inst.size inst.triples.length inst.triples) encThreeDM (encList encUnary) := by
-  have hq := encThreeDM_size_polyTime (id' (encIn := encThreeDM))
-  have htr := encThreeDM_triples_polyTime (id' (encIn := encThreeDM))
-  have hk := (length_list encThreeDMTriple).comp htr
-  unfold coreNumbers gadgetBase1 gadgetBase2 gadgetBase3
-  refine flatMapWithInput (range.comp hk) ?_
-  have hq' := hq.comp (fst encThreeDM encUnary)
-  have hi := snd encThreeDM encUnary
-  have ht := listGetDWithInput (htr.comp (fst encThreeDM encUnary)) hi ⟨0, 0, 0⟩
-  have hbase := unary_add'
-    (unary_mul' (const 100)
-      (unary_mul' (unary_mul' (const 288) hq') (hk.comp (fst encThreeDM encUnary))))
-    (unary_mul' hi (unary_mul' (const 96) hq'))
-  have h3q1 := unary_sub' (unary_mul' (const 3) hq') (const 1)
-  exact cons'
-    (unary_add' (unary_add' hbase
-      (unary_mul' (unary_sub' h3q1 (encThreeDMTriple_w_polyTime ht)) (const 16))) (const 8))
-    (cons' (unary_add' (unary_add' hbase
-      (unary_mul' (unary_sub' h3q1 (unary_add' hq' (encThreeDMTriple_x_polyTime ht)))
-        (const 16))) (const 7))
-    (cons' (unary_add' (unary_add' hbase (unary_mul'
-      (unary_sub' h3q1 (unary_add' (unary_mul' (const 2) hq') (encThreeDMTriple_y_polyTime ht)))
-      (const 16))) (const 8)) (const [])))
+  polytime [coreNumbers, gadgetBase1, gadgetBase2, gadgetBase3]
 
 @[local fun_prop]
 private theorem computableInPolyTime_linkNumbers :
     ComputableInPolyTime (fun inst : ThreeDMInstance =>
       linkNumbers inst.size inst.triples.length) encThreeDM (encList encUnary) := by
-  have hq := encThreeDM_size_polyTime (id' (encIn := encThreeDM))
-  have hk := (length_list encThreeDMTriple).comp (encThreeDM_triples_polyTime id')
-  unfold linkNumbers gadgetBase2 gadgetBase3
-  refine flatMapWithInput (range.comp hk) ?_
-  have hq' := hq.comp (fst encThreeDM encUnary)
-  have hk' := hk.comp (fst encThreeDM encUnary)
-  have hbase := unary_add'
-    (unary_mul' (const 104) (unary_mul' (unary_mul' (const 288) hq') hk'))
-    (unary_mul' (unary_sub' (unary_sub' hk' (const 1)) (snd encThreeDM encUnary))
-      (unary_mul' (const 96) hq'))
-  exact cons' hbase
-    (cons' (unary_add' hbase (const 1)) (cons' (unary_add' hbase (const 2)) (const [])))
+  polytime [linkNumbers, gadgetBase2, gadgetBase3]
 
 @[local fun_prop]
 private theorem computableInPolyTime_vertexNumbers (c : Fin 3) :

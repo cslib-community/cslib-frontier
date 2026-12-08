@@ -12,14 +12,9 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Crypto.Computational.MAC.VerificationQueries
 public import CslibFrontier.Crypto.Game.Forgery.MultiKey
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 -- The bridge uses `IndexedVqState`, `freshPair_projectSlotLog` and
 -- `eval_vqForgeExperiment_firstWinSlotForger`, and unfolds `recordWinningSlots`,
@@ -27,7 +22,7 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 -- `multiKeyVqToSingleDyadicForger`.
 import all CslibFrontier.Crypto.Game.Forgery.MultiKey
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -37,7 +32,7 @@ import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Multi-key MAC security with verification queries
@@ -165,12 +160,19 @@ private enc_structure encMultiKeyVqState : VqOracleState (ℕ × List Bool) (Lis
   won : encBool
 
 /-- Inputs of a handler call, pairing the caller with the request and current signing state. -/
-private abbrev MultiKeyVqHandlerInput := MultiKeyVqCaller ×
-  ((Bool × List Bool) × VqOracleState (ℕ × List Bool) (List Bool))
+private structure MultiKeyVqHandlerInput where
+  /-- Reduction caller metadata. -/
+  caller : MultiKeyVqCaller
+  /-- Raw word-oracle request pairing the operation tag with the payload word. -/
+  request : Bool × List Bool
+  /-- Current indexed signing log and first-win latch. -/
+  state : VqOracleState (ℕ × List Bool) (List Bool)
 
-/-- Frame the caller before the framed request and signing state. -/
-private abbrev encMultiKeyVqHandlerInput : MultiKeyVqHandlerInput ↪ List Bool :=
-  encHandlerCall encMultiKeyVqCaller encBool encMultiKeyVqState
+/-- Frame the caller before the right-nested request and signing state. -/
+private enc_structure encMultiKeyVqHandlerInput : MultiKeyVqHandlerInput where
+  caller : encMultiKeyVqCaller,
+  request : (encProd encBool encBits),
+  state : encMultiKeyVqState
 
 private def MultiKeyVqCaller.keyAt (caller : MultiKeyVqCaller) (slot : ℕ) : List Bool :=
   caller.localKeys.getD (if slot < caller.guess then slot else slot - 1) []
@@ -364,12 +366,20 @@ private theorem runWith_multiKeyVqWordStep (M : MACScheme) {count : ℕ}
   · have hindex : count < index := by omega
     cases op <;> simp [valid, hindex, indexedWordHandler, List.length_ofFn, runWith_norm, pmf_norm]
 
-/- Decode the slot before interpreting the signing or verification payload. -/
-private abbrev IndexedWordInput := MultiKeyVqCaller ×
-  (((ℕ × Bool) × List Bool) × VqOracleState (ℕ × List Bool) (List Bool))
+/-- Handler inputs after decoding the unary slot prefix from the raw word request. -/
+private structure IndexedWordInput where
+  /-- Reduction caller metadata. -/
+  caller : MultiKeyVqCaller
+  /-- Decoded request carrying the unary slot, operation tag, and remaining payload word. -/
+  request : (ℕ × Bool) × List Bool
+  /-- Current indexed signing log and first-win latch. -/
+  state : VqOracleState (ℕ × List Bool) (List Bool)
 
-private abbrev encIndexedWordInput : IndexedWordInput ↪ List Bool :=
-  encHandlerCall encMultiKeyVqCaller (encProd encUnary encBool) encMultiKeyVqState
+/-- Frame the caller before the right-nested decoded request and signing state. -/
+private enc_structure encIndexedWordInput : IndexedWordInput where
+  caller : encMultiKeyVqCaller,
+  request : (encProd (encProd encUnary encBool) encBits),
+  state : encMultiKeyVqState
 
 /-- Run one indexed signing or verification request. Slots beyond the key count and messages of
 the wrong length receive local defaults. The challenger answers verification at the guessed slot.
@@ -383,18 +393,18 @@ private def MACScheme.multiKeyVqWordHandler (M : MACScheme) (caller : MultiKeyVq
 /-- One handler call is uniformly strict oracle PPT in its encoded caller, request, and state. -/
 private theorem MACScheme.isOraclePPTOn_multiKeyVqWordHandler (M : MACScheme) :
     IsOraclePPTOn encMultiKeyVqHandlerInput (encProd encBits encMultiKeyVqState)
-      (fun x : MultiKeyVqHandlerInput => M.multiKeyVqWordHandler x.1 x.2.1 x.2.2) := by
+      (fun x : MultiKeyVqHandlerInput => M.multiKeyVqWordHandler x.caller x.request x.state) := by
   have hcontains : ComputableInPolyTime
-      (fun x : IndexedWordInput => x.2.2.log.contains
-        ((x.2.1.1.1, undelimit x.2.1.2), dropDelimited x.2.1.2))
+      (fun x : IndexedWordInput => x.state.log.contains
+        ((x.request.1.1, undelimit x.request.2), dropDelimited x.request.2))
       encIndexedWordInput encBool := by
     simp only [List.contains_eq_mem]
     fun_prop
   have hindexed : IsOraclePPTOn encIndexedWordInput (encProd encBits encMultiKeyVqState)
-      (fun x : IndexedWordInput => indexedWordHandler M x.1 x.2.1 x.2.2) := by
+      (fun x : IndexedWordInput => indexedWordHandler M x.caller x.request x.state) := by
     ppt [indexedWordHandler, wordSigningReply, wordVerificationReply, MultiKeyVqCaller.keyAt]
   exact hindexed.preprocess (prepare := fun x : MultiKeyVqHandlerInput =>
-    (x.1, decodeIndexedVqWord x.2.1, x.2.2))
+    ⟨x.caller, decodeIndexedVqWord x.request, x.state⟩)
     (by
       unfold decodeIndexedVqWord
       fun_prop)
@@ -515,12 +525,22 @@ private theorem MACScheme.isOraclePPTOn_runMultiKeyVqWordForger (M : MACScheme) 
     (hadversary : IsOraclePPT output adversary) :
     IsOraclePPTOn encMultiKeyVqCaller (encProd output encMultiKeyVqState)
       (M.runMultiKeyVqWordForger adversary) := by
+  have hhandler : IsOraclePPTOn (encHandlerCall encMultiKeyVqCaller encBool encMultiKeyVqState)
+      (encProd encBits encMultiKeyVqState)
+      (fun x => M.multiKeyVqWordHandler x.1 x.2.1 x.2.2) :=
+    M.isOraclePPTOn_multiKeyVqWordHandler.preprocess
+      (prepare := fun p : MultiKeyVqCaller ×
+          ((Bool × List Bool) × VqOracleState (ℕ × List Bool) (List Bool)) =>
+        ⟨p.1, p.2.1, p.2.2⟩)
+      (by
+        unfold encHandlerCall
+        fun_prop)
   unfold MACScheme.runMultiKeyVqWordForger
   apply hadversary.run_interpret_preprocess_open
     (operationEncoding := encBool) (stateEncoding := encMultiKeyVqState)
     (prepare := fun caller => (caller.parameter, caller.aux))
     (resources := fun caller query => 8 * query.length + 4 * caller.tagLimit + 14)
-    (by fun_prop) M.isOraclePPTOn_multiKeyVqWordHandler (by fun_prop)
+    (by fun_prop) hhandler (by fun_prop)
     (fun _ _ => True) (fun _ => trivial) (by fun_prop)
   intro caller request st _ result hresult
   exact ⟨trivial, M.multiKeyVqWordHandler_size_le caller request st result hresult⟩
@@ -630,33 +650,8 @@ theorem MACScheme.isOraclePPT_multiKeyVqWordReduction (M : MACScheme) {tagLimit 
     {adversary : ℕ → List Bool → WordOracleComp Bool Unit}
     (hadversary : IsOraclePPT (encFinEnum Unit) adversary) :
     IsOraclePPT (encFinEnum Unit) (M.multiKeyVqWordReduction tagLimit setup adversary) := by
-  let encChoice := encProd (encProd encUnary encBits) encMultiKeyVqWordSetup
-  let encGuess := encProd encChoice encUnary
-  let choice := ComputableInPolyTime.snd (encProd encUnary encBits) encMultiKeyVqWordSetup
-  let context := ComputableInPolyTime.fst encChoice encUnary
-  let count := encMultiKeyVqWordSetup_additionalKeys_polyTime choice
-  let parameter := context.fst'.fst'
-  have hguess := (isPPTOn_sampleDyadicIndex count).isOraclePPTOn (Operation := Bool)
-  have hkeys := ((M.isPPTOn_keyGen_comp parameter).replicate
-    (count.comp context)).isOraclePPTOn (Operation := Bool)
-  have hrun := (M.isOraclePPTOn_runMultiKeyVqWordForger hadversary).map
-    (ComputableInPolyTime.fst _ _)
-  let args := ComputableInPolyTime.fst encGuess (encList encBits)
-  let paramWithKeys := parameter.comp args
-  have hcaller := encMultiKeyVqCaller_mk_polyTime paramWithKeys args.snd'
-    (hlimit.comp paramWithKeys) (ComputableInPolyTime.snd encGuess (encList encBits))
-    (encMultiKeyVqWordSetup_aux_polyTime (choice.comp (context.comp args)))
-  have hcontinue : IsOraclePPTOn encGuess (encFinEnum Unit) (fun x =>
-      if x.2 ≤ x.1.2.additionalKeys then do
-        let keys ← ProbOracleComp.sample
-          (OracleComp.replicate x.1.2.additionalKeys (M.keyGen x.1.1.1))
-        Prod.fst <$> M.runMultiKeyVqWordForger adversary
-          ⟨x.1.1.1, x.2, tagLimit x.1.1.1, keys, x.1.2.aux⟩
-      else pure ()) := by
-    exact IsOraclePPTOn.ite (by fun_prop) (hkeys.bind_with (hrun.preprocess hcaller))
-      (ComputableInPolyTime.const ()).isPPTOn.isOraclePPTOn
-  exact ((hsetup.isOraclePPTOn (Operation := Bool)).bind_with
-    (hguess.bind_with hcontinue)).isOraclePPT
+  have _ := M.isOraclePPTOn_runMultiKeyVqWordForger hadversary
+  exact IsOraclePPTOn.isOraclePPT (by realize_ppt [MACScheme.multiKeyVqWordReduction])
 
 /-- The security implication in [BonehShoup2023], Version 0.6, Exercise 6.3(b), printed
 pp. 246–247, in the strict word-oracle model. An efficient adversary chooses a positive number of
@@ -675,9 +670,6 @@ theorem MACScheme.SUFCMAVq.negligible_multiKeyVqWordGameWithSetup {M : MACScheme
       (hsetup.preprocess (ComputableInPolyTime.fst encUnary encBits)) hA
   obtain ⟨c, d, hlen⟩ := hsetup.length_le
   let maxKeys (n : ℕ) := c * (n + 1) ^ d + 1
-  have hpoly : PolynomiallyBounded (fun n => 2 * maxKeys n) :=
-    (PolynomiallyBounded.const 2).mul (((PolynomiallyBounded.const c).mul
-      ((PolynomiallyBounded.id.add (.const 1)).pow d)).add (.const 1))
   have hkeys (n : ℕ) (choice : MultiKeyVqWordSetup) (hchoice : choice ∈ (setup n).eval.support) :
       choice.additionalKeys + 1 ≤ maxKeys n := by
     have hcount : choice.additionalKeys ≤ (encMultiKeyVqWordSetup choice).length := by
@@ -685,8 +677,8 @@ theorem MACScheme.SUFCMAVq.negligible_multiKeyVqWordGameWithSetup {M : MACScheme
     have hbound := hlen n choice hchoice
     simp only [encUnary_apply, List.length_replicate] at hbound
     exact Nat.succ_le_succ (hcount.trans hbound)
-  refine negligible_of_le ((h.negligible reduction hred).mul_polynomiallyBounded hpoly) fun n => ?_
-  simpa only [mul_comm] using M.multiKeyVqWordGameWithSetup_le_mul_single tagLimit setup A n
-    (maxKeys n) (hcap n) (hkeys n)
+  have _ := h.negligible reduction hred
+  negligible using fun n =>
+    M.multiKeyVqWordGameWithSetup_le_mul_single tagLimit setup A n (maxKeys n) (hcap n) (hkeys n)
 
 end Cslib.Crypto

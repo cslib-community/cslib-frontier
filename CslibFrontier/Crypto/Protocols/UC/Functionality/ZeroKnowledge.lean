@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Ideal UC Language-Membership Zero-Knowledge Functionality
@@ -208,33 +209,28 @@ theorem fzkMembership_soundness_invariant {W X : Type} (R : W → X → Prop)
   · by_cases hi : i = 0 <;> cases inp <;> simp only [hi, ↓reduceIte] at hmem
     · split_ifs at hmem with h1 h2
       all_goals
-        erw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-          Prod.mk.injEq] at hmem
-        rcases hmem with ⟨_, rfl⟩; intro x hx
+        supp_cases hmem [Machine.closeEval_sample]
+        intro x hx
       · exact Option.some.inj hx ▸ ⟨_, h2⟩
       all_goals exact hs x hx
     all_goals
       try split_ifs at hmem
       all_goals
-        erw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-          Prod.mk.injEq] at hmem
-        rcases hmem with ⟨_, rfl⟩; exact hs
+        supp_cases hmem [Machine.closeEval_sample]
+        exact hs
   · cases q <;> dsimp only at hmem
-    · erw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at hmem
-      rcases hmem with ⟨_, rfl⟩; exact hs
+    · supp_cases hmem [Machine.closeEval_sample]
+      exact hs
     · split_ifs at hmem with h1 h2
       all_goals
-        erw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-          Prod.mk.injEq] at hmem
-        rcases hmem with ⟨_, rfl⟩; intro x hx
+        supp_cases hmem [Machine.closeEval_sample]
+        intro x hx
       · exact Option.some.inj hx ▸ h2
       all_goals exact hs x hx
     · split_ifs at hmem
       all_goals
-        erw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-          Prod.mk.injEq] at hmem
-        rcases hmem with ⟨_, rfl⟩; exact hs
+        supp_cases hmem [Machine.closeEval_sample]
+        exact hs
 
 /-- Adversaries (and simulators) facing `fzkMembership`. -/
 abbrev FzkMembershipAdversary (X W AdvQ AdvR : Type) : Type 1 :=

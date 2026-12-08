@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Aggregate MAC Games and Exponent-Two Attacks
@@ -158,8 +159,7 @@ theorem aggMacStaticRO_succWithin (K M T : ℕ → Type)
         (Fintype.card (T n) : ℝ≥0∞)⁻¹ := by
       rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true]
       exact eval_aggVerify_randomOracle_eq (queries n) forge' pickFresh' hfresh' hcop'
-    simpa only [Game.succProbability, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] using
-      ENNReal.toNNReal_mono (by simp) (hmono.trans_eq heq)
+    ennreal_to_nnreal [Game.succProbability] using hmono.trans_eq heq
   · have hmem : ∀ e, e ∈ queries n := fun e => Classical.byContradiction fun hn => hne ⟨e, hn⟩
     have hpure : aggMacStaticROGame K M T queries A n = PMF.pure false := by
       refine Cslib.Probability.PMF.map_eq_pure_iff.mpr fun f _ => ?_
@@ -217,8 +217,7 @@ theorem aggMacCondRO_succWithin (K M T : ℕ → Type)
       rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
       exact eval_aggVerify_cond_randomOracle_eq (S n) (v n) (A.attempt n) (A.eStar n)
         hok.1 hok.2
-    simpa only [Game.succProbability, htrue, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
-      using le_rfl
+    ennreal_to_nnreal [Game.succProbability] using htrue.le
   · have hpure : aggMacCondROGame K M T S v A n = PMF.pure false := by
       refine Cslib.Probability.PMF.map_eq_pure_iff.mpr fun f _ => ?_
       exact decide_eq_false fun h => hok ⟨h.1, h.2.1⟩

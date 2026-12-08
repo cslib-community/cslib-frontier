@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Readback
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Admission
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # One-slot record construction, call, heap reset and return
@@ -31,6 +32,7 @@ open Cslib.WordRAM Cslib.Matrix Cslib.Algorithms.ExactTriangle
 open FixedPrime
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 open Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage
+attribute [local wram_arith] RecordWitness.admissionWidth RecordProduct.admissionWidth
 
 /-- One actual construction, physical-slot call, reclamation and native return. The charge
 includes every bridge instruction; the loop's two instructions appear on the left. -/
@@ -95,11 +97,9 @@ theorem exec_step {w m n g p A i : ℕ} (values : List ℤ)
     rw [← Data.comap_regs, cursor.output, cursor.chunks, haout]
   have htotal : x.regs (producerBank Instances.total) = a.regs Instances.produced := by
     rw [← Data.comap_regs, cursor.total, cursor.chunks, cursor.pieces, haprod]
-  have hprep : PreparationInput.width n (D m) g p A ≤ w + 2 := by
-    have hr := FixedPrime.record_admitted hW
-    unfold RecordWitness.admissionWidth RecordProduct.admissionWidth at hr
-    omega
-  have budget := (PreparationInput.fits_at_width n (D m) g p A).2.mono hprep
+  have hr := FixedPrime.record_admitted hW
+  have budget : Fits (w + 2) _ :=
+    (PreparationInput.fits_at_width n (D m) g p A).2.mono (by stride_omega)
   have hf : Function.Injective producerBank := Fin.castLE_injective (by decide)
   obtain ⟨residues, descriptor⟩ := catalogue_readback V
     (.init (PreparationInput.input n (D m) g p values)) a (x.comap producerBank)
@@ -122,8 +122,7 @@ theorem exec_step {w m n g p A i : ℕ} (values : List ℤ)
   have zmem : Set.EqOn c.mem a.mem (Set.Iio (a.regs Instances.output)) := fun u hu =>
     (cm u (Or.inl (by simpa only [hout', Set.mem_Iio] using hu))).trans (hmem hu)
   have slot_le : a.regs Instances.output + (6 + 2 * (n * D m)) ≤ a.regs Instances.heap := by
-    have := Nat.mul_le_mul_right (6 + 2 * (n * D m)) (show 1 ≤ a.regs Instances.produced by omega)
-    rw [hout.2.2.2.2.2.1, ← haout, ← haprod]; omega
+    rw [hout.2.2.2.2.2.1, ← haout, ← haprod]; stride_omega
   let z := (c.extend producerBank x).set
     (recordBank (RecordWitness.productBank RecordProduct.Reg.ordinal)) 0
   obtain ⟨r, S, hr, rs, rf, hS, hcoarse, hit, wit, frame, bank, ctrl⟩ :=

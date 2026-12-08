@@ -15,7 +15,6 @@ public import CslibFrontier.Languages.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
@@ -360,9 +359,8 @@ theorem advantage_kdfGame_linearHashKDF_le (setup : ℕ → PMF F.Desc)
             (Cslib.BitString.blocksEquiv (m := m) (k := W) seed))).bind test := by
     simp only [pmf_norm, linearHashSeedLen, Cslib.BitString.uniformList, seededHash_eq_bind, source,
       test]
-    conv_rhs => rw [PMF.bind_comm]
+    pmf_swap with γ
     congr 1 with seed : 1
-    congr 1 with γ : 1
     simp only [linearHashKDF, SeededDesc.seed, hkey d hd,
       ← F.ofFn_paddedGeneratorMultiple (hbound d hd) γ,
       Cslib.BitString.LinearHash.wordHash_eq_ofFn,

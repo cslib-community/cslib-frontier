@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityColors
 import CslibFrontier.Foundations.Geometry.Polygonal.SegmentRays
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Distinct outgoing geometric rays in polygonal drawings
@@ -59,12 +60,10 @@ theorem IsEmbedding.directions_injective {G : Graph} {D : PolygonalDrawing G}
       (Route.endTime_mem ba ⟨hs'.1.le, hs'.2.le⟩)
       (Route.endTime_mem bb ⟨ht'.1.le, ht'.2.le⟩) hpoint
     · rw [Route.position_near_end, Route.position_near_end] at heq
-      have hn : (1 : ℝ) ≤ (D.route e).segments := by
-        exact_mod_cast Nat.le_add_left 1 (D.route e).bends
       cases ba <;> cases bb <;> simp only [Bool.false_eq_true, ↓reduceIte] at heq
       · exact hab rfl
-      · linarith [hs.2, ht.2]
-      · linarith [hs.2, ht.2]
+      · cast_linarith [show 1 ≤ (D.route e).segments from Nat.le_add_left 1 _, hs.2, ht.2]
+      · cast_linarith [show 1 ≤ (D.route e).segments from Nat.le_add_left 1 _, hs.2, ht.2]
       · exact hab rfl
     · exact (D.route e).not_atEnd_near_end ba false hs' ha
     · exact (D.route e).not_atEnd_near_end ba true hs' ha

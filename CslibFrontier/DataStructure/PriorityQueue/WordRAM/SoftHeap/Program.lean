@@ -168,7 +168,6 @@ private theorem realizes_defillPickChild_history : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [defillPickChild] at hv
     simp_all only [ite_true, ite_false, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.runClient_lift,
@@ -189,7 +188,6 @@ private theorem realizes_defillSplice_history : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [defillSplice] at hv
     simp_all only [ite_true, ite_false, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.runClient_lift,
@@ -210,7 +208,6 @@ private theorem realizes_defillFinish_history : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [defillFinish] at hv
     simp_all only [ite_true, and_self, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
@@ -232,8 +229,7 @@ private theorem realizes_defillStep_history : Realizes .exact
     obtain ⟨h16, hv⟩ := h
     first
     | exact h16
-    | (have hfront := hmem.frontier_fits
-       dsimp only [defillStep] at hv
+    | (dsimp only [defillStep] at hv
        simp_all only [StateTransitionSpec.clientHistory,
          StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
          StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid]
@@ -270,12 +266,11 @@ private theorem realizes_defill_history : Realizes .exact
   realize [realizes_defillStep]
   all_goals
     obtain ⟨hs, hv⟩ := h
-    have hfront := hmem.frontier_fits
     simp only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.write,
       Memory.valid] at hv
     first
-    | exact hfront.of_le (by have := hv.1.1; omega)
+    | fits [hv.1.1]
     | exact fun _ => hs.2
 
 /-- `defill` is uniformly realized on `defillSafe`. -/
@@ -308,7 +303,6 @@ private theorem realizes_updateSuffixMinStep_history : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [updateSuffixMinStep] at hv
     simp_all only [ite_true, ite_false, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
@@ -370,7 +364,6 @@ private theorem realizes_shInsertInit_history : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [shInsertInit] at hv
     simp_all only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.runClient_lift, StateTransitionSpec.validHistory_cons,
@@ -406,7 +399,6 @@ private theorem realizes_combineWriteParent_history : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [combineWriteParent] at hv
     simp_all only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.runClient_lift, StateTransitionSpec.validHistory_cons,
@@ -491,7 +483,6 @@ private theorem realizes_combinePopFront_history : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [combinePopFront] at hv
     simp_all only [ne_eq, not_false_eq_true, ite_true, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
@@ -524,8 +515,7 @@ private theorem realizes_combinePreInit_history : Realizes .exact
     | exact h16
     | exact h6
     | exact hp
-    | (have hfront := hmem.frontier_fits
-       dsimp only [combinePreInit] at hv
+    | (dsimp only [combinePreInit] at hv
        simp_all only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
          StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
          Memory.step_read, Memory.valid]
@@ -628,15 +618,13 @@ private theorem realizes_combineStep_history : Realizes .exact
   realize [realizes_combineOne]
   all_goals
     obtain ⟨hs, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [ite_false, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
       Memory.step_read, Memory.valid]
     first
-    | exact hs.1.of_le (by decide)
     | exact hs.2 (by assumption) (by assumption)
-    | fits
+    | fits [hs.1]
 
 private theorem realizes_combineStep : Realizes .exact
     combineStep (appendWords (WordEncoding.encode (α := ℕ × ℕ × ℕ × ℕ))
@@ -673,7 +661,6 @@ private theorem realizes_shInsertLinkRoot_history : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [shInsertLinkRoot] at hv
     simp_all only [ite_true, ite_false, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.runClient_lift,
@@ -775,7 +762,6 @@ private theorem realizes_extractPopItem_history : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hsz, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [extractPopItem] at hv
     simp_all only [ite_true, ite_false, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind',
@@ -811,7 +797,6 @@ private theorem realizes_unlinkLinks_history : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [unlinkLinks] at hv
     simp_all only [ne_eq, not_false_eq_true, not_true_eq_false, ite_true, ite_false,
       StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
@@ -888,7 +873,6 @@ private theorem realizes_extractFixup_history : Realizes .exact
   all_goals
     obtain ⟨hs, hv⟩ := h
     obtain ⟨h16, h2sz, hs1, hs2⟩ := hs
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [and_self, true_and, and_false, false_and, not_false_eq_true,
       not_true_eq_false, true_implies, StateTransitionSpec.runClient_lift_bind',
@@ -931,13 +915,11 @@ private theorem realizes_shExtractMinRaw_history : Realizes .exact
   all_goals
     obtain ⟨hs, hv⟩ := h
     obtain ⟨h16, hs2⟩ := hs
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [ite_false, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
       Memory.step_read, Memory.valid]
   all_goals first
-    | exact h16.of_le (by decide)
     | exact (hs2 (by assumption)).1
     | exact (hs2 (by assumption)).2
     | fits
@@ -1031,7 +1013,6 @@ private theorem realizes_collectItemsStep_history : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, ho, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [collectItemsStep] at hv
     simp_all only [ite_true, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind',
@@ -1119,7 +1100,6 @@ private theorem realizes_collectNodeStep_history : Realizes .exact
   all_goals
     obtain ⟨hs, hv⟩ := h
     obtain ⟨h16, ho, hs2⟩ := hs
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,

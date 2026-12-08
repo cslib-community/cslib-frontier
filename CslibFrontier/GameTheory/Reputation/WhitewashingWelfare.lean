@@ -171,6 +171,17 @@ private theorem grimKState_map_swap (k : ℕ) (h : PDHistory) :
       cases a₁ <;> cases a₂ <;> simp [PDRound.swap]
     | succ m => rfl
 
+private theorem nonpos_of_le_mul_pow {δ B x : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1)
+    (h : ∀ n : ℕ, x ≤ B * δ ^ n) : x ≤ 0 :=
+  le_of_tendsto_of_tendsto' tendsto_const_nhds
+    (by simpa using (tendsto_pow_atTop_nhds_zero_of_lt_one hδ₀ hδ₁).const_mul B) h
+
+private theorem abs_weighted_sum_le {ι : Type*} [Fintype ι] {w f : ι → ℝ} {B : ℝ}
+    (hw : IsMixedStrategy w) (hf : ∀ i, |f i| ≤ B) : |∑ i, w i * f i| ≤ B :=
+  (abs_sum_le_sum_abs _ _).trans <| by
+    simpa only [dotProduct, abs_mul, abs_of_nonneg (hw.nonneg _)] using
+      hw.dotProduct_le_of_forall_le hf
+
 private theorem contPayoff_grimK_of_bellman {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) (k : ℕ)
     (F : PDHistory → ℝ)
     (hbdd : ∀ h', |F h'| ≤ 2)
@@ -208,10 +219,7 @@ private theorem contPayoff_grimK_of_bellman {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ�
           rw [hnext, hact, pdPayoff, pow_succ']; ring
       rw [hrew, abs_mul, abs_of_nonneg hδ₀]
       nlinarith [ih (h' ++ [⟨grimK k h', grimK k h'⟩])]
-  have hlim : Filter.Tendsto (fun n : ℕ => 3 * δ ^ n) Filter.atTop (nhds 0) := by
-    simpa using (tendsto_pow_atTop_nhds_zero_of_lt_one hδ₀ hδ₁).const_mul 3
-  exact sub_eq_zero.mp (abs_nonpos_iff.mp
-    (le_of_tendsto_of_tendsto' tendsto_const_nhds hlim fun n => hbd n h))
+  exact sub_eq_zero.mp (abs_nonpos_iff.mp (nonpos_of_le_mul_pow hδ₀ hδ₁ fun n => hbd n h))
 
 private theorem contPayoff₁_grimK {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) (k : ℕ) (h : PDHistory) :
     contPayoff₁ δ (grimK k) (grimK k) h = δ ^ grimKState k h :=
@@ -335,36 +343,10 @@ theorem abs_expectedStagePayoff_le (π : MDPPolicy S P A) (t : ℕ) (h : List (S
     |M.expectedStagePayoff π t h s| ≤ M.payoffBound := by
   induction t generalizing h s with
   | zero =>
-    calc |∑ p : P, M.partnerDist p * M.stagePayoff s p (π h s p)|
-        ≤ ∑ p : P, |M.partnerDist p * M.stagePayoff s p (π h s p)| := abs_sum_le_sum_abs _ _
-      _ ≤ ∑ p : P, M.partnerDist p * M.payoffBound := by
-          refine sum_le_sum fun p _ => ?_
-          rw [abs_mul, abs_of_nonneg (M.isMixedStrategy_partnerDist.nonneg p)]
-          exact mul_le_mul_of_nonneg_left (M.abs_stagePayoff_le s p _)
-            (M.isMixedStrategy_partnerDist.nonneg p)
-      _ = M.payoffBound := by rw [← sum_mul, M.isMixedStrategy_partnerDist.sum_eq_one, one_mul]
+    exact abs_weighted_sum_le M.isMixedStrategy_partnerDist fun p => M.abs_stagePayoff_le s p _
   | succ t ih =>
-    calc |∑ p : P, M.partnerDist p *
-            ∑ s' : S, M.nextDist s p (π h s p) s' * M.expectedStagePayoff π t (h ++ [(s, p)]) s'|
-        ≤ ∑ p : P, |M.partnerDist p *
-            ∑ s' : S, M.nextDist s p (π h s p) s' * M.expectedStagePayoff π t (h ++ [(s, p)]) s'| :=
-          abs_sum_le_sum_abs _ _
-      _ ≤ ∑ p : P, M.partnerDist p * M.payoffBound := by
-          refine sum_le_sum fun p _ => ?_
-          rw [abs_mul, abs_of_nonneg (M.isMixedStrategy_partnerDist.nonneg p)]
-          refine mul_le_mul_of_nonneg_left ?_ (M.isMixedStrategy_partnerDist.nonneg p)
-          calc |∑ s' : S, M.nextDist s p (π h s p) s' *
-                  M.expectedStagePayoff π t (h ++ [(s, p)]) s'|
-              ≤ ∑ s' : S, |M.nextDist s p (π h s p) s' *
-                  M.expectedStagePayoff π t (h ++ [(s, p)]) s'| := abs_sum_le_sum_abs _ _
-            _ ≤ ∑ s' : S, M.nextDist s p (π h s p) s' * M.payoffBound := by
-                refine sum_le_sum fun s' _ => ?_
-                rw [abs_mul, abs_of_nonneg ((M.isMixedStrategy_nextDist s p _).nonneg s')]
-                exact mul_le_mul_of_nonneg_left (ih _ s')
-                  ((M.isMixedStrategy_nextDist s p _).nonneg s')
-            _ = M.payoffBound := by
-                rw [← sum_mul, (M.isMixedStrategy_nextDist s p _).sum_eq_one, one_mul]
-      _ = M.payoffBound := by rw [← sum_mul, M.isMixedStrategy_partnerDist.sum_eq_one, one_mul]
+    exact abs_weighted_sum_le M.isMixedStrategy_partnerDist fun p =>
+      abs_weighted_sum_le (M.isMixedStrategy_nextDist s p _) fun s' => ih _ s'
 
 /-- Normalized discounted expected continuation payoff from history `h` and state `s`. -/
 noncomputable def mdpContPayoff (δ : ℝ) (π : MDPPolicy S P A) (h : List (S × P)) (s : S) : ℝ :=
@@ -435,12 +417,8 @@ private theorem discountedPayoff_linear_comb {ι : Type*} [Fintype ι] {δ B : �
       rw [hrew, abs_mul, abs_of_nonneg hδ₀]
       have hstep := ih (k + 1)
       nlinarith
-  have hlim : Filter.Tendsto (fun n : ℕ => (2 * (∑ i : ι, |c i|) * B') * δ ^ n)
-      Filter.atTop (nhds 0) := by
-    simpa using (tendsto_pow_atTop_nhds_zero_of_lt_one hδ₀ hδ₁).const_mul
-      (2 * (∑ i : ι, |c i|) * B')
-  have h0 := le_of_tendsto_of_tendsto' tendsto_const_nhds hlim fun n => hbd n 0
-  simpa only [add_zero] using sub_eq_zero.mp (abs_nonpos_iff.mp h0)
+  simpa only [add_zero] using
+    sub_eq_zero.mp (abs_nonpos_iff.mp (nonpos_of_le_mul_pow hδ₀ hδ₁ fun n => hbd n 0))
 
 /-- Exact one-step Bellman decomposition for `mdpContPayoff`. -/
 theorem mdpContPayoff_bellman {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) (π : MDPPolicy S P A)
@@ -496,6 +474,16 @@ private theorem expectedStagePayoff_congr_of_gt {π π' : MDPPolicy S P A} {n : 
     refine sum_congr rfl fun p _ => congrArg _ <| sum_congr rfl fun s' _ => congrArg _ ?_
     exact expectedStagePayoff_congr_of_gt hgt t _ s' (by simp [List.length_append]; omega)
 
+/-- One-step Bellman value for taking action `a` at `(s, p)` with continuation values `V`. -/
+private def bellmanVal (δ : ℝ) (s : S) (p : P) (a : A) (V : S → ℝ) : ℝ :=
+  (1 - δ) * M.stagePayoff s p a + δ * ∑ s' : S, M.nextDist s p a s' * V s'
+
+private theorem bellmanVal_sub_same (δ : ℝ) (s : S) (p : P) (a : A) (V W : S → ℝ) :
+    M.bellmanVal δ s p a V - M.bellmanVal δ s p a W =
+      δ * ∑ s' : S, M.nextDist s p a s' * (V s' - W s') := by
+  simp only [bellmanVal, mul_sub, sum_sub_distrib]
+  ring
+
 /-- **One-shot deviation principle** for finite-state stationary Markov repeated games:
 for `0 ≤ δ < 1`, a policy `π` is optimal against all history-dependent policies if and only if
 no one-shot deviation is profitable at any positive-probability partner encounter. -/
@@ -509,47 +497,25 @@ theorem isOptimalPolicy_iff_noOneShotDev {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ 
     have hgt (h' : List (S × P)) (hlen : h.length < h'.length) : π' h' = π h' := by
       ext s' p'
       exact ite_eq_right fun hc => Nat.lt_irrefl _ (hc.1 ▸ hlen)
-    have htail (p' : P) (s' : S) :
-        M.mdpContPayoff δ π' (h ++ [(s, p')]) s' = M.mdpContPayoff δ π (h ++ [(s, p')]) s' :=
-      congrArg (discountedPayoff δ) (funext fun t =>
+    have htail (p' : P) :
+        M.mdpContPayoff δ π' (h ++ [(s, p')]) = M.mdpContPayoff δ π (h ++ [(s, p')]) :=
+      funext fun s' => congrArg (discountedPayoff δ) (funext fun t =>
         expectedStagePayoff_congr_of_gt (M := M) hgt t _ s' (by simp))
     have hle := hopt h s π'
     rw [M.mdpContPayoff_bellman hδ₀ hδ₁ π' h s, M.mdpContPayoff_bellman hδ₀ hδ₁ π h s] at hle
-    have hsub :
-        ∑ p' : P, M.partnerDist p' *
-          (((1 - δ) * M.stagePayoff s p' (π' h s p') +
-              δ * ∑ s' : S, M.nextDist s p' (π' h s p') s' *
-                M.mdpContPayoff δ π' (h ++ [(s, p')]) s') -
-           ((1 - δ) * M.stagePayoff s p' (π h s p') +
-              δ * ∑ s' : S, M.nextDist s p' (π h s p') s' *
-                M.mdpContPayoff δ π (h ++ [(s, p')]) s')) ≤ 0 := by
+    change ∑ p' : P, M.partnerDist p' *
+        M.bellmanVal δ s p' (π' h s p') (M.mdpContPayoff δ π' (h ++ [(s, p')])) ≤
+      ∑ p' : P, M.partnerDist p' *
+        M.bellmanVal δ s p' (π h s p') (M.mdpContPayoff δ π (h ++ [(s, p')])) at hle
+    have hsub : ∑ p' : P, M.partnerDist p' *
+        (M.bellmanVal δ s p' (π' h s p') (M.mdpContPayoff δ π' (h ++ [(s, p')])) -
+          M.bellmanVal δ s p' (π h s p') (M.mdpContPayoff δ π (h ++ [(s, p')]))) ≤ 0 := by
       simpa only [mul_sub, sum_sub_distrib, sub_nonpos] using hle
-    have hsingle :
-        ∑ p' : P, M.partnerDist p' *
-          (((1 - δ) * M.stagePayoff s p' (π' h s p') +
-              δ * ∑ s' : S, M.nextDist s p' (π' h s p') s' *
-                M.mdpContPayoff δ π' (h ++ [(s, p')]) s') -
-           ((1 - δ) * M.stagePayoff s p' (π h s p') +
-              δ * ∑ s' : S, M.nextDist s p' (π h s p') s' *
-                M.mdpContPayoff δ π (h ++ [(s, p')]) s')) =
-        M.partnerDist p *
-          (((1 - δ) * M.stagePayoff s p a +
-              δ * ∑ s' : S, M.nextDist s p a s' * M.mdpContPayoff δ π (h ++ [(s, p)]) s') -
-           ((1 - δ) * M.stagePayoff s p (π h s p) +
-              δ * ∑ s' : S, M.nextDist s p (π h s p) s' *
-                M.mdpContPayoff δ π (h ++ [(s, p)]) s')) := by
-      rw [sum_eq_single p]
-      · simp only [π', true_and, ↓reduceIte, htail]
-      · intro p' _ hp'
-        simp only [π', hp', and_false, ↓reduceIte, htail, sub_self, mul_zero]
-      · intro hnot; exact absurd (mem_univ p) hnot
-    rw [hsingle] at hsub
-    have hdiff : ((1 - δ) * M.stagePayoff s p a +
-        δ * ∑ s' : S, M.nextDist s p a s' * M.mdpContPayoff δ π (h ++ [(s, p)]) s') -
-        ((1 - δ) * M.stagePayoff s p (π h s p) +
-        δ * ∑ s' : S, M.nextDist s p (π h s p) s' * M.mdpContPayoff δ π (h ++ [(s, p)]) s') ≤ 0 :=
-      nonpos_of_mul_nonpos_right hsub hp
-    linarith
+    rw [sum_eq_single p
+      (fun p' _ hp' => by simp only [π', hp', and_false, ↓reduceIte, htail, sub_self, mul_zero])
+      (fun hnot => absurd (mem_univ p) hnot)] at hsub
+    simp only [π', true_and, ↓reduceIte, htail] at hsub
+    exact sub_nonpos.mp (nonpos_of_mul_nonpos_right hsub hp)
   · have hbd (n : ℕ) : ∀ (h' : List (S × P)) (s' : S),
         M.mdpContPayoff δ π' h' s' - M.mdpContPayoff δ π h' s' ≤
           (2 * M.payoffBound) * δ ^ n := by
@@ -562,45 +528,35 @@ theorem isOptimalPolicy_iff_noOneShotDev {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ 
         intro h' s'
         rw [M.mdpContPayoff_bellman hδ₀ hδ₁ π' h' s', M.mdpContPayoff_bellman hδ₀ hδ₁ π h' s',
           ← sum_sub_distrib, pow_succ']
-        calc ∑ p : P, (M.partnerDist p *
-                ((1 - δ) * M.stagePayoff s' p (π' h' s' p) +
-                  δ * ∑ t : S, M.nextDist s' p (π' h' s' p) t *
-                    M.mdpContPayoff δ π' (h' ++ [(s', p)]) t) -
-              M.partnerDist p *
-                ((1 - δ) * M.stagePayoff s' p (π h' s' p) +
-                  δ * ∑ t : S, M.nextDist s' p (π h' s' p) t *
-                    M.mdpContPayoff δ π (h' ++ [(s', p)]) t))
-            ≤ ∑ p : P, M.partnerDist p * (δ * (2 * M.payoffBound * δ ^ n)) := by
-              refine sum_le_sum fun p _ => ?_
-              rcases (M.isMixedStrategy_partnerDist.nonneg p).eq_or_lt with hp0 | hp_pos
-              · simp [← hp0]
-              · rw [← mul_sub]
-                refine mul_le_mul_of_nonneg_left ?_ hp_pos.le
-                have hstep := hosd h' s' p (π' h' s' p) hp_pos
-                have hcont :
-                    ∑ t : S, M.nextDist s' p (π' h' s' p) t *
-                      M.mdpContPayoff δ π' (h' ++ [(s', p)]) t -
-                    ∑ t : S, M.nextDist s' p (π' h' s' p) t *
-                      M.mdpContPayoff δ π (h' ++ [(s', p)]) t ≤ 2 * M.payoffBound * δ ^ n := by
-                  rw [← sum_sub_distrib]
-                  calc ∑ t : S, (M.nextDist s' p (π' h' s' p) t *
-                          M.mdpContPayoff δ π' (h' ++ [(s', p)]) t -
-                        M.nextDist s' p (π' h' s' p) t *
-                          M.mdpContPayoff δ π (h' ++ [(s', p)]) t)
-                      ≤ ∑ t : S, M.nextDist s' p (π' h' s' p) t * (2 * M.payoffBound * δ ^ n) := by
-                        refine sum_le_sum fun t _ => ?_
-                        rw [← mul_sub]
-                        exact mul_le_mul_of_nonneg_left (ih _ t)
-                          ((M.isMixedStrategy_nextDist s' p _).nonneg t)
-                    _ = 2 * M.payoffBound * δ ^ n := by
-                        rw [← sum_mul, (M.isMixedStrategy_nextDist s' p _).sum_eq_one, one_mul]
-                nlinarith
-          _ = 2 * M.payoffBound * (δ * δ ^ n) := by
-              rw [← sum_mul, M.isMixedStrategy_partnerDist.sum_eq_one, one_mul]; ring
-    have hlim : Filter.Tendsto (fun n : ℕ => (2 * M.payoffBound) * δ ^ n)
-        Filter.atTop (nhds 0) := by
-      simpa using (tendsto_pow_atTop_nhds_zero_of_lt_one hδ₀ hδ₁).const_mul (2 * M.payoffBound)
-    linarith [le_of_tendsto_of_tendsto' tendsto_const_nhds hlim fun n => hbd n h s]
+        change ∑ p : P, (M.partnerDist p *
+              M.bellmanVal δ s' p (π' h' s' p) (M.mdpContPayoff δ π' (h' ++ [(s', p)])) -
+            M.partnerDist p *
+              M.bellmanVal δ s' p (π h' s' p) (M.mdpContPayoff δ π (h' ++ [(s', p)]))) ≤ _
+        have hstep (p : P) :
+            M.partnerDist p *
+              (M.bellmanVal δ s' p (π' h' s' p) (M.mdpContPayoff δ π' (h' ++ [(s', p)])) -
+                M.bellmanVal δ s' p (π h' s' p) (M.mdpContPayoff δ π (h' ++ [(s', p)]))) ≤
+              M.partnerDist p * (δ * (2 * M.payoffBound * δ ^ n)) := by
+          rcases (M.isMixedStrategy_partnerDist.nonneg p).eq_or_lt with hp0 | hp_pos
+          · simp [← hp0]
+          · refine mul_le_mul_of_nonneg_left ?_ hp_pos.le
+            have hdev : M.bellmanVal δ s' p (π' h' s' p) (M.mdpContPayoff δ π (h' ++ [(s', p)])) ≤
+                M.bellmanVal δ s' p (π h' s' p) (M.mdpContPayoff δ π (h' ++ [(s', p)])) :=
+              hosd h' s' p (π' h' s' p) hp_pos
+            have hcont :
+                ∑ t : S, M.nextDist s' p (π' h' s' p) t *
+                  (M.mdpContPayoff δ π' (h' ++ [(s', p)]) t -
+                    M.mdpContPayoff δ π (h' ++ [(s', p)]) t) ≤ 2 * M.payoffBound * δ ^ n :=
+              (M.isMixedStrategy_nextDist s' p _).dotProduct_le_of_forall_le fun t => ih _ t
+            have hdiff := M.bellmanVal_sub_same δ s' p (π' h' s' p)
+              (M.mdpContPayoff δ π' (h' ++ [(s', p)])) (M.mdpContPayoff δ π (h' ++ [(s', p)]))
+            nlinarith
+        have hsum := sum_le_sum (s := univ) fun p _ => hstep p
+        simp only [mul_sub] at hsum
+        exact hsum.trans_eq <| by
+          rw [← sum_mul, M.isMixedStrategy_partnerDist.sum_eq_one, one_mul]
+          ring
+    exact sub_nonpos.mp (nonpos_of_le_mul_pow hδ₀ hδ₁ fun n => hbd n h s)
 
 /-- Uniqueness of the stationary Bellman value function: if `V : S → ℝ` satisfies the stationary
 Bellman equation for `act`, then `M.mdpContPayoff δ (stationaryPolicy act) h s = V s` for every
@@ -628,45 +584,26 @@ theorem mdpContPayoff_stationary_eq [Nonempty S] {δ : ℝ} (hδ₀ : 0 ≤ δ) 
       intro h' s'
       rw [M.mdpContPayoff_bellman hδ₀ hδ₁ (stationaryPolicy act) h' s', hV s', ← sum_sub_distrib,
         pow_succ']
-      calc |∑ p : P, (M.partnerDist p *
-              ((1 - δ) * M.stagePayoff s' p (act s' p) +
-                δ * ∑ t : S, M.nextDist s' p (act s' p) t *
-                  M.mdpContPayoff δ (stationaryPolicy act) (h' ++ [(s', p)]) t) -
-            M.partnerDist p *
-              ((1 - δ) * M.stagePayoff s' p (act s' p) +
-                δ * ∑ t : S, M.nextDist s' p (act s' p) t * V t))|
-          ≤ ∑ p : P, |M.partnerDist p *
-              (δ * ∑ t : S, M.nextDist s' p (act s' p) t *
-                (M.mdpContPayoff δ (stationaryPolicy act) (h' ++ [(s', p)]) t - V t))| := by
-            refine (abs_sum_le_sum_abs _ _).trans_eq (sum_congr rfl fun p _ => ?_)
-            congr 1
-            simp only [mul_sub, sum_sub_distrib]
-            ring
-        _ ≤ ∑ p : P, M.partnerDist p * (δ * (B * δ ^ n)) := by
-            refine sum_le_sum fun p _ => ?_
-            rw [abs_mul, abs_of_nonneg (M.isMixedStrategy_partnerDist.nonneg p), abs_mul,
-              abs_of_nonneg hδ₀]
-            refine mul_le_mul_of_nonneg_left
-              (mul_le_mul_of_nonneg_left ?_ hδ₀) (M.isMixedStrategy_partnerDist.nonneg p)
-            calc |∑ t : S, M.nextDist s' p (act s' p) t *
-                    (M.mdpContPayoff δ (stationaryPolicy act) (h' ++ [(s', p)]) t - V t)|
-                ≤ ∑ t : S, |M.nextDist s' p (act s' p) t *
-                    (M.mdpContPayoff δ (stationaryPolicy act) (h' ++ [(s', p)]) t - V t)| :=
-                  abs_sum_le_sum_abs _ _
-              _ ≤ ∑ t : S, M.nextDist s' p (act s' p) t * (B * δ ^ n) := by
-                  refine sum_le_sum fun t _ => ?_
-                  rw [abs_mul, abs_of_nonneg ((M.isMixedStrategy_nextDist s' p _).nonneg t)]
-                  exact mul_le_mul_of_nonneg_left (ih _ t)
-                    ((M.isMixedStrategy_nextDist s' p _).nonneg t)
-              _ = B * δ ^ n := by
-                  rw [← sum_mul, (M.isMixedStrategy_nextDist s' p _).sum_eq_one, one_mul]
-        _ = B * (δ * δ ^ n) := by
-            rw [← sum_mul, M.isMixedStrategy_partnerDist.sum_eq_one, one_mul]; ring
-  have hlim : Filter.Tendsto (fun n : ℕ => B * δ ^ n) Filter.atTop (nhds 0) := by
-    simpa using (tendsto_pow_atTop_nhds_zero_of_lt_one hδ₀ hδ₁).const_mul B
-  have hle0 : |M.mdpContPayoff δ (stationaryPolicy act) h s - V s| ≤ 0 :=
-    le_of_tendsto_of_tendsto' tendsto_const_nhds hlim fun n => hbd n h s
-  exact sub_eq_zero.mp (abs_nonpos_iff.mp hle0)
+      change |∑ p : P, (M.partnerDist p *
+            M.bellmanVal δ s' p (act s' p)
+              (M.mdpContPayoff δ (stationaryPolicy act) (h' ++ [(s', p)])) -
+          M.partnerDist p * M.bellmanVal δ s' p (act s' p) V)| ≤ _
+      have hrew (p : P) :
+          M.partnerDist p *
+              M.bellmanVal δ s' p (act s' p)
+                (M.mdpContPayoff δ (stationaryPolicy act) (h' ++ [(s', p)])) -
+            M.partnerDist p * M.bellmanVal δ s' p (act s' p) V =
+          M.partnerDist p *
+            (δ * ∑ t : S, M.nextDist s' p (act s' p) t *
+              (M.mdpContPayoff δ (stationaryPolicy act) (h' ++ [(s', p)]) t - V t)) := by
+        rw [← mul_sub, M.bellmanVal_sub_same]
+      simp_rw [hrew]
+      refine (abs_weighted_sum_le (B := δ * (B * δ ^ n)) M.isMixedStrategy_partnerDist
+        fun p => ?_).trans_eq (by ring)
+      rw [abs_mul, abs_of_nonneg hδ₀]
+      exact mul_le_mul_of_nonneg_left
+        (abs_weighted_sum_le (M.isMixedStrategy_nextDist s' p _) fun t => ih _ t) hδ₀
+  exact sub_eq_zero.mp (abs_nonpos_iff.mp (nonpos_of_le_mul_pow hδ₀ hδ₁ fun n => hbd n h s))
 
 /-- Stationary one-shot optimality criterion: when `V` is the stationary Bellman value of `act`,
 `stationaryPolicy act` is optimal over all history-dependent policies iff no stage action `a`
@@ -687,10 +624,6 @@ theorem isOptimalPolicy_stationary_iff [Nonempty S]
 
 end StationaryMDP
 
-private theorem isMixedStrategy_single {X : Type*} [Fintype X] [DecidableEq X] (x₀ : X) :
-    IsMixedStrategy (fun x : X => if x = x₀ then (1 : ℝ) else 0) :=
-  isMixedStrategy_iff.mpr ⟨fun x => by split_ifs <;> norm_num, by simp⟩
-
 /-! ### Random-matching population games: Reputational-Grim and Personalized-Grim -/
 
 /-- Random-matching population environment for **Reputational-Grim**
@@ -704,7 +637,8 @@ def repGrimMDP : StationaryMDP Bool Unit PDAction where
   payoffBound := 2
   abs_stagePayoff_le _ _ _ := abs_pdPayoff_le_two _ _
   nextDist s _ a s' := if s' = (s && decide (a = .cooperate)) then 1 else 0
-  isMixedStrategy_nextDist s _ a := isMixedStrategy_single _
+  isMixedStrategy_nextDist s _ a := by
+    simpa only [← Pi.single_apply] using isMixedStrategy_single (s && decide (a = .cooperate))
 
 /-- Reputational-Grim stationary rule: cooperate while in good standing (`true`), defect when bad
 (`false`) [FriedmanResnickSami2007, §27.2, p. 681]. -/
@@ -760,7 +694,9 @@ noncomputable def persGrimMDP {N : ℕ} (hN : 1 ≤ N) : StationaryMDP Bool Bool
     · exact abs_pdPayoff_le_two _ _
   nextDist s p a s' :=
     if s' = (if p then s && decide (a = .cooperate) else s) then 1 else 0
-  isMixedStrategy_nextDist _ _ _ := isMixedStrategy_single _
+  isMixedStrategy_nextDist s p a := by
+    simpa only [← Pi.single_apply] using
+      isMixedStrategy_single (if p then s && decide (a = .cooperate) else s)
 
 /-- Personalized-Grim stationary rule in the pairwise `j`-subgame: cooperate when meeting `j` in
 good standing (`s = true`), defect against `j` once broken (`s = false`). -/
@@ -872,7 +808,10 @@ def entryFeeMDP (f : ℝ) : StationaryMDP EntryStanding Unit WhitewashAction whe
       else if s ≠ .bad ∧ a.act = .cooperate then .good
       else .bad
     if s' = next then 1 else 0
-  isMixedStrategy_nextDist _ _ _ := isMixedStrategy_single _
+  isMixedStrategy_nextDist s _ a := by
+    simpa only [← Pi.single_apply] using isMixedStrategy_single
+      (if a.whitewash then EntryStanding.entering
+        else if s ≠ .bad ∧ a.act = .cooperate then .good else .bad)
 
 /-- Reputational-Grim policy with optimal bad-standing whitewashing choice under registration fee
 `f` and discount factor `δ`: cooperate without whitewashing at `entering` and `good`; at `bad`,
@@ -939,13 +878,9 @@ theorem isOptimalPolicy_entryFee_iff {δ f : ℝ} (hδ₀ : 0 < δ) (hδ₁ : δ
           (entryFeeMDP f).nextDist s p (entryFeeAct δ f s p) s' * V s') := by
     intro s
     cases s with
-    | entering =>
+    | entering | good =>
       simp only [entryFeeMDP, entryFeeAct, hsum, Fintype.sum_unique, one_mul, pdPayoff,
         Bool.false_eq_true, ↓reduceIte, ne_eq, reduceCtorEq, not_false_eq_true, and_self, V, vEnt]
-      ring
-    | good =>
-      simp only [entryFeeMDP, entryFeeAct, hsum, Fintype.sum_unique, one_mul, pdPayoff,
-        Bool.false_eq_true, ↓reduceIte, ne_eq, reduceCtorEq, not_false_eq_true, and_self, V]
       ring
     | bad =>
       simp only [entryFeeMDP, entryFeeAct, hsum, Fintype.sum_unique, one_mul, pdPayoff, mul_zero,
@@ -960,50 +895,43 @@ theorem isOptimalPolicy_entryFee_iff {δ f : ℝ} (hδ₀ : 0 < δ) (hδ₁ : δ
   · have hnoWW := h .good () ⟨.defect, false⟩ (by simp [entryFeeMDP])
     simp only [entryFeeMDP, entryFeeAct, hsum, pdPayoff, ↓reduceIte, Bool.false_eq_true, ne_eq,
       reduceCtorEq, not_false_eq_true, and_self, and_false, V, vEnt] at hnoWW
-    have hmax_nonneg : 0 ≤ δ * (δ * max 0 (1 - (1 - δ) * f)) := by
-      have h0 : 0 ≤ max 0 (1 - (1 - δ) * f) := le_max_left _ _
-      positivity
-    linarith
+    have h0 : 0 ≤ max 0 (1 - (1 - δ) * f) := le_max_left _ _
+    linarith [mul_nonneg hδ₀.le (mul_nonneg hδ₀.le h0)]
   · have hWW := h .good () ⟨.defect, true⟩ (by simp [entryFeeMDP])
     simp only [entryFeeMDP, entryFeeAct, hsum, pdPayoff, ↓reduceIte, Bool.false_eq_true, ne_eq,
       reduceCtorEq, not_false_eq_true, and_self, V, vEnt] at hWW
     rw [div_le_iff₀ hδ₀]
     nlinarith
   · have hδf : 1 ≤ f * δ := (div_le_iff₀ hδ₀).mp hf
-    have hvEnt_bound : δ * vEnt ≤ 2 * δ - 1 := by
-      simp only [vEnt]; nlinarith
-    have hnoWW_bound : (1 - δ) * 2 + δ * (δ * max 0 (1 - (1 - δ) * f)) ≤ (1 - δ) * 1 + δ * 1 := by
-      have hmax : δ * (δ * max 0 (1 - (1 - δ) * f)) ≤ max 0 (δ * (2 * δ - 1)) := by
-        rcases le_total 0 (1 - (1 - δ) * f) with h0 | h0
-        · rw [max_eq_right h0]
-          exact le_trans (by nlinarith [hvEnt_bound]) (le_max_right _ _)
-        · rw [max_eq_left h0]
-          simp
-      rcases le_total 0 (δ * (2 * δ - 1)) with hm | hm
-      · rw [max_eq_right hm] at hmax; nlinarith
-      · rw [max_eq_left hm] at hmax; nlinarith
+    have hnoWW_bound : (1 - δ) * 2 + δ * (δ * max 0 vEnt) ≤ (1 - δ) * 1 + δ * 1 := by
+      rcases le_total 0 vEnt with h0 | h0
+      · rw [max_eq_right h0]
+        have hvEnt_bound : δ * vEnt ≤ 2 * δ - 1 := by
+          simp only [vEnt]
+          nlinarith
+        nlinarith
+      · rw [max_eq_left h0]
+        linarith
     cases s with
     | entering | good =>
       cases act <;> cases w <;>
         simp only [entryFeeMDP, entryFeeAct, hsum, pdPayoff, ↓reduceIte, Bool.false_eq_true,
-          ne_eq, reduceCtorEq, not_false_eq_true, and_self, and_false, V, vEnt]
-      · exact le_rfl
-      · nlinarith
-      · linarith
-      · nlinarith
+          ne_eq, reduceCtorEq, not_false_eq_true, and_self, and_false, V, vEnt] <;>
+        nlinarith [hnoWW_bound]
     | bad =>
-      cases act <;> cases w <;>
-        simp only [entryFeeMDP, entryFeeAct, hsum, pdPayoff, ↓reduceIte, Bool.false_eq_true,
-          ne_eq, reduceCtorEq, not_true_eq_false, false_and, and_false, V, vEnt]
-      all_goals
-        by_cases hpos : 0 < 1 - (1 - δ) * f
-        · simp only [hpos, decide_true, ↓reduceIte, max_eq_right hpos.le]
-          have hmul : δ * (δ * (1 - (1 - δ) * f)) ≤ δ * (1 - (1 - δ) * f) :=
-            mul_le_mul_of_nonneg_left (mul_le_of_le_one_left hpos.le hδ₁.le) hδ₀.le
+      by_cases hpos : 0 < 1 - (1 - δ) * f
+      · have hmul : δ * (δ * (1 - (1 - δ) * f)) ≤ δ * (1 - (1 - δ) * f) :=
+          mul_le_mul_of_nonneg_left (mul_le_of_le_one_left hpos.le hδ₁.le) hδ₀.le
+        cases act <;> cases w <;>
+          simp only [entryFeeMDP, entryFeeAct, hsum, pdPayoff, hpos, decide_true, ↓reduceIte,
+            Bool.false_eq_true, ne_eq, reduceCtorEq, not_true_eq_false, false_and, and_false] <;>
+          simp only [V, vEnt, max_eq_right hpos.le] <;>
           linarith
-        · simp only [hpos, decide_false, Bool.false_eq_true, ↓reduceIte,
-            max_eq_left (not_lt.mp hpos)]
-          nlinarith
+      · cases act <;> cases w <;>
+          simp only [entryFeeMDP, entryFeeAct, hsum, pdPayoff, hpos, decide_false, ↓reduceIte,
+            Bool.false_eq_true, ne_eq, reduceCtorEq, not_true_eq_false, false_and, and_false] <;>
+          simp only [V, vEnt, max_eq_left (not_lt.mp hpos)] <;>
+          nlinarith [not_lt.mp hpos]
 
 /-- Static-model flaw of §27.3.1 ([FriedmanResnickSami2007, §27.3.1, p. 683]): without exogenous
 arrivals, any newcomer after period `0` is provably a whitewasher, so permanently defecting
@@ -1017,7 +945,9 @@ def excludePostInitialMDP : StationaryMDP Bool Unit WhitewashAction where
   abs_stagePayoff_le _ _ _ := abs_pdPayoff_le_two _ _
   nextDist s _ a s' :=
     if s' = (!a.whitewash && s && decide (a.act = .cooperate)) then 1 else 0
-  isMixedStrategy_nextDist _ _ _ := isMixedStrategy_single _
+  isMixedStrategy_nextDist s _ a := by
+    simpa only [← Pi.single_apply] using
+      isMixedStrategy_single (!a.whitewash && s && decide (a.act = .cooperate))
 
 /-- Stationary policy for the static post-initial exclusion norm: cooperate without whitewashing
 when original and compliant (`true`), defect when excluded (`false`). -/
@@ -1055,6 +985,20 @@ instance : Nonempty ReputationStanding := ⟨.newcomer⟩
 instance : Fintype ReputationStanding where
   elems := {.newcomer, .goodVeteran, .badVeteran}
   complete := fun s => by cases s <;> simp
+
+private theorem sum_two_mul {X : Type*} [Fintype X] [DecidableEq X] {a b : X} (hab : a ≠ b)
+    (c₁ c₂ : ℝ) (f : X → ℝ) :
+    ∑ x : X, (if x = a then c₁ else if x = b then c₂ else 0) * f x = c₁ * f a + c₂ * f b := by
+  rw [← add_sum_erase _ _ (mem_univ a), ite_eq_left rfl]
+  congr 1
+  rw [sum_congr rfl fun x hx => by rw [ite_eq_right (mem_erase.mp hx).1]]
+  simp [hab.symm]
+
+private theorem isMixedStrategy_two {X : Type*} [Fintype X] [DecidableEq X] {a b : X}
+    (hab : a ≠ b) {ε : ℝ} (hε₀ : 0 ≤ ε) (hε₁ : ε ≤ 1) :
+    IsMixedStrategy (fun x : X => if x = a then 1 - ε else if x = b then ε else 0) :=
+  isMixedStrategy_iff.mpr ⟨fun x => by split_ifs <;> linarith, by
+    simpa only [mul_one, sub_add_cancel] using sum_two_mul hab (1 - ε) ε (fun _ => 1)⟩
 
 /-- Dynamic turnover and execution-noise **Pay-Your-Dues (`PYD`)** repeated game
 ([FriedmanResnickSami2007, §27.3–27.3.1, pp. 682–683; Exercise 27.4, p. 697]):
@@ -1102,38 +1046,18 @@ def pydDynamicMDP {q ε : ℝ} (hq₀ : 0 ≤ q) (hq₁ : q ≤ 1) (hε₀ : 0 �
         else (if s' = .badVeteran then 1 - ε else if s' = .goodVeteran then ε else 0)
       | .badVeteran => if s' = .goodVeteran then 1 else 0
   isMixedStrategy_nextDist s p a := by
-    cases a.whitewash
+    cases a.whitewash <;> simp only [Bool.false_eq_true, ↓reduceIte]
     · cases s
-      · cases a.act
-        · refine isMixedStrategy_iff.mpr
-            ⟨fun s' => by cases s' <;> simp [hε₀, sub_nonneg.mpr hε₁], ?_⟩
-          have : ∑ s' : ReputationStanding,
-              (if s' = ReputationStanding.goodVeteran then 1 - ε
-               else if s' = ReputationStanding.newcomer then ε else 0) = 1 := by
-            change (ε : ℝ) + ((1 - ε) + (0 + 0)) = 1; ring
-          exact this
-        · exact isMixedStrategy_single ReputationStanding.badVeteran
-      · cases p
-        · cases a.act
-          · refine isMixedStrategy_iff.mpr
-              ⟨fun s' => by cases s' <;> simp [hε₀, sub_nonneg.mpr hε₁], ?_⟩
-            have : ∑ s' : ReputationStanding,
-                (if s' = ReputationStanding.goodVeteran then 1 - ε
-                 else if s' = ReputationStanding.newcomer then ε else 0) = 1 := by
-              change (ε : ℝ) + ((1 - ε) + (0 + 0)) = 1; ring
-            exact this
-          · exact isMixedStrategy_single ReputationStanding.badVeteran
-        · cases a.act
-          · refine isMixedStrategy_iff.mpr
-              ⟨fun s' => by cases s' <;> simp [hε₀, sub_nonneg.mpr hε₁], ?_⟩
-            have : ∑ s' : ReputationStanding,
-                (if s' = ReputationStanding.badVeteran then 1 - ε
-                 else if s' = ReputationStanding.goodVeteran then ε else 0) = 1 := by
-              change (0 : ℝ) + (ε + ((1 - ε) + 0)) = 1; ring
-            exact this
-          · exact isMixedStrategy_single ReputationStanding.goodVeteran
-      · exact isMixedStrategy_single ReputationStanding.badVeteran
-    · exact isMixedStrategy_single ReputationStanding.newcomer
+      · cases a.act <;> simp only [↓reduceIte, reduceCtorEq]
+        · exact isMixedStrategy_two (by decide) hε₀ hε₁
+        · simpa only [← Pi.single_apply] using isMixedStrategy_single ReputationStanding.badVeteran
+      · cases p <;> cases a.act <;> simp only [Bool.false_eq_true, ↓reduceIte, reduceCtorEq]
+        · exact isMixedStrategy_two (by decide) hε₀ hε₁
+        · simpa only [← Pi.single_apply] using isMixedStrategy_single ReputationStanding.badVeteran
+        · exact isMixedStrategy_two (by decide) hε₀ hε₁
+        · simpa only [← Pi.single_apply] using isMixedStrategy_single ReputationStanding.goodVeteran
+      · simpa only [← Pi.single_apply] using isMixedStrategy_single ReputationStanding.badVeteran
+    · simpa only [← Pi.single_apply] using isMixedStrategy_single ReputationStanding.newcomer
 
 /-- Stationary Pay-Your-Dues policy with whitewashing from `.badVeteran`
 ([FriedmanResnickSami2007, §27.3–27.3.1, pp. 682–683]): follow `pydAction` without whitewashing
@@ -1175,77 +1099,27 @@ theorem isOptimalPolicy_pydDynamic_iff {δ q ε : ℝ} (hδ₀ : 0 < δ) (hδ₁
       1 ≤ δ * (2 - q - 2 * ε + 2 * q * ε) := by
   have hden_pos : 0 < 1 - δ * q * ε := by nlinarith [mul_nonneg hq₀ hε₀]
   have hden : 1 - δ * q * ε ≠ 0 := hden_pos.ne'
-  have hD_vet : (1 - δ * q * ε) * pydVetValue δ q ε =
-      (1 + q) * (1 - ε) * (1 - δ * ε) + δ * (1 - q) * ε * (2 * q - 1) * (1 - ε) :=
-    mul_div_cancel₀ _ hden
-  have hD_new : (1 - δ * q * ε) * pydNewValue δ q ε =
-      (2 * q - 1) * (1 - ε) * (1 - δ * (1 - (1 - q) * ε)) + δ * (1 - ε) * (1 + q) * (1 - ε) :=
-    mul_div_cancel₀ _ hden
   let V : ReputationStanding → ℝ := fun
     | .goodVeteran => pydVetValue δ q ε
     | .newcomer => pydNewValue δ q ε
     | .badVeteran => δ * pydNewValue δ q ε
-  have hsum_single : ∀ x : ReputationStanding,
-      (∑ s' : ReputationStanding, (if s' = x then (1 : ℝ) else 0) * V s') = V x :=
-    fun x => by simp
-  have hsum_ge :
-      (∑ s' : ReputationStanding,
-        (if s' = ReputationStanding.goodVeteran then 1 - ε
-         else if s' = ReputationStanding.newcomer then ε else 0) * V s') =
-        (1 - ε) * pydVetValue δ q ε + ε * pydNewValue δ q ε := by
-    change ε * V .newcomer + ((1 - ε) * V .goodVeteran + (0 * V .badVeteran + 0)) = _
-    simp only [V]; ring
-  have hsum_bg :
-      (∑ s' : ReputationStanding,
-        (if s' = ReputationStanding.badVeteran then 1 - ε
-         else if s' = ReputationStanding.goodVeteran then ε else 0) * V s') =
-        (1 - ε) * (δ * pydNewValue δ q ε) + ε * pydVetValue δ q ε := by
-    change 0 * V .newcomer + (ε * V .goodVeteran + ((1 - ε) * V .badVeteran + 0)) = _
-    simp only [V]; ring
+  have hsum_single (x : ReputationStanding) :
+      (∑ s' : ReputationStanding, (if s' = x then (1 : ℝ) else 0) * V s') = V x := by simp
+  have hsum_ge := sum_two_mul (by decide : ReputationStanding.goodVeteran ≠ .newcomer) (1 - ε) ε V
+  have hsum_bg := sum_two_mul (by decide : ReputationStanding.badVeteran ≠ .goodVeteran) (1 - ε) ε V
   have hV : ∀ s : ReputationStanding,
       V s = ∑ p : Bool, (pydDynamicMDP hq₀ hq₁.le hε₀ hε₁.le).partnerDist p *
         ((1 - δ) * (pydDynamicMDP hq₀ hq₁.le hε₀ hε₁.le).stagePayoff s p (pydDynamicAct s p) +
           δ * ∑ s' : ReputationStanding,
             (pydDynamicMDP hq₀ hq₁.le hε₀ hε₁.le).nextDist s p (pydDynamicAct s p) s' * V s') := by
     intro s
-    cases s with
-    | newcomer =>
-      simp only [pydDynamicMDP, pydDynamicAct, Fintype.sum_bool, Bool.false_eq_true, ↓reduceIte]
-      rw [hsum_ge]
-      simp only [V]
-      apply mul_left_cancel₀ hden
-      have hlhs : (1 - δ * q * ε) *
-          (q * ((1 - δ) * (2 * (1 - ε) - (1 - ε)) +
-              δ * ((1 - ε) * pydVetValue δ q ε + ε * pydNewValue δ q ε)) +
-            (1 - q) * ((1 - δ) * (2 * 0 - (1 - ε)) +
-              δ * ((1 - ε) * pydVetValue δ q ε + ε * pydNewValue δ q ε))) =
-          (1 - δ * q * ε) * (1 - δ) * ((2 * q - 1) * (1 - ε)) +
-            δ * (1 - ε) * ((1 - δ * q * ε) * pydVetValue δ q ε) +
-            δ * ε * ((1 - δ * q * ε) * pydNewValue δ q ε) := by ring
-      rw [hlhs, hD_vet, hD_new]
-      ring
-    | goodVeteran =>
+    cases s <;>
       simp only [pydDynamicMDP, pydDynamicAct, Fintype.sum_bool, Bool.false_eq_true, ↓reduceIte,
-        reduceCtorEq]
-      rw [hsum_single, hsum_ge]
-      simp only [V]
-      apply mul_left_cancel₀ hden
-      have hlhs : (1 - δ * q * ε) *
-          (q * ((1 - δ) * (2 * (1 - ε) - 0) + δ * pydVetValue δ q ε) +
-            (1 - q) * ((1 - δ) * (2 * (1 - ε) - (1 - ε)) +
-              δ * ((1 - ε) * pydVetValue δ q ε + ε * pydNewValue δ q ε))) =
-          (1 - δ * q * ε) * (1 - δ) * ((1 + q) * (1 - ε)) +
-            δ * (q + (1 - q) * (1 - ε)) * ((1 - δ * q * ε) * pydVetValue δ q ε) +
-            δ * (1 - q) * ε * ((1 - δ * q * ε) * pydNewValue δ q ε) := by ring
-      rw [hlhs, hD_vet, hD_new]
-      ring
-    | badVeteran =>
-      simp only [pydDynamicMDP, pydDynamicAct, Fintype.sum_bool, ↓reduceIte, reduceCtorEq]
-      rw [hsum_single]
-      simp only [V]; ring
+        reduceCtorEq, hsum_single, hsum_ge] <;>
+      simp only [V, pydVetValue, pydNewValue] <;>
+      grind
   rw [(pydDynamicMDP hq₀ hq₁.le hε₀ hε₁.le).isOptimalPolicy_stationary_iff hδ₀.le hδ₁ hV]
-  have hgap : pydVetValue δ q ε - pydNewValue δ q ε =
-      (1 - δ) * (2 - q) * (1 - ε) / (1 - δ * q * ε) := pydVetValue_sub_pydNewValue δ q ε
+  have hgap := pydVetValue_sub_pydNewValue δ q ε
   have hgap_nonneg : 0 ≤ pydVetValue δ q ε - pydNewValue δ q ε := by
     rw [hgap]
     exact div_nonneg (mul_nonneg (mul_nonneg (by linarith) (by linarith)) (by linarith)) hden_pos.le
@@ -1253,65 +1127,37 @@ theorem isOptimalPolicy_pydDynamic_iff {δ q ε : ℝ} (hδ₀ : 0 < δ) (hδ₁
   · have hdev := h .goodVeteran false ⟨.defect, true⟩ (by simp [pydDynamicMDP]; linarith)
     simp only [pydDynamicMDP, pydDynamicAct, Bool.false_eq_true, ↓reduceIte, reduceCtorEq,
       hsum_single, hsum_ge, V] at hdev
-    have hmul : (1 - ε) * (1 - δ) ≤ (1 - ε) * (δ * (pydVetValue δ q ε - pydNewValue δ q ε)) := by
-      linarith
     have h1 : 1 - δ ≤ δ * (pydVetValue δ q ε - pydNewValue δ q ε) :=
-      le_of_mul_le_mul_left hmul (by linarith)
+      le_of_mul_le_mul_left (by linarith : (1 - ε) * (1 - δ) ≤ _) (by linarith)
     rw [hgap, mul_div_assoc', le_div_iff₀ hden_pos] at h1
     nlinarith
   · have hic : 1 - δ ≤ δ * (pydVetValue δ q ε - pydNewValue δ q ε) := by
       rw [hgap, mul_div_assoc', le_div_iff₀ hden_pos]
-      have : (1 - δ) * (1 - δ * q * ε) ≤ δ * ((1 - δ) * (2 - q) * (1 - ε)) ↔
-          0 ≤ (1 - δ) * (δ * (2 - q - 2 * ε + 2 * q * ε) - 1) := by
-        constructor <;> intro hh <;> nlinarith
-      rw [this]
-      exact mul_nonneg (by linarith) (by linarith)
+      nlinarith
     have hVnew_nonneg : 0 ≤ pydNewValue δ q ε := by
       have hbell : (1 - δ) * pydNewValue δ q ε =
           (1 - δ) * ((2 * q - 1) * (1 - ε)) +
             δ * (1 - ε) * (pydVetValue δ q ε - pydNewValue δ q ε) := by
-        apply mul_left_cancel₀ hden
-        have hl : (1 - δ * q * ε) * ((1 - δ) * pydNewValue δ q ε) =
-            (1 - δ) * ((1 - δ * q * ε) * pydNewValue δ q ε) := by ring
-        have hr : (1 - δ * q * ε) * ((1 - δ) * ((2 * q - 1) * (1 - ε)) +
-            δ * (1 - ε) * (pydVetValue δ q ε - pydNewValue δ q ε)) =
-            (1 - δ * q * ε) * (1 - δ) * ((2 * q - 1) * (1 - ε)) +
-            δ * (1 - ε) * ((1 - δ * q * ε) * pydVetValue δ q ε -
-              (1 - δ * q * ε) * pydNewValue δ q ε) := by ring
-        rw [hl, hr, hD_vet, hD_new]
+        simp only [pydVetValue, pydNewValue]
+        field_simp [hden]
         ring
       have hge : (1 - δ) * (2 * q * (1 - ε)) ≤ (1 - δ) * pydNewValue δ q ε := by
         rw [hbell]
         nlinarith [mul_le_mul_of_nonneg_left hic (by linarith : 0 ≤ 1 - ε)]
-      have hqeps : 0 ≤ (1 - δ) * (2 * q * (1 - ε)) := by positivity
-      exact nonneg_of_mul_nonneg_right (hqeps.trans hge) (by linarith)
-    have hbad_le_new : δ * pydNewValue δ q ε ≤ pydNewValue δ q ε := by nlinarith
-    have hbad_le_vet : δ * pydNewValue δ q ε ≤ pydVetValue δ q ε := hbad_le_new.trans (by linarith)
+      exact nonneg_of_mul_nonneg_right ((by positivity : 0 ≤ (1 - δ) * (2 * q * (1 - ε))).trans hge)
+        (by linarith)
     have h1 : (1 - ε) * (1 - δ) ≤ (1 - ε) * (δ * (pydVetValue δ q ε - pydNewValue δ q ε)) :=
       mul_le_mul_of_nonneg_left hic (by linarith)
-    have h2 : δ * (δ * pydNewValue δ q ε) ≤ δ * pydNewValue δ q ε :=
-      mul_le_mul_of_nonneg_left hbad_le_new hδ₀.le
-    have h3 : δ * (δ * pydNewValue δ q ε) ≤ δ * pydVetValue δ q ε :=
-      mul_le_mul_of_nonneg_left hbad_le_vet hδ₀.le
+    have hbad_le_new : δ * pydNewValue δ q ε ≤ pydNewValue δ q ε := by nlinarith
+    have hbad_le_vet : δ * pydNewValue δ q ε ≤ pydVetValue δ q ε := hbad_le_new.trans (by linarith)
     have h4 : δ * ((1 - ε) * (δ * pydNewValue δ q ε)) ≤ δ * ((1 - ε) * pydVetValue δ q ε) :=
       mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hbad_le_vet (by linarith)) hδ₀.le
-    have h5 : 0 ≤ (1 - δ) * (1 - ε) := mul_nonneg (by linarith) (by linarith)
-    have h6 : 0 ≤ δ * (pydVetValue δ q ε - pydNewValue δ q ε) := mul_nonneg hδ₀.le hgap_nonneg
     have h7 : 0 ≤ δ * ((1 - ε) * (pydVetValue δ q ε - pydNewValue δ q ε)) :=
       mul_nonneg hδ₀.le (mul_nonneg (by linarith) hgap_nonneg)
-    cases s with
-    | newcomer =>
-      cases p <;> cases act <;> cases w <;>
-        simp only [pydDynamicMDP, pydDynamicAct, Bool.false_eq_true, ↓reduceIte, reduceCtorEq,
-          hsum_single, hsum_ge, V] <;> linarith
-    | goodVeteran =>
-      cases p <;> cases act <;> cases w <;>
-        simp only [pydDynamicMDP, pydDynamicAct, Bool.false_eq_true, ↓reduceIte, reduceCtorEq,
-          hsum_single, hsum_ge, hsum_bg, V] <;> linarith
-    | badVeteran =>
-      cases p <;> cases act <;> cases w <;>
-        simp only [pydDynamicMDP, pydDynamicAct, Bool.false_eq_true, ↓reduceIte, reduceCtorEq,
-          hsum_single, V] <;> linarith
+    cases s <;> cases p <;> cases act <;> cases w <;>
+      simp only [pydDynamicMDP, pydDynamicAct, Bool.false_eq_true, ↓reduceIte, reduceCtorEq,
+        hsum_single, hsum_ge, hsum_bg, V] <;>
+      nlinarith
 
 /-! ### Stationary newcomer share and Friedman–Resnick optimality (§27.3.1, p. 683) -/
 

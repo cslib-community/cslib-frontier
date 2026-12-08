@@ -19,14 +19,11 @@ public import CslibFrontier.GameTheory.Strategic.Symmetric
 public import Mathlib.Data.Sym.Card
 import CslibFrontier.Computability.Complexity.Problems.IndependentSet.Sparse
 import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Syntax
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Logics.Propositional.CNF.ModelCount
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -1069,32 +1066,10 @@ machine. -/
 theorem computableInPolyTime_indepSetToCongestionCE :
     ComputableInPolyTime indepSetToCongestionCE
       encIndependentSetInstance encCongestionCorrelatedCostInstance := by
-  have hnU :
-      ComputableInPolyTime (fun x : IndependentSetInstance => x.graph.distinctVertices.length)
-        encIndependentSetInstance encUnary := by fun_prop
-  have hnB :
-      ComputableInPolyTime (fun x : IndependentSetInstance => x.graph.distinctVertices.length)
-        encIndependentSetInstance encNat := unary_to_binary.comp hnU
-  have hmB : ComputableInPolyTime (fun x : IndependentSetInstance => x.m)
-      encIndependentSetInstance encNat := by fun_prop
-  have hcond : ComputableInPolyTime
-      (fun x : IndependentSetInstance => decide (x.m ≤ x.graph.distinctVertices.length))
-      encIndependentSetInstance encBool :=
-    (bool_not.comp (binary_lt' hnB hmB)).of_enc_eq fun x => congrArg encBool <| by
-      by_cases h : x.m ≤ x.graph.distinctVertices.length
-      · simp [h]
-      · simp [h]; omega
-  have hsub : ComputableInPolyTime
-      (fun x : IndependentSetInstance => x.graph.distinctVertices.length - x.m)
-      encIndependentSetInstance encNat := binary_sub' hnB hmB
-  have hgame : ComputableInPolyTime (fun x : IndependentSetInstance => indepSetCode x.graph)
+  have _ : ComputableInPolyTime (fun x : IndependentSetInstance => indepSetCode x.graph)
       encIndependentSetInstance encCongestion := by
-    unfold indepSetCode
-    fun_prop
-  exact (ite' hcond (encCongestionCorrelatedCostInstance_mk_polyTime hgame hsub)
-    (const congestionNoInstance)).of_enc_eq fun x => by
-      rw [indepSetToCongestionCE]
-      by_cases h : x.m ≤ x.graph.distinctVertices.length <;> simp [h]
+    polytime [indepSetCode]
+  polytime [indepSetToCongestionCE]
 
 /-- Polynomial-time many-one reduction `IndependentSet ≤ₚ CongestionHasCorrelatedCostLe`. -/
 theorem polyTimeReducible_IndependentSet_CongestionHasCorrelatedCostLe :
@@ -1646,48 +1621,7 @@ Turing machine. -/
 theorem computableInPolyTime_threeSATThreeToGraphicalCE :
     ComputableInPolyTime threeSATThreeToGraphicalCE
       encCNF encBinaryGraphicalCorrelatedWelfareInstance := by
-  have hguard : ComputableInPolyTime ThreeSATThree.syntaxCheck encCNF encBool :=
-    ThreeSATThree.computableInPolyTime_syntaxCheck
-  have hinst : ComputableInPolyTime SAT.toSparseIndependentSet
-      encCNF encIndependentSetInstance := SAT.computableInPolyTime_toSparseIndependentSet
-  have hG : ComputableInPolyTime (fun φ : CNF ℕ => (SAT.toSparseIndependentSet φ).graph)
-      encCNF encGraph := by fun_prop
-  have hm : ComputableInPolyTime (fun φ : CNF ℕ => (SAT.toSparseIndependentSet φ).m)
-      encCNF encNat := by fun_prop
-  have hvs : ComputableInPolyTime
-      (fun φ : CNF ℕ => (SAT.toSparseIndependentSet φ).graph.distinctVertices)
-      encCNF (encList encNat) := by fun_prop
-  have hnbrs : ComputableInPolyTime
-      (fun φ : CNF ℕ =>
-        let G := (SAT.toSparseIndependentSet φ).graph
-        let vs := G.distinctVertices
-        (List.range vs.length).map fun i =>
-          (List.range vs.length).filter fun j => G.adjBool (vs.getD i 0) (vs.getD j 0))
-      encCNF (encList (encList encUnary)) := by
-    fun_prop
-  have htabs : ComputableInPolyTime
-      (fun φ : CNF ℕ =>
-        let G := (SAT.toSparseIndependentSet φ).graph
-        let vs := G.distinctVertices
-        let nbrs := (List.range vs.length).map fun i =>
-          (List.range vs.length).filter fun j => G.adjBool (vs.getD i 0) (vs.getD j 0)
-        nbrs.map fun l => (List.range (tableSizeBounded l.length)).map fun k =>
-          if k = 1 then 1 else 0)
-      encCNF (encList (encList encNat)) := by
-    fun_prop
-  have hgame : ComputableInPolyTime
-      (fun φ : CNF ℕ =>
-        let G := (SAT.toSparseIndependentSet φ).graph
-        let vs := G.distinctVertices
-        let nbrs := (List.range vs.length).map fun i =>
-          (List.range vs.length).filter fun j => G.adjBool (vs.getD i 0) (vs.getD j 0)
-        let tables := nbrs.map fun l => (List.range (tableSizeBounded l.length)).map fun k =>
-          if k = 1 then 1 else 0
-        (⟨nbrs, tables⟩ : BinaryGraphicalGameCode))
-      encCNF encBinaryGraphicalGame :=
-    encBinaryGraphicalGame_mk_polyTime hnbrs htabs
-  have hyes := encBinaryGraphicalCorrelatedWelfareInstance_mk_polyTime hgame hm
-  exact (ite' hguard hyes (const graphicalNoInstance)).of_enc_eq fun _ => rfl
+  polytime [threeSATThreeToGraphicalCE]
 
 /-- Polynomial-time many-one reduction `ThreeSATThree ≤ₚ BinaryGraphicalHasCorrelatedWelfareGe`. -/
 theorem polyTimeReducible_ThreeSATThree_BinaryGraphicalHasCorrelatedWelfareGe :

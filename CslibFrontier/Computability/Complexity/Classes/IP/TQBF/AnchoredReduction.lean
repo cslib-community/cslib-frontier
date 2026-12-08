@@ -13,16 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.TQBF
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Problems.TQBF.Closed
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Downward self-reducibility and hardness of the anchored language
@@ -222,10 +213,10 @@ attribute [local fun_prop] computableInPolyTime_firstLen
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
 /-- The instance of raw fields is computable in polynomial time. -/
+@[local fun_prop]
 private theorem computableInPolyTime_toInstance :
     ComputableInPolyTime RawInstance.toInstance encRaw encAnchoredUnary := by
-  unfold RawInstance.toInstance
-  fun_prop
+  polytime [RawInstance.toInstance]
 
 /-- **Reading the instance of a word is polynomial-time.** -/
 theorem computableInPolyTime_withInstance {δ : Type} {encOut : δ ↪ List Bool} {u : γ → List Bool}
@@ -234,38 +225,30 @@ theorem computableInPolyTime_withInstance {δ : Type} {encOut : δ ↪ List Bool
     (hf : ComputableInPolyTime (fun p : γ × AnchoredInstance => f p.1 p.2)
       (encProd encIn encAnchoredUnary) encOut) :
     ComputableInPolyTime (fun x => withInstance (u x) (d x) (f x)) encIn encOut := by
-  unfold withInstance
-  have hdec : ComputableInPolyTime (fun x => rawDecoder.decode (u x)) encIn
-      (encSilentOption encRaw) := rawDecoder.computable.comp hu
-  refine optionElimWithInput (body := fun a r => f a r.toInstance) hdec hd ?_
-  exact hf.comp
-    ((fst encIn encRaw).prod (computableInPolyTime_toInstance.comp (snd encIn encRaw)))
+  have := rawDecoder.computable
+  polytime [withInstance]
 
 /-- A padded number is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_padUnary {m v : γ → ℕ} (hm : ComputableInPolyTime m encIn encUnary)
     (hv : ComputableInPolyTime v encIn encUnary) :
     ComputableInPolyTime (fun x => padUnary (m x) (v x)) encIn encBits := by
-  unfold padUnary
-  exact bitsAppend ((bitsReplicate true).comp hv) ((bitsReplicate false).comp (unary_sub' hm hv))
+  polytime [padUnary]
 
 /-- A word padded to a length is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_padTo {k : γ → ℕ} {w : γ → List Bool}
     (hk : ComputableInPolyTime k encIn encUnary) (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun x => padTo (k x) (w x)) encIn encBits := by
-  unfold padTo
-  exact bitsAppend ((bitsReplicate true).comp (unary_sub' hk (length_bits_comp hw))) hw
+  polytime [padTo]
 
 /-- The word of an anchored instance is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_encAnchored {I : γ → AnchoredInstance}
     (hI : ComputableInPolyTime I encIn encAnchoredUnary) :
     ComputableInPolyTime (fun x => encAnchored (I x)) encIn encBits := by
-  have h : ComputableInPolyTime (fun x => encRaw (I x).rawOf) encIn encBits := by
-    unfold AnchoredInstance.rawOf
-    fun_prop
-  exact h
+  change ComputableInPolyTime (fun x => encRaw (I x).rawOf) encIn encBits
+  polytime [AnchoredInstance.rawOf]
 
 /-- **The value from the answers on the children is computable in polynomial time**, given a
 polynomial-time evaluator. -/
@@ -279,29 +262,15 @@ theorem computableInPolyTime_queryValue {ev : List Bool → Bool}
     ComputableInPolyTime (fun x => queryValue ev (c x) (k x) (ψ x) (s x) (l x) (pt x)) encIn
       encUnary := by
   unfold queryValue
-  have hm : ComputableInPolyTime (fun x => modulus (ψ x)) encIn encUnary :=
-    computableInPolyTime_modulus hψ
-  have hx : ComputableInPolyTime (fun p : γ × ℕ => p.1) (encProd encIn encUnary) encIn :=
-    fst encIn encUnary
-  have hI := encAnchoredUnary_mk_polyTime (hψ.comp hx) (hs.comp hx) (hl.comp hx) (hpt.comp hx)
-    (snd encIn encUnary)
-  have hw : ComputableInPolyTime (fun p : γ × ℕ => c p.1 ++ padTo (k p.1)
-      (false :: encAnchored ⟨ψ p.1, s p.1, l p.1, pt p.1, p.2⟩)) (encProd encIn encUnary)
-      encBits :=
-    bitsAppend (hc.comp hx) (computableInPolyTime_padTo (hk.comp hx)
-      (bitsCons (const false) (computableInPolyTime_encAnchored hI)))
-  exact bitsBoundedBinaryValueWithInput (unary_sub' hm (const 1))
-    (mapToBitsWithInput ((listReverse encUnary).comp (range.comp hm)) (hev.comp hw))
+  exact bitsBoundedBinaryValueWithInput (by polytime) (mapToBitsWithInput (by polytime)
+    (hev.comp (by polytime)))
 
 /-- The token at the start of a block is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_headTok {ψ : γ → QBF ℕ} {s : γ → ℕ}
     (hψ : ComputableInPolyTime ψ encIn encQBF) (hs : ComputableInPolyTime s encIn encUnary) :
     ComputableInPolyTime (fun x => headTok (ψ x) (s x)) encIn encArithToken := by
-  unfold headTok
-  have h : ComputableInPolyTime (fun x => (loopInput (ψ x)).tokens) encIn
-      (encList encArithToken) := by fun_prop
-  exact listGetDWithInput h hs _
+  polytime [headTok]
 
 /-- The length of the first argument at the start of a block is computable in polynomial
 time. -/
@@ -309,10 +278,7 @@ time. -/
 theorem computableInPolyTime_leftLen {ψ : γ → QBF ℕ} {s : γ → ℕ}
     (hψ : ComputableInPolyTime ψ encIn encQBF) (hs : ComputableInPolyTime s encIn encUnary) :
     ComputableInPolyTime (fun x => leftLen (ψ x) (s x)) encIn encUnary := by
-  unfold leftLen
-  have h : ComputableInPolyTime (fun x => (loopInput (ψ x)).tokens) encIn
-      (encList encArithToken) := by fun_prop
-  exact computableInPolyTime_firstLen.comp (listDropWithInput h (unary_add' hs (const 1)))
+  polytime [leftLen]
 
 /-- Setting a variable of the point of a value instance is computable in polynomial time. -/
 @[fun_prop]
@@ -321,14 +287,13 @@ theorem computableInPolyTime_setPoint {J : γ → ValueInstance} {v z : γ → �
     (hpt : ComputableInPolyTime (fun x => (J x).point) encIn (encList encUnary))
     (hv : ComputableInPolyTime v encIn encNat) (hz : ComputableInPolyTime z encIn encUnary) :
     ComputableInPolyTime (fun x => (J x).setPoint (v x) (z x)) encIn (encList encUnary) := by
-  unfold ValueInstance.setPoint
-  have hzip : ComputableInPolyTime (fun x => (J x).input.xs.zip (J x).point) encIn
-      (encList (encProd encNat encUnary)) := (zip encNat encUnary).comp (hxs.prod hpt)
-  exact mapWithInput (f := fun x q => if q.1 = v x then z x else q.2) hzip (by fun_prop)
+  have := zip encNat encUnary
+  polytime [ValueInstance.setPoint]
 
 attribute [local fun_prop] computableInPolyTime_connectiveMod computableInPolyTime_operatorMod
 
 /-- The combination of the values of the arguments is computable in polynomial time. -/
+@[local fun_prop]
 private theorem computableInPolyTime_combineVal {m pv c₁ cL cR cA cB : γ → ℕ}
     {k : γ → ArithQBF.Kind} (hm : ComputableInPolyTime m encIn encUnary)
     (hk : ComputableInPolyTime k encIn (encFinEnum ArithQBF.Kind))
@@ -343,7 +308,7 @@ private theorem computableInPolyTime_combineVal {m pv c₁ cL cR cA cB : γ → 
 
 /-- **The value of an anchored instance from the circuit's answers is computable in
 polynomial time**, given a polynomial-time evaluator. -/
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_anchoredValue {ev : List Bool → Bool}
     (hev : ComputableInPolyTime ev encBits encBool) {c : γ → List Bool} {k s l : γ → ℕ}
     {ψ : γ → QBF ℕ} {pt : γ → List ℕ} (hc : ComputableInPolyTime c encIn encBits)
@@ -352,77 +317,41 @@ private theorem computableInPolyTime_anchoredValue {ev : List Bool → Bool}
     (hpt : ComputableInPolyTime pt encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => anchoredValue ev (c x) (k x) (ψ x) (s x) (l x) (pt x)) encIn
       encUnary := by
-  unfold anchoredValue
-  have hxs : ComputableInPolyTime (fun x => (loopInput (ψ x)).xs) encIn (encList encNat) := by
-    fun_prop
-  have hh : ComputableInPolyTime (fun x => headTok (ψ x) (s x)) encIn encArithToken := by
-    fun_prop
-  have hkind : ComputableInPolyTime (fun x => (headTok (ψ x) (s x)).1) encIn
-      (encFinEnum ArithQBF.Kind) := (fst _ _).comp hh
-  have hvar : ComputableInPolyTime (fun x => (headTok (ψ x) (s x)).2) encIn encNat :=
-    (snd _ _).comp hh
-  have hzip : ComputableInPolyTime (fun x => (loopInput (ψ x)).xs.zip (pt x)) encIn
-      (encList (encProd encNat encUnary)) := (zip encNat encUnary).comp (hxs.prod hpt)
-  have hm : ComputableInPolyTime (fun x => modulus (ψ x)) encIn encUnary := by fun_prop
-  have hll : ComputableInPolyTime (fun x => leftLen (ψ x) (s x)) encIn encUnary := by fun_prop
-  have hs1 : ComputableInPolyTime (fun x => s x + 1) encIn encUnary := by fun_prop
-  have hl1 : ComputableInPolyTime (fun x => l x - 1) encIn encUnary := by fun_prop
-  refine computableInPolyTime_combineVal hm hkind ?_ ?_ ?_ ?_ ?_ ?_
-  · exact computableInPolyTime_lookupPt hzip hvar
-  · exact computableInPolyTime_queryValue hev hc hk hψ hs1 hl1 hpt
-  · exact computableInPolyTime_queryValue hev hc hk hψ hs1 hll hpt
-  · exact computableInPolyTime_queryValue hev hc hk hψ (unary_add' hs1 hll)
-      (unary_sub' hl1 hll) hpt
-  · exact computableInPolyTime_queryValue hev hc hk hψ hs1 hl1
-      (computableInPolyTime_setPoint (J := fun x => ⟨loopInput (ψ x), pt x, 0⟩) hxs hpt hvar
-        (const 0))
-  · exact computableInPolyTime_queryValue hev hc hk hψ hs1 hl1
-      (computableInPolyTime_setPoint (J := fun x => ⟨loopInput (ψ x), pt x, 0⟩) hxs hpt hvar
-        (const 1))
+  have := zip encNat encUnary
+  polytime [anchoredValue]
 
 /-- **Validity is decided in polynomial time.** -/
 @[fun_prop]
 theorem computableInPolyTime_validB {I : γ → AnchoredInstance}
     (hI : ComputableInPolyTime I encIn encAnchoredUnary) :
     ComputableInPolyTime (fun x => validB (I x)) encIn encBool := by
-  unfold validB
-  refine bool_and' (bool_and' (bool_and' (bool_and' (bool_and' ?_ ?_) ?_) ?_) ?_) ?_
-  · exact TQBF.computableInPolyTime_decide_closed.comp (by fun_prop)
-  all_goals fun_prop
+  have hcl : ComputableInPolyTime (fun x => decide (I x).formula.Closed) encIn encBool :=
+    TQBF.computableInPolyTime_decide_closed.comp (by polytime)
+  polytime [validB]
 
 /-- The verdict on an instance is computable in polynomial time. -/
+@[local fun_prop]
 private theorem computableInPolyTime_dsrOnInstance {ev : List Bool → Bool}
     (hev : ComputableInPolyTime ev encBits encBool) {c u : γ → List Bool}
     {I : γ → AnchoredInstance} (hc : ComputableInPolyTime c encIn encBits)
     (hu : ComputableInPolyTime u encIn encBits)
     (hI : ComputableInPolyTime I encIn encAnchoredUnary) :
     ComputableInPolyTime (fun x => dsrOnInstance ev (c x) (u x) (I x)) encIn encBool := by
-  unfold dsrOnInstance
-  fun_prop
+  polytime [dsrOnInstance]
 
 /-- The verdict on a word is computable in polynomial time. -/
+@[local fun_prop]
 private theorem computableInPolyTime_dsrStep {ev : List Bool → Bool}
     (hev : ComputableInPolyTime ev encBits encBool) {c u : γ → List Bool}
     (hc : ComputableInPolyTime c encIn encBits) (hu : ComputableInPolyTime u encIn encBits) :
-    ComputableInPolyTime (fun x => dsrStep ev (c x) (u x)) encIn encBool := by
-  unfold dsrStep
-  refine computableInPolyTime_withInstance hu (const false) ?_
-  exact computableInPolyTime_dsrOnInstance hev (hc.comp (fst _ _)) (hu.comp (fst _ _))
-    (snd _ _)
+    ComputableInPolyTime (fun x => dsrStep ev (c x) (u x)) encIn encBool :=
+  computableInPolyTime_withInstance hu (const false) (by polytime)
 
 /-- **The downward self-reduction is computable in polynomial time.** -/
 private theorem computableInPolyTime_dsrDecideWith {ev : List Bool → Bool}
     (hev : ComputableInPolyTime ev encBits encBool) :
     ComputableInPolyTime (dsrDecideWith ev) (encProd encBits encBits) encBool := by
-  unfold dsrDecideWith
-  have h1 : ComputableInPolyTime (fun q : List Bool × List Bool => q.1)
-      (encProd encBits encBits) encBits := fst encBits encBits
-  have h2 : ComputableInPolyTime (fun q : List Bool × List Bool => q.2)
-      (encProd encBits encBits) encBits := snd encBits encBits
-  have h3 : ComputableInPolyTime (fun q : List Bool × List Bool => q.2.tail)
-      (encProd encBits encBits) encBits := bitsTail.comp h2
-  exact ite' (bitsHeadDWithInput h2 (const false))
-    (hev.comp (bitsAppend h1 h3)) (computableInPolyTime_dsrStep hev h1 h3)
+  polytime [dsrDecideWith]
 
 end PolyTime
 
@@ -691,9 +620,8 @@ fixed word outside the anchored language. -/
 /-- The reduction from `TQBF` is computable in polynomial time. -/
 theorem computableInPolyTime_tqbfToAnchored :
     ComputableInPolyTime tqbfToAnchored encQBF encBits := by
-  unfold tqbfToAnchored
-  exact ComputableInPolyTime.ite_decide TQBF.computableInPolyTime_decide_closed
-    (by fun_prop) (by fun_prop)
+  have := TQBF.computableInPolyTime_decide_closed
+  polytime [tqbfToAnchored]
 
 /-- The instance of the reduction is the block of the whole arithmetization. -/
 private theorem root_isFor {ψ : QBF ℕ} {R : AnchoredInstance}

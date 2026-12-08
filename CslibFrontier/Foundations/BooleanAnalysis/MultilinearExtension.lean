@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Algebra.MvPolynomial.Degrees
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Multilinear extensions of functions on the cube
@@ -113,16 +113,14 @@ theorem eval_multilinearExtension [Fintype ι] [DecidableEq ι] (g : (ι → Boo
 /-- An indicator polynomial has total degree at most the dimension. -/
 theorem totalDegree_indicatorPoly_le [Fintype ι] (a : ι → Bool) :
     (indicatorPoly a : MvPolynomial ι R).totalDegree ≤ Fintype.card ι :=
-  (totalDegree_finsetProd_le_card_mul fun i _ => by
-    split_ifs
-    · exact totalDegree_X_le i
-    · exact totalDegree_one_sub_X_le i).trans_eq (by simp)
+  (totalDegree_finsetProd_le_card_mul fun i _ => by split_ifs <;> total_degree).trans_eq (by simp)
 
 /-- The multilinear extension has total degree at most the dimension. -/
 theorem totalDegree_multilinearExtension_le [Fintype ι] [DecidableEq ι] (g : (ι → Bool) → R) :
-    (multilinearExtension g).totalDegree ≤ Fintype.card ι :=
-  totalDegree_finsetSum_le fun a _ =>
-    (totalDegree_C_mul_le ..).trans (totalDegree_indicatorPoly_le (R := R) a)
+    (multilinearExtension g).totalDegree ≤ Fintype.card ι := by
+  have := totalDegree_indicatorPoly_le (ι := ι) (R := R)
+  rw [multilinearExtension]
+  total_degree
 
 /-- An indicator polynomial has degree at most one in each variable. -/
 theorem indicatorPoly_mem_restrictDegree [Fintype ι] (a : ι → Bool) :

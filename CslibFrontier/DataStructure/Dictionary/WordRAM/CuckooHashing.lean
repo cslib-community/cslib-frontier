@@ -486,13 +486,10 @@ private theorem cuckoo_arguments_fit {w n_max U V : ℕ}
   cases o with
   | query u =>
     dsimp only [encode]
-    split_ifs <;> exact hfit_U.of_le (by have := u.isLt; omega)
+    split_ifs <;> wram_omega [u.isLt]
   | insert u v =>
     dsimp only [encode]
-    split_ifs
-    exacts [hfit_U.of_le (by omega),
-      hfit_U.of_le (u.isLt.le.trans ((le_max_left _ _).trans (Nat.le_succ _))),
-      hfit_V.of_le hv.2.le, hfit_U.of_le (Nat.zero_le _)]
+    split_ifs <;> wram_omega [u.isLt, hv.2]
 
 private theorem cuckoo_span_exec {w base c_exp n_max U : ℕ}
     (hfit_end : Fits w (base + space c_exp n_max))
@@ -555,6 +552,9 @@ private theorem le_rehashScale (n_max : ℕ) :
     (le_max_left (maxEvictions n_max) 1).trans
       (Nat.le_mul_of_pos_left _ (le_max_right n_max 1))⟩
 
+attribute [local wram_arith] DoubleTabulation.resampleSteps DoubleTabulation.space
+  queryChargeBound insertCharge insertChargeBound insertBaseSteps
+
 private theorem resampleAtBaseSteps_le_mul (c_exp n_max : ℕ) :
     resampleAtBaseSteps c_exp n_max ≤
       max (10 * cuckooKBound c_exp + 35)
@@ -586,9 +586,7 @@ private theorem resampleAtBaseSteps_le_mul (c_exp n_max : ℕ) :
             (DoubleTabulation.provableC c_exp)
             (DoubleTabulation.provableD c_exp)
             (DoubleTabulation.provableB n_max) + 4 + 4
-      _ ≤ 10 * (S * 2 ^ DoubleTabulation.provableB n_max) + 63 := by
-          dsimp only [DoubleTabulation.resampleSteps, DoubleTabulation.space, S]
-          omega
+      _ ≤ 10 * (S * 2 ^ DoubleTabulation.provableB n_max) + 63 := by wram_omega
       _ ≤ 10 * (S * (8 * D)) + 63 * D := by omega
       _ = (80 * S + 63) * D := by ring
       _ ≤ rf * D := Nat.mul_le_mul_right D hfac
@@ -640,15 +638,9 @@ private theorem rehashAmortizedSteps_le {c_exp n_max U : ℕ}
 theorem charge_le_expectedOpCharge {c_exp n_max U : ℕ}
     (hU : U ≤ max n_max 4 ^ c_exp) (s : Dictionary.State U) (o : Dictionary.Op U) :
     charge c_exp n_max U 3 4 s o ≤ expectedOpCharge c_exp s o := by
-  cases o with
-  | query _ =>
-    have hg := querySteps_le hU
-    dsimp only [charge, expectedOpCharge, queryChargeBound]; omega
-  | insert _ _ =>
-    have hp := probeKeySteps_le hU
-    have he := evictIterSteps_le_add hU
-    have hr := rehashAmortizedSteps_le hU
-    dsimp only [charge, expectedOpCharge, insertCharge, insertChargeBound, insertBaseSteps]; omega
+  cases o <;> dsimp only [charge, expectedOpCharge]
+  · wram_omega [querySteps_le hU]
+  · wram_omega [probeKeySteps_le hU, evictIterSteps_le_add hU, rehashAmortizedSteps_le hU]
 
 /-- Composable randomized Word-RAM `StateTransitionImpl` certificate for Pagh–Rodler cuckoo hashing
 over `Basis.exact`, unconditional whenever `U ≤ max n_max 4 ^ c_exp`. -/

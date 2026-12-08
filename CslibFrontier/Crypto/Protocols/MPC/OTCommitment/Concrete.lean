@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -139,9 +140,8 @@ theorem bindingGame_succWithin {Resource : Type*} (k : ℕ → ℕ)
     (Within : ℕ → Resource → ((n : ℕ) → BindingAdversary (k n)) → Prop) :
     Game.SuccWithin (bindingExperiment k) Within (fun n _ => (2 : ℝ≥0)⁻¹ ^ k n) := by
   intro n _ adv _
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, ENNReal.coe_pow,
-    ENNReal.coe_inv (by norm_num), ENNReal.coe_ofNat]
-  exact binding (adv n).sender (k n) (adv n).initial (adv n).finish
+  ennreal_to_nnreal [Game.succProbability] using
+    binding (adv n).sender (k n) (adv n).initial (adv n).finish
 
 /-- Constant all-`false` table sender used for the binding tightness attack. -/
 private noncomputable def zeroTableSender : Sender Unit :=
@@ -194,16 +194,15 @@ theorem succProbability_bindingGuessAdversary_eq (k : ℕ) :
     congr 2 with c : 1
     exact congrArg PMF.pure (Bool.eq_iff_iff.mpr
       ((doubleOpens_bindingGuess_iff c).trans (iff_of_eq decide_eq_true_eq).symm))
-  rw [← ENNReal.coe_inj, Game.coe_succProbability_ennreal, hgame,
-    Probability.PMF.uniformOfFintype_map_apply]
   have huniq : Unique {c : Fin k → Bool // decide (c = fun _ => false) = true} :=
     ⟨⟨⟨fun _ => false, decide_eq_true_eq.mpr rfl⟩⟩, fun a =>
       Subtype.ext ((iff_of_eq decide_eq_true_eq).mp a.property)⟩
   let _ : Unique {c : Fin k → Bool // decide (c = fun _ => false) = true} := huniq
   have hcard : Nat.card {c : Fin k → Bool // decide (c = fun _ => false) = true} = 1 :=
     Nat.card_eq_fintype_card.trans Fintype.card_unique
-  rw [hcard, ENNReal.coe_pow, ENNReal.coe_inv (by norm_num), ENNReal.coe_ofNat]
-  simp [ENNReal.inv_pow]
+  ennreal_to_nnreal [Game.succProbability, hgame, Probability.PMF.uniformOfFintype_map_apply,
+    hcard, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_one, Nat.cast_pow,
+    Nat.cast_ofNat, one_div, inv_pow]
 
 /-! ### 2. Extraction & complete-sender `Game.IndistinguishableWithin` and asymptotics -/
 

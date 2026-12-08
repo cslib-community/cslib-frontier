@@ -1144,13 +1144,11 @@ theorem allocPool_spec {w maxItems maxNodes : ℕ} {s : Memory.State}
     s'.frontier = s.frontier + 3 * (maxItems + 1) + 12 * (maxNodes + 1) ∧
     (∀ a < s.frontier, s'.mem a = s.mem a) ∧
     Memory.WellFormed w s' := by
-  have hk1 : Fits w (s.frontier + 3 * (maxItems + 1)) := hfit.of_le (by omega)
-  have hk2 : Fits w (s.frontier + 3 * (maxItems + 1) + 12 * (maxNodes + 1)) :=
-    hfit.of_le (by omega)
   have hv : (Memory.spec w).ValidHistory s
       ((Memory.spec w).clientHistory s (allocPool maxItems maxNodes)) := by
     dsimp only [allocPool]
-    exact validHistory_allocDirty_bind hk1 (validHistory_allocDirty_bind hk2
+    exact validHistory_allocDirty_bind (by fits) (validHistory_allocDirty_bind
+      (show Fits w (s.frontier + 3 * (maxItems + 1) + 12 * (maxNodes + 1)) by fits)
       (validHistory_pure w _ _))
   have hm : memoryCost (allocPool maxItems maxNodes) s = 2 := by
     dsimp only [allocPool]

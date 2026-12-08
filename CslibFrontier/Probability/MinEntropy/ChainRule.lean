@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -110,9 +111,7 @@ theorem minEntropy_map_conditionalSnd_ge_of_apply_ge [Fintype L] (J : PMF (L × 
     refine (tsum_congr fun a => ?_).trans_le
       (le_tsum (f := fun l : L => ∑' a : α, if y = f a then J (l, a) else 0) ℓ)
     split_ifs <;> simp only [marginal_mul_conditionalSnd, mul_zero]
-  have hreal : ((J.map Prod.fst) ℓ).toReal * (((conditionalSnd J ℓ).map f) y).toReal ≤
-      (((J.map Prod.snd).map f) y).toReal :=
-    ENNReal.toReal_mul ▸ ENNReal.toReal_mono (PMF.apply_ne_top _ _) henn
+  ennreal_to_real at henn
   have hdiv : (((conditionalSnd J ℓ).map f) y).toReal ≤
       2 ^ (-k) / (δ / Fintype.card L) := by
     calc (((conditionalSnd J ℓ).map f) y).toReal

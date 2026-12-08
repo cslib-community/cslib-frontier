@@ -12,20 +12,17 @@ public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Primitives.PRF.HashThenPRF
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Through
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Computational security of hash-then-PRF on words
@@ -88,19 +85,13 @@ namespace Cslib.Crypto.PRF
 open Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
-private def hashThenPRFWordHandler (valid : List Bool → Bool)
-    (H : List Bool → List Bool) (outLen : ℕ) (request : Unit × List Bool) :
-    WordOracleComp Unit (List Bool) :=
-  if valid request.2 then List.take outLen <$> ProbOracleComp.query ((), H request.2)
-  else pure []
-
 /-- Sample a `keyLen n`-bit hash key and run the adversary. Each valid query is hashed and
 forwarded, and the reply prefix of length at most `outLen n` is returned to the adversary. -/
 noncomputable def hashThenPRFWordReduction (keyLen outLen : ℕ → ℕ)
     (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
     (A : OracleDistinguisher) : OracleDistinguisher := fun n aux => do
   let key ← ProbOracleComp.sample (BitString.sampleList (keyLen n))
-  ProbOracleComp.simulate (hashThenPRFWordHandler (valid n) (H n key) (outLen n)) (A n aux)
+  ProbOracleComp.simulate (precomposeWordOracleQuery (valid n) (H n key) (outLen n)) (A n aux)
 
 /-- The reduction's query budget is at most that of the original adversary. -/
 theorem isQueryBounded_hashThenPRFWordReduction (keyLen outLen : ℕ → ℕ)
@@ -109,7 +100,7 @@ theorem isQueryBounded_hashThenPRFWordReduction (keyLen outLen : ℕ → ℕ)
     (hashThenPRFWordReduction keyLen outLen valid H A n aux).IsQueryBounded Q := by
   rw [hashThenPRFWordReduction, ← Nat.zero_add Q]
   refine (ProbOracleComp.IsQueryBounded.sample _).bind fun key => hQ.simulate fun request => ?_
-  unfold hashThenPRFWordHandler
+  unfold precomposeWordOracleQuery
   split_ifs
   · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
   · exact OracleComp.IsCostBounded.pure _ 1
@@ -131,7 +122,7 @@ theorem queriesSatisfy_hashThenPRFWordReduction
   rw [ProbOracleComp.support_sample, BitString.eval_sampleList] at hkey
   have hlen := BitString.length_of_mem_support_uniformList hkey
   refine ProbOracleComp.queriesSatisfy_simulate (fun request => ?_) _
-  unfold hashThenPRFWordHandler
+  unfold precomposeWordOracleQuery
   split_ifs with hrequest
   · exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query
       (q := ((), H n key request.2)) (p := fun q => P q.2) (hH key request.2 hlen hrequest))
@@ -148,35 +139,25 @@ theorem isOraclePPT_hashThenPRFWordReduction {keyLen outLen : ℕ → ℕ}
       (encKeyedInput encBits) encBits)
     {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) :
     IsOraclePPT encBool (hashThenPRFWordReduction keyLen outLen valid H A) := by
-  let E := encProd encUnary encBits
-  let ECaller := encProd E encBits
-  let ERequest := encProd (encFinEnum Unit) encBits
-  let en := (ComputableInPolyTime.fst ECaller ERequest).fst'.fst'
-  let ekey := (ComputableInPolyTime.fst ECaller ERequest).snd'
-  let emsg := (ComputableInPolyTime.snd ECaller ERequest).snd'
-  have hhandler : IsOraclePPTOn (encProd ECaller ERequest) encBits
-      (fun p => hashThenPRFWordHandler (valid p.1.1.1) (H p.1.1.1 p.1.2)
-        (outLen p.1.1.1) p.2) := by
-    unfold hashThenPRFWordHandler
-    exact IsOraclePPTOn.ite (hvalid.comp (en.prod emsg))
-      (IsOraclePPTOn.query_take () (hH.comp (en.prod (ekey.prod emsg))) (houtLen.comp en))
-      (ComputableInPolyTime.const ([] : List Bool)).isPPTOn.isOraclePPTOn
-  have hrun : IsOraclePPTOn ECaller encBool (fun p => ProbOracleComp.simulate
-      (hashThenPRFWordHandler (valid p.1.1) (H p.1.1 p.2) (outLen p.1.1)) (A p.1.1 p.1.2)) := by
+  have hrun : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBool
+      (fun p => ProbOracleComp.simulate
+        (precomposeWordOracleQuery (valid p.1.1) (H p.1.1 p.2) (outLen p.1.1))
+        (A p.1.1 p.1.2)) := by
     simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
     exact IsOraclePPTOn.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
       (prepare := Prod.fst) (resources := fun (p : (ℕ × List Bool) × List Bool) _ => outLen p.1.1)
-      hA.on (ComputableInPolyTime.fst E encBits) hhandler
-      (houtLen.comp (ComputableInPolyTime.fst ECaller encBits).fst'.fst') (by
+      hA.on (by realize_ppt)
+      (IsOraclePPTOn.ite (by realize_ppt)
+        (IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)) (by realize_ppt))
+      (by realize_ppt) (by
         intro p request reply hreply
-        unfold hashThenPRFWordHandler at hreply
+        unfold precomposeWordOracleQuery at hreply
         split_ifs at hreply
         · obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
           exact List.length_take_le _ raw
         · rw [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hreply
           simp [hreply])
-  have hsample := (hkeyLen.comp (ComputableInPolyTime.fst encUnary encBits)).sampleList
-  exact (hsample.isOraclePPTOn.bind_with hrun).isOraclePPT
+  realize_ppt [hashThenPRFWordReduction]
 
 /-- The word real game for (7.18) in [BonehShoup2023], v0.6, §7.3, printed pp. 262–264.
 Sample independent uniform hash and PRF keys, giving empty replies to invalid requests. -/
@@ -197,10 +178,7 @@ theorem computableInPolyTime_hashThenPRFWord
     (hF : ComputableInPolyTime (fun p => F p.1 p.2) (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun (n, keys, msg) => hashThenPRF (H n) F keys msg)
       (encProd encUnary (encProd (encProd encBits encBits) encBits)) encBits := by
-  let payload := encProd (encProd encBits encBits) encBits
-  let hn := ComputableInPolyTime.fst encUnary payload
-  let hp := ComputableInPolyTime.snd encUnary payload
-  exact hF.comp (hp.fst'.snd'.prod (hH.comp (hn.prod (hp.fst'.fst'.prod hp.snd'))))
+  realize_ppt [hashThenPRF]
 
 private theorem run_hashThenPRFWordReduction_capped (keyLen outLen : ℕ → ℕ)
     (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
@@ -216,7 +194,7 @@ private theorem run_hashThenPRFWordReduction_capped (keyLen outLen : ℕ → ℕ
   congr 1 with hashKey
   apply congrArg ((A n aux).run)
   funext request
-  unfold hashThenPRFWordHandler
+  unfold precomposeWordOracleQuery
   split_ifs
   · simp only [ProbOracleComp.run_map, ProbOracleComp.run_query]
   · exact ProbOracleComp.run_pure _ _
@@ -290,15 +268,11 @@ theorem isPPTOn_hashThenPRFWordIdealQueries {outLen : ℕ → ℕ} {valid : ℕ 
     {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) :
     IsPPTOn (encProd encUnary encBits) (encList encBits)
       (hashThenPRFWordIdealQueries outLen valid A) := by
-  let input := encProd encUnary encBits
-  let hparam := (ComputableInPolyTime.fst input encBits).fst'
-  let hmsg := ComputableInPolyTime.snd input encBits
-  have hrun := isPPTOn_runState_cachedSamplerOracle (prepare := id)
+  have _ := isPPTOn_runState_cachedSamplerOracle (prepare := id)
     (valid := fun (p : ℕ × List Bool) q => valid p.1 q)
     (sampleReply := fun p => BitString.sampleList (outLen p.1))
-    hA.on ComputableInPolyTime.id' (hvalid.comp (hparam.prod hmsg))
-    (houtLen.comp (ComputableInPolyTime.fst encUnary encBits)).sampleList
-  exact hrun.map (by fun_prop)
+    hA.on (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [hashThenPRFWordIdealQueries, hashThenPRFWordIdealRun, cachedRandomFunctionOracle]
 
 /-- A supported output contains no repeated or invalid words. -/
 theorem nodup_valid_of_mem_support_hashThenPRFWordIdealQueries {outLen : ℕ → ℕ}

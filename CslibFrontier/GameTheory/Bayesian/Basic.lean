@@ -223,10 +223,8 @@ theorem expectedPayoff_bind_le {ι α : Type*} {T S : ι → Type*}
     (G : Game ι T S) (μ : PMF α) (K : α → (∀ j, T j) → PMF (∀ j, S j)) (i : ι) {c : ℝ}
     (hc : ∀ a, G.expectedPayoff (K a) i ≤ c) :
     G.expectedPayoff (fun t => μ.bind fun a => K a t) i ≤ c := by
-  have hμ_sum : Summable fun a : α => (μ a).toReal :=
-    ENNReal.summable_toReal (by rw [μ.tsum_coe]; exact ENNReal.one_ne_top)
-  have hμ_tsum : ∑' a : α, (μ a).toReal = 1 := by
-    rw [← ENNReal.tsum_toReal_eq (fun a => μ.apply_ne_top a), μ.tsum_coe, ENNReal.toReal_one]
+  have hμ_sum := Cslib.Probability.PMF.summable_toReal μ
+  have hμ_tsum := Cslib.Probability.PMF.tsum_toReal μ
   have hterm_sum (t : ∀ j, T j) (s : ∀ j, S j) :
       Summable fun a : α => (μ a).toReal * ((K a t s).toReal * G.payoff i t s) := by
     refine Summable.of_norm_bounded (g := fun a => (μ a).toReal * |G.payoff i t s|)
@@ -239,10 +237,8 @@ theorem expectedPayoff_bind_le {ι α : Type*} {T S : ι → Type*}
   have hbind_eq (t : ∀ j, T j) (s : ∀ j, S j) :
       ((μ.bind fun a => K a t) s).toReal * G.payoff i t s =
         ∑' a : α, (μ a).toReal * ((K a t s).toReal * G.payoff i t s) := by
-    rw [PMF.bind_apply, ENNReal.tsum_toReal_eq fun a =>
-      ENNReal.mul_ne_top (μ.apply_ne_top a) ((K a t).apply_ne_top s), ← tsum_mul_right]
-    refine tsum_congr fun a => ?_
-    rw [ENNReal.toReal_mul, mul_assoc]
+    rw [Cslib.Probability.PMF.bind_apply_toReal_tsum, ← tsum_mul_right]
+    exact tsum_congr fun a => mul_assoc _ _ _
   have htsum_eq :
       G.expectedPayoff (fun t => μ.bind fun a => K a t) i =
         ∑' a : α, (μ a).toReal * G.expectedPayoff (K a) i := by

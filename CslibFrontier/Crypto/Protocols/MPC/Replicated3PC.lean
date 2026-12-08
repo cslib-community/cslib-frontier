@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import Mathlib.Algebra.Ring.Defs
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # 3-Party 1-Private Replicated Secret Sharing and 1-Round Multiplication over Commutative Rings
@@ -203,11 +203,11 @@ theorem eval_partyHold_sampleAdditiveShares {R : Type} [AddCommGroup R] [Fintype
         · simp
         · rcases Finset.mem_singleton.mp hk with rfl
           simp [hne]
-      right_inv := fun ⟨a, b⟩ => by
-        simp [hne] }
-  have hcomp : (fun x : RSS3Share R => partyHold x i) = e ∘ I.restrict := funext fun _ => rfl
-  rw [hcomp, ← PMF.map_comp,
-    ProbComp.eval_restrict_sampleAdditiveShares I hI s, PMF.uniformOfFintype_map_equiv]
+      right_inv := fun ⟨a, b⟩ => by simp [hne] }
+  rw [show (fun x : RSS3Share R => partyHold x i) = e ∘ I.restrict from rfl, ← PMF.map_comp,
+    ProbComp.eval_restrict_sampleAdditiveShares I hI s]
+  conv_rhs => rw [← PMF.map_id (PMF.uniformOfFintype _)]
+  relabel_uniform e
 
 /-! ### 2. 1-round 3PC Replicated Multiplication (`rss3MulLocal`, `rss3MulProtocol`) -/
 
@@ -395,10 +395,9 @@ theorem perfectSemiHonestPrivateWithSetup_rss3Mul (R : Type) [CommRing R] [Finty
     rss3ZeroSetup, Protocol.realJoint, evalWith_rss3MulProtocol, bind_pure_comp,
     Prod.map_apply, Finset.restrict, partyHold,
     ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase j₀]
-  conv_lhs =>
-    rw [← PMF.uniformOfFintype_map_equiv (Equiv.addLeft fun k : E => c k.val), PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun αE => ?_)
-  dsimp only [Function.comp_def, Equiv.coe_addLeft]
+  symm
+  relabel_uniform (fun αE : E → R => (fun k : E => c k.val) + αE) with αE
+  symm
   refine congrArg PMF.pure ?_
   let α := ProbComp.completeSharesErase j₀ (0 : R) αE
   let z := rss3MulLocal x y α

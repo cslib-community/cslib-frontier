@@ -267,18 +267,13 @@ private theorem realizes_dtInnerStep :
       topEntry_lt hi hj hch_lt
     have hbp_end := topBitPos_lt (off := dp.seedBitOff) (Nat.lt_of_le_of_lt (Nat.zero_le _) hj)
       hM_pos hentry
-    have hpowb : Fits dp.w (2 ^ dp.b) := Nat.pow_lt_pow_right Nat.one_lt_two hb_lt
     dsimp only [BitAccessPre] at *)
   all_goals first
-    | exact hfit_top.of_le (Nat.le_trans hrow.le (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)))
-    | exact hfit_top.of_le hentry.le
-    | exact hfit_end.of_le (by omega)
+    | fits
     | exact ⟨totalBits, rfl, hw_pos, hb_lt.le, hbp_end.trans_le hbd, hfr⟩
-    | exact hfit_top.of_le (Nat.le_trans (Nat.succ_le_of_lt hi)
-        (Nat.le_trans (Nat.le_mul_of_pos_right _ (Nat.lt_of_le_of_lt (Nat.zero_le _) hj))
-          (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))))
     | (simp only [clientResult_readBitsAtGenProg]
-       exact hpowb.of_le (Nat.xor_lt_two_pow hacc (readBitsAt_lt _ _ _ _ _)).le)
+       exact (Nat.xor_lt_two_pow hacc (readBitsAt_lt _ _ _ _ _)).trans_le
+         (Nat.pow_le_pow_right two_pos hb_lt.le))
 
 private def dtInnerLoopProg : (DtInnerEnv × ((ℕ × ℕ) × ℕ)) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
   | ((env, st₀), fuel) => iterate dtInnerStepProg env fuel st₀
@@ -383,12 +378,9 @@ private theorem realizes_dtOuterStep :
     dsimp only [BitAccessPre] at *)
   all_goals first
     | exact hsafe_in
-    | exact hfit_bot.of_le hbot_idx.le
-    | exact hfit_end.of_le (by omega)
+    | fits
     | (rw [hs_in]
        exact ⟨totalBits, rfl, hw_pos, hM_le, hbot_pos.trans_le hbd, hfr⟩)
-    | exact hfit_bot.of_le (Nat.le_trans (Nat.succ_le_of_lt hj)
-        (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)))
     | (simp only [clientResult_readBitsAtGenProg]
        exact (Nat.xor_lt_two_pow hacc (readBitsAt_lt _ _ _ _ _)).trans_le
          (Nat.pow_le_pow_right two_pos hM_le))
@@ -513,16 +505,11 @@ theorem realizes_evalDoubleTabGen :
     obtain ⟨totalBits, hw_eq, hb_lt, hM_le, hfit_top, hfit_end, hbd, hfr⟩ := h
     subst hw_eq
     have hw_pos : 0 < dp.w := by omega
-    have hsh : 1 <<< dp.b = 2 ^ dp.b := by rw [Nat.shiftLeft_eq, one_mul]
-    have hpowb : Fits dp.w (2 ^ dp.b) := Nat.pow_lt_pow_right Nat.one_lt_two hb_lt)
+    have hsh : 1 <<< dp.b = 2 ^ dp.b := by rw [Nat.shiftLeft_eq, one_mul])
   all_goals first
-    | exact hsh ▸ hpowb
+    | fits
     | (rw [hsh]
        exact Nat.one_le_two_pow)
-    | exact hfit_top.of_le (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
-    | exact hsh ▸ hfit_top
-    | (rw [hsh]
-       exact hfit_end.of_le (by omega))
     | (rw [hsh]
        exact (dtOuterLoop_core (z := ⟨zVal, Nat.lt_succ_self zVal⟩) (safe := DtOuterPre)
          rfl hw_pos (by assumption) hbd hfr

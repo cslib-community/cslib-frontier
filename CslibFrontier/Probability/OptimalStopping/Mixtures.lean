@@ -12,7 +12,7 @@ public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Option
-import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product
 import Mathlib.MeasureTheory.Integral.Lebesgue.Basic
 import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
@@ -240,19 +240,14 @@ private theorem survProb_nonneg (rule : BehavioralRule α) :
 private theorem survProb_le_one (rule : BehavioralRule α) :
     ∀ h : List α, survProb rule h ≤ 1
   | [] => le_rfl
-  | x :: past =>
+  | _ :: past =>
       (mul_le_of_le_one_right (survProb_nonneg rule past)
-        (by
-          rw [← ENNReal.toReal_one]
-          exact ENNReal.toReal_mono ENNReal.one_ne_top
-            (PMF.coe_le_one (rule (x :: past)) false))).trans (survProb_le_one rule past)
+        (Cslib.Probability.PMF.toReal_apply_le_one _ false)).trans (survProb_le_one rule past)
 
 private theorem survProb_cons_le (rule : BehavioralRule α) (x : α) (past : List α) :
     survProb rule (x :: past) ≤ survProb rule past :=
   mul_le_of_le_one_right (survProb_nonneg rule past)
-    (by
-      rw [← ENNReal.toReal_one]
-      exact ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one (rule (x :: past)) false))
+    (Cslib.Probability.PMF.toReal_apply_le_one _ false)
 
 private theorem survProb_append_le (rule : BehavioralRule α) :
     ∀ (pre past : List α), survProb rule (pre ++ past) ≤ survProb rule past

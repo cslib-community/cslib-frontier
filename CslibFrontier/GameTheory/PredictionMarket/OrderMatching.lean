@@ -17,10 +17,8 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
@@ -675,12 +673,7 @@ theorem computableInPolyTime_orderAssignment :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × ℕ => orderAssignment p.1.1 p.1.2 p.2)
       (encProd (encProd encOrderList encBits) encNat) encBool := by
-  have hvars :
-      ComputableInPolyTime (fun p : (List CompoundOrder × List Bool) × ℕ => orderVars p.1.1)
-        (encProd (encProd encOrderList encBits) encNat) (encList encNat) := by fun_prop
-  have hidx := ComputableInPolyTime.idxOfWithInput hvars
-    (ComputableInPolyTime.snd (encProd encOrderList encBits) encNat)
-  exact ComputableInPolyTime.bitsGetDWithInput (by fun_prop) hidx false
+  polytime [orderAssignment]
 
 @[fun_prop]
 theorem computableInPolyTime_intOrderPayoff :
@@ -693,65 +686,33 @@ theorem computableInPolyTime_intOrderPayoff :
         orderAssignment q.1.1.1 q.1.1.2 q.2)
       (encProd (encProd (encProd encOrderList encBits) encCompoundOrder) encNat) encBool :=
     computableInPolyTime_orderAssignment.comp
-      (by fun_prop : ComputableInPolyTime
+      (by polytime : ComputableInPolyTime
         (fun q : ((List CompoundOrder × List Bool) × CompoundOrder) × ℕ => (q.1.1, q.2))
         (encProd (encProd (encProd encOrderList encBits) encCompoundOrder) encNat)
         (encProd (encProd encOrderList encBits) encNat))
-  have heval (sel : CompoundOrder → CNF ℕ)
-      (hsel : ComputableInPolyTime
-        (fun p : (List CompoundOrder × List Bool) × CompoundOrder => sel p.2)
-        (encProd (encProd encOrderList encBits) encCompoundOrder) encCNF) :
-      ComputableInPolyTime
-        (fun p : (List CompoundOrder × List Bool) × CompoundOrder =>
-          (sel p.2).eval (orderAssignment p.1.1 p.1.2))
-        (encProd (encProd encOrderList encBits) encCompoundOrder) encBool :=
-    CNF.computableInPolyTime_eval (encV := encNat) hsel hassign
-  have heval_cond := heval CompoundOrder.condition (by fun_prop)
-  have heval_event := heval CompoundOrder.event (by fun_prop)
-  have hqnum : ComputableInPolyTime
-      (fun p : (List CompoundOrder × List Bool) × CompoundOrder => p.2.quantity.num)
-      (encProd (encProd encOrderList encBits) encCompoundOrder) encIntBin := by fun_prop
-  have hpden : ComputableInPolyTime
-      (fun p : (List CompoundOrder × List Bool) × CompoundOrder => (p.2.price.den : ℤ))
-      (encProd (encProd encOrderList encBits) encCompoundOrder) encIntBin := by fun_prop
-  have hpnum : ComputableInPolyTime
-      (fun p : (List CompoundOrder × List Bool) × CompoundOrder => p.2.price.num)
-      (encProd (encProd encOrderList encBits) encCompoundOrder) encIntBin := by fun_prop
-  have hinner := intBin_mul' hqnum (intBin_sub' (ite' heval_event hpden (const 0)) hpnum)
-  exact (ite' heval_cond hinner (const 0)).of_enc_eq fun p => congrArg encIntBin (by
-    simp only [intOrderPayoff])
+  polytime [intOrderPayoff]
 
 private theorem computableInPolyTime_farkasCertCheck :
     ComputableInPolyTime farkasCertCheck (encProd encOrderList encFarkasCert) encBool := by
-  have hdef : farkasCertCheck = fun x =>
+  have _ : ComputableInPolyTime
+      (fun r : ((List CompoundOrder × List (List Bool × ℤ)) × CompoundOrder) × (List Bool × ℤ) =>
+        intOrderPayoff r.1.2 (orderAssignment r.1.1.1 r.2.1))
+      (encProd (encProd (encProd encOrderList encFarkasCert) encCompoundOrder)
+        (encProd encBits encIntBin)) encIntBin :=
+    computableInPolyTime_intOrderPayoff.comp
+      (by polytime : ComputableInPolyTime
+        (fun r : ((List CompoundOrder × List (List Bool × ℤ)) × CompoundOrder) × (List Bool × ℤ) =>
+          ((r.1.1.1, r.2.1), r.1.2))
+        (encProd (encProd (encProd encOrderList encFarkasCert) encCompoundOrder)
+          (encProd encBits encIntBin))
+        (encProd (encProd encOrderList encBits) encCompoundOrder))
+  change ComputableInPolyTime
+    (fun x : List CompoundOrder × List (List Bool × ℤ) =>
       x.2.all (fun p => decide (0 ≤ p.2)) &&
         x.1.all fun o =>
-          decide (0 < (x.2.map fun p => p.2 * intOrderPayoff o (orderAssignment x.1 p.1)).sum) :=
-    rfl
-  rw [hdef]
-  apply bool_and'
-  · apply allWithInput (by fun_prop)
-    fun_prop
-  · apply allWithInput (by fun_prop)
-    have hmap : ComputableInPolyTime
-        (fun q : (List CompoundOrder × List (List Bool × ℤ)) × CompoundOrder =>
-          q.1.2.map fun p => p.2 * intOrderPayoff q.2 (orderAssignment q.1.1 p.1))
-        (encProd (encProd encOrderList encFarkasCert) encCompoundOrder) (encList encIntBin) := by
-      apply mapWithInput (by fun_prop)
-      have harg : ComputableInPolyTime
-          (fun r : ((List CompoundOrder × List (List Bool × ℤ)) × CompoundOrder) ×
-              (List Bool × ℤ) => ((r.1.1.1, r.2.1), r.1.2))
-          (encProd (encProd (encProd encOrderList encFarkasCert) encCompoundOrder)
-            (encProd encBits encIntBin))
-          (encProd (encProd encOrderList encBits) encCompoundOrder) := by fun_prop
-      have hpay := computableInPolyTime_intOrderPayoff.comp harg
-      have hwt : ComputableInPolyTime
-          (fun r : ((List CompoundOrder × List (List Bool × ℤ)) × CompoundOrder) ×
-              (List Bool × ℤ) => r.2.2)
-          (encProd (encProd (encProd encOrderList encFarkasCert) encCompoundOrder)
-            (encProd encBits encIntBin)) encIntBin := by fun_prop
-      exact intBin_mul' hwt hpay
-    exact intBin_lt' (const 0) (intBin_sum.comp hmap)
+          decide (0 < (x.2.map fun p => p.2 * intOrderPayoff o (orderAssignment x.1 p.1)).sum))
+    (encProd encOrderList encFarkasCert) encBool
+  polytime
 
 /-- **Divisible compound order matching belongs to `coNP`**
 [PennockSami2007, Theorem 26.6(ii), pp. 660–661]: every non-matchable order list has a

@@ -15,11 +15,7 @@ public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
@@ -406,10 +402,8 @@ private theorem computableInPolyTime_birdEntryBase {α : Type} {enc : α ↪ Lis
     (ht : ComputableInPolyTime t enc encNat)
     (hp : ComputableInPolyTime p enc encNat) :
     ComputableInPolyTime (fun a => birdEntryBase (n a) (t a) (p a)) enc encNat := by
-  have h3 : ComputableInPolyTime (fun _ : α => 3) enc encNat := const 3
-  have hnn := binary_mul' hn hn
-  have hsz := binary_add' (binary_mul' h3 hn) h3
-  exact binary_add' (binary_add' hnn h3) (binary_mul' (binary_add' (binary_mul' ht hnn) hp) hsz)
+  unfold birdEntryBase birdEntrySize
+  fun_prop
 
 private theorem computableInPolyTime_birdStageWire {α : Type} {enc : α ↪ List Bool}
     {n t i j : α → ℕ}
@@ -418,13 +412,12 @@ private theorem computableInPolyTime_birdStageWire {α : Type} {enc : α ↪ Lis
     (hi : ComputableInPolyTime i enc encNat)
     (hj : ComputableInPolyTime j enc encNat) :
     ComputableInPolyTime (fun a => birdStageWire (n a) (t a) (i a) (j a)) enc encNat := by
-  have h1 : ComputableInPolyTime (fun _ : α => 1) enc encNat := const 1
-  have h2 : ComputableInPolyTime (fun _ : α => 2) enc encNat := const 2
-  have h3 : ComputableInPolyTime (fun _ : α => 3) enc encNat := const 3
-  have hp := binary_add' hj (binary_mul' hn hi)
-  have hbase := computableInPolyTime_birdEntryBase hn (binary_sub' ht h1) hp
-  have hpos := binary_add' hbase (binary_add' (binary_mul' h3 hn) h2)
-  refine (polyTime_ite_eq_zero ht hp hpos).of_enc_eq fun a => congrArg encNat ?_
+  have hbase := computableInPolyTime_birdEntryBase hn
+    (t := fun a => t a - 1) (p := fun a => j a + n a * i a) (by polytime) (by polytime)
+  refine (polyTime_ite_eq_zero ht
+    (t := fun a => j a + n a * i a)
+    (e := fun a => birdEntryBase (n a) (t a - 1) (j a + n a * i a) + (3 * n a + 2))
+    (by polytime) (by polytime)).of_enc_eq fun a => congrArg encNat ?_
   cases t a <;> simp [birdStageWire]
 
 private theorem computableInPolyTime_birdStepGates :
@@ -493,14 +486,9 @@ private theorem computableInPolyTime_birdHeaderGates :
     ComputableInPolyTime
       (fun n : ℕ => birdHeaderGates (n - 1))
       encUnary (encList (Circuit.encGate encRatArithOp)) := by
-  have hk_bin := binary_sub' unary_to_binary (const 1)
-  have hparity : ComputableInPolyTime (fun n : ℕ => decide ((n - 1) % 2 = 0)) encUnary encBool :=
-    (binary_mod' hk_bin (const 2)).decide_eq' (const 0)
   have hsign_q : ComputableInPolyTime
       (fun n : ℕ => (if (n - 1) % 2 = 0 then (1 : ℚ) else -1)) encUnary encRat := by
-    refine (hparity.ite (const (encOut := encRat) (1 : ℚ))
-      (const (encOut := encRat) (-1 : ℚ))).of_enc_eq fun n => ?_
-    simp only [decide_eq_true_eq]
+    polytime
   exact (polyTime_constGate (const 0)).cons'
     ((polyTime_constGate (const (-1))).cons'
       ((polyTime_constGate hsign_q).cons' (const [])))
@@ -1450,13 +1438,12 @@ deterministic polynomial time. -/
 theorem computableInPolyTime_ofGraph :
     ComputableInPolyTime ofGraph encGraph encSymbolicLinearMatrix := by
   have hn_u : ComputableInPolyTime (fun G : Graph => G.distinctVertices.length)
-      encGraph encUnary :=
-    (length_list encNat).comp Graph.computableInPolyTime_distinctVertices
+      encGraph encUnary := by polytime
   have hterms : ComputableInPolyTime
       (fun G : Graph => (ofGraph G).terms) encGraph (encList encSymbolicMatrixTerm) := by
     dsimp only [ofGraph]
-    exact flatMapWithInput (range.comp hn_u)
-      (mapWithInput (range.comp (hn_u.comp (fst _ _))) computableInPolyTime_ofGraphTerm)
+    exact flatMapWithInput (by polytime)
+      (mapWithInput (by polytime) computableInPolyTime_ofGraphTerm)
   exact encSymbolicLinearMatrix_mk_polyTime hn_u hterms
 
 private def inducedFinGraph (G : Graph) : SimpleGraph (Fin G.distinctVertices.length) :=

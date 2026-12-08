@@ -407,8 +407,7 @@ theorem not_succWithin_logUpVerifyGame_of_charWraparound {Resource : Type*} (q k
               simp,
           Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, ZMod.card]
       rw [hcard_flt, div_eq_mul_inv]
-    rw [hcoord, ENNReal.toNNReal_pow, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast,
-      ENNReal.toNNReal_natCast]
+    ennreal_to_nnreal [hcoord]
   exact not_le_of_gt hε (hprob ▸ hsucc n₀ r₀ P hw)
 
 /-- **`k = 0` repetition refutation (`logUpVerifyGame`):** when `k n₀ = 0`, every verifier check

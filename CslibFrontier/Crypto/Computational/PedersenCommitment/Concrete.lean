@@ -18,6 +18,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 
@@ -226,11 +227,7 @@ private theorem advantage_hidingGame_zeroKey_ge_inv (setup : ℕ → PMF F.Desc)
             PMF.pure (decide (α = 0))) true + H0 true := add_le_add hinv le_rfl
       _ = H1 true := by rw [hsum, hz, add_zero]
   have hcoeff : (M : ℝ≥0)⁻¹ + H0.succProbability ≤ H1.succProbability := by
-    have he := ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hdiff
-    rw [ENNReal.toNNReal_add (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hM0.ne'))
-        (PMF.apply_ne_top _ _),
-      ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] at he
-    simpa [Game.succProbability] using he
+    ennreal_to_nnreal [Game.succProbability] using hdiff
   have hge : H1.succProbability ≤ Game.advantage H0 H1 + H0.succProbability := by
     game_trans using le_rfl
   exact le_of_add_le_add_right (hcoeff.trans hge)
@@ -363,14 +360,7 @@ theorem succProbability_discreteLogGame_le_bindingGame_pedersenKeyDistProb_add
       · simp [hwin]
   have hideal : Game.succProbability (F.discreteLogGame setup dlSolver n) ≤
       Game.succProbability Gideal + (m : ℝ≥0)⁻¹ := by
-    have he := ENNReal.toNNReal_mono
-      (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
-        ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hm0.ne')⟩)
-      (hdl.trans (add_le_add_right hzero _))
-    rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _)
-        (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hm0.ne')),
-      ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] at he
-    simpa [Game.succProbability] using he
+    ennreal_to_nnreal [Game.succProbability] using hdl.trans (add_le_add_right hzero _)
   exact (hideal.trans (add_le_add hprob le_rfl)).trans_eq (add_right_comm _ _ _)
 
 end Cslib.Crypto.PrimeOrderGroupFamily

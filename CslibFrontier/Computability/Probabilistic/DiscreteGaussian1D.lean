@@ -18,17 +18,13 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Int
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.PolyTime.FixedPointExp
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
 import CslibFrontier.Foundations.Data.Nat.Clog
@@ -38,6 +34,7 @@ import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.DDGTree.Rejection
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -153,11 +150,10 @@ private theorem lt_sampleZRadius_sub_one (inp : SampleZInput) (hsSq : 0 < inp.sS
     (inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ) < (sampleZRadius inp : ℝ) - 1 := by
   set m : ℕ := (inp.tail ^ 2 * inp.sSq.num.natAbs) / inp.sSq.den
   have hden_pos : 0 < inp.sSq.den := inp.sSq.den_pos
-  have hden_r : (0 : ℝ) < (inp.sSq.den : ℝ) := by exact_mod_cast hden_pos
   have hsq_lt :
       ((inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ)) ^ 2 < ((Nat.sqrt m + 1 : ℕ) : ℝ) ^ 2 := by
     have h2 : ((inp.tail ^ 2 * inp.sSq.num.natAbs : ℕ) : ℝ) / (inp.sSq.den : ℝ) < (m : ℝ) + 1 := by
-      rw [div_lt_iff₀' hden_r]
+      rw [div_lt_iff₀' (by cast_linarith)]
       exact_mod_cast Nat.lt_mul_div_succ (inp.tail ^ 2 * inp.sSq.num.natAbs) hden_pos
     cast_linarith only [sampleZRadius_target_sq inp hsSq, h2, Nat.lt_succ_sqrt' m]
   have hlt : (inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ) < ((Nat.sqrt m + 1 : ℕ) : ℝ) :=
@@ -168,10 +164,9 @@ private theorem lt_sampleZRadius_sub_one (inp : SampleZInput) (hsSq : 0 < inp.sS
 private theorem sampleZRadius_le (inp : SampleZInput) (hsSq : 0 < inp.sSq) :
     (sampleZRadius inp : ℝ) ≤ (inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ) + 2 := by
   set m : ℕ := (inp.tail ^ 2 * inp.sSq.num.natAbs) / inp.sSq.den
-  have hden_r : (0 : ℝ) < (inp.sSq.den : ℝ) := by exact_mod_cast inp.sSq.den_pos
   have hsq_le : ((Nat.sqrt m : ℕ) : ℝ) ^ 2 ≤ ((inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ)) ^ 2 := by
     have h2 : (m : ℝ) ≤ ((inp.tail ^ 2 * inp.sSq.num.natAbs : ℕ) : ℝ) / (inp.sSq.den : ℝ) := by
-      rw [le_div_iff₀ hden_r]
+      rw [le_div_iff₀ (by cast_linarith [inp.sSq.den_pos])]
       exact_mod_cast Nat.div_mul_le_self (inp.tail ^ 2 * inp.sSq.num.natAbs) inp.sSq.den
     cast_linarith only [Nat.sqrt_le' m, h2, sampleZRadius_target_sq inp hsSq]
   have hle : (Nat.sqrt m : ℝ) ≤ (inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ) :=
@@ -222,12 +217,7 @@ private theorem sampleZShift_bound (tail prec : ℕ) :
 private theorem computableInPolyTime_sampleZShift :
     ComputableInPolyTime (fun p : ℕ × ℕ => sampleZShift p.1 p.2)
       (encProd encUnary encUnary) encUnary := by
-  unfold sampleZShift
-  have hT := binary_clog_two.comp
-    (unary_to_binary.comp (unary_add' (fst encUnary encUnary) (const 3)))
-  have hP := binary_clog_two.comp
-    (unary_to_binary.comp (unary_add' (snd encUnary encUnary) (const 16)))
-  exact unary_add' (unary_add' (unary_mul' (const 3) hT) hP) (const 12)
+  polytime [sampleZShift]
 
 /-- Squared normalized rational distance `(x - c)² / s²`. -/
 private def sampleZRatArg (inp : SampleZInput) (x : ℤ) : ℚ :=
@@ -268,13 +258,11 @@ private theorem computableInPolyTime_sampleZQBits :
 
 private theorem computableInPolyTime_sampleZZFp :
     ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZZFp p.1 p.2)
-      (encProd SampleZInput.enc encIntBin) encNat := by
-  have hpi := computableInPolyTime_piApprox.comp
-    (computableInPolyTime_sampleZQBits.comp (fst SampleZInput.enc encIntBin))
-  have hK := unary_to_binary.comp
-    (computableInPolyTime_sampleZK.comp (fst SampleZInput.enc encIntBin))
-  have hr := computableInPolyTime_sampleZRatArg
-  exact binary_div' (binary_mul' hpi (by fun_prop)) (binary_mul' (by fun_prop) hK)
+      (encProd SampleZInput.enc encIntBin) encNat :=
+  binary_div' (binary_mul' (computableInPolyTime_piApprox.comp
+      (computableInPolyTime_sampleZQBits.comp (fst _ _))) (by polytime))
+    (binary_mul' (by polytime)
+      (unary_to_binary.comp (computableInPolyTime_sampleZK.comp (fst _ _))))
 
 /-- Numerator `w ≤ 2 ^ inp.prec` approximating `2 ^ inp.prec * exp(-π (x - c)² / s²)` in
 polynomial time. Returns `0` if `inp.sSq ≤ 0`. -/
@@ -297,18 +285,17 @@ private theorem sampleZWeightNum_le (inp : SampleZInput) (x : ℤ) :
 private theorem computableInPolyTime_sampleZWeightNum :
     ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZWeightNum p.1 p.2)
       (encProd SampleZInput.enc encIntBin) encNat := by
-  have hfst := fst SampleZInput.enc encIntBin
-  have hshift := computableInPolyTime_sampleZShiftOfInput.comp hfst
-  have hqBits := computableInPolyTime_sampleZQBits.comp hfst
-  have hK := computableInPolyTime_sampleZK.comp hfst
-  have hraw : ComputableInPolyTime
-      (fun p : SampleZInput × ℤ =>
-        expNegPow (p.1.prec + sampleZShift p.1.tail p.1.prec) (sampleZZFp p.1 p.2)
-          (4 * (p.1.tail + 3) ^ 2))
-      (encProd SampleZInput.enc encIntBin) encNat :=
-    ((hqBits.prod computableInPolyTime_sampleZZFp).prod hK).trans computableInPolyTime_expNegPow
+  have hshift := computableInPolyTime_sampleZShiftOfInput.comp (fst SampleZInput.enc encIntBin)
+  have hraw : ComputableInPolyTime (fun p : SampleZInput × ℤ =>
+      expNegPow (p.1.prec + sampleZShift p.1.tail p.1.prec) (sampleZZFp p.1 p.2)
+        (4 * (p.1.tail + 3) ^ 2)) (encProd SampleZInput.enc encIntBin) encNat :=
+    computableInPolyTime_expNegPow.comp
+      (((computableInPolyTime_sampleZQBits.comp (fst _ _)).prod
+        computableInPolyTime_sampleZZFp).prod (by polytime))
   exact ite_decide (condition := fun p : SampleZInput × ℤ => p.1.sSq ≤ 0) (by fun_prop) (const 0)
-    (binary_min' (by fun_prop) (binary_div' (binary_add' hraw (by fun_prop)) (by fun_prop)))
+    (binary_min' (binary_two_pow.comp (by polytime))
+      (binary_div' (binary_add' hraw (binary_two_pow.comp (unary_sub' hshift (const 1))))
+        (binary_two_pow.comp hshift)))
 
 end SampleZWeightPolyTime
 attribute [local fun_prop] computableInPolyTime_sampleZWeightNum
@@ -494,27 +481,21 @@ attribute [local irreducible] SampleZInput.enc encRat encIntBin encNat encUnary
 @[local fun_prop]
 private theorem computableInPolyTime_sampleZBitWidth :
     ComputableInPolyTime (fun inp : SampleZInput => Nat.clog 2 (2 * sampleZRadius inp + 1))
-      SampleZInput.enc encUnary := by
-  fun_prop
+      SampleZInput.enc encUnary :=
+  binary_clog_two.comp (by polytime)
 
 private theorem computableInPolyTime_sampleZAttempt :
     ComputableInPolyTime
       (fun p : SampleZInput × List Bool => (sampleZIntSpec p.1).attempt p.2)
       (encProd SampleZInput.enc encBits) (encSilentOption encIntBin) := by
-  have hfst := fst SampleZInput.enc encBits
-  have hsnd := snd SampleZInput.enc encBits
-  have hk := computableInPolyTime_sampleZBitWidth.comp hfst
-  have hidx := bitsBinaryValue.comp (bitsTakeWithInput hsnd hk)
-  have hcoin := bitsBinaryValue.comp (bitsDropWithInput hsnd hk)
-  have hx : ComputableInPolyTime
-      (fun p : SampleZInput × List Bool =>
-        p.1.center.floor - (sampleZRadius p.1 : ℤ) + (Cslib.BitString.binaryValue
-          (p.2.take (Nat.clog 2 (2 * sampleZRadius p.1 + 1))) : ℤ))
-      (encProd SampleZInput.enc encBits) encIntBin := by
-    fun_prop
-  have hw := (hfst.prod hx).trans computableInPolyTime_sampleZWeightNum
-  exact ite_decide (by fun_prop) (ite_decide (by fun_prop) (by fun_prop) (const none))
-    (const none)
+  have hk := computableInPolyTime_sampleZBitWidth.comp (fst SampleZInput.enc encBits)
+  have hidx : ComputableInPolyTime (fun p : SampleZInput × List Bool =>
+      BitString.binaryValue (p.2.take (Nat.clog 2 (2 * sampleZRadius p.1 + 1))))
+      (encProd SampleZInput.enc encBits) encNat :=
+    bitsBinaryValue.comp (bitsTakeWithInput (snd _ _) hk)
+  have hcoin := bitsBinaryValue.comp (bitsDropWithInput (snd _ _) hk)
+  exact ite_decide (binary_lt' hidx (by polytime))
+    (ite_decide (binary_lt' hcoin (by fun_prop)) (by fun_prop) (const none)) (const none)
 
 /-- Strict-PPT certificate for the 1-D discrete Gaussian sampler `sampleZ`. -/
 theorem isPPTOn_sampleZ : IsPPTOn SampleZInput.enc encIntBin sampleZ :=
@@ -691,13 +672,12 @@ theorem closeTo_eval_sampleZ_discreteGaussian
     have : 0 < 1 - ε := by linarith only [hε]
     positivity
   have htailErr_le_half : tailErr ≤ 1 / 2 := by
-    have ht1 : (1 : ℝ) ≤ (inp.tail : ℝ) := by exact_mod_cast ht
-    have hpi := mul_le_mul Real.pi_gt_three.le (one_le_pow₀ ht1 (n := 2)) zero_le_one
-      Real.pi_pos.le
+    have hpi := mul_le_mul Real.pi_gt_three.le
+      (one_le_pow₀ (by cast_linarith : (1 : ℝ) ≤ inp.tail) (n := 2)) zero_le_one Real.pi_pos.le
     have hexp : Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2) ≤ 1 / 16 := calc
       _ ≤ Real.exp (-1) ^ 3 := by
         rw [← Real.exp_natCast_mul]
-        exact Real.exp_le_exp.mpr (by push_cast; linarith only [hpi])
+        exact Real.exp_le_exp.mpr (by cast_linarith only [hpi])
       _ ≤ 0.3678794412 ^ 3 := by gcongr; exact Real.exp_neg_one_lt_d9.le
       _ ≤ 1 / 16 := by norm_num
     have hrat : (1 + ε) / (1 - ε) ≤ 3 :=
@@ -792,12 +772,10 @@ theorem closeTo_eval_sampleZ_discreteGaussian
   have hrej_le : ((sampleZFinSpec inp).rejectProb ^ inp.maxTrials).toReal ≤
       (1 - 1 / (16 * T)) ^ inp.maxTrials := by
     have hadd := (sampleZFinSpec inp).acceptProb_add_rejectProb
+    have hne := BlockRejectionSpec.rejectProb_ne_top (sampleZFinSpec inp)
     rw [haccept_eq] at hadd
-    have hadd_r := congrArg ENNReal.toReal hadd
-    rw [ENNReal.toReal_add ENNReal.ofReal_ne_top (BlockRejectionSpec.rejectProb_ne_top _),
-      ENNReal.toReal_ofReal (by positivity), ENNReal.toReal_one] at hadd_r
-    rw [ENNReal.toReal_pow]
-    exact pow_le_pow_left₀ ENNReal.toReal_nonneg (by linarith only [hadd_r, haccept_ge]) _
+    ennreal_to_real at hadd ⊢
+    exact pow_le_pow_left₀ ENNReal.toReal_nonneg (by linarith only [hadd, haccept_ge]) _
   have hstep1 : CloseTo ((sampleZFinSpec inp).runCapped ⟨R, by omega⟩ inp.maxTrials) pApprox
       (ENNReal.ofReal ((1 - 1 / (16 * T)) ^ inp.maxTrials)) :=
     closeTo_of_dist_le_ofReal

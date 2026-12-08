@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -296,9 +297,7 @@ theorem length_encFrame_le (hc : Reach (w a) D c) :
     (encFrame c.1).length ≤ 6 * w a + 2 * Nat.log2 D + 12 := by
   obtain ⟨h₁, h₂, h₃, h₄, -⟩ := hc
   have hl := length_encNat_le_log2 h₁
-  simp only [encFrame_apply, encFrameFields, length_encProd, encBits_apply, encBool_apply,
-    List.length_singleton]
-  omega
+  enc_len [encFrame_apply, encFrameFields]
 
 end Equations
 

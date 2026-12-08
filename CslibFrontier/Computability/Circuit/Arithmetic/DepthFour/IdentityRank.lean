@@ -353,9 +353,7 @@ private theorem exists_linear_pivot {K : Type*} [Field K] {n : Nat}
       by_contra hne
       exact hua0 (by simp [hne])
     exact hu_ne (hba ▸ rfl)
-  have hR_deg : R.totalDegree ≤ 1 := by
-    dsimp only [R]
-    total_degree
+  have hR_deg : R.totalDegree ≤ 1 := by total_degree
   exact ⟨a, c, R, hc, hR_no_a, hR_deg, by simp [R]⟩
 
 /-- Every degree-1 polynomial in `MvPolynomial (Fin n) K` is prime. -/
@@ -1202,9 +1200,7 @@ theorem quad_k3_linear_pivot_dichotomy {K : Type*} [Field K] {n : Nat}
       (∃ M1, F1 ∣ (R1 + L * M1)) ∧ (∃ M2, F2 ∣ (R2 + L * M2))) := by
   obtain ⟨a, c, L0, hc, hL0_no, hL0_deg, hL_eq⟩ := exists_linear_pivot hLdeg
   let A : MvPolynomial (Fin n) K := -(C c⁻¹ * L0)
-  have hA_deg : A.totalDegree ≤ 1 := by
-    dsimp only [A]
-    total_degree
+  have hA_deg : A.totalDegree ≤ 1 := by total_degree
   let φ := substLinear a A
   have hker : ∀ f, φ f = 0 ↔ L ∣ f := substLinear_eq_zero_iff_dvd hc hL0_no hL_eq
   have hdiff_L : ∀ f, ∃ M, f - φ f = L * M := dvd_sub_substLinear hc hL_eq

@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Ba
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandSplit
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Guarded native matrix reads for band arrays
@@ -44,12 +45,8 @@ def matrixAddress (L m N : ℕ) (rightSide : Bool) (r k : ℕ) : ℕ :=
   snapshotBase L m N + (matrixOffset m N rightSide r k + 4)
 
 private theorem matrix_indices_lt {m N r k : ℕ} (hr : r < N) (hk : k < D m) :
-    r * D m + k < N * D m ∧ k * N + r < N * D m := by
-  have hleft := Nat.mul_le_mul_right (D m) (Nat.succ_le_of_lt hr)
-  have hright := Nat.mul_le_mul_right N (Nat.succ_le_of_lt hk)
-  rw [Nat.succ_mul] at hleft hright
-  rw [Nat.mul_comm (D m) N] at hright
-  constructor <;> omega
+    r * D m + k < N * D m ∧ k * N + r < N * D m :=
+  ⟨by stride_omega, by rw [Nat.mul_comm N (D m)]; stride_omega⟩
 
 /-- A real matrix cell lies strictly inside its protected snapshot. This uses the
 real row/column guard, before constructing its flat address. -/

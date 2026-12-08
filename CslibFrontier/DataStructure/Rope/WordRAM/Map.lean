@@ -159,10 +159,10 @@ private theorem fetch_spec {w T cap a p F : ℕ} {rest : List (CopyTask)} {x : D
       (∀ m, m ≠ p → m ≠ F → m ≠ F + 1 → y.mem m = x.mem m) ∧
       ∀ i, i ≠ rTop → i ≠ rCursor → i ≠ rCur → i ≠ rSlot → i ≠ rTag → i ≠ rTmp → i ≠ rLen →
         y.regs i = x.regs i := by
-  obtain ⟨y₁, hy₁, htop₁, hs₁, hfv, hm₁, hr₁⟩ := WordStack.pop_exec taskSpec rStack rTop rCursor
-    rTwo rOne ![rCur, rSlot] rest ⟨a, p⟩ x (by decide) (by decide) (by decide) (by decide)
+  obtain ⟨y₁, hy₁, htop₁, hs₁, hfv, hm₁, hr₁⟩ := WordStack.pop_exec (w := w) taskSpec rStack rTop
+    rCursor rTwo rOne ![rCur, rSlot] rest ⟨a, p⟩ x (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) hT htop htwo hone hs
-    (hfit.of_le (by omega))
+    (by fits)
   have c₁ : y₁.regs rCur = a := by simpa [taskSpec] using hfv 0
   have s₁ : y₁.regs rSlot = p := by simpa [taskSpec] using hfv 1
   have hr : ∀ i, ¬WordStack.PopLocal rTop rCursor ![rCur, rSlot] i → y₁.regs i = x.regs i := hr₁
@@ -176,7 +176,7 @@ private theorem fetch_spec {w T cap a p F : ℕ} {rest : List (CopyTask)} {x : D
   have hh : ExecWithin w header y₁ (((((((y₁.write p F).set rTag (x.mem a)).write F
       (x.mem a)).set rTmp (a + 1)).set rLen (x.mem (a + 1))).set rTmp (F + 1)).write (F + 1)
       (x.mem (a + 1))) 7 := by
-    wram_exec [header, c₁, s₁, f₁, o₁, ma, ma1, hpa, hpa1, hFa1]
+    wram_exec * [header, c₁, s₁, f₁, o₁, ma, ma1, hpa, hpa1, hFa1]
   have hpF1 : p ≠ F + 1 := by omega
   have hFF1 : F ≠ F + 1 := by omega
   have hpF' : p ≠ F := by omega
@@ -205,28 +205,24 @@ private theorem nodeCode_spec {w T cap a F : ℕ} {rest : List (CopyTask)} {x : 
       ∀ i, i ≠ rTop → i ≠ rCursor → i ≠ rSlot → i ≠ rTmp → i ≠ rVal → i ≠ rFree →
         y.regs i = x.regs i := by
   have ha4 : a + 4 ≠ F + 2 := by omega
-  unfold nodeCode
-  wram_exec [hcur, htwo, hF, ha4]
+  wram_exec * [nodeCode, hcur, htwo, hF, ha4]
   wram_call (WordStack.push_within (w := w) (cap := cap) taskSpec rStack rTop rCursor rTwo rOne
     ![rVal, rSlot] rest ⟨x.mem (a + 4), F + 4⟩ _ (by decide) (by decide) (by decide) (by decide)
     (by wram_simp [hT]) (by wram_simp [htop]) (by wram_simp [htwo]) (by wram_simp [hone])
     (fun i => by fin_cases i <;> wram_simp [taskSpec] <;> rfl)
     (hs.frame fun b hb _ => by wram_simp [show b ≠ F + 2 by omega]) (by omega) hfit)
     with y₁ ⟨htop₁, hs₁, hm₁, hr₁⟩
-  have t₁ : y₁.regs rTmp = a + 4 := by regs_frame
-  have l₁ : y₁.regs rSlot = F + 4 := by regs_frame
   have o₁ : y₁.regs rOne = 1 := by regs_frame
   have m₁ : y₁.mem (a + 3) = x.mem (a + 3) := by
     rw [hm₁ _ (.inl (by omega))]; wram_simp [show a + 3 ≠ F + 2 by omega]
-  wram_exec [t₁, l₁, o₁, m₁, show a + 4 - 1 = a + 3 by omega, show F + 4 - 1 = F + 3 by omega]
+  wram_exec * [show a + 4 - 1 = a + 3 by omega, show F + 4 - 1 = F + 3 by omega]
   wram_call (WordStack.push_within (w := w) (cap := cap) taskSpec rStack rTop rCursor rTwo rOne
     ![rVal, rSlot] (⟨x.mem (a + 4), F + 4⟩ :: rest) ⟨x.mem (a + 3), F + 3⟩ _ (by decide)
     (by decide) (by decide) (by decide) (by wram_simp *) (by wram_simp [htop₁]; rfl)
     (by wram_simp *) (by wram_simp [o₁]) (fun i => by fin_cases i <;> wram_simp [taskSpec] <;> rfl)
     hs₁ (by simp; omega) hfit)
     with y₂ ⟨htop₂, hs₂, hm₂, hr₂⟩
-  have hF₂ : y₂.regs rFree = F := by regs_frame
-  wram_exec [hF₂]
+  wram_exec * []
   have hm : ∀ b, b < T ∨ T + cap * 2 ≤ b → y₂.mem b = (x.write (F + 2) (x.mem (a + 2))).mem b :=
     fun b hb => by rw [hm₂ b hb]; wram_simp; rw [hm₁ b hb]; rfl
   refine ⟨by wram_simp [htop₂]; rfl, hs₂, by wram_simp, ?_, fun m h₁ h₂ => ?_,
@@ -241,8 +237,7 @@ private theorem setup_spec {w T cap a A : ℕ} {x : Data 16} (hfit : Fits w (T +
       WordStack.Holds taskSpec T [⟨a, A⟩] y.mem ∧ y.regs rFree = A + 1 ∧ y.regs rStack = T ∧
       y.regs rOne = 1 ∧ y.regs rTwo = 2 ∧ y.regs rZero = 0 ∧
       ∀ m, m < T ∨ T + cap * 2 ≤ m → y.mem m = x.mem m := by
-  unfold setup
-  wram_exec [hF]
+  wram_exec * [setup, hF]
   wram_call (WordStack.push_within (w := w) (cap := cap) taskSpec rStack rTop rCursor rTwo rOne
     ![rCur, rSlot] [] ⟨a, A⟩ _ (by decide) (by decide) (by decide) (by decide)
     (by wram_simp [hT]) (by wram_simp; rfl) (by wram_simp) (by wram_simp)
@@ -357,24 +352,20 @@ private theorem elem_spec (hs : s.Spec w g R Q c S len)
   have v₁ : y₁.regs (bank res) = f v := hread b v _ hR₁
   have hst : ExecWithin w (Code.op (B := .standard) (.store dst (bank res))) y₁
       (y₁.write d (f v)) 1 := by
-    wram_exec [d₁, v₁]
+    wram_exec * [d₁, v₁]
   have hadv : ExecWithin w (ram[ pos ← pos + one; dst ← dst + one ]) (y₁.write d (f v))
       (((y₁.write d (f v)).set pos (p + 1)).set dst (d + 1)) 2 := by
-    wram_exec [p₁, o₁, d₁, fp, fd]
+    wram_exec * [p₁, o₁, d₁]
   have hm₃ : ∀ m, m ≠ d → (((y₁.write d (f v)).set pos (p + 1)).set dst (d + 1)).mem m =
-      y₁.mem m := fun m hm => by
-    simp only [Data.set_mem, Data.write_mem]; exact Function.update_of_ne hm _ _
+      y₁.mem m := fun m hm => by wram_simp [hm]
   refine ⟨_, (h₁.seq (hst.seq hadv)).mono (by omega), hs.frame hR₁ (fun i => ?_)
-    fun m h₁ _ => hm₃ m (by omega), by simp [Data.set_regs, Function.update_of_ne
-      dst_ne_pos.symm], by simp [Data.set_regs], by simp [Data.set_mem, Data.write_mem],
-    fun m h₁ h₂ => by rw [hm₃ m h₁, hm₁ m h₂], fun k h₁ h₂ => ?_⟩
-  · simp only [Data.set_regs]
-    rw [Function.update_of_ne (show bank i ≠ dst from (own_ne_bank _ i).symm),
-      Function.update_of_ne (show bank i ≠ pos from (own_ne_bank _ i).symm)]; rfl
-  · simp only [Data.set_regs]
-    rw [Function.update_of_ne (show own k ≠ dst from own_ne h₂),
-      Function.update_of_ne (show own k ≠ pos from own_ne h₁)]
-    exact hy₁ k
+    fun m h₁ _ => hm₃ m (by omega),
+    (Data.set_regs_of_ne dst_ne_pos.symm _).trans (Data.set_regs_self _ _ _), by wram_simp,
+    by wram_simp, fun m h₁ h₂ => by rw [hm₃ m h₁, hm₁ m h₂], fun k h₁ h₂ => ?_⟩
+  · exact (Data.set_regs_of_ne (own_ne_bank _ i).symm _).trans
+      (Data.set_regs_of_ne (own_ne_bank _ i).symm _)
+  · exact (Data.set_regs_of_ne (own_ne h₂) _).trans
+      ((Data.set_regs_of_ne (own_ne h₁) _).trans (hy₁ k))
 
 private theorem leafLoop_spec (hs : s.Spec w g R Q c S len)
     (hread : ∀ b a (y : Data r), R (g b a) y → y.regs res = f a) {a F : ℕ} {xs : List ℕ}
@@ -516,17 +507,15 @@ private theorem empty_case (hs : s.Spec w g R Q c S len) {L A T cap : ℕ}
   have hFT : F + 2 ≤ T := hI.FT
   have := hI.pF
   have hop : ExecWithin w (ram[ free ← free + two ]) x₁ (x₁.set free (F + 2)) 1 := by
-    wram_exec [hfree, hx₁.two]
+    wram_exec * [hfree, hx₁.two]
   have hd : ExecWithin w (dispatch s res) x₁ (x₁.set free (F + 2)) 5 :=
     ExecWithin.branch_neg (by simp [Cond.holds_lt, hx₁.one, htag, h0])
       (ExecWithin.branch_neg (by simp [Cond.holds_eq, hx₁.one, htag, h0]) hop)
   refine ⟨x₁.set free (F + 2), ⟨hx₁.of fun k hk => ?_, ?_, hs₁, by simp [Data.set_regs, words],
     hs.set hb₁ (fun j _ => (own_ne_bank _ j).symm) _, hp, fun L' m hL hm' => ?_,
     fun m h₁ h₂ _ => ?_⟩, (LoopPrefix.single hI.active (h₁.seq hd)).mono ?_⟩
-  · rw [Data.set_regs, Function.update_of_ne (free_ne k (by rcases hk with rfl | rfl | rfl | rfl
-      <;> decide))]
-  · rw [Data.set_regs, Function.update_of_ne (show (top : Fin (16 + r)) ≠ free from
-      own_ne (by decide))]; exact htop
+  · exact Data.set_regs_of_ne (free_ne k (by rcases hk with rfl | rfl | rfl | rfl <;> decide)) _
+  · exact (Data.set_regs_of_ne (own_ne (by decide)) _).trans htop
   · simp only [words] at hL hm'
     refine ⟨by omega, ?_, ?_⟩
     · rw [hm' F le_rfl (by omega)]; simpa [Data.set_mem, hF] using h0
@@ -550,11 +539,11 @@ private theorem leafCode_spec (hs : s.Spec w g R Q c S len)
         k ≠ MapLocal.rEnd → y.regs (own k) = x₁.regs (own k) := by
   have hpre : ExecWithin w leafPre x₁ (((x₁.set pos (a + 2)).set dst (F + 2)).set fin
       (a + 2 + xs.length)) 3 := by
-    wram_exec [leafPre, hcur, htwo, hfree, hlen]
+    wram_exec * [leafPre, hcur, htwo, hfree, hlen]
   set x₂ := ((x₁.set pos (a + 2)).set dst (F + 2)).set fin (a + 2 + xs.length) with hx₂
   have hreg : ∀ (k k' : Fin 16) (v : ℕ) (y : Data (16 + r)), k ≠ k' →
-      (y.set (own k') v).regs (own k) = y.regs (own k) := fun k k' v y h => by
-    rw [Data.set_regs, Function.update_of_ne (own_ne h)]
+      (y.set (own k') v).regs (own k) = y.regs (own k) := fun _ _ _ _ h =>
+    Data.set_regs_of_ne (own_ne h) _
   have hr₂ : ∀ k : Fin 16, k ≠ MapLocal.rPos → k ≠ MapLocal.rDst → k ≠ MapLocal.rEnd →
       x₂.regs (own k) = x₁.regs (own k) := fun k h₁ h₂ h₃ =>
     (hreg _ _ _ _ h₃).trans ((hreg _ _ _ _ h₂).trans (hreg _ _ _ _ h₁))
@@ -568,7 +557,7 @@ private theorem leafCode_spec (hs : s.Spec w g R Q c S len)
     (hs.set (hs.set (hs.set hb (own_free _) _) (own_free _) _) (own_free _) _) hxs
   have hpost : ExecWithin w (Code.op (B := .standard) (.copy free dst)) x₃
       (x₃.set free (F + 2 + xs.length)) 1 := by
-    wram_exec [hd₃]
+    wram_exec * [hd₃]
   refine ⟨_, (hpre.seq (h₃.seq hpost)).mono (by rw [Nat.sub_zero, Nat.mul_comm]; omega),
     hs.set (by simpa using hR₃) (fun j _ => (own_ne_bank _ j).symm) _,
     by simp [Data.set_regs], fun k hk => hw₃ k hk (Nat.zero_le _),
@@ -588,8 +577,8 @@ private theorem leaf_case (hs : s.Spec w g R Q c S len)
   have := hI.room
   have := hI.LA
   have := hI.Ap
-  obtain ⟨y, hy, hR, hfree', hw, hm₄, hr₄⟩ := leafCode_spec (res := res) hs hread hQ
-    (hfit.of_le (by omega)) (by omega) (by omega) hcur hfree (hlen.trans h1) hx₁.two hx₁.one hb₁
+  obtain ⟨y, hy, hR, hfree', hw, hm₄, hr₄⟩ := leafCode_spec (w := w) (res := res) hs hread hQ
+    (by fits) (by omega) (by omega) hcur hfree (hlen.trans h1) hx₁.two hx₁.one hb₁
     fun k hk => by rw [hm _ (by omega) (by omega) (by omega)]; exact hxs k hk
   have hd : ExecWithin w (dispatch s res) x₁ y ((c + 6) * xs.length + 6 + 1 + 2) :=
     ExecWithin.branch_neg (by simp [Cond.holds_lt, hx₁.one, htag, h0])

@@ -333,58 +333,68 @@ private lemma baseDist_le_pi {V : Type u} [Finite V] (G : SimpleGraph V)
     exact min_le_left _ _
   · rw [baseDist_of_ne G ℓ hℓ (p := ⟨c₁, x₁⟩) (q := ⟨c₂, x₂⟩) h]
 
+private theorem baseDist_comm {V : Type u} [Finite V] (G : SimpleGraph V) (ℓ : ℝ) (hℓ : 0 < ℓ)
+    (p q : ConeBase G ℓ hℓ) : baseDist G ℓ hℓ p q = baseDist G ℓ hℓ q p := by
+  rcases p with ⟨c₁, x₁⟩
+  rcases q with ⟨c₂, x₂⟩
+  by_cases h : c₁ = c₂
+  · subst h
+    rw [baseDist_same, baseDist_same, dist_comm]
+  · rw [baseDist_of_ne G ℓ hℓ (p := ⟨c₁, x₁⟩) (q := ⟨c₂, x₂⟩) h,
+      baseDist_of_ne G ℓ hℓ (p := ⟨c₂, x₂⟩) (q := ⟨c₁, x₁⟩) (Ne.symm h)]
+
+private theorem baseDist_triangle {V : Type u} [Finite V] (G : SimpleGraph V) (ℓ : ℝ) (hℓ : 0 < ℓ)
+    (p q r : ConeBase G ℓ hℓ) :
+    baseDist G ℓ hℓ p r ≤ baseDist G ℓ hℓ p q + baseDist G ℓ hℓ q r := by
+  rcases p with ⟨c₁, x₁⟩
+  rcases q with ⟨c₂, x₂⟩
+  rcases r with ⟨c₃, x₃⟩
+  by_cases h12 : c₁ = c₂
+  · subst h12
+    by_cases h23 : c₁ = c₃
+    · subst h23
+      rw [baseDist_same, baseDist_same, baseDist_same]
+      rcases le_total Real.pi (dist x₁ x₂) with h1 | h1 <;>
+        rcases le_total Real.pi (dist x₂ x₃) with h2 | h2
+      · rw [min_eq_left h1, min_eq_left h2]
+        linarith [min_le_left Real.pi (dist x₁ x₃), Real.pi_pos]
+      · rw [min_eq_left h1, min_eq_right h2]
+        linarith [min_le_left Real.pi (dist x₁ x₃), dist_nonneg (x := x₂) (y := x₃)]
+      · rw [min_eq_right h1, min_eq_left h2]
+        linarith [min_le_left Real.pi (dist x₁ x₃), dist_nonneg (x := x₁) (y := x₂)]
+      · rw [min_eq_right h1, min_eq_right h2]
+        exact (min_le_right Real.pi (dist x₁ x₃)).trans (dist_triangle x₁ x₂ x₃)
+    · rw [baseDist_of_ne G ℓ hℓ (p := ⟨c₁, x₂⟩) (q := ⟨c₃, x₃⟩) h23]
+      linarith [baseDist_le_pi G ℓ hℓ ⟨c₁, x₁⟩ ⟨c₃, x₃⟩,
+        baseDist_nonneg G ℓ hℓ ⟨c₁, x₁⟩ ⟨c₁, x₂⟩]
+  · rw [baseDist_of_ne G ℓ hℓ (p := ⟨c₁, x₁⟩) (q := ⟨c₂, x₂⟩) h12]
+    linarith [baseDist_le_pi G ℓ hℓ ⟨c₁, x₁⟩ ⟨c₃, x₃⟩,
+      baseDist_nonneg G ℓ hℓ ⟨c₂, x₂⟩ ⟨c₃, x₃⟩]
+
+private theorem eq_of_baseDist_eq_zero {V : Type u} [Finite V] (G : SimpleGraph V) (ℓ : ℝ)
+    (hℓ : 0 < ℓ) {p q : ConeBase G ℓ hℓ} (h0 : baseDist G ℓ hℓ p q = 0) : p = q := by
+  rcases p with ⟨c₁, x₁⟩
+  rcases q with ⟨c₂, x₂⟩
+  by_cases hc : c₁ = c₂
+  · subst hc
+    rw [baseDist_same] at h0
+    have hd0 : dist x₁ x₂ = 0 := by
+      rcases min_choice Real.pi (dist x₁ x₂) with hm | hm
+      · linarith [Real.pi_pos]
+      · linarith
+    rw [eq_of_dist_eq_zero hd0]
+  · rw [baseDist_of_ne G ℓ hℓ (p := ⟨c₁, x₁⟩) (q := ⟨c₂, x₂⟩) hc] at h0
+    linarith [Real.pi_pos]
+
 private noncomputable instance instMetricSpaceConeBase {V : Type u} [Finite V]
     (G : SimpleGraph V) (ℓ : ℝ) (hℓ : 0 < ℓ) : MetricSpace (ConeBase G ℓ hℓ) where
   dist := baseDist G ℓ hℓ
   dist_self p := by
     rcases p with ⟨c, x⟩
     rw [baseDist_same, dist_self, min_eq_right Real.pi_pos.le]
-  dist_comm p q := by
-    rcases p with ⟨c₁, x₁⟩
-    rcases q with ⟨c₂, x₂⟩
-    by_cases h : c₁ = c₂
-    · subst h
-      rw [baseDist_same, baseDist_same, dist_comm]
-    · rw [baseDist_of_ne G ℓ hℓ (p := ⟨c₁, x₁⟩) (q := ⟨c₂, x₂⟩) h,
-        baseDist_of_ne G ℓ hℓ (p := ⟨c₂, x₂⟩) (q := ⟨c₁, x₁⟩) (Ne.symm h)]
-  dist_triangle p q r := by
-    rcases p with ⟨c₁, x₁⟩
-    rcases q with ⟨c₂, x₂⟩
-    rcases r with ⟨c₃, x₃⟩
-    by_cases h12 : c₁ = c₂
-    · subst h12
-      by_cases h23 : c₁ = c₃
-      · subst h23
-        rw [baseDist_same, baseDist_same, baseDist_same]
-        rcases le_total Real.pi (dist x₁ x₂) with h1 | h1 <;>
-          rcases le_total Real.pi (dist x₂ x₃) with h2 | h2
-        · rw [min_eq_left h1, min_eq_left h2]
-          linarith [min_le_left Real.pi (dist x₁ x₃), Real.pi_pos]
-        · rw [min_eq_left h1, min_eq_right h2]
-          linarith [min_le_left Real.pi (dist x₁ x₃), dist_nonneg (x := x₂) (y := x₃)]
-        · rw [min_eq_right h1, min_eq_left h2]
-          linarith [min_le_left Real.pi (dist x₁ x₃), dist_nonneg (x := x₁) (y := x₂)]
-        · rw [min_eq_right h1, min_eq_right h2]
-          exact (min_le_right Real.pi (dist x₁ x₃)).trans (dist_triangle x₁ x₂ x₃)
-      · rw [baseDist_of_ne G ℓ hℓ (p := ⟨c₁, x₂⟩) (q := ⟨c₃, x₃⟩) h23]
-        linarith [baseDist_le_pi G ℓ hℓ ⟨c₁, x₁⟩ ⟨c₃, x₃⟩,
-          baseDist_nonneg G ℓ hℓ ⟨c₁, x₁⟩ ⟨c₁, x₂⟩]
-    · rw [baseDist_of_ne G ℓ hℓ (p := ⟨c₁, x₁⟩) (q := ⟨c₂, x₂⟩) h12]
-      linarith [baseDist_le_pi G ℓ hℓ ⟨c₁, x₁⟩ ⟨c₃, x₃⟩,
-        baseDist_nonneg G ℓ hℓ ⟨c₂, x₂⟩ ⟨c₃, x₃⟩]
-  eq_of_dist_eq_zero {p q} h0 := by
-    rcases p with ⟨c₁, x₁⟩
-    rcases q with ⟨c₂, x₂⟩
-    by_cases hc : c₁ = c₂
-    · subst hc
-      rw [baseDist_same] at h0
-      have hd0 : dist x₁ x₂ = 0 := by
-        rcases min_choice Real.pi (dist x₁ x₂) with hm | hm
-        · linarith [Real.pi_pos]
-        · linarith
-      rw [eq_of_dist_eq_zero hd0]
-    · rw [baseDist_of_ne G ℓ hℓ (p := ⟨c₁, x₁⟩) (q := ⟨c₂, x₂⟩) hc] at h0
-      linarith [Real.pi_pos]
+  dist_comm := baseDist_comm G ℓ hℓ
+  dist_triangle := baseDist_triangle G ℓ hℓ
+  eq_of_dist_eq_zero := eq_of_baseDist_eq_zero G ℓ hℓ
 
 private lemma dist_coneBase_same {V : Type u} [Finite V] (G : SimpleGraph V)
     (ℓ : ℝ) (hℓ : 0 < ℓ) (c : G.ConnectedComponent)
@@ -518,56 +528,60 @@ private noncomputable def coneDist {V : Type u} [Finite V] (G : SimpleGraph V) (
     (x y : ConeCarrier G ℓ hℓ) : ℝ :=
   coneFormula (coneRad x) (coneRad y) (coneAng x y)
 
+private theorem coneDist_self {V : Type u} [Finite V] (G : SimpleGraph V) (ℓ : ℝ) (hℓ : 0 < ℓ)
+    (x : ConeCarrier G ℓ hℓ) : coneDist G ℓ hℓ x x = 0 := by
+  cases x with
+  | apex => exact coneFormula_self 0
+  | ray p r _ =>
+    change coneFormula r r (dist p p) = 0
+    rw [dist_self]
+    exact coneFormula_self r
+
+private theorem eq_of_coneDist_eq_zero {V : Type u} [Finite V] (G : SimpleGraph V) (ℓ : ℝ)
+    (hℓ : 0 < ℓ) {x y : ConeCarrier G ℓ hℓ} (h0 : coneDist G ℓ hℓ x y = 0) : x = y := by
+  have hrad : coneRad x = coneRad y := by
+    have habs := (abs_sub_le_coneFormula (coneRad_nonneg x) (coneRad_nonneg y)
+      (coneAng x y)).trans_eq h0
+    exact sub_eq_zero.mp (abs_eq_zero.mp (le_antisymm habs (abs_nonneg _)))
+  cases x with
+  | apex =>
+    cases y with
+    | apex => rfl
+    | ray _ r₂ hr₂ =>
+      simp only [coneRad] at hrad
+      linarith
+  | ray p r₁ hr₁ =>
+    cases y with
+    | apex =>
+      simp only [coneRad] at hrad
+      linarith
+    | ray q r₂ hr₂ =>
+      simp only [coneRad] at hrad
+      subst hrad
+      have hsq : coneFormula r₁ r₁ (dist p q) ^ 2 = 0 := by
+        change coneDist G ℓ hℓ (.ray p r₁ hr₁) (.ray q r₁ hr₂) ^ 2 = 0
+        rw [h0, sq, zero_mul]
+      rw [coneFormula_sq hr₁.le hr₁.le] at hsq
+      have hcos : Real.cos (dist p q) = 1 := by
+        have hrpos : 0 < r₁ ^ 2 := sq_pos_of_pos hr₁
+        nlinarith
+      have hd0 : dist p q = 0 :=
+        (cos_eq_one_iff_eq_zero_of_Icc dist_nonneg (baseDist_le_pi G ℓ hℓ p q)).mp hcos
+      cases eq_of_dist_eq_zero hd0
+      rfl
+
 private noncomputable instance instMetricSpaceConeCarrier {V : Type u} [Finite V]
     (G : SimpleGraph V) (ℓ : ℝ) (hℓ : 0 < ℓ) : MetricSpace (ConeCarrier G ℓ hℓ) where
   dist := coneDist G ℓ hℓ
-  dist_self x := by
-    cases x with
-    | apex => exact coneFormula_self 0
-    | ray p r _ =>
-      change coneFormula r r (dist p p) = 0
-      rw [dist_self]
-      exact coneFormula_self r
-  dist_comm x y := by
-    unfold coneDist
-    rw [coneAng_comm, coneFormula_comm]
+  dist_self := coneDist_self G ℓ hℓ
+  dist_comm x y := by unfold coneDist; rw [coneAng_comm, coneFormula_comm]
   dist_triangle x y z :=
     coneFormula_triangle (coneRad_nonneg x) (coneRad_nonneg y) (coneRad_nonneg z)
       (coneAng_nonneg x y) (coneAng_le_pi x y)
       (coneAng_nonneg y z) (coneAng_le_pi y z)
       (coneAng_nonneg x z) (coneAng_le_pi x z)
       (coneAng_triangle x y z)
-  eq_of_dist_eq_zero {x y} h0 := by
-    have hrad : coneRad x = coneRad y := by
-      have habs := (abs_sub_le_coneFormula (coneRad_nonneg x) (coneRad_nonneg y)
-        (coneAng x y)).trans_eq h0
-      exact sub_eq_zero.mp (abs_eq_zero.mp (le_antisymm habs (abs_nonneg _)))
-    cases x with
-    | apex =>
-      cases y with
-      | apex => rfl
-      | ray _ r₂ hr₂ =>
-        simp only [coneRad] at hrad
-        linarith
-    | ray p r₁ hr₁ =>
-      cases y with
-      | apex =>
-        simp only [coneRad] at hrad
-        linarith
-      | ray q r₂ hr₂ =>
-        simp only [coneRad] at hrad
-        subst hrad
-        have hsq : coneFormula r₁ r₁ (dist p q) ^ 2 = 0 := by
-          change coneDist G ℓ hℓ (.ray p r₁ hr₁) (.ray q r₁ hr₂) ^ 2 = 0
-          rw [h0, sq, zero_mul]
-        rw [coneFormula_sq hr₁.le hr₁.le] at hsq
-        have hcos : Real.cos (dist p q) = 1 := by
-          have hrpos : 0 < r₁ ^ 2 := sq_pos_of_pos hr₁
-          nlinarith
-        have hd0 : dist p q = 0 :=
-          (cos_eq_one_iff_eq_zero_of_Icc dist_nonneg (baseDist_le_pi G ℓ hℓ p q)).mp hcos
-        cases eq_of_dist_eq_zero hd0
-        rfl
+  eq_of_dist_eq_zero := eq_of_coneDist_eq_zero G ℓ hℓ
 
 private lemma tendsto_coneCarrier_apex {V : Type u} [Finite V]
     (G : SimpleGraph V) (ℓ : ℝ) (hℓ : 0 < ℓ) {u : ℕ → ConeCarrier G ℓ hℓ}

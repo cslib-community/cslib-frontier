@@ -832,17 +832,11 @@ theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) 
       (primal := primal) (dual := dual) (μ := μ) (f := f) (g := fun t => grad t (x t))
       (x := x) (u := fun _ => u) (m + 1) (fun _ _ => hu)
       (fun h => absurd h (Nat.succ_ne_zero m))
-      (fun _ => by
-        rw [hB]
-        exact mul_nonneg (by positivity) (mahalanobisSq_nonneg (hpd _).posSemidef _))
+      (fun _ => hB .. ▸ mul_nonneg (by positivity) (mahalanobisSq_nonneg (hpd _).posSemidef _))
       (fun t _ => by
-        have hβrt : √β ≠ 0 := (sqrt_pos.mpr hβ).ne'
-        have hcancel : dual t (grad t (x t)) * primal t (x t - x (t + 1)) =
-            ‖(sqrtEquiv (hpd (t + 1))).symm (grad t (x t))‖ *
-              ‖sqrtEquiv (hpd (t + 1)) (x t - x (t + 1))‖ := by
-          dsimp only [primal, dual]
-          field_simp
-        rw [hcancel, inner_sqrtEquiv_symm (hpd (t + 1))]
+        dsimp only [primal, dual]
+        rw [← mul_assoc, div_mul_cancel₀ _ (sqrt_pos.mpr hβ).ne',
+          inner_sqrtEquiv_symm (hpd (t + 1))]
         exact real_inner_le_norm _ _)
       (fun t _ => by
         dsimp only [primal]
@@ -858,62 +852,35 @@ theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) 
           rw [← neg_sub (x t) u, inner_neg_right]
         dsimp only [μ]
         linarith)
-    simp only [Nat.add_sub_cancel, hB] at hbase
-    have hcancel :
-        β / 2 * mahalanobisSq (A 1) (u - x 0) +
-          ∑ t ∈ range m,
-            (β / 2 * mahalanobisSq (A (t + 2)) (u - x (t + 1)) -
-              β / 2 * mahalanobisSq (A (t + 1)) (u - x (t + 1))) -
-          ∑ t ∈ range (m + 1), μ t u (x t) =
-        β / 2 * mahalanobisSq (A 0) (u - x 0) := by
-      have hsplit (t : ℕ) (v : EuclideanSpace ℝ (Fin d)) :
-          mahalanobisSq (A (t + 1)) v = mahalanobisSq (A t) v + ⟪grad t (x t), v⟫ ^ 2 := by
-        dsimp only [A]
-        rw [onsGram_succ, mahalanobisSq_add, mahalanobisSq_vecMulVec]
-      rw [sum_range_succ' (fun t => μ t u (x t)) m, hsplit 0]
-      have hmid :
-          ∑ t ∈ range m,
-            (β / 2 * mahalanobisSq (A (t + 2)) (u - x (t + 1)) -
-              β / 2 * mahalanobisSq (A (t + 1)) (u - x (t + 1))) =
-          ∑ t ∈ range m, μ (t + 1) u (x (t + 1)) := by
-        refine sum_congr rfl fun t _ => ?_
-        rw [hsplit (t + 1)]
-        dsimp only [μ]
-        ring
-      rw [hmid]
-      dsimp only [μ]
+    have hstep (t : ℕ) (v y : EuclideanSpace ℝ (Fin d)) :
+        β / 2 * mahalanobisSq (A (t + 1)) (v - y) - β / 2 * mahalanobisSq (A t) (v - y) =
+          μ t v y := by
+      dsimp only [A, μ]
+      rw [onsGram_succ, mahalanobisSq_add, mahalanobisSq_vecMulVec]
       ring
+    simp only [Nat.add_sub_cancel, hB, hstep, sum_range_succ' (fun t => μ t u (x t)) m] at hbase
     have h0 : β / 2 * mahalanobisSq (A 0) (u - x 0) ≤ β * ε / 2 * D ^ 2 := by
       rw [show A 0 = ε • (1 : Matrix (Fin d) (Fin d) ℝ) from onsGram_zero ..,
-        mahalanobisSq_smul_one, show x 0 = x₀ from ons_zero ..]
-      have hsq : ‖u - x₀‖ ^ 2 ≤ D ^ 2 :=
-        pow_le_pow_left₀ (norm_nonneg _) (hD u hu x₀ hx₀) 2
-      have hmul := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hsq hε.le)
-        (by positivity : 0 ≤ β / 2)
-      linarith
-    have hdual : (1 / 2) * ∑ t ∈ range (m + 1), (dual t (grad t (x t))) ^ 2 =
-        1 / (2 * β) *
-          ∑ t ∈ range (m + 1), (grad t (x t)).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (grad t (x t)).ofLp) := by
-      have hterm (t : ℕ) : (dual t (grad t (x t))) ^ 2 =
-          1 / β * ((grad t (x t)).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (grad t (x t)).ofLp)) := by
-        dsimp only [dual]
-        rw [div_pow, sq_sqrt hβ.le, norm_sq_sqrtEquiv_symm]
-        ring
-      simp only [hterm, ← mul_sum]
-      ring
+        mahalanobisSq_smul_one, show x 0 = x₀ from ons_zero .., mul_div_right_comm, mul_assoc]
+      gcongr
+      exact hD u hu x₀ hx₀
     have hpot := elliptical_potential_le hε hd (fun t => grad t (x t)) (T := m + 1)
       (fun t _ => hG t (x t) (ons_mem hcl hK grad β hε hx₀ t))
     have hA_eq (t : ℕ) : A t = ε • (1 : Matrix (Fin d) (Fin d) ℝ) +
         ∑ s ∈ range t, vecMulVec (grad s (x s)).ofLp (grad s (x s)).ofLp := onsGram_eq ..
     simp only [← hA_eq] at hpot
-    have hterm2 : 1 / (2 * β) *
-        ∑ t ∈ range (m + 1), (grad t (x t)).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (grad t (x t)).ofLp) ≤
+    have hdual_le : (1 / 2) * ∑ t ∈ range (m + 1), (dual t (grad t (x t))) ^ 2 ≤
         (d : ℝ) / (2 * β) * Real.log (1 + ((m + 1 : ℕ) : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
-      have hmul := mul_le_mul_of_nonneg_left hpot (by positivity : 0 ≤ 1 / (2 * β))
-      linarith [show 1 / (2 * β) *
-        ((d : ℝ) * Real.log (1 + ((m + 1 : ℕ) : ℝ) * G ^ 2 / ((d : ℝ) * ε))) =
-        (d : ℝ) / (2 * β) * Real.log (1 + ((m + 1 : ℕ) : ℝ) * G ^ 2 / ((d : ℝ) * ε)) by ring]
-    linarith
+      calc (1 / 2) * ∑ t ∈ range (m + 1), (dual t (grad t (x t))) ^ 2
+          = 1 / (2 * β) * ∑ t ∈ range (m + 1),
+              (grad t (x t)).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (grad t (x t)).ofLp) := by
+            simp only [dual, div_pow, sq_sqrt hβ.le, norm_sq_sqrtEquiv_symm, ← sum_div]
+            ring
+        _ ≤ 1 / (2 * β) * ((d : ℝ) * Real.log (1 + ((m + 1 : ℕ) : ℝ) * G ^ 2 / ((d : ℝ) * ε))) := by
+            gcongr
+        _ = (d : ℝ) / (2 * β) * Real.log (1 + ((m + 1 : ℕ) : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
+            ring
+    linarith [hstep 0 u (x 0)]
 
 /-- Elementary logarithmic estimate for `T ≥ 2`: `4 * (1 + log (1 + T / 64)) ≤ 5 * log (T + 1)`. -/
 private theorem four_mul_one_add_log_le_five_mul_log {T : ℕ} (hT : 2 ≤ T) :
@@ -924,22 +891,19 @@ private theorem four_mul_one_add_log_le_five_mul_log {T : ℕ} (hT : 2 ≤ T) :
     rw [le_div_iff₀ h64]
     cast_linarith
   have hexp4 : Real.exp 4 ≤ ((T : ℝ) + 1) ^ 5 / (1 + (T : ℝ) / 64) ^ 4 := by
-    have he : Real.exp 1 < 3 := Real.exp_one_lt_d9.trans (by norm_num)
-    have he4 : Real.exp 4 ≤ 81 := by
-      rw [show (4 : ℝ) = ((4 : ℕ) : ℝ) * (1 : ℝ) by norm_num, Real.exp_natCast_mul]
-      calc (Real.exp 1) ^ 4 ≤ (3 : ℝ) ^ 4 := pow_le_pow_left₀ (Real.exp_pos 1).le he.le 4
-        _ = 81 := by norm_num
-    have hpow : (96 / 33 : ℝ) ^ 4 ≤ (((T : ℝ) + 1) / (1 + (T : ℝ) / 64)) ^ 4 :=
-      pow_le_pow_left₀ (by norm_num) hratio 4
-    have hprod : (81 : ℝ) ≤ ((T : ℝ) + 1) * (((T : ℝ) + 1) / (1 + (T : ℝ) / 64)) ^ 4 := by
-      have hnum : (81 : ℝ) ≤ 3 * (96 / 33 : ℝ) ^ 4 := by norm_num
-      have hmul := mul_le_mul (show (3 : ℝ) ≤ (T : ℝ) + 1 by cast_linarith) hpow (by positivity)
-        (by positivity)
-      linarith
-    have hrew : ((T : ℝ) + 1) * (((T : ℝ) + 1) / (1 + (T : ℝ) / 64)) ^ 4 =
-        ((T : ℝ) + 1) ^ 5 / (1 + (T : ℝ) / 64) ^ 4 := by
-      rw [div_pow, ← mul_div_assoc, ← pow_succ']
-    linarith
+    calc Real.exp 4
+        = (Real.exp 1) ^ 4 := by
+          rw [← Real.exp_natCast_mul]
+          norm_num
+      _ ≤ (3 : ℝ) ^ 4 := by
+          gcongr
+          linarith [Real.exp_one_lt_d9]
+      _ ≤ 3 * (96 / 33 : ℝ) ^ 4 := by norm_num
+      _ ≤ ((T : ℝ) + 1) * (((T : ℝ) + 1) / (1 + (T : ℝ) / 64)) ^ 4 := by
+          gcongr
+          cast_linarith
+      _ = ((T : ℝ) + 1) ^ 5 / (1 + (T : ℝ) / 64) ^ 4 := by
+          rw [div_pow, ← mul_div_assoc, ← pow_succ']
   have hlog := Real.log_le_log (Real.exp_pos 4) hexp4
   rw [Real.log_exp, Real.log_div (pow_pos hT1 5).ne' (pow_pos h64 4).ne',
     Real.log_pow, Real.log_pow] at hlog
@@ -969,96 +933,59 @@ theorem ons_regret_le_log {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed
   have hd1 : (1 : ℝ) ≤ d := by exact_mod_cast hd
   have hβ : 0 < β := mul_pos (by norm_num) (lt_min (by positivity) hα)
   have hε : 0 < ε := by positivity
-  have h2β : 2 * β ≤ α := by
+  have h2β_eq : 2 * β = min (1 / (4 * G * D)) α := by
     dsimp only [β]
-    linarith [min_le_right (1 / (4 * G * D)) α]
-  have hβ_le_GD : β ≤ 1 / (8 * G * D) := by
-    have h1 := min_le_left (1 / (4 * G * D)) α
-    dsimp only [β]
-    have : 1 / 2 * (1 / (4 * G * D)) = 1 / (8 * G * D) := by ring
-    linarith
+    ring
+  have h2β : 2 * β ≤ α := h2β_eq.le.trans (min_le_right _ _)
   have hβGD : β * G * D ≤ 1 / 8 := by
-    have h := mul_le_mul_of_nonneg_right hβ_le_GD (by positivity : 0 ≤ G * D)
-    have heq : 1 / (8 * G * D) * (G * D) = 1 / 8 := by field_simp
+    have hmul : 2 * β * (4 * G * D) ≤ 1 :=
+      (le_div_iff₀ (by positivity)).mp (h2β_eq.le.trans (min_le_left _ _))
     linarith
   rcases Nat.lt_or_ge T 2 with hTlt | hTge
   · interval_cases T
     · simp
-    · -- `T = 1`: convexity gives `f 0 x₀ - f 0 u ≤ G * D ≤ 5 * (1 / α + G * D) * d * log 2`.
-      simp only [range_one, sum_singleton, ons_zero, Nat.cast_one]
+    · simp only [range_one, sum_singleton, ons_zero, Nat.cast_one]
       have hconv := (hEC 0).convexOn.add_inner_le_of_hasGradientWithinAt hx₀ hu (hgrad 0 x₀ hx₀)
-      have h1 : f 0 x₀ - f 0 u ≤ G * D := by
-        have hcs : |⟪grad 0 x₀, u - x₀⟫| ≤ G * D :=
-          (abs_real_inner_le_norm _ _).trans
-            (mul_le_mul (hG 0 x₀ hx₀) (hD u hu x₀ hx₀) (norm_nonneg _) hG0.le)
-        linarith [(abs_le.mp hcs).1]
-      have hlog2 : (1 / 2 : ℝ) ≤ Real.log ((1 : ℝ) + 1) := by
-        rw [show (1 : ℝ) + 1 = 2 by norm_num, le_log_iff_exp_le (by norm_num)]
-        have he1 : Real.exp 1 < 4 := Real.exp_one_lt_d9.trans (by norm_num)
-        have hsq : (Real.exp (1 / 2)) ^ 2 = Real.exp 1 := by
-          rw [← Real.exp_natCast_mul]; norm_num
-        nlinarith [Real.exp_pos (1 / 2)]
-      have hpos : 0 < 1 / α + G * D := by positivity
-      have hGD_le : G * D ≤ (1 / α + G * D) * (d : ℝ) :=
-        (by linarith [div_pos one_pos hα] : G * D ≤ 1 / α + G * D).trans
-          (le_mul_of_one_le_right hpos.le hd1)
-      calc f 0 x₀ - f 0 u ≤ G * D := h1
-        _ ≤ (1 / α + G * D) * (d : ℝ) := hGD_le
-        _ ≤ 5 * ((1 / α + G * D) * (d : ℝ)) * (1 / 2) := by nlinarith
-        _ ≤ 5 * ((1 / α + G * D) * (d : ℝ)) * Real.log ((1 : ℝ) + 1) :=
-          mul_le_mul_of_nonneg_left hlog2 (by positivity)
-        _ = 5 * (1 / α + G * D) * (d : ℝ) * Real.log ((1 : ℝ) + 1) := by ring
+      have hcs : |⟪grad 0 x₀, u - x₀⟫| ≤ G * D :=
+        (abs_real_inner_le_norm _ _).trans
+          (mul_le_mul (hG 0 x₀ hx₀) (hD u hu x₀ hx₀) (norm_nonneg _) hG0.le)
+      have hlog2 : (1 / 2 : ℝ) ≤ Real.log 2 := by linarith [Real.log_two_gt_d9]
+      have h5d : (1 : ℝ) ≤ 5 * (d : ℝ) * Real.log 2 := by nlinarith
+      rw [show (1 : ℝ) + 1 = 2 by norm_num]
+      nlinarith [(abs_le.mp hcs).1, div_pos one_pos hα, mul_pos hG0 hD0]
   · have hb := ons_regret_le hcl hK hβ hε h2β (hβGD.trans (by norm_num)) hD hG hEC hgrad hx₀ hu T
     have hterm1 : β * ε / 2 * D ^ 2 = 1 / (2 * β) := by
       dsimp only [ε]
       field_simp
     have harg : 1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε) ≤ 1 + (T : ℝ) / 64 := by
-      have heq : (T : ℝ) * G ^ 2 / ((d : ℝ) * ε) =
-          (T : ℝ) / (d : ℝ) * (β * G * D) ^ 2 := by
-        dsimp only [ε]
-        field_simp
-      rw [heq]
-      have hsq : (β * G * D) ^ 2 ≤ 1 / 64 := by
-        have h := pow_le_pow_left₀ (by positivity) hβGD 2
-        linarith [show ((1 / 8 : ℝ) ^ 2) = 1 / 64 by norm_num]
-      have hTd : (T : ℝ) / (d : ℝ) ≤ (T : ℝ) := div_le_self (Nat.cast_nonneg T) hd1
-      have hmul : (T : ℝ) / (d : ℝ) * (β * G * D) ^ 2 ≤ (T : ℝ) * (1 / 64) :=
-        mul_le_mul hTd hsq (by positivity) (Nat.cast_nonneg T)
-      linarith
-    have hlog_le : Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) ≤
-        Real.log (1 + (T : ℝ) / 64) :=
-      Real.log_le_log (by positivity) harg
+      calc 1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)
+          = 1 + (T : ℝ) / (d : ℝ) * (β * G * D) ^ 2 := by
+            dsimp only [ε]
+            field_simp
+        _ ≤ 1 + (T : ℝ) * (1 / 8) ^ 2 := by
+            gcongr
+            exact div_le_self (Nat.cast_nonneg T) hd1
+        _ = 1 + (T : ℝ) / 64 := by ring
     have hinv_le : 1 / (2 * β) ≤ 4 * (1 / α + G * D) := by
-      have hmin : min (1 / (4 * G * D)) α = 2 * β := by dsimp only [β]; ring
-      rw [← hmin]
-      rcases le_total (1 / (4 * G * D)) α with hle | hle
-      · rw [min_eq_left hle]
-        have heq : 1 / (1 / (4 * G * D)) = 4 * G * D := by field_simp
-        rw [heq]
-        have : 0 < 1 / α := by positivity
-        linarith
-      · rw [min_eq_right hle]
-        have h1 : 0 < 1 / α := by positivity
-        have h2 : 0 < G * D := by positivity
-        linarith
+      rw [h2β_eq]
+      rcases min_cases (1 / (4 * G * D)) α with ⟨hm, _⟩ | ⟨hm, _⟩
+      · rw [hm, one_div_one_div]
+        linarith [div_pos one_pos hα]
+      · rw [hm]
+        linarith [div_pos one_pos hα, mul_pos hG0 hD0]
     have hlog_nn : 0 ≤ Real.log (1 + (T : ℝ) / 64) :=
-      Real.log_nonneg (by cast_linarith)
-    have hcomb1 : 1 / (2 * β) + (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) / 64) ≤
-        (d : ℝ) * (1 / (2 * β)) * (1 + Real.log (1 + (T : ℝ) / 64)) := by
-      have hβpos : 0 < 1 / (2 * β) := by positivity
-      rw [div_eq_mul_one_div (d : ℝ) (2 * β)]
-      nlinarith
-    have hcomb2 : (d : ℝ) * (1 / (2 * β)) * (1 + Real.log (1 + (T : ℝ) / 64)) ≤
-        (d : ℝ) * (4 * (1 / α + G * D)) * (1 + Real.log (1 + (T : ℝ) / 64)) :=
-      mul_le_mul_of_nonneg_right
-        (mul_le_mul_of_nonneg_left hinv_le (by positivity)) (by linarith)
-    have hcomb3 := mul_le_mul_of_nonneg_left (four_mul_one_add_log_le_five_mul_log hTge)
-      (show 0 ≤ (1 / α + G * D) * (d : ℝ) by positivity)
-    rw [hterm1] at hb
-    have hstep2 : (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) ≤
-        (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) / 64) :=
-      mul_le_mul_of_nonneg_left hlog_le (by positivity)
-    linarith
+      Real.log_nonneg (le_add_of_nonneg_right (by positivity))
+    calc ∑ t ∈ range T, (f t (ons K grad β ε x₀ t) - f t u)
+        ≤ 1 / (2 * β) + (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
+          rwa [hterm1] at hb
+      _ ≤ 1 / (2 * β) + (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) / 64) := by gcongr
+      _ ≤ (d : ℝ) * (1 / (2 * β)) * (1 + Real.log (1 + (T : ℝ) / 64)) := by
+          rw [div_eq_mul_one_div (d : ℝ) (2 * β)]
+          nlinarith [div_pos one_pos (by positivity : 0 < 2 * β)]
+      _ ≤ (d : ℝ) * (4 * (1 / α + G * D)) * (1 + Real.log (1 + (T : ℝ) / 64)) := by gcongr
+      _ ≤ 5 * (1 / α + G * D) * (d : ℝ) * Real.log ((T : ℝ) + 1) := by
+          linarith [mul_le_mul_of_nonneg_left (four_mul_one_add_log_le_five_mul_log hTge)
+            (show 0 ≤ (1 / α + G * D) * (d : ℝ) by positivity)]
 
 end ONS
 

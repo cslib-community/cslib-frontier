@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.ZMod.Units
@@ -322,9 +322,8 @@ theorem HigherResiduosityHard.modulusFactoringHard {setup : ℕ → PMF KeyDesc}
     (hσ : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, 1 < d.sigma) :
     ModulusFactoringHard (fun n => (setup n).map KeyDesc.modulus) := by
   intro F hF
-  refine negligible_of_eventually_le
-    ((h (factorToHigherResiduosity F) (isPPTOn_factorToHigherResiduosity hF)).const_mul 2) ?_
-  filter_upwards [hσ] with n hn
-  exact succProbability_modulusFactoringGame_le_two_mul_advantage_hrGame setup F n hn
+  have _ := h (factorToHigherResiduosity F) (isPPTOn_factorToHigherResiduosity hF)
+  negligible eventually hσ.mono fun n hn =>
+    succProbability_modulusFactoringGame_le_two_mul_advantage_hrGame setup F n hn
 
 end Cslib.Crypto

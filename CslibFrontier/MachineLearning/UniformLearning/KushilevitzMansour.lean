@@ -12,12 +12,12 @@ public import CslibFrontier.MachineLearning.UniformLearning.LowDegree
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipQuery
 public import CslibFrontier.Foundations.BooleanAnalysis.BucketWeight
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralConcentration
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Computability.DecisionTree.SpectralNorm
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.FieldSimp
@@ -622,9 +622,7 @@ theorem uniform_not_accurate_le (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ
   have hbucket (J S : Finset ι) :
       (P.toOuterMeasure {ω | θ ^ 2 / 4 ≤ |bucketEstimate f ω J S - bucketWeight F J S|}).toReal ≤
         c := by
-    have h := uniform_abs_bucketEstimate_sub_ge_le (m := m) f J S hγ
-    rw [hexp] at h
-    exact (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top P _) hc0).1 h
+    ennreal_to_real using hexp ▸ uniform_abs_bucketEstimate_sub_ge_le (m := m) f J S hγ
   -- one sample coefficient
   have hcoeff (S : Finset ι) :
       (P.toOuterMeasure {ω | θ ^ 2 / 4 ≤ |sampleCoeff f ω S - fourierCoeff F S|}).toReal ≤ c := by
@@ -635,11 +633,10 @@ theorem uniform_not_accurate_le (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ
         fourierCoeff F S := by
       rw [← univ_product_univ, expect_product]
       exact expect_congr rfl fun x _ => expect_const univ_nonempty (F x * chi ℝ S x)
-    rw [hmean, hexp] at h
-    exact (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top P _) hc0).1 h
+    ennreal_to_real using hexp ▸ hmean ▸ h
   -- the union bound
   clear_value c
-  rw [ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top P _) (by positivity)]
+  ennreal_to_real
   set A := (searchLevels (univ : Finset ι).toList).toFinset
   have hA : (#A : ℝ) ≤ n + 1 := by
     have := List.toFinset_card_le (searchLevels (univ : Finset ι).toList)

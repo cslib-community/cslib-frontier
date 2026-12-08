@@ -431,9 +431,7 @@ theorem exists_add_commonSolution_ne_zero (F : κ → MvPolynomial ι (ZMod 2))
   by_contra! hnone
   let I : Finset κ := {k | 1 < (F k).totalDegree}
   let g : MvPolynomial ι (ZMod 2) := ∏ k ∈ I, (1 + F k)
-  have hg_deg : g.totalDegree ≤ nonlinearDegree F := by
-    dsimp only [g]
-    total_degree
+  have hg_deg : g.totalDegree ≤ nonlinearDegree F := by total_degree
   have hg_eval (z : ι → Bool) :
       evalCubeHom ι (ZMod 2) g z =
         if ∀ k ∈ I, evalCubeHom ι (ZMod 2) (F k) z = 0 then 1 else 0 := by
@@ -585,8 +583,7 @@ theorem exists_commonSolution_hammingDist_le (F : κ → MvPolynomial ι (ZMod 2
     ∃ x : ι → Bool, x ≠ x₀ ∧ IsCommonSolution F x ∧ hammingDist x x₀ ≤ w := by
   let shift : ι → MvPolynomial ι (ZMod 2) :=
     fun i => MvPolynomial.X i + MvPolynomial.C (bitVal (ZMod 2) (x₀ i))
-  have hshift_deg (i : ι) : (shift i).totalDegree ≤ 1 :=
-    (MvPolynomial.totalDegree_add _ _).trans (by simp [MvPolynomial.totalDegree_X])
+  have hshift_deg (i : ι) : (shift i).totalDegree ≤ 1 := by total_degree
   let F' : κ → MvPolynomial ι (ZMod 2) := fun k => MvPolynomial.aeval shift (F k)
   have heval_poly (p : MvPolynomial ι (ZMod 2)) (z : ι → Bool) :
       evalCubeHom ι (ZMod 2) (MvPolynomial.aeval shift p) z =

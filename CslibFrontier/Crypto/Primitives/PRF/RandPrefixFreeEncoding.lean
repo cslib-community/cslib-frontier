@@ -23,8 +23,9 @@ Boneh and Shoup turn a PRF that is secure only on prefix-free query sets into a 
 by encoding its inputs with a keyed encoding that is prefix-free with high probability
 ([BonehShoup2023], §6.7, pp. 236–237, and §6.10, p. 242). This file defines the notion and proves
 collision bounds for last-block masking, CMAC's encoding, and a uniform appended block. The
-appended-block lemma is Exercise 6.15. The PRF composition theorem (Theorem 6.9) remains
-tracked in #5801.
+appended-block lemma is Exercise 6.15. The strict oracle-PPT word specialization of Theorem 6.9
+for bounded-block targets is `randomizedBlockPrecomposition_indistinguishable` in the
+computational PRF development.
 
 ## Main definitions
 
@@ -139,8 +140,8 @@ theorem of_card_le [Fintype K] [Nonempty K] [DecidableEq X] (hne : ∀ k m, rpf 
 /-- Union-bound step toward the ideal game in [BonehShoup2023], v0.6, equation (6.26),
 printed p. 238. Draw a set of at most `Q` distinct messages and independently draw the encoding
 key. The probability that some pair has prefix-compatible encodings is at most
-`(Q.choose 2) * ε`. The transcript law may be arbitrary. This bounds the event once independence
-has been established in the PRF game (tracked in issue #5801). -/
+`(Q.choose 2) * ε`. The transcript law may be arbitrary. In the cached ideal PRF game, the
+message set comes from the final cache and is independent of the encoding key. -/
 theorem prob_prefixCompatible_of_independent_messages_le (h : IsRandPrefixFreeEncoding seed rpf ε)
     (messages : PMF (Finset M)) (Q : ℕ) (hQ : ∀ s ∈ messages.support, s.card ≤ Q) :
     (messages.bind fun s => seed.map (s, ·)).toOuterMeasure

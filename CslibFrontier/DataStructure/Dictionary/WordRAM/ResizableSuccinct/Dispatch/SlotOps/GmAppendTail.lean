@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.I
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Env
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Internal
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Compacted `GlobalMeta` Tail Append (`compAppendTailGMGenProg`)
@@ -73,8 +74,8 @@ private theorem clientResult_compAppendTailReadGMProg {U V w N metaBase b : ℕ}
         (compAppendTailReadGMProg ((mkCompParams U V w N, metaBase), b)) =
       (compGmAt metaBase U w N s.mem (gmRIdx b), compGmAt metaBase U w N s.mem 1) := by
   have hr_idx_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
-  have hr_eq : 4 + (b + b + b) + 1 = gmRIdx b := by unfold gmRIdx; omega
-  have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
+  have hr_eq : 4 + (b + b + b) + 1 = gmRIdx b := by wram_omega
+  have h1_lt : 1 < globalMetaLen N := by wram_omega
   dsimp only [compAppendTailReadGMProg]
   simp only [client_simps, StateTransitionSpec.clientState, runClient_state_readCompGMGenProg,
     hr_eq, clientResult_readCompGMGenProg hr_idx_lt, clientResult_readCompGMGenProg h1_lt]
@@ -130,12 +131,10 @@ private theorem realizesBounded_compAppendTailWrite1 :
       runClient_state_writeCompGMGenProg] at *)
   all_goals try (
     refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, ?_⟩
-    simp only [cpN_mk]; unfold gmTailPtrIdx gmTailPtrFlatIdx gmTailOwnerIdx at *; omega)
+    simp only [cpN_mk]; wram_omega)
   all_goals (
-    refine fits_of_le_globalMetaLen_comp hb_pos hw hnU hU ?_
-    have := tailCapPerBucket_le_globalMetaLen hb_pos
-    unfold gmTailPtrIdx gmTailPtrFlatIdx gmTailPtrBase gmTailOwnerIdx gmTailOwnerBase at *
-    omega)
+    refine fits_of_le_globalMetaLen_comp hb_pos hw hnU hU
+      (by wram_omega [tailCapPerBucket_le_globalMetaLen hb_pos]))
 
 private theorem realizesBounded_compAppendTailWrite2 :
     RealizesBounded .exact compAppendTailWrite2Prog
@@ -148,17 +147,16 @@ private theorem realizesBounded_compAppendTailWrite2 :
     rcases d with ⟨⟨⟨cp, metaBase⟩, b⟩, ⟨r_b, t_new⟩⟩
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hb, hr_lt, ht_cap⟩ := h
     have hr_idx_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
-    have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
+    have h1_lt : 1 < globalMetaLen N := by wram_omega
     have hmax_le : maxTailItems N ≤ N := maxTailItems_le N
     try simp only [StateTransitionSpec.clientState, runClient_state_writeCompGMGenProg] at *)
   all_goals try (
     refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, ?_⟩
-    simp only [cpN_mk]; unfold gmRIdx at *; omega)
+    simp only [cpN_mk]; wram_omega)
   all_goals try exact lt_of_le_of_lt (by omega) hU
   all_goals (
-    refine fits_of_le_globalMetaLen_comp hb_pos hw hnU hU ?_
-    have := tailCapPerBucket_le_globalMetaLen hb_pos
-    unfold gmRIdx at *; omega)
+    refine fits_of_le_globalMetaLen_comp hb_pos hw hnU hU
+      (by wram_omega [tailCapPerBucket_le_globalMetaLen hb_pos]))
 
 private theorem realizesBounded_compAppendTailWriteGM :
     RealizesBounded .exact compAppendTailWriteGMProg
@@ -206,8 +204,8 @@ theorem compAppendTailGMGenProg_effect {metaBase itemBase U V w N m_items b : �
   intro s'
   set gm := compGmAt metaBase U w N s.mem
   have hr_idx_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
-  have hr_eq : 4 + (b + b + b) + 1 = gmRIdx b := by unfold gmRIdx; omega
-  have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
+  have hr_eq : 4 + (b + b + b) + 1 = gmRIdx b := by wram_omega
+  have h1_lt : 1 < globalMetaLen N := by wram_omega
   have hptr_lt : gmTailPtrBase N + (b * tailCapPerBucket N + gm (gmRIdx b)) < globalMetaLen N :=
     gmTailPtrIdx_lt hb_pos hb hr_lt
   have ht_cap : gm 1 < maxTailItems N := ntails_lt_maxTailItems_of_r_lt hb hr_lt htail
@@ -215,10 +213,9 @@ theorem compAppendTailGMGenProg_effect {metaBase itemBase U V w N m_items b : �
   have hown_lt : gmTailOwnerBase N + gm 1 < globalMetaLen N := gmTailOwnerIdx_lt hb_pos ht_cap
   have ht_val : gm 1 < 2 ^ globalPtrBits N := lt_two_pow_globalPtrBits_of_le_n_max (by omega)
   have hd_val : b * tailCapPerBucket N + gm (gmRIdx b) < 2 ^ globalPtrBits N :=
-    lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos (by unfold gmTailPtrBase at hptr_lt; omega)
+    lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos (by wram_omega)
   have hr1_val : gm (gmRIdx b) + 1 < 2 ^ globalPtrBits N :=
-    lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos
-      (by unfold gmTailPtrBase gmSlabDirBase at hptr_lt; omega)
+    lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos (by wram_omega)
   have ht1_val : gm 1 + 1 < 2 ^ globalPtrBits N := lt_two_pow_globalPtrBits_of_le_n_max (by omega)
   have hread := clientResult_compAppendTailReadGMProg
     (U := U) (V := V) (w := w) (metaBase := metaBase) hb_pos hb s
@@ -264,13 +261,11 @@ private theorem realizesBounded_compAppendTailReadGM :
     rcases d with ⟨⟨cp, metaBase⟩, b⟩
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hb, htail, hr_lt⟩ := h
     have hr_idx_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
-    have hr_eq : 4 + (b + b + b) + 1 = gmRIdx b := by unfold gmRIdx; omega
-    have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
+    have hr_eq : 4 + (b + b + b) + 1 = gmRIdx b := by wram_omega
+    have h1_lt : 1 < globalMetaLen N := by wram_omega
     simp only [hr_eq, StateTransitionSpec.clientState, runClient_state_readCompGMGenProg] at *)
   all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by simp only [cpN_mk]; omega⟩
-  all_goals (
-    refine fits_of_le_globalMetaLen_comp hb_pos hw hnU hU ?_
-    unfold gmRIdx at *; omega)
+  all_goals exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega)
 
 theorem realizesBounded_compAppendTailGMGen :
     RealizesBounded .exact compAppendTailGMGenProg
@@ -295,8 +290,8 @@ theorem validProg_compAppendTailGMGen {w : ℕ} {d : (CompParams × ℕ) × ℕ}
       CompMetaEnv w (mkCompParams U V w N) metaBase s' :=
     fun s' hs' => ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hs' ▸ hfr⟩
   have hr_idx_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
-  have hr_eq : 4 + (b + b + b) + 1 = gmRIdx b := by unfold gmRIdx; omega
-  have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
+  have hr_eq : 4 + (b + b + b) + 1 = gmRIdx b := by wram_omega
+  have h1_lt : 1 < globalMetaLen N := by wram_omega
   have hptr_lt := gmTailPtrIdx_lt hb_pos hb hr_lt
   have hown_lt := gmTailOwnerIdx_lt hb_pos (ntails_lt_maxTailItems_of_r_lt hb hr_lt htail)
   dsimp only [compAppendTailGMGenProg]

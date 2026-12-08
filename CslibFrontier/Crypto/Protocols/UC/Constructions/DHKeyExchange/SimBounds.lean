@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Per-activation length and state-growth bounds for `dhSim`
@@ -216,11 +216,9 @@ private theorem mem_support_status_bind {F : DecodablePrimeOrderGroupFamily}
       y ∈ OracleComp.support
         (ProbOracleComp.lowerWith (WordInterface.net (dhIdealNetPort F descDecoder)) replyBound
           (k ((dhIdealNetPort F descDecoder).replyDecoder.decode (List.take replyBound w)))) := by
-  simp only [queryNet, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.net] at hy
-  obtain ⟨_, hraw, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-  obtain ⟨_, ht, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hraw
-  obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ht
+  supp_cases hy [queryNet, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.net] with
+    ⟨_, ⟨_, ⟨w, -, rfl⟩, rfl⟩, hy'⟩
   exact ⟨w, hy'⟩
 
 private theorem dhSim_step_bounds_pure_small {F : DecodablePrimeOrderGroupFamily}
@@ -233,7 +231,7 @@ private theorem dhSim_step_bounds_pure_small {F : DecodablePrimeOrderGroupFamily
         B.descCap p.replyBound + B.shareCap p.replyBound +
           max (encSilentOption encBits s.auth.slot0.msg).length
             (encSilentOption encBits s.auth.slot1.msg).length + 4 := by
-  obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+  supp_cases hy
   exact ⟨DhSimRel.refl B p mw s, by dsimp only; omega⟩
 
 private theorem duplexRouted_step_bounds (C : Finset (Fin 2)) (mw : ℕ)
@@ -329,7 +327,7 @@ theorem dhSim_step_bounds {F : DecodablePrimeOrderGroupFamily}
     case inl =>
       exact dhSim_step_bounds_pure_small B p mw s _ (hdec ▸ hy') (by simp [WordPort.sum])
     case inr st =>
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure (hdec ▸ hy')
+      supp_cases hy' [hdec, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
       have hdl := decode_status_desc_le B p.replyBound w hdec
       refine ⟨DhSimRel.refl B p mw s, ?_⟩
       enc_len [WordPort.sum, dhRawNetPort_reply]
@@ -337,14 +335,9 @@ theorem dhSim_step_bounds {F : DecodablePrimeOrderGroupFamily}
     rcases hdec : (dhIdealNetPort F descDecoder).replyDecoder.decode (List.take p.replyBound w) with
       _ | st
     · exact dhSim_step_bounds_pure_small B p mw s _ (hdec ▸ hy') (by simp [WordPort.sum])
-    · rw [hdec] at hy'
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample] at hy'
-      obtain ⟨e, he, hy''⟩ := OracleComp.mem_supportWith_bind_iff.mp hy'
-      obtain ⟨_, -, hy'''⟩ := OracleComp.mem_supportWith_bind_iff.mp hy''
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'''
-      have he' : e ∈ (dhResolveExps F p.secParam st.desc s.exps).eval.support := by
-        simpa only [ProbOracleComp.support_sample] using he
+    · supp_cases hy' [hdec, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_sample] with ⟨e, he', -, -, rfl⟩
+      rw [← OracleComp.support, ProbOracleComp.support_sample] at he'
       have hdl := decode_status_desc_le B p.replyBound w hdec
       have hord : (encNat (F.order st.desc)).length ≤ B.orderCap p.replyBound :=
         (B.ho st.desc).trans (Nat.mul_le_mul_left B.co

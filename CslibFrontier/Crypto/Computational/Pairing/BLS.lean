@@ -991,8 +991,7 @@ theorem succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw
         return decide (z = (α * β) • P.G₀.generator d))
       (((Qs + Qro + 1 : ℕ) * δ : ℝ≥0)) := by
     simp only [blsBankedReduction, pmf_norm]
-    refine CloseTo.bind_right _ fun α _ => CloseTo.bind_right _ fun β _ =>
-      CloseTo.bind_right _ fun s _ => CloseTo.bind_right _ fun cs _ => ?_
+    peel_binds
     simpa only [← ENNReal.coe_natCast, ← ENNReal.coe_mul] using
       (hexp.iid (Qs + Qro + 1)).bind_left _
   have hadv := Game.coe_succProbability_le_add_of_advantage_le

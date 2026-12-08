@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Protocols.UC.JointState
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Ideal UC 1-out-of-2 Oblivious Transfer
@@ -884,9 +886,9 @@ theorem acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv {Msg : Type} [D
     dsimp only [corruptOTReceiverEnv, P]
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
     rw [eval_closeProgram_runFrom_sample_bind]
-    refine congrArg (PMF.bind _) (funext fun r₀ => ?_)
+    congr 1 with r₀ : 1
     rw [eval_closeProgram_runFrom_sample_bind]
-    refine congrArg (PMF.bind _) (funext fun r₁ => ?_)
+    congr 1 with r₁ : 1
     let mkSend (c : Msg) : F.State := ({ senderMsg := some c } : PlainSenderOT.State Msg)
     have hsend : (F.handle
         (.inl (0, .send ⟨decide (r₀.val = 1), decide (r₁.val = 1)⟩))).run s₀ =
@@ -895,27 +897,18 @@ theorem acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv {Msg : Type} [D
       simp [F, s₀, mkSend, corruptRouter, PlainSenderOT.toProtocol, StateT.run, bind_pure_comp]
     rw [Machine.runFrom_bind, Machine.runFrom_query, hsend, bind_map_left]
     simp only [Machine.closeProgram_bind, Machine.closeProgram_sample, map_bind, ProbComp.eval_bind]
-    refine congrArg (PMF.bind _) (funext fun c => ?_)
+    congr 1 with c : 1
     rw [runFrom_query_bind_of_pure F (.inr (.inr .readMsg)) (mkSend c) (mkSend c)
         (.inr (.msg (some c)) : RoutedNetR (OTOutput Bool) (PlainOTNetR Msg)) _ rfl,
       eval_closeProgram_runFrom_sample_bind]
-    refine congrArg (PMF.bind _) (funext fun g₀ => ?_)
+    congr 1 with g₀ : 1
     rw [eval_closeProgram_runFrom_sample_bind]
     rfl
   have hacc : ∀ b : Bool, scheme.acceptGame κ b =
       P.map (fun (m₀, m₁, g₀, g₁) => if b then decide (g₁ = m₁) else decide (g₀ = m₀)) := by
     intro b
-    simp only [PlainSenderOT.acceptGame, P, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.map_bind, PMF.pure_map]
-    refine congrArg (PMF.bind _) (funext fun r₀ =>
-      congrArg (PMF.bind _) (funext fun r₁ =>
-        congrArg (PMF.bind _) (funext fun c => ?_)))
-    cases b
-    · exact congrArg (PMF.bind _) (funext fun g₀ =>
-        (PMF.bind_const (scheme.recv κ c true).eval _).symm)
-    · rw [PMF.bind_comm (scheme.recv κ c false).eval]
-      exact congrArg (PMF.bind _) (funext fun g₁ =>
-        (PMF.bind_const (scheme.recv κ c false).eval _).symm)
+    simp only [PlainSenderOT.acceptGame, P, pmf_norm]
+    cases b <;> pmf_swap
   have hsucc (h : Bool × Bool × Bool × Bool → Bool) :
       (Game.succProbability (P.map h) : ℝ) = ∑ x, if h x then (P x).toReal else 0 := by
     rw [Game.coe_succProbability, PMF.map_apply, tsum_fintype,
@@ -955,8 +948,7 @@ private theorem succProb_otGuessGame_of_select {α : Type} (b : Bool) (view : Bo
       (1 / 2 : ℝ≥0) := by
   have hstep (matchFn : Bool → Bool → Option (Bool × Bool) → Bool)
       (hbound : ∀ s res,
-        (∑' u : Bool, coinBoolPMF u * if true = matchFn s u res then 1 else 0) ≤
-          (1 / 2 : ℝ≥0∞)) :
+        (coinBoolPMF.bind fun u => PMF.pure (matchFn s u res)) true ≤ (1 / 2 : ℝ≥0∞)) :
       Game.succProbability (coinBoolPMF.bind fun s =>
         coinBoolPMF.bind fun u =>
         (view s).bind fun a =>
@@ -967,22 +959,21 @@ private theorem succProb_otGuessGame_of_select {α : Type} (b : Bool) (view : Bo
     refine Game.succProbability_bind_le_of_support _ _ fun a _ => ?_
     rw [PMF.bind_comm coinBoolPMF (evalRes a).eval]
     refine Game.succProbability_bind_le_of_support _ _ fun res _ => ?_
-    simp only [Game.succProbability, PMF.bind_apply, PMF.pure_apply]
-    convert ENNReal.toNNReal_mono (b := (1 / 2 : ℝ≥0∞)) (by norm_num) (hbound s res)
-    rw [← ENNReal.coe_inj, ENNReal.coe_toNNReal (by norm_num)]
-    norm_num
+    ennreal_to_nnreal [Game.succProbability] using hbound s res
   cases b
   · refine hstep otGuessMatch fun s res => ?_
-    rw [tsum_bool]
+    rw [PMF.bind_apply, tsum_bool]
     rcases res with _ | ⟨g₀, g₁⟩
     · simp [otGuessMatch]
-    · cases h1 : decide (g₀ = s) <;> cases g₁ <;> simp [otGuessMatch, coinBoolPMF_apply, h1]
+    · cases h1 : decide (g₀ = s) <;> cases g₁ <;>
+        simp [otGuessMatch, coinBoolPMF_apply, PMF.pure_apply, h1]
   · rw [otGuessGame, PMF.bind_comm coinBoolPMF coinBoolPMF]
     refine hstep (fun s u => otGuessMatch u s) fun s res => ?_
-    rw [tsum_bool]
+    rw [PMF.bind_apply, tsum_bool]
     rcases res with _ | ⟨g₀, g₁⟩
     · simp [otGuessMatch]
-    · cases g₀ <;> cases h2 : decide (g₁ = s) <;> simp [otGuessMatch, coinBoolPMF_apply, h2]
+    · cases g₀ <;> cases h2 : decide (g₁ = s) <;>
+        simp [otGuessMatch, coinBoolPMF_apply, PMF.pure_apply, h2]
 
 private theorem succProb_preChoice {α : Type} (κ : ℕ) (ab : Bool)
     (prog : ProbOracleComp
@@ -1042,10 +1033,8 @@ private theorem succProb_preChoice {α : Type} (κ : ℕ) (ab : Bool)
       have hcomm : ∀ (f : Fin (k + 1) → Bool → Bool → PMF α),
           otGuessGame (fun m₀ m₁ => (ProbComp.unifFin k).eval.bind fun c => f c m₀ m₁) evalRes =
             (ProbComp.unifFin k).eval.bind fun c => otGuessGame (f c) evalRes := fun f => by
-        simp only [otGuessGame, PMF.bind_bind]
-        exact (congrArg (PMF.bind _) (funext fun m₀ =>
-          PMF.bind_comm coinBoolPMF (ProbComp.unifFin k).eval _)).trans
-          (PMF.bind_comm coinBoolPMF (ProbComp.unifFin k).eval _)
+        simp only [otGuessGame]
+        pmf_swap
       rw [hcomm]
       exact Game.succProbability_bind_le_of_support _ _ fun c _ => ih c ab
     · have hclass :

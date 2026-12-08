@@ -52,7 +52,7 @@ changed input is `Cslib.Circuits.Boolean.complexity_update_le`.
 * [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits
 
@@ -91,8 +91,9 @@ indicator, and the labels, and adds the masked label of some `i` with `select i 
 `j`, keeping the outputs not selected. -/
 private noncomputable def patch (select : Fin k → Fin m) :
     BitString (m + (1 + k)) → BitString m :=
-  fun z j => if h : ∃ i, select i = j then
-    z (oldWire j) ^^ (z supportWire && z (labelWire h.choose)) else z (oldWire j)
+  fun z => Function.extend select
+    (fun i => z (oldWire (select i)) ^^ (z supportWire && z (labelWire i)))
+    (fun j => z (oldWire j))
 
 /-- The final stage of a correction costs five gates for each index of `select`. -/
 private theorem exists_computes_patch (select : Fin k → Fin m) :
@@ -104,9 +105,9 @@ private theorem exists_computes_patch (select : Fin k → Fin m) :
   have each (j : Fin m) : Synthesis interpretation (inputs (m + (1 + k)))
       {fun z => patch select z j} (if ∃ i, select i = j then 5 else 0) := by
     by_cases h : ∃ i, select i = j
-    · simpa only [patch, h, dite_true, ite_true] using
+    · simpa only [patch, Function.extend_def, h, dite_true, ite_true, h.choose_spec] using
         (input (oldWire j)).xor ((input supportWire).and (input (labelWire h.choose)))
-    · simpa only [patch, h, dite_false, ite_false] using input (oldWire j)
+    · simpa only [patch, Function.extend_def, h, dite_false, ite_false] using input (oldWire j)
   obtain ⟨c, hc, hsize⟩ := (Synthesis.family _ _ each).exists_circuit_outputs
   refine ⟨c, hc, hsize.trans ?_⟩
   rw [← sum_filter, sum_const, smul_eq_mul, Nat.mul_comm]
@@ -139,14 +140,14 @@ theorem complexityGiven_le_of_cover (f g : BitString n → BitString m) (s : Fin
       hcs x]
     funext j
     by_cases h : ∃ i, select i = j
-    · simp only [patch, h, dite_true, oldWire, supportWire, labelWire, Fin.append_left,
-        Fin.append_right, single_apply]
+    · simp only [patch, Function.extend_def, h, dite_true, h.choose_spec, oldWire, supportWire,
+        labelWire, Fin.append_left, Fin.append_right, single_apply]
       by_cases hx : x ∈ s
       · rw [show cl.eval interpretation x = _ from hcl (Finset.mem_coe.mpr hx)]
         simp only [hx, decide_true, Bool.true_and, h.choose_spec]
         cases f x j <;> cases g x j <;> rfl
       · simp [hx, hs x hx]
-    · simp only [patch, h, dite_false, oldWire, Fin.append_left]
+    · simp only [patch, Function.extend_def, h, dite_false, oldWire, Fin.append_left]
       exact (hselect j (fun ⟨i, hi⟩ => h ⟨i, hi⟩) x).symm
   have hle := ecomplexityGiven_le_of_eval f g c hc
   rw [← natCast_complexityGiven] at hle

@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # The coupling inequality and approximate couplings
@@ -252,17 +253,15 @@ theorem bind_of_eq_on {p : PMF α} {f : α → PMF β} {q : PMF β} (good : Set 
 `dist μ ν ≤ ε.toReal`. -/
 theorem dist_le [Fintype α] {μ ν : PMF α} {ε : ℝ≥0∞} (h : CoupledWithin μ ν ε) (hε : ε ≠ ⊤) :
     dist μ ν ≤ ε.toReal := by
-  have hdist := closeTo_iff_ofReal_dist_le.mp h.closeTo
-  simpa only [ENNReal.toReal_ofReal dist_nonneg] using ENNReal.toReal_mono hε hdist
+  ennreal_to_real using closeTo_iff_ofReal_dist_le.mp h.closeTo
 
 /-- On a measurable singleton space, `CoupledWithin μ ν ε` (with `ε ≠ ⊤`) bounds the
 total variation distance `tvDist μ.toMeasure ν.toMeasure ≤ 2 * ε.toReal`. -/
 theorem tvDist_le [MeasurableSpace α] [MeasurableSingletonClass α]
     {μ ν : PMF α} {ε : ℝ≥0∞} (h : CoupledWithin μ ν ε) (hε : ε ≠ ⊤) :
     tvDist μ.toMeasure ν.toMeasure ≤ 2 * ε.toReal := by
-  have htv := closeTo_iff_etvDist_le.mp h.closeTo
-  simpa only [tvDist, ENNReal.toReal_mul, ENNReal.toReal_ofNat] using
-    ENNReal.toReal_mono (ENNReal.mul_ne_top ENNReal.ofNat_ne_top hε) htv
+  rw [tvDist]
+  ennreal_to_real using closeTo_iff_etvDist_le.mp h.closeTo
 
 end Cslib.Probability.PMF.CoupledWithin
 

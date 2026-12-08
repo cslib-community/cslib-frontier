@@ -62,6 +62,30 @@ register_result "chen-et-al-locality-upper-bound-mcsp" where
     most N^(1+ε), giving the source's N^1.01 budget eventually. The oracle language is \
     unrestricted."
 
+register_result "chen-et-al-locality-upper-bound-gapand-mcsp" where
+  title := "Chen–Hirahara–Oliveira–Pich–Rajgopal–Santhanam: MCSP at size 2^o(n) is a GapAND of \
+    oracle gates of fan-in N^o(1) over parities, hence over quadratic-size formulas"
+  topic := "meta-complexity"
+  sources := [
+    { paper := ChenHiraharaOliveiraPichRajgopalSanthanam2020,
+      theorem := "Theorem 47 (D1O)",
+      locator := "ITCS 2020, Section 5.1.4, p. 70:31; Definition 11, p. 70:12; Theorem 25, \
+        p. 70:18" }
+  ]
+  theorems := [Cslib.GapMCSP.localGapAndXorClass_yesSet,
+    Cslib.GapMCSP.localGapAndFormulaClass_yesSet]
+  scope := "Unconditional, nonuniform. For every size bound s = 2^o(n) \
+    (SubexponentiallyBounded s), one oracle language and, at each length N, N + 1 oracle gates \
+    of fan-in at most ℓ N = N^o(1), reading parities of the input and constants, such that every \
+    gate answers 1 on a truth table of circuit complexity at most s n and at most a tenth of the \
+    gates do on any other word (De Morgan basis of the library). The same holds with each \
+    argument a De Morgan formula with at most 4^⌈log₂ N⌉ leaves (N^2 at the truth-table lengths \
+    N = 2^n). The source's statement for MCSP[2^√n], a GapAND of fan-in O(N) over oracle gates \
+    of fan-in N^o(1) over Formula[N^2], is the case s n = ⌊2^√n⌋. Formula size is counted for \
+    each argument of an oracle gate, so one gate reads N^(2+o(1)) leaves in all. The proof the \
+    source cites (Theorem 25) takes an oracle in NQP; no complexity bound on the oracle is \
+    claimed here."
+
 register_result "chen-et-al-locality-upper-bound-large-clique" where
   title := "Chen–Hirahara–Oliveira–Pich–Rajgopal–Santhanam: (n − k)-Clique for k = (log n)^C has \
     almost linear-size constant-depth oracle circuits with one small oracle gate"

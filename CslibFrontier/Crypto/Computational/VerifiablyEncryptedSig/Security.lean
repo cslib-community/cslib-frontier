@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Foundations.Data.ZMod.NatCast
@@ -28,6 +28,7 @@ import CslibFrontier.Languages.Probabilistic.Sum.Lift
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-level BGLS VES: EUF-CMA unforgeability and no-adjudication opacity step
@@ -588,8 +589,7 @@ theorem succProbability_vesUnforgeGame_le_bls (P : DecodablePairingGroupFamily)
   simp only [vesUnforgeGame, wordEufCmaGame, worldGame,
     eval_world_worldRealize, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   refine PMF.bind_apply_mono_on_support _ true fun keys hkeys => ?_
-  rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys
-  obtain ⟨α, -, rfl⟩ := hkeys
+  supp_cases hkeys [PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with ⟨α, -, rfl⟩
   change ZMod (P.G₀.order d) at α
   dsimp only
   have hrl := runWith_runLogged_routeWord_eq P n d (P.G₁.toFamily.encScalar d α)
@@ -598,8 +598,7 @@ theorem succProbability_vesUnforgeGame_le_bls (P : DecodablePairingGroupFamily)
   dsimp only [vesToBlsForger, PrimeOrderGroupFamily.Companion.toFamily]
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, runWith_norm, pmf_norm]
   refine PMF.bind_apply_mono_on_support _ true fun adjKeys hadj => ?_
-  rw [eval_vesAdjKeyGenWord, PMF.mem_support_map_iff] at hadj
-  obtain ⟨skA, -, rfl⟩ := hadj
+  supp_cases hadj [eval_vesAdjKeyGenWord] with ⟨skA, -, rfl⟩
   have hsim := ProbOracleComp.runWith_map_state
     (oracle := fun q => ProbOracleComp.runWith
       (blsLoggedWordHandler P n d (P.G₁.toFamily.encScalar d α))
@@ -670,7 +669,7 @@ theorem CoCDH.vesUnforgeable (P : DecodablePairingGroupFamily)
   intro A hA
   have hneg := hEuf.negligible (vesToBlsForger P description cL kL A)
     (isOraclePPT_vesToBlsForger P hdesc cL kL hA)
-  exact negligible_of_le hneg fun n =>
+  negligible using fun n =>
     succProbability_vesUnforgeGame_le_bls P description cL kL A n (hlen (description n))
 
 /-! ### Part 2: No-adjudication opacity step from co-CDH -/
@@ -911,22 +910,17 @@ private theorem isPPTOn_vesOpacityRun (P : PairingGroupFamily)
     (growth := fun c w => 4 * (encBits w).length + 2 * (cS * ((EC c).length + 1) ^ dS) + 3)
     hgrowth fun caller req cache _ result hres => by
       refine ⟨trivial, ?_⟩
-      dsimp only [vesOpacitySimOracle] at hres
-      rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hres
-      obtain ⟨⟨ρ, cache'⟩, hmemo, hres⟩ := hres
+      supp_cases hres [vesOpacitySimOracle] with ⟨⟨ρ, cache'⟩, hmemo, hres⟩
       rw [ProbComp.eval_memoize] at hmemo
       have hgro := memoize_cache_growth_le encBits encNat
         (fun _ => ProbComp.eval (P.G₀.sampleExp caller.secParam caller.groupParameters))
         req.2 cache (cS * ((EC caller).length + 1) ^ dS)
         (fun r hr => hlenS caller r hr) (ρ, cache') hmemo
       cases hreq : req.1
-      · simp only [hreq, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-        obtain ⟨r', _, rfl⟩ := hres
+      · supp_cases hres [hreq, Bool.false_eq_true]
         dsimp only at hgro ⊢
         omega
-      · simp only [hreq, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
-        subst hres
+      · supp_cases hres [hreq]
         dsimp only at hgro ⊢
         omega
 
@@ -1753,26 +1747,22 @@ theorem CoCDH.vesOpaqueNoAdj (P : DecodablePairingGroupFamily)
   let L (n : ℕ) := 2 * n + 2 * L0 n + 2 * (c₁ * (L0 n + 1) ^ k₁) +
     2 * (c₀ * (L0 n + 1) ^ k₀) + c₁ * (L0 n + 1) ^ k₁ + 16
   let Q (n : ℕ) := cT * (L n + 1) ^ kT
-  have hQpoly : PolynomiallyBounded Q := by
-    dsimp only [Q, L, L0]; fun_prop
   have hbreak := hCoCDH (vesOpacityNoAdjToCoCDHAdversary P A)
     (isPPT_vesOpacityNoAdjToCoCDHAdversary P hA)
-  have herr : Negligible (fun n => ((3 * Q n + 4 : ℕ) : ℝ≥0) / 2 ^ n) :=
-    Negligible.polynomiallyBounded_div (by fun_prop) negligible_inv_two_pow
-  refine negligible_of_le (hbreak.add herr) fun n =>
-    succProbability_vesOpacityNoAdjGame_le_coCdh P setup A n (Q n) fun d hd a skA => ?_
-  have hdL : (P.G₀.encDesc d).length ≤ L0 n := hdescLen n d hd
-  have h1 : (P.G₁.encode d (a • P.G₁.generator d)).length ≤ c₁ * (L0 n + 1) ^ k₁ :=
-    (hlen₁ d _).trans (by gcongr)
-  have h2 : (P.G₀.encode d (skA • P.G₀.generator d)).length ≤ c₀ * (L0 n + 1) ^ k₀ :=
-    (hlen₀ d _).trans (by gcongr)
-  have h3 : (P.G₁.encode d (skA • P.G₁.generator d)).length ≤ c₁ * (L0 n + 1) ^ k₁ :=
-    (hlen₁ d _).trans (by gcongr)
-  refine (hcomp.isQueryBounded ⟨n, d, P.G₁.encode d (a • P.G₁.generator d),
-    P.G₀.encode d (skA • P.G₀.generator d), P.G₁.encode d (skA • P.G₁.generator d)⟩).mono ?_
-  refine (htle _).trans ?_
-  dsimp only [Q, L]
-  gcongr
-  enc_len [encVESPublicInput_apply]
+  negligible using fun n =>
+    succProbability_vesOpacityNoAdjGame_le_coCdh P setup A n (Q n) fun d hd a skA => by
+      have hdL : (P.G₀.encDesc d).length ≤ L0 n := hdescLen n d hd
+      have h1 : (P.G₁.encode d (a • P.G₁.generator d)).length ≤ c₁ * (L0 n + 1) ^ k₁ :=
+        (hlen₁ d _).trans (by gcongr)
+      have h2 : (P.G₀.encode d (skA • P.G₀.generator d)).length ≤ c₀ * (L0 n + 1) ^ k₀ :=
+        (hlen₀ d _).trans (by gcongr)
+      have h3 : (P.G₁.encode d (skA • P.G₁.generator d)).length ≤ c₁ * (L0 n + 1) ^ k₁ :=
+        (hlen₁ d _).trans (by gcongr)
+      refine (hcomp.isQueryBounded ⟨n, d, P.G₁.encode d (a • P.G₁.generator d),
+        P.G₀.encode d (skA • P.G₀.generator d), P.G₁.encode d (skA • P.G₁.generator d)⟩).mono ?_
+      refine (htle _).trans ?_
+      dsimp only [Q, L]
+      gcongr
+      enc_len [encVESPublicInput_apply]
 
 end Cslib.Crypto.VerifiablyEncryptedSig

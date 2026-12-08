@@ -15,7 +15,6 @@ public import CslibFrontier.Probability.HashFamily
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Game.Forgery
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.HashFamily.UniformOffset
@@ -280,9 +279,8 @@ because each `(k, r, m)` admits a unique valid tag. -/
 theorem oneTimeStrongGame_eq_oneTimeGame (seed : PMF K) (hash : K → M → Y)
     (forger : OneTimeForger M Y) :
     oneTimeStrongGame seed hash forger = oneTimeGame seed hash forger := by
-  simp only [oneTimeStrongGame, oneTimeForgeExperiment, oneTimeGame, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.bind_map, Function.comp_def, PMF.pure_bind,
-    freshPair, List.mem_singleton, decide_ne_pair_and_verify_eq]
+  simp only [oneTimeStrongGame, oneTimeForgeExperiment, oneTimeGame, pmf_norm, freshPair,
+    List.mem_singleton, decide_ne_pair_and_verify_eq]
 
 /-- The queried message `m`, uniform tag `t`, and candidate forgery `p = (m', t')` can be sampled
 independently of the hash key `k`, which is drawn last to test

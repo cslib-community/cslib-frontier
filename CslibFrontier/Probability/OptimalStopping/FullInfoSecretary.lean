@@ -29,6 +29,7 @@ import Mathlib.MeasureTheory.Integral.DominatedConvergence
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.IntegrationByParts
 import Mathlib.MeasureTheory.Integral.Prod
+import Mathlib.NumberTheory.Harmonic.Bounds
 import Mathlib.Topology.Order.IntermediateValue
 
 /-!
@@ -1710,38 +1711,35 @@ private theorem gmExpSum_bounds {d : ℝ} (hd : 0 ≤ d) {n : ℕ} (hn : 2 ≤ n
           (1 / (m : ℝ)) *
             ∑ j ∈ Finset.Icc 1 m,
               gmKernel d ((m : ℝ) / (n : ℝ)) ((j : ℝ) / (m : ℝ)) := by
-    unfold gmExpSum; congr 1
-    rw [← Finset.sum_sigma (Finset.Icc 1 (n - 1)) (fun k => Finset.Icc 1 k)
-      (fun p => Real.exp (-d * ((n - p.2 : ℕ) : ℝ) / (p.1 : ℝ)) / ((n - p.2 : ℕ) : ℝ))]
+    unfold gmExpSum
+    congr 1
     simp_rw [Finset.mul_sum]
-    rw [← Finset.sum_sigma (Finset.Icc 1 (n - 1)) (fun m => Finset.Icc 1 m)
-      (fun q => (1 / (q.1 : ℝ)) * gmKernel d ((q.1 : ℝ) / (n : ℝ)) ((q.2 : ℝ) / (q.1 : ℝ)))]
+    rw [← Finset.sum_sigma (Finset.Icc 1 (n - 1)) (Finset.Icc 1)
+        (fun p => Real.exp (-d * ((n - p.2 : ℕ) : ℝ) / (p.1 : ℝ)) / ((n - p.2 : ℕ) : ℝ)),
+      ← Finset.sum_sigma (Finset.Icc 1 (n - 1)) (Finset.Icc 1)
+        (fun q => (1 / (q.1 : ℝ)) * gmKernel d ((q.1 : ℝ) / (n : ℝ)) ((q.2 : ℝ) / (q.1 : ℝ)))]
+    have hmem (p : Σ _ : ℕ, ℕ) (hp : p ∈ (Finset.Icc 1 (n - 1)).sigma (Finset.Icc 1)) :
+        (⟨n - p.2, n - p.1⟩ : Σ _ : ℕ, ℕ) ∈ (Finset.Icc 1 (n - 1)).sigma (Finset.Icc 1) := by
+      simp only [Finset.mem_sigma, Finset.mem_Icc] at hp ⊢
+      omega
+    have hinv (p : Σ _ : ℕ, ℕ) (hp : p ∈ (Finset.Icc 1 (n - 1)).sigma (Finset.Icc 1)) :
+        (⟨n - (n - p.1), n - (n - p.2)⟩ : Σ _ : ℕ, ℕ) = p := by
+      simp only [Finset.mem_sigma, Finset.mem_Icc] at hp
+      exact Sigma.ext (by dsimp; omega) (heq_of_eq (by dsimp; omega))
     refine Finset.sum_nbij' (fun p : Σ _ : ℕ, ℕ => (⟨n - p.2, n - p.1⟩ : Σ _ : ℕ, ℕ))
-      (fun q => ⟨n - q.2, n - q.1⟩) ?_ ?_ ?_ ?_ ?_
-    · intro ⟨k, j⟩ hp; simp only [Finset.mem_sigma, Finset.mem_Icc] at hp ⊢; omega
-    · intro ⟨m, r⟩ hq; simp only [Finset.mem_sigma, Finset.mem_Icc] at hq ⊢; omega
-    · intro ⟨k, j⟩ hp
-      simp only [Finset.mem_sigma, Finset.mem_Icc] at hp
-      exact Sigma.ext (by dsimp; omega) (heq_of_eq (by dsimp; omega))
-    · intro ⟨m, r⟩ hq
-      simp only [Finset.mem_sigma, Finset.mem_Icc] at hq
-      exact Sigma.ext (by dsimp; omega) (heq_of_eq (by dsimp; omega))
-    · intro ⟨k, j⟩ hp
-      simp only [Finset.mem_sigma, Finset.mem_Icc] at hp
-      have hkpos : (0 : ℝ) < (k : ℝ) := by cast_linarith
-      have hmpos : (0 : ℝ) < ((n - j : ℕ) : ℝ) := by exact_mod_cast (show 0 < n - j by omega)
-      have hprod : ((n - j : ℕ) : ℝ) / (n : ℝ) * (((n - k : ℕ) : ℝ) / ((n - j : ℕ) : ℝ)) =
-          ((n - k : ℕ) : ℝ) / (n : ℝ) := by field_simp [hmpos.ne']
-      have hlt : ((n - j : ℕ) : ℝ) / (n : ℝ) * (((n - k : ℕ) : ℝ) / ((n - j : ℕ) : ℝ)) < 1 := by
-        rw [hprod, div_lt_one hnpos]; exact_mod_cast (show n - k < n by omega)
-      have hden : 1 - ((n - j : ℕ) : ℝ) / (n : ℝ) * (((n - k : ℕ) : ℝ) / ((n - j : ℕ) : ℝ)) =
-          (k : ℝ) / (n : ℝ) := by
-        rw [hprod, Nat.cast_sub (by omega)]; field_simp [hnpos.ne']; ring
-      unfold gmKernel
-      simp only [hlt, ↓reduceIte, hden]
-      rw [show -d * (((n - j : ℕ) : ℝ) / (n : ℝ)) / ((k : ℝ) / (n : ℝ)) =
-        -d * ((n - j : ℕ) : ℝ) / (k : ℝ) by field_simp [hnpos.ne', hkpos.ne']]
-      ring
+      (fun q => ⟨n - q.2, n - q.1⟩) hmem hmem hinv hinv fun ⟨k, j⟩ hp => ?_
+    simp only [Finset.mem_sigma, Finset.mem_Icc] at hp
+    have hne : (k : ℝ) ≠ 0 ∧ ((n - j : ℕ) : ℝ) ≠ 0 :=
+      ⟨by exact_mod_cast (show k ≠ 0 by omega), by exact_mod_cast (show n - j ≠ 0 by omega)⟩
+    have hprod : ((n - j : ℕ) : ℝ) / n * (((n - k : ℕ) : ℝ) / ((n - j : ℕ) : ℝ)) =
+        ((n - k : ℕ) : ℝ) / n := by grind
+    have hlt : ((n - k : ℕ) : ℝ) / n < 1 :=
+      (div_lt_one hnpos).mpr (by exact_mod_cast (show n - k < n by omega))
+    simp only [gmKernel, hprod, hlt, ↓reduceIte]
+    have hsub : ((n - k : ℕ) : ℝ) = (n : ℝ) - (k : ℝ) := Nat.cast_sub (by omega)
+    rw [show -d * (((n - j : ℕ) : ℝ) / n) / (1 - ((n - k : ℕ) : ℝ) / n) =
+      -d * ((n - j : ℕ) : ℝ) / k by grind]
+    ring
   rw [hswap]
   have hinner_bd (m : ℕ) (hm : m ∈ Finset.Icc 1 (n - 1)) :=
     antitone_riemann_bounds (gmKernel_anti_t hd (by positivity : 0 ≤ (m : ℝ) / (n : ℝ)))
@@ -1754,54 +1752,29 @@ private theorem gmExpSum_bounds {d : ℝ} (hd : 0 ≤ d) {n : ℕ} (hn : 2 ≤ n
       (∑ m ∈ Finset.Icc 1 (n - 1), gmInner d ((m : ℝ) / (n : ℝ))) + gmInner d 1 := by
     conv_lhs => rw [show n = (n - 1) + 1 by omega, Finset.sum_Icc_succ_top (by omega),
       show n - 1 + 1 = n by omega, div_self hnpos.ne']
+  rw [hsplit_n, mul_add] at houter
+  have hg1 := gmInner_bounds hd zero_le_one
+  have hinv_nn : (0 : ℝ) ≤ 1 / (n : ℝ) := by positivity
   change (∫ v in (0 : ℝ)..1, gmInner d v) - (3 + Real.log (n : ℝ)) / (n : ℝ) ≤ _ ∧
     _ ≤ ∫ v in (0 : ℝ)..1, gmInner d v
   constructor
-  · have hharm : ∑ m ∈ Finset.Icc 1 (n - 1), (1 : ℝ) / (m : ℝ) ≤ 1 + Real.log (n : ℝ) := by
-      rw [sum_Icc_one_eq_sum_range, show n - 1 = (n - 2) + 1 by omega, Finset.sum_range_succ']
-      simp only [zero_add, Nat.cast_one, div_one]
-      have hstep : ∑ i ∈ Finset.range (n - 2), (1 : ℝ) / ((i + 1 + 1 : ℕ) : ℝ) ≤
-          ∑ i ∈ Finset.range (n - 2),
-            (Real.log ((i + 1 + 1 : ℕ) : ℝ) - Real.log ((i + 1 : ℕ) : ℝ)) := by
-        refine Finset.sum_le_sum fun i _ => ?_
-        have h1 : (0 : ℝ) < ((i + 1 : ℕ) : ℝ) := by positivity
-        have h2 : (0 : ℝ) < ((i + 1 + 1 : ℕ) : ℝ) := by positivity
-        have hlog := Real.one_sub_inv_le_log_of_pos (div_pos h2 h1)
-        rw [Real.log_div h2.ne' h1.ne', inv_div] at hlog
-        have heq : 1 - ((i + 1 : ℕ) : ℝ) / ((i + 1 + 1 : ℕ) : ℝ) =
-            1 / ((i + 1 + 1 : ℕ) : ℝ) := by push_cast; field_simp [h2.ne']; ring
-        linarith
-      have htel := Finset.sum_range_sub (fun i : ℕ => Real.log ((i + 1 : ℕ) : ℝ)) (n - 2)
-      simp only [zero_add, Nat.cast_one, Real.log_one, sub_zero,
-        show n - 2 + 1 = n - 1 by omega] at htel
-      have hlog_le : Real.log ((n - 1 : ℕ) : ℝ) ≤ Real.log (n : ℝ) :=
-        Real.log_le_log (by exact_mod_cast (show 0 < n - 1 by omega))
-          (by exact_mod_cast Nat.sub_le n 1)
-      linarith
-    have hsum_lo :
-        (1 / (n : ℝ)) * (∑ m ∈ Finset.Icc 1 (n - 1), gmInner d ((m : ℝ) / (n : ℝ)) -
-            ∑ m ∈ Finset.Icc 1 (n - 1), (1 : ℝ) / (m : ℝ)) ≤
-        (1 / (n : ℝ)) * ∑ m ∈ Finset.Icc 1 (n - 1),
-          (1 / (m : ℝ)) * ∑ j ∈ Finset.Icc 1 m,
-            gmKernel d ((m : ℝ) / (n : ℝ)) ((j : ℝ) / (m : ℝ)) := by
-      rw [← Finset.sum_sub_distrib]
-      exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun m hm => (hinner_bd m hm).1)
-        (by positivity)
-    have h1 := houter.1; rw [hsplit_n, mul_add] at h1
-    have hmul_harm : (1 / (n : ℝ)) * ∑ m ∈ Finset.Icc 1 (n - 1), (1 : ℝ) / (m : ℝ) ≤
-        (1 + Real.log (n : ℝ)) / (n : ℝ) := by
-      rw [one_div_mul_eq_div]; exact div_le_div_of_nonneg_right hharm hnpos.le
-    have hmul_g1 := mul_le_mul_of_nonneg_left (gmInner_bounds hd zero_le_one).2
-      (by positivity : (0 : ℝ) ≤ 1 / (n : ℝ))
-    rw [mul_sub] at hsum_lo
-    linarith [show (3 + Real.log (n : ℝ)) / (n : ℝ) =
-      1 / (n : ℝ) + 1 / (n : ℝ) + (1 + Real.log (n : ℝ)) / (n : ℝ) by ring]
-  · refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun m hm => (hinner_bd m hm).2)
-      (by positivity)).trans ?_
-    change 1 / (n : ℝ) * ∑ m ∈ Finset.Icc 1 (n - 1), gmInner d ((m : ℝ) / (n : ℝ)) ≤ _
-    have h1 := houter.2; rw [hsplit_n, mul_add] at h1
-    linarith [mul_nonneg (by positivity : (0 : ℝ) ≤ 1 / (n : ℝ))
-      (gmInner_bounds hd zero_le_one).1]
+  · have hharm : ∑ m ∈ Finset.Icc 1 (n - 1), (1 : ℝ) / (m : ℝ) ≤ 1 + Real.log (n : ℝ) :=
+      (Finset.sum_le_sum_of_subset_of_nonneg (Finset.Icc_subset_Icc_right (Nat.sub_le n 1))
+        fun _ _ _ => by positivity).trans <| by
+          simpa only [harmonic_eq_sum_Icc, Rat.cast_sum, Rat.cast_inv, Rat.cast_natCast,
+            one_div] using harmonic_le_one_add_log n
+    have hsum_lo := mul_le_mul_of_nonneg_left
+      (Finset.sum_le_sum fun m hm => (hinner_bd m hm).1) hinv_nn
+    rw [Finset.sum_sub_distrib, mul_sub] at hsum_lo
+    change 1 / (n : ℝ) * ∑ m ∈ Finset.Icc 1 (n - 1), gmInner d ((m : ℝ) / n) - _ ≤ _ at hsum_lo
+    linarith [houter.1, mul_le_mul_of_nonneg_left hharm hinv_nn,
+      mul_le_mul_of_nonneg_left hg1.2 hinv_nn,
+      show (3 + Real.log (n : ℝ)) / (n : ℝ) =
+        1 / (n : ℝ) + 1 / (n : ℝ) + 1 / (n : ℝ) * (1 + Real.log (n : ℝ)) by ring]
+  · have hsum_hi := mul_le_mul_of_nonneg_left
+      (Finset.sum_le_sum fun m hm => (hinner_bd m hm).2) hinv_nn
+    change _ ≤ 1 / (n : ℝ) * ∑ m ∈ Finset.Icc 1 (n - 1), gmInner d ((m : ℝ) / n) at hsum_hi
+    linarith [houter.2, mul_nonneg hinv_nn hg1.1]
 
 private theorem tendsto_gmExpSum {d : ℝ} (hd : 0 ≤ d) :
     Tendsto (gmExpSum d) atTop (nhds (gmLimIntegral d)) := by

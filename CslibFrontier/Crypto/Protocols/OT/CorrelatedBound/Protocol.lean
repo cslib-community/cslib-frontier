@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Protocols.MPC.RandomOT
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -452,9 +453,8 @@ theorem idealROT_eq_map (k : ℕ) :
           Fin.cases senderBits (fun _ j => (choices j, otSelect (senderBits j) (choices j))) := by
   let e := (Equiv.piCongrRight fun _ : Fin k => Equiv.boolArrowEquivProd Bool).prodCongr
     (Equiv.refl (Fin k → Bool))
-  rw [idealROT, randomOTDist, ← PMF.uniformOfFintype_map_equiv e.symm, PMF.map_comp,
-    PMF.map_comp]
-  congr 1 with ⟨sb, ch⟩
+  rw [idealROT, randomOTDist]
+  relabel_uniform e.symm
 
 /-- The input-free functionality of `k` independent random 1-out-of-2 bit oblivious transfers: it
 samples from the shared `randomOTWorld k Bool` sampler and packs outputs to bit pairs. -/
@@ -632,11 +632,8 @@ private theorem indepUniform_of_map_eq_bind_bind_uniform {Ω α β γ δ : Type*
         (sim a).map fun v => (f a v, b)) :
     IndepUniform ν X Y := by
   refine indepUniform_of_map_eq_bind_uniform (μ.bind fun a => (sim a).map (f a)) ?_
-  rw [h, PMF.bind_bind]
-  congr 1 with a : 1
-  rw [PMF.bind_map]
-  simp only [← PMF.bind_pure_comp, Function.comp_def]
-  exact PMF.bind_comm _ _ _
+  rw [h]
+  pmf_swap
 
 private theorem map_eq_map_eval_idealJoint {δ : Type*} {X In Coins Out : Fin 2 → Type}
     {I : Finset (Fin 2)} {f : Functionality 2 X Out}
@@ -694,13 +691,9 @@ theorem idealROT_eq_reparam (k : ℕ) :
           Fin.cases (fun j => if (rb j).1 then (ub j, (rb j).2) else ((rb j).2, ub j))
             (fun _ => rb) := by
   let e := Equiv.arrowProdEquivProdArrow (Fin k) (fun _ => Bool) (fun _ => Bool)
-  rw [idealROT, randomOTDist_eq_reparam k Bool, PMF.map_bind,
-    ← PMF.uniformOfFintype_map_equiv e.symm, PMF.bind_map]
-  apply congrArg (PMF.bind (PMF.uniformOfFintype ((Fin k → Bool) × (Fin k → Bool))))
-  funext x
+  rw [idealROT, randomOTDist_eq_reparam k Bool]
+  relabel_uniform e.symm with x
   rcases x with ⟨b, rb⟩
-  dsimp only [Function.comp_def]
-  rw [PMF.map_comp]
   apply congrArg (fun f => PMF.map f (PMF.uniformOfFintype (Fin k → Bool)))
   funext rnot i
   fin_cases i
@@ -975,9 +968,8 @@ private theorem chosenOT_bobPriv {k : ℕ}
         (PMF.uniformOfFintype (Fin k → Bool)).bind fun u =>
           realCorrelatedWithInput proto source
             (pairVec (eQ0 (otPairEquiv xy.1 (xy.2, u))) (eQ1 xy.1)) := by
-    rw [hRealUnif, PMF.bind_comm, ← uniformOfFintype_prod, PMF.bind_bind]
-    simp only [PMF.bind_map]
-    congr 1 with x1 : 1
+    rw [hRealUnif, ← uniformOfFintype_prod]
+    pmf_swap with x1
     relabel_uniform (otPairEquiv x1)
   rw [hRealRe, PMF.map_bind]; congr 1 with ⟨x1, y1⟩ : 1
   rw [PMF.map_bind]; congr 1 with u : 1
@@ -1033,11 +1025,7 @@ theorem chosenOT_le_mutualInfo
       (PMF.uniformOfFintype (Fin k → Bool)).bind fun x1 =>
         realCorrelatedWithInput proto source (pairVec (eQ0 x0) (eQ1 x1)) := by
     dsimp only [real, realWithInputDist, inputDist]
-    simp only [PMF.bind_bind]
-    rw [PMF.bind_comm]; congr 1 with x0 : 1
-    simp only [PMF.bind_map]
-    rw [PMF.bind_comm]
-    congr 1 with x1 : 1
+    pmf_swap with x0 x1
     exact congrArg source.bind (funext fun _ => congrArg (proto.evalWith noOracleWorld)
       (funext fun i => by fin_cases i <;> rfl))
   have hPriv0 : ∀ x, ProbComp.eval (idealJoint (batchOTFunctionality k Bool) {0} (S {0}) x) =

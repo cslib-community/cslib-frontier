@@ -39,7 +39,7 @@ namespace Cslib.PartyTensor
 
 open Finset Covering
 
-variable {K : Type} [Field K] {I : Type} [Fintype I] [DecidableEq I]
+variable {K : Type*} [Field K] {I : Type} [Fintype I] [DecidableEq I]
   {I' : Type} [Fintype I'] [DecidableEq I'] {L : Type} [Fintype L]
 
 namespace SpectralPoint

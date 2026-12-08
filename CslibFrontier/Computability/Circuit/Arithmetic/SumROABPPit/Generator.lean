@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Polynomial.AlgebraMap
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.RingTheory.Localization.FractionRing
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Field.Basic
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.MvPolynomial.Rename
@@ -95,10 +96,8 @@ theorem lagrangeScale_ne_zero {E : Type*} [CommRing E] [IsDomain E] {n : ℕ}
 
 theorem natDegree_lagrangeBasis_le {E : Type*} [CommRing E] {n : ℕ} (α : Fin n → E) (i : Fin n) :
     (lagrangeBasis α i).natDegree ≤ n - 1 := by
-  rw [lagrangeBasis]
-  refine (Polynomial.natDegree_prod_le _ _).trans ?_
-  refine (Finset.sum_le_sum fun r _ => (by compute_degree! : _ ≤ 1)).trans ?_
-  simp [Finset.card_erase_of_mem (Finset.mem_univ i)]
+  unfold lagrangeBasis
+  nat_degree
 
 /-- Division-free `K`-spike Shpilka–Volkovich generator in variables `Fin K ⊕ Fin K`, where
 `Sum.inl j` represents `y_j` and `Sum.inr j` represents `z_j`. -/

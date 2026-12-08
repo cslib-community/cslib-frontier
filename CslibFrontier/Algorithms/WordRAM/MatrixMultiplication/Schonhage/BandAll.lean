@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Ba
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Every shared band, computed once
@@ -27,6 +28,8 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandPreparatio
 
 open Cslib.WordRAM Cslib.WordRAM.Signed
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
+
+attribute [local wram_arith] inverseBase catalogueBase tableBase matrixAddress catalogueAddress
 
 /-- Catalogue blocks are ordered by band index, without duplicating them per tile. -/
 theorem catalogue_address_lt {L m N β γ p : ℕ} (side : Bool) (hβγ : β < γ)
@@ -93,16 +96,12 @@ theorem exec_encodeBands {w L m N : ℕ} (hw : 0 < w) (side : Bool) (x : Data 96
     have hcat := catalogue_le_address L m N 0 side
     have htable' (t : ℕ) (ht : t < 2 ^ L) :
         y.mem (inverseBase L m N + t) = MaskTable.lookup L m t := by
-      rw [hy.2.2 _ (by unfold inverseBase; omega) (by
-        unfold catalogueBase tableBase at hcat; omega)]
+      rw [hy.2.2 _ (by wram_omega) (by wram_omega)]
       exact htable t ht
     have hmat' (r : ℕ) (hr : r < N) (k : ℕ) (hk : k < D m) :
         y.mem (matrixAddress L m N side r k) = encode (matrix r k) := by
       have hbound := matrixAddress_lt_inverse (L := L) side hr hk
-      rw [hy.2.2 _ (by unfold matrixAddress; omega) (by
-        unfold catalogueBase tableBase at hcat
-        have := Nat.zero_le (2 ^ L)
-        omega)]
+      rw [hy.2.2 _ (by wram_omega) (by wram_omega)]
       exact hmat r hr k hk
     refine WP.exists_execWithin ?_
     unfold bandBody
@@ -119,13 +118,7 @@ theorem exec_encodeBands {w L m N : ℕ} (hw : 0 < w) (side : Bool) (x : Data 96
         rw [hframe _ ?_ (by omega)]
         · exact hy.2.1 γ hγlt p hp'
         · have haddr := catalogue_le_address L m N γ side
-          unfold catalogueAddress at haddr
-          have hsep : Encoding.scratchBase L + 10 ^ L ≤ catalogueBase L m N := by
-            unfold catalogueBase tableBase inverseBase
-            have := Nat.zero_le (2 ^ L)
-            omega
-          unfold catalogueAddress
-          omega
+          wram_omega
     · intro b hb hc'
       wram_simp
       have hinside := catalogue_block_inside side hβ

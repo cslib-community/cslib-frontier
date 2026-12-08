@@ -28,6 +28,9 @@ namespace Cslib.Algorithms.WordRAM.ThreeSum.Frontend.Arrays
 
 open Cslib.WordRAM Select Scan
 
+attribute [local wram_arith] budget Layout.endpoint Layout.pointer Layout.payloads
+  Layout.descriptors Layout.splits Layout.count Layout.arrays Layout.capacity
+
 /-- Immutable registers of the complete enumeration loop. -/
 structure Registers (l : Layout) (U k : ℕ) (x : Data 48) : Prop where
   /-- Original magnitude promise. -/
@@ -63,11 +66,7 @@ theorem layout_bounds (l : Layout) (U : ℕ) :
     2 * l.arrays ≤ budget l U ∧ l.payloads ≤ budget l U ∧
     l.arrays * l.capacity ≤ budget l U ∧ l.endpoint ≤ budget l U ∧
     4 * U + 2 ≤ budget l U ∧ 5 ≤ budget l U := by
-  have hmul : l.arrays * l.capacity = l.capacity * l.arrays := Nat.mul_comm _ _
-  have hsq : l.digits * l.digits = l.digits ^ 2 := (pow_two _).symm
-  dsimp only [budget, Layout.endpoint, Layout.pointer, Layout.payloads, Layout.descriptors,
-    Layout.splits, Layout.count, Layout.arrays] at hmul ⊢
-  omega
+  wram_omega [Nat.mul_comm l.arrays l.capacity, (pow_two l.digits).symm]
 
 /-- Setup computes all constants and addresses with actual instructions, preserving all memory. -/
 theorem setup_exec {w U : ℕ} (l : Layout) (k : ℕ) (x : Data 48)
@@ -113,14 +112,13 @@ theorem loop_exec {w U : ℕ} (l : Layout) (rs : List (ℕ × ℕ)) (x : Data 48
       Block.HoldsList (1 + 3 * l.n) (rs.map Prod.snd) y.mem ∧
       Modifies (Block.mk l.descriptors (l.endpoint - l.descriptors)).footprint x.mem y.mem := by
   obtain ⟨-, -, -, -, ha_bd, -, -, -, he, hlabel, hsmall⟩ := layout_bounds l U
-  have hbase : l.descriptors ≤ l.pointer 0 := by dsimp [Layout.pointer, Layout.payloads]; omega
-  have hN : 1 + 4 * l.n ≤ l.endpoint := by
-    dsimp only [Layout.endpoint, Layout.pointer, Layout.payloads, Layout.descriptors]; omega
+  have hbase : l.descriptors ≤ l.pointer 0 := by wram_omega
+  have hN : 1 + 4 * l.n ≤ l.endpoint := by wram_omega
   have hlow {m : ℕ → ℕ}
       (hm : Modifies (Block.mk l.descriptors (l.endpoint - l.descriptors)).footprint x.mem m)
       {b : ℕ} {vs : List ℕ} (hb : b + vs.length ≤ l.descriptors) (h : Block.HoldsList b vs x.mem) :
       Block.HoldsList b vs m := fun i =>
-    (hm _ (by simp only [Block.mem_footprint, Block.Owns]; omega)).trans (h i)
+    (hm _ (by simp only [Block.mem_footprint]; wram_omega)).trans (h i)
   refine WP.exists_execWithin ?_
   wram_fold (fun rest y =>
       y.regs current + rest.length = l.arrays ∧
@@ -146,8 +144,8 @@ theorem loop_exec {w U : ℕ} (l : Layout) (rs : List (ℕ × ℕ)) (x : Data 48
       hbase.trans (l.pointer_mono (Nat.zero_le _))
     have hnext_cap : l.pointer (v current) + (l.n + 1) ≤ l.endpoint := by
       simpa only [Layout.pointer_succ, Layout.capacity] using hnext
-    have hykeys := hlow hyframe (by dsimp [Layout.descriptors]; simp; omega) hk
-    have hycounts := hlow hyframe (by dsimp [Layout.descriptors]; simp; omega) hc
+    have hykeys := hlow hyframe (by simp only [List.length_map]; wram_omega) hk
+    have hycounts := hlow hyframe (by simp only [List.length_map]; wram_omega) hc
     have hready : ScanReady w rs ((x.havoc body v m).set dst ((x.havoc body v m).regs heap)) :=
       ⟨by wram_simp [hyr.len], by wram_simp [hyr.constants],
        by wram_simp [hyr.keys]; exact hykeys, by wram_simp [hyr.counts]; exact hycounts,
@@ -179,7 +177,7 @@ theorem loop_exec {w U : ℕ} (l : Layout) (rs : List (ℕ × ℕ)) (x : Data 48
         obtain ⟨h0, h1, hp⟩ := hyout i hi'
         have hbefore := l.descriptor_before (hi'.trans hj) (v current)
         have hlen' := (Math.length_array_le U l.digits rs i).trans
-          (show rs.length + 1 ≤ l.capacity by dsimp [Layout.capacity]; omega)
+          (show rs.length + 1 ≤ l.capacity by wram_omega)
         have hptr := l.pointer_mono (show i + 1 ≤ v current by omega)
         rw [Layout.pointer_succ] at hptr
         have htable := l.descriptor_before hj i
@@ -187,7 +185,7 @@ theorem loop_exec {w U : ℕ} (l : Layout) (rs : List (ℕ × ℕ)) (x : Data 48
           (hf _ (.inl (by omega)) (by omega) (by omega)).trans h1, by ram_keep hp using hview⟩
     · intro b hnot
       have hb : b < l.descriptors ∨ l.endpoint ≤ b := by
-        simp only [Block.mem_footprint, Block.Owns] at hnot; omega
+        simp only [Block.mem_footprint] at hnot; wram_omega
       exact (hf b (by rcases hb with hb | hb <;> omega) (by omega) (by omega)).trans
         (hyframe b hnot)
   case post =>
@@ -197,8 +195,8 @@ theorem loop_exec {w U : ℕ} (l : Layout) (rs : List (ℕ × ℕ)) (x : Data 48
     refine ⟨by simp only [List.map_const', List.sum_replicate, List.length_replicate,
         Nat.nsmul_eq_mul, Nat.add_assoc, Nat.reduceAdd]; omega,
       fun j hj => hyout j (by omega), hcur, by simpa only [hcur, Layout.endpoint] using hyheap,
-      hyr, hlow hyframe (by dsimp [Layout.descriptors]; simp; omega) hk,
-      hlow hyframe (by dsimp [Layout.descriptors]; simp; omega) hc, hyframe⟩
+      hyr, hlow hyframe (by simp only [List.length_map]; wram_omega) hk,
+      hlow hyframe (by simp only [List.length_map]; wram_omega) hc, hyframe⟩
 
 /-- Complete array/descriptor construction, including all native constant and layout setup. -/
 theorem exec {w U : ℕ} (l : Layout) (rs : List (ℕ × ℕ)) (x : Data 48)

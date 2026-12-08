@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature
 public import CslibFrontier.Probability.Guessing.Leakage
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Nonzero SIS extraction from public-key-only lattice forks
@@ -154,9 +154,7 @@ theorem lyubashevsky_fork_success_le_sis_add {n m k q η γ β : ℕ} [NeZero q]
   intro experiment
   have hsecret (pair) (hpair : pair ∈ experiment.support) :
       lyubashevskyRelation η pair.1 (A, A * pair.1.map Int.cast) := by
-    simp only [experiment, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hpair
-    obtain ⟨cols, hcols, out, _, rfl⟩ := hpair
+    supp_cases hpair [experiment] with ⟨cols, hcols, out, _, rfl⟩
     exact ⟨rfl, fun i j => mem_intBox.mp
       ((mem_support_uniformOfFinset_iff _ _).mp ((mem_support_iid_iff _ _).mp hcols j)) i⟩
   have hbad : (experiment.map fun (S, out) => decide (c out ≠ c' out ∧

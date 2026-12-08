@@ -13,16 +13,13 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Combinatorics.TupleCover
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.PolyTime
 import Cslib.Foundations.Data.Polynomial.Monotone
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -373,56 +370,7 @@ theorem computableInPolyTime_verifyTranscript {β : Type} {encB : β ↪ List Bo
     ComputableInPolyTime
       (fun p : β × (List Bool × List (List Bool)) => verifyTranscript step p.1 p.2.1 p.2.2 v)
       (encProd encB (encProd encBits (encList encBits))) encBool := by
-  let encP := encProd encB (encProd encBits (encList encBits))
-  have hb : ComputableInPolyTime (fun p : β × (List Bool × List (List Bool)) => p.1) encP encB :=
-    fst _ _
-  have hm : ComputableInPolyTime (fun p : β × (List Bool × List (List Bool)) => p.2.1)
-      encP encBits := (snd _ _).fst'
-  have hh : ComputableInPolyTime (fun p : β × (List Bool × List (List Bool)) => p.2.2)
-      encP (encList encBits) := (snd _ _).snd'
-  have hlen1 : ComputableInPolyTime (fun p : β × (List Bool × List (List Bool)) => p.2.1.length)
-      encP encUnary := (encoding_length encBits).comp hm
-  have hlen2 : ComputableInPolyTime (fun p : β × (List Bool × List (List Bool)) => p.2.2.length)
-      encP encUnary := (length_list encBits).comp hh
-  have hlenEq : ComputableInPolyTime
-      (fun p : β × (List Bool × List (List Bool)) => decide (p.2.1.length = p.2.2.length))
-      encP encBool := decide_eq' hlen1 hlen2
-  have hrange : ComputableInPolyTime
-      (fun p : β × (List Bool × List (List Bool)) => List.range p.2.1.length)
-      encP (encList encUnary) := range.comp hlen1
-  have hstepAt : ComputableInPolyTime
-      (fun q : (β × (List Bool × List (List Bool))) × ℕ =>
-        step (q.1.1, q.1.2.2.take q.2))
-      (encProd encP encUnary) (encSum encBool encBool) :=
-    hstep.comp ((hb.comp (fst _ _)).prod (listTakeWithInput (hh.comp (fst _ _)) (snd _ _)))
-  have hbitAt : ComputableInPolyTime
-      (fun q : (β × (List Bool × List (List Bool))) × ℕ => q.1.2.1.getD q.2 false)
-      (encProd encP encUnary) encBool :=
-    bitsGetDWithInput (hm.comp (fst _ _)) (snd _ _) false
-  have hloopBody : ComputableInPolyTime
-      (fun q : (β × (List Bool × List (List Bool))) × ℕ =>
-        Sum.elim (fun _ => false) (fun bit => decide (bit = q.1.2.1.getD q.2 false))
-          (step (q.1.1, q.1.2.2.take q.2)))
-      (encProd encP encUnary) encBool :=
-    sumElimWithInput hstepAt (const false)
-      (decide_eq' (snd _ _) (hbitAt.comp (fst _ _)))
-  have hall : ComputableInPolyTime
-      (fun p : β × (List Bool × List (List Bool)) =>
-        (List.range p.2.1.length).all fun i =>
-          Sum.elim (fun _ => false) (fun bit => decide (bit = p.2.1.getD i false))
-            (step (p.1, p.2.2.take i)))
-      encP encBool :=
-    allWithInput hrange hloopBody
-  have hfinalStep : ComputableInPolyTime
-      (fun p : β × (List Bool × List (List Bool)) => step (p.1, p.2.2))
-      encP (encSum encBool encBool) :=
-    hstep.comp (hb.prod hh)
-  have hfinal : ComputableInPolyTime
-      (fun p : β × (List Bool × List (List Bool)) =>
-        Sum.elim (fun v' => decide (v' = v)) (fun _ => false) (step (p.1, p.2.2)))
-      encP encBool :=
-    sumElimWithInput hfinalStep (decide_eq' (snd _ _) (const v)) (const false)
-  exact bool_and' (bool_and' hlenEq hall) hfinal
+  polytime [verifyTranscript]
 
 end OracleProtocol
 
@@ -526,37 +474,17 @@ private theorem computableInPolyTime_compressionStep {f : β → List Bool} (emp
     (hf : ComputableInPolyTime f encB encBits) :
     ComputableInPolyTime (compressionStep f emptyVerdict)
       (encProd encB (encList encBits)) (encSum encBool encBool) := by
-  let encP := encProd encB (encList encBits)
-  have hw : ComputableInPolyTime (fun p : β × List (List Bool) => f p.1) encP encBits :=
-    hf.comp (fst _ _)
-  have hhist : ComputableInPolyTime (fun p : β × List (List Bool) => p.2) encP
-      (encList encBits) := snd _ _
-  have hwlen : ComputableInPolyTime (fun p : β × List (List Bool) => (f p.1).length)
-      encP encUnary := (encoding_length encBits).comp hw
-  have hhlen : ComputableInPolyTime (fun p : β × List (List Bool) => p.2.length)
-      encP encUnary := (length_list encBits).comp hhist
-  have hbit : ComputableInPolyTime
-      (fun p : β × List (List Bool) => Sum.inr ((f p.1).getD p.2.length false) :
-        β × List (List Bool) → Bool ⊕ Bool) encP (encSum encBool encBool) :=
-    (sumInr encBool encBool).comp (bitsGetDWithInput hw hhlen false)
-  have hlast : ComputableInPolyTime
-      (fun p : β × List (List Bool) => (p.2.reverse.headD []).getD 0 false) encP encBool :=
-    bitsGetDWithInput
-      ((headD (encA := encBits) []).comp ((listReverse encBits).comp hhist)) (const 0) false
   have hstepEq : compressionStep f emptyVerdict = fun p =>
-      if decide (p.2.length < (f p.1).length) then Sum.inr ((f p.1).getD p.2.length false)
-      else if decide ((f p.1).length = 0) then Sum.inl emptyVerdict
-      else Sum.inl ((p.2.reverse.headD []).getD 0 false) := by
+      if p.2.length < (f p.1).length then Sum.inr ((f p.1).getD p.2.length false)
+      else if (f p.1).length = 0 then Sum.inl emptyVerdict
+      else Sum.inl ((p.2.reverse.getD 0 []).getD 0 false) := by
     funext p
-    simp only [compressionStep, decide_eq_true_eq, List.getLastD_eq_getLast?,
-      List.getLast?_eq_head?_reverse]
+    simp only [compressionStep, List.getLastD_eq_getLast?, List.getLast?_eq_head?_reverse]
     cases p.2.reverse with
     | nil => simp
     | cons a _ => cases a <;> simp
   rw [hstepEq]
-  exact ite' (unary_lt' hhlen hwlen) hbit
-    (ite' (decide_eq' hwlen (const 0)) (const (Sum.inl emptyVerdict))
-      ((sumInl encBool encBool).comp hlast))
+  polytime
 
 /-- **One-bit-reply oracle protocol from a polynomial-time compression.** Sending `f b` bit by bit
 to the indicator oracle `m ↦ [decide (m ∈ Z)]` decides `B` with communication cost at most
@@ -1010,27 +938,14 @@ private theorem adviceCheck_mem_NP (D : Decoder enc) {r : α × α → Bool}
           OracleProtocol.verifyTranscript step (P l) entry.1 entry.2 false)) = true} ∈
       NP (encProd encBits enc) := by
   let encIn := encProd (encProd encBits enc) (encList enc)
-  have hx : ComputableInPolyTime (fun p : (List Bool × α) × List α => p.1.2) encIn enc :=
-    (fst _ _).snd'
-  have hl : ComputableInPolyTime (fun p : (List Bool × α) × List α => p.2) encIn (encList enc) :=
-    snd _ _
-  have hw : ComputableInPolyTime (fun p : (List Bool × α) × List α => p.1.1) encIn encBits :=
-    (fst _ _).fst'
   have hvt := OracleProtocol.computableInPolyTime_verifyTranscript hstep false
-  have hany : ComputableInPolyTime
+  have hcheck : ComputableInPolyTime
       (fun p : (List Bool × α) × List α =>
-        (D'.decode p.1.1).any fun e => OracleProtocol.verifyTranscript step (P p.2) e.1 e.2 false)
-      encIn encBool :=
-    anyWithInput (D'.computableInPolyTime.comp hw)
-      (hvt.comp ((hP.comp (hl.comp (fst _ _))).prod (snd _ _)))
-  have hall : ComputableInPolyTime
-      (fun p : (List Bool × α) × List α => p.2.all fun b => r (p.1.2, b)) encIn encBool :=
-    allWithInput hl (hr.polyTime.comp ((hx.comp (fst _ enc)).prod (snd _ enc)))
-  have hcheck := bool_and'
-    (bool_and' (bool_and' (decide_mem hl hx) hall)
-      (unary_le' ((encoding_length (encList enc)).comp hl)
-        ((unary_eval Q).comp ((encoding_length enc).comp hx))))
-    hany
+        decide (p.1.2 ∈ p.2) && p.2.all (fun b => r (p.1.2, b)) &&
+          decide ((encList enc p.2).length ≤ Q.eval (enc p.1.2).length) &&
+          (D'.decode p.1.1).any fun entry =>
+            OracleProtocol.verifyTranscript step (P p.2) entry.1 entry.2 false)
+      encIn encBool := by polytime
   refine mem_NP_of_witness (p := Q) (Decoder.list D) hcheck (fun _ _ => Iff.rfl) fun _ l hl =>
     ⟨l, hl, ?_⟩
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hl
@@ -1212,9 +1127,8 @@ theorem coNP_subset_NPPoly_of_orCrossComposes_oracleProtocol {κ : β → ℕ}
   obtain ⟨cg, dg, hcg⟩ := polynomiallyBounded_iff_le.1 hg
   obtain ⟨ch, dh, hch⟩ := polynomiallyBounded_iff_le.1 hh
   let P : List α → β := fun l => C (dedup l)
-  have hdedup : ComputableInPolyTime (dedup (α := α)) (encList enc) (encList enc) :=
-    eraseDupsByWithInput id' (decide_eq' ((fst _ _).snd') (snd _ _))
-  have hP : ComputableInPolyTime P (encList enc) encB := hC.polyTime.comp hdedup
+  have hP : ComputableInPolyTime P (encList enc) encB :=
+    hC.polyTime.comp' (eraseDupsByWithInput id' (by polytime))
   let c : ℕ → ℕ := fun n => ch * (cg * (2 * n + 1) ^ dg + 1) ^ dh
   let t : ℕ → ℕ := fun n => c n + 1
   refine coNP_subset_NPPoly_of_oracleProtocol_packing hA hr hP (fun l hl hrel => ?_) hProt

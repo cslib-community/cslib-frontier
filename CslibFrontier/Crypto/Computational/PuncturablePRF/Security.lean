@@ -11,11 +11,13 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Computational.PuncturablePRF.Scheme
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Computational.TwoStage
+public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -51,6 +53,10 @@ evaluations are revealed (selective single-point security); adaptive puncturing 
   pseudorandomness predicate.
 * `Cslib.Crypto.GGM.pprfHopDistinguisher`: explicit single-hop PRG distinguisher parameterized by
   `idealLeaf : Bool`.
+* `Cslib.Crypto.GGM.pprfCopathRealGame`, `Cslib.Crypto.GGM.pprfCopathIdealGame`: real and ideal
+  co-path experiments, a key punctured at a selectively chosen point against the point with
+  uniform co-path seeds.
+* `Cslib.Crypto.GGM.CopathSecure`: uniform strict-PPT co-path pseudorandomness predicate.
 
 ## Main results
 
@@ -63,11 +69,19 @@ evaluations are revealed (selective single-point security); adaptive puncturing 
 * `Cslib.Crypto.PseudorandomGenerator.ggmSelectivePuncturedSecure`: selective punctured-point
   pseudorandomness from any `PseudorandomGenerator` with `∀ n, 2 * n ≤ length n` (surplus bits
   are truncated to `2 * seed.length`, matching `PseudorandomGenerator.ggm`).
+* `Cslib.Crypto.GGM.copathSecure_of_indistinguishable`,
+  `Cslib.Crypto.PseudorandomGenerator.ggmCopathSecure`: co-path pseudorandomness (Claim B.2 of
+  [GhoshalZhouShiPeng2025]), a key punctured at a selectively chosen point is indistinguishable
+  from the point with uniform co-path seeds (`Cslib.Crypto.GGM.CopathSecure`), by the
+  `idealLeaf = false` half of the same hybrid chain.
 
 ## References
 
 * [O. Goldreich, S. Goldwasser, S. Micali, *How to Construct Random Functions*][GGM1986],
   Section 3.2.
+* [A. Ghoshal, M. Zhou, E. Shi, B. Peng, *Pseudorandom Functions with Weak Programming Privacy and
+  Applications to Private Information Retrieval*][GhoshalZhouShiPeng2025], Appendix B.1,
+  Claim B.2.
 -/
 
 public section
@@ -327,11 +341,9 @@ private theorem eval_pprfFromPair_uniform {σ : Type}
         pprfFromPair generator idealLeaf A n xStar state depth front
           (selectChild n ch (!bit)) (selectChild n ch bit))) =
       ProbComp.eval (pprfHybridAt generator idealLeaf A n xStar state (depth + 1)) := by
-  simp only [ProbComp.eval_bind, pprfHybridAt, OracleComp.replicate_snoc, ProbComp.eval_map,
-    BitString.eval_sampleList, PMF.bind_bind, PMF.bind_map, Function.comp_def,
+  simp only [pmf_norm, pprfHybridAt, OracleComp.replicate_snoc, BitString.eval_sampleList,
     List.append_assoc, List.cons_append, List.nil_append]
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun front => ?_)
+  pmf_swap with front
   rw [eval_uniformList_selectChild_pair n (xStar.getD depth false)
     (fun sib next => ProbComp.eval
       (pprfFromPair generator idealLeaf A n xStar state depth front sib next))]
@@ -345,18 +357,14 @@ private theorem eval_prgReal_pprfHopAt {σ : Type}
     ProbComp.eval ((generator <$> BitString.sampleList n) >>=
         pprfHopAt generator inLen idealLeaf adversary n depth) =
       ProbComp.eval (pprfHybridGame generator inLen idealLeaf adversary n depth) := by
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, BitString.eval_sampleList, PMF.bind_map,
-    Function.comp_def, pprfHopAt]
-  rw [PMF.bind_comm]
-  simp only [pprfHybridGame, ProbComp.eval_bind]
-  refine congrArg _ (funext fun ⟨xStar, state⟩ => ?_)
+  simp only [pmf_norm, BitString.eval_sampleList, pprfHopAt, pprfHybridGame]
+  pmf_swap with x
+  rcases x with ⟨xStar, state⟩
   by_cases hlen : xStar.length = inLen n
-  · simp only [hlen, ↓reduceIte, ProbComp.eval_bind]
-    rw [PMF.bind_comm]
-    have hd := hlen.symm ▸ hdepth
-    simp only [pprfHybridAt, ProbComp.eval_bind, BitString.eval_sampleList]
-    exact congrArg _ (funext fun front =>
-      eval_pprfFromPair_generated idealLeaf (adversary n) n depth xStar hd state front)
+  · simp only [hlen, ↓reduceIte, pprfHybridAt, BitString.eval_sampleList, pmf_norm]
+    pmf_swap with front
+    exact eval_pprfFromPair_generated idealLeaf (adversary n) n depth xStar (hlen.symm ▸ hdepth)
+      state front
   · simp [hlen, PMF.bind_const]
 
 private theorem eval_prgIdeal_pprfHopAt {σ : Type}
@@ -366,10 +374,9 @@ private theorem eval_prgIdeal_pprfHopAt {σ : Type}
     ProbComp.eval (BitString.sampleList (2 * n) >>=
         pprfHopAt generator inLen idealLeaf adversary n depth) =
       ProbComp.eval (pprfHybridGame generator inLen idealLeaf adversary n (depth + 1)) := by
-  simp only [ProbComp.eval_bind, BitString.eval_sampleList, pprfHopAt]
-  rw [PMF.bind_comm]
-  simp only [pprfHybridGame, ProbComp.eval_bind]
-  refine congrArg _ (funext fun ⟨xStar, state⟩ => ?_)
+  simp only [pmf_norm, BitString.eval_sampleList, pprfHopAt, pprfHybridGame]
+  pmf_swap with x
+  rcases x with ⟨xStar, state⟩
   by_cases hlen : xStar.length = inLen n
   · simp only [hlen, ↓reduceIte]
     exact eval_pprfFromPair_uniform generator idealLeaf (adversary n) n depth xStar state
@@ -493,6 +500,123 @@ theorem selectivePuncturedSecure_of_indistinguishable {generator : List Bool →
     simpa only [eval_prgRealGame, eval_prgIdealGame] using hsecure _ hD
   negligible using advantage_pprfSelective_le generator inLen adversary
 
+/-! ### Punctured keys look like uniform co-path seeds (Claim B.2 of [GhoshalZhouShiPeng2025]) -/
+
+/-- Real experiment of the co-path claim: stage 1 chooses `x*`; if `x*.length = inLen n`, stage 2
+receives the GGM key of a uniform `n`-bit root punctured at `x*`. Out-of-domain targets reject
+(`false`). -/
+@[expose] noncomputable def pprfCopathRealGame {σ : Type}
+    (generator : List Bool → List Bool) (inLen : ℕ → ℕ)
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ) (n : ℕ) :
+    ProbComp Bool := do
+  let (xStar, state) ← (adversary n).choose ()
+  if xStar.length = inLen n then
+    let key ← BitString.sampleList n
+    (adversary n).guess state (ggmPunctureWord generator key xStar)
+  else
+    pure false
+
+/-- Ideal experiment of the co-path claim: as `pprfCopathRealGame`, but stage 2 receives `x*` with
+`inLen n` independent uniform `n`-bit co-path seeds. -/
+@[expose] noncomputable def pprfCopathIdealGame {σ : Type} (inLen : ℕ → ℕ)
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ) (n : ℕ) :
+    ProbComp Bool := do
+  let (xStar, state) ← (adversary n).choose ()
+  if xStar.length = inLen n then
+    let copath ← OracleComp.replicate (inLen n) (BitString.sampleList n)
+    (adversary n).guess state ⟨xStar, copath⟩
+  else
+    pure false
+
+@[simp] theorem pprfCopathRealGame_truncate {σ : Type}
+    (generator : List Bool → List Bool) (inLen : ℕ → ℕ)
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ) (n : ℕ) :
+    pprfCopathRealGame (fun seed => (generator seed).take (2 * seed.length)) inLen adversary n =
+      pprfCopathRealGame generator inLen adversary n := by
+  simp only [pprfCopathRealGame, ggmPunctureWord_truncate]
+
+/-- **Uniform strict-PPT co-path pseudorandomness** for GGM with target input length `inLen`: every
+uniform strict-PPT two-stage adversary choosing `x*` before seeing the key has negligible advantage
+distinguishing the GGM key punctured at `x*` from `x*` with uniform co-path seeds. -/
+@[expose] def CopathSecure (generator : List Bool → List Bool) (inLen : ℕ → ℕ) : Prop :=
+  ∀ {σ : Type} (encσ : σ ↪ List Bool)
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ),
+    TwoStage.IsPPT encUnit encBits encPuncturedKeyWord encBool encσ adversary →
+      Negligible fun n =>
+        Game.advantage
+          (ProbComp.eval (pprfCopathRealGame generator inLen adversary n))
+          (ProbComp.eval (pprfCopathIdealGame inLen adversary n))
+
+/-- The selective punctured-point adversary that ignores the challenge value. -/
+private noncomputable def ignoreValue {σ : Type}
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ) (n : ℕ) :
+    TwoStage Unit (List Bool) PuncturedChallenge Bool σ where
+  choose := (adversary n).choose
+  guess state challenge := (adversary n).guess state challenge.key
+
+private theorem isPPT_ignoreValue {σ : Type} {encσ : σ ↪ List Bool}
+    {adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ}
+    (hA : TwoStage.IsPPT encUnit encBits encPuncturedKeyWord encBool encσ adversary) :
+    TwoStage.IsPPT encUnit encBits encPuncturedChallenge encBool encσ (ignoreValue adversary) where
+  choose := hA.choose
+  guess := hA.guess.preprocess
+    (prepare := fun p : ℕ × σ × PuncturedChallenge => (p.1, (p.2.1, p.2.2.key))) (by fun_prop)
+
+private theorem eval_pprfHybridGame_ignoreValue_self {σ : Type}
+    (generator : List Bool → List Bool) (inLen : ℕ → ℕ)
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ) (n : ℕ) :
+    ProbComp.eval (pprfHybridGame generator inLen false (ignoreValue adversary) n (inLen n)) =
+      ProbComp.eval (pprfCopathIdealGame inLen adversary n) := by
+  simp only [pprfHybridGame, pprfCopathIdealGame, ProbComp.eval_bind]
+  refine congrArg _ (funext fun ⟨xStar, state⟩ => ?_)
+  by_cases hlen : xStar.length = inLen n
+  · have hdrop : xStar.drop (inLen n) = [] := List.drop_eq_nil_of_le hlen.le
+    simp only [hlen, ↓reduceIte, pprfHybridAt, hdrop, ggmPunctureWord_nil, eval_nil,
+      Bool.false_eq_true, pure_bind, ProbComp.eval_bind, List.append_nil, ignoreValue]
+    refine congrArg _ (funext fun front => ?_)
+    rw [PMF.bind_const]
+  · simp [hlen]
+
+/-- The concrete reduction step used to prove Claim B.2 of [GhoshalZhouShiPeng2025], which the
+source states asymptotically: the co-path advantage of any two-stage adversary equals
+`dyadicSize (inLen n)` times the PRG advantage of the hop distinguisher
+`pprfHopDistinguisher … false` run on the adversary that ignores the value. -/
+private theorem advantage_pprfCopath_eq {σ : Type}
+    (generator : List Bool → List Bool) (inLen : ℕ → ℕ)
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ) (n : ℕ) :
+    Game.advantage
+        (ProbComp.eval (pprfCopathRealGame generator inLen adversary n))
+        (ProbComp.eval (pprfCopathIdealGame inLen adversary n)) =
+      dyadicSize (inLen n) *
+        Game.advantage
+          (ProbComp.eval (prgRealGame generator
+            (pprfHopDistinguisher generator inLen false (ignoreValue adversary)) n))
+          (ProbComp.eval (prgIdealGame (fun m => 2 * m)
+            (pprfHopDistinguisher generator inLen false (ignoreValue adversary)) n)) := by
+  rw [← advantage_pprfHybridGame_eq, eval_pprfHybridGame_false_zero,
+    eval_pprfHybridGame_ignoreValue_self]
+  rfl
+
+/-- Word-level GGM has uniform strict-PPT co-path pseudorandomness whenever `generator` is
+deterministic polynomial time, its ensemble is computationally indistinguishable from uniform
+words of length `2 * n`, and `inLen` is computable in unary polynomial time. -/
+theorem copathSecure_of_indistinguishable {generator : List Bool → List Bool}
+    (hgenerator : ComputableInPolyTime generator encBits encBits)
+    (hsecure : ComputationallyIndistinguishable (generatorEnsemble generator)
+      (fun n => BitString.uniformList (2 * n)))
+    {inLen : ℕ → ℕ} (hinLen : ComputableInPolyTime inLen encUnary encUnary) :
+    CopathSecure generator inLen := by
+  intro σ encσ adversary hA
+  have hD := isPPT_pprfHopDistinguisher hgenerator hinLen false (isPPT_ignoreValue hA)
+  have hadv : Negligible fun n =>
+      Game.advantage
+        (ProbComp.eval (prgRealGame generator
+          (pprfHopDistinguisher generator inLen false (ignoreValue adversary)) n))
+        (ProbComp.eval (prgIdealGame (fun m => 2 * m)
+          (pprfHopDistinguisher generator inLen false (ignoreValue adversary)) n)) := by
+    simpa only [eval_prgRealGame, eval_prgIdealGame] using hsecure _ hD
+  negligible using fun n => (advantage_pprfCopath_eq generator inLen adversary n).le
+
 end Cslib.Crypto.GGM
 
 namespace Cslib.Crypto
@@ -511,18 +635,30 @@ theorem PseudorandomGenerator.ggmSelectivePuncturedSecure
     {inLen : ℕ → ℕ} (hinLen : ComputableInPolyTime inLen encUnary encUnary) :
     GGM.SelectivePuncturedSecure generator inLen := by
   have hpoly := hgenerator.polyTime
-  have hsecure := hgenerator.indistinguishable.map
-    (f := fun n word => word.take (2 * n)) (by fun_prop)
-  have htruncated : ComputationallyIndistinguishable
-      (generatorEnsemble (fun seed => (generator seed).take (2 * seed.length)))
-      (fun n => BitString.uniformList (2 * n)) := by
-    simpa only [← generatorEnsemble_postprocess generator (fun n word => word.take (2 * n)),
-      BitString.uniformList_take (hdouble _)] using hsecure
   have hsec :
       GGM.SelectivePuncturedSecure (fun seed => (generator seed).take (2 * seed.length)) inLen :=
-    GGM.selectivePuncturedSecure_of_indistinguishable (by fun_prop) htruncated hinLen
+    GGM.selectivePuncturedSecure_of_indistinguishable (by fun_prop)
+      (hgenerator.indistinguishable_take_double hdouble) hinLen
   intro σ encσ adversary hA
   simpa only [GGM.pprfSelectiveRealGame_truncate, GGM.pprfSelectiveIdealGame_truncate] using
     hsec encσ adversary hA
+
+/-- **Claim B.2 of [GhoshalZhouShiPeng2025] for GGM**: for every `PseudorandomGenerator` supplying
+two full `n`-bit child labels (`2 * n ≤ length n`), a GGM key punctured at a point chosen before
+the key (`GGM.pprfCopathRealGame`) is computationally indistinguishable from the point with
+uniform co-path seeds (`GGM.pprfCopathIdealGame`). The paper states this for a fixed point; here
+the point is chosen by the uniform PPT adversary, which covers every fixed point computable in
+polynomial time. -/
+theorem PseudorandomGenerator.ggmCopathSecure
+    {generator : List Bool → List Bool} {length : ℕ → ℕ}
+    (hgenerator : PseudorandomGenerator generator length) (hdouble : ∀ n, 2 * n ≤ length n)
+    {inLen : ℕ → ℕ} (hinLen : ComputableInPolyTime inLen encUnary encUnary) :
+    GGM.CopathSecure generator inLen := by
+  have hpoly := hgenerator.polyTime
+  have hsec : GGM.CopathSecure (fun seed => (generator seed).take (2 * seed.length)) inLen :=
+    GGM.copathSecure_of_indistinguishable (by fun_prop)
+      (hgenerator.indistinguishable_take_double hdouble) hinLen
+  intro σ encσ adversary hA
+  simpa only [GGM.pprfCopathRealGame_truncate] using hsec encσ adversary hA
 
 end Cslib.Crypto

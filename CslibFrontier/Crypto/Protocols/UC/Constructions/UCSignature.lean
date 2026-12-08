@@ -13,10 +13,10 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature
 public import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
 import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # The signature protocol compared with the ideal signature functionality
@@ -819,9 +819,8 @@ theorem advantage_sigProtocol_le_eufCma (S : WordSignatureScheme) {AdvQ AdvR : T
         (ProbOracleComp.runWith (frozenStep S keys.1 keys.2)
           ((routeCorrupt C (sigHybrid.toMachine κ C)).link (absorbAdversary C A Z κ z))
           (jointInit false)).map fun y => forgeWins S keys.1 y.2.toForgeState y.2.signed := by
-    refine Eq.trans ?_ (PMF.bind_comm _ _ _)
-    rw [WordSignatureScheme.eufCmaGame, ProbComp.eval_bind]
-    refine congrArg _ (funext fun keys => ?_)
+    rw [WordSignatureScheme.eufCmaGame]
+    pmf_swap with keys
     rw [ProbComp.eval_bind, ProbOracleComp.eval_run_interpret_eq_runWith]
     refine Eq.trans (Probability.PMF.bind_congr_on_support _ _ (fun out => PMF.pure
       (!out.2.contains out.1.1 && S.verify keys.1 out.1.1 out.1.2))

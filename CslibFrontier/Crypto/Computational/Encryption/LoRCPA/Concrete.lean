@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA.FromSingle
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Multi-Query LoR-CPA Security and Query-Scaling Tightness
@@ -328,12 +329,10 @@ theorem lorAnyLeakAdversary_isPPT : LoRAdversaryOf.IsPPT encBool lorAnyLeakAdver
     dsimp only [lorAnyLeakAdversary]
     ppt
   state_growth := ⟨fun _ => 0, .const 0, fun _ _ _ _ h => by
-    simp only [lorAnyLeakAdversary, ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
-    subst h
+    supp_cases h [lorAnyLeakAdversary]
     simp⟩
   msg_length_le := ⟨(encProd encBool encBool (false, true)).length, 0, fun _ _ _ _ h => by
-    simp only [lorAnyLeakAdversary, ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
-    subst h
+    supp_cases h [lorAnyLeakAdversary]
     simp [ChoiceOut.msgs]⟩
 
 private theorem eval_lorRun_leaky_false (k n q : ℕ) (st : List Bool) (tr : List (List Bool))
@@ -343,23 +342,13 @@ private theorem eval_lorRun_leaky_false (k n q : ℕ) (st : List Bool) (tr : Lis
   induction q generalizing st tr with
   | zero =>
     intro p hp
-    simp only [lorRun, lorRunOn, OracleComp.iterate_zero, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff] at hp
-    subst hp
+    supp_cases hp [lorRun, lorRunOn, OracleComp.iterate_zero]
     exact htr
   | succ q ih =>
     intro p hp
-    simp only [lorRun, lorRunOn, OracleComp.iterate_succ, ProbComp.eval_bind,
-      PMF.mem_support_bind_iff] at hp
-    obtain ⟨mid, hmid, hstep⟩ := hp
+    supp_cases hp [lorRun, lorRunOn, OracleComp.iterate_succ] with ⟨mid, hmid, hstep⟩
     have hmidNo : [true] ∉ mid.2 := ih st tr htr mid hmid
-    simp only [lorStepOn, lorAnyLeakAdversary, ↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind,
-      ProbComp.eval_pure, leakyBitEncrypt, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hstep
-    obtain ⟨c, hc, a, ⟨r, -, ha⟩, hp'⟩ := hstep
-    subst hc
-    subst ha
-    subst hp'
+    supp_cases hstep [lorStepOn, lorAnyLeakAdversary, Bool.false_eq_true, leakyBitEncrypt]
     split_ifs <;> simp [hmidNo]
 
 private theorem mem_lorRun_leaky_true_of_mem (k n m : ℕ) (st : List Bool) (tr : List (List Bool))
@@ -370,19 +359,13 @@ private theorem mem_lorRun_leaky_true_of_mem (k n m : ℕ) (st : List Bool) (tr 
   induction m generalizing st tr with
   | zero =>
     intro y hy
-    simp only [lorRun, lorRunOn, OracleComp.iterate_zero, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff] at hy
-    subst hy
+    supp_cases hy [lorRun, lorRunOn, OracleComp.iterate_zero]
     exact htr
   | succ m ihm =>
     intro y hy
-    simp only [lorRun, lorRunOn, OracleComp.iterate_succ, ProbComp.eval_bind,
-      PMF.mem_support_bind_iff] at hy
-    obtain ⟨mid, hmid, hst⟩ := hy
+    supp_cases hy [lorRun, lorRunOn, OracleComp.iterate_succ] with ⟨mid, hmid, hst⟩
     have hmt := ihm st tr htr mid hmid
-    simp only [lorStepOn, lorAnyLeakAdversary, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hst
-    obtain ⟨_, _, _, _, rfl⟩ := hst
+    supp_cases hst [lorStepOn, lorAnyLeakAdversary]
     exact List.mem_cons_of_mem _ hmt
 
 private theorem lorRun_leaky_true_hit_eq_zero (k n q : ℕ) (tr : List (List Bool)) :
@@ -390,9 +373,8 @@ private theorem lorRun_leaky_true_hit_eq_zero (k n q : ℕ) (tr : List (List Boo
       ([], [true] :: tr))).bind fun p => PMF.pure (p.2.contains [true])) false = 0 := by
   rw [PMF.apply_eq_zero_iff]
   intro hmem
-  obtain ⟨p, hp, hpf⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
+  supp_cases hmem with ⟨p, hp, hpf⟩
   have hpin := mem_lorRun_leaky_true_of_mem k n q [] ([true] :: tr) List.mem_cons_self p hp
-  simp only [PMF.mem_support_pure_iff] at hpf
   have hpin' : p.2.contains [true] = true := List.contains_iff_mem.mpr hpin
   rw [hpin'] at hpf
   cases hpf
@@ -446,10 +428,8 @@ theorem advantage_lorGame_leakyBitEncrypt_eq (k : ℕ) (Q : ℕ → ℕ) (n : �
       false n)) true = 0
     rw [PMF.apply_eq_zero_iff]
     intro hmem
-    simp only [lorGame, lorGameOn, leakyKeyGen, lorDistinguisherOn, lorAnyLeakAdversary,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hmem
-    obtain ⟨fin, hfin, htrue⟩ := hmem
+    supp_cases hmem [lorGame, lorGameOn, leakyKeyGen, lorDistinguisherOn, lorAnyLeakAdversary,
+      PMF.pure_bind] with ⟨fin, hfin, htrue⟩
     have hnot := eval_lorRun_leaky_false k n (Q n) [] [] (by simp) fin hfin
     exact hnot (List.contains_iff_mem.mp htrue.symm)
   have hp0_succ : p0.succProbability = 0 := by simp [Game.succProbability, hp0]

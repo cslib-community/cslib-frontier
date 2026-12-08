@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Foundations.Data.List.Perm
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Deterministic Word-RAM building blocks for FKS perfect hashing construction
@@ -213,13 +214,13 @@ private theorem zeroRangeCode_execWithin {w dst len : ℕ} (hfit : Fits w (dst +
     (∀ a, dst ≤ a → a < dst + k → u.mem a = 0) ∧
     (∀ a, a < dst ∨ dst + k ≤ a → u.mem a = d.mem a)
   refine WP.exists_execWithin ?_
-  wram_exec [zeroRangeCode]
+  wram_exec * [zeroRangeCode]
   refine WP.loop_count (N := len) (T := 3) I (by decide) (by wram_simp [hlen])
     (by wram_simp [Nat.zero_le])
     ⟨fun _ _ h => by wram_simp at h; omega, fun _ _ => rfl⟩ ?_ ?_
   · intro k hk v m hidx ⟨hzero, hframe⟩
     wram_simp [I, Data.havoc_mem] at hidx hzero hframe
-    wram_exec [hidx, hdst, h0, h1]
+    wram_exec * [hidx]
     refine ⟨by wram_simp, fun a ha1 ha2 => ?_, fun a ha => ?_⟩
     · by_cases hcur : a = dst + k
       · subst hcur; wram_simp
@@ -266,7 +267,7 @@ theorem clog2CapCode_execWithin {w w₀ target : ℕ} (hw₀ : 0 < w₀) (hw : 2
     (u.regs bOk = 0 ∨ (u.regs bOk = 1 ∧ u.regs bSecBits = M))
   obtain ⟨y, t, hy, ht_le, hM, hW⟩ : WP w clog2CapCode d fun y t =>
       t ≤ 8 * M + 13 ∧ y.regs bSecBits = M ∧ y.regs bWidth = 2 ^ M := by
-    wram_exec [clog2CapCode]
+    wram_exec * [clog2CapCode]
     refine WP.loop_invariant (T := 6) I
       (fun u => (M - u.regs bSecBits) + if u.regs bOk = 0 then 1 else 0) ?_ ?_ ?_
     · refine ⟨?_, ?_, Or.inl (by wram_simp)⟩
@@ -282,7 +283,7 @@ theorem clog2CapCode_execWithin {w w₀ target : ℕ} (hw₀ : 0 < w₀) (hw : 2
         exact hc
       have hfit_dbl : 2 ^ v bSecBits < target → Fits w (2 ^ v bSecBits + 2 ^ v bSecBits) :=
         fun hlt => htarg.elim (by omega) fun hf => by fits
-      wram_exec [hw0, ht, h1, hpow]
+      wram_exec * [hpow]
       · have hltM : v bSecBits < M := (hlt_iff _).mpr ⟨‹_›, ‹_›⟩
         refine ⟨⟨?_, ?_, Or.inl (by wram_simp [hok0])⟩, ?_⟩
         · wram_simp
@@ -357,9 +358,9 @@ private theorem countBucketsCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
       ((keys.take k).filter (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length) ∧
     (∀ a, a < workBase ∨ workBase + 2 ^ M₀ ≤ a → u.mem a = d.mem a)
   refine WP.exists_execWithin ?_
-  wram_exec [countBucketsCode, hwork, hm0]
+  wram_exec * [countBucketsCode]
   wram_call (zeroRangeCode_execWithin hfit_work ..) framed [h0, h1] with v₀ m₀ ⟨hzero, hfr0⟩
-  wram_exec []
+  wram_exec * []
   refine WP.loop_count (N := keys.length) (T := 12) I (by decide) (by wram_simp [hn])
     (by wram_simp [Nat.zero_le])
     ⟨fun j hj => by wram_simp; exact hzero (workBase + j) (by omega) (by omega),
@@ -376,17 +377,16 @@ private theorem countBucketsCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
         multiplyShift w₀ M₀ seed x)) (keys.take k)
       rw [List.length_take] at hfl
       omega
-    have hfit_cnt1 : Fits w (m (workBase + multiplyShift w₀ M₀ seed x) + 1) := by fits
-    wram_exec [hidx, hin, hmem_x]
+    wram_exec * [hidx, hmem_x]
     wram_call (mulShiftBuild_exec (M := M₀) hw₀ hw seed x) [h1, h2, hseed, hmask, hshift]
-    wram_exec [hidx, hwork, h1]
+    wram_exec * [hidx]
     refine ⟨by wram_simp, fun j hj => ?_, fun a ha => ?_⟩
     · wram_simp
       rw [take_succ_filter_eq keys _ hk, List.length_append, ← hcnt j hj]
       by_cases hjeq : multiplyShift w₀ M₀ seed x = j
       · simp [x, hjeq]
-      · have hne : workBase + j ≠ workBase + multiplyShift w₀ M₀ seed x := by omega
-        simp [x, hjeq, Function.update_of_ne hne, Data.havoc_mem]
+      · update_simp
+        simp [x, hjeq, Data.havoc_mem]
     · wram_simp [show a ≠ workBase + multiplyShift w₀ M₀ seed x by omega, hframe a ha]
   · intro v m _ hI
     wram_simp [I, Data.havoc_mem] at hI ⊢
@@ -428,7 +428,7 @@ private theorem checkSumSqCode_execWithin {w n m₀ workBase : ℕ} (hw : 2 ≤ 
         u.regs bTarget = 4 * n - ∑ j ∈ Finset.range k, cnt j ^ 2) ∨
       (u.regs bOk = 0 ∧ 4 * n < ∑ j ∈ Finset.range k, cnt j ^ 2))
   refine WP.exists_execWithin ?_
-  wram_exec [checkSumSqCode, hn]
+  wram_exec * [checkSumSqCode]
   refine WP.loop_count (N := m₀) (T := 10) I (by decide) (by wram_simp [hm0])
     (by wram_simp [Nat.zero_le])
     ⟨rfl, Or.inl ⟨by wram_simp, by simp, by
@@ -446,7 +446,7 @@ private theorem checkSumSqCode_execWithin {w n m₀ workBase : ℕ} (hw : 2 ≤ 
     have hsq_le : v bOk = 1 → 0 < cnt k → ¬(v bTarget / cnt k < cnt k) →
         cnt k * cnt k ≤ v bTarget := fun _ hpos hge =>
       (Nat.le_div_iff_mul_le hpos).mp (not_lt.mp hge)
-    wram_exec [hidx, hwork, h0, h1, hmemj]
+    wram_exec * [hidx, hmemj]
     · rcases hst with ⟨_, hSle, ht⟩ | ⟨h0', _⟩
       · have hgt : v bTarget < cnt k * cnt k :=
           lt_of_not_ge fun h => not_le.mpr ‹_› ((Nat.le_div_iff_mul_le ‹_›).mpr h)
@@ -600,7 +600,7 @@ theorem prefixSumsCode_execWithin {w m₀ workBase n : ℕ}
       (∀ j < m₀, y.mem (workBase + m₀ + j) = ∑ k ∈ Finset.range j, cnt k) ∧
       (∀ j < m₀, y.mem (workBase + 2 * m₀ + j) = ∑ k ∈ Finset.range j, cnt k) ∧
       (∀ a, a < workBase + m₀ ∨ workBase + 3 * m₀ ≤ a → y.mem a = d.mem a) := by
-    wram_exec [prefixSumsCode]
+    wram_exec * [prefixSumsCode]
     refine WP.loop_count (N := m₀) (T := 9) I (by decide) (by wram_simp [hm0])
       (by wram_simp [Nat.zero_le])
       ⟨by wram_simp [Finset.sum_range_zero], fun _ h => by wram_simp at h,
@@ -608,12 +608,10 @@ theorem prefixSumsCode_execWithin {w m₀ workBase n : ℕ}
     · intro k hk v m hidx ⟨hst, hstarts, hcurs, hframe⟩
       wram_simp [I, Data.havoc_mem] at hidx hst hstarts hcurs hframe
       have hmemj : m (workBase + k) = cnt k := (hframe _ (by omega)).trans (hcnt _ hk)
-      have hsum_succ : ∑ t ∈ Finset.range (k + 1), cnt t ≤ n :=
-        (Finset.sum_le_sum_of_subset (Finset.range_mono (by omega))).trans hsum_le
-      have hfit_s : Fits w (∑ t ∈ Finset.range k, cnt t + cnt k) :=
-        hfit_n.of_le (by rw [← Finset.sum_range_succ]; exact hsum_succ)
-      wram_exec [hidx, hwork, hm0, h1, hst,
-        show workBase + m₀ + k + m₀ = workBase + 2 * m₀ + k by omega]
+      have hsum_succ : ∑ t ∈ Finset.range k, cnt t + cnt k ≤ n := by
+        rw [← Finset.sum_range_succ]
+        exact (Finset.sum_le_sum_of_subset (Finset.range_mono (by omega))).trans hsum_le
+      wram_exec * [hidx, hst, show workBase + m₀ + k + m₀ = workBase + 2 * m₀ + k by omega]
       refine ⟨by wram_simp,
         by wram_simp [Finset.sum_range_succ,
           show workBase + k ≠ workBase + 2 * m₀ + k by omega,
@@ -696,8 +694,9 @@ private theorem scatterKeys_update_slots {w₀ M₀ workBase i : ℕ}
         omega
       have hne_sc : workBase + 3 * 2 ^ M₀ + starts j + k ≠
           workBase + 3 * 2 ^ M₀ + (starts jx + pref i jx) := by rw [hjeq]; omega
-      dsimp only [mem']; rw [Function.update_of_ne hne_sc, Function.update_of_ne hne_c]
-      simp only [hstep, List.getElem_append_left hklt]; exact hscat j hj k hklt
+      update_simp [mem']
+      simp only [hstep, List.getElem_append_left hklt]
+      exact hscat j hj k hklt
   · have hklt : k < pref i j := by
       have : pref (i + 1) j = pref i j := by dsimp only [pref]; rw [hstep]; simp [x, jx, hjeq]
       omega
@@ -708,8 +707,9 @@ private theorem scatterKeys_update_slots {w₀ M₀ workBase i : ℕ}
       · have hsucc_jx : pref (i + 1) jx = pref i jx + 1 := by
           dsimp only [pref]; rw [take_succ_filter_eq keys _ hlt]; simp [x, jx]
         have := hpref_le (i + 1) jx; have := hdisj_b jx hjx j hj h2'; omega
-    dsimp only [mem']; rw [Function.update_of_ne hne_sc, Function.update_of_ne hne_c]
-    simp only [hstep, List.getElem_append_left hklt]; exact hscat j hj k hklt
+    update_simp [mem']
+    simp only [hstep, List.getElem_append_left hklt]
+    exact hscat j hj k hklt
 
 /-- Exact execution of `scatterKeysCode`: for every bucket `j < 2 ^ M₀` and `k < counts[j]`,
 `y.mem (workBase + 3 * 2 ^ M₀ + starts[j] + k)` equals `(keys.filter (· ∈ bucket j))[k].val`. -/
@@ -757,7 +757,7 @@ theorem scatterKeysCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
     (∀ a, a < workBase + 2 * 2 ^ M₀ ∨ workBase + 3 * 2 ^ M₀ + keys.length ≤ a → u.mem a = d.mem a)
   obtain ⟨y, t, hy, ht, _, hsc, hfr⟩ : WP w scatterKeysCode d fun y t =>
       t ≤ 16 * keys.length + 6 ∧ I keys.length y := by
-    wram_exec [scatterKeysCode, hwork, hm0,
+    wram_exec * [scatterKeysCode,
       show workBase + 2 ^ M₀ + 2 ^ M₀ = workBase + 2 * 2 ^ M₀ by omega,
       show workBase + 2 * 2 ^ M₀ + 2 ^ M₀ = workBase + 3 * 2 ^ M₀ by omega]
     refine WP.loop_count (N := keys.length) (T := 14) I (by decide) (by wram_simp [hn])
@@ -778,9 +778,9 @@ theorem scatterKeysCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
         (List.take_sublist (i + 1) keys)).length_le
       rw [take_succ_filter_eq keys _ hi, List.length_append] at h
       simpa [x, jx, pref, cnt] using h
-    wram_exec [hidx, hin, hmem_x]
+    wram_exec * [hidx, hmem_x]
     wram_call (mulShiftBuild_exec (M := M₀) hw₀ hw seed x) [h1, h2, hseed, hmask, hshift]
-    wram_exec [hidx, hcurs _ hjx, h1, show multiplyShift w₀ M₀ seed x = jx from rfl]
+    wram_exec * [hidx, hcurs _ hjx, show multiplyShift w₀ M₀ seed x = jx from rfl]
     refine ⟨by wram_simp, fun j hj => ?_, fun j hj k hk => ?_, fun a ha => ?_⟩
     · wram_simp [show workBase + 2 * 2 ^ M₀ + j ≠
         workBase + 3 * 2 ^ M₀ + (starts jx + pref i jx) by omega]
@@ -868,8 +868,7 @@ private theorem secTryInsert_update_slots {w₀ M outBase relOff i : ℕ}
     rcases (htake z).mp hz with hz' | rfl
     · exact absurd hzx (hno z hz')
     · simp [mem']
-  · have hne : outBase + relOff + s ≠ outBase + relOff + multiplyShift w₀ M seed x := by omega
-    dsimp only [mem']; rw [Function.update_of_ne hne]
+  · update_simp [mem']
     refine ⟨⟨fun h0' z hz => ?_, fun hall => (hslots s hs).1.mpr fun z hz =>
       hall z ((htake z).mpr (Or.inl hz))⟩, fun z hz hzs => ?_⟩
     · rcases (htake z).mp hz with hz' | rfl
@@ -917,15 +916,13 @@ theorem secTryInsertCode_execWithin {w w₀ M outBase relOff sliceBase : ℕ}
     (∀ a, a < outBase + relOff ∨ outBase + relOff + 2 ^ M ≤ a → u.mem a = d.mem a)
   obtain ⟨y, t, hy, ht, hbit, hok, hsl, hfr⟩ : WP w secTryInsertCode d fun y t =>
       t ≤ 5 * 2 ^ M + 16 * L.length + 9 ∧ I L.length y := by
-    wram_exec [secTryInsertCode, hbase, hrel, hwidth]
+    wram_exec * [secTryInsertCode]
     wram_call (zeroRangeCode_execWithin hfit_blk ..) framed [h0, h1] with v₀ m₀ ⟨hzero, hfr0⟩
-    wram_exec []
+    wram_exec * []
     refine WP.loop_count (N := L.length) (T := 14) I (by decide) (by wram_simp [htarg])
       (by wram_simp [Nat.zero_le])
       ⟨Or.inr (by wram_simp),
-        by
-          wram_simp
-          simp,
+        by wram_simp [List.take_zero, List.toFinset_nil, Finset.coe_empty, Set.injOn_empty],
         fun _ s hs => by
           wram_simp
           simp [hzero (outBase + relOff + s) (by omega) (by omega)],
@@ -939,9 +936,9 @@ theorem secTryInsertCode_execWithin {w w₀ M outBase relOff sliceBase : ℕ}
     have hs_lt : multiplyShift w₀ M seed x < 2 ^ M := multiplyShift_lt hM seed x
     have hx_lt : x.val < 2 ^ w₀ := x.isLt
     have hinj_succ := injOn_take_succ_iff (f := multiplyShift w₀ M seed) hnd hi
-    wram_exec [hidx, hstart, hmem_x]
+    wram_exec * [hidx, hmem_x]
     wram_call (mulShiftBuild_exec (M := M) hw₀ hw seed x) [h1, h2, hseed, hmask, hshift]
-    wram_exec [hidx, hbase, hrel, h0, h1]
+    wram_exec * [hidx]
     · refine ⟨by wram_simp, by wram_simp; exact hbit,
         by wram_simp [hinj_succ, ← hok_iff]
            exact ⟨fun hok1 => ⟨hok1, (hslots hok1 (multiplyShift w₀ M seed x) hs_lt).1.mp ‹_›⟩,

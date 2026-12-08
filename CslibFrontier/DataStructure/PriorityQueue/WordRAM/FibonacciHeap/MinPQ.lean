@@ -15,6 +15,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Cu
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Consolidate
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Fibonacci Heap with Handles and Satellite Values
@@ -164,14 +165,12 @@ inner Fibonacci heap plus `n_max` for `val` and `n_max` for `freeStack`). -/
 def space (n_max : ℕ) : ℕ :=
   11 * n_max + 1
 
-theorem space_eq_fib_add (n_max : ℕ) :
-    space n_max = FibonacciHeap.space n_max + n_max + n_max := by
-  unfold space FibonacciHeap.space
-  omega
+attribute [local wram_arith] space
 
-theorem space_lower (n_max : ℕ) : n_max + 1 ≤ space n_max := by
-  unfold space
-  omega
+theorem space_eq_fib_add (n_max : ℕ) :
+    space n_max = FibonacciHeap.space n_max + n_max + n_max := by wram_omega
+
+theorem space_lower (n_max : ℕ) : n_max + 1 ≤ space n_max := by wram_omega
 
 /-- Fresh-initialization instruction bound (`allocSpan` 15 + `initSetup` 18 = 33). -/
 def tInit (_n_max : ℕ) : ℕ := 33
@@ -457,28 +456,23 @@ def Rep (n_max U V w base : ℕ) (e : PriorityQueue.MinPQ.State n_max)
     s.entries = e ∧ AllocRep n_max U V w base s x
 
 theorem owns_val_addr {n_max base idx : ℕ} (hidx : idx < n_max) :
-    (Block.mk base (space n_max)).Owns (base + FibonacciHeap.space n_max + idx) := by
-  dsimp only [Block.Owns, space, FibonacciHeap.space]
-  omega
+    (Block.mk base (space n_max)).Owns (base + FibonacciHeap.space n_max + idx) := by wram_omega
 
 theorem owns_free_addr {n_max base idx : ℕ} (hidx : idx < n_max) :
     (Block.mk base (space n_max)).Owns (base + FibonacciHeap.space n_max + n_max + idx) := by
-  dsimp only [Block.Owns, space, FibonacciHeap.space]
-  omega
+  wram_omega
 
 theorem notMem_fib_footprint_of_ge {n_max base a : ℕ} (ha : base + FibonacciHeap.space n_max ≤ a) :
     a ∉ (Block.mk base (FibonacciHeap.space n_max)).footprint := by
-  rw [Block.mem_footprint, Block.Owns]
-  dsimp only
-  omega
+  rw [Block.mem_footprint]
+  wram_omega
 
 theorem fib_footprint_subset {n_max base : ℕ} :
     (Block.mk base (FibonacciHeap.space n_max)).footprint ⊆
       (Block.mk base (space n_max)).footprint := by
   intro a ha
-  rw [Block.mem_footprint, Block.Owns] at ha ⊢
-  dsimp only [space, FibonacciHeap.space] at ha ⊢
-  omega
+  rw [Block.mem_footprint] at ha ⊢
+  wram_omega
 
 theorem modifies_of_fib {n_max base : ℕ} {m₁ m₂ : ℕ → ℕ}
     (h : Modifies (Block.mk base (FibonacciHeap.space n_max)).footprint m₁ m₂) :

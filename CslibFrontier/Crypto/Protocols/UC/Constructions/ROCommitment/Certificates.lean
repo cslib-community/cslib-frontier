@@ -700,13 +700,13 @@ private theorem poly_rate {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb
   unfold encP; realize_ppt [simRate]
 
 private def roCommitSimCert {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb ob) :
-    PPTCertificate (roCommitSim sb ob) idealIf (WordInterface.net roCommitRealNetPort) := by
+    PPTCertificate (roCommitSim sb ob) idealIf (WordInterface.net roCommitRealNetPort) :=
   let g (p : PPTParam 2) (w : List Bool) :=
     4 * qlen (roCommitRealNetPort.queryDecoder.decode w) + simRate sb ob p
   have hg : CPT (fun z : PPTParam 2 × List Bool => g z.1 z.2) (encProd encP encBits) encUnary := by
     have := poly_rate hp
     realize_ppt [g, qlen]
-  exact ⟨fun _ _ => simCodec, (const (encIn := encP) (encOut := encBits) (simCodec.enc {})).isPPTOn,
+  ⟨fun _ _ => simCodec, (const (encIn := encP) (encOut := encBits) (simCodec.enc {})).isPPTOn,
     oppt_roCommitSim_handle hp, WordCodec.computable_normalize_ofDecoder decSimState,
     g, hg.polyBounded_length.mono fun _ => by simp, fun p req s _ hr => by
       simp only [wordHandle] at hr

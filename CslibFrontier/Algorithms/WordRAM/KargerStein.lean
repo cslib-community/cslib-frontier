@@ -855,9 +855,8 @@ theorem frameSize_le_fastCutScratch (m : ℕ) :
 private theorem two_mul_pred_le_frameSize (k : ℕ) :
     2 * k * (k - 1) ≤ frameSize k := by
   unfold frameSize
-  have := Nat.mul_le_mul_left k (Nat.sub_le k 1)
   rw [Nat.mul_assoc]
-  omega
+  stride_omega
 
 private theorem branch_step_bound {k t n_th n_cp n_deg n_c n_tail : ℕ}
     (hk7 : 7 ≤ k) (htk : t ≤ k)
@@ -868,11 +867,8 @@ private theorem branch_step_bound {k t n_th n_cp n_deg n_c n_tail : ℕ}
     (htail : n_tail ≤ 7 * t ^ 2 + 8 * t + 21) :
     n_th + (8 + (n_cp + (n_deg + (n_c + n_tail)))) ≤ 80 * (k * k) := by
   have : t ^ 2 ≤ k ^ 2 := Nat.pow_le_pow_left htk 2
-  have : 36 * (k ^ 2 - t ^ 2) + 7 * t ^ 2 ≤ 36 * k ^ 2 := by omega
   have : k ^ 2 = k * k := sq k
-  have : 7 * k ≤ k * k := Nat.mul_le_mul_right k hk7
-  have : 49 ≤ k * k := Nat.mul_le_mul hk7 hk7
-  omega
+  stride_omega
 
 /-- Event on a child-frame entry state `d` at `childFp` asserting that `d.mem` holds a valid
 `t`-supervertex contraction `(W₁, part₁)` of `W₀` together with a non-trivial cut `B₁` pulling back

@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -86,9 +87,7 @@ private theorem polyBounded_keyGenCap {α : Type*} {size : α → ℕ} (param : 
     PolyBounded size (fun x => c * ((param x).secParam + 1) ^ d + 1) := by
   refine polyBounded_of_le (g := fun n => c * (n + 1) ^ d + 1) (by fun_prop) fun x => ?_
   have hsec : (param x).secParam ≤ (encPPTParam 2 (param x)).length := by
-    simp only [encPPTParam_apply, encPPTParamFields, length_encProd, encUnary_apply,
-      List.length_replicate]
-    omega
+    enc_len [encPPTParam_apply, encPPTParamFields]
   have := hsec.trans (hsize x)
   gcongr
 
@@ -150,8 +149,7 @@ private theorem pkeSim_boundedState {E : WordPKEScheme} {cK dK : ℕ}
   · rw [hEq]
     have hklen : (encProd encBits encBits keys).length ≤ cK * (p.secParam + 1) ^ dK := by
       simpa [encUnary_apply, List.length_replicate] using hK p.secParam keys hkeys
-    exact le_trans (by simp only [encSilentOption_some, List.length_cons]; omega)
-      (le_max_left _ _)
+    exact le_trans (by enc_len at hklen ⊢) (le_max_left _ _)
 
 /-! ### Reply-boundedness of `pkeSim` -/
 
@@ -165,9 +163,7 @@ theorem pkeSim_isReplyBounded (E : WordPKEScheme) :
   let bound (p : PPTParam 2) : ℕ := cR * (p.replyBound + 1) ^ dR + 4
   have hbound : PolyBounded (fun p => (encPPTParam 2 p).length) bound := by
     have hrb : ∀ p : PPTParam 2, p.replyBound ≤ (encPPTParam 2 p).length := fun p => by
-      simp only [encPPTParam_apply, encPPTParamFields, length_encProd, encUnary_apply,
-        List.length_replicate]
-      omega
+      enc_len [encPPTParam_apply, encPPTParamFields]
     refine polyBounded_of_le (g := fun n => cR * (n + 1) ^ dR + 4) (by fun_prop) fun p => ?_
     have := hrb p
     dsimp only [bound]
@@ -180,34 +176,22 @@ theorem pkeSim_isReplyBounded (E : WordPKEScheme) :
       | nil =>
         simp only [hw, pkeIdealNetPort, WordPort.sum, Decoder.sum] at hdec
         cases hdec
-        have h0 := hR []
-        simp only [encBits_apply, List.length_nil] at h0
-        exact h0.trans (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by omega) dR))
+        exact (hR []).trans (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by enc_len) dR))
       | cons b rest =>
         simp only [hw, pkeIdealNetPort, WordPort.sum, Decoder.sum] at hdec
         cases b with
         | true => cases hdec
         | false =>
           cases hdec
-          have hrest_le : rest.length ≤ p.replyBound := by
-            have : (false :: rest).length ≤ p.replyBound := hw ▸ htake
-            simp only [List.length_cons] at this
-            omega
-          have h1 := hR rest
-          simp only [encBits_apply] at h1
-          exact h1.trans (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by omega) dR))
+          have : (false :: rest).length ≤ p.replyBound := hw ▸ htake
+          exact (hR rest).trans
+            (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by enc_len at this ⊢) dR))
     rw [hEq]
-    simp only [WordInterface.net, pkeRealNetPort, WordPort.sum, encSum_inl, List.length_cons,
-      bound]
-    omega
+    enc_len [WordInterface.net, pkeRealNetPort, WordPort.sum, bound]
   · rw [hEq]
-    simp only [WordInterface.net, pkeRealNetPort, WordPort.sum, pkePartyPort, WordPort.party,
-      encSum_inl, encSilentOption_none, List.length_cons, List.length_nil, bound]
-    omega
+    enc_len [WordInterface.net, pkeRealNetPort, WordPort.sum, pkePartyPort, WordPort.party, bound]
   · rw [hEq]
-    simp only [WordInterface.net, pkeRealNetPort, WordPort.sum, pkeNetPort, encSum_inr,
-      encUnit_apply, List.length_cons, List.length_nil, bound]
-    omega
+    enc_len [WordInterface.net, pkeRealNetPort, WordPort.sum, pkeNetPort, encUnit_apply, bound]
 
 /-! ### Strict-PPT activation certificate for `pkeSim` -/
 
@@ -380,9 +364,7 @@ noncomputable def pkeSimCertificate {E : WordPKEScheme} (hE : E.IsPPT) :
     |>.encoding_comp.comp (ComputableInPolyTime.snd (encPPTParam 2) encBits)
   growth p _ := hE.keyGen.length_le.choose *
     (p.secParam + 1) ^ hE.keyGen.length_le.choose_spec.choose + 1
-  growth_poly := polyBounded_keyGenCap Prod.fst (fun ⟨p, w⟩ => by
-    simp only [length_encProd]
-    omega) _ _
+  growth_poly := polyBounded_keyGenCap Prod.fst (fun ⟨p, w⟩ => by enc_len) _ _
   preserve := by
     intro p req s r hr
     supp_cases hr [wordHandle] with ⟨y, hy, rfl⟩

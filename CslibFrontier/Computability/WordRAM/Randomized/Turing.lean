@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -879,17 +880,15 @@ theorem negligible_game_advantage_of_withinTime_approx
       exact hmul.trans hle)
   have hSimNeg : Crypto.Negligible (fun n => ε n (C * Bnd n 0)) :=
     hneg (fun n => C * Bnd n 0) ((PolynomiallyBounded.const C).mul hBndPoly)
-  negligible using fun n => by
-    have hadv (ctx : γ → Crypto.Game) :
-        Crypto.Game.advantage ((ProbComp.eval (raw n [])).bind ctx)
-          ((ProbComp.eval (sim n [])).bind ctx) ≤ (steps (n, []) : ℝ≥0) / 2 ^ n :=
-      advantage_bind_le_of_closeTo_div_two_pow (hclose (n, [])) ctx
-    have h1 := (hg1 raw n).symm ▸ (hg1 sim n).symm ▸ hadv (ctx1 n)
-    have h2 := hsec n (C * Bnd n 0) sim (hWithin n)
-    have h3 := Crypto.Game.advantage_comm (game2 raw n) (game2 sim n) ▸
-      (hg2 raw n).symm ▸ (hg2 sim n).symm ▸ hadv (ctx2 n)
-    exact (Crypto.Game.advantage_triangle _ _ _).trans (add_le_add
-      ((Crypto.Game.advantage_triangle _ _ _).trans (add_le_add h1 h2)) h3)
+  negligible using fun n =>
+    show _ ≤ ε n (C * Bnd n 0) + 2 * ((steps (n, []) : ℝ≥0) / 2 ^ n) by
+      have hadv (ctx : γ → Crypto.Game) :
+          Crypto.Game.advantage ((ProbComp.eval (raw n [])).bind ctx)
+            ((ProbComp.eval (sim n [])).bind ctx) ≤ (steps (n, []) : ℝ≥0) / 2 ^ n :=
+        advantage_bind_le_of_closeTo_div_two_pow (hclose (n, [])) ctx
+      game_trans using [(hg1 raw n).symm ▸ (hg1 sim n).symm ▸ hadv (ctx1 n),
+        hsec n (C * Bnd n 0) sim (hWithin n),
+        (hg2 raw n).symm ▸ (hg2 sim n).symm ▸ hadv (ctx2 n)]
 
 end Approx
 

@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.MachineLearning.PACLearning.DoubleSample
 import CslibFrontier.Probability.BitString.Massart
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import Mathlib.Algebra.Order.BigOperators.Expect
 
@@ -381,8 +382,7 @@ theorem rademacherComplexity_generalization_bound (D : PMF Z) {m : ℕ} (hm : 0 
     change (∑ S', (P S').toReal * Φ S') + ε ≤ Φ S
     linarith
   calc _ ≤ (P.toOuterMeasure {S | (∑ S', (P S').toReal * Φ S') + ε ≤ Φ S}).toReal :=
-        ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
-          (P.toOuterMeasure.mono hsub)
+        Probability.PMF.toOuterMeasure_toReal_mono P hsub
     _ ≤ Real.exp (-2 * ε ^ 2 / ((b - a) ^ 2 / m)) := htail
     _ ≤ δ := exp_neg_two_mul_sq_le hm hab hδ
 
@@ -433,8 +433,7 @@ theorem rademacher_generalization_bound_of_finset (D : PMF Z) {m : ℕ} (hm : 0 
   have hR : rademacherComplexity D (F : Set (Z → ℝ)) m ≤ √(2 * Real.log F.card / m) := by
     simpa only [one_mul] using rademacherComplexity_le_of_finset D zero_le_one
       (fun f hf z => abs_le.2 ⟨by linarith [(hF f hf z).1], (hF f hf z).2⟩) m
-  refine le_trans (ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
-    ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure.mono ?_))
+  refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
     (rademacherComplexity_generalization_bound D hm zero_lt_one (F := (F : Set (Z → ℝ))) hF hδ)
   rintro S ⟨f, hf, hlt⟩
   refine ⟨f, hf, ?_⟩

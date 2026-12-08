@@ -18,7 +18,6 @@ import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Speedup
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.GenerationTime
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.TimeBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
@@ -276,6 +275,9 @@ private def symbolAt (clause : (ℕ × ℕ) × Option Bool → Clause ℕ) (B : 
       ((clause (q.1.1, q.2)).relabel (2 ^ B q.1.1.1 + ·))))[q.1.2.1]?).map eBit
   else none
 
+attribute [local fun_prop] ComputableInPolyTime.binary_div' ComputableInPolyTime.binary_mod'
+  ComputableInPolyTime.binary_lt'
+
 private theorem polyTime_locate {clauseBits : ℕ → ℕ} {pos : ℕ × ℕ → ℕ} {κ B : ℕ → ℕ}
     (hbits : ComputableInPolyTime clauseBits encUnary encUnary)
     (hpos : ComputableInPolyTime pos (encProd encUnary encNat) encNat)
@@ -283,27 +285,8 @@ private theorem polyTime_locate {clauseBits : ℕ → ℕ} {pos : ℕ × ℕ →
     (hB : ComputableInPolyTime B encUnary encUnary) :
     ComputableInPolyTime (locate clauseBits pos κ B) (encProd encNat encNat)
       (encProd (encProd (encProd encUnary encNat) (encProd encNat encBool)) encNat) := by
-  have hn : ComputableInPolyTime (fun v : ℕ × ℕ => v.1) (encProd encNat encNat) encNat := .fst _ _
-  have hj : ComputableInPolyTime (fun v : ℕ × ℕ => v.2) (encProd encNat encNat) encNat := .snd _ _
-  have hk : ComputableInPolyTime (fun v : ℕ × ℕ => κ v.1) (encProd encNat encNat) encUnary :=
-    hκ.comp hn
-  have hw : ComputableInPolyTime (fun v : ℕ × ℕ => 24 * B (κ v.1) + 55) (encProd encNat encNat)
-      encNat :=
-    ComputableInPolyTime.binary_add' (ComputableInPolyTime.binary_mul' (.const 24)
-      (ComputableInPolyTime.unary_to_binary.comp (hB.comp hk))) (.const 55)
-  have hp : ComputableInPolyTime (fun v : ℕ × ℕ => v.2 - 1) (encProd encNat encNat) encNat :=
-    ComputableInPolyTime.binary_sub' hj (.const 1)
-  have hi := ComputableInPolyTime.binary_div' hp hw
-  have hr := ComputableInPolyTime.binary_mod' hp hw
-  have hcount : ComputableInPolyTime (fun v : ℕ × ℕ => 2 ^ clauseBits (κ v.1))
-      (encProd encNat encNat) encNat :=
-    ComputableInPolyTime.binary_two_pow.comp (hbits.comp hk)
-  have hvalid := (ComputableInPolyTime.binary_lt' hj (.const 1)).ite (.const false)
-    (ComputableInPolyTime.binary_lt' hi hcount)
-  have hki := hk.prod hi
-  exact ((hki.prod (hr.prod hvalid)).prod (hpos.comp hki)).of_enc_eq fun v => by
-    simp only [locate, decide_eq_true_eq]
-    rfl
+  have := ComputableInPolyTime.binary_two_pow
+  polytime [locate]
 
 private theorem polyTime_symbolAt {clause : (ℕ × ℕ) × Option Bool → Clause ℕ} {B : ℕ → ℕ}
     (hclause : ComputableInPolyTime clause (encProd (encProd encUnary encNat)
@@ -314,32 +297,22 @@ private theorem polyTime_symbolAt {clause : (ℕ × ℕ) × Option Bool → Clau
         (encSilentOption encBool)) eSym := by
   let E := encProd (encProd (encProd encUnary encNat) (encProd encNat encBool))
     (encSilentOption encBool)
-  have hargs : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool => (q.1.1, q.2)) E
-      (encProd (encProd encUnary encNat) (encSilentOption encBool)) := by polytime
-  have hcl := hclause.comp hargs
-  have hshift : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × (ℕ × Bool)) × Option Bool) × (ℕ × Bool) =>
-        (2 ^ B p.1.1.1.1 + p.2.1, p.2.2))
-      (encProd E (encProd encNat encBool)) (encProd encNat encBool) := by polytime
-  have hmoved := ComputableInPolyTime.mapWithInput
-    (f := fun (q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool) (l : ℕ × Bool) =>
-      (2 ^ B q.1.1.1 + l.1, l.2)) hcl hshift
+  have hcl : ComputableInPolyTime
+      (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool => clause (q.1.1, q.2)) E (encClause encNat) :=
+    by polytime
   have hword : ComputableInPolyTime (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool =>
       encClause encNat ((clause (q.1.1, q.2)).relabel (2 ^ B q.1.1.1 + ·))) E encBits :=
-    hmoved.of_enc_eq fun _ => rfl
-  have hframed : ComputableInPolyTime (fun w : List Bool => delimit w) encBits encBits := by
-    fun_prop
-  have hindex : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool => q.1.2.1) E encNat := by polytime
-  have hside : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool => q.1.2.2) E encBool := by polytime
+    (ComputableInPolyTime.mapWithInput
+      (f := fun (q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool) (l : ℕ × Bool) =>
+        (2 ^ B q.1.1.1 + l.1, l.2)) hcl (by polytime)).of_enc_eq fun _ => rfl
   have hsym := ComputableInPolyTime.listGetElem?_binary_with
-    (ComputableInPolyTime.bitsToList.comp (hframed.comp hword)) hindex
-  have hmap : ComputableInPolyTime (Option.map eBit) (encSilentOption encBool) eSym :=
-    ComputableInPolyTime.of_finite _
-  exact (hside.ite (hmap.comp hsym) (.const none)).of_enc_eq fun q => by
-    simp only [symbolAt, Function.comp_apply]
+    (ComputableInPolyTime.bitsToList.comp (by polytime : ComputableInPolyTime
+      (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool =>
+        delimit (encClause encNat ((clause (q.1.1, q.2)).relabel (2 ^ B q.1.1.1 + ·)))) E encBits))
+    (by polytime)
+  have := ComputableInPolyTime.of_finite (encIn := encSilentOption encBool) (encOut := eSym)
+    (Option.map eBit)
+  polytime [symbolAt]
 
 /-- Reading the symbol of a word at a position in binary takes polynomial time. -/
 private theorem polyTime_read : ComputableInPolyTime (fun y : List Bool × ℕ => y.1[y.2]?)
@@ -664,15 +637,9 @@ relabelling are computable in polynomial time. -/
 private theorem polyTime_kappa_B (e c K₀ : ℕ) :
     ComputableInPolyTime (fun n : ℕ => max ((n + 1) ^ e).size (n + 2).size + K₀) encNat encUnary ∧
       ComputableInPolyTime (fun k : ℕ => c + 4 * k + 1) encUnary encUnary := by
-  refine ⟨?_, ?_⟩
-  · have h1 : ComputableInPolyTime (fun n : ℕ => ((n + 1) ^ e).size) encNat encUnary :=
-      ComputableInPolyTime.binary_size.comp
-        (ComputableInPolyTime.binary_pow' (by fun_prop) (.const e))
-    have h2 : ComputableInPolyTime (fun n : ℕ => (n + 2).size) encNat encUnary :=
-      ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.binary_add' .id' (.const 2))
-    exact ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_max' h1 h2) (.const K₀)
-  · exact ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_add' (.const c)
-      (ComputableInPolyTime.unary_mul' (.const 4) .id')) (.const 1)
+  refine ⟨?_, by polytime⟩
+  have := ComputableInPolyTime.binary_size
+  polytime
 
 /-- A bound on a value gives a bound on its successor times a constant. -/
 private theorem mul_succ_le_of_le {c' K u n v : ℕ} (h : v ≤ K * (n + 1) ^ u) :

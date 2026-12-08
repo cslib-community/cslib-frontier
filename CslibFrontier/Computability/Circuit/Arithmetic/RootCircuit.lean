@@ -500,10 +500,8 @@ private theorem hasCircuit_lagrange_sum {K : Type u} [Field K] [CharZero K] {m s
       unfold sPow
       exact Nat.add_le_add_left (Nat.mul_le_mul_right (sG0 m s D + 1) hn_le) 1
     have hpow_deg : (g₀ ^ (n + 1)).totalDegree ≤ rDeg D := by
-      calc (g₀ ^ (n + 1)).totalDegree
-          ≤ (n + 1) * g₀.totalDegree := totalDegree_pow g₀ (n + 1)
-        _ ≤ (2 * (D + 1)) * (D + 1) := Nat.mul_le_mul hn_le hg₀_deg
-        _ = rDeg D := by unfold rDeg; ring
+      total_degree
+      exact (Nat.mul_le_mul_right (D + 1) hn_le).trans_eq (by unfold rDeg; ring)
     have hpow_natDeg : (lastVariableEquiv K m (g₀ ^ (n + 1))).natDegree ≤ rDeg D := by
       rw [natDegree_lastVariableEquiv]
       exact (degreeOf_le_totalDegree _ _).trans hpow_deg
@@ -540,9 +538,7 @@ private theorem exists_hasCircuit_of_root_small {K : Type u} [Field K] [CharZero
     dsimp only [g₀]
     rw [smul_eq_C_mul, map_sub, map_mul, lastVariableEquiv_X_last, lastVariableEquiv_C,
       hq_shift_eq]
-  have hg₀_deg : g₀.totalDegree ≤ D + 1 := by
-    dsimp only [g₀]
-    total_degree
+  have hg₀_deg : g₀.totalDegree ≤ D + 1 := by total_degree
   have hg₀_circ : HasCircuit g₀ (sG0 m s D) := by
     unfold sG0
     exact (hasCircuit_sub (HasCircuit.X (Fin.last m))

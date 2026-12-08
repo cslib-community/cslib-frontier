@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Graph
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time extraction of NCL incidence multigraphs
@@ -30,59 +30,35 @@ namespace Cslib.Complexity.NCL.AndOrGraph
 
 open _root_.Turing.MultiTapeTM
 
+@[local fun_prop]
 private theorem computableInPolyTime_portVertex {α : Type} {input : α ↪ List Bool}
     {g : α → AndOrGraph} {e : α → ℕ} {d : α → Bool}
     (hg : ComputableInPolyTime g input encAndOrGraph)
     (he : ComputableInPolyTime e input encNat)
     (hd : ComputableInPolyTime d input encBool) :
     ComputableInPolyTime (fun a => (g a).portVertex (e a) (d a)) input encNat := by
-  have hz : ComputableInPolyTime (fun a => (g a).vertices.zipIdx)
-      input (encList (encProd (encVertex encNat) encUnary)) := by fun_prop
-  have ht : ComputableInPolyTime (fun p : α × (Vertex ℕ × ℕ) =>
-      p.2.1.ports.any fun q => decide (q.port = ⟨e p.1, d p.1⟩))
-      (encProd input (encProd (encVertex encNat) encUnary)) encBool := by fun_prop
-  have hf := ComputableInPolyTime.findWithInput
-    (test := fun a v => v.1.ports.any fun p => decide (p.port = ⟨e a, d a⟩)) hz ht
-  have hu : ComputableInPolyTime (fun a =>
-      (((g a).vertices.zipIdx.find? fun v =>
-        v.1.ports.any fun p => decide (p.port = ⟨e a, d a⟩)).map Prod.snd).getD 0)
-      input encUnary := by fun_prop
-  exact ComputableInPolyTime.unary_to_binary.comp hu
+  polytime [portVertex]
 
 /-- Extract the numbered incidence multigraph in polynomial time in the binary graph encoding. -/
 @[fun_prop]
 theorem computableInPolyTime_incidenceGraph :
     ComputableInPolyTime incidenceGraph encAndOrGraph encGraph := by
   have hn : ComputableInPolyTime (fun g : AndOrGraph =>
-      (g.vertices.flatMap Vertex.ports).length) encAndOrGraph encUnary := by fun_prop
-  have hn' := ComputableInPolyTime.unary_to_binary.comp hn
-  have he : ComputableInPolyTime (fun g : AndOrGraph => g.edgeCount)
-      encAndOrGraph encNat := by fun_prop
+      (g.vertices.flatMap Vertex.ports).length) encAndOrGraph encUnary := by polytime
   have hm : ComputableInPolyTime (fun g : AndOrGraph =>
       if g.edgeCount ≤ (g.vertices.flatMap Vertex.ports).length then
         min (g.vertices.flatMap Vertex.ports).length g.edgeCount else 0)
-      encAndOrGraph encUnary := by fun_prop
+      encAndOrGraph encUnary := by polytime
   have hm' : ComputableInPolyTime (fun g : AndOrGraph =>
       if g.edgeCount ≤ (g.vertices.flatMap Vertex.ports).length then g.edgeCount else 0)
       encAndOrGraph encUnary :=
     hm.of_enc_eq fun g => congrArg encUnary (by split_ifs <;> omega)
-  have hr : ComputableInPolyTime (fun g : AndOrGraph =>
-      (List.range (g.vertices.flatMap Vertex.ports).length).take
-        (if g.edgeCount ≤ (g.vertices.flatMap Vertex.ports).length then g.edgeCount else 0))
-      encAndOrGraph (encList encUnary) := by fun_prop
-  have hvU : ComputableInPolyTime (fun g : AndOrGraph => List.range g.vertices.length)
-      encAndOrGraph (encList encUnary) := by fun_prop
   have hv : ComputableInPolyTime (fun g : AndOrGraph => List.range g.vertices.length)
       encAndOrGraph (encList encNat) := by
     simpa only [Function.comp_def, List.map_id'] using
-      (ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp hvU
-  have hi : ComputableInPolyTime (fun p : AndOrGraph × ℕ => p.2)
-      (encProd encAndOrGraph encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have hedges := ComputableInPolyTime.mapWithInput
-    (f := fun g e => (g.portVertex e false, g.portVertex e true)) hr
-    ((computableInPolyTime_portVertex (g := Prod.fst) (by fun_prop) hi (.const false)).prod
-      (computableInPolyTime_portVertex (g := Prod.fst) (by fun_prop) hi (.const true)))
-  exact encGraph_mk_polyTime hv hedges
+      (ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
+        (by polytime : ComputableInPolyTime (fun g : AndOrGraph => List.range g.vertices.length)
+          encAndOrGraph (encList encUnary))
+  polytime [incidenceGraph]
 
 end Cslib.Complexity.NCL.AndOrGraph

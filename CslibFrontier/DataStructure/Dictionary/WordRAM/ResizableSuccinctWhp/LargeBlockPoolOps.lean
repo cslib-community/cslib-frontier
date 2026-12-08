@@ -2173,16 +2173,13 @@ private theorem commitPopBktBack_fields {bp₁ : BlockPoolState} (hbal₁ : bp�
   have hacur' : ∀ x, bp'.actCur x = bp₁.actCur x := fun x => actCur_of_eq hK' (congrFun hac' x)
   have hns_sub : bp'.bFull * bp₁.K + bp'.rem = bp₁.nSide - 1 := by
     unfold bFull rem
-    rw [hn', hK', Nat.mul_comm]
-    exact Nat.div_add_mod _ _
+    rw [hn', hK']
+    exact Nat.div_add_mod' _ _
   have hrem_pos : 0 < bp₁.rem → bp'.bFull = bp₁.bFull ∧ bp'.rem = bp₁.rem - 1 := fun hr => by
-    have hrem_lt : bp₁.rem < bp₁.K := Nat.mod_lt bp₁.nSide hK
-    have hns : bp₁.nSide - 1 = bp₁.bFull * bp₁.K + (bp₁.rem - 1) := by
-      have := bp₁.nSide_eq
-      omega
+    unfold rem at hr
     unfold bFull rem
-    rw [hn', hK', hns]
-    exact ⟨Nat.mul_add_div_of_lt _ (by omega), Nat.mul_add_mod_of_lt (by omega)⟩
+    rw [hn', hK']
+    exact ⟨by stride_omega, by stride_omega⟩
   have hrem_zero : bp₁.rem = 0 → 1 ≤ bp₁.bFull ∧ bp'.bFull = bp₁.bFull - 1 ∧
       bp'.rem = bp₁.K - 1 ∧ bp₁.blkTag (bp₁.bFull - 1) = 0 := fun hr0 => by
     obtain ⟨hBf_pos, hP0, _, _⟩ := hbal₁.rem_zero_top_block hn_pos hr0

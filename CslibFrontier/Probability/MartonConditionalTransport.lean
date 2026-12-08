@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -807,13 +808,6 @@ theorem oneDimT2_uniformBool_sandwich (μ : PMF Bool) :
   rw [← hT2Y]
   exact two_mul_dist_sq_le_klSum hsupp
 
-omit [Fintype α] in
-private theorem min_pmf_toReal (μ ν : PMF α) (a : α) :
-    (min (μ a) (ν a)).toReal = min (μ a).toReal (ν a).toReal := by
-  rcases le_total (μ a) (ν a) with h | h
-  · rw [min_eq_left h, min_eq_left (ENNReal.toReal_mono (PMF.apply_ne_top _ _) h)]
-  · rw [min_eq_right h, min_eq_right (ENNReal.toReal_mono (PMF.apply_ne_top _ _) h)]
-
 /-- Every TV-optimal coupling `ω` of `(μ, ν)` places exact mass `min (μ a) (ν a)` on every
 diagonal pair `(a, a)`. -/
 theorem optimal_coupling_diag_eq_min {μ ν : PMF α} {ω : PMF (α × α)}
@@ -821,11 +815,9 @@ theorem optimal_coupling_diag_eq_min {μ ν : PMF α} {ω : PMF (α × α)}
     (hdis : (ω.toOuterMeasure {ab | ab.1 ≠ ab.2}).toReal = dist μ ν) (a : α) :
     ω (a, a) = min (μ a) (ν a) := by
   classical
-  have hle : ∀ x : α, (ω (x, x)).toReal ≤ min (μ x).toReal (ν x).toReal := fun x => by
-    have h1 : ω (x, x) ≤ μ x := by rw [← hω.1]; exact apply_le_map_fst ω x x
-    have h2 : ω (x, x) ≤ ν x := by rw [← hω.2]; exact le_map_apply ω Prod.snd (x, x)
-    exact le_min (ENNReal.toReal_mono (PMF.apply_ne_top _ _) h1)
-      (ENNReal.toReal_mono (PMF.apply_ne_top _ _) h2)
+  have hle : ∀ x : α, (ω (x, x)).toReal ≤ min (μ x).toReal (ν x).toReal := fun x =>
+    le_min (by ennreal_to_real using hω.1 ▸ apply_le_map_fst ω x x)
+      (by ennreal_to_real using hω.2 ▸ le_map_apply ω Prod.snd (x, x))
   have hdiag_sum : ∑ x : α, (ω (x, x)).toReal = 1 - dist μ ν := by
     have htot : ∑ ab : α × α, (ω ab).toReal = 1 := sum_toReal ω
     rw [Fintype.sum_prod_type] at htot
@@ -849,9 +841,9 @@ theorem optimal_coupling_diag_eq_min {μ ν : PMF α} {ω : PMF (α × α)}
     have hsum_lt := Finset.sum_lt_sum (fun x _ => hle x)
       ⟨a, Finset.mem_univ a, lt_of_le_of_ne (hle a) hne⟩
     linarith
-  exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _)
-    (ne_top_of_le_ne_top (PMF.apply_ne_top _ _) (min_le_left _ _))).mp
-    (hreal.trans (min_pmf_toReal μ ν a).symm)
+  have hmin_ne : min (μ a) (ν a) ≠ ⊤ := ne_top_of_le_ne_top (PMF.apply_ne_top _ _) (min_le_left _ _)
+  ennreal_to_real
+  exact hreal.trans (ENNReal.toReal_min (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).symm
 
 /-- Under any TV-optimal coupling `ω` of `(μ, ν)`, the `X`-conditioned disagreement probability
 equals `max 0 (1 - ν(a) / μ(a))` for every `a ∈ μ.support`. -/
@@ -864,16 +856,13 @@ theorem optimal_coupling_condDisagree_left {μ ν : PMF α} {ω : PMF (α × α)
   classical
   have hcomp : ((conditionalSnd ω a).toOuterMeasure {b | a ≠ b}).toReal =
       1 - ((conditionalSnd ω a) a).toReal := by
-    rw [toOuterMeasure_apply_toReal, ← Finset.add_sum_erase _ _ (Finset.mem_univ a)]
-    have htot : ∑ b : α, ((conditionalSnd ω a) b).toReal = 1 := sum_toReal _
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a)] at htot
-    rw [ite_eq_right (show a ∉ {b : α | a ≠ b} from fun h => h rfl), zero_add]
-    trans (∑ x ∈ Finset.univ.erase a, ((conditionalSnd ω a) x).toReal)
-    · exact Finset.sum_congr rfl fun b hb =>
-        ite_eq_left (show b ∈ {b : α | a ≠ b} from (Finset.ne_of_mem_erase hb).symm)
-    · linarith
+    have h := toOuterMeasure_toReal_add_compl (conditionalSnd ω a) {a}
+    rw [PMF.toOuterMeasure_apply_singleton] at h
+    have hset : ({a} : Set α)ᶜ = {b | a ≠ b} := Set.ext fun _ => ne_comm
+    linarith [hset ▸ h]
   rw [hcomp, conditionalSnd_apply ω a (hω.1.symm ▸ ha), hω.1,
-    optimal_coupling_diag_eq_min hω hdis a, ENNReal.toReal_div, min_pmf_toReal]
+    optimal_coupling_diag_eq_min hω hdis a, ENNReal.toReal_div,
+    ENNReal.toReal_min (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
   have hμpos : 0 < (μ a).toReal := ENNReal.toReal_pos ha (PMF.apply_ne_top _ _)
   rcases le_total (μ a).toReal (ν a).toReal with h | h
   · rw [min_eq_left h, div_self hμpos.ne', sub_self,

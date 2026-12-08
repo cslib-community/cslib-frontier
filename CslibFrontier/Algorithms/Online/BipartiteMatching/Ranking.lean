@@ -319,6 +319,25 @@ private inductive StepRel (u : L) : Finset L → Finset L → Prop
   | shifted (S₀ : Finset L) (w : L) (hu : u ∉ S₀) (hw : w ∉ S₀) (hne : w ≠ u) :
       StepRel u (insert u S₀) (insert w S₀)
 
+/-- Behavior of `minByKey` when erasing one element `x`: erasing a non-minimum leaves the minimum
+unchanged, and any minimum of `U.erase x` is dominated by the minimum of `U`. -/
+private theorem minByKey_erase {key : L → ℕ} (hkey : Function.Injective key)
+    (U : Finset L) (x : L) :
+    (minByKey key hkey U ≠ some x → minByKey key hkey (U.erase x) = minByKey key hkey U) ∧
+    (∀ y, minByKey key hkey (U.erase x) = some y →
+      ∃ a, minByKey key hkey U = some a ∧ y ∈ U ∧ y ≠ x ∧ key a ≤ key y) := by
+  cases hc : minByKey key hkey U with
+  | none =>
+    have hU : U = ∅ := (minByKey_eq_none_iff key hkey U).mp hc
+    simp [hU]
+  | some a =>
+    obtain ⟨haU, hamin⟩ := (minByKey_eq_some_iff key hkey U a).mp hc
+    refine ⟨fun hne => (minByKey_eq_some_iff key hkey (U.erase x) a).mpr
+      ⟨Finset.mem_erase.mpr ⟨fun h => hne (congrArg some h), haU⟩,
+        fun z hz => hamin z (Finset.mem_of_mem_erase hz)⟩, fun y hy => ?_⟩
+    obtain ⟨hyx, hyU⟩ := Finset.mem_erase.mp ((minByKey_eq_some_iff key hkey (U.erase x) y).mp hy).1
+    exact ⟨a, rfl, hyU, hyx, hamin y hyU⟩
+
 private theorem stepRel_step {key : L → ℕ} (hkey : Function.Injective key)
     {u : L} {S S' : Finset L} (hrel : StepRel u S S') (N : Finset L) :
     let c := minByKey key hkey (N \ S)
@@ -328,99 +347,59 @@ private theorem stepRel_step {key : L → ℕ} (hkey : Function.Injective key)
   intro c c'
   cases hrel with
   | same S hu =>
-    have hU' : N.erase u \ S = (N \ S).erase u := Finset.ext fun _ => by
-      simp only [Finset.mem_sdiff, Finset.mem_erase]; tauto
-    cases hc : c with
-    | none =>
-      have hU : N \ S = ∅ := (minByKey_eq_none_iff key hkey _).mp hc
-      have hc' : c' = none := by
-        change minByKey key hkey (N.erase u \ S) = none
-        rw [hU', hU, Finset.erase_empty, minByKey_empty]
-      rw [hc']
-      exact ⟨StepRel.same S hu, fun _ h => by cases h⟩
-    | some a =>
-      obtain ⟨haU, hamin⟩ := (minByKey_eq_some_iff key hkey (N \ S) a).mp hc
-      by_cases hau : a = u
-      · subst hau
-        cases hc' : c' with
-        | none =>
-          exact ⟨StepRel.justU S hu, fun _ h => by cases h⟩
-        | some w =>
-          obtain ⟨hwU', _⟩ := (minByKey_eq_some_iff key hkey (N.erase a \ S) w).mp hc'
-          rw [hU', Finset.mem_erase, Finset.mem_sdiff] at hwU'
-          refine ⟨StepRel.shifted S w hu hwU'.2.2 hwU'.1, ?_⟩
-          rintro _ ⟨rfl⟩
-          exact ⟨a, rfl, hamin w (Finset.mem_sdiff.mpr hwU'.2)⟩
-      · have hc' : c' = some a := (minByKey_eq_some_iff key hkey (N.erase u \ S) a).mpr <| by
-          rw [hU']
-          exact ⟨Finset.mem_erase.mpr ⟨hau, haU⟩,
-            fun x hx => hamin x (Finset.mem_of_mem_erase hx)⟩
-        rw [hc']
-        refine ⟨StepRel.same (insert a S) (by simp [Ne.symm hau, hu]), ?_⟩
-        rintro _ ⟨rfl⟩
-        exact ⟨a, rfl, le_rfl⟩
+    have hU' : N.erase u \ S = (N \ S).erase u := Finset.erase_sdiff_comm N S u
+    obtain ⟨heq, hmono⟩ := minByKey_erase hkey (N \ S) u
+    refine ⟨?_, fun w hw => let ⟨a, ha, _, _, hle⟩ := hmono w (hU' ▸ hw); ⟨a, ha, hle⟩⟩
+    by_cases hcu : c = some u
+    · rw [hcu]
+      cases hc' : c' with
+      | none => exact StepRel.justU S hu
+      | some w =>
+        obtain ⟨_, _, hwU, hwu, _⟩ := hmono w (hU' ▸ hc')
+        exact StepRel.shifted S w hu (Finset.mem_sdiff.mp hwU).2 hwu
+    · rw [show c' = c from (congrArg (minByKey key hkey) hU').trans (heq hcu)]
+      cases hc : c with
+      | none => exact StepRel.same S hu
+      | some a =>
+        exact StepRel.same (insert a S)
+          (by simp [show u ≠ a from fun h => hcu (hc.trans (congrArg some h.symm)), hu])
   | justU S' hu =>
-    have hU : N \ insert u S' = N.erase u \ S' := Finset.ext fun _ => by
-      simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase]; tauto
-    have hcc' : c = c' := congrArg (minByKey key hkey) hU
+    have hcc' : c = c' :=
+      congrArg (minByKey key hkey)
+        ((Finset.sdiff_insert N S' u).trans (Finset.erase_sdiff_comm N S' u).symm)
+    refine ⟨?_, fun w hw => ⟨w, hcc'.trans hw, le_rfl⟩⟩
+    rw [← hcc']
     cases hc : c with
-    | none =>
-      rw [← hcc', hc]
-      exact ⟨StepRel.justU S' hu, fun _ h => by cases h⟩
+    | none => exact StepRel.justU S' hu
     | some a =>
-      rw [← hcc', hc]
-      obtain ⟨haU, _⟩ := (minByKey_eq_some_iff key hkey (N \ insert u S') a).mp hc
-      have hau : a ≠ u := by
-        rw [hU, Finset.mem_sdiff, Finset.mem_erase] at haU
-        exact haU.1.1
+      have haU := ((minByKey_eq_some_iff key hkey (N \ insert u S') a).mp hc).1
+      simp only [Finset.mem_sdiff, Finset.mem_insert, not_or] at haU
       rw [updateMatched, updateMatched, Finset.insert_comm a u S']
-      refine ⟨StepRel.justU (insert a S') (by simp [Ne.symm hau, hu]), ?_⟩
-      rintro _ ⟨rfl⟩
-      exact ⟨a, rfl, le_rfl⟩
+      exact StepRel.justU (insert a S') (by simp [Ne.symm haU.2.1, hu])
   | shifted S₀ w hu hw hne =>
-    have hU' : N.erase u \ insert w S₀ = (N \ insert u S₀).erase w := Finset.ext fun _ => by
-      simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase]; tauto
-    cases hc : c with
-    | none =>
-      have hU : N \ insert u S₀ = ∅ := (minByKey_eq_none_iff key hkey _).mp hc
-      have hc' : c' = none := by
-        change minByKey key hkey (N.erase u \ insert w S₀) = none
-        rw [hU', hU, Finset.erase_empty, minByKey_empty]
-      rw [hc']
-      exact ⟨StepRel.shifted S₀ w hu hw hne, fun _ h => by cases h⟩
-    | some a =>
-      obtain ⟨haU, hamin⟩ := (minByKey_eq_some_iff key hkey (N \ insert u S₀) a).mp hc
-      have ha_props : a ∈ N ∧ a ≠ u ∧ a ∉ S₀ := by
-        simpa [Finset.mem_sdiff, Finset.mem_insert] using haU
-      by_cases haw : a = w
-      · subst haw
-        cases hc' : c' with
-        | none =>
-          rw [updateMatched, updateMatched, Finset.insert_comm a u S₀]
-          exact ⟨StepRel.justU (insert a S₀) (by simp [Ne.symm ha_props.2.1, hu]),
-            fun _ h => by cases h⟩
-        | some w' =>
-          obtain ⟨hw'U', _⟩ :=
-            (minByKey_eq_some_iff key hkey (N.erase u \ insert a S₀) w').mp hc'
-          rw [hU', Finset.mem_erase] at hw'U'
-          have hw'_props : w' ∈ N ∧ w' ≠ u ∧ w' ∉ S₀ := by
-            simpa [Finset.mem_sdiff, Finset.mem_insert] using hw'U'.2
-          rw [updateMatched, updateMatched, Finset.insert_comm a u S₀]
-          refine ⟨StepRel.shifted (insert a S₀) w' (by simp [Ne.symm ha_props.2.1, hu])
-            (by simp [hw'U'.1, hw'_props.2.2]) hw'_props.2.1, ?_⟩
-          rintro _ ⟨rfl⟩
-          exact ⟨a, rfl, hamin w' hw'U'.2⟩
-      · have hc' : c' = some a :=
-          (minByKey_eq_some_iff key hkey (N.erase u \ insert w S₀) a).mpr <| by
-            rw [hU']
-            exact ⟨Finset.mem_erase.mpr ⟨haw, haU⟩,
-              fun x hx => hamin x (Finset.mem_of_mem_erase hx)⟩
-        rw [hc', updateMatched, updateMatched, Finset.insert_comm a u S₀,
-          Finset.insert_comm a w S₀]
-        refine ⟨StepRel.shifted (insert a S₀) w (by simp [Ne.symm ha_props.2.1, hu])
-          (by simp [Ne.symm haw, hw]) hne, ?_⟩
-        rintro _ ⟨rfl⟩
-        exact ⟨a, rfl, le_rfl⟩
+    have hU' : N.erase u \ insert w S₀ = (N \ insert u S₀).erase w := by
+      rw [Finset.sdiff_insert, Finset.erase_sdiff_comm, Finset.sdiff_insert,
+        Finset.erase_right_comm]
+    obtain ⟨heq, hmono⟩ := minByKey_erase hkey (N \ insert u S₀) w
+    refine ⟨?_, fun y hy => let ⟨a, ha, _, _, hle⟩ := hmono y (hU' ▸ hy); ⟨a, ha, hle⟩⟩
+    by_cases hcw : c = some w
+    · rw [hcw, updateMatched, Finset.insert_comm w u S₀]
+      cases hc' : c' with
+      | none => exact StepRel.justU (insert w S₀) (by simp [Ne.symm hne, hu])
+      | some w' =>
+        obtain ⟨_, _, hw'U, hw'w, _⟩ := hmono w' (hU' ▸ hc')
+        simp only [Finset.mem_sdiff, Finset.mem_insert, not_or] at hw'U
+        exact StepRel.shifted (insert w S₀) w' (by simp [Ne.symm hne, hu])
+          (by simp [hw'w, hw'U.2.2]) hw'U.2.1
+    · rw [show c' = c from (congrArg (minByKey key hkey) hU').trans (heq hcw)]
+      cases hc : c with
+      | none => exact StepRel.shifted S₀ w hu hw hne
+      | some a =>
+        have haU := ((minByKey_eq_some_iff key hkey (N \ insert u S₀) a).mp hc).1
+        simp only [Finset.mem_sdiff, Finset.mem_insert, not_or] at haU
+        rw [updateMatched, updateMatched, Finset.insert_comm a u S₀, Finset.insert_comm a w S₀]
+        exact StepRel.shifted (insert a S₀) w (by simp [Ne.symm haU.2.1, hu])
+          (by simp [show w ≠ a from fun h => hcw (hc.trans (congrArg some h.symm)), hw]) hne
 
 /-- **Monotonicity lemma** [DevanurJainKleinberg2013]: if online vertex `j` is matched to `w` when
 offline vertex `u` is deleted, then in the full graph `j` is matched to some vertex `a` of priority
@@ -468,18 +447,9 @@ private theorem rankingByKey_runChoices_eq_deleteOffline_of_notMem {key : L → 
       apply hnot
       rw [DetAlg.mem_matchedLeftFrom_iff]
       exact Or.inr (by simp [DetAlg.runChoicesFrom, onlineStep_rankingByKey, heq])
-    have hU' : N.erase u \ S = (N \ S).erase u := Finset.ext fun _ => by
-      simp only [Finset.mem_sdiff, Finset.mem_erase]; tauto
     have hstep_eq : minByKey key hkey (N \ S) = minByKey key hkey (N.erase u \ S) := by
-      cases hc : minByKey key hkey (N \ S) with
-      | none =>
-        rw [hU', (minByKey_eq_none_iff key hkey _).mp hc, Finset.erase_empty, minByKey_empty]
-      | some a =>
-        obtain ⟨haU, hamin⟩ := (minByKey_eq_some_iff key hkey (N \ S) a).mp hc
-        symm
-        rw [minByKey_eq_some_iff, hU']
-        exact ⟨Finset.mem_erase.mpr ⟨fun h => hnot_head (h ▸ hc), haU⟩,
-          fun x hx => hamin x (Finset.mem_of_mem_erase hx)⟩
+      rw [Finset.erase_sdiff_comm]
+      exact ((minByKey_erase hkey (N \ S) u).1 hnot_head).symm
     have hnot_tail :
         u ∉ (rankingByKey key hkey).matchedLeftFrom (hist ++ [N])
           (updateMatched S (minByKey key hkey (N \ S))) rest := by

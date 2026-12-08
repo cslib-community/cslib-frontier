@@ -141,8 +141,6 @@ theorem expectationPolynomial_totalDegree (d : ℕ) (g : (Fin d → α) → ℝ)
   | succ d ih =>
     unfold expectationPolynomial
     total_degree
-    have := ih (fun v => g (Fin.cons ‹_› v))
-    omega
 
 private theorem expectation_const (p : Convexity.StdSimplex ℝ α)
     (d : ℕ) (c : ℝ) : expectation p.weights d (fun _ => c) = c := by

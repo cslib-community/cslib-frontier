@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Corrupted
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -799,9 +800,8 @@ private theorem realEmptyInv_key_step (F : DecodablePrimeOrderGroupFamily)
     · dsimp only [Function.comp_apply]
       exact Prod.ext (realEmptyInv_key_out_eq F i sid hinv (.inl hs0)).symm
         (by dsimp only; rw [hinv.secEq, hinv.descEq]; rfl)
-    · rcases (PMF.mem_support_map_iff _ _ _).mp hy with ⟨e, he, hyEq⟩
+    · supp_cases hy with ⟨e, he, rfl⟩
       obtain ⟨hl0, hl1⟩ := mem_support_dhResolveExps he
-      subst hyEq
       exact realEmptyInv_key_preserves F i sid hinv hl0 hl1 (.inl hs0)
   | some e0 =>
     have hexp : ((assocGet sm.sessions sid).getD {}).exps = some e0 := hm.1.symm.trans hs0
@@ -811,7 +811,7 @@ private theorem realEmptyInv_key_step (F : DecodablePrimeOrderGroupFamily)
     erw [PMF.pure_map, PMF.pure_map]
     refine ⟨congrArg PMF.pure (Prod.ext (realEmptyInv_key_out_eq F i sid hinv (.inr hs0)).symm
       (by rw [hinv.secEq, hinv.descEq]; rfl)), fun y hy => ?_⟩
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+    supp_cases hy
     exact realEmptyInv_key_preserves F i sid hinv hl0 hl1 (.inr hs0)
 
 private theorem realEmptyInv_update_noop_preserves (F : DecodablePrimeOrderGroupFamily) {SID : Type}
@@ -1018,8 +1018,7 @@ private theorem realEmptyInv_duplex_leak (F : DecodablePrimeOrderGroupFamily)
       erw [htri]
       rfl
     · intro y hy
-      rw [closeEval_parFinLazy_unitResource_some _ sid s0 e0 hs0] at hy
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+      supp_cases hy [closeEval_parFinLazy_unitResource_some _ sid s0 e0 hs0]
       have hupd : Function.update s0 sid (some e0) = s0 := by
         funext x
         by_cases hx : x = sid
@@ -1042,8 +1041,7 @@ private theorem realEmptyInv_duplex_leak (F : DecodablePrimeOrderGroupFamily)
       erw [hleak, hmsgEq, PMF.pure_map]
       rfl
     · intro y hy
-      rw [ProbComp.eval_pure] at hy
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+      supp_cases hy
       exact realEmptyInv_update_noop_preserves F sid hinv
 
 private theorem realEmptyInv_duplex_step (F : DecodablePrimeOrderGroupFamily)
@@ -1083,8 +1081,7 @@ private theorem realEmptyInv_duplex_step (F : DecodablePrimeOrderGroupFamily)
     · simp only [hr, Finset.notMem_empty, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
       rfl
     · intro y hy
-      rw [ProbComp.eval_pure] at hy
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+      supp_cases hy
       exact hinv
   · cases b with
     | leak i => exact realEmptyInv_duplex_leak F gen κ d sid i s0 flMap sm auths hinv
@@ -1099,8 +1096,7 @@ private theorem realEmptyInv_duplex_step (F : DecodablePrimeOrderGroupFamily)
         simp only [PMF.pure_map]
         rfl
       · intro y hy
-        rw [ProbComp.eval_pure] at hy
-        obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+        supp_cases hy
         exact realEmptyInv_release_preserves F i sid hinv
 
 private theorem eval_runFrom_dhMultiRealMachine_eq_parFinLazy
@@ -1128,8 +1124,7 @@ private theorem eval_runFrom_dhMultiRealMachine_eq_parFinLazy
           · erw [dhMultiRealMachine_handle_inl_params _ _ _ _ (Finset.notMem_empty i),
               hinv.descEq, Machine.closeEval_pure, ProbComp.eval_pure, PMF.pure_map]
           · intro y hy
-            rw [ProbComp.eval_pure] at hy
-            obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+            supp_cases hy
             exact hinv
         | key =>
           obtain ⟨hkey1, hkey2⟩ := realEmptyInv_key_step F gen κ d i sid s0 flMap sm auths hinv
@@ -1144,15 +1139,13 @@ private theorem eval_runFrom_dhMultiRealMachine_eq_parFinLazy
             PMF.pure_map]
           rfl
         · intro y hy
-          rw [ProbComp.eval_pure] at hy
-          obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+          supp_cases hy
           exact hinv
       · refine .inl ⟨pure (.inr (.inl (some d)), flMap), fun _ => (sm, auths), rfl, ?_, ?_⟩
         · erw [dhMultiRealMachine_handle_inr_inr_inl, hinv.descEq, Machine.closeEval_pure,
             ProbComp.eval_pure, PMF.pure_map]
         · intro y hy
-          rw [ProbComp.eval_pure] at hy
-          obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+          supp_cases hy
           exact hinv
       · exact realEmptyInv_duplex_step F gen κ d a s0 flMap sm auths hinv)
     cont (fun _ => none) [] ({ secParam := κ, desc := d, sessions := [] }, fun _ => none)
@@ -1406,16 +1399,12 @@ private theorem idealLazyInv1_key_step (F : DecodablePrimeOrderGroupFamily)
         rfl
   · dsimp only [p, ke0] at hy
     cases hk : ((assocGet s1.2 sid).getD { secParam := κ, external := false, key := none }).key
-    · simp only [hk, Option.isNone_none, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_map,
-        ProbComp.eval_pure] at hy
-      rcases (PMF.mem_support_bind_iff _ _ _).mp hy with ⟨ke1', -, hyEq⟩
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hyEq
+    · supp_cases hy [hk, Option.isNone_none, ↓reduceIte]
       refine ⟨rfl, hinv.secEq, hinv.extFalse, hinv.descEq, fun x => ?_, hinv.expsMatch⟩
       by_cases hx : x = sid
       · subst hx; simp [g, KeGroupMultiState.emptySession, hinv.secEq, hinv.extFalse]
       · simp only [g, assocGet_assocSet_ne _ hx]; exact hinv.keEq x
-    · simp only [hk, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at hy
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+    · supp_cases hy [hk, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
       refine ⟨rfl, hinv.secEq, hinv.extFalse, hinv.descEq, fun x => ?_, hinv.expsMatch⟩
       by_cases hx : x = sid
       · subst hx; simp [g, hinv.keEq x]
@@ -1444,13 +1433,12 @@ private theorem idealLazyInv1_duplex_step_ready_inv (F : DecodablePrimeOrderGrou
     cases hs0 : s0 sid with
     | none =>
       rw [closeEval_parFinLazy_unitResource_none _ sid s0 hs0] at hy
-      rcases (PMF.mem_support_map_iff _ _ _).mp hy with ⟨e, he, hyEq⟩
+      supp_cases hy with ⟨e, he, rfl⟩
       obtain ⟨hl0, hl1⟩ := mem_support_dhResolveExps he
-      subst hyEq
       exact ⟨rfl, hl0, hl1⟩
     | some e0 =>
       rw [closeEval_parFinLazy_unitResource_some _ sid s0 e0 hs0] at hy
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+      supp_cases hy
       exact ⟨rfl, hm.2 e0 hs0⟩
   refine ⟨rfl, hinv.secEq, hinv.extFalse, hinv.descEq, fun x => ?_, fun x => ?_⟩
   · by_cases hx : x = sid
@@ -1586,8 +1574,7 @@ private theorem idealLazyInv1_duplex_step_idle (F : DecodablePrimeOrderGroupFami
     simp only [hds, PMF.pure_map]
     rfl
   · intro y hy
-    rw [ProbComp.eval_pure] at hy
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+    supp_cases hy
     refine ⟨rfl, hinv.secEq, hinv.extFalse, hinv.descEq, fun x => ?_, fun x => ?_⟩
     · by_cases hx : x = sid
       · subst hx
@@ -2709,8 +2696,7 @@ private theorem eval_runFrom_dhMultiIdealMachine_eq_step1 (F : DecodablePrimeOrd
           hinv.descEq, ProbComp.eval_pure, PMF.pure_map]
         rfl
       · intro y hy
-        rw [ProbComp.eval_pure] at hy
-        obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+        supp_cases hy
         exact hinv
     | key =>
       obtain ⟨p, g, h1k, h2k, h3k⟩ := idealLazyInv1_key_step F gen κ d i sid s0 s1 s2 hinv
@@ -2719,15 +2705,13 @@ private theorem eval_runFrom_dhMultiIdealMachine_eq_step1 (F : DecodablePrimeOrd
     · erw [dhMultiIdealMachine_handle_inr_inl, ProbComp.eval_pure, PMF.pure_map]
       rfl
     · intro y hy
-      rw [ProbComp.eval_pure] at hy
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+      supp_cases hy
       exact hinv
   · refine .inl ⟨pure (.inr (.inl (some d)), s1), fun _ => s2, rfl, ?_, ?_⟩
     · erw [dhMultiIdealMachine_handle_inr_inr_inl, hinv.descEq, ProbComp.eval_pure, PMF.pure_map]
       rfl
     · intro y hy
-      rw [ProbComp.eval_pure] at hy
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+      supp_cases hy
       exact hinv
   · exact idealLazyInv1_duplex_step F gen κ d a s0 s1 s2 hinv
 

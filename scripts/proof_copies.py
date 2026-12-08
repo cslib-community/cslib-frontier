@@ -81,7 +81,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from parallel_defs import changed_ranges, escape  # noqa: E402
-from proof_lengths import DECL, command_starts, masks, signature_end  # noqa: E402
+from proof_lengths import (  # noqa: E402
+    CHAR_LITERAL,
+    COMMENT_SPECIAL,
+    DECL,
+    NORMAL_SPECIAL,
+    STRING_SPECIAL,
+    command_starts,
+    masks,
+    signature_end,
+)
 
 _IDENT_PAT = r"«[^»\n]*»(?:\.[^\W\d][\w'!?]*)*|[^\W\d][\w'!?]*(?:\.(?:[^\W\d][\w'!?]*|\d+))*"
 _NUM_PAT = r"\d+(?:\.\d+)?"
@@ -131,7 +140,7 @@ BINDERS_END = frozenset({",", "=>", "↦", "∈", "∉", "<", "≤", ">", "≥",
 # Forms whose names come before a `:=` or a type ascription.
 DEFINING = frozenset({"have", "haveI", "let", "letI", "set", "obtain", "replace"})
 # Forms whose name, if any, comes before a `:`.
-NAMED_PROPOSITION = frozenset({"by_cases", "suffices", "generalize"})
+NAMED_PROPOSITION = frozenset({"by_cases", "suffices"})
 # Tactics followed by the names they bind.
 INTRODUCING = frozenset({"intro", "intros", "rintro", "rename_i", "next", "ext", "funext",
                          "by_contra", "by_contra!", "choose", "choose!"})
@@ -257,6 +266,28 @@ def bound_names(line: list[tuple[str, str]]) -> set[str]:
             region = line[k + 1:region_end(line, k + 1, {":=", ";", "<;>", "with", "from", "by"})]
             if has_colon(region):
                 names |= pattern_names(region)
+        elif text == "generalize":
+            end = region_end(line, k + 1,
+                             {"at", ";", "<;>", ":=", "with", "from", "by", "generalize"})
+            pos = k + 1
+            while pos < end:
+                comma = region_end(line, pos,
+                                   {",", "at", ";", "<;>", ":=", "with", "from", "by", "generalize"})
+                clause_end = min(comma, end)
+                clause = line[pos:clause_end]
+                if has_colon(clause):
+                    names |= pattern_names(clause)
+                eq_idx, depth = -1, 0
+                for idx, (_, tok) in enumerate(clause):
+                    if tok in OPEN:
+                        depth += 1
+                    elif tok in CLOSE:
+                        depth = max(0, depth - 1)
+                    elif depth == 0 and tok == "=":
+                        eq_idx = idx
+                if eq_idx != -1 and eq_idx + 1 < len(clause):
+                    names |= pattern_names(clause[eq_idx + 1:])
+                pos = clause_end + 1
         elif text == "case":
             names |= pattern_names(line[k + 2:region_end(line, k + 1, {"=>"})])
         elif text in INTRODUCING:
@@ -646,13 +677,242 @@ def _scan_file_worker(rel: str) -> list[Proof]:
     return scan_file((root / rel).read_text(encoding="utf-8"), rel)
 
 
+def _lean_rel_paths(root: Path, subdir: str) -> list[str]:
+    """Sorted repository-relative POSIX paths of `.lean` files under `root / subdir`."""
+    base = root / subdir
+    if not base.is_dir():
+        return []
+    out: list[str] = []
+    for dirpath, _dirnames, filenames in os.walk(base):
+        rel_dir = os.path.relpath(dirpath, root).replace("\\", "/")
+        for name in filenames:
+            if name.endswith(".lean"):
+                out.append(f"{rel_dir}/{name}")
+    out.sort()
+    return out
+
+
+def _line_fingerprint(words: tuple[str, ...]) -> tuple[int, int, int, int, int, int]:
+    """Cheap punctuation-count invariant of a normalized line (exact whenever `«` is absent).
+
+    Counts only tokens preserved verbatim by `line_shape` (ignoring guillemet identifiers such as
+    `«x:y»` or `«x=y»`, which `line_shape` abstracts to `?`), so equal shapes always share equal
+    fingerprints."""
+    c_lp = c_lb = c_cm = c_eq = c_co = c_an = 0
+    for t in words:
+        if len(t) == 1:
+            if t == "(":
+                c_lp += 1
+            elif t == "[":
+                c_lb += 1
+            elif t == ",":
+                c_cm += 1
+            elif t == "=":
+                c_eq += 1
+            elif t == ":":
+                c_co += 1
+            elif t == "⟨":
+                c_an += 1
+        elif t == ":=":
+            c_co += 1
+            c_eq += 1
+        elif t == "=>":
+            c_eq += 1
+        elif t == "::":
+            c_co += 2
+    return (c_lp, c_lb, c_cm, c_eq, c_co, c_an)
+
+
+def _fast_strip_comments_strings(text: str) -> str | None:
+    """Linear-time token-stream equivalent of `masks(text)[1]` without allocating `list(text)`.
+
+    Returns `None` on unterminated comments/strings so callers fall back to `scan_shapes`.
+    """
+    out: list[str] = []
+    size = len(text)
+    pos = i = 0
+    while i < size:
+        m = NORMAL_SPECIAL.search(text, i)
+        if not m:
+            break
+        j = m.start()
+        tok = m[0]
+        if tok == "--":
+            out.append(text[pos:j])
+            end = text.find("\n", j)
+            if end < 0:
+                pos = size
+                break
+            pos = i = end
+        elif tok == "/-":
+            out.append(text[pos:j])
+            depth = 1
+            cur = j + 2
+            while depth:
+                cm = COMMENT_SPECIAL.search(text, cur)
+                if not cm:
+                    return None
+                depth += 1 if cm[0] == "/-" else -1
+                cur = cm.end()
+            nl = text.count("\n", j, cur)
+            out.append("\n" * nl if nl else " ")
+            pos = i = cur
+        elif tok == "'":
+            lit = CHAR_LITERAL.match(text, j)
+            if lit:
+                out.append(text[pos:j])
+                out.append("\n" if "\n" in lit[0] else " ")
+                pos = i = lit.end()
+            else:
+                i = j + 1
+        elif tok == '"':
+            out.append(text[pos:j])
+            cur = j + 1
+            while True:
+                sm = STRING_SPECIAL.search(text, cur)
+                if not sm:
+                    return None
+                k = sm.start()
+                if text[k] == "\\":
+                    if k + 1 >= size:
+                        return None
+                    cur = k + 2
+                else:
+                    cur = k + 1
+                    break
+            nl = text.count("\n", j, cur)
+            out.append("\n" * nl if nl else " ")
+            pos = i = cur
+        else:
+            close = '"' + tok[1:-1]
+            end = text.find(close, m.end())
+            if end < 0:
+                return None
+            out.append(text[pos:j])
+            cur = end + len(close)
+            nl = text.count("\n", j, cur)
+            out.append("\n" * nl if nl else " ")
+            pos = i = cur
+    out.append(text[pos:])
+    return "".join(out)
+
+
+def _is_only_bullet_or_by(line: str) -> bool:
+    """Whether `line` starts with `·` or standalone `by` and reduces to empty under `line_shape`."""
+    c0 = line[0]
+    if c0 != "·" and not (
+        line.startswith("by")
+        and (len(line) == 2 or not (line[2].isalnum() or line[2] in "_'!?"))
+    ):
+        return False
+    return line_shape(TOKEN_WORDS.findall(line)) is None
+
+
+def _may_contain_wanted_tail(
+    text: str,
+    tail_len: int,
+    wanted_tails: frozenset[tuple[int, ...]],
+    wanted_tail_fps: frozenset[tuple[tuple[int, int, int, int, int, int], ...]],
+    wanted_fp_set: frozenset[tuple[int, int, int, int, int, int]],
+) -> bool:
+    """Sound prefilter: returns `False` only when `text` provably cannot match any `wanted`
+    window (of length `tail_len + 1`). Any syntax anomaly or `«` falls back to `True`."""
+    if tail_len < 2 or "«" in text:
+        return True
+    stripped = _fast_strip_comments_strings(text)
+    if stripped is None:
+        return True
+    ring_fps: list[tuple[int, int, int, int, int, int]] = []
+    ring_lines: list[str] = []
+    cur_chunks: list[str] = []
+    depth = 0
+
+    def check_line(line: str) -> bool:
+        c0 = line[0]
+        if (c0 == "·" or (c0 == "b" and line.startswith("by"))) and _is_only_bullet_or_by(line):
+            return False
+        fp = (
+            line.count("("), line.count("["), line.count(","),
+            line.count("="), line.count(":"), line.count("⟨"),
+        )
+        if fp not in wanted_fp_set:
+            if ring_fps:
+                ring_fps.clear()
+                ring_lines.clear()
+            return False
+        ring_fps.append(fp)
+        ring_lines.append(line)
+        if len(ring_fps) > tail_len:
+            del ring_fps[0]
+            del ring_lines[0]
+        if len(ring_fps) == tail_len and tuple(ring_fps) in wanted_tail_fps:
+            tail_shapes: list[int] = []
+            for ln in ring_lines:
+                sh = line_shape(TOKEN_WORDS.findall(ln))
+                if sh is None:
+                    return False
+                tail_shapes.append(sh)
+            if tuple(tail_shapes) in wanted_tails:
+                return True
+        return False
+
+    for raw in stripped.split("\n"):
+        s = raw.strip()
+        if not s:
+            continue
+        if depth > 0 and (
+            raw[0] not in " \t"
+            or s.startswith(("theorem ", "lemma ", "private ", "public ", "protected "))
+        ):
+            return True
+        if cur_chunks and (depth > 0 or s.startswith("<;>")):
+            cur_chunks.append(s)
+        else:
+            if cur_chunks:
+                line = cur_chunks[0] if len(cur_chunks) == 1 else " ".join(cur_chunks)
+                if check_line(line):
+                    return True
+            cur_chunks = [s]
+        n_op = s.count("(") + s.count("[") + s.count("{") + s.count("⟨") + s.count("⦃")
+        n_cl = s.count(")") + s.count("]") + s.count("}") + s.count("⟩") + s.count("⦄")
+        if n_op or n_cl:
+            if n_cl > depth and n_op > 0:
+                for ch in s:
+                    if ch in _OPEN_SET:
+                        depth += 1
+                    elif ch in _CLOSE_SET and depth > 0:
+                        depth -= 1
+            else:
+                depth = max(0, depth + n_op - n_cl)
+    if depth != 0:
+        return True
+    if cur_chunks:
+        line = cur_chunks[0] if len(cur_chunks) == 1 else " ".join(cur_chunks)
+        if check_line(line):
+            return True
+    return False
+
+
 def _scan_wanted_worker(rel: str) -> tuple[str, dict[tuple[int, ...], int]]:
     root: Path = _WORKER_STATE["root"]  # type: ignore[assignment]
     min_lines: int = _WORKER_STATE["min_lines"]  # type: ignore[assignment]
     wanted: frozenset[tuple[int, ...]] = _WORKER_STATE["wanted"]  # type: ignore[assignment]
     max_copies: int = _WORKER_STATE["max_copies"]  # type: ignore[assignment]
+    text = (root / rel).read_text(encoding="utf-8")
+    if "theorem" not in text and "lemma" not in text:
+        return rel, {}
+    wanted_tail_fps = _WORKER_STATE.get("wanted_tail_fps")
+    if wanted_tail_fps is not None:
+        if not _may_contain_wanted_tail(
+            text,
+            min_lines - 1,
+            _WORKER_STATE["wanted_tails"],  # type: ignore[arg-type]
+            wanted_tail_fps,  # type: ignore[arg-type]
+            _WORKER_STATE["wanted_fp_set"],  # type: ignore[arg-type]
+        ):
+            return rel, {}
     hits: dict[tuple[int, ...], int] = {}
-    for shapes in scan_shapes((root / rel).read_text(encoding="utf-8"), min_lines):
+    for shapes in scan_shapes(text, min_lines):
         seen_in_proof: set[tuple[int, ...]] = set()
         for i in range(len(shapes) - min_lines + 1):
             w = tuple(shapes[i:i + min_lines])
@@ -691,9 +951,15 @@ def _scan_files(root: Path, rels: list[str], jobs: int | None = None) -> list[Pr
     return proofs
 
 
-def _scan_wanted_shapes(root: Path, rels: list[str], wanted: frozenset[tuple[int, ...]],
-                        min_lines: int, max_copies: int, jobs: int | None = None
-                        ) -> list[tuple[str, dict[tuple[int, ...], int]]]:
+def _scan_wanted_shapes(
+    root: Path,
+    rels: list[str],
+    wanted: frozenset[tuple[int, ...]],
+    min_lines: int,
+    max_copies: int,
+    jobs: int | None = None,
+    wanted_tail_fps: frozenset[tuple[tuple[int, int, int, int, int, int], ...]] | None = None,
+) -> list[tuple[str, dict[tuple[int, ...], int]]]:
     """Count occurrences of `wanted` shape windows in `rels` without full local-name scanning."""
     if not rels or not wanted:
         return []
@@ -702,6 +968,10 @@ def _scan_wanted_shapes(root: Path, rels: list[str], wanted: frozenset[tuple[int
     _WORKER_STATE["min_lines"] = min_lines
     _WORKER_STATE["wanted"] = wanted
     _WORKER_STATE["max_copies"] = max_copies
+    if wanted_tail_fps is not None and min_lines >= 3:
+        _WORKER_STATE["wanted_tails"] = frozenset(w[1:] for w in wanted)
+        _WORKER_STATE["wanted_tail_fps"] = wanted_tail_fps
+        _WORKER_STATE["wanted_fp_set"] = frozenset(fp for t in wanted_tail_fps for fp in t)
     try:
         if workers > 1 and len(rels) >= 256 and sys.platform.startswith("linux"):
             import multiprocessing
@@ -819,9 +1089,7 @@ def find(root: Path, paths: list[str], changed: dict[str, list[tuple[int, int]] 
                 examined += sum(p.path in files for p in proofs)
                 found += select(proofs, files, changed, **thresholds)
     else:
-        lib_dir = root / "CslibFrontier"
-        lib_files = [_norm_rel(p.relative_to(root)) for p in lib_dir.rglob("*.lean")] \
-            if lib_dir.is_dir() else []
+        lib_files = _lean_rel_paths(root, "CslibFrontier")
         pool = sorted({*lib_files, *paths})
         exam_set = set(paths)
         if exam_set >= set(pool):
@@ -836,12 +1104,16 @@ def find(root: Path, paths: list[str], changed: dict[str, list[tuple[int, int]] 
             spot_counts: dict[tuple[int, ...], int] = defaultdict(int)
             proof_counts: dict[tuple[int, ...], int] = defaultdict(int)
             wanted: set[tuple[int, ...]] = set()
+            wanted_tail_fps: set[tuple[tuple[int, int, int, int, int, int], ...]] = set()
             for proof in exam_proofs:
                 if min_lines <= 0 or len(proof.lines) < min_lines:
                     continue
                 touched = changed is None or overlaps(
                     (proof.lines[0].start, proof.lines[-1].end), changed.get(proof.path, []))
                 shapes = [line.shape for line in proof.lines]
+                fps = [_line_fingerprint(line.words) for line in proof.lines] if (
+                    touched and min_lines >= 3
+                ) else None
                 seen_in_proof: set[tuple[int, ...]] = set()
                 for i in range(len(shapes) - min_lines + 1):
                     w = tuple(shapes[i:i + min_lines])
@@ -851,13 +1123,16 @@ def find(root: Path, paths: list[str], changed: dict[str, list[tuple[int, int]] 
                     seen_in_proof.add(w)
                     if touched:
                         wanted.add(w)
+                        if fps is not None:
+                            wanted_tail_fps.add(tuple(fps[i + 1:i + min_lines]))
                 for w in seen_in_proof:
                     proof_counts[w] += 1
             if wanted and max_copies >= 1:
                 bg_files = [rel for rel in pool if rel not in exam_set]
                 win_files: dict[tuple[int, ...], list[str]] = defaultdict(list)
                 for rel, hits in _scan_wanted_shapes(
-                        root, bg_files, frozenset(wanted), min_lines, max_copies):
+                        root, bg_files, frozenset(wanted), min_lines, max_copies,
+                        wanted_tail_fps=frozenset(wanted_tail_fps) if min_lines >= 3 else None):
                     for w, c in hits.items():
                         spot_counts[w] += c
                         proof_counts[w] += c
@@ -906,9 +1181,7 @@ def run(args: argparse.Namespace) -> int:
     root = args.root.resolve()
     if args.all:
         changed = None
-        paths = sorted(
-            _norm_rel(p.relative_to(root)) for p in (root / "CslibFrontier").rglob("*.lean")
-        )
+        paths = _lean_rel_paths(root, "CslibFrontier")
     else:
         raw_changed = changed_ranges(root, args.base)
         changed = {_norm_rel(k): v for k, v in raw_changed.items()}

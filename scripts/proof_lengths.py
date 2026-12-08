@@ -19,15 +19,19 @@ sequential `;`-packing (excluding `<;>`, `<;> [...]` goal-arm separators, `ram[.
 single- or multi-line terminal `simp`/`dsimp`/`simp_all`/`wram_simp ...; <closing tactic>` pairs) heavily, to
 stay at or below review thresholds (`60` / `100` / `--warn-over`), or to add net-new `;`-packing to a
 modified proof without reducing unpacked lines, it appends an advisory
-`Semicolon-packing notice` reporting unpacked line estimates. Added or lengthened unnamed `example`
+`Semicolon-packing notice` reporting unpacked line estimates. When any added or modified proof
+calls added or lengthened unattributed `private theorem`/`private lemma` helpers (`>= 15` lines,
+referenced exactly once across the file) whose combined proof-body length crosses `60` / `100` /
+`--warn-over` while the caller itself stays at or below that threshold, it appends an advisory
+`Single-use private proof-split notice` (policy/review.md, "Review record"). Added or lengthened unnamed `example`
 proofs over `LONG_PROOF` lines across `EXAMPLE_ROOTS` are also reported in an advisory
 `Long unnamed example proofs` section (without entering `long_proofs()` or `queue_pr.py`'s `Proofs:`
 gate). When any changed file adds more than
 `LARGE_FILE_DELTA` net proof-body lines, it also appends an advisory per-file proof-body summary table
 for the files crossing that threshold. The list is advisory: it always exits 0. With `--github` it
 also writes the job summary and emits up to `--limit` (default `10`) `::warning` annotations (for
-compression-pass targets) and `::notice` annotations (for long unnamed `example` proofs and
-semicolon-packed proofs) to stdout.
+compression-pass targets) and `::notice` annotations (for long unnamed `example` proofs,
+semicolon-packed proofs, and single-use `private` proof-split chains) to stdout.
 
 With `--path`, the scan is restricted to the named file(s) or directory prefix(es) under
 `CslibFrontier/` (repeatable), skipping unrelated files for fast area triage. With `--file-totals`,
@@ -77,6 +81,8 @@ SEMICOLON_MOD_CROSSING_DELTA = 2
 SEMICOLON_NEW_CROSSING_MIN = 1
 SEMICOLON_MOD_JUMP_MIN = 4
 SEMICOLON_NEW_HEAVY_MIN = 8
+# Minimum proof-body lines for an unattributed single-use `private` helper in split-chain notices.
+SINGLE_USE_HELPER_MIN_LINES = 15
 # Lean.Parser.charLitFnAux/quotedCharCoreFn: one character, or a supported escape.
 # Apostrophes inside identifiers are primes, not the start of character literals.
 CHAR_LITERAL = re.compile(r"(?<![\w'!?])'(?:\\(?:[\\\"'rnt]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|[^\\'])'")
@@ -175,12 +181,24 @@ def _skip_inline_prefix(
 class _DeclMatch:
     """Regex-compatible match object returned by `_DeclMatcher`."""
 
-    __slots__ = ("_start", "_end", "_groups")
+    __slots__ = ("_start", "_end", "_groups", "_tail_start")
 
-    def __init__(self, start: int, end: int, groups: tuple[str | None, ...]) -> None:
+    def __init__(
+        self,
+        start: int,
+        end: int,
+        groups: tuple[str | None, ...],
+        *,
+        tail_start: int | None = None,
+    ) -> None:
         self._start = start
         self._end = end
         self._groups = groups
+        self._tail_start = start if tail_start is None else tail_start
+
+    @property
+    def tail_start(self) -> int:
+        return self._tail_start
 
     def start(self) -> int:
         return self._start
@@ -233,7 +251,7 @@ class _DeclMatcher:
         if tail is None:
             return None, cur
         end = tail.end()
-        return _DeclMatch(pos, end, (text[pos:end], *tail.groups())), end
+        return _DeclMatch(pos, end, (text[pos:end], *tail.groups()), tail_start=cur), end
 
     def match(self, text: str, pos: int = 0) -> _DeclMatch | None:
         matched, _ = self._match_at(text, pos, {})
@@ -275,12 +293,13 @@ COMMAND = re.compile(
 # `open Foo in`, `set_option … in` and `#guard_msgs in` prefix the command that follows.
 COMMAND_PREFIX = re.compile(r"(?<![\w'.!?])in\Z")
 # Tokens that decide where a theorem statement ends: brackets, `:=`, binders in the statement
-# that take their own `:=` or `←` (`do`-bind), `match … with`/`fun` alternatives, a `where` body
-# and equation clauses.
+# that take their own `:=`, `←` (`do`-bind), or equation clauses `| pattern => …`, `match … with`/
+# `fun` alternatives, a `where` body, and equation clauses.
 STATEMENT_TOKEN = re.compile(
-    r"(?P<open>[([{⟨⦃])|(?P<close>[)\]}⟩⦄])|(?P<assign>:=)|(?P<bind_arrow>←)|(?P<bar>\|(?![|>]))"
+    r"(?P<open>[([{⟨⦃])|(?P<close>[)\]}⟩⦄])|(?P<assign>:=)|(?P<bind_arrow>←)"
+    r"|(?P<arrow>=>)|(?P<bar>\|(?![|>]))"
     r"|(?<![\w'.!?])(?:(?P<binder>let|letI|have|haveI)"
-    r"|(?P<alternatives>match|fun(?=\s*\|))|(?P<where>where)|(?P<with>with))(?![\w'!?])"
+    r"|(?P<alternatives>match|fun(?=\s*\|))|(?P<fun_kw>fun)|(?P<where>where)|(?P<with>with))(?![\w'!?])"
 )
 # The commands that open or close a scope, with the scope's name.
 SCOPE = _DeclMatcher(
@@ -290,8 +309,6 @@ SCOPE = _DeclMatcher(
 # The last character of a complete term, after which a line starting with `|` may begin
 # equation clauses rather than continue the statement (as in `:\n    |x| ≤ 1`).
 TERM_END = "_'!?)]}⟩⦄|⊤⊥∅"
-# What decides whether such a line is an equation clause (see `_starts_equations`).
-CLAUSE_TOKEN = re.compile(r"(?P<open>[([{⟨⦃])|(?P<close>[)\]}⟩⦄])|(?P<arrow>=>)|(?P<assign>:=)")
 GROUPS = [
     ("Circuits: frontier", "Computability/Circuit/Frontier/"),
     ("Circuits: Boolean", "Computability/Circuit/Boolean/"),
@@ -446,89 +463,156 @@ def command_starts(syntax: str) -> list[int]:
     return starts
 
 
-def _starts_equations(statement: str, bar: int) -> bool:
-    """Whether a `|` begins equation clauses `| pattern => …` rather than continuing the
-    statement, as the absolute value in `Eq\n    |x| |x| := rfl` does.
-
-    The `|` must start its line after a complete term, and its first alternative must reach
-    `=>` before any `:=` outside brackets. Mathlib's `|a|` allows no space after the opening
-    bar, so a clause-like line whose `|` is not followed by a space is rejected as ambiguous.
-    """
-    line = statement.rfind("\n", 0, bar) + 1
-    before = statement[:line].rstrip()
-    if statement[line:bar].strip() or not before or not (
-            before[-1].isalnum() or before[-1] in TERM_END):
-        return False
-    depth = 0
-    for token in CLAUSE_TOKEN.finditer(statement, bar + 1):
-        if token.lastgroup == "open":
-            depth += 1
-        elif token.lastgroup == "close":
-            depth = max(0, depth - 1)
-        elif depth:
-            continue
-        elif token.lastgroup == "assign":
-            return False
-        elif statement[bar + 1:bar + 2].isspace():
-            return True
-        else:
-            raise ValueError("Ambiguous `|` starting a statement line: write an absolute value "
-                             "inside parentheses, or an equation clause as `| pattern => …`")
-    return False
-
-
 def signature_end(statement: str) -> tuple[int, int]:
     """Return where a theorem's statement ends and its body begins, in masked source.
 
     The body begins at the first `:=` outside brackets that does not complete a `let`, `letI`,
     `have` or `haveI` in the statement; at a `where` structure-instance body; or at a line that
-    begins equation clauses `| pattern => …`. A `let x ← e` in `do` notation has no `:=`, and
-    a `|` after `match … with` or `fun` begins one of its alternatives; a `|` in the
-    discriminants, as in `match a || b with`, does not. Later alternatives may not start left
-    of the first one, so a line that starts with `|` further left closes that `match`, and once
-    every `match` is closed it may begin the theorem's equation clauses, as after
+    begins equation clauses `| pattern => …`. A `let x ← e` in `do` notation has no `:=`, and a
+    `let`/`letI`/`have`/`haveI` may also be defined by equation clauses `| pattern => …` instead of
+    `:=`. A `|` after `match … with` or `fun` begins one of its alternatives; a `|` in the
+    discriminants, as in `match a || b with`, does not. Later alternatives may not start left of
+    the first one (or, for an inline `let … |`, left of the `let`), so a line that starts with `|`
+    further left closes that block, and once every open binder and alternatives block is closed it
+    may begin the theorem's equation clauses, as after
     `… = match acc with | some x => … | none => …`.
     """
-    # One entry per open `match`/`fun`, innermost last: "with" until a `match` reaches its
-    # `with`, then `None` until its first alternative, then that alternative's column.
-    depth, pending, columns = 0, [], []
-    for token in STATEMENT_TOKEN.finditer(statement):
-        kind, start = token.lastgroup, token.start()
-        if kind == "open":
-            depth += 1
-        elif kind == "close":
-            depth = max(0, depth - 1)
-        elif depth:
-            continue
-        elif kind == "binder":
-            pending.append("let" if token[0].startswith("let") else "have")
+    # Lazy depth-0 token stream with monotonic lookahead so both common-case theorems (stopping at
+    # the first `:=` without scanning the proof body) and adversarial statements stay O(n).
+    token_iter = STATEMENT_TOKEN.finditer(statement)
+    depth = 0
+    tokens: list[tuple[str, int, int, str]] = []
+
+    def token_at(index: int) -> tuple[str, int, int, str] | None:
+        nonlocal depth
+        while len(tokens) <= index:
+            match = next(token_iter, None)
+            if match is None:
+                return None
+            kind = match.lastgroup
+            if kind == "open":
+                depth += 1
+            elif kind == "close":
+                depth = max(0, depth - 1)
+            elif depth == 0:
+                assert kind is not None
+                tokens.append((kind, match.start(), match.end(), match[0]))
+        return tokens[index]
+
+    lookahead_end = -1
+    lookahead_kind: str | None = None
+
+    def next_non_bar_kind(bar_index: int) -> str | None:
+        nonlocal lookahead_end, lookahead_kind
+        if lookahead_end <= bar_index:
+            j = bar_index + 1
+            while True:
+                tok = token_at(j)
+                if tok is None or tok[0] != "bar":
+                    lookahead_end = j
+                    lookahead_kind = tok[0] if tok is not None else None
+                    break
+                j += 1
+        return lookahead_kind
+
+    # Monotonic line/column tracker for `binder` and `bar` tokens (strictly increasing offsets,
+    # where `statement[scan_pos]` is non-whitespace whenever `scan_pos > 0`).
+    scan_pos = 0
+    line_start = 0
+    line_has_nonspace = False
+    prev_line_last_char = ""
+
+    def line_info(pos: int) -> tuple[int, bool, str]:
+        nonlocal scan_pos, line_start, line_has_nonspace, prev_line_last_char
+        nl = statement.rfind("\n", scan_pos, pos)
+        if nl >= 0:
+            seg = statement[scan_pos:nl].rstrip()
+            if seg:
+                prev_line_last_char = seg[-1]
+            line_start = nl + 1
+            line_has_nonspace = bool(statement[line_start:pos].strip())
+        elif not line_has_nonspace:
+            line_has_nonspace = bool(statement[scan_pos:pos].strip())
+        scan_pos = pos
+        return pos - line_start, line_has_nonspace, prev_line_last_char
+
+    # Unified stack of open depth-0 constructs, innermost last:
+    # - `("binder", "let" | "have", col)`: pending `let`/`letI`/`have`/`haveI` waiting for `:=`,
+    #   `←` (for `let`/`letI`), or equation clauses `| pat => …`;
+    # - `("match",)`: open `match` waiting for `with`;
+    # - `("alt", None | int)`: open `match … with`, `fun |`, or `let`/`have |` alternatives block.
+    stack: list[tuple] = []
+    binder_indices: list[int] = []
+    match_indices: list[int] = []
+
+    def truncate(size: int) -> None:
+        del stack[size:]
+        while binder_indices and binder_indices[-1] >= size:
+            binder_indices.pop()
+        while match_indices and match_indices[-1] >= size:
+            match_indices.pop()
+
+    idx = 0
+    while (tok := token_at(idx)) is not None:
+        kind, start, end, text = tok
+        if kind == "binder":
+            col, _, _ = line_info(start)
+            binder_indices.append(len(stack))
+            stack.append(("binder", "let" if text.startswith("let") else "have", col))
         elif kind == "bind_arrow":
-            if pending and pending[-1] == "let":
-                pending.pop()
+            if binder_indices:
+                k = binder_indices[-1]
+                if not (match_indices and match_indices[-1] > k) and stack[k][1] == "let":
+                    truncate(k)
         elif kind == "assign":
-            if not pending:
-                return start, token.end()
-            pending.pop()
+            if not binder_indices:
+                return start, end
+            truncate(binder_indices[-1])
         elif kind == "alternatives":
-            columns.append("with" if token[0] == "match" else None)
+            if text == "match":
+                match_indices.append(len(stack))
+                stack.append(("match",))
+            else:
+                stack.append(("alt", None))
         elif kind == "with":
-            if columns and columns[-1] == "with":
-                columns[-1] = None
+            if match_indices:
+                truncate(match_indices[-1])
+                stack.append(("alt", None))
         elif kind == "where":
-            return start, token.end()
+            return start, end
         elif kind == "bar":
-            if columns and columns[-1] == "with":
+            if stack and stack[-1][0] == "match":
+                idx += 1
                 continue
-            line = statement.rfind("\n", 0, start) + 1
-            column = start - line
-            if columns and columns[-1] is None:
-                columns[-1] = column
+            column, has_code, prev_char = line_info(start)
+            if stack and stack[-1] == ("alt", None):
+                stack[-1] = ("alt", column)
+                idx += 1
                 continue
-            if not statement[line:start].strip():
-                while columns and isinstance(columns[-1], int) and column < columns[-1]:
-                    columns.pop()
-            if not (pending or columns) and _starts_equations(statement, start):
-                return start, start
+            if not has_code:
+                while stack and stack[-1][0] == "alt" and isinstance(stack[-1][1], int) and column < stack[-1][1]:
+                    stack.pop()
+            if stack and stack[-1][0] == "binder":
+                if (
+                    start > 0
+                    and statement[start - 1].isspace()
+                    and statement[start + 1:start + 2].isspace()
+                    and next_non_bar_kind(idx) == "arrow"
+                ):
+                    binder_col = stack[-1][2]
+                    binder_indices.pop()
+                    stack[-1] = ("alt", min(column, binder_col) if has_code else column)
+            elif not stack and not has_code and prev_char and (
+                prev_char.isalnum() or prev_char in TERM_END
+            ):
+                if next_non_bar_kind(idx) == "arrow":
+                    if statement[start + 1:start + 2].isspace():
+                        return start, start
+                    raise ValueError(
+                        "Ambiguous `|` starting a statement line: write an absolute value "
+                        "inside parentheses, or an equation clause as `| pattern => …`"
+                    )
+        idx += 1
     raise ValueError("Theorem has neither a top-level := body nor equation clauses")
 
 
@@ -644,6 +728,9 @@ def _followed_by_semicolon(text: str, pos: int, end: int) -> bool:
 _SIMP_AT_KW = re.compile(r"at(?![\w'!?])")
 _SIMP_PRE_BRACKET_CONT = re.compile(r"(?:only(?![\w'!?])|\[|\((?:config|disch)[ \t]*:=|[+-][A-Za-z_])")
 _SIMP_AT_ITEM = re.compile(r"(?:[^\W\d][\w'!?]*|⊢|\*)(?:[ \t]+(?:[^\W\d][\w'!?]*|⊢|\*))*[ \t]*(?=;|\n|$)")
+_PRIVATE_MOD_RE = re.compile(r"\bprivate\b")
+# Linear identifier tokenizer (`[^«»\n]+` avoids quadratic backtracking on repeated unclosed `«`).
+_IDENT_TOKEN = re.compile(r"«[^«»\n]+»|[^\W\d][\w'!?]*")
 
 
 def _terminal_simp_semicolon_offsets(text: str) -> set[int]:
@@ -1042,6 +1129,215 @@ def _select_semicolon_packed(
     return sorted(found, key=_semicolon_packed_sort_key)
 
 
+def scan_single_use_private_chains(
+    text: str,
+    path: str,
+    *,
+    min_helper_lines: int = SINGLE_USE_HELPER_MIN_LINES,
+) -> list[dict]:
+    """Find proofs in `text` that exclusively own single-use `private` helper chains.
+
+    An unattributed `private theorem`/`private lemma` with `>= min_helper_lines` proof-body lines
+    whose leaf identifier occurs exactly once in the entire masked file (outside its own declared
+    name) and strictly inside another theorem/lemma's proof body is folded into that caller's tree.
+    Runs in O(n) single-pass identifier scanning with O(k) memoized root resolution.
+    """
+    code, syntax = masks(text)
+    if "private" not in syntax:
+        return []
+    boundaries = command_starts(syntax) + [len(syntax)]
+    prefixes = scope_prefixes(syntax)
+    decls: list[dict] = []
+    line_no = 1
+    line_pos = 0
+    for match in DECL.finditer(syntax):
+        start = match.start()
+        line_no += text.count("\n", line_pos, start)
+        line_pos = start
+        end = boundaries[bisect.bisect_right(boundaries, match.end())]
+        try:
+            offset = start + signature_end(syntax[start:end])[1]
+        except ValueError as error:
+            raise ValueError(f"{match[2]}: {error}") from error
+        body = re.sub(r"^\s*by\b", "", code[offset:end], count=1)
+        body_lines = [line.strip() for line in body.splitlines() if line.strip()]
+        prefix = prefixes[bisect.bisect_right(prefixes, start, key=lambda item: item[0]) - 1][1]
+        name = match[2]
+        assert name is not None and match[1] is not None
+        full_name = name.removeprefix("_root_.") if name.startswith("_root_.") else prefix + name
+        has_attr = "@[" in syntax[start:match.tail_start]
+        decl_head = syntax[match.tail_start:match.end()]
+        kw_idx = decl_head.rfind(match[1], 0, len(decl_head) - len(name))
+        is_private = kw_idx >= 0 and bool(_PRIVATE_MOD_RE.search(decl_head[:kw_idx]))
+        short = name.rsplit(".", 1)[-1]
+        leaf_end = match.end()
+        leaf_start = leaf_end - len(short)
+        decls.append({
+            "full_name": full_name,
+            "name": name,
+            "short": short,
+            "kind": match[1],
+            "file": path,
+            "line": line_no,
+            "body_lines": len(body_lines),
+            "body_start": offset,
+            "end": end,
+            "leaf_span": (leaf_start, leaf_end),
+            "is_private": is_private,
+            "has_attr": has_attr,
+        })
+
+    cand_indices = [
+        i for i, d in enumerate(decls)
+        if d["is_private"] and not d["has_attr"] and d["body_lines"] >= min_helper_lines
+    ]
+    if not cand_indices:
+        return []
+
+    cand_shorts = {decls[i]["short"] for i in cand_indices}
+    occurrences: dict[str, list[tuple[int, int]]] = {}
+    for tok in _IDENT_TOKEN.finditer(syntax):
+        ident = tok.group(0)
+        if ident in cand_shorts:
+            bucket = occurrences.setdefault(ident, [])
+            if len(bucket) < 3:
+                bucket.append((tok.start(), tok.end()))
+
+    body_starts = [d["body_start"] for d in decls]
+    parent_of: dict[int, int] = {}
+    for i in cand_indices:
+        d = decls[i]
+        refs = [span for span in occurrences.get(d["short"], ()) if span != d["leaf_span"]]
+        if len(refs) != 1:
+            continue
+        ref_pos = refs[0][0]
+        p_idx = bisect.bisect_right(body_starts, ref_pos) - 1
+        if p_idx >= 0 and p_idx != i and decls[p_idx]["body_start"] <= ref_pos < decls[p_idx]["end"]:
+            parent_of[i] = p_idx
+    if not parent_of:
+        return []
+
+    # Memoized root resolution keeps deep single-use chains strictly O(k) and cycle-safe.
+    root_of: dict[int, int | None] = {}
+    for i in parent_of:
+        if i in root_of:
+            continue
+        trail: list[int] = []
+        seen: set[int] = set()
+        cur = i
+        while cur in parent_of and cur not in root_of and cur not in seen:
+            seen.add(cur)
+            trail.append(cur)
+            cur = parent_of[cur]
+        if cur in root_of:
+            resolved = root_of[cur]
+        elif cur in seen:
+            resolved = None
+        else:
+            resolved = cur
+        for node in trail:
+            root_of[node] = resolved
+
+    children_by_root: dict[int, list[dict]] = defaultdict(list)
+    for i, root_idx in root_of.items():
+        if root_idx is not None:
+            children_by_root[root_idx].append(decls[i])
+
+    chains: list[dict] = []
+    for root_idx, helpers in children_by_root.items():
+        root = decls[root_idx]
+        helpers.sort(key=lambda h: (-h["body_lines"], h["line"], h["full_name"]))
+        combined = root["body_lines"] + sum(h["body_lines"] for h in helpers)
+        chains.append({
+            "full_name": root["full_name"],
+            "name": root["name"],
+            "file": path,
+            "line": root["line"],
+            "kind": root["kind"],
+            "body_lines": root["body_lines"],
+            "combined_lines": combined,
+            "helpers": [
+                {
+                    "full_name": h["full_name"],
+                    "name": h["name"],
+                    "line": h["line"],
+                    "body_lines": h["body_lines"],
+                }
+                for h in helpers
+            ],
+        })
+    chains.sort(key=lambda item: (-item["combined_lines"], item["file"], item["line"]))
+    return chains
+
+
+def single_use_private_splits(
+    old: dict[str, str],
+    new: dict[str, str],
+    *,
+    warn_over: int = COMPRESSION_PASS_PROOF,
+    min_helper_lines: int = SINGLE_USE_HELPER_MIN_LINES,
+    deltas: list[tuple[dict, dict | None]] | None = None,
+) -> list[dict]:
+    """Added or modified proofs whose single-use `private` helper chains duck review thresholds."""
+    if deltas is None:
+        deltas = _proof_deltas(old, new)
+    delta_map = {(row["file"], row["full_name"]): prev for row, prev in deltas}
+    thresholds = _semicolon_thresholds(warn_over)
+
+    def old_len(path: str, full_name: str, current_lines: int) -> int:
+        key = (path, full_name)
+        if key not in delta_map:
+            # `_proof_deltas` omits only verbatim unchanged/moved/renamed proofs.
+            return current_lines
+        prev = delta_map[key]
+        return prev["body_lines"] if prev is not None else 0
+
+    found: list[dict] = []
+    for path, text in new.items():
+        for chain in scan_single_use_private_chains(text, path, min_helper_lines=min_helper_lines):
+            crossed = tuple(
+                t for t in thresholds if chain["body_lines"] <= t < chain["combined_lines"]
+            )
+            if not crossed:
+                continue
+            has_new_helper = False
+            has_grown_helper = False
+            for h in chain["helpers"]:
+                key = (path, h["full_name"])
+                if key not in delta_map:
+                    continue
+                prev = delta_map[key]
+                if prev is None:
+                    has_new_helper = True
+                elif h["body_lines"] > prev["body_lines"]:
+                    has_grown_helper = True
+            if not (has_new_helper or has_grown_helper):
+                continue
+            if not has_new_helper:
+                old_combined = old_len(path, chain["full_name"], chain["body_lines"]) + sum(
+                    old_len(path, h["full_name"], h["body_lines"]) for h in chain["helpers"]
+                )
+                if not (
+                    any(old_combined <= t < chain["combined_lines"] for t in crossed)
+                    or chain["combined_lines"] > old_combined + LONG_GROWTH
+                ):
+                    continue
+            found.append({
+                **chain,
+                "crossed_thresholds": crossed,
+                "has_new_helper": has_new_helper,
+            })
+    found.sort(
+        key=lambda item: (
+            -max(item["crossed_thresholds"]),
+            -item["combined_lines"],
+            item["file"],
+            item["line"],
+        )
+    )
+    return found
+
+
 def long_proofs(old: dict[str, str], new: dict[str, str]) -> list[dict]:
     """The long proofs that a change of these sources (text by path) adds or lengthens.
 
@@ -1132,6 +1428,7 @@ def report_changes(
     rows = _select_long_proofs(deltas, LONG_PROOF)
     severe = _select_long_proofs(deltas, warn_over, include_crossings=True) if warn_over > 0 else []
     packed_rows = _select_semicolon_packed(deltas, warn_over=warn_over)
+    split_rows = single_use_private_splits(old, new, warn_over=warn_over, deltas=deltas)
     ex_old, ex_new = _comparison_example_sources(base, head_commit, old, new)
     ex_deltas = _example_deltas(ex_old, ex_new)
     ex_rows = _select_long_proofs(ex_deltas, LONG_PROOF)
@@ -1205,6 +1502,27 @@ def report_changes(
                 f'{semi_detail}): `{item["full_name"]}` ({item["file"]}:{item["line"]})'
             )
         blocks.append("\n".join(packed_lines))
+
+    if split_rows:
+        split_lines = [
+            "### Single-use private proof-split notice (advisory)\n\n"
+            f"{len(split_rows)} added or modified proof(s) call single-use `private` helper(s) "
+            f"(>= {SINGLE_USE_HELPER_MIN_LINES} lines, 1 reference in file) whose combined body "
+            "length crosses a review threshold; count single-use private splits as one proof "
+            '(policy/review.md, "Review record").\n'
+        ]
+        for item in split_rows:
+            helpers_str = ", ".join(
+                f"`{h['name']}` {h['body_lines']}L" for h in item["helpers"]
+            )
+            crossed_str = ", ".join(f">{t}" for t in item["crossed_thresholds"])
+            noun = "helper" if len(item["helpers"]) == 1 else "helpers"
+            split_lines.append(
+                f'- {item["body_lines"]} lines ({item["combined_lines"]} combined with '
+                f'{len(item["helpers"])} single-use `private` {noun}: {helpers_str}; '
+                f'crosses {crossed_str}): `{item["full_name"]}` ({item["file"]}:{item["line"]})'
+            )
+        blocks.append("\n".join(split_lines))
 
     large_delta_files = sorted(
         (item for item in per_file if item["delta"] > LARGE_FILE_DELTA),
@@ -1293,6 +1611,22 @@ def report_changes(
             print(
                 f"::notice file={escape_github(item['file'], prop=True)},line={item['line']},"
                 f"title={escape_github('Semicolon-packed proof', prop=True)}::"
+                f"{escape_github(msg)}"
+            )
+        for item in split_rows[:limit]:
+            helpers_str = ", ".join(
+                f"`{h['name']}` ({h['body_lines']}L)" for h in item["helpers"]
+            )
+            crossed_str = ", ".join(f">{t}" for t in item["crossed_thresholds"])
+            msg = (
+                f"`{item['full_name']}` has {item['body_lines']} proof-body lines "
+                f"({item['combined_lines']} combined with single-use `private` helper(s) "
+                f"{helpers_str}, crossing {crossed_str}). Count single-use private splits "
+                "as one proof (policy/review.md#review-record)."
+            )
+            print(
+                f"::notice file={escape_github(item['file'], prop=True)},line={item['line']},"
+                f"title={escape_github('Single-use private proof split', prop=True)}::"
                 f"{escape_github(msg)}"
             )
 
@@ -1471,6 +1805,12 @@ theorem type_let (n : Nat) :
     let j : Nat := k
     j = k := by
   rfl
+theorem let_equations :
+    let f : Nat → Nat
+      | 0 => 0
+      | k + 1 => k + 1
+    f 0 = 0 := by
+  rfl
 @[expose] public def annotated : List Nat := []
 @[simp] public lemma after_annotated : annotated = [] := rfl
 @[expose] def multi_line : List Nat := [0]
@@ -1543,7 +1883,8 @@ end Sample
     rows = scan(sample, "CslibFrontier/Sample.lean")
     assert [(r["name"], r["body_lines"]) for r in rows] == [
         ("short", 1), ("term", 1), ("quoted", 1), ("separate_attribute", 1), ("equations", 2),
-        ("type_let", 1), ("after_annotated", 1), ("after_multi_line", 1), ("do_let", 1),
+        ("type_let", 1), ("let_equations", 1), ("after_annotated", 1), ("after_multi_line", 1),
+        ("do_let", 1),
         ("absolute", 1), ("absolute_argument", 1), ("or_patterns", 2), ("match_statement", 2),
         ("match_lines", 1), ("nested_match", 1), ("bar_discriminant", 1),
         ("match_discriminant", 1), ("structure_body", 1), ("statement_have", 1), ("prefixed", 1),

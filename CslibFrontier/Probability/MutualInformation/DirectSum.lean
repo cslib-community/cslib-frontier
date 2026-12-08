@@ -14,6 +14,7 @@ import CslibFrontier.Probability.Divergence.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith
@@ -228,9 +229,7 @@ private theorem dist_left_midpoint [Fintype τ] (P₀ P₁ : PMF τ) :
   have hQ (t : τ) : (Q t).toReal = ((P₀ t).toReal + (P₁ t).toReal) / 2 := by
     simp only [Q, PMF.bind_apply, tsum_fintype, Fintype.sum_bool, PMF.uniformOfFintype_apply,
       Fintype.card_bool, Nat.cast_ofNat, ↓reduceIte, Bool.false_eq_true]
-    rw [ENNReal.toReal_add (ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _))
-      (ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _)),
-      ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+    ennreal_to_real
     ring
   rw [dist_eq, dist_eq]
   have hsum : ∑ t : τ, |(P₀ t).toReal - (Q t).toReal| =
