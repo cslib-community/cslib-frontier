@@ -14,7 +14,7 @@ public import CslibFrontier.Crypto.Computational.MerkleDamgard
 public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Crypto.Computational.WordSignature
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -584,8 +584,7 @@ theorem SignatureScheme.EUFCMA.wordEUFCMA_hashAndSign
     (isOraclePPT_baseForger H hH hboundPoly hadversary)
   have hcol := hcr.negligible (collisionFinder S H hH hlen adversary)
     (isPPT_collisionFinder S H hH hlen hadversary)
-  exact negligible_of_le (hbase.add hcol)
-    (succProbability_eufCmaGame_le S H hH hlen hbound_le adversary)
+  negligible using succProbability_eufCmaGame_le S H hH hlen hbound_le adversary
 
 /-- **Theorem 13.4** specialized to a bundled `HashFamily` ([KatzLindell2020], Section 13.3,
 p. 468). -/

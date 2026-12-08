@@ -18,7 +18,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.QueryBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
@@ -940,11 +940,9 @@ theorem dhMultiWitness_of_ddh (F : DecodablePrimeOrderGroupFamily)
           (exec (fkeGroupMulti F gen SID).toProtocol (compSim (dhMultiSim F SID) A) ∅ Z)
           (fun κ aux => eval_exec_dhMultiIdeal_empty F gen A Z κ aux) κ]
       exact advantage_dhMulti_prog_le_of_queryBounded F gen Q prog κ (hQ κ)
-    have htail : Negligible (fun κ => ((10 * (Q κ + 1) : ℝ≥0) / 2 ^ κ)) := by
-      have hpoly : PolynomiallyBounded (fun κ => 10 * (Q κ + 1)) :=
-        (PolynomiallyBounded.const 10).mul (hQpb.add (PolynomiallyBounded.const 1))
-      simpa [Nat.cast_mul, Nat.cast_add, Nat.cast_one] using hpoly.negligible_div_two_pow
-    exact negligible_of_le (((hddh _ hD).add hddh.negligible_expected_inv_order).add htail) hadv
+    have _ := hddh _ hD
+    have _ := hddh.negligible_expected_inv_order
+    negligible using hadv
   · exact Computational.Close.of_eval_eq fun κ aux =>
       eval_exec_dhMulti_eq_of_nonempty F gen C hC A Z κ aux
 

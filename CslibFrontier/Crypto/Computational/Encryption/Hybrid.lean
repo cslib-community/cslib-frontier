@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
 
@@ -1011,14 +1012,11 @@ theorem KEMINDCPA.hybrid_indcpa {keyLen : ℕ → ℕ} {Msg : Type} {encMsg : Ms
     (hencryptSym : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨n, k, msg⟩ => encryptSym n k msg)) :
     INDCPAOf encMsg keyGen (hybridEncrypt encaps encryptSym) := by
   intro adversary hadversary
-  have hkemFalse := hkem (hybridToKEMDistinguisher encryptSym adversary false)
-    (isPPT_hybridToKEMDistinguisher hencryptSym hadversary false)
-  have hkemTrue := hkem (hybridToKEMDistinguisher encryptSym adversary true)
-    (isPPT_hybridToKEMDistinguisher hencryptSym hadversary true)
+  have _ (b : Bool) := hkem (hybridToKEMDistinguisher encryptSym adversary b)
+    (isPPT_hybridToKEMDistinguisher hencryptSym hadversary b)
   have hdemAdv := hdem (hybridToDEMAdversary keyGen encaps adversary)
     (isPPT_hybridToDEMAdversary hkeyGen hencaps hadversary)
-  exact negligible_of_le ((hkemFalse.add hkemTrue).add hdemAdv)
-    (advantage_hybridGame_le keyLen keyGen encaps encryptSym adversary)
+  negligible using advantage_hybridGame_le keyLen keyGen encaps encryptSym adversary
 
 /-- When `valid` ignores the public key, running the unrestricted `demKeyGame keyLen` on the DEM
 adversary built from `adversary.restrict valid` has the same output distribution as running
@@ -1075,16 +1073,15 @@ theorem KEMINDCPA.hybrid_indcpaOn {keyLen : ℕ → ℕ} {Msg : Type} {encMsg : 
     INDCPAOn valid encMsg keyGen (hybridEncrypt encaps encryptSym) := by
   intro adversary hadversary
   have hA' := hadversary.restrict hvalid
-  have hkemFalse := hkem (hybridToKEMDistinguisher encryptSym (adversary.restrict valid) false)
-    (isPPT_hybridToKEMDistinguisher hencryptSym hA' false)
-  have hkemTrue := hkem (hybridToKEMDistinguisher encryptSym (adversary.restrict valid) true)
-    (isPPT_hybridToKEMDistinguisher hencryptSym hA' true)
+  have _ (b : Bool) := hkem (hybridToKEMDistinguisher encryptSym (adversary.restrict valid) b)
+    (isPPT_hybridToKEMDistinguisher hencryptSym hA' b)
   have hdemAdv := hdem (hybridToDEMAdversary keyGen encaps (adversary.restrict valid))
     (isPPT_hybridToDEMAdversary hkeyGen hencaps hA')
-  refine negligible_of_le ((hkemFalse.add hkemTrue).add hdemAdv) fun n => ?_
-  simpa only [eval_game_restrict, eval_demKeyGame_hybridToDEMAdversary_restrict keyLen valid hpk,
-    Pi.add_apply] using
-    advantage_hybridGame_le keyLen keyGen encaps encryptSym (adversary.restrict valid) n
+  have hle (n : ℕ) := advantage_hybridGame_le keyLen keyGen encaps encryptSym
+    (adversary.restrict valid) n
+  simp only [eval_game_restrict,
+    eval_demKeyGame_hybridToDEMAdversary_restrict keyLen valid hpk] at hle
+  negligible using hle
 
 /-! ### Non-vacuous One-Time Pad DEMs -/
 
