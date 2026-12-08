@@ -16,6 +16,9 @@ import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Probability.PMF.Independence
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Fixed-Capacity Succinct Dynamic Dictionary with High-Probability `O_c(1)` Operations
@@ -163,6 +166,8 @@ private noncomputable def scratchWhp : ℕ :=
 `32..131` for `WhpCoreParams` / `WhpParams`, and `132..` for `Realizes` scratch). -/
 noncomputable def rWhp : ℕ :=
   132 + scratchWhp
+
+attribute [local wram_arith] offQuotWhp offHashFp offHashBkt bktHashWords fpHashWords
 
 private theorem le_rWhp : 132 ≤ rWhp :=
   Nat.le_add_right 132 _
@@ -784,8 +789,7 @@ private theorem mem_support_resampleStage {w w₀ base off c_tab d b_char M : �
       z.2 = 2 + BitPackedDoubleTabulation.resampleSteps w c_tab d b_char M := by
   have hya := hy.set (i := sReg 0) (v := base + off) (by fits)
   rw [resampleStage, ← bind_pure_comp] at hz
-  obtain ⟨u, hu, hp⟩ := OracleComp.mem_supportWith_bind_iff.mp hz
-  cases OracleComp.eq_of_mem_supportWith_pure hp
+  supp_cases hz with ⟨u, hu, rfl⟩
   obtain ⟨_, hsr, _, hmem, hu_bdd, hst⟩ := BitPackedDoubleTabulation.mem_support_resampleComp hw
     hw₀ (resampleStage_regs0 y (base + off)) hfit (hya.comap resampleReg) hu
   have hregs (i : Fin 132) (hi : 12 ≤ i.val) (h0 : i ≠ 0) :
@@ -989,8 +993,7 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
           offHashFp c w n_max + BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c)
             (bCharWhp n_max) (fpBitsWhp n_max) := rfl
       have hq_le_sp : offQuotWhp c w n_max ≤ largeSpaceWhp c U V w n_max := by
-        dsimp only [largeSpaceWhp, offQuotWhp, offHashFp, offHashBkt, bktHashWords, fpHashWords]
-        omega
+        wram_omega
       have hsr₁₂ := BitPackedDoubleTabulation.seedRep_congr_mem hw hsr₁
         (fun a _ ha2 => hmem₂ a (Or.inl (by omega)))
       have hext₁ := BitPackedDoubleTabulation.extractSeed_eq_of_seedRep hsr₁₂
@@ -1013,9 +1016,7 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
                 (bCharWhp n_max) (fpBitsWhp n_max) := by
       intro z₁₂ hz₁₂
       dsimp only [m₁₂] at hz₁₂
-      obtain ⟨z₁, hz₁, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hz₁₂
-      obtain ⟨z₂, hz₂, hp⟩ := OracleComp.mem_supportWith_bind_iff.mp hrest
-      cases OracleComp.eq_of_mem_supportWith_pure hp
+      supp_cases hz₁₂ with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
       exact (hy₂_pair z₁ hz₁ z₂ hz₂).2
     let tailEx (y₂ : Data rWhp) (hi : hasInv y₂) :=
       exec_initFastTail henv hi.1 hi.2.1 hi.2.2.1 hi.2.2.2.1 hi.2.2.2.2.1 hi.2.2.2.2.2
@@ -1193,10 +1194,8 @@ private theorem exec_opCode {c U V w n_max base : ℕ}
   · rwa [whpRunPure_snoc]
   have hmc_le := hfast_mc ops rfl hhit
   dsimp only [d_in, wp, enc] at hn₂
-  have hn₂_le : n₂ ≤ realizes_whpStepPureGen.factor * (whpFastBranchCost c + 1) :=
-    hn₂.trans (Nat.mul_le_mul_left _ (Nat.succ_le_succ hmc_le))
   dsimp only [worstCaseTimeWhp]
-  omega
+  stride_omega
 
 /-! ## Section 6: `HighProbStateTransitionImpl` Packaging and Headline Theorems -/
 
@@ -1352,10 +1351,8 @@ succinct dynamic dictionary (`Dynamic.spec U V n_max`). -/
 private theorem packedWords_le_bits_add_two {N k w : ℕ} (hw : 0 < w) :
     packedWords N k w ≤ N * k + 2 := by
   unfold packedWords
-  have hlt : N * k + w - 1 < w * (N * k + 1) := by
-    have : N * k ≤ N * k * w := Nat.le_mul_of_pos_right _ hw
-    rw [Nat.mul_add_one, Nat.mul_comm w]; omega
-  have hdiv : (N * k + w - 1) / w ≤ N * k := Nat.lt_succ_iff.mp (Nat.div_lt_of_lt_mul hlt)
+  have hmul : N * k ≤ w * (N * k) := Nat.le_mul_of_pos_left _ hw
+  have hdiv : (N * k + w - 1) / w ≤ N * k := (Nat.div_le_iff_le_mul_add_pred hw).2 (by omega)
   omega
 
 /-- Explicit `O(n_max)` deterministic upper bound on fresh initialization instructions:
@@ -1409,8 +1406,7 @@ private theorem execWhpSteps_modifies {B : Basis} {r_ds n_par : ℕ}
   | nil _ => exact hinit
   | @cons o os τ τ_final m_op μ_step hstep _ ih =>
     refine ih fun tr' htr' => ?_
-    obtain ⟨tr, htr, hmap⟩ := (PMF.mem_support_bind_iff _ _ _).mp htr'
-    obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hmap
+    supp_cases htr' with ⟨tr, htr, p, hp, rfl⟩
     have ht_cur : tr.current ∈ (τ.map WhpSeqOutcome.current).support :=
       (PMF.mem_support_map_iff _ _ _).mpr ⟨tr, htr, rfl⟩
     exact fun a ha => (((hstep tr.current ht_cur).2.2.2.2 p hp).2.2.2.2 a ha).trans

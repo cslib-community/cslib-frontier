@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCase5aCode
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Word-RAM code for one step of the packed `4n - 9d` refuter
@@ -119,10 +120,8 @@ theorem stepTime_le (N E n k : ℕ) (c : StepChoice) :
 /-- `stepTimeBound` is monotone in the number of pair records. -/
 theorem stepTimeBound_mono (N E n : ℕ) {k k' : ℕ} (h : k ≤ k') :
     stepTimeBound N E n k ≤ stepTimeBound N E n k' := by
-  have h₁ : 8 * N * (12 * k + 32) ≤ 8 * N * (12 * k' + 32) :=
-    Nat.mul_le_mul_left _ (by omega)
   unfold stepTimeBound
-  omega
+  stride_omega
 
 /-! ### The dispatch -/
 

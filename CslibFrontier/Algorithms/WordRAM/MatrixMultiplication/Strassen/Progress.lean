@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.QuarterUpdate
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Actual partial Strassen accumulations
@@ -93,9 +94,7 @@ theorem exec_accumulate_progress {w p k A B a b out scratch frames frame : ℕ}
       cases subtract <;> simp [sub_eq_add_neg]
     · simp only [he, ite_false, progressValue, Function.update_of_ne he]
   · rw [memory _ (Or.inr ?_), hprod j hj]
-    have ht := Nat.mul_le_mul_right (4 ^ k * p) (Nat.succ_le_of_lt t.isLt)
     have ho := hl.output_before
-    rw [Nat.succ_mul] at ht
-    rw [pow_succ, Nat.mul_comm (4 ^ k) 4, Nat.mul_assoc] at ho; omega
+    rw [pow_succ', Nat.mul_assoc] at ho; stride_omega [t.isLt]
 
 end Cslib.Algorithms.WordRAM.Strassen

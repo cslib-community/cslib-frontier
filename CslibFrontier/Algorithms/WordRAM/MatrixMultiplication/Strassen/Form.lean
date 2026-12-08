@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.CopyForm
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.ArithmeticForm
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Uniform execution of actual Strassen operand forms
@@ -44,12 +45,9 @@ theorem exec_form {w q t₁ t₂ A : ℕ} (base dst : Fin 64) (sign : ℤ) (x : 
   · obtain ⟨y, hy, values, frame, regs⟩ := exec_copyForm base dst x hd hbt hdt hq ht₁ hw hsep
     have he : ExecWithin (w + 2) (form base dst t₁ t₂ sign) x y (26 * q + 12) := by
       simpa only [form, hs, ite_true] using hy.mono (by omega : 7 * q + 9 ≤ 26 * q + 12)
-    have hquarter : t₁ * q + q ≤ 4 * q := by
-      have hm := Nat.mul_le_mul_right q (Nat.succ_le_of_lt ht₁)
-      simpa only [Nat.succ_mul] using hm
     refine ⟨y, he, ?_, frame, regs⟩
     intro j hj
-    rw [values j hj, Nat.add_assoc, hinput _ (by omega)]
+    rw [values j hj, Nat.add_assoc, hinput _ (by stride_omega)]
     simp only [hs, ite_true]
   · obtain ⟨y, hy, values, frame, regs⟩ :=
       exec_arithmeticForm base dst sign x u hb hd hbt hdt hq ht₁ ht₂ hs hbound hu hinput hw hsep

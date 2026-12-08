@@ -16,6 +16,7 @@ import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CircuitImbalance
 import Mathlib.Data.List.GetD
@@ -1940,21 +1941,16 @@ private theorem exec_bareissRowBody {w L : ℕ}
     · intro u hu j hj
       wram_simp
       rcases Nat.lt_succ_iff_lt_or_eq.mp hu with hlt | rfl
-      · have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hlt hj
-        rw [hz₂_frame _ (by omega)]
+      · rw [hz₂_frame _ (by stride_omega)]
         exact hz_done u hlt j hj
       · rw [hz₂_row j hj, hst'_entry hi hj, ite_eq_right hip]
     · intro u hu1 hu2 j hj
       wram_simp
-      have : (i + 1) * (inst.rows + 1) ≤ u * (inst.rows + 1) := Nat.mul_le_mul_right _ hu1
-      rw [Nat.succ_mul] at this
-      rw [hz₂_frame _ (by omega)]
+      rw [hz₂_frame _ (by stride_omega)]
       exact hz_todo u (by omega) hu2 j hj
     · intro a ha
       wram_simp
-      have : (i + 1) * (inst.rows + 1) ≤ inst.rows * (inst.rows + 1) := Nat.mul_le_mul_right _ hi
-      rw [Nat.succ_mul] at this
-      rw [hz₂_frame a (by omega)]
+      rw [hz₂_frame a (by stride_omega)]
       exact hz_high a ha
 
 /-- Row loop over `bareissRowBody`: applies one fraction-free Bareiss pivot step to all rows. -/

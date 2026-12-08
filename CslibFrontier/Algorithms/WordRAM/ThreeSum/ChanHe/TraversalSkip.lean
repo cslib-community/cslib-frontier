@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStackFrame
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStep
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Complete skipped transitions of the native worklist
@@ -62,10 +63,7 @@ theorem skip_transition {a : Arena} {w : ℕ} {target : List Node}
     fun i => hheap ▸ h.outputBounds i, ?_,
     fun p hp => (hmem p (Or.inl hp)).trans (h.protectedMemory p hp)⟩, by omega⟩
   · rw [hheap]
-    have := h.heapBudget
-    have := Nat.mul_le_mul_right (allocationSize a.n a.m a.N) (by omega :
-      (Cursor.mk es ns).work ≤ (Cursor.mk (e :: es) ns).work)
-    omega
+    stride_omega [h.heapBudget]
   · have hb : ns.length + (Cursor.mk (e :: es) ns).work ≤ a.outputCapacity := h.tableBudget
     change ns.length + (Cursor.mk es ns).work ≤ a.outputCapacity
     omega

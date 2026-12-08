@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
@@ -62,18 +63,14 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 `(j / K + 1) * K = j + 1`. -/
 private theorem div_succ_of_sub_mod_eq_zero {j K : ℕ} (hK : 0 < K) (hoff : (K - 1) - j % K = 0) :
     (j + 1) / K = j / K + 1 ∧ (j / K + 1) * K = j + 1 := by
-  have hmod := Nat.mod_lt j hK
-  have hdiv := Nat.div_add_mod j K
-  have hj_eq : j + 1 = (j / K + 1) * K := by rw [Nat.add_one_mul, Nat.mul_comm _ K]; omega
+  have hj_eq : j + 1 = (j / K + 1) * K := by rw [Nat.mul_comm _ K]; stride_omega
   exact ⟨by rw [hj_eq, Nat.mul_div_cancel _ hK], hj_eq.symm⟩
 
 /-- Arithmetic helper: when `(K - 1) - j % K ≠ 0` (`0 < K`), `(j + 1) / K = j / K`. -/
 private theorem div_succ_of_sub_mod_ne_zero {j K : ℕ} (hK : 0 < K) (hoff : (K - 1) - j % K ≠ 0) :
     (j + 1) / K = j / K := by
-  have hmod := Nat.mod_lt j hK
-  have hdiv := Nat.div_add_mod j K
-  rw [show j + 1 = (j % K + 1) + K * (j / K) by omega,
-    Nat.add_mul_div_left _ _ hK, Nat.div_eq_of_lt (by omega), Nat.zero_add]
+  rw [show j + 1 = (j % K + 1) + K * (j / K) by stride_omega,
+    Nat.add_mul_div_left _ _ hK, Nat.div_eq_of_lt (by stride_omega), Nat.zero_add]
 
 /-- Dictionary parameters `x.1.1` in a parameter-free step input `((dp, arg), state)`. -/
 abbrev ovfGenParams {α β : Type} (x : (DictParams × α) × β) : DictParams := x.1.1
@@ -306,11 +303,7 @@ theorem realizes_resolveOvfStepGen :
     have hp_lt : d2.2 < gmAt d1.1 U V w₀ n_max h_space s.mem 0 := by
       rw [h.2.2.2.2.1 hc, hslab.nslabs_eq]
       exact hslab.ptr_lt d1.2 h.2.1 _ ((Nat.div_lt_iff_lt_mul hK).2 hc)
-    have h1 := Nat.mul_le_mul_right (slabSize n_max) hp_lt
-    rw [Nat.add_one_mul] at h1
-    have := Nat.mod_lt d2.1 hK
-    have := h.2.2.2.1.multi_total_le hb_pos
-    exact fits_of_le_max_n_one h.1 hw hnU hU (by omega)
+    exact fits_of_le_max_n_one h.1 hw hnU hU (by stride_omega [h.2.2.2.1.multi_total_le hb_pos])
   · have hbc := bCount_le_n_max h.2.2.2.1 d1.2; have := h.2.2.1
     exact fits_of_le_max_n_one h.1 hw hnU hU (by omega)
   · rw [clientResult_readGMProg s hq_lt] at hc
