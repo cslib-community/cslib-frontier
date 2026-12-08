@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.NumberTheory.SqrtPrimeWindow
 public import CslibFrontier.Foundations.RingTheory.CyclicIntRing
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Tactic.DeriveFintype
-import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Modular counts and prime selection for integer Exact Triangle
@@ -324,11 +323,12 @@ theorem IsSelectedPrime.falsePositiveCount_mul_card_le_sum {n D p : ℕ} {wAB wB
 -/
 private theorem log_le_four_mul_log_sqrt_div_two (D : ℕ) (hD : 16 ≤ D) :
     Real.log D ≤ 4 * Real.log (Real.sqrt D / 2) := by
+  have hD16 : (16 : ℝ) ≤ D := by exact_mod_cast hD
   -- `log(√D/2) = (log D)/2 - log 2`, and `4 log 2 = log 16 ≤ log D`.
   have hlog16 : 4 * Real.log 2 ≤ Real.log D := by
-    simpa [Real.log_pow] using Real.log_le_log (by norm_num) (show (2 : ℝ) ^ 4 ≤ D by cast_linarith)
-  rw [Real.log_div (Real.sqrt_pos.mpr (by cast_linarith)).ne' (by norm_num),
-    Real.log_sqrt (by cast_linarith)]
+    simpa [Real.log_pow] using Real.log_le_log (by norm_num) (show (2 : ℝ) ^ 4 ≤ D by linarith)
+  rw [Real.log_div (Real.sqrt_pos.mpr (by linarith)).ne' (by norm_num),
+    Real.log_sqrt (by linarith)]
   linarith [hlog16]
 
 /-- For `16 ≤ D ≤ n`, `κ ≥ 1` and edge weights bounded by `n^κ`, a positive pointwise prime-count
@@ -381,13 +381,14 @@ theorem exists_falsePositiveCount_le :
           D) := by
   obtain ⟨c, hc, hcard⟩ := Nat.exists_pos_mul_sqrt_div_log_le_card_sqrtPrimeWindow
   refine ⟨max 1 (8 / c), le_max_left _ _, fun {n D p κ} hD hDn hκ wAB wBC wAC hT hp => ?_⟩
-  have hlogn : 0 ≤ Real.log n := Real.log_nonneg (by cast_linarith)
+  have hn : (16 : ℝ) ≤ n := by exact_mod_cast hD.trans hDn
+  have hlogn : 0 ≤ Real.log n := Real.log_nonneg (by linarith)
   -- `log(3n^κ) = log 3 + κ log n ≤ 2κ log n`, because `3 ≤ n` and `κ ≥ 1`.
   have hlog : Real.log (3 * (n : ℝ) ^ κ) ≤ 2 * κ * Real.log n := by
-    rw [Real.log_mul (by norm_num) (Real.rpow_pos_of_pos (show (0 : ℝ) < n by cast_linarith) κ).ne',
-      Real.log_rpow (by cast_linarith)]
-    linarith [(Real.log_le_log (by norm_num) (show (3 : ℝ) ≤ n by cast_linarith)).trans
-      (le_mul_of_one_le_left hlogn hκ)]
+    have hlog3 : Real.log 3 ≤ κ * Real.log n :=
+      (Real.log_le_log (by norm_num) (by linarith)).trans (le_mul_of_one_le_left hlogn hκ)
+    rw [Real.log_mul (by norm_num) (by positivity), Real.log_rpow (by linarith)]
+    linarith [hlog3]
   calc ((falsePositiveCount wAB wBC wAC) p : ℝ) ≤ 4 / c * ((n : ℝ) ^ 3 * Real.log (3 * (n : ℝ) ^
       κ) / Real.sqrt D) :=
         (falsePositiveCount_le_of_le_card_sqrtPrimeWindow wAB wBC wAC)

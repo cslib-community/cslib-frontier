@@ -112,7 +112,7 @@ public theorem exists_counter_of_polyTime_toDeclared {α : Type} {encA : α ↪ 
         ((p : ℝ) + 1) ^ e₀ * (((encA x).length : ℝ) + 1) ^ (dv + dg + 1 + q * e₀) := by
       exact_mod_cast (hpow x e₀).trans
         (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (Nat.le_add_left _ _)))
-    have hQ : (1 : ℝ) ≤ ((p : ℝ) + 1) ^ e₀ := one_le_pow₀ (by cast_linarith)
+    have hQ : (1 : ℝ) ≤ ((p : ℝ) + 1) ^ e₀ := one_le_pow₀ (by linarith)
     have hZ : (0 : ℝ) ≤ (((encA x).length : ℝ) + 1) ^ (dv + dg + 1 + q * e₀) := by positivity
     dsimp only [T]
     cast_nlinarith [hP_le x (dv + dg + 1 + q * e₀) (Nat.le_add_right _ _), hT₀ (g' x),

@@ -52,10 +52,6 @@ open scoped ENNReal
 private theorem denominator_lower (n : ℕ) : 10 ^ 6 ≤ axisGapDenominator n := by
   exact Nat.le_mul_of_pos_right _ (by positivity)
 
-private theorem precision_lower (n : ℕ) :
-    (4 : ℝ) * axisGapDenominator n < 2 ^ (4 * axisGapDenominator n).size := by
-  exact_mod_cast Nat.lt_size_self (4 * axisGapDenominator n)
-
 /-- In a prime field above the stated size, the arithmetic error, three corrected evaluation
 errors and dyadic sampling errors sum to at most one half. The normalized Hamming bound comes
 from the axis test. -/
@@ -76,7 +72,7 @@ theorem arithmeticError_le_half {n p R d : ℕ} {H : ℝ}
     have := (lt_div_iff₀ (by positivity)).1 hH
     linarith
   have hprec : 100 ≤ (2 : ℝ) ^ (4 * axisGapDenominator n).size := by
-    cast_linarith [denominator_lower n, precision_lower n]
+    cast_linarith [denominator_lower n, Nat.lt_size_self (4 * axisGapDenominator n)]
   have he : 1 / (2 : ℝ) ^ (4 * axisGapDenominator n).size ≤ 1 / 100 := by
     apply (div_le_iff₀ (by positivity)).2
     linarith
@@ -124,11 +120,9 @@ theorem axisAnd_accept_le (π : List Bool → Bool) {n p : ℕ} [NeZero n] [Fact
     ENNReal.toReal_inv, ENNReal.toReal_mul, ENNReal.toReal_ofNat, ENNReal.toReal_natCast]
   have hmass := PMF.toReal_true_add_toReal_false axis
   by_cases hlow : (axis false).toReal < 1 / (2 * D)
-  · have hprec := precision_lower n
-    change 4 * (D : ℝ) < 2 ^ precision at hprec
-    have hsmall : (2 : ℝ) / 2 ^ precision < 1 / (2 * D) := by
+  · have hsmall : (2 : ℝ) / 2 ^ precision < 1 / (2 * D) := by
       rw [div_lt_div_iff₀ (by positivity) (by positivity)]
-      linarith
+      cast_linarith [Nat.lt_size_self (4 * D)]
     have hrej : (axis false).toReal + 2 / 2 ^ precision < 1 / D := by
       calc _ < 1 / (2 * (D : ℝ)) + 1 / (2 * (D : ℝ)) := add_lt_add hlow hsmall
            _ = 1 / (D : ℝ) := by field_simp; norm_num

@@ -246,15 +246,15 @@ private theorem exists_log_le_of_noPortsDictionaryBound (h : NoPortsDictionaryBo
   push Not at hlt
   -- The columns of a site, `a = 2 ⌈Y³ / 2⌉`, and the factors, `t = ⌊Y⁶⌋`.
   set a := 2 * ⌈Y ^ 3 / 2⌉₊ with ha
-  have ha1 : Y ^ 3 ≤ a := by dsimp only [a]; cast_linarith [Nat.le_ceil (Y ^ 3 / 2)]
+  have ha1 : Y ^ 3 ≤ a := by push_cast [ha]; linarith [Nat.le_ceil (Y ^ 3 / 2)]
   have hax : (a : ℝ) ≤ x := by
     have hY3 : Y ^ 3 ≤ √x := by
       rw [hYdef, ← rpow_mul_natCast hx0.le, sqrt_eq_rpow]
       exact rpow_le_rpow_of_exponent_le (by linarith) (by cast_linarith)
     have hs2 : 2 ≤ √x := by nlinarith [sq_sqrt hx0.le, sqrt_nonneg x]
     have := Nat.ceil_lt_add_one (div_nonneg (pow_nonneg (by linarith : (0 : ℝ) ≤ Y) 3) two_pos.le)
-    dsimp only [a]
-    cast_nlinarith [sq_sqrt hx0.le, mul_nonneg (sub_nonneg.2 hs2) (sqrt_nonneg x)]
+    push_cast [ha]
+    nlinarith [sq_sqrt hx0.le, mul_nonneg (sub_nonneg.2 hs2) (sqrt_nonneg x)]
   clear_value a
   have had : a ≤ d := by exact_mod_cast hx ▸ hax
   have ha0 : 0 < a := Nat.cast_pos.mp ((pow_pos (by linarith) 3).trans_le ha1)

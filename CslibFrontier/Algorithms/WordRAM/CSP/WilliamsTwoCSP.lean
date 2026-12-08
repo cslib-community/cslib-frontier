@@ -750,7 +750,7 @@ theorem williamsTime_le (I : BinaryCSP) :
     have h := CountPrime.cost_le_subcubic M 4
     linarith
   have hpow1 : (1 : ℝ) ≤ ((M : ℝ) + 1) ^ (281 / 100 : ℝ) :=
-    Real.one_le_rpow (by cast_linarith) (by norm_num)
+    Real.one_le_rpow (by linarith) (by norm_num)
   have hwt : (williamsTime I : ℝ) =
       15 * ((I.n : ℝ) + 1) + 3 * ((60 * (I.m : ℝ) + 22) * ((M : ℝ) * (M : ℝ)) + 30) +
         (CountPrime.cost M 4 : ℝ) + 200 := by
@@ -761,7 +761,7 @@ theorem williamsTime_le (I : BinaryCSP) :
     cast_linarith
   have hmul : (180 * (I.m : ℝ) + 66) * (M : ℝ) ^ 2 ≤ 180 * ((I.m : ℝ) + 1) * (M : ℝ) ^ 2 := by
     nlinarith
-  cast_nlinarith
+  nlinarith
 
 /-- Exponential running-time bound on `williamsTime I` for `1 ≤ I.d`:
 `O((n + m + 1) · d² · d^{(281/300) n})`. For `d ≥ 2`, the exponent `281 / 300 < 1` strictly
@@ -814,10 +814,8 @@ theorem williamsTime_le_rpow (I : BinaryCSP) (hd : 1 ≤ I.d) :
     one_le_mul_of_one_le_of_one_le (by nlinarith)
       (Real.one_le_rpow hdR (by positivity))
   set B := (I.d : ℝ) ^ 2 * (I.d : ℝ) ^ ((281 / 300 : ℝ) * (I.n : ℝ))
-  have hn_nn : (0 : ℝ) ≤ (I.n : ℝ) := Nat.cast_nonneg _
-  have hm_nn : (0 : ℝ) ≤ (I.m : ℝ) := Nat.cast_nonneg _
   have h1 := williamsTime_le I
-  have h2 : (I.n : ℝ) ≤ (I.n : ℝ) * B := le_mul_of_one_le_right hn_nn hbase_ge
+  have h2 : (I.n : ℝ) ≤ (I.n : ℝ) * B := le_mul_of_one_le_right (Nat.cast_nonneg _) hbase_ge
   have h3 : ((I.m : ℝ) + 1) * (M : ℝ) ^ 2 ≤ ((I.m : ℝ) + 1) * B :=
     mul_le_mul_of_nonneg_left hM2_le (by positivity)
   nlinarith

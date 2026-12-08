@@ -146,7 +146,7 @@ d \log_2 |x|$ window (`OneWay.exists_eventually_real_abs_sub_le_timeBoundedNat`)
   full version `arXiv:2009.11514v1` (Sections 3, 4, and 5).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto
 
