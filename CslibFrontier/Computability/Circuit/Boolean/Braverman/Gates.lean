@@ -241,30 +241,27 @@ theorem abs_gateApprox_le {ℓ E : ℕ} (hκ : 1 ≤ Fintype.card κ) (op : Unbo
     |gateApprox op S v| ≤ 2 ^ (Fintype.card κ * (E + ℓ + 1)) := by
   set t := Fintype.card κ
   have hE : (1 : ℝ) ≤ 2 ^ E := one_le_pow₀ (by norm_num)
-  have hK : ((op.arity : ℕ) : ℝ) + 1 ≤ 2 ^ ℓ := by exact_mod_cast hop
-  have h2ℓ : (0 : ℝ) ≤ 2 ^ ℓ := by positivity
-  have hK0 : (0 : ℝ) ≤ op.arity := Nat.cast_nonneg _
-  match op, S, v, hv, hop, hK, hK0 with
-  | .not, _, v, hv, _, _, _ =>
+  match op, S, v, hv, hop with
+  | .not, _, v, hv, _ =>
     calc |gateApprox .not _ v| = |1 - v 0| := rfl
       _ ≤ 1 + 2 ^ E := (abs_sub _ _).trans (by rw [abs_one]; exact add_le_add_right (hv 0) 1)
       _ ≤ 2 ^ (E + 1) := by rw [pow_succ]; linarith
       _ ≤ 2 ^ (t * (E + ℓ + 1)) := pow_le_pow_right₀ (by norm_num) (by nlinarith)
-  | .and K, S, v, hv, _, hK, hK0 =>
+  | .and K, S, v, hv, hop =>
     calc |gateApprox (.and K) S v| = |andApprox S v| := rfl
       _ ≤ (1 + K * (1 + 2 ^ E)) ^ t := abs_andApprox_le S (by positivity) hv
       _ ≤ (2 ^ (E + ℓ + 1)) ^ t := by
           refine pow_le_pow_left₀ (by positivity) ?_ t
           rw [pow_succ, pow_add]
-          nlinarith
+          cast_nlinarith [show K < 2 ^ ℓ from hop, Nat.cast_nonneg (α := ℝ) K]
       _ = 2 ^ (t * (E + ℓ + 1)) := by rw [← pow_mul, mul_comm]
-  | .or K, S, v, hv, _, hK, hK0 =>
+  | .or K, S, v, hv, hop =>
     calc |gateApprox (.or K) S v| = |orApprox S v| := rfl
       _ ≤ 1 + (1 + K * 2 ^ E) ^ t := abs_orApprox_le S (by positivity) hv
       _ ≤ 1 + (2 ^ (E + ℓ)) ^ t := by
           refine add_le_add_right (pow_le_pow_left₀ (by positivity) ?_ t) 1
           rw [pow_add]
-          nlinarith
+          cast_nlinarith [show K < 2 ^ ℓ from hop, Nat.cast_nonneg (α := ℝ) K]
       _ ≤ 2 ^ ((E + ℓ) * t + 1) := by
           rw [← pow_mul, pow_succ]
           linarith [one_le_pow₀ (M₀ := ℝ) (a := 2) (n := (E + ℓ) * t) (by norm_num)]
@@ -385,9 +382,6 @@ private theorem nine_div_fifty_le {r z : ℕ} (h₁ : 2 ^ r ≤ z) (h₂ : z < 2
   set N : ℝ := 2 ^ (r + 1) with hN
   have hz1 : 1 ≤ z := le_trans (Nat.one_le_two_pow) h₁
   have hN2 : (2 : ℝ) ≤ N := le_self_pow₀ (by norm_num) (by omega)
-  have hzN : (z : ℝ) * 2 ≥ N := by
-    rw [hN, pow_succ]
-    exact_mod_cast Nat.mul_le_mul_right 2 h₁
   set p : ℝ := 1 / N with hp
   set q : ℝ := 1 - p with hq
   have hpq : p + q = 1 := by ring
@@ -420,8 +414,8 @@ private theorem nine_div_fifty_le {r z : ℕ} (h₁ : 2 ^ r ≤ z) (h₂ : z < 2
     rw [Real.exp_neg, lt_inv_comm₀ (by norm_num) (Real.exp_pos 1)]
     linarith
   have hzp : (1 : ℝ) / 2 ≤ z * p := by
-    rw [hp, mul_one_div, le_div_iff₀ (by linarith)]
-    linarith
+    rw [hp, mul_one_div, le_div_iff₀ (by linarith), hN, pow_succ]
+    cast_linarith
   calc (9 / 50 : ℝ) ≤ 1 / 2 * Real.exp (-1) := by linarith
     _ ≤ z * p * q ^ (z - 1) :=
         mul_le_mul hzp hpow (Real.exp_pos _).le (by positivity)

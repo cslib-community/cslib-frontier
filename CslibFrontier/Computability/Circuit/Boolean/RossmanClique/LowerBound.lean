@@ -576,13 +576,12 @@ private theorem ParamSetup.eventually_stepOK_core {k d : ℕ} {η ε : ℝ} (S :
   have hRpos_pos : 1 ≤ S.rPos := Nat.mul_pos (Nat.succ_pos S.s) (widthAt_pos S.hs1 d)
   have hδ_half_le_γ : S.δ / 2 ≤ S.ε_γ / 4 := by
     cast_nlinarith [show 1 ≤ S.s * S.rPos ^ 2 + S.rPos by omega, S.hδ_γ, S.hδ_pos]
-  have hdβ : (d : ℝ) * S.βStep ≤ ((d + 1 : ℕ) : ℝ) * S.βStep :=
-    mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.le_succ d) S.hβ_pos.le
   set C_fin1 : ℝ := (2 : ℝ) ^ S.rD * (2 * (k : ℝ)) ^ k
   filter_upwards [S.eventually_asympCore,
     ((tendsto_rpow_atTop S.hβ_pos).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop
       ((2 : ℝ) * (4 : ℝ) ^ d),
-    ((tendsto_rpow_atTop (show 0 < 1 - (d : ℝ) * S.βStep by linarith only [hdβ, S.hβ_quarter])).comp
+    ((tendsto_rpow_atTop
+        (show 0 < 1 - (d : ℝ) * S.βStep by cast_linarith [S.hβ_pos, S.hβ_quarter])).comp
       tendsto_natCast_atTop_atTop).eventually_ge_atTop (4 * (k : ℝ) * (4 : ℝ) ^ d),
     eventually_mul_rpow_le (C := 8 * (4 : ℝ) ^ d)
       (e := -(1 - ((d + 1 : ℕ) : ℝ) * S.βStep)) (t := δLayer d ε / 12)

@@ -226,7 +226,6 @@ theorem le_inputGates_of_bounded_incidence (p : Program signature n g)
         hD i.val (mem_compl.mp i.property))
     (residual_deficit_lt p readout hreadout hf hK F)
   have hcard := card_compl_coe_add_card F
-  have hfc0 : (0 : ℝ) ≤ F.card := Nat.cast_nonneg _
   have hroot : 2 * Real.sqrt (Fintype.card ↥Fᶜ / 2) ≤ Real.sqrt (2 * (n : ℝ)) := by
     have hleft := Real.sq_sqrt (by positivity : 0 ≤ (Fintype.card ↥Fᶜ : ℝ) / 2)
     have hright := Real.sq_sqrt (by positivity : 0 ≤ 2 * (n : ℝ))

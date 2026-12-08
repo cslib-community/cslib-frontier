@@ -202,7 +202,6 @@ theorem one_sub_mul_card_le_four_mul_of_majority (U : ℕ → State N W →ₗ�
   have hsq : (N : ℝ) / 2 ≤ √(((N + 1) / 2 : ℕ) * (N + 1 - ((N + 1) / 2 : ℕ))) := by
     refine Real.le_sqrt_of_sq_le ?_
     set k := (N + 1) / 2
-    have hN : (0 : ℝ) ≤ N := Nat.cast_nonneg N
     rcases (by omega : 2 * k = N ∨ 2 * k = N + 1) with h | h
     · cast_nlinarith
     · cast_nlinarith

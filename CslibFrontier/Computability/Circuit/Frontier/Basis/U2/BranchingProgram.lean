@@ -832,13 +832,8 @@ private theorem effective_cut_le {lam B_sup : ℝ} (hlam0 : 0 ≤ lam) (hlam1 : 
           exact he.2 ⟨hinr_t, hpast_eq ▸ hB_t, hpast_eq ▸ hD_t⟩)
     have hsup_s := hsup s
     dsimp only at hsup_s
-    have hact_R : ((D.Q.quotient.activeCleanPairs D.M D.M D.score P_s).ncard : ℝ) ≤
-        ((D.actPairs t).ncard : ℝ) + ((graph c).edgeCut T_part).ncard := by
-      exact_mod_cast hact_split.trans (Nat.add_le_add_left hLost_le _)
-    have hm1 := mul_le_mul_of_nonneg_left hact_R h1lam
-    have hm2 := mul_le_mul_of_nonneg_right h1lam_le
-      (Nat.cast_nonneg ((graph c).edgeCut T_part).ncard)
-    cast_linarith
+    cast_nlinarith [hact_split.trans (Nat.add_le_add_left hLost_le _),
+      Nat.cast_nonneg (α := ℝ) ((graph c).edgeCut T_part).ncard]
   · have hp_univ : D.pastVerts t = univ := D.pastVerts_of_card_le ht
     have hc0 : (graph c).edgeCut (D.pastVerts t) = ∅ := by ext g; simp [hp_univ]
     have ha0 : D.actPairs t = ∅ := by ext e; simp [actPairs, hc0]

@@ -184,9 +184,8 @@ private theorem andreev_shrinkage_sandwich {b m : ℕ} {p : ℝ}
   obtain ⟨f, hf_comp, hf_sz⟩ := exists_computes_leafSize_eq g
   have hexp_ub := expected_formulaSize_restrict_le hp0 hp1 f
   rw [show f.eval interpretation = g from funext fun x => hf_comp x] at hexp_ub
-  have hLf_le : (f.leafSize : ℝ) ≤ (formulaSize (andreev b m) : ℝ) := by
-    rw [hf_sz]
-    exact Nat.cast_le.mpr (formulaSize_comp_fill_le (andreev b m) (andreevFixTable b m h))
+  have hLf_le : (f.leafSize : ℝ) ≤ (formulaSize (andreev b m) : ℝ) :=
+    hf_sz ▸ Nat.cast_le.mpr (formulaSize_comp_fill_le (andreev b m) (andreevFixTable b m h))
   have h1p_ge5 : (5 : ℝ) ≤ 1 / p := by rw [le_div_iff₀ hp0]; linarith
   have hlogp_0 : 0 ≤ Real.logb 2 (1 / p) := Real.logb_nonneg one_lt_two (by linarith)
   have hM_bound :

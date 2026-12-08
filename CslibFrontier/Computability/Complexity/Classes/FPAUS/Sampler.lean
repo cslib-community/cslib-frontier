@@ -279,16 +279,12 @@ private theorem le_natCast_div_div {u D s x : ℕ} (hD : 0 < D) (hs : D < 2 ^ s)
   generalize hN : u * 2 ^ (s + x) = N
   have hD' : (0 : ℝ) < D := by exact_mod_cast hD
   rw [le_div_iff₀ (by positivity)]
-  have hlt : (N : ℝ) < ((N / D : ℕ) : ℝ) * D + D := mod_cast Nat.lt_div_mul_add hD
-  have hDu : (D : ℝ) ≤ u * 2 ^ s :=
-    (le_of_lt (by exact_mod_cast hs)).trans
-      (le_mul_of_one_le_left (by positivity) (Nat.one_le_cast.2 hu))
   have key : (1 - (1 / 2 : ℝ) ^ x) * ((u : ℝ) / D) * ((2 ^ (s + x) : ℕ) : ℝ) =
       ((N : ℝ) - u * 2 ^ s) / D := by
     rw [← hN, pow_add, one_div_pow]
     push_cast; field_simp
   rw [key, div_le_iff₀ hD']
-  linarith only [hlt, hDu]
+  cast_nlinarith [Nat.lt_div_mul_add (a := N) hD]
 
 /-- The choice at a node picks the child `c` with probability at most `weight c / total`. -/
 theorem eval_choose_le (m extra : ℕ) (e e₀ e₁ : ℕ × ℕ) (c : Bool) :

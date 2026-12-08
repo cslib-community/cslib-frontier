@@ -784,7 +784,6 @@ private theorem le_mul_of_one_le_survivor (hp : 1 ≤ p) (hn : n ≤ 2 ^ p) (h�
         ((((2 ^ (16 * p) + 1) * (M + 1)) ^ Q * (2 ^ (16 * p) + 1) ^ (Q + 16 * p + 1) : ℕ) : ℝ) /
           ((((1 / 2 : ℝ) ^ (3 * p)) ^ 2 - (1 / 2) ^ (7 * p)) * 2 ^ n) + σ Q) :
     A * (n - (272 * p ^ 2 + 54 * p + 3)) ≤ 304 * p * X := by
-  have hp1 : (1 : ℝ) ≤ p := by exact_mod_cast hp
   have hX0 : 0 ≤ X := (Nat.cast_nonneg M).trans hMX
   -- the bound is trivial for short messages
   by_cases hnR : n < 272 * p ^ 2 + 54 * p + 3
@@ -795,7 +794,7 @@ private theorem le_mul_of_one_le_survivor (hp : 1 ≤ p) (hn : n ≤ 2 ^ p) (h�
   by_cases hM : 2 ^ (4 * p) < M + 1
   · exact (mul_le_of_two_pow_lt_succ hn hA (sub_nonneg.mpr (by exact_mod_cast hnR))
       (sub_le_self _ (by positivity)) hM hMX).trans
-      (le_mul_of_one_le_left hX0 (by linarith only [hp1]))
+      (le_mul_of_one_le_left hX0 (by cast_linarith))
   push Not at hM
   -- choose the survivor budget `Q` as large as the counting allows
   obtain ⟨Q, hQ1, hQ2⟩ := exists_survivorBudget (p := p) hnR
@@ -809,7 +808,7 @@ private theorem le_mul_of_one_le_survivor (hp : 1 ≤ p) (hn : n ≤ 2 ^ p) (h�
     _ = (36 * p + 2) * ((Q + 1 : ℝ) * A) := by ring
     _ ≤ (36 * p + 2) * (8 * X) := mul_le_mul_of_nonneg_left hB (by positivity)
     _ = (288 * p + 16) * X := by ring
-    _ ≤ 304 * p * X := mul_le_mul_of_nonneg_right (by linarith only [hp1]) hX0
+    _ ≤ 304 * p * X := mul_le_mul_of_nonneg_right (by cast_linarith) hX0
 
 /-- The arithmetic shared by the concrete average-case gate and wire bounds, with `M`, `X`, `A`
 and `σ` as in `le_mul_of_one_le_survivor`: if `C ≤ 2 ^ N`, and `C` is at most `2 ^ N` times
@@ -826,7 +825,6 @@ private theorem le_of_le_survivor (hp : 1 ≤ p) (hn : n ≤ 2 ^ p) (hℓp : ℓ
     C ≤ 2 ^ N *
       (1 / 2 + (1 / 2) ^ (3 * p) + 152 * p * X / (A * (n - (272 * p ^ 2 + 57 * p + 3)))) := by
   set D : ℝ := (n : ℝ) - (272 * p ^ 2 + 57 * p + 3) with hDdef
-  have hp1 : (1 : ℝ) ≤ p := by exact_mod_cast hp
   have hX0 : 0 ≤ X := (Nat.cast_nonneg M).trans hMX
   have hD : 0 < D := sub_pos.mpr (by exact_mod_cast hnR)
   have hAD : 0 < A * D := mul_pos hA0 hD
@@ -835,7 +833,7 @@ private theorem le_of_le_survivor (hp : 1 ≤ p) (hn : n ≤ 2 ^ p) (hℓp : ℓ
   · -- a measure above `2 ^ (4 p)` makes the bound trivial
     have hterm : 1 ≤ 152 * p * X / (A * D) := (le_div_iff₀ hAD).mpr <| (one_mul _).trans_le <|
       (mul_le_of_two_pow_lt_succ hn hA hD.le (sub_le_self _ (by positivity)) hM hMX).trans
-        (le_mul_of_one_le_left hX0 (by linarith only [hp1]))
+        (le_mul_of_one_le_left hX0 (by cast_linarith))
     exact hC.trans (le_mul_of_one_le_right (by positivity) (by linarith only [h3, hterm]))
   push Not at hM
   obtain ⟨Q, hQ1, hQ2⟩ := exists_survivorBudget (p := p) hnR.le
@@ -852,7 +850,7 @@ private theorem le_of_le_survivor (hp : 1 ≤ p) (hn : n ≤ 2 ^ p) (hℓp : ℓ
           mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hQ2 hA0.le) (by positivity)
       _ = (144 * p + 8) * (X * (A * (Q + 1))) := by ring
       _ ≤ 152 * p * (X * (A * (Q + 1))) :=
-          mul_le_mul_of_nonneg_right (by linarith only [hp1]) (mul_nonneg hX0 hQA.le)
+          mul_le_mul_of_nonneg_right (by cast_linarith) (mul_nonneg hX0 hQA.le)
       _ = 152 * p * X * (A * (Q + 1)) := by ring
   refine (hmain hM Q).trans (mul_le_mul_of_nonneg_left ?_ (by positivity))
   linarith only [hCT, hγ, hsurv]

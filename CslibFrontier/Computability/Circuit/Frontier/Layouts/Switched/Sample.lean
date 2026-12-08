@@ -501,9 +501,8 @@ theorem exists_good_labeling {n : ℕ} (H : SimpleGraph (Fin n)) (hdeg : ∀ v, 
           mem_ofPred_eq] at h ⊢
         rw [abs_of_neg (by linarith)]; linarith
     obtain ⟨i, hi, hlo, hhi⟩ := exists_grid_index (M := M) hδpos (not_le.mp htT).le (by linarith)
-    have hi' := mul_le_mul_of_nonneg_right (show (i : ℝ) + 1 ≤ M by exact_mod_cast hi) hδpos.le
     exact grid_le (hgrid i hi).1.1 (hgrid i hi).1.2
-      (fun v => measureReal_innerFrontier_le hρ0 hρs hadj hdeg v (by linarith))
+      (fun v => measureReal_innerFrontier_le hρ0 hρs hadj hdeg v (by cast_nlinarith))
       (innerFrontier_subset_grid H y hlo (by linarith))
   · by_cases htT : T ≤ t
     · refine tail_le htHi (fun v hv => ?_) fun v ω' h => ?_
