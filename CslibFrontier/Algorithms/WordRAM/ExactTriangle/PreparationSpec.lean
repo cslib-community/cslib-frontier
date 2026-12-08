@@ -84,7 +84,7 @@ theorem index_unique {n D g p : ℕ} (values : ℕ → ℤ) (wAB : Fin n → Fin
   refine ⟨out, ⟨hout, ?_⟩, ?_⟩
   · change i = (ChunkCatalogue.before C (queryCap n D) rc.1.val + rc.2.val) * H + i % H
     rw [← hrc]
-    stride_omega [Nat.mul_comm (i / H) H]
+    simpa only [Nat.mul_comm] using (Nat.div_add_mod i H).symm
   · intro other hother
     obtain ⟨hk, hj⟩ := (mem_instanceIndices wAB other).mp hother.1
     have hchunk : other.chunk < C other.residue.val ⌈/⌉ queryCap n D := by

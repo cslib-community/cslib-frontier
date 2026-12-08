@@ -145,9 +145,9 @@ theorem wOffV_mul_add_bOffV {q_bits v_bits w d : ℕ} :
 /-- Express `wOffQ` as integer division by `w`. -/
 theorem wOffQ_eq_div {q_bits v_bits w d : ℕ} (hw : 0 < w) :
     wOffQ q_bits v_bits w d = (d * (q_bits + v_bits)) / w := by
-  stride_omega [wOffQ_mul_add_bOffQ (q_bits := q_bits) (v_bits := v_bits) (w := w) (d := d),
-    bOffQ_lt (q_bits := q_bits) (v_bits := v_bits) (d := d) hw,
-    Nat.mul_comm w ((d * (q_bits + v_bits)) / w)]
+  have hid := wOffQ_mul_add_bOffQ (q_bits := q_bits) (v_bits := v_bits) (w := w) (d := d)
+  have hb := bOffQ_lt (q_bits := q_bits) (v_bits := v_bits) (d := d) hw
+  rw [← hid, Nat.mul_comm _ w, Nat.mul_add_div hw, Nat.div_eq_of_lt hb, add_zero]
 
 /-- Every quotient slice at slot `d < n` fits strictly inside `packedWords n (q_bits + v_bits) w`
 words (`wOffQ + 1 < packedWords`). -/

@@ -420,9 +420,7 @@ theorem demoteArrInv_step {α : Type*} {n_max b k : ℕ} {gm₀ gm : ℕ → ℕ
     unfold tailCapPerBucket; rw [ite_eq_right hb0, hr_b]; omega
   have ht_cap : gm 1 < maxTailItems n_max := ntails_lt_maxTailItems_of_r_lt hb hr_cap htail
   obtain ⟨hptr_val, _⟩ := gmAppendTail_tail gm hb hr_cap ht_cap
-  have hle_mul : gm (gmSlabTopIdx b) * slabSize n_max ≤ (gm 0 - 1) * slabSize n_max :=
-    Nat.mul_le_mul_right _ (by omega)
-  have hg_del_le_last : g_del ≤ g_last := by dsimp only [g_del, g_last]; omega
+  have hg_del_le_last : g_del ≤ g_last := by dsimp only [g_del, g_last]; stride_omega
   have hg_last_le_tail : g_last ≤ g_tail := by omega
   have harr_del : arr g_del = arr₀ (gm₀ (gmSlabTopIdx b) * slabSize n_max + u_k) := by
     dsimp only [g_del]; rw [htop_b]; exact harr.rem_del u_k hu_k_lt
@@ -763,12 +761,9 @@ theorem slotOf_gmPopSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ �
   by_cases hj_slab : j < gmPopSlab n_max gm b (gmQIdx b') * slabSize n_max <;>
     by_cases hj_slab0 : j < gm₀ (gmQIdx b') * slabSize n_max <;>
     simp only [hj_slab, hj_slab0, ↓reduceIte]
-  · have hs_lt : j / slabSize n_max < gmPopSlab n_max gm b (gmQIdx b') :=
-      Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-    have hs_lt0 : j / slabSize n_max < gm₀ (gmQIdx b') :=
-      Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-    have hu_lt : slabSize n_max - 1 - j % slabSize n_max < slabSize n_max := by
-      have := Nat.mod_lt j hK_pos; omega
+  · have hs_lt : j / slabSize n_max < gmPopSlab n_max gm b (gmQIdx b') := by stride_omega
+    have hs_lt0 : j / slabSize n_max < gm₀ (gmQIdx b') := by stride_omega
+    have hu_lt : slabSize n_max - 1 - j % slabSize n_max < slabSize n_max := by stride_omega
     have hne_top : ¬(b' = b ∧ j / slabSize n_max = gm₀ (gmQIdx b) - 1) := by
       rintro ⟨rfl, _⟩
       rw [hfq b' hb', ite_eq_left rfl, hq b' hb'] at hs_lt

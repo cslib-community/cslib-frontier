@@ -607,7 +607,7 @@ private theorem firstZeroNodePure_step {p : FreeTreeParams} {lvl nodeIdx c : ℕ
       (List.mem_range.mp hj)
     have hdiv : ((nodeIdx * p.B + c * p.frp.b) / p.frp.w) * p.frp.w +
         (nodeIdx * p.B + c * p.frp.b) % p.frp.w + j = nodeIdx * p.B + (c * p.frp.b + j) := by
-      stride_omega [Nat.mul_comm ((nodeIdx * p.B + c * p.frp.b) / p.frp.w) p.frp.w]
+      rw [Nat.mul_comm _ p.frp.w, Nat.div_add_mod]; omega
     change (!slice.testBit j) = pred (c * p.frp.b + j)
     dsimp only [slice, pred, memBit]; rw [htb, hdiv]
   rw [firstZeroNodePure, firstZeroSliceEntry_eq_find?]

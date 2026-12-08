@@ -101,8 +101,6 @@ namespace Cslib.DataStructure.WordRAM.Resizable
 
 open Cslib.DataStructure
 
-attribute [local wram_arith] PagePairState.phi PagePairState.dev
-
 /-! ## State, Address Translation, and Transitions -/
 
 /-- Extended paged-pair state supporting both active two-epoch migration (`cleanPhase = 0`) and
@@ -1017,7 +1015,8 @@ theorem appendSlot_spec {u : PageUnpermState} {side : Bool} (hv : u.Valid)
   subst hs
   have hr_add_lt : u.st.tailCount true + 1 < 4 * u.st.pageSize := by
     have hB32 := hv.pageSize_ge
-    stride_omega
+    unfold PagePairState.phi PagePairState.dev at hphi25
+    omega
   obtain ⟨hv_r, hphi_r, hps_r, hfp_r, htc_t, htc_o, hpo_r, hj_r, hvl_t, hvl_o, hti_r,
     _, htp_old⟩ := PagePairState.rawAppend_valid_spec hv.valid hr_add_lt
   dsimp only [SlotOpPost]

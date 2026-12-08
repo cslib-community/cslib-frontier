@@ -306,11 +306,11 @@ theorem testBit_readPacked {arrBase k w : ℕ} (hw : 0 < w) (hkw : k ≤ w) (mem
     (idx : ℕ) {j : ℕ} (hj : j < k) :
     (readPacked arrBase k w mem idx).testBit j =
       (mem (arrBase + (idx * k + j) / w)).testBit ((idx * k + j) % w) := by
+  have hdecomp : wordOffset k w idx * w + bitOffset k w idx = idx * k := by
+    rw [wordOffset_eq_mul_div hw, bitOffset_eq_mul_mod, Nat.mul_comm, Nat.div_add_mod]
   have h := testBit_readBitSlice (base := arrBase) (wOff := wordOffset k w idx)
     (bitOffset_lt (k := k) (idx := idx) hw) hkw mem hj
-  rwa [show wordOffset k w idx * w + bitOffset k w idx = idx * k by
-    rw [wordOffset_eq_mul_div hw, bitOffset_eq_mul_mod]
-    stride_omega [Nat.mul_comm ((idx * k) / w) w]] at h
+  rwa [hdecomp] at h
 
 /-- Extract `N` bit-packed `k`-bit entries from `mem` starting at `arrBase`. -/
 @[expose] def extractPackedSlice (arrBase N k w : ℕ) (mem : ℕ → ℕ) : Fin N → Fin (2 ^ k) :=
@@ -337,7 +337,7 @@ private theorem surjective_bitPackedProjHom {N k w : ℕ} (hw : 0 < w) :
     else false, funext fun i => funext fun j => ?_⟩
   dsimp only [bitPackedProjHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
   have hm_eq : (i.val * k + j.val) / w * w + (i.val * k + j.val) % w = i.val * k + j.val := by
-    stride_omega [Nat.mul_comm ((i.val * k + j.val) / w) w]
+    rw [Nat.mul_comm _ w]; exact Nat.div_add_mod _ w
   have hm_lt : (i.val * k + j.val) / w * w + (i.val * k + j.val) % w < N * k := by
     stride_omega [i.isLt, j.isLt]
   rw [dite_eq_left hm_lt]

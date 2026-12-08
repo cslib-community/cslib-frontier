@@ -819,10 +819,9 @@ theorem slotOf_gmPushSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ 
         rw [hq_b_push, hq b hb]
         stride_omega
       by_cases hj_old : j < gm₀ (gmQIdx b) * slabSize n_max
-      · have hs_lt' : j / slabSize n_max < gm (gmQIdx b) := by
-          rw [hq b hb]
-          stride_omega
-        rw [hptr b hb (j / slabSize n_max) hs_lt, ite_eq_right (fun h => hs_lt'.ne h.2),
+      · have hs_ne : j / slabSize n_max ≠ gm (gmQIdx b) :=
+          (hq b hb ▸ Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hj_old)).ne
+        rw [hptr b hb (j / slabSize n_max) hs_lt, ite_eq_right (fun h => hs_ne h.2),
           ← harr.same_slabs j hj_old]
         simp only [slotOf, hb0, hq b hb, hj_old, ↓reduceIte]
       · set u := j - gm₀ (gmQIdx b) * slabSize n_max
@@ -840,7 +839,7 @@ theorem slotOf_gmPushSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ 
         unfold tailCapPerBucket; rw [ite_eq_right hb0]; omega
       rw [htail_ptr b hb u hu_cap, ← slotOf_tail_add hb0 (hq b hb),
         harr.shifted_tail u (by omega) hu_lt]
-      congr 2; dsimp only [u]; rw [Nat.add_one_mul] at hj_slab ⊢; omega
+      congr 2; dsimp only [u]; stride_omega
   · have hq_b'_push : gmPushSlab n_max gm b (gmQIdx b') = gm (gmQIdx b') := by
       rw [hf.2.2.2.2.1 b' hb', ite_eq_right hbeq]
     rw [hq_b'_push, hf.2.2.1 b' hb', hq b' hb', hr_other b' hb' hbeq] at hj
@@ -848,9 +847,8 @@ theorem slotOf_gmPushSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ 
       unfold slotOf
       rw [ite_eq_right hb0, ite_eq_right hb0, hq_b'_push, hq b' hb']
       split_ifs with hj_slab
-      · rw [hptr b' hb' (j / slabSize n_max) (by
-              rw [hq_b'_push, hq b' hb']
-              stride_omega),
+      · rw [hptr b' hb' (j / slabSize n_max)
+            (hq_b'_push.symm ▸ hq b' hb' ▸ Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hj_slab)),
           ite_eq_right (fun h => hbeq h.1)]
       · have hr'_lt : j - gm₀ (gmQIdx b') * slabSize n_max < gm (gmRIdx b') := by
           rw [hr_other b' hb' hbeq]; omega
