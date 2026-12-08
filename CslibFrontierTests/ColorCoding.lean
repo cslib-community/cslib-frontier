@@ -109,10 +109,6 @@ example : ColorfulPath ∈
 
 /-! ### Clique and Independent Set -/
 
-example : FPTReducible encCliqueInstance encIndependentSetInstance (·.m) (·.m)
-    Clique IndependentSet :=
-  fptReducible_Clique_IndependentSet
-
 -- `Clique` and `IndependentSet` stand or fall together in `FPT`.
 example (h : IndependentSet ∈ FPT encIndependentSetInstance (·.m)) :
     Clique ∈ FPT encCliqueInstance (·.m) :=

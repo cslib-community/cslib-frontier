@@ -80,7 +80,7 @@ theorem clientState_compLastSlotOfGenProg (d : (CompParams × ℕ) × ℕ) (s : 
 
 @[simp] theorem runClient_state_compLastSlotOfGenProg
     (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compLastSlotOfGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compLastSlotOfGenProg d)) = s :=
   clientState_compLastSlotOfGenProg d s
 
 theorem memoryCost_compLastSlotOfGenProg_le (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
@@ -218,7 +218,7 @@ theorem clientState_compResolveIndexedSlotGenProg
 
 @[simp] theorem runClient_state_compResolveIndexedSlotGenProg
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compResolveIndexedSlotGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compResolveIndexedSlotGenProg d)) = s :=
   clientState_compResolveIndexedSlotGenProg d s
 
 theorem memoryCost_compResolveIndexedSlotGenProg_le

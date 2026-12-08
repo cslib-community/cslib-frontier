@@ -10,10 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
-import CslibFrontier.Tactic.Realize
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
 
 /-!
-# Shared Internal `BufRt` Accessors, Safety Lemmas, and Frame Bridges
+# Shared Internal `BufRt` Arithmetic, `mkBufRtGenProg`, and `bufReadItemPairRtProg`
 
 Internal module imported privately by `SuccinctWhpBufferTrieProg` submodules; never re-exported
 through the public facade.
@@ -21,35 +22,26 @@ through the public facade.
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.mkBufRtGenProg`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufRtSegLe`: the header words and tables of
-  a `BufRt` lie inside its large-space segment (concluded by `rt_seg_le`)
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufRtDisj`: the header words and tables of a
-  `BufRt` are laid out in order without overlap (concluded by `rt_disj_le`)
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.bufReadItemPairRtProg`
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_mkBufRtGen`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.mkBufRtGenProg_spec`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.rt_seg_le`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.rt_disj_le`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.bufTrieMemRep_iff_rt`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_bufReadItemPairRt`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_mkBufRtGen`,
+  `mkBufRtGenProg_spec`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.rt_child_slot_safe`,
+  `rt_child_step_safe`, `rt_meta_slot_safe`, `rt_items_slot_safe`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufBindMkRt`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufReadItemPairRt`,
+  `rwConfined_bufReadItemPairRt`
 -/
 
 public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
-open Finset
-open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
-open Cslib.DataStructure.Dictionary.FeistelQuotient
-open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
-open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
@@ -73,7 +65,9 @@ theorem bufWalk_add_off (bChar : ℕ) (child : ℕ → ℕ → ℕ) :
         bufWalk bChar child (r / 2 ^ bChar) rem off cur := by
   intro rem
   induction rem with
-  | zero => intros; rfl
+  | zero =>
+    intros
+    rfl
   | succ rem ih =>
     intro off r cur
     dsimp only [bufWalk]
@@ -90,7 +84,9 @@ theorem bufEnsurePath_add_off (bChar : ℕ) :
         bufEnsurePath bChar (r / 2 ^ bChar) rem off tr cur := by
   intro rem
   induction rem with
-  | zero => intros; rfl
+  | zero =>
+    intros
+    rfl
   | succ rem ih =>
     intro off r tr cur
     dsimp only [bufEnsurePath]
@@ -98,12 +94,6 @@ theorem bufEnsurePath_add_off (bChar : ℕ) :
     split_ifs with h0
     · exact ih (off + 1) r _ _
     · exact ih (off + 1) r _ _
-
-/-- The flat child-table index of node `u` and character `ch` is in range. -/
-theorem child_idx_lt {c n_max u ch : ℕ} (hu : u < maxTrieNodesWhp c n_max)
-    (hch : ch < 2 ^ bCharWhp n_max) :
-    u * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max :=
-  mul_add_lt_mul_bound hu hch
 
 /-- Unique `(v, c)` decomposition of `v * 2 ^ bChar + c` when `c < 2 ^ bChar`. -/
 theorem child_idx_eq_iff {bChar v₁ c₁ v₂ c₂ : ℕ}
@@ -118,51 +108,36 @@ theorem child_idx_eq_iff {bChar v₁ c₁ v₂ c₂ : ℕ}
       have hd₂ : (v₂ * 2 ^ bChar + c₂) / 2 ^ bChar = v₂ := by
         rw [Nat.mul_comm v₂ (2 ^ bChar), Nat.mul_add_div hpos, Nat.div_eq_of_lt hc₂, Nat.add_zero]
       rw [← hd₁, heq, hd₂]
-    exact ⟨hv, by subst hv; omega⟩
-  · rintro ⟨rfl, rfl⟩; rfl
+    exact ⟨hv, by
+      subst hv
+      omega⟩
+  · rintro ⟨rfl, rfl⟩
+    rfl
 
-
-/-- Base word address in `BufRt`. -/
-@[expose] def brBase (rt : BufRt) : ℕ := rt.1.1.1
-/-- Machine word width in `BufRt`. -/
-@[expose] def brW (rt : BufRt) : ℕ := rt.1.1.2
-/-- Global pointer bit-width in `BufRt`. -/
-@[expose] def brGBits (rt : BufRt) : ℕ := rt.1.2.1
-/-- Character bit-width in `BufRt`. -/
-@[expose] def brBChar (rt : BufRt) : ℕ := rt.1.2.2
-/-- Character alphabet size `2 ^ bChar` in `BufRt`. -/
-@[expose] def brPowBChar (rt : BufRt) : ℕ := rt.2.1.1.1
-/-- Character mask `2 ^ bChar - 1` in `BufRt`. -/
-@[expose] def brMaskBChar (rt : BufRt) : ℕ := rt.2.1.1.2
-/-- Constant trie depth `cTab` in `BufRt`. -/
-@[expose] def brCTab (rt : BufRt) : ℕ := rt.2.1.2.1
-/-- Epoch capacity `qEpoch` in `BufRt`. -/
-@[expose] def brQEp (rt : BufRt) : ℕ := rt.2.1.2.2
-/-- Maximum trie node capacity `maxTrieNodesWhp` in `BufRt`. -/
-@[expose] def brMaxNodes (rt : BufRt) : ℕ := rt.2.2.1.1
-
-/-- Parameter-free `BufRt` envelope in the large regime. -/
-@[expose] def BufRtEnvGen (w : ℕ) (rt : BufRt) : Prop :=
-  ∃ c U V w₀ n_max base ep,
-    WhpLargeEnv c U V w₀ n_max w base ∧ (ep = 0 ∨ ep = 1) ∧
-    rt = mkBufRt c U V w₀ n_max base ep
-
-/-- Extract `BufRt` from `((cp, base), ep)` in zero memory operations. -/
+/-- Extract flat `BufRt` from `((cp, base), ep)` in zero memory operations. -/
 def mkBufRtGenProg : (WhpCoreParams × ℕ) × ℕ → Memory.Prog BufRt
   | ((cp, base_in), ep) => do
     let base ← pure base_in
     if ep = 0 then
-      pure (((base, wpW cp), (wpGlobalPtrBits cp, wpBChar cp)),
-        (((wpPowBChar cp, wpMaskBChar cp), (wpCTab cp, wpQEpoch cp)),
-         ((wpMaxTrieNodes cp, wpOffTrieChild0 cp),
-          ((wpOffTrieMeta0 cp, wpOffTrieItems0 cp),
-           (hdrBuf0NodeAlloc, hdrBuf0ItemAlloc)))))
+      pure {
+        base := base, w := wpW cp, gBits := wpGlobalPtrBits cp, bChar := wpBChar cp,
+        powBChar := wpPowBChar cp, maskBChar := wpMaskBChar cp, cTab := wpCTab cp,
+        qEp := wpQEpoch cp, maxNodes := wpMaxTrieNodes cp, offChild := wpOffTrieChild0 cp,
+        offMeta := wpOffTrieMeta0 cp, offItems := wpOffTrieItems0 cp,
+        hdrNA := hdrBuf0NodeAlloc, hdrIA := hdrBuf0ItemAlloc }
     else
-      pure (((base, wpW cp), (wpGlobalPtrBits cp, wpBChar cp)),
-        (((wpPowBChar cp, wpMaskBChar cp), (wpCTab cp, wpQEpoch cp)),
-         ((wpMaxTrieNodes cp, wpOffTrieChild1 cp),
-          ((wpOffTrieMeta1 cp, wpOffTrieItems1 cp),
-           (hdrBuf1NodeAlloc, hdrBuf1ItemAlloc)))))
+      pure {
+        base := base, w := wpW cp, gBits := wpGlobalPtrBits cp, bChar := wpBChar cp,
+        powBChar := wpPowBChar cp, maskBChar := wpMaskBChar cp, cTab := wpCTab cp,
+        qEp := wpQEpoch cp, maxNodes := wpMaxTrieNodes cp, offChild := wpOffTrieChild1 cp,
+        offMeta := wpOffTrieMeta1 cp, offItems := wpOffTrieItems1 cp,
+        hdrNA := hdrBuf1NodeAlloc, hdrIA := hdrBuf1ItemAlloc }
+
+private theorem rwConfined_mkBufRtGen (d : (WhpCoreParams × ℕ) × ℕ) (s : Memory.State) :
+    Memory.RWConfined ∅ ∅ s (mkBufRtGenProg d) := by
+  rcases d with ⟨⟨cp, base_in⟩, ep⟩
+  dsimp only [mkBufRtGenProg, pure_bind]
+  split_ifs <;> exact Memory.RWConfined.pure _
 
 theorem mkBufRtGenProg_spec {c U V w n_max base ep : ℕ} (hth : whpThreshold c ≤ n_max)
     (s : Memory.State) :
@@ -179,8 +154,8 @@ theorem mkBufRtGenProg_spec {c U V w n_max base ep : ℕ} (hth : whpThreshold c 
     wp_large_offTrieItems1 hth]
   split_ifs with h0 <;> exact ⟨rfl, rfl, rfl, validProg_pure _⟩
 
-theorem realizes_mkBufRtGen :
-    Realizes .exact mkBufRtGenProg
+theorem realizesBounded_mkBufRtGen :
+    RealizesBounded .exact mkBufRtGenProg
       (WordEncoding.encode (α := (WhpCoreParams × ℕ) × ℕ))
       (WordEncoding.encode (α := BufRt))
       (fun w ((cp, base), _) _ => WhpLargeEnvGen w cp base)
@@ -193,242 +168,167 @@ theorem realizes_mkBufRtGen :
 
 section RtSafety
 
-variable {c U V w₀ n_max w base ep : ℕ}
+/-- For any child-table slot `idx < rt.childEntries`, `idx` fits in `w` bits and accessing
+`idx` in `rt`'s child table is packed-array safe. -/
+theorem rt_child_slot_safe {w idx : ℕ} {rt : BufRt} (hv : rt.Valid w)
+    (hidx : idx < rt.childEntries) :
+    Fits w idx ∧
+    ∃ N, w = rt.w ∧ 0 < w ∧ rt.gBits ≤ w ∧ idx < N ∧
+      Fits w (rt.base + rt.offChild + packedWords N rt.gBits w) :=
+  ⟨hv.hfitChild.of_le hidx.le, hv.child_safe hidx⟩
 
-theorem rt_child_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
-    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < trieChildEntriesWhp c n_max) :
-    let rt := mkBufRt c U V w₀ n_max base ep
-    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
-      Fits w (brBase rt + brOffChild rt + packedWords N (brGBits rt) w) := by
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
-  have hseg := WhpLargeEnv.seg_end_le c U V w₀ n_max
-  rcases hep with rfl | rfl
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.1
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+/-- For a node `cur < rt.maxNodes` and masked character `ch = r_cur &&& rt.maskBChar`, the
+character is below `rt.powBChar`, the flat index `cur * rt.powBChar + ch` fits in `w` bits, and
+accessing that index in `rt`'s child table is packed-array safe. -/
+theorem rt_child_step_safe {w cur : ℕ} {rt : BufRt} (hv : rt.Valid w)
+    (hcur : cur < rt.maxNodes) (r_cur : ℕ) :
+    let ch := r_cur &&& rt.maskBChar
+    let idx := cur * rt.powBChar + ch
+    ch < rt.powBChar ∧
+    Fits w idx ∧
+    ∃ N, w = rt.w ∧ 0 < w ∧ rt.gBits ≤ w ∧ idx < N ∧
+      Fits w (rt.base + rt.offChild + packedWords N rt.gBits w) := by
+  have hch_lt : r_cur &&& rt.maskBChar < rt.powBChar := by
+    rw [hv.hmaskBChar, hv.hpowBChar, Nat.and_two_pow_sub_one_eq_mod]
+    exact Nat.mod_lt _ (Nat.two_pow_pos _)
+  exact ⟨hch_lt, rt_child_slot_safe hv (mul_add_lt_mul_bound hcur hch_lt)⟩
 
-theorem rt_meta_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
-    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < 6 * maxTrieNodesWhp c n_max) :
-    let rt := mkBufRt c U V w₀ n_max base ep
-    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
-      Fits w (brBase rt + brOffMeta rt + packedWords N (brGBits rt) w) := by
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
-  have hseg := WhpLargeEnv.seg_end_le c U V w₀ n_max
-  rcases hep with rfl | rfl
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+/-- For any metadata-table slot `idx < 4 * rt.maxNodes`, `idx` fits in `w` bits and accessing
+`idx` in `rt`'s metadata table is packed-array safe. -/
+theorem rt_meta_slot_safe {w idx : ℕ} {rt : BufRt} (hv : rt.Valid w)
+    (hidx : idx < 4 * rt.maxNodes) :
+    Fits w idx ∧
+    ∃ N, w = rt.w ∧ 0 < w ∧ rt.gBits ≤ w ∧ idx < N ∧
+      Fits w (rt.base + rt.offMeta + packedWords N rt.gBits w) :=
+  ⟨hv.fits_four_maxNodes.of_le hidx.le, hv.meta_safe (show idx < 6 * rt.maxNodes by omega)⟩
 
-theorem rt_items_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
-    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < 6 * qEpochWhp n_max + 6) :
-    let rt := mkBufRt c U V w₀ n_max base ep
-    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
-      Fits w (brBase rt + brOffItems rt + packedWords N (brGBits rt) w) := by
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
-  have hseg := WhpLargeEnv.seg_end_le c U V w₀ n_max
-  rcases hep with rfl | rfl
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-
-/-- The two header words and the three packed tables of `rt` lie inside the large-space segment
-starting at `base`. -/
-structure BufRtSegLe (c U V w n_max base : ℕ) (rt : BufRt) : Prop where
-  hdrNA_lt : base + brHdrNA rt < base + largeSpaceWhp c U V w n_max
-  hdrIA_lt : base + brHdrIA rt < base + largeSpaceWhp c U V w n_max
-  child_le :
-    base + brOffChild rt + packedWords (trieChildEntriesWhp c n_max) (globalPtrBits n_max) w ≤
-      base + largeSpaceWhp c U V w n_max
-  meta_le :
-    base + brOffMeta rt + packedWords (6 * maxTrieNodesWhp c n_max) (globalPtrBits n_max) w ≤
-      base + largeSpaceWhp c U V w n_max
-  items_le :
-    base + brOffItems rt + packedWords (6 * qEpochWhp n_max + 6) (globalPtrBits n_max) w ≤
-      base + largeSpaceWhp c U V w n_max
-
-theorem rt_seg_le (c U V w n_max base ep : ℕ) (hep : ep = 0 ∨ ep = 1) :
-    BufRtSegLe c U V w n_max base (mkBufRt c U V w n_max base ep) := by
-  have h32 : 32 ≤ largeSpaceWhp c U V w n_max := by
-    dsimp only [largeSpaceWhp]; omega
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have h13 := hseg.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have h14 := hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have h15 := hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have h16 := hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have h17 := hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have h18 := hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-  rcases hep with rfl | rfl <;> constructor <;>
-    (dsimp only [mkBufRt, brHdrNA, brHdrIA, brOffChild, brOffMeta, brOffItems,
-       hdrBuf0NodeAlloc, hdrBuf0ItemAlloc, hdrBuf1NodeAlloc, hdrBuf1ItemAlloc]
-     simp only [↓reduceIte, Nat.one_ne_zero]
-     omega)
+/-- For any item-table slot `idx < 3 * rt.qEp`, `idx` fits in `w` bits and accessing `idx` in
+`rt`'s item table is packed-array safe. -/
+theorem rt_items_slot_safe {w idx : ℕ} {rt : BufRt} (hv : rt.Valid w) (hidx : idx < 3 * rt.qEp) :
+    Fits w idx ∧
+    ∃ N, w = rt.w ∧ 0 < w ∧ rt.gBits ≤ w ∧ idx < N ∧
+      Fits w (rt.base + rt.offItems + packedWords N rt.gBits w) :=
+  ⟨hv.fits_three_qEp.of_le hidx.le, hv.items_safe (show idx < 6 * rt.qEp + 6 by omega)⟩
 
 end RtSafety
 
+/-- Shared `RealizesBounded` wrapper lifting any `BufRt × ℕ` read-only/delete realization over
+`mkBufRtGenProg`. -/
+theorem realizesBounded_bufBindMkRt {α : Type} {l : ℕ} {encOut : α ↪ (Fin l → ℕ)}
+    {rtProg : BufRt × ℕ → Memory.Prog α}
+    (h_rt : RealizesBounded .exact rtProg
+      (WordEncoding.encode (α := BufRt × ℕ)) encOut BufRtReadPre (fun _ _ => 0)) :
+    RealizesBounded .exact
+      (fun (d : ((WhpCoreParams × ℕ) × ℕ) × ℕ) => do
+        let rt ← mkBufRtGenProg d.1
+        rtProg (rt, d.2))
+      (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
+      encOut BufReadGenPre (fun _ _ => 0) := by
+  have hmrt := realizesBounded_mkBufRtGen
+  realize
+  all_goals
+    rcases d with ⟨⟨⟨cp, base⟩, ep⟩, rKey⟩
+    obtain ⟨c, U, V, w₀, n_max, tr, mapFn, henv, rfl, hep, hrep, hv⟩ := h
+    obtain ⟨hrt_st, hrt_res, _, _⟩ := mkBufRtGenProg_spec (c := c) (U := U) (V := V)
+      (w := w₀) (n_max := n_max) (base := base) (ep := ep) henv.2.2.2.1 s
+    have hw_eq := henv.2.2.1
+    subst hw_eq
+    first
+    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
+    | (rw [hrt_st, hrt_res]
+       exact ⟨mkBufRt_valid henv hep, tr, mapFn, mkBufRt_memRep_iff.mp hrep, hv⟩)
 
-private theorem offTrieItems0_ge_32 (c U V w n_max : ℕ) :
-    32 ≤ offTrieItems0 c U V w n_max := by
-  have hch := largeOffsetChain c U V w n_max
-  omega
-
-theorem bufEpFrame_write_hdrNA {base c U V w n_max ep val : ℕ} {mem : ℕ → ℕ}
-    (hw : 0 < w) (hep : ep = 0 ∨ ep = 1) :
-    let rt := mkBufRt c U V w n_max base ep
-    BufEpFrame base c U V w n_max ep mem (Function.update mem (base + brHdrNA rt) val) := by
-  have h32 := offTrieItems0_ge_32 c U V w n_max
-  have hna_lt : brHdrNA (mkBufRt c U V w n_max base ep) < 32 := by
-    rcases hep with rfl | rfl <;>
-      (dsimp [mkBufRt, brHdrNA, hdrBuf0NodeAlloc, hdrBuf1NodeAlloc]; omega)
-  exact ⟨fun a h1 _ _ _ _ => Function.update_of_ne h1 _ _,
-    fun idx _ h2 => readPacked_update_outside hw h2 (Or.inl (by omega))⟩
-
-theorem bufEpFrame_write_hdrIA {base c U V w n_max ep val : ℕ} {mem : ℕ → ℕ}
-    (hw : 0 < w) (hep : ep = 0 ∨ ep = 1) :
-    let rt := mkBufRt c U V w n_max base ep
-    BufEpFrame base c U V w n_max ep mem (Function.update mem (base + brHdrIA rt) val) := by
-  have h32 := offTrieItems0_ge_32 c U V w n_max
-  have hia_lt : brHdrIA (mkBufRt c U V w n_max base ep) < 32 := by
-    rcases hep with rfl | rfl <;>
-      (dsimp [mkBufRt, brHdrIA, hdrBuf0ItemAlloc, hdrBuf1ItemAlloc]; omega)
-  exact ⟨fun a _ h2 _ _ _ => Function.update_of_ne h2 _ _,
-    fun idx _ h2 => readPacked_update_outside hw h2 (Or.inl (by omega))⟩
-
-theorem bufEpFrame_writeChild {base c U V w n_max ep idx val : ℕ} {mem : ℕ → ℕ}
-    (hw : 0 < w) (hep : ep = 0 ∨ ep = 1) (hidx : idx < trieChildEntriesWhp c n_max) :
-    let rt := mkBufRt c U V w n_max base ep
-    BufEpFrame base c U V w n_max ep mem
-      (writePacked (base + brOffChild rt) (globalPtrBits n_max) w mem idx val) := by
-  have hch := largeOffsetChain c U V w n_max
-  refine ⟨fun a _ _ h3 _ _ => writePacked_outside hw _ hidx _ (by cases h3 <;> omega),
-    fun j _ hj => ?_⟩
-  rcases hep with rfl | rfl <;>
-    exact readPacked_writePacked_disjoint hw hj hidx
-      (Or.inr (by dsimp [mkBufRt, brOffChild]; omega))
-
-theorem bufEpFrame_writeMeta {base c U V w n_max ep idx val : ℕ} {mem : ℕ → ℕ}
-    (hw : 0 < w) (hep : ep = 0 ∨ ep = 1) (hidx : idx < 6 * maxTrieNodesWhp c n_max) :
-    let rt := mkBufRt c U V w n_max base ep
-    BufEpFrame base c U V w n_max ep mem
-      (writePacked (base + brOffMeta rt) (globalPtrBits n_max) w mem idx val) := by
-  have hch := largeOffsetChain c U V w n_max
-  refine ⟨fun a _ _ _ h4 _ => writePacked_outside hw _ hidx _ (by cases h4 <;> omega),
-    fun j _ hj => ?_⟩
-  rcases hep with rfl | rfl <;>
-    exact readPacked_writePacked_disjoint hw hj hidx
-      (Or.inr (by dsimp [mkBufRt, brOffMeta]; omega))
-
-theorem bufEpFrame_writeItems_lt3q {base c U V w n_max ep idx val : ℕ} {mem : ℕ → ℕ}
-    (hw : 0 < w) (hep : ep = 0 ∨ ep = 1) (hidx : idx < 3 * qEpochWhp n_max) :
-    let rt := mkBufRt c U V w n_max base ep
-    BufEpFrame base c U V w n_max ep mem
-      (writePacked (base + brOffItems rt) (globalPtrBits n_max) w mem idx val) := by
-  have hidx6 : idx < 6 * qEpochWhp n_max + 6 := by omega
-  have hch := largeOffsetChain c U V w n_max
-  refine ⟨fun a _ _ _ _ h5 => writePacked_outside hw _ hidx6 _ (by cases h5 <;> omega),
-    fun j hj3 hj6 => ?_⟩
-  rcases hep with rfl | rfl
-  · dsimp only [mkBufRt, brOffItems, ↓reduceIte]
-    exact readPacked_writePacked_of_ne hw mem (by omega) val
-  · simp only [mkBufRt, brOffItems, Nat.one_ne_zero, ↓reduceIte]
-    exact readPacked_writePacked_disjoint hw hj6 hidx6 (Or.inl (by omega))
-
-/-- Offsets of `rt` relative to its base: two distinct header words below `32`, followed by the
-child, metadata and item tables in that order without overlap. -/
-structure BufRtDisj (c w n_max : ℕ) (rt : BufRt) : Prop where
-  hdrNA_lt : brHdrNA rt < 32
-  hdrIA_lt : brHdrIA rt < 32
-  hdrNA_ne_hdrIA : brHdrNA rt ≠ brHdrIA rt
-  le_offChild : 32 ≤ brOffChild rt
-  child_le_meta :
-    brOffChild rt + packedWords (trieChildEntriesWhp c n_max) (globalPtrBits n_max) w ≤
-      brOffMeta rt
-  meta_le_items :
-    brOffMeta rt + packedWords (6 * maxTrieNodesWhp c n_max) (globalPtrBits n_max) w ≤
-      brOffItems rt
-
-theorem rt_disj_le (c U V w n_max base ep : ℕ) (hep : ep = 0 ∨ ep = 1) :
-    BufRtDisj c w n_max (mkBufRt c U V w n_max base ep) := by
-  have hch := largeOffsetChain c U V w n_max
-  rcases hep with rfl | rfl <;> constructor <;>
-    (dsimp only [mkBufRt, brHdrNA, brHdrIA, brOffChild, brOffMeta, brOffItems,
-       hdrBuf0NodeAlloc, hdrBuf0ItemAlloc, hdrBuf1NodeAlloc, hdrBuf1ItemAlloc]
-     simp only [↓reduceIte, Nat.one_ne_zero]
-     omega)
-
-theorem bufTrieMemRep_iff_rt {base c U V w n_max ep : ℕ} {tr : BufTrie} {mem : ℕ → ℕ} :
-    BufTrieMemRep base c U V w n_max ep tr mem ↔
-      let rt := mkBufRt c U V w n_max base ep
-      tr.nodeAlloc ≤ maxTrieNodesWhp c n_max ∧
-      tr.itemAlloc ≤ qEpochWhp n_max ∧
-      mem (base + brHdrNA rt) = tr.nodeAlloc ∧
-      mem (base + brHdrIA rt) = tr.itemAlloc ∧
-      (∀ u < maxTrieNodesWhp c n_max, ∀ ch < 2 ^ bCharWhp n_max,
-        readPacked (base + brOffChild rt) (globalPtrBits n_max) w mem
-          (u * 2 ^ bCharWhp n_max + ch) = tr.trieChild u ch) ∧
-      (∀ u, 1 ≤ u → u < tr.nodeAlloc →
-        readPacked (base + brOffMeta rt) (globalPtrBits n_max) w mem (4 * u + 0) =
-          tr.nodeParent u ∧
-        readPacked (base + brOffMeta rt) (globalPtrBits n_max) w mem (4 * u + 1) =
-          tr.nodeChar u) ∧
-      (∀ u < tr.nodeAlloc,
-        readPacked (base + brOffMeta rt) (globalPtrBits n_max) w mem (4 * u + 2) =
-          tr.nodeLeafItem u ∧
-        (tr.nodeLeafItem u ≠ 0 →
-          readPacked (base + brOffMeta rt) (globalPtrBits n_max) w mem (4 * u + 3) =
-            tr.nodeActive u)) ∧
-      (∀ id < tr.itemAlloc,
-        readPacked (base + brOffItems rt) (globalPtrBits n_max) w mem id = tr.itemLeaf id ∧
-        readPacked (base + brOffItems rt) (globalPtrBits n_max) w mem (qEpochWhp n_max + id) =
-          tr.itemBucket id ∧
-        readPacked (base + brOffItems rt) (globalPtrBits n_max) w mem (2 * qEpochWhp n_max + id) =
-          tr.itemLoc id) :=
-  Iff.rfl
-
-
-/-- `BufRt` active-item reader for `bufLookup`: given `(rt, id)` (`id < qEp`), reads
-`(1, (b, loc))`. -/
+/-- `BufRt` active-item reader for `bufLookup` and `bufCheckSlot`: given `(rt, id)` (`id < rt.qEp`),
+reads `(1, (b, loc))`. -/
 @[irreducible] def bufReadItemPairRtProg (d : BufRt × ℕ) :
     Memory.Prog (ℕ × (ℕ × ℕ)) := do
   let rt := d.1
-  let idxB ← pure (brQEp rt + d.2)
-  let idxL ← pure (2 * brQEp rt + d.2)
-  let b ← readPackedGenProg (((brBase rt, brOffItems rt), (brGBits rt, brW rt)), idxB)
-  let loc ← readPackedGenProg (((brBase rt, brOffItems rt), (brGBits rt, brW rt)), idxL)
+  let idxB ← pure (rt.qEp + d.2)
+  let idxL ← pure (2 * rt.qEp + d.2)
+  let b ← readPackedGenProg (((rt.base, rt.offItems), (rt.gBits, rt.w)), idxB)
+  let loc ← readPackedGenProg (((rt.base, rt.offItems), (rt.gBits, rt.w)), idxL)
   pure (1, (b, loc))
 
 theorem bufReadItemPairRtProg_eq (d : BufRt × ℕ) :
     bufReadItemPairRtProg d = (do
       let rt := d.1
-      let idxB ← pure (brQEp rt + d.2)
-      let idxL ← pure (2 * brQEp rt + d.2)
-      let b ← readPackedGenProg (((brBase rt, brOffItems rt), (brGBits rt, brW rt)), idxB)
-      let loc ← readPackedGenProg (((brBase rt, brOffItems rt), (brGBits rt, brW rt)), idxL)
+      let idxB ← pure (rt.qEp + d.2)
+      let idxL ← pure (2 * rt.qEp + d.2)
+      let b ← readPackedGenProg (((rt.base, rt.offItems), (rt.gBits, rt.w)), idxB)
+      let loc ← readPackedGenProg (((rt.base, rt.offItems), (rt.gBits, rt.w)), idxL)
       pure (1, (b, loc))) := by
-  unfold bufReadItemPairRtProg; rfl
+  unfold bufReadItemPairRtProg
+  rfl
 
-theorem realizes_bufReadItemPairRt :
-    Realizes .exact bufReadItemPairRtProg
+theorem rwConfined_bufReadItemPairRt {w : ℕ} {rt : BufRt} {id : ℕ} {s : Memory.State}
+    (hv : rt.Valid w) (hid : id < rt.qEp) :
+    Memory.RWConfined rt.itemsSet ∅ s (bufReadItemPairRtProg (rt, id)) := by
+  rw [bufReadItemPairRtProg_eq]
+  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
+  refine Memory.RWConfined.bind_same
+    (rwConfined_readPackedGen hv.hw_pos (show rt.qEp + id < 6 * rt.qEp + 6 by omega)
+      Set.Subset.rfl) ?_
+  refine Memory.RWConfined.bind_same
+    (rwConfined_readPackedGen hv.hw_pos (show 2 * rt.qEp + id < 6 * rt.qEp + 6 by omega)
+      Set.Subset.rfl) ?_
+  exact Memory.RWConfined.pure _
+
+theorem realizesBounded_bufReadItemPairRt :
+    RealizesBounded .exact bufReadItemPairRtProg
       (WordEncoding.encode (α := BufRt × ℕ))
       (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
-      (fun w d _ => BufRtEnvGen w d.1 ∧ d.2 < brQEp d.1)
+      (fun w d _ => d.1.Valid w ∧ d.2 < d.1.qEp)
       (fun _ _ => 0) := by
-  unfold bufReadItemPairRtProg
-  have hrp := realizes_readPackedGen
   have hcs : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
+  have hrp := realizesBounded_readPackedGen
+  unfold bufReadItemPairRtProg
   realize
   all_goals
     rcases d with ⟨rt, id⟩
-    obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hid⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
-    dsimp only [mkBufRt, brQEp] at hid ⊢
-    obtain ⟨_, _, _, _, _, hq6_le⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6q : 6 * qEpochWhp n_max + 6 ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans hq6_le
     simp only [hcs] at *
     first
-    | exact henv.fits_const (by decide)
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact rt_items_safe henv hep (by omega)
+    | exact (rt_items_slot_safe h.1 (by omega)).1
+    | exact (rt_items_slot_safe h.1 (by omega)).2
+
+theorem bufBindMkRt_spec {α : Type} {c U V w n_max base ep cost : ℕ}
+    {s s' : Memory.State} {res : α} {rtProg : BufRt → Memory.Prog α}
+    (henv : WhpLargeEnv c U V w n_max w base) (hep : ep = 0 ∨ ep = 1)
+    (hcs : (Memory.spec 0).clientState s (rtProg (mkBufRt c U V w n_max base ep)) = s')
+    (hres : (Memory.spec 0).clientResult s (rtProg (mkBufRt c U V w n_max base ep)) = res)
+    (hmc : memoryCost (rtProg (mkBufRt c U V w n_max base ep)) s ≤ cost)
+    (hvp : ValidProg w (mkBufRt c U V w n_max base ep).endAddr s
+      (rtProg (mkBufRt c U V w n_max base ep))) :
+    let prog := mkBufRtGenProg ((mkWhpCoreParams c U V w n_max, base), ep) >>= rtProg
+    (Memory.spec 0).clientState s prog = s' ∧
+    (Memory.spec 0).clientResult s prog = res ∧
+    memoryCost prog s ≤ cost ∧
+    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
+  obtain ⟨hrt_st, hrt_res, hrt_mc, hrt_vp⟩ := mkBufRtGenProg_spec (c := c) (U := U) (V := V)
+    (w := w) (n_max := n_max) (base := base) (ep := ep) henv.2.2.2.1 s
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [StateTransitionSpec.clientState_bind, hrt_st, hrt_res, hcs]
+  · rw [StateTransitionSpec.clientResult_bind, hrt_st, hrt_res, hres]
+  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
+    rw [hrt_st, hrt_res, hrt_mc, Nat.zero_add]
+    exact hmc
+  · exact validProg_bind hrt_vp (by
+      rw [hrt_st, hrt_res]
+      exact fun hm => hvp ⟨hm.1, (mkBufRt_endAddr_le hep).trans hm.2⟩)
+
+theorem bufBindMkRt_rwConfined {α : Type} {c U V w n_max base ep : ℕ}
+    {R W : Set ℕ} {s : Memory.State} {rtProg : BufRt → Memory.Prog α}
+    (henv : WhpLargeEnv c U V w n_max w base)
+    (hrw : Memory.RWConfined R W s (rtProg (mkBufRt c U V w n_max base ep))) :
+    Memory.RWConfined R W s (mkBufRtGenProg ((mkWhpCoreParams c U V w n_max, base), ep) >>=
+      rtProg) := by
+  obtain ⟨hrt_st, hrt_res, -, -⟩ := mkBufRtGenProg_spec (c := c) (U := U) (V := V)
+    (w := w) (n_max := n_max) (base := base) (ep := ep) henv.2.2.2.1 s
+  simp only [← PFunctor.FreeM.bind_eq_bind]
+  exact Memory.RWConfined.bind_same
+    ((rwConfined_mkBufRtGen _ _).mono (Set.empty_subset _) (Set.empty_subset _))
+    (by
+      rw [hrt_st, hrt_res]
+      exact hrw)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

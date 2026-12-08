@@ -612,6 +612,25 @@ theorem fsigOnBackdoor_signerCorrupt (q : SigBackQ) (s : SigState) :
       exact (congrArg SigState.signerCorrupt h).trans rfl
   | _ => rfl
 
+/-- Library infrastructure (no cited result): a backdoor query to `fsig` leaves `vk` unchanged
+unless it registers a key, clearing `keyGenPending` from a state with `vk = none`. -/
+theorem fsigOnBackdoor_vk_eq_or (q : SigBackQ) (s : SigState) :
+    (fsigOnBackdoor q s).2.vk = s.vk ∨
+      (s.keyGenPending = true ∧ s.vk = none ∧ (fsigOnBackdoor q s).2.keyGenPending = false) := by
+  cases q with
+  | deliverKeyGen pk =>
+    rcases fsigOnBackdoor_deliverKeyGen pk s with h | ⟨hkg, ha, h⟩
+    · exact Or.inl (congrArg SigState.vk h)
+    · exact Or.inr ⟨hkg, SigState.vk_none_of_acceptsKey ha,
+        congrArg (fun x : SigState => x.keyGenPending) h⟩
+  | deliverSign sig =>
+    rcases fsigOnBackdoor_deliverSign sig s with h | ⟨_, _, _, h⟩ <;>
+      exact Or.inl ((congrArg SigState.vk h).trans rfl)
+  | deliverVerify ok =>
+    rcases fsigOnBackdoor_deliverVerify ok s with ⟨_, h⟩ | ⟨_, _, _, _, h⟩ <;>
+      exact Or.inl ((congrArg SigState.vk h).trans rfl)
+  | _ => exact Or.inl rfl
+
 /-- Library infrastructure (no cited result): backdoor queries preserve the invariant. The guard
 `SigState.acceptsKey` keeps recorded acceptances away from a newly registered key,
 `SigState.acceptsSig` keeps rejected pairs unsigned, and `SigState.verdict` records only verdicts

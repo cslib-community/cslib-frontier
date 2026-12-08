@@ -13,23 +13,29 @@ public import CslibFrontier.Crypto.Protocols.BCS.ROM.StickyBad
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Soundness
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness
+public import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration
 
 /-!
 # Soundness and straight-line knowledge soundness of the BCS transform in the random-oracle model
 
 This facade re-exports the multi-round Ben-Sasson–Chiesa–Spooner (BCS) random-oracle
 development (split across `ROM.Extract`, `ROM.PolyTime`, `ROM.Protocol`, `ROM.State`,
-`ROM.StickyBad`, `ROM.VerifyBounds`, `ROM.Soundness`, and `ROM.KnowledgeSoundness`), lifting
+`ROM.StickyBad`, `ROM.VerifyBounds`, `ROM.Soundness`, `ROM.KnowledgeSoundness`, and
+`ROM.StateRestoration`), lifting
 (`CslibFrontier/Crypto/Protocols/BCS/Basic.lean`) to an explicit two-channel random-oracle model
-([BenSassonChiesaSpooner2016]; compare [ChiesaYogev2024], Construction 25.1.1, Remark 25.1.3, and
-Theorem 25.2.1, printed pp. 274–278, Theorem 26.1.1 and Construction 26.1.3, printed pp. 288–291,
-Chapter 31, Definitions 31.1.1–31.1.2, Definition 31.1.6, Construction 31.1.8, Theorem 31.2.1, and
-Theorem 31.3.1, composed with Merkle trace extraction from Chapter 18, Construction 18.5.3 and
-Lemma 18.5.7, printed pp. 199 and 204–207), proving adaptive round-by-round ROM soundness and
-straight-line knowledge-soundness bounds (`bcsROMSoundness_bound`,
-`bcsROMKnowledgeSoundness_bound`; state-restoration BCS knowledge soundness as in
-[ChiesaYogev2024], Theorem 26.1.1, is open in #6042) alongside standard-model Merkle trace-binding
-reductions:
+([BenSassonChiesaSpooner2016]; compare [ChiesaYogev2024], Chapter 23 Definitions 23.2.1–23.2.3,
+printed pp. 261–262; Construction 25.1.1, Remark 25.1.3, Theorem 25.2.1, Lemma 25.2.2, and
+Construction 25.2.3, printed pp. 274–280; Theorem 26.1.1, Lemma 26.1.2, and Construction 26.1.3,
+printed pp. 288–290; Chapter 31 Definitions 31.1.1–31.1.2, Definition 31.1.6, Theorem 31.2.1, and
+Theorem 31.3.1, printed pp. 383, 386, 388, 391, composed with Merkle trace extraction from Chapter
+18, Construction 18.5.3 and Lemma 18.5.7, printed pp. 199 and 204–207), proving adaptive
+round-by-round ROM soundness and straight-line knowledge-soundness bounds (`bcsROMSoundness_bound`,
+`bcsROMKnowledgeSoundness_bound`), IOP state-restoration soundness and knowledge soundness from
+round-by-round hypotheses (`stateRestorationSoundness_of_roundByRound`,
+`stateRestorationKnowledgeSoundness_of_roundByRound`), and adaptive BCS ROM soundness and
+straight-line knowledge soundness from state-restoration IOPs
+(`bcsROMSoundness_of_stateRestoration`, `bcsROMKnowledgeSoundness_of_stateRestoration`) alongside
+standard-model Merkle trace-binding reductions:
 
 1. **Straight-line multi-round oracle-table reconstruction (`bcsExtractTable`, `bcsExtractOracles`,
    `bcsExtractWitness`).** Given a symbol decoder `decSym : List Bool → Sym` with
@@ -78,6 +84,15 @@ reductions:
    from the prover's own Merkle query trace `tr_P` *before* running `bcsVerifyROM`, with zero
    rewinding, and bounds the probability that `bcsVerifyROM` accepts while `rel x w` fails by the
    same explicit two-channel ROM error bound.
+5. **State-restoration IOPs and BCS ROM reductions (`ROM.StateRestoration`).** Defines the
+   state-restoration IOP oracle (`SRIOPSpec`, `sriopHandler`), `IOPStateRestorationSoundness`,
+   and `IOPStateRestorationKnowledgeSoundness` (with `κ_sr : ℕ → ℝ≥0∞` bounded against every
+   `b`-query deterministic state-restoration prover and lifted to randomized `ProbOracleComp`
+   provers via coin fixing), derives `stateRestorationSoundness_of_roundByRound` and
+   `stateRestorationKnowledgeSoundness_of_roundByRound` (`b * ε_rbr`), constructs the explicit
+   BCS-to-state-restoration prover `bcsToSRProver` (`isQueryBounded_bcsToSRProver`, budget
+   `t_FS + r`), and proves `bcsROMSoundness_of_stateRestoration` and
+   `bcsROMKnowledgeSoundness_of_stateRestoration` (together with `_of_prover_verifier` corollaries).
 
 **Source-to-Lean adaptation and scope notes:**
 * *Oracle and transcript convention:* [ChiesaYogev2024], Construction 25.1.1 (printed pp. 274–275)
@@ -90,16 +105,22 @@ reductions:
   (`BCSFSQuery Stmt Chal := Stmt × List (List Bool) × List Chal ↦ Chal`, querying
   `(x, rootPrefix roots j, [c_0, ..., c_{j-1}]) ↦ c_j` in round `j`).
 * *Round-by-round vs. state-restoration hypotheses:* Both [BenSassonChiesaSpooner2016] and
-  [ChiesaYogev2024], Theorem 25.2.1 and Theorem 26.1.1 (printed pp. 276–278 and 288–289) formulate
-  BCS ROM soundness and straight-line knowledge soundness via IOP state-restoration soundness and
-  state-restoration knowledge soundness, while [ChiesaYogev2024], Chapter 31 (Definitions
-  31.1.1–31.1.2, Definition 31.1.6, Construction 31.1.8, Theorem 31.2.1, and Theorem 31.3.1)
-  reduces state-restoration soundness and knowledge soundness to round-by-round hypotheses. This
-  layer proves the ROM bounds directly from `IOPRoundByRoundSoundness` and
-  `IOPRoundByRoundKnowledgeSoundness` (whose deterministic `extract_of_doomed` on complete `doomed`
-  transcripts is stronger than Definition 31.1.6's two-phase per-round experiment) with per-round
-  uniform challenge escape probability `≤ ε_rbr`, bounding adaptive Fiat–Shamir grinding directly
-  via `ε_rbr` and out-of-order chain-guessing targets (`fsOutOfOrderTargets`).
+  [ChiesaYogev2024], Theorem 25.2.1 (printed p. 278 / PDF p. 294) and Theorem 26.1.1 (printed p.
+  288 / PDF p. 304) formulate BCS ROM soundness and knowledge soundness via IOP state-restoration
+  soundness and state-restoration knowledge soundness (Chapter 23, Definitions 23.2.1–23.2.3,
+  printed pp. 261–262 / PDF pp. 277–278), while [ChiesaYogev2024], Chapter 31 (Definitions
+  31.1.1–31.1.2, Definition 31.1.6, Theorem 31.2.1, and Theorem 31.3.1, printed pp. 383, 386, 388,
+  391 / PDF pp. 399, 402, 404, 407) reduces state-restoration soundness and knowledge soundness to
+  round-by-round hypotheses. This development provides both routes: `ROM.Soundness` /
+  `ROM.KnowledgeSoundness` prove direct ROM bounds from `IOPRoundByRoundSoundness` /
+  `IOPRoundByRoundKnowledgeSoundness` (whose deterministic `extract_of_doomed` on complete
+  `doomed` transcripts is stronger than Definition 31.1.6's two-phase per-round experiment) with
+  per-round escape probability `≤ ε_rbr`, while `ROM.StateRestoration` derives
+  `IOPStateRestorationSoundness` / `IOPStateRestorationKnowledgeSoundness` from those round-by-round
+  hypotheses and proves the state-restoration BCS ROM theorems directly from
+  `IOPStateRestorationSoundness` / `IOPStateRestorationKnowledgeSoundness`. (Rewinding
+  state-restoration knowledge soundness, privacy salts, and BCS zero knowledge remain open in
+  #6042.)
 * *Explicit additive loss and query budgets:* Accumulating growing budgets across both channels via
   `OracleComp.toOuterMeasure_bad_le_two_budgets` and
   `CslibFrontier/Crypto/Computational/MerkleTree/ROMExtract.lean` yields the explicit additive bound
@@ -156,6 +177,14 @@ reductions:
   `Cslib.Crypto.Protocols.BCS.bcsKnowledgeSoundnessGame`,
   `Cslib.Crypto.Protocols.BCS.BCSExtractionFails`: per-channel query costs, ROM soundness and
   knowledge-soundness experiments, and the straight-line extraction-failure event.
+* `Cslib.Crypto.Protocols.BCS.SRIOPQuery`, `Cslib.Crypto.Protocols.BCS.SRIOPSpec`,
+  `Cslib.Crypto.Protocols.BCS.SRIOPTranscript`, `Cslib.Crypto.Protocols.BCS.sriopHandler`,
+  `Cslib.Crypto.Protocols.BCS.SRTranscriptUnlocked`,
+  `Cslib.Crypto.Protocols.BCS.sriopSoundnessGame`, `Cslib.Crypto.Protocols.BCS.sriopKnowledgeGame`,
+  `Cslib.Crypto.Protocols.BCS.IOPStateRestorationSoundness`,
+  `Cslib.Crypto.Protocols.BCS.IOPStateRestorationKnowledgeSoundness`,
+  `Cslib.Crypto.Protocols.BCS.bcsToSRProver`: state-restoration IOP experiment and the explicit
+  BCS-to-state-restoration prover reduction.
 
 ## Main results
 
@@ -188,6 +217,15 @@ reductions:
   `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_bound`,
   `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_bound_of_prover_verifier`: adaptive
   straight-line ROM knowledge soundness bounds without rewinding.
+* `Cslib.Crypto.Protocols.BCS.stateRestorationSoundness_of_roundByRound`,
+  `Cslib.Crypto.Protocols.BCS.stateRestorationKnowledgeSoundness_of_roundByRound`,
+  `Cslib.Crypto.Protocols.BCS.isQueryBounded_bcsToSRProver`,
+  `Cslib.Crypto.Protocols.BCS.bcsROMSoundness_of_stateRestoration`,
+  `Cslib.Crypto.Protocols.BCS.bcsROMSoundness_of_stateRestoration_of_prover_verifier`,
+  `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_of_stateRestoration`,
+  `Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_of_stateRestoration_of_prover_verifier`:
+  round-by-round-to-state-restoration reductions and adaptive BCS ROM soundness and straight-line
+  knowledge soundness from state-restoration IOPs.
 * `Cslib.Crypto.Protocols.BCS.bcs_trace_sound_or_collision`,
   `Cslib.Crypto.Protocols.BCS.isCollision_bcsExtractTraceCollision`: deterministic trace-extraction
   binding and collision extraction.
@@ -207,8 +245,11 @@ reductions:
 
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016]
 * [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
-  Chapter 18 (Construction 18.5.3 and Lemma 18.5.7, printed pp. 199, 207), Chapter 25
-  (Construction 25.1.1, Remark 25.1.3, and Theorem 25.2.1, printed pp. 274–278), Chapter 26
-  (Theorem 26.1.1 and Construction 26.1.3, printed pp. 288–289), and Chapter 31 (Definitions
-  31.1.1–31.1.2, Definition 31.1.6, Construction 31.1.8, Theorem 31.2.1, and Theorem 31.3.1).
+  Version 1.2 (2026-03-25), Chapter 18 (Construction 18.5.3 and Lemma 18.5.7, printed pp. 199,
+  204–207), Chapter 23 (Definitions 23.2.1–23.2.3, printed pp. 261–262 / PDF pp. 277–278),
+  Chapter 25 (Construction 25.1.1, Remark 25.1.3, Theorem 25.2.1, Lemma 25.2.2, and Construction
+  25.2.3, printed pp. 274–280 / PDF pp. 290–296), Chapter 26 (Theorem 26.1.1, Lemma 26.1.2, and
+  Construction 26.1.3, printed pp. 288–290 / PDF pp. 304–306), and Chapter 31 (Definitions
+  31.1.1–31.1.2, Definition 31.1.6, Theorem 31.2.1, and Theorem 31.3.1, printed pp. 383, 386, 388,
+  391 / PDF pp. 399, 402, 404, 407).
 -/

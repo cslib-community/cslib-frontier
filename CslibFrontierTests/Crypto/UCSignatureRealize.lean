@@ -34,9 +34,9 @@ the reply is the verdict `true`. Its output is thus the verdict that the protoco
 The conditions of an accepted test of `sigSource S` hold for every scheme `S`. The environment is
 strict polynomial time: it makes three calls, reads each reply up to the reply bound, and
 compares the last one. The replies of the dummy adversary are capped because it only forwards.
-The replies of the protocol fit the constant cap `4` (`SigReplyFit`), whatever its state: the
-encoded reply to the input has `0` bits, the one to the scheduling query has `1` bit, and the
-one to the poll has `0` bits (no verdict) or `4` bits (a verdict).
+The replies of the protocol fit the constant cap `4` (`Computational.ProtocolCap`), whatever its
+state: the encoded reply to the input has `0` bits, the one to the scheduling query has `1` bit,
+and the one to the poll has `0` bits (no verdict) or `4` bits (a verdict).
 
 For an unforgeable scheme, the execution of the signature protocol is therefore close to the
 execution of `fsig` with the simulator `sigSim S` (`sig_dummy_witness`), with that simulator
@@ -94,6 +94,7 @@ example (S : WordSignatureScheme)
       simpa only [dummyAdversary, liftAdversary, Machine.liftRight_id] using
         (Machine.isReplyBounded_id (n := 2) (WordInterface.exec sigPartyPort sigRealNetPort))
     · -- The replies of the routed protocol to the environment fit the cap `4`.
+      dsimp only [Computational.ProtocolCap]
       rw [absorbAdversary_dummy]
       refine ⟨fun _ => 4, ComputableInPolyTime.const 4, fun e State oracle sO s0 _ => ?_⟩
       -- An activation that returns `r` without sampling replies with the encoding of `r`.

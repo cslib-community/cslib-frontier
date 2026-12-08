@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.LWE.Decoding
 public import CslibFrontier.Crypto.Computational.LWE.KeyGen
 public import CslibFrontier.Crypto.Game.Statistical
 public import CslibFrontier.Probability.BitString.SubsetSum.Matrix
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Dual-Regev public-key encryption and preimage-sampleable trapdoors

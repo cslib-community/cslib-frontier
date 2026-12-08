@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.MemorySlice
 public import CslibFrontier.Computability.WordRAM.Structured
 public import Std.Data.HashMap.Basic
 import Std.Data.HashMap.Lemmas
@@ -46,7 +47,7 @@ not certify a runtime bound.
 * `Cslib.WordRAM.Program.runFast_eq_run`: `Program.runFast` agrees identically with
   `Cslib.WordRAM.run`.
 * `Cslib.WordRAM.Program.runFastList_sound`: a halting `Program.runFastList` result yields a
-  corresponding `Runs`/`step = .halt` execution with the returned length-prefixed array.
+  corresponding `Runs`/`step = .halt` execution with `readMemSlice` matching the returned array.
 -/
 
 public section
@@ -228,7 +229,7 @@ returning the length-prefixed array at the halting address and the exact instruc
 def Program.runFastList (w fuel : ℕ) (p : Program B r) (input : List ℕ) :
     Option (List ℕ × ℕ) :=
   (Program.runFastLoop w p.toArray fuel 0 (.ofData (.init input)) 0).map
-    fun (x, v, steps) => ((List.range (x.read v)).map (fun i => x.read (v + 1 + i)), steps)
+    fun (x, v, steps) => (readMemSlice x.read (v + 1) (x.read v), steps)
 
 private theorem Program.runFastLoop_map_eq_run (w : ℕ) (p : Program B r) (fuel pc : ℕ)
     (x : FastData r) (steps : ℕ) :
@@ -314,12 +315,12 @@ private theorem Program.runFastLoop_sound {w : ℕ} {p : Program B r} {fuel pc s
       | rand _ _ => cases h
 
 /-- A halting `Program.runFastList` result yields a corresponding halting execution of `p` from
-`State.init input` whose pre-halt memory holds `l` as a length-prefixed array at the returned
-address `v`. -/
+`State.init input` whose pre-halt memory holds `l` via `readMemSlice` at the returned address
+`v`. -/
 theorem Program.runFastList_sound {w fuel : ℕ} {p : Program B r} {input l : List ℕ} {n : ℕ}
     (h : p.runFastList w fuel input = some (l, n)) :
     ∃ t m v, Runs w p (.init input) t m ∧ step w p t = .halt v ∧
-      (List.range (t.data.mem v)).map (fun i => t.data.mem (v + 1 + i)) = l ∧
+      readMemSlice t.data.mem (v + 1) (t.data.mem v) = l ∧
       n = m + 1 := by
   obtain ⟨⟨y, v, n'⟩, hloop, hmap⟩ := Option.map_eq_some_iff.mp h
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj hmap.symm

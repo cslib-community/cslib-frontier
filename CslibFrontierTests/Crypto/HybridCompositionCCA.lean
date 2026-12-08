@@ -100,7 +100,8 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
     (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun p => encrypt p.1 p.2.1 p.2.2))
     (hdecrypt : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      decrypt p.1 p.2.1 p.2.2) (encProd encUnary (encProd encBits encBits)) (encOption encBits))
+      decrypt p.1 p.2.1 p.2.2) (encProd encUnary (encProd encBits encBits))
+        (encSilentOption encBits))
     (hcorrect : ∀ n keys, keys ∈ (ProbComp.eval (keyGen n)).support →
       ∀ m ct, ct ∈ (ProbComp.eval (encrypt n keys.1 m)).support → decrypt n keys.2 ct = some m) :
     let E := prfEncryptThenMAC family hprf.polyTime hprf.length_eq
@@ -127,7 +128,7 @@ example (E : SymmetricCipher) {ctSpace : ℕ → List Bool → Bool}
     (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2))
     (hdecaps : ComputableInPolyTime (fun ⟨n, sk, ct⟩ => decaps n sk ct)
-      (encKeyedInput encBits) (encOption encBits))
+      (encKeyedInput encBits) (encSilentOption encBits))
     (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
       (encProd encUnary encBits) encBits)
     (hlaw : ∀ n, (BitString.uniformList (keyLen n)).map (F n) = ProbComp.eval (E.keyGen n))

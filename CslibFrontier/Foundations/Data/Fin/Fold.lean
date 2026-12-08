@@ -20,23 +20,25 @@ public section
 
 namespace Fin
 
+universe u v
+
 /-- Run the suffix of a monadic fold over the indices from `i` to `n - 1`. -/
-def foldlMFrom {m : Type → Type} [Monad m] {α : Type} {n : ℕ}
+def foldlMFrom {m : Type u → Type v} [Monad m] {α : Type u} {n : ℕ}
     (f : α → Fin n → m α) (a : α) (i : ℕ) : m α :=
   Fin.foldlM (n - i) (fun x u => f x ⟨i + u.val, by have := u.isLt; omega⟩) a
 
 /-- Running from zero performs the original fold. -/
-@[simp] theorem foldlMFrom_zero {m : Type → Type} [Monad m] {α : Type} {n : ℕ}
+@[simp] theorem foldlMFrom_zero {m : Type u → Type v} [Monad m] {α : Type u} {n : ℕ}
     (f : α → Fin n → m α) (a : α) : foldlMFrom f a 0 = Fin.foldlM n f a := by
   simp only [foldlMFrom, Nat.sub_zero, Nat.zero_add]
 
 /-- Once the cursor reaches the bound, the current accumulator is final. -/
-theorem foldlMFrom_of_le {m : Type → Type} [Monad m] {α : Type} {n : ℕ}
+theorem foldlMFrom_of_le {m : Type u → Type v} [Monad m] {α : Type u} {n : ℕ}
     (f : α → Fin n → m α) (a : α) {i : ℕ} (hi : n ≤ i) : foldlMFrom f a i = pure a := by
   simp only [foldlMFrom, Nat.sub_eq_zero_of_le hi, Fin.foldlM_zero]
 
 /-- A live cursor consumes one index and continues at its successor. -/
-theorem foldlMFrom_step {m : Type → Type} [Monad m] {α : Type} {n : ℕ}
+theorem foldlMFrom_step {m : Type u → Type v} [Monad m] {α : Type u} {n : ℕ}
     (f : α → Fin n → m α) (a : α) {i : ℕ} (hi : i < n) :
     foldlMFrom f a i = (f a ⟨i, hi⟩ >>= fun a' => foldlMFrom f a' (i + 1)) := by
   have hn : n - i = (n - (i + 1)) + 1 := by omega

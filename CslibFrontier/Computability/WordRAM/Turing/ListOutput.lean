@@ -130,12 +130,12 @@ theorem iterate_readRound (j fill : ℕ) (memory : SparseMemory ℕ ℕ) (addres
     (values : List ℕ) :
     readRound^[j] ((fill, memory), (address, values)) =
       ((fill, memory), (address + j,
-        values ++ (List.range j).map fun i => SparseMemory.read fill (address + i) memory)) := by
+        values ++ readMemSlice (fun a => SparseMemory.read fill a memory) address j)) := by
   induction j with
   | zero => simp
   | succ j ih =>
-    rw [Function.iterate_succ_apply', ih]
-    simp [readRound, List.range_succ, Nat.add_assoc]
+    rw [Function.iterate_succ_apply', ih, readMemSlice_succ]
+    simp [readRound, Nat.add_assoc]
 
 /-- The encoding of the reading loop state. -/
 abbrev readLoopEncoding : ((ℕ × SparseMemory ℕ ℕ) × (ℕ × List ℕ)) ↪ List Bool :=
@@ -203,7 +203,7 @@ noncomputable def parkedOutputCertificate (L : ℕ)
       (parkedRegisterCertificate L c (List.finRange r)))
     (readInitCertificate L c) readRoundCertificate))) fun a => by
       rw [iterate_readRound]
-      simp [parkedOutput, outputList]
+      simp [parkedOutput, outputList, readMemSlice]
 
 /-- The reader is polynomial when its input state is, its states hold `W`-bit words with `W`
 polynomially bounded, and the output length is polynomially bounded. -/
@@ -236,9 +236,10 @@ theorem parkedOutputCertificate_isPolynomial (L : ℕ)
     have haddr : (encNat (v + 1 + j)).length ≤ W a + 1 :=
       length_encNat_le_of_lt_two_pow (by rw [Nat.pow_succ]; omega)
     have hd : (encNat (s a).default).length ≤ W a := length_encNat_le_of_lt_two_pow hsa.default_lt
-    have hacc : (encList encNat ((List.range j).map fun i =>
-        SparseMemory.read (s a).default (v + 1 + i) (s a).memory)).length ≤ j * (2 * W a + 1) := by
-      rw [length_encList, List.map_map]
+    have hacc : (encList encNat (readMemSlice
+        (fun addr => SparseMemory.read (s a).default addr (s a).memory) (v + 1) j)).length ≤
+        j * (2 * W a + 1) := by
+      rw [length_encList, readMemSlice, List.map_map]
       refine (List.sum_le_length_nsmul _ (2 * W a + 1) fun x hx => ?_).trans (by simp)
       obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
       dsimp only [Function.comp_apply]
@@ -276,7 +277,7 @@ polynomially bounded in `|encIn a|`, then `f` is computable in polynomial time w
 `encList encNat`. -/
 theorem Program.ComputesListInTime.turingComputableInPolyTime_of_width
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat))
+      encWidthOperands (encSilentOption encNat))
     {p : Program B r} {encode : ℕ → α → List ℕ} {time : α → ℕ → ℕ}
     {allowed : α → ℕ → Prop} {f : α → List ℕ}
     (h : p.ComputesListInTime encode time allowed f) {width : α → ℕ}
@@ -304,7 +305,7 @@ theorem Program.ComputesListInTime.turingComputableInPolyTime_of_width
   let cFinal : NativeCertificate final encIn (FiniteState.encoding B.encoding) :=
     post (post cRun (continuingCertificate B.encoding).computes)
       (ComputableInDegree.getD (enc₁ := FiniteState.encoding B.encoding)
-        (enc := encOption (FiniteState.encoding B.encoding)) (initState B r [])).inO_one
+        (enc := encSilentOption (FiniteState.encoding B.encoding)) (initState B r [])).inO_one
   -- The run ends in the parked pre-halt state, which holds the output.
   have hfinal (a : α) :
       WordBounded (width a) (final a) ∧ f a = parkedOutput p.length (final a) := by
@@ -342,7 +343,7 @@ computable in polynomial time from the bit string `encIn a`, and `size a` and th
 output `encList encNat`. -/
 theorem Program.ComputesListInTime.turingComputableInPolyTime
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat))
+      encWidthOperands (encSilentOption encNat))
     {p : Program B r} {encode : α → List ℕ} {size : α → ℕ} {f : α → List ℕ} {T : ℕ → ℕ}
     {k : ℕ} (hT : PolynomiallyBounded T) (hsize : PolyBounded (fun a => (encIn a).length) size)
     (hencode : Turing.MultiTapeTM.ComputableInPolyTime encode encIn (encList encNat))
@@ -363,7 +364,7 @@ for a width-independent word encoding computable in polynomial time, a size meas
 length polynomially bounded in the encoded input length. -/
 theorem UniformComputableListInPolyTime.turingComputableInPolyTime
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat))
+      encWidthOperands (encSilentOption encNat))
     {encode : α → List ℕ} {size : α → ℕ} {f : α → List ℕ}
     (h : UniformComputableListInPolyTime B f (fun _ => encode) size)
     (hsize : PolyBounded (fun a => (encIn a).length) size)

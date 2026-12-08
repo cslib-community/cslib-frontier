@@ -182,7 +182,7 @@ include hD in
 theorem numPackets_nativeParentPacking_mul_le (hK : 64 ^ a ≤ D.numEdges) {Δ : ℕ}
     (hdeg : ∀ v ∈ D.vertices, v.1.length ≤ Δ) (hM : 2 * Δ * (64 ^ (2 * a)) ^ 2 ≤ D.numEdges)
     (hL : 2 ^ a * 64 ^ (2 * a) ≤ D.numEdges) :
-    (nativeParentPacking r a D).2.1 * 2 ^ a ≤ 3 * D.numEdges := by
+    packingNumPackets (nativeParentPacking r a D) * 2 ^ a ≤ 3 * D.numEdges := by
   have hdeg' (v : ℕ) : (D.vertices.getD v defaultVertex).1.length ≤ Δ := by grind
   have h := PacketPacking.numPackets_packing_mul_le (rowOfP hD) (colOfP hD) a 64
     (fun v => (card_rowOfP_le hD v).trans (hdeg' _))

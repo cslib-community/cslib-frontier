@@ -16,6 +16,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 /-!
 # Tests for Ideal UC PKE, Canonical Protocol, Simulator, and PPT Certificates
@@ -44,6 +46,12 @@ This test suite exercises concrete behavior and non-vacuous instantiations acros
    `compSim_pkeSim_isPPT` on `dummyAdversary`, the call budgets of `fpke` and `pkeSim toyPKE`, and
    `Computational.Witness` for corrupted decryptor sets `(0 : Fin 2) ∈ C` via
    `Computational.Close.of_eval_eq`.
+6. **Sealed-key corruption boundary witnesses (`C = {0}` and `C = {0, 1}`)**: proves that under
+   `pkeProtocol`'s sealed-key model, changing the secret key (`[false]` vs. `[true]`) or key-gen
+   coin distribution (`uniform Bool` vs. deterministic) while keeping `pk`, `encrypt`, and
+   black-box `decrypt` identical induces the exact same real execution distribution for every
+   adversary `A` and environment `Z`, even when decryptor `0` (or both parties `{0, 1}`) is
+   statically corrupted.
 -/
 
 public section
@@ -225,7 +233,7 @@ theorem toyPKE_isPPT : toyPKE.IsPPT where
         EIn encBits :=
       ComputableInPolyTime.bitsDropWithInput hC (ComputableInPolyTime.const 1)
     exact ComputableInPolyTime.ite hEmpty
-      (ComputableInPolyTime.const (encIn := EIn) (encOut := encOption encBits) none)
+      (ComputableInPolyTime.const (encIn := EIn) (encOut := encSilentOption encBits) none)
       ((ComputableInPolyTime.optionSome encBits).comp hDrop)
 
 /-! ### 4. Concrete multi-step real and ideal executions -/
@@ -671,5 +679,171 @@ example {Q R : Type} (control : WordPort Q R)
     carry := fun _ _ ⟨hZ, h0⟩ => ⟨hZ, h0⟩
     close := fun _ Z ⟨_, h0⟩ =>
       Computational.Close.of_eval_eq (eval_exec_pkeProtocol_of_mem toyPKE A h0 Z) }
+
+/-! ### 6. Sealed-key corruption boundary witnesses (`C = {0}` and `C = {0, 1}`) -/
+
+/-- Minimal `WordPKEScheme` whose key generator outputs fixed public key `[]` paired with a secret
+key sampled from `skDist`, while `encrypt` and `decrypt` ignore the secret key. -/
+private def sealedSkScheme (skDist : ProbComp (List Bool)) : WordPKEScheme where
+  keyGen _ := (fun sk => ([], sk)) <$> skDist
+  encrypt _ _ m := pure m
+  decrypt _ _ c := some c
+
+/-- Erases the secret key stored in `RealPKEState.keys` and `RealPKEState.pending0` (replacing it
+with `[]`). -/
+private def eraseRealPKEStateSk (s : RealPKEState) : RealPKEState :=
+  { s with
+    keys := s.keys.map fun ks => (ks.1, [])
+    pending0 := s.pending0.map fun
+      | .keyGen ks => .keyGen (ks.1, [])
+      | .decrypt c => .decrypt c }
+
+private theorem sealedSkScheme_step (skDist : ProbComp (List Bool)) (κ : ℕ) (C : Finset (Fin 2))
+    (q : (Fin 2 × PKEInput) ⊕ PKENetQ) (s : RealPKEState) :
+    (Machine.closeEval (((pkeProtocol (sealedSkScheme skDist) κ C).handle q).run s)).map
+        (fun p => (p.1, eraseRealPKEStateSk p.2)) =
+      Machine.closeEval
+        (((pkeProtocol (sealedSkScheme (pure [])) κ C).handle q).run (eraseRealPKEStateSk s)) := by
+  rcases q with ⟨i, x⟩ | nq
+  · by_cases hi : i = 0
+    · subst hi
+      cases x with
+      | keyGen =>
+        rcases s with ⟨keys, p0, r0, p1, r1⟩
+        cases keys <;> cases p0 <;>
+          simp only [pkeProtocol, sealedSkScheme, eraseRealPKEStateSk, ↓reduceIte, StateT.run,
+            Option.map_none, Option.map_some, Option.isNone_none, Option.isNone_some,
+            Bool.and_self, Bool.and_false, Bool.false_and, Bool.false_eq_true,
+            ProbOracleComp.sample_map, bind_map_left, Machine.closeEval_bind,
+            Machine.closeEval_sample, Machine.closeEval_pure, PMF.pure_map, PMF.map_bind,
+            PMF.bind_const, ProbComp.eval_pure, PMF.pure_bind]
+      | decrypt c =>
+        rcases s with ⟨keys, p0, r0, p1, r1⟩
+        cases keys <;> cases p0 <;>
+          simp only [pkeProtocol, sealedSkScheme, eraseRealPKEStateSk, ↓reduceIte, StateT.run,
+            Option.map_none, Option.map_some, Option.isSome_none, Option.isSome_some,
+            Option.isNone_none, Option.isNone_some, Bool.and_self, Bool.and_false, Bool.false_and,
+            Bool.false_eq_true, Machine.closeEval_pure, PMF.pure_map]
+      | poll =>
+        rcases s with ⟨keys, p0, r0, p1, r1⟩
+        rcases r0 with _ | (_ | c) <;> cases keys <;>
+          simp only [pkeProtocol, sealedSkScheme, eraseRealPKEStateSk, ↓reduceIte, StateT.run,
+            Option.map_none, Option.map_some, Machine.closeEval_pure, PMF.pure_map]
+      | encrypt _ _ =>
+        simp only [pkeProtocol, ↓reduceIte, StateT.run, Machine.closeEval_pure, PMF.pure_map]
+    · cases x with
+      | encrypt pk' m =>
+        rcases s with ⟨keys, p0, r0, p1, r1⟩
+        cases p1 <;>
+          simp only [pkeProtocol, sealedSkScheme, eraseRealPKEStateSk, hi, ↓reduceIte, StateT.run,
+            Option.isNone_none, Option.isNone_some, Bool.and_true, Bool.false_eq_true,
+            Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure,
+            ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map]
+      | poll | keyGen | decrypt _ =>
+        simp only [pkeProtocol, eraseRealPKEStateSk, hi, ↓reduceIte, StateT.run,
+          Machine.closeEval_pure, PMF.pure_map]
+  · cases nq with
+    | deliver0 =>
+      rcases s with ⟨keys, p0, r0, p1, r1⟩
+      rcases p0 with _ | (_ | c) <;>
+        simp only [pkeProtocol, eraseRealPKEStateSk, StateT.run, Option.map_none, Option.map_some,
+          Machine.closeEval_pure, PMF.pure_map]
+    | deliver1 =>
+      rcases s with ⟨keys, p0, r0, p1, r1⟩
+      cases p1 <;>
+        simp only [pkeProtocol, eraseRealPKEStateSk, StateT.run, Machine.closeEval_pure,
+          PMF.pure_map]
+
+private theorem sealedSkScheme_corruptRouter_step (skDist : ProbComp (List Bool)) (κ : ℕ)
+    (C : Finset (Fin 2)) (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ)
+    (s : RealPKEState) :
+    (Machine.closeEval (((corruptRouter C (pkeProtocol (sealedSkScheme skDist) κ C)).handle q).run
+        s)).map (fun p : _ × RealPKEState => (p.1, eraseRealPKEStateSk p.2)) =
+      Machine.closeEval
+        (((corruptRouter C (pkeProtocol (sealedSkScheme (pure [])) κ C)).handle q).run
+          (eraseRealPKEStateSk s)) := by
+  let P₁ := pkeProtocol (sealedSkScheme skDist) κ C
+  let P₂ := pkeProtocol (sealedSkScheme (pure [])) κ C
+  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | nq⟩
+  · by_cases hi : i ∈ C
+    · rw [corruptRouter_handle_inl_of_mem C _ hi, corruptRouter_handle_inl_of_mem C _ hi]
+      exact (congrArg (PMF.map _) (Machine.closeEval_pure _)).trans
+        ((PMF.pure_map _ _).trans (Machine.closeEval_pure _).symm)
+    · rw [corruptRouter_handle_inl_of_notMem C _ hi, corruptRouter_handle_inl_of_notMem C _ hi]
+      exact sealedSkScheme_step skDist κ C (.inl (i, x)) s
+  · by_cases hi : i ∈ C
+    · refine (congrArg _ (closeEval_corruptRouter_inr_inl_mem C P₁ hi x s)).trans ?_
+      refine Eq.trans ?_
+        (closeEval_corruptRouter_inr_inl_mem C P₂ hi x (eraseRealPKEStateSk s)).symm
+      refine (PMF.map_comp _ _ _).trans ?_
+      refine Eq.trans ?_ (congrArg (PMF.map _) (sealedSkScheme_step skDist κ C (.inl (i, x)) s))
+      refine Eq.trans ?_ (PMF.map_comp _ _ _).symm
+      rfl
+    · refine (congrArg _ (closeEval_corruptRouter_inr_inl_notMem C P₁ hi x s)).trans ?_
+      exact (PMF.pure_map _ _).trans
+        (closeEval_corruptRouter_inr_inl_notMem C P₂ hi x (eraseRealPKEStateSk s)).symm
+  · refine (congrArg _ (closeEval_corruptRouter_inr_inr C P₁ nq s)).trans ?_
+    refine Eq.trans ?_ (closeEval_corruptRouter_inr_inr C P₂ nq (eraseRealPKEStateSk s)).symm
+    refine (PMF.map_comp _ _ _).trans ?_
+    refine Eq.trans ?_ (congrArg (PMF.map _) (sealedSkScheme_step skDist κ C (.inr nq) s))
+    refine Eq.trans ?_ (PMF.map_comp _ _ _).symm
+    rfl
+
+private theorem eval_exec_pkeProtocol_sealedSkScheme {Q R : Type} (skDist : ProbComp (List Bool))
+    (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R) (C : Finset (Fin 2))
+    (Z : Environment 2 PKEInput PKEOutput Q R) (κ : ℕ) (aux : List Bool) :
+    (exec (pkeProtocol (sealedSkScheme skDist)) A C Z κ aux).eval =
+      (exec (pkeProtocol (sealedSkScheme (pure []))) A C Z κ aux).eval := by
+  rw [exec_eq_exec_dummy, exec_dummyAdversary, exec_eq_exec_dummy, exec_dummyAdversary]
+  set Z' := absorbAdversary C A Z κ aux
+  let o1 : (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) →
+      StateT RealPKEState PMF _ := fun q s =>
+    Machine.closeEval (((corruptRouter C (pkeProtocol (sealedSkScheme skDist) κ C)).handle q).run s)
+  let o2 : (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) →
+      StateT RealPKEState PMF _ := fun q s =>
+    Machine.closeEval
+      (((corruptRouter C (pkeProtocol (sealedSkScheme (pure [])) κ C)).handle q).run s)
+  have hrun (d : ProbComp (List Bool)) :
+      ((corruptRouter C (pkeProtocol (sealedSkScheme d) κ C)).run Z').eval =
+        (ProbOracleComp.runWith
+          (fun q (s : RealPKEState) =>
+            Machine.closeEval
+              (((corruptRouter C (pkeProtocol (sealedSkScheme d) κ C)).handle q).run s))
+          Z' ⟨none, none, none, none, none⟩).map Prod.fst := by
+    have hinit : (corruptRouter C (pkeProtocol (sealedSkScheme d) κ C)).init.eval =
+        PMF.pure ⟨none, none, none, none, none⟩ := by
+      simp only [corruptRouter, pkeProtocol, ProbComp.eval_pure]
+    have hev := Cslib.Crypto.Protocols.SSP.eval_run_eq_runWith
+      (corruptRouter C (pkeProtocol (sealedSkScheme d) κ C)) Z'
+    rw [hev, hinit]
+    exact PMF.pure_bind _ _
+  rw [hrun skDist, hrun (pure [])]
+  have hmap := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_map_state o1 o2
+    eraseRealPKEStateSk (sealedSkScheme_corruptRouter_step skDist κ C) Z'
+    ⟨none, none, none, none, none⟩)
+  simpa only [o1, o2, PMF.map_comp, Function.comp_def, eraseRealPKEStateSk, Option.map_none] using
+    hmap
+
+/-- Sealed-key boundary witness (`C = {0}`): even with the decryptor statically corrupted, every
+adversary `A` and environment `Z` gets the exact same execution distribution for `sk = [false]`
+and `sk = [true]`, showing `pkeProtocol` never exposes `sk` across `corruptRouter {0}`. -/
+example {Q R : Type} (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
+    (Z : Environment 2 PKEInput PKEOutput Q R) (κ : ℕ) (aux : List Bool) :
+    (exec (pkeProtocol (sealedSkScheme (pure [false]))) A {0} Z κ aux).eval =
+      (exec (pkeProtocol (sealedSkScheme (pure [true]))) A {0} Z κ aux).eval :=
+  (eval_exec_pkeProtocol_sealedSkScheme (pure [false]) A {0} Z κ aux).trans
+    (eval_exec_pkeProtocol_sealedSkScheme (pure [true]) A {0} Z κ aux).symm
+
+/-- Sealed-key boundary witness (`C = {0, 1}`): even when both parties are statically corrupted,
+drawing a random secret key `(fun b => [b]) <$> ProbComp.uniform Bool` induces the exact same real
+execution distribution as fixed `sk = [false]` with zero key-generation coins. -/
+example {Q R : Type} (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
+    (Z : Environment 2 PKEInput PKEOutput Q R) (κ : ℕ) (aux : List Bool) :
+    (exec (pkeProtocol (sealedSkScheme ((fun b => [b]) <$> ProbComp.uniform Bool)))
+      A {0, 1} Z κ aux).eval =
+      (exec (pkeProtocol (sealedSkScheme (pure [false]))) A {0, 1} Z κ aux).eval :=
+  (eval_exec_pkeProtocol_sealedSkScheme ((fun b => [b]) <$> ProbComp.uniform Bool)
+    A {0, 1} Z κ aux).trans
+    (eval_exec_pkeProtocol_sealedSkScheme (pure [false]) A {0, 1} Z κ aux).symm
 
 end CslibFrontierTests.Crypto.UCPKE

@@ -71,4 +71,29 @@ theorem TransformsWordsAt.extendTapes {k K : ℕ} {Symbol State : Type*}
     (fun i => congrArg tapeOfList (ho i)) (fun i him => congrArg tapeOfList (hextra i him))
   exact ⟨pos', big', output, he.1, ⟨rfl, hp', rfl, rfl⟩, he.2⟩
 
+/-- Run a word transformation on embedded registers when its only effect is to update one
+word. The physical input head, all work heads, and external output are preserved. -/
+theorem TransformsWordsAt.runsBetween_update {k K : ℕ} {Symbol State : Type*}
+    {tm : MultiTapeTM k Symbol State} {x : List Symbol} {t s : ℕ}
+    {ws : Fin k → List Symbol} {out : Fin k} {word : List Symbol}
+    (e : Fin k ↪ Fin K) (c : Cfg K Symbol Unit x)
+    (h : TransformsWordsAt tm x c.inputPos.val c.inputPos.val ws (Function.update ws out word)
+      [] t s)
+    (hwords : ∀ i, c.workTapes (e i) = tapeOfList (ws i))
+    (hheads : ∀ i, c.workTapePos (e i) = 0) :
+    RunsBetween (tm.extendTapes e) c
+      { c with workTapes := Function.update c.workTapes (e out) (tapeOfList word) }
+      t (s + (K - k)) := by
+  let tapes := Function.update c.workTapes (e out) (tapeOfList word)
+  have hout (i : Fin k) : tapes (e i) = tapeOfList (Function.update ws out word i) := by
+    by_cases hi : i = out
+    · subst i
+      simp [tapes]
+    · simp [tapes, Function.update_of_ne hi, Function.update_of_ne (e.injective.ne hi), hwords]
+  have hframe (i : Fin K) (hi : i ∉ Set.range e) : tapes i = c.workTapes i :=
+    Function.update_of_ne (fun h => hi ⟨out, h.symm⟩) _ _
+  obtain ⟨pos, hp, hrun⟩ := h.runsBetween_extendTapes e c rfl hwords hheads hout hframe
+  obtain rfl : pos = c.inputPos := Fin.ext hp
+  simpa only [List.append_nil] using hrun
+
 end Turing.MultiTapeTM

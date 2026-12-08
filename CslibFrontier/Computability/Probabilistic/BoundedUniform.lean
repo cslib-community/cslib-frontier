@@ -52,7 +52,7 @@ theorem isPPTOn_sampleUniformInterval {α : Type} {input : α ↪ List Bool}
     {bound attempts : α → ℕ}
     (hbound : ComputableInPolyTime bound input encUnary)
     (hattempts : ComputableInPolyTime attempts input encUnary) :
-    IsPPTOn input (encOption encUnary)
+    IsPPTOn input (encSilentOption encUnary)
       (fun a => sampleUniformInterval (bound a) (attempts a)) :=
   let e1 := encProd input (encList encUnary)
   ((isPPTOn_sampleBoundedIndex hbound).replicate hattempts).map_with
@@ -69,7 +69,7 @@ theorem isPPTOn_sampleUniformInterval_binary {α : Type} {input : α ↪ List Bo
     {bound attempts : α → ℕ}
     (hbound : ComputableInPolyTime bound input encNat)
     (hattempts : ComputableInPolyTime attempts input encUnary) :
-    IsPPTOn input (encOption encNat)
+    IsPPTOn input (encSilentOption encNat)
       (fun a => sampleUniformInterval (bound a) (attempts a)) := by
   have hwidth : ComputableInPolyTime (fun a => Nat.log 2 (bound a) + 1) input encUnary :=
     (hbound.trans ComputableInPolyTime.binary_log_two).unary_add' (.const 1)
@@ -96,25 +96,26 @@ theorem isPPTOn_sampleUniformIntervalRetry {α : Type} {input : α ↪ List Bool
     {bound attempts : α → ℕ}
     (hbound : ComputableInPolyTime bound input encNat)
     (hattempts : ComputableInPolyTime attempts input encUnary) :
-    IsPPTOn input (encOption encNat)
+    IsPPTOn input (encSilentOption encNat)
       (fun a => sampleUniformIntervalRetry (bound a) (attempts a)) := by
-  have hattempt : IsPPTOn input (encOption encNat)
+  have hattempt : IsPPTOn input (encSilentOption encNat)
       (fun a => sampleUniformIntervalAttempt (bound a)) := by
     have hdraw := ComputableInPolyTime.sampleBinaryNat (binary_size.comp hbound)
     have hcheck : ComputableInPolyTime
         (fun p : α × ℕ => if p.2 < bound p.1 then some p.2 else none)
-        (encProd input encNat) (encOption encNat) := by
+        (encProd input encNat) (encSilentOption encNat) := by
       have hcond := binary_lt' (snd input encNat) (hbound.comp (fst input encNat))
       have hyes : ComputableInPolyTime (fun p : α × ℕ => (some p.2 : Option ℕ))
-          (encProd input encNat) (encOption encNat) := by fun_prop
+          (encProd input encNat) (encSilentOption encNat) := by fun_prop
       exact (ComputableInPolyTime.ite' hcond hyes (const none)).of_enc_eq fun p => by
         by_cases h : p.2 < bound p.1 <;> simp [h]
     exact hdraw.map_with hcheck
-  have hgood : ComputableInPolyTime (fun o : Option ℕ => o.isSome) (encOption encNat) encBool := by
+  have hgood : ComputableInPolyTime (fun o : Option ℕ => o.isSome) (encSilentOption encNat)
+    encBool := by
     fun_prop
   have hjoin : ComputableInPolyTime (Option.join (α := ℕ))
-      (encOption (encOption encNat)) (encOption encNat) :=
-    ((ComputableInPolyTime.optionGetD (encOption encNat)).comp
+      (encSilentOption (encSilentOption encNat)) (encSilentOption encNat) :=
+    ((ComputableInPolyTime.optionGetD (encSilentOption encNat)).comp
         (id'.prod (const none))).of_enc_eq fun oo => by cases oo <;> rfl
   exact (IsPPTOn.retry hattempt hgood hattempts).map hjoin
 
@@ -127,19 +128,19 @@ theorem isPPTOn_sampleIntegerBox {α : Type} {input : α ↪ List Bool}
     (hradius : ComputableInPolyTime radius input encUnary)
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hattempts : ComputableInPolyTime attempts input encUnary) :
-    IsPPTOn input (encOption (encList encIntUnary))
+    IsPPTOn input (encSilentOption (encList encIntUnary))
       (fun a => sampleIntegerBox (radius a) (dimension a) (attempts a)) :=
-  let e1 := encProd input (encOption encUnary)
-  let e2 := encOption encIntUnary
+  let e1 := encProd input (encSilentOption encUnary)
+  let e2 := encSilentOption encIntUnary
   let hb := ((ComputableInPolyTime.const 2).unary_mul' hradius).unary_add' (.const 1)
   let hcoord := ComputableInPolyTime.optionElimWithInput
     (body := fun (p : α × Option ℕ) (i : ℕ) => some ((i : ℤ) - radius p.1))
-    (.snd input (encOption encUnary)) (.const none)
+    (.snd input (encSilentOption encUnary)) (.const none)
     (((ComputableInPolyTime.snd e1 encUnary).prod
-      (((ComputableInPolyTime.fst e1 encUnary).trans (.fst input (encOption encUnary))).trans
+      (((ComputableInPolyTime.fst e1 encUnary).trans (.fst input (encSilentOption encUnary))).trans
         hradius)).trans (ComputableInPolyTime.int_natCast_sub.trans (.optionSome encIntUnary)))
   let e3 := encList e2; let p2 := ComputableInPolyTime.snd e3 e2
-  let hcollect : ComputableInPolyTime collectBox e3 (encOption (encList encIntUnary)) :=
+  let hcollect : ComputableInPolyTime collectBox e3 (encSilentOption (encList encIntUnary)) :=
     (ComputableInPolyTime.allWithInput .id' p2.optionIsSome).ite
       ((ComputableInPolyTime.mapWithInput .id' (p2.optionGetDWithInput (.const 0))).trans
         (.optionSome (encList encIntUnary))) (.const none)
@@ -151,7 +152,7 @@ radius; failure encodes as the empty word. -/
 theorem length_enc_sampleIntegerBox {radius dimension attempts : ℕ}
     {result : Option (List ℤ)}
     (h : result ∈ (ProbComp.eval (sampleIntegerBox radius dimension attempts)).support) :
-    (encOption (encList encIntUnary) result).length ≤ dimension * (2 * radius + 3) + 1 := by
+    (encSilentOption (encList encIntUnary) result).length ≤ dimension * (2 * radius + 3) + 1 := by
   cases result with
   | none => simp
   | some out =>
@@ -159,6 +160,6 @@ theorem length_enc_sampleIntegerBox {radius dimension attempts : ℕ}
     have hlist := length_encList_le (b := radius + 1) encIntUnary out fun z hz => by
       obtain ⟨_, _⟩ := hbox z hz; rw [length_encIntUnary]; split_ifs <;> omega
     rw [hlen, show 2 * (radius + 1) + 1 = 2 * radius + 3 by omega] at hlist
-    simp only [encOption_some, List.length_cons]; omega
+    simp only [encSilentOption_some, List.length_cons]; omega
 
 end Cslib.Probability

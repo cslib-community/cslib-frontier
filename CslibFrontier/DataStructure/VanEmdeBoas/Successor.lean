@@ -37,153 +37,39 @@ public section
 
 namespace Cslib.DataStructure.VanEmdeBoas.Tree
 
-private theorem maximum_any_iff {d x : ℕ} {t : Tree d} (ht : t.Valid) :
-    t.maximum.any (x < ·) = true ↔ ∃ y, t.Contains y ∧ x < y := by
-  rcases hb : t.bounds with _ | ⟨m, M⟩
-  · simp [maximum, hb, not_contains_of_bounds_none hb]
-  · have he := ht.extrema_of_bounds hb
-    simp only [maximum, hb, Option.map_some, Option.any_some, decide_eq_true_eq]
-    exact ⟨fun h => ⟨M, he.2.2.2.1, h⟩,
-      fun ⟨y, hy, hxy⟩ => hxy.trans_le (he.2.2.2.2 y hy).2⟩
-
-private theorem succ_of_lt_min {d m M x : ℕ} {t : Tree d} (ht : t.Valid)
-    (hb : t.bounds = some (m, M)) (hm : x < m) :
-    t.Contains m ∧ x < m ∧ ∀ z, t.Contains z → x < z → m ≤ z :=
-  have he := ht.extrema_of_bounds hb
-  ⟨he.2.2.1, hm, fun z hz _ => (he.2.2.2.2 z hz).1⟩
-
-private theorem succ_cluster_ans {d m M x : ℕ} {s : Tree d}
-    {c : Fin (universeSize d) → Tree d} (ht : (node (some (m, M)) s c).Valid) (hm : ¬x < m)
-    {k : Fin (universeSize d)} {b : ℕ} (hb : (c k).Contains b)
-    (hlt : x < k.val * universeSize d + b)
-    (hle : ∀ l a, (c l).Contains a → x < l.val * universeSize d + a →
-      k.val ≤ l.val ∧ (k = l → b ≤ a)) :
-    (node (some (m, M)) s c).Contains (k.val * universeSize d + b) ∧
-      x < k.val * universeSize d + b ∧
-      ∀ z, (node (some (m, M)) s c).Contains z → x < z → k.val * universeSize d + b ≤ z := by
-  refine ⟨⟨m, M, rfl, Or.inr ⟨k, b, hb, rfl⟩⟩, hlt, fun z hz hxz => ?_⟩
-  rcases hz with ⟨_, _, ⟨⟩, rfl | ⟨l, a, ha, rfl⟩⟩
-  · exact (hm hxz).elim
-  · obtain ⟨hkl, hab⟩ := hle l a ha hxz
-    exact index_le_index ((ht.2.2.1 k).contains_lt hb) hkl fun heq => hab (Fin.ext heq)
-
 /-- A returned key is the least represented key strictly above the query; failure certifies
 that every represented key is at most the query. No bound on the query is required. -/
 theorem successor_spec {d : ℕ} {t : Tree d} (ht : t.Valid) (x : ℕ) :
     match t.successor x with
     | some y => t.Contains y ∧ x < y ∧ ∀ z, t.Contains z → x < z → y ≤ z
-    | none => ∀ z, t.Contains z → z ≤ x := by
-  induction d generalizing x with
-  | zero =>
-    cases t with
-    | leaf b =>
+    | none => ∀ z, t.Contains z → z ≤ x :=
+  ht.isStrictNeighbor_rec (up := true) (fun t x => t.successor x)
+    (fun b x => by
+      rcases b with _ | ⟨m, M⟩ <;> simp only [successor, ↓reduceIte, decide_eq_true_eq])
+    (fun {d} b s c x => by
       rcases b with _ | ⟨m, M⟩
-      · simp [successor, Contains]
-      · have he := ht.extrema_of_bounds rfl
-        simp only [successor]
-        split_ifs with hm hM
-        · exact succ_of_lt_min ht rfl hm
-        · refine ⟨he.2.2.2.1, hM, fun z hz hxz => ?_⟩
-          obtain ⟨_, _, hb, rfl | rfl⟩ := hz <;> cases hb <;> omega
-        · exact fun z hz => (he.2.2.2.2 z hz).2.trans (Nat.le_of_not_gt hM)
-  | succ d ih =>
-    cases t with
-    | node b s c =>
-      rcases b with _ | ⟨m, M⟩
-      · simp [successor, Contains]
-      · have he := ht.extrema_of_bounds rfl
-        by_cases hm : x < m
-        · rw [successor, ite_eq_left hm]
-          exact succ_of_lt_min ht rfl hm
-        · by_cases hM : M ≤ x
-          · rw [successor, ite_eq_right hm, ite_eq_left hM]
-            exact fun z hz => (he.2.2.2.2 z hz).2.trans hM
-          · have hi : x / universeSize d < universeSize d :=
-              (Nat.div_lt_iff_lt_mul (universeSize_pos d)).mpr ((Nat.lt_of_not_ge hM).trans he.2.1)
-            let i : Fin (universeSize d) := ⟨x / universeSize d, hi⟩
-            have hx : x = i.val * universeSize d + x % universeSize d :=
-              (Nat.div_add_mod' x (universeSize d)).symm
-            have hoc : ∀ j y, (c j).Contains y → s.Contains j.val :=
-              fun j y hy => (ht.2.2.2.1 j).mpr (bounds_isSome_of_contains hy)
-            rw [successor, ite_eq_right hm, ite_eq_right hM, dite_eq_left hi]
-            have hv := ht.2.2.1 i
-            by_cases hc : (c i).maximum.any (x % universeSize d < ·) = true
-            · rw [ite_eq_left hc]
-              have hs := ih hv (x % universeSize d)
-              cases hsuc : (c i).successor (x % universeSize d) with
-              | none =>
-                simp only [hsuc] at hs
-                obtain ⟨y, hy, hlt⟩ := (maximum_any_iff hv).mp hc
-                exact (Nat.not_lt_of_ge (hs y hy) hlt).elim
-              | some y =>
-                simp only [hsuc, Option.map_some] at hs ⊢
-                refine succ_cluster_ans ht hm hs.1
-                  (hx.trans_lt (Nat.add_lt_add_left hs.2.1 _)) fun l a ha hxz => ?_
-                rcases cluster_lt_split ((ht.2.2.1 l).contains_lt ha)
-                    (hx ▸ hxz) with hlt | ⟨rfl, hlow⟩
-                · exact ⟨hlt.le, fun h => (hlt.ne (congrArg Fin.val h)).elim⟩
-                · exact ⟨le_rfl, fun _ => hs.2.2 a ha hlow⟩
-            · rw [ite_eq_right hc]
-              have hlater : ∀ j a, (c j).Contains a →
-                  x < j.val * universeSize d + a → i.val < j.val := fun j a ha hxa =>
-                (cluster_lt_split ((ht.2.2.1 j).contains_lt ha) (hx ▸ hxa)).elim id
-                  fun ⟨rfl, hlow⟩ => (hc ((maximum_any_iff hv).mpr ⟨a, ha, hlow⟩)).elim
-              have hs := ih ht.2.1 i.val
-              cases hsuc : s.successor i.val with
-              | none =>
-                simp only [hsuc, bind, Option.bind_none] at hs ⊢
-                intro z hz
-                rcases hz with ⟨_, _, ⟨⟩, rfl | ⟨j, a, ha, rfl⟩⟩
-                · exact Nat.le_of_not_gt hm
-                · exact Nat.le_of_not_gt fun h => Nat.not_lt_of_ge (hs j.val (hoc j a ha))
-                    (hlater j a ha h)
-              | some j =>
-                simp only [hsuc, bind, Option.bind_some] at hs ⊢
-                have hj := ht.2.1.contains_lt hs.1
-                let k : Fin (universeSize d) := ⟨j, hj⟩
-                obtain ⟨⟨cm, cM⟩, hb⟩ := Option.isSome_iff_exists.mp ((ht.2.2.2.1 k).mp hs.1)
-                have hce := (ht.2.2.1 k).extrema_of_bounds hb
-                rw [dite_eq_left hj, minimum, hb]
-                simp only [Option.map_some]
-                exact succ_cluster_ans ht hm hce.2.2.1
-                  (hx ▸ index_lt_index (Nat.mod_lt _ (universeSize_pos d)) hs.2.1) fun l a ha hxz =>
-                  ⟨hs.2.2 l.val (hoc l a ha) (hlater l a ha hxz),
-                    fun hkl => (hce.2.2.2.2 a (hkl ▸ ha)).1⟩
+      · rfl
+      · cases hq : s.successor (x / universeSize d) <;>
+          simp only [successor, hq, ↓reduceIte, decide_eq_true_eq, bind, Option.bind_none,
+            Option.bind_some]) x
 
 /-- A successful result is exactly the least represented key strictly greater than the query. -/
 theorem successor_eq_some_iff {d : ℕ} {t : Tree d} (ht : t.Valid) (x y : ℕ) :
     t.successor x = some y ↔
-      t.Contains y ∧ x < y ∧ ∀ z, t.Contains z → x < z → y ≤ z := by
-  have hs := successor_spec ht x
-  cases h : t.successor x with
-  | none =>
-    simp only [h, reduceCtorEq, false_iff] at hs ⊢
-    exact fun hy => absurd (hs y hy.1) (by omega)
-  | some z =>
-    simp only [h, Option.some.injEq] at hs ⊢
-    exact ⟨fun hzy => hzy ▸ hs, fun hy =>
-      Nat.le_antisymm (hs.2.2 y hy.1 hy.2.1) (hy.2.2 z hs.1 hs.2.1)⟩
+      t.Contains y ∧ x < y ∧ ∀ z, t.Contains z → x < z → y ≤ z :=
+  IsStrictNeighbor.eq_some_iff (up := true) (successor_spec ht x) y
 
 /-- Failure is exactly the absence of a represented key strictly above the query. -/
 theorem successor_eq_none_iff {d : ℕ} {t : Tree d} (ht : t.Valid) (x : ℕ) :
-    t.successor x = none ↔ ∀ z, t.Contains z → z ≤ x := by
-  have hs := successor_spec ht x
-  cases h : t.successor x with
-  | none => simp only [h] at hs; exact ⟨fun _ => hs, fun _ => rfl⟩
-  | some y =>
-    simp only [h, reduceCtorEq, false_iff] at hs ⊢
-    exact fun hn => absurd (hn y hs.1) (by omega)
+    t.successor x = none ↔ ∀ z, t.Contains z → z ≤ x :=
+  IsStrictNeighbor.eq_none_iff (up := true) (successor_spec ht x)
 
 /-- A valid node with a query strictly below its cached maximum always has a strict successor
 in `[0, universeSize d)`. -/
 theorem successor_isSome_of_lt_max {d m M query : ℕ} {tree : Tree d}
     (ht : tree.Valid) (hb : tree.bounds = some (m, M)) (hq : query < M) :
-    ∃ ans < universeSize d, tree.successor query = some ans := by
-  cases hs : tree.successor query with
-  | none =>
-    exact absurd ((successor_eq_none_iff ht query).mp hs M (ht.contains_maximum hb))
-      (Nat.not_le_of_gt hq)
-  | some ans =>
-    exact ⟨ans, ht.contains_lt ((successor_eq_some_iff ht query ans).mp hs).1, rfl⟩
+    ∃ ans < universeSize d, tree.successor query = some ans :=
+  IsStrictNeighbor.exists_lt_of_contains (up := true) (successor_spec ht query) ht
+    (ht.contains_maximum hb) hq
 
 end Cslib.DataStructure.VanEmdeBoas.Tree

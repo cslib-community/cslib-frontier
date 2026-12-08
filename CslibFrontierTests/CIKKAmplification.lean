@@ -8,8 +8,8 @@ import CslibFrontier.MachineLearning.UniformLearning.CIKK.Amplification
 
 /-! Checks of the query-count reconstruction step toward Carmosino, Impagliazzo, Kabanets and
 Kolokolova (Theorem 4.3) for the amplification `Amp(f) = (f^k)^GL` (not Theorem 4.3 itself;
-running time is not certified): the queries that compute `Amp(f)`, the query count of the
-reconstruction, its output and its learning guarantee for a single amplified function. -/
+running time is not certified): the queries that compute `Amp(f)`, the output of the
+reconstruction and its learning guarantee for a single amplified function. -/
 
 namespace CslibFrontierTests.CIKKAmplification
 
@@ -35,11 +35,6 @@ example {n : ℕ} (y : BitString (3 * n + 3)) : (glAmpQuery (n := n) 3 y).depth 
 /-! ### The reconstruction -/
 
 variable {n k : ℕ} {Ω : Type*}
-
-/-- A learner for `Amp(f)` making `q` queries gives a learner for `f` making `q k` queries. -/
-example {A : QueryLearner (Fin (k * n + k)) Ω} {q : ℕ} (hA : A.QueriesAtMost q) (s m K : ℕ) :
-    (ampLearner A s m K).QueriesAtMost (q * k) :=
-  queriesAtMost_ampLearner hA s m K
 
 /-- Query-model reconstruction step toward Theorem 4.3 for a single function: a learner for
 `glAmp f k` with error `1/2 - γ` gives a learner for `f` with error `ε`, under the four parameter

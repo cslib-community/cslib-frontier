@@ -210,35 +210,6 @@ section Privacy
 
 variable {F : Type*} [Field F]
 
-private theorem degree_divX_lt {dR : ℕ} {U : Polynomial F} (hdeg : U.degree < (dR + 1 : ℕ)) :
-    U.divX.degree < dR := by
-  rw [Polynomial.degree_lt_iff_coeff_zero]
-  intro m hm
-  rw [Polynomial.coeff_divX]
-  exact Polynomial.coeff_eq_zero_of_degree_lt
-    (hdeg.trans_le (WithBot.coe_le_coe.mpr (Nat.succ_le_succ hm)))
-
-private theorem sharingPolynomial_tailVec_eq {dR : ℕ} {U : Polynomial F}
-    (hdeg : U.degree < (dR + 1 : ℕ)) :
-    Shamir.Polynomial.sharingPolynomial (U.eval 0)
-      (Shamir.Polynomial.tailPolynomial dR
-        (Polynomial.degreeLTEquiv F dR
-          ⟨U.divX, Polynomial.mem_degreeLT.mpr (degree_divX_lt hdeg)⟩)) = U := by
-  have htail :
-      Shamir.Polynomial.tailPolynomial dR
-        (Polynomial.degreeLTEquiv F dR
-          ⟨U.divX, Polynomial.mem_degreeLT.mpr (degree_divX_lt hdeg)⟩) = U.divX := by
-    simp only [Shamir.Polynomial.tailPolynomial, LinearEquiv.symm_apply_apply]
-  rw [Shamir.Polynomial.sharingPolynomial, htail]
-  ext n
-  cases n with
-  | zero =>
-    rw [Polynomial.coeff_add, Polynomial.coeff_C_zero, Polynomial.coeff_X_mul_zero, add_zero,
-      Polynomial.coeff_zero_eq_eval_zero]
-  | succ n =>
-    simp only [Polynomial.coeff_add, Polynomial.coeff_C_succ, zero_add, Polynomial.coeff_X_mul,
-      Polynomial.coeff_divX]
-
 private theorem degree_X_mul_tailPolynomial_lt (dR : ℕ) (r : Fin dR → F) :
     (Polynomial.X * Shamir.Polynomial.tailPolynomial dR r).degree < ((dR + 1 : ℕ) : WithBot ℕ) := by
   have h0 := Shamir.Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ (0 : F) dR r
@@ -304,11 +275,10 @@ polynomial `U` with `U.degree < dR + 1` and `U.eval 0 = y`. -/
 theorem simCurveDist_apply_of_mem [Fintype F] {dR : ℕ} {y : F} {U : Polynomial F}
     (hdeg : U.degree < (dR + 1 : ℕ)) (h0 : U.eval 0 = y) :
     simCurveDist dR y U = (Fintype.card F : ℝ≥0∞)⁻¹ ^ dR := by
-  let u₀ : Fin dR → F :=
-    Polynomial.degreeLTEquiv F dR ⟨U.divX, Polynomial.mem_degreeLT.mpr (degree_divX_lt hdeg)⟩
+  let u₀ : Fin dR → F := fun k => U.coeff (k.val + 1)
   have hu : Shamir.Polynomial.sharingPolynomial y (Shamir.Polynomial.tailPolynomial dR u₀) = U := by
-    rw [← h0]
-    exact sharingPolynomial_tailVec_eq hdeg
+    rw [← h0, ← Polynomial.coeff_zero_eq_eval_zero]
+    exact Shamir.Polynomial.sharingPolynomial_tailPolynomial_coeff (by exact_mod_cast hdeg)
   rw [simCurveDist, ← hu,
     PMF.map_apply_of_injective _ (sharingPolynomial_tailPolynomial_injective dR y),
     PMF.uniformOfFintype_apply]
@@ -336,9 +306,7 @@ theorem simCurveDist_apply_of_not_mem [Fintype F] {dR : ℕ} {y : F} {U : Polyno
 theorem maskedCurveDist_eq_simCurveDist [Fintype F] {dR : ℕ} {P S : Polynomial F}
     (hcomp : (P.comp S).degree < (dR + 1 : ℕ)) :
     maskedCurveDist dR P S = simCurveDist dR (P.eval (S.eval 0)) := by
-  let c : Fin dR → F :=
-    Polynomial.degreeLTEquiv F dR
-      ⟨(P.comp S).divX, Polynomial.mem_degreeLT.mpr (degree_divX_lt hcomp)⟩
+  let c : Fin dR → F := fun k => (P.comp S).coeff (k.val + 1)
   have hshift :
       (fun r : Fin dR → F =>
         maskedCurve P (Polynomial.X * Shamir.Polynomial.tailPolynomial dR r) S) =
@@ -347,8 +315,9 @@ theorem maskedCurveDist_eq_simCurveDist [Fintype F] {dR : ℕ} {P S : Polynomial
           (Shamir.Polynomial.tailPolynomial dR u)) ∘
         Equiv.addRight c := by
     funext r
-    have hdecomp := sharingPolynomial_tailVec_eq hcomp
-    rw [Polynomial.eval_comp] at hdecomp
+    have hdecomp :=
+      Shamir.Polynomial.sharingPolynomial_tailPolynomial_coeff (by exact_mod_cast hcomp)
+    rw [Polynomial.coeff_zero_eq_eval_zero, Polynomial.eval_comp] at hdecomp
     simp only [Function.comp_apply, Equiv.coe_addRight, Shamir.Polynomial.tailPolynomial_add,
       Shamir.Polynomial.sharingPolynomial, maskedCurve]
     calc Polynomial.X * Shamir.Polynomial.tailPolynomial dR r + P.comp S

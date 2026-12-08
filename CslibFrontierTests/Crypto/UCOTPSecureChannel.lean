@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Security
 
-/-! # Tests for the one-time-pad secure channel -/
+/-! # Tests for the `(fke, fauth)`-hybrid one-time-pad secure channel -/
 
 public section
 
@@ -40,44 +40,45 @@ example : PadScheme.xor.msgDom 3 [true, false, true] = true ∧
 The key is `[true, false]` and the message is `[true, true]`, so the ciphertext is
 `[false, true]`. -/
 
-/-- The sender records its message and asks for the key, which is not out yet. -/
+/-- The sender records its message and asks `fke` for the key, which is not out yet. -/
 example :
     padRealSender .xor 2 (.send [true, true])
-        ({ auth := { secParam := 2 } },
+        ({}, { secParam := 2 },
           { secParam := 2, external := false, key := some [true, false] }) =
-      (({ auth := { secParam := 2 }, pending := some [true, true] } : PadState),
+      (({ pending := some [true, true] } : PadState),
+        ({ secParam := 2 } : AuthState),
         ({ secParam := 2, external := false, key := some [true, false],
            req0 := true } : KeState)) :=
   rfl
 
-/-- With its key delivered, the sender submits the masked message. -/
+/-- With its key delivered, the sender submits the masked message to `fauth`. -/
 example :
     padRealSender .xor 2 .recv
-        ({ auth := { secParam := 2 }, pending := some [true, true] },
+        ({ pending := some [true, true] }, { secParam := 2 },
           { secParam := 2, external := false, key := some [true, false], req0 := true,
             out0 := true }) =
-      (({ auth := { secParam := 2, slot := { msg := some [false, true] } },
-          pending := some [true, true], sent := true } : PadState),
+      (({ pending := some [true, true], sent := true } : PadState),
+        ({ secParam := 2, slot := { msg := some [false, true] } } : AuthState),
         ({ secParam := 2, external := false, key := some [true, false], req0 := true,
            out0 := true } : KeState)) :=
   rfl
 
-/-- The adversary sees the ciphertext on the channel. -/
+/-- The adversary sees the ciphertext on `fauth` (session `1`). -/
 example :
-    (padRealNet .xor 2 ∅ (.inl (.inr .leak))
-        ({ auth := { secParam := 2, slot := { msg := some [false, true] } },
-            pending := some [true, true], sent := true },
+    (padRealNet .xor ∅ 1 (.inr .leak)
+        ({ pending := some [true, true], sent := true },
+          { secParam := 2, slot := { msg := some [false, true] } },
           { secParam := 2, external := false, key := some [true, false], req0 := true,
             out0 := true })).1 =
-      .inl (.inr (some [false, true])) :=
+      .inr (some [false, true]) :=
   rfl
 
 /-- Once the ciphertext is released and the receiver's key is delivered, the receiver outputs the
 message. -/
 example :
     (padRealReceiver .xor 2
-        ({ auth := { secParam := 2, slot := { msg := some [false, true], released := true } },
-            pending := some [true, true], sent := true },
+        ({ pending := some [true, true], sent := true },
+          { secParam := 2, slot := { msg := some [false, true], released := true } },
           { secParam := 2, external := false, key := some [true, false], req0 := true,
             out0 := true, out1 := true })).1 =
       some [true, true] :=
@@ -86,29 +87,31 @@ example :
 /-- Before the release the receiver outputs nothing. -/
 example :
     (padRealReceiver .xor 2
-        ({ auth := { secParam := 2, slot := { msg := some [false, true] } },
-            pending := some [true, true], sent := true },
+        ({ pending := some [true, true], sent := true },
+          { secParam := 2, slot := { msg := some [false, true] } },
           { secParam := 2, external := false, key := some [true, false], req0 := true,
             out0 := true, out1 := true })).1 =
       none :=
   rfl
 
-/-- The word of a corrupted sender reaches the channel through the routed port. -/
+/-- The word of a corrupted sender reaches `fauth` (session `1`) through the routed port. -/
 example :
-    padRealNet .xor 2 {0} (.inl (.inl (0, .send [true, true])))
-        ({ auth := { secParam := 2 } }, { secParam := 2, external := true, key := none }) =
-      (.inl (.inl none),
-        (({ auth := { secParam := 2, slot := { msg := some [true, true] } } } : PadState),
+    padRealNet .xor {0} 1 (.inl (0, .send [true, true]))
+        ({}, { secParam := 2 }, { secParam := 2, external := true, key := none }) =
+      (.inl none,
+        (({} : PadState),
+          ({ secParam := 2, slot := { msg := some [true, true] } } : AuthState),
           ({ secParam := 2, external := true, key := none } : KeState))) :=
   rfl
 
 /-- The routed port of an honest sender refuses the word. -/
 example :
-    padRealNet .xor 2 ∅ (.inl (.inl (0, .send [true, true])))
-        ({ auth := { secParam := 2 } },
+    padRealNet .xor ∅ 1 (.inl (0, .send [true, true]))
+        ({}, { secParam := 2 },
           { secParam := 2, external := false, key := some [true, false] }) =
-      (.inl (.inl none),
-        (({ auth := { secParam := 2 } } : PadState),
+      (.inl none,
+        (({} : PadState),
+          ({ secParam := 2 } : AuthState),
           ({ secParam := 2, external := false, key := some [true, false] } : KeState))) :=
   rfl
 
@@ -117,29 +120,29 @@ example :
 /-- Without corruption the simulator shows the ciphertext it drew, whatever the message: here the
 message is `[true, true]` and the draw is `[false, false]`. -/
 example :
-    (padIdealNet .xor 2 ∅ [false, false] (.inl (.inr .leak))
+    (padIdealNet .xor 2 ∅ [false, false] 1 (.inr .leak)
         ({ auth := { secParam := 2 },
            ke := { secParam := 2, external := false, key := some [], req0 := true,
                    out0 := true } },
           { secParam := 2, msg := some [true, true], armed := true, live := true })).1 =
-      .inl (.inr (some [false, false])) :=
+      .inr (some [false, false]) :=
   rfl
 
 /-- With a corrupted receiver the simulator reads the message and masks it under the key the
 adversary chose. -/
 example :
-    (padIdealNet .xor 2 {1} [] (.inl (.inr .leak))
+    (padIdealNet .xor 2 {1} [] 1 (.inr .leak)
         ({ auth := { secParam := 2 },
            ke := { secParam := 2, external := true, key := some [true, false], req0 := true,
                    out0 := true } },
           { secParam := 2, msg := some [true, true], armed := true, live := true })).1 =
-      .inl (.inr (some [false, true])) :=
+      .inr (some [false, true]) :=
   rfl
 
 /-- When the receiver can read in the simulator's copies, the simulator has the message
 delivered, and `fsmt` hands it to the receiver. -/
 example :
-    (match padIdealNet .xor 2 ∅ [false, false] (.inl (.inr .release))
+    (match padIdealNet .xor 2 ∅ [false, false] 1 (.inr .release)
         ({ auth := { secParam := 2 },
            ke := { secParam := 2, external := false, key := some [], req0 := true,
                    out0 := true, out1 := true } },
@@ -152,7 +155,7 @@ example :
 released, the simulator submits the unmasked message `[true, true]` to `fsmt` and has it delivered
 so the honest receiver reads it. -/
 example :
-    (match padIdealNet .xor 2 {0} [] (.inl (.inr .release))
+    (match padIdealNet .xor 2 {0} [] 1 (.inr .release)
         ({ auth := { secParam := 2, slot := { msg := some [false, true] } },
            ke := { secParam := 2, external := true, key := some [true, false],
                    out1 := true } },
@@ -164,28 +167,27 @@ example :
 /-- When both parties are corrupted, the simulator answers from its copies without writing to or
 delivering through `fsmt`. -/
 example :
-    (match padIdealNet .xor 2 {0, 1} [] (.inl (.inr .leak))
+    (match padIdealNet .xor 2 {0, 1} [] 1 (.inr .leak)
         ({ auth := { secParam := 2, slot := { msg := some [false, true] } },
            ke := { secParam := 2, external := true, key := some [true, false],
                    out1 := true } },
           { secParam := 2 }) with
       | (r, _, f) => (r, f.msg, f.delivered)) =
-      (.inl (.inr (some [false, true])), none, false) :=
+      (.inr (some [false, true]), none, false) :=
   rfl
 
-/-- End-to-end execution regression through the actual execution machines and `eval_exec_pad_eq`:
-a concrete environment submits `[true, true]` to the honest sender, delivers both keys, releases
-the ciphertext over the routed channel, polls the honest receiver, and observes `some [true, true]`
-with probability `1` in the real XOR protocol execution. -/
+/-- End-to-end execution regression through the `(fke, fauth)`-hybrid execution machines and
+`eval_exec_pad_eq`: a concrete environment submits `[true, true]` to the honest sender, delivers
+both keys on `fke` (session `0`), releases the ciphertext on `fauth` (session `1`), polls the
+honest receiver, and observes `some [true, true]` with probability `1`. -/
 example :
-    (exec (compose (padProtocol .xor) (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).toProtocol)
-        (dummyAdversary 2 _ _) ∅
+    (exec (padHybridProtocol .xor) (dummyAdversary 2 _ _) ∅
         (fun _ _ => do
           let _ ← queryParty (0 : Fin 2) (.send [true, true])
-          let _ ← queryAdv (.inr (.inr (.inr (.deliver 0))))
+          let _ ← queryAdv (.inr (.sub 0 (.inr (.deliver 0))))
           let _ ← queryParty (0 : Fin 2) .recv
-          let _ ← queryAdv (.inr (.inr (.inr (.deliver 1))))
-          let _ ← queryAdv (.inr (.inl (.inr .release)))
+          let _ ← queryAdv (.inr (.sub 0 (.inr (.deliver 1))))
+          let _ ← queryAdv (.inr (.sub 1 (.inr .release)))
           let out ← queryParty (1 : Fin 2) .recv
           pure (decide (out = some [true, true])))
         2 []).eval =
@@ -195,10 +197,10 @@ example :
       ((padIdealMachine .xor PadScheme.xor.ctGen 2 ∅).link
         (do
           let _ ← queryParty (0 : Fin 2) (.send [true, true])
-          let _ ← queryAdv (.inr (.inr (.inr (.deliver 0))))
+          let _ ← queryAdv (.inr (.sub 0 (.inr (.deliver 0))))
           let _ ← queryParty (0 : Fin 2) .recv
-          let _ ← queryAdv (.inr (.inr (.inr (.deliver 1))))
-          let _ ← queryAdv (.inr (.inl (.inr .release)))
+          let _ ← queryAdv (.inr (.sub 0 (.inr (.deliver 1))))
+          let _ ← queryAdv (.inr (.sub 1 (.inr .release)))
           let out ← queryParty (1 : Fin 2) .recv
           pure (decide (out = some [true, true])))) =
     PMF.pure true
@@ -223,18 +225,18 @@ example :
     intro i hi x s f k
     erw [Machine.runFrom_bind, Machine.runFrom_query,
       padIdealMachine_handle_inl_of_notMem .xor PadScheme.xor.ctGen 2 ∅ hi x s f, pure_bind]
-  have stepNet : ∀ (a : PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor)
+  have stepNet : ∀ (j : Fin 2) (a : RoutedNetQ 2 (padSubIn j) (padSubBackQ j))
       {s : PadSimState} {f : SmtState}
       {k : PadRealR → ProbOracleComp (execSpec 2 SmtInput (List Bool) PadRealQ PadRealR) Bool},
       Machine.closeEval ((padIdealMachine .xor PadScheme.xor.ctGen 2 ∅).runFrom
-        (queryAdv (.inr a) >>= k) (s, f)) =
+        (queryAdv (.inr (.sub j a)) >>= k) (s, f)) =
       (if padDraws ∅ (s, f) then PadScheme.xor.ctGen 2 else pure []).eval.bind fun c =>
         Machine.closeEval ((padIdealMachine .xor PadScheme.xor.ctGen 2 ∅).runFrom
-          (k (.inr (padIdealNet .xor 2 ∅ c a (s, f)).1))
-          (padIdealNet .xor 2 ∅ c a (s, f)).2) := by
-    intro a s f k
+          (k (.inr (.inr ⟨j, (padIdealNet .xor 2 ∅ c j a (s, f)).1⟩)))
+          (padIdealNet .xor 2 ∅ c j a (s, f)).2) := by
+    intro j a s f k
     erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-      padIdealMachine_handle_net .xor PadScheme.xor.ctGen 2 ∅ a s f, PMF.bind_map]
+      padIdealMachine_handle_net .xor PadScheme.xor.ctGen 2 ∅ j a s f, PMF.bind_map]
     rfl
   have hstep1 : (PadSimState.initial 2 ∅,
       (SmtState.input PadScheme.xor.msgDom 0 (.send [true, true]) { secParam := 2 }).2) =
@@ -245,7 +247,7 @@ example :
      { secParam := 2, msg := some [true, true], armed := true })
   have hdraw1 : padDraws ∅ (PadSimState.initial 2 ∅, { secParam := 2, msg := some [true, true] }) =
       false := rfl
-  have hstep2 : (padIdealNet .xor 2 ∅ [] (.inr (.inr (.deliver 0)))
+  have hstep2 : (padIdealNet .xor 2 ∅ [] 0 (.inr (.deliver 0))
       (PadSimState.initial 2 ∅, { secParam := 2, msg := some [true, true] })).2 = st2 := rfl
   let st3 : PadSimState × SmtState := (st2.1, { st2.2 with live := true })
   have hstep3 : (st2.1, (SmtState.input PadScheme.xor.msgDom 0 .recv st2.2).2) = st3 := rfl
@@ -261,9 +263,9 @@ example :
        ke := { secParam := 2, external := false, key := some [],
                req0 := true, out0 := true, out1 := true } },
      { secParam := 2, msg := some [true, true], armed := true, live := true })
-  have hstep4 : (padIdealNet .xor 2 ∅ c (.inr (.inr (.deliver 1))) st3).2 = st4 := by
+  have hstep4 : (padIdealNet .xor 2 ∅ c 0 (.inr (.deliver 1)) st3).2 = st4 := by
     simp [st2, st3, st4, padIdealNet, PadSimState.observe, padFetchP, PadSimState.needsCt,
-      PadSimState.materialise, PadSimState.putCt, PadSimState.stepP, PadSimState.flush,
+      PadSimState.materialise, PadSimState.putCt, PadSimState.stepSubP, PadSimState.flush,
       PadSimState.due, AuthSlot.submit, keRouted, smtRouted, routedPure, KeState.backdoor,
       KeState.setOut, SmtState.backdoor, PadScheme.xor, hlen]
   have hdraw4 : padDraws ∅ st4 = false := rfl
@@ -272,9 +274,9 @@ example :
        ke := { secParam := 2, external := false, key := some [],
                req0 := true, out0 := true, out1 := true } },
      { secParam := 2, msg := some [true, true], armed := true, live := true, delivered := true })
-  have hstep5 : (padIdealNet .xor 2 ∅ [] (.inl (.inr .release)) st4).2 = st5 := by
+  have hstep5 : (padIdealNet .xor 2 ∅ [] 1 (.inr .release) st4).2 = st5 := by
     simp [st4, st5, padIdealNet, PadSimState.observe, padFetchP, PadSimState.needsCt,
-      PadSimState.materialise, PadSimState.stepP, PadSimState.flush, PadSimState.due,
+      PadSimState.materialise, PadSimState.stepSubP, PadSimState.flush, PadSimState.due,
       AuthSlot.release, authRouted, smtRouted, routedPure, AuthState.backdoor, SmtState.backdoor,
       PadScheme.xor]
   erw [hstep4, stepNet, hdraw4]
