@@ -13,11 +13,11 @@ public import CslibFrontier.GameTheory.Mechanism.VCG
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -873,10 +873,9 @@ theorem card_le_of_minWorkMechanism_hasApproxRatioOn [LinearOrder Machine] [Fint
   classical
   by_contra hc_not
   set n := Fintype.card Machine
-  have hn : (1 : ℝ) ≤ n := by exact_mod_cast Fintype.card_pos (α := Machine)
   set c' := max c 0
   have hc'0 : 0 ≤ c' := le_max_right c 0
-  have hc'n : c' < n := max_lt (not_le.mp hc_not) (by linarith)
+  have hc'n : c' < n := max_lt (not_le.mp hc_not) (Nat.cast_pos.2 Fintype.card_pos)
   set k : ℝ := (Fintype.card Job : ℝ)
   set ε : ℝ := (n - c') / (2 * (c' + 1) * (k + 1))
   have hε : 0 < ε := div_pos (by linarith) (by positivity)
@@ -934,18 +933,17 @@ theorem two_le_of_isDSICOn_positive_of_hasApproxRatioOn [Nonempty Machine]
   have hc'0 : 0 ≤ c' := le_max_right c 0
   have hc'2 : c' < 2 := max_lt (not_le.mp hc_not) two_pos
   have happrox' := happrox.max_zero
-  have hk : (3 : ℝ) ≤ Fintype.card Job := by exact_mod_cast hjob
   set k : ℝ := (Fintype.card Job : ℝ)
   set ε : ℝ := (2 - c') / (4 * (k + 2))
   have hε : 0 < ε := div_pos (by linarith) (by positivity)
   have hε_eq : 4 * (k + 2) * ε = 2 - c' := mul_div_cancel₀ _ (by positivity)
-  have hε4 : ε ≤ 1 / 4 := by nlinarith
+  have hε4 : ε ≤ 1 / 4 := by cast_nlinarith
   set L : ℝ := 2 * k
   -- The balanced core: two machines `P` and three jobs `J₃` of unit cost.
   obtain ⟨P, -, hP⟩ := Finset.exists_subset_card_eq (s := (Finset.univ : Finset Machine)) hmach
   obtain ⟨J₃, -, hJ₃⟩ := Finset.exists_subset_card_eq (s := (Finset.univ : Finset Job)) hjob
   let t : Machine → Job → ℝ := fun i j => if i ∈ P then (if j ∈ J₃ then 1 else ε) else L
-  have ht : IsPositiveProfile t := fun i j => by dsimp only [t]; split_ifs <;> linarith
+  have ht : IsPositiveProfile t := fun i j => by dsimp only [t]; split_ifs <;> cast_linarith
   have hrow_le : ∀ i ∈ P, ∀ j, t i j ≤ 1 := fun i hi j => by
     simp only [t, hi, ↓reduceIte]; split_ifs <;> linarith
   -- A job never goes to a machine where it costs `L`, since `c' * ∑ l, t p l ≤ c' * k < L`.
@@ -953,7 +951,7 @@ theorem two_le_of_isDSICOn_positive_of_hasApproxRatioOn [Nonempty Machine]
       ∀ j i, M.alloc t' j = i → t' i j < L := fun t' ht' p hp j i hi => by
     have hsum : ∑ l, t' p l ≤ k :=
       (Finset.sum_le_card_nsmul Finset.univ _ 1 fun l _ => hp l).trans_eq (by simp [k])
-    nlinarith [hi ▸ happrox'.apply_alloc_le hc'0 ht' p j, mul_le_mul_of_nonneg_left hsum hc'0]
+    cast_nlinarith [hi ▸ happrox'.apply_alloc_le hc'0 ht' p j, mul_le_mul_of_nonneg_left hsum hc'0]
   set x := M.alloc t
   have hxP : ∀ j, x j ∈ P := fun j => by
     obtain ⟨p, hp⟩ := Finset.card_pos.mp (by omega : 0 < P.card)
@@ -970,7 +968,7 @@ theorem two_le_of_isDSICOn_positive_of_hasApproxRatioOn [Nonempty Machine]
   simp only [Finset.mem_filter] at ha hb
   -- First perturbation: `iS` lowers `a, b` to `1 - ε` and its other jobs to `ε / 2`.
   let row₁ : Job → ℝ := fun j => if x j = iS then (if j = a ∨ j = b then 1 - ε else ε / 2) else L
-  have hrow₁ : ∀ j, 0 < row₁ j := fun j => by dsimp only [row₁]; split_ifs <;> linarith
+  have hrow₁ : ∀ j, 0 < row₁ j := fun j => by dsimp only [row₁]; split_ifs <;> cast_linarith
   let t₁ := Function.update t iS row₁
   have ht₁ : IsPositiveProfile t₁ := ht.update hrow₁
   have hx₁S : ∀ j, M.alloc t₁ j = iS ↔ x j = iS := hdsic.alloc_update_eq_iff ht hrow₁
@@ -978,7 +976,7 @@ theorem two_le_of_isDSICOn_positive_of_hasApproxRatioOn [Nonempty Machine]
       simp only [row₁, t, hj, Finset.mem_insert, true_or, ↓reduceIte]
       split_ifs with h h' <;> first | linarith | exact absurd (h.elim (· ▸ ha.1) (· ▸ hb.1)) h')
     (fun j (hj : x j ≠ iS) => by
-      simp only [row₁, t, hj, Finset.mem_insert, true_or, ↓reduceIte]; split_ifs <;> linarith)
+      simp only [row₁, t, hj, Finset.mem_insert, true_or, ↓reduceIte]; split_ifs <;> cast_linarith)
   have hx₁ : M.alloc t₁ = x := funext fun j => by
     set m := M.alloc t₁ j with hm
     have h₁ : m = iS ∨ m = iO := by
@@ -992,7 +990,7 @@ theorem two_le_of_isDSICOn_positive_of_hasApproxRatioOn [Nonempty Machine]
     grind
   -- Second perturbation: `iO` lowers its jobs to `ε / 2` and raises `a` to `1 + ε`.
   let row₂ : Job → ℝ := fun j => if x j = iO then ε / 2 else if j = a then 1 + ε else L
-  have hrow₂ : ∀ j, 0 < row₂ j := fun j => by dsimp only [row₂]; split_ifs <;> linarith
+  have hrow₂ : ∀ j, 0 < row₂ j := fun j => by dsimp only [row₂]; split_ifs <;> cast_linarith
   let t₂ := Function.update t₁ iO row₂
   have ht₂ : IsPositiveProfile t₂ := ht₁.update hrow₂
   have ht₁O : t₁ iO = t iO := Function.update_of_ne hne _ _
@@ -1000,11 +998,11 @@ theorem two_le_of_isDSICOn_positive_of_hasApproxRatioOn [Nonempty Machine]
     (fun j hj => by
       rw [hx₁] at hj
       simp only [ht₁O, row₂, t, hj, Finset.mem_insert, Finset.mem_singleton, or_true, ↓reduceIte]
-      split_ifs <;> linarith)
+      split_ifs <;> cast_linarith)
     (fun j hj => by
       rw [hx₁] at hj
       simp only [ht₁O, row₂, t, hj, Finset.mem_insert, Finset.mem_singleton, or_true, ↓reduceIte]
-      split_ifs <;> linarith)
+      split_ifs <;> cast_linarith)
   rw [hx₁] at hx₂O
   have ht₂S : t₂ iS = row₁ := by simp [t₂, t₁, Function.update_of_ne hne.symm]
   have ht₂O : t₂ iO = row₂ := by simp [t₂]
@@ -1022,8 +1020,8 @@ theorem two_le_of_isDSICOn_positive_of_hasApproxRatioOn [Nonempty Machine]
         have := (hx₂O a).not.mpr (by rw [ha.2]; exact hne.symm)
         have := (hx₂O b).not.mpr (by rw [hb.2]; exact hne.symm)
         grind
-      calc
-        2 - 2 * ε ≤ t₂ (x₂ z) z := by simp [t₂, t₁, t, hzS, hzO]; linarith
+      calc 2 - 2 * ε ≤ L := by cast_linarith
+        _ = t₂ (x₂ z) z := by simp [t₂, t₁, t, hzS, hzO]
         _ ≤ makespan t₂ x₂ := entry_le_makespan ht₂.isNonnegProfile _ _
   -- Optimum: `a ↦ iO`, `b ↦ iS`, every other job stays where it costs `ε / 2`.
   have hopt : optMakespan t₂ ≤ 1 + ε + k * ε := by

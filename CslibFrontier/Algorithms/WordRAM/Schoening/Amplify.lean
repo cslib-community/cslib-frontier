@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.WramOmega
 
 public import CslibFrontier.Init
@@ -231,8 +232,7 @@ theorem ampTime_le {k : ℕ} (hk : 3 ≤ k) (n c L : ℕ) :
       900 * ((n + k + L + 1 : ℕ) : ℝ) ^ 3 * (2 * ((k : ℝ) - 1) / k) ^ n * (c + 1) := by
   set r := (2 * ((k : ℝ) - 1) / k) ^ n with hr
   set N := n + k + L + 1
-  have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  have hr1 : 1 ≤ r := one_le_pow₀ (by rw [le_div_iff₀ (by linarith)]; linarith)
+  have hr1 : 1 ≤ r := one_le_pow₀ (by rw [le_div_iff₀ (by cast_linarith)]; cast_linarith)
   have hR := schoeningTrials_le hk n c
   rw [← hr] at hR
   -- the setup
@@ -257,14 +257,10 @@ theorem ampTime_le {k : ℕ} (hk : 3 ≤ k) (n c L : ℕ) :
     exact_mod_cast hP.2
   have hPN' : (9 * n + 4 : ℝ) * (66 * (n + 1) * (L + 1)) ≤ 594 * (N : ℝ) ^ 3 := by
     exact_mod_cast (Nat.mul_le_mul_right _ hP.1).trans hPN
-  have hSr : ((setupTime k n c + 9 * counterLen k n c + 45 : ℕ) : ℝ) ≤
-      305 * (N : ℝ) ^ 3 * (c + 1) := by
-    exact_mod_cast hS
   have hT : (schoeningTrials k n c : ℝ) * ((36 * n * L + 66 * n + 12 * L + 43 : ℕ) : ℝ) ≤
       (9 * n + 4) * r * c * (66 * (n + 1) * (L + 1)) := by gcongr
   simp only [ampTime]
-  push_cast at hT hSr ⊢
-  nlinarith [mul_le_mul_of_nonneg_right hPN'
+  cast_nlinarith [hS, mul_le_mul_of_nonneg_right hPN'
       (mul_nonneg (by linarith : (0 : ℝ) ≤ r) (Nat.cast_nonneg c)),
     mul_le_mul_of_nonneg_left hr1 (by positivity : (0 : ℝ) ≤ (N : ℝ) ^ 3 * (c + 1))]
 
@@ -733,9 +729,7 @@ theorem ampProgram_failure_le_exp {k c : ℕ} (hk : 3 ≤ k) {φ : CNF (Fin n)} 
   rw [ampProgram_failure_eq k c hk φ hw]
   have hp := trial_success_of_length_le hk hφ hlen
   simp only [Fintype.card_fin] at hp
-  have hk1 : (1 : ℝ) < (k : ℝ) - 1 := by
-    have : (3 : ℝ) ≤ k := by exact_mod_cast hk
-    linarith
+  have hk1 : (1 : ℝ) < (k : ℝ) - 1 := by cast_linarith
   set P₀ := (((k : ℝ) - 1) / k) ^ (k - 3) * ((k : ℝ) / (2 * ((k : ℝ) - 1))) ^ n / (3 * n + 1)
     with hP₀
   have hP₀pos : 0 < P₀ := by

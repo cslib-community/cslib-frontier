@@ -11,11 +11,11 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.NumberTheory.Harmonic.Defs
 import CslibFrontier.Foundations.NumberTheory.Harmonic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.NumberTheory.Harmonic.Bounds
 import Mathlib.Order.ConditionallyCompleteLattice.Finset
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -344,10 +344,8 @@ theorem randGreedy_loss_le_harmonic [Nonempty ι] {ℓ : ℕ → ι → ℝ} {T 
         have h1 := le_antisymm ((le_add_of_nonneg_right (hℓ_nn i)).trans_eq hi)
           (minCumLoss_le ℓ t i)
         exact ⟨h1, by linarith⟩
-      have hharm : ((S.card : ℝ) - A.card) / S.card ≤ (harmonic S.card : ℝ) - harmonic A.card := by
-        exact_mod_cast sub_div_le_harmonic_sub (card_filter_le S _)
       rw [hm_eq, hS'_eq]
-      linarith
+      cast_linarith [sub_div_le_harmonic_sub (show A.card ≤ S.card from card_filter_le S _)]
     · have hA1 (i : ι) (hi : i ∈ S) : ℓ t i = 1 :=
         (hℓ_t i).resolve_left fun h0 => hA ⟨i, mem_filter.mpr ⟨hi, h0⟩⟩
       rw [not_nonempty_iff_eq_empty.mp hA, card_empty, Nat.cast_zero, sub_zero,

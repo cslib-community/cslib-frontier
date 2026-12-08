@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.Uniform.AffineLine
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Lipton's permanent random self-reduction in the `ProbOracleComp` query-complexity model
@@ -443,10 +444,9 @@ theorem liptonPermanentPlurality_prob_toReal_ge (hn : 3 ≤ n) (k : ℕ) (ν : F
   have h1 : ((n + 1) * #{M | O M ≠ M.permanent} : ℝ) / (Fintype.card F ^ (n * n) : ℝ) ≤
       (n + 1 : ℝ) / (3 * n) := by
     simpa only [Nat.cast_mul, Nat.cast_ofNat] using error_ratio_le_of_le_div (by omega) O hO
-  have hn_real : (3 : ℝ) ≤ n := by exact_mod_cast hn
   have h2 : (n + 1 : ℝ) / (3 * n) ≤ 4 / 9 := by
     rw [div_le_iff₀ (by positivity)]
-    linarith
+    cast_linarith
   rw [show -((k : ℝ) / 162) = -(2 * (1 / 18 : ℝ) ^ 2 * k) by ring]
   exact liptonPermanentPlurality_prob_toReal_ge_of_margin k ν hν O (by norm_num) (by linarith) A
 
@@ -487,8 +487,7 @@ theorem liptonPermanentPlurality_prob_toReal_ge_of_four_mul (hn : 2 ≤ n) (k : 
   have h1 : ((n + 1) * #{M | O M ≠ M.permanent} : ℝ) / (Fintype.card F ^ (n * n) : ℝ) ≤
       (n + 1 : ℝ) / (4 * n) := by
     simpa only [Nat.cast_mul, Nat.cast_ofNat] using error_ratio_le_of_le_div (by omega) O hO
-  have hn_real : (2 : ℝ) ≤ n := by exact_mod_cast hn
-  have h2 : (n + 1 : ℝ) / (4 * n) ≤ 3 / 8 := by rw [div_le_iff₀ (by positivity)]; linarith
+  have h2 : (n + 1 : ℝ) / (4 * n) ≤ 3 / 8 := by rw [div_le_iff₀ (by positivity)]; cast_linarith
   rw [show -((k : ℝ) / 32) = -(2 * (1 / 8 : ℝ) ^ 2 * k) by ring]
   exact liptonPermanentPlurality_prob_toReal_ge_of_margin k ν hν O (by norm_num) (by linarith) A
 
