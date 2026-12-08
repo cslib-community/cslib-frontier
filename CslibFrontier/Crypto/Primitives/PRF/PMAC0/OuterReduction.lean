@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.DigestReduction
+public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Message
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Memoize
@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.RealizePPT
 
@@ -134,35 +133,19 @@ private theorem pmac0SampledDigest_growth {ℓ width digestWidth : ℕ} {word : 
       (ProbComp.eval ((pmac0SampledDigest ℓ width digestWidth word).run cache)).support) :
     (pmac0TagCacheEncoding result.2).length ≤ (pmac0TagCacheEncoding cache).length +
       ℓ * (4 * (ℓ + width) + 2 * digestWidth + 3) := by
-  let cap : ℕ := 4 * (ℓ + width) + 2 * digestWidth + 3
-  let program := pmac0DigestQueries ℓ width digestWidth word
-  let oracle (req : Unit × List Bool) :=
-    pmac0TagStep digestWidth (req.1, req.2.take (ℓ + width))
-  have hqueries : program.IsQueryBounded ℓ := UHF.isQueryBounded_xorHashWordQueries _ _ _
-  have hlength : program.QueriesSatisfy (fun q => q.2.length = ℓ + width) := by
-    refine UHF.queriesSatisfy_xorHashWordQueries
-      (valid := fun w => w.length = ℓ + width) ?_
-    rintro ⟨block, i⟩ hpair
-    have hmem := List.mem_of_mem_take (List.fst_mem_of_mem_zipIdx hpair)
-    have hidx := List.snd_lt_add_of_mem_zipIdx hpair
-    rw [Nat.zero_add] at hidx
-    have hi := hidx.trans_le (List.length_take_le _ _)
-    rw [UHF.length_xorHashTaggedWord hi.le, BitString.length_of_mem_listRows hmem]
-  have hrun : pmac0SampledDigest ℓ width digestWidth word = program.runState oracle := by
-    unfold pmac0SampledDigest ProbOracleComp.runState
-    refine OracleComp.QueriesSatisfy.interpret_congr hlength fun q hq => ?_
-    cases q with
-    | inl _ => rfl
-    | inr req =>
-      change req.2.length = ℓ + width at hq
-      simp [OracleComp.sumHandler, oracle, List.take_of_length_le hq.le]
-  rw [hrun] at hresult
-  have hcost := hqueries.mul_of_le (cost' := Sum.elim (fun _ => 0) (fun _ => cap))
-    (c := cap) (by rintro (k | q) <;> simp)
-  refine ProbOracleComp.measure_runState_le hcost oracle
-    (fun s => (pmac0TagCacheEncoding s).length) (fun q s z hz => ?_) cache result hresult
-  exact (pmac0TagStep_growth hz).trans
-    (by dsimp only [cap]; gcongr; exact List.length_take_le _ _)
+  let cost (req : Unit × List Bool) := 4 * req.2.length + 2 * digestWidth + 3
+  have hqueries : (pmac0DigestQueries ℓ width digestWidth word).IsQueryBounded ℓ :=
+    UHF.isQueryBounded_xorHashWordQueries _ _ _
+  have hcost := hqueries.mul_of_le_of_queriesSatisfy
+    (c := 4 * (ℓ + width) + 2 * digestWidth + 3) (cost' := Sum.elim (fun _ => 0) cost)
+    (queriesSatisfy_pmac0DigestQueries_length ℓ width digestWidth word) (by
+      rintro (k | q) hq
+      · simp
+      · change q.2.length = ℓ + width at hq
+        simp [cost, hq])
+  exact ProbOracleComp.measure_runState_le hcost (pmac0TagStep digestWidth)
+    (fun s => (pmac0TagCacheEncoding s).length) (fun _ _ _ hz => pmac0TagStep_growth hz)
+    cache result hresult
 
 private theorem isOraclePPTOn_pmac0OuterHandler {p ℓ width digestWidth outWidth : ℕ → ℕ}
     (hp : ComputableInPolyTime p encUnary encNat)
