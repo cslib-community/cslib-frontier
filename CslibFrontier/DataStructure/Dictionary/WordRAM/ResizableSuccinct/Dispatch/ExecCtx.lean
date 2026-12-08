@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Shared Register Context, Retained Witnesses, and Active-Epoch Prologues
@@ -1292,26 +1293,23 @@ theorem loadActiveCtxCode_exec {U V w N n n_init base L_peak : ℕ}
   have hx₄_base : x₄.regs rBase = base :=
     (hpres₄_eReg (c := 0) (by decide) (by decide) (by decide)).trans hbase
   have hx₄_ff : x₄.frontier = x.frontier := hx₄f.trans (hx₂f.trans hx₁f)
-  have hfit_sc : Fits w offScratch := hfit_fr.of_le (by unfold offScratch; omega)
-  have hfit_bs : Fits w (base + offScratch) := hfit_fr.of_le (by unfold offScratch; omega)
-  have hfit_eh : Fits w epochHdrWords := hfit_fr.of_le (by unfold epochHdrWords; omega)
-  have hfit_bh : Fits w (base + epochHdrWords) := hfit_fr.of_le (by unfold epochHdrWords; omega)
-  have hfit_bi : Fits w (base + offCompItems U w N) := hfit_fr.of_le (by omega)
   have hx₄_hL : x₄.frontier ≤ L_peak := hx₄_ff.le.trans hL
-  obtain ⟨s5, hx₅b⟩ := RDemonicExec.const_bdd rIdx offScratch hx₄b hx₄_hL hfit_sc
+  obtain ⟨s5, hx₅b⟩ := RDemonicExec.const_bdd rIdx offScratch hx₄b hx₄_hL
+    (by unfold offScratch; fits)
   set x₅ := x₄.set rIdx offScratch
   obtain ⟨s6, hx₆b⟩ := RDemonicExec.add_bdd rScratchBase rBase rIdx (base + offScratch)
-    hx₅b hx₄_hL (by simp [x₅, hx₄_base]) hfit_bs
+    hx₅b hx₄_hL (by simp [x₅, hx₄_base]) (by unfold offScratch; fits)
   set x₆ := x₅.set rScratchBase (base + offScratch)
-  obtain ⟨s7, hx₇b⟩ := RDemonicExec.const_bdd rIdx epochHdrWords hx₆b hx₄_hL hfit_eh
+  obtain ⟨s7, hx₇b⟩ := RDemonicExec.const_bdd rIdx epochHdrWords hx₆b hx₄_hL
+    (by unfold epochHdrWords; fits)
   set x₇ := x₆.set rIdx epochHdrWords
   obtain ⟨s8, hx₈b⟩ := RDemonicExec.add_bdd rHashBase rBase rIdx (base + epochHdrWords)
-    hx₇b hx₄_hL (by simp [x₇, x₆, x₅, hx₄_base]) hfit_bh
+    hx₇b hx₄_hL (by simp [x₇, x₆, x₅, hx₄_base]) (by unfold epochHdrWords; fits)
   set x₈ := x₇.set rHashBase (base + epochHdrWords)
   obtain ⟨s9, hx₉b⟩ := RDemonicExec.add_bdd rItemBase rBase (cpReg ⟨34, by decide⟩)
     (base + offCompItems U w N) hx₈b hx₄_hL
     (by simp [x₈, x₇, x₆, x₅, hx₄_base, hx₄_cp 34, mkCompParams,
-      Function.update_of_ne (cpReg_ne_eReg _ _)]) hfit_bi
+      Function.update_of_ne (cpReg_ne_eReg _ _)]) (by fits)
   set x₉ := x₈.set rItemBase (base + offCompItems U w N)
   obtain ⟨s10, hyb⟩ := RDemonicExec.add_bdd rFr rItemBase rCur x.frontier hx₉b hx₄_hL
     (by simp [x₉, x₈, x₇, x₆, x₅, hx₄_cur, hfr_pos]) hfit_fr
@@ -1372,7 +1370,6 @@ theorem runEvalHashAtQuot {U V w N n n_init base L_peak q : ℕ}
       (two_mul_reducedChunkBits_hash_le hw2 hNU hU.le) hfit_h
   have hfr_s : (base + offScratch) + scratchWords ≤ x.frontier := by
     unfold offScratch scratchWords; omega
-  have hfit_s : Fits w ((base + offScratch) + scratchWords) := hfit_fr.of_le hfr_s
   have hdisj : (base + epochHdrWords) +
       ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤ base + offScratch ∨
       (base + offScratch) + scratchWords ≤ base + epochHdrWords :=
@@ -1385,7 +1382,7 @@ theorem runEvalHashAtQuot {U V w N n n_init base L_peak q : ℕ}
       (qBits_pos U N) (qBits_le_of_le_pow hw hU.le)
       (two_pow_quotientBits_le_two_pow_qBits U N)
       (totalMicroBits_le_of_le_pow hNU hU.le) (by decide) hc_lt
-      (hms_eq.symm ▸ hfr_h) hfit_h (hms_eq.symm ▸ hfr_s) hfit_s hdisj hsplit.hash_rep
+      (hms_eq.symm ▸ hfr_h) hfit_h (hms_eq.symm ▸ hfr_s) (by fits) hdisj hsplit.hash_rep
   set hp := mkHashParams w (qBits U N) (hashB N) (totalMicroBits N) 3
   set d_eh := (hp, base + epochHdrWords, base + offScratch, q)
   have hin_eh : x.regs ∘ srcEvalHash = WordEncoding.encode d_eh :=

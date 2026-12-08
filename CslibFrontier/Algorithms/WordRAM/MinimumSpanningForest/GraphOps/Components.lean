@@ -976,18 +976,13 @@ private theorem connectedComponentsProg_word_spec {w n edgeBase : ℕ}
   let m := es.length; let csrOff := s.frontier; let csrAdj := csrOff + (n + 1)
   let compBase := csrOff + (2 * n + 4 * m + 1); let queueBase := compBase + n
   let fEnd := queueBase + n; let S_all : Set ℕ := Set.Ico s.frontier fEnd
-  have hfit_n1 : Fits w (n + 1) := hfit.of_le (by omega)
-  have hfit_n : Fits w n := hfit_n1.of_le (by omega)
-  have hfit_comp : Fits w (compBase + n) := hfit.of_le (by dsimp only [compBase, csrOff]; omega)
-  have hfit_q : Fits w (queueBase + n) :=
-    hfit.of_le (by dsimp only [queueBase, compBase, csrOff]; omega)
-  have hft_csr := buildUndirCSR_spec h16 hwf hin hin_lt (hfit.of_le (by omega))
+  have hft_csr := buildUndirCSR_spec h16 hwf hin hin_lt (by fits)
   let s_csr := (Memory.spec 0).clientState s (buildUndirCSR ⟨n, m, edgeBase⟩)
   obtain ⟨_, _, _, hcsr_off, hcsr_adj, _, hwf_csr, hcsr_holds⟩ :=
     framedTriple_iff_realization.mp hft_csr
   let s₁ : Memory.State := ⟨s_csr.mem, compBase + n⟩
   have hft_fill := fillConstProg_spec (base := compBase) (val := n) (count := n) (s := s₁)
-    ⟨hfit_comp, hwf_csr.mem_fits⟩ hfit_n hfit_n (le_refl _)
+    ⟨by dsimp only [s₁, compBase, csrOff]; fits, hwf_csr.mem_fits⟩ (by fits) (by fits) (le_refl _)
   let s₂ := (Memory.spec 0).clientState s₁ (fillConstProg compBase n n)
   obtain ⟨_, _, hmod_fill, hfr_fill, hwf₂, hvals_fill⟩ := framedTriple_iff_realization.mp hft_fill
   let s₃ : Memory.State := ⟨s₂.mem, queueBase + n⟩
@@ -995,8 +990,9 @@ private theorem connectedComponentsProg_word_spec {w n edgeBase : ℕ}
   have hcsr_3 := holdsUndirCSR_of_ico (s := s₁) (s' := s₂) hcsr_holds hmod_fill
     (by dsimp only [compBase, csrOff]; omega) (by dsimp only [compBase, csrAdj, csrOff]; omega)
     (by dsimp only [s₁]; omega)
-  obtain ⟨hsafe_out, hft_out⟩ := ccOuter_spec (s := s₃) h16 ⟨hfit_q, hwf₂.mem_fits⟩ hfit_n1
-    (hfit.of_le (by omega)) hcsr_3 (by omega)
+  obtain ⟨hsafe_out, hft_out⟩ := ccOuter_spec (s := s₃) h16
+    ⟨by dsimp only [s₃, queueBase, compBase, csrOff]; fits, hwf₂.mem_fits⟩ (by fits)
+    (by fits) hcsr_3 (by omega)
     (by dsimp only [compBase, csrAdj, csrOff]; omega) le_rfl le_rfl
     (fun u => hvals_fill u.val u.isLt)
   refine ⟨hsafe_out, ?_⟩
@@ -1045,11 +1041,12 @@ private theorem connectedComponentsProg_word_spec {w n edgeBase : ℕ}
           (Classical.choose_spec (hsurj_o _ (hvis_o r))))⟩
   exact ((framedTriple_seq_frame hft_csr (Set.empty_subset _) le_rfl
     fun ⟨hco, hca, hcfr, _, _⟩ => Memory.FramedTriple.allocBlockDirty_bind
-      (by rw [hcfr]; exact hfit_comp) (by
+      (by rw [hcfr]; fits) (by
         rw [hcfr, hco, hca]
         exact framedTriple_seq_frame hft_fill (fun x hx =>
             hsub_S ⟨hx.1, hx.2.trans_le (by dsimp only [queueBase, compBase]; omega)⟩)
-          le_rfl fun _ => Memory.FramedTriple.allocBlockDirty_bind (by rw [hfr_fill]; exact hfit_q)
+          le_rfl fun _ => Memory.FramedTriple.allocBlockDirty_bind
+            (by rw [hfr_fill]; dsimp only [s₁, compBase, csrOff]; fits)
             (by rw [hfr_fill]; dsimp only [s₁]; exact hout_pure))).frame_empty_of_ge_frontier
     (S := Set.Ico s.frontier fEnd) fun _ ha => ha.1).mono (by omega) fun _ _ h => h
 
@@ -1639,27 +1636,25 @@ private theorem compactVerticesProg_word_spec {w n edgeBase : ℕ} {es : List (I
           esOut.map (fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩) = es := by
   let m := es.length; let markBase := s.frontier; let fEnd := markBase + n + 4 * m
   let S_all : Set ℕ := Set.Ico markBase fEnd; let s₁ : Memory.State := ⟨s.mem, markBase + n⟩
-  have hfit_n1 : Fits w (n + 1) := hfit.of_le (by omega)
-  have hfit_m1 : Fits w (m + 1) := by
-    by_cases hm0 : m = 0 <;> [exact hm0 ▸ h16.of_le (by decide); exact hfit.of_le (by omega)]
-  have hwf₁ : Memory.WellFormed w s₁ :=
-    ⟨hfit.of_le (by dsimp only [s₁, markBase]; omega), hwf.mem_fits⟩
+  have hwf₁ : Memory.WellFormed w s₁ := ⟨by dsimp only [s₁, markBase]; fits, hwf.mem_fits⟩
   have hft_fill := fillConstProg_spec (base := markBase) (val := 0) (count := n) hwf₁
-    (h16.of_le (by decide)) (hfit_n1.of_le (by omega)) (le_refl (markBase + n))
+    (by fits) (by fits) (le_refl (markBase + n))
   let s₂ := (Memory.spec 0).clientState s₁ (fillConstProg markBase 0 n)
   obtain ⟨_, _, hmod_fill, hfr_fill, hwf₂, hvals_fill⟩ := framedTriple_iff_realization.mp hft_fill
   have hs2_fr : s₂.frontier = markBase + n := hfr_fill
   have hin_s2 := holdsIndexedEdges_of_ico (s := s₁) hin hmod_fill
     (by dsimp only [markBase]; omega) (by dsimp only [s₁]; omega)
   obtain ⟨hsafe_mark, hft_mark, _, hmark_iff⟩ := compactMark_spec h16 hwf₂ hin_s2
-    (by dsimp only [markBase]; omega) (by rw [hs2_fr]) hfit_m1 (fun x => hvals_fill x.val x.isLt)
+    (by dsimp only [markBase]; omega) (by rw [hs2_fr])
+    (by by_cases hm0 : es.length = 0 <;> [rw [hm0]; skip] <;> fits)
+    (fun x => hvals_fill x.val x.isLt)
   let s₃ := (Memory.spec 0).clientState s₂ (iterate compactMarkStep ⟨edgeBase, markBase⟩ m 0)
   obtain ⟨_, _, hmod_mark, _, hfr_mark, hwf₃⟩ := framedTriple_iff_realization.mp hft_mark
   have hs3_fr : s₃.frontier = markBase + n := hfr_mark.trans hs2_fr
   have hin_s3 := holdsIndexedEdges_of_ico hin_s2 hmod_mark
     (by dsimp only [markBase]; omega) (by rw [hs2_fr]; omega)
   obtain ⟨hsafe_ass, hft_ass, _, hca_le, lift, hlift_inj, hlift_mem, hlift_cov, hlift_val⟩ :=
-    compactAssign_spec h16 hwf₃ hfit_n1 (by rw [hs3_fr])
+    compactAssign_spec (markBase := markBase) (n := n) h16 hwf₃ (by fits) (by rw [hs3_fr])
   let s₄ := (Memory.spec 0).clientState s₃ (iterate compactAssignStep markBase n ⟨0, 0⟩)
   let resA := (Memory.spec 0).clientResult s₃ (iterate compactAssignStep markBase n ⟨0, 0⟩)
   obtain ⟨_, _, hmod_ass, _, _, hfr_ass, hwf₄, _, _⟩ := framedTriple_iff_realization.mp hft_ass

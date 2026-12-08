@@ -138,16 +138,11 @@ theorem inputFits_encode {w n : ℕ} (es : List (WeightedEdge n ℕ))
     (hmem : Fits w (9 * es.length + 2 * n + 4))
     (hw : ∀ e ∈ es, Fits w e.weight) :
     InputFits w (encode es) := by
-  refine ⟨hmem.of_le (by simp only [length_encode]; omega), fun x hx => ?_⟩
-  simp only [encode, List.mem_cons] at hx
-  rcases hx with rfl | rfl | hx
-  · exact hmem.of_le (by omega)
-  · exact hmem.of_le (by omega)
-  · simp only [encodeEdges, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at hx
-    rcases hx with ⟨e, he, rfl | rfl | rfl⟩
-    · exact hmem.of_le (by have := e.u.isLt; omega)
-    · exact hmem.of_le (by have := e.v.isLt; omega)
-    · exact hw e he
+  refine ⟨by simp only [length_encode]; fits, fun x hx => ?_⟩
+  simp only [encode, encodeEdges, List.mem_cons, List.mem_flatMap,
+    List.not_mem_nil, or_false] at hx
+  rcases hx with rfl | rfl | ⟨e, he, rfl | rfl | rfl⟩
+  all_goals first | exact hw e he | fits
 
 /-! ## Stride-3 Edge Memory -/
 
@@ -820,10 +815,8 @@ private theorem emitAndUnion_exec {w n m s : ℕ}
       simp [ru, rv, hneq]
     have hread_ru : y.mem (3 + 6 * m + n + ru.val) = rnk ru := hufm.rnk_mem ru
     have hread_rv : y.mem (3 + 6 * m + n + rv.val) = rnk rv := hufm.rnk_mem rv
-    have hfit_rnk1 : Fits w (rnk ru + 1) := hfit.of_le (by
-      have := ufValid_rnk_le_log hufm.uf ru
-      have := Nat.log_le_self 2 n
-      omega)
+    have hfit_rnk1 : Fits w (rnk ru + 1) := by
+      fits [ufValid_rnk_le_log hufm.uf ru, Nat.log_le_self 2 n]
     let M_emit : ℕ → ℕ :=
       Function.update (Function.update (Function.update y.mem
         (3 + 6 * m + 2 * n + 1 + 3 * acc.length) e.u.val)
