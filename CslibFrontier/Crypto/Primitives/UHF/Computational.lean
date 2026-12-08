@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -129,6 +130,27 @@ Repeated messages and invalid entries do not contribute a collision. -/
     let k ← ProbComp.uniform (K d)
     return decide (∃ m ∈ ms, ∃ m' ∈ ms,
       m ≠ m' ∧ valid n d m = true ∧ valid n d m' = true ∧ H n d k m = H n d k m')
+
+/-- The batch collision game depends on the validity test and equality of hash outputs
+for valid messages at the supported setups. The hash outputs may have different types. -/
+theorem multiQueryGame_congr {Y' : D → Type} [∀ d, DecidableEq (Y' d)]
+    {setup : ℕ → ProbComp D} {valid valid' : ℕ → D → M → Bool}
+    {H : ℕ → (d : D) → K d → M → Y d} {H' : ℕ → (d : D) → K d → M → Y' d}
+    {A : ℕ × D → ProbComp (List M)} {n : ℕ}
+    (hvalid : ∀ d ∈ (ProbComp.eval (setup n)).support, valid n d = valid' n d)
+    (hcollision : ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ k m m',
+      valid n d m = true → valid n d m' = true →
+        (H n d k m = H n d k m' ↔ H' n d k m = H' n d k m')) :
+    multiQueryGame setup valid H A n = multiQueryGame setup valid' H' A n := by
+  simp only [multiQueryGame, Game.withSetup, ProbComp.eval_bind, ProbComp.eval_pure]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
+  rw [← hvalid d hd]
+  have hWin (k : K d) (m m' : M) :
+      (m ≠ m' ∧ valid n d m = true ∧ valid n d m' = true ∧ H n d k m = H n d k m') ↔
+      (m ≠ m' ∧ valid n d m = true ∧ valid n d m' = true ∧ H' n d k m = H' n d k m') :=
+    and_congr_right fun _ => and_congr_right fun hm => and_congr_right fun hm' =>
+      hcollision d hd k m m' hm hm'
+  simp only [hWin]
 
 /-- Computational UHF security ([BonehShoup2023], Definition 7.2, printed p. 254) against
 uniform strict PPT adversaries. The unary parameter is framed before the public setup encoding.
