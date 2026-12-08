@@ -57,7 +57,7 @@ example (msg : List Bool) :
   rw [eval_prfRealGame_hashThenPRFWordReduction (keyLen := fun _ => 2)
     (inLen := fun _ => 2) (outLen := fun _ => 1)
     (fun _ word => word.length == 1) oneBitHash oneBitReply
-    1 (fun _ _ _ _ => rfl) (fun _ _ _ _ _ _ _ => by simp [oneBitReply, oneBitHash])
+    1 (fun _ _ _ _ => rfl) (fun _ _ _ _ _ _ => by simp [oneBitReply, oneBitHash])
     (readFirstReply msg)]
   simp only [hashThenPRFWordRealGame, readFirstReply, ProbOracleComp.run_map,
     ProbOracleComp.run_query,
