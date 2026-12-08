@@ -447,16 +447,13 @@ open MultiTapeTM ComputableInSpace
 /-- **Expressions are evaluated in linear space** in the binary registers. -/
 theorem Expr.eval_inSpace : ∀ e : Expr,
     ComputableInSpace (fun regs => e.eval regs) (encList encNat) encNat
-      fun regs => (encList encNat regs).length
-  | .const k => budget_const k
-  | .reg i => budget_getD (of_inO (.of_linear (.of_eq (f := id) fun _ => rfl))) (budget_const i)
-  | .add a b => budget_natAdd (Expr.eval_inSpace a) (Expr.eval_inSpace b)
-  | .sub a b => budget_natSub (Expr.eval_inSpace a) (Expr.eval_inSpace b)
-  | .bit a i =>
-    budget_finite Bool.toNat (budget_natTestBit (Expr.eval_inSpace a) (Expr.eval_inSpace i))
-  | .mul a b => budget_natMul (Expr.eval_inSpace a) (Expr.eval_inSpace b)
-  | .div a b => budget_natDiv (Expr.eval_inSpace a) (Expr.eval_inSpace b)
-  | .mod a b => budget_natMod (Expr.eval_inSpace a) (Expr.eval_inSpace b)
+      fun regs => (encList encNat regs).length := by
+  intro e
+  induction e with
+  | bit _ _ _ _ =>
+    exact budget_finite Bool.toNat (by space : ComputableInSpace
+      (fun regs => _) (encList encNat) encBool _)
+  | _ => space [Expr.eval]
 
 namespace Simulation
 

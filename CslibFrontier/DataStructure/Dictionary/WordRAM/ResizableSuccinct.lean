@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Resizable Succinct Dynamic Dictionary on the Resizable Word RAM
@@ -211,24 +212,17 @@ theorem initCode_demonicExec {U V w base : ℕ} {x₀ : RData rResize}
       RDemonicExec w (base + 8) (initCode U V w) x₀ initSteps (· = y) ∧
       EpochRep U V w base (EpochState.empty U) (LatentSeed.empty U) y ∧
       (∀ addr < base, y.mem addr = x₀.mem addr) := by
-  have hfit8_const : Fits w 8 := hfit₈.of_le (Nat.le_add_left 8 base)
-  have hfit1 : Fits w 1 := hfit8_const.of_le (by decide)
-  have hfit_w : Fits w w := Nat.lt_two_pow_self
-  have hfit_kb : Fits w (keyBits U) :=
-    hfit_w.of_le ((Nat.clog_le_iff_le_pow one_lt_two).mpr hU.le)
-  have hfit_vb : Fits w (valBits V) :=
-    hfit_w.of_le ((Nat.clog_le_iff_le_pow one_lt_two).mpr hV)
   have hL₀ : x₀.frontier ≤ base + 8 := hfr₀ ▸ Nat.le_add_right base 8
   -- Step 1: `mK := 8` (1 step)
   let x₁ := x₀.set mK 8
-  obtain ⟨hs_k8, hx₁b⟩ := RDemonicExec.const_bdd mK 8 hx₀ hL₀ hfit8_const
+  obtain ⟨hs_k8, hx₁b⟩ := RDemonicExec.const_bdd mK 8 hx₀ hL₀ (by fits)
   have hx₁_fr : x₁.frontier = base := hfr₀
   have hx₁_k : x₁.regs mK = 8 := by simp [x₁]
   -- Step 2: `growZeroCode mK mRes mCur mIdx mZero mOne` (46 steps)
   let x₂ := growZeroPost mK mRes mCur mIdx mZero mOne x₁
   have hs_gz : RDemonicExec w (base + 8) (growZeroCode mK mRes mCur mIdx mZero mOne) x₁ 46
       (· = x₂) :=
-    (growZeroCode_exec hx₁b mGrow_nodup hfit1 (by rw [hx₁_fr, hx₁_k])
+    (growZeroCode_exec hx₁b mGrow_nodup (by fits) (by rw [hx₁_fr, hx₁_k])
       (by rwa [hx₁_fr, hx₁_k])).mono (by rw [hx₁_k]) fun _ h => h
   have hx₂_fr : x₂.frontier = base + 8 := by simp [x₂, growZeroPost, hx₁_fr, hx₁_k]
   have hx₂_res : x₂.regs mRes = base := by
@@ -236,7 +230,7 @@ theorem initCode_demonicExec {U V w base : ℕ} {x₀ : RData rResize}
     rw [Function.update_of_ne (mReg_ne (by decide)),
       Function.update_of_ne (mReg_ne (by decide)), Function.update_self]
   have hx₂b : x₂.Bounded w :=
-    growZeroPost_bounded hx₁b hfit1 (by rwa [hx₁_fr, hx₁_k])
+    growZeroPost_bounded hx₁b (by fits) (by rwa [hx₁_fr, hx₁_k])
   -- Step 3: `mBase := mRes` (1 step)
   let x₃ := x₂.set mBase base
   obtain ⟨hs_cp, hx₃b⟩ := RDemonicExec.copy_bdd mBase mRes base hx₂b hx₂_fr.le hx₂_res
@@ -249,19 +243,19 @@ theorem initCode_demonicExec {U V w base : ℕ} {x₀ : RData rResize}
       ∃ y : RData rResize, RDemonicExec w (base + 8) (initStoreConstCode off val) x 4 (· = y) ∧
         y.Bounded w ∧ y.frontier = base + 8 ∧ y.regs mBase = base ∧ y.mem (base + off) = val ∧
         ∀ a, a ≠ base + off → y.mem a = x.mem a := by
-    simpa only [hfr] using initStoreConstCode_exec hxb hfr.le hbase
-      (hfit8_const.of_le hoff.le) hval (by omega)
+    simpa only [hfr] using initStoreConstCode_exec hxb hfr.le hbase (by fits) hval (by omega)
   obtain ⟨x₄, hs_0, hx₄b, hx₄_fr, hx₄_base, hm₄_0, hm₄_ne⟩ :=
-    storeStep 0 (U - 1) hx₃b hx₂_fr hx₃_base (by decide) (hU.of_le (Nat.sub_le U 1))
+    storeStep 0 (U - 1) hx₃b hx₂_fr hx₃_base (by decide) (by fits)
   obtain ⟨x₅, hs_1, hx₅b, hx₅_fr, hx₅_base, hm₅_1, hm₅_ne⟩ :=
-    storeStep 1 (V - 1) hx₄b hx₄_fr hx₄_base (by decide)
-      (lt_of_lt_of_le (Nat.sub_lt hV_pos Nat.one_pos) hV)
+    storeStep 1 (V - 1) hx₄b hx₄_fr hx₄_base (by decide) (by fits)
   obtain ⟨x₆, hs_2, hx₆b, hx₆_fr, hx₆_base, hm₆_2, hm₆_ne⟩ :=
-    storeStep 2 w hx₅b hx₅_fr hx₅_base (by decide) hfit_w
+    storeStep 2 w hx₅b hx₅_fr hx₅_base (by decide) (by fits)
   obtain ⟨x₇, hs_3, hx₇b, hx₇_fr, hx₇_base, hm₇_3, hm₇_ne⟩ :=
-    storeStep 3 (keyBits U) hx₆b hx₆_fr hx₆_base (by decide) hfit_kb
+    storeStep 3 (keyBits U) hx₆b hx₆_fr hx₆_base (by decide)
+      (by unfold keyBits; fits [Nat.clog_le_of_le_pow hU.le])
   obtain ⟨y_fin, hs_4, hyb, hy_fin_fr, hy_base, hmy_4, hmy_ne⟩ :=
-    storeStep 4 (valBits V) hx₇b hx₇_fr hx₇_base (by decide) hfit_vb
+    storeStep 4 (valBits V) hx₇b hx₇_fr hx₇_base (by decide)
+      (by unfold valBits; fits [Nat.clog_le_of_le_pow hV])
   have hex_all : RDemonicExec w (base + 8) (initCode U V w) x₀ initSteps (· = y_fin) :=
     (hs_k8.seq_eq <| hs_gz.seq_eq <| hs_cp.seq_eq <|
       hs_0.seq_eq <| hs_1.seq_eq <| hs_2.seq_eq <| hs_3.seq_eq hs_4).mono

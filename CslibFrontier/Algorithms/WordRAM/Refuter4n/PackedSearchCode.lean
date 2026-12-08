@@ -417,8 +417,6 @@ private theorem exec_pairTest {w R p q k : ℕ} {P : PackedState} (z : Data 32)
         y.regs i = z.regs i := by
   have hpres : ∀ i : Fin 32, (i = Reg.scanIdx ∨ i = Reg.wS ∨ i = Reg.wQ ∨ i = Reg.wT ∨
       14 ≤ i.val) → pairTest.Preserves i := by decide
-  have hb₁ := Bool.toNat_le (P.params.testBit (q / 8))
-  have hb₂ := Bool.toNat_le (P.params.testBit (q / 8) && decide (pairCode (pairCand p q) ∈ P.pairs))
   obtain ⟨y, he, hres⟩ : ∃ y, ExecWithin w pairTest z y (12 * k + 24) ∧
       y.regs Reg.result = (P.params.testBit (q / 8) &&
         decide (pairCode (pairCand p q) ∈ P.pairs)).toNat := by

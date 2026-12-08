@@ -9,15 +9,13 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Computational.MAC
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -133,18 +131,7 @@ noncomputable def weakToPrfDistinguisher (adversary : OracleDistinguisher) :
 private theorem isOraclePPTOn_weakSampleQuery :
     IsOraclePPTOn (encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)) encBits
       (fun pair : (ℕ × List Bool) × (Unit × List Bool) => weakSampleQuery pair.1.1) := by
-  let input := encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)
-  have hn := (ComputableInPolyTime.fst (encProd encUnary encBits)
-    (encProd (encFinEnum Unit) encBits)).fst'
-  have hsample := (ComputableInPolyTime.sampleList hn).isOraclePPTOn (Operation := Unit)
-  have hquery := IsOraclePPTOn.query_take ()
-    (ComputableInPolyTime.snd input encBits)
-    (hn.comp (ComputableInPolyTime.fst input encBits))
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd (encProd input encBits) encBits)
-  simpa only [weakSampleQuery, bind_pure_comp] using
-    hsample.bind_with (hquery.map_with
-      (ComputableInPolyTime.bitsAppend hp.fst'.snd' hp.snd'))
+  realize_ppt [weakSampleQuery]
 
 private theorem length_le_of_mem_support_weakSampleQuery {n : ℕ} {reply : List Bool}
     (hreply : reply ∈ OracleComp.support (weakSampleQuery n)) : reply.length ≤ 2 * n + 2 := by

@@ -208,6 +208,15 @@ example (hw : Fits w (n * n + 1)) (hn : 2 ≤ n) : Fits w (2 + n) := by fits
 example {m M : ℕ} (hfit : Fits w (8 * (n + m + 2) * (M + 2))) :
     Fits w (n * M) ∧ Fits w (n + 3) := ⟨by fits, by fits⟩
 
+/-! Stage 4: `Memory.WellFormed.frontier_fits` and `Bool.toNat`. -/
+
+example {s : Cslib.DataStructure.Memory.State} (hwf : Cslib.DataStructure.Memory.WellFormed w s)
+    (ha : a < s.frontier) : Fits w a := by fits
+example (hw : 1 ≤ w) (b₁ b₂ : Bool) : Fits w b₁.toNat ∧ Fits w (b₁.toNat ^^^ b₂.toNat) :=
+  ⟨by fits, by fits⟩
+example (h1 : Fits w 1) (b : Bool) : Fits w b.toNat := by
+  simp only [Cslib.WordRAM.reduceFits]
+
 /-! Failures. -/
 
 /-- error: fits: the goal is not a word-size bound `Fits w v` or `v < 2 ^ w`; use `omega` -/

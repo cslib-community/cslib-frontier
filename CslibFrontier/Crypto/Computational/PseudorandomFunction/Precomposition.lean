@@ -11,11 +11,8 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomai
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 public import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Computability.Probabilistic.Oracle.Guard
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -46,161 +43,20 @@ namespace Cslib.Crypto.PRF
 open Probability Turing.MultiTapeTM
 open Cslib.Encoding (encProd)
 
-private abbrev Cache := List (List Bool × List Bool)
-
-private def rekey (encode : List Bool → List Bool) : Cache → Cache :=
-  List.map (fun entry => (encode entry.1, entry.2))
-
-private theorem lookup_rekey (encode : List Bool → List Bool) (valid : List Bool → Bool)
-    (hi : Set.InjOn encode {q | valid q = true}) (query : List Bool) (hq : valid query = true)
-    (cache : Cache) (hc : ∀ entry ∈ cache, valid entry.1 = true) :
-    (rekey encode cache).lookup (encode query) = cache.lookup query := by
-  have hfind : cache.find? (fun e => encode query == encode e.1) =
-      cache.find? (fun e => query == e.1) := by
-    refine List.find?_congr rfl fun entry he => ?_
-    exact Bool.eq_iff_iff.mpr (by
-      simp only [beq_iff_eq]
-      exact ⟨hi hq (hc entry he), congrArg encode⟩)
-  simp only [rekey, List.lookup_eq_map_find?, List.find?_map, Function.comp_def, hfind,
-    Option.map_map]
-
-private theorem cachedDistOracle_rekey (encode : List Bool → List Bool)
-    (valid targetValid : List Bool → Bool) (dist : PMF (List Bool))
-    (hi : Set.InjOn encode {q | valid q = true})
-    (ht : ∀ query, valid query = true → targetValid (encode query) = true)
-    (query : List Bool) (cache : Cache) (hc : ∀ entry ∈ cache, valid entry.1 = true) :
-    (cachedDistOracle valid dist query cache).map
-        (fun (answer, next) => (answer, rekey encode next)) =
-      if valid query then cachedDistOracle targetValid dist (encode query) (rekey encode cache)
-      else PMF.pure ([], rekey encode cache) := by
-  by_cases hq : valid query = true
-  · simp only [cachedDistOracle, hq, ht query hq, ite_true]
-    have hl := lookup_rekey encode valid hi query hq cache hc
-    unfold memoize
-    rw [hl]
-    cases cache.lookup query <;>
-      simp [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, rekey]
-  · simp [cachedDistOracle, hq, PMF.pure_map]
-
-private theorem cachedDistOracle_support_invariant (valid : List Bool → Bool)
-    (dist : PMF (List Bool)) (width : ℕ)
-    (hsample : ∀ reply ∈ dist.support, reply.length = width)
-    (query : List Bool) (cache : Cache)
-    (hc : ∀ entry ∈ cache, valid entry.1 = true ∧ entry.2.length = width)
-    (result : List Bool × Cache)
-    (hresult : result ∈ (cachedDistOracle valid dist query cache).support) :
-    result.1.length ≤ width ∧
-      ∀ entry ∈ result.2, valid entry.1 = true ∧ entry.2.length = width := by
-  by_cases hq : valid query = true
-  · simp only [cachedDistOracle, hq, ite_true] at hresult
-    obtain ⟨hanswer, hcache⟩ := RandomOracle.memoize_invariant _
-      (fun key reply => valid key = true ∧ reply.length = width) query cache hc
-      (fun reply hreply => ⟨hq, hsample reply hreply⟩) result hresult
-    exact ⟨hanswer.2.le, hcache⟩
-  · simp only [cachedDistOracle, ite_eq_right hq, PMF.mem_support_pure_iff] at hresult
-    rw [hresult]
-    exact ⟨Nat.zero_le _, hc⟩
-
-private def forward (valid : List Bool → Bool) (encode : List Bool → List Bool)
-    (width : ℕ) (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
-  if valid request.2 then List.take width <$> ProbOracleComp.query ((), encode request.2)
-  else pure []
-
-private theorem runWith_injective_cachedDistOracle_take {α : Type}
-    (encode : List Bool → List Bool) (valid targetValid : List Bool → Bool)
-    (dist : PMF (List Bool)) (width : ℕ)
-    (hsample : ∀ reply ∈ dist.support, reply.length = width)
-    (hi : Set.InjOn encode {q | valid q = true})
-    (ht : ∀ query, valid query = true → targetValid (encode query) = true)
-    (program : ProbOracleComp (fun _ : Unit × List Bool => List Bool) α) :
-    (ProbOracleComp.runWith (fun req => cachedDistOracle valid dist req.2) program []).map
-        Prod.fst =
-      (ProbOracleComp.runWith (fun req : Unit × List Bool =>
-        cachedDistOracle targetValid dist req.2)
-        (ProbOracleComp.simulate (forward valid encode width) program) []).map Prod.fst := by
-  rw [ProbOracleComp.runWith_simulate]
-  change _ = (ProbOracleComp.runWith _ program (rekey encode [])).map Prod.fst
-  apply ProbOracleComp.runWith_map_fst_of_invariant
-    _ _ (rekey encode) (fun cache => ∀ entry ∈ cache, valid entry.1 = true ∧ entry.2.length = width)
-  · exact fun req cache hc answer next hnext =>
-      (cachedDistOracle_support_invariant valid dist width hsample req.2 cache hc
-        (answer, next) hnext).2
-  · intro request cache hc
-    have hstep := cachedDistOracle_rekey encode valid targetValid dist hi ht request.2 cache
-      (fun entry he => (hc entry he).1)
-    by_cases hq : valid request.2 = true
-    · simp only [forward, hq, ite_true, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query] at hstep ⊢
-      rw [← hstep, PMF.map_comp]
-      refine PMF.map_congr_on_support _ _ _ fun result hr => ?_
-      have hlen :=
-        (cachedDistOracle_support_invariant valid dist width hsample request.2 cache hc result hr).1
-      simp [List.take_of_length_le hlen]
-    · simpa only [forward, ite_eq_right hq, ProbOracleComp.runWith_pure] using hstep
-  · simp
-
-
 private def reduction (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool)
     (outLen : ℕ → ℕ) (A : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
-  ProbOracleComp.simulate (forward (valid n) (encode n) (outLen n)) (A n aux)
+  ProbOracleComp.simulate (precomposeWordOracleQuery (valid n) (encode n) (outLen n)) (A n aux)
 
 private theorem queriesSatisfy_forward (valid : List Bool → Bool)
     (encode : List Bool → List Bool) (width : ℕ) (request : Unit × List Bool) :
-    (forward valid encode width request).QueriesSatisfy
+    (precomposeWordOracleQuery valid encode width request).QueriesSatisfy
       (fun q => ∃ input, valid input = true ∧ encode input = q.2) := by
-  unfold forward
+  unfold precomposeWordOracleQuery
   split
   next hvalid =>
     exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
       (ProbOracleComp.QueriesSatisfy.query ⟨request.2, hvalid, rfl⟩)
   next => exact OracleComp.QueriesSatisfy.pure []
-
-private theorem eval_prfIdealGameOn_runWith (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)
-    (A : OracleDistinguisher) (n : ℕ) :
-    ProbComp.eval (prfIdealGameOn valid outLen A n) =
-      (ProbOracleComp.runWith
-        (fun req => cachedDistOracle (valid n) (BitString.uniformList (outLen n)) req.2)
-        (A n []) []).map Prod.fst := by
-  rw [prfIdealGameOn, ProbComp.eval_map]
-  change (ProbComp.eval (((A n []).runState
-    fun req => cachedRandomFunctionOracle (valid n) (outLen n) req.2).run [])).map Prod.fst = _
-  simp only [ProbOracleComp.eval_runState, cachedRandomFunctionOracle,
-    eval_cachedSamplerOracle, BitString.eval_sampleList]
-
-private theorem ideal_reduction (valid targetValid : ℕ → List Bool → Bool)
-    (encode : ℕ → List Bool → List Bool) (outLen : ℕ → ℕ)
-    (hi : ∀ n, Set.InjOn (encode n) {q | valid n q = true})
-    (ht : ∀ n query, valid n query = true → targetValid n (encode n query) = true)
-    (A : OracleDistinguisher) (n : ℕ) :
-    ProbComp.eval (prfIdealGameOn valid outLen A n) =
-      ProbComp.eval (prfIdealGameOn targetValid outLen (reduction valid encode outLen A) n) := by
-  simp only [eval_prfIdealGameOn_runWith, reduction]
-  exact runWith_injective_cachedDistOracle_take (encode n) (valid n) (targetValid n)
-    (BitString.uniformList (outLen n)) (outLen n)
-    (fun _ h => BitString.length_of_mem_support_uniformList h) (hi n) (ht n) (A n [])
-
-private theorem real_reduction (valid targetValid : ℕ → List Bool → Bool)
-    (encode : ℕ → List Bool → List Bool) (outLen : ℕ → ℕ) (F : List Bool → List Bool → List Bool)
-    (ht : ∀ n query, valid n query = true → targetValid n (encode n query) = true)
-    (hF : ∀ key query, targetValid key.length query = true →
-      (F key query).length = outLen key.length)
-    (A : OracleDistinguisher) (n : ℕ) :
-    ProbComp.eval (prfRealGameOn valid (fun key q => F key (encode key.length q)) A n) =
-      ProbComp.eval (prfRealGameOn targetValid F (reduction valid encode outLen A) n) := by
-  simp only [prfRealGameOn, reduction, ProbOracleComp.run_simulate, ProbComp.eval_bind,
-    BitString.eval_sampleList]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun key hkeyMem => ?_
-  have hkey := BitString.length_of_mem_support_uniformList hkeyMem
-  refine congrArg (fun oracle => ProbComp.eval ((A n []).run oracle)) (funext fun req => ?_)
-  by_cases hq : valid n req.2 = true
-  · have htarget := ht n req.2 hq
-    have htarget' : targetValid key.length (encode n req.2) = true := by
-      rwa [hkey]
-    have hwidth := (hF key _ htarget').trans (congrArg outLen hkey)
-    simp only [prfOracleOn, forward, hq, htarget, hkey, ite_true, ProbOracleComp.run_map,
-      ProbOracleComp.run_query, map_pure, List.take_of_length_le hwidth.le]
-  · simp only [prfOracleOn, forward, ite_eq_right hq, ProbOracleComp.run_pure]
-
 
 private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool} {outLen : ℕ → ℕ}
@@ -209,23 +65,11 @@ private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
     {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) :
     IsOraclePPT encBool (reduction valid encode outLen A) := by
-  let E := encProd encUnary encBits
-  let ERequest := encProd (encFinEnum Unit) encBits
-  have hhandler : IsOraclePPTOn (encProd E ERequest) encBits
-      (fun p => forward (valid p.1.1) (encode p.1.1) (outLen p.1.1) p.2) := by
-    realize_ppt [forward]
-  apply IsOraclePPTOn.isOraclePPT
-  simp only [reduction, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  exact IsOraclePPTOn.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
-    (prepare := id) (resources := fun (p : ℕ × List Bool) _ => outLen p.1)
-    hA.on .id' hhandler (by realize_ppt) (by
-      intro p request reply hreply
-      unfold forward at hreply
-      split_ifs at hreply
-      · obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-        exact List.length_take_le _ raw
-      · rw [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hreply
-        simp [hreply])
+  unfold reduction
+  simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
+  exact hA.interpret_wordGuard hvalid
+    (IsOraclePPTOn.query_take () hencode (houtLen.comp (ComputableInPolyTime.fst encUnary encBits)))
+    (fun _ _ => rfl)
 
 private theorem precompose {Admissible : OracleDistinguisher → Prop}
     {valid targetValid : ℕ → List Bool → Bool}
@@ -248,8 +92,17 @@ private theorem precompose {Admissible : OracleDistinguisher → Prop}
   secure := by
     intro A hA
     refine negligible_of_le (hsecure _ (hB A hA)) fun n => ?_
-    simp only [real_reduction valid targetValid encode outLen F ht hlen A n,
-      ideal_reduction valid targetValid encode outLen hi ht A n, le_refl]
+    have hideal : ProbComp.eval (prfIdealGameOn valid outLen A n) =
+        ProbComp.eval (prfIdealGameOn targetValid outLen (reduction valid encode outLen A) n) :=
+      eval_prfIdealGameOn_injective_precomposition (hi n) (ht n) A
+    have hreal : ProbComp.eval (prfRealGameOn valid (fun key word => F key (encode key.length word))
+        A n) = ProbComp.eval (prfRealGameOn targetValid F (reduction valid encode outLen A) n) :=
+      eval_prfRealGameOn_precomposition (ht n) (fun key word hk hword => by
+        have htarget : targetValid key.length (encode n word) = true := by
+          rw [hk]
+          exact ht n word hword
+        exact (hlen key _ htarget).le.trans_eq (congrArg outLen hk)) A
+    simp only [hreal, hideal, le_refl]
 
 /-- An efficient injection from a recognized word domain to the valid query domain of a PRF
 preserves pseudorandomness. The strict oracle-PPT simulation rejects invalid queries with empty

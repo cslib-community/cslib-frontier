@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Layout
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.DataStructure.StateTransition.TotalCost
-import CslibFrontier.Tactic.Fits
 
 /-!
 # Fixed `O(1)` Word-RAM lookup program for FKS perfect hashing
@@ -262,7 +262,7 @@ theorem mulShiftInline_exec {w₀ M w : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ �
     Exec w mulShiftInline d (d.set regTmp (multiplyShift w₀ M b x)) 5 := by
   have hb_lt : b.val < 2 ^ (w₀ - 1) := b.isLt
   have hx_lt : x.val < 2 ^ w₀ := x.isLt
-  wram_exec [mulShiftInline, h1, h2, hb, hx, hmask, hshift]
+  wram_exec * [mulShiftInline]
   ext i : 2
   · by_cases hi : i = regTmp
     · subst hi
@@ -306,13 +306,11 @@ private theorem lookupNonemptyCode_wp {w₀ w base : ℕ}
       T.wordAt keys (T.relSlot keys x) := by
     simpa only [add_assoc, Table.relSlot] using
       hstored (T.relOffset keys j + (T.secHash j x).val) hslot_lt
-  wram_exec [lookupNonemptyCode, hbase, hkey, h1, h2, hw0, hmask, haddr, hrel,
-    hmem_secBits, hmem_secSeed,
+  wram_exec * [lookupNonemptyCode,
     show base + 3 + 3 * j.val + 1 + 1 = base + 3 + 3 * j.val + 2 by omega]
   wram_call (fun d h1' h2' hb' hx' hm' hs' =>
     (mulShiftInline_exec (M := T.secBits j) hw₀ hw (T.secSeed j) x h1' h2' hb' hx' hm' hs').within)
-  wram_exec [hbase, hkey, h1, hrel,
-    show multiplyShift w₀ (T.secBits j) (T.secSeed j) x = (T.secHash j x).val from rfl, hslot_mem]
+  wram_exec * [show multiplyShift w₀ (T.secBits j) (T.secSeed j) x = (T.secHash j x).val from rfl]
   · have hmem_x : x.val ∈ keySet keys :=
       mem_keySet_iff.mpr (T.mem_of_wordAt_eq_succ (T.headerSize_le_relSlot keys x) hc)
     exact ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], by wram_simp [hmem_x]⟩
@@ -348,7 +346,7 @@ theorem lookupCode_execWithin {w₀ w base key : ℕ}
   have hmem1 : d.mem (base + 1) = T.topBits := hstored 1 (by omega)
   have hmem2 : d.mem (base + 2) = T.topSeed.val := hstored 2 (by omega)
   refine WP.exists_execWithin ?_
-  wram_exec [lookupCode, hbase, hkey, hmem0, hmem1, hmem2, Nat.shiftLeft_eq, one_mul]
+  wram_exec * [lookupCode, Nat.shiftLeft_eq, one_mul]
   · let x : Fin (2 ^ w₀) := ⟨key, hc⟩
     set j := T.topHash x
     have hj : j.val < 2 ^ T.topBits := j.isLt
@@ -359,7 +357,7 @@ theorem lookupCode_execWithin {w₀ w base key : ℕ}
       rw [hst, T.wordAt_bucket_relOffset]
     wram_call (fun d h1' h2' hb' hx' hm' hs' =>
       (mulShiftInline_exec (M := T.topBits) hw₀ hw T.topSeed x h1' h2' hb' hx' hm' hs').within)
-    wram_exec [hbase, hmem_rel, show multiplyShift w₀ T.topBits T.topSeed x = j.val from rfl]
+    wram_exec * [show multiplyShift w₀ T.topBits T.topSeed x = j.val from rfl]
     · have hcard0 : (T.bucket keys j).card = 0 := by
         by_contra hne
         rw [ite_eq_right hne] at hc
@@ -463,11 +461,9 @@ private theorem impl_span_exec {w₀ w base space : ℕ} (hfit_end : Fits w (bas
   have hpar1 : x.regs regW0 = space := hpar 1
   refine WP.exists_execWithin ?_
   change WP w allocSpanCode x _
-  wram_exec [allocSpanCode, hfr', hpar1]
+  wram_exec * [allocSpanCode]
   refine ⟨rfl, by wram_simp, by wram_simp, fun j => ?_⟩
-  fin_cases j
-  · simp [subroutineCode, regBase, regFrontier, regThree, hpar0]
-  · simp [subroutineCode, regBase, regFrontier, regW0, hpar1]
+  fin_cases j <;> simp [subroutineCode, regBase, regFrontier, regThree, regW0, hpar0, hpar1]
 
 private theorem impl_setup_exec {w₀ w base space : ℕ} (hspace : 6 ≤ space) {x₁ : Data rLookup}
     (hbdd₁ : x₁.Bounded w) (hb₁ : x₁.regs subroutineCode.baseReg = base)
@@ -479,11 +475,10 @@ private theorem impl_setup_exec {w₀ w base space : ℕ} (hspace : 6 ≤ space)
       Rep w₀ w base space ∅ y ∧ 0 ≤ 0 ∧
       Modifies (Block.mk base space).footprint x₁.mem y.mem := by
   have hb₁' : x₁.regs regBase = base := hb₁
-  have hfr₁' : x₁.regs regFrontier = base + space := hfr₁
   have hpar0 : x₁.regs regThree = w₀ := hpar₁ 0
   refine WP.exists_execWithin (WP.bounded hbdd₁ ?_)
   change WP w initSetupCode x₁ _
-  wram_exec [initSetupCode, hb₁', hpar0]
+  wram_exec * [initSetupCode]
   refine fun hbdd => ⟨le_rfl, hfr₁, ?_, le_rfl, ?_⟩
   · refine ⟨hbdd, Table.emptyTable w₀, [], (Table.emptyTable_valid w₀).secondaryInjective,
       by rw [Table.emptyTable_wordSize]; exact hspace, ?_, keySet_nil w₀⟩
@@ -492,11 +487,10 @@ private theorem impl_setup_exec {w₀ w base space : ℕ} (hspace : 6 ≤ space)
       Data.write_mem_of_ne (by omega) w₀]
     exact hzero (base + off) (by simp only [Block.mem_footprint, Block.Owns]; omega)
   · intro a ha
-    have hne : a ≠ base := by
-      intro h
-      subst h
-      exact ha (by simp only [Block.mem_footprint, Block.Owns]; omega)
-    exact Data.write_mem_of_ne hne w₀
+    refine Data.write_mem_of_ne (fun (h : a = base) => ha ?_) w₀
+    subst h
+    simp only [Block.mem_footprint, Block.Owns]
+    omega
 
 private theorem impl_step_exec {w₀ w base space : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
     (hfit_end : Fits w (base + space)) {s : Finset ℕ} {x : Data rLookup} (o : Query)

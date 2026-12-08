@@ -11,12 +11,9 @@ public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Tabl
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Parsing
 import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 import CslibFrontier.Computability.Complexity.CookLevin.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Hardness of bounded-alternation quantified SAT
@@ -46,11 +43,8 @@ private theorem even_verifier {α : Type} {enc : α ↪ List Bool} {A : Set α} 
   let p' := p + 1
   let trim (x : α × List Bool) :=
     trimUniformBlocks (List.replicate i p) (enc x.1).length (2 * p'.eval (enc x.1).length) x.2
-  have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encProd enc encBits) encUnary := (encoding_length enc).comp (fst _ _)
-  refine ⟨p', fun x => V (x.1, trim x), fun _ => by simp [p'],
-    hV.comp ((fst _ _).prod (computableInPolyTime_trimUniformBlocks _ hn
-      (unary_mul.comp ((const 2).prod ((unary_eval p').comp hn))) (snd _ _))), fun a => ?_⟩
+  have _ := @computableInPolyTime_trimUniformBlocks
+  refine ⟨p', fun x => V (x.1, trim x), fun _ => by simp [p'], by polytime [trim], fun a => ?_⟩
   rw [hAV a]
   simpa only [List.length_replicate, List.map_replicate, trim] using
     (alternation_trimUniformBlocks (q := true) (ps := List.replicate i p) (n := (enc a).length)
@@ -99,20 +93,11 @@ theorem exists_normalFormReduction {α : Type} {enc : α ↪ List Bool} {A : Set
   let time (a : α) := c * (2 * (enc a).length + 2 * width a + 2) ^ d
   let tab (a : α) := CookLevin.tableau tm (delimit (enc a)) (2 * width a) (time a)
   let f (a : α) := instanceOfTableau (tab a) (width a) (2 * p.eval (enc a).length) i r
-  have hn : ComputableInPolyTime (fun a : α => p.eval (enc a).length) enc encUnary :=
-    (unary_eval p).comp (encoding_length enc)
-  have hw : ComputableInPolyTime width enc encUnary := unary_mul.comp ((const i).prod hn)
-  have htab : ComputableInPolyTime tab enc
-      (encList (encList (encProd CookLevin.encVar encBool))) := by
-    have hc := CookLevin.computableInPolyTime_tableau tm
-    have hframe := bitsFrame enc
-    unfold tab time
-    fun_prop
-  have hf := instanceOfTableau_polyTime i r htab hw (unary_mul.comp ((const 2).prod hn))
+  have _ := @instanceOfTableau_polyTime
+  have _ := @polytime_orientMatrix
+  have _ := @polytime_tableauDNF
   refine ⟨fun a => orientMatrix r ⟨(f a).blocks, tableauDNF (tab a) (width a)⟩,
-    (polytime_orientMatrix r).comp
-      (encoding_mk_polyTime (encPrenexQBF_blocks_polyTime hf) (polytime_tableauDNF htab hw)),
-    ?_, ?_⟩
+    by polytime [f, tab, time, width], ?_, ?_⟩
   · intro a
     have hmul : i * (2 * p.eval (enc a).length) = 2 * width a := by dsimp only [width]; ring
     have well := instanceOfTableau_wellFormed (tab a) (width a) _ i hi hmul r

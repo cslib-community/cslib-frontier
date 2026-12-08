@@ -568,97 +568,61 @@ private theorem php_size_bound {n D : ℕ} (h₂ : 2 ^ D ≤ 2 * (n + 1)) :
   have hZ : 1 ≤ Z := by omega
   have hDlt : D < 2 ^ D := Nat.lt_two_pow_self
   have hQ : 2 ^ D ≤ Z := by omega
-  have h90 : 90 ^ D ≤ Z ^ 7 := by
-    have h128 : (90 : ℕ) ^ D ≤ (2 ^ D) ^ 7 := by
-      rw [← Nat.pow_mul, Nat.mul_comm D 7, Nat.pow_mul]
-      exact Nat.pow_le_pow_left (by decide) D
-    exact h128.trans (Nat.pow_le_pow_left hQ 7)
-  have hp1 : 2 ^ (D + 1) ≤ 2 * Z := by circuit_bound [Nat.pow_succ]
-  have hp2 : 2 ^ (2 * D + 4) ≤ 16 * Z ^ 2 := by circuit_bound [Nat.pow_add, Nat.two_mul, pow_two]
-  have hp3 : 2 ^ (3 * D + 5) ≤ 32 * Z ^ 3 := by
-    rw [show 3 * D + 5 = D * 3 + 5 by omega, Nat.pow_add, Nat.pow_mul]
-    circuit_bound
-  have hE : phpE n D ≤ 2 * Z ^ 8 := by
-    have : 2 * Z ^ 7 * (2 * n + 3) ≤ 2 * Z ^ 7 * Z := Nat.mul_le_mul_left _ (by omega)
-    have : 2 * Z ^ 7 * Z = 2 * (Z ^ 7 * Z) := by ring
-    have : Z ^ 8 = Z ^ 7 * Z := pow_succ Z 7
-    circuit_bound [phpE]
-  have htt : ttSize D (phpE n D) ≤ 192 * Z ^ 10 := by
-    have h1 : 2 * phpE n D + 8 ≤ 12 * Z ^ 8 := by have := Nat.one_le_pow 8 Z hZ; circuit_bound
-    have h2 : Z ^ 10 = Z ^ 2 * Z ^ 8 := Nat.pow_add Z 2 8
-    exact (Nat.mul_le_mul hp2 h1).trans_eq (by rw [h2]; ring)
+  have hZ1 (k : ℕ) : 1 ≤ Z ^ k := Nat.one_le_pow k Z hZ
+  have hlin (m : ℕ) {x c : ℕ} (hx : x ≤ c * Z) (hm : 1 ≤ m) : x ≤ c * Z ^ m :=
+    (by simpa using hx : x ≤ c * Z ^ 1).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_right hZ hm))
+  have hup (m : ℕ) {x c k : ℕ} (hx : x ≤ c * Z ^ k) (h : k ≤ m) : x ≤ c * Z ^ m :=
+    hx.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_right hZ h))
+  have hmul (c m : ℕ) {a b c₁ c₂ k₁ k₂ : ℕ} (ha : a ≤ c₁ * Z ^ k₁) (hb : b ≤ c₂ * Z ^ k₂)
+      (hc : c₁ * c₂ ≤ c) (hk : k₁ + k₂ ≤ m) : a * b ≤ c * Z ^ m :=
+    ((Nat.mul_le_mul ha hb).trans_eq (by rw [Nat.mul_mul_mul_comm, ← pow_add])).trans
+      (Nat.mul_le_mul hc (Nat.pow_le_pow_right hZ hk))
+  have hpow (k a c : ℕ) (h : 2 ^ a = c) : 2 ^ (k * D + a) ≤ c * Z ^ k := by
+    simpa [pow_add, pow_mul, mul_comm, h] using Nat.mul_le_mul_left c (Nat.pow_le_pow_left hQ k)
+  have hsub : 2 ^ (D + 1) - 1 ≤ 2 * Z ^ 1 := hlin 1 (by simp only [pow_succ]; omega) le_rfl
+  have hE : phpE n D ≤ 2 * Z ^ 8 :=
+    hmul 2 8 (Nat.mul_le_mul_left 2 (((Nat.pow_le_pow_left (by decide : 90 ≤ 2 ^ 7) D).trans_eq
+      (by rw [← pow_mul, mul_comm, pow_mul])).trans (Nat.pow_le_pow_left hQ 7)))
+      (hlin 1 (by omega : 2 * n + 3 ≤ 1 * Z) le_rfl) (by decide) le_rfl
+  have htt_le (c' m : ℕ) {E c k : ℕ} (hE : E ≤ c * Z ^ k) (hc : 16 * (2 * c + 8) ≤ c')
+      (hm : k + 2 = m) : ttSize D E ≤ c' * Z ^ m :=
+    hmul c' m (hpow 2 4 16 rfl) (by linarith [hZ1 k] : _ ≤ (2 * c + 8) * Z ^ k) hc (by omega)
   have hW : phpW n D ≤ 2 ^ 25 * Z ^ 10 := by
-    have := Nat.mul_le_mul_right (2 * Z ^ 8) (by omega : 3 * D + 5 ≤ 8 * Z)
-    have : 8 * Z * (2 * Z ^ 8) = 16 * (Z * Z ^ 8) := by ring
-    have : Z * Z ^ 8 = Z ^ 9 := (pow_succ' Z 8).symm
-    have : Z ^ 9 ≤ Z ^ 10 := Nat.pow_le_pow_right hZ (by decide)
-    have : Z ≤ Z ^ 10 := by simpa using Nat.pow_le_pow_right hZ (by decide : 1 ≤ 10)
-    have := Nat.one_le_pow 10 Z hZ
-    circuit_bound [phpW, countWidth]
-  have htm : ttSize D (90 * 2 ^ D) ≤ 3008 * Z ^ 3 := by
-    have h1 : 2 * (90 * 2 ^ D) + 8 ≤ 188 * Z := by circuit_bound
-    have : Z ^ 3 = Z ^ 2 * Z := pow_succ Z 2
-    exact (Nat.mul_le_mul hp2 h1).trans_eq (by rw [this]; ring)
+    unfold phpW countWidth
+    linarith [hmul 16 10 (hlin 1 (by omega : 3 * D + 5 ≤ 8 * Z) le_rfl) hE le_rfl (by decide),
+      hlin 10 (by omega : 3 * D + 5 ≤ 8 * Z) (by decide), htt_le 192 10 hE le_rfl rfl, hZ1 10]
   have hbac : bacLines D ≤ 2 ^ 37 * Z ^ 7 := by
-    have hinner : 2020 * (3 * D + 6) * (4 * (3008 * Z ^ 3) + 12) + 6702 ≤ 2 ^ 28 * Z ^ 4 := by
-      have h1 : Z * Z ^ 3 = Z ^ 4 := (pow_succ' Z 3).symm
-      have h2 : Z ≤ Z ^ 4 := by simpa using Nat.pow_le_pow_right hZ (by decide : 1 ≤ 4)
-      have h3 := Nat.one_le_pow 4 Z hZ
-      have h4 : 3 * D + 6 ≤ 9 * Z := by omega
-      nlinarith only [h1, h2, h3, h4]
-    have hmul : 32 * Z ^ 3 * (2020 * (3 * D + 6) * (4 * (3008 * Z ^ 3) + 12) + 6702) ≤
-        2 ^ 33 * Z ^ 7 :=
-      (Nat.mul_le_mul_left _ hinner).trans_eq (by
-        rw [show Z ^ 7 = Z ^ 3 * Z ^ 4 by rw [← Nat.pow_add]]; ring)
-    circuit_bound [bacLines]
-  have hsub : 2 ^ (D + 1) - 1 ≤ 2 * Z := (Nat.sub_le _ _).trans hp1
+    have htm := htt_le 3008 3 (hlin 1 (by omega : 90 * 2 ^ D ≤ 90 * Z) le_rfl) le_rfl rfl
+    have h3 : 2020 * (3 * D + 6) * (4 * ttSize D (90 * 2 ^ D) + 12) + 6702 ≤ 2 ^ 28 * Z ^ 4 := by
+      rw [mul_assoc]
+      linarith [hmul 108396 4 (hlin 1 (by omega : 3 * D + 6 ≤ 9 * Z) le_rfl)
+        (by linarith [htm, hZ1 3] : 4 * ttSize D (90 * 2 ^ D) + 12 ≤ 12044 * Z ^ 3) le_rfl le_rfl,
+        hZ1 4]
+    exact hmul (2 ^ 37) 7 (hpow 3 5 32 rfl) h3 (by decide) le_rfl
   have hst : stepLines n D ≤ 2 ^ 39 * Z ^ 8 := by
-    have := Nat.mul_le_mul_right (2 ^ 37 * Z ^ 7 + 1) (by omega : D + 1 ≤ Z)
-    have : Z * (2 ^ 37 * Z ^ 7 + 1) = 2 ^ 37 * (Z * Z ^ 7) + Z := by ring
-    have : Z * Z ^ 7 = Z ^ 8 := (pow_succ' Z 7).symm
-    have : Z ≤ Z ^ 8 := by simpa using Nat.pow_le_pow_right hZ (by decide : 1 ≤ 8)
-    have : Z ^ 7 ≤ Z ^ 8 := Nat.pow_le_pow_right hZ (by decide)
-    have := Nat.one_le_pow 8 Z hZ
-    circuit_bound [stepLines]
+    unfold stepLines
+    linarith [hmul (2 ^ 37 + 1) 8 (hlin 1 (by omega : D + 1 ≤ 1 * Z) le_rfl)
+        (by linarith [hZ1 7] : bacLines D + 1 ≤ (2 ^ 37 + 1) * Z ^ 7) le_rfl le_rfl,
+      hup 8 hbac (by decide), hlin 8 (by omega : 80 * n + 320 ≤ 80 * Z) (by decide), hZ1 8]
   have hph : phaseLines n D ≤ 2 ^ 41 * Z ^ 9 := by
-    have := Nat.mul_le_mul_right (2 ^ 39 * Z ^ 8) (by omega : n + 1 ≤ Z)
-    have : Z * (2 ^ 39 * Z ^ 8) = 2 ^ 39 * (Z * Z ^ 8) := by ring
-    have : Z * Z ^ 8 = Z ^ 9 := (pow_succ' Z 8).symm
-    have : Z ^ 7 ≤ Z ^ 9 := Nat.pow_le_pow_right hZ (by decide)
-    have := Nat.one_le_pow 9 Z hZ
-    circuit_bound [phaseLines]
+    unfold phaseLines
+    linarith [hmul (2 ^ 39) 9 (hlin 1 (by omega : n + 1 ≤ 1 * Z) le_rfl) hst le_rfl le_rfl,
+      hup 9 hbac (by decide), hZ1 9]
   have hin : initLines D ≤ 2 ^ 40 * Z ^ 8 := by
-    have : 2 * Z * (8 + 2 ^ 37 * Z ^ 7 + 2) = 2 ^ 38 * (Z * Z ^ 7) + 20 * Z := by ring
-    have : Z * Z ^ 7 = Z ^ 8 := (pow_succ' Z 7).symm
-    have : Z ^ 7 ≤ Z ^ 8 := Nat.pow_le_pow_right hZ (by decide)
-    have : Z ≤ Z ^ 8 := by simpa using Nat.pow_le_pow_right hZ (by decide : 1 ≤ 8)
-    have := Nat.one_le_pow 8 Z hZ
-    circuit_bound [initLines]
-  have hrow :
-      (2 ^ (D + 1) - 1) * ((140 * n ^ 2 + 160 * n + 22) + bacLines D + 2) ≤ 2 ^ 40 * Z ^ 8 := by
-    have harg : (140 * n ^ 2 + 160 * n + 22) + bacLines D + 2 ≤ (2 ^ 37 + 324) * Z ^ 7 := by
-      have : n ^ 2 ≤ Z ^ 2 := Nat.pow_le_pow_left (by omega) 2
-      have : Z ^ 2 ≤ Z ^ 7 := Nat.pow_le_pow_right hZ (by decide)
-      have : Z ≤ Z ^ 7 := by simpa using Nat.pow_le_pow_right hZ (by decide : 1 ≤ 7)
-      have := Nat.one_le_pow 7 Z hZ
-      circuit_bound
-    exact (Nat.mul_le_mul hsub harg).trans (by
-      rw [show 2 * Z * ((2 ^ 37 + 324) * Z ^ 7) = (2 ^ 38 + 648) * (Z * Z ^ 7) by ring,
-        show Z * Z ^ 7 = Z ^ 8 from (pow_succ' Z 7).symm]
-      omega)
+    unfold initLines
+    linarith [hmul (2 ^ 38 + 20) 8 hsub
+        (by linarith [hZ1 7] : 8 + bacLines D + 2 ≤ (2 ^ 37 + 10) * Z ^ 7) (by decide) le_rfl,
+      hup 8 hbac (by decide), hZ1 8]
   have hlines : phpLines n D ≤ 2 ^ 47 * Z ^ 10 := by
-    have := Nat.mul_le_mul_right (2 ^ 41 * Z ^ 9) (by omega : n ≤ Z)
-    have : Z * (2 ^ 41 * Z ^ 9) = 2 ^ 41 * (Z * Z ^ 9) := by ring
-    have : Z * Z ^ 9 = Z ^ 10 := (pow_succ' Z 9).symm
-    have : Z ^ 8 ≤ Z ^ 10 := Nat.pow_le_pow_right hZ (by decide)
-    have : Z ^ 7 ≤ Z ^ 10 := Nat.pow_le_pow_right hZ (by decide)
-    have := Nat.one_le_pow 10 Z hZ
-    circuit_bound [phpLines]
-  have hprod : phpLines n D * phpW n D ≤ 2 ^ 72 * Z ^ 20 :=
-    (Nat.mul_le_mul hlines hW).trans_eq (by rw [Nat.mul_mul_mul_comm, ← Nat.pow_add, ← Nat.pow_add])
-  have hZpow : Z ^ 20 = 2 ^ 20 * (n + 2) ^ 20 := by rw [Nat.mul_pow]
-  rw [hZpow, ← Nat.mul_assoc, ← Nat.pow_add] at hprod
-  exact hprod
+    unfold phpLines
+    have hsq : n ^ 2 ≤ 1 * Z ^ 2 := by simpa using Nat.pow_le_pow_left (by omega : n ≤ Z) 2
+    have harg : (140 * n ^ 2 + 160 * n + 22) + bacLines D + 2 ≤ (2 ^ 37 + 324) * Z ^ 7 := by
+      linarith [hup 7 hsq (by decide), hlin 7 (by omega : n ≤ 1 * Z) (by decide), hbac, hZ1 7]
+    linarith [hmul (2 ^ 38 + 648) 10 hsub harg (by decide) (by decide), hup 10 hin (by decide),
+      hmul (2 ^ 41) 10 (hlin 1 (by omega : n ≤ 1 * Z) le_rfl) hph le_rfl le_rfl,
+      hup 10 hbac (by decide), hZ1 10]
+  exact (hmul (2 ^ 72) 20 hlines hW (by decide) le_rfl).trans_eq
+    (by rw [Nat.mul_pow, ← mul_assoc, ← pow_add])
 
 /-! ### Main theorems: Buss's upper bound and exponential separation from resolution -/
 

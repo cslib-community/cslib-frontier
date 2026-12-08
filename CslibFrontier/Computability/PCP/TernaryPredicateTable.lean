@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryTernaryConstraint
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePiPrimitives
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.FinCases
 
@@ -75,13 +74,8 @@ theorem nodup_rejectingTernaryTuples (count : ℕ) (accepts : (Fin 3 → ℕ) �
     tupleOfProduct.injective).filter _
 
 private theorem polyTime_tupleOfProduct : ComputableInPolyTime tupleOfProduct
-    (encProd encUnary (encProd encUnary encUnary)) (encPi encUnary) := by
-  apply pi
-  intro i
-  fin_cases i
-  · exact fst encUnary (encProd encUnary encUnary)
-  · exact (snd encUnary (encProd encUnary encUnary)).fst'
-  · exact (snd encUnary (encProd encUnary encUnary)).snd'
+    (encProd encUnary (encProd encUnary encUnary)) (encPi encUnary) :=
+  pi fun i => by fin_cases i <;> polytime [tupleOfProduct]
 
 /-- Tabulation runs in polynomial time given the unary alphabet size and a polynomial-time
 predicate on triples of unary indices. -/
@@ -93,13 +87,8 @@ theorem computableInPolyTime_rejectingTernaryTuples {I : Type} {enc : I ↪ List
       (encProd enc (encPi encUnary)) encBool) :
     ComputableInPolyTime (fun a => rejectingTernaryTuples (count a) (accepts a)) enc
       (encList (encPi encUnary)) := by
-  have hrange := unary_range' hcount
-  have hgrid : ComputableInPolyTime (fun a =>
-      (List.range (count a)).product ((List.range (count a)).product (List.range (count a))))
-      enc (encList (encProd encUnary (encProd encUnary encUnary))) := by
-    fun_prop [List.product]
-  have hnot : ComputableInPolyTime Bool.not encBool encBool := .of_finite _
-  exact filterWithInput ((map polyTime_tupleOfProduct).comp hgrid) (hnot.comp haccepts)
+  have _ := polyTime_tupleOfProduct
+  polytime [rejectingTernaryTuples, List.product]
 
 /-- Compiling a tabulated predicate yields zero on accepted tuples and one on rejected tuples
 of decoded alphabet symbols. -/

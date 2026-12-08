@@ -13,9 +13,9 @@ public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
 import CslibFrontier.Computability.Complexity.Classes.EXP.PaddedP
 import CslibFrontier.Computability.Complexity.Classes.MIP.Arithmetization
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The succinct tableau of a problem in `EXP`
@@ -189,29 +189,19 @@ theorem nonempty_expTableau_of_mem_EXP {α : Type} {enc : α ↪ List Bool} {A :
       refine (hpad' a u ?_).1 ((hout a hy).1 hy')
       enc_len [n] at hy
   -- the polynomial-time computation of the data
-  have hlen : ComputableInPolyTime (fun a => (enc a).length) enc encUnary := encoding_length enc
-  have hdel : ComputableInPolyTime (fun a => (delimit (enc a)).length) enc encNat := by
-    simp only [length_delimit]
-    exact unary_to_binary.comp (by fun_prop)
-  have hn_pt : ComputableInPolyTime n enc encNat :=
-    binary_add' hdel (binary_two_pow.comp (hf.comp hlen))
-  have hT_pt : ComputableInPolyTime T enc encNat :=
-    binary_add' (binary_add' (binary_mul' (const C) (binary_pow' (binary_add' hn_pt (const 1))
-      (const d))) hn_pt) (const 1)
-  have hcol : ComputableInPolyTime (fun a => colBits (T a)) enc encUnary :=
-    binary_size.comp (binary_mul' (const 2) hT_pt)
-  have htime : ComputableInPolyTime (fun a => timeBits (T a)) enc encUnary :=
-    binary_size.comp hT_pt
-  have hp := unary_add' (unary_add' (const (slotBits k State)) hcol) htime
+  have hn_pt : ComputableInPolyTime n enc encNat := by
+    simp only [n, length_delimit]
+    polytime
+  have hT_pt : ComputableInPolyTime T enc encNat := by
+    unfold T CircuitValue.timeBound
+    fun_prop
   refine ⟨⟨k, State, tm, C, d, f, n, T, hf, fun _ => rfl, fun _ => rfl, hn_len, hn_T,
     ?_, ?_, ?_, hsat, hacc, fun a => ?_⟩⟩
-  · exact (MIP.computableInPolyTime_decoderCode tm).comp
-      ((by fun_prop : ComputableInPolyTime (fun a => delimit (enc a)) enc encBits).prod
-        (hn_pt.prod hT_pt))
-  · unfold Tableau.clauseBits
-    exact unary_add' (const 4) hp
-  · unfold Tableau.labelBits
-    exact unary_add' (const 2) hp
+  · exact (MIP.computableInPolyTime_decoderCode tm).comp (by polytime)
+  · unfold Tableau.clauseBits colBits timeBits
+    fun_prop
+  · unfold Tableau.labelBits colBits timeBits
+    fun_prop
   · exact Decoder.exists_decoder tm (delimit (enc a)) (hn_T a) (hn_len a)
 
 end Cslib.Complexity

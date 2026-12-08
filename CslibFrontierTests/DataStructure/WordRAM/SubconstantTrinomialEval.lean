@@ -55,7 +55,7 @@ slice at `[10, 16)` (`packedWords 16 4 16 = 6`), and scratch slice at `[18, 22)`
 
 /-- Initial state after populating `ClmulTabRep 10 2 16` via `initClmulTabGenProg`. -/
 @[expose] noncomputable def tabInitState : Memory.State :=
-  (Memory.spec 0).clientState ⟨baseMem, 26⟩ (initClmulTabGenProg ((⟨10, 2, 16⟩, 0), 2 ^ 4))
+  (Memory.spec 0).clientState ⟨baseMem, 26⟩ (initClmulTabGenProg (2, clmulLayout 10 2 16))
 
 /-- `baseMem` on `[0, 26)` satisfies `Memory.WellFormed 16`. -/
 theorem baseMem_wellFormed : Memory.WellFormed 16 ⟨baseMem, 26⟩ :=
@@ -70,10 +70,10 @@ theorem tabInitState_spec :
     Memory.WellFormed 16 tabInitState ∧
     (∀ a < 26, ¬(10 ≤ a ∧ a < 16) → tabInitState.mem a = baseMem a) := by
   have hpk : packedWords (2 ^ (2 * 2)) (2 * 2) 16 = 6 := by decide
-  obtain ⟨_, h⟩ := initClmulTabGenProg_framedTriple (w := 16) (clmulBase := 10) (b_tri := 2)
+  have h := initClmulTabGenProg_framedTriple (w := 16) (clmulBase := 10) (b_tri := 2)
     (s₀ := ⟨baseMem, 26⟩) baseMem_wellFormed
     (by change 10 + packedWords 16 4 16 ≤ 26; decide)
-  obtain ⟨_, _, hmod, _, hfr, hwf, hrep⟩ := framedTriple_iff.mp h
+  obtain ⟨_, _, hmod, hfr, hwf, hrep⟩ := framedTriple_iff.mp h
   rw [clientState_width] at hfr hwf hrep hmod
   refine ⟨hrep, hfr, hwf, fun a ha hnot => hmod.2 a ha ?_⟩
   simp only [Set.mem_Ico, hpk]

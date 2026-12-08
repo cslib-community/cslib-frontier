@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadCorrect
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -44,10 +45,8 @@ theorem read_inSpace (k c δ : ℕ) :
   have hstates (a : ℕ × ℕ) (j : ℕ) (hj : j ≤ a.2) :
       (encState ((step k c δ)^[j] (a.1, 0))).length ≤ (encState a).length := by
     have hs := length_encNat_mono (iterate_fst_le k c δ a.1 j)
-    have hn := length_encNat_mono
-      ((iterate_snd_le k c δ a.1 j).trans hj)
-    simp only [encState, length_encProd]
-    omega
+    have hn := length_encNat_mono ((iterate_snd_le k c δ a.1 j).trans hj)
+    enc_len [encState]
   have hrun := budget_iterate (snd encNat encNat) hinit (step_inSpace k c δ)
     hstates (.refl _)
   exact (snd' hrun).of_enc_eq fun _ => rfl

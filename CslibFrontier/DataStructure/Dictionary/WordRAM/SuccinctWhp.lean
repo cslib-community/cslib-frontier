@@ -1186,6 +1186,154 @@ private theorem exec_opCode {c U V w n_max base : ℕ}
 
 /-! ## Section 6: `HighProbStateTransitionImpl` Packaging and Headline Theorems -/
 
+private theorem impl_arguments_fit {c U V w n_max base : ℕ}
+    (hU : Fits w U) (hV : Fits w V) (hfit : Fits w (base + whpSpace c U V w n_max))
+    {s : Dictionary.State U} {o : Dynamic.Op U} (hval : (Dynamic.spec U V n_max).valid s o)
+    {i : Fin rWhp} (hi : (subroutineCode c U V w n_max).input i = true) :
+    Fits w (encode o i) := by
+  have := thirtyTwo_le_whpSpace c U V w n_max
+  rcases of_decide_eq_true hi with rfl | rfl | rfl <;> cases o with
+  | insert u v =>
+    have := hval.2
+    dsimp only [encode]
+    split_ifs <;> fits
+  | _ =>
+    dsimp only [encode]
+    split_ifs <;> fits
+
+private theorem impl_rep_supported {c U V w n_max base : ℕ} (hw : 0 < w)
+    {ops : List (Dynamic.Op U)} {θ : SeedWhp c U n_max} {s : Dictionary.State U}
+    {x x' : Data rWhp}
+    (hregs : ∀ i, (subroutineCode c U V w n_max).input i = false → x'.regs i = x.regs i)
+    (hmem : ∀ a ∈ (Block.mk base (whpSpace c U V w n_max)).footprint, x'.mem a = x.mem a)
+    (hx'_bdd : x'.Bounded w) (hrep : GhostRep c U V w n_max base ops θ s x) :
+    GhostRep c U V w n_max base ops θ s x' := by
+  rcases hrep with ⟨_, hbase, hfr, hrep_mem, hv_st, hs_eq, hvh⟩
+  have hbase' : x'.regs baseReg = base :=
+    (hregs baseReg (input_sReg_eq_false (by decide) (by decide) (by decide))).trans hbase
+  have hfr' : x'.regs frontierReg = base + whpSpace c U V w n_max :=
+    (hregs frontierReg (input_sReg_eq_false (by decide) (by decide) (by decide))).trans hfr
+  exact ⟨hx'_bdd, hbase', hfr', WhpMemRep.congr_footprint hw hmem hrep_mem, hv_st, hs_eq, hvh⟩
+
+private theorem impl_incCur_eval {c U V w n_max : ℕ} {x : Data rWhp}
+    (h1 : x.regs (subroutineCode c U V w n_max).oneReg = 1)
+    (hfit_inc : Fits w (x.regs (subroutineCode c U V w n_max).curReg + 1)) :
+    (subroutineCode c U V w n_max).incCur.eval w x =
+      some (x.set (subroutineCode c U V w n_max).curReg
+        (x.regs (subroutineCode c U V w n_max).curReg + 1)) := by
+  change x.regs oneReg = 1 at h1
+  change (Op.exactBin .add curReg curReg oneReg).eval w x = _
+  rw [Op.eval_exactBin, h1]
+  exact Data.put_of_fits hfit_inc
+
+private theorem impl_step_exec_failure_le {c U V n_max : ℕ} (hnU : n_max ≤ U)
+    {ops : List (Dynamic.Op U)} {o : Dynamic.Op U}
+    (hvh_snoc : (Dynamic.spec U V n_max).ValidHistory (Dictionary.empty U) (ops ++ [o]))
+    {ν : PMF (SeedWhp c U n_max × Data rWhp)}
+    (hseed : ∀ θ, (ν.map Prod.fst) θ ≤ 1 * seedLawWhp c U n_max θ)
+    (detStep : SeedWhp c U n_max × Data rWhp → Data rWhp × ℕ)
+    (hfast : ∀ p ∈ ν.support, IsFastStepHit c U n_max ops o p.1 →
+      (detStep p).2 ≤ worstCaseTimeWhp c) :
+    (ν.bind fun p => PMF.pure ((p.1, (detStep p).1), (detStep p).2)).toOuterMeasure
+        {q | worstCaseTimeWhp c < q.2} ≤ (max n_max 1 : ℝ≥0∞)⁻¹ ^ c := by
+  classical
+  have hbind_le :
+      (ν.bind fun p => PMF.pure ((p.1, (detStep p).1), (detStep p).2)).toOuterMeasure
+          {q | worstCaseTimeWhp c < q.2} ≤
+        (ν.map Prod.fst).toOuterMeasure {θ | ¬ IsFastStepHit c U n_max ops o θ} := by
+    rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_map_apply,
+      Cslib.Probability.PMF.toOuterMeasure_eq_tsum_mul_indicator]
+    refine Cslib.Probability.PMF.tsum_mul_mono_support ν fun p hp => ?_
+    rw [PMF.toOuterMeasure_pure_apply]
+    by_cases hlt : worstCaseTimeWhp c < (detStep p).2
+    · have hnot_hit : ¬ IsFastStepHit c U n_max ops o p.1 := fun hhit => by
+        have := hfast p hp hhit
+        omega
+      simp [hlt, hnot_hit]
+    · simp [hlt]
+  have hseed_le :
+      (ν.map Prod.fst).toOuterMeasure {θ | ¬ IsFastStepHit c U n_max ops o θ} ≤
+        (seedLawWhp c U n_max).toOuterMeasure {θ | ¬ IsFastStepHit c U n_max ops o θ} := by
+    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
+    refine tsum_le_tsum fun θ => ?_
+    have hs := hseed θ
+    rw [one_mul] at hs
+    exact Set.indicator_le_indicator' fun _ => hs
+  exact (hbind_le.trans hseed_le).trans (toOuterMeasure_not_isFastStepHit_le hnU hvh_snoc)
+
+private theorem impl_step_exec {c U V w n_max base : ℕ}
+    (hc : 0 < c) (hw : 0 < w) (hnU : n_max ≤ U) (hU : Fits w U) (hV : Fits w V)
+    (hfit : Fits w (base + whpSpace c U V w n_max))
+    {s : Dictionary.State U} {ops : List (Dynamic.Op U)} {o : Dynamic.Op U}
+    {ν : PMF (SeedWhp c U n_max × Data rWhp)}
+    (hval_op : (Dynamic.spec U V n_max).valid s o)
+    (hseed : ∀ θ, (ν.map Prod.fst) θ ≤ 1 * seedLawWhp c U n_max θ)
+    (hsupp : ∀ p ∈ ν.support,
+      GhostRep c U V w n_max base ops p.1 s p.2 ∧ argMatch o p.2.regs) :
+    ∃ (m_step : SeedWhp c U n_max × Data rWhp → ProbComp (Data rWhp × ℕ))
+      (μ_step : SeedWhp c U n_max × Data rWhp → PMF ((SeedWhp c U n_max × Data rWhp) × ℕ)),
+      (∀ p ∈ ν.support,
+        ExecRand w (subroutineCode c U V w n_max).code p.2 (m_step p) ∧
+        (μ_step p).map (fun q => (stepData q, q.2)) = (m_step p).eval ∧
+        ∀ q ∈ (μ_step p).support,
+          decode o (stepData q).regs = some ((Dynamic.spec U V n_max).stepFn s o).2 ∧
+          GhostRep c U V w n_max base (ops ++ [o]) (stepSeed q)
+            ((Dynamic.spec U V n_max).stepFn s o).1 (stepData q) ∧
+          Modifies (Block.mk base (whpSpace c U V w n_max)).footprint
+            p.2.mem (stepData q).mem) ∧
+      (∀ θ', (((ν.bind μ_step).map Prod.fst).map Prod.fst) θ' ≤ 1 * seedLawWhp c U n_max θ') ∧
+      (ν.bind μ_step).toOuterMeasure {q | worstCaseTimeWhp c < q.2} ≤
+        (max n_max 1 : ℝ≥0∞)⁻¹ ^ c := by
+  classical
+  obtain ⟨p₀, hp₀⟩ := ν.support_nonempty
+  have hs_eq₀ := (hsupp p₀ hp₀).1.2.2.2.2.2.1
+  have hvh₀ := (hsupp p₀ hp₀).1.2.2.2.2.2.2
+  have hvh_snoc : (Dynamic.spec U V n_max).ValidHistory (Dictionary.empty U) (ops ++ [o]) :=
+    ((Dynamic.spec U V n_max).validHistory_append _ ops [o]).mpr
+      ⟨hvh₀, hs_eq₀ ▸ hval_op, trivial⟩
+  let detStep (p : SeedWhp c U n_max × Data rWhp) : Data rWhp × ℕ :=
+    if hp : p ∈ ν.support then
+      Classical.choose (exec_opCode hc hw hnU hU hV hfit (hsupp p hp).1 hval_op (hsupp p hp).2)
+    else (p.2, 0)
+  let m_step (p : SeedWhp c U n_max × Data rWhp) : ProbComp (Data rWhp × ℕ) :=
+    pure (detStep p)
+  let μ_step (p : SeedWhp c U n_max × Data rWhp) :
+      PMF ((SeedWhp c U n_max × Data rWhp) × ℕ) :=
+    PMF.pure ((p.1, (detStep p).1), (detStep p).2)
+  refine ⟨m_step, μ_step, ?_, ?_, ?_⟩
+  · intro p hp
+    have hspec := Classical.choose_spec
+      (exec_opCode hc hw hnU hU hV hfit (hsupp p hp).1 hval_op (hsupp p hp).2)
+    have hd_eq : detStep p = Classical.choose
+        (exec_opCode hc hw hnU hU hV hfit (hsupp p hp).1 hval_op (hsupp p hp).2) :=
+      dite_eq_left hp
+    refine ⟨?_, ?_, ?_⟩
+    · dsimp only [m_step]
+      rw [hd_eq]
+      exact hspec.1.execRand
+    · dsimp only [μ_step, m_step]
+      rw [ProbComp.eval_pure, PMF.pure_map]
+    · intro q hq
+      dsimp only [μ_step] at hq
+      rw [PMF.support_pure, Set.mem_singleton_iff] at hq
+      subst hq
+      dsimp only [stepData, stepSeed]
+      rw [hd_eq]
+      exact ⟨hspec.2.1, hspec.2.2.1, hspec.2.2.2.1⟩
+  · intro θ'
+    have hmap_eq : (((ν.bind μ_step).map Prod.fst).map Prod.fst) = ν.map Prod.fst := by
+      rw [PMF.map_comp, PMF.map_bind]
+      dsimp only [μ_step]
+      simp only [PMF.pure_map]
+      rfl
+    rw [hmap_eq]
+    exact hseed θ'
+  · refine impl_step_exec_failure_le hnU hvh_snoc hseed detStep fun p hp hhit => ?_
+    have hspec := Classical.choose_spec
+      (exec_opCode hc hw hnU hU hV hfit (hsupp p hp).1 hval_op (hsupp p hp).2)
+    rw [show detStep p = _ from dite_eq_left hp]
+    exact hspec.2.2.2.2 hhit
+
 /-- Reusable `HighProbStateTransitionImpl` certificate over `Basis.exact` for the fixed-capacity
 succinct dynamic dictionary (`Dynamic.spec U V n_max`). -/
 @[expose] noncomputable def impl {c U V w n_max base : ℕ}
@@ -1212,119 +1360,23 @@ succinct dynamic dictionary (`Dynamic.spec U V n_max`). -/
     (argMatch := argMatch)
     (decode := decode)
     (bounded := by exact fun h => h.1)
-    (arguments_fit := by
-      intro s o hval i hi
-      have := thirtyTwo_le_whpSpace c U V w n_max
-      rcases of_decide_eq_true hi with rfl | rfl | rfl <;> cases o with
-      | insert u v =>
-        have := hval.2
-        dsimp only [encode]
-        split_ifs <;> fits
-      | _ =>
-        dsimp only [encode]
-        split_ifs <;> fits)
-    (encode_matches := by
-      intro o regs
+    (arguments_fit := by exact fun _ hval _ hi => impl_arguments_fit hU hV hfit hval hi)
+    (encode_matches := fun o _ => by
       cases o <;>
         simp only [argMatch, encode, encodeOpWhp, input_tagReg, input_argUReg, input_argVReg,
           sReg_inj, Fin.reduceEq, ↓reduceIte])
     (rep_supported := by
-      intro ops θ s x x' hregs hmem hx'_bdd ⟨_, hbase, hfr, hrep_mem, hv_st, hs_eq, hvh⟩
-      have hbase' : x'.regs baseReg = base :=
-        (hregs baseReg (input_sReg_eq_false (by decide) (by decide) (by decide))).trans hbase
-      have hfr' : x'.regs frontierReg = base + whpSpace c U V w n_max :=
-        (hregs frontierReg (input_sReg_eq_false (by decide) (by decide) (by decide))).trans hfr
-      exact ⟨hx'_bdd, hbase', hfr', WhpMemRep.congr_footprint hw hmem hrep_mem,
-        hv_st, hs_eq, hvh⟩)
+      exact fun hregs hmem hx'_bdd hrep => impl_rep_supported hw hregs hmem hx'_bdd hrep)
     (clear_nodup := by
       change (List.map sReg [18, 19, 20, 16, 17]).Nodup
       exact (List.nodup_map_iff sReg_injective).mpr (by decide))
     (params_not_clear := fun j => Fin.elim0 j)
-    (incCur_eval := by
-      intro x h1 hfit_inc
-      change x.regs oneReg = 1 at h1
-      change (Op.exactBin .add curReg curReg oneReg).eval w x = _
-      rw [Op.eval_exactBin, h1]
-      exact Data.put_of_fits hfit_inc)
+    (incCur_eval := by exact fun h1 hfit_inc => impl_incCur_eval h1 hfit_inc)
     (span_exec := by exact fun _ hfr _ => span_exec_whp hfit hfr)
     (setup_exec := by
       exact fun hx₁ hbase hfr _ hz => setup_exec_whp hc hw hnU hU hV hfit hx₁ hbase hfr hz)
     (step_exec := by
-      classical
-      intro s ops o ν hval_op hseed hsupp
-      obtain ⟨p₀, hp₀⟩ := ν.support_nonempty
-      have hs_eq₀ := (hsupp p₀ hp₀).1.2.2.2.2.2.1
-      have hvh₀ := (hsupp p₀ hp₀).1.2.2.2.2.2.2
-      have hvh_snoc : (Dynamic.spec U V n_max).ValidHistory (Dictionary.empty U) (ops ++ [o]) :=
-        ((Dynamic.spec U V n_max).validHistory_append _ ops [o]).mpr
-          ⟨hvh₀, hs_eq₀ ▸ hval_op, trivial⟩
-      let detStep (p : SeedWhp c U n_max × Data rWhp) : Data rWhp × ℕ :=
-        if hp : p ∈ ν.support then
-          Classical.choose (exec_opCode hc hw hnU hU hV hfit (hsupp p hp).1 hval_op (hsupp p hp).2)
-        else (p.2, 0)
-      let m_step (p : SeedWhp c U n_max × Data rWhp) : ProbComp (Data rWhp × ℕ) :=
-        pure (detStep p)
-      let μ_step (p : SeedWhp c U n_max × Data rWhp) :
-          PMF ((SeedWhp c U n_max × Data rWhp) × ℕ) :=
-        PMF.pure ((p.1, (detStep p).1), (detStep p).2)
-      refine ⟨m_step, μ_step, ?_, ?_, ?_⟩
-      · intro p hp
-        have hspec := Classical.choose_spec
-          (exec_opCode hc hw hnU hU hV hfit (hsupp p hp).1 hval_op (hsupp p hp).2)
-        have hd_eq : detStep p = Classical.choose
-            (exec_opCode hc hw hnU hU hV hfit (hsupp p hp).1 hval_op (hsupp p hp).2) :=
-          dite_eq_left hp
-        refine ⟨?_, ?_, ?_⟩
-        · dsimp only [m_step]
-          rw [hd_eq]
-          exact hspec.1.execRand
-        · dsimp only [μ_step, m_step]
-          rw [ProbComp.eval_pure, PMF.pure_map]
-        · intro q hq
-          dsimp only [μ_step] at hq
-          rw [PMF.support_pure, Set.mem_singleton_iff] at hq
-          subst hq
-          dsimp only [stepData, stepSeed]
-          rw [hd_eq]
-          exact ⟨hspec.2.1, hspec.2.2.1, hspec.2.2.2.1⟩
-      · intro θ'
-        have hmap_eq : (((ν.bind μ_step).map Prod.fst).map Prod.fst) = ν.map Prod.fst := by
-          rw [PMF.map_comp, PMF.map_bind]
-          dsimp only [μ_step]
-          simp only [PMF.pure_map]
-          rfl
-        rw [hmap_eq]
-        exact hseed θ'
-      · have hbind_le :
-            (ν.bind μ_step).toOuterMeasure {q | worstCaseTimeWhp c < q.2} ≤
-              (ν.map Prod.fst).toOuterMeasure {θ | ¬ IsFastStepHit c U n_max ops o θ} := by
-          rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_map_apply,
-            Cslib.Probability.PMF.toOuterMeasure_eq_tsum_mul_indicator]
-          refine Cslib.Probability.PMF.tsum_mul_mono_support ν fun p hp => ?_
-          dsimp only [μ_step]
-          rw [PMF.toOuterMeasure_pure_apply]
-          have hspec := Classical.choose_spec
-            (exec_opCode hc hw hnU hU hV hfit (hsupp p hp).1 hval_op (hsupp p hp).2)
-          have hd_eq : detStep p = Classical.choose
-              (exec_opCode hc hw hnU hU hV hfit (hsupp p hp).1 hval_op (hsupp p hp).2) :=
-            dite_eq_left hp
-          by_cases hlt : worstCaseTimeWhp c < (detStep p).2
-          · have hnot_hit : ¬ IsFastStepHit c U n_max ops o p.1 := by
-              intro hhit
-              have hle := hspec.2.2.2.2 hhit
-              rw [← hd_eq] at hle
-              omega
-            simp [hlt, hnot_hit]
-          · simp [hlt]
-        have hseed_le :
-            (ν.map Prod.fst).toOuterMeasure {θ | ¬ IsFastStepHit c U n_max ops o θ} ≤
-              (seedLawWhp c U n_max).toOuterMeasure {θ | ¬ IsFastStepHit c U n_max ops o θ} := by
-          rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-          refine tsum_le_tsum fun θ => ?_
-          have hs := hseed θ
-          rw [one_mul] at hs
-          exact Set.indicator_le_indicator' fun _ => hs
-        exact (hbind_le.trans hseed_le).trans (toOuterMeasure_not_isFastStepHit_le hnU hvh_snoc))
+      exact fun _ _ _ hval hseed hsupp => impl_step_exec hc hw hnU hU hV hfit hval hseed hsupp)
 
 /-- Reusable `HighProbStateTransitionImpl` certificate over `Basis.standard` for the fixed-capacity
 succinct dynamic dictionary (`Dynamic.spec U V n_max`). -/

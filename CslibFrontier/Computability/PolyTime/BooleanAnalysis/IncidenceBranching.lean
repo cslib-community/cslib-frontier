@@ -11,14 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.GenericRAM.Native.HeavyBranchFold
 public import CslibFrontier.Computability.PolyTime.FineGrained.ParameterCheck
 import CslibFrontier.Computability.GenericRAM.Native.Combinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.SqrtLog
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # High-incidence branching for Lemma D.2
@@ -362,16 +361,13 @@ open ComputableInPolyTime
 
 local notation "CPT" => ComputableInPolyTime
 
+@[local fun_prop]
 private theorem computableInPolyTime_incidences :
     CPT (fun p : ℕ × List (List (List ℕ)) =>
         max 1 (p.2.map fun eq => (equationVars eq).length).sum)
       (encProd encUnary encSparseSystem) encNat := by
-  have hlen : CPT (fun eq => (equationVars eq).length) encSparseEquation encNat :=
-    unary_to_binary.comp ((length_list encNat).comp computableInPolyTime_equationVars)
-  refine (((binary_le' (const 1) id').ite' id' (const 1)).of_enc_eq fun x => congrArg encNat
-    (by split_ifs with hx <;> simp only [decide_eq_true_eq] at hx <;> omega)).comp ?_
-  exact (show CPT List.sum (encList encNat) encNat by fun_prop).comp
-    (hlen.map.comp (snd encUnary encSparseSystem))
+  have := @binary_max'
+  polytime
 
 public section
 
@@ -379,9 +375,8 @@ public section
 @[fun_prop]
 theorem computableInPolyTime_threshold :
     CPT (fun p : ℕ × List (List (List ℕ)) => threshold p.1 p.2)
-      (encProd encUnary encSparseSystem) encNat :=
-  ParameterCheck.computableInPolyTime_heavyIncidenceCutoff_apply computableInPolyTime_incidences
-    (unary_to_binary.comp (fst encUnary encSparseSystem))
+      (encProd encUnary encSparseSystem) encNat := by
+  polytime [threshold]
 
 /-- The branching variables are polynomial-time. -/
 @[fun_prop]

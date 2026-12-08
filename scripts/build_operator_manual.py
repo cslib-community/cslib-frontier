@@ -14,6 +14,7 @@ from pathlib import Path
 from check_operator_manual import check
 
 ROOT = Path(__file__).resolve().parents[1]
+BUILD_TIMEOUT_SECONDS = 600.0
 
 
 def main() -> int:
@@ -40,7 +41,14 @@ def main() -> int:
         command.extend(["--output-dir", str(args.output_dir.resolve())])
         if args.tex_only:
             command.append("--tex-only")
-    return subprocess.run(command, cwd=ROOT).returncode
+    try:
+        return subprocess.run(command, cwd=ROOT, timeout=BUILD_TIMEOUT_SECONDS).returncode
+    except subprocess.TimeoutExpired:
+        print(
+            f"Operator manual build timed out after {BUILD_TIMEOUT_SECONDS:g}s.",
+            file=sys.stderr,
+        )
+        return 124
 
 
 if __name__ == "__main__":

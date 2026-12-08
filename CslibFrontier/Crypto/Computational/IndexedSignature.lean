@@ -11,11 +11,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 
@@ -191,7 +188,6 @@ theorem isPPTOn_run_indexedSigningOracle (S : IndexedSignatureScheme) {adversary
           []) := by
   obtain ⟨c, d, hlen⟩ := S.sign_ppt.length_le
   have hcap := S.capacity_polyTime
-  have hdecode := requestDecoder.computableInPolyTime
   have hhandler : IsPPTOn
       (encProd (encProd encUnary (encProd encBits encBits))
         (encProd (encProd (encFinEnum Unit) encBits) (encList (encProd encUnary encBits))))
@@ -199,16 +195,7 @@ theorem isPPTOn_run_indexedSigningOracle (S : IndexedSignatureScheme) {adversary
       (fun pair : (ℕ × (List Bool × List Bool)) ×
           ((Unit × List Bool) × List (ℕ × List Bool)) =>
         S.indexedSigningOracle pair.1.1 pair.1.2.2 pair.2.1 pair.2.2) := by
-    unfold indexedSigningOracle
-    apply IsPPTOn.ite
-    · polytime
-    · refine (S.sign_ppt.preprocess (prepare := fun pair :
-          (ℕ × (List Bool × List Bool)) × ((Unit × List Bool) × List (ℕ × List Bool)) =>
-          (pair.1.2.2, (requestDecoder.decode pair.2.1.2).1,
-            (requestDecoder.decode pair.2.1.2).2)) ?_).bind_with ?_
-      · polytime
-      · exact ComputableInPolyTime.isPPTOn (by polytime)
-    · ppt
+    realize_ppt [indexedSigningOracle]
   apply hadversary.run_interpret_preprocess
     (prepare := fun caller : ℕ × (List Bool × List Bool) => (caller.1, caller.2.1))
     (initial := fun _ => ([] : List (ℕ × List Bool)))
@@ -243,18 +230,8 @@ for every oracle-PPT forger. -/
 theorem isPPTOn_indexedEufCmaGame (S : IndexedSignatureScheme) {adversary : IndexedForger}
     (hadversary : IsOraclePPT encIndexedSignedMessage adversary) :
     IsPPTOn encUnary encBool (S.indexedEufCmaGame adversary) := by
-  have hverify := S.verify_polyTime
-  have hpost : ComputableInPolyTime
-      (fun pair : (ℕ × (List Bool × List Bool)) ×
-          ((ℕ × List Bool × List Bool) × List (ℕ × List Bool)) =>
-        decide (pair.2.1.1 < S.capacity pair.1.1) &&
-          !pair.2.2.contains (pair.2.1.1, pair.2.1.2.1) &&
-          S.verify pair.1.2.1 pair.2.1.1 pair.2.1.2.1 pair.2.1.2.2)
-      (encProd (encProd encUnary (encProd encBits encBits))
-        (encProd (encProd encUnary (encProd encBits encBits))
-          (encList (encProd encUnary encBits)))) encBool := by polytime
-  exact S.keyGen_ppt.bind_with ((S.isPPTOn_run_indexedSigningOracle hadversary).bind_with
-    hpost.isPPTOn)
+  have _ := S.isPPTOn_run_indexedSigningOracle hadversary
+  realize_ppt [indexedEufCmaGame]
 
 /-- Existential unforgeability of an indexed scheme under adaptive chosen-message attack
 ([BonehShoup2023], Definition 14.6, with the differences listed in the module docstring) against

@@ -11,13 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 public import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 public import Mathlib.Algebra.MvPolynomial.Degrees
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePiPrimitives
 import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.MvPolynomial.Equiv
 
 /-!
@@ -86,12 +84,8 @@ private theorem polyTime_indicatorTerms {I : Type} {enc : I ↪ List Bool}
     (hsymbol : ComputableInPolyTime symbol enc encUnary) :
     ComputableInPolyTime (fun x => indicatorTerms (tail x) (alphabet x) (slot x) (symbol x))
       enc (encList PolynomialTerm.enc) := by
-  have hvalues := mapWith (encB := encBits)
-    (ite' (unary_beq (fst encUnary encUnary) (snd encUnary encUnary))
-      (const ([true] : List Bool)) (const ([] : List Bool)))
-    hsymbol (unary_range' halphabet.length_list')
-  exact computableInPolyTime_ofCoefficients hslot
-    (computableInPolyTime_interpolateWords htail halphabet hvalues)
+  have := @computableInPolyTime_ofCoefficients
+  polytime [indicatorTerms]
 
 /-- Compile an indicator of one ternary tuple. The three slots are binary indices, and each
 symbol is a unary index into the explicit alphabet. -/
@@ -225,19 +219,7 @@ theorem computableInPolyTime_ternaryPredicateTerms {I : Type} {enc : I ↪ List 
     ComputableInPolyTime
       (fun x => ternaryPredicateTerms (tail x) (alphabet x) (slots x) (rejecting x))
       enc (encList PolynomialTerm.enc) := by
-  let tuple := encPi (Index := Fin 3) encUnary
-  let params := encProd encTable
-    (encProd encBits (encProd (encList encBits) (encPi (Index := Fin 3) encNat)))
-  let hin := fst params tuple
-  have htable := computableInPolyTime_powerMulTable.comp (bitsAppend htail (const [true]))
-  have hfixed := htable.prod (htail.prod (halphabet.prod hslots))
-  refine flatMapWith (encP := params) (encA := tuple)
-    (f := fun p => ternaryIndicatorTerms p.1.1 p.1.2.1 p.1.2.2.1 p.1.2.2.2 p.2)
-    (par := fun x => (powerMulTable (tail x ++ [true]), tail x, alphabet x, slots x))
-    (list := rejecting) ?_ hfixed hrejecting
-  exact computableInPolyTime_ternaryIndicatorTerms (enc := encProd params tuple)
-    (table := fun p => p.1.1) (tail := fun p => p.1.2.1) (alphabet := fun p => p.1.2.2.1)
-    (slots := fun p => p.1.2.2.2) (symbols := Prod.snd)
-    hin.fst' hin.snd'.fst' hin.snd'.snd'.fst' hin.snd'.snd'.snd' (snd params tuple)
+  have := @computableInPolyTime_ternaryIndicatorTerms
+  polytime [ternaryPredicateTerms]
 
 end Cslib.PCP

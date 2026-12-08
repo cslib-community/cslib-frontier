@@ -10,20 +10,14 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.CBCMode
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream.Reduction
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.Flatten
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
@@ -309,7 +303,7 @@ private theorem computableInPolyTime_cbcWordBody_param
         let c := (encFamily p.1.1.1 p.1.1.2.2 (List.zipWith xor p.1.2.1 p.2)).take p.1.1.2.1
         (c, p.1.2.2 ++ c))
       EFold EState := by
-    polytime
+    realize_ppt
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encBits) (encL := encList encBits) (encP := EPar) (encB := EState)
     (par := fun a => (par a, width a, k a))
@@ -318,7 +312,7 @@ private theorem computableInPolyTime_cbcWordBody_param
     (step := fun pwk (prev, acc) block =>
       let c := (encFamily pwk.1 pwk.2.2 (List.zipWith xor prev block)).take pwk.2.1
       (c, acc ++ c))
-    (hpar.prod (hwidth.prod hk)) hblocks (hiv.prod (ComputableInPolyTime.const [])) hstep
+    (by realize_ppt) hblocks (by realize_ppt) hstep
     (growth := fun a => 3 * width a) ((PolyBounded.const 3).mul hwidth.polyBounded)
     (fun a (prev, acc) block _ => by
       have htake := List.length_take_le (width a)
@@ -349,7 +343,7 @@ private theorem computableInPolyTime_cbcWordDecBody_param
         (p.2, p.1.2.2 ++
           List.zipWith xor p.1.2.1 ((decFamily p.1.1.1 p.1.1.2.2 p.2).take p.1.1.2.1)))
       EFold EState := by
-    polytime
+    realize_ppt
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encBits) (encL := encList encBits) (encP := EPar) (encB := EState)
     (par := fun a => (par a, width a, k a))
@@ -357,7 +351,7 @@ private theorem computableInPolyTime_cbcWordDecBody_param
     (init := fun a => (iv a, ([] : List Bool)))
     (step := fun pwk (prev, acc) block =>
       (block, acc ++ List.zipWith xor prev ((decFamily pwk.1 pwk.2.2 block).take pwk.2.1)))
-    (hpar.prod (hwidth.prod hk)) hblocks (hiv.prod (ComputableInPolyTime.const [])) hstep
+    (by realize_ppt) hblocks (by realize_ppt) hstep
     (growth := fun a => 3 * width a) ((PolyBounded.const 3).mul hwidth.polyBounded)
     (fun a (prev, acc) block hmem => by
       have hblk : block.length = width a := BitString.length_of_mem_listRows hmem
@@ -373,41 +367,25 @@ private theorem computableInPolyTime_cbcWordDecBody_param
 theorem BlockCipher.isPPTOn_cbcEncrypt (E : BlockCipher) :
     IsPPTOn (encKeyedInput encBits) encBits
       (fun ((n, k, msg) : ℕ × List Bool × List Bool) => E.cbcEncrypt n k msg) := by
-  let EIn := encProd (encKeyedInput encBits) encBits
-  have hn : ComputableInPolyTime (fun p : (ℕ × List Bool × List Bool) × List Bool => p.1.1)
-      EIn encUnary := by dsimp only [EIn]; fun_prop
-  have hbody := computableInPolyTime_cbcWordBody_param E.encrypt_polyTime
-    (k := fun p => p.1.2.1) (iv := fun p => p.2) (msg := fun p => p.1.2.2) hn
-    (E.blockLen_polyTime.comp hn)
-    (by dsimp only [EIn, encKeyedInput]; fun_prop) (by dsimp only [EIn]; fun_prop)
-    (by dsimp only [EIn, encKeyedInput]; fun_prop)
-  exact (ComputableInPolyTime.sampleList
-    (E.blockLen_polyTime.comp
-      (ComputableInPolyTime.fst encUnary (encProd encBits encBits)))).bind_with
-    (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.snd _ _) hbody).isPPTOn
+  have _ := computableInPolyTime_cbcWordBody_param E.encrypt_polyTime
+    (input := encProd (encKeyedInput encBits) encBits)
+    (par := fun p => p.1.1) (width := fun p => E.blockLen p.1.1)
+    (k := fun p => p.1.2.1) (iv := fun p => p.2) (msg := fun p => p.1.2.2)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [BlockCipher.cbcEncrypt, ivModeEncrypt]
 
 /-- For every `BlockCipher` `E`, `E.cbcDecrypt` is computable in polynomial time on `(n, k, ct)`. -/
 theorem BlockCipher.computableInPolyTime_cbcDecrypt (E : BlockCipher) :
     ComputableInPolyTime
       (fun ((n, k, ct) : ℕ × List Bool × List Bool) => E.cbcDecrypt n k ct)
       (encKeyedInput encBits) (encSilentOption encBits) := by
-  let EIn := encKeyedInput encBits
-  have hn : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.1) EIn encUnary := by
-    dsimp only [EIn, encKeyedInput]; fun_prop
-  have hw : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => E.blockLen p.1)
-      EIn encUnary :=
-    E.blockLen_polyTime.comp hn
-  have hct : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2) EIn encBits := by
-    dsimp only [EIn, encKeyedInput]; fun_prop
-  have hdec := computableInPolyTime_cbcWordDecBody_param E.decrypt_polyTime
-    (k := fun p => p.2.1) hn hw
-    (by dsimp only [EIn, encKeyedInput]; fun_prop)
-    (ComputableInPolyTime.bitsTakeWithInput hct hw)
-    (ComputableInPolyTime.bitsDropWithInput hct hw)
-  unfold BlockCipher.cbcDecrypt ivModeDecrypt
-  exact ComputableInPolyTime.ite (by polytime)
-    ((ComputableInPolyTime.optionSome encBits).comp hdec)
-    (ComputableInPolyTime.const none)
+  have _ := computableInPolyTime_cbcWordDecBody_param E.decrypt_polyTime
+    (input := encKeyedInput encBits)
+    (par := fun p => p.1) (width := fun p => E.blockLen p.1)
+    (k := fun p => p.2.1) (iv := fun p => p.2.2.take (E.blockLen p.1))
+    (body := fun p => p.2.2.drop (E.blockLen p.1))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [BlockCipher.cbcDecrypt, ivModeDecrypt]
 
 /-! ### Certified word-oracle reduction -/
 
@@ -481,51 +459,15 @@ private theorem isOraclePPTOn_cbcBodyQueries :
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => cbcBodyQueries n iv msg) := by
   let EIn := encProd encUnary (encProd encBits encBits)
   let EState := encProd (encList encBits) (encProd encBits encBits)
-  let EStep := encProd EIn EState
-  have hn : ComputableInPolyTime (fun a : ℕ × List Bool × List Bool => a.1) EIn encUnary := by
-    dsimp only [EIn]; fun_prop
-  have hblocks : ComputableInPolyTime
-      (fun a : ℕ × List Bool × List Bool => BitString.listRows (a.2.2.length / a.1) a.1 a.2.2)
-      EIn (encList encBits) :=
-    ComputableInPolyTime.bitsCompleteRowsWithInput hn (by dsimp only [EIn]; fun_prop)
-  have hcount : ComputableInPolyTime
-      (fun a : ℕ × List Bool × List Bool =>
-        (BitString.listRows (a.2.2.length / a.1) a.1 a.2.2).length)
-      EIn encUnary :=
-    (ComputableInPolyTime.length_list encBits).comp hblocks
-  have hinit : ComputableInPolyTime
-      (fun a : ℕ × List Bool × List Bool =>
-        (BitString.listRows (a.2.2.length / a.1) a.1 a.2.2, a.2.1, ([] : List Bool)))
-      EIn EState :=
-    hblocks.prod ((ComputableInPolyTime.snd encUnary (encProd encBits encBits)).fst'.prod
-      (.const []))
-  have hquery : IsOraclePPTOn (Operation := Unit) EStep encBits
-      (fun p : (ℕ × List Bool × List Bool) × (List (List Bool) × List Bool × List Bool) =>
-        List.take p.1.1 <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), List.zipWith xor p.2.2.1 (p.2.1.headD []))) :=
-    IsOraclePPTOn.query_take ()
-      (ComputableInPolyTime.bitsZipWithInput xor
-        (by dsimp only [EStep, EIn, EState]; fun_prop)
-        (by dsimp only [EStep, EIn, EState]; fun_prop))
-      (by dsimp only [EStep, EIn, EState]; fun_prop)
-  have hstep : IsOraclePPTOn EStep EState
-      (fun p : (ℕ × List Bool × List Bool) × (List (List Bool) × List Bool × List Bool) =>
-        cbcBodyStep p.1.1 p.2) :=
-    hquery.map_with (f := fun p c => (p.2.1.tail, c, p.2.2.2 ++ c))
-      (by
-        have hp := ComputableInPolyTime.id' (encIn := encProd EStep encBits)
-        exact ((ComputableInPolyTime.tail (encA := encBits) (encL := encList encBits)).comp
-          hp.fst'.snd'.fst').prod
-          (hp.snd'.prod (ComputableInPolyTime.bitsAppend hp.fst'.snd'.snd'.snd' hp.snd')))
   have hloop := IsOraclePPTOn.iterateWith_of_bounded_growth
     (stateEncoding := EState)
     (initial := fun a : ℕ × List Bool × List Bool =>
       (BitString.listRows (a.2.2.length / a.1) a.1 a.2.2, a.2.1, ([] : List Bool)))
     (count := fun a => (BitString.listRows (a.2.2.length / a.1) a.1 a.2.2).length)
     (step := fun a state => cbcBodyStep a.1 state)
-    hcount hinit hstep (growth := fun a => 3 * a.1)
-    ((PolyBounded.const 3).mul hn.polyBounded)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt [cbcBodyStep]) (growth := fun a => 3 * a.1)
+    (by realize_ppt : ComputableInPolyTime
+      (fun a : ℕ × List Bool × List Bool => 3 * a.1) EIn encUnary).polyBounded
     (fun a (blocks, prev, acc) next hnext => by
       supp_cases hnext [cbcBodyStep] with ⟨c, ⟨reply, -, rfl⟩, rfl⟩
       have htailLen : (encList encBits blocks.tail).length ≤ (encList encBits blocks).length :=
@@ -533,8 +475,7 @@ private theorem isOraclePPTOn_cbcBodyQueries :
       have htake := List.length_take_le a.1 reply
       simp only [EState, length_encProd, encBits_apply, List.length_append]
       omega)
-  exact IsOraclePPTOn.map hloop (f := fun (_, _, acc) => acc)
-    (by dsimp only [EState]; fun_prop)
+  realize_ppt [cbcBodyQueries]
 
 /-- Every supported output of `cbcBodyQueries n iv msg` has at most `msg.length` bits. -/
 private theorem length_le_of_mem_support_cbcBodyQueries (n : ℕ) (iv msg reply : List Bool)

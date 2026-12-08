@@ -201,12 +201,11 @@ private theorem advance_inSpace (encG : γ ↪ List Bool) :
     ComputableInSpace (fun a : Context γ × Reply => advance a.1 a.2)
       (encProd (encContext encG) encReply) (encContext encG)
       (fun a => (encProd (encContext encG) encReply a).length) := by
-  have hq := fst (encContext encG) encReply
-  have hmeta := fst' hq
-  have hfull := snd' hq
-  have hreply := snd (encContext encG) encReply
-  exact (budget_prod hmeta
-    (budget_comp_linear step_inSpace (budget_prod hfull hreply))).of_enc_eq fun _ => rfl
+  have := budget_comp_linear stepState_inSpace (by space : ComputableInSpace
+    (fun a : Context γ × Reply => (a.1.2, a.2)) (encProd (encContext encG) encReply) encStepArgs
+    fun a => (encProd (encContext encG) encReply a).length)
+  space [advance, Context.reader, Context.params, Context.state,
+    Params.modulus, Params.fanIn, Params.width]
 
 private theorem resume_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (answer : τ → Reply)

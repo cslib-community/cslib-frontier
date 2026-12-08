@@ -13,13 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.Combinatorics.PessimisticEstimator
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time transfer for greedy pessimistic-estimator and multi-choice derandomization
@@ -132,22 +128,19 @@ theorem computableInPolyTime_run
       (encS (G.branch x r b s)).length ≤ (encS s).length + growth x) :
     ComputableInPolyTime G.run encI encS := by
   let encStep := encProd (encProd encI encS) encR
-  have hx : ComputableInPolyTime (fun ((input, _state), _round) => input) encStep encI :=
-    (fst (encProd encI encS) encR).fst'
   have hbr (b : Bool) : ComputableInPolyTime
-      (fun ((input, state), round) => G.branch input round b state) encStep encS :=
-    hbranch.comp (id'.prod (const b))
+      (fun p : (I × S) × R => G.branch p.1.1 p.2 b p.1.2) encStep encS :=
+    hbranch.comp (g := fun p : (I × S) × R => (p, b)) (by polytime)
   have hest (b : Bool) : ComputableInPolyTime
-      (fun ((input, state), round) =>
-        G.estimate input (G.branch input round b state)) encStep encM :=
-    hestimate.comp (hx.prod (hbr b))
+      (fun p : (I × S) × R => G.estimate p.1.1 (G.branch p.1.1 p.2 b p.1.2)) encStep encM :=
+    hestimate.comp (g := fun p : (I × S) × R => (p.1.1, G.branch p.1.1 p.2 b p.1.2)) (by polytime)
   have hstep : ComputableInPolyTime
-      (fun ((input, state), round) =>
-        if G.estimate input (G.branch input round true state) ≤
-            G.estimate input (G.branch input round false state) then
-          G.branch input round true state
+      (fun p : (I × S) × R =>
+        if G.estimate p.1.1 (G.branch p.1.1 p.2 true p.1.2) ≤
+            G.estimate p.1.1 (G.branch p.1.1 p.2 false p.1.2) then
+          G.branch p.1.1 p.2 true p.1.2
         else
-          G.branch input round false state)
+          G.branch p.1.1 p.2 false p.1.2)
       encStep encS := by
     simpa only [decide_eq_true_eq, Function.comp_def] using
       ite (hle.comp ((hest true).prod (hest false))) (hbr true) (hbr false)
@@ -179,8 +172,7 @@ theorem computableInPolyTime_run_nat
     (hgrowth : ∀ x s r b, r ∈ G.rounds x →
       (encS (G.branch x r b s)).length ≤ (encS s).length + growth x) :
     ComputableInPolyTime G.run encI encS :=
-  G.computableInPolyTime_run hrounds hinit hbranch hestimate
-    (binary_le' (fst encNat encNat) (snd encNat encNat)) hpoly hgrowth
+  G.computableInPolyTime_run hrounds hinit hbranch hestimate (by polytime) hpoly hgrowth
 
 end NatSpecialization
 
@@ -352,8 +344,7 @@ theorem computableInPolyTime_run
       (fun q : (((I × S) × R) × Option (A × M)) × A =>
         G.estimate q.1.1.1.1 (G.branch q.1.1.1.1 q.1.1.2 q.2 q.1.1.1.2))
       encScanIn encM :=
-    hval_pa.comp (((fst (encProd encRound encOpt) encA).fst').prod
-      (snd (encProd encRound encOpt) encA))
+    hval_pa.comp (g := fun q : (((I × S) × R) × Option (A × M)) × A => (q.1.1, q.2)) (by fun_prop)
   have hnew_some : ComputableInPolyTime
       (fun q : (((I × S) × R) × Option (A × M)) × A =>
         some (q.2, G.estimate q.1.1.1.1 (G.branch q.1.1.1.1 q.1.1.2 q.2 q.1.1.1.2)))
@@ -364,17 +355,14 @@ theorem computableInPolyTime_run
         G.scanStep q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2 q.2)
       encScanIn encOpt := by
     refine optionElimWithInput (by fun_prop) hnew_some ?_
-    let encBody := encProd encScanIn encAM
-    have hq_b : ComputableInPolyTime _ encBody encScanIn := fst encScanIn encAM
-    have hbm_b : ComputableInPolyTime _ encBody encAM := snd encScanIn encAM
     have hcmp : ComputableInPolyTime
         (fun w : ((((I × S) × R) × Option (A × M)) × A) × (A × M) =>
           decide (G.estimate w.1.1.1.1.1 (G.branch w.1.1.1.1.1 w.1.1.1.2 w.1.2 w.1.1.1.1.2) ≤
             w.2.2))
-        encBody encBool :=
-      hle.comp ((hval_scan.comp hq_b).prod ((snd encA encM).comp hbm_b))
+        (encProd encScanIn encAM) encBool :=
+      hle.comp ((hval_scan.comp (fst encScanIn encAM)).prod (by fun_prop))
     simpa only [decide_eq_true_eq, Function.comp_def] using
-      ite hcmp (hnew_some.comp hq_b) ((optionSome encAM).comp hbm_b)
+      ite hcmp (hnew_some.comp (fst encScanIn encAM)) (by fun_prop)
   obtain ⟨cV, dV, hV⟩ := hval_pa.polyBounded_length.exists_le
   let B_opt (p : (I × S) × R) : ℕ :=
     let L := (encLA (G.choices p.1.1 p.2)).length
@@ -401,9 +389,8 @@ theorem computableInPolyTime_run
           (Nat.mul_le_mul_left cV (Nat.pow_le_pow_left (Nat.add_le_add_right hpa_len 1) dV))
       enc_len [encOpt, encAM, B_opt]
   have hstep_round : ComputableInPolyTime
-      (fun p : (I × S) × R => G.stepRound p.1.1 p.1.2 p.2) encRound encS :=
-    optionElimWithInput hscan_fold (by fun_prop)
-      (hbranch.comp ((fst encRound encAM).prod ((fst encA encM).comp (snd encRound encAM))))
+      (fun p : (I × S) × R => G.stepRound p.1.1 p.1.2 p.2) encRound encS := by
+    polytime [stepRound]
   refine foldlWithInput_of_bounded_growth hinit ⟨hrounds, hstep_round, inferInstance, inferInstance⟩
     ⟨hpoly, fun x s r hr => ?_⟩
   dsimp only [stepRound]
@@ -439,8 +426,7 @@ theorem computableInPolyTime_run_nat
     (hgrowth : ∀ x s r a, r ∈ G.rounds x → a ∈ G.choices x r →
       (encS (G.branch x r a s)).length ≤ (encS s).length + growth x) :
     ComputableInPolyTime G.run encI encS :=
-  G.computableInPolyTime_run hrounds hchoices hinit hbranch hestimate
-    (binary_le' (fst encNat encNat) (snd encNat encNat)) hpoly hgrowth
+  G.computableInPolyTime_run hrounds hchoices hinit hbranch hestimate (by polytime) hpoly hgrowth
 
 end NatSpecialization
 
