@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -1196,9 +1197,6 @@ private theorem computableInPolyTime_sliceFold {γ π : Type} {encIn : γ ↪ Li
     (hrem : ∀ p st val, (step p st val).rem.length ≤ st.rem.length)
     (hacc : ∀ p st val, (step p st val).acc.length ≤ st.acc.length + val.2) :
     ComputableInPolyTime (fun x => ((g x).foldl (step (par x)) ⟨w x, []⟩).acc) encIn encBits := by
-  have hbound : PolyBounded (fun x => (encIn x).length)
-      (fun x => 2 * (encBits (w x)).length + (encGameShape (g x)).length + 1) :=
-    (((PolyBounded.const 2).mul hw.polyBounded_length).add hg.polyBounded_length).add (.const 1)
   have hspec := ComputableInPolyTime.foldlWith_spec
     (encP := encP) (encB := encSliceState)
     (encA := encProd encGamePlayer encUnary) (encL := encGameShape)
@@ -1211,7 +1209,8 @@ private theorem computableInPolyTime_sliceFold {γ π : Type} {encIn : γ ↪ Li
         simp only [transcriptLength, List.map_append, List.map_cons, List.map_nil, List.sum_append,
           List.sum_cons, List.sum_nil, add_zero] at ha ⊢
         omega)⟩)
-    hbound
+    (size := fun x => 2 * (encBits (w x)).length + (encGameShape (g x)).length + 1)
+    (by growth_poly)
     (fun x pre st hpre ⟨hr, ha⟩ => by
       have hlen : transcriptLength pre ≤ (encGameShape (g x)).length :=
         (transcriptLength_le_of_prefix hpre).trans (transcriptLength_le_length_encGameShape (g x))
@@ -1349,7 +1348,7 @@ theorem computableInPolyTime_mergeProver {γ : Type} {encIn : γ ↪ List Bool}
       | cons y t =>
         obtain ⟨_ | _, n⟩ := x <;> obtain ⟨_ | _, m⟩ := y <;>
           simp [mergeCons, transcriptLength] at hl ht ⊢ <;> omega)
-    ((PolyBounded.const 10).mul hrev.polyBounded_length)
+    (size := fun x => 10 * (encGameShape (g x).reverse).length) (by growth_poly)
     (fun x pre acc hpre ⟨hl, ht⟩ => by
       have hgL : pre.length ≤ (encGameShape (g x).reverse).length :=
         hpre.length_le.trans

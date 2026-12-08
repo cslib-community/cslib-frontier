@@ -20,6 +20,7 @@ import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.MvPolynomial.Rename
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Data.Finset.Card
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Division-Free Shpilka–Volkovich Generator and Simplex Grid
@@ -95,15 +96,9 @@ theorem lagrangeScale_ne_zero {E : Type*} [CommRing E] [IsDomain E] {n : ℕ}
 theorem natDegree_lagrangeBasis_le {E : Type*} [CommRing E] {n : ℕ} (α : Fin n → E) (i : Fin n) :
     (lagrangeBasis α i).natDegree ≤ n - 1 := by
   rw [lagrangeBasis]
-  refine (Polynomial.natDegree_prod_le (Finset.univ.erase i)
-    (fun r => Polynomial.X - Polynomial.C (α r))).trans ?_
-  have h1 : ∑ r ∈ Finset.univ.erase i, (Polynomial.X - Polynomial.C (α r)).natDegree ≤
-      ∑ _r ∈ Finset.univ.erase i, 1 :=
-    Finset.sum_le_sum fun r _ => Polynomial.natDegree_X_sub_C_le (α r)
-  have h2 : (∑ _r ∈ Finset.univ.erase i, (1 : ℕ)) = n - 1 := by
-    rw [Finset.sum_const, smul_eq_mul, mul_one,
-      Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ, Fintype.card_fin]
-  exact h1.trans_eq h2
+  refine (Polynomial.natDegree_prod_le _ _).trans ?_
+  refine (Finset.sum_le_sum fun r _ => (by compute_degree! : _ ≤ 1)).trans ?_
+  simp [Finset.card_erase_of_mem (Finset.mem_univ i)]
 
 /-- Division-free `K`-spike Shpilka–Volkovich generator in variables `Fin K ⊕ Fin K`, where
 `Sum.inl j` represents `y_j` and `Sum.inr j` represents `z_j`. -/
@@ -459,11 +454,8 @@ theorem aeval_svGen_ne_zero_of_low_support {E K : Type*} [Field E] [Field K] [Al
 /-- Irreducibility of `f2Quad = X ^ 2 + X + 1` over `ZMod 2`. -/
 theorem irreducible_f2Quad : Irreducible f2Quad := by
   have hdeg : f2Quad.natDegree = 2 := by
-    rw [f2Quad, add_assoc, Polynomial.natDegree_add_eq_left_of_natDegree_lt]
-    · exact Polynomial.natDegree_X_pow 2
-    · rw [Polynomial.natDegree_X_pow]
-      exact (Polynomial.natDegree_add_le _ _).trans_lt (by
-        rw [Polynomial.natDegree_X, Polynomial.natDegree_one]; decide)
+    unfold f2Quad
+    compute_degree!
   have hne : f2Quad ≠ 0 := fun h => by rw [h, Polynomial.natDegree_zero] at hdeg; omega
   have hroot : ∀ a : ZMod 2, f2Quad.eval a ≠ 0 := fun a => by
     simp only [f2Quad, Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_X,

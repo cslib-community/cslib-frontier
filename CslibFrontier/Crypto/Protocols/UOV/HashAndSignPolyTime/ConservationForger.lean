@@ -8,21 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.OptionMatch
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -146,9 +139,6 @@ abbrev WordSpendReq :=
 attribute [local fun_prop]
   AnonymousToken.Conservation.computableInPolyTime_findNoteForgery
 
-attribute [local aesop safe apply (rule_sets := [PolyTime])] ComputableInPolyTime.bool_and'
-
-@[local aesop unsafe 90% apply (rule_sets := [PolyTime])]
 private theorem computableInPolyTime_decide_eq_nat {γ : Type} {encIn : γ ↪ List Bool}
     {f g : γ → ℕ}
     (hf : ComputableInPolyTime f encIn encNat)
@@ -355,8 +345,8 @@ private theorem isOraclePPTOn_romTargetForgerHandlerWord {sigBound : ℕ → ℕ
   have hcom' := computableInPolyTime_com_prod hcom
   dsimp only [romTargetForgerHandlerWord, encHandlerCall, AnonymousToken.encPublicInput,
     AnonymousToken.encWordPair, AnonymousToken.Conservation.SpendRequest.inputNote]
-  refine IsOraclePPTOn.cond (by fun_prop) (by ppt) ?_
-  refine isOraclePPTOn_requestCases (by fun_prop) (by ppt) (by ppt)
+  refine IsOraclePPTOn.cond (by realize_ppt) (by realize_ppt) ?_
+  refine isOraclePPTOn_requestCases (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-- `romTargetForgerWord` is uniform strict oracle PPT on `(n, (pk, ck))` whenever `sigBound`,
 `digestBound`, `com`, `verifyQuery`, `verifyCheck`, and `A` are efficient. -/
@@ -428,32 +418,8 @@ theorem isOraclePPTOn_romTargetForgerWord {sigBound : ℕ → ℕ → ℕ} {dige
     · supp_cases hres [romTargetForgerHandlerWord, OracleComp.support,
         ProbOracleComp.supportWith_query]
       exact Nat.le_add_right _ _
-  let postFn : (ℕ × List Bool × List Bool) → List Bool × List WordConservationRequest →
-      List Bool × List Bool :=
-    fun caller res =>
-      match AnonymousToken.Conservation.findNoteForgery res.2 with
-      | some tok =>
-        (AnonymousToken.Credit.target (com caller.1 caller.2.2) AnonymousToken.Conservation.wordTag
-          tok.payload.message tok.payload.opening, tok.signature)
-      | none => (AnonymousToken.Conservation.wordTag default 0, default)
-  have hpost : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × List Bool × List WordConservationRequest =>
-        postFn q.1 q.2)
-      (encProd AnonymousToken.encPublicInput
-        (encProd encBits AnonymousToken.Conservation.encRequestLog))
-      AnonymousToken.encWordPair := by
-    have hcom' := computableInPolyTime_com_prod hcom
-    dsimp only [postFn, AnonymousToken.encPublicInput, AnonymousToken.encWordPair,
-      AnonymousToken.Credit.target]
-    option_match_to_elim
-    polytime
-  exact (hrun.map_with (f := postFn) hpost).congr fun ⟨n, pk, ck⟩ State oracle s => by
-    dsimp only [romTargetForgerWord, postFn]
-    rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind, ← PMF.bind_pure_comp]
-    refine congrArg (PMF.bind _) (funext fun x => ?_)
-    dsimp only [Function.comp_def, Prod.map, id]
-    cases AnonymousToken.Conservation.findNoteForgery x.1.2 <;>
-      simp only [ProbOracleComp.runWith_pure]
+  have hcom' := computableInPolyTime_com_prod hcom
+  realize_ppt [romTargetForgerWord, AnonymousToken.Credit.target]
 
 /-- `sampledRomTargetForgerWord` is uniform strict oracle PPT in `(n, pk)` whenever `sigBound`,
 `digestBound`, `com`, `verifyQuery`, `verifyCheck`, and `A` are efficient. -/
@@ -480,8 +446,7 @@ theorem isOraclePPT_sampledRomTargetForgerWord {sigBound : ℕ → ℕ → ℕ} 
     IsOraclePPT (encProd encBits encBits)
       (sampledRomTargetForgerWord sigBound digestBound com verifyQuery verifyCheck A) := by
   have := isOraclePPTOn_romTargetForgerWord hsigBound hdigestBound hcom hvq hvc hA
-  unfold sampledRomTargetForgerWord
-  ppt
+  realize_ppt [sampledRomTargetForgerWord]
 
 private theorem run_interpret_eq_oracleComp_runWith {ι : Type} {spec : OracleSpec ι}
     {σ α : Type} (oracle : (q : ι) → StateT σ PMF (spec q))

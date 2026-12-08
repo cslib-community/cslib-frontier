@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.Clocked
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Foundations.Data.List.Sort
+import CslibFrontier.Tactic.Space
 
 /-!
 # Local paired ports for fair-coin compact and clocked configuration graphs
@@ -192,16 +192,10 @@ private theorem insertSortedFuel_budget (fuel : ℕ) {x : α → ℕ} {l : α �
     (hl : ComputableInSpace l enc (encList encNat) S) :
     ComputableInSpace (fun a => insertSortedFuel fuel (x a) (l a)) enc (encList encNat) S := by
   induction fuel generalizing l with
-  | zero =>
-    exact budget_cons hx (budget_const [])
+  | zero => space [insertSortedFuel]
   | succ fuel ih =>
-    have hy := budget_headD 0 hl
-    have hys := budget_tail hl
-    have hrec := ih hys
-    have hinner := budget_ite (budget_natLt hx hy) (budget_cons hx hl)
-      (budget_ite (budget_natEq hx hy) hl (budget_cons hy hrec))
-    simpa only [insertSortedFuel, decide_eq_true_eq] using
-      budget_ite (budget_isEmpty hl) (budget_cons hx (budget_const [])) hinner
+    have := ih (budget_tail hl)
+    space [insertSortedFuel]
 
 private theorem getElemOptFuel_budget (fuel : ℕ) {l : α → List ℕ} {q : α → ℕ}
     (hl : ComputableInSpace l enc (encList encNat) S)
@@ -209,13 +203,10 @@ private theorem getElemOptFuel_budget (fuel : ℕ) {l : α → List ℕ} {q : α
     ComputableInSpace (fun a => getElemOptFuel fuel (l a) (q a)) enc (encSilentOption encNat)
       S := by
   induction fuel generalizing l q with
-  | zero =>
-    exact budget_const none
+  | zero => exact budget_const none
   | succ fuel ih =>
-    have hrec := ih (budget_tail hl) (budget_natPred hq)
-    simpa only [getElemOptFuel, decide_eq_true_eq] using
-      budget_ite (budget_isEmpty hl) (budget_const none)
-        (budget_ite (budget_natIsZero hq) (budget_optionSome (budget_headD 0 hl)) hrec)
+    have := ih (budget_tail hl) (budget_natPred hq)
+    space [getElemOptFuel]
 
 /-- Indexing an optional natural number out of a bounded-length list preserves a common space
 budget. -/
@@ -241,14 +232,10 @@ private theorem idxOfFuel_budget (fuel : ℕ) {l : α → List ℕ} {u : α → 
     (hu : ComputableInSpace u enc encNat S) :
     ComputableInSpace (fun a => idxOfFuel fuel (l a) (u a)) enc encNat S := by
   induction fuel generalizing l with
-  | zero =>
-    exact budget_const 0
+  | zero => exact budget_const 0
   | succ fuel ih =>
-    have hrec := ih (budget_tail hl)
-    simpa only [idxOfFuel, decide_eq_true_eq] using
-      budget_ite (budget_isEmpty hl) (budget_const 0)
-        (budget_ite (budget_natEq (budget_headD 0 hl) hu) (budget_const 0)
-          (budget_natSucc hrec))
+    have := ih (budget_tail hl)
+    space [idxOfFuel]
 
 /-- The index of a natural number in a bounded-length list preserves a common space budget. -/
 private theorem idxOf_budget (fuel : ℕ) {l : α → List ℕ} {u : α → ℕ}
@@ -263,19 +250,15 @@ private theorem pairSortedTargets_budget {a b : α → Option ℕ}
     (ha : ComputableInSpace a enc (encSilentOption encNat) S)
     (hb : ComputableInSpace b enc (encSilentOption encNat) S) :
     ComputableInSpace (fun x => pairSortedTargets (a x) (b x)) enc (encList encNat) S := by
-  have hva := budget_optionGetD 0 ha
-  have hvb := budget_optionGetD 0 hb
-  have hnil : ComputableInSpace (fun _ : α => ([] : List ℕ)) enc (encList encNat) S :=
-    budget_const []
-  have hboth :=
-    budget_ite (budget_natLt hva hvb) (budget_cons hva (budget_cons hvb hnil))
-      (budget_ite (budget_natLt hvb hva) (budget_cons hvb (budget_cons hva hnil))
-        (budget_cons hva hnil))
-  refine (budget_ite (budget_optionIsSome ha)
-    (budget_ite (budget_optionIsSome hb) hboth (budget_cons hva hnil))
-    (budget_ite (budget_optionIsSome hb) (budget_cons hvb hnil) hnil)).of_enc_eq fun x => ?_
-  rcases a x with _ | v₀ <;> rcases b x with _ | v₁ <;>
-    simp [pairSortedTargets, decide_eq_true_eq]
+  refine (by space : ComputableInSpace (fun x =>
+      let va := (a x).getD 0
+      let vb := (b x).getD 0
+      if (a x).isSome then
+        if (b x).isSome then
+          if va < vb then [va, vb] else if vb < va then [vb, va] else [va]
+        else [va]
+      else if (b x).isSome then [vb] else []) enc (encList encNat) S).of_enc_eq fun x => ?_
+  rcases a x with _ | v₀ <;> rcases b x with _ | v₁ <;> simp [pairSortedTargets]
 
 end FuelBudgets
 
@@ -418,17 +401,14 @@ theorem stepTargetWithSymbol_budget (tm : MultiTapeTM k Bool State)
     | cons t ts ih =>
       have hnxt := nextRegisters_budget hn hr t.2.2.2
       have hpack := pack_inSpace hB hnxt
-      have hpred := budget_boolAnd
-        (budget_boolAnd (matchesEntry_budget hn hr hs t) (fitsB_budget hB hnxt))
-        (valid_budget (k := k) (State := State) hB hn hpack)
-      exact (budget_ite hpred (budget_optionSome hpack) ih).of_enc_eq fun a => by
-        dsimp only [findStepTarget, stepEntryPred]
-        rfl
-  simpa only [stepTargetWithSymbol, decide_eq_true_eq] using
-    budget_ite (valid_budget (k := k) (State := State) hB hn hu)
-      (budget_ite (budget_natEq (hr .control) (budget_const (stateCode (none : Option State))))
-        (budget_optionSome hu) (hfind (instructions tm.toMultiTapeNTM)))
-      (budget_const none)
+      have := matchesEntry_budget hn hr hs t
+      have := fitsB_budget hB hnxt
+      have := valid_budget (k := k) (State := State) hB hn hpack
+      space [findStepTarget, stepEntryPred]
+  have := valid_budget (k := k) (State := State) hB hn hu
+  have := hr .control
+  have := hfind (instructions tm.toMultiTapeNTM)
+  space [stepTargetWithSymbol]
 
 end Budgets
 
@@ -1066,38 +1046,27 @@ theorem evalPredRecipe_budget (rec : PredRecipe k State) {B v : α → ℕ}
   cases rec with
   | self => exact hv
   | step t altInput prevOutput =>
-    let (qSrc, _, workObs, act) := t
+    rcases t with ⟨qSrc, _, workObs, act⟩
     have hrv := readRegisters_budget (k := k) hB hv
-    have hthree : ComputableInSpace (fun _ : α => 3) enc encNat S := budget_const 3
     refine pack_inSpace hB (fun reg => ?_)
+    have := hrv .inputPos
     cases reg with
     | inputPos =>
       dsimp only [predRegisters]
-      cases act.inputTape with
-      | neg =>
-        cases altInput
-        · exact budget_natSucc (hrv .inputPos)
-        · exact hrv .inputPos
-      | zero => exact hrv .inputPos
-      | pos =>
-        cases altInput
-        · exact budget_natPred (hrv .inputPos)
-        · exact hrv .inputPos
+      cases act.inputTape <;> cases altInput <;> space
     | control => exact budget_const (stateCode (some qSrc))
     | output => exact budget_const prevOutput.val
     | head i => exact budget_const (symbolCode (workObs i))
     | left i =>
+      have := hrv (.head i)
+      have := hrv (.left i)
       dsimp only [predRegisters]
-      cases (act.workTapes i).2 with
-      | neg => exact budget_natAdd (hrv (.head i)) (budget_natMul hthree (hrv (.left i)))
-      | zero => exact hrv (.left i)
-      | pos => exact budget_natDiv (hrv (.left i)) hthree
+      cases (act.workTapes i).2 <;> space
     | right i =>
+      have := hrv (.head i)
+      have := hrv (.right i)
       dsimp only [predRegisters]
-      cases (act.workTapes i).2 with
-      | neg => exact budget_natDiv (hrv (.right i)) hthree
-      | zero => exact hrv (.right i)
-      | pos => exact budget_natAdd (hrv (.head i)) (budget_natMul hthree (hrv (.right i)))
+      cases (act.workTapes i).2 <;> space
 
 /-- Dispatch on `(predRecipes machine).getD (idx a) .self` and evaluate its predecessor ID in
 linear space. -/
@@ -1171,17 +1140,14 @@ private theorem clockedOutTarget_budget (machine : MultiTapePTM k Bool State)
     ComputableInSpace
       (fun x => (coinOutTargetsWithSymbol machine (B x) (n x) (u x) (symOut x))[p x]?)
       enc (encSilentOption encNat) S := by
-  have htwo : ComputableInSpace (fun _ : α => 2) enc encNat S := budget_const 2
   have hB := radix_budget D hn
   have hN := vertexBound_budget (k := k) hB
-  have hT := polyClock_budget d hn
-  have hM := clockedVertexBound_budget (k := k) D d hn
-  have hcond := budget_boolAnd (budget_natLt ha hM)
-    (budget_boolAnd (budget_natLt hp htwo) (budget_natLt (budget_natDiv ha hN) hT))
+  have := polyClock_budget d hn
+  have := clockedVertexBound_budget (k := k) D d hn
   have hu := budget_natMod ha hN
   have houtList := coinOutTargetsWithSymbol_budget machine hB hn hu hsym
   have hvOpt := getElem?_budget 2 (fun _ => length_coinOutTargetsWithSymbol_le ..) houtList hp
-  exact ⟨hB, hN, hcond, hu, hvOpt⟩
+  exact ⟨hB, hN, by space, hu, hvOpt⟩
 
 /-- Space budget for `clockedOutCountWithSymbol`. -/
 theorem clockedOutCountWithSymbol_budget (machine : MultiTapePTM k Bool State)
@@ -1220,10 +1186,9 @@ theorem clockedOutPortWithSymbols_budget (machine : MultiTapePTM k Bool State)
   have hqIdx := idxOf_budget (inPortBound machine) (fun _ => length_coinInSourcesWithSymbols_le ..)
     hinList hu
   have hbVal := budget_natAdd (budget_natMul (budget_natSucc (budget_natDiv ha hN)) hN) hvVal
-  have hnone : ComputableInSpace (fun _ : α => (none : Option (ℕ × ℕ)))
-      enc (encSilentOption (encProd encNat encNat)) S := budget_const none
   refine (budget_ite hcond (budget_ite (budget_optionIsSome hvOpt)
-    (budget_optionSome (budget_prod hbVal hqIdx)) hnone) hnone).of_enc_eq fun x => ?_
+    (budget_optionSome (budget_prod hbVal hqIdx)) (budget_const none))
+    (budget_const none)).of_enc_eq fun x => ?_
   clear * -
   simp only [clockedOutPortWithSymbols, clockedOutPortWithSources, Bool.and_eq_true,
     decide_eq_true_eq]
@@ -1257,10 +1222,9 @@ theorem clockedInPortWithSymbols_budget (machine : MultiTapePTM k Bool State)
   have houtList := coinOutTargetsWithSymbol_budget machine hB hn huVal hsymPred
   have hpIdx := idxOf_budget 2 (fun _ => length_coinOutTargetsWithSymbol_le ..) houtList hv
   have haVal := budget_natAdd (budget_natMul (budget_natPred (budget_natDiv hb hN)) hN) huVal
-  have hnone : ComputableInSpace (fun _ : α => (none : Option (ℕ × ℕ)))
-      enc (encSilentOption (encProd encNat encNat)) S := budget_const none
   refine (budget_ite hcond (budget_ite (budget_optionIsSome huOpt)
-    (budget_optionSome (budget_prod haVal hpIdx)) hnone) hnone).of_enc_eq fun x => ?_
+    (budget_optionSome (budget_prod haVal hpIdx)) (budget_const none))
+    (budget_const none)).of_enc_eq fun x => ?_
   clear * -
   simp only [clockedInPortWithSymbols, clockedInPortWithSources, Bool.and_eq_true,
     decide_eq_true_eq]

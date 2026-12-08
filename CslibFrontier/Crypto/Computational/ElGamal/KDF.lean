@@ -12,15 +12,12 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Languages.Probabilistic.LinearHash
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Probabilistic.LinearHash
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.Collision
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Unconditionally Secure Key Derivation for Hashed ElGamal via the Leftover Hash Lemma
@@ -166,17 +163,9 @@ abbrev withSeed : PrimeOrderGroupFamily where
   computableInPolyTime_generator :=
     F.computableInPolyTime_generator.comp (by fun_prop)
   computableInPolyTime_add :=
-    F.computableInPolyTime_add.comp
-      (((ComputableInPolyTime.fst F.encDesc encBits).comp
-        (ComputableInPolyTime.fst (encProd F.encDesc encBits)
-          (encProd encBits encBits))).prod
-        (by fun_prop))
+    F.computableInPolyTime_add.comp (by realize_ppt)
   computableInPolyTime_smul :=
-    F.computableInPolyTime_smul.comp
-      (((ComputableInPolyTime.fst F.encDesc encBits).comp
-        (ComputableInPolyTime.fst (encProd F.encDesc encBits)
-          (encProd encNat encBits))).prod
-        (by fun_prop))
+    F.computableInPolyTime_smul.comp (by realize_ppt)
 
 /-- Setup distribution for `F.withSeed`: draw `d ← setup n`, then sample a uniform seed
 `s ← Cslib.BitString.uniformList (seedLen n d)` conditional on `d`, and return `(d, s)`. -/
@@ -222,22 +211,17 @@ theorem isPPT_seededDDHDistinguisher {seedLen : ℕ → F.Desc → ℕ}
       (encProd encUnary F.encDesc) encUnary)
     {distinguisher : F.withSeed.DDHDistinguisher} (hD : distinguisher.IsPPT) :
     (F.seededDDHDistinguisher seedLen distinguisher).IsPPT := by
-  have hsample : IsPPTOn F.encDDHInput encBits fun x : F.DDHInput =>
-      Cslib.BitString.sampleList (seedLen x.secParam x.groupParameters) :=
-    ComputableInPolyTime.sampleList (hseed.comp (show ComputableInPolyTime
-      (fun x : F.DDHInput => (x.secParam, x.groupParameters)) F.encDDHInput
-      (encProd encUnary F.encDesc) by fun_prop))
-  have hprepare : ComputableInPolyTime
-      (fun p : F.DDHInput × List Bool =>
-        (⟨⟨p.1.secParam, (p.1.groupParameters, p.2), p.1.leftPublic, p.1.rightPublic⟩,
-          p.1.candidateShared⟩ : F.withSeed.DDHInput))
-      (encProd F.encDDHInput encBits) F.withSeed.encDDHInput :=
-    ComputableInPolyTime.of_enc_eq
-      (f := fun p : F.DDHInput × List Bool => (p.1.secParam, (p.1.groupParameters, p.2),
-        F.encode _ p.1.leftPublic, F.encode _ p.1.rightPublic, F.encode _ p.1.candidateShared))
-      (by fun_prop) fun _ => rfl
-  simp only [DDHDistinguisher.IsPPT, seededDDHDistinguisher]
-  exact hsample.bind_with (hD.preprocess hprepare)
+  have _ : IsPPTOn (encProd F.encDDHInput encBits) encBool (fun p =>
+      distinguisher p.1.secParam (p.1.groupParameters, p.2)
+        p.1.leftPublic p.1.rightPublic p.1.candidateShared) :=
+    hD.preprocess (prepare := fun p : F.DDHInput × List Bool =>
+      ⟨⟨p.1.secParam, (p.1.groupParameters, p.2), p.1.leftPublic, p.1.rightPublic⟩,
+        p.1.candidateShared⟩)
+      (ComputableInPolyTime.of_enc_eq
+        (f := fun p : F.DDHInput × List Bool => (p.1.secParam, (p.1.groupParameters, p.2),
+          F.encode _ p.1.leftPublic, F.encode _ p.1.rightPublic, F.encode _ p.1.candidateShared))
+        (by realize_ppt) fun _ => rfl)
+  realize_ppt [DDHDistinguisher.IsPPT, seededDDHDistinguisher]
 
 /-- **Preservation of `DDH` under public-seed augmentation**: if `F.DDH setup` holds and
 `seedLen` is polynomial-time computable in unary, then `F.withSeed.DDH (F.seededSetup setup
@@ -524,12 +508,9 @@ abbrev withSeed (F : DecodablePrimeOrderGroupFamily) : DecodablePrimeOrderGroupF
   decode d w := F.decode d.1 w
   decode_encode d x := F.decode_encode d.1 x
   encode_eq_of_decode_eq_some h := F.encode_eq_of_decode_eq_some h
-  computableInPolyTime_isElem :=
-    (F.computableInPolyTime_isElem.comp
-      (((ComputableInPolyTime.fst F.encDesc encBits).comp
-        (ComputableInPolyTime.fst (encProd F.encDesc encBits) encBits)).prod
-        (ComputableInPolyTime.snd (encProd F.encDesc encBits) encBits))).of_enc_eq
-      fun _ => rfl
+  computableInPolyTime_isElem := by
+    have _ := F.computableInPolyTime_isElem
+    realize_ppt
 
 @[simp] theorem isElem_withSeed (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (s w : List Bool) : F.withSeed.isElem ((d, s), w) = F.isElem (d, w) := rfl

@@ -72,7 +72,8 @@ theorem calleeSpace_le_replaySpace {k s : ℕ} {Q : Type}
     (bound := Nat.card SignType) (fun _ => (length_encFinite_lt _).le)
   change (encNat (ScheduleRead.read k 0 2 (σ, i))).length ≤ (encNat q).length at hp
   change (encNat (ScheduleRead.read k 0 0 (σ, i))).length ≤ (encNat q).length at hn
-  enc_len [Interpolation.calleeSpace, ScheduleRead.origin, Gate.encContext, replaySpace]
+  enc_len [Interpolation.calleeSpace, ScheduleRead.origin, Gate.encContext_apply,
+    Gate.encContextFields, replaySpace]
 
 private theorem interpolation_params_encoding_le
     (N b σ q m alphabet limit p d r i chunk : ℕ) (point : List ℕ)

@@ -37,18 +37,23 @@ proofs, extended across one line that differs. It is reported when
    pass allows up to `--local-max-renamed` (default 6, disabled with `0`; never below
    `--max-renamed`) renamed pairs so mirrored branches (`OrderDual`, `min`/`max`, `xLo`/`xHi`,
    `Smooth*`/`Binary*`, `P`/`Q`) are surfaced without loosening cross-directory matching;
-2. at least 3 of them are substantive: they contain at least 3 names other than local ones and
-   do not start with `simp`, `simpa`, `dsimp`, `norm_num` or a similar normalization tactic
-   (`SIMP_LIKE`). The substantive lines carry at least `--min-weight` (default 15) such names in
-   all. Closers (`omega`, `rfl`, `exact h`), introductions and `simp only` lists alone are thus
-   never enough;
+2. at least 3 of them are substantive: they contain at least 2 names or numerals other than local
+   names and Lean keywords/tactics (`_LEAN_KEYWORDS_AND_TACTICS`) and do not start with `simp`,
+   `simpa`, `dsimp`, `norm_num` or a similar normalization tactic (`SIMP_LIKE`). The substantive
+   lines carry at least `--min-weight` (default 15) such names in all (computed symmetrically as
+   the minimum across both sides). Closers (`omega`, `rfl`, `exact h`), introductions, pure
+   tactic scaffolding (`rcases`, `obtain`, `fun … => … ▸ rfl`) and `simp only` lists alone are
+   thus never enough;
 3. at least 3 of them have distinct shapes, so that a list of facts proved alike (`have hk : Fits
    w k := …`) is not a block.
 
-A window of `--min-lines` lines that occurs in more than `--max-copies` (default 12) places of the
-comparison scope is common plumbing rather than a copy, and is ignored. A block that meets a larger
-block of the same two proofs shows the same lines at another alignment and is dropped. Each pair
-of proofs is reported once, with its largest block; the text counts the others. The defaults
+A window of `--min-lines` lines that occurs in more than `--max-copies` (default 12) distinct
+proofs of the comparison scope is common plumbing rather than a copy, and is not used as a seed
+(constant single-shape windows are likewise never seeds). Once a non-common window seeds a
+diagonal, the run extends across contiguous matching-shape lines so an interior repetitive run
+inside a genuine copy is not severed. A block that meets a larger block of the same two proofs
+shows the same lines at another alignment and is dropped. Each pair of proofs is reported once,
+with its largest block; the text counts the others. The defaults
 were calibrated against the repeated-machinery findings of the #3725 audit; the PR that added
 this tool records the calibration. The detector compares text, not meaning: it does not see the
 same argument written differently, repetition inside definitions and instances, or copied
@@ -105,6 +110,15 @@ KEYWORDS = frozenset("""
     rhs arg enter ac_rfl apply_fun rel mono continuity measurability norm_num1 simp_arith
     termination_by decreasing_by
     """.split())
+# Lean keywords and built-in tactics excluded from `line.weight`, so tactic scaffolding
+# (`rcases`, `obtain`, `rfl`, `fun`, `have`, `rw`, ...) never counts as substantive domain weight.
+_LEAN_KEYWORDS_AND_TACTICS = KEYWORDS | frozenset("""
+    revert done sorry admit return where for unless forall on_goal pick_goal swap
+    rotate_left rotate_right skip fail nth_rw nth_rewrite conv_lhs conv_rhs
+    congr! simpa! simp_all! linarith! nlinarith! norm_num! choose! ring1
+    zify qify rify linear_combination polyrith group module noncomm_ring
+    ac_nf ac_change convert_to rename clear_value extract_lets split_ands itauto
+    """.split())
 # Names that a pattern can mention without binding them.
 NOT_BINDERS = KEYWORDS | {"_", "rfl", "none", "some", "nil", "cons", "zero", "succ", "inl",
                           "inr", "true", "false", "unit", "mk", "intro", "refl"}
@@ -121,10 +135,14 @@ NAMED_PROPOSITION = frozenset({"by_cases", "suffices", "generalize"})
 # Tactics followed by the names they bind.
 INTRODUCING = frozenset({"intro", "intros", "rintro", "rename_i", "next", "ext", "funext",
                          "by_contra", "by_contra!", "choose", "choose!"})
+MIN_LINE_WEIGHT = 2
 MIN_SUBSTANTIVE = 3
 MAX_GAP = 1
 MIN_DISTINCT = 3
 DEFAULT_LOCAL_MAX_RENAMED = 6
+# Cap recorded spots per `(proof, window)` (keeping first/last halves) so periodic proofs with
+# period >= 2 cannot trigger O(L^3) pair/diagonal blowup while retaining distinct-proof recall.
+MAX_SPOTS_PER_PROOF = 4
 
 ADVICE = ("These are candidates, not findings. If both blocks make the same argument and a "
           "lemma would make both proofs clearer, prove it once (private if it is plumbing) and "
@@ -308,7 +326,7 @@ def normalize(line: Line, local: set[str]) -> None:
             else:
                 norm.append(text)
                 shape.append(text if text in KEYWORDS else "?")
-                weight += text not in ("_", "by")
+                weight += text != "_" and text not in _LEAN_KEYWORDS_AND_TACTICS
         elif kind == "num":
             norm.append(text)
             shape.append("#")
@@ -320,7 +338,7 @@ def normalize(line: Line, local: set[str]) -> None:
     line.norm = tuple(norm)
     line.shape = hash(tuple(shape))
     line.weight = weight
-    line.substantive = weight >= 3 and bool(norm) and norm[0] not in SIMP_LIKE
+    line.substantive = weight >= MIN_LINE_WEIGHT and bool(norm) and norm[0] not in SIMP_LIKE
 
 
 def line_shape(words: list[str]) -> int | None:
@@ -478,23 +496,48 @@ class Copy:
                 f"share {self.n} tactic lines, alike up to local names{notes}.")
 
 
+def _is_constant_window(w: tuple[int, ...]) -> bool:
+    """Whether every line in `w` has the exact same shape hash."""
+    first = w[0]
+    for s in w[1:]:
+        if s != first:
+            return False
+    return True
+
+
 def diagonals(proofs: list[Proof], window: int, max_copies: int,
               allowed: set[tuple[int, ...]] | frozenset[tuple[int, ...]] | None = None
               ) -> dict[tuple[int, int, int], list[int]]:
     """Windows of `window` alike lines in two places, grouped by `(proof a, proof b, j - i)`, as
-    the lists of their starts `i` in proof `a`. Windows in more than `max_copies` places are
-    skipped, as are overlapping windows of one proof. When `allowed` is given, only windows in
-    `allowed` are indexed (preserving global `max_copies` filtering on a subset of proofs)."""
+    the lists of their starts `i` in proof `a`. Windows occurring in more than `max_copies`
+    distinct proofs are skipped (as are constant single-shape windows when `window >= 2` and
+    overlapping windows of one proof); per-proof occurrences are capped at `MAX_SPOTS_PER_PROOF`
+    (first and last halves) so periodic proofs stay linear-time. When `allowed` is given, only
+    windows in `allowed` are indexed (preserving global `max_copies` filtering on a subset of
+    proofs)."""
     index: dict[tuple[int, ...], list[tuple[int, int]]] = defaultdict(list)
+    proof_counts: dict[tuple[int, ...], int] = defaultdict(int)
+    half = MAX_SPOTS_PER_PROOF // 2
     for p, proof in enumerate(proofs):
         shapes = [line.shape for line in proof.lines]
+        per_proof: dict[tuple[int, ...], list[int]] = defaultdict(list)
         for i in range(len(shapes) - window + 1):
             w = tuple(shapes[i:i + window])
+            if window >= 2 and _is_constant_window(w):
+                continue
             if allowed is None or w in allowed:
-                index[w].append((p, i))
+                per_proof[w].append(i)
+        for w, pos_list in per_proof.items():
+            proof_counts[w] += 1
+            if proof_counts[w] > max_copies:
+                index.pop(w, None)
+                continue
+            if len(pos_list) > MAX_SPOTS_PER_PROOF:
+                pos_list = pos_list[:half] + pos_list[-half:]
+            index[w].extend((p, i) for i in pos_list)
     found: dict[tuple[int, int, int], list[int]] = defaultdict(list)
-    for spots in index.values():
-        if not 2 <= len(spots) <= max_copies:
+    for w, spots in index.items():
+        if len(spots) < 2 or proof_counts[w] > max_copies:
             continue
         for x, (p, i) in enumerate(spots):
             for q, j in spots[x + 1:]:
@@ -510,11 +553,13 @@ def is_local(token: str) -> bool:
 
 def score(copy: Copy) -> Copy:
     """Compute the renamed pairs, the substantive lines, the weight and the distinct shapes of a
-    copy's alike lines. Two local names, or projections of them (`hp.pos`, `hq.pos`), are not a
-    renaming, nor is the same name, local in one proof and not in the other (a section `variable`
-    is not seen as local)."""
+    copy's alike lines. `substantive` and `weight` are symmetric across sides `a` and `b`
+    (`min` of the two sides). Two local names, or projections of them (`hp.pos`, `hq.pos`), are
+    not a renaming, nor is the same name, local in one proof and not in the other (a section
+    `variable` is not seen as local)."""
     renamed: set[tuple[str, str]] = set()
     shapes = set()
+    sub_a = weight_a = sub_b = weight_b = 0
     for k in range(copy.n):
         x, y = copy.a.lines[copy.i + k], copy.b.lines[copy.j + k]
         if x.shape != y.shape:
@@ -523,8 +568,13 @@ def score(copy: Copy) -> Copy:
                     if s != t and u != v and not (is_local(s) and is_local(t))}
         shapes.add(x.shape)
         if x.substantive:
-            copy.substantive += 1
-            copy.weight += x.weight
+            sub_a += 1
+            weight_a += x.weight
+        if y.substantive:
+            sub_b += 1
+            weight_b += y.weight
+    copy.substantive = min(sub_a, sub_b)
+    copy.weight = min(weight_a, weight_b)
     copy.renamed = tuple(sorted(renamed))
     copy.distinct = len(shapes)
     return copy
@@ -533,18 +583,38 @@ def score(copy: Copy) -> Copy:
 def copies(proofs: list[Proof], window: int, max_copies: int,
            allowed: set[tuple[int, ...]] | frozenset[tuple[int, ...]] | None = None
            ) -> list[Copy]:
-    """The maximal runs of alike windows, joined across `MAX_GAP` differing lines."""
+    """The maximal runs of alike windows, extended across contiguous matching-shape lines and
+    joined across `MAX_GAP` differing lines."""
     found = []
     for (p, q, d), starts in diagonals(proofs, window, max_copies, allowed=allowed).items():
-        runs: list[list[int]] = []  # [first, end, gaps]
+        lines_a, lines_b = proofs[p].lines, proofs[q].lines
+        limit_a = min(len(lines_a), len(lines_b) - d)
+        intervals: list[tuple[int, int]] = []
         for i in sorted(starts):
-            if runs and i <= runs[-1][1] + MAX_GAP:
-                runs[-1][2] += max(0, i - runs[-1][1])
-                runs[-1][1] = i + window
+            if intervals and i + window <= intervals[-1][1]:
+                continue
+            lo, hi = i, i + window
+            while lo > 0 and lo + d > 0 and lines_a[lo - 1].shape == lines_b[lo - 1 + d].shape:
+                lo -= 1
+            while hi < limit_a and lines_a[hi].shape == lines_b[hi + d].shape:
+                hi += 1
+            if p == q:
+                hi = min(hi, lo + d)
+            if intervals and lo <= intervals[-1][1]:
+                intervals[-1] = (intervals[-1][0], max(intervals[-1][1], hi))
             else:
-                runs.append([i, i + window, 0])
+                intervals.append((lo, hi))
+        runs: list[list[int]] = []  # [first, end, gaps]
+        for lo, hi in intervals:
+            if runs and lo <= runs[-1][1] + MAX_GAP:
+                runs[-1][2] += max(0, lo - runs[-1][1])
+                runs[-1][1] = max(runs[-1][1], hi)
+            else:
+                runs.append([lo, hi, 0])
         for i, end, gaps in runs:
             n = min(end - i, d) if p == q else end - i
+            if p == q and end - i > d:
+                gaps = sum(lines_a[i + k].shape != lines_b[i + d + k].shape for k in range(n))
             found.append(score(Copy(proofs[p], proofs[q], i, i + d, n, gaps)))
     return found
 
@@ -583,12 +653,15 @@ def _scan_wanted_worker(rel: str) -> tuple[str, dict[tuple[int, ...], int]]:
     max_copies: int = _WORKER_STATE["max_copies"]  # type: ignore[assignment]
     hits: dict[tuple[int, ...], int] = {}
     for shapes in scan_shapes((root / rel).read_text(encoding="utf-8"), min_lines):
+        seen_in_proof: set[tuple[int, ...]] = set()
         for i in range(len(shapes) - min_lines + 1):
             w = tuple(shapes[i:i + min_lines])
             if w in wanted:
-                c = hits.get(w, 0)
-                if c <= max_copies:
-                    hits[w] = c + 1
+                seen_in_proof.add(w)
+        for w in seen_in_proof:
+            c = hits.get(w, 0)
+            if c <= max_copies:
+                hits[w] = c + 1
     return rel, hits
 
 
@@ -760,7 +833,8 @@ def find(root: Path, paths: list[str], changed: dict[str, list[tuple[int, int]] 
             max_copies = thresholds.get("max_copies", 12)
             exam_proofs = _scan_files(root, sorted(exam_set))
             examined = len(exam_proofs)
-            counts: dict[tuple[int, ...], int] = defaultdict(int)
+            spot_counts: dict[tuple[int, ...], int] = defaultdict(int)
+            proof_counts: dict[tuple[int, ...], int] = defaultdict(int)
             wanted: set[tuple[int, ...]] = set()
             for proof in exam_proofs:
                 if min_lines <= 0 or len(proof.lines) < min_lines:
@@ -768,21 +842,29 @@ def find(root: Path, paths: list[str], changed: dict[str, list[tuple[int, int]] 
                 touched = changed is None or overlaps(
                     (proof.lines[0].start, proof.lines[-1].end), changed.get(proof.path, []))
                 shapes = [line.shape for line in proof.lines]
+                seen_in_proof: set[tuple[int, ...]] = set()
                 for i in range(len(shapes) - min_lines + 1):
                     w = tuple(shapes[i:i + min_lines])
-                    counts[w] += 1
+                    if min_lines >= 2 and _is_constant_window(w):
+                        continue
+                    spot_counts[w] += 1
+                    seen_in_proof.add(w)
                     if touched:
                         wanted.add(w)
-            if wanted and max_copies >= 2:
+                for w in seen_in_proof:
+                    proof_counts[w] += 1
+            if wanted and max_copies >= 1:
                 bg_files = [rel for rel in pool if rel not in exam_set]
                 win_files: dict[tuple[int, ...], list[str]] = defaultdict(list)
                 for rel, hits in _scan_wanted_shapes(
                         root, bg_files, frozenset(wanted), min_lines, max_copies):
                     for w, c in hits.items():
-                        counts[w] += c
-                        if counts[w] <= max_copies:
+                        spot_counts[w] += c
+                        proof_counts[w] += c
+                        if proof_counts[w] <= max_copies:
                             win_files[w].append(rel)
-                allowed = {w for w in wanted if 2 <= counts[w] <= max_copies}
+                allowed = {w for w in wanted
+                           if spot_counts[w] >= 2 and proof_counts[w] <= max_copies}
                 if allowed:
                     needed_bg = sorted({rel for w in allowed for rel in win_files.get(w, ())})
                     bg_proofs = _scan_files(root, needed_bg)
@@ -861,16 +943,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min-lines", type=int, default=4,
                         help="the fewest alike logical lines in a block (default 4)")
     parser.add_argument("--min-weight", type=int, default=15,
-                        help="the fewest names, other than local ones, in the substantive lines "
-                        "of a block (default 15)")
+                        help="the fewest non-local, non-keyword names or numerals in the "
+                        "substantive lines of a block (default 15)")
     parser.add_argument("--max-renamed", type=int, default=2,
                         help="the most pairs of differing names or numerals repo-wide (default 2)")
     parser.add_argument("--local-max-renamed", type=int, default=DEFAULT_LOCAL_MAX_RENAMED,
                         help="the most pairs of differing names or numerals for proofs in the same "
                         f"file or directory (0 disables; default {DEFAULT_LOCAL_MAX_RENAMED})")
     parser.add_argument("--max-copies", type=int, default=12,
-                        help="ignore line windows found in more places of the comparison scope "
-                        "(default 12)")
+                        help="ignore seed windows found in more distinct proofs of the comparison "
+                        "scope (default 12)")
     parser.add_argument("--limit", type=int, default=10, help="report at most this many")
     parser.add_argument("--github", action="store_true",
                         help="write the job summary and notice annotations")

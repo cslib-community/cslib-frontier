@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Common
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Stage 2 Post-Scan Collision Recovery and Bucket-Role Swap
@@ -30,6 +31,9 @@ open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
+
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
 
@@ -59,11 +63,8 @@ private theorem bindRead_fastStep {α : Type} {c U V w n_max base c₁ c₂ : �
     ValidProg w (base + largeSpaceWhp c U V w n_max) s (p >>= k) ∧
     FastStateStep base c U V w n_max θ fs' s ((Memory.spec 0).clientState s (p >>= k)) := by
   obtain ⟨hk_mc, hk_vp, hk_st⟩ := hk
-  refine ⟨?_, validProg_bind hvp ?_, ?_⟩
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres]
-    exact Nat.add_le_add hmc hk_mc
-  · rwa [hst, hres]
-  · rwa [clientState_bind, hst, hres]
+  refine ⟨by prog_cost [hst, hres], validProg_bind hvp (by rwa [hst, hres]),
+    by rwa [clientState_bind, hst, hres]⟩
 
 private theorem weakenCost {c U V w n_max base c₁ c₂ : ℕ}
     {θ : SeedWhp c U n_max} {fs' : FastState} {s : Memory.State} {p : Memory.Prog Unit}
@@ -220,14 +221,10 @@ private theorem stage2SwapRolesProg_fastStep {c U V w n_max base b : ℕ}
   simp only [setBktField] at hw1_step
   unfold stage2SwapRolesProg
   simp only [pure_bind]
-  refine ⟨by simp only [clientResult_bind, hro_st, hro_res, clientResult_pure_whp], ?_,
-    validProg_bind hro_vp (by
-      rw [hro_st, hro_res]
-      exact validProg_bind hw1_vp (validProg_pure _)),
+  refine ⟨by simp only [clientResult_bind, hro_st, hro_res, clientResult_pure_whp],
+    by prog_cost [hro_st, hro_res, hro_mc],
+    by valid_prog [hro_vp, hw1_vp] with [hro_st, hro_res],
     by rwa [clientState_bind, hro_st, hro_res, clientState_bind, clientState_pure_whp]⟩
-  simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pure,
-    hro_st, hro_res, hro_mc]
-  omega
 
 @[irreducible] private def stage2SwapCountsProg :
     (WhpCoreParams × ℕ) × ℕ → Memory.Prog Unit
@@ -413,11 +410,10 @@ private theorem stage2SwapScalarsProg_fastStep {c U V w n_max base b : ℕ}
     stage2SwapClearOmProg_fastStep henv hb h2_step.2.1 h2_step.2.2.1
   dsimp only
   unfold stage2SwapScalarsProg
-  refine ⟨by simp only [clientResult_bind, h1_res, clientResult_pure_whp], ?_,
-    validProg_bind h1_vp (validProg_bind h2_vp (validProg_bind h3_vp (validProg_pure _))), ?_⟩
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pure]; omega
-  · rw [clientState_bind, clientState_bind, clientState_bind, clientState_pure_whp]
-    exact (h1_step.trans h2_step).trans h3_step
+  refine ⟨by simp only [clientResult_bind, h1_res, clientResult_pure_whp],
+    by prog_cost, by valid_prog [h1_vp, h2_vp, h3_vp], ?_⟩
+  rw [clientState_bind, clientState_bind, clientState_bind, clientState_pure_whp]
+  exact (h1_step.trans h2_step).trans h3_step
 
 @[irreducible] private def stage2SwapPreAdvanceProg :
     (WhpCoreParams × ℕ) × (ℕ × ℕ) → Memory.Prog ℕ
@@ -515,16 +511,12 @@ private theorem stage2SwapPreAdvanceProg_fastStep {c U V w n_max base b omRole :
     (Nat.two_pow_pos w) hw_step.2.1 hw_step.2.2.1 (cand := 0)
   unfold stage2SwapPreAdvanceProg
   simp only [pure_bind]
-  refine ⟨by simp only [clientResult_bind, hdi_st, hdi_res, clientResult_pure_whp], ?_,
-    validProg_bind hrs1_vp (validProg_bind hdi_vp ?_), ?_⟩
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pure,
-      hdi_st, hdi_res, hdi_mc]
-    omega
-  · simpa only [hdi_st, hdi_res] using
-      validProg_bind hw_vp (validProg_bind hzh_vp (validProg_pure (fs.dirtyIdx + 1)))
-  · rw [clientState_bind, clientState_bind, hdi_st, hdi_res,
-      clientState_bind, clientState_bind, clientState_pure_whp]
-    exact (hrs1_step.trans hw_step).trans hzh_step
+  refine ⟨by simp only [clientResult_bind, hdi_st, hdi_res, clientResult_pure_whp],
+    by prog_cost [hdi_st, hdi_res, hdi_mc],
+    by valid_prog [hrs1_vp, hdi_vp, hw_vp, hzh_vp] with [hdi_st, hdi_res], ?_⟩
+  rw [clientState_bind, clientState_bind, hdi_st, hdi_res,
+    clientState_bind, clientState_bind, clientState_pure_whp]
+  exact (hrs1_step.trans hw_step).trans hzh_step
 
 @[irreducible] private def stage2SwapAdvanceNextProg :
     (WhpCoreParams × ℕ) × ℕ → Memory.Prog Unit
@@ -705,10 +697,9 @@ private theorem stage2SwapFinishProg_fastStep {c U V w n_max base b : ℕ}
     stage2SwapAdvanceNextProg_fastStep henv (by exact hnxt_fn) hpa_step.2.1 hpa_step.2.2.1
   dsimp only
   unfold stage2SwapFinishProg
-  refine ⟨?_, validProg_bind hpa_vp (by rwa [hpa_res]), ?_⟩
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hpa_res]; omega
-  · rw [clientState_bind, hpa_res]
-    exact hpa_step.trans han_step
+  refine ⟨by prog_cost [hpa_res], validProg_bind hpa_vp (by rwa [hpa_res]), ?_⟩
+  rw [clientState_bind, hpa_res]
+  exact hpa_step.trans han_step
 
 /-- Post-scan phase of Stage 2 (`d = ((cp, base), b)`). -/
 @[irreducible] def stage2PostScanGenProg :
@@ -838,16 +829,15 @@ theorem stage2PostScanGenProg_fastStep {c U V w n_max base b : ℕ}
       obtain ⟨hsf_mc, hsf_vp, hsf_step⟩ :=
         stage2SwapFinishProg_fastStep henv hb (by exact hrv.2.1) (by exact hdi_lt)
           (by exact hnxt_fn) hss_step.2.1 hss_step.2.2.1
+      dsimp only at hss_mc hsf_mc
       exact weakenCost (bindRead_fastStep hcl_st hcl_res hcl_mc.le hcl_vp (by
         rw [ite_eq_left hc0]
         exact bindRead_fastStep h0_st h0_res h0_mc.le h0_vp
           (bindRead_fastStep (c₂ := 72) hcr_st hcr_res hcr_mc.le hcr_vp (by
             rw [ite_eq_left hdone_b]
-            refine ⟨?_, validProg_bind hss_vp (by rwa [hss_res]), ?_⟩
-            · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hss_res]
-              exact Nat.add_le_add hss_mc hsf_mc
-            · rw [clientState_bind, hss_res]
-              exact hss_step.trans hsf_step))))
+            refine ⟨by prog_cost [hss_res], validProg_bind hss_vp (by rwa [hss_res]), ?_⟩
+            rw [clientState_bind, hss_res]
+            exact hss_step.trans hsf_step))))
     · rw [ite_eq_right hdone_b]
       exact weakenCost (bindRead_fastStep hcl_st hcl_res hcl_mc.le hcl_vp (by
         rw [ite_eq_left hc0]

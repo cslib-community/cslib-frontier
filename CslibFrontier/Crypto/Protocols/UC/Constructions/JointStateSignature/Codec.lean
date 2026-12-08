@@ -239,19 +239,14 @@ theorem computable_sigRoutedNet (C : Finset (Fin 2)) :
       · simp only [sigRoutedNet_inl, h, ↓reduceIte]
         exact (ComputableInPolyTime.const (encOut := sigIdealNetPort.reply) (Sum.inl none)).prod
           (ComputableInPolyTime.fst encSigState sigIOPort.query)
-  have hbackSwap := computable_fsigOnBackdoor.comp
-    ((ComputableInPolyTime.snd encSigState sigBackPort.query).prod
-      (ComputableInPolyTime.fst encSigState sigBackPort.query))
-  have hback : ComputableInPolyTime
-      (fun p : SigState × SigBackQ => sigRoutedNet C (.inr p.2) p.1)
-      (encProd encSigState sigBackPort.query) (encProd sigIdealNetPort.reply encSigState) :=
-    ((ComputableInPolyTime.sumInr sigPartyPort.reply sigBackPort.reply).comp
-      ((ComputableInPolyTime.fst sigBackPort.reply encSigState).comp hbackSwap)).prod
-      ((ComputableInPolyTime.snd sigBackPort.reply encSigState).comp hbackSwap)
-  exact (ComputableInPolyTime.sumElimSnd
-    (left := fun s (x : Fin 2 × SigInput) => sigRoutedNet C (.inl x) s)
-    (right := fun s (b : SigBackQ) => sigRoutedNet C (.inr b) s) hparty hback).of_enc_eq
-      fun p => by rcases p with ⟨s, _ | _⟩ <;> rfl
+  have _ := computable_fsigOnBackdoor
+  refine (by polytime : ComputableInPolyTime
+      (fun p : SigState × RoutedNetQ 2 SigInput SigBackQ =>
+        p.2.elim (fun x => sigRoutedNet C (.inl x) p.1)
+          fun b => (Sum.inr (fsigOnBackdoor b p.1).1, (fsigOnBackdoor b p.1).2))
+      (encProd encSigState sigIdealNetPort.query)
+      (encProd sigIdealNetPort.reply encSigState)).of_enc_eq fun p => by
+    rcases p with ⟨s, _ | _⟩ <;> rfl
 
 private def fwdSign (m : ℕ) [NeZero m] (e : SigState) (sig : List Bool) :
     Option (SubSessionBackdoor (Fin m) SigBackQ) :=

@@ -13,9 +13,9 @@ public import CslibFrontier.Crypto.Computational.Encryption.OneWay
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Computational.DiffieHellman.Blinded
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
@@ -305,11 +305,8 @@ theorem advantage_elGamalOWProbGame_cdhGame_le (setup : ℕ → PMF F.Desc)
     (A : F.ElGamalOWAdversary) (n : ℕ) :
     Game.advantage (F.elGamalOWProbGame setup A n)
       (F.cdhGame setup (F.elGamalOWToCDHAdversary A) n) ≤ 4 / 2 ^ n := by
-  calc _ ≤ (3 : ℝ≥0) / 2 ^ n + 1 / 2 ^ n :=
-        (Game.advantage_triangle _ (F.elGamalOWGame setup A n) _).trans
-          (add_le_add (F.advantage_elGamalOWProbGame_elGamalOWGame_le setup A n)
-            (F.advantage_elGamalOWGame_cdhGame_le setup A n))
-    _ = 4 / 2 ^ n := by rw [← add_div]; norm_num
+  game_trans using [F.advantage_elGamalOWProbGame_elGamalOWGame_le setup A n,
+    F.advantage_elGamalOWGame_cdhGame_le setup A n]
 
 /-- **Multiplicative ElGamal is one-way under CDH** ([BonehShoup2023], Section 12.6.2, p. 500;
 Attack Game 12.6 and Definition 12.5, p. 495): if CDH holds for `F` under `setup`, every uniform

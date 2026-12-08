@@ -112,7 +112,7 @@ theorem length_enc_inr_le {fl : List ℕ} {m P k : ℕ} {d : PacketDesc} (h : Pa
         _ ≤ 2 * (m + 1) * (P + 1) := Nat.mul_le_mul htiles (hp.trans (Nat.le_succ _))
         _ ≤ B := hB
   rw [length_encSum]
-  simp only [Sum.elim_inr, encPacketDesc, length_encProd]
+  simp only [Sum.elim_inr, encPacketDesc_apply, encPacketDescFields, length_encProd]
   linarith
 
 /-- **The encoded length of a call** is at most `64 (B + 1) ^ 3 + 2 B R` when its scale, depth,
@@ -263,7 +263,7 @@ reduced at precision `N`. -/
 theorem length_encFrame_le {o : Option ChildCursor.State} {acc : ChildCursor.Acc (List ℕ)}
     {B : ℕ}
     (hst : ∀ s, o = some s →
-      let (j, i, β, g) := s
+      let ⟨j, i, β, g⟩ := s
       j ≤ B ∧ i ≤ B ∧ β.length ≤ B ∧ (∀ b ∈ β, b ≤ B) ∧ g ≤ B)
     (hacc : AccReduced N fl acc)
     (hst' : let (_, _, stored) := acc; stored.length ≤ B)
@@ -276,11 +276,11 @@ theorem length_encFrame_le {o : Option ChildCursor.State} {acc : ChildCursor.Acc
   have hopt : (encSilentOption ChildCursor.encState o).length ≤ 4 * B ^ 2 + 7 * B + 4 := by
     rcases o with _ | ⟨j, i, β, g⟩
     · simp [encSilentOption]
-    · obtain ⟨h1, h2, h3, h4, h5⟩ := hst (j, i, β, g) rfl
+    · obtain ⟨h1, h2, h3, h4, h5⟩ := hst ⟨j, i, β, g⟩ rfl
       have hβ := (length_encList_le encNat _ (b := B) fun b hb => length_encNat_le (h4 b hb)).trans
         (Nat.mul_le_mul_right _ h3)
-      simp only [encSilentOption, Function.Embedding.coeFn_mk, Option.elim_some, List.length_cons,
-        ChildCursor.encState, length_encProd, encUnary_apply, List.length_replicate]
+      simp only [encSilentOption_some, List.length_cons, ChildCursor.encState_apply,
+        ChildCursor.encStateFields, length_encProd, encUnary_apply, List.length_replicate]
       linarith
   have hstored := (length_encList_le (encList encNat) _ (b := B * (2 * B + 1)) fun y hy =>
     hred y (hstored_red y hy)).trans (Nat.mul_le_mul_right _ hst')

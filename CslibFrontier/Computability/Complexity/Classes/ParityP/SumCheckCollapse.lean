@@ -1630,13 +1630,11 @@ private lemma leastIrreducibleMonicP_pt {γ : Type} {encIn : γ ↪ List Bool} (
     (hw : ComputableInPolyTime w encIn encUnary) :
     ComputableInPolyTime (fun x => leastIrreducibleMonicP p (q x) (w x))
       encIn (encList encUnary) := by
-  unfold leastIrreducibleMonicP
-  refine optionElimWithInput
-    (findWithInput (range.comp hq)
-      (isIrreducibleMonicP_pt p hp (hq.comp (fst _ _))
-        (basePDigits_pt p hp (hw.comp (fst _ _)) (snd _ _))))
-    (replicate hw (const 0))
-    (basePDigits_pt p hp (hw.comp (fst _ _)) (snd _ _))
+  have _ := basePDigits_pt p hp (hw.comp (fst encIn encUnary)) (snd encIn encUnary)
+  have _ := isIrreducibleMonicP_pt p hp (hq.comp (fst encIn encUnary))
+    (basePDigits_pt p hp (hw.comp (fst encIn encUnary)) (snd encIn encUnary))
+  have _ := replicate (encA := encUnary) hw (const 0)
+  polytime [leastIrreducibleMonicP]
 
 private lemma extInv_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0 < p)
     {q : γ → ℕ} {g a : γ → List ℕ}
@@ -1646,15 +1644,12 @@ private lemma extInv_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0
     ComputableInPolyTime (fun x => extInv p (q x) (g x) (a x)) encIn (encList encUnary) := by
   have hglen : ComputableInPolyTime (fun x => (g x).length) encIn encUnary :=
     (length_list encUnary).comp hg
-  unfold extInv
-  refine optionElimWithInput
-    (findWithInput (range.comp hq)
-      (decide_eq'
-        (extMul_pt p hp (hg.comp (fst _ _)) (ha.comp (fst _ _))
-          (basePDigits_pt p hp (hglen.comp (fst _ _)) (snd _ _)))
-        (extOne_pt p (hglen.comp (fst _ _)))))
-    (replicate hglen (const 0))
-    (basePDigits_pt p hp (hglen.comp (fst _ _)) (snd _ _))
+  have _ := basePDigits_pt p hp (hglen.comp (fst encIn encUnary)) (snd encIn encUnary)
+  have _ := extMul_pt p hp (hg.comp (fst encIn encUnary)) (ha.comp (fst encIn encUnary))
+    (basePDigits_pt p hp (hglen.comp (fst encIn encUnary)) (snd encIn encUnary))
+  have _ := extOne_pt p (hglen.comp (fst encIn encUnary))
+  have _ := replicate (encA := encUnary) hglen (const 0)
+  polytime [extInv]
 
 private lemma extLagrangeBasis_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0 < p)
     {q D u : γ → ℕ} {g z : γ → List ℕ}
@@ -2825,32 +2820,23 @@ private theorem extOracleOf_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) 
   have hpref := listAppend' hr (cons' huVec (const []))
   unfold extOracleOf
   refine mapWithInput (range.comp hglen) ?_
-  have hfind : ComputableInPolyTime
-      (fun s : ((γ × List (List ℕ)) × ℕ) × ℕ =>
-        (List.range p).find? fun a =>
-          evalAdvice (S.eval (m s.1.1.1)) (W_blk.eval (m s.1.1.1)) (adv s.1.1.1)
-            (encExtSumCheckQuery
-              ⟨φ s.1.1.1, g s.1.1.1,
-                s.1.1.2 ++ [ModSumCheck.basePDigits p (g s.1.1.1).length s.1.2], s.2, a⟩))
-      (encProd encQ encUnary) (encOption encUnary) := by
-    refine findWithInput (const (List.range p)) ?_
-    have hq : ComputableInPolyTime
-        (fun z : (((γ × List (List ℕ)) × ℕ) × ℕ) × ℕ =>
-          encExtSumCheckQuery
-            ⟨φ z.1.1.1.1, g z.1.1.1.1,
-              z.1.1.1.2 ++ [ModSumCheck.basePDigits p (g z.1.1.1.1).length z.1.1.2],
-              z.1.2, z.2⟩)
-        (encProd (encProd encQ encUnary) encUnary) encBits :=
-      encoding_comp (encExtSumCheckQuery_mk_polyTime
-        (hφ.comp (hγ.comp (fst _ _).fst'))
-        (hg.comp (hγ.comp (fst _ _).fst'))
-        (hpref.comp (fst _ _).fst')
-        ((fst _ _).snd')
-        (snd _ _))
-    exact computableInPolyTime_evalAdvice_eval S W_blk
-      (hm.comp (hγ.comp (fst _ _).fst'))
-      (hadv.comp (hγ.comp (fst _ _).fst')) hq
-  exact optionGetDWithInput hfind (const 0)
+  have hq : ComputableInPolyTime
+      (fun z : (((γ × List (List ℕ)) × ℕ) × ℕ) × ℕ =>
+        encExtSumCheckQuery
+          ⟨φ z.1.1.1.1, g z.1.1.1.1,
+            z.1.1.1.2 ++ [ModSumCheck.basePDigits p (g z.1.1.1.1).length z.1.1.2],
+            z.1.2, z.2⟩)
+      (encProd (encProd encQ encUnary) encUnary) encBits :=
+    encoding_comp (encExtSumCheckQuery_mk_polyTime
+      (hφ.comp (hγ.comp (fst _ _).fst'))
+      (hg.comp (hγ.comp (fst _ _).fst'))
+      (hpref.comp (fst _ _).fst')
+      ((fst _ _).snd')
+      (snd _ _))
+  have _ := computableInPolyTime_evalAdvice_eval S W_blk
+    (hm.comp (hγ.comp (fst _ _).fst'))
+    (hadv.comp (hγ.comp (fst _ _).fst')) hq
+  polytime
 
 /-- Honest completeness of `extOracleOf` when `adv` correctly decides `proverResidueSet p` on all
 queries of length `≤ extQueryBoundPoly p |>.eval m` with `(encCNF φ).length ≤ m`. -/

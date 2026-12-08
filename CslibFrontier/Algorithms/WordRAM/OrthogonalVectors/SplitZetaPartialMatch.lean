@@ -28,6 +28,7 @@ import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.DataStructure.StateTransition
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.Realize
@@ -424,10 +425,7 @@ private theorem length_encList_encWildcardSym (u : List WildcardSym) :
     (encList encWildcardSym u).length = 5 * u.length := by
   induction u with
   | nil => rfl
-  | cons s t ih =>
-    rw [encList_cons, List.length_append, length_delimit, length_encWildcardSym, ih,
-      List.length_cons]
-    omega
+  | cons s t ih => enc_len [length_encWildcardSym, ih]
 
 open ComputableInPolyTime in
 private theorem computableInPolyTime_pmEmbedPoint :
@@ -900,7 +898,7 @@ theorem splitZeta_exponent_lt_two {c : ℝ} (hc : c < Real.logb 3 6) :
     (p.snd.flatMap fun b => (List.range d).map fun k => (b.getD k false).toNat)
 
 /-- Word-size envelope for native Yates `#OV` on `p`. -/
-@[expose] def ovZetaWordBound (p : List (List Bool) × List (List Bool)) : ℕ :=
+@[expose, local wram_arith] def ovZetaWordBound (p : List (List Bool) × List (List Bool)) : ℕ :=
   8 * (2 ^ OV.dim p + (p.fst.length + p.snd.length + 1) * (OV.dim p + 2) + 32)
 
 /-- Width admissibility predicate for native Yates `#OV`. -/
@@ -1763,13 +1761,13 @@ private theorem ovZetaProg_spec (p : List (List Bool) × List (List Bool)) {w : 
     hfit_bound _ (by dsimp only [ovZetaWordBound, d] at hbaseF ⊢; nlinarith)
   obtain ⟨hsc_safe, hsc⟩ := ovScatter_spec p.fst d baseF s₂ rfl
     (by rw [hbaseF, Nat.add_mul]; omega)
-    (fun m hm => clear_of_owns (by dsimp [Block.Owns]; omega))
+    (fun m hm => clear_of_owns (by wram_omega))
     (fun i hi k hk => by
       have hlt : 4 + i * d + k < baseF := by
         have : (i + 1) * d ≤ p.fst.length * d := Nat.mul_le_mul_right d hi
         rw [hbaseF, Nat.add_mul]
         nlinarith
-      exact (clear_of_not_owns (by dsimp [Block.Owns]; omega)).trans (hmemA i hi k hk))
+      exact (clear_of_not_owns (by wram_omega)).trans (hmemA i hi k hk))
     ⟨hfit_allocF, hfit_bound _ (by dsimp only [ovZetaWordBound, d] at *; nlinarith)⟩
   have hsc_mod := (framedTriple_iff_realization.mp hsc).2.2.1
   have hsc_post := hsc.post
@@ -1802,14 +1800,14 @@ private theorem ovZetaProg_spec (p : List (List Bool) × List (List Bool)) {w : 
         (by simp [Set.mem_Ico]; omega)
       have h2 := hsc_mod.2 addr (by dsimp [s₂]; omega) (by simp [Set.mem_Ico]; omega)
       exact (h0.trans (h1.trans h2)).trans
-        ((clear_of_not_owns (by dsimp [Block.Owns]; omega)).trans (hmemB j hj k hk)))
+        ((clear_of_not_owns (by wram_omega)).trans (hmemB j hj k hk)))
     (fun k => (Function.update_of_ne (by dsimp only [d] at *; omega) _ _).trans
       ((hyt_post.2 k).trans (sum_powerset_ovFreq p.fst d k)))
     ⟨hfit_allocOut, hfit_bound _ (by dsimp only [ovZetaWordBound, d] at *; nlinarith)⟩
   refine ⟨by
     dsimp only [OVZetaSafe]
     rw [hp_post.1, hp_post.2]
-    exact ⟨hfit_bound _ (by dsimp only [ovZetaWordBound, d] at *; omega), hp_safe, hsc_safe,
+    exact ⟨hfit_bound _ (by wram_omega), hp_safe, hsc_safe,
       hyt_safe, hfit_bound _ (by dsimp only [ovZetaWordBound, d] at *; nlinarith),
       hfit_bound _ (by dsimp only [ovZetaWordBound, d] at *; nlinarith), hq_safe⟩, ?_⟩
   have hfit_nB : Fits w p.snd.length :=
@@ -1996,13 +1994,13 @@ private def symCodeNat : WildcardSym → ℕ
 private theorem symCodeNat_lt_three (s : WildcardSym) : symCodeNat s < 3 := by
   cases s <;> decide
 
-private def ternIdx0 (step p : ℕ) : ℕ :=
+@[local wram_arith] private def ternIdx0 (step p : ℕ) : ℕ :=
   (p / step) * (3 * step) + p % step
 
-private def ternIdx1 (step p : ℕ) : ℕ :=
+@[local wram_arith] private def ternIdx1 (step p : ℕ) : ℕ :=
   ternIdx0 step p + step
 
-private def ternIdx2 (step p : ℕ) : ℕ :=
+@[local wram_arith] private def ternIdx2 (step p : ℕ) : ℕ :=
   ternIdx0 step p + 2 * step
 
 private theorem ternIdx_eq_block (step p t : ℕ) :
@@ -2859,18 +2857,18 @@ private theorem pmScatter_spec (db : List (List Bool)) (d d1 d2 dataBase baseG :
   let binX := packRadix 2 d2 (fun j => (db[i].getD (d1 + j) false).toNat)
   obtain ⟨hr1_safe, hr1_ft', hr1_res, hr1_st⟩ := radixEncode_from_mem (w := w) (mult := 3)
     (len := d1) (base := vecBase) (fun k => (db[i].getD k false).toNat) t (by omega)
-    (by dsimp only [tableSize, vecBase] at *; omega) (fun k hk => hvec_mem k (by omega))
+    (by omega) (fun k hk => hvec_mem k (by omega))
     (fun k _ => by cases db[i].getD k false <;> decide)
-    (hfit_env.2.1.of_le (by dsimp only [vecBase] at *; omega))
+    (hfit_env.2.1.of_le (by wram_omega))
     (hfit_env.2.1.of_le (by have := Nat.le_mul_of_pos_right (3 ^ d1) hp2_pos; omega))
   obtain ⟨hr2_safe, hr2_ft', hr2_res, hr2_st⟩ := radixEncode_from_mem (w := w) (mult := 2)
     (len := d2) (base := vecBase + d1) (fun j => (db[i].getD (d1 + j) false).toNat) t (by omega)
-    (by dsimp only [tableSize, vecBase] at *; omega)
+    (by omega)
     (fun j hj => by
       rw [show vecBase + d1 + j = vecBase + (d1 + j) by omega]
       exact hvec_mem _ (by omega))
     (fun j _ => by cases db[i].getD (d1 + j) false <;> decide)
-    (hfit_env.2.1.of_le (by dsimp only [vecBase] at *; omega))
+    (hfit_env.2.1.of_le (by wram_omega))
     (hfit_env.2.1.of_le (by have := Nat.le_mul_of_pos_left (2 ^ d2) hp3_pos; omega))
   have htern_lt : ternX < 3 ^ d1 := packRadix_lt _ fun k _ => by cases db[i].getD k false <;> decide
   have hbin_lt : binX < 2 ^ d2 :=
@@ -3054,12 +3052,8 @@ private theorem pmTernPass_spec (db : List (List Bool)) (d1 d2 baseG pass : ℕ)
             · exact h k (by omega) hk2⟩
   subst cur
   have hi2_lt : ternIdx2 step p < 3 ^ d1 * 2 ^ d2 := ternIdx2_lt_table hpass hp
-  have hi1_lt : ternIdx1 step p < 3 ^ d1 * 2 ^ d2 := by
-    dsimp only [ternIdx1, ternIdx2] at hi2_lt ⊢
-    omega
-  have hi0_lt : ternIdx0 step p < 3 ^ d1 * 2 ^ d2 := by
-    dsimp only [ternIdx2] at hi2_lt
-    omega
+  have hi1_lt : ternIdx1 step p < 3 ^ d1 * 2 ^ d2 := by wram_omega
+  have hi0_lt : ternIdx0 step p < 3 ^ d1 * 2 ^ d2 := by wram_omega
   have hnot_other (t_val : ℕ) (ht_lt : t_val < 2) :
       ¬∃ r < p, ternIdx2 step r = ternIdx0 step p + t_val * step := by
     rintro ⟨r, _, heq⟩
@@ -3090,10 +3084,8 @@ private theorem pmTernPass_spec (db : List (List Bool)) (d1 d2 baseG pass : ℕ)
   have hsum_le : u.mem (baseG + ternIdx0 step p) + u.mem (baseG + ternIdx1 step p) ≤ db.length :=
     hsum_eq ▸ List.countP_le_length
   have h3step_le : 3 * step ≤ 3 ^ d1 * 2 ^ d2 := three_mul_ternStep_le hpass
-  have ha2_eq : baseG + ternIdx0 step p + step + step = baseG + ternIdx2 step p := by
-    dsimp only [ternIdx2]; omega
-  have ha1_eq : baseG + ternIdx0 step p + step = baseG + ternIdx1 step p := by
-    dsimp only [ternIdx1]; omega
+  have ha2_eq : baseG + ternIdx0 step p + step + step = baseG + ternIdx2 step p := by wram_omega
+  have ha1_eq : baseG + ternIdx0 step p + step = baseG + ternIdx1 step p := by wram_omega
   have ha0_fr : baseG + ternIdx0 step p < u.frontier := by omega
   have ha1_fr : baseG + ternIdx0 step p + step < u.frontier := by omega
   have ha2_fr : baseG + ternIdx0 step p + step + step < u.frontier := by omega
@@ -3577,13 +3569,10 @@ private theorem pmQueryStep_spec (I : PartialMatchInstance)
   let ternU := packRadix 3 d1 (fun k => symCodeNat (I.queries[j].getD k .star))
   obtain ⟨hr_safe, hr_ft', hr_res, hr_st⟩ := radixEncode_from_mem (w := w) (mult := 3)
     (len := d1) (base := qVecBase) (fun k => symCodeNat (I.queries[j].getD k .star)) t (by omega)
-    (by dsimp only [qVecBase, qDataBase, d, d2] at *; omega) (fun k hk => hq_mem k (by omega))
+    (by wram_omega) (fun k hk => hq_mem k (by omega))
     (fun _ _ => symCodeNat_lt_three _)
-    (hfit_env.2.1.of_le (by dsimp only [qVecBase, qDataBase, d, d2] at *; omega))
-    (hfit_env.2.1.of_le (by
-      have := Nat.le_mul_of_pos_right (3 ^ d1) hp2_pos
-      dsimp only [d, d2] at *
-      omega))
+    (hfit_env.2.1.of_le (by wram_omega))
+    (hfit_env.2.1.of_le (by wram_omega [Nat.le_mul_of_pos_right (3 ^ d1) hp2_pos]))
   have htern_lt : ternU < 3 ^ d1 := packRadix_lt _ fun k _ => symCodeNat_lt_three _
   let rowBase := baseG + ternU * 2 ^ d2
   have hrow_end : rowBase + 2 ^ d2 ≤ bufBase := by
@@ -3608,23 +3597,21 @@ private theorem pmQueryStep_spec (I : PartialMatchInstance)
   let t₃ := (Memory.spec 0).clientState t₂ expProg
   have hfr3 : t₃.frontier = t.frontier := hexp_post.1
   have hrow_t₃ := pmQueryStep_rowMem_eq I d1 d2 baseG bufBase j hj hbuf_eq
-    (by dsimp only [d, d2] at *; omega) hG_mem hexp_mod.2
+    (by wram_omega) hG_mem hexp_mod.2
   obtain ⟨hsum_safe, hsum_ft⟩ := sumBuf_spec I.db (matchPrefix symRight d2)
     (nodup_matchPrefix symRight d2) _ _ bufBase rowBase (2 ^ d2)
     (fun _ hb => lt_two_pow_of_mem_matchPrefix hb) (length_matchPrefix_le symRight d2) t₃
-    (by have := length_matchPrefix_le symRight d2; dsimp only [d, d2] at *; omega)
-    (by dsimp only [rowBase, d, d2] at *; omega)
+    (by wram_omega [length_matchPrefix_le symRight d2]) (by wram_omega)
     hexp_post.2.2 hrow_t₃
-    ⟨hfit_env.2.1.of_le (by dsimp [d, d2] at *; omega),
-      hfit_env.2.1.of_le (by dsimp only [rowBase, d, d2] at *; omega), hfit_env.2.2⟩
+    ⟨hfit_env.2.1.of_le (by wram_omega), hfit_env.2.1.of_le (by wram_omega), hfit_env.2.2⟩
   have hsum_safe' := hexp_post.2.1.symm ▸ hsum_safe
   have hsum_ft' := hexp_post.2.1.symm ▸ hsum_ft
   refine ⟨by
     dsimp only [PMQueryStepSafe]
     rw [hr_res, hr_st]
-    exact ⟨hfit_env.1, hfit_env.2.1.of_le (by dsimp only [qVecBase, qDataBase, d, d2] at *; omega),
-      hr_safe, hfit_env.2.1.of_le (by dsimp only [rowBase, ternU, d, d2] at *; omega),
-      hexp_safe, hsum_safe', hfit_env.2.1.of_le (by omega), hfit_env.2.1.of_le (by omega)⟩, ?_⟩
+    exact ⟨hfit_env.1, hfit_env.2.1.of_le (by wram_omega), hr_safe,
+      hfit_env.2.1.of_le (by wram_omega), hexp_safe, hsum_safe',
+      hfit_env.2.1.of_le (by omega), hfit_env.2.1.of_le (by omega)⟩, ?_⟩
   have hlen_le_pow : ((Memory.spec 0).clientResult t₂ expProg).len ≤ 2 ^ d2 :=
     hexp_post.2.1 ▸ length_matchPrefix_le symRight d2
   unfold pmQueryStep
@@ -3644,17 +3631,15 @@ private theorem pmQueryStep_spec (I : PartialMatchInstance)
       (Memory.FramedTriple.pure (c := 0) ⟨rfl, hexp_post.1, by
         dsimp only
         rw [Function.update_of_ne (by omega),
-          hexp_mod.2 outBase (by dsimp [t₂]; omega)
-            (by simp [Set.mem_Ico]; dsimp only [d, d2]; omega)]
-        exact (Function.update_of_ne (by dsimp only [d, d2] at *; omega) _ _).trans ht_out0,
+          hexp_mod.2 outBase (by dsimp [t₂]; omega) (by simp only [Set.mem_Ico]; wram_omega)]
+        exact (Function.update_of_ne (by wram_omega) _ _).trans ht_out0,
         fun r hr => by
         dsimp only
         rcases Nat.lt_succ_iff_lt_or_eq.mp hr with hlt | rfl
         · rw [Function.update_of_ne (by omega),
             hexp_mod.2 (outBase + 1 + r) (by dsimp [t₂]; omega)
-              (by simp [Set.mem_Ico]; dsimp only [d, d2]; omega)]
-          exact (Function.update_of_ne (by dsimp only [d, d2] at *; omega) _ _).trans
-            (ht_prev r hlt)
+              (by simp only [Set.mem_Ico]; wram_omega)]
+          exact (Function.update_of_ne (by wram_omega) _ _).trans (ht_prev r hlt)
         · rw [Function.update_self, hsum_post.2,
             splitMatch_countP_eq_sharpPartialMatch I hd1_le hj]⟩)
   · have : d1 + d2 = d := Nat.add_sub_of_le hd1_le
@@ -3784,14 +3769,14 @@ private theorem pmScatter_ternYates_spec (I : PartialMatchInstance) (d1 dataBase
     (by dsimp only [d]; rw [hbaseG, Nat.add_mul]; omega)
     (fun idx hidx => by
       rw [hs₅_mem]
-      exact clear_of_owns (by dsimp only [Block.Owns, d, d2] at *; omega))
+      exact clear_of_owns (by wram_omega))
     (fun i hi k hk => by
       have hlt : dataBase + i * d + k < baseG := by
         have : (i + 1) * d ≤ I.db.length * d := Nat.mul_le_mul_right d hi
         rw [hbaseG, Nat.add_mul]
         nlinarith
       rw [hs₅_mem]
-      exact (clear_of_not_owns (by dsimp only [Block.Owns]; omega)).trans (hmem_db i hi k hk))
+      exact (clear_of_not_owns (by wram_omega)).trans (hmem_db i hi k hk))
     ⟨hfit_3, hfit_G, hfit_n⟩
   have hsc_mod := (framedTriple_iff_realization.mp hsc).2.2.1
   have hsc_post := hsc.post
@@ -3807,7 +3792,7 @@ private theorem pmScatter_ternYates_spec (I : PartialMatchInstance) (d1 dataBase
   have h1 := hyt_mod.2 addr (by rw [hsc_post.1]; omega) (by simp only [Set.mem_Ico]; omega)
   have h2 := hsc_mod.2 addr (by omega) (by simp only [Set.mem_Ico]; omega)
   rw [h1, h2, hs₅_mem]
-  exact clear_of_not_owns (by dsimp only [Block.Owns]; omega)
+  exact clear_of_not_owns (by wram_omega)
 
 private theorem splitZetaCoreProg_spec (I : PartialMatchInstance) (d1In dataBase : ℕ) {w : ℕ}
     (s₀ : Memory.State)
@@ -3863,10 +3848,7 @@ private theorem splitZetaCoreProg_spec (I : PartialMatchInstance) (d1In dataBase
     hfit_W _ (by dsimp only [outBase, s₄, bufBase, s₃, W, d] at hbaseG ⊢; nlinarith)
   obtain ⟨hsc_safe, hyt_safe, hsc, hyt, hs₇_fr, hs₇_G, hs₇_lo⟩ :=
     pmScatter_ternYates_spec I d1 dataBase baseG s₀ s₅ (min_le_right _ _) rfl
-      (by
-        have := Nat.one_le_two_pow (n := d2)
-        dsimp only [s₅, outBase, s₄, bufBase, s₃, tableSize, d2, d] at *
-        omega)
+      (by wram_omega)
       hbaseG hmem_db
       (hfit_W 3 (by dsimp only [W]; omega)) hfit_allocG
       (hfit_W (I.db.length + 2) (by dsimp only [W]; nlinarith))
@@ -3884,12 +3866,9 @@ private theorem splitZetaCoreProg_spec (I : PartialMatchInstance) (d1In dataBase
         rw [hbaseG, Nat.add_mul]
         dsimp only [addr]
         nlinarith
-      have h0 : s₈.mem addr = s₇.mem addr :=
-        Function.update_of_ne (by dsimp only [outBase, s₄, bufBase, s₃]; omega) _ _
+      have h0 : s₈.mem addr = s₇.mem addr := Function.update_of_ne (by wram_omega) _ _
       exact (h0.trans (hs₇_lo addr hlt_G)).trans (hmem_q j hj k hk))
-    (fun idx hidx => (Function.update_of_ne
-      (by dsimp only [outBase, s₄, bufBase, s₃, tableSize, d2, d] at *; omega) _ _).trans
-      (hs₇_G idx hidx))
+    (fun idx hidx => (Function.update_of_ne (by wram_omega) _ _).trans (hs₇_G idx hidx))
     ⟨hfit_W 3 (by dsimp only [W]; omega), hfit_allocOut,
       hfit_W I.db.length (by dsimp only [W]; nlinarith)⟩
   refine ⟨by

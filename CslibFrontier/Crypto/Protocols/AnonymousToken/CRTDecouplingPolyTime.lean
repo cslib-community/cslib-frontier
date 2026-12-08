@@ -742,27 +742,23 @@ private theorem computableInPolyTime_finishBadH5Binding (setup : WordG85Setup) :
         setup.Com.eval a.n a.ck (encCommitMsg (setup.msgs a.n a.ck a.jStar).bumpBal) a.rDummy)
       encWordBindFinishArgs encBits :=
     setup.Com.computableInPolyTime_eval_comp (by fun_prop) (by fun_prop) hm1W (by fun_prop)
-  have hfind : ComputableInPolyTime
-      (fun a : WordBindFinishArgs => a.res.cache.find? fun e =>
-        badH5WordPred setup a.n a.ck a.jStar a.res.ivStar a.res.dStar
-          (setup.msgs a.n a.ck a.jStar)
-          (setup.Com.eval a.n a.ck (encCommitMsg (setup.msgs a.n a.ck a.jStar).bumpBal) a.rDummy)
-          e.1)
-      encWordBindFinishArgs (encOption (encProd encWordH5Query encBits)) := by
-    refine ComputableInPolyTime.findWithInput (by fun_prop) ?_
-    exact computableInPolyTime_badH5WordPred setup (by fun_prop) (by fun_prop) (by fun_prop)
+  have _ : ComputableInPolyTime
+      (fun p : WordBindFinishArgs × (WordH5Query × List Bool) =>
+        badH5WordPred setup p.1.n p.1.ck p.1.jStar p.1.res.ivStar p.1.res.dStar
+          (setup.msgs p.1.n p.1.ck p.1.jStar)
+          (setup.Com.eval p.1.n p.1.ck
+            (encCommitMsg (setup.msgs p.1.n p.1.ck p.1.jStar).bumpBal) p.1.rDummy)
+          p.2.1)
+      (encProd encWordBindFinishArgs (encProd encWordH5Query encBits)) encBool :=
+    computableInPolyTime_badH5WordPred setup (by fun_prop) (by fun_prop) (by fun_prop)
       (by fun_prop) (by fun_prop) (hm0.comp (.fst _ _)) (hcStar.comp (.fst _ _)) (by fun_prop)
-  unfold finishBadH5Binding
-  refine ComputableInPolyTime.optionElimWithInput hfind
-    (hcStar.prod ((hm0W.prod (.const [])).prod (hm0W.prod (.const [])))) ?_
-  have hr0 : ComputableInPolyTime
-      (fun ⟨a, q, _⟩ =>
-        BitString.listXor (setup.lam a.n)
-          [q.label, setup.baseLabel a.n a.ck a.jStar q.gate, a.res.dStar])
-      (encProd encWordBindFinishArgs (encProd encWordH5Query encBits)) encBits := by
-    polytime
-  exact (hcStar.comp (.fst _ _)).prod
-    (((hm0W.comp (.fst _ _)).prod hr0).prod ((hm1W.comp (.fst _ _)).prod (by fun_prop)))
+  have _ := hcStar.comp (ComputableInPolyTime.fst encWordBindFinishArgs
+    (encProd encWordH5Query encBits))
+  have _ := hm0W.comp (ComputableInPolyTime.fst encWordBindFinishArgs
+    (encProd encWordH5Query encBits))
+  have _ := hm1W.comp (ComputableInPolyTime.fst encWordBindFinishArgs
+    (encProd encWordH5Query encBits))
+  polytime [finishBadH5Binding]
 
 /-- `badH5BindingReductionWord` is uniform strict PPT in the sense required by
 `CommitmentScheme.Binding`. -/

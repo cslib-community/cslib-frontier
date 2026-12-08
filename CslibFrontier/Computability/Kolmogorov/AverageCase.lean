@@ -10,12 +10,13 @@ module
 public import CslibFrontier.Computability.Complexity.AverageCase
 public import CslibFrontier.Computability.Kolmogorov.TimeBounded
 public import CslibFrontier.Probability.Entropy.BitString
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.UniformBridge
 import CslibFrontier.Computability.Kolmogorov.TimeBounded.Counting
 import CslibFrontier.Computability.Kolmogorov.TimeBounded.PolyTime
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Average-case hardness building blocks for time-bounded Kolmogorov complexity (`K^t`)
@@ -146,10 +147,9 @@ theorem sum_uniform_timeBoundedNat_lt_le {t : ℕ → ℕ} {n : ℕ} (ht : n + 1
         if timeBoundedNat t (List.ofFn x) < n - k then (1 : ℝ) else 0) =
         (((Finset.univ : Finset (BitString n)).filter fun x =>
           timeBoundedNat t (List.ofFn x) < n - k).card : ℝ) / (2 : ℝ) ^ n := by
-      simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-        ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat, Nat.cast_pow, Nat.cast_ofNat,
-        ← Finset.mul_sum, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one,
-        div_eq_inv_mul]
+      rw [sum_uniformOfFintype_toReal_mul, Finset.expect_eq_sum_div_card]
+      simp only [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one, Finset.card_univ,
+        Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
     rw [hsum]
     calc
       (((Finset.univ : Finset (BitString n)).filter fun x =>
@@ -168,8 +168,7 @@ private theorem pmf_map_true_le_one_sub_of_imp_false {α : Type*} (q : PMF α) (
     (hdisj : ∀ v, P v = true → Q v = false) :
     ((q.map P) true).toReal ≤ 1 - ((q.map Q) true).toReal := by
   have h := map_true_mono q (E := P) (F := fun a => !Q a) fun v _ hv => by simp [hdisj v hv]
-  rw [← ENNReal.toReal_one, ← ENNReal.toReal_sub_of_le (PMF.coe_le_one _ _) ENNReal.one_ne_top]
-  exact ENNReal.toReal_mono (ENNReal.sub_ne_top ENNReal.one_ne_top) (map_not_true q Q ▸ h)
+  ennreal_to_real using map_not_true q Q ▸ h
 
 /-- **[Liu and Pass, Proof of Theorem 5.2, Claim 1, §5.2, p. 12 of arXiv:2009.11514v1][LiuPass2020]:
 Acceptance probability of the threshold distinguisher on the uniform distribution $U_m$.** -/
@@ -264,11 +263,11 @@ theorem generator_threshold_accept_le {t : ℕ → ℕ} {m : ℕ} (hm : 1 ≤ m)
     have hbind_approx :
         1 - (((BitString.uniformList m).bind approx) true).toReal =
           ((2 : ℝ) ^ m)⁻¹ * ∑ x : BitString m, fail x := by
-      simp only [BitString.uniformList, PMF.bind_map, bind_apply_toReal, Function.comp_apply,
-        PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-        ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat, Nat.cast_pow, Nat.cast_ofNat,
-        ← Finset.mul_sum, fail, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
-        nsmul_eq_mul, mul_one]
+      rw [BitString.uniformList, PMF.bind_map, bind_apply_toReal]
+      simp only [Function.comp_apply, sum_uniformOfFintype_toReal_mul,
+        Finset.expect_eq_sum_div_card, fail, Finset.sum_sub_distrib, Finset.sum_const,
+        Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
+        Nat.cast_ofNat, nsmul_eq_mul, mul_one]
       field_simp
     rw [hbind_approx, ← mul_assoc]
     congr 1

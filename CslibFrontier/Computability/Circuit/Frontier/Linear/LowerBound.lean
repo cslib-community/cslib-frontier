@@ -537,16 +537,13 @@ theorem eventually_lt_mul_innerSize_of_isTotallyRegular (hr : 2 ≤ r) {A : ℝ}
     have : 2 * r * c.innerSize + 3 * N ≤ 4 * ((r - 1) * c.innerSize) + 4 * N := by
       have : 2 * r ≤ 4 * (r - 1) := by omega
       nlinarith
-    have h4 : (Nat.card V : ℝ) ≤ 4 * ((r - 1) * c.innerSize : ℕ) + 4 * N := by
-      exact_mod_cast hV.trans this
-    rw [hcast] at h4
-    linarith
+    rw [← hcast]
+    cast_linarith [hV.trans this]
   refine hN s (Nat.card V) (G.width π) hs (Nat.cast_nonneg _) hVs ?_ ?_
   · -- The demand: every layout has width at least `N`.
-    have h1 : (N : ℝ) ≤ G.width π := by exact_mod_cast hwidth π
     have h2 : 0 ≤ Real.log (Nat.card V + 1) :=
       Real.log_nonneg (by linarith [Nat.cast_nonneg (α := ℝ) (Nat.card V)])
-    linarith
+    cast_linarith [hwidth π]
   · -- The supply: the layout hypothesis, with the cycle rank of the reduction.
     have hrank' : (G.cycleRank : ℝ) ≤ s - N + 1 := by cast_linarith [hrank]
     have := mul_le_mul_of_nonneg_left hrank' (by linarith : 0 ≤ A + η)

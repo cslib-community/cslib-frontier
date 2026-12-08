@@ -7,7 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Foundations.Data.Nat.Div
 public import CslibFrontier.Init
@@ -420,13 +420,9 @@ private theorem weightBefore_eq_prefixSum {k : ℕ} (W : Fin k → Fin k → ℕ
     weightBefore W u b = prefixSum (W u) b.val := by
   simp only [weightBefore, prefixSum, Fin.lt_def]
 
-/-- Row offset `idx * str` and row pointer `wb + idx * str` both fit word size `w` whenever
-`idx ≤ k` and `wb + str * k` fits. -/
-private theorem rowBase_fits {w wb str k idx : ℕ} (hwEnd : Fits w (wb + str * k))
-    (hle : idx ≤ k) : Fits w (idx * str) ∧ Fits w (wb + idx * str) := by
-  have hmul : idx * str ≤ str * k :=
-    Nat.mul_comm k str ▸ Nat.mul_le_mul_right str hle
-  exact ⟨hwEnd.of_le (by omega), hwEnd.of_le (by omega)⟩
+/-- Row offset `idx * str` is bounded by `str * k` whenever `idx ≤ k`. -/
+private theorem rowBase_le {str k idx : ℕ} (hle : idx ≤ k) : idx * str ≤ str * k :=
+  Nat.mul_comm k str ▸ Nat.mul_le_mul_right str hle
 
 /-- Shared read-only register frame (`zero`, `one`, `wBase`, `dBase`, `stride`, `activeK`,
 `targetT`) preserved across workspace helper phases. -/
@@ -477,43 +473,30 @@ def computeDegreesAndTotal : Code .standard 16 := ram[
 ]
 
 /-- Inner `degInnerBody` loop computing `rowDeg W u` in `val1` in `6 * k + 2` instructions. -/
-private theorem degInnerLoop_exec {w wb db str k t : ℕ} {W : Fin k → Fin k → ℕ}
+private theorem degInnerLoop_exec {w wb db str k : ℕ} {W : Fin k → Fin k → ℕ}
     (u : Fin k) {x : Data 16} (hstr : k ≤ str)
     (hwEnd : Fits w (wb + str * k)) (hdEnd : Fits w (db + k))
     (htot : Fits w (totalDoubledWeight W)) (hmat : HoldsMatrix x.mem wb str W)
-    (hf : KargerFrame wb db str k t x) (hu : x.regs uReg = u.val)
+    (h1 : x.regs one = 1) (hk : x.regs activeK = k)
     (ha1 : x.regs addr1 = wb + u.val * str) (hv : x.regs vReg = 0) (hv1 : x.regs val1 = 0) :
     ∃ q, ExecWithin w ram[while vReg < activeK do [ ⟪degInnerBody⟫ ]] x q (6 * k + 2) ∧
-      KargerFrame wb db str k t q ∧ q.regs uReg = u.val ∧ q.regs totS = x.regs totS ∧
       q.regs val1 = rowDeg W u ∧ q.mem = x.mem := by
-  let Inv (q : Data 16) : Prop :=
-    KargerFrame wb db str k t q ∧ q.regs uReg = u.val ∧ q.regs totS = x.regs totS ∧
-    q.regs addr1 = wb + u.val * str ∧ q.regs vReg ≤ k ∧
-    q.regs val1 = prefixSum (W u) (q.regs vReg) ∧ q.mem = x.mem
-  have hbody : ∀ q, Inv q → (Cond.lt vReg activeK).Holds q →
-      ∃ q', ExecWithin w degInnerBody q q' 4 ∧ Inv q' ∧ k - q'.regs vReg < k - q.regs vReg := by
-    rintro q ⟨hqf, hqu, hqtot, hqa1, hqv_le, hqval1, hqmem⟩ hvc
-    obtain ⟨v_val, hv_eq⟩ : ∃ v_val, q.regs vReg = v_val := ⟨_, rfl⟩
-    have hv_lt : v_val < k := by simpa [Cond.holds_lt, hv_eq, hqf.activeK_eq] using hvc
+  let P (v_val : ℕ) (q : Data 16) : Prop :=
+    q.regs val1 = prefixSum (W u) v_val ∧ q.mem = x.mem
+  refine WP.exists_execWithin ?_
+  refine WP.loop_count (N := k) (T := 4) P (by decide) hk (by rw [hv]; exact Nat.zero_le _)
+    ⟨by rw [hv, hv1, prefixSum_zero], rfl⟩ ?_ ?_
+  · intro v_val hv_lt _ m hv_eq ⟨hqval1, hqmem⟩
+    wram_simp at hv_eq hqval1 hqmem
     let v : Fin k := ⟨v_val, hv_lt⟩
-    have hcell_fit : Fits w (wb + u.val * str + v_val) :=
-      hwEnd.of_le (Nat.le_of_lt (matAddr_lt_end hstr u v))
-    have hsum_fit : Fits w (prefixSum (W u) v_val + W u v) :=
-      prefixSum_succ hv_lt (W u) ▸ htot.of_le ((prefixSum_le_sum (W u) (v_val + 1)).trans
-        (rowDeg_le_totalDoubledWeight W u))
-    have hv_fit : Fits w (v_val + 1) := hdEnd.of_le (by omega)
-    have hread : q.mem (wb + u.val * str + v_val) = W u v := hqmem ▸ hmat u v
-    rw [hv_eq] at hqval1
-    wram_exec [degInnerBody, hqf.one_eq, hqa1, hv_eq, hread, hqval1, hcell_fit, hsum_fit, hv_fit]
-    refine ⟨⟨by struct_frame hqf, by wram_simp [hqu], by wram_simp [hqtot],
-      by wram_simp [hqa1], by wram_simp; omega, ?_, hqmem⟩, by wram_simp [hv_eq]; omega⟩
-    wram_simp [prefixSum_succ hv_lt (W u)]; rfl
-  obtain ⟨q, hloop, ⟨hqf, hqu, hqtot, _, hqv_le, hqval1, hqmem⟩, hvc⟩ :=
-    ExecWithin.loop_invariant Inv (fun q => k - q.regs vReg) hbody
-      ⟨hf, hu, rfl, ha1, by omega, by rw [hv, hv1, prefixSum_zero], rfl⟩
-  have hv_end : q.regs vReg = k := by simp only [Cond.holds_lt, hqf.activeK_eq] at hvc; omega
-  exact ⟨q, hloop.mono (by rw [hv]; omega), hqf, hqu, hqtot,
-    by rw [hqval1, hv_end, prefixSum_full]; rfl, hqmem⟩
+    have := matAddr_lt_end (wb := wb) hstr u v
+    have := (prefixSum_le_sum (W u) (v_val + 1)).trans (rowDeg_le_totalDoubledWeight W u)
+    have hps := prefixSum_succ hv_lt (W u)
+    have hread : m (wb + u.val * str + v_val) = W u v := hqmem ▸ hmat u v
+    wram_exec * [degInnerBody, h1, ha1, hv_eq, hread, hqval1]
+    exact ⟨by wram_simp, by wram_simp [hps]; rfl, by wram_simp [hqmem]⟩
+  · intro _ _ _ ⟨hqval1, hqmem⟩
+    exact ⟨by rw [hv]; omega, by rw [hqval1, prefixSum_full]; rfl, hqmem⟩
 
 /-- `computeDegreesAndTotal` initializes `D[0..k)` and `totS` in `6 * k ^ 2 + 12 * k + 6`
 instructions while modifying only `Finset.Ico db (db + k)`. -/
@@ -530,66 +513,47 @@ theorem computeDegreesAndTotal_exec {w wb db str k : ℕ} {W : Fin k → Fin k �
       y.regs wBase = wb ∧ y.regs dBase = db ∧ y.regs stride = str ∧
       y.regs activeK = k ∧ y.regs targetT = x.regs targetT ∧
       y.regs totS = totalDoubledWeight W := by
-  let OuterInv (y : Data 16) : Prop :=
-    KargerFrame wb db str k (x.regs targetT) y ∧
-    y.regs uReg ≤ k ∧
-    y.regs totS = prefixSum (rowDeg W) (y.regs uReg) ∧
+  let P (u_val : ℕ) (y : Data 16) : Prop :=
+    y.regs totS = prefixSum (rowDeg W) u_val ∧
     HoldsMatrix y.mem wb str W ∧
     Modifies (Finset.Ico db (db + k)) x.mem y.mem ∧
-    ∀ a : Fin k, a.val < y.regs uReg → y.mem (db + a.val) = rowDeg W a
-  have houter_body : ∀ y, OuterInv y → (Cond.lt uReg activeK).Holds y →
-      ∃ z, ExecWithin w degOuterBody y z (6 * k + 10) ∧ OuterInv z ∧
-        k - z.regs uReg < k - y.regs uReg := by
-    rintro y ⟨hyf, hyu_le, hytot, hymat, hymod, hydeg⟩ hc
-    obtain ⟨u_val, hu_eq⟩ : ∃ u_val, y.regs uReg = u_val := ⟨_, rfl⟩
-    have hu_lt : u_val < k := by simpa [Cond.holds_lt, hu_eq, hyf.activeK_eq] using hc
+    ∀ a : Fin k, a.val < u_val → y.mem (db + a.val) = rowDeg W a
+  refine WP.exists_execWithin ?_
+  wram_exec * [computeDegreesAndTotal]
+  refine WP.loop_count (N := k) (T := 6 * k + 10) P (by decide) (by wram_simp [hactiveK])
+    (by wram_simp; exact Nat.zero_le _)
+    ⟨by wram_simp [prefixSum_zero], hmat, Modifies.refl _ _, fun _ ha => by wram_simp at ha⟩ ?_ ?_
+  · intro u_val hu_lt _ m hu_eq ⟨hytot, hymat, hymod, hydeg⟩
+    wram_simp at hu_eq hytot hymat hymod hydeg
     let u : Fin k := ⟨u_val, hu_lt⟩
-    obtain ⟨hmul_fit, hrow_fit⟩ := rowBase_fits hwEnd (Nat.le_of_lt hu_lt)
-    wram_exec [degOuterBody, hyf.stride_eq, hyf.wBase_eq, hu_eq, hmul_fit, hrow_fit]
-    wram_call (degInnerLoop_exec u hstr hwEnd hdEnd htot hymat (by struct_frame hyf)
-      (by wram_simp [hu_eq]; rfl) (by wram_simp; rfl) (by wram_simp) (by wram_simp))
-      with q ⟨hqf, hqu, hqtot, hval1, hqmem⟩
-    have hqm : q.mem = y.mem := by mem_frame
-    have hqt : q.regs totS = y.regs totS := by regs_frame
-    have htot_fit : Fits w (prefixSum (rowDeg W) u_val + rowDeg W u) :=
-      prefixSum_succ hu_lt (rowDeg W) ▸ htot.of_le (prefixSum_le_sum (rowDeg W) (u_val + 1))
-    have hdu_fit : Fits w (db + u_val) := hdEnd.of_le (by omega)
-    have hu1_fit : Fits w (u_val + 1) := hdEnd.of_le (by omega)
-    rw [hu_eq] at hytot
-    wram_exec [hqf.dBase_eq, hqf.one_eq, (show q.regs uReg = u_val from hqu), hval1, hqt,
-      hytot, hdu_fit, htot_fit, hu1_fit]
-    refine ⟨⟨by struct_frame hqf, by wram_simp; omega,
-      by wram_simp [prefixSum_succ hu_lt (rowDeg W)]; rfl,
-      fun i j => by
-        simp only [Data.set_mem, Data.write_mem, hqm]
-        exact (update_matAddr_of_degAddr hstr hdisj y.mem u i j _).trans (hymat i j),
-      by simpa only [Data.set_mem, Data.write_mem, hqm] using
-        modifies_step_update hymod (degAddr_mem_Ico (db := db) u) (rowDeg W u),
-      fun a ha => ?_⟩, by wram_simp [hu_eq]; omega⟩
-    wram_simp at ha; simp only [Data.set_mem, Data.write_mem]
-    obtain rfl | hne := eq_or_ne a u
-    · exact Function.update_self _ _ _
-    · have hau : a.val ≠ u_val := Fin.val_ne_of_ne hne
-      rw [Function.update_of_ne (by omega : db + a.val ≠ db + u_val), hqm]
-      exact hydeg a (by rw [hu_eq]; omega)
-  wram_exec [computeDegreesAndTotal, h1]
-  refine WP.name fun x₀ hx₀_eq => ?_
-  have hx₀ : OuterInv x₀ := by
-    subst hx₀_eq
-    exact ⟨⟨by wram_simp, by wram_simp, by wram_simp [hwBase], by wram_simp [hdBase],
-      by wram_simp [hstride], by wram_simp [hactiveK], by wram_simp⟩,
-      by wram_simp; omega, by wram_simp [prefixSum_zero], hmat, Modifies.refl _ _,
-      fun _ ha => by wram_simp at ha⟩
-  have hx₀_u : x₀.regs uReg = 0 := by subst hx₀_eq; wram_simp
-  obtain ⟨y_end, hloop, ⟨hyf, _, hytot, hymat, hymod, hydeg⟩, huc⟩ :=
-    ExecWithin.loop_invariant OuterInv (fun y => k - y.regs uReg) houter_body hx₀
-  have hu_end : y_end.regs uReg = k := by simp only [Cond.holds_lt, hyf.activeK_eq] at huc; omega
-  have hmul : (k - x₀.regs uReg) * (6 * k + 10 + 2) = 6 * k ^ 2 + 12 * k := by
-    rw [hx₀_u, Nat.sub_zero]; ring
-  exact WP.of_execWithin hloop ⟨by omega,
-    ⟨hymat, fun a => hydeg a (hu_end ▸ a.isLt)⟩, hymod,
-    hyf.zero_eq, hyf.one_eq, hyf.wBase_eq, hyf.dBase_eq, hyf.stride_eq,
-    hyf.activeK_eq, hyf.targetT_eq, by rw [hytot, hu_end, prefixSum_full]; rfl⟩
+    have := rowBase_le (str := str) (Nat.le_of_lt hu_lt)
+    wram_exec * [degOuterBody, hstride, hwBase, hu_eq]
+    wram_call (degInnerLoop_exec u hstr hwEnd hdEnd htot (by wram_simp; exact hymat) (by wram_simp)
+      (by wram_simp [hactiveK]) (by wram_simp; rfl) (by wram_simp) (by wram_simp)) framed
+      with v₁ m₁ ⟨hval1, hqmem⟩
+    have : prefixSum (rowDeg W) (u_val + 1) ≤ totalDoubledWeight W :=
+      prefixSum_le_sum (rowDeg W) (u_val + 1)
+    have hps : prefixSum (rowDeg W) (u_val + 1) = prefixSum (rowDeg W) u_val + rowDeg W u :=
+      prefixSum_succ hu_lt (rowDeg W)
+    wram_exec * [hdBase, hu_eq, hval1, hytot]
+    refine ⟨by wram_simp, by wram_simp [hps], fun i j => ?_, ?_, fun a ha => ?_⟩
+    · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem, hqmem]
+      exact (update_matAddr_of_degAddr hstr hdisj m u i j _).trans (hymat i j)
+    · simpa only [Data.set_mem, Data.write_mem, Data.havoc_mem, hqmem] using
+        modifies_step_update hymod (degAddr_mem_Ico (db := db) u) (rowDeg W u)
+    · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
+      obtain rfl | hne := eq_or_ne a u
+      · exact Function.update_self _ _ _
+      · have hau : a.val ≠ u_val := Fin.val_ne_of_ne hne
+        rw [Function.update_of_ne (by omega : db + a.val ≠ db + u_val), hqmem]
+        exact hydeg a (by omega)
+  · intro _ _ _ ⟨hytot, hymat, hymod, hydeg⟩
+    refine ⟨?_, ⟨hymat, fun a => hydeg a a.isLt⟩, hymod, by wram_simp, by wram_simp,
+      by wram_simp [hwBase], by wram_simp [hdBase], by wram_simp [hstride],
+      by wram_simp [hactiveK], by wram_simp, by rw [hytot, prefixSum_full]; rfl⟩
+    wram_simp
+    ring_nf
+    omega
 
 end ComputeDegrees
 
@@ -935,12 +899,8 @@ private theorem scanThresholdLoop_exec {w k R : ℕ} (base : ℕ)
     have hpref_le : prefixSum f (i + 1) ≤ prefixSum f tgt.val := prefixSum_mono f hi_lt_tgt
     have hc : (Cond.lt val1 rem).Holds y := by simp only [Cond.holds_lt, hval1_i, hrem]; omega
     have ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := h_ne
-    have hsub_fit : Fits w ((R + 1 - prefixSum f i) - f ⟨i, hi_lt_k⟩) := hfit_R1.of_le (by omega)
-    have hidx1_fit : Fits w (i + 1) := hfit_idx.of_le (by omega)
-    have hptr1_fit : Fits w (base + (i + 1)) := hfit_ptr.of_le (by omega)
     refine WP.exists_execWithin (WP.loop_iter hc ?_)
-    wram_exec [hone, hbase, hi_eq, hrem, hval1_i, hmem ⟨i + 1, hi1_lt_k⟩,
-      hsub_fit, hidx1_fit, hptr1_fit]
+    wram_exec * [hone, hbase, hi_eq, hrem, hval1_i, hmem ⟨i + 1, hi1_lt_k⟩]
     wram_call (scanThresholdLoop_exec base h_ne hlo hhi hfit_R1 hfit_idx hfit_ptr d _
       (by wram_simp [hone]) (by wram_simp [hbase]) (by wram_simp; omega) (by wram_simp; omega)
       (by wram_simp) (fun _ => by wram_simp) (fun a => by wram_simp [hmem a]))
@@ -967,24 +927,21 @@ theorem uScan_exec {w wb db str k r_val : ℕ} {W : Fin k → Fin k → ℕ}
       y.regs uReg = u.val ∧
       y.regs rem = r_val + 1 - degBefore W u := by
   have hk_pos : 0 < k := Nat.zero_lt_of_lt u.isLt
+  have hu_lt : u.val < k := u.isLt
   rcases hsamp with ⟨hoff_le, hoff_lt⟩
   unfold edgeOffset at hoff_le hoff_lt
   have hwb_le := weightBefore_add_le_rowDeg W u v
   have hdb_le := degBefore_add_le_totalDoubledWeight W u
-  have hr1_fit : Fits w (r_val + 1) := htot.of_le (by omega)
-  have hdb0_fit : Fits w db := hdEnd.of_le (by omega)
   have hmem0 : x.mem db = rowDeg W ⟨0, hk_pos⟩ := by simpa using hdeg ⟨0, hk_pos⟩
   have hlo : prefixSum (rowDeg W) u.val ≤ r_val := by rw [← degBefore_eq_prefixSum]; omega
   have hhi : r_val < prefixSum (rowDeg W) u.val + rowDeg W u := by
     rw [← degBefore_eq_prefixSum]; omega
-  wram_exec [uScan, hrem, h1, hdBase, hmem0, hr1_fit, hdb0_fit]
-  wram_call (scanThresholdLoop_exec db (tgt := u) (by decide) hlo hhi hr1_fit
-    (hdEnd.of_le (by have := u.isLt; omega)) (hdEnd.of_le (by have := u.isLt; omega))
-    u.val _ (by wram_simp [h1]) (by wram_simp [hdBase]) (by wram_simp)
+  wram_exec * [uScan, hrem, h1, hdBase, hmem0]
+  wram_call (scanThresholdLoop_exec (w := w) db (tgt := u) (by decide) hlo hhi (by fits) (by fits)
+    (by fits) u.val _ (by wram_simp [h1]) (by wram_simp [hdBase]) (by wram_simp)
     (by wram_simp [prefixSum_zero]) (by wram_simp) (fun _ => by wram_simp)
     (fun a => by wram_simp [hdeg a]))
     with y ⟨hym, hy_u, _, _, hy_rem, hy_other⟩
-  have hu_lt : u.val < k := u.isLt
   exact ⟨by omega, hym,
     by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
     by regs_frame, by regs_frame, hy_u, degBefore_eq_prefixSum W u ▸ hy_rem⟩
@@ -1011,26 +968,24 @@ theorem vScan_exec {w wb db str k r_val : ℕ} {W : Fin k → Fin k → ℕ}
       y.regs addr2 = wb + u.val * str + v.val ∧
       y.regs val1 = W u v := by
   have hk_pos : 0 < k := Nat.zero_lt_of_lt v.isLt
+  have hv_lt : v.val < k := v.isLt
   rcases hsamp with ⟨hoff_le, hoff_lt⟩
   unfold edgeOffset at hoff_le hoff_lt
   let rem_u := r_val - degBefore W u
   have hrem_eq : r_val + 1 - degBefore W u = rem_u + 1 := by omega
-  have hrem1_fit : Fits w (rem_u + 1) := by
-    have := weightBefore_add_le_rowDeg W u v; have := degBefore_add_le_totalDoubledWeight W u
-    exact htot.of_le (by omega)
-  obtain ⟨hmul_fit, hrow_fit⟩ := rowBase_fits hwEnd (Nat.le_of_lt u.isLt)
+  have := weightBefore_add_le_rowDeg W u v
+  have := degBefore_add_le_totalDoubledWeight W u
+  have := rowBase_le (str := str) (Nat.le_of_lt u.isLt)
+  have := matAddr_lt_end (wb := wb) hstr u v
   have hm0 : x.mem (wb + u.val * str) = W u ⟨0, hk_pos⟩ := by simpa using hmat u ⟨0, hk_pos⟩
   have hlo : prefixSum (W u) v.val ≤ rem_u := by rw [← weightBefore_eq_prefixSum]; omega
   have hhi : rem_u < prefixSum (W u) v.val + W u v := by rw [← weightBefore_eq_prefixSum]; omega
-  wram_exec [vScan, huReg, hstride, hwBase, hm0, hmul_fit, hrow_fit]
-  wram_call (scanThresholdLoop_exec (wb + u.val * str) (tgt := v) (by decide) hlo hhi
-    hrem1_fit (hdEnd.of_le (by have := v.isLt; omega))
-    (hwEnd.of_le (Nat.le_of_lt (matAddr_lt_end hstr u v)))
-    v.val _ (by wram_simp [h1]) (by wram_simp) (by wram_simp)
+  wram_exec * [vScan, huReg, hstride, hwBase, hm0]
+  wram_call (scanThresholdLoop_exec (w := w) (wb + u.val * str) (tgt := v) (by decide) hlo hhi
+    (by fits) (by fits) (by fits) v.val _ (by wram_simp [h1]) (by wram_simp) (by wram_simp)
     (by wram_simp [hrem, hrem_eq, prefixSum_zero]) (by wram_simp) (fun _ => by wram_simp)
     (fun b => by wram_simp [hmat u b]))
     with y ⟨hym, hy_v, hy_a2, hy_v1, _, hy_other⟩
-  have hv_lt : v.val < k := v.isLt
   exact ⟨by omega, hym,
     by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
     by regs_frame, by regs_frame, by regs_frame, hy_v, hy_a2, hy_v1⟩
@@ -1063,28 +1018,22 @@ theorem phaseADegrees_exec {w wb db str m : ℕ}
   have htot_contract := totalDoubledWeight_contractMatrix hW huv
   have hS2_eq : (totalDoubledWeight W - W u v) - W u v =
       totalDoubledWeight (contractMatrix W u v) := by omega
-  have hS2_fit : Fits w (totalDoubledWeight (contractMatrix W u v)) := htot.of_le (by omega)
   have hdu_new_eq : (rowDeg W u - W u v) + (rowDeg W v - W u v) = rowDeg (mergePair W u v) u := by
     rw [rowDeg_mergePair_u hW huv, hW.1 v u]
-  have hdu_addr_fit : Fits w (db + u.val) := hdEnd.of_le (by have := u.isLt; omega)
-  have hdv_addr_fit : Fits w (db + v.val) := hdEnd.of_le (by have := v.isLt; omega)
-  have hS1_fit : Fits w (totalDoubledWeight W - W u v) := htot.of_le (by omega)
-  have hdu_sub_fit : Fits w (rowDeg W u - W u v) :=
-    htot.of_le ((Nat.sub_le _ _).trans (rowDeg_le_totalDoubledWeight W u))
-  have hdv_sub_fit : Fits w (rowDeg W v - W u v) :=
-    htot.of_le ((Nat.sub_le _ _).trans (rowDeg_le_totalDoubledWeight W v))
-  have hdu_new_fit : Fits w (rowDeg (mergePair W u v) u) :=
-    hS2_fit.of_le (rowDeg_mergePair_u_le_contract huv)
+  have := u.isLt
+  have := v.isLt
+  have := rowDeg_le_totalDoubledWeight W u
+  have := rowDeg_le_totalDoubledWeight W v
+  have := rowDeg_mergePair_u_le_contract (W := W) huv
   have hdu_ne : db + u.val ≠ wb + u.val * str + v.val :=
     (matAddr_ne_degAddr hstr hdisj u v u).symm
   have hdv_ne : db + v.val ≠ wb + u.val * str + v.val :=
     (matAddr_ne_degAddr hstr hdisj u v v).symm
   have hdu_mem : x.mem (db + u.val) = rowDeg W u := hws.2 u
   have hdv_mem : x.mem (db + v.val) = rowDeg W v := hws.2 v
-  wram_exec [phaseADegrees,
+  wram_exec * [phaseADegrees,
     h0, htotS, hv1, ha2, hdBase, huReg, hvReg, hdu_ne, hdv_ne, hdu_mem, hdv_mem,
-    hS1_fit, hS2_eq, hS2_fit, hdu_addr_fit, hdv_addr_fit, hdu_sub_fit, hdv_sub_fit,
-    hdu_new_eq, hdu_new_fit]
+    hS2_eq, hdu_new_eq]
   refine ⟨?_, ?_, ?_,
     by wram_simp [h0], by wram_simp [h1], by wram_simp [hwBase], by wram_simp [hdBase],
     by wram_simp [hstride], by wram_simp [hactiveK], by wram_simp, by wram_simp,
@@ -1128,11 +1077,10 @@ private theorem phaseAPtrs_exec {w wb db str m t : ℕ}
       y.regs addr1 = wb + u.val * str ∧
       y.regs addr2 = wb + v.val * str ∧
       y.regs idx = 0 := by
-  obtain ⟨hmul_u_fit, hrow_u_fit⟩ := rowBase_fits hwEnd (Nat.le_of_lt u.isLt)
-  obtain ⟨hmul_v_fit, hrow_v_fit⟩ := rowBase_fits hwEnd (Nat.le_of_lt v.isLt)
-  wram_exec [phaseAPtrs,
-    hf.zero_eq, hf.wBase_eq, hf.stride_eq, huReg, hvReg, hmul_u_fit, hrow_u_fit,
-    hmul_v_fit, hrow_v_fit, hwEnd.of_le (Nat.le_of_lt (matAddr_lt_end hstr v u))]
+  have := rowBase_le (str := str) (Nat.le_of_lt u.isLt)
+  have := rowBase_le (str := str) (Nat.le_of_lt v.isLt)
+  have := matAddr_lt_end (wb := wb) hstr v u
+  wram_exec * [phaseAPtrs, hf.zero_eq, hf.wBase_eq, hf.stride_eq, huReg, hvReg]
   refine ⟨?_, fun i => ?_, fun i j => ?_, by struct_frame hf, by wram_simp,
     by wram_simp [huReg], by wram_simp [hvReg], by wram_simp, by wram_simp, by wram_simp⟩
   · simp only [Data.set_mem, Data.write_mem]
@@ -1162,86 +1110,65 @@ private theorem mergeLoop_exec {w wb db str m t : ℕ}
       KargerFrame wb db str (m + 1) t y ∧
       y.regs totS = x.regs totS ∧
       y.regs uReg = u.val ∧ y.regs vReg = v.val := by
-  let Inv (y : Data 16) : Prop :=
-    KargerFrame wb db str (m + 1) t y ∧ y.regs totS = x.regs totS ∧
-    y.regs uReg = u.val ∧ y.regs vReg = v.val ∧
-    y.regs addr1 = wb + u.val * str ∧ y.regs addr2 = wb + v.val * str ∧
-    y.regs idx ≤ m + 1 ∧
+  let P (c_val : ℕ) (y : Data 16) : Prop :=
     Modifies (workspaceFootprint wb db str (m + 1)) x.mem y.mem ∧
     (∀ i : Fin (m + 1), y.mem (db + i.val) = rowDeg (mergePair W u v) i) ∧
-    HoldsMatrix y.mem wb str (mergeStepMatrix W u v (y.regs idx))
-  have hbody : ∀ y, Inv y → (Cond.lt idx activeK).Holds y →
-      ∃ z, ExecWithin w mergeBody y z 18 ∧ Inv z ∧
-        (m + 1) - z.regs idx < (m + 1) - y.regs idx := by
-    rintro y ⟨hyf, hytot, hyu, hyv, hya1, hya2, hyidx_le, hymod, hydeg, hymat⟩ hc
-    obtain ⟨c_val, hidx_eq⟩ : ∃ c_val, y.regs idx = c_val := ⟨_, rfl⟩
-    have hc_lt : c_val < m + 1 := by simpa [Cond.holds_lt, hidx_eq, hyf.activeK_eq] using hc
+    HoldsMatrix y.mem wb str (mergeStepMatrix W u v c_val)
+  refine WP.exists_execWithin ?_
+  refine WP.loop_count (N := m + 1) (T := 18) P (by decide) hf.activeK_eq
+    (by rw [hidx0]; exact Nat.zero_le _) ⟨Modifies.refl _ _, hdeg, hidx0 ▸ hmat0⟩ ?_ ?_
+  · intro c_val hc_lt _ mem hidx_eq ⟨hymod, hydeg, hymat⟩
+    wram_simp at hidx_eq hymod hydeg hymat
     let c : Fin (m + 1) := ⟨c_val, hc_lt⟩
-    have hc1_fit : Fits w (c_val + 1) := hdEnd.of_le (by omega)
-    have hskip (hmem : c_val = u.val ∨ c_val = v.val) :
-        Inv (y.set idx (c_val + 1)) ∧
-          (m + 1) - (y.set idx (c_val + 1)).regs idx < (m + 1) - y.regs idx :=
-      ⟨⟨by struct_frame hyf, by wram_simp [hytot], by wram_simp [hyu], by wram_simp [hyv],
-        by wram_simp [hya1], by wram_simp [hya2], by wram_simp; omega, hymod, hydeg,
-        fun i j => by
-          wram_simp; rw [mergeStepMatrix_step_eq_of_mem W u v hmem, ← hidx_eq]; exact hymat i j⟩,
-        by wram_simp [hidx_eq]; omega⟩
     unfold mergeBody
     by_cases hcu : c_val = u.val
-    · wram_exec [hyf.one_eq, hyu, hidx_eq, hcu, hc1_fit]; rw [← hcu]; exact hskip (Or.inl hcu)
+    · wram_exec * [hf.one_eq, huReg, hidx_eq, hcu]
+      exact ⟨by wram_simp [hcu], by wram_simp [hymod], by wram_simp; exact hydeg, fun i j => by
+        wram_simp
+        rw [mergeStepMatrix_step_eq_of_mem W u v (Or.inl hcu)]
+        exact hymat i j⟩
     · by_cases hcv : c_val = v.val
-      · wram_exec [hyf.one_eq, hyu, hyv, hidx_eq, hcu, hcv, hc1_fit]
-        rw [← hcv]; exact hskip (Or.inr hcv)
+      · wram_exec * [hf.one_eq, huReg, hvReg, hidx_eq, hcu, hcv]
+        exact ⟨by wram_simp [hcv], by wram_simp [hymod], by wram_simp; exact hydeg, fun i j => by
+          wram_simp
+          rw [mergeStepMatrix_step_eq_of_mem W u v (Or.inr hcv)]
+          exact hymat i j⟩
       · have hc_ne_u : c ≠ u := fun h => hcu (congrArg Fin.val h)
         have hc_ne_v : c ≠ v := fun h => hcv (congrArg Fin.val h)
-        obtain ⟨hcmul_fit, hcrow_fit⟩ := rowBase_fits hwEnd (Nat.le_of_lt c.isLt)
-        have hvc_fit : Fits w (wb + v.val * str + c_val) :=
-          hwEnd.of_le (Nat.le_of_lt (matAddr_lt_end hstr v c))
-        have huc_fit : Fits w (wb + u.val * str + c_val) :=
-          hwEnd.of_le (Nat.le_of_lt (matAddr_lt_end hstr u c))
-        have hcv_fit : Fits w (wb + c_val * str + v.val) :=
-          hwEnd.of_le (Nat.le_of_lt (matAddr_lt_end hstr c v))
-        have hcu_fit : Fits w (wb + c_val * str + u.val) :=
-          hwEnd.of_le (Nat.le_of_lt (matAddr_lt_end hstr c u))
-        have hsum_fit : Fits w (W u c + W v c) := by
-          have hmp : mergePair W u v u c = W u c + W v c := by
-            simp [mergePair, hc_ne_u.symm, huv, hc_ne_v]
-          have := entry_le_rowDeg (mergePair W u v) u c
-          have := rowDeg_mergePair_u_le_contract (W := W) huv
-          have := totalDoubledWeight_contractMatrix hW huv
-          exact htot.of_le (by omega)
-        have hread_vc : y.mem (wb + v.val * str + c_val) = W v c := by
-          simpa [mergeStepMatrix, c, hidx_eq, hc_ne_u, hc_ne_v] using hymat v c
-        have hread_uc : y.mem (wb + u.val * str + c_val) = W u c := by
-          simpa [mergeStepMatrix, c, hidx_eq, hc_ne_u, hc_ne_v] using hymat u c
+        have := rowBase_le (str := str) (Nat.le_of_lt c.isLt)
+        have := matAddr_lt_end (wb := wb) hstr v c
+        have := matAddr_lt_end (wb := wb) hstr u c
+        have := matAddr_lt_end (wb := wb) hstr c v
+        have := matAddr_lt_end (wb := wb) hstr c u
+        have hmp : mergePair W u v u c = W u c + W v c := by
+          simp [mergePair, hc_ne_u.symm, huv, hc_ne_v]
+        have := entry_le_rowDeg (mergePair W u v) u c
+        have := rowDeg_mergePair_u_le_contract (W := W) huv
+        have := totalDoubledWeight_contractMatrix hW huv
+        have hread_vc : mem (wb + v.val * str + c_val) = W v c := by
+          simpa [mergeStepMatrix, c, hc_ne_u, hc_ne_v] using hymat v c
+        have hread_uc : mem (wb + u.val * str + c_val) = W u c := by
+          simpa [mergeStepMatrix, c, hc_ne_u, hc_ne_v] using hymat u c
         have hne_uc_vc : wb + u.val * str + c_val ≠ wb + v.val * str + c_val :=
           fun h => huv (matAddr_inj hstr (i₁ := u) (j₁ := c) (i₂ := v) (j₂ := c) h).1
-        wram_exec [mergeUpdate, hyf.zero_eq, hyf.one_eq, hyf.wBase_eq, hyf.stride_eq,
-          hyu, hyv, hya1, hya2, hidx_eq, hcu, hcv, hne_uc_vc, hread_vc, hread_uc,
-          hvc_fit, huc_fit, hsum_fit, hcmul_fit, hcrow_fit, hcv_fit, hcu_fit, hc1_fit]
-        refine ⟨⟨by struct_frame hyf, by wram_simp [hytot], by wram_simp [hyu],
-          by wram_simp [hyv], by wram_simp [hya1], by wram_simp [hya2], by wram_simp; omega,
-          ?_, fun i => ?_, fun i j => ?_⟩, by wram_simp [hidx_eq]; omega⟩
-        · simp only [Data.set_mem, Data.write_mem]
+        wram_exec * [mergeUpdate, hf.zero_eq, hf.one_eq, hf.wBase_eq, hf.stride_eq,
+          huReg, hvReg, ha1, ha2, hidx_eq, hcu, hcv, hne_uc_vc, hread_vc, hread_uc]
+        refine ⟨by wram_simp, ?_, fun i => ?_, fun i j => ?_⟩
+        · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
           exact modifies_step_update (modifies_step_update (modifies_step_update
             (modifies_step_update hymod (Finset.mem_union_left _ (matAddr_mem_Ico hstr v c)) 0)
             (Finset.mem_union_left _ (matAddr_mem_Ico hstr u c)) _)
             (Finset.mem_union_left _ (matAddr_mem_Ico hstr c v)) 0)
             (Finset.mem_union_left _ (matAddr_mem_Ico hstr c u)) _
-        · simpa only [Data.set_mem, Data.write_mem, show c_val = c.val from rfl,
+        · simpa only [Data.set_mem, Data.write_mem, Data.havoc_mem, show c_val = c.val from rfl,
             update_degAddr_of_matAddr hstr hdisj] using hydeg i
-        · wram_simp
-          simp only [Data.set_mem, Data.write_mem, show c_val = c.val from rfl,
-            update_matAddr_eq hstr, hymat i j, hidx_eq]
+        · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem, show c_val = c.val from rfl,
+            update_matAddr_eq hstr, hymat i j]
           exact mergeStepMatrix_succ hW huv hc_ne_u hc_ne_v i j
-  obtain ⟨y_end, hloop, ⟨hyf, hytot, hyu, hyv, _, _, _, hymod, hydeg, hymat⟩, hnc⟩ :=
-    ExecWithin.loop_invariant Inv (fun y => (m + 1) - y.regs idx) hbody
-      ⟨hf, rfl, huReg, hvReg, ha1, ha2, by omega, Modifies.refl _ _, hdeg, hidx0 ▸ hmat0⟩
-  have hidx_end : y_end.regs idx = m + 1 := by
-    simp only [Cond.holds_lt, hyf.activeK_eq] at hnc; omega
-  exact ⟨y_end, hloop.mono (by rw [hidx0]; omega), hymod,
-    ⟨fun i j => by simpa [hidx_end, mergeStepMatrix_full] using hymat i j, hydeg⟩,
-    hyf, hytot, hyu, hyv⟩
+  · intro _ _ _ ⟨hymod, hydeg, hymat⟩
+    exact ⟨by rw [hidx0]; omega, hymod,
+      ⟨fun i j => by simpa [mergeStepMatrix_full] using hymat i j, hydeg⟩,
+      by struct_frame hf, by wram_simp, by wram_simp [huReg], by wram_simp [hvReg]⟩
 
 /-! #### Execution of Phase B (`compactSetup` + `compactLoop`) and `postRandStep` -/
 
@@ -1263,73 +1190,65 @@ private theorem compactLoop_exec {w wb db str m t : ℕ}
       KargerFrame wb db str m t y ∧ y.regs totS = x.regs totS := by
   let W₁ := mergePair W u v
   have hW₁ : IsMultigraph W₁ := isMultigraph_mergePair hW u v
-  let Inv (y : Data 16) : Prop :=
-    KargerFrame wb db str m t y ∧ y.regs totS = x.regs totS ∧ y.regs vReg = v.val ∧
-    y.regs addr1 = wb + m * str ∧ y.regs addr2 = wb + v.val * str ∧ y.regs idx ≤ m ∧
+  let P (c_val : ℕ) (y : Data 16) : Prop :=
     Modifies (workspaceFootprint wb db str (m + 1)) x.mem y.mem ∧
     (∀ i : Fin m, y.mem (db + i.val) = rowDeg (contractMatrix W u v) i) ∧
     (∀ c : Fin m, y.mem (wb + m * str + c.val) = W₁ (Fin.last m) c.castSucc) ∧
-    HoldsMatrix y.mem wb str (compactStepMatrix W₁ v (y.regs idx))
-  have hbody : ∀ y, Inv y → (Cond.lt idx activeK).Holds y →
-      ∃ z, ExecWithin w compactBody y z 11 ∧ Inv z ∧ m - z.regs idx < m - y.regs idx := by
-    rintro y ⟨hyf, hytot, hyv, hya1, hya2, hyidx_le, hymod, hydeg, hyrowm, hymat⟩ hc
-    obtain ⟨c_val, hidx_eq⟩ : ∃ c_val, y.regs idx = c_val := ⟨_, rfl⟩
-    have hc_lt : c_val < m := by simpa [Cond.holds_lt, hidx_eq, hyf.activeK_eq] using hc
+    HoldsMatrix y.mem wb str (compactStepMatrix W₁ v c_val)
+  refine WP.exists_execWithin ?_
+  refine WP.loop_count (N := m) (T := 11) P (by decide) hf.activeK_eq
+    (by rw [hidx0]; exact Nat.zero_le _) ⟨Modifies.refl _ _, hdeg, hrowm, hidx0 ▸ hmat0⟩ ?_ ?_
+  · intro c_val hc_lt _ mem hidx_eq ⟨hymod, hydeg, hyrowm, hymat⟩
+    wram_simp at hidx_eq hymod hydeg hyrowm hymat
     let c : Fin m := ⟨c_val, hc_lt⟩
-    have hc1_fit : Fits w (c_val + 1) := hdEnd.of_le (by omega)
     unfold compactBody
     by_cases hcv : c_val = v.val
-    · wram_exec [hyf.one_eq, hyv, hidx_eq, hcv, hc1_fit]
-      exact ⟨⟨by struct_frame hyf, by wram_simp [hytot], by wram_simp [hyv],
-        by wram_simp [hya1], by wram_simp [hya2], by wram_simp; omega, hymod, hydeg, hyrowm,
-        fun i j => by
-          wram_simp; rw [← hcv, compactStepMatrix_step_eq_of_eq W₁ v hcv, ← hidx_eq]
-          exact hymat i j⟩, by wram_simp [hidx_eq]; omega⟩
-    · obtain ⟨hcmul_fit, hcrow_fit⟩ := rowBase_fits hwEnd (Nat.le_of_lt c.castSucc.isLt)
-      have hmc_fit : Fits w (wb + m * str + c_val) :=
-        hwEnd.of_le (Nat.le_of_lt (matAddr_lt_end hstr (Fin.last m) c.castSucc))
-      have hvc_fit : Fits w (wb + v.val * str + c_val) :=
-        hwEnd.of_le (Nat.le_of_lt (matAddr_lt_end hstr v c.castSucc))
-      have hcv_fit : Fits w (wb + c_val * str + v.val) :=
-        hwEnd.of_le (Nat.le_of_lt (matAddr_lt_end hstr c.castSucc v))
-      have hread_mc : y.mem (wb + m * str + c_val) = W₁ (Fin.last m) c.castSucc := hyrowm c
-      wram_exec [compactUpdate,
-        hyf.one_eq, hyf.wBase_eq, hyf.stride_eq, hyv, hya1, hya2, hidx_eq, hcv,
-        hread_mc, hmc_fit, hvc_fit, hcmul_fit, hcrow_fit, hcv_fit, hc1_fit]
-      refine ⟨⟨by struct_frame hyf, by wram_simp [hytot], by wram_simp [hyv],
-        by wram_simp [hya1], by wram_simp [hya2], by wram_simp; omega,
-        ?_, fun i => ?_, fun c' => ?_, fun i j => ?_⟩, by wram_simp [hidx_eq]; omega⟩
-      · simp only [Data.set_mem, Data.write_mem]
+    · wram_exec * [hf.one_eq, hvReg, hidx_eq, hcv]
+      exact ⟨by wram_simp [hcv], by wram_simp [hymod], by wram_simp; exact hydeg,
+        by wram_simp; exact hyrowm, fun i j => by
+          wram_simp
+          rw [compactStepMatrix_step_eq_of_eq W₁ v hcv]
+          exact hymat i j⟩
+    · have hrow_c : c_val * str ≤ str * (m + 1) :=
+        rowBase_le (str := str) (k := m + 1) (idx := c_val) (by omega)
+      have hmc_lt : wb + m * str + c_val < wb + str * (m + 1) := by
+        simpa [c] using matAddr_lt_end (wb := wb) hstr (Fin.last m) c.castSucc
+      have hvc_lt : wb + v.val * str + c_val < wb + str * (m + 1) := by
+        simpa [c] using matAddr_lt_end (wb := wb) hstr v c.castSucc
+      have hcv_lt : wb + c_val * str + v.val < wb + str * (m + 1) := by
+        simpa [c] using matAddr_lt_end (wb := wb) hstr c.castSucc v
+      have hread_mc : mem (wb + m * str + c_val) = W₁ (Fin.last m) c.castSucc := hyrowm c
+      wram_exec * [compactUpdate, hf.one_eq, hf.wBase_eq, hf.stride_eq, hvReg, ha1, ha2,
+        hidx_eq, hcv, hread_mc]
+      refine ⟨by wram_simp, ?_, fun i => ?_, fun c' => ?_, fun i j => ?_⟩
+      · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
         exact modifies_step_update (modifies_step_update hymod
           (Finset.mem_union_left _ (matAddr_mem_Ico hstr v c.castSucc)) _)
           (Finset.mem_union_left _ (matAddr_mem_Ico hstr c.castSucc v)) _
-      · simpa only [Data.set_mem, Data.write_mem,
+      · simpa only [Data.set_mem, Data.write_mem, Data.havoc_mem,
           show c_val = c.castSucc.val from rfl, show i.val = i.castSucc.val from rfl,
           update_degAddr_of_matAddr hstr hdisj] using hydeg i
       · have hne (a b : Fin (m + 1)) (ha : a.val < m) :
             wb + m * str + c'.val ≠ wb + a.val * str + b.val := fun h =>
           absurd (congrArg Fin.val (matAddr_inj hstr (i₁ := Fin.last m) (j₁ := c'.castSucc) h).1)
             (by simp; omega)
-        simp only [Data.set_mem, Data.write_mem]
+        simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
         rw [show c_val = c.castSucc.val from rfl,
           Function.update_of_ne (hne c.castSucc v hc_lt),
           Function.update_of_ne (hne v c.castSucc hv_lt)]
         exact hyrowm c'
-      · wram_simp; simp only [Data.set_mem, Data.write_mem]
-        change Function.update (Function.update y.mem
+      · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
+        change Function.update (Function.update mem
             (wb + (⟨v.val, hv_lt⟩ : Fin m).val * str + c.val) (W₁ (Fin.last m) c.castSucc))
             (wb + c.val * str + (⟨v.val, hv_lt⟩ : Fin m).val) (W₁ (Fin.last m) c.castSucc)
             (wb + i.val * str + j.val) = _
         rw [update_matAddr_eq (by omega : m ≤ str), update_matAddr_eq (by omega : m ≤ str),
-          hymat i j, hidx_eq]
+          hymat i j]
         exact compactStepMatrix_succ hW₁ hv_lt (c := c) hcv i j
-  obtain ⟨y_end, hloop, ⟨hyf, hytot, _, _, _, _, hymod, hydeg, _, hymat⟩, hnc⟩ :=
-    ExecWithin.loop_invariant Inv (fun y => m - y.regs idx) hbody
-      ⟨hf, rfl, hvReg, ha1, ha2, by omega, Modifies.refl _ _, hdeg, hrowm, hidx0 ▸ hmat0⟩
-  have hidx_end : y_end.regs idx = m := by simp only [Cond.holds_lt, hyf.activeK_eq] at hnc; omega
-  exact ⟨y_end, hloop.mono (by rw [hidx0]; omega), hymod,
-    ⟨fun i j => by simpa [hidx_end, W₁, compactStepMatrix_full] using hymat i j, hydeg⟩,
-    hyf, hytot⟩
+  · intro _ _ _ ⟨hymod, hydeg, _, hymat⟩
+    exact ⟨by rw [hidx0]; omega, hymod,
+      ⟨fun i j => by simpa [W₁, compactStepMatrix_full] using hymat i j, hydeg⟩,
+      by struct_frame hf, by wram_simp⟩
 
 /-- Deterministic execution of Phase B (`compactSetup` followed by `compactLoop`) when `v < m`,
 compacting vertex `Fin.last m` into slot `v` to form `contractMatrix W u v`. -/
@@ -1349,39 +1268,40 @@ private theorem compactPhase_exec {w wb db str m t : ℕ}
       y.regs totS = x.regs totS := by
   let W₁ := mergePair W u v
   have hW₁ : IsMultigraph W₁ := isMultigraph_mergePair hW u v
-  obtain ⟨hmmul_fit, hmrow_fit⟩ := rowBase_fits hwEnd (Nat.le_succ m)
-  obtain ⟨hvmul_fit, hvrow_fit⟩ := rowBase_fits hwEnd (Nat.le_of_lt v.isLt)
-  have hdm_fit : Fits w (db + m) := hdEnd.of_le (by omega)
-  have hdv_fit : Fits w (db + v.val) := hdEnd.of_le (by omega)
+  have := rowBase_le (str := str) (k := m + 1) (Nat.le_succ m)
+  have := rowBase_le (str := str) (Nat.le_of_lt v.isLt)
   have hread_dm : x.mem (db + m) = rowDeg W₁ (Fin.last m) := hws1.2 (Fin.last m)
-  wram_exec [compactSetup, hf.wBase_eq, hf.dBase_eq, hf.stride_eq, hf.activeK_eq, hvReg,
-    hread_dm, hdm_fit, hdv_fit, hmmul_fit, hmrow_fit, hvmul_fit, hvrow_fit]
-  refine WP.name fun x₁ hx₁_eq => ?_
-  have hx₁_mem : x₁.mem = Function.update x.mem (db + v.val) (rowDeg W₁ (Fin.last m)) := by
-    subst hx₁_eq; simp only [Data.set_mem, Data.write_mem]
-  have hdeg : ∀ i : Fin m, x₁.mem (db + i.val) = rowDeg (contractMatrix W u v) i := fun i => by
-    rw [hx₁_mem, rowDeg_contractMatrix]; unfold embedCompact
+  refine WP.exists_execWithin ?_
+  wram_exec * [compactSetup, hf.wBase_eq, hf.dBase_eq, hf.stride_eq, hf.activeK_eq, hvReg,
+    hread_dm]
+  have hdeg : ∀ i : Fin m, Function.update x.mem (db + v.val) (rowDeg W₁ (Fin.last m))
+      (db + i.val) = rowDeg (contractMatrix W u v) i := fun i => by
+    rw [rowDeg_contractMatrix]; unfold embedCompact
     by_cases hiv : i.val = v.val
     · rw [hiv]; simp [W₁]
     · rw [Function.update_of_ne (by omega : db + i.val ≠ db + v.val)]
       simp only [hiv, ↓reduceIte]; exact hws1.2 i.castSucc
-  have hrowm : ∀ c : Fin m, x₁.mem (wb + m * str + c.val) = W₁ (Fin.last m) c.castSucc := fun c =>
-    by simpa only [hx₁_mem, Fin.val_last, Fin.val_castSucc] using
+  have hrowm : ∀ c : Fin m, Function.update x.mem (db + v.val) (rowDeg W₁ (Fin.last m))
+      (wb + m * str + c.val) = W₁ (Fin.last m) c.castSucc := fun c => by
+    simpa only [Fin.val_last, Fin.val_castSucc] using
       (update_matAddr_of_degAddr hstr hdisj x.mem v (Fin.last m) c.castSucc _).trans
         (hws1.1 (Fin.last m) c.castSucc)
-  have hmat0 : HoldsMatrix x₁.mem wb str (compactStepMatrix W₁ v 0) := fun i j => by
-    rw [hx₁_mem, compactStepMatrix_zero hW₁]
+  have hmat0 : HoldsMatrix (Function.update x.mem (db + v.val) (rowDeg W₁ (Fin.last m)))
+      wb str (compactStepMatrix W₁ v 0) := fun i j => by
+    rw [compactStepMatrix_zero hW₁]
     exact (update_matAddr_of_degAddr hstr hdisj x.mem v i.castSucc j.castSucc _).trans
       (hws1.1 i.castSucc j.castSucc)
-  obtain ⟨y, hloop, hmod, hws, hyf, hytot⟩ :=
-    compactLoop_exec (x := x₁) hW hv_lt (by struct_frame hf) (by regs_frame)
-      (by subst hx₁_eq; wram_simp) (by subst hx₁_eq; wram_simp) (by subst hx₁_eq; wram_simp)
-      hstr hdisj hwEnd hdEnd hdeg hrowm hmat0
-  have hx₁_mod : Modifies (workspaceFootprint wb db str (m + 1)) x.mem x₁.mem :=
-    hx₁_mem ▸ modifies_update_of_mem (Finset.mem_union_right _ (degAddr_mem_Ico v)) x.mem _
-  exact WP.of_execWithin hloop ⟨by omega,
-    modifies_trans_subset hx₁_mod hmod Finset.Subset.rfl Finset.Subset.rfl, hws, hyf,
-    by regs_frame⟩
+  wram_call (compactLoop_exec (u := u) hW hv_lt (by struct_frame hf) (by wram_simp [hvReg])
+      (by wram_simp) (by wram_simp) (by wram_simp) hstr hdisj hwEnd hdEnd
+      (by wram_simp [Data.write_mem]; exact hdeg) (by wram_simp [Data.write_mem]; exact hrowm)
+      (by wram_simp [Data.write_mem]; exact hmat0))
+    with y ⟨hmod, hws, hyf, hytot⟩
+  have hx₁_mod : Modifies (workspaceFootprint wb db str (m + 1)) x.mem
+      (Function.update x.mem (db + v.val) (rowDeg W₁ (Fin.last m))) :=
+    modifies_update_of_mem (Finset.mem_union_right _ (degAddr_mem_Ico v)) x.mem _
+  wram_simp [Data.write_mem] at hmod hytot
+  exact ⟨by omega, modifies_trans_subset hx₁_mod hmod Finset.Subset.rfl Finset.Subset.rfl,
+    hws, hyf, hytot⟩
 
 /-- Deterministic post-sampling execution: given `x.regs rem = r_val` with
 `IsSampledPair W r_val u v`, `postRandStep` contracts `(u, v)` and swap-compacts `Fin.last m` into
@@ -1403,12 +1323,12 @@ theorem postRandStep_exec {w wb db str m t r_val : ℕ}
       y.regs zero = 0 ∧ y.regs one = 1 := by
   have huv : u ≠ v := isSampledPair_ne hW hsamp
   have hmul_le : str * m ≤ str * (m + 1) := Nat.mul_le_mul_left str (Nat.le_succ m)
-  have htot_c_fit : Fits w (totalDoubledWeight (contractMatrix W u v)) :=
-    htot.of_le (by have := totalDoubledWeight_contractMatrix hW huv; omega)
+  have := totalDoubledWeight_contractMatrix hW huv
+  have htot_c_fit : Fits w (totalDoubledWeight (contractMatrix W u v)) := by fits
   have hdisj_m : wb + str * m ≤ db ∨ db + m ≤ wb := by omega
-  have hwEnd_m : Fits w (wb + str * m) := hwEnd.of_le (by omega)
-  have hdEnd_m : Fits w (db + m) := hdEnd.of_le (by omega)
-  wram_exec [postRandStep]
+  have hwEnd_m : Fits w (wb + str * m) := by fits
+  have hdEnd_m : Fits w (db + m) := by fits
+  wram_exec * [postRandStep]
   wram_call (uScan_exec hsamp h0 h1 hwBase hdBase hstride hactiveK htotS hrem hdEnd htot hws.2)
     with y1 ⟨hm1, h1_0, h1_1, h1_wb, h1_db, h1_str, h1_k, h1_t, h1_tot, h1_u, h1_rem⟩
   wram_call (vScan_exec hsamp h1_0 h1_1 h1_wb h1_db h1_str h1_k h1_tot h1_u h1_rem
@@ -1428,7 +1348,7 @@ theorem postRandStep_exec {w wb db str m t r_val : ℕ}
     (modifies_trans_subset (show Modifies (workspaceFootprint wb db str (m + 1)) x.mem y3.mem by
       simpa only [hm2, hm1] using hmod3) hmod4 Finset.Subset.rfl Finset.Subset.rfl)
     hmod5 Finset.Subset.rfl Finset.Subset.rfl
-  refine WP.seq (WP.bin hf5.activeK_eq hf5.one_eq (Nat.add_sub_cancel m 1) (hdEnd.of_le (by omega))
+  refine WP.seq (WP.bin hf5.activeK_eq hf5.one_eq (Nat.add_sub_cancel m 1) (by fits)
     (WP.branch (fun hc => ?_) (fun hc => ?_)))
   · have hv_lt : v.val < m := by wram_simp [Cond.holds_lt, h5_v] at hc; exact hc
     wram_call (compactPhase_exec (u := u) (t := t) hW hv_lt (by regs_frame)
@@ -1439,7 +1359,7 @@ theorem postRandStep_exec {w wb db str m t r_val : ℕ}
         by regs_frame, by omega, hdisj_m, hwEnd_m, hdEnd_m,
         htot_c_fit, h7_ws⟩, hf7.zero_eq, hf7.one_eq⟩
   · have hv_lt : ¬ v.val < m := by wram_simp [Cond.holds_lt, h5_v] at hc; exact hc
-    wram_exec
+    wram_exec *
     have hembed (i : Fin m) : embedCompact v i = i.castSucc := by
       simp [embedCompact, show i.val ≠ v.val by have := i.isLt; have := v.isLt; omega]
     exact ⟨hmod15,
@@ -1482,7 +1402,8 @@ private theorem contractStep_law_zero {w wb db str t m : ℕ}
           IsMultigraph W' ∧ ContractState w wb db str m t W' y)
       2 0 (heldGraph wb str) (PMF.pure ⟨m, contractMatrix W 0 (Fin.last m)⟩) := by
   have hW_zero (a b : Fin (m + 1)) : W a b = 0 := by
-    have := entry_le_totalDoubledWeight W a b; omega
+    have := entry_le_totalDoubledWeight W a b
+    omega
   have hcm_zero (i j : Fin m) : contractMatrix W 0 (Fin.last m) i j = 0 := by
     simp [contractMatrix, mergePair, hW_zero]
   have hdeg_zero (i : Fin m) : rowDeg (contractMatrix W 0 (Fin.last m)) i = 0 := by

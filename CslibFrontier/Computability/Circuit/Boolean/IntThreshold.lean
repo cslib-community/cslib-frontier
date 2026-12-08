@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave.Reduce
-import CslibFrontier.Computability.Circuit.CompositionDepth
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import Mathlib.Data.Nat.Size
@@ -284,9 +284,6 @@ private theorem size_maskWord_le (i : Fin op.arity) : (op.maskWord i).size ≤ o
       ≤ ∑ _j : Fin (op.width + 1), 1 := Finset.sum_le_sum fun j _ => op.size_bitCircuit_le i j
     _ = op.width + 1 := by simp
 
-private theorem depth_maskWord_le (i : Fin op.arity) : (op.maskWord i).depth ≤ 1 :=
-  Circuit.depth_pi_le _ fun b => op.depth_bitCircuit_le i b
-
 private theorem size_sumCircuit_le :
     op.sumCircuit.size ≤ 21 * (op.width + 2) ^ 2 + 4 + op.arity * (op.width + 2) +
       (op.arity + 1) * (40 * (op.width + 1)) := by
@@ -309,7 +306,8 @@ private theorem depth_sumCircuit_le :
     intro C hC
     simp only [summands, List.mem_append, List.mem_ofFn, List.mem_singleton] at hC
     rcases hC with ⟨i, rfl⟩ | rfl
-    · exact (depth_pairWithZero_le _).trans (max_le (op.depth_maskWord_le i) le_rfl)
+    · have := op.depth_bitCircuit_le i
+      exact (depth_pairWithZero_le _).trans (max_le (by circuit_bound [maskWord]) le_rfl)
     · exact (depth_pairWithZero_le _).trans (max_le (depth_wordConstCircuit_le _ _) le_rfl)
   have hlen : op.summands.length = op.arity + 1 := by simp [summands]
   have h := depth_sumPairs_le _ hD
@@ -346,13 +344,8 @@ width. -/
 theorem depth_deMorganCircuit_le :
     op.deMorganCircuit.depth ≤
       9 + 2 * Nat.clog 2 (op.width + 2) + 12 * Nat.clog 2 (op.arity + 1) := by
-  simp only [deMorganCircuit]
-  split_ifs
-  · simp only [Circuit.depth_oneGate]
-    omega
-  · refine (Circuit.depth_comp_le _ _).trans ?_
-    simp only [Circuit.depth_wiring, zero_add]
-    exact op.depth_sumCircuit_le
+  have := op.depth_sumCircuit_le
+  circuit_bound [deMorganCircuit]
 
 /-- With weights and bias bounded by `B`, the width is at most the bit size of
 `(2 k + 2) (B + 1)`. -/

@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -210,11 +211,9 @@ theorem nsCpaAdvantage_le_sigmaResAdvantage (p q : ℕ → ℕ) {len : ℕ → �
         (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g false adv) κ) +
       Game.advantage (nsSigmaResRealGame p q s (nsCpaToSigmaRes p q s g true adv) κ)
         (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g true adv) κ) := by
-  rw [← eval_nsSigmaResRealGame_nsCpaToSigmaRes p q s g false adv κ,
-    ← eval_nsSigmaResRealGame_nsCpaToSigmaRes p q s g true adv κ]
-  refine (Game.advantage_triangle _
-    (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g false adv) κ) _).trans_eq ?_
-  rw [eval_nsSigmaResRandomGame_nsCpaToSigmaRes, Game.advantage_comm (nsSigmaResRandomGame p q _ κ)]
+  rw [← eval_nsSigmaResRealGame_nsCpaToSigmaRes, ← eval_nsSigmaResRealGame_nsCpaToSigmaRes,
+    ← eval_nsSigmaResRandomGame_nsCpaToSigmaRes]
+  game_trans [nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g false adv) κ] using [le_rfl, le_rfl]
 
 /-! ### Unconditional `σ`-residuosity cofactor trapdoor attack -/
 

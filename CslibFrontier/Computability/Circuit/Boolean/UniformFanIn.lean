@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.SimulationDepth
 import CslibFrontier.Computability.Circuit.Iteration
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
@@ -199,19 +200,14 @@ private theorem size_fanInBlock (bound : ℕ) (op : Op) :
 
 private theorem depth_fanInBlock_le (bound : ℕ) (op : Op) :
     (fanInBlock bound op).depth ≤ (max bound op.arity + 1).log2 + 3 := by
-  let k := max bound op.arity
-  have hfinal : (finalGate k op).depth = 1 := by
+  have hfinal : (finalGate (max bound op.arity) op).depth = 1 := by
     unfold finalGate
     split <;> exact Circuit.depth_oneGate _ _
-  have hround : (orRound k).depth ≤ 1 :=
-    Circuit.depth_pi_le _ fun _ => (Circuit.depth_oneGate _ _).le
-  have hleaves : (Circuit.pi fun i : Fin (k + 1) => leaf op i).depth ≤ 1 :=
-    Circuit.depth_pi_le _ fun _ => (depth_leaf ..).le
-  have hd (t : ℕ) : (blockLayers k op t).depth ≤ t + 1 := by
+  have hd (t : ℕ) : (blockLayers (max bound op.arity) op t).depth ≤ t + 1 := by
     induction t with
-    | zero => exact hleaves
-    | succ t ih => exact (Circuit.depth_comp_le _ _).trans (by lia)
-  exact (Circuit.depth_comp_le _ _).trans (by dsimp only [k] at *; lia [hd (k + 1).log2.succ])
+    | zero => circuit_bound [blockLayers, depth_leaf]
+    | succ t ih => circuit_bound [blockLayers, orRound]
+  circuit_bound [fanInBlock]
 
 private def leafRow (op : Op) (i : ℕ) : Boolean.Op × List ℕ :=
   if i < op.arity then

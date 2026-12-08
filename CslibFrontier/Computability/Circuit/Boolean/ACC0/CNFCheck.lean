@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ModGates
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Circuit.Encoding.Combinators
 public import CslibFrontier.Computability.Complexity.Problems.SAT
-import CslibFrontier.Computability.Circuit.CompositionDepth
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
@@ -155,19 +155,7 @@ theorem eval_cnfCheck (q n : ℕ) (Φ : CNF ℕ) (hΦ : ∀ c ∈ Φ, ∀ l ∈ 
 
 /-- `cnfCheck n Φ` has depth at most three. -/
 theorem depth_cnfCheck_le (n : ℕ) (Φ : CNF ℕ) : (cnfCheck n Φ).depth ≤ 3 := by
-  have hlit (p : Fin n × Bool) : (literalCircuit n p).depth ≤ 1 := by
-    unfold literalCircuit
-    split_ifs <;> simp
-  have hclause (L : List (Fin n × Bool)) : (clauseCircuit n L).depth ≤ 2 := by
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    have := Circuit.depth_pi_le (fun j : Fin L.length => literalCircuit n L[j]) fun j => hlit _
-    simp only [fanInGate, Circuit.depth_oneGate]
-    omega
-  refine (Circuit.depth_comp_le _ _).trans ?_
-  have := Circuit.depth_pi_le (fun j : Fin Φ.length => clauseCircuit n (clauseLits n Φ[j]))
-    fun j => hclause _
-  simp only [fanInGate, Circuit.depth_oneGate]
-  omega
+  circuit_bound [cnfCheck, clauseCircuit, literalCircuit, fanInGate]
 
 /-! ### The raw code -/
 

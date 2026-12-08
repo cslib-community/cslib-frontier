@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Algebra.MvPolynomial.CommRing
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # The Hamiltonian cycle polynomial belongs to VNP
@@ -235,15 +236,9 @@ private theorem totalDegree_hcWitness_le :
     (hcWitness (K := K) n).totalDegree ≤ 40 * (n + 1) ^ 4 := by
   unfold hcWitness orderTest orderEdges pos entry
   split_ifs with h
-  · grw [totalDegree_mul, totalDegree_mul, totalDegree_mul,
-      totalDegree_finsetProd_le_card_mul (d := 2), totalDegree_finsetProd_le_card_mul (d := 1),
-      totalDegree_finsetProd_le_card_mul (d := 3), totalDegree_X_le]
-    · simp only [card_univ, Fintype.card_fin]
-      nlinarith [card_clash_le n, Nat.zero_le (n ^ 3), Nat.zero_le (n ^ 2)]
-    · exact fun _ _ => totalDegree_finsetSum_le fun _ _ =>
-        totalDegree_mul_le (totalDegree_X_mul_X_le _ _) (totalDegree_X_le _)
-    · exact fun _ _ => totalDegree_finsetSum_le fun _ _ => totalDegree_X_le _
-    · exact fun _ _ => totalDegree_sub_le (by simp) (totalDegree_X_mul_X_le _ _)
+  · total_degree
+    simp only [card_univ, Fintype.card_fin]
+    nlinarith [card_clash_le n, Nat.zero_le (n ^ 3), Nat.zero_le (n ^ 2)]
   · simp
 
 /-- **The Hamiltonian cycle family belongs to `VNP`** over every commutative ring `K`

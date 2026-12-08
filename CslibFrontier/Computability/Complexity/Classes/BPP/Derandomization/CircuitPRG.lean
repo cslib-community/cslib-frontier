@@ -19,12 +19,9 @@ import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 import CslibFrontier.Crypto.Computational.Stretch
 import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Pseudorandom generators against circuits derandomize `BPP`
@@ -186,8 +183,7 @@ theorem exists_rootSeed_DTIME_subset {ε : ℝ} (hε : 0 < ε) :
   have hd : 1 ≤ d := by omega
   refine ⟨d, rootFloor d, hd, ?_,
     fun n => (findGreatest_root_spec hd n).2, fun enc C D K => ?_⟩
-  · change ComputableInPolyTime (fun n => Nat.findGreatest (fun j => j ^ d ≤ n) n) encUnary encUnary
-    fun_prop
+  · polytime [rootFloor]
   -- the time bound is eventually below `2 ^ ⌈n ^ ε⌉`
   have hev : ∀ᶠ n in atTop, C * 2 ^ (D * (rootFloor d n + K)) * (n + 1) ^ D ≤
       C * 2 ^ (D * K) * 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := by
@@ -319,15 +315,12 @@ theorem BPP_subset_DTIME_two_pow_rpow_of_polyStretch_circuitSecurePRG
   set gen : α → List Bool → List Bool := fun x z => (G z).take (p.eval (enc x).length)
   -- the running time
   have hgen : ComputableInPolyTime (fun q : α × List Bool => gen q.1 q.2) (encProd enc encBits)
-      encBits :=
-    ComputableInPolyTime.bitsTakeWithInput (hG.polyTime.comp (by fun_prop)) (by fun_prop)
-  have hseed : ComputableInPolyTime seed enc encUnary := by
-    have hlen := hr.comp (ComputableInPolyTime.encoding_length enc)
-    fun_prop
+      encBits := by
+    have _ := hG.polyTime
+    polytime [gen]
+  have hseed : ComputableInPolyTime seed enc encUnary := by polytime [seed]
   obtain ⟨C, D, hO⟩ := exists_computableInO_seedDecider (fun q => gen q.1) hV
-    (hgen.comp (((ComputableInPolyTime.fst enc encUnary).comp
-      (ComputableInPolyTime.fst _ encBits)).prod (ComputableInPolyTime.snd _ encBits)))
-    (fun _ _ _ => rfl) hseed
+    (by polytime) (fun _ _ _ => rfl) hseed
   have hmem := setOf_mem_DTIME_of_computableInO hO
     (t := fun n => C * 2 ^ (D * (r n + (K + 1))) * (n + 1) ^ D) fun x => le_rfl
   -- correctness on every instance
@@ -415,12 +408,10 @@ theorem _root_.Cslib.Crypto.NonuniformPRG.circuitSecurePRG {G : List Bool → Li
     pure (evalOutput q.2 (readCertificate q.2.length (q.1.1 ^ c) q.1.2).1
       (readCertificate q.2.length (q.1.1 ^ c) q.1.2).2)
   have htest : IsPPTOn encAdvisedInput encBool test := by
-    have hread := computableInPolyTime_readCertificate
-      (ComputableInPolyTime.length_bits.comp (.snd _ _))
-      (by fun_prop : ComputableInPolyTime (fun q => q.1.1 ^ c) encAdvisedInput encUnary)
-      ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
-    exact (computableInPolyTime_evalOutput (.snd _ _) ((ComputableInPolyTime.fst _ _).comp hread)
-      ((ComputableInPolyTime.snd _ _).comp hread)).isPPTOn
+    have _ : ComputableInPolyTime (fun q : (ℕ × List Bool) × List Bool =>
+        readCertificate q.2.length (q.1.1 ^ c) q.1.2) encAdvisedInput _ :=
+      computableInPolyTime_readCertificate (by polytime) (by polytime) (by polytime)
+    exact (computableInPolyTime_evalOutput (by polytime) (by polytime) (by polytime)).isPPTOn
   have hneg := hG.secure advice hadvice test htest
   -- its advantage at seed length `k` is that of the chosen circuit
   have hadv (k : ℕ) : (Game.advantage

@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Algorithms.WordRAM.NatLog
@@ -140,15 +141,16 @@ private theorem fits_fastCutWorkspace_of_logWidth_four {n w : ℕ} (hn : 2 ≤ n
 /-- Under `2 ≤ n` and `logWidth 4 n ≤ w`, `fastCutTrials n = (Nat.log 2 n + 15) * (Nat.log 2 n + 2)`
 fits in `w`-bit words. -/
 private theorem fits_fastCutTrials_of_logWidth_four {n w : ℕ} (hn : 2 ≤ n) (hw : logWidth 4 n ≤ w) :
-    Fits w (fastCutTrials n) :=
-  (fits_fastCutWorkspace_of_logWidth_four hn hw).of_le <| by
-    have hlog : Nat.log 2 n < n := Nat.log_lt_self 2 (by omega)
-    have h1 : (Nat.log 2 n + 15) * (Nat.log 2 n + 2) ≤ (n + 14) * (n + 1) :=
-      Nat.mul_le_mul (by omega) (by omega)
-    have h2 : (n + 14) * (n + 1) = n * n + 15 * n + 14 := by ring
-    have h3 : 2 * n ≤ n * n := Nat.mul_le_mul_right n hn
-    have h4 : 4 ≤ n * n := Nat.mul_le_mul hn hn
-    unfold fastCutTrials; omega
+    Fits w (fastCutTrials n) := by
+  have := fits_fastCutWorkspace_of_logWidth_four hn hw
+  have hlog : Nat.log 2 n < n := Nat.log_lt_self 2 (by omega)
+  have h1 : (Nat.log 2 n + 15) * (Nat.log 2 n + 2) ≤ (n + 14) * (n + 1) :=
+    Nat.mul_le_mul (by omega) (by omega)
+  have h2 : (n + 14) * (n + 1) = n * n + 15 * n + 14 := by ring
+  have h3 : 2 * n ≤ n * n := Nat.mul_le_mul_right n hn
+  have h4 : 4 ≤ n * n := Nat.mul_le_mul hn hn
+  unfold fastCutTrials
+  fits
 
 /-- `logWidth 4 n ≤ w` and `Fits w (totalDoubledWeight W)` suffice for
 `InputFits w (n :: flattenMatrix W)`. -/
@@ -255,7 +257,7 @@ private theorem ksCopyCode_exec {w sb db k : ℕ} {W : Fin k → Fin k → ℕ} 
       y.regs targetT = x.regs targetT := by
   obtain ⟨y, hy_exec, ⟨hy_mem, _, hy_dst, _⟩, _⟩ :=
     ExecWithin.rename_post ksCopyRegMap_injective <| ArrayCopy.exec (x.comap ksCopyRegMap) h1
-      (by change Fits w (x.regs uReg + x.regs rem); rw [hsb, hlen]; exact hdEnd.of_le (by omega))
+      (by change Fits w (x.regs uReg + x.regs rem); rw [hsb, hlen]; fits)
       (by change Fits w (x.regs wBase + x.regs rem); rwa [hdb, hlen])
       (by change x.regs uReg + x.regs rem ≤ x.regs wBase; rwa [hsb, hlen, hdb])
   simp only [Data.comap_regs, Data.comap_mem,
@@ -302,47 +304,47 @@ private theorem thresholdCode_exec {w k : ℕ} {x : Data 24} (hk : 7 ≤ k)
       y.regs targetT = fastCutThreshold k := by
   have hk84 : 84 ≤ 2 * k * (k - 1) := by
     have : 42 ≤ k * (k - 1) := Nat.mul_le_mul hk (by omega : 6 ≤ k - 1)
-    rw [Nat.mul_assoc]; omega
+    rw [Nat.mul_assoc]
+    omega
+  have hkk : k * (k - 1) ≤ 2 * k * (k - 1) := by
+    rw [Nat.mul_assoc]
+    omega
+  have : k - 1 ≤ k * (k - 1) := Nat.le_mul_of_pos_left _ (by omega : 0 < k)
   let t_star := fastCutThreshold k
   have ht_ge2 := fastCutThreshold_ge_two (by omega : 4 ≤ k)
   have ht_le_pred := fastCutThreshold_le_pred (by omega : 4 ≤ k)
   let I (y : Data 24) : Prop :=
-    y.mem = x.mem ∧ y.regs one = 1 ∧ y.regs activeK = k ∧ y.regs rem = k * (k - 1) ∧
-    y.regs val2 = 2 ∧ 2 ≤ y.regs targetT ∧ y.regs targetT ≤ t_star ∧
+    y.mem = x.mem ∧ 2 ≤ y.regs targetT ∧ y.regs targetT ≤ t_star ∧
     y.regs val1 = 2 * y.regs targetT * (y.regs targetT - 1)
-  have hbody (y : Data 24) (hy : I y) (hc : (Cond.lt val1 rem).Holds y) :
-      ∃ z, ExecWithin w thresholdLoopBody y z 4 ∧ I z ∧
-        t_star - z.regs targetT < t_star - y.regs targetT := by
-    rcases hy with ⟨hym, hy1, hyk, hyrem, hyv2, hyt_ge, hyt_le, hyv1⟩
-    have hlt_prod : 2 * y.regs targetT * (y.regs targetT - 1) < k * (k - 1) := by
-      simpa only [Cond.holds_lt, hyv1, hyrem] using hc
-    have ht_lt : y.regs targetT < t_star := by
+  refine WP.exists_execWithin ?_
+  wram_exec * [thresholdCode, thresholdPre, hactiveK]
+  refine WP.loop_invariant (T := 4) I (fun z => t_star - z.regs targetT)
+    ⟨rfl, by wram_simp, by wram_simp [ht_ge2, t_star], by wram_simp⟩ ?_ ?_
+  · intro v m ⟨hym, hyt_ge, hyt_le, hyv1⟩ hc
+    wram_simp [Cond.holds_lt] at hym hyt_ge hyt_le hyv1 hc
+    have hlt_prod : 2 * v targetT * (v targetT - 1) < k * (k - 1) := by omega
+    have ht_lt : v targetT < t_star := by
       by_contra hge
       have hspec := fastCutThreshold_spec (by omega : 4 ≤ k)
-      rw [show y.regs targetT = fastCutThreshold k by omega] at hlt_prod; omega
-    have hprod : 2 * (y.regs targetT + 1) * y.regs targetT ≤ 2 * k * (k - 1) := by
-      have := Nat.mul_le_mul (by omega : y.regs targetT + 1 ≤ k) (by omega : y.regs targetT ≤ k - 1)
+      rw [show v targetT = fastCutThreshold k by omega] at hlt_prod
+      omega
+    have hprod : 2 * (v targetT + 1) * v targetT ≤ 2 * k * (k - 1) := by
+      have := Nat.mul_le_mul (by omega : v targetT + 1 ≤ k) (by omega : v targetT ≤ k - 1)
       simpa only [Nat.mul_assoc] using Nat.mul_le_mul_left 2 this
-    have : 2 * (y.regs targetT + 1) ≤ 2 * k * (k - 1) :=
-      (Nat.le_mul_of_pos_right _ (by omega : 0 < y.regs targetT)).trans hprod
-    wram_exec [thresholdLoopBody, hy1, hyv2]
-    refine ⟨⟨hym, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
-    all_goals wram_simp [hy1, hyk, hyrem, hyv2]
-    all_goals omega
-  obtain ⟨x₀, hex_pre, hx₀, hx₀_t⟩ :
-      ∃ x₀, ExecWithin w thresholdPre x x₀ 7 ∧ I x₀ ∧ x₀.regs targetT = 2 := by
-    have hkk : k * (k - 1) ≤ 2 * k * (k - 1) := by rw [Nat.mul_assoc]; omega
-    have : k - 1 ≤ k * (k - 1) := Nat.le_mul_of_pos_left _ (by omega : 0 < k)
-    wram_exec [thresholdPre, hactiveK]
-    exact ⟨⟨rfl, by wram_simp, by wram_simp [hactiveK], by wram_simp, by wram_simp,
-      by wram_simp, by wram_simp; exact ht_ge2, by wram_simp⟩, by wram_simp⟩
-  obtain ⟨y, hex_loop, ⟨hym, _, hyk, hyrem, _, hyt_ge, hyt_le, hyv1⟩, hc_exit⟩ :=
-    ExecWithin.loop_invariant I (fun z => t_star - z.regs targetT) hbody hx₀
-  have hyt_eq : y.regs targetT = t_star := le_antisymm hyt_le <| by
-    by_contra hlt'
-    have := fastCutThreshold_lt_of_lt (by omega : 4 ≤ k) hyt_ge (Nat.lt_of_not_ge hlt')
-    simp only [Cond.holds_lt, hyv1, hyrem, not_lt] at hc_exit; omega
-  exact ⟨y, (hex_pre.seq hex_loop).mono (by rw [hx₀_t]; omega), hym, hyk, hyt_eq⟩
+    have : 2 * (v targetT + 1) ≤ 2 * k * (k - 1) :=
+      (Nat.le_mul_of_pos_right _ (by omega : 0 < v targetT)).trans hprod
+    wram_exec * [thresholdLoopBody]
+    wram_simp [I, hym]
+    exact ⟨⟨by omega, by omega⟩, by omega⟩
+  · intro v m ⟨hym, hyt_ge, hyt_le, hyv1⟩ hc_exit
+    wram_simp [Cond.holds_lt] at hym hyt_ge hyt_le hyv1 hc_exit
+    have hyt_eq : v targetT = t_star := le_antisymm hyt_le <| by
+      by_contra hlt'
+      have := fastCutThreshold_lt_of_lt (by omega : 4 ≤ k) hyt_ge (Nat.lt_of_not_ge hlt')
+      omega
+    refine ⟨?_, by wram_simp [hym], by wram_simp [hactiveK], by wram_simp [hyt_eq, t_star]⟩
+    wram_simp
+    omega
 
 /-- Inner column loop body of `copySubmatrixCode`: copy `mem[idx + vReg]` to `mem[rem + vReg]`. -/
 def copySubColBody : Code .standard 24 := ram[
@@ -397,47 +399,47 @@ private theorem copySubRow_exec {w wb str dstBase t : ℕ} {W : Fin t → Fin t 
       Modifies (Finset.Ico dstBase (dstBase + t * t)) mem₀ z.mem ∧
       ∀ i j : Fin t, i.val < u.val + 1 → z.mem (dstBase + i.val * t + j.val) = W i j := by
   have htt_self := Nat.le_mul_self t
-  let I (q : Data 24) : Prop := q.regs one = 1 ∧ q.regs targetT = t ∧
-    q.regs idx = wb + u.val * str ∧ q.regs rem = dstBase + u.val * t ∧
-    q.regs vReg ≤ t ∧ Modifies (Finset.Ico dstBase (dstBase + t * t)) mem₀ q.mem ∧
-    ∀ i j : Fin t, (i.val < u.val ∨ (i = u ∧ j.val < q.regs vReg)) →
-      q.mem (dstBase + i.val * t + j.val) = W i j
-  have hcol (q : Data 24) (hq : I q) (hcv : (Cond.lt vReg targetT).Holds q) :
-      ∃ q', ExecWithin w copySubColBody q q' 5 ∧ I q' ∧ t - q'.regs vReg < t - q.regs vReg := by
-    rcases hq with ⟨h1, ht, hidx, hrem, _, hmod, hdone⟩
-    let v : Fin t := ⟨q.regs vReg, by simpa only [Cond.holds_lt, ht] using hcv⟩
-    have hv : q.regs vReg = v.val := rfl
-    have := matAddr_lt_end (wb := wb) hstr u v
-    have := matAddr_lt_end (wb := dstBase) (le_refl t) u v
-    have hread : q.mem (wb + u.val * str + v.val) = W u v := by mem_frame [HoldsMatrix]
-    wram_exec [copySubColBody, h1, hidx, hrem, hv, hread]
-    refine ⟨⟨by wram_simp [h1], by wram_simp [ht], by wram_simp [hidx], by wram_simp [hrem],
-      by wram_simp; exact v.isLt, by mem_frame, fun i j hij => ?_⟩,
-      by wram_simp [hv]; exact Nat.sub_succ_lt_self t v.val v.isLt⟩
-    wram_simp at hij
-    by_cases huv : i = u ∧ j = v
-    · rcases huv with ⟨rfl, rfl⟩; mem_frame
-    · rw [Data.set_mem, Data.write_mem,
-        Function.update_of_ne (fun heq => huv (matAddr_inj (le_refl t) heq))]
-      exact hdone i j (hij.imp_right fun ⟨rfl, h⟩ =>
-        ⟨rfl, hv ▸ Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp h) fun he => huv ⟨rfl, Fin.ext he⟩⟩)
-  have hq0 : I (y.set vReg 0) := ⟨by wram_simp [hy1], by wram_simp [hyt],
-    by wram_simp [hyidx], by wram_simp [hyrem], by wram_simp; omega, hymod,
-    fun i j hij => hij.elim (hydone i j) fun ⟨_, h⟩ => by simp at h⟩
-  obtain ⟨q₁, hex_in, ⟨h1, ht, hidx, hrem, _, hmod, hdone⟩, hexit⟩ :=
-    ExecWithin.loop_invariant I (fun q => t - q.regs vReg) hcol hq0
-  have hv_eq : q₁.regs vReg = t := by simp only [Cond.holds_lt, ht, not_lt] at hexit; omega
   have : u.val * str + str ≤ str * t := by stride_omega
   have : u.val * t + t ≤ t * t := by stride_omega
   have := u.isLt
+  let P (v_val : ℕ) (q : Data 24) : Prop :=
+    Modifies (Finset.Ico dstBase (dstBase + t * t)) mem₀ q.mem ∧
+    ∀ i j : Fin t, (i.val < u.val ∨ (i = u ∧ j.val < v_val)) →
+      q.mem (dstBase + i.val * t + j.val) = W i j
   refine WP.exists_execWithin ?_
-  wram_exec [copySubRowBody]
-  refine WP.of_execWithin hex_in ?_
-  wram_exec [copySubRowPost, h1, (by regs_frame : q₁.regs stride = str), ht, hidx, hrem,
-    (by regs_frame : q₁.regs uReg = u.val)]
-  exact ⟨by wram_simp, by wram_simp; ring, by wram_simp; ring, hmod, fun i j hij =>
-    (Nat.lt_succ_iff_lt_or_eq.mp hij).elim (fun h => hdone i j (Or.inl h))
-      fun h => hdone i j (Or.inr ⟨Fin.ext h, hv_eq ▸ j.isLt⟩)⟩
+  wram_exec * [copySubRowBody]
+  refine WP.loop_count (N := t) (T := 5) P (by decide) (by wram_simp [hyt])
+    (by wram_simp; exact Nat.zero_le _)
+    ⟨hymod, fun i j hij => hij.elim (hydone i j) fun ⟨_, h⟩ => by simp at h⟩ ?_ ?_
+  · intro v_val hv_lt _ m hv_eq ⟨hmod, hdone⟩
+    wram_simp at hv_eq hmod hdone
+    let v : Fin t := ⟨v_val, hv_lt⟩
+    have := matAddr_lt_end (wb := wb) hstr u v
+    have := matAddr_lt_end (wb := dstBase) (le_refl t) u v
+    have hread : m (wb + u.val * str + v_val) = W u v := by
+      rw [show v_val = v.val from rfl]; mem_frame [HoldsMatrix]
+    wram_exec * [copySubColBody, hy1, hyidx, hyrem, hv_eq, hread]
+    refine ⟨by wram_simp, ?_, fun i j hij => ?_⟩
+    · intro a ha
+      simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
+      rw [Function.update_of_ne (by simp only [Finset.mem_Ico] at ha; omega)]
+      exact hmod a ha
+    · by_cases huv : i = u ∧ j = v
+      · rcases huv with ⟨rfl, rfl⟩
+        simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
+        mem_frame
+      · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem, show v_val = v.val from rfl,
+          Function.update_of_ne (fun heq => huv (matAddr_inj (le_refl t) heq))]
+        exact hdone i j (hij.imp_right fun ⟨rfl, h⟩ =>
+          ⟨rfl, Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp h) fun he => huv ⟨rfl, Fin.ext he⟩⟩)
+  · intro _ _ _ ⟨hmod, hdone⟩
+    wram_simp at hmod hdone
+    wram_exec * [copySubRowPost, hy1, hystr, hyt, hyidx, hyrem, hyu]
+    exact ⟨by wram_simp, by wram_simp; ring, by wram_simp; ring,
+      by wram_simp; exact hmod, fun i j hij => by
+        wram_simp
+        exact (Nat.lt_succ_iff_lt_or_eq.mp hij).elim (fun h => hdone i j (Or.inl h))
+          fun h => hdone i j (Or.inr ⟨Fin.ext h, j.isLt⟩)⟩
 
 private theorem copySubmatrixCode_exec {w wb str dstBase t : ℕ} {W : Fin t → Fin t → ℕ}
     {x : Data 24}
@@ -449,32 +451,26 @@ private theorem copySubmatrixCode_exec {w wb str dstBase t : ℕ} {W : Fin t →
     ∃ y : Data 24, ExecWithin w copySubmatrixCode x y (7 * t ^ 2 + 8 * t + 5) ∧
       HoldsMatrix y.mem dstBase t W ∧
       Modifies (Finset.Ico dstBase (dstBase + t * t)) x.mem y.mem := by
-  let I (y : Data 24) : Prop :=
-    y.regs one = 1 ∧ y.regs stride = str ∧ y.regs targetT = t ∧ y.regs uReg ≤ t ∧
-    y.regs idx = wb + y.regs uReg * str ∧ y.regs rem = dstBase + y.regs uReg * t ∧
+  let P (u_val : ℕ) (y : Data 24) : Prop :=
+    y.regs idx = wb + u_val * str ∧ y.regs rem = dstBase + u_val * t ∧
     Modifies (Finset.Ico dstBase (dstBase + t * t)) x.mem y.mem ∧
-    ∀ i j : Fin t, i.val < y.regs uReg → y.mem (dstBase + i.val * t + j.val) = W i j
-  have hrow (y : Data 24) (hy : I y) (hc : (Cond.lt uReg targetT).Holds y) :
-      ∃ z, ExecWithin w copySubRowBody y z (7 * t + 6) ∧ I z ∧
-        t - z.regs uReg < t - y.regs uReg := by
-    rcases hy with ⟨h1, hst, ht, _, hidx, hrem, hmod, hdone⟩
-    let u : Fin t := ⟨y.regs uReg, by simpa only [Cond.holds_lt, ht] using hc⟩
-    obtain ⟨z, hz, hu', hidx', hrem', hmod', hdone'⟩ :=
-      copySubRow_exec hstr hdisj hwEnd hdstEnd hmat u h1 hst ht rfl hidx hrem hmod hdone
-    exact ⟨z, hz, ⟨by regs_frame, by regs_frame, by regs_frame, by omega,
-      by rwa [hu'], by rwa [hu'], hmod', by rwa [hu']⟩,
-      by change t - z.regs uReg < t - u.val; have := u.isLt; omega⟩
-  obtain ⟨x₀, hx₀, hx₀I, hu0⟩ :
-      ∃ x₀, ExecWithin w copySubPre x x₀ 3 ∧ I x₀ ∧ x₀.regs uReg = 0 := by
-    wram_exec [copySubPre, hwBase, hdst]
-    exact ⟨⟨by wram_simp [hone], by wram_simp [hstride], by wram_simp [htargetT],
-      by wram_simp; omega, by wram_simp; omega, by wram_simp; omega, Modifies.refl _ _,
-      fun _ _ h => by simp at h⟩, by wram_simp⟩
-  obtain ⟨y, hy_loop, ⟨_, _, hyt, _, _, _, hymod, hydone⟩, hexit⟩ :=
-    ExecWithin.loop_invariant I (fun z => t - z.regs uReg) hrow hx₀I
-  have hyu_eq : y.regs uReg = t := by simp only [Cond.holds_lt, hyt, not_lt] at hexit; omega
-  exact ⟨y, (hx₀.seq hy_loop).mono (by rw [hu0, Nat.sub_zero]; exact le_of_eq (by ring)),
-    fun i j => hydone i j (hyu_eq ▸ i.isLt), hymod⟩
+    ∀ i j : Fin t, i.val < u_val → y.mem (dstBase + i.val * t + j.val) = W i j
+  refine WP.exists_execWithin ?_
+  wram_exec * [copySubmatrixCode, copySubPre, hwBase, hdst]
+  refine WP.loop_count (N := t) (T := 7 * t + 6) P (by decide) (by wram_simp [htargetT])
+    (by wram_simp; exact Nat.zero_le _)
+    ⟨by wram_simp; omega, by wram_simp; omega, Modifies.refl _ _, fun _ _ h => by simp at h⟩ ?_ ?_
+  · intro u_val hu_lt _ m hu_eq ⟨hidx, hrem, hmod, hdone⟩
+    wram_simp at hu_eq hidx hrem hmod hdone
+    wram_call (copySubRow_exec hstr hdisj hwEnd hdstEnd hmat ⟨u_val, hu_lt⟩
+      (by wram_simp [hone]) (by wram_simp [hstride]) (by wram_simp [htargetT])
+      (by wram_simp [hu_eq]) (by wram_simp [hidx]) (by wram_simp [hrem])
+      (by wram_simp [hmod]) (by wram_simp; exact hdone))
+      framed with v₁ m₁ ⟨hu', hidx', hrem', hmod', hdone'⟩
+    exact ⟨le_rfl, by wram_simp [hu'], by wram_simp [hidx'], by wram_simp [hrem'],
+      by wram_simp; exact hmod', by wram_simp; exact hdone'⟩
+  · intro _ _ _ ⟨_, _, hymod, hydone⟩
+    exact ⟨by wram_simp; exact le_of_eq (by ring), fun i j => hydone i j i.isLt, hymod⟩
 
 /-- Contracting a multigraph never increases `totalDoubledWeight`. -/
 theorem totalDoubledWeight_le_of_isContractionOf {n k : ℕ} {W₀ : Fin n → Fin n → ℕ}
@@ -686,7 +682,7 @@ private theorem stepHeader_exec {w fp k stg : ℕ} {x : Data 24} (hk2 : 2 ≤ k)
       y.regs val1 = 7 := by
   have hfs : fp + (4 + 2 * (k * k) + k) = fp + frameSize k := rfl
   have hkk : 4 ≤ k * k := Nat.mul_le_mul hk2 hk2
-  wram_exec [stepHeader, hfp, hmem_k, show (fp + 1) + 1 = fp + 2 from rfl, hmem_stg]
+  wram_exec * [stepHeader, hfp, hmem_k, show (fp + 1) + 1 = fp + 2 from rfl, hmem_stg]
   exact ⟨rfl, by wram_simp⟩
 
 private theorem combineAndPop_exec {w fp parentFp b k v1 r2 : ℕ} {x : Data 24}
@@ -701,9 +697,9 @@ private theorem combineAndPop_exec {w fp parentFp b k v1 r2 : ℕ} {x : Data 24}
       y.regs fpReg = parentFp ∧
       y.regs spReg = b ∧
       y.regs retVal = min v1 r2 := by
-  have : Fits w (fp + 3 + k * k) := hfit.of_le (by
-    unfold frameSize; have := Nat.mul_le_mul hk2 hk2; omega)
-  wram_exec [combineAndPop, h0, h1, ha2, hfp, hsp, hr2,
+  have : fp + 3 + k * k ≤ fp + frameSize k := by
+    unfold frameSize; have := Nat.mul_le_mul hk2 hk2; omega
+  wram_exec * [combineAndPop, h0, h1, ha2, hfp, hsp, hr2,
     show (fp + 2 + k * k) + 1 = fp + 3 + k * k by omega, hmem_p, hmem_v1]
   · exact ⟨rfl, by wram_simp [h0], by wram_simp, by wram_simp,
       by wram_simp; exact (Nat.min_eq_left hc.le).symm⟩
@@ -735,7 +731,7 @@ private theorem framePrepareContract_exec {w sb wb db k t : ℕ} {W : Fin k → 
         x x_deg ((7 * (k * k) + 4) + (6 * k ^ 2 + 12 * k + 6)) ∧
       ContractState w wb db k k t W (x_deg.comap (Fin.castLE hr24)) ∧
       Modifies (Finset.Ico wb (db + k)) x.mem x_deg.mem := by
-  have hwEnd : Fits w (wb + k * k) := hwd ▸ hdEnd.of_le (by omega)
+  have hwEnd : Fits w (wb + k * k) := by fits
   obtain ⟨x_cp, e_cp, hmat_cp, hmod_cp, hwb_cp, hdb_cp, hstr_cp, hk_cp, ht_cp⟩ :=
     ksCopyCode_exec (W := W) hsb hwb hrem hdisj h1 hwEnd hmat
   obtain ⟨x_deg, e_deg, hws_deg, hmod_deg, hwb_deg, hdb_deg, hstr_deg, hk_deg,
@@ -769,7 +765,7 @@ private theorem baseCaseAndPop_law {n w fp parentFp b k : ℕ} {W₀ : Fin n →
   have hkk_ge : 4 ≤ k * k := Nat.mul_le_mul hk2 hk2
   have hkk_le : k * k ≤ 36 := Nat.mul_le_mul hk6 hk6
   have hdEnd : Fits w (db + k) := hfs_eq ▸ hfit
-  have h1 : Fits w 1 := hdEnd.of_le (by dsimp only [db]; omega)
+  have h1 : Fits w 1 := by fits
   have hwd : wb + k * k = db := by dsimp only [wb, db]; omega
   obtain ⟨x_pre, e_pre, hx_regs⟩ : ∃ x_pre,
       ExecWithin w basePre x x_pre 6 ∧ x_pre.mem = x.mem ∧
@@ -777,15 +773,15 @@ private theorem baseCaseAndPop_law {n w fp parentFp b k : ℕ} {W₀ : Fin n →
       x_pre.regs stride = k ∧ x_pre.regs activeK = k ∧ x_pre.regs targetT = 2 ∧
       x_pre.regs rem = k * k ∧ x_pre.regs fpReg = fp ∧ x_pre.regs spReg = b + 1 := by
     dsimp only [wb, db] at hdEnd hwd ⊢
-    wram_exec [basePre, hk_reg, hrem_reg, ha1_reg, ha2_reg,
+    wram_exec * [basePre, hk_reg, hrem_reg, ha1_reg, ha2_reg,
       show (fp + 2 + k * k) + 2 = fp + 4 + k * k by omega, hwd]
     exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp [hk_reg],
       by wram_simp [hk_reg], by wram_simp, by wram_simp [hrem_reg], by wram_simp [hfp],
       by wram_simp [hsp]⟩
   rcases hx_regs with ⟨hm_p, hu_p, hwb_p, hdb_p, hstr_p, hk_p, ht_p, hrem_p, hfp_p, hsp_p⟩
+  have := totalDoubledWeight_le_of_isContractionOf hC
   obtain ⟨x_deg, e_prep, hst_deg, hmod_prep⟩ := framePrepareContract_exec hu_p hwb_p hdb_p hstr_p
-    hk_p ht_p hrem_p (by dsimp only [wb]; omega) hwd h1 hdEnd
-    (htot.of_le (totalDoubledWeight_le_of_isContractionOf hC)) (hm_p ▸ hmat)
+    hk_p ht_p hrem_p (by dsimp only [wb]; omega) hwd h1 hdEnd (by fits) (hm_p ▸ hmat)
   have hrun := ExecRandLaw.seq (contractDownToAt_law hr24 (le_refl 2) hk2 hC.multigraph hst_deg)
     (Q := fun y => Modifies F_mod x.mem y.mem ∧
       y.regs zero = 0 ∧ y.regs fpReg = parentFp ∧ y.regs spReg = b)
@@ -805,7 +801,7 @@ private theorem baseCaseAndPop_law {n w fp parentFp b k : ℕ} {W₀ : Fin n →
           ExecWithin w basePost z y_p 6 ∧ y_p.mem = z.mem ∧
           y_p.regs zero = 0 ∧ y_p.regs fpReg = parentFp ∧ y_p.regs spReg = b ∧
           y_p.regs retVal = z.mem (wb + 1) := by
-        wram_exec [basePost, hz_wb, hz_fp, hz_sp, hz_p]
+        wram_exec * [basePost, hz_wb, hz_fp, hz_sp, hz_p]
         exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
       have hv : z.mem (wb + 1) = _ := hst_c.mem_add_one hW'
       exact (ExecRandLaw.of_execWithin (f := fun y => y.regs retVal) e_p
@@ -914,11 +910,13 @@ private theorem branchTail_exec {w fp b k t : ℕ} {x : Data 24}
   have hcfp_eq : db + k = childFp := by dsimp only [db, childFp]; unfold frameSize; omega
   have htt_ge : 36 ≤ t * t := Nat.mul_le_mul ht6 ht6
   have hfs_t : childFp + (4 + 2 * (t * t) + t) = fp + frameSize k + frameSize t := rfl
-  have hdstEnd : Fits w (childFp + 2 + t * t) := hfit.of_le (by omega)
   have hkt_le : k * t ≤ k * k := Nat.mul_le_mul_left k htk
-  have hwEnd : Fits w (wb + k * t) := hfit.of_le (by dsimp only [wb]; unfold frameSize; omega)
+  have hwb_le : wb + k * t ≤ fp + frameSize k + frameSize t := by
+    dsimp only [wb]; unfold frameSize; omega
+  have hwEnd : Fits w (wb + k * t) := by fits
+  have hdstEnd : Fits w (childFp + 2 + t * t) := by fits
   refine WP.exists_execWithin ?_
-  wram_exec [branchTail, branchCompactPre, hdBase, hstride, hcfp_eq]
+  wram_exec * [branchTail, branchCompactPre, hdBase, hstride, hcfp_eq]
   wram_call (copySubmatrixCode_exec (W := fun i j => x.mem (wb + i.val * k + j.val))
     (by wram_simp [hwBase]; rfl) (by wram_simp [hstride]) (by wram_simp [htargetT])
     (by wram_simp; dsimp only [childFp, db] at *; omega) (by wram_simp) htk
@@ -930,7 +928,7 @@ private theorem branchTail_exec {w fp b k t : ℕ} {x : Data 24}
   have ht₂ : x₂.regs targetT = t := by regs_frame
   have hfp₂ : x₂.regs fpReg = fp := by regs_frame
   have hsp₂ : x₂.regs spReg = b + 1 := by regs_frame
-  wram_exec [branchPushChild, hdb₂', hstr₂, ht₂, hfp₂, hsp₂, hcfp_eq,
+  wram_exec * [branchPushChild, hdb₂', hstr₂, ht₂, hfp₂, hsp₂, hcfp_eq,
     show (childFp + 1) + 1 = childFp + 2 from rfl, show (b + 1) + 1 = b + 2 from rfl]
   refine ⟨by rw [← hfs_t]; dsimp only [childFp] at *; mem_frame,
     by wram_simp, by wram_simp; rfl, by wram_simp,
@@ -971,13 +969,13 @@ private theorem branchContractAndPush_law {n w fp b k : ℕ} {W₀ : Fin n → F
     dsimp only [childFp, t]; rw [fastCutScratch_of_ge_seven hk7]; omega
   have hfs_t_le := frameSize_le_fastCutScratch t
   have hcfp_eq : childFp = db + k := by dsimp only [db, childFp]; unfold frameSize; omega
-  have hfit_child : Fits w (childFp + frameSize t) := hfit.of_le (by omega)
-  have hdEnd : Fits w (db + k) := hfit_child.of_le (by omega)
-  have h1 : Fits w 1 := hdEnd.of_le (by dsimp only [db]; omega)
+  have hfit_child : Fits w (childFp + frameSize t) := by fits
+  have hdEnd : Fits w (db + k) := by fits
+  have h1 : Fits w 1 := by fits
   have hwd : wb + k * k = db := by dsimp only [wb, db]; omega
   obtain ⟨x_th, e_th, hm_th, hk_th, ht_th⟩ :=
-    thresholdCode_exec hk7 hk_reg (hfit.of_le <|
-      by have := two_mul_pred_le_frameSize k; have := frameSize_le_fastCutScratch k; omega)
+    thresholdCode_exec (w := w) hk7 hk_reg (by
+      have := two_mul_pred_le_frameSize k; have := frameSize_le_fastCutScratch k; fits)
   have hfp_th : x_th.regs fpReg = fp := by regs_frame
   have hsp_th : x_th.regs spReg = b + 1 := by regs_frame
   obtain ⟨x_s, e_s, hs_regs⟩ : ∃ x_s,
@@ -987,14 +985,14 @@ private theorem branchContractAndPush_law {n w fp b k : ℕ} {W₀ : Fin n → F
       x_s.regs rem = k * k ∧ x_s.regs fpReg = fp ∧ x_s.regs spReg = b + 1 := by
     have : 49 ≤ k * k := Nat.mul_le_mul hk7 hk7
     dsimp only [wb, db] at hdEnd hwd ⊢
-    wram_exec [branchSetup, hk_th, hfp_th, hwd]
+    wram_exec * [branchSetup, hk_th, hfp_th, hwd]
     exact ⟨hm_th, by wram_simp, by wram_simp, by wram_simp,
       by wram_simp [hk_th], by wram_simp [hk_th], by wram_simp [ht_th]; rfl, by wram_simp,
       by wram_simp [hfp_th], by wram_simp [hsp_th]⟩
   rcases hs_regs with ⟨hm_s, hu_s, hwb_s, hdb_s, hstr_s, hk_s, ht_s, hrem_s, hfp_s, hsp_s⟩
+  have := totalDoubledWeight_le_of_isContractionOf hC
   obtain ⟨x_deg, e_prep, hst_deg, hmod_prep⟩ := framePrepareContract_exec hu_s hwb_s hdb_s hstr_s
-    hk_s ht_s hrem_s (by dsimp only [wb]; omega) hwd h1 hdEnd
-    (htot.of_le (totalDoubledWeight_le_of_isContractionOf hC)) (hm_s ▸ hmat)
+    hk_s ht_s hrem_s (by dsimp only [wb]; omega) hwd h1 hdEnd (by fits) (hm_s ▸ hmat)
   have hdb_le : db + k ≤ fp + fastCutScratch k := by rw [hscr_eq, hcfp_eq]; omega
   have hc_law :=
     (contractDownToAt_law hr24 (by omega : 2 ≤ t) htk.le hC.multigraph hst_deg).withSupport
@@ -1107,7 +1105,7 @@ private theorem fastCutStep_stage0_law {n w fp b k : ℕ} {W₀ : Fin n → Fin 
   have hc_loop : (Cond.lt zero spReg).Holds x := by simp [Cond.holds_lt, h0, hsp]
   have hfs_le := frameSize_le_fastCutScratch k
   obtain ⟨y_h, hex_hdr, hm_h, h0_h, h1_h, hk_h, _, _, ha2_h, hv2_h, hv1_h⟩ :=
-    stepHeader_exec (by omega : 2 ≤ k) hfp hmem_k hmem_stg (hfit.of_le (by omega))
+    stepHeader_exec (w := w) (by omega : 2 ≤ k) hfp hmem_k hmem_stg (by fits)
   let y_s := y_h.write (fp + 2 + k * k) 1
   have hex_s0 : Exec (B := .standard) w stageZeroSet y_h y_s 1 := by
     unfold stageZeroSet
@@ -1156,7 +1154,7 @@ private theorem fastCutStep_stage1_law {n w fp b k v1 : ℕ} {W₀ : Fin n → F
       (Lean.Karger.contractLaw (⟨k, W_k⟩, t)) := by
   intro t childFp
   have hfs_le := frameSize_le_fastCutScratch k
-  have hfit_fs : Fits w (fp + frameSize k) := hfit.of_le (by omega)
+  have hfit_fs : Fits w (fp + frameSize k) := by fits
   obtain ⟨y_h, hex_hdr, hm_h, h0_h, h1_h, hk_h, _, _, ha2_h, hv2_h, hv1_h⟩ :=
     stepHeader_exec (by omega : 2 ≤ k) hfp hmem_k hmem_stg hfit_fs
   obtain ⟨y_s, hex_s1, hys_mem, hk_s, hfp_s, hsp_s⟩ : ∃ y_s,
@@ -1164,7 +1162,7 @@ private theorem fastCutStep_stage1_law {n w fp b k v1 : ℕ} {W₀ : Fin n → F
       y_s.mem = Function.update (Function.update x.mem (fp + 2 + k * k) 2) (fp + 3 + k * k) v1 ∧
       y_s.regs activeK = k ∧ y_s.regs fpReg = fp ∧ y_s.regs spReg = b + 1 := by
     have : fp + (4 + 2 * (k * k) + k) = fp + frameSize k := rfl
-    wram_exec [stageOneSaveAndSet, h1_h, ha2_h, (by regs_frame : y_h.regs retVal = v1),
+    wram_exec * [stageOneSaveAndSet, h1_h, ha2_h, (by regs_frame : y_h.regs retVal = v1),
       show (fp + 2 + k * k) + 1 = fp + 3 + k * k by omega]
     exact ⟨by simp [Data.set_mem, Data.write_mem, hm_h], by regs_frame,
       by regs_frame, by regs_frame⟩
@@ -1258,8 +1256,7 @@ private theorem fastCutNode_base_law {n w d fp parentFp b k : ℕ} {W₀ : Fin n
   have hk7 : k < 7 := by omega
   have hscr := fastCutScratch_of_lt_seven hk7
   rw [fastCutNodeTime_of_lt_seven hk7, fastCutNodeQueries_of_lt_seven hk7, hscr]
-  exact fastCutStep_base_law hk2 hk6 h0 hfp hsp hmem_p hmem_k hmat hC (hscr ▸ hfit)
-    (hsp_fit.of_le (by omega)) htot
+  exact fastCutStep_base_law hk2 hk6 h0 hfp hsp hmem_p hmem_k hmat hC (hscr ▸ hfit) (by fits) htot
 
 private theorem composeBranchWithChild_law {n w d' fp b k T_s : ℕ}
     {W₀ : Fin n → Fin n → ℕ} {W_k : Fin k → Fin k → ℕ}
@@ -1311,7 +1308,7 @@ private theorem composeBranchWithChild_law {n w d' fp b k T_s : ℕ}
   refine hs.trans (κ := Lean.Karger.fastCutLaw t) fun y hy => ?_
   rcases hy with ⟨hmod, hP, hz0, hzfp, hzsp, hm_p, hm_k, hm_stg, W', part', hC', hmat⟩
   have hc := hih (fastCutThreshold_ge_two (by omega)) hd' hz0 hzfp hzsp hm_p hm_k hm_stg
-    hmat hC' (hscr_eq ▸ hfit) (hsp_fit.of_le (by omega))
+    hmat hC' (hscr_eq ▸ hfit) (by fits)
   refine (hc.congr_law (by rw [frameGraph_eq_iff.mpr hmat])).mono
     (fun z ⟨hmod_c, rest⟩ => ⟨modifies_trans_subset hmod hmod_c Finset.Subset.rfl
       (Finset.Ico_subset_Ico (by unfold frameSize; omega) (by rw [hscr_eq])),
@@ -1356,7 +1353,7 @@ private theorem fastCutNode_branch2_law {n w d' fp parentFp b k : ℕ}
   have hm1_mat : HoldsMatrix y.mem (fp + 2) k W_k := fun i j => by
     have := matAddr_lt_end (wb := fp + 2) (le_refl k) i j; mem_frame [HoldsMatrix]
   have hs1 := fastCutStep_stage1_law hk7 hy0 hyfp hysp rfl hm1_k hstg₁ hm1_mat hC hfit
-    (hsp_fit.of_le (by omega)) htot
+    (by fits) htot
   have hbranch₂ := composeBranchWithChild_law
     (P_frame := fun mem => mem (fp + 2 + k * k) = 2 ∧ mem (fp + 3 + k * k) = y.regs retVal)
     hk7 hd' hfit hsp_fit
@@ -1369,9 +1366,8 @@ private theorem fastCutNode_branch2_law {n w d' fp parentFp b k : ℕ}
       z.regs zero = 0 ∧ z.regs fpReg = parentFp ∧ z.regs spReg = b)
     (κ := fun r₂ => PMF.pure (min (y.regs retVal) r₂)) (T₂ := 24) (R₂ := 0)
     fun z ⟨hmod₂, ⟨hstg₂, hv₁⟩, hz0, hzfp, hzsp⟩ => by
-      obtain ⟨zf, nf, hnf, hseg, hmem, hf0, hffp, hfsp, hret⟩ := fastCutStep_stage2_seg hk7 hz0
-        hzfp hzsp rfl (by mem_frame) (by mem_frame) hstg₂ hv₁
-        (hfit.of_le (by omega)) (hsp_fit.of_le (by omega))
+      obtain ⟨zf, nf, hnf, hseg, hmem, hf0, hffp, hfsp, hret⟩ := fastCutStep_stage2_seg (w := w)
+        hk7 hz0 hzfp hzsp rfl (by mem_frame) (by mem_frame) hstg₂ hv₁ (by fits) (by fits)
       refine ⟨pure (zf, nf), hseg, .pure _ 0, fun _ hout => ?_,
         by simpa only [map_pure, ProbComp.eval_pure] using congrArg PMF.pure hret⟩
       cases OracleComp.eq_of_mem_supportWith_pure hout
@@ -1408,8 +1404,7 @@ theorem fastCutNode_law {n w : ℕ} {W₀ : Fin n → Fin n → ℕ}
       have hd' : fastCutDepth t ≤ d' := by
         dsimp only [t]; rw [fastCutDepth_of_ge_seven hk7] at hd; omega
       have hkk49 : 49 ≤ k * k := Nat.mul_le_mul hk7 hk7
-      have hs0 := fastCutStep_stage0_law hk7 h0 hfp hsp hm_k hm_stg hmat hC hfit
-        (hsp_fit.of_le (by omega)) htot
+      have hs0 := fastCutStep_stage0_law hk7 h0 hfp hsp hm_k hm_stg hmat hC hfit (by fits) htot
       have hfirst := composeBranchWithChild_law (P_frame := fun mem => mem (fp + 2 + k * k) = 1)
         hk7 hd' hfit hsp_fit hs0
         (fun _ _ hmod h1 => (hmod _ (by rw [Finset.mem_Ico]; unfold frameSize; omega)).trans h1)
@@ -1512,25 +1507,26 @@ private theorem fastCutRootInit_exec {n w sb : ℕ} {W : Fin n → Fin n → ℕ
       x₃.mem fp₀ = 0 ∧ x₃.mem (fp₀ + 1) = n ∧ x₃.mem (fp₀ + 2 + n * n) = 0 ∧
       HoldsMatrix x₃.mem (fp₀ + 2) n W ∧
       Modifies (Finset.Ico fp₀ (sb + 27 * (n * n))) x.mem x₃.mem := by
-  let fp₀ := sb + n * n
+  dsimp only
   have hnn : 4 ≤ n * n := Nat.mul_le_mul hn hn
-  have h1_fit : Fits w 1 := hws_fit.of_le (by omega)
-  have hstg_fit : Fits w (fp₀ + 2 + n * n) := hws_fit.of_le (by dsimp only [fp₀]; omega)
+  have h1_fit : Fits w 1 := by fits
+  have hstg_fit : Fits w (sb + n * n + 2 + n * n) := by fits
   refine WP.exists_execWithin ?_
-  wram_exec [fastCutRootSetup, hsb, hnOrig, show (fp₀ + 1) + 1 = fp₀ + 2 from rfl]
-  have hx₁_src : HoldsMatrix (Function.update (Function.update x.mem fp₀ 0) (fp₀ + 1) n)
-      sb n W := fun i j => by
-    have := matAddr_lt_end (wb := sb) (le_refl n) i j; dsimp only [fp₀]; mem_frame [HoldsMatrix]
-  wram_call (ksCopyCode_exec (W := W) (by wram_simp) (by wram_simp; rfl) (by wram_simp)
-    (by dsimp only [fp₀]; omega) h1_fit hstg_fit hx₁_src)
+  wram_exec * [fastCutRootSetup, hsb, hnOrig, show sb + n * n + 1 + 1 = sb + n * n + 2 from rfl]
+  have hx₁_src : HoldsMatrix (Function.update (Function.update x.mem (sb + n * n) 0)
+      (sb + n * n + 1) n) sb n W := fun i j => by
+    have := matAddr_lt_end (wb := sb) (le_refl n) i j
+    mem_frame [HoldsMatrix]
+  wram_call (ksCopyCode_exec (W := W) (by wram_simp) (by wram_simp) (by wram_simp)
+    (by omega) h1_fit hstg_fit hx₁_src)
     with x₂ ⟨hmat_cp, hmod_cp, hwb₂, _, _, _, _⟩
   have hn_x₂ : x₂.regs nOrig = n := by regs_frame
-  have hfp_x₂ : x₂.regs fpReg = fp₀ := by regs_frame
-  wram_exec [fastCutRootFinish, hn_x₂, hwb₂]
-  refine ⟨by wram_simp, by regs_frame, by wram_simp, by dsimp only [fp₀] at *; mem_frame,
-    by dsimp only [fp₀] at *; mem_frame, by wram_simp, ?_, by dsimp only [fp₀] at *; mem_frame⟩
-  intro i j; have hlt := matAddr_lt_end (wb := fp₀ + 2) (le_refl n) i j
-  dsimp only [fp₀] at *; mem_frame [HoldsMatrix]
+  have hfp_x₂ : x₂.regs fpReg = sb + n * n := by regs_frame
+  wram_exec * [fastCutRootFinish, hn_x₂, hwb₂]
+  refine ⟨by wram_simp, by regs_frame, by wram_simp, by mem_frame, by mem_frame, by wram_simp,
+    fun i j => ?_, by mem_frame⟩
+  have hlt := matAddr_lt_end (wb := sb + n * n + 2) (le_refl n) i j
+  mem_frame [HoldsMatrix]
 
 /-- A complete native tree has exactly the recursive specification answer law. -/
 theorem fastCutTree_law {n w sb : ℕ} {W : Fin n → Fin n → ℕ} {x : Data 24}
@@ -1554,7 +1550,7 @@ theorem fastCutTree_law {n w sb : ℕ} {W : Fin n → Fin n → ℕ} {x : Data 2
     fastCutRootInit_exec hn hsb hnOrig hmat hws_fit
   have hloop := (fastCutNode_law htot (2 * Nat.log 2 n) (b := 0) (parentFp := 0)
     hn (fastCutDepth_le_two_mul_log n) hx₃_0 hx₃_fp hx₃_sp hx₃_p hx₃_k hx₃_stg hx₃_mat
-    (isContractionOf_id hW) (hws_fit.of_le (by omega))
+    (isContractionOf_id hW) (by fits)
     (by simpa only [Nat.zero_add, Nat.add_comm 1] using hsp_fit)).finish
     fun _ ⟨_, hz0, _, hzsp⟩ => by simp [Cond.holds_lt, hz0, hzsp]
   have hpres := Code.preserves_of_preservesAllPred
@@ -1637,7 +1633,7 @@ private theorem fits_sp_of_ws {n w : ℕ} (hn : 2 ≤ n) (hws : Fits w (2 + 27 *
     Fits w (2 * Nat.log 2 n + 1) := by
   have hlog : Nat.log 2 n < n := Nat.log_lt_self 2 (by omega)
   have hmul : n ≤ n * n := Nat.le_mul_self n
-  exact hws.of_le (by omega)
+  fits
 
 private theorem fastCutTime_bound {n : ℕ} (hn : 2 ≤ n) :
     fastCutNodeTime n + 7 * (n * n) + 31 ≤ fastCutTime n := by
@@ -1658,7 +1654,7 @@ private theorem fastCutSetup_exec {w n : ℕ} {W : Fin n → Fin n → ℕ}
       y.regs nOrig = n := by
   have hws := fits_fastCutWorkspace_of_logWidth_four hn hw
   have hm1 : (Data.init (r := 24) (n :: flattenMatrix W)).mem 1 = n := rfl
-  wram_exec [fastCutSetup, hm1]
+  wram_exec * [fastCutSetup, hm1]
   exact ⟨rfl, by wram_simp⟩
 
 /-- The single-tree code observes the recursive answer law, including the charged input setup. -/
@@ -1858,20 +1854,19 @@ private theorem fastCutHighProbSetup_exec {w n : ℕ} {W : Fin n → Fin n → �
   have hws := fits_fastCutWorkspace_of_logWidth_four hn hw
   have hhp_fit := fits_fastCutTrials_of_logWidth_four hn hw
   have hnn : 4 ≤ n * n := Nat.mul_le_mul hn hn
-  have : Fits w 15 := hws.of_le (by omega)
-  have hn_fit : Fits w n := hws.of_le (by have := Nat.le_mul_self n; omega)
-  have hlg_fit : Fits w (Nat.log 2 n) :=
-    hhp_fit.of_le (le_trans (by omega) (Nat.le_mul_of_pos_right _ (by omega : 0 < Nat.log 2 n + 2)))
-  have : Fits w (Nat.log 2 n + 15) :=
-    hhp_fit.of_le (Nat.le_mul_of_pos_right _ (by omega : 0 < Nat.log 2 n + 2))
-  have : Fits w (Nat.log 2 n + 2) :=
-    hhp_fit.of_le (Nat.le_mul_of_pos_left _ (by omega : 0 < Nat.log 2 n + 15))
+  have := Nat.le_mul_self n
+  have := Nat.le_mul_of_pos_right (Nat.log 2 n + 15) (by omega : 0 < Nat.log 2 n + 2)
+  have := Nat.le_mul_of_pos_left (Nat.log 2 n + 2) (by omega : 0 < Nat.log 2 n + 15)
+  have hn_fit : Fits w n := by fits
+  have hlg_fit : Fits w (Nat.log 2 n) := by dsimp only [fastCutTrials] at hhp_fit; fits
   have hhp_eq : (Nat.log 2 n + 15) * (Nat.log 2 n + 2) = fastCutTrials n := rfl
   have hm1 : (Data.init (r := 24) (n :: flattenMatrix W)).mem 1 = n := rfl
-  wram_exec [fastCutHighProbSetup, hm1]
-  wram_call (ksLogLoop_exec (by omega) (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp)
-    hn_fit hlg_fit) with s₅ ⟨hm5, _, hn5, hidx5⟩
-  wram_exec [hn5, hidx5, hhp_eq]
+  wram_exec * [fastCutHighProbSetup, hm1]
+  wram_call (ksLogLoop_exec (by omega) (by wram_simp) (by wram_simp) (by wram_simp)
+    (by wram_simp) hn_fit hlg_fit)
+    with s₅ ⟨hm5, _, hn5, hidx5⟩
+  dsimp only [fastCutTrials] at hhp_fit
+  wram_exec * [hn5, hidx5, hhp_eq]
   exact ⟨hm5, by wram_simp [hn5]⟩
 
 private theorem fastCutAmpPost_exec {w i R : ℕ} {x : Data 24}
@@ -1885,11 +1880,10 @@ private theorem fastCutAmpPost_exec {w i R : ℕ} {x : Data 24}
       y.regs trialIdx = i + 1 ∧
       y.regs bestVal =
         (if i = 0 then x.regs retVal else min (x.regs retVal) (x.regs bestVal)) := by
-  have hi1_fit : Fits w (i + 1) := hR_fit.of_le (by omega)
-  wram_exec -split [fastCutAmpPost]
-  wram_call (minUpdate_exec (by decide) (by wram_simp)) with s₂ ⟨hm2, hbv2, hfr⟩
-  wram_exec [(by regs_frame : s₂.regs one = 1), (by regs_frame : s₂.regs trialIdx = i), hti]
-  exact ⟨by mem_frame, by regs_frame, by regs_frame, by regs_frame, by wram_simp,
+  wram_exec * -split [fastCutAmpPost]
+  wram_call (minUpdate_exec (by decide) (by wram_simp)) framed with v₂ m₂ ⟨hm2, hbv2, _⟩
+  wram_exec * [hti]
+  exact ⟨by wram_simp [hm2], by wram_simp, by wram_simp, by wram_simp, by wram_simp,
     by wram_simp [hbv2, hti]⟩
 
 private theorem ksAmpTrial_step_bound {n t_tree n_p : ℕ} (hn : 2 ≤ n)
@@ -2018,7 +2012,7 @@ theorem fastCutHighProbCode_law {n w : ℕ} {W : Fin n → Fin n → ℕ}
       (Lean.Karger.fastCutHighProbLaw n ⟨n, W⟩) := by
   have hws := fits_fastCutWorkspace_of_logWidth_four hn hw
   have hsp := fits_sp_of_ws hn hws
-  have h1 : Fits w 1 := hws.of_le (by omega)
+  have h1 : Fits w 1 := by fits
   have hhp_fit := fits_fastCutTrials_of_logWidth_four hn hw
   obtain ⟨y_s, ⟨n_s, hn_s, e_s⟩, hm_s, hsb_s, hn_s_r, hnt_s, hti_s, _⟩ :=
     fastCutHighProbSetup_exec (W := W) hn hw

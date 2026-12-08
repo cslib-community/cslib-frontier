@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.VertexReader
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.BranchReplay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.Space
 
 /-!
 # Nondeterministic stop or destination choice
@@ -278,32 +279,20 @@ theorem query_inSpace (N : ℕ) :
 theorem advance_inSpace :
     ComputableInSpace (fun p : State × Bool => advance p.1 p.2)
       (encProd encState encBool) encState (fun p => (encProd encState encBool p).length) := by
-  have hs := fst encState encBool
-  have hb := snd encState encBool
-  have hr := encState_reader_budget hs
-  have hread := encState_reading_budget hs
-  have hstep := budget_comp_linear VertexReader.advance_inSpace
-    (budget_prod hr (budget_optionSome hb))
-  exact budget_ite hread (encState_mk_budget hread (encState_stopped_budget hs) hstep)
-    (encState_mk_budget hb (budget_finite Bool.not hb) hr)
+  have := VertexReader.advance_inSpace
+  space [advance]
 
 /-- Native halting uses the stop flag and the retained reader width. -/
 theorem isHalted_inSpace :
     ComputableInSpace isHalted encState encBool (fun s => (encState s).length) := by
-  have hs := of_inO (ComputableInO.of_eq (encIn := encState) (encMid := encState) fun _ => rfl)
-  exact budget_finite (fun ((stopped, reading, done) : Bool × Bool × Bool) =>
-    stopped || (reading && done))
-    (budget_prod (encState_stopped_budget hs) (budget_prod (encState_reading_budget hs)
-      (budget_comp_linear VertexReader.isHalted_inSpace (encState_reader_budget hs))))
+  have := VertexReader.isHalted_inSpace
+  space [isHalted]
 
 /-- The choice machine applies the state update directly to its selector. -/
 theorem next_inSpace (N : ℕ) :
     ComputableInSpace (machine N).next encStep encState (fun p => (encStep p).length) := by
-  change ComputableInSpace (fun p => advance p.1 p.2.2) encStep encState (fun p =>
-    (encStep p).length)
-  exact budget_comp_linear advance_inSpace
-    (budget_prod (fst encState (encProd (encSilentOption encBool) encBool))
-      (snd' (snd encState (encProd (encSilentOption encBool) encBool))))
+  have := advance_inSpace
+  space [machine]
 
 /-- Detect halt using the choice state at any entry dimension. -/
 theorem halted_inSpace (N : ℕ) :
@@ -313,11 +302,8 @@ theorem halted_inSpace (N : ℕ) :
 /-- Native acceptance checks the stop flag or the reader's range-checked result. -/
 theorem accept_inSpace (N : ℕ) :
     ComputableInSpace (machine N).accept encState encBool (fun s => (encState s).length) := by
-  have hs := of_inO (ComputableInO.of_eq (encIn := encState) (encMid := encState) fun _ => rfl)
-  exact budget_finite (fun (p : Bool × Bool × Bool) => p.1 || (p.2.1 && p.2.2))
-    (budget_prod (encState_stopped_budget hs) (budget_prod (encState_reading_budget hs)
-      (budget_optionIsSome
-        (budget_comp_linear VertexReader.result_inSpace (encState_reader_budget hs)))))
+  have := VertexReader.result_inSpace
+  space [machine]
 
 open NondeterministicQueryMachine in
 /-- Compile one destination-boundary phase on the unchanged input. The start routine supplies the

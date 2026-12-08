@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Pool Ownership, Free-Stack, `locState`, and Slice-Reset Loops for `csrToFastGenProg`
@@ -57,6 +58,8 @@ open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
+
+attribute [local wram_arith] offPoolOwner offPoolFreeStack offBackAux offBackPtr
 
 /-! ## Phase D1: `fillPoolOwnerLoopProg` (populate `offPoolOwner[poolIdx]`) -/
 
@@ -235,7 +238,7 @@ theorem fillPoolOwnerLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ
       packedWords (16 * M) (globalPtrBits n_max) w ≤ offPoolOwner c U V w n_max := by
     have h1 : offFbStart c U V w n_max =
       offBktMeta c U V w n_max + packedWords (16 * M) (globalPtrBits n_max) w := rfl
-    unfold offPoolOwner offPoolFreeStack offBackAux offBackPtr; omega
+    wram_omega
   obtain ⟨hbp0, hbp_adj, _, _⟩ := backPrefix_spec M cf fbStart
   have hbp_le_step : ∀ b < M, bp b ≤ bp (b + 1) := fun b hb => by
     have h1 : bp (b + 1) = bp b + ((fbStart (b + 1) - fbStart b) - cf) := hbp_adj b hb
@@ -273,8 +276,7 @@ theorem fillPoolOwnerLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ
             have h2 : (fbStart (csrBucketOfIdx bp p M + 1) - fbStart (csrBucketOfIdx bp p M)) - cf <
                 cb := hback_cb _ hb_i
             change buildBackPrefix M cf fbStart (csrBucketOfIdx bp p M) ≤ p at hlo_i
-            dsimp only [bp, cf, cb] at h1 h2 hlo_i hhi_i ⊢
-            omega
+            wram_omega
           rw [ite_eq_left hlt]
           exact lt_two_pow_globalPtrBits_of_le_n_max
             ((mul_add_lt_mul_bound hb_i hk_cb).le.trans hMcb)
@@ -300,8 +302,7 @@ theorem fillPoolOwnerLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ
             have h2 : (fbStart (b_i + 1) - fbStart b_i) - cf < cb := hback_cb b_i hb_i
             have hlo' : bp b_i ≤ p := hlo_i
             have hhi' : p < bp (b_i + 1) := hhi_i
-            dsimp only [b_i, bp, cf, cb] at h1 h2 hlo' hhi' ⊢
-            omega
+            wram_omega
           have h2bi : 2 * b_i < 16 * M :=
             (Nat.mul_lt_mul_of_pos_left hb_i two_pos).trans_le (Nat.mul_le_mul_right _ (by decide))
           have hown_eq : findOwner p = b_i * cb + (p - bp b_i) := ite_eq_left hlt
@@ -486,7 +487,7 @@ theorem fillFreeStackLoop_spec {c U V w n_max base totalBack : ℕ}
         simp only [pure_bind]
         by_cases hjf : j < freeTop
         · have h1 : totalBack ≤ n_max := htb_le.trans hps_le
-          have h2 : j ≤ n_max - totalBack := by dsimp only [freeTop, ps] at hjf hps_le; omega
+          have h2 : j ≤ n_max - totalBack := by omega
           simp only [hjf, h1, h2, ↓reduceIte]
           dsimp only [m1, vVal]; simp only [hjf, ↓reduceIte]
           exact (StepSpec.writePackedGen hw hgk hj_lt hps_b).bind (StepSpec.pure _ _)
@@ -626,9 +627,7 @@ private theorem fillLocStateInnerLoop_spec {c U V w n_max base b cnt : ℕ}
   have hw := henv.2.1
   have hls_end : offLocState c U V w n_max +
       packedWords (M * totalLoc) 2 w = offBktMeta c U V w n_max := rfl
-  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by
-    have : 32 ≤ largeSpaceWhp c U V w n_max := by dsimp only [largeSpaceWhp]; omega
-    omega
+  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
   unfold fillLocStateInnerLoopProg
   obtain ⟨-, hvp, hl_eq, hprev', hoth', hout', hfr'⟩ := validProg_iterate_of_inv (w := w)
     (F := base + largeSpaceWhp c U V w n_max) (body := fillLocStateInnerStepProg)

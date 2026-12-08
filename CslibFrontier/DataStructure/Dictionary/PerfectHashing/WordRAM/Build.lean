@@ -16,6 +16,7 @@ import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Existence
 import CslibFrontier.Foundations.Data.List.Perm
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -899,9 +900,7 @@ private theorem buildOneBucket_empty_step {w w₀ inBase outBase : ℕ}
   have hw0_j : (canonicalTable keys topSeed secSeeds).width keys jFin = 0 := by
     simp [Table.width, hcard0]
   have hup_out : ∀ a, a < outBase + 3 + 3 * u.regs bJ ∨ outBase + 3 + 3 * u.regs bJ + 2 < a →
-      v.mem a = u.mem a := fun a ha => by
-    rw [hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega)]
+      v.mem a = u.mem a := fun a ha => by update_simp [hvm]
   have hhdr_lt : 3 + 3 * u.regs bJ + 2 < headerSize (topBits w₀ keys.length) := by wram_omega
   have hsp : outBase + 3 + 3 * u.regs bJ + 2 < outBase + spaceBound keys.length := by wram_omega
   refine ⟨v, hv, hvj, ⟨hvbase, by omega,
@@ -1040,11 +1039,12 @@ private theorem bucket_curr_established_of_update {w₀ outBase : ℕ}
   exact ⟨fun x hx y hy hxy => hinj (hbuck_eq ▸ hx) (hbuck_eq ▸ hy) (by
       have hval := congrArg Fin.val hxy
       dsimp only [Table.secHash, T₁, canonicalTable] at hval; rwa [hsec_sd] at hval),
-    by rw [hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_self, T₁.wordAt_bucket_relOffset (keys := keys) jFin,
-        ite_eq_right hcard_ne]; rfl,
-    by rw [hvm, Function.update_of_ne (by omega), Function.update_self,
-        T₁.wordAt_bucket_secBits (keys := keys) jFin, ite_eq_right hcard_ne],
+    by
+      rw [T₁.wordAt_bucket_relOffset (keys := keys) jFin, ite_eq_right hcard_ne]
+      update_simp [hvm],
+    by
+      rw [T₁.wordAt_bucket_secBits (keys := keys) jFin, ite_eq_right hcard_ne]
+      update_simp [hvm],
     by rw [hvm, Function.update_self, T₁.wordAt_bucket_secSeed (keys := keys) jFin,
         ite_eq_right hcard_ne]; exact congrArg Fin.val hsec_sd.symm,
     fun s hs => by
@@ -1094,9 +1094,7 @@ private theorem bucketInv_update_nonempty {w₀ inBase outBase : ℕ}
       hrel_eq ▸ T₀.headerSize_le_relOffset keys jFin
     wram_omega
   have hup_out : ∀ a, a < outBase + 3 + 3 * u.regs bJ ∨ outBase + 3 + 3 * u.regs bJ + 2 < a →
-      v.mem a = z.mem a := fun a ha => by
-    rw [hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega)]
+      v.mem a = z.mem a := fun a ha => by update_simp [hvm]
   have hsp : outBase + 3 + 3 * u.regs bJ + 2 < outBase + spaceBound keys.length := by wram_omega
   exact ⟨hvbase, by omega,
     ⟨(hup_out _ (by omega)).trans ((hzf _ (by omega)).trans hu.hglob.1),

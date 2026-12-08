@@ -922,7 +922,6 @@ theorem learns_cikkCompressedBase {n m₀ M ℓ e' g s_tgt : ℕ} [NeZero m₀]
     exact (PMF.toOuterMeasure_bind_failure_le _ _ goodΩ _ _ hstep2).trans
       (add_le_add hbadΩ le_rfl)
   have hstep := PMF.toOuterMeasure_bind_failure_le _ _ goodH _ _ hstep1
-  have : (0 : ℝ) ≤ 1 - 1 / 4 := by norm_num
   dsimp only [cikkCompressedSeed]
   ennreal_to_real at hstep hbadH ⊢
   linarith

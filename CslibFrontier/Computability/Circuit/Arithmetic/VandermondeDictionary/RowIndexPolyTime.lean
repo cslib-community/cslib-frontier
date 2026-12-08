@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 
 /-!
@@ -92,12 +93,10 @@ private theorem table_polyTime :
         table p.1 cs := by simp [cs, table, List.foldr_reverse]
     rw [hf]
     refine (length_enc_table p.1 cs).trans (Nat.mul_le_mul ?_ ?_)
-    · simp only [encIn, length_encProd, encUnary_apply, List.length_replicate]
-      omega
+    · enc_len [encIn]
     · have hcs : cs.length ≤ p.2.length := by simp [cs]
       have hlen := length_le_length_encList encUnary p.2
-      simp only [encIn, length_encProd, encUnary_apply, List.length_replicate]
-      omega
+      enc_len [encIn]
 
 /-- The suffix count takes polynomial time with unary budget and costs and a binary result. -/
 theorem count_polyTime :
@@ -171,8 +170,7 @@ theorem unrank_polyTime :
   · obtain ⟨⟨a, k⟩, out⟩ := state
     have hk := length_encNat_mono (Nat.sub_le k (count costs.tail a))
     have ha := Nat.sub_le a (costs.headD 0)
-    simp only [step, decodeStep, encState, length_encProd, encBits_apply, encUnary_apply,
-      List.length_replicate]
-    split <;> simp only [List.length_append, List.length_singleton] <;> omega
+    simp only [step, decodeStep]
+    split <;> enc_len [encState]
 
 end Cslib.PartyTensor.RowIndex

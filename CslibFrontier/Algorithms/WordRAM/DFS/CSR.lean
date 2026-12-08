@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -302,15 +303,12 @@ theorem incCurCode_spec {N w : ℕ} (curBase maxDeg : ℕ)
   have hlt := src.isLt
   have hm_src := hmem src
   wram_exec [incCurCode, hc1, hcur, hsrc, hm_src]
-  refine ⟨fun u => ?_, fun a ha => ?_, fun r h1 h2 => ?_⟩
-  · mem_upd
-    by_cases hu : u = src
-    · subst hu; simp
-    · have hne : curBase + u.val ≠ curBase + src.val := fun h => hu (Fin.ext (by omega))
-      simp [Function.update_of_ne hne, Function.update_of_ne hu, hmem u]
-  · mem_upd
-    exact Function.update_of_ne (by omega) _ _
-  · wram_simp [h1, h2]
+  refine ⟨fun u => ?_, fun a ha => by update_simp, fun r h1 h2 => by wram_simp [h1, h2]⟩
+  by_cases hu : u = src
+  · subst hu
+    update_simp
+  · update_simp
+    exact hmem u
 
 /-- Compute CSR prefix sums `offB[0..N]` from degrees in `curB[0..N)` and set
 `curB[u] := offB[u + 1]` in `9 * N + 5` instructions. -/
@@ -380,20 +378,19 @@ theorem prefixSumCode_spec {N w : ℕ} (targetAdj : Fin N → List (Fin N))
     refine ⟨⟨fun r hr => ?_, ?_, fun u hu => ?_, fun u => ?_, fun a ha => ?_⟩, by wram_simp⟩
     · wram_simp [hy_fr r hr]
     · wram_simp; exact hoff_succ.symm
-    · mem_upd
-      by_cases huk : u = y.regs iReg + 1
-      · subst huk; simp [hoff_succ]
-      · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+    · by_cases huk : u = y.regs iReg + 1
+      · subst huk
+        update_simp
+        exact hoff_succ.symm
+      · update_simp
         exact hy_off u (by omega)
-    · mem_upd
-      rw [Function.update_of_ne (by have := u.isLt; omega)]
-      by_cases huk : u.val = y.regs iReg
-      · rw [huk, Function.update_self]
-        simp [hoff_succ]
-      · rw [Function.update_of_ne (by omega), hy_deg u]
+    · by_cases huk : u.val = y.regs iReg
+      · update_simp
+        simp [hoff_succ, huk]
+      · update_simp
+        rw [hy_deg u]
         simp only [Nat.lt_succ_iff, le_iff_lt_or_eq, huk, or_false]
-    · mem_upd
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+    · update_simp
       exact hy_out a (by omega)
   have hx₀_P : P (x₀.regs iReg) x₀ := by
     rw [hx₀_i]
@@ -450,41 +447,33 @@ private theorem partialCSRAt_step {N : ℕ}
   obtain ⟨hc_succ, hc_low, hc_high⟩ := hp.backfill_bounds src hroom
   have hsrc_lt := src.isLt
   have hc_lt_N := hc_high.trans_le (csrOffset_mono targetAdj hsrc_lt)
-  have hm_cur (u : Fin N) : mem' (curBase + u.val) = mem₁ (curBase + u.val) :=
-    Function.update_of_ne (by have := u.isLt; omega) _ _
-  have hm_edge (p : ℕ) (hp_lt : p < csrOffset targetAdj N) (hpc : p ≠ c) :
-      mem' (edgeBase + p) = mem (edgeBase + p) :=
-    (Function.update_of_ne (by omega) _ _).trans (Function.update_of_ne (by omega) _ _)
-  refine ⟨⟨fun u => ?_, fun u => ?_, fun u k hk => ?_⟩,
-    fun a ha => (Function.update_of_ne (by omega) _ _).trans (Function.update_of_ne (by omega) _ _)⟩
+  refine ⟨⟨fun u => ?_, fun u => ?_, fun u k hk => ?_⟩, fun a ha => by update_simp⟩
   · by_cases hu : u = src <;> simp [*, hp.1 u]
-  · rw [hm_cur]
-    by_cases hu : u = src
-    · simp only [hu, mem₁, Function.update_self, List.length_cons]
-      rw [← Nat.add_assoc, Nat.add_right_comm c _ 1, hc_succ, hp.2.1 src]
-    · have hne : curBase + u.val ≠ curBase + src.val := fun h => hu (Fin.ext (by omega))
-      simp [mem₁, Function.update_of_ne hu, Function.update_of_ne hne, hp.2.1 u]
-  · rw [hm_cur]
-    by_cases hu : u = src
+  · by_cases hu : u = src
     · subst hu
-      simp only [mem₁, Function.update_self] at hk ⊢
+      update_simp
+      rw [List.length_cons, ← Nat.add_assoc, Nat.add_right_comm c _ 1, hc_succ, hp.2.1 u]
+    · update_simp
+      exact hp.2.1 u
+  · by_cases hu : u = src
+    · subst hu
+      update_simp at hk ⊢
       cases k with
-      | zero => exact Function.update_self (edgeBase + c) dst.val mem₁
+      | zero => update_simp
       | succ k' =>
         have hk' : k' < (part u).length := Nat.lt_of_succ_lt_succ hk
         have hq := (hp.edge_in_row u hk').2.trans_le (csrOffset_mono targetAdj u.isLt)
         have hne := ((Nat.lt_succ_self c).trans_eq hc_succ).trans_le (Nat.le_add_right _ k')
         change mem' (edgeBase + c + (k' + 1)) = ((part u)[k']).val
+        update_simp
         rw [Nat.add_assoc edgeBase c, Nat.add_comm k' 1, ← Nat.add_assoc c, hc_succ,
-          hm_edge _ hq hne.ne', ← Nat.add_assoc]
+          ← Nat.add_assoc]
         exact hp.2.2 u k' hk'
-    · have hne_c : curBase + u.val ≠ curBase + src.val := fun h => hu (Fin.ext (by omega))
-      simp only [Function.update_of_ne hu] at hk ⊢
-      simp only [mem₁, Function.update_of_ne hne_c]
+    · update_simp at hk ⊢
       obtain ⟨hq_low, hq_high⟩ := hp.edge_in_row u hk
       have hne_edge := csrOffset_disjoint targetAdj hu hq_low hq_high hc_low hc_high
       have hq_lt_N := hq_high.trans_le (csrOffset_mono targetAdj u.isLt)
-      rw [Nat.add_assoc, hm_edge _ hq_lt_N hne_edge, ← Nat.add_assoc]
+      update_simp
       exact hp.2.2 u k hk
 
 theorem backfillStepCode_spec {N w : ℕ}

@@ -263,10 +263,10 @@ def checkTopFeasible (N₀_top : ℕ) (inp : SparseSystemInput) : Bool :=
     decide ((HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold
       inp.equations).length ≤ inp.numVars / inp.params.branchDiv)
 
-/-- Assemble `HeavyBranchFold.BranchInput` `(n, heavyVarList n b₀ eqs, eqs)` from `inp`. -/
+/-- Assemble `HeavyBranchFold.BranchInput` `⟨n, heavyVarList n b₀ eqs, eqs⟩` from `inp`. -/
 def toBranchInput (inp : SparseSystemInput) : HeavyBranchFold.BranchInput :=
-  (inp.numVars, HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold inp.equations,
-    inp.equations)
+  ⟨inp.numVars, HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold inp.equations,
+    inp.equations⟩
 
 /-- **Uniform heavy-branched sparse `𝔽₂` polynomial-system zero counter (§5.5, Theorem 2.2)**. -/
 def countSparsePolySystem (N₀_top N₀_branch : ℕ) (branchEval : BranchEvalInput → ℕ)
@@ -621,7 +621,7 @@ theorem computableInPolyTime_checkTopFeasible (N₀_top : ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_toBranchInput :
     ComputableInPolyTime toBranchInput encSparseSystemInput HeavyBranchFold.encBranchInput := by
-  fun_prop [toBranchInput]
+  open scoped HeavyBranchFold in fun_prop [toBranchInput]
 
 @[fun_prop]
 theorem computableInPolyTime_mkPaperSparseInput :

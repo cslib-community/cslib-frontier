@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.CoreSpec
 import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBridges
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Super-root reduction and `optimumBranchingProg` entry (internal)
@@ -253,10 +254,7 @@ private theorem fillSuperRootRowProg_spec {w n ws : ℕ} (xFin : Fin (n + 1))
           addr < curAdjBase ws m + xFin.val * m + m ∨ curCostBase ws m + xFin.val * m ≤ addr ∧
           addr < curCostBase ws m + xFin.val * m + m) →
           ((Memory.spec 0).clientState sr (superRootRowStep (ra, y))).mem addr = sr.mem addr :=
-        fun addr h => by
-          rw [hstep.2]
-          dsimp only
-          rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+        fun addr h => by update_simp [hstep.2]
       have hwr (a c : ℕ) (ha : Fits w a) (hc : Fits w c) :
           (Memory.spec w).ValidHistory sr ((Memory.spec w).clientHistory sr
             (do Memory.write (curAdjBase ws m + xFin.val * m + y) a
@@ -307,18 +305,10 @@ private theorem fillSuperRootRowProg_spec {w n ws : ℕ} (xFin : Fin (n + 1))
       · have := List.mul_add_lt_sq u.isLt v.isLt
         exact (hout _ (by dsimp only [curAdjBase, curCostBase, m]; omega)).trans (hwt_r u v)
       · rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hy0) with hlt | rfl
-        · rw [hstep.2]
-          dsimp only
-          rw [Function.update_of_ne (by dsimp only [curAdjBase, curCostBase, m]; omega),
-            Function.update_of_ne (by dsimp only [curAdjBase, curCostBase, m]; omega),
-            Function.update_of_ne (by dsimp only [curAdjBase, curCostBase, m]; omega),
-            Function.update_of_ne (by dsimp only [curAdjBase, curCostBase, m]; omega)]
+        · update_simp [hstep.2, curAdjBase, curCostBase]
           exact hdone_r y0 hlt
-        · rw [hstep.2]
-          refine ⟨?_, Function.update_self ..⟩
-          dsimp only
-          rw [Function.update_of_ne (by dsimp only [curAdjBase, curCostBase, m]; omega),
-            Function.update_self])
+        · update_simp [hstep.2, curAdjBase, curCostBase]
+          exact ⟨rfl, rfl⟩)
     0 s ⟨rfl, rfl, hadj_in, hwt_in, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   obtain ⟨hsafe, hvh, hmc, hfr_end, hmod_end, _, _, _, _, hdone_end⟩ := hrow
   unfold fillSuperRootRowProg
@@ -693,19 +683,8 @@ public theorem optimumBranchingProg_spec {w M₀ : ℕ} (I : BranchingInput)
           (optimumBranchingParent (BranchingInput.digraph ⟨n, adj, weight⟩) weight v).val)[i.val]
       simp only [List.getElem_map, List.getElem_finRange]
       rw [hext_v i.val hi, hp_val]
-      have hval_i :
-          (Function.update
-            ((Memory.spec 0).clientState
-              ((Memory.spec 0).clientState
-                { mem := s₀.mem, frontier := s₀.frontier + wsSize (n + 1) + (n + 1) }
-                (superRootProg (n, s₀.frontier)))
-              (edmondsCoreProg { n := n + 1, r := n, ws := s₀.frontier })).mem
-            (s₀.frontier + wsSize (n + 1)) n)
-            (curParentBase s₀.frontier (n + 1) + i.val) =
-          (pTab[i.val]).val := by
-        rw [Function.update_of_ne (by dsimp only [wsSize, curParentBase]; omega)]
-        exact hcore_m ⟨i.val, by omega⟩
-      simp [hval_i]
+      update_simp [wsSize, curParentBase]
+      simp [hcore_m ⟨i.val, by omega⟩]
   · simp only [client_simps, BranchingInput.expectedParentList, List.length_map,
       List.length_finRange]
     exact hfit_top.of_le (by dsimp only [outAddr, ws, m]; omega)

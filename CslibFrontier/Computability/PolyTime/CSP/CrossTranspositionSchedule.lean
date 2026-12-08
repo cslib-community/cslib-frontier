@@ -9,13 +9,11 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.CrossAdjacentTransposition
 import CslibFrontier.Computability.PolyTime.CSP.StateSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.List.Swap
 
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Executing a finite schedule of adjacent CROSS transpositions
@@ -442,10 +440,8 @@ prefix storage is bounded internally from actual components and encoded symbol p
 not from a caller growth hypothesis or iterated polynomial output-size bound. -/
 theorem computableInPolyTime_transposeSchedule (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : State Rel × List ℕ => transposeSchedule g w p.1 p.2)
-      (encProd (encState encRel) (encList encNat)) (encState encRel) := by
-  have hi := ComputableInPolyTime.fst (encState encRel) (encList encNat)
-  have hj := ComputableInPolyTime.snd (encState encRel) (encList encNat)
-  exact (ComputableInPolyTime.foldl_spec hj hi
+      (encProd (encState encRel) (encList encNat)) (encState encRel) :=
+  (ComputableInPolyTime.foldl_spec (by polytime) (by polytime)
     (computableInPolyTime_transposeAdjacent g w encRel)
     (fun p consumed J => J=transposeSchedule g w p.1 consumed)
     (fun _ => rfl)

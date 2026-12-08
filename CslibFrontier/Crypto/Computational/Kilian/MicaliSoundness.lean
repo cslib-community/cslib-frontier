@@ -14,14 +14,11 @@ public import CslibFrontier.Crypto.Computational.MerkleTree.ROMExtract
 public import CslibFrontier.Computability.Complexity.Classes.NP.Relation
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
 import CslibFrontier.Computability.PCP.Completeness
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.GetD
@@ -644,12 +641,10 @@ private theorem allOpenings_of_mem_support_mapM_kilianCheckProg
     (dist : List Bool → PMF (List Bool)) (V : PCPVerifier α) (x : α) (root : List Bool)
     (ra : List (List Bool × List (MerkleOpening Bool)))
     {tr tr' : List (List Bool × List Bool)} {checks : List Bool}
-    (hnodup : (tr.map Prod.fst).Nodup)
-    (hsupp : ∀ e ∈ tr, e.2 ∈ (dist e.1).support)
     (hmem : (checks, tr') ∈
       ((OracleComp.interpret (memoize dist)
         (ra.mapM fun (ρ, answers) => kilianCheckProg V x root ρ answers)).run tr).support)
-    {h : List Bool → List Bool} (hcons : TraceConsistentWith h tr') :
+    {h : List Bool → List Bool} (hh : ∀ k v, tr'.lookup k = some v → h k = v) :
     ∀ p ∈ ra, ∀ o ∈ (V.queries (x, p.1)).zip p.2,
       let (a, opening) := o
       PathQueriedInTrace (fun _ => h) [] tr' (kilianPosition V x a)
@@ -660,19 +655,15 @@ private theorem allOpenings_of_mem_support_mapM_kilianCheckProg
     rcases hd with ⟨ρ, answers⟩
     supp_cases hmem [List.mapM_cons, kilianCheckProg, run_interpret_bind, run_interpret_pure]
       with ⟨_, ⟨⟨subchecks, tr₁⟩, hsub, rfl⟩, ⟨cs, tr₂⟩, hcs, rfl, rfl⟩
-    obtain ⟨hsub₁, hnodup₁, hsupp₁, -⟩ :=
-      mem_support_run_memoize_invariant dist _ hnodup hsupp hsub
-    obtain ⟨hsub₂, -, -, -⟩ :=
-      mem_support_run_memoize_invariant dist _ hnodup₁ hsupp₁ hcs
-    have hcons₁ : TraceConsistentWith h tr₁ := fun p hp => hcons p (hsub₂ p hp)
-    have hhd := pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg hnodup hsupp hsub
+    obtain ⟨hlk₂, hsub₂, -, -⟩ := RandomOracle.mem_support_run_memoize_lookup dist _ hcs
+    have hhd := pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg hsub
       (kilianDepth V x) (fun _ => root) (fun (a, _) => kilianPosition V x a)
       (fun (_, opening) => [opening.leaf]) (fun (_, opening) => opening.path)
-      (fun ⟨_, _⟩ => rfl) hcons₁
+      (fun ⟨_, _⟩ => rfl) fun k v hk => hh k v (hlk₂ k v hk)
     rintro p hp ⟨a, opening⟩ ho
     rcases List.mem_cons.mp hp with rfl | htl
     · exact fun q hq => hsub₂ _ (hhd (a, opening) ho q hq)
-    · exact ih hnodup₁ hsupp₁ hcs p htl (a, opening) ho
+    · exact ih hcs p htl (a, opening) ho
 
 /-- Running `kilianVerifyProg V x root ρs response` under `memoize dist` records every opening path
 in `tr'`, so `AllOpeningsQueriedInTrace (fun _ => h) [] V tr' x ρs response` holds. -/
@@ -680,19 +671,17 @@ private theorem allOpeningsQueriedInTrace_of_mem_support_kilianVerifyProg
     (dist : List Bool → PMF (List Bool)) (V : PCPVerifier α) (x : α) (root : List Bool)
     (ρs : List (List Bool)) (response : KilianResponse)
     {tr tr' : List (List Bool × List Bool)} {ok : Bool}
-    (hnodup : (tr.map Prod.fst).Nodup)
-    (hsupp : ∀ e ∈ tr, e.2 ∈ (dist e.1).support)
     (hmem : (ok, tr') ∈
       ((OracleComp.interpret (memoize dist)
         (kilianVerifyProg V x root ρs response)).run tr).support)
-    {h : List Bool → List Bool} (hcons : TraceConsistentWith h tr') :
+    {h : List Bool → List Bool} (hh : ∀ k v, tr'.lookup k = some v → h k = v) :
     AllOpeningsQueriedInTrace (fun _ => h) [] V tr' x ρs response := by
   supp_cases hmem [kilianVerifyProg, run_interpret_bind, run_interpret_pure]
     with ⟨⟨checks, tr₁⟩, hchecks, rfl, rfl⟩
   rintro ⟨a, opening⟩ ho
   obtain ⟨p, hp, ho⟩ := List.mem_flatMap.mp ho
   exact allOpenings_of_mem_support_mapM_kilianCheckProg dist V x root (ρs.zip response)
-    hnodup hsupp hchecks hcons p hp (a, opening) ho
+    hchecks hh p hp (a, opening) ho
 
 /-- Any outcome `(true, st')` in the support of `micaliSoundnessProg V L P` under `micaliMemoize`
 must violate `MicaliGoodState V L st'`. -/
@@ -735,7 +724,7 @@ private theorem not_micaliGoodState_of_mem_support_micaliSoundnessProg [Decidabl
     traceConsistentWith_lookup_of_nodup tr_MT₃ [] hnodup_MT₃
   have hpaths : AllOpeningsQueriedInTrace (fun _ => hTree) [] V tr_MT₃ x ρs' proof.response :=
     allOpeningsQueriedInTrace_of_mem_support_kilianVerifyProg _ V x proof.root ρs' proof.response
-      hnodup_MT₁ hsupp_MT₁ hkv_mem hcons
+      hkv_mem fun k v hv => by simp [hTree, hv]
   have hver : kilianVerify (fun _ => hTree) V [] x proof.root ρs' proof.response = true := by
     simpa [evalPure_kilianVerifyProg] using (heval hTree hcons).symm
   have hρs_len : ∀ ρ ∈ ρs', ρ.length = V.coins x := by

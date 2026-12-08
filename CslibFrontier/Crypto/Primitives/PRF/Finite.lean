@@ -120,13 +120,9 @@ theorem advantage_eq_zero_of_isQueryBounded_zero [Fintype Key] [Nonempty Key]
     [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] (F : Key → D → R)
     {A : Adversary D R} (hA : ProbOracleComp.IsQueryBounded A 0) :
     advantage F A = 0 := by
-  have hnone : A.QueriesSatisfy fun _ => False := by
-    unfold ProbOracleComp.QueriesSatisfy OracleComp.QueriesSatisfy
-    refine hA.of_le ?_
-    rintro (_ | _) <;> simp
   let oracle : D → ProbComp R := fun _ => pure (Classical.choice inferInstance)
   have hrun (f : D → ProbComp R) : ProbComp.eval (A.run f) = ProbComp.eval (A.run oracle) :=
-    hnone.eval_run_congr fun _ h => h.elim
+    hA.eval_run_eq_of_zero f oracle
   simp only [advantage, realExperiment, idealExperiment, ProbComp.eval_bind,
     ProbComp.eval_uniform, hrun, PMF.bind_const, Game.advantage_self]
 

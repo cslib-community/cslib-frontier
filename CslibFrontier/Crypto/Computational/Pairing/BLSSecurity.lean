@@ -280,20 +280,11 @@ private theorem computableInPolyTime_blsBankSelectSample {α : Type} {encIn : α
       (fun a => ((blsBankLookupEntry (st a).table (q a)).map
         fun e => (⟨e.coin, e.exponent⟩ : BLSBankSample)).getD ((st a).remaining.headD ⟨false, 0⟩))
       encIn encBLSBankSample := by
-  have hfound := computableInPolyTime_blsBankLookupEntry
+  have _ := computableInPolyTime_blsBankLookupEntry
     ((by fun_prop : ComputableInPolyTime BLSBankState.table encBLSBankState _).comp hst) hq
-  have hopt : ComputableInPolyTime
-      (fun a => (blsBankLookupEntry (st a).table (q a)).map
-        fun e => (⟨e.coin, e.exponent⟩ : BLSBankSample)) encIn (encSilentOption encBLSBankSample) :=
-    ComputableInPolyTime.optionMapWithInput hfound
-      ((encBLSBankSample_mk_polyTime
-        (by fun_prop : ComputableInPolyTime (fun x : α × BLSBankEntry => x.2.coin)
-          (encProd encIn encBLSBankEntry) encBool)
-        (by fun_prop : ComputableInPolyTime (fun x : α × BLSBankEntry => x.2.exponent)
-          (encProd encIn encBLSBankEntry) encNat)).of_enc_eq fun _ => rfl)
-  have hdef := (ComputableInPolyTime.headD (encA := encBLSBankSample) ⟨false, 0⟩).comp
+  have _ := (ComputableInPolyTime.headD (encA := encBLSBankSample) ⟨false, 0⟩).comp
     ((by fun_prop : ComputableInPolyTime BLSBankState.remaining encBLSBankState _).comp hst)
-  exact ComputableInPolyTime.optionGetDWithInput hopt hdef
+  polytime
 
 private theorem computableInPolyTime_blsBankWordStep (P : PairingGroupFamily) :
     ComputableInPolyTime
@@ -302,37 +293,19 @@ private theorem computableInPolyTime_blsBankWordStep (P : PairingGroupFamily) :
       (encHandlerCall (encBLSBankCaller P) (encFinEnum Bool) encBLSBankState)
       (encProd encBits encBLSBankState) := by
   let E := encHandlerCall (encBLSBankCaller P) (encFinEnum Bool) encBLSBankState
-  have hr : ComputableInPolyTime (fun p : _ => p.2.1) E (encProd (encFinEnum Bool) encBits) := by
-    fun_prop
   have hop : ComputableInPolyTime (fun p : _ => p.2.1.1) E encBool :=
     (ComputableInPolyTime.of_finite (id : Bool → Bool) (encIn := encFinEnum Bool)
-      (encOut := encBool)).comp ((ComputableInPolyTime.fst (encFinEnum Bool) encBits).comp hr)
-  have hword : ComputableInPolyTime (fun p : _ => p.2.1.2) E encBits :=
-    (ComputableInPolyTime.snd (encFinEnum Bool) encBits).comp hr
-  have hst : ComputableInPolyTime (fun p : _ => p.2.2) E encBLSBankState := by fun_prop
-  have htab : ComputableInPolyTime (fun p : _ => p.2.2.table) E (encList encBLSBankEntry) := by
-    fun_prop
-  have hfound := computableInPolyTime_blsBankLookupEntry htab hword
-  have hsample := computableInPolyTime_blsBankSelectSample hst hword
-  have hsc := (by fun_prop : ComputableInPolyTime BLSBankSample.coin encBLSBankSample encBool).comp
-    hsample
-  have hsr := (by fun_prop : ComputableInPolyTime BLSBankSample.exponent encBLSBankSample
-    encNat).comp hsample
-  have hnewEntry := (encBLSBankEntry_mk_polyTime hword hsc hsr).of_enc_eq fun _ => rfl
-  have htable' := ((ComputableInPolyTime.optionIsSome hfound).ite htab
-    ((ComputableInPolyTime.cons encBLSBankEntry).comp (hnewEntry.prod htab))).of_enc_eq fun _ => rfl
-  have haborted' := ComputableInPolyTime.bool_or'
-    (by fun_prop : ComputableInPolyTime (fun p : _ => p.2.2.aborted) E encBool)
-    (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_not.comp hop) hsc)
-  have hrem' := (ComputableInPolyTime.listTail encBLSBankSample).comp
-    (by fun_prop : ComputableInPolyTime (fun p : _ => p.2.2.remaining) E _)
-  have hstate' := (encBLSBankState_mk_polyTime htable' haborted' hrem').of_enc_eq fun _ => rfl
-  have hd : ComputableInPolyTime (fun p : _ => p.1.groupParameters) E P.G₀.encDesc := by fun_prop
-  have hu : ComputableInPolyTime (fun p : _ => p.1.leftZeroWord) E encBits := by fun_prop
-  have hv : ComputableInPolyTime (fun p : _ => p.1.rightZeroWord) E encBits := by fun_prop
-  have hreply := (computableInPolyTime_blsBankReplyWord P).comp
-    (hd.prod (hu.prod (hv.prod (hop.prod hsample))))
-  exact (hreply.prod hstate').of_enc_eq fun _ => rfl
+      (encOut := encBool)).comp (by polytime)
+  have _ := computableInPolyTime_blsBankLookupEntry (encIn := E)
+    (tab := fun p : BLSBankCaller P × (Bool × List Bool) × BLSBankState => p.2.2.table)
+    (q := fun p : BLSBankCaller P × (Bool × List Bool) × BLSBankState => p.2.1.2)
+    (by polytime) (by polytime)
+  have _ := computableInPolyTime_blsBankSelectSample (encIn := E)
+    (st := fun p : BLSBankCaller P × (Bool × List Bool) × BLSBankState => p.2.2)
+    (q := fun p : BLSBankCaller P × (Bool × List Bool) × BLSBankState => p.2.1.2)
+    (by polytime) (by polytime)
+  have _ := computableInPolyTime_blsBankReplyWord P
+  polytime [blsBankWordStep]
 
 private theorem computableInPolyTime_blsBankWordFinish (P : DecodablePairingGroupFamily) :
     ComputableInPolyTime

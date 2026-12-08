@@ -48,9 +48,7 @@ theorem exec_prepareBand {w L m N : ℕ} (side : Bool) (β : ℕ) (x : Data 96)
       BandParameters L m N y ∧ y.regs band = β ∧ y.mem 1 = L ∧
       (∀ a < 7 ^ L, y.mem (2 + a) = encode (bandValue L m N β side matrix a)) ∧
       (∀ b, ¬(1 ≤ b ∧ b < 2 + 7 ^ L) → y.mem b = x.mem b) := by
-  have hL : Fits w L := (local_fits hfit).of_le (by
-    nlinarith only [Nat.zero_le L, Nat.zero_le N, Nat.zero_le (N * D m),
-      Nat.zero_le (2 ^ L), Nat.zero_le (10 ^ L)])
+  have hL : Fits w L := by fits [local_fits hfit]
   have h1fit : Fits w 1 := small_fits hfit (by decide)
   let P (j : ℕ) (y : Data 96) : Prop := BandParameters L m N y ∧ y.regs band = β ∧
     y.mem 1 = L ∧

@@ -11,7 +11,6 @@ import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 public import CslibFrontier.Computability.WordRAM.Notation
 public import Mathlib.Data.Nat.Sqrt
-import Mathlib.Tactic.Linarith
 
 /-!
 # A charged native integer square root
@@ -70,9 +69,6 @@ theorem exec {w : ℕ} (x : Data 6) (hfit : Fits w (4 * x.regs arg + 4)) :
     have hsmall : y.regs next * y.regs next ≤ n := by
       simp only [Cond.holds_lt, hsq, hb] at hc; omega
     have hnext : y.regs next ≤ Nat.sqrt n := Nat.le_sqrt.mpr hsmall
-    have hnn : y.regs next ≤ x.regs arg := hnext.trans (Nat.sqrt_le_self n)
-    have hsquare : Fits w ((y.regs next + 1) * (y.regs next + 1)) := by
-      fits [show (y.regs next + 1) * (y.regs next + 1) ≤ 4 * x.regs arg + 4 by nlinarith]
     wram_exec [body, ho]
     dsimp only [I]
     wram_simp [ha, ho, hb, hnext, hm]

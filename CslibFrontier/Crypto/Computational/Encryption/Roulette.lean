@@ -408,14 +408,13 @@ theorem rouletteDEMAdvantage_le_demKeyGame_add (width keyLen : ℕ → ℕ)
         (demKeyGame keyLen encryptSym (rouletteToDEMAdversary width A) false n)
         (demKeyGame keyLen encryptSym (rouletteToDEMAdversary width A) true n) +
         (74 : ℝ≥0) / 2 ^ width n := by
-  let g b := ProbComp.eval (demKeyGame keyLen encryptSym (rouletteToDEMAdversary width A) b n)
+  have h0 := advantage_demKeyGame_rouletteMod_le width keyLen encryptSym A false n
+  have h1 := advantage_demKeyGame_rouletteMod_le width keyLen encryptSym A true n
+  simp only [Bool.false_eq_true, ↓reduceIte, rouletteDEMExperiment] at h0 h1
   change rouletteAdvantage (wordCipher encryptSym (fun _ _ _ => none) n)
     (BitString.sampleList (keyLen n)) (A n) ≤ _
   rw [rouletteAdvantage_eq_advantage_ideal]
-  unfold Experiment.advantage
-  game_trans [g false, g true] using [
-    by exact Game.advantage_comm _ _ ▸ advantage_demKeyGame_rouletteMod_le _ _ _ A false n, le_rfl,
-    by exact advantage_demKeyGame_rouletteMod_le _ _ _ A true n]
+  game_trans using [h0, le_rfl, h1]
 
 /-- Asymptotic Theorem 2.9 ([BonehShoup2023], Section 2.2.4, p. 23): under
 `DEMOneTimeKeyINDCPAOf encIndex keyLen encryptSym`, every uniform strict PPT adversary

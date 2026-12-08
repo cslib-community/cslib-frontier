@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.SatisfiabilityH
 public import Mathlib.Topology.Order.Real
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The exponents of `k`-SAT
@@ -148,13 +149,11 @@ theorem DecidableInExpTime.length_of_numVars {k : ℕ} {δ : ℝ} (hδ : 0 ≤ �
   have h₃ : (0 : ℝ) ≤ 2 ^ (k * δ * φ.length) * ((encCNF φ).length + 1) ^ (e + e') := by positivity
   split_ifs with hw
   · simp only [List.all_eq_true, decide_eq_true_eq] at hw
-    have hn : (φ.numVars : ℝ) ≤ k * φ.length := by exact_mod_cast CNF.numVars_le_mul_length hw
     have h₁ := two_rpow_mul_pow_le_two_rpow_mul_pow (L := (encCNF φ).length)
-      (by nlinarith : δ * φ.numVars ≤ k * δ * φ.length) (Nat.le_add_right e e')
-    push_cast
-    linarith
-  · push_cast
-    linarith
+      (by cast_nlinarith [CNF.numVars_le_mul_length hw] : δ * φ.numVars ≤ k * δ * φ.length)
+      (Nat.le_add_right e e')
+    cast_linarith
+  · cast_linarith
 
 /-- **From variables to clauses.** If `k`-SAT is decidable in subexponential time in the number of
 variables, it is decidable in subexponential time in the number of clauses. -/

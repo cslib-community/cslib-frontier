@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Internal
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Compacted Last-Slot and Indexed-Slot Resolvers (`RealizesBounded .exact`)
@@ -56,6 +57,8 @@ attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResul
 attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 /-- Resolve physical slot `slotOf N gm b (bCount N gm b - 1)` of the last item in bucket `b`. -/
 def compLastSlotOfGenProg : (CompParams × ℕ) × ℕ → Memory.Prog ℕ
@@ -86,7 +89,7 @@ theorem clientState_compLastSlotOfGenProg (d : (CompParams × ℕ) × ℕ) (s : 
 theorem memoryCost_compLastSlotOfGenProg_le (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compLastSlotOfGenProg d) s ≤ 4 := by
   rcases d with ⟨⟨cp, metaBase⟩, b⟩
-  dsimp only [compLastSlotOfGenProg]; simp only [pure_bind]; split_ifs <;> simp
+  prog_cost [compLastSlotOfGenProg, memoryCost_readCompGMGenProg]
 
 /-- `GlobalMeta` index facts for reading `r_b` and then the last tail pointer of bucket `b`. -/
 private theorem lastTailPtr_read_bounds {N b : ℕ} {gm : ℕ → ℕ} (hslot : SlotStoreInv N gm)
@@ -172,16 +175,14 @@ theorem validProg_compLastSlotOfGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {
   have henv : CompMetaEnv w (mkCompParams U V w N) metaBase s :=
     ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩
   simp only [compLastSlotOfGenProg, pure_bind, succinct_param_simps]
-  refine validProg_ite
-    (fun _ => validProg_bind
-      (validProg_readCompGMGen ⟨henv, by simp only [globalMetaLen]; omega⟩) (validProg_pure _))
-    (fun hb0 => ?_)
-  obtain ⟨hr_eq, hr_idx_lt, hptr_lt⟩ :=
-    lastTailPtr_read_bounds hslot (Nat.pos_of_ne_zero hb0) hb
-  rw [hr_eq]
-  refine validProg_bind (validProg_readCompGMGen ⟨henv, hr_idx_lt⟩) ?_
-  rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hr_idx_lt]
-  exact validProg_bind (validProg_readCompGMGen ⟨henv, hptr_lt⟩) (validProg_pure _)
+  refine validProg_ite (fun _ => ?_) (fun hb0 => ?_)
+  · valid_prog
+    exact validProg_readCompGMGen ⟨henv, by simp only [globalMetaLen, cpN_mk]; omega⟩
+  · obtain ⟨hr_eq, hr_lt, hptr_lt⟩ := lastTailPtr_read_bounds hslot (Nat.pos_of_ne_zero hb0) hb
+    rw [hr_eq]
+    valid_prog with [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hr_lt]
+    · exact validProg_readCompGMGen ⟨henv, hr_lt⟩
+    · exact validProg_readCompGMGen ⟨henv, hptr_lt⟩
 
 private def compResolveMultiSlotGenProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
   | (((cp, metaBase), b), j) => do
@@ -225,9 +226,8 @@ theorem memoryCost_compResolveIndexedSlotGenProg_le
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compResolveIndexedSlotGenProg d) s ≤ 4 := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, b⟩, j⟩
-  dsimp only [compResolveIndexedSlotGenProg, compResolveMultiSlotGenProg]
-  split_ifs <;> simp [memoryCost_readCompGMGenProg]
-  split_ifs <;> simp
+  prog_cost [compResolveIndexedSlotGenProg, compResolveMultiSlotGenProg,
+    memoryCost_readCompGMGenProg]
 
 /-- The slab of local slot `j < effBucketCap N` has a `slabDir` entry inside `GlobalMeta`. -/
 private theorem slabDir_read_bounds {N b j : ℕ} (hb_pos : 0 < bucketBits N)
@@ -365,15 +365,13 @@ theorem validProg_compResolveIndexedSlotGen {w : ℕ} {d : ((CompParams × ℕ) 
   simp only [compResolveIndexedSlotGenProg, compResolveMultiSlotGenProg, succinct_param_simps]
   refine validProg_ite (fun _ => validProg_pure j) (fun hb0 => ?_)
   have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
-  have hq_idx_lt : gmQIdx b < globalMetaLen N := gmQIdx_lt hb_pos hb
-  have hq_eq : 4 + (b + b + b) = gmQIdx b := by unfold gmQIdx; omega
+  have hq_lt : gmQIdx b < globalMetaLen N := gmQIdx_lt hb_pos hb
+  have hq_eq : 4 + (b + b + b) = gmQIdx b := by simp only [gmQIdx]; omega
   rw [hq_eq]
-  refine validProg_bind (validProg_readCompGMGen ⟨henv, hq_idx_lt⟩) ?_
-  rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hq_idx_lt]
-  refine validProg_ite (fun _ => ?_) (fun hj_ge => ?_)
-  · exact validProg_bind
-      (validProg_readCompGMGen ⟨henv, (slabDir_read_bounds hb_pos hb hj_cap).2⟩) (validProg_pure _)
-  · obtain ⟨hptr_lt, _⟩ := tailPtr_read_bounds hN hb_pos hb hslot hj_bc hj_ge
-    exact validProg_bind (validProg_readCompGMGen ⟨henv, hptr_lt⟩) (validProg_pure _)
+  valid_prog with [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hq_lt]
+  · exact validProg_readCompGMGen ⟨henv, hq_lt⟩
+  · exact validProg_readCompGMGen ⟨henv, (slabDir_read_bounds hb_pos hb hj_cap).2⟩
+  · rename_i hj_ge
+    exact validProg_readCompGMGen ⟨henv, (tailPtr_read_bounds hN hb_pos hb hslot hj_bc hj_ge).1⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

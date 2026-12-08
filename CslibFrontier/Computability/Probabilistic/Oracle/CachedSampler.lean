@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 
 /-!
@@ -64,6 +65,22 @@ with `[]` without modifying the cache. -/
     StateT (List (List Bool × List Bool)) ProbComp (List Bool) := fun cache =>
   if valid query then memoize (fun _ => sampleReply) query cache
   else pure ([], cache)
+
+/-- Guards that agree on every reachable request give the same run with the shared sampler. -/
+theorem runState_cachedSamplerOracle_congr {α : Type} {A : WordOracleComp Unit α}
+    {valid valid' : List Bool → Bool} (sampleReply : ProbComp (List Bool))
+    (h : A.QueriesSatisfy (fun q => valid q.2 = valid' q.2)) :
+    A.runState (fun q => cachedSamplerOracle valid sampleReply q.2) =
+      A.runState (fun q => cachedSamplerOracle valid' sampleReply q.2) := by
+  simp only [ProbOracleComp.runState]
+  refine OracleComp.QueriesSatisfy.interpret_congr h fun q hq => ?_
+  cases q with
+  | inl _ => rfl
+  | inr request =>
+    change valid request.2 = valid' request.2 at hq
+    simp only [OracleComp.sumHandler]
+    funext cache
+    simp [cachedSamplerOracle, hq]
 
 /-- Distribution-level (`PMF`) counterpart of `cachedSamplerOracle`. -/
 @[expose] noncomputable def cachedDistOracle (valid : List Bool → Bool) (dist : PMF (List Bool))

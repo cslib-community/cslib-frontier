@@ -24,6 +24,7 @@ import CslibFrontier.Logics.Propositional.CNF.ModelCount.DenseRelabel
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -651,8 +652,7 @@ private theorem powerGroupingInput_blockSize_le {d : ℕ} (hd : 2 ≤ d) (φ : C
   let δ : ℝ := 1 / (d : ℝ)
   have hx : 1 ≤ x := le_add_of_nonneg_left (Nat.cast_nonneg _)
   have hr : (0 : ℝ) < r := by exact_mod_cast one_le_powerBlockCount d φ.length
-  have hd' : (2 : ℝ) ≤ d := by exact_mod_cast hd
-  have hδ : δ ≤ 1 := by dsimp only [δ]; apply div_le_one_of_le₀ <;> linarith
+  have hδ : δ ≤ 1 := by dsimp only [δ]; apply div_le_one_of_le₀ <;> cast_linarith
   have hq : 1 ≤ x ^ (1 - δ) := Real.one_le_rpow hx (sub_nonneg.mpr hδ)
   have hlen : (prepareCliqueCNF φ).length ≤ φ.length + 1 := by
     unfold prepareCliqueCNF
@@ -673,19 +673,15 @@ private theorem length_powerGroupingInput_le {d : ℕ} (hd : 2 ≤ d) (φ : CNF 
     ((encProd encUnary encCNF (powerGroupingInput d φ)).length + 1 : ℝ) ≤
       134 * (φ.length + 1 : ℝ) ^ 2 := by
   have hx : (1 : ℝ) ≤ φ.length + 1 := le_add_of_nonneg_left (Nat.cast_nonneg _)
-  have hd' : (2 : ℝ) ≤ d := by exact_mod_cast hd
-  have hδ : 1 / (d : ℝ) ≤ 1 := by apply div_le_one_of_le₀ <;> linarith
+  have hδ : 1 / (d : ℝ) ≤ 1 := by apply div_le_one_of_le₀ <;> cast_linarith
   have hr : (powerBlockCount d φ.length : ℝ) ≤ 2 * (φ.length + 1 : ℝ) :=
     (powerBlockCount_bounds hd φ.length).2.trans (mul_le_mul_of_nonneg_left
       ((Real.rpow_le_rpow_of_exponent_le hx hδ).trans_eq (Real.rpow_one _)) (by norm_num))
-  have hcnf : ((encCNF (prepareCliqueCNF φ)).length : ℝ) + 1 ≤
-      128 * (φ.length + 1 : ℝ) ^ 2 := by exact_mod_cast length_enc_prepareCliqueCNF_le φ
   have hlen : (encProd encUnary encCNF (powerGroupingInput d φ)).length =
       2 * powerBlockCount d φ.length + 1 + (encCNF (prepareCliqueCNF φ)).length := by
     enc_len [powerGroupingInput]
   rw [hlen]
-  push_cast
-  nlinarith
+  cast_nlinarith [length_enc_prepareCliqueCNF_le φ]
 
 /-- A polynomial in the clause count can be absorbed into any positive power in the exponent. -/
 private theorem logb_poly_le {x q : ℝ} (hx : 1 ≤ x) (hq : 0 < q) :
@@ -712,10 +708,9 @@ private theorem powerGrouping_resources {d : ℕ} (hd : 2 ≤ d) :
       ∀ φ, Real.logb 2 ((encCliqueInstance (powerGrouping d φ)).length + 1 : ℝ) ≤
         B * (φ.length + 1 : ℝ) ^ (1 - 1 / (d : ℝ)) := by
   let q : ℝ := 1 - 1 / (d : ℝ)
-  have hd' : (2 : ℝ) ≤ d := by exact_mod_cast hd
   have hq : 0 < q := by
     unfold q
-    exact sub_pos.mpr ((div_lt_iff₀ (by linarith)).mpr (by linarith))
+    exact sub_pos.mpr ((div_lt_iff₀ (by cast_linarith)).mpr (by cast_linarith))
   have hprep : ComputableInPolyTime (powerGroupingInput d) encCNF (encProd encUnary encCNF) :=
     (computableInPolyTime_powerBlockCount d).prod computableInPolyTime_prepareCliqueCNF
   obtain ⟨e, _, hprep⟩ := hprep.exists_degree
@@ -750,8 +745,7 @@ private theorem powerGrouping_resources {d : ℕ} (hd : 2 ≤ d) :
     have hT : (2 : ℝ) ^ (D * (3 * s) : ℕ) ≤ 2 ^ (9 * D * x ^ q) := by
       rw [← Real.rpow_natCast]
       apply Real.rpow_le_rpow_of_exponent_le (by norm_num)
-      push_cast
-      nlinarith [mul_le_mul_of_nonneg_left hs (Nat.cast_nonneg (α := ℝ) D)]
+      cast_nlinarith [mul_le_mul_of_nonneg_left hs (Nat.cast_nonneg (α := ℝ) D)]
     change ((C * 2 ^ (D * (3 * s)) * (N + 1) ^ D : ℕ) : ℝ) ≤ _
     push_cast
     calc

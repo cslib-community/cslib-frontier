@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Witness
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Active-Epoch Migration Arena Growth and Rightward Item Shift (`migrateSetupShiftCode`)
@@ -35,6 +36,8 @@ open Cslib.DataStructure.HashFamily.WordRAM.ReducedKWise
 open Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 open Cslib.Probability
 open scoped BigOperators ENNReal
+
+attribute [local wram_arith] offScratch
 
 /-- Second half of `migrateSetupCode`: grows `[x.frontier, peakF)` with zeroed words, shifts old
 items rightward to `mOldItemDst`, writes new header/params at `mNewMeta`, and sets `mHashBase`. -/
@@ -133,8 +136,7 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
     base_add_migratePeakWords base U V w N_old n
   have hfit_ar : Fits w (arenaB + arenaW) := hpeak_eq ▸ hfit_peak
   have hiwo_le_aw : iwOld ≤ arenaW := (le_max_left _ _).trans (Nat.le_add_right _ 6)
-  have hfr_le_peak : x.frontier ≤ peakF := by
-    rw [hfr, hce_old, hpeak_eq]; dsimp only [arenaB, newMeta]; omega
+  have hfr_le_peak : x.frontier ≤ peakF := by wram_omega [hfr, hce_old, hpeak_eq]
   have hfit_off : Fits w offNew := by
     rw [← (show s₈.regs mOffNew = offNew from hs₈_off)]
     exact hs₈b.regs_fits _
@@ -161,8 +163,7 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
       (regs_reg1_eq mIwOld ((hf_8_10 _ rfl).trans hs₈_iwo))).eq
   obtain ⟨hpre_cr, hv_cr, hc_cr, hfr_cr, hcp_cr, hout_cr⟩ :=
     copyRightwardProg_spec (w := w) (srcBase := newMeta) (dstBase := oldItemDst) (len := iwOld)
-      (s₀ := ⟨s₈.mem, peakF⟩) (fun a _ => hs₈b.mem_fits a)
-      (by dsimp only [oldItemDst, arenaB]; omega)
+      (s₀ := ⟨s₈.mem, peakF⟩) (fun a _ => hs₈b.mem_fits a) (by wram_omega)
       (by change oldItemDst + iwOld ≤ peakF; rw [hdst_end, hpeak_eq]) hfit1
   obtain ⟨s₁₁, hex_cr, hs₁₁b, hs₁₁f, hs₁₁_fr, hs₁₁_mem, -, -, hf₁₁⟩ :=
     execWitness_mig wCopyRight factor_wCopyRight_le srcCopyRight ![] (fun i => Fin.elim0 i)
@@ -176,24 +177,22 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
   set s₁₂ := s₁₁.set mTmpA newMeta
   have hf_8_12 : MigFrame _ s₈ s₁₂ := hf_8_11.set_right
   have hfit_dst2 : Fits w (newMeta + offNew) := hfit_ar.of_le (Nat.le_add_right _ _)
-  have hnm_le_oid : newMeta ≤ oldItemDst := by dsimp only [oldItemDst, arenaB]; omega
+  have hnm_le_oid : newMeta ≤ oldItemDst := by wram_omega
   have hhdr₁₁ : RootHeaderValid U V w N_old n n_init base s₁₁.mem :=
     rootHeaderValid_congr hsplit₈.root_hdr fun a ha => by
       rw [hs₁₁_mem]
-      exact hout_cr a (fun h => by dsimp only [newMeta] at hnm_le_oid; omega)
+      exact hout_cr a (fun h => by omega)
   obtain ⟨s₁₃, hex_wp2, hs₁₃b, hs₁₃f, hs₁₃_fr, hs₁₃_off, hhdr_wp2, hpar_wp2, hframe_wp2, hf₁₃⟩ :=
     exec_wWriteParams newMeta hs₁₂b le_rfl hs₁₁f (by simp [s₁₂, RData.set, hs₁₁_fr])
       hw hN_new_pos hNU_new hV hfit_n hhdr₁₁
-      (by dsimp only [arenaB, newMeta, peakF] at hpeak_eq ⊢; omega)
-      (by dsimp only [arenaB, peakF] at hpeak_eq ⊢; omega)
+      (by wram_omega [hpeak_eq]) (by wram_omega [hpeak_eq])
       hfit_dst2 ((hf_8_12 _ rfl).trans hs₈_base) (by simp [s₁₂, RData.set])
       ((hf_8_12 _ rfl).trans hs₈_nn) ((hf_8_12 _ rfl).trans hs₈_cnt)
   have hf_8_13 := hf_8_12.trans hf₁₃
   -- 10. `mCur := 225; mHashBase := mNewMeta + mCur`
   obtain ⟨hex_c225, hs₁₄b⟩ := RDemonicExec.const_bdd mCur 225 hs₁₃b hs₁₃f.le hfit225
   set s₁₄ := s₁₃.set mCur 225
-  have hfit_hb : Fits w (newMeta + epochHdrWords) :=
-    hfit_dst2.of_le (by unfold epochHdrWords; omega)
+  have hfit_hb : Fits w (newMeta + epochHdrWords) := hfit_dst2.of_le (by wram_omega)
   obtain ⟨hex_hb, hyb⟩ := RDemonicExec.add_bdd mHashBase mNewMeta mCur (newMeta + epochHdrWords)
     hs₁₄b hs₁₃f.le
     (by simp [s₁₄, RData.set, (hf_8_13 _ rfl).trans hs₈_nm, epochHdrWords, newMeta]) hfit_hb
@@ -207,9 +206,7 @@ theorem migrateSetupShiftCode_exec {U V w N_old n n_init base : ℕ}
     exact hout_cr a (fun h => ha.not_ge (hnm_le_oid.trans h.1))
   have hold_item_eq : ∀ j < iwOld, y.mem (oldItemDst + j) = s₈.mem (newMeta + j) := fun j hj => by
     change s₁₃.mem (oldItemDst + j) = s₈.mem (newMeta + j)
-    rw [hframe_wp2 (oldItemDst + j) (fun h => by
-        clear * - h h225_new; unfold offScratch at h; dsimp only [oldItemDst, arenaB] at h; omega),
-      hs₁₂_mem]
+    rw [hframe_wp2 (oldItemDst + j) (fun h => by wram_omega), hs₁₂_mem]
     exact hcp_cr j hj
   have hrep_old_y := epochHashRep_congr hsplit₈.hash_rep (mem' := y.mem) fun a _ hhi =>
     hold_lt_nm a <| hhi.trans_le (Nat.add_le_add_left (offCompLM_le_offCompItems U w N_old) base)

@@ -497,15 +497,20 @@ private meta partial def replaceNatAtInstances (pat replacement e : Expr) :
       return (replacement, true)
   let c := e.cleanupAnnotations
   if let some res ←
-      walkBinaryAndPow #[``HAdd.hAdd, ``HMul.hMul] (replaceNatAtInstances pat replacement) c e then
+      walkBinaryAndPow #[``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul]
+        (replaceNatAtInstances pat replacement) c e then
     return res
+  if c.isAppOfArity ``Nat.choose 2 then
+    let (a', ma) ← replaceNatAtInstances pat replacement (c.getArg! 0)
+    if ma then return (mkApp2 c.getAppFn a' (c.getArg! 1), true)
+    return (e, false)
   if c.isApp && c.getAppNumArgs == 1 then
     if (← inferType c.appArg!).isConstOf ``Nat then
       let (a', ma) ← replaceNatAtInstances pat replacement c.appArg!
       if ma then return (mkApp c.appFn! a', true)
   return (e, false)
 
-/-- Walk `NNReal` arithmetic combinators (`+`, `*`, `/`, `^`, `Inv.inv`, `NNReal.sqrt`,
+/-- Walk `NNReal` arithmetic combinators (`+`, `*`, `/`, `max`, `^`, `Inv.inv`, `NNReal.sqrt`,
 `Finset.sum`), replacing any subterm where `onSubterm` returns `some replacement`. -/
 private meta partial def walkNNRealCombinators (onSubterm : Expr → MetaM (Option Expr))
     (e : Expr) : MetaM (Expr × Bool) := do
@@ -515,6 +520,14 @@ private meta partial def walkNNRealCombinators (onSubterm : Expr → MetaM (Opti
   if let some res ← walkBinaryAndPow #[``HAdd.hAdd, ``HMul.hMul, ``HDiv.hDiv]
       (walkNNRealCombinators onSubterm) c e then
     return res
+  if c.isAppOfArity ``Max.max 4 then
+    let args := c.getAppArgs
+    let (l', ml) ← walkNNRealCombinators onSubterm args[2]!
+    let (r', mr) ← walkNNRealCombinators onSubterm args[3]!
+    if ml || mr then
+      return (mkApp2 (mkApp2 c.getAppFn args[0]! args[1]!) l' r', true)
+    else
+      return (e, false)
   if c.isAppOfArity ``Inv.inv 3 then
     let args := c.getAppArgs
     let (a', ma) ← walkNNRealCombinators onSubterm args[2]!
@@ -675,8 +688,8 @@ syntax negligibleUsingClause := " using " term
 syntax negligibleEventuallyClause := ppSpace &"eventually" ppSpace term
 
 /-- `negligible` proves `Cslib.Crypto.Negligible f` using `fun_prop` closure rules for polynomial
-losses, dyadic reciprocals `((2 : ℝ≥0) ^ n)⁻¹` and `1 / 2 ^ n`, birthday bounds, square roots,
-geometric decay, parameter shifts/scalings, and finite range sums.
+losses, dyadic reciprocals `((2 : ℝ≥0) ^ n)⁻¹` and `1 / 2 ^ n`, birthday bounds, pointwise maxima,
+square roots, geometric decay, parameter shifts/scalings, and finite range sums.
 
 * `negligible [f, g]` unfolds named wrapper definitions in the `Negligible` goal before
   normalization (combinable with `using hle` or `eventually hle`).

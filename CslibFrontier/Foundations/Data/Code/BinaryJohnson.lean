@@ -16,8 +16,8 @@ import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.BitString.SignWord
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -128,9 +128,7 @@ theorem card_filter_hammingDist_le_mul_two_mul_sq_lt_one [Nonempty X]
     (fun c hc => ?_)
   · rw [sum_signVal_mul_signVal_eq_card_sub]
     linarith [hC c (mem_filter.1 hc).1 c' (mem_filter.1 hc').1 hcc']
-  · have hsum : (#{x | c x = w x} : ℝ) + hammingDist c w = Fintype.card X := by
-      exact_mod_cast card_filter_eq_add_hammingDist c w
-    linarith [(mem_filter.1 hc).2]
+  · cast_linarith [card_filter_eq_add_hammingDist c w, (mem_filter.1 hc).2]
 
 /-- **List size by covering**: let `E` encode messages `m : ι → A` as binary words on `X`. Suppose
 the encodings of messages farther than `r` apart have sign correlation at most `2 ε ^ 2 |X|`, where

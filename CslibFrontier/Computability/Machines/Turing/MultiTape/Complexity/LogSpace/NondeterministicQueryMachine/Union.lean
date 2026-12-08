@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Tactic.Space
 
 /-!
 # The union of two nondeterministic query machines
@@ -138,43 +137,26 @@ section Certificates
 
 variable {encS : σ ↪ List Bool} {encT : τ ↪ List Bool}
 
-private theorem union_id : ComputableInSpace (fun s : UnionState σ τ => s) (eUnion σ τ encS encT)
-    (eUnion σ τ encS encT) fun s => (eUnion σ τ encS encT s).length :=
-  of_inO (ComputableInO.of_eq fun _ => rfl)
-
 theorem union_query_inSpace
     (hM : ComputableInSpace M.query encS encNat fun s => (encS s).length)
     (hN : ComputableInSpace N.query encT encNat fun s => (encT s).length) :
     ComputableInSpace (union M N).query (eUnion σ τ encS encT) encNat
-      fun s => (eUnion σ τ encS encT s).length :=
-  budget_ite (budget_optionGetD false (eUnion_side_budget σ τ encS encT union_id))
-    (budget_comp_linear (f := fun s : UnionState σ τ => s.right) hN
-      (eUnion_right_budget σ τ encS encT union_id))
-    (budget_comp_linear (f := fun s : UnionState σ τ => s.left) hM
-      (eUnion_left_budget σ τ encS encT union_id))
+      fun s => (eUnion σ τ encS encT s).length := by
+  space [union]
 
 theorem union_halted_inSpace
     (hM : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
     (hN : ComputableInSpace N.halted encT encBool fun s => (encT s).length) :
     ComputableInSpace (union M N).halted (eUnion σ τ encS encT) encBool
-      fun s => (eUnion σ τ encS encT s).length :=
-  have hside := eUnion_side_budget σ τ encS encT union_id
-  budget_boolAnd (budget_optionIsSome hside) (budget_ite (budget_optionGetD false hside)
-    (budget_comp_linear (f := fun s : UnionState σ τ => s.right) hN
-      (eUnion_right_budget σ τ encS encT union_id))
-    (budget_comp_linear (f := fun s : UnionState σ τ => s.left) hM
-      (eUnion_left_budget σ τ encS encT union_id)))
+      fun s => (eUnion σ τ encS encT s).length := by
+  space [union]
 
 theorem union_accept_inSpace
     (hM : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
     (hN : ComputableInSpace N.accept encT encBool fun s => (encT s).length) :
     ComputableInSpace (union M N).accept (eUnion σ τ encS encT) encBool
-      fun s => (eUnion σ τ encS encT s).length :=
-  budget_ite (budget_optionGetD false (eUnion_side_budget σ τ encS encT union_id))
-    (budget_comp_linear (f := fun s : UnionState σ τ => s.right) hN
-      (eUnion_right_budget σ τ encS encT union_id))
-    (budget_comp_linear (f := fun s : UnionState σ τ => s.left) hM
-      (eUnion_left_budget σ τ encS encT union_id))
+      fun s => (eUnion σ τ encS encT s).length := by
+  space [union]
 
 theorem union_next_inSpace
     (hM : ComputableInSpace M.next (encProd encS (encProd (encSilentOption encBool) encBool)) encS
@@ -186,17 +168,7 @@ theorem union_next_inSpace
         (eUnion σ τ encS encT)
       fun p => (encProd (eUnion σ τ encS encT) (encProd (encSilentOption encBool) encBool)
         p).length := by
-  have hp := fst (eUnion σ τ encS encT) (encProd (encSilentOption encBool) encBool)
-  have hq := snd (eUnion σ τ encS encT) (encProd (encSilentOption encBool) encBool)
-  have hl := eUnion_left_budget σ τ encS encT hp
-  have hr := eUnion_right_budget σ τ encS encT hp
-  have hside := eUnion_side_budget σ τ encS encT hp
-  have hnN := budget_comp_linear hN (budget_prod hr hq)
-  have hnM := budget_comp_linear hM (budget_prod hl hq)
-  exact budget_ite (budget_optionIsSome hside)
-    (budget_ite (budget_optionGetD false hside) (eUnion_mk_budget σ τ encS encT hl hnN hside)
-      (eUnion_mk_budget σ τ encS encT hnM hr hside))
-    (eUnion_mk_budget σ τ encS encT hl hr (budget_optionSome hq.snd'))
+  space [union]
 
 end Certificates
 

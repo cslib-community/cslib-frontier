@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestCommitter
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
 # UC Bit Commitment in the Local Random-Oracle Hybrid Model
@@ -151,10 +150,10 @@ theorem negligible_roCommitDummyError {saltBits outBits : ℕ → ℕ}
     (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ saltBits κ)
     (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outBits κ) (pZ : Polynomial ℕ) :
     Negligible (roCommitDummyError saltBits outBits pZ) := by
-  have _ : PolynomiallyBounded (fun κ => pZ.eval κ) := PolynomiallyBounded.polynomial_eval pZ
   have _ := negligible_inv_two_pow_of_eventually_le hSalt
   have _ := negligible_inv_two_pow_of_eventually_le hOut
-  negligible using fun κ => max_le (le_add_right le_rfl) (le_add_left le_rfl)
+  unfold roCommitDummyError
+  negligible
 
 /-- Asymptotic UC realization of `fcom` by `roCommitProtocol` in the local random-oracle hybrid
 model whenever both the salt length `saltBits κ` and digest length `outBits κ` grow at least as

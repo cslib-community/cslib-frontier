@@ -18,6 +18,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.List.RowMajorFinRange
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -844,20 +845,14 @@ private theorem CAMem.update_cur {inst : Instance} {s : CAState inst.toNetwork} 
     (h : CAMem inst s m) (u : Fin inst.n) {k : ℕ} (hk : k ≤ inst.n) :
     CAMem inst ⟨s.pr, Function.update s.cur u ((List.finRange inst.n).drop k)⟩
       (Function.update m (cBase inst.n + u.val) k) :=
-  { hflow := fun a b => by
-      have := List.mul_add_lt_sq a.isLt b.isLt
-      rw [Function.update_of_ne (by wram_omega)]; exact h.hflow a b
-    hexcess := fun v hv => by
-      have := v.isLt; rw [Function.update_of_ne (by wram_omega)]; exact h.hexcess v hv
-    hheight := fun v => by
-      have := v.isLt; rw [Function.update_of_ne (by wram_omega)]; exact h.hheight v
+  { hflow := fun a b => by update_simp; exact h.hflow a b
+    hexcess := fun v hv => by update_simp; exact h.hexcess v hv
+    hheight := fun v => by update_simp; exact h.hheight v
     hcur := fun v => by
       by_cases hvu : v = u
-      · subst hvu; exact ⟨k, hk, Function.update_self _ _ _, by simp⟩
+      · subst hvu; exact ⟨k, hk, by update_simp, by update_simp⟩
       · obtain ⟨j, hj, hjm, hdrop⟩ := h.hcur v
-        exact ⟨j, hj,
-          (Function.update_of_ne (fun heq => hvu (Fin.ext (by omega))) _ _).trans hjm,
-          by simpa [Function.update_of_ne hvu] using hdrop⟩ }
+        exact ⟨j, hj, by update_simp; exact hjm, by update_simp; exact hdrop⟩ }
 
 private theorem caMem_unique {inst : Instance} {s₁ s₂ : CAState inst.toNetwork} {m : ℕ → ℕ}
     (h₁ : CAMem inst s₁ m) (h₂ : CAMem inst s₂ m) : s₁ = s₂ := by
@@ -967,9 +962,8 @@ private theorem zeroOutCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.w
   refine ⟨by nlinarith, by struct_frame hx, by wram_simp [hval0], ?_⟩
   wram_simp *
   refine outputList_eq_answerWords inst _
-    (by rw [hno (by omega)]; dsimp only [m₁]; rw [Function.update_of_ne (by omega),
-      Function.update_self]; omega)
-    (by rw [hno (by omega)]; dsimp only [m₁]; rw [Function.update_self, hval0])
+    (by rw [hno (by omega)]; update_simp; omega)
+    (by rw [hno (by omega)]; update_simp; exact hval0.symm)
     (fun v => (hyes (lt_add_of_lt_of_nonneg v.isLt (Nat.zero_le _))).trans (by simp [hout_def]))
     fun u v => ?_
   rw [Nat.add_assoc (outAddr inst.n + 2),
@@ -995,12 +989,12 @@ private theorem initNonTermCode_spec (inst : Instance) {w : ℕ} (hw : Fits w in
   set m₀ := Function.update
     (fill x.mem (fBase inst.n) (inst.n * inst.n + 3 * inst.n) 0) (hBase inst.n + inst.s.val) inst.n
   have hm₀_low : ∀ a < fBase inst.n, m₀ a = x.mem a := fun a ha => by
-    dsimp only [m₀]
-    rw [Function.update_of_ne (by wram_omega), fill_of_not_owns fun h => absurd h.1 (not_le.mpr ha)]
+    update_simp
+    exact fill_of_not_owns fun h => absurd h.1 (not_le.mpr ha)
   have hm₀_zero : ∀ a, fBase inst.n ≤ a → a < oBase inst.n → a ≠ hBase inst.n + inst.s.val →
       m₀ a = 0 := fun a h1 h2 hne => by
-    dsimp only [m₀]
-    rw [Function.update_of_ne hne, fill_of_owns (by simp only [Block.Owns]; wram_omega)]
+    update_simp
+    exact fill_of_owns (by simp only [Block.Owns]; wram_omega)
   let P1 (k : ℕ) (z : Data 32) : Prop :=
     (∀ a, a < fBase inst.n ∨ hBase inst.n ≤ a → z.mem a = m₀ a) ∧
     (∀ u v : Fin inst.n, z.mem (fBase inst.n + (u.val * inst.n + v.val)) =
@@ -1039,23 +1033,18 @@ private theorem initNonTermCode_spec (inst : Instance) {w : ℕ} (hw : Fits w in
         · simp [hu]
     wram_exec * [saturateBody, hidx, hcap_mem]
     · wram_simp [P1, Data.set_mem, Data.write_mem]
-      refine ⟨fun a ha => by rw [Function.update_of_ne (by wram_omega)]; exact hframe a ha,
+      refine ⟨fun a ha => by update_simp; exact hframe a ha,
         hflow_step, fun v hvs => by
-          have := v.isLt; rw [Function.update_of_ne (by wram_omega)]
+          update_simp
           simpa [le_iff_lt_or_eq, show v.val ≠ k from fun h => hvs (Fin.ext (h.trans hc))] using
             hex v hvs⟩
     · wram_simp [P1, Data.set_mem, Data.write_mem]
-      refine ⟨fun a ha => by
-          rw [Function.update_of_ne (by wram_omega), Function.update_of_ne (by wram_omega)]
-          exact hframe a ha,
-        fun u v => by
-          have := List.mul_add_lt_sq u.isLt v.isLt
-          rw [Function.update_of_ne (by wram_omega)]; exact hflow_step u v,
+      refine ⟨fun a ha => by update_simp; exact hframe a ha,
+        fun u v => by update_simp; exact hflow_step u v,
         fun v hvs => by
-          have := v.isLt
           by_cases hvk : v.val = k
           · simp [show v = vk from Fin.ext hvk, vk]
-          · rw [Function.update_of_ne (by omega), Function.update_of_ne (by wram_omega)]
+          · update_simp
             simpa [le_iff_lt_or_eq, hvk] using hex v hvs⟩
   · intro v₂ m₂ _ ⟨hframe, hfl, hex⟩
     wram_simp at hframe hfl hex
@@ -1207,22 +1196,18 @@ private theorem relabelCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.w
     wram_simp [Data.set_mem, Data.write_mem, ← hnew_ht]
     have hca_h : CAMem inst ⟨s.pr.apply (.relabel u), s.cur⟩
         (Function.update x.mem (hBase inst.n + u.val) ((s.pr.apply (.relabel u)).height u)) :=
-      { hflow := fun a b => by
-          have := List.mul_add_lt_sq a.isLt b.isLt
-          rw [Function.update_of_ne (by wram_omega)]; exact hxca.hflow a b
-        hexcess := fun v hv => by
-          have := v.isLt; rw [Function.update_of_ne (by wram_omega)]; exact hxca.hexcess v hv
+      { hflow := fun a b => by update_simp; exact hxca.hflow a b
+        hexcess := fun v hv => by update_simp; exact hxca.hexcess v hv
         hheight := fun v => by
           by_cases hvu : v = u
-          · subst hvu; exact Function.update_self _ _ _
-          · rw [Function.update_of_ne (fun h => hvu (Fin.ext (by omega))), hxca.hheight v]
+          · subst hvu; update_simp
+          · update_simp
+            rw [hxca.hheight v]
             exact (Preflow.relabel_of_ne _ _ hvu).symm
         hcur := fun v => by
           obtain ⟨j, hj, hjm, hdrop⟩ := hxca.hcur v
-          have := v.isLt
-          exact ⟨j, hj, (Function.update_of_ne (by wram_omega) _ _).trans hjm, hdrop⟩ }
-    exact ⟨hca_h.update_cur u (Nat.zero_le _), fun a ha1 ha2 => by
-      rw [Function.update_of_ne ha2, Function.update_of_ne ha1]⟩
+          exact ⟨j, hj, by update_simp; exact hjm, hdrop⟩ }
+    exact ⟨hca_h.update_cur u (Nat.zero_le _), fun a ha1 ha2 => by update_simp⟩
 
 private theorem admissibleCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBound)
     {u v : Fin inst.n} {s : CAState inst.toNetwork} (hs : CAInv (defaultAdj inst.n) s)
@@ -1283,9 +1268,8 @@ private theorem pushBody_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.word
       Function.update x.mem (fBase inst.n + (v.val * inst.n + u.val))
         ((s.pr.flow.push u v).toFun v u) (fBase inst.n + (u.val * inst.n + v.val)) =
         s.pr.flow u v := by
-    rw [Function.update_of_ne (fun h =>
-      huv (List.fin_mul_add_inj.mp (by omega : u.val * inst.n + v.val = v.val * inst.n + u.val)).1),
-      hxca.hflow u v]
+    update_simp
+    exact hxca.hflow u v
   set m₁ := Function.update (Function.update (Function.update x.mem
       (fBase inst.n + (v.val * inst.n + u.val)) (s.pr.flow.push u v v u))
       (fBase inst.n + (u.val * inst.n + v.val)) (s.pr.flow.push u v u v))
@@ -1297,20 +1281,17 @@ private theorem pushBody_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.word
       CAMem inst ⟨s.pr.apply (.push u v), s.cur⟩ mem ∧
         ∀ a, a < fBase inst.n ∨ hBase inst.n ≤ a → mem a = x.mem a := by
     have hout : ∀ a, a < fBase inst.n ∨ hBase inst.n ≤ a → mem a = x.mem a := fun a ha => by
-      rw [hagree _ (ha.imp (by wram_omega) id)]; dsimp only [m₁]
-      rw [Function.update_of_ne (by have := u.isLt; wram_omega),
-        Function.update_of_ne (by wram_omega), Function.update_of_ne (by wram_omega)]
+      rw [hagree _ (ha.imp (by wram_omega) id)]
+      update_simp
     refine ⟨{ hflow := fun a b => by
                 have := List.mul_add_lt_sq a.isLt b.isLt
-                rw [hagree _ (Or.inl (by wram_omega))]; dsimp only [m₁]
-                rw [Function.update_of_ne (by wram_omega)]
+                rw [hagree _ (Or.inl (by wram_omega))]
                 by_cases hab : a = u ∧ b = v
-                · obtain ⟨rfl, rfl⟩ := hab; exact Function.update_self _ _ _
-                · rw [Function.update_of_ne fun h => hab (List.fin_mul_add_inj.mp (by omega))]
-                  by_cases hba : a = v ∧ b = u
-                  · obtain ⟨rfl, rfl⟩ := hba; exact Function.update_self _ _ _
-                  · rw [Function.update_of_ne fun h => hba (List.fin_mul_add_inj.mp (by omega)),
-                      hxca.hflow a b]
+                · obtain ⟨rfl, rfl⟩ := hab; update_simp
+                · by_cases hba : a = v ∧ b = u
+                  · obtain ⟨rfl, rfl⟩ := hba; update_simp
+                  · update_simp
+                    rw [hxca.hflow a b]
                     change s.pr.flow a b = Preflow.pushFun s.pr.flow u v δ a b
                     simp [Preflow.pushFun, hab, hba]
               hexcess := hex
@@ -1320,12 +1301,10 @@ private theorem pushBody_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.word
                 exact ⟨k, hk, (hout _ (Or.inr (by wram_omega))).trans hkm, hdrop⟩ }, hout⟩
   have hm1_ex : ∀ w : Fin inst.n, w ≠ inst.s → w ≠ v →
       m₁ (eBase inst.n + w.val) = ((s.pr.flow.push u v).excess w).toNat := fun w hw_ne hwv => by
-    dsimp only [m₁]
     rcases eq_or_ne w u with rfl | hwu
-    · exact Function.update_self _ _ _
-    · rw [Function.update_of_ne (fun h => hwu (Fin.ext (by omega))),
-        Function.update_of_ne (by wram_omega), Function.update_of_ne (by wram_omega),
-        hxca.hexcess w hw_ne]
+    · update_simp
+    · update_simp
+      rw [hxca.hexcess w hw_ne]
       exact congrArg Int.toNat (s.pr.flow.excess_push_of_ne hwu hwv).symm
   refine WP.exists_execWithin ?_
   unfold pushBody pushPart1 pushDeltaCode
@@ -1825,8 +1804,7 @@ private theorem cutAndOutputCode_spec (inst : Instance) {w : ℕ} (hw : Fits w i
     wram_exec * [cutHdr]
     set m₃ := Function.update (Function.update x.mem (outAddr inst.n)
         (inst.n + inst.n * inst.n + 1)) (outAddr inst.n + 1) inst.maxFlowValue
-    have hm₃_low : ∀ a < outAddr inst.n, m₃ a = x.mem a := fun a ha => by
-      dsimp only [m₃]; rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+    have hm₃_low : ∀ a < outAddr inst.n, m₃ a = x.mem a := fun a ha => by update_simp
     let PCut (k : ℕ) (s : Data 32) : Prop :=
       (∀ a < outAddr inst.n + 2, s.mem a = m₃ a) ∧
       (∀ v : Fin inst.n, v.val < k →
@@ -1875,10 +1853,8 @@ private theorem cutAndOutputCode_spec (inst : Instance) {w : ℕ} (hw : Fits w i
         refine ⟨by
             have := Nat.mul_le_mul_right (8 * inst.n + 8 + 2) (Nat.sub_le inst.n 1); nlinarith,
           outputList_eq_answerWords inst m₃'
-            (by rw [hy_low _ (by omega), hx₄_low _ (by omega)]; dsimp only [m₃]
-                rw [Function.update_of_ne (by omega), Function.update_self]; omega)
-            (by rw [hy_low _ (by omega), hx₄_low _ (by omega)]; dsimp only [m₃]
-                rw [Function.update_self])
+            (by rw [hy_low _ (by omega), hx₄_low _ (by omega)]; update_simp; omega)
+            (by rw [hy_low _ (by omega), hx₄_low _ (by omega)]; update_simp)
             (fun v => (hy_low _ (by have := v.isLt; omega)).trans (hx₄_cut v v.isLt))
             fun u v => by
               have hlt := List.mul_add_lt_sq u.isLt v.isLt

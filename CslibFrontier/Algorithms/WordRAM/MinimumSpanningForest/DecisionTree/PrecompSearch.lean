@@ -1016,7 +1016,7 @@ private theorem dtTryDepth_spec {w baseFront mask e permAns : ℕ}
       let C_sk := (e.choose 2) ^ (2 ^ st.d - 1) *
         (5 + 2 * e + 9 * 2 ^ st.d + e ^ e * (4 + 5 * st.d))
       refine (hfp_tri.seq hfp_sub (Memory.FramedTriple.read_bind (c := C_sk + 0)
-        (by rw [hs1_fr]; omega) ?_)).mono (by dsimp only [C_depth, C_sk, pArgs]; omega)
+        (by rw [hs1_fr]; omega) ?_)).mono (by wram_omega)
         fun _ _ h => h
       rw [show s1.mem (env.bufC.powSkelArr + (2 ^ st.d - 1)) = (e.choose 2) ^ (2 ^ st.d - 1)
         from hsk_num]
@@ -1208,7 +1208,7 @@ private theorem dtBuildAndSearchProg_spec {w baseFront mask e : ℕ}
     let C_try := (env.maxD + 1) * (2 * 2 ^ env.maxD + 1 + (e.choose 2) ^ (2 ^ env.maxD - 1) *
       (5 + 2 * e + 9 * 2 ^ env.maxD + e ^ e * (4 + 5 * env.maxD)))
     refine (Memory.FramedTriple.read_bind (c := (C_pa + (e * (1 + 2 * e) + (C_try + 0))) + 1)
-      (by omega) ?_).mono (by dsimp only [C_pa, C_try]; omega) fun _ _ h => h
+      (by omega) ?_).mono (by wram_omega) fun _ _ h => h
     rw [hpe_eq]
     refine Memory.FramedTriple.allocBlockDirty_bind hfit_pa ?_
     rw [show e * (e - 1) / 2 = e.choose 2 from (Nat.choose_two_right e).symm]
@@ -1279,11 +1279,9 @@ private theorem dtProcessMaskStep_spec {w baseFront mask : ℕ}
     rw [dtDecodeMaskProgSafe_iff]; dsimp only [dArgs]
     exact ⟨h2, hfit_mE1, by omega, by omega, by omega, by omega, by omega⟩
   have hdec_tri := dtDecodeMaskProg_spec hwf hdec_safe hmaxE hpairs_r0
-    (.inl (hmaxE ▸ by dsimp only [dArgs]; omega)) (.inl (hmaxE ▸ by dsimp only [dArgs]; omega))
-    (.inl (hmaxE ▸ by dsimp only [dArgs]; omega)) (.inr (hmaxE ▸ by dsimp only [dArgs]; omega))
-    (.inr (hmaxE ▸ by dsimp only [dArgs]; omega)) (.inr (hmaxE ▸ by dsimp only [dArgs]; omega))
-    (.inr (hmaxE ▸ by dsimp only [dArgs]; omega)) (.inr (hmaxE ▸ by dsimp only [dArgs]; omega))
-    (.inr (hmaxE ▸ by dsimp only [dArgs]; omega))
+    (.inl (hmaxE ▸ by wram_omega)) (.inl (hmaxE ▸ by wram_omega)) (.inl (hmaxE ▸ by wram_omega))
+    (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega))
+    (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega))
   let e := (Memory.spec 0).clientResult s (dtDecodeMaskProg dArgs)
   let s1 := (Memory.spec 0).clientState s (dtDecodeMaskProg dArgs)
   obtain ⟨_, _, hdec_mod, hda, hdec_fr, hdec_wf, hdec_arr⟩ :=
@@ -1374,7 +1372,7 @@ private theorem dtProcessMaskStep_spec {w baseFront mask : ℕ}
           fun _ _ ⟨hs3_fr, hs3_wf, hs3_val, hs3_ptr, hs3_ge⟩ _ =>
             Memory.FramedTriple.pure ⟨rfl, hs2_fr ▸ hs3_ge, by rw [hs2_fr] at hs3_fr; omega,
               hs3_wf, hs3_val, hs2_fr ▸ hs3_ptr⟩)))).mono
-        (by dsimp only [dArgs, C_bs]; omega) fun _ _ h => h
+        (by wram_omega) fun _ _ h => h
 
 private def dtPrecompTrivial (_ : Unit) : Memory.Prog ℕ := do
   let tblBlk ← Memory.allocBlockDirty 1; let epBlk ← Memory.allocBlockDirty 3
@@ -1582,7 +1580,7 @@ private theorem dtPrecompMain_spec {w r0 : ℕ} {s : Memory.State}
   let env : DTPrecompEnv := ⟨r0, maxE, numMasks, maxD, bufA, bufB, bufC⟩
   have hlay : DTEnvLayout env (s.frontier + numMasks + wsSz) := by
     refine ⟨hr2, rfl, rfl, rfl, ?_, rfl, ?_, ?_, ?_, ?_, rfl, ?_, rfl, ?_, ?_, ?_, ?_, rfl,
-      ?_, ?_⟩ <;> (dsimp only [env, bufA, bufB, bufC, wsSz, maxLeaves]; omega)
+      ?_, ?_⟩ <;> wram_omega
   have hfr_add : s.frontier + numMasks + wsSz + numMasks * 2 ^ (2 ^ (2 * r0 ^ 4 + 5)) ≤
       s.frontier + dtPrecompCost r0 := by wram_omega
   have hfit_nm : Fits w numMasks := by wram_omega
@@ -1591,8 +1589,7 @@ private theorem dtPrecompMain_spec {w r0 : ℕ} {s : Memory.State}
   let s2 : Memory.State := ⟨s.mem, s.frontier + numMasks + wsSz⟩
   have hap_safe : dtFillAllPairsProgSafe w ⟨bufA.r0PairA, bufA.r0PairB, r0⟩ s2 :=
     (dtFillAllPairsProgSafe_iff _ _ _).mpr ⟨h2, by wram_omega, by wram_omega,
-      fun _ => by dsimp only [bufA, s2]; omega, by dsimp only [bufA, s2]; omega,
-      by dsimp only [bufA, s2]; omega, .inl (by dsimp only [bufA]; omega)⟩
+      fun _ => by wram_omega, by wram_omega, by wram_omega, .inl (by wram_omega)⟩
   have hap_tri := dtFillAllPairsProg_spec (s := s2) ⟨hfit_alloc, hwf.mem_fits⟩ hap_safe
   let s3 := (Memory.spec 0).clientState s2 (dtFillAllPairsProg ⟨bufA.r0PairA, bufA.r0PairB, r0⟩)
   obtain ⟨_, _, _, _, hfp_fr, hfp_wf, hfp_arr⟩ := framedTriple_iff_realization.mp hap_tri

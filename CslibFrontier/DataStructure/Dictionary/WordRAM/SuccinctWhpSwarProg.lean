@@ -939,10 +939,6 @@ theorem realizesBounded_swarRankScalar :
     | exact Nat.pow_lt_pow_right (by decide) hmW
     | exact (by omega : 2 ^ (fp + 2) - 1 ≠ 0)
     | exact (by fits [hw_le])
-    | exact ((Nat.le_mul_of_pos_right (2 * t) (by omega : 0 < fp + 2)).trans_lt h2t_lt).trans
-        Nat.lt_two_pow_self
-    | exact ((Nat.mul_le_mul_right (fp + 2) (Nat.sub_le (2 * t) 1)).trans_lt h2t_lt).trans
-        Nat.lt_two_pow_self
     | exact hones.2.trans (Nat.pow_lt_pow_right (by decide) hmW)
     | exact hones.1
     | exact (ltMask_mul_swarOnes_lt_two_pow (fpBits := fp) (capLanes := 2 * t) (q := q)

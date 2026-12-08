@@ -1429,25 +1429,12 @@ private theorem computableInPolyTime_krwListStep :
       (fun q : ((ℕ × List Bool) × List Bool) × List Bool =>
         (q.fst.fst.snd[boundedBinaryValue q.fst.fst.snd.length q.snd]?).getD false)
       (encProd encStepIn encBits) encBool := by
-    have htblQ : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × List Bool) × List Bool => q.fst.fst.snd)
-        (encProd encStepIn encBits) encBits := by
-      polytime
-    have hrowQ : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × List Bool) × List Bool => q.snd)
-        (encProd encStepIn encBits) encBits := by
-      polytime
-    have hlenQ : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × List Bool) × List Bool => q.fst.fst.snd.length)
-        (encProd encStepIn encBits) encUnary := by
-      polytime
     have hidx : ComputableInPolyTime
         (fun q : ((ℕ × List Bool) × List Bool) × List Bool =>
           boundedBinaryValue q.fst.fst.snd.length q.snd)
         (encProd encStepIn encBits) encUnary :=
-      ComputableInPolyTime.bitsBoundedBinaryValueWithInput hlenQ hrowQ
-    exact ComputableInPolyTime.optionGetDWithInput
-      (ComputableInPolyTime.bitsGetElem? htblQ hidx) (.const false)
+      ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime) (by polytime)
+    polytime
   exact ComputableInPolyTime.mapToBitsWithInput hrows hlookup
 
 private theorem computableInPolyTime_krwIter :
@@ -1487,33 +1474,16 @@ truth-table composition language `krwLang` is decided in polynomial time on cano
 Turing machines (`Cslib.Complexity.P encBits`). -/
 theorem krwLang_mem_P : (krwLang : Set (List Bool)) ∈ P encBits := by
   refine ofSlices_mem_P ?_
-  have hhead : ComputableInPolyTime
-      (fun w : List Bool =>
+  have _ := computableInPolyTime_krwIter
+  have heq : (fun w : List Bool => krwSlice w.length (ofList w.length w)) = fun w =>
+      if 2 ≤ w.length then
         (((krwListStep (krwBlockSize w.length)
             (w.take (2 ^ krwBlockSize w.length)))^[krwDepthParam w.length]
           ((w.drop (2 ^ krwBlockSize w.length)).take
-            (krwBlockSize w.length ^ krwDepthParam w.length)))[0]?).getD false)
-      encBits encBool :=
-    ComputableInPolyTime.optionGetDWithInput
-      (ComputableInPolyTime.bitsGetElem? computableInPolyTime_krwIter (.const 0)) (.const false)
-  have hcond : ComputableInPolyTime (fun w : List Bool => decide (2 ≤ w.length))
-      encBits encBool :=
-    ComputableInPolyTime.unary_le' (.const 2) ComputableInPolyTime.length_bits
-  have heq : (fun w : List Bool => krwSlice w.length (ofList w.length w)) =
-      fun w => cond (decide (2 ≤ w.length))
-        ((((krwListStep (krwBlockSize w.length)
-            (w.take (2 ^ krwBlockSize w.length)))^[krwDepthParam w.length]
-          ((w.drop (2 ^ krwBlockSize w.length)).take
-            (krwBlockSize w.length ^ krwDepthParam w.length)))[0]?).getD false)
-        false := by
-    funext w
-    rw [krwSlice_ofList]
-    cases h : decide (2 ≤ w.length) <;>
-      simp only [Bool.cond_false, Bool.cond_true, decide_eq_true_iff,
-        decide_eq_false_iff_not] at h ⊢ <;>
-      simp only [h, ↓reduceIte]
+            (krwBlockSize w.length ^ krwDepthParam w.length)))[0]?).getD false
+      else false := funext fun w => krwSlice_ofList w
   rw [heq]
-  exact ComputableInPolyTime.cond' hcond hhead (.const false)
+  polytime
 
 end Boolean
 

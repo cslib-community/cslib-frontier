@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.DFS.CSR
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.LoopPrefix
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Explicit-stack iterative CSR depth-first search (`O(N + M)`)
@@ -188,10 +189,7 @@ private theorem dfsStepBody_pop {N w : ℕ} (adj : Fin N → List (Fin N))
   refine ⟨dfsRegs_of_frame hregs fun r hr => by wram_simp, ?_, fun v => ?_, by wram_simp,
     by wram_simp, by wram_simp, fun a ha => by wram_simp,
     fun r hr => by rcases hr with hr | rfl | rfl <;> wram_simp⟩
-  · mem_upd
-    exact hcsr.of_eqOn
-      (fun _ _ => Function.update_of_ne (by omega) _ _)
-      (fun _ _ => Function.update_of_ne (by omega) _ _)
+  · exact hcsr.of_eqOn (fun _ _ => by update_simp) (fun _ _ => by update_simp)
   · have := v.isLt
     wram_simp [hvis v]
 
@@ -250,10 +248,7 @@ private theorem dfsStepBody_skip {N w : ℕ} (adj : Fin N → List (Fin N))
   refine ⟨dfsRegs_of_frame hregs fun r hr => by wram_simp, ?_, fun v => ?_, by wram_simp,
     by wram_simp [hfc], by wram_simp [hstk0], by wram_simp; omega, by wram_simp [hstk2],
     fun a ha => by wram_simp, fun r hr => by rcases hr with hr | rfl | rfl <;> wram_simp⟩
-  · mem_upd
-    exact hcsr.of_eqOn
-      (fun _ _ => Function.update_of_ne (by omega) _ _)
-      (fun _ _ => Function.update_of_ne (by omega) _ _)
+  · exact hcsr.of_eqOn (fun _ _ => by update_simp) (fun _ _ => by update_simp)
   · have := v.isLt
     wram_simp [hvis v]
 
@@ -312,15 +307,11 @@ private theorem dfsStepBody_push {N w : ℕ} (adj : Fin N → List (Fin N))
     by wram_simp [hfc], by wram_simp [hstk0], by wram_simp; omega, by wram_simp [hstk2],
     by wram_simp, by wram_simp, by wram_simp, fun a ha => by wram_simp,
     fun r hr => by rcases hr with hr | rfl | rfl <;> wram_simp⟩
-  · mem_upd
-    exact hcsr.of_eqOn
-      (fun _ _ => by repeat rw [Function.update_of_ne (by omega)])
-      (fun _ _ => by repeat rw [Function.update_of_ne (by omega)])
-  · have := w_v.isLt
-    mem_upd
-    repeat rw [Function.update_of_ne (by omega)]
+  · exact hcsr.of_eqOn (fun _ _ => by update_simp) (fun _ _ => by update_simp)
+  · update_simp
     refine visAt_insert (fun w' => ?_) v w_v
-    rw [Function.update_of_ne (by have := w'.isLt; omega)]; exact hvis w'
+    update_simp
+    exact hvis w'
 
 /-- The cells from `base` on hold the vertices of `L` in order. -/
 private def FinAt {N : ℕ} (L : List (Fin N)) (base : ℕ) (mem : ℕ → ℕ) : Prop :=
@@ -561,13 +552,8 @@ private theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Lis
       refine ⟨dfsRegs_of_frame hregs fun reg hreg => by wram_simp, ?_, fun w_v => ?_, by wram_simp,
         by wram_simp [hfc], by wram_simp, by wram_simp, by wram_simp, fun a ha => by wram_simp,
         fun reg hreg => by rcases hreg with hreg | rfl | rfl <;> wram_simp⟩
-      · mem_upd
-        exact hcsr.of_eqOn
-          (fun _ _ => by repeat rw [Function.update_of_ne (by omega)])
-          (fun _ _ => by repeat rw [Function.update_of_ne (by omega)])
-      · have hw_lt := w_v.isLt
-        mem_upd
-        repeat rw [Function.update_of_ne (by omega)]
+      · exact hcsr.of_eqOn (fun _ _ => by update_simp) (fun _ _ => by update_simp)
+      · update_simp
         exact visAt_insert hvis r w_v
     have hs_eq : visit adj N r ⟨vis, []⟩ =
         ⟨(foldEmpty adj k' (adj r) vis₁).visited,

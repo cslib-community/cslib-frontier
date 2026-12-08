@@ -32,7 +32,27 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.IP.PSPACE
 
-open Cslib Cslib.Complexity Cslib.Complexity.Interaction Turing
+open Cslib Cslib.Complexity Cslib.Complexity.Interaction Turing Turing.MultiTapeTM
+
+-- `encFrame`, `encEvalState`, and `encAliveState` preserve the exact encoded words of the former
+-- tuple encodings.
+example (f : GameTree.Frame (List Bool)) :
+    encFrame f =
+      encProd encBits (encProd encBits (encProd encNat encNat))
+        (f.message, f.reply, f.total, f.best) :=
+  rfl
+
+example {α : Type} (e : α ↪ List Bool) (s : EvalState α) :
+    encEvalState e s =
+      encProd e (encProd (encList encFrame) (encSilentOption encNat))
+        (s.input, s.stack, s.ret) :=
+  rfl
+
+example {k : ℕ} {Control Operation Entry : Type} [Finite Control] [Fintype Operation]
+    (e : Entry ↪ List Bool) (s : AliveState k Control Operation Entry) :
+    encAliveState e s =
+      encProd encFiniteConfig (encProd (encList e) encBool) (s.config, s.rest, s.live) :=
+  rfl
 
 /-- The verifier: send `[true]`, then output `[true]` exactly when the reply starts with `false`. -/
 private def verifier : MultiTapePTM 0 Bool (Fin 3) Unit where

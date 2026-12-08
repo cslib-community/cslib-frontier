@@ -41,7 +41,8 @@ adds them when a first search without them fails; a direct `fun_prop` client can
 * `budget_finite_encFinite`: a function of a finite value, through its canonical encoding.
 * `budget_decideEq_encFinite`, `budget_decideAnd`, `budget_decideOr`, `budget_natLe`: further
   conditions, which `space` tries after the registered rules.
-* `budget_boolNot`, `budget_boolAnd`, `budget_boolOr`: Boolean connectives within the budget.
+* `budget_boolNot`, `budget_boolAnd`, `budget_boolOr`, `budget_optionIsNone`: Boolean connectives
+  and option emptiness within the budget.
 -/
 
 public section
@@ -96,6 +97,13 @@ theorem budget_boolOr {a b : α → Bool} (ha : ComputableInSpace a encIn encBoo
     (hb : ComputableInSpace b encIn encBool Bs) :
     ComputableInSpace (fun x => a x || b x) encIn encBool Bs :=
   budget_finite (fun p : Bool × Bool => p.1 || p.2) (budget_prod ha hb)
+
+/-- Whether an option is `none`, within the budget. -/
+@[fun_prop]
+theorem budget_optionIsNone {o : α → Option β}
+    (ho : ComputableInSpace o encIn (encSilentOption encB) Bs) :
+    ComputableInSpace (fun x => (o x).isNone) encIn encBool Bs :=
+  (budget_boolNot (budget_optionIsSome ho)).of_enc_eq fun x => by cases o x <;> rfl
 
 /-- A function of a value of a finite type, through the canonical encoding of the value. -/
 @[fun_prop]
