@@ -146,7 +146,7 @@ LAB_CATALOG = (
 
 _API_LINK_RE = re.compile(r'apiLink\(\s*"(CslibFrontier/[A-Za-z0-9_/]+)"\s*,\s*"([^"]*)"')
 _RULE_DECL_RE = re.compile(
-    r'\btheorem:\s*"([^"]+)"\s*,\s*\n\s*module:\s*"(CslibFrontier/[A-Za-z0-9_/]+)"'
+    r'\btheorem:\s*"([^"]+)"\s*,[^\S\n]*\n\s*module:\s*"(CslibFrontier/[A-Za-z0-9_/]+)"'
 )
 _MOD_FIELD_RE = re.compile(r'\bmodule:\s*"(CslibFrontier/[A-Za-z0-9_/]+)"')
 _IMPORT_RE = re.compile(r'import\s+(CslibFrontier\.[A-Za-z0-9_.]+)')
