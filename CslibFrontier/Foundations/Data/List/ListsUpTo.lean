@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Fintype.Defs
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.NodupFlatMap
 import Mathlib.Algebra.Group.Action.Defs
@@ -65,12 +64,6 @@ theorem mem_listsUpTo {l : List α} {r : ℕ} {P : List α} :
         exact ⟨by omega, hb, this.2⟩
       · rintro ⟨hlen, ha, hP⟩
         exact ⟨a, ha, P, ih.2 ⟨by omega, hP⟩, rfl, rfl⟩
-
-/-- The enumeration of bounded lists over a finite type contains every list in the subtype. -/
-noncomputable instance fintypeLengthLE [Fintype α] [DecidableEq α] (r : ℕ) :
-    Fintype {l : List α // l.length ≤ r} :=
-  Fintype.ofFinset (p := {l : List α | l.length ≤ r}) ((Finset.univ.toList.listsUpTo r).toFinset)
-    (fun l => by simp [mem_listsUpTo])
 
 /-- There are at most `(l.length + 1) ^ r` lists of length at most `r` with entries from `l`. -/
 theorem length_listsUpTo_le (l : List α) (r : ℕ) :

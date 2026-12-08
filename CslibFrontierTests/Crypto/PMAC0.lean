@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test suite)
 
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Finite
+import Mathlib.Data.Set.Finite.List
 import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
@@ -18,7 +19,8 @@ set_option linter.privateModule false
 The second block receives twice the mask. Replacing it changes the digest and the tag.
 The affine hash bound is available at the full prime-sized cap. Above that cap the first
 and sixth positions modulo five receive the same mask for every key.
-A two-query example checks the finite comparison and both numerical collision terms.
+A two-query example checks both numerical collision terms. A zero-query example uses a cap
+above the modulus.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -54,6 +56,9 @@ example (mask : ZMod 5) :
   change 0 + ((1 : ℕ) : ZMod 5) * mask = 0 + ((6 : ℕ) : ZMod 5) * mask
   rw [show ((6 : ℕ) : ZMod 5) = ((1 : ℕ) : ZMod 5) by decide]
 
+noncomputable local instance {ℓ : ℕ} : Fintype {xs : List (ZMod 5) // xs.length ≤ ℓ} :=
+  (List.finite_length_le (ZMod 5) ℓ).fintype
+
 private def twoQueries : Adversary {xs : List (ZMod 5) // xs.length ≤ 1} Bool :=
   collisionDistinguisher ⟨[0], by decide⟩ ⟨[1], by decide⟩
 
@@ -67,9 +72,13 @@ example (F₁ : Unit → ZMod 5 → BitString 2) (F₂ : Unit → BitString 2 �
         advantage F₂ B₂ + ((advantage F₁ B₁ + 1 / 5) + 1 / 4) := by
   let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
   have hQ : twoQueries.IsQueryBounded 2 := isQueryBounded_collisionDistinguisher _ _
-  obtain ⟨h₁, h₂, hAdv⟩ := advantage_pmac0_finite_le (by decide : 1 ≤ 5) F₁ F₂ hQ
+  obtain ⟨h₁, h₂, hAdv⟩ := advantage_pmac0_finite_le F₁ F₂ hQ
   refine ⟨_, _, h₁, h₂, ?_⟩
   norm_num [Nat.choose_self] at hAdv ⊢
   exact hAdv
+
+example (F : Unit → {xs : List (ZMod 5) // xs.length ≤ 6} → Bool) :
+    advantage F (ProbOracleComp.sample (ProbComp.uniform Bool)) = 0 :=
+  advantage_eq_zero_of_isQueryBounded_zero F (.sample _)
 
 end Cslib.Crypto.PRF.Tests
