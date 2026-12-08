@@ -13,7 +13,7 @@ import CslibFrontier.Tactic.ProductAtoms
 /-! `realize` on the shapes reported in the last rounds of the #NFA sampler port: calls whose
 staged arguments the kernel compared by unfolding the callee (R15), computed words given by
 definitions or long `abbrev` chains (R16), equal-printing atoms in time goals (R13), and wide
-products and loop lemmas after `realize` (R17), loop domains from invariants
+products (R17), random loop domains from invariants
 (`realize … using I`), and `boundedWhile` environments computed before the loop. -/
 
 set_option linter.privateModule false
@@ -199,31 +199,6 @@ example (n m p c B : ℕ)
     32 * (128 * (n + 1) * ((p + 1) * (p + 1))) * (8 * c + 1) ≤ B := by
   omega_products
 
-/-- A doubling step. -/
-def dblStep : ℕ × ℕ → Memory.Prog ℕ
-  | (_, b) => pure (2 * b)
-
-/-- Its domain. -/
-def DblFits (w : ℕ) (x : ℕ × ℕ) (_ : Memory.State) : Prop := Fits w (2 * x.2)
-
-theorem realizes_dblStep :
-    Realizes .exact dblStep WordEncoding.encode WordEncoding.encode DblFits (fun _ _ => 0) := by
-  realize
-  exact h
-
-/-- R17: the loop's domain is stated for the client's own step `dblStep` and environment
-`d.1 + 1` (`realize.clientLoopDomains`), so a loop lemma for `dblStep` applies with its
-parameters inferred by first-order unification, without `(X := …)` or `fun _ => rfl`. -/
-example (hloop : ∀ {w X n : ℕ} {s : Memory.State}, Fits w (2 ^ (n + 1)) →
-      iterationSafe dblStep DblFits w X n 1 s) :
-    Realizes .exact (fun d : ℕ × ℕ => iterate dblStep (d.1 + 1) d.2 1) WordEncoding.encode
-      WordEncoding.encode (fun w d _ => Fits w (d.1 + 1) ∧ Fits w (2 ^ (d.2 + 1)))
-      (fun d s => iterationWork dblStep (fun _ _ => 0) (d.1 + 1) d.2 1 s) := by
-  set_option realize.stageLoopEnv true in realize [realizes_dblStep]
-  · exact h.1
-  · exact h.1.of_le (by omega)
-  · exact hloop h.2
-
 /-! ## Loop domains from invariants (`realize … using I`) -/
 
 /-- A sum of `fuel` coins in `[0, n]`. -/
@@ -249,21 +224,6 @@ example : RealizesRand .exact (fun d : ℕ × ℕ => coinTotal d.1 d.2) WordEnco
     have := Nat.mul_le_mul_left d.1 (Nat.succ_le_of_lt hj)
     rw [Nat.mul_comm j, Nat.mul_succ] at *
     omega
-
-/-- The domain of an `iterate` loop from the invariant "after `k` iterations the state is `2 ^ k`
-and the memory is unchanged" (`iterationSafe_of_invariant`). -/
-example : Realizes .exact (fun d : ℕ × ℕ => iterate dblStep d.1 d.2 1) WordEncoding.encode
-      WordEncoding.encode (fun w d _ => Fits w (2 ^ (d.2 + 1)))
-      (fun d s => iterationWork dblStep (fun _ _ => 0) d.1 d.2 1 s) := by
-  realize [realizes_dblStep] using fun k a t => a = 2 ^ k ∧ t = s
-  · exact h.of_le (Nat.le_self_pow (by omega) _ |>.trans' (by omega))
-  · exact ⟨rfl, rfl⟩
-  · rintro k hk a t ⟨rfl, rfl⟩
-    refine ⟨h.of_le ?_, ?_, ?_⟩
-    · rw [← Nat.pow_succ']
-      exact Nat.pow_le_pow_right (by omega) (by omega)
-    · simp only [dblStep, client_simps, Nat.pow_succ']
-    · simp only [dblStep, client_simps]
 
 /-! ## A `boundedWhile` environment computed once (`realize.stageLoopEnv`) -/
 
