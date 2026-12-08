@@ -46,10 +46,10 @@ open Module
 
 namespace Cslib.PartyTensor
 
-variable {K : Type} [Field K]
+variable {K : Type*} [Field K]
 
-variable {n : ℕ} {E : Type} [AddCommGroup E] [Module K E]
-variable {X : Fin n → Type} [∀ i, AddCommGroup (X i)] [∀ i, Module K (X i)]
+variable {n : ℕ} {E : Type*} [AddCommGroup E] [Module K E]
+variable {X : Fin n → Type*} [∀ i, AddCommGroup (X i)] [∀ i, Module K (X i)]
 
 /-- The fixed-degree exterior sector form, projected to `finrank K E` before applying the given
 volume form. This is the top-degree projection for finite-dimensional `E`. -/
@@ -64,7 +64,7 @@ volume form. This is the top-degree projection for finite-dimensional `E`. -/
       fun i => (G (p i)).subtype.comp (exteriorPower.map (p i) (A i))
 
 /-- Substitution of local linear maps commutes with forming the exterior sector. -/
-theorem exteriorSectorForm_comp {W : Fin n → Type}
+theorem exteriorSectorForm_comp {W : Fin n → Type*}
     [∀ i, AddCommGroup (W i)] [∀ i, Module K (W i)]
     (A : ∀ i, X i →ₗ[K] E) (f : ∀ i, W i →ₗ[K] X i) (p : Fin n → ℕ)
     (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) :
@@ -94,7 +94,7 @@ variable [∀ i, FiniteDimensional K (X i)]
   multilinearTensor (exteriorSectorForm A p vol) (fun i => finBasis K (⋀[K]^(p i) (X i)))
 
 /-- Precomposing suppliers by arbitrary linear maps restricts their sector tensor. -/
-theorem exteriorSectorTensor_comp_le {W : Fin n → Type}
+theorem exteriorSectorTensor_comp_le {W : Fin n → Type*}
     [∀ i, AddCommGroup (W i)] [∀ i, Module K (W i)] [∀ i, FiniteDimensional K (W i)]
     (A : ∀ i, X i →ₗ[K] E) (f : ∀ i, W i →ₗ[K] X i) (p : Fin n → ℕ)
     (vol : ⋀[K]^(finrank K E) E ≃ₗ[K] K) :
