@@ -121,89 +121,139 @@ private def isSupport (e : Expr) : Bool :=
   f.isConstOf ``PMF.support || f.isConstOf ``Cslib.OracleComp.supportWith ||
     f.isConstOf ``Cslib.OracleComp.support
 
+/-- Whether `e` is a support set or a singleton set produced by `OracleComp.supportWith_pure`. -/
+private def isNormalizableSet (e : Expr) : Bool :=
+  isSupport e || e.cleanupAnnotations.headBeta.getAppFn.isConstOf ``Singleton.singleton
+
 /-- Whether `e` states a membership in a support (`isSupport`). -/
 private def isSupportMembership (e : Expr) : Bool :=
   match_expr e.cleanupAnnotations with
   | Membership.mem _ _ _ s _ => isSupport s
   | _ => false
 
+/-- Whether `e` states a membership in a support or singleton set (`isNormalizableSet`). -/
+private def isNormalizableMem (e : Expr) : Bool :=
+  match_expr e.cleanupAnnotations with
+  | Membership.mem _ _ _ s _ => isNormalizableSet s
+  | _ => false
+
 /-- Align the element type argument of `PMF.support`, `OracleComp.support` or
-`OracleComp.supportWith` (and of a direct `PMF.pure` argument) with the inferred result type of
-its inner term. -/
+`OracleComp.supportWith` (and of a direct `PMF.pure` argument) with its inner term's type. -/
 private def normalizeSupport (s : Expr) : MetaM Expr := do
-  let s := s.cleanupAnnotations
-  let us := s.getAppFn.constLevels!
+  let s := s.cleanupAnnotations.headBeta
+  let .const _ us := s.getAppFn | return s
   match_expr s with
   | PMF.support _ m =>
-    let m' := m.cleanupAnnotations
+    let m' := m.cleanupAnnotations.headBeta
     let m ← match_expr m' with
       | PMF.pure _ a =>
-        let aTy ← instantiateMVars (← inferType a)
-        pure <| mkApp2 (mkConst ``PMF.pure m'.getAppFn.constLevels!) aTy a
+        if let .const _ pUs := m'.getAppFn then
+          pure <| mkApp2 (mkConst ``PMF.pure pUs) (← instantiateMVars (← inferType a)) a
+        else pure m
       | _ => pure m
-    let mTy ← whnfR (← instantiateMVars (← inferType m))
-    match_expr mTy with
+    match_expr ← whnfR (← instantiateMVars (← inferType m)) with
     | PMF α => return mkApp2 (mkConst ``PMF.support us) α m
     | _ => return s
   | Cslib.OracleComp.support ι spec _ m =>
-    let mTy ← whnfR (← instantiateMVars (← inferType m))
-    match_expr mTy with
+    match_expr ← whnfR (← instantiateMVars (← inferType m)) with
     | PFunctor.FreeM _ α => return mkApp4 (mkConst ``Cslib.OracleComp.support us) ι spec α m
     | _ => return s
   | Cslib.OracleComp.supportWith ι spec _ possible m =>
-    let mTy ← whnfR (← instantiateMVars (← inferType m))
-    match_expr mTy with
+    match_expr ← whnfR (← instantiateMVars (← inferType m)) with
     | PFunctor.FreeM _ α =>
       return mkApp5 (mkConst ``Cslib.OracleComp.supportWith us) ι spec α possible m
     | _ => return s
   | _ => return s
 
-/-- Align `@Membership.mem`'s element, set and instance type arguments (and the element type
-argument of the support term itself) with the inferred element type `α` of the support, so `simp`
-matches `PMF.mem_support_*`, `OracleComp.mem_supportWith_*` and `Set.mem_singleton_iff` at
-reducible transparency even across semireducible type synonyms. When `x` itself has a type only
-definitionally equal to `α` at default transparency, temporarily wraps `x` in `@id α x` and returns
-`some x` so the caller can strip the wrapper once `simp` finishes. -/
-private def normalizeSetMem (g : MVarId) (name : Name) :
-    MetaM (MVarId × Bool × Option Expr) :=
+/-- Coerce `x` to inferred type `α` via fresh local identity `let` bindings, descending into
+`Prod.mk` so `Prod.mk.injEq` still fires on pairs with semireducible components. -/
+private partial def coerceElem (g : MVarId) (x α : Expr) (wraps : Array FVarId := #[]) :
+    MetaM (MVarId × Expr × Array FVarId) :=
   g.withContext do
-    let some d := (← getLCtx).findFromUserName? name | return (g, false, none)
+    if ← withNewMCtxDepth (withReducible (isDefEq (← instantiateMVars (← inferType x)) α)) then
+      return (g, x, wraps)
+    let x' := x.cleanupAnnotations
+    let αWhnf ← whnfR α
+    match_expr x' with
+    | Prod.mk _ _ x₁ x₂ =>
+      match_expr αWhnf with
+      | Prod α₁ α₂ =>
+        if let .const _ [u₁, u₂] := αWhnf.cleanupAnnotations.getAppFn then
+          let (g, y₁, wraps) ← coerceElem g x₁ α₁ wraps
+          let (g, y₂, wraps) ← coerceElem g x₂ α₂ wraps
+          return (g, mkApp4 (mkConst ``Prod.mk [u₁, u₂]) α₁ α₂ y₁ y₂, wraps)
+      | _ => pure ()
+    | _ => pure ()
+    let fnTy ← mkArrow α α
+    let g ← g.define (← mkFreshUserName `_suppWrap) fnTy (mkLambda `a .default α (.bvar 0))
+    let (w, g) ← g.intro1P
+    return (g, mkApp (.fvar w) x, wraps.push w)
+
+/-- Align `@Membership.mem` and its support term with the inferred element type `α` so `simp`
+matches `supp_norm` at reducible transparency across semireducible synonyms. When `x`'s type is
+only definitionally equal to `α` at default transparency, introduces fresh local identity `let`
+coercions before `name` and returns their `FVarId`s for `unwrapWrappers`. -/
+private def normalizeSetMem (g : MVarId) (name : Name) :
+    MetaM (MVarId × Bool × Array FVarId) :=
+  g.withContext do
+    let some d := (← getLCtx).findFromUserName? name | return (g, false, #[])
     let type := (← instantiateMVars d.type).cleanupAnnotations
     match_expr type with
     | Membership.mem _ _ _ s x =>
+      unless isNormalizableSet s do return (g, false, #[])
       let s ← normalizeSupport s
       let sTy ← whnfR (← instantiateMVars (← inferType s))
       match_expr sTy with
       | Set α =>
-        let [u] := sTy.getAppFn.constLevels! | return (g, false, none)
-        let xTy ← instantiateMVars (← inferType x)
-        let (x', wrapped?) ←
-          if ← withReducible (isDefEq xTy α) then pure (x, none)
-          else pure (mkApp2 (mkConst ``id [u.succ]) α x, some x)
+        let .const _ [u] := sTy.cleanupAnnotations.getAppFn | return (g, false, #[])
         let instα := mkApp (mkConst ``Set.instMembership [u]) α
-        let type' := mkApp5 (mkConst ``Membership.mem [u, u]) α sTy instα s x'
-        if type' == type then
-          return (g, false, none)
-        if ← isDefEq type' type then
-          return (← g.replaceLocalDeclDefEq d.fvarId type', true, wrapped?)
-        return (g, false, none)
-      | _ => return (g, false, none)
-    | _ => return (g, false, none)
+        let xTy ← instantiateMVars (← inferType x)
+        let (g', hFVar, x', wraps) ←
+          if ← withNewMCtxDepth (withReducible (isDefEq xTy α)) then
+            pure (g, d.fvarId, x, #[])
+          else
+            let (revFVars, g') ← g.revert #[d.fvarId]
+            let (g', x', wraps) ← coerceElem g' x α
+            let (reintroFVars, g') ← g'.introNP revFVars.size
+            pure (g', reintroFVars[0]!, x', wraps)
+        g'.withContext do
+          let type' := mkApp5 (mkConst ``Membership.mem [u, u]) α sTy instα s x'
+          if type' == type then return (g, false, #[])
+          if ← withNewMCtxDepth (isDefEq type' type) then
+            return (← g'.replaceLocalDeclDefEq hFVar type', true, wraps)
+          return (g, false, #[])
+      | _ => return (g, false, #[])
+    | _ => return (g, false, #[])
 
-/-- Strip an `@id _ x` wrapper introduced by `normalizeSetMem` from hypothesis `name`, matching
-the wrapped argument up to definitional equality so `simp` rewrites inside `x` do not prevent
-unwrapping. -/
-private def unwrapSetMem (g : MVarId) (name : Name) (x : Expr) : MetaM MVarId :=
-  g.withContext do
-    let some d := (← getLCtx).findFromUserName? name | return g
-    let type ← instantiateMVars d.type
-    let type' ← transform type (pre := fun e => do
-      if e.isAppOfArity ``id 2 then
-        if ← isDefEq e.appArg! x then
-          return .done e.appArg!
-      return .continue)
-    if type' == type then return g
-    if ← isDefEq type' type then g.replaceLocalDeclDefEq d.fvarId type' else return g
+/-- Strip all temporary identity `let` coercions in `wraps` from hypotheses and target, then clear
+them from the local context. -/
+private def unwrapWrappers (g : MVarId) (wraps : Array FVarId) : MetaM MVarId := do
+  if wraps.isEmpty then return g
+  let strip (e : Expr) : MetaM Expr :=
+    transform e (post := fun t => do
+      if t.isApp then
+        if let .fvar fid := t.appFn!.cleanupAnnotations then
+          if wraps.contains fid then return .done t.appArg!
+      return .done t)
+  let mut g := g
+  for fid in (← g.withContext getLCtx).getFVarIds do
+    if wraps.contains fid then continue
+    g ← g.withContext do
+      let some ld := (← getLCtx).find? fid | return g
+      let t ← instantiateMVars ld.type
+      if !t.hasAnyFVar (wraps.contains ·) then return g
+      let t' ← strip t
+      if t' != t && (← withNewMCtxDepth (isDefEq t' t)) then
+        return ← g.replaceLocalDeclDefEq fid t'
+      return g
+  g ← g.withContext do
+    let tgt ← instantiateMVars (← g.getType)
+    if !tgt.hasAnyFVar (wraps.contains ·) then return g
+    let tgt' ← strip tgt
+    if tgt' != tgt && (← withNewMCtxDepth (isDefEq tgt' tgt)) then
+      return ← g.replaceTargetDefEq tgt'
+    return g
+  wraps.reverse.foldlM (fun g w => g.clear w) g
 
 /-- Destructure the hypotheses named `todo` in `g` completely: introduce the witness and proof of
 each existential, split conjunctions, case on disjunctions, close the goal at `False` or at an
@@ -284,12 +334,13 @@ elab_rules : tactic
         distribution or program:{indentExpr type}"
     let args := (args.map (·.getElems)).getD #[]
     let normSet := mkIdent `supp_norm
-    let normMem : TacticM (Bool × Option Expr) := do
-      let (g', changed, wrapped?) ← normalizeSetMem (← getMainGoal) h.getId
+    let normMem : TacticM (Bool × Array FVarId) := do
+      let (g', changed, newWraps) ← normalizeSetMem (← getMainGoal) h.getId
       replaceMainGoal [g']
-      return (changed, wrapped?)
-    let mut wraps : List Expr := []
-    if let (_, some x) := ← normMem then wraps := x :: wraps
+      return (changed, newWraps)
+    let mut wraps : Array FVarId := #[]
+    let (_, w0) ← normMem
+    wraps := wraps ++ w0
     try
       evalTactic (← `(tactic| simp only [$normSet:ident, $args,*] at $h:ident))
     catch ex =>
@@ -297,13 +348,18 @@ elab_rules : tactic
         distribution is a definition or a local `let`, unfold it with \
         `supp_cases {h.getId} [foo]`.{indentExpr type}\n{ex.toMessageData}"
     if (← getUnsolvedGoals).isEmpty then return
-    if let (true, wrapped?) := ← normMem then
-      if let some x := wrapped? then wraps := x :: wraps
-      try evalTactic (← `(tactic| simp only [$normSet:ident, $args,*] at $h:ident))
-      catch _ => pure ()
+    let needsRenorm ← withMainContext do
+      if let some d' := (← getLCtx).findFromUserName? h.getId then
+        return isNormalizableMem (← instantiateMVars d'.type)
+      return false
+    if needsRenorm then
+      let (changed, w1) ← normMem
+      wraps := wraps ++ w1
+      if changed then
+        try evalTactic (← `(tactic| simp only [$normSet:ident, $args,*] at $h:ident))
+        catch _ => pure ()
     if (← getUnsolvedGoals).isEmpty then return
-    for x in wraps do
-      replaceMainGoal [← unwrapSetMem (← getMainGoal) h.getId x]
+    replaceMainGoal [← unwrapWrappers (← getMainGoal) wraps]
     match pat with
     | some pat =>
       withMainContext do

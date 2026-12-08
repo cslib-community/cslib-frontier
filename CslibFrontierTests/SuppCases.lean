@@ -252,6 +252,61 @@ example (x : NatAlias) (n : ℕ) (h : x ∈ OracleComp.support (aliasProg n)) : 
   supp_cases h [aliasProg]
   rfl
 
+-- Propositional rewrites inside a coerced element never leak temporary wrappers.
+example (x y : NatAlias) (hxy : x = y) (p : PMF ℕ) (f : ℕ → PMF ℕ)
+    (h : x ∈ (p.bind f).support) : ∃ a ∈ p.support, y ∈ (f a).support := by
+  supp_cases h [hxy] with ⟨a, ha, hy⟩
+  guard_hyp hy :ₛ @Membership.mem ℕ (Set ℕ) _ (f a).support y
+  exact ⟨a, ha, hy⟩
+
+example (x y : NatAlias) (hxy : x = y) (n : ℕ) (h : x ∈ (PMF.pure (n + 1)).support) :
+    y = n + 1 := by
+  supp_cases h [hxy] with h
+  guard_hyp h :ₛ @Eq ℕ y (n + 1)
+  exact h
+
+-- User-written `id` applications are preserved rather than stripped.
+example (x : NatAlias) (p : PMF ℕ) (f : ℕ → PMF ℕ) (h : id x ∈ (p.bind f).support) :
+    ∃ a ∈ p.support, id x ∈ (f a).support := by
+  supp_cases h with ⟨a, ha, hx⟩
+  guard_hyp hx :ₛ @Membership.mem ℕ (Set ℕ) _ (f a).support (@id NatAlias x)
+  exact ⟨a, ha, hx⟩
+
+-- Pairs with semireducible components still split via `Prod.mk.injEq`.
+example (a : NatAlias) (b n m : ℕ) (h : (a, b) ∈ (PMF.pure (n, m)).support) : a = n ∧ b = m := by
+  supp_cases h with ⟨ha, hb⟩
+  exact ⟨ha, hb⟩
+
+-- Dependent hypotheses mentioning `h` do not prevent clearing temporary coercions.
+example (x : NatAlias) (p : PMF ℕ) (f : ℕ → PMF ℕ) (h : x ∈ (p.bind f).support) (_hd : h = h) :
+    ∃ a ∈ p.support, x ∈ (f a).support := by
+  supp_cases h with ⟨a, ha, hx⟩
+  exact ⟨a, ha, hx⟩
+
+-- Non-constant set heads (post-simp `fvar` query support and beta-redexes) do not panic.
+example {ι : Type} {spec : OracleSpec ι} (possible : (q : ι) → Set (spec q)) (q : ι)
+    (x : spec q) (h : x ∈ OracleComp.supportWith possible (OracleComp.query q)) :
+    x ∈ possible q := by
+  supp_cases h
+  exact h
+
+example (x : ℕ) (h : x ∈ (fun m : PMF ℕ => m.support) (PMF.pure 0)) : x = 0 := by
+  supp_cases h
+  rfl
+
+-- Unassigned metavariables in sibling goals are not modified by `supp_cases`.
+example (x : NatAlias) (p : PMF ℕ) (f : ℕ → PMF ℕ)
+    (h : ∀ z : ℕ, x ∈ (p.bind fun a => if id z = 0 then f a else f a).support) : True := by
+  have helper : ∀ z : ℕ, z = 42 →
+      (x ∈ (p.bind fun a => if id z = 0 then f a else f a).support → True) → True :=
+    fun _ _ hk => hk (h _)
+  apply helper
+  swap
+  · intro h'
+    supp_cases h' with ⟨_, _, _⟩
+    trivial
+  · rfl
+
 /-! ### `supp_norm` on its own -/
 
 example (μ : PMF ℕ) (ν : ℕ → PMF ℕ) (x : ℕ) :
@@ -296,5 +351,13 @@ error: supp_cases: `supp_norm` did not reduce the support membership `h` before 
 #guard_msgs in
 example (p : ProbComp ℕ) (x : ℕ) (h : x ∈ (double (idProg p)).support) : Even x := by
   supp_cases h [idProg] with ⟨a, ha⟩
+
+/--
+error: supp_cases: `supp_norm` did not reduce the support membership `h` before applying `with`:
+  y ∈ OracleComp.support (double p)
+-/
+#guard_msgs in
+example (p : ProbComp ℕ) (x y : NatAlias) (hxy : x = y) (h : x ∈ (double p).support) : True := by
+  supp_cases h [hxy] with ⟨a, ha⟩
 
 end CslibFrontierTests.SuppCases
