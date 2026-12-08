@@ -68,21 +68,19 @@ private theorem zero_congr (p : ModLeveledGameParameters) (pk tape)
 private theorem choice_congr (P Q R : ℕ → ℕ) (time : Bool) (charge : GameCall → ℕ)
     (x : ChoiceInput)
     (h : ∀ c ∈ choiceCalls evalK evalE x, GameCall.sameReply evalE altE evalCh altCh c) :
-    x.1.choose evalK evalE evalCh x.targetKey x.tape =
-        x.1.choose evalK altE altCh x.targetKey x.tape ∧
+    x.parameters.choose evalK evalE evalCh x.targetKey x.tape =
+        x.parameters.choose evalK altE altCh x.targetKey x.tape ∧
       choiceCost P Q R time evalK evalE (charge ∘ .key) (charge ∘ .encrypt) (charge ∘ .choose) x =
         choiceCost P Q R time evalK altE (charge ∘ .key) (charge ∘ .encrypt)
           (charge ∘ .choose) x := by
   obtain ⟨p, pk, tape⟩ := x
-  let x : ChoiceInput := (p, pk, tape)
+  let x : ChoiceInput := ⟨p, pk, tape⟩
   set tag := selectorTag (selectorInput x) with htag
   have h₁ := choose_eq_dispatch evalK evalE evalCh x
   have h₂ := choose_eq_dispatch evalK altE altCh x
-  change x.1.choose evalK evalE evalCh x.targetKey x.tape =
-    x.1.choose evalK altE altCh x.targetKey x.tape ∧ choiceCost _ _ _ _ _ _ _ _ _ x =
+  change x.parameters.choose evalK evalE evalCh x.targetKey x.tape =
+    x.parameters.choose evalK altE altCh x.targetKey x.tape ∧ choiceCost _ _ _ _ _ _ _ _ _ x =
       choiceCost _ _ _ _ _ _ _ _ _ x
-  dsimp only [ChoiceInput.targetKey, ChoiceInput.tape, Function.comp_apply] at h₁ h₂
-  dsimp only [ChoiceInput.targetKey, ChoiceInput.tape, Function.comp_apply]
   rw [h₁, h₂]
   by_cases live : tag.1 = true
   · by_cases reject : tag.2 = true
@@ -92,18 +90,18 @@ private theorem choice_congr (P Q R : ℕ → ℕ) (time : Bool) (charge : GameC
         List.forall_mem_append, List.forall_mem_map, List.forall_mem_singleton] at h
       obtain ⟨⟨_, he⟩, hc⟩ := h
       let z := zeroInput x
-      have hf := zero_congr evalK z.1 z.targetKey z.tape he
-      change evalCh (z.1.zeroChoiceArg evalK evalE z.targetKey z.tape).1
-        (z.1.zeroChoiceArg evalK evalE z.targetKey z.tape).2 =
-        altCh (z.1.zeroChoiceArg evalK evalE z.targetKey z.tape).1
-          (z.1.zeroChoiceArg evalK evalE z.targetKey z.tape).2 at hc
-      have hz := (zeroLinkChooseCoins_eq z.1 evalK evalE evalCh z.targetKey z.tape).trans
+      have hf := zero_congr evalK z.parameters z.targetKey z.tape he
+      change evalCh (z.parameters.zeroChoiceArg evalK evalE z.targetKey z.tape).1
+        (z.parameters.zeroChoiceArg evalK evalE z.targetKey z.tape).2 =
+        altCh (z.parameters.zeroChoiceArg evalK evalE z.targetKey z.tape).1
+          (z.parameters.zeroChoiceArg evalK evalE z.targetKey z.tape).2 at hc
+      have hz := (zeroLinkChooseCoins_eq z.parameters evalK evalE evalCh z.targetKey z.tape).trans
         (hc.trans ((by rw [hf.2] : altCh _ _ = altCh _ _).trans
-          (zeroLinkChooseCoins_eq z.1 evalK altE altCh z.targetKey z.tape).symm))
+          (zeroLinkChooseCoins_eq z.parameters evalK altE altCh z.targetKey z.tape).symm))
       simp only [choiceCost, choiceBranchCost, ← htag, live, reject, Bool.false_eq_true,
         ite_true, ite_false]
       refine ⟨congrArg (tagLeveledChoice true false) hz, ?_⟩
-      dsimp only [z, ChoiceInput.targetKey, ChoiceInput.tape, Function.comp_apply] at hf
+      dsimp only [z] at hf
       rw [hf.1, hf.2]
   · simp only [choiceCost, choiceBranchCost, ← htag, live, Bool.false_eq_true,
       ite_false, and_self, eq_self]
@@ -124,7 +122,7 @@ private theorem guess_congr (P D : ℕ → ℕ) (time : Bool) (charge : GameCall
     componentCost P D time evalCh evalE (charge ∘ .choose) (charge ∘ .encrypt) (charge ∘ .guess) x =
       componentCost P D time altCh altE (charge ∘ .choose) (charge ∘ .encrypt)
         (charge ∘ .guess) x := by
-  by_cases direct : x.2.1.headD true = true
+  by_cases direct : x.state.headD true = true
   · simp only [componentCost, cost, direct, ite_true]
   · by_cases active : (spliceLayout (core x)).1 = true
     · simp only [guessCalls, direct, active, Bool.false_eq_true, ite_false, ite_true,
@@ -135,7 +133,7 @@ private theorem guess_congr (P D : ℕ → ℕ) (time : Bool) (charge : GameCall
         (challenge := (job x).challenge) he
       have args : testArg evalE x = testArg altE x := by
         simp only [testArg, ModLinkGuessJob.artifact, ha]
-      have ht := test_congr (x.2.1.tail.headD true) (testArg evalE x) charge h.2
+      have ht := test_congr (x.state.tail.headD true) (testArg evalE x) charge h.2
       simp only [componentCost, cost, direct, active, Bool.false_eq_true, ite_false, ite_true,
         artifactCost, ModLinkGuessJob.encryptionMax, hs, ← args, ht]
     · simp only [componentCost, cost, direct, active, Bool.false_eq_true, ite_false]
@@ -156,7 +154,6 @@ theorem ModLeveledGameParameters.replayCost_congr_of_replies
   obtain ⟨_, hc, he, hg⟩ := h
   obtain ⟨hchoice, hcost⟩ := choice_congr evalK P Q R time charge _ hc
   have hguess := guess_congr U W time charge _ hg
-  dsimp only [ChoiceInput.targetKey, ChoiceInput.tape, Function.comp_apply] at hchoice
   dsimp only [GameCall.sameReply] at he
   simp only [replayCost, withReplayArgs, ← hchoice, ← he, hcost, hguess]
 
