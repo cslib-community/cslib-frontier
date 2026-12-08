@@ -1717,10 +1717,9 @@ private theorem psAssumptionIdealFixed_reparam (P : DecodablePairingGroupFamily)
                     (queried.map fun m => ∑ i : Fin r, α i * m i) := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   unfold psAssumptionIdealFixed
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod (P.G₀.order d)))) (funext fun x => ?_)
-  simp_rw [psAssumptionIdealFixed_reparam_inner P hbound n d r adversary x]
+  simp_rw [psAssumptionIdealFixed_reparam_inner P hbound n d r adversary]
   pmf_hoist (occ := 2) (PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d)))
-  pmf_swap with y' y
+  pmf_swap with x y' y
   simp_rw [← PMF.bind_pure_comp]
   rw [PMF.bind_comm]
   dsimp only [Function.comp_def]
