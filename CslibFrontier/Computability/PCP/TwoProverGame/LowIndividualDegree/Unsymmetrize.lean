@@ -27,7 +27,7 @@ public section
 namespace Cslib.PCP.LowIndividualDegree
 
 open Cslib.Quantum Finset
-open Cslib.Probability.PMF (uniformOfFintype uniformOfFintype_map_equiv map_equiv_apply)
+open Cslib.Probability.PMF (map_equiv_apply)
 open scoped BigOperators MatrixOrder ComplexOrder Matrix.Norms.L2Operator
 
 variable {F ι κ : Type*} [Field F] [Fintype F] [DecidableEq F]

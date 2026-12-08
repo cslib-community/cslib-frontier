@@ -449,13 +449,8 @@ theorem indistinguishableWithin_oneAontCoordGame_offDiagOnes {Resource : Type*}
   intro n _ dist _
   have heq : oneAontRealGame (fun n => offDiagOnes (F n) (s n)) i j₀ dist n =
       oneAontIdealGame F s j₀ dist n := by
-    have hmap : oneAontRealGame (fun n => offDiagOnes (F n) (s n)) i j₀ dist n =
-        ((PMF.uniformOfFintype (Fin (s n) → F n)).map
-          ⇑(offDiagOnesPunctureCoordEquiv (hs2 n) (i n) (j₀ n))).bind (dist n) := by
-      simp only [oneAontRealGame, PMF.bind_map]
-      rfl
-    rw [hmap, Cslib.Probability.PMF.uniformOfFintype_map_equiv
-      (offDiagOnesPunctureCoordEquiv (hs2 n) (i n) (j₀ n)), oneAontIdealGame]
+    simp only [oneAontRealGame, oneAontIdealGame]
+    relabel_uniform (offDiagOnesPunctureCoordEquiv (hs2 n) (i n) (j₀ n))
   rw [heq, Game.advantage_self]
 
 /-- Deterministic `recoverCoord`-based distinguisher comparing `recoverCoord M⁻¹ i j₀ v` against

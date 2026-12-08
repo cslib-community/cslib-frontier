@@ -17,8 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.ZMod.Units

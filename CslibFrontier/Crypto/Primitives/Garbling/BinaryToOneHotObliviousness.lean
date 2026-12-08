@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Primitives.Garbling.CircularCorrelationRobust
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Abel
 

@@ -13,7 +13,6 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.BilinearMap
 import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 import CslibFrontier.Tactic.UniformRelabel
-import CslibFrontier.Probability.Uniform
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -402,11 +401,9 @@ theorem reRandDist_eq_createVESDist_of_eq_smul [NeZero q] (skS skA : ZMod q) (h 
   obtain ⟨r₀, hmu⟩ := hmu
   have hω : ves.omega = skS • h + r₀ • (skA • P.g₁) := by
     rw [eq_add_of_sub_eq hadj, hmu, smul_comm]
-  have hfun : (fun r' => P.reRand (skA • P.g₁) r' ves) =
-      (P.createVES skS (skA • P.g₁) h) ∘ (r₀ + ·) := by
-    funext r'
-    simp only [reRand, createVES, Function.comp_apply, hω, hmu, add_assoc, ← add_smul]
-  rw [reRandDist, hfun, ← PMF.map_comp, PMF.uniformOfFintype_map_add_left, createVESDist]
+  rw [reRandDist, createVESDist]
+  relabel_uniform (fun r' => r₀ + r') with r'
+  simp only [reRand, createVES, hω, hmu, add_assoc, ← add_smul]
 
 /-- Exact `PMF` rerandomization hiding in a prime-order cyclic group: rerandomizing any valid
 ciphertext `ves` produces the exact same distribution as fresh `createVESDist`. -/

@@ -328,9 +328,7 @@ private theorem uniformMaskGame_eq_uniform {State : Type}
       PMF.pure (guess == bit)) = PMF.uniformOfFintype Bool := by
   rw [PMF.bind_comm (PMF.uniformOfFintype (Codeword P))
     (ProbComp.eval (adversary.choose pk))]
-  conv_rhs =>
-    rw [← PMF.bind_const (ProbComp.eval (adversary.choose pk)) (PMF.uniformOfFintype Bool)]
-  refine congrArg (ProbComp.eval (adversary.choose pk)).bind (funext fun choice => ?_)
+  drop_uniform with choice
   rw [PMF.bind_comm (PMF.uniformOfFintype (Codeword P)) (PMF.uniformOfFintype Bool)]
   have hmask (bit : Bool) :
       (PMF.uniformOfFintype (Codeword P)).bind (fun mask =>

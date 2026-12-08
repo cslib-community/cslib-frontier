@@ -749,13 +749,8 @@ private theorem uniformPerm_map_symm_apply_eq_uniform {State : Type}
       PMF.uniformOfFintype State := by
   let symmEquiv : Equiv.Perm State ≃ Equiv.Perm State :=
     ⟨Equiv.symm, Equiv.symm, Equiv.symm_symm, Equiv.symm_symm⟩
-  calc (PMF.uniformOfFintype (Equiv.Perm State)).map (fun π => π.symm y₀)
-      = ((PMF.uniformOfFintype (Equiv.Perm State)).map symmEquiv).map (fun π => π y₀) := by
-          rw [PMF.map_comp]
-          rfl
-    _ = (PMF.uniformOfFintype (Equiv.Perm State)).map (fun π => π y₀) := by
-          rw [PMF.uniformOfFintype_map_equiv symmEquiv]
-    _ = PMF.uniformOfFintype State := uniformPerm_map_apply_eq_uniform y₀
+  rw [← uniformPerm_map_apply_eq_uniform y₀]
+  relabel_uniform symmEquiv
 
 /-- For arbitrary `Valid : Finset State` and fixed target `cStar`, `targetPreimageInverseAttack`
 wins `permComTargetPreimageGame` with exact probability `Valid.card / |State|` in `(0, 1)`
