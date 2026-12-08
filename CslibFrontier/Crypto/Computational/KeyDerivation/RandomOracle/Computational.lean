@@ -95,9 +95,6 @@ computational unpredictability assumption `SecretGuessHard`.
 
 ## Main results
 
-* `Cslib.Crypto.KeyDerivation.WordRODistinguisher.exists_queryBound`: polynomial-time query
-  bound for any uniform strict oracle-PPT `WordRODistinguisher` under polynomially bounded input
-  caps.
 * `Cslib.Crypto.KeyDerivation.length_le_of_mem_support_lazyROToListGuess`: every supported list
   output by `lazyROToListGuess` has length bounded by the distinguisher's query budget.
 * `Cslib.Crypto.KeyDerivation.roAdvantage_toRODistinguisher_le_listGuessAdvantage`,
@@ -202,31 +199,6 @@ with the word oracle. -/
 @[expose] def WordRODistinguisher.IsPPT {X : ℕ → Type} (encX : ∀ n, X n ↪ List Bool)
     (D : WordRODistinguisher X) : Prop :=
   IsOraclePPTOn (encWordROInput encX) encBool fun y => D y.secParam y.sideInfo y.key
-
-/-- Any uniform strict oracle-PPT `WordRODistinguisher` admits a unary polynomial-time query-count
-schedule `Q : ℕ → ℕ` upper-bounding `(D n x z).IsQueryBounded (Q n)` whenever `(encX n x).length ≤
-maxX n` and `z.length ≤ maxT n` for polynomially bounded caps `maxX` and `maxT`. -/
-theorem WordRODistinguisher.exists_queryBound {X : ℕ → Type}
-    {encX : ∀ n, X n ↪ List Bool} {maxX maxT : ℕ → ℕ}
-    (hmaxX : PolynomiallyBounded maxX) (hmaxT : PolynomiallyBounded maxT)
-    {D : WordRODistinguisher X} (hD : D.IsPPT encX) :
-    ∃ Q : ℕ → ℕ, ComputableInPolyTime Q encUnary encUnary ∧
-      ∀ n (x : X n) (z : List Bool), (encX n x).length ≤ maxX n → z.length ≤ maxT n →
-        (D n x z).IsQueryBounded (Q n) := by
-  obtain ⟨cX, dX, hmaxX⟩ := polynomiallyBounded_iff_le.1 hmaxX
-  obtain ⟨cT, dT, hmaxT⟩ := polynomiallyBounded_iff_le.1 hmaxT
-  obtain ⟨cD, dD, hbounds⟩ := hD.query_bounds
-  let Q : ℕ → ℕ := fun n =>
-    cD * (2 * n + 2 * (cX * (n + 1) ^ dX) + cT * (n + 1) ^ dT + 3) ^ dD
-  refine ⟨Q, by dsimp only [Q]; fun_prop, fun n x z hx hz => ?_⟩
-  refine (hbounds ⟨n, x, z⟩).1.mono ?_
-  have hx' := hx.trans (hmaxX n)
-  have hz' := hz.trans (hmaxT n)
-  have hlen : (encWordROInput encX ⟨n, x, z⟩).length ≤
-      2 * n + 2 * (cX * (n + 1) ^ dX) + cT * (n + 1) ^ dT + 2 := by
-    simp only [encWordROInput_apply]
-    enc_len
-  exact Nat.mul_le_mul_left cD (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) dD)
 
 /-- Adapt a word-oracle distinguisher to the typed random-oracle KDF game on `S n` and `T n`: pass
 `encT n t` as the candidate key, answer canonical queries (`decS n q = some s`) by querying `s` and
@@ -660,15 +632,19 @@ theorem SecretGuessHard.negligible_roAdvantage {X S T : ℕ → Type}
   obtain ⟨εT, hεT, hcloseT⟩ := hcloseT
   obtain ⟨ci, di, hinfo⟩ := hinfo
   obtain ⟨cT, dT, hlenT⟩ := hsampleT.length_le
-  obtain ⟨Q, hQ, hboundQ⟩ := WordRODistinguisher.exists_queryBound
-    (maxX := fun n => ci * (n + 1) ^ di) (maxT := fun n => cT * (n + 1) ^ dT)
-    (by fun_prop) (by fun_prop) hD
+  let maxLen : ℕ → ℕ := fun n => 2 * n + 2 * (ci * (n + 1) ^ di) + cT * (n + 1) ^ dT + 2
+  obtain ⟨Q, hQ, _, hboundQ⟩ := hD.exists_computable_queryBound (fun y => y.secParam)
+    (maxLen := maxLen) (by dsimp only [maxLen]; fun_prop)
   have hDt : ∀ n, ∀ s ∈ (sample n).support, ∀ t ∈ (ProbComp.eval (sampleT n)).support,
       (D n (info n s) (encT n t)).IsQueryBounded (Q n) := fun n s hs t ht => by
-    refine hboundQ n (info n s) (encT n t) (hinfo n s hs) ?_
-    simpa only [encBits_apply, encUnary_apply, List.length_replicate] using
-      hlenT n (encT n t) ((ProbComp.eval_map (encT n) (sampleT n)).symm ▸
-        (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩)
+    refine (hboundQ ⟨n, info n s, encT n t⟩ ?_).1
+    have hx := hinfo n s hs
+    have hz : (encT n t).length ≤ cT * (n + 1) ^ dT := by
+      simpa only [encBits_apply, encUnary_apply, List.length_replicate] using
+        hlenT n (encT n t) ((ProbComp.eval_map (encT n) (sampleT n)).symm ▸
+          (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩)
+    simp only [encWordROInput_apply, maxLen]
+    enc_len
   have hguess_red := hguess _
     (isPPT_lazyROToGuess (width := fun n => n) .id' hQ hdefault hdecS hisSome hsampleT hD)
   negligible using fun n =>

@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational
-import CslibFrontier.Computability.Interactive.Security.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
@@ -16,7 +15,6 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 
@@ -390,5 +388,41 @@ theorem negligible_roAdvantage_leakedResidueProbeDistinguisher :
         (toRODistinguisher (fun n => decZModVal (3 ^ (2 * (n + 1))))
           (fun _ => encZModVal 3) leakedResidueProbeDistinguisher n) :=
   negligible_roAdvantage_zmodPow_zmod3 isPPT_leakedResidueProbeDistinguisher
+
+private theorem not_isQueryBounded_zero_leakedResidueProbeDistinguisher
+    (n : ℕ) (x : ZMod (3 ^ (n + 1))) (z : List Bool) :
+    ¬ (leakedResidueProbeDistinguisher n x z).IsQueryBounded 0 := by
+  intro h0
+  let o : Unit × List Bool → StateT Unit PMF (List Bool) := fun _ () => PMF.pure ([], ())
+  have hmem : (([] == z.take 2 : Bool), (), [⟨((), encZModVal (3 ^ (n + 1)) x), []⟩]) ∈
+      (ProbOracleComp.runWith (OracleComp.withTranscript o)
+        (leakedResidueProbeDistinguisher n x z) ((), [])).support := by
+    simp [leakedResidueProbeDistinguisher, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, OracleComp.withTranscript, o]
+  have hle := ProbOracleComp.transcript_cost_le h0 o hmem
+  simp at hle
+
+open Classical in
+private theorem exists_queryBound_leakedResidueProbe_of_propCap (P : ℕ → Prop) :
+    ∃ Q : ℕ → ℕ, ComputableInPolyTime Q encUnary encUnary ∧
+      ∀ n (x : ZMod (3 ^ (n + 1))) (z : List Bool), z.length ≤ (if P n then n else 0) →
+        ¬ (leakedResidueProbeDistinguisher n x z).IsQueryBounded 0 ∧
+        (leakedResidueProbeDistinguisher n x z).IsQueryBounded (Q n) := by
+  let maxLen : ℕ → ℕ := fun n => 2 * n + 2 * (2 * (n + 1)) + n + 2
+  obtain ⟨Q, hQcomp, _, hQbound⟩ :=
+    isPPT_leakedResidueProbeDistinguisher.exists_computable_queryBound (fun y => y.secParam)
+      (maxLen := maxLen) (by dsimp only [maxLen]; fun_prop)
+  refine ⟨Q, hQcomp, fun n x z hz => ⟨not_isQueryBounded_zero_leakedResidueProbeDistinguisher n x z,
+    (hQbound ⟨n, x, z⟩ ?_).1⟩⟩
+  have hx : (encZModVal (3 ^ (n + 1)) x).length ≤ 2 * (n + 1) := by
+    simp only [encZModVal, Function.Embedding.coeFn_mk, encNat_apply]
+    rw [show x.val.bits.length = x.val.size from by simp [Nat.size_eq_bits_len], Nat.size_le]
+    calc x.val < 3 ^ (n + 1) := ZMod.val_lt _
+      _ ≤ 4 ^ (n + 1) := Nat.pow_le_pow_left (by decide) _
+      _ = 2 ^ (2 * (n + 1)) := by rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul]
+  have hz' : z.length ≤ n := hz.trans (by by_cases h : P n <;> simp [h])
+  simp only [encWordROInput_apply, length_encProd, encUnary_apply, encBits_apply,
+    List.length_replicate, maxLen]
+  omega
 
 end CslibFrontierTests.Crypto.RandomOracleKDFEncoded
