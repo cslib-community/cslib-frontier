@@ -34,6 +34,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.Flatten
 
 /-!
@@ -596,8 +597,7 @@ private theorem cbcQueryRun_fixCoins_mem_support {α : Type} {n ℓ : ℕ}
     have hmem : p ∈ ((ProbComp.unifOracle k).bind fun c =>
         (ProbOracleComp.coinLaw (cont c)).map fun ω => ⟨c, ω⟩).support := by
       rwa [← ProbOracleComp.coinLaw_liftBind_inl]
-    obtain ⟨c', hc', hmap⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
-    obtain ⟨ω₀, hω₀, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmap
+    supp_cases hmem with ⟨c', hc', ω₀, hω₀, heq⟩
     rcases Sigma.mk.inj_iff.mp heq.symm with ⟨rfl, heq'⟩
     cases eq_of_heq heq'.symm
     exact (PMF.mem_support_bind_iff _ _ _).mpr
@@ -749,8 +749,7 @@ private theorem isOraclePPTOn_cbcMacQueries :
     (by realize_ppt) (by realize_ppt) (by realize_ppt [cbcMacStep]) (growth := fun a => a.1)
     (ComputableInPolyTime.fst encUnary encBits).polyBounded
     (fun a (blocks, state) next hnext => by
-      obtain ⟨tag, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-      obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
+      supp_cases hnext [cbcMacStep] with ⟨tag, ⟨raw, -, rfl⟩, rfl⟩
       have htailLen : (encList encBits blocks.tail).length ≤ (encList encBits blocks).length :=
         ((List.tail_sublist blocks).flatMap (delimit ∘ encBits)).length_le
       have htake := List.length_take_le a.1 raw
@@ -761,14 +760,12 @@ private theorem isOraclePPTOn_cbcMacQueries :
 private theorem length_le_of_mem_support_cbcMacQueries (n : ℕ) (msg reply : List Bool)
     (hreply : reply ∈ OracleComp.support (cbcMacQueries n msg)) :
     reply.length ≤ n := by
-  dsimp only [cbcMacQueries] at hreply
-  obtain ⟨⟨_, tag⟩, hstate, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
+  supp_cases hreply [cbcMacQueries] with ⟨⟨_, tag⟩, hstate, rfl⟩
   exact OracleComp.iterate_invariant
     (invariant := fun _ (_, s) => s.length ≤ n)
     (by simp)
     (fun _ _ _ _ next hnext => by
-      obtain ⟨c, hc, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-      obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hc
+      supp_cases hnext [cbcMacStep] with ⟨c, ⟨raw, -, rfl⟩, rfl⟩
       exact List.length_take_le n raw)
     _ hstate
 
@@ -889,7 +886,7 @@ private theorem isOraclePPT_interpret_wordGuard
   rw [hdef] at hreply
   split_ifs at hreply
   · exact hlen caller.1 request.2 reply hreply
-  · rw [OracleComp.eq_of_mem_supportWith_pure hreply]
+  · supp_cases hreply
     exact Nat.zero_le _
 
 /-- `cbcMacToPrfDistinguisher ℓ adversary` is uniform strict oracle PPT whenever `ℓ` is unary

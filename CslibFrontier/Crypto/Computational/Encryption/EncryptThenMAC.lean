@@ -256,11 +256,9 @@ noncomputable def encryptThenMAC (E : SymmetricCipher) (M : MACScheme)
     realize_ppt
   decrypt_encrypt := by
     intro n k hk msg hmsg ct hct
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hk hct
-    obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
-    rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits] at hct
-    obtain ⟨c, hc, tag, htag, rfl⟩ := hct
+    supp_cases hk with ⟨ke, hke, km, hkm, rfl⟩
+    supp_cases hct [undelimit_encProd_encBits, dropDelimited_encProd_encBits] with
+      ⟨c, hc, tag, htag, rfl⟩
     have hcLen : c.length = M.msgLen n := hctLen n ke hke msg hmsg c hc
     have hver : M.verify km c tag = true := M.verify_sign n km hkm c hcLen tag htag
     have hdec : E.decrypt n ke c = some msg := E.decrypt_encrypt n ke hke msg hmsg c hc
@@ -1322,9 +1320,7 @@ noncomputable def prfCipher (family : List Bool → List Bool → List Bool)
     intro n k hk msg hmsg ct hct
     rw [BitString.eval_sampleList] at hk
     have hkLen : k.length = n := BitString.length_of_mem_support_uniformList hk
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
-    obtain ⟨r, hr, rfl⟩ := hct
+    supp_cases hct [BitString.eval_sampleList] with ⟨r, hr, rfl⟩
     have hrLen : r.length = n := BitString.length_of_mem_support_uniformList hr
     have hpadLen : (family k r).length = n := by
       rw [hlen k r (by rw [hrLen, hkLen]), hkLen]
@@ -1351,9 +1347,7 @@ theorem prfCipher_ciphertext_length (family : List Bool → List Bool → List B
   dsimp only [prfCipher] at hk hct
   rw [BitString.eval_sampleList] at hk
   have hkLen : k.length = n := BitString.length_of_mem_support_uniformList hk
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
-  obtain ⟨r, hr, rfl⟩ := hct
+  supp_cases hct [BitString.eval_sampleList] with ⟨r, hr, rfl⟩
   have hrLen : r.length = n := BitString.length_of_mem_support_uniformList hr
   have hpadLen : (family k r).length = n := by
     rw [hlen k r (by rw [hrLen, hkLen]), hkLen]
@@ -1609,10 +1603,8 @@ private theorem identicalUntilBad_prfCipherStep (n : ℕ) (bit : Bool) :
     | some _ =>
       refine ((PMF.apply_eq_zero_iff _ _).mpr fun hx => ?_).trans
         ((PMF.apply_eq_zero_iff _ _).mpr fun hx => ?_).symm <;>
-      · obtain ⟨_, -, hres⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-        have hbad : st'.bad = true := by
-          have := congrArg (fun x => x.2.bad) hres
-          exact this.symm
+      · supp_cases hx with ⟨_, -, _, hbad⟩
+        have hbad : st'.bad = true := (congrArg (fun x => x.bad) hbad).symm
         exact Bool.false_ne_true (hst'.symm.trans hbad)
     | none =>
       rw [PRFCipherBadState.cacheLens.zoom_memoize_of_none _ r st hlookup]
@@ -1635,7 +1627,7 @@ private theorem step_bad_prfCipherForgetfulStep_le (n : ℕ) (bit : Bool)
       fun r _ hr => nonpos_iff_eq_zero.mpr <|
         (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <|
           Set.disjoint_left.mpr fun x hx hbad => by
-            obtain ⟨_, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+            supp_cases hx
             exact Bool.false_ne_true (hr.symm.trans hbad)).trans ?_
     have hcompl : {r : List Bool | (st.cache.lookup r).isSome = false}ᶜ =
         {r : List Bool | (st.cache.lookup r).isSome = true} := by
@@ -1664,13 +1656,10 @@ private theorem advantage_prfIdealGame_prfCipherOTPOracle_le (adversary : Oracle
     (fun q st _ x hx _ => by
       unfold prfCipherForgetfulStep at hx
       by_cases hlen : ((undelimit q.2).length == n && (dropDelimited q.2).length == n) = true
-      · simp only [hlen, ↓reduceIte, Probability.PMF.monad_bind_eq_bind,
-          PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hx
-        obtain ⟨r, -, pad, -, rfl⟩ := hx
+      · supp_cases hx [hlen]
         simp only [List.length_cons, Nat.cast_add, Nat.cast_one, add_mul, one_mul]
         exact le_rfl
-      · simp only [hlen, Bool.false_eq_true, ↓reduceIte, PMF.mem_support_pure_iff] at hx
-        subst hx
+      · supp_cases hx [hlen, Bool.false_eq_true]
         exact le_add_of_nonneg_right zero_le)
     hq hq (s := ⟨[], false⟩) rfl
   have hadv := Game.closeTo_iff_coe_advantage_le.mp (hclose.mono hbad)

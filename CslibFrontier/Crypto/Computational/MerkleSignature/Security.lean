@@ -25,6 +25,7 @@ import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Security of Merkle signatures
@@ -486,9 +487,7 @@ theorem succProbability_indexedEufCmaGame_le
   set X := realExp S H depth hH hlen hcap adversary n with hX
   have hsupp : ∀ t ∈ X.support, t.1.length = n ∧ t.2.1.length = 2 ^ depth n := by
     intro t ht
-    simp only [X, realExp, PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff,
-      PMF.mem_support_map_iff] at ht
-    obtain ⟨k, hk, keys, hkeys, r, _, rfl⟩ := ht
+    supp_cases ht [X, realExp] with ⟨k, hk, keys, hkeys, r, _, rfl⟩
     exact ⟨BitString.length_of_mem_support_uniformList hk,
       ((ProbComp.mem_support_replicate_iff _ _ _).mp hkeys).1⟩
   have hsplit : ProbComp.eval ((scheme S H depth hH hlen hcap).indexedEufCmaGame adversary n) true ≤
@@ -707,13 +706,9 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
   unfold plantedHandler at hres
   dsimp only at hres
   split_ifs at hres with hguard hi
-  · obtain ⟨ots, hots, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hots
+  · supp_cases hres with ⟨ots, ⟨raw, -, rfl⟩, rfl⟩
     exact hpair i _ ((List.length_take_le (bound n) raw).trans (Nat.le_add_right _ _))
-  · obtain ⟨sig, hsig, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    simp only [ProbOracleComp.support_sample, signWith, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsig
-    obtain ⟨ots, hots, rfl⟩ := hsig
+  · supp_cases hres [ProbOracleComp.support_sample, signWith] with ⟨sig, ⟨ots, hots, rfl⟩, rfl⟩
     have hotsLen := hsignLen (_, _) ots hots
     simp only [encBits_apply, encProd_apply, List.length_append, length_delimit, hlen] at hotsLen
     set u := (IndexedSignatureScheme.requestDecoder.decode w).1
@@ -721,7 +716,7 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
     have hpow : cs * (2 * (keys.getD u ([], [])).2.length + 1 + k.length + 1) ^ ds ≤
         cs * (3 * L + 2) ^ ds := Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds)
     exact hpair u ots ((hotsLen.trans hpow).trans (Nat.le_add_left _ _))
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+  · supp_cases hres
     exact ⟨by simp, Nat.le_add_right _ _⟩
 
 include hH hlen hcap in
