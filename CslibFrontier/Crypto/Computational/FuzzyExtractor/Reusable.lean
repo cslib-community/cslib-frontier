@@ -12,7 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PMFSwap
 
@@ -460,10 +460,8 @@ private theorem eval_commonMatrix_query_eq
       return (A.mulVec s + w) + A.mulVec s' + clampShift t δ) := by
   simp only [weakReuseOracle, commonMatrixFuzzyExtractor, ProbComp.eval_bind, ProbComp.eval_pure,
     ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
-  rw [← Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addLeft s)]
-  congr 1 with s' : 1
+  relabel_uniform ← (fun s' => s + s') with s'
   congr 1
-  change A.mulVec (s + s') + (w + clampShift t δ) = A.mulVec s + w + A.mulVec s' + clampShift t δ
   rw [Matrix.mulVec_add]
   abel
 

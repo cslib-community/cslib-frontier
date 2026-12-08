@@ -13,7 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LeftKernel
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.CharP.Two
 
@@ -504,10 +504,7 @@ theorem crtPrefixTest_wrong_guess_prob {IV : Type} [Fintype IV] [DecidableEq IV]
             fun i => h5 ⟨iv, sub i, tbl.activeLabel (sub i)⟩
           ProbComp.eval
             ((crtPrefixTest sub Hsub tbl hActive wStar).run (fun q => pure (h5 q))) := by
-    rw [← uniformOfFintype_map_equiv eSplit.symm, PMF.bind_map,
-      ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-    simp_rw [PMF.bind_map, Function.comp_def]
-    exact PMF.bind_comm _ _ _
+    relabel_uniform ((Equiv.prodComm _ _).trans eSplit.symm)
   rw [hbindSplit, PMF.bind_apply]
   have hconst : ∀ hOut : ∀ q : {q // q ∉ I}, Fin nMask → ZMod 2,
       ((uniformOfFintype (∀ q : I, Fin nMask → ZMod 2)).bind fun hIn =>

@@ -35,7 +35,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -931,15 +931,13 @@ private theorem eval_uniform_leafOutput (sdLen comLen : ℕ) :
       (BitString.sampleList sdLen).eval.bind fun sd =>
         (BitString.sampleList comLen).eval.map fun com =>
           ⟨BitString.ofList sdLen sd, BitString.ofList comLen com⟩ := by
-  rw [ProbComp.eval_uniform,
-    ← Probability.PMF.uniformOfFintype_map_equiv (leafOutputEquiv sdLen comLen)]
-  rw [← Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
-  simp only [← ProbComp.eval_uniform]
-  rw [← eval_map_ofList_sampleList sdLen, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun sd _ => ?_
-  dsimp only [Function.comp_def]
-  rw [PMF.map_comp, ← eval_map_ofList_sampleList comLen, PMF.map_comp]
-  rfl
+  trans ((PMF.uniformOfFintype (BitString sdLen)).bind fun sd =>
+      (PMF.uniformOfFintype (BitString comLen)).map fun com =>
+        (⟨sd, com⟩ : Protocols.VOLE.LeafOutput sdLen comLen))
+  · rw [ProbComp.eval_uniform]
+    relabel_uniform (leafOutputEquiv sdLen comLen)
+  · simp only [← ProbComp.eval_uniform, ← eval_map_ofList_sampleList, PMF.bind_map, PMF.map_comp]
+    rfl
 
 end
 

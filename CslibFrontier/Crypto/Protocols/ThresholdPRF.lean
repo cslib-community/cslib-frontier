@@ -13,9 +13,9 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Naor–Pinkas–Reingold Distributed Threshold DDH-PRF Core
@@ -489,20 +489,8 @@ private theorem eval_ddhRandom_inner_eq_ideal (params : Shamir.Params (ZMod q) P
   rw [finiteMultiDDHRerandomizeLaw_random q g X hc, finiteMultiDDHRandomTupleLaw, PMF.bind_map]
   dsimp only [Function.comp_def]
   let eG := Equiv.ofBijective _ hbij
-  have hbijProd :
-      Function.Bijective
-        (fun B : X → ZMod q × ZMod q => fun x => (eG (B x).1, eG (B x).2)) :=
-    (Equiv.piCongrRight fun _ => Equiv.prodCongr eG eG).bijective
-  have heq :
-      (PMF.uniformOfFintype (X → ZMod q × ZMod q)).bind (fun B =>
-          simThresholdGame params L g A (a • g) σ (fun x => (B x).1 • g) (fun x => (B x).2 • g)) =
-        (PMF.uniformOfFintype (X → G × G)).bind fun HF =>
-          simThresholdGame params L g A (a • g) σ (fun x => (HF x).1) (fun x => (HF x).2) :=
-    PMF.uniformOfFintype_bind_bijective hbijProd fun _ => rfl
-  rw [heq, ← PMF.uniformOfFintype_map_equiv (Equiv.arrowProdEquivProdArrow X (fun _ => G)
-    (fun _ => G)).symm, PMF.bind_map, ← PMF.uniformOfFintype_prod, PMF.bind_bind]
-  simp only [PMF.bind_map]
-  rfl
+  relabel_uniform ((Equiv.piCongrRight fun _ : X => Equiv.prodCongr eG eG).trans
+    (Equiv.arrowProdEquivProdArrow X (fun _ => G) (fun _ => G)))
 
 /-- **Concrete fixed-group ROM threshold DDH-PRF reduction lemma** (without an asymptotic PPT
 efficiency witness for `thresholdToDDH`, tracked under `#5293`): for any finite `ZMod q`-module

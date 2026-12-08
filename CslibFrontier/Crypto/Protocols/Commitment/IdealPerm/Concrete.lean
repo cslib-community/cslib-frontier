@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import Cslib.Foundations.Control.Monad.IsMonadHom.List
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -805,17 +805,8 @@ theorem succProbability_targetPreimage_pure
       unfold permComTargetPreimageGame
       simp [Probability.PMF.monad_bind_eq_bind, hx₀, PMF.map, Function.comp_def]
     rw [h0, uniformPerm_map_apply_eq_uniform]
-    calc (PMF.uniformOfFintype State).map (fun y => decide ((stateEquiv y).1 = cStar))
-        = ((PMF.uniformOfFintype State).map stateEquiv).map
-            (fun dt : Digest × Tail => decide (dt.1 = cStar)) := by
-            rw [PMF.map_comp]
-            rfl
-      _ = ((PMF.uniformOfFintype (Digest × Tail)).map Prod.fst).map
-            (fun d : Digest => decide (d = cStar)) := by
-            rw [PMF.uniformOfFintype_map_equiv stateEquiv, PMF.map_comp]
-            rfl
-      _ = (PMF.uniformOfFintype Digest).map (fun d : Digest => decide (d = cStar)) := by
-            rw [PMF.uniformOfFintype_prod_map_fst]
+    rw [← PMF.uniformOfFintype_prod_map_fst (α := Digest) (β := Tail), PMF.map_comp]
+    relabel_uniform stateEquiv
   rw [heq, Game.succProbability, PMF.map_apply, tsum_fintype]
   simp only [eq_comm (a := true), decide_eq_true_eq, Finset.sum_ite_eq', Finset.mem_univ,
     ↓reduceIte, PMF.uniformOfFintype_apply]

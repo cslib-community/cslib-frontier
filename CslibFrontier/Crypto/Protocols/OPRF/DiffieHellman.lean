@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Algebra.Module.ZMod
 import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -195,9 +195,7 @@ theorem uniformOfFintype_bind_maskedUnblind_add {g : G}
         f (τ • g) (k • h + ρ • d (τ • g)) := by
   simp only [maskedUnblind_smul_maskedBlind_add, fun ρ =>
     uniformOfFintype_bind_maskedBlind hg ρ h fun v => f v (k • h + ρ⁻¹ • d v)]
-  rw [PMF.bind_comm]
-  exact congrArg _ (funext fun τ => PMF.uniformOfFintype_bind_equiv (Equiv.inv (ZMod q)ˣ)
-    fun ρ => f (τ • g) (k • h + ρ • d (τ • g)))
+  relabel_uniform ((Equiv.prodComm _ _).trans (Equiv.prodCongr (.refl _) (Equiv.inv (ZMod q)ˣ)))
 
 /-- Joint law of the receiver's message and unblinded group element against a deviating `OPRF2`
 sender in a prime-order group ([BonehShoup2023], Section 11.6.3, p. 456): when `q` is prime, `g`
