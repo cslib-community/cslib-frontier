@@ -1675,22 +1675,22 @@ def matchMethodCall (certArgs : Array Expr) (body : Expr) : MetaM (Option Expr) 
       tryWithArg (← vecOf mvars) true
   return none
 
-/-- Collect local hypotheses whose types match `ctx.comb.cert` in `ctx.basis`. -/
-private def localCerts (ctx : Ctx) : MetaM (Array (Expr × Array Expr)) := do
+/-- Collect local hypotheses whose types match a realization judgment in the given basis. -/
+def localCerts (cert : Name) (arity : Nat) (basis : Expr) : MetaM (Array (Expr × Array Expr)) := do
   let mut out := #[]
   for decl in ← getLCtx do
     if decl.isImplementationDetail then continue
     let ty ← whnfR (← instantiateMVars decl.type)
-    unless ty.isAppOfArity ctx.comb.cert 10 do continue
+    unless ty.isAppOfArity cert arity do continue
     let args := ty.getAppArgs
-    if ← withNewMCtxDepth (withReducible (isDefEq args[4]! ctx.basis)) then
+    if ← withNewMCtxDepth (withReducible (isDefEq args[4]! basis)) then
       out := out.push (decl.toExpr, args)
   return out
 
 /-- Check whether `cand` matches any local method certificate in the active judgment and basis,
 without modifying metavariable state. -/
 private def matchesLocalCert (ctx : Ctx) (cand : Expr) : MetaM Bool := do
-  (← localCerts ctx).anyM fun (_, args) =>
+  (← localCerts ctx.comb.cert 10 ctx.basis).anyM fun (_, args) =>
     withNewMCtxDepth do return (← matchMethodCall args cand).isSome
 
 /-- Wire a matched method's encoded argument to live words, retaining its domain. -/
@@ -1807,7 +1807,7 @@ private def tryRealizeCall (ctx : Ctx) (env : Env) (d : Expr) (atoms : Array Exp
     (body : Expr) (output? : Option Expr)
     (stage : Env → Expr → Array Expr → Expr → Expr → TermElabM Out) :
     TermElabM (Option Out) := do
-  for (certExpr, args) in ← localCerts ctx do
+  for (certExpr, args) in ← localCerts ctx.comb.cert 10 ctx.basis do
     if let some out ← tryBacktrack? (do
       let some arg ← matchMethodCall args body | return none
       discard <| checkOutput ctx.comb certExpr output?
@@ -2688,6 +2688,20 @@ def projNf (e : Expr) : MetaM Expr := do
     return .continue)
   etaContractStructures (← reduceProjections (← Core.betaReduce e))
 
+/-- Share goals with identical types in the same local context. -/
+def dedupDomainGoals (gs : List MVarId) : MetaM (Array MVarId) := do
+  let mut kept : Array MVarId := #[]
+  for g in gs do
+    let t ← instantiateMVars (← g.getType)
+    let lctx := (← g.getDecl).lctx
+    let dup? ← kept.findM? fun g' => do
+      return (← g'.getDecl).lctx.getFVarIds == lctx.getFVarIds &&
+        (← instantiateMVars (← g'.getType)) == t
+    match dup? with
+    | some g' => g.assign (mkMVar g')
+    | none => kept := kept.push g
+  return kept
+
 /-- Present an entry obligation in the same source context as its domain and work budget. -/
 private def entryGoal (g : MVarId) (historyName? : Option Name) : MetaM MVarId := do
   let (xs, g) ← g.introN 7 [`w, `d, `s, `hwords, `hmem, historyName?.getD `hv, `h]
@@ -2809,17 +2823,7 @@ def elabRealize (comb : Combinators) (historyName? : Option Name := none) :
     if numerals then if ← liftMetaM (closeNumeral g) then return false
     if fromDomain then if ← liftMetaM (closeFromDomain g) then return false
     return true
-  -- A condition repeated in the same local context is proved once.
-  let mut kept : Array MVarId := #[]
-  for g in gs do
-    let t ← instantiateMVars (← g.getType)
-    let lctx := (← g.getDecl).lctx
-    let dup? ← kept.findM? fun g' => do
-      return (← g'.getDecl).lctx.getFVarIds == lctx.getFVarIds &&
-        (← instantiateMVars (← g'.getType)) == t
-    match dup? with
-    | some g' => g.assign (mkMVar g')
-    | none => kept := kept.push g
+  let kept ← dedupDomainGoals gs
   setGoals (kept.toList ++ workGoals)
 
 end Cslib.Tactic.Realize
@@ -2878,7 +2882,7 @@ elab_rules : tactic
             if ex.isInterrupt then throw ex
             saved.restore
             return false
-        -- by name: `RandomValid` is imported by the randomized entry, not here
+        -- by name: `RandomLoop` is imported by the randomized entry, not here
         let reached := mkIdent `Cslib.WordRAM.Realization.forall_reached_of_inv
         if ← attempt (evalTactic (← `(tactic| refine $reached $inv _ ?_ ?_ ?_))) then
           done := true

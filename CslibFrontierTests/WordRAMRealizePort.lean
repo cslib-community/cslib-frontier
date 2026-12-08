@@ -8,13 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Tactic.RealizeRand
-import CslibFrontier.Tactic.ProductAtoms
 
-/-! `realize` on the shapes reported in the last rounds of the #NFA sampler port: calls whose
-staged arguments the kernel compared by unfolding the callee (R15), computed words given by
-definitions or long `abbrev` chains (R16), equal-printing atoms in time goals (R13), and wide
-products (R17), random loop domains from invariants
-(`realize … using I`), and `boundedWhile` environments computed before the loop. -/
+/-! Randomized realization of staged arguments, computed words and loop domains. -/
 
 set_option linter.privateModule false
 
@@ -70,23 +65,7 @@ def arena : ℕ × ℕ × ℕ → Memory.Prog ℕ
     let x ← deep5 (scratch, live)
     deep5 (x, keys)
 
-/-- A call with a tuple literal of computed words. -/
-def caller : ℕ × ℕ → Memory.Prog ℕ
-  | (m, t) => do
-    let lw ← pure (m + t, m)
-    arena (m, lw.1, 8 * t + 1)
-
-/-- The computed words are staged before the call, and the staged call is restated as the call
-by `pure_bind`: the kernel compares the two calls argument by argument instead of unfolding
-`arena` (before, the kernel check of this declaration took half a minute). -/
-example (h : Realizes .exact arena WordEncoding.encode WordEncoding.encode (fun _ _ _ => True)
-      (fun _ _ => 0)) :
-    Realizes .exact caller WordEncoding.encode WordEncoding.encode
-      (fun w d _ => Fits w (d.1 + d.2) ∧ Fits w (8 * d.2 + 1)) (fun _ _ => 0) := by
-  realize [h]
-  all_goals first | exact h.1 | exact h.2
-
-/-- The same call in a client with coins. -/
+/-- A call on computed words in a client with coins. -/
 example (h : RealizesRand .exact (fun x => OracleComp.liftRight (arena x)) WordEncoding.encode
       WordEncoding.encode (fun _ _ _ => True) (fun _ _ => 0) (fun _ _ => 0)) :
     RealizesRand .exact (fun d : ℕ × ℕ => do
@@ -127,35 +106,6 @@ abbrev a10 (m r n R c : ℕ) : ℕ := a9 m r n R c + m * (2 * c)
 /-- The next address. -/
 abbrev a11 (m r n R c : ℕ) : ℕ := a10 m r n R c + 2 * c + 1
 
-/-- Parameters with derived addresses as definitions. -/
-structure Params where
-  /-- The state count. -/
-  m : ℕ
-  /-- The repetitions. -/
-  r : ℕ
-
-/-- The first address after the keys. -/
-def Params.keys (a : Params) : ℕ := 7 + 2 * (a.m * a.m)
-
-/-- The first address after the live table. -/
-def Params.live (a : Params) : ℕ := a.keys + a.r
-
-/-- A definition, and a definition on a structure literal, as call arguments: the definitions
-are unfolded to word arithmetic. -/
-example (c : ℕ × ℕ → Memory.Prog ℕ)
-    (hc : Realizes .exact c WordEncoding.encode WordEncoding.encode (fun _ _ _ => True)
-      (fun _ _ => 0)) :
-    Realizes .exact (fun d : ℕ × ℕ => do
-        let x ← c (keysOf d.1, d.2)
-        c ((Params.mk d.1 d.2).live, x))
-      WordEncoding.encode WordEncoding.encode
-      (fun w d _ => Fits w (7 + 2 * (d.1 * d.1) + d.2)) (fun _ _ => 0) := by
-  realize [hc]
-  all_goals
-    first
-      | exact h
-      | exact h.of_le (by omega)
-
 /-- Wide glue from `abbrev` chains: the envelope of the intermediates is a balanced `max`, whose
 proofs stay within the recursion limit (with a chain of `max`, this hit the maximum recursion
 depth). -/
@@ -188,17 +138,6 @@ example (c : ℕ × ℕ → Memory.Prog ℕ)
   have := hcost d.2.1 d.2.2 s
   omega
 
-/-! ## Wide products (R17) -/
-
-/-- `omega` reaches the maximum recursion depth on such products of products; with the maximal
-products generalized first (`omega_products`) it sees the same atoms and succeeds. -/
-example (n m p c B : ℕ)
-    (hb : 32 * (128 * (n + 1) * ((p + 1) * (p + 1))) * (8 * c + 1) * (1 + n * m) ≤ B)
-    (hm : 32 * (128 * (n + 1) * ((p + 1) * (p + 1))) * (8 * c + 1) ≤
-      32 * (128 * (n + 1) * ((p + 1) * (p + 1))) * (8 * c + 1) * (1 + n * m)) :
-    32 * (128 * (n + 1) * ((p + 1) * (p + 1))) * (8 * c + 1) ≤ B := by
-  omega_products
-
 /-! ## Loop domains from invariants (`realize … using I`) -/
 
 /-- A sum of `fuel` coins in `[0, n]`. -/
@@ -213,7 +152,7 @@ example : RealizesRand .exact (fun d : ℕ × ℕ => coinTotal d.1 d.2) WordEnco
     (fun d _ => d.2) := by
   realize using fun j b _ => b ≤ j * d.1
   · simp
-  · intro j a t ha b t' hm
+  · intro j _ a t ha b t' hm
     obtain ⟨c, hc, hm⟩ := mem_support_run_coinWord_bind.mp hm
     obtain ⟨rfl, -⟩ := mem_support_run_pure.mp hm
     dsimp only at hc
@@ -224,26 +163,5 @@ example : RealizesRand .exact (fun d : ℕ × ℕ => coinTotal d.1 d.2) WordEnco
     have := Nat.mul_le_mul_left d.1 (Nat.succ_le_of_lt hj)
     rw [Nat.mul_comm j, Nat.mul_succ] at *
     omega
-
-/-! ## A `boundedWhile` environment computed once (`realize.stageLoopEnv`) -/
-
-/-- Read the cell `c`, count down. -/
-def readDown : ℕ × ℕ → Memory.Prog ℕ
-  | (c, r) => do
-    let _ ← Memory.read c
-    pure (r - 1)
-
-/-- The loop environment `d.1 + 1` is computed before the loop: its fit is one goal, and the
-loop's domain is the body's own (`1 ≤ r`), without the environment's glue in every iteration. -/
-example : Realizes .exact
-    (fun d : ℕ × ℕ => boundedWhile (fun _ r => 0 < r) readDown (d.1 + 1) d.2 d.2)
-    WordEncoding.encode WordEncoding.encode (fun w d _ => Fits w (d.1 + 1)) (fun _ _ => 0) := by
-  set_option realize.stageLoopEnv true in realize
-  · exact h
-  intro hv
-  refine whileSafe_of_measure _ _ _ w _ (fun _ _ => True) (fun r _ => r)
-    (fun r _ _ hr hg => by omega) (fun r t _ hg _ => ⟨hg, trivial, ?_⟩) trivial le_rfl hv
-  change r - 1 < r
-  omega
 
 end CslibFrontierTests.WordRAMRealizePort

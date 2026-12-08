@@ -412,11 +412,6 @@ private def samplePermLoop (d : FySchemeEnv × ℕ) : ℕ → ℕ → ProbOracle
   | 0, curIdx => pure curIdx
   | n + 1, curIdx => fyStepGenProg (d, curIdx) >>= samplePermLoop d n
 
-private theorem samplePermLoop_eq_randIterate (d : FySchemeEnv × ℕ) :
-    ∀ n a, samplePermLoop d n a = randIterate fyStepGenProg d n a
-  | 0, _ => rfl
-  | n + 1, a => congrArg (fyStepGenProg (d, a) >>= ·) (funext (samplePermLoop_eq_randIterate d n))
-
 private theorem samplePermLoop_succ_right (d : FySchemeEnv × ℕ) :
     ∀ (m a : ℕ), samplePermLoop d (m + 1) a =
       samplePermLoop d m a >>= fun b => fyStepGenProg (d, b)
@@ -529,15 +524,16 @@ private theorem realizesRand_samplePermLoop :
       (fun w (((senv, permBitOff), idx₀), fuel) s =>
         StreamDomain w senv (permBitOff + (idx₀ + fuel) * senv.elemBits) s)
       (fun ((_, _), fuel) _ => fuel * 13) (fun ((_, _), fuel) _ => fuel) := by
-  realize [realizesRand_fyStepGen] rewriting [samplePermLoop_eq_randIterate]
-  obtain ⟨⟨⟨senv, permBitOff⟩, idx₀⟩, fuel⟩ := d
-  intro j hj b s' hm
-  dsimp only at hj hm h ⊢
-  rw [← samplePermLoop_eq_randIterate] at hm
-  have ⟨_, hw_eq, heb, hebw, _, _, _⟩ := h
-  obtain ⟨hb_eq, hfr_eq, -, -⟩ :=
-    samplePermLoop_support_pure hw_eq (lt_of_lt_of_le heb hebw) b s' hm
-  refine StreamDomain.mono h ?_ hfr_eq
+  have hloop := RealizesRand.iterate
+    (WordEncoding.encode (α := FySchemeEnv × ℕ)) (WordEncoding.encode (α := ℕ))
+    (loop := samplePermLoop) (fun _ _ => rfl) (fun _ _ _ => rfl)
+    (fun _ _ => 12) (fun _ _ => 1) realizesRand_fyStepGen
+  refine hloop.consequence fun w ⟨⟨⟨senv, permBitOff⟩, idx₀⟩, fuel⟩ s₀ _ _ hdom =>
+    ⟨fun j hj b s' hsup => ?_, le_rfl, by simp⟩
+  have ⟨_, hw_eq, heb, hebw, _, _, _⟩ := hdom
+  obtain ⟨hb_eq, hfr_eq, _, _⟩ :=
+    samplePermLoop_support_pure hw_eq (lt_of_lt_of_le heb hebw) b s' hsup
+  refine ⟨StreamDomain.mono hdom ?_ hfr_eq, le_rfl, le_rfl⟩
   have := Nat.mul_le_mul_right senv.elemBits (show b + 1 ≤ idx₀ + fuel by omega)
   omega
 
@@ -613,12 +609,6 @@ def sampleSchemeLoop (senv : FySchemeEnv) : ℕ → ℕ → ProbOracleComp Memor
     sampleSchemeLoop senv 0 curOff = pure curOff := by
   unfold sampleSchemeLoop
   rfl
-
-private theorem sampleSchemeLoop_eq_randIterate (senv : FySchemeEnv) :
-    ∀ n off, sampleSchemeLoop senv n off = randIterate sampleSchemeStepGenProg senv n off
-  | 0, _ => rfl
-  | n + 1, off => congrArg (sampleSchemeStepGenProg (senv, off) >>= ·)
-    (funext (sampleSchemeLoop_eq_randIterate senv n))
 
 /-- Visible safety domain for `sampleSchemeLoop`. -/
 @[expose] def SampleSchemeLoopPre (w : ℕ) : (FySchemeEnv × ℕ) × ℕ → Memory.State → Prop
@@ -748,22 +738,24 @@ theorem realizesRand_sampleSchemeLoopGen :
       SampleSchemeLoopPre
       (fun ((senv, _), fuel) _ => fuel * (senv.permLen * 13 + 4))
       (fun ((senv, _), fuel) _ => fuel * senv.permLen) := by
-  realize [realizesRand_sampleSchemeStepGen] rewriting [sampleSchemeLoop_eq_randIterate]
-  obtain ⟨⟨senv, off₀⟩, fuel⟩ := d
-  intro j hj b s' hsup
-  dsimp only at hj hsup ⊢
-  rw [← sampleSchemeLoop_eq_randIterate] at hsup
-  obtain ⟨totalBits, hw_eq, heb, hebw, hbd, hfit_tb, hfr⟩ := h
+  have hloop := RealizesRand.iterate
+    (WordEncoding.encode (α := FySchemeEnv)) (WordEncoding.encode (α := ℕ))
+    (loop := sampleSchemeLoop) (fun _ _ => sampleSchemeLoop_zero _ _) (fun _ _ _ => rfl)
+    (fun ((senv, _), _) _ => senv.permLen * 13 + 3) (fun ((senv, _), _) _ => senv.permLen)
+    realizesRand_sampleSchemeStepGen
+  refine hloop.consequence fun w ⟨⟨senv, off₀⟩, fuel⟩ s₀ _ hwf₀ hdom =>
+    ⟨fun j hj b s' hsup => ?_, le_rfl, le_rfl⟩
+  obtain ⟨totalBits, hw_eq, heb, hebw, hbd, hfit_tb, hfr⟩ := hdom
   have hbd_j : off₀ + j * (senv.permLen * senv.elemBits) ≤ totalBits := by
     have := Nat.mul_le_mul_right (senv.permLen * senv.elemBits) hj.le
     omega
   obtain ⟨hb_eq, hfr_eq, _, _, _, _⟩ :=
-    (sampleSchemeLoop_support hw_eq heb hebw hmem hbd_j hfr).2 b s' hsup
+    (sampleSchemeLoop_support hw_eq heb hebw hwf₀ hbd_j hfr).2 b s' hsup
   have hbd_j1 : b + senv.permLen * senv.elemBits ≤ totalBits := by
     have := Nat.mul_le_mul_right (senv.permLen * senv.elemBits) hj
     rw [Nat.succ_mul] at this
     omega
-  exact ⟨totalBits, hw_eq, heb, hebw, hbd_j1, hfit_tb, hfr_eq.symm ▸ hfr⟩
+  exact ⟨⟨totalBits, hw_eq, heb, hebw, hbd_j1, hfit_tb, hfr_eq.symm ▸ hfr⟩, le_rfl, le_rfl⟩
 
 /-- Sampling `U'` permutations of length `senv.permLen` via `sampleSchemeLoop` induces the exact
 product-uniform law `PMF.uniformOfFintype (Fin U' → Equiv.Perm (Fin senv.permLen))`. -/

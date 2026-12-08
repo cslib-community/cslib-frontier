@@ -22,27 +22,19 @@ and final memory. It is a structural recursion on the client, so it unfolds by `
 client form, and it is sequential: the cost of `p >>= q` is that of `p` with the cost of `q`
 as its final charge (`pathCost_bind`).
 
-Three instances are canonical:
-
-* `randCost p s`: the worst-case memory charge plus one unit per coin. It is the randomized
-  `memoryCost`, which it extends (`randCost_liftRight`).
-* `randCalls p s`: the worst-case number of coins.
-* `pathMax p g s`: the maximum of `g` over the outcomes of `p`. Every path has positive
-  probability, so this is exactly the maximum over the support of the client's run at any width
-  (`pathMax_le_iff`). Randomized certificates state continuation budgets with it.
+The continuation budget `pathMax p g s` maximizes `g` over the support of the run.
 
 ## Main definitions
 
-* `Realization.pathCost`, `Realization.pathMax`, `Realization.randCost`, `Realization.randCalls`.
+* `Realization.pathCost`, `Realization.pathMax`.
 * `Realization.coinWord`: a uniform word from `[0, n]`, the coin form `realize` certifies.
 
 ## Main results
 
 * `pathCost_pure`, `pathCost_bind`, `pathCost_map`, `pathCost_coinWord`,
   `pathCost_sample_unifFin_bind`, `pathCost_liftRight`: equations for every client form.
-* `le_pathCost_of_mem_support`, `pathMax_le_iff`, `pathMax_le`: the maximum is attained exactly
+* `le_pathCost_of_mem_support`, `pathMax_le_iff`: the maximum is attained exactly
   over the support of the run.
-* `randCost_liftRight`: a lifted deterministic client costs its `memoryCost`.
 
 The functionals are original infrastructure over the existing coin interface and memory
 interpreter.
@@ -74,15 +66,6 @@ def pathCost (coin : ℕ) (charge : Memory.State → Memory.Op → ℕ) :
 abbrev pathMax (p : ProbOracleComp Memory.Op.Result α) (g : α → Memory.State → ℕ)
     (s : Memory.State) : ℕ :=
   pathCost 0 (fun _ _ => 0) p g s
-
-/-- The worst-case cost of a client with coins: its memory charge plus one unit per coin, along
-its most expensive path. -/
-abbrev randCost (p : ProbOracleComp Memory.Op.Result α) (s : Memory.State) : ℕ :=
-  pathCost 1 Memory.charge p (fun _ _ => 0) s
-
-/-- The worst-case number of coins of a client. -/
-abbrev randCalls (p : ProbOracleComp Memory.Op.Result α) (s : Memory.State) : ℕ :=
-  pathCost 1 (fun _ _ => 0) p (fun _ _ => 0) s
 
 variable {c : ℕ} {charge : Memory.State → Memory.Op → ℕ}
 
@@ -130,7 +113,7 @@ variable {c : ℕ} {charge : Memory.State → Memory.Op → ℕ}
   exact Finset.le_sup (f := fun i : Fin (n + 1) => g i s)
     (Finset.mem_univ ⟨i, Finset.mem_range.mp hi⟩)
 
-/-! The same equations for the three canonical instances, which `rw` does not unfold. -/
+/-! Equations for the continuation budget. -/
 
 @[client_simps] theorem pathMax_bind (p : ProbOracleComp Memory.Op.Result α)
     (q : α → ProbOracleComp Memory.Op.Result β) (g : β → Memory.State → ℕ) (s : Memory.State) :
@@ -144,41 +127,8 @@ variable {c : ℕ} {charge : Memory.State → Memory.Op → ℕ}
     (s : Memory.State) : pathMax (coinWord n) g s = (Finset.range (n + 1)).sup fun i => g i s :=
   (pathCost_coinWord n g s).trans (Nat.zero_add _)
 
-@[simp, client_simps] theorem randCost_pure (a : α) (s : Memory.State) :
-    randCost (pure a : ProbOracleComp Memory.Op.Result α) s = 0 := rfl
-
-@[simp, client_simps] theorem randCalls_pure (a : α) (s : Memory.State) :
-    randCalls (pure a : ProbOracleComp Memory.Op.Result α) s = 0 := rfl
-
-@[client_simps] theorem randCost_coinWord (n : ℕ) (s : Memory.State) :
-    randCost (coinWord n) s = 1 := by
-  rw [randCost, pathCost_coinWord]
-  simp
-
-@[client_simps] theorem randCalls_coinWord (n : ℕ) (s : Memory.State) :
-    randCalls (coinWord n) s = 1 := by
-  rw [randCalls, pathCost_coinWord]
-  simp
-
-/-- The worst-case cost of a sequence: the first client's paths, each followed by the
-continuation's worst case at its outcome. -/
-@[client_simps] theorem randCost_bind (p : ProbOracleComp Memory.Op.Result α)
-    (q : α → ProbOracleComp Memory.Op.Result β) (s : Memory.State) :
-    randCost (p >>= q) s = pathCost 1 Memory.charge p (fun a => randCost (q a)) s :=
-  pathCost_bind p q _ s
-
-@[client_simps] theorem randCalls_bind (p : ProbOracleComp Memory.Op.Result α)
-    (q : α → ProbOracleComp Memory.Op.Result β) (s : Memory.State) :
-    randCalls (p >>= q) s = pathCost 1 (fun _ _ => 0) p (fun a => randCalls (q a)) s :=
-  pathCost_bind p q _ s
-
-/-- A zero grade maximized over a finite set is zero. -/
-@[simp, client_simps] theorem finset_sup_zero {ι : Type} (t : Finset ι) :
-    (t.sup fun _ => (0 : ℕ)) = 0 :=
-  Finset.sup_bot t
-
 /-- A constant maximized over a nonempty range is that constant. -/
-@[simp, client_simps] theorem finset_sup_range_succ_const (n K : ℕ) :
+@[client_simps] theorem finset_sup_range_succ_const (n K : ℕ) :
     ((Finset.range (n + 1)).sup fun _ => K) = K :=
   Finset.sup_const ⟨0, Finset.mem_range.mpr (Nat.succ_pos n)⟩ K
 
@@ -206,18 +156,6 @@ theorem pathCost_liftRight (p : Memory.Prog α) (g : α → Memory.State → ℕ
       g ((Memory.spec 0).clientResult s p) ((Memory.spec 0).clientState s p) := by
   rw [pathMax, pathCost_liftRight, StateTransitionSpec.totalCost_const, Nat.mul_zero,
     Nat.zero_add]
-
-/-- The worst-case cost of a lifted deterministic client is its memory charge. -/
-@[simp, client_simps] theorem randCost_liftRight (p : Memory.Prog α) (s : Memory.State) :
-    randCost (OracleComp.liftRight p) s = memoryCost p s := by
-  rw [randCost, pathCost_liftRight, Nat.add_zero]
-  rfl
-
-/-- A lifted deterministic client draws no coin. -/
-@[simp, client_simps] theorem randCalls_liftRight (p : Memory.Prog α) (s : Memory.State) :
-    randCalls (OracleComp.liftRight p) s = 0 := by
-  rw [randCalls, pathCost_liftRight, StateTransitionSpec.totalCost_const]
-  rfl
 
 /-- A constant final charge is attained on every path. -/
 @[simp, client_simps] theorem pathMax_const (p : ProbOracleComp Memory.Op.Result α) (K : ℕ)
@@ -289,13 +227,6 @@ theorem pathMax_le_iff {w : ℕ} {p : ProbOracleComp Memory.Op.Result α}
       refine (Nat.zero_add _).trans_le (ih _ fun a s' hm => h a s' ?_)
       rw [RandomizedSpec.run_liftBind, PMF.mem_support_bind_iff]
       exact ⟨((Memory.step s o).2, (Memory.step s o).1), (PMF.mem_support_pure_iff _ _).mpr rfl, hm⟩
-
-/-- A bound on every outcome bounds the path maximum. -/
-theorem pathMax_le {p : ProbOracleComp Memory.Op.Result α} {g : α → Memory.State → ℕ}
-    {s : Memory.State} {K : ℕ} (h : ∀ a s', (a, s') ∈
-      ((Memory.spec 0).toRandomized.withCoins.run p s).support → g a s' ≤ K) :
-    pathMax p g s ≤ K :=
-  pathMax_le_iff.mpr h
 
 /-- Every outcome is bounded by the path maximum. -/
 theorem le_pathMax {w : ℕ} {p : ProbOracleComp Memory.Op.Result α} {g : α → Memory.State → ℕ}
