@@ -139,7 +139,27 @@ private theorem validSubtree_root_lt_full {isRoot : Bool} {fp wV t alloc lo hi :
     rw [BTreeTree.rootIdx, h1, metaCount_mkNodeMeta] at hne ⊢
     omega
 
-private theorem splitFullChild_next_valid {isRoot : Bool}
+/-- `swarRank` never exceeds the active lane count `cnt`. -/
+theorem swarRank_le_cnt {fp t cnt q kw : ℕ}
+    (hcnt : cnt < 2 * t) (hcap : 2 * t < 2 ^ (fp + 2))
+    (hq : q < 2 ^ fp) (hkw : kw < 2 ^ (cnt * (fp + 2)))
+    (hlanes : ∀ j < cnt, laneGet (fp + 2) kw j < 2 ^ fp) :
+    swarRank fp (2 * t) cnt q kw ≤ cnt := by
+  rw [swarRank_eq_count_lt hcnt hcap hq hkw hlanes]
+  exact (card_filter_le _ _).trans_eq (card_range _)
+
+/-- Updated leaf value word fits in `r.wVals` when replacing an existing lane below `cnt`. -/
+theorem btreeUpdate_nd_vals_lt {r : BTreeSliceRef} {B : BTreePoolBounds}
+    {w rank newVal cnt : ℕ} {nd : BTreeNode} (hv : r.Valid B w) (hrc : rank < cnt)
+    (hcnt_le : cnt ≤ 2 * r.tMin - 1) (hval : newVal < 2 ^ r.wValLane)
+    (hvw_cnt : nd.valsWord < 2 ^ (cnt * r.wValLane)) :
+    wordUpdateAt r.wValLane rank newVal nd.valsWord < 2 ^ r.wVals := by
+  rw [hv.hwVals]
+  exact (wordUpdateAt_lt hrc hval hvw_cnt).trans_le
+    (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
+
+/-- Validity of both child subtrees after splitting a full child of a valid branch. -/
+theorem splitFullChild_next_valid {isRoot : Bool}
     {fp wV t idx c0 lo hi : ℕ} {sl : BTreeSlice} {mf : ℕ → Option ℕ}
     {cs : Fin (c0 + 1) → BTreeTree} {r_fin : Fin (c0 + 1)}
     (ht2 : 2 ≤ t)

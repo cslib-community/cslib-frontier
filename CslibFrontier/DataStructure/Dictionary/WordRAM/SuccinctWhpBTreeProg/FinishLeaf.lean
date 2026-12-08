@@ -102,7 +102,7 @@ private theorem realizesBounded_checkLeafHitGen :
       r.Valid B w ∧
       r.MemRep B.nSlice sl s.mem ∧
       cntL < 2 * r.tMin - 1 ∧
-      loL ≤ q ∧ q ≤ hiL ∧ hiL < 2 ^ r.fpBits ∧
+      q ≤ hiL ∧ hiL < 2 ^ r.fpBits ∧
       val < 2 ^ r.wValLane ∧
       ValidSubtree isR r.fpBits r.wValLane r.tMin sl.alloc sl.nodes loL hiL mf (.leaf leafIdx cntL)
 
@@ -123,15 +123,6 @@ private theorem realizesBounded_checkLeafHitGen :
       let k' ← wordInsertOpProg (((wKey, rk), q), nd.keysWord)
       let v' ← wordInsertOpProg (((r.wValLane, rk), val), nd.valsWord)
       writeNodeLayoutOpProg ((r, leafIdx), ⟨m', k', v'⟩)
-
-private theorem swarRank_le_cntL {r : BTreeSliceRef} {B : BTreePoolBounds} {w cntL q kw : ℕ}
-    (hv : r.Valid B w) (hcntL : cntL < 2 * r.tMin - 1) (hq : q < 2 ^ r.fpBits)
-    (hkw : kw < 2 ^ (cntL * (r.fpBits + 2)))
-    (hlanes : ∀ j < cntL, laneGet (r.fpBits + 2) kw j < 2 ^ r.fpBits) :
-    swarRank r.fpBits (2 * r.tMin) cntL q kw ≤ cntL := by
-  have ht3 := hv.htMin
-  rw [swarRank_eq_count_lt (by omega) hv.hkeyCap hq hkw hlanes]
-  exact (card_filter_le _ _).trans_eq (card_range _)
 
 private theorem finishLeaf_rw {isR : Bool}
     {r : BTreeSliceRef} {B : BTreePoolBounds} {w leafIdx cntL loL hiL q val : ℕ}
@@ -196,10 +187,8 @@ private theorem finishLeaf_hit_spec {isR : Bool}
   have hv'_lt : wordUpdateAt r.wValLane
       (swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes leafIdx).metaWord) q
         (sl.nodes leafIdx).keysWord)
-      val (sl.nodes leafIdx).valsWord < 2 ^ r.wVals := by
-    rw [hv.hwVals]
-    exact (wordUpdateAt_lt (hcnt_eq ▸ hhit.1) hval hvw0).trans_le
-      (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
+      val (sl.nodes leafIdx).valsWord < 2 ^ r.wVals :=
+    btreeUpdate_nd_vals_lt hv (hcnt_eq ▸ hhit.1) (by omega) hval hvw0
   have hm_lt' : (sl.nodes leafIdx).metaWord < 2 ^ r.wMeta := hm_lt
   have hk_lt' : (sl.nodes leafIdx).keysWord < 2 ^ r.wKeys := by simpa [hv.hwKeys] using hk_lt
   have hmeta_eq : mkNodeMeta true (metaCount (sl.nodes leafIdx).metaWord) =
@@ -211,13 +200,15 @@ private theorem finishLeaf_hit_spec {isR : Bool}
   simpa [finishLeafInsert, hhit.1, hhit.2, hmeta_eq] using
     writeBTreeNodeLayout_inPlace_memRep (nd := nd') hv hrep hleaf_lt hm_lt' hk_lt' hv'_lt
 
-private theorem finishLeaf_miss_bits_lt {r : BTreeSliceRef} {B : BTreePoolBounds}
-    {w cntL q val : ℕ} {nd : BTreeNode} (hv : r.Valid B w)
-    (hcntL : cntL < 2 * r.tMin - 1) (hmeta : metaCount nd.metaWord = cntL)
-    (hq : q < 2 ^ r.fpBits) (hval : val < 2 ^ r.wValLane)
-    (hkw : nd.keysWord < 2 ^ (cntL * (r.fpBits + 2)))
-    (hvw : nd.valsWord < 2 ^ (cntL * r.wValLane))
-    (hrk : swarRank r.fpBits (2 * r.tMin) cntL q nd.keysWord ≤ cntL) :
+private theorem finishLeaf_miss_bits_lt {isR : Bool}
+    {r : BTreeSliceRef} {B : BTreePoolBounds} {w leafIdx cntL loL hiL q val : ℕ}
+    {sl : BTreeSlice} {mf : ℕ → Option ℕ} (hv : r.Valid B w)
+    (hcntL : cntL < 2 * r.tMin - 1) (hqhi : q ≤ hiL) (hhi : hiL < 2 ^ r.fpBits)
+    (hval : val < 2 ^ r.wValLane)
+    (hv_leaf : ValidSubtree isR r.fpBits r.wValLane r.tMin sl.alloc sl.nodes loL hiL mf
+      (.leaf leafIdx cntL)) :
+    let nd := sl.nodes leafIdx
+    leafIdx < sl.alloc ∧
     mkNodeMeta true (metaCount nd.metaWord + 1) < 2 ^ r.wMeta ∧
     wordInsertAt (r.fpBits + 2)
         (swarRank r.fpBits (2 * r.tMin) (metaCount nd.metaWord) q nd.keysWord)
@@ -227,19 +218,26 @@ private theorem finishLeaf_miss_bits_lt {r : BTreeSliceRef} {B : BTreePoolBounds
         val nd.valsWord < 2 ^ r.wVals := by
   have ht3 := hv.htMin
   have hm_cap := hv.hmetaCap
-  have hrk' : swarRank r.fpBits (2 * r.tMin) (metaCount nd.metaWord) q nd.keysWord ≤ cntL :=
-    hmeta.symm ▸ hrk
-  have hm'_lt : mkNodeMeta true (metaCount nd.metaWord + 1) < 2 ^ r.wMeta := by
+  obtain ⟨hleaf_lt, _, _, hkw_cnt, _, _, hlanes⟩ :=
+    validSubtree_root_bounds_gen (by omega) hm_cap hhi hv_leaf
+  dsimp only [BTreeTree.rootIdx] at hleaf_lt hkw_cnt hlanes
+  have hcnt_eq : metaCount (sl.nodes leafIdx).metaWord = cntL := by
+    rw [hv_leaf.2.1, metaCount_mkNodeMeta]
+  have hrk : swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes leafIdx).metaWord) q
+      (sl.nodes leafIdx).keysWord ≤ cntL :=
+    hcnt_eq.symm ▸ swarRank_le_cnt (by omega) hv.hkeyCap (hqhi.trans_lt hhi) (hcnt_eq ▸ hkw_cnt)
+      (hcnt_eq ▸ hlanes)
+  have hm'_lt : mkNodeMeta true (metaCount (sl.nodes leafIdx).metaWord + 1) < 2 ^ r.wMeta := by
     simp only [mkNodeMeta, ↓reduceIte]
     omega
   have hq_kl : q < 2 ^ (r.fpBits + 2) :=
-    hq.trans (Nat.pow_lt_pow_right (by decide) (by omega))
-  refine ⟨hm'_lt, ?_, ?_⟩
+    (hqhi.trans_lt hhi).trans (Nat.pow_lt_pow_right (by decide) (by omega))
+  refine ⟨hleaf_lt, hm'_lt, ?_, ?_⟩
   · rw [hv.hwKeys]
-    exact (wordInsertAt_lt hrk' hq_kl hkw).trans_le
+    exact (wordInsertAt_lt hrk hq_kl (hcnt_eq ▸ hkw_cnt)).trans_le
       (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
   · rw [hv.hwVals]
-    exact (wordInsertAt_lt hrk' hval hvw).trans_le
+    exact (wordInsertAt_lt hrk hval hv_leaf.2.2.2.2.1).trans_le
       (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
 
 private theorem finishLeaf_miss_spec {isR : Bool}
@@ -266,17 +264,8 @@ private theorem finishLeaf_miss_spec {isR : Bool}
     s'.frontier = s.frontier ∧ r.MemRep B.nSlice sl' s'.mem ∧
     r.NodeEntryFrame B sl.alloc s.mem s'.mem ∧
     ∀ a, a ∉ r.nodeOwnedSet B → s'.mem a = s.mem a := by
-  have ht3 := hv.htMin
-  have hm_cap := hv.hmetaCap
-  obtain ⟨hleaf_lt, _, _, hkw_cnt, _, _, hlanes⟩ :=
-    validSubtree_root_bounds_gen (by omega) hm_cap hhi hv_leaf
-  dsimp only [BTreeTree.rootIdx] at hleaf_lt hkw_cnt hlanes
-  have hcnt_eq : metaCount (sl.nodes leafIdx).metaWord = cntL := by
-    rw [hv_leaf.2.1, metaCount_mkNodeMeta]
-  have hr_le := swarRank_le_cntL hv hcntL (hqhi.trans_lt hhi) (hcnt_eq ▸ hkw_cnt)
-    (hcnt_eq ▸ hlanes)
-  obtain ⟨hm'_lt, hk'_lt, hv'_lt⟩ := finishLeaf_miss_bits_lt hv hcntL hcnt_eq
-    (hqhi.trans_lt hhi) hval (hcnt_eq ▸ hkw_cnt) hv_leaf.2.2.2.2.1 (hcnt_eq ▸ hr_le)
+  obtain ⟨hleaf_lt, hm'_lt, hk'_lt, hv'_lt⟩ :=
+    finishLeaf_miss_bits_lt hv hcntL hqhi hhi hval hv_leaf
   simpa [finishLeafInsert, hhit] using
     writeBTreeNodeLayout_inPlace_memRep hv hrep hleaf_lt hm'_lt hk'_lt hv'_lt
 
@@ -422,16 +411,8 @@ private theorem finishLeafInsert_miss_validHistory {isR : Bool}
         ⟨1 + 2 * (nd.metaWord / 2 + 1), keys', vals'⟩)
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
-  have ht3 := hv.htMin
-  obtain ⟨hleaf_lt, _, _, hkw_cnt, _, _, hlanes⟩ :=
-    validSubtree_root_bounds_gen (by omega) hv.hmetaCap hhi hv_leaf
-  dsimp only [BTreeTree.rootIdx] at hleaf_lt hkw_cnt hlanes
-  have hcnt_eq : metaCount (sl.nodes leafIdx).metaWord = cntL := by
-    rw [hv_leaf.2.1, metaCount_mkNodeMeta]
-  have hr_le := swarRank_le_cntL hv hcntL (hqhi.trans_lt hhi) (hcnt_eq ▸ hkw_cnt)
-    (hcnt_eq ▸ hlanes)
-  obtain ⟨hm'_lt, hk'_lt, hv'_lt⟩ := finishLeaf_miss_bits_lt hv hcntL hcnt_eq (hqhi.trans_lt hhi)
-    hval (hcnt_eq ▸ hkw_cnt) hv_leaf.2.2.2.2.1 (hcnt_eq ▸ hr_le)
+  obtain ⟨hleaf_lt, hm'_lt, hk'_lt, hv'_lt⟩ :=
+    finishLeaf_miss_bits_lt hv hcntL hqhi hhi hval hv_leaf
   dsimp only
   rw [wordInsertOpProg, wordInsertAtGenProg_eq_pure, pure_bind, wordInsertOpProg,
     wordInsertAtGenProg_eq_pure, pure_bind, writeNodeLayoutOpProg_eq]
@@ -477,10 +458,8 @@ theorem finishLeafInsertLayout_validHistory {isR : Bool}
       (sl.nodes leafIdx).keysWord
     have hdiv : (sl.nodes leafIdx).metaWord / 2 = cntL := hcnt_eq
     have hrc : rk < cntL := by simpa [rk, hdiv] using hhit.1
-    have hv'_lt : wordUpdateAt r.wValLane rk val (sl.nodes leafIdx).valsWord < 2 ^ r.wVals := by
-      rw [hv.hwVals]
-      exact (wordUpdateAt_lt hrc hval hv_leaf.2.2.2.2.1).trans_le
-        (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
+    have hv'_lt : wordUpdateAt r.wValLane rk val (sl.nodes leafIdx).valsWord < 2 ^ r.wVals :=
+      btreeUpdate_nd_vals_lt hv hrc (by omega) hval hv_leaf.2.2.2.2.1
     rw [wordUpdateAtGenProg_eq_pure, pure_bind, writeNodeLayoutOpProg_eq]
     have ftW := framedTriple_writeBTreeNodeLayout hv hwf hfr (hleaf_lt.trans_le hrep.1)
       (nd := ⟨(sl.nodes leafIdx).metaWord, (sl.nodes leafIdx).keysWord,
@@ -516,7 +495,7 @@ private theorem finishLeaf_realize_pre {isR : Bool}
   dsimp only [BTreeTree.rootIdx] at hkw_cnt hlanes
   have hcnt_eq : metaCount (sl.nodes leafIdx).metaWord = cntL := by
     rw [hv_leaf.2.1, metaCount_mkNodeMeta]
-  have hr_le := swarRank_le_cntL hv hcntL (hqhi.trans_lt hhi) (hcnt_eq ▸ hkw_cnt)
+  have hr_le := swarRank_le_cnt (by omega) hv.hkeyCap (hqhi.trans_lt hhi) (hcnt_eq ▸ hkw_cnt)
     (hcnt_eq ▸ hlanes)
   have hkw_lt : 2 * r.tMin * (r.fpBits + 2) < r.w := hv.hwKeys ▸ hv.wKeys_lt
   have hcnt_le : cntL ≤ 2 * r.tMin := by omega
@@ -543,7 +522,7 @@ theorem realizesBounded_finishLeafInsertLayout :
   all_goals
     rcases d with ⟨⟨⟨r, leafIdx⟩, q⟩, val⟩
     obtain ⟨B, sl, isR, cntL, loL, hiL, mf,
-      hv, hrep, hcntL, hqlo, hqhi, hhi, hval, hv_leaf⟩ := h
+      hv, hrep, hcntL, hqhi, hhi, hval, hv_leaf⟩ := h
     rcases hv.hwEq with rfl
     have ht := hv.htMin
     obtain ⟨hleaf_lt, _, _, hkw_cnt, _, _, hlanes⟩ :=

@@ -36,8 +36,8 @@ with `O(1)` (`≤ 2426`) specifications, `Memory.RWConfined`/`Memory.FramedTripl
   `framedTriple_btreeInsertLayout`, `realizesBounded_btreeInsertLayout`: layout-level exact
   refinement, `memoryCost ≤ 2426`, confinement, and `RealizesBounded .exact`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeInsertGenProg_spec`,
-  `realizesBounded_btreeInsertGen`, `realizes_btreeInsertGen`: backward-compatible static
-  `SuccinctWhp` specification and realization certificates.
+  `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_btreeInsertGen`: backward-compatible
+  static `SuccinctWhp` specification and realization certificates.
 -/
 
 public section
@@ -247,14 +247,14 @@ theorem realizesBounded_btreeInsertLayout :
       ensureAndSplitRootLayoutProg_spec hv hrep hvalid (by omega) (s := s)
     simp only [hres1] at *
     have hhi : 2 ^ r.fpBits - 1 < 2 ^ r.fpBits := Nat.sub_lt (Nat.two_pow_pos _) one_pos
-    obtain ⟨_, hres2, _, _, hpre2, hrep2, ⟨isR, cntL, loL, hiL, hcntL, hqlo, hqhi, hhiL, hvlf⟩,
+    obtain ⟨_, hres2, _, _, hpre2, hrep2, ⟨isR, cntL, loL, hiL, hcntL, _, hqhi, hhiL, hvlf⟩,
       _, _, _⟩ := descendSplitLoopLayoutProg_spec hv hrep1 (by omega) hrt1 hnf1 hht1
         (Nat.zero_le q) (by omega) hhi hv1
         (s := (Memory.spec 0).clientState s (ensureAndSplitRootLayoutProg r)) (fuel := hMaxBTree)
     first
     | exact hpre2
     | (rw [hres2]
-       exact ⟨B, _, isR, cntL, loL, hiL, mf, hv, hrep2, hcntL, hqlo, hqhi, hhiL, hval, hvlf⟩)
+       exact ⟨B, _, isR, cntL, loL, hiL, mf, hv, hrep2, hcntL, hqhi, hhiL, hval, hvlf⟩)
 
 /-- Parameter-free `btreeInsert` (`d = ((((cp, base), sIdx), q), val)`), factored cleanly into
 `whpBTreeSliceRefProg` and `btreeInsertLayoutProg`. -/
