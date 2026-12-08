@@ -1413,6 +1413,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime
 public import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Tree
 public import CslibFrontier.Foundations.Probability.SpectralPayment
 public import CslibFrontier.Crypto.Primitives.SDitH.ExpandSeed
+public import CslibFrontier.Logics.SecondOrder.WordMSO.Schutzenberger
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeOracleProgram.Static
 public import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Queries
@@ -12355,6 +12356,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.Crossov
 public import CslibFrontier.Crypto.Protocols.HMQV
 public import CslibFrontier.Computability.Complexity.FineGrained.Padding
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.CoinTape
+public import CslibFrontier.Foundations.Algebra.AperiodicMonoid
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FiniteCases
 public import CslibFrontier.Foundations.Geometry.Orthogonal
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.ResetWords
