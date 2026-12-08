@@ -180,7 +180,7 @@ theorem closeTo_uniformMatrix_of_guessProbability (s : Level) (count : ℕ)
       (11 / 10) / Real.sqrt (2 ^ s.commitmentBoxBits) :=
     (expect_le_expect fun A _ => Real.le_sqrt_of_sq_le <| by
       nlinarith [ENNReal.toReal_nonneg (a := p A),
-        show (p A).toReal ≤ 1 by simpa using ENNReal.toReal_mono ENNReal.one_ne_top (hp A)]).trans
+        show (p A).toReal ≤ 1 by ennreal_to_real using hp A]).trans
       (mean_sqrt_commitmentGuessProbability_le s)
   refine (CloseTo.bind_right_tsum (PMF.uniformOfFintype (PublicMatrix s))
     (err := fun A => count * p A) (fun A _ => h A)).mono ?_

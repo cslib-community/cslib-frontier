@@ -25,7 +25,6 @@ import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Data.Fintype.BigOperators
@@ -484,6 +483,14 @@ theorem distToMonotone_le_liftedFunction {m r n : ℕ} {μ₁ : PMF (Fin m)}
             simp
   exact havg.trans_eq hEq
 
+private theorem iid_uniformCube_blocksEquiv (n r : ℕ) (x : Fin (n * r) → Bool) :
+    ((PMF.iid (PMF.uniformOfFintype (Fin r → Bool)) n) (BitString.blocksEquiv x)).toReal =
+      ((PMF.uniformOfFintype (Fin (n * r) → Bool)) x).toReal := by
+  congr 1
+  simp only [PMF.uniformOfFintype_apply, PMF.iid_apply, Fintype.card_pi, Fintype.card_bool,
+    Finset.prod_const, Finset.card_univ, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
+    ← ENNReal.inv_pow, ← pow_mul, mul_comm]
+
 /-- Flattened uniform-cube distance preservation: if `([m], μ₁)` is `r`-locally
 embedded, then `ε(f; μ₁^{⊗ n}) ≤ ε(g; U^{⊗ (n·r)})`. -/
 theorem distToMonotone_le_liftedFunctionFlat {m r n : ℕ} {μ₁ : PMF (Fin m)}
@@ -505,14 +512,7 @@ theorem distToMonotone_le_liftedFunctionFlat {m r n : ℕ} {μ₁ : PMF (Fin m)}
       refine Fintype.sum_equiv e _ _ fun x ↦ ?_
       have hfg : liftedFunctionFlat E.φ f x = liftedFunction E.φ f (e x) := rfl
       have hh : h x = (h ∘ e.symm) (e x) := by simp
-      have hmass :
-          ((PMF.uniformOfFintype (Fin (n * r) → Bool)) x).toReal =
-            ((PMF.iid (PMF.uniformOfFintype (Fin r → Bool)) n) (e x)).toReal := by
-        simp only [PMF.uniformOfFintype_apply, PMF.iid_apply, Fintype.card_pi, Fintype.card_bool,
-          Finset.prod_const, Finset.card_univ, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-        ennreal_to_real
-        rw [inv_pow, ← pow_mul, mul_comm]
-      rw [hfg, hh, hmass]
+      rw [hfg, hh, ← iid_uniformCube_blocksEquiv n r x]
     have he_mono : Monotone e := fun _ _ h i j ↦ h (finProdFinEquiv (i, j))
     have hes_mono : Monotone e.symm := fun _ _ h k ↦
       h (finProdFinEquiv.symm k).1 (finProdFinEquiv.symm k).2
@@ -855,14 +855,6 @@ theorem repeatAll_pullbackLocalTest_sound_and_complete {m r n : ℕ} {R Q : Type
       rw [one_div_le_one_div (by linarith only [hk]) (by norm_num)]
       linarith only [hk]
     linarith only [hpow, hbern, h13]
-
-private theorem iid_uniformCube_blocksEquiv (n r : ℕ) (x : Fin (n * r) → Bool) :
-    ((PMF.iid (PMF.uniformOfFintype (Fin r → Bool)) n) (BitString.blocksEquiv x)).toReal =
-      ((PMF.uniformOfFintype (Fin (n * r) → Bool)) x).toReal := by
-  simp only [PMF.uniformOfFintype_apply, PMF.iid_apply, Fintype.card_pi, Fintype.card_bool,
-    Finset.prod_const, Finset.card_univ, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-  ennreal_to_real
-  rw [inv_pow, ← pow_mul, mul_comm]
 
 /-- Given an `r`-local embedding (`r > 0`)
 of `([m], μ₁)` into `({0, 1}^r, U)`, the lifted function `g = liftedFunctionFlat E.φ f` satisfies

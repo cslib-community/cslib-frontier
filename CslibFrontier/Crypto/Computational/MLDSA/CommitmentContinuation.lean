@@ -330,7 +330,8 @@ theorem mean_expansionContinuation_gap_le (C : QuantumSigningForger) (s : Level)
         mean_verify_gap_le s H A m D replacement keys.publicKey f history)
     hash calls d log tape).trans (by linarith)
   intro row q
-  have h := (prob_row_changes H s A m D keys.secretKey q row).trans le_rfl
+  have h := prob_row_changes H s A m D keys.secretKey q row
+  dsimp only at h
   ennreal_to_real at h
   exact h.trans' (PMF.toOuterMeasure_toReal_mono μ fun y hy => ⟨replacement y, hy⟩)
 
