@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BijectiveSubmatrixRobust
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
-import CslibFrontier.Foundations.Data.Set.Card
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Frontier lower bounds for quantum circuits
@@ -213,13 +213,12 @@ private theorem finite_bisection_supply_demand {V_fin E_fin : Type}
         G.edgeCut_eq_empty_iff.mpr fun e' => not_iff_not.mpr (G.edgeCut_eq_empty_iff.mp hQ e')
       have hsum_m : {j | leaf j ∈ Qset}.ncard + {j | leaf j ∈ Qsetᶜ}.ncard = m :=
         (ncard_add_ncard_compl {j | leaf j ∈ Qset}).trans (by simp)
-      linarith [hsmall_side Qsetᶜ hQc_cut (by omega),
-        (Nat.cast_add _ _).symm.trans (congrArg (Nat.cast (R := ℝ)) hsum_m)]
+      cast_linarith [hsmall_side Qsetᶜ hQc_cut (by omega)]
   set W := G.component (lay.symm ⟨t, ht_lt⟩)
   have hW_cut : G.edgeCut W = ∅ := G.edgeCut_component _
   obtain ⟨hfront_W, hfront_le⟩ := hlay t ht_lt
-  have hdiv : (m : ℝ) ≤ 2 * ((m / 2 : ℕ) : ℝ) + 1 := mod_cast (show m ≤ 2 * (m / 2) + 1 by omega)
-  have hm_div2_lb : (m : ℝ) / 2 - 1 ≤ ((m / 2 : ℕ) : ℝ) := by linarith
+  have hm_div2_lb : (m : ℝ) / 2 - 1 ≤ ((m / 2 : ℕ) : ℝ) := by
+    cast_linarith [show m ≤ 2 * (m / 2) + 1 by omega]
   have hm_div2_ub : ((m / 2 : ℕ) : ℝ) ≤ (m : ℝ) / 2 := Nat.cast_div_le
   have hW_large : (m : ℝ) - (slack + e_defic) ≤ ({j | leaf j ∈ W}.ncard : ℝ) := by
     refine (hclosed_dich W hW_cut).resolve_left fun hWs => ?_
@@ -410,7 +409,7 @@ private theorem eventually_hardMatrix_contradiction {d : ℕ} {A : ℝ} (hA : 0 
       False := by
   have hev := eventually_compiledQuantumNet_contradiction hA hlayout (w_nat := 1)
     (c_slack := c_slack) le_rfl (c_edge := c_edge) (ε := ε) (γ_coeff := γ_coeff)
-    hc_edge hε hγ_nn (by push_cast; exact hγ_le) (by push_cast; linarith)
+    hc_edge hε hγ_nn (by push_cast; exact hγ_le) (by cast_linarith)
     (fun n => n) (fun n => by simp)
     (fun n => 2 * (2 * Nat.sqrt (n / 2) + 1) + 1)
     (fun n => by have := Nat.sqrt_le_sqrt (Nat.div_le_self n 2); omega)
@@ -464,8 +463,7 @@ private theorem eventually_hardMatrix_sq_le_of_layoutBound {d : ℕ}
     rw [Real.rpow_add two_pos, Real.rpow_add two_pos, Real.rpow_natCast,
       show (2 : ℝ) ^ (2 : ℝ) = 4 by norm_num]
     exact (mul_lt_mul_of_pos_right hgt (by positivity)).trans_le (hcut_le P)
-  push_cast
-  linarith [(Real.rpow_lt_rpow_left_iff one_lt_two).mp hlt]
+  cast_linarith [(Real.rpow_lt_rpow_left_iff one_lt_two).mp hlt]
 
 /-! #### 1. `BQP` single-qubit measurement correlation decay (`1.893993 n` / `1.75 n`) -/
 

@@ -11,8 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Closure
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ArborescenceIndep
 import CslibFrontier.Computability.Circuit.FanIn
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Arborescence 2-SAT frontier bounds for fan-in-two `U₂` circuits
@@ -259,11 +258,7 @@ theorem logb_ncard_frontierValues_le_arborescence {c : Circuit σ n m} (hfan : c
   have hlog := logb_ncard_le_logb_pos hindep hpos
   have harb := logb_indepSetCount_u2ClauseGraph_le_capped hfan I
     (W := W) (R := R) (fun _ hw => ⟨hw.1, fun hd => hw.2 (hD₀ hd)⟩)
-  have hcard : (R.ncard : ℝ) = (W.ncard : ℝ) - (D.ncard : ℝ) := by
-    have hadd := c.program.ncard_sdiff_add_ncard_of_subset_forwardDetermined hD
-    have hcast : (R.ncard : ℝ) + (D.ncard : ℝ) = (W.ncard : ℝ) := by exact_mod_cast hadd
-    linarith
-  linarith
+  cast_linarith [c.program.ncard_sdiff_add_ncard_of_subset_forwardDetermined hD]
 
 /-- Exponential (`2 ^ ·`) companion to `logb_ncard_frontierValues_le_arborescence`. -/
 theorem ncard_frontierValues_le_rpow_arborescence {c : Circuit σ n m} (hfan : c.FanInAtMost 2)

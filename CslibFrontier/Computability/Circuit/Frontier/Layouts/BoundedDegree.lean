@@ -61,10 +61,9 @@ noncomputable def degreeCoefficient (d : ℕ) : ℝ :=
 
 /-- The limiting adjacent correlation `2 √(d - 1) / d` is less than one for `d ≥ 3`. -/
 theorem vertexCorrelation_lt_one {d : ℕ} (hd : 3 ≤ d) : vertexCorrelation d < 1 := by
-  have hD : (3 : ℝ) ≤ d := by exact_mod_cast hd
-  have hs : √((d : ℝ) - 1) ^ 2 = d - 1 := sq_sqrt (by linarith)
-  rw [vertexCorrelation, div_lt_one (by linarith)]
-  nlinarith [sqrt_nonneg ((d : ℝ) - 1), sq_pos_of_pos (show (0 : ℝ) < d - 2 by linarith)]
+  have hs : √((d : ℝ) - 1) ^ 2 = d - 1 := sq_sqrt (by cast_linarith)
+  rw [vertexCorrelation, div_lt_one (by cast_linarith)]
+  cast_nlinarith [sqrt_nonneg ((d : ℝ) - 1), sq_pos_of_pos (show (0 : ℝ) < d - 2 by cast_linarith)]
 
 /-- The limiting crossing probability `vertexCoefficient d` is positive for `d ≥ 3`. -/
 theorem vertexCoefficient_pos {d : ℕ} (hd : 3 ≤ d) : 0 < vertexCoefficient d :=
