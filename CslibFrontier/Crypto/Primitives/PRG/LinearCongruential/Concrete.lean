@@ -7,8 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Primitives.PRG.LinearCongruential
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Concrete seed-recovery games for `LinearCongruential`
@@ -30,9 +31,6 @@ as a Boolean `Game` (`seedRecoveryGame`, guarded by `[NeZero P.q]` and `0 < P.w`
 * `Cslib.Crypto.PRG.LinearCongruential.succProbability_seedRecoveryGame_le_inv_of_le`: when
   `P.q ≤ P.w`, every seed gives `(0, 0, 0)` and every deterministic adversary succeeds with
   probability at most `P.q⁻¹`.
-* `Cslib.Crypto.PRG.LinearCongruential.not_succWithin_seedRecoveryGame`: family-level
-  `Game.SuccWithin` refutation (`ε n r < 1`) for any resource class `Within` admitting an
-  exact-recovery adversary at `(n, r)` with `0 < (P n).w`.
 
 ## References
 
@@ -98,36 +96,12 @@ theorem succProbability_seedRecoveryGame_le_inv_of_le (P : LinearCongruential) [
     rw [Nat.div_eq_of_lt (s.isLt.trans_le hle),
       Nat.div_eq_of_lt ((hnext _).trans_le hle),
       Nat.div_eq_of_lt ((hnext _).trans_le hle)]
-  have hmap : (seedRecoveryGame P A) true =
-      ∑ s : Fin P.q, if A (0, 0, 0) = s.val then (P.q : ENNReal)⁻¹ else 0 := by
-    simp only [seedRecoveryGame, hw, ↓reduceIte, PMF.map_apply, tsum_fintype]
-    refine Finset.sum_congr rfl fun s _ => ?_
-    rw [hzero s, uniformOfFintype_apply, Fintype.card_fin]
-    by_cases hs : A (0, 0, 0) = s.val <;> simp [hs]
   have hleSum : (seedRecoveryGame P A) true ≤ (P.q : ENNReal)⁻¹ := by
-    rw [hmap]
-    by_cases hk : A (0, 0, 0) < P.q
-    · have hsingle : (Finset.univ.filter fun s : Fin P.q => A (0, 0, 0) = s.val) =
-          {⟨A (0, 0, 0), hk⟩} := by
-        ext s
-        simp [Fin.ext_iff, eq_comm]
-      rw [← Finset.sum_filter, hsingle, Finset.sum_singleton]
-    · simp only [show ∀ s : Fin P.q, ¬ (A (0, 0, 0) = s.val) from fun s h => hk (h ▸ s.isLt),
-        ↓reduceIte, Finset.sum_const_zero, zero_le]
+    simp only [seedRecoveryGame, hw, ↓reduceIte, hzero]
+    rw [← PMF.bind_pure_comp]
+    exact (uniformOfFintype_bind_pure_apply_true_le fun s₁ hs₁ s₂ hs₂ =>
+      Fin.ext (by simp_all)).trans_eq (by simp)
   exact (ENNReal.toNNReal_mono (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hq.ne'))
     hleSum).trans_eq (by simp)
-
-/-- **Concrete family seed-recovery `Game.SuccWithin` refutation**: if `0 < (P n).w` and a
-resource-admissible adversary `A` recovers every seed `s < (P n).q` at `(n, r)`, it refutes any
-`Game.SuccWithin` claim with `ε n r < 1`. -/
-theorem not_succWithin_seedRecoveryGame (P : ℕ → LinearCongruential) [∀ _m, NeZero (P _m).q]
-    {Resource : Type*} {Within : ℕ → Resource → (ℕ → ℕ × ℕ × ℕ → ℕ) → Prop}
-    {A : ℕ → ℕ × ℕ × ℕ → ℕ} {n : ℕ} {r : Resource} (hA : Within n r A) (hw : 0 < (P n).w)
-    (hrec : ∀ {s : ℕ}, s < (P n).q →
-      A n (s / (P n).w, (P n).next s / (P n).w, (P n).next ((P n).next s) / (P n).w) = s)
-    {ε : ℕ → Resource → ℝ≥0} (hlt : ε n r < 1) :
-    ¬ Game.SuccWithin (fun A m => seedRecoveryGame (P m) (A m)) Within ε :=
-  Game.SuccWithin.not_of_lt n r A hA
-    (by rw [succProbability_seedRecoveryGame_of_forall (P n) hw hrec]; exact hlt)
 
 end Cslib.Crypto.PRG.LinearCongruential

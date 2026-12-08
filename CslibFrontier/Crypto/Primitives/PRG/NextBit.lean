@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Game.Inversion
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -275,9 +274,7 @@ theorem Generator.guessingAdvantage_predictionExperiment_eq (G : Generator Seed 
     (i : Fin m) (predictor : Adversary (Fin i → Bool)) :
     (Game.guessingAdvantage (G.predictionExperiment i predictor) : ℝ) =
       G.predictionAdvantage i predictor := by
-  rw [Game.coe_guessingAdvantage]
-  dsimp only [Game.succProbability]
-  rw [ENNReal.coe_toNNReal_eq_toReal, Generator.predictionAdvantage]
+  rw [Game.coe_guessingAdvantage, Game.coe_succProbability, Generator.predictionAdvantage]
 
 /-- Concrete unpredictability against admissible predictors
 [Boneh and Shoup, Definition 3.3 with an explicit error][BonehShoup2023]: every admissible predictor

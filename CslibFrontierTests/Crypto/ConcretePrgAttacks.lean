@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.PseudorandomGenerator.LFSR
+import CslibFrontier.Crypto.Game.StageControl
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.PRG.LFSR
 import CslibFrontier.Crypto.Primitives.PRG.LinearCongruential.Concrete
@@ -15,29 +16,33 @@ import CslibFrontier.Crypto.Primitives.PRG.NextBit
 import Mathlib.Tactic.NormNum
 
 /-!
-# Checked tests for concrete PRG bounds and LFSR/LCG attacks
+# Checked tests for concrete PRG bounds and explicit LFSR/LCG attacks
 
-Standalone private tests exercising the concrete declarations added or updated by PR #11211:
+Standalone private tests exercising:
 
 1. **Next-bit guessing-advantage bridge (`Primitives/PRG/NextBit.lean`):**
    `Generator.guessingAdvantage_predictionExperiment_eq` on `LFSR.generator [true, false, true] 3 5`
    (`1 / 2`) and on the 2-bit identity generator (`0`).
-2. **LFSR word-level concrete attack (`Computational/PseudorandomGenerator/LFSR.lean`):**
-   exact `1 / 2` advantage of `rerunDistinguisher` (`advantage_prg_rerunDistinguisher`),
-   `LFSR.WithinControlTimeUpTo lenPlus1` refutations (`not_indistinguishableWithin_wordGenerator`)
-   against both constant `1 / 4` and realistic `(tapes + states + steps) / 2 ^ n` error
-   surfaces, and `states = 0` non-vacuity.
-3. **LCG seed-recovery games (`Primitives/PRG/LinearCongruential/Concrete.lean`):**
-   `seedSearch_eq` via `succProbability_seedRecoveryGame_seedSearch` on `⟨16, 5, 3, 2⟩`, direct
-   instantiation of `succProbability_seedRecoveryGame_of_forall` and
-   `not_succWithin_seedRecoveryGame` on `LinearCongruential.java8` (`1 / 2 < 1`), and the
+2. **Single-stage finite-control concrete budgets (`Crypto/Game/StageControl.lean`):**
+   `Game.WithinControlTimeUpTo.mono`, `Game.not_withinControlTimeUpTo_zero_states`, uniform
+   `IsPPT` schedule extraction (`Game.exists_polyControlSchedule_of_isPPT`), and
+   concrete-to-asymptotic recovery (`Game.indistinguishable_of_withinControlTimeUpTo`).
+3. **LFSR word-level concrete attack (`Computational/PseudorandomGenerator/LFSR.lean`):**
+   exact `1 / 2` advantage of `rerunDistinguisher` (`LFSR.advantage_prg_rerunDistinguisher`) and
+   `Game.WithinControlTimeUpTo encBool lenPlus1` refutation
+   (`LFSR.not_indistinguishableWithin_wordGenerator`) against the description-size-aware error
+   surface `fun n b => ((b.states * 3 ^ b.tapes + b.steps : ℕ) : ℝ≥0) / 2 ^ n`.
+4. **LCG seed-recovery games (`Primitives/PRG/LinearCongruential/Concrete.lean`):**
+   `seedSearch_eq` via `succProbability_seedRecoveryGame_seedSearch` on `⟨16, 5, 3, 2⟩`,
+   `LinearCongruential.java8` recovery via `succProbability_seedRecoveryGame_of_forall` (`= 1`), the
    degenerate `w = q` (`P.q ≤ P.w`) upper bound `≤ 1 / 16` via
-   `succProbability_seedRecoveryGame_le_inv_of_le`.
+   `succProbability_seedRecoveryGame_le_inv_of_le`, and the `w = 0` boundary (`= 0`).
 -/
 
+-- Standalone private test module; exports no definitions or theorems.
 set_option linter.privateModule false
 
-namespace CslibFrontierTests.Crypto.ConcretePrgPrpAttacks
+namespace CslibFrontierTests.Crypto.ConcretePrgAttacks
 
 open Cslib Cslib.BitString Cslib.Crypto Cslib.Crypto.PRG Cslib.Probability
 open Cslib.Probability.PMF Turing.MultiTapeTM
@@ -63,11 +68,15 @@ example (i : Fin 2) (pred : PRG.Adversary (Fin i → Bool)) :
     Generator.advantage, Generator.realExperiment, idBitGen2_outputDist,
     Generator.idealExperiment, sub_self, abs_zero]
 
-/-! ### 2. Word-level LFSR `WithinControlTimeUpTo` concrete refutations -/
+/-! ### 2. Word-level LFSR and `Game.WithinControlTimeUpTo` checks -/
 
 private def tapsConst (_ : ℕ) : List Bool := [true, false, true]
 
 private def lenPlus1 (n : ℕ) : ℕ := n + 1
+
+private theorem hlenPlus1_poly : PolynomiallyBounded lenPlus1 := by
+  unfold lenPlus1
+  exact PolynomiallyBounded.id.add (.const 1)
 
 private theorem hg_tapsConst :
     ComputableInPolyTime (LFSR.wordGenerator tapsConst lenPlus1) encBits encBits := by
@@ -89,31 +98,40 @@ example :
   LFSR.advantage_prg_rerunDistinguisher tapsConst (n := 2) (by decide)
 
 example :
-    ¬ LFSR.WithinControlTimeUpTo lenPlus1 0 ⟨1, 0, 10⟩
-      (LFSR.rerunDistinguisher tapsConst lenPlus1) := by
-  rintro ⟨_, _, hcomp⟩
-  exact not_computesInControlTimeOn_zero_states hcomp
+    ¬ Game.WithinControlTimeUpTo encBool lenPlus1 0 ⟨1, 0, 10⟩
+      (LFSR.rerunDistinguisher tapsConst lenPlus1) :=
+  Game.not_withinControlTimeUpTo_zero_states
+
+example :
+    ∃ budget : ℕ → StageControlBudget,
+      Game.IsPolynomialStageSchedule budget ∧
+      ∀ n, Game.WithinControlTimeUpTo encBool lenPlus1 n
+        ⟨(budget n).tapes + 1, (budget n).states + 1, (budget n).steps + 1⟩
+        (LFSR.rerunDistinguisher tapsConst lenPlus1) := by
+  obtain ⟨budget, hpoly, hw⟩ := Game.exists_polyControlSchedule_of_isPPT
+    (LFSR.isPPT_rerunDistinguisher hg_tapsConst) hlenPlus1_poly
+  exact ⟨budget, hpoly, fun n => (hw n).mono ⟨Nat.le_succ _, Nat.le_succ _, Nat.le_succ _⟩⟩
+
+example :
+    Game.Indistinguishable
+      (fun A m => ProbComp.eval (prgIdealGame lenPlus1 A m))
+      (fun A m => ProbComp.eval (prgIdealGame lenPlus1 A m))
+      (IsPPT encBool) :=
+  Game.indistinguishable_of_withinControlTimeUpTo hlenPlus1_poly
+    (Game.IndistinguishableWithin.refl _ _) fun _ _ d => by simp
 
 example :
     ¬ Game.IndistinguishableWithin
         (fun A m => ProbComp.eval (prgRealGame (LFSR.wordGenerator tapsConst lenPlus1) A m))
         (fun A m => ProbComp.eval (prgIdealGame lenPlus1 A m))
-        (LFSR.WithinControlTimeUpTo lenPlus1) (fun _ _ => 1 / 4) :=
-  LFSR.not_indistinguishableWithin_wordGenerator hg_tapsConst fun _ _ _ _ =>
-    ⟨0, by decide, by norm_num⟩
-
-example :
-    ¬ Game.IndistinguishableWithin
-        (fun A m => ProbComp.eval (prgRealGame (LFSR.wordGenerator tapsConst lenPlus1) A m))
-        (fun A m => ProbComp.eval (prgIdealGame lenPlus1 A m))
-        (LFSR.WithinControlTimeUpTo lenPlus1)
-        (fun n b => ((b.tapes + b.states + b.steps : ℕ) : ℝ≥0) / 2 ^ n) := by
+        (Game.WithinControlTimeUpTo encBool lenPlus1)
+        (fun n b => ((b.states * 3 ^ b.tapes + b.steps : ℕ) : ℝ≥0) / 2 ^ n) := by
   refine LFSR.not_indistinguishableWithin_wordGenerator hg_tapsConst
     fun tapes states T hT => ?_
-  have hbound : PolynomiallyBounded (fun n => tapes + states + T n) :=
-    ((PolynomiallyBounded.const tapes).add (.const states)).add hT
+  have hbound : PolynomiallyBounded (fun n => states * 3 ^ tapes + T n) :=
+    (PolynomiallyBounded.const (states * 3 ^ tapes)).add hT
   have hneg :
-      Filter.Tendsto (fun n => (((tapes + states + T n : ℕ) : ℝ≥0) / 2 ^ n : ℝ))
+      Filter.Tendsto (fun n => (((states * 3 ^ tapes + T n : ℕ) : ℝ≥0) / 2 ^ n : ℝ))
         Filter.atTop (nhds 0) := by
     simpa only [pow_zero, one_mul, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow,
       NNReal.coe_ofNat, zero_mul] using
@@ -155,24 +173,6 @@ example :
   LinearCongruential.succProbability_seedRecoveryGame_of_forall LinearCongruential.java8
     (by decide) fun hs => LinearCongruential.seedSearch_java8 hs
 
-example :
-    ¬ Game.SuccWithin
-        (fun A m =>
-          LinearCongruential.seedRecoveryGame ((fun _ => LinearCongruential.java8) m) (A m))
-        (fun _ (bound : ℕ) (A : ℕ → ℕ × ℕ × ℕ → ℕ) =>
-          ∀ s < LinearCongruential.java8.q,
-            A 0 (s / LinearCongruential.java8.w,
-              LinearCongruential.java8.next s / LinearCongruential.java8.w,
-              LinearCongruential.java8.next (LinearCongruential.java8.next s) /
-                LinearCongruential.java8.w) < bound)
-        (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  refine LinearCongruential.not_succWithin_seedRecoveryGame (fun _ => LinearCongruential.java8)
-    (n := 0) (r := LinearCongruential.java8.q)
-    (A := fun _ (r₁, r₂, r₃) => LinearCongruential.java8.seedSearch r₁ r₂ r₃) ?_ (by decide)
-    (fun hs => LinearCongruential.seedSearch_java8 hs) (by norm_num)
-  intro s hs
-  simpa only [LinearCongruential.seedSearch_java8 hs] using hs
-
 example (A : ℕ × ℕ × ℕ → ℕ) :
     Game.succProbability (LinearCongruential.seedRecoveryGame p16Deg A) ≤ 1 / 16 := by
   simpa [p16Deg] using
@@ -182,4 +182,4 @@ example (A : ℕ × ℕ × ℕ → ℕ) :
     Game.succProbability (LinearCongruential.seedRecoveryGame p1ZeroW A) = 0 := by
   simp [LinearCongruential.seedRecoveryGame, p1ZeroW, Game.succProbability]
 
-end CslibFrontierTests.Crypto.ConcretePrgPrpAttacks
+end CslibFrontierTests.Crypto.ConcretePrgAttacks
