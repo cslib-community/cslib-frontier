@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Program
-public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Parity
-import all CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
-import all CslibFrontier.Computability.PolyTime.Graph.RotationSystem
+import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Parity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat

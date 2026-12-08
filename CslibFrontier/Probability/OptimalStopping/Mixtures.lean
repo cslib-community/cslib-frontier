@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.OptimalStopping.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Option
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.Product
 import Mathlib.MeasureTheory.Integral.Lebesgue.Basic
@@ -192,12 +193,7 @@ private theorem randomizedStopIndex_cons_none (rule : BehavioralRule α) (past :
       rule (x :: past) false * randomizedStopIndex rule (x :: past) future none := by
   rw [randomizedStopIndex_cons_apply, PMF.pure_apply_of_ne _ _ (by simp), mul_zero, zero_add]
   congr 1
-  rw [PMF.map_apply, tsum_eq_single none]
-  · simp
-  · intro a ha
-    cases a with
-    | none => exact absurd rfl ha
-    | some j => simp
+  exact Cslib.Probability.PMF.map_optionMap_apply_none _ _
 
 /-- The expected payoff of a behavioral rule is the expectation of the reward evaluated at its
 stopping-time distribution. -/

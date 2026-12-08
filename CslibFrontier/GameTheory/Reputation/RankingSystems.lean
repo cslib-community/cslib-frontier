@@ -24,7 +24,6 @@ import Mathlib.LinearAlgebra.Matrix.Reindex
 import Mathlib.Topology.Algebra.InfiniteSum.Order
 import Mathlib.Topology.Algebra.InfiniteSum.Ring
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -405,21 +404,16 @@ theorem pageRankRep_dropEdge_strict_flip {ε : ℝ} (hε₀ : 0 < ε) (hε₁ : 
     | 0 => ε * (2 - ε)
     | 1 => ε
     | 2 => ε
-  have hF : ∀ v : Fin 3, F v = ε + (1 - ε) * ∑ u : Fin 3, F u * G.outNormalize.weight u v := by
-    intro v
-    fin_cases v
-    · simp only [F, G, TrustGraph.outNormalize_weight, Fin.sum_univ_three]; norm_num; ring
-    · simp only [F, G, TrustGraph.outNormalize_weight, Fin.sum_univ_three]; norm_num; ring
-    · simp only [F, G, TrustGraph.outNormalize_weight, Fin.sum_univ_three]; norm_num
-  have hF' : ∀ v : Fin 3, F' v = ε + (1 - ε) * ∑ u : Fin 3, F' u * G'.outNormalize.weight u v := by
-    intro v
-    fin_cases v
-    · simp only [F', G', TrustGraph.outNormalize_weight, Fin.sum_univ_three]; norm_num; ring
-    · simp only [F', G', TrustGraph.outNormalize_weight, Fin.sum_univ_three]; norm_num
-    · simp only [F', G', TrustGraph.outNormalize_weight, Fin.sum_univ_three]; norm_num
+  have hF (v : Fin 3) : F v = ε + (1 - ε) * ∑ u : Fin 3, F u * G.outNormalize.weight u v := by
+    fin_cases v <;> simp only [F, G, TrustGraph.outNormalize_weight, Fin.sum_univ_three] <;>
+      norm_num <;> ring
+  have hF' (v : Fin 3) : F' v = ε + (1 - ε) * ∑ u : Fin 3, F' u * G'.outNormalize.weight u v := by
+    fin_cases v <;> simp only [F', G', TrustGraph.outNormalize_weight, Fin.sum_univ_three] <;>
+      norm_num
+    ring
   have hEq : pageRankRep ε G = F := (pageRankRep_unique hε₀ hε₁ G hF).symm
   have hEq' : pageRankRep ε G' = F' := (pageRankRep_unique hε₀ hε₁ G' hF').symm
-  refine ⟨fun x hx y => by fin_cases x <;> fin_cases y <;> simp_all [G, G'], ?_, ?_⟩
+  refine ⟨fun x hx y => by simp [G, G', hx], ?_, ?_⟩
   · rw [hEq]; dsimp only [F]; nlinarith [sq_pos_of_pos (sub_pos.mpr hε₁)]
   · rw [hEq']; dsimp only [F']; nlinarith
 
@@ -442,56 +436,45 @@ theorem substochPageRank_rank_le_of_single_entry_le {V : Type*} [Fintype V] [Dec
       substochPageRank ε G' w ≤ substochPageRank ε G' v) := by
   have hF := substochPageRank_fixedPoint hε₀ hε₁ hG
   have hF' := substochPageRank_fixedPoint hε₀ hε₁ hG'
-  have hF0 (x : V) : 0 < substochPageRank ε G x :=
-    hε₀.trans_le (le_substochPageRank hε₀ hε₁ hG x)
-  have hF'0 (x : V) : 0 < substochPageRank ε G' x :=
-    hε₀.trans_le (le_substochPageRank hε₀ hε₁ hG' x)
   set F := substochPageRank ε G
   set F' := substochPageRank ε G'
+  have hF0 (x : V) : 0 < F x := hε₀.trans_le (le_substochPageRank hε₀ hε₁ hG x)
+  have hF'0 (x : V) : 0 < F' x := hε₀.trans_le (le_substochPageRank hε₀ hε₁ hG' x)
   have hwle (x y : V) : G.weight x y ≤ G'.weight x y := by
     by_cases h : (x, y) = (u, v)
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h; exact hle
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+      exact hle
     · exact (hother x y h).ge
-  -- Minimum principle for `F' / F`: `F ≤ F'`.
-  obtain ⟨n, -, hn⟩ := exists_min_image univ (fun x => F' x / F x) ⟨v, mem_univ v⟩
-  obtain ⟨σ, hσ, hσn⟩ : ∃ σ, (∀ x, σ * F x ≤ F' x) ∧ σ * F n = F' n :=
-    ⟨F' n / F n, fun x => (le_div_iff₀ (hF0 x)).1 (hn x (mem_univ x)),
-      div_mul_cancel₀ _ (hF0 n).ne'⟩
-  have hσ1 : 1 ≤ σ := by
-    have hsum : σ * ∑ y, F y * G.weight y n ≤ ∑ y, F' y * G'.weight y n := by
-      rw [mul_sum]
-      refine sum_le_sum fun y _ => ?_
-      rw [← mul_assoc]
-      exact mul_le_mul (hσ y) (hwle y n) (G.weight_nonneg y n) (hF'0 y).le
-    have hstep := mul_le_mul_of_nonneg_left hsum (sub_pos.2 hε₁).le
-    rw [hF n, hF' n] at hσn
-    by_contra! hlt
-    nlinarith [mul_pos hε₀ (sub_pos.2 hlt)]
-  have hFF' (x : V) : F x ≤ F' x :=
-    (le_mul_of_one_le_left (hF0 x).le hσ1).trans (hσ x)
-  -- Maximum principle for `F' / F`: the maximum is attained at `v`, or else it is at most `1`.
+  -- Minimum and maximum principles for `F' / F`: `F' w / F w ≤ F' v / F v`.
   obtain ⟨m, -, hm⟩ := exists_max_image univ (fun x => F' x / F x) ⟨v, mem_univ v⟩
-  obtain ⟨ρ, hρ, hρm⟩ : ∃ ρ, (∀ x, F' x ≤ ρ * F x) ∧ ρ * F m = F' m :=
-    ⟨F' m / F m, fun x => (div_le_iff₀ (hF0 x)).1 (hm x (mem_univ x)),
-      div_mul_cancel₀ _ (hF0 m).ne'⟩
-  have hratio : F' w * F v ≤ F' v * F w := by
+  have hdiv : F' w / F w ≤ F' v / F v := by
     by_cases hmv : m = v
-    · subst hmv
-      calc F' w * F m ≤ ρ * F w * F m := mul_le_mul_of_nonneg_right (hρ w) (hF0 m).le
-        _ = F' m * F w := by rw [mul_right_comm, hρm]
-    · have hρ1 : ρ ≤ 1 := by
+    · exact hmv ▸ hm w (mem_univ w)
+    · obtain ⟨n, -, hn⟩ := exists_min_image univ (fun x => F' x / F x) ⟨v, mem_univ v⟩
+      set σ := F' n / F n
+      have hσ (x : V) : σ * F x ≤ F' x := (le_div_iff₀ (hF0 x)).1 (hn x (mem_univ x))
+      have hσn : σ * F n = F' n := div_mul_cancel₀ _ (hF0 n).ne'
+      have hσ1 : 1 ≤ σ := by
+        have hsum : σ * ∑ y, F y * G.weight y n ≤ ∑ y, F' y * G'.weight y n := by
+          rw [mul_sum]
+          refine sum_le_sum fun y _ => ?_
+          rw [← mul_assoc]
+          exact mul_le_mul (hσ y) (hwle y n) (G.weight_nonneg y n) (hF'0 y).le
+        rw [hF n, hF' n] at hσn
+        nlinarith [mul_le_mul_of_nonneg_left hsum (sub_pos.2 hε₁).le]
+      set ρ := F' m / F m
+      have hρ (x : V) : F' x ≤ ρ * F x := (div_le_iff₀ (hF0 x)).1 (hm x (mem_univ x))
+      have hρm : ρ * F m = F' m := div_mul_cancel₀ _ (hF0 m).ne'
+      have hρ1 : ρ ≤ 1 := by
         have hsum : ∑ y, F' y * G'.weight y m ≤ ρ * ∑ y, F y * G.weight y m := by
           rw [mul_sum]
           refine sum_le_sum fun y _ => ?_
           rw [hother y m fun h => hmv (Prod.mk.inj h).2, ← mul_assoc]
           exact mul_le_mul_of_nonneg_right (hρ y) (G.weight_nonneg y m)
-        have hstep := mul_le_mul_of_nonneg_left hsum (sub_pos.2 hε₁).le
         rw [hF m, hF' m] at hρm
-        by_contra! hlt
-        nlinarith [mul_pos hε₀ (sub_pos.2 hlt)]
-      have hw : F' w ≤ F w := (hρ w).trans (mul_le_of_le_one_left (hF0 w).le hρ1)
-      rw [mul_comm (F' v)]
-      exact mul_le_mul hw (hFF' v) (hF0 v).le (hF0 w).le
+        nlinarith [mul_le_mul_of_nonneg_left hsum (sub_pos.2 hε₁).le]
+      exact (hm w (mem_univ w)).trans <| hρ1.trans <| hσ1.trans (hn v (mem_univ v))
+  have hratio : F' w * F v ≤ F' v * F w := (div_le_div_iff₀ (hF0 w) (hF0 v)).1 hdiv
   exact ⟨fun h => lt_of_mul_lt_mul_right (hratio.trans_lt (mul_lt_mul_of_pos_left h (hF'0 v)))
       (hF0 v).le,
     fun h => le_of_mul_le_mul_right (hratio.trans (mul_le_mul_of_nonneg_left h (hF'0 v).le))
@@ -504,35 +487,15 @@ private theorem cutWeight_edge_increase {V : Type*} [Fintype V] [DecidableEq V]
     (hother : ∀ x y, (x, y) ≠ (u, v) → G'.weight x y = G.weight x y) (X : Finset V) :
     cutWeight G'.weight X =
       cutWeight G.weight X + if u ∈ X ∧ v ∉ X then G'.weight u v - G.weight u v else 0 := by
-  have hsum : ∀ (W : V → V → ℝ), cutWeight W X =
-      ∑ x : V, ∑ y : V, if x ∈ X ∧ y ∉ X then W x y else 0 := fun W => by
-    have hcompl : univ.filter (fun y : V => y ∉ X) = univ \ X := Finset.ext fun _ => by simp
-    have hX : univ.filter (fun x : V => x ∈ X) = X := Finset.ext fun _ => by simp
-    have h1 : cutWeight W X = ∑ x : V, if x ∈ X then ∑ y ∈ univ \ X, W x y else 0 := by
-      rw [cutWeight, ← sum_filter, hX]
-    rw [h1]
-    refine sum_congr rfl fun x _ => ?_
-    by_cases hx : x ∈ X
-    · simp only [hx, true_and, ↓reduceIte, ← hcompl, sum_filter]
-    · simp only [hx, false_and, ↓reduceIte, sum_const_zero]
-  rw [hsum G'.weight, hsum G.weight]
-  have hdiff :
-      (∑ x : V, ∑ y : V, if x ∈ X ∧ y ∉ X then G'.weight x y else 0) -
-        (∑ x : V, ∑ y : V, if x ∈ X ∧ y ∉ X then G.weight x y else 0) =
+  have hdiff : cutWeight G'.weight X - cutWeight G.weight X =
       if u ∈ X ∧ v ∉ X then G'.weight u v - G.weight u v else 0 := by
-    rw [← sum_sub_distrib, sum_eq_single u]
-    · rw [← sum_sub_distrib, sum_eq_single v]
-      · split_ifs <;> ring
-      · intro y _ hyv
-        have hneq : (u, y) ≠ (u, v) := fun h => hyv (Prod.mk.inj h).2
-        rw [hother u y hneq, sub_self]
-      · intro hnot; exact absurd (mem_univ v) hnot
-    · intro x _ hxu
-      rw [← sum_sub_distrib]
-      refine sum_eq_zero fun y _ => ?_
-      have hneq : (x, y) ≠ (u, v) := fun h => hxu (Prod.mk.inj h).1
-      rw [hother x y hneq, sub_self]
-    · intro hnot; exact absurd (mem_univ u) hnot
+    simp only [cutWeight, ← sum_product', ← sum_sub_distrib]
+    by_cases h : (u, v) ∈ X ×ˢ (univ \ X)
+    · rw [sum_eq_single (u, v) (fun p _ hp => by rw [hother p.1 p.2 hp, sub_self])
+        (fun hn => absurd h hn)]
+      simp_all
+    · rw [sum_eq_zero (fun p hp => by rw [hother p.1 p.2 (fun e => h (e ▸ hp)), sub_self])]
+      simp_all
   linarith
 
 /-- **Monotonicity of Max-Flow reputation** ([FriedmanResnickSami2007, §27.5, p. 690]):
@@ -542,42 +505,26 @@ theorem isMonotonic_maxFlowRep : SeededRepFn.IsMonotonic maxFlowRep := by
   intro V _ _ G G' s u v _ huv hother w
   dsimp only
   simp only [maxFlowRep_eq_minRealCutBetween]
-  have hle_all : ∀ x y, G.weight x y ≤ G'.weight x y := fun x y => by
+  have hle_all (x y : V) : G.weight x y ≤ G'.weight x y := by
     by_cases hxy : (x, y) = (u, v)
-    · rcases Prod.mk.inj hxy with ⟨rfl, rfl⟩; exact huv
+    · rcases Prod.mk.inj hxy with ⟨rfl, rfl⟩
+      exact huv
     · exact (hother x y hxy).ge
-  have hcut_mono (X : Finset V) : cutWeight G.weight X ≤ cutWeight G'.weight X :=
-    sum_le_sum fun x _ => sum_le_sum fun y _ => hle_all x y
   have hmf_mono (t : V) : minRealCutBetween G.weight s t ≤ minRealCutBetween G'.weight s t := by
     rcases eq_or_ne s t with rfl | hst
     · simp [minRealCutBetween_self]
     · exact (le_minRealCutBetween_iff G'.weight hst _).mpr fun X hs ht =>
-        (minRealCutBetween_le_cutWeight G.weight hs ht).trans (hcut_mono X)
-  have hmf_nonneg (H : TrustGraph V) (t : V) : 0 ≤ minRealCutBetween H.weight s t := by
-    rcases eq_or_ne s t with rfl | hst
-    · simp [minRealCutBetween_self]
-    · exact (le_minRealCutBetween_iff H.weight hst 0).mpr fun X _ _ =>
-        sum_nonneg fun x _ => sum_nonneg fun y _ => H.weight_nonneg x y
+        (minRealCutBetween_le_cutWeight G.weight hs ht).trans
+          (sum_le_sum fun x _ => sum_le_sum fun y _ => hle_all x y)
   by_cases hws : w = s
   · subst hws
     simp only [minRealCutBetween_self]
-    exact ⟨fun hlt => hlt.trans_le (hmf_mono v), fun _ => hmf_nonneg G' v⟩
-  by_cases hvs : v = s
-  · subst hvs
-    have hweq : minRealCutBetween G'.weight v w = minRealCutBetween G.weight v w := by
-      refine le_antisymm ?_ ?_
-      · obtain ⟨X, hsX, hwX, hX⟩ := exists_cutWeight_eq_minRealCutBetween G.weight (Ne.symm hws)
-        have hcut : cutWeight G'.weight X = cutWeight G.weight X := by
-          rw [cutWeight_edge_increase hother X]; simp [hsX]
-        exact (minRealCutBetween_le_cutWeight G'.weight hsX hwX).trans (hcut ▸ hX.le)
-      · exact hmf_mono w
-    rw [hweq]
-    simp only [minRealCutBetween_self]
-    exact ⟨id, id⟩
+    exact ⟨fun hlt => hlt.trans_le (hmf_mono v), fun hle => hle.trans (hmf_mono v)⟩
   obtain ⟨Xw, hsXw, hwXw, hXw⟩ := exists_cutWeight_eq_minRealCutBetween G.weight (Ne.symm hws)
   by_cases hvXw : v ∈ Xw
   · have hcut_eq : cutWeight G'.weight Xw = cutWeight G.weight Xw := by
-      rw [cutWeight_edge_increase hother Xw]; simp [hvXw]
+      rw [cutWeight_edge_increase hother Xw]
+      simp [hvXw]
     have hw_le : minRealCutBetween G'.weight s w ≤ minRealCutBetween G.weight s w :=
       (minRealCutBetween_le_cutWeight G'.weight hsXw hwXw).trans (hcut_eq ▸ hXw.le)
     exact ⟨fun hlt => (hw_le.trans_lt hlt).trans_le (hmf_mono v),
@@ -587,26 +534,21 @@ theorem isMonotonic_maxFlowRep : SeededRepFn.IsMonotonic maxFlowRep := by
     refine ⟨fun hlt => absurd hlt (not_lt.mpr hv_le_w), fun hle => ?_⟩
     have heq : minRealCutBetween G.weight s v = minRealCutBetween G.weight s w :=
       le_antisymm hv_le_w hle
-    obtain ⟨Xv', hsXv', hvXv', hXv'⟩ :=
-      exists_cutWeight_eq_minRealCutBetween G'.weight (Ne.symm hvs)
+    have hsv : s ≠ v := fun h => hvXw (h ▸ hsXw)
+    obtain ⟨Xv', hsXv', hvXv', hXv'⟩ := exists_cutWeight_eq_minRealCutBetween G'.weight hsv
     have hsub := cutWeight_union_add_cutWeight_inter_le_of_nonneg G'.weight G'.weight_nonneg Xw Xv'
     have hinter : minRealCutBetween G'.weight s w ≤ cutWeight G'.weight (Xw ∩ Xv') :=
       minRealCutBetween_le_cutWeight G'.weight (mem_inter.mpr ⟨hsXw, hsXv'⟩)
         (fun h => hwXw (mem_inter.mp h).1)
+    have hnot_u : v ∉ Xw ∪ Xv' := fun h => (mem_union.mp h).elim hvXw hvXv'
     have hunion_G : cutWeight G.weight Xw ≤ cutWeight G.weight (Xw ∪ Xv') := by
-      have h1 : minRealCutBetween G.weight s v ≤ cutWeight G.weight (Xw ∪ Xv') :=
-        minRealCutBetween_le_cutWeight G.weight (mem_union_left Xv' hsXw)
-          (fun h => (mem_union.mp h).elim hvXw hvXv')
       rw [hXw, ← heq]
-      exact h1
+      exact minRealCutBetween_le_cutWeight G.weight (mem_union_left Xv' hsXw) hnot_u
     have hunion_G' : cutWeight G'.weight Xw ≤ cutWeight G'.weight (Xw ∪ Xv') := by
       rw [cutWeight_edge_increase hother Xw, cutWeight_edge_increase hother (Xw ∪ Xv')]
-      have hnot_u : v ∉ Xw ∪ Xv' := fun h => (mem_union.mp h).elim hvXw hvXv'
-      by_cases huXw : u ∈ Xw
-      · simp only [huXw, hvXw, mem_union_left Xv' huXw, hnot_u, not_false_eq_true, and_self,
-          ↓reduceIte]
-        linarith
-      · simp only [huXw, false_and, ↓reduceIte, add_zero]
+      by_cases hu : u ∈ Xw
+      · simp [hu, hvXw, hnot_u, hunion_G]
+      · simp only [hu, false_and, ↓reduceIte, add_zero]
         split_ifs <;> linarith
     rw [← hXv']
     linarith
@@ -777,28 +719,20 @@ theorem isNontrivial_inBidirectedClique {m : ℕ} (hm : 2 ≤ m) :
     { weight := fun i j => if i ≠ j ∧ i.val < m ∧ j.val < m then 1 else 0
       weight_nonneg := fun _ _ => by split_ifs <;> norm_num
       weight_diag := fun _ => by simp }
-  refine ⟨Fin (m + 1), inferInstance, inferInstance, G, ⟨m, by omega⟩, (0 : Fin (m + 1)), ?_⟩
+  refine ⟨Fin (m + 1), inferInstance, inferInstance, G, Fin.last m, 0, ?_⟩
   have h0 : ∃ C : Finset (Fin (m + 1)),
       (0 : Fin (m + 1)) ∈ C ∧ m ≤ C.card ∧
         ∀ a ∈ C, ∀ b ∈ C, a ≠ b → 0 < G.weight a b := by
-    let C : Finset (Fin (m + 1)) := univ.filter fun i : Fin (m + 1) => i.val < m
-    refine ⟨C, by simp [C]; omega, ?_, fun a ha b hb hab => ?_⟩
-    · have hcard : C.card = m := by
-        have hbij : C = univ.map ⟨fun i : Fin m => Fin.castSucc i, Fin.castSucc_injective m⟩ := by
-          ext x
-          simp only [C, mem_filter, mem_univ, true_and, mem_map, Function.Embedding.coeFn_mk]
-          exact ⟨fun hx => ⟨⟨x.val, hx⟩, rfl⟩, fun ⟨i, hi⟩ => hi ▸ i.isLt⟩
-        rw [hbij, card_map, card_univ, Fintype.card_fin]
-      exact hcard.ge
-    · simp only [C, mem_filter, mem_univ, true_and] at ha hb
-      simp [G, hab, ha, hb]
+    refine ⟨univ.erase (Fin.last m),
+      mem_erase.mpr ⟨by simp [Fin.ext_iff]; omega, mem_univ _⟩,
+      by simp [card_erase_of_mem], fun a ha b hb hab => ?_⟩
+    simp [G, hab, Fin.val_lt_last (mem_erase.mp ha).1, Fin.val_lt_last (mem_erase.mp hb).1]
   have hm_no : ¬ ∃ C : Finset (Fin (m + 1)),
-      (⟨m, by omega⟩ : Fin (m + 1)) ∈ C ∧ m ≤ C.card ∧
+      Fin.last m ∈ C ∧ m ≤ C.card ∧
         ∀ a ∈ C, ∀ b ∈ C, a ≠ b → 0 < G.weight a b := by
     rintro ⟨C, hmC, hcard, hcl⟩
-    have hgt1 : 1 < C.card := by omega
-    obtain ⟨b, hbC, hbm⟩ := exists_mem_ne hgt1 ⟨m, by omega⟩
-    have hpos := hcl ⟨m, by omega⟩ hmC b hbC hbm.symm
+    obtain ⟨b, hbC, hbm⟩ := exists_mem_ne (by omega : 1 < C.card) (Fin.last m)
+    have hpos := hcl (Fin.last m) hmC b hbC hbm.symm
     simp [G] at hpos
   simp [inBidirectedClique, h0, hm_no]
 
@@ -808,56 +742,37 @@ private theorem clique_pullback_of_fixedIncoming {V : Type} [Fintype V] [Decidab
     {C' : Finset S.Vertex} (huC' : u ∈ C') (hC'card : K + 2 ≤ C'.card)
     (hcl : ∀ a ∈ C', ∀ b ∈ C', a ≠ b → 0 < S.graph.weight a b) :
     ∃ C : Finset V, v ∈ C ∧ K + 2 ≤ C.card ∧ ∀ a ∈ C, ∀ b ∈ C, a ≠ b → 0 < G.weight a b := by
-  have hhon_nonempty : (C' \ S.sybils).Nonempty := by
-    rw [← card_pos]
-    have hle : C'.card ≤ (C' \ S.sybils).card + S.sybils.card := by
-      have hsub : C' ⊆ (C' \ S.sybils) ∪ S.sybils := fun x hx => by
-        by_cases h : x ∈ S.sybils <;> simp [hx, h]
-      exact (card_le_card hsub).trans (card_union_le _ _)
-    omega
-  obtain ⟨z₀, hz₀⟩ := hhon_nonempty
-  have hz₀C' : z₀ ∈ C' := (mem_sdiff.mp hz₀).1
-  have hz₀not : S.collapse z₀ ≠ v := mt S.mem_sybils.mpr (mem_sdiff.mp hz₀).2
-  have hz₀_eq : z₀ = S.honest (S.collapse z₀) hz₀not := (S.honestEmbed_collapse z₀ hz₀not).symm
+  have hhon : (C' \ S.sybils).Nonempty := by
+    have h1 := card_sdiff_add_card_inter C' S.sybils
+    have h2 := card_le_card (inter_subset_right (s₁ := C') (s₂ := S.sybils))
+    exact card_pos.mp (by omega)
+  obtain ⟨z₀, hz₀⟩ := hhon
+  rcases mem_sdiff.mp hz₀ with ⟨hz₀C', hz₀s⟩
+  have hz₀not : S.collapse z₀ ≠ v := mt S.mem_sybils.mpr hz₀s
   have hno_fake : ∀ x ∈ C', S.collapse x = v → x = S.primary := by
     intro x hxC' hxcol
     by_contra hne
-    have hzx : z₀ ≠ x := fun h => hz₀not (h ▸ hxcol)
-    have hpos := hcl z₀ hz₀C' x hxC' hzx
-    have hzero : S.graph.weight z₀ x = 0 := by
-      rw [hz₀_eq]
-      exact S.no_incoming_to_fake (S.collapse z₀) hz₀not x hxcol hne
-    linarith
+    have hpos := hcl z₀ hz₀C' x hxC' fun h => hz₀not (h ▸ hxcol)
+    rw [← S.honestEmbed_collapse z₀ hz₀not,
+      S.no_incoming_to_fake (S.collapse z₀) hz₀not x hxcol hne] at hpos
+    exact lt_irrefl 0 hpos
   have hinj : Set.InjOn S.collapse C' := by
     intro a ha b hb hab
     by_cases hav : S.collapse a = v
-    · have hbv : S.collapse b = v := hab ▸ hav
-      exact (hno_fake a ha hav).trans (hno_fake b hb hbv).symm
-    · have hbv : S.collapse b ≠ v := hab ▸ hav
-      rw [← S.honestEmbed_collapse a hav, ← S.honestEmbed_collapse b hbv]
+    · exact (hno_fake a ha hav).trans (hno_fake b hb (hab ▸ hav)).symm
+    · rw [← S.honestEmbed_collapse a hav, ← S.honestEmbed_collapse b (hab ▸ hav)]
       congr 1
       exact Subtype.ext hab
-  refine ⟨C'.image S.collapse, mem_image.mpr ⟨u, huC', S.mem_sybils.mp hu⟩, ?_, ?_⟩
-  · rwa [card_image_of_injOn hinj]
-  · intro a ha b hb hab
-    rcases mem_image.mp ha with ⟨a', ha', rfl⟩
-    rcases mem_image.mp hb with ⟨b', hb', rfl⟩
-    have hab' : a' ≠ b' := fun h => hab (congrArg S.collapse h)
-    have hpos := hcl a' ha' b' hb' hab'
-    have hcon : G.weight (S.collapse a') (S.collapse b') =
-        (S.graph.contract S.collapse).weight (S.collapse a') (S.collapse b') :=
-      congrArg (fun H : TrustGraph V => H.weight (S.collapse a') (S.collapse b')) S.contract_eq.symm
-    rw [hcon, TrustGraph.contract_weight_of_ne _ _ hab]
-    have hle_inner :
-        S.graph.weight a' b' ≤
-          ∑ y ∈ univ.filter (fun y => S.collapse y = S.collapse b'), S.graph.weight a' y :=
-      single_le_sum (fun y _ => S.graph.weight_nonneg a' y) (by simp)
-    have hle_outer :
-        (∑ y ∈ univ.filter (fun y => S.collapse y = S.collapse b'), S.graph.weight a' y) ≤
-          ∑ x ∈ univ.filter (fun x => S.collapse x = S.collapse a'),
-            ∑ y ∈ univ.filter (fun y => S.collapse y = S.collapse b'), S.graph.weight x y :=
-      single_le_sum (fun x _ => sum_nonneg fun y _ => S.graph.weight_nonneg x y) (by simp)
-    linarith
+  refine ⟨C'.image S.collapse, mem_image.mpr ⟨u, huC', S.mem_sybils.mp hu⟩,
+    by rwa [card_image_of_injOn hinj], fun a ha b hb hab => ?_⟩
+  rcases mem_image.mp ha with ⟨a', ha', rfl⟩
+  rcases mem_image.mp hb with ⟨b', hb', rfl⟩
+  have hG :=
+    congrArg (fun H : TrustGraph V => H.weight (S.collapse a') (S.collapse b')) S.contract_eq
+  rw [← hG, TrustGraph.contract_weight_of_ne _ _ hab]
+  refine (hcl a' ha' b' hb' fun h => hab (congrArg S.collapse h)).trans_le ?_
+  exact (single_le_sum (fun y _ => S.graph.weight_nonneg a' y) (by simp)).trans
+    (single_le_sum (fun x _ => sum_nonneg fun y _ => S.graph.weight_nonneg x y) (by simp))
 
 /-- **Exercise 27.8 — Theorem 27.7 changes under fixed incoming edges**
 ([FriedmanResnickSami2007, p. 697]): for every `1 ≤ K`, the nontrivial symmetric function
@@ -882,12 +797,8 @@ theorem isFixedIncomingKRankSybilproof_inBidirectedClique (K : ℕ) :
   intro V _ _ G v S hcard u hu w hw hlt
   classical
   simp only [inBidirectedClique] at hlt ⊢
-  have hv_no : ¬ ∃ C : Finset V, v ∈ C ∧ K + 2 ≤ C.card ∧
-      ∀ a ∈ C, ∀ b ∈ C, a ≠ b → 0 < G.weight a b := by
-    intro hv; split_ifs at hlt <;> norm_num at hlt
-  have hw_yes : ∃ C : Finset V, w ∈ C ∧ K + 2 ≤ C.card ∧
-      ∀ a ∈ C, ∀ b ∈ C, a ≠ b → 0 < G.weight a b := by
-    by_contra hw_no; simp [hv_no, hw_no] at hlt
+  split_ifs at hlt with hv_no _ hw_yes
+  all_goals norm_num at hlt
   have hu_no : ¬ ∃ C' : Finset S.Vertex, u ∈ C' ∧ K + 2 ≤ C'.card ∧
       ∀ a ∈ C', ∀ b ∈ C', a ≠ b → 0 < S.graph.weight a b := by
     rintro ⟨C', huC', hC'card, hcl⟩
@@ -896,28 +807,20 @@ theorem isFixedIncomingKRankSybilproof_inBidirectedClique (K : ℕ) :
       ∀ a ∈ C', ∀ b ∈ C', a ≠ b → 0 < S.graph.weight a b := by
     rcases hw_yes with ⟨C, hwC, hCcard, hcl⟩
     have hv_not_C : v ∉ C := fun hvC => hv_no ⟨C, hvC, hCcard, hcl⟩
-    let emb : {z : V // z ≠ v} → S.Vertex := fun z => S.honest z.val z.property
-    let Csub : Finset {z : V // z ≠ v} := C.attach.map
-      ⟨fun z : {x : V // x ∈ C} => ⟨z.val, fun h => hv_not_C (h ▸ z.property)⟩,
-        fun a b h => Subtype.ext (Subtype.mk.inj h)⟩
-    have hemb_inj : Function.Injective emb := fun a b h => by
-      have hc := congrArg S.collapse h
-      simp only [emb, SybilStrategy.collapse_honest] at hc
-      exact Subtype.ext hc
-    refine ⟨Csub.image emb, ?_, ?_, ?_⟩
-    · exact mem_image.mpr ⟨⟨w, hw⟩,
-        mem_map.mpr ⟨⟨w, hwC⟩, mem_attach _ _, rfl⟩, rfl⟩
-    · rw [card_image_of_injective _ hemb_inj, card_map, card_attach]
-      exact hCcard
-    · intro a ha b hb hab
-      rcases mem_image.mp ha with ⟨⟨a₀, ha₀⟩, haC, rfl⟩
-      rcases mem_image.mp hb with ⟨⟨b₀, hb₀⟩, hbC, rfl⟩
-      rcases mem_map.mp haC with ⟨⟨a₁, ha₁⟩, _, ha_eq⟩
-      rcases mem_map.mp hbC with ⟨⟨b₁, hb₁⟩, _, hb_eq⟩
-      have ha₀C : a₀ ∈ C := (Subtype.mk.inj ha_eq) ▸ ha₁
-      have hb₀C : b₀ ∈ C := (Subtype.mk.inj hb_eq) ▸ hb₁
-      have hab₀ : a₀ ≠ b₀ := fun h => hab (by subst h; rfl)
-      simpa only [emb, S.weight_honest_honest ha₀ hb₀] using hcl a₀ ha₀C b₀ hb₀C hab₀
+    let f : V → S.Vertex := fun z => if hz : z = v then S.primary else S.honest z hz
+    have hfinj : Set.InjOn f C := by
+      intro a ha b hb hab
+      have hav : a ≠ v := ne_of_mem_of_not_mem ha hv_not_C
+      have hbv : b ≠ v := ne_of_mem_of_not_mem hb hv_not_C
+      simpa [f, hav, hbv] using congrArg S.collapse hab
+    refine ⟨C.image f, mem_image.mpr ⟨w, hwC, by simp [f, hw]⟩,
+      by rwa [card_image_of_injOn hfinj], fun a ha b hb hab => ?_⟩
+    rcases mem_image.mp ha with ⟨a₀, ha₀, rfl⟩
+    rcases mem_image.mp hb with ⟨b₀, hb₀, rfl⟩
+    have ha₀v : a₀ ≠ v := ne_of_mem_of_not_mem ha₀ hv_not_C
+    have hb₀v : b₀ ≠ v := ne_of_mem_of_not_mem hb₀ hv_not_C
+    simpa [f, ha₀v, hb₀v, S.weight_honest_honest ha₀v hb₀v] using
+      hcl a₀ ha₀ b₀ hb₀ fun h => hab (congrArg f h)
   simp [hu_no, hw_yes']
 
 /-- **Exercise 27.8 — Theorem 27.8 is unchanged under fixed incoming edges**: Max-Flow remains
@@ -1035,44 +938,25 @@ private def fin3EdgeConfigEquiv :
     (if c.e10 then p else 1 - p) * (if c.e12 then p else 1 - p) *
     (if c.e20 then p else 1 - p) * (if c.e21 then p else 1 - p)
 
-private theorem bern_pow_step (p : ℝ) (b : Bool) (k n : ℕ) (hkn : k ≤ n) :
-    (if b then p else 1 - p) * (p ^ k * (1 - p) ^ (n - k)) =
-      p ^ ((if b then 1 else 0) + k) * (1 - p) ^ ((n + 1) - ((if b then 1 else 0) + k)) := by
-  cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte, zero_add]
-    have hsub : n + 1 - k = (n - k) + 1 := by omega
-    rw [hsub, pow_succ']; ring
-  · simp only [↓reduceIte]
-    have hsub : n + 1 - (1 + k) = n - k := by omega
-    rw [hsub, Nat.add_comm 1 k, pow_succ']; ring
-
 theorem erProbFin3_eq_pow (p : ℝ) (c : Fin3EdgeConfig) :
     erProbFin3 p c = p ^ c.edgeCount * (1 - p) ^ (6 - c.edgeCount) := by
-  rcases c with ⟨b1, b2, b3, b4, b5, b6⟩
-  have h1 : (if b6 then p else 1 - p) =
-      p ^ (if b6 then 1 else 0) * (1 - p) ^ (1 - if b6 then 1 else 0) := by
-    cases b6 <;> simp
-  have hb6 : (if b6 then 1 else 0) ≤ 1 := by cases b6 <;> decide
-  have hb5 : (if b5 then 1 else 0) + (if b6 then 1 else 0) ≤ 2 := by
-    cases b5 <;> cases b6 <;> decide
-  have hb4 : (if b4 then 1 else 0) + ((if b5 then 1 else 0) + (if b6 then 1 else 0)) ≤ 3 := by
-    cases b4 <;> cases b5 <;> cases b6 <;> decide
-  have hb3 : (if b3 then 1 else 0) +
-      ((if b4 then 1 else 0) + ((if b5 then 1 else 0) + (if b6 then 1 else 0))) ≤ 4 := by
-    cases b3 <;> cases b4 <;> cases b5 <;> cases b6 <;> decide
-  have hb2 : (if b2 then 1 else 0) + ((if b3 then 1 else 0) +
-      ((if b4 then 1 else 0) + ((if b5 then 1 else 0) + (if b6 then 1 else 0)))) ≤ 5 := by
-    cases b2 <;> cases b3 <;> cases b4 <;> cases b5 <;> cases b6 <;> decide
-  have hcount :
-      ((if b1 then 1 else 0) + (if b2 then 1 else 0) + (if b3 then 1 else 0) +
-        (if b4 then 1 else 0) + (if b5 then 1 else 0) + (if b6 then 1 else 0)) =
-      (if b1 then 1 else 0) + ((if b2 then 1 else 0) + ((if b3 then 1 else 0) +
-        ((if b4 then 1 else 0) + ((if b5 then 1 else 0) + (if b6 then 1 else 0))))) := by omega
-  simp only [erProbFin3, Fin3EdgeConfig.edgeCount, hcount]
-  rw [mul_assoc, mul_assoc, mul_assoc, mul_assoc, h1,
-    bern_pow_step p b5 _ 1 hb6, bern_pow_step p b4 _ 2 hb5,
-    bern_pow_step p b3 _ 3 hb4, bern_pow_step p b2 _ 4 hb3,
-    bern_pow_step p b1 _ 5 hb2]
+  have h1 (b : Bool) : (if b then p else 1 - p) =
+      p ^ (if b then 1 else 0) * (1 - p) ^ (if b then 0 else 1) := by cases b <;> simp
+  have h2 (b : Bool) : (if b then 1 else 0) + (if b then 0 else 1) = 1 := by cases b <;> rfl
+  have hsub : 6 - c.edgeCount =
+      (if c.e01 then 0 else 1) + (if c.e02 then 0 else 1) + (if c.e10 then 0 else 1) +
+        (if c.e12 then 0 else 1) + (if c.e20 then 0 else 1) + (if c.e21 then 0 else 1) := by
+    have := h2 c.e01
+    have := h2 c.e02
+    have := h2 c.e10
+    have := h2 c.e12
+    have := h2 c.e20
+    have := h2 c.e21
+    simp only [Fin3EdgeConfig.edgeCount]
+    omega
+  rw [hsub, erProbFin3, Fin3EdgeConfig.edgeCount]
+  simp only [h1, pow_add]
+  ring
 
 /-- Unit-weight loop-free directed trust graph on `Fin 3` determined by `c : Fin3EdgeConfig`. -/
 @[expose] def erGraphFin3 (c : Fin3EdgeConfig) : TrustGraph (Fin 3) where
@@ -1084,7 +968,9 @@ theorem erProbFin3_eq_pow (p : ℝ) (c : Fin3EdgeConfig) :
     | 2, 0 => if c.e20 then 1 else 0
     | 2, 1 => if c.e21 then 1 else 0
     | _, _ => 0
-  weight_nonneg i j := by fin_cases i <;> fin_cases j <;> dsimp <;> split_ifs <;> norm_num
+  weight_nonneg i j := by
+    have hb (b : Bool) : (0 : ℝ) ≤ if b then 1 else 0 := by cases b <;> norm_num
+    fin_cases i <;> fin_cases j <;> first | exact le_rfl | exact hb _
   weight_diag i := by fin_cases i <;> rfl
 
 /-- Total probability mass of `erProbFin3 p` across all `64` graphs equals `1`. -/
@@ -1112,7 +998,12 @@ theorem erManipProb_pathrank_fin3 (p : ℝ) :
 
 private theorem minRealCutBetween_fin3_zero (W : Fin 3 → Fin 3 → ℝ) {t other : Fin 3}
     (ht0 : (0 : Fin 3) ≠ t) (ho0 : other ≠ 0) (hot : other ≠ t) :
-    minRealCutBetween W 0 t = min (cutWeight W {0}) (cutWeight W {0, other}) := by
+    minRealCutBetween W 0 t = W 0 t + min (W 0 other) (W other t) := by
+  have hcuts : cutWeight W {0} = W 0 t + W 0 other ∧
+      cutWeight W {0, other} = W 0 t + W other t := by
+    fin_cases t <;> fin_cases other <;> simp_all [cutWeight, Fin.sum_univ_three]
+    all_goals ring
+  rw [← min_add_add_left, ← hcuts.1, ← hcuts.2]
   refine le_antisymm
     (le_min (minRealCutBetween_le_cutWeight W (by simp) (by simpa using ht0.symm))
       (minRealCutBetween_le_cutWeight W (by simp) (by simp [ht0.symm, hot.symm])))
@@ -1121,11 +1012,12 @@ private theorem minRealCutBetween_fin3_zero (W : Fin 3 → Fin 3 → ℝ) {t oth
     ext z
     have htri : z = 0 ∨ z = t ∨ z = other := by
       fin_cases t <;> fin_cases other <;> fin_cases z <;> simp_all
-    rcases htri with hz0 | hzt | hzo
-    · subst hz0; split_ifs <;> simp [hs]
-    · subst hzt; split_ifs <;> simp [ht, ht0.symm, hot.symm]
-    · subst hzo; by_cases ho : z ∈ X <;> simp [ho, ho0]
-  rw [hX]; split_ifs
+    rcases htri with rfl | rfl | rfl
+    · split_ifs <;> simp [hs]
+    · split_ifs <;> simp [ht, ht0.symm, hot.symm]
+    · by_cases ho : z ∈ X <;> simp [ho, ho0]
+  rw [hX]
+  split_ifs
   · exact min_le_right _ _
   · exact min_le_left _ _
 
@@ -1134,19 +1026,13 @@ private theorem maxFlowRep_erGraphFin3_values (c : Fin3EdgeConfig) :
       (if c.e01 then 1 else 0) + (if c.e02 && c.e21 then 1 else 0) ∧
     maxFlowRep (erGraphFin3 c) 0 2 =
       (if c.e02 then 1 else 0) + (if c.e01 && c.e12 then 1 else 0) := by
-  constructor
-  · rw [maxFlowRep_eq_minRealCutBetween,
-      minRealCutBetween_fin3_zero (erGraphFin3 c).weight (t := 1) (other := 2)
-        (by decide) (by decide) (by decide)]
-    rcases c with ⟨b01, b02, b10, b12, b20, b21⟩
-    cases b01 <;> cases b02 <;> cases b21 <;>
-      simp [cutWeight, Fin.sum_univ_three, erGraphFin3]
-  · rw [maxFlowRep_eq_minRealCutBetween,
-      minRealCutBetween_fin3_zero (erGraphFin3 c).weight (t := 2) (other := 1)
-        (by decide) (by decide) (by decide)]
-    rcases c with ⟨b01, b02, b10, b12, b20, b21⟩
-    cases b01 <;> cases b02 <;> cases b12 <;>
-      simp [cutWeight, Fin.sum_univ_three, erGraphFin3]
+  have hmin (a b : Bool) :
+      min (if a then (1 : ℝ) else 0) (if b then 1 else 0) = if a && b then 1 else 0 := by
+    cases a <;> cases b <;> norm_num
+  simp only [maxFlowRep_eq_minRealCutBetween,
+    minRealCutBetween_fin3_zero _ (t := 1) (other := 2) (by decide) (by decide) (by decide),
+    minRealCutBetween_fin3_zero _ (t := 2) (other := 1) (by decide) (by decide) (by decide)]
+  exact ⟨congrArg _ (hmin c.e02 c.e21), congrArg _ (hmin c.e01 c.e12)⟩
 
 /-- Exact characterization of when node `1` can Sybil-overtake node `2` under unit-capacity
 Max-Flow on `erGraphFin3 c`: iff edges `0→1`, `0→2`, `1→2` are present and `2→1` is absent. -/
@@ -1156,75 +1042,61 @@ theorem canSybilFlipSeeded_maxFlow_fin3_iff (c : Fin3EdgeConfig) :
   have ⟨hf1, hf2⟩ := maxFlowRep_erGraphFin3_values c
   constructor
   · rintro ⟨hlt, hsv, hw, S, u, hu, hge⟩
-    dsimp only at hlt hge
-    have hval := isValueSybilproof_maxFlowRep (erGraphFin3 c) 0 1 hsv S u hu
-    dsimp only at hval
+    dsimp only at hlt
     have h02_le : (erGraphFin3 c).weight 0 2 ≤
         maxFlowRep S.graph (S.honest 0 hsv.symm) (S.honest 2 hw) := by
       rw [← S.weight_honest_honest hsv.symm hw]
       exact weight_le_maxFlowRep S.graph fun h => by simpa using congrArg S.collapse h
-    have h02_val : (erGraphFin3 c).weight 0 2 = if c.e02 then 1 else 0 := rfl
-    rw [h02_val] at h02_le
-    rw [hf1] at hlt hval
+    have hle : (if c.e02 then (1 : ℝ) else 0) ≤ maxFlowRep (erGraphFin3 c) 0 1 :=
+      h02_le.trans (hge.trans (isValueSybilproof_maxFlowRep (erGraphFin3 c) 0 1 hsv S u hu))
+    rw [hf1] at hlt hle
     rw [hf2] at hlt
-    rcases c with ⟨b01, b02, b10, b12, b20, b21⟩
+    rcases c with ⟨b01, b02, _, b12, _, b21⟩
     cases b01 <;> cases b02 <;> cases b12 <;> cases b21 <;>
       simp only [Bool.false_and, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
-        add_zero, zero_add] at hlt hval h02_le
+        add_zero, zero_add] at hlt hle
     all_goals first | exact ⟨rfl, rfl, rfl, rfl⟩ | linarith
   · rintro ⟨h01, h02, h12, h21⟩
     have hlt : maxFlowRep (erGraphFin3 c) 0 1 < maxFlowRep (erGraphFin3 c) 0 2 := by
-      rw [hf1, hf2, h01, h02, h12, h21]; norm_num
+      rw [hf1, hf2, h01, h02, h12, h21]
+      norm_num
     let G' : TrustGraph (Fin 4) :=
-      { weight := fun i j =>
-          match i, j with
-          | 0, 1 => 1
-          | 0, 2 => 1
+      { weight := fun i j => match i, j with
+          | 0, 1 | 0, 2 | 3, 2 => 1
           | 1, 0 => if c.e10 then 1 else 0
           | 2, 0 => if c.e20 then 1 else 0
-          | 3, 2 => 1
           | _, _ => 0
         weight_nonneg := fun i j => by
-          fin_cases i <;> fin_cases j <;> dsimp <;> split_ifs <;> norm_num
+          have hb (b : Bool) : (0 : ℝ) ≤ if b then 1 else 0 := by cases b <;> norm_num
+          fin_cases i <;> fin_cases j <;> first | exact le_rfl | exact zero_le_one | exact hb _
         weight_diag := fun i => by fin_cases i <;> rfl }
     let S : SybilStrategy (erGraphFin3 c) 1 :=
       { Vertex := Fin 4
         instFintype := inferInstance
         instDecidableEq := inferInstance
         graph := G'
-        collapse := fun
-          | 0 => 0
-          | 1 => 1
-          | 2 => 2
-          | 3 => 1
+        collapse := ![0, 1, 2, 1]
         exists_collapse_eq := ⟨1, rfl⟩
-        honestEmbed := fun w => if w.val = 0 then 0 else 2
-        collapse_honestEmbed := by
-          rintro ⟨w, hw⟩; fin_cases w
-          · rfl
-          · exact absurd rfl hw
-          · rfl
-        honestEmbed_collapse := fun x hx => by
-          fin_cases x
-          · rfl
-          · exact absurd rfl hx
-          · rfl
-          · exact absurd rfl hx
+        honestEmbed := fun w => Fin.castSucc w.val
+        collapse_honestEmbed := fun ⟨w, _⟩ => by fin_cases w <;> rfl
+        honestEmbed_collapse := fun x hx => by fin_cases x <;> first | rfl | exact absurd rfl hx
         contract_eq := by
+          have hfib (k : Fin 3) :
+              univ.filter (fun x : Fin 4 => (![0, 1, 2, 1] : Fin 4 → Fin 3) x = k) =
+                ![{0}, {1, 3}, {2}] k := by fin_cases k <;> decide
           ext i j
           by_cases hij : i = j
-          · subst hij; rw [TrustGraph.weight_diag, (erGraphFin3 c).weight_diag]
-          · rw [TrustGraph.contract_weight_of_ne _ _ hij]
-            fin_cases i <;> fin_cases j <;>
-              simp_all [sum_filter, Fin.sum_univ_four, G', erGraphFin3] }
+          · subst hij
+            rw [TrustGraph.weight_diag, (erGraphFin3 c).weight_diag]
+          · rw [TrustGraph.contract_weight_of_ne _ _ hij, hfib i, hfib j]
+            fin_cases i <;> fin_cases j <;> simp_all [G', erGraphFin3] }
     have h1' : 1 ≤ maxFlowRep G' 0 1 := by
       simpa [G'] using weight_le_maxFlowRep G' (s := 0) (t := 1) (by decide)
     have h2' : maxFlowRep G' 0 2 ≤ 1 := by
       simp only [maxFlowRep_eq_minRealCutBetween]
       exact (minRealCutBetween_le_cutWeight G'.weight (X := {0, 1}) (by decide)
         (by decide)).trans_eq (by simp [cutWeight, Fin.sum_univ_four, G'])
-    exact ⟨hlt, by decide, by decide, S, 1, S.mem_sybils.mpr rfl, by
-      change maxFlowRep G' 0 2 ≤ maxFlowRep G' 0 1; linarith⟩
+    exact ⟨hlt, by decide, by decide, S, 1, S.mem_sybils.mpr rfl, h2'.trans h1'⟩
 
 /-- **Exercise 27.9 (Max-Flow)** ([FriedmanResnickSami2007, p. 697]): on Erdős–Rényi random
 3-node directed trust graphs with edge probability `p`, the exact probability that node `1` can
@@ -1309,92 +1181,47 @@ private theorem fin3PR_cramer_eq (c : Fin3EdgeConfig) (i : Fin 3) :
 private theorem fin3PRMat_cast (c : Fin3EdgeConfig) (i j : Fin 3) :
     (fin3PRMat c i j : ℝ) =
       (if i = j then 4 else 0) - 2 * (erGraphFin3 c).outNormalize.weight j i := by
-  rcases c with ⟨b01, b02, b10, b12, b20, b21⟩
-  fin_cases j
-  · cases b01 <;> cases b02 <;> fin_cases i <;>
-      simp [fin3PRMat, fin3AdjBool, fin3OutDeg, erGraphFin3, TrustGraph.outNormalize_weight,
-        Fin.sum_univ_three] <;> norm_num
-  · cases b10 <;> cases b12 <;> fin_cases i <;>
-      simp [fin3PRMat, fin3AdjBool, fin3OutDeg, erGraphFin3, TrustGraph.outNormalize_weight,
-        Fin.sum_univ_three] <;> norm_num
-  · cases b20 <;> cases b21 <;> fin_cases i <;>
-      simp [fin3PRMat, fin3AdjBool, fin3OutDeg, erGraphFin3, TrustGraph.outNormalize_weight,
-        Fin.sum_univ_three] <;> norm_num
+  have hw (u v : Fin 3) : (erGraphFin3 c).weight u v = if fin3AdjBool c u v then 1 else 0 := by
+    fin_cases u <;> fin_cases v <;> rfl
+  have hsum : ∑ w : Fin 3, (erGraphFin3 c).weight j w = (fin3OutDeg c j : ℝ) := by
+    simp only [Fin.sum_univ_three, hw, fin3OutDeg, Nat.cast_add, apply_ite Nat.cast, Nat.cast_one,
+      Nat.cast_zero]
+  have hdeg : fin3AdjBool c j i = true → fin3OutDeg c j = 1 ∨ fin3OutDeg c j = 2 := by
+    have hall : ∀ (b1 b2 b3 b4 b5 b6 : Bool) (i j : Fin 3),
+        fin3AdjBool ⟨b1, b2, b3, b4, b5, b6⟩ j i = true →
+          fin3OutDeg ⟨b1, b2, b3, b4, b5, b6⟩ j = 1 ∨
+          fin3OutDeg ⟨b1, b2, b3, b4, b5, b6⟩ j = 2 := by decide
+    rcases c with ⟨b1, b2, b3, b4, b5, b6⟩
+    exact hall b1 b2 b3 b4 b5 b6 i j
+  rw [fin3PRMat, TrustGraph.outNormalize_weight, hsum, hw]
+  simp only [Int.cast_sub, Int.cast_ite, Int.cast_ofNat, Int.cast_zero]
+  congr 1
+  by_cases hji : fin3AdjBool c j i
+  · rcases hdeg hji with hd | hd <;> simp [hji, hd]
+  · simp [hji]
 
 private theorem pageRankRep_erGraphFin3_eq_cramer (c : Fin3EdgeConfig) (v : Fin 3) :
     pageRankRep (1 / 2) (erGraphFin3 c) v = (fin3PRNum c v : ℝ) / (fin3PRDet c : ℝ) := by
-  have hdet_pos : (0 : ℝ) < (fin3PRDet c : ℝ) := Int.cast_pos.mpr (fin3PR_det_pos c)
-  have hF : ∀ i : Fin 3,
+  have hdet_ne : (fin3PRDet c : ℝ) ≠ 0 := (Int.cast_pos.mpr (fin3PR_det_pos c)).ne'
+  have hF (i : Fin 3) :
       (fin3PRNum c i : ℝ) / (fin3PRDet c : ℝ) =
         1 / 2 + (1 - 1 / 2) * ∑ j : Fin 3,
           ((fin3PRNum c j : ℝ) / (fin3PRDet c : ℝ)) * (erGraphFin3 c).outNormalize.weight j i := by
-    intro i
-    have hcr : (fin3PRMat c i 0 : ℝ) * (fin3PRNum c 0 : ℝ) +
-        (fin3PRMat c i 1 : ℝ) * (fin3PRNum c 1 : ℝ) +
-        (fin3PRMat c i 2 : ℝ) * (fin3PRNum c 2 : ℝ) = 2 * (fin3PRDet c : ℝ) := by
+    have hcr : ∑ j : Fin 3, (fin3PRMat c i j : ℝ) * (fin3PRNum c j : ℝ) =
+        2 * (fin3PRDet c : ℝ) := by
+      rw [Fin.sum_univ_three]
       exact_mod_cast fin3PR_cramer_eq c i
-    rw [fin3PRMat_cast c i 0, fin3PRMat_cast c i 1, fin3PRMat_cast c i 2] at hcr
-    rw [Fin.sum_univ_three]
-    apply mul_left_cancel₀ hdet_pos.ne'
-    have hl : (fin3PRDet c : ℝ) * ((fin3PRNum c i : ℝ) / (fin3PRDet c : ℝ)) =
-        (fin3PRNum c i : ℝ) := mul_div_cancel₀ _ hdet_pos.ne'
-    have hr : (fin3PRDet c : ℝ) *
-        (1 / 2 + (1 - 1 / 2) *
-          ((fin3PRNum c 0 : ℝ) / (fin3PRDet c : ℝ) * (erGraphFin3 c).outNormalize.weight 0 i +
-           (fin3PRNum c 1 : ℝ) / (fin3PRDet c : ℝ) * (erGraphFin3 c).outNormalize.weight 1 i +
-           (fin3PRNum c 2 : ℝ) / (fin3PRDet c : ℝ) * (erGraphFin3 c).outNormalize.weight 2 i)) =
-        (1 / 2) * (fin3PRDet c : ℝ) + (1 / 2) *
-          ((fin3PRNum c 0 : ℝ) * (erGraphFin3 c).outNormalize.weight 0 i +
-           (fin3PRNum c 1 : ℝ) * (erGraphFin3 c).outNormalize.weight 1 i +
-           (fin3PRNum c 2 : ℝ) * (erGraphFin3 c).outNormalize.weight 2 i) := by
-      have hc (k : Fin 3) :
-          (fin3PRDet c : ℝ) * ((fin3PRNum c k : ℝ) / (fin3PRDet c : ℝ)) = (fin3PRNum c k : ℝ) :=
-        mul_div_cancel₀ _ hdet_pos.ne'
-      calc (fin3PRDet c : ℝ) *
-            (1 / 2 + (1 - 1 / 2) *
-              ((fin3PRNum c 0 : ℝ) / (fin3PRDet c : ℝ) * (erGraphFin3 c).outNormalize.weight 0 i +
-               (fin3PRNum c 1 : ℝ) / (fin3PRDet c : ℝ) * (erGraphFin3 c).outNormalize.weight 1 i +
-               (fin3PRNum c 2 : ℝ) / (fin3PRDet c : ℝ) * (erGraphFin3 c).outNormalize.weight 2 i))
-          = (1 / 2) * (fin3PRDet c : ℝ) + (1 / 2) *
-              (((fin3PRDet c : ℝ) * ((fin3PRNum c 0 : ℝ) / (fin3PRDet c : ℝ))) *
-                  (erGraphFin3 c).outNormalize.weight 0 i +
-               ((fin3PRDet c : ℝ) * ((fin3PRNum c 1 : ℝ) / (fin3PRDet c : ℝ))) *
-                  (erGraphFin3 c).outNormalize.weight 1 i +
-               ((fin3PRDet c : ℝ) * ((fin3PRNum c 2 : ℝ) / (fin3PRDet c : ℝ))) *
-                  (erGraphFin3 c).outNormalize.weight 2 i) := by ring
-        _ = _ := by rw [hc 0, hc 1, hc 2]
-    rw [hl, hr]
-    fin_cases i
-    · have hcr0 : (4 - 2 * (erGraphFin3 c).outNormalize.weight 0 0) * (fin3PRNum c 0 : ℝ) +
-          (0 - 2 * (erGraphFin3 c).outNormalize.weight 1 0) * (fin3PRNum c 1 : ℝ) +
-          (0 - 2 * (erGraphFin3 c).outNormalize.weight 2 0) * (fin3PRNum c 2 : ℝ) =
-          2 * (fin3PRDet c : ℝ) := by simpa using hcr
-      change (fin3PRNum c 0 : ℝ) =
-        1 / 2 * (fin3PRDet c : ℝ) + 1 / 2 *
-          ((fin3PRNum c 0 : ℝ) * (erGraphFin3 c).outNormalize.weight 0 0 +
-           (fin3PRNum c 1 : ℝ) * (erGraphFin3 c).outNormalize.weight 1 0 +
-           (fin3PRNum c 2 : ℝ) * (erGraphFin3 c).outNormalize.weight 2 0)
-      linarith
-    · have hcr1 : (0 - 2 * (erGraphFin3 c).outNormalize.weight 0 1) * (fin3PRNum c 0 : ℝ) +
-          (4 - 2 * (erGraphFin3 c).outNormalize.weight 1 1) * (fin3PRNum c 1 : ℝ) +
-          (0 - 2 * (erGraphFin3 c).outNormalize.weight 2 1) * (fin3PRNum c 2 : ℝ) =
-          2 * (fin3PRDet c : ℝ) := by simpa using hcr
-      change (fin3PRNum c 1 : ℝ) =
-        1 / 2 * (fin3PRDet c : ℝ) + 1 / 2 *
-          ((fin3PRNum c 0 : ℝ) * (erGraphFin3 c).outNormalize.weight 0 1 +
-           (fin3PRNum c 1 : ℝ) * (erGraphFin3 c).outNormalize.weight 1 1 +
-           (fin3PRNum c 2 : ℝ) * (erGraphFin3 c).outNormalize.weight 2 1)
-      linarith
-    · have hcr2 : (0 - 2 * (erGraphFin3 c).outNormalize.weight 0 2) * (fin3PRNum c 0 : ℝ) +
-          (0 - 2 * (erGraphFin3 c).outNormalize.weight 1 2) * (fin3PRNum c 1 : ℝ) +
-          (4 - 2 * (erGraphFin3 c).outNormalize.weight 2 2) * (fin3PRNum c 2 : ℝ) =
-          2 * (fin3PRDet c : ℝ) := by simpa using hcr
-      change (fin3PRNum c 2 : ℝ) =
-        1 / 2 * (fin3PRDet c : ℝ) + 1 / 2 *
-          ((fin3PRNum c 0 : ℝ) * (erGraphFin3 c).outNormalize.weight 0 2 +
-           (fin3PRNum c 1 : ℝ) * (erGraphFin3 c).outNormalize.weight 1 2 +
-           (fin3PRNum c 2 : ℝ) * (erGraphFin3 c).outNormalize.weight 2 2)
-      linarith
+    simp_rw [fin3PRMat_cast, sub_mul, ite_mul, zero_mul] at hcr
+    rw [sum_sub_distrib, sum_ite_eq] at hcr
+    simp only [mem_univ, ↓reduceIte] at hcr
+    have hmul : ∑ j : Fin 3, 2 * (erGraphFin3 c).outNormalize.weight j i * (fin3PRNum c j : ℝ) =
+        2 * ∑ j : Fin 3, (fin3PRNum c j : ℝ) * (erGraphFin3 c).outNormalize.weight j i := by
+      rw [mul_sum]
+      exact sum_congr rfl fun j _ => by ring
+    rw [hmul] at hcr
+    simp_rw [div_mul_eq_mul_div]
+    rw [← sum_div, div_eq_iff hdet_ne, add_mul, mul_assoc, div_mul_cancel₀ _ hdet_ne]
+    linarith
   exact (congrFun (pageRankRep_unique (by norm_num) (by norm_num) (erGraphFin3 c) hF) v).symm
 
 /-- **Exercise 27.9 (PageRank at `ε = 1 / 2`)** ([FriedmanResnickSami2007, p. 697]):
@@ -1413,51 +1240,39 @@ theorem erManipProb_pageRank_fin3 (p : ℝ) :
       CanSybilFlipGlobal (pageRankRep (1 / 2)) (erGraphFin3 c) 1 2 ↔
         fin3PRNum c 1 < fin3PRNum c 2 := by
     rw [canSybilFlipGlobal_iff_lt_of_isSymmetric (isSymmetric_pageRankRep (1 / 2)),
-      pageRankRep_erGraphFin3_eq_cramer c 1, pageRankRep_erGraphFin3_eq_cramer c 2]
-    have hdet_pos : (0 : ℝ) < (fin3PRDet c : ℝ) := Int.cast_pos.mpr (fin3PR_det_pos c)
-    rw [div_lt_div_iff_of_pos_right hdet_pos]
-    exact Int.cast_lt
-  have hcongr :
-      (∑ c : Fin3EdgeConfig,
-        (open scoped Classical in
-          if CanSybilFlipGlobal (pageRankRep (1 / 2)) (erGraphFin3 c) 1 2
-          then erProbFin3 p c else 0)) =
-      ∑ k ∈ range 7,
-        ((univ.filter fun c : Fin3EdgeConfig =>
-          c.edgeCount = k ∧ fin3PRNum c 1 < fin3PRNum c 2).card : ℝ) *
-          (p ^ k * (1 - p) ^ (6 - k)) := by
-    have h1 :
-        (∑ c : Fin3EdgeConfig,
-          (open scoped Classical in
-            if CanSybilFlipGlobal (pageRankRep (1 / 2)) (erGraphFin3 c) 1 2
-            then erProbFin3 p c else 0)) =
-        ∑ c ∈ univ.filter (fun c : Fin3EdgeConfig => fin3PRNum c 1 < fin3PRNum c 2),
-          erProbFin3 p c := by
-      rw [sum_filter]
-      refine sum_congr rfl fun c _ => ?_
-      classical
-      exact if_congr (hiff c) rfl rfl
-    rw [h1, ← sum_fiberwise_of_maps_to (t := range 7) (g := Fin3EdgeConfig.edgeCount) (fun c _ => by
-      have : c.edgeCount ≤ 6 := by
-        rcases c with ⟨b1, b2, b3, b4, b5, b6⟩
-        cases b1 <;> cases b2 <;> cases b3 <;> cases b4 <;> cases b5 <;> cases b6 <;> decide
-      exact mem_range.mpr (by omega))]
-    refine sum_congr rfl fun k _ => ?_
-    have hflt :
-        (univ.filter fun c : Fin3EdgeConfig => fin3PRNum c 1 < fin3PRNum c 2).filter
-          (fun c => c.edgeCount = k) =
-        univ.filter fun c : Fin3EdgeConfig => c.edgeCount = k ∧ fin3PRNum c 1 < fin3PRNum c 2 := by
-      ext c; simp [and_comm]
-    rw [hflt, sum_congr (g := fun _ => p ^ k * (1 - p) ^ (6 - k)) rfl fun c hc => by
-        rw [erProbFin3_eq_pow, (mem_filter.mp hc).2.1],
-      sum_const, nsmul_eq_mul]
+      pageRankRep_erGraphFin3_eq_cramer c 1, pageRankRep_erGraphFin3_eq_cramer c 2,
+      div_lt_div_iff_of_pos_right (Int.cast_pos.mpr (fin3PR_det_pos c)), Int.cast_lt]
   have hcard : ∀ k : Fin 7, (univ.filter fun c : Fin3EdgeConfig =>
       c.edgeCount = k ∧ fin3PRNum c 1 < fin3PRNum c 2).card = ![0, 2, 6, 8, 6, 3, 0] k := by
     decide +kernel
-  rw [hcongr, ← Fin.sum_univ_eq_sum_range (fun k => ((univ.filter fun c : Fin3EdgeConfig =>
-    c.edgeCount = k ∧ fin3PRNum c 1 < fin3PRNum c 2).card : ℝ) * (p ^ k * (1 - p) ^ (6 - k)))]
-  simp [hcard, Fin.sum_univ_succ]
-  ring
+  have hcnt (c : Fin3EdgeConfig) : c.edgeCount ∈ range 7 := by
+    have hb : ∀ b : Bool, (if b then 1 else 0) ≤ 1 := by decide
+    simp only [mem_range, Fin3EdgeConfig.edgeCount]
+    linarith [hb c.e01, hb c.e02, hb c.e10, hb c.e12, hb c.e20, hb c.e21]
+  calc (∑ c : Fin3EdgeConfig,
+        (open scoped Classical in
+          if CanSybilFlipGlobal (pageRankRep (1 / 2)) (erGraphFin3 c) 1 2
+          then erProbFin3 p c else 0))
+      = ∑ c ∈ univ.filter (fun c : Fin3EdgeConfig => fin3PRNum c 1 < fin3PRNum c 2),
+          erProbFin3 p c := by
+        rw [sum_filter]
+        exact sum_congr rfl fun c _ => by classical exact if_congr (hiff c) rfl rfl
+    _ = ∑ k ∈ range 7, ∑ c ∈ univ.filter (fun c : Fin3EdgeConfig =>
+          c.edgeCount = k ∧ fin3PRNum c 1 < fin3PRNum c 2), (p ^ k * (1 - p) ^ (6 - k)) := by
+        rw [← sum_fiberwise_of_maps_to (t := range 7) (g := Fin3EdgeConfig.edgeCount)
+          (fun c _ => hcnt c)]
+        refine sum_congr rfl fun k _ => ?_
+        rw [filter_filter]
+        exact sum_congr (by ext c; simp [and_comm]) fun c hc => by
+          rw [erProbFin3_eq_pow, (mem_filter.mp hc).2.1]
+    _ = ∑ k : Fin 7,
+          ((![0, 2, 6, 8, 6, 3, 0] k : ℕ) : ℝ) * (p ^ (k : ℕ) * (1 - p) ^ (6 - (k : ℕ))) := by
+        simp_rw [sum_const, nsmul_eq_mul]
+        rw [← Fin.sum_univ_eq_sum_range]
+        simp_rw [hcard]
+    _ = _ := by
+        simp [Fin.sum_univ_succ]
+        ring
 
 /-- **Exercise 27.9 comparison**: on random 3-node directed trust graphs with `0 < p < 1`,
 Pathrank (`0`) strictly beats Max-Flow (`p^3 (1 - p)`), which strictly beats PageRank (`ε = 1/2`).

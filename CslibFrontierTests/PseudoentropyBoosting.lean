@@ -30,6 +30,18 @@ example : (State.initial.add 1 [true, false, false]).predictors = [[true]] ∧
     listStrictMajority [true, false, false] = false ∧ listStrictMajority [true] = true ∧
     (State.initial.add 0 [true]).predictors = [[]] := by decide
 
+-- Encoded words match the former right-nested tuple encodings.
+example (state : State) :
+    State.encoding state =
+      encProd encBool (encProd encUnary (encList encBits))
+        (state.stopped, state.threshold, state.predictors) := rfl
+
+example (params : Parameters) :
+    Parameters.encoding params =
+      encProd encUnary (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))
+        (params.confidence, params.densityNumerator, params.densityBound,
+          params.rateBound, params.codeBound) := rfl
+
 example : (State.encoding ((State.initial.shift true).add 2 [true, false, true])).length =
     1 * (2 * 2 + 3) + 4 := by decide
 

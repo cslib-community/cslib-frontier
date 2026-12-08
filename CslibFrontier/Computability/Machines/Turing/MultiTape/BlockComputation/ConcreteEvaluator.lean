@@ -51,40 +51,18 @@ variable [Finite Q]
   RawController.Query.encMachineState ConcreteSupplier.encContext
     (GateReply.encState (k := k) (Q := Q))
 
-/-- Native queries use only the current actual caller or concrete supplier state. -/
-theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).query encState encNat (fun a => (encState a).length) :=
-  RawController.Query.machine_query_inSpace ConcreteSupplier.encContext GateReply.encState
-    template (GateReply.machine M e) (ConcreteSupplier.start M e) GateReply.answer
-    (GateReply.machine_query_inSpace M e) (ConcreteSupplier.start_inSpace M e)
-
-/-- Native transitions charge request initialization and extraction of the actual reply. -/
-theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
-      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
-  RawController.Query.machine_next_inSpace ConcreteSupplier.encContext GateReply.encState
-    template (GateReply.machine M e) (ConcreteSupplier.start M e) GateReply.answer
-    (GateReply.machine_next_inSpace M e) (GateReply.machine_halted_inSpace M e)
-    (ConcreteSupplier.start_inSpace M e) GateReply.answer_inSpace
-
-/-- Evaluation returns its state and emits no intermediate word. -/
-theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
-      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
-  RawController.Query.machine_emit_inSpace ConcreteSupplier.encContext GateReply.encState
-    template (GateReply.machine M e) (ConcreteSupplier.start M e) GateReply.answer
-    (ConcreteSupplier.start_inSpace M e)
-
-/-- The existing native raw-controller guard determines completion. -/
-theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).halted encState encBool (fun a => (encState a).length) :=
-  RawController.Query.machine_halted_inSpace ConcreteSupplier.encContext GateReply.encState
-    template (GateReply.machine M e) (ConcreteSupplier.start M e) GateReply.answer
-
-/-- The final bank remains in the actual returned state, rather than an output stream. -/
-theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).finish encState encBits (fun a => (encState a).length) :=
-  RawController.Query.machine_finish_inSpace ConcreteSupplier.encContext GateReply.encState
-    template (GateReply.machine M e) (ConcreteSupplier.start M e) GateReply.answer
+/-- Native linear-space certificates for all five components of `machine`. -/
+theorem machine_linearSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
+    (machine M e).LinearSpace encState := by
+  have hreply := GateReply.machine_linearSpace M e
+  exact
+    { query := RawController.Query.machine_query_inSpace _ _ _ _ _ _
+        hreply.query (ConcreteSupplier.start_inSpace M e)
+      next := RawController.Query.machine_next_inSpace _ _ _ _ _ _
+        hreply.next hreply.halted (ConcreteSupplier.start_inSpace M e) GateReply.answer_inSpace
+      emit := RawController.Query.machine_emit_inSpace _ _ _ _ _ _
+        (ConcreteSupplier.start_inSpace M e)
+      halted := RawController.Query.machine_halted_inSpace _ _ _ _ _ _
+      finish := RawController.Query.machine_finish_inSpace _ _ _ _ _ _ }
 
 end Turing.MultiTapePTM.BlockComputation.ConcreteEvaluator

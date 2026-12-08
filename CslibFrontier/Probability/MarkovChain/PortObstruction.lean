@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.Expander.MetricReplacement
+public import CslibFrontier.Foundations.Combinatorics.Expander.MetricPoincare
 public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 import CslibFrontier.Foundations.Combinatorics.Expander.LowerBound
+import CslibFrontier.Foundations.Combinatorics.Expander.MetricReplacement
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.MarkovChain.RotationSmoothing
 

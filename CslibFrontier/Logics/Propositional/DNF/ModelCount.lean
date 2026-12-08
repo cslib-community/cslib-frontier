@@ -49,6 +49,7 @@ estimator [Karp, Luby and Madras][KarpLubyMadras1989], [Mitzenmacher and Upfal, 
 
 * `Cslib.Logic.PL.Term.consistent`, `Cslib.Logic.PL.Term.force`, `Cslib.Logic.PL.Term.width`:
   consistency, forcing the literals of a term, and its number of distinct variables.
+* `Cslib.Logic.PL.DNF.clean`: drops inconsistent terms and deduplicates literals in each term.
 * `Cslib.Logic.PL.DNF.modelCount`: the number of satisfying assignments.
 * `Cslib.Logic.PL.wordAssignment`: the assignment reading the variables of a list from a word.
 
@@ -60,6 +61,9 @@ estimator [Karp, Luby and Madras][KarpLubyMadras1989], [Mitzenmacher and Upfal, 
   repeated literals keeps the value, and leaves a consistent term with `t.width` literals.
 * `Cslib.Logic.PL.Term.isTautClause_negate`: the negation of a term is a tautological clause
   exactly when the term is inconsistent.
+* `Cslib.Logic.PL.DNF.length_clean_le`, `Cslib.Logic.PL.DNF.eval_clean`,
+  `Cslib.Logic.PL.DNF.nodup_map_fst_of_mem_clean`: cleaning preserves evaluation and leaves terms
+  with distinct variables without increasing the number of terms.
 * `Cslib.Logic.PL.DNF.eval_congr`: a formula only depends on its variables.
 * `Cslib.Logic.PL.DNF.modelCount_eq_card_filter`: the count over words of `CNF.numVars φ` bits.
 * `Cslib.Logic.PL.DNF.card_filter_eval_eq_sum`: the partition by the first satisfied term.
@@ -195,6 +199,35 @@ exactly when the term is inconsistent, containing a variable with both signs. -/
     cases a₂ <;> cases b₂ <;> simp_all
 
 /-! ### Formulas -/
+
+/-- Drop inconsistent terms and deduplicate literals inside each term of a DNF formula. -/
+def DNF.clean (φ : DNF V) : DNF V :=
+  (φ.filter Term.consistent).map List.dedup
+
+/-- Cleaning a DNF formula does not increase its number of terms. -/
+theorem DNF.length_clean_le (φ : DNF V) : (DNF.clean φ).length ≤ φ.length :=
+  (List.length_map _).trans_le (List.length_filter_le _ _)
+
+/-- Cleaning a DNF formula preserves its value on every assignment. -/
+@[simp] theorem DNF.eval_clean (σ : V → Bool) (φ : DNF V) :
+    (DNF.clean φ).eval σ = φ.eval σ := by
+  rw [Bool.eq_iff_iff, DNF.eval_eq_true_iff, DNF.eval_eq_true_iff]
+  constructor
+  · rintro ⟨t', ht', htx⟩
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 ht'
+    exact ⟨t, (List.mem_filter.1 ht).1, by rwa [Term.eval_dedup] at htx⟩
+  · rintro ⟨t, ht, htx⟩
+    exact ⟨t.dedup, List.mem_map.2 ⟨t, List.mem_filter.2 ⟨ht, Term.consistent_of_eval htx⟩, rfl⟩,
+      by rwa [Term.eval_dedup]⟩
+
+/-- Every term of a cleaned DNF formula mentions each variable at most once. -/
+theorem DNF.nodup_map_fst_of_mem_clean {φ : DNF V} {t : Term V} (ht : t ∈ DNF.clean φ) :
+    (t.map Prod.fst).Nodup := by
+  obtain ⟨s, hs, rfl⟩ := List.mem_map.1 ht
+  obtain ⟨σ, hσ⟩ := Term.consistent_iff_exists_eval.1 (List.mem_filter.1 hs).2
+  have hlit := (Term.eval_eq_true_iff σ s).1 hσ
+  exact (List.nodup_dedup s).map_on fun l hl l' hl' hvar =>
+    Prod.ext hvar (by rw [← hlit l (List.mem_dedup.1 hl), ← hlit l' (List.mem_dedup.1 hl'), hvar])
 
 omit [DecidableEq V] in
 /-- A formula in disjunctive normal form only depends on the variables occurring in it. -/

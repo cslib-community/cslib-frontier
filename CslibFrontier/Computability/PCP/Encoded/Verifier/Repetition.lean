@@ -46,12 +46,13 @@ variable {C α : Type}
 def repeatedEdgeVerifier (width repeats : ℕ) (decode : (Fin width → Bool) → α)
     (eval : C → α → α → Bool) : PCPVerifier (Graph C) :=
   let single := edgeVerifier width decode eval
+  let roundCoins (i : ℕ) (gr : Graph C × List Bool) : Graph C × List Bool :=
+    (gr.1, BitString.listRow (single.coins gr.1) i gr.2)
   { coins := fun g => repeats * single.coins g
     queries := fun p => (List.range repeats).flatMap fun i =>
-      single.queries (p.1, BitString.listRow (single.coins p.1) i p.2)
+      single.queries (roundCoins i p)
     verdict := fun p => (List.range repeats).all fun i =>
-      single.verdict ((p.1.1, BitString.listRow (single.coins p.1.1) i p.1.2),
-        BitString.listRow (2 * width) i p.2) }
+      single.verdict (roundCoins i p.1, BitString.listRow (2 * width) i p.2) }
 
 /-- Independent checks use one separate coin block per repetition. -/
 @[simp]

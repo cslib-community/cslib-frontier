@@ -223,6 +223,15 @@ theorem Holds.nsmul {σ : V → Bool} {I : Ineq V} (c : ℕ) (h : I.Holds σ) : 
 @[simp] theorem coeff_leOne (v : V) : (leOne v).coeff = Finsupp.single v (-1) := rfl
 @[simp] theorem bound_leOne (v : V) : (leOne v).bound = -1 := rfl
 
+@[simp] theorem lhs_contra (σ : V → Bool) : (contra : Ineq V).lhs σ = 0 := by
+  simp [contra, lhs]
+
+@[simp] theorem lhs_nonneg (σ : V → Bool) (v : V) : (nonneg v).lhs σ = (σ v).toInt := by
+  simp [nonneg, lhs]
+
+@[simp] theorem lhs_leOne (σ : V → Bool) (v : V) : (leOne v).lhs σ = -(σ v).toInt := by
+  simp [leOne, lhs]
+
 /-- No assignment satisfies `0 ≥ 1`. -/
 theorem not_holds_contra (σ : V → Bool) : ¬ (contra : Ineq V).Holds σ := by
   simp [Holds, lhs]

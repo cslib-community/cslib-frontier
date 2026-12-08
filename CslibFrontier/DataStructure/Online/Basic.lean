@@ -376,6 +376,21 @@ theorem costFrom_cons (m : A.Mem) (r : P.Req) (rs : List P.Req) :
     A.costFrom m (r :: rs) =
       P.stepCost (A.project m) r (A.project (A.step m r)) + A.costFrom (A.step m r) rs := rfl
 
+/-- Running `runMem` across concatenated request lists composes sequentially. -/
+theorem runMem_append (m : A.Mem) (r₁ r₂ : List P.Req) :
+    A.runMem m (r₁ ++ r₂) = A.runMem (A.runMem m r₁) r₂ := by
+  induction r₁ generalizing m with
+  | nil => rfl
+  | cons r rs ih => exact ih (A.step m r)
+
+/-- Strategy costs add across concatenated request lists. -/
+theorem costFrom_append (m : A.Mem) (r₁ r₂ : List P.Req) :
+    A.costFrom m (r₁ ++ r₂) = A.costFrom m r₁ + A.costFrom (A.runMem m r₁) r₂ := by
+  induction r₁ generalizing m with
+  | nil => simp only [List.nil_append, costFrom_nil, runMem_nil, Nat.zero_add]
+  | cons r rs ih =>
+    simp only [List.cons_append, costFrom_cons, runMem_cons, ih, Nat.add_assoc]
+
 /-- Running `runMem` preserves `ValidMem`. -/
 theorem validMem_runMem {m : A.Mem} (hm : A.ValidMem m) (reqs : List P.Req) :
     A.ValidMem (A.runMem m reqs) := by

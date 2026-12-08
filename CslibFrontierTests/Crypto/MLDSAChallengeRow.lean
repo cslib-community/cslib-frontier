@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import all CslibFrontier.Crypto.Computational.MLDSA.SparseDigestChallenges
+import CslibFrontier.Crypto.Computational.MLDSA.SparseDigestChallenges
 meta import CslibFrontier.Crypto.Computational.MLDSA.SparseDigestChallenges
 
 /-!

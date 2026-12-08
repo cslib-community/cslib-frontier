@@ -17,6 +17,7 @@ Concrete checks for
 
 * `StepRecord.moveIn` clamps the input head to `[0, n + 1]`;
 * `StepRecord.inSym` is blank at `0` and at `n + 1`, and reads the input in between;
+* a sweeping input head is at `StepRecord.sweepPos`, where it reads the input bit of that time;
 * `tapeAt` reads what the latest earlier visit of a cell left, and a blank when no earlier step
   visited it;
 * a halted record is followed by itself (`StepRecord.Follows`).
@@ -40,6 +41,15 @@ example : StepRecord.moveIn 3 2 .zero = 2 ∧ StepRecord.moveIn 3 2 .pos = 3 ∧
 /-- The symbol under the input head: blank at position `0` and at `n + 1`. -/
 example : StepRecord.inSym [true, false] 0 = none ∧ StepRecord.inSym [true, false] 1 = some true ∧
     StepRecord.inSym [true, false] 2 = some false ∧ StepRecord.inSym [true, false] 3 = none := by
+  decide
+
+/-- A sweeping input head of an input of length `3` is at position `t + 1` until it reaches the
+right end. -/
+example : (List.range 6).map (StepRecord.sweepPos 3) = [1, 2, 3, 4, 4, 4] := by decide
+
+/-- At time `t` it reads bit `t` of the input, and a blank afterwards. -/
+example : (List.range 3).map (fun t => StepRecord.inSym [true, false] (StepRecord.sweepPos 2 t)) =
+    [some true, some false, none] := by
   decide
 
 /-! ### The work tape -/

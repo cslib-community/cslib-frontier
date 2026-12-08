@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Computational.DiscreteLog
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Crypto.Game.Statistical
 public import CslibFrontier.Languages.Probabilistic.BitString
+public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -20,11 +20,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.Repeat
+import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Concentration
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Uniform
@@ -578,6 +580,16 @@ noncomputable def sampleExp (n : ℕ) (d : F.Desc) : ProbComp ℕ :=
   exact isPPTOn_sampleModNat
     (hn.unary_add' ((ComputableInPolyTime.encoding_length encNat).comp hord)) hord
 
+/-- `F.sampleExp n d` flips at most `n + |encNat (F.order d)|` fair coins. -/
+theorem sampleExp_isQueryBounded (n : ℕ) (d : F.Desc) :
+    (F.sampleExp n d).IsQueryBounded (n + (encNat (F.order d)).length) := by
+  unfold sampleExp ProbComp.sampleModNat ProbComp.sampleBinaryNat
+  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr ?_)
+  have h := Cslib.BitString.isCostBounded_sampleList (fun _ => 1)
+    (n + (encNat (F.order d)).length)
+  rwa [Nat.mul_one] at h
+
 /-- Replacing one `sampleExp n d` draw by an exact uniform draw on `ZMod (F.order d)`
 changes `Game.advantage` by at most `1 / 2 ^ n`. -/
 theorem advantage_bind_sampleExp_le (n : ℕ) (d : F.Desc)
@@ -589,7 +601,7 @@ theorem advantage_bind_sampleExp_le (n : ℕ) (d : F.Desc)
   have hord_le : (F.order d : ℝ) ≤ 2 ^ (encNat (F.order d)).length := by
     exact_mod_cast (by simpa only [encNat_apply, ← Nat.size_eq_bits_len] using
       (Nat.lt_size_self (F.order d)).le)
-  rw [← NNReal.coe_le_coe, Game.advantage_eq_nndist, coe_nndist]
+  rw [← NNReal.coe_le_coe, Game.advantage_eq_nnDist, coe_nnDist]
   refine le_of_eq_of_le
     (congrArg (dist · _) (PMF.bind_map _ (Nat.cast : ℕ → ZMod (F.order d)) k).symm)
     ((PMF.dist_bind_le _ _ k).trans ((ProbComp.dist_map_natCast_eval_sampleModNat_le _ _).trans ?_))

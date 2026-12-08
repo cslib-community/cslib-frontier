@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.SlotArray
 public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
@@ -419,10 +418,6 @@ private theorem realizes_writeRem :
   realize <;> (rcases d with ⟨d, slot, val⟩; dsimp only at h ⊢) <;> first
     | exact masked_addr_lt h.1.rem_lt
     | fits [h.1.f_lt, rem_sh_add_le (slot &&& d.slotMask) h.1.remPack_le, h.1.fMask_lt_f, h.2]
-
-private theorem clientResult_readFull_le (s : Memory.State) (x : ClusterInput × ℕ) :
-    (Memory.spec 0).clientResult s (readFullProg x) ≤ 1 :=
-  Nat.and_le_right
 
 private theorem clientState_readFull (s : Memory.State) (x : ClusterInput × ℕ) :
     (Memory.spec 0).clientState s (readFullProg x) = s := rfl

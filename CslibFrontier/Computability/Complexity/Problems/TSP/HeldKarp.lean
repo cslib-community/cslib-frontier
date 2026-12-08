@@ -11,22 +11,15 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.TSP.HeldKarp
 public import CslibFrontier.Computability.Complexity.Problems.TSP
 public import CslibFrontier.Computability.Complexity.FineGrained
-import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
-import Cslib.Computability.Machines.Turing.MultiTape.Combinators.Id
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -343,18 +336,18 @@ private theorem getLast?_tabulateLSB {α : Type*} (m : ℕ) (g : List Bool → �
       (by intro he; have := congrArg List.length he; simp [length_tabulateLSB] at this),
       ih fun bs => g (true :: bs), List.replicate_succ]
 
+private theorem foldl_last_eq_getLast?_getD {α : Type*} (L : List α) (d : α) :
+    L.foldl (fun _ x => x) d = L.getLast?.getD d := by
+  induction L generalizing d with
+  | nil => rfl
+  | cons a t ih =>
+    cases t with
+    | nil => rfl
+    | cons b t => simp [ih, List.getLast?_eq_some_getLast]
+
 private theorem foldl_last_tabulateLSB {α : Type*} (m : ℕ) (g : List Bool → α) (d : α) :
     (tabulateLSB m g).foldl (fun _ x => x) d = g (List.replicate m true) := by
-  have hfl (l : List α) : ∀ d, l ≠ [] → some (l.foldl (fun _ x => x) d) = l.getLast? := by
-    induction l with
-    | nil => exact fun _ hne => absurd rfl hne
-    | cons a t ih =>
-      cases t with
-      | nil => exact fun _ _ => rfl
-      | cons b t => exact fun _ _ => ih a (List.cons_ne_nil _ _)
-  refine Option.some.inj ((hfl (tabulateLSB m g) d ?_).trans (getLast?_tabulateLSB m g))
-  intro he
-  simpa [length_tabulateLSB] using congrArg List.length he
+  rw [foldl_last_eq_getLast?_getD, getLast?_tabulateLSB, Option.getD_some]
 
 private def setOfBits (n : ℕ) (bs : List Bool) : Finset (Fin n) :=
   Finset.univ.filter fun j => bs.getD j.val false = true
@@ -507,10 +500,9 @@ private theorem computableInO_passOdds :
       (fun p => (encProd encOddParams (encList encRow) p).length +
         (p.2.length + 1) *
           ((encOddParams p.1).length + listMax (fun r => (encRow r).length) p.2 + 1) ^ d)
-      (fun p => (encOddParams p.1).length + (encList encRow p.2).length +
+      (fun p => (encProd encOddParams (encList encRow) p).length +
         (p.2.length + 1) *
-          (listMax (fun r => (encRow r).length) p.2 +
-            (encOddParams p.1).length + 1) ^ d) := by
+          ((encOddParams p.1).length + listMax (fun r => (encRow r).length) p.2 + 1) ^ d) := by
   have hstep : ComputableInPolyTime
       (fun q : (OddParams × Row) × Row => relaxRow q.1.1.1 (q.1.2.getD (q.1.1.2 + 1) none) q.2)
       (encProd (encProd encOddParams encRow) encRow) encRow := by
@@ -524,108 +516,44 @@ private theorem computableInO_passOdds :
     have hr1 : ComputableInPolyTime (fun q : (OddParams × Row) × Row => q.2)
         (encProd (encProd encOddParams encRow) encRow) encRow := by fun_prop
     exact computableInPolyTime_relaxRow.comp ((hd.prod hu).prod hr1)
-  obtain ⟨d, h⟩ := ComputableInO.streamPairAdjacentWith
+  exact ComputableInO.streamPairAdjacentWith
     (f := fun (p : OddParams) r₀ r₁ => relaxRow p.1 (r₀.getD (p.2 + 1) none) r₁) hstep
-  refine ⟨d, h.mono 3 (fun p => by dsimp only [encStreamInput]; omega) (fun p => ?_)⟩
-  dsimp only [encStreamInput]
-  rw [length_encProd,
-    add_comm ((encOddParams p.1).length) (listMax (fun r => (encRow r).length) p.2)]
-  omega
 
-private theorem length_encRow_foldl_last_le (L : List Row) :
-    (encRow (L.foldl (fun _ r => r) [])).length ≤ listMax (fun r => (encRow r).length) L := by
-  have hmem : ∀ (xs : List Row) (acc : Row),
-      xs.foldl (fun _ r => r) acc = acc ∨ xs.foldl (fun _ r => r) acc ∈ xs := by
-    intro xs acc
-    induction xs generalizing acc with
-    | nil => exact Or.inl rfl
-    | cons a xs ih =>
-      simp only [List.foldl_cons]
-      rcases ih a with h | h
-      · rw [h]; exact Or.inr List.mem_cons_self
-      · exact Or.inr (List.mem_cons_of_mem _ h)
-  rcases hmem L [] with h | h
-  · rw [h]; simp
-  · exact le_listMax (f := fun r => (encRow r).length) h
+private theorem length_encRow_foldl_last_le (L : List Row) (acc : Row) :
+    (encRow (L.foldl (fun _ r => r) acc)).length ≤
+      max (encRow acc).length (listMax (fun r => (encRow r).length) L) := by
+  rw [foldl_last_eq_getLast?_getD]
+  cases h : L.getLast? with
+  | none => exact le_max_left _ _
+  | some r =>
+    exact (le_listMax (f := fun r => (encRow r).length) (List.mem_of_getLast? h)).trans
+      (le_max_right _ _)
 
-private theorem computableInO_lastRow :
-    ComputableInO (fun L : List Row => L.foldl (fun _ r => r) [])
-      (encList encRow) encRow
-      (fun L => (encList encRow L).length + L.length * (listMax (fun r => (encRow r).length) L + 1))
-      (fun L => (encList encRow L).length + listMax (fun r => (encRow r).length) L) := by
-  obtain ⟨cnext, hnext, -⟩ :=
-    (PairEncoding.snd (enc₁ := encRow) (enc₂ := encRow) (enc := encProd encRow encRow)).inO_one
-  obtain ⟨ce, he⟩ := computableInTimeAndSpace_of_const (encIn := encProd encRow encRow)
-    (encOut := encUnit) ()
-  have hstate_le : ∀ (L : List Row) (j : ℕ),
-      (encRow ((L.take j).foldl (fun _ r => r) [])).length ≤
-        listMax (fun r => (encRow r).length) L := fun L j =>
-    (length_encRow_foldl_last_le (L.take j)).trans
-      (listMax_le (fun r hr => le_listMax (f := fun r => (encRow r).length)
-        (List.take_subset j L hr)))
-  have hlen (L : List Row) (j : ℕ) (hj : j < L.length) :
-      (encProd encRow encRow (streamState [] Prod.snd L j, L[j])).length + 1 ≤
-        3 * (listMax (fun r => (encRow r).length) L + 1) := by
-    have h0 := hstate_le L j
-    have ha := le_listMax (f := fun r => (encRow r).length) (List.getElem_mem hj)
-    rw [length_encProd]
-    simp only [streamState] at h0 ⊢
-    omega
-  obtain ⟨c, hc⟩ := ComputableInTimeAndSpace.streamFold_pair_sum
-    (g := fun p : Unit × List Row => p.2.foldl (fun _ r => r) [])
-    (encIn := encProd encUnit (encList encRow)) (encOut := encRow)
-    (encA := encRow) (encS := encRow) (encE := encUnit) (encF := encRow)
-    frameValueReader
-    (fun r => delimit (encRow r)) (fun r => delimit_ne_nil (encRow r))
-    (fun r rest => read_frameValueReader (encRow r) rest)
-    (fun _ => []) Prod.snd
-    (fun p => by cases p.1; rfl)
-    hnext he computableInTimeAndSpace_id
-    (fun p => by
-      simp [streamState, encRow])
-    (roundCost := fun p _ =>
-      (3 * cnext + 2 * ce + 6) * (listMax (fun r => (encRow r).length) p.2 + 1))
-    (sMax := fun p => cnext * (3 * (listMax (fun r => (encRow r).length) p.2 + 1)))
-    (lMax := fun p => listMax (fun r => (encRow r).length) p.2)
-    (fun p j hj => by
-      have h0 := hstate_le p.2 j
-      have h1 := hstate_le p.2 (j + 1)
-      have ha := le_listMax (f := fun r => (encRow r).length) (List.getElem_mem hj)
-      have hl := Nat.mul_le_mul_left cnext (hlen p.2 j hj)
-      have hM := Nat.zero_le (ce * listMax (fun r => (encRow r).length) p.2)
-      simp only [streamState] at h0 h1 hl ⊢
-      nlinarith)
-    (fun p j hj => (Nat.add_zero _).trans_le (Nat.mul_le_mul_left _ (hlen p.2 j hj)))
-    (fun p j _ => hstate_le p.2 j)
-    (fun p j hj => le_listMax (f := fun r => (encRow r).length) (List.getElem_mem hj))
-  have hwrap : ComputableInO (fun L : List Row => ((), L))
-      (encList encRow) (encProd encUnit (encList encRow))
-      (fun L => (encList encRow L).length) (fun L => (encList encRow L).length) := by
-    have hp := (ComputableInO.const (encIn := encList encRow) (encMid := encUnit) ()).prod
-      (ComputableInO.id' (encMid := encList encRow))
-    exact hp.mono 2 (fun _ => by omega) (fun _ => by omega)
-  have hf (L : List Row) : (encRow (L.foldl (fun _ r => r) [])).length ≤
-      listMax (fun r => (encRow r).length) L := by
-    simpa using hstate_le L L.length
-  have hpair : ComputableInO (fun p : Unit × List Row => p.2.foldl (fun _ r => r) [])
-      (encProd encUnit (encList encRow)) encRow
-      (fun p => (encList encRow p.2).length +
-        p.2.length * (listMax (fun r => (encRow r).length) p.2 + 1))
-      (fun p => listMax (fun r => (encRow r).length) p.2) := by
-    refine (ComputableInBigO.of_bounds hc
-      (.const_mul c (.of_le_linear (3 * cnext + 2 * ce + 9) 6 fun p => ?_))
-      (.const_mul c (.of_le_linear (3 * cnext + 1) (3 * cnext + 1) fun p => by nlinarith)))
-      |>.with_output_bound (.of_le fun p => hf p.2)
-    have hlm : listMax (fun r => (encRow r).length) p.2 ≤
-        p.2.length * (listMax (fun r => (encRow r).length) p.2 + 1) :=
-      listMax_le fun r hr => (le_listMax (f := fun r => (encRow r).length) hr).trans
-        ((Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (List.length_pos_of_mem hr)))
-    have := hf p.2
-    simp only [streamState, List.take_length, Finset.sum_const, Finset.card_range, smul_eq_mul,
-      encProd_apply, encUnit_apply, Turing.MultiTapeTM.delimit_nil, List.length_append,
-      List.length_singleton]
-    nlinarith
-  exact (hpair.comp hwrap).mono 2 (fun _ => by dsimp; omega) (fun _ => by dsimp; omega)
+private theorem computableInO_lastRowHead :
+    ∃ d, ComputableInO (fun L : List Row => ((L.foldl (fun _ r => r) []).headD none).getD 0)
+      (encList encRow) encNat
+      (fun L => (encList encRow L).length +
+        (L.length + 1) * (listMax (fun r => (encRow r).length) L + 1) ^ d)
+      (fun L => (encList encRow L).length +
+        (listMax (fun r => (encRow r).length) L + 1) ^ d) := by
+  let lMax : Row × List Row → ℕ :=
+    fun p => max (encRow p.1).length (listMax (fun r => (encRow r).length) p.2)
+  have hfin : ComputableInPolyTime (fun r : Row => (r.headD none).getD 0) encRow encNat :=
+    optionGetDWithInput (listHeadDWithInput id' (const none)) (const 0)
+  obtain ⟨d, hsf⟩ := ComputableInO.streamFold_pair_final (encA := encRow) (encS := encRow)
+    (encOut := encNat) (next := Prod.snd) (finish := fun r : Row => (r.headD none).getD 0)
+    (by fun_prop) hfin (lMax := lMax)
+    (fun p j _ => (length_encRow_foldl_last_le (p.2.take j) p.1).trans
+      (max_le_max_left _ (listMax_le fun r hr =>
+        le_listMax (f := fun r => (encRow r).length) (List.take_subset j p.2 hr))))
+    (fun p j hj => (le_listMax (f := fun r => (encRow r).length) (List.getElem_mem hj)).trans
+      (le_max_right _ _))
+  have hwrap : ComputableInO (fun L : List Row => (([] : Row), L))
+      (encList encRow) (encProd encRow (encList encRow))
+      (fun L => (encList encRow L).length) (fun L => (encList encRow L).length) :=
+    ((ComputableInO.constZero ([] : Row)).prod ComputableInO.id').weaken (by bigO) (by bigO)
+  refine ⟨d, (hsf.comp hwrap).mono_le (fun L => ?_) (fun L => ?_)⟩
+  all_goals simp [lMax, encRow]
 
 /-! ### Full DP iteration and semantic equivalence -/
 
@@ -751,9 +679,8 @@ private theorem maxDist_lt_two_pow (x : TSPInstance) :
     length_le_encList_of_mem encNat ha
   have hr_len : (encList encNat row).length ≤ (encList (encList encNat) x.dist).length :=
     length_le_encList_of_mem (encList encNat) hrow
-  have hx_len : (encList (encList encNat) x.dist).length ≤ (encTSP x).length := by
-    rw [encTSP_apply]
-    enc_len
+  have hx_len : (encList (encList encNat) x.dist).length ≤ (encTSP x).length :=
+    encTSP_dist_length_le x
   have hlt : a < 2 ^ (encNat a).length := by
     rw [encNat_apply, Nat.size_eq_bits_len]
     exact Nat.lt_size_self a
@@ -961,87 +888,69 @@ private theorem hkStep_invariant (x : TSPInstance) {n : ℕ} (hn_eq : x.dist.len
       (hkStep^[k] (hkInit x)).2 =
         tabulateLSB n (fun bs => G (setOfBits n (bs.rotate (n - k % n)))) ∧
       ValidFun x.dist n G) := by
+  let G₀ : Finset (Fin n) → Row := fun S => if S = ∅ then row0 x.dist else noneRow (n + 1)
+  have hrow0 (t : Fin (n + 1)) :
+      (row0 x.dist).getD t.val none = some (dist x.dist 0 t.val) := by
+    have ht_lt : t.val < x.dist.length := by rw [hn_eq]; exact t.isLt
+    simp only [row0, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range ht_lt,
+      Option.map_some, Option.getD_some]
+  have hStage0 : StageComplete x.dist n 0 G₀ := by
+    refine ⟨fun S => ⟨by by_cases hS : S = ∅ <;> simp [G₀, hS, row0, noneRow, hn_eq],
+      fun t v hv => ?_⟩, fun S hS t => ?_⟩
+    · by_cases hS : S = ∅
+      · subst hS
+        simp only [G₀, ↓reduceIte, hrow0] at hv
+        obtain rfl := Option.some.inj hv
+        exact ⟨[], List.nodup_nil, rfl, rfl⟩
+      · simp only [G₀, hS, ↓reduceIte, noneRow] at hv
+        rw [List.getD_eq_getElem _ _ (by simp [t.isLt]), List.getElem_replicate] at hv
+        cases hv
+    · have hS' : S = ∅ := Finset.card_eq_zero.1 (by omega)
+      subst hS'
+      exact ⟨dist x.dist 0 t.val, by simp only [G₀, ↓reduceIte, hrow0],
+        isLeast_walkCosts_empty _ t⟩
+  have hinit : hkInit x = ((x.dist, 0), tabulateLSB n fun bs => G₀ (setOfBits n bs)) := by
+    rw [hkInit, initTable, hn_eq, Nat.succ_sub_one, (iterate_doubleStep _ _ n).1,
+      ← tabulateLSB_eq_single_false]
+    refine congrArg (Prod.mk _) (tabulateLSB_congr fun bs hbs => ?_)
+    have hiff : setOfBits n bs = ∅ ↔ bs = List.replicate n false := by
+      refine ⟨fun h => List.ext_getElem (by simp [hbs]) fun j hj₁ _ => ?_,
+        fun h => h ▸ setOfBits_replicate_false n⟩
+      rw [List.getElem_replicate]
+      have hnot : (⟨j, hj₁.trans_eq hbs⟩ : Fin n) ∉ setOfBits n bs := by rw [h]; simp
+      simp only [setOfBits, Finset.mem_filter, Finset.mem_univ, true_and,
+        List.getD_eq_getElem _ _ hj₁] at hnot
+      exact Bool.eq_false_iff.2 hnot
+    simp [G₀, hiff]
   rcases Nat.eq_zero_or_pos n with rfl | hn_pos
-  · let G₀ : Finset (Fin 0) → Row := fun _ => row0 x.dist
-    have hV0 : ValidFun x.dist 0 G₀ := fun S => ⟨by simp [G₀, row0, hn_eq], fun t v hv => by
-      obtain rfl : t = 0 := Fin.ext (by omega)
-      simp only [G₀, row0, hn_eq, List.range_succ, List.range_zero, List.nil_append,
-        List.map_cons, List.map_nil, Fin.val_zero, List.getD_cons_zero] at hv
-      obtain rfl := Option.some.inj hv
-      exact ⟨[], List.nodup_nil, Subsingleton.elim _ _, rfl⟩⟩
-    have hS0 : StageComplete x.dist 0 0 G₀ := ⟨hV0, fun S _ t => by
-      obtain ⟨rfl, rfl⟩ : S = ∅ ∧ t = 0 := ⟨Finset.eq_empty_of_isEmpty _, Fin.ext (by omega)⟩
-      exact ⟨dist x.dist 0 0, by simp [G₀, row0, hn_eq], isLeast_walkCosts_empty _ _⟩⟩
-    refine ⟨⟨G₀, by simp [hkInit, initTable, row0, tabulateLSB, G₀, hn_eq], hS0⟩, fun k hk => ?_⟩
+  · refine ⟨⟨G₀, congrArg Prod.snd hinit, hStage0⟩, fun k hk => ?_⟩
     obtain rfl : k = 0 := by omega
-    exact ⟨G₀, rfl, by simp [hkInit, initTable, row0, tabulateLSB, G₀, hn_eq], hV0⟩
-  · let G₀ : Finset (Fin n) → Row := fun S =>
-      if S = ∅ then row0 x.dist else noneRow (n + 1)
-    have hStage0 : StageComplete x.dist n 0 G₀ := by
-      refine ⟨fun S => ⟨?_, fun t v hv => ?_⟩, fun S hS t => ?_⟩
-      · by_cases hS : S = ∅ <;> simp [G₀, hS, row0, noneRow, hn_eq]
-      · by_cases hS : S = ∅
-        · subst hS
-          have ht_lt : t.val < x.dist.length := by rw [hn_eq]; exact t.isLt
-          simp only [G₀, ↓reduceIte, row0, List.getD_eq_getElem?_getD,
-            List.getElem?_map, List.getElem?_range ht_lt, Option.map_some, Option.getD_some] at hv
-          obtain rfl := Option.some.inj hv
-          exact ⟨[], List.nodup_nil, rfl, rfl⟩
-        · simp only [G₀, hS, ↓reduceIte, noneRow] at hv
-          rw [List.getD_eq_getElem _ _ (by simp [t.isLt]), List.getElem_replicate] at hv
-          cases hv
-      · have hS' : S = ∅ := Finset.card_eq_zero.1 (by omega)
-        subst hS'
-        have ht_lt : t.val < x.dist.length := by rw [hn_eq]; exact t.isLt
-        refine ⟨dist x.dist 0 t.val, ?_, isLeast_walkCosts_empty _ t⟩
-        simp only [G₀, ↓reduceIte, row0, List.getD_eq_getElem?_getD,
-          List.getElem?_map, List.getElem?_range ht_lt, Option.map_some, Option.getD_some]
-    have hinit : hkInit x = ((x.dist, 0), tabulateLSB n fun bs => G₀ (setOfBits n bs)) := by
-      rw [hkInit, initTable, hn_eq, Nat.succ_sub_one, (iterate_doubleStep _ _ n).1]
-      have hcongr : tabulateLSB n (fun bs => G₀ (setOfBits n bs)) =
-          tabulateLSB n (fun bs =>
-            if bs = List.replicate n false then row0 x.dist else noneRow (n + 1)) := by
-        refine tabulateLSB_congr fun bs hbs => ?_
-        have hiff : setOfBits n bs = ∅ ↔ bs = List.replicate n false := by
-          constructor
-          · intro h
-            refine List.ext_getElem (by simp [hbs]) fun j hj₁ hj₂ => ?_
-            rw [List.getElem_replicate]
-            have hnot : (⟨j, hj₁.trans_eq hbs⟩ : Fin n) ∉ setOfBits n bs := by rw [h]; simp
-            simp only [setOfBits, Finset.mem_filter, Finset.mem_univ, true_and] at hnot
-            rw [List.getD_eq_getElem _ _ hj₁] at hnot
-            cases hb : bs[j]
-            · rfl
-            · exact absurd hb hnot
-          · rintro rfl
-            exact setOfBits_replicate_false n
-        simp [G₀, hiff]
-      rw [hcongr, tabulateLSB_eq_single_false]
-    let step1 : ℕ × List Row → ℕ × List Row := fun q =>
+    exact ⟨G₀, congrArg Prod.fst hinit, congrArg Prod.snd hinit, hStage0.1⟩
+  · let step1 : ℕ × List Row → ℕ × List Row := fun q =>
       (q.1 + 1, passStep (fun r₀ r₁ =>
         relaxRow (x.dist.getD (q.1 + 1) []) (r₀.getD (q.1 + 1) none) r₁) q.2)
-    have hsync : ∀ (r : ℕ) (G_r : Finset (Fin n) → Row),
+    have hstep1_fst (L : List Row) (i : ℕ) : (step1^[i] (0, L)).1 = i := by
+      induction i with
+      | zero => rfl
+      | succ i ih => rw [Function.iterate_succ_apply']; simpa [step1] using ih
+    have hsync : ∀ (r : ℕ) (L : List Row),
         (hkStep^[r * n] (hkInit x)).1 = (x.dist, 0) →
-        (hkStep^[r * n] (hkInit x)).2 = tabulateLSB n (fun bs => G_r (setOfBits n bs)) →
-        StageComplete x.dist n r G_r →
+        (hkStep^[r * n] (hkInit x)).2 = L →
         ∀ i ≤ n,
           (hkStep^[r * n + i] (hkInit x)).1 = (x.dist, if i = n then 0 else i) ∧
-          (hkStep^[r * n + i] (hkInit x)).2 =
-            (step1^[i] (0, tabulateLSB n fun bs => G_r (setOfBits n bs))).2 := by
-      intro r G_r h1 h2 hSr i hi
+          (hkStep^[r * n + i] (hkInit x)).2 = (step1^[i] (0, L)).2 := by
+      intro r L h1 h2 i hi
       induction i with
       | zero => simp [h1, h2]
       | succ i ihi =>
         obtain ⟨hs1, hs2⟩ := ihi (by omega)
-        have hi_ne : i ≠ n := by omega
-        simp only [hi_ne, ↓reduceIte] at hs1
-        obtain ⟨_, hstep_i, -⟩ := stage_correct hn_pos r G_r hSr i (by omega)
+        simp only [show i ≠ n by omega, ↓reduceIte] at hs1
         rw [← Nat.add_assoc, Function.iterate_succ_apply', Function.iterate_succ_apply' step1,
           hkStep]
         simp only [hs1, hs2, hn_eq, Nat.succ_sub_one]
         refine ⟨by simp, ?_⟩
         dsimp only [step1]
-        rw [hstep_i, passStep]
+        rw [hstep1_fst L i, passStep]
     have hstage : ∀ r ≤ n, ∃ G_r : Finset (Fin n) → Row,
         (hkStep^[r * n] (hkInit x)).1 = (x.dist, 0) ∧
         (hkStep^[r * n] (hkInit x)).2 = tabulateLSB n (fun bs => G_r (setOfBits n bs)) ∧
@@ -1053,14 +962,13 @@ private theorem hkStep_invariant (x : TSPInstance) {n : ℕ} (hn_eq : x.dist.len
           by rw [Nat.zero_mul]; exact congrArg Prod.snd hinit, hStage0⟩
       | succ r ih =>
         obtain ⟨G_r, h1, h2, hSr⟩ := ih (by omega)
-        obtain ⟨G_end, hfst, hsnd, hVG, hmono, hdone⟩ := stage_correct hn_pos r G_r hSr n le_rfl
-        have hSr1 : StageComplete x.dist n (r + 1) G_end :=
-          stage_complete_succ hn_pos G_r hSr G_end hVG hmono hdone
-        obtain ⟨hs1, hs2⟩ := hsync r G_r h1 h2 hSr n le_rfl
+        obtain ⟨G_end, _, hsnd, hVG, hmono, hdone⟩ := stage_correct hn_pos r G_r hSr n le_rfl
+        obtain ⟨hs1, hs2⟩ := hsync r _ h1 h2 n le_rfl
         simp only [↓reduceIte] at hs1
         simp only [Nat.sub_self, List.rotate_zero] at hsnd
         rw [(by ring : (r + 1) * n = r * n + n)]
-        exact ⟨G_end, hs1, hs2.trans hsnd, hSr1⟩
+        exact ⟨G_end, hs1, hs2.trans hsnd,
+          stage_complete_succ hn_pos G_r hSr G_end hVG hmono hdone⟩
     refine ⟨?_, fun k hk => ?_⟩
     · obtain ⟨G_end, -, h2, hSn⟩ := hstage n le_rfl
       exact ⟨G_end, h2, hSn⟩
@@ -1068,18 +976,14 @@ private theorem hkStep_invariant (x : TSPInstance) {n : ℕ} (hn_eq : x.dist.len
       let i := k % n
       have hdiv_mod : r * n + i = k := by rw [mul_comm]; exact Nat.div_add_mod k n
       have hi_lt : i < n := Nat.mod_lt k hn_pos
-      have hr_le : r ≤ n := by
-        have : r * n ≤ n * n := (Nat.le_add_right _ i).trans (hdiv_mod.symm ▸ hk)
-        exact Nat.le_of_mul_le_mul_right this hn_pos
+      have hr_le : r ≤ n :=
+        Nat.le_of_mul_le_mul_right ((Nat.le_add_right _ i).trans (hdiv_mod.symm ▸ hk)) hn_pos
       obtain ⟨G_r, h1, h2, hSr⟩ := hstage r hr_le
       obtain ⟨G, -, hsnd, hVG, -⟩ := stage_correct hn_pos r G_r hSr i hi_lt.le
-      obtain ⟨hs1, hs2⟩ := hsync r G_r h1 h2 hSr i hi_lt.le
-      have hi_ne : i ≠ n := hi_lt.ne
-      simp only [hi_ne, ↓reduceIte] at hs1
-      have hmod_eq : (r * n + i) % n = i := by
-        rw [Nat.add_mod, Nat.mul_mod_left, Nat.zero_add, Nat.mod_mod, Nat.mod_eq_of_lt hi_lt]
-      rw [← hdiv_mod, hmod_eq]
-      exact ⟨G, hs1, by rw [hs2, hsnd], hVG⟩
+      obtain ⟨hs1, hs2⟩ := hsync r _ h1 h2 i hi_lt.le
+      simp only [hi_lt.ne, ↓reduceIte] at hs1
+      rw [hdiv_mod] at hs1 hs2
+      exact ⟨G, hs1, hs2.trans hsnd, hVG⟩
 
 private theorem tmOptCost_eq_heldKarp (x : TSPInstance) {n : ℕ} (hn : x.dist.length = n + 1) :
     tmOptCost x = heldKarp (fun i j : Fin (n + 1) => dist x.dist i j) := by
@@ -1103,135 +1007,190 @@ private theorem tmDecide_eq_heldKarpDecide (x : TSPInstance) :
 private theorem length_dist_le (x : TSPInstance) : x.dist.length ≤ (encTSP x).length :=
   (length_le_length_encList _ _).trans (encTSP_dist_length_le x)
 
-/-- The bounds `2 ^ (n - 1) * (|x| + 1) ^ a` grow with the exponent `a`. -/
-private theorem bigO_expBound_mono (a b : ℕ) (h : a ≤ b) :
-    (fun x : TSPInstance => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ a) ≼
-      fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ b :=
+private theorem computableInO_weaken_symm {α β : Type*} {f : α → β} {encIn : α ↪ List Bool}
+    {encOut : β ↪ List Bool} {T T' : α → ℕ}
+    (h : ComputableInO f encIn encOut T T) (hT : T ≼ T') :
+    ComputableInO f encIn encOut T' T' :=
+  h.weaken hT hT
+
+/-- Exponential-polynomial resource bound `2 ^ (n - 1) * (|encTSP x| + 1) ^ e`. -/
+private abbrev expPoly (e : ℕ) (x : TSPInstance) : ℕ :=
+  2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ e
+
+private theorem expPoly_pos (e : ℕ) (x : TSPInstance) : 1 ≤ expPoly e x :=
+  Nat.mul_le_mul Nat.one_le_two_pow (Nat.one_le_pow _ _ (Nat.succ_pos _))
+
+/-- The bounds `expPoly a` grow with the exponent `a`. -/
+private theorem bigO_expPoly_mono {a b : ℕ} (h : a ≤ b) : expPoly a ≼ expPoly b :=
   .of_le fun _ => Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) h)
 
-/-- A polynomial `(|x| + 1) ^ a` is within the bound `2 ^ (n - 1) * (|x| + 1) ^ b` for `a ≤ b`. -/
-private theorem bigO_polyBound_expBound (a b : ℕ) (h : a ≤ b) :
-    (fun x : TSPInstance => ((encTSP x).length + 1) ^ a) ≼
-      fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ b :=
-  (BigOLe.of_le fun _ => Nat.le_mul_of_pos_left _ Nat.one_le_two_pow).trans
-    (bigO_expBound_mono a b h)
+/-- A polynomial `(|x| + 1) ^ a` is within `expPoly b` for `a ≤ b`. -/
+private theorem bigO_pow_expPoly {a b : ℕ} (h : a ≤ b) :
+    (fun x : TSPInstance => ((encTSP x).length + 1) ^ a) ≼ expPoly b :=
+  (BigOLe.of_le fun _ => Nat.le_mul_of_pos_left _ Nat.one_le_two_pow).trans (bigO_expPoly_mono h)
+
+/-- The input length `|x|` is within `expPoly e` for `1 ≤ e`. -/
+private theorem bigO_length_expPoly {e : ℕ} (he : 1 ≤ e) :
+    (fun x : TSPInstance => (encTSP x).length) ≼ expPoly e :=
+  (BigOLe.of_le fun _ => by simp).trans (bigO_pow_expPoly he)
+
+/-- Multiplying an `expPoly b` bound by a factor at most `(|x| + 1) ^ a` stays in `expPoly e`
+whenever `a + b ≤ e`. -/
+private theorem bigO_mul_expPoly {f g : TSPInstance → ℕ} {a b e : ℕ}
+    (hf : ∀ x, f x ≤ ((encTSP x).length + 1) ^ a) (hg : g ≼ expPoly b) (h : a + b ≤ e) :
+    (fun x => f x * g x) ≼ expPoly e :=
+  (BigOLe.mul_left f hg (expPoly_pos b)).trans_le fun x =>
+    (Nat.mul_le_mul_right _ (hf x)).trans (by
+      simp only [expPoly]
+      rw [← mul_assoc, mul_comm (((encTSP x).length + 1) ^ a), mul_assoc, ← pow_add]
+      exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) h))
+
+/-- A product `p x * (f x) ^ d` with `p x ≤ kp * 2 ^ (n - 1)` and `f x ≤ kf * (|x| + 1) ^ a`
+is within `expPoly e` whenever `a * d ≤ e`. -/
+private theorem bigO_mul_pow_expPoly_of_le {p f : TSPInstance → ℕ} {kp kf a d e : ℕ}
+    (hp : ∀ x, p x ≤ kp * 2 ^ (x.dist.length - 1))
+    (hf : ∀ x, f x ≤ kf * ((encTSP x).length + 1) ^ a) (h : a * d ≤ e) :
+    (fun x => p x * (f x) ^ d) ≼ expPoly e :=
+  ⟨kp * kf ^ d, fun x => by
+    calc p x * (f x) ^ d
+        ≤ kp * 2 ^ (x.dist.length - 1) * (kf * ((encTSP x).length + 1) ^ a) ^ d :=
+          Nat.mul_le_mul (hp x) (Nat.pow_le_pow_left (hf x) d)
+      _ = kp * kf ^ d * (2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ (a * d)) := by
+          rw [mul_pow, ← pow_mul]; ring
+      _ ≤ kp * kf ^ d * (expPoly e x + 1) :=
+          Nat.mul_le_mul_left _ (Nat.le_succ_of_le
+            (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) h)))⟩
+
+/-- A power `(f x) ^ d` with `f x ≤ k * (|x| + 1) ^ a` is within `expPoly e` for `a * d ≤ e`. -/
+private theorem bigO_pow_expPoly_of_le {f : TSPInstance → ℕ} {k a d e : ℕ}
+    (hf : ∀ x, f x ≤ k * ((encTSP x).length + 1) ^ a) (h : a * d ≤ e) :
+    (fun x => (f x) ^ d) ≼ expPoly e := by
+  simpa only [one_mul] using bigO_mul_pow_expPoly_of_le (p := fun _ => 1) (kp := 1)
+    (fun _ => by simpa using Nat.one_le_two_pow) hf h
 
 private theorem mod_le_encTSP_length {x : TSPInstance} {n k : ℕ} (hx : x.dist.length = n + 1)
     (hk : k ≤ n * n) : k % n ≤ (encTSP x).length := by
-  have hdist_le : (encList (encList encNat) x.dist).length ≤ (encTSP x).length := by
-    rw [encTSP_apply]; enc_len
   rcases Nat.eq_zero_or_pos n with rfl | hn_pos
   · simp [Nat.eq_zero_of_le_zero hk]
-  · have hn_le : n + 1 ≤ (encTSP x).length :=
-      hx ▸ (length_le_length_encList (encList encNat) x.dist).trans hdist_le
+  · have hn_le : n + 1 ≤ (encTSP x).length := hx ▸ length_dist_le x
     have := Nat.mod_lt k hn_pos
     omega
 
-private theorem hkState_size_bound (x : TSPInstance) {n : ℕ} (hn : x.dist.length = n + 1)
-    {k : ℕ} (hk : k ≤ n * n) :
-    let st := hkStep^[k] (hkInit x)
-    st.1 = (x.dist, k % n) ∧
-      st.2.length = 2 ^ n ∧
-      (∀ r ∈ st.2, (encRow r).length ≤ 4 * ((encTSP x).length + 1) ^ 2) ∧
-      (encList encRow st.2).length ≤ 2 ^ n * (8 * ((encTSP x).length + 1) ^ 2 + 2) + 1 ∧
-      (encHKState st).length ≤ 2 ^ n * (8 * ((encTSP x).length + 1) ^ 2 + 2) +
-        6 * ((encTSP x).length + 1) := by
-  intro st
-  obtain ⟨-, hstep_inv⟩ := hkStep_invariant x hn
-  obtain ⟨G, h1, h2, hVG⟩ := hstep_inv k hk
-  have hlen_st2 : st.2.length = 2 ^ n := by
-    dsimp [st]
-    rw [h2, length_tabulateLSB]
-  have hmem_row : ∀ r ∈ st.2, ∃ S : Finset (Fin n), r = G S := by
-    intro r hr
-    dsimp [st] at hr
-    rw [h2] at hr
-    clear h1 h2 hlen_st2 hk
-    have htab : ∀ (m : ℕ) (f : List Bool → Row) (a : Row),
-        a ∈ tabulateLSB m f → ∃ bs, a = f bs := by
-      intro m f a ha
-      induction m generalizing f with
-      | zero => exact ⟨[], List.mem_singleton.1 ha⟩
-      | succ m ih =>
-        rcases mem_interleave.1 ha with h | h <;> obtain ⟨bs, hbs⟩ := ih _ h
-        exacts [⟨false :: bs, hbs⟩, ⟨true :: bs, hbs⟩]
-    obtain ⟨bs, rfl⟩ := htab n _ r hr
-    exact ⟨_, rfl⟩
-  have hrow_len : ∀ r ∈ st.2, (encRow r).length ≤ 4 * ((encTSP x).length + 1) ^ 2 := by
-    intro r hr
-    obtain ⟨S, rfl⟩ := hmem_row r hr
-    obtain ⟨hGS_len, hGS_val⟩ := hVG S
-    have hn_le_L : n + 1 ≤ (encTSP x).length := by
-      rw [← hn]
-      refine (length_le_length_encList (encList encNat) x.dist).trans ?_
-      rw [encTSP_apply]
-      enc_len
-    have hmax_lt : maxDist x.dist < 2 ^ (encTSP x).length := maxDist_lt_two_pow x
-    have hL_lt : n + 1 < 2 ^ (encTSP x).length := hn_le_L.trans_lt Nat.lt_two_pow_self
-    have hopt_le : ∀ o ∈ G S, (encSilentOption encNat o).length ≤ 2 * (encTSP x).length + 1 := by
-      intro o ho
-      cases o with
-      | none => simp
-      | some v =>
-        obtain ⟨j, hj, hj_eq⟩ := List.mem_iff_getElem.1 ho
-        have hv : (G S).getD j none = some v := by
-          rw [List.getD_eq_getElem _ _ hj, hj_eq]
-        obtain ⟨L, hLnd, hLset, rfl⟩ := hGS_val ⟨j, hGS_len ▸ hj⟩ v hv
-        have hL_len : L.length ≤ n := by
-          have := List.toFinset_card_of_nodup hLnd
-          rw [hLset] at this
-          calc L.length = S.card := this.symm
-            _ ≤ Fintype.card (Fin n) := Finset.card_le_univ _
-            _ = n := Fintype.card_fin n
-        have hwc := walkCost_le_mul_maxDist x.dist (0 : Fin (n + 1)) (L.map Fin.succ)
-          ⟨j, hGS_len ▸ hj⟩
-        simp only [List.length_map] at hwc
-        have hlt2 : walkCost (fun a b : Fin (n + 1) => dist x.dist a b) 0 (L.map Fin.succ)
-            ⟨j, hGS_len ▸ hj⟩ < 2 ^ (2 * (encTSP x).length) := by
-          calc _ ≤ (L.length + 1) * maxDist x.dist := hwc
-            _ ≤ (n + 1) * maxDist x.dist := Nat.mul_le_mul_right _ (by omega)
-            _ < 2 ^ (encTSP x).length * 2 ^ (encTSP x).length :=
-              Nat.mul_lt_mul_of_lt_of_lt hL_lt hmax_lt
-            _ = 2 ^ (2 * (encTSP x).length) := by rw [← pow_add, two_mul]
-        have hnat := length_encNat_le_of_lt_two_pow hlt2
-        simp only [encSilentOption_some, List.length_cons]
-        omega
-    calc (encRow (G S)).length
-        ≤ (G S).length * (2 * (2 * (encTSP x).length + 1) + 1) :=
-          length_encList_le (encSilentOption encNat) (G S) hopt_le
-      _ = (n + 1) * (4 * (encTSP x).length + 3) := by rw [hGS_len]; ring
-      _ ≤ (encTSP x).length * (4 * (encTSP x).length + 3) := Nat.mul_le_mul_right _ hn_le_L
-      _ ≤ 4 * ((encTSP x).length + 1) ^ 2 := by nlinarith only
-  have htab_len : (encList encRow st.2).length ≤
-      2 ^ n * (8 * ((encTSP x).length + 1) ^ 2 + 2) + 1 := by
-    have hsum := length_encList_le encRow st.2 hrow_len
-    rw [hlen_st2] at hsum
-    exact hsum.trans (by nlinarith only [Nat.one_le_two_pow (n := n)])
-  refine ⟨h1, hlen_st2, hrow_len, htab_len, ?_⟩
-  have h1' : st.1 = (x.dist, k % n) := h1
-  have hdist_le : (encList (encList encNat) x.dist).length ≤ (encTSP x).length := by
-    rw [encTSP_apply]; enc_len
-  have hmod_le := mod_le_encTSP_length hn hk
-  rw [show encHKState st = encProd (encProd (encList (encList encNat)) encUnary)
-    (encList encRow) (st.1, st.2) from rfl, length_encProd, h1', length_encProd,
-    encUnary_apply, List.length_replicate]
-  dsimp only
-  omega
+/-- Uniform size bounds on an intermediate state of the Held–Karp Turing-machine loop. -/
+private structure HKIterBound (x : TSPInstance) (st : HKState) : Prop where
+  tableLen : st.2.length ≤ 2 ^ (x.dist.length - 1)
+  rowLen : ∀ r ∈ st.2, (encRow r).length ≤ 4 * ((encTSP x).length + 1) ^ 2
+  distLen : (encList (encList encNat) st.1.1).length ≤ (encTSP x).length
+  idxLen : (encUnary st.1.2).length ≤ (encTSP x).length
+  stateLen : (encHKState st).length ≤ 16 * expPoly 2 x
+
+private theorem hkIterBound (x : TSPInstance) {k : ℕ}
+    (hk : k ≤ (x.dist.length - 1) * (x.dist.length - 1)) :
+    HKIterBound x (hkStep^[k] (hkInit x)) := by
+  cases hx : x.dist.length with
+  | zero =>
+    rw [hx] at hk
+    obtain rfl : k = 0 := by omega
+    have hxnil : x.dist = [] := List.length_eq_zero_iff.1 hx
+    have hst0 : hkInit x = (([], 0), [[]]) := by simp [hkInit, initTable, hxnil, row0]
+    rw [Function.iterate_zero_apply, hst0]
+    refine ⟨by simp [hx], fun r hr => by simp [List.mem_singleton.1 hr, encRow], by simp,
+      by simp [encUnary_apply], ?_⟩
+    have hlen_st : (encHKState (([], 0), ([[]] : List Row))).length ≤ 12 := by
+      simp [encHKState, encProd_apply, encList_cons, encList_nil, encUnary_apply,
+        Cslib.Encoding.delimit, encRow]
+    have := expPoly_pos 2 x
+    omega
+  | succ n =>
+    rw [hx, Nat.add_sub_cancel] at hk
+    set st := hkStep^[k] (hkInit x)
+    obtain ⟨-, hstep_inv⟩ := hkStep_invariant x hx
+    obtain ⟨G, h1, h2, hVG⟩ := hstep_inv k hk
+    have hlen_st2 : st.2.length = 2 ^ n := by rw [h2, length_tabulateLSB]
+    have hmem_row : ∀ r ∈ st.2, ∃ S : Finset (Fin n), r = G S := by
+      have htab : ∀ (m : ℕ) (f : List Bool → Row) (a : Row),
+          a ∈ tabulateLSB m f → ∃ bs, a = f bs := fun m => by
+        induction m with
+        | zero => exact fun f a ha => ⟨[], List.mem_singleton.1 ha⟩
+        | succ m ih =>
+          intro f a ha
+          rcases mem_interleave.1 ha with h | h <;> obtain ⟨bs, hbs⟩ := ih _ _ h
+          exacts [⟨false :: bs, hbs⟩, ⟨true :: bs, hbs⟩]
+      intro r hr
+      obtain ⟨bs, rfl⟩ := htab n _ r (h2 ▸ hr)
+      exact ⟨_, rfl⟩
+    have hrow_len : ∀ r ∈ st.2, (encRow r).length ≤ 4 * ((encTSP x).length + 1) ^ 2 := by
+      intro r hr
+      obtain ⟨S, rfl⟩ := hmem_row r hr
+      obtain ⟨hGS_len, hGS_val⟩ := hVG S
+      have hn_le_L : n + 1 ≤ (encTSP x).length := hx ▸ length_dist_le x
+      have hmax_lt : maxDist x.dist < 2 ^ (encTSP x).length := maxDist_lt_two_pow x
+      have hL_lt : n + 1 < 2 ^ (encTSP x).length := hn_le_L.trans_lt Nat.lt_two_pow_self
+      have hopt_le : ∀ o ∈ G S, (encSilentOption encNat o).length ≤ 2 * (encTSP x).length + 1 := by
+        intro o ho
+        cases o with
+        | none => simp
+        | some v =>
+          obtain ⟨j, hj, hj_eq⟩ := List.mem_iff_getElem.1 ho
+          have hv : (G S).getD j none = some v := by rw [List.getD_eq_getElem _ _ hj, hj_eq]
+          obtain ⟨L, hLnd, hLset, rfl⟩ := hGS_val ⟨j, hGS_len ▸ hj⟩ v hv
+          have hL_len : L.length ≤ n := by
+            rw [← List.toFinset_card_of_nodup hLnd, hLset]
+            exact (Finset.card_le_univ S).trans_eq (Fintype.card_fin n)
+          have hwc := walkCost_le_mul_maxDist x.dist (0 : Fin (n + 1)) (L.map Fin.succ)
+            ⟨j, hGS_len ▸ hj⟩
+          simp only [List.length_map] at hwc
+          have hlt2 : walkCost (fun a b : Fin (n + 1) => dist x.dist a b) 0 (L.map Fin.succ)
+              ⟨j, hGS_len ▸ hj⟩ < 2 ^ (2 * (encTSP x).length) := by
+            calc _ ≤ (L.length + 1) * maxDist x.dist := hwc
+              _ ≤ (n + 1) * maxDist x.dist := Nat.mul_le_mul_right _ (by omega)
+              _ < 2 ^ (encTSP x).length * 2 ^ (encTSP x).length :=
+                Nat.mul_lt_mul_of_lt_of_lt hL_lt hmax_lt
+              _ = 2 ^ (2 * (encTSP x).length) := by rw [← pow_add, two_mul]
+          have hnat := length_encNat_le_of_lt_two_pow hlt2
+          simp only [encSilentOption_some, List.length_cons]
+          omega
+      calc (encRow (G S)).length
+          ≤ (G S).length * (2 * (2 * (encTSP x).length + 1) + 1) :=
+            length_encList_le (encSilentOption encNat) (G S) hopt_le
+        _ = (n + 1) * (4 * (encTSP x).length + 3) := by rw [hGS_len]; ring
+        _ ≤ (encTSP x).length * (4 * (encTSP x).length + 3) := Nat.mul_le_mul_right _ hn_le_L
+        _ ≤ 4 * ((encTSP x).length + 1) ^ 2 := by nlinarith only
+    have htab_len : (encList encRow st.2).length ≤
+        2 ^ n * (8 * ((encTSP x).length + 1) ^ 2 + 2) + 1 := by
+      have hsum := hlen_st2 ▸ length_encList_le encRow st.2 hrow_len
+      exact hsum.trans (by nlinarith only [Nat.one_le_two_pow (n := n)])
+    have hdist_le := encTSP_dist_length_le x
+    have hmod_le := mod_le_encTSP_length hx hk
+    refine ⟨by rw [hx, Nat.add_sub_cancel]; exact hlen_st2.le, hrow_len,
+      by rw [h1]; exact hdist_le,
+      by rw [h1, encUnary_apply, List.length_replicate]; exact hmod_le, ?_⟩
+    have hst_len : (encHKState st).length ≤
+        2 ^ n * (8 * ((encTSP x).length + 1) ^ 2 + 2) + 6 * ((encTSP x).length + 1) := by
+      change (encProd (encProd (encList (encList encNat)) encUnary) (encList encRow) st).length ≤ _
+      rw [length_encProd, h1, length_encProd, encUnary_apply, List.length_replicate]
+      dsimp only
+      omega
+    simp only [expPoly, hx, Nat.add_sub_cancel]
+    have hL := Nat.le_self_pow two_ne_zero ((encTSP x).length + 1)
+    nlinarith only [hst_len, hL, Nat.one_le_pow 2 ((encTSP x).length + 1) (Nat.succ_pos _),
+      @Nat.one_le_two_pow n]
+
+private theorem computableInPolyTime_citiesSubOne :
+    ComputableInPolyTime (fun x : TSPInstance => x.dist.length - 1) encTSP encNat :=
+  unary_to_binary.comp (ComputableInDegree.unary_pred.computableInPolyTime.comp
+    ((length_list _).comp (by fun_prop :
+      ComputableInPolyTime TSPInstance.dist encTSP (encList (encList encNat)))))
 
 private theorem computableInO_hkInit :
-    ∃ d, ComputableInO hkInit encTSP encHKState
-      (fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ d)
-      (fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ d) := by
+    ∃ d, ComputableInO hkInit encTSP encHKState (expPoly d) (expPoly d) := by
   have hdist : ComputableInPolyTime TSPInstance.dist encTSP (encList (encList encNat)) := by
     fun_prop
   have hrow0 : ComputableInPolyTime (fun x : TSPInstance => [row0 x.dist])
       encTSP (encList encRow) := by
     have hr : ComputableInPolyTime row0 (encList (encList encNat)) encRow := by
-      unfold row0
-      refine mapWithInput (range.comp (length_list _)) ?_
-      have h0 : ComputableInPolyTime (fun p : List (List ℕ) × ℕ => (p.1.getD 0 []).getD p.2 0)
-          (encProd (encList (encList encNat)) encUnary) encNat := by fun_prop
-      exact (optionSome _).comp h0
+      unfold row0 dist
+      exact mapWithInput (range.comp (length_list _)) ((optionSome _).comp (by fun_prop))
     exact (hr.comp hdist).cons' (const [])
   have hnone : ComputableInPolyTime (fun x : TSPInstance => [noneRow x.dist.length])
       encTSP (encList encRow) := by
@@ -1239,116 +1198,80 @@ private theorem computableInO_hkInit :
       unfold noneRow
       fun_prop
     exact (hnr.comp ((length_list _).comp hdist)).cons' (const [])
-  have hinitP : ComputableInPolyTime
-      (fun x : TSPInstance => ([row0 x.dist], [noneRow x.dist.length]))
-      encTSP (encProd (encList encRow) (encList encRow)) := hrow0.prod hnone
-  obtain ⟨Ti, Si, hTi, hSi, hi⟩ := hinitP.exists_computableInO
-  have hn_poly : ComputableInPolyTime (fun x : TSPInstance => x.dist.length - 1) encTSP encNat :=
-    unary_to_binary.comp (ComputableInDegree.unary_pred.computableInPolyTime.comp
-      ((length_list _).comp hdist))
-  obtain ⟨Tn, Sn, hTn, hSn, hn⟩ := hn_poly.exists_computableInO
+  obtain ⟨di, hi⟩ := (hrow0.prod hnone).exists_computableInO_pow
+  obtain ⟨dn, hn⟩ := computableInPolyTime_citiesSubOne.exists_computableInO_pow
+  obtain ⟨dd, hd_inO⟩ := hdist.exists_computableInO_pow
   have hstep : ComputableInO doubleStep
       (encProd (encList encRow) (encList encRow)) (encProd (encList encRow) (encList encRow))
       (fun p => (encProd (encList encRow) (encList encRow) p).length)
-      (fun p => (encProd (encList encRow) (encList encRow) p).length) := by
-    have hp := (ComputableInO.listAppend' (ComputableInO.fst (encList encRow) (encList encRow))
-      (ComputableInO.snd (encList encRow) (encList encRow))).prod
-      (ComputableInO.listAppend' (ComputableInO.snd (encList encRow) (encList encRow))
-        (ComputableInO.snd (encList encRow) (encList encRow)))
-    refine hp.mono 4 (fun p => ?_) (fun p => ?_)
-    all_goals simp only [length_encProd]; omega
-  let B : TSPInstance → ℕ := fun x =>
-    64 * (2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ 2)
-  have hrow0_len : ∀ x : TSPInstance, (encRow (row0 x.dist)).length ≤
-      3 * ((encTSP x).length + 1) ^ 2 := by
-    intro x
-    have hmax := maxDist_lt_two_pow x
-    have hopt : ∀ o ∈ row0 x.dist, (encSilentOption encNat o).length ≤ (encTSP x).length + 1 := by
-      intro o ho
-      simp only [row0, List.mem_map, List.mem_range] at ho
-      obtain ⟨t, -, rfl⟩ := ho
-      have hd := (dist_le_maxDist x.dist 0 t).trans_lt hmax
-      have hnat := length_encNat_le_of_lt_two_pow hd
-      simp only [encSilentOption_some, List.length_cons]
-      omega
-    have h1 := length_encList_le (encSilentOption encNat) (row0 x.dist) hopt
-    simp only [row0, List.length_map, List.length_range] at h1
-    change (encRow (row0 x.dist)).length ≤
-      x.dist.length * (2 * ((encTSP x).length + 1) + 1) at h1
-    nlinarith only [h1, length_dist_le x]
-  have hnone_len : ∀ x : TSPInstance, (encRow (noneRow x.dist.length)).length ≤
-      3 * (encTSP x).length := by
-    intro x
-    have hsum : (encList (encSilentOption encNat) (noneRow x.dist.length)).length =
-      x.dist.length := by
-      rw [noneRow, length_encList, List.map_replicate, List.sum_replicate, smul_eq_mul]
-      simp [encSilentOption_none]
-    change (encList (encSilentOption encNat) (noneRow x.dist.length)).length ≤ 3 * (encTSP x).length
-    have := length_dist_le x
-    omega
+      (fun p => (encProd (encList encRow) (encList encRow) p).length) :=
+    computableInO_weaken_symm
+      (by
+        unfold doubleStep
+        fun_prop)
+      ⟨4, fun p => by
+        simp only [length_encProd]
+        omega⟩
+  let B : TSPInstance → ℕ := fun x => 64 * expPoly 2 x
   have hB : ∀ x k, k ≤ x.dist.length - 1 →
       (encProd (encList encRow) (encList encRow)
         (doubleStep^[k] ([row0 x.dist], [noneRow x.dist.length]))).length ≤ B x := by
     intro x k hk
-    rw [length_encProd, (iterate_doubleStep _ _ k).1, (iterate_doubleStep _ _ k).2]
-    have hsum_rep : ∀ (m : ℕ) (r : Row),
+    have hrow0_len : (encRow (row0 x.dist)).length ≤ 3 * ((encTSP x).length + 1) ^ 2 := by
+      have hopt : ∀ o ∈ row0 x.dist, (encSilentOption encNat o).length ≤ (encTSP x).length + 1 := by
+        intro o ho
+        obtain ⟨t, -, rfl⟩ := List.mem_map.1 ho
+        have hnat := length_encNat_le_of_lt_two_pow
+          ((dist_le_maxDist x.dist 0 t).trans_lt (maxDist_lt_two_pow x))
+        simp only [encSilentOption_some, List.length_cons]
+        omega
+      have h1 := length_encList_le (encSilentOption encNat) (row0 x.dist) hopt
+      simp only [row0, List.length_map, List.length_range] at h1
+      change (encRow (row0 x.dist)).length ≤ _ at h1
+      nlinarith only [h1, length_dist_le x]
+    have hnone_len : (encRow (noneRow x.dist.length)).length ≤ (encTSP x).length := by
+      simpa [encRow, noneRow, length_encList, encSilentOption_none] using length_dist_le x
+    have hsum_rep (m : ℕ) (r : Row) :
         (encList encRow (List.replicate m r)).length = m * (2 * (encRow r).length + 1) := by
-      intro m r
       rw [length_encList, List.map_replicate, List.sum_replicate, smul_eq_mul]
-    have h1 : (encList encRow
-        ([row0 x.dist] ++ List.replicate (2 ^ k - 1) (noneRow x.dist.length))).length =
-        2 * (encRow (row0 x.dist)).length + 1 +
-          (2 ^ k - 1) * (2 * (encRow (noneRow x.dist.length)).length + 1) := by
-      rw [encList_append, List.length_append, encList_cons, encList_nil, List.length_append,
-        length_delimit, List.length_nil, add_zero, hsum_rep]
+    rw [length_encProd, (iterate_doubleStep _ _ k).1, (iterate_doubleStep _ _ k).2,
+      List.singleton_append, encList_cons, List.length_append, length_delimit, hsum_rep, hsum_rep]
     have hpow : 2 ^ k ≤ 2 ^ (x.dist.length - 1) := Nat.pow_le_pow_right (by decide) hk
     have hnr : 2 * (encRow (noneRow x.dist.length)).length + 1 ≤
         6 * ((encTSP x).length + 1) ^ 2 + 1 := by
-      have := hnone_len x
       have := Nat.le_self_pow two_ne_zero ((encTSP x).length + 1)
       omega
-    rw [h1, hsum_rep]
-    simp only [B]
-    nlinarith only [hrow0_len x, Nat.mul_le_mul ((Nat.sub_le _ 1).trans hpow) hnr,
+    simp only [B, expPoly]
+    nlinarith only [hrow0_len, Nat.mul_le_mul ((Nat.sub_le _ 1).trans hpow) hnr,
       Nat.mul_le_mul hpow hnr, @Nat.one_le_two_pow (x.dist.length - 1),
       Nat.one_le_pow 2 ((encTSP x).length + 1) (Nat.succ_pos _)]
-  have hit := ComputableInO.iterate hn hi hstep
-    (R := B) (Q := B) (B := B)
-    (fun x k hk => hB x k hk) (fun x k hk => hB x k hk) (fun x k hk => hB x k hk)
-  obtain ⟨Td, Sd, hTd, hSd, hd_inO⟩ := hdist.exists_computableInO
-  have hinit_all : ComputableInO hkInit encTSP encHKState
-      (fun x => Td x + (encTSP x).length + (Tn x + Ti x +
-        (x.dist.length - 1 + 1) * (B x + B x + ((encNat (x.dist.length - 1)).length + 1) ^ 2)))
-      (fun x => Sd x + (encTSP x).length +
-        (Sn x + Si x + B x + B x + (encNat (x.dist.length - 1)).length)) :=
-    ((hd_inO.prod (ComputableInO.const 0)).prod ((ComputableInO.fst _ _).comp_linear hit)).mono 1
-      (fun _ => by dsimp; omega) (fun _ => by dsimp; omega)
-  have hpoly_all : PolyBounded (fun x : TSPInstance => (encTSP x).length)
-      (fun x => Td x + Sn x + Si x + Tn x + Ti x + (encTSP x).length +
-        (encNat (x.dist.length - 1)).length + ((encNat (x.dist.length - 1)).length + 1) ^ 2 +
-          Sd x) := by
-    growth_poly
-  obtain ⟨c, d, hcd⟩ := hpoly_all.exists_le
-  -- Every cost is `O(M x)` for `M x = 2 ^ (n - 1) * (|x| + 1) ^ (d + 2)`, except the `n` rounds
-  -- of the iteration, which take `O((|x| + 1) * M x)`.
-  have hpoly : (fun x => Td x + Sn x + Si x + Tn x + Ti x + (encTSP x).length +
-      (encNat (x.dist.length - 1)).length + ((encNat (x.dist.length - 1)).length + 1) ^ 2 +
-        Sd x) ≼ fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ (d + 2) :=
-    .trans ⟨c, fun x => (hcd x).trans (Nat.mul_le_mul_left _ (Nat.le_succ _))⟩
-      (bigO_polyBound_expBound d (d + 2) (by omega))
-  have hB' : B ≼ fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ (d + 2) :=
-    .const_mul 64 (bigO_expBound_mono 2 (d + 2) (by omega))
-  have hMN := bigO_expBound_mono (d + 2) (d + 3) (by omega)
-  refine ⟨d + 3, hinit_all.weaken ?_ ?_⟩
-  · refine BigOLe.add (.trans (.of_le fun _ => by omega) (hpoly.trans hMN))
-      (BigOLe.add (.trans (.of_le fun _ => by omega) (hpoly.trans hMN)) ?_)
-    exact (BigOLe.mul_left _ ((hB'.add hB').add (.trans (.of_le fun _ => by omega) hpoly))
-      fun x => Nat.mul_le_mul Nat.one_le_two_pow (Nat.one_le_pow _ _ (Nat.succ_pos _))).trans
-        (.of_le fun x => (Nat.mul_le_mul_right _ (Nat.add_le_add_right
-          ((Nat.sub_le _ 1).trans (length_dist_le x)) 1)).trans_eq (by ring))
-  · exact (BigOLe.add (.trans (.of_le fun _ => by omega) hpoly) (((BigOLe.add
-      (.trans (.of_le fun _ => by omega) hpoly) hB').add hB').add
-        (.trans (.of_le fun _ => by omega) hpoly))).trans hMN
+  have hit := ComputableInO.iterate hn hi hstep (R := B) (Q := B) (B := B) hB hB hB
+  have hinit_all : ComputableInO hkInit encTSP encHKState _ _ :=
+    (hd_inO.prod (ComputableInO.const 0)).prod ((ComputableInO.fst _ _).comp_linear hit)
+  let e := max (max dd di) (max dn 2)
+  have hdd := bigO_pow_expPoly (a := dd) (b := e + 1) (by omega)
+  have hdi := bigO_pow_expPoly (a := di) (b := e + 1) (by omega)
+  have hdn := bigO_pow_expPoly (a := dn) (b := e + 1) (by omega)
+  have hlen := bigO_length_expPoly (e := e + 1) (by omega)
+  have h2 := bigO_expPoly_mono (a := 2) (b := e) (by omega)
+  have hMN := bigO_expPoly_mono (a := e) (b := e + 1) (by omega)
+  have hcnt_le (x : TSPInstance) : (encNat (x.dist.length - 1)).length ≤ (encTSP x).length :=
+    (length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self).trans
+      ((Nat.sub_le _ 1).trans (length_dist_le x))
+  have hcnt_len : (fun x => (encNat (x.dist.length - 1)).length) ≼ expPoly (e + 1) :=
+    (BigOLe.of_le hcnt_le).trans hlen
+  have hcnt_sq : (fun x => ((encNat (x.dist.length - 1)).length + 1) ^ 2) ≼ expPoly e :=
+    bigO_pow_expPoly_of_le (k := 1) (a := 1) (d := 2)
+      (fun x => by simpa only [one_mul, pow_one] using Nat.add_le_add_right (hcnt_le x) 1)
+      (by omega)
+  have hprod : (fun x => (x.dist.length - 1 + 1) *
+      (B x + B x + ((encNat (x.dist.length - 1)).length + 1) ^ 2)) ≼ expPoly (e + 1) :=
+    bigO_mul_expPoly (a := 1) (b := e)
+      (fun x => by
+        simpa only [pow_one] using
+          Nat.add_le_add_right ((Nat.sub_le _ 1).trans (length_dist_le x)) 1)
+      (by bigO) (by omega)
+  exact ⟨e + 1, hinit_all.weaken (by bigO) (by bigO)⟩
 
 private theorem computableInO_hkStep :
     ∃ d, ComputableInO hkStep encHKState encHKState
@@ -1358,67 +1281,50 @@ private theorem computableInO_hkStep :
       (fun st => (encHKState st).length +
         (st.2.length + 1) * ((encList (encList encNat) st.1.1).length +
           (encUnary st.1.2).length + listMax (fun r => (encRow r).length) st.2 + 1) ^ d) := by
-  obtain ⟨de, hev⟩ := ComputableInO.streamEvens encRow
+  obtain ⟨de, hev₀⟩ := ComputableInO.streamEvens encRow
+  have hev := hev₀.mono_le (fun _ => le_rfl)
+    (fun L => Nat.add_le_add_left (Nat.le_mul_of_pos_left _ (Nat.succ_pos L.length)) _)
   obtain ⟨do_, hodds⟩ := computableInO_passOdds
   let encHKParam : (List (List ℕ) × ℕ) ↪ List Bool :=
     encProd (encList (encList encNat)) encUnary
-  have hDp : ComputableInPolyTime (fun p : List (List ℕ) × ℕ => p.1)
-      encHKParam (encList (encList encNat)) := by fun_prop
-  have hip : ComputableInPolyTime (fun p : List (List ℕ) × ℕ => p.2)
-      encHKParam encUnary := by fun_prop
   have hnextParam : ComputableInPolyTime
       (fun p : List (List ℕ) × ℕ => (p.1, if p.2 + 1 = p.1.length - 1 then 0 else p.2 + 1))
-      encHKParam encHKParam := by
-    have hnp : ComputableInPolyTime (fun p : List (List ℕ) × ℕ => p.1.length - 1)
-        encHKParam encUnary :=
-      ComputableInDegree.unary_pred.computableInPolyTime.comp ((length_list _).comp hDp)
-    have hcp : ComputableInPolyTime (fun p : List (List ℕ) × ℕ => decide (p.2 + 1 = p.1.length - 1))
-        encHKParam encBool :=
-      (ComputableInDegree.eq encUnary).computableInPolyTime.comp ((unary_succ.comp hip).prod hnp)
-    exact hDp.prod (hcp.ite_decide (const 0) (unary_succ.comp hip))
+      encHKParam encHKParam :=
+    (fst _ _).prod (((ComputableInDegree.eq encUnary).computableInPolyTime.comp
+      (by fun_prop : ComputableInPolyTime (fun p : List (List ℕ) × ℕ => (p.2 + 1, p.1.length - 1))
+        encHKParam (encProd encUnary encUnary))).ite_decide (const 0) (by fun_prop))
   have hrowParam : ComputableInPolyTime
       (fun p : List (List ℕ) × ℕ => (p.1.getD (p.2 + 1) [], p.2))
-      encHKParam encOddParams := by
-    exact (listGetDWithInput hDp (unary_succ.comp hip) []).prod hip
-  obtain ⟨T₁, S₁, hT₁, hS₁, hP₁⟩ := hnextParam.exists_computableInO
-  obtain ⟨c₁, d₁, hcd₁⟩ := (hT₁.add hS₁).exists_le
-  obtain ⟨T₂, S₂, hT₂, hS₂, hP₂⟩ := hrowParam.exists_computableInO
-  obtain ⟨c₂, d₂, hcd₂⟩ := (hT₂.add hS₂).exists_le
-  have h2 := hP₂.comp (ComputableInO.fst encHKParam (encList encRow))
+      encHKParam encOddParams :=
+    (listGetDWithInput (by fun_prop) (by fun_prop) []).prod (by fun_prop)
+  obtain ⟨d₁, hP₁⟩ := hnextParam.exists_computableInO_pow
+  obtain ⟨d₂, hP₂⟩ := hrowParam.exists_computableInO_pow
   have hfull := (hP₁.comp (ComputableInO.fst encHKParam (encList encRow))).prod
     (ComputableInO.listAppend' (hev.comp (ComputableInO.snd encHKParam (encList encRow)))
-      (hodds.comp (h2.prod (ComputableInO.snd encHKParam (encList encRow)))))
+      (hodds.comp ((hP₂.comp (ComputableInO.fst encHKParam (encList encRow))).prod
+        (ComputableInO.snd encHKParam (encList encRow)))))
   let d := max (max d₁ d₂) (max de do_) + 1
   let M : HKState → ℕ := fun st =>
     (encList (encList encNat) st.1.1).length + (encUnary st.1.2).length +
       listMax (fun r => (encRow r).length) st.2 + 1
-  -- Every polynomial cost of the step is a multiple of `P st = 4 ^ d * (|st.2| + 1) * M ^ d`.
-  let P : HKState → ℕ := fun st => (st.2.length + 1) * (4 * M st) ^ d
-  have hP : ∀ st e a, e ≤ d → a ≤ 4 * M st → (st.2.length + 1) * a ^ e ≤ P st :=
-    fun st e a he ha => Nat.mul_le_mul_left _ ((Nat.pow_le_pow_left ha e).trans
-      (Nat.pow_le_pow_right (by simp only [M]; omega) he))
-  have hparam : ∀ (st : HKState) (f : List (List ℕ) × ℕ → ℕ) (c e : ℕ), e ≤ d →
-      (∀ p, f p ≤ c * ((encHKParam p).length + 1) ^ e) → f st.1 ≤ c * P st := by
-    intro st f c e he hf
-    refine (hf st.1).trans (Nat.mul_le_mul_left c ((Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans
-      (hP st e _ he ?_)))
-    simp only [encHKParam, length_encProd, M]
-    omega
-  have hU : (fun st => 6 * (encHKState st).length + c₁ * P st + c₂ * P st + 9 * P st) ≼
-      fun st => (encHKState st).length + (st.2.length + 1) * M st ^ d := by
-    have hE : (fun st : HKState => (encHKState st).length) ≼
-        fun st => (encHKState st).length + (st.2.length + 1) * M st ^ d :=
-      .of_le fun _ => Nat.le_add_right _ _
-    have hPT : P ≼ fun st => (encHKState st).length + (st.2.length + 1) * M st ^ d :=
-      ⟨4 ^ d, fun st => (show P st = 4 ^ d * ((st.2.length + 1) * M st ^ d) by
-        simp only [P, mul_pow]; ring).trans_le
-          (Nat.mul_le_mul_left _ (Nat.le_succ_of_le (Nat.le_add_left _ _)))⟩
-    exact (((hE.const_mul 6).add (hPT.const_mul c₁)).add (hPT.const_mul c₂)).add (hPT.const_mul 9)
-  refine ⟨d, hfull.weaken ((BigOLe.of_le fun st => ?_).trans hU)
-    ((BigOLe.of_le fun st => ?_).trans hU)⟩
-  all_goals
-    have hst : (encProd encHKParam (encList encRow) st).length = (encHKState st).length := rfl
-    have hL := length_le_encProd_right encHKParam (encList encRow) st
+  let Q : HKState → ℕ := fun st => (encHKState st).length + (st.2.length + 1) * M st ^ d
+  have hE : (fun st : HKState => (encHKState st).length) ≼ Q := .of_le fun _ => Nat.le_add_right _ _
+  have hL : (fun st : HKState => (encList encRow st.2).length) ≼ Q :=
+    (BigOLe.of_le fun st => length_le_encProd_right encHKParam (encList encRow) st).trans hE
+  have hpow {a : HKState → ℕ} {e : ℕ} (he : e ≤ d) (ha : ∀ st, a st ≤ 4 * M st) :
+      (fun st => (st.2.length + 1) * (a st) ^ e) ≼ Q :=
+    ⟨4 ^ d, fun st => by
+      have h1 : (a st) ^ e ≤ 4 ^ d * M st ^ d :=
+        (Nat.pow_le_pow_left (ha st) e).trans
+          ((Nat.pow_le_pow_right (by simp only [M]; omega) he).trans_eq (mul_pow _ _ _))
+      exact (Nat.mul_le_mul_left _ h1).trans (by
+        rw [mul_left_comm]
+        exact Nat.mul_le_mul_left _ (Nat.le_succ_of_le (Nat.le_add_left _ _)))⟩
+  have hpow' {a : HKState → ℕ} {e : ℕ} (he : e ≤ d) (ha : ∀ st, a st ≤ 4 * M st) :
+      (fun st => (a st) ^ e) ≼ Q :=
+    (BigOLe.of_le fun st => Nat.le_mul_of_pos_left _ (Nat.succ_pos st.2.length)).trans (hpow he ha)
+  have hodd_le (st : HKState) :
+      (encOddParams (st.1.1.getD (st.1.2 + 1) [], st.1.2)).length ≤ 3 * M st := by
     have hg : (encList encNat (st.1.1.getD (st.1.2 + 1) [])).length ≤
         (encList (encList encNat) st.1.1).length + 1 := by
       rw [List.getD_eq_getElem?_getD]
@@ -1427,223 +1333,161 @@ private theorem computableInO_hkStep :
       | some row =>
         exact (length_le_encList_of_mem (encList encNat) (List.mem_of_getElem? hget)).trans
           (Nat.le_succ _)
-    have hodd : (encOddParams (st.1.1.getD (st.1.2 + 1) [], st.1.2)).length ≤ 3 * M st := by
-      simp only [encOddParams, length_encProd, M]
-      omega
-    have hpair := length_encProd (enc₁ := encOddParams) (enc₂ := encList encRow)
-      ((st.1.1.getD (st.1.2 + 1) [], st.1.2), st.2)
-    have hM1 : 1 ≤ M st := by simp only [M]; omega
-    have hMP := (Nat.le_mul_of_pos_left (M st) (Nat.succ_pos st.2.length)).trans
-      (by simpa only [pow_one] using hP st 1 (M st) (by omega) (by omega))
-    have := hparam st T₁ c₁ d₁ (by omega) fun p => (Nat.le_add_right _ _).trans (hcd₁ p)
-    have := hparam st S₁ c₁ d₁ (by omega) fun p => (Nat.le_add_left _ _).trans (hcd₁ p)
-    have := hparam st T₂ c₂ d₂ (by omega) fun p => (Nat.le_add_right _ _).trans (hcd₂ p)
-    have := hparam st S₂ c₂ d₂ (by omega) fun p => (Nat.le_add_left _ _).trans (hcd₂ p)
-    have hlm := hP st de (listMax (fun r => (encRow r).length) st.2 + 1) (by omega)
-      (by simp only [M]; omega)
-    have := Nat.le_mul_of_pos_left (n := st.2.length + 1)
-      ((listMax (fun r => (encRow r).length) st.2 + 1) ^ de) (Nat.succ_pos _)
-    have := hP st do_ ((encOddParams (st.1.1.getD (st.1.2 + 1) [], st.1.2)).length +
-      listMax (fun r => (encRow r).length) st.2 + 1) (by omega) (by simp only [M] at hodd ⊢; omega)
-    have := hP st do_ (listMax (fun r => (encRow r).length) st.2 +
-      (encOddParams (st.1.1.getD (st.1.2 + 1) [], st.1.2)).length + 1) (by omega)
-      (by simp only [M] at hodd ⊢; omega)
-    dsimp only [Function.comp_def, encProd] at *
+    simp only [encOddParams, length_encProd, M]
     omega
+  have hpar (e : ℕ) (he : e ≤ d) : (fun st : HKState => ((encHKParam st.1).length + 1) ^ e) ≼ Q :=
+    hpow' he fun st => by simp only [encHKParam, length_encProd, M]; omega
+  have h1 := hpar d₁ (by omega)
+  have h2 := hpar d₂ (by omega)
+  have hev' : (fun st : HKState =>
+      (st.2.length + 1) * (listMax (fun r => (encRow r).length) st.2 + 1) ^ de) ≼ Q :=
+    hpow (by omega) fun st => by simp only [M]; omega
+  have hodd_pair : (fun st : HKState =>
+      (encProd encOddParams (encList encRow)
+        ((st.1.1.getD (st.1.2 + 1) [], st.1.2), st.2)).length) ≼ Q := by
+    have hodd : (fun st : HKState =>
+        (encOddParams (st.1.1.getD (st.1.2 + 1) [], st.1.2)).length) ≼ Q :=
+      (BigOLe.of_le fun st => (pow_one (3 * M st)).symm ▸ hodd_le st).trans
+        (hpow' (a := fun st => 3 * M st) (e := 1) (by omega) fun _ => by omega)
+    exact (BigOLe.of_le fun st => by rw [length_encProd]).trans (by bigO)
+  have hodds' : (fun st : HKState => (st.2.length + 1) *
+      ((encOddParams (st.1.1.getD (st.1.2 + 1) [], st.1.2)).length +
+        listMax (fun r => (encRow r).length) st.2 + 1) ^ do_) ≼ Q :=
+    hpow (by omega) fun st => by have := hodd_le st; simp only [M] at this ⊢; omega
+  exact ⟨d, computableInO_weaken_symm hfull (by dsimp only [Function.comp_def]; bigO)⟩
 
 private theorem computableInO_tmOptCost :
-    ∃ e, ComputableInO tmOptCost encTSP encNat
-      (fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ e)
-      (fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ e) := by
-  have hdist : ComputableInPolyTime TSPInstance.dist encTSP (encList (encList encNat)) := by
-    fun_prop
-  have hcnt_poly : ComputableInPolyTime
-      (fun x : TSPInstance => (x.dist.length - 1) * (x.dist.length - 1))
-      encTSP encNat := by
-    have hn_bin := unary_to_binary.comp
-      (ComputableInDegree.unary_pred.computableInPolyTime.comp ((length_list _).comp hdist))
-    exact binary_mul' hn_bin hn_bin
-  obtain ⟨Tcnt, Scnt, hTcnt, hScnt, hcnt⟩ := hcnt_poly.exists_computableInO
+    ∃ e, ComputableInO tmOptCost encTSP encNat (expPoly e) (expPoly e) := by
+  obtain ⟨dc, hcnt⟩ :=
+    (binary_mul' computableInPolyTime_citiesSubOne
+      computableInPolyTime_citiesSubOne).exists_computableInO_pow
   obtain ⟨d₀, hinit⟩ := computableInO_hkInit
   obtain ⟨ds, hstep⟩ := computableInO_hkStep
-  let B : TSPInstance → ℕ := fun x =>
-    16 * (2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ 2) + 16
-  let R : TSPInstance → ℕ := fun x =>
-    B x + 2 * 8 ^ ds * (2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ (2 * ds))
-  have hst_bound : ∀ (x : TSPInstance) (k : ℕ), k ≤ (x.dist.length - 1) * (x.dist.length - 1) →
-      (hkStep^[k] (hkInit x)).2.length ≤ 2 ^ (x.dist.length - 1) ∧
-        listMax (fun r => (encRow r).length) (hkStep^[k] (hkInit x)).2 ≤
-          4 * ((encTSP x).length + 1) ^ 2 + 1 ∧
-        (encList (encList encNat) (hkStep^[k] (hkInit x)).1.1).length ≤ (encTSP x).length + 1 ∧
-        (encUnary (hkStep^[k] (hkInit x)).1.2).length ≤ (encTSP x).length + 1 ∧
-        (encHKState (hkStep^[k] (hkInit x))).length ≤ B x := by
-    intro x k hk
-    cases hx : x.dist.length with
-    | zero =>
-      rw [hx] at hk
-      obtain rfl : k = 0 := by omega
-      have hxnil : x.dist = [] := List.length_eq_zero_iff.1 hx
-      have hst0 : hkInit x = (([], 0), [[]]) := by
-        simp [hkInit, initTable, hxnil, row0]
-      rw [Function.iterate_zero_apply, hst0]
-      simp only [B, hx, Nat.zero_sub, pow_zero, one_mul, List.length_singleton,
-        listMax, List.map_cons, List.map_nil, List.foldr_cons, List.foldr_nil, max_self,
-        encList_nil, encUnary_apply, List.length_replicate, encRow, List.length_nil]
-      have hlen_st : (encHKState (([], 0), ([[]] : List Row))).length ≤ 12 := by
-        simp [encHKState, encProd_apply, encList_cons, encList_nil, encUnary_apply,
-          Cslib.Encoding.delimit, encRow]
-      omega
-    | succ n =>
-      rw [hx] at hk
-      rw [Nat.add_sub_cancel] at hk ⊢
-      obtain ⟨h1, h2, hrow, -, hst_len⟩ := hkState_size_bound x hx hk
-      refine ⟨h2.le, listMax_le fun r hr => (hrow r hr).trans (Nat.le_succ _), ?_, ?_, ?_⟩
-      · rw [h1]; exact (encTSP_dist_length_le x).trans (Nat.le_succ _)
-      · rw [h1, encUnary_apply, List.length_replicate]
-        exact (mod_le_encTSP_length hx hk).trans (Nat.le_succ _)
-      · change (encHKState (hkStep^[k] (hkInit x))).length ≤
-          16 * (2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ 2) + 16
-        rw [hx, Nat.add_sub_cancel]
-        nlinarith only [hst_len, Nat.one_le_pow 2 ((encTSP x).length + 1) (Nat.succ_pos _),
-          @Nat.one_le_two_pow n]
-  have hstep_cost : ∀ (x : TSPInstance) (k : ℕ), k ≤ (x.dist.length - 1) * (x.dist.length - 1) →
-      (encHKState (hkStep^[k] (hkInit x))).length +
-        ((hkStep^[k] (hkInit x)).2.length + 1) *
-          ((encList (encList encNat) (hkStep^[k] (hkInit x)).1.1).length +
-            (encUnary (hkStep^[k] (hkInit x)).1.2).length +
-            listMax (fun r => (encRow r).length) (hkStep^[k] (hkInit x)).2 + 1) ^ ds ≤ R x := by
-    intro x k hk
-    obtain ⟨hlen, hmax, hdist_le, hmod_le, hB_le⟩ := hst_bound x k hk
+  obtain ⟨dl, hlastHead⟩ := computableInO_lastRowHead
+  let B : TSPInstance → ℕ := fun x => 16 * expPoly 2 x
+  let R : TSPInstance → ℕ := fun x => B x + 2 * 8 ^ ds * expPoly (2 * ds) x
+  have hstep_cost (x : TSPInstance) (k : ℕ) (hk : k ≤ (x.dist.length - 1) * (x.dist.length - 1)) :
+      let st := hkStep^[k] (hkInit x)
+      (encHKState st).length + (st.2.length + 1) *
+        ((encList (encList encNat) st.1.1).length + (encUnary st.1.2).length +
+          listMax (fun r => (encRow r).length) st.2 + 1) ^ ds ≤ R x := by
+    have hb := hkIterBound x hk
+    have hlen := hb.tableLen
+    have hdist := hb.distLen
+    have hidx := hb.idxLen
+    have hmax := listMax_le hb.rowLen
     have hL := Nat.le_self_pow two_ne_zero ((encTSP x).length + 1)
     have hpow1 : 1 ≤ 2 ^ (x.dist.length - 1) := Nat.one_le_two_pow
-    refine Nat.add_le_add hB_le ((Nat.mul_le_mul (by omega : _ ≤ 2 * 2 ^ (x.dist.length - 1))
-      (Nat.pow_le_pow_left (by omega : _ ≤ 8 * ((encTSP x).length + 1) ^ 2) ds)).trans_eq ?_)
-    rw [Nat.mul_pow, ← pow_mul]
+    refine Nat.add_le_add hb.stateLen
+      ((Nat.mul_le_mul (by omega : _ ≤ 2 * 2 ^ (x.dist.length - 1))
+        (Nat.pow_le_pow_left (by omega : _ ≤ 8 * ((encTSP x).length + 1) ^ 2) ds)).trans_eq ?_)
+    simp only [expPoly, Nat.mul_pow, ← pow_mul]
     ring
   have hit := ComputableInO.iterate hcnt hinit hstep (R := R) (Q := R) (B := B)
-    hstep_cost hstep_cost fun x k hk => (hst_bound x k hk).2.2.2.2
-  have hval := ComputableInO.optionGetD 0 ((ComputableInO.headD' none).comp
-    (computableInO_lastRow.comp ((ComputableInO.snd _ _).comp hit)))
-  have hpoly_cnt : PolyBounded (fun x : TSPInstance => (encTSP x).length)
-      (fun x => Tcnt x + Scnt x + (encNat ((x.dist.length - 1) * (x.dist.length - 1))).length +
-        ((encNat ((x.dist.length - 1) * (x.dist.length - 1))).length + 1) ^ 2) := by
-    growth_poly
-  obtain ⟨c, d, hcd⟩ := hpoly_cnt.exists_le
-  -- Every cost is `O(M x)` for `M x = 2 ^ (n - 1) * (|x| + 1) ^ e`, except the
-  -- `(n - 1) ^ 2 + 1 ≤ (|x| + 1) ^ 2` rounds of the iteration, which take `O((|x| + 1) ^ 2 * M x)`.
-  let e := 2 * max d d₀ + 2 * ds + 2
-  let M : TSPInstance → ℕ := fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ e
-  have hpoly : (fun x => Tcnt x + Scnt x +
-      (encNat ((x.dist.length - 1) * (x.dist.length - 1))).length +
-        ((encNat ((x.dist.length - 1) * (x.dist.length - 1))).length + 1) ^ 2) ≼ M :=
-    .trans ⟨c, fun x => (hcd x).trans (Nat.mul_le_mul_left _ (Nat.le_succ _))⟩
-      (bigO_polyBound_expBound d e (by omega))
-  have hinitM := bigO_expBound_mono d₀ e (by omega)
-  have hB : B ≼ M :=
-    BigOLe.add (.const_mul 16 (bigO_expBound_mono 2 e (by omega))) (.const 16 _)
-  have hR : R ≼ M := hB.add (.const_mul _ (bigO_expBound_mono (2 * ds) e (by omega)))
-  have hcnt_le : ∀ x : TSPInstance, (x.dist.length - 1) * (x.dist.length - 1) + 1 ≤
-      ((encTSP x).length + 1) ^ 2 := fun x => by
+    hstep_cost hstep_cost fun x k hk => (hkIterBound x hk).stateLen
+  have hval := hlastHead.comp ((ComputableInO.snd _ _).comp hit)
+  let e := max (max dc d₀) (max (2 * ds) (max (2 * dl) 4))
+  have hcnt_le (x : TSPInstance) :
+      (x.dist.length - 1) * (x.dist.length - 1) + 1 ≤ ((encTSP x).length + 1) ^ 2 := by
     have : x.dist.length - 1 ≤ (encTSP x).length := (Nat.sub_le _ _).trans (length_dist_le x)
     nlinarith only [this]
+  have hcnt_nat (x : TSPInstance) :
+      (encNat ((x.dist.length - 1) * (x.dist.length - 1))).length ≤ ((encTSP x).length + 1) ^ 2 :=
+    (length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self).trans
+      ((Nat.le_succ _).trans (hcnt_le x))
+  have hdc := bigO_pow_expPoly (a := dc) (b := e) (by omega)
+  have hinitM := bigO_expPoly_mono (a := d₀) (b := e) (by omega)
+  have h2 := bigO_expPoly_mono (a := 2) (b := e) (by omega)
+  have hds := bigO_expPoly_mono (a := 2 * ds) (b := e) (by omega)
+  have hMN := bigO_expPoly_mono (a := e) (b := e + 2) (by omega)
+  have hcnt_len : (fun x => (encNat ((x.dist.length - 1) * (x.dist.length - 1))).length) ≼
+      expPoly e := (BigOLe.of_le hcnt_nat).trans (bigO_pow_expPoly (by omega))
+  have hcnt_sq : (fun x => ((encNat ((x.dist.length - 1) * (x.dist.length - 1))).length + 1) ^ 2) ≼
+      expPoly e :=
+    bigO_pow_expPoly_of_le (k := 2) (a := 2) (d := 2)
+      (fun x => by
+        have := hcnt_nat x
+        have := Nat.one_le_pow 2 ((encTSP x).length + 1) (Nat.succ_pos _)
+        omega) (by omega)
+  let fin (x : TSPInstance) : HKState :=
+    hkStep^[(x.dist.length - 1) * (x.dist.length - 1)] (hkInit x)
+  have hst : (fun x => (encHKState (fin x)).length) ≼ expPoly e :=
+    (BigOLe.of_le fun x => (hkIterBound x le_rfl).stateLen).trans (by bigO)
+  have htab : (fun x => (encList encRow (fin x).2).length) ≼ expPoly e :=
+    (BigOLe.of_le fun x => length_le_encProd_right _ (encList encRow) (fin x)).trans hst
+  have hrows : (fun x => ((fin x).2.length + 1) *
+      (listMax (fun r => (encRow r).length) (fin x).2 + 1) ^ dl) ≼ expPoly e :=
+    bigO_mul_pow_expPoly_of_le (kp := 2) (kf := 5) (a := 2)
+      (fun x => by
+        have := (hkIterBound x le_rfl).tableLen
+        have := @Nat.one_le_two_pow (x.dist.length - 1)
+        dsimp only [fin]
+        omega)
+      (fun x => by
+        have := listMax_le (hkIterBound x le_rfl).rowLen
+        have := Nat.one_le_pow 2 ((encTSP x).length + 1) (Nat.succ_pos _)
+        dsimp only [fin]
+        omega) (by omega)
+  have hmaxPow : (fun x => (listMax (fun r => (encRow r).length) (fin x).2 + 1) ^ dl) ≼
+      expPoly e := (BigOLe.of_le fun x => Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hrows
   have hprod : (fun x => ((x.dist.length - 1) * (x.dist.length - 1) + 1) *
       (R x + B x + ((encNat ((x.dist.length - 1) * (x.dist.length - 1))).length + 1) ^ 2)) ≼
-        fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ (e + 2) :=
-    (BigOLe.mul_left _ ((hR.add hB).add (.trans (.of_le fun _ => by omega) hpoly))
-      fun x => Nat.mul_le_mul Nat.one_le_two_pow (Nat.one_le_pow _ _ (Nat.succ_pos _))).trans
-        (.of_le fun x => (Nat.mul_le_mul_right _ (hcnt_le x)).trans_eq (by simp only [M]; ring))
-  -- the final state, its table and its last row
-  let fin := fun x : TSPInstance => hkStep^[(x.dist.length - 1) * (x.dist.length - 1)] (hkInit x)
-  have hst : (fun x => (encHKState (fin x)).length) ≼ M :=
-    (BigOLe.of_le fun x => (hst_bound x _ le_rfl).2.2.2.2).trans hB
-  have htab : (fun x => (encList encRow (fin x).2).length) ≼ M :=
-    (BigOLe.of_le fun x => length_le_encProd_right _ (encList encRow) (fin x)).trans hst
-  have hmax : (fun x => listMax (fun r => (encRow r).length) (fin x).2 + 1) ≼
-      fun x => ((encTSP x).length + 1) ^ 2 :=
-    .of_le_linear 4 2 fun x => by have := (hst_bound x _ le_rfl).2.1; simp only [fin]; omega
-  have hmaxM : (fun x => listMax (fun r => (encRow r).length) (fin x).2 + 1) ≼ M :=
-    hmax.trans (bigO_polyBound_expBound 2 e (by omega))
-  have hlast : (fun x => (encRow ((fin x).2.foldl (fun _ r => r) [])).length) ≼ M :=
-    (BigOLe.of_le fun x => (length_encRow_foldl_last_le (fin x).2).trans (Nat.le_succ _)).trans
-      hmaxM
-  have hrows : (fun x => (fin x).2.length * (listMax (fun r => (encRow r).length) (fin x).2 + 1))
-      ≼ M :=
-    ((BigOLe.mul_left _ hmax fun x => Nat.one_le_pow _ _ (Nat.succ_pos _)).trans
-      (.of_le fun x => Nat.mul_le_mul_right _ (hst_bound x _ le_rfl).1)).trans
-        (bigO_expBound_mono 2 e (by omega))
-  have hMN : M ≼ fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ (e + 2) :=
-    bigO_expBound_mono e (e + 2) (by omega)
+        expPoly (e + 2) :=
+    bigO_mul_expPoly (b := e) hcnt_le (by bigO) (by omega)
   refine ⟨e + 2, hval.weaken ?_ ?_⟩
-  · exact (((((BigOLe.add (.trans (.of_le fun _ => by omega) hpoly) hinitM).trans hMN).add
-      hprod).add (hst.trans hMN)).add ((htab.add hrows).trans hMN)).add (hlast.trans hMN)
-  · exact (((((((BigOLe.add (.trans (.of_le fun _ => by omega) hpoly) hinitM).add hR).add hB).add
-      (.trans (.of_le fun _ => by omega) hpoly)).add hst).add
-        (htab.add ((BigOLe.of_le fun _ => Nat.le_succ _).trans hmaxM))).add hlast).trans hMN
+  · dsimp only [Function.comp_def]
+    bigO
+  · dsimp only [Function.comp_def]
+    bigO
 
-@[growth_poly]
 private theorem length_encNat_tmOptCost_le (x : TSPInstance) :
     (encNat (tmOptCost x)).length ≤ 4 * ((encTSP x).length + 1) ^ 2 + 2 := by
-  have h0 : (encNat 0).length ≤ 1 := by simp [encNat_apply]
-  unfold tmOptCost
-  cases hx : x.dist.length with
-  | zero =>
-    have hxnil : x.dist = [] := List.length_eq_zero_iff.1 hx
-    simp only [Nat.zero_sub, Nat.zero_mul, Function.iterate_zero_apply, hkInit, initTable,
-      hxnil, row0, List.length_nil, List.range_zero, List.map_nil, noneRow, List.replicate_zero,
-      List.foldl_cons, List.foldl_nil, List.headD_nil, Option.getD_none]
+  dsimp only [tmOptCost]
+  set fin := (hkStep^[(x.dist.length - 1) * (x.dist.length - 1)] (hkInit x)).2
+  have hlast_max : (encRow (fin.foldl (fun _ r => r) [])).length ≤
+      4 * ((encTSP x).length + 1) ^ 2 := by
+    have h1 := length_encRow_foldl_last_le fin []
+    simp only [encRow, encList_nil, List.length_nil, Nat.zero_max] at h1
+    exact h1.trans (listMax_le (hkIterBound x le_rfl).rowLen)
+  rcases hlast : fin.foldl (fun _ r => r) [] with _ | ⟨_ | v, rest⟩
+  · simp [encNat_apply]
+  · simp [encNat_apply]
+  · rw [hlast] at hlast_max
+    simp only [encRow, encList_cons, encSilentOption_some, List.length_append, length_delimit,
+      List.length_cons] at hlast_max
+    simp only [List.headD_cons, Option.getD_some]
     omega
-  | succ n =>
-    dsimp only
-    rw [Nat.add_sub_cancel]
-    obtain ⟨-, -, hrow, -, -⟩ := hkState_size_bound x hx le_rfl
-    set fin := (hkStep^[n * n] (hkInit x)).2
-    have hlast_max : (encRow (fin.foldl (fun _ r => r) [])).length ≤
-        4 * ((encTSP x).length + 1) ^ 2 :=
-      (length_encRow_foldl_last_le fin).trans (listMax_le hrow)
-    rcases hlast : fin.foldl (fun _ r => r) [] with _ | ⟨_ | v, rest⟩
-    · simp
-    · simp
-    · rw [hlast] at hlast_max
-      simp only [encRow, encList_cons, encSilentOption_some, List.length_append, length_delimit,
-        List.length_cons] at hlast_max
-      simp only [List.headD_cons, Option.getD_some]
-      omega
 
 private theorem computableInO_tmDecide :
-    ∃ e, ComputableInO tmDecide encTSP encBool
-      (fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ e)
-      (fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ e) := by
-  have hdist : ComputableInPolyTime TSPInstance.dist encTSP (encList (encList encNat)) := by
-    fun_prop
+    ∃ e, ComputableInO tmDecide encTSP encBool (expPoly e) (expPoly e) := by
   have hzero_poly : ComputableInPolyTime (fun x : TSPInstance => decide (x.dist.length = 0))
       encTSP encBool :=
-    ComputableInDegree.unary_isZero.computableInPolyTime.comp ((length_list _).comp hdist)
-  obtain ⟨Tz, Sz, hTz, hSz, hzero⟩ := hzero_poly.exists_computableInO
+    ComputableInDegree.unary_isZero.computableInPolyTime.comp
+      ((length_list _).comp (by fun_prop :
+        ComputableInPolyTime TSPInstance.dist encTSP (encList (encList encNat))))
+  obtain ⟨dz, hzero⟩ := hzero_poly.exists_computableInO_pow
   obtain ⟨e₀, hopt⟩ := computableInO_tmOptCost
-  have hbound_poly : ComputableInPolyTime TSPInstance.bound encTSP encNat := by fun_prop
-  obtain ⟨Tb, Sb, hTb, hSb, hbound⟩ := hbound_poly.exists_computableInO
-  obtain ⟨Tle, Sle, hTle, hSle, hle⟩ := ComputableInPolyTime.binary_le.exists_computableInO
-  have hcmp := hle.comp (hopt.prod hbound)
-  have hif := (hzero.ite (ComputableInO.const true) hcmp).of_enc_eq (g := tmDecide)
-    (encC := encBool) fun x => by cases hx : x.dist.length <;> simp [tmDecide, hx]
-  have hpoly_all : PolyBounded (fun x : TSPInstance => (encTSP x).length)
-      (fun x => Tz x + Sz x + Tb x + Sb x +
-        (Tle (tmOptCost x, x.bound) + Sle (tmOptCost x, x.bound))) := by
-    growth_poly
-  obtain ⟨c, d, hcd⟩ := hpoly_all.exists_le
-  let e := max e₀ d + 1
-  have hpoly : (fun x => Tz x + Sz x + Tb x + Sb x +
-      (Tle (tmOptCost x, x.bound) + Sle (tmOptCost x, x.bound))) ≼
-        fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ e :=
-    .trans ⟨c, fun x => (hcd x).trans (Nat.mul_le_mul_left _ (Nat.le_succ _))⟩
-      (bigO_polyBound_expBound d e (by omega))
-  have hL : (fun x => (encTSP x).length) ≼
-      fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ e :=
-    .trans (.of_le fun _ => by simp) (bigO_polyBound_expBound 1 e (by omega))
-  have hopt' := bigO_expBound_mono e₀ e (by omega)
-  refine ⟨e, hif.weaken ?_ ?_⟩ <;>
-    exact .add (.trans (.of_le fun _ => by omega) hpoly) (.ite _ hL (.add (.add hopt'
-      (.trans (.of_le fun _ => by omega) hpoly)) (.trans (.of_le fun _ => by omega) hpoly)))
+  obtain ⟨db, hbound⟩ :=
+    (by fun_prop : ComputableInPolyTime TSPInstance.bound encTSP encNat).exists_computableInO_pow
+  obtain ⟨dle, hle⟩ := ComputableInPolyTime.binary_le.exists_computableInO_pow
+  have hif := (hzero.ite (ComputableInO.const true) (hle.comp (hopt.prod hbound))).of_enc_eq
+    (g := tmDecide) (encC := encBool) fun x => by cases hx : x.dist.length <;> simp [tmDecide, hx]
+  let e := max (max dz db) (max e₀ (2 * dle)) + 1
+  have hz := bigO_pow_expPoly (a := dz) (b := e) (by omega)
+  have hb := bigO_pow_expPoly (a := db) (b := e) (by omega)
+  have ho := bigO_expPoly_mono (a := e₀) (b := e) (by omega)
+  have hL := bigO_length_expPoly (e := e) (by omega)
+  have hcmp : (fun x => ((encProd encNat encNat (tmOptCost x, x.bound)).length + 1) ^ dle) ≼
+      expPoly e :=
+    bigO_pow_expPoly_of_le (k := 15) (a := 2) (d := dle)
+      (fun x => by
+        have h1 := length_encNat_tmOptCost_le x
+        have h2 := encTSP_bound_length_le x
+        have h3 := Nat.le_self_pow two_ne_zero ((encTSP x).length + 1)
+        have h4 := Nat.one_le_pow 2 ((encTSP x).length + 1) (Nat.succ_pos _)
+        simp only [length_encProd]
+        omega) (by omega)
+  exact ⟨e, computableInO_weaken_symm hif (by bigO)⟩
 
 end TuringRealization
 
@@ -1686,34 +1530,34 @@ theorem exists_computableInO_heldKarpDecide_toTSP :
       (fun G => 2 ^ (G.distinctVertices.length - 1) * ((encGraph G).length + 1) ^ e)
       (fun G => 2 ^ (G.distinctVertices.length - 1) * ((encGraph G).length + 1) ^ e) := by
   obtain ⟨e₀, hHK⟩ := TSP.exists_computableInO_heldKarpDecide
-  obtain ⟨Tr, Sr, hTr, hSr, hred⟩ := computableInPolyTime_toTSP.exists_computableInO
-  have hcomp := hHK.comp hred
-  have hpoly : PolyBounded (fun G : Graph => (encGraph G).length)
-      (fun G => Tr G + Sr G + ((encTSP (toTSP G)).length + 1) ^ e₀) := by
-    growth_poly [computableInPolyTime_toTSP]
-  obtain ⟨c, d, hcd⟩ := hpoly.exists_le
-  refine ⟨d, hcomp.mono (2 * c + 2) (fun G => ?_) (fun G => ?_)⟩
-  all_goals
-    have hlen_le : (toTSP G).dist.length - 1 ≤ G.distinctVertices.length - 1 := by
-      unfold toTSP
-      split_ifs <;> simp
-    have hpow : 2 ^ ((toTSP G).dist.length - 1) ≤ 2 ^ (G.distinctVertices.length - 1) :=
-      Nat.pow_le_pow_right (by decide) hlen_le
-    have hpow1 : 1 ≤ 2 ^ (G.distinctVertices.length - 1) := Nat.one_le_two_pow
-    have hp := hcd G
-    set M := 2 ^ (G.distinctVertices.length - 1) * ((encGraph G).length + 1) ^ d
-    have hpow_d : ((encGraph G).length + 1) ^ d ≤ M :=
-      Nat.le_mul_of_pos_left _ hpow1
-    have hc_le : c * ((encGraph G).length + 1) ^ d ≤ c * M := Nat.mul_le_mul_left c hpow_d
-    have h1_le : 1 ≤ ((encGraph G).length + 1) ^ d :=
-      Nat.one_le_pow _ _ (Nat.succ_pos _)
-    have hexp : 2 ^ ((toTSP G).dist.length - 1) * ((encTSP (toTSP G)).length + 1) ^ e₀ ≤ c * M := by
-      calc 2 ^ ((toTSP G).dist.length - 1) * ((encTSP (toTSP G)).length + 1) ^ e₀
-          ≤ 2 ^ (G.distinctVertices.length - 1) * (c * ((encGraph G).length + 1) ^ d) :=
-            Nat.mul_le_mul hpow (by omega)
-        _ = c * M := by ring
-    have hmul : (2 * c + 2) * (M + 1) = 2 * (c * M) + 2 * M + 2 * c + 2 := by ring
-    omega
+  obtain ⟨d, e₁, hdeg⟩ := computableInPolyTime_toTSP.exists_degree
+  obtain ⟨c, hlen⟩ := hdeg.2
+  refine ⟨d + e₁ * e₀, TSP.computableInO_weaken_symm (hHK.comp hdeg.inO)
+    ⟨(c + 1) ^ e₀ + 1, fun G => ?_⟩⟩
+  set L := (encGraph G).length + 1
+  have hL : 1 ≤ L := Nat.succ_pos _
+  have hpow2 : 2 ^ ((toTSP G).dist.length - 1) ≤ 2 ^ (G.distinctVertices.length - 1) :=
+    Nat.pow_le_pow_right (by decide) (by unfold toTSP; split_ifs <;> simp)
+  have hM : (encTSP (toTSP G)).length + 1 ≤ (c + 1) * L ^ e₁ := by
+    have h1 : (encTSP (toTSP G)).length ≤ c * L ^ e₁ := hlen G
+    have h2 := Nat.one_le_pow e₁ L hL
+    nlinarith
+  set M := 2 ^ (G.distinctVertices.length - 1) * L ^ (d + e₁ * e₀)
+  have hexp : 2 ^ ((toTSP G).dist.length - 1) * ((encTSP (toTSP G)).length + 1) ^ e₀ ≤
+      (c + 1) ^ e₀ * M := by
+    calc _ ≤ 2 ^ (G.distinctVertices.length - 1) * ((c + 1) * L ^ e₁) ^ e₀ :=
+          Nat.mul_le_mul hpow2 (Nat.pow_le_pow_left hM e₀)
+      _ = (c + 1) ^ e₀ * (2 ^ (G.distinctVertices.length - 1) * L ^ (e₁ * e₀)) := by
+          rw [mul_pow, ← pow_mul]; ring
+      _ ≤ _ := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
+          (Nat.pow_le_pow_right hL (Nat.le_add_left _ _)))
+  have hd : L ^ d ≤ M :=
+    (Nat.pow_le_pow_right hL (Nat.le_add_right _ _)).trans
+      (Nat.le_mul_of_pos_left _ Nat.one_le_two_pow)
+  calc L ^ d + 2 ^ ((toTSP G).dist.length - 1) * ((encTSP (toTSP G)).length + 1) ^ e₀
+      ≤ M + (c + 1) ^ e₀ * M := Nat.add_le_add hd hexp
+    _ = ((c + 1) ^ e₀ + 1) * M := by ring
+    _ ≤ ((c + 1) ^ e₀ + 1) * (M + 1) := Nat.mul_le_mul_left _ (Nat.le_succ _)
 
 /-- **`HamCycle` is in `DTIME(2 ^ (n - 1) · poly(|encGraph G|))`** on multi-tape Turing machines,
 where `n = G.distinctVertices.length` (`μ G = G.distinctVertices.length - 1`, `δ = 1`). -/
