@@ -31,7 +31,8 @@ register_result "ikw-easy-witness-lemma" where
     exponentially long witnesses have witnesses with polynomial-size circuits"
   topic := "circuit complexity"
   sources := [
-    { paper := ImpagliazzoKabanetsWigderson2002, theorem := unverified, locator := unverified },
+    { paper := ImpagliazzoKabanetsWigderson2002, theorem := "Theorem 31",
+      locator := "authors' version dated May 22, 2002, p. 14" },
     { paper := Williams2014, theorem := "Theorem 5.2",
       locator := "July 31, 2012 version, p. 18" },
     { paper := MurrayWilliams2018, theorem := "Lemma 1.1",

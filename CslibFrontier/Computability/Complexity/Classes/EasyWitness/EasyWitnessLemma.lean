@@ -215,6 +215,9 @@ of the truth table of a Boolean function on `⌈log₂ (ℓ x)⌉` inputs with a
   under circuits of size `s(n)`, with a bound `s(s(n ^ k) ^ k) ^ k` whose `k` is the same for all
   verifiers. Here the hypothesis is `NEXP ⊆ P/poly`, the case of polynomial `s`, and `c` depends
   on `V`.
+* [ImpagliazzoKabanetsWigderson2002], Theorem 31 (authors' version of May 22, 2002), gives under
+  `NEXP ⊆ P/poly` a witness circuit of size at most `n ^ d` for every sufficiently large accepted
+  instance of length `n`, with `d` depending on the language.
 * A verifier (`Cslib.Complexity.EasyWitness.ExactLengthVerifier`) is a function of the instance and
   a witness of length exactly `ℓ x`, with `ℓ` computable in polynomial time into binary, computed on
   multi-tape machines. Definition 2.2 of [MurrayWilliams2018] instead lets witnesses have any
