@@ -131,13 +131,6 @@ private def isRandForm (e : Expr) : Bool :=
 /-- The deterministic engine on `Realizes` goals of the same basis. -/
 private def detCtx (ctx : Ctx) : Ctx := { ctx with comb := unboundedCombinators }
 
-/-- The result type of a client with coins. -/
-private def randResultType (body : Expr) : MetaM Expr := do
-  let ty ← whnfR (← inferType body)
-  unless ty.isAppOfArity ``PFunctor.FreeM 2 do
-    throwError "realize: expected a client with coins, got{indentExpr body}"
-  whnf ty.appArg!
-
 /-- `pure a` as a deterministic client. -/
 private def detPure (a : Expr) : MetaM Expr := do
   mkAppOptM ``Pure.pure #[mkConst ``Memory.Prog, none, ← inferType a, a]
@@ -216,15 +209,9 @@ private partial def realizeBodyR (ctx : Ctx) (env : Env) (d : Expr) (atoms : Arr
 environment, by the rule matching the first client's form. -/
 private partial def realizeBindR (ctx : Ctx) (env : Env) (d m f : Expr) (output? : Option Expr) :
     TermElabM ROut := do
-  let α ← randResultType m
+  let α ← resultType m
   let hP ← realizeR ctx env (← mkLambdaFVars #[d] m) none
-  let l ← encodingWidth hP.output
-  let env' ← extend env α hP.output l
-  let fd ← mkLambdaFVars #[d] f
-  let q ← withLocalDeclD `x env'.ty fun x => do
-    let x1 ← mkAppM ``Prod.fst #[x]
-    let x2 ← mkAppM ``Prod.snd #[x]
-    mkLambdaFVars #[x] (fd.beta #[x1, x2]).headBeta
+  let (env', q) ← bindContinuation env d f α hP.output
   let hQ ← realizeR ctx env' q output?
   let mR ← whnfR m
   let proof ← if let some a := pureArg? mR then do
@@ -302,15 +289,7 @@ def elabRealizeRand (historyName? : Option Name) : TacticM Unit := withMainConte
     refine Cslib.WordRAM.Realization.RealizesRand.consequence_valid (h := $hcert) ?_))
   evalTactic (← `(tactic| clear $hcert:ident))
   let [g] ← getGoals | throwError "realize: internal error in `consequence`"
-  let (_, g) ← g.introN 7 [`w, `d, `s, `hwords, `hmem, historyName?.getD `hv, `h]
-  -- the goal and the domain `h` in the normal form `projNf`, as in the deterministic entry
-  let named ← realizeOption realize.namedProjections
-  let norm (e : Expr) : MetaM Expr := do
-    if named then projNf e else Core.betaReduce e
-  let g ← g.withContext do
-    let g ← g.replaceTargetDefEq (← norm (← g.getType))
-    let hdecl := (← getLCtx).lastDecl.get!
-    g.replaceLocalDeclDefEq hdecl.fvarId (← norm hdecl.type)
+  let g ← entryGoal g (some (historyName?.getD `hv))
   setGoals [g]
   evalTactic (← `(tactic| refine ⟨?_, ?_, ?_⟩))
   let [gs, gt, gc] ← getGoals | throwError "realize: internal error splitting the obligations"
@@ -321,7 +300,7 @@ def elabRealizeRand (historyName? : Option Name) : TacticM Unit := withMainConte
   let hoist ← realizeOption realize.hoistBranchGoals
   let domain ← (← getGoals).flatMapM fun g => liftMetaM (splitDomain g hoist)
   let domain ← domain.mapM fun g => g.withContext do
-    g.replaceTargetDefEq (← norm (← g.getType))
+    g.replaceTargetDefEq (← normalizeEntryExpr (← g.getType))
   -- with `realize.closeNumerals`, a support-quantified condition `∀ a s', … → True` (a
   -- continuation without a domain) is closed
   let closeTrivial ← randOption realize.closeNumerals
@@ -342,7 +321,7 @@ def elabRealizeRand (historyName? : Option Name) : TacticM Unit := withMainConte
   let mut grades : Array MVarId := #[]
   for g in [gt, gc] do
     -- grades with named projections too (`e.replicas`, not `e.2`)
-    let g ← g.withContext do g.replaceTargetDefEq (← norm (← g.getType))
+    let g ← g.withContext do g.replaceTargetDefEq (← normalizeEntryExpr (← g.getType))
     setGoals [g]
     evalTactic (← `(tactic| try simp only [Nat.zero_add, Nat.add_zero, pathMax_const,
       Finset.sup_bot, finset_sup_range_succ_const]))

@@ -1000,7 +1000,7 @@ def replyState (m s : Expr) : MetaM (Expr × Expr) := do
     ← mkAppM ``StateTransitionSpec.clientState #[spec, s, m])
 
 /-- The result type of a memory client. -/
-private def resultType (body : Expr) : MetaM Expr := do
+def resultType (body : Expr) : MetaM Expr := do
   let ty ← whnfR (← inferType body)
   unless ty.isAppOfArity ``PFunctor.FreeM 2 do
     throwError "realize: expected a memory client, got{indentExpr body}\nof type{indentExpr ty}"
@@ -1977,6 +1977,17 @@ private def pushMap? (M lhs f mR : Expr) : MetaM (Option Expr) := do
     return some (← mkExpectedTypeHint eq (← mkEq lhs' (← mapOf fg x)))
   return none
 
+/-- Express a continuation over the entry environment paired with the first client's answer. -/
+def bindContinuation (env : Env) (d f α encoding : Expr) : MetaM (Env × Expr) := do
+  let l ← encodingWidth encoding
+  let env' ← extend env α encoding l
+  let fd ← mkLambdaFVars #[d] f
+  let q ← withLocalDeclD `x env'.ty fun x => do
+    let x1 ← mkAppM ``Prod.fst #[x]
+    let x2 ← mkAppM ``Prod.snd #[x]
+    mkLambdaFVars #[x] (fd.beta #[x1, x2]).headBeta
+  return (env', q)
+
 mutual
 
 /-- Stage a computed pure value `a` with explicit output encoding `output`. -/
@@ -2607,13 +2618,7 @@ private partial def realizeBind (ctx : Ctx) (env : Env) (d m f : Expr) (output? 
     TermElabM Out := do
   let α ← resultType m
   let hP ← realizeProg ctx env (← mkLambdaFVars #[d] m) none
-  let l ← encodingWidth hP.output
-  let env' ← extend env α hP.output l
-  let fd ← mkLambdaFVars #[d] f
-  let q ← withLocalDeclD `x env'.ty fun x => do
-    let x1 ← mkAppM ``Prod.fst #[x]
-    let x2 ← mkAppM ``Prod.snd #[x]
-    mkLambdaFVars #[x] (fd.beta #[x1, x2]).headBeta
+  let (env', q) ← bindContinuation env d f α hP.output
   let hQ ← realizeProg ctx env' q output?
   -- the reply and next memory in the client's terms, so that the domain is stated in them
   let (reply, next) ← withLocalDeclD `s (mkConst ``Memory.State) fun s => do
@@ -2706,17 +2711,18 @@ def dedupDomainGoals (gs : List MVarId) : MetaM (Array MVarId) := do
     | none => kept := kept.push g
   return kept
 
+/-- Normalize an entry expression according to the named-projection option. -/
+def normalizeEntryExpr (e : Expr) : MetaM Expr := do
+  if ← realizeOption realize.namedProjections then projNf e else Core.betaReduce e
+
 /-- Present an entry obligation in the same source context as its domain and work budget. -/
-private def entryGoal (g : MVarId) (historyName? : Option Name) : MetaM MVarId := do
+def entryGoal (g : MVarId) (historyName? : Option Name) : MetaM MVarId := do
   let (xs, g) ← g.introN 7 [`w, `d, `s, `hwords, `hmem, historyName?.getD `hv, `h]
   let g ← if historyName?.isSome then pure g else g.clear xs[5]!
   g.withContext do
-    let named ← realizeOption realize.namedProjections
-    let norm (e : Expr) : MetaM Expr := do
-      if named then projNf e else Core.betaReduce e
-    let g ← g.replaceTargetDefEq (← norm (← g.getType))
+    let g ← g.replaceTargetDefEq (← normalizeEntryExpr (← g.getType))
     let hdecl := (← getLCtx).lastDecl.get!
-    g.replaceLocalDeclDefEq hdecl.fvarId (← norm hdecl.type)
+    g.replaceLocalDeclDefEq hdecl.fvarId (← normalizeEntryExpr hdecl.type)
 
 /-- Close a goal that mentions no local hypothesis or variable by `decide`, when it reduces. -/
 def closeNumeral (g : MVarId) : MetaM Bool := do

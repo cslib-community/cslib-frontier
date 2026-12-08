@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Realization.Basic
+public import CslibFrontier.DataStructure.Memory.Spec
 public import CslibFrontier.DataStructure.StateTransition.Randomized
+import Mathlib.Data.Fintype.Fin
 
 /-!
 # Continuation bounds for memory clients with private coins
@@ -46,15 +47,12 @@ def pathMax : ProbOracleComp Memory.Op.Result α →
 @[client_simps] theorem pathMax_coinWord (n : ℕ) (g : ℕ → Memory.State → ℕ)
     (s : Memory.State) : pathMax (coinWord n) g s = (Finset.range (n + 1)).sup fun i => g i s := by
   change (Finset.univ.sup fun i : Fin (n + 1) => g i s) = _
-  refine le_antisymm (Finset.sup_le fun i _ => Finset.le_sup (f := fun i => g i s)
-    (Finset.mem_range.mpr i.isLt)) (Finset.sup_le fun i hi => ?_)
-  exact Finset.le_sup (f := fun i : Fin (n + 1) => g i s)
-    (Finset.mem_univ ⟨i, Finset.mem_range.mp hi⟩)
+  exact Finset.sup_fin_univ (fun i => g i s)
 
 /-- A constant maximized over a nonempty range is that constant. -/
 @[client_simps] theorem finset_sup_range_succ_const (n K : ℕ) :
     ((Finset.range (n + 1)).sup fun _ => K) = K :=
-  Finset.sup_const ⟨0, Finset.mem_range.mpr (Nat.succ_pos n)⟩ K
+  Finset.sup_const Finset.nonempty_range_add_one K
 
 /-- A constant final charge is attained on every path. -/
 @[simp, client_simps] theorem pathMax_const (p : ProbOracleComp Memory.Op.Result α) (K : ℕ)
@@ -69,50 +67,39 @@ def pathMax : ProbOracleComp Memory.Op.Result α →
       exact Finset.sup_const Finset.univ_nonempty K
     | inr o => exact ih _ _
 
-/-- Every supported outcome is bounded by the path maximum. -/
-theorem le_pathMax {w : ℕ} {p : ProbOracleComp Memory.Op.Result α}
-    {g : α → Memory.State → ℕ} {s s' : Memory.State} {a : α}
-    (h : (a, s') ∈ ((Memory.spec w).toRandomized.withCoins.run p s).support) :
-    g a s' ≤ pathMax p g s := by
-  induction p generalizing s with
-  | pure b =>
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
-    exact le_rfl
-  | liftBind o k ih =>
-    rw [RandomizedSpec.run_liftBind, PMF.mem_support_bind_iff] at h
-    obtain ⟨⟨r, s₁⟩, hstep, hrest⟩ := h
-    cases o with
-    | inl n =>
-      change (r, s₁) ∈ ((ProbComp.unifOracle n).bind fun i => PMF.pure (i, s)).support at hstep
-      obtain ⟨_, _, hpure⟩ := (PMF.mem_support_bind_iff _ _ _).mp hstep
-      obtain ⟨-, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hpure)
-      exact (ih r hrest).trans (Finset.le_sup
-        (f := fun i : Fin (n + 1) => pathMax (k i) g s₁) (Finset.mem_univ r))
-    | inr o =>
-      change (r, s₁) ∈ (PMF.pure ((Memory.step s o).2, (Memory.step s o).1)).support at hstep
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hstep)
-      exact ih _ hrest
-
 /-- The path maximum is the maximum over the support of the run, at any word width. -/
 theorem pathMax_le_iff {w : ℕ} {p : ProbOracleComp Memory.Op.Result α}
     {g : α → Memory.State → ℕ} {s : Memory.State} {K : ℕ} :
     pathMax p g s ≤ K ↔ ∀ a s', (a, s') ∈ ((Memory.spec w).toRandomized.withCoins.run p s).support →
       g a s' ≤ K := by
-  refine ⟨fun h a s' hm => (le_pathMax hm).trans h, fun h => ?_⟩
   induction p generalizing s with
-  | pure b => exact h b s (by simp)
+  | pure b =>
+    change g b s ≤ K ↔ ∀ a t, (a, t) ∈ (PMF.pure (b, s)).support → g a t ≤ K
+    simp only [PMF.mem_support_pure_iff, Prod.mk.injEq]
+    exact ⟨fun h a t ⟨ha, ht⟩ => ha.symm ▸ ht.symm ▸ h, fun h => h b s ⟨rfl, rfl⟩⟩
   | liftBind o k ih =>
     cases o with
     | inl n =>
-      refine Finset.sup_le fun i _ => ih i fun a s' hm => h a s' ?_
-      rw [RandomizedSpec.run_liftBind, PMF.mem_support_bind_iff]
-      refine ⟨(i, s), ?_, hm⟩
-      change (i, s) ∈ ((ProbComp.unifOracle n).bind fun i => PMF.pure (i, s)).support
-      exact (PMF.mem_support_bind_iff _ _ _).mpr
-        ⟨i, by simp [ProbComp.unifOracle], (PMF.mem_support_pure_iff _ _).mpr rfl⟩
+      have hm (a : α) (t : Memory.State) :
+          (a, t) ∈ ((Memory.spec w).toRandomized.withCoins.run (.liftBind (.inl n) k) s).support ↔
+            ∃ i : Fin (n + 1), (a, t) ∈ ((Memory.spec w).toRandomized.withCoins.run
+              (k i) s).support := by
+        rw [RandomizedSpec.run_liftBind, RandomizedSpec.withCoins_law_inl, PMF.bind_map,
+          PMF.mem_support_bind_iff]
+        simp [ProbComp.unifOracle]
+      simp only [pathMax, Finset.sup_le_iff, Finset.mem_univ, true_implies, ih, hm]
+      exact ⟨fun h a t ⟨i, hi⟩ => h i a t hi, fun h i a t hi => h a t ⟨i, hi⟩⟩
     | inr o =>
-      refine ih _ fun a s' hm => h a s' ?_
-      rw [RandomizedSpec.run_liftBind, PMF.mem_support_bind_iff]
-      exact ⟨((Memory.step s o).2, (Memory.step s o).1), (PMF.mem_support_pure_iff _ _).mpr rfl, hm⟩
+      change pathMax (k (Memory.step s o).2) g (Memory.step s o).1 ≤ K ↔ _
+      rw [ih]
+      have h := StateTransitionSpec.run_withCoins_query_bind (D := Memory.spec w) o k s
+      exact iff_of_eq (congrArg (fun law => ∀ a t, (a, t) ∈ law.support → g a t ≤ K) h.symm)
+
+/-- Every supported outcome is bounded by the path maximum. -/
+theorem le_pathMax {w : ℕ} {p : ProbOracleComp Memory.Op.Result α}
+    {g : α → Memory.State → ℕ} {s s' : Memory.State} {a : α}
+    (h : (a, s') ∈ ((Memory.spec w).toRandomized.withCoins.run p s).support) :
+    g a s' ≤ pathMax p g s :=
+  (pathMax_le_iff.mp le_rfl) a s' h
 
 end Cslib.WordRAM.Realization

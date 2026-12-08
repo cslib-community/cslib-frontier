@@ -34,7 +34,6 @@ maximizes the two sequential parts separately.
 
 * `RealizesRand.reindex`: call a certified randomized method on selected live words.
 * `RealizesRand.mono_mul`: absorb a constant multiple into the exchange factor.
-* `RealizesRand.consequence_valid`: weaken the domain using the client's admissibility.
 * `RealizesRand.bindMax`, `RealizesRand.bind_of_run`, `RealizesRand.bind_coinWord`:
   sequencing with canonical budgets.
 * `RealizesRand.coinWord₀`: a coin over a live word with constant time absorbed.
@@ -122,24 +121,6 @@ theorem mono_mul (h : RealizesRand B p input output safe time calls) (K : ℕ)
     rw [Nat.add_mul, Nat.one_mul]; omega
   rw [Nat.mul_assoc]
   exact Nat.mul_le_mul_left C h2
-
-/-- Strengthen the visible domain and enlarge the budgets, using besides the entry fits and
-memory well-formedness the admissibility of the client from the entry memory. -/
-theorem consequence_valid {safe' : ℕ → δ → Memory.State → Prop}
-    {calls' : δ → Memory.State → ℕ}
-    (h : RealizesRand B p input output safe time calls)
-    (hsafe : ∀ w d s, (∀ i, Fits w (input d i)) → Memory.WellFormed w s →
-      (Memory.spec w).toRandomized.withCoins.toSpec.DemonicValid s (p d) → safe' w d s →
-      safe w d s ∧ time d s ≤ time' d s ∧ calls d s ≤ calls' d s) :
-    RealizesRand B p input output safe' time' calls' := by
-  obtain ⟨n, C, emit, he⟩ := h
-  refine ⟨n, C, emit, fun frontier src tmp hi hd hf hs => ?_⟩
-  obtain ⟨hnw, hrun⟩ := he frontier src tmp hi hd hf hs
-  refine ⟨hnw, fun w d x hx hin hsafe' hv => ?_⟩
-  obtain ⟨hsafe, htime, hcalls⟩ := hsafe w d _
-    (fun i => congrFun hin i ▸ hx.1 (src i)) (wellFormed_memoryState hx) hv hsafe'
-  exact (hrun w d x hx hin hsafe hv).mono (fun _ h => h)
-    (Nat.mul_le_mul_left C (Nat.add_le_add_right htime 1)) hcalls
 
 /-- A coin over a live word, with its constant time absorbed. -/
 theorem coinWord₀ (input : δ ↪ (Fin k → ℕ)) (i : Fin k) :
