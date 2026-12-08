@@ -200,28 +200,21 @@ variable {S D : Type} [Fintype D]
 theorem code_injective (K : ExactRadiusOneCover S D) : Function.Injective K.code :=
   Function.LeftInverse.injective K.assign_code
 
-open scoped Classical in
-private noncomputable def chooseAssign (code : S → D → Bool)
-    (hc : ∀ w, ∃ s, hammingDist (code s) w ≤ 1) (w : D → Bool) : S :=
-  if h : ∃ s, code s = w then Classical.choose h else Classical.choose (hc w)
-
 /-- Build an `ExactRadiusOneCover` canonically from any injective radius-`1` covering code
 `code : S → D → Bool`: each codeword `code s` is assigned to `s`, and each non-codeword is assigned
 to a covering codeword within Hamming distance `1`. -/
 noncomputable def ofHammingDist (code : S → D → Bool) (hinj : Function.Injective code)
     (hc : ∀ w, ∃ s, hammingDist (code s) w ≤ 1) : ExactRadiusOneCover S D where
   code := code
-  assign := chooseAssign code hc
-  assign_code s := by
-    have hex : ∃ s', code s' = code s := ⟨s, rfl⟩
-    rw [chooseAssign, dite_eq_left hex]
-    exact hinj (Classical.choose_spec hex)
+  assign := Function.extend code id fun w => (hc w).choose
+  assign_code s := hinj.extend_apply id _ s
   hammingDist_assign_le_one w := by
     by_cases hex : ∃ s, code s = w
-    · rw [chooseAssign, dite_eq_left hex, Classical.choose_spec hex, hammingDist_self]
+    · obtain ⟨s, rfl⟩ := hex
+      rw [hinj.extend_apply, id, hammingDist_self]
       exact Nat.zero_le 1
-    · rw [chooseAssign, dite_eq_right hex]
-      exact Classical.choose_spec (hc w)
+    · rw [Function.extend_apply' _ _ _ hex]
+      exact (hc w).choose_spec
 
 @[simp] theorem code_ofHammingDist (code : S → D → Bool) (hinj : Function.Injective code)
     (hc : ∀ w, ∃ s, hammingDist (code s) w ≤ 1) :
