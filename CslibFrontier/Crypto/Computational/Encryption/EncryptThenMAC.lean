@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 public import CslibFrontier.Crypto.Computational.MAC
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Game.CloseTo
@@ -31,10 +29,9 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Encrypt-then-MAC Authenticated Encryption and PRF-Based Instantiation
@@ -242,54 +239,21 @@ noncomputable def encryptThenMAC (E : SymmetricCipher) (M : MACScheme)
         (by simpa only [hframe, hlen, Bool.true_and] using h)
     · rfl
   keyGen_ppt := by
-    have hpost : ComputableInPolyTime
-        (fun p : (ℕ × List Bool) × List Bool => encProd encBits encBits (p.1.2, p.2))
-        (encProd (encProd encUnary encBits) encBits) encBits :=
-      ComputableInPolyTime.encoding_comp
-        (((ComputableInPolyTime.snd encUnary encBits).comp
-          (ComputableInPolyTime.fst (encProd encUnary encBits) encBits)).prod
-            (ComputableInPolyTime.snd (encProd encUnary encBits) encBits))
-    exact E.keyGen_ppt.bind_with
-      ((M.keyGen_ppt.preprocess (ComputableInPolyTime.fst encUnary encBits)).bind_with
-        hpost.isPPTOn)
+    have := E.keyGen_ppt
+    have := M.keyGen_ppt
+    realize_ppt
   encrypt_ppt := by
-    let I := encProd encUnary (encProd encBits encBits)
-    have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-    have hrest := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
-    have hk := (ComputableInPolyTime.fst encBits encBits).comp hrest
-    have hm := (ComputableInPolyTime.snd encBits encBits).comp hrest
-    have hrun := E.isPPTOn_encrypt_comp hn (ComputableInPolyTime.undelimit.comp hk) hm
-    have hsign := M.isPPTOn_sign_comp
-      (ComputableInPolyTime.dropDelimited.comp (hk.comp (ComputableInPolyTime.fst I encBits)))
-      (ComputableInPolyTime.snd I encBits)
-    have hpost : ComputableInPolyTime
-        (fun p : ((ℕ × List Bool × List Bool) × List Bool) × List Bool =>
-          encProd encBits encBits (p.1.2, p.2))
-        (encProd (encProd I encBits) encBits) encBits :=
-      ComputableInPolyTime.encoding_comp
-        (((ComputableInPolyTime.snd I encBits).comp
-          (ComputableInPolyTime.fst (encProd I encBits) encBits)).prod
-            (ComputableInPolyTime.snd (encProd I encBits) encBits))
-    exact hrun.bind_with (hsign.bind_with hpost.isPPTOn)
+    have := E.encrypt_ppt
+    have := M.sign_ppt
+    realize_ppt
   decrypt_polyTime := by
-    have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-    have hrest := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
-    have hk := (ComputableInPolyTime.fst encBits encBits).comp hrest
-    have hct := (ComputableInPolyTime.snd encBits encBits).comp hrest
-    have hmsgLen := M.msgLen_polyTime.comp hn
-    have hmsg := ComputableInPolyTime.undelimit.comp hct
-    have htag := ComputableInPolyTime.dropDelimited.comp hct
-    have hver := M.computableInPolyTime_verify_comp
-      (ComputableInPolyTime.dropDelimited.comp hk) hmsg htag
-    have hroundTrip := ComputableInPolyTime.beq (encB := encBits)
-      (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.delimit.comp hmsg) htag) hct
-    have hsize := ComputableInPolyTime.beq (encB := encUnary)
-      (ComputableInPolyTime.length_bits.comp hmsg) hmsgLen
-    have hcond := ComputableInPolyTime.bool_and.comp
-      ((ComputableInPolyTime.bool_and.comp (hroundTrip.prod hsize)).prod hver)
-    have hyes := E.decrypt_polyTime.comp
-      (hn.prod ((ComputableInPolyTime.undelimit.comp hk).prod hmsg))
-    exact ComputableInPolyTime.ite hcond hyes (ComputableInPolyTime.const none)
+    have := E.decrypt_polyTime
+    have := M.msgLen_polyTime
+    have := M.verify_polyTime
+    have : ComputableInPolyTime
+        (fun ct : List Bool => encProd encBits encBits (undelimit ct, dropDelimited ct))
+        encBits encBits := by realize_ppt
+    realize_ppt
   decrypt_encrypt := by
     intro n k hk msg hmsg ct hct
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
@@ -374,12 +338,12 @@ private theorem computableInPolyTime_etmMACPost {S : Type} (encS : S ↪ List Bo
           (if M.msgLen p.1.1.1 == 0 then [false] else [], []))
       (encProd (encProd (encProd encUnary encBits) encBits) (encProd encBits encS))
       (encProd encBits encBits) := by
-  have henc : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool) × (List Bool × S) =>
-        encProd encBits encBits (undelimit p.2.1, dropDelimited p.2.1))
-      (encProd (encProd (encProd encUnary encBits) encBits) (encProd encBits encS)) encBits :=
-    (by polytime : ComputableInPolyTime _ _ (encProd encBits encBits)).encoding_comp
-  polytime
+  have := E.decrypt_polyTime
+  have := M.msgLen_polyTime
+  have : ComputableInPolyTime
+      (fun ct : List Bool => encProd encBits encBits (undelimit ct, dropDelimited ct))
+      encBits encBits := by realize_ppt
+  realize_ppt
 
 private theorem mem_supportWith_sample {Query : Type} {spec : Query → Type} {α : Type}
     {p : ProbComp α} {x : α} :
@@ -420,9 +384,6 @@ private theorem isOraclePPT_etmSampleRunMap {S α β : Type}
           (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
           (handler n k))
         (adversary n [])).run init) := by
-  have hk : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
-      (fun caller : ℕ × List Bool => ProbOracleComp.sample (keyGen caller.1)) :=
-    (hkeyGen.preprocess (ComputableInPolyTime.fst _ _)).isOraclePPTOn (Operation := Unit)
   have hrun : IsOraclePPTOn (Operation := Unit)
       (encProd (encProd encUnary encBits) encBits) (encProd encAdv encS)
       (fun caller : (ℕ × List Bool) × List Bool =>
@@ -435,11 +396,11 @@ private theorem isOraclePPT_etmSampleRunMap {S α β : Type}
       (operationEncoding := encFinEnum Unit)
       (prepare := fun caller : (ℕ × List Bool) × List Bool => (caller.1.1, ([] : List Bool)))
       (initial := fun _ => init) (resources := resources)
-      (by fun_prop) hhandler hinit (fun _ _ => True) (fun _ => trivial) hres ?_
+      (by realize_ppt) hhandler hinit (fun _ _ => True) (fun _ => trivial) hres ?_
     intro caller req s _ result hresult
     obtain ⟨hrep, hpos⟩ := hbound caller req s result hresult
     exact ⟨trivial, hrep, (hS result.2).trans (by lia)⟩
-  exact (hk.bind_with (hrun.map_with hpost)).isOraclePPT
+  realize_ppt
 
 private theorem isOraclePPT_etmMACForgerOf {S : Type} (encS : S ↪ List Bool) (init : S)
     (hinit : ComputableInPolyTime
@@ -479,7 +440,7 @@ private theorem isOraclePPT_etmMACForgerOf {S : Type} (encS : S ↪ List Bool) (
     (fun caller query =>
       2 * (ce * (2 * caller.1.1 + 2 * caller.2.length + query.length + 3) ^ de) +
         tagBound caller.1.1 + 3)
-    (by polytime) (fun caller req s result hresult => ?_) _
+    (by realize_ppt) (fun caller req s result hresult => ?_) _
     (computableInPolyTime_etmMACPost encS E M) hadversary
   rcases hsupp caller.1.1 (tagBound caller.1.1) caller.2 req s result hresult with
     hreply | ⟨c, hc, rawTag, hreply⟩
@@ -513,7 +474,8 @@ theorem isOraclePPT_etmToMACForger (E : SymmetricCipher) (M : MACScheme) {tagBou
     (hadversary : IsOraclePPT encBits adversary) :
     IsOraclePPT (encProd encBits encBits) (etmToMACForger E M tagBound adversary) :=
   isOraclePPT_etmMACForgerOf (encFinEnum Unit) () (ComputableInPolyTime.const ())
-    (fun ⟨⟩ => by decide) E M htagBound (etmToMACHandler E) (by ppt [etmToMACHandler])
+    (fun ⟨⟩ => by decide) E M htagBound (etmToMACHandler E)
+    (by have := E.encrypt_ppt; realize_ppt [etmToMACHandler])
     (fun n tb ke req s _ => etmMACHandlerOn_support (fun _ => true) id E n tb ke req s) hadversary
 
 private theorem list_contains_map_encProd (pairs : List (List Bool × List Bool))
@@ -781,7 +743,7 @@ theorem isOraclePPT_etmToOneTimeMACForger (E : SymmetricCipher) (M : MACScheme)
     IsOraclePPT (encProd encBits encBits) (etmToOneTimeMACForger E M tagBound adversary) :=
   isOraclePPT_etmMACForgerOf encBool false (ComputableInPolyTime.const false)
     (by simp [encBool_apply]) E M htagBound (etmToOneTimeMACHandler E)
-    (by ppt [etmToOneTimeMACHandler])
+    (by have := E.encrypt_ppt; realize_ppt [etmToOneTimeMACHandler])
     (fun n tb ke req s _ => etmMACHandlerOn_support (! ·) (fun _ => true) E n tb ke req s)
     hadversary
 
@@ -909,8 +871,8 @@ private theorem isOraclePPT_etmCPAAdversaryOf {S : Type} (encS : S ↪ List Bool
   refine isOraclePPT_etmSampleRunMap encS init hinit hS M.keyGen M.keyGen_ppt handler hhandler
     (fun caller _ =>
       2 * M.msgLen caller.1.1 + cs * (2 * caller.2.length + M.msgLen caller.1.1 + 2) ^ ds + 3)
-    (by polytime) (fun caller req s result hresult => ?_) (fun _ _ => Prod.fst) (by fun_prop)
-    hadversary
+    (by have := M.msgLen_polyTime; realize_ppt) (fun caller req s result hresult => ?_)
+    (fun _ _ => Prod.fst) (by realize_ppt) hadversary
   rcases hsupp caller.1.1 caller.2 req s result hresult with
     hreply | ⟨rawCt, tag, htag, hreply⟩
   · exact ⟨by simp [hreply], by lia⟩
@@ -944,7 +906,8 @@ theorem isOraclePPT_etmToCPAAdversary (M : MACScheme) {adversary : OracleDisting
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (etmToCPAAdversary M adversary) :=
   isOraclePPT_etmCPAAdversaryOf (encFinEnum Unit) () (ComputableInPolyTime.const ())
-    (fun ⟨⟩ => by decide) M (etmToCPAHandler M) (by ppt [etmToCPAHandler])
+    (fun ⟨⟩ => by decide) M (etmToCPAHandler M)
+    (by have := M.sign_ppt; have := M.msgLen_polyTime; realize_ppt [etmToCPAHandler])
     (fun _ _ _ _ _ => etmCPAHandler_support M _ _ _ _ _ _) hadversary
 
 private theorem runWith_unit_map_fst_eq_evalWith {α : Type}
@@ -1071,7 +1034,8 @@ theorem isOraclePPT_etmToOneTimeCPAAdversary (M : MACScheme) {adversary : Oracle
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (etmToOneTimeCPAAdversary M adversary) :=
   isOraclePPT_etmCPAAdversaryOf encBool false (ComputableInPolyTime.const false)
-    (by simp [encBool_apply]) M (etmToOneTimeCPAHandler M) (by ppt [etmToOneTimeCPAHandler])
+    (by simp [encBool_apply]) M (etmToOneTimeCPAHandler M)
+    (by have := M.sign_ppt; have := M.msgLen_polyTime; realize_ppt [etmToOneTimeCPAHandler])
     (fun _ _ _ _ _ => etmCPAHandler_support M _ _ _ _ _ _) hadversary
 
 /-- **Query-count preservation for `etmToOneTimeCPAAdversary`** ([BonehShoup2023], Section 9.4.1,
@@ -1351,38 +1315,9 @@ noncomputable def prfCipher (family : List Bool → List Bool → List Bool)
       none
   ctSpace n ct := ct.length == 2 * n
   decrypt_eq_none_of_ctSpace_eq_false n k ct h := by simp_all
-  keyGen_ppt := by
-    exact ComputableInPolyTime.sampleList (ComputableInPolyTime.id' (encIn := encUnary))
-  encrypt_ppt := by
-    have hfamArg : ComputableInPolyTime
-        (fun p : (ℕ × List Bool × List Bool) × List Bool => (p.1.2.1, p.2))
-        (encProd (encProd encUnary (encProd encBits encBits)) encBits)
-        (encProd encBits encBits) := by fun_prop
-    have hfam := hpoly.comp hfamArg
-    have hpost : ComputableInPolyTime
-        (fun p : (ℕ × List Bool × List Bool) × List Bool =>
-          p.2 ++ List.zipWith xor (family p.1.2.1 p.2) p.1.2.2)
-        (encProd (encProd encUnary (encProd encBits encBits)) encBits) encBits :=
-      ComputableInPolyTime.bitsAppend (by fun_prop)
-        (ComputableInPolyTime.bitsZipWithInput xor hfam (by fun_prop))
-    exact (ComputableInPolyTime.sampleList (ComputableInPolyTime.fst _ _)).bind_with hpost.isPPTOn
-  decrypt_polyTime := by
-    have hcond : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool => p.2.2.length == 2 * p.1)
-        (encProd encUnary (encProd encBits encBits)) encBool :=
-      ComputableInPolyTime.beq (encB := encUnary) (by fun_prop) (by fun_prop)
-    have hfamArg : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool => (p.2.1, p.2.2.take p.1))
-        (encProd encUnary (encProd encBits encBits)) (encProd encBits encBits) := by fun_prop
-    have hfam := hpoly.comp hfamArg
-    have hzip : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool =>
-          List.zipWith xor (family p.2.1 (p.2.2.take p.1)) (p.2.2.drop p.1))
-        (encProd encUnary (encProd encBits encBits)) encBits :=
-      ComputableInPolyTime.bitsZipWithInput xor hfam (by fun_prop)
-    exact ComputableInPolyTime.ite hcond
-      ((ComputableInPolyTime.optionSome encBits).comp hzip)
-      (ComputableInPolyTime.const none)
+  keyGen_ppt := by realize_ppt
+  encrypt_ppt := by realize_ppt
+  decrypt_polyTime := by realize_ppt
   decrypt_encrypt := by
     intro n k hk msg hmsg ct hct
     rw [BitString.eval_sampleList] at hk
@@ -1475,8 +1410,8 @@ theorem isOraclePPT_cpaToPrfDistinguisher {adversary : OracleDistinguisher}
       (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
       (initial := fun _ => ())
       (resources := fun caller _ => 2 * caller.1 + 2)
-      (by fun_prop) (by cases bit <;> ppt [cpaToPrfHandler]) (ComputableInPolyTime.const ())
-      (fun _ _ => True) (fun _ => trivial) (by fun_prop)
+      (by realize_ppt) (by cases bit <;> realize_ppt [cpaToPrfHandler]) (by realize_ppt)
+      (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
     intro caller request _ _ result hresult
     supp_cases hresult [cpaToPrfHandler] with
       ⟨-, r, hr, _, ⟨rawPad, -, rfl⟩, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
@@ -1487,8 +1422,7 @@ theorem isOraclePPT_cpaToPrfDistinguisher {adversary : OracleDistinguisher}
       simp only [List.length_append, List.length_zipWith, hrLen]
       exact ⟨trivial, by lia, Nat.le_add_right _ _⟩
     · exact ⟨trivial, by simp, Nat.le_add_right _ _⟩
-  unfold cpaToPrfDistinguisher
-  exact (hrun.map (ComputableInPolyTime.fst encBool (encFinEnum Unit))).isOraclePPT
+  realize_ppt [cpaToPrfDistinguisher]
 
 /-- Running `cpaToPrfDistinguisher adversary bit` in `prfRealGame id family` produces the exact same
 output distribution as running `adversary` in `(prfCipher family hpoly hlen).cpaGame` at challenge

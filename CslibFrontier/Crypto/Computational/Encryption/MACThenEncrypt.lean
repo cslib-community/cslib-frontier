@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Malleability
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 public import CslibFrontier.Crypto.Computational.GeneratorReindex
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Negligible.Basic
@@ -22,9 +19,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # MAC-then-Encrypt Composition and Chosen-Ciphertext Counterexample
@@ -106,21 +102,6 @@ namespace Cslib.Crypto
 open Cslib.Probability ProbComp OracleComp BitString Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-private theorem macThenEncrypt_keyGen_ppt (E : SymmetricCipher) (M : MACScheme)
-    (ptLen : ℕ → ℕ) (hptLenPoly : ComputableInPolyTime ptLen encUnary encUnary) :
-    IsPPTOn encUnary encBits (fun n => do
-      let ke ← E.keyGen (ptLen n)
-      let km ← M.keyGen n
-      return encProd encBits encBits (ke, km)) := by
-  have hke := E.keyGen_ppt.preprocess hptLenPoly
-  have hkm : IsPPTOn (encProd encUnary encBits) encBits
-      (fun p : ℕ × List Bool => M.keyGen p.1) :=
-    M.keyGen_ppt.preprocess (ComputableInPolyTime.fst encUnary encBits)
-  have hencode : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool => encProd encBits encBits (p.1.2, p.2))
-      (encProd (encProd encUnary encBits) encBits) encBits := by fun_prop
-  simpa only [bind_pure_comp] using IsPPTOn.bind_with hke (IsPPTOn.map_with hkm hencode)
-
 /-- **MAC-then-Encrypt symmetric cipher**: signs `n`-bit messages under `km ← M.keyGen n` and
 encrypts the framed pair `encProd encBits encBits (msg, tag)` under `ke ← E.keyGen (ptLen n)` at
 security parameter `ptLen n`. Because `hpairLen` guarantees the framed `(msg, tag)` pair has length
@@ -154,85 +135,22 @@ noncomputable def macThenEncrypt (E : SymmetricCipher) (M : MACScheme)
   decrypt_eq_none_of_ctSpace_eq_false n k ct h := by
     rw [E.decrypt_eq_none_of_ctSpace_eq_false _ _ _ h]
     rfl
-  keyGen_ppt := by exact macThenEncrypt_keyGen_ppt E M ptLen hptLenPoly
+  keyGen_ppt := by
+    have := E.keyGen_ppt
+    have := M.keyGen_ppt
+    realize_ppt
   encrypt_ppt := by
-    let input := encProd encUnary (encProd encBits encBits)
-    have hp := ComputableInPolyTime.id' (encIn := input)
-    have hsign := IsPPTOn.preprocess M.sign_ppt
-      ((ComputableInPolyTime.dropDelimited.comp hp.snd'.fst').prod hp.snd'.snd')
-    have houter := ComputableInPolyTime.fst input encBits
-    have hprepare : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × List Bool) × List Bool =>
-          (ptLen q.1.1, undelimit q.1.2.1, encProd encBits encBits (q.1.2.2, q.2)))
-        (encProd input encBits) input :=
-      (hptLenPoly.comp (hp.fst'.comp houter)).prod
-        ((ComputableInPolyTime.undelimit.comp (hp.snd'.fst'.comp houter)).prod
-          (((hp.snd'.snd'.comp houter).prod
-            (ComputableInPolyTime.snd input encBits)).encoding_comp))
-    exact IsPPTOn.bind_with hsign (IsPPTOn.preprocess E.encrypt_ppt hprepare)
+    have := E.encrypt_ppt
+    have := M.sign_ppt
+    realize_ppt
   decrypt_polyTime := by
-    let EDecIn := encProd encUnary (encProd encBits encBits)
-    let EBIn := encProd EDecIn encBits
-    have hn : ComputableInPolyTime (fun a : ℕ × List Bool × List Bool => a.1)
-        EDecIn encUnary := by dsimp only [EDecIn]; fun_prop
-    have hk : ComputableInPolyTime (fun a : ℕ × List Bool × List Bool => a.2.1)
-        EDecIn encBits := by dsimp only [EDecIn]; fun_prop
-    have hct : ComputableInPolyTime (fun a : ℕ × List Bool × List Bool => a.2.2)
-        EDecIn encBits := by dsimp only [EDecIn]; fun_prop
-    have hdec : ComputableInPolyTime
-        (fun a : ℕ × List Bool × List Bool => E.decrypt (ptLen a.1) (undelimit a.2.1) a.2.2)
-        EDecIn (encSilentOption encBits) :=
-      E.decrypt_polyTime.comp
-        ((hptLenPoly.comp hn).prod ((ComputableInPolyTime.undelimit.comp hk).prod hct))
-    have hnone : ComputableInPolyTime
-        (fun _ : ℕ × List Bool × List Bool => (none : Option (List Bool)))
-        EDecIn (encSilentOption encBits) := ComputableInPolyTime.const none
-    have q_n : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × List Bool) × List Bool => q.1.1)
-        EBIn encUnary := hn.comp (ComputableInPolyTime.fst _ _)
-    have q_km : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × List Bool) × List Bool => dropDelimited q.1.2.1)
-        EBIn encBits :=
-      ComputableInPolyTime.dropDelimited.comp (hk.comp (ComputableInPolyTime.fst _ _))
-    have q_p : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × List Bool) × List Bool => q.2)
-        EBIn encBits := ComputableInPolyTime.snd _ _
-    have q_msg : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × List Bool) × List Bool => undelimit q.2)
-        EBIn encBits := ComputableInPolyTime.undelimit.comp q_p
-    have q_tag : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × List Bool) × List Bool => dropDelimited q.2)
-        EBIn encBits := ComputableInPolyTime.dropDelimited.comp q_p
-    have hframeEq : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × List Bool) × List Bool =>
-          encProd encBits encBits (undelimit q.2, dropDelimited q.2) == q.2)
-        EBIn encBool :=
-      (q_msg.prod q_tag).encoding_comp.beq q_p
-    have hmsgLenPoly : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × List Bool) × List Bool =>
-          (undelimit q.2).length == M.msgLen q.1.1)
-        EBIn encBool :=
-      ((by fun_prop : ComputableInPolyTime (fun x : List Bool => x.length)
-        encBits encUnary).comp q_msg).beq (M.msgLen_polyTime.comp q_n)
-    have hverPoly : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × List Bool) × List Bool =>
-          M.verify (dropDelimited q.1.2.1) (undelimit q.2) (dropDelimited q.2))
-        EBIn encBool :=
-      M.verify_polyTime.comp (q_km.prod (q_msg.prod q_tag))
-    have hbody : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × List Bool) × List Bool =>
-          let msg := undelimit q.2
-          let tag := dropDelimited q.2
-          if (encProd encBits encBits (msg, tag) == q.2) && (msg.length == M.msgLen q.1.1) &&
-              M.verify (dropDelimited q.1.2.1) msg tag then
-            some msg
-          else
-            none)
-        EBIn (encSilentOption encBits) :=
-      ((hframeEq.bool_and' hmsgLenPoly).bool_and' hverPoly).ite'
-        ((ComputableInPolyTime.optionSome encBits).comp q_msg)
-        (ComputableInPolyTime.const none)
-    exact (hdec.optionElimWithInput hnone hbody)
+    have := E.decrypt_polyTime
+    have := M.msgLen_polyTime
+    have := M.verify_polyTime
+    have : ComputableInPolyTime
+        (fun p : List Bool × List Bool => encProd encBits encBits p)
+        (encProd encBits encBits) encBits := by realize_ppt
+    realize_ppt
   decrypt_encrypt := by
     intro n k hk msg hmsg ct hct
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
@@ -292,43 +210,23 @@ theorem isOraclePPT_mteToCPAAdversary (M : MACScheme) (ptLen ctBound : ℕ → �
     (hctBoundPoly : ComputableInPolyTime ctBound encUnary encUnary)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (mteToCPAAdversary M ptLen ctBound adversary) := by
+  have := M.keyGen_ppt
+  have := M.sign_ppt
   have hparam : ComputableInPolyTime (GeneratorReindex.parameter ptLen) encUnary encUnary :=
     GeneratorReindex.isPolyTime_parameter hptLenPoly .id'
-  let ECaller := encProd encUnary encBits
-  let EStateCaller := encProd ECaller encBits
-  let EHandlerIn := encProd EStateCaller (encProd (encFinEnum Unit) encBits)
-  have hhandler : IsOraclePPTOn EHandlerIn encBits
-      (fun p : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) =>
-        mteToCPAHandler M (GeneratorReindex.parameter ptLen p.1.1.1) (ctBound p.1.1.1)
-          p.1.2 p.2) := by
-    dsimp only [EHandlerIn, EStateCaller, ECaller]
-    ppt [mteToCPAHandler]
-  have hprepare : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool =>
-        (GeneratorReindex.parameter ptLen p.1.1, ([] : List Bool)))
-      EStateCaller ECaller := by
-    dsimp only [EStateCaller, ECaller]
-    exact ((hparam.comp ((ComputableInPolyTime.fst encUnary encBits).comp
-      (ComputableInPolyTime.fst ECaller encBits))).prod
-      (ComputableInPolyTime.const ([] : List Bool)))
-  have hres : ComputableInPolyTime
-      (fun pair : ((ℕ × List Bool) × List Bool) × List Bool => ctBound pair.1.1.1)
-      (encProd EStateCaller encBits) encUnary :=
-    hctBoundPoly.comp
-      ((ComputableInPolyTime.fst encUnary encBits).comp
-        ((ComputableInPolyTime.fst ECaller encBits).comp
-          (ComputableInPolyTime.fst EStateCaller encBits)))
-  have hrun : IsOraclePPTOn (Operation := Unit) EStateCaller encBool
+  have hrun : IsOraclePPTOn (Operation := Unit) (encProd (encProd encUnary encBits) encBits) encBool
       (fun p : (ℕ × List Bool) × List Bool =>
         OracleComp.interpret
           (OracleComp.sumHandler (fun u => ProbOracleComp.sample (ProbComp.unifFin u))
             (mteToCPAHandler M (GeneratorReindex.parameter ptLen p.1.1) (ctBound p.1.1) p.2))
           (adversary (GeneratorReindex.parameter ptLen p.1.1) [])) := by
     refine hadversary.interpret_preprocess_open'
+      (operationEncoding := encFinEnum Unit)
       (prepare := fun p : (ℕ × List Bool) × List Bool =>
         (GeneratorReindex.parameter ptLen p.1.1, ([] : List Bool)))
       (resources := fun p _ => ctBound p.1.1)
-      hprepare hhandler hres fun p request reply hreply => ?_
+      (by realize_ppt) (by realize_ppt [mteToCPAHandler]) (by realize_ppt)
+      fun p request reply hreply => ?_
     unfold mteToCPAHandler at hreply
     dsimp only at hreply
     split_ifs at hreply with hlenEq
@@ -338,30 +236,7 @@ theorem isOraclePPT_mteToCPAAdversary (M : MACScheme) (ptLen ctBound : ℕ → �
       exact List.length_take_le _ _
     · cases OracleComp.eq_of_mem_supportWith_pure hreply
       exact Nat.zero_le _
-  have hkm : IsOraclePPTOn (Operation := Unit) ECaller encBits
-      (fun caller : ℕ × List Bool =>
-        ProbOracleComp.sample (M.keyGen (GeneratorReindex.parameter ptLen caller.1))) :=
-    (M.keyGen_ppt.preprocess
-      (hparam.comp (ComputableInPolyTime.fst encUnary encBits))).isOraclePPTOn
-  have hbody : IsOraclePPTOn (Operation := Unit) ECaller encBool
-      (fun caller : ℕ × List Bool => do
-        let km ← ProbOracleComp.sample (M.keyGen (GeneratorReindex.parameter ptLen caller.1))
-        OracleComp.interpret
-          (OracleComp.sumHandler (fun u => ProbOracleComp.sample (ProbComp.unifFin u))
-            (mteToCPAHandler M (GeneratorReindex.parameter ptLen caller.1) (ctBound caller.1) km))
-          (adversary (GeneratorReindex.parameter ptLen caller.1) [])) :=
-    hkm.bind_with hrun
-  have houterCond : ComputableInPolyTime
-      (fun caller : ℕ × List Bool => ptLen (GeneratorReindex.parameter ptLen caller.1) == caller.1)
-      ECaller encBool := by
-    exact ComputableInPolyTime.unary_beq
-      (hptLenPoly.comp (hparam.comp (ComputableInPolyTime.fst encUnary encBits)))
-      (ComputableInPolyTime.fst encUnary encBits)
-  have houterNo : IsOraclePPTOn (Operation := Unit) ECaller encBool
-      (fun _ : ℕ × List Bool => (pure false : WordOracleComp Unit Bool)) :=
-    (ComputableInPolyTime.const false).isOraclePPTOn (Operation := Unit)
-  unfold mteToCPAAdversary
-  exact (IsOraclePPTOn.cond houterCond hbody houterNo).isOraclePPT
+  realize_ppt [mteToCPAAdversary]
 
 /-- When `ptLen` is strictly monotone and `ctBound (ptLen n)` bounds all ciphertexts produced by
 `E.encrypt (ptLen n)` on `ptLen n`-bit plaintexts under supported keys, `E.cpaGame` running
@@ -493,8 +368,8 @@ noncomputable def extendCipher (E : SymmetricCipher) : SymmetricCipher where
     · rfl
     · exact E.decrypt_eq_none_of_ctSpace_eq_false n k _ (by simpa [hlen] using h)
   keyGen_ppt := E.keyGen_ppt
-  encrypt_ppt := by ppt
-  decrypt_polyTime := by polytime
+  encrypt_ppt := by have := E.encrypt_ppt; realize_ppt
+  decrypt_polyTime := by have := E.decrypt_polyTime; realize_ppt
   decrypt_encrypt := by
     intro n k hk msg hmsg ct hct
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
@@ -537,7 +412,8 @@ theorem isOraclePPT_extendCPAAdversary {ctBound : ℕ → ℕ}
     (handler := fun caller => extendCPAHandler caller.1 (ctBound caller.1))
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
     (resources := fun caller _ => ctBound caller.1 + 1)
-    (by fun_prop) (by ppt [extendCPAHandler]) (by polytime) fun caller request reply hreply => ?_
+    (by realize_ppt) (by realize_ppt [extendCPAHandler]) (by realize_ppt)
+    fun caller request reply hreply => ?_
   unfold extendCPAHandler at hreply
   dsimp only at hreply
   split_ifs at hreply with hlenEq

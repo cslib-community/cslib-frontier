@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Interactive.Security.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Verifier
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 
@@ -751,15 +752,9 @@ theorem equalPlaintextsProbFamily_advantage_fiatShamirNIZKRealGame_simGame_le (i
         (F.closeTo_fiatShamirNIZKRealGame_equalPlaintextsProbFamily i valid hD))
   have hideal := equalPlaintexts_advantage_fiatShamirNIZKRealGame_simGame_le
     (ι := Function.Embedding.refl _) (F.generator_ne_zero i.2) valid hvalid hD
-  calc (Game.advantage (fiatShamirNIZKRealGame (F.equalPlaintextsProbFamily i) valid D)
-          (fiatShamirNIZKSimGame _ valid D) : ℝ)
-      ≤ Game.advantage (fiatShamirNIZKRealGame (F.equalPlaintextsProbFamily i) valid D)
-          (fiatShamirNIZKRealGame (F.equalPlaintextsFamily i) valid D) +
-        Game.advantage (fiatShamirNIZKRealGame (F.equalPlaintextsFamily i) valid D)
-          (fiatShamirNIZKSimGame _ valid D) :=
-        NNReal.coe_le_coe.mpr (Game.advantage_triangle _ _ _)
-    _ ≤ (Qp : ℝ) / 2 ^ i.1 + Qp * (Qp + Qro) / F.order i.2 := add_le_add hprob hideal
-    _ = Qp * (Qp + Qro) / F.order i.2 + Qp / 2 ^ i.1 := add_comm _ _
+  game_trans [fiatShamirNIZKRealGame (F.equalPlaintextsFamily i) valid D] using [hprob, _]
+  · exact hideal
+  · exact le_of_eq (add_comm _ _)
 
 end PrimeOrderGroupFamily
 
@@ -1006,8 +1001,8 @@ private theorem reencryptProof_closeTo (n : ℕ) (d : F.Desc)
       (2 / 2 ^ n) := by
   intro pkW ct₀W ct₁ ct₁W
   simp only [reencryptHonestProof, reencryptSimProof, ProbComp.eval_bind, ProbComp.eval_pure]
-  rw [PMF.bind_comm]
-  exact CloseTo.bind_right _ fun c _ => reencryptProof_closeTo_at F n d pk ct₀ β c
+  peel_binds c
+  exact reencryptProof_closeTo_at F n d pk ct₀ β c
 
 private noncomputable def reencryptSimBody (A : WordEqualPlaintextsReencryptAdversary F)
     (n : ℕ) (d : F.Desc) (pk : F.Carrier d) (u₁ u₂ : F.Carrier d) : Game :=
@@ -1063,21 +1058,21 @@ private theorem reencryptReal_simHop_le (A : WordEqualPlaintextsReencryptAdversa
                 ProbComp.eval (A.guess n ⟨state, d, pkW, ct₀, ct₁, proof⟩)
           else
             PMF.pure false := by
-    refine congrArg (ProbComp.eval (F.sampleExp n d)).bind (funext fun α => ?_)
+    peel_binds α
     dsimp only [reencryptSimBody]
-    rw [PMF.bind_comm]
-    refine congrArg (ProbComp.eval (A.choose n _)).bind (funext fun ⟨ct₀, state⟩ => ?_)
-    by_cases hv : (F.isElem (d, ct₀.v) && F.isElem (d, ct₀.e)) = true <;>
+    peel_binds p
+    by_cases hv : (F.isElem (d, p.1.v) && F.isElem (d, p.1.e)) = true <;>
       simp [hv, PMF.bind_const]
   rw [h1]
-  refine Game.closeTo_iff_advantage_le.mp (CloseTo.bind_right _ fun α _ =>
-    CloseTo.bind_right _ fun ⟨ct₀, state⟩ _ => ?_)
+  refine Game.closeTo_iff_advantage_le.mp ?_
+  peel_binds α p
+  rcases p with ⟨ct₀, state⟩
   by_cases hv : (F.isElem (d, ct₀.v) && F.isElem (d, ct₀.e)) = true
   · simp only [hv, ↓reduceIte]
     simp only [Bool.and_eq_true] at hv
     obtain ⟨v₀, _, hv₀⟩ := F.exists_decode_eq_some_of_isElem hv.1
     obtain ⟨e₀, _, he₀⟩ := F.exists_decode_eq_some_of_isElem hv.2
-    refine CloseTo.bind_right _ fun β _ => ?_
+    peel_binds β
     have hct₀ : ct₀ = ⟨F.encode d v₀, F.encode d e₀⟩ := by
       cases ct₀; exact congrArg₂ WordElGamalCiphertext.mk hv₀.symm he₀.symm
     have hsub := reencryptProof_closeTo F n d ((α : ZMod (F.order d)) • F.generator d)
@@ -1109,8 +1104,7 @@ private theorem eval_ddhReal_reencryptSimBody (A : WordEqualPlaintextsReencryptA
         reencryptSimBody F A n d (α • F.generator d) (β • F.generator d)
           (β • (α • F.generator d)) := by
   rw [eval_ddhRealExperiment]
-  refine congrArg (PMF.uniformOfFintype (ZMod (F.order d))).bind (funext fun α =>
-    congrArg (PMF.uniformOfFintype (ZMod (F.order d))).bind (funext fun β => ?_))
+  peel_binds α β
   simp only [equalPlaintextsReencryptToDDH, reencryptSimBody, ProbComp.eval_bind,
     apply_ite ProbComp.eval, ProbComp.eval_pure, smul_smul, mul_comm]
 
@@ -1148,9 +1142,7 @@ private theorem eval_ddhRandom_reencryptSimBody (A : WordEqualPlaintextsReencryp
           reencryptSimBody F A n d (α • F.generator d) (v₁ • F.generator d)
             (e₁ • F.generator d) := by
   rw [eval_ddhRandomExperiment]
-  refine congrArg (PMF.uniformOfFintype (ZMod (F.order d))).bind (funext fun α =>
-    congrArg (PMF.uniformOfFintype (ZMod (F.order d))).bind (funext fun v₁ =>
-      congrArg (PMF.uniformOfFintype (ZMod (F.order d))).bind (funext fun e₁ => ?_)))
+  peel_binds α v₁ e₁
   simp only [equalPlaintextsReencryptToDDH, reencryptSimBody, ProbComp.eval_bind,
     apply_ite ProbComp.eval, ProbComp.eval_pure]
 
@@ -1168,11 +1160,10 @@ private theorem reencryptSim_ddhRandom_eq (A : WordEqualPlaintextsReencryptAdver
         else
           PMF.pure false := by
   rw [eval_ddhRandom_reencryptSimBody]
-  refine congrArg (PMF.uniformOfFintype (ZMod (F.order d))).bind (funext fun α => ?_)
+  peel_binds α
   simp_rw [reencryptSimBody]
-  simp_rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))
-    (ProbComp.eval (A.choose n (d, F.encode d (α • F.generator d))))]
-  refine congrArg (ProbComp.eval (A.choose n _)).bind (funext fun ⟨ct₀, state⟩ => ?_)
+  peel_binds p
+  rcases p with ⟨ct₀, state⟩
   by_cases hv : (F.isElem (d, ct₀.v) && F.isElem (d, ct₀.e)) = true
   · simp only [hv, ↓reduceIte]
     simp only [Bool.and_eq_true] at hv
@@ -1233,43 +1224,27 @@ private theorem reencryptSim_sampleExp_le (A : WordEqualPlaintextsReencryptAdver
           else
             PMF.pure false) ≤
       3 / 2 ^ n := by
-  rw [F.reencryptSim_ddhRandom_eq A n d, Game.advantage_comm]
+  rw [F.reencryptSim_ddhRandom_eq A n d]
   let branchProb (pkW : List Bool) (ct₀ : WordElGamalCiphertext) (state : List Bool) : Game :=
     (ProbComp.eval (F.sampleExp n d)).bind fun v₁ =>
       (ProbComp.eval (F.sampleExp n d)).bind fun e₁ =>
         reencryptGuessTail F A n d pkW ct₀ state (v₁ : ZMod (F.order d)) (e₁ : ZMod (F.order d))
-  let branchUnif (pkW : List Bool) (ct₀ : WordElGamalCiphertext) (state : List Bool) : Game :=
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun v₁ =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun e₁ =>
-        reencryptGuessTail F A n d pkW ct₀ state v₁ e₁
-  have hα := F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d fun α =>
+  let midCont (α : ZMod (F.order d)) : Game :=
     let pkW := F.encode d (α • F.generator d)
     (ProbComp.eval (A.choose n (d, pkW))).bind fun (ct₀, state) =>
       if F.isElem (d, ct₀.v) && F.isElem (d, ct₀.e) then branchProb pkW ct₀ state
       else PMF.pure false
-  have hv₁e₁ :
-      Game.advantage
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α : ZMod (F.order d) =>
-          let pkW := F.encode d (α • F.generator d)
-          (ProbComp.eval (A.choose n (d, pkW))).bind fun (ct₀, state) =>
-            if F.isElem (d, ct₀.v) && F.isElem (d, ct₀.e) then branchProb pkW ct₀ state
-            else PMF.pure false)
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α : ZMod (F.order d) =>
-          let pkW := F.encode d (α • F.generator d)
-          (ProbComp.eval (A.choose n (d, pkW))).bind fun (ct₀, state) =>
-            if F.isElem (d, ct₀.v) && F.isElem (d, ct₀.e) then branchUnif pkW ct₀ state
-            else PMF.pure false) ≤
-        2 / 2 ^ n := by
-    refine Game.advantage_bind_le_nnreal _ _ _ fun α =>
-      Game.advantage_bind_le_nnreal _ _ _ fun ⟨ct₀, state⟩ => ?_
+  have hα := F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d midCont
+  game_trans [(PMF.uniformOfFintype (ZMod (F.order d))).bind midCont] using [_, hα]
+  · dsimp only [midCont]; peel_binds α p
+    rcases p with ⟨ct₀, state⟩
     by_cases hv : (F.isElem (d, ct₀.v) && F.isElem (d, ct₀.e)) = true
     · simp only [hv, ↓reduceIte]
+      rw [Game.advantage_comm]
       exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun v₁ e₁ =>
         reencryptGuessTail F A n d (F.encode d (α • F.generator d)) ct₀ state v₁ e₁
     · simp only [hv, Bool.false_eq_true, ↓reduceIte, Game.advantage_self, zero_le]
-  calc
-    _ ≤ (1 : ℝ≥0) / 2 ^ n + 2 / 2 ^ n := (Game.advantage_triangle _ _ _).trans (add_le_add hα hv₁e₁)
-    _ = 3 / 2 ^ n := by ring
+  · exact le_of_eq (by ring)
 
 /-- Concrete `DDH` reduction bound for word-level ElGamal ciphertext re-encryption accompanied by
 an honest fair-coin `equalPlaintexts` proof: distinguishing real re-encryption + honest proof from
@@ -1287,33 +1262,29 @@ theorem advantage_equalPlaintextsReencrypt_le_ddh (setup : ℕ → PMF F.Desc)
       Game.advantage (F.equalPlaintextsReencryptRealGame setup A n)
         (F.toPrimeOrderGroupFamily.ddhRealGame setup (F.equalPlaintextsReencryptToDDH A) n) ≤
         4 / 2 ^ n := by
-    refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+    unfold equalPlaintextsReencryptRealGame PrimeOrderGroupFamily.ddhRealGame Game.withSetup
+    peel_binds d
     simp only [ProbComp.eval_bind, apply_ite ProbComp.eval, ProbComp.eval_pure]
-    exact (Game.advantage_triangle _ _ _).trans
-      ((add_le_add (F.reencryptReal_simHop_le A n d) (F.reencryptReal_sampleExp_le A n d)).trans_eq
-        (by ring))
+    game_trans
+      [(ProbComp.eval (F.sampleExp n d)).bind fun α =>
+        (ProbComp.eval (F.sampleExp n d)).bind fun β =>
+          reencryptSimBody F A n d ((α : ZMod (F.order d)) • F.generator d)
+            ((β : ZMod (F.order d)) • F.generator d)
+            ((β : ZMod (F.order d)) • ((α : ZMod (F.order d)) • F.generator d))]
+      using [F.reencryptReal_simHop_le A n d, F.reencryptReal_sampleExp_le A n d]
   have hs :
       Game.advantage
         (F.toPrimeOrderGroupFamily.ddhRandomGame setup (F.equalPlaintextsReencryptToDDH A) n)
         (F.equalPlaintextsReencryptSimGame setup A n) ≤
         3 / 2 ^ n := by
-    refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+    unfold equalPlaintextsReencryptSimGame PrimeOrderGroupFamily.ddhRandomGame Game.withSetup
+    peel_binds d
     simp only [ProbComp.eval_bind, apply_ite ProbComp.eval, ProbComp.eval_pure]
     exact F.reencryptSim_sampleExp_le A n d
-  calc
-    _ ≤ Game.advantage (F.equalPlaintextsReencryptRealGame setup A n)
-          (F.toPrimeOrderGroupFamily.ddhRealGame setup (F.equalPlaintextsReencryptToDDH A) n) +
-        (Game.advantage (F.toPrimeOrderGroupFamily.ddhRealGame setup
-            (F.equalPlaintextsReencryptToDDH A) n)
-          (F.toPrimeOrderGroupFamily.ddhRandomGame setup (F.equalPlaintextsReencryptToDDH A) n) +
-         Game.advantage (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-            (F.equalPlaintextsReencryptToDDH A) n)
-          (F.equalPlaintextsReencryptSimGame setup A n)) :=
-      (Game.advantage_triangle _ _ _).trans
-        (add_le_add le_rfl (Game.advantage_triangle _ _ _))
-    _ ≤ 4 / 2 ^ n + (Game.advantage _ _ + 3 / 2 ^ n) :=
-      add_le_add hr (add_le_add le_rfl hs)
-    _ = _ := by ring
+  game_trans
+    [F.toPrimeOrderGroupFamily.ddhRealGame setup (F.equalPlaintextsReencryptToDDH A) n,
+      F.toPrimeOrderGroupFamily.ddhRandomGame setup (F.equalPlaintextsReencryptToDDH A) n]
+    using [hr, le_rfl, hs]
 
 /-- **Original re-encryption + interactive honest-verifier proof witness security under `DDH`**
 (not cited from `[BonehShoup2023]`): for any decodable prime-order group family satisfying

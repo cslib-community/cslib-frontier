@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Concrete Query Bounds and Reduction Steps for Encrypt-then-MAC
@@ -490,23 +491,11 @@ theorem indccaQueries_encryptThenMAC (E : SymmetricCipher) (M : MACScheme)
       advantage_cpaGame_encryptThenMAC_eq E M hctLen _ n]
     exact hcpa n q _ (isQueryBounded_etmToCPAAdversary M _ n []
       (SymmetricCipher.isQueryBounded_ccaToCPAAdversary ctBound adv n [] hq))
-  have htri : (Game.advantage (ProbComp.eval (E'.ccaGame adv false n))
-        (ProbComp.eval (E'.ccaGame adv true n)) : ℝ) ≤
-      (Game.advantage (ProbComp.eval (E'.ccaGame adv false n))
-        (ProbComp.eval (E'.ccaRejectGame adv false n)) : ℝ) +
-      ((Game.advantage (ProbComp.eval (E'.ccaRejectGame adv false n))
-        (ProbComp.eval (E'.ccaRejectGame adv true n)) : ℝ) +
-      (Game.advantage (ProbComp.eval (E'.ccaRejectGame adv true n))
-        (ProbComp.eval (E'.ccaGame adv true n)) : ℝ)) := by
-    exact_mod_cast (Game.advantage_triangle _ (ProbComp.eval (E'.ccaRejectGame adv false n))
-      _).trans (add_le_add le_rfl (Game.advantage_triangle _
-        (ProbComp.eval (E'.ccaRejectGame adv true n)) _))
-  have htrue : (Game.advantage (ProbComp.eval (E'.ccaRejectGame adv true n))
-      (ProbComp.eval (E'.ccaGame adv true n)) : ℝ) ≤ (q : ℝ) * (ε_mac n q : ℝ) := by
-    rw [Game.advantage_comm]
-    exact hbit true
   rw [← NNReal.coe_le_coe]
-  simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_ofNat]
-  linarith [hbit false, htrue, NNReal.coe_le_coe.mpr hrej]
+  game_trans [ProbComp.eval (E'.ccaRejectGame adv false n),
+      ProbComp.eval (E'.ccaRejectGame adv true n)]
+    using [hbit false, hrej, hbit true]
+  push_cast
+  exact le_of_eq (by ring)
 
 end Cslib.Crypto

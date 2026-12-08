@@ -18,12 +18,6 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Hybrid
@@ -40,6 +34,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -434,19 +429,7 @@ private theorem isPPTOn_naorReingoldFrontierOracle {F : PrimeOrderGroupFamily}
     IsPPTOn input (encProd encBits naorReingoldCacheEncoding)
       (fun a => F.naorReingoldFrontierOracle (param a) (m a) (k a) (desc a)
         (u a) (v a) (w a) (αs a) (query a) (cache a)) := by
-  have hmemo : IsPPTOn input (encProd (encProd encBits encBits) naorReingoldCacheEncoding)
-      (fun a => memoize (fun _ : List Bool =>
-        F.sampleNaorReingoldPair (param a) (desc a) (u a) (v a) (w a))
-        ((query a).take (k a)) (cache a)) := by
-    unfold naorReingoldCacheEncoding; fun_prop
-  unfold naorReingoldFrontierOracle
-  exact (IsPPTOn.ite (condition := fun a => (query a).length = m a) (by fun_prop)
-    (hmemo.bind_with (second := fun a res =>
-      pure (F.naorReingoldWordSuffix (desc a)
-        (if (query a).getD (k a) false then res.1.2 else res.1.1)
-        (αs a) ((query a).drop (k a + 1)), res.2)) (by fun_prop))
-    (no := fun a => pure ([], cache a))
-    (by fun_prop)).congr fun a => by by_cases h : (query a).length = m a <;> simp [h]
+  realize_ppt [naorReingoldFrontierOracle, naorReingoldCacheEncoding]
 
 attribute [local fun_prop] isPPTOn_naorReingoldFrontierOracle
 
@@ -540,20 +523,13 @@ theorem isPPT_naorReingoldDescToDDHDistinguisher
     · simp only [hq, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
       subst result
       exact ⟨hcache, Nat.zero_le _, Nat.le_add_right _ _⟩
-  have hrun_fst : IsPPTOn (encProd (encProd F.encDDHInput encUnary) (encList encNat)) encBool
-      (fun caller => Prod.fst <$> runFrontier caller) := by
-    unfold ddhCallerEncoding at hrun
-    exact hrun.map (ComputableInPolyTime.fst _ _)
-  unfold DDHDistinguisher.IsPPT naorReingoldDescToDDHDistinguisher
-  refine (isPPTOn_sampleDyadicIndex (by fun_prop)).bind_with
-    ((IsPPTOn.ite (condition := fun p : F.DDHInput × ℕ => p.2 < inLen p.1.secParam) (by fun_prop)
-      ((IsPPTOn.replicate (count := fun p : F.DDHInput × ℕ => inLen p.1.secParam - (p.2 + 1))
-        (program := fun p : F.DDHInput × ℕ =>
-          F.sampleNaorReingoldExp p.1.secParam p.1.groupParameters)
-        (by fun_prop) (by fun_prop)).bind_with
-        (second := fun p αs => Prod.fst <$> runFrontier (p, αs)) hrun_fst)
-      (no := fun _ => pure false) (by fun_prop)).congr fun p => ?_)
-  by_cases h : p.2 < inLen p.1.secParam <;> simp [h, runFrontier]
+  dsimp only [ddhCallerEncoding, runFrontier] at hrun
+  have hrep := IsPPTOn.replicate
+    (count := fun p : F.DDHInput × ℕ => inLen p.1.secParam - (p.2 + 1))
+    (program := fun p : F.DDHInput × ℕ =>
+      F.sampleNaorReingoldExp p.1.secParam p.1.groupParameters)
+    (by realize_ppt) (by realize_ppt)
+  realize_ppt [DDHDistinguisher.IsPPT, naorReingoldDescToDDHDistinguisher]
 
 private theorem isOraclePPTOn_adversary_encDesc {F : PrimeOrderGroupFamily}
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
@@ -1619,43 +1595,14 @@ private theorem isOraclePPTOn_hashedAdvGroup (F : PrimeOrderGroupFamily) {inLen 
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPTOn (encProd encUnary F.withSeed.encDesc) encBool
       (fun p => hashedAdvGroup F inLen outLen bound adversary p.1 p.2) := by
-  let ECaller := encProd encUnary F.withSeed.encDesc
-  let EHandler := encProd ECaller (encProd (encFinEnum Unit) encBits)
-  have htake : IsOraclePPTOn EHandler encBits
-      (fun pair : (ℕ × F.withSeed.Desc) × (Unit × List Bool) =>
-        List.take (bound pair.1.2.1) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), pair.2.2)) :=
-    IsOraclePPTOn.query_take ()
-      (request := fun pair : (ℕ × F.withSeed.Desc) × (Unit × List Bool) => pair.2.2)
-      (limit := fun pair => bound pair.1.2.1) (by dsimp only [EHandler]; fun_prop)
-      (hbound.comp (by dsimp only [EHandler, ECaller, withSeed]; fun_prop))
-  have hvalid : IsOraclePPTOn EHandler encBits
-      (fun pair : (ℕ × F.withSeed.Desc) × (Unit × List Bool) =>
-        (fun raw => F.linearHashKDF (fun _ => outLen pair.1.1) bound (pair.1.2, raw)) <$>
-          (List.take (bound pair.1.2.1) <$>
-            ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-              ((), pair.2.2))) :=
-    htake.map_with (by
-      unfold linearHashKDF
-      dsimp only [SeededDesc.desc, SeededDesc.seed, EHandler, ECaller, withSeed]
-      fun_prop)
-  have hhandler : IsOraclePPTOn EHandler encBits
-      (fun pair : (ℕ × F.withSeed.Desc) × (Unit × List Bool) =>
-        if pair.2.2.length = inLen pair.1.1 then
-          (fun raw => F.linearHashKDF (fun _ => outLen pair.1.1) bound (pair.1.2, raw)) <$>
-            (List.take (bound pair.1.2.1) <$>
-              ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-                ((), pair.2.2))
-        else pure []) :=
-    IsOraclePPTOn.ite (by dsimp only [EHandler, ECaller]; fun_prop) hvalid
-      (by simpa only [ProbOracleComp.sample_pure] using
-        (ComputableInPolyTime.const ([] : List Bool)).isPPTOn.isOraclePPTOn (Operation := Unit))
   unfold hashedAdvGroup
   refine hadversary.on.interpret_preprocess_open'
     (operationEncoding := encFinEnum Unit)
     (prepare := fun p : ℕ × F.withSeed.Desc => (p.1, F.withSeed.encDesc p.2))
     (resources := fun p _ => outLen p.1)
-    (by fun_prop) hhandler (by dsimp only [ECaller]; fun_prop) ?_
+    (by realize_ppt)
+    (by realize_ppt [linearHashKDF, SeededDesc.desc, SeededDesc.seed, withSeed])
+    (by realize_ppt) ?_
   intro a request reply hreply
   by_cases hq : request.2.length = inLen a.1 <;> simp only [hq, ↓reduceIte] at hreply
   · obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply

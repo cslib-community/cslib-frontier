@@ -30,6 +30,7 @@ import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
 
@@ -1074,14 +1075,12 @@ private theorem eval_stepAdv_real_and_ideal {κ : ℕ} {Out : Type} [AddCommGrou
       constructor
       · simp only [PRG.Generator.realExperiment, treeDPFStepAdv, Fin.cases_succ, Fin.val_succ,
           hybridTailDist]
-        rw [PMF.bind_comm, PMF.bind_bind]
-        congr 1 with cw₀ : 1
+        peel_binds cw₀
         rw [PMF.bind_map]
         exact (ih cw₀).left
       · simp only [PRG.Generator.idealExperiment, treeDPFStepAdv, Fin.cases_succ, Fin.val_succ,
           hybridTailDist]
-        rw [PMF.bind_comm, PMF.bind_bind]
-        congr 1 with cw₀ : 1
+        peel_binds cw₀
         rw [PMF.bind_map]
         exact (ih cw₀).right
 
@@ -1126,11 +1125,10 @@ theorem treeDPF_privacy_eq {κ n : ℕ} [NeZero n] {Out : Type} [AddCommGroup Ou
       (PMF.uniformOfFintype (Fin n)).bind fun ω =>
         if ω.val < n then games ω.val else PMF.pure false := by
     unfold treeDPFReduction
-    rw [PRG.Generator.realExperiment, PMF.bind_comm]
-    congr 1 with ω : 1
+    rw [PRG.Generator.realExperiment]
+    peel_binds ω
     simp only [ω.isLt, ↓reduceIte, games]
-    rw [PMF.bind_comm, PMF.bind_bind]
-    congr 1 with sB : 1
+    peel_binds sB
     rw [PMF.bind_map]
     exact (eval_stepAdv_real_and_ideal b prg convert ω ⟨sB, b⟩ α β
       (fun tail => D { initSeed := sB, cws := tail.fst, cwOut := tail.snd })).left
@@ -1138,11 +1136,10 @@ theorem treeDPF_privacy_eq {κ n : ℕ} [NeZero n] {Out : Type} [AddCommGroup Ou
       (PMF.uniformOfFintype (Fin n)).bind fun ω =>
         if ω.val < n then games (ω.val + 1) else PMF.pure false := by
     unfold treeDPFReduction
-    rw [PRG.Generator.idealExperiment, PMF.bind_comm]
-    congr 1 with ω : 1
+    rw [PRG.Generator.idealExperiment]
+    peel_binds ω
     simp only [ω.isLt, ↓reduceIte, games]
-    rw [PMF.bind_comm, PMF.bind_bind]
-    congr 1 with sB : 1
+    peel_binds sB
     rw [PMF.bind_map]
     exact (eval_stepAdv_real_and_ideal b prg convert ω ⟨sB, b⟩ α β
       (fun tail => D { initSeed := sB, cws := tail.fst, cwOut := tail.snd })).right

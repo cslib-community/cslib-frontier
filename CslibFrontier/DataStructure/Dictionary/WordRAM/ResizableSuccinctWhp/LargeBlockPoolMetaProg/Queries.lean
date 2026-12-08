@@ -37,11 +37,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 
-private theorem actCur_of_K {bp : BlockPoolState} {K b : ℕ} (hK : bp.K = K) :
-    (if bp.actCode b = 0 then 0
-      else if bp.actCode b ≤ K then bp.actCode b - 1 else bp.actCode b - K) = bp.actCur b := by
-  rw [BlockPoolState.actCur, hK]
-
 /-- Read `nSide` from `L.hdrBase`. -/
 def readNSideProg (L : BlockPoolLayout) : Memory.Prog ℕ :=
   Memory.read L.hdrBase
@@ -584,7 +579,7 @@ theorem realizesBounded_toPhys :
         bp.actCode b := hrep.bkt_actCode b hb
     repeat first | rw [clientState_rdBktMetaProg] at * | rw [clientState_rdSlabOfIdxProg] at *
     simp only [clientResult_rdBktMetaProg, clientResult_rdSlabOfIdxProg, BlockPoolLayout.rdBktMeta,
-      clientResult_effBlkProg hrep, hq_r, hac_r, actCur_of_K hrep.K_eq] at *
+      clientResult_effBlkProg hrep, hq_r, hac_r, BlockPoolState.actCur_of_K hrep.K_eq] at *
     have h_b0 := Nat.mul_lt_mul_of_pos_left hb (lt_of_lt_of_le (by decide) hval.hbktStride)
     try unfold Fits at h_loc_f h_qK_f ⊢
   all_goals first

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree
 public import CslibFrontier.Computability.QueryComplexity.SpectralSensitivity
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.FieldSimp
@@ -429,14 +430,8 @@ private theorem norm_cubeAdjMat_comm_le {p : BitString n → ℝ} {D : ℕ} (hD 
       linear_combination (rieszWeight D m : ℂ) * Phat y z * hexp
     rw [hlhs, hrhs]
     by_cases hS : (symmDiff A B).card ≤ D
-    · have hcard_le (X Y : Finset (Fin n)) : X.card ≤ Y.card + (symmDiff X Y).card :=
-        (Finset.card_le_card fun i hi => by
-          simp only [Finset.mem_union, Finset.mem_symmDiff]; tauto).trans
-          (Finset.card_union_le _ _)
-      have hAB := hcard_le A B
-      have hBA : B.card ≤ A.card + (symmDiff A B).card := by
-        simpa only [symmDiff_comm] using hcard_le B A
-      rw [sum_rieszWeight_mul_exp hD (by omega) (by omega)]
+    · rw [sum_rieszWeight_mul_exp hD (by dsimp only [k]; finset_card [symmDiff_def])
+          (by dsimp only [k]; finset_card [symmDiff_def])]
     · have h0 : Phat y z = 0 := by
         dsimp only [Phat, H, P]
         rw [walshMat_conj_diagonal, fourierCoeff_eq_zero_of_mem_lowDegree hp (not_le.mp hS),
