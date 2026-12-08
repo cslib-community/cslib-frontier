@@ -39,7 +39,6 @@ of `Cslib.Circuits.complexity_single_unary_le` and `Cslib.Circuits.complexity_si
   `2 ^ k * (2 * k + 2) + 1` gates.
 * `Cslib.Circuits.Boolean.complexity_not_le`, `Cslib.Circuits.Boolean.complexity_and_le`,
   `Cslib.Circuits.Boolean.complexity_or_le`, `Cslib.Circuits.Boolean.complexity_xor_le`.
-* `Cslib.Circuits.Boolean.complexity_add_left_le`: adding a fixed `m`-bit string costs `m` gates.
 -/
 
 public section
@@ -204,21 +203,6 @@ theorem complexity_xor_le (f g : BooleanFunction n) :
       complexity interpretation (single f) + complexity interpretation (single g) + 4 :=
   complexity_binary_le f g (· ^^ ·)
     ((Synthesis.of_mem (s := inputs 2) ⟨0, rfl⟩).xor (Synthesis.of_mem ⟨1, rfl⟩))
-
-/-- Adding a fixed string to the input costs at most one gate per bit: a negation on each bit
-that the string flips. -/
-theorem complexity_add_left_le {m : ℕ} (x : BitString m) :
-    complexity interpretation (fun r : BitString m => x + r) ≤ m := by
-  have hsyn : Synthesis interpretation (inputs m)
-      (Set.range fun i (r : BitString m) => (x + r) i) (∑ _ : Fin m, 1) :=
-    Synthesis.family _ _ fun i => by
-      cases hx : x i
-      · refine (Synthesis.of_mem (s := inputs m) ⟨i, funext fun r => ?_⟩).mono subset_rfl
-          subset_rfl (Nat.zero_le 1)
-        simp [Pi.add_apply, Bool.add_eq_xor, hx]
-      · simpa [hx, Bool.add_eq_xor] using (Synthesis.of_mem (s := inputs m) ⟨i, rfl⟩).not
-  obtain ⟨c, hc, hsize⟩ := hsyn.exists_circuit_outputs
-  exact (complexity_le_of_computes c hc).trans (hsize.trans (by simp))
 
 end Boolean
 

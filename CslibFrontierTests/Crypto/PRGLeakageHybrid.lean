@@ -8,8 +8,9 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Primitives.PRG.LeakageHybrid
-import CslibFrontier.Computability.Circuit.Boolean.Synthesis
+import CslibFrontier.Computability.Circuit.Boolean.Combinators
 import CslibFrontier.Probability.PMF
+import Cslib.Crypto.Primitives.PRG.Basic
 
 /-!
 # A toy instance of the hybrid reduction for injected noise
@@ -92,7 +93,7 @@ theorem succProbability_maskedBit_le (G : Generator (BitString k) (BitString m))
     (hseed : dist seed (uniformOfFintype (BitString k)) ≤ δ) :
     (Game.succProbability (game attacker (seed.map G)) : ℝ) ≤ 1 / 2 + ε + δ :=
   succProbability_leakageGame_map_le _ _ _ _ _ G seed hattacker
-    (fun s _ => complexity_maskedBit_le s) complexity_guessed_le hG hseed
+    (fun s _ _ _ => complexity_maskedBit_le s) (fun s _ => complexity_guessed_le s) hG hseed
     (succProbability_maskedBit_uniform attacker).le
 
 /-- **The XOR combiner on the toy.** A mask `x` drawn independently of the seed, from any law,
@@ -107,21 +108,34 @@ theorem succProbability_maskedBit_add_le (G : Generator (BitString k) (BitString
         let key ← seed
         return x + G key)) : ℝ) ≤ 1 / 2 + ε + δ :=
   succProbability_leakageGame_add_map_le _ _ _ _ _ G seed mask hattacker
-    (fun s _ => complexity_maskedBit_le s) complexity_guessed_le hG hseed
+    (fun s _ _ _ => complexity_maskedBit_le s) (fun s _ => complexity_guessed_le s) hG hseed
     (succProbability_maskedBit_uniform attacker).le
 
-/-- The hypotheses can hold together: the one-bit generator `id` is perfectly secure, so with a
-uniform seed an attacker of any size guesses the secret with probability at most `1/2`. -/
+/-- The one-bit generator `id` has exactly uniform output, so it is perfectly secure. -/
+theorem secure_id (Admissible : Adversary (BitString 1) → Prop) :
+    (Generator.mk (id : BitString 1 → BitString 1)).Secure Admissible 0 :=
+  Generator.secure_zero_of_outputDist_eq _ (by simp [Generator.outputDist, PMF.map_id]) _
+
+/-- The hypotheses can hold together: with the perfectly secure one-bit generator `id` and a
+uniform seed, an attacker of any size guesses the secret with probability at most `1/2`. -/
 example (attacker : BitString 1 → BitString 1) :
     (Game.succProbability
       (game attacker ((uniformOfFintype (BitString 1)).map (Generator.mk id))) : ℝ) ≤
       1 / 2 := by
-  have h := succProbability_maskedBit_le (ε := 0) (Generator.mk id) _ attacker le_rfl ?_
-    (dist_self _).le
-  · simpa using h
-  intro A _
-  simp only [Generator.advantage, Generator.realExperiment, Generator.outputDist,
-    Generator.coe_mk, PMF.map_id, Generator.idealExperiment, sub_self, abs_zero]
-  simp
+  simpa using succProbability_maskedBit_le (ε := 0) (Generator.mk id) _ attacker le_rfl
+    (secure_id _) (dist_self _).le
+
+/-- The XOR combiner's hypotheses can hold together too, for any mask law: here a fixed mask and
+a seed at statistical distance at most `1/4` from uniform give the bound `3/4 < 1`. -/
+example (attacker : BitString 1 → BitString 1) (seed : PMF (BitString 1))
+    (hseed : dist seed (uniformOfFintype (BitString 1)) ≤ 1 / 4) :
+    (Game.succProbability (game attacker (do
+        let x ← PMF.pure (fun _ => true : BitString 1)
+        let key ← seed
+        return x + Generator.mk id key)) : ℝ) ≤ 3 / 4 := by
+  have h := succProbability_maskedBit_add_le (ε := 0) (Generator.mk id) seed
+    (PMF.pure fun _ => true) attacker le_rfl (secure_id _) hseed
+  norm_num at h ⊢
+  linarith
 
 end CslibFrontierTests.PRGLeakageHybrid
