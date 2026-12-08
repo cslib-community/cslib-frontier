@@ -14,9 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Bin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Comparison
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Conditional
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Nat
-import Mathlib.Tactic.Linarith
 import CslibFrontier.Foundations.Data.Nat.BinarySize
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # Named native signed-binary arithmetic
@@ -123,16 +121,15 @@ underflow emits canonical zero, while the non-underflow branch runs the existing
 canonicalizes the resulting little-endian word. -/
 @[expose] def natSub :
     NativeCompiler (fun input : ℕ × ℕ => input.1 - input.2)
-      (encProd encNat encNat) encNat := by
+      (encProd encNat encNat) encNat :=
   let raw : NativeCompiler
       (fun input : ℕ × ℕ => BinarySub.zipTransducer.run false input.1.bits input.2.bits)
       (encProd encNat encNat) encBits :=
-    ofZipTransducer encNat encNat encBits BinarySub.zipTransducer Universal.eBit fun input => by
-      simp only [BinarySub.zipTransducer, encNat_apply, encBits_apply]
+    ofZipTransducer encNat encNat encBits BinarySub.zipTransducer Universal.eBit fun _ => rfl
   let less := boolToTest.comp natLtBool
   let zero := const (encProd encNat encNat) encNat 0
   let difference := bitsToNat.comp raw
-  exact (ite less zero difference).ofOutputEq fun input =>
+  (ite less zero difference).ofOutputEq fun input =>
     congrArg encNat (BinarySub.sub_eq_ite_zipTransducer input.1 input.2)
 
 /-- The magnitude of a canonical signed-binary integer, by dropping its first sign bit. -/
@@ -163,7 +160,7 @@ theorem intBinIsNegBool_time_le (integer : ℤ) :
 on zero is cleared by an explicit retained zero-test branch. -/
 @[expose] def intBinSignMagnitude :
     NativeCompiler (fun input : Bool × ℕ => if input.1 then -(input.2 : ℤ) else input.2)
-      (encProd encBool encNat) encIntBin := by
+      (encProd encBool encNat) encIntBin :=
   let sign := first encBool encNat
   let magnitude := second encBool encNat
   let signWord : NativeCompiler (fun input : Bool × ℕ => [input.1])
@@ -175,7 +172,7 @@ on zero is cleared by an explicit retained zero-test branch. -/
   let raw := signWord.append magnitudeWord
   let zero := boolToTest.comp (natIsZeroBool.comp magnitude)
   let canonical := ite zero (const (encProd encBool encNat) encBits [false]) raw
-  exact canonical.ofOutputEq fun input => by
+  canonical.ofOutputEq fun input => by
     rcases input with ⟨sign, magnitude⟩
     cases sign <;> by_cases h : magnitude = 0
     · subst magnitude
@@ -196,12 +193,12 @@ theorem intBinSignMagnitude_time_le (input : Bool × ℕ) :
 /-- Test strict positivity of a signed-binary integer. The retained conditionals reject a negative
 sign and canonical zero and accept every remaining canonical input. -/
 @[expose] def intBinIsPosBool :
-    NativeCompiler (fun integer : ℤ => decide (0 < integer)) encIntBin encBool := by
+    NativeCompiler (fun integer : ℤ => decide (0 < integer)) encIntBin encBool :=
   let negative := boolToTest.comp intBinIsNegBool
   let zero := boolToTest.comp (natIsZeroBool.comp intBinNatAbs)
   let falseCompiler := const encIntBin encBool false
   let trueCompiler := const encIntBin encBool true
-  exact (ite negative falseCompiler (ite zero falseCompiler trueCompiler)).ofOutputEq
+  (ite negative falseCompiler (ite zero falseCompiler trueCompiler)).ofOutputEq
     fun integer => by
       apply congrArg encBool
       rcases lt_trichotomy integer 0 with h | rfl | h
@@ -221,7 +218,7 @@ theorem intBinIsPosBool_time_le (integer : ℤ) :
 the magnitudes, subtract the smaller from the larger, and retain the larger magnitude's sign. -/
 @[expose] def intBinAdd :
     NativeCompiler (fun input : ℤ × ℤ => input.1 + input.2)
-      (encProd encIntBin encIntBin) encIntBin := by
+      (encProd encIntBin encIntBin) encIntBin :=
   let left := first encIntBin encIntBin
   let right := second encIntBin encIntBin
   let leftSign := intBinIsNegBool.comp left
@@ -237,7 +234,7 @@ the magnitudes, subtract the smaller from the larger, and retain the larger magn
   let different := ite rightLeLeft
     (intBinSignMagnitude.comp (leftSign.pair leftDifference))
     (intBinSignMagnitude.comp (rightSign.pair rightDifference))
-  exact (ite sameSign same different).ofOutputEq fun input => by
+  (ite sameSign same different).ofOutputEq fun input => by
     apply congrArg encIntBin
     rcases input with ⟨left, right⟩
     by_cases hleft : left < 0 <;> by_cases hright : right < 0 <;>
@@ -278,7 +275,7 @@ theorem intBinAdd_time_le (input : ℤ × ℤ) :
 followed by the retained signed addition machine. -/
 @[expose] def intBinSub :
     NativeCompiler (fun input : ℤ × ℤ => input.1 - input.2)
-      (encProd encIntBin encIntBin) encIntBin := by
+      (encProd encIntBin encIntBin) encIntBin :=
   let boolNot : NativeCompiler Bool.not encBool encBool :=
     (ite boolToTest (const encBool encBool false) (const encBool encBool true)).ofOutputEq
       fun bit => by cases bit <;> rfl
@@ -289,9 +286,9 @@ followed by the retained signed addition machine. -/
         by_cases h : integer < 0 <;>
           simp only [h, decide_true, decide_false, Bool.not_true,
             Bool.not_false, Bool.false_eq_true, ↓reduceIte] <;> omega
-  exact (intBinAdd.comp
-    ((first encIntBin encIntBin).pair (neg.comp (second encIntBin encIntBin))))
-    |>.ofOutputEq fun input => by
+  (intBinAdd.comp
+    ((first encIntBin encIntBin).pair (neg.comp (second encIntBin encIntBin)))).ofOutputEq
+    fun input => by
       apply congrArg encIntBin
       simp only [sub_eq_add_neg]
 
@@ -343,7 +340,7 @@ left sign; equal nonnegative signs compare magnitudes in order, and equal negati
 order. -/
 @[expose] def intBinLtBool :
     NativeCompiler (fun input : ℤ × ℤ => decide (input.1 < input.2))
-      (encProd encIntBin encIntBin) encBool := by
+      (encProd encIntBin encIntBin) encBool :=
   let left := first encIntBin encIntBin
   let right := second encIntBin encIntBin
   let leftSign := intBinIsNegBool.comp left
@@ -355,7 +352,7 @@ order. -/
   let same := ite negative
     (natLtBool.comp (rightMagnitude.pair leftMagnitude))
     (natLtBool.comp (leftMagnitude.pair rightMagnitude))
-  exact (ite sameSign same leftSign).ofOutputEq fun input => by
+  (ite sameSign same leftSign).ofOutputEq fun input => by
     apply congrArg encBool
     rcases input with ⟨left, right⟩
     by_cases hleft : left < 0 <;> by_cases hright : right < 0
@@ -384,7 +381,7 @@ theorem intBinLtBool_time_le (input : ℤ × ℤ) :
 non-strict natural comparison transducer. -/
 @[expose] def intBinLeBool :
     NativeCompiler (fun input : ℤ × ℤ => decide (input.1 ≤ input.2))
-      (encProd encIntBin encIntBin) encBool := by
+      (encProd encIntBin encIntBin) encBool :=
   let left := first encIntBin encIntBin
   let right := second encIntBin encIntBin
   let leftSign := intBinIsNegBool.comp left
@@ -396,7 +393,7 @@ non-strict natural comparison transducer. -/
   let same := ite negative
     (natLeBool.comp (rightMagnitude.pair leftMagnitude))
     (natLeBool.comp (leftMagnitude.pair rightMagnitude))
-  exact (ite sameSign same leftSign).ofOutputEq fun input => by
+  (ite sameSign same leftSign).ofOutputEq fun input => by
     apply congrArg encBool
     rcases input with ⟨left, right⟩
     by_cases hleft : left < 0 <;> by_cases hright : right < 0

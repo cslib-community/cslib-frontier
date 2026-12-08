@@ -25,6 +25,8 @@ semantic laws; computational efficiency is provided separately in `Computability
   traversal without changing the joint distribution.
 * `Cslib.ProbComp.eval_mapM_range`: traversing `List.range k` equals pushing `PMF.piFin` through
   `List.ofFn`.
+* `Cslib.ProbComp.eval_mapM_range_map`: traversing `List.range k` when each step pushes forward
+  an independent finite-type draw `μ i` equals mapping `List.ofFn` over `PMF.pi μ`.
 -/
 
 public section
@@ -74,5 +76,16 @@ theorem eval_mapM_range {β : Type} :
     change ((eval ((List.range k).mapM fun n => f (n + 1))).map (first :: ·)) = _
     rw [eval_mapM_range k (fun n => f (n + 1)), PMF.map_comp]
     exact congrArg (PMF.map · _) (funext fun _ => by simp [List.ofFn_succ])
+
+/-- Traversing `List.range k` where each step `h i` has law `(μ i).map (mapf i)` equals drawing
+from `PMF.pi μ` and collecting `List.ofFn fun i => mapf i (X i)`. -/
+theorem eval_mapM_range_map {γ δ : Type} [Finite γ] (k : ℕ) (μ : Fin k → PMF γ)
+    (h : ℕ → ProbComp δ) (mapf : Fin k → γ → δ)
+    (hh : ∀ i : Fin k, eval (h i.val) = (μ i).map (mapf i)) :
+    eval ((List.range k).mapM h) =
+      (Probability.PMF.pi μ).map fun X => List.ofFn fun i : Fin k => mapf i (X i) := by
+  rw [eval_mapM_range, show (fun i : Fin k => eval (h i.val)) = fun i => (μ i).map (mapf i) from
+    funext hh, Probability.PMF.piFin_map, PMF.map_comp, Probability.PMF.piFin_eq_pi]
+  rfl
 
 end Cslib.ProbComp

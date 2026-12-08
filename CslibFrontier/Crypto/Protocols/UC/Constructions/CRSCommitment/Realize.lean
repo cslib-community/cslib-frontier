@@ -825,19 +825,15 @@ testers that satisfy `Computational.AdversaryCap` (the reply cap that lets the a
 absorbed into the DDH distinguisher `fixedCRSRun`). -/
 @[expose] def crsCommitSource {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
     Computational.Profile 2 CommitmentInput CommitmentOutput CRSCommitFullNetQ CRSCommitFullNetR
-      AdvQ AdvR where
-  network := crsCommitRealNetPort
-  adversary _ := True
-  tester A C Z := Computational.AdversaryCap fcomPartyPort crsCommitRealNetPort control A C Z
+      AdvQ AdvR :=
+  (Computational.Profile.all crsCommitRealNetPort).withAdversaryCap fcomPartyPort control
 
 /-- Ideal-world computational UC profile for `fcom.toProtocol` over arbitrary control port types
 (#8377, #5293). It uses `fcomIdealNetPort` and imposes no condition other than strict PPT. -/
 @[expose] def crsCommitTarget (AdvQ AdvR : Type) :
     Computational.Profile 2 CommitmentInput CommitmentOutput CommitmentBackdoor
-      (Option CommitmentOutput) AdvQ AdvR where
-  network := fcomIdealNetPort
-  adversary _ := True
-  tester _ _ _ := True
+      (Option CommitmentOutput) AdvQ AdvR :=
+  Computational.Profile.all fcomIdealNetPort
 
 /-- The dummy adversary is eligible under `crsCommitSource`. -/
 theorem crsCommitSource_eligible_dummy :
@@ -869,7 +865,7 @@ theorem crsCommitSource_tests_dummy (C : Finset (Fin 2))
     (crsCommitSource crsCommitRealNetPort).Tests fcomPartyPort crsCommitRealNetPort
       (dummyAdversary 2 (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
         (RoutedNetR CommitmentOutput CRSCommitFullNetR)) C Z :=
-  ⟨hZ, crsCommitSource_adversaryCap_dummy C Z⟩
+  ⟨hZ, trivial, crsCommitSource_adversaryCap_dummy C Z⟩
 
 /-! ### Closeness for every corruption set and the designated witnesses -/
 
@@ -902,51 +898,6 @@ private theorem crsCommit_close_dummy (F : PrimeOrderGroupFamily) (d : ℕ → F
   · simp only [h0, ↓reduceIte] at hle
     exact negligible_of_le ((hddh _ (hD draw hdraw)).add negligible_seven_div_two_pow) hle
 
-/-- Closeness of `crsCommitProtocol F d` with an eligible adversary `A` and `fcom` with
-`compSim (crsCommitSim F d) A`, for every corruption set and every admitted environment: `A` is
-absorbed into the environment and `isPPT_fixedCRSRun` certifies the DDH distinguisher. -/
-private theorem crsCommit_close_compSim (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {AdvQ AdvR : Type} {control : WordPort AdvQ AdvR}
-    (hddh : F.DDH (fun n => PMF.pure (d n)))
-    {A : ExecAdversary 2 CommitmentInput CommitmentOutput CRSCommitFullNetQ CRSCommitFullNetR
-      AdvQ AdvR}
-    (hA : (crsCommitSource control).Eligible control A) (C : Finset (Fin 2))
-    {Z : Environment 2 CommitmentInput CommitmentOutput AdvQ AdvR}
-    (hZ : (crsCommitSource control).Tests fcomPartyPort control A C Z) :
-    Computational.Close (exec (crsCommitProtocol F d) A C Z)
-      (exec fcom.toProtocol (compSim (crsCommitSim F d) A) C Z) := by
-  have hreal : exec (crsCommitProtocol F d) A C Z =
-      exec (crsCommitProtocol F d) (dummyAdversary 2 _ _) C (absorbAdversary C A Z) :=
-    funext fun κ => funext fun z => exec_eq_exec_dummy (crsCommitProtocol F d) A C Z κ z
-  have hideal : exec fcom.toProtocol (compSim (crsCommitSim F d) A) C Z =
-      exec fcom.toProtocol (crsCommitSim F d) C (absorbAdversary C A Z) :=
-    funext fun κ => funext fun z => exec_compSim fcom.toProtocol (crsCommitSim F d) A C Z κ z
-  rw [hreal, hideal]
-  obtain ⟨capA, hcapPoly, hcapReach⟩ := hZ.2
-  have hAZ : (absorbAdversary C A Z).IsPPT fcomPartyPort crsCommitRealNetPort :=
-    hZ.1.link_of_reachable (hA.1.liftAdversary (party := fcomPartyPort)) C capA hcapPoly hcapReach
-  exact crsCommit_close_dummy F d hddh C (absorbAdversary C A Z) fun _ hdraw =>
-    isPPT_fixedCRSRun F C hAZ hdraw
-
-/-- **Designated computational UC witness for an arbitrary eligible adversary** (original to this
-library, #8377, #5293): pairs a `crsCommitSource`-eligible adversary `A` (any strict-PPT adversary
-over `crsCommitRealNetPort` and the control port `control`) with the simulator
-`compSim (crsCommitSim F d) A`, whose strict-PPT certificate is `isPPT_compSim_crsCommitSim`. The
-notion, the model and the role of each hypothesis are those of
-`crsCommit_emulatesOn_admissible_of_ddh`. -/
-theorem crsCommitWitness_of_ddh (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc)
-    {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
-    (hddh : F.DDH (fun n => PMF.pure (d n)))
-    (A : ExecAdversary 2 CommitmentInput CommitmentOutput CRSCommitFullNetQ CRSCommitFullNetR
-      AdvQ AdvR)
-    (hA : (crsCommitSource control).Eligible control A) :
-    Computational.Witness fcomPartyPort control (crsCommitSource control)
-      (crsCommitTarget AdvQ AdvR) (crsCommitProtocol F d) fcom.toProtocol A
-      (compSim (crsCommitSim F d) A) :=
-  ⟨⟨isPPT_compSim_crsCommitSim F hd control hA.1, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩,
-    fun C _ hZ => crsCommit_close_compSim F d hddh hA C hZ⟩
-
 /-- **Designated computational UC witness for the dummy adversary** (original to this library,
 #8377, #5293): pairs the dummy adversary directly with the simulator `crsCommitSim F d` (no
 forwarding wrapper around the simulator), whose strict-PPT certificate is `crsCommitSim_isPPT`.
@@ -965,6 +916,28 @@ theorem crsCommitDummyWitness_of_ddh (F : PrimeOrderGroupFamily) {d : ℕ → F.
         (RoutedNetR CommitmentOutput CRSCommitFullNetR)) (crsCommitSim F d) :=
   ⟨⟨crsCommitSim_isPPT F hd, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩, fun C _ hZ =>
     crsCommit_close_dummy F d hddh C _ fun _ hdraw => isPPT_fixedCRSRun F C hZ.1 hdraw⟩
+
+/-- **Designated computational UC witness for an arbitrary eligible adversary** (original to this
+library, #8377, #5293): pairs a `crsCommitSource`-eligible adversary `A` (any strict-PPT adversary
+over `crsCommitRealNetPort` and the control port `control`) with the simulator
+`compSim (crsCommitSim F d) A`, whose strict-PPT certificate is `isPPT_compSim_crsCommitSim`. The
+notion, the model and the role of each hypothesis are those of
+`crsCommit_emulatesOn_admissible_of_ddh`. -/
+theorem crsCommitWitness_of_ddh (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
+    (hd : ComputableInPolyTime d encUnary F.encDesc)
+    {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
+    (hddh : F.DDH (fun n => PMF.pure (d n)))
+    (A : ExecAdversary 2 CommitmentInput CommitmentOutput CRSCommitFullNetQ CRSCommitFullNetR
+      AdvQ AdvR)
+    (hA : (crsCommitSource control).Eligible control A) :
+    Computational.Witness fcomPartyPort control (crsCommitSource control)
+      (crsCommitTarget AdvQ AdvR) (crsCommitProtocol F d) fcom.toProtocol A
+      (compSim (crsCommitSim F d) A) :=
+  (crsCommitDummyWitness_of_ddh F hd hddh).of_dummy
+    ⟨isPPT_compSim_crsCommitSim F hd control hA.1, trivial⟩
+    (fun C _ hZ =>
+      crsCommitSource_tests_dummy C (hZ.1.absorbAdversary_of_reachable hA.1 C hZ.2.2))
+    (fun _ _ hZ _ => ⟨hZ.1, trivial⟩)
 
 /-- **Computational UC emulation of `fcom` by the dual-mode DDH commitment, for every control port
 `control`** (original to this library, #8377, #5293). Under DDH, `crsCommitProtocol F d` realizes

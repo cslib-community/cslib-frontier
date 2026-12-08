@@ -52,21 +52,11 @@ variable {M : Model} {L : Layout}
 /-- The store of a pointer machine: its registers and records, as a state with label `0`. -/
 abbrev Store (M : Model) (L : Layout) := {x : State M L // x.pc = 0}
 
-/-- What a branch of a pointer machine can test: the equality of pointer registers, and each
-data predicate on each pair of data registers. -/
-structure Tests (M : Model) (L : Layout) where
-  /-- Whether two pointer registers hold equal addresses. -/
-  ptrEq : Fin L.ptrRegs → Fin L.ptrRegs → Bool
-  /-- The result of a data predicate on two data registers. -/
-  dataTest : M.Test → Fin L.dataRegs → Fin L.dataRegs → Bool
-
 /-- The store as a memory module: the controller sees what a branch can test, and an
 instruction acts by its effect. -/
 @[expose] def store : MemoryModule (Store M L) (Tests M L) (Instr M L) where
   tr x i := ⟨{ i.effect x.val with pc := 0 }, rfl⟩
-  read x :=
-    { ptrEq := fun r₁ r₂ => decide (x.val.ptr r₁ = x.val.ptr r₂)
-      dataTest := fun p s₁ s₂ => M.evalTest p (x.val.data s₁) (x.val.data s₂) }
+  read x := x.val.tests
 
 /-- A program as a memory machine on its label and its store. -/
 @[expose] def toMemoryMachine (code : List (Instr M L)) :
@@ -76,13 +66,7 @@ instruction acts by its effect. -/
     | (pc, tests) =>
       match code[pc]? with
       | none | some .halt => none
-      | some i =>
-        let nextPc := match i with
-          | .goto label => label
-          | .ifPtrEq r₁ r₂ label => if tests.ptrEq r₁ r₂ then label else pc + 1
-          | .ifTest p s₁ s₂ label => if tests.dataTest p s₁ s₂ then label else pc + 1
-          | _ => pc + 1
-        some (nextPc, i)
+      | some i => some (i.nextWith pc tests, i)
 
 /-- A state is its label and its store. -/
 @[expose] def stateEquiv : State M L ≃ ℕ × Store M L where
@@ -99,19 +83,9 @@ instruction acts by its effect. -/
 /-- The memory machine of a program takes exactly the steps of the program. -/
 theorem step_toMemoryMachine (code : List (Instr M L)) (x : State M L) :
     (toMemoryMachine code).step (stateEquiv x) = (step code x).map stateEquiv := by
-  have hstore (i : Instr M L) :
-      (store.tr ⟨{ x with pc := 0 }, rfl⟩ i).val = { i.effect x with pc := 0 } := by
-    simp only [store, Instr.effect_withPc]
   simp only [MemoryMachine.step, toMemoryMachine, step, MemoryModule.prod, MemoryModule.register,
     id, stateEquiv]
-  rcases code[x.pc]? with _ | i
-  · rfl
-  · cases i
-    case halt => rfl
-    all_goals
-      refine congrArg some (Prod.ext ?_ (Subtype.ext ?_)) <;> dsimp only
-      · first | rfl | simp [Instr.next, store]
-      · exact hstore _
+  split <;> simp_all [store, Instr.next, Instr.effect_withPc]
 
 /-- A program takes `x` to `y` in `n` steps exactly when its memory machine does. -/
 theorem relatesInSteps_toMemoryMachine_iff (code : List (Instr M L)) {x y : State M L} {n : ℕ} :

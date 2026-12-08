@@ -12,7 +12,9 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedDispatchCode
 import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedMaskCode
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Computability.WordRAM.Notation
+import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 
 /-!
 # Word-RAM code for the step choice of the packed `4n - 9d` refuter
@@ -67,6 +69,10 @@ open Reg (mRead mOne mEq mPair mShare)
 /-- The tags fit at every width `w ≥ 4`. -/
 private theorem fits_11 {w : ℕ} (h4 : 4 ≤ w) : Fits w 11 :=
   Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right (by decide) h4)
+
+/-- Every Boolean word fits at every positive width. -/
+private theorem fits_bool {w : ℕ} (hw : 1 ≤ w) (d : Bool) : Fits w d.toNat :=
+  Nat.lt_of_le_of_lt (Bool.toNat_le d) (Nat.one_lt_two_pow (by omega))
 
 /-- Scratch registers. -/
 private abbrev c1 : Fin 32 := 1
@@ -195,6 +201,42 @@ private theorem Env.fits_succ {w b N E n : ℕ} {P : PackedState} {mem₀ : ℕ 
     (hV : Env w b N E n P mem₀) : Fits w (N + 1) :=
   (fits_self w).of_le (Nat.le_of_succ_le hV.hw)
 
+/-- Lift a store-free `WP` proof into an `ExecWithin` specification preserving memory and `kept`
+registers, without case-splitting on `Fin 32`. -/
+private theorem exec_kept (c : Code .standard 32) {w T : ℕ} {z : Data 32} {Q : Data 32 → Prop}
+    (hmem : c.StoreFree := by decide)
+    (hpres : c.preservesAll (fun i => decide (i ∈ kept)) = true := by decide)
+    (h : WP w c z fun y t => t ≤ T ∧ Q y) :
+    ∃ y, ExecWithin w c z y T ∧ y.mem = z.mem ∧ Q y ∧ ∀ i ∈ kept, y.regs i = z.regs i :=
+  let ⟨y, _, he, ht, hQ⟩ := h
+  ⟨y, he.mono ht, he.mem_eq hmem, hQ, fun i hi =>
+    he.regs_eq (Code.preserves_of_preservesAllPred hpres i hi)⟩
+
+/-- Lift a store-free hit-handler `WP` proof directly into `Post`. -/
+private theorem exec_hitPost (c : Code .standard 32) {w b N E n T : ℕ} {P : PackedState}
+    {mem₀ : ℕ → ℕ} {o : Option StepChoice} {z : Data 32} (hC : Ctx b N E n P mem₀ z)
+    (hmem : c.StoreFree := by decide)
+    (hpres : c.preservesAll (fun i => decide (i ∈ kept)) = true := by decide)
+    (h : WP w c z fun y t => t ≤ T ∧ ChoiceRegs y.regs o) :
+    ∃ y, ExecWithin w c z y T ∧ Post b N E n mem₀ o y := by
+  obtain ⟨y, he, hm, hch, hk⟩ := exec_kept c hmem hpres h
+  have hC' := hC.of_kept hm hk
+  exact ⟨y, he, hC'.mem, hch, hC'.lim, hC'.base, hC'.argN, hC'.numE, hC'.numIn⟩
+
+/-- Lift a store-free scan-test `WP` proof into the frame expected by `exec_scanCode`. -/
+private theorem exec_scanTest (c : Code .standard 32) {w T : ℕ} {z : Data 32} {b : Bool}
+    (hmem : c.StoreFree := by decide)
+    (hpres : c.preservesAll (fun i =>
+      decide (i = Reg.scanIdx ∨ i = Reg.wS ∨ i = Reg.wQ ∨ i = Reg.wT ∨ 14 ≤ i.val)) = true :=
+      by decide)
+    (h : WP w c z fun y t => t ≤ T ∧ y.regs Reg.result = b.toNat) :
+    ∃ y, ExecWithin w c z y T ∧ y.mem = z.mem ∧ y.regs Reg.result = b.toNat ∧
+      ∀ i : Fin 32, (i = Reg.scanIdx ∨ i = Reg.wS ∨ i = Reg.wQ ∨ i = Reg.wT ∨ 14 ≤ i.val) →
+        y.regs i = z.regs i :=
+  let ⟨y, _, he, ht, hr⟩ := h
+  ⟨y, he.mono ht, he.mem_eq hmem, hr, fun i hi =>
+    he.regs_eq (Code.preserves_of_preservesAllPred hpres i hi)⟩
+
 /-! ### The output -/
 
 open Reg in
@@ -225,19 +267,21 @@ private theorem exec_outCode {w b N E n : ℕ} {P : PackedState} {mem₀ : ℕ �
     rw [Nat.one_shiftLeft]; exact Nat.pow_lt_pow_right (by decide) (by have := hV.hw; omega)
   have f₅ := hV.maskFits.params
   have h1 : Fits w 1 := f₃.of_le (by decide)
-  have hbit : ∀ d : Bool, Fits w d.toNat := fun d => h1.of_le (Bool.toNat_le d)
   have s₁ : P.out >>> 1 = P.out / 2 := by rw [Nat.shiftRight_eq_div_pow, pow_one]
   have hcb : (1 <<< (P.out / 2)) >>> 2 = codeBit (P.out / 2) := rfl
-  obtain ⟨y, e, m, ⟨U, Ob, Lm, C1, C2, C3, C4⟩, r⟩ : ∃ y, ExecWithin w outCode z y 13 ∧
-      y.mem = z.mem ∧ (y.regs cU = P.out / 2 - 2 ∧ y.regs mOut = codeBit (P.out / 2) ∧
-        y.regs chooseLimit = 11 ∧ y.regs c1 = P.out / 2 ∧ y.regs c2 = 1 ∧ y.regs c3 = 2 ∧
-        y.regs c4 = (P.params.testBit (P.out / 2 - 2)).toNat) ∧
-      ∀ i ∈ ([17, 18, 19, 21, 22, 24, 27, 28, 29] : List (Fin 32)), y.regs i = z.regs i := by
+  obtain ⟨y, e, U, Ob, Lm, C1, C2, C3, C4⟩ : ∃ y, ExecWithin w outCode z y 13 ∧
+      y.regs cU = P.out / 2 - 2 ∧ y.regs mOut = codeBit (P.out / 2) ∧
+      y.regs chooseLimit = 11 ∧ y.regs c1 = P.out / 2 ∧ y.regs c2 = 1 ∧ y.regs c3 = 2 ∧
+      y.regs c4 = (P.params.testBit (P.out / 2 - 2)).toNat := by
     refine WP.exists_execWithin ?_
-    wram_exec [outCode, hb, ho, hp, f₁, f₂, f₃, f₄, f₅, h1, hbit, s₁, hcb, Nat.shiftRight_and_one]
-    exact ⟨rfl, ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-      by wram_simp, by wram_simp⟩, fun i hi => by
-      fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+    wram_exec [outCode, hb, ho, hp, f₁, f₂, f₃, f₄, f₅, h1,
+      fits_bool (Nat.le_trans (by decide) hV.h4), s₁, hcb, Nat.shiftRight_and_one]
+    exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
+      by wram_simp⟩
+  have m : y.mem = z.mem := e.mem_eq (by decide)
+  have r : ∀ i ∈ ([17, 18, 19, 21, 22, 24, 27, 28, 29] : List (Fin 32)), y.regs i = z.regs i :=
+    fun i hi => e.regs_eq (Code.preserves_of_preservesAllPred
+      (P := (· ∈ ([17, 18, 19, 21, 22, 24, 27, 28, 29] : List (Fin 32)))) (by decide) i hi)
   exact ⟨y, e, ⟨m.trans hm, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
     by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame, U, Ob, Lm⟩,
     C1, C2, C3, C4⟩
@@ -300,24 +344,18 @@ private theorem exec_d1Scan {w b N E n : ℕ} {P : PackedState} (x : Data 32)
       have h2 : Fits w 2 := haddr.of_le (by omega)
       have h0 : Fits w 0 := Nat.two_pow_pos w
       have h11 : (1 : ℕ) + 1 = 2 := rfl
-      have hbit : ∀ d : Bool, Fits w d.toNat := fun d => h1.of_le (Bool.toNat_le d)
       have hand1 : ∀ a : Bool, a.toNat &&& 1 = a.toNat := fun a => by
         simpa using Bool.toNat_and_toNat a true
-      refine WP.exists_execWithin ?_
+      refine exec_scanTest d1Test (h := ?_)
       unfold d1Test
       by_cases h₁ : (P.gateRows.getD K ⟨0, 0, 0⟩).left < 2 <;>
         by_cases h₂ : (P.gateRows.getD K ⟨0, 0, 0⟩).right < 2 <;>
         by_cases h₃ : (P.gateRows.getD K ⟨0, 0, 0⟩).left = (P.gateRows.getD K ⟨0, 0, 0⟩).right <;>
-        wram_exec [hbz, hpz, hK, ho, g₂, g₃, hg, f₁, f₂, h0, h1, h2, h11, hbit, h₁, h₂, h₃,
-          Nat.shiftRight_and_one, hand1, Nat.and_zero] <;>
-        refine ⟨rfl, ?_, fun i hi => ?_⟩ <;>
-        first
-          | (rcases hi with rfl | rfl | rfl | rfl | hi
-             all_goals first | wram_simp |
-               (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp))
-          | (wram_simp
-             simp only [isDegenerateRow_eq, h₁, h₂, h₃, ↓reduceIte, Bool.and_true,
-               Bool.and_false, Bool.toNat_false]))
+        wram_exec [hbz, hpz, hK, ho, g₂, g₃, hg, f₁, f₂, h0, h1, h2, h11,
+          fits_bool (w := w) (by omega), h₁, h₂, h₃, Nat.shiftRight_and_one, hand1,
+          Nat.and_zero] <;>
+        (wram_simp; simp only [isDegenerateRow_eq, h₁, h₂, h₃, ↓reduceIte, Bool.and_true,
+          Bool.and_false, Bool.toNat_false]))
   refine ⟨y, ey.mono (by omega), my, ry, ?_⟩
   rw [Fy, pFindD1, hP.gateRows_length]
 
@@ -372,14 +410,11 @@ private theorem exec_movScan {w b N E n : ℕ} {P : PackedState} (x : Data 32)
       have h3 : Fits w 3 := haddr.of_le (by omega)
       have h11 : (1 : ℕ) + 1 = 2 := rfl
       have h21 : (2 : ℕ) + 1 = 3 := rfl
-      have hbit : ∀ d : Bool, Fits w d.toNat := fun d => h1.of_le (Bool.toNat_le d)
-      refine WP.exists_execWithin ?_
+      refine exec_scanTest movTest (h := ?_)
       wram_exec [movTest, hbz, hpz, hK, ho, g₁, g₂, g₃, hg, f₁, f₂, f₃, f₄, h1, h2, h3, h11, h21,
-        hbit, Nat.shiftRight_and_one, parity_and_one, Bool.toNat_xor_one, Bool.toNat_and_toNat]
-      exact ⟨rfl, by wram_simp; simp [rowMovable, codeIn, Bool.and_assoc], fun i hi => by
-        rcases hi with rfl | rfl | rfl | rfl | hi
-        all_goals first | wram_simp |
-          (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp)⟩)
+        fits_bool (w := w) (by omega), Nat.shiftRight_and_one, parity_and_one, Bool.toNat_xor_one,
+        Bool.toNat_and_toNat]
+      wram_simp; simp [rowMovable, codeIn, Bool.and_assoc])
   exact ⟨y, ey.mono (by omega), my, ry, Fy⟩
 
 open Reg in
@@ -434,24 +469,17 @@ private theorem exec_aopScan {w b N E n M : ℕ} {P : PackedState} (x : Data 32)
       have h3 : Fits w 3 := haddr.of_le (by omega)
       have h11 : (1 : ℕ) + 1 = 2 := rfl
       have h21 : (2 : ℕ) + 1 = 3 := rfl
-      have hbit : ∀ d : Bool, Fits w d.toNat := fun d => h1.of_le (Bool.toNat_le d)
-      refine WP.exists_execWithin ?_
+      refine exec_scanTest aopTest (h := ?_)
       unfold aopTest
       by_cases h₁ : (P.gateRows.getD K ⟨0, 0, 0⟩).left = (P.gateRows.getD K ⟨0, 0, 0⟩).right <;>
         wram_exec [hbz, hpz, hMz, hK, ho, g₁, g₂, g₃, hg, hpm, f₁, f₂, f₃, f₄, f₅, hMw, h0, h1,
-          h2, h3, h11, h21, hbit, h₁, Nat.shiftRight_and_one, parity_and_one, Bool.toNat_and_toNat,
-          Bool.toNat_or_toNat] <;>
-        refine ⟨rfl, ?_, fun i hi => ?_⟩ <;>
-        first
-          | (rcases hi with rfl | rfl | rfl | rfl | hi
-             all_goals first | wram_simp |
-               (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp))
-          | (wram_simp
-             first
-               | (simp only [rowAndOnPair, h₁, bne_self_eq_false, Bool.and_false, Bool.false_and,
-                   Bool.toNat_false]; done)
-               | simp only [rowAndOnPair, codeIn, bne_iff_ne.mpr h₁, Bool.and_true,
-                   Bool.and_assoc]))
+          h2, h3, h11, h21, fits_bool (w := w) (by omega), h₁, Nat.shiftRight_and_one,
+          parity_and_one, Bool.toNat_and_toNat, Bool.toNat_or_toNat] <;>
+        (wram_simp
+         first
+           | (simp only [rowAndOnPair, h₁, bne_self_eq_false, Bool.and_false, Bool.false_and,
+                Bool.toNat_false]; done)
+           | simp only [rowAndOnPair, codeIn, bne_iff_ne.mpr h₁, Bool.and_true, Bool.and_assoc]))
   exact ⟨y, ey.mono (by omega), my, ry, Fy⟩
 
 open Reg in
@@ -487,27 +515,21 @@ private theorem exec_d3Scan {w b N E n : ℕ} {P : PackedState} (x : Data 32)
       have f₁ : Fits w (b + 5 + 3 * N + K) := haddr.of_le (by omega)
       have h0 : Fits w 0 := Nat.two_pow_pos w
       have h1 : Fits w 1 := haddr.of_le (by omega)
-      have hbit : ∀ d : Bool, Fits w d.toNat := fun d => h1.of_le (Bool.toNat_le d)
       have f₃ : Fits w (N + 1) := (fits_self w).of_le (by omega)
       have f₄ : Fits w (2 ^ N) := Nat.pow_lt_pow_right (by decide) (by omega)
       have t₁ : 1 <<< N = 2 ^ N := Nat.one_shiftLeft _
-      refine WP.exists_execWithin ?_
+      refine exec_scanTest d3Test (h := ?_)
       unfold d3Test
       by_cases h₁ : v % 2 ^ N &&& (v % 2 ^ N - 1) &&& ((v % 2 ^ N &&& (v % 2 ^ N - 1)) - 1) = 0 <;>
-        wram_exec [hNz, hpz, hK, ho, hv, f₁, f₂, f₃, f₄, h0, h1, hbit, t₁, h₁,
-          Nat.shiftRight_and_one] <;>
-        refine ⟨rfl, ?_, fun i hi => ?_⟩ <;>
-        first
-          | (rcases hi with rfl | rfl | rfl | rfl | hi
-             all_goals first | wram_simp |
-               (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp))
-          | (wram_simp
-             first
-               | (rw [show atMostTwo (v % 2 ^ N) = true by
-                     unfold atMostTwo; exact beq_iff_eq.mpr h₁, Bool.and_true])
-               | rw [show atMostTwo (v % 2 ^ N) = false by
-                     unfold atMostTwo; exact beq_eq_false_iff_ne.mpr h₁, Bool.and_false,
-                   Bool.toNat_false]))
+        wram_exec [hNz, hpz, hK, ho, hv, f₁, f₂, f₃, f₄, h0, h1, fits_bool (w := w) (by omega), t₁,
+          h₁, Nat.shiftRight_and_one] <;>
+        (wram_simp
+         first
+           | rw [show atMostTwo (v % 2 ^ N) = true by unfold atMostTwo; exact beq_iff_eq.mpr h₁,
+               Bool.and_true]
+           | rw [show atMostTwo (v % 2 ^ N) = false by
+               unfold atMostTwo; exact beq_eq_false_iff_ne.mpr h₁, Bool.and_false,
+               Bool.toNat_false]))
   exact ⟨y, ey.mono (by omega), my, ry, Fy⟩
 
 open Reg in
@@ -542,17 +564,13 @@ private theorem exec_eqnBitScan {w b N E n a : ℕ} {P : PackedState} (x : Data 
       have f₁ : Fits w (b + 5 + 3 * N + K) := haddr.of_le (by omega)
       have f₂ : Fits w (P.eqnRows.getD K 0) := hP.fits_eqn hw K hlt
       have h1 : Fits w 1 := haddr.of_le (by omega)
-      have hbit : ∀ d : Bool, Fits w d.toNat := fun d => h1.of_le (Bool.toNat_le d)
       have f₃ : Fits w (N + 1) := (fits_self w).of_le (by omega)
       have hmul := eqnMask_eq_mul N P K
       have f₆ : Fits w (eqnMask N P K) := (eqnMask_le N P K).trans_lt f₂
-      refine WP.exists_execWithin ?_
-      wram_exec [eqnBitTest, hNz, hpz, haz, hK, ho, hv, f₁, f₂, h1, hbit, f₃, ← hmul, f₆,
-        Nat.shiftRight_and_one]
-      exact ⟨rfl, by wram_simp, fun i hi => by
-        rcases hi with rfl | rfl | rfl | rfl | hi
-        all_goals first | wram_simp |
-          (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp)⟩)
+      refine exec_scanTest eqnBitTest (h := ?_)
+      wram_exec [eqnBitTest, hNz, hpz, haz, hK, ho, hv, f₁, f₂, h1, fits_bool (w := w) (by omega),
+        f₃, ← hmul, f₆, Nat.shiftRight_and_one]
+      wram_simp)
   exact ⟨y, ey.mono (by omega), my, ry, Fy⟩
 
 /-! ### One search after another -/
@@ -576,7 +594,7 @@ private theorem exec_stage {w b N E n B Ts T Th : ℕ} {P : PackedState} {mem₀
     (hhit : ∀ j, r = some j → ∀ z', Ctx b N E n P mem₀ z' → R z' → z'.regs Reg.wT = j →
       ∃ y, ExecWithin w hit z' y Th ∧ Post b N E n mem₀ (oh j) y) :
     ∃ y, ExecWithin w (stage s hit next) z y (Ts + T + Th + 2) ∧
-      Post b N E n mem₀ (r.elim o oh) y := by
+      Post b N E n mem₀ (match (generalizing := false) r with | some j => oh j | none => o) y := by
   obtain ⟨z₁, e₁, m₁, F₁, L₁, R₁, k₁⟩ := hscan
   have hC₁ := hC.of_kept m₁ k₁
   cases hr : r with
@@ -606,14 +624,10 @@ private theorem exec_noneCode {w b N E n : ℕ} {P : PackedState} {mem₀ : ℕ 
     (z : Data 32) (hC : Ctx b N E n P mem₀ z) :
     ∃ y, ExecWithin w noneCode z y 1 ∧ Post b N E n mem₀ none y := by
   have f := fits_11 h4
-  obtain ⟨y, e, m, t, r⟩ : ∃ y, ExecWithin w noneCode z y 1 ∧ y.mem = z.mem ∧
-      y.regs Reg.argA = 11 ∧ ∀ i ∈ kept, y.regs i = z.regs i := by
-    refine WP.exists_execWithin ?_
-    wram_exec [noneCode, f]
-    exact ⟨rfl, by wram_simp, fun i hi => by
-      fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
-  have hC' := hC.of_kept m r
-  exact ⟨y, e, hC'.mem, t, hC'.lim, hC'.base, hC'.argN, hC'.numE, hC'.numIn⟩
+  refine exec_hitPost noneCode hC (h := ?_)
+  wram_exec [noneCode, f]
+  dsimp only [ChoiceRegs]
+  wram_simp
 
 private theorem exec_hitCode {w b N E n tag j : ℕ} {P : PackedState} {mem₀ : ℕ → ℕ}
     (c : StepChoice)
@@ -621,14 +635,9 @@ private theorem exec_hitCode {w b N E n tag j : ℕ} {P : PackedState} {mem₀ :
     (htag : Fits w tag) (z : Data 32) (hC : Ctx b N E n P mem₀ z)
     (hF : z.regs Reg.wT = j) :
     ∃ y, ExecWithin w (hitCode tag) z y 2 ∧ Post b N E n mem₀ (some c) y := by
-  obtain ⟨y, e, m, t, v, r⟩ : ∃ y, ExecWithin w (hitCode tag) z y 2 ∧ y.mem = z.mem ∧
-      y.regs Reg.argA = tag ∧ y.regs Reg.passVar = j ∧ ∀ i ∈ kept, y.regs i = z.regs i := by
-    refine WP.exists_execWithin ?_
-    wram_exec [hitCode, hF, htag]
-    exact ⟨rfl, by wram_simp, by wram_simp, fun i hi => by
-      fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
-  have hC' := hC.of_kept m r
-  exact ⟨y, e, hC'.mem, hc y.regs t v, hC'.lim, hC'.base, hC'.argN, hC'.numE, hC'.numIn⟩
+  refine exec_hitPost (hitCode tag) hC (hmem := ⟨trivial, trivial⟩) (hpres := rfl) (h := ?_)
+  wram_exec [hitCode, hF, htag]
+  exact hc _ (by wram_simp) (by wram_simp)
 
 /-- A scan for the least bit of a word: the word into `Reg.argA` and `Reg.argD` and the bound
 `N` into `Reg.passLen` by `g`, then `bothBitsCode`. -/
@@ -707,6 +716,16 @@ private theorem Ctx.gates (hV : Env w b N E n P mem₀) {z : Data 32}
     (hC : Ctx b N E n P mem₀ z) : z.mem (b + 2) = P.gates := by
   rw [hC.mem]; exact hV.img.gates
 
+private theorem exec_maskWord (g : Code .standard 32) {w Tg N W : ℕ} {z : Data 32}
+    (hmem : g.StoreFree := by decide)
+    (hpres : g.preservesAll (fun i => decide (i ∈ kept)) = true := by decide)
+    (h : WP w g z fun y t => t ≤ Tg ∧ y.regs Reg.argA = W ∧ y.regs Reg.argD = W ∧
+      y.regs Reg.passLen = N) :
+    ∃ z', ExecWithin w g z z' Tg ∧ z'.mem = z.mem ∧ z'.regs Reg.argA = W ∧
+      z'.regs Reg.argD = W ∧ z'.regs Reg.passLen = N ∧ ∀ i ∈ kept, z'.regs i = z.regs i :=
+  let ⟨y, he, hm, ⟨hA, hD, hL⟩, hk⟩ := exec_kept g hmem hpres h
+  ⟨y, he, hm, hA, hD, hL, hk⟩
+
 private theorem exec_gD2 (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
     ∃ z', ExecWithin w gD2 z z' 8 ∧ z'.mem = z.mem ∧ z'.regs Reg.argA = pDeadMask N P ∧
@@ -714,10 +733,9 @@ private theorem exec_gD2 (hV : Env w b N E n P mem₀) (z : Data 32)
       ∀ i ∈ kept, z'.regs i = z.regs i := by
   have f₁ : Fits w (b + 2) := hV.haddr.of_le (by omega)
   obtain ⟨-, -, fg, fr, -, -, -, -, fo⟩ := hV.maskFits
-  refine WP.exists_execWithin ?_
+  refine exec_maskWord gD2 (h := ?_)
   wram_exec [gD2, hC.base, hC.argN, hC.read, hC.out, hC.gates hV, f₁, fg, fr, fo]
-  exact ⟨rfl, by wram_simp; rfl, by wram_simp; rfl, by wram_simp, fun i hi => by
-    fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+  exact ⟨by wram_simp; rfl, by wram_simp; rfl, by wram_simp⟩
 
 private theorem exec_gD4 (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
@@ -725,11 +743,10 @@ private theorem exec_gD4 (hV : Env w b N E n P mem₀) (z : Data 32)
       z'.regs Reg.argD = pUnitMask N E P ∧ z'.regs Reg.passLen = N ∧
       ∀ i ∈ kept, z'.regs i = z.regs i := by
   obtain ⟨fp, -, -, -, fe, f1, fq, -, fo⟩ := hV.maskFits
-  refine WP.exists_execWithin ?_
+  refine exec_maskWord gD4 (h := ?_)
   wram_exec [gD4, hC.base, hC.argN, hC.one, hC.eq, hC.pair, hC.out, hC.params hV, fp, fe, f1,
     fq, fo]
-  exact ⟨rfl, by wram_simp; rfl, by wram_simp; rfl, by wram_simp, fun i hi => by
-    fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+  exact ⟨by wram_simp; rfl, by wram_simp; rfl, by wram_simp⟩
 
 private theorem exec_gDeg (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
@@ -737,10 +754,9 @@ private theorem exec_gDeg (hV : Env w b N E n P mem₀) (z : Data 32)
       z'.regs Reg.argD = pDegPairMask N E P ∧ z'.regs Reg.passLen = N ∧
       ∀ i ∈ kept, z'.regs i = z.regs i := by
   obtain ⟨fp, -, -, -, -, f1, fq, -, -⟩ := hV.maskFits
-  refine WP.exists_execWithin ?_
+  refine exec_maskWord gDeg (h := ?_)
   wram_exec [gDeg, hC.base, hC.argN, hC.one, hC.pair, hC.params hV, fp, f1, fq]
-  exact ⟨rfl, by wram_simp; rfl, by wram_simp; rfl, by wram_simp, fun i hi => by
-    fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+  exact ⟨by wram_simp; rfl, by wram_simp; rfl, by wram_simp⟩
 
 private theorem exec_gShare (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
@@ -748,10 +764,9 @@ private theorem exec_gShare (hV : Env w b N E n P mem₀) (z : Data 32)
       z'.regs Reg.argD = pShareMask N E P ∧ z'.regs Reg.passLen = N ∧
       ∀ i ∈ kept, z'.regs i = z.regs i := by
   obtain ⟨fp, -, -, -, -, -, -, fs, -⟩ := hV.maskFits
-  refine WP.exists_execWithin ?_
+  refine exec_maskWord gShare (h := ?_)
   wram_exec [gShare, hC.base, hC.argN, hC.share, hC.params hV, fp, fs]
-  exact ⟨rfl, by wram_simp; rfl, by wram_simp; rfl, by wram_simp, fun i hi => by
-    fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+  exact ⟨by wram_simp; rfl, by wram_simp; rfl, by wram_simp⟩
 
 private theorem exec_gSys (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
@@ -759,10 +774,9 @@ private theorem exec_gSys (hV : Env w b N E n P mem₀) (z : Data 32)
       z'.regs Reg.argD = pInSystemMask N E P ∧ z'.regs Reg.passLen = N ∧
       ∀ i ∈ kept, z'.regs i = z.regs i := by
   obtain ⟨fp, -, -, -, fe, -, fq, -, -⟩ := hV.maskFits
-  refine WP.exists_execWithin ?_
+  refine exec_maskWord gSys (h := ?_)
   wram_exec [gSys, hC.base, hC.argN, hC.eq, hC.pair, hC.params hV, fp, fe, fq]
-  exact ⟨rfl, by wram_simp; rfl, by wram_simp; rfl, by wram_simp, fun i hi => by
-    fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+  exact ⟨by wram_simp; rfl, by wram_simp; rfl, by wram_simp⟩
 
 private theorem exec_gMin (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
@@ -770,31 +784,31 @@ private theorem exec_gMin (hV : Env w b N E n P mem₀) (z : Data 32)
       z'.regs Reg.argD = P.gates ∧ z'.regs Reg.passLen = N ∧
       ∀ i ∈ kept, z'.regs i = z.regs i := by
   have f₁ : Fits w (b + 2) := hV.haddr.of_le (by omega)
-  refine WP.exists_execWithin ?_
   have fg := hV.maskFits.gates
+  refine exec_maskWord gMin (h := ?_)
   wram_exec [gMin, hC.base, hC.argN, hC.gates hV, f₁, fg]
-  exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, fun i hi => by
-    fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+  exact ⟨by wram_simp, by wram_simp, by wram_simp⟩
 
 private theorem exec_gGate (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
     ∃ z', ExecWithin w gGate z z' 3 ∧ z'.mem = z.mem ∧ z'.regs Reg.passBase = b + 5 ∧
       z'.regs Reg.passLen = N ∧ ∀ i ∈ kept, z'.regs i = z.regs i := by
   have f₁ : Fits w (b + 5) := hV.haddr.of_le (by omega)
-  refine WP.exists_execWithin ?_
-  wram_exec [gGate, hC.base, hC.argN, f₁]
-  exact ⟨rfl, by wram_simp, by wram_simp, fun i hi => by
-    fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+  obtain ⟨y, he, hm, ⟨h1, h2⟩, hk⟩ := exec_kept gGate (w := w) (T := 3) (z := z)
+    (Q := fun y => y.regs Reg.passBase = b + 5 ∧ y.regs Reg.passLen = N)
+    (h := by wram_exec [gGate, hC.base, hC.argN, f₁]; exact ⟨by wram_simp, by wram_simp⟩)
+  exact ⟨y, he, hm, h1, h2, hk⟩
 
 private theorem exec_gEqn (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
     ∃ z', ExecWithin w gEqn z z' 6 ∧ z'.mem = z.mem ∧ z'.regs Reg.passBase = b + 5 + 3 * N ∧
       z'.regs Reg.passLen = E ∧ ∀ i ∈ kept, z'.regs i = z.regs i := by
   have f₁ : Fits w (b + (N + N + N + 5)) := hV.haddr.of_le (by omega)
-  refine WP.exists_execWithin ?_
-  wram_exec [gEqn, hC.base, hC.argN, hC.numE, f₁]
-  exact ⟨rfl, by wram_simp; omega, by wram_simp, fun i hi => by
-    fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+  obtain ⟨y, he, hm, ⟨h1, h2⟩, hk⟩ := exec_kept gEqn (w := w) (T := 6) (z := z)
+    (Q := fun y => y.regs Reg.passBase = b + 5 + 3 * N ∧ y.regs Reg.passLen = E)
+    (h := by wram_exec [gEqn, hC.base, hC.argN, hC.numE, f₁]
+             exact ⟨by wram_simp; omega, by wram_simp⟩)
+  exact ⟨y, he, hm, h1, h2, hk⟩
 
 end Glue
 
@@ -837,30 +851,16 @@ private theorem exec_minHit (hV : Env w b N E n P mem₀) {G : ℕ} (hG : G < N)
   have f₂ : Fits w (P.aux <<< 2) := fits_shiftLeft_two hV.ok.aux_lt hV.hw
   have f₃ := hV.maskFits.aux
   have f₁₁ := fits_11 hV.h4
-  have f₁₀ : Fits w 10 := f₁₁.of_le (by decide)
-  have f₉ : Fits w 9 := f₁₁.of_le (by decide)
-  have h1 : Fits w 1 := f₁₁.of_le (by decide)
-  have hbit : ∀ d : Bool, Fits w d.toNat := fun d => h1.of_le (Bool.toNat_le d)
-  obtain ⟨y, e, m, t, v, k⟩ : ∃ y, ExecWithin w minHit z y 26 ∧ y.mem = z.mem ∧
-      y.regs Reg.argA = (if rowAuxIn P r then 9 else if P.out / 2 - 2 = G then 11 else 10) ∧
-      y.regs Reg.passVar = G ∧ ∀ i ∈ kept, y.regs i = z.regs i := by
-    refine WP.exists_execWithin ?_
-    unfold minHit
-    cases hax : ((P.aux <<< 2).testBit r.left || (P.aux <<< 2).testBit r.right) <;>
-      by_cases hu : P.out / 2 - 2 = G
-    all_goals
-      wram_exec [hC.base, hC.u, hF, g₂, g₃, ha, f₁, f₂, f₃, f₉, f₁₀, f₁₁, h1, hbit, hax, hu,
-        Nat.shiftRight_and_one, Bool.toNat_or_toNat]
-      refine ⟨rfl, ?_, by wram_simp, fun i hi => by
-        fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
-      wram_simp
-      simp only [rowAuxIn, codeIn, hax, hu, Bool.false_eq_true, ↓reduceIte]
-  have hC' := hC.of_kept m k
-  refine ⟨y, e, hC'.mem, ?_, hC'.lim, hC'.base, hC'.argN, hC'.numE, hC'.numIn⟩
-  split_ifs at t ⊢
-  · exact ⟨t, v⟩
-  · exact t
-  · exact ⟨t, v⟩
+  refine exec_hitPost minHit hC (h := ?_)
+  unfold minHit
+  cases hax : ((P.aux <<< 2).testBit r.left || (P.aux <<< 2).testBit r.right) <;>
+    by_cases hu : P.out / 2 - 2 = G
+  all_goals
+    wram_exec * [hC.base, hC.u, hF, g₂, g₃, ha, f₁, f₂, f₃, f₁₁,
+      fits_bool (Nat.le_trans (by decide) hV.h4), hax, hu, Nat.shiftRight_and_one,
+      Bool.toNat_or_toNat]
+    simp only [rowAuxIn, codeIn, hax, hu, Bool.false_eq_true, ↓reduceIte, ChoiceRegs, StepRegs]
+    wram_simp
 
 open Reg in
 /-- Case 5a on the gate `Reg.wT`: its paired argument into `Reg.argQ`, and the tag `11`
@@ -888,33 +888,14 @@ private theorem exec_aopHit (hV : Env w b N E n P mem₀) {G : ℕ} (hG : G < N)
   have f₃ : Fits w r.left := hfN.of_le hl.le
   have f₄ : Fits w r.right := hfN.of_le hr.le
   have f₁₁ := fits_11 hV.h4
-  have f₈ : Fits w 8 := f₁₁.of_le (by decide)
-  have h1 : Fits w 1 := f₁₁.of_le (by decide)
-  have hbit : ∀ d : Bool, Fits w d.toNat := fun d => h1.of_le (Bool.toNat_le d)
-  obtain ⟨y, e, m, t, v, q, k⟩ : ∃ y, ExecWithin w aopHit z y 21 ∧ y.mem = z.mem ∧
-      y.regs Reg.argA = (if P.out / 2 - 2 = G then 11 else 8) ∧ y.regs Reg.passVar = G ∧
-      y.regs Reg.argQ = (if (pPairMasks N E P).1.testBit (r.left - 2) then r.left - 2
-        else r.right - 2) ∧ ∀ i ∈ kept, y.regs i = z.regs i := by
-    refine WP.exists_execWithin ?_
-    unfold aopHit
-    cases hb : (pPairMasks N E P).1.testBit (r.left - 2) <;> by_cases hu : P.out / 2 - 2 = G
-    all_goals
-      wram_exec [hC.base, hC.u, hC.pair, hF, g₂, g₃, f₁, f₂, f₃, f₄, f₈, f₁₁, h1, hbit, hb, hu,
-        Nat.shiftRight_and_one]
-      refine ⟨rfl, ?_, by wram_simp, ?_, fun i hi => by
-        fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
-      · wram_simp
-        simp only [hu, ↓reduceIte]
-      · first
-          | (wram_simp; done)
-          | (wram_simp; simp only [Bool.false_eq_true, ↓reduceIte])
-  have hC' := hC.of_kept m k
-  refine ⟨y, e, hC'.mem, ?_, hC'.lim, hC'.base, hC'.argN, hC'.numE, hC'.numIn⟩
-  by_cases hu : P.out / 2 - 2 = G
-  · rw [ite_eq_left hu] at t ⊢
-    exact t
-  · rw [ite_eq_right hu] at t ⊢
-    exact ⟨t, v, q⟩
+  refine exec_hitPost aopHit hC (h := ?_)
+  unfold aopHit
+  cases hb : (pPairMasks N E P).1.testBit (r.left - 2) <;> by_cases hu : P.out / 2 - 2 = G
+  all_goals
+    wram_exec * [hC.base, hC.u, hC.pair, hF, g₂, g₃, f₁, f₂, f₃, f₄, f₁₁,
+      fits_bool (Nat.le_trans (by decide) hV.h4), hb, hu, Nat.shiftRight_and_one]
+    simp only [hu, Bool.false_eq_true, ↓reduceIte, ChoiceRegs, StepRegs]
+    wram_simp
 
 open Reg in
 /-- Between the two scans of `(D4)`: the name found into `Reg.passVar` and `Reg.argQ`, then the
@@ -954,33 +935,29 @@ private theorem exec_sD4 (hV : Env w b N E n P mem₀) (z : Data 32)
   obtain ⟨z₁, e₁, m₁, F₁, L₁, -, k₁⟩ := scan_lowBit gD4 z hWf hfN (exec_gD4 hV z hC)
   have hC₁ := hC.of_kept m₁ k₁
   generalize hX : (lowBit? N (pUnitMask N E P)).getD N = X at F₁
-  obtain ⟨z₂, e₂, m₂, V₂, Q₂, p₂, l₂, k₂⟩ : ∃ y, ExecWithin w d4Mid z₁ y 8 ∧ y.mem = z₁.mem ∧
-      y.regs Reg.passVar = X ∧ y.regs Reg.argQ = X ∧ y.regs Reg.passBase = b + 5 + 3 * N ∧
-      y.regs Reg.passLen = E ∧ ∀ i ∈ kept, y.regs i = z₁.regs i := by
+  obtain ⟨z₂, e₂, m₂, ⟨V₂, Q₂, p₂, l₂⟩, k₂⟩ := exec_kept d4Mid (w := w) (T := 8) (z := z₁)
+    (Q := fun y => y.regs Reg.passVar = X ∧ y.regs Reg.argQ = X ∧
+      y.regs Reg.passBase = b + 5 + 3 * N ∧ y.regs Reg.passLen = E) (h := by
     have f₁ : Fits w (b + (N + N + N + 5)) := hV.haddr.of_le (by omega)
-    refine WP.exists_execWithin ?_
     wram_exec [d4Mid, hC₁.base, hC₁.argN, hC₁.numE, F₁, f₁]
-    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp; omega, by wram_simp, fun i hi => by
-      fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+    exact ⟨by wram_simp, by wram_simp, by wram_simp; omega, by wram_simp⟩)
   have hC₂ := hC₁.of_kept m₂ k₂
   obtain ⟨z₃, e₃, m₃, r₃, F₃⟩ := exec_eqnBitScan (b := b) z₂ hC₂.argN p₂ l₂ Q₂ hV.hw
     (hV.haddr.of_le (by omega)) (by rw [hC₂.mem]; exact hV.img) hV.ok
   obtain ⟨F, hFdef⟩ : ∃ F, F = ((List.range E).find? fun e => (eqnMask N P e).testBit X).getD E :=
     ⟨_, rfl⟩
   rw [← hFdef] at F₃
-  obtain ⟨z₄, e₄, m₄, F₄, r₄⟩ : ∃ y, ExecWithin w d4Fin z₃ y 3 ∧ y.mem = z₃.mem ∧
-      y.regs Reg.wT = (if X = N then E else F) ∧
-      ∀ i : Fin 32, i ≠ Reg.wT → y.regs i = z₃.regs i := by
+  obtain ⟨z₄, e₄, F₄⟩ :
+      ∃ y, ExecWithin w d4Fin z₃ y 3 ∧ y.regs Reg.wT = (if X = N then E else F) := by
     have hV₃ : z₃.regs Reg.passVar = X := (r₃ _ (by decide)).trans V₂
     have hN₃ : z₃.regs Reg.argN = N := (r₃ _ (by decide)).trans hC₂.argN
     have hL₃ : z₃.regs Reg.passLen = E := (r₃ _ (by decide)).trans l₂
     refine WP.exists_execWithin ?_
     unfold d4Fin
-    by_cases hXN : X = N
-    all_goals
-      wram_exec [hV₃, hN₃, hL₃, F₃, hXN]
-      exact ⟨rfl, by wram_simp; simp [hXN], fun i h₁ => by
-        fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
+    by_cases hXN : X = N <;> (wram_exec [hV₃, hN₃, hL₃, F₃, hXN]; wram_simp; simp [hXN])
+  have m₄ : z₄.mem = z₃.mem := e₄.mem_eq (by decide)
+  have r₄ : ∀ i : Fin 32, i ≠ Reg.wT → z₄.regs i = z₃.regs i :=
+    fun i hi => e₄.regs_eq (Code.preserves_of_preservesAllPred (P := (· ≠ Reg.wT)) (by decide) i hi)
   refine ⟨z₄, ((e₁.seq (e₂.seq (e₃.seq e₄)))).mono (by omega), by rw [m₄, m₃, m₂, m₁], ?_,
     (r₄ _ (by decide)).trans ((r₃ _ (by decide)).trans l₂),
     (r₄ _ (by decide)).trans ((r₃ _ (by decide)).trans V₂), fun i hi => ?_⟩
@@ -998,15 +975,9 @@ private theorem exec_d4Hit (hV : Env w b N E n P mem₀) {x e : ℕ} (z : Data 3
     (hF : z.regs Reg.wT = e) :
     ∃ y, ExecWithin w d4Hit z y 2 ∧ Post b N E n mem₀ (some (.deleteUnitParam x e)) y := by
   have f₃ : Fits w 3 := (fits_11 hV.h4).of_le (by decide)
-  obtain ⟨y, ey, m, t, v, q, k⟩ : ∃ y, ExecWithin w d4Hit z y 2 ∧ y.mem = z.mem ∧
-      y.regs Reg.argA = 3 ∧ y.regs Reg.passVar = x ∧ y.regs Reg.argQ = e ∧
-      ∀ i ∈ kept, y.regs i = z.regs i := by
-    refine WP.exists_execWithin ?_
-    wram_exec [d4Hit, hx, hF, f₃]
-    exact ⟨rfl, by wram_simp, by wram_simp; exact hx, by wram_simp, fun i hi => by
-      fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
-  have hC' := hC.of_kept m k
-  exact ⟨y, ey, hC'.mem, ⟨t, v, q⟩, hC'.lim, hC'.base, hC'.argN, hC'.numE, hC'.numIn⟩
+  refine exec_hitPost d4Hit hC (h := ?_)
+  wram_exec [d4Hit, hx, hF, f₃]
+  exact ⟨by wram_simp, by wram_simp; exact hx, by wram_simp⟩
 
 end Hits
 
@@ -1056,23 +1027,56 @@ private theorem scan_gate (hV : Env w b N E n P mem₀) {T : ℕ} {r : Option �
   exact ⟨z₂, (e₁.seq e₂).mono (by omega), by rw [m₂, m₁], F₂, (r₂ _ (by decide)).trans l₁,
     trivial, fun i hi => by rw [r₂ i (by revert i; decide), k₁ i hi]⟩
 
+/-- A stage whose hit branch writes a single-argument `StepChoice` via `hitCode tag`. -/
+private theorem exec_hitStage (hV : Env w b N E n P mem₀) {B Ts T T' : ℕ} (r : Option ℕ)
+    (hrB : ∀ j, r = some j → j < B) (s next : Code .standard 32) (tag : ℕ) (htag : tag ≤ 11)
+    (o : Option StepChoice) (ctor : ℕ → StepChoice)
+    (hctor : ∀ j (regs : Fin 32 → ℕ), regs Reg.argA = tag → regs Reg.passVar = j →
+      StepRegs regs (ctor j))
+    (z : Data 32) (hC : Ctx b N E n P mem₀ z)
+    (hscan : ∃ z', ExecWithin w s z z' Ts ∧ z'.mem = z.mem ∧
+      z'.regs Reg.wT = r.getD B ∧ z'.regs Reg.passLen = B ∧ True ∧
+      ∀ i ∈ kept, z'.regs i = z.regs i)
+    (hnext : ∀ z', Ctx b N E n P mem₀ z' →
+      ∃ y, ExecWithin w next z' y T ∧ Post b N E n mem₀ o y)
+    (hT : Ts + T + 4 ≤ T') :
+    ∃ y, ExecWithin w (stage s (hitCode tag) next) z y T' ∧
+      Post b N E n mem₀
+        (match (generalizing := false) r with | some j => some (ctor j) | none => o) y := by
+  obtain ⟨y, ey, hy⟩ := exec_stage (w := w) (B := B) r hrB (fun _ => True) s (hitCode tag) next
+    o (fun j => some (ctor j)) z hC hscan hnext
+    (fun j _ z' hC' _ hF' => exec_hitCode (ctor j) (hctor j) (hV.fits_tag htag) z' hC' hF')
+  exact ⟨y, ey.mono hT, hy⟩
+
+/-- A `lowBit?` stage with a single-argument `hitCode tag` (`stSys`, `stShare`, `stDeg`, `stD2`). -/
+private theorem exec_lowBitStage (hV : Env w b N E n P mem₀) {Tg T T' W : ℕ}
+    (g next : Code .standard 32) (tag : ℕ) (htag : tag ≤ 11) (o : Option StepChoice)
+    (ctor : ℕ → StepChoice)
+    (hctor : ∀ j (regs : Fin 32 → ℕ), regs Reg.argA = tag → regs Reg.passVar = j →
+      StepRegs regs (ctor j))
+    (z : Data 32) (hC : Ctx b N E n P mem₀ z) (hW : Fits w W)
+    (hg : ∃ z', ExecWithin w g z z' Tg ∧ z'.mem = z.mem ∧ z'.regs Reg.argA = W ∧
+      z'.regs Reg.argD = W ∧ z'.regs Reg.passLen = N ∧ ∀ i ∈ kept, z'.regs i = z.regs i)
+    (hnext : ∀ z', Ctx b N E n P mem₀ z' →
+      ∃ y, ExecWithin w next z' y T ∧ Post b N E n mem₀ o y)
+    (hT : Tg + 13 * N + 6 + T + 4 ≤ T') :
+    ∃ y, ExecWithin w (stage (.seq g bothBitsCode) (hitCode tag) next) z y T' ∧
+      Post b N E n mem₀
+        (match (generalizing := false) lowBit? N W with | some j => some (ctor j) | none => o) y :=
+  exec_hitStage hV (lowBit? N W) (fun _ hj => lowBit?_lt hj) (.seq g bothBitsCode) next tag htag
+    o ctor hctor z hC (scan_lowBit g z hW hV.fits_succ hg) hnext hT
+
 private theorem exec_stMin (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
     ∃ y, ExecWithin w stMin z y (13 * N + 40) ∧
       Post b N E n mem₀ (pChooseMin N P (P.out / 2 - 2)) y := by
   obtain ⟨y, ey, hy⟩ := exec_stage (w := w) (B := N) (lowBit? N P.gates)
-    (fun j hj => lowBit?_lt hj) (fun _ => True) (.seq gMin bothBitsCode) minHit noneCode none
+    (fun _ hj => lowBit?_lt hj) (fun _ => True) (.seq gMin bothBitsCode) minHit noneCode none
     (fun G => if rowAuxIn P (P.gateRows.getD G ⟨0, 0, 0⟩) then some (.swapAuxIn G)
       else if P.out / 2 - 2 = G then none else some (.pairCreation G)) z hC
     (scan_lowBit gMin z hV.maskFits.gates hV.fits_succ (exec_gMin hV z hC))
     (fun z' hC' => exec_noneCode hV.h4 z' hC')
-    (fun j hj z' hC' _ hF' => exec_minHit hV (lowBit?_lt hj) z' hC' hF')
-  have hEq : pChooseMin N P (P.out / 2 - 2) = (lowBit? N P.gates).elim none fun G =>
-      if rowAuxIn P (P.gateRows.getD G ⟨0, 0, 0⟩) then some (.swapAuxIn G)
-      else if P.out / 2 - 2 = G then none else some (.pairCreation G) := by
-    unfold pChooseMin
-    cases lowBit? N P.gates <;> rfl
-  rw [hEq]
+    (fun _ hj z' hC' _ hF' => exec_minHit hV (lowBit?_lt hj) z' hC' hF')
   exact ⟨y, ey.mono (by omega), hy⟩
 
 private theorem exec_stAop (hV : Env w b N E n P mem₀) (z : Data 32)
@@ -1082,7 +1086,7 @@ private theorem exec_stAop (hV : Env w b N E n P mem₀) (z : Data 32)
   obtain ⟨y, ey, hy⟩ := exec_stage (w := w) (B := N)
     ((List.range N).find? fun G => P.gates.testBit G &&
       rowAndOnPair P (pPairMasks N E P).1 (P.gateRows.getD G ⟨0, 0, 0⟩))
-    (fun j hj => List.mem_range.1 (List.mem_of_find?_eq_some hj)) (fun _ => True)
+    (fun _ hj => List.mem_range.1 (List.mem_of_find?_eq_some hj)) (fun _ => True)
     (.seq gGate (scanCode aopTest)) aopHit stMin (pChooseMin N P (P.out / 2 - 2))
     (fun G => if P.out / 2 - 2 = G then none else some (.andOnPair G
       (if (pPairMasks N E P).1.testBit ((P.gateRows.getD G ⟨0, 0, 0⟩).left - 2) then
@@ -1091,17 +1095,17 @@ private theorem exec_stAop (hV : Env w b N E n P mem₀) (z : Data 32)
     (scan_gate hV aopTest z hC fun x hb hp hl hM hm =>
       exec_aopScan x hb hp hl hM hV.maskFits.pair hV.h4 hV.hw
         (hV.haddr.of_le (by omega)) (hm ▸ hV.img) hV.ok)
-    (fun z' hC' => exec_stMin hV z' hC')
-    (fun j hj z' hC' _ hF' =>
+    (exec_stMin hV)
+    (fun _ hj z' hC' _ hF' =>
       exec_aopHit hV (List.mem_range.1 (List.mem_of_find?_eq_some hj)) z' hC' hF')
   have hEq : pChooseAndOnPair N E P (P.out / 2 - 2) =
-      ((List.range N).find? fun G => P.gates.testBit G &&
-        rowAndOnPair P (pPairMasks N E P).1 (P.gateRows.getD G ⟨0, 0, 0⟩)).elim
-        (pChooseMin N P (P.out / 2 - 2)) fun G =>
-          if P.out / 2 - 2 = G then none else some (.andOnPair G
-            (if (pPairMasks N E P).1.testBit ((P.gateRows.getD G ⟨0, 0, 0⟩).left - 2) then
-              (P.gateRows.getD G ⟨0, 0, 0⟩).left - 2
-            else (P.gateRows.getD G ⟨0, 0, 0⟩).right - 2)) := by
+      match (List.range N).find? fun G => P.gates.testBit G &&
+        rowAndOnPair P (pPairMasks N E P).1 (P.gateRows.getD G ⟨0, 0, 0⟩) with
+      | some G => if P.out / 2 - 2 = G then none else some (.andOnPair G
+          (if (pPairMasks N E P).1.testBit ((P.gateRows.getD G ⟨0, 0, 0⟩).left - 2) then
+            (P.gateRows.getD G ⟨0, 0, 0⟩).left - 2
+          else (P.gateRows.getD G ⟨0, 0, 0⟩).right - 2))
+      | none => pChooseMin N P (P.out / 2 - 2) := by
     unfold pChooseAndOnPair pFindAndOnPair
     cases (List.range N).find? fun G => P.gates.testBit G &&
       rowAndOnPair P (pPairMasks N E P).1 (P.gateRows.getD G ⟨0, 0, 0⟩) <;> rfl
@@ -1111,97 +1115,51 @@ private theorem exec_stAop (hV : Env w b N E n P mem₀) (z : Data 32)
 private theorem exec_stSys (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
     ∃ y, ExecWithin w stSys z y (75 * N + 87) ∧
-      Post b N E n mem₀ (pChooseInSystem N E P (P.out / 2 - 2)) y := by
-  obtain ⟨y, ey, hy⟩ := exec_stage (w := w) (B := N) (lowBit? N (pInSystemMask N E P))
-    (fun j hj => lowBit?_lt hj) (fun _ => True) (.seq gSys bothBitsCode) (hitCode 7) stAop
-    (pChooseAndOnPair N E P (P.out / 2 - 2)) (fun p => some (.pairInSystem p)) z hC
-    (scan_lowBit gSys z (Nat.and_lt_two_pow _ hV.maskFits.eq) hV.fits_succ (exec_gSys hV z hC))
-    (fun z' hC' => exec_stAop hV z' hC')
-    (fun j _ z' hC' _ hF' => exec_hitCode (.pairInSystem j) (fun _ h₁ h₂ => ⟨h₁, h₂⟩)
-      (hV.fits_tag (by decide)) z' hC' hF')
-  have hEq : pChooseInSystem N E P (P.out / 2 - 2) = (lowBit? N (pInSystemMask N E P)).elim
-      (pChooseAndOnPair N E P (P.out / 2 - 2)) fun p => some (.pairInSystem p) := by
-    unfold pChooseInSystem
-    cases lowBit? N (pInSystemMask N E P) <;> rfl
-  rw [hEq]
-  exact ⟨y, ey.mono (by omega), hy⟩
+      Post b N E n mem₀ (pChooseInSystem N E P (P.out / 2 - 2)) y :=
+  exec_lowBitStage hV gSys stAop 7 (by decide) _ .pairInSystem (fun _ _ h₁ h₂ => ⟨h₁, h₂⟩) z hC
+    (Nat.and_lt_two_pow _ hV.maskFits.eq) (exec_gSys hV z hC) (exec_stAop hV) (by omega)
 
 private theorem exec_stShare (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
     ∃ y, ExecWithin w stShare z y (88 * N + 101) ∧
-      Post b N E n mem₀ (pChooseShare N E P (P.out / 2 - 2)) y := by
-  obtain ⟨y, ey, hy⟩ := exec_stage (w := w) (B := N) (lowBit? N (pShareMask N E P))
-    (fun j hj => lowBit?_lt hj) (fun _ => True) (.seq gShare bothBitsCode) (hitCode 6) stSys
-    (pChooseInSystem N E P (P.out / 2 - 2)) (fun p => some (.partnersShareChild p)) z hC
-    (scan_lowBit gShare z (Nat.and_lt_two_pow _ hV.maskFits.share) hV.fits_succ
-      (exec_gShare hV z hC))
-    (fun z' hC' => exec_stSys hV z' hC')
-    (fun j _ z' hC' _ hF' => exec_hitCode (.partnersShareChild j) (fun _ h₁ h₂ => ⟨h₁, h₂⟩)
-      (hV.fits_tag (by decide)) z' hC' hF')
-  have hEq : pChooseShare N E P (P.out / 2 - 2) = (lowBit? N (pShareMask N E P)).elim
-      (pChooseInSystem N E P (P.out / 2 - 2)) fun p => some (.partnersShareChild p) := by
-    unfold pChooseShare
-    cases lowBit? N (pShareMask N E P) <;> rfl
-  rw [hEq]
-  exact ⟨y, ey.mono (by omega), hy⟩
+      Post b N E n mem₀ (pChooseShare N E P (P.out / 2 - 2)) y :=
+  exec_lowBitStage hV gShare stSys 6 (by decide) _ .partnersShareChild
+    (fun _ _ h₁ h₂ => ⟨h₁, h₂⟩) z hC (Nat.and_lt_two_pow _ hV.maskFits.share)
+    (exec_gShare hV z hC) (exec_stSys hV) (by omega)
 
 private theorem exec_stDeg (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
     ∃ y, ExecWithin w stDeg z y (101 * N + 117) ∧
-      Post b N E n mem₀ (pChooseDegPair N E P (P.out / 2 - 2)) y := by
-  obtain ⟨y, ey, hy⟩ := exec_stage (w := w) (B := N) (lowBit? N (pDegPairMask N E P))
-    (fun j hj => lowBit?_lt hj) (fun _ => True) (.seq gDeg bothBitsCode) (hitCode 5) stShare
-    (pChooseShare N E P (P.out / 2 - 2)) (fun p => some (.degeneratePair p)) z hC
-    (scan_lowBit gDeg z (andNot_lt _ (Nat.and_lt_two_pow _ hV.maskFits.pair)) hV.fits_succ
-      (exec_gDeg hV z hC))
-    (fun z' hC' => exec_stShare hV z' hC')
-    (fun j _ z' hC' _ hF' => exec_hitCode (.degeneratePair j) (fun _ h₁ h₂ => ⟨h₁, h₂⟩)
-      (hV.fits_tag (by decide)) z' hC' hF')
-  have hEq : pChooseDegPair N E P (P.out / 2 - 2) = (lowBit? N (pDegPairMask N E P)).elim
-      (pChooseShare N E P (P.out / 2 - 2)) fun p => some (.degeneratePair p) := by
-    unfold pChooseDegPair
-    cases lowBit? N (pDegPairMask N E P) <;> rfl
-  rw [hEq]
-  exact ⟨y, ey.mono (by omega), hy⟩
+      Post b N E n mem₀ (pChooseDegPair N E P (P.out / 2 - 2)) y :=
+  exec_lowBitStage hV gDeg stShare 5 (by decide) _ .degeneratePair
+    (fun _ _ h₁ h₂ => ⟨h₁, h₂⟩) z hC (andNot_lt _ (Nat.and_lt_two_pow _ hV.maskFits.pair))
+    (exec_gDeg hV z hC) (exec_stShare hV) (by omega)
 
 private theorem exec_stMov (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
     ∃ y, ExecWithin w stMov z y (141 * N + 130) ∧
-      Post b N E n mem₀ (pChooseMovable N E P (P.out / 2 - 2)) y := by
-  obtain ⟨y, ey, hy⟩ := exec_stage (w := w) (B := N) (pFindMovable N P)
-    (fun j hj => List.mem_range.1 (List.mem_of_find?_eq_some hj)) (fun _ => True)
-    (.seq gGate (scanCode movTest)) (hitCode 4) stDeg (pChooseDegPair N E P (P.out / 2 - 2))
-    (fun J => some (.moveAffine J)) z hC
-    (scan_gate hV movTest z hC fun x hb hp hl _ hm =>
-      exec_movScan x hb hp hl hV.h4 hV.hw (hV.haddr.of_le (by omega))
-        (hm ▸ hV.img) hV.ok)
-    (fun z' hC' => exec_stDeg hV z' hC')
-    (fun j _ z' hC' _ hF' => exec_hitCode (.moveAffine j) (fun _ h₁ h₂ => ⟨h₁, h₂⟩)
-      (hV.fits_tag (by decide)) z' hC' hF')
-  have hEq : pChooseMovable N E P (P.out / 2 - 2) = (pFindMovable N P).elim
-      (pChooseDegPair N E P (P.out / 2 - 2)) fun J => some (.moveAffine J) := by
-    unfold pChooseMovable
-    cases pFindMovable N P <;> rfl
-  rw [hEq]
-  exact ⟨y, ey.mono (by omega), hy⟩
+      Post b N E n mem₀ (pChooseMovable N E P (P.out / 2 - 2)) y :=
+  exec_hitStage hV (pFindMovable N P) (fun _ hj => List.mem_range.1 (List.mem_of_find?_eq_some hj))
+    (.seq gGate (scanCode movTest)) stDeg 4 (by decide) _ .moveAffine (fun _ _ h₁ h₂ => ⟨h₁, h₂⟩)
+    z hC (scan_gate hV movTest z hC fun x hb hp hl _ hm =>
+      exec_movScan x hb hp hl hV.h4 hV.hw (hV.haddr.of_le (by omega)) (hm ▸ hV.img) hV.ok)
+    (exec_stDeg hV) (by omega)
 
 private theorem exec_stD4 (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
     ∃ y, ExecWithin w stD4 z y (154 * N + 16 * E + 171) ∧
       Post b N E n mem₀ (pChooseD4 N E P (P.out / 2 - 2)) y := by
   obtain ⟨y, ey, hy⟩ := exec_stage (w := w) (B := E) (d4Eqn N E P)
-    (fun j hj => by
-      obtain ⟨x, -, hx⟩ := Option.bind_eq_some_iff.1 hj
+    (fun _ hj => by
+      obtain ⟨_, -, hx⟩ := Option.bind_eq_some_iff.1 hj
       exact List.mem_range.1 (List.mem_of_find?_eq_some hx))
     (fun z' => z'.regs Reg.passVar = (lowBit? N (pUnitMask N E P)).getD N) sD4 d4Hit stMov
     (pChooseMovable N E P (P.out / 2 - 2))
     (fun e => some (.deleteUnitParam ((lowBit? N (pUnitMask N E P)).getD N) e)) z hC
-    (exec_sD4 hV z hC)
-    (fun z' hC' => exec_stMov hV z' hC')
-    (fun j _ z' hC' hx hF' => exec_d4Hit hV z' hC' hx hF')
-  have hEq : pChooseD4 N E P (P.out / 2 - 2) = (d4Eqn N E P).elim
-      (pChooseMovable N E P (P.out / 2 - 2))
-      fun e => some (.deleteUnitParam ((lowBit? N (pUnitMask N E P)).getD N) e) := by
+    (exec_sD4 hV z hC) (exec_stMov hV) (fun _ _ z' hC' hx hF' => exec_d4Hit hV z' hC' hx hF')
+  have hEq : pChooseD4 N E P (P.out / 2 - 2) = match d4Eqn N E P with
+      | some e => some (.deleteUnitParam ((lowBit? N (pUnitMask N E P)).getD N) e)
+      | none => pChooseMovable N E P (P.out / 2 - 2) := by
     unfold pChooseD4 pFindD4 d4Eqn
     cases lowBit? N (pUnitMask N E P) with
     | none => rfl
@@ -1224,60 +1182,29 @@ private theorem exec_stD3 (hV : Env w b N E n P mem₀) (z : Data 32)
       (hV.haddr.of_le (by omega)) (hC₁.mem ▸ hV.img) hV.ok
     exact ⟨z₂, (e₁.seq e₂).mono (by omega), by rw [m₂, m₁], F₂, (r₂ _ (by decide)).trans l₁,
       trivial, fun i hi => by rw [r₂ i (by revert i; decide), k₁ i hi]⟩
-  obtain ⟨y, ey, hy⟩ := exec_stage (w := w) (B := E) (pFindD3 N E P)
-    (fun j hj => List.mem_range.1 (List.mem_of_find?_eq_some hj)) (fun _ => True)
-    (.seq gEqn (scanCode d3Test)) (hitCode 2) stD4 (pChooseD4 N E P (P.out / 2 - 2))
-    (fun e => some (.deleteShortEqn e)) z hC hscan
-    (fun z' hC' => exec_stD4 hV z' hC')
-    (fun j _ z' hC' _ hF' => exec_hitCode (.deleteShortEqn j) (fun _ h₁ h₂ => ⟨h₁, h₂⟩)
-      (hV.fits_tag (by decide)) z' hC' hF')
-  have hEq : pChooseD3 N E P (P.out / 2 - 2) = (pFindD3 N E P).elim
-      (pChooseD4 N E P (P.out / 2 - 2)) fun e => some (.deleteShortEqn e) := by
-    unfold pChooseD3
-    cases pFindD3 N E P <;> rfl
-  rw [hEq]
-  exact ⟨y, ey.mono (by omega), hy⟩
+  exact exec_hitStage hV (pFindD3 N E P)
+    (fun _ hj => List.mem_range.1 (List.mem_of_find?_eq_some hj))
+    (.seq gEqn (scanCode d3Test)) stD4 2 (by decide) _ .deleteShortEqn
+    (fun _ _ h₁ h₂ => ⟨h₁, h₂⟩) z hC hscan (exec_stD4 hV) (by omega)
 
 private theorem exec_stD2 (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
     ∃ y, ExecWithin w stD2 z y (167 * N + 39 * E + 205) ∧
-      Post b N E n mem₀ (pChooseD2 N E P (P.out / 2 - 2)) y := by
-  obtain ⟨y, ey, hy⟩ := exec_stage (w := w) (B := N) (lowBit? N (pDeadMask N P))
-    (fun j hj => lowBit?_lt hj) (fun _ => True) (.seq gD2 bothBitsCode) (hitCode 1) stD3
-    (pChooseD3 N E P (P.out / 2 - 2)) (fun J => some (.deleteDeadGate J)) z hC
-    (scan_lowBit gD2 z (andNot_lt _ hV.maskFits.gates) hV.fits_succ (exec_gD2 hV z hC))
-    (fun z' hC' => exec_stD3 hV z' hC')
-    (fun j _ z' hC' _ hF' => exec_hitCode (.deleteDeadGate j) (fun _ h₁ h₂ => ⟨h₁, h₂⟩)
-      (hV.fits_tag (by decide)) z' hC' hF')
-  have hEq : pChooseD2 N E P (P.out / 2 - 2) = (lowBit? N (pDeadMask N P)).elim
-      (pChooseD3 N E P (P.out / 2 - 2)) fun J => some (.deleteDeadGate J) := by
-    unfold pChooseD2
-    cases lowBit? N (pDeadMask N P) <;> rfl
-  rw [hEq]
-  exact ⟨y, ey.mono (by omega), hy⟩
+      Post b N E n mem₀ (pChooseD2 N E P (P.out / 2 - 2)) y :=
+  exec_lowBitStage hV gD2 stD3 1 (by decide) _ .deleteDeadGate (fun _ _ h₁ h₂ => ⟨h₁, h₂⟩) z hC
+    (andNot_lt _ hV.maskFits.gates) (exec_gD2 hV z hC) (exec_stD3 hV) (by omega)
 
 private theorem exec_stD1 (hV : Env w b N E n P mem₀) (z : Data 32)
     (hC : Ctx b N E n P mem₀ z) :
     ∃ y, ExecWithin w stD1 z y (196 * N + 39 * E + 218) ∧
-      Post b N E n mem₀ (pChooseD1 N E P (P.out / 2 - 2)) y := by
-  obtain ⟨y, ey, hy⟩ := exec_stage (w := w) (B := N) (pFindD1 P)
-    (fun j hj => by
+      Post b N E n mem₀ (pChooseD1 N E P (P.out / 2 - 2)) y :=
+  exec_hitStage hV (pFindD1 P) (fun _ hj => by
       have := List.mem_range.1 (List.mem_of_find?_eq_some hj)
-      rwa [hV.ok.gateRows_length] at this) (fun _ => True)
-    (.seq gGate (scanCode d1Test)) (hitCode 0) stD2 (pChooseD2 N E P (P.out / 2 - 2))
-    (fun J => some (.deleteConstantGate J)) z hC
-    (scan_gate hV d1Test z hC fun x hb hp hl _ hm =>
-      exec_d1Scan x hb hp hl hV.hw (hV.haddr.of_le (by omega)) (hm ▸ hV.img)
-        hV.ok)
-    (fun z' hC' => exec_stD2 hV z' hC')
-    (fun j _ z' hC' _ hF' => exec_hitCode (.deleteConstantGate j) (fun _ h₁ h₂ => ⟨h₁, h₂⟩)
-      (hV.fits_tag (by decide)) z' hC' hF')
-  have hEq : pChooseD1 N E P (P.out / 2 - 2) = (pFindD1 P).elim
-      (pChooseD2 N E P (P.out / 2 - 2)) fun J => some (.deleteConstantGate J) := by
-    unfold pChooseD1
-    cases pFindD1 P <;> rfl
-  rw [hEq]
-  exact ⟨y, ey.mono (by omega), hy⟩
+      rwa [hV.ok.gateRows_length] at this)
+    (.seq gGate (scanCode d1Test)) stD2 0 (by decide) _ .deleteConstantGate
+    (fun _ _ h₁ h₂ => ⟨h₁, h₂⟩) z hC (scan_gate hV d1Test z hC fun x hb hp hl _ hm =>
+      exec_d1Scan x hb hp hl hV.hw (hV.haddr.of_le (by omega)) (hm ▸ hV.img) hV.ok)
+    (exec_stD2 hV) (by omega)
 
 end Stages
 

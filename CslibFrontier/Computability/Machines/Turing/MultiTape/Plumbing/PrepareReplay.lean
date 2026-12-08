@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PreparePair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputFromTape
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork.ExtendTapes
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Foundations.Data.Fin.Tuple
 import Mathlib.Data.Fin.Tuple.Embedding
@@ -71,19 +72,9 @@ theorem runFrom_mark (coins input outer : List Bool) :
     (markFlag (k + r + 1) (some true)).runFrom
         (wordsCfg outer (some (markWork Bool (some true)).q₀) (words k r coins input) []) 2 =
       inCfg true (initial k r coins input (Q := MarkWorkState) none) outer := by
-  rw [words_eq, markFlag, runFrom_tapeEmb]
-  have hv : oneTapeCfg (Fin.natAdd (k + r + 1) 1)
-      (wordsCfg outer (some (markWork Bool (some true)).q₀)
-        (Fin.append (Fin.snoc (fun _ : Fin (k + r) => []) coins) ![input, []]) []) =
-      ⟨some (markWork Bool (some true)).q₀, 1, fun _ => (fun _ => none), fun _ => 0, []⟩ := by
-    simp [oneTapeCfg, wordsCfg]
-  rw [hv, runFrom_markWork, embed_tapeEmb]
-  refine Cfg.ext rfl rfl ?_ ?_ rfl <;> funext i <;>
-    cases i using Fin.addCases with
-    | left j => simp [initial, wordsCfg,
-        Fin.castAdd_ne_natAdd]
-    | right j => match j with
-      | 0 | 1 => simp [initial, wordsCfg]
+  rw [words_eq, markFlag, wordsCfg_append_words, runFrom_markWork_tapeEmb _ _ _ rfl,
+    initial, inCfg_wordsCfg]
+  simp [update_append_flag]
 
 /-- Pair preparation reaches its exact output words on the reserved tapes. -/
 theorem runFrom_prepare (prepare : MultiTapeTM (r + 2) Bool PrepareState)

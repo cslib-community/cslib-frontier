@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Space.Closure
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
-# Polynomially balanced images of PSPACE languages
+# Images of PSPACE languages
 
 A bounded search for a source word transfers polynomial space along a polynomial-time function.
 The function need not be injective and no efficient inverse is assumed. The source-length bound
@@ -22,6 +23,8 @@ is required only on accepted source words. This generalizes the application-spec
 
 * `Cslib.Complexity.bounded_image_mem_PSPACE`: polynomially balanced images preserve PSPACE,
   without injectivity or an efficient inverse.
+* `Cslib.Complexity.mem_PSPACE_image`: the encodings of the members of a problem in PSPACE form a
+  language in PSPACE, when the encoding has a decoder.
 
 -/
 
@@ -56,5 +59,23 @@ theorem bounded_image_mem_PSPACE {L : Set (List Bool)} {f : List Bool → List B
   have := hbalance w hw
   simp only [List.length_append, length_delimit, List.length_replicate]
   omega
+
+/-- **Images of problems in `PSPACE`.** The encodings of the members of a problem in `PSPACE` form
+a problem in `PSPACE` on words, when the encoding has a decoder: a word is checked to be the
+encoding of what it decodes to, and the decoded instance is decided. -/
+theorem mem_PSPACE_image {α : Type} {enc : α ↪ List Bool} (D : Decoder enc) {A : Set α}
+    (hA : A ∈ PSPACE enc) : enc '' A ∈ PSPACE encBits := by
+  have hvalid : {w | enc (D.decode w) = w} ∈ P encBits :=
+    ⟨fun w => decide (enc (D.decode w) = w), D.computableInPolyTime.encoding_comp.decide_eq' .id',
+      by simp⟩
+  have hpre : {w | D.decode w ∈ A} ∈ PSPACE encBits :=
+    PolyTimeReducible.mem_PSPACE ⟨D.decode, D.computableInPolyTime, fun _ => Iff.rfl⟩ hA
+  convert inter_mem_PSPACE (P_subset_PSPACE hvalid) hpre using 1
+  ext w
+  constructor
+  · rintro ⟨a, ha, rfl⟩
+    simp [D.decode_enc, ha]
+  · rintro ⟨hw, ha⟩
+    exact ⟨D.decode w, ha, hw⟩
 
 end Cslib.Complexity

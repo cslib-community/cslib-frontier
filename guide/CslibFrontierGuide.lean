@@ -8,6 +8,7 @@ import CslibFrontierGuide.FirstSteps
 import CslibFrontierGuide.NPCompleteness
 import CslibFrontierGuide.ComplexityClasses
 import CslibFrontierGuide.Cryptography
+import CslibFrontierGuide.UniversalComposability
 import CslibFrontierGuide.Algorithms
 import CslibFrontierGuide.Matching
 import CslibFrontierGuide.Streaming
@@ -38,8 +39,10 @@ After *First Steps*, the chapters follow four threads:
 * *Computational complexity and cryptography:* *NP-Completeness* (encodings, polynomial time,
   Cook–Levin, reductions, Schaefer's dichotomy and a full `Clique` proof), *Complexity Beyond NP*
   (space classes, Savitch, Immerman–Szelepcsényi, Reingold, randomized classes, Shamir's
-  `IP = PSPACE` and Dinur's PCP theorem), and *Probabilistic Programs and Cryptography*
-  (`ProbComp`, `ppt`, security games, explicit reductions and the assumptions inventory).
+  `IP = PSPACE` and Dinur's PCP theorem), *Probabilistic Programs and Cryptography*
+  (`ProbComp`, `ppt`, security games, explicit reductions and the assumptions inventory), and
+  *Universal Composability* (interactive machines, ideal functionalities, dummy adversary and
+  composition, strict-PPT emulation, global setup and auditing UC theorems).
 * *Algorithms and data structures:* *Verified Algorithms* (pure executable algorithms, exact `FreeM`
   query/comparison bounds and machine-certified Word-RAM specifications), *Unweighted Graph
   Matching*, and *Streaming and Sketching* (the Count-Min sketch).
@@ -75,6 +78,8 @@ type, docstring and source. Other entry points:
 {include 1 CslibFrontierGuide.ComplexityClasses}
 
 {include 1 CslibFrontierGuide.Cryptography}
+
+{include 1 CslibFrontierGuide.UniversalComposability}
 
 {include 1 CslibFrontierGuide.Algorithms}
 

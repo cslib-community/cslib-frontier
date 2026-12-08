@@ -109,6 +109,24 @@ theorem mutualInfo_eq_zero_iff [Finite α] [Finite β] (joint : PMF (α × β)) 
       joint = (joint.map Prod.fst).bind fun a => (joint.map Prod.snd).map (a, ·) := by
   rw [← entropy_eq_entropy_map_fst_add_entropy_map_snd_iff, mutualInfo, sub_eq_zero, eq_comm]
 
+/-- Pointwise product factorization for a pair with zero mutual information. -/
+theorem mutualInfo_eq_zero_apply_eq_mul [Finite α] [Finite β]
+    (joint : PMF (α × β)) (h0 : mutualInfo joint = 0) (a : α) (b : β) :
+    joint (a, b) = (joint.map Prod.fst) a * (joint.map Prod.snd) b := by
+  have hind := (mutualInfo_eq_zero_iff joint).mp h0
+  conv_lhs => rw [hind]
+  rw [PMF.bind_apply, tsum_eq_single a]
+  · congr 1
+    rw [PMF.map_apply, tsum_eq_single b]
+    · simp
+    · intro b' hb'
+      simp [hb'.symm]
+  · intro a' ha'
+    have hzero : ((joint.map Prod.snd).map (a', ·)) (a, b) = 0 := by
+      rw [PMF.map_apply]
+      simp [ha'.symm]
+    rw [hzero, mul_zero]
+
 /-- Entropy does not see an injective re-encoding `G = e ∘ F` that holds on the support. -/
 theorem entropy_map_eq_of_comp [Finite α] [Finite β] (ν : PMF Ω) {F : Ω → α} {G : Ω → β}
     {e : α → β} (he : Function.Injective e) (h : ∀ ω ∈ ν.support, G ω = e (F ω)) :

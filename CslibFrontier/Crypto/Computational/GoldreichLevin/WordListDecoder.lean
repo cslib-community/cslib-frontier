@@ -19,7 +19,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -525,6 +524,7 @@ theorem wordListDecodePruned_simultaneous_success_ge_half (predictor : List Bool
             List.ofFn x ∈ L →
               1 / 2 + 1 / (2 * (precision : ℝ)) ≤
                 agreement (fun query => predictor (List.ofFn query)) x) ∧
+          (∀ w ∈ L, w.length = n) ∧
           L.Nodup ∧
           L.length ≤ precision ^ 2} := by
   let pred : BitString n → Bool := fun query => predictor (List.ofFn query)
@@ -548,6 +548,10 @@ theorem wordListDecodePruned_simultaneous_success_ge_half (predictor : List Bool
   refine hbase.trans (joint.toOuterMeasure.mono fun ⟨masks, samples⟩ ⟨h1, h2, h3⟩ => ?_)
   exact ⟨fun x hx => (mem_wordListDecodePruned_ofFn_iff predictor masks samples x).mpr (h1 x hx),
     fun x hx => h2 x ((mem_wordListDecodePruned_ofFn_iff predictor masks samples x).mp hx),
+    fun w hw => by
+      rw [← List.mem_toFinset, toFinset_wordListDecodePruned, Finset.mem_image] at hw
+      obtain ⟨_, _, rfl⟩ := hw
+      exact List.length_ofFn,
     nodup_wordListDecodePruned predictor n precision masks samples,
     (length_wordListDecodePruned_eq_card predictor n precision masks samples).trans_le h3⟩
 
@@ -955,6 +959,7 @@ theorem oracleListDecodePruned_bitStringOracle_simultaneous_success_ge_half
           (∀ x : BitString p.dimension,
             List.ofFn x ∈ L →
               1 / 2 + 1 / (2 * (p.precision : ℝ)) ≤ agreement B x) ∧
+          (∀ w ∈ L, w.length = p.dimension) ∧
           L.Nodup ∧
           L.length ≤ p.precision ^ 2} := by
   rw [bitStringOracle, runWith_oracleListDecodePruned_predictorOracle, PMF.map_comp]
@@ -975,6 +980,7 @@ theorem oracleListDecodePruned_bitStringOracle_simultaneous_success_toReal_ge_ha
           (∀ x : BitString p.dimension,
             List.ofFn x ∈ L →
               1 / 2 + 1 / (2 * (p.precision : ℝ)) ≤ agreement B x) ∧
+          (∀ w ∈ L, w.length = p.dimension) ∧
           L.Nodup ∧
           L.length ≤ p.precision ^ 2}).toReal := by
   simpa [one_div] using ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
