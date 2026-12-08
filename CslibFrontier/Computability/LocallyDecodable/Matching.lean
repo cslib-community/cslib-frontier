@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product
 import Mathlib.Tactic.Linarith
 
@@ -172,9 +173,7 @@ theorem exists_decodingMatching_of_nonadaptivePlan [Fintype ι] [DecidableEq ι]
     have hpt (plan : NonadaptivePlan P Γ q) :
         acc plan ≤ (1 / 2 + η) + (1 / 2) * (if plan ∈ good then (1 : ℝ) else 0) := by
       by_cases h : plan ∈ good
-      · have hle : acc plan ≤ 1 := by
-          simpa only [ENNReal.toReal_one] using ENNReal.toReal_mono ENNReal.one_ne_top
-            (Probability.PMF.toOuterMeasure_le_one _ {x | plan.eval (C x) = x i})
+      · have hle : acc plan ≤ 1 := Probability.PMF.toOuterMeasure_toReal_le_one _ _
         rw [ite_eq_left h]
         linarith
       · rw [ite_eq_right h, mul_zero, add_zero]

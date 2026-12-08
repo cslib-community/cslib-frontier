@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.Primrec
 import CslibFrontier.Probability.BitString.CoinFlips
 import CslibFrontier.Probability.BitString.Rademacher
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Computability.Primrec.List
 
@@ -196,8 +197,7 @@ union `⋃ w ∈ L, prefixCylinderList w`. -/
 theorem toReal_coinFlips_biUnion_list (L : List (List Bool)) :
     (Cslib.BitString.coinFlips (⋃ w ∈ L, prefixCylinderList w)).toReal =
       (finitePrefixMass L : ℝ) := by
-  rw [coinFlips_biUnion_list, ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_pow]
-  simp [finitePrefixMass]
+  simp [coinFlips_biUnion_list, finitePrefixMass, ENNReal.toReal_mul]
 
 /-- Every finite cylinder union mass `finitePrefixMass L` is nonnegative. -/
 theorem finitePrefixMass_nonneg (L : List (List Bool)) : 0 ≤ finitePrefixMass L := by
@@ -206,10 +206,9 @@ theorem finitePrefixMass_nonneg (L : List (List Bool)) : 0 ≤ finitePrefixMass 
 
 /-- Every finite cylinder union mass `finitePrefixMass L` is at most `1`. -/
 theorem finitePrefixMass_le_one (L : List (List Bool)) : finitePrefixMass L ≤ 1 := by
-  have hm := ENNReal.toReal_mono (measure_ne_top Cslib.BitString.coinFlips _)
-    (measure_mono (Set.subset_univ (⋃ w ∈ L, prefixCylinderList w)))
-  rw [toReal_coinFlips_biUnion_list, measure_univ, ENNReal.toReal_one] at hm
-  exact_mod_cast hm
+  rw [← Rat.cast_le (K := ℝ), Rat.cast_one, ← toReal_coinFlips_biUnion_list]
+  have h : Cslib.BitString.coinFlips (⋃ w ∈ L, prefixCylinderList w) ≤ 1 := prob_le_one
+  ennreal_to_real using h
 
 private def reCand (e : Code) (j : ℕ) : Option (List Bool) :=
   (decode (α := List Bool × ℕ) j).bind fun wf =>
@@ -275,10 +274,9 @@ private theorem monotone_biUnion_reWords (e : Code) :
     ⟨w, (Nat.distinctValues_prefix (reCand e) hmn).subset hw, Set.Subset.rfl⟩
 
 theorem monotone_reCoverMass (e : Code) : Monotone (reCoverMass e) := fun _ _ hmn => by
-  have hm := ENNReal.toReal_mono (measure_ne_top Cslib.BitString.coinFlips _)
-    (measure_mono (monotone_biUnion_reWords e hmn))
-  rw [toReal_coinFlips_biUnion_list, toReal_coinFlips_biUnion_list] at hm
-  exact_mod_cast hm
+  have hm := measure_mono (μ := Cslib.BitString.coinFlips) (monotone_biUnion_reWords e hmn)
+  ennreal_to_real at hm
+  exact_mod_cast (toReal_coinFlips_biUnion_list _ ▸ toReal_coinFlips_biUnion_list _ ▸ hm)
 
 theorem reCoverMass_le_one (e : Code) (t : ℕ) : reCoverMass e t ≤ 1 :=
   finitePrefixMass_le_one (reWords e t)

@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskSeedGame
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.DensityBounds
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.UniformEmbedding
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -274,9 +274,9 @@ private theorem fixedQueryGame_le (C : QuantumSigningForger) (s : Level) (base :
   let R := ENNReal.ofReal ((n : ℝ) / 2 ^ 256)
   have single (v : FixedBytes 32) :
       (tapes.map (fun t : Fin n ↪ FixedBytes 32 => decide (v ∈ Set.range t))) true ≤ R := by
-    change (tapes.bind (fun t => PMF.pure (decide (v ∈ Set.range t)))) true ≤ _
-    rw [PMF.bind_pure_decide_apply_true, ENNReal.le_ofReal_iff_toReal_le
-      (PMF.toOuterMeasure_ne_top _ _) (by positivity), prob_uniformOfFintype_embedding_mem_range]
+    rw [PMF.map, Function.comp_def, PMF.bind_pure_decide_apply_true,
+      ENNReal.le_ofReal_iff_toReal_le (by finiteness) (by positivity),
+      prob_uniformOfFintype_embedding_mem_range]
     simp only [Fintype.card_fin, FixedBytes.card, Nat.cast_pow, Nat.cast_ofNat, le_refl]
   simp only [Function.comp_apply]
   by_cases guess : (signingSeedCandidates (C := C) (hash H) addr).contains
@@ -329,9 +329,8 @@ theorem maskSeedQueryHit_le_signingSeedPrediction (C : QuantumSigningForger) (s 
     exact PMF.bind_apply_le_mul_bind_apply _ fun seed =>
       PMF.bind_apply_le_mul_bind_apply _ fun rows =>
         fixedQueryGame_le C s base seed ha hb hn rows j
-  simpa only [Game.coe_succProbability, ENNReal.toReal_mul,
-    ENNReal.toReal_ofReal (by positivity : (0 : ℝ) ≤ 2 * n / 2 ^ 256)] using
-    ENNReal.toReal_mono (ENNReal.mul_ne_top ENNReal.ofReal_ne_top (PMF.apply_ne_top _ _)) h
+  rw [Game.coe_succProbability]
+  ennreal_to_real using h
 
 /-- For every adaptive forger and every fixed coherent query index, the probability of
 measuring an address at which the two actual XOR tables differ is at most twice the signing
