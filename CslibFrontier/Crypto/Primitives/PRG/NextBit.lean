@@ -13,6 +13,7 @@ public import Mathlib.Data.Fin.Tuple.Take
 public import CslibFrontier.Crypto.Game.Inversion
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint

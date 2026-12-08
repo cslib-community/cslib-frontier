@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Primitives.PRG.LinearCongruential
+public import CslibFrontier.Probability.Distributional.Search
 import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
@@ -18,16 +19,13 @@ This module packages the three-output exhaustive seed-recovery problem of
 `CslibFrontier.Crypto.Primitives.PRG.LinearCongruential` ([BonehShoup2023], Section 3.7.1, p. 71)
 as a Boolean `Game` (`seedRecoveryGame`, guarded by `[NeZero P.q]` and `0 < P.w`):
 
-* `Cslib.Crypto.PRG.LinearCongruential.seedRecoveryGame`: when `0 < P.w`, draws a uniform seed
-  `s < P.q`, reveals `(s / P.w, next s / P.w, next (next s) / P.w)`, and outputs `true` iff `A`
-  returns `s`; when `P.w = 0`, outputs `PMF.pure false` so division by zero never gives a spurious
-  win.
+* `Cslib.Crypto.PRG.LinearCongruential.seedRecoveryGame`: when `0 < P.w`, runs
+  `Cslib.Probability.DistributionalSearchProblem.experiment` on a uniform seed `s < P.q` with
+  observation `(s / P.w, next s / P.w, next (next s) / P.w)` and exact-seed acceptance; when
+  `P.w = 0`, outputs `PMF.pure false` so division by zero never gives a spurious win.
 * `Cslib.Crypto.PRG.LinearCongruential.succProbability_seedRecoveryGame_of_forall`: when `0 < P.w`,
   any adversary recovering every `s < P.q` wins `seedRecoveryGame P A` with probability `1`
-  (covering both general `seedSearch_eq` parameters and special cases such as
-  `java8.seedSearch_java8`).
-* `Cslib.Crypto.PRG.LinearCongruential.succProbability_seedRecoveryGame_seedSearch`: `P.seedSearch`
-  recovers every seed with probability `1` under `0 < P.w` and `hshort`.
+  (covering both general `seedSearch_eq` parameters and `seedSearch_java8`).
 * `Cslib.Crypto.PRG.LinearCongruential.succProbability_seedRecoveryGame_le_inv_of_le`: when
   `P.q ≤ P.w`, every seed gives `(0, 0, 0)` and every deterministic adversary succeeds with
   probability at most `P.q⁻¹`.
@@ -52,8 +50,12 @@ output `PMF.pure false`. -/
 @[expose] noncomputable def seedRecoveryGame (P : LinearCongruential) [NeZero P.q]
     (A : ℕ × ℕ × ℕ → ℕ) : Game :=
   if 0 < P.w then
-    (uniformOfFintype (Fin P.q)).map fun s : Fin P.q =>
-      decide (A (s.val / P.w, P.next s.val / P.w, P.next (P.next s.val) / P.w) = s.val)
+    Cslib.Probability.DistributionalSearchProblem.experiment
+      { distribution := uniformOfFintype (Fin P.q)
+        observe := fun s : Fin P.q =>
+          (s.val / P.w, P.next s.val / P.w, P.next (P.next s.val) / P.w)
+        accepts := fun s answer => answer = s.val }
+      (fun input => PMF.pure (A input))
   else
     PMF.pure false
 
@@ -64,24 +66,13 @@ theorem succProbability_seedRecoveryGame_of_forall (P : LinearCongruential) [NeZ
     (hrec : ∀ {s : ℕ}, s < P.q →
       A (s / P.w, P.next s / P.w, P.next (P.next s) / P.w) = s) :
     Game.succProbability (seedRecoveryGame P A) = 1 := by
-  have hconst :
-      (fun s : Fin P.q =>
-          decide (A (s.val / P.w, P.next s.val / P.w, P.next (P.next s.val) / P.w) = s.val)) =
-        Function.const _ true := by
-    funext s
-    simp only [Function.const_apply, decide_eq_true_eq]
-    exact hrec s.isLt
-  simp only [seedRecoveryGame, hw, ↓reduceIte, hconst, PMF.map_const]
-  simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
-
-/-- Under `0 < P.w` and `hshort`, `P.seedSearch` recovers every uniform seed `s < P.q` with
-probability `1`. -/
-theorem succProbability_seedRecoveryGame_seedSearch (P : LinearCongruential) [NeZero P.q]
-    (hw : 0 < P.w)
-    (hshort : ∀ d d' : ℤ, |d| < P.w → |d'| < P.w → (P.q : ℤ) ∣ P.a * d - d' → d = 0) :
-    Game.succProbability
-      (seedRecoveryGame P fun (r₁, r₂, r₃) => P.seedSearch r₁ r₂ r₃) = 1 :=
-  succProbability_seedRecoveryGame_of_forall P hw fun hs => P.seedSearch_eq hw hshort hs
+  have hgame : seedRecoveryGame P A = PMF.pure true := by
+    simp only [seedRecoveryGame, hw, ↓reduceIte,
+      Cslib.Probability.DistributionalSearchProblem.experiment_pure]
+    exact (congrArg (PMF.map · (uniformOfFintype (Fin P.q)))
+      (funext fun s => @decide_eq_true _ (Classical.propDecidable _) (hrec s.isLt))).trans
+      (PMF.map_const _ _)
+  simp [hgame, Game.succProbability]
 
 /-- Degenerate `P.q ≤ P.w` boundary: every state below `P.q` outputs `0`, so every deterministic
 adversary sees only `(0, 0, 0)` and recovers the uniform seed with probability at most
@@ -98,7 +89,8 @@ theorem succProbability_seedRecoveryGame_le_inv_of_le (P : LinearCongruential) [
       Nat.div_eq_of_lt ((hnext _).trans_le hle),
       Nat.div_eq_of_lt ((hnext _).trans_le hle)]
   have hleSum : (seedRecoveryGame P A) true ≤ (P.q : ENNReal)⁻¹ := by
-    simp only [seedRecoveryGame, hw, ↓reduceIte, hzero]
+    simp only [seedRecoveryGame, hw, ↓reduceIte,
+      Cslib.Probability.DistributionalSearchProblem.experiment_pure, hzero]
     rw [← PMF.bind_pure_comp]
     exact (uniformOfFintype_bind_pure_apply_true_le fun s₁ hs₁ s₂ hs₂ =>
       Fin.ext (by simp_all)).trans_eq (by simp)
