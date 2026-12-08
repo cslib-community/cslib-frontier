@@ -1,0 +1,180 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner, Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Languages.Probabilistic.Expect
+public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Probability.PMF.SupportTsum
+
+/-!
+# Real expectation on closed probabilistic programs
+
+Finite branching ensures finite support even for programs with infinite output types.
+Signed scores therefore admit linear expectation, the tower law and factorization on
+independent coordinates without summability hypotheses on the score.
+-/
+
+public section
+
+namespace Cslib.ProbComp
+open scoped ENNReal BigOperators
+
+/-- The outputs of a closed computation admit a finite cover. -/
+private theorem exists_support_cover {α : Type} (p : ProbComp α) :
+    ∃ s : Finset α, ∀ a ∈ p.support, a ∈ s := by
+  have h : p.support.Finite := by
+    induction p using OracleComp.induction with
+    | pure a => simp [OracleComp.support]
+    | query_bind k cont ih =>
+      rw [OracleComp.support, OracleComp.supportWith_freeMBind, OracleComp.supportWith_query]
+      simpa only [Set.biUnion_univ] using Set.finite_iUnion ih
+  obtain ⟨s, hs⟩ := h.exists_finset
+  exact ⟨s, fun a => (hs a).mpr⟩
+
+private theorem eval_eq_zero_off_cover {α : Type} (p : ProbComp α) {s : Finset α}
+    (hs : ∀ a ∈ p.support, a ∈ s) {a : α} (ha : a ∉ s) : p.eval a = 0 :=
+  (PMF.apply_eq_zero_iff _ _).mpr fun h => ha (hs a (support_eval p ▸ h))
+
+/-- The expected positive score minus the expected negative score. Both expectations are
+finite because a closed program has finite support. -/
+noncomputable def expectReal {α : Type} (p : ProbComp α) (f : α → ℝ) : ℝ :=
+  (p.expect fun a => ENNReal.ofReal (f a)).toReal -
+    (p.expect fun a => ENNReal.ofReal (-f a)).toReal
+
+private theorem expect_eq_finset_sum {α : Type} (p : ProbComp α) (s : Finset α)
+    (hs : ∀ a ∈ p.support, a ∈ s) (g : α → ℝ≥0∞) :
+    p.expect g = ∑ a ∈ s, p.eval a * g a := by
+  unfold expect
+  exact tsum_eq_sum fun a ha => mul_eq_zero_of_left (eval_eq_zero_off_cover p hs ha) _
+
+private theorem ofReal_sub_ofReal_neg (r : ℝ) :
+    (ENNReal.ofReal r).toReal - (ENNReal.ofReal (-r)).toReal = r := by
+  simpa only [ENNReal.toReal_ofReal'] using max_zero_sub_max_neg_zero_eq_self r
+
+/-- A finite cover of the support suffices to compute real expectation. -/
+theorem expectReal_eq_finset_sum {α : Type} (p : ProbComp α) (s : Finset α)
+    (hs : ∀ a ∈ p.support, a ∈ s) (f : α → ℝ) :
+    p.expectReal f = ∑ a ∈ s, (p.eval a).toReal * f a := by
+  unfold expectReal
+  rw [expect_eq_finset_sum p s hs, expect_eq_finset_sum p s hs]
+  simp only [ENNReal.toReal_sum (fun a _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ a)
+    ENNReal.ofReal_ne_top), ENNReal.toReal_mul, ← Finset.sum_sub_distrib, ← mul_sub,
+    ofReal_sub_ofReal_neg]
+
+/-- Real expectation is the mass-weighted sum of the signed scores. -/
+theorem expectReal_eq_tsum {α : Type} (p : ProbComp α) (f : α → ℝ) :
+    p.expectReal f = ∑' a, (p.eval a).toReal * f a := by
+  obtain ⟨s, hs⟩ := exists_support_cover p
+  rw [expectReal_eq_finset_sum p s hs]
+  exact (tsum_eq_sum fun a ha => by simp [eval_eq_zero_off_cover p hs ha]).symm
+
+/-- Pointwise comparison of scores on the support bounds their expectations. -/
+theorem expectReal_mono_on_support {α : Type} {p : ProbComp α} {f g : α → ℝ}
+    (h : ∀ a ∈ p.support, f a ≤ g a) : p.expectReal f ≤ p.expectReal g := by
+  obtain ⟨s, hs⟩ := exists_support_cover p
+  rw [expectReal_eq_finset_sum p s hs, expectReal_eq_finset_sum p s hs]
+  exact Probability.PMF.sum_toReal_mul_mono_support_on p.eval s
+    (fun a _ ha => h a (support_eval p ▸ ha))
+
+/-- Real expectation depends on the scores at possible outputs. -/
+theorem expectReal_congr_on_support {α : Type} {p : ProbComp α} {f g : α → ℝ}
+    (h : ∀ a ∈ p.support, f a = g a) : p.expectReal f = p.expectReal g :=
+  le_antisymm (expectReal_mono_on_support fun a ha => (h a ha).le)
+    (expectReal_mono_on_support fun a ha => (h a ha).ge)
+
+/-- Real expectation distributes over pointwise subtraction. -/
+theorem expectReal_sub {α : Type} (p : ProbComp α) (f g : α → ℝ) :
+    p.expectReal (fun a => f a - g a) = p.expectReal f - p.expectReal g := by
+  obtain ⟨s, hs⟩ := exists_support_cover p
+  simp only [expectReal_eq_finset_sum p s hs, mul_sub, Finset.sum_sub_distrib]
+
+/-- A real scalar can be moved outside the expectation. -/
+theorem expectReal_mul_left {α : Type} (p : ProbComp α) (c : ℝ) (f : α → ℝ) :
+    p.expectReal (fun a => c * f a) = c * p.expectReal f := by
+  obtain ⟨s, hs⟩ := exists_support_cover p
+  simp only [expectReal_eq_finset_sum p s hs, mul_left_comm _ c, Finset.mul_sum]
+
+private theorem expect_ofReal_ne_top {α : Type} (p : ProbComp α) (f : α → ℝ) :
+    p.expect (fun a => ENNReal.ofReal (f a)) ≠ ⊤ := by
+  obtain ⟨s, hs⟩ := exists_support_cover p
+  rw [expect_eq_finset_sum p s hs]
+  exact ENNReal.sum_ne_top.mpr (fun a _ =>
+    ENNReal.mul_ne_top (PMF.apply_ne_top _ a) ENNReal.ofReal_ne_top)
+
+/-- For a score finite on the support, the real and nonnegative expectations agree. -/
+theorem expectReal_toReal {α : Type} (p : ProbComp α) (g : α → ℝ≥0∞)
+    (h : ∀ a ∈ p.support, g a ≠ ⊤) :
+    p.expectReal (fun a => (g a).toReal) = (p.expect g).toReal := by
+  unfold expectReal
+  have hh : p.expect (fun a => ENNReal.ofReal (g a).toReal) = p.expect g :=
+    expect_congr_on_support fun a ha => ENNReal.ofReal_toReal (h a ha)
+  simp only [hh, ENNReal.ofReal_of_nonpos (neg_nonpos.mpr ENNReal.toReal_nonneg),
+    expect_zero, ENNReal.toReal_zero, sub_zero]
+
+/-- Average the conditional real expectations to evaluate a probabilistic bind. -/
+theorem expectReal_bind {α β : Type} (p : ProbComp α) (k : α → ProbComp β) (f : β → ℝ) :
+    (p >>= k).expectReal f = p.expectReal (fun a => (k a).expectReal f) := by
+  conv_lhs => unfold expectReal
+  rw [expect_bind, expect_bind]
+  conv_rhs => enter [2, a]; unfold expectReal
+  rw [expectReal_sub, expectReal_toReal _ _ (fun a _ => expect_ofReal_ne_top (k a) f),
+    expectReal_toReal _ _ (fun a _ => expect_ofReal_ne_top (k a) (fun b => -f b))]
+
+/-- A deterministic postprocessing map composes into the score function. -/
+theorem expectReal_map {α β : Type} (p : ProbComp α) (f : α → β) (g : β → ℝ) :
+    (f <$> p).expectReal g = p.expectReal (fun a => g (f a)) := by
+  simp only [expectReal, expect_map]
+
+/-- The expectation of a point mass is its score. -/
+theorem expectReal_pure {α : Type} (a : α) (f : α → ℝ) :
+    (pure a : ProbComp α).expectReal f = f a := by
+  simp only [expectReal, expect_pure, ofReal_sub_ofReal_neg]
+
+/-- Constant scores have the same expectation under every output law. -/
+theorem expectReal_const {α : Type} (p : ProbComp α) (c : ℝ) :
+    p.expectReal (fun _ => c) = c := by
+  simp only [expectReal, expect_const, ofReal_sub_ofReal_neg]
+
+/-- A product of coordinate scores on independent draws has the product expectation. -/
+theorem expectReal_pi_prod :
+    ∀ {k : ℕ} {α : Fin k → Type} (programs : ∀ i, ProbComp (α i)) (score : ∀ i, α i → ℝ),
+      expectReal (OracleComp.pi programs) (fun values => ∏ i, score i (values i)) =
+        ∏ i, (programs i).expectReal (score i)
+  | 0, _, _, _ => by simp [expectReal_pure]
+  | k + 1, α, programs, score => by
+    simp only [OracleComp.pi_succ, expectReal_bind, expectReal_map, Fin.prod_univ_succ,
+      Fin.cons_zero, Fin.cons_succ, expectReal_mul_left,
+      expectReal_pi_prod (fun j => programs j.succ) (fun j => score j.succ)]
+    conv_lhs => arg 2; ext a; rw [mul_comm]
+    rw [expectReal_mul_left, mul_comm]
+
+/-- Real expectation distributes over pointwise addition. -/
+theorem expectReal_add {α : Type} (p : ProbComp α) (f g : α → ℝ) :
+    p.expectReal (fun a => f a + g a) = p.expectReal f + p.expectReal g := by
+  obtain ⟨s, hs⟩ := exists_support_cover p
+  simp only [expectReal_eq_finset_sum p s hs, mul_add, Finset.sum_add_distrib]
+
+/-- Real expectation commutes with finite sums. -/
+theorem expectReal_sum {α ι : Type} (p : ProbComp α) (s : Finset ι) (f : ι → α → ℝ) :
+    p.expectReal (fun a => ∑ i ∈ s, f i a) = ∑ i ∈ s, p.expectReal (f i) := by
+  obtain ⟨t, ht⟩ := exists_support_cover p
+  simp only [expectReal_eq_finset_sum p t ht, Finset.mul_sum]
+  exact Finset.sum_comm
+
+/-- Nonnegative scores on the support have the same real and nonnegative expectations. -/
+theorem ofReal_expectReal {α : Type} (p : ProbComp α) (f : α → ℝ)
+    (hf : ∀ a ∈ p.support, 0 ≤ f a) :
+    ENNReal.ofReal (p.expectReal f) = p.expect (fun a => ENNReal.ofReal (f a)) := by
+  have hzero : p.expect (fun a => ENNReal.ofReal (-f a)) = 0 :=
+    (expect_congr_on_support fun a ha => ENNReal.ofReal_of_nonpos (neg_nonpos.mpr (hf a ha))).trans
+      (expect_zero p)
+  simp only [expectReal, hzero, ENNReal.toReal_zero, sub_zero,
+    ENNReal.ofReal_toReal (expect_ofReal_ne_top p f)]
+
+end Cslib.ProbComp

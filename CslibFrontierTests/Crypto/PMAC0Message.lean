@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: local-only (test suite)
 
-import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Message
+import CslibFrontier.Crypto.Primitives.PRF.PMAC0.IdealDigest
 
 set_option linter.privateModule false
 
@@ -16,7 +16,8 @@ set_option linter.privateModule false
 
 Check the width-zero encoding and the empty and full messages modulo five. A partial block,
 an out-of-range block and a message exceeding the cap are rejected. For two blocks,
-the digest XORs distinct replies from the two positions.
+the digest XORs distinct replies from the two positions. The digest itself disregards
+excess and partial blocks, which the fixed-table fixtures exercise.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -45,5 +46,15 @@ example :
     (pmac0DigestQueries 2 3 1 [true, false, false, false, false, true]).run
       (fun query => pure [query.2.headD false]) = pure [true] := by
   rfl
+
+example :
+    (pmac0DigestQueries 1 2 1 [true, false, false, true, true]).run
+      (fun q => pure (randomFunctionOracle 3 (w := 1) (fun _ _ => true) q.2)) = pure [true] := by
+  rfl
+
+example :
+    List.ofFn (pmac0DigestFromTable (digestWidth := 1) 1 2 (fun _ _ => true) [true]) =
+      [false] := by
+  decide
 
 end Cslib.Crypto.PRF.Tests
