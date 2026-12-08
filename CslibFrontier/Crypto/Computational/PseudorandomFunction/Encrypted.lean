@@ -17,7 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 
 An extendable prefix-free PRF acts as a computational universal hash. Evaluating a second,
 independently keyed PRF on its digest gives a PRF on bounded whole-block messages. This is
-[BonehShoup2023], v0.6, §6.5, printed pp. 231–232, in the strict word-oracle model. Both games
+[BonehShoup2023], v0.6, §6.5, printed pp. 230–231, in the strict word-oracle model. Both games
 give empty replies to malformed messages. The encrypted function accepts the empty word.
 The inner prefix-free PRF game accepts nonempty queries only.
 
@@ -40,7 +40,7 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-- Block extendability as in Definition 6.4 of [BonehShoup2023], v0.6, §6.5, printed p. 232.
+/-- Block extendability as in Definition 6.4 of [BonehShoup2023], v0.6, §6.5, printed p. 231.
 Appending the same whole block to two valid messages that collide preserves their collision.
 The validity test describes the smaller domain, before appending the block. -/
 @[expose] def PRF.IsBlockExtendableOn (blockWidth : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
@@ -71,7 +71,7 @@ private theorem multiQueryGame_guardBlockWidth {width ℓ : ℕ → ℕ}
   subst d
   simp [PRF.positiveBlockDomain, hPositive] at hu
 
-/-- Theorem 6.5 of [BonehShoup2023], v0.6, §6.5, printed p. 232, for uniform strict oracle-PPT
+/-- Theorem 6.5 of [BonehShoup2023], v0.6, §6.5, printed p. 231, for uniform strict oracle-PPT
 word tests. The first PRF is prefix-free secure on nonempty inputs through the one-extra-block
 domain and extendable on the smaller domain. Its empty-word digest also has the declared width.
 The composition uses independent uniform `n`-bit keys, including when the message is empty.
@@ -139,7 +139,7 @@ theorem PrefixFreePseudorandomFunctionOn.encrypted_indistinguishable
     .id' hIn hValid (hPF.polyTime.comp (.snd encUnary (encProd encBits encBits))) hDigest
     ((PRF.isComputationalUHF_hashThenPRFWordHash_iff hDigest).mpr hRaw) hF
 
-/-- A conditional word-model step toward (6.18) of [BonehShoup2023], v0.6, §6.5, printed p. 232.
+/-- A conditional word-model step toward (6.18) of [BonehShoup2023], v0.6, §6.5, printed p. 231.
 At positive width the alphabet must contain a block absent from the ideal query batch.
 The inner wrapper appends such a block, and the first PRF's experiments accept nonempty
 queries through the enlarged cap. At width zero no distinct valid messages can collide.
