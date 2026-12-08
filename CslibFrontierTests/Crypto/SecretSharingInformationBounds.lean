@@ -18,9 +18,9 @@ Exercises the public surface of
 `CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.InformationBounds` on concrete
 instances:
 
-1. Concrete `AccessScheme → EntropicRegion` bridge and Brickell–Davenport ideal unit-share
-   characterization on `additiveUniformAccessScheme 1 (ZMod 2)` (2-out-of-2 additive sharing over
-   `ZMod 2` with uniform 1-bit secret).
+1. Concrete `AccessScheme → EntropicRegion` bridge and polymatroidally ideal (`κ`-ideal) unit-share
+   bounds on `additiveUniformAccessScheme 1 (ZMod 2)` (2-out-of-2 additive sharing over `ZMod 2`
+   with uniform 1-bit secret).
 2. Csirmaz's `Ω(n / log n)` lower bound at `d = 2` (`n = 6` participants, `shareRatio ≥ 3/2`)
    both for abstract polymatroids (`csirmaz_shareRatio_lower_bound`) and concrete finite-alphabet
    `AccessScheme`s (`AccessScheme.csirmaz_exists_large_share`).
@@ -44,13 +44,15 @@ example :
     h ∈ EntropicRegion 3 ∧
       IsIdealSecretSharing (by decide : 0 < 2) scheme.access h ∧
       (∀ i : Fin 2, h {i.castSucc} = 1) ∧
-      infoRate (by decide : 0 < 2) h = 1 := by
+      infoRate (by decide : 0 < 2) h = 1 ∧
+      (∀ X : Finset (Fin 2), h (liftPart X) ≤ (X.card : ℝ)) := by
   intro scheme P S h
   have hP : P ∈ scheme.sources := rfl
   have hS : entropy S = 1 := by
     change entropy (uniformOfFintype (ZMod 2)) = 1
     rw [entropy_uniform]
     norm_num [ZMod.card]
+  have hsec : h {secretIdx 2} = 1 := by simpa [h] using (scheme.entVec_secret P S).trans hS
   have hpos : 0 < entropy S := by linarith
   have hmem : h ∈ EntropicRegion 3 := scheme.entVec_mem_entropicRegion P S
   have hss : IsSecretSharingPolymatroid scheme.access h :=
@@ -71,17 +73,14 @@ example :
     simpa [ZMod.card] using hcard
   have hge1 : 1 ≤ maxShare (by decide : 0 < 2) h := by
     have := secret_le_share_of_relevant hss (hrel 0)
-    have hsec : h {secretIdx 2} = 1 := by simpa [h] using (scheme.entVec_secret P S).trans hS
     exact le_trans (by linarith) (single_le_maxShare (by decide : 0 < 2) h 0)
   have hmax : maxShare (by decide : 0 < 2) h = 1 := le_antisymm hle1 hge1
   have hideal : IsIdealSecretSharing (by decide : 0 < 2) scheme.access h := by
     refine ⟨hss, ?_⟩
     unfold shareRatio
-    have hsec : h {secretIdx 2} = 1 := by simpa [h] using (scheme.entVec_secret P S).trans hS
     rw [hmax, hsec, div_one]
-  have hbd := brickell_davenport_ideal_unit_shares (by decide : 0 < 2) hideal hrel
-  have hsec : h {secretIdx 2} = 1 := by simpa [h] using (scheme.entVec_secret P S).trans hS
-  exact ⟨hmem, hideal, fun i => (hbd.1 i).trans hsec, hbd.2.1⟩
+  exact ⟨hmem, hideal, fun i => (hideal.share_eq_secret_of_relevant (hrel i)).trans hsec,
+    hideal.infoRate_eq_one, fun X => by simpa [hsec] using hideal.liftPart_le_card_mul_secret X⟩
 
 /-- Concrete instantiation of Csirmaz's polymatroid lower bound at `d = 2` (`n = 6` participants):
 `shareRatio ≥ 3/2` and `infoRate ≤ 2/3`. -/

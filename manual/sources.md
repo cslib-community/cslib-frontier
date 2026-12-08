@@ -1665,15 +1665,6 @@ Richard P. Brent.
 Inspected author copy https://maths-people.anu.edu.au/~brent/pd/rpb022.pdf (SHA-256 `17548bc480968bc0255562d73e33590df7d92a431e9219074d90c2ec44744756`) on 2026-12-07 UTC for §4 Lemma 2 (p. 204: a computation of time `t` and `q` unit-time operations can be executed in time `t + (q - t) / p` on `p` processors).
 Cited in [Brent.lean](../CslibFrontier/Algorithms/Lean/Scheduling/Brent.lean) and [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `brent-crew-work-span-scheduling`).
 
-<a id="brickelldavenport1991"></a>
-## brickelldavenport1991
-
-Ernest F. Brickell and Daniel M. Davenport.
-"On the Classification of Ideal Secret Sharing Schemes."
-*Journal of Cryptology* 4(2), 123–134, 1991 (bibliography key `BrickellDavenport1991`). https://doi.org/10.1007/BF00196772.
-Bibliographic metadata was verified via Crossref on 2026-12-07 UTC; the paywalled SpringerLink article PDF was not inspected locally, so internal theorem and page locators are marked `unverified` in the results registry.
-Cited in [InformationBounds.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/InformationBounds.lean) for `brickell_davenport_ideal_unit_shares`, with the polymatroidal characterization consulted via [csirmazmatuspadro2024](#csirmazmatuspadro2024) (Section 1, p. 2).
-
 <a id="brier50"></a>
 ## brier50
 
@@ -2503,8 +2494,8 @@ Read there on 2026-11-18: Section 7.1 (key encapsulation mechanisms, with keys o
 László Csirmaz.
 "The Size of a Share Must Be Large."
 *Journal of Cryptology* 10(4), 223–231, 1997 (bibliography key `Csirmaz1997`). https://doi.org/10.1007/s001459900029.
-Bibliographic metadata was verified via Crossref on 2026-12-07 UTC; the paywalled SpringerLink article PDF was not inspected locally, so internal theorem and page locators are marked `unverified` in the results registry.
-Cited in [InformationBounds.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/InformationBounds.lean) for `csirmaz_shareRatio_lower_bound`, `AccessScheme.csirmaz_exists_large_share`, and `csirmaz_shannon_upper_bound`, with the polymatroidal lower bound and Shannon ceiling consulted via [csirmazmatuspadro2024](#csirmazmatuspadro2024) (Section 1, p. 2).
+Bibliographic metadata was verified via Crossref on 2026-12-07 UTC; the paywalled SpringerLink article PDF was not inspected locally, so internal theorem and page locators are not attributed here.
+Cited in [InformationBounds.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/InformationBounds.lean) for `csirmaz_shareRatio_lower_bound`, `AccessScheme.csirmaz_exists_large_share`, and `csirmaz_shannon_upper_bound`, with the asymptotic lower bound `κ(Γ) ≥ Ω(n / log n)` and universal Shannon ceiling `κ(Γ) ≤ n` consulted via [csirmazmatuspadro2024](#csirmazmatuspadro2024) (Section 1, p. 2).
 
 <a id="csirmazcsirmaz2025"></a>
 ## csirmazcsirmaz2025
@@ -2520,8 +2511,8 @@ Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) for `ma
 László Csirmaz, František Matúš, and Carles Padró.
 "Bipartite Secret Sharing and Staircases."
 *Discrete Mathematics* 347(5), 113909, 2024 (bibliography key `CsirmazMatusPadro2024`). https://doi.org/10.1016/j.disc.2024.113909; preprint arXiv:2103.04904v2, https://arxiv.org/pdf/2103.04904v2.pdf.
-Checked firsthand on 2026-12-07 UTC against the arXiv:2103.04904v2 PDF (21 pages, 292,053 bytes, SHA-256 `df81820a112d9f1a3c355eb2a2c7d6fee27ce43652b1bb54d3695c6db0f55ff6`): Section 1 (p. 2) states the polymatroidal secret-sharing framework, the unit lower bound `h(i) ≥ h(0)` for essential participants, the information ratio `max_i h(i) / h(0)`, Brickell–Davenport's characterization of ideal schemes (citing [brickelldavenport1991](#brickelldavenport1991)), and Csirmaz's bounds `κ(Γ) ≤ n` and `κ(Γ) ≥ Ω(n / log n)` (citing [csirmaz1997](#csirmaz1997)).
-Cited in [InformationBounds.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/InformationBounds.lean) (registered as `csirmaz-secret-sharing-lower-bound`).
+Checked firsthand on 2026-12-07 UTC against the arXiv:2103.04904v2 PDF (21 pages, 292,053 bytes, SHA-256 `df81820a112d9f1a3c355eb2a2c7d6fee27ce43652b1bb54d3695c6db0f55ff6`): Section 1 (p. 2) states the polymatroidal secret-sharing framework, the unit lower bound `h(i) ≥ h(0)` for essential participants, the information ratio `max_i h(i) / h(0)`, the distinction between `κ`-ideal polymatroids and entropically ideal schemes, and Csirmaz's bounds `κ(Γ) ≤ n` and `κ(Γ) ≥ Ω(n / log n)` (citing [csirmaz1997](#csirmaz1997)).
+Cited in [InformationBounds.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/InformationBounds.lean).
 
 <a id="cslib"></a>
 ## cslib
