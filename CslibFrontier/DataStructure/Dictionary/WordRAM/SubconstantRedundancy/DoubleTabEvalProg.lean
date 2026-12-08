@@ -18,6 +18,7 @@ import CslibFrontier.Computability.WordRAM.Realization.Loop
 import CslibFrontier.DataStructure.HashFamily.WordRAM.DoubleTabulation
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Bitstream-Backed Double-Tabulation Evaluator on the Word RAM
@@ -291,9 +292,7 @@ private theorem realizes_dtInnerLoop :
       (fun _ _ => 0) :=
   Realizes.iterate₀ (WordEncoding.encode (α := DtInnerEnv))
     (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) realizes_dtInnerStep fun _ _ => by
-      simp only [dtInnerStepProg, pure_bind, memoryCost_bind', memoryCost_readBitsAtGenProg,
-        memoryCost_pure]
-      omega
+      prog_cost [dtInnerStepProg, memoryCost_readBitsAtGenProg]
 
 private theorem dtInnerLoop_core {w totalBits U : ℕ} {dp : DoubleTabEvalParams}
     {j : Fin dp.d} {z : Fin U} {s₀ : Memory.State}
@@ -406,9 +405,7 @@ private theorem realizes_dtOuterLoop :
       (fun _ _ => 0) :=
   Realizes.iterate₀ (WordEncoding.encode (α := DtOuterEnv))
     (WordEncoding.encode (α := ℕ × ℕ)) realizes_dtOuterStep fun _ _ => by
-      simp only [dtOuterStepProg, pure_bind, memoryCost_bind', memoryCost_readBitsAtGenProg,
-        memoryCost_pure]
-      omega
+      prog_cost [dtOuterStepProg, memoryCost_readBitsAtGenProg]
 
 private theorem dtOuterLoop_core {w totalBits U : ℕ} {dp : DoubleTabEvalParams}
     {z : Fin U} {s₀ : Memory.State}

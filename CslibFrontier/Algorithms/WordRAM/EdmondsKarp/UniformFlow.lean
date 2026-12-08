@@ -15,6 +15,7 @@ import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 
@@ -182,16 +183,12 @@ private theorem ekFullProg_realizes :
 
 private theorem memoryCost_ekFullProg_le (s : Memory.State) :
     memoryCost (ekFullProg ()) s ≤ 25 * (s.mem 1 + 1) ^ 5 := by
-  unfold ekFullProg
-  rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-    memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-    memoryCost_bind', memoryCost_read, clientResult_read, clientState_read]
+  prog_cost [ekFullProg, clientResult_read, StateTransitionSpec.clientState, runClient_read]
   unfold ekFullMain
   dsimp only
   set n := s.mem 1
   have hstep : ∀ (p : ℕ × ℕ) t, memoryCost (ekMaxStep (4, p)) t ≤ 1 := fun p t => by
-    unfold ekMaxStep
-    exact memoryCost_read_bind_le fun _ _ => memoryCost_ite_le (by simp) (by simp)
+    prog_cost [ekMaxStep]
   have hmain : memoryCost (do
       let _ ← Memory.alloc (ekScratch n)
       if s.mem 2 < n ∧ s.mem 3 < n then
@@ -264,7 +261,8 @@ private theorem validHistory_ekFullProg {n B w : ℕ} (N : Network (Fin n))
   have h2 : st.mem 2 = N.s.val := by simp [st, Memory.State.init, encodeFlowInput]
   have h3 : st.mem 3 = N.t.val := by simp [st, Memory.State.init, encodeFlowInput]
   unfold ekFullProg
-  iterate 3 refine validHistory_read_bind (by omega) ?_
+  valid_prog
+  all_goals try omega
   rw [h1, h2, h3]
   unfold ekFullMain
   dsimp only
@@ -283,8 +281,8 @@ private theorem validHistory_ekFullProg {n B w : ℕ} (N : Network (Fin n))
     refine validHistory_iterate_fst (Inv := fun t => Memory.WellFormed w t ∧
         ekWorkspace n ≤ t.frontier) (n * n) 0 0 (fun i hi b t ht => ⟨?_, ?_⟩) ⟨hwf1, hfr1⟩
     · unfold ekMaxStep
-      refine validHistory_read_bind (by wram_omega [ht.2]) ?_
-      exact validHistory_ite (fun _ => validHistory_pure _ _ _) (fun _ => validHistory_pure _ _ _)
+      valid_prog
+      wram_omega [ht.2]
     · exact clientResult_ekMaxStep_fst _ t
   refine validHistory_bind_step hmx ?_
   rw [ekMaxScan_state]
