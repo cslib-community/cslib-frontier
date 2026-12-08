@@ -277,13 +277,13 @@ theorem swarOnes_eq_sum {W : ℕ} (hW : 1 ≤ W) (n : ℕ) :
   simp_rw [pow_mul']
   exact (Nat.geomSum_eq (Nat.one_lt_two_pow (by omega : W ≠ 0)) n).symm
 
-private theorem swarOnes_lt (W n : ℕ) : swarOnes W n < 2 ^ (n * W) := by
-  calc swarOnes W n = (2 ^ (n * W) - 1) / (2 ^ W - 1) := rfl
-    _ ≤ 2 ^ (n * W) - 1 := Nat.div_le_self _ _
-    _ < 2 ^ (n * W) := Nat.sub_lt (Nat.two_pow_pos _) Nat.one_pos
+/-- `swarOnes W n` fits in `n * W` bits (`swarOnes W n < 2 ^ (n * W)`). -/
+theorem swarOnes_lt (W n : ℕ) : swarOnes W n < 2 ^ (n * W) :=
+  (Nat.div_le_self _ _).trans_lt (Nat.sub_lt (Nat.two_pow_pos _) Nat.one_pos)
 
-private theorem testBit_swarOnes {W : ℕ} (hW : 1 ≤ W) (m k b : ℕ) (hb : b < W) :
+private theorem testBit_swarOnes {W : ℕ} (m k b : ℕ) (hb : b < W) :
     (swarOnes W m).testBit (k * W + b) = decide (k < m ∧ b = 0) := by
+  have hW : 1 ≤ W := by omega
   have h2W : 1 < 2 ^ W := Nat.one_lt_two_pow (by omega)
   have h1_tb_succ (n : ℕ) : (1 : ℕ).testBit (n + 1) = false := by simp [Nat.testBit_succ]
   have hl := testBit_laneGet W (swarOnes W m) k b
@@ -341,7 +341,7 @@ private theorem ltMask_eq_sum (fpBits m q keysWord : ℕ)
   by_cases hb : b < W
   · simp only [hb, decide_true, Bool.true_and, Nat.testBit_and, Nat.testBit_shiftRight]
     have h1_tb_succ (n : ℕ) : (1 : ℕ).testBit (n + 1) = false := by simp [Nat.testBit_succ]
-    rw [testBit_swarOnes hW m k b hb]
+    rw [testBit_swarOnes m k b hb]
     by_cases hkm : k < m
     · rcases b with _ | b'
       · simp only [hkm, and_self, decide_true, Bool.and_true, Nat.add_zero]
@@ -430,7 +430,7 @@ theorem swarRank_le_cnt (fpBits capLanes cnt q keysWord : ℕ) :
         · simp only [hb, decide_true, Bool.true_and]
           rw [ltMask]
           dsimp only
-          rw [Nat.testBit_and, testBit_swarOnes hW cnt j (1 + b) hb]
+          rw [Nat.testBit_and, testBit_swarOnes cnt j (1 + b) hb]
           simp
         · simp [hb]
       rw [Nat.shiftRight_eq_div_pow, pow_one] at hdiv0

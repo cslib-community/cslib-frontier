@@ -96,7 +96,6 @@ private theorem realizesBounded_descendStepLayout :
     have ht := hval.htMin
     have h4k := hval.h4key
     have h2v := hval.h2val
-    have hk_cap := hval.hkeyCap
     obtain ⟨hcur_lt, hcnt_le, _, hkw_cnt, _, _, hlanes⟩ :=
       validSubtree_root_bounds_gen (Nat.le_trans (by decide) hval.two_le_tMin)
         hval.hmetaCap hhi hv

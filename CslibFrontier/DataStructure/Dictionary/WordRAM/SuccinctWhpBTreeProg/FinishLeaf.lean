@@ -113,8 +113,8 @@ theorem finishLeafInsertGenProg_spec {isR : Bool}
   have hth := henv.2.2.2.1
   have hw := henv.2.1
   obtain ⟨ht3, hmeta_cap, _, _⟩ := (btree_slice_param_bounds hth).1
-  obtain ⟨hleaf_lt, _, hm_lt, hkw_cnt, hk_lt, _, hlanes⟩ := validSubtree_root_bounds hth hhi hv_leaf
-  dsimp only [BTreeTree.rootIdx] at hleaf_lt hm_lt hkw_cnt hk_lt hlanes
+  obtain ⟨hleaf_lt, _, hm_lt, hkw_cnt, hk_lt, _, _⟩ := validSubtree_root_bounds hth hhi hv_leaf
+  dsimp only [BTreeTree.rootIdx] at hleaf_lt hm_lt hkw_cnt hk_lt
   obtain ⟨hnd_st, hnd_res, hnd_mc, hnd_vp⟩ :=
     readBTreeNodeGenProg_spec hth hw hsIdx hleaf_lt hrep (s := s)
   dsimp only at hnd_st hnd_res hnd_mc hnd_vp
