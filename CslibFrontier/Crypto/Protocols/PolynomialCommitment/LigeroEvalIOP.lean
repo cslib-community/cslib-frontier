@@ -21,10 +21,10 @@ import CslibFrontier.Probability.PMF.UniformBound
 interleaved proximity and combined evaluation checks where the encoded matrix `M` is passed in
 full as the public input statement, and compile only proximity (with a dummy zero round-`0` oracle)
 to a `PublicCoinIOP`. This module closes the remaining prover-committed column-oracle, straight-line
-witness extraction, and univariate polynomial-evaluation gaps toward `#643` and `#5293` (after
-[AmesHazayIshaiVenkitasubramaniam2017], [BenSassonCarmonIshaiKoppartySaraf2020],
-[BenSassonChiesaSpooner2016], and [ChiesaYogev2024]; locator for
-[AmesHazayIshaiVenkitasubramaniam2017] not re-verified against primary PDF):
+witness extraction, and univariate polynomial-evaluation gaps toward `#643` and `#5293` (for
+interleaved-column and constraint-check motivation see
+[AmesHazayIshaiVenkitasubramaniam2017], CCS 2017, Sections 4.1–4.2, pp. 2092–2094; also
+[BenSassonCarmonIshaiKoppartySaraf2020], [BenSassonChiesaSpooner2016], and [ChiesaYogev2024]):
 
 1. **Prover-committed column-oracle Ligero bilinear evaluation IOP** (`LigeroEvalQuery`,
    `LigeroOracleSym`, `rsLigeroEvalIOP`, `rsAffineLigeroEvalIOP`, `rsCurveLigeroEvalIOP`):
@@ -36,7 +36,10 @@ witness extraction, and univariate polynomial-evaluation gaps toward `#643` and 
      batching and single-scalar `z : F` curve batching).
    * **Round `1`:** the prover commits the `k` coordinate pairs `(v_prox t, v_eval t)` in the first
      `k` positions of the round-`1` Merkle oracle; the verifier samples `q` uniform column indices
-     `(chals 1).queryIdxs : Fin q → Fin (2 ^ d)`.
+     `(chals 1).queryIdxs : Fin q → Fin (2 ^ d)` (whereas CCS 2017 Sections 4.1–4.2 sample a set
+     of distinct columns, this API samples a uniform `q`-tuple of column indices with replacement;
+     the prover-committed bilinear query, straight-line decoded witness, and two-channel BCS
+     compilation remain the scoped Lean construction).
    * **Queries & verification:** the verifier opens exactly `q` columns from round `0` and `k`
      message pairs from round `1` (`length_rsLigeroEvalIOP_queries : ... = q + k`), yielding
      verifier Merkle hash budget `(q + k) * (L_path + 1)`
@@ -131,7 +134,9 @@ checks, and zero-knowledge row masking remain outside scope here.
 ## References
 
 * [S. Ames, C. Hazay, Y. Ishai, M. Venkitasubramaniam, *Ligero: Lightweight Sublinear Arguments
-  Without a Trusted Setup*][AmesHazayIshaiVenkitasubramaniam2017]
+  Without a Trusted Setup*][AmesHazayIshaiVenkitasubramaniam2017], CCS 2017, Sections 4.1–4.2,
+  pp. 2092–2094 (sampling a set of distinct columns, whereas `LigeroIOPChal` samples a uniform
+  index tuple)
 * [E. Ben-Sasson, D. Carmon, Y. Ishai, S. Kopparty, S. Saraf,
   *Proximity Gaps for Reed–Solomon Codes*][BenSassonCarmonIshaiKoppartySaraf2020],
   Theorems 1.5, 1.6, and 6.1
@@ -398,8 +403,7 @@ if decoding fails). Notice that extraction depends *only* on `oracles 0`. -/
   | [] => True
   | [(π₀, chal₀)] =>
       ligeroMatrixOfOracle π₀ ∈ ligeroProximityLang m (reedSolomonGenerator α k) e ∨
-        ∀ cw ∈ reedSolomon α k,
-          e < hammingDist (weights chal₀.batchChal ᵥ* ligeroMatrixOfOracle π₀) cw
+        ligeroRowFar α k e (weights chal₀.batchChal) (ligeroMatrixOfOracle π₀)
   | [(π₀, chal₀), (π₁, chal₁)] =>
       x.toClaim π₀ ∈ ligeroEvalProximityLang (reedSolomonGenerator α k) e ∨
         ligeroBatchEvalVerify (reedSolomonGenerator α k) (x.toClaim π₀)
@@ -413,16 +417,40 @@ if decoding fails). Notice that extraction depends *only* on `oracles 0`. -/
     (weights : BatchChal → (Fin m → F)) (x : LigeroEvalQuery F m k)
     (pref : List (OracleTable d (LigeroOracleSym F m) × LigeroIOPChal BatchChal d q))
     (π : OracleTable d (LigeroOracleSym F m)) (chal : LigeroIOPChal BatchChal d q) : Prop :=
-  match pref with
-  | [] =>
-      ligeroMatrixOfOracle π ∈ ligeroProximityLang m (reedSolomonGenerator α k) e ∨
-        ∀ cw ∈ reedSolomon α k,
-          e < hammingDist (weights chal.batchChal ᵥ* ligeroMatrixOfOracle π) cw
-  | [(π₀, chal₀)] =>
-      x.toClaim π₀ ∈ ligeroEvalProximityLang (reedSolomonGenerator α k) e ∨
+  ligeroAppendGoodStep (rsLigeroEvalDoomed m hk α q e weights x) pref π chal
+
+@[simp]
+theorem rsLigeroEvalGoodStep_nil {F BatchChal : Type} [Field F] [DecidableEq F]
+    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q e : ℕ)
+    (weights : BatchChal → (Fin m → F)) (x : LigeroEvalQuery F m k)
+    (π : OracleTable d (LigeroOracleSym F m)) (chal : LigeroIOPChal BatchChal d q) :
+    rsLigeroEvalGoodStep m hk α q e weights x [] π chal =
+      (ligeroMatrixOfOracle π ∈ ligeroProximityLang m (reedSolomonGenerator α k) e ∨
+        ligeroRowFar α k e (weights chal.batchChal) (ligeroMatrixOfOracle π)) :=
+  rfl
+
+@[simp]
+theorem rsLigeroEvalGoodStep_singleton {F BatchChal : Type} [Field F] [DecidableEq F]
+    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q e : ℕ)
+    (weights : BatchChal → (Fin m → F)) (x : LigeroEvalQuery F m k)
+    (π₀ : OracleTable d (LigeroOracleSym F m)) (chal₀ : LigeroIOPChal BatchChal d q)
+    (π : OracleTable d (LigeroOracleSym F m)) (chal : LigeroIOPChal BatchChal d q) :
+    rsLigeroEvalGoodStep m hk α q e weights x [(π₀, chal₀)] π chal =
+      (x.toClaim π₀ ∈ ligeroEvalProximityLang (reedSolomonGenerator α k) e ∨
         ligeroBatchEvalVerify (reedSolomonGenerator α k) (x.toClaim π₀)
-          (weights chal₀.batchChal) (ligeroReplyOfOracle hk π) chal.queryIdxs = false
-  | _ :: _ :: _ => True
+          (weights chal₀.batchChal) (ligeroReplyOfOracle hk π) chal.queryIdxs = false) :=
+  rfl
+
+@[simp]
+theorem rsLigeroEvalGoodStep_cons_cons {F BatchChal : Type} [Field F] [DecidableEq F]
+    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q e : ℕ)
+    (weights : BatchChal → (Fin m → F)) (x : LigeroEvalQuery F m k)
+    (e₀ e₁ : OracleTable d (LigeroOracleSym F m) × LigeroIOPChal BatchChal d q)
+    (rest : List (OracleTable d (LigeroOracleSym F m) × LigeroIOPChal BatchChal d q))
+    (π : OracleTable d (LigeroOracleSym F m)) (chal : LigeroIOPChal BatchChal d q) :
+    rsLigeroEvalGoodStep m hk α q e weights x (e₀ :: e₁ :: rest) π chal = True := by
+  simp only [rsLigeroEvalGoodStep, ligeroAppendGoodStep, List.cons_append]
+  cases rest <;> rfl
 
 /-- **Straight-line `IOPRoundByRoundKnowledgeSoundness` of `rsLigeroEvalIOP`** across the full
 Reed–Solomon unique-decoding radius (`2 * e + k ≤ 2 ^ d`). -/
@@ -434,14 +462,7 @@ theorem rsLigeroEvalIOP_rbrKnowledgeSound {F BatchChal : Type} [Field F] [Decida
       (rsLigeroEvalDoomed m hk α q e weights)
       (rsLigeroEvalGoodStep m hk α q e weights) where
   init_doomed _ := trivial
-  step_doomed _ pref π chal _ hgood := by
-    rcases pref with _ | ⟨e₀, _ | ⟨e₁, rest⟩⟩
-    · exact hgood
-    · exact hgood
-    · rw [List.cons_append, List.cons_append]
-      rcases h : rest ++ [(π, chal)] with _ | ⟨_, _⟩
-      · simp at h
-      · trivial
+  step_doomed _ _ _ _ _ hgood := hgood
   extract_of_doomed x oracles chals hd hiop := by
     have hofFn : (List.ofFn fun j : Fin 2 => (oracles j, chals j)) =
         [(oracles 0, chals 0), (oracles 1, chals 1)] := rfl
@@ -475,20 +496,10 @@ private lemma rsLigeroEvalIOP_round0_escape_le {F BatchChal : Type}
   · have hemp : {chal : LigeroIOPChal BatchChal d q |
         ¬ rsLigeroEvalGoodStep m hk α q e weights x [] π₀ chal} = ∅ := by
       ext chal
-      simp [rsLigeroEvalGoodStep, hprox]
+      simp [rsLigeroEvalGoodStep_nil, hprox]
     simp only [hemp, MeasureTheory.measure_empty, zero_le]
-  · let P_row : BatchChal → Prop :=
-      fun b => ∃ cw ∈ reedSolomon α k, hammingDist (weights b ᵥ* ligeroMatrixOfOracle π₀) cw ≤ e
-    have hset : {chal : LigeroIOPChal BatchChal d q |
-          ¬ rsLigeroEvalGoodStep m hk α q e weights x [] π₀ chal} =
-        {chal | P_row (LigeroIOPChal.equivProd BatchChal d q chal).1} := by
-      ext chal
-      simp only [Set.mem_ofPred_eq, rsLigeroEvalGoodStep, hprox, false_or, P_row,
-        LigeroIOPChal.equivProd, Equiv.coe_fn_mk, not_forall, not_lt]
-      exact ⟨fun ⟨cw, hcw, hle⟩ => ⟨cw, hcw, hle⟩, fun ⟨cw, hcw, hle⟩ => ⟨cw, hcw, hle⟩⟩
-    rw [hset, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_fst
-      (LigeroIOPChal.equivProd BatchChal d q) P_row]
-    exact hrow (ligeroMatrixOfOracle π₀) hprox
+  · simp only [rsLigeroEvalGoodStep_nil, hprox, false_or]
+    exact toOuterMeasure_not_ligeroRowFar_le α k e weights (hrow (ligeroMatrixOfOracle π₀) hprox)
 
 private lemma rsLigeroEvalIOP_round1_escape_of_prox {F : Type} [Field F] [DecidableEq F]
     {m d k q e : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F} (hα : Function.Injective α)
@@ -551,7 +562,7 @@ private lemma rsLigeroEvalIOP_round1_escape_le {F BatchChal : Type}
   · have hemp : {chal : LigeroIOPChal BatchChal d q |
         ¬ rsLigeroEvalGoodStep m hk α q e weights x [(π₀, chal₀)] π₁ chal} = ∅ := by
       ext chal
-      simp [rsLigeroEvalGoodStep, hclaim]
+      simp [rsLigeroEvalGoodStep_singleton, hclaim]
     simp only [hemp, MeasureTheory.measure_empty, zero_le]
   · let eSwap := (LigeroIOPChal.equivProd BatchChal d q).trans (Equiv.prodComm _ _)
     let P_col : (Fin q → Fin (2 ^ d)) → Prop := fun Q =>
@@ -561,7 +572,7 @@ private lemma rsLigeroEvalIOP_round1_escape_le {F BatchChal : Type}
           ¬ rsLigeroEvalGoodStep m hk α q e weights x [(π₀, chal₀)] π₁ chal} =
         {chal | P_col (eSwap chal).1} := by
       ext chal
-      simp only [Set.mem_ofPred_eq, rsLigeroEvalGoodStep, hclaim, false_or,
+      simp only [Set.mem_ofPred_eq, rsLigeroEvalGoodStep_singleton, hclaim, false_or,
         Bool.not_eq_false, P_col, eSwap, Equiv.trans_apply, LigeroIOPChal.equivProd,
         Equiv.coe_fn_mk, Equiv.prodComm_apply, Prod.fst_swap]
     rw [hset, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_fst eSwap P_col]
@@ -607,7 +618,7 @@ private lemma rsLigeroEvalIOP_escape_le {F BatchChal : Type}
   · have hemp : {chal : LigeroIOPChal BatchChal d q |
         ¬ rsLigeroEvalGoodStep m hk α q e weights x ((π₀, chal₀) :: e₁ :: rest) π chal} = ∅ := by
       ext chal
-      simp [rsLigeroEvalGoodStep]
+      simp [rsLigeroEvalGoodStep_cons_cons]
     simp only [hemp, MeasureTheory.measure_empty, zero_le]
 
 /-- **Interactive IOP soundness of `rsLigeroEvalIOP`** against any adaptive (possibly randomized)
