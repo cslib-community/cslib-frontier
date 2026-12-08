@@ -719,10 +719,7 @@ theorem realizes_buildUndirCSR :
       | rw [hs₁_fr]
       | exact hsum
       | exact iterationSafe_imp hsafe₁ (fun _ => rfl) (fun _ _ hs => hs)
-      | (simp only [hblkR, hblkS, hs₂_fr] at *
-         first
-         | omega
-         | exact iterationSafe_imp hsafe₃ (fun _ => rfl) (fun _ _ hs => hs))
+      | (simp only [hblkR, hblkS, hs₂_fr] at *; omega)
   refine hraw.consequence (fun w g s _ hmem ⟨h16, hin_lt, hfit, hedges⟩ => ?_)
     (fun _ _ => le_rfl)
   obtain ⟨es, hes_len, hin⟩ := exists_indexedEdges_of_mem_lt hedges

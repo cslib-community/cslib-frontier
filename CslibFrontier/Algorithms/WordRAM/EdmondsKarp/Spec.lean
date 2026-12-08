@@ -446,7 +446,7 @@ theorem ekProg_realizes :
       (fun _ _ _ _ => ⟨⟨⟨hlay, hws, hwb⟩, hs, ht⟩, trivial⟩) trivial
   · exact iterationSafe_of_stepInv _ _ w _ (fun rem (ua : ℕ × ℕ) _ => ua.1 + rem = d.1.n)
       (fun _ _ _ hsum => ⟨⟨⟨hlay, hws, hwb⟩, by dsimp only; omega⟩,
-        by rw [clientResult_cutOuterStep_fst]; dsimp only; omega⟩) (Nat.zero_add _)
+        by rw [clientResult_cutOuterStep_fst]; omega⟩) (Nat.zero_add _)
 
 /-- Memory-operation budget of `ekProg` on `n` vertices, `O(n ^ 5)`. -/
 abbrev ekCost (n : ℕ) : ℕ := 20 * (n + 1) ^ 5

@@ -1755,10 +1755,7 @@ theorem realizes_hasAdjDupProg :
       have hcs0 : (Memory.spec 0).clientState s (readPackedProg d.keysBase 0 d.keyBits w 0) = s :=
         rfl
       rw [hcs0]
-      exact iterationSafe_imp (d' := ((d, 1), readPacked d.keysBase d.keyBits w s.mem 0))
-        (safe' := fun w x s => KeyArrayValid w x.1.1.1 s ∧ x.2.1 < x.1.1.1.len)
-        (hasAdjDup_loop_spec (w := w) ⟨hw, hw_pos, hkb, hfit_len, hfr⟩ (by omega)).1
-        (fun _ => rfl) fun ⟨idx, prev, dup⟩ s hs => hs
+      exact (hasAdjDup_loop_spec (w := w) ⟨hw, hw_pos, hkb, hfit_len, hfr⟩ (by omega)).1
 
 end Cslib.DataStructure.Dictionary.WordRAM
 
