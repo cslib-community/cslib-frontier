@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The self-reduction of `SAT` relative to an oracle
@@ -153,30 +153,15 @@ private theorem isOraclePPTOn_searchStepProgram {prog : List Bool → WordQueryC
       (encList (encProd encNat encBool))
       (fun pair => OracleComp.interpret ProbOracleComp.query
         (searchStepProgram prog pair.1 pair.2)) := by
-  have hnext : ComputableInPolyTime
-      (fun pair : CNF ℕ × List (Literal ℕ) => pair.1.vars.getD pair.2.length 0)
-      (encProd encCNF (encList (encProd encNat encBool))) encNat := by polytime
-  have hquery : ComputableInPolyTime
-      (fun p : (CNF ℕ × List (Literal ℕ)) × ℕ => p.1.1 ++ units p.1.2 ++ [[(p.2, true)]])
-      (encProd (encProd encCNF (encList (encProd encNat encBool))) encNat) encCNF := by
-    polytime [units, encCNF]
-  have hrequest : ComputableInPolyTime
-      (fun pair : CNF ℕ × List (Literal ℕ) => encCNF (searchQuery pair.1 pair.2))
-      (encProd encCNF (encList (encProd encNat encBool))) encBits :=
-    (hquery.comp (ComputableInPolyTime.id'.prod hnext)).of_enc_eq fun _ => rfl
-  have hcond : ComputableInPolyTime
-      (fun pair : CNF ℕ × List (Literal ℕ) => decide (pair.2.length < pair.1.vars.length))
-      (encProd encCNF (encList (encProd encNat encBool))) encBool := by polytime
-  have hpost : ComputableInPolyTime
-      (fun p : (CNF ℕ × List (Literal ℕ)) × Bool =>
-        p.1.2 ++ [(p.1.1.vars.getD p.1.2.length 0, p.2)])
-      (encProd (encProd encCNF (encList (encProd encNat encBool))) encBool)
-      (encList (encProd encNat encBool)) := by polytime
-  have hyes := (hprog.preprocess hrequest).map_with
-    (f := fun pair b => pair.2 ++ [(pair.1.vars.getD pair.2.length 0, b)]) hpost
-  refine (IsOraclePPTOn.ite (condition := fun pair : CNF ℕ × List (Literal ℕ) =>
-    pair.2.length < pair.1.vars.length) hcond hyes
-    (ComputableInPolyTime.snd _ _).isOraclePPTOn).congr fun pair State oracle s => ?_
+  have hstep : IsOraclePPTOn (encProd encCNF (encList (encProd encNat encBool)))
+      (encList (encProd encNat encBool))
+      (fun pair =>
+        if pair.2.length < pair.1.vars.length then
+          (fun b => pair.2 ++ [(pair.1.vars.getD pair.2.length 0, b)]) <$>
+            OracleComp.interpret ProbOracleComp.query (prog (encCNF (searchQuery pair.1 pair.2)))
+        else pure pair.2) := by
+    realize_ppt [searchQuery, units, encCNF]
+  refine hstep.congr fun pair State oracle s => ?_
   unfold searchStepProgram
   split_ifs <;> simp only [OracleComp.interpret_map, OracleComp.interpret_pure]
 

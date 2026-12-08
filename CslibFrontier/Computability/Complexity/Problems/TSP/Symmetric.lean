@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.TSP
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.Rotate
 import Mathlib.Tactic.IntervalCases
 
@@ -155,15 +152,7 @@ theorem toTSP_mem_iff (x : SymTSPInstance) : toTSP x ∈ TSP ↔ x ∈ SymTSP :=
 
 /-- Writing out the full symmetric matrix is polynomial-time. -/
 theorem computableInPolyTime_toTSP : ComputableInPolyTime toTSP encSymTSP encTSP := by
-  have hn : ComputableInPolyTime (fun x : SymTSPInstance => x.dist.length) encSymTSP encUnary :=
-    (length_list _).comp (by fun_prop)
-  have hentry : ComputableInPolyTime
-      (fun r : (SymTSPInstance × ℕ) × ℕ => dist r.1.1.dist r.1.2 r.2)
-      (encProd (encProd encSymTSP encUnary) encUnary) encNat := by
-    unfold dist TSP.dist
-    fun_prop
-  exact encTSP_mk_polyTime (mapWithInput (range.comp hn)
-    (mapWithInput (range.comp (hn.comp (fst _ _))) hentry)) (by fun_prop)
+  polytime [toTSP, toMatrix, dist, TSP.dist]
 
 /-- `SymTSP` reduces to `TSP` in polynomial time. -/
 theorem polyTimeReducible_TSP : PolyTimeReducible encSymTSP encTSP SymTSP TSP :=
@@ -207,15 +196,7 @@ theorem ofMatrix_mem_iff (x : TSPInstance) (hn : x.dist.length ≠ 1)
 
 /-- Taking the lower triangle is polynomial-time. -/
 theorem computableInPolyTime_ofMatrix : ComputableInPolyTime ofMatrix encTSP encSymTSP := by
-  have hn : ComputableInPolyTime (fun x : TSPInstance => x.dist.length) encTSP encUnary :=
-    (length_list _).comp (by fun_prop)
-  have hentry : ComputableInPolyTime
-      (fun r : (TSPInstance × ℕ) × ℕ => TSP.dist r.1.1.dist r.1.2 r.2)
-      (encProd (encProd encTSP encUnary) encUnary) encNat := by
-    unfold TSP.dist
-    fun_prop
-  exact encSymTSP_mk_polyTime (mapWithInput (range.comp hn)
-    (mapWithInput (range.comp (snd _ _)) hentry)) (by fun_prop)
+  polytime [ofMatrix, TSP.dist]
 
 end SymTSP
 
@@ -257,11 +238,8 @@ theorem toSymTSP_mem_iff (G : Graph) : toSymTSP G ∈ SymTSP ↔ G ∈ HamCycle 
 
 /-- The reduction `toSymTSP` is polynomial-time. -/
 theorem computableInPolyTime_toSymTSP : ComputableInPolyTime toSymTSP encGraph encSymTSP := by
-  have hn : ComputableInPolyTime (fun G : Graph => G.distinctVertices.length) encGraph
-      encUnary := (length_list _).comp Graph.computableInPolyTime_distinctVertices
-  unfold toSymTSP
-  exact (unary_lt' hn (const 3)).ite_decide (const _)
-    (SymTSP.computableInPolyTime_ofMatrix.comp computableInPolyTime_toTSP)
+  have := SymTSP.computableInPolyTime_ofMatrix
+  polytime [toSymTSP]
 
 end HamCycle
 

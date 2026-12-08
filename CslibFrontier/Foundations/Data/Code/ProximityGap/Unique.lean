@@ -14,13 +14,13 @@ import CslibFrontier.Foundations.Data.Code.BerlekampWelch
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolynomialDegree
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateResultant
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.OfFn
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.LinearAlgebra.Matrix.Adjugate
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.RingTheory.Polynomial.Content
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Proximity gaps for Reed–Solomon codes in the unique-decoding regime
@@ -346,7 +346,7 @@ private lemma berlekampWelch_cols_not_linearIndependent [Fintype ι] [DecidableE
       | inr t =>
         change (-(curveCoordPoly u (ρ a) * C (α (ρ a) ^ (t : ℕ)))).natDegree ≤ d
         have := natDegree_curveCoordPoly_le u (ρ a)
-        compute_degree!
+        nat_degree
     · rw [Fintype.sum_sum_type]
       simp [colDeg, mul_comm]
   have hN_eval_zero : ∀ z ∈ S, N.det.eval z = 0 := fun z hz => by
@@ -389,8 +389,7 @@ private lemma berlekampWelch_cols_not_linearIndependent [Fintype ι] [DecidableE
       rw [Matrix.mulVec_mulVec, ← hU, Units.inv_mul, Matrix.one_mulVec, Matrix.mulVec_zero] at h1
       exact hy_ne h1
     simpa only [coe_evalRingHom] using (RingHom.map_det (evalRingHom z) N).trans hdet0
-  exact hN_det (eq_zero_of_degree_lt_of_eval_finset_eq_zero S
-    (by rw [degree_eq_natDegree hN_det, Nat.cast_lt]; exact hN_deg.trans_lt hde_lt_S) hN_eval_zero)
+  exact hN_det (eq_zero_of_degree_lt_of_eval_finset_eq_zero S (by nat_degree) hN_eval_zero)
 
 private lemma exists_div_C_of_dvd_eval {α : ι → F} (hα : Function.Injective α)
     {J : Finset ι} (hJ_ne : 0 < J.card) {Araw : F[X][Y]} {h : F[X]}
@@ -400,17 +399,13 @@ private lemma exists_div_C_of_dvd_eval {α : ι → F} (hα : Function.Injective
   let qJ : ι → F[X] := fun i => if hi : i ∈ J then (hdvd i hi).choose else 0
   let A : F[X][Y] := ∑ j ∈ J, C (qJ j) * (Lagrange.basis J α j).map C
   have hA_deg : A.degree < (J.card : ℕ) := by
-    refine (degree_sum_le _ _).trans_lt ?_
-    rw [Finset.sup_lt_iff (WithBot.bot_lt_coe _)]
-    intro j hj
-    compute_degree
-    rw [Lagrange.degree_basis hα.injOn hj]
-    exact Nat.cast_lt.2 (by omega)
+    have _ (j : ι) (hj : j ∈ J) := Lagrange.natDegree_basis hα.injOn hj
+    nat_degree
   refine ⟨A, hA_deg, sub_eq_zero.1 (eq_zero_of_degree_lt_of_eval_finset_eq_zero
     (J.image fun i => C (α i)) ?_ ?_)⟩
   · have hinjC : Function.Injective (fun i : ι => (C (α i) : F[X])) := C_injective.comp hα
     rw [card_image_of_injective _ hinjC]
-    compute_degree!
+    nat_degree
   · intro y hy
     obtain ⟨i, hi, rfl⟩ := mem_image.1 hy
     have hAeval : A.eval (C (α i)) = qJ i := by
@@ -444,7 +439,7 @@ private lemma exists_primitive_bivariate_solution [Fintype ι] [DecidableEq F]
     | inr t =>
       simp only [M, Sum.elim_inr, colDeg]
       have := natDegree_curveCoordPoly_le u i
-      compute_degree!
+      nat_degree
   have hdep := berlekampWelch_cols_not_linearIndependent (α := α) (e := e) (k := k) (d := d)
     u S hde_lt_S hclose hk1
   obtain ⟨x, hx_ne, hMx, hx_deg⟩ := exists_cramer_kernel_vec M colDeg hM_deg hdep
@@ -647,13 +642,7 @@ private lemma exists_quotient_of_bivariate_solution [Fintype ι]
     conv_lhs => rw [eq_C_of_natDegree_eq_zero hbX_zero, eq_C_of_natDegree_eq_zero h2]
   set c₀ : F := (B₀.coeff 0).coeff 0
   have hc₀_ne : c₀ ≠ 0 := fun h0 => hB₀_ne (by rw [hB₀_eq_CC, h0, C_0, C_0])
-  refine ⟨C (C c₀⁻¹) * A₀, ?_, ?_⟩
-  · by_cases hP0 : C (C c₀⁻¹) * A₀ = 0
-    · rw [hP0, degree_zero]; exact WithBot.bot_lt_coe _
-    · rw [degree_eq_natDegree hP0, Nat.cast_lt]
-      have : (C (C c₀⁻¹) * A₀).natDegree ≤ k - 1 :=
-        (natDegree_C_mul_le _ _).trans (by rwa [hbX_zero, add_zero] at haX_le)
-      omega
+  refine ⟨C (C c₀⁻¹) * A₀, by nat_degree, ?_⟩
   · calc A = g * A₀ := hA_eq
       _ = g * (C (C c₀⁻¹) * C (C c₀) * A₀) := by
           rw [← C_mul, ← C_mul, inv_mul_cancel₀ hc₀_ne, C_1, C_1, one_mul]

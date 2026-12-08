@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Bounds
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 
 /-!
 # Exact native frontend from initialized signed input
@@ -30,6 +31,9 @@ public section
 namespace Cslib.Algorithms.WordRAM.ThreeSum.Frontend
 
 open Cslib.WordRAM
+
+attribute [local wram_arith] width ChanHe.Parameters.Math.budget
+  Layout.endpoint Layout.pointer Layout.payloads Layout.descriptors
 
 theorem parameterRegisters_injective : Function.Injective parameterRegisters :=
   fun _ _ h => Fin.ext (Nat.add_left_cancel (congrArg (Fin.val : Fin 128 → ℕ) h))
@@ -67,15 +71,12 @@ theorem exec_input {κ w : ℕ} (input : List ℤ) (hw : width κ input.length �
   let U := (n + 2) ^ κ
   let l := layout κ n
   let x : Data 128 := Data.init (input.map Signed.encode)
-  have hparam : ChanHe.Parameters.width κ n ≤ w := by dsimp only [width, n] at hw ⊢; omega
+  have hparam : ChanHe.Parameters.width κ n ≤ w := by wram_omega
   have hp := ChanHe.Parameters.budget_fits hparam
   have hfront := array_budget_fits hw
-  have hN : Fits w (1 + 4 * n) := hp.of_le (by dsimp only [ChanHe.Parameters.Math.budget]; omega)
-  have h2 : Fits w 2 := hp.of_le (by dsimp only [ChanHe.Parameters.Math.budget]; omega)
-  have hB : Fits w l.digits := hp.of_le (by
-    have := Nat.log_le_self 2 (4 * U)
-    dsimp only [l, layout, Cslib.Algorithms.ThreeSum.labelBits, ChanHe.Parameters.Math.budget]
-    rw [show 2 * (2 * U) = 4 * U by omega]; omega)
+  have hB : Fits w l.digits := by
+    dsimp only [l, layout, Cslib.Algorithms.ThreeSum.labelBits]
+    wram_omega [Nat.log_le_self 2 (2 * (2 * U))]
   have hU : 1 ≤ U := Nat.one_le_pow _ _ (by omega)
   suffices h : WP w (program κ) x fun y t =>
       t ≤ cost κ n - 1 ∧
@@ -96,13 +97,12 @@ theorem exec_input {κ w : ℕ} (input : List ℤ) (hw : width κ input.length �
       (by simpa only [Data.comap_mem, x, Data.init_mem_zero, List.length_map] using hp))
     canonical parameterRegisters_injective with a ⟨hop, ham⟩
   simp only [x, Data.init_mem_zero, List.length_map] at hop ham
-  wram_exec [radixSetup, hop.len, hop.digits, h2]
+  wram_exec * [radixSetup, hop.len, hop.digits]
   refine WP.name fun b hb => ?_
   have hmem : Block.HoldsList 1 (input.map Signed.encode) (b.comap radixRegisters).mem :=
     fun i => by
-      change b.mem (1 + i.val) = (input.map Signed.encode)[i.val]
-      rw [hb]; wram_simp [ham, Nat.add_comm]
-      simp [Data.init_mem_succ, List.getD, List.getElem?_eq_getElem i.isLt]
+      simp [Block.read, hb, ham, x, Data.comap_mem, Data.set_mem, Data.extend_mem, Nat.add_comm,
+        Data.init_mem_succ, List.getD, List.getElem?_eq_getElem i.isLt]
   obtain ⟨q, rs, heq, hqout, hqkeys, hqcounts, hnodup, horder, hset, hcounts, hframe⟩ :=
     RadixSort.deduplicate_exec (input.map Signed.encode) (b.comap radixRegisters)
       (by subst hb; wram_simp [List.length_map]) (by subst hb; wram_simp)
@@ -110,7 +110,8 @@ theorem exec_input {κ w : ℕ} (input : List ℤ) (hw : width κ input.length �
       (by subst hb; wram_simp [l, layout, U, n]) hmem
       (fun u hu => by
         obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hu; exact key_lt_two_pow hU (hvalues z hz))
-      (input_fits input hw hvalues).2 (by simpa only [List.length_map] using hN) hB h2
+      (input_fits input hw hvalues).2
+      (by wram_omega [List.length_map (as := input) (f := Signed.encode)]) hB (by wram_omega)
   have hrlen : rs.length ≤ n := by
     simpa only [List.length_map] using hnodup.length_le_of_subset fun k hk => (hset k).mp hk
   wram_call heq canonical radixRegisters_injective
@@ -122,7 +123,7 @@ theorem exec_input {κ w : ℕ} (input : List ℤ) (hw : width κ input.length �
       exact_mod_cast (show (z.natAbs : ℤ) ≤ U by
         simpa only [Int.natCast_natAbs] using hvalues z hz)⟩
   subst hb
-  wram_exec [arraySetup, hop.len, hop.magnitude, hop.digits, hqout, h2]
+  wram_exec * [arraySetup, hop.len, hop.magnitude, hop.digits]
   wram_call (Arrays.exec l rs _
       (by wram_simp [U, n]) (by wram_simp [l, layout, n]) (by wram_simp [l, layout, U, n])
       (by wram_simp [l, layout, n]; omega) (by wram_simp [l, layout, n]; omega)
@@ -131,27 +132,23 @@ theorem exec_input {κ w : ℕ} (input : List ℤ) (hw : width κ input.length �
       (by wram_simp [l, layout, n]; simpa only [List.length_map] using hqcounts)
       hrawkeys hfront)
     canonical arrayRegisters_injective with e ⟨hor, hregs, _, hrkeys, hrcounts, hrframe⟩
-  wram_exec [finish, hregs.descriptors, hregs.triples, hregs.heapEnd]
+  wram_exec * [finish, hregs.descriptors, hregs.triples, hregs.heapEnd]
   have hmul := Nat.mul_le_mul_left l.arrays (show 43 * rs.length + 32 ≤ 43 * n + 32 by omega)
   refine ⟨by
-      simp only [x, Data.init_mem_zero, List.length_map]
-      dsimp only [cost, l, layout, U, n] at hmul ⊢; omega,
+      simp only [x, Data.init_mem_zero, List.length_map, cost, l, layout, n] at hmul ⊢
+      omega,
     rs, hor, by wram_simp, by wram_simp, by wram_simp, hnodup, horder, hset, hcounts,
     hrkeys, hrcounts, ?_, ?_⟩
-  · constructor <;>
-      wram_simp [hop.len, hop.magnitude, hop.digits, hop.height, hop.fuel, hop.want,
-        hop.primeBound, hop.packedLen, hop.padding, n, U]
+  · struct_frame hop
   · intro baddr hbaddr
     have hnot (s k : ℕ) (hs : 1 ≤ s) (he : s + k ≤ l.endpoint) :
         baddr ∉ (Block.mk s k).footprint := fun hba => hbaddr (by
       simp only [Block.mem_footprint, Block.Owns] at hba ⊢; omega)
     have hdesc : 1 ≤ l.descriptors ∧ l.descriptors ≤ l.endpoint ∧ 1 + 4 * n ≤ l.endpoint := by
-      dsimp only [Layout.endpoint, Layout.pointer, Layout.payloads, Layout.descriptors, l, layout]
-      omega
-    wram_simp
-    rw [hrframe baddr (hnot _ _ hdesc.1 (by omega))]
-    wram_simp
-    rw [hframe baddr (by simpa only [List.length_map, n] using hnot 1 (4 * n) le_rfl hdesc.2.2)]
-    wram_simp [ham, x]
+      dsimp only [l, layout]
+      wram_omega
+    wram_simp [hrframe baddr (hnot _ _ hdesc.1 (by omega)),
+      hframe baddr (by simpa only [List.length_map, n] using hnot 1 (4 * n) le_rfl hdesc.2.2),
+      ham, x]
 
 end Cslib.Algorithms.WordRAM.ThreeSum.Frontend

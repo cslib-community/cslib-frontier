@@ -18,11 +18,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Tactic.PolyTime
 import Cslib.Computability.Circuit.Boolean.Shannon
 import CslibFrontier.Foundations.Data.Nat.Log
 import Cslib.Foundations.Data.Nat.Asymptotics
@@ -419,40 +416,12 @@ open ComputableInPolyTime in
 /-- The verifier for Kannan's language is polynomial-time. -/
 private theorem computableInPolyTime_verifier (k : ℕ) :
     ComputableInPolyTime (verifier k) (encProd encBits encBits) encBool := by
-  have hn := length_bits.comp (fst encBits encBits)
-  have hm : ComputableInPolyTime (fun p : List Bool × List Bool => arity k p.1.length)
-      (encProd encBits encBits) encUnary := by
-    unfold arity
-    fun_prop
-  have htb : ComputableInPolyTime (fun p : List Bool × List Bool => tableBound k p.1.length)
-      (encProd encBits encBits) encUnary := by
-    unfold tableBound
-    fun_prop
-  have hcb : ComputableInPolyTime (fun p : List Bool × List Bool => certBound k p.1.length)
-      (encProd encBits encBits) encUnary := by
-    unfold certBound certLength
-    fun_prop
-  have hs : ComputableInPolyTime (fun p : List Bool × List Bool => threshold k p.1.length)
-      (encProd encBits encBits) encNat :=
-    unary_to_binary.comp (by fun_prop)
-  have hM := binary_to_unary_bounded (binary_two_pow.comp hm) htb fun _ => two_pow_arity_le k _
-  have hT := bitsTakeWithInput (snd encBits encBits) hM
-  have hT' := bitsTakeWithInput (bitsDropWithInput (snd encBits encBits) htb) hM
-  have hc := bitsDropWithInput (snd encBits encBits)
-    (show ComputableInPolyTime (fun p : List Bool × List Bool => 2 * tableBound k p.1.length)
-      (encProd encBits encBits) encUnary by fun_prop)
-  have hc' := bitsDropWithInput (snd encBits encBits)
-    (show ComputableInPolyTime
-      (fun p : List Bool × List Bool => 2 * tableBound k p.1.length + certBound k p.1.length)
-      (encProd encBits encBits) encUnary by fun_prop)
-  have hval := MCSP.computableInPolyTime_tableValue.comp
-    (hT.prod (bitsTakeWithInput (fst encBits encBits) hm))
-  unfold verifier
-  have hnotVerifier := bool_not.comp' (MCSP.computableInPolyTime_tableVerifier.comp'
-    ((hT.prod hs).prod hc))
-  have hlt := bool_not.comp' (binary_lt' (bitsBinaryValue.comp' hT') (bitsBinaryValue.comp' hT))
-  have hverifier' := MCSP.computableInPolyTime_tableVerifier.comp' ((hT'.prod hs).prod hc')
-  exact bool_and' (bool_and' hnotVerifier (bool_or' hlt hverifier')) hval
+  have _ : ComputableInPolyTime (fun p : List Bool × List Bool => 2 ^ arity k p.1.length)
+      (encProd encBits encBits) encUnary :=
+    binary_to_unary_bounded (by polytime [arity]) (by polytime)
+      fun _ => two_pow_arity_le k _
+  have _ := MCSP.computableInPolyTime_tableVerifier
+  polytime [verifier, table, arity, tableBound, certBound, certLength, threshold]
 
 /-- **Kannan's language is in `Σ₃`.** -/
 theorem language_mem_SigmaP_three (k : ℕ) :

@@ -14,19 +14,14 @@ public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.List.GetD
@@ -181,9 +176,7 @@ theorem computableInPolyTime_primeSearchBound {γ : Type} {encIn : γ ↪ List B
     {B k : γ → ℕ} (hB : ComputableInPolyTime B encIn encUnary)
     (hk : ComputableInPolyTime k encIn encUnary) :
     ComputableInPolyTime (fun x => primeSearchBound (B x) (k x)) encIn encUnary := by
-  unfold primeSearchBound
-  exact ComputableInPolyTime.unary_mul' (.const 4)
-    ((ComputableInPolyTime.unary_pow 2).comp ((hB.unary_add' hk).unary_add' (.const 46)))
+  polytime [primeSearchBound]
 
 /-- Computing `primeList` in unary is polynomial-time. -/
 @[fun_prop]
@@ -192,12 +185,10 @@ theorem computableInPolyTime_primeList {γ : Type} {encIn : γ ↪ List Bool}
     (hk : ComputableInPolyTime k encIn encUnary) :
     ComputableInPolyTime (fun x => primeList (B x) (k x)) encIn (encList encUnary) := by
   unfold primeList
-  exact ComputableInPolyTime.filterWithInput
-    (test := fun x p => decide (B x < p) && decide p.Prime)
-    (ComputableInPolyTime.range.comp' (computableInPolyTime_primeSearchBound hB hk))
-    (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.unary_lt' (hB.comp' (.fst _ _)) (.snd _ _))
-      (ComputableInPolyTime.unary_decide_prime.comp' (.snd _ _)))
+  refine ComputableInPolyTime.filterWithInput (by polytime) ?_
+  have : ComputableInPolyTime (fun q : γ × ℕ => decide q.2.Prime) (encProd encIn encUnary)
+      encBool := ComputableInPolyTime.unary_decide_prime.comp (by polytime)
+  polytime
 
 /-! ### Direct CNF arithmetization -/
 
@@ -677,6 +668,8 @@ private lemma subModPos_pt {γ : Type} {encIn : γ ↪ List Bool} {p a b : γ �
   unfold subModPos
   fun_prop
 
+attribute [local fun_prop] posMod_pt subModPos_pt
+
 private lemma foldlMod_pt {γ : Type} {encIn : γ ↪ List Bool} {p init : γ → ℕ} {ls : γ → List ℕ}
     {op : ℕ → ℕ → ℕ}
     (hp : ComputableInPolyTime p encIn encUnary)
@@ -687,12 +680,8 @@ private lemma foldlMod_pt {γ : Type} {encIn : γ ↪ List Bool} {p init : γ �
     ComputableInPolyTime
       (fun x => (ls x).foldl (fun acc a => op acc a % posMod (p x)) (init x))
       encIn encUnary := by
-  have hpm := posMod_pt hp
-  have hstep : ComputableInPolyTime (fun q : (γ × ℕ) × ℕ => op q.1.2 q.2 % posMod (p q.1.1))
-      (encProd (encProd encIn encUnary) encUnary) encUnary :=
-    unary_mod' (hop.comp ((fst _ _).snd'.prod (snd _ _))) (hpm.comp (fst _ _).fst')
   refine foldlWithInput_of_bounded_growth (encA := encUnary) (encL := encList encUnary)
-    hinit ⟨hls, hstep, inferInstance, inferInstance⟩
+    hinit ⟨hls, by polytime, inferInstance, inferInstance⟩
     (growth := fun x => p x + 1) ⟨(polyBounded hp).add (.const 1), fun x acc a _ => ?_⟩
   have hlt := Nat.mod_lt (op acc a) (posMod_pos (p x))
   have hle := posMod_le (p x)
@@ -701,9 +690,8 @@ private lemma foldlMod_pt {γ : Type} {encIn : γ ↪ List Bool} {p init : γ �
 private lemma listProdMod_pt {γ : Type} {encIn : γ ↪ List Bool} {p : γ → ℕ} {ls : γ → List ℕ}
     (hp : ComputableInPolyTime p encIn encUnary)
     (hls : ComputableInPolyTime ls encIn (encList encUnary)) :
-    ComputableInPolyTime (fun x => listProdMod (p x) (ls x)) encIn encUnary := by
-  have := posMod_pt hp
-  exact foldlMod_pt (op := (· * ·)) hp (by fun_prop) hls (unary_mul' (fst _ _) (snd _ _))
+    ComputableInPolyTime (fun x => listProdMod (p x) (ls x)) encIn encUnary :=
+  foldlMod_pt (op := (· * ·)) hp (by polytime) hls (by polytime)
 
 private lemma listSumMod_pt {γ : Type} {encIn : γ ↪ List Bool} {p : γ → ℕ} {ls : γ → List ℕ}
     (hp : ComputableInPolyTime p encIn encUnary)
@@ -711,7 +699,7 @@ private lemma listSumMod_pt {γ : Type} {encIn : γ ↪ List Bool} {p : γ → �
     ComputableInPolyTime (fun x => listSumMod (p x) (ls x)) encIn encUnary :=
   foldlMod_pt (op := (· + ·)) hp (const 0) hls (unary_add' (fst _ _) (snd _ _))
 
-attribute [local fun_prop] posMod_pt subModPos_pt listProdMod_pt listSumMod_pt
+attribute [local fun_prop] listProdMod_pt listSumMod_pt
 
 /-- Modular CNF evaluation `evalMod` is polynomial-time with `p` and `xs` in unary. -/
 @[fun_prop]
@@ -747,6 +735,8 @@ theorem computableInPolyTime_lagrangeEvalMod {γ : Type} {encIn : γ ↪ List Bo
   fun_prop
 
 end PolyTimeMod
+
+attribute [local fun_prop] posMod_pt
 
 /-! ### Fixed-prime `m`-round sum-check -/
 
@@ -800,36 +790,27 @@ private lemma sumCheckStep_pt {γ : Type} {encIn : γ ↪ List Bool}
       (fun q : (γ × SumCheckState) × ℕ =>
         sumCheckStep (φ q.1.1) (p q.1.1) (oracle q.1.1) q.1.2 q.2)
       (encProd (encProd encIn encSumCheckState) encUnary) encSumCheckState := by
-  open ComputableInPolyTime in
-  have hpm := posMod_pt hp
-  have hD : ComputableInPolyTime (fun x => (φ x).vars.length) encIn encUnary := by fun_prop
   let encStep := encProd (encProd encIn encSumCheckState) encUnary
   have hfst : ComputableInPolyTime (fun q : (γ × SumCheckState) × ℕ => q.1.1) encStep encIn :=
-    (fst _ _).fst'
-  have hst : ComputableInPolyTime (fun q : (γ × SumCheckState) × ℕ => q.1.2)
-      encStep encSumCheckState := (fst _ _).snd'
-  have hpmq := hpm.comp hfst
-  have hpref := encSumCheckState_prefixVals_polyTime hst
-  have hzmod := unary_mod' (snd _ _) hpmq
-  unfold sumCheckStep
+    by polytime
+  have hpmq : ComputableInPolyTime (fun q : (γ × SumCheckState) × ℕ => posMod (p q.1.1))
+      encStep encUnary := posMod_pt (hp.comp hfst)
   have hys : ComputableInPolyTime
       (fun q : (γ × SumCheckState) × ℕ =>
         (List.range ((φ q.1.1).vars.length + 1)).map fun u =>
           oracle q.1.1 q.1.2.prefixVals u % posMod (p q.1.1))
-      encStep (encList encUnary) :=
-    mapWithInput (range.comp (unary_add' (hD.comp hfst) (const 1)))
-      (unary_mod' (horacle.comp (((hfst.comp (fst _ _)).prod
-        (hpref.comp (fst _ _))).prod (snd _ _))) (hpmq.comp (fst _ _)))
-  have hlag := computableInPolyTime_lagrangeEvalMod (hp.comp hfst) (hD.comp hfst) hzmod hys
-  have hcond := decide_eq'
-    (unary_mod' (unary_add' (listGetDWithInput hys (const 0) 0)
-      (listGetDWithInput hys (const 1) 0)) hpmq)
-    (unary_mod' (encSumCheckState_claim_polyTime hst) hpmq)
-  exact ite' (bool_not.comp (encSumCheckState_passed_polyTime hst)) hst
-    (ite_decide hcond
-      (encSumCheckState_mk_polyTime
-        (listAppend' hpref (cons' hzmod (const []))) hlag (const true))
-      (encSumCheckState_mk_polyTime hpref (const 0) (const false)))
+      encStep (encList encUnary) := by
+    refine ComputableInPolyTime.mapWithInput (by polytime) ?_
+    have hor : ComputableInPolyTime
+        (fun r : ((γ × SumCheckState) × ℕ) × ℕ => oracle r.1.1.1 r.1.1.2.prefixVals r.2)
+        (encProd encStep encUnary) encUnary :=
+      horacle.comp (g := fun r : ((γ × SumCheckState) × ℕ) × ℕ =>
+        ((r.1.1.1, r.1.1.2.prefixVals), r.2)) (by polytime)
+    exact ComputableInPolyTime.unary_mod' hor
+      (hpmq.comp (ComputableInPolyTime.fst encStep encUnary))
+  unfold sumCheckStep
+  exact ComputableInPolyTime.ite' (by polytime) (by polytime)
+    (ComputableInPolyTime.ite_decide (by polytime) (by polytime) (by polytime))
 
 private lemma sumCheckVerify_foldl_pt {γ : Type} {encIn : γ ↪ List Bool}
     {φ : γ → CNF ℕ} {p c₀ : γ → ℕ} {zs : γ → List ℕ} {oracle : γ → List ℕ → ℕ → ℕ}
@@ -873,14 +854,9 @@ theorem computableInPolyTime_sumCheckVerify {γ : Type} {encIn : γ ↪ List Boo
       (encProd (encProd encIn (encList encUnary)) encUnary) encUnary) :
     ComputableInPolyTime (fun x => sumCheckVerify (φ x) (p x) (c₀ x) (oracle x) (zs x))
       encIn encBool := by
-  open ComputableInPolyTime in
-  have hpm := posMod_pt hp
-  have hfold := sumCheckVerify_foldl_pt hφ hp hc₀ hzs horacle
+  have := sumCheckVerify_foldl_pt hφ hp hc₀ hzs horacle
   unfold sumCheckVerify
-  exact bool_and' (encSumCheckState_passed_polyTime hfold)
-    (decide_eq' (unary_mod' (encSumCheckState_claim_polyTime hfold) hpm)
-      (unary_mod' (computableInPolyTime_evalMod hp hφ (encSumCheckState_prefixVals_polyTime hfold))
-        hpm))
+  exact ComputableInPolyTime.bool_and' (by polytime) (by polytime)
 
 /-- Unfolding equation for one active `sumCheckStep` at a nonzero modulus `p`. -/
 theorem sumCheckStep_of_passed_true (φ : CNF ℕ) {p : ℕ} (hp : p ≠ 0) (oracle : List ℕ → ℕ → ℕ)

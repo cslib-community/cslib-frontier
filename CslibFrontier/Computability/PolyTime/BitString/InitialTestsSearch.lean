@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Probability.SmallBias.Random
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
@@ -278,37 +279,118 @@ private theorem allPositiveIndices_cert {α γ : Type} {encIn : α ↪ List Bool
     (fun _ _ _ => le_rfl) fun a j _ => ?_).snd.snd).mono_const 1 fun _ => by omega).congr hf⟩
   rw [length_encProd, run_allIndex_fst test]; simp only [encBool_apply, List.length_singleton]
   omega
+private theorem allPositiveIndices_congr {γ γ' : Type} (width : ℕ) (ctx : γ) (ctx' : γ')
+    (initOk : Bool) (test : γ → ℕ → Bool) (test' : γ' → ℕ → Bool)
+    (h : ∀ i, test ctx i = test' ctx' i) :
+    allPositiveIndices width ctx initOk test = allPositiveIndices width ctx' initOk test' := by
+  rw [Bool.eq_iff_iff, allPositiveIndices_eq_true_iff, allPositiveIndices_eq_true_iff]
+  simp only [h]
+
+/-- Running witness payload `(found, best)` for sequential matrix search. -/
+private structure SearchPay where
+  /-- Whether a passing matrix has been found. -/
+  found : Bool
+  /-- First passing matrix found so far, or the all-`false` fallback matrix. -/
+  best : List (List Bool)
+
+/-- Encoding of `SearchPay` matching `encProd encBool (encList encBits)`. -/
+private enc_structure encSearchPay : SearchPay where
+  found : encBool, best : (encList encBits)
+
+/-- Loop state `(query, pay)` for sequential matrix search over a fixed query `query : Q`. -/
+private structure SearchState (Q : Type) where
+  /-- Fixed query parameters carried through the fold. -/
+  query : Q
+  /-- Current search payload `(found, best)`. -/
+  pay : SearchPay
+
+section
+variable {Q : Type}
+
+/-- Encoding of `SearchState Q` matching `encProd encQ encSearchPay`. -/
+private enc_structure encSearchState (encQ : Q ↪ List Bool) : SearchState Q where
+  query : encQ, pay : encSearchPay
+
+end
+
+attribute [local fun_prop]
+  encSearchState_query_polyTime encSearchState_pay_polyTime encSearchState_mk_polyTime
+
 private abbrev searchMatrixStep {Q : Type} (rowsOf colsOf : Q → ℕ)
-    (check : Q → List (List Bool) → Bool)
-    (p : ℕ × (Q × (Bool × List (List Bool)))) : Q × (Bool × List (List Bool)) :=
-  let q := p.2.1
-  (q, if p.2.2.1 then p.2.2 else
+    (check : Q → List (List Bool) → Bool) (p : ℕ × SearchState Q) : SearchState Q :=
+  let q := p.2.query
+  ⟨q, if p.2.pay.found then p.2.pay else
     let cand := listRows (rowsOf q) (colsOf q) (lowBits (rowsOf q * colsOf q) p.1)
-    if check q cand then (true, cand) else p.2.2)
+    if check q cand then ⟨true, cand⟩ else p.2.pay⟩
 private abbrev searchMatrix {Q : Type} (rowsOf colsOf : Q → ℕ)
     (check : Q → List (List Bool) → Bool) (q : Q) : List (List Bool) :=
   (IndexFold.run (searchMatrixStep rowsOf colsOf check) (2 ^ (rowsOf q * colsOf q))
-    (q, (false, listRows (rowsOf q) (colsOf q) []))).2.2.2
+    ⟨q, ⟨false, listRows (rowsOf q) (colsOf q) []⟩⟩).2.pay.best
+private theorem run_searchMatrixStep_eq_tuple {Q Q' : Type} (e : Q → Q')
+    (rowsOf colsOf : Q → ℕ) (check : Q → List (List Bool) → Bool)
+    (rowsOf' colsOf' : Q' → ℕ) (check' : Q' → List (List Bool) → Bool)
+    (hrows : ∀ q, rowsOf' (e q) = rowsOf q) (hcols : ∀ q, colsOf' (e q) = colsOf q)
+    (hcheck : ∀ q M, check' (e q) M = check q M) (n : ℕ) (q : Q) :
+    let st := (IndexFold.run (searchMatrixStep rowsOf colsOf check) n
+      ⟨q, ⟨false, listRows (rowsOf q) (colsOf q) []⟩⟩).2
+    IndexFold.run (fun (p : ℕ × Q' × Bool × List (List Bool)) =>
+      (p.2.1, if p.2.2.1 then p.2.2 else
+        let cand := listRows (rowsOf' p.2.1) (colsOf' p.2.1)
+          (lowBits (rowsOf' p.2.1 * colsOf' p.2.1) p.1)
+        if check' p.2.1 cand then (true, cand) else p.2.2)) n
+      (e q, false, listRows (rowsOf' (e q)) (colsOf' (e q)) []) =
+    (n, e st.query, st.pay.found, st.pay.best) := by
+  induction n with
+  | zero => simp only [IndexFold.run_zero, hrows, hcols]
+  | succ n ih =>
+    dsimp only at ih ⊢
+    rw [IndexFold.run_succ, ih, IndexFold.run_succ]
+    have hq : (IndexFold.run (searchMatrixStep rowsOf colsOf check) n
+        ⟨q, ⟨false, listRows (rowsOf q) (colsOf q) []⟩⟩).2.query = q := by
+      clear ih; induction n with
+      | zero => rfl
+      | succ k ihk => simp only [IndexFold.run_succ, IndexFold.step, searchMatrixStep, ihk]
+    dsimp only [IndexFold.step, searchMatrixStep]
+    rw [IndexFold.run_index, hq, hrows, hcols, hcheck]
+    cases hfound : (IndexFold.run (searchMatrixStep rowsOf colsOf check) n
+        ⟨q, ⟨false, listRows (rowsOf q) (colsOf q) []⟩⟩).2.pay.found <;>
+      simp only [hfound, Bool.false_eq_true, ↓reduceIte]
+    split_ifs <;> simp only [hfound]
+private theorem searchMatrix_eq_tuple {Q Q' : Type} (e : Q → Q')
+    (rowsOf colsOf : Q → ℕ) (check : Q → List (List Bool) → Bool)
+    (rowsOf' colsOf' : Q' → ℕ) (check' : Q' → List (List Bool) → Bool)
+    (hrows : ∀ q, rowsOf' (e q) = rowsOf q) (hcols : ∀ q, colsOf' (e q) = colsOf q)
+    (hcheck : ∀ q M, check' (e q) M = check q M) (q : Q) :
+    (IndexFold.run (fun (p : ℕ × Q' × Bool × List (List Bool)) =>
+      (p.2.1, if p.2.2.1 then p.2.2 else
+        let cand := listRows (rowsOf' p.2.1) (colsOf' p.2.1)
+          (lowBits (rowsOf' p.2.1 * colsOf' p.2.1) p.1)
+        if check' p.2.1 cand then (true, cand) else p.2.2))
+      (2 ^ (rowsOf' (e q) * colsOf' (e q)))
+      (e q, false, listRows (rowsOf' (e q)) (colsOf' (e q)) [])).2.2.2 =
+    searchMatrix rowsOf colsOf check q := by
+  rw [run_searchMatrixStep_eq_tuple e rowsOf colsOf check rowsOf' colsOf' check'
+    hrows hcols hcheck, hrows, hcols]
 private theorem run_searchMatrixStep_inv {Q : Type} (rowsOf colsOf : Q → ℕ)
     (check : Q → List (List Bool) → Bool) (n : ℕ) (q : Q) :
     let out := (IndexFold.run (searchMatrixStep rowsOf colsOf check) n
-      (q, (false, listRows (rowsOf q) (colsOf q) []))).2
-    out.1 = q ∧ (∃ w, out.2.2 = listRows (rowsOf q) (colsOf q) w) ∧
-      (out.2.1 = true → check q out.2.2 = true) ∧
+      ⟨q, ⟨false, listRows (rowsOf q) (colsOf q) []⟩⟩).2
+    out.query = q ∧ (∃ w, out.pay.best = listRows (rowsOf q) (colsOf q) w) ∧
+      (out.pay.found = true → check q out.pay.best = true) ∧
       ((∃ i < n, check q (listRows (rowsOf q) (colsOf q)
-        (lowBits (rowsOf q * colsOf q) i)) = true) → out.2.1 = true) := by
+        (lowBits (rowsOf q * colsOf q) i)) = true) → out.pay.found = true) := by
   induction n with
   | zero => exact ⟨rfl, ⟨[], rfl⟩, fun h => Bool.noConfusion h,
       fun ⟨_, hi, _⟩ => (Nat.not_lt_zero _ hi).elim⟩
   | succ n ih =>
     obtain ⟨hq, ⟨w, hw⟩, hsound, hcomp⟩ := ih; dsimp only; rw [IndexFold.run_succ]
     set cur := (IndexFold.run (searchMatrixStep rowsOf colsOf check) n
-      (q, (false, listRows (rowsOf q) (colsOf q) []))).2
+      ⟨q, ⟨false, listRows (rowsOf q) (colsOf q) []⟩⟩).2
     have hpair : IndexFold.run (searchMatrixStep rowsOf colsOf check) n
-        (q, (false, listRows (rowsOf q) (colsOf q) [])) = (n, cur) :=
+        ⟨q, ⟨false, listRows (rowsOf q) (colsOf q) []⟩⟩ = (n, cur) :=
       Prod.ext (IndexFold.run_index _ _ _) rfl
     rw [hpair]; dsimp only [IndexFold.step, searchMatrixStep]; rw [hq]; refine ⟨rfl, ?_⟩
-    cases hfound : cur.2.1
+    cases hfound : cur.pay.found
     · rw [ite_eq_right Bool.false_ne_true]
       set cand := listRows (rowsOf q) (colsOf q) (lowBits (rowsOf q * colsOf q) n)
       cases hcand : check q cand
@@ -344,43 +426,48 @@ private theorem searchMatrix_cert {α Q : Type} {encIn : α ↪ List Bool} {encQ
       c.FactorTimePolySpace
         (fun a => (2 ^ (rowsOf (qOf a) * colsOf (qOf a)) + 1) * (2 ^ wCheck (qOf a) + 1)) := by
   obtain ⟨_, hCheck⟩ := hCheck
-  let encPay := encProd encBool (encList encBits)
-  let encSt := encProd encQ encPay
+  let encSt := encSearchState encQ
   let encFull := encProd encNat encSt
-  let cand (p : ℕ × (Q × (Bool × List (List Bool)))) : List (List Bool) :=
-    listRows (rowsOf p.2.1) (colsOf p.2.1) (lowBits (rowsOf p.2.1 * colsOf p.2.1) p.1)
+  let cand (p : ℕ × SearchState Q) : List (List Bool) :=
+    listRows (rowsOf p.2.query) (colsOf p.2.query)
+      (lowBits (rowsOf p.2.query * colsOf p.2.query) p.1)
   have hcand : ComputableInPolyTime cand encFull (encList encBits) := by polytime
   have hinit : ComputableInPolyTime
-      (fun a => (qOf a, (false, listRows (rowsOf (qOf a)) (colsOf (qOf a)) []))) encIn encSt := by
+      (fun a => (⟨qOf a, ⟨false, listRows (rowsOf (qOf a)) (colsOf (qOf a)) []⟩⟩ :
+        SearchState Q)) encIn encSt := by
     polytime
   have hPayStep := (((NativeCertificate.FactorTimePolySpace.ofPolyTime
-      (enc := encFull) (eβ := encProd encPay (encList encBits))
-      (f := fun p => (p.2.2, cand p)) (by polytime)).mono
+      (enc := encFull) (eβ := encProd encSearchPay (encList encBits))
+      (f := fun p => (p.2.pay, cand p)) (by polytime)).mono
       fun _ => Nat.le_add_left 1 _).prod_same
-    (hCheck.comp_polyPre (enc := encFull) (f := fun p => (p.2.1, cand p))
+    (hCheck.comp_polyPre (enc := encFull) (f := fun p => (p.2.query, cand p))
       (by polytime) fun _ => Nat.le_add_left 1 _)).comp_ofPolyTime
-    (fun _ => Nat.le_add_left 1 _) (eγ := encPay)
-    (r := fun x : ((Bool × List (List Bool)) × List (List Bool)) × Bool =>
-      if x.1.1.1 then x.1.1 else if x.2 then (true, x.1.2) else x.1.1) (by polytime)
+    (fun _ => Nat.le_add_left 1 _) (eγ := encSearchPay)
+    (r := fun x : (SearchPay × List (List Bool)) × Bool =>
+      if x.1.1.found then x.1.1 else if x.2 then ⟨true, x.1.2⟩ else x.1.1) (by polytime)
   have hStep := (((NativeCertificate.FactorTimePolySpace.ofPolyTime
-      (enc := encFull) (eβ := encQ) (f := fun p => p.2.1) (by polytime)).mono
-      fun _ => Nat.le_add_left 1 _).prod_same hPayStep).congr
-    (f' := searchMatrixStep rowsOf colsOf check) (fun _ => rfl)
+      (enc := encFull) (eβ := encQ) (f := fun p => p.2.query) (by polytime)).mono
+      fun _ => Nat.le_add_left 1 _).prod_same hPayStep).comp_ofPolyTime
+    (fun _ => Nat.le_add_left 1 _) (eγ := encSt) (r := fun x : Q × SearchPay => ⟨x.1, x.2⟩)
+    (by polytime) |>.congr (f' := searchMatrixStep rowsOf colsOf check) fun _ => rfl
   let B (a : α) : ℕ :=
     2 * (encQ (qOf a)).length + 1 + (3 + rowsOf (qOf a) * (2 * colsOf (qOf a) + 1))
   have hBP : PolyBounded (fun a => (encIn a).length) B := by growth_poly
   have hB (a : α) (j : ℕ) (_ : j ≤ 2 ^ (rowsOf (qOf a) * colsOf (qOf a))) :
       (encSt (IndexFold.run (searchMatrixStep rowsOf colsOf check) j
-        (qOf a, (false, listRows (rowsOf (qOf a)) (colsOf (qOf a)) []))).2).length ≤ B a := by
+        ⟨qOf a, ⟨false, listRows (rowsOf (qOf a)) (colsOf (qOf a)) []⟩⟩).2).length ≤ B a := by
     obtain ⟨hq_eq, ⟨w, hw⟩, -, -⟩ := run_searchMatrixStep_inv rowsOf colsOf check j (qOf a)
-    enc_len [encSt, encPay, List.length_singleton, hq_eq, hw, length_encList_listRows, B]
-  exact ⟨_, (IndexFold.certificate_factorTimePolySpace
+    enc_len [encSt, encSearchState_apply, encSearchPay_apply, List.length_singleton, hq_eq, hw,
+      length_encList_listRows, B]
+  exact ⟨_, ((IndexFold.certificate_factorTimePolySpace
     (NativeCertificate.ofPolyTime_isPolynomial (by polytime))
     (NativeCertificate.ofPolyTime_isPolynomial hinit) hStep
     (K := fun a => 2 ^ wCheck (qOf a) + 1) (B := B)
     (fun _ => Nat.le_add_left 1 _) hBP
     (fun a j _ => Nat.le_of_eq (congrArg (fun x => 2 ^ wCheck x + 1)
-      (run_searchMatrixStep_inv rowsOf colsOf check j (qOf a)).1)) hB).snd.snd.snd⟩
+      (run_searchMatrixStep_inv rowsOf colsOf check j (qOf a)).1)) hB).snd).comp_ofPolyTime
+    (fun _ => Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
+    (r := fun st : SearchState Q => st.pay.best) (by polytime)⟩
 
 /-! ### Polynomial-time and streaming checkers -/
 private theorem list_eq_ofFn_ofList {r c : ℕ} {M : List (List Bool)}
@@ -393,11 +480,32 @@ private theorem ofList_getD_ofFn {r c : ℕ} (A : Fin r → BitString c) (i : Fi
     ofList c ((List.ofFn fun k => List.ofFn (A k)).getD i.val []) = A i := by
   simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt, ↓reduceDIte,
     Option.getD_some, ofList_ofFn]
-private abbrev BiasHdr := ℕ × ℕ × ℕ × ℕ
-private abbrev BiasQ := BiasHdr × List (List Bool)
-private abbrev encBiasHdr : BiasHdr ↪ List Bool :=
-  encProd encUnary (encProd encUnary (encProd encNat encNat))
-private abbrev encBiasQ : BiasQ ↪ List Bool := encProd encBiasHdr (encList encBits)
+/-- Parameters `(ell, d, maxBiasNum, maxBiasDen)` for small-bias shift checking and search. -/
+private structure BiasHdr where
+  /-- Bit length of each shift row (encoded in unary). -/
+  ell : ℕ
+  /-- Number of shift rows (encoded in unary). -/
+  d : ℕ
+  /-- Numerator of the bias bound (encoded in binary). -/
+  maxBiasNum : ℕ
+  /-- Denominator of the bias bound (encoded in binary). -/
+  maxBiasDen : ℕ
+
+/-- Query `(hdr, shifts)` for `checkSmallBiasShifts`. -/
+private structure BiasQ where
+  /-- Small-bias shift parameters. -/
+  hdr : BiasHdr
+  /-- Candidate shift rows. -/
+  shifts : List (List Bool)
+
+/-- Encoding of `BiasHdr` matching `encProd encUnary (encProd encUnary (encProd encNat encNat))`.
+-/
+private enc_structure encBiasHdr : BiasHdr where
+  ell : encUnary, d : encUnary, maxBiasNum : encNat, maxBiasDen : encNat
+
+/-- Encoding of `BiasQ` matching `encProd encBiasHdr (encList encBits)`. -/
+private enc_structure encBiasQ : BiasQ where
+  hdr : encBiasHdr, shifts : (encList encBits)
 
 /-- Streaming small-bias shift checker ([OpenAI2026ETH], Lemma 6.1, eq. (6.2)): checks that
 `shifts` has `d` rows of length `ell` and `|d - 2 * odd(b)| * maxBiasDen ≤ maxBiasNum * d` on all
@@ -413,6 +521,25 @@ def checkSmallBiasShifts (ell d maxBiasNum maxBiasDen : ℕ) (shifts : List (Lis
     (2 ^ ell) (((ell, d, maxBiasNum, maxBiasDen), shifts),
       (shifts.length == d) && shifts.all (fun row => row.length == ell))
   ok
+private theorem checkSmallBiasShifts_eq_allPositiveIndices (q : BiasQ) :
+    checkSmallBiasShifts q.hdr.ell q.hdr.d q.hdr.maxBiasNum q.hdr.maxBiasDen q.shifts =
+      allPositiveIndices q.hdr.ell q
+        ((q.shifts.length == q.hdr.d) && q.shifts.all (fun row => row.length == q.hdr.ell))
+        (fun q idx =>
+          let bits := lowBits q.hdr.ell idx
+          let odd := q.shifts.countP (fun row => listDot row bits)
+          let diff := (q.hdr.d - 2 * odd) + (2 * odd - q.hdr.d)
+          decide (diff * q.hdr.maxBiasDen ≤ q.hdr.maxBiasNum * q.hdr.d)) :=
+  allPositiveIndices_congr q.hdr.ell
+    ((q.hdr.ell, q.hdr.d, q.hdr.maxBiasNum, q.hdr.maxBiasDen), q.shifts) q
+    ((q.shifts.length == q.hdr.d) && q.shifts.all (fun row => row.length == q.hdr.ell))
+    (fun p idx =>
+      let bits := lowBits p.1.1 idx
+      let odd := p.2.countP (fun row => listDot row bits)
+      let diff := (p.1.2.1 - 2 * odd) + (2 * odd - p.1.2.1)
+      decide (diff * p.1.2.2.2 ≤ p.1.2.2.1 * p.1.2.1))
+    _ fun _ => rfl
+
 /-- Exact characterization of `checkSmallBiasShifts` for `d ≥ 1` and `0 < maxBiasDen`. -/
 theorem checkSmallBiasShifts_eq_true_iff {ell d maxBiasNum maxBiasDen : ℕ} [NeZero d]
     (hden : 0 < maxBiasDen) (shifts : List (List Bool)) :
@@ -422,20 +549,12 @@ theorem checkSmallBiasShifts_eq_true_iff {ell d maxBiasNum maxBiasDen : ℕ} [Ne
           ((uniformOfFintype (Fin d)).map fun j => ofList ell (shifts.getD j.val [])) := by
   have hd : 0 < d := NeZero.pos d; have hdR : (0 : ℝ) < d := by exact_mod_cast hd
   have hdenR : (0 : ℝ) < maxBiasDen := by exact_mod_cast hden
-  rw [show checkSmallBiasShifts ell d maxBiasNum maxBiasDen shifts =
-    allPositiveIndices ((fun q : BiasQ => q.1.1) ((ell, d, maxBiasNum, maxBiasDen), shifts))
-      ((ell, d, maxBiasNum, maxBiasDen), shifts)
-      ((shifts.length == d) && shifts.all (fun row => row.length == ell))
-      (fun q idx =>
-        let bits := lowBits q.1.1 idx
-        let odd := q.2.countP (fun row => listDot row bits)
-        let diff := (q.1.2.1 - 2 * odd) + (2 * odd - q.1.2.1)
-        decide (diff * q.1.2.2.2 ≤ q.1.2.2.1 * q.1.2.1)) from rfl,
-    allPositiveIndices_lowBits_eq_true_iff (fun q : BiasQ => q.1.1) _ _
+  rw [checkSmallBiasShifts_eq_allPositiveIndices ⟨⟨ell, d, maxBiasNum, maxBiasDen⟩, shifts⟩,
+    allPositiveIndices_lowBits_eq_true_iff (fun q : BiasQ => q.hdr.ell) _ _
       (fun q bits =>
-        let odd := q.2.countP (fun row => listDot row bits)
-        let diff := (q.1.2.1 - 2 * odd) + (2 * odd - q.1.2.1)
-        decide (diff * q.1.2.2.2 ≤ q.1.2.2.1 * q.1.2.1))]
+        let odd := q.shifts.countP (fun row => listDot row bits)
+        let diff := (q.hdr.d - 2 * odd) + (2 * odd - q.hdr.d)
+        decide (diff * q.hdr.maxBiasDen ≤ q.hdr.maxBiasNum * q.hdr.d))]
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
   set s : Fin d → Fin ell → Bool := fun j => ofList ell (shifts.getD j.val [])
   have hodd_eq (hlen : shifts.length = d) (hrows : ∀ row ∈ shifts, row.length = ell)
@@ -471,20 +590,22 @@ theorem checkSmallBiasShifts_eq_true_iff {ell d maxBiasNum maxBiasDen : ℕ} [Ne
       Bool.eq_true_of_not_eq_false hi₀⟩⟩)
 private theorem checkSmallBiasShifts_cert_aux :
     ∃ c : NativeCertificate
-        (fun q : BiasQ => checkSmallBiasShifts q.1.1 q.1.2.1 q.1.2.2.1 q.1.2.2.2 q.2)
+        (fun q : BiasQ => checkSmallBiasShifts q.hdr.ell q.hdr.d q.hdr.maxBiasNum
+          q.hdr.maxBiasDen q.shifts)
         encBiasQ encBool,
-      c.FactorTimePolySpace (fun q => 2 ^ q.1.1 + 1) := by
+      c.FactorTimePolySpace (fun q => 2 ^ q.hdr.ell + 1) := by
   let testFn (q : BiasQ) (idx : ℕ) : Bool :=
-    let odd := q.2.countP (fun row => listDot row (lowBits q.1.1 idx))
-    let diff := (q.1.2.1 - 2 * odd) + (2 * odd - q.1.2.1)
-    decide (diff * q.1.2.2.2 ≤ q.1.2.2.1 * q.1.2.1)
+    let odd := q.shifts.countP (fun row => listDot row (lowBits q.hdr.ell idx))
+    let diff := (q.hdr.d - 2 * odd) + (2 * odd - q.hdr.d)
+    decide (diff * q.hdr.maxBiasDen ≤ q.hdr.maxBiasNum * q.hdr.d)
   have htest : ComputableInPolyTime (fun p : BiasQ × ℕ => testFn p.1 p.2)
       (encProd encBiasQ encNat) encBool := by
     have := @binary_le'
     polytime [testFn]
-  exact allPositiveIndices_cert (fun q => q.1.1) id
-    (fun q => (q.2.length == q.1.2.1) && q.2.all (fun row => row.length == q.1.1)) testFn
-    (by polytime) (.of_eq fun _ => rfl) (by polytime) htest fun _ => rfl
+  exact allPositiveIndices_cert (fun q => q.hdr.ell) id
+    (fun q => (q.shifts.length == q.hdr.d) && q.shifts.all (fun row => row.length == q.hdr.ell))
+    testFn (by polytime) (.of_eq fun _ => rfl) (by polytime) htest
+    fun q => (checkSmallBiasShifts_eq_allPositiveIndices q).symm
 /-- Native `ComputableInO` certificate for `checkSmallBiasShifts`. -/
 theorem checkSmallBiasShifts_computableInO :
     ∃ pT pS : ℕ → ℕ, Cslib.PolynomiallyBounded pT ∧ Cslib.PolynomiallyBounded pS ∧
@@ -493,9 +614,15 @@ theorem checkSmallBiasShifts_computableInO :
       ComputableInO (fun ((ell, d, maxBiasNum, maxBiasDen), shifts) =>
           checkSmallBiasShifts ell d maxBiasNum maxBiasDen shifts) encQ encBool
         (fun q => let ((ell, _), _) := q; (2 ^ ell + 1) * pT (encQ q).length)
-        (fun q => pS (encQ q).length) :=
-  let ⟨_, h⟩ := checkSmallBiasShifts_cert_aux
-  let ⟨p, hp, hc⟩ := h.exists_poly_computableInO; ⟨p, p, hp, hp, hc⟩
+        (fun q => pS (encQ q).length) := by
+  obtain ⟨_, h⟩ := checkSmallBiasShifts_cert_aux
+  let encQ := encProd (encProd encUnary (encProd encUnary (encProd encNat encNat)))
+    (encList encBits)
+  obtain ⟨p, hp, hc⟩ := (h.comp_polyPre (enc := encQ)
+    (f := fun q : (ℕ × ℕ × ℕ × ℕ) × List (List Bool) =>
+      (⟨⟨q.1.1, q.1.2.1, q.1.2.2.1, q.1.2.2.2⟩, q.2⟩ : BiasQ))
+    (.of_eq fun _ => rfl) fun _ => Nat.le_add_left 1 _).exists_poly_computableInO
+  exact ⟨p, p, hp, hp, hc⟩
 /-- Plain polynomial-time certificate for `checkSmallBiasShifts` when `2 ^ ell` is poly-bounded. -/
 theorem checkSmallBiasShifts_polyTime {α : Type} {encIn : α ↪ List Bool}
     {ell d maxBiasNum maxBiasDen : α → ℕ} {shifts : α → List (List Bool)}
@@ -509,7 +636,7 @@ theorem checkSmallBiasShifts_polyTime {α : Type} {encIn : α ↪ List Bool}
       encIn encBool := by
   obtain ⟨_, h⟩ := checkSmallBiasShifts_cert_aux
   exact (h.comp_polyPre (enc := encIn) (f := fun a =>
-    ((ell a, d a, maxBiasNum a, maxBiasDen a), shifts a)) (by polytime) fun _ =>
+    (⟨⟨ell a, d a, maxBiasNum a, maxBiasDen a⟩, shifts a⟩ : BiasQ)) (by polytime) fun _ =>
       Nat.le_add_left 1 _).polyTime (hq.add (.const 1))
 /-- Specialization of `checkSmallBiasShifts_polyTime` when `2 ^ ell ≤ 2 * m + 1`. -/
 theorem checkSmallBiasShifts_polyTime_of_two_pow_le {α : Type} {encIn : α ↪ List Bool}
@@ -525,13 +652,34 @@ theorem checkSmallBiasShifts_polyTime_of_two_pow_le {α : Type} {encIn : α ↪ 
       encIn encBool :=
   checkSmallBiasShifts_polyTime hell hd hnum hden hshifts
     ((((PolyBounded.const 2).mul (polyBounded hm)).add (.const 1)).mono hle)
-private abbrev LocalHdr := ℕ × ℕ × ℕ
-private abbrev LocalQ := LocalHdr × List (List Bool)
+/-- Parameters `(c, d, minDist)` of a local check matrix, all encoded in unary. -/
+private structure LocalHdr where
+  /-- Row count `c`. -/
+  c : ℕ
+  /-- Row length `d`. -/
+  d : ℕ
+  /-- Minimum Hamming distance `minDist`. -/
+  minDist : ℕ
+
+/-- Query `(hdr, matrix)` for `checkLocalCodeDistance`. -/
+private structure LocalQ where
+  /-- Local check-matrix parameters. -/
+  hdr : LocalHdr
+  /-- Candidate check-matrix rows. -/
+  matrix : List (List Bool)
+
 /-- Parameters `(c, d, minDist)` of a local check matrix, all in unary: the row count `c`, the row
 length `d` and the required minimum distance `minDist`. The unary `c` is framed, then the unary `d`
 is framed, then the unary `minDist` follows. -/
 abbrev encLocalCodeParams : ℕ × ℕ × ℕ ↪ List Bool := encProd encUnary (encProd encUnary encUnary)
-private abbrev encLocalQ : LocalQ ↪ List Bool := encProd encLocalCodeParams (encList encBits)
+
+/-- Encoding of `LocalHdr` matching `encLocalCodeParams`. -/
+private enc_structure encLocalHdr : LocalHdr where
+  c : encUnary, d : encUnary, minDist : encUnary
+
+/-- Encoding of `LocalQ` matching `encProd encLocalHdr (encList encBits)`. -/
+private enc_structure encLocalQ : LocalQ where
+  hdr : encLocalHdr, matrix : (encList encBits)
 /-- Streaming local-code distance checker ([OpenAI2026ETH], Lemma 6.1) via `IndexFold.run`:
 checks that `H0` has `c` rows of length `d` and every nonzero `w ∈ {0, 1} ^ d \ {0}` in its
 `GF(2)` kernel has Hamming weight at least `minDist`, returning `false` on any violation. -/
@@ -544,20 +692,30 @@ def checkLocalCodeDistance (c d minDist : ℕ) (H0 : List (List Bool)) : Bool :=
           decide (minDist ≤ w.count true))))
     (2 ^ d) (((c, d, minDist), H0), (H0.length == c) && H0.all (fun row => row.length == d))
   ok
+private theorem checkLocalCodeDistance_eq_allPositiveIndices (q : LocalQ) :
+    checkLocalCodeDistance q.hdr.c q.hdr.d q.hdr.minDist q.matrix =
+      allPositiveIndices q.hdr.d q
+        ((q.matrix.length == q.hdr.c) && q.matrix.all (fun row => row.length == q.hdr.d))
+        (fun q idx =>
+          let w := lowBits q.hdr.d idx
+          !(q.matrix.all (fun row => !listDot row w)) || decide (q.hdr.minDist ≤ w.count true)) :=
+  allPositiveIndices_congr q.hdr.d ((q.hdr.c, q.hdr.d, q.hdr.minDist), q.matrix) q
+    ((q.matrix.length == q.hdr.c) && q.matrix.all (fun row => row.length == q.hdr.d))
+    (fun p idx =>
+      let w := lowBits p.1.2.1 idx
+      !(p.2.all (fun row => !listDot row w)) || decide (p.1.2.2 ≤ w.count true))
+    _ fun _ => rfl
+
 /-- Exact characterization of `checkLocalCodeDistance`. -/
 theorem checkLocalCodeDistance_eq_true_iff (c d minDist : ℕ) (H0 : List (List Bool)) :
     checkLocalCodeDistance c d minDist H0 = true ↔
       H0.length = c ∧ (∀ row ∈ H0, row.length = d) ∧
         ∀ w : Fin d → Bool, w ≠ 0 →
           (∀ i : Fin c, ofList d (H0.getD i.val []) ⬝ᵥ w = false) → minDist ≤ weight w := by
-  rw [show checkLocalCodeDistance c d minDist H0 =
-    allPositiveIndices ((fun q : LocalQ => q.1.2.1) ((c, d, minDist), H0)) ((c, d, minDist), H0)
-      ((H0.length == c) && H0.all (fun row => row.length == d))
-      (fun q idx =>
-        let w := lowBits q.1.2.1 idx
-        !(q.2.all (fun row => !listDot row w)) || decide (q.1.2.2 ≤ w.count true)) from rfl,
-    allPositiveIndices_lowBits_eq_true_iff (fun q : LocalQ => q.1.2.1) _ _
-      (fun q w => !(q.2.all (fun row => !listDot row w)) || decide (q.1.2.2 ≤ w.count true))]
+  rw [checkLocalCodeDistance_eq_allPositiveIndices ⟨⟨c, d, minDist⟩, H0⟩,
+    allPositiveIndices_lowBits_eq_true_iff (fun q : LocalQ => q.hdr.d) _ _
+      (fun q w => !(q.matrix.all (fun row => !listDot row w)) ||
+        decide (q.hdr.minDist ≤ w.count true))]
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
   have hker_iff (hlen : H0.length = c) (hrows : ∀ row ∈ H0, row.length = d) (w : BitString d) :
       H0.all (fun row => !listDot row (List.ofFn w)) = true ↔
@@ -576,18 +734,19 @@ theorem checkLocalCodeDistance_eq_true_iff (c d minDist : ℕ) (H0 : List (List 
     · rw [Bool.eq_false_iff.mpr hkerList]; rfl
 private theorem checkLocalCodeDistance_cert_aux :
     ∃ c : NativeCertificate
-        (fun q : LocalQ => checkLocalCodeDistance q.1.1 q.1.2.1 q.1.2.2 q.2)
+        (fun q : LocalQ => checkLocalCodeDistance q.hdr.c q.hdr.d q.hdr.minDist q.matrix)
         encLocalQ encBool,
-      c.FactorTimePolySpace (fun q => 2 ^ q.1.2.1 + 1) := by
+      c.FactorTimePolySpace (fun q => 2 ^ q.hdr.d + 1) := by
   let testFn (q : LocalQ) (idx : ℕ) : Bool :=
-    let w := lowBits q.1.2.1 idx
-    !(q.2.all (fun row => !listDot row w)) || decide (q.1.2.2 ≤ w.count true)
+    let w := lowBits q.hdr.d idx
+    !(q.matrix.all (fun row => !listDot row w)) || decide (q.hdr.minDist ≤ w.count true)
   have htest : ComputableInPolyTime (fun p : LocalQ × ℕ => testFn p.1 p.2)
       (encProd encLocalQ encNat) encBool := by
     polytime [testFn]
-  exact allPositiveIndices_cert (fun q => q.1.2.1) id
-    (fun q => (q.2.length == q.1.1) && q.2.all (fun row => row.length == q.1.2.1)) testFn
-    (by polytime) (.of_eq fun _ => rfl) (by polytime) htest fun _ => rfl
+  exact allPositiveIndices_cert (fun q => q.hdr.d) id
+    (fun q => (q.matrix.length == q.hdr.c) && q.matrix.all (fun row => row.length == q.hdr.d))
+    testFn (by polytime) (.of_eq fun _ => rfl) (by polytime) htest
+    fun q => (checkLocalCodeDistance_eq_allPositiveIndices q).symm
 /-- Native `ComputableInO` certificate for `checkLocalCodeDistance`. -/
 theorem checkLocalCodeDistance_computableInO :
     ∃ pT pS : ℕ → ℕ, Cslib.PolynomiallyBounded pT ∧ Cslib.PolynomiallyBounded pS ∧
@@ -595,9 +754,13 @@ theorem checkLocalCodeDistance_computableInO :
       ComputableInO (fun ((c, d, minDist), H0) =>
           checkLocalCodeDistance c d minDist H0) encQ encBool
         (fun q => let ((_, d, _), _) := q; (2 ^ d + 1) * pT (encQ q).length)
-        (fun q => pS (encQ q).length) :=
-  let ⟨_, h⟩ := checkLocalCodeDistance_cert_aux
-  let ⟨p, hp, hc⟩ := h.exists_poly_computableInO; ⟨p, p, hp, hp, hc⟩
+        (fun q => pS (encQ q).length) := by
+  obtain ⟨_, h⟩ := checkLocalCodeDistance_cert_aux
+  let encQ := encProd encLocalCodeParams (encList encBits)
+  obtain ⟨p, hp, hc⟩ := (h.comp_polyPre (enc := encQ)
+    (f := fun q : (ℕ × ℕ × ℕ) × List (List Bool) => (⟨⟨q.1.1, q.1.2.1, q.1.2.2⟩, q.2⟩ : LocalQ))
+    (.of_eq fun _ => rfl) fun _ => Nat.le_add_left 1 _).exists_poly_computableInO
+  exact ⟨p, p, hp, hp, hc⟩
 /-! ### Sequential `IndexFold` searchers -/
 /-- Sequential `IndexFold` search ([OpenAI2026ETH], Lemma 6.1) over `0 .. 2 ^ (d * ell) - 1`,
 returning the first `d × ell` shift table passing `checkSmallBiasShifts`, or the total all-`false`
@@ -611,6 +774,17 @@ def findSmallBiasShifts (ell d maxBiasNum maxBiasDen : ℕ) : List (List Bool) :
         else (found, best)))
     (2 ^ (d * ell)) ((ell, d, maxBiasNum, maxBiasDen), (false, listRows d ell []))
   rows
+private theorem findSmallBiasShifts_eq_searchMatrix (h : BiasHdr) :
+    findSmallBiasShifts h.ell h.d h.maxBiasNum h.maxBiasDen =
+      searchMatrix (fun q : BiasHdr => q.d) (fun q => q.ell)
+        (fun q => checkSmallBiasShifts q.ell q.d q.maxBiasNum q.maxBiasDen) h :=
+  searchMatrix_eq_tuple (fun q : BiasHdr => (q.ell, q.d, q.maxBiasNum, q.maxBiasDen))
+    (fun q => q.d) (fun q => q.ell)
+    (fun q => checkSmallBiasShifts q.ell q.d q.maxBiasNum q.maxBiasDen)
+    (fun q => q.2.1) (fun q => q.1)
+    (fun q => checkSmallBiasShifts q.1 q.2.1 q.2.2.1 q.2.2.2)
+    (fun _ => rfl) (fun _ => rfl) (fun _ _ => rfl) h
+
 /-- Soundness of `findSmallBiasShifts` for `d ≥ 1` and `0 < maxBiasDen` when a witness exists. -/
 theorem isSmallBias_findSmallBiasShifts {ell d maxBiasNum maxBiasDen : ℕ} [NeZero d]
     (hden : 0 < maxBiasDen) (hex : ∃ s : Fin d → Fin ell → Bool,
@@ -623,8 +797,10 @@ theorem isSmallBias_findSmallBiasShifts {ell d maxBiasNum maxBiasDen : ℕ} [NeZ
   obtain ⟨s, hs⟩ := hex
   have hcheck : checkSmallBiasShifts ell d maxBiasNum maxBiasDen
       (findSmallBiasShifts ell d maxBiasNum maxBiasDen) = true := by
-    apply searchMatrix_sound (fun q => q.2.1) (fun q => q.1) (fun q => checkSmallBiasShifts
-      q.1 q.2.1 q.2.2.1 q.2.2.2) (ell, d, maxBiasNum, maxBiasDen)
+    rw [findSmallBiasShifts_eq_searchMatrix ⟨ell, d, maxBiasNum, maxBiasDen⟩]
+    apply searchMatrix_sound (fun q : BiasHdr => q.d) (fun q => q.ell)
+      (fun q => checkSmallBiasShifts q.ell q.d q.maxBiasNum q.maxBiasDen)
+      ⟨ell, d, maxBiasNum, maxBiasDen⟩
     refine ⟨s, (checkSmallBiasShifts_eq_true_iff hden _).2 ⟨List.length_ofFn, by
       simp only [List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, List.length_ofFn,
         implies_true], ?_⟩⟩
@@ -637,12 +813,16 @@ private theorem findSmallBiasShifts_cert_aux {α : Type} {encIn : α ↪ List Bo
     ∃ c : NativeCertificate
         (fun a => findSmallBiasShifts (ell a) (d a) (num a) (den a)) encIn (encList encBits),
       c.FactorTimePolySpace (fun a => (2 ^ (d a * ell a) + 1) * (2 ^ ell a + 1)) := by
-  obtain ⟨_, h⟩ := searchMatrix_cert (wCheck := fun q : BiasHdr => q.1)
-    (qOf := fun a => (ell a, d a, num a, den a))
-    (rowsOf := fun q : BiasHdr => q.2.1) (colsOf := fun q : BiasHdr => q.1)
-    (check := fun q : BiasHdr => checkSmallBiasShifts q.1 q.2.1 q.2.2.1 q.2.2.2)
-    (by polytime) (by polytime) (by polytime) checkSmallBiasShifts_cert_aux
-  exact ⟨_, h.congr fun _ => rfl⟩
+  obtain ⟨_, hCheck⟩ := checkSmallBiasShifts_cert_aux
+  obtain ⟨_, h⟩ := searchMatrix_cert (wCheck := fun q : BiasHdr => q.ell)
+    (qOf := fun a => (⟨ell a, d a, num a, den a⟩ : BiasHdr))
+    (rowsOf := fun q : BiasHdr => q.d) (colsOf := fun q : BiasHdr => q.ell)
+    (check := fun q : BiasHdr => checkSmallBiasShifts q.ell q.d q.maxBiasNum q.maxBiasDen)
+    (by polytime) (by polytime) (by polytime)
+    ⟨_, hCheck.comp_polyPre (enc := encProd encBiasHdr (encList encBits))
+      (f := fun x : BiasHdr × List (List Bool) => (⟨x.1, x.2⟩ : BiasQ))
+      (.of_eq fun _ => rfl) fun _ => Nat.le_add_left 1 _⟩
+  exact ⟨_, h.congr fun a => (findSmallBiasShifts_eq_searchMatrix ⟨ell a, d a, num a, den a⟩).symm⟩
 /-- Native `ComputableInO` certificate for `findSmallBiasShifts`. -/
 theorem findSmallBiasShifts_computableInO :
     ∃ pT pS : ℕ → ℕ, Cslib.PolynomiallyBounded pT ∧ Cslib.PolynomiallyBounded pS ∧
@@ -652,11 +832,16 @@ theorem findSmallBiasShifts_computableInO :
         encH (encList encBits)
         (fun p => let (ell, d, _, _) := p; (2 ^ (d * ell) + 1) * (2 ^ ell + 1) * pT (encH p).length)
         (fun p => pS (encH p).length) := by
-  have hp2 := snd encUnary (encProd encUnary (encProd encNat encNat))
+  let encH := encProd encUnary (encProd encUnary (encProd encNat encNat))
   obtain ⟨_, h⟩ := findSmallBiasShifts_cert_aux (encIn := encBiasHdr)
-    (fun p => p.1) (fun p => p.2.1) (fun p => p.2.2.1) (fun p => p.2.2.2)
-    (fst encUnary (encProd encUnary (encProd encNat encNat))) hp2.fst' hp2.snd'.fst' hp2.snd'.snd'
-  obtain ⟨p, hp, hc⟩ := h.exists_poly_computableInO; exact ⟨p, p, hp, hp, hc⟩
+    BiasHdr.ell BiasHdr.d BiasHdr.maxBiasNum BiasHdr.maxBiasDen
+    (encBiasHdr_ell_polyTime .id') (encBiasHdr_d_polyTime .id')
+    (encBiasHdr_maxBiasNum_polyTime .id') (encBiasHdr_maxBiasDen_polyTime .id')
+  obtain ⟨p, hp, hc⟩ := (h.comp_polyPre (enc := encH)
+    (f := fun p : ℕ × ℕ × ℕ × ℕ => (⟨p.1, p.2.1, p.2.2.1, p.2.2.2⟩ : BiasHdr))
+    (.of_eq fun _ => rfl)
+    fun _ => Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)).exists_poly_computableInO
+  exact ⟨p, p, hp, hp, hc⟩
 /-- Sequential `IndexFold` search ([OpenAI2026ETH], Lemma 6.1) over `0 .. 2 ^ (c * d) - 1`,
 returning the first `c × d` check matrix passing `checkLocalCodeDistance`, or the total all-`false`
 fallback `listRows c d []` when no candidate passes. -/
@@ -668,6 +853,17 @@ def findLocalCheckMatrix (c d minDist : ℕ) : List (List Bool) :=
         if checkLocalCodeDistance c d minDist cand then (true, cand) else (found, best)))
     (2 ^ (c * d)) ((c, d, minDist), (false, listRows c d []))
   rows
+private theorem findLocalCheckMatrix_eq_searchMatrix (h : LocalHdr) :
+    findLocalCheckMatrix h.c h.d h.minDist =
+      searchMatrix (fun q : LocalHdr => q.c) (fun q => q.d)
+        (fun q cand => checkLocalCodeDistance q.c q.d q.minDist cand) h :=
+  searchMatrix_eq_tuple (fun q : LocalHdr => (q.c, q.d, q.minDist))
+    (fun q => q.c) (fun q => q.d)
+    (fun q cand => checkLocalCodeDistance q.c q.d q.minDist cand)
+    (fun q => q.1) (fun q => q.2.1)
+    (fun q cand => checkLocalCodeDistance q.1 q.2.1 q.2.2 cand)
+    (fun _ => rfl) (fun _ => rfl) (fun _ _ => rfl) h
+
 /-- Soundness of `findLocalCheckMatrix` when a check matrix of distance `minDist` exists. -/
 theorem weight_le_of_findLocalCheckMatrix {c d minDist : ℕ}
     (hex : ∃ A : Fin c → Fin d → Bool,
@@ -679,8 +875,9 @@ theorem weight_le_of_findLocalCheckMatrix {c d minDist : ℕ}
         (∀ i : Fin c, ofList d (H0.getD i.val []) ⬝ᵥ w = false) → minDist ≤ weight w := by
   obtain ⟨A, hA⟩ := hex
   have hcheck : checkLocalCodeDistance c d minDist (findLocalCheckMatrix c d minDist) = true := by
-    apply searchMatrix_sound (fun q => q.1) (fun q => q.2.1)
-      (fun q cand => checkLocalCodeDistance q.1 q.2.1 q.2.2 cand) (c, d, minDist)
+    rw [findLocalCheckMatrix_eq_searchMatrix ⟨c, d, minDist⟩]
+    apply searchMatrix_sound (fun q : LocalHdr => q.c) (fun q => q.d)
+      (fun q cand => checkLocalCodeDistance q.c q.d q.minDist cand) ⟨c, d, minDist⟩
     refine ⟨A, (checkLocalCodeDistance_eq_true_iff c d minDist _).2 ⟨List.length_ofFn, by
       simp only [List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, List.length_ofFn,
         implies_true], ?_⟩⟩
@@ -692,11 +889,16 @@ private theorem findLocalCheckMatrix_cert_aux {α : Type} {encIn : α ↪ List B
     ∃ cert : NativeCertificate
         (fun a => findLocalCheckMatrix (c a) (d a) (md a)) encIn (encList encBits),
       cert.FactorTimePolySpace (fun a => (2 ^ (c a * d a) + 1) * (2 ^ d a + 1)) := by
-  obtain ⟨_, h⟩ := searchMatrix_cert (wCheck := fun q : LocalHdr => q.2.1)
-    (qOf := fun a => (c a, d a, md a)) (rowsOf := fun q => q.1) (colsOf := fun q => q.2.1)
-    (check := fun q => checkLocalCodeDistance q.1 q.2.1 q.2.2)
-    (by polytime) (by polytime) (by polytime) checkLocalCodeDistance_cert_aux
-  exact ⟨_, h.congr fun _ => rfl⟩
+  obtain ⟨_, hCheck⟩ := checkLocalCodeDistance_cert_aux
+  obtain ⟨_, h⟩ := searchMatrix_cert (wCheck := fun q : LocalHdr => q.d)
+    (qOf := fun a => (⟨c a, d a, md a⟩ : LocalHdr))
+    (rowsOf := fun q => q.c) (colsOf := fun q => q.d)
+    (check := fun q => checkLocalCodeDistance q.c q.d q.minDist)
+    (by polytime) (by polytime) (by polytime)
+    ⟨_, hCheck.comp_polyPre (enc := encProd encLocalHdr (encList encBits))
+      (f := fun x : LocalHdr × List (List Bool) => (⟨x.1, x.2⟩ : LocalQ))
+      (.of_eq fun _ => rfl) fun _ => Nat.le_add_left 1 _⟩
+  exact ⟨_, h.congr fun a => (findLocalCheckMatrix_eq_searchMatrix ⟨c a, d a, md a⟩).symm⟩
 /-- Native `ComputableInO` certificate for `findLocalCheckMatrix`. -/
 theorem findLocalCheckMatrix_computableInO :
     ∃ pT pS : ℕ → ℕ, Cslib.PolynomiallyBounded pT ∧ Cslib.PolynomiallyBounded pS ∧
@@ -705,11 +907,15 @@ theorem findLocalCheckMatrix_computableInO :
         encH (encList encBits)
         (fun p => let (c, d, _) := p; (2 ^ (c * d) + 1) * (2 ^ d + 1) * pT (encH p).length)
         (fun p => pS (encH p).length) := by
-  have hp2 := snd encUnary (encProd encUnary encUnary)
-  obtain ⟨_, h⟩ := findLocalCheckMatrix_cert_aux (encIn := encLocalCodeParams)
-    (fun p => p.1) (fun p => p.2.1) (fun p => p.2.2)
-    (fst encUnary (encProd encUnary encUnary)) hp2.fst' hp2.snd'
-  obtain ⟨p, hp, hc⟩ := h.exists_poly_computableInO; exact ⟨p, p, hp, hp, hc⟩
+  obtain ⟨_, h⟩ := findLocalCheckMatrix_cert_aux (encIn := encLocalHdr)
+    LocalHdr.c LocalHdr.d LocalHdr.minDist
+    (encLocalHdr_c_polyTime .id') (encLocalHdr_d_polyTime .id')
+    (encLocalHdr_minDist_polyTime .id')
+  obtain ⟨p, hp, hc⟩ := (h.comp_polyPre (enc := encLocalCodeParams)
+    (f := fun p : ℕ × ℕ × ℕ => (⟨p.1, p.2.1, p.2.2⟩ : LocalHdr))
+    (.of_eq fun _ => rfl)
+    fun _ => Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)).exists_poly_computableInO
+  exact ⟨p, p, hp, hp, hc⟩
 
 /-! ### Shortened Tanner parity-check matrix builder -/
 private def edgeEmbedding {m ell d : ℕ} (hd : 0 < d) (hm : m ≤ 2 ^ ell * d) :

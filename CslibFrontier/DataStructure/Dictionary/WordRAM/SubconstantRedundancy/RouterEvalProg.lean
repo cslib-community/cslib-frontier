@@ -764,6 +764,33 @@ theorem idThenRouter_framedTriple {w totalBitsI t_stepI U_I totalBitsR t_stepR U
   exact ((hR.frame_mono Set.subset_union_right).mono le_rfl fun r₂ t₂ ⟨hr₂, hfr₂, hwf₂⟩ =>
     ⟨by rw [hr₂, heval], hfr₂.trans hfr₁, hwf₂⟩).map (out primL)
 
+/-- Transport `TrinomialEvalParams` seed extraction, `ClmulTabRep`, `RouterRoundValid`, and
+disjointness invariants across forward `routerScratchSet ∪ triScratchSet` writes. -/
+theorem routerId_roundtrip_transport {w totalBitsR t_stepR totalBitsI t_stepI : ℕ}
+    {rp : RouterEvalParams} {tp_id : TrinomialEvalParams} {s₀ t₁ : Memory.State}
+    (hr : RouterRoundValid w totalBitsR t_stepR rp s₀)
+    (hvpI : TrinomialParamsValid w totalBitsI t_stepI tp_id s₀)
+    (htabI : ClmulTabRep tp_id.clmulBase tp_id.bTri w s₀.mem)
+    (hmod₁ : Memory.Modifies (routerScratchSet w rp ∪ triScratchSet w tp_id) s₀ t₁)
+    (hdisj_stream : Disjoint (routerScratchSet w rp) (triStreamSet w totalBitsI tp_id))
+    (hdisj_clmul : Disjoint (routerScratchSet w rp) (triClmulSet w tp_id))
+    (hdisj_rstream : Disjoint (triScratchSet w tp_id) (routerStreamSet w totalBitsR rp))
+    (hdisj_rclmul : Disjoint (triScratchSet w tp_id) (routerClmulSet w rp)) :
+    extractTrinomialSeed tp_id.streamBase tp_id.seedBitOff tp_id.cEff tp_id.halfLimbs tp_id.kDeg
+      t_stepI w hvpI.two_mul_halfLimbs_mul_cEff t₁.mem =
+    extractTrinomialSeed tp_id.streamBase tp_id.seedBitOff tp_id.cEff tp_id.halfLimbs tp_id.kDeg
+      t_stepI w hvpI.two_mul_halfLimbs_mul_cEff s₀.mem ∧
+    ClmulTabRep tp_id.clmulBase tp_id.bTri w t₁.mem ∧
+    RouterRoundValid w totalBitsR t_stepR rp t₁ ∧
+    Disjoint (routerScratchSet w rp ∪ triScratchSet w tp_id) (routerStreamSet w totalBitsR rp) :=
+  ⟨extractTrinomialSeed_of_modifies hvpI hvpI.two_mul_halfLimbs_mul_cEff hmod₁
+      (Set.disjoint_union_left.mpr ⟨hdisj_stream, triScratch_disjoint_stream hvpI⟩),
+    hvpI.clmulTabRep_of_modifies htabI hmod₁
+      (Set.disjoint_union_left.mpr ⟨hdisj_clmul, triScratch_disjoint_clmul hvpI⟩),
+    hr.of_modifies hmod₁
+      (Set.disjoint_union_left.mpr ⟨hr.scratch_disjoint_clmul, hdisj_rclmul⟩),
+    Set.disjoint_union_left.mpr ⟨hr.scratch_disjoint_stream, hdisj_rstream⟩⟩
+
 /-- Pure parameter-agreement contract matching `tp : TrinomialEvalParams` to level trinomial
 parameters `(streamBase, bitOff, n_clmul, U, sOut, kDeg)` without state, allocation, or
 `clmul` table hypotheses. -/

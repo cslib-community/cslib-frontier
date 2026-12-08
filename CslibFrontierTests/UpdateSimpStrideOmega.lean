@@ -98,6 +98,26 @@ example (hr : r < s) :
     (r + s * q) / s = q ∧ (r + s * q) % s = r := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> stride_omega
 
+-- Right-aligned `(a / s) * s + a % s = a` and quotient-product coupling in strided bounds:
+-- quotient substitution, div/mod reconstruction, `Fin (n / s)` indexing, indirect Euclidean
+-- uniqueness without rewriting, predecessor division, and exact multiples.
+example : a / s * s + a % s = a ∧ a / s * s ≤ a :=
+  ⟨by stride_omega, by stride_omega⟩
+
+example (hk : a / s = n) : n * s + a % s = a := by stride_omega
+
+example (hq : a / s = b / s) (hr : a % s = b % s) : a = b := by stride_omega
+
+example (p : Fin (n / s)) (i : Fin s) : p.val * s + i.val < n := by stride_omega
+
+example (ha : a = q * s + r) (hr : r < s) : a / s = q ∧ a % s = r :=
+  ⟨by stride_omega, by stride_omega⟩
+
+example (hs : 0 < s) (hm : a % s ≠ 0) : (a - 1) / s = a / s := by stride_omega
+
+example (hs : 0 < s) : (q * s) / s = q ∧ (q * s) % s = 0 ∧ (s * q) / s = q ∧ (s * q) % s = 0 := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> stride_omega
+
 end StrideOmegaTests
 
 /-! ## 2. `update_simp` and `reduceUpdate`: linear conditional peeling & `let` sharing -/

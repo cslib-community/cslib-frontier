@@ -3561,22 +3561,20 @@ private lemma checkLocalEpoch_sound {k b q : ℕ} {State : Type}
   intro P coinsAll trueRun
   let D := decoderEpochView k State
   unfold checkLocalEpoch at hcheck
-  simp only [show b ≠ 0 from Nat.ne_of_gt hb_pos, ↓reduceIte] at hcheck
+  simp only [hb_pos.ne', ↓reduceIte] at hcheck
+  split at hcheck
+  · cases hcheck
+  split at hcheck
+  · cases hcheck
+  rename_i hctrl_none hwork_none
   have hctrl_isSome : ctrlOpt.isSome = true := by
-    by_contra hc
-    simp only [Bool.eq_false_iff.mpr hc, Bool.not_false, ↓reduceIte] at hcheck
-    exact Bool.noConfusion hcheck
-  have hallW : ((List.finRange k).all fun h =>
-      (List.finRange 3).all fun d => (workOpts (h, d)).isSome) = true := by
-    by_contra hc
-    simp only [hctrl_isSome, Bool.eq_false_iff.mpr hc, Bool.not_true, Bool.not_false,
-      Bool.false_eq_true, ↓reduceIte] at hcheck
-  have hwork_isSome (h : Fin k) (d : Fin 3) : (workOpts (h, d)).isSome = true :=
-    (List.all_eq_true.mp (List.all_eq_true.mp hallW h (List.mem_finRange h))) d
-      (List.mem_finRange d)
-  simp only [hctrl_isSome, hallW, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    decide_eq_true_eq] at hcheck
-  have hbefore_and_ctrl :
+    simpa only [Bool.not_eq_true', Bool.eq_false_iff, not_not] using hctrl_none
+  have hwork_isSome (h : Fin k) (d : Fin 3) : (workOpts (h, d)).isSome = true := by
+    simp only [Bool.not_eq_true', Bool.eq_false_iff, not_not, List.all_eq_true, List.mem_finRange,
+      true_implies] at hwork_none
+    exact hwork_none h d
+  rw [decide_eq_true_eq] at hcheck
+  obtain ⟨hsched_lt, hcIn_eq⟩ :
       (∀ j : Fin q, j.val < u.val → P.schedule b q coinsAll (Cfg.init M.q₀ x) j = σ j) ∧
       (if u.val = 0 then ((some M.q₀, fun _ => 0, .empty) : ControlData k State)
         else (D.decode (ctrlOpt.getD [])).ctrl) = controlData ((trueRun u.val).blockControl b) := by
@@ -3588,7 +3586,6 @@ private lemma checkLocalEpoch_sound {k b q : ℕ} {State : Type}
     · obtain ⟨raw, hraw⟩ := Option.isSome_iff_exists.mp hctrl_isSome
       simp only [hu0, ↓reduceIte, hraw, Option.getD_some]
       exact hctrl_prov hu0 raw hraw
-  obtain ⟨hsched_lt, hcIn_eq⟩ := hbefore_and_ctrl
   have hblk_eq (i' : ℕ) (hi' : i' ≤ u.val) : (trueRun i').blockIndex b = scheduleBlock σ i' :=
     P.blockIndex_intervalStart_eq_scheduleBlock b coinsAll σ (hi'.trans u.isLt.le)
       fun j hj => hsched_lt j (hj.trans_le hi')
@@ -3604,9 +3601,7 @@ private lemma checkLocalEpoch_sound {k b q : ℕ} {State : Type}
       (fun h => windowCells b ((trueRun u.val).windowContents b (scheduleBlock σ u.val) h))
       (D.decode outRaw).ctrl (D.decode outRaw).win (List.replicate b false) := by
     refine (localIntervalStepData_shift_iff P hb_pos x (scheduleBlock σ u.val) (σ u)
-      (controlData ((trueRun u.val).blockControl b))
-      (fun h => windowCells b ((trueRun u.val).windowContents b (scheduleBlock σ u.val) h))
-      (D.decode outRaw).ctrl (D.decode outRaw).win (by simp) (ZMod.val_lt _) hin_lo hin_hi).mp ?_
+      _ _ _ _ (by simp) (ZMod.val_lt _) hin_lo hin_hi).mp ?_
     convert hcheck using 2
     · exact hxwin_eq.symm
     · exact hcIn_eq.symm
@@ -3626,31 +3621,11 @@ private lemma checkLocalEpoch_sound {k b q : ℕ} {State : Type}
   · rcases Nat.lt_or_eq_of_le hj with hlt | heq
     · exact hsched_lt j hlt
     · exact (Fin.ext heq : j = u) ▸ funext fun head => (hhead_eq head).1
-  · cases hd : D.decode outRaw with
-    | mk ctrl win =>
-      obtain ⟨st, off, tr⟩ := ctrl
-      have hst : st = (controlData ((trueRun (u.val + 1)).blockControl b)).1 := by
-        have := hstep_full.1.symm.trans htrue_local.1
-        rw [hd] at this
-        exact this
-      have htr : tr = (controlData ((trueRun (u.val + 1)).blockControl b)).2.2 := by
-        have := hstep_full.2.1.symm.trans htrue_local.2.1
-        rw [hd] at this
-        exact this
-      have hoff : off = (controlData ((trueRun (u.val + 1)).blockControl b)).2.1 :=
-        funext fun head => by
-          have := (hhead_eq head).2
-          rw [hd] at this
-          exact this
-      have hwin : win = fun h =>
-          windowCells b ((trueRun (u.val + 1)).windowContents b (scheduleBlock σ u.val) h) := by
-        funext h
-        have h1 := hstep_full.2.2.2 h
-        have h2 := htrue_local.2.2.2 h
-        rw [hd] at h1
-        rw [hJ_true]
-        exact h1.symm.trans h2
-      simp only [hst, hoff, htr, hwin]
+  · exact congrArg₂ EpochView.mk
+      (Prod.ext (hstep_full.1.symm.trans htrue_local.1)
+        (Prod.ext (funext fun head => (hhead_eq head).2)
+          (hstep_full.2.1.symm.trans htrue_local.2.1)))
+      (funext fun h => hJ_true ▸ (hstep_full.2.2.2 h).symm.trans (htrue_local.2.2.2 h))
 
 private lemma checkLocalEpoch_complete {k b q : ℕ} {State : Type}
     [Finite State] [DecidableEq State] [NeZero b] (M : MultiTapeTM k Bool State)

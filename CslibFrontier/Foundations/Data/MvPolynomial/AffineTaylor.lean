@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 public import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
 public import Mathlib.Algebra.Polynomial.Taylor
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Tactic.Ring
 
@@ -171,12 +172,10 @@ in the formal variables `X`. -/
 theorem totalDegree_coeff_affineInput_le [Fintype ι]
     (row : ι → Polynomial A) (t : A) (x : ι → Bool) (j : ℕ) :
     ((affineInput row t x).coeff j).totalDegree ≤ j := by
-  rw [affineInput, Polynomial.coeff_add, Polynomial.finsetSum_coeff]
-  refine MvPolynomial.totalDegree_add_le
-    (by rw [Polynomial.coeff_C]; split_ifs <;>
-      simp only [MvPolynomial.totalDegree_C, MvPolynomial.totalDegree_zero, Nat.zero_le]) ?_
-  exact MvPolynomial.totalDegree_finsetSum_le fun i _ =>
+  have (i : ι) :=
     MvPolynomial.totalDegree_coeff_X_mul_map_le i _ (coeff_zero_taylor_sub_C_eval t (row i)) j
+  rw [affineInput, Polynomial.coeff_add, Polynomial.finsetSum_coeff, Polynomial.coeff_C]
+  split_ifs <;> total_degree
 
 /-- Every outer Taylor coefficient `j` of `affineFactor` has multivariate total degree at most `j`
 in the formal variables `X`. -/

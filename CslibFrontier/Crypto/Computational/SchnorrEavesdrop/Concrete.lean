@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 
@@ -536,9 +537,7 @@ theorem one_sub_le_succProbability_schnorrNonceReuseUniformEavesdropGame (setup 
             Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
   have hfail_nnreal : Game.failProbability (F.schnorrNonceReuseUniformEavesdropGame setup k
       schnorrNonceReuseEavesdropAdversary n) ≤ (1 : ℝ≥0) / 2 ^ k n := by
-    rw [Game.failProbability, ← ENNReal.toNNReal_coe ((1 : ℝ≥0) / 2 ^ k n)]
-    refine ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_
-    simpa [ENNReal.coe_div] using hfail
+    ennreal_to_nnreal [Game.failProbability, one_div] using hfail
   have hsum := Game.succProbability_add_failProbability
     (F.schnorrNonceReuseUniformEavesdropGame setup k schnorrNonceReuseEavesdropAdversary n)
   exact tsub_le_iff_right.mpr (hsum.symm.le.trans (add_le_add le_rfl hfail_nnreal))

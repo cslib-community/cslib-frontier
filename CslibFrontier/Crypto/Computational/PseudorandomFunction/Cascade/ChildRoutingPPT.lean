@@ -9,16 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRouting
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Memoize
-import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict polynomial time for adaptive cascade routing
@@ -127,53 +122,26 @@ private theorem isOraclePPTOn_route
       x.state.parents.idxOf (x.request.2.take (x.caller.2 * inLen x.caller.1.1)))
       encRouterCall encUnary := by
     rw [lawful_beq_subsingleton (List.instBEq : BEq (List Bool)) instBEqOfDecidableEq]
-    exact ComputableInPolyTime.idxOfWithInput (by polytime) (by polytime)
-  have hword : ComputableInPolyTime (fun x : RouterCall =>
-      let cut := x.caller.2 * inLen x.caller.1.1
-      encCascadeChildRequest (x.state.parents.idxOf (x.request.2.take cut),
-        (x.request.2.drop cut).take (inLen x.caller.1.1))) encRouterCall encBits :=
-    (hchannel.prod (by polytime)).of_enc_eq (fun _ => encBits_apply _)
+    exact ComputableInPolyTime.idxOfWithInput (by realize_ppt) (by realize_ppt)
+  let cut (x : RouterCall) := x.caller.2 * inLen x.caller.1.1
+  let parent (x : RouterCall) := x.request.2.take (cut x)
+  let req (x : RouterCall) := encCascadeChildRequest
+    (x.state.parents.idxOf (parent x), (x.request.2.drop (cut x)).take (inLen x.caller.1.1))
+  let finish (x : RouterCall) (reply : List Bool) :=
+    (cascadeFamily inLen family reply ((x.request.2.drop (cut x)).drop (inLen x.caller.1.1)),
+      { x.state with
+        parents := if x.state.parents.idxOf (parent x) = x.state.parents.length then
+          x.state.parents ++ [parent x] else x.state.parents })
+  have _ : IsOraclePPTOn encRouterCall (encProd encBits encRouterState) fun x =>
+      (fun a => finish x (a.take x.caller.1.1)) <$> ProbOracleComp.query ((), req x) := by
+    simpa only [Functor.map_map, Function.comp_def] using
+      (IsOraclePPTOn.query_take (input := encRouterCall) () (request := req)
+        (limit := fun x => x.caller.1.1) (by realize_ppt [req, parent, cut])
+        (by realize_ppt)).map_with (f := finish) (by realize_ppt [finish, parent, cut])
   simp only [cascadeChildRoute, apply_ite, ProbOracleComp.simulate_pure,
-    ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_sample]
-  refine IsOraclePPTOn.cond (by polytime) ?_
-    (ComputableInPolyTime.isPPTOn (by polytime)).isOraclePPTOn
-  refine IsOraclePPTOn.ite (by polytime) ?_ ?_
-  · let finish (x : RouterCall) (reply : List Bool) :=
-      let cut := x.caller.2 * inLen x.caller.1.1
-      let parent := x.request.2.take cut
-      let parents := if x.state.parents.idxOf parent = x.state.parents.length then
-          x.state.parents ++ [parent] else x.state.parents
-      (cascadeFamily inLen family reply ((x.request.2.drop cut).drop (inLen x.caller.1.1)),
-        { x.state with parents })
-    have hupdated : ComputableInPolyTime
-        (fun x : RouterCall =>
-          let parent := x.request.2.take (x.caller.2 * inLen x.caller.1.1)
-          if x.state.parents.idxOf parent = x.state.parents.length then
-            x.state.parents ++ [parent] else x.state.parents)
-        encRouterCall (encList encBits) :=
-      ComputableInPolyTime.ite_decide
-        (ComputableInPolyTime.unary_decide_eq hchannel (by polytime)) (by polytime) (by polytime)
-    have hfinish : ComputableInPolyTime (fun p => finish p.1 p.2)
-        (encProd encRouterCall encBits) (encProd encBits encRouterState) := by
-      dsimp only [finish]
-      refine ComputableInPolyTime.prod (hCascade.comp (g := fun p : RouterCall × List Bool =>
-          (p.2, (p.1.request.2.drop (p.1.caller.2 * inLen p.1.caller.1.1)).drop
-            (inLen p.1.caller.1.1)))
-          (by polytime))
-        (encRouterState_mk_polyTime
-          (hupdated.comp (ComputableInPolyTime.fst encRouterCall encBits)) (by polytime))
-    simpa only [forwardChild, finish, bind_pure_comp, Functor.map_map, Function.comp_def] using
-      (IsOraclePPTOn.query_take (input := encRouterCall) () hword
-        (limit := fun x => x.caller.1.1) (by polytime)).map_with (f := finish) hfinish
-  · have hshort := IsPPTOn.memoize (input := encRouterCall)
-      (compute := fun (x : RouterCall) (_ : List Bool) => BitString.sampleList x.caller.1.1)
-      (query := fun x => x.request.2) (cache := fun x => x.state.shortLabels)
-      (ComputableInPolyTime.sampleList (by polytime)) (by polytime) (by polytime)
-    simpa only [cachedRandomFunctionOracle, cachedSamplerOracle, ↓reduceIte,
-      ProbOracleComp.sample_map, bind_pure_comp] using
-      (hshort.isOraclePPTOn (Operation := Unit)).map_with
-        (f := fun x out => (out.1, CascadeChildRouterState.mk x.state.parents out.2))
-        (by polytime)
+    ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, ProbOracleComp.simulate_sample,
+    forwardChild, cachedRandomFunctionOracle, cachedSamplerOracle, ↓reduceIte, bind_pure_comp]
+  realize_ppt
 
 private theorem route_bounds (valid : List Bool → Bool) (inLen : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (n depth : ℕ) (query : List Bool)
@@ -245,17 +213,17 @@ theorem isOraclePPTOn_encodedCascadeChildRouter
       (cascadeChildRoute (valid p.1.1) inLen family p.1.1 p.2 q.2 state))
     (prepare := Prod.fst) (initial := fun _ => ⟨[], []⟩)
     (resources := fun p query => 4 * query.length + 2 * p.1.1 + 3)
-    (by polytime)
+    (by realize_ppt)
     ((isOraclePPTOn_route hvalid hIn (computableInPolyTime_cascadeFamily hIn hLen hEval)).preprocess
       (prepare := fun p : RouterCaller × (Unit × List Bool) × CascadeChildRouterState =>
-        ⟨p.1, p.2.1, p.2.2⟩) (by polytime [encHandlerCall]))
-    (.const _) (fun p state => ∀ entry ∈ state.shortLabels, entry.2.length ≤ p.1.1)
-    (fun _ => by simp) (by polytime)
+        ⟨p.1, p.2.1, p.2.2⟩) (by realize_ppt [encHandlerCall]))
+    (by realize_ppt) (fun p state => ∀ entry ∈ state.shortLabels, entry.2.length ≤ p.1.1)
+    (fun _ => by simp) (by realize_ppt)
     (fun p q state hwidth result hs => by
       obtain ⟨hcache, hreply, hgrowth⟩ :=
         route_bounds (valid p.1.1) inLen family p.1.1 p.2 q.2 hLen state result hwidth hs
       exact ⟨hcache, by omega, by omega⟩)
-  refine (hrun.map (f := Prod.fst) (by polytime)).congr ?_
+  refine (hrun.map (f := Prod.fst) (by realize_ppt)).congr ?_
   intro p State oracle s
   rw [encodedRouter_eq_interpret]
 

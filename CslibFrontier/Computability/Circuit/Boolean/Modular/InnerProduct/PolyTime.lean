@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Multiply.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native modular inner-product generation
@@ -60,15 +58,12 @@ theorem computableInPolyTime_innerProductInputs {α : Type} {enc : α ↪ List B
     ComputableInPolyTime
       (fun a => (Circuit.wiring signature (innerProductInputs (k a) (w a) (j a))).code)
       enc encCode := by
-  have hwb : ComputableInPolyTime w enc encNat := unary_to_binary.comp hw
   refine Circuit.computableInPolyTime_code_wiring (σ := signature) (encOp := encOp)
-    (by fun_prop) ?_
+    (by polytime) ?_
   let encQ := Circuit.encWithFinUnary enc (fun a => w a + w a)
-  have hk' := hk.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ)))
-  have hw' := hwb.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ)))
-  have hj' := hj.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ)))
-  have hi' := Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := encQ))
-  simp only [val_innerProductInputs]; fun_prop
+  have := hj.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ)))
+  simp only [val_innerProductInputs]
+  polytime
 
 /-- Emit the code of one blockwise product `(innerProductTerm (k a) (w a) (j a)).code` uniformly
 from binary array count, unary word width, and binary block index. -/
@@ -101,18 +96,10 @@ theorem computableInPolyTime_innerProduct :
     ComputableInPolyTime (fun p : ℕ × ℕ => (innerProduct p.1 p.2).code)
       (encProd encUnary encUnary) encCode := by
   unfold innerProduct
-  have hk : ComputableInPolyTime (fun p : ℕ × ℕ => p.1) (encProd encUnary encUnary) encNat :=
-    unary_to_binary.comp (fst encUnary encUnary)
-  have hw : ComputableInPolyTime (fun p : ℕ × ℕ => p.2) (encProd encUnary encUnary) encNat :=
-    unary_to_binary.comp (snd encUnary encUnary)
-  refine computableInPolyTime_sumPairs (by fun_prop) (snd encUnary encUnary) ?_
+  refine computableInPolyTime_sumPairs (by polytime) (by polytime) ?_
   let encQ := Circuit.encWithFinUnary (encProd encUnary encUnary) Prod.fst
-  have hqk := hk.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ)))
-  have hqw := (snd encUnary encUnary).comp
-    (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ)))
-  have hqwb := unary_to_binary.comp hqw
   simpa only [List.map_ofFn, Function.comp_def] using
-    Circuit.computableInPolyTime_ofFn_unary (k := Prod.fst) (fst encUnary encUnary) (by fun_prop)
+    Circuit.computableInPolyTime_ofFn_unary (k := Prod.fst) (by polytime) (by polytime)
 
 /-- `@[fun_prop]` rule for `innerProduct` in typed circuit compositions. -/
 @[fun_prop] theorem computableCircuitCode_innerProduct {α : Type} {enc : α ↪ List Bool}

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
 /-!
@@ -238,11 +239,8 @@ theorem degree_packPoly_lt (params : PackedParams F SecretIdx Party)
 theorem natDegree_packPoly_le (params : PackedParams F SecretIdx Party)
     (r : PackedRandomness params) (secrets : SecretIdx → F) :
     (packPoly params r secrets).natDegree ≤ params.degree := by
-  by_cases h0 : packPoly params r secrets = 0
-  · simp [h0]
-  · have hd := degree_packPoly_lt params r secrets
-    rw [_root_.Polynomial.degree_eq_natDegree h0] at hd
-    exact Nat.lt_succ_iff.mp (Nat.cast_lt.mp hd)
+  have _ := degree_packPoly_lt params r secrets
+  nat_degree
 
 /-- Packed Shamir share held by party `i`. -/
 @[expose] noncomputable def packShare (params : PackedParams F SecretIdx Party)
@@ -411,14 +409,9 @@ theorem degree_packPoly_mul_lt (params : PackedParams F SecretIdx Party)
     (r₁ r₂ : PackedRandomness params) (s₁ s₂ : SecretIdx → F) :
     (packPoly params r₁ s₁ * packPoly params r₂ s₂).degree <
       ((2 * params.degree + 1 : ℕ) : WithBot ℕ) := by
-  by_cases h0 : packPoly params r₁ s₁ * packPoly params r₂ s₂ = 0
-  · rw [h0, _root_.Polynomial.degree_zero]
-    exact WithBot.bot_lt_coe _
-  · rw [_root_.Polynomial.degree_eq_natDegree h0]
-    refine Nat.cast_lt.mpr ((_root_.Polynomial.natDegree_mul_le).trans_lt ?_)
-    have h1 := natDegree_packPoly_le params r₁ s₁
-    have h2 := natDegree_packPoly_le params r₂ s₂
-    omega
+  have _ := natDegree_packPoly_le params r₁ s₁
+  have _ := natDegree_packPoly_le params r₂ s₂
+  nat_degree
 
 /-- **SIMD Multiplicative (Hadamard) Homomorphism**: any coalition `S` with
 `2 * params.degree + 1 ≤ S.card` reconstructs the coordinatewise product `fun j => s₁ j * s₂ j`
