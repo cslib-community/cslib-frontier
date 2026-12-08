@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
@@ -21,8 +20,7 @@ import CslibFrontier.Probability.IID.FunctionCollision
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Brute force and the birthday attack as polynomial-time collision finders
@@ -146,32 +144,8 @@ theorem computableInPolyTime_collidingPairList? {γ : Type} {encIn : γ ↪ List
     (hmsgs : ComputableInPolyTime msgs encIn (encList encBits)) :
     ComputableInPolyTime (fun x => (collidingPairList? (H (key x)) (msgs x)).getD ([], []))
       encIn (encProd encBits encBits) := by
-  have hpair : ComputableInPolyTime (fun p : γ × List Bool => (p.2, H (key p.1) p.2))
-      (encProd encIn encBits) (encProd encBits encBits) :=
-    (ComputableInPolyTime.snd _ _).prod (hH.comp ((hkey.comp (.fst _ _)).prod (.snd _ _)))
-  have hds : ComputableInPolyTime (fun x => (msgs x).map fun m => (m, H (key x) m)) encIn
-      (encList (encProd encBits encBits)) :=
-    ComputableInPolyTime.mapWithInput (f := fun x m => (m, H (key x) m)) hmsgs hpair
-  have hprod : ComputableInPolyTime (fun x =>
-      (msgs x).map (fun m => (m, H (key x) m)) ×ˢ (msgs x).map fun m => (m, H (key x) m)) encIn
-      (encList (encProd (encProd encBits encBits) (encProd encBits encBits))) := by
-    simp only [SProd.sprod, List.product]
-    refine ComputableInPolyTime.flatMapWithInput
-      (f := fun x a => ((msgs x).map fun m => (m, H (key x) m)).map (Prod.mk a)) hds ?_
-    exact ComputableInPolyTime.mapWithInput
-      (f := fun (q : γ × (List Bool × List Bool)) (b : List Bool × List Bool) => (q.2, b))
-      (hds.comp (.fst _ _))
-      (((ComputableInPolyTime.snd encIn (encProd encBits encBits)).comp (.fst _ _)).prod
-        (.snd _ _))
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun _ (p : (List Bool × List Bool) × (List Bool × List Bool)) =>
-      decide (p.1.2 = p.2.2 ∧ p.1.1 ≠ p.2.1)) hprod (by fun_prop)
-  have helim := ComputableInPolyTime.optionElimWithInput hfind
-    (ComputableInPolyTime.const ([], [])) (body := fun _ p => (p.1.1, p.2.1)) (by fun_prop)
-  have hgetD : ∀ o : Option ((List Bool × List Bool) × (List Bool × List Bool)),
-      (o.map fun p => (p.1.1, p.2.1)).getD ([], []) = o.elim ([], []) fun p => (p.1.1, p.2.1) := by
-    intro o; cases o <;> rfl
-  exact helim.of_enc_eq fun x => congrArg _ (by rw [collidingPairList?]; exact hgetD _)
+  simp only [collidingPairList?, SProd.sprod, List.product]
+  realize_ppt
 
 /-- The birthday attack as a collision finder: at security parameter `n` and key `k`, sample
 `count n` uniform `msgLen n`-bit messages and return the first colliding pair, or `([], [])`. -/
@@ -193,14 +167,13 @@ theorem isPPT_birthdayCollisionFinder {H : List Bool → List Bool → List Bool
     {msgLen count : ℕ → ℕ} (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hcount : ComputableInPolyTime count encUnary encUnary) :
     IsPPT (encProd encBits encBits) (birthdayCollisionFinder H msgLen count) := by
-  have hsearch := computableInPolyTime_collidingPairList? hH
-    (key := fun q : (ℕ × List Bool) × List (List Bool) => q.1.2) (msgs := fun q => q.2)
-    ((ComputableInPolyTime.snd encUnary encBits).comp
-      (.fst (encProd encUnary encBits) (encList encBits))) (.snd _ _)
-  change IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-    (fun p => birthdayCollisionFinder H msgLen count p.1 p.2)
-  dsimp only [birthdayCollisionFinder]
-  ppt
+  have _ : IsPPTOn (encProd encUnary encBits) (encList encBits) (fun p =>
+      OracleComp.replicate (count p.1) (BitString.sampleList (msgLen p.1))) :=
+    IsPPTOn.replicate (by realize_ppt) (by realize_ppt)
+  have _ := computableInPolyTime_collidingPairList? hH
+    (encIn := encProd (encProd encUnary encBits) (encList encBits))
+    (key := fun q => q.1.2) (msgs := fun q => q.2) (by realize_ppt) (by realize_ppt)
+  realize_ppt [birthdayCollisionFinder]
 
 /-- Brute force is PPT when the hash and the list of messages are polynomial time. -/
 theorem isPPT_bruteForceCollisionFinder {H : List Bool → List Bool → List Bool}
@@ -208,9 +181,9 @@ theorem isPPT_bruteForceCollisionFinder {H : List Bool → List Bool → List Bo
       (encProd encBits encBits) encBits)
     {msgs : ℕ → List (List Bool)} (hmsgs : ComputableInPolyTime msgs encUnary (encList encBits)) :
     IsPPT (encProd encBits encBits) (bruteForceCollisionFinder H msgs) := by
-  change IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-    (fun p => bruteForceCollisionFinder H msgs p.1 p.2)
-  exact (computableInPolyTime_collidingPairList? hH (.snd _ _) (hmsgs.comp (.fst _ _))).isPPTOn
+  have _ := computableInPolyTime_collidingPairList? hH (encIn := encProd encUnary encBits)
+    (key := fun p => p.2) (msgs := fun p => msgs p.1) (by realize_ppt) (by realize_ppt)
+  realize_ppt [bruteForceCollisionFinder]
 
 /-- The book's sample count `⌈2 √N⌉ + 1`, by integer square roots. -/
 private def birthdayCount (N : ℕ) : ℕ := Nat.sqrt (4 * N - 1) + 2
@@ -227,10 +200,8 @@ private theorem birthdayCount_eq {N : ℕ} (hN : 0 < N) :
 private theorem computableInPolyTime_birthdayCount {N : ℕ → ℕ}
     (hN : ComputableInPolyTime N encUnary encUnary) :
     ComputableInPolyTime (fun n => birthdayCount (N n)) encUnary encUnary := by
-  unfold birthdayCount
-  have h4 : ComputableInPolyTime (fun n => 4 * N n - 1) encUnary encUnary := by fun_prop
-  have hs := ComputableInPolyTime.unary_sqrt.comp h4
-  fun_prop
+  have _ := ComputableInPolyTime.unary_sqrt
+  realize_ppt [birthdayCount]
 
 /-- The birthday finder with the book's count `⌈2 √N⌉ + 1`, `N = 2 ^ ℓ(n)`, is PPT when `msgLen(n)`
 and `2 ^ ℓ(n)` are computable in unary in polynomial time. -/

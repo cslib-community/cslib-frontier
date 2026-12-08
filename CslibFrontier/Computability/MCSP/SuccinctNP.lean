@@ -13,12 +13,9 @@ public import CslibFrontier.Computability.MCSP.NP
 public import CslibFrontier.Computability.MCSP.Succinct
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Succinct MCSP is in NP
@@ -368,31 +365,17 @@ theorem computableInPolyTime_rawVerifier :
         (encProd encArityAndSamples encNat)
         encBits)
       encBool := by
-  let encSample := encProd encBits encBool
   let encIn := encProd (encProd encArityAndSamples encNat) encBits
-  have hn : ComputableInPolyTime
-      (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.1.1)
-      encIn encUnary :=
-    (ComputableInPolyTime.fst _ _).fst'.fst'
-  have hsamples : ComputableInPolyTime
-      (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.1.2)
-      encIn (encList encSample) :=
-    (ComputableInPolyTime.fst _ _).fst'.snd'
-  have hS := MCSP.computableInPolyTime_sampleBudget hn
-    ((ComputableInPolyTime.length_list encSample).comp hsamples)
-    (ComputableInPolyTime.fst _ _).snd'
-  have haccept : ComputableInPolyTime
-      (fun q : ((((ℕ × List (List Bool × Bool)) × ℕ) × List Bool) × (List Bool × Bool)) × Bool =>
-        q.2 == q.1.2.2)
-      (encProd (encProd encIn encSample) encBool) encBool :=
-    ComputableInPolyTime.beq (ComputableInPolyTime.snd _ _)
-      (ComputableInPolyTime.fst _ _).snd'.snd'
+  have hS := MCSP.computableInPolyTime_sampleBudget (encIn := encIn)
+    (m := fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.1.1)
+    (t := fun r => r.1.1.2.length) (s := fun r => r.1.2)
+    (by polytime) (by polytime) (by polytime)
   change ComputableInPolyTime
     (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool =>
       MCSP.checkCertificateOn r.1.1.2 Prod.fst (fun p out => out == p.2)
         r.1.1.1 (MCSP.sampleBudget r.1.1.1 r.1.1.2.length r.1.2) r.2) _ _
-  exact MCSP.computableInPolyTime_checkCertificateOn hn hS (ComputableInPolyTime.snd _ _)
-    hsamples (ComputableInPolyTime.fst encBits encBool) haccept
+  exact MCSP.computableInPolyTime_checkCertificateOn (by polytime) hS (by polytime)
+    (by polytime) (by polytime) (by polytime)
 
 /-- The `SuccinctMCSP` verifier is computable in polynomial time under `encBinary`. -/
 theorem computableInPolyTime_verifier_encBinary :
@@ -414,8 +397,7 @@ theorem computableInPolyTime_id_enc_encBinary :
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier (encProd enc encBits) encBool :=
   computableInPolyTime_verifier_encBinary.comp
-    ((computableInPolyTime_id_enc_encBinary.comp (ComputableInPolyTime.fst enc encBits)).prod
-      (ComputableInPolyTime.snd enc encBits))
+    ((computableInPolyTime_id_enc_encBinary.comp (by polytime)).prod (by polytime))
 
 /-- **`SuccinctMCSP` is in `NP`** under `SuccinctMCSP.enc` (unary arity, framed sample list, and
 unary threshold) [OliveiraPichSanthanam2019, Section 4.1, proof of Theorem 1.4]. -/

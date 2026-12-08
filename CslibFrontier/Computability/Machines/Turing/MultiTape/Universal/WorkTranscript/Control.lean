@@ -13,12 +13,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Inp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SpaceBudget
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.StepMachineCompiler
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputHead
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Transition lookup for a transcript control pass
@@ -409,10 +408,8 @@ public theorem exists_lookupAtCursor :
 private theorem responseField_polyTime {α : Type} {enc : α ↪ List Bool} {field : Act → α}
     (fallback : α) (hfield : ComputableInPolyTime field eAct enc) :
     ComputableInPolyTime (fun action : Option Act => action.elim fallback field)
-      (encOption eAct) enc :=
-  ComputableInPolyTime.optionElimWithInput ComputableInPolyTime.id'
-    (ComputableInPolyTime.const fallback)
-    (hfield.comp (ComputableInPolyTime.snd (encOption eAct) eAct))
+      (encOption eAct) enc := by
+  polytime
 
 /-- Read the next-state register from the lookup response. A blank register represents a
 terminal state and a present state, including state zero, uses the optional unary code. -/
@@ -432,11 +429,9 @@ public theorem responseOutputPrefix_polyTime :
     ComputableInPolyTime (fun r : List ℕ × Option Act =>
       (r.1 ++ (r.2.elim none Act.output).toList).take 2)
       eResponsePrefix (encList encUnary) := by
-  have houtput := responseField_polyTime none eAct_output_deg.computableInPolyTime
-  have hold := ComputableInPolyTime.fst (encList encUnary) (encOption eAct)
-  have hresponse := ComputableInPolyTime.snd (encList encUnary) (encOption eAct)
-  exact (keepTwo_inO.computableInPolyTime .self .self).comp
-    (hold.prod (houtput.comp hresponse))
+  have _ := responseField_polyTime none eAct_output_deg.computableInPolyTime
+  exact (keepTwo_inO.computableInPolyTime .self .self).comp'
+    (g := fun r : List ℕ × Option Act => (r.1, r.2.elim none Act.output)) (by polytime)
 
 /-- Read the input direction from the buffered lookup response and move the physical input
 head. In the absence of an action the input head stays parked. The move projection uses

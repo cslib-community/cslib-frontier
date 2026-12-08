@@ -9,6 +9,7 @@ module
 
 public import Cslib.MachineLearning.PACLearning.VCDimension
 public import CslibFrontier.MachineLearning.PACLearning.SampleComplexityLower.EHKVProof
+import CslibFrontier.Tactic.ENNRealToReal
 
 -- vendored: the Theorem 1 entry below records the source's `δ ≤ 1/100` against this proof's
 -- `δ < 1/14`.
@@ -271,23 +272,13 @@ theorem sample_complexity_lower_bound_randomized
     (W.card - 1 : ℝ) / (32 * ε.val.toReal) ≤ m := by
   by_contra h
   push Not at h
-  -- ε, δ in `ℝ≥0∞` form. The `nnreal_eq_ofReal_toReal` rewrite below converts
-  -- `(x.val : ℝ≥0∞)` to `ENNReal.ofReal x.val.toReal`, enabling `ofReal`-style bounds.
   let εE : ℝ≥0∞ := ε.val
   let δE : ℝ≥0∞ := δ.val
   have hεE_pos : 0 < εE := ENNReal.coe_pos.mpr ε.property.1
-  have hεE_le : (ε.val : ℝ≥0∞) ≤ ENNReal.ofReal (1 / 8) :=
-    ENNReal.ofReal_coe_nnreal ▸ ENNReal.ofReal_le_ofReal hε_le
-  have hδE_lt : (δ.val : ℝ≥0∞) < ENNReal.ofReal (1 / 14) :=
-    ENNReal.ofReal_coe_nnreal ▸ (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr hδ_lt
-  have h32ε_pos : (0 : ℝ) < 32 * ε.val.toReal :=
-    mul_pos (by norm_num) (NNReal.coe_pos.mpr ε.property.1)
-  have hW_sub : (0 : ℝ) < (W.card : ℝ) - 1 :=
-    sub_pos.mpr (one_lt_two.trans_le (Nat.ofNat_le_cast.mpr hW_card))
+  have hεE_le : (ε.val : ℝ≥0∞) ≤ ENNReal.ofReal (1 / 8) := by ennreal_to_real using hε_le
+  have hδE_lt : (δ.val : ℝ≥0∞) < ENNReal.ofReal (1 / 14) := by ennreal_to_real using hδ_lt
   have hm_ennreal : (↑m : ℝ≥0∞) < ENNReal.ofReal
-      ((W.card - 1 : ℝ) / (32 * ENNReal.toReal εE)) := by
-    rw [← ENNReal.ofReal_natCast (n := m)]
-    exact (ENNReal.ofReal_lt_ofReal_iff (div_pos hW_sub h32ε_pos)).mpr h
+      ((W.card - 1 : ℝ) / (32 * ENNReal.toReal εE)) := by ennreal_to_real using h
   -- Project `C` to `Set α` via the characteristic-set map and verify shattering.
   set C_set : Set (Set α) := {s | ∃ c ∈ C, c ⁻¹' {true} = s}
   have hW_set : ∀ W' ⊆ (↑W : Set α), ∃ s ∈ C_set, s ∩ ↑W = W' := fun W' hW' =>

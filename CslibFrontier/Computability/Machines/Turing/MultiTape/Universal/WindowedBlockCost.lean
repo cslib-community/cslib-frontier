@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBlock
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedComplexity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedParts
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # The cost of a block of windowed steps
@@ -113,9 +114,7 @@ private lemma cutProb_inO :
     (fun a => ?_)).of_enc_eq fun a => rfl
   all_goals
     have h₁ : (encProd encUnary eWin (a.steps, a.win)).length ≤ (eProb a).length := by
-      rw [length_eProb]
-      simp only [length_encProd, encUnary_apply, List.length_replicate]
-      omega
+      enc_len [length_eProb]
     have h₂ := Nat.mul_le_mul_left (a.win.2.length + 1) (Nat.add_le_add_right h₁ 1)
     have h₃ : (eProb a).length + 1 ≤ (a.win.2.length + 1) * ((eProb a).length + 1) :=
       Nat.le_mul_of_pos_left _ (by omega)
@@ -155,16 +154,11 @@ theorem block_inO :
   · refine ⟨3 * cs + 20, fun a => ?_⟩
     have hsol := hcs a
     have hsav : (eSaved ⟨a.steps, a.win, []⟩).length ≤ 2 * (eProb a).length + 2 := by
-      rw [length_eProb]
-      simp only [eSaved_apply, eSavedFields, length_encProd, encUnary_apply, List.length_replicate,
-        encList_nil, List.length_nil]
-      omega
+      enc_len [length_eProb, eSaved_apply, eSavedFields]
     have hq : (encProd eSaved eSol (⟨a.steps, a.win, []⟩,
         sim a.desc a.steps (extract a.steps a.win))).length ≤
         4 * (eProb a).length + 5 + cs * ((eProb a).length + Tl a + Tl a + blockCost a + 1) := by
-      rw [length_encProd]
-      dsimp only
-      omega
+      enc_len at hsol ⊢
     simp only [Tblk, Tj]
     set N := (eProb a).length
     set E := blockCost a

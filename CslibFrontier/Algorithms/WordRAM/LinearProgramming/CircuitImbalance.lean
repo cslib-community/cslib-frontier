@@ -14,8 +14,9 @@ public import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
 import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.Sequence
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CircuitImbalance
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Log
@@ -925,6 +926,25 @@ private theorem sum_range_natAbs_le (t B : ℕ) (f : ℕ → ℤ)
     exact (Int.natAbs_add_le _ _).trans
       (Nat.add_le_add (ih fun k hk => hf k (Nat.lt_succ_of_lt hk)) (hf u (Nat.lt_succ_self u)))
 
+private theorem mul_natAbs_le_two_pow_mul {a b : ℤ} {L : ℕ}
+    (ha : a.natAbs < 2 ^ L) (hb : b.natAbs < 2 ^ L) :
+    (a * b).natAbs ≤ 2 ^ L * 2 ^ L := by
+  rw [Int.natAbs_mul]
+  exact Nat.mul_le_mul ha.le hb.le
+
+private theorem gramFactor_signedFits {w d L m : ℕ} {a b : ℤ}
+    (hEnv : Cslib.GenericRAM.Signed.Fits (w - 2) (arithEnvelope m d L : ℤ))
+    (ha : a.natAbs < 2 ^ L) (hb : b.natAbs < 2 ^ L) :
+    Cslib.GenericRAM.Signed.Fits (w - 2) a ∧
+      Cslib.GenericRAM.Signed.Fits (w - 2) b ∧
+      Cslib.GenericRAM.Signed.Fits (w - 2) (a * b) := by
+  have hgb := gramBound_le_arithEnvelope m d L
+  have hsingle : ∀ z : ℤ, z.natAbs < 2 ^ L → Cslib.GenericRAM.Signed.Fits (w - 2) z := fun z hz =>
+    hEnv.of_natAbs_le (hz.le.trans ((two_pow_le_gramBound d L).trans hgb))
+  exact ⟨hsingle a ha, hsingle b hb,
+    hEnv.of_natAbs_le ((mul_natAbs_le_two_pow_mul ha hb).trans
+      ((two_pow_mul_le_gramBound d L).trans hgb))⟩
+
 private theorem gramPartial_natAbs_le {inst : ProjectionInstance} {L : ℕ}
     (hMagA : ∀ z ∈ inst.matEntries, z.natAbs < 2 ^ L)
     (hMagC : ∀ z ∈ inst.objEntries, z.natAbs < 2 ^ L)
@@ -937,12 +957,12 @@ private theorem gramPartial_natAbs_le {inst : ProjectionInstance} {L : ℕ}
   have hcap : len * 2 ^ (2 * max L 1) ≤ gramBound (inst.rows + inst.cols) L := by
     unfold gramBound
     exact Nat.mul_le_mul_right _ (by omega)
-  refine ⟨(sum_range_natAbs_le len _ _ fun k _ => ?_).trans hcap,
-    (sum_range_natAbs_le len _ _ fun k _ => ?_).trans hcap⟩
-  · rw [Int.natAbs_mul]
-    exact (Nat.mul_le_mul (matGet_natAbs_lt hMagA i k).le (objGet_natAbs_lt hMagC k).le).trans h2L
-  · rw [Int.natAbs_mul]
-    exact (Nat.mul_le_mul (matGet_natAbs_lt hMagA i k).le (matGet_natAbs_lt hMagA j k).le).trans h2L
+  refine ⟨(sum_range_natAbs_le len _ _ fun k _ =>
+      (mul_natAbs_le_two_pow_mul (matGet_natAbs_lt hMagA i k)
+        (objGet_natAbs_lt hMagC k)).trans h2L).trans hcap,
+    (sum_range_natAbs_le len _ _ fun k _ =>
+      (mul_natAbs_le_two_pow_mul (matGet_natAbs_lt hMagA i k)
+        (matGet_natAbs_lt hMagA j k)).trans h2L).trans hcap⟩
 
 private theorem augGramTable_abs_le {inst : ProjectionInstance} {L : ℕ}
     (hMagA : ∀ z ∈ inst.matEntries, z.natAbs < 2 ^ L)
@@ -1037,10 +1057,6 @@ open Cslib.WordRAM Cslib.WordRAM.Signed
 
 variable {inst : ProjectionInstance} {x : Data 32}
 
-private theorem execWithin_zero_reg (w : ℕ) (r : Fin 32) (y : Data 32) :
-    ExecWithin (B := .standard) w (ram[ r ← #0 ]) y (y.set r 0) 1 :=
-  (Exec.const (B := .standard) (Cslib.WordRAM.fits_zero w)).within
-
 private theorem zero_lt_encode_iff {z : ℤ} : 0 < encode z ↔ z ≠ 0 := by
   rw [Nat.pos_iff_ne_zero, not_iff_not]
   exact encode_injective.eq_iff (b := 0)
@@ -1061,32 +1077,6 @@ private structure BaseRegs (inst : ProjectionInstance) (x y : Data 32) : Prop wh
   stride : y.regs ProjReg.stride = inst.rows + 1
   one : y.regs ProjReg.one = 1
   zero : y.regs ProjReg.zero = 0
-
-private abbrev PreservesBaseRegs (c : Code .standard 32) : Prop :=
-  c.Preserves ProjReg.rows ∧ c.Preserves ProjReg.cols ∧
-    c.Preserves ProjReg.matBase ∧ c.Preserves ProjReg.objBase ∧
-    c.Preserves ProjReg.wsBase ∧ c.Preserves ProjReg.pivColBase ∧
-    c.Preserves ProjReg.rowUsedBase ∧ c.Preserves ProjReg.outBase ∧
-    c.Preserves ProjReg.stride ∧ c.Preserves ProjReg.one ∧
-    c.Preserves ProjReg.zero
-
-private theorem BaseRegs.of_execWithin {w T : ℕ} {c : Code .standard 32}
-    {inst : ProjectionInstance} {x y z : Data 32}
-    (hb : BaseRegs inst x y) (he : ExecWithin w c y z T) (hp : PreservesBaseRegs c) :
-    BaseRegs inst x z := by
-  obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11⟩ := hp
-  exact
-    { rows := (he.regs_eq p1).trans hb.rows
-      cols := (he.regs_eq p2).trans hb.cols
-      matBase := (he.regs_eq p3).trans hb.matBase
-      objBase := (he.regs_eq p4).trans hb.objBase
-      wsBase := (he.regs_eq p5).trans hb.wsBase
-      pivColBase := (he.regs_eq p6).trans hb.pivColBase
-      rowUsedBase := (he.regs_eq p7).trans hb.rowUsedBase
-      outBase := (he.regs_eq p8).trans hb.outBase
-      stride := (he.regs_eq p9).trans hb.stride
-      one := (he.regs_eq p10).trans hb.one
-      zero := (he.regs_eq p11).trans hb.zero }
 
 private theorem modifies_workspace_write {inst : ProjectionInstance} {x : Data 32}
     {m : ℕ → ℕ} (hm : Modifies (workspaceFootprint inst x) x.mem m)
@@ -1133,39 +1123,6 @@ private theorem read_obj_of_modifies {w : ℕ} {inst : ProjectionInstance} {x y 
 private theorem tbl_offset_lt {m i j : ℕ} (hi : i < m) (hj : j < m + 1) :
     i * (m + 1) + j < m * (m + 1) :=
   Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi hj
-
-private def seqAppend : Code .standard 32 → Code .standard 32 → Code .standard 32
-  | .seq c₁ c₂, rest => .seq c₁ (seqAppend c₂ rest)
-  | c₁, rest => .seq c₁ rest
-
-private theorem execWithin_seqAppend {w t₁ t₂ : ℕ} {c₁ c₂ : Code .standard 32}
-    {x y z : Data 32} (h₁ : ExecWithin w c₁ x y t₁) (h₂ : ExecWithin w c₂ y z t₂) :
-    ExecWithin w (seqAppend c₁ c₂) x z (t₁ + t₂) := by
-  induction c₁ generalizing x y t₁ with
-  | seq a b _ ihb =>
-    obtain ⟨_, _, _, ha, hb, ht⟩ := ExecWithin.seq_iff.mp h₁
-    exact (ha.seq (ihb hb h₂)).mono (by omega)
-  | _ => exact h₁.seq h₂
-
-/-- Word-width fit bundle for table-cell address `wsBase + (r * (m + 1) + c)`. -/
-private theorem fits_tbl_entry {w : ℕ} (hLayout : ValidProjectionInput w inst x)
-    {r c : ℕ} (hr : r < inst.rows) (hc : c < inst.rows + 1) :
-    Fits w (r * (inst.rows + 1)) ∧ Fits w (r * (inst.rows + 1) + c) ∧
-      Fits w (x.regs ProjReg.wsBase + (r * (inst.rows + 1) + c)) := by
-  have hFitWs := hLayout.2.2.2.2.1
-  have hoff := tbl_offset_lt hr hc
-  exact ⟨hFitWs.of_le (by dsimp only [workspaceLen]; omega),
-    hFitWs.of_le (by dsimp only [workspaceLen]; omega),
-    hFitWs.of_le (by dsimp only [workspaceLen]; omega)⟩
-
-/-- Incrementing `idxK` by `one` takes 1 instruction and preserves memory. -/
-private theorem exec_inc_idxK_one {w col : ℕ} {z : Data 32}
-    (hz_k : z.regs ProjReg.idxK = col) (hz_one : z.regs ProjReg.one = 1)
-    (hfit : Fits w (col + 1)) :
-    ∃ z', ExecWithin w (ram[ ProjReg.idxK ← ProjReg.idxK + ProjReg.one ]) z z' 1 ∧
-      z'.regs ProjReg.idxK = col + 1 ∧ z'.mem = z.mem := by
-  wram_exec [hz_k, hz_one]
-  wram_simp
 
 /-- Signed width fit bundle for the final Bareiss state `gramBareissFinal inst` and all matrix,
 objective, and extraction products. -/
@@ -1222,81 +1179,63 @@ private theorem exec_initWorkspaceCode {w : ℕ} (hw32 : 32 ≤ w)
   have ⟨hRows, hCols, _, _, hFitWs, _, _, _, _⟩ := hLayout
   have hFit2 : Fits w 2 :=
     lt_of_lt_of_le (by decide : 2 < 2 ^ 32) (Nat.pow_le_pow_right (by decide) hw32)
-  have hSetup : ∃ s, ExecWithin w BareissCode.initWorkspaceSetup x s 9 ∧
-      BaseRegs inst x s ∧ s.regs ProjReg.prevDet = encode 1 ∧
-      s.regs ProjReg.idxI = 0 ∧ s.mem = x.mem := by
-    have hws_expand : workspaceLen inst =
-        inst.rows * (inst.rows + 1) + inst.rows + inst.rows + (inst.cols + 1) := by
-      dsimp only [workspaceLen]; ring
-    have hFitWs' : Fits w (x.regs ProjReg.wsBase +
-        (inst.rows * (inst.rows + 1) + inst.rows + inst.rows + (inst.cols + 1))) :=
-      hws_expand ▸ hFitWs
-    wram_exec [BareissCode.initWorkspaceSetup, hRows]
-    refine ⟨?_, ?_, ?_, rfl⟩
-    · refine ⟨by wram_simp [hRows], by wram_simp [hCols], by wram_simp, by wram_simp,
-        by wram_simp, by wram_simp, by wram_simp, ?_,
-        by wram_simp, by wram_simp, by wram_simp⟩
-      wram_simp
-      omega
-    · wram_simp
-      decide
-    · wram_simp
-  obtain ⟨s, hs_exec, hs_base, hs_det, hs_i, hs_mem⟩ := hSetup
+  have hws_expand : workspaceLen inst =
+      inst.rows * (inst.rows + 1) + inst.rows + inst.rows + (inst.cols + 1) := by
+    dsimp only [workspaceLen]
+    ring
+  rw [hws_expand] at hFitWs
   let P (idx : ℕ) (y : Data 32) : Prop :=
-    BaseRegs inst x y ∧
-    y.regs ProjReg.prevDet = encode 1 ∧
     Modifies (workspaceFootprint inst x) x.mem y.mem ∧
     (∀ k < idx,
       y.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + k) = inst.rows) ∧
     (∀ k < idx,
       y.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + k) = 0)
-  have hLoop := ExecWithin.loop_count (w := w) (index := ProjReg.idxI) (limit := ProjReg.rows)
-    (body := BareissCode.initWorkspaceBody) (N := inst.rows) (T := 5) (x := s) P
-    (fun y hy => hy.left.rows)
-    (fun y ⟨hy_base, hy_det, hy_mod, hy_piv, hy_used⟩ hlt => by
-      have hws_lt1 : inst.rows * (inst.rows + 1) + y.regs ProjReg.idxI < workspaceLen inst := by
-        dsimp only [workspaceLen]; omega
-      have hws_lt2 : inst.rows * (inst.rows + 1) + inst.rows + y.regs ProjReg.idxI <
-          workspaceLen inst := by
-        dsimp only [workspaceLen]; omega
-      have hfit1 : Fits w (y.regs ProjReg.pivColBase + y.regs ProjReg.idxI) :=
-        hy_base.pivColBase.symm ▸ hFitWs.of_le (by omega)
-      have hfit2 : Fits w (y.regs ProjReg.rowUsedBase + y.regs ProjReg.idxI) :=
-        hy_base.rowUsedBase.symm ▸ hFitWs.of_le (by omega)
-      have hfit3 : Fits w (y.regs ProjReg.idxI + 1) :=
-        hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-      have hStep : ∃ z, ExecWithin w BareissCode.initWorkspaceBody y z 5 ∧
-          z.regs ProjReg.idxI = y.regs ProjReg.idxI + 1 ∧
-          z.mem = Function.update
-            (Function.update y.mem (y.regs ProjReg.pivColBase + y.regs ProjReg.idxI) inst.rows)
-            (y.regs ProjReg.rowUsedBase + y.regs ProjReg.idxI) 0 := by
-        wram_exec [BareissCode.initWorkspaceBody, hy_base.rows, hy_base.zero, hy_base.one]
-        wram_simp
-      obtain ⟨z, hz_exec, hz_i, hz_mem⟩ := hStep
-      refine ⟨z, hz_exec, ⟨hy_base.of_execWithin hz_exec (by decide),
-        (hz_exec.regs_eq (by decide)).trans hy_det, ?_, ?_, ?_⟩, hz_i⟩
-      · rw [hz_mem, hy_base.pivColBase, hy_base.rowUsedBase]
-        refine modifies_workspace_write (modifies_workspace_write hy_mod (by omega) (by omega) _)
-          (by omega) (by omega) _
-      · intro k hk
-        rw [hz_mem, hy_base.pivColBase, hy_base.rowUsedBase, Function.update_of_ne (by omega)]
-        by_cases hki : k = y.regs ProjReg.idxI
-        · exact hki ▸ Function.update_self _ _ _
-        · rw [Function.update_of_ne (by omega)]
-          exact hy_piv k (by omega)
-      · intro k hk
-        rw [hz_mem, hy_base.pivColBase, hy_base.rowUsedBase]
-        by_cases hki : k = y.regs ProjReg.idxI
-        · exact hki ▸ Function.update_self _ _ _
-        · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-          exact hy_used k (by omega))
-    (by omega)
-    (hs_i.symm ▸ ⟨hs_base, hs_det, hs_mem.symm ▸ Modifies.refl _ x.mem,
-      fun _ h => absurd h (Nat.not_lt_zero _),
-      fun _ h => absurd h (Nat.not_lt_zero _)⟩)
-  obtain ⟨y, hy_exec, ⟨hy_base, hy_det, hy_mod, hy_piv, hy_used⟩, -⟩ := hLoop
-  exact ⟨y, (hs_exec.seq hy_exec).mono (by rw [hs_i]; omega),
-    hy_base, hy_det, hy_mod, hy_piv, hy_used⟩
+  refine WP.exists_execWithin ?_
+  unfold BareissCode.initWorkspaceCode
+  wram_exec * [BareissCode.initWorkspaceSetup, hRows]
+  refine WP.loop_count (N := inst.rows) (T := 5) P (by decide) (by wram_simp [hRows])
+    (by wram_simp [Nat.zero_le])
+    ⟨by wram_simp [Modifies.refl],
+      fun _ h => absurd h (by wram_simp), fun _ h => absurd h (by wram_simp)⟩ ?_ ?_
+  · intro idx hlt v m hidx ⟨hy_mod, hy_piv, hy_used⟩
+    wram_simp at hidx hy_mod hy_piv hy_used
+    wram_exec * [BareissCode.initWorkspaceBody, hRows, hidx]
+    have hws_hi1 : x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + idx <
+        x.regs ProjReg.wsBase + workspaceLen inst := by
+      rw [hws_expand]
+      omega
+    have hws_hi2 : x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + idx <
+        x.regs ProjReg.wsBase + workspaceLen inst := by
+      rw [hws_expand]
+      omega
+    refine ⟨by wram_simp [hidx], ?_, ?_, ?_⟩
+    · wram_simp [Data.write_mem]
+      exact modifies_workspace_write
+        (modifies_workspace_write hy_mod (by omega) hws_hi1 _)
+        (by omega) hws_hi2 _
+    · intro k hk
+      wram_simp [Data.write_mem]
+      rw [Function.update_of_ne (by omega)]
+      rcases eq_or_ne k idx with rfl | hki
+      · exact Function.update_self _ _ _
+      · rw [Function.update_of_ne (by omega)]
+        exact hy_piv k (by omega)
+    · intro k hk
+      wram_simp [Data.write_mem]
+      rcases eq_or_ne k idx with rfl | hki
+      · exact Function.update_self _ _ _
+      · update_simp
+        exact hy_used k (by omega)
+  · intro v m _ ⟨hy_mod, hy_piv, hy_used⟩
+    refine ⟨?_, ?_, ?_, hy_mod, hy_piv, hy_used⟩
+    · wram_simp
+      omega
+    · refine ⟨by wram_simp [hRows], by wram_simp [hCols], by wram_simp, by wram_simp,
+        by wram_simp, by wram_simp, by wram_simp, ?_, by wram_simp, by wram_simp, by wram_simp⟩
+      wram_simp
+      omega
+    · wram_simp
+      decide
 
 /-- Inner loop of Phase 1A: computes `gramRhsSum inst i cols` in `ProjReg.acc`. -/
 private theorem exec_gramRhsLoop {w L : ℕ}
@@ -1321,76 +1260,40 @@ private theorem exec_gramRhsLoop {w L : ℕ}
   have hEnv := arithEnvelope_fits hw
   have hFitMat := hLayout.2.2.1
   have hFitObj := hLayout.2.2.2.1
+  have hgb_env := gramBound_le_arithEnvelope inst.rows (inst.rows + inst.cols) L
   let P (k : ℕ) (y : Data 32) : Prop :=
-    BaseRegs inst x y ∧ y.mem = y₀.mem ∧ y.regs ProjReg.idxI = i ∧
-    y.regs ProjReg.acc = encode (gramRhsSum inst i k)
-  have hLoop := ExecWithin.loop_count (w := w) (index := ProjReg.idxK) (limit := ProjReg.cols)
-    (body := BareissCode.gramRhsInnerBody) (N := inst.cols) (T := 39) (x := y₀) P
-    (fun y hy => hy.left.cols)
-    (fun y ⟨hy_base, hy_mem, hy_i, hy_acc⟩ hk => by
-      set k := y.regs ProjReg.idxK
-      have hoff_lt : i * inst.cols + k < inst.rows * inst.cols :=
-        Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi hk
-      have hfit_mul : Fits w (i * inst.cols) := hFitMat.of_le (by omega)
-      have hfit_off : Fits w (i * inst.cols + k) := hFitMat.of_le (by omega)
-      have hfit_a1 : Fits w (x.regs ProjReg.matBase + (i * inst.cols + k)) :=
-        hFitMat.of_le (by omega)
-      have hfit_a2 : Fits w (x.regs ProjReg.objBase + k) := hFitObj.of_le (by omega)
-      have hfit_k1 : Fits w (k + 1) := hFitObj.of_le (by omega)
-      have hReadA : y.mem (x.regs ProjReg.matBase + (i * inst.cols + k)) =
-          encode (matGet inst i k) :=
-        hy_mem ▸ read_mat_of_modifies hLayout hmod hi hk
-      have hReadC : y.mem (x.regs ProjReg.objBase + k) = encode (objGet inst k) :=
-        hy_mem ▸ read_obj_of_modifies hLayout hmod hk
-      have h2L_gb := two_pow_mul_le_gramBound (inst.rows + inst.cols) L
-      have hgb_env := gramBound_le_arithEnvelope inst.rows (inst.rows + inst.cols) L
-      have hfA : Cslib.GenericRAM.Signed.Fits (w - 2) (matGet inst i k) :=
-        hEnv.of_natAbs_le ((matGet_natAbs_lt hMagA i k).le.trans
-          ((Nat.le_mul_of_pos_right _ (Nat.two_pow_pos L)).trans (h2L_gb.trans hgb_env)))
-      have hfC : Cslib.GenericRAM.Signed.Fits (w - 2) (objGet inst k) :=
-        hEnv.of_natAbs_le ((objGet_natAbs_lt hMagC k).le.trans
-          ((Nat.le_mul_of_pos_right _ (Nat.two_pow_pos L)).trans (h2L_gb.trans hgb_env)))
-      have hfProd : Cslib.GenericRAM.Signed.Fits (w - 2) (matGet inst i k * objGet inst k) := by
-        refine hEnv.of_natAbs_le ?_
-        rw [Int.natAbs_mul]
-        exact (Nat.mul_le_mul (matGet_natAbs_lt hMagA i k).le
-          (objGet_natAbs_lt hMagC k).le).trans (h2L_gb.trans hgb_env)
-      have hfAcc : Cslib.GenericRAM.Signed.Fits (w - 2) (gramRhsSum inst i k) :=
-        hEnv.of_natAbs_le (((gramPartial_natAbs_le hMagA hMagC hk.le i 0).left).trans hgb_env)
-      have hBody : ∃ z, ExecWithin ((w - 2) + 2) BareissCode.gramRhsInnerBody y z 39 ∧
-          z.mem = y.mem ∧ z.regs ProjReg.idxK = k + 1 ∧
-          z.regs ProjReg.acc = encode (gramRhsSum inst i (k + 1)) := by
-        unfold BareissCode.gramRhsInnerBody
-        refine WP.exists_execWithin ?_
-        wram_exec [hy_i, hy_base.cols, hy_base.matBase, hy_base.objBase, hy_base.one,
-          hw_eq, hReadA, hReadC, k]
-        wram_call (Signed.exec_multiply (r := 23) hfA hfC hfProd _
-          (by wram_simp [hReadA, k]) (by wram_simp [hReadC, k])) with
-          z₁ ⟨hz₁_res, hz₁_mem, hz₁_regs⟩
-        have hz₁_acc : z₁.regs ProjReg.acc = encode (gramRhsSum inst i k) :=
-          (hz₁_regs ProjReg.acc (Or.inr (by decide))).trans (by wram_simp [hy_acc])
-        have hz₁_k : z₁.regs ProjReg.idxK = k :=
-          (hz₁_regs ProjReg.idxK (Or.inr (by decide))).trans (by wram_simp [k])
-        have hz₁_one : z₁.regs ProjReg.one = 1 :=
-          (hz₁_regs ProjReg.one (Or.inr (by decide))).trans (by wram_simp [hy_base.one])
-        wram_exec [hz₁_acc, hz₁_res]
-        wram_call (Signed.exec_add (r := 23) hfAcc hfProd _) with
-          z₂ ⟨hz₂_res, hz₂_mem, hz₂_regs⟩
-        have hz₂_k : z₂.regs ProjReg.idxK = k :=
-          (hz₂_regs ProjReg.idxK (Or.inr (by decide))).trans (by wram_simp [hz₁_k])
-        have hz₂_one : z₂.regs ProjReg.one = 1 :=
-          (hz₂_regs ProjReg.one (Or.inr (by decide))).trans (by wram_simp [hz₁_one])
-        wram_exec [hz₂_res, hz₂_k, hz₂_one, hw_eq]
-        wram_simp [gramRhsSum, Finset.sum_range_succ, GenericRAM.Signed.Arithmetic.eval,
-          hz₂_mem, hz₁_mem, k]
-      rw [hw_eq] at hBody
-      obtain ⟨z, hz_exec, hz_mem, hz_k, hz_acc⟩ := hBody
-      exact ⟨z, hz_exec, ⟨hy_base.of_execWithin hz_exec (by decide),
-        hz_mem.trans hy_mem, (hz_exec.regs_eq (by decide)).trans hy_i, hz_acc⟩, hz_k⟩)
-    (by omega)
-    (hK.symm ▸ ⟨hbase, rfl, hI, hAcc⟩)
-  obtain ⟨y, hy_exec, ⟨hy_base, hy_mem, hy_i, hy_acc⟩, -⟩ := hLoop
-  exact ⟨y, hy_exec.mono (by rw [hK]; omega), hy_base, hy_mem, hy_i, hy_acc⟩
+    y.mem = y₀.mem ∧ y.regs ProjReg.acc = encode (gramRhsSum inst i k)
+  refine WP.exists_execWithin ?_
+  refine WP.loop_count (N := inst.cols) (T := 39) P (by decide) hbase.cols
+    (by rw [hK]; exact Nat.zero_le _) ⟨rfl, by rw [hK]; exact hAcc⟩ ?_ ?_
+  · intro k hk v m hk_eq ⟨hy_mem, hy_acc⟩
+    wram_simp at hk_eq hy_mem hy_acc
+    have hoff_lt : i * inst.cols + k < inst.rows * inst.cols :=
+      Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi hk
+    have hReadA : m (x.regs ProjReg.matBase + (i * inst.cols + k)) = encode (matGet inst i k) :=
+      hy_mem ▸ read_mat_of_modifies hLayout hmod hi hk
+    have hReadC : m (x.regs ProjReg.objBase + k) = encode (objGet inst k) :=
+      hy_mem ▸ read_obj_of_modifies hLayout hmod hk
+    obtain ⟨hfA, hfC, hfProd⟩ := gramFactor_signedFits hEnv
+      (matGet_natAbs_lt hMagA i k) (objGet_natAbs_lt hMagC k)
+    have hfAcc : Cslib.GenericRAM.Signed.Fits (w - 2) (gramRhsSum inst i k) :=
+      hEnv.of_natAbs_le (((gramPartial_natAbs_le hMagA hMagC hk.le i 0).left).trans hgb_env)
+    rw [← hw_eq]
+    rw [← hw_eq] at hFitMat hFitObj
+    unfold BareissCode.gramRhsInnerBody
+    wram_exec * [hI, hbase.cols, hbase.matBase, hbase.objBase, hbase.one, hk_eq, hReadA, hReadC]
+    wram_call (Signed.exec_multiply (r := 23) hfA hfC hfProd _ ..) framed [hReadA, hReadC]
+      with v₁ m₁ ⟨hz₁_res, hz₁_mem, -⟩
+    wram_exec * [hy_acc, hz₁_res]
+    wram_call (Signed.exec_add (r := 23) hfAcc hfProd _ ..) framed
+      [GenericRAM.Signed.Arithmetic.eval]
+      with v₂ m₂ ⟨hz₂_res, hz₂_mem, -⟩
+    wram_simp at hz₁_mem hz₂_mem
+    wram_exec * [hz₂_res, hk_eq, hbase.one]
+    wram_simp [P, gramRhsSum, Finset.sum_range_succ, GenericRAM.Signed.Arithmetic.eval,
+      hz₂_mem, hz₁_mem, hy_mem, hk_eq]
+  · intro v m _ ⟨hy_mem, hy_acc⟩
+    exact ⟨by rw [hK]; omega, by struct_frame hbase, hy_mem, by wram_simp [hI], hy_acc⟩
 
 /-- Inner loop of Phase 1B: computes `gramMatSum inst i j cols` in `ProjReg.acc`. -/
 private theorem exec_gramMatLoop {w L : ℕ}
@@ -1414,83 +1317,43 @@ private theorem exec_gramMatLoop {w L : ℕ}
   have hw_eq : (w - 2) + 2 = w := by omega
   have hEnv := arithEnvelope_fits hw
   have ⟨_, _, hFitMat, hFitObj, _, _, _, _, _⟩ := hLayout
+  have hgb_env := gramBound_le_arithEnvelope inst.rows (inst.rows + inst.cols) L
   let P (k : ℕ) (y : Data 32) : Prop :=
-    BaseRegs inst x y ∧ y.mem = y₀.mem ∧ y.regs ProjReg.idxI = i ∧ y.regs ProjReg.idxJ = j ∧
-    y.regs ProjReg.acc = encode (gramMatSum inst i j k)
-  have hLoop := ExecWithin.loop_count (w := w) (index := ProjReg.idxK) (limit := ProjReg.cols)
-    (body := BareissCode.gramMatInnerBody) (N := inst.cols) (T := 41) (x := y₀) P
-    (fun y hy => hy.left.cols)
-    (fun y ⟨hy_base, hy_mem, hy_i, hy_j, hy_acc⟩ hk => by
-      set k := y.regs ProjReg.idxK
-      have hoff_i : i * inst.cols + k < inst.rows * inst.cols :=
-        Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi hk
-      have hoff_j : j * inst.cols + k < inst.rows * inst.cols :=
-        Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj hk
-      have hfit_muli : Fits w (i * inst.cols) := hFitMat.of_le (by omega)
-      have hfit_offi : Fits w (i * inst.cols + k) := hFitMat.of_le (by omega)
-      have hfit_a1 : Fits w (x.regs ProjReg.matBase + (i * inst.cols + k)) :=
-        hFitMat.of_le (by omega)
-      have hfit_mulj : Fits w (j * inst.cols) := hFitMat.of_le (by omega)
-      have hfit_offj : Fits w (j * inst.cols + k) := hFitMat.of_le (by omega)
-      have hfit_a2 : Fits w (x.regs ProjReg.matBase + (j * inst.cols + k)) :=
-        hFitMat.of_le (by omega)
-      have hfit_k1 : Fits w (k + 1) := hFitObj.of_le (by omega)
-      have hReadAi : y.mem (x.regs ProjReg.matBase + (i * inst.cols + k)) =
-          encode (matGet inst i k) :=
-        hy_mem ▸ read_mat_of_modifies hLayout hmod hi hk
-      have hReadAj : y.mem (x.regs ProjReg.matBase + (j * inst.cols + k)) =
-          encode (matGet inst j k) :=
-        hy_mem ▸ read_mat_of_modifies hLayout hmod hj hk
-      have h2L_gb := two_pow_mul_le_gramBound (inst.rows + inst.cols) L
-      have hgb_env := gramBound_le_arithEnvelope inst.rows (inst.rows + inst.cols) L
-      have hfAi : Cslib.GenericRAM.Signed.Fits (w - 2) (matGet inst i k) :=
-        hEnv.of_natAbs_le ((matGet_natAbs_lt hMagA i k).le.trans
-          ((Nat.le_mul_of_pos_right _ (Nat.two_pow_pos L)).trans (h2L_gb.trans hgb_env)))
-      have hfAj : Cslib.GenericRAM.Signed.Fits (w - 2) (matGet inst j k) :=
-        hEnv.of_natAbs_le ((matGet_natAbs_lt hMagA j k).le.trans
-          ((Nat.le_mul_of_pos_right _ (Nat.two_pow_pos L)).trans (h2L_gb.trans hgb_env)))
-      have hfProd : Cslib.GenericRAM.Signed.Fits (w - 2) (matGet inst i k * matGet inst j k) := by
-        refine hEnv.of_natAbs_le ?_
-        rw [Int.natAbs_mul]
-        exact (Nat.mul_le_mul (matGet_natAbs_lt hMagA i k).le
-          (matGet_natAbs_lt hMagA j k).le).trans (h2L_gb.trans hgb_env)
-      have hfAcc : Cslib.GenericRAM.Signed.Fits (w - 2) (gramMatSum inst i j k) :=
-        hEnv.of_natAbs_le (((gramPartial_natAbs_le hMagA hMagC hk.le i j).right).trans hgb_env)
-      have hBody : ∃ z, ExecWithin ((w - 2) + 2) BareissCode.gramMatInnerBody y z 41 ∧
-          z.mem = y.mem ∧ z.regs ProjReg.idxK = k + 1 ∧
-          z.regs ProjReg.acc = encode (gramMatSum inst i j (k + 1)) := by
-        unfold BareissCode.gramMatInnerBody
-        refine WP.exists_execWithin ?_
-        wram_exec [hy_i, hy_j, hy_base.cols, hy_base.matBase, hy_base.one,
-          hw_eq, hReadAi, hReadAj, k]
-        wram_call (Signed.exec_multiply (r := 23) hfAi hfAj hfProd _
-          (by wram_simp [hReadAi, k]) (by wram_simp [hReadAj, k])) with
-          z₁ ⟨hz₁_res, hz₁_mem, hz₁_regs⟩
-        have hz₁_acc : z₁.regs ProjReg.acc = encode (gramMatSum inst i j k) :=
-          (hz₁_regs ProjReg.acc (Or.inr (by decide))).trans (by wram_simp [hy_acc])
-        have hz₁_k : z₁.regs ProjReg.idxK = k :=
-          (hz₁_regs ProjReg.idxK (Or.inr (by decide))).trans (by wram_simp [k])
-        have hz₁_one : z₁.regs ProjReg.one = 1 :=
-          (hz₁_regs ProjReg.one (Or.inr (by decide))).trans (by wram_simp [hy_base.one])
-        wram_exec [hz₁_acc, hz₁_res]
-        wram_call (Signed.exec_add (r := 23) hfAcc hfProd _) with
-          z₂ ⟨hz₂_res, hz₂_mem, hz₂_regs⟩
-        have hz₂_k : z₂.regs ProjReg.idxK = k :=
-          (hz₂_regs ProjReg.idxK (Or.inr (by decide))).trans (by wram_simp [hz₁_k])
-        have hz₂_one : z₂.regs ProjReg.one = 1 :=
-          (hz₂_regs ProjReg.one (Or.inr (by decide))).trans (by wram_simp [hz₁_one])
-        wram_exec [hz₂_res, hz₂_k, hz₂_one, hw_eq]
-        wram_simp [gramMatSum, Finset.sum_range_succ, GenericRAM.Signed.Arithmetic.eval,
-          hz₂_mem, hz₁_mem, k]
-      rw [hw_eq] at hBody
-      obtain ⟨z, hz_exec, hz_mem, hz_k, hz_acc⟩ := hBody
-      exact ⟨z, hz_exec, ⟨hy_base.of_execWithin hz_exec (by decide),
-        hz_mem.trans hy_mem, (hz_exec.regs_eq (by decide)).trans hy_i,
-        (hz_exec.regs_eq (by decide)).trans hy_j, hz_acc⟩, hz_k⟩)
-    (by omega)
-    (hK.symm ▸ ⟨hbase, rfl, hI, hJ, hAcc⟩)
-  obtain ⟨y, hy_exec, ⟨hy_base, hy_mem, hy_i, hy_j, hy_acc⟩, -⟩ := hLoop
-  exact ⟨y, hy_exec.mono (by rw [hK]; omega), hy_base, hy_mem, hy_i, hy_j, hy_acc⟩
+    y.mem = y₀.mem ∧ y.regs ProjReg.acc = encode (gramMatSum inst i j k)
+  refine WP.exists_execWithin ?_
+  refine WP.loop_count (N := inst.cols) (T := 41) P (by decide) hbase.cols
+    (by rw [hK]; exact Nat.zero_le _) ⟨rfl, by rw [hK]; exact hAcc⟩ ?_ ?_
+  · intro k hk v m hk_eq ⟨hy_mem, hy_acc⟩
+    wram_simp at hk_eq hy_mem hy_acc
+    have hoff_i : i * inst.cols + k < inst.rows * inst.cols :=
+      Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi hk
+    have hoff_j : j * inst.cols + k < inst.rows * inst.cols :=
+      Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj hk
+    have hReadAi : m (x.regs ProjReg.matBase + (i * inst.cols + k)) = encode (matGet inst i k) :=
+      hy_mem ▸ read_mat_of_modifies hLayout hmod hi hk
+    have hReadAj : m (x.regs ProjReg.matBase + (j * inst.cols + k)) = encode (matGet inst j k) :=
+      hy_mem ▸ read_mat_of_modifies hLayout hmod hj hk
+    obtain ⟨hfAi, hfAj, hfProd⟩ := gramFactor_signedFits hEnv
+      (matGet_natAbs_lt hMagA i k) (matGet_natAbs_lt hMagA j k)
+    have hfAcc : Cslib.GenericRAM.Signed.Fits (w - 2) (gramMatSum inst i j k) :=
+      hEnv.of_natAbs_le (((gramPartial_natAbs_le hMagA hMagC hk.le i j).right).trans hgb_env)
+    rw [← hw_eq]
+    rw [← hw_eq] at hFitMat hFitObj
+    unfold BareissCode.gramMatInnerBody
+    wram_exec * [hI, hJ, hbase.cols, hbase.matBase, hbase.one, hk_eq, hReadAi, hReadAj]
+    wram_call (Signed.exec_multiply (r := 23) hfAi hfAj hfProd _ ..) framed [hReadAi, hReadAj]
+      with v₁ m₁ ⟨hz₁_res, hz₁_mem, -⟩
+    wram_exec * [hy_acc, hz₁_res]
+    wram_call (Signed.exec_add (r := 23) hfAcc hfProd _ ..) framed
+      [GenericRAM.Signed.Arithmetic.eval]
+      with v₂ m₂ ⟨hz₂_res, hz₂_mem, -⟩
+    wram_simp at hz₁_mem hz₂_mem
+    wram_exec * [hz₂_res, hk_eq, hbase.one]
+    wram_simp [P, gramMatSum, Finset.sum_range_succ, GenericRAM.Signed.Arithmetic.eval,
+      hz₂_mem, hz₁_mem, hy_mem, hk_eq]
+  · intro v m _ ⟨hy_mem, hy_acc⟩
+    exact ⟨by rw [hK]; omega, by struct_frame hbase, hy_mem, by wram_simp [hI],
+      by wram_simp [hJ], hy_acc⟩
 
 /-- Column loop inside Phase 1 (`gramMatColBody`): fills row `i` entries `T[i, 0..m-1]` with
 `(A * Aᵀ)_{i, j}` while preserving earlier rows, `T[i, m]`, `pivColBase`, and `rowUsedBase`. -/
@@ -1529,14 +1392,8 @@ private theorem exec_gramMatColLoop {w L : ℕ}
       (∀ u < inst.rows,
         y.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + u) = 0) := by
   have hFitWs := hLayout.2.2.2.2.1
-  have hFit0 : Fits w 0 := Cslib.WordRAM.fits_zero w
-  have hfit_istr : Fits w (i * (inst.rows + 1)) :=
-    hFitWs.of_le (by
-      have := tbl_offset_lt hi (Nat.lt_succ_self inst.rows)
-      dsimp only [workspaceLen]
-      omega)
+  dsimp only [workspaceLen] at hFitWs
   let PCol (colIdx : ℕ) (z : Data 32) : Prop :=
-    BaseRegs inst x z ∧ z.regs ProjReg.idxI = i ∧
     Modifies (workspaceFootprint inst x) x.mem z.mem ∧
     (∀ u < i, ∀ v < inst.rows + 1,
       z.mem (x.regs ProjReg.wsBase + (u * (inst.rows + 1) + v)) =
@@ -1550,74 +1407,47 @@ private theorem exec_gramMatColLoop {w L : ℕ}
       z.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + u) = inst.rows) ∧
     (∀ u < inst.rows,
       z.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + u) = 0)
-  have hMid := ExecWithin.loop_count (w := w) (index := ProjReg.idxJ) (limit := ProjReg.rows)
-    (body := BareissCode.gramMatColBody) (N := inst.rows) (T := 43 * inst.cols + 10)
-    (x := y₀) PCol (fun z hz => hz.left.rows)
-    (fun z ⟨hz_base, hz_i, hz_mod, hz_prev, hz_im, hz_row, hz_piv, hz_used⟩ hj => by
-      set j := z.regs ProjReg.idxJ
-      let z1 := (z.set ProjReg.acc 0).set ProjReg.idxK 0
-      have hz1_exec : ExecWithin (B := .standard) w
-          (ram[ ProjReg.acc ← #0; ProjReg.idxK ← #0 ]) z z1 2 :=
-        ((Exec.const (B := .standard) hFit0).within).seq
-          ((Exec.const (B := .standard) hFit0).within)
-      have hz1_base : BaseRegs inst x z1 := hz_base.of_execWithin hz1_exec (by decide)
-      obtain ⟨z2, hz2_exec, hz2_base, hz2_mem, hz2_i, hz2_j, hz2_acc⟩ :=
-        exec_gramMatLoop hw hMagA hMagC hLayout hz1_base (hz_mod : Modifies _ _ z1.mem)
-          hi hj hz_i rfl rfl rfl
-      have hoff_ij : i * (inst.rows + 1) + j < inst.rows * (inst.rows + 1) :=
-        tbl_offset_lt hi (Nat.lt_succ_of_lt hj)
-      have hws_lt_ij : i * (inst.rows + 1) + j < workspaceLen inst := by
-        dsimp only [workspaceLen]; omega
-      have hfit_ij : Fits w (i * (inst.rows + 1) + j) := hFitWs.of_le (by omega)
-      have hfit_aij : Fits w (x.regs ProjReg.wsBase + (i * (inst.rows + 1) + j)) :=
-        hFitWs.of_le (by omega)
-      have hfit_j1 : Fits w (j + 1) := hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-      have hTail : ∃ z3, ExecWithin w (ram[
-          ProjReg.tmp1 ← ProjReg.idxI * ProjReg.stride;
-          ProjReg.tmp1 ← ProjReg.tmp1 + ProjReg.idxJ;
-          ProjReg.addr1 ← ProjReg.wsBase + ProjReg.tmp1;
-          *ProjReg.addr1 ← ProjReg.acc;
-          ProjReg.idxJ ← ProjReg.idxJ + ProjReg.one ]) z2 z3 5 ∧
-          z3.regs ProjReg.idxI = i ∧ z3.regs ProjReg.idxJ = j + 1 ∧
-          z3.mem = Function.update z.mem
-            (x.regs ProjReg.wsBase + (i * (inst.rows + 1) + j))
-            (encode (gramMatSum inst i j inst.cols)) := by
-        wram_exec [hz2_i, hz2_j, hz2_base.stride, hz2_base.wsBase, hz2_base.one, hz2_acc]
-        wram_simp [hz2_i, hz2_mem, z1, j]
-      obtain ⟨z3, hz3_exec, hz3_i, hz3_j, hz3_mem⟩ := hTail
-      have hColExec : ExecWithin w BareissCode.gramMatColBody z z3 (43 * inst.cols + 10) := by
-        unfold BareissCode.gramMatColBody
-        exact (execWithin_seqAppend hz1_exec (hz2_exec.seq hz3_exec)).mono (by omega)
-      refine ⟨z3, hColExec, ⟨hz_base.of_execWithin hColExec (by decide), hz3_i, ?_,
-        ?_, ?_, ?_, ?_, ?_⟩, hz3_j⟩
-      · rw [hz3_mem]
-        exact modifies_workspace_write hz_mod (by omega) (by omega) _
-      · intro u hu v hv
-        have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hv
-        rw [hz3_mem, Function.update_of_ne (by omega)]
-        exact hz_prev u hu v hv
-      · rw [hz3_mem, Function.update_of_ne (by omega)]
-        exact hz_im
-      · intro v hv
-        rw [hz3_mem]
-        by_cases hvj : v = j
-        · subst hvj
-          rw [Function.update_self, augGramTable_entry inst hi (Nat.lt_succ_of_lt hj),
-            ite_eq_left hj]
-        · rw [Function.update_of_ne (by omega)]
-          exact hz_row v (by omega)
-      · intro u hu
-        rw [hz3_mem, Function.update_of_ne (by omega)]
-        exact hz_piv u hu
-      · intro u hu
-        rw [hz3_mem, Function.update_of_ne (by omega)]
-        exact hz_used u hu)
-    (by omega)
-    (hJ₀.symm ▸ ⟨hbase₀, hI₀, hmod₀, hprev₀, him₀,
-      fun _ h => absurd h (Nat.not_lt_zero _), hpiv₀, hused₀⟩)
-  obtain ⟨y, hy_exec, ⟨hy_base, hy_i, hy_mod, hy_prev, hy_im, hy_row, hy_piv, hy_used⟩, -⟩ := hMid
-  exact ⟨y, hy_exec.mono (by rw [hJ₀, Nat.sub_zero]), hy_base, hy_i, hy_mod,
-    hy_prev, hy_im, hy_row, hy_piv, hy_used⟩
+  refine WP.exists_execWithin ?_
+  refine WP.loop_count (N := inst.rows) (T := 43 * inst.cols + 10) PCol (by decide) hbase₀.rows
+    (by rw [hJ₀]; exact Nat.zero_le _)
+    ⟨hmod₀, hprev₀, him₀, fun _ h => absurd h (by rw [hJ₀]; exact Nat.not_lt_zero _),
+      hpiv₀, hused₀⟩ ?_ ?_
+  · intro j hj v m hj_eq ⟨hz_mod, hz_prev, hz_im, hz_row, hz_piv, hz_used⟩
+    wram_simp at hj_eq hz_mod hz_prev hz_im hz_row hz_piv hz_used
+    have hoff_ij := tbl_offset_lt hi (Nat.lt_succ_of_lt hj)
+    wram_exec * [BareissCode.gramMatColBody]
+    wram_call (exec_gramMatLoop hw hMagA hMagC hLayout (by struct_frame hbase₀)
+        (by wram_simp [hz_mod]) hi hj (by wram_simp [hI₀]) (by wram_simp [hj_eq]) rfl rfl)
+      with z₂ ⟨hz₂_base, hz₂_mem, hz₂_i, hz₂_j, hz₂_acc⟩
+    wram_exec * [hz₂_i, hz₂_j, hz₂_base.stride, hz₂_base.wsBase, hz₂_base.one, hz₂_acc]
+    refine ⟨by wram_simp [hz₂_j], ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · wram_simp [Data.write_mem, hz₂_mem]
+      exact modifies_workspace_write hz_mod (by omega) (by dsimp only [workspaceLen]; omega) _
+    · intro u hu v' hv'
+      have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hv'
+      wram_simp [Data.write_mem, hz₂_mem]
+      rw [Function.update_of_ne (by omega)]
+      exact hz_prev u hu v' hv'
+    · wram_simp [Data.write_mem, hz₂_mem]
+      rw [Function.update_of_ne (by omega)]
+      exact hz_im
+    · intro v' hv'
+      wram_simp [Data.write_mem, hz₂_mem]
+      rcases eq_or_ne v' j with rfl | hvj
+      · rw [Function.update_self, augGramTable_entry inst hi (Nat.lt_succ_of_lt hj), ite_eq_left hj]
+      · rw [Function.update_of_ne (by omega)]
+        exact hz_row v' (by omega)
+    · intro u hu
+      wram_simp [Data.write_mem, hz₂_mem]
+      rw [Function.update_of_ne (by omega)]
+      exact hz_piv u hu
+    · intro u hu
+      wram_simp [Data.write_mem, hz₂_mem]
+      rw [Function.update_of_ne (by omega)]
+      exact hz_used u hu
+  · intro v m _ ⟨hy_mod, hy_prev, hy_im, hy_row, hy_piv, hy_used⟩
+    exact ⟨by rw [hJ₀, Nat.sub_zero], by struct_frame hbase₀, by wram_simp [hI₀],
+      hy_mod, hy_prev, hy_im, hy_row, hy_piv, hy_used⟩
 
 /-- Phase 1: Build the `m × (m + 1)` augmented Gram table `augGramTable inst` at `wsBase`,
 preserving `pivColBase` and `rowUsedBase`. -/
@@ -1647,12 +1477,8 @@ private theorem exec_buildGramCode {w L : ℕ}
       (∀ i < inst.rows,
         y.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + i) = 0) := by
   have ⟨_, _, _, _, hFitWs, _, _, _, _⟩ := hLayout
-  have hFit0 : Fits w 0 := Cslib.WordRAM.fits_zero w
-  have hInitI := execWithin_zero_reg w ProjReg.idxI y₀
-  set s₀ := y₀.set ProjReg.idxI 0
+  dsimp only [workspaceLen] at hFitWs
   let PRow (rowIdx : ℕ) (y : Data 32) : Prop :=
-    BaseRegs inst x y ∧
-    y.regs ProjReg.prevDet = encode 1 ∧
     Modifies (workspaceFootprint inst x) x.mem y.mem ∧
     (∀ u < rowIdx, ∀ v < inst.rows + 1,
       y.mem (x.regs ProjReg.wsBase + (u * (inst.rows + 1) + v)) =
@@ -1662,83 +1488,59 @@ private theorem exec_buildGramCode {w L : ℕ}
     (∀ u < inst.rows,
       y.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + u) = 0)
   let rowBodyBudget := 43 * inst.rows * inst.cols + 41 * inst.cols + 12 * inst.rows + 12
-  have hOuter := ExecWithin.loop_count (w := w) (index := ProjReg.idxI) (limit := ProjReg.rows)
-    (body := BareissCode.gramRowBody) (N := inst.rows) (T := rowBodyBudget) (x := s₀) PRow
-    (fun y hy => hy.left.rows)
-    (fun y ⟨hy_base, hy_det, hy_mod, hy_tbl, hy_piv, hy_used⟩ hi => by
-      set i := y.regs ProjReg.idxI
-      let y1 := (y.set ProjReg.acc 0).set ProjReg.idxK 0
-      have hy1_exec : ExecWithin (B := .standard) w
-          (ram[ ProjReg.acc ← #0; ProjReg.idxK ← #0 ]) y y1 2 :=
-        ((Exec.const (B := .standard) hFit0).within).seq
-          ((Exec.const (B := .standard) hFit0).within)
-      obtain ⟨y2, hy2_exec, hy2_base, hy2_mem, hy2_i, hy2_acc⟩ :=
-        exec_gramRhsLoop hw hMagA hMagC hLayout (hy_base.of_execWithin hy1_exec (by decide))
-          (hy_mod : Modifies _ _ y1.mem) hi rfl rfl rfl
-      have hoff_im := tbl_offset_lt hi (Nat.lt_succ_self inst.rows)
-      obtain ⟨hfit_istr, hfit_im, hfit_aim⟩ := fits_tbl_entry hLayout hi (Nat.lt_succ_self _)
-      have hStoreRhs : ∃ y3, ExecWithin w (ram[
-          ProjReg.tmp1 ← ProjReg.idxI * ProjReg.stride;
-          ProjReg.tmp1 ← ProjReg.tmp1 + ProjReg.rows;
-          ProjReg.addr1 ← ProjReg.wsBase + ProjReg.tmp1;
-          *ProjReg.addr1 ← ProjReg.acc;
-          ProjReg.idxJ ← #0 ]) y2 y3 5 ∧
-          y3.regs ProjReg.idxI = i ∧ y3.regs ProjReg.idxJ = 0 ∧
-          y3.mem = Function.update y.mem
-            (x.regs ProjReg.wsBase + (i * (inst.rows + 1) + inst.rows))
-            (encode (gramRhsSum inst i inst.cols)) := by
-        wram_exec [hy2_i, hy2_base.stride, hy2_base.rows, hy2_base.wsBase, hy2_acc]
-        wram_simp [hy2_i, hy2_mem, y1]
-      obtain ⟨y3, hy3_exec, hy3_i, hy3_j, hy3_mem⟩ := hStoreRhs
-      obtain ⟨y4, hy4_exec, hy4_base, hy4_i, hy4_mod, hy4_prev, hy4_im, hy4_row,
-        hy4_piv, hy4_used⟩ :=
-        exec_gramMatColLoop hw hMagA hMagC hLayout (hy2_base.of_execWithin hy3_exec (by decide))
-          hi hy3_i hy3_j
-          (hy3_mem.symm ▸ modifies_workspace_write hy_mod (by omega)
-            (by dsimp only [workspaceLen]; omega) _)
-          (fun u hu v hv => by
-            have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hv
-            rw [hy3_mem, Function.update_of_ne (by omega)]
-            exact hy_tbl u hu v hv)
-          (by
-            rw [hy3_mem, Function.update_self, augGramTable_entry inst hi (Nat.lt_succ_self _),
-              ite_eq_right (lt_irrefl _)])
-          (fun u hu => by
-            rw [hy3_mem, Function.update_of_ne (by omega)]
-            exact hy_piv u hu)
-          (fun u hu => by
-            rw [hy3_mem, Function.update_of_ne (by omega)]
-            exact hy_used u hu)
-      have hfit_i1 : Fits w (i + 1) := hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-      have hIncI : ∃ y5, ExecWithin w (ram[ ProjReg.idxI ← ProjReg.idxI + ProjReg.one ]) y4 y5 1 ∧
-          y5.regs ProjReg.idxI = i + 1 ∧ y5.mem = y4.mem := by
-        wram_exec [hy4_i, hy4_base.one]
-        wram_simp
-      obtain ⟨y5, hy5_exec, hy5_i, hy5_mem⟩ := hIncI
-      have hRowExec : ExecWithin w BareissCode.gramRowBody y y5 rowBodyBudget :=
-        (execWithin_seqAppend hy1_exec
-          (hy2_exec.seq (execWithin_seqAppend hy3_exec (hy4_exec.seq hy5_exec)))).mono
-          (by dsimp only [rowBodyBudget]; ring_nf; omega)
-      refine ⟨y5, hRowExec, ⟨hy_base.of_execWithin hRowExec (by decide),
-        (hRowExec.regs_eq (by decide)).trans hy_det, hy5_mem ▸ hy4_mod, ?_,
-        hy5_mem ▸ hy4_piv, hy5_mem ▸ hy4_used⟩, hy5_i⟩
-      intro u hu v hv
-      rw [hy5_mem]
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hu with hlt | rfl
-      · exact hy4_prev u hlt v hv
-      · rcases Nat.lt_succ_iff_lt_or_eq.mp hv with hvlt | rfl
-        · exact hy4_row v hvlt
-        · exact hy4_im)
-    (by change 0 ≤ inst.rows; omega)
-    (⟨hbase₀.of_execWithin hInitI (by decide), (hInitI.regs_eq (by decide)).trans hdet₀,
-      hmod₀, fun _ h => absurd h (Nat.not_lt_zero _), hpiv₀, hused₀⟩)
-  obtain ⟨y, hy_exec, ⟨hy_base, hy_det, hy_mod, hy_tbl, hy_piv, hy_used⟩, -⟩ := hOuter
-  refine ⟨y, (hInitI.seq hy_exec).mono ?_, hy_base, hy_det, hy_mod, hy_tbl, hy_piv, hy_used⟩
-  change 1 + ((inst.rows - 0) * (rowBodyBudget + 2) + 2) ≤ _
-  dsimp only [rowBodyBudget]
-  rw [Nat.sub_zero]
-  ring_nf
-  omega
+  refine WP.exists_execWithin ?_
+  unfold BareissCode.buildGramCode
+  wram_exec *
+  refine WP.loop_count (N := inst.rows) (T := rowBodyBudget) PRow (by decide)
+    (by wram_simp [hbase₀.rows]) (by wram_simp; exact Nat.zero_le _)
+    ⟨hmod₀, fun _ h => absurd h (by wram_simp), hpiv₀, hused₀⟩ ?_ ?_
+  · intro i hi v m hi_eq ⟨hy_mod, hy_tbl, hy_piv, hy_used⟩
+    wram_simp at hi_eq hy_mod hy_tbl hy_piv hy_used
+    have hoff_im := tbl_offset_lt hi (Nat.lt_succ_self inst.rows)
+    wram_exec * [BareissCode.gramRowBody]
+    wram_call (exec_gramRhsLoop hw hMagA hMagC hLayout (by struct_frame hbase₀)
+        (by wram_simp [hy_mod]) hi (by wram_simp [hi_eq]) rfl rfl)
+      with y₂ ⟨hy₂_base, hy₂_mem, hy₂_i, hy₂_acc⟩
+    wram_exec * [hy₂_i, hy₂_base.stride, hy₂_base.rows, hy₂_base.wsBase, hy₂_acc]
+    have hmod₃ : Modifies (workspaceFootprint inst x) x.mem
+        (Function.update m (x.regs ProjReg.wsBase + (i * (inst.rows + 1) + inst.rows))
+          (encode (gramRhsSum inst i inst.cols))) :=
+      modifies_workspace_write hy_mod (by omega) (by dsimp only [workspaceLen]; omega) _
+    wram_call (exec_gramMatColLoop hw hMagA hMagC hLayout (by struct_frame hy₂_base) hi
+        (by wram_simp [hy₂_i]) rfl (by wram_simp [Data.write_mem, hy₂_mem]; exact hmod₃)
+        (fun u hu v' hv' => by
+          have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hv'
+          wram_simp [Data.write_mem, hy₂_mem]
+          rw [Function.update_of_ne (by omega)]
+          exact hy_tbl u hu v' hv')
+        (by
+          wram_simp [Data.write_mem, hy₂_mem]
+          rw [Function.update_self, augGramTable_entry inst hi (Nat.lt_succ_self _),
+            ite_eq_right (lt_irrefl _)])
+        (fun u hu => by
+          wram_simp [Data.write_mem, hy₂_mem]
+          rw [Function.update_of_ne (by omega)]
+          exact hy_piv u hu)
+        (fun u hu => by
+          wram_simp [Data.write_mem, hy₂_mem]
+          rw [Function.update_of_ne (by omega)]
+          exact hy_used u hu))
+      with y₄ ⟨hy₄_base, hy₄_i, hy₄_mod, hy₄_prev, hy₄_im, hy₄_row, hy₄_piv, hy₄_used⟩
+    wram_exec * [hy₄_i, hy₄_base.one]
+    refine ⟨by dsimp only [rowBodyBudget]; ring_nf; omega, by wram_simp, hy₄_mod, ?_,
+      hy₄_piv, hy₄_used⟩
+    intro u hu v' hv'
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hu with hlt | rfl
+    · exact hy₄_prev u hlt v' hv'
+    · rcases Nat.lt_succ_iff_lt_or_eq.mp hv' with hvlt | rfl
+      · exact hy₄_row v' hvlt
+      · exact hy₄_im
+  · intro v m _ ⟨hy_mod, hy_tbl, hy_piv, hy_used⟩
+    refine ⟨?_, by struct_frame hbase₀, by wram_simp [hdet₀], hy_mod, hy_tbl, hy_piv, hy_used⟩
+    dsimp only [rowBodyBudget]
+    wram_simp
+    ring_nf
+    omega
 
 /-- Single-row step of `findPivotBody`: tests if `idxI` is an unused nonzero pivot in `col`. -/
 private theorem exec_findPivotBody {w : ℕ}
@@ -1762,24 +1564,14 @@ private theorem exec_findPivotBody {w : ℕ}
           else inst.rows
         else y.regs ProjReg.pivRow := by
   have hFitWs := hLayout.2.2.2.2.1
+  dsimp only [workspaceLen] at hFitWs
   have hoff := tbl_offset_lt hr (Nat.lt_succ_of_lt hcol)
-  have hfit_r1 : Fits w (y.regs ProjReg.idxI + 1) :=
-    hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-  have hfit_used : Fits w
-      (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + y.regs ProjReg.idxI) :=
-    hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-  have hfit_rstr : Fits w (y.regs ProjReg.idxI * (inst.rows + 1)) :=
-    hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-  have hfit_rc : Fits w (y.regs ProjReg.idxI * (inst.rows + 1) + col) :=
-    hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-  have hfit_arc : Fits w (x.regs ProjReg.wsBase + (y.regs ProjReg.idxI * (inst.rows + 1) + col)) :=
-    hFitWs.of_le (by dsimp only [workspaceLen]; omega)
   by_cases hpiv_eq : y.regs ProjReg.pivRow = inst.rows
   · by_cases hrmem : y.regs ProjReg.idxI ∈ st.pivotRows
     · have hused1 : y₀.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) +
           inst.rows + y.regs ProjReg.idxI) = 1 := by
         rw [hused _ hr, ite_eq_left hrmem]
-      wram_exec [BareissCode.findPivotBody, hpiv_eq, hy_base.rows, hy_base.rowUsedBase,
+      wram_exec * [BareissCode.findPivotBody, hpiv_eq, hy_base.rows, hy_base.rowUsedBase,
         hy_base.zero, hy_base.one, hy_mem, hused1]
       wram_simp [hpiv_eq, hrmem]
       simp
@@ -1791,7 +1583,7 @@ private theorem exec_findPivotBody {w : ℕ}
             (y.regs ProjReg.idxI * (inst.rows + 1) + col)) = 0 := by
           rw [htbl _ hr, hnz]
           rfl
-        wram_exec [BareissCode.findPivotBody, hpiv_eq, hy_base.rows, hy_base.rowUsedBase,
+        wram_exec * [BareissCode.findPivotBody, hpiv_eq, hy_base.rows, hy_base.rowUsedBase,
           hy_base.wsBase, hy_base.stride, hy_base.zero, hy_base.one, hy_k, hy_mem, hused0, htbl0]
         wram_simp [hpiv_eq, hnz]
         simp
@@ -1799,12 +1591,12 @@ private theorem exec_findPivotBody {w : ℕ}
             (y.regs ProjReg.idxI * (inst.rows + 1) + col)) := by
           rw [htbl _ hr]
           exact zero_lt_encode_iff.mpr hnz
-        wram_exec [BareissCode.findPivotBody, hpiv_eq, hy_base.rows, hy_base.rowUsedBase,
+        wram_exec * [BareissCode.findPivotBody, hpiv_eq, hy_base.rows, hy_base.rowUsedBase,
           hy_base.wsBase, hy_base.stride, hy_base.zero, hy_base.one, hy_k, hy_mem,
           hused0, htbl_pos]
         wram_simp [hpiv_eq, hrmem, hnz]
         simp [hnz]
-  · wram_exec [BareissCode.findPivotBody, hpiv_eq, hy_base.rows, hy_base.one]
+  · wram_exec * [BareissCode.findPivotBody, hpiv_eq, hy_base.rows, hy_base.one]
     wram_simp [hpiv_eq]
 
 /-- Scan loop inside Phase 2 (`findPivotBody`): leaves `pivRow` equal to `p` if
@@ -1835,55 +1627,51 @@ private theorem exec_findPivotLoop {w : ℕ}
         | none => inst.rows := by
   let pred (r : ℕ) : Bool := !st.pivotRows.contains r && decide (st.table.entry r col ≠ 0)
   let P (r : ℕ) (y : Data 32) : Prop :=
-    BaseRegs inst x y ∧ y.mem = y₀.mem ∧ y.regs ProjReg.idxK = col ∧
-    y.regs ProjReg.prevDet = y₀.regs ProjReg.prevDet ∧
+    y.mem = y₀.mem ∧
     y.regs ProjReg.pivRow = match (List.range r).find? pred with
       | some p => p
       | none => inst.rows
-  have hLoop := ExecWithin.loop_count (w := w) (index := ProjReg.idxI) (limit := ProjReg.rows)
-    (body := BareissCode.findPivotBody) (N := inst.rows) (T := 13) (x := y₀) P
-    (fun y hy => hy.left.rows)
-    (fun y ⟨hy_base, hy_mem, hy_k, hy_det, hy_piv⟩ hr => by
-      obtain ⟨z, hz_exec, hz_mem, hz_i, hz_piv⟩ :=
-        exec_findPivotBody hLayout hcol hy_base hy_mem hy_k hr htbl hused
-      refine ⟨z, hz_exec, ⟨hy_base.of_execWithin hz_exec (by decide), hz_mem.trans hy_mem,
-        (hz_exec.regs_eq (by decide)).trans hy_k,
-        (hz_exec.regs_eq (by decide)).trans hy_det, ?_⟩, hz_i⟩
-      rw [hz_piv, List.range_succ, List.find?_append]
-      cases hfind : (List.range (y.regs ProjReg.idxI)).find? pred with
-      | none =>
-        rw [hfind] at hy_piv
-        dsimp only at hy_piv
-        rw [ite_eq_left hy_piv]
-        dsimp only [List.find?, pred]
-        by_cases hqual : y.regs ProjReg.idxI ∉ st.pivotRows ∧
-            st.table.entry (y.regs ProjReg.idxI) col ≠ 0
-        · obtain ⟨h1, h2⟩ := hqual
-          have hb : (!st.pivotRows.contains (y.regs ProjReg.idxI) &&
-              decide (st.table.entry (y.regs ProjReg.idxI) col ≠ 0)) = true := by
-            simp [h1, h2]
-          rw [hb, ite_eq_left ⟨h1, h2⟩]
-          rfl
-        · have hb : (!st.pivotRows.contains (y.regs ProjReg.idxI) &&
-              decide (st.table.entry (y.regs ProjReg.idxI) col ≠ 0)) = false := by
-            simpa [not_and_or] using hqual
-          rw [hb, ite_eq_right hqual]
-          rfl
-      | some pFound =>
-        rw [hfind] at hy_piv
-        dsimp only at hy_piv
-        have hp_lt : pFound < inst.rows :=
-          (List.mem_range.mp (List.mem_of_find?_eq_some hfind)).trans hr
-        have hpiv_ne : y.regs ProjReg.pivRow ≠ inst.rows := by omega
-        rw [ite_eq_right hpiv_ne]
-        exact hy_piv)
-    (by omega)
-    (hI0.symm ▸ ⟨hbase₀, rfl, hK0, rfl, hPiv0⟩)
-  obtain ⟨y, hy_exec, ⟨hy_base, hy_mem, hy_k, hy_det, hy_piv⟩, -⟩ := hLoop
-  refine ⟨y, hy_exec.mono (by rw [hI0]; omega), hy_base, hy_mem, hy_k, hy_det, ?_⟩
-  unfold Cslib.LinearAlgebra.findPivotRow
-  rw [hdims]
-  exact hy_piv
+  refine WP.exists_execWithin ?_
+  refine WP.loop_count (N := inst.rows) (T := 13) P (by decide) hbase₀.rows
+    (by rw [hI0]; exact Nat.zero_le _) ⟨rfl, by rw [hI0]; exact hPiv0⟩ ?_ ?_
+  · intro r hr v m hr_eq ⟨hy_mem, hy_piv⟩
+    wram_simp at hr_eq hy_mem hy_piv
+    wram_call (exec_findPivotBody hLayout hcol (by struct_frame hbase₀) (by wram_simp [hy_mem])
+        (by wram_simp [hK0]) (by wram_simp [hr_eq]; exact hr) htbl hused)
+      with z ⟨hz_mem, hz_i, hz_piv⟩
+    refine ⟨le_rfl, by wram_simp [hz_i, hr_eq], by wram_simp [hz_mem, hy_mem], ?_⟩
+    rw [hz_piv, List.range_succ, List.find?_append]
+    wram_simp [hr_eq]
+    cases hfind : (List.range r).find? pred with
+    | none =>
+      rw [hfind] at hy_piv
+      dsimp only at hy_piv
+      rw [ite_eq_left hy_piv]
+      dsimp only [List.find?, pred]
+      by_cases hqual : r ∉ st.pivotRows ∧ st.table.entry r col ≠ 0
+      · obtain ⟨h1, h2⟩ := hqual
+        have hb : (!st.pivotRows.contains r && decide (st.table.entry r col ≠ 0)) = true := by
+          simp [h1, h2]
+        rw [hb, ite_eq_left ⟨h1, h2⟩]
+        rfl
+      · have hb : (!st.pivotRows.contains r && decide (st.table.entry r col ≠ 0)) = false := by
+          simpa [not_and_or] using hqual
+        rw [hb, ite_eq_right hqual]
+        rfl
+    | some pFound =>
+      rw [hfind] at hy_piv
+      dsimp only at hy_piv
+      have hp_lt : pFound < inst.rows :=
+        (List.mem_range.mp (List.mem_of_find?_eq_some hfind)).trans hr
+      have hpiv_ne : v ProjReg.pivRow ≠ inst.rows := by omega
+      rw [ite_eq_right hpiv_ne]
+      exact hy_piv
+  · intro v m _ ⟨hy_mem, hy_piv⟩
+    refine ⟨by rw [hI0]; omega, by struct_frame hbase₀, hy_mem, by wram_simp [hK0],
+      by wram_simp, ?_⟩
+    unfold Cslib.LinearAlgebra.findPivotRow
+    rw [hdims]
+    exact hy_piv
 
 /-- Single-cell Sylvester–Bareiss update (`bareissCellBody`): computes
 `(T[p, col] * T[i, j] - T[i, col] * T[p, j]) / prevDet` and writes it to `T[i, j]`. -/
@@ -1916,12 +1704,12 @@ private theorem exec_bareissCellBody {w L : ℕ}
   have hEnv := arithEnvelope_fits hw
   obtain ⟨htbl_bd, hdet_bd⟩ := bareissStage_natAbs_le hinv hMagA hMagC
   have hFitWs := hLayout.2.2.2.2.1
+  dsimp only [workspaceLen] at hFitWs
   set M := minorBound inst.rows (inst.rows + inst.cols) L
   have hM_le_env := minorBound_le_arithEnvelope inst.rows (inst.rows + inst.cols) L
   have hM2_le_env := minorBound_mul_le_arithEnvelope inst.rows (inst.rows + inst.cols) L
-  obtain ⟨hfit_istr, hfit_ij, hfit_aij⟩ := fits_tbl_entry hLayout hi hj
-  obtain ⟨hfit_pstr, hfit_pj, hfit_apj⟩ := fits_tbl_entry hLayout hp hj
-  have hfit_j1 : Fits w (j + 1) := hFitWs.of_le (by dsimp only [workspaceLen]; omega)
+  have hoff_ij := tbl_offset_lt hi hj
+  have hoff_pj := tbl_offset_lt hp hj
   have hprod1_le : (st.table.entry p col * st.table.entry i j).natAbs ≤ M * M := by
     rw [Int.natAbs_mul]
     exact Nat.mul_le_mul (htbl_bd p hp col (Nat.lt_succ_of_lt hcol)) (htbl_bd i hi j hj)
@@ -1942,57 +1730,25 @@ private theorem exec_bareissCellBody {w L : ℕ}
     rw [sq]
     linarith
   rw [← hw_eq]
+  rw [← hw_eq] at hFitWs
   unfold BareissCode.bareissCellBody
   refine WP.exists_execWithin ?_
-  wram_exec [hy_pv, hy_i, hy_j, hy_base.stride, hy_base.wsBase, hw_eq, hReadIJ]
-  wram_call (Signed.exec_multiply (r := 23) hfPV hfIJ hfProd1 _) with
-    z₁ ⟨hz₁_res, hz₁_mem, hz₁_regs⟩
-  have hz₁_ric : z₁.regs ProjReg.rowIC = encode (st.table.entry i col) :=
-    (hz₁_regs ProjReg.rowIC (Or.inr (by decide))).trans (by wram_simp [hy_ric])
-  have hz₁_pr : z₁.regs ProjReg.pivRow = p :=
-    (hz₁_regs ProjReg.pivRow (Or.inr (by decide))).trans (by wram_simp [hy_pr])
-  have hz₁_str : z₁.regs ProjReg.stride = inst.rows + 1 :=
-    (hz₁_regs ProjReg.stride (Or.inr (by decide))).trans (by wram_simp [hy_base.stride])
-  have hz₁_j : z₁.regs ProjReg.idxJ = j :=
-    (hz₁_regs ProjReg.idxJ (Or.inr (by decide))).trans (by wram_simp [hy_j])
-  have hz₁_ws : z₁.regs ProjReg.wsBase = x.regs ProjReg.wsBase :=
-    (hz₁_regs ProjReg.wsBase (Or.inr (by decide))).trans (by wram_simp [hy_base.wsBase])
-  wram_exec [hz₁_res, hz₁_ric, hz₁_pr, hz₁_str, hz₁_j, hz₁_ws, hw_eq, hz₁_mem, hReadPJ]
-  wram_call (Signed.exec_multiply (r := 23) hfRIC hfPJ hfProd2 _) with
-    z₂ ⟨hz₂_res, hz₂_mem, hz₂_regs⟩
-  have hz₂_acc : z₂.regs ProjReg.acc = encode (st.table.entry p col * st.table.entry i j) :=
-    (hz₂_regs ProjReg.acc (Or.inr (by decide))).trans
-      (by wram_simp [GenericRAM.Signed.Arithmetic.eval])
-  wram_exec [hz₂_acc, hz₂_res]
-  wram_call (Signed.exec_subtract (r := 23) hfProd1 hfProd2 _) with
-    z₃ ⟨hz₃_res, hz₃_mem, hz₃_regs⟩
-  have hz₃_det : z₃.regs ProjReg.prevDet = encode st.pivotDet :=
-    (hz₃_regs ProjReg.prevDet (Or.inr (by decide))).trans
-      (by wram_simp [hz₂_regs ProjReg.prevDet (Or.inr (by decide)),
-        hz₁_regs ProjReg.prevDet (Or.inr (by decide)), hy_det])
-  wram_exec [hz₃_res, hz₃_det]
-  wram_call (Signed.exec_divide (r := 23) hfDiff hfDet _) with
-    z₄ ⟨hz₄_res, hz₄_mem, hz₄_regs⟩
-  have hkeep : ∀ r : Fin 32, 9 ≤ r.val → r.val < 27 → z₄.regs r = y.regs r := fun r hr1 hr2 => by
-    have hne (k : Fin 32) (hk : k.val < 9 ∨ 27 ≤ k.val) (d : Data 32) (v : ℕ) :
-        (d.set k v).regs r = d.regs r := by
-      rw [Data.set_regs, Function.update_of_ne (fun h => by subst h; omega)]
-    rw [hz₄_regs r (Or.inr hr1)]
-    simp only [hz₃_regs r (Or.inr hr1), hz₂_regs r (Or.inr hr1), hz₁_regs r (Or.inr hr1),
-      hne ProjReg.acc (Or.inr (by decide)), hne ProjReg.addr1 (Or.inr (by decide)),
-      hne ProjReg.addr2 (Or.inr (by decide)), hne ProjReg.tmp1 (Or.inr (by decide)),
-      hne ProjReg.tmp2 (Or.inr (by decide)),
-      hne Cslib.WordRAM.Signed.left (Or.inl (by decide)),
-      hne Cslib.WordRAM.Signed.right (Or.inl (by decide))]
-  have hz₄_i : z₄.regs ProjReg.idxI = i := (hkeep _ (by decide) (by decide)).trans hy_i
-  have hz₄_j : z₄.regs ProjReg.idxJ = j := (hkeep _ (by decide) (by decide)).trans hy_j
-  have hz₄_str : z₄.regs ProjReg.stride = inst.rows + 1 :=
-    (hkeep _ (by decide) (by decide)).trans hy_base.stride
-  have hz₄_ws : z₄.regs ProjReg.wsBase = x.regs ProjReg.wsBase :=
-    (hkeep _ (by decide) (by decide)).trans hy_base.wsBase
-  have hz₄_one : z₄.regs ProjReg.one = 1 := (hkeep _ (by decide) (by decide)).trans hy_base.one
-  wram_exec [hz₄_res, hz₄_i, hz₄_j, hz₄_str, hz₄_ws, hz₄_one, hw_eq]
-  wram_simp [GenericRAM.Signed.Arithmetic.eval, hz₄_mem, hz₃_mem, hz₂_mem, hz₁_mem]
+  wram_exec * [hy_pv, hy_i, hy_j, hy_base.stride, hy_base.wsBase, hReadIJ]
+  wram_call (Signed.exec_multiply (r := 23) hfPV hfIJ hfProd1 _ ..) framed
+    with v₁ m₁ ⟨hz₁_res, hz₁_mem, -⟩
+  wram_exec * [hz₁_res, hy_ric, hy_pr, hy_base.stride, hy_j, hy_base.wsBase, hz₁_mem, hReadPJ]
+  wram_call (Signed.exec_multiply (r := 23) hfRIC hfPJ hfProd2 _ ..) framed
+    with v₂ m₂ ⟨hz₂_res, hz₂_mem, -⟩
+  wram_exec * [hz₂_res, GenericRAM.Signed.Arithmetic.eval]
+  wram_call (Signed.exec_subtract (r := 23) hfProd1 hfProd2 _ ..) framed
+    with v₃ m₃ ⟨hz₃_res, hz₃_mem, -⟩
+  wram_exec * [hz₃_res, hy_det]
+  wram_call (Signed.exec_divide (r := 23) hfDiff hfDet _ ..) framed
+    [GenericRAM.Signed.Arithmetic.eval]
+    with v₄ m₄ ⟨hz₄_res, hz₄_mem, -⟩
+  wram_simp at hz₁_mem hz₂_mem hz₃_mem hz₄_mem
+  wram_exec * [hz₄_res, hy_i, hy_j, hy_base.stride, hy_base.wsBase, hy_base.one]
+  wram_simp [Data.write_mem, GenericRAM.Signed.Arithmetic.eval, hz₄_mem, hz₃_mem, hz₂_mem, hz₁_mem]
 
 /-- Inner column loop inside Phase 2 (`bareissCellBody`): updates row `i ≠ p` across all
 `j < inst.rows + 1` via exact fraction-free Sylvester–Bareiss division. -/
@@ -2039,67 +1795,51 @@ private theorem exec_bareissCellLoop {w L : ℕ}
     (st.table.entry p col * st.table.entry i j -
       st.table.entry i col * st.table.entry p j) / st.pivotDet
   let P (q : ℕ) (y : Data 32) : Prop :=
-    BaseRegs inst x y ∧
     Modifies (workspaceFootprint inst x) x.mem y.mem ∧
-    y.regs ProjReg.pivRow = p ∧
-    y.regs ProjReg.pivVal = encode (st.table.entry p col) ∧
-    y.regs ProjReg.rowIC = encode (st.table.entry i col) ∧
-    y.regs ProjReg.prevDet = encode st.pivotDet ∧
-    y.regs ProjReg.idxK = col ∧
-    y.regs ProjReg.idxI = i ∧
     (∀ j < q, y.mem (x.regs ProjReg.wsBase + (i * (inst.rows + 1) + j)) = encode (newVal j)) ∧
     (∀ a, ¬(x.regs ProjReg.wsBase + i * (inst.rows + 1) ≤ a ∧
         a < x.regs ProjReg.wsBase + i * (inst.rows + 1) + q) →
       y.mem a = y₀.mem a)
-  have hLoop := ExecWithin.loop_count (w := w) (index := ProjReg.idxJ) (limit := ProjReg.stride)
-    (body := BareissCode.bareissCellBody) (N := inst.rows + 1) (T := 85) (x := y₀) P
-    (fun y hy => hy.left.stride)
-    (fun y ⟨hy_base, hy_mod, hy_pr, hy_pv, hy_ric, hy_det, hy_k, hy_i, hy_done, hy_frame⟩ hj => by
-      set j := y.regs ProjReg.idxJ
-      have hoff_i := tbl_offset_lt hi hj
-      have hReadIJ : y.mem (x.regs ProjReg.wsBase + (i * (inst.rows + 1) + j)) =
-          encode (st.table.entry i j) := by
-        rw [hy_frame _ (by omega), hRowI j hj]
-      have hReadPJ : y.mem (x.regs ProjReg.wsBase + (p * (inst.rows + 1) + j)) =
-          encode (st.table.entry p j) := by
-        have hdisj_ip : ¬(x.regs ProjReg.wsBase + i * (inst.rows + 1) ≤
-            x.regs ProjReg.wsBase + (p * (inst.rows + 1) + j) ∧
-            x.regs ProjReg.wsBase + (p * (inst.rows + 1) + j) <
-              x.regs ProjReg.wsBase + i * (inst.rows + 1) + j) := by
-          rcases lt_or_gt_of_ne hip with hlt_ip | hgt_ip
-          · have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hlt_ip hj
-            omega
-          · have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hgt_ip hj
-            omega
-        rw [hy_frame _ hdisj_ip, hRowP j hj]
-      obtain ⟨z, hz_exec, hz_j, hz_mem⟩ :=
-        exec_bareissCellBody hw hMagA hMagC hLayout hinv hcol hp hi hj hy_base hy_pr hy_pv
-          hy_ric hy_det hy_i rfl hReadIJ hReadPJ
-      have hz_addr_eq : x.regs ProjReg.wsBase + (i * (inst.rows + 1) + j) =
-          (x.regs ProjReg.wsBase + i * (inst.rows + 1)) + j := by ring
-      obtain ⟨hdone', hframe'⟩ := prefix_write_step
-        (d := x.regs ProjReg.wsBase + i * (inst.rows + 1)) (j := j)
-        (e := fun v => encode (newVal v))
-        (fun v hv => by simpa only [Nat.add_assoc] using hy_done v hv)
-        hy_frame (by simpa only [hz_addr_eq] using hz_mem)
-      refine ⟨z, hz_exec, ⟨hy_base.of_execWithin hz_exec (by decide), ?_,
-        (hz_exec.regs_eq (by decide)).trans hy_pr,
-        (hz_exec.regs_eq (by decide)).trans hy_pv,
-        (hz_exec.regs_eq (by decide)).trans hy_ric,
-        (hz_exec.regs_eq (by decide)).trans hy_det,
-        (hz_exec.regs_eq (by decide)).trans hy_k,
-        (hz_exec.regs_eq (by decide)).trans hy_i,
-        fun v hv => by simpa only [Nat.add_assoc] using hdone' v hv,
-        hframe'⟩, hz_j⟩
-      rw [hz_mem]
-      exact modifies_workspace_write hy_mod (by omega) (by dsimp only [workspaceLen]; omega) _)
-    (by omega)
-    (hJ.symm ▸ ⟨hbase₀, hmod₀, hPivRow, hPivVal, hRowIC, hPrevDet, hK, hI,
-      fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl⟩)
-  obtain ⟨y, hy_exec, ⟨hy_base, hy_mod, hy_pr, hy_pv, -, hy_det, hy_k, hy_i, hy_done,
-    hy_frame⟩, -⟩ := hLoop
-  exact ⟨y, hy_exec.mono (by rw [hJ]; omega), hy_base, hy_mod, hy_pr, hy_pv, hy_det,
-    hy_k, hy_i, hy_done, hy_frame⟩
+  refine WP.exists_execWithin ?_
+  refine WP.loop_count (N := inst.rows + 1) (T := 85) P (by decide) hbase₀.stride
+    (by simp [hJ])
+    ⟨hmod₀, fun _ h => absurd h (by simp [hJ]), fun _ _ => rfl⟩ ?_ ?_
+  · intro j hj v m hj_eq ⟨hy_mod, hy_done, hy_frame⟩
+    wram_simp at hj_eq hy_mod hy_done hy_frame
+    have hoff_i := tbl_offset_lt hi hj
+    have hReadIJ : m (x.regs ProjReg.wsBase + (i * (inst.rows + 1) + j)) =
+        encode (st.table.entry i j) := by
+      rw [hy_frame _ (by omega), hRowI j hj]
+    have hReadPJ : m (x.regs ProjReg.wsBase + (p * (inst.rows + 1) + j)) =
+        encode (st.table.entry p j) := by
+      have hdisj_ip : ¬(x.regs ProjReg.wsBase + i * (inst.rows + 1) ≤
+          x.regs ProjReg.wsBase + (p * (inst.rows + 1) + j) ∧
+          x.regs ProjReg.wsBase + (p * (inst.rows + 1) + j) <
+            x.regs ProjReg.wsBase + i * (inst.rows + 1) + j) := by
+        rcases lt_or_gt_of_ne hip with hlt_ip | hgt_ip
+        · have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hlt_ip hj; omega
+        · have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hgt_ip hj; omega
+      rw [hy_frame _ hdisj_ip, hRowP j hj]
+    wram_call (exec_bareissCellBody hw hMagA hMagC hLayout hinv hcol hp hi hj
+        (by struct_frame hbase₀) (by wram_simp [hPivRow]) (by wram_simp [hPivVal])
+        (by wram_simp [hRowIC]) (by wram_simp [hPrevDet]) (by wram_simp [hI]) (by wram_simp [hj_eq])
+        (by wram_simp [hReadIJ]) (by wram_simp [hReadPJ]))
+      with z ⟨hz_j, hz_mem⟩
+    have hz_addr_eq : x.regs ProjReg.wsBase + (i * (inst.rows + 1) + j) =
+        (x.regs ProjReg.wsBase + i * (inst.rows + 1)) + j := by ring
+    obtain ⟨hdone', hframe'⟩ := prefix_write_step
+      (d := x.regs ProjReg.wsBase + i * (inst.rows + 1)) (j := j)
+      (e := fun q => encode (newVal q))
+      (fun q hq => by simpa only [Nat.add_assoc] using hy_done q hq)
+      hy_frame (by simpa only [Data.havoc_mem, hz_addr_eq] using hz_mem)
+    refine ⟨le_rfl, hz_j, ?_, fun q hq => by simpa only [Nat.add_assoc] using hdone' q hq, hframe'⟩
+    rw [hz_mem]
+    wram_simp
+    exact modifies_workspace_write hy_mod (by omega) (by dsimp only [workspaceLen]; omega) _
+  · intro v m _ ⟨hy_mod, hy_done, hy_frame⟩
+    exact ⟨by rw [hJ]; omega, by struct_frame hbase₀, hy_mod, by wram_simp [hPivRow],
+      by wram_simp [hPivVal], by wram_simp [hPrevDet], by wram_simp [hK], by wram_simp [hI],
+      hy_done, hy_frame⟩
 
 private theorem bareissStep_entry_eq {inst : ProjectionInstance}
     {st : Cslib.LinearAlgebra.BareissState} {col p r j : ℕ}
@@ -2160,91 +1900,61 @@ private theorem exec_bareissRowBody {w L : ℕ}
       z'.regs ProjReg.idxI = z.regs ProjReg.idxI + 1 := by
   intro st'
   have hFitWs := hLayout.2.2.2.2.1
+  dsimp only [workspaceLen] at hFitWs
   set i := z.regs ProjReg.idxI
   have hst'_entry {r j} (hr : r < inst.rows) (hj : j < inst.rows + 1) :=
     bareissStep_entry_eq hinv hfind hr hj
-  have hfit_i1 : Fits w (i + 1) := hFitWs.of_le (by dsimp only [workspaceLen]; omega)
+  refine WP.exists_execWithin ?_
+  unfold BareissCode.bareissRowBody
   by_cases hip : i = p
-  · have hSmall : ∃ z', ExecWithin w BareissCode.bareissRowBody z z' 4 ∧
-        z'.regs ProjReg.pivRow = p ∧ z'.regs ProjReg.idxI = i + 1 ∧ z'.mem = z.mem := by
-      wram_exec [BareissCode.bareissRowBody, hz_pr, hip, hz_base.one, i, hfit_i1]
-      wram_simp [hz_pr, hip, i]
-    obtain ⟨z', hz', hz'_pr, hz'_i, hz'_mem⟩ := hSmall
-    have hz'_exec := hz'.mono (by omega : 4 ≤ 87 * (inst.rows + 1) + 10)
-    refine ⟨z', hz'_exec, hz_base.of_execWithin hz'_exec (by decide), hz'_mem ▸ hz_mod, hz'_pr,
-      (hz'_exec.regs_eq (by decide)).trans hz_pv, (hz'_exec.regs_eq (by decide)).trans hz_det,
-      (hz'_exec.regs_eq (by decide)).trans hz_k, ?_, ?_,
-      fun a ha => (congrFun hz'_mem a).trans (hz_high a ha), hz'_i⟩
+  · wram_exec * [hz_pr, hip, hz_base.one, i]
+    refine ⟨by struct_frame hz_base, hz_mod, by wram_simp [hz_pr],
+      by wram_simp [hz_pv], by wram_simp [hz_det], by wram_simp [hz_k], ?_, ?_,
+      fun a ha => hz_high a ha, by wram_simp; exact hip.symm⟩
     · intro u hu j hj
-      rw [hz'_mem]
       rcases Nat.lt_succ_iff_lt_or_eq.mp hu with hlt | rfl
       · exact hz_done u hlt j hj
       · rw [hst'_entry hi hj, ite_eq_left hip, hip]
         exact hz_todo p (hip ▸ le_rfl) hp j hj
     · intro u hu1 hu2 j hj
-      rw [hz'_mem]
       exact hz_todo u (by omega) hu2 j hj
-  · have hNotEq : ¬Cond.Holds (.eq ProjReg.idxI ProjReg.pivRow) z := by
-      simp only [Cond.holds_eq, hz_pr]
-      exact hip
-    obtain ⟨hfit_istr, hfit_icol, hfit_aicol⟩ := fits_tbl_entry hLayout hi (Nat.lt_succ_of_lt hcol)
+  · have hoff_icol := tbl_offset_lt hi (Nat.lt_succ_of_lt hcol)
     have hReadIC : z.mem (x.regs ProjReg.wsBase + (i * (inst.rows + 1) + col)) =
         encode (st.table.entry i col) := hz_todo i le_rfl hi col (Nat.lt_succ_of_lt hcol)
-    have hLoadIC : ∃ z1, ExecWithin w (ram[
-        ProjReg.tmp1 ← ProjReg.idxI * ProjReg.stride;
-        ProjReg.tmp1 ← ProjReg.tmp1 + ProjReg.idxK;
-        ProjReg.addr1 ← ProjReg.wsBase + ProjReg.tmp1;
-        ProjReg.rowIC ← *ProjReg.addr1;
-        ProjReg.idxJ ← #0 ]) z z1 5 ∧
-        z1.regs ProjReg.rowIC = encode (st.table.entry i col) ∧
-        z1.regs ProjReg.idxJ = 0 ∧ z1.mem = z.mem := by
-      wram_exec [hz_base.stride, hz_k, hz_base.wsBase, hReadIC, i,
-        hfit_istr, hfit_icol, hfit_aicol]
-      wram_simp [i]
-    obtain ⟨z1, hz1_exec, hz1_ric, hz1_j, hz1_mem⟩ := hLoadIC
+    wram_exec * [hz_pr, hip, hz_base.stride, hz_k, hz_base.wsBase, hReadIC, i]
     have hz1_rowP : ∀ j < inst.rows + 1,
-        z1.mem (x.regs ProjReg.wsBase + (p * (inst.rows + 1) + j)) =
+        z.mem (x.regs ProjReg.wsBase + (p * (inst.rows + 1) + j)) =
           encode (st.table.entry p j) := fun j hj => by
-      rw [hz1_mem]
       rcases lt_or_gt_of_ne hip with hgt | hlt
       · exact hz_todo p hgt.le hp j hj
       · rw [hz_done p hlt j hj, hst'_entry hp hj, ite_eq_left rfl]
-    obtain ⟨z2, hz2_exec, hz2_base, hz2_mod, hz2_pr, hz2_pv, hz2_det, hz2_k,
-      hz2_i, hz2_row, hz2_frame⟩ :=
-      exec_bareissCellLoop hw hMagA hMagC hLayout hinv hcol hp hi hip
-        (hz_base.of_execWithin hz1_exec (by decide)) (hz1_mem ▸ hz_mod) hz1_rowP
-        (fun j hj => hz1_mem.symm ▸ hz_todo i le_rfl hi j hj)
-        ((hz1_exec.regs_eq (by decide)).trans hz_pr) ((hz1_exec.regs_eq (by decide)).trans hz_pv)
-        hz1_ric ((hz1_exec.regs_eq (by decide)).trans hz_det)
-        ((hz1_exec.regs_eq (by decide)).trans hz_k) (hz1_exec.regs_eq (by decide)) hz1_j
-    have hIncI : ∃ z3, ExecWithin w (ram[ ProjReg.idxI ← ProjReg.idxI + ProjReg.one ]) z2 z3 1 ∧
-        z3.regs ProjReg.idxI = i + 1 ∧ z3.mem = z2.mem := by
-      wram_exec [hz2_i, hz2_base.one]
-      wram_simp
-    obtain ⟨z3, hz3_exec, hz3_i, hz3_mem⟩ := hIncI
-    have hRowExec : ExecWithin w BareissCode.bareissRowBody z z3 (87 * (inst.rows + 1) + 10) :=
-      ((ExecWithin.branch_neg hNotEq (execWithin_seqAppend hz1_exec hz2_exec)).seq
-        hz3_exec).mono (by omega)
-    refine ⟨z3, hRowExec, hz_base.of_execWithin hRowExec (by decide), hz3_mem ▸ hz2_mod,
-      (hz3_exec.regs_eq (by decide)).trans hz2_pr, (hz3_exec.regs_eq (by decide)).trans hz2_pv,
-      (hz3_exec.regs_eq (by decide)).trans hz2_det, (hz3_exec.regs_eq (by decide)).trans hz2_k,
-      ?_, ?_, ?_, hz3_i⟩
+    wram_call (exec_bareissCellLoop hw hMagA hMagC hLayout hinv hcol hp hi hip
+        (by struct_frame hz_base) hz_mod hz1_rowP (fun j hj => hz_todo i le_rfl hi j hj)
+        (by wram_simp [hz_pr]) (by wram_simp [hz_pv]) (by wram_simp [i]) (by wram_simp [hz_det])
+        (by wram_simp [hz_k]) (by wram_simp [i]) rfl)
+      with z₂ ⟨hz₂_base, hz₂_mod, hz₂_pr, hz₂_pv, hz₂_det, hz₂_k, hz₂_i, hz₂_row, hz₂_frame⟩
+    wram_exec * [hz₂_i, hz₂_base.one]
+    refine ⟨by struct_frame hz₂_base, hz₂_mod, by wram_simp [hz₂_pr],
+      by wram_simp [hz₂_pv], by wram_simp [hz₂_det], by wram_simp [hz₂_k], ?_, ?_, ?_,
+      by wram_simp⟩
     · intro u hu j hj
-      rw [hz3_mem]
+      wram_simp
       rcases Nat.lt_succ_iff_lt_or_eq.mp hu with hlt | rfl
       · have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hlt hj
-        rw [hz2_frame _ (by omega), hz1_mem]
+        rw [hz₂_frame _ (by omega)]
         exact hz_done u hlt j hj
-      · rw [hz2_row j hj, hst'_entry hi hj, ite_eq_right hip]
+      · rw [hz₂_row j hj, hst'_entry hi hj, ite_eq_right hip]
     · intro u hu1 hu2 j hj
+      wram_simp
       have : (i + 1) * (inst.rows + 1) ≤ u * (inst.rows + 1) := Nat.mul_le_mul_right _ hu1
       rw [Nat.succ_mul] at this
-      rw [hz3_mem, hz2_frame _ (by omega), hz1_mem]
+      rw [hz₂_frame _ (by omega)]
       exact hz_todo u (by omega) hu2 j hj
     · intro a ha
+      wram_simp
       have : (i + 1) * (inst.rows + 1) ≤ inst.rows * (inst.rows + 1) := Nat.mul_le_mul_right _ hi
       rw [Nat.succ_mul] at this
-      rw [hz3_mem, hz2_frame a (by omega), hz1_mem]
+      rw [hz₂_frame a (by omega)]
       exact hz_high a ha
 
 /-- Row loop over `bareissRowBody`: applies one fraction-free Bareiss pivot step to all rows. -/
@@ -2275,30 +1985,35 @@ private theorem exec_bareissRowLoop {w L : ℕ}
       (∀ a, a ≥ x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) → y₄.mem a = y₃.mem a) := by
   intro st'
   let PRow (rowLim : ℕ) (z : Data 32) : Prop :=
-    BaseRegs inst x z ∧ Modifies (workspaceFootprint inst x) x.mem z.mem ∧
-    z.regs ProjReg.pivRow = p ∧ z.regs ProjReg.pivVal = encode (st.table.entry p col) ∧
-    z.regs ProjReg.prevDet = encode st.pivotDet ∧ z.regs ProjReg.idxK = col ∧
+    z.regs ProjReg.pivRow = p ∧
+    Modifies (workspaceFootprint inst x) x.mem z.mem ∧
     (∀ u < rowLim, ∀ j < inst.rows + 1,
       z.mem (x.regs ProjReg.wsBase + (u * (inst.rows + 1) + j)) = encode (st'.table.entry u j)) ∧
     (∀ u, rowLim ≤ u → u < inst.rows → ∀ j < inst.rows + 1,
       z.mem (x.regs ProjReg.wsBase + (u * (inst.rows + 1) + j)) = encode (st.table.entry u j)) ∧
     (∀ a, a ≥ x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) → z.mem a = y₃.mem a)
-  have hRowLoop := ExecWithin.loop_count (w := w) (index := ProjReg.idxI)
-    (limit := ProjReg.rows) (body := BareissCode.bareissRowBody)
-    (N := inst.rows) (T := 87 * (inst.rows + 1) + 10) (x := y₃) PRow (fun z hz => hz.left.rows)
-    (fun z ⟨hz_base, hz_mod, hz_pr, hz_pv, hz_det, hz_k, hz_done, hz_todo, hz_high⟩ hi => by
-      obtain ⟨z', hz'_exec, h1, h2, h3, h4, h5, h6, h7, h8, h9, hi'⟩ :=
-        exec_bareissRowBody hw hMagA hMagC hLayout hinv hcol hp hfind hz_base hz_mod hz_pr hz_pv
-          hz_det hz_k hi hz_done hz_todo hz_high
-      exact ⟨z', hz'_exec, ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩, hi'⟩)
-    (by omega)
-    (hy₃_i.symm ▸ ⟨hy₃_base, hy₃_mod, hy₃_pr, hy₃_pv, hy₃_det, hy₃_k,
-      fun _ h => absurd h (Nat.not_lt_zero _), fun u _ hu j hj => hy₃_tbl u hu j hj,
-      fun _ _ => rfl⟩)
-  obtain ⟨y₄, hy₄_exec, ⟨hy₄_base, hy₄_mod, -, hy₄_pv, -, hy₄_k, hy₄_done, -, hy₄_high⟩, -⟩ :=
-    hRowLoop
-  exact ⟨y₄, hy₄_exec.mono (by rw [hy₃_i, Nat.sub_zero]), hy₄_base, hy₄_mod,
-    hy₄_pv, hy₄_k, hy₄_done, hy₄_high⟩
+  refine WP.exists_execWithin ?_
+  refine WP.loop_count (N := inst.rows) (T := 87 * (inst.rows + 1) + 10) PRow (by decide)
+    hy₃_base.rows (by simp [hy₃_i])
+    ⟨hy₃_pr, hy₃_mod, fun _ h => absurd h (by simp [hy₃_i]),
+      fun u _ hu j hj => hy₃_tbl u hu j hj, fun _ _ => rfl⟩ ?_ ?_
+  · intro i hi v m hi_eq ⟨hz_pr, hz_mod, hz_done, hz_todo, hz_high⟩
+    wram_simp at hi_eq hz_pr hz_mod hz_done hz_todo hz_high
+    have hi' : (Data.havoc BareissCode.bareissRowBody y₃ v m).regs ProjReg.idxI = i := by
+      wram_simp [hi_eq]
+    wram_call (exec_bareissRowBody (y₃ := y₃) hw hMagA hMagC hLayout hinv hcol hp hfind
+        (by struct_frame hy₃_base) (by wram_simp [hz_mod]) (by wram_simp [hz_pr])
+        (by wram_simp [hy₃_pv]) (by wram_simp [hy₃_det]) (by wram_simp [hy₃_k])
+        (hi' ▸ hi)
+        (hi' ▸ Data.havoc_mem _ _ _ _ ▸ hz_done)
+        (hi' ▸ Data.havoc_mem _ _ _ _ ▸ hz_todo)
+        (Data.havoc_mem _ _ _ _ ▸ hz_high))
+      with z' ⟨-, h2, hpr', -, -, -, h7, h8, h9, hi''⟩
+    wram_simp [hi_eq] at h7 h8 hi''
+    exact ⟨le_rfl, hi'', hpr', h2, h7, h8, h9⟩
+  · intro v m _ ⟨_, hy₄_mod, hy₄_done, _, hy₄_high⟩
+    exact ⟨by rw [hy₃_i, Nat.sub_zero], by struct_frame hy₃_base, hy₄_mod,
+      by wram_simp [hy₃_pv], by wram_simp [hy₃_k], hy₄_done, hy₄_high⟩
 
 /-- Column-step helper when `findPivotRow st col = none`. -/
 private theorem exec_bareissColBody_none {w : ℕ}
@@ -2339,100 +2054,36 @@ private theorem exec_bareissColBody_none {w : ℕ}
       y4.regs ProjReg.idxK = col + 1 := by
   intro st'
   have hFitWs := hLayout.2.2.2.2.1
-  have hFit0 : Fits w 0 := Cslib.WordRAM.fits_zero w
-  have hfit_col1 : Fits w (col + 1) := hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-  have hfit_pivc : Fits w (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + col) :=
-    hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-  have hNotLt : ¬Cond.Holds (.lt ProjReg.pivRow ProjReg.rows) y2 := by
-    simp [Cond.holds_lt, hy2_piv, hy2_base.rows]
-  have hElse : ∃ y3, ExecWithin w (ram[
-      ProjReg.addr1 ← ProjReg.pivColBase + ProjReg.idxK;
-      *ProjReg.addr1 ← ProjReg.rows ]) y2 y3 2 ∧
-      y3.regs ProjReg.idxK = col ∧
-      y3.mem = Function.update y.mem
-        (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + col) inst.rows := by
-    wram_exec [hy2_base.pivColBase, hy2_k, hy2_base.rows]
-    wram_simp [hy2_k, hy2_mem]
-  obtain ⟨y3, hy3_exec, hy3_k, hy3_mem⟩ := hElse
-  obtain ⟨y4, hy4_exec, hy4_k, hy4_mem⟩ :=
-    exec_inc_idxK_one hy3_k (hy2_base.of_execWithin hy3_exec (by decide)).one hfit_col1
-  have hColExec : ExecWithin w BareissCode.bareissColBody y y4
-      (87 * inst.rows * (inst.rows + 1) + 27 * inst.rows + 18) :=
-    ((hy_base.rows ▸ Exec.copy (B := .standard)).within.seq
-      ((Exec.const (B := .standard) hFit0).within.seq
-        (hy2_exec.seq ((ExecWithin.branch_neg hNotLt hy3_exec).seq hy4_exec)))).mono (by omega)
+  dsimp only [workspaceLen] at hFitWs
   have hst_eq : st' = st := by simp [st', Cslib.LinearAlgebra.bareissStep, hfind]
-  refine ⟨y4, hColExec, hy_base.of_execWithin hColExec (by decide), ?_, ?_, ?_, ?_, ?_, hy4_k⟩
-  · rw [hst_eq]
-    exact (hy4_exec.regs_eq (by decide)).trans ((hy3_exec.regs_eq (by decide)).trans hy2_det')
-  · rw [hy4_mem, hy3_mem]
+  refine WP.exists_execWithin ?_
+  unfold BareissCode.bareissColBody
+  wram_exec * [hy_base.rows]
+  wram_call hy2_exec
+  wram_exec * [hy2_piv, hy2_base.rows, hy2_base.pivColBase, hy2_k, hy2_base.one]
+  refine ⟨by struct_frame hy2_base, by rw [hst_eq]; wram_simp [hy2_det'], ?_, ?_, ?_,
+    ?_, by wram_simp⟩
+  · wram_simp [Data.write_mem, hy2_mem]
     exact modifies_workspace_write hy_mod (by omega) (by dsimp only [workspaceLen]; omega) _
   · intro i hi j hj
     have hoff := tbl_offset_lt hi hj
-    rw [hst_eq, hy4_mem, hy3_mem, Function.update_of_ne (by omega)]
+    wram_simp [Data.write_mem, hst_eq, hy2_mem]
+    rw [Function.update_of_ne (by omega)]
     exact hy_tbl i hi j hj
   · intro r hr
-    rw [hst_eq, hy4_mem, hy3_mem, Function.update_of_ne (by omega)]
+    wram_simp [Data.write_mem, hst_eq, hy2_mem]
+    rw [Function.update_of_ne (by omega)]
     exact hy_used r hr
   · intro c hc
-    rw [hst_eq, hy4_mem, hy3_mem]
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hc with hlt | heq
+    wram_simp [Data.write_mem, hst_eq, hy2_mem]
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hc with hlt | rfl
     · rw [Function.update_of_ne (by omega)]
       exact hy_piv c hlt
-    · subst heq
-      rw [Function.update_self]
+    · rw [Function.update_self]
       dsimp only [pivOfCol]
       have hnot_in : c ∉ st.pivotCols := fun hmem => Nat.lt_irrefl c (hinv.col_lt c hmem)
       rw [List.find?_eq_none.mpr fun ⟨_, q⟩ hq => by
         simpa using fun h : q = c => hnot_in (h ▸ (List.of_mem_zip hq).right)]
-
-/-- Pivot-registration head sequence for `exec_bareissColBody_some`: records `pivCol[col] := p`,
-marks `rowUsed[p] := 1`, loads `pivVal := table[p][col]`, and zeroes `idxI`. -/
-private theorem exec_bareissColHead_some {w : ℕ}
-    (hLayout : ValidProjectionInput w inst x)
-    {st : Cslib.LinearAlgebra.BareissState} {col p : ℕ}
-    (hcol : col < inst.rows) (hp : p < inst.rows)
-    {y y2 : Data 32}
-    (hy_tbl : ∀ i < inst.rows, ∀ j < inst.rows + 1,
-      y.mem (x.regs ProjReg.wsBase + (i * (inst.rows + 1) + j)) = encode (st.table.entry i j))
-    (hy2_base : BaseRegs inst x y2) (hy2_mem : y2.mem = y.mem)
-    (hy2_k : y2.regs ProjReg.idxK = col) (hy2_det' : y2.regs ProjReg.prevDet = encode st.pivotDet)
-    (hy2_piv : y2.regs ProjReg.pivRow = p) :
-    ∃ y3, ExecWithin w (ram[
-        ProjReg.addr1 ← ProjReg.pivColBase + ProjReg.idxK;
-        *ProjReg.addr1 ← ProjReg.pivRow;
-        ProjReg.addr2 ← ProjReg.rowUsedBase + ProjReg.pivRow;
-        *ProjReg.addr2 ← ProjReg.one;
-        ProjReg.tmp1 ← ProjReg.pivRow * ProjReg.stride;
-        ProjReg.tmp1 ← ProjReg.tmp1 + ProjReg.idxK;
-        ProjReg.addr1 ← ProjReg.wsBase + ProjReg.tmp1;
-        ProjReg.pivVal ← *ProjReg.addr1;
-        ProjReg.idxI ← #0 ]) y2 y3 9 ∧
-      y3.regs ProjReg.pivRow = p ∧ y3.regs ProjReg.pivVal = encode (st.table.entry p col) ∧
-      y3.regs ProjReg.prevDet = encode st.pivotDet ∧ y3.regs ProjReg.idxK = col ∧
-      y3.regs ProjReg.idxI = 0 ∧
-      y3.mem = Function.update
-        (Function.update y.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + col) p)
-        (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + p) 1 := by
-  have hFitWs := hLayout.2.2.2.2.1
-  have hFit0 : Fits w 0 := Cslib.WordRAM.fits_zero w
-  have hfit_pivc : Fits w (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + col) :=
-    hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-  have hfit_usedp : Fits w (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + p) :=
-    hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-  obtain ⟨hfit_pstr, hfit_pcol, hfit_apcol⟩ := fits_tbl_entry hLayout hp (Nat.lt_succ_of_lt hcol)
-  have hoff_p := tbl_offset_lt hp (Nat.lt_succ_of_lt hcol)
-  have hReadP : Function.update
-      (Function.update y.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + col) p)
-      (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + p) 1
-      (x.regs ProjReg.wsBase + (p * (inst.rows + 1) + col)) =
-      encode (st.table.entry p col) := by
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-    exact hy_tbl p hp col (Nat.lt_succ_of_lt hcol)
-  wram_exec [hy2_base.pivColBase, hy2_base.rowUsedBase, hy2_base.wsBase,
-    hy2_base.stride, hy2_base.one, hy2_piv, hy2_k, hy2_mem,
-    hfit_pivc, hfit_usedp, hfit_pstr, hfit_pcol, hfit_apcol, hFit0, hReadP]
-  wram_simp [hy2_piv, hy2_det', hy2_k, hy2_mem, hReadP, hy_tbl p hp col (Nat.lt_succ_of_lt hcol)]
 
 /-- Column-step helper when `findPivotRow st col = some p`. -/
 private theorem exec_bareissColBody_some {w L : ℕ}
@@ -2476,59 +2127,62 @@ private theorem exec_bareissColBody_some {w L : ℕ}
       y6.regs ProjReg.idxK = col + 1 := by
   intro st'
   have hFitWs := hLayout.2.2.2.2.1
-  have hFit0 : Fits w 0 := Cslib.WordRAM.fits_zero w
+  have hws_len : workspaceLen inst =
+      inst.rows * (inst.rows + 1) + 2 * inst.rows + (inst.cols + 1) := rfl
+  dsimp only [workspaceLen] at hFitWs
   have hp : p < inst.rows := by
     have hmem := List.mem_range.mp (List.mem_of_find?_eq_some hfind)
-    rw [hinv.dims.left, (augGramTable_dims inst).left] at hmem
-    exact hmem
-  have hLt : Cond.Holds (.lt ProjReg.pivRow ProjReg.rows) y2 := by
-    simp [Cond.holds_lt, hy2_piv, hy2_base.rows, hp]
-  have hfit_col1 : Fits w (col + 1) := hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-  obtain ⟨y3, hy3_exec, hy3_pr, hy3_pv, hy3_det, hy3_k, hy3_i, hy3_mem⟩ :=
-    exec_bareissColHead_some hLayout hcol hp hy_tbl hy2_base hy2_mem hy2_k hy2_det' hy2_piv
-  have hy3_mod : Modifies (workspaceFootprint inst x) x.mem y3.mem := by
-    rw [hy3_mem]
-    exact modifies_workspace_write
-      (modifies_workspace_write hy_mod (by omega) (by dsimp only [workspaceLen]; omega) _)
-      (by omega) (by dsimp only [workspaceLen]; omega) _
-  obtain ⟨y4, hy4_exec, hy4_base, hy4_mod, hy4_pv, hy4_k, hy4_done, hy4_high⟩ :=
-    exec_bareissRowLoop hw hMagA hMagC hLayout hinv hcol hp hfind
-      (hy2_base.of_execWithin hy3_exec (by decide)) hy3_mod hy3_pr hy3_pv hy3_det hy3_k hy3_i
-      fun u hu j hj => by
-        have hoff := tbl_offset_lt hu hj
-        rw [hy3_mem, Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-        exact hy_tbl u hu j hj
-  have hSetDet : ExecWithin (B := .standard) w (ram[ ProjReg.prevDet ← ProjReg.pivVal ])
-      y4 (y4.set ProjReg.prevDet (y4.regs ProjReg.pivVal)) 1 := (Exec.copy (B := .standard)).within
-  set y5 := y4.set ProjReg.prevDet (y4.regs ProjReg.pivVal)
-  obtain ⟨y6, hy6_exec, hy6_k, hy6_mem⟩ :=
-    exec_inc_idxK_one ((hSetDet.regs_eq (by decide)).trans hy4_k)
-      (hy4_base.of_execWithin hSetDet (by decide)).one hfit_col1
-  have hColExec : ExecWithin w BareissCode.bareissColBody y y6
-      (87 * inst.rows * (inst.rows + 1) + 27 * inst.rows + 18) := by
-    refine ((hy_base.rows ▸ Exec.copy (B := .standard)).within.seq
-      ((Exec.const (B := .standard) hFit0).within.seq
-        (hy2_exec.seq ((ExecWithin.branch_pos hLt
-          (execWithin_seqAppend hy3_exec (hy4_exec.seq hSetDet))).seq hy6_exec)))).mono ?_
-    ring_nf
-    omega
+    rwa [hinv.dims.left, (augGramTable_dims inst).left] at hmem
+  have hoff_p := tbl_offset_lt hp (Nat.lt_succ_of_lt hcol)
   have hst'_step : st'.pivotDet = st.table.entry p col ∧
       st'.pivotRows = st.pivotRows ++ [p] ∧ st'.pivotCols = st.pivotCols ++ [col] := by
     simp [st', Cslib.LinearAlgebra.bareissStep, hfind]
-  refine ⟨y6, hColExec, hy_base.of_execWithin hColExec (by decide), ?_, hy6_mem ▸ hy4_mod,
-    fun u hu j hj => hy6_mem ▸ hy4_done u hu j hj, ?_, ?_, hy6_k⟩
-  · rw [hst'_step.1]
-    exact (hy6_exec.regs_eq (by decide)).trans (by simp [y5, hy4_pv])
+  have hReadP : Function.update
+      (Function.update y.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + col) p)
+      (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + p) 1
+      (x.regs ProjReg.wsBase + (p * (inst.rows + 1) + col)) =
+      encode (st.table.entry p col) := by
+    update_simp
+    exact hy_tbl p hp col (Nat.lt_succ_of_lt hcol)
+  refine WP.exists_execWithin ?_
+  unfold BareissCode.bareissColBody
+  wram_exec * [hy_base.rows]
+  wram_call hy2_exec
+  wram_exec * [hy2_piv, hy2_base.rows, hy2_base.pivColBase, hy2_base.rowUsedBase, hy2_base.wsBase,
+    hy2_base.stride, hy2_base.one, hy2_k, hy2_mem, hp, hReadP]
+  wram_call (exec_bareissRowLoop hw hMagA hMagC hLayout hinv hcol hp hfind
+      (by struct_frame hy2_base)
+      (by
+        simpa only [Data.set_mem, Data.write_mem, hy2_mem] using
+          modifies_workspace_write
+            (modifies_workspace_write hy_mod (by omega) (by omega) _) (by omega) (by omega) _)
+      (by wram_simp [hy2_piv])
+      (by wram_simp [Data.write_mem, hy2_mem, hReadP, hy_tbl p hp col (Nat.lt_succ_of_lt hcol)])
+      (by wram_simp [hy2_det']) (by wram_simp [hy2_k]) rfl
+      fun u hu j hj => by
+        have hoff := tbl_offset_lt hu hj
+        wram_simp [Data.write_mem, hy2_mem]
+        update_simp
+        exact hy_tbl u hu j hj)
+    with y4 ⟨hy4_base, hy4_mod, hy4_pv, hy4_k, hy4_done, hy4_high⟩
+  wram_exec * [hy4_pv, hy4_k, hy4_base.one]
+  refine ⟨?_, by struct_frame hy4_base, by wram_simp [hst'_step.1], hy4_mod,
+    hy4_done, ?_, ?_, by wram_simp⟩
+  · ring_nf
+    omega
   · intro r hr
-    rw [hst'_step.2.1, hy6_mem, show y5.mem = y4.mem from rfl, hy4_high _ (by omega), hy3_mem]
-    by_cases hrp : r = p
-    · subst hrp
-      simp
-    · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega), hy_used r hr]
-      simp [hrp]
+    wram_simp
+    rw [hy4_high _ (by omega)]
+    wram_simp [Data.write_mem, hst'_step.2.1, hy2_mem]
+    rcases eq_or_ne r p with rfl | hrp
+    · simp
+    · update_simp
+      simp [hy_used r hr, hrp]
   · intro c hc
-    rw [hy6_mem, show y5.mem = y4.mem from rfl, hy4_high _ (by omega), hy3_mem,
-      Function.update_of_ne (by omega)]
+    wram_simp
+    rw [hy4_high _ (by omega)]
+    wram_simp [Data.write_mem, hy2_mem]
+    rw [Function.update_of_ne (by omega)]
     dsimp only [pivOfCol]
     rw [hst'_step.2.1, hst'_step.2.2, List.zip_append hinv.len_eq, List.zip_cons_cons,
       List.zip_nil_right, List.find?_append]
@@ -2575,14 +2229,10 @@ private theorem exec_bareissElimCode {w L : ℕ}
         y.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + col) =
           pivOfCol stFinal inst.rows col) := by
   intro stFinal
-  have hFit0 : Fits w 0 := Cslib.WordRAM.fits_zero w
-  have hInitK := execWithin_zero_reg w ProjReg.idxK y₀
-  set s₀ := y₀.set ProjReg.idxK 0
   let stAt (col : ℕ) : Cslib.LinearAlgebra.BareissState :=
     (List.range col).foldl Cslib.LinearAlgebra.bareissStep
       (Cslib.LinearAlgebra.bareissInit (augGramTable inst))
   let PCol (col : ℕ) (y : Data 32) : Prop :=
-    col ≤ inst.rows ∧ BaseRegs inst x y ∧
     y.regs ProjReg.prevDet = encode (stAt col).pivotDet ∧
     Modifies (workspaceFootprint inst x) x.mem y.mem ∧
     (∀ i < inst.rows, ∀ j < inst.rows + 1,
@@ -2595,61 +2245,56 @@ private theorem exec_bareissElimCode {w L : ℕ}
       y.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + c) =
         pivOfCol (stAt col) inst.rows c)
   let colBudget := 87 * inst.rows * (inst.rows + 1) + 27 * inst.rows + 18
-  have hOuter := ExecWithin.loop_count (w := w) (index := ProjReg.idxK) (limit := ProjReg.rows)
-    (body := BareissCode.bareissColBody) (N := inst.rows) (T := colBudget) (x := s₀) PCol
-    (fun y hy => hy.right.left.rows)
-    (fun y ⟨_, hy_base, hy_det, hy_mod, hy_tbl, hy_used, hy_piv⟩ hcol => by
-      set col := y.regs ProjReg.idxK
-      set st := stAt col
-      have hinv := Cslib.LinearAlgebra.bareissElimCols_inv (augGramTable_wellFormed inst)
-        (colLimit := col) (hcol.le.trans (Nat.le_succ _))
-      have hst_succ : stAt (col + 1) = Cslib.LinearAlgebra.bareissStep st col := by
-        simp [stAt, st, List.range_succ]
-      let y1 := (y.set ProjReg.pivRow inst.rows).set ProjReg.idxI 0
-      have hy1_exec : ExecWithin (B := .standard) w
-          (ram[ ProjReg.pivRow ← ProjReg.rows; ProjReg.idxI ← #0 ]) y y1 2 :=
-        ((hy_base.rows ▸ Exec.copy (B := .standard)).within).seq
-          ((Exec.const (B := .standard) hFit0).within)
-      obtain ⟨y2, hy2_exec, hy2_base, hy2_mem, hy2_k, hy2_det, hy2_piv⟩ :=
-        exec_findPivotLoop hLayout hcol hinv.dims.left (hy_base.of_execWithin hy1_exec (by decide))
-          (fun r hr => hy_tbl r hr col (Nat.lt_succ_of_lt hcol)) hy_used rfl rfl rfl
-      have hy2_det' : y2.regs ProjReg.prevDet = encode st.pivotDet :=
-        hy2_det.trans ((hy1_exec.regs_eq (by decide)).trans hy_det)
-      cases hfind : Cslib.LinearAlgebra.findPivotRow st col with
-      | none =>
-        change y2.regs ProjReg.pivRow = match Cslib.LinearAlgebra.findPivotRow st col with
-          | some p => p | none => inst.rows at hy2_piv
-        rw [hfind] at hy2_piv
-        obtain ⟨y4, hColExec, h1, h2, h3, h4, h5, h6, hk'⟩ :=
-          exec_bareissColBody_none hLayout hinv hcol hfind hy_base hy_mod hy_tbl hy_used hy_piv
-            hy2_exec hy2_base hy2_mem hy2_k hy2_det' hy2_piv
-        exact ⟨y4, hColExec, ⟨hcol, h1, hst_succ ▸ h2, h3, hst_succ ▸ h4, hst_succ ▸ h5,
-          hst_succ ▸ h6⟩, hk'⟩
-      | some p =>
-        change y2.regs ProjReg.pivRow = match Cslib.LinearAlgebra.findPivotRow st col with
-          | some p => p | none => inst.rows at hy2_piv
-        rw [hfind] at hy2_piv
-        obtain ⟨y6, hColExec, h1, h2, h3, h4, h5, h6, hk'⟩ :=
-          exec_bareissColBody_some hw hMagA hMagC hLayout hinv hcol hfind hy_base hy_mod hy_tbl
-            hy_used hy_piv hy2_exec hy2_base hy2_mem hy2_k hy2_det' hy2_piv
-        exact ⟨y6, hColExec, ⟨hcol, h1, hst_succ ▸ h2, h3, hst_succ ▸ h4, hst_succ ▸ h5,
-          hst_succ ▸ h6⟩, hk'⟩)
-    (by change 0 ≤ inst.rows; omega)
-    (by
-      change PCol 0 s₀
-      exact ⟨Nat.zero_le _, hbase₀.of_execWithin hInitK (by decide),
-        (hInitK.regs_eq (by decide)).trans hdet₀, hmod₀, htbl₀,
-        fun r hr => by simpa [s₀, stAt, Cslib.LinearAlgebra.bareissInit] using hused₀ r hr,
-        fun _ h => absurd h (Nat.not_lt_zero _)⟩)
-  obtain ⟨y, hy_exec, ⟨_, hy_base, hy_det, hy_mod, hy_tbl, -, hy_piv⟩, -⟩ := hOuter
-  have hstFinal_eq : stAt inst.rows = stFinal := rfl
-  rw [hstFinal_eq] at hy_det hy_tbl hy_piv
-  refine ⟨y, (hInitK.seq hy_exec).mono ?_, hy_base, hy_det, hy_mod, hy_tbl, hy_piv⟩
-  change 1 + ((inst.rows - 0) * (colBudget + 2) + 2) ≤ _
-  rw [Nat.sub_zero]
-  dsimp only [colBudget]
-  ring_nf
-  omega
+  refine WP.exists_execWithin ?_
+  unfold BareissCode.bareissElimCode
+  wram_exec *
+  refine WP.loop_count (N := inst.rows) (T := colBudget) PCol (by decide)
+    (by wram_simp [hbase₀.rows]) (by wram_simp [Nat.zero_le])
+    ⟨by wram_simp [hdet₀, stAt, Cslib.LinearAlgebra.bareissInit, List.range_zero, List.foldl_nil],
+      hmod₀, by simpa [stAt, Cslib.LinearAlgebra.bareissInit] using htbl₀,
+      fun r hr => by simpa [stAt, Cslib.LinearAlgebra.bareissInit] using hused₀ r hr,
+      fun _ h => absurd h (by wram_simp)⟩ ?_ ?_
+  · intro col hcol v m hcol_eq ⟨hy_det, hy_mod, hy_tbl, hy_used, hy_piv⟩
+    wram_simp at hcol_eq hy_det hy_mod hy_tbl hy_used hy_piv
+    set st := stAt col
+    have hinv := Cslib.LinearAlgebra.bareissElimCols_inv (augGramTable_wellFormed inst)
+      (colLimit := col) (hcol.le.trans (Nat.le_succ _))
+    have hst_succ : stAt (col + 1) = Cslib.LinearAlgebra.bareissStep st col := by
+      simp [stAt, st, List.range_succ]
+    let yStart := Data.havoc BareissCode.bareissColBody (y₀.set ProjReg.idxK 0) v m
+    have hy_base : BaseRegs inst x yStart := by struct_frame hbase₀
+    have hyStart_mem : yStart.mem = m := Data.havoc_mem _ _ _ _
+    obtain ⟨y2, hy2_exec, hy2_base, hy2_mem, hy2_k, hy2_det, hy2_piv⟩ :=
+      exec_findPivotLoop (st := st)
+        (y₀ := (yStart.set ProjReg.pivRow inst.rows).set ProjReg.idxI 0)
+        hLayout hcol hinv.dims.left (by struct_frame hy_base)
+        (fun r hr => hyStart_mem.symm ▸ hy_tbl r hr col (Nat.lt_succ_of_lt hcol))
+        (hyStart_mem.symm ▸ hy_used) (by wram_simp [yStart, hcol_eq]) rfl rfl
+    have hy2_det' : y2.regs ProjReg.prevDet = encode st.pivotDet := by
+      wram_simp [yStart, hy_det] at hy2_det
+      exact hy2_det
+    have hy2_mem' : y2.mem = yStart.mem := hy2_mem
+    cases hfind : Cslib.LinearAlgebra.findPivotRow st col with
+    | none =>
+      rw [hfind] at hy2_piv
+      wram_call (exec_bareissColBody_none hLayout hinv hcol hfind hy_base
+          (hyStart_mem.symm ▸ hy_mod) (hyStart_mem.symm ▸ hy_tbl) (hyStart_mem.symm ▸ hy_used)
+          (hyStart_mem.symm ▸ hy_piv) hy2_exec hy2_base hy2_mem' hy2_k hy2_det' hy2_piv)
+        with y4 ⟨-, h2, h3, h4, h5, h6, hk'⟩
+      exact ⟨le_rfl, hk', hst_succ ▸ h2, h3, hst_succ ▸ h4, hst_succ ▸ h5, hst_succ ▸ h6⟩
+    | some p =>
+      rw [hfind] at hy2_piv
+      wram_call (exec_bareissColBody_some hw hMagA hMagC hLayout hinv hcol hfind hy_base
+          (hyStart_mem.symm ▸ hy_mod) (hyStart_mem.symm ▸ hy_tbl) (hyStart_mem.symm ▸ hy_used)
+          (hyStart_mem.symm ▸ hy_piv) hy2_exec hy2_base hy2_mem' hy2_k hy2_det' hy2_piv)
+        with y6 ⟨-, h2, h3, h4, h5, h6, hk'⟩
+      exact ⟨le_rfl, hk', hst_succ ▸ h2, h3, hst_succ ▸ h4, hst_succ ▸ h5, hst_succ ▸ h6⟩
+  · intro v m _ ⟨hy_det, hy_mod, hy_tbl, _, hy_piv⟩
+    refine ⟨?_, by struct_frame hbase₀, hy_det, hy_mod, hy_tbl, hy_piv⟩
+    dsimp only [colBudget]
+    wram_simp
+    ring_nf
+    omega
 
 /-- Single-column step of `extractInnerBody`: subtracts `A[col, j] * y_num[col]` from `acc`
 whenever `col` is a pivot column. -/
@@ -2678,9 +2323,7 @@ private theorem exec_extractInnerBody {w L : ℕ}
   set stFinal := gramBareissFinal inst
   have hFitMat := hLayout.2.2.1
   have hFitWs := hLayout.2.2.2.2.1
-  have hfit_col1 : Fits w (col + 1) := hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-  have hfit_pivc : Fits w (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + col) :=
-    hFitWs.of_le (by dsimp only [workspaceLen]; omega)
+  dsimp only [workspaceLen] at hFitWs
   have hReadPiv : z.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + col) =
       pivOfCol stFinal inst.rows col := by
     rw [hz_mem, hy_low _ (by omega), hpiv₀ col hcol]
@@ -2688,41 +2331,30 @@ private theorem exec_extractInnerBody {w L : ℕ}
   by_cases hp : p < inst.rows
   · have hoff_mat : col * inst.cols + j < inst.rows * inst.cols :=
       Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hcol hj
-    have hfit_cmul : Fits w (col * inst.cols) := hFitMat.of_le (by omega)
-    have hfit_coff : Fits w (col * inst.cols + j) := hFitMat.of_le (by omega)
-    have hfit_acj : Fits w (x.regs ProjReg.matBase + (col * inst.cols + j)) :=
-      hFitMat.of_le (by omega)
-    obtain ⟨hfit_pstr, hfit_pm, hfit_apm⟩ := fits_tbl_entry hLayout hp (Nat.lt_succ_self _)
+    have hoff_p := tbl_offset_lt hp (Nat.lt_succ_self _)
     have hReadA : z.mem (x.regs ProjReg.matBase + (col * inst.cols + j)) =
         encode (matGet inst col j) :=
       hz_mem ▸ read_mat_of_modifies hLayout hy_mod hcol hj
     have hReadY : z.mem (x.regs ProjReg.wsBase + (p * (inst.rows + 1) + inst.rows)) =
         encode (stFinal.table.entry p inst.rows) := by
-      have hoff_p := tbl_offset_lt hp (Nat.lt_succ_self _)
       rw [hz_mem, hy_low _ (by omega), htbl₀ p hp inst.rows (Nat.lt_succ_self _)]
     have hfAcc : Cslib.GenericRAM.Signed.Fits (w - 2) (projExtractSum inst j col) :=
       (arithEnvelope_fits hw).of_natAbs_le (projExtractPartial_natAbs_le hMagA hMagC hcol.le j)
     rw [← hw_eq]
+    rw [← hw_eq] at hFitMat hFitWs
     unfold BareissCode.extractInnerBody
     refine WP.exists_execWithin ?_
-    wram_exec [hz_base.pivColBase, hz_base.rows, hz_base.cols, hz_base.matBase,
-      hz_base.stride, hz_base.wsBase, hz_i, hz_j, hw_eq, p, hReadPiv, hp, hReadA, hReadY]
+    wram_exec * [hz_base.pivColBase, hz_base.rows, hz_base.cols, hz_base.matBase,
+      hz_base.stride, hz_base.wsBase, hz_i, hz_j, p, hReadPiv, hp, hReadA, hReadY]
     wram_call (Signed.exec_multiply (r := 23) (hfA_all col j) (hfY_all p hp)
-      (hfAY_all col j p hp) _
-      (by wram_simp [hReadA]) (by wram_simp [hReadY, hReadPiv, p])) with
-      z₁ ⟨hz₁_res, hz₁_mem, hz₁_regs⟩
-    have hz₁_acc : z₁.regs ProjReg.acc = encode (projExtractSum inst j col) :=
-      (hz₁_regs ProjReg.acc (Or.inr (by decide))).trans (by wram_simp [hz_acc])
-    wram_exec [hz₁_acc, hz₁_res]
-    wram_call (Signed.exec_subtract (r := 23) hfAcc (hfAY_all col j p hp) _) with
-      z₂ ⟨hz₂_res, hz₂_mem, hz₂_regs⟩
-    have hz₂_i : z₂.regs ProjReg.idxI = col :=
-      (hz₂_regs ProjReg.idxI (Or.inr (by decide))).trans
-        (by wram_simp [hz₁_regs ProjReg.idxI (Or.inr (by decide)), hz_i])
-    have hz₂_one : z₂.regs ProjReg.one = 1 :=
-      (hz₂_regs ProjReg.one (Or.inr (by decide))).trans
-        (by wram_simp [hz₁_regs ProjReg.one (Or.inr (by decide)), hz_base.one])
-    wram_exec [hz₂_res, hz₂_i, hz₂_one, hw_eq]
+      (hfAY_all col j p hp) _ ..) framed [hReadA, hReadY, hReadPiv, p]
+      with v₁ m₁ ⟨hz₁_res, hz₁_mem, -⟩
+    wram_exec * [hz_acc, hz₁_res]
+    wram_call (Signed.exec_subtract (r := 23) hfAcc (hfAY_all col j p hp) _ ..) framed
+      [GenericRAM.Signed.Arithmetic.eval, p]
+      with v₂ m₂ ⟨hz₂_res, hz₂_mem, -⟩
+    wram_simp at hz₁_mem hz₂_mem
+    wram_exec * [hz₂_res, hz_i, hz_base.one]
     have hnext : projExtractSum inst j col - matGet inst col j * stFinal.table.entry p inst.rows =
         projExtractSum inst j (col + 1) := by
       unfold projExtractSum gramYNum
@@ -2730,21 +2362,17 @@ private theorem exec_extractInnerBody {w L : ℕ}
       dsimp only
       rw [show pivOfCol (gramBareissFinal inst) inst.rows col = p from rfl, ite_eq_left hp]
       ring
-    wram_simp [GenericRAM.Signed.Arithmetic.eval, hnext, hz₂_mem, hz₁_mem]
-  · have hSmall : ∃ z', ExecWithin w BareissCode.extractInnerBody z z' 7 ∧
-        z'.mem = z.mem ∧ z'.regs ProjReg.idxI = col + 1 ∧
-        z'.regs ProjReg.acc = z.regs ProjReg.acc := by
-      wram_exec [BareissCode.extractInnerBody, hz_base.pivColBase, hz_base.rows, hz_base.one,
-        hz_i, hReadPiv, hp]
-      wram_simp
-    obtain ⟨z', hz'_exec, hz'_mem, hz'_i, hz'_acc⟩ := hSmall
-    have hnext0 : projExtractSum inst j (col + 1) = projExtractSum inst j col := by
+    wram_simp [GenericRAM.Signed.Arithmetic.eval, hnext, hz₂_mem, hz₁_mem, p]
+  · have hnext0 : projExtractSum inst j (col + 1) = projExtractSum inst j col := by
       unfold projExtractSum gramYNum
       rw [Finset.sum_range_succ]
       dsimp only
       rw [show pivOfCol (gramBareissFinal inst) inst.rows col = p from rfl,
         ite_eq_right hp, mul_zero, add_zero]
-    exact ⟨z', hz'_exec.mono (by omega), hz'_mem, hz'_i, hz'_acc.trans (hnext0.symm ▸ hz_acc)⟩
+    refine WP.exists_execWithin ?_
+    wram_exec * [BareissCode.extractInnerBody, hz_base.pivColBase, hz_base.rows, hz_base.one,
+      hz_i, hReadPiv, hp]
+    wram_simp [hnext0, hz_acc]
 
 /-- Single output-coordinate step (`extractColBody`): writes `p_num[j]` to `outBase + j`. -/
 private theorem exec_extractColBody {w L : ℕ}
@@ -2773,63 +2401,37 @@ private theorem exec_extractColBody {w L : ℕ}
   obtain ⟨hw_eq, hfDet, -, -, hfC_all, hfDetC_all, -⟩ := gramBareissFinal_signedFits hw hMagA hMagC
   have hFitObj := hLayout.2.2.2.1
   have hFitWs := hLayout.2.2.2.2.1
+  dsimp only [workspaceLen] at hFitWs
   set j := y.regs ProjReg.idxJ
-  have hfit_objj : Fits w (x.regs ProjReg.objBase + j) := hFitObj.of_le (by omega)
   have hReadCj : y.mem (x.regs ProjReg.objBase + j) = encode (objGet inst j) :=
     read_obj_of_modifies hLayout hy_mod hj
-  have hHead : ∃ y1, ExecWithin ((w - 2) + 2) (ram[
-      Cslib.WordRAM.Signed.left ← ProjReg.prevDet;
-      ProjReg.addr1 ← ProjReg.objBase + ProjReg.idxJ;
-      Cslib.WordRAM.Signed.right ← *ProjReg.addr1;
-      ⟪Cslib.WordRAM.Signed.multiply (r := 23)⟫;
-      ProjReg.acc ← Cslib.WordRAM.Signed.result;
-      ProjReg.idxI ← #0 ]) y y1 19 ∧
-      y1.regs ProjReg.acc = encode (projExtractSum inst j 0) ∧
-      y1.regs ProjReg.idxI = 0 ∧ y1.regs ProjReg.idxJ = j ∧ y1.mem = y.mem := by
-    refine WP.exists_execWithin ?_
-    wram_exec [hy_det, hy_base.objBase, hw_eq, hReadCj, j]
-    wram_call (Signed.exec_multiply (r := 23) hfDet (hfC_all j) (hfDetC_all j) _
-      (by wram_simp) (by wram_simp [hReadCj, j])) with
-      z₁ ⟨hz₁_res, hz₁_mem, hz₁_regs⟩
-    have hz₁_j : z₁.regs ProjReg.idxJ = j :=
-      (hz₁_regs ProjReg.idxJ (Or.inr (by decide))).trans (by wram_simp [j])
-    wram_exec [hz₁_res, hz₁_j]
-    wram_simp [projExtractSum, Finset.sum_range_zero, sub_zero,
-      GenericRAM.Signed.Arithmetic.eval, hz₁_mem, hz₁_j, j]
-  rw [hw_eq] at hHead
-  obtain ⟨y1, hy1_exec, hy1_acc, hy1_i, hy1_j, hy1_mem⟩ := hHead
   let PIn (colLim : ℕ) (z : Data 32) : Prop :=
-    BaseRegs inst x z ∧ z.mem = y.mem ∧ z.regs ProjReg.idxJ = j ∧
-    z.regs ProjReg.acc = encode (projExtractSum inst j colLim)
-  have hInner := ExecWithin.loop_count (w := w) (index := ProjReg.idxI)
-    (limit := ProjReg.rows) (body := BareissCode.extractInnerBody)
-    (N := inst.rows) (T := 46) (x := y1) PIn (fun z hz => hz.left.rows)
-    (fun z ⟨hz_base, hz_mem, hz_j, hz_acc⟩ hcol => by
-      obtain ⟨z', hz'_exec, hz'_mem, hz'_i, hz'_acc⟩ :=
-        exec_extractInnerBody hw hMagA hMagC hLayout hy_mod hy_low htbl₀ hpiv₀ hj hcol
-          hz_base hz_mem rfl hz_j hz_acc
-      exact ⟨z', hz'_exec, ⟨hz_base.of_execWithin hz'_exec (by decide), hz'_mem.trans hz_mem,
-        (hz'_exec.regs_eq (by decide)).trans hz_j, hz'_acc⟩, hz'_i⟩)
-    (by omega)
-    (hy1_i.symm ▸ ⟨hy_base.of_execWithin hy1_exec (by decide), hy1_mem, hy1_j, hy1_acc⟩)
-  obtain ⟨y2, hy2_exec, ⟨hy2_base, hy2_mem, hy2_j, hy2_acc⟩, -⟩ := hInner
-  have hfit_outj : Fits w (outBaseAddr + j) :=
-    hFitWs.of_le (by dsimp only [outBaseAddr, workspaceLen]; omega)
-  have hfit_j1 : Fits w (j + 1) := hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-  have hStoreOut : ∃ y3, ExecWithin w (ram[
-      ProjReg.addr1 ← ProjReg.outBase + ProjReg.idxJ;
-      *ProjReg.addr1 ← ProjReg.acc;
-      ProjReg.idxJ ← ProjReg.idxJ + ProjReg.one ]) y2 y3 3 ∧
-      y3.regs ProjReg.idxJ = j + 1 ∧
-      y3.mem = Function.update y.mem (outBaseAddr + j)
-        (encode (projExtractSum inst j inst.rows)) := by
-    wram_exec [hy2_base.outBase, hy2_j, hy2_acc, hy2_base.one]
-    wram_simp [hy2_mem, outBaseAddr]
-  obtain ⟨y3, hy3_exec, hy3_j, hy3_mem⟩ := hStoreOut
-  refine ⟨y3, (execWithin_seqAppend hy1_exec (hy2_exec.seq hy3_exec)).mono ?_, hy3_j, hy3_mem⟩
-  rw [hy1_i, Nat.sub_zero]
-  ring_nf
-  omega
+    z.mem = y.mem ∧ z.regs ProjReg.acc = encode (projExtractSum inst j colLim)
+  rw [← hw_eq]
+  rw [← hw_eq] at hFitObj hFitWs
+  refine WP.exists_execWithin ?_
+  unfold BareissCode.extractColBody
+  wram_exec * [hy_det, hy_base.objBase, hReadCj, j]
+  wram_call (Signed.exec_multiply (r := 23) hfDet (hfC_all j) (hfDetC_all j) _ ..) framed
+      [hReadCj, j]
+    with v₁ m₁ ⟨hz₁_res, hz₁_mem, -⟩
+  wram_exec * [hz₁_res]
+  refine WP.loop_count (N := inst.rows) (T := 46) PIn (by decide) (by wram_simp [hy_base.rows])
+    (by wram_simp; exact Nat.zero_le _)
+    ⟨by wram_simp [hz₁_mem], by
+      wram_simp [projExtractSum, Finset.sum_range_zero, sub_zero,
+        GenericRAM.Signed.Arithmetic.eval, j]⟩ ?_ ?_
+  · intro col hcol v₂ m₂ hcol_eq ⟨hz_mem, hz_acc⟩
+    wram_simp at hcol_eq hz_mem hz_acc
+    wram_call (exec_extractInnerBody (w := (w - 2) + 2) (hw_eq.symm ▸ hw) hMagA hMagC
+        (hw_eq.symm ▸ hLayout) hy_mod hy_low htbl₀ hpiv₀ hj hcol (by struct_frame hy_base)
+        (by wram_simp [hz_mem]) (by wram_simp [hcol_eq]) (by wram_simp [j]) (by wram_simp [hz_acc]))
+      with z' ⟨hz'_mem, hz'_i, hz'_acc⟩
+    exact ⟨le_rfl, hz'_i, by wram_simp [hz'_mem, hz_mem], hz'_acc⟩
+  · intro v₂ m₂ _ ⟨hy₂_mem, hy₂_acc⟩
+    wram_simp at hy₂_mem hy₂_acc
+    wram_exec * [hy_base.outBase, hy_base.one, hy₂_acc, j]
+    refine ⟨by wram_simp [j], by wram_simp [Data.write_mem, hy₂_mem, outBaseAddr, j]⟩
 
 /-- Phase 3: Extract `p_num[0 .. cols - 1]` and `p_den` (`= pivotDet`) into `outBase`. -/
 private theorem exec_extractProjCode {w L : ℕ}
@@ -2855,67 +2457,60 @@ private theorem exec_extractProjCode {w L : ℕ}
       y.mem (y.regs ProjReg.outBase + inst.cols) = encode (projDenVal inst) := by
   set stFinal := gramBareissFinal inst
   have hFitWs := hLayout.2.2.2.2.1
-  have hInitJ := execWithin_zero_reg w ProjReg.idxJ y₀
-  set s₀ := y₀.set ProjReg.idxJ 0
+  dsimp only [workspaceLen] at hFitWs
   let outBaseAddr := x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + 2 * inst.rows
   let PJ (jLim : ℕ) (y : Data 32) : Prop :=
-    BaseRegs inst x y ∧ y.regs ProjReg.prevDet = encode stFinal.pivotDet ∧
     Modifies (workspaceFootprint inst x) x.mem y.mem ∧
     (∀ u < jLim, y.mem (outBaseAddr + u) = encode (projExtractSum inst u inst.rows)) ∧
     (∀ a, a < outBaseAddr → y.mem a = y₀.mem a)
   let colBudget := 48 * inst.rows + 24
-  have hOuter := ExecWithin.loop_count (w := w) (index := ProjReg.idxJ) (limit := ProjReg.cols)
-    (body := BareissCode.extractColBody) (N := inst.cols) (T := colBudget) (x := s₀) PJ
-    (fun y hy => hy.left.cols)
-    (fun y ⟨hy_base, hy_det, hy_mod, hy_out, hy_low⟩ hj => by
-      obtain ⟨y3, hColExec, hy3_j, hy3_mem⟩ :=
-        exec_extractColBody hw hMagA hMagC hLayout hy_base hy_det hy_mod hy_low htbl₀ hpiv₀ hj
-      refine ⟨y3, hColExec, ⟨hy_base.of_execWithin hColExec (by decide),
-        (hColExec.regs_eq (by decide)).trans hy_det, ?_, ?_, ?_⟩, hy3_j⟩
-      · rw [hy3_mem]
-        exact modifies_workspace_write hy_mod (by omega)
-          (by dsimp only [workspaceLen]; omega) _
-      · intro u hu
-        rw [hy3_mem]
-        rcases Nat.lt_succ_iff_lt_or_eq.mp hu with hlt | rfl
-        · rw [Function.update_of_ne (by omega)]
-          exact hy_out u hlt
-        · exact Function.update_self _ _ _
-      · intro a ha
-        rw [hy3_mem, Function.update_of_ne (by omega)]
-        exact hy_low a ha)
-    (by change 0 ≤ inst.cols; omega)
-    (⟨hbase₀.of_execWithin hInitJ (by decide), (hInitJ.regs_eq (by decide)).trans hdet₀,
-      hmod₀, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl⟩)
-  obtain ⟨y1, hy1_exec, ⟨hy1_base, hy1_det, hy1_mod, hy1_out, -⟩, -⟩ := hOuter
-  have hfit_outn : Fits w (outBaseAddr + inst.cols) :=
-    hFitWs.of_le (by dsimp only [outBaseAddr, workspaceLen]; omega)
-  have hStoreDen : ∃ y, ExecWithin w (ram[
-      ProjReg.addr1 ← ProjReg.outBase + ProjReg.cols;
-      *ProjReg.addr1 ← ProjReg.prevDet ]) y1 y 2 ∧
-      y.mem = Function.update y1.mem (outBaseAddr + inst.cols) (encode stFinal.pivotDet) := by
-    wram_exec [hy1_base.outBase, hy1_base.cols, hy1_det]
-    wram_simp [outBaseAddr]
-  obtain ⟨y, hy_den_exec, hy_mem⟩ := hStoreDen
-  have hy_base : BaseRegs inst x y := hy1_base.of_execWithin hy_den_exec (by decide)
-  have hTotal : ExecWithin w BareissCode.extractProjCode y₀ y
-      (48 * inst.rows * inst.cols + 26 * inst.cols + 5) := by
-    unfold BareissCode.extractProjCode
-    refine (hInitJ.seq (hy1_exec.seq hy_den_exec)).mono ?_
-    change 1 + (((inst.cols - 0) * (colBudget + 2) + 2) + 2) ≤ _
-    rw [Nat.sub_zero]
-    dsimp only [colBudget]
-    ring_nf
-    omega
-  refine ⟨y, hTotal, hy_base, ?_, ?_, ?_⟩
-  · rw [hy_mem]
-    exact modifies_workspace_write hy1_mod (by dsimp only [outBaseAddr]; omega)
-      (by dsimp only [outBaseAddr, workspaceLen]; omega) _
-  · intro j
-    rw [hy_base.outBase, hy_mem, Function.update_of_ne (by dsimp only [outBaseAddr]; omega)]
-    exact hy1_out j.val j.isLt
-  · rw [hy_base.outBase, hy_mem]
-    exact Function.update_self _ _ _
+  refine WP.exists_execWithin ?_
+  unfold BareissCode.extractProjCode
+  wram_exec *
+  refine WP.loop_count (N := inst.cols) (T := colBudget) PJ (by decide)
+    (by wram_simp [hbase₀.cols]) (by wram_simp [Nat.zero_le])
+    ⟨hmod₀, fun _ h => absurd h (by wram_simp), fun _ _ => rfl⟩ ?_ ?_
+  · intro j hj v m hj_eq ⟨hy_mod, hy_out, hy_low⟩
+    wram_simp at hj_eq hy_mod hy_out hy_low
+    have hj' : (Data.havoc BareissCode.extractColBody (y₀.set ProjReg.idxJ 0) v m).regs
+        ProjReg.idxJ = j := by
+      wram_simp [hj_eq]
+    wram_call (exec_extractColBody hw hMagA hMagC hLayout (by struct_frame hbase₀)
+        (by wram_simp [hdet₀, stFinal]) (by wram_simp [hy_mod])
+        (Data.havoc_mem _ _ _ _ ▸ hy_low) htbl₀ hpiv₀ (hj' ▸ hj))
+      with y₃ ⟨hy₃_j, hy₃_mem⟩
+    refine ⟨le_rfl, by wram_simp [hy₃_j, hj_eq], ?_, ?_, ?_⟩
+    · rw [hy₃_mem]
+      wram_simp [hj_eq]
+      refine modifies_workspace_write hy_mod (by omega) ?_ _
+      dsimp only [workspaceLen]
+      omega
+    · intro u hu
+      rw [hy₃_mem]
+      wram_simp [hj_eq]
+      rcases Nat.lt_succ_iff_lt_or_eq.mp hu with hlt | rfl
+      · rw [Function.update_of_ne (by omega)]
+        exact hy_out u hlt
+      · exact Function.update_self _ _ _
+    · intro a ha
+      rw [hy₃_mem]
+      wram_simp [hj_eq]
+      rw [Function.update_of_ne (by omega)]
+      exact hy_low a ha
+  · intro v m _ ⟨hy₁_mod, hy₁_out, _⟩
+    wram_simp at hy₁_mod hy₁_out
+    wram_exec * [hbase₀.outBase, hbase₀.cols, hdet₀]
+    refine ⟨by dsimp only [colBudget]; wram_simp; ring_nf; omega, by struct_frame hbase₀,
+      ?_, ?_, ?_⟩
+    · wram_simp [Data.write_mem]
+      exact modifies_workspace_write hy₁_mod (by omega)
+        (by dsimp only [workspaceLen]; omega) _
+    · intro j
+      wram_simp [Data.write_mem, hbase₀.outBase]
+      rw [Function.update_of_ne (by omega)]
+      exact hy₁_out j.val j.isLt
+    · wram_simp [Data.write_mem, hbase₀.outBase]
+      exact Function.update_self _ _ _
 
 /-- **Checked `Cslib.WordRAM` execution of unweighted Gram–Bareiss kernel projection:**
 for any `m × n` integer projection instance `inst` with entries of *both* `A` (`matEntries`) and
@@ -2966,8 +2561,9 @@ theorem bareissKernelProjectCode_execWithin (inst : ProjectionInstance)
   have hFitOut : Fits w (y.regs ProjReg.outBase + (inst.cols + 1)) := by
     have hFitWs : Fits w (x.regs ProjReg.wsBase + workspaceLen inst) :=
       hLayout.right.right.right.right.left
+    unfold workspaceLen at hFitWs
     rw [hy_base.outBase]
-    exact hFitWs.of_le (by unfold workspaceLen; omega)
+    fits
   have hEnv := arithEnvelope_fits hw
   have hFitNum : ∀ j : Fin inst.cols,
       Cslib.GenericRAM.Signed.Fits (w - 2) (projNumVec inst j) := fun j =>

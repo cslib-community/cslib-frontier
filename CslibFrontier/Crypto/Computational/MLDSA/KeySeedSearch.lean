@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -367,9 +368,8 @@ theorem keySeedDeviceGame_false_le (C : QuantumSigningForger) (s : Level) (base 
     simp only [observations, pmf_norm]
     rw [PMF.bind_comm]
     exact PMF.bind_apply_le_on_support _ fun addr _ => prob_signingSeedCandidates_le _ addr
-  simpa only [Game.coe_succProbability, ENNReal.toReal_mul, ENNReal.toReal_inv,
-    ENNReal.toReal_pow, ENNReal.toReal_ofNat, div_eq_mul_inv] using
-    ENNReal.toReal_mono (ENNReal.mul_ne_top (by simp) (by simp)) bound
+  rw [Game.coe_succProbability, div_eq_mul_inv]
+  ennreal_to_real using bound
 
 private theorem queriesKeySeed_of_change {C : QuantumSigningForger} (s : Level) (H : Xofs)
     (seed : FixedBytes 32) (out : FixedBytes 128) (addr : Option (Address C))
@@ -417,8 +417,8 @@ theorem keySeedQueryHit_le (C : QuantumSigningForger) (s : Level) (base : Xofs)
     simp only [keySeedQueryHit, pmf_norm]
     iterate 4 refine PMF.bind_apply_le_on_support _ fun _ _ => ?_
     exact PMF.bind_apply_le_on_support _ fun K _ => changed_keySeed_le C s _ (Fin.append _ K) _
-  simpa only [Game.coe_succProbability, ENNReal.toReal_inv, ENNReal.toReal_pow,
-    ENNReal.toReal_ofNat, one_div] using ENNReal.toReal_mono (by simp) bound
+  rw [Game.coe_succProbability, one_div]
+  ennreal_to_real using bound
 
 /-- For any retained reference state independent of the hidden 32-byte key-generation seed,
 the mean squared displacement of the actual XOR gate when the 128 expansion bytes are
@@ -435,9 +435,8 @@ theorem mean_keySeedQueryDisturbance_le (C : QuantumSigningForger) (s : Level) (
   intro A
   rw [div_eq_mul_inv]
   refine mean_xorQueryDisturbance_le _ _ _ A st.isDensityMatrix fun x => ?_
-  simpa only [Option.any_some, ← PMF.bind_pure_comp, Function.comp_def, ENNReal.toReal_inv,
-    ENNReal.toReal_pow, ENNReal.toReal_ofNat] using
-    ENNReal.toReal_mono (by simp) (changed_keySeed_le C s H out (some x))
+  rw [← PMF.bind_pure_comp]
+  ennreal_to_real using changed_keySeed_le C s H out (some x)
 
 /-- Apply any binary measurement after the native query, allowing the measurement to depend on
 the hidden seed. For a seed-independent input state, the mean square change in the square root

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayAccess
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
@@ -38,7 +39,15 @@ abbrev PortMap (k : ℕ) := Fin k → Fin 3 → Option (Fin 3)
 abbrev ProviderValues (k : ℕ) (Q : Type) := Fin k → Fin 3 → RawResult k Q
 
 /-- Runtime width, provider-port map, previous value and every supplied provider value. -/
-abbrev Args (k : ℕ) (Q : Type) := ℕ × PortMap k × RawResult k Q × ProviderValues k Q
+structure Args (k : ℕ) (Q : Type) where
+  /-- Runtime block width in cells. -/
+  width : ℕ
+  /-- Selected provider block for each work tape and destination block. -/
+  ports : PortMap k
+  /-- Previous interval's decoded raw replay result. -/
+  previous : RawResult k Q
+  /-- Decoded raw replay results for all provider nodes. -/
+  providers : ProviderValues k Q
 
 /-- Select an actual stored block, or blank an actual prefix of the previous window. -/
 @[expose] def block (b : ℕ) (ports : PortMap k) (previous : RawResult k Q)
@@ -52,7 +61,7 @@ abbrev Args (k : ℕ) (Q : Type) := ℕ × PortMap k × RawResult k Q × Provide
 
 /-- Assemble the three destination blocks and retain the previous finite control record. -/
 @[expose] def combine : Args k Q → RawResult k Q :=
-  fun (b, ports, previous, providers) =>
+  fun { width := b, ports, previous, providers } =>
     let (control, residues, track, _) := previous
     (control, residues, track, fun h =>
       block b ports previous providers h 0 ++ block b ports previous providers h 1 ++
@@ -62,15 +71,24 @@ abbrev Args (k : ℕ) (Q : Type) := ℕ × PortMap k × RawResult k Q × Provide
 @[expose] noncomputable def encPortMap : PortMap k ↪ List Bool :=
   encPi (encPi (encSilentOption (encFinite (Fin 3))))
 
+noncomputable section
+
 variable [Finite Q]
 
 /-- Every provider value is stored explicitly in a fixed tape/block family. -/
-@[expose] noncomputable def encProviderValues : ProviderValues k Q ↪ List Bool :=
+@[expose] def encProviderValues : ProviderValues k Q ↪ List Bool :=
   encPi (encPi encRawResult)
 
-/-- Binary width and all actual buffers, including the previous value used to pay blank blocks. -/
-@[expose] noncomputable def encArgs : Args k Q ↪ List Bool :=
-  encProd encNat (encProd encPortMap (encProd encRawResult encProviderValues))
+/-- Binary width, provider-port map, previous raw result and provider values, in that order; the
+first three fields are framed. -/
+enc_structure encArgs : Args k Q where
+  width : encNat, ports : (encPortMap (k := k)),
+  previous : (encRawResult (k := k) (Q := Q)),
+  providers : (encProviderValues (k := k) (Q := Q))
+
+end
+
+variable [Finite Q]
 
 private theorem zeroMap_inSpace : ComputableInSpace (fun l : List ℕ => l.map (fun _ => 0))
     (encList encNat) (encList encNat) (fun l => (encList encNat l).length) := by
@@ -103,15 +121,12 @@ private theorem zeroMap_inSpace : ComputableInSpace (fun l : List ℕ => l.map (
   rw [List.foldl_append_singleton_eq_append_map, List.nil_append]
 
 private theorem block_inSpace (h : Fin k) (d : Fin 3) : ComputableInSpace
-    (fun a : Args k Q => block a.1 a.2.1 a.2.2.1 a.2.2.2 h d) encArgs (encList encNat)
+    (fun a : Args k Q => block a.width a.ports a.previous a.providers h d) encArgs (encList encNat)
     (fun a => (encArgs a).length) := by
-  have hb := fst encNat (encProd (encPortMap (k := k))
-    (encProd (encRawResult (k := k) (Q := Q)) (encProviderValues (k := k) (Q := Q))))
-  have hrest := snd encNat (encProd (encPortMap (k := k))
-    (encProd (encRawResult (k := k) (Q := Q)) (encProviderValues (k := k) (Q := Q))))
-  have hports := hrest.fst'
-  have hprevious := hrest.snd'.fst'
-  have hproviders := hrest.snd'.snd'
+  have hb := of_inO (encArgs_width_inO (k := k) (Q := Q))
+  have hports := of_inO (encArgs_ports_inO (k := k) (Q := Q))
+  have hprevious := of_inO (encArgs_previous_inO (k := k) (Q := Q))
+  have hproviders := of_inO (encArgs_providers_inO (k := k) (Q := Q))
   have hport := budget_comp_linear
     (of_inO (ComputableInO.pi_apply (encSilentOption (encFinite (Fin 3))) d))
     (budget_comp_linear (of_inO (ComputableInO.pi_apply
@@ -137,14 +152,13 @@ private theorem block_inSpace (h : Fin k) (d : Fin 3) : ComputableInSpace
       (fun a => (encArgs a).length) := of_inO ComputableInDegree.id'.inO_one
   refine (budget_comp_linear (optionElimSnd hblank hselected) (budget_prod hid hport)).of_enc_eq ?_
   intro a
-  cases hp : a.2.1 h d <;> simp [block, hp]
+  cases hp : a.ports h d <;> simp [block, hp]
 
 /-- Uniform native assembly, charging every supplied buffer and retaining the control record
 without a lookup over possible window values. -/
 theorem combine_inSpace : ComputableInSpace (combine (k := k) (Q := Q)) encArgs encRawResult
     (fun a => (encArgs a).length) := by
-  have hprevious := (snd encNat (encProd (encPortMap (k := k))
-    (encProd (encRawResult (k := k) (Q := Q)) (encProviderValues (k := k) (Q := Q))))).snd'.fst'
+  have hprevious := of_inO (encArgs_previous_inO (k := k) (Q := Q))
   have hcells := pi_linear (Index := Fin k) fun h =>
     budget_comp_linear (of_inO (ComputableInDegree.listAppend encNat).inO_one)
       (budget_prod (block_inSpace (Q := Q) h 0)

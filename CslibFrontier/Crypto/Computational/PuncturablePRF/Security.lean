@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime.Init
 
 /-!
@@ -638,8 +639,6 @@ theorem selectivePuncturedSecure_of_indistinguishable {generator : List Bool →
     {inLen : ℕ → ℕ} (hinLen : ComputableInPolyTime inLen encUnary encUnary) :
     SelectivePuncturedSecure generator inLen := by
   intro σ encσ adversary hA
-  have hloss : PolynomiallyBounded fun n => dyadicSize (inLen n) :=
-    dyadicSize_polynomiallyBounded.comp hinLen.polynomiallyBounded
   have hadv (idealLeaf : Bool) : Negligible fun n =>
       Game.advantage
         (ProbComp.eval (prgRealGame generator
@@ -648,8 +647,7 @@ theorem selectivePuncturedSecure_of_indistinguishable {generator : List Bool →
           (pprfHopDistinguisher generator inLen idealLeaf adversary) n)) := by
     have hD := isPPT_pprfHopDistinguisher hgenerator hinLen idealLeaf hA
     simpa only [eval_prgRealGame, eval_prgIdealGame] using hsecure _ hD
-  exact negligible_of_le (((hadv false).add (hadv true)).polynomiallyBounded_mul hloss)
-    (advantage_pprfSelective_le generator inLen adversary)
+  negligible using advantage_pprfSelective_le generator inLen adversary
 
 end Cslib.Crypto.GGM
 

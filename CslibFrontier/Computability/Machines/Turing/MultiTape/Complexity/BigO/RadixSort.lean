@@ -732,7 +732,7 @@ theorem computableInO_streamFlatMapWith {π α β : Type}
       have ha : (encA a).length ≤ M := hl a (List.mem_cons_self ..)
       have ht := ih fun b hb => hl b (List.mem_cons_of_mem _ hb)
       have hpair : (encProd encP encA (p, a)).length + 1 ≤ 3 * ((encP p).length + M + 1) := by
-        rw [length_encProd]; dsimp only; omega
+        enc_len
       have hpow : ((encProd encP encA (p, a)).length + 1) ^ d_out ≤
           3 ^ d_out * ((encP p).length + M + 1) ^ d_out :=
         (Nat.pow_le_pow_left hpair d_out).trans_eq (Nat.mul_pow _ _ _)
@@ -898,7 +898,7 @@ theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List Bool}
       rw [(perm_radixStep k 0 (L x)).length_eq]
       omega)
     (fun x k hk => by obtain ⟨_, hlen2, hpow⟩ := hiter_parts x k hk; omega)
-    (fun x k hk => by obtain ⟨hk1, hlen2, _⟩ := hiter_parts x k hk; rw [length_encProd]; omega)
+    (fun x k hk => by obtain ⟨h1, h2, _⟩ := hiter_parts x k hk; enc_len [encState, encRadixList])
   refine ⟨d, (ComputableInO.snd' hit).weaken ⟨9, fun x => ?_⟩ ⟨4, fun x => ?_⟩⟩
   · set q := (encNat (b x)).length + M x + 1
     have hd2 : 2 ≤ d := le_max_right dp 2
@@ -1333,11 +1333,7 @@ private theorem length_encGatherPayload_le {α : Type} (encα : α ↪ List Bool
     (p : GatherPayload α) :
     (encGatherPayload α encα p).length ≤
       2 * (encNat p.idx).length + 2 * (encα p.val).length + (encNat p.pos).length + 7 := by
-  rw [encGatherPayload_apply, encGatherPayloadFields, length_encProd, length_encProd,
-    length_encProd]
-  have hb := encBool_length_le_two p.isQuery
-  dsimp only
-  omega
+  enc_len [encGatherPayload_apply, encGatherPayloadFields]
 
 /-- Streaming scan state for resolving query items against preceding data items in `gatherByKey`.
 -/
@@ -1355,10 +1351,7 @@ private theorem length_encGatherScanState_le {α : Type} (encα : α ↪ List Bo
     (s : GatherScanState α) :
     (encGatherScanState α encα s).length ≤
       2 * (encNat s.curIdx).length + (encα s.curVal).length + 6 := by
-  rw [encGatherScanState_apply, encGatherScanStateFields, length_encProd, length_encProd]
-  have hb := encBool_length_le_two s.hasVal
-  dsimp only
-  omega
+  enc_len [encGatherScanState_apply, encGatherScanStateFields]
 
 /-- Tag query indices with odd keys `true :: Nat.bits idx` (`2 * idx + 1`) and their sequential
 positions starting at `pos`. -/
@@ -1689,12 +1682,9 @@ private theorem computableInO_tagQueriesFrom {α : Type} (encα : α ↪ List Bo
           rw [length_encNat_eq_size]
           have := List.snd_lt_of_mem_zipIdx hzip
           exact Nat.size_le_size (by omega)
-        rw [length_encProd]
         have hpay_le := length_encGatherPayload_le encα ⟨true, idx, default, pos⟩
-        have hbits_le : (encBits (true :: Nat.bits idx)).length = (encNat idx).length + 1 := by
-          simp [encBits_apply, encNat_apply]
-        dsimp only at hpay_le ⊢
-        omega
+        dsimp only at hpay_le
+        enc_len [← encNat_apply]
       have hlen := (length_encList_le (encProd encBits (encGatherPayload α encα)) _ hmem).trans_eq
         (by rw [length_tagQueriesFrom])
       have hmul : 2 * (4 * M + Q.length.size + 2 * cDef + 10) + 1 ≤
@@ -1737,14 +1727,13 @@ private theorem computableInO_indexEntriesFrom {α : Type} (encα : α ↪ List 
         intro p hp
         rw [indexEntriesFrom_eq_zipIdx, List.mem_map] at hp
         obtain ⟨⟨v, pos⟩, hzip, rfl⟩ := hp
-        rw [Prod.swap_prod_mk, length_encProd]
         have hv : (encα v).length ≤ M :=
           le_listMax (f := fun v => (encα v).length) (List.fst_mem_of_mem_zipIdx hzip)
         have hpos : (encNat pos).length ≤ T.length.size := by
           rw [length_encNat_eq_size]
           have := List.snd_lt_of_mem_zipIdx hzip
           exact Nat.size_le_size (by omega)
-        dsimp only; omega
+        enc_len [Prod.swap_prod_mk]
       have hlen := (length_encList_le (encProd encNat encα) _ hmem).trans_eq
         (by rw [length_indexEntriesFrom])
       have hmul : 2 * (2 * T.length.size + M + 1) + 1 ≤ 6 * (T.length.size + M + 1) := by omega
@@ -1845,11 +1834,7 @@ private theorem computableInO_gatherScan {α : Type} (encα : α ↪ List Bool) 
       (encNat a.2.idx).length ≤ (encItem a).length ∧
       (encα a.2.val).length ≤ (encItem a).length ∧
       (encNat a.2.pos).length ≤ (encItem a).length := by
-    dsimp only [encItem]
-    rw [length_encProd, encGatherPayload_apply, encGatherPayloadFields, length_encProd,
-      length_encProd, length_encProd]
-    dsimp only
-    omega
+    enc_len [encItem, encGatherPayload_apply, encGatherPayloadFields]
   have hfold_le : ∀ (st₀ : GatherScanState α) (l : List (List Bool × GatherPayload α)) (K : ℕ),
       (encS st₀).length ≤ (3 + cDef + 6) * (K + 1) →
       (∀ item ∈ l, (encItem item).length ≤ K) →
@@ -1905,7 +1890,7 @@ private theorem computableInO_gatherScan {α : Type} (encα : α ↪ List Bool) 
           · have hf := (hfield_le it').2.1
             have hm := le_listMax (f := fun p => (encItem p).length) hit'
             rw [hr2]; omega
-        rw [length_encProd]; omega
+        enc_len at hpos ⊢
       have hlen := (length_encList_le (encProd encBits encα) _ hmem).trans
         (Nat.mul_le_mul_right _ hl)
       have hmul : 2 * (3 * M + cDef + 1) + 1 ≤ (6 + 2 * cDef + 4) * (M + 1) := by nlinarith
@@ -1972,9 +1957,7 @@ private theorem computableInO_gatherByKey_answered {α γ : Type} {encα : α �
     (BigOLe.of_le fun x => Nat.le_add_right _ _)
     ⟨3, fun x p hp => by
       obtain ⟨h1, h2⟩ := hMD x p hp
-      rw [length_encProd]
-      dsimp only [W]
-      omega⟩
+      enc_len [W]⟩
   obtain ⟨d_tq, htq_raw⟩ := computableInO_tagQueriesFrom encα default
   have htq : ComputableInO queryItemsFn encIn (encList encItem)
       (fun x => linearPolyBox (BT x) (N x) (W x) (max d_tq 1))

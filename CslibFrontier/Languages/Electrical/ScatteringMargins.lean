@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.HermitianLDL
 public import CslibFrontier.Languages.Electrical.PolarEnclosure
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Scattering checks with margins on enclosed data
@@ -371,12 +372,11 @@ theorem norm_mulVec_le_of_gainLeMargin {O : GainOracle n} {g : ℚ}
   split_ifs at h with h1 h2
   · obtain ⟨hδ, hO⟩ := h1
     have hC := O.le_sound _ _ hO v
-    have hδ' : ((RatDisk.spread E : ℚ) : ℝ) ≤ g := by exact_mod_cast hδ
     have hCv : ‖WithLp.toLp 2 ((E.map RatDisk.center).map toComplex *ᵥ v)‖ ≤
         (g - RatDisk.spread E) * ‖WithLp.toLp 2 v‖ := by
-      refine (sq_le_sq₀ (norm_nonneg _) (mul_nonneg (by linarith) (norm_nonneg _))).1 ?_
-      push_cast at hC
-      nlinarith
+      refine (sq_le_sq₀ (norm_nonneg _)
+        (mul_nonneg (by cast_linarith only [hδ]) (norm_nonneg _))).1 ?_
+      cast_nlinarith only [hC]
     have := (near_of_contains hE v).1
     nlinarith
 
@@ -391,7 +391,6 @@ theorem lt_norm_mulVec_of_gainLeMargin {O : GainOracle n} {g : ℚ} {v : List �
   cases h
   obtain ⟨hg, hw⟩ := h2
   have hδ := spread_nonneg hE
-  have hg' : (0 : ℝ) ≤ g := by exact_mod_cast hg
   set x := ⇑toComplex ∘ gaussVec (n := n) (O.witnessLe ((g + RatDisk.spread E) ^ 2)
     (E.map RatDisk.center))
   have hw' : ((g + RatDisk.spread E : ℚ) : ℝ) ^ 2 * ‖WithLp.toLp 2 x‖ ^ 2 <
@@ -403,9 +402,9 @@ theorem lt_norm_mulVec_of_gainLeMargin {O : GainOracle n} {g : ℚ} {v : List �
     exact this
   have hCv : (g + RatDisk.spread E : ℝ) * ‖WithLp.toLp 2 x‖ <
       ‖WithLp.toLp 2 ((E.map RatDisk.center).map toComplex *ᵥ x)‖ := by
-    refine (sq_lt_sq₀ (mul_nonneg (by linarith) (norm_nonneg _)) (norm_nonneg _)).1 ?_
-    push_cast at hw'
-    nlinarith
+    refine (sq_lt_sq₀
+      (mul_nonneg (by cast_linarith only [hg, hδ]) (norm_nonneg _)) (norm_nonneg _)).1 ?_
+    cast_nlinarith only [hw']
   have := (near_of_contains hE x).2
   nlinarith
 
@@ -418,12 +417,11 @@ theorem le_norm_mulVec_of_gainGeMargin {O : GainOracle n} {g : ℚ}
   · obtain ⟨hg, hO⟩ := h1
     have hC := O.ge_sound _ _ hO v
     have hδ := spread_nonneg hE
-    have hg' : (0 : ℝ) ≤ g := by exact_mod_cast hg
     have hCv : (g + RatDisk.spread E) * ‖WithLp.toLp 2 v‖ ≤
         ‖WithLp.toLp 2 ((E.map RatDisk.center).map toComplex *ᵥ v)‖ := by
-      refine (sq_le_sq₀ (mul_nonneg (by linarith) (norm_nonneg _)) (norm_nonneg _)).1 ?_
-      push_cast at hC
-      nlinarith
+      refine (sq_le_sq₀
+        (mul_nonneg (by cast_linarith only [hg, hδ]) (norm_nonneg _)) (norm_nonneg _)).1 ?_
+      cast_nlinarith only [hC]
     have := (near_of_contains hE v).2
     nlinarith
 
@@ -436,7 +434,6 @@ theorem norm_mulVec_lt_of_gainGeMargin {O : GainOracle n} {g : ℚ} {v : List �
   split_ifs at h with h1 h2
   cases h
   obtain ⟨hδg, hw⟩ := h2
-  have hδg' : ((RatDisk.spread E : ℚ) : ℝ) ≤ g := by exact_mod_cast hδg
   set x := ⇑toComplex ∘ gaussVec (n := n) (O.witnessGe ((g - RatDisk.spread E) ^ 2)
     (E.map RatDisk.center))
   have hw' : ‖WithLp.toLp 2 ((E.map RatDisk.center).map toComplex *ᵥ x)‖ ^ 2 <
@@ -448,9 +445,9 @@ theorem norm_mulVec_lt_of_gainGeMargin {O : GainOracle n} {g : ℚ} {v : List �
     exact this
   have hCv : ‖WithLp.toLp 2 ((E.map RatDisk.center).map toComplex *ᵥ x)‖ <
       (g - RatDisk.spread E : ℝ) * ‖WithLp.toLp 2 x‖ := by
-    refine (sq_lt_sq₀ (norm_nonneg _) (mul_nonneg (by linarith) (norm_nonneg _))).1 ?_
-    push_cast at hw'
-    nlinarith
+    refine (sq_lt_sq₀ (norm_nonneg _)
+      (mul_nonneg (by cast_linarith only [hδg]) (norm_nonneg _))).1 ?_
+    cast_nlinarith only [hw']
   have := (near_of_contains hE x).1
   nlinarith
 
@@ -532,10 +529,9 @@ theorem norm_sub_le_of_reciprocityPair {ε : ℚ} {i j : Fin n} (hij : (E i j).C
   split_ifs at h with h1
   obtain ⟨hρ, hd⟩ := h1
   have hn := norm_center_sub (E := E) i j
-  have hρ' : (((E i j).radius + (E j i).radius : ℚ) : ℝ) ≤ ε := by exact_mod_cast hρ
   have hd' : ‖toComplex (E i j).center - toComplex (E j i).center‖ ≤
       ε - (((E i j).radius + (E j i).radius : ℚ) : ℝ) := by
-    refine (sq_le_sq₀ (norm_nonneg _) (by linarith)).1 ?_
+    refine (sq_le_sq₀ (norm_nonneg _) (by cast_linarith only [hρ])).1 ?_
     rw [hn]
     exact_mod_cast hd
   linarith [(norm_pair_near hij hji).1]
@@ -549,13 +545,10 @@ theorem lt_norm_sub_of_reciprocityPair {ε : ℚ} {i j : Fin n} (hij : (E i j).C
   split_ifs at h with h1 h2
   obtain ⟨hε, hd⟩ := h2
   have hn := norm_center_sub (E := E) i j
-  have hρ : (0 : ℝ) ≤ (((E i j).radius + (E j i).radius : ℚ) : ℝ) := by
-    push_cast
-    linarith [hij.radius_nonneg, hji.radius_nonneg]
-  have hε' : (0 : ℝ) ≤ ε := by exact_mod_cast hε
   have hd' : (ε : ℝ) + (((E i j).radius + (E j i).radius : ℚ) : ℝ) <
       ‖toComplex (E i j).center - toComplex (E j i).center‖ := by
-    refine (sq_lt_sq₀ (by linarith) (norm_nonneg _)).1 ?_
+    refine (sq_lt_sq₀ (by cast_linarith only [hε, hij.radius_nonneg, hji.radius_nonneg])
+      (norm_nonneg _)).1 ?_
     rw [hn]
     exact_mod_cast hd
   linarith [(norm_pair_near hij hji).2]

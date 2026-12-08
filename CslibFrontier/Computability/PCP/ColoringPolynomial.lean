@@ -10,9 +10,10 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.Code.LowDegreeExtension
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.InterpolateLast
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
-import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 
 /-!
 # A polynomial for addressed ternary coloring constraints
@@ -63,19 +64,13 @@ private theorem alphabetConstraintSlice (alphabet : A ↪ F) (i : Fin k) :
   classical
   let p : MvPolynomial (Fin k) F := (Lagrange.nodal univ alphabet).toMvPolynomial i
   refine ⟨p, fun j => ?_, fun x => ?_⟩
-  · simp only [p, Lagrange.nodal_eq, map_prod, map_sub, Polynomial.toMvPolynomial_X,
-      Polynomial.toMvPolynomial_C]
-    refine (degreeOf_prod_le _ _ _).trans ?_
-    calc
-      (∑ a : A, (X i - C (alphabet a)).degreeOf j) ≤ ∑ _a : A, 1 := by
-        apply sum_le_sum
-        intro a _
-        refine (degreeOf_sub_le _ _ _).trans ?_
-        by_cases h : j = i <;> simp [degreeOf_X, degreeOf_C, h]
-      _ = Fintype.card A := by simp
-  · simp only [p, eval_toMvPolynomial, Lagrange.eval_nodal, Finset.prod_eq_zero_iff,
-      mem_univ, true_and, sub_eq_zero, Set.mem_range]
-    exact exists_congr fun _ => eq_comm
+  · refine (degreeOf_toMvPolynomial_le _ i j).trans ?_
+    rw [Lagrange.natDegree_nodal, card_univ]
+    split_ifs
+    · exact le_rfl
+    · exact Nat.zero_le _
+  · simp only [p, eval_toMvPolynomial, Lagrange.eval_nodal_eq_zero_iff, mem_univ, true_and,
+      Set.mem_range]
 
 /-- The coloring arithmetization step of [BenSassonSudan2008], §5.2, equation (5.5).
 The two copies of `V` give distinct addresses. A constraint at the first copy reads its

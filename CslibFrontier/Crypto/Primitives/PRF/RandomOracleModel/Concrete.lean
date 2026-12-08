@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Concrete random-oracle PRF bounds and key-search attacks
@@ -164,9 +165,7 @@ theorem roPrependKey_indistinguishable_of_queryBounded
     PolynomiallyBounded
     (fun A hA => let ⟨Q, hQ, hw⟩ := hsched A hA; ⟨Q, hQ, Filter.Eventually.of_forall hw⟩)
     fun Q hQ => ?_
-  have hmul : Negligible fun n => (Q n : ℝ≥0) * (Fintype.card (Key n) : ℝ≥0)⁻¹ :=
-    hkey.polynomiallyBounded_mul hQ
-  exact negligible_of_le hmul fun n => (min_le_right _ _).trans_eq (div_eq_mul_inv _ _)
+  negligible using fun n => min_le_right _ _
 
 /-! ### Sharp key-search / query-exhaustion and zero-query collapse attacks -/
 

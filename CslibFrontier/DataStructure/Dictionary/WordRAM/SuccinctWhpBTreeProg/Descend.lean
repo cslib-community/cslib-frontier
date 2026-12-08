@@ -96,7 +96,6 @@ private theorem realizesBounded_descendStepLayout :
     have ht := hval.htMin
     have h4k := hval.h4key
     have h2v := hval.h2val
-    have hk_cap := hval.hkeyCap
     obtain ⟨hcur_lt, hcnt_le, _, hkw_cnt, _, _, hlanes⟩ :=
       validSubtree_root_bounds_gen (Nat.le_trans (by decide) hval.two_le_tMin)
         hval.hmetaCap hhi hv
@@ -119,9 +118,8 @@ private theorem realizesBounded_descendStepLayout :
     | exact (by nlinarith : r.wValLane < r.w)
     | (rw [swarRankScalarProg_eq_pure, StateTransitionSpec.clientResult_pure]
        have hrank_le : swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes cur).metaWord) q
-           (sl.nodes cur).keysWord ≤ metaCount (sl.nodes cur).metaWord := by
-         rw [swarRank_eq_count_lt (by omega) hk_cap (hqhi.trans_lt hhi) hkw_cnt hlanes]
-         exact (card_filter_le _ _).trans_eq (card_range _)
+           (sl.nodes cur).keysWord ≤ metaCount (sl.nodes cur).metaWord :=
+         swarRank_le_cnt _ _ _ _ _
        have hprod : swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes cur).metaWord) q
            (sl.nodes cur).keysWord * r.wValLane < r.w := by
          have hle : swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes cur).metaWord) q

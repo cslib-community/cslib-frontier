@@ -34,6 +34,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -478,10 +479,8 @@ theorem exactSampleExpectedBits_le (R : SelfReducible enc W)
                 (by simpa [hlen] using R.card_le_two_pow_len y)
             have hbits : (Probability.uniformFinTree (W y).card).expectedFlips.toReal ≤
                 2 * ((k + 1 : ℕ) : ℝ) := by
-              have h := ENNReal.toReal_mono
-                (ENNReal.mul_ne_top (by norm_num) (ENNReal.natCast_ne_top _))
-                (Probability.expectedFlips_uniformFinTree_le (W y).card)
-              rw [ENNReal.toReal_mul, ENNReal.toReal_ofNat, ENNReal.toReal_natCast] at h
+              have h := Probability.expectedFlips_uniformFinTree_le (W y).card
+              ennreal_to_real at h
               exact h.trans (by gcongr)
             have hsum_le :
                 (∑ r : Fin (W y).card, (PMF.uniformOfFintype (Fin (W y).card) r).toReal *

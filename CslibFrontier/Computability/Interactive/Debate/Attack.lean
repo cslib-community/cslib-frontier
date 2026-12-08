@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Positivity
@@ -117,19 +118,13 @@ theorem div_eq_two_mul_and_le_one {N : ℕ} {κ₀ κ₁ : Fin (N + 1)} (hκ : �
 private theorem one_sub_pow_le_figure1 {N k d m : ℕ} (hN : 0 < N)
     (hδ₀ : 1 / (4 * (d : ℝ) + 1) ≤ (k : ℝ) / N) (hm : 4 * d + 1 ≤ m) :
     (1 - (k : ℝ≥0∞) / N) ^ m ≤ ENNReal.ofReal (37 / 100) := by
-  have hδ : ENNReal.ofReal (1 / (4 * (d : ℝ) + 1)) ≤ (k : ℝ≥0∞) / N := by
-    rw [← ENNReal.ofReal_div_natCast _ _ hN]
-    exact ENNReal.ofReal_le_ofReal hδ₀
+  have hδ : ENNReal.ofReal (1 / (4 * (d : ℝ) + 1)) ≤ (k : ℝ≥0∞) / N := by ennreal_to_real using hδ₀
   have hδ1 : 1 / (4 * (d : ℝ) + 1) ≤ 1 := by
     rw [div_le_one (by positivity)]
     cast_linarith
-  calc (1 - (k : ℝ≥0∞) / N) ^ m
-      ≤ (1 - ENNReal.ofReal (1 / (4 * (d : ℝ) + 1))) ^ m :=
-        pow_le_pow_left' (tsub_le_tsub_left hδ 1) m
-    _ = ENNReal.ofReal ((1 - 1 / (4 * (d : ℝ) + 1)) ^ m) := by
-      rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by positivity),
-        ENNReal.ofReal_pow (by linarith)]
-    _ ≤ ENNReal.ofReal (37 / 100) := ENNReal.ofReal_le_ofReal ?_
+  have hδE : ENNReal.ofReal (1 / (4 * (d : ℝ) + 1)) ≤ 1 := ENNReal.ofReal_le_one.mpr hδ1
+  refine (pow_le_pow_left' (tsub_le_tsub_left hδ 1) m).trans ?_
+  ennreal_to_real
   calc (1 - 1 / (4 * (d : ℝ) + 1)) ^ m ≤ Real.exp (-1) := by
         refine Real.one_sub_pow_le_exp hδ1 ?_
         rw [mul_one_div, le_div_iff₀ (by positivity)]
@@ -178,29 +173,13 @@ theorem exists_lie_two_fifths_lt_figure1 (P : Params) {d : ℕ} (hd : 150 ≤ d)
     cast_linarith [show P.grid < 4 * (P.grid / 4) + 4 by omega]
   have hinv : 1 / (P.grid : ℝ) ≤ 1 / 10000 :=
     one_div_le_one_div_of_le (by norm_num) (by linarith)
-  have ha : ENNReal.ofReal (2499 / 10000) ≤ ((P.grid / 4 : ℕ) : ℝ≥0∞) / P.grid := by
-    rw [← ENNReal.ofReal_div_natCast _ _ hNnat]
-    exact ENNReal.ofReal_le_ofReal (by linarith)
   have hpow := one_sub_pow_le_figure1 hNnat hδ₀ hm
-  have hsub : ENNReal.ofReal (63 / 100) ≤ 1 - (1 - (k : ℝ≥0∞) / P.grid) ^ m := by
-    calc ENNReal.ofReal (63 / 100) = 1 - ENNReal.ofReal (37 / 100) := by
-          rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by norm_num)]
-          norm_num
-      _ ≤ _ := tsub_le_tsub_left hpow 1
-  have hs : ENNReal.ofReal (199 / 200) ≤ 1 - ENNReal.ofReal (1 / 200) := by
-    rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by norm_num)]
-    norm_num
-  calc (2 / 5 : ℝ≥0∞) = ENNReal.ofReal (2 / 5) := by
-        rw [ENNReal.ofReal_div_of_pos (by norm_num)]
-        simp
-    _ < ENNReal.ofReal (199 / 200 * (2499 / 10000 + 2499 / 10000 * (63 / 100))) :=
-      (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).2 (by norm_num)
-    _ = ENNReal.ofReal (199 / 200) *
-        (ENNReal.ofReal (2499 / 10000) +
-          ENNReal.ofReal (2499 / 10000) * ENNReal.ofReal (63 / 100)) := by
-      rw [ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_add (by norm_num) (by norm_num),
-        ENNReal.ofReal_mul (by norm_num)]
-    _ ≤ _ := by gcongr
+  have h1 : ENNReal.ofReal (1 / 200) ≤ 1 := ENNReal.ofReal_le_one.mpr (by norm_num)
+  have h2 : (1 - (k : ℝ≥0∞) / P.grid) ^ m ≤ 1 := pow_le_one₀ (by positivity) tsub_le_self
+  have h3 : (k : ℝ≥0∞) / P.grid ≤ 1 :=
+    ENNReal.div_le_of_le_mul (by rw [one_mul]; exact_mod_cast hkN)
+  ennreal_to_real at hpow ⊢
+  nlinarith
 
 /-- At a grid of at least `192 d ^ 2` points with `d > 0`, as at `Params.figure1`, the claim
 `⌊N / q⌋ / N` lies within `1 / (16 d)` below `1 / q`: half the margin `1 / (8 d)` of

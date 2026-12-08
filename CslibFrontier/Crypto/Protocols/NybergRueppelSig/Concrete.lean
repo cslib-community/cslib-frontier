@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Concrete security bounds and attacks for Nyberg–Rueppel signatures
@@ -172,8 +173,7 @@ theorem nrPartRMultiGame_indistinguishable [Fact q.Prime] {g : G} (hg : g ≠ 0)
   have hbase :=
     nrPartRMultiGame_indistinguishableWithin hg f hf ν₀ ν₁ sk δ₀ δ₁ h₀ h₁
   refine hbase.indistinguishable PolynomiallyBounded
-    (fun _ ⟨Q, hQ, hw⟩ => ⟨Q, hQ, Filter.Eventually.of_forall hw⟩) fun Q hQ => ?_
-  simpa only [mul_comm, Pi.add_apply] using (hneg₀.add hneg₁).polynomiallyBounded_mul hQ
+    (fun _ ⟨Q, hQ, hw⟩ => ⟨Q, hQ, Filter.Eventually.of_forall hw⟩) fun Q hQ => by negligible
 
 /-- Oracle reply law returning `(sign g f sk m (if b then k₁ else k₀)).s` with `m ← μ n`. -/
 @[expose] noncomputable def nrPartSOracle (μ : ℕ → PMF (ZMod q)) (g : G) (f : G → ZMod q)

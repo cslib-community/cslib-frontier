@@ -13,7 +13,6 @@ public import Cslib.Probability.StatisticalDistance
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.InformationTheory.KullbackLeibler.KLFun
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
@@ -245,9 +244,7 @@ theorem efDivTerm_tsum_le {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFDivGe
         exact (ENNReal.ofReal_le_ofReal (by linarith)).trans hrec
       exact (ENNReal.add_le_add_iff_left ENNReal.ofReal_ne_top).mp hle
   have hcancel (c : ℝ) (hc : 0 ≤ c) : ENNReal.ofReal (c * r) * V = ENNReal.ofReal c * U := by
-    rw [← ENNReal.ofReal_toReal hV, ← ENNReal.ofReal_toReal hU,
-      ← ENNReal.ofReal_mul (mul_nonneg hc hr.le), ← ENNReal.ofReal_mul hc]
-    congr 1
+    ennreal_to_real
     dsimp only [r]
     field_simp [hVpos.ne']
   set A : X → ℝ≥0∞ := fun x => ENNReal.ofReal mp * u x + ENNReal.ofReal (mn * r) * v x
@@ -533,13 +530,12 @@ theorem tendsto_fDivRecSlope {f : ℝ → ℝ} (hconv : ConvexOn ℝ (Set.Ici 0)
       obtain ⟨_, ⟨t₀, ht₀, rfl⟩, hlt⟩ := not_bddAbove_iff.mp hbdd a.toReal
       refine lt_of_lt_of_le ?_
         (le_iSup (fun x : Set.Ioi (1 : ℝ) => ENNReal.ofReal (s x.val)) ⟨t₀, ht₀⟩)
-      rw [← ENNReal.ofReal_toReal ha.ne]
-      exact (ENNReal.ofReal_lt_ofReal_iff (lt_of_le_of_lt ENNReal.toReal_nonneg hlt)).mpr hlt
+      have := ha.ne
+      ennreal_to_real using hlt
     rw [hslope_eq_top, ENNReal.tendsto_nhds_top_iff_nnreal]
     intro b
     filter_upwards [hft_top.eventually_gt_atTop (b : ℝ)] with t ht
-    exact (ENNReal.ofReal_coe_nnreal (p := b)).symm.trans_lt
-      ((ENNReal.ofReal_lt_ofReal_iff (lt_of_le_of_lt b.coe_nonneg ht)).mpr ht)
+    ennreal_to_real using ht
 
 /-- Uniqueness characterization of `fDivRecSlope`: if `ENNReal.ofReal (f t / t) → r` as `t → ∞`,
 then `fDivRecSlope f = r`. -/
@@ -674,8 +670,7 @@ theorem stdEFDiv_eq_zero_iff {f : ℝ → ℝ} (hf : IsStdFDivGen f)
         by_contra hlt
         exact (hleft _ (div_nonneg ENNReal.toReal_nonneg hq_pos.le) (not_le.mp hlt)).not_ge
           (hle_zero x hqx)
-      exact (ENNReal.toReal_le_toReal (q.apply_ne_top x) (p.apply_ne_top x)).mp
-        ((one_le_div hq_pos).mp hge1)
+      ennreal_to_real using (one_le_div hq_pos).mp hge1
   · have hslope_ne0 : fDivRecSlope f ≠ 0 := by
       have hpos : (0 : ℝ≥0∞) < ENNReal.ofReal ((f 2 - f 1) / (2 - 1)) := by
         rw [hf.map_one, sub_zero, show (2 : ℝ) - 1 = 1 by norm_num, div_one]
@@ -692,8 +687,7 @@ theorem stdEFDiv_eq_zero_iff {f : ℝ → ℝ} (hf : IsStdFDivGen f)
       have hle1 : (p x).toReal / (q x).toReal ≤ 1 := by
         by_contra hgt
         exact (hright _ (not_le.mp hgt)).not_ge (hle_zero x hqx)
-      exact (ENNReal.toReal_le_toReal (p.apply_ne_top x) (q.apply_ne_top x)).mp
-        ((div_le_one hq_pos).mp hle1)
+      ennreal_to_real using (div_le_one hq_pos).mp hle1
 
 /-- **Joint convexity under mixtures** for standard Csiszár `f`-divergences
 [PolyanskiyWu2025, §7.2, Theorem 7.5(b)–(c)]:

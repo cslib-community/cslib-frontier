@@ -27,6 +27,7 @@ import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
 import Mathlib.Topology.Order.IntermediateValue
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -117,11 +118,8 @@ private theorem natDegree_linear_prod_le {R : Type*} [CommRing R] {ι : Type*}
   | empty => simp
   | insert k s hk ih =>
     rw [Finset.prod_insert hk, Finset.card_insert_of_notMem hk]
-    have hlin : (C (a k) * X + C (b k)).natDegree ≤ 1 := by
-      refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ (by simp))
-      exact (Polynomial.natDegree_mul_le).trans
-        (by rw [Polynomial.natDegree_C, zero_add]; exact Polynomial.natDegree_X_le)
-    exact (Polynomial.natDegree_mul_le).trans (by omega)
+    compute_degree
+    omega
 
 private theorem coeff_nonneg_linear_prod {R : Type*} [CommRing R] [LinearOrder R]
     [IsStrictOrderedRing R] {ι : Type*} (s : Finset ι) (a b : ι → R)
@@ -454,20 +452,19 @@ theorem newmanAbs_props (n : ℕ) {ξ : ℝ} (hξ : 0 < ξ) :
     rw [hp_eq]; exact natDegree_linear_prod_le _ _ _
   have hcard : (Ico 1 n).card = n - 1 := by simp
   have hdeg_den : (newmanAbsDen n ξ).natDegree ≤ n := by
-    refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ ?_)
-    · exact hp_deg.trans (by omega)
-    · exact (natDegree_comp_neg_X_le _).trans (hp_deg.trans (by omega))
+    have := natDegree_comp_neg_X_le (newmanNodePoly n ξ)
+    dsimp only [newmanAbsDen]
+    compute_degree
+    omega
   have hdeg_num : (newmanAbsNum n ξ).natDegree ≤ n := by
     cases n with
     | zero =>
       simp [newmanAbsNum, newmanNodePoly]
     | succ m =>
-      have hsub :
-          (newmanNodePoly (m + 1) ξ - (newmanNodePoly (m + 1) ξ).comp (-X)).natDegree ≤ m := by
-        refine (Polynomial.natDegree_sub_le _ _).trans (max_le ?_ ?_)
-        · exact hp_deg.trans (by simp)
-        · exact (natDegree_comp_neg_X_le _).trans (hp_deg.trans (by simp))
-      exact (Polynomial.natDegree_mul_le).trans (by simp; omega)
+      have := natDegree_comp_neg_X_le (newmanNodePoly (m + 1) ξ)
+      dsimp only [newmanAbsNum]
+      compute_degree
+      omega
   have hp_coeff : ∀ j, 0 ≤ (newmanNodePoly n ξ).coeff j := by
     rw [hp_eq]
     exact coeff_nonneg_linear_prod (Ico 1 n) (fun _ => 1) (fun k => ξ ^ k)
@@ -720,16 +717,15 @@ private theorem newmanIntAbs_deg_coeff {n : ℕ} (hn : 4 ≤ n) :
     have h := natDegree_linear_prod_le (Ico 1 n)
       (fun k => (r : ℤ) ^ k) (fun k => ((r - 1 : ℕ) : ℤ) ^ k)
     simpa [p, newmanIntNodePoly] using h
-  have hdeg_den : (newmanIntAbsDen n).natDegree ≤ n :=
-    (Polynomial.natDegree_add_le _ _).trans
-      (max_le (hp_deg.trans (by omega))
-        ((natDegree_comp_neg_X_le _).trans (hp_deg.trans (by omega))))
+  have hp_neg := natDegree_comp_neg_X_le p
+  have hdeg_den : (newmanIntAbsDen n).natDegree ≤ n := by
+    change (p + p.comp (-X)).natDegree ≤ n
+    compute_degree
+    omega
   have hdeg_num : (newmanIntAbsNum n).natDegree ≤ n := by
-    have hsub : (p - p.comp (-X)).natDegree ≤ n - 1 :=
-      (Polynomial.natDegree_sub_le _ _).trans
-        (max_le hp_deg ((natDegree_comp_neg_X_le _).trans hp_deg))
-    exact (Polynomial.natDegree_mul_le).trans
-      ((Nat.add_le_add Polynomial.natDegree_X_le hsub).trans (by omega))
+    change (X * (p - p.comp (-X))).natDegree ≤ n
+    compute_degree
+    omega
   have hp_coeff_nonneg : ∀ j, 0 ≤ p.coeff j :=
     coeff_nonneg_linear_prod (Ico 1 n) (fun k => (r : ℤ) ^ k) (fun k => ((r - 1 : ℕ) : ℤ) ^ k)
       (fun k _ => pow_nonneg (Nat.cast_nonneg r) k)
@@ -2209,22 +2205,11 @@ private theorem newman_symm_poly_props {n : ℕ} {p q : ℝ[X]} {ε : ℝ}
   set B : ℝ[X] := C (2 : ℝ) * (q * q.comp (-X))
   have hH_eq : H = A + X * B := rfl
   have hH_deg : H.natDegree ≤ 2 * n + 1 := by
-    have hA_deg : A.natDegree ≤ 2 * n := by
-      refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ ?_)
-      · exact (Polynomial.natDegree_mul_le).trans
-          ((Nat.add_le_add hp ((natDegree_comp_neg_X_le q).trans hq)).trans (by omega))
-      · exact (Polynomial.natDegree_mul_le).trans
-          ((Nat.add_le_add ((natDegree_comp_neg_X_le p).trans hp) hq).trans (by omega))
-    have hB_deg : B.natDegree ≤ 2 * n := by
-      refine (Polynomial.natDegree_mul_le).trans ?_
-      rw [Polynomial.natDegree_C, zero_add]
-      exact (Polynomial.natDegree_mul_le).trans
-        ((Nat.add_le_add hq ((natDegree_comp_neg_X_le q).trans hq)).trans (by omega))
-    have hXB_deg : (X * B).natDegree ≤ 2 * n + 1 :=
-      (Polynomial.natDegree_mul_le).trans
-        ((Nat.add_le_add Polynomial.natDegree_X_le hB_deg).trans (by omega))
-    rw [hH_eq]
-    exact (Polynomial.natDegree_add_le _ _).trans (max_le (by omega) hXB_deg)
+    have := natDegree_comp_neg_X_le p
+    have := natDegree_comp_neg_X_le q
+    dsimp only [H]
+    compute_degree
+    omega
   have hH_props : ∀ x ∈ Set.Icc (2 * ε) 1,
       0 < H.eval x ∧ |H.eval (-x)| ≤ (2 * ε / x) * |H.eval x| := fun x hx => by
     have hx_pos : 0 < x := by linarith [hx.left]
@@ -3498,10 +3483,10 @@ theorem inv_linear_le_sup_abs_sub_poly (n : ℕ) (p : ℝ[X]) (hp : p.natDegree 
     have hneg : ((-X : ℝ[X]).comp (-X)) = X := by simp
     rw [hneg, Polynomial.comp_X, add_comm]
   have hq_deg : q.natDegree ≤ n := by
+    have := natDegree_comp_neg_X_le p
     dsimp only [q]
-    refine (Polynomial.natDegree_mul_le).trans ?_
-    rw [Polynomial.natDegree_C, zero_add]
-    exact (Polynomial.natDegree_add_le _ _).trans (max_le hp ((natDegree_comp_neg_X_le p).trans hp))
+    compute_degree
+    omega
   have hq_err : ∀ x ∈ Set.Icc (-1 : ℝ) 1, |(|x|) - q.eval x| < ε := fun x hx => by
     have hnx : -x ∈ Set.Icc (-1 : ℝ) 1 := ⟨by linarith [hx.right], by linarith [hx.left]⟩
     have h1 := hall x hx

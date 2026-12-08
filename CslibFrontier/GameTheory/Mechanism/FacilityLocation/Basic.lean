@@ -14,9 +14,9 @@ public import Mathlib.MeasureTheory.Measure.ProbabilityMeasure
 public import Mathlib.Probability.ProbabilityMassFunction.Monad
 import CslibFrontier.Foundations.Data.Fintype.UpdateInduction
 import CslibFrontier.Probability.PMF.ToMeasure
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.MeasureTheory.Constructions.BorelSpace.Metric
 import Mathlib.MeasureTheory.Integral.Bochner.SumMeasure
-import Mathlib.Tactic.Linarith
 
 /-!
 # Randomized facility-location mechanisms on metric spaces
@@ -198,8 +198,8 @@ theorem optSocialECost_lt_top [Nonempty G] (x : ι → G) :
 theorem optSocialECost_eq_ofReal_optSocialCost [Nonempty G] (x : ι → G) :
     optSocialECost x = ENNReal.ofReal (optSocialCost x) := by
   refine le_antisymm ?_ (le_iInf fun y => ?_)
-  · rw [← ENNReal.toReal_le_toReal (optSocialECost_lt_top x).ne ENNReal.ofReal_ne_top,
-      ENNReal.toReal_ofReal (optSocialCost_nonneg x)]
+  · refine (ENNReal.le_ofReal_iff_toReal_le (optSocialECost_lt_top x).ne
+      (optSocialCost_nonneg x)).mpr ?_
     exact le_ciInf fun y => ENNReal.toReal_le_of_le_ofReal (socialCost_nonneg x y)
       (socialECost_eq_ofReal_socialCost x y ▸ optSocialECost_le_socialECost x y)
   · rw [socialECost_eq_ofReal_socialCost]
@@ -759,11 +759,9 @@ theorem expectedCost_ofPMF_map_fintype {α : Type*} [Fintype α] (q : PMF α) (g
     (loc : G) :
     expectedCost ((q.map g).toMeasure.toProbabilityMeasure) loc =
       ∑ a : α, (q a).toReal * dist loc (g a) := by
-  have hfin := ENNReal.toReal_sum fun a (_ : a ∈ Finset.univ) =>
-    (ENNReal.mul_lt_top (q.apply_lt_top a) (edist_lt_top loc (g a))).ne
-  rw [expectedCost_eq_toReal_expectedECost, expectedECost_ofPMF_map_fintype, hfin]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [ENNReal.toReal_mul, edist_dist, ENNReal.toReal_ofReal dist_nonneg]
+  rw [expectedCost_eq_toReal_expectedECost, expectedECost_ofPMF_map_fintype]
+  simp_rw [edist_dist]
+  ennreal_to_real
 
 /-- Evaluate the real-valued expected social cost of a mapped distribution `q.map g` on a finite
 index type `α`. -/

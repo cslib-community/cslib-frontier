@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Nat.FindCode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.IterateUntil
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # First matching binary candidate in native space
@@ -162,12 +163,10 @@ theorem findCode {encC : C ↪ List Bool} {test : C × ℕ → Bool}
       | none => simp
       | some v =>
         have hv := hmono v (by simpa only [h, Option.getD_some] using ha)
-        simp only [encSilentOption_some, List.length_cons]
-        omega
+        enc_len
     change (encProd encC (encProd encNat (encProd encNat (encSilentOption encNat)))
       (s.context, s.cursor, s.remaining, s.answer)).length ≤ _
-    simp only [B, encIn, length_encProd, hc]
-    omega
+    enc_len [B, encIn, hc]
   have hrun := iterateUntil hinit (searchStep_inSpace ht) (searchDone_inSpace encC)
     (n := stop) (Q := fun p => 2 * B p) (B := B)
     (fun p => Nat.find_spec (hex p))

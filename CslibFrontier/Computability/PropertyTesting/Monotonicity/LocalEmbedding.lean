@@ -27,7 +27,6 @@ import CslibFrontier.Probability.StatisticalDistance.Product
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -198,9 +197,9 @@ theorem distToMonotone_uniformCube_eq_relDistMonotone {ι : Type*} [Fintype ι] 
 
 /-- The set of negatively sensitive coordinates of `f : [m]^n → {0, 1}` at `x`. -/
 noncomputable def negSensCoords {n m : ℕ} (f : (Fin n → Fin m) → Bool)
-    (x : Fin n → Fin m) : Finset (Fin n) := by
-  classical
-  exact Finset.univ.filter fun i : Fin n ↦
+    (x : Fin n → Fin m) : Finset (Fin n) :=
+  open scoped Classical in
+  Finset.univ.filter fun i : Fin n ↦
     ∃ v : Fin m,
       (x i < v ∧ f x = true ∧ f (Function.update x i v) = false) ∨
       (v < x i ∧ f x = false ∧ f (Function.update x i v) = true)
@@ -216,9 +215,9 @@ theorem mem_negSensCoords {n m : ℕ} {f : (Fin n → Fin m) → Bool}
 
 /-- The set of negatively sensitive coordinates of `f : {0, 1}^n → {0, 1}` at `x`. -/
 noncomputable def cubeNegSensCoords {n : ℕ} (f : (Fin n → Bool) → Bool)
-    (x : Fin n → Bool) : Finset (Fin n) := by
-  classical
-  exact Finset.univ.filter fun i : Fin n ↦
+    (x : Fin n → Bool) : Finset (Fin n) :=
+  open scoped Classical in
+  Finset.univ.filter fun i : Fin n ↦
     (x i = false ∧ f x = true ∧ f (Function.update x i true) = false) ∨
     (x i = true ∧ f x = false ∧ f (Function.update x i false) = true)
 

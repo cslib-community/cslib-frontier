@@ -70,7 +70,7 @@ abbrev State (k : ℕ) (Q : Type) := RawController.Reply ⊕ GateVector.State k 
 
 /-- Read the retained completed vector without constructing an uncharged return word. -/
 @[expose] def answer : State k Q → RawController.Reply :=
-  Sum.elim id (Sum.elim (fun (_, _, values) => (0, values)) (fun _ => (0, [])))
+  Sum.elim id (Sum.elim (fun st => (0, st.values)) (fun _ => (0, [])))
 
 /-- Both address storage and retained vector parameters are charged. -/
 @[expose] noncomputable def encArgs : Args ↪ List Bool :=
@@ -140,7 +140,8 @@ theorem initial_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 /-- Reading a reply retains the existing raw-controller encoding. -/
 theorem answer_inSpace : ComputableInSpace (answer (k := k) (Q := Q)) encState
     RawController.encReply (fun a => (encState a).length) := by
-  have hvalues := (snd GateVector.encParams (encProd encNat (encList encNat))).snd'
+  have hvalues := GateVector.encCaller_values_budget
+    (budget_id (enc := GateVector.encCaller) (.refl _))
   have hcaller := budget_prod
     (budget_const (encIn := GateVector.encCaller) (encB := encNat) 0) hvalues
   have hsuspended := budget_const

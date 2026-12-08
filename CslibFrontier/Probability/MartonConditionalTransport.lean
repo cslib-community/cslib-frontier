@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.MartonTransportation
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.StatisticalDistance
@@ -1190,17 +1191,6 @@ private theorem support_condCoordPMF_subset {n : ℕ} {δ : Fin n → Type*} [�
   have huk : u k = a := congrArg Prod.snd heq
   rw [← huk]
   exact (mem_support_pi_iff p u).mp (hsupp hu) k
-
-private theorem eq_of_subsingleton {β : Type*} [Finite β] [Subsingleton β] (P Q : PMF β) :
-    P = Q := by
-  let _ := Fintype.ofFinite β
-  ext u
-  have hP1 := sum_toReal P
-  have hQ1 := sum_toReal Q
-  rw [Finset.sum_eq_single u (fun v _ hv => (hv (Subsingleton.elim v u)).elim)
-    (fun h => (h (Finset.mem_univ u)).elim)] at hP1 hQ1
-  exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-    (hP1.trans hQ1.symm)
 
 private theorem support_map_splitFinSucc_subset {n : ℕ} {δ : Fin (n + 1) → Type*}
     [∀ i, Finite (δ i)] {P : PMF (∀ i : Fin (n + 1), δ i)} {p : ∀ i : Fin (n + 1), PMF (δ i)}

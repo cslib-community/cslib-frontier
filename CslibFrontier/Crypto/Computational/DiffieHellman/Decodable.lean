@@ -9,14 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level CDH and equivalence with typed CDH for decodable families
@@ -136,22 +134,15 @@ private theorem isPPT_wordToTypedHelper {F : PrimeOrderGroupFamily}
       F.encCDHInput F.encWordCDHInput :=
     (ComputableInPolyTime.id' (encIn := F.encCDHInput)).of_enc_eq fun x =>
       (F.encCDHInput_apply x).symm
-  have hgrp : ComputableInPolyTime
-      (fun p : F.CDHInput × List Bool => p.1.groupParameters)
-      (encProd F.encCDHInput encBits) F.encDesc :=
-    (((ComputableInPolyTime.fst F.encDesc (encProd encBits encBits)).comp
-      ((ComputableInPolyTime.snd encUnary
-        (encProd F.encDesc (encProd encBits encBits))).comp hprep)).of_enc_eq
-      fun _ => rfl).comp (ComputableInPolyTime.fst F.encCDHInput encBits)
+  have hgrp : ComputableInPolyTime (fun x : F.CDHInput => x.groupParameters)
+      F.encCDHInput F.encDesc := hprep.snd'.fst'
+  have _ := PrimeOrderGroupFamily.computableInPolyTime_encode_zero hgrp
   have hmap : IsPPTOn F.encCDHInput encBits fun x =>
       (fun guess => if isElem (x.groupParameters, guess) then guess
         else F.encode x.groupParameters 0) <$>
       adversary x.secParam
-        (x.groupParameters, F.encode _ x.leftPublic, F.encode _ x.rightPublic) :=
-    IsPPTOn.map_with (hA.preprocess hprep)
-      ((hisElem.comp (hgrp.prod (ComputableInPolyTime.snd F.encCDHInput encBits))).ite
-        (ComputableInPolyTime.snd F.encCDHInput encBits)
-        (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hgrp))
+        (x.groupParameters, F.encode _ x.leftPublic, F.encode _ x.rightPublic) := by
+    realize_ppt
   exact hmap.congr fun x => by simp only [Functor.map_map, henc]
 
 namespace DecodablePrimeOrderGroupFamily

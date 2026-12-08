@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Foundations.Analysis.DiscreteChebyshev.GridsAndRodrigues
 public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
@@ -17,7 +18,6 @@ import Mathlib.Algebra.Polynomial.Degree.SmallDegree
 import Mathlib.Algebra.Polynomial.Eval.Coeff
 import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -213,14 +213,9 @@ noncomputable def gramAlpha (n i : ℕ) : ℝ :=
 
 theorem gramAlpha_pos {n i : ℕ} (hi : i + 1 < n) : 0 < gramAlpha n i := by
   unfold gramAlpha
-  have hd : (1 : ℝ) ≤ ((i + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_le_succ (Nat.zero_le i)
-  have hnum : 0 < ((i + 1 : ℕ) : ℝ) ^ 2 - 1 / 4 := by nlinarith
-  have hden : 0 < (n : ℝ) ^ 2 - ((i + 1 : ℕ) : ℝ) ^ 2 := by
-    have hlt : ((i + 1 : ℕ) : ℝ) < (n : ℝ) := by exact_mod_cast hi
-    nlinarith
-  have hn0 : (0 : ℝ) < n := by
-    have : (0 : ℕ) < n := by omega
-    exact_mod_cast this
+  have hnum : 0 < ((i + 1 : ℕ) : ℝ) ^ 2 - 1 / 4 := by cast_nlinarith
+  have hden : 0 < (n : ℝ) ^ 2 - ((i + 1 : ℕ) : ℝ) ^ 2 := by cast_nlinarith
+  have hn0 : (0 : ℝ) < n := by cast_linarith
   positivity
 
 /-- Ratio of consecutive leading coefficients of `gramPoly` equals `2 * gramAlpha n d`. -/
@@ -263,10 +258,7 @@ theorem leadingCoeff_gramPoly_succ_div {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < 
               ((d + 1).factorial : ℝ) ^ 2) := by
         simpa [Nat.cast_add, Nat.cast_one] using sq_gramNormFactor n (d + 1)
       rw [div_pow, sq_gramNormFactor n d, h1sq, mul_pow, Real.sq_sqrt (by
-        have : (0 : ℝ) < n - d - 1 := by
-          have : d + 1 < n := hd
-          have : (d + 1 : ℝ) < n := by exact_mod_cast this
-          linarith
+        have : (0 : ℝ) < n - d - 1 := by cast_linarith
         positivity)]
       rw [hnd_fac, hnd_sub, hd1_fac]
       have hne1 : ((n + d).factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
@@ -275,9 +267,7 @@ theorem leadingCoeff_gramPoly_succ_div {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < 
       have hne3 : (d.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
       have hne4 : (2 * (d : ℝ) + 1) ≠ 0 := by positivity
       have hne5 : (n + d + 1 : ℝ) ≠ 0 := by positivity
-      have hne6 : (n - d - 1 : ℝ) ≠ 0 := by
-        have : (d + 1 : ℝ) < n := by exact_mod_cast hd
-        linarith
+      have hne6 : (n - d - 1 : ℝ) ≠ 0 := by cast_linarith
       have hne7 : (d + 1 : ℝ) ≠ 0 := by positivity
       field_simp
       ring
@@ -299,9 +289,8 @@ theorem leadingCoeff_gramPoly_succ_div {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < 
         ((n + d + 1 : ℝ) * (n - d - 1 : ℝ)) =
         ((2 * (d : ℝ) + 1) * (2 * (d : ℝ) + 3) / ((n + d + 1 : ℝ) * (n - d - 1 : ℝ))) / 4 by ring,
       Real.sqrt_div (by
-        have : (d + 1 : ℝ) < n := by exact_mod_cast hd
         have : 0 < (n + d + 1 : ℝ) * (n - d - 1 : ℝ) := by
-          apply mul_pos <;> linarith
+          apply mul_pos <;> cast_linarith
         positivity),
       h4]
     push_cast
@@ -317,8 +306,7 @@ theorem leadingCoeff_gramPoly_succ_div {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < 
         (2 * (d : ℝ) + 1) =
       Real.sqrt ((2 * (d : ℝ) + 1) * (2 * (d : ℝ) + 3) / ((n + d + 1 : ℝ) * (n - d - 1 : ℝ))) := by
     have hnd : 0 < (n + d + 1 : ℝ) * (n - d - 1 : ℝ) := by
-      have : (d + 1 : ℝ) < n := by exact_mod_cast hd
-      apply mul_pos <;> linarith
+      apply mul_pos <;> cast_linarith
     have h2d1_pos : 0 < 2 * (d : ℝ) + 1 := by positivity
     conv_lhs =>
       arg 2
@@ -632,8 +620,7 @@ noncomputable def techProd (k : ℕ) : ℝ :=
 theorem techProd_pos (k : ℕ) : 0 < techProd k := by
   unfold techProd
   refine Finset.prod_pos fun i _ ↦ ?_
-  have hi : (1 : ℝ) ≤ (i + 1 : ℝ) := by exact_mod_cast Nat.succ_pos i
-  have h1 : (0 : ℝ) < (i + 1 : ℝ) - 1 / 2 := by linarith
+  have h1 : (0 : ℝ) < (i + 1 : ℝ) - 1 / 2 := by cast_linarith
   positivity
 
 theorem techProd_le_one (k : ℕ) : techProd k ≤ 1 := by
@@ -641,9 +628,8 @@ theorem techProd_le_one (k : ℕ) : techProd k ≤ 1 := by
   | zero => simp [techProd]
   | succ i ih =>
     simp only [techProd, Finset.prod_range_succ] at ih ⊢
-    have hi : (1 : ℝ) ≤ (i + 1 : ℝ) := by exact_mod_cast Nat.succ_pos i
     have hpos : 0 ≤ ((i + 1 : ℝ) - 1 / 2) * ((i + 1 : ℝ) + 1 / 2) / (i + 1 : ℝ) ^ 2 := by
-      have h1 : (0 : ℝ) ≤ (i + 1 : ℝ) - 1 / 2 := by linarith
+      have h1 : (0 : ℝ) ≤ (i + 1 : ℝ) - 1 / 2 := by cast_linarith
       positivity
     have hle : ((i + 1 : ℝ) - 1 / 2) * ((i + 1 : ℝ) + 1 / 2) / (i + 1 : ℝ) ^ 2 ≤ 1 := by
       rw [div_le_one (by positivity)]

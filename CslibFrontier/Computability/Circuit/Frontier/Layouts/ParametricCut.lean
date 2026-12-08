@@ -182,10 +182,10 @@ theorem exists_isRFIMMinCut [Finite V] (G : Multigraph V E) (y : V → ℝ) (α 
 
 /-- Canonical minimal minimizer `S_α(t)` of `rfimEnergy G y α t`: the intersection of all global
 minimizers. -/
-noncomputable def rfimMinCut [Finite V] (G : Multigraph V E) (y : V → ℝ) (α t : ℝ) : Finset V := by
-  classical
+noncomputable def rfimMinCut [Finite V] (G : Multigraph V E) (y : V → ℝ) (α t : ℝ) : Finset V :=
+  open scoped Classical in
   letI := Fintype.ofFinite V
-  exact (Finset.univ.filter (G.IsRFIMMinCut y α t)).inf id
+  (Finset.univ.filter (G.IsRFIMMinCut y α t)).inf id
 
 /-- The canonical `rfimMinCut G y α t` is itself a global minimizer of `rfimEnergy G y α t`. -/
 theorem isRFIMMinCut_rfimMinCut [Finite V] [Finite E] (G : Multigraph V E) (y : V → ℝ)
