@@ -491,21 +491,6 @@ theorem rwConfined_writeSplitFourLayoutProg {r : BTreeSliceRef} {B : BTreePoolBo
   rw [writeSplitFourLayoutProg_eq]
   exact threeNodeWrites_rwConfined hv hu1 hu2 hu3
 
-theorem splitFullNode_bits_lt {c n_max : ℕ} {nd : BTreeNode}
-    (hth : whpThreshold c ≤ n_max)
-    (hk : nd.keysWord < 2 ^ keysWordBitsWhp n_max)
-    (hv : nd.valsWord < 2 ^ valsWordBitsWhp n_max) :
-    let res := splitFullNode (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max) nd
-    res.left.metaWord < 2 ^ nodeMetaBitsWhp n_max ∧
-    res.left.keysWord < 2 ^ keysWordBitsWhp n_max ∧
-    res.left.valsWord < 2 ^ valsWordBitsWhp n_max ∧
-    res.sep < 2 ^ keyLaneBitsWhp n_max ∧
-    res.right.metaWord < 2 ^ nodeMetaBitsWhp n_max ∧
-    res.right.keysWord < 2 ^ keysWordBitsWhp n_max ∧
-    res.right.valsWord < 2 ^ valsWordBitsWhp n_max :=
-  let ⟨ht3, hmeta_cap, _, _⟩ := (btree_slice_param_bounds hth).1
-  splitFullNode_bits_lt_scalar ht3 hmeta_cap hk hv
-
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
 end

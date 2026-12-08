@@ -15,9 +15,8 @@ import CslibFrontier.Tactic.Realize
 /-!
 # Internal SWAR B+-Tree Slice Parameter Bounds and Frame Helpers
 
-Internal bit-width bounds (`validSubtree_root_bounds_gen`, `validSubtree_root_bounds`,
-`descendToLeaf_leaf`), leaf-hit helper (`checkLeafHitGenProg`), and tail-node preservation
-(`btreeInsert_nodes_eq_of_ge_alloc`).
+Internal bit-width bounds (`validSubtree_root_bounds_gen`, `descendToLeaf_leaf`), leaf-hit
+helper (`checkLeafHitGenProg`), and tail-node preservation (`btreeInsert_nodes_eq_of_ge_alloc`).
 -/
 
 public section
@@ -107,25 +106,6 @@ theorem validSubtree_root_bounds_gen {isRoot : Bool}
     · exact hhi_last.trans hhi
     · exact ((hmono j (c0 - 1) hlt (by omega)).trans hhi_last).trans hhi
 
-/-- Packed bit-width and SWAR preconditions at the root of any `ValidSubtree` in the large
-regime. -/
-theorem validSubtree_root_bounds {isRoot : Bool} {c n_max alloc lo hi : ℕ}
-    {nodes : ℕ → BTreeNode} {mapFn : ℕ → Option ℕ} {T : BTreeTree}
-    (hth : whpThreshold c ≤ n_max) (hhi : hi < 2 ^ fpBitsWhp n_max)
-    (hv : ValidSubtree isRoot (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-      alloc nodes lo hi mapFn T) :
-    let nd := nodes T.rootIdx
-    let cnt := metaCount nd.metaWord
-    T.rootIdx < alloc ∧
-    cnt ≤ 2 * tMinWhp n_max - 1 ∧
-    nd.metaWord < 2 ^ nodeMetaBitsWhp n_max ∧
-    nd.keysWord < 2 ^ (cnt * keyLaneBitsWhp n_max) ∧
-    nd.keysWord < 2 ^ keysWordBitsWhp n_max ∧
-    nd.valsWord < 2 ^ valsWordBitsWhp n_max ∧
-    (∀ j < cnt, laneGet (keyLaneBitsWhp n_max) nd.keysWord j < 2 ^ fpBitsWhp n_max) :=
-  let ⟨ht3, hmeta_cap, _, _⟩ := (btree_slice_param_bounds hth).1
-  validSubtree_root_bounds_gen (by omega) hmeta_cap hhi hv
-
 private theorem validSubtree_root_lt_full {isRoot : Bool} {fp wV t alloc lo hi : ℕ}
     {nodes : ℕ → BTreeNode} {mf : ℕ → Option ℕ} {T : BTreeTree}
     (hv : ValidSubtree isRoot fp wV t alloc nodes lo hi mf T)
@@ -155,7 +135,7 @@ private def checkLeafHitBody : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ → Memory.
 private theorem realizesBounded_checkLeafHitBody :
     RealizesBounded .exact checkLeafHitBody
       (encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (encode (α := ℕ))
-      (fun w (((wKey, _), (rk, _)), _) _ => 1 < w ∧ wKey < w ∧ Fits w (rk * wKey))
+      (fun w (((wKey, _), (rk, _)), _) _ => wKey < w ∧ Fits w (rk * wKey))
       (fun _ _ => 0) := by
   have hlg := realizesBounded_laneGetGen
   realize
@@ -163,8 +143,8 @@ private theorem realizesBounded_checkLeafHitBody :
     rcases d with ⟨⟨⟨wKey, kw⟩, rk, cnt⟩, q⟩
     first
     | exact Nat.one_lt_two_pow (by omega)
-    | exact h.2.1
-    | exact h.2.2
+    | exact h.1
+    | exact h.2
 
 /-- Opaque helper checking `r < cnt ∧ laneGet wKey keysWord r = q`, returning `1` on hit and
 `0` on miss without putting an `if` on the LHS of `>>=`. -/
@@ -190,7 +170,7 @@ theorem rwConfined_checkLeafHitGenProg (R W : Set ℕ) (s : Memory.State)
 theorem realizesBounded_checkLeafHitGen :
     RealizesBounded .exact checkLeafHitGenProg
       (encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (encode (α := ℕ))
-      (fun w (((wKey, _), (rk, _)), _) _ => 1 < w ∧ wKey < w ∧ Fits w (rk * wKey))
+      (fun w (((wKey, _), (rk, _)), _) _ => wKey < w ∧ Fits w (rk * wKey))
       (fun _ _ => 0) := by
   unfold checkLeafHitGenProg
   exact realizesBounded_checkLeafHitBody

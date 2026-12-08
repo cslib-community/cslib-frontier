@@ -424,7 +424,6 @@ theorem realizesBounded_btreeLocateHitLayout :
     | exact hq
     | exact hkw_cnt
     | exact hlanes
-    | exact (hval.twentyfour_le_w.trans' (by decide) : 1 < r.w)
     | exact (by nlinarith [hval.h4key, hval.htMin] : r.fpBits + 2 < r.w)
     | (rw [swarRankScalarProg_eq_pure,
         StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]

@@ -332,6 +332,12 @@ private theorem finishLeafInsertLayoutProg_miss_eval {r : BTreeSliceRef} {B : BT
     simp only [zero_ne_one, ↓reduceIte, wordInsertOpProg, wordInsertAtGenProg_eq_pure, pure_bind,
       writeNodeLayoutOpProg_eq, memoryCost_writeBTreeNodeLayout]
 
+private abbrev leafHitCond (r : BTreeSliceRef) (nd : BTreeNode) (q : ℕ) : Prop :=
+  swarRank r.fpBits (2 * r.tMin) (metaCount nd.metaWord) q nd.keysWord <
+      metaCount nd.metaWord ∧
+    laneGet (r.fpBits + 2) nd.keysWord
+        (swarRank r.fpBits (2 * r.tMin) (metaCount nd.metaWord) q nd.keysWord) = q
+
 theorem finishLeafInsertLayoutProg_spec {isR : Bool}
     {r : BTreeSliceRef} {B : BTreePoolBounds} {w leafIdx cntL loL hiL q val : ℕ}
     {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
@@ -351,12 +357,7 @@ theorem finishLeafInsertLayoutProg_spec {isR : Bool}
     ∀ a, a ∉ r.nodeOwnedSet B → s'.mem a = s.mem a := by
   have hleaf_lt : leafIdx < sl.alloc := hv_leaf.1
   have hrw := finishLeaf_rw (q := q) (val := val) hv hrep hv_leaf
-  by_cases hhit :
-      swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes leafIdx).metaWord) q
-          (sl.nodes leafIdx).keysWord < metaCount (sl.nodes leafIdx).metaWord ∧
-      laneGet (r.fpBits + 2) (sl.nodes leafIdx).keysWord
-          (swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes leafIdx).metaWord) q
-            (sl.nodes leafIdx).keysWord) = q
+  by_cases hhit : leafHitCond r (sl.nodes leafIdx) q
   · obtain ⟨hfr, hrep', hnf, hout⟩ := finishLeaf_hit_spec hv hrep hcntL hhi hval hv_leaf hhit
     obtain ⟨h_cs, h_mc⟩ := finishLeafInsertLayoutProg_hit_eval hv hrep hleaf_lt hhit
     dsimp only
@@ -422,13 +423,9 @@ theorem finishLeafInsertLayout_validHistory {isR : Bool}
       le_rfl ?_
     dsimp only
     rw [pure_bind]
-    by_cases hhit :
-        swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes leafIdx).metaWord) q
-            (sl.nodes leafIdx).keysWord < metaCount (sl.nodes leafIdx).metaWord ∧
-        laneGet (r.fpBits + 2) (sl.nodes leafIdx).keysWord
-            (swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes leafIdx).metaWord) q
-              (sl.nodes leafIdx).keysWord) = q
-    · simp only [hhit.1, hhit.2, and_self, ↓reduceIte]
+    by_cases hhit : leafHitCond r (sl.nodes leafIdx) q
+    · simp only [leafHitCond] at hhit
+      simp only [hhit.1, hhit.2, and_self, ↓reduceIte]
       set rk := swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes leafIdx).metaWord) q
         (sl.nodes leafIdx).keysWord
       have hrc : rk < cntL := hcnt_eq ▸ hhit.1
@@ -439,7 +436,8 @@ theorem finishLeafInsertLayout_validHistory {isR : Bool}
         (nd := ⟨(sl.nodes leafIdx).metaWord, (sl.nodes leafIdx).keysWord,
           wordUpdateAt r.wValLane rk val (sl.nodes leafIdx).valsWord⟩)
         hm_lt (by simpa [hv.hwKeys] using hk_lt) hv'_lt).mono le_rfl fun _ _ h => h.2.2
-    · simp only [hhit, ↓reduceIte, zero_ne_one]
+    · simp only [leafHitCond] at hhit
+      simp only [hhit, ↓reduceIte, zero_ne_one]
       exact finishLeafInsert_miss_ft hv hwf hfr hrep hcntL hqhi hhi hval hv_leaf
   obtain ⟨hvh, _, _, hwf'⟩ := framedTriple_iff_realization.mp ftAll
   exact ⟨hvh, hwf'⟩
@@ -453,7 +451,6 @@ private theorem finishLeaf_realize_pre {isR : Bool}
       (.leaf leafIdx cntL)) :
     let nd := sl.nodes leafIdx
     let rk := swarRank r.fpBits (2 * r.tMin) cntL q nd.keysWord
-    rk * (r.fpBits + 2) < 2 ^ r.w ∧
     (rk < cntL → ∃ cnt, 0 < r.wValLane ∧ rk < cnt ∧ cnt * r.wValLane < r.w ∧
       val < 2 ^ r.wValLane ∧ nd.valsWord < 2 ^ (cnt * r.wValLane)) ∧
     (∃ cnt, rk ≤ cnt ∧ (cnt + 1) * (r.fpBits + 2) < r.w ∧ q < 2 ^ (r.fpBits + 2) ∧
@@ -472,9 +469,7 @@ private theorem finishLeaf_realize_pre {isR : Bool}
   have hkw_lt : 2 * r.tMin * (r.fpBits + 2) < r.w := hv.hwKeys ▸ hv.wKeys_lt
   have hcnt_le : cntL ≤ 2 * r.tMin := by omega
   have hcnt1_le : cntL + 1 ≤ 2 * r.tMin := by omega
-  refine ⟨((Nat.mul_le_mul_right _ (hr_le.trans hcnt_le)).trans_lt hkw_lt).trans
-      Nat.lt_two_pow_self,
-    fun hrc => ⟨cntL, hv.wValLane_pos_of_nSlice_pos hns, hrc,
+  refine ⟨fun hrc => ⟨cntL, hv.wValLane_pos_of_nSlice_pos hns, hrc,
       (Nat.mul_le_mul_right _ hcnt_le).trans_lt hv.h2val, hval, hv_leaf.2.2.2.2.1⟩,
     ⟨cntL, hr_le, (Nat.mul_le_mul_right _ hcnt1_le).trans_lt hkw_lt,
       (hqhi.trans_lt hhi).trans
@@ -513,7 +508,6 @@ private theorem realizesBounded_finishLeafPrefix :
     first
     | exact ⟨B, hv, hleaf_lt.trans_le hrep.1⟩
     | exact (by decide : (2 : ℕ) ≠ 0)
-    | exact (hv.twentyfour_le_w.trans' (by decide) : 1 < r.w)
     | exact hv.two_lt_pow_w
     | exact (by omega : 2 ≤ r.tMin)
     | exact hv.h4key
@@ -567,7 +561,7 @@ theorem realizesBounded_finishLeafInsertLayout :
     have hns : 1 ≤ B.nSlice := Nat.le_of_lt_succ (by
       have := hrep.1
       omega)
-    obtain ⟨_, g2, g3, g4⟩ := finishLeaf_realize_pre hv hns hcntL hqhi hhi hval hv_leaf
+    obtain ⟨g2, g3, g4⟩ := finishLeaf_realize_pre hv hns hcntL hqhi hhi hval hv_leaf
     first
     | exact ⟨B, hv, hleaf_lt.trans_le hrep.1⟩
     | exact (Nat.lt_trans (by omega : cntL + 1 < 4 * r.tMin) hv.four_tMin_lt).trans
