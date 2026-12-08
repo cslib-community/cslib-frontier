@@ -1647,6 +1647,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Basic
 public import CslibFrontier.Computability.WordRAM.Realization.RandomCost
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLikePigeonhole
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.TwoEntrySelector
+public import CslibFrontier.Foundations.Data.Nat.Bitwise.SwarOnes
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerFaces
 public import CslibFrontier.Probability.MoserTardos.TotalVariation
 public import CslibFrontier.Algorithms.WordRAM.NatNthRoot
