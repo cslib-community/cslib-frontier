@@ -326,11 +326,14 @@ with `1 ≤ ℓ n`, every uniform strict-PPT distinguisher has negligible advant
 `bdheRealGame` and `bdheRandomGame`. This is novel to this library and is a hypothesis, not a
 theorem.
 
-*Relation to standard assumptions:* on symmetric pairings (`P.G₁ = P.G₀.self`), `bdheG₂Powers` is a
-prefix of the unpunctured table, matching fixed-schedule Boneh–Gentry–Waters Decision `ℓ`-BDHE
-strengthened by universal quantification over polynomially bounded schedules `ℓ`. On general
-asymmetric pairings, neither an implication from nor to `PairingGroupFamily.DecisionBDH` is
-proved here.
+*Relation to standard assumptions:* on symmetric pairings (`P.G₁ = P.G₀.self`), `bdheG₂Powers`
+becomes a prefix of the unpunctured table; however, the decision experiment still differs from
+Boneh–Gentry–Waters (§2.3, Definition 3): BGW05 samples both `g` and `h` uniformly as generators,
+whereas here `g` (`P.G₀.generator d` and `P.G₁.generator d`) is fixed by the sampled descriptor
+`d ← setup n`, `h = t • P.G₁.generator d` draws `t` uniformly in `ZMod (P.G₀.order d)` (allowing
+`t = 0`), and `DecisionBDHEHard` quantifies universally over polynomially bounded schedules `ℓ`
+with `1 ≤ ℓ n`. No implication in either direction with BGW05 Decision `ℓ`-BDHE or
+`PairingGroupFamily.DecisionBDH` is proved here.
 
 *Plausibility:* in the generic asymmetric bilinear group model, pairing products of
 `G₀`-exponents `{0, …, ℓ, ℓ + 2, …, 2ℓ}` with `G₁`-exponents `{0, …, ℓ, t}` omit the monomial

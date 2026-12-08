@@ -24,9 +24,9 @@ import CslibFrontier.Tactic.PPT
 
 This module formalizes an asymmetric word-level Boneh–Gentry–Waters (BGW) broadcast encryption
 key encapsulation scheme over a pairing-group family `P : PairingGroupFamily` and proves an
-original asymmetric word-level static `IND-sID-CPA` security step (`DecisionBDHEHard.staticIndCpa`)
-under the novel assumption `DecisionBDHEHard` (tracking `#5293`, rather than the cited
-Boneh–Gentry–Waters CRYPTO 2005 theorem over fixed symmetric groups).
+original asymmetric word-level selective-set real-or-random static IND-CPA security step
+(`DecisionBDHEHard.staticIndCpa`) under the novel assumption `DecisionBDHEHard` (tracking `#5293`,
+rather than the cited Boneh–Gentry–Waters CRYPTO 2005 theorem over fixed symmetric groups).
 
 ## Main definitions
 
@@ -38,7 +38,7 @@ Boneh–Gentry–Waters CRYPTO 2005 theorem over fixed symmetric groups).
   `Cslib.Crypto.BGWBroadcastEnc.bgwDecap`: word-level BGW algorithms and strict-PPT certificates.
 * `Cslib.Crypto.BGWBroadcastEnc.StaticAdversary`, `Cslib.Crypto.BGWBroadcastEnc.bgwRealGame`,
   `Cslib.Crypto.BGWBroadcastEnc.bgwRandomGame`, `Cslib.Crypto.BGWBroadcastEnc.StaticINDCPA`:
-  static selective-set IND-CPA game and security predicate.
+  original selective-set real-or-random static IND-CPA game and security predicate.
 * `Cslib.Crypto.BGWBroadcastEnc.bdheAdversary`: uniform strict-PPT Decision `ℓ`-BDHE reduction.
 
 ## Main results
@@ -568,9 +568,11 @@ structure StaticAdversary (P : PairingGroupFamily) where
   State : Type
   /-- Injective bit-string encoding of `State`. -/
   encState : State ↪ List Bool
-  /-- Stage 1: given `(n, d)`, select target receiver set bitmask `S` and internal state. -/
+  /-- Stage 1: given `(n, d)` before `pk` is generated, select target receiver set bitmask `S` and
+  internal state. -/
   choose : ℕ → P.G₀.Desc → ProbComp (List Bool × State)
-  /-- Stage 2: distinguish real vs. random challenge key given `(n, pk, keys, hdr, key, st)`. -/
+  /-- Stage 2: distinguish a single real vs. random candidate key given
+  `(n, pk, keys, hdr, key, st)`. -/
   distinguish : DistinguishInput P State → ProbComp Bool
 
 /-- Uniform strict-PPT predicate on `StaticAdversary P`. -/
@@ -588,7 +590,10 @@ structure StaticAdversary (P : PairingGroupFamily) where
   let (hdr, key) ← ProbComp.eval (bgwEncap P n pk S)
   ProbComp.eval (A.distinguish ⟨n, pk, bgwCorruptedKeys P sk S, hdr, key, st⟩)
 
-/-- Random-key static IND-CPA game for word-level BGW broadcast encryption. -/
+/-- Random-key static real-or-random IND-CPA game for word-level BGW broadcast encryption:
+samples a separate candidate key `z • P.GT.generator d` via `P.G₀.sampleExp n d`, which is
+approximately uniform because the fixed fair-bit sampler cannot be exact uniform over every
+group order (for example order `7`); the existing sampling-loss proof accounts for this gap. -/
 @[expose] noncomputable def bgwRandomGame (P : PairingGroupFamily) (ℓ : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : StaticAdversary P) (n : ℕ) : Game := do
   let d ← setup n
@@ -599,8 +604,11 @@ structure StaticAdversary (P : PairingGroupFamily) where
   let key := P.GT.smul (d, z, P.GT.encode d (P.GT.generator d))
   ProbComp.eval (A.distinguish ⟨n, pk, bgwCorruptedKeys P sk S, hdr, key, st⟩)
 
-/-- Asymptotic static `IND-sID-CPA` security for word-level BGW broadcast encryption over `P`,
-parameterized by user-count schedule `ℓ` and setup law `setup`. -/
+/-- Original selective-set real-or-random static IND-CPA security notion for word-level BGW
+broadcast encryption over `P`, parameterized by schedule `ℓ` and setup law `setup`: `choose`
+receives descriptor `d` before `pk` is generated and stage 2 sees one candidate key in
+`bgwRealGame` vs. `bgwRandomGame` (whereas Boneh–Gentry–Waters §2.1, Definitions 1–2 present
+both candidates in random order). -/
 @[expose] def StaticINDCPA (P : PairingGroupFamily) (ℓ : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) : Prop :=
   ∀ A : StaticAdversary P, A.IsPPT →
@@ -1219,11 +1227,11 @@ theorem advantage_bgwGame_le (P : PairingGroupFamily) (ℓ : ℕ → ℕ) (n : �
           (bdheRandomGame P ℓ setup (bdheAdversary P A) n) + 9 / 2 ^ n := by
         ring_nf
 
-/-- Original asymmetric word-level static `IND-sID-CPA` security step under the novel assumption
-`DecisionBDHEHard P setup` (tracking issue `#5293`, and **not** the cited Boneh–Gentry–Waters
-CRYPTO 2005 theorem over symmetric fixed groups): for every polynomially bounded user-count
-schedule `ℓ` with `1 ≤ ℓ n`, word-level BGW broadcast encryption satisfies `StaticINDCPA P ℓ setup`.
--/
+/-- Original asymmetric word-level selective-set real-or-random static IND-CPA step under the
+novel assumption `DecisionBDHEHard P setup` (tracking issue `#5293`, and **not** the cited
+Boneh–Gentry–Waters CRYPTO 2005 theorem over symmetric fixed groups): for every polynomially
+bounded user-count schedule `ℓ` with `1 ≤ ℓ n`, word-level BGW broadcast encryption satisfies
+`StaticINDCPA P ℓ setup`. -/
 theorem DecisionBDHEHard.staticIndCpa {P : PairingGroupFamily} {setup : ℕ → PMF P.G₀.Desc}
     (hbdhe : DecisionBDHEHard P setup) {ℓ : ℕ → ℕ} (hpoly : PolynomiallyBounded ℓ)
     (hℓ : ∀ n, 1 ≤ ℓ n) : StaticINDCPA P ℓ setup := by

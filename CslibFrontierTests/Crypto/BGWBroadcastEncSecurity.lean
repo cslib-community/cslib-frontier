@@ -102,8 +102,6 @@ private theorem bdheReal_identityTest_true (P : PairingGroupFamily) (d : P.G₀.
     bdheRealGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheIdentityTest P) n true =
       (2 * (P.G₀.order d : ℝ≥0∞) - 1) / (P.G₀.order d : ℝ≥0∞) ^ 2 := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hqPos : 0 < P.G₀.order d := hprime.out.pos
-  let : NeZero (P.G₀.order d) := ⟨hqPos.ne'⟩
   have hinj : Function.Injective
       (fun z : ZMod (P.G₀.order d) => P.GT.encode d (z • P.GT.generator d)) :=
     (P.GT.encode_injective d).comp (P.GT.toFamily.smul_generator_injective d)
@@ -119,69 +117,10 @@ private theorem bdheReal_identityTest_true (P : PairingGroupFamily) (d : P.G₀.
   dsimp only [bdheRealGame, bdheIdentityTest, Bind.bind]
   rw [PMF.pure_bind]
   simp only [ProbComp.eval_pure]
-  simp_rw [htest]
-  simp only [PMF.bind_apply]
-  have hinner (α : ZMod (P.G₀.order d)) :
-      (∑' t : ZMod (P.G₀.order d), (PMF.uniformOfFintype (ZMod (P.G₀.order d))) t *
-          (PMF.pure (decide (t = 0 ∨ α = 0))) true) =
-        if α = 0 then 1 else (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-    simp only [PMF.pure_apply]
-    split_ifs with hα
-    · simp only [hα, or_true, decide_true, ↓reduceIte, mul_one, tsum_fintype,
-        PMF.uniformOfFintype_apply, Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul]
-      rw [ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hqPos.ne')
-        (ENNReal.natCast_ne_top (P.G₀.order d))]
-    · refine (tsum_fintype _).trans ?_
-      rw [Finset.sum_eq_single (0 : ZMod (P.G₀.order d))]
-      · simp [PMF.uniformOfFintype_apply, ZMod.card]
-      · intro t _ ht
-        rw [decide_eq_false (not_or.mpr ⟨ht, hα⟩)]
-        simp
-      · intro hmem
-        exact absurd (Finset.mem_univ _) hmem
-  simp_rw [hinner]
-  have hsum := tsum_fintype (L := SummationFilter.unconditional _)
-    (fun α : ZMod (P.G₀.order d) =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))) α *
-        if α = 0 then (1 : ℝ≥0∞) else (P.G₀.order d : ℝ≥0∞)⁻¹)
-  rw [hsum, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ (0 : ZMod (P.G₀.order d)))]
-  have hrest :
-      (∑ α ∈ Finset.univ.erase (0 : ZMod (P.G₀.order d)),
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))) α *
-          if α = 0 then (1 : ℝ≥0∞) else (P.G₀.order d : ℝ≥0∞)⁻¹) =
-        (P.G₀.order d - 1 : ℕ) * ((P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹) := by
-    have hcard : (Finset.univ.erase (0 : ZMod (P.G₀.order d))).card = P.G₀.order d - 1 := by
-      rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, ZMod.card]
-    calc ∑ α ∈ Finset.univ.erase (0 : ZMod (P.G₀.order d)),
-          ((PMF.uniformOfFintype (ZMod (P.G₀.order d))) α *
-            if α = 0 then (1 : ℝ≥0∞) else (P.G₀.order d : ℝ≥0∞)⁻¹)
-        = ∑ _ ∈ Finset.univ.erase (0 : ZMod (P.G₀.order d)),
-            ((P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹) := by
-          refine Finset.sum_congr rfl fun α hα => ?_
-          have hne : α ≠ 0 := (Finset.mem_erase.mp hα).1
-          simp [hne, PMF.uniformOfFintype_apply, ZMod.card]
-      _ = _ := by rw [Finset.sum_const, nsmul_eq_mul, hcard]
-  rw [hrest]
-  simp only [↓reduceIte, mul_one, PMF.uniformOfFintype_apply, ZMod.card]
-  have hinv : (P.G₀.order d : ℝ≥0∞)⁻¹ =
-      (P.G₀.order d : ℝ≥0∞) * ((P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹) := by
-    rw [← mul_assoc, ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hqPos.ne')
-      (ENNReal.natCast_ne_top (P.G₀.order d)), one_mul]
-  have hnum : (P.G₀.order d : ℝ≥0∞) + (P.G₀.order d - 1 : ℕ) =
-      2 * (P.G₀.order d : ℝ≥0∞) - 1 := by
-    refine ENNReal.eq_sub_of_add_eq ENNReal.one_ne_top ?_
-    norm_cast
-    omega
-  calc (P.G₀.order d : ℝ≥0∞)⁻¹ +
-        (P.G₀.order d - 1 : ℕ) * ((P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹)
-      = ((P.G₀.order d : ℝ≥0∞) + (P.G₀.order d - 1 : ℕ)) *
-          ((P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹) := by
-          conv_lhs => arg 1; rw [hinv]
-          rw [← add_mul]
-    _ = (2 * (P.G₀.order d : ℝ≥0∞) - 1) / (P.G₀.order d : ℝ≥0∞) ^ 2 := by
-        rw [hnum, div_eq_mul_inv, sq, ENNReal.mul_inv
-          (Or.inl (Nat.cast_ne_zero.mpr hqPos.ne'))
-          (Or.inl (ENNReal.natCast_ne_top (P.G₀.order d)))]
+  simp_rw [htest, or_comm]
+  simpa only [ZMod.card] using
+    PMF.uniformOfFintype_bind_decide_or_eq_apply_true
+      (0 : ZMod (P.G₀.order d)) (0 : ZMod (P.G₀.order d))
 
 private theorem bdheRandom_identityTest_true (P : PairingGroupFamily) (d : P.G₀.Desc) (n : ℕ) :
     bdheRandomGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheIdentityTest P) n true =
