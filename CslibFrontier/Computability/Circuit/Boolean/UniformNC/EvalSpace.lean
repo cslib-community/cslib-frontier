@@ -492,10 +492,7 @@ private theorem encList_getElem?_inSpace {ε : Type} (encE : ε ↪ List Bool) :
   have hextract : ComputableInSpace
       (fun st : ListScanState => if st.found then some st.acc else none)
       encListScanState (encSilentOption encBits) fun st => (encListScanState st).length := by
-    have hid : ComputableInSpace (fun st : ListScanState => st) encListScanState encListScanState
-        fun st => (encListScanState st).length := budget_id (.refl _)
-    exact budget_ite (encListScanState_found_budget hid)
-      (budget_optionSome (encListScanState_acc_budget hid)) (budget_const none)
+    space
   refine ((budget_comp_linear hextract hloop).of_enc_eq
       (encC := encSilentOption encE) (g := fun p : ℕ × List ε => p.2[p.1]?) fun p => by
         cases hget : p.2[p.1]? with

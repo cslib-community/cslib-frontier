@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.CallReplay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
@@ -235,14 +234,7 @@ theorem next_withParameter_inSpace {π τ : Type} (encParam : π ↪ List Bool)
         else .inr (.inl (p.1.1, walk.next (p.1.2, p.2.2))))
       (g := fun p : Option Bool × π × Option Bool × Bool => (.inr (.inr p.1) : State τ))
       ?_ ?_)) ?_
-  · have := budget_comp_linear
-      (encIn := encProd encRegisters (encProd encParam encReadChoice))
-      (f := fun p : Registers × π × Option Bool × Bool => (p.2.1, p.1)) he (by space)
-    have := budget_comp_linear
-      (encIn := encProd encRegisters (encProd encParam encReadChoice))
-      (f := fun p : Registers × π × Option Bool × Bool =>
-        (p.1.observed.tally, p.1.context.expected))
-      matches_inSpace (by space)
+  · have := matches_inSpace
     space [Registers.skip, Scan.Result.finish, encState]
   · have hfinish := optionElimSnd (encP := encRegisters) (encA := encNat) (encE := encState encT)
       (f := fun _ => (.inr (.inr none) : State τ))
