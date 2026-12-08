@@ -32,12 +32,12 @@ families `G : ℕ → Type`:
    `vdfProtocol_indistinguishable_of_noLowOrder`):** proves that when `G n` has no nontrivial
    element of order `< M n`, any cheating `k n`-round prover succeeds with probability at most
    `k n / M n`, yielding unconditional asymptotic soundness whenever `k n / M n` is negligible.
-3. **Fork-extractor soundness & conditional transfer step (`vdfForkExtractor`,
-   `succProbability_vdfSoundnessGame_le_lowOrder`, `vdfProtocol_succWithin_of_reduction_le`):**
+3. **Fork-extractor soundness (`vdfForkExtractor`,
+   `succProbability_vdfSoundnessGame_le_lowOrder`):**
    constructs the single-pass `k n`-round rewinding fork extractor `vdfForkExtractor`, proving the
    unconditional bound `k n / M n + k n * √(Pr[vdfLowOrderGame ... (vdfForkExtractor prover)])`
-   by round induction and Cauchy–Schwarz, alongside the conditional Rule-2 `Game.SuccWithin`
-   transfer helper `vdfProtocol_succWithin_of_reduction_le` (`#4088`, `#5285`, `#5293`).
+   by round induction and Cauchy–Schwarz (word-level `IsPPT` certification is tracked in `#4088`,
+   `#5285`, `#5293`).
 4. **Non-vacuity refutations (`vdfOrderTwoProver`, `succProbability_vdfOrderTwoProver_ge`,
    `not_vdfProtocol_succWithin_orderTwo`, `not_vdfProtocol_indistinguishable_orderTwo`):** exhibits
    an explicit `1 / 2` order-`2` attack when `-1 ≠ 1` in `G n`, matching `k / M = 1 / 2` at
@@ -914,33 +914,6 @@ theorem succProbability_vdfSoundnessGame_le_lowOrder (G : ℕ → Type) [∀ n, 
     NNReal.coe_natCast, NNReal.coe_natCast, Real.coe_toNNReal _ (Real.sqrt_nonneg _),
     Game.coe_succProbability, vdfLowOrderGame_forkExtractor_eq]
   exact vdfSoundnessGame_le_expectation_lowOrder k M prover n
-
-/-- **Step helper for low-order VDF soundness:** conditional algebraic transfer bounding any
-`k n`-round cheating prover's success probability by `k n / M n + k n * √(εLO n (lift n r))`,
-assuming caller-supplied `WithinLO` preservation `hMap` for `vdfForkExtractor` and concrete
-`vdfLowOrderGame` bound `hLO`. This helper does not construct a word-level machine or certify
-`WithinLO` preservation for `vdfForkExtractor` (`#4088`, `#5285`, `#5293`). -/
-theorem vdfProtocol_succWithin_of_reduction_le (G : ℕ → Type) [∀ n, CommGroup (G n)]
-    (k M : ℕ → ℕ) [∀ n, NeZero (M n)]
-    {ResP ResLO : Type*}
-    (WithinP : ℕ → ResP → VdfProver G k → Prop)
-    (WithinLO : ℕ → ResLO → VdfLowOrderAdversary G → Prop)
-    (lift : ℕ → ResP → ResLO)
-    (hMap : ∀ {n r prover}, WithinP n r prover →
-      WithinLO n (lift n r) (vdfForkExtractor (M := M) prover))
-    {εLO : ℕ → ResLO → ℝ≥0}
-    (hLO : Game.SuccWithin (vdfLowOrderGame G M) WithinLO εLO) :
-    Game.SuccWithin (vdfSoundnessGame G k M) WithinP
-      (fun n r => (k n : ℝ≥0) / (M n : ℝ≥0) +
-        (k n : ℝ≥0) * Real.toNNReal (Real.sqrt (εLO n (lift n r)))) := by
-  intro n r prover hP
-  have hLO_prob := hLO n (lift n r) (vdfForkExtractor (M := M) prover) (hMap hP)
-  refine (succProbability_vdfSoundnessGame_le_lowOrder G k M prover n).trans ?_
-  refine NNReal.coe_le_coe.mp ?_
-  rw [NNReal.coe_add, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_mul,
-    Real.coe_toNNReal _ (Real.sqrt_nonneg _), Real.coe_toNNReal _ (Real.sqrt_nonneg _)]
-  exact add_le_add le_rfl (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hLO_prob)
-    (Nat.cast_nonneg _))
 
 end ComputationalLowOrder
 

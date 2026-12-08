@@ -31,14 +31,12 @@ conditional `Cslib.Crypto.Game.SuccWithin`, and uniform strict-PPT
    (without bilateral higher `G₁` powers `g1Pow`), and formulates the novel asymmetric Type-III
    `t`-SDH assumption `PairingGroupFamily.AsymmetricTSDH` over arbitrary parameter-setup laws
    `setup : ℕ → PMF P.G₀.Desc`.
-2. **Certified uniform-PPT reduction & conditional concrete step (`kzgBindToSdhAdversary`,
+2. **Certified uniform-PPT reduction & asymptotic step (`kzgBindToSdhAdversary`,
    `isPPT_kzgBindToSdhAdversary`, `succProbability_kzgEvalBindingGame_le`,
-   `kzgEvalBinding_succWithin_of_reduction_le`,
    `kzgEvalBinding_indistinguishable_of_asymmetricTSDH`):**
    computes `kzgExtractTrapdoor` via `PrimeOrderGroupFamily.extractNat` and
    `PrimeOrderGroupFamily.wordSub`, proving uniform strict-PPT preservation, pointwise advantage
-   dominance, a conditional Rule-2 `Game.SuccWithin` transfer step (`#4088`, `#5285`, `#5293`), and
-   the uniform strict-PPT asymptotic step under `PairingGroupFamily.AsymmetricTSDH`.
+   dominance, and the uniform strict-PPT asymptotic step under `PairingGroupFamily.AsymmetricTSDH`.
 3. **Non-vacuity refutations (`kzgZeroTauAttacker`, `succProbability_kzgZeroTauAttacker_ge`,
    `not_kzgEvalBinding_const_group`, `not_asymmetricTSDH_const_group`):** exhibits a strict-PPT
    attacker winning binding and `kzgSdhGame` with probability at least `1 / P.G₀.order desc` on any
@@ -457,22 +455,6 @@ theorem succProbability_kzgEvalBindingGame_le (P : PairingGroupFamily)
           rw [ENNReal.tsum_mul_right]
           congr 1
           by_cases hs : isSdhSolution P (KzgSingleSrs.setup P desc (d n) τ) s = true <;> simp [hs]
-
-/-- Conditional concrete step reducing single-point KZG evaluation binding under `WithinB` to
-`kzgSdhGame` under caller-supplied `WithinS` and reduction preservation `hMap` (`#4088`, `#5285`,
-`#5293`). This helper does not prove finite-control budget bounds for `kzgBindToSdhAdversary`. -/
-theorem kzgEvalBinding_succWithin_of_reduction_le (P : PairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) (d : ℕ → ℕ) {ResB ResS : Type*}
-    (WithinB : ℕ → ResB → KzgBindAdversary P d → Prop)
-    (WithinS : ℕ → ResS → KzgSdhAdversary P d → Prop)
-    (lift : ℕ → ResB → ResS)
-    (hMap : ∀ {n r A}, WithinB n r A → WithinS n (lift n r) (kzgBindToSdhAdversary A))
-    {εSdh : ℕ → ResS → ℝ≥0}
-    (hSdh : Game.SuccWithin (kzgSdhGame P setup d) WithinS εSdh) :
-    Game.SuccWithin (kzgEvalBindingGame P setup d) WithinB (fun n r => εSdh n (lift n r)) :=
-  fun n r adversary hA =>
-    (succProbability_kzgEvalBindingGame_le P setup d adversary n).trans
-      (hSdh n (lift n r) (kzgBindToSdhAdversary adversary) (hMap hA))
 
 /-- Step reducing uniform strict-PPT KZG single-point evaluation binding to the novel asymmetric
 Type-III assumption `PairingGroupFamily.AsymmetricTSDH`. -/

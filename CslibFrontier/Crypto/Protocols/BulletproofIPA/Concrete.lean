@@ -38,10 +38,8 @@ over arbitrary finite-field / module families `(F : ℕ → Type, G : ℕ → Ty
      `ipaCommit` is surjective) that every adaptive prover satisfies
      `succProbability (ipaAcceptGame ...) ≤ ipaTreeErrorBound (|F n| - 1) (k n)
      (succProbability (ipaWitnessExtractGame ...) + succProbability (ipaDLRelationGame ...
-     (ipaTreeExtractor gens prover)))` (`succProbability_ipaAcceptGame_le_treeErrorBound`), paired
-     with conditional Rule-2 `Game.SuccWithin`-backed transfer steps
-     (`ipaTree_accept_le_of_reduction_le`, `ipaStep_accept_le_of_reduction_le`; `#4088`, `#5285`,
-     `#5293`).
+     (ipaTreeExtractor gens prover)))` (`succProbability_ipaAcceptGame_le_treeErrorBound`;
+     word-level `IsPPT` certification is tracked in `#4088`, `#5285`, `#5293`).
    * For non-surjective, relation-free modules (`IsEmpty (DLRelation (gens n))`, which requires
      module dimension at least the generator count `2 * 2 ^ k n + 1` and fails in prime-order
      groups), proves concrete `6 * k n / (|F n| - 1)` soundness
@@ -1608,60 +1606,6 @@ theorem succProbability_ipaAcceptGame_le_treeErrorBound (F G : ℕ → Type) [�
     Game.coe_succProbability, NNReal.coe_natCast, ← Fintype.card_units,
     ← treeExpectation_eq_witness_add_dl]
   exact ipaAcceptGame_le_treeExpectation k gens prover n
-
-open Classical in
-/-- Conditional step helper for multi-round IPA knowledge extraction: given `WithinDL`
-preservation `hMap` for `ipaTreeExtractor` and concrete `ipaDLRelationGame` bound `hDL`, any
-prover satisfying `WithinP n r prover` satisfies `succProbability (ipaAcceptGame ...)` bounded by
-`ipaTreeErrorBound (|F n| - 1) (k n) (succProbability (ipaWitnessExtractGame ...) + εDL n ...)`.
-This helper does not construct a word-level machine or certify `WithinDL` preservation for
-`ipaTreeExtractor` (`#4088`, `#5285`, `#5293`). -/
-theorem ipaTree_accept_le_of_reduction_le (F G : ℕ → Type) [∀ n, Field (F n)]
-    [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)] [∀ n, AddCommGroup (G n)]
-    [∀ n, Module (F n) (G n)] (k : ℕ → ℕ) (gens : ∀ n, IPAGens (F n) (G n) (2 ^ k n))
-    {ResP ResDL : Type*}
-    (WithinP : ℕ → ResP → IpaProver F G k → Prop)
-    (WithinDL : ℕ → ResDL → IpaDLAdversary F k → Prop)
-    (lift : ℕ → ResP → ResDL)
-    (hMap : ∀ {n r prover}, WithinP n r prover →
-      WithinDL n (lift n r) (ipaTreeExtractor gens prover))
-    {εDL : ℕ → ResDL → ℝ≥0}
-    (hDL : Game.SuccWithin (ipaDLRelationGame F G k gens) WithinDL εDL)
-    {n : ℕ} {r : ResP} {prover : IpaProver F G k} (hP : WithinP n r prover) :
-    Game.succProbability (ipaAcceptGame F G k gens prover n) ≤
-      ipaTreeErrorBound ((Fintype.card (F n) - 1 : ℕ) : ℝ≥0) (k n)
-        (Game.succProbability (ipaWitnessExtractGame F G k gens prover n) +
-          εDL n (lift n r)) := by
-  have hDL_prob := hDL n (lift n r) (ipaTreeExtractor gens prover) (hMap hP)
-  refine (succProbability_ipaAcceptGame_le_treeErrorBound F G k gens prover n).trans ?_
-  refine NNReal.coe_le_coe.mp ?_
-  rw [ipaTreeErrorBound_coe, ipaTreeErrorBound_coe]
-  exact ipaTreeErrorReal_mono _ (k n) (by exact_mod_cast add_le_add le_rfl hDL_prob)
-
-open Classical in
-/-- Conditional step helper for single-round IPA knowledge extraction: specialization of
-`ipaTree_accept_le_of_reduction_le` to `k n = 1`, yielding
-`6 / (|F n| - 1) + NNReal.sqrt (NNReal.sqrt (succProbability (ipaWitnessExtractGame ...) + εDL))`
-under caller-supplied `hMap` (`#4088`, `#5285`, `#5293`). -/
-theorem ipaStep_accept_le_of_reduction_le (F G : ℕ → Type) [∀ n, Field (F n)]
-    [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)] [∀ n, AddCommGroup (G n)]
-    [∀ n, Module (F n) (G n)] (gens : ∀ n, IPAGens (F n) (G n) (2 ^ 1))
-    {ResP ResDL : Type*}
-    (WithinP : ℕ → ResP → IpaProver F G (fun _ => 1) → Prop)
-    (WithinDL : ℕ → ResDL → IpaDLAdversary F (fun _ => 1) → Prop)
-    (lift : ℕ → ResP → ResDL)
-    (hMap : ∀ {n r prover}, WithinP n r prover →
-      WithinDL n (lift n r) (ipaTreeExtractor gens prover))
-    {εDL : ℕ → ResDL → ℝ≥0}
-    (hDL : Game.SuccWithin (ipaDLRelationGame F G (fun _ => 1) gens) WithinDL εDL)
-    {n : ℕ} {r : ResP} {prover : IpaProver F G (fun _ => 1)} (hP : WithinP n r prover) :
-    Game.succProbability (ipaAcceptGame F G (fun _ => 1) gens prover n) ≤
-      (6 : ℝ≥0) / ((Fintype.card (F n) - 1 : ℕ) : ℝ≥0) +
-        NNReal.sqrt (NNReal.sqrt
-          (Game.succProbability (ipaWitnessExtractGame F G (fun _ => 1) gens prover n) +
-            εDL n (lift n r))) := by
-  simpa only [ipaTreeErrorBound, Function.iterate_one, ipaStepError] using
-    ipaTree_accept_le_of_reduction_le F G (fun _ => 1) gens WithinP WithinDL lift hMap hDL hP
 
 /-- **Information-theoretic asymptotic soundness in relation-free modules:** whenever `gens n`
 admits no nontrivial discrete-log relation (`dim_F G ≥ 2 * 2 ^ k n + 1`; false in prime-order
