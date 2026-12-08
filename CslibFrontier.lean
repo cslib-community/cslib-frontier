@@ -11086,6 +11086,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.CNFTemplate
 public import CslibFrontier.Computability.Circuit.Frontier.IncidenceComponents
 public import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Gadget
 public import CslibFrontier.Foundations.Quantum.Algebra.Tsirelson
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.MapRange
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Nepomnjascii
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Counting
 public import CslibFrontier.Crypto.Computational.Encryption.MessageRecovery.Concrete
