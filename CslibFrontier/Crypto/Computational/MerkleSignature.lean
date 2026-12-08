@@ -201,10 +201,8 @@ include hH hlen hcap in
 /-- Merkle key generation is uniformly strict PPT. -/
 theorem isPPTOn_keyGen :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen S H depth) := by
-  have hkeys : IsPPTOn encUnary (encList (encProd encBits encBits))
-      (fun n => OracleComp.replicate (2 ^ depth n) (S.keyGen n)) :=
-    S.keyGen_ppt.replicate hcap
-  have := computableInPolyTime_publicKey hH hlen
+  have _ := S.keyGen_ppt
+  have _ := computableInPolyTime_publicKey hH hlen
   realize_ppt [keyGen, secretKey]
 
 include hH hlen in

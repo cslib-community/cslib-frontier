@@ -193,18 +193,9 @@ theorem isPPT_repeatedInverter {f : List Bool → List Bool} {t : ℕ → ℕ}
     {adversary : RevealInverter} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPT encBits (repeatedInverter f t adversary) := by
   let encNYG := encProd (encProd encUnary encBits) encUnary
-  let encF := encProd encNYG (encList encBits)
   have _ : IsPPTOn (encProd encUnary encBits) encUnary
       (fun p : ℕ × List Bool => ProbComp.sampleDyadicIndex (t p.1)) :=
     isPPTOn_sampleDyadicIndex (by realize_ppt)
-  have _ : IsPPTOn encNYG (encList encBits)
-      (fun p => OracleComp.replicate p.2 (BitString.sampleList p.1.1)) :=
-    (by realize_ppt : IsPPTOn encNYG encBits fun p => BitString.sampleList p.1.1).replicate
-      (by realize_ppt)
-  have _ : IsPPTOn encF (encList encBits)
-      (fun p => OracleComp.replicate (t p.1.1.1 - p.1.2 - 1) (BitString.sampleList p.1.1.1)) :=
-    (by realize_ppt : IsPPTOn encF encBits fun p => BitString.sampleList p.1.1.1).replicate
-      (by realize_ppt)
   let sampleCtx (p : (ℕ × List Bool) × ℕ) : ProbComp InverterCtx := do
     let front ← OracleComp.replicate p.2 (BitString.sampleList p.1.1)
     let back ← OracleComp.replicate (t p.1.1 - p.2 - 1) (BitString.sampleList p.1.1)
