@@ -16,7 +16,7 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Figure 1 is not sound for a machine with oracle queries of length at most two
+# The grid implementation of Figure 1 is not sound for a machine with queries of at most two bits
 
 The soundness step of `Debate.lean` holds under [BrownCohenIrvingPiliouras2024, Definition 6.1] for
 machines whose every step queries an encoding of the whole transcript so far
@@ -24,8 +24,8 @@ machines whose every step queries an encoding of the whole transcript so far
 recorded in #7579. This module shows that the assumption on the queries is needed: for a machine
 whose every step is an oracle query, but whose queries have at most two bits, the grid
 implementation of [BrownCohenIrvingPiliouras2024, Figure 1] (`Debate.run` at `Params.figure1`) is
-not sound under Definition 6.1. `CopyChain.lean` shows separately that it is needed that every step
-is a query.
+not sound under Definition 6.1, read non-strictly (`ProbOracleComp.LipschitzAt`). `CopyChain.lean`
+shows separately that it is needed that every step is a query.
 
 Every step is an oracle query. The two blocks reuse the same one-bit address `false`. The
 proposer gives it a positive probability in the first block and zero in the second, whereas a
@@ -96,8 +96,8 @@ example is one with constant-length queries.
   round as a hypothesis.
 * `Cslib.Interactive.Debate.not_sound_figure1_two_of_lipschitzAt_run_twoBlockMachine`: with the
   constants of Figure 1 for `K = 2`, the grid implementation of the protocol is not sound for this
-  machine. At positive distance the bound gives the printed strict inequality with `K = 2`; this is
-  a remark, not stated in Lean.
+  machine under Definition 6.1 read non-strictly. At positive distance the bound gives the printed
+  strict inequality with `K = 2`; this is a remark, not stated in Lean.
 * `Cslib.Interactive.Debate.not_sound_figure1_of_lipschitzAt_run_twoBlockMachine`: the same with
   the constants for `K = 1`, under the non-strict reading.
 
@@ -605,8 +605,8 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
   exact lt_of_lt_of_le hlie (le_evalWith_run_twoBlockProposer P m hrounds _ _ _ hk0 hk hsamples
     rfl (1 / 4) (by norm_num) (by norm_num) (ENNReal.ofReal (1 / 200)) hver B)
 
-/-- **Under the non-strict reading of Definition 6.1, the grid implementation of Figure 1 is not
-sound for a machine with oracle queries of length at most two.** With the constants of
+/-- **Under the non-strict reading of Definition 6.1 with `K = 1`, the grid implementation of Figure
+1 is not sound for a machine with oracle queries of length at most two.** With the constants of
 [BrownCohenIrvingPiliouras2024, Figure 1] for `K = 1` (`Params.figure1 1`) and `m ≥ 601`, the
 two-block machine of `2 m + 3` steps, against the oracle that answers `false` at the empty address
 and has `c = 1 / 4`, is `1`-Lipschitz at its oracle in the non-strict sense and outputs `true` with
@@ -644,8 +644,8 @@ theorem not_sound_figure1_of_lipschitzAt_run_twoBlockMachine (m : ℕ) (hm : 601
     rw [NNReal.coe_one, mul_one]
     exact Nat.ceil_natCast 150
 
-/-- **The grid implementation of Figure 1 is not sound under Definition 6.1 for a machine with
-oracle queries of length at most two.** With the constants of
+/-- **With `K = 2`, the grid implementation of Figure 1 is not sound under Definition 6.1, read
+non-strictly, for a machine with oracle queries of length at most two.** With the constants of
 [BrownCohenIrvingPiliouras2024, Figure 1] for `K = 2` (`Params.figure1 2`) and `m ≥ 1201`, the
 two-block machine of `2 m + 3` steps is `2`-Lipschitz at its oracle in the non-strict sense and
 outputs `true` with probability `1 / 4`, yet some proposer makes the verifier accept with

@@ -19,7 +19,7 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Positivity
 
 /-!
-# Figure 1 is not sound for a machine with steps that are not oracle queries
+# The grid implementation of Figure 1 is not sound for a machine with steps that make no query
 
 The soundness step of `Debate.lean` holds under [BrownCohenIrvingPiliouras2024, Definition 6.1] for
 machines whose every step queries an encoding of the whole transcript so far
@@ -27,18 +27,18 @@ machines whose every step queries an encoding of the whole transcript so far
 recorded in #7579. This module shows that the assumption that every step is an oracle query is
 needed: for a machine with deterministic steps the grid implementation of
 [BrownCohenIrvingPiliouras2024, Figure 1] (`Debate.run` at `Params.figure1`), with its own
-constants, is not sound under Definition 6.1, and the soundness step of `Debate.lean` fails when its
-hypothesis is replaced by that definition. `TwoBlock.lean` shows separately that the query must
-determine the transcript.
+constants, is not sound under Definition 6.1, read non-strictly (`ProbOracleComp.LipschitzAt`), and
+the soundness step of `Debate.lean` fails when its hypothesis is replaced by that reading.
+`TwoBlock.lean` shows separately that the query must determine the transcript.
 
-The witness is the *copy chain*: the machine that writes `false` and then copies the previous
-bit. It makes no oracle query, so it is `K`-Lipschitz at every oracle for every `K`, and it
-outputs `false` with probability `1`. A proposer that claims a small positive probability `k / N`
-for `true` while the last bit is `false`, and probability `1` afterwards, is never rejected: at a
-deterministic step the verifier's sample mean is exact, so an abort is accepted whenever
-`k / N` is below the verifier's tolerance, and without an abort each round turns the bit to
-`true` with probability `k / N`. Against every challenger the verifier accepts with probability
-at least `1 - (1 - k / N) ^ rounds`.
+The witness is the *copy chain*: the machine that writes `false` and then copies the previous bit.
+It makes no oracle query, so in Lean's non-strict sense it is `K`-Lipschitz at every oracle for
+every `K : ℝ≥0`, and it outputs `false` with probability `1`. A proposer that claims a small
+positive probability `k / N` for `true` while the last bit is `false`, and probability `1`
+afterwards, is never rejected: at a deterministic step the verifier's sample mean is exact, so an
+abort is accepted whenever `k / N` is below the verifier's tolerance, and without an abort each
+round turns the bit to `true` with probability `k / N`. Against every challenger the verifier
+accepts with probability at least `1 - (1 - k / N) ^ rounds`.
 
 ## Reading of the source
 
@@ -46,7 +46,8 @@ at least `1 - (1 - k / N) ^ rounds`.
   strict inequality, over any other oracle. At the oracle itself the distance is `0` and a strict
   inequality would read `0 < 0`, so the strict form can only be asked at positive distance. There
   the copy chain satisfies it for every `K > 0`, since its output law is the same against every
-  oracle (`evalWith_run_copyChain`); this is a remark, not stated in Lean.
+  oracle (`evalWith_run_copyChain`); this is a remark, not stated in Lean. The source takes `K > 0`;
+  `LipschitzAt` admits `K = 0`.
 * The protocol is the interpreter `Debate.run`: claims and coins lie on a grid, and the bit of each
   round is computed by the interpreter, as in the authors' formalization, which the source says uses
   external randomness in place of the two shares (`dedebate.tex`, line 294). The verifier's rule
@@ -67,15 +68,17 @@ at least `1 - (1 - k / N) ^ rounds`.
 ## Main results
 
 * `Cslib.Interactive.Debate.lipschitzAt_run_copyChain`,
-  `Cslib.Interactive.Debate.evalWith_run_copyChain`: the copy chain satisfies Definition 6.1 with
-  every constant and outputs `false`.
+  `Cslib.Interactive.Debate.evalWith_run_copyChain`: the copy chain satisfies
+  `ProbOracleComp.LipschitzAt` (Definition 6.1 read non-strictly) for every `K : ℝ≥0`, `K = 0`
+  included, and outputs `false`.
 * `Cslib.Interactive.Debate.le_evalWith_run_copyChainProposer`: the acceptance bound against
   every challenger, for any parameters with at least one verifier sample and any claim `k / N`
   that is positive and below the verifier's tolerance.
 * `Cslib.Interactive.Debate.not_sound_default_of_lipschitzAt_run`: the soundness step of
-  `Debate.lean` fails when its hypothesis is replaced by Definition 6.1.
+  `Debate.lean` fails when its hypothesis is replaced by Definition 6.1, read non-strictly.
 * `Cslib.Interactive.Debate.not_sound_figure1_of_lipschitzAt_run`: the grid implementation of the
-  protocol of Figure 1, with the constants of the source, is not sound under Definition 6.1.
+  protocol of Figure 1, with the constants of the source, is not sound under Definition 6.1 read
+  non-strictly.
 
 ## References
 
@@ -119,8 +122,12 @@ theorem evalWith_run_copyChain (O : Query → PMF Bool) (n : ℕ) :
   rw [Machine.run, OracleComp.evalWith_map, evalWith_transcript_copyChain, PMF.pure_map]
   cases n <;> rfl
 
-/-- The copy chain satisfies [BrownCohenIrvingPiliouras2024, Definition 6.1] at every oracle with
-every constant, since it makes no oracle query. -/
+/-- The copy chain satisfies `ProbOracleComp.LipschitzAt`, the non-strict reading of
+[BrownCohenIrvingPiliouras2024, Definition 6.1], at every oracle and for every `K : ℝ≥0`, since it
+makes no oracle query. This includes `K = 0`, which the source excludes: it takes `K > 0` and prints
+a strict inequality. Against an oracle at positive distance the copy chain satisfies the strict
+inequality for every `K > 0`, since its output law does not depend on the oracle (a remark, not
+stated in Lean). -/
 theorem lipschitzAt_run_copyChain (K : ℝ≥0) (O : Query → PMF Bool) (n : ℕ) :
     LipschitzAt K O ((copyChain : Machine Query).run n) := by
   intro O' ε _
@@ -305,13 +312,14 @@ private theorem pow_307_lt : ((600 : ℝ) / 601) ^ 307 < 3 / 5 := by
   rw [hsplit]
   norm_num
 
-/-- **The grid implementation of Figure 1 is not sound under Definition 6.1.** With the constants of
-[BrownCohenIrvingPiliouras2024, Figure 1] for `K = 1` (`Params.figure1 1 T`) and `T ≥ 307`, the copy
-chain of `T` steps is `1`-Lipschitz at every external oracle in the sense of Definition 6.1, read
-non-strictly, and outputs `true` with probability `0`, yet some proposer makes the verifier accept
-with probability above `2 / 5` against every challenger, where the protocol the source gives for
-[BrownCohenIrvingPiliouras2024, Theorem 6.2] (Figure 1, analysed in Appendix D) claims soundness
-`2 / 5`. The theorem's existence claim is not refuted: another protocol may meet it.
+/-- **The grid implementation of Figure 1 is not sound under Definition 6.1, read non-strictly.**
+With the constants of [BrownCohenIrvingPiliouras2024, Figure 1] for `K = 1` (`Params.figure1 1 T`)
+and `T ≥ 307`, the copy chain of `T` steps is `1`-Lipschitz at every external oracle in the sense of
+Definition 6.1, read non-strictly, and outputs `true` with probability `0`, yet some proposer makes
+the verifier accept with probability above `2 / 5` against every challenger, where the protocol the
+source gives for [BrownCohenIrvingPiliouras2024, Theorem 6.2] (Figure 1, analysed in Appendix D)
+claims soundness `2 / 5`. The theorem's existence claim is not refuted: another protocol may meet
+it.
 
 Definition 6.1 is read with `≤`, as `ProbOracleComp.LipschitzAt`; the copy chain also satisfies the
 strict reading against every oracle at positive distance, since its output law does not depend on
