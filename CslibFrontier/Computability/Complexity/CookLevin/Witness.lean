@@ -9,15 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.CookLevin.RunFeatures
 public import CslibFrontier.Computability.Complexity.CookLevin.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Window
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial time for the variables listed along a run
@@ -55,10 +50,8 @@ private theorem ofList_eq_ite (l : List Bool) :
 private theorem computableInPolyTime_ofList :
     ComputableInPolyTime OutView.ofList encBits (encFinite OutView) := by
   simp only [funext ofList_eq_ite]
-  have hone : ComputableInPolyTime (fun l : List Bool => OutView.one (l.headD false))
-      encBits (encFinite OutView) :=
-    (of_finite OutView.one).comp (ComputableInPolyTime.headD (encA := encBool) false)
-  fun_prop
+  have := of_finite (encIn := encBool) (encOut := encFinite OutView) OutView.one
+  polytime
 
 /-- Reading a tape at an integer displacement, by cases on its sign. -/
 private theorem read_eq_ite (tape : BiTape Bool) (d : ℤ) :
@@ -119,49 +112,15 @@ theorem computableInPolyTime_trueFeatures :
   exact finite_cases (tagEncoding := encSilentOption encBool) hsym fun s =>
     (computableInPolyTime_cell i s).comp hz
 
--- Separate the tracked-run phase from the traversal so each phase elaborates independently.
-private theorem computableInPolyTime_featuresAt (tm : MultiTapeTM k Bool State) :
-    ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × ℕ) × ℕ =>
-        trueFeatures p.1.2 (trackedRun tm (p.1.1.1 ++ p.1.1.2, p.2)))
-      (encProd (encProd (encProd encBits encBits) encUnary) encUnary) (encList encFeature) := by
-  have hrun : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × ℕ) × ℕ => trackedRun tm (p.1.1.1 ++ p.1.1.2, p.2))
-      (encProd (encProd (encProd encBits encBits) encUnary) encUnary) encTrackedCfg :=
-    (computableInPolyTime_trackedRun tm).comp
-      ((bitsAppend (((fst _ _).fst').fst') (((fst _ _).fst').snd')).prod (snd _ _))
-  exact computableInPolyTime_trueFeatures.comp
-      (((snd (encProd encBits encBits) encUnary).comp (fst _ encUnary)).prod hrun)
-
--- The certificate-only tail uses the same framed input as the run-feature traversal.
-private theorem computableInPolyTime_certificateVars :
-    ComputableInPolyTime
-      (fun x : (List Bool × List Bool) × ℕ =>
-        (List.range x.1.2.length).flatMap fun j =>
-          if x.1.2.getD j false then [Var.cert (k := k) (State := State) j] else [])
-      (encProd (encProd encBits encBits) encUnary) (encList encVar) := by
-  have hword := (fst (encProd encBits encBits) encUnary).snd'
-  have hp := id' (encIn := encProd (encProd (encProd encBits encBits) encUnary) encUnary)
-  have hbit := (hword.comp hp.fst').bitsGetDWithInput hp.snd' false
-  have hcert := (computableInPolyTime_cert (k := k) (State := State)).comp hp.snd'
-  exact flatMapWithInput (encA := encUnary) (encB := encVar)
-    (range.comp (length_bits.comp hword))
-    (hbit.ite (cons' hcert (const [])) (const []))
-
 /-- **The listed variables are polynomial-time** in the input prefix `u`, the certificate `w`
 and the unary bound `T`, for a fixed machine. -/
 theorem computableInPolyTime_trueVars (tm : MultiTapeTM k Bool State) :
     ComputableInPolyTime (fun x : (List Bool × List Bool) × ℕ => trueVars tm x.1.1 x.1.2 x.2)
       (encProd (encProd encBits encBits) encUnary) (encList encVar) := by
-  unfold trueVars
-  have hholds : ComputableInPolyTime
-      (fun p : (((List Bool × List Bool) × ℕ) × ℕ) × Feature k State => Var.holds p.1.2 p.2)
-      (encProd (encProd (encProd (encProd encBits encBits) encUnary) encUnary) encFeature)
-      encVar :=
-    computableInPolyTime_holds.comp (((snd _ _).comp (fst _ _)).prod (snd _ _))
-  exact listAppend' (flatMapWithInput (encA := encUnary) (encB := encVar)
-    (range.comp (unary_add' (snd (encProd encBits encBits) encUnary) (const 1)))
-    (mapWithInput (encA := encFeature) (encB := encVar) (computableInPolyTime_featuresAt tm)
-      hholds)) computableInPolyTime_certificateVars
+  have := computableInPolyTime_trackedRun tm
+  have := @computableInPolyTime_trueFeatures k State _
+  have := @computableInPolyTime_holds k State _
+  have := @computableInPolyTime_cert k State _
+  polytime [trueVars]
 
 end Cslib.Complexity.CookLevin

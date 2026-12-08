@@ -14,16 +14,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time constructibility of Sergeev's explicit `B_k`-sequence
@@ -136,12 +132,7 @@ theorem computableInPolyTime_dlogFiveModTwoPow :
 theorem computableInPolyTime_sergeevModulusExp :
     ComputableInPolyTime (fun p : ℕ × ℕ => sergeevModulusExp p.1 p.2)
       (encProd encUnary encUnary) encUnary := by
-  have hn := fst encUnary encUnary
-  have hlast := listGetDWithInput (computableInPolyTime_firstOddPrimes.comp hn)
-    (unary_sub.comp (hn.prod (.const 1))) 3
-  have hclog := binary_clog_two.comp
-    (binary_pow' (unary_to_binary.comp hlast) (snd encUnary encUnary))
-  exact unary_max.comp ((const 3).prod (unary_add.comp ((const 1).prod hclog)))
+  polytime [sergeevModulusExp]
 
 /-- **Explicitness of Sergeev's `B_k`-sequence** ([Sergeev2023BkSequence], Abstract and pp. 2–3):
 given `(n, k)` in unary (`encProd encUnary encUnary`), `sergeevBkSequence n k` is computable in
@@ -149,11 +140,8 @@ polynomial time (`(n + k) ^ O(1)` steps) as a framed list of binary naturals (`e
 @[fun_prop]
 theorem computableInPolyTime_sergeevBkSequence :
     ComputableInPolyTime (fun p : ℕ × ℕ => sergeevBkSequence p.1 p.2)
-      (encProd encUnary encUnary) (encList encNat) :=
-  mapWith (computableInPolyTime_dlogFiveModTwoPow.comp
-      ((fst encUnary encUnary).prod (unary_to_binary.comp (snd encUnary encUnary))))
-    computableInPolyTime_sergeevModulusExp
-    (computableInPolyTime_firstOddPrimes.comp (fst encUnary encUnary))
+      (encProd encUnary encUnary) (encList encNat) := by
+  polytime [sergeevBkSequence]
 
 end Cslib.Complexity
 
