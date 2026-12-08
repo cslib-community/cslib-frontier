@@ -108,7 +108,7 @@ theorem clientState_compResolveOvfStepGenProg
 
 @[simp] theorem runClient_state_compResolveOvfStepGenProg
     (d : ((CompParams × ℕ) × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compResolveOvfStepGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compResolveOvfStepGenProg d)) = s :=
   clientState_compResolveOvfStepGenProg d s
 
 theorem memoryCost_compResolveOvfStepGenProg_pos
@@ -369,7 +369,7 @@ theorem clientState_compInitOvfSearchGenProg
 
 @[simp] theorem runClient_state_compInitOvfSearchGenProg
     (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compInitOvfSearchGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compInitOvfSearchGenProg d)) = s :=
   clientState_compInitOvfSearchGenProg d s
 
 theorem memoryCost_compInitOvfSearchGenProg_le

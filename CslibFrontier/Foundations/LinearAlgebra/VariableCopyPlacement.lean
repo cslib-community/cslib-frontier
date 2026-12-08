@@ -450,29 +450,33 @@ theorem sum_varMeasurementMatrix_mulVec_varGroupRestrict {A : Type*} [Fintype A]
   refine sum_congr rfl fun v _ => ?_
   rw [← mul_sum, hsum v]
 
-/-- If `(place e').2.1 = a (varOf e')` for all `e' : A` and `ξ : Fin n → K` vanishes outside
-`varGroup a t g`, then for every copy `c : Fin h`, `copyProj c (copyEmbed place varOf ξ)` vanishes
-outside `auxGroup t g` (Section 4.5, p. 32). -/
+/-- If the variable schedule in `place e'` agrees with `a (varOf e')` for all `e' : A` and
+`ξ : Fin n → K` vanishes outside `varGroup a t g`, then for every copy `c : Fin h`,
+`copyProj c (copyEmbed place varOf ξ)` vanishes outside `auxGroup t g` (Section 4.5, p. 32). -/
 theorem copyProj_copyEmbed_eq_zero_of_not_mem_auxGroup {A : Type*} [Fintype A]
     {n h Q r : ℕ} {K : Type*} [AddCommMonoid K]
     (place : A → Fin h × AuxLabel Q r) (varOf : A → Fin n) (a : Fin n → Fin Q → Fin r)
-    (hcompat : ∀ e' : A, (place e').2.1 = a (varOf e'))
+    (hcompat : ∀ e' : A, let (_, varSched, _) := place e'; varSched = a (varOf e'))
     (t : Fin Q) (g : Fin r) (ξ : Fin n → K)
     (hsupp : ∀ v, v ∉ varGroup a t g → ξ v = 0)
     (c : Fin h) {y : AuxLabel Q r} (hy : y ∉ auxGroup t g) :
     copyProj c (copyEmbed place varOf ξ) y = 0 := by
   unfold copyProj copyEmbed
   refine sum_eq_zero fun e' he' => hsupp (varOf e') fun hvg => hy ?_
-  rw [mem_auxGroup, ← (Prod.mk.inj (mem_filter.1 he').2).2, hcompat e', mem_varGroup.1 hvg]
+  have hc : (place e').2.1 = a (varOf e') := hcompat e'
+  rw [mem_auxGroup, ← (Prod.mk.inj (mem_filter.1 he').2).2, hc, mem_varGroup.1 hvg]
 
-/-- **Definition 3.1 kernel separation on `Fin n` (Section 4.5, p. 32)**: when
-`(place e').2.1 = a (varOf e')` for all `e' : A`, if `g ≠ (place e).2.2 t`, `ξ : Fin n → ℚ` is
-supported on `varGroup a t g`, and `(varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec ξ = 0`,
-then `evalVarReplacementRow Q r A₀ R place varOf e (nodePoint t) ξ = 0`. -/
+/-- **Definition 3.1 kernel separation on `Fin n` (Section 4.5, p. 32)**: when the variable
+schedule in `place e'` agrees with `a (varOf e')` for all `e' : A`, if `g` differs from the
+assigned factor group of `place e` at `t`, `ξ : Fin n → ℚ` is supported on `varGroup a t g`, and
+`(varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec ξ = 0`, then
+`evalVarReplacementRow Q r A₀ R place varOf e (nodePoint t) ξ = 0`. -/
 theorem evalVarReplacementRow_nodePoint_eq_zero_of_kernel {A : Type*} [Fintype A]
     (Q r A₀ R : ℕ) {n h : ℕ} (place : A → Fin h × AuxLabel Q r) (varOf : A → Fin n)
-    (a : Fin n → Fin Q → Fin r) (hcompat : ∀ e' : A, (place e').2.1 = a (varOf e'))
-    (e : A) (t : Fin Q) (g : Fin r) (hg : g ≠ (place e).2.2 t)
+    (a : Fin n → Fin Q → Fin r)
+    (hcompat : ∀ e' : A, let (_, varSched, _) := place e'; varSched = a (varOf e'))
+    (e : A) (t : Fin Q) (g : Fin r)
+    (hg : let (_, _, factorSched) := place e; g ≠ factorSched t)
     (ξ : Fin n → ℚ) (hsupp : ∀ v, v ∉ varGroup a t g → ξ v = 0)
     (hker : (varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec ξ = 0) :
     evalVarReplacementRow Q r A₀ R place varOf e (nodePoint t) ξ = 0 := by
@@ -487,13 +491,16 @@ theorem evalVarReplacementRow_nodePoint_eq_zero_of_kernel {A : Type*} [Fintype A
     hker_c
 
 /-- **Determination by assigned variable group and measurements (Section 4.5, p. 32)**: at
-`T = nodePoint t`, `⟨P⃗_e(nodePoint t), x⟩` depends only on `x` restricted to
-`varGroup a t ((place e).2.2 t)` and `(varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec x`. -/
+`T = nodePoint t`, `⟨P⃗_e(nodePoint t), x⟩` depends only on `x` restricted to the assigned variable
+group `varGroup a t (factorSched t)` and
+`(varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec x`. -/
 theorem evalVarReplacementRow_nodePoint_eq_of_eq_on_varGroup {A : Type*} [Fintype A]
     (Q r A₀ R : ℕ) {n h : ℕ} (place : A → Fin h × AuxLabel Q r) (varOf : A → Fin n)
-    (a : Fin n → Fin Q → Fin r) (hcompat : ∀ e' : A, (place e').2.1 = a (varOf e'))
+    (a : Fin n → Fin Q → Fin r)
+    (hcompat : ∀ e' : A, let (_, varSched, _) := place e'; varSched = a (varOf e'))
     (e : A) (t : Fin Q) (x₁ x₂ : Fin n → ℚ)
-    (hgroup : ∀ v ∈ varGroup a t ((place e).2.2 t), x₁ v = x₂ v)
+    (hgroup : let (_, _, factorSched) := place e;
+      ∀ v ∈ varGroup a t (factorSched t), x₁ v = x₂ v)
     (hmeas : (varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec x₁ =
       (varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec x₂) :
     evalVarReplacementRow Q r A₀ R place varOf e (nodePoint t) x₁ =
@@ -504,7 +511,8 @@ theorem evalVarReplacementRow_nodePoint_eq_of_eq_on_varGroup {A : Type*} [Fintyp
   · intro y hy
     unfold copyProj copyEmbed
     refine sum_congr rfl fun e' he' => hgroup (varOf e') ?_
-    rw [mem_varGroup, ← hcompat e', (Prod.mk.inj (mem_filter.1 he').2).2, mem_auxGroup.1 hy]
+    have hc : (place e').2.1 = a (varOf e') := hcompat e'
+    rw [mem_varGroup, ← hc, (Prod.mk.inj (mem_filter.1 he').2).2, mem_auxGroup.1 hy]
   · ext β
     rw [← varMeasurementMatrix_mulVec, ← varMeasurementMatrix_mulVec, hmeas]
 

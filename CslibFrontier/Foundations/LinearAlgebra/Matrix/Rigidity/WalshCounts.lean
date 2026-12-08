@@ -34,7 +34,7 @@ open Finset
 private theorem sum_by_size {α : Type*} (x : Finset α) (f : ℕ → ℕ) :
     ∑ s ∈ x.powerset, f s.card = ∑ j ∈ range (x.card + 1), x.card.choose j * f j := by
   rw [sum_powerset]
-  simp [sum_powersetCard, nsmul_eq_mul]
+  simp [sum_powersetCard]
 
 /-- Split a Boolean column into its supports inside and outside a fixed row. -/
 private theorem sum_split {n : ℕ} (x : Finset (Fin n)) (f : ℕ → ℕ → ℕ) :

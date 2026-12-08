@@ -412,6 +412,13 @@ noncomputable def asmuthBloomShareDist {n : ℕ} (params : AsmuthBloomParams n)
   (PMF.uniformOfFintype (Fin params.liftBound)).map
     (fun α i => asmuthBloomShare params s α i.val)
 
+/-- Distributional definition of `asmuthBloomShareDist` for rewriting without exposing its body. -/
+theorem asmuthBloomShareDist_eq {n : ℕ} (params : AsmuthBloomParams n)
+    (U : Finset (Fin n)) (s : ZMod params.secretMod) :
+    asmuthBloomShareDist params U s =
+      (PMF.uniformOfFintype (Fin params.liftBound)).map
+        (fun (α : Fin params.liftBound) (i : U) => asmuthBloomShare params s α i.val) := by rfl
+
 /-- Reconstruct a secret modulo `params.secretMod` from coalition `T`'s Asmuth–Bloom shares via
 CRT. -/
 noncomputable def asmuthBloomReconstruct {n : ℕ} (params : AsmuthBloomParams n)

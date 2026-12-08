@@ -651,6 +651,16 @@ theorem dispatch_eq_interpret_romProgram {n : Type → Type} [Monad n] [LawfulMo
   | decaps c => by_cases hc : c = cStar <;> simp [romProgram, hc]
 
 omit [DecidableEq M] in
+/-- Interpreting `decTM` against oracle calls runs it against the interpreted calls. -/
+private theorem interpret_decTM {ι : Type} {spec : OracleSpec ι} {n : Type → Type}
+    [Monad n] [LawfulMonad n] (oracle : (q : ι) → n (spec q))
+    (P : ExplicitCoinPKE PK SK M R CT) (G : M → OracleComp spec R) (pk : PK) (sk : SK) (c : CT) :
+    OracleComp.interpret oracle (decTM P G pk sk c) =
+      decTM P (fun m => OracleComp.interpret oracle (G m)) pk sk c := by
+  dsimp only [decTM]
+  cases P.dec sk c <;> simp
+
+omit [DecidableEq M] in
 /-- Interpreting `decapsNotBotM` against oracle calls runs it against the interpreted calls. -/
 theorem interpret_decapsNotBotM {ι : Type} {spec : OracleSpec ι} {n : Type → Type}
     [Monad n] [LawfulMonad n] (oracle : (q : ι) → n (spec q)) (S : Scheme PK SK M R CT K)
@@ -659,11 +669,8 @@ theorem interpret_decapsNotBotM {ι : Type} {spec : OracleSpec ι} {n : Type →
     OracleComp.interpret oracle (S.decapsNotBotM G H dk c) =
       S.decapsNotBotM (fun m => OracleComp.interpret oracle (G m))
         (fun x => OracleComp.interpret oracle (H x)) dk c := by
-  rw [decapsNotBotM_eq, decapsNotBotM_eq]
-  cases S.pke.dec dk.sk c
-  · rfl
-  · simp only [OracleComp.interpret_bind]
-    exact congrArg _ (funext fun _ => by split_ifs <;> rfl)
+  simp only [decapsNotBotM, OracleComp.interpret_bind, interpret_decTM]
+  exact bind_congr fun m' => by cases m' <;> rfl
 
 omit [DecidableEq M] in
 /-- Interpreting `decapsBotM` against oracle calls runs it against the interpreted calls. -/
@@ -674,11 +681,8 @@ theorem interpret_decapsBotM {ι : Type} {spec : OracleSpec ι} {n : Type → Ty
     OracleComp.interpret oracle (S.decapsBotM G H pk sk c) =
       S.decapsBotM (fun m => OracleComp.interpret oracle (G m))
         (fun x => OracleComp.interpret oracle (H x)) pk sk c := by
-  rw [decapsBotM_eq, decapsBotM_eq]
-  cases S.pke.dec sk c
-  · simp
-  · simp only [OracleComp.interpret_bind]
-    exact congrArg _ (funext fun _ => by split_ifs <;> simp)
+  simp only [decapsBotM, OracleComp.interpret_bind, interpret_decTM]
+  exact bind_congr fun m' => by cases m' <;> simp
 
 /-- The joined cache represented by the two list caches of an `ROCache`. -/
 private abbrev roTables (st : ROCache M R CT K) : RandomOracle.Cache (ROSpec M R CT K) :=

@@ -111,7 +111,16 @@ separate matter.
 * `Cslib.Electrical.Text.Decomposition.restrictCur_injective`.
 * `Cslib.Electrical.Text.Decomposition.eval_probe`.
 * `Cslib.Electrical.Text.Decomposition.nodup_nodeMap_of_check`,
-  `Cslib.Electrical.Text.Decomposition.netlist_check_of_check`.
+  `Cslib.Electrical.Text.Decomposition.netlist_check_of_check`,
+  `Cslib.Electrical.Text.Decomposition.check_netlist_of_check`.
+* The steps of the exact-join theorem, for joins with injected currents:
+  `Cslib.Electrical.Text.Decomposition.terminalCurrent_eq_sum`,
+  `Cslib.Electrical.Text.Decomposition.forall_law_iff`,
+  `Cslib.Electrical.Text.Decomposition.restrictCur_surjective`,
+  `Cslib.Electrical.Text.Decomposition.node_ne_zero_of_check`,
+  `Cslib.Electrical.Text.Decomposition.node_ne_of_not_mem_terminals`,
+  `Cslib.Electrical.Text.Decomposition.node_le_of_check`,
+  `Cslib.Electrical.Text.Decomposition.terminal_range_of_check`.
 -/
 
 @[expose] public section
@@ -375,13 +384,14 @@ private theorem checkPart_eq_none {P : DecompositionPart} {p : ℕ} (h : checkPa
     P.nodeMap.length = P.netlist.nodes ∧ P.branchMap.length = P.netlist.branches.length ∧
       P.netlist.check = true ∧ (∀ g ∈ P.nodeMap, g ≠ 0 ∧ g ≤ N.netlist.nodes) ∧
       (∀ g ∈ P.inputMap, g < N.netlist.inputs) ∧
-      (List.sortBy (fun a b => decide (a ≤ b)) P.nodeMap).isSortedLT = true := by
+      (List.sortBy (fun a b => decide (a ≤ b)) P.nodeMap).isSortedLT = true ∧
+      ∀ k ∈ P.terminals, k ≠ 0 ∧ k ≤ P.netlist.nodes := by
   unfold checkPart at h
   simp only at h
   split_ifs at h with h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈
   simp only [not_not, Bool.not_eq_true', Bool.not_eq_false, List.all_eq_true, Bool.and_eq_true,
-    bne_iff_ne, ne_eq, decide_eq_true_eq] at h₁ h₃ h₄ h₆ h₇ h₈
-  exact ⟨h₁, h₃, h₄, h₆, h₇, h₈⟩
+    bne_iff_ne, ne_eq, decide_eq_true_eq] at h₁ h₃ h₄ h₅ h₆ h₇ h₈
+  exact ⟨h₁, h₃, h₄, h₆, h₇, h₈, h₅⟩
 
 private theorem checkParts_eq_none :
     ∀ {p : ℕ} {Ps : List DecompositionPart}, checkParts N p Ps = none →
@@ -509,6 +519,7 @@ private structure Facts (N : ParsedNetlist) (D : Decomposition) : Prop where
   ports : ∀ x ∈ nodeUses D, ∀ y ∈ nodeUses D, x ≠ y → x.global = y.global → x.terminal = true
   probes : ∀ a q, (a, q) ∈ D.probes.zip N.probes → ∃ P, D.parts[a.part]? = some P ∧
     a.probe.check P.netlist = true ∧ renameProbe (Indexed.ofPart P) a.probe = q
+  terminals_range : ∀ P ∈ D.parts, ∀ k ∈ P.terminals, k ≠ 0 ∧ k ≤ P.netlist.nodes
 
 private theorem facts (h : D.check N = true) : Facts N D := by
   rw [check, Option.isNone_iff_eq_none, validate] at h
@@ -519,8 +530,9 @@ private theorem facts (h : D.check N = true) : Facts N D := by
   have hperm := List.perm_sortBy (fun a b : NodeUse => decide (a.global ≤ b.global)) (nodeUses D)
   refine ⟨fun P hP => (hp' P hP).1, fun P hP => (hp' P hP).2.1, fun P hP => (hp' P hP).2.2.1,
     fun P hP => (hp' P hP).2.2.2.1, fun P hP => (hp' P hP).2.2.2.2.1,
-    fun P hP => (hp' P hP).2.2.2.2.2, ?_,
-    fun x hx y hy => hports x (hperm.mem_iff.2 hx) y (hperm.mem_iff.2 hy), fun a q hq => ?_⟩
+    fun P hP => (hp' P hP).2.2.2.2.2.1, ?_,
+    fun x hx y hy => hports x (hperm.mem_iff.2 hx) y (hperm.mem_iff.2 hy), fun a q hq => ?_,
+    fun P hP => (hp' P hP).2.2.2.2.2.2⟩
   · have := scanBranches_eq_none hb
     rw [← List.range_eq_range'] at this
     exact this ▸ (List.perm_sortBy _ _).symm
@@ -806,6 +818,114 @@ theorem eval_probe (h : D.check N = true) {a : ProbeAssignment} {q : Probe}
       rw [hpart]; simpa using hc
     simp only [renameProbe, Probe.eval, hl, restrictCur]
     simp [hPe, Indexed.ofPart, List.getD_eq_getElem?_getD]
+
+/-! ### The pieces of the exact-join theorem
+
+These are the steps of `isTrajectoryOn_iff_isJoinOn`, stated separately so that joins with
+currents injected at the global nodes (the ports of `CslibFrontier.Languages.Electrical.PortWiring`)
+can use them. -/
+
+/-- **The current leaving a global node is the sum of the parts' terminal currents** at the
+local nodes sent there, for a checked decomposition and any global branch currents `I`. -/
+theorem terminalCurrent_eq_sum (h : D.check N = true) (I : ℝ → Fin N.netlist.branches.length → ℝ)
+    (t : ℝ) (g : Fin N.netlist.nodes) :
+    N.netlist.terminalCurrent (I t) ((g : ℕ) + 1) =
+      ∑ p, ∑ k ∈ univ.filter (fun k : Fin (D.part p).netlist.nodes =>
+          (D.part p).node ((k : ℕ) + 1) = (g : ℕ) + 1),
+        (D.part p).netlist.terminalCurrent (D.restrictCur I p t) ((k : ℕ) + 1) :=
+  (facts h).kcl_sum I t g
+
+/-- **Element laws hold globally exactly when they hold in the parts**, for a checked
+decomposition, with the parts' potentials and currents the restrictions of the global ones. -/
+theorem forall_law_iff (h : D.check N = true) (I : ℝ → Fin N.netlist.branches.length → ℝ)
+    (t : ℝ) :
+    (∀ j, (N.netlist.branches.get j).elem.Law
+        (fun τ => potential (Φ τ) (N.netlist.branches.get j).pos -
+          potential (Φ τ) (N.netlist.branches.get j).neg) (fun τ => I τ j) Φ u s t) ↔
+      ∀ p l, ((D.part p).netlist.branches.get l).elem.Law
+        (fun τ => potential (D.restrictPot Φ p τ) ((D.part p).netlist.branches.get l).pos -
+          potential (D.restrictPot Φ p τ) ((D.part p).netlist.branches.get l).neg)
+        (fun τ => D.restrictCur I p τ l) (D.restrictPot Φ p) ((D.part p).inputSignal u) s t := by
+  have hF := facts h
+  refine ⟨fun hN p l => (hF.law_iff I s t p l).1 (hN _), fun hP j => ?_⟩
+  obtain ⟨⟨p, l⟩, rfl⟩ := hF.equiv.surjective j
+  exact (hF.law_iff I s t p l).2 (hP p l)
+
+/-- **Every family of part currents is a restriction** of global currents, for a checked
+decomposition: with `restrictCur_injective`, `restrictCur` is a bijection. -/
+theorem restrictCur_surjective (h : D.check N = true) :
+    Function.Surjective (D.restrictCur (nb := N.netlist.branches.length)) := by
+  have hF := facts h
+  intro i
+  refine ⟨fun t j => i (hF.equiv.symm j).1 t (hF.equiv.symm j).2, ?_⟩
+  funext p t l
+  rw [hF.restrictCur_eq, show hF.glob ⟨p, l⟩ = hF.equiv ⟨p, l⟩ from rfl,
+    hF.equiv.symm_apply_apply]
+
+/-- In a checked decomposition, every local node of a part is sent to a non-ground node of the
+netlist. -/
+theorem node_ne_zero_of_check (h : D.check N = true) (p : Fin D.parts.length)
+    (k : Fin (D.part p).netlist.nodes) :
+    (D.part p).node ((k : ℕ) + 1) ≠ 0 ∧ (D.part p).node ((k : ℕ) + 1) ≤ N.netlist.nodes :=
+  (facts h).node_range p k
+
+/-- In a checked decomposition, a local node that is not a terminal shares its global node with
+no other local node of any part. -/
+theorem node_ne_of_not_mem_terminals (h : D.check N = true) {p q : Fin D.parts.length}
+    {k : Fin (D.part p).netlist.nodes} {k' : Fin (D.part q).netlist.nodes}
+    (hk : (k : ℕ) + 1 ∉ (D.part p).terminals) (hne : ¬ (p = q ∧ (k : ℕ) = k')) :
+    (D.part q).node ((k' : ℕ) + 1) ≠ (D.part p).node ((k : ℕ) + 1) :=
+  (facts h).port hk hne
+
+/-- In a checked decomposition, every node of a part (local nodes out of range go to the ground)
+is sent to a node of the netlist. -/
+theorem node_le_of_check (h : D.check N = true) (p : Fin D.parts.length) (x : ℕ) :
+    (D.part p).node x ≤ N.netlist.nodes := by
+  by_cases hx : x ≠ 0 ∧ x ≤ (D.part p).netlist.nodes
+  · have := (node_ne_zero_of_check h p ⟨x - 1, by omega⟩).2
+    rwa [show x - 1 + 1 = x by omega] at this
+  · unfold Part.node
+    rw [ite_eq_right hx]
+    exact Nat.zero_le _
+
+/-- In a checked decomposition, the terminals of every part are local nodes other than the
+ground. -/
+theorem terminal_range_of_check (h : D.check N = true) (p : Fin D.parts.length) {k : ℕ}
+    (hk : k ∈ (D.part p).terminals) : k ≠ 0 ∧ k ≤ (D.part p).netlist.nodes :=
+  (facts h).terminals_range _ (List.get_mem _ _) k hk
+
+private theorem input_all_of_check (h : D.check N = true) (p : Fin D.parts.length)
+    (o : Option ℕ) : ((D.part p).input o).all (· < N.netlist.inputs) = true := by
+  rcases o with _ | k
+  · rfl
+  · simp only [Part.input, Option.bind_some]
+    split_ifs
+    · cases hg : (D.part p).inputMap[k]? with
+      | none => rfl
+      | some g =>
+        simpa using (netlist_check_of_check h (D.parts.get p) (List.get_mem _ _)).2 g
+          (List.mem_of_getElem? hg)
+    · rfl
+
+private theorem check_rename (h : D.check N = true) (p : Fin D.parts.length) {e : Element}
+    (he : e.check (D.part p).netlist.nodes (D.part p).netlist.inputs = true) :
+    (e.rename (D.part p).node (D.part p).input).check N.netlist.nodes N.netlist.inputs = true := by
+  have hi := input_all_of_check h p
+  cases e <;> simp_all [Element.rename, Element.check, node_le_of_check h p]
+
+/-- **The joined netlist of a checked decomposition is well-formed**: every branch is a renamed
+branch of a well-formed part. -/
+theorem check_netlist_of_check (h : D.check N = true) : N.netlist.check = true := by
+  have hF := facts h
+  simp only [Netlist.check, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  intro br hbr
+  obtain ⟨j, rfl⟩ := List.mem_iff_get.1 hbr
+  obtain ⟨⟨p, l⟩, rfl⟩ := hF.equiv.surjective j
+  rw [show hF.equiv ⟨p, l⟩ = hF.glob ⟨p, l⟩ from rfl, hF.get_glob]
+  have hc := (netlist_check_of_check h (D.parts.get p) (List.get_mem _ _)).1
+  simp only [Netlist.check, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hc
+  exact ⟨⟨node_le_of_check h p _, node_le_of_check h p _⟩,
+    check_rename h p (hc _ (List.get_mem _ l)).2⟩
 
 end Soundness
 

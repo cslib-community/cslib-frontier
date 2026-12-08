@@ -13,8 +13,6 @@ public import Mathlib.Data.ZMod.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Linear Arithmetic Circuits over OR, SUM, and XOR
@@ -215,18 +213,11 @@ theorem numPaths_eq [DecidableEq V] (C : LinearCircuit α β V) (u v : V) :
 
 theorem numPaths_eq_zero_of_rank_lt [DecidableEq V] (C : LinearCircuit α β V) {u v : V}
     (hlt : C.rank v < C.rank u) : C.numPaths u v = 0 := by
-  have hgen : ∀ k v, C.rank v = k → C.rank v < C.rank u → C.numPaths u v = 0 := by
-    intro k
-    induction k using Nat.strong_induction_on with
-    | _ k ih =>
-      intro v hvk hltv
-      have hne : u ≠ v := fun h => by subst h; omega
-      rw [numPaths_eq]
-      simp only [hne, ↓reduceIte, zero_add]
-      exact Finset.sum_eq_zero fun x hx =>
-        ih (C.rank x) (hvk ▸ C.rank_lt_of_mem_preds hx) x rfl
-          ((C.rank_lt_of_mem_preds hx).trans hltv)
-  exact hgen (C.rank v) v rfl hlt
+  fun_induction C.numPaths u v with
+  | case1 v ih =>
+    have hne : u ≠ v := fun h => by subst h; omega
+    simp only [hne, ↓reduceIte, zero_add]
+    exact Finset.sum_eq_zero fun x _ => ih x ((C.rank_lt_of_mem_preds x.property).trans hlt)
 
 theorem numPaths_self [DecidableEq V] (C : LinearCircuit α β V) (u : V) :
     C.numPaths u u = 1 := by
@@ -256,164 +247,133 @@ theorem numPaths_le_of_mem_edges [DecidableEq V] {C : LinearCircuit α β V} {u 
 rectifier circuit. -/
 theorem numPaths_pos_iff_walk [DecidableEq V] (C : LinearCircuit α β V) (u v : V) :
     0 < C.numPaths u v ↔ Nonempty (C.toRectifierCircuit.Walk u v) := by
-  have hgen : ∀ k v, C.rank v = k →
-      (0 < C.numPaths u v ↔ Nonempty (C.toRectifierCircuit.Walk u v)) := by
-    intro k
-    induction k using Nat.strong_induction_on with
-    | _ k ih =>
-      intro v hvk
-      rw [numPaths_eq]
-      constructor
-      · intro hpos
-        by_cases huv : u = v
-        · subst huv; exact ⟨.nil _⟩
-        · simp only [huv, ↓reduceIte, zero_add] at hpos
-          obtain ⟨w, hw, hwpos⟩ := Finset.exists_ne_zero_of_sum_ne_zero hpos.ne'
-          have hw' : 0 < C.numPaths u w := Nat.pos_of_ne_zero hwpos
-          obtain ⟨p⟩ := (ih (C.rank w) (hvk ▸ C.rank_lt_of_mem_preds hw) w rfl).mp hw'
-          exact ⟨p.append (.cons (mem_preds.mp hw) (.nil v))⟩
-      · rintro ⟨p⟩
-        have hstep : ∀ {a b : V} (q : C.toRectifierCircuit.Walk a b),
-            a = b ∨ ∃ w ∈ C.preds b, Nonempty (C.toRectifierCircuit.Walk a w) := by
-          intro a b q
-          induction q with
-          | nil x => exact Or.inl rfl
-          | @cons x y z hxy q' ihq =>
-            rcases ihq with rfl | ⟨w, hw, ⟨r⟩⟩
-            · exact Or.inr ⟨x, mem_preds.mpr hxy, ⟨.nil x⟩⟩
-            · exact Or.inr ⟨w, hw, ⟨.cons hxy r⟩⟩
-        rcases hstep p with rfl | ⟨w, hw, hwalk⟩
-        · simp
-        · have hwpos : 0 < C.numPaths u w :=
-            (ih (C.rank w) (hvk ▸ C.rank_lt_of_mem_preds hw) w rfl).mpr hwalk
-          have hle : C.numPaths u w ≤ ∑ x ∈ C.preds v, C.numPaths u x :=
-            Finset.single_le_sum (f := fun x => C.numPaths u x) (fun _ _ => Nat.zero_le _) hw
-          omega
-  exact hgen (C.rank v) v rfl
+  fun_induction C.numPaths u v with
+  | case1 v ih =>
+    rw [Finset.sum_attach (C.preds v) (fun w => C.numPaths u w)]
+    constructor
+    · intro hpos
+      by_cases huv : u = v
+      · subst huv; exact ⟨.nil _⟩
+      · simp only [huv, ↓reduceIte, zero_add] at hpos
+        obtain ⟨w, hw, hwpos⟩ := Finset.exists_ne_zero_of_sum_ne_zero hpos.ne'
+        obtain ⟨p⟩ := (ih ⟨w, hw⟩).mp (Nat.pos_of_ne_zero hwpos)
+        exact ⟨p.append (.cons (mem_preds.mp hw) (.nil v))⟩
+    · rintro ⟨p⟩
+      have hstep : ∀ {a b : V} (q : C.toRectifierCircuit.Walk a b),
+          a = b ∨ ∃ w ∈ C.preds b, Nonempty (C.toRectifierCircuit.Walk a w) := by
+        intro a b q
+        induction q with
+        | nil x => exact Or.inl rfl
+        | @cons x y z hxy q' ihq =>
+          rcases ihq with rfl | ⟨w, hw, ⟨r⟩⟩
+          · exact Or.inr ⟨x, mem_preds.mpr hxy, ⟨.nil x⟩⟩
+          · exact Or.inr ⟨w, hw, ⟨.cons hxy r⟩⟩
+      rcases hstep p with rfl | ⟨w, hw, hwalk⟩
+      · simp
+      · have hwpos : 0 < C.numPaths u w := (ih ⟨w, hw⟩).mpr hwalk
+        have hle : C.numPaths u w ≤ ∑ x ∈ C.preds v, C.numPaths u x :=
+          Finset.single_le_sum (f := fun x => C.numPaths u x) (fun _ _ => Nat.zero_le _) hw
+        omega
 
 /-- Exact path-counting recurrence from the source end (`u` stepping along outgoing edges). -/
 theorem numPaths_eq_sum_succ [DecidableEq V] (C : LinearCircuit α β V) (u v : V) :
     C.numPaths u v =
       (if u = v then 1 else 0) +
         ∑ w ∈ (C.edges.filter fun e => e.1 = u).image Prod.snd, C.numPaths w v := by
-  have hgen : ∀ k v, C.rank v = k →
-      C.numPaths u v =
-        (if u = v then 1 else 0) +
-          ∑ w ∈ (C.edges.filter fun e => e.1 = u).image Prod.snd, C.numPaths w v := by
-    intro k
-    induction k using Nat.strong_induction_on with
-    | _ k ih =>
-      intro v hvk
-      set succs := (C.edges.filter fun e => e.1 = u).image Prod.snd
-      have hmem_succs : ∀ w, w ∈ succs ↔ (u, w) ∈ C.edges := fun w => by
-        simp only [succs, mem_image, mem_filter, Prod.exists]
-        exact ⟨fun ⟨a, b, ⟨hab, ha⟩, hb⟩ => ha ▸ hb ▸ hab, fun h => ⟨u, w, ⟨h, rfl⟩, rfl⟩⟩
-      rw [numPaths_eq]
-      have hih : ∑ x ∈ C.preds v, C.numPaths u x =
-          ∑ x ∈ C.preds v, ((if u = x then 1 else 0) + ∑ w ∈ succs, C.numPaths w x) :=
-        Finset.sum_congr rfl fun x hx => ih (C.rank x) (hvk ▸ C.rank_lt_of_mem_preds hx) x rfl
-      rw [hih, Finset.sum_add_distrib, Finset.sum_comm]
-      have h1 : ∑ x ∈ C.preds v, (if u = x then 1 else 0) =
-          ∑ w ∈ succs, (if w = v then 1 else 0) := by
-        by_cases huv : (u, v) ∈ C.edges
-        · have hu : u ∈ C.preds v := mem_preds.mpr huv
-          have hv : v ∈ succs := (hmem_succs v).mpr huv
-          simp only [Finset.sum_ite_eq, Finset.sum_ite_eq', hu, hv, ↓reduceIte]
-        · have hu : u ∉ C.preds v := fun h => huv (mem_preds.mp h)
-          have hv : v ∉ succs := fun h => huv ((hmem_succs v).mp h)
-          simp only [Finset.sum_ite_eq, Finset.sum_ite_eq', hu, hv, ↓reduceIte]
-      have h2 : ∑ w ∈ succs, C.numPaths w v =
-          ∑ w ∈ succs, (if w = v then 1 else 0) +
-            ∑ w ∈ succs, ∑ x ∈ C.preds v, C.numPaths w x := by
-        rw [← Finset.sum_add_distrib]
-        exact Finset.sum_congr rfl fun w _ => numPaths_eq C w v
-      rw [h2, ← h1]
-  exact hgen (C.rank v) v rfl
+  set succs := (C.edges.filter fun e => e.1 = u).image Prod.snd
+  have hmem_succs : ∀ w, w ∈ succs ↔ (u, w) ∈ C.edges := fun w => by
+    simp only [succs, mem_image, mem_filter, Prod.exists]
+    exact ⟨fun ⟨a, b, ⟨hab, ha⟩, hb⟩ => ha ▸ hb ▸ hab, fun h => ⟨u, w, ⟨h, rfl⟩, rfl⟩⟩
+  fun_induction C.numPaths u v with
+  | case1 v ih =>
+    rw [Finset.sum_attach (C.preds v) (fun w => C.numPaths u w)]
+    have hih : ∑ x ∈ C.preds v, C.numPaths u x =
+        ∑ x ∈ C.preds v, ((if u = x then 1 else 0) + ∑ w ∈ succs, C.numPaths w x) :=
+      Finset.sum_congr rfl fun x hx => ih ⟨x, hx⟩
+    rw [hih, Finset.sum_add_distrib, Finset.sum_comm]
+    have h1 : ∑ x ∈ C.preds v, (if u = x then 1 else 0) =
+        ∑ w ∈ succs, (if w = v then 1 else 0) := by
+      by_cases huv : (u, v) ∈ C.edges
+      · have hu : u ∈ C.preds v := mem_preds.mpr huv
+        have hv : v ∈ succs := (hmem_succs v).mpr huv
+        simp only [Finset.sum_ite_eq, Finset.sum_ite_eq', hu, hv, ↓reduceIte]
+      · have hu : u ∉ C.preds v := fun h => huv (mem_preds.mp h)
+        have hv : v ∉ succs := fun h => huv ((hmem_succs v).mp h)
+        simp only [Finset.sum_ite_eq, Finset.sum_ite_eq', hu, hv, ↓reduceIte]
+    have h2 : ∑ w ∈ succs, C.numPaths w v =
+        ∑ w ∈ succs, (if w = v then 1 else 0) +
+          ∑ w ∈ succs, ∑ x ∈ C.preds v, C.numPaths w x := by
+      rw [← Finset.sum_add_distrib]
+      exact Finset.sum_congr rfl fun w _ => numPaths_eq C w v
+    rw [h2, ← h1]
 
 /-- Multiplicative path-count inequality along an intermediate vertex:
 `numPaths u w * numPaths w v ≤ numPaths u v`. -/
 theorem numPaths_mul_numPaths_le [DecidableEq V] (C : LinearCircuit α β V) (u w v : V) :
     C.numPaths u w * C.numPaths w v ≤ C.numPaths u v := by
-  have hgen : ∀ k v, C.rank v = k → C.numPaths u w * C.numPaths w v ≤ C.numPaths u v := by
-    intro k
-    induction k using Nat.strong_induction_on with
-    | _ k ih =>
-      intro v hvk
-      by_cases hwv : w = v
-      · subst hwv
-        rw [numPaths_self, mul_one]
-      · rw [numPaths_ne_eq C hwv, Finset.mul_sum, numPaths_eq C u v]
-        calc ∑ x ∈ C.preds v, C.numPaths u w * C.numPaths w x
-            ≤ ∑ x ∈ C.preds v, C.numPaths u x :=
-              Finset.sum_le_sum fun x hx =>
-                ih (C.rank x) (hvk ▸ C.rank_lt_of_mem_preds hx) x rfl
-          _ ≤ (if u = v then 1 else 0) + ∑ x ∈ C.preds v, C.numPaths u x :=
-              Nat.le_add_left _ _
-  exact hgen (C.rank v) v rfl
+  fun_induction C.numPaths u v with
+  | case1 v ih =>
+    rw [Finset.sum_attach (C.preds v) (fun x => C.numPaths u x)]
+    by_cases hwv : w = v
+    · subst hwv
+      rw [numPaths_self, mul_one, ← Finset.sum_attach (C.preds w) (fun x => C.numPaths u x),
+        ← numPaths]
+    · rw [numPaths_ne_eq C hwv, Finset.mul_sum]
+      calc ∑ x ∈ C.preds v, C.numPaths u w * C.numPaths w x
+          ≤ ∑ x ∈ C.preds v, C.numPaths u x :=
+            Finset.sum_le_sum fun x hx => ih ⟨x, hx⟩
+        _ ≤ (if u = v then 1 else 0) + ∑ x ∈ C.preds v, C.numPaths u x :=
+            Nat.le_add_left _ _
 
 /-- Algebraic evaluation of a circuit over any `AddCommMonoid R` (instantiated for `ℕ` and
 `ZMod 2`). Input gates evaluate to `x j`; all other gates evaluate to the sum of their
 predecessors. -/
 noncomputable def evalAdd {R : Type*} [AddCommMonoid R] [DecidableEq V]
     (C : LinearCircuit α β V) (x : β → R) (v : V) : R :=
-  have := Classical.dec (∃ j, C.inp j = v)
-  if h : ∃ j, C.inp j = v then x h.choose
-  else ∑ w ∈ (C.preds v).attach, C.evalAdd x w.val
+  Function.extend C.inp x (fun _ => ∑ w ∈ (C.preds v).attach, C.evalAdd x w.val) v
 termination_by C.rank v
 decreasing_by exact C.rank_lt_of_mem_preds w.property
 
 theorem evalAdd_inp {R : Type*} [AddCommMonoid R] [DecidableEq V]
     (C : LinearCircuit α β V) (x : β → R) (j : β) :
     C.evalAdd x (C.inp j) = x j := by
-  rw [evalAdd]
-  have h : ∃ j', C.inp j' = C.inp j := ⟨j, rfl⟩
-  simp only [h, ↓reduceDIte]
-  exact congrArg x (C.inp.injective h.choose_spec)
+  rw [evalAdd, C.inp.injective.extend_apply]
 
 theorem evalAdd_non_inp {R : Type*} [AddCommMonoid R] [DecidableEq V]
     (C : LinearCircuit α β V) (x : β → R) {v : V} (hv : v ∉ Set.range C.inp) :
     C.evalAdd x v = ∑ w ∈ C.preds v, C.evalAdd x w := by
-  rw [evalAdd]
-  have h : ¬ ∃ j, C.inp j = v := hv
-  simp only [h, ↓reduceDIte]
-  exact Finset.sum_attach (C.preds v) (fun w => C.evalAdd x w)
+  rw [evalAdd, Function.extend_apply' _ _ _ hv, Finset.sum_attach]
 
 /-- Algebraic evaluation over any commutative monoid equals the path-weighted linear combination
 of inputs: `evalAdd C x v = ∑ j, numPaths C (inp j) v • x j`. -/
 theorem evalAdd_eq [Fintype β] {R : Type*} [AddCommMonoid R] [DecidableEq V]
     (C : LinearCircuit α β V) (x : β → R) (v : V) :
     C.evalAdd x v = ∑ j : β, C.numPaths (C.inp j) v • x j := by
-  have hgen : ∀ k v, C.rank v = k →
-      C.evalAdd x v = ∑ j : β, C.numPaths (C.inp j) v • x j := by
-    intro k
-    induction k using Nat.strong_induction_on with
-    | _ k ih =>
-      intro v hvk
-      by_cases hv : v ∈ Set.range C.inp
-      · obtain ⟨j₀, rfl⟩ := hv
-        rw [evalAdd_inp]
-        symm
-        rw [Finset.sum_eq_single j₀]
-        · rw [numPaths_self, one_nsmul]
-        · intro j _ hj
-          have hne : C.inp j ≠ C.inp j₀ := fun h => hj (C.inp.injective h)
-          rw [numPaths_inp]
-          simp only [hne, ↓reduceIte, zero_nsmul]
-        · intro h; exact absurd (mem_univ j₀) h
-      · rw [evalAdd_non_inp C x hv]
-        calc ∑ w ∈ C.preds v, C.evalAdd x w
-            = ∑ w ∈ C.preds v, ∑ j : β, C.numPaths (C.inp j) w • x j :=
-              Finset.sum_congr rfl fun w hw =>
-                ih (C.rank w) (hvk ▸ C.rank_lt_of_mem_preds hw) w rfl
-          _ = ∑ j : β, ∑ w ∈ C.preds v, C.numPaths (C.inp j) w • x j :=
-              Finset.sum_comm
-          _ = ∑ j : β, (∑ w ∈ C.preds v, C.numPaths (C.inp j) w) • x j :=
-              Finset.sum_congr rfl fun j _ => Finset.sum_nsmul_assoc _ _ _
-          _ = ∑ j : β, C.numPaths (C.inp j) v • x j := by
-              refine Finset.sum_congr rfl fun j _ => ?_
-              have hne : C.inp j ≠ v := fun h => hv ⟨j, h⟩
-              rw [numPaths_ne_eq C hne]
-  exact hgen (C.rank v) v rfl
+  fun_induction C.evalAdd x v with
+  | case1 v ih =>
+    by_cases hv : v ∈ Set.range C.inp
+    · obtain ⟨j₀, rfl⟩ := hv
+      rw [C.inp.injective.extend_apply]
+      symm
+      rw [Finset.sum_eq_single j₀]
+      · rw [numPaths_self, one_nsmul]
+      · intro j _ hj
+        have hne : C.inp j ≠ C.inp j₀ := fun h => hj (C.inp.injective h)
+        rw [numPaths_inp]
+        simp only [hne, ↓reduceIte, zero_nsmul]
+      · intro h; exact absurd (mem_univ j₀) h
+    · rw [Function.extend_apply' _ _ _ hv, Finset.sum_attach]
+      calc ∑ w ∈ C.preds v, C.evalAdd x w
+          = ∑ w ∈ C.preds v, ∑ j : β, C.numPaths (C.inp j) w • x j :=
+            Finset.sum_congr rfl fun w hw => ih ⟨w, hw⟩
+        _ = ∑ j : β, ∑ w ∈ C.preds v, C.numPaths (C.inp j) w • x j :=
+            Finset.sum_comm
+        _ = ∑ j : β, (∑ w ∈ C.preds v, C.numPaths (C.inp j) w) • x j :=
+            Finset.sum_congr rfl fun j _ => Finset.sum_nsmul_assoc _ _ _
+        _ = ∑ j : β, C.numPaths (C.inp j) v • x j := by
+            refine Finset.sum_congr rfl fun j _ => ?_
+            have hne : C.inp j ≠ v := fun h => hv ⟨j, h⟩
+            rw [numPaths_ne_eq C hne]
 
 /-- Algebraic evaluation of a circuit in the `SUM` model `(ℕ, +)`. -/
 noncomputable def evalSUM [DecidableEq V] (C : LinearCircuit α β V) (x : β → ℕ) (v : V) : ℕ :=
@@ -426,60 +386,49 @@ noncomputable def evalXOR [DecidableEq V] (C : LinearCircuit α β V) (x : β �
 
 /-- Algebraic evaluation of a circuit in the `OR` model `(Bool, ∨)`. -/
 noncomputable def evalOR [DecidableEq V] (C : LinearCircuit α β V) (x : β → Bool) (v : V) : Bool :=
-  have := Classical.dec (∃ j, C.inp j = v)
-  if h : ∃ j, C.inp j = v then x h.choose
-  else
-    have := Classical.dec (∃ w : C.preds v, C.evalOR x w.val = true)
-    if ∃ w : C.preds v, C.evalOR x w.val = true then true else false
+  Function.extend C.inp x
+    (fun _ =>
+      have := Classical.dec (∃ w : C.preds v, C.evalOR x w.val = true)
+      decide (∃ w : C.preds v, C.evalOR x w.val = true)) v
 termination_by C.rank v
 decreasing_by all_goals exact C.rank_lt_of_mem_preds w.property
 
 theorem evalOR_inp [DecidableEq V] (C : LinearCircuit α β V) (x : β → Bool) (j : β) :
     C.evalOR x (C.inp j) = x j := by
-  rw [evalOR]
-  have h : ∃ j', C.inp j' = C.inp j := ⟨j, rfl⟩
-  simp only [h, ↓reduceDIte]
-  exact congrArg x (C.inp.injective h.choose_spec)
+  rw [evalOR, C.inp.injective.extend_apply]
 
 theorem evalOR_non_inp [DecidableEq V] (C : LinearCircuit α β V) (x : β → Bool) {v : V}
     (hv : v ∉ Set.range C.inp) :
     C.evalOR x v = true ↔ ∃ w ∈ C.preds v, C.evalOR x w = true := by
-  rw [evalOR]
-  have h : ¬ ∃ j, C.inp j = v := hv
-  simp only [h, ↓reduceDIte, ite_eq_left_iff, Bool.false_eq_true, imp_false, Classical.not_not,
-    Subtype.exists, exists_prop]
+  rw [evalOR, Function.extend_apply' _ _ _ hv]
+  simp only [decide_eq_true_eq, Subtype.exists, exists_prop]
 
 /-- Algebraic `OR`-evaluation equals reachability from some `true` input. -/
 theorem evalOR_eq [DecidableEq V] (C : LinearCircuit α β V) (x : β → Bool) (v : V) :
     C.evalOR x v = true ↔ ∃ j : β, x j = true ∧ 0 < C.numPaths (C.inp j) v := by
-  have hgen : ∀ k v, C.rank v = k →
-      (C.evalOR x v = true ↔ ∃ j : β, x j = true ∧ 0 < C.numPaths (C.inp j) v) := by
-    intro k
-    induction k using Nat.strong_induction_on with
-    | _ k ih =>
-      intro v hvk
-      by_cases hv : v ∈ Set.range C.inp
-      · obtain ⟨j₀, rfl⟩ := hv
-        rw [evalOR_inp]
-        constructor
-        · intro hx; exact ⟨j₀, hx, by rw [numPaths_self]; omega⟩
-        · rintro ⟨j, hx, hpos⟩
-          rw [numPaths_inp] at hpos
-          split_ifs at hpos with heq
-          · exact C.inp.injective heq ▸ hx
-          · omega
-      · rw [evalOR_non_inp C x hv]
-        constructor
-        · rintro ⟨w, hw, hweval⟩
-          obtain ⟨j, hx, hpos⟩ := (ih (C.rank w) (hvk ▸ C.rank_lt_of_mem_preds hw) w rfl).mp hweval
-          exact ⟨j, hx, hpos.trans_le (C.numPaths_le_of_mem_edges (mem_preds.mp hw))⟩
-        · rintro ⟨j, hx, hpos⟩
-          have hne : C.inp j ≠ v := fun h => hv ⟨j, h⟩
-          rw [numPaths_ne_eq C hne] at hpos
-          obtain ⟨w, hw, hwne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hpos.ne'
-          refine ⟨w, hw, (ih (C.rank w) (hvk ▸ C.rank_lt_of_mem_preds hw) w rfl).mpr
-            ⟨j, hx, Nat.pos_of_ne_zero hwne⟩⟩
-  exact hgen (C.rank v) v rfl
+  fun_induction C.evalOR x v with
+  | case1 v ih =>
+    by_cases hv : v ∈ Set.range C.inp
+    · obtain ⟨j₀, rfl⟩ := hv
+      rw [C.inp.injective.extend_apply]
+      constructor
+      · intro hx; exact ⟨j₀, hx, by rw [numPaths_self]; omega⟩
+      · rintro ⟨j, hx, hpos⟩
+        rw [numPaths_inp] at hpos
+        split_ifs at hpos with heq
+        · exact C.inp.injective heq ▸ hx
+        · omega
+    · rw [Function.extend_apply' _ _ _ hv]
+      simp only [decide_eq_true_eq, Subtype.exists, exists_prop]
+      constructor
+      · rintro ⟨w, hw, hweval⟩
+        obtain ⟨j, hx, hpos⟩ := (ih ⟨w, hw⟩).mp hweval
+        exact ⟨j, hx, hpos.trans_le (C.numPaths_le_of_mem_edges (mem_preds.mp hw))⟩
+      · rintro ⟨j, hx, hpos⟩
+        have hne : C.inp j ≠ v := fun h => hv ⟨j, h⟩
+        rw [numPaths_ne_eq C hne] at hpos
+        obtain ⟨w, hw, hwne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hpos.ne'
+        exact ⟨w, hw, (ih ⟨w, hw⟩).mpr ⟨j, hx, Nat.pos_of_ne_zero hwne⟩⟩
 
 theorem evalSUM_eq [Fintype β] [DecidableEq V] (C : LinearCircuit α β V) (x : β → ℕ) (v : V) :
     C.evalSUM x v = ∑ j : β, C.numPaths (C.inp j) v * x j := by
@@ -642,28 +591,23 @@ def reindexVertices (C : LinearCircuit α β V) (e : V ≃ V') : LinearCircuit �
 theorem numPaths_reindexVertices [DecidableEq V] [DecidableEq V'] (C : LinearCircuit α β V)
     (e : V ≃ V') (u v : V) :
     (C.reindexVertices e).numPaths (e u) (e v) = C.numPaths u v := by
-  have hgen : ∀ k v, C.rank v = k →
-      (C.reindexVertices e).numPaths (e u) (e v) = C.numPaths u v := by
-    intro k
-    induction k using Nat.strong_induction_on with
-    | _ k ih =>
-      intro v hvk
-      rw [numPaths_eq, numPaths_eq, if_congr e.apply_eq_iff_eq rfl rfl]
-      congr 1
-      have hpreds : (C.reindexVertices e).preds (e v) = (C.preds v).image e := by
-        ext x
-        simp only [mem_preds, reindexVertices, RectifierCircuit.reindexVertices, mem_map,
-          Equiv.coe_toEmbedding, Equiv.prodCongr_apply, Prod.map_apply, Prod.mk.injEq,
-          mem_image, Prod.exists]
-        constructor
-        · rintro ⟨a, b, hab, rfl, hbv⟩
-          exact ⟨a, (e.injective hbv) ▸ hab, rfl⟩
-        · rintro ⟨a, hav, rfl⟩
-          exact ⟨a, v, hav, rfl, rfl⟩
-      rw [hpreds, Finset.sum_image (fun _ _ _ _ h => e.injective h)]
-      exact Finset.sum_congr rfl fun w hw =>
-        ih (C.rank w) (hvk ▸ C.rank_lt_of_mem_preds hw) w rfl
-  exact hgen (C.rank v) v rfl
+  fun_induction C.numPaths u v with
+  | case1 v ih =>
+    rw [numPaths_eq, Finset.sum_attach (C.preds v) (fun w => C.numPaths u w),
+      if_congr e.apply_eq_iff_eq rfl rfl]
+    congr 1
+    have hpreds : (C.reindexVertices e).preds (e v) = (C.preds v).image e := by
+      ext x
+      simp only [mem_preds, reindexVertices, RectifierCircuit.reindexVertices, mem_map,
+        Equiv.coe_toEmbedding, Equiv.prodCongr_apply, Prod.map_apply, Prod.mk.injEq,
+        mem_image, Prod.exists]
+      constructor
+      · rintro ⟨a, b, hab, rfl, hbv⟩
+        exact ⟨a, (e.injective hbv) ▸ hab, rfl⟩
+      · rintro ⟨a, hav, rfl⟩
+        exact ⟨a, v, hav, rfl, rfl⟩
+    rw [hpreds, Finset.sum_image (fun _ _ _ _ h => e.injective h)]
+    exact Finset.sum_congr rfl fun w hw => ih ⟨w, hw⟩
 
 theorem Computes.reindexVertices [DecidableEq V] [DecidableEq V'] {m : CircuitModel}
     {C : LinearCircuit α β V} {A : Matrix α β Bool} (hC : C.Computes m A) (e : V ≃ V') :
@@ -690,47 +634,23 @@ def reindexPoles (C : LinearCircuit α β V) (eα : α ≃ α') (eβ : β ≃ β
 theorem numPaths_reindexPoles [DecidableEq V] (C : LinearCircuit α β V)
     (eα : α ≃ α') (eβ : β ≃ β') (u v : V) :
     (C.reindexPoles eα eβ).numPaths u v = C.numPaths u v := by
-  have hgen : ∀ k v, C.rank v = k →
-      (C.reindexPoles eα eβ).numPaths u v = C.numPaths u v := by
-    intro k
-    induction k using Nat.strong_induction_on with
-    | _ k ih =>
-      intro v hvk
-      rw [numPaths_eq, numPaths_eq]
-      congr 1
-      have hpreds : (C.reindexPoles eα eβ).preds v = C.preds v := rfl
-      rw [hpreds]
-      exact Finset.sum_congr rfl fun w hw =>
-        ih (C.rank w) (hvk ▸ C.rank_lt_of_mem_preds hw) w rfl
-  exact hgen (C.rank v) v rfl
+  fun_induction C.numPaths u v with
+  | case1 v ih =>
+    rw [numPaths_eq, Finset.sum_attach (C.preds v) (fun w => C.numPaths u w)]
+    congr 1
+    exact Finset.sum_congr rfl fun w hw => ih ⟨w, hw⟩
 
 theorem Computes.reindexPoles [DecidableEq V] {m : CircuitModel}
     {C : LinearCircuit α β V} {A : Matrix α β Bool} (hC : C.Computes m A)
     (eα : α ≃ α') (eβ : β ≃ β') :
     (C.reindexPoles eα eβ).Computes m (Matrix.reindex eα eβ A) := by
-  cases m with
-  | or =>
-    intro i' j'
-    have hp := C.numPaths_reindexPoles eα eβ (C.inp (eβ.symm j')) (C.out (eα.symm i'))
-    change (Matrix.reindex eα eβ A) i' j' = true ↔
-      0 < (C.reindexPoles eα eβ).numPaths (C.inp (eβ.symm j')) (C.out (eα.symm i'))
-    rw [hp, Matrix.reindex_apply, Matrix.submatrix_apply]
-    exact hC (eα.symm i') (eβ.symm j')
-  | sum =>
-    intro i' j'
-    have hp := C.numPaths_reindexPoles eα eβ (C.inp (eβ.symm j')) (C.out (eα.symm i'))
-    change (C.reindexPoles eα eβ).numPaths (C.inp (eβ.symm j')) (C.out (eα.symm i')) =
-      ((Matrix.reindex eα eβ A) i' j').toNat
-    rw [hp, Matrix.reindex_apply, Matrix.submatrix_apply]
-    exact hC (eα.symm i') (eβ.symm j')
-  | xor =>
-    intro i' j'
-    have hp := C.numPaths_reindexPoles eα eβ (C.inp (eβ.symm j')) (C.out (eα.symm i'))
-    change ((C.reindexPoles eα eβ).numPaths (C.inp (eβ.symm j')) (C.out (eα.symm i')) : ZMod 2) =
-      if (Matrix.reindex eα eβ A) i' j' then 1 else 0
-    rw [hp]
+  cases m <;>
+  · intro i' j'
+    have hp : (C.reindexPoles eα eβ).numPaths ((C.reindexPoles eα eβ).inp j')
+        ((C.reindexPoles eα eβ).out i') = C.numPaths (C.inp (eβ.symm j')) (C.out (eα.symm i')) :=
+      C.numPaths_reindexPoles eα eβ (C.inp (eβ.symm j')) (C.out (eα.symm i'))
     have hA : (Matrix.reindex eα eβ A) i' j' = A (eα.symm i') (eβ.symm j') := rfl
-    rw [hA]
+    rw [hp, hA]
     exact hC (eα.symm i') (eβ.symm j')
 
 /-- The trivial depth-`1` circuit computing `A` in all three models, with size `|A|`. -/

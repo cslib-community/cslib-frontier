@@ -104,7 +104,7 @@ theorem Game.advantage_bind_units_le (N : ℕ) [NeZero N] (k : ZMod N → Game) 
     Game.advantage ((PMF.uniformOfFintype (ZMod N)).bind k)
       ((PMF.uniformOfFintype (ZMod N)ˣ).bind fun u => k u) ≤
       ((N - N.totient : ℕ) : ℝ≥0) / N := by
-  rw [← NNReal.coe_le_coe, Game.advantage_eq_nndist, coe_nndist,
+  rw [← NNReal.coe_le_coe, Game.advantage_eq_nnDist, coe_nnDist,
     show (PMF.uniformOfFintype (ZMod N)ˣ).bind (fun u => k u) =
       ((PMF.uniformOfFintype (ZMod N)ˣ).map Units.val).bind k from (PMF.bind_map _ _ _).symm]
   exact (PMF.dist_bind_le _ _ k).trans_eq (by

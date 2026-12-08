@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.PublicPairSigning
--- Reads private `History` and `accepted`, plus unexposed `publicPairSigning` and `Xofs.verify`.
-import all CslibFrontier.Crypto.Computational.MLDSA.PublicPairSigning
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Bind
 
@@ -97,15 +95,9 @@ private theorem verify_of_sameRepresentative {C : QuantumSigningForger} {s : Lev
     have accepted : (G.verify s pk f.message f.context f.signature).getD false = true :=
       (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp win).1).1
     cases h : G.verify s pk f.message f.context f.signature <;> simp_all
-  obtain ⟨A, σ, c, hA, hd, hc, check⟩ := parsed_of_verifyWithExpansion (f := f) hv
-  obtain ⟨short, hash⟩ : ResponseShort s.params σ.z ∧
-      G.h256.read (commitmentInput s (hintedCommitment s (publicKey s pk A) σ c)
-        (G.messageRepresentative pk (formattedMessage f))) (digestBytes s) = σ.digest := by
-    have chk := check
-    simp only [Xofs.check, Bool.and_eq_true, decide_eq_true_eq] at chk
-    exact chk
+  obtain ⟨A, σ, c, hA, hd, hc, short, hash⟩ := parsed_of_verifyWithExpansion (f := f) hv
   obtain ⟨d, val⟩ := FixedBytes.exists_toList
-    (show σ.digest.length = digestBytes s by rw [← hash, G.h256.length_read])
+    (show σ.digest.length = digestBytes s by rw [← hash, length_commitmentDigest])
   have challenge : base.sampleInBall s σ.digest = some c := by
     have agree : G.sampleInBall s d.toList = base.sampleInBall s d.toList := r.history.challenge d
     rwa [val, hc, eq_comm] at agree
@@ -114,17 +106,19 @@ private theorem verify_of_sameRepresentative {C : QuantumSigningForger} {s : Lev
     (r.history.read_digest _).elim (·.symm.trans hash) fun ⟨_, mem, he⟩ =>
       False.elim (r.ne_written_digest_of_newDigestWin win mem
         ((digest_of_sigDecode hd).trans (hash.symm.trans he)))
-  have checked : base.check s (publicKey s pk A)
-      (base.messageRepresentative pk (formattedMessage f)) σ c := by
-    simp only [Xofs.check, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨short, rep ▸ unchanged⟩
+  have hctx : f.context.length ≤ 255 := context_length_of_verifyWithExpansion hv
+  have hpk : pk.length = 32 + 320 * s.params.k := by
+    rw [Xofs.verify, Xofs.verifyWithExpansion_eq] at hv
+    by_contra hne
+    simp [guard, hctx, hne] at hv
+  change G.messageRepresentative pk (formatMessage f.message f.context) =
+    base.messageRepresentative pk (formatMessage f.message f.context) at rep
   change base.verify s pk f.message f.context f.signature = some true
-  simp only [formattedMessage] at check checked
-  simp only [Xofs.verify, Xofs.verifyWithExpansion, Xofs.verifyInternalWith, hd, hA, hc,
-    Option.bind_eq_bind, Option.bind_some, check] at hv
-  simpa only [Xofs.verify, Xofs.verifyWithExpansion, Xofs.verifyInternalWith, hd,
-    (r.history.matrix (pk.take 32)).symm.trans hA, challenge,
-    Option.bind_eq_bind, Option.bind_some, checked] using hv
+  rw [Xofs.verify, Xofs.verifyWithExpansion_eq]
+  simp only [guard, hctx, ↓reduceIte, hpk, bne_self_eq_false, Bool.false_eq_true, hd,
+    (r.history.matrix (pk.take 32)).symm.trans hA, challenge, Option.bind_eq_bind,
+    Option.bind_some, Option.pure_def, Option.some.injEq, Bool.and_eq_true, decide_eq_true_eq]
+  exact ⟨short, by simpa only [Xofs.commitmentDigest, formattedMessage, ← rep] using unchanged⟩
 
 /-- Check an accepted fresh digest under the raw oracles from before signing. The excess
 over the original verifier on the very same forgery and log is bounded by a computable event

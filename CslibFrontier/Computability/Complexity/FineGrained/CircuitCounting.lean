@@ -11,11 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.CNF
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingCSP
-public import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeModelCount
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeModelCount
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
@@ -157,14 +157,14 @@ private theorem computableInPolyTime_reachWiresRaw (encOp : σ.Op ↪ List Bool)
   refine foldlWith_of_bounded_growth (by polytime) (by polytime) (by polytime)
     (computableInPolyTime_reachStep encOp)
     (growth := fun r => (encList (Circuit.encGate encOp) r.2.1).length)
-    hgates.polyBounded_length fun r seen gj hmem => ?_
-  unfold Compiler.reachStep
+    hgates.polyBounded_length fun r seen ⟨g, j⟩ hmem => ?_
+  dsimp only [Compiler.reachStep]
   split_ifs
   · rw [encList_append, List.length_append]
-    have hmem_g : gj.1 ∈ r.2.1 :=
+    have hmem_g : g ∈ r.2.1 :=
       List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp (List.mem_reverse.mp hmem))
     have hg_le := length_le_encList_of_mem (Circuit.encGate encOp) hmem_g
-    have harg_le : (encList encNat gj.1.2).length ≤ (Circuit.encGate encOp gj.1).length := by
+    have harg_le : (encList encNat g.2).length ≤ (Circuit.encGate encOp g).length := by
       rw [Circuit.encGate, length_encProd]
       omega
     omega

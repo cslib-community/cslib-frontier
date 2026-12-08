@@ -31,8 +31,9 @@ Kernel-checked examples (without `native_decide`) and Word-RAM execution checks 
 3. **Further pure instances:** a `4 × 4` upper-triangular graph (one phase, perfect matching), an
    unbalanced `5 × 3` graph (matching and cover of size `2`, plus `card_hopcroftKarp_matching_eq`),
    and positive and negative `decidePerfectMatchingHK` instances.
-4. **Word-RAM `O((m + r + |E|) √ν)` sparse and `O((m + r)² √ν)` dense execution:** ordinary
-   `module` client instantiations of `executesList_sparseMatching`,
+4. **Word-RAM execution in `O((1 + m + r + |E|) (1 + √ν))` for sparse inputs and
+   `O((1 + m + r)² (1 + √ν))` for dense inputs.** Ordinary `module` client instantiations of
+   `executesList_sparseMatching`,
    `executesList_sparseMatching_sqrt_min`, `executes_sparseCard`, `executes_sparsePerfect`,
    `decidesInTime_sparsePerfect`, `executesList_denseMatching`, and `executes_denseCard`, plus
    compiled runs of the flat `Program`s across empty, unbalanced, non-involution 3-cycle,
@@ -202,7 +203,7 @@ theorem noPerfGraph_not_hasPerfectMatching :
   rw [← decidePerfectMatchingHK_eq_true_iff (bipAdjValid_denseBipAdj noPerfGraph)]
   decide
 
-/-! ### 4. Word-RAM `O((m + r + |E|) √ν)` sparse and `O((m + r)² √ν)` dense checks -/
+/-! ### 4. Sparse and dense Word-RAM execution checks -/
 
 private def emptySparse : SparseInstance := ⟨0, 0, Fin.elim0⟩
 private def leftEmptySparse : SparseInstance := ⟨0, 2, Fin.elim0⟩
@@ -283,7 +284,7 @@ example : ∃ b n,
       b ≤ 1 ∧ (b = 1 ↔ perfSparse.HasPerfectMatching) :=
   decidesInTime_sparsePerfect perfSparse 16 (by decide) (by decide)
 
-/-- Minimal-width boundary (`emptySparse.wordBound = 14 < 2 ^ 4`). -/
+/-- Minimal-width boundary (`emptySparse.wordBound = 12 < 2 ^ 4`). -/
 example : ∃ steps,
     ExecutesList 4 sparseMatchingProgram (.init emptySparse.encode) [] steps ∧
       steps ≤ sparseTime 0 0 0 0 :=

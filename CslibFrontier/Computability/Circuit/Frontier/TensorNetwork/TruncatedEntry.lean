@@ -249,6 +249,6 @@ noncomputable def TruncatedContractionAlgorithm.ofEntry
     (fun C => by
       obtain ⟨K, hK⟩ := EntryContraction.exists_entry_le_of_entryAdmissible ce C
       exact ⟨K, fun s r G hA => hK s r G hA.1⟩)
-    (fun _ _ _ _ hA => ⟨hA.1.2.1, hA.1.2.2.1, hA.2⟩)
+    (fun _ _ _ _ ⟨⟨_, hsm, hmC, _, _⟩, hverts⟩ => ⟨hsm, hmC, hverts⟩)
 
 end Cslib.Circuits.Frontier
