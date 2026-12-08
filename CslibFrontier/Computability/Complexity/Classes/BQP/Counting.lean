@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 import CslibFrontier.Computability.Complexity.Classes.Counting.Space
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -64,21 +65,69 @@ namespace Cslib.Quantum
 
 open Turing.MultiTapeTM
 
-/-- One simulation step, written with polynomial-time list operations. -/
-private theorem pathStep_eq (p : (List Bool × List Bool × Bool) × GateCode) :
-    pathStep p.1 p.2 =
-      if p.2.1 then
-        (if p.2.2.1 < p.1.1.length then
-            p.1.1.take p.2.2.1 ++ p.1.2.1.headD false :: p.1.1.drop (p.2.2.1 + 1) else p.1.1,
-          p.1.2.1.tail, p.1.2.2 ^^ (p.1.1.getD p.2.2.1 false && p.1.2.1.headD false))
-      else
-        (if p.2.2.1 < p.1.1.length then
-            p.1.1.take p.2.2.1 ++
-              (p.1.1.getD p.2.2.1 false ^^ p.2.2.2.all fun c => p.1.1.getD c false) ::
-                p.1.1.drop (p.2.2.1 + 1) else p.1.1,
-          p.1.2.1, p.1.2.2) := by
-  obtain ⟨⟨s, π, σ⟩, ⟨_ | _, t, cs⟩⟩ := p <;>
-    simp only [pathStep, List.set_eq_take_append_cons_drop] <;> rfl
+/-- Quantum path-simulation state `(reg, path, phase)`. -/
+private structure PathState where
+  /-- Current qubit register bitstring. -/
+  reg : List Bool
+  /-- Remaining unread Hadamard path bits. -/
+  path : List Bool
+  /-- Accumulated sign bit (`true` for `-1`). -/
+  phase : Bool
+
+/-- Encoding of `PathState` matching `encProd encBits (encProd encBits encBool)`. -/
+private enc_structure encPathState : PathState where
+  reg : encBits, path : encBits, phase : encBool
+
+/-- Unpacked Hadamard/Toffoli gate code `(isHadamard, target, controls)`. -/
+private structure GateFields where
+  /-- Whether this gate is a Hadamard (`true`) or Toffoli (`false`) gate. -/
+  isHadamard : Bool
+  /-- Target wire index (unary). -/
+  target : ℕ
+  /-- Control wire indices (unary list). -/
+  controls : List ℕ
+
+/-- Encoding of `GateFields` matching `encGateCode`. -/
+private enc_structure encGateFields : GateFields where
+  isHadamard : encBool, target : encUnary, controls : (encList encUnary)
+
+/-- Input `(state, gate)` to one path simulation step. -/
+private structure PathStepIn where
+  /-- Current simulation state. -/
+  state : PathState
+  /-- Next gate to apply. -/
+  gate : GateFields
+
+/-- Encoding of `PathStepIn` matching
+`encProd (encProd encBits (encProd encBits encBool)) encGateCode`. -/
+private enc_structure encPathStepIn : PathStepIn where
+  state : encPathState, gate : encGateFields
+
+/-- One simulation step on `PathState` and `GateFields`, written with polynomial-time list
+operations. -/
+private def pathStepStruct (st : PathState) (g : GateFields) : PathState :=
+  if g.isHadamard then
+    ⟨if g.target < st.reg.length then
+        st.reg.take g.target ++ st.path.headD false :: st.reg.drop (g.target + 1) else st.reg,
+      st.path.tail, st.phase ^^ (st.reg.getD g.target false && st.path.headD false)⟩
+  else
+    ⟨if g.target < st.reg.length then
+        st.reg.take g.target ++
+          (st.reg.getD g.target false ^^ g.controls.all fun c => st.reg.getD c false) ::
+            st.reg.drop (g.target + 1) else st.reg,
+      st.path, st.phase⟩
+
+private theorem pathStep_eq_struct (st : List Bool × List Bool × Bool) (g : GateCode) :
+    let r := pathStepStruct ⟨st.1, st.2.1, st.2.2⟩ ⟨g.1, g.2.1, g.2.2⟩
+    pathStep st g = (r.reg, r.path, r.phase) := by
+  obtain ⟨s, π, σ⟩ := st
+  obtain ⟨_ | _, t, cs⟩ := g <;>
+    simp only [pathStep, pathStepStruct, List.set_eq_take_append_cons_drop] <;> rfl
+
+private theorem computableInPolyTime_pathStep_struct :
+    ComputableInPolyTime (fun p : PathStepIn => pathStepStruct p.state p.gate)
+      encPathStepIn encPathState := by
+  polytime [pathStepStruct]
 
 /-- **The path simulation step runs in polynomial time**, with the register and the unread path
 as raw bit strings. -/
@@ -86,8 +135,14 @@ theorem computableInPolyTime_pathStep :
     ComputableInPolyTime (fun p : (List Bool × List Bool × Bool) × GateCode => pathStep p.1 p.2)
       (encProd (encProd encBits (encProd encBits encBool)) encGateCode)
       (encProd encBits (encProd encBits encBool)) := by
-  simp only [pathStep_eq]
-  polytime
+  have h := computableInPolyTime_pathStep_struct.comp
+    (by fun_prop : ComputableInPolyTime
+      (fun p : (List Bool × List Bool × Bool) × GateCode =>
+        (⟨⟨p.1.1, p.1.2.1, p.1.2.2⟩, ⟨p.2.1, p.2.2.1, p.2.2.2⟩⟩ : PathStepIn))
+      (encProd (encProd encBits (encProd encBits encBool)) encGateCode) encPathStepIn)
+  exact h.of_enc_eq fun p => by
+    rw [pathStep_eq_struct]
+    rfl
 
 /-- A simulation step never lengthens the encoded state. -/
 private theorem length_encProd_pathStep (st : List Bool × List Bool × Bool) (g : GateCode) :
@@ -112,6 +167,29 @@ namespace Cslib.Complexity
 
 open Quantum Turing.MultiTapeTM
 
+/-- Instance paired with the first Hadamard path bitstring. -/
+private structure PathPairPrefix (α : Type) where
+  /-- Input instance. -/
+  inst : α
+  /-- First Hadamard path bitstring. -/
+  path₁ : List Bool
+
+/-- Encoding of `PathPairPrefix α` matching `encProd enc encBits`. -/
+private enc_structure encPathPairPrefix (α : Type) (enc : α ↪ List Bool) :
+    PathPairPrefix α where
+  inst : enc, path₁ : encBits
+
+/-- Input `(left, path₂)` for evaluating an acceptance-overlap summand over path pairs. -/
+private structure PathPairIn (α : Type) where
+  /-- Instance and first Hadamard path. -/
+  left : PathPairPrefix α
+  /-- Second Hadamard path bitstring. -/
+  path₂ : List Bool
+
+/-- Encoding of `PathPairIn α` matching `encProd (encProd enc encBits) encBits`. -/
+private enc_structure encPathPairIn (α : Type) (enc : α ↪ List Bool) : PathPairIn α where
+  left : (encPathPairPrefix α enc), path₂ : encBits
+
 variable {α : Type} {enc : α ↪ List Bool}
 
 /-- **Acceptance overlaps are `GapP` functions**: for gate codes and two registers computed in
@@ -125,25 +203,38 @@ theorem onesPairGap_mem_GapP (S : List ℕ) {gs : α → List GateCode} {X X' : 
   have hh : ComputableInPolyTime h enc encUnary := by
     simp only [h, hadamardCount_eq_countP]; fun_prop
   -- the simulations along the two paths of a pair
-  let run₁ : (α × List Bool) × List Bool → List Bool × List Bool × Bool := fun p =>
-    (gs p.1.1).foldl pathStep (X p.1.1, p.1.2, false)
-  let run₂ : (α × List Bool) × List Bool → List Bool × List Bool × Bool := fun p =>
-    (gs p.1.1).foldl pathStep (X' p.1.1, p.2, false)
-  have hrun₁ : ComputableInPolyTime run₁ (encProd (encProd enc encBits) encBits)
-      (encProd encBits (encProd encBits encBool)) :=
-    computableInPolyTime_foldl_pathStep (by fun_prop) (by fun_prop)
-  have hrun₂ : ComputableInPolyTime run₂ (encProd (encProd enc encBits) encBits)
-      (encProd encBits (encProd encBits encBool)) :=
-    computableInPolyTime_foldl_pathStep (by fun_prop) (by fun_prop)
-  let T : (α × List Bool) × List Bool → ℤ := fun p =>
-    if (run₁ p).1 = (run₂ p).1 ∧ (S.all fun i => (run₁ p).1.getD i false) = true then
-      (if (run₁ p).2.2 ^^ (run₂ p).2.2 then -1 else 1) else 0
+  let toState (s : List Bool × List Bool × Bool) : PathState := ⟨s.1, s.2.1, s.2.2⟩
+  let run₁ : PathPairIn α → PathState := fun p =>
+    toState ((gs p.left.inst).foldl pathStep (X p.left.inst, p.left.path₁, false))
+  let run₂ : PathPairIn α → PathState := fun p =>
+    toState ((gs p.left.inst).foldl pathStep (X' p.left.inst, p.path₂, false))
+  have hrun₁ : ComputableInPolyTime run₁ (encPathPairIn α enc) encPathState :=
+    (computableInPolyTime_foldl_pathStep (by fun_prop) (by fun_prop)).of_enc_eq fun _ => rfl
+  have hrun₂ : ComputableInPolyTime run₂ (encPathPairIn α enc) encPathState :=
+    (computableInPolyTime_foldl_pathStep (by fun_prop) (by fun_prop)).of_enc_eq fun _ => rfl
+  have hreg₁ := encPathState_reg_polyTime hrun₁
+  have _ := encPathState_reg_polyTime hrun₂
+  have _ := encPathState_phase_polyTime hrun₁
+  have _ := encPathState_phase_polyTime hrun₂
+  let Tstruct : PathPairIn α → ℤ := fun p =>
+    if (run₁ p).reg = (run₂ p).reg ∧ (S.all fun i => (run₁ p).reg.getD i false) = true then
+      (if (run₁ p).phase ^^ (run₂ p).phase then -1 else 1) else 0
   have hall : ComputableInPolyTime
-      (fun p : (α × List Bool) × List Bool => S.all fun i => (run₁ p).1.getD i false)
-      (encProd (encProd enc encBits) encBits) encBool :=
-    ComputableInPolyTime.allWithInput (encA := encUnary) (.const S) (by polytime)
+      (fun p : PathPairIn α => S.all fun i => (run₁ p).reg.getD i false)
+      (encPathPairIn α enc) encBool := by
+    have _ : ComputableInPolyTime (fun p : PathPairIn α × ℕ => (run₁ p.1).reg)
+        (encProd (encPathPairIn α enc) encUnary) encBits :=
+      hreg₁.comp (ComputableInPolyTime.fst _ _)
+    exact ComputableInPolyTime.allWithInput (encA := encUnary) (.const S) (by polytime)
+  have hTstruct : ComputableInPolyTime Tstruct (encPathPairIn α enc) encIntBin := by
+    dsimp only [Tstruct]
+    fun_prop
+  let T : (α × List Bool) × List Bool → ℤ := fun p => Tstruct ⟨⟨p.1.1, p.1.2⟩, p.2⟩
   have hT : T ∈ GapP (encProd (encProd enc encBits) encBits) :=
-    mem_GapP_of_polyTime (by dsimp only [T]; fun_prop)
+    mem_GapP_of_polyTime (hTstruct.comp
+      (by fun_prop : ComputableInPolyTime
+        (fun p : (α × List Bool) × List Bool => (⟨⟨p.1.1, p.1.2⟩, p.2⟩ : PathPairIn α))
+        (encProd (encProd enc encBits) encBits) (encPathPairIn α enc)))
   convert GapP.sum_bits_mem (GapP.sum_bits_mem hT (r := fun p : α × List Bool => h p.1)
     (by fun_prop)) hh using 2 with a
   rw [onesPairGap]
