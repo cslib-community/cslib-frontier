@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Asymptotics.Lemmas
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -263,8 +264,7 @@ theorem tendsto_numGroups_atTop : Tendsto numGroups atTop atTop := by
       show 0 ≤ tau n * Real.log (2 * (auxDim n : ℝ) + 1) by positivity]
   have hlt : 1 / (numGroups n : ℝ) < 1 / ((B : ℝ) + 1) := hinv.trans_lt hrc
   rw [one_div_lt_one_div hr_pos (by positivity)] at hlt
-  have hnat : B + 1 < numGroups n := by
-    rw [← Nat.cast_lt (α := ℝ)]; push_cast; linarith
+  have hnat : B + 1 < numGroups n := Nat.cast_lt (α := ℝ).mp (by cast_linarith)
   omega
 
 /-- For any bound `B`, there are only finitely many `n` with `numGroups n < B`. -/
@@ -306,8 +306,8 @@ private theorem log_add_sixteen_le_clog_two {n : ℕ} (hn : 16 ≤ n) :
   have hlam4 : (4 : ℝ) ≤ lam := Nat.cast_le.mpr <|
     (Nat.clog_pow 2 4 one_lt_two).symm.le.trans (Nat.clog_mono_right 2 (by omega))
   have hpow : (n : ℝ) + 16 ≤ (2 : ℝ) ^ (lam + 1) := by
-    have hn_le : (n : ℝ) ≤ (2 : ℝ) ^ lam := by exact_mod_cast Nat.le_pow_clog one_lt_two n
-    rw [pow_succ]; linarith [show (16 : ℝ) ≤ n from Nat.cast_le.mpr hn]
+    rw [pow_succ]
+    cast_linarith [show n ≤ 2 ^ lam from Nat.le_pow_clog one_lt_two n]
   have hlog : Real.log ((n : ℝ) + 16) ≤ ((lam : ℝ) + 1) * Real.log 2 := by
     simpa only [Real.log_pow, Nat.cast_add, Nat.cast_one] using Real.log_le_log (by positivity) hpow
   clear_value lam
@@ -332,8 +332,7 @@ theorem div_numGroups_le_interpolationScale_of_clog_ge {n : ℕ} (h : 640000 ≤
   have hL4 : 4 < L := by
     have hpow200 : (2 : ℝ) ^ (200 : ℕ) < (n : ℝ) + 16 := by
       have hlt : 2 ^ 200 < n := (Nat.lt_clog_iff_pow_lt one_lt_two).mp (by omega : 200 < lam)
-      have : ((2 ^ 200 : ℕ) : ℝ) < n := Nat.cast_lt.mpr hlt
-      push_cast at this; linarith
+      cast_linarith
     have hlog_pow : ((200 : ℕ) : ℝ) * Real.log 2 < X := by
       simpa only [Real.log_pow] using Real.log_lt_log (by positivity) hpow200
     have hexp4 : Real.exp 4 < 81 := by
@@ -369,7 +368,7 @@ theorem div_numGroups_le_interpolationScale_of_clog_ge {n : ℕ} (h : 640000 ≤
     have hm_le : (2 / 3 : ℝ) * (m : ℝ) ≤ (m : ℝ) * Real.log 2 := by
       rw [mul_comm]
       exact mul_le_mul_of_nonneg_left (by linarith [Real.log_two_gt_d9]) (Nat.cast_nonneg m)
-    rw [hm_eq]; push_cast; linarith
+    rw [hm_eq]; cast_linarith
   have hnu_sq : (nu : ℝ) ^ 2 ≤ 8 * L ^ 2 :=
     (pow_le_pow_left₀ (Nat.cast_nonneg _) hnu_le 2).trans
       (by rw [mul_pow]; exact mul_le_mul_of_nonneg_right (by norm_num) (sq_nonneg L))
@@ -498,8 +497,7 @@ theorem eventually_poly_mul_two_pow_div_numGroups_le (d : ℕ) :
     eventually_mul_log_pow_le_interpolationScale (2 * d) 1 (Real.log_pos one_lt_two)]
     with n hdiv hlog
   have hbase_le : (n : ℝ) + (numGroups n : ℝ) + 1 ≤ ((n : ℝ) + 16) ^ 2 := by
-    have hs_le : (numGroups n : ℝ) ≤ n := Nat.cast_le.mpr (numGroups_le_self n)
-    linarith [sq_nonneg (n : ℝ), (Nat.cast_nonneg n : (0 : ℝ) ≤ n)]
+    cast_linarith [numGroups_le_self n, sq_nonneg (n : ℝ), (Nat.cast_nonneg n : (0 : ℝ) ≤ n)]
   have hpoly_le : ((n : ℝ) + (numGroups n : ℝ) + 1) ^ d ≤ (2 : ℝ) ^ interpolationScale n := by
     have hpow : ((n : ℝ) + (numGroups n : ℝ) + 1) ^ d ≤ ((n : ℝ) + 16) ^ (2 * d) := by
       rw [pow_mul]; exact pow_le_pow_left₀ (by positivity) hbase_le d

@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Complexity.Classes.Time
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Fixed-parameter tractability
@@ -152,10 +153,9 @@ private theorem decidableInTimeO_mono_parameter {f f' g g' : ℕ → ℕ}
     (h : DecidableInTimeO A enc fun a => f (κ a) * ((enc a).length + 1) ^ g (κ a)) :
     DecidableInTimeO A enc fun a => f' (κ' a) * ((enc a).length + 1) ^ g' (κ' a) :=
   h.mono 1 (fun a => by
-    have hle : ((f (κ a) * ((enc a).length + 1) ^ g (κ a) : ℕ) : ℝ) ≤
-        ((f' (κ' a) * ((enc a).length + 1) ^ g' (κ' a) : ℕ) : ℝ) :=
-      Nat.cast_le.mpr (Nat.mul_le_mul (hf a) (Nat.pow_le_pow_right (Nat.succ_pos _) (hg a)))
-    push_cast at hle ⊢; linarith) fun _ => by positivity
+    cast_linarith [Nat.mul_le_mul (hf a)
+      (Nat.pow_le_pow_right (Nat.succ_pos (enc a).length) (hg a))])
+    fun _ => by positivity
 
 /-- **`FPT ⊆ XP`.** -/
 theorem FPT_subset_XP : FPT enc κ ⊆ XP enc κ :=
@@ -166,9 +166,7 @@ theorem FPT_subset_XP : FPT enc κ ⊆ XP enc κ :=
 theorem P_subset_FPT : P enc ⊆ FPT enc κ := fun _ hA =>
   let ⟨k, hk⟩ := mem_P_iff_exists_mem_DTIME.mp hA
   ⟨fun _ => 1, k, (mem_DTIME_iff_decidableInTimeO.mp hk).mono 1 (fun a => by
-    have hle : (((enc a).length ^ k : ℕ) : ℝ) ≤ ((((enc a).length + 1) ^ k : ℕ) : ℝ) :=
-      Nat.cast_le.mpr (Nat.pow_le_pow_left (Nat.le_succ _) k)
-    push_cast at hle ⊢; linarith) fun _ => by positivity⟩
+    cast_linarith [Nat.pow_le_pow_left (Nat.le_succ (enc a).length) k]) fun _ => by positivity⟩
 
 /-- **`P ⊆ XP`**, for every parameter. -/
 theorem P_subset_XP : P enc ⊆ XP enc κ :=
@@ -213,7 +211,7 @@ theorem DecidableInExpTime.mem_FPT {δ : ℝ} (h : DecidableInExpTime A enc κ �
   have := mul_le_mul_of_nonneg_right
     (pow_le_pow_left₀ (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ δ) (Nat.le_ceil _) (κ a))
     (by positivity : (0 : ℝ) ≤ ((enc a).length + 1) ^ e)
-  push_cast; linarith
+  cast_linarith
 
 /-- **`SAT` is fixed-parameter tractable in the number of variables**, by exhaustive search. -/
 theorem SAT_mem_FPT : SAT ∈ FPT encCNF CNF.numVars :=
@@ -379,7 +377,7 @@ private theorem decidableInTimeO_natCast_iff {A : Set α} {T : α → ℕ} :
   refine ⟨fun h => ?_, fun ⟨g, hg, hA⟩ => .of_computableInO hg hA fun _ => le_rfl⟩
   obtain ⟨g, t, k, hg, hA, ht⟩ := h.exists_computableInO
   have ht' (a : α) : t a ≤ k * (T a + 1) :=
-    (Nat.cast_le (α := ℝ)).mp (by push_cast; linarith [ht a])
+    (Nat.cast_le (α := ℝ)).mp (by cast_linarith [ht a])
   exact ⟨g, hg.mono k ht' ht', hA⟩
 
 /-- **`FPT` in terms of fpt-time computability**: a problem is fixed-parameter tractable exactly

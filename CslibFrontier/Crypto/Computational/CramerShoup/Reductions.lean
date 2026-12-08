@@ -190,8 +190,7 @@ theorem advantage_bind_sampleCramerShoupTripleExponents_le (n : ℕ) (d : F.Desc
   let midCont (α : ZMod (F.order d)) : Game :=
     (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun bc =>
       k α (bc.1 : ZMod (F.order d)) (bc.2 : ZMod (F.order d))
-  game_trans [(PMF.uniformOfFintype (ZMod (F.order d))).bind midCont]
-    using [F.advantage_bind_sampleExp_le n d midCont, by
+  game_trans using [F.advantage_bind_sampleExp_le n d midCont, by
       dsimp only [midCont]
       peel_binds α
       exact F.advantage_bind_sampleCramerShoupPair_le n d (k α)]
@@ -238,7 +237,7 @@ theorem advantage_bind_sampleCramerShoupSK_le (n : ℕ) (d : F.Desc)
   let mid2Cont (σ τ σ₁ τ₁ : ZMod (F.order d)) : Game :=
     (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun p₂ =>
       kZMod σ τ σ₁ τ₁ (p₂.1 : ZMod (F.order d)) (p₂.2 : ZMod (F.order d))
-  game_trans [u.bind fun σ => u.bind fun τ => mid1Cont σ τ,
+  game_trans [_,
       u.bind fun σ => u.bind fun τ => u.bind fun σ₁ => u.bind fun τ₁ => mid2Cont σ τ σ₁ τ₁]
     using [F.advantage_bind_sampleCramerShoupPair_le n d mid1Cont, by
       dsimp only [u, mid1Cont, mid2Cont]

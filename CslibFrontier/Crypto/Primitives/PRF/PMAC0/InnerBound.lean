@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.TaggedDomain
+public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.RealGame
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerSwitch
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
+import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.BitString
 
 /-!
@@ -25,6 +27,7 @@ comparison of [BonehShoup2023], v0.6, §7.3.3, printed p. 266.
 * `Cslib.Crypto.PRF.pmac0Mask_multiQueryGame_le`: the mask collision bound with one sampling error.
 * `Cslib.Crypto.PRF.advantage_pmac0MaskInner_le`: the comparison with the ideal table on the
   canonical tagged words.
+* `Cslib.Crypto.PRF.advantage_pmac0DigestInner_le`: the inner switch for the real game.
 -/
 
 public section
@@ -105,12 +108,13 @@ theorem pmac0Mask_multiQueryGame_le (p ℓ width : ℕ → ℕ) (n Q : ℕ) [Fac
 /-- The inner hash-then-PRF switch for the encoded PMAC0 mask. The real game samples
 independent mask and PRF keys. Both games reject noncanonical queries, and the
 ideal game memoizes random replies to canonical requests. The modulus must fit the
-declared width and PRF replies must fit the cap at the tested level. The explicit wrapper
-is certified by `isOraclePPT_pmac0MaskReduction`. -/
+declared width and the PRF replies on encoded residues must fit the cap at the tested level.
+The explicit wrapper is certified by `isOraclePPT_pmac0MaskReduction`. -/
 theorem advantage_pmac0MaskInner_le {p ℓ width outLen : ℕ → ℕ}
     (F : List Bool → List Bool → List Bool)
     (A : OracleDistinguisher) (n Q : ℕ) [Fact (p n).Prime]
-    (hF : ∀ key query, key.length = n → query.length = width n → (F key query).length ≤ outLen n)
+    (hF : ∀ key query, key.length = n → query.length = width n →
+      BitString.binaryValue query < p n → (F key query).length ≤ outLen n)
     (hcap : ℓ n ≤ p n) (hfit : p n ≤ 2 ^ width n)
     (hQ : (A n []).IsQueryBounded Q) :
     let valid := fun k => pmac0TaggedWordValid (p k) (ℓ k) (width k)
@@ -123,12 +127,13 @@ theorem advantage_pmac0MaskInner_le {p ℓ width outLen : ℕ → ℕ}
         (ProbComp.eval (prfIdealGame width outLen B n)) : ℝ≥0∞) +
         (((Q.choose 2 : ℕ) : ℝ≥0∞) / p n + 1 / 2 ^ n) := by
   intro valid keyLen H B
-  have hH (key word : List Bool) (_ : key.length = keyLen n)
-      (hv : valid n word = true) : (H n key word).length = width n := by
-    simp only [valid, pmac0TaggedWordValid, Bool.and_eq_true, decide_eq_true_eq] at hv
-    exact length_pmac0MaskedWord _ (Nat.zero_lt_of_lt hv.1.2) hfit
-  have h := advantage_hashThenPRFWord_le_add_multiQuery valid H F n hH
-    (fun key hashKey msg hk hh hv => hF key _ hk (hH hashKey msg hh hv)) A
+  have hImage (key word : List Bool) :=
+    pmac0MaskWordHash_width_and_residue (ℓ := ℓ) hfit (Fact.out : (p n).Prime).pos key word
+  have h := advantage_hashThenPRFWord_le_add_multiQuery (keyLen := keyLen) valid H F n
+    (fun key word _ _ => (hImage key word).1)
+    (fun key hashKey word hk _ _ => by
+      obtain ⟨hwidth, hresidue⟩ := hImage hashKey word
+      exact hF key _ hk hwidth hresidue) A
   have hc := pmac0Mask_multiQueryGame_le p ℓ width n Q hcap hfit
     (hashThenPRFWordIdealQueries outLen valid A (n, []))
     (fun _ => length_le_of_mem_support_hashThenPRFWordIdealQueries hQ)
@@ -136,5 +141,72 @@ theorem advantage_pmac0MaskInner_le {p ℓ width outLen : ℕ → ℕ}
   exact (ENNReal.coe_le_coe.mpr h).trans (by
     rw [ENNReal.coe_add]
     exact add_le_add le_rfl hc)
+
+/-- In the flat-word PMAC0 reduction, replacing the sampled affine mask and keyed inner
+oracle by a uniform tagged table costs the inner PRF advantage plus the mask collision
+and sampling losses. At most `Q` message queries produce at most `Q * ℓ n` tagged calls.
+The compared games both run the same independently keyed outer evaluator.
+Inner replies on encoded residues must supply the digest-width prefix. The bound covers
+all block caps, including the over-cap case where either no queries occur or the pair
+term already dominates the advantage. -/
+theorem advantage_pmac0DigestInner_le
+    {p ℓ width digestWidth outWidth : ℕ → ℕ}
+    (inner outer : List Bool → List Bool → List Bool)
+    (A : OracleDistinguisher) (n Q : ℕ) [Fact (p n).Prime]
+    (hinner : ∀ key query, key.length = n → query.length = width n →
+      BitString.binaryValue query < p n → digestWidth n ≤ (inner key query).length)
+    (hfit : p n ≤ 2 ^ width n)
+    (hQ : (A n []).IsQueryBounded Q) :
+    let B := pmac0DigestReduction p ℓ width digestWidth outWidth outer A
+    let valid := fun k => pmac0TaggedWordValid (p k) (ℓ k) (width k)
+    let keyLen := fun k => pmac0MaskKeyWidth (p k) k
+    let H := pmac0MaskWordHash p ℓ width
+    let C := hashThenPRFWordReduction keyLen digestWidth valid H B
+    (Game.advantage
+      (ProbComp.eval (pmac0RealWordGame p ℓ width digestWidth outWidth inner outer A n))
+      (ProbComp.eval (prfIdealGame (fun k => ℓ k + width k) digestWidth B n)) : ℝ≥0∞) ≤
+      (Game.advantage (ProbComp.eval (prfRealGame width inner C n))
+        (ProbComp.eval (prfIdealGame width digestWidth C n)) : ℝ≥0∞) +
+        ((((Q * ℓ n).choose 2 : ℕ) : ℝ≥0∞) / p n + 1 / 2 ^ n) := by
+  intro B valid keyLen H C
+  by_cases hcap : ℓ n ≤ p n
+  · let cappedInner (key query : List Bool) := (inner key query).take (digestWidth n)
+    have hprefix (key query : List Bool) (hk : key.length = n) (hq : query.length = width n)
+        (hr : BitString.binaryValue query < p n) :
+        digestWidth n ≤ (cappedInner key query).length := by
+      simp [cappedInner, List.length_take, hinner key query hk hq hr]
+    rw [eval_pmac0RealWordGame_congr_inner (inner' := cappedInner) outer A n hfit
+      (fun _ _ _ _ _ => by simp [cappedInner, List.take_take])]
+    rw [← eval_hashThenPRFWordRealGame_pmac0DigestReduction cappedInner outer A n hfit hprefix]
+    rw [← eval_pmac0DigestReduction_idealRun p ℓ width digestWidth outWidth outer A n]
+    rw [show prfRealGame width inner C n = prfRealGame width cappedInner C n from
+      (prfRealGame_hashThenPRFWordReduction_take_reply
+        keyLen width digestWidth valid H inner B n).symm]
+    exact advantage_pmac0MaskInner_le cappedInner B n (Q * ℓ n)
+      (fun _ _ _ _ _ => List.length_take_le _ _) hcap hfit
+      (isQueryBounded_pmac0DigestReduction p ℓ width digestWidth outWidth outer hQ)
+  by_cases hzero : Q = 0
+  · subst Q
+    let emptyOracle : Unit × List Bool → ProbComp (List Bool) := fun _ => pure []
+    have hrun (oracle : Unit × List Bool → ProbComp (List Bool)) :
+        ProbComp.eval ((A n []).run oracle) = ProbComp.eval ((A n []).run emptyOracle) :=
+      hQ.eval_run_eq_of_zero oracle emptyOracle
+    have hreal : ProbComp.eval (pmac0RealWordGame p ℓ width digestWidth outWidth inner outer A n) =
+        ProbComp.eval ((A n []).run emptyOracle) := by
+      simp only [pmac0RealWordGame, ProbComp.eval_bind, hrun, PMF.bind_const]
+    have hideal : ProbComp.eval (prfIdealGame (fun k => ℓ k + width k) digestWidth B n) =
+        ProbComp.eval ((A n []).run emptyOracle) := by
+      simp only [B, prfIdealGame, run_pmac0DigestReduction_randomFunctionOracle,
+        ProbComp.eval_bind, hrun, PMF.bind_const]
+    rw [hreal, hideal, Game.advantage_self, ENNReal.coe_zero]
+    exact zero_le
+  have hloss := one_le_pmac0MaskPairTerm_of_modulus_lt_cap
+    (Fact.out : (p n).Prime).pos (Nat.lt_of_not_ge hcap) (Nat.pos_of_ne_zero hzero)
+  have hadv :
+      (Game.advantage
+        (ProbComp.eval (pmac0RealWordGame p ℓ width digestWidth outWidth inner outer A n))
+        (ProbComp.eval (prfIdealGame (fun k => ℓ k + width k) digestWidth B n)) : ℝ≥0∞) ≤ 1 := by
+    exact_mod_cast Game.advantage_le_one _ _
+  exact hadv.trans (hloss.trans (le_add_left (le_add_right le_rfl)))
 
 end Cslib.Crypto.PRF

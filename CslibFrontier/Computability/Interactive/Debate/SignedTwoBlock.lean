@@ -388,8 +388,7 @@ theorem lipschitzAt_run_signedMachine (m : ℕ) :
   rw [hεe, ← ENNReal.ofReal_add (by positivity) he0, ← ENNReal.ofReal_coe_nnreal,
     ← ENNReal.ofReal_mul (by positivity)]
   refine ENNReal.ofReal_le_ofReal ?_
-  push_cast
-  linarith
+  cast_linarith
 
 /-! ### The attack -/
 

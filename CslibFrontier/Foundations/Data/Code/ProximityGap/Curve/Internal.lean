@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
 public import Mathlib.Algebra.Order.Ring.Rat
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 
 /-!
@@ -84,7 +85,7 @@ theorem hammingDist_le_of_ratWeightedAgree_ge
   have hlt : Fintype.card ι - e < A.card + 1 := Nat.cast_lt (α := ℚ).1 (by
     have := hθ.trans_le (hμ_ge.trans
       ((Finset.sum_le_sum fun i _ => hμ_le i).trans_eq (by simp : ∑ _ ∈ A, (1 : ℚ) = A.card)))
-    push_cast; linarith)
+    cast_linarith)
   omega
 
 theorem nat_le_sum_iff_div {ι : Type*} {W : ι → ℕ} {M B : ℕ} (hM : 0 < M)
@@ -121,10 +122,8 @@ theorem card_sub_sub_ceilDiv_sub_one_lt {n B M : ℕ} (hM : 0 < M) :
   have hdiv : M * ((B + M - 1) / M) ≤ B + M - 1 := Nat.mul_div_le (B + M - 1) M
   generalize (B + M - 1) / M = t at hdiv ⊢
   have ht_le : n - (n - t) ≤ t := by omega
-  have hq_lt : (M : ℚ) * ((n - (n - t) : ℕ) : ℚ) < (B : ℚ) + (M : ℚ) := by
-    exact_mod_cast (Nat.mul_le_mul_left M ht_le).trans_lt (by omega)
   rw [lt_div_iff₀ (Nat.cast_pos.2 hM)]
-  linarith
+  cast_linarith [(Nat.mul_le_mul_left M ht_le).trans_lt (by omega : M * t < B + M)]
 
 theorem curve_dichotomy_of_ca {F ι : Type*} [Field F] [Fintype F] {d : ℕ}
     {C : Submodule F (ι → F)} {u : Fin (d + 1) → (ι → F)}

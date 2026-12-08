@@ -22,6 +22,7 @@ import Mathlib.Algebra.Polynomial.Degree.SmallDegree
 import Mathlib.Algebra.Ring.Int.Parity
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -355,11 +356,9 @@ theorem natDegree_parityKernel_le (ℓ : ℕ) :
 /-- `parityAmplifier ℓ` has degree at most `2 * ℓ - 1`. -/
 theorem natDegree_parityAmplifier_le (ℓ : ℕ) :
     (parityAmplifier ℓ).natDegree ≤ 2 * ℓ - 1 := by
-  refine (natDegree_mul_le (p := (1 - X) ^ ℓ) (q := parityKernel ℓ)).trans ?_
-  have h1 : ((1 - X : ℤ[X]) ^ ℓ).natDegree ≤ ℓ :=
-    natDegree_pow_le.trans ((Nat.mul_le_mul_left ℓ
-      (by simpa using natDegree_sub_le (1 : ℤ[X]) X)).trans_eq (mul_one ℓ))
-  have h2 := natDegree_parityKernel_le ℓ
+  have := natDegree_parityKernel_le ℓ
+  unfold parityAmplifier
+  compute_degree
   omega
 
 /-- After `ℓ` divisions by `hPoly`, the quotient of `parityAmplifier ℓ` is `0`. -/

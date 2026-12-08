@@ -145,9 +145,8 @@ theorem four_pow_le_mul_prod_primesIoc (L : ℕ) :
   have hmul : √(L : ℝ) * Real.log (4 * L) ≤ (Nat.sqrt L + 1) * Real.log (4 * L + 1) := by
     rcases Nat.eq_zero_or_pos L with rfl | hL
     · simp
-    · have : (1 : ℝ) ≤ L := by exact_mod_cast hL
-      exact mul_le_mul hs (Real.log_le_log (by positivity) (by linarith))
-        (Real.log_nonneg (by linarith)) (by positivity)
+    · exact mul_le_mul hs (Real.log_le_log (by positivity) (by linarith))
+        (Real.log_nonneg (by cast_linarith)) (by positivity)
   have hlog4 : Real.log 4 = 2 * Real.log 2 := by
     rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.log_pow]; norm_num
   have key : (L : ℝ) * Real.log 4 ≤ (4 * Nat.sqrt L + 5) * Real.log (4 * L + 1) + Real.log P := by

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Vo
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SpectralPorts
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Combinatorics.Expander.MetricPoincare
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -49,8 +50,7 @@ private theorem exists_graph_log_bound :
   have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
   have hc : 0 < c := by dsimp [c, a]; positivity
   refine ⟨10 * c / Real.log 2, by positivity, fun {h q p} hh hq hp hcap hsize => ?_⟩
-  have hh' : (0 : ℝ) < h := by exact_mod_cast hh
-  have hq' : (1 : ℝ) ≤ q := by exact_mod_cast hq
+  have hh' : (0 : ℝ) < h := Nat.cast_pos.mpr hh
   have hp' : 0 < p := by linarith
   let b := 12 * (2 * ((q : ℝ) * 3 / h)) ^ 2
   have hratio : (q : ℝ) * 3 / h ≤ 3 * 13 * p :=
@@ -78,7 +78,8 @@ private theorem exists_graph_log_bound :
     exact_mod_cast hsize
   have hl := Real.log_le_log (by positivity) hsizeR
   rw [Real.log_pow, Real.log_pow, Nat.cast_mul, Nat.cast_ofNat] at hl
-  have hf := hl.trans (mul_le_mul hceil hdegree (Real.log_nonneg (by linarith)) (by positivity))
+  have hf := hl.trans
+    (mul_le_mul hceil hdegree (Real.log_nonneg (by cast_linarith)) (by positivity))
   rw [div_mul_eq_mul_div, div_mul_eq_mul_div, le_div_iff₀ hlog2]
   linarith only [hf]
 
@@ -186,17 +187,11 @@ theorem exists_routing_volume_log_bound_of_not_metricPorts :
       _ ≤ (N.volume : ℝ) := by exact_mod_cast (Nat.div_mul_le_self (Fintype.card V) B).trans hV
       _ = _ := hcost
       _ ≤ _ := by
-        have ht4' : (t : ℝ) ≤ 4 * (2 : ℝ) ^ k := by exact_mod_cast ht4
         dsimp [B]
-        push_cast
-        have hm := mul_le_mul_of_nonneg_right ht4'
-          (show 0 ≤ (2 : ℝ) ^ h * h * p by positivity)
-        linarith only [hm]
+        cast_nlinarith [show 0 ≤ (2 : ℝ) ^ h * h * p by positivity]
   dsimp [q]
-  push_cast
-  have hh' : (1 : ℝ) ≤ h := by exact_mod_cast hh
   have hp' := le_mul_of_one_le_right (Nat.cast_nonneg h : (0 : ℝ) ≤ h) hp
-  linarith only [hcap, hp', hh']
+  cast_linarith [hcap, hp']
 
 open scoped Classical in
 /-- A routing batch pays more than `h ^ ε` per delivered bit for every `ε < 1/2`,
@@ -218,11 +213,10 @@ private theorem shifted_input_bits_le {ε δ : ℝ} (hε : ε ≤ 1) {h : ℕ} (
     (hscale : 16 * (h : ℝ) ^ ε ≤ (h : ℝ) ^ δ) :
     ((2 ^ (h + 1) * (2 * (h + 1)) : ℕ) : ℝ) * ((h + 1 : ℕ) : ℝ) ^ ε ≤
       (2 : ℝ) ^ h * h * (h : ℝ) ^ δ := by
-  have hh' : (1 : ℝ) ≤ h := by exact_mod_cast hh
-  have hh0 : (0 : ℝ) < h := by exact_mod_cast hh
+  have hh0 : (0 : ℝ) < h := Nat.cast_pos.mpr hh
   let ratio := ((h : ℝ) + 1) / h
   have hr1 : 1 ≤ ratio := (le_div_iff₀ hh0).mpr (by linarith)
-  have hr2 : ratio ≤ 2 := (div_le_iff₀ hh0).mpr (by linarith)
+  have hr2 : ratio ≤ 2 := (div_le_iff₀ hh0).mpr (by cast_linarith)
   have hsucc : ((h : ℝ) + 1) ^ ε ≤ 2 * (h : ℝ) ^ ε := calc
     _ = (ratio * h) ^ ε := congrArg (fun x : ℝ => x ^ ε) (div_mul_cancel₀ _ hh0.ne').symm
     _ = ratio ^ ε * (h : ℝ) ^ ε := Real.mul_rpow (by dsimp [ratio]; positivity) hh0.le
@@ -233,7 +227,7 @@ private theorem shifted_input_bits_le {ε δ : ℝ} (hε : ε ≤ 1) {h : ℕ} (
   calc
     _ ≤ (2 : ℝ) ^ h * 2 * (2 * (h + 1)) * (2 * (h : ℝ) ^ ε) := by gcongr
     _ ≤ (2 : ℝ) ^ h * h * (16 * (h : ℝ) ^ ε) := by
-      have hc := mul_le_mul_of_nonneg_right (show 8 * ((h : ℝ) + 1) ≤ 16 * h by linarith)
+      have hc := mul_le_mul_of_nonneg_right (show 8 * ((h : ℝ) + 1) ≤ 16 * h by cast_linarith)
         (show 0 ≤ (2 : ℝ) ^ h * (h : ℝ) ^ ε by positivity)
       linarith only [hc]
     _ ≤ _ := by gcongr

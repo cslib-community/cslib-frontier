@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Product
 import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Testing bipartiteness in the dense graph model
@@ -435,8 +436,7 @@ private theorem sum_not_isBadPair_le {ε : ℝ} (h : IsFar G (fun H => H.IsBipar
     simp only [h₄, sum_sub_distrib, sum_const, card_univ, nsmul_eq_mul, mul_one]
     ring
   rw [h₃]
-  push_cast at h₁
-  nlinarith
+  cast_nlinarith
 
 omit [DecidableEq V] in
 /-- Accepted pair samples for a sample `u` with small uncovered mass. -/
@@ -482,8 +482,7 @@ private theorem two_pow_mul_one_sub_pow_le {ε : ℝ} (hε : ε ≤ 1) {s m : �
     pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg ε) m
   have h₂ : Real.exp (-ε) ^ m ≤ Real.exp (-1) ^ (s + 3) := by
     rw [← Real.exp_natCast_mul, ← Real.exp_natCast_mul, Real.exp_le_exp]
-    push_cast
-    linarith
+    cast_linarith
   have h₃ : Real.exp (-1) ≤ 1 / 2 := by
     rw [Real.exp_neg, inv_eq_one_div, div_le_div_iff₀ (Real.exp_pos 1) (by norm_num)]
     linarith [Real.add_one_le_exp (1 : ℝ)]
@@ -677,8 +676,7 @@ theorem acceptProb_bipartiteTester_le_one_third {n s m : ℕ} {ε : ℝ} (hs : 1
     rw [bipartiteTester, acceptProb_bipartiteRun, div_le_iff₀ (by positivity)]
     have h := sum_accept_le hG hs hm
     simp only [Fintype.card_fin] at h
-    push_cast at h
-    linarith
+    cast_linarith
 
 /-- **Bipartiteness is testable.** If `12 ≤ ε s` and `s + 3 ≤ ε m`, the tester with `s` sampled
 vertices and `m` sampled pairs is a one-sided tester for bipartiteness with proximity `ε` and

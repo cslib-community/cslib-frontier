@@ -15,6 +15,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.PolyTime
@@ -759,19 +761,6 @@ theorem traceConsistentWith_lookup_of_nodup {Digest : Type*} (tr : List (Query �
     · have hne : p.1 ≠ q := fun heq => hq_not_mem (List.mem_map.mpr ⟨p, hp, heq⟩)
       simpa [List.lookup_cons, beq_false_of_ne hne] using ih hnodup_rest p hp
 
-private theorem lookup_ne_none_of_mem {Value : Type}
-    {tr : List (Query × Value)} {q : Query} {v : Value} (h : (q, v) ∈ tr) :
-    tr.lookup q ≠ none := by
-  induction tr with
-  | nil => cases h
-  | cons hd tl ih =>
-    rw [List.lookup_cons]
-    cases heq : q == hd.1
-    · rcases List.mem_cons.mp h with rfl | htl
-      · simp at heq
-      · exact ih htl
-    · exact Option.some_ne_none _
-
 /-- A single call to `memoize` records `(q, ans)` in the output trace, preserves existing entries,
 keeps keys `Nodup`, and preserves support membership in `dist`. -/
 theorem mem_support_memoize_nodup {Value : Type}
@@ -783,25 +772,11 @@ theorem mem_support_memoize_nodup {Value : Type}
       (∀ e ∈ tr, e ∈ tr') ∧
       (tr'.map Prod.fst).Nodup ∧
       (∀ e ∈ tr', e.2 ∈ (dist e.1).support) := by
-  rcases (RandomOracle.mem_support_memoize_iff dist q tr (ans, tr')).mp hmem with
-    ⟨hlookup, hnext⟩ | ⟨hlookup, hans, hnext⟩
-  · change tr' = tr at hnext
-    subst hnext
-    obtain ⟨before, after, hlist, _⟩ := List.lookup_eq_some_iff.mp hlookup
-    exact ⟨by simp [hlist], fun _ h => h, hnodup, hsupp⟩
-  · change ans ∈ (dist q).support at hans
-    change tr' = (q, ans) :: tr at hnext
-    subst hnext
-    refine ⟨List.mem_cons_self, fun _ h => List.mem_cons_of_mem _ h, ?_, ?_⟩
-    · rw [List.map_cons, List.nodup_cons]
-      refine ⟨?_, hnodup⟩
-      rintro hq_in
-      obtain ⟨⟨q', v'⟩, hp, rfl⟩ := List.mem_map.mp hq_in
-      exact lookup_ne_none_of_mem hp hlookup
-    · intro e he
-      rcases List.mem_cons.mp he with rfl | he
-      · exact hans
-      · exact hsupp e he
+  obtain ⟨hlk, -, hsub⟩ := RandomOracle.mem_support_memoize_lookup dist q hmem
+  exact ⟨List.mem_of_lookup_eq_some hlk, hsub,
+    RandomOracle.nodup_fst_of_mem_support_memoize dist q hnodup hmem,
+    (RandomOracle.memoize_invariant dist (fun q' v' => v' ∈ (dist q').support) q tr hsupp
+      (fun _ hv => hv) (ans, tr') hmem).2⟩
 
 end ProbabilityBounds
 

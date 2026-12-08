@@ -69,10 +69,8 @@ theorem radix_sq_le (w : ℕ) : radix w ^ 2 ≤ 2 ^ w := by
 
 /-- For word sizes at least two, the half-word radix fits in a `w`-bit word. -/
 theorem radix_fits {w : ℕ} (hw : 2 ≤ w) : Fits w (radix w) := by
-  have h := one_lt_radix hw
-  have hs := radix_sq_le w
-  unfold Fits
-  nlinarith
+  have := one_lt_radix hw
+  fits [radix_sq_le w]
 
 /-- Eighteen half-word digits suffice for a value occupying at most six physical words,
 including odd word sizes. This is a representation bound, not a multiplication algorithm. -/

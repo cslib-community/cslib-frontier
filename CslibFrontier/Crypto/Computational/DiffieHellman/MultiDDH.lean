@@ -1127,11 +1127,6 @@ theorem advantage_bind_ddhShiftAndRerandomizeComp_le (pairCount n : ℕ) (d : F.
   unfold ddhShiftAndRerandomizeComp ddhShiftAndRerandomizeLaw
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
     PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-  refine (Game.advantage_triangle _
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun ρ =>
-      (ProbComp.eval (OracleComp.replicate pairCount
-        (F.ddhFixedURerandomizeComp n d (F.ddhShift d u v w ρ).1 v (F.ddhShift d u v w ρ).2))).bind
-        fun pairs => k ((F.ddhShift d u v w ρ).1, pairs)) _).trans ?_
   have h1 := F.advantage_bind_sampleExp_le n d fun ρ =>
     (ProbComp.eval (OracleComp.replicate pairCount
       (F.ddhFixedURerandomizeComp n d (F.ddhShift d u v w ρ).1 v (F.ddhShift d u v w ρ).2))).bind
@@ -1140,9 +1135,7 @@ theorem advantage_bind_ddhShiftAndRerandomizeComp_le (pairCount n : ℕ) (d : F.
     F.advantage_replicate_ddhFixedURerandomizeComp_le pairCount n d
       (F.ddhShift d u v w ρ).1 v (F.ddhShift d u v w ρ).2
       (fun pairs => k ((F.ddhShift d u v w ρ).1, pairs))
-  calc
-    _ ≤ (1 : ℝ≥0) / 2 ^ n + (2 * pairCount : ℝ≥0) / 2 ^ n := add_le_add h1 h2
-    _ = (1 + 2 * pairCount : ℝ≥0) / 2 ^ n := by rw [← add_div]
+  game_trans using [h1, h2]
 
 /-- Replacing `OracleComp.replicate secretCount (F.ddhShiftAndRerandomizeComp pairCount n d u v w)`
 by `PMF.iid (F.ddhShiftAndRerandomizeLaw d pairCount u v w) secretCount` changes `Game.advantage`

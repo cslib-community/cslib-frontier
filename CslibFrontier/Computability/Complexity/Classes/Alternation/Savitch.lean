@@ -12,12 +12,8 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.TQBF
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Savitch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.CodeEdge
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # `AP = PSPACE`
@@ -287,8 +283,7 @@ theorem computableInPolyTime_midpointStep :
     Turing.MultiTapeTM.ComputableInPolyTime (fun p : ℕ × List Bool × List Bool × List Bool =>
       midpointStep p.1 p.2) (encProd encUnary (encProd encBits (encProd encBits encBits)))
       (encProd encBits (encProd encBits encBits)) := by
-  unfold midpointStep midpointMoves
-  fun_prop
+  polytime [midpointStep, midpointMoves]
 
 end Cslib.Reachability
 
@@ -348,29 +343,25 @@ theorem computableInPolyTime_savitchVerifier :
       (fun x : α × List Bool => ntm.viewCodeWidth c d (enc x.1)) (encProd enc encBits)
       encUnary :=
     (ntm.computableInPolyTime_viewCodeWidth c d).comp hword
-  have hinit : ComputableInPolyTime (fun x : α × List Bool =>
+  have _ := MultiTapeNTM.computableInPolyTime_viewCode_initView (ntm := ntm) hwidth hword
+  have _ := MultiTapeNTM.computableInPolyTime_acceptCode hwidth
+  have hloop := ComputableInPolyTime.iterateWith_of_bounded_growth hw hw
+    (init := fun x : α × List Bool =>
       (MultiTapeNTM.viewCode (ntm.codeWidth c d (enc x.1)) (ntm.initView (enc x.1)),
-        MultiTapeNTM.acceptCode (ntm.codeWidth c d (enc x.1)), x.2))
-      (encProd enc encBits) (encProd encBits (encProd encBits encBits)) :=
-    (MultiTapeNTM.computableInPolyTime_viewCode_initView hwidth hword).prod
-      ((MultiTapeNTM.computableInPolyTime_acceptCode hwidth).prod
-        (ComputableInPolyTime.snd enc encBits))
-  have hloop := ComputableInPolyTime.iterateWith_of_bounded_growth hw hw hinit
+        MultiTapeNTM.acceptCode (ntm.codeWidth c d (enc x.1)), x.2)) (by polytime)
     computableInPolyTime_midpointStep
     (growth := fun x => 2 * ntm.viewCodeWidth c d (enc x.1))
-    (ComputableInPolyTime.polyBounded (by fun_prop)) fun x ⟨u, v, moves⟩ => by
+    (ComputableInPolyTime.polyBounded (by polytime)) fun x ⟨u, v, moves⟩ => by
       unfold midpointStep
       dsimp only
       split <;> simp only [length_encProd, encBits_apply, List.length_drop,
         length_midpointMoves] <;> omega
-  have hfst := ComputableInPolyTime.fst encBits (encProd encBits encBits)
-  have hsnd := (ComputableInPolyTime.fst encBits encBits).comp
-    (ComputableInPolyTime.snd encBits (encProd encBits encBits))
+  have _ := ntm.computableInPolyTime_codeEdge
+    (ComputableInPolyTime.fst encBits (encProd encBits encBits))
+    (ComputableInPolyTime.snd encBits (encProd encBits encBits)).fst'
   have hfinal : ComputableInPolyTime (fun s : List Bool × List Bool × List Bool =>
       decide (s.1 = s.2.1) || ntm.codeEdge s.1 s.2.1) (encProd encBits (encProd encBits encBits))
-      encBool :=
-    ComputableInPolyTime.bool_or.comp ((ComputableInPolyTime.decide_eq' hfst hsnd).prod
-      (ntm.computableInPolyTime_codeEdge hfst hsnd))
+      encBool := by polytime
   convert hfinal.comp hloop using 1
   funext x
   rw [savitchVerifier, midpointGame_eq_iterate]

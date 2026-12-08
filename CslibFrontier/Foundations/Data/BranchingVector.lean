@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Forall2
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Ring.GeomSum
 
 /-!
@@ -455,9 +456,8 @@ theorem nodeCount_le_mul_pow {r : ℝ} (hr : 1 ≤ r) (hchar : charSum T.steps r
       rw [← List.sum_map_mul_left]
       refine List.sum_le_sum fun c hc => ?_
       have hlt : T.measure c < m := hm ▸ T.measure_child_lt hleaf hc
-      have hle_m : (T.measure c + 1 : ℝ) ≤ m := by exact_mod_cast hlt
       exact (nodeCount_le_mul_pow hr hchar c).trans
-        (mul_le_mul_of_nonneg_right hle_m (by positivity))
+        (mul_le_mul_of_nonneg_right (by exact_mod_cast hlt) (by positivity))
     have hsum2 := T.sum_children_pow_le hr (hm ▸ hrel) (f := fun c => r ^ T.measure c)
       fun _ _ => le_rfl
     have hchar' : charSum steps' r ≤ 1 := (charSum_sublist hsub (by linarith)).trans hchar
@@ -470,7 +470,7 @@ theorem nodeCount_le_mul_pow {r : ℝ} (hr : 1 ≤ r) (hchar : charSum T.steps r
         _ ≤ (m : ℝ) * r ^ m := mul_le_of_le_one_right (by positivity) hchar'
     linarith
   · rw [T.nodeCount_of_isLeaf hleaf, Nat.cast_one]
-    nlinarith [Nat.cast_nonneg (α := ℝ) m]
+    cast_nlinarith
 termination_by T.measure s
 
 /-- **Separating per-node overhead.** If `nodeWork u ≤ W` at every state reachable from `s`, then
@@ -493,11 +493,10 @@ theorem workCost_le_mul_pow {nodeWork : σ → ℕ} {W : ℕ} {s : σ}
     (hwork : ∀ u, T.Reachable s u → nodeWork u ≤ W) {r : ℝ} (hr : 1 ≤ r)
     (hchar : charSum T.steps r ≤ 1) :
     (T.workCost nodeWork s : ℝ) ≤ (W : ℝ) * (T.measure s + 1 : ℝ) * r ^ T.measure s := by
-  have h1 : (T.workCost nodeWork s : ℝ) ≤ (W : ℝ) * (T.nodeCount s : ℝ) := by
-    exact_mod_cast T.workCost_le_mul_nodeCount hwork
   have h2 := mul_le_mul_of_nonneg_left (T.nodeCount_le_mul_pow hr hchar s) (Nat.cast_nonneg W)
-  linarith [show (W : ℝ) * ((T.measure s + 1 : ℝ) * r ^ T.measure s) =
-    (W : ℝ) * (T.measure s + 1 : ℝ) * r ^ T.measure s by ring]
+  cast_linarith [T.workCost_le_mul_nodeCount hwork,
+    show (W : ℝ) * ((T.measure s + 1 : ℝ) * r ^ T.measure s) =
+      (W : ℝ) * (T.measure s + 1 : ℝ) * r ^ T.measure s by ring]
 
 end BranchingTree
 

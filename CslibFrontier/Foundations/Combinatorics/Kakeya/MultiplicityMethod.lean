@@ -36,6 +36,7 @@ import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.Dimension.FreeAndStrongRankCondition
 import Mathlib.LinearAlgebra.LinearIndependent.Basic
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.Ring
 
 /-!
@@ -523,13 +524,9 @@ private theorem coeff_restrictAffineLine_monomial_top (a v : σ → R) {k : ℕ}
     ((MvPolynomial.monomial β r).restrictAffineLine a v).coeff k =
       if β.sum (fun _ c => c) = k then MvPolynomial.eval v (MvPolynomial.monomial β r) else 0 := by
   classical
-  have hlin_deg : ∀ i : σ, (Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X).natDegree ≤ 1 :=
-    fun i => (Polynomial.natDegree_add_le _ _).trans
-      (max_le (Polynomial.natDegree_C (a i) ▸ Nat.zero_le 1)
-        (Polynomial.natDegree_mul_le.trans
-          ((by rw [Polynomial.natDegree_C, zero_add] :
-              (Polynomial.C (v i)).natDegree + (Polynomial.X : Polynomial R).natDegree =
-                (Polynomial.X : Polynomial R).natDegree).trans_le Polynomial.natDegree_X_le)))
+  have hlin_deg (i : σ) :
+      (Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X).natDegree ≤ 1 := by
+    compute_degree!
   by_cases heq : β.sum (fun _ c => c) = k
   · rw [ite_eq_left heq, MvPolynomial.restrictAffineLine, MvPolynomial.affineLineHom,
       MvPolynomial.monomial_eq, Finsupp.prod, map_mul, map_prod, MvPolynomial.aeval_C,
@@ -544,9 +541,8 @@ private theorem coeff_restrictAffineLine_monomial_top (a v : σ → R) {k : ℕ}
       | zero => simp
       | succ d ih =>
         have hdeg_d : ((Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^ d).natDegree ≤
-            d :=
-          Polynomial.natDegree_pow_le.trans
-            (by simpa only [mul_one] using Nat.mul_le_mul_left d (hlin_deg i))
+            d := by
+          compute_degree!
         rw [pow_succ, Polynomial.coeff_mul_add_eq_of_natDegree_le hdeg_d (hlin_deg i), ih, pow_succ]
         congr 1
         rw [Polynomial.coeff_add, Polynomial.coeff_C, ite_eq_right (by omega : 1 ≠ 0),
@@ -561,14 +557,11 @@ private theorem coeff_restrictAffineLine_monomial_top (a v : σ → R) {k : ℕ}
       | insert i s hi ihs =>
         rw [Finset.prod_insert hi, Finset.sum_insert hi]
         have hle_i : ((Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^ β i).natDegree ≤
-            β i :=
-          Polynomial.natDegree_pow_le.trans
-            (by simpa only [mul_one] using Nat.mul_le_mul_left (β i) (hlin_deg i))
+            β i := by
+          compute_degree!
         have hle_s : (∏ j ∈ s, (Polynomial.C (a j) + Polynomial.C (v j) * Polynomial.X) ^
             β j).natDegree ≤ ∑ j ∈ s, β j :=
-          (Polynomial.natDegree_prod_le s _).trans (Finset.sum_le_sum fun j _ =>
-            Polynomial.natDegree_pow_le.trans
-              (by simpa only [mul_one] using Nat.mul_le_mul_left (β j) (hlin_deg j)))
+          (Polynomial.natDegree_prod_le s _).trans (Finset.sum_le_sum fun j _ => by compute_degree!)
         rw [Polynomial.coeff_mul_add_eq_of_natDegree_le hle_i hle_s, ihs, Finset.prod_insert hi]
     rw [← heq]
     change (∏ i ∈ β.support, (Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^
@@ -2319,12 +2312,10 @@ theorem card_badSeeds_affineCurveMerger_le {K F : Type*} [CommRing K] [Fintype K
       ∑ a : Fin k, c a • lagrangeCurveMerger (n := 1) α (fun i _ => v a i) y 0 := fun c y => by
     simp only [polyOf, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
       Algebra.smul_def, lagrangeCurveMerger]
-  have hpoly_deg : ∀ c, (polyOf c).natDegree ≤ r - 1 := fun c => by
-    refine (Polynomial.natDegree_sum_le _ _).trans ?_
-    rw [Finset.fold_max_le]
-    refine ⟨Nat.zero_le _, fun a _ => Polynomial.natDegree_mul_le.trans ?_⟩
-    rw [Polynomial.natDegree_C, zero_add]
-    exact natDegree_lagrangeCurvePoly_le (n := 1) α (fun i _ => v a i) 0
+  have hpoly_deg : ∀ c, (polyOf c).natDegree ≤ r - 1 := fun c =>
+    Polynomial.natDegree_sum_le_of_forall_le _ _ fun a _ => by
+      have := natDegree_lagrangeCurvePoly_le (n := 1) α (fun i _ => v a i) 0
+      compute_degree!
   have hpoly_ne : ∀ c : Fin k → K, c ≠ 0 → polyOf c ≠ 0 := fun c hc h0 => by
     have hev := congrArg (fun p => Polynomial.eval (α i₀) p) h0
     rw [hpoly_eval, Polynomial.eval_zero] at hev

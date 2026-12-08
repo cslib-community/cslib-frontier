@@ -79,18 +79,16 @@ private theorem splitVector_mul {k ℓ : ℕ} (A : Matrix (Fin k) (Fin ℓ) Poly
 each evaluation coordinate. This includes singular and zero matrices. -/
 noncomputable def splitMatrixKernel {k ℓ : ℕ} (A : Matrix (Fin k) (Fin ℓ) Poly) :
     { y : Fin ℓ → Poly // moduleSISMap A y = 0 } ≃
-      { v : Fin 256 → Fin ℓ → ZMod 8380417 // ∀ r, (matrixBlock A r).mulVec (v r) = 0 } := by
+      { v : Fin 256 → Fin ℓ → ZMod 8380417 // ∀ r, (matrixBlock A r).mulVec (v r) = 0 } :=
   let e := splitVector ℓ
-  have hz (x : Fin k → Poly) : splitVector k x = 0 ↔ x = 0 := by
-    have hzero : splitVector k 0 = 0 := by
-      funext r j
-      exact congrFun (map_zero splitPolynomial) r
-    rw [← hzero, Equiv.apply_eq_iff_eq]
-  have hh (y : Fin ℓ → Poly) : moduleSISMap A y = 0 ↔
-      ∀ r, (matrixBlock A r).mulVec (e y r) = 0 := by
+  e.subtypeEquiv fun y => by
+    have hz (x : Fin k → Poly) : splitVector k x = 0 ↔ x = 0 := by
+      have hzero : splitVector k 0 = 0 := by
+        funext r j
+        exact congrFun (map_zero splitPolynomial) r
+      rw [← hzero, Equiv.apply_eq_iff_eq]
     rw [← hz, funext_iff]
     simp only [splitVector_mul, Pi.zero_apply, e]
-  exact e.subtypeEquiv hh
 
 private noncomputable def blocksEquiv (k ℓ : ℕ) :
     Matrix (Fin k) (Fin ℓ) Poly ≃ (Fin 256 → Matrix (Fin k) (Fin ℓ) F) :=

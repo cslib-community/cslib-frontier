@@ -17,7 +17,6 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Finset.Expect
 public import Mathlib.Algebra.Field.ZMod
 public import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
-import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
@@ -26,6 +25,7 @@ import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.List.GetD
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Axis-line verification for a bit-valued proof oracle
@@ -216,11 +216,9 @@ private theorem checkValues_polyTime {α : Type} {enc : α ↪ List Bool}
     (hx : ComputableInPolyTime x enc encNat)
     (hv : ComputableInPolyTime values enc (encList encNat)) :
     ComputableInPolyTime (fun a => checkValues (p a) (x a) (values a)) enc encBool := by
-  have get (k : ℕ) : ComputableInPolyTime (fun a => (values a).getD k 0) enc encNat :=
-    (ComputableInPolyTime.listGetD 0).comp (hv.prod (.const k))
   exact ComputableInPolyTime.decide_eq'
-    (.binary_mod' (.binary_add' (.binary_mul' (get 1) hx) (get 2)) hp)
-    (.binary_mod' (get 0) hp)
+    (ComputableInPolyTime.binary_mod' (by polytime) hp)
+    (ComputableInPolyTime.binary_mod' (by polytime) hp)
 
 /-- The axis check is a strict polynomial-time verifier for unary moduli, coordinates and axes. -/
 theorem isOraclePPTOn_checkAxisAt {α : Type} {enc : α ↪ List Bool}
@@ -228,24 +226,20 @@ theorem isOraclePPTOn_checkAxisAt {α : Type} {enc : α ↪ List Bool}
     (hi : ComputableInPolyTime i enc encUnary)
     (hpoint : ComputableInPolyTime point enc (encList encUnary)) :
     IsOraclePPTOn enc encBool (fun a => checkAxisAt (p a) (i a) (point a)) := by
-  have hpointKey : ComputableInPolyTime (fun a => pointTableKey (point a)) enc encBits :=
+  have _ : ComputableInPolyTime (fun a => pointTableKey (point a)) enc encBits :=
     .bitsCons (.const _) (.encoding_comp hpoint)
   have hbase := ComputableInPolyTime.listSetWithInput encUnary hpoint hi (.const 0)
-  have hlineKey (b : Bool) :
+  have _ (b : Bool) :
       ComputableInPolyTime (fun a => axisTableKey b (i a) (point a)) enc encBits :=
-    .bitsCons (.const _) (.bitsCons (.const _) (.encoding_comp
-      ((ComputableInPolyTime.const b).prod (hi.prod hbase))))
-  have hkeys : ComputableInPolyTime (fun a => axisKeys (i a) (point a)) enc (encList encBits) :=
-    (ComputableInPolyTime.cons encBits).comp (hpointKey.prod
-      ((ComputableInPolyTime.cons encBits).comp ((hlineKey true).prod
-        ((ComputableInPolyTime.cons encBits).comp ((hlineKey false).prod (.const []))))))
-  have hpb := ComputableInPolyTime.unary_to_binary.comp hp
-  have hx := ComputableInPolyTime.unary_to_binary.comp
-    ((ComputableInPolyTime.listGetD 0).comp (hpoint.prod hi))
+    .bitsCons (.const _) (.bitsCons (.const _) (.encoding_comp (by polytime)))
+  have hpb : ComputableInPolyTime p enc encNat := ComputableInPolyTime.unary_to_binary.comp hp
+  have _ : ComputableInPolyTime (fun a => (point a).getD (i a) 0) enc encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (g := fun a => (point a).getD (i a) 0) (by polytime)
   simpa only [checkAxisAt, bind_pure_comp, Function.comp_apply] using
-    (ProofWord.isOraclePPTOn_readValues hkeys (ComputableInPolyTime.binary_size.comp hpb)).map_with
+    (ProofWord.isOraclePPTOn_readValues (keys := fun a => axisKeys (i a) (point a))
+      (by polytime [axisKeys]) (ComputableInPolyTime.binary_size.comp hpb)).map_with
       (f := fun a values => checkValues (p a) ((point a).getD (i a) 0) values)
-      (checkValues_polyTime (hpb.comp (.fst _ _)) (hx.comp (.fst _ _)) (.snd _ _))
+      (checkValues_polyTime (by polytime) (by polytime) (by polytime))
 
 private def decodePoint {n p : ℕ} (word : List ℕ) (i : Fin n) : ZMod p := word.getD i 0
 
@@ -327,15 +321,13 @@ private theorem isPPTOn_sampleAxisChallenge {α : Type} {enc : α ↪ List Bool}
   have hsp := hsize hp
   have hI : IsPPTOn enc (encList encUnary) (fun a => OracleComp.replicate 1
       (ProbComp.sampleModIndex (1 + (n a).size + precision a) (n a))) :=
-    (isPPTOn_sampleModIndex (by fun_prop) hn).replicate (.const 1)
+    (isPPTOn_sampleModIndex (by polytime) hn).replicate (.const 1)
   have hX : IsPPTOn enc (encList encUnary) (fun a => OracleComp.replicate (n a)
       (ProbComp.sampleModIndex ((n a).size + (p a).size + precision a) (p a))) :=
-    (isPPTOn_sampleModIndex (by fun_prop) hp).replicate hn
+    (isPPTOn_sampleModIndex (by polytime) hp).replicate hn
   unfold sampleAxisChallenge
   apply hI.bind_with (second := fun a l => (fun xs => (l.headD 0, xs)) <$> _)
-  simpa only [Function.comp_apply] using
-    (hX.preprocess (ComputableInPolyTime.fst enc (encList encUnary))).pair
-      ((ComputableInPolyTime.headD 0).comp (ComputableInPolyTime.snd enc (encList encUnary)))
+  simpa only [Function.comp_apply] using (hX.preprocess (by polytime)).pair (by polytime)
 
 /-- The fair-bit samples deviate from the uniform axis and field point on any event
 by at most two individual sampling errors. -/
@@ -378,8 +370,7 @@ theorem isOraclePPTOn_axisRound {α : Type} {enc : α ↪ List Bool}
     (hprec : ComputableInPolyTime precision enc encUnary) :
     IsOraclePPTOn enc encBool (fun a => axisRound (n a) (p a) (precision a)) :=
   (isPPTOn_sampleAxisChallenge hn hp hprec).isOraclePPTOn.bind_with
-    (isOraclePPTOn_checkAxisAt (hp.comp (.fst _ _)) ((ComputableInPolyTime.snd _ _).fst')
-      ((ComputableInPolyTime.snd _ _).snd'))
+    (isOraclePPTOn_checkAxisAt (by polytime) (by polytime) (by polytime))
 
 /-- The distribution of the bounded-coin verifier on a fixed bit proof differs from the uniform
 field test on the tables encoded by that very proof by at most the sampling error. -/

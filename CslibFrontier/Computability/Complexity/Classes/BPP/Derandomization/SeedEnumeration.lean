@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Derandomization by enumerating the seeds of a generator
@@ -111,11 +112,8 @@ private theorem majority_iff_of_abs_sub_lt {m ℓ Z R : ℕ} {P : Prop}
   rw [div_sub_div _ _ h2ℓ.ne' h2m.ne', div_lt_iff₀ (by positivity)] at h1
   rw [div_sub_div _ _ h2m.ne' h2ℓ.ne', div_lt_iff₀ (by positivity)] at h2
   refine ⟨fun hP => (Nat.div_lt_iff_lt_mul two_pos).2 ?_, fun hlt => by_contra fun hP => ?_⟩
-  · have hR' : (2 : ℝ) * 2 ^ m ≤ 3 * R := by exact_mod_cast hdec.1 hP
-    exact_mod_cast (show (2 : ℝ) ^ ℓ < Z * 2 by nlinarith)
-  · have hR' : (3 : ℝ) * R ≤ 2 ^ m := by exact_mod_cast hdec.2 hP
-    have hlt' : (2 : ℝ) ^ ℓ < Z * 2 := by exact_mod_cast (Nat.div_lt_iff_lt_mul two_pos).1 hlt
-    nlinarith
+  · exact_mod_cast (show (2 : ℝ) ^ ℓ < Z * 2 by cast_nlinarith [hdec.1 hP])
+  · cast_nlinarith [hdec.2 hP, (Nat.div_lt_iff_lt_mul two_pos).1 hlt]
 
 /-- **Seed enumeration is correct when the generator fools the verifier on the instance.** Let `V`
 answer whether `x ∈ A` with bounded error on random strings of `m` bits: it accepts at least two

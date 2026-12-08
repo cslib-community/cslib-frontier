@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadSearchSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayProvidersCorrect
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native provider-port readers
@@ -43,15 +44,13 @@ theorem val_port_eq_portOfNum (k c σ i δ j : ℕ) :
 theorem port_inSpace (k c : ℕ) :
     ComputableInSpace (port k c) encWindowArgs (encFinite (Fin 3))
       (fun a => (encWindowArgs a).length) := by
-  have hid := budget_id (enc := encWindowArgs) (.refl _)
-  have hs := encWindowArgs_schedule_budget hid
-  have hsi := budget_prod hs (encWindowArgs_target_budget hid)
-  have hsj := budget_prod hs (encWindowArgs_candidate_budget hid)
-  exact (budget_finite (encC := encFinite (Fin 3)) id (budget_finMod (by decide : 0 < 3)
-    (budget_natSub (budget_natAdd (budget_natAdd (budget_comp_linear (read_inSpace k c 2) hsi)
-      (budget_comp_linear (read_inSpace k c 0) hsj)) (encWindowArgs_port_budget hid))
-      (budget_natAdd (budget_comp_linear (read_inSpace k c 0) hsi)
-        (budget_comp_linear (read_inSpace k c 2) hsj))))).of_enc_eq fun ⟨σ, i, δ, j⟩ => rfl
+  have := read_inSpace k c 2
+  have := read_inSpace k c 0
+  exact (budget_finite (encC := encFinite (Fin 3)) id
+    (budget_finMod (by decide : 0 < 3) (by space : ComputableInSpace (fun a : WindowArgs =>
+      read k c 2 (a.schedule, a.target) + read k c 0 (a.schedule, a.candidate) + a.port -
+        (read k c 0 (a.schedule, a.target) + read k c 2 (a.schedule, a.candidate)))
+      encWindowArgs encNat fun a => (encWindowArgs a).length))).of_enc_eq fun ⟨_, _, _, _⟩ => rfl
 
 /-- Locate the last earlier provider, returning its port or absence for a blank target block. -/
 @[expose] def providerPort (k c : ℕ) (a : SearchArgs) : Option (Fin 3) :=
@@ -62,17 +61,13 @@ argument storage. A missing predecessor remains absent. -/
 theorem providerPort_inSpace (k c : ℕ) :
     ComputableInSpace (providerPort k c) encSearchArgs (encSilentOption (encFinite (Fin 3)))
       (fun a => (encSearchArgs a).length) := by
-  have hid := budget_id (enc := encSearchArgs) (.refl _)
-  have hsearch := search_inSpace k c
-  have hj := budget_optionGetD 0 hsearch
-  have hp := budget_comp_linear (port_inSpace k c)
-    (encWindowArgs_mk_budget (encSearchArgs_schedule_budget hid)
-      (encSearchArgs_target_budget hid) (encSearchArgs_port_budget hid) hj)
-  have hsome := budget_finite (encC := encSilentOption (encFinite (Fin 3))) some hp
-  have hnone :=
-    budget_const (encIn := encSearchArgs) (Bs := fun a => (encSearchArgs a).length)
-      (encB := encSilentOption (encFinite (Fin 3))) none
-  refine (budget_ite (budget_optionIsSome hsearch) hsome hnone).of_enc_eq ?_
+  have := search_inSpace k c
+  have := port_inSpace k c
+  refine (by space : ComputableInSpace (fun a : SearchArgs =>
+      if (search k c a).isSome then
+        some (port k c ⟨a.schedule, a.target, a.port, (search k c a).getD 0⟩)
+      else none) encSearchArgs (encSilentOption (encFinite (Fin 3)))
+      (fun a => (encSearchArgs a).length)).of_enc_eq ?_
   rintro ⟨σ, i, δ⟩
   cases ht : search k c ⟨σ, i, δ⟩ <;> simp [providerPort, ht]
 
@@ -101,13 +96,10 @@ theorem providerPort_eq_portMap {k q : ℕ} (σ : ℕ) (i : Fin q) (h : Fin k) (
 simulated machine's number of work tapes. -/
 theorem providerMap_inSpace (k : ℕ) :
     ComputableInSpace (providerMap k) encState QueryReplay.Providers.encPortMap
-      (fun a => (encState a).length) := by
-  have hs := fst encNat encNat
-  have hi := snd encNat encNat
-  have hentry (h : Fin k) (δ : Fin 3) :=
-    budget_comp_linear (providerPort_inSpace k (h + 1))
-      (encSearchArgs_mk_budget hs hi (budget_const (encB := encNat) δ.val))
-  exact pi_linear fun h => pi_linear fun δ => hentry h δ
+      (fun a => (encState a).length) :=
+  pi_linear fun h => pi_linear fun _ => by
+    have := providerPort_inSpace k (h + 1)
+    space [providerMap]
 
 /-- The complete native provider map is the existing functional assembler's map. -/
 theorem providerMap_eq_portMap {k q : ℕ} (σ : ℕ) (i : Fin q) :

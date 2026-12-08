@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHeal
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Certified `Memory.Prog` Subroutines for `emptyFastState` Initialization and `GoodSeedOnState`
@@ -68,11 +69,11 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 /-! ## Section 1: Primitive Helpers and Zeroed Packed-Segment Lemmas -/
 
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
+attribute [local wram_arith] offBktMeta offLocState offPermAct offValWhp offQuotWhp offHashFp
+  offHashBkt maxTrieNodesWhp hdrMode hdrPoolFreeTop hdrRebStage hdrBuf0NodeAlloc hdrBuf1NodeAlloc
 
 private theorem offQuot_le_offBktMeta (c U V w n_max : ℕ) :
-    offQuotWhp c w n_max ≤ offBktMeta c U V w n_max := by
-  unfold offBktMeta offLocState offPermAct offValWhp
-  omega
+    offQuotWhp c w n_max ≤ offBktMeta c U V w n_max := by wram_omega
 
 /-! ## Section 2: `initFastGenProg` (`emptyFastState n_max` Initializer) -/
 
@@ -439,8 +440,7 @@ private theorem realizes_initFastHdrs :
       (by decide : 5 < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos hw3)
     first
     | exact h5_fit.of_le (by decide)
-    | (refine hfit32.of_le ?_; dsimp [hdrPoolFreeTop, hdrRebStage, hdrBuf0NodeAlloc,
-        hdrBuf1NodeAlloc]; omega)
+    | exact hfit32.of_le (by wram_omega)
   )
 
 /-- On a zeroed header block `[base, base + 32)`, `initFastHdrsProg` writes the header words
@@ -496,7 +496,7 @@ theorem realizes_initFastGen :
     have hw_eq := henv.2.2.1; subst hw_eq
     have hth := henv.2.2.2.1
     have hw3 := WhpLargeEnv.three_le_w henv
-    have h32_sp : 32 ≤ largeSpaceWhp c U V w n_max := by dsimp only [largeSpaceWhp]; omega
+    have h32_sp : 32 ≤ largeSpaceWhp c U V w n_max := by wram_omega
     obtain ⟨hmk_st, hmk_res, _, _⟩ := mkInitFastRtGenProg_spec (c := c) (U := U) (V := V)
       (w := w) (n_max := n_max) (base := base) hth s
     simp only [hmk_st, hmk_res] at *
@@ -585,7 +585,7 @@ theorem initFastGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max}
       readPacked (base + offPoolFreeStack c U V w n_max) (globalPtrBits n_max) w m j = j :=
     fun j hj => (readPacked_congr hw (fun a ⟨ha1, ha2⟩ => hkeep a (Or.inr (by omega))) hj).trans
       (hps2 j hj)
-  have hmt_pos : 1 ≤ maxTrieNodesWhp c n_max := by unfold maxTrieNodesWhp; omega
+  have hmt_pos : 1 ≤ maxTrieNodesWhp c n_max := by wram_omega
   have hbuf : ∀ ep, ep = 0 ∨ ep = 1 → BufTrieMemRep base c U V w n_max ep emptyBufTrie m := by
     rintro ep (rfl | rfl) <;> dsimp only [BufTrieMemRep, emptyBufTrie] <;>
       simp only [Nat.one_ne_zero, ↓reduceIte] <;>
@@ -1484,9 +1484,7 @@ private theorem findSaltLoop_spec {c U V w n_max base lo len : ℕ}
         (s₀ + rem, findSaltInRange fpMem lo len (s₀ + rem)) ∧
       ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   intro crt hrt fbMem qMem fpMem rem s₀ prev₀ hle hprev
-  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by
-    have : 32 ≤ largeSpaceWhp c U V w n_max := by dsimp only [largeSpaceWhp]; omega
-    omega
+  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
   subst hprev
   unfold findSaltLoopProg
   obtain ⟨hsafe, hvp, hst, hres⟩ := validProg_iterate_readOnly (n := rem)
@@ -1823,15 +1821,13 @@ private theorem findSaltsBktLoop_spec {c U V w n_max base : ℕ} {θ : SeedWhp c
   have hbm_end : offBktMeta c U V w n_max +
       packedWords (16 * M) (globalPtrBits n_max) w = offFbStart c U V w n_max := rfl
   have hq_le_bm := offQuot_le_offBktMeta c U V w n_max
-  have h32_q : 32 ≤ offQuotWhp c w n_max := by
-    change offHashBkt ≤ _; unfold offQuotWhp offHashFp; omega
+  have h32_q : 32 ≤ offQuotWhp c w n_max := by wram_omega
   have hql_end := hseg.1
   have hl_v : offValWhp c U w n_max =
       offQuotWhp c w n_max + packedWords n_max (quotBitsWhp U n_max) w := rfl
   have hl_pa : offPermAct c U V w n_max =
       offValWhp c U w n_max + packedWords n_max (valBits V) w := rfl
-  have hpa_le_bm : offPermAct c U V w n_max ≤ offBktMeta c U V w n_max := by
-    unfold offBktMeta offLocState; omega
+  have hpa_le_bm : offPermAct c U V w n_max ≤ offBktMeta c U V w n_max := by wram_omega
   intro bs ok s₁ hle hout₁ hsalts₁ hok
   subst hok
   unfold findSaltsBktLoopProg
@@ -1867,8 +1863,7 @@ private theorem findSaltsBktLoop_spec {c U V w n_max base : ℕ} {θ : SeedWhp c
       set lo := fbMem b₀
       set hi := fbMem (b₀ + 1)
       set len := hi - lo
-      have hlo_len : lo + len ≤ n_max := by
-        dsimp only [lo, hi, len, fbMem] at hlo_le_hi hhi_le_n ⊢; omega
+      have hlo_len : lo + len ≤ n_max := by dsimp only [fbMem] at hlo_le_hi hhi_le_n; wram_omega
       obtain ⟨_, hfsl_st, hfsl_res, hfsl_vp⟩ := findSaltLoop_spec (lo := lo) (len := len)
         henv hseed_s hlo_len (sMaxWhp c n_max) 0 0 (by omega) rfl (s := s)
       rw [Nat.zero_add] at hfsl_res
@@ -2153,16 +2148,14 @@ theorem checkGoodSeedOnStateGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWh
   have hth := henv.2.2.2.1
   have hseg := WhpLargeEnv.seg_end_le c U V w n_max
   have hq_le_bm := offQuot_le_offBktMeta c U V w n_max
-  have h32_q : 32 ≤ offQuotWhp c w n_max := by
-    change offHashBkt ≤ _; unfold offQuotWhp offHashFp; omega
+  have h32_q : 32 ≤ offQuotWhp c w n_max := by wram_omega
   have hql_end := hseg.1
   have hvl_end := hseg.2.1
   have hl_v : offValWhp c U w n_max =
       offQuotWhp c w n_max + packedWords n_max (quotBitsWhp U n_max) w := rfl
   have hl_pa : offPermAct c U V w n_max =
       offValWhp c U w n_max + packedWords n_max (valBits V) w := rfl
-  have hpa_le_bm : offPermAct c U V w n_max ≤ offBktMeta c U V w n_max := by
-    unfold offBktMeta offLocState; omega
+  have hpa_le_bm : offPermAct c U V w n_max ≤ offBktMeta c U V w n_max := by wram_omega
   set M := numBucketsWhp n_max
   set N := csr.fbStart M
   have hN_le : N ≤ n_max := hv.2.2.1
@@ -2295,7 +2288,7 @@ theorem checkGoodSeedOnStateGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWh
     exact SeedWhpMemRep.congr_hash hw (fun a _ ha2 => (hsl_out a (Or.inl (by omega))).symm) hseed
   · -- CsrMemRep preserved!
     refine ⟨?_, fun b hb => ?_, fun i hi => ⟨?_, ?_⟩⟩
-    · rw [hsl_out (base + hdrMode) (Or.inl (by dsimp [hdrMode]; omega))]; exact hrep.1
+    · rw [hsl_out (base + hdrMode) (Or.inl (by wram_omega))]; exact hrep.1
     · rw [readPacked_congr hw (fun a ⟨ha1, _⟩ => hsl_out a (Or.inr ha1)) (Nat.lt_succ_of_le hb)]
       exact hrep.2.1 b hb
     · rw [readPacked_congr hw (fun a ⟨_, ha2⟩ => hsl_out a (Or.inl (by omega))) hi]

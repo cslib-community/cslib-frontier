@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Foundations.Analysis.SublinearEnvelope
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -569,11 +570,8 @@ theorem ComputableInExpTime.SharpKSAT_length_of_numVars {k : ℕ} {δ : ℝ} (h�
   obtain ⟨e', hite⟩ := h.ite_polyTime_of_le (computableInPolyTime_all_length_le k)
     (ComputableInPolyTime.const 0) (y := fun φ => k * δ * φ.length)
     (fun φ => mul_nonneg (mul_nonneg (Nat.cast_nonneg k) hδ) (Nat.cast_nonneg _)) fun φ hφ => by
-      have hn : (φ.numVars : ℝ) ≤ k * φ.length := by
-        exact_mod_cast CNF.numVars_le_mul_length
-          (by simpa only [List.all_eq_true, decide_eq_true_eq] using hφ)
-      change δ * φ.numVars ≤ k * δ * φ.length
-      nlinarith
+      cast_nlinarith [CNF.numVars_le_mul_length
+        (by simpa only [List.all_eq_true, decide_eq_true_eq] using hφ)]
   exact ⟨e', by simpa only [ite_all_length_le_SharpKSAT le_rfl] using hite⟩
 
 /-- Subexponential `#k-SAT` counting in `numVars` gives subexponential counting in `length`. -/
@@ -624,8 +622,7 @@ theorem exists_computableInExpTime_SharpKSAT_numVars_of_length (k : ℕ) {ε : �
     have h1 := one_le_two_rpow_mul_pow (L := (encCNF φ).length) (e := E)
       (by positivity : 0 ≤ (1 / (B : ℝ) + occBound K M * δ) * φ.numVars)
     have hC₀ := le_mul_of_one_le_right (Nat.cast_nonneg C₀ : (0 : ℝ) ≤ C₀) h1
-    push_cast
-    linarith
+    cast_linarith
   exact hrate.mono (by linarith)
 
 /-- Subexponential `#k-SAT` counting in clause count `length` gives subexponential counting in

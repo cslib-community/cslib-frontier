@@ -97,6 +97,25 @@ class CompareTests(unittest.TestCase):
         problems = c.compare(self.hits, baseline, {SCHNORR_PATH})
         self.assertEqual(problems.unjustified, [SCHNORR])
 
+    def test_empty_premises_entry_is_always_stale(self) -> None:
+        gone = "Cslib.Crypto.Gone.thm"
+        baseline = {
+            gone: entry(SCHNORR_PATH, [], "stale empty entry"),
+            SCHNORR: entry(SCHNORR_PATH, [], "empty on live hit"),
+        }
+        problems = c.compare(self.hits, baseline, {SCHNORR_PATH})
+        self.assertEqual([name for name, _, _ in problems.stale], [gone, SCHNORR])
+        self.assertEqual([(h.name, b) for h, b in problems.new], [(SCHNORR, ["hDL"])])
+        rendered = c.report(problems)
+        self.assertIn(f"{SCHNORR_PATH}: {gone} (no recorded premises)", rendered)
+        self.assertNotIn("module moved", rendered)
+        summary = c.summary_data(self.hits, baseline, problems)
+        self.assertEqual(summary["stale_baseline_count"], 2)
+        self.assertEqual(
+            [row["reason"] for row in summary["stale_baseline"]],
+            ["no recorded premises", "no recorded premises"],
+        )
+
 
 class BaselineTests(unittest.TestCase):
     def test_text_round_trips_one_entry_per_line(self) -> None:
@@ -118,6 +137,18 @@ class BaselineTests(unittest.TestCase):
         # Out of scope: kept as it is.
         self.assertIn("Cslib.Crypto.Gone.thm", updated)
         self.assertNotIn("Cslib.Crypto.Gone.thm", c.update(hits, baseline, None))
+
+    def test_load_baseline_rejects_empty_premises(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "baseline.json"
+            for bad in (
+                {SCHNORR: entry(SCHNORR_PATH, [], "empty list")},
+                {SCHNORR: entry(SCHNORR_PATH, [""], "empty binder")},
+            ):
+                path.write_text(json.dumps(bad), encoding="utf-8")
+                with self.assertRaises(SystemExit) as raised:
+                    c.load_baseline(path)
+                self.assertIn("expected a JSON object", str(raised.exception.code))
 
 
 class CheckerChangedTests(unittest.TestCase):
@@ -218,6 +249,10 @@ class MainTests(unittest.TestCase):
     def test_advisory_mode_still_fails_on_a_broken_tool(self) -> None:
         # A malformed baseline and a crashed scan are errors, not findings.
         self.baseline.write_text('{"Cslib.Crypto.Schnorr.thm": {"module": 1}}')
+        with self.assertRaises(SystemExit) as raised:
+            self.run_main(None, "--advisory")
+        self.assertIn("expected a JSON object", str(raised.exception.code))
+        self.baseline.write_text(json.dumps({SCHNORR: entry(SCHNORR_PATH, [], "empty")}))
         with self.assertRaises(SystemExit) as raised:
             self.run_main(None, "--advisory")
         self.assertIn("expected a JSON object", str(raised.exception.code))

@@ -16,9 +16,9 @@ import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 
 /-!
 # The algorithmic method for linear-size circuits
@@ -168,26 +168,18 @@ theorem witnessLanguage_not_mem_SIZE {H : Set (List Bool)} (R : LinearReduction 
     have hlen := hlenBound n c hq hsz
     have h1 := hTS c
     have hexp : (1 / (4 * (A : ℝ))) * (c.2.size : ℝ) ≤ ((((n + 1) / 4 + 1 : ℕ)) : ℝ) := by
-      have hAr : (1 : ℝ) ≤ A := by exact_mod_cast hA1
-      have hszr : (c.2.size : ℝ) ≤ (A : ℝ) * ((n : ℝ) + 1) := by
-        have : (c.2.size : ℝ) ≤ ((A * n + A : ℕ) : ℝ) := by
-          exact_mod_cast hsz
-        push_cast at this
-        linarith
-      have hnat : n + 1 ≤ 4 * ((n + 1) / 4) + 3 := by omega
-      have hnatr : (n : ℝ) + 1 ≤ 4 * (((n + 1) / 4 : ℕ) : ℝ) + 3 := by exact_mod_cast hnat
-      have hA0 : (0 : ℝ) < 4 * (A : ℝ) := by positivity
+      have hszr : (c.2.size : ℝ) ≤ (A : ℝ) * ((n : ℝ) + 1) := by cast_linarith
+      have hA0 : (0 : ℝ) < 4 * (A : ℝ) := by cast_linarith
       calc (1 / (4 * (A : ℝ))) * (c.2.size : ℝ)
           ≤ (1 / (4 * (A : ℝ))) * ((A : ℝ) * ((n : ℝ) + 1)) :=
             mul_le_mul_of_nonneg_left hszr (by positivity)
         _ = ((n : ℝ) + 1) / 4 := by field_simp
-        _ ≤ ((((n + 1) / 4 + 1 : ℕ)) : ℝ) := by push_cast; linarith
+        _ ≤ ((((n + 1) / 4 + 1 : ℕ)) : ℝ) := by
+            cast_linarith [show n + 1 ≤ 4 * ((n + 1) / 4) + 3 by omega]
     have hpow : (2 : ℝ) ^ ((1 / (4 * (A : ℝ))) * (c.2.size : ℝ)) ≤ (2 : ℝ) ^ ((n + 1) / 4 + 1) := by
       have := Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hexp
       rwa [Real.rpow_natCast] at this
-    have hlenr : ((encCircuit 1 c).length : ℝ) + 1 ≤ (Benc n : ℝ) + 1 := by
-      have : ((encCircuit 1 c).length : ℝ) ≤ (Benc n : ℝ) := by exact_mod_cast hlen
-      linarith
+    have hlenr : ((encCircuit 1 c).length : ℝ) + 1 ≤ (Benc n : ℝ) + 1 := by cast_linarith
     have hc0 : (0 : ℝ) ≤ c0 := Nat.cast_nonneg _
     have h2 : (TS c : ℝ) ≤ (c0 : ℝ) * ((2 : ℝ) ^ ((n + 1) / 4 + 1) * ((Benc n : ℝ) + 1) ^ e) + c0 :=
       h1.trans (by gcongr)
