@@ -193,7 +193,7 @@ noncomputable opaque cfgCompiler : NativeCompiler LoopState.cfg eLoopState eICfg
 /-- Actual initializer for the optional typed loop state, including the runtime channel-count
 test and the retained first-order blank-storage constructor. -/
 noncomputable def initialCompiler (r : ℕ) :
-    NativeCompiler (initialState r) eRunInput (encSilentOption eLoopState) := by
+    NativeCompiler (initialState r) eRunInput (encSilentOption eLoopState) :=
   let runFields (input : RunInput) : Desc × (ℕ × (List ℕ × ℕ)) :=
     (input.desc, input.fuel, input.input, input.replyBits)
   let desc : NativeCompiler RunInput.desc eRunInput eDesc :=
@@ -214,16 +214,15 @@ noncomputable def initialCompiler (r : ℕ) :
         (fuel.pair (ICfg.initCompiler.comp desc)))))).ofOutputEq fun _ => rfl
   let present := (NativeCompiler.optionSome eLoopState).comp initialized
   let absent := NativeCompiler.const eRunInput (encSilentOption eLoopState) none
-  refine (NativeCompiler.ite countMatches present absent).ofOutputEq ?_
-  intro input
-  by_cases h : input.desc.operations = r <;> simp [initialState, initializedState, h]
+  (NativeCompiler.ite countMatches present absent).ofOutputEq fun input => by
+    by_cases h : input.desc.operations = r <;> simp [initialState, initializedState, h]
 
 private abbrev AdvanceInput := LoopState × ICfg
 private def eAdvanceInput : AdvanceInput ↪ List Bool := encProd eLoopState eICfg
 
 /-- Retained record update for one consumed source round. -/
 noncomputable opaque advanceCompiler : NativeCompiler (fun input : LoopState × ICfg =>
-    advance input.1 input.2) (encProd eLoopState eICfg) eLoopState := by
+    advance input.1 input.2) (encProd eLoopState eICfg) eLoopState :=
   let state := NativeCompiler.first eLoopState eICfg
   let cfg := NativeCompiler.second eLoopState eICfg
   let remaining := NativeCompiler.unaryPred.comp (remainingCompiler.comp state)
@@ -231,7 +230,7 @@ noncomputable opaque advanceCompiler : NativeCompiler (fun input : LoopState × 
     ((inputCompiler.comp state).pair
       ((fuelCompiler.comp state).pair
         ((replyBitsCompiler.comp state).pair (remaining.pair cfg))))
-  exact fields.ofOutputEq fun _ => rfl
+  fields.ofOutputEq fun _ => rfl
 
 /-- Retained update wrapped in the nonempty option encoding used by the loop. -/
 private noncomputable def advanceSomeCompiler : NativeCompiler (fun input : AdvanceInput =>
@@ -278,11 +277,11 @@ private noncomputable def storedCommandAtInputCompiler [Inhabited S]
     (encState : S ↪ List Bool) (source : S → LoopState)
     (sourceCompiler : NativeCompiler source encState eLoopState) :
     NativeCompiler (toStoredCommandAtInput source)
-      (eStoredCoinInput encState) eCommandAtInput := by
+      (eStoredCoinInput encState) eCommandAtInput :=
   let state := (storedSourceCompiler encState source sourceCompiler).comp
     (NativeCompiler.first (eStoredInput encState) encBool)
   let coin := NativeCompiler.second (eStoredInput encState) encBool
-  exact ((descCompiler.comp state).pair
+  ((descCompiler.comp state).pair
     ((inputCompiler.comp state).pair ((cfgCompiler.comp state).pair coin))).ofOutputEq
       fun _ => rfl
 
@@ -518,7 +517,7 @@ private def queryPost (r : ℕ) (fallback : Fin r) (input : QueryPostInput r) :
 installation and loop-state update. -/
 private noncomputable def queryPostCompiler (r : ℕ) (fallback : Fin r) : ClassifiedCompiler
     (queryPost r fallback)
-    (eQueryPostInput r) eBodyInput := by
+    (eQueryPostInput r) eBodyInput :=
   let command := ClassifiedCompiler.inPhase .parsing (queryPostCommandCompiler r)
   let reply := ClassifiedCompiler.inPhase .replyCopy (queryPostReplyCompiler r)
   let decoded := (ClassifiedCompiler.inPhase .codec NativeCompiler.unaryListDecoder).comp reply
@@ -535,7 +534,7 @@ private noncomputable def queryPostCompiler (r : ℕ) (fallback : Fin r) : Class
   let receiveInput := cfg.pair (operation.pair (next.pair retained))
   let received := (ClassifiedCompiler.inPhase .localStep
     (ICfg.receiveCompiler r)).comp receiveInput
-  exact (ClassifiedCompiler.inPhase .controller advanceSomeCompiler).comp
+  (ClassifiedCompiler.inPhase .controller advanceSomeCompiler).comp
     (state.pair received)
 
 /-! ### Retained validated-query execution -/
@@ -629,10 +628,10 @@ private noncomputable def operationNatCompiler (r : ℕ) (fallback : Fin r) :
 
 /-- Retained equality test for one statically installed operation branch. -/
 private noncomputable def operationTestCompiler (r : ℕ) (fallback operation : Fin r) :
-    ClassifiedCompiler (operationTest r fallback operation) (eCommandInput r) encBits := by
+    ClassifiedCompiler (operationTest r fallback operation) (eCommandInput r) encBits :=
   let compared := (operationNatCompiler r fallback).pair
     (NativeCompiler.const (eCommandInput r) encUnary operation.val)
-  exact ClassifiedCompiler.inPhase .tags
+  ClassifiedCompiler.inPhase .tags
     ((NativeCompiler.wordEqTest encUnary).comp compared |>.ofOutputEq fun input => by
       simp only [operationTest, encBits_apply, encUnary.injective.eq_iff, Fin.ext_iff,
         Function.const_apply])
@@ -690,31 +689,27 @@ private noncomputable def commandExecutorWithQueryBranch (r : ℕ)
     (queryArtifact : NativeOracleProgram external queryProgram
       (eRetainedCommandInput r encState) (encSilentOption encState)) :
     NativeOracleProgram external (executeRetainedCommand r update queryProgram)
-      (eRetainedCommandInput r encState) (encSilentOption encState) := by
+      (eRetainedCommandInput r encState) (encSilentOption encState) :=
   let condition := ClassifiedCompiler.inPhase .tags
     ((retainedCommandIsQueryCompiler r encState).ofOutputEq (encOut := encBits)
       (g := fun input : RetainedCommandInput r S => encTest (commandSumView r input.2).isRight)
       fun _ => rfl)
   let assembled := NativeOracleProgram.dispatch condition queryArtifact
     (retainedLocalArtifact external r encState update updateCompiler)
-  apply castProgram assembled
-  funext input
-  obtain ⟨state, command⟩ := input
-  cases command <;> simp [executeRetainedCommand, commandSumView, encTest_false, encTest_true]
+  castProgram assembled (funext fun (_, command) => by
+    cases command <;> simp [executeRetainedCommand, commandSumView, encTest_false, encTest_true])
 
 private noncomputable def commandExecutorZeroWithQueryProgram
     (encState : S ↪ List Bool) (update : S × ICfg → S)
     (updateCompiler : NativeCompiler update (encProd encState eICfg) encState)
     (queryProgram : RetainedCommandInput 0 S → WordOracleComp (Fin external) (Option S)) :
     NativeOracleProgram external (executeRetainedCommand 0 update queryProgram)
-      (eRetainedCommandInput 0 encState) (encSilentOption encState) := by
+      (eRetainedCommandInput 0 encState) (encSilentOption encState) :=
   let localProgram := retainedLocalArtifact external 0 encState update updateCompiler
-  apply castProgram localProgram
-  funext input
-  obtain ⟨state, command⟩ := input
-  cases command with
-  | «local» cfg => rfl
-  | query operation request next cfg => exact Fin.elim0 operation
+  castProgram localProgram (funext fun (_, command) => by
+    cases command with
+    | «local» cfg => rfl
+    | query operation _ _ _ => exact Fin.elim0 operation)
 
 private theorem dispatchProgram_operations (r : ℕ) (fallback operation : Fin r)
     (input : CommandInput r)
@@ -751,17 +746,15 @@ private noncomputable def originalQueryProgram : (r : ℕ) →
 private noncomputable def originalQueryArtifact : (r : ℕ) →
     NativeOracleProgram r (originalQueryProgram r) (eCommandInput r) eBodyInput
   | 0 => queryFallback 0
-  | r + 1 => by
+  | r + 1 =>
       -- The outer command test intercepts local commands before this dispatcher.
-      apply castProgram (queryDispatch (r + 1) 0)
-      funext input
-      obtain ⟨state, command⟩ := input
-      cases command with
-      | «local» cfg =>
-          exact dispatchProgram_operations (r + 1) 0 0 (state, .local cfg) rfl
-      | query operation request next pending =>
-          exact dispatchProgram_operations (r + 1) 0 operation
-            (state, .query operation request next pending) rfl
+      castProgram (queryDispatch (r + 1) 0) (funext fun (state, command) => by
+        cases command with
+        | «local» cfg =>
+            exact dispatchProgram_operations (r + 1) 0 0 (state, .local cfg) rfl
+        | query operation request next pending =>
+            exact dispatchProgram_operations (r + 1) 0 operation
+              (state, .query operation request next pending) rfl)
 
 /-! ### Single-lookup active round -/
 
@@ -928,10 +921,10 @@ private noncomputable def storedBodyControlIsSomeCompiler [Inhabited S]
     (encState : S ↪ List Bool) (source : S → LoopState)
     (sourceCompiler : NativeCompiler source encState eLoopState) :
     ClassifiedCompiler (storedBodyControlIsSome source)
-      (eStoredInput encState) encBits := by
+      (eStoredInput encState) encBits :=
   let control := ICfg.controlCompiler.comp
     (storedCfgCompiler encState source sourceCompiler)
-  exact ClassifiedCompiler.inPhase .tags
+  ClassifiedCompiler.inPhase .tags
     (((NativeCompiler.optionIsSomeTest Turing.MultiTapeTM.Universal.eSym).comp control).ofOutputEq
       fun _ => rfl)
 
@@ -1015,7 +1008,7 @@ private noncomputable def bodyWithCommandArtifact [Inhabited S] (r : ℕ)
     (commandArtifact : NativeOracleProgram external (executeRetainedCommand r update queryProgram)
       (eRetainedCommandInput r encState) (encSilentOption encState)) :
     NativeOracleProgram external (bodyProgramWithQueryBranch r source update queryProgram)
-      (encSilentOption encState) (encSilentOption encState) := by
+      (encSilentOption encState) (encSilentOption encState) :=
   let active := storedActiveArtifact r encState source sourceCompiler commandArtifact
   let halted := storedHaltedRoundArtifact external encState source sourceCompiler update
     updateCompiler
@@ -1026,9 +1019,7 @@ private noncomputable def bodyWithCommandArtifact [Inhabited S] (r : ℕ)
     (storedStopArtifact external encState) byControl
   let assembled := NativeOracleProgram.dispatch (storedBodyIsSomeCompiler encState)
     byRemaining (storedStopArtifact external encState)
-  apply castProgram assembled
-  funext input
-  rfl
+  castProgram assembled (funext fun _ => rfl)
 
 /-- The shared retained one-round controller with a supplied stateful query artifact. Source
 commands use `Fin r`; the supplied artifact may expose a different external operation type. The
@@ -1044,14 +1035,14 @@ noncomputable def bodyWithQueryBranch [Inhabited S] (r : ℕ)
     (queryArtifact : NativeOracleProgram external queryProgram
       (eRetainedCommandInput r encState) (encSilentOption encState)) :
     NativeOracleProgram external (bodyProgramWithQueryBranch r source update queryProgram)
-      (encSilentOption encState) (encSilentOption encState) := by
-  cases r with
-  | zero =>
-      exact bodyWithCommandArtifact 0 encState source sourceCompiler update updateCompiler
+      (encSilentOption encState) (encSilentOption encState) :=
+  match r, queryProgram, queryArtifact with
+  | 0, queryProgram, _ =>
+      bodyWithCommandArtifact 0 encState source sourceCompiler update updateCompiler
         queryProgram (commandExecutorZeroWithQueryProgram encState update updateCompiler
           queryProgram)
-  | succ r =>
-      exact bodyWithCommandArtifact (r + 1) encState source sourceCompiler update updateCompiler
+  | r + 1, queryProgram, queryArtifact =>
+      bodyWithCommandArtifact (r + 1) encState source sourceCompiler update updateCompiler
         queryProgram
         (commandExecutorWithQueryBranch (r + 1) encState update updateCompiler queryArtifact)
 

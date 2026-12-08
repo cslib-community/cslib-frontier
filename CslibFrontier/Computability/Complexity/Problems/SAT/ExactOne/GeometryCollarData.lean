@@ -38,15 +38,15 @@ open Orthogonal
 abbrev PortAssignment := Fin 4 × Fin 4 × Fin 4
 
 /-- The three designated sides are distinct. -/
-def PortAssignment.Distinct (s : PortAssignment) : Prop :=
-  s.1 ≠ s.2.1 ∧ s.1 ≠ s.2.2 ∧ s.2.1 ≠ s.2.2
+def PortAssignment.Distinct : PortAssignment → Prop
+  | (s₀, s₁, s₂) => s₀ ≠ s₁ ∧ s₀ ≠ s₂ ∧ s₁ ≠ s₂
 
-instance (s : PortAssignment) : Decidable s.Distinct :=
-  inferInstanceAs (Decidable (_ ∧ _))
+instance : ∀ s : PortAssignment, Decidable s.Distinct
+  | (_, _, _) => inferInstanceAs (Decidable (_ ∧ _))
 
 /-- Side assigned to an indexed terminal. -/
-def PortAssignment.side (s : PortAssignment) (i : Fin 3) : Fin 4 :=
-  if i = 0 then s.1 else if i = 1 then s.2.1 else s.2.2
+def PortAssignment.side : PortAssignment → Fin 3 → Fin 4
+  | (s₀, s₁, s₂), i => if i = 0 then s₀ else if i = 1 then s₁ else s₂
 
 /-- All 24 ordered injections into the four outer sides. -/
 def collarAssignments : List PortAssignment :=

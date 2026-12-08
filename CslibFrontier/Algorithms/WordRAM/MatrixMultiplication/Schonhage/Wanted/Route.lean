@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wa
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Meaning
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
+import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
 # Native routing of one wanted position

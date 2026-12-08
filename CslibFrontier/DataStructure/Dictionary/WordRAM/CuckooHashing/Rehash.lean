@@ -967,18 +967,17 @@ def insertWorstSteps (c_exp n_max U : ℕ) : ℕ :=
 seed `θ`, dictionary state `s`, and key `u`. -/
 @[expose]
 noncomputable def insertSeedSteps (c_exp n_max U : ℕ) (ks : List (Fin U))
-    (θ : Seed c_exp n_max U (tableBits n_max)) (s : Dictionary.State U) (u : Fin U) : ℝ≥0∞ := by
-  classical
-  exact
-    if u ∈ Dictionary.dom s then
-      (insertBaseSteps c_exp n_max U : ℝ≥0∞)
-    else if θ ∈ survivingSeeds evalHash1 evalHash2 (maxEvictions n_max) (ks ++ [u]) ∨
-        θ ∉ survivingSeeds evalHash1 evalHash2 (maxEvictions n_max) ks then
-      (insertBaseSteps c_exp n_max U +
-        cuckooWalkRounds (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) (Dictionary.dom s) u *
-          evictIterSteps c_exp n_max U : ℕ)
-    else
-      (insertWorstSteps c_exp n_max U : ℝ≥0∞)
+    (θ : Seed c_exp n_max U (tableBits n_max)) (s : Dictionary.State U) (u : Fin U) : ℝ≥0∞ :=
+  open Classical in
+  if u ∈ Dictionary.dom s then
+    (insertBaseSteps c_exp n_max U : ℝ≥0∞)
+  else if θ ∈ survivingSeeds evalHash1 evalHash2 (maxEvictions n_max) (ks ++ [u]) ∨
+      θ ∉ survivingSeeds evalHash1 evalHash2 (maxEvictions n_max) ks then
+    (insertBaseSteps c_exp n_max U +
+      cuckooWalkRounds (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) (Dictionary.dom s) u *
+        evictIterSteps c_exp n_max U : ℕ)
+  else
+    (insertWorstSteps c_exp n_max U : ℝ≥0∞)
 
 theorem insertSeedSteps_le_insertWorstSteps (c_exp n_max U : ℕ) (ks : List (Fin U))
     (θ : Seed c_exp n_max U (tableBits n_max)) (s : Dictionary.State U) (u : Fin U) :

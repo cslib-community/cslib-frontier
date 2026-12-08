@@ -10,28 +10,11 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionMachine
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildPolyTime
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionStep
-import CslibFrontier.Computability.PolyTime.BudgetTuples
-import CslibFrontier.Computability.PolyTime.GaloisRingArithmetic
-import CslibFrontier.Computability.PolyTime.GaloisRingSeries
-import Mathlib.Data.List.GetD
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeRadix
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The components of the native contraction recursion in polynomial time
@@ -92,47 +75,30 @@ namespace Cslib.Circuits.Frontier.ContractionSchedule
 
 /-- **The taper is polynomial-time**, in unary from the scale and the depth in unary. -/
 theorem taper_polyTime : ComputableInPolyTime (fun q : ℕ × ℕ => taper q.1 q.2)
-    (encProd encUnary encUnary) encUnary := by
-  have hlog :=
-    ComputableInPolyTime.unary_log_two.comp (ComputableInPolyTime.fst encUnary encUnary)
-  exact ComputableInPolyTime.binary_to_unary_bounded
-    (ComputableInPolyTime.binary_div.comp ((ComputableInPolyTime.unary_to_binary.comp hlog).prod
-      (ComputableInPolyTime.binary_two_pow.comp (ComputableInPolyTime.unary_add'
-        (ComputableInPolyTime.const 17) (ComputableInPolyTime.snd encUnary encUnary)))))
-    hlog fun q => Nat.div_le_self _ _
+    (encProd encUnary encUnary) encUnary :=
+  ComputableInPolyTime.binary_to_unary_bounded (by polytime [taper]) (by polytime)
+    fun _ => Nat.div_le_self _ _
 
-/-- A sum over `Finset.range` as the sum of a list. -/
-private theorem sum_range_eq_list (f : ℕ → ℕ) (n : ℕ) :
-    ∑ j ∈ Finset.range n, f j = ((List.range n).map f).sum := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [Finset.sum_range_succ, List.range_succ, List.map_append, List.sum_append, ih]
-    simp
+attribute [local fun_prop] taper_polyTime
 
 /-- **The number of label coordinates is polynomial-time**, in unary from the scale and the depth
 in unary. -/
 theorem slotBits_polyTime : ComputableInPolyTime (fun q : ℕ × ℕ => slotBits q.1 q.2)
     (encProd encUnary encUnary) encUnary := by
-  have hd := ComputableInPolyTime.snd encUnary encUnary
-  have hlog :=
-    ComputableInPolyTime.unary_log_two.comp (ComputableInPolyTime.fst encUnary encUnary)
-  have hterm : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => taper p.1.1 p.2)
-      (encProd (encProd encUnary encUnary) encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (taper_polyTime.comp
-      (((ComputableInPolyTime.fst encUnary encUnary).comp (ComputableInPolyTime.fst _ _)).prod
-        (ComputableInPolyTime.snd _ _)))
-  have hterms : ComputableInPolyTime (fun q : ℕ × ℕ => (List.range (q.2 + 1)).map (taper q.1))
-      (encProd encUnary encUnary) (encList encNat) := by fun_prop
-  have hsum := ComputableInPolyTime.binary_sum.comp hterms
   have hval (q : ℕ × ℕ) : slotBits q.1 q.2 = 2 * ((List.range (q.2 + 1)).map (taper q.1)).sum := by
-    simp only [slotBits, prefixBits, sum_range_eq_list]
-  refine (ComputableInPolyTime.binary_to_unary_bounded
-    (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 2) hsum) hlog
-    fun q => ?_).of_enc_eq fun q => ?_
-  · simp only [Function.comp_apply, ← hval]
+    simp only [slotBits, prefixBits, List.sum_map_range_eq_sum_range]
+  have ht : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => taper p.1.1 p.2)
+      (encProd (encProd encUnary encUnary) encUnary) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (g := fun p : (ℕ × ℕ) × ℕ => taper p.1.1 p.2)
+      (by polytime)
+  rw [show (fun q : ℕ × ℕ => slotBits q.1 q.2) =
+      fun q => 2 * ((List.range (q.2 + 1)).map (taper q.1)).sum from funext hval]
+  refine ComputableInPolyTime.binary_to_unary_bounded (bound := fun q : ℕ × ℕ => Nat.log 2 q.1)
+    ?_ ?_ fun q => ?_
+  · polytime
+  · polytime
+  · rw [← hval]
     exact (slotBits_le q.1 q.2).trans (Nat.div_le_self _ _)
-  · simp only [Function.comp_apply, hval]
 
 /-- `2 ^ a ≤ s + 1` for the number `a = slotBits s d` of label coordinates. -/
 theorem two_pow_slotBits_le (s d : ℕ) : 2 ^ slotBits s d ≤ s + 1 := by
@@ -150,34 +116,21 @@ of edges in unary. -/
 theorem taperStep_polyTime :
     ComputableInPolyTime (fun q : ℕ × ℕ × ℕ => taperStep q.1 q.2.1 q.2.2)
       (encProd encUnary (encProd encUnary encUnary)) encUnary := by
-  have hs := ComputableInPolyTime.fst encUnary (encProd encUnary encUnary)
-  have hr := ComputableInPolyTime.snd encUnary (encProd encUnary encUnary)
-  have hd := (ComputableInPolyTime.fst encUnary encUnary).comp hr
-  have hM := (ComputableInPolyTime.snd encUnary encUnary).comp hr
-  have hu := taper_polyTime.comp (hs.prod hd)
-  exact ComputableInPolyTime.unary_div.comp ((ComputableInPolyTime.unary_sub'
-    (ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.const 3) hM) hu) (ComputableInPolyTime.const 1)).prod hu)
+  polytime [taperStep]
 
 /-- **The leaf size is polynomial-time**, in unary from the scale in unary. -/
-theorem leafSize_polyTime : ComputableInPolyTime leafSize encUnary encUnary :=
-  ComputableInPolyTime.binary_to_unary_bounded
-    (ComputableInPolyTime.binary_div.comp (ComputableInPolyTime.unary_to_binary.prod
-      (ComputableInPolyTime.binary_sqrt'
-        (ComputableInPolyTime.unary_to_binary.comp ComputableInPolyTime.unary_log_two))))
-    (ComputableInPolyTime.id' (encIn := encUnary)) fun _ => Nat.div_le_self _ _
+theorem leafSize_polyTime : ComputableInPolyTime leafSize encUnary encUnary := by
+  refine ComputableInPolyTime.binary_to_unary_bounded (bound := id) ?_ (by polytime)
+    fun _ => Nat.div_le_self _ _
+  have : ComputableInPolyTime (fun s => (Nat.log 2 s).sqrt) encUnary encNat :=
+    ComputableInPolyTime.binary_sqrt'
+      (ComputableInPolyTime.unary_to_binary.comp ComputableInPolyTime.unary_log_two)
+  polytime [leafSize]
 
 /-- **The degree bound is polynomial-time**: `2 ^ (9 ⌊log₂ s⌋ / 10 + 2)` in binary from `s` in
 unary. -/
 theorem degreeBound_polyTime : ComputableInPolyTime degreeBound encUnary encNat := by
-  have hlog : ComputableInPolyTime (fun m => Nat.log 2 m) encUnary encUnary :=
-    ComputableInPolyTime.unary_log_const 2
-  have he : ComputableInPolyTime (fun m => 9 * Nat.log 2 m / 10 + 2) encUnary encUnary :=
-    ComputableInPolyTime.unary_add'
-      ((ComputableInPolyTime.unary_div_const 10).comp
-        (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 9) hlog))
-      (ComputableInPolyTime.const 2)
-  exact ComputableInPolyTime.binary_two_pow.comp he
+  polytime [degreeBound]
 
 end Cslib.Circuits.Frontier.ContractionSchedule
 
@@ -186,53 +139,57 @@ namespace Cslib.Circuits.Frontier.FastContraction
 open GaloisRingArith ChildCursor NativeRecovery ContractionSchedule NativeChild
   Cslib.GenericRAM Cslib.Algorithms.StackRecursion
 
+attribute [local fun_prop]
+  taper_polyTime slotBits_polyTime taperStep_polyTime leafSize_polyTime degreeBound_polyTime
+  DescribedNetwork.numEdges_polyTime DescribedNetwork.vertices_polyTime
+  GaloisRingArith.computableInPolyTime_zero
+
 variable {T : Type} {encT : T ↪ List Bool}
 
 /-! ### The parameters of a call -/
 
 /-- The scale is polynomial-time. -/
 theorem scale_polyTime : ComputableInPolyTime Call.scale (encCall encT) encUnary := by
-  unfold Call.scale; fun_prop
+  polytime [Call.scale]
 
 /-- The edge bound is polynomial-time. -/
 theorem bound_polyTime : ComputableInPolyTime Call.bound (encCall encT) encUnary := by
-  unfold Call.bound; fun_prop
+  polytime [Call.bound]
 
 /-- The precision is polynomial-time. -/
 theorem prec_polyTime : ComputableInPolyTime Call.prec (encCall encT) encUnary := by
-  unfold Call.prec; fun_prop
+  polytime [Call.prec]
 
 /-- The coefficients of the modulus are polynomial-time. -/
 theorem fl_polyTime : ComputableInPolyTime Call.fl (encCall encT) (encList encNat) := by
-  unfold Call.fl; fun_prop
+  polytime [Call.fl]
 
 /-- The number of rows is polynomial-time. -/
 theorem rows_polyTime : ComputableInPolyTime Call.rows (encCall encT) encNat := by
-  unfold Call.rows; fun_prop
+  polytime [Call.rows]
 
 /-- The network is polynomial-time. -/
 theorem net_polyTime :
     ComputableInPolyTime Call.net (encCall encT)
       (DescribedNetwork.encDescribed (VertexDesc.enc encT)) := by
-  unfold Call.net; fun_prop
+  polytime [Call.net]
 
 /-- The number of edges is polynomial-time, in unary. -/
-theorem edges_polyTime : ComputableInPolyTime Call.edges (encCall encT) encUnary :=
-  DescribedNetwork.numEdges_polyTime.comp net_polyTime
+theorem edges_polyTime : ComputableInPolyTime Call.edges (encCall encT) encUnary := by
+  polytime [Call.edges]
 
 /-- The vertices are polynomial-time. -/
 theorem vertices_polyTime : ComputableInPolyTime (fun x : Call T => x.net.vertices) (encCall encT)
-    (encList (encProd (encList encNat) (VertexDesc.enc encT))) :=
-  DescribedNetwork.vertices_polyTime.comp net_polyTime
+    (encList (encProd (encList encNat) (VertexDesc.enc encT))) := by
+  polytime
 
 /-! ### The schedule of a call -/
 
 /-- The number of label coordinates is polynomial-time. -/
 theorem slots_polyTime : ComputableInPolyTime slots (encCall encT) encUnary := by
-  have h := slotBits_polyTime.comp (scale_polyTime.prod (depth_polyTime encT))
-  refine h.of_enc_eq fun a => ?_
-  dsimp only [Function.comp_apply]
-  rfl
+  polytime [slots]
+
+attribute [local fun_prop] slots_polyTime
 
 /-- `2 ^ a ≤ s + 1` at every call. -/
 theorem two_pow_slots_le (x : Call T) : 2 ^ slots x ≤ x.scale + 1 := two_pow_slotBits_le _ _
@@ -241,9 +198,7 @@ theorem two_pow_slots_le (x : Call T) : 2 ^ slots x ≤ x.scale + 1 := two_pow_s
 theorem twoPowSlots_polyTime : ComputableInPolyTime (fun x => 2 ^ slots x)
     (encCall encT) encUnary :=
   ComputableInPolyTime.binary_to_unary_bounded
-    (ComputableInPolyTime.binary_two_pow.comp slots_polyTime)
-    (ComputableInPolyTime.unary_add' scale_polyTime (ComputableInPolyTime.const 1))
-    two_pow_slots_le
+    (ComputableInPolyTime.binary_two_pow.comp slots_polyTime) (by polytime) two_pow_slots_le
 
 /-- The number `2 ^ (a + 1)` of grid indices is polynomial-time, in unary. -/
 theorem twoPowSlotsSucc_polyTime :
@@ -252,36 +207,40 @@ theorem twoPowSlotsSucc_polyTime :
     rw [pow_succ, mul_two]
 
 /-- The number of levels is polynomial-time. -/
-theorem levels_polyTime : ComputableInPolyTime levels (encCall encT) encUnary :=
-  taper_polyTime.comp (scale_polyTime.prod (depth_polyTime encT))
+theorem levels_polyTime : ComputableInPolyTime levels (encCall encT) encUnary := by
+  polytime [levels]
 
 /-- The multiplicity step is polynomial-time. -/
-theorem step_polyTime : ComputableInPolyTime step (encCall encT) encUnary :=
-  taperStep_polyTime.comp (scale_polyTime.prod ((depth_polyTime encT).prod edges_polyTime))
+theorem step_polyTime : ComputableInPolyTime step (encCall encT) encUnary := by
+  polytime [step]
 
 /-- The number of interpolation points is polynomial-time, in unary. -/
-theorem numPoints_polyTime : ComputableInPolyTime numPoints (encCall encT) encUnary :=
-  ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' edges_polyTime
-    (ComputableInPolyTime.unary_sub' (ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.const 2) twoPowSlots_polyTime) (ComputableInPolyTime.const 1)))
-    (ComputableInPolyTime.const 1)
+theorem numPoints_polyTime : ComputableInPolyTime numPoints (encCall encT) encUnary := by
+  have := twoPowSlots_polyTime (encT := encT)
+  polytime [numPoints]
+
+attribute [local fun_prop] levels_polyTime step_polyTime numPoints_polyTime
 
 /-- The shift `Δ'` is polynomial-time, in unary. -/
-theorem shift_polyTime : ComputableInPolyTime shift (encCall encT) encUnary :=
-  ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.unary_mul'
-        (ComputableInPolyTime.unary_add' slots_polyTime (ComputableInPolyTime.const 1))
-        twoPowSlotsSucc_polyTime) step_polyTime) levels_polyTime)
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.const 8) step_polyTime) twoPowSlots_polyTime))
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.const 8) edges_polyTime)
-      (ComputableInPolyTime.unary_add' slots_polyTime (ComputableInPolyTime.const 1)))
+theorem shift_polyTime : ComputableInPolyTime shift (encCall encT) encUnary := by
+  have h1 := twoPowSlots_polyTime (encT := encT)
+  have h2 := twoPowSlotsSucc_polyTime (encT := encT)
+  unfold shift
+  generalize he1 : (fun x : Call T => 2 ^ slots x) = L at h1
+  generalize he2 : (fun x : Call T => 2 ^ (slots x + 1)) = L2 at h2
+  have h : ComputableInPolyTime (fun x : Call T =>
+      (slots x + 1) * L2 x * step x * levels x + 8 * step x * L x + 8 * x.edges * (slots x + 1))
+      (encCall encT) encUnary := by
+    polytime
+  simpa only [← he1, ← he2] using h
+
+attribute [local fun_prop] shift_polyTime
 
 /-- The common precision `N = p + Δ'` is polynomial-time, in unary. -/
-theorem wide_polyTime : ComputableInPolyTime wide (encCall encT) encUnary :=
-  ComputableInPolyTime.unary_add' prec_polyTime shift_polyTime
+theorem wide_polyTime : ComputableInPolyTime wide (encCall encT) encUnary := by
+  polytime [wide]
+
+attribute [local fun_prop] wide_polyTime
 
 /-! ### Nodes, levels and precisions -/
 
@@ -299,95 +258,86 @@ theorem level_le (x : Call T) (k : ℕ) : level x k ≤ slots x + 1 := twoVal_le
 theorem level_polyTime :
     ComputableInPolyTime (fun q : Call T × ℕ => level q.1 q.2) (encProd (encCall encT) encUnary)
       encUnary := by
-  have hx := ComputableInPolyTime.fst (encCall encT) encUnary
-  have hk := ComputableInPolyTime.snd (encCall encT) encUnary
-  have hL := twoPowSlots_polyTime.comp hx
-  have h := computableInPolyTime_twoVal
-    (ComputableInPolyTime.unary_add' (slots_polyTime.comp hx) (ComputableInPolyTime.const 1))
-    (ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_sub' hk hL)
-      (ComputableInPolyTime.unary_sub' hL hk))
-  exact h
+  have hL : ComputableInPolyTime (fun q : Call T × ℕ => 2 ^ slots q.1)
+      (encProd (encCall encT) encUnary) encUnary :=
+    twoPowSlots_polyTime.comp (g := Prod.fst) (by polytime)
+  polytime [level]
 
 /-- The nodes of positive multiplicity are polynomial-time, as unary grid indices. -/
 theorem nodes_polyTime : ComputableInPolyTime nodes (encCall encT) (encList encUnary) := by
-  have hx := ComputableInPolyTime.fst (encCall encT) encUnary
-  have hk := ComputableInPolyTime.snd (encCall encT) encUnary
-  have hL := twoPowSlots_polyTime.comp hx
-  have hmult := computableInPolyTime_mult (slots_polyTime.comp hx) hL (levels_polyTime.comp hx)
-    (step_polyTime.comp hx) hk
-  have htest : ComputableInPolyTime (fun q : Call T × ℕ =>
-      decide (q.2 ≠ 2 ^ slots q.1 ∧ 0 < mult (slots q.1) (levels q.1) (step q.1) q.2))
-      (encProd (encCall encT) encUnary) encBool := by fun_prop
-  have h := ComputableInPolyTime.filterWithInput
-    (test := fun (x : Call T) k =>
-      decide (k ≠ 2 ^ slots x ∧ 0 < mult (slots x) (levels x) (step x) k))
-    (ComputableInPolyTime.range.comp twoPowSlotsSucc_polyTime) htest
-  exact h
+  have hL : ComputableInPolyTime (fun q : Call T × ℕ => 2 ^ slots q.1)
+      (encProd (encCall encT) encUnary) encUnary :=
+    twoPowSlots_polyTime.comp (g := Prod.fst) (by polytime)
+  have hmult : ComputableInPolyTime
+      (fun q : Call T × ℕ => mult (slots q.1) (levels q.1) (step q.1) q.2)
+      (encProd (encCall encT) encUnary) encUnary := by
+    refine computableInPolyTime_mult ?_ hL ?_ ?_ ?_
+    all_goals polytime
+  exact ComputableInPolyTime.filterWithInput
+    (ComputableInPolyTime.range.comp twoPowSlotsSucc_polyTime)
+    (ComputableInPolyTime.decide_and (ComputableInPolyTime.decide_ne (by polytime) hL)
+      (ComputableInPolyTime.unary_lt' (ComputableInPolyTime.const 0) hmult))
+
+attribute [local fun_prop] level_polyTime nodes_polyTime
 
 /-- The grid index of the `i`-th node is polynomial-time, in unary. -/
 theorem node_polyTime :
     ComputableInPolyTime (fun q : Call T × ℕ => (nodes q.1).getD q.2 0)
-      (encProd (encCall encT) encUnary)
-      encUnary := by
-  have h := ComputableInPolyTime.listGetDWithInput
-    (nodes_polyTime.comp (ComputableInPolyTime.fst (encCall encT) encUnary))
-    (ComputableInPolyTime.snd (encCall encT) encUnary) 0
-  exact h
+      (encProd (encCall encT) encUnary) encUnary := by
+  polytime
 
 /-- The level of the `i`-th node is polynomial-time, in unary. -/
 theorem nodeLevel_polyTime :
     ComputableInPolyTime (fun q : Call T × ℕ => level q.1 ((nodes q.1).getD q.2 0))
       (encProd (encCall encT) encUnary) encUnary := by
-  have h := level_polyTime.comp
-      ((ComputableInPolyTime.fst (encCall encT) encUnary).prod node_polyTime)
-  refine h.of_enc_eq fun a => ?_
-  dsimp only [Function.comp_apply]
+  polytime
 
 /-- The number `2 ^ (v₂ t + 1)` of tiles of the `i`-th node is polynomial-time, in unary. -/
 theorem tiles_polyTime :
     ComputableInPolyTime (fun q : Call T × ℕ => 2 ^ (level q.1 ((nodes q.1).getD q.2 0) + 1))
-      (encProd (encCall encT) encUnary) encUnary := by
-  have hv := ComputableInPolyTime.binary_two_pow.comp
-    (ComputableInPolyTime.unary_add' (nodeLevel_polyTime (encT := encT))
-      (ComputableInPolyTime.const 1))
-  have hb := ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 4)
-    (twoPowSlots_polyTime.comp (ComputableInPolyTime.fst (encCall encT) encUnary))
-  have h := ComputableInPolyTime.binary_to_unary_bounded hv hb fun q => by
-    simp only [Function.comp_apply]
-    calc 2 ^ (level q.1 ((nodes q.1).getD q.2 0) + 1) ≤ 2 ^ (slots q.1 + 2) :=
-          Nat.pow_le_pow_right (by norm_num)
-            (by have := level_le q.1 ((nodes q.1).getD q.2 0); omega)
-      _ = 4 * 2 ^ slots q.1 := by rw [pow_add]; ring
-  exact h
+      (encProd (encCall encT) encUnary) encUnary :=
+  ComputableInPolyTime.binary_to_unary_bounded
+    (ComputableInPolyTime.binary_two_pow.comp
+      (g := fun q : Call T × ℕ => level q.1 ((nodes q.1).getD q.2 0) + 1) (by polytime))
+    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 4)
+      (twoPowSlots_polyTime.comp (g := Prod.fst) (by polytime)))
+    fun q => by
+      calc 2 ^ (level q.1 ((nodes q.1).getD q.2 0) + 1) ≤ 2 ^ (slots q.1 + 2) :=
+            Nat.pow_le_pow_right (by norm_num)
+              (by have := level_le q.1 ((nodes q.1).getD q.2 0); omega)
+        _ = 4 * 2 ^ slots q.1 := by rw [pow_add]; ring
 
 /-- **The precision of the `i`-th node is polynomial-time**, in unary. -/
 theorem nodePrec_polyTime :
     ComputableInPolyTime (fun q : Call T × ℕ => nodePrec q.1 q.2) (encProd (encCall encT) encUnary)
       encUnary := by
-  have hx := ComputableInPolyTime.fst (encCall encT) encUnary
   have hpow : ComputableInPolyTime
       (fun q : Call T × ℕ => 2 ^ (slots q.1 - level q.1 ((nodes q.1).getD q.2 0)))
+      (encProd (encCall encT) encUnary) encUnary :=
+    ComputableInPolyTime.binary_to_unary_bounded
+      (ComputableInPolyTime.binary_two_pow.comp
+        (g := fun q : Call T × ℕ => slots q.1 - level q.1 ((nodes q.1).getD q.2 0)) (by polytime))
+      (twoPowSlots_polyTime.comp (g := Prod.fst) (by polytime))
+      fun _ => Nat.pow_le_pow_right (by norm_num) (Nat.sub_le _ _)
+  unfold nodePrec nodePrecision
+  generalize h : (fun q : Call T × ℕ => 2 ^ (slots q.1 - level q.1 ((nodes q.1).getD q.2 0))) = pow
+    at hpow
+  have hterm : ComputableInPolyTime (fun q : Call T × ℕ =>
+      q.1.prec + 8 * step q.1 * pow q + 8 * q.1.edges * (slots q.1 + 1))
       (encProd (encCall encT) encUnary) encUnary := by
-    have h := ComputableInPolyTime.binary_to_unary_bounded (ComputableInPolyTime.binary_two_pow.comp
-      (ComputableInPolyTime.unary_sub' (slots_polyTime.comp hx) nodeLevel_polyTime))
-      (twoPowSlots_polyTime.comp hx)
-      fun q => Nat.pow_le_pow_right (by norm_num) (Nat.sub_le _ _)
-    exact h
-  have h := ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_add' (prec_polyTime.comp hx)
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.const 8) (step_polyTime.comp hx)) hpow))
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.const 8) (edges_polyTime.comp hx))
-      (ComputableInPolyTime.unary_add' (slots_polyTime.comp hx) (ComputableInPolyTime.const 1)))
-  exact h
+    polytime
+  simpa only [← h] using hterm
+
+attribute [local fun_prop] nodePrec_polyTime
 
 /-! ### The packing and the weights -/
 
 /-- The capped number of rows is polynomial-time, in unary. -/
 theorem rowCap_polyTime : ComputableInPolyTime rowCap (encCall encT) encUnary :=
-  (ComputableInPolyTime.binary_min_unary.comp
-    (((ComputableInPolyTime.length_list _).comp vertices_polyTime).prod rows_polyTime)).of_enc_eq
-    fun x => by simp only [Function.comp_apply, rowCap, min_comm]
+  (by polytime : ComputableInPolyTime (fun x : Call T => min x.net.vertices.length x.rows)
+    (encCall encT) encUnary).of_enc_eq fun x => by simp only [rowCap, min_comm]
+
+attribute [local fun_prop] rowCap_polyTime
 
 /-- **The packing is polynomial-time** on every call. -/
 theorem packing_polyTime : ComputableInPolyTime packing
@@ -405,26 +355,22 @@ theorem packets_polyTime :
 theorem weights_polyTime :
     ComputableInPolyTime (fun q : Call T × ℕ => weights q.1 q.2) (encProd (encCall encT) encUnary)
       (encList encNat) := by
-  have hx := ComputableInPolyTime.fst (encCall encT) encUnary
-  have hp := nodePrec_polyTime (encT := encT)
-  have hlen := ComputableInPolyTime.unary_mul' (packets_polyTime.comp hx)
-    (ComputableInPolyTime.unary_mul' tiles_polyTime hp)
-  have hj := ComputableInPolyTime.snd (encProd (encCall encT) encUnary) encUnary
-  have hpj := hp.comp (ComputableInPolyTime.fst (encProd (encCall encT) encUnary) encUnary)
-  have hf : ComputableInPolyTime (fun r : (Call T × ℕ) × ℕ => r.2 % nodePrec r.1.1 r.1.2 + 1)
-      (encProd (encProd (encCall encT) encUnary) encUnary) encNat := by fun_prop
-  have h := ComputableInPolyTime.mapWithInput
-    (f := fun (q : Call T × ℕ) j => j % nodePrec q.1 q.2 + 1)
-    (ComputableInPolyTime.range.comp hlen) hf
-  exact h
+  have hlen : ComputableInPolyTime
+      (fun q : Call T × ℕ => (packing q.1).2.1 * (2 ^ (level q.1 ((nodes q.1).getD q.2 0) + 1) *
+        nodePrec q.1 q.2)) (encProd (encCall encT) encUnary) encUnary :=
+    ComputableInPolyTime.unary_mul' (packets_polyTime.comp (g := Prod.fst) (by polytime))
+      (ComputableInPolyTime.unary_mul' tiles_polyTime nodePrec_polyTime)
+  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hlen) (by polytime)
+
+attribute [local fun_prop] weights_polyTime
 
 /-- The number of modes of the `i`-th node is polynomial-time, in unary. -/
 theorem weightsLength_polyTime :
     ComputableInPolyTime (fun q : Call T × ℕ => (weights q.1 q.2).length)
-      (encProd (encCall encT) encUnary)
-      encUnary := by
-  have h := (ComputableInPolyTime.length_list _).comp (weights_polyTime (encT := encT))
-  exact h
+      (encProd (encCall encT) encUnary) encUnary := by
+  polytime
+
+attribute [local fun_prop] weightsLength_polyTime
 
 /-! ### Points and the table -/
 
@@ -432,61 +378,26 @@ theorem weightsLength_polyTime :
 theorem digits_polyTime :
     ComputableInPolyTime (fun q : ℕ × ℕ => digits q.1 q.2) (encProd encUnary encUnary)
       (encList encNat) := by
-  have hk := (ComputableInPolyTime.snd encUnary encUnary).comp
-    (ComputableInPolyTime.fst (encProd encUnary encUnary) encUnary)
-  have hf : ComputableInPolyTime (fun r : (ℕ × ℕ) × ℕ => if r.1.2.testBit r.2 then 1 else 0)
-      (encProd (encProd encUnary encUnary) encUnary) encNat := by fun_prop
-  have h := ComputableInPolyTime.mapWithInput
-    (f := fun (q : ℕ × ℕ) i => if q.2.testBit i then 1 else 0)
-    (ComputableInPolyTime.range.comp (ComputableInPolyTime.fst encUnary encUnary)) hf
-  exact h
+  polytime [digits]
+
+attribute [local fun_prop] digits_polyTime
 
 /-- **The interpolation points are polynomial-time.** -/
 theorem points_polyTime : ComputableInPolyTime points (encCall encT)
     (encList (encList encNat)) := by
-  have hf : ComputableInPolyTime (fun r : Call T × ℕ => digits r.1.fl.length r.2)
-      (encProd (encCall encT) encUnary) (encList encNat) := by
-    have h := digits_polyTime.comp ((((ComputableInPolyTime.length_list _).comp fl_polyTime).comp
-      (ComputableInPolyTime.fst (encCall encT) encUnary)).prod (ComputableInPolyTime.snd _ _))
-    exact h
-  have h := ComputableInPolyTime.mapWithInput (f := fun (x : Call T) k => digits x.fl.length k)
-    (ComputableInPolyTime.range.comp numPoints_polyTime) hf
-  exact h
+  polytime [points]
+
+attribute [local fun_prop] points_polyTime
 
 /-- **The table of native recovery is polynomial-time**, from a call and the stored values. -/
 theorem table_polyTime :
     ComputableInPolyTime (fun q : Call T × List (List ℕ) => table q.1 q.2)
-      (encProd (encCall encT) (encList (encList encNat))) (encList (encList (encList encNat))) := by
-  let e := encProd (encCall encT) (encList (encList encNat))
-  have hx := ComputableInPolyTime.fst (encCall encT) (encList (encList encNat))
-  have hx' := hx.comp (ComputableInPolyTime.fst e encUnary)
-  have hV' := (ComputableInPolyTime.snd (encCall encT) (encList (encList encNat))).comp
-    (ComputableInPolyTime.fst e encUnary)
-  have hk := ComputableInPolyTime.snd e encUnary
-  have hn := numPoints_polyTime.comp hx'
-  have hmem := ComputableInPolyTime.decide_mem (nodes_polyTime.comp hx') hk
-  have hidx := ComputableInPolyTime.idxOfWithInput (nodes_polyTime.comp hx') hk
-  have hdrop : ComputableInPolyTime (fun r : (Call T × List (List ℕ)) × ℕ =>
-      r.1.2.drop ((nodes r.1.1).idxOf r.2 * numPoints r.1.1)) (encProd e encUnary)
-      (encList (encList encNat)) :=
-    (ComputableInPolyTime.dropUnary (encA := encList encNat)).comp
-      (hV'.prod (ComputableInPolyTime.unary_mul' hidx hn))
-  have htake : ComputableInPolyTime (fun r : (Call T × List (List ℕ)) × ℕ =>
-      (r.1.2.drop ((nodes r.1.1).idxOf r.2 * numPoints r.1.1)).take (numPoints r.1.1))
-      (encProd e encUnary) (encList (encList encNat)) :=
-    (ComputableInPolyTime.listTakeWithInput hdrop hn)
-  have hf : ComputableInPolyTime (fun r : (Call T × List (List ℕ)) × ℕ =>
-      if r.2 ∈ nodes r.1.1 then
-        (r.1.2.drop ((nodes r.1.1).idxOf r.2 * numPoints r.1.1)).take (numPoints r.1.1)
-      else []) (encProd e encUnary) (encList (encList encNat)) := by
-    have h := ComputableInPolyTime.ite hmem htake (ComputableInPolyTime.const [])
-    refine h.of_enc_eq fun r => ?_
-    simp only [Function.comp_apply, decide_eq_true_eq]
-  have h := ComputableInPolyTime.mapWithInput (f := fun (q : Call T × List (List ℕ)) k =>
-      if k ∈ nodes q.1 then
-        (q.2.drop ((nodes q.1).idxOf k * numPoints q.1)).take (numPoints q.1) else [])
-    (ComputableInPolyTime.range.comp (twoPowSlotsSucc_polyTime.comp hx)) hf
-  exact h
+      (encProd (encCall encT) (encList (encList encNat))) (encList (encList (encList encNat))) :=
+  ComputableInPolyTime.mapWithInput
+    (ComputableInPolyTime.range.comp (twoPowSlotsSucc_polyTime.comp (g := Prod.fst) (by polytime)))
+    (by fun_prop)
+
+attribute [local fun_prop] table_polyTime
 
 /-! ### Active calls -/
 
@@ -500,29 +411,22 @@ theorem active_eq (x : Call T) : active x =
 
 /-- **Whether a call is active is polynomial-time.** -/
 theorem active_polyTime : ComputableInPolyTime active (encCall encT) encBool := by
-  have hdeg : ComputableInPolyTime (fun x : Call T =>
-      x.net.vertices.all (fun v => decide (v.1.length ≤ degreeBound x.scale)))
-        (encCall encT) encBool :=
-    ComputableInPolyTime.allWithInput vertices_polyTime
-      (ComputableInPolyTime.binary_le' (ComputableInPolyTime.unary_to_binary.comp
-        ((ComputableInPolyTime.length_list _).comp ((ComputableInPolyTime.fst _ _).comp
-          (ComputableInPolyTime.snd _ _))))
-        (degreeBound_polyTime.comp (scale_polyTime.comp (ComputableInPolyTime.fst _ _))))
-  have h := ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
-        (ComputableInPolyTime.unary_lt' (leafSize_polyTime.comp scale_polyTime) edges_polyTime)
-        (ComputableInPolyTime.unary_le' (ComputableInPolyTime.const 1) levels_polyTime))
-        (ComputableInPolyTime.unary_le' levels_polyTime edges_polyTime))
-        (ComputableInPolyTime.unary_le' levels_polyTime slots_polyTime)) hdeg)
-      (ComputableInPolyTime.binary_le'
-        (ComputableInPolyTime.unary_to_binary.comp numPoints_polyTime)
-        (ComputableInPolyTime.binary_two_pow.comp
-          ((ComputableInPolyTime.length_list _).comp fl_polyTime))))
-    (ComputableInPolyTime.unary_lt' edges_polyTime bound_polyTime)
-  refine h.of_enc_eq fun x => ?_
-  rw [active_eq]
-  rfl
+  have hpts : ComputableInPolyTime (fun x : Call T => decide (numPoints x ≤ 2 ^ x.fl.length))
+      (encCall encT) encBool :=
+    ComputableInPolyTime.binary_le'
+      (ComputableInPolyTime.unary_to_binary.comp numPoints_polyTime)
+      (ComputableInPolyTime.binary_two_pow.comp (g := fun x : Call T => x.fl.length) (by polytime))
+  refine (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
+    (by polytime : ComputableInPolyTime (fun x : Call T =>
+      decide (leafSize x.scale < x.edges) && decide (1 ≤ levels x) &&
+        decide (levels x ≤ x.edges) && decide (levels x ≤ slots x) &&
+        x.net.vertices.all (fun v => decide (v.1.length ≤ degreeBound x.scale)))
+      (encCall encT) encBool) hpts)
+    (by polytime : ComputableInPolyTime (fun x : Call T => decide (x.edges < x.bound))
+      (encCall encT) encBool)).of_enc_eq fun x => by
+    rw [active_eq]
+
+attribute [local fun_prop] active_polyTime
 
 /-! ### The components of the scheme -/
 
@@ -532,50 +436,18 @@ variable (ev : T → List Bool → List ℕ) (mk : Call T → State → ℕ × D
 
 /-- **The leaf test is polynomial-time.** -/
 theorem isLeaf_polyTime : ComputableInPolyTime (scheme ev mk).isLeaf (encCall encT) encBool := by
-  have h := ComputableInPolyTime.bool_not.comp (active_polyTime (encT := encT))
-  exact h
+  polytime [scheme]
 
 /-- **The initial accumulator is polynomial-time.** -/
 theorem start_polyTime : ComputableInPolyTime (scheme ev mk).start (encCall encT) encFrame := by
-  have hlen : ComputableInPolyTime (fun x : Call T => (weights x 0).length)
-      (encCall encT) encUnary := by
-    have h := weightsLength_polyTime.comp
-      ((ComputableInPolyTime.id' (encIn := (encCall encT))).prod (ComputableInPolyTime.const 0))
-    exact h
-  have hst : ComputableInPolyTime (fun x : Call T => cursorStart (weights x)) (encCall encT)
-      (encProd encUnary (encProd encUnary (encProd (encList encNat) encUnary))) :=
-    (ComputableInPolyTime.const 0).prod ((ComputableInPolyTime.const 0).prod
-      ((ComputableInPolyTime.replicate hlen (ComputableInPolyTime.const 0)).prod
-        (ComputableInPolyTime.const 0)))
-  have hst' : ComputableInPolyTime (fun x : Call T => cursorStart (weights x)) (encCall encT)
-      ChildCursor.encState := hst
-  have h : ComputableInPolyTime (scheme ev mk).start (encCall encT)
-      (encProd (encSilentOption ChildCursor.encState)
-        (encProd (encList encNat) (encProd (encList encNat) (encList (encList encNat))))) :=
-    ((ComputableInPolyTime.optionSome _).comp hst').prod
-      ((computableInPolyTime_one fl_polyTime).prod ((computableInPolyTime_zero fl_polyTime).prod
-        (ComputableInPolyTime.const [])))
-  exact h
-
-/-- The node index of a cursor state is polynomial-time. -/
-private theorem stateNode_polyTime :
-    ComputableInPolyTime (fun c : State => c.1) ChildCursor.encState encUnary := by
-  unfold ChildCursor.encState; fun_prop
-
-/-- The point index of a cursor state is polynomial-time. -/
-private theorem statePoint_polyTime :
-    ComputableInPolyTime (fun c : State => c.2.1) ChildCursor.encState encUnary := by
-  unfold ChildCursor.encState; fun_prop
-
-/-- The exponents of a cursor state are polynomial-time, in binary. -/
-private theorem stateExps_polyTime :
-    ComputableInPolyTime (fun c : State => c.2.2.1) ChildCursor.encState (encList encNat) := by
-  unfold ChildCursor.encState; fun_prop
-
-/-- The group of a cursor state is polynomial-time. -/
-private theorem stateGroup_polyTime :
-    ComputableInPolyTime (fun c : State => c.2.2.2) ChildCursor.encState encUnary := by
-  unfold ChildCursor.encState; fun_prop
+  dsimp only [scheme, cursorStart]
+  refine ((ComputableInPolyTime.optionSome ChildCursor.encState).comp ?_).prod ?_
+  · have hlen : ComputableInPolyTime (fun x : Call T => (weights x 0).length)
+        (encCall encT) encUnary :=
+      weightsLength_polyTime.comp (g := fun x : Call T => (x, 0)) (by polytime)
+    unfold ChildCursor.encState
+    polytime
+  · polytime
 
 variable {ev mk}
 
@@ -586,22 +458,7 @@ theorem child_polyTime
       (encProd encNat (DescribedNetwork.encDescribed (VertexDesc.enc encT)))) :
     ComputableInPolyTime (fun q : Call T × State => child q.1 mk q.2)
       (encProd (encCall encT) ChildCursor.encState) (encCall encT) := by
-  have hx := ComputableInPolyTime.fst (encCall encT) ChildCursor.encState
-  have ht := stateNode_polyTime.comp (ComputableInPolyTime.snd (encCall encT) ChildCursor.encState)
-  have hprec : ComputableInPolyTime (fun q : Call T × State => nodePrec q.1 q.2.1)
-      (encProd (encCall encT) ChildCursor.encState) encUnary := by
-    have h := nodePrec_polyTime.comp (hx.prod ht)
-    exact h
-  have h : ComputableInPolyTime (fun q : Call T × State => child q.1 mk q.2)
-      (encProd (encCall encT) ChildCursor.encState)
-      (encProd (encProd encUnary (encProd encUnary (encProd encUnary (encProd encUnary
-        (encProd (encList encNat) encNat)))))
-          (DescribedNetwork.encDescribed (VertexDesc.enc encT))) :=
-    ((scale_polyTime.comp hx).prod ((ComputableInPolyTime.unary_add' ((depth_polyTime encT).comp hx)
-      (ComputableInPolyTime.const 1)).prod ((edges_polyTime.comp hx).prod (hprec.prod
-        ((fl_polyTime.comp hx).prod ((ComputableInPolyTime.fst _ _).comp hmk)))))).prod
-      ((ComputableInPolyTime.snd _ _).comp hmk)
-  exact h
+  polytime [child, ChildCursor.encState]
 
 /-- **Child generation is polynomial-time**, given a polynomial-time builder. -/
 theorem next_polyTime
@@ -610,20 +467,8 @@ theorem next_polyTime
       (encProd encNat (DescribedNetwork.encDescribed (VertexDesc.enc encT)))) :
     ComputableInPolyTime (fun p : Call T × Frame => (scheme ev mk).next p.1 p.2)
       (encProd (encCall encT) encFrame) (encSilentOption (encCall encT)) := by
-  have hc : ComputableInPolyTime (fun p : Call T × Frame => p.2.1) (encProd (encCall encT) encFrame)
-      (encSilentOption ChildCursor.encState) := by fun_prop
-  have hbody : ComputableInPolyTime (fun r : (Call T × Frame) × State => some (child r.1.1 mk r.2))
-      (encProd (encProd (encCall encT) encFrame) ChildCursor.encState)
-        (encSilentOption (encCall encT)) := by
-    have h := (ComputableInPolyTime.optionSome (encCall encT)).comp ((child_polyTime hmk).comp
-      (((ComputableInPolyTime.fst (encCall encT) encFrame).comp (ComputableInPolyTime.fst _ _)).prod
-        (ComputableInPolyTime.snd _ _)))
-    exact h
-  have h := ComputableInPolyTime.optionElimWithInput
-    (body := fun (p : Call T × Frame) (c : State) => some (child p.1 mk c)) hc
-    (ComputableInPolyTime.const (encOut := encSilentOption (encCall encT)) none) hbody
-  refine h.of_enc_eq fun p => ?_
-  rcases p with ⟨x, _ | c, acc⟩ <;> rfl
+  have := child_polyTime hmk
+  polytime [scheme]
 
 variable (ev mk)
 
@@ -635,52 +480,27 @@ private abbrev AbsorbIn (T : Type) : Type := ((Call T × Frame) × (ℕ × List 
 private abbrev encAbsorbIn (encT : T ↪ List Bool) : AbsorbIn T ↪ List Bool :=
   encProd (encProd (encProd (encCall encT) encFrame) encValue) ChildCursor.encState
 
-/-- The call of an input of `absorb`. -/
-private theorem absorbCall_polyTime :
-    ComputableInPolyTime (fun r : AbsorbIn T => r.1.1.1) (encAbsorbIn encT) (encCall encT) := by
-  fun_prop
-
-/-- The state of an input of `absorb`. -/
-private theorem absorbState_polyTime :
-    ComputableInPolyTime (fun r : AbsorbIn T => r.2) (encAbsorbIn encT) ChildCursor.encState :=
-  ComputableInPolyTime.snd _ _
+/-- The current node's precision on an `absorb` input, in binary. -/
+private theorem absorbNodePrec_polyTime :
+    ComputableInPolyTime (fun r : AbsorbIn T => nodePrec r.1.1.1 r.2.1)
+      (encAbsorbIn encT) encNat :=
+  ComputableInPolyTime.unary_to_binary.comp
+    (g := fun r : AbsorbIn T => nodePrec r.1.1.1 r.2.1)
+    (by unfold encAbsorbIn ChildCursor.encState; polytime)
 
 /-- **The cursor step of `absorb` is polynomial-time.** -/
 private theorem absorbCursor_polyTime :
     ComputableInPolyTime (fun r : AbsorbIn T => cursorNext (weights r.1.1.1) (nodePrec r.1.1.1)
       (nodes r.1.1.1).length (numPoints r.1.1.1) 64 r.2) (encAbsorbIn encT)
         (encSilentOption encState) := by
-  have hx := absorbCall_polyTime (encT := encT)
-  have hc := absorbState_polyTime (encT := encT)
-  have ht := stateNode_polyTime.comp hc
-  have hT := (ComputableInPolyTime.length_list _).comp (nodes_polyTime.comp hx)
-  have hn := numPoints_polyTime.comp hx
-  have hwt : ComputableInPolyTime (fun r : AbsorbIn T => weights r.1.1.1 r.2.1) (encAbsorbIn encT)
-      (encList encNat) := by
-    have h := weights_polyTime.comp (hx.prod ht)
-    exact h
-  have hpt : ComputableInPolyTime (fun r : AbsorbIn T => nodePrec r.1.1.1 r.2.1) (encAbsorbIn encT)
-      encNat := by
-    have h := ComputableInPolyTime.unary_to_binary.comp (nodePrec_polyTime.comp (hx.prod ht))
-    exact h
-  have hnext : ComputableInPolyTime (fun r : AbsorbIn T => (weights r.1.1.1 (r.2.1 + 1)).length)
-      (encAbsorbIn encT) encUnary := by
-    have h := weightsLength_polyTime.comp
-      (hx.prod (ComputableInPolyTime.unary_add' ht (ComputableInPolyTime.const 1)))
-    exact h
-  have hin : ComputableInPolyTime (fun r : AbsorbIn T =>
-      (((((nodes r.1.1.1).length, numPoints r.1.1.1, (64 : ℕ)), (weights r.1.1.1 r.2.1,
-        nodePrec r.1.1.1 r.2.1, (weights r.1.1.1 (r.2.1 + 1)).length)), r.2) : StepInput))
-      (encAbsorbIn encT) (encProd (encProd (encProd encUnary (encProd encUnary encUnary))
-        (encProd (encList encNat) (encProd encNat encUnary))) ChildCursor.encState) :=
-    ((hT.prod (hn.prod (ComputableInPolyTime.const 64))).prod (hwt.prod (hpt.prod hnext))).prod hc
-  have hin' : ComputableInPolyTime (fun r : AbsorbIn T =>
-      (((((nodes r.1.1.1).length, numPoints r.1.1.1, (64 : ℕ)), (weights r.1.1.1 r.2.1,
-        nodePrec r.1.1.1 r.2.1, (weights r.1.1.1 (r.2.1 + 1)).length)), r.2) : StepInput))
-      (encAbsorbIn encT) encStepInput := hin
-  refine (computableInPolyTime_cursorStep.comp hin').of_enc_eq fun r => ?_
-  rw [cursorNext_eq_cursorStep]
-  rfl
+  simp_rw [cursorNext_eq_cursorStep]
+  have hpt := absorbNodePrec_polyTime (encT := encT)
+  refine computableInPolyTime_cursorStep.comp (g := fun r : AbsorbIn T =>
+    (((((nodes r.1.1.1).length, numPoints r.1.1.1, 64),
+      (weights r.1.1.1 r.2.1, nodePrec r.1.1.1 r.2.1,
+        (weights r.1.1.1 (r.2.1 + 1)).length)), r.2) : StepInput)) ?_
+  unfold encStepInput encAbsorbIn ChildCursor.encState at hpt ⊢
+  polytime
 
 /-- **The accumulator step of `absorb` is polynomial-time.** -/
 private theorem absorbAcc_polyTime :
@@ -688,101 +508,44 @@ private theorem absorbAcc_polyTime :
       (mul (wide r.1.1.1) r.1.1.1.fl) (add (wide r.1.1.1) r.1.1.1.fl) (one r.1.1.1.fl)
       (zero r.1.1.1.fl) r.2 r.1.1.2.2 r.1.2.2) (encAbsorbIn encT)
       (encProd (encList encNat) (encProd (encList encNat) (encList (encList encNat)))) := by
-  have hx := absorbCall_polyTime (encT := encT)
-  have hc := absorbState_polyTime (encT := encT)
-  have ht := stateNode_polyTime.comp hc
-  have hN := wide_polyTime.comp hx
-  have hfl := fl_polyTime.comp hx
-  have hacc : ComputableInPolyTime (fun r : AbsorbIn T => r.1.1.2.2) (encAbsorbIn encT)
-      (encProd (encList encNat) (encProd (encList encNat) (encList (encList encNat)))) := by
-    fun_prop
-  have hprod := (ComputableInPolyTime.fst _ _).comp hacc
-  have hsum := (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp hacc)
-  have hstored := (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp hacc)
-  have hy : ComputableInPolyTime (fun r : AbsorbIn T => r.1.2.2) (encAbsorbIn encT)
-      (encList encNat) := by fun_prop
-  have hpy := computableInPolyTime_mul hN hfl hprod hy
-  have hnew := computableInPolyTime_add hN hfl hsum hpy
-  have hone := computableInPolyTime_one hfl
-  have hzero := computableInPolyTime_zero hfl
-  have hlast : ComputableInPolyTime (fun r : AbsorbIn T =>
-      (BudgetTuples.budgetNext (weights r.1.1.1 r.2.1) (nodePrec r.1.1.1 r.2.1) r.2.2.2.1).isNone)
-      (encAbsorbIn encT) encBool := by
-    have hwt : ComputableInPolyTime (fun r : AbsorbIn T => weights r.1.1.1 r.2.1) (encAbsorbIn encT)
-        (encList encNat) := by
-      have h := weights_polyTime.comp (hx.prod ht)
-      exact h
-    have hpt : ComputableInPolyTime (fun r : AbsorbIn T => nodePrec r.1.1.1 r.2.1)
-        (encAbsorbIn encT)
-        encNat := by
-      have h := ComputableInPolyTime.unary_to_binary.comp (nodePrec_polyTime.comp (hx.prod ht))
-      exact h
-    have hin : ComputableInPolyTime (fun r : AbsorbIn T =>
-        (weights r.1.1.1 r.2.1, nodePrec r.1.1.1 r.2.1, r.2.2.2.1)) (encAbsorbIn encT)
-        (encProd (encList encNat) (encProd encNat (encList encNat))) :=
-      hwt.prod (hpt.prod (stateExps_polyTime.comp hc))
-    have hin' : ComputableInPolyTime (fun r : AbsorbIn T =>
-        (weights r.1.1.1 r.2.1, nodePrec r.1.1.1 r.2.1, r.2.2.2.1)) (encAbsorbIn encT)
-        BudgetTuples.encBudgetInput := hin
-    have h := ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.optionIsSome
-      (BudgetTuples.computableInPolyTime_budgetNext.comp hin'))
-    refine h.of_enc_eq fun r => ?_
-    simp only [Function.comp_apply]
-    cases BudgetTuples.budgetNext (weights r.1.1.1 r.2.1) (nodePrec r.1.1.1 r.2.1) r.2.2.2.1 <;> rfl
-  have hg : ComputableInPolyTime (fun r : AbsorbIn T => decide (r.2.2.2.2 + 1 < 64))
-      (encAbsorbIn encT)
-      encBool := by fun_prop
-  have h := ComputableInPolyTime.ite hg (hpy.prod (hsum.prod hstored))
-    (ComputableInPolyTime.ite hlast (hone.prod (hzero.prod (ComputableInPolyTime.listAppend' hstored
-      (ComputableInPolyTime.cons' hnew (ComputableInPolyTime.const [])))))
-      (hone.prod (hnew.prod hstored)))
-  refine h.of_enc_eq fun r => ?_
-  simp only [absorbAt, decide_eq_true_eq, Function.comp_apply]
+  have hpt := absorbNodePrec_polyTime (encT := encT)
+  have hbudget : ComputableInPolyTime (fun r : AbsorbIn T =>
+      BudgetTuples.budgetNext (weights r.1.1.1 r.2.1) (nodePrec r.1.1.1 r.2.1) r.2.2.2.1)
+      (encAbsorbIn encT) (encSilentOption (encList encNat)) := by
+    refine BudgetTuples.computableInPolyTime_budgetNext.comp (g := fun r : AbsorbIn T =>
+      (weights r.1.1.1 r.2.1, nodePrec r.1.1.1 r.2.1, r.2.2.2.1)) ?_
+    unfold BudgetTuples.encBudgetInput encAbsorbIn ChildCursor.encState at hpt ⊢
+    polytime
+  unfold encAbsorbIn ChildCursor.encState at hbudget ⊢
+  unfold absorbAt
+  fun_prop
 
 /-- **Absorbing a child's value is polynomial-time.** -/
 theorem absorb_polyTime :
     ComputableInPolyTime
       (fun p : (Call T × Frame) × (ℕ × List ℕ) => (scheme ev mk).absorb p.1.1 p.1.2 p.2)
       (encProd (encProd (encCall encT) encFrame) encValue) encFrame := by
-  have hc : ComputableInPolyTime (fun p : (Call T × Frame) × (ℕ × List ℕ) => p.1.2.1)
-      (encProd (encProd (encCall encT) encFrame) encValue)
-        (encSilentOption ChildCursor.encState) := by
-    fun_prop
-  have hfallback : ComputableInPolyTime (fun p : (Call T × Frame) × (ℕ × List ℕ) => p.1.2)
-      (encProd (encProd (encCall encT) encFrame) encValue) encFrame := by fun_prop
-  have hbody : ComputableInPolyTime (fun r : AbsorbIn T =>
-      ((cursorNext (weights r.1.1.1) (nodePrec r.1.1.1) (nodes r.1.1.1).length (numPoints r.1.1.1)
-        64 r.2, absorbAt (weights r.1.1.1) (nodePrec r.1.1.1) 64
-        (mul (wide r.1.1.1) r.1.1.1.fl) (add (wide r.1.1.1) r.1.1.1.fl) (one r.1.1.1.fl)
-        (zero r.1.1.1.fl) r.2 r.1.1.2.2 r.1.2.2) : Frame)) (encAbsorbIn encT) encFrame :=
-    absorbCursor_polyTime.prod (absorbAcc_polyTime)
-  have h := ComputableInPolyTime.optionElimWithInput
+  refine (ComputableInPolyTime.optionElimWithInput
+    (value := fun p : (Call T × Frame) × (ℕ × List ℕ) => p.1.2.1)
+    (fallback := fun p : (Call T × Frame) × (ℕ × List ℕ) => p.1.2)
     (body := fun (p : (Call T × Frame) × (ℕ × List ℕ)) (c : State) =>
       ((cursorNext (weights p.1.1) (nodePrec p.1.1) (nodes p.1.1).length (numPoints p.1.1) 64 c,
         absorbAt (weights p.1.1) (nodePrec p.1.1) 64 (mul (wide p.1.1) p.1.1.fl)
           (add (wide p.1.1) p.1.1.fl) (one p.1.1.fl) (zero p.1.1.fl) c p.1.2.2 p.2.2) : Frame))
-    hc hfallback hbody
-  refine h.of_enc_eq fun p => ?_
+    (by polytime) (by polytime)
+    ((absorbCursor_polyTime (encT := encT)).prod (absorbAcc_polyTime (encT := encT)))).of_enc_eq
+    fun p => ?_
   rcases p with ⟨⟨x, _ | c, acc⟩, y⟩ <;> rfl
 
 /-- **The value of a call is polynomial-time.** -/
 theorem finish_polyTime :
     ComputableInPolyTime (fun p : Call T × Frame => (scheme ev mk).finish p.1 p.2)
       (encProd (encCall encT) encFrame) encValue := by
-  have hx := ComputableInPolyTime.fst (encCall encT) encFrame
-  have hV : ComputableInPolyTime (fun p : Call T × Frame => p.2.2.2.2)
-      (encProd (encCall encT) encFrame)
-      (encList (encList encNat)) := by fun_prop
-  have htab : ComputableInPolyTime (fun p : Call T × Frame => table p.1 p.2.2.2.2)
-      (encProd (encCall encT) encFrame) (encList (encList (encList encNat))) := by
-    have h := table_polyTime.comp (hx.prod hV)
-    refine h.of_enc_eq fun a => ?_
-    dsimp only [Function.comp_apply]
-  have hrec := computableInPolyTime_recover (prec_polyTime.comp hx) (shift_polyTime.comp hx)
-    (fl_polyTime.comp hx) (slots_polyTime.comp hx) (twoPowSlots_polyTime.comp hx)
-    (levels_polyTime.comp hx) (step_polyTime.comp hx) (points_polyTime.comp hx) htab
-  have h := ((depth_polyTime encT).comp hx).prod hrec
-  exact h
+  have hL : ComputableInPolyTime (fun p : Call T × Frame => 2 ^ slots p.1)
+      (encProd (encCall encT) encFrame) encUnary :=
+    twoPowSlots_polyTime.comp (g := Prod.fst) (by polytime)
+  dsimp only [scheme, finishValue]
+  polytime
 
 variable {ev mk}
 
@@ -808,63 +571,34 @@ theorem nativeMk_polyTime :
     ComputableInPolyTime (fun q : Call T × State => nativeMk q.1 q.2)
       (encProd (encCall encT) ChildCursor.encState)
       (encProd encNat (DescribedNetwork.encDescribed (VertexDesc.enc encT))) := by
-  have hx := ComputableInPolyTime.fst (encCall encT) ChildCursor.encState
-  have hc := ComputableInPolyTime.snd (encCall encT) ChildCursor.encState
-  have ht := stateNode_polyTime.comp hc
-  have hj := statePoint_polyTime.comp hc
-  have hβ := stateExps_polyTime.comp hc
-  have hg := ComputableInPolyTime.unary_to_binary.comp (stateGroup_polyTime.comp hc)
-  have hr := rowCap_polyTime.comp hx
-  have ha := slots_polyTime.comp hx
-  have hL := twoPowSlots_polyTime.comp hx
-  have hfl := fl_polyTime.comp hx
-  have hD := net_polyTime.comp hx
-  have hi : ComputableInPolyTime (fun q : Call T × State => level q.1 ((nodes q.1).getD q.2.1 0))
-      (encProd (encCall encT) ChildCursor.encState) encUnary := by
-    have h := nodeLevel_polyTime.comp (hx.prod ht)
-    refine h.of_enc_eq fun a => ?_
-    dsimp only [Function.comp_apply]
+  unfold ChildCursor.encState
+  let e := encProd (encCall encT)
+    (encProd encUnary (encProd encUnary (encProd (encList encNat) encUnary)))
+  have hL : ComputableInPolyTime (fun q : Call T × State => 2 ^ slots q.1) e encUnary :=
+    twoPowSlots_polyTime.comp (g := Prod.fst) (by polytime)
   have hT : ComputableInPolyTime
-      (fun q : Call T × State => 2 ^ (level q.1 ((nodes q.1).getD q.2.1 0) + 1))
-      (encProd (encCall encT) ChildCursor.encState) encUnary := by
-    have h := tiles_polyTime.comp (hx.prod ht)
-    refine h.of_enc_eq fun a => ?_
-    dsimp only [Function.comp_apply]
-  have hpt : ComputableInPolyTime (fun q : Call T × State => nodePrec q.1 q.2.1)
-      (encProd (encCall encT) ChildCursor.encState) encUnary := by
-    have h := nodePrec_polyTime.comp (hx.prod ht)
-    refine h.of_enc_eq fun a => ?_
-    dsimp only [Function.comp_apply]
+      (fun q : Call T × State => 2 ^ (level q.1 ((nodes q.1).getD q.2.1 0) + 1)) e encUnary :=
+    tiles_polyTime.comp (g := fun q : Call T × State => (q.1, q.2.1)) (by polytime)
   have hnode : ComputableInPolyTime
-      (fun q : Call T × State => node (slots q.1) ((nodes q.1).getD q.2.1 0))
-      (encProd (encCall encT) ChildCursor.encState) encIntBin := by
-    have h := ComputableInPolyTime.intBin_subNatNat.comp
-      ((ComputableInPolyTime.unary_to_binary.comp (node_polyTime.comp (hx.prod ht))).prod
-        (ComputableInPolyTime.unary_to_binary.comp hL))
-    refine h.of_enc_eq fun q => ?_
-    simp only [Function.comp_apply, node, Int.subNatNat_eq_coe, Nat.cast_pow, Nat.cast_ofNat]
-  have hζ : ComputableInPolyTime (fun q : Call T × State => (points q.1).getD q.2.2.1 [])
-      (encProd (encCall encT) ChildCursor.encState) (encList encNat) := by
-    have h := ComputableInPolyTime.listGetDWithInput (points_polyTime.comp hx) hj []
-    exact h
+      (fun q : Call T × State => node (slots q.1) ((nodes q.1).getD q.2.1 0)) e encIntBin :=
+    (ComputableInPolyTime.intBin_sub'
+      (by polytime : ComputableInPolyTime
+        (fun q : Call T × State => (((nodes q.1).getD q.2.1 0 : ℕ) : ℤ)) e encIntBin)
+      (ComputableInPolyTime.intBin_natCast_unary.comp hL)).of_enc_eq fun q => by
+        simp only [Function.comp_apply, node, Nat.cast_pow, Nat.cast_ofNat]
   have hcap : ComputableInPolyTime
-      (fun q : Call T × State => q.2.2.2.1.map (min · (nodePrec q.1 q.2.1)))
-      (encProd (encCall encT) ChildCursor.encState) (encList encUnary) := by
-    have hf : ComputableInPolyTime
-        (fun r : (Call T × State) × ℕ => min r.2 (nodePrec r.1.1 r.1.2.1))
-        (encProd (encProd (encCall encT) ChildCursor.encState) encNat) encUnary := by
-      have h := ComputableInPolyTime.binary_min_unary.comp
-        ((hpt.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
-      refine h.of_enc_eq fun r => ?_
-      simp only [Function.comp_apply, min_comm]
-    have h := ComputableInPolyTime.mapWithInput
-      (f := fun (q : Call T × State) (b : ℕ) => min b (nodePrec q.1 q.2.1)) hβ hf
-    exact h
-  have hrows := computableInPolyTime_childRows_nativeParentPacking hr ha hi hD hg
-  have hchild := computableInPolyTime_nativeChild_nativeParentPacking hfl ha hL hi hT hpt hnode hζ
-    hr hD hcap hg
-  have h := hrows.prod hchild
-  exact h
+      (fun q : Call T × State => q.2.2.2.1.map (min · (nodePrec q.1 q.2.1))) e (encList encUnary) :=
+    (by polytime : ComputableInPolyTime
+      (fun q : Call T × State => q.2.2.2.1.map (min (nodePrec q.1 q.2.1) ·)) e
+      (encList encUnary)).of_enc_eq fun q => by
+        simp only [min_comm]
+  have hg : ComputableInPolyTime (fun q : Call T × State => q.2.2.2.2) e encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (g := fun q : Call T × State => q.2.2.2.2)
+      (by polytime)
+  dsimp only [nativeMk, packing]
+  refine (computableInPolyTime_childRows_nativeParentPacking (encT := encT) ?_ ?_ ?_ ?_ hg).prod
+    (computableInPolyTime_nativeChild_nativeParentPacking ?_ ?_ hL ?_ hT ?_ hnode ?_ ?_ ?_ hcap hg)
+  all_goals polytime
 
 /-- **The components of the native contraction recursion are polynomial-time**: the hypothesis
 `hpoly` of `CountingSimulation.contractionAlgorithmOfNative`. -/

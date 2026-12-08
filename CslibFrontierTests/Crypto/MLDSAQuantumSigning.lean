@@ -7,12 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import all CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
-import all CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 import CslibFrontier.Crypto.Computational.MLDSA.RandomXofCoverage
 import CslibFrontier.Crypto.Computational.MLDSA.SharedKeyGame
 import CslibFrontier.Crypto.Computational.MLDSA.RandomXofMask
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
+import CslibFrontier.Probability.PMF.Uniform
 meta import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 meta import CslibFrontier.Crypto.Computational.MLDSA.FIPS204
 meta import CslibFrontier.Crypto.Computational.MLDSA.SecretRowPrediction
@@ -103,14 +102,14 @@ example (C : QuantumSigningForger) (H : Xofs) (s : Level) (sk : List Byte) (q : 
 -- independent bytes. Equating the variants would give a distribution supported on the diagonal.
 example (base : Xofs) : ((base.uniformPrefixes 0 1).map fun H =>
     (H.h128.byteAt [] 0, H.h256.byteAt [] 0)) = PMF.uniformOfFintype (Byte × Byte) := by
-  let empty := word (a := 0) [] (by decide)
-  have unique (w : RawWord 0) : w = empty := by
+  let empty := Xofs.rawWord (a := 0) [] (by decide)
+  have unique (w : Xofs.RawWord 0) : w = empty := by
     obtain ⟨⟨n, hn⟩, bits⟩ := w
     obtain rfl : n = 0 := by lia
     have eq : bits = BitString.ofList 0 [] := Subsingleton.elim _ _
     cases eq
     rfl
-  let e : Table 0 1 ≃ Byte := {
+  let e : Xofs.PrefixTable 0 1 ≃ Byte := {
     toFun := fun t => t (empty, 0)
     invFun := fun b _ => b
     left_inv := by
@@ -119,11 +118,11 @@ example (base : Xofs) : ((base.uniformPrefixes 0 1).map fun H =>
       rw [unique w, Subsingleton.elim i 0]
     right_inv := fun _ => rfl }
   have eq := PMF.uniformOfFintype_map_equiv ((Equiv.prodCongr e e).trans (Equiv.prodComm _ _))
-  rw [independent_tables, PMF.uniformOfFintype_bind_map, PMF.map_comp]
+  rw [Xofs.uniformPrefixes_eq_independentTables, PMF.uniformOfFintype_bind_map, PMF.map_comp]
   refine Eq.trans ?_ eq
   congr 1
   funext ⟨t₂, t₁⟩
-  simp [byteAt_install, e, empty]
+  simp [Xofs.byteAt_installPrefixTable, e, empty]
 
 -- Algorithm 33 reads 481 bytes at this same 64-byte seed and little-endian nonce.
 -- Both the secret sampler and Algorithm 34 must see the prefix of the same packed mask.

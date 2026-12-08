@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Complexity.Classes.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.CodeEdge
 import CslibFrontier.Computability.Complexity.Classes.Space.Savitch
 
 /-! Polynomial-space classes and finite views of space-bounded nondeterministic machines:

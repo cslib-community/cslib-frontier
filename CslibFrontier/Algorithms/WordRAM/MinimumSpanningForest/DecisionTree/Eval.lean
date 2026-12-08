@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.In
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Canonicalization and Single-Component Decision-Tree Evaluation on the Word RAM
@@ -655,8 +656,7 @@ private theorem realizes_evalDTRunTree : Realizes .exact
     | exact hle
     | (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
     | fits
-    | exact iterationSafe_imp hf (fun _ => rfl)
-        (fun _ _ hs => ⟨by dsimp only; exact hint.of_le (by omega), hs⟩)
+    | exact iterationSafe_imp hf (fun _ => rfl) (fun _ _ hs => ⟨by dsimp only; fits, hs⟩)
     | exact iterationSafe_imp hw (fun _ => rfl) (fun _ _ hs => ⟨hint, hs⟩)
     | exact iterationSafe_imp he (fun _ => rfl) (fun _ _ hs => hs)
 
@@ -753,10 +753,8 @@ theorem realizes_evalDecisionTreeProg : Realizes .exact
     first
     | exact (h1 ‹_›).1
     | exact (h1 ‹_›).2
-    | exact (h2 ‹_› ‹_›).1
-    | exact (h2 ‹_› ‹_›).2.2.1
-    | exact (h2 ‹_› ‹_›).2.2.2.2.2.1
-    | exact (h2 ‹_› ‹_›).2.2.2.2.2.2
+    | (obtain ⟨h1', _, hmul, _, _, hsu, hrun⟩ := h2 ‹_› ‹_›
+       first | exact h1' | exact hmul | exact hsu | exact hrun)
     | decide
     | exact h16
     | fits
@@ -841,8 +839,6 @@ private theorem evalDTSetupWithSlotMap_spec {w r0 tableFrontier : ℕ} {d : DTSe
   have hnv : 1 ≤ d.numVerts := (C[0]'(by omega)).u.pos
   let maxE := d.numVerts.choose 2
   let mask := dtGraphMask (C.map fun e => (e.u, e.v))
-  have hpow_v_le : 2 ^ maxE ≤ 2 ^ r0.choose 2 :=
-    Nat.pow_le_pow_right (by decide) (Nat.choose_le_choose 2 hvr)
   let scanEnv : DTScanEnv := ⟨d.edgeBase, d.slotMap⟩
   let S_scan : Set ℕ := Set.Ico d.slotMap (d.slotMap + maxE)
   let invCore (k : ℕ) (st : DTScanState) (t : Memory.State) : Prop :=
@@ -858,7 +854,6 @@ private theorem evalDTSetupWithSlotMap_spec {w r0 tableFrontier : ℕ} {d : DTSe
     ⟨⟨rfl, rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, hwf⟩
     (fun k hk_lt st t ⟨⟨hidx_eq, hmask_eq, htfr, hslots⟩, hwt⟩ hmod => by
       subst hidx_eq
-      have hidx_fit : Fits w (st.idx + 1) := hfit.of_le (by omega)
       have hin_t : HoldsIndexedEdges d.edgeBase C t.mem :=
         hin.congr fun a _ _ => hmod.mem_eq_of_not_mem (by omega) (by region_omega)
       obtain ⟨hu, hv, _, _⟩ := hin_t st.idx hk_lt
@@ -868,7 +863,6 @@ private theorem evalDTSetupWithSlotMap_spec {w r0 tableFrontier : ℕ} {d : DTSe
       have hstep_body : Memory.FramedTriple w t (Memory.write (d.slotMap + p) st.idx >>= fun _ =>
             pure (⟨st.idx + 1, st.mask ||| (1 <<< p)⟩ : DTScanState)) 1 S_scan
             (invCore (st.idx + 1)) := by
-        have hidx_fit' : Fits w st.idx := hidx_fit.of_le (by omega)
         framed_walk
         refine ⟨rfl, ?_, htfr, fun i hi hiC => ?_⟩
         · have htake : C.take (st.idx + 1) = C.take st.idx ++ [C[st.idx]] := by
@@ -907,15 +901,17 @@ private theorem evalDTSetupWithSlotMap_spec {w r0 tableFrontier : ℕ} {d : DTSe
           dsimp only [hi, lo, p, edgePairIdx, pairIdx]; split_ifs <;> rfl
         have hmask_lt : st.mask < 2 ^ maxE := hmask_eq ▸ dtGraphMask_lt _ fun e he => by
           obtain ⟨e₀, he₀, rfl⟩ := List.mem_map.mp he; exact hno e₀ (List.mem_of_mem_take he₀)
-        have hor_lt : st.mask ||| (1 <<< p) < 2 ^ maxE :=
-          Nat.or_lt_two_pow hmask_lt (by
-            rw [Nat.shiftLeft_eq, one_mul]; exact Nat.pow_lt_pow_right (by decide) hp_lt)
         dsimp only [dtScanEdgeStepSafe, scanEnv]; rw [hu, hv]
-        refine ⟨h16, hidx_fit, by split_ifs <;> omega,
+        refine ⟨h16, by fits, by split_ifs <;> omega,
           hfit_mul.of_le (Nat.mul_le_mul hhi_le (Nat.sub_le_sub_right hhi_le 1)), ?_, hv_st⟩
         change Fits w (st.mask ||| (1 <<< (hi * (hi - 1) / 2 + lo)))
         rw [hp_eq]
-        have := hbnd'.1; exact hwt.frontier_fits.of_le (by omega))
+        have hlt_2e : st.mask ||| (1 <<< p) < 2 ^ maxE :=
+          Nat.or_lt_two_pow hmask_lt (by rw [Nat.shiftLeft_eq, one_mul]
+                                         exact Nat.pow_lt_pow_right (by decide) hp_lt)
+        exact hwt.frontier_fits.of_le
+          ((hlt_2e.le.trans (Nat.pow_le_pow_right (by decide) (Nat.choose_le_choose 2 hvr))).trans
+            ((Nat.le_add_left _ _).trans (hbnd'.1.trans (htfr.symm ▸ htab_fr)))) )
     fun _ _ h _ => h
   obtain ⟨scan, s1, hscan_eq, hs1_eq, hft_scan_eq, hmod_scan,
       ⟨_, hscan_mask, hs1_fr, hslots_s1⟩, hwf1⟩ := hft_scan.exists_eq
@@ -928,8 +924,8 @@ private theorem evalDTSetupWithSlotMap_spec {w r0 tableFrontier : ℕ} {d : DTSe
     have := hbnd'.1; rw [hscan_mask]; omega
   have hep_s1 : s1.mem (d.tableBase + scan.mask) = s.mem (d.tableBase + mask) := by
     rw [hmod_scan.mem_eq_of_not_mem (by omega) (hslot_disj_tab _ htb_lt_tab), hscan_mask]
-  have h2d_pos := Nat.two_pow_pos (s.mem (s.mem (d.tableBase + mask) + 1))
-  have hep_lt_tab : s1.mem (d.tableBase + scan.mask) < tableFrontier := by rw [hep_s1]; omega
+  have hep_lt_tab : s1.mem (d.tableBase + scan.mask) < tableFrontier := by
+    rw [hep_s1]; have : 1 ≤ 2 ^ s.mem (s.mem (d.tableBase + mask) + 1) := Nat.one_le_two_pow; omega
   have he_s1 : s1.mem (s1.mem (d.tableBase + scan.mask)) = C.length := by
     rw [hep_s1, hmod_scan.mem_eq_of_not_mem (by omega)
       (hslot_disj_tab _ (hep_s1 ▸ hep_lt_tab)), hep_e, hlen_mask]
@@ -938,7 +934,7 @@ private theorem evalDTSetupWithSlotMap_spec {w r0 tableFrontier : ℕ} {d : DTSe
   have hsafe : evalDTSetupWithSlotMapSafe w d s := by
     dsimp only [evalDTSetupWithSlotMapSafe]
     rw [hm_eq, hscan_eq, hs1_eq]
-    exact ⟨h16, hnv, hfit_mul, hwf.frontier_fits.of_le (by omega), hfit_e,
+    exact ⟨h16, hnv, hfit_mul, by fits [hwf.frontier_fits], hfit_e,
       by omega, hep_lt_tab.trans_le (by omega), hsafe_loop⟩
   unfold evalDTSetupWithSlotMap
   rw [hm_eq]
@@ -979,22 +975,18 @@ private theorem iterate_dtFillOrigStep_spec {w e pairsBase slotMap origSlot : �
       have hsm_eq : t.mem (slotMap + s.mem (pairsBase + k)) =
           s.mem (slotMap + s.mem (pairsBase + k)) :=
         hmod.mem_eq_of_not_mem (hslot_lt k hk) (hdisj_s k hk)
-      have hval_lt : s.mem (slotMap + s.mem (pairsBase + k)) < C.length := by
-        rw [horig_val k hk]; exact (σ.symm ⟨k, hk⟩).isLt
-      have hfit_k1 : Fits w (k + 1) := hwf.frontier_fits.of_le (by omega)
-      have hval_fit : Fits w (s.mem (slotMap + s.mem (pairsBase + k))) :=
-        hwf.frontier_fits.of_le (by omega)
       have hslot_k : slotMap + s.mem (pairsBase + k) < t.frontier := htfr ▸ hslot_lt k hk
       have hft : Memory.FramedTriple w t (dtFillOrigStep (env, k)) 3 S (inv (k + 1)) := by
         refine Memory.FramedTriple.wellFormed hwt ?_
         dsimp only [dtFillOrigStep, env]
         framed_walk [hp_eq, hsm_eq]
+        · fits
         refine ⟨rfl, htfr, fun j hj hje => ?_⟩
         dsimp only
         by_cases hjk : j = k
         · subst j; simp [horig_val k hk]
         · rw [Function.update_of_ne (by omega)]; exact hpref j (by omega) hje
-      exact hft.safe_and fun hv => ⟨h16, hfit_k1, hv⟩)
+      exact hft.safe_and fun hv => ⟨h16, by fits [hwf.frontier_fits], hv⟩)
     fun _ _ ⟨⟨_, hfr, hvals⟩, hwf'⟩ _ => ⟨hfr, hwf', fun j hj => hvals j hj hj⟩
 
 private theorem iterate_dtWalkStep_spec {w v dInit intBase leafBase edgeBase origSlot : ℕ}
@@ -1043,11 +1035,7 @@ private theorem iterate_dtWalkStep_spec {w v dInit intBase leafBase edgeBase ori
       | leaf _ => exact absurd hhold' holdsCompleteTree_succ_leaf
       | node a b l r =>
         obtain ⟨h1, _, ha_mem, hb_mem, hl, hr⟩ := holdsCompleteTree_node.mp hhold'
-        have h2k_le : 2 ^ (k + 1) ≤ 2 ^ dInit := Nat.pow_le_pow_right (by decide) (by omega)
-        have h2d_pos : 1 ≤ 2 ^ dInit := Nat.one_le_two_pow
-        have hnode_lt_d : node < 2 ^ dInit := lt_of_lt_of_le hnode_lt h2k_le
-        have hnode_fit : Fits w (2 * node + 1) := by
-          rw [Nat.pow_succ'] at h2d_fit; exact h2d_fit.of_le (by omega)
+        have hnode_lt_d : node < 2 ^ dInit := by wram_omega
         have ha_lt := a.isLt; have hb_lt := b.isLt
         have hja_lt := (σ.symm a).isLt; have hjb_lt := (σ.symm b).isLt
         have hjA_val : s.mem (origSlot + a.val) = (σ.symm a).val := horig_val a.val ha_lt
@@ -1064,16 +1052,16 @@ private theorem iterate_dtWalkStep_spec {w v dInit intBase leafBase edgeBase ori
             Fin (maskEdgePairs v mask).length) = a from Fin.ext ha_mem,
           show (⟨s.mem (intBase + 2 * (node - 1) + 1), hb_e⟩ :
             Fin (maskEdgePairs v mask).length) = b from Fin.ext hb_mem] at hwalk'
-        have h2 : 2 * node + 1 < 2 ^ (k + 1 + 1) := by rw [pow_succ']; omega
+        have h2 : 2 * node + 1 < 2 ^ (k + 1 + 1) := by wram_omega
         have hft : Memory.FramedTriple w s (dtWalkStep (env, node)) 6 ∅ (inv (k + 1)) := by
           dsimp only [dtWalkStep, dtWalkBranch, env]
           framed_walk [ha_mem, hb_mem, hjA_val, hjB_val, hwA, hwB]
-          · refine ⟨rfl, by omega, l, hl, ?_⟩
-            have hc : cmp a b = true := decide_eq_true (.inl ‹_›)
-            simpa only [hc, ↓reduceIte] using hwalk'
-          · refine ⟨rfl, by omega, l, hl, ?_⟩
-            have hc : cmp a b = true := decide_eq_true (.inr ⟨‹_›, ‹_›⟩)
-            simpa only [hc, ↓reduceIte] using hwalk'
+          · exact ⟨rfl, by omega, l, hl, by
+              have hc : cmp a b = true := decide_eq_true (.inl ‹_›)
+              simpa only [hc, ↓reduceIte] using hwalk'⟩
+          · exact ⟨rfl, by omega, l, hl, by
+              have hc : cmp a b = true := decide_eq_true (.inr ⟨‹_›, ‹_›⟩)
+              simpa only [hc, ↓reduceIte] using hwalk'⟩
           · refine ⟨rfl, by omega, r, hr, ?_⟩
             have hc : cmp a b = false :=
               decide_eq_false (by intro h; rcases h with h | ⟨_, h⟩ <;> omega)
@@ -1082,7 +1070,7 @@ private theorem iterate_dtWalkStep_spec {w v dInit intBase leafBase edgeBase ori
             have hc : cmp a b = false :=
               decide_eq_false (by intro h; rcases h with h | ⟨h, _⟩ <;> omega)
             simpa only [hc, Bool.false_eq_true, ↓reduceIte] using hwalk'
-        exact hft.safe_and fun hv_st => ⟨h16, h1, hnode_fit, hv_st⟩)
+        exact hft.safe_and fun hv_st => ⟨h16, h1, by wram_omega, hv_st⟩)
     fun res _ ⟨ht_end, _, _, _, hwalk_end⟩ _ =>
       ⟨ht_end, (show walkCompleteTree intBase leafBase s.mem cmp (dInit - dInit) res = res by
         rw [Nat.sub_self]; rfl).symm.trans hwalk_end⟩
@@ -1123,8 +1111,6 @@ private theorem iterate_dtEmitStep_spec {w v e ansMask origSlot edgeBase outBase
         dsimp only [prefF]; rw [List.length_map]
         exact (List.length_filter_le _ _).trans
           (by rw [List.length_take]; exact Nat.min_le_left _ _)
-      have hk_fit : Fits w (st.idx + 1) := hwf.frontier_fits.of_le (by omega)
-      have hmask_fit : Fits w (st.mask + 1) := hwf.frontier_fits.of_le (by omega)
       have horig_eq : t.mem (origSlot + st.idx) = (σ.symm ⟨st.idx, hk⟩).val :=
         (hmod.mem_eq_of_not_mem (by omega) (by region_omega)).trans (horig st.idx hk)
       have hslot_lt : (σ.symm ⟨st.idx, hk⟩).val < C.length := (σ.symm ⟨st.idx, hk⟩).isLt
@@ -1135,8 +1121,10 @@ private theorem iterate_dtEmitStep_spec {w v e ansMask origSlot edgeBase outBase
         rw [List.take_add_one,
           List.getElem?_eq_getElem (by simp only [List.length_finRange]; exact hk)]
         simp
-      refine ⟨⟨h16, hk_fit, hmask_fit, by dsimp only [env]; omega,
-        fun _ => ⟨by dsimp only [env]; rw [horig_eq]; omega, by dsimp only [env]; omega⟩⟩, ?_⟩
+      refine ⟨?_, ?_⟩
+      · dsimp only [dtEmitStepSafe, env]
+        exact ⟨h16, by fits [hwf.frontier_fits], by fits [hwf.frontier_fits], by omega,
+          fun _ => ⟨by rw [horig_eq]; omega, by omega⟩⟩
       obtain ⟨_, t', _, _, hcp_eq, hcp_mod, ht'_fr, hwt', hnew⟩ :=
         (copy4_edge_spec hwt hslot_lt hin_t (by rcases hout_disj_in with h | h <;> omega)
           (by omega) (by omega) (dst := outBase + 4 * st.mask)).exists_eq
@@ -1216,10 +1204,7 @@ private theorem evalDTRunTree_spec {w r0 v tableBase tableFrontier : ℕ} {d : D
     rw [maskEdgePairs_cast hvr hmask_lt_v, List.length_map]
   have hbnd_ep : d.setup.entryPtr + 2 + e + 2 * (2 ^ dDepth - 1) + 2 ^ dDepth ≤ tableFrontier := by
     simpa only [mask, dDepth, hsetup_ep, hlen_r0] using hbnd'.2 mask hmask_lt_r0
-  have h2d_pos : 0 < 2 ^ dDepth := Nat.two_pow_pos _
-  have hpow2d_fit : Fits w (2 ^ dDepth) := hwf.frontier_fits.of_le (by omega)
-  have hpow2d1_fit : Fits w (2 ^ (dDepth + 1)) := by
-    rw [Nat.pow_succ']; exact hwf.frontier_fits.of_le (by omega)
+  have h2d_pos : 1 ≤ 2 ^ dDepth := Nat.one_le_two_pow
   have hp_lt_v : ∀ j < e, s.mem (d.setup.entryPtr + 2 + j) < v.choose 2 := fun j hj => by
     have hpj := hpairs_mem j hj; rw [← hsetup_ep] at hpj
     rw [hpj]
@@ -1239,7 +1224,8 @@ private theorem evalDTRunTree_spec {w r0 v tableBase tableFrontier : ℕ} {d : D
     (slotMap := d.setup.slotMap) (origSlot := d.setup.origSlot) σ h16 hwf he_len (by omega)
     (by omega) (fun j hj => by have := hp_lt_v j hj; omega)
     (fun j hj => by have := hp_lt_v j hj; rcases hdisj_os_sm with h | h <;> omega)
-    (fun j hj => by have := hdisj_os_tab (d.setup.entryPtr + 2 + j) (by omega); omega) horig_val
+    (fun j hj => by have := hdisj_os_tab (d.setup.entryPtr + 2 + j) (by omega); omega)
+    horig_val
   obtain ⟨_, s1, _, hs1_eq, hft_f_eq, hmod_f, hs1_fr, hwf1, horig_s1⟩ := hft_f.exists_eq
   have hs1_pres : ∀ a < tableFrontier, s1.mem a = s.mem a := fun a ha =>
     hmod_f.mem_eq_of_not_mem (by omega) (by have := hdisj_os_tab a ha; region_omega)
@@ -1255,7 +1241,8 @@ private theorem evalDTRunTree_spec {w r0 v tableBase tableFrontier : ℕ} {d : D
     (intBase := d.setup.entryPtr + 2 + e)
     (leafBase := d.setup.entryPtr + 2 + e + 2 * (2 ^ dDepth - 1))
     (edgeBase := d.edgeBase) (origSlot := d.setup.origSlot) σ he_len.symm hT_hold_s1 h16
-    hpow2d1_fit (by omega) (by omega) horig_s1 hin_s1 (by omega)
+    (by wram_omega [pow_succ' 2 dDepth, hwf.frontier_fits]) (by omega) (by omega)
+    horig_s1 hin_s1 (by omega)
   obtain ⟨node, s2, hnode_eq, hs2_eq, hft_w_eq, _, hs2_s1, hnode_walk⟩ := hft_w.exists_eq
   have hbounds := walkCompleteTree_bounds (cmp := fun a b : Fin e =>
     let i := σ.symm a; let j := σ.symm b
@@ -1264,10 +1251,8 @@ private theorem evalDTRunTree_spec {w r0 v tableBase tableFrontier : ℕ} {d : D
   rw [← hnode_walk] at hbounds
   let leafAddr := d.setup.entryPtr + 2 + e + 2 * (2 ^ dDepth - 1) + (node - 2 ^ dDepth)
   let ansMask := s2.mem leafAddr
-  have hsub_lt : node - 2 ^ dDepth < 2 ^ dDepth := by
-    have h := hbounds.2; rw [Nat.pow_succ, Nat.mul_two] at h; omega
-  have hleaf_lt_tab : leafAddr < tableFrontier :=
-    (Nat.add_lt_add_left hsub_lt _).trans_le hbnd_ep
+  have hleaf_lt_tab : leafAddr < tableFrontier := by
+    wram_omega [pow_succ' 2 dDepth, hbounds.1, hbounds.2]
   have hs2_fr : s2.frontier = s1.frontier := by rw [hs2_s1]
   have hwf2 : Memory.WellFormed w s2 := hs2_s1.symm ▸ hwf1
   obtain ⟨hsafe_e, hft_e⟩ := iterate_dtEmitStep_spec (w := w) (ansMask := ansMask)
@@ -1279,9 +1264,9 @@ private theorem evalDTRunTree_spec {w r0 v tableBase tableFrontier : ℕ} {d : D
   have hsafe_run : evalDTRunTreeSafe w d s := by
     dsimp only [evalDTRunTreeSafe]
     rw [hec_e, hs1_eq, hdDepth_s1, hnode_eq, hs2_eq, Nat.shiftLeft_eq, one_mul]
-    exact ⟨h16, hpow2d_fit, hbounds.1, hwf.frontier_fits.of_le (by omega),
-      hwf.frontier_fits.of_le (by omega), hwf2.mem_fits leafAddr,
-      hwf.frontier_fits.of_le (by omega), by omega, by omega, hsafe_f, hsafe_w, hsafe_e⟩
+    exact ⟨h16, by fits [hwf.frontier_fits], hbounds.1, by fits [hwf.frontier_fits],
+      by fits [hwf.frontier_fits], hwf2.mem_fits leafAddr, by fits [hwf.frontier_fits],
+      by omega, by omega, hsafe_f, hsafe_w, hsafe_e⟩
   have hmsf := dt_eval_msf_correct hT_corr hT_hold_s1 σ hσ_ends
   dsimp only at hmsf; rw [← hnode_walk, ← hs2_s1] at hmsf
   have hopt_eq_dDepth : dDepth = optDepth (edgeEnds (C.map IndexedEdge.toWeighted)) := by
@@ -1341,8 +1326,7 @@ private theorem evalDTCore_spec {w r0 outBase tableFrontier : ℕ} {d : DTSetupA
   have hep_s1 : st.entryPtr =
       s1.mem (d.tableBase + dtGraphMask (C.map fun e => (e.u, e.v))) := by
     have hm_lt := (endsOfMask_reindex_indexedEdges C hsimp).1
-    have hpow := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (Nat.choose_le_choose 2 hvr)
-    rw [hep_eq, hpres_tab _ (by have := hbnd'.1; omega)]
+    rw [hep_eq, hpres_tab _ (by wram_omega [Nat.choose_le_choose 2 hvr, hbnd'.1])]
   obtain ⟨res, s', _, _, hrun_eq, _, hrun_safe, hs'_fr, hwf', hres, F, hF⟩ :=
     (evalDTRunTree_spec (d := ⟨st, d.edgeBase, outBase⟩) h16 hwf1 hvr hsimp hpres_in
       (by dsimp only; omega) (by dsimp only; omega) hout_disj_in (htab.congr hbnd hpres_tab)
@@ -1526,16 +1510,12 @@ theorem evalDecisionTreeProg_spec {w r0 tableFrontier : ℕ} {d : DTQuery}
       · have hvc : d.numVerts ≤ maxE := by
           dsimp only [maxE]; rw [Nat.choose_two_right]
           exact (Nat.le_div_iff_mul_le (by decide)).mpr (Nat.mul_le_mul_left d.numVerts (by omega))
-        exact hfit.of_le (by omega)
-      · exact h16.of_le (by omega)
-    have hfit_maxE : Fits w maxE := hfit.of_le (by omega)
-    have hfit_s0 : Fits w (s.frontier + maxE) := hfit.of_le (by omega)
+        fits
+      · fits
+    have hfit_s0 : Fits w (s.frontier + maxE) := by fits
     have hfit_mul : Fits w (d.numVerts * (d.numVerts - 1)) := by
       rw [← h2c]
-      have htb_bnd := ((dtTableInBounds_iff _ _ _ _).mp hbnd).1
-      have hlt_pow := Nat.lt_two_pow_self (n := d.numVerts.choose 2)
-      have hpow := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (Nat.choose_le_choose 2 hvr)
-      exact hfit.of_le (by omega)
+      fits [((dtTableInBounds_iff _ _ _ _).mp hbnd).1, Nat.choose_le_choose 2 hvr]
     let s0 : Memory.State := ⟨s.mem, s.frontier + maxE⟩
     have hcore := evalDTCore_spec
       (d := ⟨d.tableBase, d.numVerts, d.numEdges, d.edgeBase, s.frontier⟩) (s := s0)
@@ -1548,7 +1528,7 @@ theorem evalDecisionTreeProg_spec {w r0 tableFrontier : ℕ} {d : DTQuery}
       (hcore.frame_mono (by region_omega))).mono (by omega)
       fun _ _ ⟨hsu_safe, hrun_safe, hwf', hs'_fr, hres, F, hF⟩ =>
         ⟨⟨h16, fun h => absurd h hm1, fun _ _ =>
-          ⟨hnv1, hfit_nv, hfit_mul, hmaxE_def ▸ hfit_maxE, hmaxE_def ▸ hfit_s0,
+          ⟨hnv1, hfit_nv, hfit_mul, hmaxE_def ▸ by fits, hmaxE_def ▸ hfit_s0,
             hmaxE_def ▸ hsu_safe, hmaxE_def ▸ hrun_safe⟩⟩,
           hwf', by dsimp [s0] at hs'_fr; omega, hres, F, hF⟩
 

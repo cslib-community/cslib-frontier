@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Incidence
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Ports
 public import CslibFrontier.Computability.PolyTime.CSP.Vars
 public import CslibFrontier.Computability.PolyTime.CSP.Occurrence
+import CslibFrontier.Logics.Propositional.CSP.Vars
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -60,7 +61,7 @@ theorem incidenceGraph_vertices (F : CSP Rel V) :
 separate list entries; the original scope position is recoverable from the occurrence table. -/
 theorem incidenceGraph_edges (F : CSP Rel V) :
     (incidenceGraph F).edges = F.occurrences.map
-      (fun o => (F.distinctVars.idxOf o.2.2, F.numVars + o.1)) := by
+      (fun (i, _, v) => (F.distinctVars.idxOf v, F.numVars + i)) := by
   simp only [incidenceGraph, SAT.incidenceGraph, CSP.occurrences, List.map_map,
     CSP.distinctVars_varCNF, CSP.length_distinctVars, Function.comp_def]
 

@@ -13,7 +13,7 @@ public import Mathlib.Order.Lattice
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Tactic
+import Mathlib.Algebra.Polynomial.Eval.Degree
 
 /-!
 # Coefficientwise Supremum and Infimum on Univariate Polynomials
