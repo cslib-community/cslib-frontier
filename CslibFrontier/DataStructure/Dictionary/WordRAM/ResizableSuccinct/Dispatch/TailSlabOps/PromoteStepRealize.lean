@@ -7,15 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
--- `import all`: shares private internal helpers within the `TailSlabOps` split.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteRead
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabMove
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteRead
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
@@ -25,9 +17,7 @@ Certifies `realizesBounded_compPromoteStep` and `validProg_compPromoteStep` for 
 step.
 -/
 
--- This proof-only companion is intentionally private; sibling `TailSlabOps` modules use
--- `import all`.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
@@ -421,7 +411,7 @@ private theorem compPromoteStep_sub_pre
     by rw [hsm_td, ← hmax_eq]; exact hcpl.td_lt _,
     tailBijection_of_gm_eq hsm_gm htail, by rw [hsm_gm]; omega⟩
 
-private theorem realizesBounded_compPromoteStep :
+theorem realizesBounded_compPromoteStep :
     RealizesBounded .exact compPromoteStepGenProg
       (WordEncoding.encode (α := ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
@@ -505,7 +495,7 @@ private theorem validProg_compPromoteFinishStep {w : ℕ}
     (validProg_writeCompItemGen ⟨m_cap, (henv.of_mem_eq (by rw [hf1])).compItemEnv, hb_cap⟩) ?_
   exact validProg_compRemoveTailGMOnlyGen hrm_pre
 
-private theorem validProg_compPromoteStep {w : ℕ}
+theorem validProg_compPromoteStep {w : ℕ}
     {x : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ} {s : Memory.State}
     (h : CompPromoteStepPre w x s) :
     ValidProg w 0 s (compPromoteStepGenProg x) := by

@@ -125,7 +125,6 @@ open BitString Finset Quantum
 
 variable {𝒜 : Type*} [Fintype A] [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜]
   [Algebra ℂ 𝒜] [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ 𝒜]
   (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
   (roles basis : Bool)
   (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)

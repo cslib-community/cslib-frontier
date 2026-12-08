@@ -11,10 +11,8 @@ public import CslibFrontier.Crypto.Computational.MLDSA.ChallengeRowProgramming
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.ValueQuery
-import all CslibFrontier.Crypto.Computational.MLDSA.ChallengeRowProgramming
-import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204
-import all CslibFrontier.Crypto.Computational.MLDSA.RandomXof
-import all CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
+import CslibFrontier.Probability.PMF.Uniform
+import Batteries.Data.Vector.Lemmas
 
 /-!
 # Sparse challenges at the digest inputs of the ML-DSA random oracle
@@ -37,7 +35,7 @@ private abbrev DigestWord (s : Level) := BitString (8 * digestBytes s)
 
 /-- Install the sparse oracle's signed challenges in the 221-byte expansion prefixes at digest
 addresses. Exhausted rows retain their bytes. All uses of each raw address see one stream. -/
-def Xofs.withSparseDigestChallenges (H : Xofs) (s : Level)
+@[expose] def Xofs.withSparseDigestChallenges (H : Xofs) (s : Level)
     (rows : BitString (8 * digestBytes s) → FixedBytes 221)
     (challenges : BitString (8 * digestBytes s) → ChallengeRow.Target s) : Xofs :=
   H.withPrefixLists (8 * digestBytes s) fun x =>

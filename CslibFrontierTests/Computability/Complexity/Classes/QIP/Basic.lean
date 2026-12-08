@@ -1,0 +1,368 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: local-only (tests)
+
+public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
+import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
+
+/-!
+# Non-degenerate multi-dimensional tests for `QIP.Basic`
+
+Exercises `QIPVerifier`, `UnitaryProver`, `ChannelProver`, and `qipUnitaryValue` on two
+non-degenerate 2-qubit (`VReg = Bool`, `MReg = Bool`) verifier families:
+
+* `hadamardCoinVerifier m`: applies the single-qubit Hadamard gate `H ⊗ I` to the verifier's
+  private qubit on the final turn, giving exact acceptance probability `1 / 2 ∈ (0, 1)` for every
+  unitary prover of every workspace dimension, hence `qipUnitaryValue = 1 / 2`.
+* `swapVerifier m`: applies `SWAP` between `VReg` and `MReg` on the final turn, separating the
+  trivial prover (`acceptProb = 0`) from the interactive Pauli-`X` prover (`acceptProb = 1`),
+  hence `qipUnitaryValue = 1`.
+-/
+
+public section
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
+
+open Cslib Cslib.Quantum Matrix Finset
+open scoped Kronecker
+
+private theorem inv_sqrt_two_mul_self :
+    ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) * ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) = (2 : ℂ)⁻¹ := by
+  have hr : ((Real.sqrt 2 : ℝ)⁻¹ : ℝ) * ((Real.sqrt 2 : ℝ)⁻¹ : ℝ) = (2 : ℝ)⁻¹ := by
+    rw [← mul_inv, Real.mul_self_sqrt (by norm_num)]
+  have hc := congrArg (fun x : ℝ => (x : ℂ)) hr
+  simpa only [Complex.ofReal_mul, Complex.ofReal_inv, Complex.ofReal_ofNat] using hc
+
+/-- Single-qubit Hadamard unitary on `Bool`. -/
+@[expose] noncomputable def hadamardBoolU : unitaryGroup Bool ℂ :=
+  ⟨Matrix.of fun a b => ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) * (if a && b then -1 else 1), by
+    rw [Matrix.mem_unitaryGroup_iff', Matrix.star_eq_conjTranspose]
+    ext a b
+    have hs := inv_sqrt_two_mul_self
+    cases a <;> cases b <;>
+      simp only [Matrix.mul_apply, Fintype.sum_bool, Matrix.conjTranspose_apply, Matrix.of_apply,
+        Matrix.one_apply, Bool.and_false, Bool.and_true, ↓reduceIte, Bool.false_eq_true,
+        Bool.true_eq_false, star_mul', Complex.star_def, map_inv₀, Complex.conj_ofReal,
+        map_one, map_neg, mul_one, mul_neg]
+    · rw [hs]; norm_num
+    · ring
+    · ring
+    · rw [neg_mul, neg_neg, hs]; norm_num⟩
+
+/-- Two-qubit `SWAP` unitary on `Bool × Bool`. -/
+@[expose] noncomputable def swapBoolU : unitaryGroup (Bool × Bool) ℂ :=
+  ⟨Matrix.of fun x y => if x = y.swap then 1 else 0, by
+    rw [Matrix.mem_unitaryGroup_iff', Matrix.star_eq_conjTranspose]
+    ext ⟨a, b⟩ ⟨c, d⟩
+    simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.of_apply, Matrix.one_apply]
+    rw [Finset.sum_eq_single (b, a)]
+    · cases a <;> cases b <;> cases c <;> cases d <;> simp
+    · intro ⟨x, y⟩ _ hne
+      have hxy : ¬ (x = b ∧ y = a) := fun ⟨hx, hy⟩ => hne (by subst hx hy; rfl)
+      simp [hxy]
+    · simp⟩
+
+/-- Single-qubit Pauli-`X` unitary on `Bool`. -/
+@[expose] noncomputable def pauliXU : unitaryGroup Bool ℂ :=
+  ⟨Matrix.of fun a b => if a = !b then 1 else 0, by
+    rw [Matrix.mem_unitaryGroup_iff', Matrix.star_eq_conjTranspose]
+    ext a b
+    cases a <;> cases b <;> simp [Matrix.mul_apply]⟩
+
+/-- A non-degenerate `m`-message verifier on 2 qubits (`VReg = Bool`, `MReg = Bool`) that applies
+`H ⊗ I` to its private qubit on the final turn and accepts iff `VReg = true`. -/
+@[expose] noncomputable def hadamardCoinVerifier (m : ℕ) : QIPVerifier m Bool Bool where
+  v0 := false
+  m0 := false
+  acc := {true}
+  step j := if j.val = m / 2 then kronUnitary hadamardBoolU 1 else 1
+
+/-- A non-degenerate interactive `m`-message verifier on 2 qubits (`VReg = Bool`, `MReg = Bool`)
+that applies `SWAP` on the final turn and accepts iff `VReg = true`. -/
+@[expose] noncomputable def swapVerifier (m : ℕ) : QIPVerifier m Bool Bool where
+  v0 := false
+  m0 := false
+  acc := {true}
+  step j := if j.val = m / 2 then swapBoolU else 1
+
+private theorem unitaryEquiv_one_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (ψ : EuclideanSpace ℂ ι) :
+    unitaryEquiv (1 : unitaryGroup ι ℂ) ψ = ψ := by
+  ext x
+  rw [unitaryEquiv_apply]
+  simp
+
+private theorem unitaryRight_preserves_vreg_false {PReg : Type*} [Fintype PReg] [DecidableEq PReg]
+    (U : unitaryGroup (Bool × PReg) ℂ) (ψ : EuclideanSpace ℂ ((Bool × Bool) × PReg))
+    (hψ : ∀ b p, ψ.ofLp ((true, b), p) = 0) (b : Bool) (p : PReg) :
+    (unitaryEquiv (unitaryRight U) ψ).ofLp ((true, b), p) = 0 := by
+  simp only [unitaryEquiv_apply, unitaryRight, reindexUnitary_coe, kronUnitary_coe, Matrix.mulVec,
+    dotProduct, Matrix.submatrix_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, kroneckerMap_apply,
+    OneMemClass.coe_one, Matrix.one_apply]
+  refine Finset.sum_eq_zero fun x _ => ?_
+  rcases x with ⟨⟨v', b'⟩, p'⟩
+  cases v'
+  · simp
+  · simp [hψ b' p']
+
+private theorem initVec_hadamardCoin_true {m : ℕ} {PReg : Type*} [Fintype PReg] [DecidableEq PReg]
+    (P : UnitaryProver (hadamardCoinVerifier m) PReg) (b : Bool) (p : PReg) :
+    P.initVec.ofLp ((true, b), p) = 0 := by
+  unfold UnitaryProver.initVec
+  split_ifs
+  · simp [reindexVec_apply, prodState_apply, ket_apply, hadamardCoinVerifier]
+  · simp [ket_apply, hadamardCoinVerifier]
+
+private theorem stateAfter_hadamardCoin_true {m : ℕ} {PReg : Type*} [Fintype PReg]
+    [DecidableEq PReg] (P : UnitaryProver (hadamardCoinVerifier m) PReg) :
+    ∀ (t : ℕ) (ht : t < m / 2) (b : Bool) (p : PReg),
+      (P.stateAfter t ht.le).ofLp ((true, b), p) = 0
+  | 0, ht, b, p => by
+      have hne : (0 : ℕ) ≠ m / 2 := Nat.ne_of_lt ht
+      simp only [UnitaryProver.stateAfter, hadamardCoinVerifier, hne, ↓reduceIte, unitaryLeft_one,
+        unitaryEquiv_one_eq]
+      exact initVec_hadamardCoin_true P b p
+  | t + 1, ht, b, p => by
+      have hne : t + 1 ≠ m / 2 := Nat.ne_of_lt ht
+      simp only [UnitaryProver.stateAfter, hadamardCoinVerifier, hne, ↓reduceIte, unitaryLeft_one,
+        unitaryEquiv_one_eq]
+      exact unitaryRight_preserves_vreg_false _ _
+        (stateAfter_hadamardCoin_true P t (Nat.lt_of_succ_lt ht)) b p
+
+private theorem acceptProbVec_hadamard_step {PReg : Type*} [Fintype PReg] [DecidableEq PReg]
+    (φ : EuclideanSpace ℂ ((Bool × Bool) × PReg)) (hnorm : ‖φ‖ = 1)
+    (hfalse : ∀ b p, φ.ofLp ((true, b), p) = 0) :
+    acceptProbVec ({true} : Finset Bool)
+      (unitaryEquiv (unitaryLeft (kronUnitary hadamardBoolU 1)) φ) = 1 / 2 := by
+  have hentry : ∀ b p,
+      (unitaryEquiv (unitaryLeft (kronUnitary hadamardBoolU 1)) φ).ofLp ((true, b), p) =
+        ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) * φ.ofLp ((false, b), p) := by
+    intro b p
+    simp only [unitaryEquiv_apply, unitaryLeft, kronUnitary_coe, Matrix.mulVec, dotProduct,
+      kroneckerMap_apply, OneMemClass.coe_one, Matrix.one_apply, hadamardBoolU, Matrix.of_apply]
+    rw [Fintype.sum_prod_type, Fintype.sum_prod_type]
+    rw [Finset.sum_eq_single false]
+    · rw [Finset.sum_eq_single b]
+      · rw [Finset.sum_eq_single p]
+        · simp
+        · intro p' _ hp'; simp [Ne.symm hp']
+        · simp
+      · intro b' _ hb'; refine Finset.sum_eq_zero fun p' _ => ?_; simp [Ne.symm hb']
+      · simp
+    · intro v' _ hv'
+      cases v' with
+      | false => exact absurd rfl hv'
+      | true =>
+        refine Finset.sum_eq_zero fun b' _ => Finset.sum_eq_zero fun p' _ => ?_
+        simp [hfalse b' p']
+    · simp
+  unfold acceptProbVec measureProb
+  have hfilt : (Finset.univ.filter fun x : (Bool × Bool) × PReg =>
+      x.fst.fst ∈ ({true} : Finset Bool)) =
+      Finset.univ.image fun bp : Bool × PReg => ((true, bp.1), bp.2) := by
+    ext ⟨⟨v, b⟩, p⟩
+    cases v <;> simp
+  rw [hfilt, Finset.sum_image (by intro ⟨b₁, p₁⟩ _ ⟨b₂, p₂⟩ _ h; cases h; rfl)]
+  have hterm : ∀ bp : Bool × PReg,
+      ‖(unitaryEquiv (unitaryLeft (kronUnitary hadamardBoolU 1)) φ).ofLp ((true, bp.1), bp.2)‖ ^ 2 =
+        (1 / 2 : ℝ) * ‖φ.ofLp ((false, bp.1), bp.2)‖ ^ 2 := by
+    intro ⟨b, p⟩
+    rw [hentry b p, norm_mul, norm_inv, Complex.norm_real, Real.norm_of_nonneg (by positivity),
+      mul_pow, inv_pow, Real.sq_sqrt (by norm_num), one_div]
+  simp_rw [hterm, ← Finset.mul_sum]
+  have hsum : ∑ bp : Bool × PReg, ‖φ.ofLp ((false, bp.1), bp.2)‖ ^ 2 = ‖φ‖ ^ 2 := by
+    rw [EuclideanSpace.norm_sq_eq]
+    symm
+    rw [Fintype.sum_prod_type, Fintype.sum_prod_type, Fintype.sum_bool]
+    have hzero : ∑ b : Bool, ∑ p : PReg, ‖φ.ofLp ((true, b), p)‖ ^ 2 = 0 :=
+      Finset.sum_eq_zero fun b _ => Finset.sum_eq_zero fun p _ => by simp [hfalse b p]
+    rw [hzero, zero_add, Fintype.sum_prod_type]
+  rw [hsum, hnorm, one_pow, mul_one]
+
+/-- Every unitary prover against `hadamardCoinVerifier m` has acceptance probability `1 / 2`. -/
+theorem acceptProb_hadamardCoinVerifier {m : ℕ} {PReg : Type*} [Fintype PReg] [DecidableEq PReg]
+    (P : UnitaryProver (hadamardCoinVerifier m) PReg) :
+    P.acceptProb = 1 / 2 := by
+  unfold UnitaryProver.acceptProb UnitaryProver.finalState
+  by_cases hdiv : m / 2 = 0
+  · have hcast : P.stateAfter (m / 2) le_rfl = P.stateAfter 0 (Nat.zero_le _) := by
+      congr 1
+    rw [hcast]
+    simp only [UnitaryProver.stateAfter, hadamardCoinVerifier, hdiv, ↓reduceIte]
+    exact acceptProbVec_hadamard_step P.initVec P.norm_initVec (initVec_hadamardCoin_true P)
+  · set k := m / 2 - 1
+    have hk : k + 1 = m / 2 := Nat.sub_add_cancel (Nat.pos_of_ne_zero hdiv)
+    have hlt : k < m / 2 := by omega
+    have hcast : P.stateAfter (m / 2) le_rfl = P.stateAfter (k + 1) hk.le := by
+      congr 1
+      exact hk.symm
+    rw [hcast]
+    simp only [UnitaryProver.stateAfter, hadamardCoinVerifier, hk, ↓reduceIte]
+    refine acceptProbVec_hadamard_step _ ?_ ?_
+    · rw [LinearIsometryEquiv.norm_map]
+      exact P.norm_stateAfter k _
+    · exact unitaryRight_preserves_vreg_false _ _ (stateAfter_hadamardCoin_true P k hlt)
+
+/-- The optimal unitary value of `hadamardCoinVerifier m` is strictly intermediate: `1 / 2`. -/
+theorem qipUnitaryValue_hadamardCoinVerifier (m : ℕ) :
+    qipUnitaryValue (hadamardCoinVerifier m) = 1 / 2 := by
+  refine le_antisymm ?_ ?_
+  · rw [qipUnitaryValue_le_iff]
+    intro d P
+    rw [acceptProb_hadamardCoinVerifier P]
+  · have h := acceptProb_le_qipUnitaryValue (hadamardCoinVerifier m)
+      (trivialUnitaryProver (hadamardCoinVerifier m))
+    rwa [acceptProb_hadamardCoinVerifier] at h
+
+/-- Honest interactive prover for `swapVerifier m` (`m ≥ 2`): applies Pauli `X` to `MReg` on the
+last prover turn so `SWAP` places `|true⟩` into `VReg`. -/
+@[expose] noncomputable def honestSwapProver (m : ℕ) :
+    UnitaryProver (swapVerifier m) (Fin 1) where
+  p0 := 0
+  initState := ket (false, (0 : Fin 1))
+  norm_initState := norm_ket _
+  turn j := if j.val + 1 = m / 2 then kronUnitary pauliXU 1 else 1
+
+private theorem stateAfter_trivial_swapVerifier_lt (m : ℕ) :
+    ∀ (t : ℕ) (ht : t < m / 2),
+      (trivialUnitaryProver (swapVerifier m)).stateAfter t ht.le = ket ((false, false), (0 : Fin 1))
+  | 0, ht => by
+      have hne : (0 : ℕ) ≠ m / 2 := Nat.ne_of_lt ht
+      simp only [UnitaryProver.stateAfter, swapVerifier, hne, ↓reduceIte, unitaryLeft_one,
+        unitaryEquiv_one_eq]
+      unfold UnitaryProver.initVec trivialUnitaryProver
+      split_ifs
+      · ext ⟨⟨v, b⟩, p⟩
+        fin_cases p
+        cases v <;> cases b <;>
+          simp [reindexVec_apply, prodState_apply, ket_apply]
+      · rfl
+  | t + 1, ht => by
+      have hne : t + 1 ≠ m / 2 := Nat.ne_of_lt ht
+      rw [UnitaryProver.stateAfter, stateAfter_trivial_swapVerifier_lt m t (Nat.lt_of_succ_lt ht)]
+      simp only [swapVerifier, hne, ↓reduceIte, trivialUnitaryProver, unitaryLeft_one,
+        unitaryRight_one, unitaryEquiv_one_eq]
+
+private theorem stateAfter_honestSwap_lt (m : ℕ) :
+    ∀ (t : ℕ) (ht : t < m / 2),
+      (honestSwapProver m).stateAfter t ht.le = ket ((false, false), (0 : Fin 1))
+  | 0, ht => by
+      have hne : (0 : ℕ) ≠ m / 2 := Nat.ne_of_lt ht
+      simp only [UnitaryProver.stateAfter, swapVerifier, hne, ↓reduceIte, unitaryLeft_one,
+        unitaryEquiv_one_eq]
+      unfold UnitaryProver.initVec honestSwapProver
+      split_ifs
+      · ext ⟨⟨v, b⟩, p⟩
+        fin_cases p
+        cases v <;> cases b <;>
+          simp [reindexVec_apply, prodState_apply, ket_apply]
+      · rfl
+  | t + 1, ht => by
+      have hne : t + 1 ≠ m / 2 := Nat.ne_of_lt ht
+      rw [UnitaryProver.stateAfter, stateAfter_honestSwap_lt m t (Nat.lt_of_succ_lt ht)]
+      simp only [swapVerifier, hne, ↓reduceIte, honestSwapProver, unitaryLeft_one,
+        unitaryRight_one, unitaryEquiv_one_eq]
+
+private theorem unitaryEquiv_swap_ket (a b : Bool) :
+    unitaryEquiv (unitaryLeft (τ := Fin 1) swapBoolU) (ket ((a, b), (0 : Fin 1))) =
+      ket ((b, a), (0 : Fin 1)) := by
+  ext ⟨⟨v, w⟩, p⟩
+  fin_cases p
+  simp only [unitaryEquiv_apply, unitaryLeft, kronUnitary_coe, Matrix.mulVec, dotProduct,
+    kroneckerMap_apply, OneMemClass.coe_one, Matrix.one_apply, swapBoolU, Matrix.of_apply,
+    ket_apply]
+  rw [Finset.sum_eq_single ((a, b), (0 : Fin 1))]
+  · cases a <;> cases b <;> cases v <;> cases w <;> simp
+  · intro x _ hx; simp [hx]
+  · simp
+
+private theorem unitaryEquiv_pauliX_ket :
+    unitaryEquiv (unitaryRight (ι := Bool) (kronUnitary pauliXU (1 : unitaryGroup (Fin 1) ℂ)))
+      (ket ((false, false), (0 : Fin 1))) = ket ((false, true), (0 : Fin 1)) := by
+  ext ⟨⟨v, w⟩, p⟩
+  fin_cases p
+  simp only [unitaryEquiv_apply, unitaryRight, reindexUnitary_coe, kronUnitary_coe, Matrix.mulVec,
+    dotProduct, Matrix.submatrix_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, kroneckerMap_apply,
+    OneMemClass.coe_one, Matrix.one_apply, pauliXU, Matrix.of_apply, ket_apply]
+  rw [Finset.sum_eq_single ((false, false), (0 : Fin 1))]
+  · cases v <;> cases w <;> simp
+  · intro x _ hx; simp [hx]
+  · simp
+
+/-- The trivial prover against `swapVerifier m` (`m ≥ 2`) achieves acceptance probability `0`. -/
+theorem acceptProb_trivial_swapVerifier {m : ℕ} (hm : 2 ≤ m) :
+    (trivialUnitaryProver (swapVerifier m)).acceptProb = 0 := by
+  unfold UnitaryProver.acceptProb UnitaryProver.finalState
+  have hpos : 0 < m / 2 := Nat.div_pos hm (by decide)
+  set k := m / 2 - 1
+  have hk : k + 1 = m / 2 := Nat.sub_add_cancel hpos
+  have hcast : (trivialUnitaryProver (swapVerifier m)).stateAfter (m / 2) le_rfl =
+      (trivialUnitaryProver (swapVerifier m)).stateAfter (k + 1) hk.le := by
+    congr 1; exact hk.symm
+  rw [hcast, UnitaryProver.stateAfter, stateAfter_trivial_swapVerifier_lt m k (by omega)]
+  simp only [swapVerifier, hk, ↓reduceIte, trivialUnitaryProver, unitaryRight_one,
+    unitaryEquiv_one_eq]
+  rw [unitaryEquiv_swap_ket]
+  unfold acceptProbVec measureProb
+  refine Finset.sum_eq_zero fun x hx => ?_
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton] at hx
+  rcases x with ⟨⟨v, w⟩, p⟩
+  subst hx
+  simp [ket_apply]
+
+/-- The interactive Pauli-`X` prover against `swapVerifier m` (`m ≥ 2`) achieves acceptance
+probability `1`. -/
+theorem acceptProb_honestSwapProver {m : ℕ} (hm : 2 ≤ m) :
+    (honestSwapProver m).acceptProb = 1 := by
+  unfold UnitaryProver.acceptProb UnitaryProver.finalState
+  have hpos : 0 < m / 2 := Nat.div_pos hm (by decide)
+  set k := m / 2 - 1
+  have hk : k + 1 = m / 2 := Nat.sub_add_cancel hpos
+  have hcast : (honestSwapProver m).stateAfter (m / 2) le_rfl =
+      (honestSwapProver m).stateAfter (k + 1) hk.le := by
+    congr 1; exact hk.symm
+  rw [hcast, UnitaryProver.stateAfter, stateAfter_honestSwap_lt m k (by omega)]
+  simp only [swapVerifier, hk, ↓reduceIte, honestSwapProver]
+  rw [unitaryEquiv_pauliX_ket, unitaryEquiv_swap_ket]
+  unfold acceptProbVec measureProb
+  rw [Finset.sum_eq_single ((true, false), (0 : Fin 1))]
+  · simp [ket_apply]
+  · intro x _ hx; simp [ket_apply, hx]
+  · simp
+
+/-- The optimal unitary value of `swapVerifier m` (`m ≥ 2`) is `1`. -/
+theorem qipUnitaryValue_swapVerifier {m : ℕ} (hm : 2 ≤ m) :
+    qipUnitaryValue (swapVerifier m) = 1 :=
+  le_antisymm (qipUnitaryValue_le_one _)
+    (acceptProb_honestSwapProver hm ▸ acceptProb_le_qipUnitaryValue _ (honestSwapProver m))
+
+/-- Non-degenerate 2-qubit `hadamardCoinVerifier 3`: intermediate optimal value `1 / 2 ∈ (0, 1)`,
+matching both unitary and embedded CPTP channel prover evaluations. -/
+example :
+    (trivialUnitaryProver (hadamardCoinVerifier 3)).acceptProb = 1 / 2 ∧
+    (trivialUnitaryProver (hadamardCoinVerifier 3)).toChannelProver.acceptProb = 1 / 2 ∧
+    0 < qipUnitaryValue (hadamardCoinVerifier 3) ∧
+    qipUnitaryValue (hadamardCoinVerifier 3) < 1 := by
+  have hval := qipUnitaryValue_hadamardCoinVerifier 3
+  have htriv := acceptProb_hadamardCoinVerifier (trivialUnitaryProver (hadamardCoinVerifier 3))
+  refine ⟨htriv, ?_, by rw [hval]; norm_num, by rw [hval]; norm_num⟩
+  rw [ChannelProver.acceptProb_toChannelProver, htriv]
+
+/-- Non-degenerate 2-qubit interactive `swapVerifier 3`: trivial prover gets `0`, Pauli-`X` prover
+gets `1`, and optimal unitary value is `1`. -/
+example :
+    (trivialUnitaryProver (swapVerifier 3)).acceptProb = 0 ∧
+    (honestSwapProver 3).acceptProb = 1 ∧
+    qipUnitaryValue (swapVerifier 3) = 1 :=
+  ⟨acceptProb_trivial_swapVerifier (by decide),
+    acceptProb_honestSwapProver (by decide),
+    qipUnitaryValue_swapVerifier (by decide)⟩
+
+end CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic

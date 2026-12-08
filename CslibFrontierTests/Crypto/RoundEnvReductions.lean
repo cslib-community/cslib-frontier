@@ -6,6 +6,11 @@ Authors: Samuel Schlesinger
 
 module
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
+import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridChallenge
 import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridProg
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.DDHProb
@@ -53,6 +58,10 @@ A client of `Composition.ForallChallenge`, `composeRoundEnvProg`, `Protocol.real
   pads in the plain model, and the guessing stage.
 * `Yao.advantage_idealGame_realGame_kdfDDHProbFamily_garbler_le` is applied to an arbitrary setup
   law and environment, and its bound `(c n).evaluatorLen * (2 / 2 ^ n)` is ascribed.
+* Non-vacuous strict-PPT certificate witnesses for `ddhOTProbReduction`,
+  `maskedOTToDDHProbDistinguisher`, and `roundEnvToDDHDistinguisher` (discharging `F.DDH setup`),
+  plus a boundary witness confirming `maskedOTDDHProbReceiverViewWords` preserves unreduced raw
+  coin bit strings (`[]` vs `[false]`).
 
 `CslibFrontierTests/Crypto/YaoLabelLength.lean` applies the evaluator bound
 `Yao.advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul` and discharges its hypotheses
@@ -353,5 +362,183 @@ example {Fn : Type} {Gs : Scheme Fn}
       (c n).evaluatorLen * (2 / 2 ^ n))
 
 end Yao
+
+section DDHProbPPT
+
+open PrimeOrderGroupFamily Turing.MultiTapeTM
+
+/-- Distinct raw coin bit strings (`[]` vs `[false]`) with identical `ZMod (F.order d)` residue `0`
+remain distinct in `maskedOTDDHProbReceiverViewWords`. -/
+example (F : PrimeOrderGroupFamily) (d : F.Desc) (u : F.Carrier d)
+    (reply : (F.Carrier d × F.Carrier d) × (F.Carrier d × F.Carrier d))
+    (msg : List Bool × List Bool) :
+    let mkView (bs : List Bool) :
+        PartyView (OTIn (List Bool))
+          (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+            (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))
+          (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
+            (maskedOTSchedule (F.Carrier d) (List Bool))) 1 :=
+      { input := false
+        coins := ((), (fun s hs => by obtain rfl : s = 1 := hs; exact bs, ()))
+        received := (fun _ => u, fun h => absurd h (show (1 : Fin 2) ≠ 0 by decide),
+          fun _ => reply, fun _ => msg, ()) }
+    (BitString.binaryValue ([] : List Bool) : ZMod (F.order d)) =
+      (BitString.binaryValue [false] : ZMod (F.order d)) ∧
+    F.maskedOTDDHProbReceiverViewWords encBits d (mkView []) ≠
+      F.maskedOTDDHProbReceiverViewWords encBits d (mkView [false]) := by
+  refine ⟨rfl, fun h => ?_⟩
+  rcases MaskedOTDDHProbReceiverViewWords.mk.inj h with ⟨hp, -, -⟩
+  rcases DDHOTReceiverViewWords.mk.inj hp with ⟨-, hb, -⟩
+  cases hb
+
+/-- Non-vacuous witness for `isPPTOn_ddhOTProbReduction` and application of `F.DDH setup`. -/
+example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDDH : F.DDH setup) :
+    let inputs (d : F.Desc) : (i : Fin 2) → OTIn (F.Carrier d) i :=
+      Fin.cases (motive := fun i => OTIn (F.Carrier d) i) (0, F.generator d) fun _ => true
+    let D : GuessInput F.ddhOTProbFamily {1} → ProbComp Bool :=
+      fun y => pure (y.state == [true, false])
+    let red : F.DDHDistinguisher := fun n d =>
+      F.ddhOTProbReduction n d (inputs d) (fun r => D ⟨n, d, [true, false], r.1, r.2⟩)
+    red.IsPPT ∧ Negligible fun n =>
+      Game.advantage (F.ddhRealGame setup red n) (F.ddhRandomGame setup red n) := by
+  have hd : ComputableInPolyTime (fun x : F.DDHInput => x.groupParameters) F.encDDHInput
+      F.encDesc := F.encDDHInput_groupParameters_polyTime .id'
+  have hin : ComputableInPolyTime
+      (fun (x : F.DDHInput) (i : Fin 2) => F.ddhOTEncoding.input.rep x.secParam x.groupParameters i
+        (Fin.cases (motive := fun i => OTIn (F.Carrier x.groupParameters) i)
+          (0, F.generator x.groupParameters) (fun _ => true) i))
+      F.encDDHInput (encDPi F.ddhOTEncoding.input.enc) := by
+    refine ComputableInPolyTime.dpi fun i =>
+      Fin.cases ?_ (fun j => Fin.cases ?_ (fun k => k.elim0) j) i
+    · exact (computableInPolyTime_encode_zero hd).prod (computableInPolyTime_encode_generator hd)
+    · exact ComputableInPolyTime.const true
+  have hD : IsPPTOn (encGuessInput F.ddhOTEncoding) encBool
+      (fun y : GuessInput F.ddhOTProbFamily {1} => pure (y.state == [true, false])) :=
+    (ComputableInPolyTime.beq (encGuessInput_state_polyTime F.ddhOTEncoding .id')
+      (ComputableInPolyTime.const [true, false])).isPPTOn
+  have hred := F.isPPTOn_ddhOTProbReduction .id' hin (ComputableInPolyTime.const [true, false]) hD
+  exact ⟨hred, hDDH _ hred⟩
+
+/-- Non-vacuous witness for `isPPTOn_maskedOTToDDHProbDistinguisher` using `F.kdfMask` with a
+polynomial-time key-derivation function and an arbitrary uncertified simulator family `S₂`,
+and application of `F.DDH setup`. -/
+example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDDH : F.DDH setup)
+    (H : F.Desc × List Bool → List Bool)
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J) :
+    let inputs : (i : Fin 2) → OTIn (List Bool) i :=
+      Fin.cases (motive := fun i => OTIn (List Bool) i) ([true, true], [false, false]) fun _ => true
+    let coins (d : F.Desc) : (i : Fin 2) → MaskedOTCoins (F.Carrier d) i :=
+      Fin.cases (motive := fun i => MaskedOTCoins (F.Carrier d) i) (0, F.generator d) fun _ => ()
+    let D : F.MaskedOTDDHProbGuessInput (List Bool) → ProbComp Bool :=
+      fun y => pure (y.output == [false, false])
+    let red : F.DDHDistinguisher := fun n d =>
+      F.maskedOTToDDHProbDistinguisher n d (F.kdfMask H d) (F.kdfMask H d) (S₂ n d)
+        inputs (coins d)
+        (fun r => D ⟨n, d, [false], r.1 ⟨1, Finset.mem_singleton_self 1⟩, r.2 1⟩)
+    red.IsPPT ∧ Negligible fun n =>
+      Game.advantage (F.ddhRealGame setup red n) (F.ddhRandomGame setup red n) := by
+  have hd := F.encDDHInput_groupParameters_polyTime .id'
+  have hmask : ComputableInPolyTime
+      (fun p : F.MaskedOTPadInput (List Bool) => F.kdfMask H p.desc p.pad p.msg)
+      (F.encMaskedOTPadInput encBits) encBits := by
+    unfold PrimeOrderGroupFamily.kdfMask
+    have hkey : ComputableInPolyTime
+        (fun p : F.MaskedOTPadInput (List Bool) => H (p.desc, F.encode p.desc p.pad))
+        (F.encMaskedOTPadInput encBits) encBits :=
+      hH.comp ((encMaskedOTPadInput_desc_polyTime F encBits .id').prod
+        (encMaskedOTPadInput_pad_polyTime F encBits .id'))
+    have hmsg := encMaskedOTPadInput_msg_polyTime F encBits .id'
+    have hlen : ComputableInPolyTime
+        (fun p : F.MaskedOTPadInput (List Bool) => (H (p.desc, F.encode p.desc p.pad)).length)
+        (F.encMaskedOTPadInput encBits) encUnary :=
+      (ComputableInPolyTime.encoding_length encBits).comp hkey
+    fun_prop
+  have hD : IsPPTOn (F.encMaskedOTDDHProbGuessInput encBits) encBool
+      (fun y : F.MaskedOTDDHProbGuessInput (List Bool) => pure (y.output == [false, false])) :=
+    (ComputableInPolyTime.beq (encMaskedOTDDHProbGuessInput_output_polyTime F encBits .id')
+      (ComputableInPolyTime.const [false, false])).isPPTOn
+  let inputs : (i : Fin 2) → OTIn (List Bool) i :=
+    Fin.cases (motive := fun i => OTIn (List Bool) i) ([true, true], [false, false]) fun _ => true
+  let coins (d : F.Desc) : (i : Fin 2) → MaskedOTCoins (F.Carrier d) i :=
+    Fin.cases (motive := fun i => MaskedOTCoins (F.Carrier d) i) (0, F.generator d) fun _ => ()
+  have hred := F.isPPTOn_maskedOTToDDHProbDistinguisher (enc := F.encDDHInput) (encM := encBits)
+    (mask := F.kdfMask H) (unmask := F.kdfMask H) (x := id)
+    (fun x => S₂ x.secParam x.groupParameters) (inputs := fun _ => inputs)
+    (coins := fun x => coins x.groupParameters) (state := fun _ => [false])
+    (D := fun y => pure (y.output == [false, false])) .id'
+    (.const [true, true]) (.const [false, false]) (.const true)
+    (computableInPolyTime_encode_zero hd) (computableInPolyTime_encode_generator hd)
+    (.const [false]) hmask hmask hD
+  exact ⟨hred, hDDH _ hred⟩
+
+/-- A coin-flipping `DDHOTReceiverRoundEnv` exercising both the decided (`Sum.inl`) and challenged
+(`Sum.inr`) branches: on `true` it immediately decides `true`, and on `false` it challenges the
+pad transfer on `(0, g)` with choice bit `false` and state `[true]`. -/
+noncomputable def coinFlipDDHOTRoundEnv (F : PrimeOrderGroupFamily) : F.DDHOTReceiverRoundEnv where
+  choose _ d := do
+    let decideNow ← ProbComp.uniform Bool
+    if decideNow then
+      pure (.inl true)
+    else
+      pure (.inr ⟨Fin.cases (motive := fun i => OTIn (F.Carrier d) i) (0, F.generator d)
+        (fun _ => false), [true]⟩)
+  guess _ _ st _ := pure (st == [true])
+
+/-- `coinFlipDDHOTRoundEnv` satisfies `DDHOTReceiverRoundEnv.IsPPT`, certifying
+`roundEnvToDDHDistinguisher` and yielding negligible round-game advantage under `F.DDH setup`. -/
+example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDDH : F.DDH setup)
+    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+    (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d) :
+    (F.roundEnvToDDHDistinguisher (coinFlipDDHOTRoundEnv F).toRoundEnv).IsPPT ∧
+    Negligible fun n => Game.advantage
+      ((setup n).bind fun d => (ProbComp.eval ((coinFlipDDHOTRoundEnv F).toRoundEnv n d)).bind
+        (roundGame fun op J q =>
+          ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J (S₂ n d J) q)))
+      ((setup n).bind fun d => (ProbComp.eval ((coinFlipDDHOTRoundEnv F).toRoundEnv n d)).bind
+        (roundGame fun _ J q => (F.ddhOTProbProtocol n d).realJoint noOracleWorld J q)) := by
+  let encIn := encProd encUnary F.encDesc
+  let encP := encProd encIn encBool
+  let encC := encProd (encDPi F.ddhOTEncoding.input.enc) encBits
+  have hd : ComputableInPolyTime
+      (fun (⟨⟨_, d⟩, _⟩ : (ℕ × F.Desc) × Bool) => d) encP F.encDesc :=
+    (ComputableInPolyTime.snd encUnary F.encDesc).comp (ComputableInPolyTime.fst encIn encBool)
+  have hchal : ComputableInPolyTime
+      (fun (⟨⟨n, d⟩, _⟩ : (ℕ × F.Desc) × Bool) =>
+        ((fun i => F.ddhOTEncoding.input.rep n d i
+          (Fin.cases (motive := fun i => OTIn (F.Carrier d) i)
+            (0, F.generator d) (fun _ => false) i)), ([true] : List Bool)))
+      encP encC := by
+    refine (ComputableInPolyTime.dpi fun i => ?_).prod (.const [true])
+    refine Fin.cases ?_ (fun j => Fin.cases ?_ (fun k => k.elim0) j) i
+    · exact (computableInPolyTime_encode_zero hd).prod (computableInPolyTime_encode_generator hd)
+    · exact ComputableInPolyTime.const false
+  have hstep : ComputableInPolyTime
+      (fun (⟨⟨n, d⟩, b⟩ : (ℕ × F.Desc) × Bool) =>
+        if b then Sum.inl true
+        else Sum.inr ((fun i => F.ddhOTEncoding.input.rep n d i
+          (Fin.cases (motive := fun i => OTIn (F.Carrier d) i)
+            (0, F.generator d) (fun _ => false) i)), ([true] : List Bool)))
+      encP F.encDDHOTReceiverRoundChoice :=
+    (ComputableInPolyTime.snd encIn encBool).ite'
+      ((ComputableInPolyTime.sumInl encBool encC).comp (.const true))
+      ((ComputableInPolyTime.sumInr encBool encC).comp hchal)
+  have hE : (coinFlipDDHOTRoundEnv F).IsPPT :=
+    { choose := ((isPPTOn_uniform_bool encIn).map_pair hstep).congr fun ⟨n, d⟩ => by
+        simp only [coinFlipDDHOTRoundEnv, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+          PMF.map_bind]
+        refine congrArg (PMF.bind _) (funext fun b => ?_)
+        cases b <;> simp only [↓reduceIte, Bool.false_eq_true, ProbComp.eval_pure, PMF.pure_map,
+          Sum.map_inl, Sum.map_inr, id]
+      guess := (ComputableInPolyTime.beq (encGuessInput_state_polyTime F.ddhOTEncoding .id')
+        (.const [true])).isPPTOn }
+  exact ⟨F.isPPT_roundEnvToDDHDistinguisher hE,
+    DDH.negligible_bind_roundGame_ddhOTProb hDDH S₂ hS₂ hE⟩
+
+end DDHProbPPT
 
 end CslibFrontierTests.Crypto.RoundEnvReductions

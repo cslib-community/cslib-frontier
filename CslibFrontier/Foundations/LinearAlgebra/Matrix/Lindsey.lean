@@ -40,6 +40,7 @@ The proof is Cauchy–Schwarz over `p`, character orthogonality
 ## Main results
 
 * `ZMod.neg_one_pow_val_add`: the sign of a sum in `𝔽₂` is the product of the signs.
+* `ZMod.neg_one_pow_val_sum`: the same for a finite sum.
 * `Matrix.sum_neg_one_pow_val_dotProduct`: character orthogonality.
 * `Matrix.sum_sq_sum_bilinear_le_l2`: the squared norm bound for real weights.
 * `Matrix.card_ker_mul_two_pow_rank`: the kernel of a matrix over `𝔽₂` has `2^{|β| - rank}`
@@ -59,6 +60,15 @@ public section
 theorem ZMod.neg_one_pow_val_add {R : Type*} [Ring R] (a b : ZMod 2) :
     (-1 : R) ^ (a + b).val = (-1) ^ a.val * (-1) ^ b.val := by
   rw [ZMod.val_add, ← neg_one_pow_eq_pow_mod_two, pow_add]
+
+/-- The sign of a sum in `𝔽₂` is the product of the signs. -/
+theorem ZMod.neg_one_pow_val_sum {R : Type*} [CommRing R] {α : Type*} (s : Finset α)
+    (a : α → ZMod 2) : (-1 : R) ^ (∑ i ∈ s, a i).val = ∏ i ∈ s, (-1 : R) ^ (a i).val := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp
+  | insert i s hi ih =>
+    rw [Finset.sum_insert hi, Finset.prod_insert hi, ZMod.neg_one_pow_val_add, ih]
 
 namespace Matrix
 

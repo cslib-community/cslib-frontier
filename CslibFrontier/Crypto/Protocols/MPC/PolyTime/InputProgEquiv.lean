@@ -15,6 +15,7 @@ import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
 import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Runner
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 
 /-!

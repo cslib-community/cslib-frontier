@@ -454,7 +454,9 @@ theorem eval_leafIndex (n : ℕ) :
   exact Nat.min_eq_right i.isLt.le
 
 variable {S H depth} in
-private theorem eval_eufOneTimeGame_oneTimeForger (bound : ℕ → ℕ) (adversary : IndexedForger)
+/-- Unfold `S.eufOneTimeGame` on `oneTimeForger` into the uniform mixture over leaf indices
+`Fin (2 ^ depth n)`. -/
+theorem eval_eufOneTimeGame_oneTimeForger (bound : ℕ → ℕ) (adversary : IndexedForger)
     (n : ℕ) :
     ProbComp.eval (S.eufOneTimeGame (oneTimeForger S H depth bound adversary) n) =
       (PMF.uniformOfFintype (Fin (2 ^ depth n))).bind fun i =>

@@ -945,6 +945,20 @@ class RepoMetadataAndTrust(unittest.TestCase):
                 bib["BoruvkaLupanov"]["title"],
                 "Basis ∧, ∨, ¬, NP^A ∩ coNP^A, ∃ℝ, {0, …, n}, and P₂ⁿ",
             )
+        # A styling command whose argument holds brace groups is unwrapped, not left as `\emph`.
+        self.assertEqual(
+            rm.clean_tex(r'Reprinted in \emph{The Collected Works of J. Richard B{\"u}chi}, 1990'),
+            "Reprinted in The Collected Works of J. Richard Büchi, 1990",
+        )
+        self.assertEqual(rm.clean_tex(r"\emph{A {B {C}} \textbf{d {E}} f}"), "A B C d E f")
+        # Math accents and `\pmod` are rendered, not left as control words.
+        self.assertEqual(
+            rm.clean_tex(r"Learning {DNF} in Time $2^{\tilde{O}(n^{1/3})}$"),
+            "Learning DNF in Time 2^Õ(n^1/3)",
+        )
+        self.assertEqual(rm.clean_tex(r"Bounding $\bar{d}$-Distance"), "Bounding d\u0304-Distance")
+        self.assertEqual(rm.clean_tex(r"$x^m + y^m \equiv z^m \pmod p$"), "x^m + y^m ≡ z^m (mod p)")
+        self.assertEqual(rm.clean_tex(r"$a \bmod n$, $\widehat{f g}$, $a \dots b$"), "a mod n, f g, a … b")
         # Verify the repository's entire `references.bib` parses with zero corrupted macros.
         live_repo = Path(__file__).resolve().parents[2]
         if (live_repo / "references.bib").is_file():

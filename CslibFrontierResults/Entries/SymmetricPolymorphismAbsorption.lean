@@ -1,0 +1,102 @@
+/-
+Copyright (c) 2026 Edward Lockhart. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Edward Lockhart
+-/
+
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Logics.Polymorphism.SymmetricAlgebra
+import CslibFrontier.Logics.Polymorphism.SymmetricAbsorption
+
+/-!
+# Collected results: symmetric-operation algebras and Barto–Kozik absorption
+-/
+
+register_result "symmetric-algebra-congruences-and-loops" where
+  title := "Simple quotients by maximal congruences, digraph loops, and triviality of finite \
+    quasigroups for symmetric-operation algebras"
+  topic := "structural complexity"
+  sources := [
+    { paper := BurrisSankappanavar1981,
+      theorem := "Chapter II §8 Definition 8.8 and Theorem 8.9 (simple quotients iff maximal \
+        congruences; using §6 Theorem 6.20 Correspondence Theorem)",
+      locator := "Millennium Edition 2012 update PDF (univ-algebra2012.pdf, SHA-256 73b9caad), \
+        Ch. II §6 Theorem 6.20 p. 49 and §8 Definition 8.8 & Theorem 8.9 p. 59" },
+    { paper := KunODonnellTamakiYoshidaZhou2012,
+      theorem := "Theorem 1.2 (item 5: symmetric polymorphisms of every arity) and Section 2.3",
+      locator := "Author PDF (width1.pdf, SHA-256 4b3c515b), Section 1.1 Theorem 1.2 p. 3 and \
+        Section 2.3 pp. 5–6" },
+    { paper := BartoKozik2012,
+      theorem := "Section 1.2 (universal algebra preliminaries) and Section 3.1 (cycles and loops \
+        in smooth subalgebra digraphs)",
+      locator := "arXiv:1201.0557v3 / LMCS 8(1:07) 2012 (SHA-256 f367c162), Section 1.2 pp. 4–5 \
+        and Section 3.1 pp. 14–15" }
+  ]
+  theorems := [
+    Cslib.Logic.Polymorphism.SymCong.isSimple_quotAlg_iff_isMaxCong,
+    Cslib.Logic.Polymorphism.SymCong.exists_maxCong_of_nontrivial,
+    Cslib.Logic.Polymorphism.exists_diag_of_outdeg_pos,
+    Cslib.Logic.Polymorphism.exists_diag_of_indeg_pos,
+    Cslib.Logic.Polymorphism.subsingleton_of_quasigroup
+  ]
+  review := .recorded
+  reviewNote := "Primary-source locators verified by authoring pass against BurrisSankappanavar \
+    Millennium Edition 2012 PDF (univ-algebra2012.pdf, SHA-256 73b9caad, Ch. II §6 Thm 6.20 p. 49 \
+    and §8 Def 8.8 & Thm 8.9 p. 59), KunODonnellTamakiYoshidaZhou2012 author PDF (width1.pdf, \
+    SHA-256 4b3c515b, Thm 1.2 p. 3 & §2.3 pp. 5–6), and BartoKozik2012 LMCS PDF arXiv:1201.0557v3 \
+    (SHA-256 f367c162, §1.2 pp. 4–5 & §3.1 pp. 14–15); Springer 1981 print and ITCS 2012 \
+    proceedings paginations were not inspected locally. Independent non-author 6-point \
+    statement-and-definition check by agent up-rev-12180-r3 (not human review; primary-source \
+    PDFs not inspected in that pass) at \
+    https://github.com/cslib-community/cslib-frontier/pull/12180#issuecomment-7494562124; \
+    awaiting independent non-author verification of the pinned PDF locators."
+  scope := "For idempotent universal algebras SymAlg α equipped with totally symmetric operations \
+    of every positive arity r > 0 (the width-1 CSP polymorphism algebras of Kun et al. Theorem \
+    1.2 item 5), proves the maximal-congruence characterization of nontrivial simple quotients \
+    (isSimple_quotAlg_iff_isMaxCong, matching Burris–Sankappanavar Ch. II Theorem 8.9 under the \
+    nontrivial-simple convention), existence of maximal congruences on finite nontrivial SymAlgs \
+    (exists_maxCong_of_nontrivial), existence of a diagonal loop in every nonempty finite \
+    subalgebra digraph with positive out-degree or in-degree (exists_diag_of_outdeg_pos, \
+    exists_diag_of_indeg_pos), and triviality of every finite quasigroup quotient \
+    (subsingleton_of_quasigroup)."
+
+register_result "symmetric-algebra-absorption-theorem" where
+  title := "Barto–Kozik Absorption Theorem and (2, 3)-absorption-freeness closure for finite \
+    symmetric-operation algebras"
+  topic := "structural complexity"
+  sources := [
+    { paper := BartoKozik2012,
+      theorem := "Section 2.1 Definitions 2.1–2.2, Theorem 2.3, and Section 2.2 Theorem 2.11 \
+        (Absorption Theorem for linked subdirect products)",
+      locator := "arXiv:1201.0557v3 / LMCS 8(1:07) 2012 (SHA-256 f367c162), Section 2.1 pp. 7–8 \
+        and Section 2.2 Theorem 2.11 pp. 11–12" },
+    { paper := KunODonnellTamakiYoshidaZhou2012,
+      theorem := "Theorem 1.2 (item 5: symmetric polymorphisms of every arity)",
+      locator := "Author PDF (width1.pdf, SHA-256 4b3c515b), Section 1.1 Theorem 1.2 p. 3 and \
+        Section 2.3 pp. 5–6" }
+  ]
+  theorems := [
+    Cslib.Logic.Polymorphism.left_center_ternary_absorbing_of_no_binabs,
+    Cslib.Logic.Polymorphism.subdirect_linked_eq_univ,
+    Cslib.Logic.Polymorphism.IsAbsFree23.prod,
+    Cslib.Logic.Polymorphism.IsAbsFree23.pi
+  ]
+  review := .recorded
+  reviewNote := "Primary-source locators verified by authoring pass against BartoKozik2012 LMCS \
+    PDF arXiv:1201.0557v3 (SHA-256 f367c162, Section 2.1 Defs 2.1–2.2 & Thm 2.3 pp. 7–8 and \
+    Section 2.2 Thm 2.11 pp. 11–12) and KunODonnellTamakiYoshidaZhou2012 author PDF (width1.pdf, \
+    SHA-256 4b3c515b, Thm 1.2 p. 3 & §2.3 pp. 5–6); ITCS 2012 proceedings pagination was not \
+    inspected locally. Independent non-author 6-point statement-and-definition check by agent \
+    up-rev-12180-r3 (not human review; primary-source PDFs not inspected in that pass) at \
+    https://github.com/cslib-community/cslib-frontier/pull/12180#issuecomment-7494562124; \
+    awaiting independent non-author verification of the pinned PDF locators."
+  scope := "Specialized to finite idempotent totally-symmetric algebras SymAlg (width-1 / \
+    basic-LP polymorphism algebras rather than arbitrary locally finite Taylor varieties as in \
+    full Barto–Kozik Theorem 2.3 / Theorem 2.11). Proves that every proper nonempty left center \
+    of a left-total subalgebra relation into a binary-absorption-free algebra is ternary \
+    absorbing (left_center_ternary_absorbing_of_no_binabs, sharpening general-arity absorption to \
+    arities 2 and 3 via the symmetric binary operation), whence every linked subdirect subalgebra \
+    relation between finite (2, 3)-absorption-free SymAlgs is full (subdirect_linked_eq_univ), \
+    and IsAbsFree23 is closed under binary and finite indexed products (IsAbsFree23.prod, \
+    IsAbsFree23.pi)."

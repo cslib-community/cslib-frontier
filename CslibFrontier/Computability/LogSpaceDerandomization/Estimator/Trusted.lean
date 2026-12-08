@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Lines
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 
 /-!
 # The invariant of the estimates
