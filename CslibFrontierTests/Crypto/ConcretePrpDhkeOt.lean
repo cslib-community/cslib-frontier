@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Protocols.BellareMicaliOT.Concrete
 import CslibFrontier.Crypto.Protocols.BurmesterDesmedt.Concrete
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Checked concrete security tests for PRP switching, DHKE–CDH, DH OT, and Burmester–Desmedt
@@ -110,24 +109,28 @@ example :
         fun _ _ => 1 / 3 := by
   have hw : Game.WithinQueries 0 16
       (wordBirthdayDistinguisher fourBitIdCipher.blockLen fun _ => 16) := by
-    simpa [fourBitIdCipher] using
-      withinQueries_wordBirthdayDistinguisher fourBitIdCipher.blockLen 16 0
-  exact not_indistinguishableWithin_prpRealGame_prfIdealGame_half_of_within fourBitIdCipher
-    (n := 0) (by decide) 16 hw (by norm_num)
+    simpa [fourBitIdCipher, Game.WithinQueries] using
+      isQueryBounded_wordBirthdayDistinguisher fourBitIdCipher.blockLen (fun _ => 16) 0 []
+  exact Game.IndistinguishableWithin.not_of_lt 0 16
+    (wordBirthdayDistinguisher fourBitIdCipher.blockLen fun _ => 16) hw
+    (lt_of_lt_of_le (by norm_num)
+      (half_le_advantage_wordBirthdayDistinguisher fourBitIdCipher (fun _ => 16)
+        (n := 0) (by decide) (by decide)))
 
 example :
     ∃ T : ℕ → ℕ → ℕ,
       PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry T) ∧
-      ¬ Game.IndistinguishableWithin
-          (fun adversary n => ProbComp.eval (fourBitIdCipher.prpRealGame adversary n))
-          (fun adversary n => ProbComp.eval
-            (prfIdealGame fourBitIdCipher.blockLen fourBitIdCipher.blockLen adversary n))
-          (Game.WithinTimeAndQueries encBool)
-          fun _ _ => 1 / 3 := by
+      ∀ {ε : ℕ → ℕ × ℕ → ℝ≥0},
+        ε 0 (T 0 0, 16) < 1 / 2 →
+        ¬ Game.IndistinguishableWithin
+            (fun adversary n => ProbComp.eval (fourBitIdCipher.prpRealGame adversary n))
+            (fun adversary n => ProbComp.eval
+              (prfIdealGame fourBitIdCipher.blockLen fourBitIdCipher.blockLen adversary n))
+            (Game.WithinTimeAndQueries encBool) ε := by
   obtain ⟨T, hpoly, href⟩ :=
-    not_indistinguishableWithin_prpRealGame_prfIdealGame_half fourBitIdCipher (n := 0) (by decide)
-      (ε := fun _ _ => 1 / 3)
-  exact ⟨T, hpoly, href (by norm_num)⟩
+    not_indistinguishableWithin_prpRealGame_prfIdealGame_half fourBitIdCipher (fun _ => 16)
+      (ComputableInPolyTime.const 16)
+  exact ⟨T, hpoly, fun hε => href 0 (by decide) (by decide) hε⟩
 
 example :
     ∃ T : ℕ → ℕ → ℕ,
@@ -141,9 +144,9 @@ example :
           (Game.WithinTimeAndQueries encBool)
           fun _ _ => 1 / 3 := by
   obtain ⟨T, hpoly, href⟩ :=
-    not_indistinguishableWithin_prfRealGame_of_birthday fourBitIdCipher rfl 16 0
-      (ε := fun _ _ => 1 / 3)
-  refine ⟨T, hpoly, href ?_⟩
+    not_indistinguishableWithin_prfRealGame_of_birthday fourBitIdCipher rfl (fun _ => 16)
+      (ComputableInPolyTime.const 16)
+  refine ⟨T, hpoly, href 0 ?_⟩
   norm_num [fourBitIdCipher]
 
 /-! ### 2. Input-reading finite-control witness, concrete refutation, and DHKE transfer -/
@@ -231,20 +234,20 @@ example :
   exact hlt.not_ge (hge.trans hadv)
 
 /-- Evaluating `dhKeyExchangeProb_succWithin_of_cdh` on input-reading `leftPublicCDH` at a concrete
-`PolyControlBudget`. -/
+`PolyControlBudget` (`n = 3`, additive sampling loss `2 / 2 ^ 3 = 1 / 4 < 1`). -/
 example {ε : ℕ → PolyControlBudget → ℝ≥0}
     (hcdh : Game.SuccWithin (primeFields.cdhGame fun _ => PMF.pure prime7)
       primeFields.WithinCDHPolyTime ε) :
     ∃ r : PolyControlBudget,
       Game.succProbability
           ((primeFields.dhKeyExchangeProb fun _ => PMF.pure prime7).anonKEGame
-            (primeFields.cdhToDHKeyGuesser (leftPublicCDH primeFields)) 0) ≤
-        ε 0 r + 2 / 2 ^ 0 := by
+            (primeFields.cdhToDHKeyGuesser (leftPublicCDH primeFields)) 3) ≤
+        ε 3 r + 2 / 2 ^ 3 ∧ (2 : ℝ≥0) / 2 ^ 3 < 1 := by
   obtain ⟨r, hr⟩ := (isPPT_leftPublicCDH primeFields).exists_withinCDHPolyTime
-  refine ⟨r, ?_⟩
-  convert primeFields.dhKeyExchangeProb_succWithin_of_cdh (fun _ => PMF.pure prime7) hcdh 0 r
+  refine ⟨r, ?_, by norm_num⟩
+  convert primeFields.dhKeyExchangeProb_succWithin_of_cdh (fun _ => PMF.pure prime7) hcdh 3 r
     (primeFields.cdhToDHKeyGuesser (leftPublicCDH primeFields))
-    (withinDHKeyGuessPolyTime_cdhToDHKeyGuesser (hr 0))
+    (withinDHKeyGuessPolyTime_cdhToDHKeyGuesser (hr 3))
 
 /-! ### 3. Concrete Bellare–Micali & Chou–Orlandi OT privacy, exact `= 1` breaks, and refutations
 -/
@@ -276,9 +279,10 @@ example {Resource : Type*}
     rintro ⟨c, hc⟩
     have := congrArg Prod.snd hc
     simp at this
-  exact ⟨bmReceiver_advantage_eq_one_of_not_smul (q := 7) (G := ZMod 7 × ZMod 7) hnot 0,
-    bmReceiver_not_indistinguishableWithin_of_not_smul (q := 7) (G := ZMod 7 × ZMod 7) hnot
-      0 r hw (by norm_num)⟩
+  have hadv := bmReceiver_advantage_eq_one_of_not_smul (q := 7) (G := ZMod 7 × ZMod 7) hnot 0
+  exact ⟨hadv, Game.IndistinguishableWithin.not_of_lt 0 r
+    (bmNotSmulDistinguisher (q := 7) (G := ZMod 7 × ZMod 7) (1, 0)) hw
+    (by rw [hadv]; norm_num)⟩
 
 example {Resource : Type*}
     {Within : ℕ → Resource → (ℕ → ZMod 7 × ZMod 7 → ProbComp Bool) → Prop}
@@ -297,9 +301,11 @@ example {Resource : Type*}
     rintro ⟨t, ht⟩
     have := congrArg Prod.snd ht
     simp at this
-  exact ⟨coReceiver_advantage_eq_one_of_not_smul (q := 7) (G := ZMod 7 × ZMod 7) (by decide) hnot 0,
-    coReceiver_not_indistinguishableWithin_of_not_smul (q := 7) (G := ZMod 7 × ZMod 7) (by decide)
-      hnot 0 r hw (by norm_num)⟩
+  have hadv := coReceiver_advantage_eq_one_of_not_smul (q := 7) (G := ZMod 7 × ZMod 7)
+    (c := 0) (c' := 1) (by decide) hnot 0
+  exact ⟨hadv, Game.IndistinguishableWithin.not_of_lt 0 r
+    (coNotSmulDistinguisher (q := 7) (G := ZMod 7 × ZMod 7) (1, 0) (0, 1) 0) hw
+    (by rw [hadv]; norm_num)⟩
 
 /-- Composite modulus `q = 6` (`[NeZero 6]` without `[Fact (Nat.Prime 6)]`): `g = (0, 0)` and
 `A = (0, 1) ≠ 0` yield exact advantage `1` and refute any `Within` admitting
@@ -315,10 +321,15 @@ example {Resource : Type*}
       ¬ Game.IndistinguishableWithin
           (coReceiverGame (q := 6) (G := ZMod 6 × ZMod 6) (0, 0) (0, 1) 0)
           (coReceiverGame (q := 6) (G := ZMod 6 × ZMod 6) (0, 0) (0, 1) 1)
-          Within fun _ (_ : Resource) => 3 / 4 :=
-  ⟨coReceiver_advantage_eq_one_zeroGen (q := 6) (G := ZMod 6 × ZMod 6) (by decide) 0,
-    coReceiver_not_indistinguishableWithin_zeroGen (q := 6) (G := ZMod 6 × ZMod 6) (by decide)
-      0 r hw (by norm_num)⟩
+          Within fun _ (_ : Resource) => 3 / 4 := by
+  have hadv := coReceiver_advantage_eq_one_zeroGen (q := 6) (G := ZMod 6 × ZMod 6)
+    (A := (0, 1)) (by decide) 0
+  change Game.advantage
+      (coReceiverGame (q := 6) (G := ZMod 6 × ZMod 6) (0, 0) (0, 1) 0 coZeroGenDistinguisher 0)
+      (coReceiverGame (q := 6) (G := ZMod 6 × ZMod 6) (0, 0) (0, 1) 1 coZeroGenDistinguisher 0) =
+    1 at hadv
+  exact ⟨hadv, Game.IndistinguishableWithin.not_of_lt 0 r coZeroGenDistinguisher hw
+    (by rw [hadv]; norm_num)⟩
 
 /-! ### 4. Concrete Burmester–Desmedt uniformity, exact `1 - |G|⁻¹` breaks, and refutations -/
 
@@ -358,9 +369,8 @@ example {Resource : Type*}
   have hadv := bdKeyUpdate_advantage_eq_of_slope_zero (by decide) (2 : ZMod 7) bdShares4Cancel 2
     (by decide) 0
   rw [Fintype.card_eq_nat_card, Nat.card_zmod, Nat.cast_ofNat] at hadv
-  refine ⟨hadv, bdKeyUpdate_not_indistinguishableWithin_of_slope_zero (by decide) (2 : ZMod 7)
-    bdShares4Cancel 2 (by decide) 0 res hw ?_⟩
-  rw [ZMod.card, ← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+  refine ⟨hadv, Game.IndistinguishableWithin.not_of_lt 0 res _ hw ?_⟩
+  rw [hadv, ← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
   norm_num
 
 example {Resource : Type*}
@@ -377,9 +387,9 @@ example {Resource : Type*}
           Within fun _ (_ : Resource) => 4 / 5 := by
   have hadv := bdKeyUpdate_advantage_eq_zeroGen (G := ZMod 7) bdShares5 2 0
   rw [ZMod.card 7, Nat.cast_ofNat] at hadv
-  refine ⟨hadv, bdKeyUpdate_not_indistinguishableWithin_zeroGen (G := ZMod 7)
-    bdShares5 2 0 res hw ?_⟩
-  rw [ZMod.card 7, ← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+  refine ⟨hadv, Game.IndistinguishableWithin.not_of_lt 0 res (bdPointMassDistinguisher (0 : ZMod 7))
+    hw ?_⟩
+  rw [hadv, ← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
   norm_num
 
 end CslibFrontierTests.Crypto.ConcretePrpDhkeOt

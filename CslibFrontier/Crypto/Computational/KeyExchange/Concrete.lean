@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Probabilistic.ControlTime
 public import CslibFrontier.Crypto.Computational.KeyExchange.KeyGuessing
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Dyadic
 
 /-!
 # Concrete two-way security between Diffie–Hellman key exchange and CDH
@@ -68,7 +67,7 @@ public section
 
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
-open KeyExchange Probability Turing.MultiTapeTM Filter
+open KeyExchange Probability Turing.MultiTapeTM
 open scoped NNReal
 
 variable (F : PrimeOrderGroupFamily)
@@ -117,10 +116,11 @@ theorem WithinCDHPolyTime.mono {n : ℕ} {r₁ r₂ : PolyControlBudget} {advers
     (h : F.WithinCDHPolyTime n r₁ adversary) (hle : r₁.Le r₂) :
     F.WithinCDHPolyTime n r₂ adversary := by
   obtain ⟨T, hbound, hctrl⟩ := h
+  obtain ⟨ht, hs, hc, hd⟩ := hle
   refine ⟨T, fun x hx => (hbound x hx).trans ?_,
-    hctrl.mono hle.1 hle.2.1 fun _ => le_rfl⟩
+    hctrl.mono ht hs fun _ => le_rfl⟩
   have h1 : 1 ≤ (F.encCDHInput x).length + 1 := Nat.succ_le_succ (Nat.zero_le _)
-  exact Nat.mul_le_mul hle.2.2.1 (Nat.pow_le_pow_right h1 hle.2.2.2)
+  exact Nat.mul_le_mul hc (Nat.pow_le_pow_right h1 hd)
 
 /-- Enlarging `PolyControlBudget` componentwise preserves `WithinDHKeyGuessPolyTime`. -/
 theorem WithinDHKeyGuessPolyTime.mono {n : ℕ} {r₁ r₂ : PolyControlBudget}
@@ -128,11 +128,12 @@ theorem WithinDHKeyGuessPolyTime.mono {n : ℕ} {r₁ r₂ : PolyControlBudget}
     (h : F.WithinDHKeyGuessPolyTime n r₁ adversary) (hle : r₁.Le r₂) :
     F.WithinDHKeyGuessPolyTime n r₂ adversary := by
   obtain ⟨T, hbound, hctrl⟩ := h
+  obtain ⟨ht, hs, hc, hd⟩ := hle
   refine ⟨T, fun input hin => (hbound input hin).trans ?_,
-    hctrl.mono hle.1 hle.2.1 fun _ => le_rfl⟩
+    hctrl.mono ht hs fun _ => le_rfl⟩
   have h1 : 1 ≤ (encProd encUnary F.encDHTranscript input).length + 1 :=
     Nat.succ_le_succ (Nat.zero_le _)
-  exact Nat.mul_le_mul hle.2.2.1 (Nat.pow_le_pow_right h1 hle.2.2.2)
+  exact Nat.mul_le_mul hc (Nat.pow_le_pow_right h1 hd)
 
 /-- Zero finite-control states rejects every `CDHAdversary` under `WithinCDHPolyTime`. -/
 theorem WithinCDHPolyTime.not_within_zero_states {n k c d : ℕ} {adversary : F.CDHAdversary} :
