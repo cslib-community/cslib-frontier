@@ -52,7 +52,6 @@ theorem log2_le_saksZhouSpace (n : ℕ) : Nat.log2 n ≤ saksZhouSpace n := by
   simp only [saksZhouSpace]
   nlinarith [Nat.zero_le ((Nat.log2 n + 1) * Nat.sqrt (Nat.log2 n + 1))]
 
-/-- The recursion depth computed from the length of a read-only input. -/
 private theorem clockExponent_inSpace (clk : ℕ) :
     ComputableInSpace (fun w : List Bool => clk * (Nat.log2 w.length + 2) + 1) encBits encNat
       fun w => Nat.log2 w.length :=

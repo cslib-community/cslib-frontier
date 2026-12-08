@@ -237,7 +237,7 @@ private def radixEndpointIDs (p : STCON.LayeredParameters × ℕ) : ℕ × ℕ :
   (rootID p.1.source p.2, rootID (last + p.1.width * last) p.2)
 
 attribute [local fun_prop] STCON.encLayeredParameters_source_budget
-  STCON.encLayeredParameters_width_budget STCON.encLayeredParameters_mk_budget
+  STCON.encLayeredParameters_width_budget
   STCON.encLayeredQuery_radix_budget STCON.encLayeredQuery_inputLength_budget
   STCON.encLayeredQuery_fromLayer_budget STCON.encLayeredQuery_fromLabel_budget
   STCON.encLayeredQuery_toLayer_budget STCON.encLayeredQuery_toLabel_budget
