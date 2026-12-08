@@ -33,10 +33,11 @@ Detected rules:
     `def ... := by` covered by rule 7 and recursive definitions containing `termination_by` or
     `decreasing_by`) whose body embeds >= 30 non-blank code lines across multi-line (> 3 lines)
     `by` tactic blocks.
-11. `junk-boundary-lemma`: public `theorem`/`lemma` whose name does not match
-    `zero|empty|bot|nil` (case-insensitive) when its statement mentions `(Real.)?log(b)` and its
+11. `junk-boundary-lemma`: public `theorem`/`lemma` whose name has no standalone
+    `zero`/`empty`/`bot`/`nil` word segment when its statement mentions `(Real.)?log(b)` and its
     proof invokes `(Real.)?log(b)_zero`, or its statement contains `/` and its proof invokes
-    `div_zero`.
+    a totalized-junk `div_zero` (excluding extended-real `ENNReal.div_zero` / `EReal.div_zero` /
+    `WithTop.div_zero`).
 12. `public-tactic-import`: `public import Mathlib.Tactic.<X>` outside `.../Tactic/...` for pure
     proof/deriving tactics (`DeriveFintype`, `Linarith`, `Ring`, `Omega`, `NormNum`,
     `Positivity`, `FieldSimp`, `IntervalCases`, `FinCases`, `SplitIfs`), respecting
@@ -223,10 +224,14 @@ _RECURSIVE_TERM_RE = re.compile(
 _THM_HEADER_RE = re.compile(
     r"^(?:@\[[^\]]*\]\s*)*(" + _EXT_MODIFIERS + r")(theorem|lemma)\s+((?:(?!\.\{)\S)+)"
 )
-_JUNK_BOUNDARY_NAME_EXEMPT_RE = re.compile(r"zero|empty|bot|nil", re.I)
+_JUNK_BOUNDARY_EXEMPT_WORDS = frozenset({"zero", "empty", "bot", "nil"})
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 _LOG_STMT_RE = re.compile(r"(?<![A-Za-z0-9_.'])(?:Real\.)?logb?(?![A-Za-z0-9_'])")
 _LOG_ZERO_RE = re.compile(r"(?<![A-Za-z0-9_.'])(?:Real\.)?logb?_zero(?![A-Za-z0-9_'])")
-_DIV_ZERO_RE = re.compile(r"(?<![A-Za-z0-9_'])div_zero(?![A-Za-z0-9_'])")
+_DIV_ZERO_RE = re.compile(
+    r"(?<![A-Za-z0-9_.'])(?:(?:Real|Rat|NNReal|Nat|Int|GroupWithZero|DivisionRing|Field)\.)?"
+    r"div_zero(?![A-Za-z0-9_'])"
+)
 
 _PUBLIC_TACTIC_IMPORT_RE = re.compile(
     r"^[ \t]*public\s+import\s+"
@@ -429,6 +434,26 @@ def _is_public_decl(
 
 def _is_meta_decl(mods: str, offset: int, meta_sections: list[tuple[int, bool]]) -> bool:
     return bool(re.search(r"\bmeta\b", mods)) or _in_section(offset, meta_sections)
+
+
+def _is_junk_boundary_exempt_name(name: str) -> bool:
+    """Whether `name` contains a standalone `zero`/`empty`/`bot`/`nil` word segment.
+
+    Splits on `.`, `_`, and camelCase boundaries so names like `log_at_zero`, `fooZero`,
+    `bar_empty`, and `eq_bot` are exempted while substrings such as `both`, `nonzero`,
+    `nonempty`, `nonZero`, `nonEmpty`, `bootstrap`, and `subtotal` are not.
+    """
+    for part in re.split(r"[._]+", name):
+        cleaned = part.strip("«»'!?")
+        if not cleaned:
+            continue
+        words = [w.lower() for w in _CAMEL_BOUNDARY_RE.split(cleaned) if w]
+        for idx, word in enumerate(words):
+            if word in _JUNK_BOUNDARY_EXEMPT_WORDS and not (
+                idx > 0 and words[idx - 1] == "non"
+            ):
+                return True
+    return False
 
 
 def _cmd_decl_offset(cmd_syntax: str) -> int:
@@ -947,15 +972,25 @@ def scan_file(
             if _SHAKE_KEEP_LINE_RE.search(raw_lines[line_no - 1]):
                 continue
             mod = m.group(1)
+            if mod == "Mathlib.Tactic.DeriveFintype":
+                msg = (
+                    f"`public import {mod}` re-exports a pure deriving tactic into the public "
+                    f"module interface; demote to plain `import {mod}` (adding "
+                    "`public import Mathlib.Data.Fintype.Defs` if `Fintype` is not already "
+                    "publicly imported, or add `-- shake: keep` if re-export is intentional; "
+                    "`policy/build-and-files.md`)."
+                )
+            else:
+                msg = (
+                    f"`public import {mod}` re-exports a pure proof/deriving tactic into the "
+                    f"public module interface; demote to plain `import {mod}` (or add "
+                    "`-- shake: keep` if re-export is intentional; `policy/build-and-files.md`)."
+                )
             findings.append(Finding(
                 rule="public-tactic-import",
                 path=rel_path,
                 line=line_no,
-                message=(
-                    f"`public import {mod}` re-exports a pure proof/deriving tactic into the "
-                    f"public module interface; demote to plain `import {mod}` (or add "
-                    "`-- shake: keep` if re-export is intentional; `policy/build-and-files.md`)."
-                ),
+                message=msg,
             ))
 
     # Per-command checks (2, 3, 4, 5, 6, 7, 9, 10, 11)
@@ -1399,7 +1434,7 @@ def scan_file(
                 thm_mods, thm_kind, thm_name = thm_m[1], thm_m[2], thm_m[3]
                 if (
                     _is_public_decl(thm_mods, cmd_start + decl_off, has_module, pub_sections)
-                    and not _JUNK_BOUNDARY_NAME_EXEMPT_RE.search(thm_name)
+                    and not _is_junk_boundary_exempt_name(thm_name)
                 ):
                     try:
                         j_sig_start, j_sig_end = signature_end(decl_syntax)

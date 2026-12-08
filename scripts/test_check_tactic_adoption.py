@@ -706,6 +706,11 @@ class RuleTests(unittest.TestCase):
             "  rw [div_zero]\n"
             "  norm_num\n"
         )
+        nat_div_thm = (
+            "theorem nat_ratio_bound (a d : ℕ) : a / d ≤ a := by\n"
+            "  rw [Nat.div_zero]\n"
+            "  omega\n"
+        )
         prefixed_thm = (
             "open Real in\n"
             "theorem prefixed_log (n : Nat) : Real.log n ≤ n := by\n"
@@ -716,12 +721,26 @@ class RuleTests(unittest.TestCase):
             "  rw [Real.log_zero, div_zero]\n"
             "  norm_num\n"
         )
+        # Substrings (`both`, `nonzero`, `nonempty`, `nonZero`, `nonEmpty`, `bootstrap`,
+        # `subtotal`, `vanilla`) must NOT be exempted by `zero`/`empty`/`bot`/`nil`.
+        substring_pos_cases = [
+            ("both_substr", "theorem regret_bound_both (a d : ℝ) : a / d ≤ 1 := by rw [div_zero]\n", "`div_zero`"),
+            ("nonzero_substr", "theorem nonzero_bound (x : ℝ) : Real.log x ≤ 1 := by rw [Real.log_zero]\n", "`Real.log_zero`"),
+            ("nonempty_substr", "theorem nonempty_bound (x : ℝ) : Real.log x ≤ 1 := by rw [Real.log_zero]\n", "`Real.log_zero`"),
+            ("nonZero_camel", "theorem nonZero_bound (a d : ℝ) : a / d ≤ 1 := by rw [div_zero]\n", "`div_zero`"),
+            ("nonEmpty_camel", "theorem nonEmpty_bound (x : ℝ) : Real.log x ≤ 1 := by rw [Real.log_zero]\n", "`Real.log_zero`"),
+            ("bootstrap_substr", "theorem bootstrap_le (a d : ℝ) : a / d ≤ 1 := by rw [div_zero]\n", "`div_zero`"),
+            ("subtotal_substr", "theorem subtotal_le (a d : ℝ) : a / d ≤ 1 := by rw [div_zero]\n", "`div_zero`"),
+            ("vanilla_substr", "theorem vanilla_le (x : ℝ) : Real.log x ≤ 1 := by rw [Real.log_zero]\n", "`Real.log_zero`"),
+        ]
         for label, src, expected_tok in (
             ("log_real", log_real, "`Real.log_zero`"),
             ("log_unqual", log_unqual, "`log_zero`"),
             ("logb_real", logb_real, "`Real.logb_zero`"),
             ("div_thm", div_thm, "`div_zero`"),
+            ("nat_div_thm", nat_div_thm, "`Nat.div_zero`"),
             ("prefixed_thm", prefixed_thm, "`Real.log_zero`"),
+            *substring_pos_cases,
         ):
             with self.subTest(label=label):
                 hits = cta.scan_file("CslibFrontier/Area/A.lean", HEADER + src)
@@ -734,15 +753,19 @@ class RuleTests(unittest.TestCase):
         self.assertEqual([h.rule for h in both_hits], ["junk-boundary-lemma"])
         self.assertIn("`Real.log_zero` and `div_zero`", both_hits[0].message)
 
-        # Exclusions: private, module-private outside public section, zero/empty/bot/nil names,
-        # missing statement trigger, Nat.log, slash only in comment, or invocation only in comment.
+        # Exclusions: private, standalone zero/empty/bot/nil word segments, extended-real
+        # `ENNReal.div_zero`/`EReal.div_zero`/`WithTop.div_zero` (`a / 0 = ⊤`), missing statement
+        # trigger, Nat.log, slash only in comment, or invocation only in comment.
         neg_cases = [
             ("private_thm", "private " + log_real),
-            ("name_zero", "theorem foo_zero (x : ℝ) : Real.log x ≤ 0 := by rw [Real.log_zero]\n"),
+            ("name_zero", "theorem log_at_zero (x : ℝ) : Real.log x ≤ 0 := by rw [Real.log_zero]\n"),
             ("name_Zero", "theorem fooZero (a d : ℝ) : a / d = 0 := by rw [div_zero]\n"),
-            ("name_empty", "theorem card_empty_bound (x : ℝ) : Real.log x = 0 := by rw [Real.log_zero]\n"),
-            ("name_bot", "theorem bot_ratio (a d : ℝ) : a / d = 0 := by rw [div_zero]\n"),
+            ("name_empty", "theorem bar_empty (x : ℝ) : Real.log x = 0 := by rw [Real.log_zero]\n"),
+            ("name_bot", "theorem eq_bot (a d : ℝ) : a / d = 0 := by rw [div_zero]\n"),
             ("name_nil", "theorem nil_logb (x : ℝ) : Real.logb 2 x = 0 := by rw [Real.logb_zero]\n"),
+            ("ennreal_div_zero", "theorem chi_sq (p q : ℝ≥0∞) : p / q ≤ ⊤ := by rw [ENNReal.div_zero hp]; exact le_rfl\n"),
+            ("ereal_div_zero", "theorem ereal_ratio (p q : EReal) : p / q = ⊤ := by rw [EReal.div_zero hp]\n"),
+            ("withtop_div_zero", "theorem wt_ratio (p q : WithTop ℝ) : p / q = ⊤ := by rw [WithTop.div_zero]\n"),
             ("no_log_in_stmt", "theorem aux_log (n : Nat) : n = n := by have := Real.log_zero; rfl\n"),
             ("nat_log_only", "theorem nat_log_bound (n : Nat) : Nat.log 2 n ≤ n := by have := Real.log_zero; omega\n"),
             ("no_slash_in_stmt", "theorem no_div /- a / b -/ (a : ℝ) : a = a := by have := div_zero; rfl\n"),
@@ -808,6 +831,10 @@ class RuleTests(unittest.TestCase):
         for hit, tac in zip(hits, tactics):
             self.assertIn(f"Mathlib.Tactic.{tac}", hit.message)
             self.assertIn("policy/build-and-files.md", hit.message)
+            if tac == "DeriveFintype":
+                self.assertIn("public import Mathlib.Data.Fintype.Defs", hit.message)
+            else:
+                self.assertNotIn("Mathlib.Data.Fintype.Defs", hit.message)
 
         # Exempt inside `CslibFrontier/Tactic/` or any `/Tactic/` subdirectory.
         self.assertEqual(rules("CslibFrontier/Tactic/Foo.lean", all_pub), [])
