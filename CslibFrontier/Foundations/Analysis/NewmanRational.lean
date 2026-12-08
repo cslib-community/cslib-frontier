@@ -1022,15 +1022,13 @@ private theorem newmanIntSign_deg_coeff {m d : ℕ} (hm : 1 ≤ m) (h2m : 2 * m 
       (fun k => (r : ℤ) ^ k) (fun k => ((r - 1 : ℕ) : ℤ) ^ k)
     simpa [p, newmanIntSignNodePoly, r] using h
   have hdeg_num : (newmanIntSignNum m d).natDegree ≤ d := by
-    have := natDegree_comp_neg_X_le p
     rw [hP_def]
-    compute_degree
-    omega
+    exact (Polynomial.natDegree_sub_le _ _).trans
+      (max_le hp_deg ((natDegree_comp_neg_X_le _).trans hp_deg))
   have hdeg_den : (newmanIntSignDen m d).natDegree ≤ d := by
-    have := natDegree_comp_neg_X_le p
     rw [hQ_def]
-    compute_degree
-    omega
+    exact (Polynomial.natDegree_add_le _ _).trans
+      (max_le hp_deg ((natDegree_comp_neg_X_le _).trans hp_deg))
   have hp_coeff_nonneg : ∀ j, 0 ≤ p.coeff j :=
     coeff_nonneg_linear_prod (range d) (fun k => (r : ℤ) ^ k) (fun k => ((r - 1 : ℕ) : ℤ) ^ k)
       (fun k _ => pow_nonneg (Nat.cast_nonneg r) k)
@@ -2434,12 +2432,10 @@ private theorem zolotarev_poly_props {d : ℕ} {δ ε : ℝ} {p q : ℝ[X]}
       ∀ x ∈ Set.Icc δ 1, H.eval x ≠ 0 ∧ |H.eval (-x)| ≤ ε ^ 2 * |H.eval x| := by
   intro H
   have hH_deg : H.natDegree ≤ 2 * d := by
-    have := natDegree_comp_neg_X_le q
-    have := natDegree_comp_neg_X_le p
-    dsimp only [H]
-    rw [Polynomial.sub_comp]
-    compute_degree
-    omega
+    have h1 : (q + p).natDegree ≤ d := (Polynomial.natDegree_add_le _ _).trans (max_le hq hp)
+    have h2 : ((q - p).comp (-X)).natDegree ≤ d :=
+      (natDegree_comp_neg_X_le _).trans ((Polynomial.natDegree_sub_le _ _).trans (max_le hq hp))
+    exact (Polynomial.natDegree_mul_le).trans (by omega)
   have hH_props : ∀ x ∈ Set.Icc δ 1, H.eval x ≠ 0 ∧ |H.eval (-x)| ≤ ε ^ 2 * |H.eval x| :=
     fun x hx => by
       have hx_pos : 0 < x := lt_of_lt_of_le hδ0 hx.left

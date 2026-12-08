@@ -350,16 +350,14 @@ theorem exists_poly_of_deepQuotientWord_agree {F ι : Type*} [Field F] {α : ι 
   obtain ⟨q, hq_deg, rfl⟩ := mem_reedSolomon.mp hv
   let p : F[X] := (Polynomial.X - Polynomial.C z) * q + Polynomial.C y
   have hp_deg : p.degree < (k + 1 : ℕ) := by
-    refine degree_le_natDegree.trans_lt (Nat.cast_lt.mpr ?_)
-    rcases eq_or_ne q 0 with rfl | hq0
-    · dsimp only [p]
-      rw [mul_zero, zero_add]
-      compute_degree
-      omega
-    · have hlt : q.natDegree < k := (natDegree_lt_iff_degree_lt hq0).mpr hq_deg
-      dsimp only [p]
-      compute_degree
-      omega
+    refine (degree_add_le _ _).trans_lt (max_lt ?_ ?_)
+    · rcases eq_or_ne q 0 with rfl | hq0
+      · simp only [mul_zero, degree_zero]
+        exact WithBot.bot_lt_coe _
+      · rw [degree_mul, degree_X_sub_C, degree_eq_natDegree hq0]
+        have hlt : q.natDegree < k := (natDegree_lt_iff_degree_lt hq0).mpr hq_deg
+        exact_mod_cast (by omega : 1 + q.natDegree < k + 1)
+    · exact degree_C_le.trans_lt (WithBot.coe_lt_coe.mpr (Nat.zero_lt_succ k))
   have hp_eval_z : p.eval z = y := by
     simp only [p, eval_add, eval_mul, eval_sub, eval_X, eval_C, sub_self, zero_mul, zero_add]
   refine ⟨p, hp_deg, hp_eval_z, fun s hs => ?_⟩
@@ -729,8 +727,7 @@ theorem natDegree_evalMaskPoly_le (sys : DeepALISystem F w M c_num q_extra)
       ((P (sys.maskCol u)).comp
         (Polynomial.C (sys.maskShift u) * Polynomial.X)).natDegree ≤ sys.params.dim 0 := by
     refine (natDegree_comp_le).trans ?_
-    have hlin : (Polynomial.C (sys.maskShift u) * Polynomial.X).natDegree ≤ 1 := by
-      compute_degree!
+    have hlin : (Polynomial.C (sys.maskShift u) * Polynomial.X).natDegree ≤ 1 := by compute_degree!
     have hPu : (P (sys.maskCol u)).natDegree ≤ sys.params.dim 0 := by
       rcases eq_or_ne (P (sys.maskCol u)) 0 with h0 | h0
       · simp only [h0, natDegree_zero, Nat.zero_le]

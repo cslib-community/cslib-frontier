@@ -1709,13 +1709,12 @@ private theorem mul_card_artinSchreier_fiber_le {p : ℕ} [Fact p.Prime] {F : Ty
   have hR_deg : ∀ e : Fin p, (G ^ (p - 1 - (e : ℕ)) * Q ^ ((e : ℕ) * E)).natDegree ≤
       (p - 1) * E * t := fun e => by
     have he_le : (e : ℕ) ≤ p - 1 := by have := e.isLt; omega
-    have h1 : (p - 1 - (e : ℕ)) * G.natDegree ≤ (p - 1 - (e : ℕ)) * (E * t) :=
-      Nat.mul_le_mul_left _ hG_deg
-    compute_degree
-    rw [show Q.natDegree = t from hQ_deg]
-    calc _ ≤ (p - 1 - (e : ℕ)) * (E * t) + (e : ℕ) * E * t := Nat.add_le_add_right h1 _
-      _ = (p - 1) * E * t := by
-        rw [← mul_assoc, ← Nat.add_mul, ← Nat.add_mul, Nat.sub_add_cancel he_le]
+    calc (G ^ (p - 1 - (e : ℕ)) * Q ^ ((e : ℕ) * E)).natDegree
+        ≤ (p - 1 - (e : ℕ)) * (E * t) + ((e : ℕ) * E) * t :=
+          Polynomial.natDegree_mul_le_of_le (natDegree_pow_le.trans (Nat.mul_le_mul_left _ hG_deg))
+            (natDegree_pow_le.trans (Nat.mul_le_mul_left _ hQ_deg.le))
+      _ = ((p - 1 - (e : ℕ)) + (e : ℕ)) * E * t := by ring
+      _ = (p - 1) * E * t := by rw [Nat.sub_add_cancel he_le]
   exact mul_card_le_fiberBlock_natDegree hE_pos v
     (fun e => G ^ (p - 1 - (e : ℕ)) * Q ^ ((e : ℕ) * E)) hR_deg rfl
     (artinSchreier_auxPoly_ne_zero hα hp_prime.pos hE_pos hpE

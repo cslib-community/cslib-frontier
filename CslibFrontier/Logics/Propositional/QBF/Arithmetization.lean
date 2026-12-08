@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.Propositional.QBF
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
-import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Tactic.ComputeDegree
 
 /-!

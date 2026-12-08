@@ -15,7 +15,6 @@ public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Foundations.FieldTheory.Finite.UnitSum
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finite.Polynomial
 import Mathlib.Tactic.ComputeDegree
