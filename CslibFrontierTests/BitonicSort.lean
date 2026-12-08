@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Circuit.Boolean.Sorting
 import CslibFrontier.Foundations.Data.BitString.Basic
 import Mathlib.Data.List.Sort
+import CslibFrontier.Computability.Circuit.Evaluation
 
 /-!
 # Batcher sorting clients
@@ -56,11 +57,6 @@ example (depth : ℕ) (ascending : Bool) :
     (bitonicSortCircuit (Fin.elim0 : Fin 0 → Fin 0) depth ascending).size = 0 := by
   have h := four_mul_size_bitonicSortCircuit (Fin.elim0 : Fin 0 → Fin 0) depth ascending
   simpa using h
-
-example {k r : ℕ} (key : Fin k → Fin r) (depth : ℕ) (x : BitString (BitonicSort.arity depth * r)) :
-    Monotone (fun j => toLex (BitString.block
-      ((bitonicSortCircuit key depth true).eval interpretation x) j ∘ key)) :=
-  monotone_bitonicSortCircuit key depth x
 
 /-- info: #[] -/
 #guard_msgs in

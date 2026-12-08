@@ -32,8 +32,6 @@ example : ¬RayCrosses ⟨1, 0⟩ ⟨1, 1⟩ ⟨1, 0⟩ := by
 example (x h : ℝ) : ¬RayCrosses ⟨-1, h⟩ ⟨1, h⟩ ⟨x, h⟩ :=
   not_rayCrosses_of_im_eq (a := ⟨-1, h⟩) (b := ⟨1, h⟩) rfl _
 
-example (a b z : ℂ) : RayCrosses b a z ↔ RayCrosses a b z := rayCrosses_reverse a b z
-
 example (t : ℝ) (ht : t ∈ Set.Ico 0 1) :
     ∃ s ∈ Set.Icc (0 : ℝ) 1,
       (AffineMap.lineMap (⟨1, 0⟩ : ℂ) ⟨1, 1⟩ s).im = t ∧

@@ -28,7 +28,6 @@ namespace Turing.MultiTapePTM.BlockComputation.ConcreteSupplier
 
 open MultiTapeTM Cslib.TreeEval.Ary Cslib.TreeEval.Ary.Packed
 open QueryReplay
-open MultiTapeNTM.ChoiceTable
 
 /-- Point-free binary metadata at the horizon and largest requested output coordinate. -/
 @[expose] noncomputable def metadataSpace
@@ -42,7 +41,7 @@ open MultiTapeNTM.ChoiceTable
   2 * (SupplierChunk.encContext (m, r)).length + 1 + (Encoding.width k s b + 1) +
     (2 * (4 * (encNat q).length +
       Fintype.card (Option (Fin k)) * (2 * Nat.card SignType + 1) + 2) + 2 +
-      1024 * (k + 1) * (b + Nat.log2 N + Nat.card (Option Q) + Nat.card OutputTrack + 1))
+      1024 * (k + 1) * (b + Nat.log2 N + Nat.card (Option Q) + Nat.card OutputSummary + 1))
 
 /-- Concrete gate storage, without multiplying the point or assignment limit by the horizon. -/
 @[expose] noncomputable def gateSpace (k s : ℕ) (Q : Type)

@@ -91,13 +91,16 @@ GENERATED_RECURSOR_SUFFIXES = frozenset({
     "noConfusion",
     "noConfusionType",
 })
-HREF_RE = re.compile(r'href="([^"]*)"')
 INLINE_FORM_ACTION_VALUE_RE = re.compile(
     r'\bform\.action\s*=\s*(?:"([^"]*)"|\'([^\']*)\')(?![ \t]*\+)',
     re.IGNORECASE,
 )
 ASSET_SRC_TAGS = frozenset({"script", "img", "iframe", "source", "video", "audio"})
-REL_URL_ATTR_RE = re.compile(r'\b(href|src)="([^"]*)"')
+# Consume other quoted attributes as a whole so their text cannot look like a URL attribute.
+REL_URL_ATTR_RE = re.compile(
+    r"""(?<=\s)(href|src)=(?:"([^"]*)"|([^\s"'\x60<>=]+))(?=[\s/>])|"[^"]*"|'[^']*'"""
+)
+UNQUOTED_ATTR_VALUE_RE = re.compile(r"""[^\s"'\x60<>=&]+""")
 NON_MARKUP_RE = re.compile(
     r'<!--.*?-->|<(script|style)\b[^>]*>.*?</\1>',
     re.IGNORECASE | re.DOTALL,
@@ -121,10 +124,10 @@ SPAN_TOKEN_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 COMPACT_SPAN_OPENERS = {
-    '<span class="fn">': '<u class=f>',
-    '<span class="name">': '<u class=n>',
-    '<span class="decl_args">': '<u class=a>',
-    '<span class="impl_arg">': '<u class=i>',
+    '<span class="fn">': "x-f",
+    '<span class="name">': "x-n",
+    '<span class="decl_args">': "x-a",
+    '<span class="impl_arg">': "x-i",
 }
 COMPACT_CLASS_RE = re.compile(
     r'class="(break_within|header_filename break_within|decl_header|decl_kind|decl_name|decl_type|nav_link)"'
@@ -138,41 +141,41 @@ COMPACT_CLASS_MAP = {
     "decl_type": "class=dt",
     "nav_link": "class=nl",
 }
-COMPACT_CSS_MARKER = "/* cslib-frontier:compact-docgen */"
+COMPACT_CSS_MARKER = "/* cslib-frontier:compact-docgen inline elements */"
 COMPACT_CSS_BLOCK = (
     f"\n{COMPACT_CSS_MARKER}\n"
-    "u.f,u.n,u.a,u.i{text-decoration:none}\n"
-    "u.f{display:inline-block;text-indent:-1ex;padding-left:1ex;white-space:pre-wrap;"
+    "x-f,x-n,x-a,x-i{text-decoration:none}\n"
+    "x-f{display:inline-block;text-indent:-1ex;padding-left:1ex;white-space:pre-wrap;"
     "vertical-align:top;--fn:1;transition:background-color 100ms ease-in-out}\n"
-    "u.f u.f{--fn:2}u.f u.f u.f{--fn:3}u.f u.f u.f u.f{--fn:4}"
-    "u.f u.f u.f u.f u.f{--fn:5}u.f u.f u.f u.f u.f u.f{--fn:6}"
-    "u.f u.f u.f u.f u.f u.f u.f{--fn:7}u.f u.f u.f u.f u.f u.f u.f u.f{--fn:8}\n"
-    ".def u.f:hover,.instance u.f:hover{background-color:hsla(var(--def-color-hsl-angle),61%,"
+    "x-f x-f{--fn:2}x-f x-f x-f{--fn:3}x-f x-f x-f x-f{--fn:4}"
+    "x-f x-f x-f x-f x-f{--fn:5}x-f x-f x-f x-f x-f x-f{--fn:6}"
+    "x-f x-f x-f x-f x-f x-f x-f{--fn:7}x-f x-f x-f x-f x-f x-f x-f x-f{--fn:8}\n"
+    ".def x-f:hover,.instance x-f:hover{background-color:hsla(var(--def-color-hsl-angle),61%,"
     "calc(var(--starting-percentage) - 5%*var(--fn)));box-shadow:0 0 0 1px "
     "hsla(var(--def-color-hsl-angle),61%,calc(var(--starting-percentage) - 5%*(var(--fn) + 1)));"
     "border-radius:5px}\n"
-    ".theorem u.f:hover{background-color:hsla(var(--theorem-color-hsl-angle),62%,"
+    ".theorem x-f:hover{background-color:hsla(var(--theorem-color-hsl-angle),62%,"
     "calc(var(--starting-percentage) - 5%*var(--fn)));box-shadow:0 0 0 1px "
     "hsla(var(--theorem-color-hsl-angle),62%,calc(var(--starting-percentage) - 5%*(var(--fn) + 1)));"
     "border-radius:5px}\n"
-    ".axiom u.f:hover,.opaque u.f:hover{background-color:hsla(var(--axiom-and-constant-color-hsl-angle),"
+    ".axiom x-f:hover,.opaque x-f:hover{background-color:hsla(var(--axiom-and-constant-color-hsl-angle),"
     "94%,calc(var(--starting-percentage) - 5%*var(--fn)));box-shadow:0 0 0 1px "
     "hsla(var(--axiom-and-constant-color-hsl-angle),94%,"
     "calc(var(--starting-percentage) - 5%*(var(--fn) + 1)));border-radius:5px}\n"
-    ".structure u.f:hover,.inductive u.f:hover,.class u.f:hover{background-color:"
+    ".structure x-f:hover,.inductive x-f:hover,.class x-f:hover{background-color:"
     "hsla(var(--structure-and-inductive-color-hsl-angle),98%,"
     "calc(var(--starting-percentage) - 5%*var(--fn)));box-shadow:0 0 0 1px "
     "hsla(var(--structure-and-inductive-color-hsl-angle),98%,"
     "calc(var(--starting-percentage) - 5%*(var(--fn) + 1)));border-radius:5px}\n"
-    "u.a,.dt .decl_parent{font-weight:normal}\n"
-    "u.i{color:var(--text-color);white-space:normal;font-style:italic;"
+    "x-a,.dt .decl_parent{font-weight:normal}\n"
+    "x-i{color:var(--text-color);white-space:normal;font-style:italic;"
     "transition:opacity 300ms ease-in}\n"
-    ":is(.decl_header,.dh,.constructor,.structure_field_info):not(:hover) u.i{"
+    ":is(.decl_header,.dh,.constructor,.structure_field_info):not(:hover) x-i{"
     "opacity:30%;transition:opacity 1000ms ease-out}\n"
     ".dk,.dn{font-weight:bold}\n"
     '.dn{overflow-wrap:break-word}.dn::after{content:"\\A";white-space:pre}\n'
     ".decl.sorried .dn{text-decoration:underline wavy #cca733}\n"
-    ".bw{word-break:break-all}:is(.break_within,.bw) :is(.name,u.n){word-break:normal}\n"
+    ".bw{word-break:break-all}:is(.break_within,.bw) :is(.name,x-n){word-break:normal}\n"
     ".dh{text-indent:-8ex;padding-left:8ex;font-size:92%;font-family:'JuliaMono',monospace}\n"
     ".dt{margin-top:2px;margin-left:4ex}\n"
     ".nl{overflow-wrap:break-word}.internal_nav .nl{text-indent:-2ex;padding-left:2ex}\n"
@@ -729,7 +732,9 @@ def rewrite_external_dependency_links(docs, index, external_pages):
             return f'href="{html.escape(rewritten, quote=True)}"'
 
         def replace_href(match):
-            raw_href = match.group(1)
+            if match.group(1) != "href":
+                return match.group(0)
+            raw_href = match.group(2) if match.group(2) is not None else match.group(3)
             unescaped = html.unescape(raw_href)
             if unescaped.startswith(MATHLIB_DOCS_URL):
                 target = unescaped[len(MATHLIB_DOCS_URL):]
@@ -783,7 +788,13 @@ def rewrite_external_dependency_links(docs, index, external_pages):
                         f"Broken dependency link in {rel_page}: {norm}")
             return resolve_published_target(norm, query, fragment, norm)
 
-        updated = HREF_RE.sub(replace_href, text)
+        def rewrite_tag(match):
+            tag = match.group(1)
+            if tag is None or "href=" not in tag:
+                return match.group(0)
+            return REL_URL_ATTR_RE.sub(replace_href, tag)
+
+        updated = TAG_OR_SKIP_RE.sub(rewrite_tag, text)
         if updated != text:
             page.write_text(updated)
 
@@ -953,7 +964,8 @@ def shorten_relative_attr(rel_page, attr, raw_val, page_dir=None):
 
 TAG_OR_SKIP_RE = re.compile(
     r'<!-- csf-shell-(?:head|bar) -->.*?<!-- /csf-shell-(?:head|bar) -->'
-    r'|<!--.*?-->|<(?:script|style)\b[^>]*>.*?</(?:script|style)>|(<[a-zA-Z][^>]*>)',
+    r'|<!--.*?-->|<(?:script|style)\b[^>]*>.*?</(?:script|style)>'
+    r"""|(<[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>)""",
     re.IGNORECASE | re.DOTALL,
 )
 
@@ -971,9 +983,9 @@ def compact_docgen_spans(text):
             replacement = COMPACT_SPAN_OPENERS.get(open_tag)
             if replacement is not None:
                 out.append(text[pos:match.start()])
-                out.append(replacement)
+                out.append(f"<{replacement}>")
                 pos = match.end()
-                stack.append("</u>")
+                stack.append(f"</{replacement}>")
                 changed = True
             else:
                 stack.append(None)
@@ -1026,8 +1038,15 @@ def compact_docgen_page(rel_page, text, *, alias_classes=False, instances_for=No
         if shorten_urls and ('href="' in tag or 'src="' in tag):
             def repl_attr(attr_match):
                 attr, val = attr_match.group(1), attr_match.group(2)
+                if val is None:
+                    return attr_match.group(0)
                 short = shorten_relative_attr(rel_page, attr, val, page_dir=page_dir)
-                return f'{attr}="{short}"' if short is not None else attr_match.group(0)
+                if short is not None:
+                    val = short
+                # Keep a self-closing slash separate from the attribute value.
+                if tag[attr_match.end()] != "/" and UNQUOTED_ATTR_VALUE_RE.fullmatch(val):
+                    return f"{attr}={val}"
+                return f'{attr}="{val}"'
             tag = REL_URL_ATTR_RE.sub(repl_attr, tag)
         if alias_classes and 'class="' in tag:
             tag = COMPACT_CLASS_RE.sub(lambda m: COMPACT_CLASS_MAP[m.group(1)], tag)

@@ -12,6 +12,7 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Data.Finset.Density
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.Ring.Pow
@@ -116,10 +117,7 @@ variable [DecidableEq ι]
 /-- Independent uniform coordinates all belong to `t` with probability `dens t ^ card ι`. -/
 theorem dens_piFinset_const (t : Finset α) :
     dens (piFinset fun _ : ι => t) = dens t ^ card ι := by
-  rw [dens_eq_card_div_card, card_piFinset, prod_const, card_univ, card_fun,
-    dens_eq_card_div_card]
-  push_cast
-  rw [div_pow]
+  rw [dens_piFinset, prod_const, card_univ]
 
 private theorem dens_add_dens_compl {β : Type*} [Fintype β] [DecidableEq β] [Nonempty β]
     (t : Finset β) : dens t + dens tᶜ = 1 := by

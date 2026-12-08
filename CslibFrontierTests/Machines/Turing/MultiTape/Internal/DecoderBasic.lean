@@ -44,8 +44,8 @@ example {α β : Type} (a : α ↪ List Bool) (b : β ↪ List Bool)
     (Decoder.option Decoder.bool).decode [] = none ∧
     (Decoder.option Decoder.bool).decode [false] = some false ∧
     (Decoder.option Decoder.bool).decode [true] = some false ∧
-    (Decoder.option Decoder.bool).decode (encOption encBool (some bit)) = some bit ∧
-    ComputableInPolyTime (Decoder.option D₁).decode encBits (encOption a) ∧
+    (Decoder.option Decoder.bool).decode (encSilentOption encBool (some bit)) = some bit ∧
+    ComputableInPolyTime (Decoder.option D₁).decode encBits (encSilentOption a) ∧
     (Decoder.pair Decoder.bool Decoder.bool).decode [] = (false, false) ∧
     (Decoder.pair Decoder.bool Decoder.bool).decode [true] = (false, false) ∧
     (Decoder.pair D₁ D₂).decode (encProd a b x) = x ∧
@@ -64,9 +64,10 @@ example {α β : Type} (a : α ↪ List Bool) (b : β ↪ List Bool)
 -- Optional unary data retains linear cost and output; nested optional Booleans retain constant
 -- output even on malformed tag words, rather than inheriting the cost degree as an output bound.
 example :
-    ComputableInDegree (Decoder.option Decoder.unary).decode encBits (encOption encUnary) 1 1 ∧
+    ComputableInDegree (Decoder.option Decoder.unary).decode encBits (encSilentOption encUnary) 1 1
+      ∧
     ComputableInDegree (Decoder.option (Decoder.option Decoder.bool)).decode
-      encBits (encOption (encOption encBool)) 1 0 ∧
+      encBits (encSilentOption (encSilentOption encBool)) 1 0 ∧
     (Decoder.option (Decoder.option Decoder.bool)).decode [] = none ∧
     (Decoder.option (Decoder.option Decoder.bool)).decode [false] = some none ∧
     (Decoder.option (Decoder.option Decoder.bool)).decode [false, true] = some (some false) := by

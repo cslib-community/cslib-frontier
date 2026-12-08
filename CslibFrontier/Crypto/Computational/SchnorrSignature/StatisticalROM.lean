@@ -17,9 +17,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bi
 
 `schnorrEncodedROMScheme` takes its key law and scalar-nonce law as parameters. The native
 scheme `schnorrNativeROMScheme` samples with `schnorrSigKeyGen` and `sampleExp`, each within
-statistical distance `2⁻ⁿ` of the ideal uniform law, and the typed Fiat–Shamir bound
-(`succProbability_eufCmaGame_schnorrWordROMScheme_le`) is proved for the ideal laws. This module
-moves a forger from the actual laws to the ideal ones in the existing EUF-CMA game:
+statistical distance `2⁻ⁿ` of the ideal uniform law, and the sampled-simulator word bound
+(`succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le`) is proved for the ideal game. This
+module moves a forger from the actual laws to the ideal ones in the existing EUF-CMA game:
 
 * each signing call pays one nonce error, with the forger's output, the shared hash cache and the
   signing log all retained; hash calls pay nothing, because their transitions are identical;

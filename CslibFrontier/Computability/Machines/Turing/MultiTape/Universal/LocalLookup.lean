@@ -17,8 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Opt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.AppendOutput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
-import Mathlib.Data.Fin.Tuple.Embedding
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -75,46 +73,6 @@ private theorem firstWork_linear :
       (fun out => (encOption eAct out).length) fun out => (encOption eAct out).length :=
   optionMap_linear ((ComputableInDegree.listHeadD eTA (none, 0)).comp eAct_workTapes_deg)
 
-private noncomputable def appendFrame {k : ℕ} (e : Fin 3 ↪ Fin k) :=
-  ((((Encodings.frameT.toTM.seq (rewindInput Bool)).inputFromWord true).freezeInput).appendOutput)
-    |>.extendTapes e
-
-private theorem appendFrame_run {k : ℕ} (e : Fin 3 ↪ Fin k) (x : List Bool)
-    (p : ℕ) (ws : Fin k → List Bool) (hblank : ws (e 1) = []) :
-    let w := ws (e 0)
-    let v := ws (e 2)
-    TransformsWordsAt (appendFrame e) x p p ws
-      (Function.update ws (e 2) (v ++ delimit w)) []
-      (4 * w.length + 2 * v.length + (delimit w).length + 15)
-      (2 * w.length + 3 * v.length + 2 * (delimit w).length + k + 19) := by
-  dsimp only
-  let w := ws (e 0)
-  let v := ws (e 2)
-  have hframe := (Encodings.frameT.computesTidily w).inputFromWord true
-  rw [Encodings.frameT_run] at hframe
-  have hword : TransformsWords ((Encodings.frameT.toTM.seq (rewindInput Bool)).inputFromWord true)
-      (![w, []] : Fin 2 → List Bool) ![w, []]
-      (delimit w) (4 * w.length + 8 + 4) (0 + 2 * (w.length + 2) + 2 * 0 + 8) := by
-    apply hframe.words
-    · intro _
-      exact ⟨trivial, by funext i; fin_cases i <;> simp⟩
-    · rintro _ _ _ ⟨h, rfl⟩
-      exact ⟨h.trans (by funext i; fin_cases i <;> simp), rfl⟩
-  have hk : 3 ≤ k := by simpa using Fintype.card_le_of_embedding e
-  have h := ((hword.freezeInput x p).appendOutput v)
-  refine (h.extendTapes e ?_ ?_ ?_).mono (by simp only [w, v, List.length_append]; omega)
-    (by simp only [w, v, List.length_append]; omega)
-  · intro j
-    fin_cases j
-    · rfl
-    · exact hblank
-    · rfl
-  · intro j
-    fin_cases j <;>
-      simp [w, v, e.injective.eq_iff, hblank]
-  · intro j hj
-    exact Function.update_of_ne (fun hj' => hj ⟨2, hj'.symm⟩) _ _
-
 private theorem callback_run {k K : ℕ} {State : Type} {tm : MultiTapeTM k Bool State}
     {w y : List Bool} {t s : ℕ} (h : tm.ComputesTidilyInTimeAndSpace w y t s)
     (e : Fin (k + 3) ↪ Fin K) (x : List Bool) (p : ℕ) (ws : Fin K → List Bool)
@@ -124,7 +82,7 @@ private theorem callback_run {k K : ℕ} {State : Type} {tm : MultiTapeTM k Bool
       (t + y.length + 6) (s + 2 * w.length + 2 * y.length + 3 * k + 18 + (K - (k + 3))) := by
   rintro input pos initial out ⟨rfl, hp, rfl⟩
   let c := wordsCfgAt input pos (none : Option Unit) initial out
-  have hcall := h.runsBetween_onWords_embed true e c (fun i => congrArg tapeOfList (hw i))
+  have hcall := h.runsBetween_onWords true e c (fun i => congrArg tapeOfList (hw i))
     (fun _ => rfl)
   let dest := e ((Fin.last k).castAdd 2)
   refine ⟨pos, Function.update initial dest y, [], ?_, ⟨rfl, hp, rfl, rfl⟩, hcall.2⟩
@@ -176,9 +134,9 @@ private def frameTapes (s : ℕ) (i : Fin 5) : Fin 3 ↪ Fin (s + 9) :=
     (by decide)).trans (Fin.natAddEmb s)
 
 private noncomputable def prepare (s : ℕ) :=
-  (appendFrame (frameTapes s 0)).seq ((appendFrame (frameTapes s 1)).seq
-    ((appendFrame (frameTapes s 2)).seq ((appendFrame (frameTapes s 3)).seq
-      (appendFrame (frameTapes s 4)))))
+  (appendWorkField true (frameTapes s 0)).seq ((appendWorkField true (frameTapes s 1)).seq
+    ((appendWorkField true (frameTapes s 2)).seq ((appendWorkField true (frameTapes s 3)).seq
+      (appendWorkField true (frameTapes s 4)))))
 
 private def requestFields (r : Request) : Fin 5 → List Bool :=
   ![eDesc r.desc, encUnary r.state, eSym r.input, eSym r.left, eSym r.right]
@@ -186,7 +144,7 @@ private def requestFields (r : Request) : Fin 5 → List Bool :=
 private theorem prepareField_run (s : ℕ) (r : Request) (x : List Bool) (p : ℕ)
     (i : Fin 5) (v : List Bool) :
     let w := requestFields r i
-    TransformsWordsAt (appendFrame (frameTapes s i)) x p p (words s r [] [] v)
+    TransformsWordsAt (appendWorkField true (frameTapes s i)) x p p (words s r [] [] v)
       (words s r [] [] (v ++ delimit w)) []
       (4 * w.length + 2 * v.length + (delimit w).length + 15)
       (2 * w.length + 3 * v.length + 2 * (delimit w).length + (s + 9) + 19) := by
@@ -204,8 +162,8 @@ private theorem prepareField_run (s : ℕ) (r : Request) (x : List Bool) (p : �
     change words s r [] [] v (Fin.natAdd s 8) = []
     rw [words, Fin.append_right]
     rfl
-  have h := appendFrame_run (frameTapes s i) x p (words s r [] [] v) hb
-  simpa only [h₀, h₁, h₂, update_packed] using h
+  have h := appendWorkField_run true (frameTapes s i) x p (words s r [] [] v) hb
+  simpa only [ite_true, h₀, h₁, h₂, update_packed] using h
 
 private theorem prepare_run (s : ℕ) (r : Request) (x : List Bool) (p : ℕ) :
     TransformsWordsAt (prepare s) x p p (words s r [] [] []) (words s r [] [] (eRequest r)) []
@@ -239,14 +197,7 @@ private theorem prepare_run (s : ℕ) (r : Request) (x : List Bool) (p : ℕ) :
 private def callTapes {k s : ℕ} (scratch : Fin k ↪ Fin s)
     (out input : Fin 9) (h₀ : out ≠ input) (h₁ : out ≠ 8) (h₂ : input ≠ 8) :
     Fin (k + 3) ↪ Fin (s + 9) :=
-  Fin.Embedding.append (x := scratch.trans (Fin.castAddEmb 9))
-    (y := (threeTapes out input 8 h₀ h₁ h₂).trans (Fin.natAddEmb s)) (by
-      rw [Set.disjoint_left]
-      rintro _ ⟨j, rfl⟩ ⟨i, hi⟩
-      have h := congrArg Fin.val hi
-      have hj := (scratch j).isLt
-      change s + (threeTapes out input 8 h₀ h₁ h₂ i).val = (scratch j).val at h
-      omega)
+  onWordsTapes scratch (threeTapes out input 8 h₀ h₁ h₂)
 
 private theorem callTapes_words {k s : ℕ} (e : Fin k ↪ Fin s)
     (out src : Fin 9) (h₀ : out ≠ src) (h₁ : out ≠ 8) (h₂ : src ≠ 8)
@@ -262,12 +213,11 @@ private theorem callTapes_words {k s : ℕ} (e : Fin k ↪ Fin s)
       have hh := congrArg Fin.val h
       simp only [Fin.val_castAdd, Fin.val_natAdd, Fin.val_zero, add_zero] at hh
       exact (not_lt_of_ge (by omega) j.isLt).elim
-    simp [callTapes, words, Function.update_of_ne hn]
+    simp [callTapes, onWordsTapes_left, words, Function.update_of_ne hn]
   | right j =>
     have he : Fin.natAdd (k + 1) (0 : Fin 2) = Fin.natAdd k (1 : Fin 3) := rfl
     rw [he]
-    simp only [callTapes, Fin.Embedding.coe_append, Fin.append_right,
-      Function.Embedding.trans_apply, Fin.natAddEmb_apply]
+    rw [callTapes, onWordsTapes_right]
     fin_cases j
     · change words s r a b v (Fin.natAdd s out) =
         Function.update (fun _ => []) (Fin.natAdd k (1 : Fin 3)) w (Fin.natAdd k 0)
@@ -282,10 +232,8 @@ private theorem callTapes_words {k s : ℕ} (e : Fin k ↪ Fin s)
 
 private theorem callTapes_out {k s : ℕ} (e : Fin k ↪ Fin s)
     (out src : Fin 9) (h₀ : out ≠ src) (h₁ : out ≠ 8) (h₂ : src ≠ 8) :
-    callTapes e out src h₀ h₁ h₂ ((Fin.last k).castAdd 2) = Fin.natAdd s out := by
-  rw [show (Fin.last k).castAdd 2 = Fin.natAdd k (0 : Fin 3) from rfl]
-  simp only [callTapes, Fin.Embedding.coe_append, Fin.append_right]
-  rfl
+    callTapes e out src h₀ h₁ h₂ ((Fin.last k).castAdd 2) = Fin.natAdd s out :=
+  onWordsTapes_target e _
 
 private theorem exists_lookupWords :
     ∃ s, ∃ (State : Type) (_ : Finite State) (tm : MultiTapeTM (s + 9) Bool State) (C : ℕ),

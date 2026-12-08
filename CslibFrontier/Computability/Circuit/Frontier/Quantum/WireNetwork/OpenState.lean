@@ -8,30 +8,27 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
--- `import all`: reads private `ActiveGate`, `placeAct`, `placeAct_apply` from `ActiveSplit`.
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
+public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
+public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Data.Fintype.Sum
 
 /-!
 # Open wire-segment tensor network states and single-wire gate transitions
 
-Internal capped/open multigraph structures (`capGraph`, `CappedWireNet`, `OpenState`) and inductive
-steps for empty circuits, zero-qubit global phase gates, and single-qubit gates, together with
-two-wire contraction update helpers.
+Capped/open multigraph structures (`capGraph`, `CappedWireNet`, `OpenState`) and inductive steps
+for empty circuits, zero-qubit global phase gates, and single-qubit gates, together with two-wire
+contraction update helpers.
 -/
 
--- This proof-only companion is intentionally private; sibling WireNetwork modules use import all.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.Circuits.Frontier
 
 open Set Matrix
 open scoped Finset Kronecker
 
-private theorem reachable_map_inl {V V' E E' : Type} {G : Multigraph V E}
+theorem reachable_map_inl {V V' E E' : Type} {G : Multigraph V E}
     {G' : Multigraph V' E'} (f : V ↪ V')
     (hedges : ∀ e : E, ∃ e' : E', G'.ends e' = Sym2.map f (G.ends e))
     {u w : V} (hr : G.toSimpleGraph.Reachable u w) :
@@ -45,7 +42,7 @@ private theorem reachable_map_inl {V V' E E' : Type} {G : Multigraph V E}
     exact (Multigraph.toSimpleGraph_adj.mpr
       ⟨fun h => hab_ne (f.injective h), e', he'.trans (he₀ ▸ rfl)⟩).reachable.trans ih
 
-private theorem mem_closed_iff_of_reachable {V E : Type} {G : Multigraph V E}
+theorem mem_closed_iff_of_reachable {V E : Type} {G : Multigraph V E}
     {Comp : Set V} (hcut : G.edgeCut Comp = ∅) {u w : V}
     (hr : G.toSimpleGraph.Reachable u w) : u ∈ Comp ↔ w ∈ Comp := by
   obtain ⟨p⟩ := hr
@@ -59,7 +56,7 @@ private theorem mem_closed_iff_of_reachable {V E : Type} {G : Multigraph V E}
 
 /-- Capped multigraph obtained by joining each wire `q : W`'s current `tip q : V` to a degree-one
 output leaf `.inr q : V ⊕ W` via edge `.inr q : E ⊕ W`. -/
-private def capGraph {V E W : Type} (G : Multigraph V E) (tip : W → V) :
+@[expose] def capGraph {V E W : Type} (G : Multigraph V E) (tip : W → V) :
     Multigraph (V ⊕ W) (E ⊕ W) where
   src
     | .inl e => .inl (G.src e)
@@ -68,19 +65,19 @@ private def capGraph {V E W : Type} (G : Multigraph V E) (tip : W → V) :
     | .inl e => .inl (G.tgt e)
     | .inr q => .inr q
 
-private theorem capGraph_loopless {V E W : Type} {G : Multigraph V E} (hG : G.Loopless)
+theorem capGraph_loopless {V E W : Type} {G : Multigraph V E} (hG : G.Loopless)
     (tip : W → V) : (capGraph G tip).Loopless := by
   rintro (e | q)
   · exact (hG e <| Sum.inl.inj ·)
   · exact Sum.inl_ne_inr
 
-private theorem capGraph_incidence_inr {V E W : Type} (G : Multigraph V E) (tip : W → V)
+theorem capGraph_incidence_inr {V E W : Type} (G : Multigraph V E) (tip : W → V)
     (q : W) : (capGraph G tip).incidenceSet (.inr q) = {.inr q} := by
   ext (_ | _) <;> simp [Multigraph.mem_incidenceSet, capGraph, eq_comm]
 
 /-- Compiled capped wire-segment tensor network for an active unitary `M : Matrix (W → Bool) _ ℂ`
 using `s` two-qubit gates and maximum degree `d` (`d = 3` or `d = 4`). -/
-private structure CappedWireNet (d : ℕ) (W : Type) [Fintype W]
+structure CappedWireNet (d : ℕ) (W : Type) [Fintype W]
     (M : Matrix (W → Bool) (W → Bool) ℂ) (s : ℕ) : Prop where
   exists_net :
     ∃ (V_fin E_fin : Type) (_ : Fintype V_fin) (_ : DecidableEq V_fin)
@@ -101,19 +98,27 @@ private structure CappedWireNet (d : ℕ) (W : Type) [Fintype W]
       (∀ v x y γ₁ γ₂, Set.EqOn γ₁ γ₂ (G.incidenceSet v) → F v x y γ₁ = F v x y γ₂)
 
 /-- Inductive open state before capping output leaves. -/
-private structure OpenState (d : ℕ) (W : Type) [Fintype W] [DecidableEq W]
+structure OpenState (d : ℕ) (W : Type) [Fintype W] [DecidableEq W]
     (M : Matrix (W → Bool) (W → Bool) ℂ) (s : ℕ) where
+  /-- Vertex type of the open wire-segment multigraph. -/
   V : Type
+  /-- Edge type of the open wire-segment multigraph. -/
   E : Type
   instFV : Fintype V
   instDV : DecidableEq V
   instFE : Fintype E
   instDE : DecidableEq E
+  /-- Underlying open multigraph before attaching output leaves. -/
   G : Multigraph V E
+  /-- Embedding of input wires into vertices. -/
   inVert : W ↪ V
+  /-- Current open tip vertex of each wire. -/
   tip : W → V
+  /-- Accumulated global phase scalar. -/
   scalar : ℂ
+  /-- Pending single-qubit matrix on each open wire tip. -/
   tipMat : W → Matrix Bool Bool ℂ
+  /-- Local tensor factor at each vertex of the open multigraph. -/
   openF : V → (W → Bool) → (E ⊕ W → Bool) → ℂ
   loopless : G.Loopless
   deg_inVert : ∀ q : W, ((capGraph G tip).incidenceSet (.inl (inVert q))).ncard = 1
@@ -132,7 +137,7 @@ attribute [instance] OpenState.instFV OpenState.instDV OpenState.instFE OpenStat
 /-- Helper: reindexing incident edges at `.inl u` along an injection `emb : E ⊕ W ↪ E' ⊕ W` that
 bijects `(capGraph G tip).incidenceSet (.inl u)` onto
 `(capGraph G' tip').incidenceSet (.inl (fV u))` preserves `.ncard`. -/
-private theorem ncard_incidence_eq_of_bij {V V' E E' W : Type}
+theorem ncard_incidence_eq_of_bij {V V' E E' W : Type}
     (G : Multigraph V E) (tip : W → V) (G' : Multigraph V' E') (tip' : W → V')
     (fV : V → V') (emb : E ⊕ W ↪ E' ⊕ W) (u : V)
     (hmap : ∀ e, e ∈ (capGraph G tip).incidenceSet (.inl u) ↔
@@ -149,7 +154,7 @@ private theorem ncard_incidence_eq_of_bij {V V' E E' W : Type}
   exact ⟨e, (hmap e).mpr he', rfl⟩
 
 /-- Base open state for `[] : List (ActiveGate W)`. -/
-private noncomputable def openStateNil (d : ℕ) (W : Type) [Fintype W] [DecidableEq W] :
+noncomputable def openStateNil (d : ℕ) (W : Type) [Fintype W] [DecidableEq W] :
     OpenState d W (1 : Matrix (W → Bool) (W → Bool) ℂ) 0 where
   V := W
   E := Empty
@@ -219,12 +224,12 @@ private noncomputable def openStateNil (d : ℕ) (W : Type) [Fintype W] [Decidab
     rw [h hmem]
 
 /-- Step for a `0`-qubit global phase gate. -/
-private noncomputable def openStateZero {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
+noncomputable def openStateZero {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
     {M : Matrix (W → Bool) (W → Bool) ℂ} {s : ℕ} (S : OpenState d W M s)
-    (g : ActiveGate W) (h0 : g.1.val = 0) :
+    (g : ActiveGate W) (h0 : g.arity.val = 0) :
     OpenState d W ((placeAct g : Matrix _ _ ℂ) * M) s :=
   let c₀ : ℂ :=
-    (g.2.1 : Matrix (Fin g.1.val → Bool) (Fin g.1.val → Bool) ℂ)
+    (g.gate : Matrix (Fin g.arity.val → Bool) (Fin g.arity.val → Bool) ℂ)
       (fun i => absurd i.isLt (by omega)) (fun i => absurd i.isLt (by omega))
   { S with
     scalar := c₀ * S.scalar
@@ -233,15 +238,15 @@ private noncomputable def openStateZero {d : ℕ} {W : Type} [Fintype W] [Decida
       have hplace (z : W → Bool) :
           (placeAct g : Matrix _ _ ℂ) y z = if y = z then c₀ else 0 := by
         rw [placeAct_apply]
-        have hno : ∀ q : W, ¬∃ i : Fin g.1.val, g.2.2 i = q :=
+        have hno : ∀ q : W, ¬∃ i : Fin g.arity.val, g.wires i = q :=
           fun _ ⟨i, _⟩ => absurd i.isLt (by omega)
-        have hiff : (∀ q : W, (¬∃ i, g.2.2 i = q) → y q = z q) ↔ y = z :=
+        have hiff : (∀ q : W, (¬∃ i, g.wires i = q) → y q = z q) ↔ y = z :=
           ⟨fun h => funext fun q => h q (hno q), fun h q _ => congrFun h q⟩
         rw [if_congr hiff rfl rfl]
         by_cases hyz : y = z
         · subst hyz
           simp only [↓reduceIte]
-          have harg : (y ∘ g.2.2) = fun i : Fin g.1.val => absurd i.isLt (by omega) :=
+          have harg : (y ∘ g.wires) = fun i : Fin g.arity.val => absurd i.isLt (by omega) :=
             funext fun i => absurd i.isLt (by omega)
           rw [harg]
         · simp only [hyz, ↓reduceIte]
@@ -250,15 +255,16 @@ private noncomputable def openStateZero {d : ℕ} {W : Type} [Fintype W] [Decida
       rw [S.contract y x, mul_assoc] }
 
 /-- Step for a `1`-qubit gate on `W` (graph unchanged, absorbed into `tipMat`). -/
-private noncomputable def openStateOne {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
+noncomputable def openStateOne {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
     {M : Matrix (W → Bool) (W → Bool) ℂ} {s : ℕ} (S : OpenState d W M s)
-    (g : ActiveGate W) (h1 : g.1.val = 1) :
+    (g : ActiveGate W) (h1 : g.arity.val = 1) :
     OpenState d W ((placeAct g : Matrix _ _ ℂ) * M) s :=
-  let i₀ : Fin g.1.val := ⟨0, by omega⟩
-  let q₀ : W := g.2.2 i₀
+  let i₀ : Fin g.arity.val := ⟨0, by omega⟩
+  let q₀ : W := g.wires i₀
   let gMat : Matrix Bool Bool ℂ :=
     Matrix.of fun b c =>
-      (g.2.1 : Matrix (Fin g.1.val → Bool) (Fin g.1.val → Bool) ℂ) (fun _ => b) (fun _ => c)
+      (g.gate : Matrix (Fin g.arity.val → Bool) (Fin g.arity.val → Bool) ℂ)
+        (fun _ => b) (fun _ => c)
   { S with
     tipMat := fun q => if q = q₀ then gMat * S.tipMat q₀ else S.tipMat q
     contract := fun y x => by
@@ -267,15 +273,15 @@ private noncomputable def openStateOne {d : ℕ} {W : Type} [Fintype W] [Decidab
           (placeAct g : Matrix _ _ ℂ) y z =
             if ∀ q ≠ q₀, y q = z q then gMat (y q₀) (z q₀) else 0 := by
         rw [placeAct_apply]
-        have hiff : (∀ q : W, (¬∃ i, g.2.2 i = q) → y q = z q) ↔ ∀ q ≠ q₀, y q = z q := by
+        have hiff : (∀ q : W, (¬∃ i, g.wires i = q) → y q = z q) ↔ ∀ q ≠ q₀, y q = z q := by
           refine forall_congr' fun q => imp_congr_left
             ⟨fun h hq => h ⟨i₀, hq.symm⟩, fun h ⟨i, hi⟩ => h ?_⟩
           rw [← hi]; congr 1; ext; omega
         rw [if_congr hiff rfl rfl]
         split_ifs with h
-        · have hy_eq : (y ∘ g.2.2) = fun _ : Fin g.1.val => y q₀ :=
+        · have hy_eq : (y ∘ g.wires) = fun _ : Fin g.arity.val => y q₀ :=
             funext fun i => (show i = i₀ by ext; omega) ▸ rfl
-          have hz_eq : (z ∘ g.2.2) = fun _ : Fin g.1.val => z q₀ :=
+          have hz_eq : (z ∘ g.wires) = fun _ : Fin g.arity.val => z q₀ :=
             funext fun i => (show i = i₀ by ext; omega) ▸ rfl
           rw [hy_eq, hz_eq]
           rfl
@@ -337,26 +343,26 @@ private noncomputable def openStateOne {d : ℕ} {W : Type} [Fintype W] [Decidab
       rw [Fintype.sum_bool]
       ring }
 
-private theorem activeGate_wires_ne {W : Type} (g : ActiveGate W) (h2 : g.1.val = 2) :
-    g.2.2 ⟨0, by omega⟩ ≠ g.2.2 ⟨1, by omega⟩ := fun h => by
-  simpa using congrArg Fin.val (g.2.2.injective h)
+theorem activeGate_wires_ne {W : Type} (g : ActiveGate W) (h2 : g.arity.val = 2) :
+    g.wires ⟨0, by omega⟩ ≠ g.wires ⟨1, by omega⟩ := fun h => by
+  simpa using congrArg Fin.val (g.wires.injective h)
 
-private theorem placeAct_two_mul_apply {W : Type} [Fintype W] [DecidableEq W]
-    (g : ActiveGate W) (h2 : g.1.val = 2) (M : Matrix (W → Bool) (W → Bool) ℂ)
+theorem placeAct_two_mul_apply {W : Type} [Fintype W] [DecidableEq W]
+    (g : ActiveGate W) (h2 : g.arity.val = 2) (M : Matrix (W → Bool) (W → Bool) ℂ)
     (y x : W → Bool) :
-    let i₀ : Fin g.1.val := ⟨0, by omega⟩
-    let i₁ : Fin g.1.val := ⟨1, by omega⟩
+    let i₀ : Fin g.arity.val := ⟨0, by omega⟩
+    let i₁ : Fin g.arity.val := ⟨1, by omega⟩
     ((placeAct g : Matrix (W → Bool) (W → Bool) ℂ) * M) y x =
       ∑ z₀ : Bool, ∑ z₁ : Bool,
-        (g.2.1 : Matrix (Fin g.1.val → Bool) (Fin g.1.val → Bool) ℂ)
-          (fun i => if i = i₀ then y (g.2.2 i₀) else y (g.2.2 i₁))
+        (g.gate : Matrix (Fin g.arity.val → Bool) (Fin g.arity.val → Bool) ℂ)
+          (fun i => if i = i₀ then y (g.wires i₀) else y (g.wires i₁))
           (fun i => if i = i₀ then z₀ else z₁) *
-        M (Function.update (Function.update y (g.2.2 i₁) z₁) (g.2.2 i₀) z₀) x := by
+        M (Function.update (Function.update y (g.wires i₁) z₁) (g.wires i₀) z₀) x := by
   intro i₀ i₁
-  set q₀ : W := g.2.2 i₀
-  set q₁ : W := g.2.2 i₁
+  set q₀ : W := g.wires i₀
+  set q₁ : W := g.wires i₁
   have hq_ne : q₀ ≠ q₁ := activeGate_wires_ne g h2
-  have hi_cases (i : Fin g.1.val) : i = i₀ ∨ i = i₁ := by
+  have hi_cases (i : Fin g.arity.val) : i = i₀ ∨ i = i₁ := by
     rcases (by omega : i.val = 0 ∨ i.val = 1) with h | h
     · exact Or.inl (Fin.ext h)
     · exact Or.inr (Fin.ext h)
@@ -364,16 +370,16 @@ private theorem placeAct_two_mul_apply {W : Type} [Fintype W] [DecidableEq W]
   have hplace (z : W → Bool) :
       (placeAct g : Matrix (W → Bool) (W → Bool) ℂ) y z =
         if ∀ q, q ≠ q₀ ∧ q ≠ q₁ → y q = z q then
-          (g.2.1 : Matrix (Fin g.1.val → Bool) (Fin g.1.val → Bool) ℂ)
+          (g.gate : Matrix (Fin g.arity.val → Bool) (Fin g.arity.val → Bool) ℂ)
             (fun i => if i = i₀ then y q₀ else y q₁)
             (fun i => if i = i₀ then z q₀ else z q₁)
         else 0 := by
     rw [placeAct_apply, if_congr (forall_congr' fun q => imp_congr_left
       ⟨fun h => ⟨fun h0 => h ⟨i₀, h0.symm⟩, fun h1 => h ⟨i₁, h1.symm⟩⟩,
         fun (h : q ≠ q₀ ∧ q ≠ q₁) ⟨i, hi⟩ =>
-          (hi_cases i).elim (fun e => h.1 (hi ▸ congrArg g.2.2 e))
-            fun e => h.2 (hi ▸ congrArg g.2.2 e)⟩) rfl rfl]
-    have hcomp (w : W → Bool) : w ∘ g.2.2 = fun i => if i = i₀ then w q₀ else w q₁ :=
+          (hi_cases i).elim (fun e => h.1 (hi ▸ congrArg g.wires e))
+            fun e => h.2 (hi ▸ congrArg g.wires e)⟩) rfl rfl]
+    have hcomp (w : W → Bool) : w ∘ g.wires = fun i => if i = i₀ then w q₀ else w q₁ :=
       funext fun i => by rcases hi_cases i with rfl | rfl <;> simp [hi_ne, q₀, q₁]
     split_ifs
     · rw [hcomp y, hcomp z]
@@ -389,7 +395,7 @@ private theorem placeAct_two_mul_apply {W : Type} [Fintype W] [DecidableEq W]
         · simp [fupd, h0]
         · simp [fupd, h0, h1, hz q ⟨h0, h1⟩]
   rw [← Finset.sum_filter, ← Fintype.sum_prod_type fun p : Bool × Bool =>
-    (g.2.1 : Matrix (Fin g.1.val → Bool) (Fin g.1.val → Bool) ℂ)
+    (g.gate : Matrix (Fin g.arity.val → Bool) (Fin g.arity.val → Bool) ℂ)
       (fun i => if i = i₀ then y q₀ else y q₁) (fun i => if i = i₀ then p.1 else p.2) *
     M (fupd p) x]
   exact Finset.sum_nbij' (fun z => (z q₀, z q₁)) fupd (fun _ _ => Finset.mem_univ _)
@@ -399,7 +405,7 @@ private theorem placeAct_two_mul_apply {W : Type} [Fintype W] [DecidableEq W]
       dsimp only
       rw [hinv (Finset.mem_filter.mp hz).2])
 
-private theorem OpenState.contract_update_two {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
+theorem OpenState.contract_update_two {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
     {M : Matrix (W → Bool) (W → Bool) ℂ} {s : ℕ} (S : OpenState d W M s)
     {q₀ q₁ : W} (hq_ne : q₀ ≠ q₁) (K : Bool → Bool → ℂ) (y x : W → Bool) :
     (∑ z₀ : Bool, ∑ z₁ : Bool,

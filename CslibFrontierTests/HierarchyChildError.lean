@@ -7,6 +7,7 @@ module
 -- upstream: local-only (tests of actual estimated-child mean errors)
 import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.FirstMeanError
 import all CslibFrontierTests.HierarchySignedMean
+import CslibFrontier.Computability.LogSpaceDerandomization.RoutedBinAgreement
 
 /-! Reuse the actual nonconstant four-role/spectator/suffix fixture without weakening its
 exact checks. Additional nonzero coupled perturbations, once-negative accounting and

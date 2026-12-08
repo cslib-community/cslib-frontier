@@ -352,6 +352,24 @@ private theorem run_ctrKeystreamQueries_randomFunction {n : ℕ} (f : BitString 
   rw [run_ctrKeystreamQueries_of_length fun x hx => by simp [randomFunctionOracle, hx]]
   simp [ctrMaskBlocks, ctrWordCounter_ofFn, randomFunctionOracle, List.flatMap_map]
 
+/-- Against the random-function oracle of any table `f`, `ctrToPrfDistinguisher adversary bit` has
+the law of `ctrReduction ctrModCounter ℓ bit (blockModeWordAdversary adversary n)` run against `f`,
+when requests have at most `ℓ` bits. This single identity covers both `prfIdealGame` (uniform `f`)
+and `prfRealGame` for any length-preserving family via `randomFunctionOracle_keyed`. -/
+private theorem eval_run_ctrToPrfDistinguisher (adversary : OracleDistinguisher) (bit : Bool)
+    {n ℓ : ℕ} (hℓ : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ ℓ)
+    (f : BitString n → BitString n) :
+    ProbComp.eval (((ctrToPrfDistinguisher adversary bit) n []).run
+        fun request => pure (randomFunctionOracle n f request.2)) =
+      ProbComp.eval
+        ((ctrReduction ctrModCounter ℓ bit (blockModeWordAdversary adversary n)).run
+          fun x => pure (f x)) :=
+  eval_run_ivStreamToPrfDistinguisher
+    (keystreamBlocks := fun iv blocks => ctrMaskBlocks f ctrModCounter iv blocks)
+    (fun iv blocks => length_ctrMaskBlocks f ctrModCounter iv blocks)
+    (fun iv blocks => run_ctrMaskQueriesFrom_zero f ctrModCounter iv blocks)
+    (run_ctrKeystreamQueries_randomFunction f) adversary bit hℓ
+
 /-- Against a uniform random function, the reduction for an adversary whose requests have at most
 `ℓ` bits is the typed CTR reduction for the block-mode adversary. -/
 private theorem eval_prfIdealGame_ctrToPrfDistinguisher (adversary : OracleDistinguisher)
@@ -359,12 +377,9 @@ private theorem eval_prfIdealGame_ctrToPrfDistinguisher (adversary : OracleDisti
     (hℓ : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ ℓ) :
     ProbComp.eval (prfIdealGame id id (ctrToPrfDistinguisher adversary bit) n) =
       ProbComp.eval (PRF.idealExperiment
-        (ctrReduction ctrModCounter ℓ bit (blockModeWordAdversary adversary n))) :=
-  eval_prfIdealGame_ivStreamToPrfDistinguisher
-    (keystreamBlocks := fun f iv blocks => ctrMaskBlocks f ctrModCounter iv blocks)
-    (fun f iv blocks => length_ctrMaskBlocks f ctrModCounter iv blocks)
-    (fun f iv blocks => run_ctrMaskQueriesFrom_zero f ctrModCounter iv blocks)
-    run_ctrKeystreamQueries_randomFunction adversary bit hℓ
+        (ctrReduction ctrModCounter ℓ bit (blockModeWordAdversary adversary n))) := by
+  simp only [prfIdealGame, id_eq, PRF.idealExperiment, ProbComp.eval_bind]
+  exact congrArg _ (funext fun f => eval_run_ctrToPrfDistinguisher adversary bit hℓ f)
 
 /-- **Concrete CPA bound for counter mode**, after [BonehShoup2023], Theorem 5.3, (5.14). At
 parameter `n`, an adversary making at most `Q` requests of at most `L ≤ 2 ^ n` bits has CPA
