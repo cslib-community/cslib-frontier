@@ -13,9 +13,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.WPP.Robustness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-Target Robustness of `C=P` and Exponential-Target `LWPP`
@@ -133,14 +132,12 @@ theorem indexedLWPP_subset_coCeqP (r : ℕ → ℕ) (enc : α ↪ List Bool) :
 
 private theorem polyTime_shift_unary_nat {f : α × ℕ → ℤ} {enc : α ↪ List Bool}
     (hf : ComputableInPolyTime f (encProd enc encNat) encIntBin) :
-    ComputableInPolyTime (fun p : α × ℕ => f (p.1, p.2 + 1)) (encProd enc encUnary) encIntBin :=
-  hf.comp ((ComputableInPolyTime.fst enc encUnary).prod
-    (ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.snd enc encUnary) (.const 1))))
+    ComputableInPolyTime (fun p : α × ℕ => f (p.1, p.2 + 1)) (encProd enc encUnary) encIntBin := by
+  polytime
 
 private theorem polyTime_polyBound (c : ℕ) :
-    ComputableInPolyTime (fun n : ℕ => n ^ c + c) encUnary encUnary :=
-  ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_pow c) (.const c)
+    ComputableInPolyTime (fun n : ℕ => n ^ c + c) encUnary encUnary := by
+  polytime
 
 private theorem ceqp_subset_polyCeqP (enc : α ↪ List Bool) :
     CeqP enc ⊆ PolyCeqP enc := by
@@ -198,34 +195,27 @@ private example : signedIndex 1 = -1 ∧ signedIndex 2 = 1 ∧ signedIndex 0 ≠
 private theorem polyTime_signedIndex :
     ComputableInPolyTime (fun p : ℕ × ℕ => signedIndex p.2)
       (encProd encUnary encNat) encIntBin := by
-  have h2 : ComputableInPolyTime (fun p : ℕ × ℕ => p.2) (encProd encUnary encNat) encNat :=
-    .snd encUnary encNat
-  have hzero : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.2 = 0))
-      (encProd encUnary encNat) encBool :=
-    (ComputableInPolyTime.binary_le' h2 (.const 0)).of_enc_eq fun p => congrArg encBool (by simp)
   have heven : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.2 % 2 = 0))
-      (encProd encUnary encNat) encBool := by
-    have hbit := ComputableInPolyTime.binary_testBit h2 (.const 0)
-    have hnot := ComputableInPolyTime.bool_not.comp hbit
-    exact hnot.of_enc_eq fun p => congrArg encBool (by
-      simp only [Function.comp_apply, Nat.testBit_zero]
+      (encProd encUnary encNat) encBool :=
+    (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => !p.2.testBit 0)
+        (encProd encUnary encNat) encBool).of_enc_eq fun p => congrArg encBool (by
+      simp only [Nat.testBit_zero]
       rcases Nat.mod_two_eq_zero_or_one p.2 with h | h <;> simp [h])
   have hhalf : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 / 2)
       (encProd encUnary encNat) encNat :=
-    (ComputableInPolyTime.binary_shiftRight' h2 (.const 1)).of_enc_eq fun p =>
+    (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 >>> 1)
+        (encProd encUnary encNat) encNat).of_enc_eq fun p =>
       congrArg encNat (by simp [Nat.shiftRight_eq_div_pow])
   have hhalf1 : ComputableInPolyTime (fun p : ℕ × ℕ => (p.2 + 1) / 2)
       (encProd encUnary encNat) encNat :=
-    (ComputableInPolyTime.binary_shiftRight'
-      (ComputableInPolyTime.binary_add' h2 (.const 1)) (.const 1)).of_enc_eq fun p =>
+    (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => (p.2 + 1) >>> 1)
+        (encProd encUnary encNat) encNat).of_enc_eq fun p =>
       congrArg encNat (by simp [Nat.shiftRight_eq_div_pow])
-  have hpos : ComputableInPolyTime (fun p : ℕ × ℕ => ((p.2 / 2 : ℕ) : ℤ))
-      (encProd encUnary encNat) encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp hhalf
-  have hneg : ComputableInPolyTime (fun p : ℕ × ℕ => -(((p.2 + 1) / 2 : ℕ) : ℤ))
-      (encProd encUnary encNat) encIntBin :=
-    ComputableInPolyTime.intBin_neg.comp (ComputableInPolyTime.intBin_natCast.comp hhalf1)
-  exact (hzero.ite' (.const 1) (heven.ite' hpos hneg)).of_enc_eq fun p =>
+  exact ((by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.2 = 0))
+      (encProd encUnary encNat) encBool).ite' (.const 1)
+    (heven.ite' (ComputableInPolyTime.intBin_natCast.comp hhalf)
+      (ComputableInPolyTime.intBin_neg.comp
+        (ComputableInPolyTime.intBin_natCast.comp hhalf1)))).of_enc_eq fun p =>
     congrArg encIntBin (by simp [signedIndex])
 
 private theorem poly_le_pow_add_strong (p : Polynomial ℕ) :

@@ -26,12 +26,8 @@ import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Genera
 import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.SeedEnumeration
 import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -553,9 +549,8 @@ private theorem computableInO_scheduled_nwGenerator
     ((Nat.div_le_self _ 5).trans (hσ_le _)).trans (hb_le (padLength p))
   have h2A_pt : ComputableInPolyTime (fun p => 2 ^ nwA (padLength p))
       (encProd encBits encUnary) encUnary :=
-    ComputableInPolyTime.binary_to_unary_bounded
-      (ComputableInPolyTime.binary_two_pow.comp hnwA_pt)
-      (bound := fun p => p.2 + 1) (by fun_prop) fun p =>
+    ComputableInPolyTime.binary_to_unary_bounded (by polytime)
+      (bound := fun p => p.2 + 1) (by polytime) fun p =>
         (Nat.pow_le_pow_right two_pos (hnwA_le_pad p)).trans (h2pad p)
   have hgen_pt : ComputableInPolyTime
       (fun p : List Bool × ℕ =>
@@ -567,10 +562,9 @@ private theorem computableInO_scheduled_nwGenerator
       (computableInPolyTime_greedyMasks hpad hnwB_pt hnwA_pt (by growth_poly [padLength])) h2A_pt
     exact computableInPolyTime_listGenerator
       (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left kH h))
-      hgHO hnwB_pt hmasks (.fst _ _) (by growth_poly [padLength, hb_le])
-  have hGpad_pt : ComputableInPolyTime Gpad (encProd encBits encUnary) encBits :=
-    ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.unary_lt' hpad (.const ℓ₀)) (.const []) hgen_pt
+      hgHO hnwB_pt hmasks (by polytime) (by growth_poly [padLength, hb_le])
+  have hGpad_pt : ComputableInPolyTime Gpad (encProd encBits encUnary) encBits := by
+    polytime [Gpad]
   obtain ⟨C, D, hO⟩ := hGpad_pt.exists_computableInO_pad (ν := List.length)
     ComputableInPolyTime.length_bits
   have heq : (fun z : List Bool => Gpad (z, 2 ^ z.length)) = G := by
@@ -1388,25 +1382,11 @@ private theorem computableInPolyTime_io_nw_seedDecider
           (p.eval (lenFn x))) z
     ComputableInPolyTime (seedDecider V gen seedFn) encB encBool := by
   intro τ bOf seedFn gen
-  have hlog_pt : ComputableInPolyTime (fun x => Nat.log 2 (lenFn x)) encB encUnary :=
-    ComputableInPolyTime.binary_log_two.comp (ComputableInPolyTime.unary_to_binary.comp hlen_pt)
-  have hτ_pt : ComputableInPolyTime (fun x => τ (lenFn x)) encB encUnary := by
-    dsimp only [τ]
-    exact ComputableInPolyTime.unary_add' (.const 3)
-      (ComputableInPolyTime.unary_mul' (.const e)
-        (ComputableInPolyTime.unary_add' hlog_pt (.const 1)))
-  have hbOf_pt : ComputableInPolyTime (fun x => bOf (lenFn x)) encB encUnary := by
-    dsimp only [bOf]
-    exact ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_mul' (.const K)
-        (ComputableInPolyTime.unary_add' hlog_pt (.const 1)))
-      (ComputableInPolyTime.unary_mod' hlen_pt (.const K))
-  have hseed_pt : ComputableInPolyTime seedFn encB encUnary :=
-    ComputableInPolyTime.unary_mul' (.const (bDes + 1)) hτ_pt
-  have hblock_pt : ComputableInPolyTime (fun x => 4 * (M + 1) * bOf (lenFn x)) encB encUnary :=
-    ComputableInPolyTime.unary_mul' (.const (4 * (M + 1))) hbOf_pt
-  have hoverlap_pt : ComputableInPolyTime (fun x => τ (lenFn x) - 1) encB encUnary :=
-    ComputableInPolyTime.unary_sub' hτ_pt (.const 1)
+  have hseed_pt : ComputableInPolyTime seedFn encB encUnary := by polytime [seedFn, τ]
+  have hblock_pt : ComputableInPolyTime (fun x => 4 * (M + 1) * bOf (lenFn x)) encB encUnary := by
+    polytime [bOf]
+  have hoverlap_pt : ComputableInPolyTime (fun x => τ (lenFn x) - 1) encB encUnary := by
+    polytime [τ]
   have hout_pt : ComputableInPolyTime (fun x => p.eval (lenFn x)) encB encUnary :=
     (ComputableInPolyTime.unary_eval p).comp hlen_pt
   have hseed_poly : PolyBounded (fun x => (encB x).length) (fun x => 2 ^ seedFn x) := by

@@ -14,12 +14,9 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.Advice
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.RoundCollapse
 
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Advice
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.PowClog
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Private coins versus public coins: `IP[k] ⊆ AM[k + 2]`
@@ -158,10 +155,8 @@ theorem three_mul_value_le_one (B Z : ℕ) (V : List Bool → Bool) (g : GameSha
 
 theorem computableInPolyTime_threshold {γ : Type} {encIn : γ ↪ List Bool} (c : ℕ) {B : γ → ℕ}
     (hB : ComputableInPolyTime B encIn encUnary) :
-    ComputableInPolyTime (fun x => threshold c (B x)) encIn encUnary :=
-  ComputableInPolyTime.unary_add' hB ((ComputableInPolyTime.unary_clog_const 2).comp
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const (6 * c))
-      (ComputableInPolyTime.unary_add' hB (ComputableInPolyTime.const 1))))
+    ComputableInPolyTime (fun x => threshold c (B x)) encIn encUnary := by
+  polytime [threshold]
 
 /-! ### Revealing the coins -/
 
@@ -204,12 +199,11 @@ theorem computableInPolyTime_revealPayoff {γ : Type} {enc : α ↪ List Bool}
       (fun x => revealPayoff (fun c j p => msg (a x, c, j, p)) (fun c t => dec (a x, c, t))
         (g x) (L x) (w x))
       encIn encBool := by
-  have hc := ComputableInPolyTime.bitsDropWithInput hw hL
-  have ht := ComputableInPolyTime.bitsTakeWithInput hw hL
+  have hc : ComputableInPolyTime (fun x => (w x).drop (L x)) encIn encBits := by polytime
+  have ht : ComputableInPolyTime (fun x => (w x).take (L x)) encIn encBits := by polytime
   have hag := IPGame.computableInPolyTime_agrees ha hc hg
     (ComputableInPolyTime.const 0) (ComputableInPolyTime.const []) ht hmsg
-  have hd := hdec.comp (ha.prod (hc.prod ht))
-  exact (ComputableInPolyTime.bool_and' hag hd).of_enc_eq fun _ => rfl
+  polytime [revealPayoff]
 
 /-! ### The public-coin verifier -/
 
@@ -245,17 +239,14 @@ theorem computableInPolyTime_amVerifier {enc : α ↪ List Bool}
     (hdec : ComputableInPolyTime dec (encDecInput enc) encBool) :
     ComputableInPolyTime (amVerifier enc G ρ B Z T msg dec) (encProd enc encBits) encBool := by
   have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length) (encProd enc encBits)
-      encUnary := (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
-  have hB := (ComputableInPolyTime.unary_eval B).comp hn
+      encUnary := by polytime
   have hG := (computableInPolyTime_evalShape G).comp hn
-  have hG' := (computableInPolyTime_evalShape (G ++ [(.verifier, ρ)])).comp hn
+  have hG' := (computableInPolyTime_evalShape (G ++ [(GamePlayer.verifier, ρ)])).comp hn
   have hL := computableInPolyTime_transcriptLength hG
-  exact computableInPolyTime_check hB ((ComputableInPolyTime.unary_eval Z).comp hn)
-    (computableInPolyTime_threshold _ hB) hG'
-    (fun hq => computableInPolyTime_revealPayoff (.fst _ _) hG hL hmsg hdec hq)
-    (ComputableInPolyTime.unary_sub' ((ComputableInPolyTime.unary_eval ρ).comp hn)
-      ((ComputableInPolyTime.unary_eval T).comp hn)) (ComputableInPolyTime.const [])
-    (ComputableInPolyTime.snd _ _)
+  exact computableInPolyTime_check (by polytime) (by polytime)
+    (computableInPolyTime_threshold _ (by polytime)) hG'
+    (fun hq => computableInPolyTime_revealPayoff (by polytime) hG hL hmsg hdec hq)
+    (by polytime) (by polytime) (by polytime)
 
 end Emulation
 
