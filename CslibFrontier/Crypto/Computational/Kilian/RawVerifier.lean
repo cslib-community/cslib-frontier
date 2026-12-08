@@ -382,7 +382,6 @@ theorem computableInPolyTime_kilianVerifyRawBounded
       (encProd (encKilianChallengeInput enc) encBits) encBool := by
   have _ := computableInPolyTime_kilianRawProverCap hV hcoins
   have _ := kilianProverMsgDecoder.computableInPolyTime
-  have _ := computableInPolyTime_kilianVerify hH hlen hV hcoins
   have hview : ComputableInPolyTime
       (fun p : KilianChallengeInput α × List Bool =>
         ({ key := p.1.key, stmt := p.1.stmt,
