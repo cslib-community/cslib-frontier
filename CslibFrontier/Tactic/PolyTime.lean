@@ -799,15 +799,25 @@ private meta def polytimeFunProp : TacticM Unit := withMainContext do
 
 namespace Internal
 
-/-- Unary lookup on a framed list, registered as a `program_certificate` without typeclass
-premises so Aesop resolves `hlist` (and therefore `encA`) before certifying option eliminators. -/
-@[program_certificate hlist]
+/-- Unary lookup on a framed list, registered in `certificateExt` without adding a duplicate
+`fun_prop` rule (`fun_prop` already has polymorphic `ComputableInPolyTime.getElem?` and
+`bitsGetElem?`), so Aesop resolves `hlist` (and therefore `encA`) before certifying option
+eliminators without shadowing `bitsGetElem?` in `fun_prop`. -/
 theorem plain_getElem?_list {α γ : Type} {encA : α ↪ List Bool} {encIn : γ ↪ List Bool}
     {list : γ → List α} {index : γ → ℕ}
     (hlist : ComputableInPolyTime list encIn (encList encA))
     (hindex : ComputableInPolyTime index encIn encUnary) :
     ComputableInPolyTime (fun x => (list x)[index x]?) encIn (encSilentOption encA) :=
   ComputableInPolyTime.getElem? hlist hindex
+
+open Lean Meta Elab Command in
+local elab "register_plain_getElem?_list" : command => do
+  let key ← liftTermElabM do
+    forallTelescope (← getConstInfo ``plain_getElem?_list).type fun _ conclusion =>
+      Cslib.Tactic.efficiencyKey conclusion
+  Cslib.Tactic.certificateExt.add (key, ``plain_getElem?_list, #[`hlist]) .global
+
+register_plain_getElem?_list
 
 /-- Fix a raw bit list's encoding and expose the two growth cases before proof search. -/
 theorem plain_foldl_bits_rule {γ β : Type} {encIn : γ ↪ List Bool} {encB : β ↪ List Bool}
