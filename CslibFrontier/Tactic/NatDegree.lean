@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.BigOperators
 public import Mathlib.Algebra.Polynomial.Degree.Lemmas
 public import Mathlib.Algebra.Polynomial.Derivative
@@ -38,10 +39,8 @@ private meta def natVal? (e : Expr) : Option ℕ :=
   match e.consumeMData with
   | .lit (.natVal n) => some n
   | e => match_expr e with
-    | Zero.zero _ _ => some 0
-    | One.one _ _ => some 1
-    | OfNat.ofNat _ n _ => n.rawNatLit?
-    | _ => none
+    | Zero.zero _ _ => some 0 | One.one _ _ => some 1
+    | OfNat.ofNat _ n _ => n.rawNatLit? | _ => none
 
 private meta def degInfo? (isNat : Bool) (e : Expr) : Option (Expr × Expr × Expr) :=
   match_expr e.consumeMData with
@@ -55,6 +54,7 @@ private meta def polyDegArg? (e : Expr) : Option Expr :=
 private meta def withBotNat? (e : Expr) : MetaM (Option Expr) := do
   let some n := (match_expr e.consumeMData with
     | WithBot.some _ n => some n | Nat.cast _ _ n => some n | _ => none) | return none
+  if !(← withNewMCtxDepth (isDefEq (← inferType n) (mkConst ``Nat))) then return none
   let coe ← mkAppOptM ``WithBot.some #[some (mkConst ``Nat), some n]
   return if ← withNewMCtxDepth (isDefEq coe e) then some n else none
 
@@ -65,12 +65,10 @@ private meta def collectDegreeArgs (e : Expr) : MetaM (Array Expr) := do
   ref.get
 
 private meta def collectHypAtoms : MetaM (Array Expr) := do
-  let mut out : Array Expr := #[]
-  for ldecl in ← getLCtx do
-    if !ldecl.isImplementationDetail then
-      out := out ++ (← collectDegreeArgs ldecl.type)
-      if let some val := ldecl.value? then out := out ++ (← collectDegreeArgs val)
-  return out
+  (← getLCtx).foldlM (init := #[]) fun out d => do
+    if d.isImplementationDetail then return out
+    let out := out ++ (← collectDegreeArgs d.type)
+    match d.value? with | some v => return out ++ (← collectDegreeArgs v) | none => return out
 
 private meta def inAtoms (atoms : Array Expr) (p : Expr) : MetaM Bool :=
   atoms.anyM fun a => withNewMCtxDepth <| withTransparency .reducible (isDefEq a p)
@@ -187,14 +185,16 @@ private meta partial def boundOf (atoms avoid : Array Expr) (useHypBounds : Bool
       | some (R', inst', _) => (R', inst') | none => (R, inst)
     let (da, pa, _) ← boundOf atoms avoid useHypBounds R' inst' true a
     return (da, ← app2 leComb h pa, true)
-  if let some k := natVal? p then
-    if k == 0 || k == 1 then
-      let lem := if k == 0 then ``Polynomial.natDegree_zero else ``Polynomial.natDegree_one
-      return ← mkZero (← mkAppOptM lem #[some R, some inst])
+  match natVal? p with
+  | some 0 => return ← mkZero (← mkAppOptM ``Polynomial.natDegree_zero #[some R, some inst])
+  | some 1 => return ← mkZero (← mkAppOptM ``Polynomial.natDegree_one #[some R, some inst])
+  | _ => pure ()
   let fallback : MetaM (Expr × Expr × Bool) := do
     if let some (b, pf, _) ← lookupLocalBound? p avoid then return (b, pf, true)
     if let some p' ← expandNonAtom? avoid p then return ← go p'
     mkAtom
+  let tryZero (m : MetaM Expr) := do
+    match ← observing? m with | some eq => mkZero eq | none => fallback
   let boundOrHyp (x : Expr) : MetaM (Expr × Expr) := do
     let (dx, px, ch) ← go x
     if ch then return (dx, px)
@@ -202,12 +202,8 @@ private meta partial def boundOf (atoms avoid : Array Expr) (useHypBounds : Bool
   match_expr p with
   | Polynomial.X _ _ =>
     return (mkNatLit 1, ← mkAppOptM ``Polynomial.natDegree_X_le #[some R, some inst], true)
-  | Nat.cast _ _ n =>
-    match ← observing? (mkAppOptM ``Polynomial.natDegree_natCast #[some R, some inst, some n]) with
-    | some eq => mkZero eq | none => fallback
-  | Int.cast _ _ z =>
-    match ← observing? (mkAppOptM ``Polynomial.natDegree_intCast #[some R, none, some z]) with
-    | some eq => mkZero eq | none => fallback
+  | Nat.cast _ _ n => tryZero (mkAppOptM ``natDegree_natCast #[some R, some inst, some n])
+  | Int.cast _ _ z => tryZero (mkAppOptM ``natDegree_intCast #[some R, none, some z])
   | HAdd.hAdd _ _ _ _ a b => combineAddSub ``Polynomial.natDegree_add_le go a b
   | HSub.hSub _ _ _ _ a b => combineAddSub ``Polynomial.natDegree_sub_le go a b
   | HMul.hMul _ _ _ _ a b =>
@@ -254,29 +250,44 @@ private meta partial def boundOf (atoms avoid : Array Expr) (useHypBounds : Bool
       let (da, pa, _) ← go arg
       let pf ← app2 ``le_trans (← mkAppM ``Polynomial.natDegree_derivative_le #[arg])
         (← app2 ``Nat.sub_le_sub_right pa (mkNatLit 1))
-      if natVal? da == some 0 || natVal? da == some 1 then
-        return (mkNatLit 0, ← app2 ``le_of_le_of_eq pf (← mkEqRefl (mkNatLit 0)), true)
       return (← app2 ``HSub.hSub da (mkNatLit 1), pf, true)
     | _ => fallback
   | _ => fallback
 
 private meta def tryCloseNatGoal (g : MVarId) : TacticM (List MVarId) := do
-  let tryOmega (g : MVarId) : TacticM Bool := do
-    setGoals [g]
-    evalTactic (← `(tactic| first | exact le_rfl | exact Nat.zero_le _ | assumption | omega))
+  let saved ← getGoals
+  let s ← saveState
+  let tryOmega (m : MVarId) : TacticM Bool := do
+    setGoals [m]
+    evalTactic (← `(tactic| first | exact le_rfl | exact Nat.zero_le _ | omega))
     return (← getUnsolvedGoals).isEmpty
-  let saved ← getGoals; let s ← saveState
-  try if ← tryOmega g then setGoals saved; return [] catch _ => pure ()
+  let pf? ← g.withContext do
+    let ty ← instantiateMVars (← g.getType)
+    if ty.hasMVar then return none
+    withNewMCtxDepth do
+      let tryWith (f : MVarId → TacticM Bool) : TacticM (Option Expr) := do
+        let s0 ← saveState
+        try
+          let mv ← mkMVar ty
+          let m0 ← (← mv.mvarId!.getNondepPropHyps).foldlM (init := mv.mvarId!) fun cur id => do
+            if (← instantiateMVars (← id.getType)).hasMVar then cur.tryClear id else pure cur
+          if ← f m0 then return some (← instantiateMVars mv)
+        catch _ => pure ()
+        restoreState s0
+        return none
+      if let some pf ← tryWith tryOmega then return some pf
+      tryWith fun m0 => do
+        let thms ← #[``Finset.card_univ, ``Fintype.card_fin, ``Finset.mem_univ, ``Finset.mem_range,
+          ``Finset.card_range, ``Finset.card_erase_of_mem].foldlM (·.addConst ·) ({} : SimpTheorems)
+        let (some (_, g'), _) ← simpGoal m0 (← Simp.mkContext (simpTheorems := #[thms]))
+          (fvarIdsToSimp := ← m0.getNondepPropHyps) | return true
+        tryOmega g'
+  setGoals saved
+  if let some pf := pf? then
+    g.assign pf
+    return []
   restoreState s
-  try
-    let mut thms : SimpTheorems := {}
-    for n in #[``Finset.card_univ, ``Fintype.card_fin, ``Finset.mem_univ, ``Finset.mem_range,
-        ``Finset.card_range, ``Finset.card_erase_of_mem] do thms ← thms.addConst n
-    let (some (_, g'), _) ← simpGoal g (← Simp.mkContext (simpTheorems := #[thms]))
-      (fvarIdsToSimp := ← g.getNondepPropHyps) | setGoals saved; return []
-    if ← tryOmega g' then setGoals saved; return []
-  catch _ => pure ()
-  restoreState s; setGoals saved; return [g]
+  return [g]
 
 private meta def assignStep (strict : Bool) (g : MVarId) (comb : Name)
     (stepPf newLhs rhs : Expr) : MetaM MVarId := do
@@ -337,7 +348,7 @@ private meta partial def reduceNatGoal (strict : Bool) (atoms avoid : Array Expr
       let gPos ← mkMVar (← app2 ``LT.lt (mkNatLit 0) rhs)
       let gLe ← mkMVar (← app2 ``LE.le lhs (← app2 ``HSub.hSub rhs (mkNatLit 1)))
       g.assign (← app2 ``Nat.lt_of_le_pred gPos gLe)
-      let (remLe, _) ← reduceNatGoal false atoms avoid true degFuel gLe.mvarId!
+      let (remLe, _) ← reduceNatGoal false atoms avoid false degFuel gLe.mvarId!
       return ((← tryCloseNatGoal gPos.mvarId!) ++ remLe, true)
     let gForall ← mkMVar (← withLocalDecl n bi iTy fun i => do
       withLocalDeclD `hi (← app2 ``Membership.mem s i) fun hi => do
@@ -401,16 +412,16 @@ elab_rules : tactic
     let atoms ← collectHypAtoms
     let bad :=
       throwError "nat_degree expects a `natDegree` or `degree` bound, got{indentExpr target}"
+    let runNat (st : Bool) (lhs rhs : Expr) := do
+      if (degInfo? true lhs).isSome then
+        reduceNatGoal st atoms (← collectDegreeArgs rhs) false 4 g else bad
     let (rem, progress) ←
-      if let some (_, lhs, rhs) := target.le? then
-        if (degInfo? true lhs).isSome then
-          reduceNatGoal false atoms (← collectDegreeArgs rhs) false 4 g
-        else bad
+      if let some (_, lhs, rhs) := target.le? then runNat false lhs rhs
       else if let some (_, lhs, rhs) := target.lt? then
-        if (degInfo? true lhs).isSome then
-          reduceNatGoal true atoms (← collectDegreeArgs rhs) false 4 g
-        else if let (some _, some d) := (degInfo? false lhs, ← withBotNat? rhs) then
-          reduceDegreeLt atoms (← collectDegreeArgs d) g
+        if (degInfo? true lhs).isSome then runNat true lhs rhs
+        else if (degInfo? false lhs).isSome then
+          if let some d ← withBotNat? rhs then reduceDegreeLt atoms (← collectDegreeArgs d) g
+          else bad
         else bad
       else bad
     unless progress do throwError "nat_degree: nothing to decompose in{indentExpr target}"

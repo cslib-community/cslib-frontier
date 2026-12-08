@@ -649,16 +649,13 @@ private theorem mul_card_le_fiberBlock_natDegree {F : Type*} [Field F] [Fintype 
     (hP_ne : P ≠ 0) (hP_vanish : ∀ x ∈ S, ∀ m < M, (hasseDeriv m P).eval x = 0) :
     M * S.card ≤ (d - 1) * Fintype.card F + (E - 1) + D_R := by
   refine (mul_card_le_natDegree_of_hasseDeriv_eval_eq_zero hP_ne hP_vanish).trans ?_
-  rw [hP_eq]
-  refine natDegree_sum_le_of_forall_le _ _ fun e _ =>
-    natDegree_sum_le_of_forall_le _ _ fun j _ => ?_
-  have h1 : (expand F (Fintype.card F) (fiberBlockPoly v e j)).natDegree ≤
-      (d - 1) * Fintype.card F := by
+  have h1 (e : Fin B) (j : Fin E) :
+      (expand F (Fintype.card F) (fiberBlockPoly v e j)).natDegree ≤ (d - 1) * Fintype.card F := by
     rw [natDegree_expand]
     refine Nat.mul_le_mul_right _ ?_
     unfold fiberBlockPoly
     nat_degree
-  have := hR e
+  rw [hP_eq]
   nat_degree
 
 /-! ### Quadratic character Stepanov bound -/

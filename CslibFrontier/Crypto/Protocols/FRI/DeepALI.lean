@@ -1223,7 +1223,8 @@ private lemma natDegree_linkDiff_le {F : Type} [Field F] {w M c_num q_extra : �
     natDegree_prod_of_monic _ _ fun m _ => sys.hzerofier_monic m
   have hpos_chunks : 1 ≤ (q_extra + 1) * (sys.params.dim 0 + 1) :=
     Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
-  refine (natDegree_sub_le _ _).trans (max_le ?_ ?_)
+  rw [DeepALISystem.linkDegBound, ← hZprod_deg]
+  nat_degree
   · refine natDegree_sum_le_of_forall_le _ _ fun m _ => ?_
     have hcof_deg : (sys.zerofier m).natDegree + (zerofierCofactor sys m).natDegree =
         (zerofierProd sys).natDegree := by
@@ -1231,7 +1232,6 @@ private lemma natDegree_linkDiff_le {F : Type} [Field F] {w M c_num q_extra : �
         (sys.hzerofier_monic m).natDegree_mul (monic_zerofierCofactor sys m)]
     have hA_deg := sys.natDegree_evalMaskPoly_le m hP
     have hlt := sys.hquot_deg m
-    rw [DeepALISystem.linkDegBound, ← hZprod_deg]
     nat_degree
   · have hQ_sum_deg : (assembleQuotPoly (sys.params.dim 0) Q_poly).natDegree ≤
         (q_extra + 1) * (sys.params.dim 0 + 1) - 1 := by
@@ -1242,8 +1242,7 @@ private lemma natDegree_linkDiff_le {F : Type} [Field F] {w M c_num q_extra : �
           j.val * (sys.params.dim 0 + 1) + (sys.params.dim 0 + 1) := by ring
       have _ := hQ j
       nat_degree
-    rw [DeepALISystem.linkDegBound, ← hZprod_deg]
-    nat_degree
+    omega
 
 private lemma eval_linkDiff_eq_zero_of_linkCheck {F : Type} [Field F] [DecidableEq F]
     {w M c_num q_extra : ℕ}
