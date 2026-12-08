@@ -440,11 +440,8 @@ theorem DuplicatorStrategy.add_one_le_of_refutableInVarSpace {p s : ℕ}
           simp only [configVars, Finset.biUnion_insert, Finset.mem_union, Finset.mem_sdiff]
           tauto
         have hdisj : #(configVars A) + #(clauseVars c \ configVars A) ≤ p := by
-          have hcard : #(configVars (insert c A)) =
-              #(configVars A) + #(clauseVars c \ configVars A) := by
-            rw [hexp, Finset.card_union_of_disjoint disjoint_sdiff_self_right]
           dsimp only [varSpace] at hvs
-          omega
+          finset_card
         obtain ⟨τ, hτ, hag⟩ := S.exists_extend_union hσ (clauseVars c \ configVars A) hdisj
         rw [← hexp] at hτ
         refine ⟨τ, hτ, fun d hd => ?_⟩
@@ -666,7 +663,7 @@ private theorem wideSpace_step_big_infer {φ : CNF V} {p m s T : ℕ}
       · exact ⟨Or.inr hB, hBm⟩
   have hRnmem : R ∉ bigClauses (cs k.castSucc) m := fun hR => hRbig.2 (Finset.mem_filter.1 hR).1
   have hbig_card : (bigClauses (cs k.castSucc) m).card + 1 ≤ s := by
-    clear ha₁ ha₂ heq' hRbig; finset_card
+    rwa [hbig_ins, Finset.card_insert_of_notMem hRnmem] at hwide_succ
   have hd_budget : d.card ≤ m + (s - 1) := by
     finset_card [card_clauseVars_le_width c₀, hki ▸ hW]
   have finish_with_lit : ∀ {τ : V → Bool} {e : Finset V},
@@ -680,7 +677,8 @@ private theorem wideSpace_step_big_infer {φ : CNF V} {p m s T : ℕ}
       S.restrict hτ (Finset.union_subset (hext.1.trans hext_τ.1) hW'_sub),
       ⟨Finset.subset_union_left, fun x hx => (hext_τ.2 x (hext.1 hx)).trans (hext.2 x hx)⟩,
       ?_, rfl, fun B hB => ?_⟩
-    · rw [← hks]; finset_card [hki ▸ hW]
+    · rw [← hks]
+      finset_card [hki ▸ hW]
     · rw [← hks, hbig_ins, Finset.mem_insert] at hB
       rcases hB with rfl | hB
       · exact ⟨l, hlR, Finset.mem_union_right _ (Finset.mem_insert_self _ _), hτl⟩
@@ -699,8 +697,9 @@ private theorem wideSpace_step_big_infer {φ : CNF V} {p m s T : ℕ}
         · exact hxv ▸ Finset.mem_union_left _ hvd₁
         · exact Finset.mem_union_right _ (Finset.mem_erase.2 ⟨hxv, hx⟩)
       have hrest_card : rest.card + 1 ≤ m := by
-        have : v ∈ clauseVars a₂ := fst_mem_clauseVars hav₂
-        clear hd_eq hsub₂ hvd₁; finset_card [card_clauseVars_le_width a₂]
+        have h1 : rest.card + 1 = (clauseVars a₂).card :=
+          Finset.card_erase_add_one (fst_mem_clauseVars hav₂)
+        exact h1.le.trans ((card_clauseVars_le_width a₂).trans ha₂w)
       obtain hbad | ⟨τ₂, hτ₂, hext₂, l₂, hl₂, hl₂e, hτ₂l⟩ :=
         wideSpace_check_small ha₂ ha₂w hτ₁' hsub₂ (by omega)
       · exact Or.inl hbad
@@ -849,11 +848,7 @@ private theorem wideSpace_step_down {φ : CNF V} {p m s T : ℕ}
       obtain hbad' | ⟨hiT, σ, d, W, hσ, hext, hW, hd_eq, hsatBig⟩ := hfwd (j - 1) le_rfl
       · exact hbad'
       have hd_lt : d.card < p := by
-        rw [hd_eq]
-        have h1 := (Finset.card_union_le (clauseVars c₀) W).trans
-          (Nat.add_le_add ((card_clauseVars_le_width c₀).trans hc₀w) hW)
-        have h2 := hwide ⟨j - 1, Nat.lt_succ_of_le hiT⟩
-        omega
+        finset_card [card_clauseVars_le_width c₀, hwide ⟨j - 1, Nat.lt_succ_of_le hiT⟩]
       obtain ⟨τ, hag, hτ⟩ := S.extend hσ hd_lt pv
       have hext_τ : Extends σ₀ (clauseVars c₀) τ (insert pv d) :=
         hext.trans ⟨Finset.subset_insert _ _, hag⟩

@@ -323,7 +323,8 @@ theorem CNF.parityRowMonomials_add (φ : CNF V) (r₁ r₂ : Fin φ.length → B
   rw [hs]
   change #(symmDiff s₁ s₂) % 2 = 1 ↔
     (#s₁ % 2 = 1 ∧ ¬#s₂ % 2 = 1 ∨ #s₂ % 2 = 1 ∧ ¬#s₁ % 2 = 1)
-  rw [Finset.symmDiff_def]; finset_card
+  rw [Finset.symmDiff_def]
+  finset_card
 
 /-- Every monomial in `φ.parityRowMonomials r` is supported on the variables of `φ`. -/
 theorem CNF.subset_vars_of_mem_parityRowMonomials {φ : CNF V} {r : Fin φ.length → Bool}
