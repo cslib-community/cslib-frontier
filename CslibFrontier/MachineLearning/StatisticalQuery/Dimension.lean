@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.MachineLearning.StatisticalQuery.LowerBound
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.MinMax
 import Mathlib.Tactic.TFAE
 
@@ -262,9 +263,8 @@ theorem exists_cover_sqDim (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
   refine ⟨G, hGC, hcard, fun c hc => ?_⟩
   by_cases hcG : c ∈ G
   · refine ⟨c, hcG, ?_⟩
-    have hd1 : (1 : ℝ) ≤ d := by exact_mod_cast one_le_sqDim (D := D) ⟨c, hc⟩
     rw [corr_self, abs_one, hγ, div_lt_one (by positivity)]
-    linarith
+    cast_linarith [one_le_sqDim (D := D) ⟨c, hc⟩]
   -- Otherwise adding `c` gives a larger family, which is not good.
   by_contra! hnot
   have hins : insert c G ∈ S := by
@@ -437,8 +437,7 @@ theorem LearnsStateless.sqDim_mul_sq_le {D : PMF X} {C : PACLearning.ConceptClas
     (hq : A.IsQueryBounded q) (hτ : 0 ≤ τ) (hε : 0 ≤ ε) (hετ : τ ≤ 1 - 2 * ε) :
     sqDim D C * τ ^ 2 ≤ 2 * q + 2 := by
   have h := hA.sqDimOneSided_mul_sq_le hq hτ hε hετ
-  have hle : (sqDim D C : ℝ) ≤ sqDimOneSided D C := by exact_mod_cast sqDim_le_sqDimOneSided D C
-  nlinarith [sq_nonneg τ]
+  cast_nlinarith [sqDim_le_sqDimOneSided D C, sq_nonneg τ]
 
 /-- **The one-sided statistical query dimension is polynomial in the statistical query
 dimension**: `sqDimOneSided D C ≤ 18 (sqDim D C + 1) ^ 3`. The weak learner of
