@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.E
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.VertexConnectivity
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -1084,10 +1085,7 @@ theorem isVertexConnected_iff_forall_exists_injective_internallyDisjoint [Finite
           by_contra! hTlt
           have hcardV : k < Fintype.card V := by
             simpa [ENat.card_eq_coe_fintype_card] using hconn.card_gt
-          obtain ⟨w, -, hwins⟩ := Finset.exists_mem_notMem_of_card_lt_card (t := Finset.univ)
-              (s := insert u (insert v T)) <| by
-            have := Finset.card_insert_le v T; have := Finset.card_insert_le u (insert v T)
-            rw [Finset.card_univ]; omega
+          obtain ⟨w, hwins⟩ : ∃ w : V, w ∉ insert u (insert v T) := by finset_card
           obtain ⟨hwu, hwv, hwT⟩ : w ≠ u ∧ w ≠ v ∧ w ∉ T := by simpa using hwins
           obtain ⟨huT, hvT, huvnr⟩ := isVertexSeparator_iff_not_reachable_induce.mp hT
           have step {a b : V} (haT : a ∉ T) (hab : a ≠ b) (haw : a ≠ w) (hbw : b ≠ w)

@@ -129,8 +129,8 @@ theorem parts_inSpace (encContext : κ ↪ List Bool) (code : κ → ℕ → Boo
     ComputableInSpace M.finish e encBits (fun s => (e s).length) := by
   let e := encState κ encContext
   have hid := budget_id (BigOLe.refl fun s => (e s).length)
-  have hstate := fst e (encOption encBool)
-  have hread := snd e (encOption encBool)
+  have hstate := fst e (encSilentOption encBool)
+  have hread := snd e (encSilentOption encBool)
   have hcontext := encState_context_budget κ encContext hstate
   have hcursor := encState_cursor_budget κ encContext hstate
   have hacc := encState_accumulator_budget κ encContext hstate

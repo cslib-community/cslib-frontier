@@ -27,7 +27,7 @@ abbrev Output := Bool × Phased.Observation × Option (List (Bool × Bool))
 def stateEncoding : State ↪ List Bool := encProd encBool encBits
 noncomputable def outputEncoding : Output ↪ List Bool :=
   encProd encBool (encProd (encFinite Phased.Observation)
-    (encOption (encList (encProd encBool encBool))))
+    (encSilentOption (encList (encProd encBool encBool))))
 
 -- The fresh private coin picks the duplicated slot; the previous selected answer picks parity.
 noncomputable def choose (_ : ℕ) (st : State) : ProbComp (Fin 4 × State) := do

@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import Cslib.Computability.Circuit.Boolean.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
 /-!

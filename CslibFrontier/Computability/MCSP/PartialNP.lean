@@ -27,7 +27,7 @@ import Mathlib.Data.List.GetD
 We define standard string encodings for instances of the Partial Minimum Circuit Size Problem
 (`Cslib.PartialMCSP.Instance`) and prove that `PartialMCSP` belongs to `NP` under both encodings:
 * `Cslib.PartialMCSP.enc`: encodes the $2^n$-entry truth table over `Option Bool` using
-  `encTable` (`encList (encOption encBool)`) followed by the threshold in unary (`encUnary`),
+  `encTable` (`encList (encSilentOption encBool)`) followed by the threshold in unary (`encUnary`),
   matching [Hirahara2022, ECCC TR22-119, Definition 8.4, p. 30].
 * `Cslib.PartialMCSP.encBinary`: encodes the $2^n$-entry truth table over `Option Bool` using
   `encTable` followed by the threshold in binary (`encNat`), matching
@@ -96,9 +96,10 @@ def toRaw : Instance ↪ List (Option Bool) × ℕ :=
 theorem toRaw_apply (x : Instance) : toRaw x = (List.ofFn x.table, x.threshold) := rfl
 
 /-- Encoding of a partial truth table as the framed list (`encList`) of its entries, each encoded
-by `encOption encBool`: `*` (`none`) as the empty word and a specified bit `b` as `[true, b]`. -/
+by `encSilentOption encBool`: `*` (`none`) as the empty word and a specified bit `b` as `[true, b]`.
+-/
 abbrev encTable : List (Option Bool) ↪ List Bool :=
-  encList (encOption encBool)
+  encList (encSilentOption encBool)
 
 /-- Instances of `PartialMCSP` encoded by the framed list of `Option Bool` truth-table entries
 followed by the threshold in unary [Hirahara2022, ECCC TR22-119, Definition 8.4, p. 30]. -/
@@ -220,11 +221,11 @@ theorem verifier_eq_tableVerifier (p : Instance × List Bool) :
 theorem computableInPolyTime_tableEntry :
     ComputableInPolyTime
       (fun p : List (Option Bool) × List Bool => tableEntry p.1 p.2)
-      (encProd encTable encBits) (encOption encBool) := by
+      (encProd encTable encBits) (encSilentOption encBool) := by
   unfold tableEntry
   exact listGetDWithInput (fst _ _)
     (bitsBoundedBinaryValueWithInput
-      ((length_list (encOption encBool)).comp (fst _ _))
+      ((length_list (encSilentOption encBool)).comp (fst _ _))
       ((show ComputableInPolyTime List.reverse encBits encBits by fun_prop).comp (snd _ _)))
     none
 
@@ -243,8 +244,8 @@ theorem computableInPolyTime_tableVerifier :
     exact ComputableInPolyTime.beq hval (snd encP encBool)
   exact MCSP.computableInPolyTime_checkCertificate_table
     (accept := fun T y out => (tableEntry T y).getD out == out)
-    (length_list (encOption encBool))
-    (fun T => SizedListEncoding.length_le (encA := encOption encBool) T)
+    (length_list (encSilentOption encBool))
+    (fun T => SizedListEncoding.length_le (encA := encSilentOption encBool) T)
     haccept
 
 /-- The `PartialMCSP` verifier is computable in polynomial time under `encBinary`. -/

@@ -14,7 +14,11 @@ import CslibFrontier.Foundations.Combinatorics.MajorityTree
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Tactic
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # Solving one of many instances is almost as hard as solving one

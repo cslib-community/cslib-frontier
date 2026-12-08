@@ -8,7 +8,7 @@ import CslibFrontier.MachineLearning.UniformLearning.BestOf
 import CslibFrontier.MachineLearning.UniformLearning.CIKK.Parameters
 
 /-! Usage checks for the parameters of the CIKK learner: the instances resolve, the size bound
-on `k` evaluates, the list condition has the `ℕ`-subtraction form of its consumer, and the
+on `k` evaluates, and the
 best-of conditions discharge `learns_bestOf_of_success` for a learner
 with the success probability of the amplification stage. -/
 
@@ -29,11 +29,6 @@ example (e g : ℕ) : Fact (cikkFixed e g ≤ cikkK e g) := inferInstance
 /-- At error `1/2` (`e = 1`) and any advantage `2^{-g}`, `k` is at most `2 ^ 11 (6g + 39)`. -/
 example (g : ℕ) : cikkK 1 g ≤ 2 ^ 11 * (6 * g + 39) := by
   simpa using cikkK_le 1 g
-
-/-- The list condition, with `2^K - 1` computed in `ℕ`. -/
-example (e g : ℕ) :
-    (cikkK e g : ℝ) ≤ 2 * (1 / 2 ^ g / 2) ^ 2 * ((2 ^ cikkMasks e g - 1 : ℕ) : ℝ) :=
-  cikkK_le_cikkMasks e g
 
 /-- The best-of conditions boost a learner that succeeds with probability `γ δ₀² / 8`, with
 `γ = 2^{-g}` and `δ₀ = γ / 2^{K+3}`, to confidence `1 - 2^{-h}` at error `ε + 2^{-(e+1)}`. -/

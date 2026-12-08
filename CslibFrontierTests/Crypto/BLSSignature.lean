@@ -7,19 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test)
 
+public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PPT
-import CslibFrontierTests.Crypto.PrimeFieldGroups
+import CslibFrontierTests.Crypto.Pairing
 import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 import Mathlib.NumberTheory.Bertrand
-import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # BLS signatures and pairing-assumption clients
@@ -28,10 +23,9 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.Pairing.BLS`,
 `CslibFrontier.Crypto.Computational.Pairing.BLSSecurity`, and
 `CslibFrontier.Crypto.Computational.Pairing.Assumptions`:
 
-1. **Decodable pairing fixture:** uses `primeDecodableFields`
+1. **Decodable pairing fixture:** imports `primeDecodableFields`
    (`DecodablePrimeOrderGroupFamily`) and `primeDecodablePairing` (`DecodablePairingGroupFamily`)
-   over the additive groups `ZMod p` of prime order, both from
-   `CslibFrontierTests.Crypto.PrimeFieldGroups`.
+   from `CslibFrontierTests.Crypto.Pairing`.
 2. **Word/native BLS execution and encoding boundaries:** exercises `blsWordSign`, `blsWordVerify`,
    prefix-bounded hash reads, rejection of non-canonical bit encodings (`[true, false]`) and
    out-of-range residues (`Nat.bits 8` modulo `7`), `blsNativeROMScheme_unique_of_canonical`, and
@@ -57,12 +51,11 @@ namespace CslibFrontierTests.Crypto.BLSSignature
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
 open Cslib.Crypto.PairingGroupFamily Cslib.Crypto.DecodablePairingGroupFamily
 open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.ROMSignature Turing.MultiTapeTM
-open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.PrimeOrderGroupFixture
+open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
+  CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 open scoped ENNReal NNReal
 
 /-! ### Word/native BLS execution and non-canonical encoding boundaries -/
-
-private abbrev d7 : PrimeDesc := ⟨7, by norm_num⟩
 
 private def fixedReply (answer : List Bool) :
     Unit × List Bool → StateT (List (List Bool)) PMF (List Bool) :=
@@ -270,7 +263,7 @@ example
 
 /-- **Co-CDH fails for every fixed group and companion**, since `CoCDH` implies `DiscreteLog` and
 guessing `0` succeeds with constant probability `1 / q`. -/
-theorem not_coCdh_const (F : PrimeOrderGroupFamily) (C : F.Companion) (d : F.Desc) :
+public theorem not_coCdh_const (F : PrimeOrderGroupFamily) (C : F.Companion) (d : F.Desc) :
     ¬ F.CoCDH C fun _ => PMF.pure d := by
   intro hCoCDH
   have hneg := hCoCDH.discreteLog (guessZero F) (guessZero_isPPT F)
@@ -338,14 +331,14 @@ private theorem succProbability_dbdhRandomGame_dbdhIdentityTest (P : PairingGrou
 
 /-- **Decision BDH fails for every fixed pairing group**, since `dbdhIdentityTest` distinguishes
 real tuples from random tuples with constant advantage `1 / q - 1 / q²`. -/
-theorem not_decisionBDH_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
+public theorem not_decisionBDH_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
     ¬ P.DecisionBDH fun _ => PMF.pure d := by
   intro hDBDH
   have hneg := hDBDH (dbdhIdentityTest P) (dbdhIdentityTest_isPPT P)
   simp only [Game.advantage, succProbability_dbdhRealGame_dbdhIdentityTest,
     succProbability_dbdhRandomGame_dbdhIdentityTest] at hneg
   refine not_negligible_const ?_ hneg
-  rw [ne_eq, nndist_eq_zero]
+  rw [ne_eq, nnDist_eq_zero]
   intro heq
   have hq : (2 : ℝ) ≤ P.G₀.order d := by exact_mod_cast (P.G₀.prime_order d).two_le
   have hr : ((P.G₀.order d : ℝ))⁻¹ = ((P.G₀.order d : ℝ))⁻¹ ^ 2 := by

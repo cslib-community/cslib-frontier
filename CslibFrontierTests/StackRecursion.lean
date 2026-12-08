@@ -149,7 +149,7 @@ def leafCertificate : NativeCertificate halving.leaf encNat encNat := NativeCert
 
 /-- **One fixed machine computes the number of leaves** of every input. -/
 noncomputable def halvingCertificate :
-    NativeCertificate (halving.run (fun x => 4 * x + 1) id) encNat (encOption encNat) :=
+    NativeCertificate (halving.run (fun x => 4 * x + 1) id) encNat (encSilentOption encNat) :=
   Scheme.certificate halving_polyTime leafCertificate fuelCertificate rootCertificate
 
 /-- The size invariant below a root `x₀`: nodes are at most `x₀`, frames have counted at most two

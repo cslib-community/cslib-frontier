@@ -24,7 +24,8 @@ open Cslib.Logic.PL Cslib.Logic.PL.CNF Cslib.Logic.PL.ClauseSet.Sparsification T
 local notation "encLeafIn" => encProd (encProd encUnit encUnary) encCNF
 
 /-- Concrete branch evaluator executing streaming `countSystemExhaustive` on `(n', eqs')`. -/
-abbrev exhBranchEval (inp : BranchEvalInput) : ℕ := countSystemExhaustive (inp.1.1, inp.2.2.2)
+abbrev exhBranchEval (inp : BranchEvalInput) : ℕ :=
+  countSystemExhaustive (inp.numVars, inp.equations)
 private abbrev declExh (k a b c : ℕ) := branchedSparseCNFDeclaredCounter k a b c exhBranchEval
 private abbrev leafExh (k a b c : ℕ) := branchedSparseCNFLeafCounter k a b c exhBranchEval
 
@@ -105,12 +106,9 @@ example (x : (Unit × ℕ) × CNF ℕ) :
 
 -- 5. Concrete `NativeCertificate`, `.isComputable`, and `PolyBounded` workspace checks.
 private theorem computableInPolyTime_exhBranchProj :
-    ComputableInPolyTime (fun inp : BranchEvalInput => (inp.1.1, inp.2.2.2))
+    ComputableInPolyTime (fun inp : BranchEvalInput => (inp.numVars, inp.equations))
       encBranchEvalInput (encProd encUnary (encList (encList (encList encNat)))) := by
-  unfold encBranchEvalInput
-  exact ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)).prod
-    ((ComputableInPolyTime.snd _ _).comp
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)))
+  fun_prop
 private noncomputable def exhBranchCert :
     NativeCertificate exhBranchEval encBranchEvalInput encNat :=
   countSystemExhaustiveCertificate.comp (.ofPolyTime computableInPolyTime_exhBranchProj)

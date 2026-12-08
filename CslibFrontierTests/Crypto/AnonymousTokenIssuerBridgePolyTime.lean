@@ -216,8 +216,8 @@ private theorem constPolicy_isPPT : constPolicy.IsPPT (fun _ _ => 0) where
         (fun p : (ℕ × List Bool) × (List Bool × List Bool) × Bool =>
           ((some 1, p.2.2) : Option ℕ × Bool))
         (encProd encParamInput (encProd (encProd encBits encBits) encBool))
-        (encProd (encOption encNat) encBool) :=
-      (ComputableInPolyTime.const (encOut := encOption encNat) (some 1)).prod
+        (encProd (encSilentOption encNat) encBool) :=
+      (ComputableInPolyTime.const (encOut := encSilentOption encNat) (some 1)).prod
         ((ComputableInPolyTime.snd _ _).snd')
     exact hf.isPPTOn
   chooseRefund := by
@@ -227,8 +227,8 @@ private theorem constPolicy_isPPT : constPolicy.IsPPT (fun _ _ => 0) where
           ((some 0, p.2.2) : Option ℕ × Bool))
         (encProd encParamInput (encProd (encProd encBits (encProd encBits (encProd encNat encBits)))
           encBool))
-        (encProd (encOption encNat) encBool) :=
-      (ComputableInPolyTime.const (encOut := encOption encNat) (some 0)).prod
+        (encProd (encSilentOption encNat) encBool) :=
+      (ComputableInPolyTime.const (encOut := encSilentOption encNat) (some 0)).prod
         ((ComputableInPolyTime.snd _ _).snd')
     exact hf.isPPTOn
   policyGrowth_polyBounded :=
@@ -283,7 +283,8 @@ private theorem histPolicy_isPPT : histPolicy.IsPPT (fun _ x => x.length) where
         (fun p : (ℕ × List Bool) × (List Bool × List Bool) × ℕ => p.2.2 + p.2.1.1.length)
         E encUnary :=
       ComputableInPolyTime.unary_add.comp (hpst.prod hctx)
-    exact ((ComputableInPolyTime.const (encOut := encOption encNat) (some 2)).prod hsum).isPPTOn
+    exact
+      ((ComputableInPolyTime.const (encOut := encSilentOption encNat) (some 2)).prod hsum).isPPTOn
   chooseRefund := by
     unfold histPolicy
     let E := encProd encParamInput
@@ -307,10 +308,10 @@ private theorem histPolicy_isPPT : histPolicy.IsPPT (fun _ x => x.length) where
     have href : ComputableInPolyTime
         (fun p : (ℕ × List Bool) × (List Bool × List Bool × ℕ × List Bool) × ℕ =>
           if p.2.2 < 1 then some 0 else some 1)
-        E (encOption encNat) :=
+        E (encSilentOption encNat) :=
       (ComputableInPolyTime.ite hlt
-        (ComputableInPolyTime.const (encOut := encOption encNat) (some 0))
-        (ComputableInPolyTime.const (encOut := encOption encNat) (some 1))).of_enc_eq
+        (ComputableInPolyTime.const (encOut := encSilentOption encNat) (some 0))
+        (ComputableInPolyTime.const (encOut := encSilentOption encNat) (some 1))).of_enc_eq
         fun p => by by_cases h : p.2.2 < 1 <;> simp [h]
     have hsum : ComputableInPolyTime
         (fun p : (ℕ × List Bool) × (List Bool × List Bool × ℕ × List Bool) × ℕ =>

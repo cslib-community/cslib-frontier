@@ -139,7 +139,7 @@ theorem exec {w : ℕ} (x : Data 29) {a b t r n A₀ : ℕ} (ha : x.regs R = a) 
     subst hx₀
     simp only [P]
     wram_simp [ha, hb, ht, hr, hn]
-    simp; omega
+    simp
   obtain ⟨y, hrun, ⟨hyR, hyB, hyT, hyr, hyn, _, _, _, hyok, hyiff⟩, _⟩ :=
     ExecWithin.loop_count P (fun _ ⟨_, _, _, _, _, hlim, _⟩ => hlim) hstep
       (by omega) hx₀P

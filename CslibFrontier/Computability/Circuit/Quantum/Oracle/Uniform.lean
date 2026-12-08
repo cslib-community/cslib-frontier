@@ -71,7 +71,7 @@ including unary target/control indices. Instruction lists use `encList encOracle
         | none => .query
       left_inv := fun g => by cases g <;> rfl
       right_inv := fun g => by cases g <;> rfl }
-    (encOption encPhaseGateCode)
+    (encSilentOption encPhaseGateCode)
 
 @[simp] theorem encOracleGateCode_query : encOracleGateCode .query = [] := rfl
 

@@ -7,9 +7,9 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VertexFibers
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Darts
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Transport
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VertexFibers
 
 /-!
 # Directed transport along actual CSP occurrence bijections

@@ -454,16 +454,17 @@ theorem insertDeleteDist_eq_bind_keyVals {U V n : ℕ} (hU : 2 * n ≤ U) (hV : 
 @[expose] def HardKeyValSeed.permKeyEmb {U V n : ℕ} (s : HardKeyValSeed U V n) :
     Fin (2 * n) ↪ Fin U := (liftDelPerm s.delPerm).toEmbedding.trans s.keys
 
+/-- Coordinates of a global-value seed in deletion order. The embedding can be permuted
+independently of the deletion permutation and the global value assignment. -/
+@[expose] def HardKeyValSeed.permKeyEquiv (U V n : ℕ) :
+    HardKeyValSeed U V n ≃ ((Fin (2 * n) ↪ Fin U) × Equiv.Perm (Fin n)) × (Fin U → Fin V) where
+  toFun s := ((s.permKeyEmb, s.delPerm), s.kv)
+  invFun := fun ⟨⟨pk, d⟩, kv⟩ => ⟨(liftDelPerm d.symm).toEmbedding.trans pk, kv, d⟩
+  left_inv s := by ext m <;> simp [HardKeyValSeed.permKeyEmb, ← liftDelPerm_symm]
+  right_inv := fun ⟨⟨_, _⟩, _⟩ => by ext m <;> simp [HardKeyValSeed.permKeyEmb, ← liftDelPerm_symm]
+
 noncomputable instance (U V n : ℕ) : Fintype (HardKeyValSeed U V n) :=
-  Fintype.ofEquiv
-    (((Fin (2 * n) ↪ Fin U) × Equiv.Perm (Fin n)) × (Fin U → Fin V))
-    (Equiv.symm (show HardKeyValSeed U V n ≃
-        ((Fin (2 * n) ↪ Fin U) × Equiv.Perm (Fin n)) × (Fin U → Fin V) from
-      { toFun := fun s => ((s.permKeyEmb, s.delPerm), s.kv)
-        invFun := fun ⟨⟨pk, d⟩, kv⟩ => ⟨(liftDelPerm d.symm).toEmbedding.trans pk, kv, d⟩
-        left_inv := fun s => by ext m <;> simp [HardKeyValSeed.permKeyEmb, ← liftDelPerm_symm]
-        right_inv := fun ⟨⟨_, _⟩, _⟩ => by
-          ext m <;> simp [HardKeyValSeed.permKeyEmb, ← liftDelPerm_symm] }))
+  Fintype.ofEquiv _ (HardKeyValSeed.permKeyEquiv U V n).symm
 
 /-- Elementary-step stride per meta-operation: `3` (`[query, delete, insert]`) when
 `withQueries = true`, and `2` (`[delete, insert]`) when `withQueries = false`. -/

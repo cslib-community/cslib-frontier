@@ -276,7 +276,7 @@ that the verifier accepts. -/
 theorem mem_FPSearch_of_computableInPolyTimeWithOracleQueries_of_two_pow_le (hR : R ∈ FNP enc)
     {O : Set (List Bool)} {r : ℕ → ℕ} (P : Polynomial ℕ) (hr : ∀ n, 2 ^ r n ≤ P.eval n)
     {f : α → Option (List Bool)}
-    (hf : ComputableInPolyTimeWithOracleQueries O r f enc (encOption encBits))
+    (hf : ComputableInPolyTimeWithOracleQueries O r f enc (encSilentOption encBits))
     (hsolve : SolvesSearch R f) : R ∈ FPSearch enc := by
   classical
   obtain ⟨-, V, hV, hRV⟩ := mem_FNP.mp hR
@@ -289,14 +289,14 @@ theorem mem_FPSearch_of_computableInPolyTimeWithOracleQueries_of_two_pow_le (hR 
       (MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), x.2)).1.tapes.output
   have hsim : ComputableInPolyTime sim (encProd enc encBits) encBits :=
     machine.computableInPolyTime_popRun c d
-  have hsim_eq (a : α) (s : List Bool) : sim (a, s) = encOption encBits
+  have hsim_eq (a : α) (s : List Bool) : sim (a, s) = encSilentOption encBits
       ((OracleComp.interpret (m := StateM (List Bool)) OracleComp.popAnswer (program a)).run s).1 :=
     congrArg Prod.fst ((machine.run_interpret_popAnswer_run _ _ _).symm.trans
       (hrun a (List Bool) (fun q s => OracleComp.popAnswer q s) s))
   -- the candidate solution for the list of answers given by the bits of `j`
-  let D : Decoder (encOption encBits) := Decoder.option Decoder.bits
+  let D : Decoder (encSilentOption encBits) := Decoder.option Decoder.bits
   let cand : α × ℕ → Option (List Bool) := fun x => D.decode (sim (x.1, Nat.bits x.2))
-  have hcand : ComputableInPolyTime cand (encProd enc encUnary) (encOption encBits) :=
+  have hcand : ComputableInPolyTime cand (encProd enc encUnary) (encSilentOption encBits) :=
     D.computableInPolyTime.comp (hsim.comp ((ComputableInPolyTime.fst _ _).prod
       (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)).encoding_comp))
   have hcand_eq (a : α) (j : ℕ) : cand (a, j) =
@@ -310,7 +310,7 @@ theorem mem_FPSearch_of_computableInPolyTimeWithOracleQueries_of_two_pow_le (hR 
   let N : α → ℕ := fun a => P.eval (enc a).length
   let g : α → Option (List Bool) := fun a =>
     ((List.range (N a)).find? fun j => ok (a, j)).elim none fun j => cand (a, j)
-  have hg : ComputableInPolyTime g enc (encOption encBits) :=
+  have hg : ComputableInPolyTime g enc (encSilentOption encBits) :=
     ComputableInPolyTime.optionElimWithInput
       (ComputableInPolyTime.findWithInput
         (ComputableInPolyTime.range.comp
@@ -349,7 +349,7 @@ any constant `c`: it makes more than logarithmically many requests. -/
 theorem mem_FPSearch_of_computableInPolyTimeWithOracleQueries_log (hR : R ∈ FNP enc)
     {O : Set (List Bool)} {c : ℕ} {f : α → Option (List Bool)}
     (hf : ComputableInPolyTimeWithOracleQueries O (fun n => c * Nat.log 2 n + c) f enc
-      (encOption encBits))
+      (encSilentOption encBits))
     (hsolve : SolvesSearch R f) : R ∈ FPSearch enc := by
   refine mem_FPSearch_of_computableInPolyTimeWithOracleQueries_of_two_pow_le hR
     (Polynomial.C (2 ^ c) * (Polynomial.X + 1) ^ c) (fun n => ?_) hf hsolve

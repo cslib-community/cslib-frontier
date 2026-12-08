@@ -118,19 +118,6 @@ private def cellCandidates (M k : ℕ) : List ℚ :=
   (k : ℚ) / M :: (List.range (gcdCount midpoint + 1)).map
     (fun i => euclidConvergent i midpoint)
 
-private theorem length_cellCandidates (M k : ℕ) :
-    (cellCandidates M k).length = (2 * k + 1).size + (2 * M).size + 3 := by
-  simp only [cellCandidates, List.length_cons, List.length_map, List.length_range,
-    gcdCount, Nat.size_eq_bits_len]
-
-private theorem length_cellCandidates_pow_le (bits k : ℕ) :
-    (cellCandidates (2 ^ bits) k).length ≤ k.size + bits + 6 := by
-  have hk : (2 * k + 1).size ≤ k.size + 1 := by
-    rw [Nat.size_le, pow_succ]
-    linarith [Nat.lt_size_self k]
-  rw [length_cellCandidates, ← pow_succ', Nat.size_pow]
-  omega
-
 private theorem quotient_height_size (p : ℕ × ℕ) :
     ((p.1 / p.2 : ℕ) : ℚ).height.size ≤ (max p.1 p.2).size + 1 := by
   simp only [height_def, Rat.num_natCast, Rat.den_natCast, Int.natAbs_natCast]
@@ -398,7 +385,7 @@ private theorem inDyadicCell_polyTime {scale : ℕ → ℕ}
 private theorem recoverInCell_polyTime {scale : ℕ → ℕ}
     (hscale : ComputableInPolyTime scale encNat encNat) :
     ComputableInPolyTime (fun p : ℕ × ℕ => recoverInCell p.1 (scale p.1) p.2)
-      encEuclidPair (encOption encRat) :=
+      encEuclidPair (encSilentOption encRat) :=
   findWithInput
     (test := fun (p : ℕ × ℕ) => inCell p.1 (scale p.1) p.2)
     (cellCandidates_polyTime.comp (g := fun p : ℕ × ℕ => (scale p.1, p.2))
@@ -411,7 +398,7 @@ index. The machine tests the included endpoint and the same midpoint convergents
 @[fun_prop]
 theorem recoverDyadic_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => recoverDyadic p.1 p.2)
-      (encProd encNat encNat) (encOption encRat) :=
+      (encProd encNat encNat) (encSilentOption encRat) :=
   recoverInCell_polyTime (scale := fun N => 2 ^ (2 * Nat.clog 2 N)) (by fun_prop)
 
 /-- Polynomial-time recovery at the precision rounded after doubling, from the binary bound
@@ -419,7 +406,7 @@ and cell index to an optional reduced rational encoded as in `recoverDyadic_poly
 @[fun_prop]
 theorem recoverDyadicLogSq_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => recoverDyadicLogSq p.1 p.2)
-      (encProd encNat encNat) (encOption encRat) :=
+      (encProd encNat encNat) (encSilentOption encRat) :=
   recoverInCell_polyTime (scale := fun N => 2 ^ Nat.clog 2 (N ^ 2)) (by fun_prop)
 
 end
