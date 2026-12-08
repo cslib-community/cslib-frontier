@@ -29,6 +29,7 @@ A pure state of a bipartite system with computational bases `ι` and `κ` is a v
 ## Main definitions
 
 * `Cslib.Quantum.prodState`: the product state `ψ ⊗ φ`.
+* `Cslib.Quantum.reindexVec`: basis-reindexing linear isometric equivalence `ℂ^ι ≃ₗᵢ[ℂ] ℂ^κ`.
 * `Cslib.Quantum.condState`: the unnormalized state of the second system after outcome `i` on the
   first.
 * `Cslib.Quantum.postMeasure`: its normalization, the post-measurement state.
@@ -95,6 +96,26 @@ theorem norm_prodState [Fintype ι] [Fintype κ] (ψ : EuclideanSpace ℂ ι)
   have h' : ‖prodState ψ φ‖ ^ 2 = (‖ψ‖ * ‖φ‖) ^ 2 := by
     rw [mul_pow]; exact_mod_cast h
   exact (sq_eq_sq₀ (norm_nonneg _) (by positivity)).mp h'
+
+/-- Basis-reindexing linear isometry equivalence `ℂ^ι ≃ₗᵢ[ℂ] ℂ^κ` induced by `e : ι ≃ κ`. -/
+@[expose] noncomputable def reindexVec [Fintype ι] [Fintype κ] (e : ι ≃ κ) :
+    EuclideanSpace ℂ ι ≃ₗᵢ[ℂ] EuclideanSpace ℂ κ where
+  toFun ψ := WithLp.toLp 2 fun k => ψ.ofLp (e.symm k)
+  invFun φ := WithLp.toLp 2 fun i => φ.ofLp (e i)
+  left_inv ψ := by ext i; simp
+  right_inv φ := by ext k; simp
+  map_add' ψ₁ ψ₂ := by ext k; simp
+  map_smul' c ψ := by ext k; simp
+  norm_map' ψ := by
+    have hsq : ‖(WithLp.toLp 2 fun k => ψ.ofLp (e.symm k) : EuclideanSpace ℂ κ)‖ ^ 2 =
+        ‖ψ‖ ^ 2 := by
+      rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
+      exact e.symm.sum_comp fun i => ‖ψ.ofLp i‖ ^ 2
+    exact (pow_left_inj₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).mp hsq
+
+@[simp] theorem reindexVec_apply [Fintype ι] [Fintype κ] (e : ι ≃ κ)
+    (ψ : EuclideanSpace ℂ ι) (k : κ) :
+    (reindexVec e ψ).ofLp k = ψ.ofLp (e.symm k) := rfl
 
 /-! ### Kronecker products -/
 

@@ -478,7 +478,8 @@ theorem compDeleteSwapGenProg_effect
     let s' := (Memory.spec 0).clientState s (compDeleteSwapGenProg d)
     let s_fix' := (Memory.spec 0).clientState s_fix
       (deleteSwapProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
-        ((((0, b), j_del), phys_del), (m_last, j_last)))
+        { base := 0, bucket := b, idx := j_del, phys := phys_del,
+          microLast := m_last, lastIdx := j_last })
     CompOpFrame metaBase itemBase U V w N m_cap s s' ∧
     FixedCoupled metaBase itemBase U V w N s_fix' s' := by
   intro phys_del d s' s_fix'

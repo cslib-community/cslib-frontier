@@ -127,24 +127,36 @@ theorem isOraclePPTOn_xorHashWordQueries :
   simpa only [encBits_apply, List.length_zipWith, Nat.add_zero] using
     Nat.min_le_left acc.length (reply.take acc.length).length
 
+/-- A position at most the cap uses a prefix of exactly the cap's length. -/
+private theorem length_xorHashPositionPrefix {ℓ i : ℕ} (hi : i ≤ ℓ) :
+    (List.replicate i true ++ List.replicate (ℓ - i) false).length = ℓ := by
+  simp only [List.length_append, List.length_replicate, Nat.add_sub_of_le hi]
+
 /-- Every valid tag occupies exactly `ℓ` bits, so fixed-width blocks give fixed-width requests. -/
 theorem length_xorHashTaggedWord {ℓ i : ℕ} (hi : i ≤ ℓ) (block : List Bool) :
     (xorHashTaggedWord ℓ block i).length = ℓ + block.length := by
-  simp only [xorHashTaggedWord, List.length_append, List.length_replicate]
-  omega
+  rw [xorHashTaggedWord, List.length_append, length_xorHashPositionPrefix hi]
+
+/-- Dropping the position prefix of an encoded request recovers the block. -/
+theorem drop_xorHashTaggedWord {ℓ i : ℕ} (hi : i ≤ ℓ) (block : List Bool) :
+    (xorHashTaggedWord ℓ block i).drop ℓ = block := by
+  rw [xorHashTaggedWord, List.drop_left' (length_xorHashPositionPrefix hi)]
+
+/-- Counting true bits in the position prefix of an encoded request recovers the index. -/
+theorem count_take_xorHashTaggedWord {ℓ i : ℕ} (hi : i ≤ ℓ) (block : List Bool) :
+    ((xorHashTaggedWord ℓ block i).take ℓ).count true = i := by
+  rw [xorHashTaggedWord, List.take_left' (length_xorHashPositionPrefix hi)]
+  simp [List.count_replicate]
 
 /-- A tagged request determines both the block and its valid position. -/
 theorem xorHashTaggedWord_injective (ℓ : ℕ) :
     Function.Injective (fun p : List Bool × Fin ℓ => xorHashTaggedWord ℓ p.1 p.2.val) := by
   rintro ⟨block, i⟩ ⟨block', j⟩ h
-  have hpre (k : Fin ℓ) :
-      (List.replicate k.val true ++ List.replicate (ℓ - k.val) false).length = ℓ := by
-    simp only [List.length_append, List.length_replicate]; omega
-  have hblock := congrArg (List.drop ℓ) h
-  simp only [xorHashTaggedWord, List.drop_left' (hpre _)] at hblock
-  have htag := congrArg (fun word => (word.take ℓ).count true) h
-  simp only [xorHashTaggedWord, List.take_left' (hpre _), List.count_append] at htag
-  exact Prod.ext hblock (Fin.ext (by simpa [List.count_replicate] using htag))
+  refine Prod.ext ?_ (Fin.ext ?_)
+  · simpa only [drop_xorHashTaggedWord i.isLt.le, drop_xorHashTaggedWord j.isLt.le] using
+      congrArg (List.drop ℓ) h
+  · simpa only [count_take_xorHashTaggedWord i.isLt.le, count_take_xorHashTaggedWord j.isLt.le]
+      using congrArg (fun word => (word.take ℓ).count true) h
 
 private theorem run_wordFold {α : Type} {width : ℕ} (request : α → List Bool)
     (f : α → BitString width) (table : List Bool → List Bool) (xs : List α)

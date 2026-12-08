@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Enumerative.Catalan.Basic
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import CslibFrontier.Foundations.Analysis.Complex.CauchyKernel
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
@@ -331,39 +332,16 @@ theorem integral_pow_even_mul_wignerSemicircleDensity (k : ℕ) :
 @[expose] noncomputable def semicircleStieltjes (z : ℂ) : ℂ :=
   ∫ x : ℝ, ((x : ℂ) - z)⁻¹ * (wignerSemicircleDensity x : ℂ)
 
-private theorem real_sub_ne_zero_of_im_pos {z : ℂ} (hz : 0 < z.im) (x : ℝ) :
-    (x : ℂ) - z ≠ 0 := by
-  intro h
-  have him := congrArg Complex.im h
-  simp at him
-  linarith
-
-/-- Upper-half-plane pointwise bound on `‖(x - z)⁻¹‖` for real `x`. -/
-private theorem norm_inv_real_sub_complex_le {x : ℝ} {z : ℂ} (hz : 0 < z.im) :
-    ‖((x : ℂ) - z)⁻¹‖ ≤ z.im⁻¹ := by
-  rw [norm_inv]
-  refine inv_anti₀ hz ?_
-  have him : |((x : ℂ) - z).im| = z.im := by simp [abs_of_pos hz]
-  exact him ▸ Complex.abs_im_le_norm ((x : ℂ) - z)
-
-/-- Imaginary part of the Cauchy kernel `(x - z)⁻¹` for real `x`. -/
-private theorem im_inv_real_sub_complex_eq (x : ℝ) (z : ℂ) :
-    (((x : ℂ) - z)⁻¹).im = z.im / ((x - z.re) ^ 2 + z.im ^ 2) := by
-  rw [Complex.inv_def, Complex.normSq_apply]
-  simp only [Complex.mul_im, Complex.conj_re, Complex.conj_im, Complex.sub_re, Complex.sub_im,
-    Complex.ofReal_re, Complex.ofReal_im, zero_sub, neg_neg, div_eq_mul_inv]
-  ring
-
 private theorem integrable_semicircleStieltjes {z : ℂ} (hz : 0 < z.im) :
     Integrable (fun x : ℝ => ((x : ℂ) - z)⁻¹ * (wignerSemicircleDensity x : ℂ)) := by
   have hcont : Continuous (fun x : ℝ => ((x : ℂ) - z)⁻¹ * (wignerSemicircleDensity x : ℂ)) :=
-    (Continuous.inv₀ (by fun_prop) (real_sub_ne_zero_of_im_pos hz)).mul
+    (Continuous.inv₀ (by fun_prop) (Complex.ofReal_sub_ne_zero_of_im_pos hz)).mul
       (Complex.continuous_ofReal.comp continuous_wignerSemicircleDensity)
   refine (integrable_wignerSemicircleDensity.const_mul z.im⁻¹).mono' hcont.aestronglyMeasurable
     (Filter.Eventually.of_forall fun x => ?_)
   rw [norm_mul, Complex.norm_real,
     Real.norm_of_nonneg (wignerSemicircleDensity_nonneg x)]
-  exact mul_le_mul_of_nonneg_right (norm_inv_real_sub_complex_le hz)
+  exact mul_le_mul_of_nonneg_right (Complex.norm_inv_ofReal_sub_le hz)
     (wignerSemicircleDensity_nonneg x)
 
 /-- `semicircleStieltjes` maps the open upper half-plane into itself. -/
@@ -371,7 +349,7 @@ theorem semicircleStieltjes_im_pos {z : ℂ} (hz : 0 < z.im) :
     0 < (semicircleStieltjes z).im := by
   have hpt : ∀ x : ℝ, (((x : ℂ) - z)⁻¹ * (wignerSemicircleDensity x : ℂ)).im =
       (z.im / ((x - z.re) ^ 2 + z.im ^ 2)) * wignerSemicircleDensity x := fun x => by
-    rw [mul_comm, Complex.im_ofReal_mul, im_inv_real_sub_complex_eq, mul_comm]
+    rw [mul_comm, Complex.im_ofReal_mul, Complex.im_inv_ofReal_sub, mul_comm]
   have hre : (semicircleStieltjes z).im =
       ∫ x : ℝ, (z.im / ((x - z.re) ^ 2 + z.im ^ 2)) * wignerSemicircleDensity x :=
     (Complex.imCLM.integral_comp_comm (integrable_semicircleStieltjes hz)).symm.trans
@@ -400,7 +378,7 @@ theorem norm_semicircleStieltjes_le {z : ℂ} (hz : 0 < z.im) :
         refine integral_mono (integrable_semicircleStieltjes hz).norm
           (integrable_wignerSemicircleDensity.const_mul _) fun x => ?_
         rw [norm_mul, Complex.norm_real, Real.norm_of_nonneg (wignerSemicircleDensity_nonneg x)]
-        exact mul_le_mul_of_nonneg_right (norm_inv_real_sub_complex_le hz)
+        exact mul_le_mul_of_nonneg_right (Complex.norm_inv_ofReal_sub_le hz)
           (wignerSemicircleDensity_nonneg x)
     _ = z.im⁻¹ := by rw [integral_const_mul, integral_wignerSemicircleDensity, mul_one]
 
@@ -624,7 +602,7 @@ private theorem semicircleStieltjes_eq_trig_integral {z : ℂ} (hz : 0 < z.im) :
       ∫ θ in (0 : ℝ)..π, (2 / (π : ℂ)) * ((sin θ : ℂ) ^ 2 / (2 * (cos θ : ℂ) - z)) := by
   let g : ℝ → ℂ := fun x => ((x : ℂ) - z)⁻¹ * ((√(4 - x ^ 2) / (2 * π) : ℝ) : ℂ)
   have hg : Continuous g :=
-    (Continuous.inv₀ (by fun_prop) (real_sub_ne_zero_of_im_pos hz)).mul (by fun_prop)
+    (Continuous.inv₀ (by fun_prop) (Complex.ofReal_sub_ne_zero_of_im_pos hz)).mul (by fun_prop)
   have hsupp : semicircleStieltjes z = ∫ x in (-2 : ℝ)..2, g x :=
     integral_eq_intervalIntegral_neg_two_two
       (fun x hx => by simp [wignerSemicircleDensity_eq_zero (two_le_abs_of_not_mem_Icc hx)])
@@ -637,7 +615,8 @@ private theorem semicircleStieltjes_eq_trig_integral {z : ℂ} (hz : 0 < z.im) :
     rw [show 4 - (2 * cos θ) ^ 2 = (2 * sin θ) ^ 2 by nlinarith [sin_sq_add_cos_sq θ],
       sqrt_sq (mul_nonneg (by norm_num) (sin_nonneg_of_mem_Icc hθ))]
   have hpi : (π : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr pi_ne_zero
-  have hd : (2 * (cos θ : ℂ) - z) ≠ 0 := by simpa using real_sub_ne_zero_of_im_pos hz (2 * cos θ)
+  have hd : (2 * (cos θ : ℂ) - z) ≠ 0 := by
+    simpa using Complex.ofReal_sub_ne_zero_of_im_pos hz (2 * cos θ)
   simp only [g, hsq]
   push_cast
   field_simp [hpi, hd]
@@ -652,7 +631,7 @@ private theorem joukowsky_partial_fraction {z w : ℂ} (hz : 0 < z.im) (hw : ‖
           (1 + w * Complex.exp (-((θ : ℂ) * Complex.I))))) -
       ((1 / (π : ℂ)) * (cos θ : ℂ) - (w + w⁻¹) / (2 * (π : ℂ))) := by
   have hden : 2 * (cos θ : ℂ) - z ≠ 0 := by
-    simpa using real_sub_ne_zero_of_im_pos hz (2 * cos θ)
+    simpa using Complex.ofReal_sub_ne_zero_of_im_pos hz (2 * cos θ)
   have h1 := one_add_mul_exp_ne_zero hw θ
   have h2 := one_add_mul_exp_neg_ne_zero hw θ
   have hpi : (π : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr pi_ne_zero

@@ -781,6 +781,27 @@ theorem clientResult_recoverOwnerBucketGenProg {U V w N metaBase d : ℕ} {s : M
         clientResult_readCompGMGenProg hidx_lt, clientState_readCompGMGenProg,
         prog_clientResult_pure]
 
+theorem clientState_recoverOwnerBucketGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (recoverOwnerBucketGenProg d) = s := by
+  rcases d with ⟨⟨cp, metaBase⟩, idx_d⟩
+  unfold StateTransitionSpec.clientState
+  dsimp only [recoverOwnerBucketGenProg, recoverOwnerTailProg]
+  simp only [pure_bind]
+  split_ifs
+  · rfl
+  · simp only [prog_runClient_state_bind, runClient_state_readCompGMGenProg]
+    split_ifs <;> simp
+
+theorem memoryCost_recoverOwnerBucketGenProg_le (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
+    memoryCost (recoverOwnerBucketGenProg d) s ≤ 6 := by
+  rcases d with ⟨⟨cp, metaBase⟩, idx_d⟩
+  dsimp only [recoverOwnerBucketGenProg, recoverOwnerTailProg]
+  simp only [pure_bind]
+  split_ifs
+  · simp
+  · simp only [Realization.memoryCost_bind', memoryCost_readCompGMGenProg]
+    split_ifs <;> simp
+
 /-- Precondition for recovering the owner bucket of dense item `d`. -/
 @[expose] def RecoverOwnerBucketPre (w : ℕ) : (CompParams × ℕ) × ℕ → Memory.State → Prop
   | ((cp, metaBase), d), s =>

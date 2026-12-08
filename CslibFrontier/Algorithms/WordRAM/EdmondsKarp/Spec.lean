@@ -27,7 +27,8 @@ import Mathlib.Tactic.Ring
 
 Defines the relocatable solver subroutine `Cslib.Algorithms.WordRAM.EdmondsKarp.ekProg` together
 with its exact-basis realization, `O(n ^ 5)` memory budget (`ekCost`), history admissibility, frame
-property, return-value bound, and end-to-end minimum-cut correctness (`ekProg_spec`).
+property, return-value bound, flow-network correctness (`ekProg_flow_spec`), and minimum-cut
+correctness (`ekProg_spec`).
 
 ## Main definitions
 
@@ -39,6 +40,9 @@ property, return-value bound, and end-to-end minimum-cut correctness (`ekProg_sp
 * `Cslib.Algorithms.WordRAM.EdmondsKarp.ekProg_realizes`: compilation to `Basis.exact`.
 * `Cslib.Algorithms.WordRAM.EdmondsKarp.memoryCost_ekProg_le`, `validHistory_ekProg`,
   `preservesAt_ekProg`, `ekProg_result_le`: cost, admissibility, frame, and return-value bound.
+* `Cslib.Algorithms.WordRAM.EdmondsKarp.ekProg_flow_spec`: flow-network correctness of `ekProg`
+  (maximum flow `f` stored at `sb + u * n + v`, minimum `s`–`t` cut `C = f.reachableCut`, and
+  return value `N.cutCapacity C`).
 * `Cslib.Algorithms.WordRAM.EdmondsKarp.ekProg_spec`: correctness of `ekProg` for minimum `s`–`t`
   cuts (`IsMinCutBetween (cutWeight W)`).
 -/
@@ -520,9 +524,9 @@ theorem ekProg_result_le (c : Ctx) (s t : ℕ) (st : Memory.State) :
 
 /-- **Correctness of dense Edmonds–Karp on a flow network.** On a state holding the capacities
 `N.cap ≤ B` at `mb`, `ekProg` leaves memory outside its scratch area unchanged, stores an integral
-maximum flow `f` at `flowAddr`, marks `C = f.reachableCut` via `distAddr < n` as a minimum `s`–`t`
-cut with `f.value = N.cutCapacity C`, and returns `N.cutCapacity C`. -/
-private theorem ekProg_flow_spec {n mb sb B : ℕ} (N : Network (Fin n)) (hst : N.s ≠ N.t)
+maximum flow `f` at `sb + u * n + v`, marks `C = f.reachableCut` via `distAddr < n` as a minimum
+`s`–`t` cut with `f.value = N.cutCapacity C`, and returns `N.cutCapacity C`. -/
+theorem ekProg_flow_spec {n mb sb B : ℕ} (N : Network (Fin n)) (hst : N.s ≠ N.t)
     (hB : ∀ u v, N.cap u v ≤ B) (hlay : mb + n * n ≤ sb) {st : Memory.State}
     (hW : ∀ u v : Fin n, st.mem (mb + u.val * n + v.val) = N.cap u v) :
     let c : Ctx := ⟨n, mb, sb, B⟩
@@ -530,7 +534,7 @@ private theorem ekProg_flow_spec {n mb sb B : ℕ} (N : Network (Fin n)) (hst : 
     let C : Finset (Fin n) := Finset.univ.filter fun x => st'.mem (distAddr c x.val) < n
     (∀ a, (a < sb ∨ sb + ekScratch n ≤ a) → st'.mem a = st.mem a) ∧
       ∃ f : N.Flow,
-        (∀ u v : Fin n, st'.mem (flowAddr c u.val v.val) = f u v) ∧
+        (∀ u v : Fin n, st'.mem (sb + u.val * n + v.val) = f u v) ∧
         (∀ x : Fin n, st'.mem (distAddr c x.val) ≤ n) ∧
         f.IsMaxFlow ∧ N.IsMinCut C ∧ C = f.reachableCut ∧
         f.value = (N.cutCapacity C : ℤ) ∧

@@ -40,29 +40,22 @@ private theorem multiQueryGame_ecbcDigest {F : List Bool → List Bool → List 
       (PRF.hashThenPRFWordHash id id (fun _ => cbcMacFamily F)) guess n =
     UHF.multiQueryGame pure (fun _ d => lpBlockValid ℓ d)
       (fun _ d (key : BitString d) => cbcMacFamily F (List.ofFn key)) guess n := by
-  simp only [UHF.multiQueryGame, Game.withSetup_pure, ProbComp.eval_bind, ProbComp.eval_pure]
-  congr 1
-  funext messages
-  congr 1
-  funext key
-  refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
-  have hEq (left right : List Bool) :
-      PRF.hashThenPRFWordHash id id (fun _ => cbcMacFamily F) n n key left =
-        PRF.hashThenPRFWordHash id id (fun _ => cbcMacFamily F) n n key right ↔
-      cbcMacFamily F (List.ofFn key) left = cbcMacFamily F (List.ofFn key) right := by
+  refine UHF.multiQueryGame_congr ?_ ?_
+  · intro d hd
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
+    subst d
+    rfl
+  · intro d hd key left right _ _
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
+    subst d
     constructor
     · intro h
-      have hleft : (cbcMacFamily F (List.ofFn key) left).length = n :=
-        (length_cbcMacFamily hlen (List.ofFn key) left).trans List.length_ofFn
-      have hright : (cbcMacFamily F (List.ofFn key) right).length = n :=
-        (length_cbcMacFamily hlen (List.ofFn key) right).trans List.length_ofFn
-      change BitString.ofList n (cbcMacFamily F (List.ofFn key) left) =
-        BitString.ofList n (cbcMacFamily F (List.ofFn key) right) at h
-      simpa only [BitString.ofFn_ofList hleft, BitString.ofFn_ofList hright] using
-        congrArg List.ofFn h
+      have hleft := (length_cbcMacFamily hlen (List.ofFn key) left).trans List.length_ofFn
+      have hright := (length_cbcMacFamily hlen (List.ofFn key) right).trans List.length_ofFn
+      simpa only [PRF.hashThenPRFWordHash, BitString.ofFn_ofList hleft,
+        BitString.ofFn_ofList hright] using congrArg List.ofFn h
     · intro h
       simp only [PRF.hashThenPRFWordHash, h]
-  simp only [hEq]
 
 /-- Theorem 6.6 of [BonehShoup2023], v0.6, §6.5.1.1, printed p. 234, in the word model.
 With independent uniform `n`-bit keys, ECBC from a length-preserving PRF is indistinguishable

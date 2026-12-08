@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps
--- Unfolds `recoverOwnerBucketGenProg` in `MetaSync` for read-only state and cost lemmas.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.MetaSync
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import Mathlib.Tactic.Ring
 import CslibFrontier.DataStructure.StateTransition.ClientMap
@@ -549,37 +547,6 @@ private theorem realizesBounded_feistelReconstruct :
     | (refine Nat.xor_lt_two_pow ?_ ?_ <;> exact lt_of_le_of_lt Nat.and_le_right hbm)
     | (rw [Nat.shiftLeft_eq, hmask, Nat.and_two_pow_sub_one_eq_mod,
          Nat.and_two_pow_sub_one_eq_mod]; exact hrec)
-
-private theorem clientState_recoverOwnerBucketGenProg (d : (CompParams × ℕ) × ℕ)
-    (s : Memory.State) :
-    (Memory.spec 0).clientState s (recoverOwnerBucketGenProg d) = s := by
-  rcases d with ⟨⟨cp, metaBase⟩, idx_d⟩
-  dsimp only [recoverOwnerBucketGenProg, recoverOwnerTailProg]
-  simp only [pure_bind]
-  split_ifs with hb0
-  · rfl
-  · rw [StateTransitionSpec.clientState_bind, clientState_readCompGMGenProg]
-    split_ifs with hd_slab
-    · exact clientState_readCompGMGenProg _ s
-    · rw [StateTransitionSpec.clientState_bind, clientState_readCompDTGenProg,
-        StateTransitionSpec.clientState_bind, clientState_readCompGMGenProg,
-        StateTransitionSpec.clientState_pure]
-
-private theorem memoryCost_recoverOwnerBucketGenProg_le (d : (CompParams × ℕ) × ℕ)
-    (s : Memory.State) :
-    memoryCost (recoverOwnerBucketGenProg d) s ≤ 6 := by
-  rcases d with ⟨⟨cp, metaBase⟩, idx_d⟩
-  dsimp only [recoverOwnerBucketGenProg, recoverOwnerTailProg]
-  simp only [pure_bind]
-  split_ifs with hb0
-  · simp only [memoryCost_pure]; omega
-  · rw [Realization.memoryCost_bind', memoryCost_readCompGMGenProg,
-      clientState_readCompGMGenProg]
-    split_ifs with hd_slab
-    · rw [memoryCost_readCompGMGenProg]; omega
-    · rw [Realization.memoryCost_bind', memoryCost_readCompDTGenProg,
-        clientState_readCompDTGenProg, Realization.memoryCost_bind',
-        memoryCost_readCompGMGenProg, clientState_readCompGMGenProg, memoryCost_pure]
 
 /-- Shared quotient-hash evaluation certificate at `(metaBase + 225, metaBase + 63)`. -/
 private theorem evalHashAtQuot_spec {w U N metaBase q : ℕ} {θ : QuotHashSeed U N}

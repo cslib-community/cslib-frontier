@@ -286,6 +286,18 @@ structure DictEnvGen (w : ℕ) (dp : DictParams) (base : ℕ) : Prop where
     dp = mkDictParams U V w₀ n_max h_space
   env : DictEnv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w base
 
+/-- The parameter bounds recorded by `DictEnvGen` for concrete parameters `mkDictParams`. -/
+theorem dictEnvGen_mk_bounds {w' U V w n_max h_space base : ℕ}
+    (h : DictEnvGen w' (mkDictParams U V w n_max h_space) base) :
+    0 < w ∧ n_max ≤ U ∧ U < 2 ^ w ∧ V ≤ 2 ^ w := by
+  obtain ⟨U', V', w₀, n', _, hw, hnU, hU, hV, heq⟩ := h.params
+  have hU' : U = U' := congrArg dpU heq
+  have hV' : V = V' := congrArg dpV heq
+  have hw' : w = w₀ := congrArg dpW heq
+  have hn' : n_max = n' := congrArg dpNMax heq
+  subst hU' hV' hw' hn'
+  exact ⟨hw, hnU, hU, hV⟩
+
 /-- Base address `d.2.1` in a parameter-free dictionary read/bucket input `(dp, (base, idx))`. -/
 @[succinct_param_simps]
 abbrev dictReadBase (d : DictParams × (ℕ × ℕ)) : ℕ := d.2.1
