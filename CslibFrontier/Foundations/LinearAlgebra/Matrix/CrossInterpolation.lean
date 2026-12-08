@@ -49,7 +49,7 @@ variable {m n : Type*} {k : ℕ}
 
 /-- The determinant of the selected minor bordered by entry `(i, j)`. This uses no division and
 is defined even when the selected minor is singular. -/
-@[expose] noncomputable def crossResidualNumerator {R : Type*} [CommRing R]
+@[expose] def crossResidualNumerator {R : Type*} [CommRing R]
     (A : Matrix m n R) (rows : Fin k → m) (cols : Fin k → n) (i : m) (j : n) : R :=
   (border (A.submatrix rows cols) (fun a => A (rows a) j)
     (fun a => A i (cols a)) (A i j)).det

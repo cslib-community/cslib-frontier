@@ -40,25 +40,18 @@ private theorem weighted_core : weighted.submatrix selectedRow selectedCol = 1 :
   fin_cases j
   rfl
 
-private theorem weighted_reconstructed :
-    crossInterpolation weighted selectedRow selectedCol = weighted := by
-  ext i j
-  rw [crossInterpolation_apply, weighted_core]
-  simp only [inv_one, one_mulVec, dotProduct, Fin.sum_univ_one]
-  fin_cases i <;> fin_cases j <;> norm_num [weighted, selectedRow, selectedCol]
-
--- Weighted entries count multiple interior completions: contraction is an integer larger than
--- the number of boundary assignments.
-example : (∑ i, ∑ j, weighted i j) = 28 := by
-  norm_num [weighted, Fin.sum_univ_succ]
-
+-- Weighted entries count multiple interior completions: the rank-one cross interpolant
+-- reconstructs `weighted` and contracts via `sum_crossInterpolation` to `28`.
 example :
-    (∑ i, ∑ j, weighted i j) =
-      (fun a => ∑ i, weighted i (selectedCol a)) ⬝ᵥ
-        ((weighted.submatrix selectedRow selectedCol)⁻¹ *ᵥ
-          fun a => ∑ j, weighted (selectedRow a) j) := by
-  conv_lhs => rw [← weighted_reconstructed]
-  exact sum_crossInterpolation weighted selectedRow selectedCol
+    crossInterpolation weighted selectedRow selectedCol = weighted ∧
+      (∑ i, ∑ j, crossInterpolation weighted selectedRow selectedCol i j) = 28 := by
+  refine ⟨?_, ?_⟩
+  · ext i j
+    rw [crossInterpolation_apply, weighted_core]
+    simp only [inv_one, one_mulVec, dotProduct, Fin.sum_univ_one]
+    fin_cases i <;> fin_cases j <;> norm_num [weighted, selectedRow, selectedCol]
+  · rw [sum_crossInterpolation, weighted_core]
+    norm_num [weighted, selectedRow, selectedCol, Matrix.mulVec, dotProduct, Fin.sum_univ_succ]
 
 -- A nonsymmetric two-dimensional core makes exchanging the marginals observable.
 private def oriented : Matrix (Fin 2) (Fin 3) ℚ := ![![1, 1, 2], ![0, 1, 4]]
@@ -83,20 +76,16 @@ private theorem oriented_reconstructed :
     (by simpa using rank_le_card_height oriented)
 
 example :
-    (∑ i, ∑ j, oriented i j) =
-      (fun a : Fin 2 => ∑ i, oriented i (Fin.castSucc a)) ⬝ᵥ
-        ((oriented.submatrix id Fin.castSucc)⁻¹ *ᵥ fun a => ∑ j, oriented a j) := by
-  conv_lhs => rw [← oriented_reconstructed]
-  exact sum_crossInterpolation oriented id Fin.castSucc
-
-example :
-    (fun a : Fin 2 => ∑ i, oriented i (Fin.castSucc a)) ⬝ᵥ
-        ((oriented.submatrix id Fin.castSucc)⁻¹ *ᵥ fun a => ∑ j, oriented a j) = 9 ∧
+    (∑ i, ∑ j, oriented i j) = 9 ∧
       (fun a : Fin 2 => ∑ j, oriented a j) ⬝ᵥ
         ((oriented.submatrix id Fin.castSucc)⁻¹ *ᵥ
           fun a => ∑ i, oriented i (Fin.castSucc a)) = 6 := by
-  simp only [oriented_inverse]
-  norm_num [oriented, Matrix.mulVec, dotProduct, Fin.sum_univ_succ]
+  constructor
+  · conv_lhs => rw [← oriented_reconstructed]
+    rw [sum_crossInterpolation, oriented_inverse]
+    norm_num [oriented, Matrix.mulVec, dotProduct, Fin.sum_univ_succ]
+  · simp only [oriented_inverse]
+    norm_num [oriented, Matrix.mulVec, dotProduct, Fin.sum_univ_succ]
 
 private def perturbed : Matrix (Fin 2) (Fin 3) ℚ := ![![1, 2, 4], ![3, 7, 12]]
 
@@ -131,11 +120,35 @@ example (A : Matrix (Fin 2) (Fin 3) ℚ) (i : Fin 2) (j : Fin 3) :
   rw [crossResidualNumerator_eq (by simp)]
   simp [crossInterpolation, Matrix.mul_apply]
 
--- A zero selected core is a valid matrix input but does not satisfy the reconstruction premise.
+-- A singular selected core violates `hdet`: `crossResidualNumerator` is `-1` even though
+-- `det = 0` and entry `(1, 1)` equals the zero cross interpolant, demonstrating why `hdet`
+-- is required in `crossResidualNumerator_eq` and `crossResidualNumerator_ne_zero_iff`.
 private def singularCore : Matrix (Fin 2) (Fin 2) ℚ := ![![0, 1], ![1, 0]]
 
-example : (singularCore.submatrix selectedRow selectedRow).det = 0 := by
-  rw [Matrix.det_fin_one]
-  rfl
+example :
+    (singularCore.submatrix selectedRow selectedRow).det = 0 ∧
+      crossResidualNumerator singularCore selectedRow selectedRow 1 1 = -1 ∧
+      crossInterpolation singularCore selectedRow selectedRow 1 1 = singularCore 1 1 := by
+  refine ⟨by rw [Matrix.det_fin_one]; rfl, ?_, ?_⟩
+  · let e : Fin 1 ⊕ Unit ≃ Fin 2 :=
+      (Equiv.sumCongr (Equiv.refl (Fin 1)) (Equiv.ofUnique Unit (Fin 1))).trans finSumFinEquiv
+    have hsub :
+        border (singularCore.submatrix selectedRow selectedRow)
+          (fun a => singularCore (selectedRow a) 1)
+          (fun a => singularCore 1 (selectedRow a)) (singularCore 1 1) =
+          singularCore.submatrix e e := by
+      ext (a | ⟨⟩) (b | ⟨⟩) <;>
+        (try obtain rfl : a = 0 := Fin.eq_zero a) <;>
+        (try obtain rfl : b = 0 := Fin.eq_zero b) <;> rfl
+    rw [crossResidualNumerator, hsub, Matrix.det_submatrix_equiv_self, Matrix.det_fin_two]
+    norm_num [singularCore]
+  · rw [crossInterpolation_apply]
+    have h0 : singularCore.submatrix selectedRow selectedRow = 0 := by
+      ext i j
+      fin_cases i
+      fin_cases j
+      rfl
+    rw [h0, Matrix.inv_zero]
+    norm_num [singularCore, selectedRow, dotProduct]
 
 end CslibFrontierTests.MatrixCrossInterpolation

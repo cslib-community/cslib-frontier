@@ -26,7 +26,9 @@ the existing random-iteration Grover algorithm finds a discrepancy with probabil
 minor. The search makes `Nat.sqrt d` phase queries, where `d` is the number of pairs of boundary
 assignments. This is one search stage in the quantum query model, counting calls to the residual
 phase oracle. Its implementation from boundary-entry evaluations has a separate cost, and no
-gate-complexity bound is asserted here.
+gate-complexity bound is asserted here. Composing repeated stages into an adaptive
+pivot-discovery loop and connecting `OpenBitNetwork` to `#SAT` (`ClauseNetwork`) counting are
+tracked in #12376.
 
 The construction combines the existing open-network contraction semantics, exact cross
 interpolation, and the search analysis of
@@ -59,25 +61,23 @@ Internal wires are contracted before either boundary assignment is summed. -/
     (N : OpenBitNetwork K (I ⊕ J) V E) : Matrix (I → Bool) (J → Bool) K :=
   fun x y => N.contraction (Sum.elim x y)
 
-open Classical in
 /-- Capping every exterior bit with the all-one table sums every entry of the boundary matrix.
 This includes an empty row side or column side, each of which has one assignment. -/
-theorem contraction_cap_eq_sum_boundaryMatrix [CommSemiring K]
+theorem contraction_cap_eq_sum_boundaryMatrix [DecidableEq I] [DecidableEq J] [CommSemiring K]
     (N : OpenBitNetwork K (I ⊕ J) V E) :
     (N.cap (Equiv.emptySum Empty (I ⊕ J)) (fun _ _ => 1)).contraction Empty.elim =
       ∑ x, ∑ y, N.boundaryMatrix x y := by
-  classical
-  let : DecidableEq (I ⊕ J) := Classical.decEq _
   rw [contraction_cap]
   simp only [Finset.prod_const_one, one_mul]
-  change (∑ z : I ⊕ J → Bool, N.contraction z) =
-    ∑ x : I → Bool, ∑ y : J → Bool, N.contraction (Sum.elim x y)
-  rw [← (Equiv.sumArrowEquivProdArrow I J Bool).symm.sum_comp, Fintype.sum_prod_type]
-  rfl
+  rw [← Fintype.sum_prod_type (f := fun p : (I → Bool) × (J → Bool) => N.boundaryMatrix p.1 p.2)]
+  convert Fintype.sum_equiv (Equiv.sumArrowEquivProdArrow I J Bool)
+    (fun z => N.contraction ((Empty.elim ⊕ᵥ z) ∘ (Equiv.emptySum Empty (I ⊕ J)).symm))
+    (fun p => N.boundaryMatrix p.1 p.2) fun z =>
+      congrArg N.contraction (funext fun x => by cases x <;> rfl)
 
 variable {k d : ℕ}
 
-open Classical in
+open scoped Classical in
 /-- Mark a boundary pair when its bordered determinant is nonzero. With a nonsingular selected
 minor, this is exactly disagreement with the cross interpolant. `index` specifies the query
 register's numbering of boundary assignments. -/
@@ -89,12 +89,11 @@ register's numbering of boundary assignments. -/
 
 variable [Field K] (N : OpenBitNetwork K (I ⊕ J) V E)
 
-open Classical in
 /-- A nonsingular cross either reconstructs the capped contraction from selected marginals,
 or a concrete `Nat.sqrt d`-query Grover stage finds a discrepancy with probability at least
 `1/4`. The discrepancy also certifies that the boundary matrix has rank greater than `k`.
 This is a single-stage query statement, counting calls to the residual phase oracle. -/
-theorem cross_reconstruct_or_search (rows : Fin k → (I → Bool))
+theorem cross_reconstruct_or_search [DecidableEq I] [DecidableEq J] (rows : Fin k → (I → Bool))
     (cols : Fin k → (J → Bool)) (index : Fin d ≃ (I → Bool) × (J → Bool))
     (hdet : (N.boundaryMatrix.submatrix rows cols).det ≠ 0) :
     (Matrix.crossInterpolation N.boundaryMatrix rows cols = N.boundaryMatrix ∧
@@ -108,7 +107,6 @@ theorem cross_reconstruct_or_search (rows : Fin k → (I → Bool))
           (Quantum.run (Quantum.randomGrover d (Nat.sqrt d + 1))
             (Quantum.randomGroverInit d (Nat.sqrt d + 1))
             (N.crossOracle rows cols index) (Nat.sqrt d)) z) := by
-  classical
   by_cases h : Matrix.crossInterpolation N.boundaryMatrix rows cols = N.boundaryMatrix
   · left
     refine ⟨h, ?_⟩
