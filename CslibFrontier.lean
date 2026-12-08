@@ -2913,6 +2913,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.ConstraintS
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.SizedGraph
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Typing
 public import CslibFrontier.Computability.Circuit.Boolean.Synthesis
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Concrete
 public import CslibFrontier.Computability.GenericRAM.Native.HeavyBranchFold
 public import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Circuit
