@@ -20,10 +20,10 @@ import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Real.Pi.Bounds
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 
@@ -587,17 +587,16 @@ private theorem fejerBump_approx {n r : ℕ} {a : ℕ → Bool}
   set wR : ℕ → ℝ := fun m => bitVal ℝ (a (n - m)) - c
   set aff : ℝ[X] := C (1 : ℝ) - C (2 / (n : ℝ)) * X
   set Q : ℝ[X] := C c + (leftBumpPoly r n Γ wL).comp aff + (leftBumpPoly r n Γ wR).comp (-aff)
-  have haff_deg : aff.natDegree ≤ 1 := le_trans (natDegree_sub_le _ _)
-    (max_le (by simp only [natDegree_C, zero_le])
-      (le_trans (natDegree_C_mul_le _ _) natDegree_X_le))
+  have haff_deg : aff.natDegree ≤ 1 :=
+    (by compute_degree! : (C (1 : ℝ) - C (2 / (n : ℝ)) * X).natDegree ≤ 1)
   have hQ_deg : Q.natDegree ≤ r - 1 := by
-    refine le_trans (natDegree_add_le _ _) (max_le
-      (le_trans (natDegree_add_le _ _) (max_le (by simp only [natDegree_C, zero_le])
-        (le_trans natDegree_comp_le
-          (by nlinarith only [haff_deg, natDegree_leftBumpPoly_le r n Γ wL]))))
-      (le_trans natDegree_comp_le (by
-        have hnaff : (-aff).natDegree ≤ 1 := by rwa [natDegree_neg]
-        nlinarith only [hnaff, natDegree_leftBumpPoly_le r n Γ wR])))
+    have hL : ((leftBumpPoly r n Γ wL).comp aff).natDegree ≤ r - 1 :=
+      natDegree_comp_le.trans (by nlinarith [haff_deg, natDegree_leftBumpPoly_le r n Γ wL])
+    have hR : ((leftBumpPoly r n Γ wR).comp (-aff)).natDegree ≤ r - 1 :=
+      natDegree_comp_le.trans
+        (by nlinarith [natDegree_neg aff, haff_deg, natDegree_leftBumpPoly_le r n Γ wR])
+    dsimp only [Q]
+    compute_degree!
   have hwL : ∀ m < Γ, |wL m| ≤ 1 := fun m _ => by
     dsimp only [wL, c]; cases a m <;> cases a Γ <;> norm_num [bitVal]
   have hwR : ∀ m < Γ, |wR m| ≤ 1 := fun m _ => by

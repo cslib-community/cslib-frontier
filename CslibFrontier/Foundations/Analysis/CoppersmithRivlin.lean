@@ -1198,11 +1198,9 @@ private theorem eval_fejerSinPoly_cos_mul_sin (r : ℕ) (θ₀ θ : ℝ) :
 theorem natDegree_fejerCosPoly_le (r : ℕ) (θ₀ : ℝ) :
     (fejerCosPoly r θ₀).natDegree ≤ r - 1 := by
   unfold fejerCosPoly
-  refine le_trans (natDegree_C_mul_le _ _)
-    (le_trans (natDegree_add_le _ _) (max_le (by rw [natDegree_one]; exact Nat.zero_le _) ?_))
-  refine le_trans (natDegree_C_mul_le _ _) (natDegree_sum_le_of_forall_le _ _ fun m hm => ?_)
-  refine le_trans (natDegree_C_mul_le _ _) ?_
-  rw [Chebyshev.natDegree_T, Int.natAbs_natCast]
+  compute_degree!
+  refine natDegree_sum_le_of_forall_le _ _ fun m hm => ?_
+  compute_degree!
   have := (mem_Ico.mp hm).right
   omega
 
@@ -1210,11 +1208,11 @@ private theorem natDegree_fejerSinPoly_le {r : ℕ} (hr : 2 ≤ r) (θ₀ : ℝ)
     (fejerSinPoly r θ₀).natDegree + 1 ≤ r - 1 := by
   have hle : (fejerSinPoly r θ₀).natDegree ≤ r - 2 := by
     unfold fejerSinPoly
-    refine le_trans (natDegree_C_mul_le _ _) (natDegree_sum_le_of_forall_le _ _ fun m hm => ?_)
-    refine le_trans (natDegree_C_mul_le _ _) ?_
-    rw [Chebyshev.natDegree_U, show ((m : ℤ) - 1 + 1) = (m : ℤ) by ring, Int.natAbs_natCast]
-    have h1 := (mem_Ico.mp hm).left
-    have h2 := (mem_Ico.mp hm).right
+    compute_degree!
+    refine natDegree_sum_le_of_forall_le _ _ fun m hm => ?_
+    compute_degree!
+    rw [Chebyshev.natDegree_U, Int.subNatNat_eq_coe]
+    have := mem_Ico.mp hm
     omega
   omega
 
