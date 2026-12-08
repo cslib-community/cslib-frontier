@@ -301,6 +301,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
 public import CslibFrontier.Computability.DecisionTree.FreeM
 public import CslibFrontier.Foundations.BooleanAnalysis.CharacterProjection
+public import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionStep
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
 public import CslibFrontier.Computability.Circuit.Boolean.Convolution

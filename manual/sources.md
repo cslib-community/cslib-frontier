@@ -9561,6 +9561,14 @@ Michael Sipser and Daniel A. Spielman.
 Section VI (Lemma 15, pp. 1715-1716) provides the local-to-global distance formula.
 The formalization marks two-code, asymmetric, arbitrary-alphabet, and finite-ring extensions as original adaptations.
 
+<a id="bonetpitassiraz2000"></a>
+## bonetpitassiraz2000
+
+Maria Luisa Bonet, Toniann Pitassi and Ran Raz.
+"On Interpolation and Automatization for Frege Systems."
+*SIAM Journal on Computing* 29(6):1939–1967, 2000 (bibliography key `BonetPitassiRaz2000`). https://doi.org/10.1137/S0097539798353230 ; author copy https://www.cs.upc.edu/~bonet/revistas/siam3.pdf (SHA-256 `5a8a5c3f`, inspected 2026-12-07 UTC: §2 Definitions 2.1–2.2 pp. 1944–1945 defining a two-sided `TC⁰`-Frege calculus with unordered multiset gate inputs, separate negation and binary parity `⊕_0, ⊕_1` connectives, and left/right threshold rules; on p. 1964 Claim 7.41 proves modular-residue cancellation and the final paragraph of its proof invokes efficient `TC⁰`-Frege PHP proofs as background without supplying our explicit depth-`3` construction or constants).
+Credited as background inspiration in [ThresholdFrege/Basic.lean](../CslibFrontier/Logics/Propositional/Frege/ThresholdFrege/Basic.lean) for the library-original one-sided Tait-style `TC0Frege` calculus (ordered inputs, pushed-down negation, six one-sided threshold axiom schemata, tree-node-count size treating an indexed threshold gate as one symbol) and its explicit depth-`3` PHP refutation.
+
 <a id="cayley1849"></a>
 ## cayley1849
 
