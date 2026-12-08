@@ -96,10 +96,8 @@ register_result "res-lin-tseitin-and-separations" where
         Theorem 19 (p = 2)",
       locator := "arXiv:0708.1529, §3 pp. 9–10, §6.2 p. 22" },
     { paper := PartTzameret2020,
-      theorem := "Definition 5, Proposition 6 (soundness), and Theorem 16 (DAG-like p = 2 \
-        specialization)",
-      locator := "LIPIcs ITCS 2020 vol. 151, §3 pp. 19:13–19:14, 19:19" },
-    { paper := ItsyksonSokolov2020, theorem := unverified, locator := unverified }
+      theorem := "Definition 5 and Proposition 6 (soundness)",
+      locator := "LIPIcs ITCS 2020 vol. 151, §3 pp. 19:13–19:14" }
   ]
   theorems := [
     Cslib.Logic.PL.ResLin.toResLin_of_resolution,
@@ -111,37 +109,39 @@ register_result "res-lin-tseitin-and-separations" where
   scope := "Full contraction-enabled DAG-like Res(lin_R) with syntactic weakening over an \
     arbitrary commutative ring R (and Res(⊕) at R = ZMod 2), measured in Cook–Reckhow bit-size \
     ResXorRefutableInBitSize (summing 1 + ∑ e ∈ C, (1 + e.coeff.support.card) across clauses C, \
-    matching Part–Tzameret ITCS 2020 p. 19:14): linearly simulates Resolution, refutes \
-    odd-charge Tseitin CNFs of max degree Δ in bit-size ≤ (|V| * (7 * 2^Δ + 2) + 2) * \
-    ((|V| + 2) * Δ + 5) (and 3-CNF grid3TseitinCNF in polynomial bit-size), and unconditionally \
-    separates Res(⊕) in Cook–Reckhow bit-size from both Resolution (on expanders) and \
-    bounded-depth Hilbert AC⁰-Frege (on 3-CNF grid3TseitinCNF). Note: Part–Tzameret Proposition 6 \
-    also includes implicational completeness (only soundness is proved here), and Theorem 16 is \
-    stated for tree-like mod-p proofs (specialized here to DAG-like p = 2)."
+    matching Part–Tzameret ITCS 2020 §3 Def. 5 p. 19:14): linearly simulates Resolution, \
+    refutes odd-charge Tseitin CNFs of max degree Δ in bit-size ≤ (|V| * (7 * 2^Δ + 2) + 2) * \
+    ((|V| + 2) * Δ + 5) (and 3-CNF grid3TseitinCNF in polynomial bit-size, matching \
+    Raz–Tzameret arXiv:0708.1529 Theorem 19 at p = 2), and unconditionally separates Res(⊕) in \
+    Cook–Reckhow bit-size from both Resolution (on expanders) and bounded-depth Hilbert \
+    AC⁰-Frege (on 3-CNF grid3TseitinCNF). Related work not formalized here: Part–Tzameret \
+    Proposition 6 also states implicational completeness (only soundness is proved here), \
+    Part–Tzameret ITCS 2020 Theorem 16 proves the strictly stronger tree-like mod-p Tseitin \
+    upper bound for general primes p, and Itsykson–Sokolov (2020) studies the semantic-weakening \
+    Res(⊕) variant (where these syntactic-weakening upper bounds hold a fortiori)."
 
 register_result "res-lin-subset-sum-bit-size" where
   title := "Exponential DAG Res(lin_ℚ) Cook–Reckhow bit-size lower bound for Binary Value \
     Principle and CP ≰ Res(lin_ℚ)"
   topic := "proof complexity"
-  sources := [
-    { paper := PartTzameret2020,
-      theorem := "Theorem 21",
-      locator := "LIPIcs ITCS 2020 vol. 151, §4 p. 19:22 (arXiv:1806.09383 Theorem 23 p. 23)" }
-  ]
+  original := true
+  sources := []
   theorems := [
     Cslib.Logic.PL.ResLin.two_pow_le_bitSize_sq_bvp,
     Cslib.Logic.PL.ResLin.refutableInBitSize_bvp,
     Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp
   ]
   review := .recorded
-  scope := "Standard Cook–Reckhow binary proof size (proofBitSize) for full contraction-enabled \
-    DAG-like Res(lin_ℚ) refuting BVP_0(n): 1 + ∑_{i=0}^{n-1} 2^i x_i = 0. Proves \
-    2^(n - 1) ≤ 24 * (proofBitSize ls)^2 for all n ≥ 2 via an elementary mod-p Cramer-pivot / \
-    Hadamard bit-length argument (using weights 2^0, …, 2^{n-1}), paired with an O(n^3)-bit \
-    Cutting Planes refutation yielding CP ≰ Res(lin_ℚ) in bit-size. Note that Part–Tzameret \
-    Theorem 21 proves the stronger clause-count bound 2^((1 - 0.5 log₂ 3) n) on \
+  scope := "Library-original Cook–Reckhow binary coefficient bit-size (proofBitSize) lower bound \
+    for full contraction-enabled DAG-like Res(lin_ℚ) refuting BVP_0(n): \
+    1 + ∑_{i=0}^{n-1} 2^i x_i = 0. Proves 2^(n - 1) ≤ 24 * (proofBitSize ls)^2 for all n ≥ 2 via \
+    an elementary mod-p Cramer-pivot / Hadamard bit-length argument (using weights \
+    2^0, …, 2^{n-1}), paired with an O(n^3)-bit Cutting Planes refutation yielding \
+    CP ≰ Res(lin_ℚ) in bit-size. Does not formalize Part–Tzameret (ITCS 2020 Theorem 21 p. 19:22; \
+    arXiv:1806.09383 Theorem 23 p. 23), which proves the strictly stronger clause-count lower \
+    bound 2^((1 - 0.5 log₂ 3) n) independent of coefficient magnitudes on \
     1 + 2 x_1 + … + 2^n x_n = 0 via Lemma 19 (|I(g)| · |K(g)| ≤ 3^n) and fat-clause translation \
-    (Theorem 18), whereas this proof depends on coefficient bit-lengths."
+    (Theorem 18); that clause-count lower bound remains open."
 
 register_result "stabbing-planes-tseitin-quasipoly" where
   title := "Stabbing Planes: simulation of Cutting Planes/Resolution and quasipolynomial Tseitin \
@@ -167,26 +167,30 @@ register_result "stabbing-planes-tseitin-quasipoly" where
     degree and exponential Resolution size on expanders."
 
 register_result "stabbing-planes-communication-depth-lb" where
-  title := "Stabbing Planes real communication protocol extraction and monotone-interpolation \
-    reduction"
+  title := "Stabbing Planes clause-search real communication extraction and unit-shared-support \
+    monotone interpolation"
   topic := "proof complexity"
-  sources := [
-    { paper := BeameEtAl2018StabbingPlanes,
-      theorem := "Definitions 15–16, Lemma 17 (real-protocol half), and Corollary 23",
-      locator := "LIPIcs ITCS 2018 vol. 94, §5.1 p. 10:13, §5.2 p. 10:17 \
-        (arXiv:1710.03219 §6 pp. 20–22)" }
-  ]
+  original := true
+  sources := []
   theorems := [
     Cslib.Logic.PL.StabbingPlanes.exists_realProtocol_of_tree,
     Cslib.Logic.PL.StabbingPlanes.exists_realProtocol_exceedsAt_of_stabbingPlanes
   ]
   review := .recorded
-  scope := "Unrestricted two-party real communication protocol extraction for multi-clause-leaf \
-    Stabbing Planes trees: compiles any tree T refuting φ into a RealProtocol solving SearchCNF φ \
-    of depth ≤ T.depth + ⌈log₂ |φ|⌉ and ≤ T.size * |φ| leaves (faithful to the real-protocol half \
-    of ITCS 2018 Lemma 17 and Corollary 23, with binary search over φ replacing Carathéodory \
-    O(log n) leaf search), together with monotone-interpolation RealProtocol extraction for split \
-    CNFs (exists_realProtocol_exceedsAt_of_stabbingPlanes)."
+  scope := "Library-original clause-search two-party real communication extraction for \
+    multi-clause-leaf Stabbing Planes trees with unrestricted internal coefficients and leaf \
+    Farkas multipliers (related to, but strictly weaker than, Beame–Fleming–Impagliazzo–\
+    Kolokolova–Pankratov–Pitassi–Robere ITCS 2018 §5.1 Defs. 15–16, Lemma 17, and §5.2 \
+    Corollary 23; arXiv:1710.03219 §6). Two explicit restrictions apply: (a) \
+    exists_realProtocol_of_tree compiles T into a RealProtocol solving SearchCNF φ of depth \
+    ≤ T.depth + ⌈log₂ |φ|⌉ and ≤ T.size * |φ| leaves via binary search over all clauses of φ \
+    rather than Carathéodory (n + 1)-support sparsification O(T.depth + log n) / O(T.size * n) \
+    (exponentially worse when |φ| = 2^{Θ(n)}); and (b) \
+    exists_realProtocol_exceedsAt_of_stabbingPlanes additionally imposes the single-shared-\
+    variable hypothesis hunit on every clause of ΓA (∀ c ∈ ΓA, ∀ i₁ i₂, c.toIneq.coeff (.inl i₁) \
+    ≠ 0 → c.toIneq.coeff (.inl i₂) ≠ 0 → i₁ = i₂, excluding multi-shared-variable clauses such \
+    as x₀ ∨ x₁ ∨ ¬y), with depth ≤ T.depth + ⌈log₂ |ΓA|⌉ and ≤ T.size * max 1 |ΓA| leaves. \
+    Full Carathéodory Lemma 17 and unrestricted-shared-support Corollary 23 remain open."
 
 register_result "stabbing-planes-bounded-weight-depth-lb" where
   title := "Stabbing Planes deterministic communication extraction and bounded-weight IP-lifted \

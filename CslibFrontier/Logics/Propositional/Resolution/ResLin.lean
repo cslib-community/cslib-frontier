@@ -34,14 +34,16 @@ import Mathlib.Tactic.Ring
 
 /-!
 # Resolution over Linear Equations (`Res(lin_R)` & `Res(⊕)`), Tseitin Upper Bounds, and
-Part–Tzameret Exponential DAG Subset-Sum Lower Bounds (`CP ≰ Res(lin_ℚ)`)
+Exponential DAG `Res(lin_ℚ)` Bit-Size Lower Bounds on Binary Subset-Sum (`CP ≰ Res(lin_ℚ)`)
 
 This module formalizes the canonical propositional proof system **Resolution over linear equations**
 `Res(lin_R)` over an arbitrary commutative ring `R` (introduced by
-[Raz and Tzameret][RazTzameret2008], specialized over `𝔽₂` as `Res(⊕)` by
-[Itsykson and Sokolov][ItsyksonSokolov2020]), together with a binary proof-size formalization of
-the exponential DAG-like `Res(lin_ℚ)` Subset-Sum lower bound of
-[Part and Tzameret][PartTzameret2020]:
+[Raz and Tzameret][RazTzameret2008], with the general-ring definition and Cook–Reckhow bit-size
+measure of [Part and Tzameret][PartTzameret2020]; cf. the semantic-weakening `𝔽₂` variant
+`Res(⊕)` of [Itsykson and Sokolov][ItsyksonSokolov2020]), together with a library-original
+binary-coefficient bit-size lower bound for DAG-like `Res(lin_ℚ)` refuting `BVP_0(n)` (dependent on
+coefficient bit-lengths, rather than the stronger clause-count theorem of
+[Part and Tzameret][PartTzameret2020]):
 
 1. **Canonical `Res(lin_R)` and `Res(⊕)` (`Cslib.Logic.PL.ResLin`):**
    - `LinEq V R` encodes a linear equation `const + ∑ v, coeff v * x_v = 0` over `[CommRing R]`.
@@ -64,27 +66,28 @@ the exponential DAG-like `Res(lin_ℚ)` Subset-Sum lower bound of
      `Res(⊕)` refutation of `CNF.tseitinFormula ends χ` of Cook–Reckhow bit-size at most
      `(|V| * (7 * 2 ^ Δ + 2) + 2) * ((|V| + 2) * Δ + 5)`
      (`ResLin.refutableInBitSize_resXor_tseitin`).
-     Because `ResLin.IsProof` uses syntactic weakening rather than the semantic weakening of
-     [ItsyksonSokolov2020], upper bounds hold *a fortiori* in the semantic-weakening system.
-     Note that [PartTzameret2020] Proposition 6 states both soundness and implicational
-     completeness (only soundness is formalized here), and Theorem 16 constructs tree-like
-     mod-`p` Tseitin refutations (here DAG-like `p = 2`).
+     Related work not formalized here: `ResLin.IsProof` uses syntactic weakening (`C ⊆ D`) rather
+     than the semantic weakening of [ItsyksonSokolov2020] (so upper bounds hold *a fortiori* in
+     that system); [PartTzameret2020] Proposition 6 also states implicational completeness (only
+     soundness is formalized here); and [PartTzameret2020] Theorem 16 proves the strictly stronger
+     tree-like mod-`p` Tseitin upper bound for general primes `p` (whereas here we formalize
+     DAG-like `p = 2`, matching [RazTzameret2008] Theorem 19 at `p = 2`).
    - Instantiating on `grid3TseitinCNF n` (`3-CNF`, max degree `≤ 3`) and constant-degree expanders
      (`RotationMap.expander`) yields unconditional exponential separations of Cook–Reckhow bit-size
      `Res(⊕)` over both canonical Resolution
      (`ResLin.not_exists_polynomiallyBounded_resolution_simulates_resXor`) and bounded-depth
      Hilbert `AC⁰`-Frege
      (`ResLin.not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf`).
-3. **Exponential DAG-like `Res(lin_ℚ)` bit-size lower bound on
-   `BVP_0(n): 1 + ∑_{i=0}^{n-1} 2^i x_i = 0` ([PartTzameret2020]) and `CP ≰ Res(lin_ℚ)`:**
-   - Proves the exponential DAG-like `Res(lin_ℚ)` lower bound on `BVP_0(n)` in standard
-     Cook–Reckhow binary proof size (`2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2`, so
+3. **Library-original exponential DAG-like `Res(lin_ℚ)` binary-coefficient bit-size lower bound on
+   `BVP_0(n): 1 + ∑_{i=0}^{n-1} 2^i x_i = 0` and `CP ≰ Res(lin_ℚ)`:**
+   - Proves a library-original exponential DAG-like `Res(lin_ℚ)` lower bound on `BVP_0(n)` in
+     standard Cook–Reckhow binary proof size (`2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2`, so
      `proofBitSize ls = Ω(2^(n/2))`) via an elementary mod-`p` Cramer-pivot / Hadamard bit-length
-     argument (using weights `2^0, …, 2^{n-1}`). Note that [PartTzameret2020] (ITCS 2020 Theorem 21
-     p. 19:22; arXiv:1806.09383 Theorem 23 p. 23) proves the stronger clause-count lower bound
-     `2 ^ ((1 - 0.5 log₂ 3) n)` on `1 + 2 x_1 + … + 2^n x_n = 0` via Lemma 19
-     (`|I(g)| · |K(g)| ≤ 3^n`) and fat-clause translation (Theorem 18), whereas the proof here
-     depends on binary coefficient bit-lengths.
+     argument (using weights `2^0, …, 2^{n-1}`). This does **not** formalize [PartTzameret2020]
+     (ITCS 2020 Theorem 21 p. 19:22; arXiv:1806.09383 Theorem 23 p. 23), which proves the strictly
+     stronger clause-count lower bound `2 ^ ((1 - 0.5 log₂ 3) n)` independent of coefficient
+     magnitudes on `1 + 2 x_1 + … + 2^n x_n = 0` via Lemma 19 (`|I(g)| · |K(g)| ≤ 3^n`) and
+     fat-clause translation (Theorem 18); that clause-count lower bound remains open.
    - Rule mapping: `ResLin.IsProof` has syntactic weakening (`C ⊆ D`) and `Finset` set contraction,
      plus the sound rules `tautZero` (`0 = 0`) and non-zero-divisor `scaleContract`, while
      `proofBitSize` sums `Nat.log 2 |num| + Nat.log 2 den + 2` over every coefficient of every
@@ -134,9 +137,9 @@ the exponential DAG-like `Res(lin_ℚ)` Subset-Sum lower bound of
   `Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf`:
   unconditional exponential separations `Resolution ⊊_{exp} Res(⊕)` and `AC⁰-Frege ⊉ Res(⊕)`
   (the latter on 3-CNFs).
-* `Cslib.Logic.PL.ResLin.two_pow_le_bitSize_sq_bvp`: binary proof-size formalization of the
-  exponential DAG-like `Res(lin_ℚ)` Subset-Sum lower bound on `BVP_0(n)` [PartTzameret2020] for
-  all `n ≥ 2`.
+* `Cslib.Logic.PL.ResLin.two_pow_le_bitSize_sq_bvp`: library-original exponential Cook–Reckhow
+  binary-coefficient bit-size lower bound for DAG-like `Res(lin_ℚ)` refuting `BVP_0(n)` for all
+  `n ≥ 2` (does not formalize the stronger clause-count theorem [PartTzameret2020] Theorem 21).
 * `Cslib.Logic.PL.ResLin.refutableInBitSize_bvp`,
   `Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp`:
   `O(n ^ 3)`-bit Cutting Planes refutation of `BVP_0(n)` and unconditional non-simulation
@@ -316,10 +319,12 @@ theorem holds_clauseToLinClause_iff {V R : Type*} [DecidableEq V] [Ring R] [Deci
   {C | ∃ c ∈ φ, C = clauseToLinClause c}
 
 /-- **Canonical full contraction-enabled DAG-like `Res(lin_R)` proof system**
-[RazTzameret2008; ItsyksonSokolov2020; PartTzameret2020]: listed from last line to first.
+([RazTzameret2008] Def. 3.1; [PartTzameret2020] ITCS 2020 §3 Def. 5; cf. the semantic-weakening
+`𝔽₂` variant of [ItsyksonSokolov2020]): listed from last line to first.
 Exact set contraction is built into `Finset` union, alongside scalar contraction (`scaleContract`),
 arbitrary `R`-linear combination (`linComb`), nonzero-constant simplification (`simplify`),
-weakening (`weaken`), trivial axiom `0 = 0` (`tautZero`), and Boolean axioms (`boolAx`). -/
+syntactic weakening (`weaken`), trivial axiom `0 = 0` (`tautZero`), and Boolean axioms
+(`boolAx`). -/
 inductive IsProof {V R : Type*} [DecidableEq V] [CommRing R] [DecidableEq R]
     (Γ : Set (LinClause V R)) : List (LinClause V R) → Prop
   /-- Empty derivation. -/
@@ -380,10 +385,10 @@ theorem length_le_proofXorBitSize {V : Type*} (ls : List (LinClause V (ZMod 2)))
     omega
 
 /-- `Res(⊕)` refutability in Cook–Reckhow symbol/bit-size at most `s`: canonical specialization of
-`Res(lin_R)` to `R = ZMod 2` (after [ItsyksonSokolov2020] and [PartTzameret2020] ITCS 2020 §3
-p. 19:14, using syntactic weakening `C ⊆ D` rather than semantic weakening, so upper bounds hold
-*a fortiori* in the semantic-weakening system). Strictly stronger than line-count refutability
-`RefutableInSize` (`length_le_proofXorBitSize`). -/
+`Res(lin_R)` to `R = ZMod 2` (matching [PartTzameret2020] ITCS 2020 §3 Def. 5 p. 19:14; using
+syntactic weakening `C ⊆ D` rather than the semantic weakening of [ItsyksonSokolov2020], so upper
+bounds hold *a fortiori* in the semantic-weakening system). Strictly stronger than line-count
+refutability `RefutableInSize` (`length_le_proofXorBitSize`). -/
 @[expose] def ResXorRefutableInBitSize {V : Type*} [DecidableEq V] (φ : CNF V) (s : ℕ) : Prop :=
   ∃ ls : List (LinClause V (ZMod 2)),
     IsProof (cnfToLinClauses φ) ls ∧ (∅ : LinClause V (ZMod 2)) ∈ ls ∧ proofXorBitSize ls ≤ s
@@ -938,10 +943,11 @@ private theorem sum_incidence_eq_ofConst_one {V E : Type*} [Fintype V] [Decidabl
     rw [hpar_zmod, hodd]; rfl
 
 /-- **Polynomial Cook–Reckhow bit-size `Res(⊕)` refutation of any odd-charge Tseitin formula**
-[RazTzameret2008; ItsyksonSokolov2020; PartTzameret2020]: for any multigraph `ends : E → Sym2 V`
-with max incidence degree at most `Δ` and odd total charge `χ`, `Res(⊕)` refutes
-`CNF.tseitinFormula ends χ` in total Cook–Reckhow bit-size (`proofXorBitSize`) at most
-`(|V| * (7 * 2 ^ Δ + 2) + 2) * ((|V| + 2) * Δ + 5)`. -/
+([RazTzameret2008] Theorem 19 at `p = 2`; cf. [PartTzameret2020] Theorem 16 for the stronger
+tree-like mod-`p` upper bound and [ItsyksonSokolov2020] for semantic-weakening `Res(⊕)`): for any
+multigraph `ends : E → Sym2 V` with max incidence degree at most `Δ` and odd total charge `χ`,
+`Res(⊕)` refutes `CNF.tseitinFormula ends χ` in total Cook–Reckhow bit-size (`proofXorBitSize`) at
+most `(|V| * (7 * 2 ^ Δ + 2) + 2) * ((|V| + 2) * Δ + 5)`. -/
 theorem refutableInBitSize_resXor_tseitin {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E]
     [DecidableEq E] (ends : E → Sym2 V) (χ : V → Bool) {Δ : ℕ}
     (hdeg : ∀ v : V, (Multigraph.incidence ends v).card ≤ Δ)
@@ -1055,7 +1061,7 @@ theorem refutableInBitSize_resXor_grid3Tseitin (n : ℕ) :
   norm_num
 
 /-- **Unconditional exponential separation `AC⁰-Frege ⊉ Res(⊕)` on a 3-CNF Tseitin family**
-[RazTzameret2008; ItsyksonSokolov2020; PartTzameret2020]: for every fixed alternation depth `d`,
+([RazTzameret2008] Theorem 19 at `p = 2`; [BenSasson2002]): for every fixed alternation depth `d`,
 no `PolynomiallyBounded` function simulates Cook–Reckhow bit-size `Res(⊕)`
 (`ResXorRefutableInBitSize`) in depth-`d` Hilbert `Frege` (`Frege.proofSize`) on the 3-CNF family
 `Tseitin.grid3TseitinCNF n`. -/
@@ -1096,7 +1102,7 @@ theorem not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf (d : ℕ) :
   exact absurd (h1.trans hsz') (not_le_of_gt hs_lt)
 
 /-- **Strict exponential separation `Resolution ⊊_{exp} Res(⊕)`**
-[RazTzameret2008; ItsyksonSokolov2020; PartTzameret2020; Urquhart1987; BenSassonWigderson2001]:
+([RazTzameret2008] Prop. 1 & Theorem 19 at `p = 2`; [Urquhart1987]; [BenSassonWigderson2001]):
 `Res(⊕)` linearly simulates Resolution (`toResLin_of_resolution`) and refutes bounded-degree
 expander Tseitin formulas in quadratic Cook–Reckhow bit-size (`refutableInBitSize_resXor_tseitin`),
 whereas canonical Resolution requires exponential line count—no `PolynomiallyBounded` function
@@ -1143,7 +1149,7 @@ theorem not_exists_polynomiallyBounded_resolution_simulates_resXor :
 
 end ResXorTseitin
 
-/-! ### Part 3: Part–Tzameret Exponential DAG `Res(lin_ℚ)` Lower Bound on Binary Subset-Sum
+/-! ### Part 3: Exponential DAG `Res(lin_ℚ)` Bit-Size Lower Bound on Binary Subset-Sum
 (`BVP_0(n)`) via a Mod-`p` Bad-Prime-Product Proof -/
 
 section SubsetSumModP
@@ -1762,15 +1768,17 @@ private theorem two_pow_sub_one_le_six_mul_of_forall_prime_dvd {n B E : ℕ} (hn
   have h5 : n * 2 ^ (n - 1) ≤ n * (6 * E) := by nlinarith
   exact Nat.le_of_mul_le_mul_left h5 (by omega)
 
-/-- **Exponential DAG-Like `Res(lin_ℚ)` Binary-Size Lower Bound for `BVP_0(n)`**
-(cf. [PartTzameret2020], ITCS 2020 Theorem 21 p. 19:22; arXiv:1806.09383 Theorem 23 p. 23): for
+/-- **Exponential DAG-Like `Res(lin_ℚ)` Binary-Coefficient Bit-Size Lower Bound for `BVP_0(n)`**
+(library-original bit-size lower bound; does **not** formalize the stronger clause-count theorem
+[PartTzameret2020] ITCS 2020 Theorem 21 p. 19:22 / arXiv:1806.09383 Theorem 23 p. 23): for
 **every `n ≥ 2`** and every canonical `Res(lin_ℚ)` refutation `ls` of
 `1 + ∑_{i=0}^{n-1} 2^i x_i = 0` (`ResLin.IsProof`, with `Finset` contraction, syntactic weakening,
 `tautZero`, `scaleContract`, and `simplify`),
 `2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2` (so `proofBitSize ls = Ω(2 ^ (n / 2))`). Proved via an
-elementary mod-`p` Cramer-pivot / Hadamard bit-length argument (whereas [PartTzameret2020]
-Theorem 21 proves a stronger clause-count bound `2 ^ ((1 - 0.5 log₂ 3) n)` via
-`|I(g)| · |K(g)| ≤ 3^n` and fat-clause translation). -/
+elementary mod-`p` Cramer-pivot / Hadamard bit-length argument; [PartTzameret2020] Theorem 21
+proves the strictly stronger clause-count lower bound `2 ^ ((1 - 0.5 log₂ 3) n)` independent of
+coefficient magnitudes via `|I(g)| · |K(g)| ≤ 3^n` and fat-clause translation, which remains open
+here. -/
 theorem two_pow_le_bitSize_sq_bvp {n : ℕ} (hn : 2 ≤ n) {ls : List (LinClause (Fin n) ℚ)}
     (hls : IsProof (bvpClauses n) ls) (hbot : (∅ : LinClause (Fin n) ℚ) ∈ ls) :
     2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2 := by
@@ -1891,9 +1899,11 @@ theorem refutableInBitSize_bvp (n : ℕ) :
   exact hbs.trans (Nat.mul_le_mul_right _ hlen)
 
 /-- **Unconditional Cook–Reckhow Bit-Size Non-Simulation `CP ≰ Res(lin_ℚ)` on `BVP_0(n)`:**
-Cutting Planes refutes `BVP_0(n)` in `O(n ^ 3)` bit-size, while every DAG-like `Res(lin_ℚ)`
-refutation requires `Ω(2 ^ (n / 2))` Cook–Reckhow bit-size [PartTzameret2020]—no
-`PolynomiallyBounded` function simulates Cutting Planes bit-size in `Res(lin_ℚ)` bit-size. -/
+Cutting Planes refutes `BVP_0(n)` in `O(n ^ 3)` bit-size (`refutableInBitSize_bvp`), while every
+DAG-like `Res(lin_ℚ)` refutation requires `Ω(2 ^ (n / 2))` Cook–Reckhow bit-size
+(`two_pow_le_bitSize_sq_bvp`, a library-original binary-coefficient bit-size bound rather than the
+stronger clause-count theorem of [PartTzameret2020] Theorem 21)—no `PolynomiallyBounded` function
+simulates Cutting Planes bit-size in `Res(lin_ℚ)` bit-size. -/
 theorem not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp :
     ¬ ∃ f : ℕ → ℕ, PolynomiallyBounded f ∧
       ∀ n ≥ 2, ∀ B, CuttingPlanes.RefutableInBitSize (bvpIneqs n) B →

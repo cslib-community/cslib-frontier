@@ -28,17 +28,27 @@ import Mathlib.Tactic.Ring
 This module develops two-party communication extraction and unconditional depth lower bounds for
 full multi-clause-leaf Stabbing Planes (`StabbingPlanes.Tree`), combining:
 
-1. **Real communication extraction ([BeameEtAl2018StabbingPlanes], ITCS 2018 §5.1 Defs. 15–16,
-   Lemma 17 real-protocol half p. 10:13, and §5.2 Corollary 23 p. 10:17; arXiv:1710.03219 §6):**
+1. **Library-original clause-search real communication extraction (related to, but strictly weaker
+   than, [BeameEtAl2018StabbingPlanes], ITCS 2018 §5.1 Defs. 15–16, Lemma 17 p. 10:13, and §5.2
+   Corollary 23 p. 10:17; arXiv:1710.03219 §6):**
    - `RealProtocol`: deterministic real communication protocols (Alice evaluates `f : X → ℝ`,
      Bob evaluates `g : Y → ℝ`, and the players branch on `f x < g y`, with strictly local access).
    - `exists_realProtocol_of_tree`: every `StabbingPlanes.Tree φ []` over bipartition `X ⊕ Y`
-     compiles—via binary search over each leaf's multi-clause Farkas multipliers—to a
-     `RealProtocol` solving `SearchCNF φ` of depth `≤ T.depth + Nat.clog 2 φ.length` and leaf count
-     `≤ T.size * φ.length` (with no bound on internal coefficient magnitudes or leaf multipliers;
-     using `Nat.clog 2 φ.length` leaf search rather than Carathéodory `O(log n)`).
+     compiles—via binary search over all clauses of `φ` weighted by each leaf's multi-clause
+     Farkas multipliers—to a `RealProtocol` solving `SearchCNF φ` of depth
+     `≤ T.depth + Nat.clog 2 φ.length` and leaf count `≤ T.size * φ.length` (with no bound on
+     internal coefficient magnitudes or leaf multipliers). Because leaf search is over all `|φ|`
+     clauses rather than a Carathéodory `(n + 1)`-support subset, this bound is weaker than the
+     `O(T.depth + log n)` depth / `O(T.size * n)` leaf bound of [BeameEtAl2018StabbingPlanes]
+     ITCS 2018 Lemma 17 (exponentially worse when `|φ| = 2^{Θ(n)}`).
    - `exists_realProtocol_exceedsAt_of_stabbingPlanes`: mixed-assignment monotone-interpolation
-     `RealProtocol` extraction solving `ExceedsAt` on split CNFs.
+     `RealProtocol` extraction solving `ExceedsAt` on split CNFs `ΓA(x, y) ∪ ΓB(x, z)` under both
+     the clause-count binary-search overhead (`Nat.clog 2 ΓA.length` depth / `max 1 ΓA.length`
+     leaf factor) and the **single-shared-variable hypothesis `hunit`** requiring every clause
+     `c ∈ ΓA` to mention at most one shared variable `x_i` (`∀ i₁ i₂, c.toIneq.coeff (.inl i₁)`
+     `≠ 0 → c.toIneq.coeff (.inl i₂) ≠ 0 → i₁ = i₂`, excluding multi-shared-variable clauses such
+     as `x₀ ∨ x₁ ∨ ¬y`). Strictly more restricted than [BeameEtAl2018StabbingPlanes] ITCS 2018
+     Corollary 23.
 2. **Original bounded-weight deterministic protocol extraction and inner-product gadget lifting
    (`Communication.Lifting.BitStringLifting` and `Resolution.Tseitin`):**
    - `exists_protocol_of_tree` / `ecomplexity_searchCNF_le`: library-original bounded-weight
@@ -73,8 +83,12 @@ full multi-clause-leaf Stabbing Planes (`StabbingPlanes.Tree`), combining:
 ## Scope and Open Problems
 
 Unrestricted-depth, unrestricted-coefficient Stabbing Planes **size** lower bounds remain a major
-open problem in proof complexity. All lower bounds proved here apply to:
-- `RealProtocol` extraction (unrestricted internal coefficients and leaf multipliers), and
+open problem in proof complexity, and the full Carathéodory `O(T.depth + log n)` / `O(T.size * n)`
+real-protocol extraction (ITCS 2018 Lemma 17) and unrestricted-shared-support monotone
+interpolation (ITCS 2018 Corollary 23) also remain open here. All lower bounds proved here apply to:
+- clause-count binary-search `RealProtocol` extraction (unrestricted internal coefficients and leaf
+  multipliers, with `|φ|` binary-search overhead and, for monotone interpolation, the `hunit`
+  single-shared-variable restriction on `ΓA`), and
 - `StabbingPlanes.Tree` depth under explicit internal-coefficient (`W`) and leaf-multiplier (`M`)
   bounds.
 
@@ -708,13 +722,15 @@ private theorem exists_realProtocol_of_tree_prefix {V X Y Z : Type*} [DecidableE
             exact Nat.add_le_add_left hmax _
         _ = (1 + max l.depth r.depth) * (k + 1) + leafBits := by ring
 
-/-- **Real communication protocol extraction** ([BeameEtAl2018StabbingPlanes], ITCS 2018 §5.1
-Lemma 17 real-protocol half p. 10:13 and §5.2 Corollary 23 p. 10:17; arXiv:1710.03219 §6): every
-Stabbing Planes refutation `T : Tree φ []` (with general multi-clause LP-emptiness leaves) over
-bipartition `X ⊕ Y` yields a strictly local `RealProtocol` solving `SearchCNF φ` of depth at most
-`T.depth + Nat.clog 2 φ.length` and leaf count at most `T.size * φ.length`, with no restriction on
-internal coefficient magnitudes or leaf Farkas multipliers (using binary search over `φ` rather
-than Carathéodory `O(log n)`). -/
+/-- **Library-original clause-search real communication protocol extraction** (related to, but
+strictly weaker than, [BeameEtAl2018StabbingPlanes] ITCS 2018 §5.1 Lemma 17 p. 10:13 and §5.2
+Corollary 23 p. 10:17; arXiv:1710.03219 §6): every Stabbing Planes refutation `T : Tree φ []` (with
+general multi-clause LP-emptiness leaves) over bipartition `X ⊕ Y` yields a strictly local
+`RealProtocol` solving `SearchCNF φ` of depth at most `T.depth + Nat.clog 2 φ.length` and leaf
+count at most `T.size * φ.length`, with no restriction on internal coefficient magnitudes or leaf
+Farkas multipliers. Because leaf search binary-searches over all `|φ|` clauses rather than a
+Carathéodory `(n + 1)`-support subset, this bound is exponentially worse than Carathéodory
+`O(T.depth + log n)` / `O(T.size * n)` when `|φ| = 2^{Θ(n)}`. -/
 theorem exists_realProtocol_of_tree {X Y : Type*} [DecidableEq X] [DecidableEq Y]
     {φ : CNF (X ⊕ Y)} (T : Tree φ []) :
     ∃ P : RealProtocol (X → Bool) (Y → Bool) (Clause (X ⊕ Y)),
@@ -840,11 +856,16 @@ private theorem sp_exceedsAt_of_unit_clause {m : ℕ} {Y : Type*} [DecidableEq Y
   · exact ⟨rfl, rfl⟩
   · rw [hu0, hv0, Bool.toInt_true, sub_self, mul_zero] at hdiff; omega
 
-/-- **Mixed-assignment `RealProtocol` extraction from unrestricted `StabbingPlanes.Tree`**
-[BeameEtAl2018StabbingPlanes]: for `1 ≤ m`, every unrestricted `StabbingPlanes.Tree` refutation of
-a split CNF `ΓA(x, y) ∪ ΓB(x, z)` with positive unit-shared-support `ΓA` compiles to a
+/-- **Library-original restricted monotone-interpolation `RealProtocol` extraction from
+unrestricted `StabbingPlanes.Tree`** (related to, but strictly more restricted than,
+[BeameEtAl2018StabbingPlanes] ITCS 2018 §5.2 Corollary 23 p. 10:17): for `1 ≤ m`, every
+unrestricted `StabbingPlanes.Tree` refutation of a split CNF `ΓA(x, y) ∪ ΓB(x, z)` compiles to a
 `RealProtocol` solving `ExceedsAt` on `Models ΓA × Models ΓB` with
-`P.depth ≤ T.depth + Nat.clog 2 ΓA.length` and `P.leafCount ≤ T.size * max 1 ΓA.length`. -/
+`P.depth ≤ T.depth + Nat.clog 2 ΓA.length` and `P.leafCount ≤ T.size * max 1 ΓA.length`, under two
+explicit restrictions beyond Corollary 23: (a) leaf search is binary search over all `|ΓA|` clauses
+rather than Carathéodory `O(log n)` / `O(n)` sparsification, and (b) `hunit` requires every clause
+`c ∈ ΓA` to have nonzero coefficient on at most one shared variable `x_i` (excluding e.g.
+`x₀ ∨ x₁ ∨ ¬y`). -/
 theorem exists_realProtocol_exceedsAt_of_stabbingPlanes {m : ℕ} (hm : 1 ≤ m)
     {Y Z : Type*} [DecidableEq Y] [DecidableEq Z]
     (ΓA : CNF (Fin m ⊕ Y)) (ΓB : CNF (Fin m ⊕ Z))
