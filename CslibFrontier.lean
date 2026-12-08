@@ -1219,7 +1219,6 @@ public import CslibFrontier.Computability.PCP.Encoded.DegreeReduction
 public import CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy
 public import CslibFrontier.Foundations.Probability.LevyDistance
 public import CslibFrontier.Computability.Circuit.Quantum.Reversible.Resources
-public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTStream
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.TranslatedPoint
 public import CslibFrontier.Logics.FirstOrder.Locality.Reachability
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Registers
@@ -13590,6 +13589,7 @@ public import CslibFrontier.Crypto.Computational.GMW.Sequential.Simulator
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.General
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.LogStar
 public import CslibFrontier.Languages.SQL.QueryLaws
 public import CslibFrontier.Logics.Propositional.Frege.Pigeonhole
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevTwoBlocks

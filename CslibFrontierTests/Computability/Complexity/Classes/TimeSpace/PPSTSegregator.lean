@@ -13,13 +13,12 @@ import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSegregator
 # Tests for `CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSegregator`
 
 Concrete checks for `IsNonCrossing`, `card_edges_nonCrossing_le`, `isNonCrossing_condense`,
-`scheduleMultiPushdownGraph`, `ancestorsAvoiding`, `computableInPolyTime_logStar`, and
-`exists_segregator_multiPushdown_logStar`.
+`scheduleMultiPushdownGraph`, `ancestorsAvoiding`, and `exists_segregator_multiPushdown_logStar`.
 -/
 
 namespace CslibFrontierTests.PPSTSegregator
 
-open Finset Cslib.Complexity.PPST Cslib.Complexity.HPV Turing.MultiTapeTM Turing.MultiTapePTM
+open Finset Cslib.Complexity.PPST Cslib.Complexity.HPV Turing.MultiTapePTM
 
 /-- Positive witness: maximal 5-edge outerplanar DAG on `Fin 4` is non-crossing, obeys the
 `2 * m` edge bound, and condenses to a non-crossing relation on `Fin 2`. -/
@@ -70,10 +69,6 @@ example :
   exact ⟨scheduleMultiPushdownGraph_adj_of_succ σ rfl,
     scheduleMultiPushdownGraph_adj_of_prevSlot σ hprev,
     fun _ hu => le_of_mem_ancestorsAvoiding G _ hu⟩
-
-example : ComputableInPolyTime Nat.logStar encNat encUnary ∧
-    ComputableInPolyTime Nat.logStar encNat encNat :=
-  ⟨computableInPolyTime_logStar_unary, computableInPolyTime_logStar⟩
 
 example : ∃ N₀ : ℕ, ∃ _ : 1 ≤ N₀, ∀ (N : ℕ) (_ : N₀ ≤ N) (G : MultiPushdownGraph 1 N),
     ∃ J : Finset (Fin N),

@@ -8,14 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.HPV.BlockTrajectory
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Foundations.Data.Nat.LogStar
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -25,18 +21,15 @@ import Mathlib.Tactic.Ring
 Formalizes the combinatorial core of
 [Paul, Pippenger, Szemerédi, and Trotter, FOCS 1983][PaulPippengerSzemerediTrotter1983]:
 
-1. **Polynomial-time computability of `Nat.logStar`:** builds on
-   `CslibFrontier.Foundations.Data.Nat.LogStar` (`Nat.twoTower`, `Nat.logStar`) to establish
-   polynomial-time computability on binary naturals (`computableInPolyTime_logStar`).
-2. **Non-crossing DAGs (`IsNonCrossing`, `card_edges_nonCrossing_le`):** every non-crossing
+1. **Non-crossing DAGs (`IsNonCrossing`, `card_edges_nonCrossing_le`):** every non-crossing
    directed graph on `Fin m` (`u < v`, no `u₁ < u₂ < v₁ < v₂`) has at most `2 * m` edges, and
    condensing into contiguous blocks of size `s` preserves the non-crossing property.
-3. **Multi-pushdown graphs (`MultiPushdownGraph`) and HPV schedule embedding:** every
+2. **Multi-pushdown graphs (`MultiPushdownGraph`) and HPV schedule embedding:** every
    `k`-work-tape `Turing.MultiTapePTM.Schedule k q` induces a `MultiPushdownGraph (2 * k + 1) q`
    (`scheduleMultiPushdownGraph`) covering the control spine `(i - 1) → i` and all 3-block window
    provider edges `prevSlot σ i ℓ η = some (j, η')`, by splitting each work tape into right- and
    left-excursion non-crossing layers.
-4. **PPST Segregator Theorem (`exists_segregator_multiPushdown_logStar`):** using a tower of `t`
+3. **PPST Segregator Theorem (`exists_segregator_multiPushdown_logStar`):** using a tower of `t`
    nested power-of-two block partitions, pigeonhole over disjoint level-edge classes, and
    high-in-degree block pruning on the condensed non-crossing graph, every
    `G : MultiPushdownGraph r N` admits a segregator `J : Finset (Fin N)` with
@@ -54,8 +47,6 @@ Formalizes the combinatorial core of
 
 ## Main results
 
-* `Cslib.Complexity.PPST.computableInPolyTime_logStar`: polynomial-time computability of
-  `Nat.logStar` on binary naturals.
 * `Cslib.Complexity.PPST.card_edges_nonCrossing_le`: outerplanar `≤ 2 * m` edge bound.
 * `Cslib.Complexity.PPST.scheduleMultiPushdownGraph_adj_of_prevSlot`: all HPV window dependencies
   are edges of `scheduleMultiPushdownGraph`.
@@ -69,109 +60,11 @@ Formalizes the combinatorial core of
 
 public section
 
-/-! ### Part 1: Polynomial-time computability of `Nat.logStar` -/
-
 namespace Cslib.Complexity.PPST
 
-open Finset Turing.MultiTapeTM Turing.MultiTapePTM Cslib.Complexity.HPV
+open Finset Turing.MultiTapePTM Cslib.Complexity.HPV
 
-private theorem logStar_eq_size_sub_one {n : ℕ} (hn : 2 ≤ n) :
-    Nat.logStar n = Nat.logStar (Nat.size (n - 1)) + 1 := by
-  have hclog : Nat.clog 2 n = Nat.size (n - 1) := by
-    refine le_antisymm ?_ ?_
-    · exact (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
-        (by have := Nat.lt_size_self (n - 1); omega)
-    · exact Nat.size_le.mpr (by have := Nat.le_pow_clog Nat.one_lt_two n; omega)
-  rw [Nat.logStar_of_two_le hn, hclog]
-
-/-- `Nat.logStar` is computable in polynomial time on binary naturals (`encNat → encUnary`). -/
-theorem computableInPolyTime_logStar_unary :
-    ComputableInPolyTime Nat.logStar encNat encUnary := by
-  have hstep_u : ComputableInPolyTime
-      (fun st : ℕ × ℕ => if st.1 ≤ 1 then st else ((encNat (st.1 - 1)).length, st.2 + 1))
-      (encProd encUnary encUnary) (encProd encUnary encUnary) := by
-    have hx := ComputableInPolyTime.fst encUnary encUnary
-    have hc := ComputableInPolyTime.snd encUnary encUnary
-    have hcond : ComputableInPolyTime (fun st : ℕ × ℕ => decide (st.1 ≤ 1))
-        (encProd encUnary encUnary) encBool :=
-      ComputableInPolyTime.unary_le' hx (ComputableInPolyTime.const 1)
-    have hnext_x : ComputableInPolyTime (fun st : ℕ × ℕ => (encNat (st.1 - 1)).length)
-        (encProd encUnary encUnary) encUnary :=
-      (ComputableInPolyTime.encoding_length encNat).comp
-        (ComputableInPolyTime.unary_to_binary.comp
-          (ComputableInPolyTime.unary_sub' hx (ComputableInPolyTime.const 1)))
-    have hnext_c : ComputableInPolyTime (fun st : ℕ × ℕ => st.2 + 1)
-        (encProd encUnary encUnary) encUnary :=
-      ComputableInPolyTime.unary_add' hc (ComputableInPolyTime.const 1)
-    exact (hcond.ite ComputableInPolyTime.id' (hnext_x.prod hnext_c)).of_enc_eq fun st => by
-      by_cases h : st.1 ≤ 1 <;> simp [h]
-  let step (st : ℕ × ℕ) : ℕ × ℕ :=
-    if st.1 ≤ 1 then st else (Nat.size (st.1 - 1), st.2 + 1)
-  have hstep : ComputableInPolyTime step (encProd encUnary encUnary)
-      (encProd encUnary encUnary) :=
-    hstep_u.of_enc_eq fun st => by
-      dsimp only [step]
-      by_cases h : st.1 ≤ 1
-      · simp [h]
-      · simp only [h, ↓reduceIte, encNat_apply, Nat.size_eq_bits_len]
-  obtain ⟨hiter, hspec⟩ := ComputableInPolyTime.iterate_spec
-    (encIn := encUnary) (encState := encProd encUnary encUnary)
-    (count := id) (init := fun m => (m, 0)) (step := step)
-    ComputableInPolyTime.id' (by fun_prop) hstep
-    (fun m i st => st.1 ≤ m ∧ st.2 ≤ i ∧ (st.1 ≤ 1 ∨ st.1 + i ≤ m) ∧
-      Nat.logStar st.1 + st.2 = Nat.logStar m)
-    (fun m => by simp)
-    (fun m i st _ h => by
-      dsimp only [step]
-      split_ifs with h1
-      · exact ⟨h.1, by omega, Or.inl h1, h.2.2.2⟩
-      · have h2 : 2 ≤ st.1 := by omega
-        have hdrop : Nat.size (st.1 - 1) < st.1 := by
-          have := Nat.size_le.mpr (Nat.lt_two_pow_self (n := st.1 - 1))
-          omega
-        have hprog : st.1 + i ≤ m := h.2.2.1.resolve_left h1
-        have hls := logStar_eq_size_sub_one h2
-        dsimp only
-        exact ⟨by omega, by omega, Or.inr (by omega), by omega⟩)
-    (size := fun m => 3 * m + 1) (ComputableInPolyTime.polyBounded (by fun_prop))
-    (fun m i st hi h => by
-      simp only [length_encProd, encUnary_apply, List.length_replicate, id_eq] at hi ⊢
-      omega)
-  have hlogStar_u : ComputableInPolyTime Nat.logStar encUnary encUnary := by
-    have heq (m : ℕ) : (step^[m] (m, 0)).2 = Nat.logStar m := by
-      have h := hspec m
-      simp only [id_eq] at h
-      have hsmall : (step^[m] (m, 0)).1 ≤ 1 := by
-        rcases h.2.2.1 with h1 | h2
-        · exact h1
-        · omega
-      have hls0 : Nat.logStar (step^[m] (m, 0)).1 = 0 := Nat.logStar_of_le_one hsmall
-      have := h.2.2.2
-      omega
-    simpa only [Function.comp_def, id_eq, heq] using hiter.snd'
-  -- On `encNat`, take one `Nat.size (n - 1)` step to enter `encUnary`.
-  have hle1 : ComputableInPolyTime (fun n : ℕ => decide (n ≤ 1)) encNat encBool :=
-    ComputableInPolyTime.binary_le' ComputableInPolyTime.id' (ComputableInPolyTime.const 1)
-  have hsz : ComputableInPolyTime (fun n : ℕ => Nat.size (n - 1)) encNat encUnary :=
-    ((ComputableInPolyTime.encoding_length encNat).comp
-      (ComputableInPolyTime.binary_sub' ComputableInPolyTime.id'
-        (ComputableInPolyTime.const 1))).of_enc_eq fun n => by
-      simp only [Function.comp_apply, encNat_apply, Nat.size_eq_bits_len]
-  have hbody :
-      ComputableInPolyTime (fun n : ℕ => Nat.logStar (Nat.size (n - 1)) + 1) encNat encUnary :=
-    ComputableInPolyTime.unary_add' (hlogStar_u.comp hsz) (ComputableInPolyTime.const 1)
-  exact (hle1.ite (ComputableInPolyTime.const 0) hbody).of_enc_eq fun n => by
-    by_cases h : n ≤ 1
-    · simp only [h, decide_true, ↓reduceIte, Nat.logStar_of_le_one h]
-    · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte,
-        logStar_eq_size_sub_one (by omega : 2 ≤ n)]
-
-/-- `Nat.logStar` is computable in polynomial time on binary naturals (`encNat → encNat`). -/
-theorem computableInPolyTime_logStar :
-    ComputableInPolyTime Nat.logStar encNat encNat :=
-  ComputableInPolyTime.unary_to_binary.comp computableInPolyTime_logStar_unary
-
-/-! ### Part 2: Non-crossing DAGs and the outerplanar edge bound -/
+/-! ### Part 1: Non-crossing DAGs and the outerplanar edge bound -/
 
 /-- A topological edge relation `R` on `Fin m` is *non-crossing* if every edge goes forward
 (`u < v`) and no two edges interleave (`u₁ < u₂ < v₁ < v₂`). -/
@@ -330,7 +223,7 @@ theorem card_edges_nonCrossing_le {m : ℕ} (R : Fin m → Fin m → Prop) [Deci
     exact Nat.zero_le _
   · exact (card_edges_nonCrossing_le_two_mul_sub_three m R hm hnc).trans (by omega)
 
-/-- Condensing a non-crossing relation on `Fin N` into contiguous blocks of size `s > 0`
+/-- Condensing a non-crossing relation on `Fin N` into contiguous blocks of size `s`
 preserves the non-crossing property. -/
 theorem isNonCrossing_condense {N m s : ℕ} {R : Fin N → Fin N → Prop}
     (hnc : IsNonCrossing R) :
@@ -356,7 +249,7 @@ theorem isNonCrossing_condense {N m s : ℕ} {R : Fin N → Fin N → Prop}
     omega)
   exact hnc.2 u₁ v₁ u₂ v₂ hR₁ hR₂ ⟨hlt1, hlt2, hlt3⟩
 
-/-! ### Part 3: Multi-pushdown graphs `H_r(N)` and HPV schedule embedding -/
+/-! ### Part 2: Multi-pushdown graphs `H_r(N)` and HPV schedule embedding -/
 
 /-- A multi-pushdown graph: the union of `r` non-crossing forward-directed graphs on `Fin N`, each
 with in-degree at most `1` (generalizing the PPST 1983 class `H_r(N)`, which also bounds out-degree
@@ -482,32 +375,6 @@ private theorem prevSlot_excursion {k q : ℕ} (σ : Schedule k q)
     (by rw [abs_le]; omega) (by omega)
   exact ⟨fun j h1 h2 => hge j.val h1 h2, by omega, Fin.ext (by omega)⟩
 
-/-- Discrete intermediate value lemma for a right excursion (`η = 0`, `portBlock = p(v) - 1`):
-if `prevSlot σ v ℓ 0 = some (u, η')` with `u + 1 < v`, then `p(j) ≥ p(v) + 1` for every
-`j ∈ (u, v)`, `p(u) = p(v)`, and `η' = 0`. -/
-private theorem prevSlot_zero_excursion {k q : ℕ} (σ : Schedule k q)
-    {u v : Fin q} {ℓ : Fin k} {η' : Fin 3}
-    (hgap : u.val + 1 < v.val) (hprev : prevSlot σ v ℓ ⟨0, by decide⟩ = some (u, η')) :
-    (∀ j : Fin q, u < j → j < v →
-        scheduleBlock σ v (some ℓ) + 1 ≤ scheduleBlock σ j (some ℓ)) ∧
-      scheduleBlock σ u (some ℓ) = scheduleBlock σ v (some ℓ) ∧
-      η' = ⟨0, by decide⟩ := by
-  obtain ⟨hge, hu, hη⟩ := prevSlot_excursion σ (Or.inl rfl) hgap hprev
-  exact ⟨fun j h1 h2 => by have := hge j h1 h2; simp only [portBlock] at this; omega, hu, hη⟩
-
-/-- Symmetrical discrete intermediate value lemma for a left excursion (`η = 2`,
-`portBlock = p(v) + 1`): if `prevSlot σ v ℓ 2 = some (u, η')` with `u + 1 < v`, then
-`p(j) ≤ p(v) - 1` for every `j ∈ (u, v)`, `p(u) = p(v)`, and `η' = 2`. -/
-private theorem prevSlot_two_excursion {k q : ℕ} (σ : Schedule k q)
-    {u v : Fin q} {ℓ : Fin k} {η' : Fin 3}
-    (hgap : u.val + 1 < v.val) (hprev : prevSlot σ v ℓ ⟨2, by decide⟩ = some (u, η')) :
-    (∀ j : Fin q, u < j → j < v →
-        scheduleBlock σ j (some ℓ) ≤ scheduleBlock σ v (some ℓ) - 1) ∧
-      scheduleBlock σ u (some ℓ) = scheduleBlock σ v (some ℓ) ∧
-      η' = ⟨2, by decide⟩ := by
-  obtain ⟨hge, hu, hη⟩ := prevSlot_excursion σ (Or.inr rfl) hgap hprev
-  exact ⟨fun j h1 h2 => by have := hge j h1 h2; simp only [portBlock] at this; omega, hu, hη⟩
-
 /-- Center-slot (`η = 1`) providers are always the immediately preceding epoch (`u + 1 = v`). -/
 private theorem prevSlot_one_eq_pred {k q : ℕ} (σ : Schedule k q)
     {u v : Fin q} {ℓ : Fin k} {η' : Fin 3}
@@ -547,24 +414,21 @@ def scheduleMultiPushdownGraph {k q : ℕ} (σ : Schedule k q) :
       · simp only [ha0, ↓reduceDIte] at h
         exact Fin.lt_def.mpr (by omega)
       · simp only [ha0, ↓reduceDIte] at h₁ h₂
-        set ℓ : Fin k := ⟨(a.val - 1) / 2, by have := a.isLt; omega⟩
-        by_cases hpar : (a.val - 1) % 2 = 0
-        · simp only [hpar, ↓reduceIte] at h₁ h₂
-          obtain ⟨hg₁, η₁', hp₁⟩ := h₁
-          obtain ⟨hg₂, η₂', hp₂⟩ := h₂
-          obtain ⟨hge₁, hu₁v₁, -⟩ := prevSlot_zero_excursion σ hg₁ hp₁
-          obtain ⟨hge₂, hu₂v₂, -⟩ := prevSlot_zero_excursion σ hg₂ hp₂
-          have hA := hge₁ u₂ hc.1 hc.2.1
-          have hB := hge₂ v₁ hc.2.1 hc.2.2
-          omega
-        · simp only [hpar, ↓reduceIte] at h₁ h₂
-          obtain ⟨hg₁, η₁', hp₁⟩ := h₁
-          obtain ⟨hg₂, η₂', hp₂⟩ := h₂
-          obtain ⟨hle₁, hu₁v₁, -⟩ := prevSlot_two_excursion σ hg₁ hp₁
-          obtain ⟨hle₂, hu₂v₂, -⟩ := prevSlot_two_excursion σ hg₂ hp₂
-          have hA := hle₁ u₂ hc.1 hc.2.1
-          have hB := hle₂ v₁ hc.2.1 hc.2.2
-          omega
+        set η : Fin 3 := if (a.val - 1) % 2 = 0 then ⟨0, by decide⟩ else ⟨2, by decide⟩
+        have hη : η = ⟨0, by decide⟩ ∨ η = ⟨2, by decide⟩ := by
+          dsimp only [η]
+          split_ifs <;> simp
+        obtain ⟨hg₁, η₁', hp₁⟩ := h₁
+        obtain ⟨hg₂, η₂', hp₂⟩ := h₂
+        obtain ⟨hge₁, hu₁v₁, -⟩ := prevSlot_excursion σ hη hg₁ hp₁
+        obtain ⟨hge₂, hu₂v₂, -⟩ := prevSlot_excursion σ hη hg₂ hp₂
+        have hA := hge₁ u₂ hc.1 hc.2.1
+        have hB := hge₂ v₁ hc.2.1 hc.2.2
+        simp only [portBlock] at hA hB
+        rcases hη with h | h <;>
+          · rw [h] at hA hB
+            simp only [Nat.cast_zero, Nat.cast_ofNat] at hA hB
+            omega
   inDeg_le_one a u₁ u₂ v h₁ h₂ := by
     by_cases ha0 : a.val = 0
     · simp only [ha0, ↓reduceDIte] at h₁ h₂; exact Fin.ext (by omega)
@@ -609,7 +473,7 @@ theorem scheduleMultiPushdownGraph_adj_of_prevSlot {k q : ℕ} (σ : Schedule k 
       convert hprev using 2
       exact Fin.ext hdiv
 
-/-! ### Part 4: `J`-avoiding ancestor cones and the PPST Segregator Theorem -/
+/-! ### Part 3: `J`-avoiding ancestor cones and the PPST Segregator Theorem -/
 
 /-- The `J`-avoiding ancestor cone of `v` in `G`: `v` together with every `u ∉ J` that can reach
 `v` through a path whose vertices before `v` avoid `J`. -/
@@ -671,7 +535,7 @@ theorem mem_or_mem_ancestorsAvoiding_of_adj {r N : ℕ} (G : MultiPushdownGraph 
         · exact (mem_ancestorsAvoiding_iff G J u v).mpr (Or.inr ⟨w₀, hadj₀, hw₀J, huw₀⟩)
 
 /-- Bounding `#(ancestorsAvoiding G J v)` for arbitrary `v` from a uniform bound on `u ∉ J`. -/
-theorem card_ancestorsAvoiding_le_of_notMem {r N M : ℕ} (G : MultiPushdownGraph r N)
+private theorem card_ancestorsAvoiding_le_of_notMem {r N M : ℕ} (G : MultiPushdownGraph r N)
     (J : Finset (Fin N)) (hM : ∀ u : Fin N, u ∉ J → #(ancestorsAvoiding G J u) ≤ M)
     (v : Fin N) :
     #(ancestorsAvoiding G J v) ≤ 1 + r * M := by
@@ -1000,7 +864,10 @@ private theorem exists_segregator_multiPushdown {r N t : ℕ} (hr : 1 ≤ r) (hN
       #J ≤ (r + 1) * N / t + 2 ∧
       ∀ v : Fin N, #(ancestorsAvoiding G J v) ≤ 1 + r * (2 * N / t) := by
   let E : ℕ := Nat.size (N - 1)
-  have hN_le_2E : N ≤ 2 ^ E := by have := Nat.lt_size_self (N - 1); dsimp only [E]; omega
+  have hN_le_2E : N ≤ 2 ^ E := by
+    have hlt := Nat.lt_size_self (N - 1)
+    change N ≤ 2 ^ (N - 1).size
+    omega
   have h2E_le : 2 ^ E ≤ 2 * N := by
     rcases eq_or_lt_of_le hN with rfl | hN2
     · simp [E]
@@ -1010,17 +877,17 @@ private theorem exists_segregator_multiPushdown {r N t : ℕ} (hr : 1 ≤ r) (hN
       omega
   let D : ℕ := 4 * r * t
   let K : ℕ := Nat.size t + Nat.size (D + 1) + 2
-  have hK_pos : 1 ≤ K := by dsimp only [K]; omega
+  have hK_pos : 1 ≤ K := Nat.le_add_left 1 _
   let c (i : ℕ) : ℕ := ppstExp K (t - i)
   have hc_le_E (i : ℕ) : c i ≤ E :=
     ((ppstExp_strictMono hK_pos).monotone (Nat.sub_le t i)).trans hfit
   let m (i : ℕ) : ℕ := 2 ^ c i
   let s (i : ℕ) : ℕ := 2 ^ (E - c i)
   have hs_pos (i : ℕ) : 0 < s i := Nat.two_pow_pos _
-  have hm_mul_s (i : ℕ) : m i * s i = 2 ^ E := by
-    dsimp only [m, s]; rw [← pow_add, Nat.add_sub_cancel' (hc_le_E i)]
-  have hdiv_lt_m (i : ℕ) (u : Fin N) : u.val / s i < m i := by
-    rw [Nat.div_lt_iff_lt_mul (hs_pos i), hm_mul_s i]; exact u.isLt.trans_le hN_le_2E
+  have hm_mul_s (i : ℕ) : m i * s i = 2 ^ E :=
+    (pow_add 2 _ _).symm.trans (congrArg (2 ^ ·) (Nat.add_sub_cancel' (hc_le_E i)))
+  have hdiv_lt_m (i : ℕ) (u : Fin N) : u.val / s i < m i :=
+    (Nat.div_lt_iff_lt_mul (hs_pos i)).mpr (hm_mul_s i ▸ u.isLt.trans_le hN_le_2E)
   have hs_dvd (i j : ℕ) (hij : i ≤ j) : s i ∣ s j :=
     Nat.pow_dvd_pow 2 (Nat.sub_le_sub_left ((ppstExp_strictMono hK_pos).monotone (by omega)) E)
   obtain ⟨iStar, hiStar⟩ := exists_sparse_level_edges ht G s fun i j hij => hs_dvd (i + 1) j hij
@@ -1029,7 +896,6 @@ private theorem exists_segregator_multiPushdown {r N t : ℕ} (hr : 1 ≤ r) (hN
       p.1.val / s (iStar.val + 1) = p.2.val / s (iStar.val + 1)
   let highBlks : Finset (Fin (m iStar.val)) := univ.filter fun q =>
     D < #(univ.filter fun p : Fin (m iStar.val) => condensedAdj G (m iStar.val) (s iStar.val) p q)
-  have hhigh_card : #highBlks * D ≤ 2 * r * m iStar.val := card_condensed_highIndeg_le G
   let J₁ : Finset (Fin N) := F_star.image Prod.snd
   let J₂ : Finset (Fin N) := univ.filter fun v : Fin N =>
     (⟨v.val / s iStar.val, hdiv_lt_m iStar.val v⟩ : Fin (m iStar.val)) ∈ highBlks
@@ -1045,12 +911,12 @@ private theorem exists_segregator_multiPushdown {r N t : ℕ} (hr : 1 ≤ r) (hN
           card_fiber_div_le N (s iStar.val) (hs_pos _) q.val).trans (by simp)))
     have hJ₂_mul : #J₂ * t * (4 * r) ≤ N * (4 * r) := calc
       #J₂ * t * (4 * r) = #J₂ * D := by dsimp only [D]; ring
-      _ ≤ (#highBlks * D) * s iStar.val := by
-        calc #J₂ * D ≤ (#highBlks * s iStar.val) * D := Nat.mul_le_mul_right D hle
-          _ = (#highBlks * D) * s iStar.val := by ring
-      _ ≤ (2 * r * m iStar.val) * s iStar.val := Nat.mul_le_mul_right _ hhigh_card
+      _ ≤ (#highBlks * D) * s iStar.val :=
+          (Nat.mul_le_mul_right D hle).trans_eq (by ring)
+      _ ≤ (2 * r * m iStar.val) * s iStar.val :=
+          Nat.mul_le_mul_right _ (card_condensed_highIndeg_le G)
       _ = 2 * r * (m iStar.val * s iStar.val) := by ring
-      _ ≤ 2 * r * (2 * N) := by rw [hm_mul_s iStar.val]; exact Nat.mul_le_mul_left _ h2E_le
+      _ ≤ 2 * r * (2 * N) := hm_mul_s iStar.val ▸ Nat.mul_le_mul_left _ h2E_le
       _ = N * (4 * r) := by ring
     exact (Nat.le_div_iff_mul_le (by omega : 0 < t)).mpr
       (Nat.le_of_mul_le_mul_right hJ₂_mul (by omega : 0 < 4 * r))
@@ -1063,7 +929,8 @@ private theorem exists_segregator_multiPushdown {r N t : ℕ} (hr : 1 ≤ r) (hN
     omega
   have hm_ge : t * (D + 1) ^ m (iStar.val + 1) ≤ m iStar.val := by
     have hc_eq : c iStar.val = K * (m (iStar.val + 1) + 1) := by
-      dsimp only [c, m]; rw [show t - iStar.val = (t - (iStar.val + 1)) + 1 by omega, ppstExp]
+      change ppstExp K (t - iStar.val) = K * (2 ^ ppstExp K (t - (iStar.val + 1)) + 1)
+      rw [show t - iStar.val = (t - (iStar.val + 1)) + 1 by omega, ppstExp]
     have hexp_le : Nat.size t + Nat.size (D + 1) * m (iStar.val + 1) ≤ c iStar.val := by
       rw [hc_eq, Nat.mul_add, mul_one]
       have h3 := Nat.mul_le_mul_right (m (iStar.val + 1))
@@ -1087,12 +954,10 @@ private theorem exists_segregator_multiPushdown {r N t : ℕ} (hr : 1 ≤ r) (hN
       (mem_filter.mpr ⟨mem_univ _, mem_filter.mpr ⟨mem_univ _, hv⟩⟩))) huJ
   rw [Nat.le_div_iff_mul_le (by omega : 0 < t)]
   calc #(ancestorsAvoiding G J u) * t
-      ≤ (t * (D + 1) ^ m (iStar.val + 1)) * s iStar.val := by
-        calc #(ancestorsAvoiding G J u) * t ≤ ((D + 1) ^ m (iStar.val + 1) * s iStar.val) * t :=
-              Nat.mul_le_mul_right t hanc_le
-          _ = _ := by ring
+      ≤ (t * (D + 1) ^ m (iStar.val + 1)) * s iStar.val :=
+        (Nat.mul_le_mul_right t hanc_le).trans_eq (by ring)
     _ ≤ m iStar.val * s iStar.val := Nat.mul_le_mul_right _ hm_ge
-    _ ≤ 2 * N := by rw [hm_mul_s iStar.val]; exact h2E_le
+    _ ≤ 2 * N := hm_mul_s iStar.val ▸ h2E_le
 
 private theorem logStar_mul_le (a b : ℕ) :
     Nat.logStar (a * b) ≤ Nat.logStar a + Nat.logStar b + 2 := by

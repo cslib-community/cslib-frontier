@@ -52,12 +52,6 @@ example {A : Set (List Bool)} (hA : A ∈ SigmaKTIME 3 encBits (· ^ 2)) :
     Aᶜ ∈ PiKTIME 3 encBits (· ^ 2) ∧ A ∈ SigmaP 3 encBits :=
   ⟨compl_mem_PiKTIME_iff.mpr hA, mem_SigmaP_of_mem_SigmaKTIME hA⟩
 
-/-- Linear-time length division by a positive constant (`k = 4`). -/
-example :
-    ComputableInO (fun w : List Bool => w.length / 4) encBits encUnary
-      (fun w => w.length) (fun w => w.length) :=
-  lenDivConst_inO (by decide)
-
 /-- Constant-alternation linear time embeds into native alternating linear time `ATIME(n)`. -/
 example : SigmaKTIME 4 encBits id ⊆ ATIME encBits id :=
   SigmaKTIME_id_subset_ATIME

@@ -14,11 +14,10 @@ public import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonal
 import CslibFrontier.Computability.Complexity.Classes.Time.BoundedExists
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
-import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSegregator
-import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTStream
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
@@ -26,9 +25,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPa
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.LogStar
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
@@ -46,8 +47,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Decode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.DescriptionLookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Foundations.Data.BitString.Enumeration
+import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.FixedWidth
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.Degree
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
@@ -112,7 +116,6 @@ namespace Cslib.Complexity
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
 open _root_.Turing.MultiTapeTM.OneWorkTape _root_.Turing.MultiTapeNTM.ChoiceTable
 open _root_.Turing.MultiTapeTM.Encodings Filter
-open Cslib.Complexity.PPST
 
 namespace LinearNTIME
 
@@ -152,53 +155,366 @@ private lemma stripFrames_inO {α : Type} (encA : α ↪ List Bool) :
 constant positive length `w`. -/
 private def encFlatList {α : Type} (encA : α ↪ List Bool) (w : ℕ) (hw : 0 < w)
     (hlen : ∀ a, (encA a).length = w) : List α ↪ List Bool :=
-  ⟨fun xs => xs.flatMap (fun a => encA a), by
-    intro a b h
-    induction a generalizing b with
-    | nil =>
-      cases b with
-      | nil => rfl
-      | cons x bs =>
-        simp only [List.flatMap_nil, List.flatMap_cons] at h
-        have hlen0 := congrArg List.length h
-        simp only [List.length_nil, List.length_append, hlen] at hlen0
-        omega
-    | cons x₁ as ih =>
-      cases b with
-      | nil =>
-        simp only [List.flatMap_nil, List.flatMap_cons] at h
-        have hlen0 := congrArg List.length h
-        simp only [List.length_nil, List.length_append, hlen] at hlen0
-        omega
-      | cons x₂ bs =>
-        simp only [List.flatMap_cons] at h
-        have h1 : encA x₁ = encA x₂ := by
-          have := congrArg (List.take w) h
-          rw [List.take_append_of_le_length (by rw [hlen]),
-            List.take_append_of_le_length (by rw [hlen]),
-            List.take_of_length_le (by rw [hlen]),
-            List.take_of_length_le (by rw [hlen])] at this
-          exact this
-        have h2 : as.flatMap (fun a => encA a) = bs.flatMap (fun a => encA a) := by
-          have := congrArg (List.drop w) h
-          rw [List.drop_append_of_le_length (by rw [hlen]),
-            List.drop_append_of_le_length (by rw [hlen]),
-            List.drop_of_length_le (by rw [hlen]),
-            List.drop_of_length_le (by rw [hlen]),
-            List.nil_append, List.nil_append] at this
-          exact this
-        rw [encA.injective h1, ih h2]⟩
+  ⟨fun xs => xs.flatMap fun a => encA a,
+    List.flatMap_injective_of_forall_length_eq hw hlen encA.injective⟩
 
 private lemma length_encFlatList {α : Type} (encA : α ↪ List Bool) (w : ℕ) (hw : 0 < w)
     (hlen : ∀ a, (encA a).length = w) (xs : List α) :
-    (encFlatList encA w hw hlen xs).length = w * xs.length := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    change (List.flatMap (fun a => encA a) (x :: xs)).length = w * (x :: xs).length
-    rw [List.flatMap_cons, List.length_append, List.length_cons,
-      show (xs.flatMap (fun a => encA a)).length = w * xs.length from ih, hlen x]
-    ring
+    (encFlatList encA w hw hlen xs).length = w * xs.length :=
+  (List.length_flatMap_of_forall_length_eq fun a _ => hlen a).trans (Nat.mul_comm _ _)
+
+/-! #### Linear-time frame-length cap checker (6-state 1-work-tape TM) -/
+
+private def checkMaxFrameLenAux (cap : ℕ) : Bool → ℕ → List Bool → Bool
+  | _, _, [] => true
+  | false, cur, true :: rest =>
+    if cur < cap then checkMaxFrameLenAux cap true (cur + 1) rest else false
+  | false, _, false :: rest => checkMaxFrameLenAux cap false 0 rest
+  | true, cur, _ :: rest => checkMaxFrameLenAux cap false cur rest
+
+private def checkMaxFrameLen (cap : ℕ) (raw : List Bool) : Bool :=
+  checkMaxFrameLenAux cap false 0 raw
+
+private theorem checkMaxFrameLenAux_frame_append (cap : ℕ) (w rest : List Bool) :
+    checkMaxFrameLenAux cap false 0 (delimit w ++ rest) =
+      (decide (w.length ≤ cap) && checkMaxFrameLenAux cap false 0 rest) := by
+  suffices h : ∀ (cur : ℕ) (u : List Bool), cur ≤ cap →
+      checkMaxFrameLenAux cap false cur (delimit u ++ rest) =
+        (decide (cur + u.length ≤ cap) && checkMaxFrameLenAux cap false 0 rest) by
+    simpa only [zero_add] using h 0 w (Nat.zero_le cap)
+  intro cur u
+  induction u generalizing cur with
+  | nil =>
+    intro hcur
+    simp only [delimit_nil, List.singleton_append, checkMaxFrameLenAux, List.length_nil, add_zero,
+      hcur, decide_true, Bool.true_and]
+  | cons b u ih =>
+    intro hcur
+    simp only [delimit_cons, List.cons_append, checkMaxFrameLenAux, List.length_cons]
+    by_cases hlt : cur < cap
+    · rw [ite_eq_left hlt]
+      simpa only [show cur + 1 + u.length = cur + (u.length + 1) by omega] using
+        ih (cur + 1) (by omega)
+    · rw [ite_eq_right hlt]
+      have hnot : ¬ cur + (u.length + 1) ≤ cap := by omega
+      simp [hnot]
+
+private theorem checkMaxFrameLen_encList_iff {α : Type} (enc : α ↪ List Bool) (cap : ℕ)
+    (l : List α) :
+    checkMaxFrameLen cap (encList enc l) = true ↔ ∀ a ∈ l, (enc a).length ≤ cap := by
+  induction l with
+  | nil => simp [checkMaxFrameLen, checkMaxFrameLenAux]
+  | cons a l ih =>
+    rw [checkMaxFrameLen, encList_cons, checkMaxFrameLenAux_frame_append, Bool.and_eq_true,
+      decide_eq_true_eq]
+    change (enc a).length ≤ cap ∧ checkMaxFrameLen cap (encList enc l) = true ↔ _
+    rw [ih]
+    simp
+
+private inductive CheckFrameState
+  | capEven | capOdd | rewindCap | scanEven | scanOdd | rewindFrame
+  deriving DecidableEq
+
+private instance : Finite CheckFrameState :=
+  Finite.of_injective
+    (fun s : CheckFrameState => match s with
+      | .capEven => (0 : Fin 6)
+      | .capOdd => 1
+      | .rewindCap => 2
+      | .scanEven => 3
+      | .scanOdd => 4
+      | .rewindFrame => 5)
+    (fun a b h => by cases a <;> cases b <;> first | rfl | (simp at h))
+
+private def checkFrameAction : CheckFrameState → Option Bool → Option Bool →
+    Action 1 Bool CheckFrameState
+  | .capEven, some true, _ => ⟨1, fun _ => (some (some true), 1), none, some .capOdd⟩
+  | .capEven, _, _ => ⟨1, fun _ => (none, -1), none, some .rewindCap⟩
+  | .capOdd, _, _ => ⟨1, fun _ => (none, 0), none, some .capEven⟩
+  | .rewindCap, _, some _ => ⟨0, fun _ => (none, -1), none, some .rewindCap⟩
+  | .rewindCap, _, none => ⟨0, fun _ => (none, 1), none, some .scanEven⟩
+  | .scanEven, none, _ => ⟨0, fun _ => (none, 0), some true, none⟩
+  | .scanEven, some true, some _ => ⟨1, fun _ => (none, 1), none, some .scanOdd⟩
+  | .scanEven, some true, none => ⟨0, fun _ => (none, 0), some false, none⟩
+  | .scanEven, some false, _ => ⟨1, fun _ => (none, -1), none, some .rewindFrame⟩
+  | .scanOdd, none, _ => ⟨0, fun _ => (none, 0), some true, none⟩
+  | .scanOdd, some _, _ => ⟨1, fun _ => (none, 0), none, some .scanEven⟩
+  | .rewindFrame, _, some _ => ⟨0, fun _ => (none, -1), none, some .rewindFrame⟩
+  | .rewindFrame, _, none => ⟨0, fun _ => (none, 1), none, some .scanEven⟩
+
+private def checkFrameTM : MultiTapeTM 1 Bool CheckFrameState :=
+  MultiTapeTM.ofTr .capEven fun s i ws => checkFrameAction s i (ws 0)
+
+private lemma checkFrameTM_tr (s : CheckFrameState) (i y : Option Bool) :
+    checkFrameTM.tr s i (fun _ => y) = checkFrameAction s i y := by
+  rw [checkFrameTM, MultiTapeTM.tr_ofTr]
+
+private def capTape (cap : ℕ) : ℤ → Option Bool :=
+  fun z => if 0 ≤ z ∧ z < cap then some true else none
+
+private lemma seg_copyCap (cap : ℕ) (raw : List Bool) :
+    let w := delimit (encUnary cap) ++ raw
+    ∀ m ≤ cap,
+      Seg checkFrameTM (cells cap)
+        (cfgAt w (some .capEven) (1 + 2 * m) (capTape m) (m : ℤ) [])
+        (cfgAt w (some .capEven) (1 + 2 * cap) (capTape cap) (cap : ℤ) [])
+        (2 * (cap - m)) := by
+  intro w m hm
+  induction d : cap - m generalizing m with
+  | zero =>
+    have hmeq : m = cap := by omega
+    subst hmeq
+    exact Seg.refl (cfgAt_mem_cells (by omega) (by omega))
+  | succ d ih =>
+    have hm_lt : m < cap := by omega
+    have hw_len : w.length = 2 * cap + 1 + raw.length := by enc_len [w]
+    have hin1 : inputAt w (min (1 + 2 * m) (w.length + 1)) = some true := by
+      rw [Nat.min_eq_left (by omega)]
+      simp only [w, inputAt, show 1 + 2 * m ≠ 0 by omega, ↓reduceIte,
+        show 1 + 2 * m - 1 = 2 * m by omega]
+      exact (getElem?_delimit_append (encUnary cap) raw (i := m)
+        (by simp [encUnary_apply, hm_lt])).1
+    have hin2 : inputAt w (min (1 + 2 * m + 1) (w.length + 1)) = some true := by
+      rw [Nat.min_eq_left (by omega)]
+      simp only [w, inputAt, show 1 + 2 * m + 1 ≠ 0 by omega, ↓reduceIte,
+        show 1 + 2 * m + 1 - 1 = 2 * m + 1 by omega]
+      have h2 := (getElem?_delimit_append (encUnary cap) raw (i := m)
+        (by simp [encUnary_apply, hm_lt])).2
+      simpa [encUnary_apply] using h2
+    have hupd : Function.update (capTape m) (m : ℤ) (some true) = capTape (m + 1) := by
+      funext z
+      simp only [Function.update_apply, capTape]
+      split_ifs <;> first | rfl | omega
+    have hstep1 : checkFrameTM.step
+        (cfgAt w (some .capEven) (1 + 2 * m) (capTape m) (m : ℤ) []) =
+        cfgAt w (some .capOdd) (1 + 2 * m + 1) (capTape (m + 1)) ((m + 1 : ℕ) : ℤ) [] := by
+      rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin1]
+      simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_one]
+      rw [hupd, Nat.min_eq_left (by omega), moveInputPosNat_one (by omega)]
+      exact cfgAt_congr rfl (by push_cast; rfl)
+    have hstep2 : checkFrameTM.step
+        (cfgAt w (some .capOdd) (1 + 2 * m + 1) (capTape (m + 1)) ((m + 1 : ℕ) : ℤ) []) =
+        cfgAt w (some .capEven) (1 + 2 * (m + 1)) (capTape (m + 1)) ((m + 1 : ℕ) : ℤ) [] := by
+      rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin2]
+      simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_zero, add_zero]
+      rw [Nat.min_eq_left (by omega), moveInputPosNat_one (by omega)]
+      exact cfgAt_congr (by omega) rfl
+    have h1 := Seg.single (S := cells cap) (cfgAt_mem_cells (by omega) (by omega)) hstep1
+      (cfgAt_mem_cells (by omega) (by omega))
+    have h2 := Seg.single (S := cells cap) (cfgAt_mem_cells (by omega) (by omega)) hstep2
+      (cfgAt_mem_cells (by omega) (by omega))
+    exact ((h1.trans h2).trans (ih (m + 1) (by omega) (by omega))).mono (by omega)
+
+private lemma seg_rewind (cap : ℕ) (raw : List Bool) (st : CheckFrameState)
+    (hst : st = .rewindCap ∨ st = .rewindFrame) (p : ℕ) :
+    let w := delimit (encUnary cap) ++ raw
+    ∀ k ≤ cap,
+      Seg checkFrameTM (cells cap)
+        (cfgAt w (some st) p (capTape cap) ((k : ℤ) - 1) [])
+        (cfgAt w (some .scanEven) p (capTape cap) 0 [])
+        (k + 1) := by
+  intro w k hk
+  induction k with
+  | zero =>
+    have hcell : capTape cap ((0 : ℤ) - 1) = none := by simp [capTape]
+    have hstep : checkFrameTM.step (cfgAt w (some st) p (capTape cap) ((0 : ℤ) - 1) []) =
+        cfgAt w (some .scanEven) p (capTape cap) 0 [] := by
+      rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hcell]
+      rcases hst with rfl | rfl <;>
+        · simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_one]
+          rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
+          exact cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) (by omega)
+    exact Seg.single (cfgAt_mem_cells (by omega) (by omega)) hstep
+      (cfgAt_mem_cells (by omega) (by omega))
+  | succ k ih =>
+    have hcell : capTape cap (((k + 1 : ℕ) : ℤ) - 1) = some true := by
+      simp only [capTape]
+      rw [ite_eq_left (by omega)]
+    have hstep : checkFrameTM.step (cfgAt w (some st) p (capTape cap) (((k + 1 : ℕ) : ℤ) - 1) []) =
+        cfgAt w (some st) p (capTape cap) ((k : ℤ) - 1) [] := by
+      rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hcell]
+      rcases hst with rfl | rfl <;>
+        · simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_neg_one]
+          rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
+          exact cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) (by push_cast; omega)
+    exact ((Seg.single (S := cells cap) (cfgAt_mem_cells (by omega) (by omega)) hstep
+      (cfgAt_mem_cells (by omega) (by omega))).trans (ih (by omega))).mono (by omega)
+
+private lemma seg_step {cap : ℕ} {w : List Bool} {s₁ s₂ : Option CheckFrameState} {p₁ p₂ : ℕ}
+    {t₁ t₂ : ℤ → Option Bool} {h₁ h₂ : ℤ} {o₁ o₂ : List Bool}
+    (hstep : checkFrameTM.step (cfgAt w s₁ p₁ t₁ h₁ o₁) = cfgAt w s₂ p₂ t₂ h₂ o₂)
+    (hh₁ : -1 ≤ h₁ ∧ h₁ ≤ cap) (hh₂ : -1 ≤ h₂ ∧ h₂ ≤ cap) :
+    Seg checkFrameTM (cells cap) (cfgAt w s₁ p₁ t₁ h₁ o₁) (cfgAt w s₂ p₂ t₂ h₂ o₂) 1 :=
+  Seg.single (cfgAt_mem_cells hh₁.1 hh₁.2) hstep (cfgAt_mem_cells hh₂.1 hh₂.2)
+
+private lemma seg_scan (cap : ℕ) (raw : List Bool) :
+    let w := delimit (encUnary cap) ++ raw
+    ∀ (rest : List Bool) (inBit : Bool) (cur : ℕ),
+      cur ≤ cap →
+      raw.drop (raw.length - rest.length) = rest →
+      rest.length ≤ raw.length →
+      ∃ (p' : ℕ) (h' : ℤ), -1 ≤ h' ∧ h' ≤ cap ∧
+        Seg checkFrameTM (cells cap)
+          (cfgAt w (some (if inBit then .scanOdd else .scanEven))
+            (2 * cap + 2 + (raw.length - rest.length)) (capTape cap) (cur : ℤ) [])
+          (cfgAt w none p' (capTape cap) h'
+            [checkMaxFrameLenAux cap inBit cur rest])
+          (2 * rest.length + cur + 2) := by
+  intro w rest
+  have hw_len : w.length = 2 * cap + 1 + raw.length := by enc_len [w]
+  induction rest with
+  | nil =>
+    intro inBit cur hcur _ _
+    have hin : inputAt w (min (2 * cap + 2 + (raw.length - 0)) (w.length + 1)) = none := by
+      rw [Nat.sub_zero, Nat.min_eq_left (by omega)]
+      simp only [inputAt, show 2 * cap + 2 + raw.length ≠ 0 by omega, ↓reduceIte,
+        show 2 * cap + 2 + raw.length - 1 = w.length by omega, List.getElem?_eq_none le_rfl]
+    refine ⟨2 * cap + 2 + raw.length, cur, by omega, by omega,
+      (seg_step ?_ (by omega) (by omega)).mono (by omega)⟩
+    simp only [List.length_nil, checkMaxFrameLenAux]
+    rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin]
+    cases inBit <;>
+      · simp only [Bool.false_eq_true, ↓reduceIte, checkFrameAction, List.nil_append,
+          Option.toList_some, SignType.coe_zero, add_zero]
+        rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
+        exact cfgAt_congr (by omega) rfl
+  | cons b rest ih =>
+    intro inBit cur hcur hdrop hlen
+    simp only [List.length_cons] at hdrop hlen ⊢
+    set pos := 2 * cap + 2 + (raw.length - (rest.length + 1))
+    have hpos_lt : pos ≤ w.length := by omega
+    have hpos_next : pos + 1 = 2 * cap + 2 + (raw.length - rest.length) := by omega
+    have hin : inputAt w (min pos (w.length + 1)) = some b := by
+      rw [Nat.min_eq_left (by omega)]
+      simp only [w, inputAt, show pos ≠ 0 by omega, ↓reduceIte]
+      have hidx : pos - 1 = (delimit (encUnary cap)).length + (raw.length - (rest.length + 1)) := by
+        enc_len
+      rw [hidx, List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+      have hget : raw[raw.length - (rest.length + 1)]? =
+          (raw.drop (raw.length - (rest.length + 1)))[0]? := by simp [List.getElem?_drop]
+      rw [hget, hdrop]
+      rfl
+    have hdrop_next : raw.drop (raw.length - rest.length) = rest := by
+      rw [show raw.length - rest.length = raw.length - (rest.length + 1) + 1 by omega,
+        ← List.tail_drop, hdrop]
+      rfl
+    cases inBit
+    · cases b
+      · have hstep : checkFrameTM.step (cfgAt w (some .scanEven) pos (capTape cap) (cur : ℤ) []) =
+            cfgAt w (some .rewindFrame) (pos + 1) (capTape cap) ((cur : ℤ) - 1) [] := by
+          rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin]
+          simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_neg_one]
+          rw [Nat.min_eq_left (by omega), moveInputPosNat_one hpos_lt]
+          exact cfgAt_congr rfl (by omega)
+        have hrew := seg_rewind cap raw .rewindFrame (Or.inr rfl) (pos + 1) cur hcur
+        obtain ⟨p', h', h1, h2, hrest⟩ := ih false 0 (Nat.zero_le cap) hdrop_next (by omega)
+        rw [← hpos_next] at hrest
+        exact ⟨p', h', h1, h2, by
+          simpa only [Bool.false_eq_true, ↓reduceIte, checkMaxFrameLenAux] using
+            ((seg_step hstep (by omega) (by omega)).trans (hrew.trans hrest)).mono (by omega)⟩
+      · by_cases hlt : cur < cap
+        · have hcell : capTape cap (cur : ℤ) = some true := by
+            simp only [capTape]
+            rw [ite_eq_left (by omega)]
+          have hstep : checkFrameTM.step (cfgAt w (some .scanEven) pos (capTape cap) (cur : ℤ) []) =
+              cfgAt w (some .scanOdd) (pos + 1) (capTape cap) ((cur + 1 : ℕ) : ℤ) [] := by
+            rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin, hcell]
+            simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_one]
+            rw [Nat.min_eq_left (by omega), moveInputPosNat_one hpos_lt]
+            exact cfgAt_congr rfl (by push_cast; omega)
+          obtain ⟨p', h', h1, h2, hrest⟩ := ih true (cur + 1) (by omega) hdrop_next (by omega)
+          rw [← hpos_next] at hrest
+          exact ⟨p', h', h1, h2, by
+            simpa only [Bool.false_eq_true, ↓reduceIte, checkMaxFrameLenAux, hlt] using
+              ((seg_step hstep (by omega) (by omega)).trans hrest).mono (by omega)⟩
+        · have hcell : capTape cap (cur : ℤ) = none := by
+            simp only [capTape]
+            rw [ite_eq_right (by omega)]
+          refine ⟨pos, cur, by omega, by omega, ?_⟩
+          simp only [Bool.false_eq_true, ↓reduceIte, checkMaxFrameLenAux, hlt]
+          refine (seg_step (cap := cap) ?_ (by omega) (by omega)).mono (by omega)
+          rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin, hcell]
+          simp only [checkFrameAction, List.nil_append, Option.toList_some, SignType.coe_zero,
+            add_zero]
+          rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
+          exact cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) rfl
+    · have hstep : checkFrameTM.step (cfgAt w (some .scanOdd) pos (capTape cap) (cur : ℤ) []) =
+          cfgAt w (some .scanEven) (pos + 1) (capTape cap) (cur : ℤ) [] := by
+        rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin]
+        simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_zero,
+          add_zero]
+        rw [Nat.min_eq_left (by omega), moveInputPosNat_one hpos_lt]
+      obtain ⟨p', h', h1, h2, hrest⟩ := ih false cur hcur hdrop_next (by omega)
+      rw [← hpos_next] at hrest
+      exact ⟨p', h', h1, h2, by
+        simpa only [Bool.false_eq_true, ↓reduceIte, checkMaxFrameLenAux] using
+          ((seg_step hstep (by omega) (by omega)).trans hrest).mono (by omega)⟩
+
+private theorem checkMaxFrameLen_inO :
+    ComputableInO (fun p : ℕ × List Bool => checkMaxFrameLen p.1 p.2)
+      (encProd encUnary encBits) encBool
+      (fun p => (encProd encUnary encBits p).length)
+      (fun p => (encProd encUnary encBits p).length) := by
+  have hcomp : ComputableInTimeAndSpace (fun p : ℕ × List Bool => checkMaxFrameLen p.1 p.2)
+      (encProd encUnary encBits) encBool
+      (fun p => 4 * p.1 + 2 * p.2.length + 6) (fun p => p.1 + 2) := by
+    refine ⟨1, CheckFrameState, inferInstance, checkFrameTM, fun ⟨cap, raw⟩ => ?_⟩
+    set w := delimit (encUnary cap) ++ raw
+    have hw_len : w.length = 2 * cap + 1 + raw.length := by enc_len [w]
+    have hinit : checkFrameTM.initCfg w = cfgAt w (some .capEven) 1 (capTape 0) 0 [] := by
+      refine Cfg.ext rfl (Fin.ext (by simp [Cfg.init, cfgAt]))
+        (funext fun i => funext fun z => by simp [Cfg.init, cfgAt, capTape])
+        (funext fun i => by simp [Cfg.init, cfgAt]) rfl
+    have hcopy := seg_copyCap cap raw 0 (Nat.zero_le cap)
+    have hclose_in : inputAt w (min (1 + 2 * cap) (w.length + 1)) = some false := by
+      rw [Nat.min_eq_left (by omega)]
+      simp only [w, inputAt, show 1 + 2 * cap ≠ 0 by omega, ↓reduceIte,
+        show 1 + 2 * cap - 1 = 2 * cap by omega]
+      simpa only [encUnary_apply, List.length_replicate] using
+        getElem?_delimit_append_length (encUnary cap) raw
+    have hclose : checkFrameTM.step
+        (cfgAt w (some .capEven) (1 + 2 * cap) (capTape cap) (cap : ℤ) []) =
+        cfgAt w (some .rewindCap) (2 * cap + 2) (capTape cap) ((cap : ℤ) - 1) [] := by
+      rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hclose_in]
+      simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_neg_one]
+      rw [Nat.min_eq_left (by omega), moveInputPosNat_one (by omega)]
+      exact cfgAt_congr (by omega) (by omega)
+    have hrew := seg_rewind cap raw .rewindCap (Or.inl rfl) (2 * cap + 2) cap le_rfl
+    obtain ⟨p', h', -, -, hscan⟩ := seg_scan cap raw raw false 0 (Nat.zero_le cap)
+      (by simp) le_rfl
+    simp only [Nat.sub_self, add_zero, Bool.false_eq_true, ↓reduceIte] at hscan
+    have htotal : Seg checkFrameTM (cells cap) (checkFrameTM.initCfg w)
+        (cfgAt w none p' (capTape cap) h' [checkMaxFrameLen cap raw])
+        (4 * cap + 2 * raw.length + 6) := by
+      rw [hinit]
+      have h1 : Seg checkFrameTM (cells cap)
+          (cfgAt w (some .capEven) 1 (capTape 0) 0 [])
+          (cfgAt w (some .capEven) (1 + 2 * cap) (capTape cap) (cap : ℤ) []) (2 * cap) := by
+        simpa only [Nat.mul_zero, add_zero, Nat.sub_zero, Nat.cast_zero] using hcopy
+      have h2 := Seg.single (S := cells cap) (cfgAt_mem_cells (by omega) (by omega)) hclose
+        (cfgAt_mem_cells (by omega) (by omega))
+      exact ((h1.trans h2).trans (hrew.trans hscan)).mono (by omega)
+    obtain ⟨m, hm, hrun, hcells⟩ := htotal
+    have hhalt : (checkFrameTM.runFrom (checkFrameTM.initCfg w) m).Halted := by
+      rw [hrun]
+      rfl
+    change checkFrameTM.ComputesInTimeAndSpace w [checkMaxFrameLen cap raw]
+      (4 * cap + 2 * raw.length + 6) (cap + 2)
+    refine ⟨⟨m, hhalt, by rw [hrun]; rfl⟩, runsInTime_of_halted ?_,
+      runsInSpace_of_halted hhalt ?_⟩
+    · rw [runFrom_eq_of_halt _ _ hm hhalt]
+      exact hhalt
+    · simp only [MultiTapeNTM.RunPath.space, Finset.univ_unique, Fin.default_eq_zero,
+        Finset.sum_singleton]
+      refine (spaceUsedByTape_le_card _ hcells).trans_eq ?_
+      simp only [cells, Int.card_Icc]
+      omega
+  exact ComputableInO.of_bounds hcomp 8 (fun _ => by enc_len) (fun _ => by enc_len)
+    (fun _ => by enc_len)
+
+private lemma min_moveInputPosNat_one {n pos : ℕ} (hle : pos ≤ n) :
+    min (moveInputPosNat n (min pos (n + 1)) 1) (n + 1) = min (pos + 1) (n + 1) := by
+  rw [Nat.min_eq_left (by omega : pos ≤ n + 1), moveInputPosNat_one hle]
 
 /-- Fixed 2-bit encoding of `Option Bool`. -/
 private def encOptBool : Option Bool → List Bool
@@ -368,6 +684,48 @@ private lemma inputAt_of_drop_nil {w : List Bool} {pos : ℕ} (hpos : 1 ≤ pos)
   rw [Nat.min_eq_right (by omega), inputAt, ite_eq_right (by omega),
     show w.length + 1 - 1 = w.length by omega, List.getElem?_eq_none le_rfl]
 
+/-- Shared two-bit expected-symbol mismatch rejection for `workTapeCheckTM` and `inTapeCheckTM`. -/
+private lemma seg_readExp_mismatch {Q : Type} {M : MultiTapeTM 1 Bool Q}
+    {act : Q → Option Bool → Option Bool → Action 1 Bool Q}
+    (htr : ∀ s i y, M.tr s i (fun _ => y) = act s i y)
+    {w : List Bool} {S : Finset ℤ} {pos : ℕ} {tape : ℤ → Option Bool} {h : ℤ}
+    {s0 s1 : Q} {exp : Option Bool} {e0 e1 : Bool}
+    (hmem : h ∈ S) (he_eq : encOptBool exp = [e0, e1])
+    (hin0 : inputAt w (min pos (w.length + 1)) = some e0) (hle0 : pos ≤ w.length)
+    (hin1 : inputAt w (min (pos + 1) (w.length + 1)) = some e1)
+    (hmatch : tape h ≠ exp)
+    (hact0_none : exp = none →
+      act s0 (some false) (tape h) = ⟨0, fun _ => (none, 0), some false, none⟩)
+    (hact0_some : act s0 (some true) (tape h) = ⟨1, fun _ => (none, 0), none, some s1⟩)
+    (hact1_some : ∀ b, exp = some b →
+      act s1 (some b) (tape h) = ⟨0, fun _ => (none, 0), some false, none⟩) :
+    ∃ p' : ℕ, Seg M S
+      (cfgAt w (some s0) pos tape h [])
+      (cfgAt w none p' tape h [false]) 2 := by
+  rcases exp with _ | b
+  · simp only [encOptBool, List.cons.injEq, and_true] at he_eq
+    obtain ⟨rfl, rfl⟩ := he_eq
+    have hst0 : M.step (cfgAt w (some s0) pos tape h []) = cfgAt w none pos tape h [false] := by
+      rw [step_cfgAt htr, hin0, hact0_none rfl]
+      simp only [SignType.coe_zero, add_zero, List.nil_append, Option.toList_some]
+      rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
+      exact cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) rfl
+    exact ⟨pos, (Seg.single hmem hst0 hmem).mono (by omega)⟩
+  · simp only [encOptBool, List.cons.injEq, and_true] at he_eq
+    obtain ⟨rfl, rfl⟩ := he_eq
+    have hst0 : M.step (cfgAt w (some s0) pos tape h []) =
+        cfgAt w (some s1) (pos + 1) tape h [] := by
+      rw [step_cfgAt htr, hin0, hact0_some]
+      simp only [SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
+      exact cfgAt_congr (min_moveInputPosNat_one hle0) rfl
+    have hst1 : M.step (cfgAt w (some s1) (pos + 1) tape h []) =
+        cfgAt w none (pos + 1) tape h [false] := by
+      rw [step_cfgAt htr, hin1, hact1_some b rfl]
+      simp only [SignType.coe_zero, add_zero, List.nil_append, Option.toList_some]
+      rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
+      exact cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) rfl
+    exact ⟨pos + 1, (Seg.single hmem hst0 hmem).trans (Seg.single hmem hst1 hmem)⟩
+
 private lemma seg_workTapeCheck_readExp_match {w : List Bool} {S : Finset ℤ} {pos : ℕ}
     {tape : ℤ → Option Bool} {h : ℤ} {exp : Option Bool} {e0 e1 : Bool}
     (hmem : h ∈ S) (he_eq : encOptBool exp = [e0, e1])
@@ -377,10 +735,6 @@ private lemma seg_workTapeCheck_readExp_match {w : List Bool} {S : Finset ℤ} {
     Seg workTapeCheckTM S
       (cfgAt w (some .readExp0) pos tape h [])
       (cfgAt w (some .readWrt0) (pos + 2) tape h []) 2 := by
-  have hstep_pos (p : ℕ) (hp : p ≤ w.length) :
-      min (moveInputPosNat w.length (min p (w.length + 1)) 1) (w.length + 1) =
-      min (p + 1) (w.length + 1) := by
-    rw [Nat.min_eq_left (by omega : p ≤ w.length + 1), moveInputPosNat_one hp]
   have hst0 : workTapeCheckTM.step (cfgAt w (some .readExp0) pos tape h []) =
       cfgAt w (some (.readExp1 e0)) (pos + 1) tape h [] := by
     rw [step_cfgAt workTapeCheckTM_tr, hin0]
@@ -388,7 +742,7 @@ private lemma seg_workTapeCheck_readExp_match {w : List Bool} {S : Finset ℤ} {
       obtain ⟨rfl, rfl⟩ := he_eq <;>
       simp only [workAct, hmatch, ↓reduceIte, SignType.coe_zero, add_zero, List.append_nil,
         Option.toList_none] <;>
-      exact cfgAt_congr (hstep_pos pos hle0) rfl
+      exact cfgAt_congr (min_moveInputPosNat_one hle0) rfl
   have hst1 : workTapeCheckTM.step
       (cfgAt w (some (.readExp1 e0)) (pos + 1) tape h []) =
       cfgAt w (some .readWrt0) (pos + 2) tape h [] := by
@@ -397,7 +751,7 @@ private lemma seg_workTapeCheck_readExp_match {w : List Bool} {S : Finset ℤ} {
       obtain ⟨rfl, rfl⟩ := he_eq <;>
       simp only [workAct, hmatch, ↓reduceIte, SignType.coe_zero, add_zero, List.append_nil,
         Option.toList_none] <;>
-      exact cfgAt_congr (hstep_pos (pos + 1) hle1) rfl
+      exact cfgAt_congr (min_moveInputPosNat_one hle1) rfl
   exact (Seg.single hmem hst0 hmem).trans (Seg.single hmem hst1 hmem)
 
 private lemma seg_workTapeCheck_readExp_mismatch {w : List Bool} {S : Finset ℤ} {pos : ℕ}
@@ -408,36 +762,11 @@ private lemma seg_workTapeCheck_readExp_mismatch {w : List Bool} {S : Finset ℤ
     (hmatch : tape h ≠ exp) :
     ∃ p' : ℕ, Seg workTapeCheckTM S
       (cfgAt w (some .readExp0) pos tape h [])
-      (cfgAt w none p' tape h [false]) 2 := by
-  have hstep_pos : min (moveInputPosNat w.length (min pos (w.length + 1)) 1) (w.length + 1) =
-      min (pos + 1) (w.length + 1) := by
-    rw [Nat.min_eq_left (by omega : pos ≤ w.length + 1), moveInputPosNat_one hle0]
-  rcases exp with _ | b
-  · simp only [encOptBool, List.cons.injEq, and_true] at he_eq
-    obtain ⟨rfl, rfl⟩ := he_eq
-    have hst0 : workTapeCheckTM.step (cfgAt w (some .readExp0) pos tape h []) =
-        cfgAt w none pos tape h [false] := by
-      rw [step_cfgAt workTapeCheckTM_tr, hin0]
-      simp only [workAct, hmatch, ↓reduceIte, SignType.coe_zero, add_zero, List.nil_append,
-        Option.toList_some]
-      rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
-      exact cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) rfl
-    exact ⟨pos, (Seg.single hmem hst0 hmem).mono (by omega)⟩
-  · simp only [encOptBool, List.cons.injEq, and_true] at he_eq
-    obtain ⟨rfl, rfl⟩ := he_eq
-    have hst0 : workTapeCheckTM.step (cfgAt w (some .readExp0) pos tape h []) =
-        cfgAt w (some (.readExp1 true)) (pos + 1) tape h [] := by
-      rw [step_cfgAt workTapeCheckTM_tr, hin0]
-      simp only [workAct, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
-      exact cfgAt_congr hstep_pos rfl
-    have hst1 : workTapeCheckTM.step (cfgAt w (some (.readExp1 true)) (pos + 1) tape h []) =
-        cfgAt w none (pos + 1) tape h [false] := by
-      rw [step_cfgAt workTapeCheckTM_tr, hin1]
-      simp only [workAct, hmatch, ↓reduceIte, SignType.coe_zero, add_zero, List.nil_append,
-        Option.toList_some]
-      rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
-      exact cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) rfl
-    exact ⟨pos + 1, (Seg.single hmem hst0 hmem).trans (Seg.single hmem hst1 hmem)⟩
+      (cfgAt w none p' tape h [false]) 2 :=
+  seg_readExp_mismatch workTapeCheckTM_tr (s1 := .readExp1 true) hmem he_eq hin0 hle0 hin1 hmatch
+    (fun h0 => by subst h0; simp [workAct, hmatch])
+    rfl
+    (fun b hb => by subst hb; simp [workAct, hmatch])
 
 private lemma seg_workTapeCheck_writeMove {w : List Bool} {S : Finset ℤ} {pos : ℕ}
     {tape : ℤ → Option Bool} {h : ℤ} {wrt : Option (Option Bool)} {mov : SignType}
@@ -455,30 +784,26 @@ private lemma seg_workTapeCheck_writeMove {w : List Bool} {S : Finset ℤ} {pos 
       (cfgAt w (some .readWrt0) (pos + 2) tape h [])
       (cfgAt w (some .readExp0) (pos + 6) tape1 (h + (mov : ℤ)) []) 4 := by
   intro tape1
-  have hstep_pos (p : ℕ) (hp : p ≤ w.length) :
-      min (moveInputPosNat w.length (min p (w.length + 1)) 1) (w.length + 1) =
-      min (p + 1) (w.length + 1) := by
-    rw [Nat.min_eq_left (by omega : p ≤ w.length + 1), moveInputPosNat_one hp]
   have hs2 : workTapeCheckTM.step (cfgAt w (some .readWrt0) (pos + 2) tape h []) =
       cfgAt w (some (.readWrt1 w0)) (pos + 3) tape h [] := by
     rw [step_cfgAt workTapeCheckTM_tr, hin2]
     simp only [workAct, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
-    exact cfgAt_congr (hstep_pos (pos + 2) hle2) rfl
+    exact cfgAt_congr (min_moveInputPosNat_one hle2) rfl
   have hs3 : workTapeCheckTM.step (cfgAt w (some (.readWrt1 w0)) (pos + 3) tape h []) =
       cfgAt w (some (.readMov0 wrt)) (pos + 4) tape h [] := by
     rw [step_cfgAt workTapeCheckTM_tr, hin3]
     simp only [workAct, hdw, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
-    exact cfgAt_congr (hstep_pos (pos + 3) hle3) rfl
+    exact cfgAt_congr (min_moveInputPosNat_one hle3) rfl
   have hs4 : workTapeCheckTM.step (cfgAt w (some (.readMov0 wrt)) (pos + 4) tape h []) =
       cfgAt w (some (.readMov1 wrt m0)) (pos + 5) tape h [] := by
     rw [step_cfgAt workTapeCheckTM_tr, hin4]
     simp only [workAct, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
-    exact cfgAt_congr (hstep_pos (pos + 4) hle4) rfl
+    exact cfgAt_congr (min_moveInputPosNat_one hle4) rfl
   have hs5 : workTapeCheckTM.step (cfgAt w (some (.readMov1 wrt m0)) (pos + 5) tape h []) =
       cfgAt w (some .readExp0) (pos + 6) tape1 (h + (mov : ℤ)) [] := by
     rw [step_cfgAt workTapeCheckTM_tr, hin5]
     simp only [workAct, hdm, List.append_nil, Option.toList_none]
-    cases wrt <;> exact cfgAt_congr (hstep_pos (pos + 5) hle5) rfl
+    cases wrt <;> exact cfgAt_congr (min_moveInputPosNat_one hle5) rfl
   exact (((Seg.single hmem_h hs2 hmem_h).trans (Seg.single hmem_h hs3 hmem_h)).trans
     (Seg.single hmem_h hs4 hmem_h)).trans (Seg.single hmem_h hs5 hmem_h1)
 
@@ -888,17 +1213,13 @@ private lemma seg_inCopy (raw tail : List Bool) :
       have := congrArg List.length hcat
       simp only [List.length_append, List.length_cons] at this
       omega
-    have hstep_pos (p : ℕ) (hp : p ≤ w.length) :
-        min (moveInputPosNat w.length (min p (w.length + 1)) 1) (w.length + 1) =
-        min (p + 1) (w.length + 1) := by
-      rw [Nat.min_eq_left (by omega : p ≤ w.length + 1), moveInputPosNat_one hp]
     have hst0 : inTapeCheckTM.step
         (cfgAt w (some (.copyTag (!pre.isEmpty))) (2 * pre.length + 1) (rawTape pre)
           (pre.length + 1 : ℕ) []) =
         cfgAt w (some .copyBit) (2 * pre.length + 2) (rawTape pre) (pre.length + 1 : ℕ) [] := by
       rw [step_cfgAt inTapeCheckTM_tr, hin0]
       simp only [inAct, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
-      exact cfgAt_congr (hstep_pos _ hle0) rfl
+      exact cfgAt_congr (min_moveInputPosNat_one hle0) rfl
     have hst1 : inTapeCheckTM.step
         (cfgAt w (some .copyBit) (2 * pre.length + 2) (rawTape pre) (pre.length + 1 : ℕ) []) =
         cfgAt w (some (.copyTag true)) (2 * (pre ++ [b]).length + 1)
@@ -906,7 +1227,7 @@ private lemma seg_inCopy (raw tail : List Bool) :
       rw [step_cfgAt inTapeCheckTM_tr, hin1]
       simp only [inAct, SignType.coe_one, List.append_nil, Option.toList_none, rawTape_update]
       refine cfgAt_congr ?_ (by simp)
-      rw [hstep_pos _ hle1]
+      rw [min_moveInputPosNat_one hle1]
       simp only [List.length_append, List.length_singleton]
       ring_nf
     have hne' : (!(pre ++ [b]).isEmpty) = true := by simp
@@ -925,10 +1246,6 @@ private lemma seg_inReplay_readExp_match {raw w : List Bool} {S : Finset ℤ} {p
     Seg inTapeCheckTM S
       (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (rawTape raw) (p : ℤ) [])
       (cfgAt w (some (.readMov0 (decide (p = 0)))) (pos + 2) (rawTape raw) (p : ℤ) []) 2 := by
-  have hstep_pos (q : ℕ) (hq : q ≤ w.length) :
-      min (moveInputPosNat w.length (min q (w.length + 1)) 1) (w.length + 1) =
-      min (q + 1) (w.length + 1) := by
-    rw [Nat.min_eq_left (by omega : q ≤ w.length + 1), moveInputPosNat_one hq]
   have hst0 : inTapeCheckTM.step
       (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (rawTape raw) (p : ℤ) []) =
       cfgAt w (some (.readExp1 (decide (p = 0)) e0)) (pos + 1) (rawTape raw) (p : ℤ) [] := by
@@ -937,7 +1254,7 @@ private lemma seg_inReplay_readExp_match {raw w : List Bool} {S : Finset ℤ} {p
       obtain ⟨rfl, rfl⟩ := he_eq <;>
       simp only [inAct, hmatch, ↓reduceIte, SignType.coe_zero, add_zero, List.append_nil,
         Option.toList_none] <;>
-      exact cfgAt_congr (hstep_pos pos hle0) rfl
+      exact cfgAt_congr (min_moveInputPosNat_one hle0) rfl
   have hst1 : inTapeCheckTM.step
       (cfgAt w (some (.readExp1 (decide (p = 0)) e0)) (pos + 1) (rawTape raw) (p : ℤ) []) =
       cfgAt w (some (.readMov0 (decide (p = 0)))) (pos + 2) (rawTape raw) (p : ℤ) [] := by
@@ -946,7 +1263,7 @@ private lemma seg_inReplay_readExp_match {raw w : List Bool} {S : Finset ℤ} {p
       obtain ⟨rfl, rfl⟩ := he_eq <;>
       simp only [inAct, hmatch, ↓reduceIte, SignType.coe_zero, add_zero, List.append_nil,
         Option.toList_none] <;>
-      exact cfgAt_congr (hstep_pos (pos + 1) hle1) rfl
+      exact cfgAt_congr (min_moveInputPosNat_one hle1) rfl
   exact (Seg.single hmem hst0 hmem).trans (Seg.single hmem hst1 hmem)
 
 private lemma seg_inReplay_readExp_mismatch {raw w : List Bool} {S : Finset ℤ} {pos p : ℕ}
@@ -957,39 +1274,12 @@ private lemma seg_inReplay_readExp_mismatch {raw w : List Bool} {S : Finset ℤ}
     (hmatch : rawTape raw (p : ℤ) ≠ exp) :
     ∃ p' : ℕ, Seg inTapeCheckTM S
       (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (rawTape raw) (p : ℤ) [])
-      (cfgAt w none p' (rawTape raw) (p : ℤ) [false]) 2 := by
-  have hstep_pos : min (moveInputPosNat w.length (min pos (w.length + 1)) 1) (w.length + 1) =
-      min (pos + 1) (w.length + 1) := by
-    rw [Nat.min_eq_left (by omega : pos ≤ w.length + 1), moveInputPosNat_one hle0]
-  rcases exp with _ | b
-  · simp only [encOptBool, List.cons.injEq, and_true] at he_eq
-    obtain ⟨rfl, rfl⟩ := he_eq
-    have hst0 : inTapeCheckTM.step
-        (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (rawTape raw) (p : ℤ) []) =
-        cfgAt w none pos (rawTape raw) (p : ℤ) [false] := by
-      rw [step_cfgAt inTapeCheckTM_tr, hin0]
-      simp only [inAct, hmatch, ↓reduceIte, SignType.coe_zero, add_zero, List.nil_append,
-        Option.toList_some]
-      rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
-      exact cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) rfl
-    exact ⟨pos, (Seg.single hmem hst0 hmem).mono (by omega)⟩
-  · simp only [encOptBool, List.cons.injEq, and_true] at he_eq
-    obtain ⟨rfl, rfl⟩ := he_eq
-    have hst0 : inTapeCheckTM.step
-        (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (rawTape raw) (p : ℤ) []) =
-        cfgAt w (some (.readExp1 (decide (p = 0)) true)) (pos + 1) (rawTape raw) (p : ℤ) [] := by
-      rw [step_cfgAt inTapeCheckTM_tr, hin0]
-      simp only [inAct, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
-      exact cfgAt_congr hstep_pos rfl
-    have hst1 : inTapeCheckTM.step
-        (cfgAt w (some (.readExp1 (decide (p = 0)) true)) (pos + 1) (rawTape raw) (p : ℤ) []) =
-        cfgAt w none (pos + 1) (rawTape raw) (p : ℤ) [false] := by
-      rw [step_cfgAt inTapeCheckTM_tr, hin1]
-      simp only [inAct, hmatch, ↓reduceIte, SignType.coe_zero, add_zero, List.nil_append,
-        Option.toList_some]
-      rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
-      exact cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) rfl
-    exact ⟨pos + 1, (Seg.single hmem hst0 hmem).trans (Seg.single hmem hst1 hmem)⟩
+      (cfgAt w none p' (rawTape raw) (p : ℤ) [false]) 2 :=
+  seg_readExp_mismatch inTapeCheckTM_tr (s1 := .readExp1 (decide (p = 0)) true)
+    hmem he_eq hin0 hle0 hin1 hmatch
+    (fun h0 => by subst h0; simp [inAct, hmatch])
+    rfl
+    (fun b hb => by subst hb; simp [inAct, hmatch])
 
 private lemma seg_inReplay_move_pos {raw w : List Bool} {pos p : ℕ} {m0 m1 : Bool}
     (hp : p ≤ raw.length + 1) (hin3 : inputAt w (min (pos + 3) (w.length + 1)) = some m1)
@@ -2292,7 +2582,7 @@ private lemma ctrlStep_foldl_inv (ys : List (List Bool)) (s : CtrlState) :
 private lemma ctrlState_stream_len_le {C_tr : ℕ} (hC_tr : C_tr = Nat.card OutputSummary + 8)
     (q : CtrlState × List (List Bool)) (j : ℕ) :
     (encCtrlState (streamState q.1 ctrlStep q.2 j)).length ≤
-      8 * (encCtrlState q.1).length + 8 * (eDesc q.1.desc).length + maxWordLen q.2 +
+      8 * (encCtrlState q.1).length + 8 * (eDesc q.1.desc).length + listMax List.length q.2 +
         4 * C_tr + 16 := by
   obtain ⟨hd, hst⟩ := ctrlStep_foldl_inv (q.2.take j) q.1
   set s := streamState q.1 ctrlStep q.2 j
@@ -2317,18 +2607,21 @@ private lemma checkCtrl_inO :
     ∃ d₁ : ℕ, ComputableInO (fun p : Desc × List (List Bool) => checkCtrl p.1 p.2)
       (encProd eDesc (encList encBits)) encBool
       (fun p => (encProd eDesc (encList encBits) p).length +
-        (p.2.length + 1) * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d₁)
+        (p.2.length + 1) * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d₁)
       (fun p => (encProd eDesc (encList encBits) p).length +
-        ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d₁) := by
+        ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d₁) := by
   obtain ⟨C_tr, hC_tr⟩ : ∃ c : ℕ, c = Nat.card OutputSummary + 8 := ⟨_, rfl⟩
   let lMax (q : CtrlState × List (List Bool)) : ℕ :=
-    8 * (encCtrlState q.1).length + 8 * (eDesc q.1.desc).length + maxWordLen q.2 + 4 * C_tr + 16
+    8 * (encCtrlState q.1).length + 8 * (eDesc q.1.desc).length +
+      listMax List.length q.2 + 4 * C_tr + 16
   obtain ⟨d, hfold⟩ := ComputableInO.streamFold_pair_final (finish := id)
     computableInPolyTime_ctrlStep (ComputableInPolyTime.of_eq fun _ => rfl) (lMax := lMax)
     (fun q j _ => ctrlState_stream_len_le hC_tr q j)
     (fun q j hj => by
-      have h1 : q.2[j].length ≤ maxWordLen q.2 := length_le_maxWordLen (List.getElem_mem hj)
-      simp only [encBits_apply, lMax]; omega)
+      have h1 : q.2[j].length ≤ listMax List.length q.2 :=
+        le_listMax (f := List.length) (List.getElem_mem hj)
+      simp only [encBits_apply, lMax]
+      omega)
   let mkInit (p : Desc × List (List Bool)) : CtrlState × List (List Bool) :=
     (⟨p.1, some p.1.q₀, .empty, true⟩, p.2)
   have hinit : ComputableInO mkInit (encProd eDesc (encList encBits))
@@ -2368,6 +2661,12 @@ private lemma checkCtrl_inO :
       (fun _ => by omega) (fun _ => by omega)).of_enc_eq
       fun s => by simp only [Function.comp_apply]; cases s.state <;> rfl
   obtain ⟨M, hM⟩ : ∃ m : ℕ, m = 128 + 32 * C_tr := ⟨_, rfl⟩
+  have hctrl_scale {N X : ℕ} :
+      (M ^ d + 16 * C_tr + 64) * (N + X + 1) =
+        M ^ d * N + M ^ d * X + M ^ d + (16 * C_tr + 64) * N +
+          (16 * C_tr + 64) * X + (16 * C_tr + 64) ∧
+      10 * N ≤ (16 * C_tr + 64) * N :=
+    ⟨by ring, Nat.mul_le_mul_right N (by omega)⟩
   refine ⟨d, (hfin_check.comp_linear (hfold.comp hinit)).mono (M ^ d + 16 * C_tr + 64)
     (fun p => ?_) (fun p => ?_)⟩
   all_goals
@@ -2380,30 +2679,29 @@ private lemma checkCtrl_inO :
       simp only [mkInit, encCtrlState_apply, encCtrlStateFields, length_encProd,
         encBool_apply, List.length_singleton]
       omega
-    have hl : lMax (mkInit p) + 1 ≤ M * ((eDesc p.1).length + maxWordLen p.2 + 1) := by
-      dsimp only [lMax, mkInit]; rw [hM]; nlinarith
+    have hl : lMax (mkInit p) + 1 ≤ M * ((eDesc p.1).length + listMax List.length p.2 + 1) := by
+      dsimp only [lMax, mkInit]
+      rw [hM]
+      nlinarith
     have hpow : (lMax (mkInit p) + 1) ^ d ≤
-        M ^ d * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d := by
-      rw [← mul_pow]; exact Nat.pow_le_pow_left hl d
-    have h1pow : 1 ≤ ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d :=
+        M ^ d * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d := by
+      rw [← mul_pow]
+      exact Nat.pow_le_pow_left hl d
+    have h1pow : 1 ≤ ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d :=
       Nat.one_le_pow _ _ (Nat.succ_pos _)
     have hMpow : 1 ≤ M ^ d := Nat.one_le_pow _ _ (by rw [hM]; omega)
   · have hmul := Nat.mul_le_mul_left (p.2.length + 1) hpow
-    have heq : (p.2.length + 1) * (M ^ d * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d) =
-        M ^ d * ((p.2.length + 1) * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d) := by ring
-    set X := (p.2.length + 1) * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d
-    have hbig : (M ^ d + 16 * C_tr + 64) * (N + X + 1) =
-        M ^ d * N + M ^ d * X + M ^ d + (16 * C_tr + 64) * N +
-          (16 * C_tr + 64) * X + (16 * C_tr + 64) := by ring
-    have h10N : 10 * N ≤ (16 * C_tr + 64) * N := Nat.mul_le_mul_right N (by omega)
+    have heq : (p.2.length + 1) *
+          (M ^ d * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d) =
+        M ^ d * ((p.2.length + 1) * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d) := by
+      ring
+    set X := (p.2.length + 1) * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d
+    obtain ⟨hbig, h10N⟩ := hctrl_scale (N := N) (X := X)
     have hmk2 : (mkInit p).2 = p.2 := rfl
     rw [hmk2]
     omega
-  · set X := ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d
-    have hbig : (M ^ d + 16 * C_tr + 64) * (N + X + 1) =
-        M ^ d * N + M ^ d * X + M ^ d + (16 * C_tr + 64) * N +
-          (16 * C_tr + 64) * X + (16 * C_tr + 64) := by ring
-    have h10N : 10 * N ≤ (16 * C_tr + 64) * N := Nat.mul_le_mul_right N (by omega)
+  · set X := ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d
+    obtain ⟨hbig, h10N⟩ := hctrl_scale (N := N) (X := X)
     omega
 
 private lemma streamEmit_const_singleton {α σ β : Type} (encB : β ↪ List Bool)
@@ -2416,14 +2714,31 @@ private lemma streamEmit_const_singleton {α σ β : Type} (encB : β ↪ List B
     rw [List.map_cons, encList_cons, streamEmit, encList_cons,
       show encList encB [] = [] from rfl, List.append_nil, ih]
 
+/-- Shared `16 ^ d` scaling arithmetic for `checkInTape_inO` and `checkWorkTapeAt_inO`. -/
+private lemma stream_lMax16_bounds {d L A len N M : ℕ}
+    (hl : L + 1 ≤ 16 * A) (hA : 1 ≤ A) :
+    (len + 1) * (L + 1) ^ d ≤ 16 ^ d * ((len + 1) * A ^ d) ∧
+    (L + 1) ^ d ≤ 16 ^ d * ((len + 1) * A ^ d) ∧
+    len ≤ (len + 1) * A ^ d ∧
+    1 ≤ 16 ^ d ∧
+    (16 ^ d + M) * (N + (len + 1) * A ^ d + 1) =
+      16 ^ d * N + 16 ^ d * ((len + 1) * A ^ d) + 16 ^ d +
+        M * N + M * ((len + 1) * A ^ d) + M := by
+  have hpow : (L + 1) ^ d ≤ 16 ^ d * A ^ d := (Nat.pow_le_pow_left hl d).trans_eq (mul_pow _ _ _)
+  have hmul : (len + 1) * (L + 1) ^ d ≤ 16 ^ d * ((len + 1) * A ^ d) :=
+    (Nat.mul_le_mul_left (len + 1) hpow).trans_eq (by ring)
+  exact ⟨hmul, (Nat.le_mul_of_pos_left _ (Nat.succ_pos len)).trans hmul,
+    (Nat.le_succ len).trans (Nat.le_mul_of_pos_right _ (Nat.pow_pos hA)),
+    Nat.one_le_pow d 16 (by decide), by ring⟩
+
 private lemma checkInTape_inO :
     ∃ d₂ : ℕ, ComputableInO (fun p : (Desc × List Bool) × List (List Bool) =>
         checkInTape p.1.1 p.1.2 p.2)
       (encProd (encProd eDesc encBits) (encList encBits)) encBool
       (fun p => (encProd (encProd eDesc encBits) (encList encBits) p).length +
-        (p.2.length + 1) * ((eDesc p.1.1).length + maxWordLen p.2 + 1) ^ d₂)
+        (p.2.length + 1) * ((eDesc p.1.1).length + listMax List.length p.2 + 1) ^ d₂)
       (fun p => (encProd (encProd eDesc encBits) (encList encBits) p).length +
-        (p.2.length + 1) * ((eDesc p.1.1).length + maxWordLen p.2 + 1) ^ d₂) := by
+        (p.2.length + 1) * ((eDesc p.1.1).length + listMax List.length p.2 + 1) ^ d₂) := by
   have hemit : ComputableInPolyTime
       (fun q : Desc × List Bool => [inOpOfFrame q.1 q.2])
       (encProd eDesc encBits) (encList encInOp) := by
@@ -2450,7 +2765,7 @@ private lemma checkInTape_inO :
         (encOut := encInOp) fun r => ⟨r.1, r.2⟩).comp
         ((computableInPolyTime_optNatToBit.comp hki).prod hai)
     exact (ComputableInPolyTime.cons encInOp).comp (hop.prod (ComputableInPolyTime.const []))
-  let lMax (q : Desc × List (List Bool)) : ℕ := (eDesc q.1).length + maxWordLen q.2 + 9
+  let lMax (q : Desc × List (List Bool)) : ℕ := (eDesc q.1).length + listMax List.length q.2 + 9
   obtain ⟨d, hextr⟩ := ComputableInO.streamFold
     (encA := encBits) (encS := eDesc) (encB := encInOp) (encIn := encProd eDesc (encList encBits))
     Prod.fst Prod.snd (fun _ => rfl)
@@ -2461,8 +2776,10 @@ private lemma checkInTape_inO :
     (lMax := lMax) (B := fun q => q.2.length) 1
     (fun q j _ => by simp only [streamState, List.foldl_fixed, lMax]; omega)
     (fun q j hj => by
-      have h1 : q.2[j].length ≤ maxWordLen q.2 := length_le_maxWordLen (List.getElem_mem hj)
-      simp only [encBits_apply, lMax]; omega)
+      have h1 : q.2[j].length ≤ listMax List.length q.2 :=
+        le_listMax (f := List.length) (List.getElem_mem hj)
+      simp only [encBits_apply, lMax]
+      omega)
     ⟨9, fun q => by
       dsimp only
       rw [length_encList_encInOp, List.length_map]
@@ -2478,30 +2795,15 @@ private lemma checkInTape_inO :
   have hfull := simInTape_inO.comp_linear hpair
   refine ⟨d, (hfull.of_enc_eq fun _ => rfl).mono (16 ^ d + 64) (fun p => ?_) (fun p => ?_)⟩
   all_goals
-    have hl : lMax (p.1.1, p.2) + 1 ≤ 16 * ((eDesc p.1.1).length + maxWordLen p.2 + 1) := by
-      dsimp only [lMax]; omega
-    have hpow : (lMax (p.1.1, p.2) + 1) ^ d ≤
-        16 ^ d * ((eDesc p.1.1).length + maxWordLen p.2 + 1) ^ d := by
-      rw [← mul_pow]; exact Nat.pow_le_pow_left hl d
-    have hmul := Nat.mul_le_mul_left (p.2.length + 1) hpow
-    set N := (eIn p).length
-    have hN : (encProd (encProd eDesc encBits) (encList encBits) p).length = N := rfl
-    set X := (p.2.length + 1) * ((eDesc p.1.1).length + maxWordLen p.2 + 1) ^ d
-    have heq : (p.2.length + 1) * (16 ^ d * ((eDesc p.1.1).length + maxWordLen p.2 + 1) ^ d) =
-        16 ^ d * X := by dsimp only [X]; ring
-    have hbig : (16 ^ d + 64) * (N + X + 1) =
-        16 ^ d * N + 16 ^ d * X + 16 ^ d + 64 * N + 64 * X + 64 := by ring
-    have h16 : 1 ≤ 16 ^ d := Nat.one_le_pow d 16 (by decide)
-    dsimp only
-  · have hlen_p : (encProd eDesc (encList encBits) (p.1.1, p.2)).length ≤ 2 * (eIn p).length := by
-      simp only [eIn, length_encProd]; omega
+    obtain ⟨hmul, hpow_le, hp2_le, h16, hbig⟩ := stream_lMax16_bounds (d := d)
+      (L := lMax (p.1.1, p.2)) (A := (eDesc p.1.1).length + listMax List.length p.2 + 1)
+      (len := p.2.length) (N := (encProd (encProd eDesc encBits) (encList encBits) p).length)
+      (M := 64) (by dsimp only [lMax]; omega) (Nat.succ_pos _)
+    dsimp only [eIn] at hbig ⊢
+  · have hlen_p : (encProd eDesc (encList encBits) (p.1.1, p.2)).length ≤
+        2 * (encProd (encProd eDesc encBits) (encList encBits) p).length := by enc_len
     omega
-  · have hpow_le : (lMax (p.1.1, p.2) + 1) ^ d ≤
-        (p.2.length + 1) * (lMax (p.1.1, p.2) + 1) ^ d :=
-      Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-    have hp2_le : p.2.length ≤ X :=
-      (Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (Nat.pow_pos (Nat.succ_pos _)))
-    omega
+  · omega
 
 private lemma computableInPolyTime_workSymAct :
     ComputableInPolyTime
@@ -2566,11 +2868,11 @@ private lemma checkWorkTapeAt_inO :
         checkWorkTapeAt p.1.1 p.1.2 p.2)
       (encProd (encProd eDesc encUnary) (encList encBits)) encBool
       (fun p => (encProd (encProd eDesc encUnary) (encList encBits) p).length +
-        (p.2.length + 1) * ((eDesc p.1.1).length + p.1.2 + maxWordLen p.2 + 1) ^ d₃)
+        (p.2.length + 1) * ((eDesc p.1.1).length + p.1.2 + listMax List.length p.2 + 1) ^ d₃)
       (fun p => (encProd (encProd eDesc encUnary) (encList encBits) p).length +
-        (p.2.length + 1) * ((eDesc p.1.1).length + p.1.2 + maxWordLen p.2 + 1) ^ d₃) := by
+        (p.2.length + 1) * ((eDesc p.1.1).length + p.1.2 + listMax List.length p.2 + 1) ^ d₃) := by
   let lMax (q : (Desc × ℕ) × List (List Bool)) : ℕ :=
-    2 * (eDesc q.1.1).length + q.1.2 + maxWordLen q.2 + 14
+    2 * (eDesc q.1.1).length + q.1.2 + listMax List.length q.2 + 14
   obtain ⟨d, hextr⟩ := ComputableInO.streamFold
     (encA := encBits) (encS := encProd eDesc encUnary) (encB := encWorkOp)
     (encIn := encProd (encProd eDesc encUnary) (encList encBits))
@@ -2584,8 +2886,10 @@ private lemma checkWorkTapeAt_inO :
       simp only [streamState, List.foldl_fixed, lMax, length_encProd, encUnary_apply,
         List.length_replicate]; omega)
     (fun q j hj => by
-      have h1 : q.2[j].length ≤ maxWordLen q.2 := length_le_maxWordLen (List.getElem_mem hj)
-      simp only [encBits_apply, lMax]; omega)
+      have h1 : q.2[j].length ≤ listMax List.length q.2 :=
+        le_listMax (f := List.length) (List.getElem_mem hj)
+      simp only [encBits_apply, lMax]
+      omega)
     ⟨13, fun q => by
       dsimp only
       rw [length_encList_encWorkOp, List.length_map]
@@ -2594,25 +2898,10 @@ private lemma checkWorkTapeAt_inO :
   refine ⟨d, (hfull.of_enc_eq fun _ => rfl).mono (16 ^ d + 16) (fun p => ?_) (fun p => ?_)⟩
   all_goals
     clear hextr hfull
-    have hl : lMax p + 1 ≤ 16 * ((eDesc p.1.1).length + p.1.2 + maxWordLen p.2 + 1) := by
-      dsimp only [lMax]; omega
-    have hpow : (lMax p + 1) ^ d ≤
-        16 ^ d * ((eDesc p.1.1).length + p.1.2 + maxWordLen p.2 + 1) ^ d := by
-      rw [← mul_pow]; exact Nat.pow_le_pow_left hl d
-    have hmul := Nat.mul_le_mul_left (p.2.length + 1) hpow
-    set N := (encProd (encProd eDesc encUnary) (encList encBits) p).length
-    set X := (p.2.length + 1) * ((eDesc p.1.1).length + p.1.2 + maxWordLen p.2 + 1) ^ d
-    have heq : (p.2.length + 1) *
-        (16 ^ d * ((eDesc p.1.1).length + p.1.2 + maxWordLen p.2 + 1) ^ d) =
-        16 ^ d * X := by dsimp only [X]; ring
-    have hbig : (16 ^ d + 16) * (N + X + 1) =
-        16 ^ d * N + 16 ^ d * X + 16 ^ d + 16 * N + 16 * X + 16 := by ring
-    have h16 : 1 ≤ 16 ^ d := Nat.one_le_pow d 16 (by decide)
-  · omega
-  · have hpow_le : (lMax p + 1) ^ d ≤ (p.2.length + 1) * (lMax p + 1) ^ d :=
-      Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-    have hp2_le : p.2.length ≤ X :=
-      (Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (Nat.pow_pos (Nat.succ_pos _)))
+    obtain ⟨hmul, hpow_le, hp2_le, h16, hbig⟩ := stream_lMax16_bounds (d := d)
+      (L := lMax p) (A := (eDesc p.1.1).length + p.1.2 + listMax List.length p.2 + 1)
+      (len := p.2.length) (N := (encProd (encProd eDesc encUnary) (encList encBits) p).length)
+      (M := 16) (by dsimp only [lMax]; omega) (Nat.succ_pos _)
     omega
 
 private lemma workLoopStep_inO :
@@ -2621,10 +2910,11 @@ private lemma workLoopStep_inO :
       (encProd eDesc (encProd (encList encBits) (encProd encUnary encBool)))
       (fun s =>
         (encProd eDesc (encProd (encList encBits) (encProd encUnary encBool)) s).length +
-          (s.2.1.length + 1) * ((eDesc s.1).length + s.2.2.1 + maxWordLen s.2.1 + 1) ^ d)
+          (s.2.1.length + 1) * ((eDesc s.1).length + s.2.2.1 + listMax List.length s.2.1 + 1) ^ d)
       (fun s =>
         (encProd eDesc (encProd (encList encBits) (encProd encUnary encBool)) s).length +
-          (s.2.1.length + 1) * ((eDesc s.1).length + s.2.2.1 + maxWordLen s.2.1 + 1) ^ d) := by
+          (s.2.1.length + 1) *
+            ((eDesc s.1).length + s.2.2.1 + listMax List.length s.2.1 + 1) ^ d) := by
   obtain ⟨d, hW⟩ := checkWorkTapeAt_inO
   let eB := encProd eDesc (encProd (encList encBits) (encProd encUnary encBool))
   have hs_d := ComputableInO.fst eDesc (encProd (encList encBits) (encProd encUnary encBool))
@@ -2681,50 +2971,44 @@ private lemma checkAllWorkTapes_inO :
       (encProd eDesc (encList encBits)) encBool
       (fun p => ((eDesc p.1).length + 1) *
         ((encProd eDesc (encList encBits) p).length +
-          (p.2.length + 1) * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d₃))
+          (p.2.length + 1) * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d₃))
       (fun p => (encProd eDesc (encList encBits) p).length +
-        (p.2.length + 1) * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d₃) := by
+        (p.2.length + 1) * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d₃) := by
   obtain ⟨d, hstep⟩ := workLoopStep_inO
   let eB := encProd eDesc (encProd (encList encBits) (encProd encUnary encBool))
-  let eIn := encProd eDesc (encList encBits)
   have hinit : ComputableInO
-      (fun p : Desc × List (List Bool) => (p.1, p.2, 0, true)) eIn eB
-      (fun p => (eIn p).length) (fun p => (eIn p).length) :=
+      (fun p : Desc × List (List Bool) => (p.1, p.2, 0, true)) (encProd eDesc (encList encBits)) eB
+      (fun p => (encProd eDesc (encList encBits) p).length)
+      (fun p => (encProd eDesc (encList encBits) p).length) :=
     ((ComputableInO.fst eDesc (encList encBits)).prod
       ((ComputableInO.snd eDesc (encList encBits)).prod
         ((ComputableInO.const (encMid := encUnary) 0).prod (ComputableInO.const true)))).mono 8
-      (fun _ => by dsimp only [eIn]; omega) (fun _ => by dsimp only [eIn]; omega)
-  have htapes_le (d' : Desc) : d'.tapes ≤ (eDesc d').length := by
-    simp only [eDesc_apply, length_encProd, encUnary_apply, List.length_replicate]; omega
+      (fun _ => by omega) (fun _ => by omega)
+  have htapes_le (d' : Desc) : d'.tapes ≤ (eDesc d').length := by enc_len [eDesc_apply]
   let R (p : Desc × List (List Bool)) : ℕ :=
-    8 * (eIn p).length + 16 +
-      2 ^ d * ((p.2.length + 1) * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d)
-  let B (p : Desc × List (List Bool)) : ℕ := 8 * (eIn p).length + 16
+    8 * (encProd eDesc (encList encBits) p).length + 16 +
+      2 ^ d * ((p.2.length + 1) * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d)
+  let B (p : Desc × List (List Bool)) : ℕ := 8 * (encProd eDesc (encList encBits) p).length + 16
   have hB_bound (p : Desc × List (List Bool)) (r : ℕ) (hr : r ≤ p.1.tapes) :
       (eB (workLoopStep^[r] (p.1, p.2, 0, true))).length ≤ B p := by
     rw [workLoopStep_iterate]
     have hrl : r ≤ (eDesc p.1).length := hr.trans (htapes_le p.1)
-    have hd_le : (eDesc p.1).length ≤ (eIn p).length := by simp only [eIn, length_encProd]; omega
-    have hτ_le : (encList encBits p.2).length ≤ (eIn p).length := by
-      simp only [eIn, length_encProd]; omega
-    simp only [eB, B, length_encProd, encUnary_apply, List.length_replicate, encBool_apply,
-      List.length_singleton]
-    omega
+    enc_len [eB, B]
   have hRQ (p : Desc × List (List Bool)) (r : ℕ) (hr : r ≤ p.1.tapes) :
       (eB (workLoopStep^[r] (p.1, p.2, 0, true))).length +
         ((workLoopStep^[r] (p.1, p.2, 0, true)).2.1.length + 1) *
           ((eDesc (workLoopStep^[r] (p.1, p.2, 0, true)).1).length +
             (workLoopStep^[r] (p.1, p.2, 0, true)).2.2.1 +
-            maxWordLen (workLoopStep^[r] (p.1, p.2, 0, true)).2.1 + 1) ^ d ≤ R p := by
+            listMax List.length (workLoopStep^[r] (p.1, p.2, 0, true)).2.1 + 1) ^ d ≤ R p := by
     have hlenB := hB_bound p r hr
     rw [workLoopStep_iterate] at hlenB ⊢
     have hrl : r ≤ (eDesc p.1).length := hr.trans (htapes_le p.1)
-    have hpow : ((eDesc p.1).length + r + maxWordLen p.2 + 1) ^ d ≤
-        2 ^ d * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d := by
-      rw [← mul_pow]; exact Nat.pow_le_pow_left (by omega) d
-    have hmul := Nat.mul_le_mul_left (p.2.length + 1) hpow
-    have heq : (p.2.length + 1) * (2 ^ d * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d) =
-        2 ^ d * ((p.2.length + 1) * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d) := by ring
+    have hpow : ((eDesc p.1).length + r + listMax List.length p.2 + 1) ^ d ≤
+        2 ^ d * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d :=
+      (Nat.pow_le_pow_left (by omega) d).trans_eq (mul_pow _ _ _)
+    have hmul : (p.2.length + 1) * ((eDesc p.1).length + r + listMax List.length p.2 + 1) ^ d ≤
+        2 ^ d * ((p.2.length + 1) * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d) :=
+      (Nat.mul_le_mul_left (p.2.length + 1) hpow).trans_eq (by ring)
     dsimp only [R, B] at hlenB ⊢
     omega
   have hit := ComputableInO.iterate checkAllWorkTapes_tapes_bin_inO hinit hstep (R := R) (Q := R)
@@ -2738,26 +3022,26 @@ private lemma checkAllWorkTapes_inO :
     have hnat : (encNat p.1.tapes).length ≤ (eDesc p.1).length :=
       (length_encNat_le_self p.1.tapes).trans ht
     have hsq : ((encNat p.1.tapes).length + 1) ^ 2 ≤
-        (p.2.length + 1) * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ max d 2 :=
+        (p.2.length + 1) * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ max d 2 :=
       ((Nat.pow_le_pow_left (by omega : (encNat p.1.tapes).length + 1 ≤
-        (eDesc p.1).length + maxWordLen p.2 + 1) 2).trans
+        (eDesc p.1).length + listMax List.length p.2 + 1) 2).trans
         (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right d 2))).trans
         (Nat.le_mul_of_pos_left _ (Nat.succ_pos p.2.length))
-    have hpowd : (p.2.length + 1) * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d ≤
-        (p.2.length + 1) * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ max d 2 :=
+    have hpowd : (p.2.length + 1) * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d ≤
+        (p.2.length + 1) * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ max d 2 :=
       Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left d 2))
     set D := (eDesc p.1).length + 1
-    set N := (eIn p).length
-    have hN : (encProd eDesc (encList encBits) p).length = N := rfl
-    set X := (p.2.length + 1) * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ max d 2
+    set N := (encProd eDesc (encList encBits) p).length
+    set X := (p.2.length + 1) * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ max d 2
     have h1X : 1 ≤ X := Nat.mul_pos (Nat.succ_pos _) (Nat.pow_pos (Nat.succ_pos _))
     have h1D : 1 ≤ D := Nat.succ_pos _
     have h2d : 1 ≤ 2 ^ d := Nat.one_le_two_pow
+    have hmul2d := Nat.mul_le_mul_left (2 ^ d) hpowd
   · have hR : R p + B p + ((encNat p.1.tapes).length + 1) ^ 2 ≤
         16 * N + (2 ^ d + 1) * X + 32 := by
-      have := Nat.mul_le_mul_left (2 ^ d) hpowd
       have hX1 : (2 ^ d + 1) * X = 2 ^ d * X + X := by ring
-      dsimp only [R, B]; omega
+      dsimp only [R, B]
+      omega
     have hmul := Nat.mul_le_mul (by omega : p.1.tapes + 1 ≤ D) hR
     have hND : D * (N + 1) ≤ D * N + D * X := by nlinarith
     have hsum : D * (16 * N + (2 ^ d + 1) * X + 32) =
@@ -2768,10 +3052,10 @@ private lemma checkAllWorkTapes_inO :
       ring
     have hN_le_DN : N ≤ D * N := Nat.le_mul_of_pos_left N h1D
     omega
-  · have hD_le_N : (eDesc p.1).length ≤ N := by simp only [N, eIn, length_encProd]; omega
+  · have hD_le_N : (eDesc p.1).length ≤ N := by enc_len [N]
     have hR : R p ≤ 8 * N + 16 + 2 ^ d * X := by
-      have := Nat.mul_le_mul_left (2 ^ d) hpowd
-      dsimp only [R]; omega
+      dsimp only [R]
+      omega
     have hbig : (2 ^ d + 64) * (N + X + 1) =
         2 ^ d * N + 64 * N + 2 ^ d * X + 64 * X + (2 ^ d + 64) := by ring
     dsimp only [B]
@@ -2789,7 +3073,7 @@ private lemma length_encList_frames_le (raw : List Bool) :
 
 private lemma validTranscript_core_bounds {d₁ d₂ d₃ : ℕ}
     (p : (Desc × List Bool) × (ℕ × List Bool))
-    (hmaxW : maxWordLen (frames p.2.2) ≤ (eDesc p.1.1).length + 1)
+    (hmaxW : listMax List.length (frames p.2.2) ≤ (eDesc p.1.1).length + 1)
     (hlen : (frames p.2.2).length ≤ p.2.1) :
     let d_tr := max (max d₁ d₂) (max d₃ 1) + 1
     let N := (encProd (encProd eDesc encBits) (encProd encNat encBits) p).length
@@ -2800,68 +3084,75 @@ private lemma validTranscript_core_bounds {d₁ d₂ d₃ : ℕ}
       2 * (D * (p.2.2.length + 1)) + 4 * X ∧
     (encProd (encProd eDesc encBits) (encList encBits) ((p.1.1, p.1.2), frames p.2.2)).length ≤
       8 * N + 8 ∧
-    ((frames p.2.2).length + 1) * ((eDesc p.1.1).length + maxWordLen (frames p.2.2) + 1) ^ d₁ ≤
-      2 ^ d_tr * X ∧
-    ((eDesc p.1.1).length + maxWordLen (frames p.2.2) + 1) ^ d₁ ≤ 2 ^ d_tr * X ∧
-    ((frames p.2.2).length + 1) * ((eDesc p.1.1).length + maxWordLen (frames p.2.2) + 1) ^ d₂ ≤
-      2 ^ d_tr * X ∧
-    ((frames p.2.2).length + 1) * ((eDesc p.1.1).length + maxWordLen (frames p.2.2) + 1) ^ d₃ ≤
-      2 ^ d_tr * X ∧
+    ((frames p.2.2).length + 1) *
+      ((eDesc p.1.1).length + listMax List.length (frames p.2.2) + 1) ^ d₁ ≤ 2 ^ d_tr * X ∧
+    ((eDesc p.1.1).length + listMax List.length (frames p.2.2) + 1) ^ d₁ ≤ 2 ^ d_tr * X ∧
+    ((frames p.2.2).length + 1) *
+      ((eDesc p.1.1).length + listMax List.length (frames p.2.2) + 1) ^ d₂ ≤ 2 ^ d_tr * X ∧
+    ((frames p.2.2).length + 1) *
+      ((eDesc p.1.1).length + listMax List.length (frames p.2.2) + 1) ^ d₃ ≤ 2 ^ d_tr * X ∧
     D * (((frames p.2.2).length + 1) *
-      ((eDesc p.1.1).length + maxWordLen (frames p.2.2) + 1) ^ d₃) ≤ 2 ^ d_tr * X := by
+      ((eDesc p.1.1).length + listMax List.length (frames p.2.2) + 1) ^ d₃) ≤ 2 ^ d_tr * X := by
   intro d_tr N D X
-  have hD_le_N : (eDesc p.1.1).length ≤ N := by simp only [N, length_encProd]; omega
-  have hraw_le_N : p.1.2.length ≤ N := by simp only [N, length_encProd, encBits_apply]; omega
-  have hrawτ_le_N : p.2.2.length ≤ N := by simp only [N, length_encProd, encBits_apply]; omega
+  have hD_le_N : (eDesc p.1.1).length ≤ N := by enc_len [N]
+  have hraw_le_N : p.1.2.length ≤ N := by enc_len [N]
+  have hrawτ_le_N : p.2.2.length ≤ N := by enc_len [N]
   have hτ_le_N := length_encList_frames_le p.2.2
-  have hbase : (eDesc p.1.1).length + maxWordLen (frames p.2.2) + 1 ≤ 2 * D := by omega
+  have hd1 : d₁ ≤ d_tr := Nat.le_succ_of_le ((le_max_left _ _).trans (le_max_left _ _))
+  have hd2 : d₂ ≤ d_tr := Nat.le_succ_of_le ((le_max_right _ _).trans (le_max_left _ _))
+  have hd3 : d₃ ≤ d_tr := Nat.le_succ_of_le ((le_max_left _ _).trans (le_max_right _ _))
+  have hd3s : d₃ + 1 ≤ d_tr := Nat.succ_le_succ ((le_max_left _ _).trans (le_max_right _ _))
+  have hd_ge2 : 2 ≤ d_tr := Nat.succ_le_succ ((le_max_right _ _).trans (le_max_right _ _))
+  have hbase : (eDesc p.1.1).length + listMax List.length (frames p.2.2) + 1 ≤ 2 * D := by omega
   have hpow (e : ℕ) (he : e ≤ d_tr) :
-      ((eDesc p.1.1).length + maxWordLen (frames p.2.2) + 1) ^ e ≤ 2 ^ d_tr * D ^ d_tr :=
+      ((eDesc p.1.1).length + listMax List.length (frames p.2.2) + 1) ^ e ≤ 2 ^ d_tr * D ^ d_tr :=
     ((Nat.pow_le_pow_left hbase e).trans
       (Nat.pow_le_pow_right (by omega) he)).trans_eq (mul_pow _ _ _)
   have hpow_mul (e : ℕ) (he : e ≤ d_tr) :
       ((frames p.2.2).length + 1) *
-        ((eDesc p.1.1).length + maxWordLen (frames p.2.2) + 1) ^ e ≤ 2 ^ d_tr * X :=
+        ((eDesc p.1.1).length + listMax List.length (frames p.2.2) + 1) ^ e ≤ 2 ^ d_tr * X :=
     (Nat.mul_le_mul (by omega : (frames p.2.2).length + 1 ≤ p.2.1 + 1) (hpow e he)).trans_eq
       (by dsimp only [X]; ring)
   have hdτ_len : (encProd eDesc (encList encBits) (p.1.1, frames p.2.2)).length ≤
-      2 * D + 2 * p.2.2.length + 3 := by
-    simp only [length_encProd]; omega
+      2 * D + 2 * p.2.2.length + 3 := by enc_len [D]
   have hdτ_mulD : D * (encProd eDesc (encList encBits) (p.1.1, frames p.2.2)).length ≤
       2 * (D * (p.2.2.length + 1)) + 4 * X := by
     have hD2 : D * D ≤ X := by
       calc D * D = D ^ 2 := (sq D).symm
-        _ ≤ D ^ d_tr := Nat.pow_le_pow_right (Nat.succ_pos _) (by dsimp only [d_tr]; omega)
+        _ ≤ D ^ d_tr := Nat.pow_le_pow_right (Nat.succ_pos _) hd_ge2
         _ ≤ X := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-    have hD1 : D ≤ X := (Nat.le_self_pow (by dsimp only [d_tr]; omega) D).trans
+    have hD1 : D ≤ X := (Nat.le_self_pow (Nat.succ_ne_zero _) D).trans
       (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
     have hstep : D * (2 * D + 2 * p.2.2.length + 3) =
         2 * (D * D) + 2 * (D * (p.2.2.length + 1)) + D := by ring
     have := Nat.mul_le_mul_left D hdτ_len
     omega
   have hpow_mulD : D * (((frames p.2.2).length + 1) *
-      ((eDesc p.1.1).length + maxWordLen (frames p.2.2) + 1) ^ d₃) ≤ 2 ^ d_tr * X := by
-    have h1' : ((eDesc p.1.1).length + maxWordLen (frames p.2.2) + 1) ^ d₃ ≤ 2 ^ d₃ * D ^ d₃ :=
+      ((eDesc p.1.1).length + listMax List.length (frames p.2.2) + 1) ^ d₃) ≤ 2 ^ d_tr * X := by
+    have h1' : ((eDesc p.1.1).length + listMax List.length (frames p.2.2) + 1) ^ d₃ ≤
+        2 ^ d₃ * D ^ d₃ :=
       (Nat.pow_le_pow_left hbase d₃).trans_eq (mul_pow _ _ _)
     have h2' : D * (2 ^ d₃ * D ^ d₃) ≤ 2 ^ d_tr * D ^ d_tr := by
       calc D * (2 ^ d₃ * D ^ d₃) = 2 ^ d₃ * D ^ (d₃ + 1) := by rw [pow_succ']; ring
         _ ≤ 2 ^ d_tr * D ^ d_tr :=
-          Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) (by dsimp only [d_tr]; omega))
-            (Nat.pow_le_pow_right (Nat.succ_pos _) (by dsimp only [d_tr]; omega))
+          Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) hd3)
+            (Nat.pow_le_pow_right (Nat.succ_pos _) hd3s)
     calc D * (((frames p.2.2).length + 1) *
-          ((eDesc p.1.1).length + maxWordLen (frames p.2.2) + 1) ^ d₃)
+          ((eDesc p.1.1).length + listMax List.length (frames p.2.2) + 1) ^ d₃)
         = ((frames p.2.2).length + 1) *
-            (D * ((eDesc p.1.1).length + maxWordLen (frames p.2.2) + 1) ^ d₃) := by ring
+            (D * ((eDesc p.1.1).length + listMax List.length (frames p.2.2) + 1) ^ d₃) := by ring
       _ ≤ (p.2.1 + 1) * (D * (2 ^ d₃ * D ^ d₃)) :=
           Nat.mul_le_mul (by omega) (Nat.mul_le_mul_left D h1')
       _ ≤ (p.2.1 + 1) * (2 ^ d_tr * D ^ d_tr) := Nat.mul_le_mul_left _ h2'
       _ = 2 ^ d_tr * X := by dsimp only [X]; ring
-  refine ⟨hdτ_len, hdτ_mulD, by simp only [length_encProd, encBits_apply]; omega,
-    hpow_mul d₁ (by dsimp only [d_tr]; omega),
-    (hpow d₁ (by dsimp only [d_tr]; omega)).trans (by
-      rw [show 2 ^ d_tr * X = (p.2.1 + 1) * (2 ^ d_tr * D ^ d_tr) by dsimp only [X]; ring]
+  refine ⟨hdτ_len, hdτ_mulD, by enc_len, hpow_mul d₁ hd1,
+    (hpow d₁ hd1).trans (by
+      have hXeq : 2 ^ d_tr * X = (p.2.1 + 1) * (2 ^ d_tr * D ^ d_tr) := by
+        dsimp only [X]
+        ring
+      rw [hXeq]
       exact Nat.le_mul_of_pos_left _ (Nat.succ_pos _)),
-    hpow_mul d₂ (by dsimp only [d_tr]; omega), hpow_mul d₃ (by dsimp only [d_tr]; omega), hpow_mulD⟩
+    hpow_mul d₂ hd2, hpow_mul d₃ hd3, hpow_mulD⟩
 
 /-- Full `ComputableInO` certificate for `validTranscript`: runs in time
 `O(|raw| + (|eDesc d| + 1) * |rawτ| + (T + 1) * (|eDesc d| + 1) ^ d_tr)` with **no `log T` factor**
@@ -2882,36 +3173,38 @@ private lemma validTranscript_inO :
   obtain ⟨d₃, hWork⟩ := checkAllWorkTapes_inO
   let eIn := encProd (encProd eDesc encBits) (encProd encNat encBits)
   let L := fun p : (Desc × List Bool) × (ℕ × List Bool) => (eIn p).length
-  have hfst := ComputableInO.fst (encProd eDesc encBits) (encProd encNat encBits)
-  have hsnd := ComputableInO.snd (encProd eDesc encBits) (encProd encNat encBits)
+  have hfst : ComputableInO Prod.fst eIn (encProd eDesc encBits) L L :=
+    ComputableInO.fst (encProd eDesc encBits) (encProd encNat encBits)
+  have hsnd : ComputableInO Prod.snd eIn (encProd encNat encBits) L L :=
+    ComputableInO.snd (encProd eDesc encBits) (encProd encNat encBits)
   have hτ : ComputableInO (fun p => frames p.2.2) eIn (encList encBits) L L :=
     (computableInDegree_frames.inO_one.comp_linear hsnd.snd').mono 2
-      (fun _ => by dsimp only [L, eIn]; omega) (fun _ => by dsimp only [L, eIn]; omega)
+      (fun _ => by omega) (fun _ => by omega)
   have hcap : ComputableInO (fun p => (eDesc p.1.1).length + 1) eIn encUnary L L :=
     (ComputableInDegree.unary_succ.inO_one.comp_linear (ComputableInO.lengthUnary.comp_linear
       ((ComputableInO.of_eq (encIn := eDesc) (encMid := encBits) fun _ => rfl).comp_linear
-        hfst.fst'))).mono 8
-      (fun _ => by dsimp only [L, eIn]; omega) (fun _ => by dsimp only [L, eIn]; omega)
+        hfst.fst'))).mono 8 (fun _ => by omega) (fun _ => by omega)
   have hτBits : ComputableInO (fun p => encList encBits (frames p.2.2)) eIn encBits L L :=
     ((ComputableInO.of_eq (encIn := encList encBits) (encMid := encBits) fun _ => rfl).comp_linear
-      hτ).mono 2 (fun _ => by dsimp only [L, eIn]; omega) (fun _ => by dsimp only [L, eIn]; omega)
+      hτ).mono 2 (fun _ => by omega) (fun _ => by omega)
   have hmax := ((checkMaxFrameLen_inO.comp_linear (hcap.prod hτBits)).not').mono (T' := L) (S' := L)
-    16 (fun _ => by dsimp only [L, eIn]; omega) (fun _ => by dsimp only [L, eIn]; omega)
-  have hτlen := (listLenNat_inO.comp_linear hτ).mono (T' := L) (S' := L) 2
-    (fun _ => by dsimp only [L, eIn]; omega) (fun _ => by dsimp only [L, eIn]; omega)
+    16 (fun _ => by omega) (fun _ => by omega)
+  have hτlen := ((ComputableInO.listLengthBin encBits).comp_linear hτ).mono (T' := L) (S' := L) 2
+    (fun _ => by omega) (fun _ => by omega)
   have hlen_le := (((ComputableInO.of_linear ComputableInDegree.natLe).comp_linear
     (hτlen.prod hsnd.fst')).not').mono (T' := L) (S' := L) 8
-    (fun _ => by dsimp only [L, eIn]; omega) (fun _ => by dsimp only [L, eIn]; omega)
+    (fun _ => by omega) (fun _ => by omega)
   have hdτ := (hfst.fst'.prod hτ).mono (T' := L) (S' := L) 4
-    (fun _ => by dsimp only [L, eIn]; omega) (fun _ => by dsimp only [L, eIn]; omega)
+    (fun _ => by omega) (fun _ => by omega)
   have hdrawτ := (hfst.prod hτ).mono (T' := L) (S' := L) 4
-    (fun _ => by dsimp only [L, eIn]; omega) (fun _ => by dsimp only [L, eIn]; omega)
+    (fun _ => by omega) (fun _ => by omega)
   have hfull := hmax.ite (ComputableInO.const false)
     (hlen_le.ite (ComputableInO.const false)
       ((hCtrl.comp hdτ).not'.ite (ComputableInO.const false)
         ((hIn.comp hdrawτ).not'.ite (ComputableInO.const false) (hWork.comp hdτ))))
   let d_tr := max (max d₁ d₂) (max d₃ 1) + 1
-  refine ⟨d_tr, by dsimp only [d_tr]; omega,
+  have hd_ge2 : 2 ≤ d_tr := Nat.succ_le_succ ((le_max_right _ _).trans (le_max_right _ _))
+  refine ⟨d_tr, Nat.succ_pos _,
     (hfull.of_enc_eq fun _ => rfl).mono (8 ^ d_tr + 64) (fun p => ?_) (fun p => ?_)⟩
   all_goals
     set N := (eIn p).length
@@ -2919,29 +3212,28 @@ private lemma validTranscript_inO :
     set D := (eDesc p.1.1).length + 1 with hD_def
     set X := (p.2.1 + 1) * D ^ d_tr with hX_def
     have hd_tr_eq : max (max d₁ d₂) (max d₃ 1) + 1 = d_tr := rfl
-    have hD_le_N : (eDesc p.1.1).length ≤ N := by simp only [N, eIn, length_encProd]; omega
-    have hrawτ_le_N : p.2.2.length ≤ N := by
-      simp only [N, eIn, length_encProd, encBits_apply]; omega
+    have hD_le_N : (eDesc p.1.1).length ≤ N := by enc_len [N, eIn]
+    have hrawτ_le_N : p.2.2.length ≤ N := by enc_len [N, eIn]
     have h1X : 1 ≤ X := Nat.mul_pos (Nat.succ_pos _) (Nat.pow_pos (Nat.succ_pos _))
     have h8d : 1 ≤ 8 ^ d_tr := Nat.one_le_pow d_tr 8 (by decide)
     have h2d : 1 ≤ 2 ^ d_tr := Nat.one_le_two_pow
-    have hbig : (8 ^ d_tr + 64) * (N + D * (p.2.2.length + 1) + X) =
+    have hbig : (8 ^ d_tr + 64) * (N + D * (p.2.2.length + 1) + X + 1) =
         (8 ^ d_tr + 64) * N + (8 ^ d_tr + 64) * (D * (p.2.2.length + 1)) +
-          (8 ^ d_tr + 64) * X := by ring
-    have hbig1 : (8 ^ d_tr + 64) * (N + D * (p.2.2.length + 1) + X + 1) =
-        (8 ^ d_tr + 64) * (N + D * (p.2.2.length + 1) + X) + (8 ^ d_tr + 64) := by ring
+          (8 ^ d_tr + 64) * X + (8 ^ d_tr + 64) := by ring
     have h32N : 32 * N ≤ (8 ^ d_tr + 64) * N :=
       Nat.mul_le_mul_right N (Nat.le_trans (by decide) (Nat.le_add_left 64 _))
     simp only [Function.comp_apply, L, ← hD_def]
     by_cases h1 : checkMaxFrameLen D (encList encBits (frames p.2.2)) = false
-    · simp only [h1, Bool.not_false, ↓reduceIte]; omega
+    · simp only [h1, Bool.not_false, ↓reduceIte]
+      omega
     · have h1t := Bool.eq_true_of_not_eq_false h1
       simp only [h1t, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      have hmaxW : maxWordLen (frames p.2.2) ≤ D := maxWordLen_le_of_forall fun w hw => by
+      have hmaxW : listMax List.length (frames p.2.2) ≤ D := listMax_le fun w hw => by
         simpa only [encBits_apply] using
           (checkMaxFrameLen_encList_iff encBits D (frames p.2.2)).mp h1t w hw
       by_cases h2 : ¬ (frames p.2.2).length ≤ p.2.1
-      · simp only [h2, decide_false, Bool.not_false, ↓reduceIte]; omega
+      · simp only [h2, decide_false, Bool.not_false, ↓reduceIte]
+        omega
       · have h2t : (frames p.2.2).length ≤ p.2.1 := not_not.mp h2
         simp only [h2t, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
         obtain ⟨hdτ_len, hdτ_mulD, hdrawτ_len, hc1_b, hc1_s, hc2_b, hc3_b, hpow_mulD⟩ :=
@@ -2951,24 +3243,26 @@ private lemma validTranscript_inO :
         have h8X : 8 * (2 ^ d_tr * X) ≤ (8 ^ d_tr + 64) * X := by
           have h8_le : 8 * 2 ^ d_tr ≤ 8 ^ d_tr := by
             calc 8 * 2 ^ d_tr = 2 ^ (d_tr + 3) := by rw [pow_add]; ring
-              _ ≤ 2 ^ (3 * d_tr) := Nat.pow_le_pow_right (by decide) (by dsimp only [d_tr]; omega)
+              _ ≤ 2 ^ (3 * d_tr) := Nat.pow_le_pow_right (by decide) (by omega)
               _ = 8 ^ d_tr := by rw [pow_mul]; rfl
-          calc 8 * (2 ^ d_tr * X) = (8 * 2 ^ d_tr) * X := by ring
-            _ ≤ (8 ^ d_tr + 64) * X := Nat.mul_le_mul_right X (by omega)
+          exact (Nat.mul_assoc 8 _ X ▸ Nat.mul_le_mul_right X (by omega))
         have h4DP : 4 * (D * (p.2.2.length + 1)) ≤ (8 ^ d_tr + 64) * (D * (p.2.2.length + 1)) :=
           Nat.mul_le_mul_right _ (Nat.le_trans (by decide) (Nat.le_add_left 64 _))
         have h4X : 4 * X + 2 ^ d_tr * X + 2 ^ d_tr * X + 2 ^ d_tr * X ≤ (8 ^ d_tr + 64) * X := by
-          have := Nat.mul_le_mul_left 4 (Nat.le_mul_of_pos_left X (Nat.two_pow_pos d_tr)); omega
+          have := Nat.mul_le_mul_left 4 (Nat.le_mul_of_pos_left X (Nat.two_pow_pos d_tr))
+          omega
         by_cases h3 : checkCtrl p.1.1 (frames p.2.2) = false
-        · simp only [h3, Bool.not_false, ↓reduceIte]; omega
+        · simp only [h3, Bool.not_false, ↓reduceIte]
+          omega
         · simp only [Bool.eq_true_of_not_eq_false h3, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
           by_cases h4 : checkInTape p.1.1 p.1.2 (frames p.2.2) = false
-          · simp only [h4, Bool.not_false, ↓reduceIte]; omega
+          · simp only [h4, Bool.not_false, ↓reduceIte]
+            omega
           · simp only [Bool.eq_true_of_not_eq_false h4, Bool.not_true, Bool.false_eq_true,
               ↓reduceIte]
             have := Nat.mul_add D (encProd eDesc (encList encBits) (p.1.1, frames p.2.2)).length
               (((frames p.2.2).length + 1) *
-                ((eDesc p.1.1).length + maxWordLen (frames p.2.2) + 1) ^ d₃)
+                ((eDesc p.1.1).length + listMax List.length (frames p.2.2) + 1) ^ d₃)
             omega
 
 /-! ### Part 3: Fourth-root scaling, linear lazy diagonal, and hierarchy theorem -/
@@ -2992,20 +3286,26 @@ private lemma scaleF_eq_sqrt_sqrt (g : ℕ → ℕ) (m : ℕ) :
       refine List.ext_getElem (by simp; omega) fun i h₁ h₂ => ?_
       simp only [List.getElem_range]
       by_cases hi : i < k + 1
-      · rw [List.getElem_append_left (by simp [hi])]; simp
-      · rw [List.getElem_append_right (by simp; omega)]; simp; omega
+      · rw [List.getElem_append_left (by simp [hi])]
+        simp
+      · rw [List.getElem_append_right (by simp; omega)]
+        simp only [List.getElem_map, List.getElem_range, List.length_range]
+        omega
     rw [hsplit, List.filter_append]
     have hleft :
         (List.range (k + 1)).filter (fun r => decide (r ^ 4 ≤ a)) = List.range (k + 1) := by
       rw [List.filter_eq_self]
-      intro r hr; rw [List.mem_range] at hr
-      rw [decide_eq_true_eq, hiff]; omega
+      intro r hr
+      rw [List.mem_range] at hr
+      rw [decide_eq_true_eq, hiff]
+      omega
     have hright : ((List.range (a - k)).map (fun i => k + 1 + i)).filter
         (fun r => decide (r ^ 4 ≤ a)) = [] := by
       rw [List.filter_eq_nil_iff]
       intro r hr
-      rw [List.mem_map] at hr; obtain ⟨i, -, rfl⟩ := hr
-      rw [decide_eq_true_eq, hiff]; omega
+      obtain ⟨i, -, rfl⟩ := List.mem_map.mp hr
+      rw [decide_eq_true_eq, hiff]
+      omega
     rw [hleft, hright, List.append_nil]
   simp only [hfilt, List.length_range]
 
@@ -3553,7 +3853,6 @@ private lemma linLazyBelow_inO {g : ℕ → ℕ}
               ((eDesc (decodeDesc code)).length + 1) * (rawτ.length + 1) +
               (linBudget g (p.1.length + 1) + 1) *
                 ((eDesc (decodeDesc code)).length + 1) ^ d_tr))) := by
-  let eP := encProd encBits encBits
   have hx := ComputableInO.fst encBits encBits
   have hw := ComputableInO.snd encBits encBits
   have hdrp : ComputableInO dropDelimited encBits encBits List.length List.length :=
@@ -3561,20 +3860,21 @@ private lemma linLazyBelow_inO {g : ℕ → ℕ}
   have hw_desc := undelimit_comp_inO hx
   have hcode_inO := undelimit_comp_inO hw_desc
   have hv_inO := undelimit_comp_inO hw
-  have hrawτ_inO := undelimit_comp_inO ((hdrp.comp_linear hw).mono (T' := fun p => (eP p).length)
-    (S' := fun p => (eP p).length) 2 (fun _ => by dsimp only [eP]; omega)
-    (fun _ => by dsimp only [eP]; omega))
+  have hrawτ_inO := undelimit_comp_inO ((hdrp.comp_linear hw).mono
+    (T' := fun p => (encProd encBits encBits p).length)
+    (S' := fun p => (encProd encBits encBits p).length) 2 (fun _ => by omega) (fun _ => by omega))
   have hL_nat_pt : ComputableInPolyTime (fun n : ℕ => linCertLen g (n + 1)) encNat encNat := by
     have hf1 : ComputableInPolyTime (fun n : ℕ => scaleF g (n + 1)) encNat encNat :=
       hf_bin.comp (by polytime)
-    unfold linCertLen; polytime
+    unfold linCertLen
+    polytime
   have hβ_nat_pt : ComputableInPolyTime (fun n : ℕ => linBudget g (n + 1)) encNat encNat := by
     have hf1 : ComputableInPolyTime (fun n : ℕ => scaleF g (n + 1)) encNat encNat :=
       hf_bin.comp (by polytime)
     have hsq : ComputableInPolyTime
         (fun n : ℕ => (n + 1 + 1) * (scaleF g (n + 1) * scaleF g (n + 1)))
         encNat encNat := by polytime
-    exact hsq.of_enc_eq fun n => by simp only [linBudget]; congr 1; ring
+    exact hsq.of_enc_eq fun n => congrArg encNat (by dsimp only [linBudget]; ring)
   have hLl := fst_length_poly_inO hL_nat_pt
   have heqNat : ComputableInO (fun q : ℕ × ℕ => decide (q.1 = q.2))
       (encProd encNat encNat) encBool
@@ -3585,28 +3885,32 @@ private lemma linLazyBelow_inO {g : ℕ → ℕ}
         (S' := fun q => (encProd encNat encNat q).length) 2 (fun _ => by omega) (fun _ => by omega))
     exact (((ComputableInO.of_linear ComputableInDegree.natLe).and' h2).of_enc_eq fun q => by
       simp only [encBool_apply, List.cons.injEq, and_true]
-      by_cases h : q.1 = q.2 <;> simp [h]; omega).mono 4 (fun _ => by omega) (fun _ => by omega)
+      by_cases h : q.1 = q.2
+      · simp [h]
+      · rcases lt_or_gt_of_ne h with hlt | hlt <;> simp [h, not_le.mpr hlt]).mono 4
+          (fun _ => by omega) (fun _ => by omega)
   have hv_len_eq :=
     (heqNat.comp_linear ((ComputableInO.lengthNat.comp_linear hv_inO).prod hLl)).mono
-    (T' := fun p => (eP p).length) (S' := fun p => (eP p).length) 4
-    (fun _ => by dsimp only [eP]; omega) (fun _ => by dsimp only [eP]; omega)
-  have hx0 := (hx.bitsAppend' (ComputableInO.const [false])).mono (T' := fun p => (eP p).length)
-    (S' := fun p => (eP p).length) 4
-    (fun _ => by simp only [eP, length_encProd, encBits_apply]; omega)
-    (fun _ => by simp only [eP, length_encProd, encBits_apply]; omega)
-  have hrawInp_inO := ((ComputableInO.delimit' hx0).mono (T' := fun p => (eP p).length)
-    (S' := fun p => (eP p).length) 4
-    (fun _ => by simp only [eP, length_encProd, encBits_apply]; omega)
-    (fun _ => by simp only [eP, length_encProd, encBits_apply]; omega)).bitsAppend' hv_inO
-    |>.mono (T' := fun p => (eP p).length) (S' := fun p => (eP p).length) 4
-      (fun _ => by simp only [eP, length_encProd, encBits_apply]; omega)
-      (fun _ => by simp only [eP, length_encProd, encBits_apply]; omega)
+    (T' := fun p => (encProd encBits encBits p).length)
+    (S' := fun p => (encProd encBits encBits p).length) 4 (fun _ => by omega) (fun _ => by omega)
+  have hx0 := (hx.bitsAppend' (ComputableInO.const [false])).mono
+    (T' := fun p => (encProd encBits encBits p).length)
+    (S' := fun p => (encProd encBits encBits p).length) 4
+    (fun _ => by enc_len) (fun _ => by enc_len)
+  have hrawInp_inO := ((ComputableInO.delimit' hx0).mono
+    (T' := fun p => (encProd encBits encBits p).length)
+    (S' := fun p => (encProd encBits encBits p).length) 4
+    (fun _ => by enc_len) (fun _ => by enc_len)).bitsAppend' hv_inO
+    |>.mono (T' := fun p => (encProd encBits encBits p).length)
+      (S' := fun p => (encProd encBits encBits p).length) 4
+      (fun _ => by enc_len) (fun _ => by enc_len)
   have hβ_inO := fst_length_poly_inO hβ_nat_pt
   have hdec := hdec_inO.comp hcode_inO
   have hbelow := hv_len_eq.and' (hVT.comp ((hdec.prod hrawInp_inO).prod (hβ_inO.prod hrawτ_inO)))
-  exact hbelow.mono 1
-    (fun _ => by simp only [Function.comp_apply, eP]; omega)
-    (fun _ => by simp only [Function.comp_apply, eP]; omega)
+  refine hbelow.mono 1 (fun _ => ?_) (fun _ => ?_)
+  all_goals
+    dsimp only [Function.comp_apply]
+    omega
 
 private lemma linLazyVerifier_inO {g : ℕ → ℕ} (K_desc c_H : ℕ)
     (hf_bin : ComputableInPolyTime (scaleF g) encNat encNat)
@@ -3904,13 +4208,15 @@ private lemma exists_linLazyLanguage_mem_NTIME {g : ℕ → ℕ}
         (fun n : ℕ =>
           (16 * (n + 1 + 1)) * (scaleF g (n + 1) * (scaleF g (n + 1) * scaleF g (n + 1))))
         encNat encNat := by polytime
-    exact h1.of_enc_eq fun n => by simp only [linWitLen]; congr 1; ring
+    exact h1.of_enc_eq fun n => congrArg encNat (by dsimp only [linWitLen]; ring)
   have hℓ_unary : ComputableInO (fun x : List Bool => linWitLen g (x.length + 1)) encBits encUnary
       (fun x => x.length + linWitLen g (x.length + 1))
-      (fun x => x.length + linWitLen g (x.length + 1)) :=
-    (ComputableInO.natToUnary.comp (hℓ_nat_pt.nat_inO.comp ComputableInO.lengthNat)).mono 4
-      (fun _ => by simp only [Function.comp_apply]; omega)
-      (fun _ => by simp only [Function.comp_apply]; omega)
+      (fun x => x.length + linWitLen g (x.length + 1)) := by
+    refine (ComputableInO.natToUnary.comp
+      (hℓ_nat_pt.nat_inO.comp ComputableInO.lengthNat)).mono 4 (fun _ => ?_) (fun _ => ?_)
+    all_goals
+      dsimp only [Function.comp_apply]
+      omega
   have hverif_eq := linLazyVerifier_inO K_desc c_H hf_bin hVT hdec_deg.inO hAny
   obtain ⟨N₀_g, hN₀_g⟩ := eventually_atTop.mp (tendsto_atTop.mp htend 1)
   let C_core : ℕ := 256 * (ce + 2) ^ d_tr + 1024
@@ -3932,14 +4238,15 @@ private lemma exists_linLazyLanguage_mem_NTIME {g : ℕ → ℕ}
       Nat.pow_le_pow_right hF1 (show 1 ≤ 4 by decide)).trans
       (Nat.le_mul_of_pos_left _ (by omega))
   have hW_eq2 : linWitLen g (n + 1) = 16 * ((n + 2) * F ^ 3) := by
-    unfold linWitLen; dsimp only [F]; ring
+    dsimp only [linWitLen, F]
+    ring
   have heP_len2 : (encProd encBits encBits (x, w)).length ≤ 36 * ((n + 2) * F ^ 3) := by
     have hF3 : 1 ≤ F ^ 3 := Nat.one_le_pow _ _ hF1
     have hW_eq : w.length = 16 * (n + 2) * F ^ 3 := hw_len
     simp only [length_encProd, encBits_apply, hW_eq]
     nlinarith
   have h512 : 512 * ((n + 2) * F ^ 4) ≤ C_core * ((n + 2) * F ^ 4) :=
-    Nat.mul_le_mul_right _ (by dsimp only [C_core]; omega)
+    Nat.mul_le_mul_right _ (Nat.le_add_left _ _ |>.trans' (by omega))
   simp only [encBits_apply]
   by_cases hs : shortDescG g K_desc (undelimit x) = false
   · simp only [hs, Bool.not_false, ↓reduceIte]
@@ -3999,7 +4306,7 @@ as used by [PaulPippengerSzemerediTrotter1983]):
 theorem NTIME_id_ssubset_NTIME_mul_logStar :
     NTIME encBits id ⊂ NTIME encBits (fun n => n * (Nat.logStar n + 1)) :=
   NTIME_id_ssubset_NTIME_of_unbounded
-    (ComputableInPolyTime.unary_add' PPST.computableInPolyTime_logStar_unary (.const 1))
+    (ComputableInPolyTime.unary_add' ComputableInPolyTime.binary_logStar (.const 1))
     (fun _ _ h => Nat.add_le_add_right (Nat.logStar_mono h) 1)
     (by
       rw [tendsto_atTop_atTop]
