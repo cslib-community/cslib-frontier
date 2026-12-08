@@ -16,7 +16,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 This module connects `PerfectSemiHonestPrivate` and `PerfectSemiHonestPrivateProper` from
 `CslibFrontier/Crypto/Protocols/MPC/Advantage.lean` to concrete `Game.IndistinguishableWithin`
 security statements over `jointIdealGame` and `jointRealGame`, without pulling `Game.Concrete` into
-`MPC/Advantage.lean`.
+`CslibFrontier/Crypto/Protocols/MPC/Advantage.lean`.
 
 ## Scope
 
