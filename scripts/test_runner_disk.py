@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 from collections import namedtuple
+import contextlib
+import io
 import os
 from pathlib import Path
 import subprocess
@@ -184,6 +186,83 @@ class RunnerDiskTests(unittest.TestCase):
                 runner_disk.main([])
             with self.assertRaisesRegex(ValueError, "Expected one measurement mode"):
                 runner_disk.main(["start", "extra"])
+
+    def test_report_without_prior_start_degrades_cleanly(self) -> None:
+        env = {
+            "RUNNER_TEMP": str(self.runner_temp),
+            "GITHUB_STEP_SUMMARY": str(self.summary),
+        }
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, env, clear=False), contextlib.redirect_stderr(err):
+            runner_disk.main(["report"])
+        self.assertIn("skipping report", err.getvalue())
+        self.assertIn("does not exist", err.getvalue())
+        self.assertFalse(self.sample_dir.exists())
+        self.assertFalse(self.summary.exists())
+
+    def test_report_with_missing_empty_or_corrupt_sample_files_degrades_cleanly(self) -> None:
+        cases = (
+            ("missing-initial", None, str(10 * GIB)),
+            ("missing-minimum", str(10 * GIB), None),
+            ("empty-initial", "", str(10 * GIB)),
+            ("corrupt-minimum", str(10 * GIB), "not-an-int"),
+            ("negative-initial", "-5", str(10 * GIB)),
+        )
+        env = {
+            "RUNNER_TEMP": str(self.runner_temp),
+            "GITHUB_STEP_SUMMARY": str(self.summary),
+        }
+        for label, init_val, min_val in cases:
+            with self.subTest(case=label):
+                for name in ("initial", "minimum", "stop"):
+                    (self.sample_dir / name).unlink(missing_ok=True)
+                self.sample_dir.mkdir(exist_ok=True)
+                if init_val is not None:
+                    (self.sample_dir / "initial").write_text(init_val, encoding="utf-8")
+                if min_val is not None:
+                    (self.sample_dir / "minimum").write_text(min_val, encoding="utf-8")
+                err = io.StringIO()
+                with mock.patch.dict(os.environ, env, clear=False), contextlib.redirect_stderr(err):
+                    runner_disk.main(["report"])
+                self.assertTrue((self.sample_dir / "stop").exists())
+                self.assertIn("skipping report", err.getvalue())
+                self.assertFalse(self.summary.exists())
+
+    def test_report_without_step_summary_env_degrades_cleanly(self) -> None:
+        self.sample_dir.mkdir()
+        (self.sample_dir / "initial").write_text(str(20 * GIB), encoding="utf-8")
+        (self.sample_dir / "minimum").write_text(str(15 * GIB), encoding="utf-8")
+        clean_env = {k: v for k, v in os.environ.items() if k != "GITHUB_STEP_SUMMARY"}
+        clean_env["RUNNER_TEMP"] = str(self.runner_temp)
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, clean_env, clear=True), \
+                mock.patch.object(runner_disk, "free_bytes", return_value=14 * GIB), \
+                contextlib.redirect_stderr(err):
+            runner_disk.main(["report"])
+        self.assertTrue((self.sample_dir / "stop").exists())
+        self.assertIn("GITHUB_STEP_SUMMARY is not set", err.getvalue())
+
+    def test_record_recovers_from_missing_empty_corrupt_or_negative_minimum(self) -> None:
+        for label, content in (
+            ("missing", None),
+            ("empty", ""),
+            ("corrupt", "garbage\n"),
+            ("negative", "-100"),
+        ):
+            with self.subTest(case=label):
+                self.sample_dir.mkdir(exist_ok=True)
+                low = self.sample_dir / "minimum"
+                if content is None:
+                    low.unlink(missing_ok=True)
+                else:
+                    low.write_text(content, encoding="utf-8")
+                err = io.StringIO()
+                with mock.patch.object(runner_disk, "free_bytes", return_value=9 * GIB), \
+                        contextlib.redirect_stderr(err):
+                    runner_disk.record(self.sample_dir)
+                self.assertEqual(int(low.read_text(encoding="utf-8")), 9 * GIB)
+                self.assertFalse((self.sample_dir / "minimum.tmp").exists())
+                self.assertIn("resetting missing or corrupt", err.getvalue())
 
 
 if __name__ == "__main__":

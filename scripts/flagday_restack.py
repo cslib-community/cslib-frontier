@@ -40,6 +40,8 @@ import rename_module_root as rmr  # noqa: E402
 DEFAULT_REPOSITORY = "cslib-community/cslib-frontier"
 FIELDS = ("number", "headRefName", "headRefOid", "baseRefName", "isCrossRepository",
           "headRepositoryOwner", "headRepository", "maintainerCanModify", "state")
+GH_TIMEOUT = 60
+_REQUIRED_STR_FIELDS = ("headRefName", "headRefOid", "baseRefName", "state")
 
 
 def log(message: str) -> None:
@@ -47,9 +49,32 @@ def log(message: str) -> None:
 
 
 def pr_info(repository: str, number: int) -> dict:
-    out = subprocess.run(["gh", "pr", "view", str(number), "--repo", repository, "--json",
-                          ",".join(FIELDS)], capture_output=True, text=True, check=True).stdout
-    return json.loads(out)
+    try:
+        out = subprocess.run(
+            ["gh", "pr", "view", str(number), "--repo", repository, "--json", ",".join(FIELDS)],
+            capture_output=True, text=True, check=True, timeout=GH_TIMEOUT,
+        ).stdout
+    except subprocess.TimeoutExpired as error:
+        raise rmr.ToolError(f"gh pr view timed out after {GH_TIMEOUT}s") from error
+    except OSError as error:
+        raise rmr.ToolError(f"cannot run gh: {error}") from error
+    try:
+        data = json.loads(out)
+    except json.JSONDecodeError as error:
+        raise rmr.ToolError(f"invalid JSON from gh pr view: {error}") from error
+    if not isinstance(data, dict):
+        raise rmr.ToolError(
+            f"unexpected JSON payload from gh pr view: expected object, got {type(data).__name__}"
+        )
+    pr_num = data.get("number")
+    if not isinstance(pr_num, int) or isinstance(pr_num, bool):
+        raise rmr.ToolError("malformed gh pr view payload: missing integer 'number'")
+    if not isinstance(data.get("isCrossRepository"), bool):
+        raise rmr.ToolError("malformed gh pr view payload: missing boolean 'isCrossRepository'")
+    for field in _REQUIRED_STR_FIELDS:
+        if not isinstance(data.get(field), str) or not data[field]:
+            raise rmr.ToolError(f"malformed gh pr view payload: missing string '{field}'")
+    return data
 
 
 def stack_order(infos: list[dict]) -> list[dict]:
@@ -164,9 +189,10 @@ def main(argv: list[str] | None = None) -> int:
         for number in args.prs:
             try:
                 infos.append(pr_info(args.repository, number))
-            except subprocess.CalledProcessError as error:
+            except (rmr.ToolError, subprocess.CalledProcessError) as error:
                 failures += 1
-                log(f"#{number}: cannot read the pull request: {(error.stderr or '').strip()}")
+                detail = (getattr(error, "stderr", None) or "").strip() or str(error)
+                log(f"#{number}: cannot read the pull request: {detail}")
                 print(f"{number}\t-\t-\terror\tn.a.", file=out, flush=True)
         new_heads: dict[str, str] = {}
         by_head = {

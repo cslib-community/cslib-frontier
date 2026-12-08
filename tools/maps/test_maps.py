@@ -5,11 +5,13 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import pathlib
 import re
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -659,6 +661,69 @@ class LiveRepositoryTests(unittest.TestCase):
         if edit_basic.is_file():
             names = [name for name, _ in algorithms._iter_public_theorems(edit_basic.read_text(encoding="utf-8"))]
             self.assertNotIn("is", names)
+
+    def test_parse_struct_field_types_edge_cases(self) -> None:
+        src = "\n".join([
+            "structure Foo'where",
+            "  /---/",
+            "  a : Nat",
+            "  /--/",
+            "  b : Bool",
+            "  /-- first -/ second -/",
+            "  c : Int := 0",
+            "  /-- multi",
+            "    line doc -/",
+            "  d : String",
+            "  deriving DecidableEq",
+            "  ignored : Unit",
+            "end",
+            "structure Unterminated where",
+            "  x : Nat",
+            "not_a_stopper",
+            "structure",
+            "structure NestedName where",
+            "  y : Bool",
+            "end",
+            "structure TailAtEof where",
+            "  z : Nat",
+            "",
+        ])
+        parsed = reductions._parse_struct_field_types(src)
+        self.assertEqual(parsed["Foo'"], {
+            "a": ("Nat", ""),
+            "b": ("Bool", "/"),
+            "c": ("Int", "first -/ second"),
+            "d": ("String", "multi line doc"),
+        })
+        self.assertNotIn("Unterminated", parsed)
+        self.assertEqual(parsed["structure"], {"y": ("Bool", "")})
+        self.assertEqual(parsed["TailAtEof"], {"z": ("Nat", "")})
+
+    def test_parse_struct_field_types_linear_scaling(self) -> None:
+        def best_cpu(fn, payload: str) -> float:
+            fn(payload)
+            best = float("inf")
+            for _ in range(5):
+                gc.collect()
+                t0 = time.process_time()
+                fn(payload)
+                best = min(best, time.process_time() - t0)
+            return best
+
+        cases = (
+            ("blank-space-lines", lambda n: "structure Foo where\n" + "  \n" * (n // 3) + "x\n"),
+            ("long-ident", lambda n: "structure " + "a" * n + "\n"),
+            ("doc-spaces", lambda n: "structure Foo where\n  /--" + " " * n + "x\nend\n"),
+        )
+        for label, builder in cases:
+            with self.subTest(case=label):
+                t_small = best_cpu(reductions._parse_struct_field_types, builder(16384))
+                t_large = best_cpu(reductions._parse_struct_field_types, builder(65536))
+                ratio = t_large / max(t_small, 0.0002)
+                self.assertLess(
+                    ratio, 9.0,
+                    f"{label} scaled superlinearly: 16K={t_small*1e3:.3f}ms, 64K={t_large*1e3:.3f}ms ({ratio:.2f}x)",
+                )
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -291,6 +292,72 @@ class FlagdayRestackTests(unittest.TestCase):
                 fr.main(["--tsv", str(tsv), "40"])
             self.assertEqual(len(opened), 1)
             self.assertTrue(opened[0].closed)
+
+    def test_pr_info_passes_timeout_and_rejects_malformed_json_or_timeout(self) -> None:
+        good = make_pr(55, head="feat", base="main", state="OPEN")
+        ok_proc = subprocess.CompletedProcess(["gh"], 0, stdout=json.dumps(good), stderr="")
+        with mock.patch.object(fr.subprocess, "run", return_value=ok_proc) as run_mock:
+            self.assertEqual(fr.pr_info("o/r", 55), good)
+        self.assertEqual(run_mock.call_args.kwargs.get("timeout"), fr.GH_TIMEOUT)
+
+        with mock.patch.object(
+            fr.subprocess, "run", side_effect=subprocess.TimeoutExpired(["gh"], fr.GH_TIMEOUT)
+        ), self.assertRaisesRegex(rmr.ToolError, "timed out"):
+            fr.pr_info("o/r", 55)
+
+        with mock.patch.object(
+            fr.subprocess, "run", side_effect=FileNotFoundError("no gh")
+        ), self.assertRaisesRegex(rmr.ToolError, "cannot run gh"):
+            fr.pr_info("o/r", 55)
+
+        for label, bad_stdout in (
+            ("invalid-json", "{truncated"),
+            ("list-json", "[]"),
+            ("null-json", "null"),
+            ("missing-number", json.dumps({k: v for k, v in good.items() if k != "number"})),
+            ("bool-number", json.dumps({**good, "number": True})),
+            ("missing-cross", json.dumps({k: v for k, v in good.items() if k != "isCrossRepository"})),
+            ("missing-head", json.dumps({**good, "headRefName": ""})),
+        ):
+            with self.subTest(case=label):
+                bad_proc = subprocess.CompletedProcess(["gh"], 0, stdout=bad_stdout, stderr="")
+                with mock.patch.object(fr.subprocess, "run", return_value=bad_proc), \
+                        self.assertRaises(rmr.ToolError):
+                    fr.pr_info("o/r", 55)
+
+    def test_main_continues_batch_when_gh_returns_malformed_json_or_times_out(self) -> None:
+        onto = "a" * 40
+        ref = "b" * 40
+        good = make_pr(103, head="good", base="main", state="OPEN")
+
+        def fake_git(_repo, *args, **_kwargs):
+            if args[:2] == ("rev-parse", "--show-toplevel"):
+                return subprocess.CompletedProcess(args, 0, stdout="/tmp/fake-repo\n", stderr="")
+            return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+        gh_responses = [
+            subprocess.CompletedProcess(["gh"], 0, stdout="{bad json", stderr=""),
+            subprocess.TimeoutExpired(["gh"], fr.GH_TIMEOUT),
+            subprocess.CompletedProcess(["gh"], 0, stdout=json.dumps(good), stderr=""),
+        ]
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(rmr, "git", side_effect=fake_git), \
+                mock.patch.object(rmr, "resolve_onto", return_value=onto), \
+                mock.patch.object(rmr, "pre_rename_counterpart", return_value=ref), \
+                mock.patch.object(fr.subprocess, "run", side_effect=gh_responses), \
+                mock.patch.object(fr, "restack_one", return_value=(good["headRefOid"], "c" * 40, "clean", "OK")), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = fr.main(["101", "102", "103"])
+
+        self.assertEqual(rc, 1)
+        rows = [line.split("\t") for line in out.getvalue().splitlines()[1:]]
+        self.assertEqual(rows, [
+            ["101", "-", "-", "error", "n.a."],
+            ["102", "-", "-", "error", "n.a."],
+            ["103", good["headRefOid"], "c" * 40, "clean", "OK"],
+        ])
+        self.assertIn("invalid JSON", err.getvalue())
+        self.assertIn("timed out", err.getvalue())
 
 
 if __name__ == "__main__":

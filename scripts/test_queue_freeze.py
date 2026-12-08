@@ -409,6 +409,39 @@ class CommandTests(unittest.TestCase):
                     fn(*args)
             run.assert_not_called()
 
+    def test_gh_calls_pass_timeout_and_convert_timeout_and_oserror_to_gh_error(self) -> None:
+        seen_timeouts: list[int | None] = []
+
+        def ok_run(command, **kwargs):
+            seen_timeouts.append(kwargs.get("timeout"))
+            return subprocess.CompletedProcess(command, 0, "{}", "")
+
+        with patch.object(queue_freeze.subprocess, "run", side_effect=ok_run):
+            queue_freeze._ensure_label("o", "r")
+            queue_freeze._gh("-X", "POST", "repos/o/r/issues/7/comments", "-f", "body=hi")
+        self.assertEqual(seen_timeouts, [queue_freeze.GH_TIMEOUT, queue_freeze.GH_TIMEOUT])
+
+        for exc, needle in (
+            (subprocess.TimeoutExpired(["gh"], queue_freeze.GH_TIMEOUT), "timed out"),
+            (FileNotFoundError("gh missing"), "cannot run gh"),
+        ):
+            with self.subTest(exc=type(exc).__name__):
+                with patch.object(queue_freeze.subprocess, "run", side_effect=exc):
+                    with self.assertRaisesRegex(queue_pr.GhError, needle):
+                        queue_freeze._gh("repos/o/r")
+                    with self.assertRaisesRegex(queue_pr.GhError, needle):
+                        queue_freeze._ensure_label("o", "r")
+                out = io.StringIO()
+                with patch.object(queue_freeze.subprocess, "run", side_effect=exc), \
+                        patch.object(queue_pr, "utc_now", return_value=NOW), \
+                        contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                    code = queue_freeze.main([
+                        "start", "7", "--owner", "bump-1",
+                        "--until", "2026-12-07T18:00Z", "--reason", "pin bump",
+                    ])
+                self.assertEqual(code, 2)
+                self.assertIn(needle, out.getvalue())
+
 
 class QueueHookTests(unittest.TestCase):
     """`queue_pr.main` asks `freeze_check` just before enqueueing."""

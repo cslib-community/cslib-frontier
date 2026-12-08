@@ -69,10 +69,16 @@ _THM_HEAD_RE = re.compile(
 )
 _THM_END_RE = re.compile(r":=|\bwhere\b")
 _ENC_START_RE = re.compile(r"^enc_structure\s+([A-Za-z_][A-Za-z0-9_.']*)", re.MULTILINE)
-_STRUCT_DEF_RE = re.compile(
-    r"^structure\s+([A-Za-z0-9_']+)[^\n]*\bwhere\b\n((?:(?:[ \t]+.*|)\n)*?)(?=^(?:deriving|end|section|namespace|/--|@|public|private|def|abbrev|theorem|structure|enc_structure|\Z))",
-    re.MULTILINE,
+_STRUCT_START_RE = re.compile(r"^structure(?=\s)", re.MULTILINE)
+_STRUCT_NAME_RE = re.compile(r"[A-Za-z0-9_']+")
+_WS_RUN_RE = re.compile(r"\s+")
+_WORD_CHAR_RE = re.compile(r"\w")
+_STRUCT_STOP_PREFIXES = (
+    "deriving", "end", "section", "namespace", "/--", "@",
+    "public", "private", "def", "abbrev", "theorem", "structure", "enc_structure",
 )
+_BALANCED_FIELD_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_']*+)\s*+:\s*(.+)$", re.DOTALL)
+_STRUCT_FIELD_RE = re.compile(r"^([a-zA-Z_][a-zA-Z0-9_']*+)\s*+:\s*(.+)$")
 
 
 def _iter_thm_headers(text: str):
@@ -218,7 +224,7 @@ def _parse_balanced_fields(block: str) -> list[tuple[str, str]]:
 
     fields: list[tuple[str, str]] = []
     for item in items:
-        m = re.match(r"^([A-Za-z_][A-Za-z0-9_']*)\s*:\s*(.+)$", item, re.DOTALL)
+        m = _BALANCED_FIELD_RE.match(item)
         if m:
             fields.append((m.group(1), _clean_enc(m.group(2))))
     return fields
@@ -344,20 +350,63 @@ def _module_problem_hint(rel: str) -> str:
     return ""
 
 
+def _iter_struct_defs(text: str):
+    """Yield `(struct_name, body)` for top-level `structure ... where` blocks in O(n) time."""
+    n = len(text)
+    pos = 0
+    while pos < n:
+        m = _STRUCT_START_RE.search(text, pos)
+        if m is None:
+            return
+        ws = _WS_RUN_RE.match(text, m.end())
+        if ws is None:
+            pos = m.end()
+            continue
+        p = ws.end()
+        nl = text.find("\n", p)
+        if nl < 0:
+            return
+        line_tail = text[p:nl]
+        before_where = len(line_tail) - 5
+        if (
+            before_where < 1
+            or not line_tail.endswith("where")
+            or _WORD_CHAR_RE.match(line_tail[before_where - 1]) is not None
+        ):
+            pos = p
+            continue
+        nm = _STRUCT_NAME_RE.match(line_tail, 0, before_where)
+        if nm is None:
+            pos = p
+            continue
+        sname = nm.group(0)
+        body_start = nl + 1
+        cur = body_start
+        while cur < n:
+            line_end = text.find("\n", cur)
+            if line_end < 0:
+                break
+            if cur == line_end or text[cur] in (" ", "\t"):
+                cur = line_end + 1
+            else:
+                break
+        if cur == n or text.startswith(_STRUCT_STOP_PREFIXES, cur):
+            yield sname, text[body_start:cur]
+        pos = cur
+
+
 def _parse_struct_field_types(text: str) -> dict[str, dict[str, tuple[str, str]]]:
     """Return `{StructName: {field: (lean_type, field_doc)}}` within one file."""
     out: dict[str, dict[str, tuple[str, str]]] = {}
-    for m in _STRUCT_DEF_RE.finditer(text):
-        sname, body = m.group(1), m.group(2)
+    for sname, body in _iter_struct_defs(text):
         fields: dict[str, tuple[str, str]] = {}
         doc_buf = ""
         for raw in body.splitlines():
             s = raw.strip()
             if s.startswith("deriving "):
                 break
-            dm = re.match(r"^/--\s*(.*?)\s*-/$", s)
-            if dm:
-                doc_buf = dm.group(1)
+            if s.startswith("/--") and s.endswith("-/") and len(s) >= 5:
+                doc_buf = s[3:-2].strip()
                 continue
             if s.startswith("/--"):
                 doc_buf = s[3:].strip()
@@ -365,7 +414,7 @@ def _parse_struct_field_types(text: str) -> dict[str, dict[str, tuple[str, str]]
             if doc_buf and "-/" in s and ":" not in s.split("-/", 1)[-1]:
                 doc_buf += " " + s.split("-/", 1)[0].strip()
                 continue
-            fm = re.match(r"^([a-zA-Z_][a-zA-Z0-9_']*)\s*:\s*(.+)$", s)
+            fm = _STRUCT_FIELD_RE.match(s)
             if fm and fm.group(1) != "deriving":
                 ftype = fm.group(2).split(":=")[0].strip()
                 fields[fm.group(1)] = (ftype, doc_buf)

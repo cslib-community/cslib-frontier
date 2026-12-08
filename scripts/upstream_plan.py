@@ -22,7 +22,7 @@ Subcommands:
 from __future__ import annotations
 
 import argparse
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
@@ -100,7 +100,7 @@ CSLIB_WORD_RE = re.compile(r"\bcslib\b", re.I)
 CSLIB_CODE_REF_RE = re.compile(r"\bCslib\b")
 
 DOC_FENCE_RE = re.compile(
-    r"^[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n.*?(?:\n[ \t]*(?P=fence)[ \t]*(?=\n|$)|\Z)",
+    r"^[ \t]*(?P<fence>`{3,}+|~{3,}+)[^\n]*+\n.*?(?:\n[ \t]*(?P=fence)[ \t]*(?=\n|$)|\Z)",
     re.M | re.S,
 )
 _DOC_INLINE_TRIGGER_RE = re.compile(r"[\\$\[`]")
@@ -125,15 +125,16 @@ OPEN_GAP_CONTEXT_RE = re.compile(
     re.I,
 )
 
-TOP_STATEMENT_RE = re.compile(
-    r"^(?:(?:open|set_option)\b[^\n]*?(?<![\w'.!?])in[ \t]+)*"
-    r"(?:@\[(?:[^\]\n]|\[[^\]\n]*\])*\]\s*)*"
-    r"(?P<mods>(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|"
-    r"scoped|local|meta)\s+)*)"
+_OPEN_PREFIX_RE = re.compile(r"(?:open|set_option)\b")
+_IN_SEP_RE = re.compile(r"(?<![\w'.!?])in[ \t]++")
+_WS_SKIP_RE = re.compile(r"\s*+")
+_MOD_TOKEN_RE = re.compile(
+    r"(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)\s++"
+)
+_KW_NAME_RE = re.compile(
     r"(?P<kw>theorem|lemma|def|abbrev|opaque|axiom|constant|instance|structure|class|"
     r"inductive|irreducible_def|alias|section|namespace|mutual|end)\b"
-    r"(?:[ \t]+(?P<name>[A-Za-z_][A-Za-z0-9_'.!?]*))?",
-    re.M,
+    r"(?:[ \t]++(?P<name>[A-Za-z_][A-Za-z0-9_'.!?]*+))?"
 )
 DECL_KEYWORDS = frozenset({
     "theorem",
@@ -1227,16 +1228,143 @@ def lex_comments_and_code(
     return markers, has_vendored_note, authors, docstrings, "".join(code_parts)
 
 
+def _iter_top_statements(code: str):
+    """Yield `(mods, kw, name)` for top-level Lean statements in worst-case linear time.
+
+    Replaces the former `TOP_STATEMENT_RE` whose repeated `(?:open|set_option)...in` prefix
+    and nested `@[...]` attribute matcher backtracked exponentially (`O(2^n)`), and whose
+    multi-line `@[...]\n` / modifier prefixes backtracked quadratically (`O(n^2)`).
+    """
+    n = len(code)
+    failed_attrs: set[int] = set()
+    failed_cross_rb: set[int] = set()
+    failed_mods: set[int] = set()
+    line_brackets: dict[int, tuple[list[int], list[int]]] = {}
+
+    def get_line_brackets(pos: int) -> tuple[list[int], list[int]]:
+        line_end = code.find("\n", pos)
+        if line_end < 0:
+            line_end = n
+        cached = line_brackets.get(line_end)
+        if cached is not None:
+            return cached
+        line_start = code.rfind("\n", 0, pos) + 1
+        rbs: list[int] = []
+        last_lbs: list[int] = []
+        prev_rb = line_start - 1
+        cur = line_start
+        while cur < line_end:
+            rb = code.find("]", cur, line_end)
+            if rb < 0:
+                break
+            rbs.append(rb)
+            last_lbs.append(code.rfind("[", prev_rb + 1, rb))
+            prev_rb = rb
+            cur = rb + 1
+        res = (rbs, last_lbs)
+        line_brackets[line_end] = res
+        return res
+
+    def match_from_mods(start: int) -> tuple[list[str], str, str | None, int] | None:
+        if start in failed_mods:
+            return None
+        cur = start
+        visited: list[int] = []
+        mods: list[str] = []
+        while True:
+            if cur in failed_mods:
+                failed_mods.update(visited)
+                return None
+            visited.append(cur)
+            mm = _MOD_TOKEN_RE.match(code, cur)
+            if mm is None:
+                break
+            mods.append(mm.group(0).rstrip())
+            cur = mm.end()
+        km = _KW_NAME_RE.match(code, cur)
+        if km is None:
+            failed_mods.update(visited)
+            return None
+        return mods, km.group("kw"), km.group("name"), km.end()
+
+    def match_from_attrs(start: int) -> tuple[list[str], str, str | None, int] | None:
+        if start in failed_attrs:
+            return None
+        if not code.startswith("@[", start):
+            res = match_from_mods(start)
+            if res is None:
+                failed_attrs.add(start)
+            return res
+        frames: list[tuple[list[int], list[int], int, bool]] = []
+        cur = start
+        while True:
+            if cur not in failed_attrs:
+                failed_attrs.add(cur)
+                if not code.startswith("@[", cur):
+                    res = match_from_mods(cur)
+                    if res is not None:
+                        return res
+                else:
+                    rbs, last_lbs = get_line_brackets(cur)
+                    idx = bisect_left(rbs, cur + 2)
+                    if idx < len(rbs):
+                        rb = rbs[idx]
+                        can_cross = last_lbs[idx] >= cur + 2
+                        frames.append((rbs, last_lbs, idx, can_cross))
+                        ws = _WS_SKIP_RE.match(code, rb + 1)
+                        cur = ws.end() if ws is not None else rb + 1
+                        continue
+            advanced = False
+            while frames:
+                rbs, last_lbs, idx, can_cross = frames.pop()
+                rb = rbs[idx]
+                if can_cross and rb not in failed_cross_rb:
+                    failed_cross_rb.add(rb)
+                    nxt_idx = idx + 1
+                    if nxt_idx < len(rbs):
+                        nxt_rb = rbs[nxt_idx]
+                        nxt_can_cross = last_lbs[nxt_idx] > rb
+                        frames.append((rbs, last_lbs, nxt_idx, nxt_can_cross))
+                        ws = _WS_SKIP_RE.match(code, nxt_rb + 1)
+                        cur = ws.end() if ws is not None else nxt_rb + 1
+                        advanced = True
+                        break
+            if not advanced:
+                return None
+
+    line_start = 0
+    while line_start <= n:
+        line_end = code.find("\n", line_start)
+        if line_end < 0:
+            line_end = n
+        matched: tuple[list[str], str, str | None, int] | None = None
+        if om := _OPEN_PREFIX_RE.match(code, line_start):
+            for sep in _IN_SEP_RE.finditer(code, om.end(), line_end):
+                matched = match_from_attrs(sep.end())
+                if matched is not None:
+                    break
+        else:
+            matched = match_from_attrs(line_start)
+        if matched is not None:
+            mods, kw, name, end_pos = matched
+            yield mods, kw, name
+            next_nl = code.find("\n", end_pos)
+            if next_nl < 0:
+                return
+            line_start = next_nl + 1
+        else:
+            if line_end >= n:
+                return
+            line_start = line_end + 1
+
+
 def count_public_decls(code: str, has_module_kw: bool) -> int:
     """Count top-level public declarations respecting Lean 4 `module` section scoping."""
     default_pub = not has_module_kw
     stack: list[tuple[str, str, bool]] = []
     count = 0
 
-    for m in TOP_STATEMENT_RE.finditer(code):
-        mods = m.group("mods").split()
-        kw = m.group("kw")
-        name = m.group("name")
+    for mods, kw, name in _iter_top_statements(code):
         cur_pub = stack[-1][2] if stack else default_pub
         explicit_pub = "public" in mods
         explicit_priv = "private" in mods

@@ -115,6 +115,7 @@ MODULE_PREAMBLE = b"module  -- shake: keep-all --deprecated_module: ignore\n\n"
 # A module path component that `mk_all` writes unescaped (the convention of `quick_check.py`).
 COMPONENT = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 REGULAR_MODES = ("100644", "100755")
+GIT_TIMEOUT = 120
 
 
 class GitError(Exception):
@@ -136,8 +137,15 @@ def environment() -> dict[str, str]:
 
 def git(root: Path, *args: str, ok: tuple[int, ...] = (0,)) -> subprocess.CompletedProcess[bytes]:
     # The commit-graph file is a cache of parents that a local edit could falsify.
-    result = subprocess.run(["git", "-c", "core.commitGraph=false", "-C", str(root), *args],
-                            capture_output=True, env=environment())
+    try:
+        result = subprocess.run(
+            ["git", "-c", "core.commitGraph=false", "-C", str(root), *args],
+            capture_output=True, env=environment(), timeout=GIT_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise GitError(f"git {' '.join(args)} timed out after {GIT_TIMEOUT}s") from error
+    except OSError as error:
+        raise GitError(f"git {' '.join(args)}: {error}") from error
     if result.returncode not in ok:
         message = result.stderr.decode("utf-8", "replace").strip()
         raise GitError(f"git {' '.join(args)}: {message}")

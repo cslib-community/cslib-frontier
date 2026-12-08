@@ -1059,6 +1059,24 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(env["GIT_NO_REPLACE_OBJECTS"], "1")
         self.assertEqual(env["GIT_TERMINAL_PROMPT"], "0")
 
+    def test_git_passes_timeout_and_wraps_timeout_and_oserror_in_git_error(self) -> None:
+        ok = subprocess.CompletedProcess(["git"], 0, stdout=b"ok\n", stderr=b"")
+        with mock.patch.object(check_restack.subprocess, "run", return_value=ok) as run_mock:
+            res = check_restack.git(ROOT, "status")
+        self.assertEqual(res.stdout, b"ok\n")
+        self.assertEqual(run_mock.call_args.kwargs.get("timeout"), check_restack.GIT_TIMEOUT)
+
+        with mock.patch.object(
+            check_restack.subprocess, "run",
+            side_effect=subprocess.TimeoutExpired(["git"], check_restack.GIT_TIMEOUT),
+        ), self.assertRaisesRegex(check_restack.GitError, "timed out"):
+            check_restack.git(ROOT, "fetch", "origin")
+
+        with mock.patch.object(
+            check_restack.subprocess, "run", side_effect=FileNotFoundError("git missing"),
+        ), self.assertRaisesRegex(check_restack.GitError, "git missing"):
+            check_restack.git(ROOT, "status")
+
 
 class AggregateStyleTests(unittest.TestCase):
     MODULE = (PREAMBLE + "public import X\n").encode()

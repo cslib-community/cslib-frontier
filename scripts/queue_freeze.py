@@ -64,6 +64,7 @@ LABEL = "queue-freeze"
 LABEL_DESCRIPTION = "Holds a merge-queue freeze (scripts/queue_freeze.py)"
 # The longest a single FREEZE line binds; a forgotten freeze cannot stall the queue for longer.
 FREEZE_LEASE = datetime.timedelta(hours=12)
+GH_TIMEOUT = 60
 PR_NUMBER = re.compile(r"[1-9][0-9]{0,17}")
 FREEZE_LINE = re.compile(rf"FREEZE owner=(\S+) until=({queue_pr.RECORD_TIME}) reason=(.*)")
 RELEASE_LINE = re.compile(r"FREEZE-RELEASED by=(\S+) reason=(.*)")
@@ -239,7 +240,14 @@ def refusal(freezes: list[Freeze], number: int) -> str | None:
 
 
 def _gh(*args: str) -> None:
-    result = subprocess.run(["gh", "api", *args], capture_output=True, text=True)
+    try:
+        result = subprocess.run(
+            ["gh", "api", *args], capture_output=True, text=True, timeout=GH_TIMEOUT
+        )
+    except subprocess.TimeoutExpired as error:
+        raise GhError(f"gh api timed out after {GH_TIMEOUT}s") from error
+    except OSError as error:
+        raise GhError(f"cannot run gh: {error}") from error
     if result.returncode != 0:
         raise GhError(result.stderr.strip() or result.stdout.strip())
 
@@ -249,10 +257,15 @@ def _comment(owner: str, name: str, number: int, body: str) -> None:
 
 
 def _ensure_label(owner: str, name: str) -> None:
-    result = subprocess.run(
-        ["gh", "api", "-X", "POST", f"repos/{owner}/{name}/labels", "-f", f"name={LABEL}",
-         "-f", "color=b60205", "-f", f"description={LABEL_DESCRIPTION}"],
-        capture_output=True, text=True)
+    try:
+        result = subprocess.run(
+            ["gh", "api", "-X", "POST", f"repos/{owner}/{name}/labels", "-f", f"name={LABEL}",
+             "-f", "color=b60205", "-f", f"description={LABEL_DESCRIPTION}"],
+            capture_output=True, text=True, timeout=GH_TIMEOUT)
+    except subprocess.TimeoutExpired as error:
+        raise GhError(f"gh api timed out after {GH_TIMEOUT}s") from error
+    except OSError as error:
+        raise GhError(f"cannot run gh: {error}") from error
     if result.returncode != 0 and "already_exists" not in result.stdout + result.stderr:
         raise GhError(result.stderr.strip() or result.stdout.strip())
 

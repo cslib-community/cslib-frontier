@@ -139,9 +139,20 @@ def update(previous: list[dict], repo: str = DEFAULT_REPO,
     return sorted(by_number.values(), key=lambda p: (p["createdAt"], p["number"]))
 
 
+def _validate_previous(data: object, source: str) -> list[dict]:
+    if not isinstance(data, list) or not all(isinstance(item, dict) for item in data):
+        print(
+            f"warning: previous PR list at {source} is not a JSON list of objects; starting fresh",
+            file=sys.stderr,
+        )
+        return []
+    return data
+
+
 def load_previous(source: str) -> list[dict]:
-    """The previously published list, or `[]` when there is none yet (HTTP 404 or no file).
-    Any other failure raises rather than silently refetching everything."""
+    """The previously published list, or `[]` when there is none yet (HTTP 404 or no file)
+    or when the cached payload is corrupt/malformed JSON (with a warning to stderr).
+    Transport and non-404 HTTP failures still raise rather than silently refetching everything."""
     if source.startswith(("http://", "https://")):
         def request():
             req = urllib.request.Request(source, headers={"User-Agent": "cslib-frontier-viz"})
@@ -153,7 +164,25 @@ def load_previous(source: str) -> list[dict]:
                     return []
                 raise
 
-        return retry(request)
+        try:
+            data = retry(request)
+        except json.JSONDecodeError as e:
+            print(
+                f"warning: previous PR list at {source} is invalid JSON ({e}); starting fresh",
+                file=sys.stderr,
+            )
+            return []
+        return _validate_previous(data, source)
     from pathlib import Path
     p = Path(source)
-    return json.loads(p.read_text()) if p.exists() else []
+    if not p.exists():
+        return []
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        print(
+            f"warning: previous PR list at {source} could not be parsed ({e}); starting fresh",
+            file=sys.stderr,
+        )
+        return []
+    return _validate_previous(data, source)

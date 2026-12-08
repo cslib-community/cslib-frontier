@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import contextlib
+import gc
 import io
 import json
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1113,6 +1115,67 @@ class DocstringInlineScannerTests(unittest.TestCase):
         self.assertEqual(cites, {"AroraBarak09"})
         self.assertEqual(issues, {2222, 3333, 5555, 6666, 8888, 9999, 1011})
         self.assertEqual(gaps, {1011})
+
+
+class TopStatementLinearScannerTests(unittest.TestCase):
+    def test_count_public_decls_edge_cases(self) -> None:
+        code = "\n".join([
+            "open A in open B in theorem t1 : True := trivial",
+            "set_option pp.all true in @[simp] public def d1 := 1",
+            "open A in @[simp]",
+            "public",
+            "theorem t2 : True := trivial",
+            "@[simp]",
+            "open A in theorem t3 : True := trivial",
+            "@[[a] @[b]] theorem t4 : True := trivial",
+            "@[[a] theorem inner] theorem t5 : True := trivial",
+            "open.in theorem ignored_dot : True := trivial",
+            "open(in theorem t6 : True := trivial",
+            "private section S",
+            "theorem priv_in_sec : True := trivial",
+            "public theorem pub_in_sec : True := trivial",
+            "end S",
+            "public",
+            "  lemma l1 : True := trivial",
+        ])
+        self.assertEqual(upstream_plan.count_public_decls(code, has_module_kw=False), 9)
+        self.assertEqual(upstream_plan.count_public_decls(code, has_module_kw=True), 4)
+
+    def test_count_public_decls_and_doc_fence_linear_scaling(self) -> None:
+        def best_cpu(fn, payload: str) -> float:
+            fn(payload)
+            best = float("inf")
+            for _ in range(5):
+                gc.collect()
+                t0 = time.process_time()
+                fn(payload)
+                best = min(best, time.process_time() - t0)
+            return best
+
+        cases = (
+            ("open-a-in", lambda s: upstream_plan.count_public_decls(s, False),
+             lambda n: "open a in " * (n // 10) + "x\n"),
+            ("nested-attr-brackets", lambda s: upstream_plan.count_public_decls(s, False),
+             lambda n: "@[" + "[[a]" * (n // 4) + "x\n"),
+            ("multiline-attrs", lambda s: upstream_plan.count_public_decls(s, False),
+             lambda n: "@[a]\n" * (n // 5) + "x\n"),
+            ("multiline-mods", lambda s: upstream_plan.count_public_decls(s, False),
+             lambda n: "public\n" * (n // 7) + "x\n"),
+            ("open-in-attr", lambda s: upstream_plan.count_public_decls(s, False),
+             lambda n: "open " + "in @[ " * (n // 6) + "]\n"),
+            ("doc-fence-backticks", lambda s: upstream_plan.DOC_FENCE_RE.sub(
+                upstream_plan._blank_preserving_newlines, s),
+             lambda n: "`" * n),
+        )
+        for label, fn, builder in cases:
+            with self.subTest(case=label):
+                t_small = best_cpu(fn, builder(16384))
+                t_large = best_cpu(fn, builder(65536))
+                ratio = t_large / max(t_small, 0.0005)
+                self.assertLess(
+                    ratio, 9.0,
+                    f"{label} scaled superlinearly: 16K={t_small*1e3:.3f}ms, 64K={t_large*1e3:.3f}ms ({ratio:.2f}x)",
+                )
 
 
 if __name__ == "__main__":

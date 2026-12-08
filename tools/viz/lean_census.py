@@ -46,6 +46,10 @@ KIND_GROUPS = {
     "meta": None,  # nor are tactics, elaborators and extensions
 }
 GROUPS = ["Theorems", "Definitions", "Instances", "Types", "Axioms"]
+REGISTRY_TIMEOUT = 120
+LEAN_PREFIX_TIMEOUT = 60
+COMPILE_TIMEOUT = 300
+CENSUS_TIMEOUT = 600
 
 
 _registry: list[dict] | None = None
@@ -59,19 +63,53 @@ def registered_results(repo: Path, *, require: bool = False) -> list[dict]:
     `registry_available` says which happened."""
     global _registry, _registry_ok
     if _registry is None:
-        proc = subprocess.run(["python3", "-B", "scripts/results_registry.py", "--json"],
-                              cwd=repo, capture_output=True, text=True)
-        if proc.returncode:
+        try:
+            proc = subprocess.run(
+                ["python3", "-B", "scripts/results_registry.py", "--json"],
+                cwd=repo, capture_output=True, text=True, timeout=REGISTRY_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired as e:
             if require:
                 raise SystemExit(
-                    f"the results registry could not be exported:\n{proc.stderr or proc.stdout}")
-            print("warning: the results registry could not be exported (build "
-                  "CslibFrontierResults first); registry views are left empty", file=sys.stderr)
+                    f"the results registry timed out after {REGISTRY_TIMEOUT}s"
+                ) from e
+            print(
+                f"warning: the results registry timed out after {REGISTRY_TIMEOUT}s; "
+                "registry views are left empty",
+                file=sys.stderr,
+            )
             _registry = []
             _registry_ok = False
         else:
-            _registry = json.loads(proc.stdout)["results"]
-            _registry_ok = True
+            if proc.returncode:
+                if require:
+                    raise SystemExit(
+                        f"the results registry could not be exported:\n{proc.stderr or proc.stdout}")
+                print("warning: the results registry could not be exported (build "
+                      "CslibFrontierResults first); registry views are left empty", file=sys.stderr)
+                _registry = []
+                _registry_ok = False
+            else:
+                try:
+                    payload = json.loads(proc.stdout)
+                except json.JSONDecodeError as e:
+                    payload = None
+                    err = f"invalid JSON ({e})"
+                else:
+                    err = "missing list 'results'"
+                if isinstance(payload, dict) and isinstance(payload.get("results"), list):
+                    _registry = payload["results"]
+                    _registry_ok = True
+                else:
+                    if require:
+                        raise SystemExit(f"the results registry produced malformed output: {err}")
+                    print(
+                        f"warning: the results registry produced malformed output ({err}); "
+                        "registry views are left empty",
+                        file=sys.stderr,
+                    )
+                    _registry = []
+                    _registry_ok = False
     elif require and not _registry_ok:
         raise SystemExit("the results registry could not be exported")
     return _registry
@@ -85,8 +123,10 @@ def compile_census(repo: Path, lake: str = "lake") -> Path:
     """Compile `LeanDecls.lean` with the workspace's toolchain, cached by source and toolchain.
 
     The interpreter behind `lean --run` is far too slow for the dependency cones."""
-    prefix = subprocess.run([lake, "env", "lean", "--print-prefix"], cwd=repo, check=True,
-                            capture_output=True, text=True).stdout.strip()
+    prefix = subprocess.run(
+        [lake, "env", "lean", "--print-prefix"],
+        cwd=repo, check=True, capture_output=True, text=True, timeout=LEAN_PREFIX_TIMEOUT,
+    ).stdout.strip()
     if not prefix:
         raise RuntimeError("lake env lean --print-prefix returned empty output")
     src = HERE / "LeanDecls.lean"
@@ -99,9 +139,14 @@ def compile_census(repo: Path, lake: str = "lake") -> Path:
         tmp = Path(tmpdir)
         c_file = tmp / f"viz_census-{key}.c"
         tmp_exe = tmp / f"viz_census-{key}"
-        subprocess.run([lake, "env", "lean", "-c", str(c_file), str(src)], cwd=repo, check=True)
-        subprocess.run([str(Path(prefix) / "bin" / "leanc"), "-O2", "-o", str(tmp_exe), str(c_file)],
-                       check=True)
+        subprocess.run(
+            [lake, "env", "lean", "-c", str(c_file), str(src)],
+            cwd=repo, check=True, timeout=COMPILE_TIMEOUT,
+        )
+        subprocess.run(
+            [str(Path(prefix) / "bin" / "leanc"), "-O2", "-o", str(tmp_exe), str(c_file)],
+            check=True, timeout=COMPILE_TIMEOUT,
+        )
         os.replace(tmp_exe, exe)
     for old in exe.parent.glob("viz_census-*"):
         if old != exe:
@@ -115,9 +160,14 @@ def run(repo: Path, lib_dir: Path, modules: list[str], results: list[dict],
     requests = list(modules) + [f"headline {r['id']} {' '.join(r['theorems'])}"
                                 for r in results if r.get("theorems")]
     exe = compile_census(repo, lake)
-    proc = subprocess.run(
-        [lake, "env", str(exe), str(lib_dir)],
-        input="\n".join(requests) + "\n", capture_output=True, text=True, cwd=repo)
+    try:
+        proc = subprocess.run(
+            [lake, "env", str(exe), str(lib_dir)],
+            input="\n".join(requests) + "\n", capture_output=True, text=True, cwd=repo,
+            timeout=CENSUS_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired as e:
+        raise SystemExit(f"the Lean census timed out after {CENSUS_TIMEOUT}s") from e
     if proc.returncode:
         raise SystemExit(f"the Lean census failed:\n{proc.stderr or proc.stdout}")
     # `lean --run` may print elaboration messages before the report; the report is the last line.
@@ -153,9 +203,11 @@ def summarize(report: dict) -> dict:
 
 
 def load_previous(source: str | None) -> list[dict]:
-    """The published series; empty when it does not exist yet (HTTP 404 or a missing file).
+    """The published series; empty when it does not exist yet (HTTP 404 or a missing file)
+    or when the cached JSON is corrupt or lacks a valid `"entries"` list (with a warning to stderr).
 
-    Any other failure stops the build, so a transient error never publishes a truncated series."""
+    Transport and non-404 HTTP failures still raise so a transient network error never publishes a
+    truncated series."""
     if not source:
         return []
     if source.startswith(("http://", "https://")):
@@ -163,15 +215,49 @@ def load_previous(source: str | None) -> list[dict]:
             req = urllib.request.Request(source, headers={"User-Agent": "cslib-frontier-viz"})
             try:
                 with urllib.request.urlopen(req, timeout=30) as r:
-                    return json.load(r)["entries"]
+                    return json.load(r)
             except urllib.error.HTTPError as e:
                 if e.code == 404:
-                    return []
+                    return {"entries": []}
                 raise
 
-        return github_prs.retry(request)
-    p = Path(source)
-    return json.loads(p.read_text())["entries"] if p.exists() else []
+        try:
+            data = github_prs.retry(request)
+        except json.JSONDecodeError as e:
+            print(
+                f"warning: previous lean-history at {source} is invalid JSON ({e}); starting fresh",
+                file=sys.stderr,
+            )
+            return []
+    else:
+        p = Path(source)
+        if not p.exists():
+            return []
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as e:
+            print(
+                f"warning: previous lean-history at {source} could not be parsed ({e}); "
+                "starting fresh",
+                file=sys.stderr,
+            )
+            return []
+    if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
+        print(
+            f"warning: previous lean-history at {source} is missing a list 'entries' field; "
+            "starting fresh",
+            file=sys.stderr,
+        )
+        return []
+    entries = data["entries"]
+    if not all(isinstance(entry, dict) for entry in entries):
+        print(
+            f"warning: previous lean-history at {source} contains malformed entries; "
+            "starting fresh",
+            file=sys.stderr,
+        )
+        return []
+    return entries
 
 
 def extend(entries: list[dict], commit: h.Commit, summary: dict) -> list[dict]:
