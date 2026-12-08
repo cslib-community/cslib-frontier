@@ -189,10 +189,6 @@ structure PVWSendMsg : Type where
 @[expose] def pvwClampSendMsg (bound : ℕ) (ct : PVWSendMsg) : PVWSendMsg :=
   { ct₀ := pvwClampCiphertext bound ct.ct₀, ct₁ := pvwClampCiphertext bound ct.ct₁ }
 
-theorem pvwClampCRS_idem (bound : ℕ) (crs : PVWCRS) :
-    pvwClampCRS bound (pvwClampCRS bound crs) = pvwClampCRS bound crs := by
-  simp only [pvwClampCRS, clampWord_clampWord]
-
 theorem pvwClampRecvMsg_idem (bound : ℕ) (pk : PVWRecvMsg) :
     pvwClampRecvMsg bound (pvwClampRecvMsg bound pk) = pvwClampRecvMsg bound pk := by
   simp only [pvwClampRecvMsg, clampWord_clampWord]

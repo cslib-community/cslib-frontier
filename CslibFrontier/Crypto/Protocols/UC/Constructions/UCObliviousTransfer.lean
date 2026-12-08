@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Core
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.CorruptSender
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.HonestSender
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Concrete DDH Bounds for CRS-Hybrid 1-out-of-2 Oblivious Transfer

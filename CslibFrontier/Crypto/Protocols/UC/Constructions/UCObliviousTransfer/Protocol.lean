@@ -27,7 +27,7 @@ single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / 
   and the unified simulator (`pvwOTSim`) draw exponents via `PrimeOrderGroupFamily.sampleExp`
   (within statistical distance `1 / 2 ^ κ` of exact uniform per draw), with parameterized
   `...With` constructors enabling exact-uniform (`pvwUnifExp`) internal proof hops.
-* **Word clamping and state sanitization**: `pvwOTSimWith` sanitizes its state on entry and exit
+* **Word clamping and state sanitization**: `pvwOTSimAtWith` sanitizes its state on entry and exit
   via `sanitizePVWSimState` (clamping stored words to `F.elemLenBound` and reducing stored
   exponents modulo `F.order desc`), and `pvwFixedCRSMachineWith` clamps the CRS and outgoing
   messages. On reachable canonical executions clamping is the identity; on arbitrary states it

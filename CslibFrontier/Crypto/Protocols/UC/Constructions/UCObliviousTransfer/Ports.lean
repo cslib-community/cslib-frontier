@@ -44,6 +44,9 @@ word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equivalence with I
 * `Cslib.Crypto.Protocols.UC.fotBoolPartyPort`, `Cslib.Crypto.Protocols.UC.fotBoolBackPort`,
   `Cslib.Crypto.Protocols.UC.fotBoolIdealNetPort`, `Cslib.Crypto.Protocols.UC.pvwOTRawNetPort`,
   `Cslib.Crypto.Protocols.UC.pvwOTRealNetPort`.
+* `Cslib.Crypto.Protocols.UC.pvwOTNetQElim`, `Cslib.Crypto.Protocols.UC.pvwOTNetQPK`,
+  `Cslib.Crypto.Protocols.UC.pvwOTNetQCT`: shared query eliminator and payload extractors for
+  `RoutedNetQ 2 (OTInput Bool) PVWFullNetQ`.
 * `Cslib.Crypto.Protocols.UC.PVWOTReplyFits`.
 
 ## Main results
@@ -51,10 +54,10 @@ word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equivalence with I
 * `Cslib.Crypto.Protocols.UC.length_fotBoolPartyPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_pvwOTRealNetPort_reply_le`: encoded reply-length bounds.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwOTRawNetPort_query_elim`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwOTRealNetPort_query_elim`: polynomial-time
-  query case analysis.
-* `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwChoosePK`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwEncryptPair`,
+  `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwOTRealNetPort_query_elim`,
+  `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwOTNetQElim`: polynomial-time query case
+  analysis.
+* `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwEncryptPair`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwDecrypt`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwExtractChoice`: polynomial-time certificates
   for the dual-mode word primitives.
@@ -74,120 +77,64 @@ open Cslib.Crypto Turing.MultiTapeTM
 
 /-! ### Encodings and total decoders of the wire records -/
 
-/-- Binary encoding of a `PVWCRS` triple `(h, u, v)` via `encProd encBits (encProd encBits
-encBits)`. -/
-enc_structure encPVWCRS : PVWCRS where
-  h : encBits, u : encBits, v : encBits
+/-- Binary encoding and total polynomial-time decoder for a `PVWCRS` triple `(h, u, v)` via
+`encProd encBits (encProd encBits encBits)`. -/
+dec_structure encPVWCRS pvwCRSDecoder : PVWCRS where
+  h : Decoder.bits, u : Decoder.bits, v : Decoder.bits
 
-/-- Total polynomial-time decoder for `encPVWCRS`. -/
-@[expose] def pvwCRSDecoder : Decoder encPVWCRS :=
-  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)).map
-    (fun (h, u, v) => { h := h, u := u, v := v }) (fun t => (t.h, t.u, t.v))
-    (fun _ => rfl) (fun _ => rfl)
+/-- Binary encoding and total polynomial-time decoder for a `PVWRecvMsg` pair `(a, b)` via
+`encProd encBits encBits`. -/
+dec_structure encPVWRecvMsg pvwRecvMsgDecoder : PVWRecvMsg where
+  a : Decoder.bits, b : Decoder.bits
 
-/-- Binary encoding of a `PVWRecvMsg` pair `(a, b)` via `encProd encBits encBits`. -/
-enc_structure encPVWRecvMsg : PVWRecvMsg where
-  a : encBits, b : encBits
+/-- Binary encoding and total polynomial-time decoder for a `PVWCiphertext` pair `(c, d)` via
+`encProd encBits encBits`. -/
+dec_structure encPVWCiphertext pvwCiphertextDecoder : PVWCiphertext where
+  c : Decoder.bits, d : Decoder.bits
 
-/-- Total polynomial-time decoder for `encPVWRecvMsg`. -/
-@[expose] def pvwRecvMsgDecoder : Decoder encPVWRecvMsg :=
-  (Decoder.pair Decoder.bits Decoder.bits).map
-    (fun p => { a := p.1, b := p.2 }) (fun pk => (pk.a, pk.b)) (fun _ => rfl) (fun _ => rfl)
+/-- Binary encoding and total polynomial-time decoder for a `PVWSendMsg` pair `(ct₀, ct₁)` via
+`encProd encPVWCiphertext encPVWCiphertext`. -/
+dec_structure encPVWSendMsg pvwSendMsgDecoder : PVWSendMsg where
+  ct₀ : pvwCiphertextDecoder, ct₁ : pvwCiphertextDecoder
 
-/-- Binary encoding of a `PVWCiphertext` pair `(c, d)` via `encProd encBits encBits`. -/
-enc_structure encPVWCiphertext : PVWCiphertext where
-  c : encBits, d : encBits
+/-- Binary encoding and total polynomial-time decoder for `OTMessages Bool` as `(m₀, m₁)` via
+`encProd encBool encBool`. -/
+dec_structure encOTBoolMsgs otBoolMsgsDecoder : OTMessages Bool where
+  m₀ : Decoder.bool, m₁ : Decoder.bool
 
-/-- Total polynomial-time decoder for `encPVWCiphertext`. -/
-@[expose] def pvwCiphertextDecoder : Decoder encPVWCiphertext :=
-  (Decoder.pair Decoder.bits Decoder.bits).map
-    (fun p => { c := p.1, d := p.2 }) (fun ct => (ct.c, ct.d)) (fun _ => rfl) (fun _ => rfl)
-
-/-- Binary encoding of a `PVWSendMsg` pair `(ct₀, ct₁)` via `encProd encPVWCiphertext
-encPVWCiphertext`. -/
-enc_structure encPVWSendMsg : PVWSendMsg where
-  ct₀ : encPVWCiphertext, ct₁ : encPVWCiphertext
-
-/-- Total polynomial-time decoder for `encPVWSendMsg`. -/
-@[expose] def pvwSendMsgDecoder : Decoder encPVWSendMsg :=
-  (Decoder.pair pvwCiphertextDecoder pvwCiphertextDecoder).map
-    (fun p => { ct₀ := p.1, ct₁ := p.2 }) (fun s => (s.ct₀, s.ct₁)) (fun _ => rfl) (fun _ => rfl)
-
-/-- Binary encoding of `OTMessages Bool` as `(m₀, m₁)` via `encProd encBool encBool`. -/
-enc_structure encOTBoolMsgs : OTMessages Bool where
-  m₀ : encBool, m₁ : encBool
-
-/-- Total polynomial-time decoder for `encOTBoolMsgs`. -/
-@[expose] def otBoolMsgsDecoder : Decoder encOTBoolMsgs :=
-  (Decoder.pair Decoder.bool Decoder.bool).map
-    (fun p => { m₀ := p.1, m₁ := p.2 }) (fun m => (m.m₀, m.m₁)) (fun _ => rfl) (fun _ => rfl)
-
-/-- Binary encoding of `OTStatus` as four framed/unframed bits. -/
-enc_structure encOTStatus : OTStatus where
-  senderReady : encBool, receiverReady : encBool, delivered : encBool, aborted : encBool
-
-/-- Total polynomial-time decoder for `encOTStatus`. -/
-@[expose] def otStatusDecoder : Decoder encOTStatus :=
-  (Decoder.pair Decoder.bool (Decoder.pair Decoder.bool
-    (Decoder.pair Decoder.bool Decoder.bool))).map
-    (fun (sr, rr, del, ab) =>
-      { senderReady := sr, receiverReady := rr, delivered := del, aborted := ab })
-    (fun s => (s.senderReady, s.receiverReady, s.delivered, s.aborted))
-    (fun _ => rfl) (fun _ => rfl)
+/-- Binary encoding and total polynomial-time decoder for `OTStatus` as four framed/unframed
+bits. -/
+dec_structure encOTStatus otStatusDecoder : OTStatus where
+  senderReady : Decoder.bool, receiverReady : Decoder.bool,
+  delivered : Decoder.bool, aborted : Decoder.bool
 
 /-! ### Finiteness witnesses for `fot Bool` port types -/
 
 /-- Equivalence between `OTInput Bool` and the binary-encoded sum
 `OTMessages Bool ⊕ Option Bool`. -/
-@[expose] def otInputBoolEquiv : OTInput Bool ≃ OTMessages Bool ⊕ Option Bool where
-  toFun
-    | .send msgs => .inl msgs
-    | .choose b => .inr (some b)
-    | .query => .inr none
-  invFun
-    | .inl msgs => .send msgs
-    | .inr (some b) => .choose b
-    | .inr none => .query
-  left_inv := by rintro (_ | _ | _) <;> rfl
-  right_inv := by rintro (_ | (_ | _)) <;> rfl
+@[expose] port_equiv otInputBoolEquiv : OTInput Bool ≃ OTMessages Bool ⊕ Option Bool where
+  | .send msgs <=> .inl msgs
+  | .choose b <=> .inr (some b)
+  | .query <=> .inr none
 
 /-- Equivalence between `OTOutput Bool` and `Option Bool`
 (`delivered b ↦ some b`, `aborted ↦ none`). -/
-@[expose] def otOutputBoolEquiv : OTOutput Bool ≃ Option Bool where
-  toFun
-    | .delivered b => some b
-    | .aborted => none
-  invFun
-    | some b => .delivered b
-    | none => .aborted
-  left_inv := by rintro (_ | _) <;> rfl
-  right_inv := by rintro (_ | _) <;> rfl
+@[expose] port_equiv otOutputBoolEquiv : OTOutput Bool ≃ Option Bool where
+  | .delivered b <=> some b
+  | .aborted <=> none
 
 /-- Equivalence between `OTBackdoor` and `Option Bool` (`query ↦ none`, `deliver ↦ some false`,
 `abort ↦ some true`). -/
-@[expose] def otBackdoorEquiv : OTBackdoor ≃ Option Bool where
-  toFun
-    | .query => none
-    | .deliver => some false
-    | .abort => some true
-  invFun
-    | none => .query
-    | some false => .deliver
-    | some true => .abort
-  left_inv := by rintro (_ | _ | _) <;> rfl
-  right_inv := by rintro (_ | (_ | _)) <;> rfl
+@[expose] port_equiv otBackdoorEquiv : OTBackdoor ≃ Option Bool where
+  | .query <=> none
+  | .deliver <=> some false
+  | .abort <=> some true
 
 /-- Equivalence between `OTBackdoorReply` and `Option OTStatus` (`ack ↦ none`,
 `status st ↦ some st`). -/
-@[expose] def otBackdoorReplyEquiv : OTBackdoorReply ≃ Option OTStatus where
-  toFun
-    | .ack => none
-    | .status st => some st
-  invFun
-    | none => .ack
-    | some st => .status st
-  left_inv := by rintro (_ | _) <;> rfl
-  right_inv := by rintro (_ | _) <;> rfl
+@[expose] port_equiv otBackdoorReplyEquiv : OTBackdoorReply ≃ Option OTStatus where
+  | .ack <=> none
+  | .status st <=> some st
 
 private theorem finite_otMessagesBool : Finite (OTMessages Bool) :=
   Finite.of_equiv (Bool × Bool)
@@ -219,21 +166,15 @@ theorem finite_otBackdoorReply : Finite OTBackdoorReply := by
 `delivered b ↦ [true, b]`). -/
 @[expose] def fotBoolPartyPort : WordPort (Fin 2 × OTInput Bool) (Option (OTOutput Bool)) :=
   WordPort.party
-    { query := otInputBoolEquiv.toEmbedding.trans
-        (encSum encOTBoolMsgs (encSilentOption encBool))
-      queryDecoder := (Decoder.sum otBoolMsgsDecoder (Decoder.option Decoder.bool)).mapEquiv
-        otInputBoolEquiv
-      reply := otOutputBoolEquiv.toEmbedding.trans (encSilentOption encBool)
-      replyDecoder := (Decoder.option Decoder.bool).mapEquiv otOutputBoolEquiv }
+    (WordPort.ofEquiv otInputBoolEquiv (Decoder.sum otBoolMsgsDecoder (Decoder.option Decoder.bool))
+      otOutputBoolEquiv (Decoder.option Decoder.bool))
 
 /-- Certified binary word presentation of the pull-based `fot Bool` backdoor port: requests
 `query ↦ []`, `deliver ↦ [true, false]`, `abort ↦ [true, true]`, and replies `ack ↦ []`,
 `status st ↦ true :: encOTStatus st`. -/
 @[expose] def fotBoolBackPort : WordPort OTBackdoor OTBackdoorReply :=
-  { query := otBackdoorEquiv.toEmbedding.trans (encSilentOption encBool)
-    queryDecoder := (Decoder.option Decoder.bool).mapEquiv otBackdoorEquiv
-    reply := otBackdoorReplyEquiv.toEmbedding.trans (encSilentOption encOTStatus)
-    replyDecoder := (Decoder.option otStatusDecoder).mapEquiv otBackdoorReplyEquiv }
+  WordPort.ofEquiv otBackdoorEquiv (Decoder.option Decoder.bool)
+    otBackdoorReplyEquiv (Decoder.option otStatusDecoder)
 
 /-- Certified routed ideal network word port for `fot Bool` behind static two-party corruption
 routing, formed as `WordPort.sum fotBoolPartyPort fotBoolBackPort`. -/
@@ -244,50 +185,29 @@ routing, formed as `WordPort.sum fotBoolPartyPort fotBoolBackPort`. -/
 
 /-- Equivalence between `PVWNetQ` and `Option Bool ⊕ (PVWRecvMsg ⊕ PVWSendMsg)` used to build the
 binary word encoding of unrouted PVW OT network queries. -/
-@[expose] def pvwNetQEquiv : PVWNetQ ≃ Option Bool ⊕ (PVWRecvMsg ⊕ PVWSendMsg) where
-  toFun
-    | .readPK => .inl none
-    | .readCT => .inl (some false)
-    | .abort => .inl (some true)
-    | .deliverPK pk => .inr (.inl pk)
-    | .deliverCT ct => .inr (.inr ct)
-  invFun
-    | .inl none => .readPK
-    | .inl (some false) => .readCT
-    | .inl (some true) => .abort
-    | .inr (.inl pk) => .deliverPK pk
-    | .inr (.inr ct) => .deliverCT ct
-  left_inv := by rintro (_ | _ | _ | _ | _) <;> rfl
-  right_inv := by rintro ((_ | (_ | _)) | (_ | _)) <;> rfl
+@[expose] port_equiv pvwNetQEquiv : PVWNetQ ≃ Option Bool ⊕ (PVWRecvMsg ⊕ PVWSendMsg) where
+  | .readPK <=> .inl none
+  | .readCT <=> .inl (some false)
+  | .abort <=> .inl (some true)
+  | .deliverPK pk <=> .inr (.inl pk)
+  | .deliverCT ct <=> .inr (.inr ct)
 
 /-- Equivalence between `PVWNetR` and `Option (Option PVWRecvMsg ⊕ Option PVWSendMsg)` used to build
 the binary word encoding of unrouted PVW OT network replies. -/
-@[expose] def pvwNetREquiv : PVWNetR ≃ Option (Option PVWRecvMsg ⊕ Option PVWSendMsg) where
-  toFun
-    | .ack => none
-    | .pk msg => some (.inl msg)
-    | .ct msg => some (.inr msg)
-  invFun
-    | none => .ack
-    | some (.inl msg) => .pk msg
-    | some (.inr msg) => .ct msg
-  left_inv := by rintro (_ | _ | _) <;> rfl
-  right_inv := by rintro (_ | (_ | _)) <;> rfl
+@[expose] port_equiv pvwNetREquiv : PVWNetR ≃ Option (Option PVWRecvMsg ⊕ Option PVWSendMsg) where
+  | .ack <=> none
+  | .pk msg <=> some (.inl msg)
+  | .ct msg <=> some (.inr msg)
 
 /-- Certified unrouted OT-channel word port of `pvwOTHybrid`. Requests are encoded via
 `encSum (encSilentOption encBool) (encSum encPVWRecvMsg encPVWSendMsg)` and replies via
 `encSilentOption (encSum (encSilentOption encPVWRecvMsg) (encSilentOption encPVWSendMsg))`. -/
 @[expose] def pvwOTRawNetPort : WordPort PVWNetQ PVWNetR :=
-  { query := pvwNetQEquiv.toEmbedding.trans
-      (encSum (encSilentOption encBool) (encSum encPVWRecvMsg encPVWSendMsg))
-    queryDecoder :=
-      (Decoder.sum (Decoder.option Decoder.bool)
-        (Decoder.sum pvwRecvMsgDecoder pvwSendMsgDecoder)).mapEquiv pvwNetQEquiv
-    reply := pvwNetREquiv.toEmbedding.trans
-      (encSilentOption (encSum (encSilentOption encPVWRecvMsg) (encSilentOption encPVWSendMsg)))
-    replyDecoder :=
-      (Decoder.option (Decoder.sum (Decoder.option pvwRecvMsgDecoder)
-        (Decoder.option pvwSendMsgDecoder))).mapEquiv pvwNetREquiv }
+  WordPort.ofEquiv pvwNetQEquiv
+    (Decoder.sum (Decoder.option Decoder.bool) (Decoder.sum pvwRecvMsgDecoder pvwSendMsgDecoder))
+    pvwNetREquiv
+    (Decoder.option (Decoder.sum (Decoder.option pvwRecvMsgDecoder)
+      (Decoder.option pvwSendMsgDecoder)))
 
 /-- Certified routed real network word port of `pvwOTProtocol` in the nested `WordPort.sum` layout
 of `Computational.outerNetPort`. -/
@@ -350,6 +270,62 @@ theorem computableInPolyTime_pvwOTRealNetPort_query_elim {β : Type} {out : β �
       pvwOTRealNetPort.query out :=
   ComputableInPolyTime.sumElim hparty
     (ComputableInPolyTime.sumElim hraw (ComputableInPolyTime.sumElim hcrsParty hcrsBack))
+
+/-- Shared case eliminator on a routed real network query `RoutedNetQ 2 (OTInput Bool) PVWFullNetQ`.
+-/
+@[expose] def pvwOTNetQElim {β : Type} (party rdPK rdCT ab : β) (fpk : PVWRecvMsg → β)
+    (fct : PVWSendMsg → β) (crsP : Fin 2 → β) (crsB : β) :
+    RoutedNetQ 2 (OTInput Bool) PVWFullNetQ → β :=
+  Sum.elim (fun _ => party) (Sum.elim (fun q => match q with
+    | .readPK => rdPK
+    | .deliverPK pk => fpk pk
+    | .readCT => rdCT
+    | .deliverCT ct => fct ct
+    | .abort => ab)
+    (Sum.elim (fun p => crsP p.1) (fun _ => crsB)))
+
+/-- A case eliminator built with `pvwOTNetQElim` is computable in polynomial time on
+`pvwOTRealNetPort.query` once the receiver-key and ciphertext payload maps are. -/
+theorem computableInPolyTime_pvwOTNetQElim {β : Type} {encOut : β ↪ List Bool}
+    (party rdPK rdCT ab : β) {fpk : PVWRecvMsg → β} {fct : PVWSendMsg → β}
+    (crsP : Fin 2 → β) (crsB : β)
+    (hpk : ComputableInPolyTime fpk encPVWRecvMsg encOut)
+    (hct : ComputableInPolyTime fct encPVWSendMsg encOut) :
+    ComputableInPolyTime (pvwOTNetQElim party rdPK rdCT ab fpk fct crsP crsB)
+      pvwOTRealNetPort.query encOut :=
+  computableInPolyTime_pvwOTRealNetPort_query_elim (.const party)
+    (computableInPolyTime_pvwOTRawNetPort_query_elim rdPK rdCT ab hpk hct)
+    (.of_finite fun p : Fin 2 × Unit => crsP p.1) (.const crsB)
+
+/-- Extract the `PVWRecvMsg` payload of a `.deliverPK` query (or `{ a := [], b := [] }` on all
+other routed queries). -/
+@[expose] def pvwOTNetQPK : RoutedNetQ 2 (OTInput Bool) PVWFullNetQ → PVWRecvMsg :=
+  let d : PVWRecvMsg := { a := [], b := [] }
+  pvwOTNetQElim d d d d id (fun _ => d) (fun _ => d) d
+
+/-- Extract the `PVWSendMsg` payload of a `.deliverCT` query (or `{ ct₀ := ⟨[], []⟩,
+ct₁ := ⟨[], []⟩ }` on all other routed queries). -/
+@[expose] def pvwOTNetQCT : RoutedNetQ 2 (OTInput Bool) PVWFullNetQ → PVWSendMsg :=
+  let d : PVWSendMsg := { ct₀ := ⟨[], []⟩, ct₁ := ⟨[], []⟩ }
+  pvwOTNetQElim d d d d (fun _ => d) id (fun _ => d) d
+
+/-- `pvwOTNetQPK` composed with any polynomial-time routed-query map is computable in polynomial
+time. -/
+@[fun_prop] theorem computableInPolyTime_pvwOTNetQPK {α : Type} {enc : α ↪ List Bool}
+    {q : α → RoutedNetQ 2 (OTInput Bool) PVWFullNetQ}
+    (hq : ComputableInPolyTime q enc pvwOTRealNetPort.query) :
+    ComputableInPolyTime (fun a => pvwOTNetQPK (q a)) enc encPVWRecvMsg :=
+  let d : PVWRecvMsg := { a := [], b := [] }
+  (computableInPolyTime_pvwOTNetQElim d d d d (fun _ => d) d .id' (.const d)).comp hq
+
+/-- `pvwOTNetQCT` composed with any polynomial-time routed-query map is computable in polynomial
+time. -/
+@[fun_prop] theorem computableInPolyTime_pvwOTNetQCT {α : Type} {enc : α ↪ List Bool}
+    {q : α → RoutedNetQ 2 (OTInput Bool) PVWFullNetQ}
+    (hq : ComputableInPolyTime q enc pvwOTRealNetPort.query) :
+    ComputableInPolyTime (fun a => pvwOTNetQCT (q a)) enc encPVWSendMsg :=
+  let d : PVWSendMsg := { ct₀ := ⟨[], []⟩, ct₁ := ⟨[], []⟩ }
+  (computableInPolyTime_pvwOTNetQElim d d d d (fun _ => d) d (.const d) .id').comp hq
 
 /-- Wrapping a computed optional receiver key as `PVWNetR.pk` is computable in polynomial time
 into `pvwOTRawNetPort.reply`. -/
@@ -486,21 +462,6 @@ theorem length_pvwClampSendMsg_le (bound : ℕ) (ct : PVWSendMsg) :
     (hd : ComputableInPolyTime d enc F.encDesc) (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun a => pvwDecodeBit F (d a) (w a)) enc encBool :=
   hw.decide_eq' (PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd)
-
-@[fun_prop] theorem computableInPolyTime_pvwChoosePK (F : PrimeOrderGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} {crs : α → PVWCRS} {b : α → Bool} {r : α → ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hcrs : ComputableInPolyTime crs enc encPVWCRS)
-    (hb : ComputableInPolyTime b enc encBool) (hr : ComputableInPolyTime r enc encNat) :
-    ComputableInPolyTime (fun a => pvwChoosePK F (d a) (crs a) (b a) (r a)) enc encPVWRecvMsg := by
-  have hrG := PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hr
-    (PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd)
-  have hrH := PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hr
-    (encPVWCRS_h_polyTime hcrs)
-  exact hb.ite'
-    (encPVWRecvMsg_mk_polyTime
-      (PrimeOrderGroupFamily.computableInPolyTime_add_comp hd hrG (encPVWCRS_u_polyTime hcrs))
-      (PrimeOrderGroupFamily.computableInPolyTime_add_comp hd hrH (encPVWCRS_v_polyTime hcrs)))
-    (encPVWRecvMsg_mk_polyTime hrG hrH)
 
 @[fun_prop] theorem computableInPolyTime_pvwBranchPK (F : PrimeOrderGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {d : α → F.Desc} {crs : α → PVWCRS} {br : α → Bool}
