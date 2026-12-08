@@ -617,78 +617,49 @@ theorem SmoothConvexLatencies.isSocialOptimum_iff_kkt {d R : ℝ}
   constructor
   · intro hopt
     refine ⟨hopt.1, ?_⟩
-    have hS {s : Finset Link} {k : Link} (hk : k ∈ s) (y : Link → ℝ) (v : ℝ) :=
-      Finset.sum_apply_update_of_mem hk (fun m u => (R - latency m u) * u) y v
-    have hsub : ∀ k, HasDerivAt (fun t => (R - latency k (xS k - t)) * (xS k - t))
-        (-(R - latency k (xS k) - xS k * latencyDeriv k (xS k))) 0 := fun k => by
-      simpa only [sub_zero, mul_neg, mul_one, Function.comp_def] using
-        (hasDerivAt_surplusTerm h R k (u := xS k - 0) (by simpa using hopt.1.1 k)).comp 0
-          ((hasDerivAt_id' (0 : ℝ)).const_sub (xS k))
-    have hadd : ∀ k, HasDerivAt (fun t => (R - latency k (xS k + t)) * (xS k + t))
-        (R - latency k (xS k) - xS k * latencyDeriv k (xS k)) 0 := fun k => by
-      simpa only [add_zero, mul_one, Function.comp_def] using
-        (hasDerivAt_surplusTerm h R k (u := xS k + 0) (by simpa using hopt.1.1 k)).comp 0
-          ((hasDerivAt_id' (0 : ℝ)).const_add (xS k))
-    have hswap : ∀ i j, 0 < xS i →
-        R - latency j (xS j) - xS j * latencyDeriv j (xS j) ≤
-          R - latency i (xS i) - xS i * latencyDeriv i (xS i) := by
-      intro i j hi
-      by_cases hij : i = j
-      · subst hij; exact le_rfl
-      let g : ℝ → ℝ := fun t =>
-        -socialSurplus R latency (Function.update (Function.update xS i (xS i - t)) j (xS j + t))
-      have hg_deriv : HasDerivAt g
-          ((R - latency i (xS i) - xS i * latencyDeriv i (xS i)) -
-            (R - latency j (xS j) - xS j * latencyDeriv j (xS j))) 0 := by
-        simp only [g, socialSurplus, hS (Finset.mem_univ j),
-          hS (Finset.mem_erase.mpr ⟨hij, Finset.mem_univ i⟩) xS]
-        convert ((hadd j).add ((hsub i).add_const
-          (∑ k ∈ (Finset.univ.erase j).erase i, (R - latency k (xS k)) * xS k))).neg using 1
-        ring
-      have h0 := nonneg_of_hasDerivAt_of_forall_pos hi hg_deriv fun t ht0 hti => by
-        simp only [g, sub_zero, add_zero, Function.update_eq_self, neg_le_neg_iff]
-        exact hopt.2 _ ⟨fun k => nonneg_update_sub_add hopt.1.1 ht0.le hti.le k,
-          (Fintype.sum_update_sub_add_eq xS hij t).trans_le hopt.1.2⟩
+    let m : Link → ℝ := fun k => R - latency k (xS k) - xS k * latencyDeriv k (xS k)
+    have hpert {i j : Link} {a b δ : ℝ} (hδ : 0 < δ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hi : δ * b ≤ xS i)
+        (hsum : (∑ k, xS k) + δ * (a - b) ≤ d) : a * m j - b * m i ≤ 0 := by
+      let v : Link → ℝ := a • Pi.single j 1 - b • Pi.single i 1
+      have hd : HasDerivAt (fun t => -socialSurplus R latency fun k => xS k + t * v k)
+          (-(∑ k, m k * v k)) 0 := by
+        refine (HasDerivAt.fun_sum fun k _ => ?_).neg
+        simpa only [zero_mul, add_zero, one_mul, Function.comp_def] using
+          (hasDerivAt_surplusTerm h R k (u := xS k + 0 * v k) (by simpa using hopt.1.1 k)).comp 0
+            (((hasDerivAt_id' (0 : ℝ)).mul_const (v k)).const_add (xS k))
+      have h0 := nonneg_of_hasDerivAt_of_forall_pos hδ hd fun t ht0 htδ => by
+        refine neg_le_neg_iff.mpr ?_
+        simpa only [zero_mul, add_zero] using hopt.2 _
+          ⟨fun k => by
+            have hxk := hopt.1.1 k
+            simp only [v, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, Pi.single_apply]
+            split_ifs <;> subst_vars <;> nlinarith,
+          by
+            rw [Finset.sum_add_distrib, ← Finset.mul_sum,
+              show ∑ k, v k = a - b by simp [v, Finset.sum_sub_distrib, ← Finset.mul_sum]]
+            nlinarith [hopt.1.2]⟩
+      have hdot : ∑ k, m k * v k = a * m j - b * m i := by
+        simp [v, mul_sub, Finset.sum_sub_distrib, Pi.single_apply, mul_comm]
       linarith
-    have hdec : ∀ i, 0 < xS i → 0 ≤ R - latency i (xS i) - xS i * latencyDeriv i (xS i) := by
-      intro i hi
-      let g : ℝ → ℝ := fun t => -socialSurplus R latency (Function.update xS i (xS i - t))
-      have hg_deriv : HasDerivAt g (R - latency i (xS i) - xS i * latencyDeriv i (xS i)) 0 := by
-        simp only [g, socialSurplus, hS (Finset.mem_univ i) xS]
-        convert ((hsub i).add_const
-          (∑ k ∈ Finset.univ.erase i, (R - latency k (xS k)) * xS k)).neg using 1
-        ring
-      refine nonneg_of_hasDerivAt_of_forall_pos hi hg_deriv fun t ht0 hti => ?_
-      simp only [g, sub_zero, Function.update_eq_self, neg_le_neg_iff]
-      have hsum := sum_update_add_eq xS i (-t)
-      simp only [← sub_eq_add_neg] at hsum
-      exact hopt.2 _ ⟨fun k => by
-        simp only [Function.update_apply]; split_ifs <;> linarith [hopt.1.1 k],
-        by linarith [hopt.1.2]⟩
-    have hinc : ∑ k, xS k < d → ∀ j,
-        R - latency j (xS j) - xS j * latencyDeriv j (xS j) ≤ 0 := by
-      intro hlt j
-      let g : ℝ → ℝ := fun t => -socialSurplus R latency (Function.update xS j (xS j + t))
-      have hg_deriv : HasDerivAt g
-          (-(R - latency j (xS j) - xS j * latencyDeriv j (xS j))) 0 := by
-        simp only [g, socialSurplus, hS (Finset.mem_univ j) xS]
-        exact ((hadd j).add_const (∑ k ∈ Finset.univ.erase j, (R - latency k (xS k)) * xS k)).neg
-      have h0 := nonneg_of_hasDerivAt_of_forall_pos (sub_pos.mpr hlt) hg_deriv fun t ht0 htd => by
-        simp only [g, add_zero, Function.update_eq_self, neg_le_neg_iff]
-        exact hopt.2 _ (isFeasiblePricedFlow_update_add hopt.1 ht0.le (by linarith))
-      linarith
+    have hswap (i j : Link) (hi : 0 < xS i) : m j ≤ m i := by
+      linarith [hpert (i := i) (j := j) (a := 1) (b := 1) hi zero_le_one zero_le_one (by linarith)
+        (by linarith [hopt.1.2])]
+    have hdec (i : Link) (hi : 0 < xS i) : 0 ≤ m i := by
+      linarith [hpert (i := i) (j := i) (a := 0) (b := 1) hi le_rfl zero_le_one (by linarith)
+        (by linarith [hopt.1.2])]
+    have hinc (hlt : ∑ k, xS k < d) (j : Link) : m j ≤ 0 := by
+      linarith [hpert (i := j) (j := j) (a := 1) (b := 0) (sub_pos.mpr hlt) zero_le_one le_rfl
+        (by linarith [hopt.1.1 j]) (by linarith)]
     rcases hopt.1.2.lt_or_eq with hlt | hsum_eq
     · refine ⟨0, le_rfl, by ring, hinc hlt, fun i hi => le_antisymm (hinc hlt i) (hdec i hi)⟩
-    · by_cases hpos : ∃ i₀, 0 < xS i₀
-      · obtain ⟨i₀, hi₀⟩ := hpos
-        refine ⟨R - latency i₀ (xS i₀) - xS i₀ * latencyDeriv i₀ (xS i₀), hdec i₀ hi₀,
-          by simp [hsum_eq], fun j => hswap i₀ j hi₀, fun i hi =>
+    · rcases em (∃ i₀, 0 < xS i₀) with ⟨i₀, hi₀⟩ | hpos
+      · refine ⟨m i₀, hdec i₀ hi₀, by simp [hsum_eq], fun j => hswap i₀ j hi₀, fun i hi =>
           le_antisymm (hswap i₀ i hi₀) (hswap i i₀ hi)⟩
-      · push Not at hpos
-        have hx0 : ∀ i, xS i = 0 := fun i => le_antisymm (hpos i) (hopt.1.1 i)
-        refine ⟨max 0 R, le_max_left 0 R, by simp [hsum_eq], fun i => ?_, fun i hi => ?_⟩
-        · simp [hx0 i, h.zero_at_zero i, le_max_right 0 R]
-        · linarith [hx0 i]
+      · have hx0 (i : Link) : xS i = 0 :=
+          le_antisymm (not_lt.mp fun hi => hpos ⟨i, hi⟩) (hopt.1.1 i)
+        refine ⟨max 0 R, le_max_left _ _, by simp [hsum_eq],
+          fun i => by simp [hx0 i, h.zero_at_zero i],
+          fun i hi => absurd hi (by linarith [hx0 i])⟩
   · rintro ⟨hfeas, μ, hμ0, hcomp, hle, heq⟩
     refine ⟨hfeas, fun y hy => ?_⟩
     have hsum_term : socialSurplus R latency y ≤
@@ -698,16 +669,11 @@ theorem SmoothConvexLatencies.isSocialOptimum_iff_kkt {d R : ℝ}
       exact Finset.sum_le_sum fun i _ => h.term_surplus_le_add_marginal R i (hfeas.1 i) (hy.1 i)
     have hsum_μ : ∑ i, (R - latency i (xS i) - xS i * latencyDeriv i (xS i)) * (y i - xS i) ≤
         μ * ((∑ i, y i) - ∑ i, xS i) := by
-      have hrhs : μ * ((∑ i, y i) - ∑ i, xS i) = ∑ i, μ * (y i - xS i) := by
-        rw [← Finset.mul_sum]
-        simp [Finset.sum_sub_distrib]
-      rw [hrhs]
+      rw [← Finset.sum_sub_distrib, Finset.mul_sum]
       refine Finset.sum_le_sum fun i _ => ?_
       rcases (hfeas.1 i).eq_or_lt with hxi | hxi
-      · have hxi0 : xS i = 0 := hxi.symm
-        have hle_i : R - latency i 0 - 0 * latencyDeriv i 0 ≤ μ := hxi0 ▸ hle i
-        rw [hxi0, sub_zero]
-        exact mul_le_mul_of_nonneg_right hle_i (hy.1 i)
+      · rw [← hxi, sub_zero]
+        exact mul_le_mul_of_nonneg_right (hxi ▸ hle i) (hy.1 i)
       · rw [heq i hxi]
     linarith [mul_nonpos_of_nonneg_of_nonpos hμ0 (sub_nonpos.mpr hy.2)]
 

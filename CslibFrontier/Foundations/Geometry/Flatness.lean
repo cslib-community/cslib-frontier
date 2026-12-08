@@ -166,101 +166,58 @@ private theorem exists_unimodular_with_first_col :
       ∃ U : Matrix (Fin n) (Fin n) ℤ, IsUnit U.det ∧ ∀ i, U i ⟨0, hn⟩ = v i
   | 0, hn, _, _ => by omega
   | 1, _, v, hprim => by
-    have hunit : IsUnit (v 0) :=
-      Int.isUnit_iff_natAbs_eq.2 (by simpa [IsPrimitiveIntVec] using hprim)
-    refine ⟨Matrix.of fun _ _ => v 0, ?_, fun i => by fin_cases i; rfl⟩
-    simpa [Matrix.det_fin_one] using hunit
+    refine ⟨Matrix.of fun _ _ => v 0, ?_, fun i => congrArg v (Subsingleton.elim 0 i)⟩
+    simpa [Matrix.det_fin_one, Int.isUnit_iff_natAbs_eq, IsPrimitiveIntVec] using hprim
   | n + 2, _, v, hprim => by
     let v' : Fin (n + 1) → ℤ := fun i => v i.succ
-    let g : ℕ := Finset.univ.gcd (fun i => (v' i).natAbs)
+    let g : ℕ := Finset.univ.gcd fun i => (v' i).natAbs
     have hgcd_split : Nat.gcd (v 0).natAbs g = 1 := by
-      have h1 : Finset.univ.gcd (fun i : Fin (n + 2) => (v i).natAbs) =
-          Nat.gcd (v 0).natAbs g := by
-        apply Nat.dvd_antisymm
-        · exact Nat.dvd_gcd (Finset.gcd_dvd (Finset.mem_univ 0))
-            (Finset.dvd_gcd fun i _ => Finset.gcd_dvd (Finset.mem_univ i.succ))
-        · refine Finset.dvd_gcd fun i _ => Fin.cases (Nat.gcd_dvd_left _ _)
-            (fun i' => dvd_trans (Nat.gcd_dvd_right _ _) (Finset.gcd_dvd (Finset.mem_univ i'))) i
-      rwa [← h1]
+      rw [IsPrimitiveIntVec, Fin.univ_succ, Finset.gcd_cons, Finset.map_eq_image,
+        Finset.gcd_image] at hprim
+      exact hprim
     by_cases hg0 : g = 0
     · have hv'0 : ∀ i : Fin (n + 1), v i.succ = 0 := fun i =>
         Int.natAbs_eq_zero.1 ((Finset.gcd_eq_zero_iff.1 hg0) i (Finset.mem_univ i))
-      have hunit0 : IsUnit (v 0) := Int.isUnit_iff_natAbs_eq.2 (by simpa [hg0] using hgcd_split)
-      refine ⟨Matrix.diagonal (Fin.cons (v 0) (fun _ => 1)), ?_, fun i => ?_⟩
-      · rw [Matrix.det_diagonal, Fin.prod_univ_succ]; simpa using hunit0
-      · refine Fin.cases (by simp) (fun i' => by simp [hv'0 i']) i
-    · have hg_pos : 1 ≤ g := by omega
-      obtain ⟨hprim'', hmul⟩ := isPrimitive_div_gcd v' hg_pos
-      let v'' : Fin (n + 1) → ℤ := fun i => v' i / (g : ℤ)
+      refine ⟨Matrix.diagonal (Fin.cons (v 0) fun _ => 1), ?_,
+        Fin.cases (by simp) fun i' => by simp [hv'0 i']⟩
+      rw [Matrix.det_diagonal, Fin.prod_univ_succ]
+      simpa [Int.isUnit_iff_natAbs_eq, hg0] using hgcd_split
+    · obtain ⟨hprim'', hmul⟩ := isPrimitive_div_gcd v' (by omega)
       obtain ⟨U', hU'det, hU'col⟩ :=
-        exists_unimodular_with_first_col (n + 1) (Nat.succ_pos n) v'' hprim''
-      let a : ℤ := Int.gcdA (v 0) (g : ℤ)
-      let b : ℤ := Int.gcdB (v 0) (g : ℤ)
+        exists_unimodular_with_first_col (n + 1) (Nat.succ_pos n) (fun i => v' i / g) hprim''
+      let a : ℤ := Int.gcdA (v 0) g
+      let b : ℤ := Int.gcdB (v 0) g
       have hbez : v 0 * a + (g : ℤ) * b = 1 := by
-        have h1 := Int.gcd_eq_gcd_ab (v 0) (g : ℤ)
-        have hgcd_int : Int.gcd (v 0) (g : ℤ) = 1 := by simpa [Int.gcd] using hgcd_split
-        rw [hgcd_int] at h1
+        have h1 := Int.gcd_eq_gcd_ab (v 0) g
+        have hgcd : Int.gcd (v 0) g = 1 := by simpa [Int.gcd] using hgcd_split
+        rw [hgcd] at h1
         exact h1.symm
-      let e₁ : Fin 1 ⊕ Fin (n + 1) ≃ Fin (n + 2) :=
-        finSumFinEquiv.trans (finCongr (by omega))
-      let e₂ : Fin 2 ⊕ Fin n ≃ Fin (n + 2) :=
-        finSumFinEquiv.trans (finCongr (by omega))
+      let e₁ : Fin 1 ⊕ Fin (n + 1) ≃ Fin (n + 2) := finSumFinEquiv.trans (finCongr (by omega))
+      let e₂ : Fin 2 ⊕ Fin n ≃ Fin (n + 2) := finSumFinEquiv.trans (finCongr (by omega))
       let U₁ : Matrix (Fin (n + 2)) (Fin (n + 2)) ℤ :=
-        Matrix.reindex e₁ e₁ (Matrix.fromBlocks (1 : Matrix (Fin 1) (Fin 1) ℤ) 0 0 U')
+        Matrix.reindex e₁ e₁ (Matrix.fromBlocks 1 0 0 U')
       let U₂ : Matrix (Fin (n + 2)) (Fin (n + 2)) ℤ :=
-        Matrix.reindex e₂ e₂
-          (Matrix.fromBlocks !![v 0, -b; (g : ℤ), a] 0 0 (1 : Matrix (Fin n) (Fin n) ℤ))
-      have hdet1 : U₁.det = U'.det := by
-        rw [Matrix.det_reindex_self, Matrix.det_fromBlocks_zero₁₂, Matrix.det_one, one_mul]
-      have hdet2 : U₂.det = 1 := by
-        rw [Matrix.det_reindex_self, Matrix.det_fromBlocks_zero₁₂, Matrix.det_fin_two,
-          Matrix.det_one]
-        simp only [Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one,
-          Matrix.cons_val_fin_one, mul_one]
-        linarith
-      have he₁_inl : e₁ (Sum.inl 0) = 0 := by ext; simp [e₁]
-      have he₁_inr : ∀ i' : Fin (n + 1), e₁ (Sum.inr i') = i'.succ := fun i' => by ext; simp [e₁]
-      have he₂_inl0 : e₂ (Sum.inl 0) = 0 := by ext; simp [e₂]
-      have he₂_inl1 : e₂ (Sum.inl 1) = 1 := by ext; simp [e₂]
+        Matrix.reindex e₂ e₂ (Matrix.fromBlocks !![v 0, -b; (g : ℤ), a] 0 0 1)
+      have he₁0 : e₁.symm 0 = .inl 0 := e₁.symm_apply_eq.2 (Fin.ext (by simp [e₁]))
+      have he₁1 : e₁.symm 1 = .inr 0 := e₁.symm_apply_eq.2 (Fin.ext (by simp [e₁]))
+      have he₁s (i : Fin (n + 1)) : e₁.symm i.succ = .inr i :=
+        e₁.symm_apply_eq.2 (Fin.ext (by simp [e₁]))
+      have he₂0 : e₂.symm 0 = .inl 0 := e₂.symm_apply_eq.2 (Fin.ext (by simp [e₂]))
+      have he₂1 : e₂.symm 1 = .inl 1 := e₂.symm_apply_eq.2 (Fin.ext (by simp [e₂]))
+      have he₂s (k : Fin n) : e₂.symm k.succ.succ = .inr k :=
+        e₂.symm_apply_eq.2 (Fin.ext (by simp [e₂]))
       refine ⟨U₁ * U₂, ?_, fun i => ?_⟩
-      · rw [Matrix.det_mul, hdet1, hdet2, mul_one]
-        exact hU'det
+      · rw [Matrix.det_mul, Matrix.det_reindex_self, Matrix.det_reindex_self,
+          Matrix.det_fromBlocks_zero₁₂, Matrix.det_fromBlocks_zero₁₂, Matrix.det_one,
+          Matrix.det_one, Matrix.det_fin_two]
+        simpa [sub_neg_eq_add, mul_comm b, hbez] using hU'det
       · change (U₁ * U₂) i 0 = v i
-        rw [Matrix.mul_apply, ← e₂.sum_comp, Fintype.sum_sum_type]
-        have htail : ∑ k : Fin n, U₁ i (e₂ (Sum.inr k)) * U₂ (e₂ (Sum.inr k)) 0 = 0 := by
-          refine Finset.sum_eq_zero fun k _ => ?_
-          have h0 : U₂ (e₂ (Sum.inr k)) 0 = 0 := by
-            rw [← he₂_inl0]
-            simp [U₂]
-          rw [h0, mul_zero]
-        rw [htail, add_zero, Fin.sum_univ_two, he₂_inl0, he₂_inl1]
-        have hU₂_00 : U₂ 0 0 = v 0 := by
-          calc U₂ 0 0 = U₂ (e₂ (Sum.inl 0)) (e₂ (Sum.inl 0)) := by rw [he₂_inl0]
-            _ = v 0 := by simp [U₂]
-        have hU₂_10 : U₂ 1 0 = (g : ℤ) := by
-          calc U₂ 1 0 = U₂ (e₂ (Sum.inl 1)) (e₂ (Sum.inl 0)) := by rw [he₂_inl1, he₂_inl0]
-            _ = (g : ℤ) := by simp [U₂]
-        rw [hU₂_00, hU₂_10]
+        rw [Matrix.mul_apply, Fin.sum_univ_succ, Fin.sum_univ_succ]
         refine Fin.cases ?_ (fun i' => ?_) i
-        · have hU₁_00 : U₁ 0 0 = 1 := by
-            calc U₁ 0 0 = U₁ (e₁ (Sum.inl 0)) (e₁ (Sum.inl 0)) := by rw [he₁_inl]
-              _ = 1 := by simp [U₁]
-          have hU₁_01 : U₁ 0 1 = 0 := by
-            calc U₁ 0 1 = U₁ (e₁ (Sum.inl 0)) (e₁ (Sum.inr 0)) := by
-                  rw [he₁_inl, he₁_inr]; rfl
-              _ = 0 := by simp [U₁]
-          rw [hU₁_00, hU₁_01]
-          ring
-        · have hU₁_i0 : U₁ i'.succ 0 = 0 := by
-            calc U₁ i'.succ 0 = U₁ (e₁ (Sum.inr i')) (e₁ (Sum.inl 0)) := by
-                  rw [he₁_inr, he₁_inl]
-              _ = 0 := by simp [U₁]
-          have hU₁_i1 : U₁ i'.succ 1 = U' i' 0 := by
-            calc U₁ i'.succ 1 = U₁ (e₁ (Sum.inr i')) (e₁ (Sum.inr 0)) := by
-                  rw [he₁_inr, he₁_inr]; rfl
-              _ = U' i' 0 := by simp [U₁]
-          have hcol_i' : U' i' 0 = v'' i' := hU'col i'
-          rw [hU₁_i0, hU₁_i1, zero_mul, zero_add, hcol_i', mul_comm, ← hmul i']
+        · simp [U₁, U₂, Matrix.reindex_apply, he₁0, he₁1, he₂0, he₂s]
+        · change _ = v' i'
+          rw [hmul i', mul_comm (g : ℤ), ← hU'col i']
+          simp [U₁, U₂, Matrix.reindex_apply, he₁0, he₁1, he₁s, he₂0, he₂1, he₂s]
 
 /-! ### Part 2: Minkowski's short integer vector via `ZLattice` -/
 
