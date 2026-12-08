@@ -82,9 +82,6 @@ private theorem nz_nonneg (c : ZMod P) : 0 ≤ nz c := by
 private theorem nz_le_one (c : ZMod P) : nz c ≤ 1 := by
   unfold nz; split_ifs <;> norm_num
 
-private theorem nz_mul_self (c : ZMod P) : nz c * nz c = nz c := by
-  unfold nz; split_ifs <;> norm_num
-
 /-- At least half of the elements of `ZMod P` are nonzero. -/
 private theorem half_le_expect_nz : (1 / 2 : ℝ) ≤ 𝔼 c : ZMod P, nz c := by
   have h (c : ZMod P) : nz c = 1 - if c = 0 then 1 else 0 := by

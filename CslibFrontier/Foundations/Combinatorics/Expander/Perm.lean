@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
+import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -144,36 +145,16 @@ along the permutations. -/
 theorem expect_mul_walk_ofPerms [Nonempty K] (f : V → ℝ) :
     𝔼 v, f v * (ofPerms σ).walk f v =
       (𝔼 v, f v ^ 2) - (∑ k, 𝔼 v, (f (σ k v) - f v) ^ 2) / (2 * Fintype.card K) := by
-  have hK : (0 : ℝ) < Fintype.card K := Nat.cast_pos.2 Fintype.card_pos
-  have hwalk (v : V) : (ofPerms σ).walk f v =
-      (∑ k, (f (σ k v) + f ((σ k).symm v))) / (2 * Fintype.card K) := by
-    rw [walk_apply, Fintype.expect_eq_sum_div_card, Fintype.sum_prod_type, Fintype.card_prod,
-      Fintype.card_bool]
-    simp only [Fintype.sum_bool, neighbor_ofPerms_true, neighbor_ofPerms_false,
-      add_comm (f ((σ _).symm v))]
-    push_cast; ring
-  have hsymm (k : K) : ∑ v, f v * f ((σ k).symm v) = ∑ v, f v * f (σ k v) := by
-    rw [← Equiv.sum_comp (σ k)]
-    simp [mul_comm]
-  have hcross (k : K) : ∑ v, (f (σ k v) - f v) ^ 2 =
-      2 * ∑ v, f v ^ 2 - 2 * ∑ v, f v * f (σ k v) := by
-    simp only [sub_sq, sum_add_distrib, sum_sub_distrib, Equiv.sum_comp (σ k) (fun v ↦ f v ^ 2),
-      mul_sum]
-    ring_nf
-    simp only [← sum_mul, mul_comm (f _) (f _)]
-  calc 𝔼 v, f v * (ofPerms σ).walk f v
-      = (∑ v, f v * ∑ k, (f (σ k v) + f ((σ k).symm v))) / (2 * Fintype.card K) /
-          Fintype.card V := by
-        simp only [hwalk, Fintype.expect_eq_sum_div_card, ← mul_div_assoc, ← sum_div]
-    _ = (2 * ∑ k, ∑ v, f v * f (σ k v)) / (2 * Fintype.card K) / Fintype.card V := by
-        congr 2
-        simp only [mul_sum, mul_add, sum_add_distrib]
-        rw [sum_comm, sum_comm (f := fun v k ↦ f v * f ((σ k).symm v))]
-        simp only [hsymm, ← two_mul, mul_sum]
-    _ = _ := by
-        simp only [Fintype.expect_eq_sum_div_card, ← sum_div, hcross, sum_sub_distrib, sum_const,
-          card_univ, nsmul_eq_mul, ← mul_sum]
-        field_simp; ring
+  have backward (k : K) : (𝔼 v, (f v - f ((σ k).symm v)) ^ 2) =
+      𝔼 v, (f (σ k v) - f v) ^ 2 :=
+    Fintype.expect_equiv (σ k).symm _ _ fun v ↦ by simp only [Equiv.apply_symm_apply]
+  have energy := (ofPerms σ).expect_expect_sub_sq_neighbor f
+  rw [expect_comm] at energy
+  simp only [Fintype.expect_prod_type, Fintype.expect_bool, neighbor_ofPerms_false,
+    neighbor_ofPerms_true, sub_sq_comm (f _) (f (σ _ _)), backward, add_self_div_two] at energy
+  rw [Fintype.expect_eq_sum_div_card] at energy
+  rw [mul_comm (2 : ℝ), ← div_div]
+  linarith only [energy]
 
 omit [DecidableEq V] in
 /-- **A Poincaré inequality bounds the second eigenvalue** of a permutation multigraph on at least

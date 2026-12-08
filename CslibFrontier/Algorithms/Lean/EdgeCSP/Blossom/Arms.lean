@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Attachment
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Structure
+import Mathlib.Data.List.Flatten
 
 /-!
 # Actual blossom arms ending at an external port

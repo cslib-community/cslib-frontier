@@ -15,10 +15,8 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Foundations.Analysis.ENNRealGeomSum
 import CslibFrontier.Probability.Option
-import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Data.Nat.Log

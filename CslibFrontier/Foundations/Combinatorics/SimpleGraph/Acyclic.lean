@@ -184,7 +184,7 @@ theorem parentGraph_isTree_of_rank [Finite ι] (hr : p r = r)
         rw [h2] at h3
         exact (lt_asymm h3 (hrk y hy)).elim
     · rintro ⟨e, he⟩
-      induction e using Sym2.ind with | h x y =>
+      induction e using Sym2.ind with | mk x y =>
       rcases (parentGraph_adj_of_rank hr hrk).1 ((mem_edgeSet _).1 he) with ⟨hx, rfl⟩ | ⟨hy, rfl⟩
       · exact ⟨⟨x, hx⟩, rfl⟩
       · exact ⟨⟨y, hy⟩, Subtype.ext Sym2.eq_swap⟩

@@ -65,74 +65,6 @@ abbrev jucIdealMachine (m κ : ℕ) (C : Finset (Fin 2)) :
       (execSpec 2 (SubSessionInput (Fin m) SigInput) SigOutput (JucRoutedQ m) JucRoutedR) :=
   execMachine (fsig.multiSession (Fin m)).toProtocol (jucSigSim m) κ C
 
-/-! ### Deterministic functionalities behind static-corruption routing -/
-
-section Routing
-
-variable {n : ℕ} {In Out BackQ BackR : Type}
-
-private theorem router_inl_run (G : IdealFunctionality n In Out BackQ BackR) (κ : ℕ)
-    (C : Finset (Fin n)) {onIn : Fin n → In → G.State → Option Out × G.State}
-    (hIn : ∀ i x s, (G.onInput i x).run s = pure (onIn i x s)) (i : Fin n) (x : In)
-    (s : G.State) :
-    ((corruptRouter C (G.toProtocol κ C)).handle (.inl (i, x))).run s =
-      pure (if i ∈ C then (none, s) else onIn i x s) := by
-  by_cases hi : i ∈ C
-  · rw [corruptRouter_handle_inl_of_mem C _ hi]
-    simp only [hi, ↓reduceIte]
-    rfl
-  · rw [corruptRouter_handle_inl_of_notMem C _ hi]
-    simp only [hi, ↓reduceIte]
-    change ProbOracleComp.sample ((G.onInput i x).run s) = _
-    rw [hIn]
-    rfl
-
-private theorem router_inr_inl_run (G : IdealFunctionality n In Out BackQ BackR) (κ : ℕ)
-    (C : Finset (Fin n)) {onIn : Fin n → In → G.State → Option Out × G.State}
-    (hIn : ∀ i x s, (G.onInput i x).run s = pure (onIn i x s)) (i : Fin n) (x : In)
-    (s : G.State) :
-    ((corruptRouter C (G.toProtocol κ C)).handle (.inr (.inl (i, x)))).run s =
-      pure (if i ∈ C then ((Sum.inl (onIn i x s).1 : RoutedNetR Out BackR), (onIn i x s).2)
-        else (Sum.inl none, s)) := by
-  by_cases hi : i ∈ C
-  · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-    refine (StateT.run_map _ _ _).trans ?_
-    simp only [hi, ↓reduceIte]
-    change _ <$> ProbOracleComp.sample ((G.onInput i x).run s) = _
-    rw [hIn]
-    rfl
-  · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-    simp only [hi, ↓reduceIte]
-    rfl
-
-private theorem router_inr_inr_run (G : IdealFunctionality n In Out BackQ BackR) (κ : ℕ)
-    (C : Finset (Fin n)) {onBack : BackQ → G.State → BackR × G.State}
-    (hBack : ∀ q s, (G.onBackdoor q).run s = pure (onBack q s)) (q : BackQ) (s : G.State) :
-    ((corruptRouter C (G.toProtocol κ C)).handle (.inr (.inr q))).run s =
-      pure ((Sum.inr (onBack q s).1 : RoutedNetR Out BackR), (onBack q s).2) := by
-  rw [corruptRouter_handle_inr_inr]
-  refine (StateT.run_map _ _ _).trans ?_
-  change _ <$> ProbOracleComp.sample ((G.onBackdoor q).run s) = _
-  rw [hBack]
-  rfl
-
-end Routing
-
-private theorem fsig_router_party (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : SigInput)
-    (e : SigState) :
-    ((corruptRouter C (fsig.toProtocol κ C)).handle (.inl (i, x))).run e =
-      pure (sigRoutedCall C i x e) :=
-  router_inl_run fsig κ C (fun _ _ _ => rfl) i x e
-
-private theorem fsig_router_net (κ : ℕ) (C : Finset (Fin 2))
-    (q : RoutedNetQ 2 SigInput SigBackQ) (e : SigState) :
-    ((corruptRouter C (fsig.toProtocol κ C)).handle (.inr q)).run e =
-      pure (sigRoutedNet C q e) := by
-  rcases q with ⟨i, x⟩ | q
-  · refine (router_inr_inl_run fsig κ C (fun _ _ _ => rfl) i x e).trans ?_
-    by_cases hi : i ∈ C <;> simp only [sigRoutedNet, routeNet_inl, hi, ↓reduceIte] <;> rfl
-  · exact router_inr_inr_run fsig κ C (fun _ _ => rfl) q e
-
 private theorem multi_onInput_run (m : ℕ) (i : Fin 2) (req : SubSessionInput (Fin m) SigInput)
     (t : MultiSessionState 2 (Fin m) SigState) :
     ((fsig.multiSession (Fin m)).onInput i req).run t = pure (jucMultiInput i req t) := by
@@ -156,11 +88,12 @@ private theorem multi_router_net (m κ : ℕ) (C : Finset (Fin 2)) (q : JucIdeal
     (t : MultiSessionState 2 (Fin m) SigState) :
     ((corruptRouter C ((fsig.multiSession (Fin m)).toProtocol κ C)).handle (.inr q)).run t =
       pure (jucMultiNet C q t) := by
+  refine ((fsig.multiSession (Fin m)).corruptRouter_handle_inr_run_pure κ C
+    (multi_onInput_run m) (multi_onBackdoor_run m) q t).trans ?_
   rcases q with ⟨i, req⟩ | req
-  · refine (router_inr_inl_run (fsig.multiSession (Fin m)) κ C
-      (multi_onInput_run m) i req t).trans ?_
+  · erw [routedPure_inl]
     by_cases hi : i ∈ C <;> simp only [jucMultiNet, routeNet_inl, hi, ↓reduceIte] <;> rfl
-  · exact router_inr_inr_run (fsig.multiSession (Fin m)) κ C (multi_onBackdoor_run m) req t
+  · erw [routedPure_inr]; rfl
 
 private theorem sigRoutedCall_sigPoll (C : Finset (Fin 2)) (i : Fin 2) (e : SigState) :
     sigRoutedCall C i (sigPoll i) e = (sigPolled C i e, e) := by

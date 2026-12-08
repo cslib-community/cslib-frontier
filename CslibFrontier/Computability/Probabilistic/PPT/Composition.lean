@@ -8,9 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.PPT.Clock
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 
 /-!

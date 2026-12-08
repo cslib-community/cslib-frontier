@@ -32,25 +32,35 @@ is empty.
   branching machine.
 -/
 
+namespace Turing
+
+private def branchTransition {k : ℕ} {Symbol S₁ S₂ : Type*} (i : Fin k) (q₁ : S₁) (q₂ : S₂)
+    (first : S₁ → Option Symbol → (Fin k → Option Symbol) → Action k Symbol S₁)
+    (second : S₂ → Option Symbol → (Fin k → Option Symbol) → Action k Symbol S₂)
+    (state : Option (S₁ ⊕ S₂)) (input : Option Symbol) (work : Fin k → Option Symbol) :
+    Action k Symbol (Option (S₁ ⊕ S₂)) :=
+  match state with
+  | none => Action.idle (some (some ((work i).elim (.inr q₂) fun _ => .inl q₁)))
+  | some (.inl q) =>
+    let action := first q input work
+    { action with state := action.state.map (some ∘ .inl) }
+  | some (.inr q) =>
+    let action := second q input work
+    { action with state := action.state.map (some ∘ .inr) }
+
+end Turing
+
 namespace Turing.MultiTapeTM
 
-variable {k : ℕ} {Symbol S₁ S₂ : Type*} {input : List Symbol}
+variable {k : ℕ} {Symbol S₁ S₂ : Type*}
 
 /-- Reads the cell under the head of work tape `i`, moving no head and writing nothing, then runs
 `tm₁` if the cell is not blank and `tm₂` if it is. -/
 public noncomputable def branch (i : Fin k) (tm₁ : MultiTapeTM k Symbol S₁)
     (tm₂ : MultiTapeTM k Symbol S₂) : MultiTapeTM k Symbol (Option (S₁ ⊕ S₂)) :=
-  ofTr none fun q inp work =>
-    match q with
-    | none =>
-      { inputTape := 0, workTapes := fun _ => (none, 0), output := none,
-        state := some (some ((work i).elim (.inr tm₂.q₀) fun _ => .inl tm₁.q₀)) }
-    | some (.inl q) =>
-      let a := tm₁.tr q inp work
-      { a with state := a.state.map (some ∘ .inl) }
-    | some (.inr q) =>
-      let a := tm₂.tr q inp work
-      { a with state := a.state.map (some ∘ .inr) }
+  ofTr none (branchTransition i tm₁.q₀ tm₂.q₀
+    (fun state input work => tm₁.tr state input work)
+    (fun state input work => tm₂.tr state input work))
 
 end Turing.MultiTapeTM
 
@@ -63,28 +73,16 @@ blank. -/
 public def branch (i : Fin k) (first : MultiTapeMachine k Symbol S₁ Empty Id)
     (second : MultiTapeMachine k Symbol S₂ Empty Id) :
     MultiTapeMachine k Symbol (Option (S₁ ⊕ S₂)) Empty Id :=
-  ofTr none fun state input work =>
-    match state with
-    | none =>
-      { inputTape := 0, workTapes := fun _ => (none, 0), output := none,
-        state := some (some ((work i).elim (.inr second.initial) fun _ => .inl first.initial)) }
-    | some (.inl state) =>
-      let action := Action.emptyOracleEquiv (first.tr state input work Empty.elim)
-      { action with state := action.state.map (some ∘ .inl) }
-    | some (.inr state) =>
-      let action := Action.emptyOracleEquiv (second.tr state input work Empty.elim)
-      { action with state := action.state.map (some ∘ .inr) }
+  ofTr none (branchTransition i first.initial second.initial
+    (fun state input work => Action.emptyOracleEquiv (first.tr state input work Empty.elim))
+    (fun state input work => Action.emptyOracleEquiv (second.tr state input work Empty.elim)))
 
 /-- Forgetting explicit branching recovers the legacy deterministic branching machine. -/
 public theorem toTM_branch (i : Fin k) (first : MultiTapeMachine k Symbol S₁ Empty Id)
     (second : MultiTapeMachine k Symbol S₂ Empty Id) :
     (branch i first second).toTM = MultiTapeTM.branch i first.toTM second.toTM := by
   rw [branch, toTM_ofTr, MultiTapeTM.branch]
-  congr 1 with state input work : 3
-  cases state with
-  | none => rfl
-  | some state =>
-      cases state <;> simp only [toTM, MultiTapeTM.tr_ofTr]
+  simp only [toTM, MultiTapeTM.q₀_ofTr, MultiTapeTM.tr_ofTr]
 
 end Turing.MultiTapeMachine
 
@@ -117,8 +115,8 @@ lemma step_check_cfg (c : Cfg k Symbol Unit input) :
   have hsym : (c.withState (some (none : Option (S₁ ⊕ S₂)))).workTapeSymbols i =
       c.workTapeSymbols i := rfl
   rw [step_of_state rfl]
-  simp only [branch, tr_ofTr, hsym]
-  cases c.workTapeSymbols i <;> simp [Action.apply, Cfg.withState]
+  simp only [branch, tr_ofTr, branchTransition, hsym, Action.apply_idle]
+  cases c.workTapeSymbols i <;> rfl
 
 /-- The first step reads tape `i` and starts `tm₁` or `tm₂`. -/
 lemma step_check (ws : Fin k → List Symbol) (out : List Symbol) :
@@ -175,9 +173,11 @@ public theorem runFrom_branch (i : Fin k) (tm₁ : MultiTapeTM k Symbol S₁)
   rw [step_check_cfg]
   split_ifs
   · exact runFrom_mapState (i := i) (tm₁ := tm₁) (tm₂ := tm₂) (tm := tm₂)
-      (f := some ∘ .inr) (fun _ _ _ => by simp [branch]) (c.withState (some tm₂.q₀)) t
+      (f := some ∘ .inr) (fun _ _ _ => by simp [branch, branchTransition])
+      (c.withState (some tm₂.q₀)) t
   · exact runFrom_mapState (i := i) (tm₁ := tm₁) (tm₂ := tm₂) (tm := tm₁)
-      (f := some ∘ .inl) (fun _ _ _ => by simp [branch]) (c.withState (some tm₁.q₀)) t
+      (f := some ∘ .inl) (fun _ _ _ => by simp [branch, branchTransition])
+      (c.withState (some tm₁.q₀)) t
 
 /-- When the guard tape is blank, a no-op fallback leaves all data and heads in place
 and halts within the branch's two steps. -/
@@ -241,10 +241,12 @@ public theorem transformsTapes_branch (i : Fin k)
     TransformsTapes (branch i tm₁ tm₂) P Q (max t₁ t₂ + 1) (max s₁ s₂ + k) := by
   intro input ws out hP
   by_cases hi : ws i = []
-  · exact ((transformsTapes_of_step (f := some ∘ .inr) (fun _ _ _ => by simp [branch])
+  · exact ((transformsTapes_of_step (f := some ∘ .inr)
+      (fun _ _ _ => by simp [branch, branchTransition])
       (fun _ _ _ h => by rw [step_check, ite_eq_left h.2]) h₂).mono (by omega) (by omega))
       input ws out ⟨hP, hi⟩
-  · exact ((transformsTapes_of_step (f := some ∘ .inl) (fun _ _ _ => by simp [branch])
+  · exact ((transformsTapes_of_step (f := some ∘ .inl)
+      (fun _ _ _ => by simp [branch, branchTransition])
       (fun _ _ _ h => by rw [step_check, ite_eq_right h.2]) h₁).mono (by omega) (by omega))
       input ws out ⟨hP, hi⟩
 

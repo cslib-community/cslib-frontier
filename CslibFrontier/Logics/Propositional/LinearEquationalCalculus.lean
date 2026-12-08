@@ -25,8 +25,9 @@ semiring. As in [Krajíček, Section 6][Krajicek1997], variables take the values
 Completeness of the calculus is not treated.
 
 `Cslib.Logic.PL.AffineEquation` and `Cslib.Logic.PL.ParityEquation` are equations over `𝔽₂` given
-by their variables; the calculus needs coefficients from an arbitrary semiring and scalar multiples
-of equations.
+by their variables, and `Cslib.Logic.PL.Ineq` is an inequality with finitely many integer
+coefficients. The calculus needs equations with coefficients from an arbitrary semiring, and scalar
+multiples of them.
 
 ## Main definitions
 

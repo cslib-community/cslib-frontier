@@ -67,8 +67,10 @@ sub-share coalition privacy building blocks toward #5684:
   sub-share polynomials, and constant term.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.SymBivarIndex`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.SymBivarRandomness`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.ofSecret`: upper-triangular non-secret
-  coefficients and bivariate sharing conditioned on a secret.
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.ofSecret`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.vanishSym`: upper-triangular non-secret
+  coefficients, bivariate sharing conditioned on a secret, and normalized row-vanishing symmetric
+  polynomials.
 
 ## Main results
 
@@ -80,6 +82,9 @@ sub-share coalition privacy building blocks toward #5684:
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.rowPoly_eq_lagrange_interpolate`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.eval_zero_eq_reconstruct`: Lagrange
   recovery of any party's sub-share polynomial and Shamir share from `H`.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.secret_vanishSym`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.rowPoly_vanishSym`: secret `1` and
+  row-vanishing properties of `vanishSym` on coalitions of size at most `t`.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.uniformOfFintype_map_rowPoly_eq`,
   `uniformOfFintype_map_rowPoly_eq_unconditioned`: exact `t`-threshold privacy of the sub-share
   polynomial view.
@@ -611,19 +616,24 @@ private theorem vanishUnivar_natDegree_le {F Party : Type*} [Field F] [Fintype P
   refine (_root_.Polynomial.natDegree_prod_le _ _).trans ?_
   simp
 
-private noncomputable def vanishSym {F Party : Type*} [Field F] [Fintype Party]
+/-- Normalized symmetric degree-`(t, t)` bivariate polynomial vanishing on every row `i ∈ T`
+whenever `T.card ≤ params.threshold` while having constant-term secret `1`. -/
+noncomputable def vanishSym {F Party : Type*} [Field F] [Fintype Party]
     (params : Params F Party) (T : Finset Party) :
     SymBivarPoly F params.threshold where
   coeff a b := (vanishUnivar params T).coeff a.val * (vanishUnivar params T).coeff b.val
   symm _ _ := mul_comm _ _
 
-private theorem secret_vanishSym {F Party : Type*} [Field F] [Fintype Party]
+/-- `vanishSym params T` has constant-term secret `1`. -/
+theorem secret_vanishSym {F Party : Type*} [Field F] [Fintype Party]
     (params : Params F Party) (T : Finset Party) :
     (vanishSym params T).secret = 1 := by
   change (vanishUnivar params T).coeff 0 * (vanishUnivar params T).coeff 0 = 1
   rw [_root_.Polynomial.coeff_zero_eq_eval_zero, vanishUnivar_eval_zero, mul_one]
 
-private theorem rowPoly_vanishSym {F Party : Type*} [Field F] [Fintype Party]
+/-- Every party `i ∈ T` receives the zero row polynomial from `vanishSym params T` whenever
+`T.card ≤ params.threshold`. -/
+theorem rowPoly_vanishSym {F Party : Type*} [Field F] [Fintype Party]
     (params : Params F Party) {T : Finset Party} (hT : T.card ≤ params.threshold)
     {i : Party} (hi : i ∈ T) :
     (vanishSym params T).rowPoly (params.point i) = 0 := by

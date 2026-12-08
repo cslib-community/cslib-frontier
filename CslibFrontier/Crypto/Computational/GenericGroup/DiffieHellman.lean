@@ -81,7 +81,7 @@ variable {q : ℕ} {S : Type}
 /-- The CDH game in the generic group model ([BonehShoup2023], Exercise 16.5(a)): a uniform
 injective labeling `L` and uniform `α` and `β`; the adversary gets `L 1`, `L α` and `L β`, runs
 against the group oracle of `L`, and wins when it outputs `L (α * β)`. -/
-noncomputable def cdhGame [NeZero q] [Fintype S] [DecidableEq S] [Nonempty (ZMod q ↪ S)]
+@[expose] noncomputable def cdhGame [NeZero q] [Fintype S] [DecidableEq S] [Nonempty (ZMod q ↪ S)]
     (A : S → S → S → ProbOracleComp (GroupOracleSpec q S) S) : Game := do
   let L ← PMF.uniformOfFintype (ZMod q ↪ S)
   let α ← PMF.uniformOfFintype (ZMod q)

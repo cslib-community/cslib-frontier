@@ -121,6 +121,23 @@ example : RangeAvoidance ∈ APEPP encRangeAvoidance := RangeAvoidance_mem_APEPP
 example : SearchComplete @APEPP encRangeAvoidance RangeAvoidance :=
   RangeAvoidance_searchComplete_APEPP
 
+/-- The relation from #11506: it always accepts the empty word, and accepts `[true]` exactly at
+the instances satisfying an arbitrary predicate `U`. -/
+private def emptyOr (U : ℕ → Prop) (a : ℕ) (w : List Bool) : Prop :=
+  w = [] ∨ (w = [true] ∧ U a)
+
+/-- `emptyOr U` search-reduces to `RangeAvoidance` by constant maps, whatever `U` is, so the
+reduction alone does not bound its complexity. -/
+private theorem emptyOr_searchReducible (U : ℕ → Prop) :
+    SearchReducible encUnary encRangeAvoidance (emptyOr U) RangeAvoidance :=
+  .of_isTotalSearch isTotalSearch_RangeAvoidance (f := fun _ => idNotInstance)
+    (g := fun _ => []) (.const _) (.const _) fun _ _ _ => .inl rfl
+
+/-- Hence `emptyOr U` belongs to `APEPP` exactly when it belongs to `TFΣ₂^P`: the ambient class
+in `APEPP` is what excludes it when `U` is undecidable. -/
+example (U : ℕ → Prop) : emptyOr U ∈ APEPP encUnary ↔ emptyOr U ∈ TFSigma2P encUnary :=
+  ⟨fun h => APEPP_subset_TFSigma2P h, fun h => ⟨h, emptyOr_searchReducible U⟩⟩
+
 /-! ### Uniform stretching-family compilation and `APEPP` characterization -/
 
 /-- The uniform stretching family `u ↦ u ++ [false]` from `{0, 1} ^ n` to `{0, 1} ^ (n + 1)`.
@@ -191,6 +208,6 @@ example :
       (∀ a, n a < m a) ∧
       (∀ a u, u.length = n a → (F (a, u)).length = m a) ∧
       SearchReducible encRangeAvoidance encRangeAvoidance RangeAvoidance (avoidRel n m F) :=
-  mem_APEPP_iff_exists_uniformStretchingFamily.mp RangeAvoidance_mem_APEPP
+  (mem_APEPP_iff_exists_uniformStretchingFamily.mp RangeAvoidance_mem_APEPP).2
 
 end CslibFrontierTests.RangeAvoidance

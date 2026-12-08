@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.Finset.Rank
 public import Mathlib.Data.Finset.Card
 
 /-!
@@ -31,7 +32,7 @@ variable {α : Type*} [LinearOrder α]
 
 /-- The elements having fewer than `k` predecessors in the finite set. -/
 @[expose] def lowest (k : ℕ) (s : Finset α) : Finset α :=
-  s.filter fun x => (s.filter fun y => y < x).card < k
+  s.filter fun x => orderedRank s x < k
 
 /-- The selected elements belong to the original set. -/
 theorem lowest_subset (k : ℕ) (S : Finset α) : lowest k S ⊆ S :=
@@ -40,13 +41,8 @@ theorem lowest_subset (k : ℕ) (S : Finset α) : lowest k S ⊆ S :=
 /-- Membership is determined by the number of strictly smaller elements in the set. -/
 @[simp] theorem mem_lowest {k : ℕ} {S : Finset α} {ℓ : α} :
     ℓ ∈ lowest k S ↔ ℓ ∈ S ∧ (S.filter fun ℓ' => ℓ' < ℓ).card < k := by
-  simp [lowest]
-
-private lemma card_below_strictMonoOn (S : Finset α) :
-    StrictMonoOn (fun ℓ => (S.filter fun x => x < ℓ).card) S := by
-  intro ℓ hℓ ℓ' _ hlt
-  exact card_lt_card ⟨fun x hx => mem_filter.2 ⟨(mem_filter.1 hx).1, (mem_filter.1 hx).2.trans hlt⟩,
-    fun hsub => lt_irrefl ℓ (mem_filter.1 (hsub (mem_filter.2 ⟨hℓ, hlt⟩))).2⟩
+  rw [lowest, mem_filter]
+  simp only [orderedRank]
 
 /-- Every selected element precedes every unselected element of the set. -/
 theorem lowest_lt {k : ℕ} {S : Finset α} {ℓ ℓ' : α} (hℓ : ℓ ∈ lowest k S)
@@ -55,7 +51,7 @@ theorem lowest_lt {k : ℕ} {S : Finset α} {ℓ ℓ' : α} (hℓ : ℓ ∈ lowe
   obtain ⟨hS', hnot⟩ := mem_sdiff.1 hℓ'
   by_contra hlt
   exact hnot (mem_lowest.2
-    ⟨hS', ((card_below_strictMonoOn S).monotoneOn hS' hS (not_lt.1 hlt)).trans_lt hbelow⟩)
+    ⟨hS', ((orderedRank_strictMonoOn S).monotoneOn hS' hS (not_lt.1 hlt)).trans_lt hbelow⟩)
 
 /-- An initial subset is determined by its cardinality. -/
 theorem eq_lowest_of_lt {S T : Finset α} (hT : T ⊆ S)
@@ -72,20 +68,12 @@ theorem eq_lowest_of_lt {S T : Finset α} (hT : T ⊆ S)
     exact fun ⟨hℓS, hcard⟩ => Classical.byContradiction fun hℓT => hcard.not_ge
       (card_le_card fun x hx => mem_filter.2 ⟨hT hx, h x hx ℓ (mem_sdiff.2 ⟨hℓS, hℓT⟩)⟩)
 
-private lemma image_card_below (S : Finset α) :
-    (S.image fun ℓ => (S.filter fun x => x < ℓ).card) = range S.card := by
-  refine eq_of_subset_of_card_le (fun n hn => ?_) ?_
-  · obtain ⟨ℓ, hℓ, rfl⟩ := mem_image.1 hn
-    exact mem_range.2
-      (card_lt_card ⟨filter_subset _ _, fun hsub => lt_irrefl ℓ (mem_filter.1 (hsub hℓ)).2⟩)
-  · rw [card_image_of_injOn (card_below_strictMonoOn S).injOn, card_range]
-
 /-- Selection saturates at the size of the original set. -/
 theorem card_lowest (k : ℕ) (S : Finset α) : (lowest k S).card = min k S.card := by
-  have hinj := (card_below_strictMonoOn S).injOn.mono (coe_subset.2 (lowest_subset k S))
+  have hinj := (orderedRank_strictMonoOn S).injOn.mono (coe_subset.2 (lowest_subset k S))
   have hrange : ((range S.card).filter fun n => n < k) = range (min k S.card) :=
     Finset.ext fun _ => by simp [lt_min_iff, and_comm]
-  rw [← card_image_of_injOn hinj, ← card_range (min k S.card), ← hrange, ← image_card_below,
+  rw [← card_image_of_injOn hinj, ← card_range (min k S.card), ← hrange, ← image_orderedRank,
     filter_image]
   rfl
 
