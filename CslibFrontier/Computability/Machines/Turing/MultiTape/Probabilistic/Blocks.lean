@@ -176,18 +176,8 @@ theorem agreeOn_stepCoins {W : Fin k → Set ℤ} {c c' : Cfg k Symbol State inp
     (hpos : ∀ j < coins.length, ∀ i, (machine.stepCoins (coins.take j) c).workTapePos i ∈ W i) :
     (machine.stepCoins coins c).AgreeOn W (machine.stepCoins coins c') ∧
       ∃ e, (machine.stepCoins coins c).output = c.output ++ e ∧
-        (machine.stepCoins coins c').output = c'.output ++ e := by
-  induction coins generalizing c c' with
-  | nil => exact ⟨h, [], by simp, by simp⟩
-  | cons bit coins ih =>
-    obtain ⟨hstep, e, he, he'⟩ :=
-      MultiTapeTM.agreeOn_step (machine.withCoin bit).toTM h (hpos 0 (by simp))
-    obtain ⟨hrest, e', hrest₁, hrest₂⟩ := ih hstep fun j hj => by
-      simpa only [List.take_succ_cons, stepCoins_cons] using
-        hpos (j + 1) (by simpa only [List.length_cons, Nat.add_lt_add_iff_right] using hj)
-    refine ⟨hrest, e ++ e', ?_, ?_⟩
-    · rw [stepCoins_cons, hrest₁, he, List.append_assoc]
-    · rw [stepCoins_cons, hrest₂, he', List.append_assoc]
+        (machine.stepCoins coins c').output = c'.output ++ e :=
+  MultiTapeTM.agreeOn_foldl (fun bit => (machine.withCoin bit).toTM) h coins hpos
 
 /-- **An interval is determined by its window.** Two configurations agreeing on the three blocks
 around each work head of the first still agree there after at most `b` replayed bits, and have

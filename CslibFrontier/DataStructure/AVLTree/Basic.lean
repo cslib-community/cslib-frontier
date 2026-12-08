@@ -148,6 +148,11 @@ theorem cachedHeight_eq_height {t : AVLTree α} (hc : HeightConsistent t) :
     simp only [cachedHeight_node, toBinaryTree_node, BinaryTree.height, hh, ihl hcl, ihr hcr]
     omega
 
+/-- Under `HeightConsistent`, cached height never exceeds node count. -/
+theorem height_le_numNodes {t : AVLTree α} (hc : HeightConsistent t) :
+    t.cachedHeight ≤ t.numNodes :=
+  (cachedHeight_eq_height hc).trans_le t.toBinaryTree.height_le_numNodes
+
 /-- A labelled binary tree has at most one decoration by consistent cached heights. -/
 theorem HeightConsistent.eq_of_toBinaryTree_eq {t u : AVLTree α}
     (ht : t.HeightConsistent) (hu : u.HeightConsistent) (eq : t.toBinaryTree = u.toBinaryTree) :
@@ -198,6 +203,11 @@ theorem heightConsistent_mkNode {a : α} {l r : AVLTree α}
     HeightConsistent (mkNode a l r) :=
   ⟨rfl, hl, hr⟩
 
+/-- `mkNode` has `1 + l.numNodes + r.numNodes` nodes. -/
+theorem numNodes_mkNode (a : α) (l r : AVLTree α) :
+    (mkNode a l r).numNodes = 1 + l.numNodes + r.numNodes :=
+  numNodes_node _ _ _ _
+
 /-- Single right rotation around `a` and a nonempty left child. -/
 @[expose] def rotateRight (a : α) : AVLTree α → AVLTree α → AVLTree α
   | .node la _ ll lr, r => mkNode la ll (mkNode a lr r)
@@ -238,6 +248,27 @@ theorem balance_ne_nil (a : α) (l r : AVLTree α) : balance a l r ≠ .nil := b
   unfold balance
   repeat' split
   all_goals first | apply right | apply left | nofun
+
+/-- Single right rotation preserves total node count. -/
+theorem numNodes_rotateRight (a : α) (l r : AVLTree α) :
+    (rotateRight a l r).numNodes = 1 + l.numNodes + r.numNodes := by
+  cases l with
+  | nil => exact numNodes_mkNode ..
+  | node la _ ll lr => simp only [rotateRight, numNodes_mkNode, numNodes_node]; omega
+
+/-- Single left rotation preserves total node count. -/
+theorem numNodes_rotateLeft (a : α) (l r : AVLTree α) :
+    (rotateLeft a l r).numNodes = 1 + l.numNodes + r.numNodes := by
+  cases r with
+  | nil => exact numNodes_mkNode ..
+  | node ra _ rl rr => simp only [rotateLeft, numNodes_mkNode, numNodes_node]; omega
+
+/-- `balance` preserves total node count. -/
+theorem numNodes_balance (a : α) (l r : AVLTree α) :
+    (balance a l r).numNodes = 1 + l.numNodes + r.numNodes := by
+  unfold balance
+  repeat' split
+  all_goals simp only [numNodes_mkNode, numNodes_rotateRight, numNodes_rotateLeft, numNodes_node]
 
 /-- Single right rotation preserves `HeightConsistent`. -/
 theorem heightConsistent_rotateRight {a : α} {l r : AVLTree α}

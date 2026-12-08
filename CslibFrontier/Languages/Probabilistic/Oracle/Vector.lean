@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
@@ -24,6 +25,7 @@ Execution (`ProbOracleComp.run`), simulation (`ProbOracleComp.simulate`), syntac
 
 ## Main results
 
+* `Cslib.OracleComp.evalPure_pi`: deterministic evaluation reads each tuple coordinate.
 * `Cslib.OracleComp.isCostBounded_pi`: cost budgets add along `OracleComp.pi`.
 * `Cslib.ProbOracleComp.run_pi`, `Cslib.ProbOracleComp.run_pi_query`: running `OracleComp.pi`
   against a probabilistic or deterministic oracle.
@@ -42,6 +44,18 @@ Execution (`ProbOracleComp.run`), simulation (`ProbOracleComp.simulate`), syntac
 public section
 
 namespace Cslib.OracleComp
+
+/-- Evaluating a tuple of oracle programs against deterministic replies evaluates each coordinate
+against those same replies. -/
+theorem evalPure_pi {ι : Type*} {spec : OracleSpec ι} {m : ℕ} {β : Fin m → Type*}
+    (h : (q : ι) → spec q) (programs : (i : Fin m) → OracleComp spec (β i)) :
+    evalPure h (pi programs) = fun i => evalPure h (programs i) := by
+  induction m with
+  | zero =>
+    exact funext fun i => i.elim0
+  | succ m ih =>
+    simp only [pi_succ, evalPure_bind, evalPure_map, ih]
+    exact Fin.cons_self_tail (fun i => evalPure h (programs i))
 
 /-- Budgets add along `OracleComp.pi`: if each of `m` coordinate programs costs at most `c`, the
 tuple costs at most `m * c`. -/

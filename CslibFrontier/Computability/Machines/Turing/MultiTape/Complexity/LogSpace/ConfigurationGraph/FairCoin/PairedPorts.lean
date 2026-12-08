@@ -30,7 +30,9 @@ incoming predecessors and makes outgoing and incoming port lookups exact mutual 
 Lifting along `a ↦ (a / N, a % N)` yields explicit natural-number port and count functions
 `clockedOutPort`, `clockedInPort`, and `clockedOutCount` on clocked configuration IDs, together
 with native linear-workspace `ComputableInSpace` certificates on pre-queried input symbols. The
-standalone `QueryMachine` logspace certificates on `(w, a, p)` are proved in the companion module
+raw and pre-queried variants supply their source lists to `clockedOutPortWithSources` and
+`clockedInPortWithSources`, which select the endpoint and its reverse rank. The standalone
+`QueryMachine` logspace certificates on `(w, a, p)` are proved in the companion module
 `FairCoin.PairedPorts.LogSpace`.
 
 ## Main definitions
@@ -796,9 +798,10 @@ theorem mem_coinOutTargetsWithSymbol_iff_mem_coinInSources (machine : MultiTapeP
 
 /-! ### Clocked natural-number paired ports and multiplicities -/
 
-/-- Pre-queried outgoing port lookup on clocked IDs. -/
-@[expose] noncomputable def clockedOutPortWithSymbols (machine : MultiTapePTM k Bool State)
-    (D d n a p : ℕ) (symOut : Option Bool) (inSyms : List (Option Bool)) : Option (ℕ × ℕ) :=
+/-- Outgoing port lookup whose reverse rank is read from the source list of the selected target.
+For each compact target `v`, `sources v` supplies its incoming sources in port order. -/
+@[expose] noncomputable def clockedOutPortWithSources (machine : MultiTapePTM k Bool State)
+    (D d n a p : ℕ) (symOut : Option Bool) (sources : ℕ → List ℕ) : Option (ℕ × ℕ) :=
   let B := radix D n
   let N := vertexBound (k := k) B
   let T := polyClock d n
@@ -806,57 +809,51 @@ theorem mem_coinOutTargetsWithSymbol_iff_mem_coinInSources (machine : MultiTapeP
     let u := a % N
     match (coinOutTargetsWithSymbol machine B n u symOut)[p]? with
     | none => none
-    | some v =>
-      some ((a / N + 1) * N + v, (coinInSourcesWithSymbols machine B n v inSyms).idxOf u)
-  else
-    none
+    | some v => some ((a / N + 1) * N + v, (sources v).idxOf u)
+  else none
+
+/-- Pre-queried outgoing port lookup on clocked IDs. -/
+@[expose] noncomputable def clockedOutPortWithSymbols (machine : MultiTapePTM k Bool State)
+    (D d n a p : ℕ) (symOut : Option Bool) (inSyms : List (Option Bool)) : Option (ℕ × ℕ) :=
+  clockedOutPortWithSources machine D d n a p symOut
+    (fun v => coinInSourcesWithSymbols machine (radix D n) n v inSyms)
 
 /-- Outgoing port lookup on clocked IDs `(a, p)` for input word `w`. -/
 @[expose] noncomputable def clockedOutPort (machine : MultiTapePTM k Bool State)
     (D d : ℕ) (w : List Bool) (a p : ℕ) : Option (ℕ × ℕ) :=
-  let n := w.length
+  let B := radix D w.length
+  let N := vertexBound (k := k) B
+  clockedOutPortWithSources machine D d w.length a p w[queryIndex (k := k) B (a % N)]?
+    (coinInSources machine B w)
+
+/-- Incoming port lookup from the target's ordered list of compact sources. The input symbol
+`symPred u` at the selected source `u` determines the reverse rank. -/
+@[expose] noncomputable def clockedInPortWithSources (machine : MultiTapePTM k Bool State)
+    (D d n b q : ℕ) (sources : List ℕ) (symPred : ℕ → Option Bool) : Option (ℕ × ℕ) :=
   let B := radix D n
   let N := vertexBound (k := k) B
-  let T := polyClock d n
-  if a < clockedVertexBound (k := k) D d n ∧ p < 2 ∧ a / N < T then
-    let u := a % N
-    let symOut := w[queryIndex (k := k) B u]?
-    match (coinOutTargetsWithSymbol machine B n u symOut)[p]? with
+  if b < clockedVertexBound (k := k) D d n ∧ q < inPortBound machine ∧ 0 < b / N then
+    match sources[q]? with
     | none => none
-    | some v =>
-      some ((a / N + 1) * N + v, (coinInSources machine B w v).idxOf u)
-  else
-    none
+    | some u =>
+      some ((b / N - 1) * N + u, (coinOutTargetsWithSymbol machine B n u (symPred u)).idxOf (b % N))
+  else none
 
 /-- Pre-queried incoming port lookup on clocked IDs. -/
 @[expose] noncomputable def clockedInPortWithSymbols (machine : MultiTapePTM k Bool State)
     (D d n b q : ℕ) (inSyms : List (Option Bool)) (symPred : Option Bool) : Option (ℕ × ℕ) :=
   let B := radix D n
   let N := vertexBound (k := k) B
-  if b < clockedVertexBound (k := k) D d n ∧ q < inPortBound machine ∧ 0 < b / N then
-    let v := b % N
-    match (coinInSourcesWithSymbols machine B n v inSyms)[q]? with
-    | none => none
-    | some u =>
-      some ((b / N - 1) * N + u, (coinOutTargetsWithSymbol machine B n u symPred).idxOf v)
-  else
-    none
+  clockedInPortWithSources machine D d n b q
+    (coinInSourcesWithSymbols machine B n (b % N) inSyms) (fun _ => symPred)
 
 /-- Incoming port lookup on clocked IDs `(b, q)` for input word `w`. -/
 @[expose] noncomputable def clockedInPort (machine : MultiTapePTM k Bool State)
     (D d : ℕ) (w : List Bool) (b q : ℕ) : Option (ℕ × ℕ) :=
-  let n := w.length
-  let B := radix D n
+  let B := radix D w.length
   let N := vertexBound (k := k) B
-  if b < clockedVertexBound (k := k) D d n ∧ q < inPortBound machine ∧ 0 < b / N then
-    let v := b % N
-    match (coinInSources machine B w v)[q]? with
-    | none => none
-    | some u =>
-      let symPred := w[queryIndex (k := k) B u]?
-      some ((b / N - 1) * N + u, (coinOutTargetsWithSymbol machine B n u symPred).idxOf v)
-  else
-    none
+  clockedInPortWithSources machine D d w.length b q (coinInSources machine B w (b % N))
+    (fun u => w[queryIndex (k := k) B u]?)
 
 /-- Pre-queried outgoing port multiplicity (`0`, `1`, or `2`) on clocked IDs. -/
 @[expose] noncomputable def clockedOutCountWithSymbol (machine : MultiTapePTM k Bool State)
@@ -895,22 +892,22 @@ theorem clockedOutCount_le_two (machine : MultiTapePTM k Bool State)
 theorem clockedOutPort_eq_none_of_ge_bound (machine : MultiTapePTM k Bool State)
     {D d : ℕ} {w : List Bool} {a : ℕ} (ha : clockedVertexBound (k := k) D d w.length ≤ a)
     (p : ℕ) : clockedOutPort machine D d w a p = none := by
-  simp only [clockedOutPort, ite_eq_right_iff]; omega
+  simp only [clockedOutPort, clockedOutPortWithSources, ite_eq_right_iff]; omega
 
 theorem clockedOutPort_eq_none_of_port_ge (machine : MultiTapePTM k Bool State)
     {D d : ℕ} {w : List Bool} (a : ℕ) {p : ℕ} (hp : 2 ≤ p) :
     clockedOutPort machine D d w a p = none := by
-  simp only [clockedOutPort, ite_eq_right_iff]; omega
+  simp only [clockedOutPort, clockedOutPortWithSources, ite_eq_right_iff]; omega
 
 theorem clockedInPort_eq_none_of_ge_bound (machine : MultiTapePTM k Bool State)
     {D d : ℕ} {w : List Bool} {b : ℕ} (hb : clockedVertexBound (k := k) D d w.length ≤ b)
     (q : ℕ) : clockedInPort machine D d w b q = none := by
-  simp only [clockedInPort, ite_eq_right_iff]; omega
+  simp only [clockedInPort, clockedInPortWithSources, ite_eq_right_iff]; omega
 
 theorem clockedInPort_eq_none_of_port_ge (machine : MultiTapePTM k Bool State)
     {D d : ℕ} {w : List Bool} (b : ℕ) {q : ℕ} (hq : inPortBound machine ≤ q) :
     clockedInPort machine D d w b q = none := by
-  simp only [clockedInPort, ite_eq_right_iff]; omega
+  simp only [clockedInPort, clockedInPortWithSources, ite_eq_right_iff]; omega
 
 theorem clockedOutCount_eq_zero_of_ge_bound (machine : MultiTapePTM k Bool State)
     {D d : ℕ} {w : List Bool} {a : ℕ} (ha : clockedVertexBound (k := k) D d w.length ≤ a)
@@ -925,7 +922,7 @@ theorem clockedOutCount_eq_zero_of_port_ge (machine : MultiTapePTM k Bool State)
 theorem clockedOutCount_eq_zero_of_outPort_eq_none (machine : MultiTapePTM k Bool State)
     {D d : ℕ} {w : List Bool} {a p : ℕ} (h : clockedOutPort machine D d w a p = none) :
     clockedOutCount machine D d w a p = 0 := by
-  dsimp only [clockedOutPort] at h
+  dsimp only [clockedOutPort, clockedOutPortWithSources] at h
   dsimp only [clockedOutCount, clockedOutCountWithSymbol]
   split_ifs at h ⊢ with hcond
   · cases hg : (coinOutTargetsWithSymbol machine (radix D w.length) w.length
@@ -940,7 +937,7 @@ theorem clockedOutCount_pos_of_outPort_eq_some (machine : MultiTapePTM k Bool St
     {D d : ℕ} {w : List Bool} {a p b q : ℕ}
     (h : clockedOutPort machine D d w a p = some (b, q)) :
     0 < clockedOutCount machine D d w a p := by
-  dsimp only [clockedOutPort] at h
+  dsimp only [clockedOutPort, clockedOutPortWithSources] at h
   dsimp only [clockedOutCount, clockedOutCountWithSymbol]
   split_ifs at h ⊢
   cases hg : (coinOutTargetsWithSymbol machine (radix D w.length) w.length
@@ -974,7 +971,7 @@ theorem clockedOutCount_eq_clockedCoinCount_of_outPort_eq_some
           (a % vertexBound (k := k) (radix D w.length))]? := by
   let B := radix D w.length
   let N := vertexBound (k := k) B
-  dsimp only [clockedOutPort] at h
+  dsimp only [clockedOutPort, clockedOutPortWithSources] at h
   split_ifs at h with hcond
   cases hg : (coinOutTargetsWithSymbol machine B w.length (a % N)
       w[queryIndex (k := k) B (a % N)]?)[p]? with
@@ -1001,7 +998,7 @@ theorem clockedOutPort_eq_some_iff (machine : MultiTapePTM k Bool State)
   let T := polyClock d n
   constructor
   · intro hout
-    dsimp only [clockedOutPort] at hout
+    dsimp only [clockedOutPort, clockedOutPortWithSources] at hout
     split_ifs at hout with hcond
     have ha_div : a / N < T := hcond.2.2
     cases hg : (coinOutTargetsWithSymbol machine B n (a % N)
@@ -1020,12 +1017,12 @@ theorem clockedOutPort_eq_some_iff (machine : MultiTapePTM k Bool State)
         (Nat.div_lt_iff_lt_mul (y := T + 1) (Nat.zero_lt_of_lt hv_lt)).1 (by omega)
       have hb_cond : b < clockedVertexBound (k := k) D d n ∧ q < inPortBound machine ∧
           0 < b / N := ⟨hb_lt, hq_lt, by rw [hb_div]; exact Nat.succ_pos _⟩
-      dsimp only [clockedInPort]
+      dsimp only [clockedInPort, clockedInPortWithSources]
       rw [ite_eq_left hb_cond, hb_mod, hget_in]
       simp only [Option.some.injEq, Prod.mk.injEq]
       exact ⟨by rw [hb_div, Nat.add_sub_cancel, Nat.mul_comm]; exact Nat.div_add_mod a N, hidx_out⟩
   · intro hin
-    dsimp only [clockedInPort] at hin
+    dsimp only [clockedInPort, clockedInPortWithSources] at hin
     split_ifs at hin with hcond
     obtain ⟨hb_lt, -, hb_pos⟩ := hcond
     have hb_pos' : 0 < b / N := hb_pos
@@ -1048,7 +1045,7 @@ theorem clockedOutPort_eq_some_iff (machine : MultiTapePTM k Bool State)
         (Nat.div_lt_iff_lt_mul (y := T + 1) hN_pos).1 (by omega)
       have ha_cond : a < clockedVertexBound (k := k) D d n ∧ p < 2 ∧ a / N < T :=
         ⟨ha_lt, hp_lt, ha_div_lt⟩
-      dsimp only [clockedOutPort]
+      dsimp only [clockedOutPort, clockedOutPortWithSources]
       rw [ite_eq_left ha_cond, ha_mod, hget_out]
       simp only [Option.some.injEq, Prod.mk.injEq]
       refine ⟨?_, hidx_in⟩
@@ -1228,7 +1225,8 @@ theorem clockedOutPortWithSymbols_budget (machine : MultiTapePTM k Bool State)
   refine (budget_ite hcond (budget_ite (budget_optionIsSome hvOpt)
     (budget_optionSome (budget_prod hbVal hqIdx)) hnone) hnone).of_enc_eq fun x => ?_
   clear * -
-  simp only [clockedOutPortWithSymbols, Bool.and_eq_true, decide_eq_true_eq]
+  simp only [clockedOutPortWithSymbols, clockedOutPortWithSources, Bool.and_eq_true,
+    decide_eq_true_eq]
   split_ifs <;> (try split) <;> simp_all
 
 /-- Space budget for `clockedInPortWithSymbols`. -/
@@ -1264,7 +1262,8 @@ theorem clockedInPortWithSymbols_budget (machine : MultiTapePTM k Bool State)
   refine (budget_ite hcond (budget_ite (budget_optionIsSome huOpt)
     (budget_optionSome (budget_prod haVal hpIdx)) hnone) hnone).of_enc_eq fun x => ?_
   clear * -
-  simp only [clockedInPortWithSymbols, Bool.and_eq_true, decide_eq_true_eq]
+  simp only [clockedInPortWithSymbols, clockedInPortWithSources, Bool.and_eq_true,
+    decide_eq_true_eq]
   split_ifs <;> (try split) <;> simp_all
 
 end PortBudgets

@@ -59,8 +59,7 @@ strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equival
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsCommitNetR_commitMsg`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsCommitNetR_openMsg`: polynomial-time
   constructors for commitment-channel replies.
-* `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampWord`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampCRS`,
+* `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampCRS`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_elemLenBound`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeCommit`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeVerify`,
@@ -335,13 +334,6 @@ theorem length_deliverCommit_le_of_decode_crsCommitRealNetPort (req : List Bool)
 
 /-! ### Sizes of the dual-mode primitives -/
 
-/-- A clamped word has at most `bound` bits. -/
-theorem length_clampWord_le (bound : ℕ) (w : List Bool) : (clampWord bound w).length ≤ bound := by
-  unfold clampWord
-  split_ifs with h
-  · exact h
-  · exact Nat.zero_le _
-
 /-- Every word of a clamped CRS triple has at most `bound` bits. -/
 theorem length_clampCRS_le (bound : ℕ) (crs : CRSTriple) :
     (clampCRS bound crs).h.length ≤ bound ∧ (clampCRS bound crs).u.length ≤ bound ∧
@@ -355,14 +347,6 @@ theorem length_smul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a : �
   exact length_encode_le_elemLenBound F desc _
 
 /-! ### Polynomial-time certificates for the dual-mode primitives -/
-
-/-- Clamping a computed word to a computed unary bound is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_clampWord {α : Type} {enc : α ↪ List Bool}
-    {bound : α → ℕ} {w : α → List Bool} (hb : ComputableInPolyTime bound enc encUnary)
-    (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => clampWord (bound a) (w a)) enc encBits :=
-  ComputableInPolyTime.ite_decide ((ComputableInPolyTime.length_bits_comp hw).unary_le' hb) hw
-    (.const [])
 
 /-- Clamping a computed CRS triple to a computed unary bound is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_clampCRS {α : Type} {enc : α ↪ List Bool}

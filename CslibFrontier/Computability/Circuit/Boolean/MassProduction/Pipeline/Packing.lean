@@ -65,8 +65,8 @@ the prefix placed at `(c, u, r)`, and `false` if no prefix is placed there. -/
 def packedBit (C : LineCode K ℓ) (place : BitString p ↪ Fin copies × C.info × Fin b)
     (f : BooleanFunction (p + w)) (z : BitString w) (c : Fin copies) (u : Fin ℓ → K)
     (r : Fin b) : Bool :=
-  decide (∃ a, (place a).1 = c ∧ ((place a).2.1 : Fin ℓ → K) = u ∧ (place a).2.2 = r ∧
-    f (Fin.append a z) = true)
+  decide (∃ a, let (c', u', r') := place a
+    c' = c ∧ (u' : Fin ℓ → K) = u ∧ r' = r ∧ f (Fin.append a z) = true)
 
 /-- The codeword of copy `c` for the suffix `z`, extending the packed information symbols. -/
 def codeword (bits : K ≃+ BitString b) (C : LineCode K ℓ)
@@ -107,8 +107,8 @@ theorem sum_scalar {M : Type*} [AddCommMonoid M] (scalar : Fin s ≃ {c : K // c
 `f (Fin.append a z)`. -/
 theorem sum_resource (bits : K ≃+ BitString b) (scalar : Fin s ≃ {c : K // c ≠ 0})
     (a : BitString p) (z : BitString w) {v : Fin ℓ → K} (hv : v ≠ 0) :
-    ∑ j, resource bits C place f (place a).1 ((place a).2.1 + (scalar j : K) • v)
-      (place a).2.2 z = f (Fin.append a z) := by
+    (let (c, u, r) := place a
+      ∑ j, resource bits C place f c (u + (scalar j : K) • v) r z) = f (Fin.append a z) := by
   simp only [resource]
   rw [← Finset.sum_apply, ← map_sum, sum_scalar scalar
       (fun c => codeword bits C place f z (place a).1 ((place a).2.1 + c • v)),

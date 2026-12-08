@@ -26,7 +26,7 @@ open EdgeAugmenting (Record encRecord labeling)
 
 /-- Existing typed expansions represented using the shared positional record API. -/
 @[expose] def workExpansion {F : CSP Table ℕ} (e : Forest.Expansion F) : WorkExpansion :=
-  (e.input.record, e.outputs.map Occurrence.record)
+  ⟨e.input.record, e.outputs.map Occurrence.record⟩
 
 /-- Existing newest-first logs represented without changing expansion or port order. -/
 @[expose] def workLog {F : CSP Table ℕ} (es : Forest.Log F) : WorkLog :=
@@ -116,7 +116,7 @@ theorem partners_eq (input : Input) (a : Occurrence input.body)
 
 private theorem scan_stopped (rs : List ℕ) (es : WorkLog) (a : Record)
     (os bs : List Record) (b : Record) :
-    bs.foldl (scanStep rs es a) (os, some b) = (os, some b) :=
+    bs.foldl (scanStep rs es a) ⟨os, some b⟩ = ⟨os, some b⟩ :=
   List.foldl_fixed' (fun _ => rfl) bs
 
 /-- Exact first-meeting scan, including current-copy children and same-original-parent skips. -/
@@ -124,12 +124,12 @@ theorem scan_eq {F : CSP Table ℕ} (rs : List ℕ) (es : Forest.Log F) (a : Occ
     (os bs : List (Occurrence F)) :
     scan rs (workLog es) a.record (os.map Occurrence.record) (bs.map Occurrence.record) =
       match Forest.scan rs es a os bs with
-      | .continued out => (out.map Occurrence.record, none)
-      | .meeting out b => (out.map Occurrence.record, some b.record) := by
+      | .continued out => ⟨out.map Occurrence.record, none⟩
+      | .meeting out b => ⟨out.map Occurrence.record, some b.record⟩ := by
   induction bs generalizing os with
   | nil => rfl
   | cons b bs ih =>
-    have hc : (a.record, os.map Occurrence.record) :: workLog es =
+    have hc : (⟨a.record, os.map Occurrence.record⟩ : WorkExpansion) :: workLog es =
         workLog ((⟨a, os⟩ : Forest.Expansion F) :: es) := rfl
     have hvar : b.record.2.2 = b.var := rfl
     have hcon : a.record.1 = a.1.val := rfl
@@ -153,22 +153,22 @@ private theorem finishLog_workLog {F : CSP Table ℕ} (es : Forest.Log F) :
 
 private theorem step_stopped (input : Input) (es : WorkLog) (rem : List Record)
     (event : Option Event) (n : ℕ) :
-    (step input)^[n] (es, rem, some event) = (es, rem, some event) :=
+    (step input)^[n] ⟨es, rem, some event⟩ = ⟨es, rem, some event⟩ :=
   Function.iterate_fixed (by simp [step]) n
 
 private theorem finish_exhausted (input : Input) (es : Forest.Log input.body)
     (rem : List Record) :
-    finish input (workLog es, rem, some none) = some (code (.exhausted es)) := by
+    finish input ⟨workLog es, rem, some none⟩ = some (code (.exhausted es)) := by
   simp [finish, finishLog_workLog, code]
 
 private theorem finish_meeting (input : Input) (es : Forest.Log input.body)
     (rem : List Record) (a b : Occurrence input.body) (os : List (Occurrence input.body)) :
-    finish input (workLog es, rem, some (some (a.record, os.map Occurrence.record, b.record))) =
+    finish input ⟨workLog es, rem, some (some ⟨a.record, os.map Occurrence.record, b.record⟩)⟩ =
       let m : Forest.Meeting input.body :=
         ⟨Forest.roots (labeling input.body input.labels), es, ⟨a, os⟩, b⟩
       some (code (if m.left.walk.start = m.right.walk.start
         then .blossom m else .augment m)) := by
-  have he : (a.record, os.map Occurrence.record) = workExpansion ⟨a, os⟩ := rfl
+  have he : (⟨a.record, os.map Occurrence.record⟩ : WorkExpansion) = workExpansion ⟨a, os⟩ := rfl
   simp only [finish, Option.elim_some, he, finishExpansion_workExpansion,
     finishLog_workLog, EdgeAugmenting.record_index, roots_eq, root_workLog]
   simp only [Forest.Meeting.left, Forest.Meeting.right, Occurrence.record]
@@ -196,7 +196,7 @@ private theorem iterate_agrees (input : Input)
     (hw : input.labels.length = (incidenceList input.body).length) (n : ℕ)
     (es : Forest.Log input.body) (rem : List (Occurrence input.body))
     (hlen : rem.length < n) :
-    finish input ((step input)^[n] (workLog es, rem.map Occurrence.record, none)) =
+    finish input ((step input)^[n] ⟨workLog es, rem.map Occurrence.record, none⟩) =
       some (code (Forest.run Table.sem (labeling input.body input.labels)
         (Forest.roots (labeling input.body input.labels)) es rem)) := by
   induction n generalizing es rem with
@@ -211,8 +211,8 @@ private theorem iterate_agrees (input : Input)
     conv_rhs => rw [Forest.run]
     cases hn : rem.find? (fun a => decide (es.Visited rs a.var)) with
     | none =>
-      have hs : step input (workLog es, rem.map Occurrence.record, none) =
-          (workLog es, rem.map Occurrence.record, some none) := by
+      have hs : step input ⟨workLog es, rem.map Occurrence.record, none⟩ =
+          ⟨workLog es, rem.map Occurrence.record, some none⟩ := by
         simp only [step, Option.isSome_none, Bool.false_eq_true, ite_false, roots_eq, hfind, hn,
           Option.map_none, Option.elim_none]
       rw [hs, step_stopped, finish_exhausted]
@@ -225,17 +225,17 @@ private theorem iterate_agrees (input : Input)
       cases hc : Forest.scan (Forest.roots (labeling input.body input.labels)) es a []
           (Forest.partners Table.sem (labeling input.body input.labels) a) with
       | continued os =>
-        have hstep : step input (workLog es, rem.map Occurrence.record, none) =
-            (workLog ((⟨a, os⟩ : Forest.Expansion input.body) :: es),
+        have hstep : step input ⟨workLog es, rem.map Occurrence.record, none⟩ =
+            ⟨workLog ((⟨a, os⟩ : Forest.Expansion input.body) :: es),
               (((rem.erase a).filter fun b => decide (b ∉ Forest.Log.used
                 ((⟨a, os⟩ : Forest.Expansion input.body) :: es))).map Occurrence.record),
-              none) := by
+              none⟩ := by
           simp only [hc] at hs
           simp only [step, Option.isSome_none, Bool.false_eq_true, ite_false, hfind, hn,
             Option.map_some, Option.elim_some, ha, ite_true, partners_eq input a hw, roots_eq, hs,
             Option.elim_none]
           exact congrArg (fun r =>
-            (workLog ((⟨a, os⟩ : Forest.Expansion input.body) :: es), r, none))
+            (⟨workLog ((⟨a, os⟩ : Forest.Expansion input.body) :: es), r, none⟩ : State))
               (filter_remaining es a os rem)
         rw [hstep]
         have hlen' : ((rem.erase a).filter fun b => decide (b ∉ Forest.Log.used
@@ -245,9 +245,9 @@ private theorem iterate_agrees (input : Input)
             omega)
         simpa only [hn, hc] using ih ((⟨a, os⟩ : Forest.Expansion input.body) :: es) _ hlen'
       | meeting os b =>
-        have hstep : step input (workLog es, rem.map Occurrence.record, none) =
-            (workLog es, rem.map Occurrence.record,
-              some (some (a.record, os.map Occurrence.record, b.record))) := by
+        have hstep : step input ⟨workLog es, rem.map Occurrence.record, none⟩ =
+            ⟨workLog es, rem.map Occurrence.record,
+              some (some ⟨a.record, os.map Occurrence.record, b.record⟩)⟩ := by
           simp only [hc] at hs
           simp only [step, Option.isSome_none, Bool.false_eq_true, ite_false, hfind, hn,
             Option.map_some, Option.elim_some, ha, ite_true, partners_eq input a hw, roots_eq, hs]

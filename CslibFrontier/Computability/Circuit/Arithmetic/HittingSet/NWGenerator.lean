@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Aviv Bar Natan. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Aviv Bar Natan
+Authors: Aviv Bar Natan, Samuel Schlesinger
 -/
 
 module
@@ -46,8 +46,11 @@ this module does not use.
 
 ## Main results
 
-* `Cslib.Circuits.Arithmetic.exists_root_formula_of_generator_vanishing`: the hybrid argument.
-* `Cslib.Circuits.Arithmetic.exists_eval_nwGenerator_ne_zero`,
+* `Cslib.Circuits.Arithmetic.exists_hybrid_of_generator_vanishing`: the polynomial hybrid step.
+* `Cslib.Circuits.Arithmetic.exists_root_formula_of_generator_vanishing`: the hybrid argument for
+  constant-depth formulas.
+* `Cslib.Circuits.Arithmetic.exists_mem_generatorHittingSet_of_aeval_ne_zero`,
+  `Cslib.Circuits.Arithmetic.exists_eval_nwGenerator_ne_zero`,
   `Cslib.Circuits.Arithmetic.exists_mem_generatorHittingSet_eval_ne_zero`: a composition with the
   generator that is nonzero is nonzero on the grid.
 * `Cslib.Circuits.Arithmetic.card_generatorHittingSet_le`: the size of the hitting set.
@@ -60,9 +63,9 @@ this module does not use.
 * [Z. Dvir, A. Shpilka, A. Yehudayoff, *Hardness-randomness tradeoffs for bounded depth
   arithmetic circuits*][DvirShpilkaYehudayoff2009]: the hybrid argument at bounded depth.
 * [C.-N. Chou, M. Kumar, N. Solomon, *Closure results for polynomial
-  factorization*][ChouKumarSolomon2019], arXiv:1803.05933, Lemma 7.1 and Theorem 2.3: the
-  hybrid argument and the hitting set for constant-depth circuits. Here the restricted generator
-  polynomials are written as sums of monomials, which adds one to the product-depth.
+  factorization*][ChouKumarSolomon2019], arXiv:1803.05933v1, proof of Lemma 7.1 for the hybrid step
+  in the timed PIT of Theorem 2.3. Writing the restricted generator polynomials as sums of
+  monomials adds one to their product-depth.
 -/
 
 @[expose] public section
@@ -135,7 +138,115 @@ private theorem nodeCount_ofSparse_X_or_C_le [CommSemiring K] [Nontrivial K]
       (support_monomial_subset (s := (0 : Fin (m + 1) →₀ ℕ)) (a := c))).trans_eq (card_singleton _)
     rw [totalDegree_C, C_apply]; omega
 
-/-- **The hybrid argument** ([KabanetsImpagliazzo2004]; [ChouKumarSolomon2019], Lemma 7.1). If
+private theorem hybrid_input_spec [CommSemiring K] [DecidableEq L]
+    {f : MvPolynomial (Fin m) K} (hmul : ∀ k, f.degreeOf k ≤ 1)
+    {S : Fin n → (Fin m ↪ L)} {a : ℕ}
+    (hS : ∀ i j, i ≠ j → #(univ.map (S i) ∩ univ.map (S j)) ≤ a)
+    (i' : Fin n) (v : L ⊕ Fin n → K) (j : Fin n) :
+    let G := aeval (specialize S i' v) (hybridInput f S i' j)
+    G.totalDegree ≤ f.totalDegree + 1 ∧
+      ((#G.support ≤ 2 ^ a ∧ G.totalDegree ≤ a) ∨ (∃ x, G = X x) ∨ ∃ c, G = C c) := by
+  classical
+  set ψ := specialize S i' v with hψ
+  intro G
+  by_cases hj : (j : ℕ) < i'
+  · have hji : j ≠ i' := fun h => by simp [h] at hj
+    set A : Finset (Fin m) := univ.filter fun k => ∃ k', S i' k' = S j k with hA
+    have hcard : #A ≤ a := by
+      rw [← card_map (S j)]
+      refine (card_le_card fun l hl => ?_).trans (hS i' j hji.symm)
+      obtain ⟨k, hk, rfl⟩ := mem_map.1 hl
+      obtain ⟨k', hk'⟩ := (mem_filter.1 hk).2
+      exact mem_inter.2 ⟨mem_map.2 ⟨k', mem_univ _, hk'⟩, mem_map_of_mem _ (mem_univ _)⟩
+    have hAX : ∀ k ∈ A, ∃ x, ψ (.inl (S j k)) = X x := fun k hk => by
+      obtain ⟨k', hk'⟩ := (mem_filter.1 hk).2
+      exact ⟨k'.castSucc, by simp [← hk', hψ, specialize, freeVar, (S i').injective.extend_apply]⟩
+    have hAC : ∀ k ∉ A, ∃ c, ψ (.inl (S j k)) = MvPolynomial.C c := fun k hk =>
+      ⟨v (.inl (S j k)), by
+        simp [hψ, specialize, freeVar, Function.extend_apply' _ _ _ (by simpa [hA] using hk)]⟩
+    have hg : G = aeval (fun k => ψ (.inl (S j k))) f := by
+      simp [G, hybridInput, hj, aeval_rename, Function.comp_def, hψ]
+    have hdeg1 : G.totalDegree ≤ f.totalDegree + 1 := by
+      rw [hg]
+      refine (totalDegree_aeval_le (fun k => ?_) f).trans (Nat.le_succ _)
+      by_cases hk : k ∈ A
+      · obtain ⟨x, hx⟩ := hAX k hk
+        rw [hx]
+        exact totalDegree_X_le x
+      · obtain ⟨c, hc⟩ := hAC k hk
+        rw [hc, totalDegree_C]
+        exact Nat.zero_le 1
+    refine ⟨hdeg1, .inl ?_⟩
+    rw [hg]
+    exact ⟨(card_support_aeval_le_of_degreeOf_le_one hmul hAX hAC).trans
+      (Nat.pow_le_pow_right two_pos hcard),
+      (totalDegree_aeval_le_card_of_degreeOf_le_one hmul hAX hAC).trans hcard⟩
+  · have hg : G = ψ (.inr j) := by simp [G, hybridInput, hj, hψ]
+    by_cases hji : j = i'
+    · have hx : G = X (Fin.last m) := by simp [hg, hji, hψ, specialize, freeVar]
+      exact ⟨hx ▸ (totalDegree_X_le _).trans (Nat.le_add_left 1 _), .inr (.inl ⟨Fin.last m, hx⟩)⟩
+    · have hc : G = C (v (.inr j)) := by simp [hg, hψ, specialize, freeVar, hji]
+      exact ⟨by rw [hc, totalDegree_C]; exact Nat.zero_le _, .inr (.inr ⟨v (.inr j), hc⟩)⟩
+
+/-- **The Nisan–Wigderson hybrid step for multivariate polynomials**
+([KabanetsImpagliazzo2004]; [ChouKumarSolomon2019]). If `f` is multilinear, any two blocks share at
+most `a` seed variables, and a nonzero polynomial `P` in `n` variables vanishes at the generator,
+then there are `n` polynomials `G j` in `m + 1` variables such that `aeval G P` is nonzero,
+vanishes when `f` is substituted for its last variable, and every `G j` has total degree at most
+`f.totalDegree + 1` and either has at most `2 ^ a` monomials of total degree at most `a`, or is a
+single variable or constant. -/
+theorem exists_hybrid_of_generator_vanishing [Field K] [Infinite K] [DecidableEq L]
+    {f : MvPolynomial (Fin m) K} (hmul : ∀ i, f.degreeOf i ≤ 1)
+    {S : Fin n → (Fin m ↪ L)} {a : ℕ}
+    (hS : ∀ i j, i ≠ j → #(univ.map (S i) ∩ univ.map (S j)) ≤ a)
+    {P : MvPolynomial (Fin n) K} (hP : P ≠ 0)
+    (hvan : aeval (nwGenerator f S) P = 0) :
+    ∃ G : Fin n → MvPolynomial (Fin (m + 1)) K,
+      aeval G P ≠ 0 ∧
+      aeval (Fin.lastCases f X) (aeval G P) = 0 ∧
+      ∀ j : Fin n, (G j).totalDegree ≤ f.totalDegree + 1 ∧
+        ((#(G j).support ≤ 2 ^ a ∧ (G j).totalDegree ≤ a) ∨
+          (∃ x, G j = X x) ∨ ∃ c, G j = C c) := by
+  classical
+  set H : ℕ → MvPolynomial (L ⊕ Fin n) K := fun k => aeval (hybridInput f S k) P with hH
+  have H0 : H 0 ≠ 0 := by
+    have h0 : hybridInput f S 0 = X ∘ Sum.inr := funext fun j => by simp [hybridInput]
+    simpa only [hH, h0, ← rename_eq_aeval] using
+      (map_ne_zero_iff _ (rename_injective _ Sum.inr_injective)).2 hP
+  have Hn : H n = 0 := by
+    have hn : hybridInput f S n = fun j => rename Sum.inl (nwGenerator f S j) :=
+      funext fun j => by simp [hybridInput]
+    simp only [hH, hn, ← comp_aeval_apply, hvan, map_zero]
+  obtain ⟨i, hi, hHi, hHi1⟩ : ∃ i < n, H i ≠ 0 ∧ H (i + 1) = 0 := by
+    by_contra! h
+    exact Nat.rec (motive := fun k => k ≤ n → H k ≠ 0) (fun _ => H0)
+      (fun k ih hk => h k (by omega) (ih (by omega))) n le_rfl Hn
+  set i' : Fin n := ⟨i, hi⟩ with hi'
+  obtain ⟨v, hv⟩ := exists_aeval_sumElim_ne_zero
+    ((map_ne_zero_iff _ (rename_injective _ (injective_freeVar S i'))).2 hHi)
+  rw [aeval_rename] at hv
+  change aeval (specialize S i' v) (H i) ≠ 0 at hv
+  set ψ := specialize S i' v with hψ
+  set G : Fin n → MvPolynomial (Fin (m + 1)) K :=
+    fun j => aeval ψ (hybridInput f S i j) with hG
+  have hQ : aeval G P = aeval ψ (H i) := by
+    simp only [hG, hH, comp_aeval_apply]
+  refine ⟨G, hQ ▸ hv, ?_, fun j => hybrid_input_spec hmul hS i' v j⟩
+  have key (j : Fin n) : aeval (Fin.lastCases f X) (aeval ψ (hybridInput f S i j)) =
+      aeval (Fin.lastCases f X) (aeval ψ (hybridInput f S (i + 1) j)) := by
+    by_cases hji : j = i'
+    · rw [hji]
+      simp [hybridInput, hi', aeval_rename, Function.comp_def, hψ, specialize, freeVar,
+        (S ⟨i, hi⟩).injective.extend_apply, comp_aeval_apply, aeval_X_left_apply]
+    · have hne : (j : ℕ) ≠ i := fun h => hji (Fin.ext h)
+      simp only [hybridInput, show (j : ℕ) < i ↔ (j : ℕ) < i + 1 by omega]
+  have hsub (k : ℕ) : aeval (Fin.lastCases f X) (aeval ψ (H k)) = aeval
+      (fun j => aeval (Fin.lastCases f X) (aeval ψ (hybridInput f S k j))) P := by
+    simp only [hH, comp_aeval_apply]
+  rw [hQ, hsub, funext key, ← hsub, hHi1, map_zero, map_zero]
+
+/-- The root-producing step of the hybrid argument in the proof of
+[ChouKumarSolomon2019, Lemma 7.1], using [KabanetsImpagliazzo2004]. If
 `f` is multilinear, any two blocks share at most `a` seed variables, and a nonzero polynomial
 computed by a formula `C` of product-depth at most `Δ` vanishes at the generator, then a nonzero
 polynomial in `m + 1` variables, computed by a formula of product-depth at most `Δ + 1` and with
@@ -151,82 +262,45 @@ theorem exists_root_formula_of_generator_vanishing [Field K] [Infinite K] [Decid
       F.nodeCount ≤ C.nodeCount * (2 ^ a * (a + 1) + 2) ∧
       F.polynomial ≠ 0 ∧ aeval (Fin.lastCases f X) F.polynomial = 0 := by
   classical
-  set H : ℕ → MvPolynomial (L ⊕ Fin n) K := fun k => aeval (hybridInput f S k) C.polynomial
-    with hH
-  have H0 : H 0 ≠ 0 := by
-    have h0 : hybridInput f S 0 = X ∘ Sum.inr := funext fun j => by simp [hybridInput]
-    simpa only [hH, h0, ← rename_eq_aeval] using
-      (map_ne_zero_iff _ (rename_injective _ Sum.inr_injective)).2 hC
-  have Hn : H n = 0 := by
-    have hn : hybridInput f S n = fun j => rename Sum.inl (nwGenerator f S j) :=
-      funext fun j => by simp [hybridInput]
-    simp only [hH, hn, ← comp_aeval_apply, hvan, map_zero]
-  obtain ⟨i, hi, hHi, hHi1⟩ : ∃ i < n, H i ≠ 0 ∧ H (i + 1) = 0 := by
-    by_contra! h
-    exact Nat.rec (motive := fun k => k ≤ n → H k ≠ 0) (fun _ => H0)
-      (fun k ih hk => h k (by omega) (ih (by omega))) n le_rfl Hn
-  set i' : Fin n := ⟨i, hi⟩ with hi'
-  obtain ⟨v, hv⟩ := exists_aeval_sumElim_ne_zero
-    ((map_ne_zero_iff _ (rename_injective _ (injective_freeVar S i'))).2 hHi)
-  rw [aeval_rename] at hv
-  change aeval (specialize S i' v) (H i) ≠ 0 at hv
-  set ψ := specialize S i' v with hψ
-  set G : Fin n → SPFormula K (m + 1) :=
-    fun j => SPFormula.ofSparse (aeval ψ (hybridInput f S i j)) with hG
-  have hpoly : (SPFormula.substFormula G C).polynomial = aeval ψ (H i) := by
-    simp [SPFormula.polynomial_substFormula, hH, comp_aeval_apply, hG]
-  refine ⟨SPFormula.substFormula G C, ?_, ?_, hpoly ▸ hv, ?_⟩
+  obtain ⟨G, hne, hroot, hG⟩ := exists_hybrid_of_generator_vanishing hmul hS hC hvan
+  set F : Fin n → SPFormula K (m + 1) := fun j => SPFormula.ofSparse (G j) with hF
+  have hpoly : (SPFormula.substFormula F C).polynomial = aeval G C.polynomial := by
+    simp [SPFormula.polynomial_substFormula, hF]
+  refine ⟨SPFormula.substFormula F C, ?_, ?_, hpoly ▸ hne, hpoly ▸ hroot⟩
   · exact (SPFormula.productDepth_substFormula_le
       (fun j => SPFormula.productDepth_ofSparse_le _) C).trans (Nat.add_le_add_right hΔ 1)
   · refine SPFormula.nodeCount_substFormula_le (fun j => ?_) (by omega) C
-    by_cases hj : (j : ℕ) < i
-    · have hji : j ≠ i' := fun h => by simp [h, hi'] at hj
-      set A : Finset (Fin m) := univ.filter fun k => ∃ k', S i' k' = S j k with hA
-      have hcard : #A ≤ a := by
-        rw [← card_map (S j)]
-        refine (card_le_card fun l hl => ?_).trans (hS i' j hji.symm)
-        obtain ⟨k, hk, rfl⟩ := mem_map.1 hl
-        obtain ⟨k', hk'⟩ := (mem_filter.1 hk).2
-        exact mem_inter.2 ⟨mem_map.2 ⟨k', mem_univ _, hk'⟩, mem_map_of_mem _ (mem_univ _)⟩
-      have hAX : ∀ k ∈ A, ∃ x, ψ (.inl (S j k)) = X x := fun k hk => by
-        obtain ⟨k', hk'⟩ := (mem_filter.1 hk).2
-        exact ⟨k'.castSucc, by simp [← hk', hψ, specialize, freeVar, (S i').injective.extend_apply]⟩
-      have hAC : ∀ k ∉ A, ∃ c, ψ (.inl (S j k)) = MvPolynomial.C c := fun k hk =>
-        ⟨v (.inl (S j k)), by
-          simp [hψ, specialize, freeVar, Function.extend_apply' _ _ _ (by simpa [hA] using hk)]⟩
-      have h1 := (card_support_aeval_le_of_degreeOf_le_one hmul hAX hAC).trans
-        (Nat.pow_le_pow_right two_pos hcard)
-      have h2 := (totalDegree_aeval_le_card_of_degreeOf_le_one hmul hAX hAC).trans hcard
-      have hg : aeval ψ (hybridInput f S i j) = aeval (fun k => ψ (.inl (S j k))) f := by
-        simp [hybridInput, hj, aeval_rename, Function.comp_def]
-      refine (SPFormula.nodeCount_ofSparse_le _).trans ?_
-      rw [hg]
-      have := Nat.mul_le_mul h1 (Nat.add_le_add_right h2 1)
-      omega
-    · have hpos : 1 ≤ 2 ^ a * (a + 1) := Nat.mul_pos (Nat.two_pow_pos a) (Nat.succ_pos a)
-      refine (nodeCount_ofSparse_X_or_C_le ?_).trans (by omega)
-      rw [show aeval ψ (hybridInput f S i j) = ψ (.inr j) by simp [hybridInput, hj]]
-      by_cases hji : j = i'
-      · exact .inl ⟨Fin.last m, by simp [hji, hψ, specialize, freeVar]⟩
-      · exact .inr ⟨v (.inr j), by simp [hψ, specialize, freeVar, hji]⟩
-  · have key (j : Fin n) : aeval (Fin.lastCases f X) (aeval ψ (hybridInput f S i j)) =
-        aeval (Fin.lastCases f X) (aeval ψ (hybridInput f S (i + 1) j)) := by
-      by_cases hji : j = i'
-      · rw [hji]
-        simp [hybridInput, hi', aeval_rename, Function.comp_def, hψ, specialize, freeVar,
-          (S ⟨i, hi⟩).injective.extend_apply, comp_aeval_apply, aeval_X_left_apply]
-      · have hne : (j : ℕ) ≠ i := fun h => hji (Fin.ext h)
-        simp only [hybridInput, show (j : ℕ) < i ↔ (j : ℕ) < i + 1 by omega]
-    have hsub (k : ℕ) : aeval (Fin.lastCases f X) (aeval ψ (H k)) = aeval
-        (fun j => aeval (Fin.lastCases f X) (aeval ψ (hybridInput f S k j))) C.polynomial := by
-      simp only [hH, comp_aeval_apply]
-    rw [hpoly, hsub, funext key, ← hsub, hHi1, map_zero, map_zero]
+    rcases (hG j).2 with ⟨h1, h2⟩ | hXC
+    · have := Nat.mul_le_mul h1 (Nat.add_le_add_right h2 1)
+      exact (SPFormula.nodeCount_ofSparse_le (G j)).trans (by omega)
+    · have : 1 ≤ 2 ^ a * (a + 1) := Nat.mul_pos (Nat.two_pow_pos a) (Nat.succ_pos a)
+      exact (nodeCount_ofSparse_X_or_C_le hXC).trans (by omega)
 
 end Hybrid
 
 /-! ### The hitting set -/
 
 section Grid
+
+/-- **A polynomial composition with the generator that is nonzero is nonzero on a grid.** If `f`
+has total degree at most `e`, `P` has total degree at most `d`, and `P` composed with the
+generator is nonzero, it is nonzero at a point of `{0, …, d * e} ^ L`. -/
+theorem exists_eval_nwGenerator_ne_zero_of_totalDegree_le [Field K] [CharZero K] [Finite L]
+    {f : MvPolynomial (Fin m) K} {S : Fin n → (Fin m ↪ L)} {d e : ℕ} (he : f.totalDegree ≤ e)
+    {P : MvPolynomial (Fin n) K} (hd : P.totalDegree ≤ d) (hP : aeval (nwGenerator f S) P ≠ 0) :
+    ∃ z : L → K, (∀ l, ∃ k ≤ d * e, z l = k) ∧
+      eval (fun i => eval z (nwGenerator f S i)) P ≠ 0 := by
+  classical
+  set grid := (range (d * e + 1)).image (Nat.cast : ℕ → K)
+  have hdeg : (aeval (nwGenerator f S) P).totalDegree < #grid := by
+    rw [card_image_of_injective _ Nat.cast_injective, card_range, Nat.lt_succ_iff]
+    exact (totalDegree_aeval_le_mul (fun i => (totalDegree_rename_le _ f).trans he) _).trans
+      (Nat.mul_le_mul_right e hd)
+  obtain ⟨z, hz, hne⟩ := exists_eval_ne_zero_of_totalDegree_lt_card hP hdeg
+  refine ⟨z, fun l => ?_, ?_⟩
+  · obtain ⟨k, hk, hzk⟩ := mem_image.1 (hz l)
+    exact ⟨k, Nat.lt_succ_iff.1 (mem_range.1 hk), hzk.symm⟩
+  · rwa [← aeval_eq_eval, comp_aeval_apply] at hne
 
 /-- **A composition with the generator that is nonzero is nonzero on a grid.** If `f` has total
 degree at most `d` and the composition of the polynomial of `C` with the generator is nonzero,
@@ -235,18 +309,8 @@ theorem exists_eval_nwGenerator_ne_zero [Field K] [CharZero K] [Finite L]
     {f : MvPolynomial (Fin m) K} {S : Fin n → (Fin m ↪ L)} {d : ℕ} (hd : f.totalDegree ≤ d)
     {C : SPFormula K n} (hC : aeval (nwGenerator f S) C.polynomial ≠ 0) :
     ∃ z : L → K, (∀ l, ∃ k ≤ C.nodeCount * d, z l = k) ∧
-      eval (fun i => eval z (nwGenerator f S i)) C.polynomial ≠ 0 := by
-  classical
-  set grid := (range (C.nodeCount * d + 1)).image (Nat.cast : ℕ → K)
-  have hdeg : (aeval (nwGenerator f S) C.polynomial).totalDegree < #grid := by
-    rw [card_image_of_injective _ Nat.cast_injective, card_range, Nat.lt_succ_iff]
-    exact (totalDegree_aeval_le_mul (fun i => (totalDegree_rename_le _ f).trans hd) _).trans
-      (Nat.mul_le_mul_right d C.totalDegree_polynomial_le_nodeCount)
-  obtain ⟨z, hz, hne⟩ := exists_eval_ne_zero_of_totalDegree_lt_card hC hdeg
-  refine ⟨z, fun l => ?_, ?_⟩
-  · obtain ⟨k, hk, hzk⟩ := mem_image.1 (hz l)
-    exact ⟨k, Nat.lt_succ_iff.1 (mem_range.1 hk), hzk.symm⟩
-  · rwa [← aeval_eq_eval, comp_aeval_apply] at hne
+      eval (fun i => eval z (nwGenerator f S i)) C.polynomial ≠ 0 :=
+  exists_eval_nwGenerator_ne_zero_of_totalDegree_le hd C.totalDegree_polynomial_le_nodeCount hC
 
 open Classical in
 /-- The **hitting set of the generator**: its values at the points of the grid `{0, …, D} ^ L`. -/
@@ -264,6 +328,20 @@ theorem card_generatorHittingSet_le [CommRing K] [Fintype L] [DecidableEq L]
   rw [Fintype.card_piFinset, prod_const, card_univ]
   exact Nat.pow_le_pow_left (card_image_le.trans (card_range _).le) _
 
+/-- **The generator hits nonvanishing polynomial compositions.** If `f` has total degree at most
+`e`, `P` has total degree at most `d`, and `P` composed with the generator is nonzero, then `P`
+is nonzero at a point of `generatorHittingSet f S (d * e)`. -/
+theorem exists_mem_generatorHittingSet_of_aeval_ne_zero [Field K] [CharZero K] [Fintype L]
+    [DecidableEq L] {f : MvPolynomial (Fin m) K} {S : Fin n → (Fin m ↪ L)} {d e : ℕ}
+    (he : f.totalDegree ≤ e) {P : MvPolynomial (Fin n) K} (hd : P.totalDegree ≤ d)
+    (hP : aeval (nwGenerator f S) P ≠ 0) :
+    ∃ x ∈ generatorHittingSet f S (d * e), eval x P ≠ 0 := by
+  classical
+  obtain ⟨z, hz, hne⟩ := exists_eval_nwGenerator_ne_zero_of_totalDegree_le he hd hP
+  refine ⟨_, mem_image.2 ⟨z, Fintype.mem_piFinset.2 fun l => ?_, rfl⟩, hne⟩
+  obtain ⟨k, hk, hzk⟩ := hz l
+  exact mem_image.2 ⟨k, mem_range.2 (Nat.lt_succ_of_le hk), hzk.symm⟩
+
 /-- **The generator hits nonvanishing compositions.** If `f` has total degree at most `d` and
 the composition of the polynomial of `C` with the generator is nonzero, the polynomial of `C` is
 nonzero at a point of `generatorHittingSet f S (C.nodeCount * d)`. -/
@@ -271,12 +349,8 @@ theorem exists_mem_generatorHittingSet_eval_ne_zero [Field K] [CharZero K] [Fint
     [DecidableEq L] {f : MvPolynomial (Fin m) K} {S : Fin n → (Fin m ↪ L)} {d : ℕ}
     (hd : f.totalDegree ≤ d) {C : SPFormula K n}
     (hC : aeval (nwGenerator f S) C.polynomial ≠ 0) :
-    ∃ x ∈ generatorHittingSet f S (C.nodeCount * d), eval x C.polynomial ≠ 0 := by
-  classical
-  obtain ⟨z, hz, hne⟩ := exists_eval_nwGenerator_ne_zero hd hC
-  refine ⟨_, mem_image.2 ⟨z, Fintype.mem_piFinset.2 fun l => ?_, rfl⟩, hne⟩
-  obtain ⟨k, hk, hzk⟩ := hz l
-  exact mem_image.2 ⟨k, mem_range.2 (Nat.lt_succ_of_le hk), hzk.symm⟩
+    ∃ x ∈ generatorHittingSet f S (C.nodeCount * d), eval x C.polynomial ≠ 0 :=
+  exists_mem_generatorHittingSet_of_aeval_ne_zero hd C.totalDegree_polynomial_le_nodeCount hC
 
 end Grid
 

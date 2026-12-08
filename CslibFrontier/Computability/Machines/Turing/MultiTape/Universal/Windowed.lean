@@ -602,7 +602,7 @@ windows of the initial configuration, `t` windowed steps give the output and the
 after `t` steps. -/
 theorem universal_eq_sim (d : Desc) (x : List ℕ) (t : ℕ) :
     universal (d, x, t) = ((sim d t (extract t (initWin d x))).2,
-      (sim d t (extract t (initWin d x))).1.1.isNone) := by
+      (sim d t (extract t (initWin d x))).1.state.isNone) := by
   have hagr (k : ℕ) (W : Tape) (F : ATape) (hW : (extract t (initWin d x)).2[k]? = some W)
       (hF : (view x (init d))[k]? = some F) : Agr t W F := by
     rcases k with _ | k
@@ -639,7 +639,9 @@ private lemma act_cases (d : Desc) (q a : Option ℕ) (rs : List (Option ℕ)) :
     · exact Or.inr ⟨_, List.mem_of_find?_eq_some ‹_›, rfl⟩
 
 /-- The windowed simulation keeps the number of windows. -/
-theorem length_sim (d : Desc) (n : ℕ) (w : Win) : (sim d n w).1.2.length = w.2.length := by
+theorem length_sim (d : Desc) (n : ℕ) (w : Win) :
+    (sim d n w).1.tapes.length = w.tapes.length := by
+  simp only [Win.tapes]
   fun_induction sim d n w with
   | case1 => rfl -- 0 steps
   | case2 w => -- 1 step: `wstep`
@@ -658,8 +660,9 @@ private lemma length_apply_le (t : Tape) (a : Option (Option ℕ) × SignType) :
 /-- In `n` windowed steps, each window grows by at most `n` cells on each side, where the right
 list, which holds the cell under the head, counts as at least one cell. -/
 theorem length_sim_le (d : Desc) (n : ℕ) (w : Win) {k : ℕ} {W W' : Tape}
-    (hW : w.2[k]? = some W) (hW' : (sim d n w).1.2[k]? = some W') :
+    (hW : w.tapes[k]? = some W) (hW' : (sim d n w).1.tapes[k]? = some W') :
     W'.left.length ≤ W.left.length + n ∧ W'.right.length ≤ max W.right.length 1 + n := by
+  simp only [Win.tapes] at hW hW'
   fun_induction sim d n w generalizing k W W' with
   | case1 w => -- 0 steps
     obtain rfl := Option.some.inj (hW.symm.trans hW')
@@ -750,8 +753,8 @@ are written by a transition: a property of cells that holds for the blank, for e
 written by a transition and for all cells of the windows before, holds for all cells after. -/
 theorem sim_cells (d : Desc) (S : Option ℕ → Prop) (h0 : S none)
     (htable : ∀ e ∈ d.table, ∀ a ∈ e.2.workTapes, ∀ o, a.1 = some o → S o) (n : ℕ) (w : Win)
-    (hw : ∀ W ∈ w.2, ∀ o ∈ W.left ++ W.right, S o) :
-    ∀ W ∈ (sim d n w).1.2, ∀ o ∈ W.left ++ W.right, S o := by
+    (hw : ∀ W ∈ w.tapes, ∀ o ∈ W.left ++ W.right, S o) :
+    ∀ W ∈ (sim d n w).1.tapes, ∀ o ∈ W.left ++ W.right, S o := by
   change ∀ W ∈ (sim d n w).1.2, Cells S W
   change ∀ W ∈ w.2, Cells S W at hw
   fun_induction sim d n w with
@@ -781,7 +784,8 @@ theorem sim_cells (d : Desc) (S : Option ℕ → Prop) (h0 : S none)
 /-- The state after the windowed simulation is the state before it, the halting state, or the next
 state of a transition. -/
 theorem sim_state (d : Desc) (T : Option ℕ → Prop) (h0 : T none)
-    (htable : ∀ e ∈ d.table, T e.2.state) (n : ℕ) (w : Win) (hw : T w.1) : T (sim d n w).1.1 := by
+    (htable : ∀ e ∈ d.table, T e.2.state) (n : ℕ) (w : Win) (hw : T w.state) :
+    T (sim d n w).1.state := by
   fun_induction sim d n w with
   | case1 => exact hw -- 0 steps
   | case2 w => -- 1 step: `wstep`

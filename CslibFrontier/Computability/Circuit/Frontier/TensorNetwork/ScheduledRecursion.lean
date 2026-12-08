@@ -184,10 +184,10 @@ theorem card_modeBudget_callParams_le (hA : Active C s d m p) (hAB : ActiveBound
     (hN : N.RowsToColumnsLE side (degreeBound s)) {t : ℤ}
     (hq : 0 < taperMult (taper s d) (taperStep s d m) t) :
     #(modeBudget
-        (fun Z : Fin (PacketPacking.packing N.src N.tgt (slotBits s d) 64).numPackets ×
-            Fin (2 ^ (padicValInt 2 t + 1)) ×
-            Fin (nodePrecision p (taperStep s d m) (slotBits s d) (Fintype.card (Fin m))
-              (padicValInt 2 t)) => (Z.2.2 : ℕ) + 1)
+        (modeWeight (Fin (PacketPacking.packing N.src N.tgt (slotBits s d) 64).numPackets)
+          (Fin (2 ^ (padicValInt 2 t + 1)))
+          (nodePrecision p (taperStep s d m) (slotBits s d) (Fintype.card (Fin m))
+            (padicValInt 2 t)))
         (nodePrecision p (taperStep s d m) (slotBits s d) (Fintype.card (Fin m))
           (padicValInt 2 t))) ≤
       2 ^ branchExponent C s d := by

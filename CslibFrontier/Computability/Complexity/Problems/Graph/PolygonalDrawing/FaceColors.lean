@@ -9,12 +9,13 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SegmentArrangement
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalSectors
-public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Sectors
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Sectors
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Components
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceDartColors
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Geometry.Polygonal.RayParityTransport
+import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 
 /-!
 # Right-side colors of polygonal drawings

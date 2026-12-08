@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyTaskData
 public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierarchy
-public import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipe
 
 /-!

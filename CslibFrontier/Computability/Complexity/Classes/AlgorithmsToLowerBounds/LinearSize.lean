@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBo
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 import CslibFrontier.Computability.Complexity.FineGrained.CircuitCounting
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Analysis.SpecialFunctions.Pow.Real

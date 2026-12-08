@@ -7,19 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.DFS.ForwardDFS
-public import CslibFrontier.Algorithms.WordRAM.DFS.Transpose
-public import CslibFrontier.Algorithms.WordRAM.DFS.Kosaraju
+public import CslibFrontier.Algorithms.WordRAM.DFS.Visit
 public import CslibFrontier.Computability.WordRAM.ListOutput
-import all CslibFrontier.Algorithms.WordRAM.DFS.CSR
-import all CslibFrontier.Algorithms.WordRAM.DFS.Visit
-import all CslibFrontier.Algorithms.WordRAM.DFS.ForwardDFS
-import all CslibFrontier.Algorithms.WordRAM.DFS.Transpose
-import all CslibFrontier.Algorithms.WordRAM.DFS.Kosaraju
+import CslibFrontier.Algorithms.WordRAM.DFS.ForwardDFS
+import CslibFrontier.Algorithms.WordRAM.DFS.Transpose
+import CslibFrontier.Algorithms.WordRAM.DFS.Kosaraju
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Ring
 
 /-!
 # End-to-end Word-RAM topological sort and Kosaraju SCC programs
@@ -73,10 +68,16 @@ def sccIndexCode : Code .standard 28 :=
       ((ram[ finB ← ordB + nVerts ]).seq kosarajuIndexCode))
 
 /-- `sccIndexCode` does not read the word width. -/
-theorem not_readsWidth_sccIndexCode : ¬ sccIndexCode.ReadsWidth := by decide +kernel
+theorem not_readsWidth_sccIndexCode : ¬ sccIndexCode.ReadsWidth := by
+  simp [sccIndexCode, Code.ReadsWidth, Op.ReadsWidth, Op.bin,
+    not_readsWidth_forwardDFSCode, not_readsWidth_transposeCSRCode,
+    not_readsWidth_kosarajuIndexCode]
 
 /-- `sccIndexCode` is `rand`-free. -/
-theorem isRandFree_sccIndexCode : sccIndexCode.IsRandFree := by decide +kernel
+theorem isRandFree_sccIndexCode : sccIndexCode.IsRandFree := by
+  simp [sccIndexCode, Code.IsRandFree,
+    isRandFree_forwardDFSCode, isRandFree_transposeCSRCode,
+    isRandFree_kosarajuIndexCode]
 
 /-- **Kosaraju's algorithm on the word RAM in `O(N + M)` instructions.** From the scratch layout
 based at `wb` (with a CSR graph `adj` of at most `Mc` arcs at `kOffAddr wb`), `sccIndexCode`
@@ -109,8 +110,8 @@ theorem sccIndexCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin N)
     fun r hr hno hne => (hs₂_fr r hr hno hne).trans (hs₁_fr r hr)
   let s₃ := s₂.set finB (kFinAddr wb N Mc)
   have hs₃_ex : ExecWithin w (ram[ finB ← ordB + nVerts ]) s₂ s₃ 1 := by
-    have htriv : s₃ = s₂.set finB (kOrdAddr wb N Mc + N) := by
-      simp only [s₃, kOrdAddr, kFinAddr]; ring_nf
+    have htriv : s₃ = s₂.set finB (kOrdAddr wb N Mc + N) :=
+      congrArg (s₂.set finB) (by simp only [kOrdAddr, kFinAddr]; omega)
     rw [htriv]
     wram_exec [hs₂_fr0, hordB, hNv]
     exact hfit.of_le (by simp only [kOrdAddr, kTopAddr]; omega)
@@ -466,20 +467,32 @@ theorem computesListInTime_sccProgram :
   obtain ⟨y, ⟨steps, hsteps, hexec⟩, hylist, hyfit⟩ := sccCode_spec G hfit
   exact ⟨steps + 1, hylist ▸ hexec.executesList outReg (by rwa [hylist]), by dsimp only; omega⟩
 
+private theorem not_readsWidth_setupCode : ¬ setupCode.ReadsWidth := by decide +kernel
+
+private theorem isRandFree_setupCode : setupCode.IsRandFree := by decide +kernel
+
 /-- `topoProgram` does not read the word width. -/
 theorem not_readsWidth_topoProgram : ¬ topoProgram.ReadsWidth :=
-  Code.not_readsWidth_program (c := topoCode) (by decide +kernel) outReg
+  Code.not_readsWidth_program (c := topoCode) (by
+    have hrev : ¬ revCopyBody.ReadsWidth := by decide +kernel
+    simp [topoCode, Code.ReadsWidth, Op.ReadsWidth, Op.bin,
+      not_readsWidth_setupCode, not_readsWidth_forwardDFSCode, hrev]) outReg
 
 /-- `topoProgram` is `rand`-free. -/
 theorem isRandFree_topoProgram : topoProgram.IsRandFree :=
-  Code.isRandFree_program.2 (by decide +kernel)
+  Code.isRandFree_program.2 (by
+    have hrev : revCopyBody.IsRandFree := by decide +kernel
+    simp [topoCode, Code.IsRandFree, isRandFree_setupCode, isRandFree_forwardDFSCode, hrev])
 
 /-- `sccProgram` does not read the word width. -/
 theorem not_readsWidth_sccProgram : ¬ sccProgram.ReadsWidth :=
-  Code.not_readsWidth_program (c := sccCode) (by decide +kernel) outReg
+  Code.not_readsWidth_program (c := sccCode) (by
+    simp [sccCode, Code.ReadsWidth, Op.ReadsWidth, Op.bin,
+      not_readsWidth_setupCode, not_readsWidth_sccIndexCode]) outReg
 
 /-- `sccProgram` is `rand`-free. -/
 theorem isRandFree_sccProgram : sccProgram.IsRandFree :=
-  Code.isRandFree_program.2 (by decide +kernel)
+  Code.isRandFree_program.2 (by
+    simp [sccCode, Code.IsRandFree, isRandFree_setupCode, isRandFree_sccIndexCode])
 
 end Cslib.Algorithms.WordRAM.DFS
