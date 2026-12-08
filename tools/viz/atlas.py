@@ -18,6 +18,7 @@ import colorsys
 import hashlib
 import json
 import math
+import shutil
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -162,10 +163,7 @@ def nested_layout(H: h.History, seed: int = 7) -> dict[str, tuple[float, float]]
         for m, (x, y) in local.items():
             out[m] = (float(c[0] + x * r), float(c[1] + y * r))
     if cache is not None:
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        for old in cache.parent.glob("atlas-layout-*.json"):
-            old.unlink()
-        cache.write_text(json.dumps(out))
+        ev._write_json_atomic(cache, out, stale_glob="atlas-layout-*.json")
     return out
 
 
@@ -215,6 +213,7 @@ class Atlas(ev.Renderer):
     def draw(self, t, state, smooth=0.08, recent=None, caption=True, comets=None):
         P = self.positions(t)
         vis = np.array([self.mid[m] for m in state.graph if m in self.mid], dtype=int)
+        vis = vis[np.isfinite(P[vis]).all(axis=1)] if len(vis) else vis
         cx, cy, span = self.camera(P[vis], smooth)
         ox, oy = self.W * 0.56, self.Hh * 0.53
 
@@ -253,28 +252,34 @@ class Atlas(ev.Renderer):
         d = ImageDraw.Draw(img, "RGBA")
         # Imports: faint within a province; between provinces, one route per pair of provinces,
         # wider for more imports.
-        if state.edges:
-            ea = np.array([self.mid[a] for a, _ in state.edges])
-            eb = np.array([self.mid[b] for _, b in state.edges])
-            same = self.sub[ea] == self.sub[eb]
-            sa, sb_ = screen(ea[same]), screen(eb[same])
-            for (x0, y0), (x1, y1) in zip(sa, sb_):
-                d.line((x0, y0, x1, y1), fill=(235, 235, 230, 16), width=1)
-            pair = Counter(zip(np.minimum(self.sub[ea[~same]], self.sub[eb[~same]]),
-                               np.maximum(self.sub[ea[~same]], self.sub[eb[~same]])))
-            centre = {}
-            for si in set(self.sub[vis]):
-                centre[si] = sp[self.sub[vis] == si].mean(axis=0)
-            top = pair.most_common(90)
-            if top:
-                hi = math.log1p(top[0][1])
-                for (a, b), n in top:
-                    if a not in centre or b not in centre:
-                        continue
-                    curve = self._curve(centre[a], centre[b])
-                    f = math.log1p(n) / hi
-                    d.line([tuple(q) for q in curve], fill=(240, 238, 230, int(8 + 26 * f)),
-                           width=max(1, int((0.6 + 2.4 * f) * u)), joint="curve")
+        edge_pairs = [(self.mid[a], self.mid[b]) for a, b in state.edges if a in self.mid and b in self.mid]
+        if edge_pairs:
+            ea = np.array([a for a, _ in edge_pairs], dtype=int)
+            eb = np.array([b for _, b in edge_pairs], dtype=int)
+            ok = np.isfinite(P[ea]).all(axis=1) & np.isfinite(P[eb]).all(axis=1)
+            ea, eb = ea[ok], eb[ok]
+            if len(ea):
+                same = self.sub[ea] == self.sub[eb]
+                if np.any(same):
+                    sa, sb_ = screen(ea[same]), screen(eb[same])
+                    for (x0, y0), (x1, y1) in zip(sa, sb_):
+                        d.line((x0, y0, x1, y1), fill=(235, 235, 230, 16), width=1)
+                if np.any(~same):
+                    pair = Counter(zip(np.minimum(self.sub[ea[~same]], self.sub[eb[~same]]),
+                                       np.maximum(self.sub[ea[~same]], self.sub[eb[~same]])))
+                    centre = {}
+                    for si in set(self.sub[vis]):
+                        centre[si] = sp[self.sub[vis] == si].mean(axis=0)
+                    top = pair.most_common(90)
+                    if top:
+                        hi = math.log1p(top[0][1])
+                        for (a, b), n in top:
+                            if a not in centre or b not in centre:
+                                continue
+                            curve = self._curve(centre[a], centre[b])
+                            f = math.log1p(n) / hi
+                            d.line([tuple(q) for q in curve], fill=(240, 238, 230, int(8 + 26 * f)),
+                                   width=max(1, int((0.6 + 2.4 * f) * u)), joint="curve")
         self._centre = {si: sp[self.sub[vis] == si].mean(axis=0) for si in set(self.sub[vis])}
         self.countries(img, sp, vis)
         d = ImageDraw.Draw(img, "RGBA")
@@ -403,11 +408,15 @@ class Atlas(ev.Renderer):
 def video(H: h.History, out: Path, seconds: float = 60, fps: int = 30, width: int = 1920,
           height: int = 1080, hold: float = 5, name: str = "atlas"):
     """The atlas growing over the library's lifetime."""
+    if not shutil.which("ffmpeg"):
+        raise SystemExit("atlas video needs ffmpeg on PATH")
+    if not H.commits:
+        raise ValueError("cannot render atlas video for empty history")
     out.mkdir(parents=True, exist_ok=True)
     R = Atlas(H, width, height)
     st = ev.State(H)
     t0, t1 = H.commits[0].time, H.commits[-1].time
-    n = int(seconds * fps)
+    n = max(1, int(seconds * fps))
     per_frame = (t1 - t0) / max(1, n - 1)
     glow_span = per_frame * fps * 0.5
     path = out / f"{name}.mp4"
@@ -416,60 +425,82 @@ def video(H: h.History, out: Path, seconds: float = 60, fps: int = 30, width: in
          "-s", f"{width}x{height}", "-r", str(fps), "-i", "-", "-c:v", "libx264",
          "-preset", "slow", "-crf", "26", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
          str(path)], stdin=subprocess.PIPE)
+    assert ff.stdin is not None
     ci = 0
     touched: dict[str, float] = {}
     img = None
     prev_edges: set = set()
     flying: list[list] = []  # [importer sub, imported sub, start frame, strength]
-    travel = int(fps * 1.3)
-    for f in range(n):
-        t = t0 + f * per_frame
-        sweep = False
-        while ci < len(H.commits) and H.commits[ci].time <= t:
-            c = H.commits[ci]
-            st.apply(c)
-            lib = [p for p, _ in c.changes if h.is_library(p)]
-            if len(lib) <= ev.SWEEP:
-                for p in lib:
-                    touched[h.module_of(p)] = c.time
-            else:
-                sweep = True
+    travel = max(1, int(fps * 1.3))
+    try:
+        for f in range(n):
+            t = t0 + f * per_frame
+            sweep = False
+            while ci < len(H.commits) and H.commits[ci].time <= t:
+                c = H.commits[ci]
+                st.apply(c)
+                lib = [p for p, _ in c.changes if h.is_library(p)]
+                if len(lib) <= ev.SWEEP:
+                    for p in lib:
+                        touched[h.module_of(p)] = c.time
+                else:
+                    sweep = True
+                ci += 1
+            st.refresh()
+            edges = set(st.edges)
+            if prev_edges and not sweep:
+                fresh = Counter()
+                for a, b in edges - prev_edges:
+                    if a in R.mid and b in R.mid:
+                        sa, sb = int(R.sub[R.mid[a]]), int(R.sub[R.mid[b]])
+                        if sa != sb:
+                            fresh[(sa, sb)] += 1
+                for (sa, sb), k in fresh.most_common(24):
+                    strength = min(1.0, math.log1p(k) / math.log(20))
+                    for j in range(min(3, 1 + k // 4)):  # a few staggered comets for big batches
+                        flying.append([sa, sb, f + 3 * j, strength])
+            prev_edges = edges
+            live = [c for c in flying if 0 <= f - c[2] <= travel]
+            flying = [c for c in flying if f - c[2] <= travel]
+            comets = [(a, b, (f - start) / travel, sg) for a, b, start, sg in live]
+            recent = (
+                {m: (t - tt) / glow_span for m, tt in touched.items() if 0 <= t - tt < glow_span}
+                if glow_span > 0
+                else {}
+            )
+            img = R.draw(t, st, smooth=1 if f == 0 else 0.06, recent=recent, comets=comets)
+            ff.stdin.write(img.tobytes())
+        while ci < len(H.commits):
+            st.apply(H.commits[ci])
             ci += 1
         st.refresh()
-        edges = set(st.edges)
-        if prev_edges and not sweep:
-            fresh = Counter()
-            for a, b in edges - prev_edges:
-                if a in R.mid and b in R.mid:
-                    sa, sb = int(R.sub[R.mid[a]]), int(R.sub[R.mid[b]])
-                    if sa != sb:
-                        fresh[(sa, sb)] += 1
-            for (sa, sb), k in fresh.most_common(24):
-                strength = min(1.0, math.log1p(k) / math.log(20))
-                for j in range(min(3, 1 + k // 4)):  # a few staggered comets for big batches
-                    flying.append([sa, sb, f + 3 * j, strength])
-        prev_edges = edges
-        live = [c for c in flying if 0 <= f - c[2] <= travel]
-        flying = [c for c in flying if f - c[2] <= travel]
-        comets = [(a, b, (f - start) / travel, sg) for a, b, start, sg in live]
-        recent = {m: (t - tt) / glow_span for m, tt in touched.items() if t - tt < glow_span}
-        img = R.draw(t, st, smooth=1 if f == 0 else 0.06, recent=recent, comets=comets)
-        ff.stdin.write(img.tobytes())
-    while ci < len(H.commits):
-        st.apply(H.commits[ci])
-        ci += 1
-    st.refresh()
-    for f in range(int(hold * fps)):
-        img = R.draw(t1, st, smooth=0.06, recent={})
-        ff.stdin.write(img.tobytes())
-    ff.stdin.close()
-    if ff.wait():
-        raise SystemExit("ffmpeg failed")
+        for f in range(int(hold * fps)):
+            img = R.draw(t1, st, smooth=0.06, recent={})
+            ff.stdin.write(img.tobytes())
+        ff.stdin.close()
+        if ff.wait():
+            raise SystemExit("ffmpeg failed")
+    finally:
+        try:
+            ff.stdin.close()
+        except OSError:
+            pass
+        if ff.poll() is None:
+            ff.terminate()
+            try:
+                ff.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                ff.kill()
+                ff.wait()
+    assert img is not None
     img.save(out / f"{name}.png")
     return [path, out / f"{name}.png"]
 
 
 def poster(H: h.History, out: Path, width: int = 3840, height: int = 2160):
+    if not H.commits:
+        raise ValueError("cannot render atlas poster for empty history")
+    out.mkdir(parents=True, exist_ok=True)
     R = Atlas(H, width, height)
     st = ev.State(H)
     for c in H.commits:

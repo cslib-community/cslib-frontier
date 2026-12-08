@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -59,29 +58,6 @@ private theorem queriesSatisfy_forward (valid : List Bool → Bool)
       (ProbOracleComp.QueriesSatisfy.query ⟨request.2, hvalid, rfl⟩)
   next => exact OracleComp.QueriesSatisfy.pure []
 
-private theorem real_reduction (valid targetValid : ℕ → List Bool → Bool)
-    (encode : ℕ → List Bool → List Bool) (outLen : ℕ → ℕ) (F : List Bool → List Bool → List Bool)
-    (ht : ∀ n query, valid n query = true → targetValid n (encode n query) = true)
-    (hF : ∀ key query, targetValid key.length query = true →
-      (F key query).length = outLen key.length)
-    (A : OracleDistinguisher) (n : ℕ) :
-    ProbComp.eval (prfRealGameOn valid (fun key q => F key (encode key.length q)) A n) =
-      ProbComp.eval (prfRealGameOn targetValid F (reduction valid encode outLen A) n) := by
-  simp only [prfRealGameOn, reduction, ProbOracleComp.run_simulate, ProbComp.eval_bind,
-    BitString.eval_sampleList]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun key hkeyMem => ?_
-  have hkey := BitString.length_of_mem_support_uniformList hkeyMem
-  refine congrArg (fun oracle => ProbComp.eval ((A n []).run oracle)) (funext fun req => ?_)
-  by_cases hq : valid n req.2 = true
-  · have htarget := ht n req.2 hq
-    have htarget' : targetValid key.length (encode n req.2) = true := by
-      rwa [hkey]
-    have hwidth := (hF key _ htarget').trans (congrArg outLen hkey)
-    simp only [prfOracleOn, precomposeWordOracleQuery, hq, htarget, hkey, ite_true,
-      ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure, List.take_of_length_le hwidth.le]
-  · simp only [prfOracleOn, precomposeWordOracleQuery, ite_eq_right hq, ProbOracleComp.run_pure]
-
-
 private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool} {outLen : ℕ → ℕ}
     (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
@@ -119,7 +95,14 @@ private theorem precompose {Admissible : OracleDistinguisher → Prop}
     have hideal : ProbComp.eval (prfIdealGameOn valid outLen A n) =
         ProbComp.eval (prfIdealGameOn targetValid outLen (reduction valid encode outLen A) n) :=
       eval_prfIdealGameOn_injective_precomposition (hi n) (ht n) A
-    simp only [real_reduction valid targetValid encode outLen F ht hlen A n, hideal, le_refl]
+    have hreal : ProbComp.eval (prfRealGameOn valid (fun key word => F key (encode key.length word))
+        A n) = ProbComp.eval (prfRealGameOn targetValid F (reduction valid encode outLen A) n) :=
+      eval_prfRealGameOn_precomposition (ht n) (fun key word hk hword => by
+        have htarget : targetValid key.length (encode n word) = true := by
+          rw [hk]
+          exact ht n word hword
+        exact (hlen key _ htarget).le.trans_eq (congrArg outLen hk)) A
+    simp only [hreal, hideal, le_refl]
 
 /-- An efficient injection from a recognized word domain to the valid query domain of a PRF
 preserves pseudorandomness. The strict oracle-PPT simulation rejects invalid queries with empty

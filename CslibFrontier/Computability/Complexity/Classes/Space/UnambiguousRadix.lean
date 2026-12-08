@@ -449,6 +449,7 @@ private noncomputable def radixStateCoeff (k : ℕ) (State : Type) [Fintype Stat
 
 /-! ### Section 1: Native linear-space callbacks (`unambiguousRadixScheduler_parts_inSpace`) -/
 
+@[local fun_prop]
 private theorem modeIsAccept_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {m : α → TargetMode} (hm : ComputableInSpace m enc encTargetMode S) :
     ComputableInSpace (fun a => m a == .accept) enc encBool S :=
@@ -615,20 +616,19 @@ private theorem modeRetainedSourceRound_parts_inSpace {k : ℕ} {State : Type} [
   let start := STCON.justesenRoundCallbackStart r.context.adjacency
   obtain ⟨hq, hn, hh, hf⟩ := modeRoundCallback_parts_inSpace ntm mode
   have hsnd := snd STCON.encJustesenSourceContext (SourceRound.encMachineState _ C)
+  have := SourceRound.answer_inSpace C
   have hentry := budget_comp_linear STCON.justesenRoundCallbackStart_inSpace
-    (budget_prod (STCON.encJustesenSourceContext_adjacency_budget
-      (fst STCON.encJustesenSourceContext SourceRound.encState))
-      (snd STCON.encJustesenSourceContext SourceRound.encState))
+    (budget_prod (STCON.encJustesenSourceContext_adjacency_budget (fst _ _)) (snd _ _))
   exact ⟨(budget_comp_linear
       (SourceRound.machine_query_inSpace C ctx N start STCON.justesenRoundCallbackReply hq)
       hsnd).of_enc_eq fun _ => rfl,
-    (SourceRoundLoop.retainedRound_next_inSpace STCON.JustesenSourceContext.size
+    SourceRoundLoop.retainedRound_next_inSpace STCON.JustesenSourceContext.size
       STCON.JustesenSourceContext.sourceID N (fun x => STCON.justesenRoundCallbackStart x.adjacency)
-      STCON.justesenRoundCallbackReply r STCON.encJustesenSourceContext C hentry hf hh hn),
+      STCON.justesenRoundCallbackReply r STCON.encJustesenSourceContext C hentry hf hh hn,
     (budget_comp_linear
       (SourceRound.machine_halted_inSpace C ctx N start STCON.justesenRoundCallbackReply)
       hsnd).of_enc_eq fun _ => rfl,
-    (budget_comp_linear (SourceRound.answer_inSpace C) hsnd).of_enc_eq fun _ => rfl⟩
+    by space [STCON.justesenRetainedSourceRoundReply]⟩
 
 private theorem modeSourceLoop_parts_inSpace {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (mode : TargetMode) :
@@ -671,32 +671,24 @@ private theorem enterRadixRound_budget {α : Type} {enc : α ↪ List Bool} {S :
       enc encUnambiguousRadixState S := by
   have hN := vertexBound_budget (k := k) hB
   have hW := budget_natSucc hN
-  have hstartID := startID_budget ntm hB
-  have hlp := STCON.encLayeredParameters_mk_budget hn hB hW hstartID
-  have hsp := budget_comp_linear STCON.seedSearchParameters_inSpace hlp
-  have hsetup := budget_comp_linear radixSetupOfParameters_inSpace hsp
+  have hlp := STCON.encLayeredParameters_mk_budget hn hB hW (startID_budget ntm hB)
+  have hsetup := budget_comp_linear radixSetupOfParameters_inSpace
+    (budget_comp_linear STCON.seedSearchParameters_inSpace hlp)
   have hfield := budget_comp_linear fieldContext_inSpace (budget_prod hW hN)
   have hloopStart := STCON.justesenSourceLoopEntryOfRequest_budget
     (fst STCON.encSeedScanRequest encFieldContext)
     (snd STCON.encSeedScanRequest encFieldContext)
-  have hsched := STCON.SeedSchedulerMachine.init_withContext_budget encFieldContext
+  have := STCON.SeedSchedulerMachine.init_withContext_budget encFieldContext
     STCON.encJustesenSourceLoopState (modeSeedSchedulerScan ntm mode)
     (fun p => STCON.justesenSourceLoopEntryOfRequest p.fst p.snd) SourceRoundLoop.reply
     hloopStart hsetup hfield
-  exact (encUnambiguousRadixState_mk_budget hn hB (budget_const mode) hfield hsched
-    (budget_const true) (budget_const false) (budget_const false)).of_enc_eq fun _ => rfl
+  space [enterRadixRound, modeSeedSchedulerFor, radixFieldContext, radixSeedSearchSetup,
+    radixLayeredParameters]
 
 private theorem unambiguousRadixScheduler_query_inSpace
     {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) :
     ComputableInSpace (unambiguousRadixScheduler ntm).query encUnambiguousRadixState encNat
       (fun st => (encUnambiguousRadixState st).length) := by
-  let E := encUnambiguousRadixState
-  have hid := budget_id (enc := E) (.refl _)
-  have hdone := encUnambiguousRadixState_done_budget hid
-  have hcnt := encUnambiguousRadixState_countingDone_budget hid
-  have hlen := encUnambiguousRadixState_inputLength_budget hid
-  have hmode := modeIsAccept_budget (encUnambiguousRadixState_mode_budget hid)
-  have hsched := encUnambiguousRadixState_scheduler_budget hid
   obtain ⟨hqOv, _, _, _⟩ := modeSourceLoop_parts_inSpace ntm .overflow
   obtain ⟨hqAc, _, _, _⟩ := modeSourceLoop_parts_inSpace ntm .accept
   obtain ⟨hschedQOv, _, _, _⟩ :=
@@ -707,89 +699,21 @@ private theorem unambiguousRadixScheduler_query_inSpace
     STCON.SeedSchedulerMachine.observations_inSpace STCON.encJustesenSourceLoopState
       dummySetup (modeSeedSchedulerScan ntm .accept)
       (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩) SourceRoundLoop.reply hqAc
-  have hmodeQ := budget_ite hmode
-    (budget_comp_linear hschedQAc hsched) (budget_comp_linear hschedQOv hsched)
-  exact (budget_ite hdone (budget_const 0)
-    (budget_ite hcnt hmodeQ hlen)).of_enc_eq fun st => by
-    dsimp only [unambiguousRadixScheduler]
-    cases st.done
-    · cases st.countingDone
-      · simp
-      · cases st.mode with
-        | overflow =>
-          exact congrArg encNat (congrFun (STCON.SeedSchedulerMachine.observations_eq
-            dummySetup dummySetup (modeSeedSchedulerScan ntm .overflow)
-            (fun r => STCON.justesenSourceLoopEntryOfRequest r st.field)
-            (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩)
-            SourceRoundLoop.reply).1 st.scheduler)
-        | accept =>
-          exact congrArg encNat (congrFun (STCON.SeedSchedulerMachine.observations_eq
-            dummySetup dummySetup (modeSeedSchedulerScan ntm .accept)
-            (fun r => STCON.justesenSourceLoopEntryOfRequest r st.field)
-            (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩)
-            SourceRoundLoop.reply).1 st.scheduler)
-    · simp
-
-private theorem unambiguousRadixScheduler_haltedTrans_inSpace
-    {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) :
-    let E := encUnambiguousRadixState
-    let encStep := encProd E NondeterministicQueryMachine.encReadChoice
-    ComputableInSpace (fun p : UnambiguousRadixState × Option Bool × Bool =>
-        if p.snd.snd then rejectRadixState
-        else match (STCON.SeedSchedulerMachine.reply p.fst.scheduler).join with
-          | none => rejectRadixState
-          | some ans => match p.fst.mode with
-            | .overflow =>
-              if ans.reachable then
-                enterRadixRound ntm p.fst.inputLength (4 * p.fst.radix) .overflow
-              else enterRadixRound ntm p.fst.inputLength p.fst.radix .accept
-            | .accept => if ans.reachable then acceptRadixState else rejectRadixState)
-      encStep E (fun p => (encStep p).length) := by
-  let E := encUnambiguousRadixState
-  let encStep := encProd E NondeterministicQueryMachine.encReadChoice
-  obtain ⟨hqOv, _, _, _⟩ := modeSourceLoop_parts_inSpace ntm .overflow
-  obtain ⟨_, _, hschedReply, _⟩ :=
-    STCON.SeedSchedulerMachine.observations_inSpace STCON.encJustesenSourceLoopState
-      dummySetup (modeSeedSchedulerScan ntm .overflow)
-      (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩) SourceRoundLoop.reply hqOv
-  have hst := fst E NondeterministicQueryMachine.encReadChoice
-  have hchoice := snd' (snd E NondeterministicQueryMachine.encReadChoice)
-  have hstLen := encUnambiguousRadixState_inputLength_budget hst
-  have hstRad := encUnambiguousRadixState_radix_budget hst
-  have hstModeAc := modeIsAccept_budget (encUnambiguousRadixState_mode_budget hst)
-  have hstSched := encUnambiguousRadixState_scheduler_budget hst
-  have hjoin : ComputableInSpace
-      (fun p => (STCON.SeedSchedulerMachine.reply p.fst.scheduler).join)
-      encStep (encOption STCON.SeedSchedulerMachine.encAnswer) (fun p => (encStep p).length) :=
-    (budget_comp_linear
-      (optionElim (none : Option STCON.SeedSchedulerMachine.Answer)
-        (budget_id (enc := encOption STCON.SeedSchedulerMachine.encAnswer) (.refl _)))
-      (budget_comp_linear hschedReply hstSched)).of_enc_eq fun p => by
-        cases STCON.SeedSchedulerMachine.reply p.fst.scheduler <;> rfl
-  have hansReach := budget_comp_linear
-    (optionElim false
-      (STCON.SeedSchedulerMachine.encAnswer_reachable_budget
-        (budget_id (enc := STCON.SeedSchedulerMachine.encAnswer) (.refl _)))) hjoin
-  have hovTrans := budget_ite hansReach
-    (enterRadixRound_budget ntm .overflow hstLen (budget_natMul (budget_const 4) hstRad))
-    (enterRadixRound_budget ntm .accept hstLen hstRad)
-  have hacTrans : ComputableInSpace
-      (fun x => if ((STCON.SeedSchedulerMachine.reply x.fst.scheduler).join.elim false
-        fun c => c.reachable) then acceptRadixState else rejectRadixState)
-      encStep E (fun p => (encStep p).length) :=
-    budget_ite hansReach (budget_const acceptRadixState) (budget_const rejectRadixState)
-  refine (budget_ite hchoice (budget_const rejectRadixState)
-    (budget_ite (budget_optionIsSome hjoin) (budget_ite hstModeAc hacTrans hovTrans)
-      (budget_const rejectRadixState))).of_enc_eq ?_
-  rintro ⟨st, _, choice⟩
-  refine congrArg encUnambiguousRadixState ?_
-  cases choice
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    cases (STCON.SeedSchedulerMachine.reply st.scheduler).join with
-    | none => simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-    | some _ =>
-      cases st.mode <;> simp only [Option.isSome_some, Option.elim_some, ↓reduceIte] <;> rfl
-  · simp only [↓reduceIte]
+  have hmodeQ (st : UnambiguousRadixState) :
+      (match st.mode with
+        | .overflow => (modeSeedSchedulerFor ntm .overflow dummySetup st.field).query st.scheduler
+        | .accept => (modeSeedSchedulerFor ntm .accept dummySetup st.field).query st.scheduler) =
+      if st.mode == .accept then
+        (modeSeedSchedulerFor ntm .accept dummySetup ⟨0, 0, []⟩).query st.scheduler
+      else (modeSeedSchedulerFor ntm .overflow dummySetup ⟨0, 0, []⟩).query st.scheduler := by
+    cases st.mode <;>
+      exact congrFun (STCON.SeedSchedulerMachine.observations_eq dummySetup dummySetup
+        (modeSeedSchedulerScan ntm _)
+        (fun r => STCON.justesenSourceLoopEntryOfRequest r st.field)
+        (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩)
+        SourceRoundLoop.reply).1 st.scheduler
+  simp only [unambiguousRadixScheduler, hmodeQ]
+  space [modeSeedSchedulerFor]
 
 private theorem unambiguousRadixScheduler_next_inSpace
     {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) :
@@ -799,76 +723,69 @@ private theorem unambiguousRadixScheduler_next_inSpace
       (fun p => (encProd encUnambiguousRadixState
         NondeterministicQueryMachine.encReadChoice p).length) := by
   let E := encUnambiguousRadixState
+  let encStep := encProd E NondeterministicQueryMachine.encReadChoice
   have hloopStart := STCON.justesenSourceLoopEntryOfRequest_budget
     (fst STCON.encSeedScanRequest encFieldContext)
     (snd STCON.encSeedScanRequest encFieldContext)
   obtain ⟨hqOv, hnOv, hhOv, hrOv⟩ := modeSourceLoop_parts_inSpace ntm .overflow
   obtain ⟨_, hnAc, hhAc, hrAc⟩ := modeSourceLoop_parts_inSpace ntm .accept
-  obtain ⟨_, hschedHOv, _, _⟩ :=
+  obtain ⟨_, hschedHOv, hschedReply, _⟩ :=
     STCON.SeedSchedulerMachine.observations_inSpace STCON.encJustesenSourceLoopState
       dummySetup (modeSeedSchedulerScan ntm .overflow)
       (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩) SourceRoundLoop.reply hqOv
-  have hst := fst E NondeterministicQueryMachine.encReadChoice
-  have hrc := snd E NondeterministicQueryMachine.encReadChoice
-  have hsym := fst' hrc
-  have hchoice := snd' hrc
-  have hstLen := encUnambiguousRadixState_inputLength_budget hst
-  have hstRad := encUnambiguousRadixState_radix_budget hst
-  have hstMode := encUnambiguousRadixState_mode_budget hst
-  have hstModeAc := modeIsAccept_budget hstMode
-  have hstField := encUnambiguousRadixState_field_budget hst
-  have hstSched := encUnambiguousRadixState_scheduler_budget hst
-  have hstCnt := encUnambiguousRadixState_countingDone_budget hst
-  have hstDone := encUnambiguousRadixState_done_budget hst
-  have hstAcc := encUnambiguousRadixState_accepted_budget hst
-  have hstartRad := budget_natMul (budget_natAdd hstLen (budget_const 2))
-    (budget_const (2 ^ (Fintype.card (Option State) + 2)))
-  have hboot := budget_ite hchoice (budget_const rejectRadixState)
-    (budget_ite (budget_optionIsSome hsym)
-      (encUnambiguousRadixState_mk_budget (budget_natSucc hstLen) hstRad hstMode hstField hstSched
-        hstCnt hstDone hstAcc)
-      (enterRadixRound_budget ntm .overflow hstLen hstartRad))
-  have hstepOv := STCON.SeedSchedulerMachine.next_withContext_inSpace encFieldContext
-    STCON.encJustesenSourceLoopState dummySetup (modeSeedSchedulerScan ntm .overflow)
+  have hjoin := (budget_comp_linear
+    (optionElim (none : Option STCON.SeedSchedulerMachine.Answer)
+      (budget_id (enc := encOption STCON.SeedSchedulerMachine.encAnswer) (.refl _)))
+    (budget_comp_linear hschedReply
+      (encUnambiguousRadixState_scheduler_budget
+        (fst E NondeterministicQueryMachine.encReadChoice)))).of_enc_eq
+    (g := fun p : UnambiguousRadixState × Option Bool × Bool =>
+      (STCON.SeedSchedulerMachine.reply p.1.scheduler).join)
+    fun p => by cases STCON.SeedSchedulerMachine.reply p.1.scheduler <;> rfl
+  have := budget_comp_linear (optionElim false
+    (STCON.SeedSchedulerMachine.encAnswer_reachable_budget
+      (budget_id (enc := STCON.SeedSchedulerMachine.encAnswer) (.refl _)))) hjoin
+  have := enterRadixRound_budget (enc := encStep) (S := fun p => (encStep p).length) ntm .overflow
+    (n := fun p => p.1.inputLength) (B := fun p => startRadix State p.1.inputLength)
+    (by space) (by space [startRadix])
+  have := enterRadixRound_budget (enc := encStep) (S := fun p => (encStep p).length) ntm .overflow
+    (n := fun p => p.1.inputLength) (B := fun p => 4 * p.1.radix) (by space) (by space)
+  have := enterRadixRound_budget (enc := encStep) (S := fun p => (encStep p).length) ntm .accept
+    (n := fun p => p.1.inputLength) (B := fun p => p.1.radix) (by space) (by space)
+  have hctx : ComputableInSpace
+      (fun p : UnambiguousRadixState × Option Bool × Bool => (p.1.scheduler, p.1.field, p.2))
+      encStep (encProd (STCON.SeedSchedulerMachine.encState STCON.encJustesenSourceLoopState)
+        (encProd encFieldContext NondeterministicQueryMachine.encReadChoice))
+      (fun p => (encStep p).length) := by space
+  have hnextOv := budget_comp_linear (STCON.SeedSchedulerMachine.next_withContext_inSpace
+    encFieldContext STCON.encJustesenSourceLoopState dummySetup
+    (modeSeedSchedulerScan ntm .overflow)
     (fun p => STCON.justesenSourceLoopEntryOfRequest p.fst p.snd) SourceRoundLoop.reply
-    hloopStart hhOv hrOv hnOv
-  have hstepAc := STCON.SeedSchedulerMachine.next_withContext_inSpace encFieldContext
-    STCON.encJustesenSourceLoopState dummySetup (modeSeedSchedulerScan ntm .accept)
+    hloopStart hhOv hrOv hnOv) hctx
+  have hnextAc := budget_comp_linear (STCON.SeedSchedulerMachine.next_withContext_inSpace
+    encFieldContext STCON.encJustesenSourceLoopState dummySetup (modeSeedSchedulerScan ntm .accept)
     (fun p => STCON.justesenSourceLoopEntryOfRequest p.fst p.snd) SourceRoundLoop.reply
-    hloopStart hhAc hrAc hnAc
-  have hstepIn := budget_prod hstSched (budget_prod hstField hrc)
-  have hliveStep := encUnambiguousRadixState_mk_budget hstLen hstRad hstMode hstField
-    (budget_ite hstModeAc (budget_comp_linear hstepAc hstepIn) (budget_comp_linear hstepOv hstepIn))
-    hstCnt hstDone hstAcc
-  have hround := budget_ite (budget_comp_linear hschedHOv hstSched)
-    (unambiguousRadixScheduler_haltedTrans_inSpace ntm) hliveStep
-  refine (budget_ite hstDone hst (budget_ite hstCnt hround hboot)).of_enc_eq ?_
-  rintro ⟨st, sym, choice⟩
-  refine congrArg encUnambiguousRadixState ?_
-  dsimp only [unambiguousRadixScheduler]
-  cases hd : st.done
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    cases hc : st.countingDone
-    · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true]
-      cases choice
-      · cases sym <;> rfl
-      · rfl
-    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      have hhEq : (modeSeedSchedulerFor ntm st.mode dummySetup st.field).halted st.scheduler =
-          (STCON.SeedSchedulerMachine.machine dummySetup (modeSeedSchedulerScan ntm .overflow)
-            (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩)
-            SourceRoundLoop.reply).halted st.scheduler := by
-        dsimp only [modeSeedSchedulerFor]
-        rw [STCON.SeedSchedulerMachine.machine_halted, STCON.SeedSchedulerMachine.machine_halted]
-      rw [hhEq]
-      cases hh : (STCON.SeedSchedulerMachine.machine dummySetup
-          (modeSeedSchedulerScan ntm .overflow)
-          (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩)
-          SourceRoundLoop.reply).halted st.scheduler
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        cases st.mode <;> simp [modeSeedSchedulerFor]
-      · simp only [↓reduceIte]
-  · simp
+    hloopStart hhAc hrAc hnAc) hctx
+  dsimp only at hnextOv hnextAc
+  have hhEq (st : UnambiguousRadixState) :
+      (modeSeedSchedulerFor ntm st.mode dummySetup st.field).halted st.scheduler =
+        (modeSeedSchedulerFor ntm .overflow dummySetup ⟨0, 0, []⟩).halted st.scheduler := by
+    simp only [modeSeedSchedulerFor, STCON.SeedSchedulerMachine.machine_halted]
+  have hmodeNext (st : UnambiguousRadixState) (rc : Option Bool × Bool) :
+      (modeSeedSchedulerFor ntm st.mode dummySetup st.field).next (st.scheduler, rc) =
+        if st.mode == .accept then
+          (modeSeedSchedulerFor ntm .accept dummySetup st.field).next (st.scheduler, rc)
+        else (modeSeedSchedulerFor ntm .overflow dummySetup st.field).next (st.scheduler, rc) := by
+    cases st.mode <;> rfl
+  have hmatch (o : Option STCON.SeedSchedulerMachine.Answer) (m : TargetMode)
+      (a b c d : UnambiguousRadixState) :
+      (match o with | none => a | some ans => match m with
+        | .overflow => if ans.reachable then b else c
+        | .accept => if ans.reachable then d else a) =
+      if o.isSome then if m == .accept then (if o.elim false (·.reachable) then d else a)
+        else (if o.elim false (·.reachable) then b else c) else a := by cases o <;> cases m <;> rfl
+  simp only [unambiguousRadixScheduler, hhEq, hmodeNext, hmatch]
+  space [modeSeedSchedulerFor]
 
 private theorem unambiguousRadixScheduler_parts_inSpace
     {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) :

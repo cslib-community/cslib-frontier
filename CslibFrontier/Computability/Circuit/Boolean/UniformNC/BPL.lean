@@ -354,14 +354,11 @@ private theorem bplBaseBitGate_inSpace {α : Type} {encIn : α ↪ List Bool} {B
     ComputableInSpace (fun x => bplBaseBitGate M c (n x) (u x) (v x) (b x))
       encIn encGate Bs := by
   have hB := radix_budget (radixExponent State c) hn
-  have hq := queryIndex_budget (k := k) hB hu
-  have he0 := countBit_inSpace (coinCountWithSymbol_budget M hB hn hu hv
-    (budget_const (encB := encOption encBool) (some false))) hb
-  have he1 := countBit_inSpace (coinCountWithSymbol_budget M hB hn hu hv
-    (budget_const (encB := encOption encBool) (some true))) hb
-  have heNone := countBit_inSpace (coinCountWithSymbol_budget M hB hn hu hv
-    (budget_const (encB := encOption encBool) none)) hb
-  exact inputQueryGate_inSpace hn hq he0 he1 heNone
+  have hcnt (o : Option Bool) :=
+    countBit_inSpace (coinCountWithSymbol_budget M hB hn hu hv (by space : ComputableInSpace
+      (fun _ => o) encIn (encOption encBool) Bs)) hb
+  exact inputQueryGate_inSpace hn (queryIndex_budget (k := k) hB hu) (hcnt (some false))
+    (hcnt (some true)) (hcnt none)
 
 private theorem computableInLogSpace_bplCircuit :
     Circuit.IsLogspaceUniform encOp (bplCircuit M c d) := by

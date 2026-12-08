@@ -2461,6 +2461,14 @@ Chapter 13 (universal source coding): the Lempel–Ziv tree-structured (incremen
 The library cites only the section; secondary sources disagree on the lemma's number.
 The section, the lemma's statement and the example were taken from secondary course material and search summaries and were not checked against the printed book.
 
+<a id="cramerdodisfehrpadrowichs2008"></a>
+## cramerdodisfehrpadrowichs2008
+
+Ronald Cramer, Yevgeniy Dodis, Serge Fehr, Carles Padró, and Daniel Wichs.
+"Detection of Algebraic Manipulation with Applications to Robust Secret Sharing and Fuzzy Extractors."
+*Advances in Cryptology -- EUROCRYPT 2008*, LNCS 4965, pp. 471--488, Springer, 2008 (bibliography key `CramerDodisFehrPadroWichs2008`). https://doi.org/10.1007/978-3-540-78967-3_27 and open proceedings copy https://homepages.cwi.nl/~fehr/mypapers/CDFPW08.pdf (verified firsthand on 2026-12-08 UTC).
+Cited in [AMDCode.lean](../CslibFrontier/Crypto/Primitives/AMDCode.lean) and [AMD.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AMD.lean) for Definition 1 (p. 475, strong AMD codes and weak-AMD remark), Section 2.1 / Theorem 2 (pp. 476--477, systematic polynomial AMD code), Section 3 / Definition 4 / Theorem 3 (pp. 478--479, generic LSSS + AMD compilation), and the Section 3 (p. 479) prose remark motivating our original order-independent honest-majority robust Shamir sharpening.
+
 <a id="cremermclean88"></a>
 ## cremermclean88
 

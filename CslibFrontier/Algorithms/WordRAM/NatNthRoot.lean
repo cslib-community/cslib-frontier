@@ -82,24 +82,22 @@ theorem exec {w : ℕ} (x : Data 6) (hm : 1 ≤ x.regs m) (h1 : Fits w 1)
   wram_exec * [program]
   let I (y : Data 6) : Prop :=
     y.regs i ≤ e ∧ (y.regs p = b ^ y.regs i ∨ (N < y.regs p ∧ N < b ^ e)) ∧ y.mem = x.mem
-  refine WP.loop_invariant (T := 4) I (fun y => e - y.regs i)
-    (by dsimp only [I]; wram_simp; exact ⟨Nat.zero_le _, Or.inl (pow_zero b).symm⟩) ?_ ?_
+  wram_loop_invariant I measure (fun y => e - y.regs i) cost 4 [b, e, N]
+  · exact ⟨Nat.zero_le _, Or.inl (pow_zero b).symm⟩
   · rintro v mem ⟨hyi, hyp, hymem⟩ hc
-    wram_simp [Cond.holds_lt, b, e, N] at hyi hyp hymem hc
     unfold body
     by_cases hover : N < v p
     · wram_exec * [hover]
-      wram_simp [I, b, e, N, le_rfl, hymem]
+      wram_simp [b, e, N, le_rfl, hymem]
       exact ⟨Or.inr ⟨hover,
         hyp.elim (fun h => hover.trans_le (h ▸ Nat.pow_le_pow_right hm hyi)) And.right⟩, by omega⟩
     · have hpow : v p = b ^ v i := hyp.resolve_right fun h => hover h.1
       have hmul : Fits w (v p * b) := by
         fits [Nat.mul_le_mul_right b (show v p ≤ N by omega)]
       wram_exec * [hover, hmul]
-      wram_simp [I, b, e, N, hpow, ← pow_succ, hymem]
+      wram_simp [b, e, N, hpow, ← pow_succ, hymem]
       exact ⟨⟨by omega, Or.inl trivial⟩, by omega⟩
   · rintro v mem ⟨hyi, hyp, hymem⟩ hc
-    wram_simp [Cond.holds_lt, b, e, N] at hyi hyp hymem hc ⊢
     rw [show v i = e by omega] at hyp
     exact ⟨by omega, hyp.elim (fun h => by rw [h]) fun h => ⟨by omega, by omega⟩,
       fun hle => hyp.resolve_right fun h => by omega, hymem⟩
@@ -168,21 +166,18 @@ theorem exec {w : ℕ} (x : Data 10) (hk : 1 ≤ x.regs k) (hkfit : Fits w (x.re
       y.regs k = x.regs k ∧ y.regs one = 1 ∧ y.regs two = 2 ∧ y.mem = x.mem := by
   set N := x.regs n
   set e := x.regs k
-  have he0 : e ≠ 0 := by omega
+  have he0 : x.regs k ≠ 0 := by omega
   have h1 : Fits w 1 := by fits
   have hn1 : Fits w (N + 1) := by fits [show N + 1 ≤ N * N + 2 * N + 2 by nlinarith]
   wram_exec * [program]
   let I (y : Data 10) : Prop := y.regs one = 1 ∧ y.regs t = y.regs lo + 1 ∧
     y.regs lo < y.regs hi ∧ y.regs hi ≤ N + 1 ∧ y.regs lo ^ e ≤ N ∧ N < y.regs hi ^ e ∧
     y.mem = x.mem
-  refine WP.loop_invariant (T := 6 * e + 11) I (fun y => Nat.clog 2 (y.regs hi - y.regs lo))
-    ?_ ?_ ?_
-  · dsimp only [I]
-    wram_simp
-    exact ⟨le_rfl, by simp [he0],
+  wram_loop_invariant I measure (fun y => Nat.clog 2 (y.regs hi - y.regs lo))
+    cost (6 * e + 11) [N, e]
+  · exact ⟨le_rfl, by simp [he0],
       Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.le_self_pow he0 _)⟩
   · rintro v mem ⟨hyo, hyt, hlohi, hhi, hlo, hhip, hymem⟩ hc
-    wram_simp [Cond.holds_lt, N, e] at hyo hyt hlohi hhi hlo hhip hymem hc
     set l := v lo
     set h := v hi
     have hgap : l + 1 < h := by omega
@@ -204,17 +199,14 @@ theorem exec {w : ℕ} (x : Data 10) (hk : 1 ≤ x.regs k) (hkfit : Fits w (x.re
     wram_exec * [hy₂n, hy₂o, hy₂m, hy₂lo, hy₂hi]
     · have hpow : N < ((l + h) / 2) ^ e := by
         by_contra hle; exact absurd (hple.mpr (not_lt.mp hle)) (not_le.mpr hc)
-      dsimp only [I]
       wram_simp [hy₂o, hy₂lo, hy₂mem, hymem]
       exact ⟨⟨by omega, by omega, hlo, hpow⟩,
         Nat.clog_two_lt_clog_two_of_le_half (by omega) (by omega)⟩
     · have hpow : ((l + h) / 2) ^ e ≤ N := hple.mp (not_lt.mp hc)
-      dsimp only [I]
       wram_simp [hy₂o, hy₂hi, hy₂mem, hymem]
       exact ⟨⟨by omega, hhi, hpow, hhip⟩,
         Nat.clog_two_lt_clog_two_of_le_half (by omega) (by omega)⟩
   · rintro v mem ⟨hyo, hyt, hlohi, -, hlo, hhip, hymem⟩ hc
-    wram_simp [Cond.holds_lt, N, e] at hyo hyt hlohi hlo hhip hymem hc ⊢
     have hhi : v hi = v lo + 1 := by omega
     rw [hhi] at hhip
     exact ⟨by rw [show 6 * e + 11 + 2 = 6 * e + 13 by omega],

@@ -11,13 +11,8 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.DirectedCycl
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Problems.Graph.VertexColors
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Feedback vertex sets
@@ -132,6 +127,7 @@ every arc between declared vertices with nonzero numbers increases the number. -
 private def check (x : FeedbackVertexSetInstance × List ℕ) : Bool :=
   decide (zeroCount x ≤ x.1.bound) && x.1.graph.edges.all (arcOK x)
 
+@[local fun_prop]
 private theorem computableInPolyTime_arcOK :
     ComputableInPolyTime (fun p : (FeedbackVertexSetInstance × List ℕ) × (ℕ × ℕ) => arcOK p.1 p.2)
       (encProd (encProd encFeedbackVertexSet (encList encNat)) (encProd encNat encNat))
@@ -140,11 +136,10 @@ private theorem computableInPolyTime_arcOK :
 
 private theorem computableInPolyTime_check :
     ComputableInPolyTime check (encProd encFeedbackVertexSet (encList encNat)) encBool := by
-  have hz : ComputableInPolyTime zeroCount
-      (encProd encFeedbackVertexSet (encList encNat)) encUnary :=
-    countPWithInput (by fun_prop) (by fun_prop)
-  exact bool_and.comp ((binary_le' (unary_to_binary.comp hz) (by fun_prop)).prod
-    (allWithInput (encGraph_edges_polyTime (by fun_prop)) computableInPolyTime_arcOK))
+  have : ComputableInPolyTime zeroCount
+      (encProd encFeedbackVertexSet (encList encNat)) encNat :=
+    unary_to_binary.comp (g := zeroCount) (by polytime [zeroCount])
+  polytime [check]
 
 /-- The distinct declared vertices numbered `0` are counted by `zeroCount`. -/
 private theorem zeroCount_eq (x : FeedbackVertexSetInstance × List ℕ) :
@@ -300,17 +295,14 @@ unary and compared with the binary target. -/
 @[fun_prop]
 theorem computableInPolyTime_toFeedbackVertexSet :
     ComputableInPolyTime toFeedbackVertexSet encVertexCoverInstance encFeedbackVertexSet := by
-  have hn : ComputableInPolyTime (fun x : VertexCoverInstance => x.graph.vertices.toFinset.card)
+  have hnU : ComputableInPolyTime (fun x : VertexCoverInstance => x.graph.vertices.toFinset.card)
       encVertexCoverInstance encUnary := by
     simp_rw [← Graph.length_distinctVertices]
-    exact (length_list encNat).comp (Graph.computableInPolyTime_distinctVertices.comp (by fun_prop))
-  have hb : ComputableInPolyTime (fun x : VertexCoverInstance => bidirect x.graph)
-      encVertexCoverInstance encGraph := by fun_prop [bidirect]
-  have heq : toFeedbackVertexSet = fun x : VertexCoverInstance =>
-      if decide (x.k ≤ x.graph.vertices.toFinset.card) then ⟨bidirect x.graph, x.k⟩
-      else ⟨⟨[0], [(0, 0)]⟩, 0⟩ :=
-    funext fun _ => by simp only [toFeedbackVertexSet, decide_eq_true_eq]
-  exact heq ▸ ite' (binary_le' (by fun_prop) (unary_to_binary.comp hn)) (by fun_prop) (const _)
+    polytime
+  have hn : ComputableInPolyTime (fun x : VertexCoverInstance => x.graph.vertices.toFinset.card)
+      encVertexCoverInstance encNat :=
+    unary_to_binary.comp hnU
+  polytime [toFeedbackVertexSet, bidirect]
 
 end VertexCover
 

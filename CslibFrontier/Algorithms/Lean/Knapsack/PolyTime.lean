@@ -12,10 +12,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The knapsack dynamic program and FPTAS run in polynomial time
@@ -124,20 +124,14 @@ theorem computableInPolyTime_profitDP (hw : ComputableInPolyTime w encI encNat)
     (hp : ComputableInPolyTime p encI encUnary) (hpl : ∀ a, p a ≤ (encI a).length) :
     ComputableInPolyTime (fun x : ℕ × List ι => profitDP w p x.1 x.2)
       (encProd encNat (encList encI)) (encList encI) := by
-  have hp' : ComputableInPolyTime p encI encNat := ComputableInPolyTime.unary_to_binary.comp hp
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × List ι) × Option (List ι) => selectStep w p q.1.1 q.1.2 q.2)
-      (encProd (encProd encNat (encList encI)) (encSilentOption (encList encI)))
-        (encList encI) := by
-    unfold selectStep
-    refine optionElimWithInput (snd _ _) ((fst _ _).snd') ?_
-    fun_prop
+  have hp' : ComputableInPolyTime p encI encNat := unary_to_binary.comp hp
+  have := computableInPolyTime_profitTable hw hp hpl
   refine foldlWith (encA := encSilentOption (encList encI))
     (encL := encList (encSilentOption (encList encI)))
     (encB := encList encI) (encP := encNat)
     (par := fun x : ℕ × List ι => x.1) (list := fun x => profitTable w p x.2)
-    (init := fun _ => []) (step := selectStep w p) (fst _ _)
-    ((computableInPolyTime_profitTable hw hp hpl).comp (snd encNat (encList encI))) (const _) hstep
+    (init := fun _ => []) (step := selectStep w p) (by polytime) (by polytime) (by polytime)
+    (by polytime [selectStep])
     (B := fun x => (encProd encNat (encList encI) x).length) .self fun x i _ => ?_
   have := length_encList_sublist encI (foldl_selectStep_sublist (w := w) (p := p) (B := x.1)
     (l := x.2) (L := (profitTable w p x.2).take i)
@@ -160,14 +154,14 @@ abbrev encItems : List (ℕ × ℕ) ↪ List Bool := encList (encProd encNat enc
 /-- The framed item-list encoding followed by the binary capacity. -/
 abbrev encInstance : (List (ℕ × ℕ) × ℕ) ↪ List Bool := encProd encItems encNat
 
+@[local fun_prop]
 private theorem computableInPolyTime_maxValue :
     ComputableInPolyTime maxValue encItems encNat := by
-  have hm := (fst encInstance (encProd encNat encNat)).snd'
-  have ha := (snd encInstance (encProd encNat encNat)).snd'
   have hstep : ComputableInPolyTime
       (fun q : (List (ℕ × ℕ) × ℕ) × (ℕ × ℕ) => max q.1.2 q.2.2)
       (encProd encInstance (encProd encNat encNat)) encNat := by
-    simpa only [max_def, decide_eq_true_eq] using ite (binary_le' hm ha) ha hm
+    simp only [max_def]
+    polytime
   exact foldlWithInput_of_bounded_growth (encA := encProd encNat encNat)
     (encB := encNat) (encL := encItems)
     (list := id) (init := fun _ => 0) (step := fun _ m a => max m a.2) (const _)
@@ -185,31 +179,17 @@ theorem computableInPolyTime_fptas :
       (encProd encUnary encInstance)
       encItems := by
   have hF : ComputableInPolyTime (fun x : ℕ × (List (ℕ × ℕ) × ℕ) => fits x.2.2 x.2.1)
-      (encProd encUnary encInstance)
-      encItems := by
-    unfold fits
-    fun_prop
-  have hN : ComputableInPolyTime
-      (fun x : ℕ × (List (ℕ × ℕ) × ℕ) => (fits x.2.2 x.2.1).length * x.1)
-      (encProd encUnary encInstance) encUnary :=
-    unary_mul' ((length_list (encProd encNat encNat)).comp hF) (fst _ _)
-  have hP := computableInPolyTime_maxValue.comp hF
+      (encProd encUnary encInstance) encItems := by polytime [fits]
   have hR : ComputableInPolyTime (fun x : ℕ × (List (ℕ × ℕ) × ℕ) =>
       roundValues ((fits x.2.2 x.2.1).length * x.1) (maxValue (fits x.2.2 x.2.1))
         (fits x.2.2 x.2.1))
       (encProd encUnary encInstance)
       (encList (encProd (encProd encNat encNat) encUnary)) := by
-    have hfst := fst (encProd encUnary encInstance) (encProd encNat encNat)
-    have hsnd := snd (encProd encUnary encInstance) (encProd encNat encNat)
-    have hNq := hN.comp hfst
-    have hdiv := ComputableInPolyTime.binary_div.comp
-      ((binary_mul' hsnd.snd' (ComputableInPolyTime.unary_to_binary.comp hNq)).prod (hP.comp hfst))
-    exact mapWithInput hF (hsnd.prod (binary_min_unary' hNq hdiv))
+    refine mapWithInput hF (ComputableInPolyTime.prod (by polytime)
+      (binary_min_unary' (by polytime [fits]) (by polytime [fits])))
   have hDP := computableInPolyTime_profitDP (encI := encProd (encProd encNat encNat) encUnary)
-    (w := fun a : (ℕ × ℕ) × ℕ => a.1.1) (p := Prod.snd) (fst _ _).fst' (snd _ _)
-    fun _ => by enc_len
-  have hS := hDP.comp ((snd encUnary encInstance).snd'.prod hR)
-  exact mapWithInput hS (snd _ _).fst'
+    (w := fun ((w, _), _) => w) (p := Prod.snd) (by polytime) (by polytime) fun _ => by enc_len
+  polytime [fptas]
 
 end FPTAS
 

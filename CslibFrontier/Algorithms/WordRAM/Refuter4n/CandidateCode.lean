@@ -145,13 +145,11 @@ private theorem exec_parityCode {w K X : ℕ} (x : Data 48) (hX : x.regs pX = X)
       y.regs pA = parityWord K X := by
     refine WP.exists_execWithin ?_
     wram_exec * [parityCode]
-    refine WP.loop_count (N := K) (T := 3)
+    wram_loop_count
       (fun k z => z.mem = x.mem ∧ z.regs pA = (List.range k).foldl (fun a j => a ^^^ (X >>> j)) 0 ∧
-        z.regs pX = X >>> k) (by decide) (by wram_simp; exact hK)
-      (by wram_simp; exact Nat.zero_le _)
-      ⟨by wram_simp, by wram_simp; rfl, by wram_simp; rw [hX]; rfl⟩ ?_ ?_
+        z.regs pX = X >>> k) limit K cost 3 [hK, hX]
+    · exact ⟨rfl, rfl⟩
     · intro k hk v m hidx ⟨hm, hA, hx⟩
-      wram_simp at hidx hm hA hx
       subst hm
       have f₁ := foldl_xor_lt hfX (k + 1)
       rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil] at f₁
@@ -160,7 +158,6 @@ private theorem exec_parityCode {w K X : ℕ} (x : Data 48) (hX : x.regs pX = X)
       wram_simp
       rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
     · intro v m hidx ⟨hm, hA, hx⟩
-      wram_simp at hidx hm hA hx
       subst hm
       wram_exec * [hidx, hA, hone]
       exact ⟨by wram_simp, by wram_simp [parityWord]⟩
@@ -239,13 +236,11 @@ private theorem exec_freeLoop {w N d F i : ℕ} (x : Data 48) (hN : x.regs SReg.
     decide
   obtain ⟨y, hy, hmy, hWy⟩ : ∃ y, ExecWithin w freeLoop x y (N * 11 + 2) ∧ y.mem = x.mem ∧
       y.regs fW = freeScan N d F i := by
-    refine WP.exists_execWithin ?_
-    refine WP.loop_count (N := N) (T := 9)
+    wram_loop_count
       (fun k z => z.mem = x.mem ∧ z.regs fW = ((List.range k).foldl (freeStep d F) (0, i)).1 ∧
-        z.regs fY = ((List.range k).foldl (freeStep d F) (0, i)).2) (by decide) hN
-      (by rw [hx]; exact Nat.zero_le _) ⟨rfl, by rw [hx, hW]; rfl, by rw [hx, hY]; rfl⟩ ?_ ?_
+        z.regs fY = ((List.range k).foldl (freeStep d F) (0, i)).2) limit N cost 9 [hx, hW, hY]
+    · exact ⟨rfl, rfl⟩
     · intro k hlt v m hk ⟨hmz, hWz, hYz⟩
-      wram_simp at hk hmz hWz hYz
       subst hmz
       obtain ⟨b₁, b₂⟩ := foldl_freeStep_lt (N := N) (F := F) hi (Nat.le_of_lt hlt)
       obtain ⟨c₁, c₂⟩ := foldl_freeStep_lt (N := N) (F := F) hi (Nat.succ_le_of_lt hlt)
@@ -273,8 +268,7 @@ private theorem exec_freeLoop {w N d F i : ℕ} (x : Data 48) (hN : x.regs SReg.
       wram_exec * [freeBody, hF, h1, hd, hm, hk, hWz, hYz]
       exact ⟨by wram_simp, by wram_simp, by wram_simp [hstep], by wram_simp [hstep]⟩
     · intro v m hk ⟨hmz, hWz, _⟩
-      wram_simp at hk hmz hWz ⊢
-      exact ⟨by rw [hx]; omega, hmz, by rw [hWz, freeScan]⟩
+      exact ⟨by omega, hmz, by rw [hWz, freeScan]⟩
   exact ⟨y, hy, hmy, hWy, fun j h₁ h₂ h₃ h₄ h₅ => hy.regs_eq (hpres j h₁ h₂ h₃ h₄ h₅)⟩
 
 /-! ### The assignment word -/
@@ -505,12 +499,11 @@ private theorem exec_pointCode {w b N E n A : ℕ} {P : PackedState} (x : Data 4
       y.mem = x.mem ∧ y.regs SReg.point = pCandidateWord N P A := by
     refine WP.exists_execWithin ?_
     wram_exec * [pointCode, pointInit, hb, hN, hE, hA, h1]
-    refine WP.loop_count (N := n) (T := 5 * N + 16)
+    wram_loop_count
       (fun k z => z.mem = x.mem ∧ z.regs SReg.point = ∑ i ∈ Finset.range k, (val i).toNat * 2 ^ i ∧
-        z.regs gAd = R + k) (by decide) (by wram_simp; exact hn) (by wram_simp; omega)
-      ⟨by wram_simp, by wram_simp; rfl, by wram_simp; omega⟩ ?_ ?_
+        z.regs gAd = R + k) limit n cost (5 * N + 16) [hn]
+    · exact ⟨rfl, by omega⟩
     · intro k hk v m hidx ⟨hm, hp, ha⟩
-      wram_simp at hidx hm hp ha
       subst hm
       have hrow : x.mem (R + k) = P.phiRows.getD k 0 := by
         rw [hR, show b + (N + N + N + 5) + E + k = b + 5 + 3 * N + E + k by omega]
@@ -536,7 +529,6 @@ private theorem exec_pointCode {w b N E n A : ℕ} {P : PackedState} (x : Data 4
       refine ⟨by wram_simp, by wram_simp [hm'], by wram_simp; rw [Finset.sum_range_succ, hsh],
         by wram_simp; omega⟩
     · intro v m hidx ⟨hm, hp, ha⟩
-      wram_simp at hidx hm hp ha ⊢
       refine ⟨?_, hm, by rw [hp, pCandidateWord, hP.phiRows_length]⟩
       have : n * (5 * N + 16 + 2) = n * (5 * N + 18) := rfl
       omega
@@ -730,12 +722,11 @@ private theorem exec_circuitCode {w n s o pt : ℕ} (L : List LineWords) (x : Da
       y.regs SReg.value = (circuitWord n L pt s >>> o) &&& 1 := by
     refine WP.exists_execWithin ?_
     wram_exec * [circuitCode, circInit, hpt, hs]
-    refine WP.loop_count (N := s) (T := 21)
+    wram_loop_count
       (fun k z => z.mem = x.mem ∧ z.regs SReg.value = circuitWord n L pt k ∧
-        z.regs cAd = 3 + 3 * k) (by decide) (by wram_simp) (by wram_simp; omega)
-      ⟨by wram_simp, by wram_simp; rfl, by wram_simp⟩ ?_ ?_
+        z.regs cAd = 3 + 3 * k) limit s cost 21
+    · exact rfl
     · intro k hk v m hidx ⟨hm, hv, ha⟩
-      wram_simp at hidx hm hv ha
       subst hm
       obtain ⟨t₁, t₂, t₃⟩ := hlines k hk
       have hstep := circuitWord_succ n L pt k
@@ -754,7 +745,6 @@ private theorem exec_circuitCode {w n s o pt : ℕ} (L : List LineWords) (x : Da
       wram_simp
       rw [hstep, lineBit]
     · intro v m hidx ⟨hm, hv, ha⟩
-      wram_simp at hidx hm hv ha
       subst hm
       have hXs : Fits w (circuitWord n L pt s) := hXlt s le_rfl
       wram_exec * [circFin, hidx, hv, ha, ho, h1]

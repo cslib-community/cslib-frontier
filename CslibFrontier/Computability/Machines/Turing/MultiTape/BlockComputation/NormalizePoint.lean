@@ -13,6 +13,7 @@ public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
 
@@ -81,16 +82,6 @@ private theorem length_enc_normalize_le (p : ℕ) (point : List ℕ) :
 theorem normalize_inSpace :
     ComputableInSpace (fun a : Args => normalize a.modulus a.point) encArgs (encList encNat)
       (fun a => (encArgs a).length) := by
-  have hp := encArgs_modulus_budget (budget_id (.refl _))
-  have hl := encArgs_point_budget (budget_id (.refl _))
-  have hinit : ComputableInSpace (fun _ : Args => ([] : List ℕ)) encArgs (encList encNat)
-      (fun a => (encArgs a).length) := budget_const []
-  have hstep : ComputableInSpace (fun a : (ℕ × List ℕ) × ℕ => a.1.2 ++ [a.2 % a.1.1])
-      (encProd (encProd encNat (encList encNat)) encNat) (encList encNat)
-      (fun a => (encProd (encProd encNat (encList encNat)) encNat a).length) := by
-    have hs := fst (encProd encNat (encList encNat)) encNat
-    have hv := snd (encProd encNat (encList encNat)) encNat
-    exact budget_snoc hs.snd' (budget_natMod hv hs.fst')
   have hstates (a : Args) (i : ℕ) (_hi : i ≤ a.point.length) :
       (encList encNat ((a.point.take i).foldl (fun acc v => acc ++ [v % a.modulus]) [])).length ≤
         (encArgs a).length := by
@@ -115,7 +106,7 @@ theorem normalize_inSpace :
     (Sp := fun a => (encArgs a).length) (Sl := fun a => (encArgs a).length)
     (Si := fun a => (encArgs a).length)
     (Q := fun a => 16 * ((encArgs a).length + 1)) (B := fun a => (encArgs a).length)
-    hp hl hinit hstep hspace hstates
+    (by space) (by space) (by space) (by space) hspace hstates
   refine hfold.weaken (.of_le_linear 100 100 fun a => by enc_len [encArgs_apply, encArgsFields])
     |>.of_enc_eq ?_
   intro a

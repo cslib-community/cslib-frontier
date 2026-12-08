@@ -10,13 +10,12 @@ module
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Layered.Subdivision
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Justesen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Seed-independent size of Hoza's subdivision
@@ -68,15 +67,10 @@ theorem subdivisionSize_vertexCount (width horizon : ℕ) :
 theorem subdivisionSize_inSpace :
     ComputableInSpace (fun p : ℕ × ℕ => subdivisionSize p.1 p.2) (encProd encNat encNat)
       encSubdivisionSize (fun p => (encProd encNat encNat p).length) := by
-  have hcount := budget_natMul (fst encNat encNat) (budget_natSucc (snd encNat encNat))
-  have hbase :=
-    budget_const (encIn := (encProd encNat encNat))
-      (Bs := (fun p => (encProd encNat encNat p).length)) (encB := encNat) 6
-  have hExp := budget_natAdd codeLength_inSpace (budget_comp_linear natSize (snd encNat encNat))
   have hbound : ComputableInSpace (fun p : ℕ × ℕ => generatedWeightBound p.1 p.2)
       (encProd encNat encNat) encNat (fun p => (encProd encNat encNat p).length) := by
-    unfold generatedWeightBound
-    refine budget_natPow_variable hbase hExp
+    have := codeLength_inSpace
+    refine budget_natPow_variable (budget_const 6) (by space)
       (.of_le_linear (4 * (268435456 + 1)) (4 * (268435456 + 1) + 4) fun p => ?_)
     let e := codeLength p.1 p.2 + p.2.size
     have hc := codeLength_le_encodedDimensions p
@@ -84,8 +78,7 @@ theorem subdivisionSize_inSpace :
       simpa only [length_encNat_eq_size, Nat.size_le] using Nat.lt_two_pow_self
     change (e + 1) * (encNat 6).length + (encNat e).length + 1 ≤ _
     enc_len [e, length_encNat_eq_size, show (encNat 6).length = 3 from rfl] at hc he ⊢
-  exact encSubdivisionSize_mk_budget hcount hbound
-    (budget_natMul hcount (budget_natSucc hbound))
+  space [subdivisionSize]
 
 /-- Size parameters shared across the seed counter and the subdivision scans. -/
 structure SeedSearchSize where
