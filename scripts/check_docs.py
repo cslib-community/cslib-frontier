@@ -199,18 +199,22 @@ GIT_TIMEOUT_SECONDS = 60.0
 UPSTREAM_MARKER_LINE_RE = re.compile(r"--[ \t]+upstream:[ \t]*(\S+)")
 PR_CHATTER_RE = re.compile(
     r"\b(?:"
-    r"this\s+PR"
-    r"|follow-?up\s+PR"
-    r"|separate\s+PR"
-    r"|pending\s+PR"
-    r"|opened\s+in\s+PR"
+    r"(?P<local>"
+    r"this\s+(?-i:PR)"
+    r"|opened\s+in\s+(?-i:PR)"
     r"|merge\s+queue"
-    r"|passed\s+CI"
+    r"|passed\s+(?-i:CI)"
     r"|agent\s+review"
     r"|review\s+note"
-    r"|(?:in|under|pending)\s+review"
     r"|when\s+this\s+was\s+written"
+    r")"
+    r"|(?P<ctx>"
+    r"follow-?up\s+(?-i:PR)"
+    r"|separate\s+(?-i:PR)"
+    r"|pending\s+(?-i:PR)"
+    r"|(?:in|under|pending)\s+review"
     r"|(?:after|once|when)\s+#\d+\s+(?:lands?|merges?|has\s+merged|is\s+merged)"
+    r")"
     r")\b",
     re.IGNORECASE,
 )
@@ -1460,7 +1464,7 @@ def _scan_candidate_header(text):
                 if m_up:
                     upstream_status = m_up.group(1)
                     if upstream_status != "candidate":
-                        return (upstream_status, None, True)
+                        return (upstream_status, None, nl >= 0)
             i = end + 1 if nl >= 0 else n
         elif tok == '"':
             k = j + 1
@@ -1511,7 +1515,7 @@ def _read_candidate_header_prefix(path):
         if not head:
             return ""
         status, doc_info, closed = _scan_candidate_header(head)
-        if (status is not None and status != "candidate") or (doc_info is not None and closed):
+        if closed and ((status is not None and status != "candidate") or doc_info is not None):
             return head
         return head + fh.read()
 
@@ -1528,9 +1532,10 @@ def find_pr_chatter_in_text(text, path):
     line_no = text.count("\n", 0, doc_start) + 1
     line_pos = 0
     for match in PR_CHATTER_RE.finditer(doc):
-        prefix = doc[max(0, match.start() - 80):match.start()]
-        if _UPSTREAM_PR_QUALIFIER_RE.search(prefix):
-            continue
+        if match.group("local") is None:
+            prefix = doc[max(0, match.start() - 80):match.start()]
+            if _UPSTREAM_PR_QUALIFIER_RE.search(prefix):
+                continue
         line_no += doc.count("\n", line_pos, match.start())
         line_pos = match.start()
         if line_no in seen_lines:
@@ -1621,19 +1626,28 @@ def _pr_chatter_git_sources(base_ref, head_ref, filters, root=None):
     base_root = ROOT if root is None else root
 
     def git(*args):
-        return subprocess.check_output(
-            ["git", *args], cwd=base_root, text=True, timeout=GIT_TIMEOUT_SECONDS,
-        )
+        return subprocess.run(
+            ["git", *args],
+            cwd=base_root,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=GIT_TIMEOUT_SECONDS,
+        ).stdout
 
-    target = head_ref or "HEAD"
+    def resolve_commit(ref):
+        return git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}").strip()
+
+    resolved_base = resolve_commit(base_ref)
+    resolved_target = resolve_commit(head_ref or "HEAD")
     mb = subprocess.run(
-        ["git", "merge-base", base_ref, target],
+        ["git", "merge-base", resolved_base, resolved_target],
         cwd=base_root, capture_output=True, text=True, timeout=GIT_TIMEOUT_SECONDS,
-    ).stdout.strip()
-    base = mb or git("rev-parse", "--verify", "--end-of-options", f"{base_ref}^{{commit}}").strip()
+    )
+    base = mb.stdout.strip() if mb.returncode == 0 and mb.stdout.strip() else resolved_base
     diff_args = ["diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", base]
     if head_ref:
-        head_commit = git("rev-parse", "--verify", "--end-of-options", f"{head_ref}^{{commit}}").strip()
+        head_commit = resolved_target
         diff_args.append(head_commit)
     else:
         head_commit = None
@@ -1748,7 +1762,15 @@ def main():
             check_output()
             if args.guide:
                 check_guide_links()
-    except (OSError, ValueError, KeyError, StopIteration, sqlite3.Error) as error:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        StopIteration,
+        sqlite3.Error,
+        subprocess.CalledProcessError,
+        subprocess.TimeoutExpired,
+    ) as error:
         parser.exit(1, f"Documentation check failed: {error}\n")
 
 

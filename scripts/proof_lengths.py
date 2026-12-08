@@ -1283,18 +1283,14 @@ def single_use_private_splits(
         deltas = _proof_deltas(old, new)
     delta_map = {(row["file"], row["full_name"]): prev for row, prev in deltas}
     thresholds = _semicolon_thresholds(warn_over)
-    old_lengths_cache: dict[str, dict[str, int]] = {}
 
-    def old_lengths_for(path: str) -> dict[str, int]:
-        cached = old_lengths_cache.get(path)
-        if cached is None:
-            cached = (
-                {row["full_name"]: row["body_lines"] for row in scan(old[path], path)}
-                if path in old
-                else {}
-            )
-            old_lengths_cache[path] = cached
-        return cached
+    def old_len(path: str, full_name: str, current_lines: int) -> int:
+        key = (path, full_name)
+        if key not in delta_map:
+            # `_proof_deltas` omits only verbatim unchanged/moved/renamed proofs.
+            return current_lines
+        prev = delta_map[key]
+        return prev["body_lines"] if prev is not None else 0
 
     found: list[dict] = []
     for path, text in new.items():
@@ -1318,23 +1314,9 @@ def single_use_private_splits(
             if not (has_new_helper or has_grown_helper):
                 continue
             if not has_new_helper:
-                old_by_name = old_lengths_for(path)
-                root_key = (path, chain["full_name"])
-                root_prev = delta_map.get(root_key)
-                old_root = (
-                    root_prev["body_lines"]
-                    if root_prev is not None
-                    else old_by_name.get(chain["full_name"], 0)
+                old_combined = old_len(path, chain["full_name"], chain["body_lines"]) + sum(
+                    old_len(path, h["full_name"], h["body_lines"]) for h in chain["helpers"]
                 )
-                old_helpers = 0
-                for h in chain["helpers"]:
-                    h_prev = delta_map.get((path, h["full_name"]))
-                    old_helpers += (
-                        h_prev["body_lines"]
-                        if h_prev is not None
-                        else old_by_name.get(h["full_name"], 0)
-                    )
-                old_combined = old_root + old_helpers
                 if not (
                     any(old_combined <= t < chain["combined_lines"] for t in crossed)
                     or chain["combined_lines"] > old_combined + LONG_GROWTH

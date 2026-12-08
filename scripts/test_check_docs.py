@@ -1,6 +1,6 @@
 """Regression fixtures for generated API documentation coverage (no Lean build)."""
 
-from contextlib import closing, redirect_stdout
+from contextlib import closing, redirect_stderr, redirect_stdout
 import io
 import json
 import os
@@ -1943,6 +1943,62 @@ class ModuleDocstringPrChatterTests(unittest.TestCase):
             [],
         )
 
+        # Case-sensitive `PR`/`CI` avoids flagging probability notation (`Pr[...]`) or lowercase text,
+        # while upstream citations like `upstream Mathlib PR #1234` also produce 0 hits.
+        clean_math = textwrap.dedent("""\
+            module
+            -- upstream: candidate
+
+            /-!
+            # Probability bounds
+
+            * By monotonicity, this Pr[X = 1] bound holds.
+            * Similarly this pr holds, passed ci checks nothing, and follow-up Pr[A] ≤ 1.
+            * Matches upstream Mathlib PR #1234.
+            -/
+        """)
+        self.assertEqual(
+            check_docs.find_pr_chatter_in_text(clean_math, "CslibFrontier/Prob.lean"),
+            [],
+        )
+
+        # Local-only chatter phrases must NOT be suppressed even right after an upstream repo name.
+        local_after_upstream = textwrap.dedent("""\
+            module
+            -- upstream: candidate
+
+            /-!
+            # Local chatter after upstream mentions
+
+            * Matches cslib, this PR proves X.
+            * For Mathlib: this PR adds Y.
+            * Unlike leanprover/cslib (this PR adds Z).
+            * For Mathlib, merge queue holds this.
+            * Matches cslib: passed CI today.
+            * After Mathlib: opened in PR #999.
+            * Matches cslib, agent review note pending.
+            * For Mathlib: review note for reviewers.
+            * For Mathlib, when this was written.
+            -/
+        """)
+        local_hits = check_docs.find_pr_chatter_in_text(
+            local_after_upstream, "CslibFrontier/LocalChatter.lean"
+        )
+        self.assertEqual(
+            [(h["line"], h["match"]) for h in local_hits],
+            [
+                (7, "this PR"),
+                (8, "this PR"),
+                (9, "this PR"),
+                (10, "merge queue"),
+                (11, "passed CI"),
+                (12, "opened in PR"),
+                (13, "agent review"),
+                (14, "review note"),
+                (15, "when this was written"),
+            ],
+        )
+
         # Non-candidate modules (including `submitted`/`vendored` even with a later `-- upstream: candidate`
         # comment, and candidate markers hidden inside block comments) are skipped.
         for label, src in (
@@ -1992,6 +2048,89 @@ class ModuleDocstringPrChatterTests(unittest.TestCase):
             self.assertEqual(len(hits), 1)
             self.assertEqual(hits[0]["file"], "CslibFrontier/LongDoc.lean")
             self.assertEqual(hits[0]["match"], "follow-up PR")
+
+    def test_scan_pr_chatter_handles_upstream_marker_split_across_4kb_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Reproducer: 4079-byte `/- ... -/\n` header followed by `-- upstream: candidate\n`
+            # cuts byte 4096 right after `-- upstream: cand`!
+            header = "/- " + ("x" * 4072) + " -/\n"
+            self.assertEqual(len(header), 4079)
+            body = "-- upstream: candidate\n/-!\nThis PR is in review.\n-/\n"
+            full_text = header + body
+            self.assertEqual(full_text[:4096].splitlines()[-1], "-- upstream: cand")
+            target = root / "CslibFrontier" / "Boundary.lean"
+            target.parent.mkdir(parents=True)
+            target.write_text(full_text, encoding="utf-8")
+            self.assertEqual(
+                check_docs.scan_pr_chatter(root=root),
+                check_docs.find_pr_chatter_in_text(full_text, "CslibFrontier/Boundary.lean"),
+            )
+            self.assertEqual(len(check_docs.scan_pr_chatter(root=root)), 1)
+
+            # Also check when `-- upstream: candidate` ends at exact byte 4096 before `\n`.
+            header2 = "/- " + ("x" * 4067) + " -/\n"
+            self.assertEqual(len(header2), 4074)
+            full_text2 = header2 + body
+            self.assertEqual(full_text2[:4096].splitlines()[-1], "-- upstream: candidate")
+            target.write_text(full_text2, encoding="utf-8")
+            self.assertEqual(
+                check_docs.scan_pr_chatter(root=root),
+                check_docs.find_pr_chatter_in_text(full_text2, "CslibFrontier/Boundary.lean"),
+            )
+            self.assertEqual(len(check_docs.scan_pr_chatter(root=root)), 1)
+
+    def test_pr_chatter_rejects_option_like_base_and_ref_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            env = {
+                **os.environ,
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.invalid",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.invalid",
+            }
+            subprocess.check_call(["git", "init", "-q", "-b", "main"], cwd=repo, env=env)
+            lean = repo / "CslibFrontier" / "Mod.lean"
+            lean.parent.mkdir(parents=True)
+            lean.write_text("module\n-- upstream: candidate\n/-!\nClean.\n-/\n", encoding="utf-8")
+            subprocess.check_call(["git", "add", "."], cwd=repo, env=env)
+            subprocess.check_call(["git", "commit", "-qm", "base"], cwd=repo, env=env)
+
+            for bad_base, bad_ref in (
+                ("--independent", None),
+                ("--octopus", "HEAD"),
+                ("HEAD", "--all"),
+            ):
+                with self.subTest(base=bad_base, ref=bad_ref):
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        check_docs._pr_chatter_git_sources(bad_base, bad_ref, [], root=repo)
+                    argv = ["check_docs.py", "--pr-chatter", f"--base={bad_base}"]
+                    if bad_ref is not None:
+                        argv.append(f"--ref={bad_ref}")
+                    err = io.StringIO()
+                    with patch.object(check_docs, "ROOT", repo), \
+                         patch("sys.argv", argv), \
+                         redirect_stderr(err), \
+                         self.assertRaises(SystemExit) as cm:
+                        check_docs.main()
+                    self.assertEqual(cm.exception.code, 1)
+                    self.assertIn("Documentation check failed:", err.getvalue())
+
+            # Git timeout also exits cleanly instead of raising an unhandled traceback.
+            err = io.StringIO()
+            with patch.object(check_docs, "ROOT", repo), \
+                 patch.object(
+                     check_docs.subprocess,
+                     "run",
+                     side_effect=subprocess.TimeoutExpired(cmd=["git"], timeout=60.0),
+                 ), \
+                 patch("sys.argv", ["check_docs.py", "--pr-chatter", "--base=HEAD"]), \
+                 redirect_stderr(err), \
+                 self.assertRaises(SystemExit) as cm:
+                check_docs.main()
+            self.assertEqual(cm.exception.code, 1)
+            self.assertIn("Documentation check failed:", err.getvalue())
 
     def test_pr_chatter_diff_and_cli_are_strictly_advisory(self):
         old_text = (

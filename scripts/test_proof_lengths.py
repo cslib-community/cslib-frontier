@@ -2227,6 +2227,57 @@ class ProofLengthsTests(unittest.TestCase):
         # `long_proofs()` remains unaffected (physical body_lines > 60 only, preserving queue_pr.py).
         self.assertEqual(pl.long_proofs(old, new), [])
 
+    def test_single_use_private_splits_moved_file_with_small_helper_edit_has_no_false_positive(self) -> None:
+        def mk_decl(header: str, n_lines: int, tail: str = "  exact trivial\n") -> str:
+            body = "  have h := trivial\n" * (n_lines - 1) + tail
+            return f"{header} : True := by\n{body}\n"
+
+        # Exact reproducer: moving A.lean -> B.lean with a +1L tweak to helper `mh`
+        # (40+30=70 -> 41+30=71) must NOT falsely treat verbatim-moved `mroot` as old_len=0.
+        old_moved = {
+            "CslibFrontier/A.lean": (
+                mk_decl("private theorem mh", 40)
+                + mk_decl("theorem mroot", 30, "  exact mh\n")
+            )
+        }
+        new_moved_small = {
+            "CslibFrontier/B.lean": (
+                mk_decl("private theorem mh", 41)
+                + mk_decl("theorem mroot", 30, "  exact mh\n")
+            )
+        }
+        self.assertEqual(pl.single_use_private_splits(old_moved, new_moved_small), [])
+
+        # Positive control: moving A.lean -> B.lean while growing `mh` by > LONG_GROWTH (+15L) IS flagged.
+        new_moved_large = {
+            "CslibFrontier/B.lean": (
+                mk_decl("private theorem mh", 55)
+                + mk_decl("theorem mroot", 30, "  exact mh\n")
+            )
+        }
+        large_splits = pl.single_use_private_splits(old_moved, new_moved_large)
+        self.assertEqual(
+            [(r["name"], r["body_lines"], r["combined_lines"]) for r in large_splits],
+            [("mroot", 30, 85)],
+        )
+
+        # Positive control: a brand-new root (30L) adopting an existing +1L helper (35L -> 36L) IS flagged
+        # because old_root = 0 so old_combined = 35 <= 60 < 66.
+        old_brand_new_root = {
+            "CslibFrontier/A.lean": mk_decl("private theorem mh", 35),
+        }
+        new_brand_new_root = {
+            "CslibFrontier/B.lean": (
+                mk_decl("private theorem mh", 36)
+                + mk_decl("theorem fresh_root", 30, "  exact mh\n")
+            )
+        }
+        fresh_splits = pl.single_use_private_splits(old_brand_new_root, new_brand_new_root)
+        self.assertEqual(
+            [(r["name"], r["body_lines"], r["combined_lines"]) for r in fresh_splits],
+            [("fresh_root", 30, 66)],
+        )
+
     def test_report_changes_emits_single_use_split_advisory_and_exits_zero(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = pathlib.Path(tmp)
