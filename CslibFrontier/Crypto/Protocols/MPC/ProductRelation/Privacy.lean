@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Probability.Uniform.AffineLine
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -229,20 +230,6 @@ noncomputable def experiment1P1 (q m : ℕ) [Fact (Nat.Prime q)] {σ : Type}
     let acc := decide ((α₁ + α₂) * (β₁ + β₂) = γ₁ + γ₂)
     A.finish st (some acc)
 
-private theorem bind_uniform_uniform_bind_comm {q : ℕ} [NeZero q] {γ δ : Type}
-    (p : PMF γ) (f : ZMod q → ZMod q → γ → PMF δ) :
-    ((PMF.uniformOfFintype (ZMod q)).bind fun a =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun b =>
-        p.bind fun c => f a b c) =
-    p.bind fun c =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun a =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun b => f a b c := by
-  calc _ = (PMF.uniformOfFintype (ZMod q)).bind fun a =>
-        p.bind fun c => (PMF.uniformOfFintype (ZMod q)).bind fun b => f a b c := by
-          congr 1 with a : 1
-          exact PMF.bind_comm _ _ _
-    _ = _ := PMF.bind_comm _ _ _
-
 /-- **Fact 23.2 (corrupt `P₁`)**: under `2 * m < q` and valid inputs satisfying
 `ProductRelations`, `experiment0P1` and `experiment1P1` induce identical output distributions on
 `Bool` (and hence equal probabilities of outputting `true`/`1`). -/
@@ -253,9 +240,8 @@ theorem eval_experiment0P1_eq_experiment1P1 {q m : ℕ} [Fact (Nat.Prime q)] (hm
     ProbComp.eval (experiment0P1 q m A) = ProbComp.eval (experiment1P1 q m A) := by
   simp only [experiment0P1, experiment1P1, deal, simDeal, sim1Eval, pmf_norm, ProbComp.eval_uniform]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨t₁, t₂, st⟩ hx => ?_
-  congr 1 with e₁ : 1
-  rw [bind_uniform_uniform_bind_comm]
-  congr 1 with ⟨r, st'⟩ : 1
+  pmf_swap with e₁ rs
+  rcases rs with ⟨r, st'⟩
   by_cases hr : ∀ k : Fin (m + 1), r ≠ (k.val : ZMod q)
   · simp_rw [eq_true hr, ite_true]
     simp only [pmf_norm, ProbComp.eval_uniform]
@@ -263,7 +249,7 @@ theorem eval_experiment0P1_eq_experiment1P1 {q m : ℕ} [Fact (Nat.Prime q)] (hm
       (ProbComp.eval (A.sendOpening st' (α₂, β₂, γ₂))).bind fun ((α₁, β₁, γ₁), st'') =>
         ProbComp.eval (A.finish st'' (some (decide ((α₁ + α₂) * (β₁ + β₂) = γ₁ + γ₂))))
   · simp_rw [eq_false hr, ite_false]
-    simp only [pmf_norm, PMF.bind_const]
+    pmf_swap
 
 /-- Symmetry of `(23.7)` between `P₁`'s and `P₂`'s triple shares. -/
 theorem productRelations_comm {q m : ℕ} {t₁ t₂ : Fin m → TripleShare (ZMod q)} :
@@ -371,9 +357,7 @@ theorem eval_experiment0P2_eq_experiment1P2 {q m : ℕ} [Fact (Nat.Prime q)] (hm
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨t₁, t₂, st⟩ hx => ?_
   rw [← eval_deal_swap t₂ t₁, PMF.bind_map]
   simp only [deal, pmf_norm, ProbComp.eval_uniform, Prod.swap]
-  congr 1 with e₂ : 1
-  rw [bind_uniform_uniform_bind_comm]
-  congr 1 with r : 1
+  pmf_swap with e₂ r
   simpa only [add_comm] using
     bind_honestOpening_eq_bind_uniform hm
       (productRelations_comm.mp (hrel t₁ t₂ st hx)) e₂ r.property

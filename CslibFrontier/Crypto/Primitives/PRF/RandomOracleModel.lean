@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.UniformExtend
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Pseudorandom functions in the random-oracle model
@@ -419,17 +420,10 @@ theorem roAdvantage_prependKey_le {encode : Key → X → M} (hencode : Function
       G (prependKey encode O key) O) =
       (uniformOfFintype (M → T)).bind fun O => (uniformOfFintype (X → T)).bind fun f =>
         (uniformOfFintype Key).bind fun key => G f (Function.extend (encode key) f O) := by
-    calc _ = (uniformOfFintype Key).bind fun key => (uniformOfFintype (M → T)).bind fun O =>
-          G (O ∘ encode key) O := PMF.bind_comm _ _ _
-      _ = (uniformOfFintype Key).bind fun key => (uniformOfFintype (M → T)).bind fun O =>
-          (uniformOfFintype (X → T)).bind fun f => G f (Function.extend (encode key) f O) :=
-        congrArg _ (funext fun key => (Probability.PMF.uniformOfFintype_bind_bind_extend
-          (encode key) fun O => G (O ∘ encode key) O).symm.trans (by
-            simp only [Function.extend_comp (hencode.right key)]))
-      _ = (uniformOfFintype (M → T)).bind fun O => (uniformOfFintype Key).bind fun key =>
-          (uniformOfFintype (X → T)).bind fun f => G f (Function.extend (encode key) f O) :=
-        PMF.bind_comm _ _ _
-      _ = _ := congrArg _ (funext fun _ => PMF.bind_comm _ _ _)
+    pmf_hoist (uniformOfFintype Key)
+    congr 1 with key : 1
+    exact (Probability.PMF.uniformOfFintype_bind_bind_extend (encode key) fun O =>
+      G (O ∘ encode key) O).symm.trans (by simp only [Function.extend_comp (hencode.right key)])
   rw [hreal]
   exact Game.advantage_bind_le _ _ _ fun O => Game.advantage_bind_le _ _ _ fun f =>
     advantage_bind_extend_le hencode f O hQ
