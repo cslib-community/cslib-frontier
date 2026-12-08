@@ -320,6 +320,7 @@ import CslibFrontierResults.Entries.GapMKtPLocality
 import CslibFrontierResults.Entries.CheckedAnswerInformation
 import CslibFrontierResults.Entries.ODonnellHammingBall
 import CslibFrontierResults.Entries.SubsetQRAC
+import CslibFrontierResults.Entries.InvertingOntoFunctions
 import CslibFrontierResults.Entries.BernoulliSubset
 import CslibFrontierResults.Entries.AlmostSynchronous
 import CslibFrontierResults.Entries.LearningDistinguishers
