@@ -145,10 +145,8 @@ theorem epochTickStage4GenProg_fastStep {c U V w n_max base : ℕ}
   rw [← hfs_eq]
   refine ⟨?_, ?_, ?_⟩
   · obtain ⟨hro_mc, hra_mc⟩ := And.intro hr.ro_mc hr.ra_mc
-    dsimp only [s1, cp, nextStg] at hcl_mc hw_mc hro_mc hra_mc ⊢
-    by_cases h8 : (fs.buf fs.oldEp).nodeAlloc ≤ 8 <;>
-      simp only [h8, ↓reduceIte] at hw_mc <;>
-      prog_cost [hr.ro_st, hr.ro_res, hr.ra_st, hr.ra_res, h8]
+    dsimp only [s1, cp] at hcl_mc hw_mc hro_mc hra_mc ⊢
+    prog_cost [hr.ro_st, hr.ro_res, hr.ra_st, hr.ra_res, hbr_eq]
   · valid_prog [hr.ro_vp, hr.ra_vp, hcl_vp, hw_vp]
       with [hr.ro_st, hr.ro_res, hr.ra_st, hr.ra_res, hbr_eq]
   · rw [clientState_bind, hr.ro_st, hr.ro_res, clientState_bind, hr.ra_st, hr.ra_res]

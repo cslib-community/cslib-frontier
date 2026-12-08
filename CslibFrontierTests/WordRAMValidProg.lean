@@ -102,9 +102,20 @@ example (s : Memory.State) :
     memoryCost (do let _ ← Memory.read 0; let _ ← Memory.read 1; pure 0) s ≤ 1 := by
   prog_cost
 
+-- `prog_cost` operates strictly on the focused main goal, leaving sibling goals untouched and
+-- unduplicated even across multiple rewrite/split iterations.
+set_option linter.style.multiGoal false in
+example (s : Memory.State) :
+    memoryCost (do let x ← Memory.read 0; if x = 0 then pure 0 else Memory.read 1) s ≤ 2 ∧
+      1 + 1 = 2 := by
+  constructor
+  prog_cost
+  rfl
+
 -- `valid_prog` matches sibling certificates for the same program head (including `let`-bound defeq
 -- arguments) without unfolding an opaque/expensive definition on mismatched arguments.
-private def opaqueTagStep (tag : ℕ) : Memory.Prog Unit := Memory.write tag 0
+-- Ignoring `_tag` ensures the negative test genuinely fails if `ruleArgsDefEq` is removed.
+private def opaqueTagStep (_tag : ℕ) : Memory.Prog Unit := Memory.write 0 0
 
 example (w : ℕ) (s : Memory.State)
     (h0 : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (opaqueTagStep 0)))

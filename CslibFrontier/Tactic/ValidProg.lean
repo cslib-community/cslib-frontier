@@ -528,9 +528,11 @@ private def ruleArgsDefEq (g : MVarId) (rule : Expr) : MetaM Bool :=
 private def tryApplyRuleFlex (g : MVarId) (rule : Expr) (hints : Array Expr) :
     MetaM (Option (List MVarId)) := do
   if let some rem ← tryApplyRule g rule hints then return some rem
-  if !(← ruleArgsDefEq g rule) then return none
   let saved ← saveState
   try
+    if !(← ruleArgsDefEq g rule) then
+      saved.restore
+      return none
     let sub ← g.apply rule
     let mut rem : List MVarId := []
     for sg in sub do
@@ -935,46 +937,39 @@ private def runProgCostStep (simpStep : TSyntax `tactic) (csRws : Array Expr) :
     if (← getGoals).isEmpty then break
     let g1 ← getMainGoal
     let g2 ← applyProgRewrites g1 csRws #[]
-    replaceMainGoal (g2 :: (← getGoals).tail!)
+    replaceMainGoal [g2]
     if (← g2.getType) == before then break
 
-/-- Partition `prog_cost` arguments into `simp` arguments and forward `clientState`/`clientResult`-
-headed equality lemmas to be applied via `applyProgRewrites`. -/
-private def partitionProgCostArgs
-    (args : Array (TSyntax ``Lean.Parser.Tactic.simpLemma)) :
-    TacticM (Array (TSyntax ``Lean.Parser.Tactic.simpLemma) × Array Expr) :=
+/-- Collect forward `clientState`/`clientResult`-headed equality lemmas from `prog_cost` arguments
+for `applyProgRewrites` fallback (keeping all arguments in `simp only` as well). -/
+private def collectClientStateRws
+    (args : Array (TSyntax ``Lean.Parser.Tactic.simpLemma)) : TacticM (Array Expr) :=
   withMainContext do
-    let mut simpArgs : Array (TSyntax ``Lean.Parser.Tactic.simpLemma) := #[]
     let mut csRws : Array Expr := #[mkConst ``clientState_read []]
     for arg in args do
-      let routed ← match arg with
-        | `(Lean.Parser.Tactic.simpLemma| $t:term) =>
-          let saved ← saveState
-          try
-            let e ← instantiateMVars (← elabTerm t none)
-            let isCS ← withNewMCtxDepth do
-              forallTelescopeReducing (← inferType e) fun _ body =>
-                pure (match body.eq? with
-                  | some (_, lhs, _) =>
-                    let h := lhs.consumeMData
-                    h.isAppOf ``StateTransitionSpec.clientState ||
-                      h.isAppOf ``StateTransitionSpec.clientResult
-                  | none => false)
-            if isCS then
-              let e ← if e.hasExprMVar then pure (← abstractMVars e (levels := false)).expr
-                else pure e
-              csRws := csRws.push e
-              pure true
-            else
-              saved.restore
-              pure false
-          catch _ =>
+      match arg with
+      | `(Lean.Parser.Tactic.simpLemma| $t:term) =>
+        let saved ← saveState
+        try
+          let e ← instantiateMVars (← elabTerm t none)
+          let isCS ← withNewMCtxDepth do
+            forallTelescopeReducing (← inferType e) fun _ body =>
+              pure (match body.eq? with
+                | some (_, lhs, _) =>
+                  let h := lhs.consumeMData
+                  h.isAppOf ``StateTransitionSpec.clientState ||
+                    h.isAppOf ``StateTransitionSpec.clientResult
+                | none => false)
+          if isCS then
+            let e ← if e.hasExprMVar then pure (← abstractMVars e (levels := false)).expr
+              else pure e
+            csRws := csRws.push e
+          else
             saved.restore
-            pure false
-        | _ => pure false
-      if !routed then
-        simpArgs := simpArgs.push arg
-    return (simpArgs, csRws)
+        catch _ =>
+          saved.restore
+      | _ => pure ()
+    return csRws
 
 /-- Simplify and close `memoryCost` equality or upper-bound goals across monadic binds,
 conditionals (including nested `if`-branches), primitive `read`/`write`/`allocDirty` reductions,
@@ -983,20 +978,18 @@ and user-supplied rewrite lemmas (including `StateTransitionSpec.clientState` an
 syntax (name := progCost) "prog_cost" ("[" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
 
 elab_rules : tactic
-  | `(tactic| prog_cost $[[$extra,*]]?) => do
+  | `(tactic| prog_cost $[[$extra,*]]?) => focus do
     let rawArgs := extra.map (·.getElems) |>.getD #[]
-    let (simpArgs, csRws) ← partitionProgCostArgs rawArgs
-    let simpStep ←
-      if simpArgs.isEmpty then
-        `(tactic|
+    let csRws ← collectClientStateRws rawArgs
+    let simpStep ← match extra with
+      | none => `(tactic|
           try simp only [pure_bind, memoryCost_pure, memoryCost_bind, memoryCost_bind',
             memoryCost_ite, memoryCost_read, memoryCost_write, memoryCost_alloc,
             memoryCost_allocDirty, StateTransitionSpec.clientState_pure,
             StateTransitionSpec.clientResult_pure, clientResult_read, clientResult_write,
             clientResult_allocDirty, ↓reduceIte, PFunctor.FreeM.bind_eq_bind])
-      else
-        `(tactic|
-          try simp only [$simpArgs,*, pure_bind, memoryCost_pure, memoryCost_bind, memoryCost_bind',
+      | some ex => `(tactic|
+          try simp only [$ex,*, pure_bind, memoryCost_pure, memoryCost_bind, memoryCost_bind',
             memoryCost_ite, memoryCost_read, memoryCost_write, memoryCost_alloc,
             memoryCost_allocDirty, StateTransitionSpec.clientState_pure,
             StateTransitionSpec.clientResult_pure, clientResult_read, clientResult_write,
