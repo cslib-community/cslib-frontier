@@ -31,20 +31,25 @@ applies with the decoy sum as the dither. Equivalently, the trace law is the Gau
 `Probability/ShiftMixture` over the decoy keys
 (`Cslib.Probability.decoyTraceLaw_eq_gaussianMixture`), the form the noise-model theorems take:
 * `gaussian_floor`: under every decoy key tuple the mean traces of two keys differ by
-  `L x k₀ - L x k₁`, so the bound `√(N a² / (4 σ²))` of #10807 holds with decoys present
+  `L x k₀ - L x k₁`, so the bound `√(N a² / (4 σ²))` of `Probability/Distinguishing` holds with
+  decoys present
   (`Cslib.Probability.abs_measureReal_pi_decoyTraceLaw_sub_le`, and the trace-count form
   `Cslib.Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_decoyTraceLaw_sub`): the decoys
   never make the floor bound worse.
-* `discrete_mixture` (#12535, in review when this was written): its coupling bound takes the
-  record law `Measure.pi fun j => gaussianMixture μ (fun t k => m_b j k + D t k) v`. For a fixed
-  input `x`, the decoy record law is this with `t` the decoy key tuple, `μ` uniform,
-  `D = Cslib.Probability.decoySum L x` and `m_b j = L x k_b`. The instance is left for when
-  #12535 has merged.
-* `fisher_bound` (#12564, in review when this was written): its trace bound needs a density of
-  Fisher information `J` for the noise of each sample, here the decoy sum convolved with the
-  floor. The decoy sum is common to all `d` samples of one trace (one key tuple per operation),
-  so the noise is correlated across the samples of a trace; the per-sample bound applies to one
-  sample per trace, and several samples need a Fisher information matrix. Also left for later.
+* `discrete_mixture`: the additive-dither bounds of `Probability/DitherMixture`
+  (`Cslib.Probability.abs_measureReal_pi_ditherMixture_sub_le_sqrt` and
+  `Cslib.Probability.abs_measureReal_pi_ditherMixture_sub_le_of_diag`) take the record law
+  `Measure.pi fun j => gaussianMixture μ (fun t k => m_b j k + D t k) v`. For a fixed input `x`,
+  the decoy record law is this with `t` the decoy key tuple, `μ` uniform,
+  `D = Cslib.Probability.decoySum L x` and `m_b j = L x k_b`. Stating that instance here is a
+  follow-up tracked in #10769.
+* `fisher_bound`: the Fisher-information trace bound of `Probability/Divergence/FisherHellinger`
+  (`Cslib.Probability.abs_measureReal_withDensity_prod_sub_le`) needs a density of Fisher
+  information `J` for the noise of each sample, here the decoy sum convolved with the floor. The
+  decoy sum is common to all `d` samples of one trace (one key tuple per operation), so the noise
+  is correlated across the samples of a trace; the per-sample bound applies to one sample per
+  trace, and several samples need a Fisher information matrix. This instance is a follow-up
+  tracked in #10769.
 
 **A concrete law** (`Cslib.Probability.decoyLaw_sboxLeak`). Under a declared leakage
 `Cslib.Probability.sboxLeak S w c`, a core leaks `(∑ᵢ w (S (xᵢ + kᵢ))) • c` for a block of `n`
@@ -64,7 +69,7 @@ models of a netlist instead, which are not of this form.
 * The effective-noise statement, that the Fisher information of `Binomial(128 m, 1/2) • c`
   convolved with the floor is close to `1 / (σ² + 32 m c²)` (the variance of the decoy sum is
   `32 m c²`), needs either a certified bound on that Fisher information or a Gaussian
-  approximation with an error term. It is the follow-up and is not attempted here.
+  approximation with an error term. It is not attempted here; it is tracked in #10769.
 * Conditions (milestone 4b of #10769): the decoy keys must be fresh for every operation, since
   fixed decoy keys are `m` more keys to recover; they must not come from raw entropy that an
   attacker can control; and an electromagnetic probe can localize the real core, which this
@@ -101,6 +106,11 @@ variable {X 𝒦 : Type*} [Fintype 𝒦] [Nonempty 𝒦] [MeasurableSpace 𝒦] 
 noncomputable def decoyLaw (L : X → 𝒦 → Fin d → ℝ) (m : ℕ) (x : X) : Measure (Fin d → ℝ) :=
   (PMF.uniformOfFintype (Fin m → 𝒦)).toMeasure.map (decoySum L x)
 
+/-- The decoy-sum law is a probability measure. -/
+instance (L : X → 𝒦 → Fin d → ℝ) (m : ℕ) (x : X) : IsProbabilityMeasure (decoyLaw L m x) := by
+  unfold decoyLaw
+  infer_instance
+
 /-- **The decoy-core trace law.** The real core has key `k`, the `m` decoys have uniform independent
 keys `K`, all on input `x`, and the Gaussian floor `Z` has variance `v` in each sample, independent
 of `K`: the law of `L x k + decoySum L x K + Z`. -/
@@ -109,6 +119,12 @@ noncomputable def decoyTraceLaw (L : X → 𝒦 → Fin d → ℝ) (m : ℕ) (v 
   ((PMF.uniformOfFintype (Fin m → 𝒦)).toMeasure.prod
       (Measure.pi fun _ : Fin d => gaussianReal 0 v)).map
     fun p => L x k + decoySum L x p.1 + p.2
+
+/-- The decoy-core trace law is a probability measure. -/
+instance (L : X → 𝒦 → Fin d → ℝ) (m : ℕ) (v : ℝ≥0) (x : X) (k : 𝒦) :
+    IsProbabilityMeasure (decoyTraceLaw L m v x k) := by
+  unfold decoyTraceLaw
+  infer_instance
 
 /-- **The decoy sum is an additive dither independent of the key.** The trace law under key `k` is
 the law of the decoy sum convolved with the Gaussian floor, shifted by `L x k`; only the shift
@@ -157,7 +173,7 @@ theorem decoyTraceLaw_eq_gaussianMixture (L : X → 𝒦 → Fin d → ℝ) (m :
 variable {N : ℕ}
 
 /-- **The `gaussian_floor` bound with decoys.** For `N` traces with inputs `x j`, if the mean
-traces of the keys `k₀` and `k₁` differ by at most `a` in Euclidean norm on every input and the
+traces of the keys `k₀` and `k₁` differ by at most `|a|` in Euclidean norm on every input and the
 floor has variance at least `σ² > 0`, every measurable test has advantage at most
 `√(N a² / (4 σ²))`, the bound of `Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le`
 without decoys. -/
@@ -213,7 +229,7 @@ weight. For key addition by XOR, take `B = Fin 8 → ZMod 2`. -/
 /-- **The decoy sum under the S-box model.** With a bijective S-box and uniform fresh decoy keys,
 the decoy sum has the law of `(∑ⱼ ∑ᵢ w (Uⱼᵢ)) • c` for uniform independent bytes `Uⱼᵢ`, whatever
 the input and the S-box. -/
-theorem decoyLaw_sboxLeak {B : Type*} [AddGroup B] [Fintype B] [Nonempty B] [MeasurableSpace B]
+theorem decoyLaw_sboxLeak {B : Type*} [AddGroup B] [Fintype B] [MeasurableSpace B]
     [MeasurableSingletonClass B] {n : ℕ} (S : B ≃ B) (w : B → ℝ) (c : Fin d → ℝ) (m : ℕ)
     (x : Fin n → B) :
     decoyLaw (sboxLeak S w c) m x =

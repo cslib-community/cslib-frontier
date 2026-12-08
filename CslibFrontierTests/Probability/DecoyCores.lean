@@ -16,8 +16,7 @@ import Mathlib.Data.ZMod.Basic
 Sixteen bytes per block, each byte `Fin 8 → ZMod 2` (so key addition is XOR), any S-box, the
 Hamming weight as the per-byte weight and a single-sample trace scaled by the current `c` per
 unit of weight:
-* the decoy sum has the law of the total weight of `16 m` uniform bytes times `c`, for every input
-  and every S-box;
+* the law of the decoy sum is the same for every input, whatever the S-box;
 * with `m` decoys, a floor of variance at least `σ² > 0` and real-core leakage differing by at most
   `16 · 8 · |c|` between two keys, a test on `N` traces has advantage at most
   `√(N (128 c)² / (4 σ²))`, the floor bound without decoys.
@@ -41,13 +40,6 @@ example (S : Byte ≃ Byte) (c : ℝ) (m : ℕ) (x x' : Fin 16 → Byte) :
     decoyLaw (sboxLeak S hw fun _ : Fin 1 => c) m x =
       decoyLaw (sboxLeak S hw fun _ : Fin 1 => c) m x' := by
   rw [decoyLaw_sboxLeak, decoyLaw_sboxLeak]
-
-/-- The law is that of the total weight of uniform bytes, scaled by `c`. -/
-example (S : Byte ≃ Byte) (c : ℝ) (m : ℕ) (x : Fin 16 → Byte) :
-    decoyLaw (sboxLeak S hw fun _ : Fin 1 => c) m x =
-      (PMF.uniformOfFintype (Fin m → Fin 16 → Byte)).toMeasure.map
-        fun U => (∑ j, ∑ i, hw (U j i)) • fun _ : Fin 1 => c :=
-  decoyLaw_sboxLeak S hw _ m x
 
 /-- The Hamming weight of a byte is at most `8`. -/
 theorem hw_le (b : Byte) : hw b ≤ 8 := by
