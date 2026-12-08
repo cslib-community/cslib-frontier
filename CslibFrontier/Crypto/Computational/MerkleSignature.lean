@@ -13,11 +13,9 @@ public import CslibFrontier.Crypto.Computational.IndexedSignature
 public import CslibFrontier.Crypto.Computational.MerkleTree.Binding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Merkle signatures
@@ -189,11 +187,6 @@ theorem computableInPolyTime_depth : ComputableInPolyTime depth encUnary encUnar
   simpa [Function.comp_def, Nat.log_pow] using
     (ComputableInPolyTime.binary_log_two.comp ComputableInPolyTime.unary_to_binary).comp hcap
 
-private theorem computableInPolyTime_keyMap :
-    ComputableInPolyTime (List.map (Prod.fst : List Bool × List Bool → List Bool))
-      (encList (encProd encBits encBits)) (encList encBits) :=
-  ComputableInPolyTime.map (ComputableInPolyTime.fst encBits encBits)
-
 include hH hlen in
 /-- Computing the public key from the hash key and the one-time key pairs takes polynomial
 time. -/
@@ -201,38 +194,27 @@ theorem computableInPolyTime_publicKey :
     ComputableInPolyTime
       (fun p : List Bool × List (List Bool × List Bool) => publicKey H p.1 p.2)
       (encProd encBits (encList (encProd encBits encBits))) encBits := by
-  fun_prop [publicKey]
+  have := computableInPolyTime_merkleRoot hH hlen
+  realize_ppt [publicKey]
 
 include hH hlen hcap in
 /-- Merkle key generation is uniformly strict PPT. -/
 theorem isPPTOn_keyGen :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen S H depth) := by
-  have hk := ComputableInPolyTime.id' (encIn := encUnary) |>.sampleList
-  have hkeys := (S.isPPTOn_keyGen_comp (.fst encUnary encBits)).replicate
-    (hcap.comp (.fst encUnary encBits))
-  have hpair := (ComputableInPolyTime.fst (encProd encUnary encBits)
-      (encList (encProd encBits encBits))).snd'.prod (.snd _ _)
-  exact hk.bind_with (hkeys.bind_with
-    (((computableInPolyTime_publicKey hH hlen).comp hpair).prod hpair.encoding_comp).isPPTOn)
+  have hkeys : IsPPTOn encUnary (encList (encProd encBits encBits))
+      (fun n => OracleComp.replicate (2 ^ depth n) (S.keyGen n)) :=
+    S.keyGen_ppt.replicate hcap
+  have := computableInPolyTime_publicKey hH hlen
+  realize_ppt [keyGen, secretKey]
 
 include hH hlen in
 /-- Merkle signing is uniformly strict PPT. -/
 theorem isPPTOn_sign :
     IsPPTOn encIndexedSignInput encBits
       (fun (sk, u, msg) => sign S H sk u msg) := by
-  let E := encProd encBits (encProd encUnary encBits)
-  have hdec := secretKeyDecoder.computableInPolyTime.comp
-    (ComputableInPolyTime.fst encBits (encProd encUnary encBits))
-  have h2 := ComputableInPolyTime.snd encBits (encProd encUnary encBits)
-  have hkey := (ComputableInPolyTime.listGetD (encA := encProd encBits encBits) ([], [])).comp
-    (hdec.snd'.prod h2.fst')
-  have hsign := S.isPPTOn_sign_comp hkey.snd' (hH.comp (hdec.fst'.prod h2.snd'))
-  have hpath := (computableInPolyTime_merklePath hH hlen).comp
-    (hdec.fst'.prod ((computableInPolyTime_keyMap.comp hdec.snd').prod h2.fst'))
-  have hfst := ComputableInPolyTime.fst E encBits
-  exact hsign.bind_with
-    ((hkey.fst'.comp hfst).prod
-      ((ComputableInPolyTime.snd E encBits).prod (hpath.comp hfst))).encoding_comp.isPPTOn
+  have := S.sign_ppt
+  have := computableInPolyTime_merklePath hH hlen
+  realize_ppt [sign, signWith, encodeSignature, encIndexedSignInput]
 
 include hH hlen hcap in
 /-- Merkle verification is computable in polynomial time. -/
@@ -241,18 +223,10 @@ theorem computableInPolyTime_verify :
       (fun ((pk, u, msg, sig) : List Bool × ℕ × List Bool × List Bool) =>
         verify S H depth pk u msg sig)
       (encProd encBits encIndexedSignedMessage) encBool := by
-  have h1 := ComputableInPolyTime.fst encBits encIndexedSignedMessage
-  have h2 := ComputableInPolyTime.snd encBits encIndexedSignedMessage
-  have hk := ComputableInPolyTime.undelimit.comp h1
-  have hdec := signatureDecoder.computableInPolyTime.comp h2.snd'.snd'
-  have hopen := (computableInPolyTime_merkleVerify hH hlen).comp
-    ((hk.prod ((computableInPolyTime_depth hcap).comp
-      (ComputableInPolyTime.length_bits.comp hk))).prod
-      (((ComputableInPolyTime.dropDelimited.comp h1).prod h2.fst').prod
-        (hdec.fst'.prod hdec.snd'.snd')))
-  exact ComputableInPolyTime.bool_and.comp
-    (hopen.prod (S.computableInPolyTime_verify_comp hdec.fst'
-      (hH.comp (hk.prod h2.snd'.fst')) hdec.snd'.fst'))
+  have := S.verify_polyTime
+  have := computableInPolyTime_depth hcap
+  have := computableInPolyTime_merkleVerify hH hlen
+  realize_ppt [verify, encIndexedSignedMessage]
 
 end Efficiency
 
