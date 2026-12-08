@@ -424,6 +424,43 @@ example :
       (true, [false, true] ++ rootLabel ++ [false, false] ++ childColumn ++ point) := by
   decide +kernel
 
+private def gf16Tail : List Bool := [true, true, false, false]
+
+private def gf16OneReply (overlong : Bool) : List Bool :=
+  if overlong then [true, false, false, false, true] else [true]
+
+-- Cutoff one over GF(16) tests the nonzero constant one and its shift X. Both an
+-- overlong data reply and a one-bit data reply extend to an accepting oracle.
+example (overlong : Bool) :
+    let B := BinaryField.modulusBasis gf16Tail
+    let parent := List.ofFn (BinaryField.fieldBits B ∘ B)
+    ∃ reply : Fin 3 × List Bool → List Bool,
+      (∀ addr, reply (0, addr) = gf16OneReply overlong) ∧
+      ∀ tape : List Bool, tape.length = 4 →
+        ProbComp.eval ((reedSolomonEncodedOracleCheckOnTapePaired 0 1 2 4
+          (BinaryField.powerMulTable (gf16Tail ++ [true])) parent tape 1).run
+          (fun q => pure (reply q))) = PMF.pure true := by
+  intro B parent
+  let F := AdjoinRoot (polyOfBits (gf16Tail ++ [true]))
+  have hcard : Nat.card F = 16 := by
+    rw [Nat.card_congr B.equivFun.toEquiv, Nat.card_fun, Nat.card_fin,
+      Nat.card_eq_fintype_card, ZMod.card]
+    rfl
+  have hmod : gf16Tail ++ [true] = BinaryField.modulusBits gf16Tail.length := by decide +kernel
+  have hp : (1 : Polynomial F).degree < (1 : WithBot ℕ) := Polynomial.degree_one_le.trans_lt
+    (by decide)
+  have hdecode (x : F) : BinaryField.fieldOfBits B (gf16OneReply overlong) =
+      (1 : Polynomial F).eval x := by
+    rw [Polynomial.eval_one, BinaryField.fieldOfBits_modulusBasis]
+    cases overlong <;>
+      simpa [gf16OneReply, gf16Tail] using map_one (AdjoinRoot.mk (polyOfBits (gf16Tail ++ [true])))
+  obtain ⟨reply, hdata, haccept⟩ := exists_proofs_canonicalPairedCheck_of_degree_lt
+    (tail := gf16Tail) (by decide) hmod (0 : Fin 3) 1 2 (by decide) (by decide) (by decide)
+    (cutoff := 1) (by rw [hcard]; decide) 1 hp (fun _ => gf16OneReply overlong) hdecode
+  refine ⟨reply, hdata, fun tape htape => ?_⟩
+  have h := haccept reply (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) tape htape
+  rwa [hcard] at h
+
 -- A row followed by a column keeps the branch tags and labels in root-to-cell order.
 example {w : ℕ} (B : Basis (Fin w) (ZMod 2) (BinaryField w))
     (rowLabel columnLabel x y : BinaryField w) :
