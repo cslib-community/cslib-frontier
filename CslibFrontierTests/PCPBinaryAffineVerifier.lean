@@ -7,15 +7,23 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (tests)
 
--- The regression reduces the combined program and its three concrete checking phases.
+-- Reduce the assembled programs and their affine comparison and vanishing phases.
 import all CslibFrontier.Computability.PCP.AffineLabelReads
 import all CslibFrontier.Computability.PCP.AffineWordComparison
+import all CslibFrontier.Computability.PCP.BinaryAffineReedSolomon
 import all CslibFrontier.Computability.PCP.BinaryAffineVerifier
 import all CslibFrontier.Computability.PCP.BinaryEvaluationRuntime
+-- Reduce replay, the routed checker, and the leaf plan's routing and membership.
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
+import all CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
+import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
+import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
 import all CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
+import all CslibFrontier.Languages.Probabilistic.BitString -- Reduce the empty tape sampler.
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 
-/-! A checked shared-tape execution through the three binary affine verifier phases. -/
+/-! Checked shared-tape executions of the affine verifier and its Reed–Solomon composition. -/
 
 -- This module only supplies regression tests.
 set_option linter.privateModule false
@@ -45,5 +53,41 @@ example (corrupt : Bool) :
       pure (!corrupt, [((1, [false, true]), [true]), ((2, [false, true]), [true]),
         ((0, [true, true]), [!corrupt, true, true]), ((1, [false, true]), [true])]) := by
   cases corrupt <;> rfl
+
+private def reedSolomonInput : BinaryAffineVerifierInput where
+  modulusTail := [true, true, false]
+  roots := []
+  slots := [⟨[true], [true]⟩]
+  terms := [⟨[false, true], [0]⟩]
+  labelingWidth := 0
+  quotientWidth := 0
+  pointWidth := 0
+
+private def reedSolomonBasis : List (List Bool) :=
+  [[true, false, false], [false, true, false], [false, false, true]]
+
+private abbrev Channel := AffineProximityWordOp Unit Unit
+
+private def reedSolomonReply (corrupt : Bool) (q : Channel × List Bool) : List Bool :=
+  match q.1 with
+  | .inl (.inl ()) => [!corrupt, false, false, true]
+  | .inr (.inl ()) | .inr (.inr (.inl ())) => [false, true]
+  | _ => []
+
+private noncomputable def affineRun (corrupt : Bool) :=
+  OracleComp.interpret (m := Id) (fun n => (⟨0, Nat.zero_lt_succ n⟩ : Fin (n + 1)))
+    ((binaryAffineReedSolomonRandomCheck (fun _ : Unit => reedSolomonInput)
+      (fun _ => reedSolomonBasis) ()).runLog (fun q => pure (reedSolomonReply corrupt q)))
+
+-- Both Reed–Solomon checks accept constant words over the eight distinct field points.
+-- The affine comparison multiplies the label by X, so changing its constant breaks only
+-- that comparison. The prior tests' requests use their respective data channels.
+example :
+    (affineRun false).1 = true ∧ (affineRun true).1 = false ∧
+    (affineRun false).2.contains ((.inl (.inl ()), [false, false, true]),
+      [true, false, false, true]) = true ∧
+    (affineRun false).2.contains ((.inr (.inr (.inl ())), [false, false, true]),
+      [false, true]) = true := by
+  decide +kernel
 
 end CslibFrontierTests.PCPBinaryAffineVerifier
