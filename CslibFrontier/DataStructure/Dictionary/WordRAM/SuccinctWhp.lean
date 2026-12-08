@@ -16,7 +16,6 @@ import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Probability.PMF.Independence
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Fixed-Capacity Succinct Dynamic Dictionary with High-Probability `O_c(1)` Operations
@@ -927,17 +926,14 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
     have hbc_le : bCharWhp n_max ≤ w := ((Nat.div_le_self _ 4).trans_lt hlog_w).le
     have hb_le : bWhp n_max ≤ w := ((Nat.sub_le _ _).trans_lt hlog_w).le
     have hfp_le : fpBitsWhp n_max ≤ w := by dsimp only [fpBitsWhp]; omega
-    simp only [hsp, largeSpaceWhp] at hfit
     have hfit_bkt_end : Fits w ((base + offHashBkt) +
         BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp n_max)
-          (bWhp n_max)) := by
-      dsimp only [offHashBkt]
-      fits
+          (bWhp n_max)) :=
+      hfit.of_le (by simp only [hsp, largeSpaceWhp, offHashBkt]; omega)
     have hfit_fp_end : Fits w ((base + offHashFp c w n_max) +
         BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp n_max)
-          (fpBitsWhp n_max)) := by
-      dsimp only [offHashFp, offHashBkt, bktHashWords]
-      fits
+          (fpBitsWhp n_max)) :=
+      hfit.of_le (by simp only [hsp, largeSpaceWhp, offHashFp, offHashBkt, bktHashWords]; omega)
     let m₁ := resampleStage w (w0Whp U) base offHashBkt (cTabWhp c) (dTabWhp c) (bCharWhp n_max)
       (bWhp n_max) x₁
     let m₂_of := resampleStage w (w0Whp U) base (offHashFp c w n_max) (cTabWhp c) (dTabWhp c)

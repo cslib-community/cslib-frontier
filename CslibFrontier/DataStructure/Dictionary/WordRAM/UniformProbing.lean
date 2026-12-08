@@ -862,15 +862,10 @@ private theorem probeLoop_execWithin_aux {w base c_exp U n_max : ℕ} (θ : Seed
     have hc : (Cond.lt regZero regCond).Holds d := by simp [Cond.Holds, hzero, hcond, hmem_i]
     refine WP.exists_execWithin (WP.loop_iter hc ?_)
     wram_exec * [probeStepCode, ← val_probePerm_succ θ u hi1_lt]
-    wram_call (probeCheckCode_execWithin hS (by wram_simp [hmem]; exact hwf) u
-      (probePerm θ u ⟨i + 1, hi1_lt⟩) (by wram_simp [hsbase]) (by wram_simp)
-      (by wram_simp [hm]) (by wram_simp [hzero]) (by wram_simp [hu]))
-      with s3 ⟨hs3_mem, hs3_cond, hs3_regs⟩
+    wram_call (probeCheckCode_execWithin (u := u) (slot := probePerm θ u ⟨i + 1, hi1_lt⟩))
+      [hmem, hwf] with s3 ⟨hs3_mem, hs3_cond, hs3_regs⟩
     wram_simp [hmem] at hs3_mem hs3_cond
-    wram_call (ih (i + 1) hi1_lt s3 (by omega) hs3_mem
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      (by regs_frame) (by regs_frame) (by regs_frame) hs3_cond)
-      with d' ⟨hd'_mem, hd'_slot, hd'_regs⟩
+    wram_call (ih (i + 1) hi1_lt s3) with d' ⟨hd'_mem, hd'_slot, hd'_regs⟩
     exact ⟨by simp only [Nat.mul_add]; omega, hd'_mem, hd'_slot, by regs_frame⟩
 
 /-- Deterministic 3-instruction glue between the primary and stride `DoubleTabulation.evalCode`
@@ -1224,20 +1219,18 @@ theorem opCode_execWithin {w base c_exp U V n_max : ℕ} {θ : Seed c_exp n_max}
   wram_call (opEvalHashesCode_execWithin hS hrep (opKey op) hu_fit hu) with d1
     ⟨hd1_mem, hd1_base, hd1_slot, hd1_sbase, hd1_mask, hd1_stride, hd1_m,
       hd1_zero, hd1_op, hd1_u, hd1_v⟩
-  wram_call (probeCheckCode_execWithin hS (hd1_mem.symm ▸ hrep.slot_wf) (opKey op)
-    (probePerm θ (opKey op) ⟨0, numBuckets_pos n_max⟩)
-    hd1_sbase hd1_slot hd1_m hd1_zero hd1_u) with d2 ⟨hd2_mem, hd2_cond, hd2_regs⟩
+  wram_call (probeCheckCode_execWithin (u := opKey op)
+    (slot := probePerm θ (opKey op) ⟨0, numBuckets_pos n_max⟩)) [hd1_mem, hrep.slot_wf]
+    with d2 ⟨hd2_mem, hd2_cond, hd2_regs⟩
+  rw [hd1_mem] at hd2_cond
   wram_call (probeLoop_execWithin_aux θ hS hrep.slot_wf (opKey op) hO _ 0 (numBuckets_pos n_max) d2
-    (zero_add _) (by mem_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-    (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by rwa [hd1_mem] at hd2_cond))
-    with d3 ⟨hd3_mem, hd3_slot, hd3_regs⟩
+    (zero_add _) (hd2_mem.trans hd1_mem)) with d3 ⟨hd3_mem, hd3_slot, hd3_regs⟩
   have hd3_op : d3.regs regOp = opTag op := by regs_frame
   have hd3_zero : d3.regs regZero = 0 := by regs_frame
   cases op with
   | query u₀ =>
     wram_exec * [opTag]
-    wram_call (finishQueryCode_execWithin hS hV hrep u₀ hO hd3_mem (by regs_frame)
-      (by regs_frame) hd3_slot (by regs_frame) (by regs_frame)) with y ⟨hy_mem, hy_base, hy_op⟩
+    wram_call (finishQueryCode_execWithin hS hV hrep u₀ hO) with y ⟨hy_mem, hy_base, hy_op⟩
     intro hbdd
     exact ⟨by dsimp only [opPathSteps, probeCount, unsuccessfulProbes, opKey]; omega,
       hrep.congr hbdd (hy_base.trans hrep.regs_base.symm) fun a _ => by rw [hy_mem],
@@ -1245,8 +1238,7 @@ theorem opCode_execWithin {w base c_exp U V n_max : ℕ} {θ : Seed c_exp n_max}
   | insert u₀ v₀ =>
     have hv₀ : x.regs regV = v₀ := hv u₀ v₀ rfl
     wram_exec * [opTag]
-    wram_call (finishInsertCode_execWithin hS hrep u₀ v₀ hvalid hO hd3_mem (by regs_frame)
-      (by regs_frame) hd3_slot (by regs_frame) (by regs_frame) (by regs_frame))
+    wram_call (finishInsertCode_execWithin hS hrep u₀ v₀ hvalid hO)
       with y ⟨hy_base, hy_op, hy_prim, hy_str, hy_wf, hy_trep, hy_dom, hy_vals, hy_mod⟩
     intro hbdd
     exact ⟨by dsimp only [opPathSteps, probeCount, unsuccessfulProbes, opKey]; omega,

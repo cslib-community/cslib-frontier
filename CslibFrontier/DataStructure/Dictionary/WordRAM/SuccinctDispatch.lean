@@ -974,9 +974,8 @@ private theorem exec_hashEvalCode {U V w n_max base : ℕ}
       y.regs hashOutReg = hValOfSeed U n_max θ q.val ∧
       ∀ i : Fin 292, 240 ≤ i.val →
         y.regs (sReg i) = x.regs (sReg i) := by
-  have hfit_hash : Fits w (base + hashSpace U w n_max) := by
-    unfold space totalSpace offGM offLM offVal offQuot at hfit
-    fits
+  have hfit_hash : Fits w (base + hashSpace U w n_max) :=
+    hfit.of_le (by unfold space totalSpace offGM offLM offVal offQuot; omega)
   obtain ⟨y_core, hex_core, hymem, hy0, hy2⟩ := ReducedKWise.evalCode_execWithin
     (qBits_pos U n_max) (qBits_le_of_le_pow hwf.1 (le_of_lt hwf.2.2.1))
     (two_pow_quotientBits_le_two_pow_qBits U n_max)
