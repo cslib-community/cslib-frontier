@@ -142,7 +142,7 @@ theorem run_le_run_succ (T : DDGTree α) (n : ℕ) (a : α) :
   rw [run, run, BitString.uniformList_snoc, PMF.map_bind, PMF.map_apply, PMF.bind_apply]
   refine tsum_le_tsum fun w => ?_
   split_ifs with hw
-  · rw [PMF.map_comp, PMF.map_bool_apply]
+  · rw [PMF.map_comp, PMF.map_apply, tsum_bool]
     simp [T.output_append_singleton w a _ hw.symm, PMF.uniformOfFintype_apply,
       ENNReal.inv_two_add_inv_two]
   · exact bot_le

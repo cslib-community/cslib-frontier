@@ -163,10 +163,7 @@ private theorem retry_none (bound : ℕ) (next : PMF (Option ℕ)) :
       if value < bound then PMF.pure (some value) else next) none =
       (intervalFailure bound : ℝ≥0∞) * next none := by
   rw [PMF.bind_apply_eq_of_unique _ (a₀ := bound) fun value hsupp hne => by
-    have hv : value < bound := by
-      by_contra h
-      exact (PMF.mem_support_iff _ _).mp hsupp (capped_eq_zero (by omega))
-    simp [hv]]
+    simp [lt_of_le_of_ne (le_bound_of_mem_support_sampleBoundedIndex hsupp) hne]]
   simp only [lt_self_iff_false, ↓reduceIte, eval_sampleBoundedIndex_sentinel]
 
 private theorem retry_some (bound value : ℕ) (next : PMF (Option ℕ)) :
@@ -689,9 +686,9 @@ theorem integerBoxLaw_apply_index (radius dimension : ℕ)
       ((PMF.uniformOfFintype (Fin (2 * radius + 1))).map
         (fun j => (j.val : ℤ) - radius)) ((v i : ℤ) - radius) =
           ((2 * radius + 1 : ℕ) : ℝ≥0∞)⁻¹ := by
-    rw [PMF.map_apply_eq_of_unique _ (a₀ := v i) rfl fun _ _ h => by
-      exact Fin.ext (by omega)]
-    simp
+    rw [PMF.map_apply, tsum_eq_single (v i)]
+    · simp
+    · exact fun j hj => by simp [Fin.val_inj, hj.symm]
   simp [hcoord]
 
 end Cslib.ProbComp

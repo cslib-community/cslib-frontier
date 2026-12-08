@@ -86,10 +86,8 @@ noncomputable def metropolis (Ψ : MarkovChain S) (π : PMF S) : MarkovChain S w
 theorem metropolis_apply_of_ne (Ψ : MarkovChain S) (π : PMF S) {x y : S} (hxy : x ≠ y) :
     metropolis Ψ π x y = Ψ x y * min (metropolisRatio Ψ π x y) 1 := by
   change ((Ψ x).bind _) y = _
-  rw [PMF.bind_apply_eq_of_unique (Ψ x) (a₀ := y) fun z _ hz => by
-    rw [PMF.map_bool_apply]; simp [Ne.symm hxy, Ne.symm hz]]
-  rw [PMF.map_bool_apply]
-  simp [Ne.symm hxy]
+  rw [PMF.bind_map_apply_eq_of_unique (Ψ x) (a₀ := y) (b₀ := true) (c := y) rfl
+    fun z _ b _ h => by cases b <;> simp_all, acceptCoin_true]
 
 private theorem mul_min_div_one {c d : ℝ≥0∞} (hc : c ≠ ⊤) : c * min (d / c) 1 = min d c := by
   rcases eq_or_ne c 0 with rfl | h0

@@ -72,7 +72,8 @@ theorem poissonBinomial_cons_zero (p : I) (ps : List I) :
   rw [poissonBinomial_cons, bind_bool_apply]
   simp only [↓reduceIte, Bool.false_eq_true, coin_apply]
   rw [map_apply_eq_zero_of_forall_ne _ fun _ _ => Nat.succ_ne_zero _,
-    map_apply_eq_of_unique _ rfl fun _ _ h => h, mul_zero, zero_add]
+    show (poissonBinomial ps).map (fun k => k) = poissonBinomial ps from PMF.map_id _,
+    mul_zero, zero_add]
 
 /-- Probability mass of `k + 1` under `poissonBinomial (p :: ps)`. -/
 theorem poissonBinomial_cons_succ (p : I) (ps : List I) (k : ℕ) :
@@ -81,8 +82,8 @@ theorem poissonBinomial_cons_succ (p : I) (ps : List I) (k : ℕ) :
         ENNReal.ofReal (p : ℝ) * poissonBinomial ps k := by
   rw [poissonBinomial_cons, bind_bool_apply]
   simp only [↓reduceIte, Bool.false_eq_true, coin_apply]
-  rw [map_apply_eq_of_unique _ (a₀ := k) rfl fun _ _ => Nat.succ.inj,
-    map_apply_eq_of_unique _ rfl fun _ _ h => h, add_comm]
+  rw [map_apply_of_injective _ Nat.succ_injective k,
+    show (poissonBinomial ps).map (fun k => k) = poissonBinomial ps from PMF.map_id _, add_comm]
 
 /-- Real-valued probability mass of `0` under `poissonBinomial (p :: ps)`. -/
 theorem poissonBinomial_cons_zero_toReal (p : I) (ps : List I) :

@@ -12,7 +12,7 @@ import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Game.Order
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
-import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.SuppCases
 
@@ -684,8 +684,7 @@ theorem succProbability_roFixedZeroGuessAdv_eq {n : ℕ} (Query : Type) [BEq Que
       (dyadicSample bits κ).eval 0 := by
     rw [PFunctor.FreeM.bind_eq_bind]
     simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [Cslib.Probability.PMF.bind_apply_eq_of_unique _ (a₀ := 0) fun _ _ hv => by simp [hv]]
-    simp
+    exact Cslib.Probability.PMF.bind_pure_decide_eq_apply_true' _ 0
   simpa only [Game.succProbability, happly] using eval_dyadicSample_zero_apply bits κ
 
 /-- Single-query repeat adversary: queries `i₀` at `q₀` (`1` query) and echoes the response. -/

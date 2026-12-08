@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.IID.Occurrence
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Split distributions
@@ -76,11 +76,8 @@ theorem split_eq_bind (p : PMF α) (c : α → ℕ) : split p c = p.bind (splitK
 theorem split_apply (p : PMF α) (c : α → ℕ) (z : Σ i, Fin (c i + 1)) :
     split p c z = p z.1 / (c z.1 + 1 : ℕ) := by
   obtain ⟨i, j⟩ := z
-  rw [split, bind_apply_eq_of_unique p (a₀ := i) fun i' _ hi' =>
-      by rw [splitKernel]; exact map_apply_eq_zero_of_forall_ne _ fun _ _ h =>
-        hi' (congrArg Sigma.fst h),
-    splitKernel,
-    map_apply_eq_of_unique _ (f := Sigma.mk i) rfl fun _ _ h => eq_of_heq (Sigma.mk.inj h).2]
+  rw [split, show splitKernel c = fun i => (PMF.uniformOfFintype (Fin (c i + 1))).map (Sigma.mk i)
+      from rfl, bind_sigma_apply]
   simp [PMF.uniformOfFintype_apply, div_eq_mul_inv]
 
 /-- The real mass of the cell `⟨i, j⟩` is `p(i) / (c i + 1)`. -/

@@ -24,9 +24,9 @@ contributing fiber is empty, a singleton on the support, or indexed by `Bool`:
   `p a₀ * q a₀ b₀` whenever `(a₀, b₀)` is the unique supported pair mapping to `c` (generalizing
   `bind_map_prodMk_apply` to arbitrary injective pairings such as `Fin.snoc`, `List.cons`, swapped
   pairs and nested tuples).
-* **Two-branch splits:** `bind_bool_apply`, `uniformOfFintype_bool_bind_apply` and
-  `map_bool_apply` expand `PMF.bind` and `PMF.map` over `Bool` without repeated `tsum_fintype` /
-  `Fintype.sum_bool` / `tsum_bool` plumbing.
+* **Two-branch splits:** `bind_bool_apply` and `uniformOfFintype_bool_bind_apply` expand
+  `PMF.bind` over `Bool` without repeated `tsum_fintype` / `Fintype.sum_bool` / `tsum_bool`
+  plumbing.
 
 ## Main results
 
@@ -38,9 +38,8 @@ contributing fiber is empty, a singleton on the support, or indexed by `Bool`:
   `Cslib.Probability.PMF.bind_map_apply_eq_of_unique`: single-witness and empty-fiber point masses
   of `PMF.bind` and `PMF.bind`/`PMF.map` compositions.
 * `Cslib.Probability.PMF.bind_bool_apply`,
-  `Cslib.Probability.PMF.uniformOfFintype_bool_bind_apply`,
-  `Cslib.Probability.PMF.map_bool_apply`: pointwise expansion of `Bool`-indexed `PMF.bind` and
-  `PMF.map`.
+  `Cslib.Probability.PMF.uniformOfFintype_bool_bind_apply`: pointwise expansion of `Bool`-indexed
+  `PMF.bind`.
 -/
 
 public section
@@ -114,11 +113,5 @@ theorem bind_bool_apply (p : PMF Bool) (f : Bool → PMF α) (a : α) :
 theorem uniformOfFintype_bool_bind_apply (f : Bool → PMF α) (a : α) :
     (PMF.uniformOfFintype Bool).bind f a = 2⁻¹ * f true a + 2⁻¹ * f false a := by
   simp only [bind_bool_apply, uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
-
-open Classical in
-/-- Pointwise expansion of a deterministic map out of `Bool`. -/
-theorem map_bool_apply (p : PMF Bool) (f : Bool → α) (a : α) :
-    p.map f a = (if a = f true then p true else 0) + (if a = f false then p false else 0) := by
-  rw [PMF.map_apply, tsum_bool, add_comm]
 
 end Cslib.Probability.PMF
