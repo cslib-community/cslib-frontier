@@ -27,7 +27,6 @@ import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.SeedEn
 import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -759,8 +758,7 @@ theorem exists_exponentialTimePRG_of_isAverageCaseHard
   let nwB (ℓ : ℕ) : ℕ := Nat.nthRoot 2 (ℓ / 11)
   have hnwB_mono : Monotone nwB :=
     (nthRoot_mono_nat (by decide : 1 ≤ 2)).comp (fun _ _ h => Nat.div_le_div_right h)
-  have hnwB_pt : ComputableInPolyTime nwB encUnary encUnary :=
-    ComputableInPolyTime.unary_nthRoot' (.const 2) (ComputableInPolyTime.unary_div_const 11)
+  have hnwB_pt : ComputableInPolyTime nwB encUnary encUnary := by polytime
   have hnwB_le (ℓ : ℕ) : nwB ℓ ≤ ℓ :=
     ((Nat.le_self_pow (by decide) _).trans (Nat.pow_nthRoot_le (Or.inl (by decide)))).trans
       (Nat.div_le_self _ 11)
@@ -816,10 +814,7 @@ private theorem exists_mem_E_isAverageCaseHard_of_block_schedule_core
   let σ (N : ℕ) : ℕ := min N (b N / 50 - 2)
   have hσ_mono : Monotone σ := fun x y hxy =>
     min_le_min hxy (Nat.sub_le_sub_right (Nat.div_le_div_right (hb_mono hxy)) 2)
-  have hσ_pt : ComputableInPolyTime σ encUnary encUnary :=
-    ComputableInPolyTime.unary_min' .id'
-      (ComputableInPolyTime.unary_sub'
-        ((ComputableInPolyTime.unary_div_const 50).comp hb_pt) (.const 2))
+  have hσ_pt : ComputableInPolyTime σ encUnary encUnary := by polytime
   have hσ_le (N : ℕ) : σ N ≤ N := min_le_left _ _
   have hσ_top : Tendsto σ atTop atTop := by
     rw [tendsto_atTop_atTop]
@@ -1083,10 +1078,7 @@ private theorem exists_polyStretch_exponentialTimePRG_of_forall_poly
   let b (N : ℕ) : ℕ := c_b * Nat.log 2 (N + 2)
   have hb_mono : Monotone b := fun _ _ hxy =>
     Nat.mul_le_mul_left c_b (Nat.log_mono_right (by omega))
-  have hb_pt : ComputableInPolyTime b encUnary encUnary :=
-    ComputableInPolyTime.unary_mul' (.const c_b)
-      (ComputableInPolyTime.binary_log_two.comp
-        (ComputableInPolyTime.unary_to_binary.comp (by fun_prop)))
+  have hb_pt : ComputableInPolyTime b encUnary encUnary := by polytime
   have hlog_top : Tendsto (fun N : ℕ => Nat.log 2 (N + 2)) atTop atTop := by
     rw [tendsto_atTop_atTop]
     exact fun M => ⟨2 ^ M, fun N hN => Nat.le_log_of_pow_le one_lt_two (by omega)⟩
@@ -1679,17 +1671,14 @@ theorem MA_subset_ioNP_of_frequently_two_pow_le_complexity
     A ∈ InfinitelyOften enc (NP enc) := by
   obtain ⟨q, p, V, hV, hMA⟩ := hA
   let V' : (α × List Bool) × List Bool → Bool := fun z => V (z.1.1, z.1.2 ++ z.2)
-  have hV' : ComputableInPolyTime V' (encProd (encProd enc encBits) encBits) encBool :=
-    hV.comp (ComputableInPolyTime.prod (by fun_prop)
-      (ComputableInPolyTime.bitsAppend (by fun_prop) (by fun_prop)))
+  have hV' : ComputableInPolyTime V' (encProd (encProd enc encBits) encBits) encBool := by polytime
   obtain ⟨L', hL', hVL'⟩ := PPoly.exists_of_polyTime hV
   set Tc : ℕ → ℕ := fun N =>
     complexity interpretation (single (L'.slice (2 * N + 1 + q.eval N + p.eval N)))
   have hTcpoly : PolynomiallyBounded Tc :=
     (mem_PPoly.1 hL').comp (g := fun N => 2 * N + 1 + q.eval N + p.eval N) (by fun_prop)
   have hlen_pt : ComputableInPolyTime (fun z : α × List Bool => (enc z.1).length)
-      (encProd enc encBits) encUnary :=
-    (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
+      (encProd enc encBits) encUnary := by polytime
   obtain ⟨f, hf, hfreq⟩ := exists_io_nw_decider hL hγ hard (encProd enc encBits)
     (fun z => (enc z.1).length) hlen_pt
     (fun z => z.2.length = q.eval (enc z.1).length) p hV' Tc hTcpoly

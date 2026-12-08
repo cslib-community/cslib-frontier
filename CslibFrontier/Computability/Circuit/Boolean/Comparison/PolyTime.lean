@@ -122,9 +122,6 @@ theorem computableInPolyTime_keyedMinCircuit :
       (fun q : ℕ × ℕ => Circuit.wiring signature (keyBits q.1 q.2))
       (encProd encUnary encUnary) encOp := by
     apply Circuit.computableCircuitCode_wiring (by polytime)
-    let encQ := Circuit.encWithFinUnary (encProd encUnary encUnary) fun q => q.1 + q.1
-    have hfst := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ))
-    have hi' := Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := encQ))
     simp only [val_keyBits]
     polytime
   polytime

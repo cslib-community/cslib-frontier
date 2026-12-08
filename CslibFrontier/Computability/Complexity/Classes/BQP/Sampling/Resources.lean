@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling
 public import CslibFrontier.Probability.RankDecoder.Native
 public import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
 import CslibFrontier.Tactic.PolyTime
 
 /-!

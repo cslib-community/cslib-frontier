@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Multiply.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -59,13 +58,10 @@ theorem computableInPolyTime_innerProductInputs {α : Type} {enc : α ↪ List B
     ComputableInPolyTime
       (fun a => (Circuit.wiring signature (innerProductInputs (k a) (w a) (j a))).code)
       enc encCode := by
-  have hwb : ComputableInPolyTime w enc encNat := unary_to_binary.comp hw
   refine Circuit.computableInPolyTime_code_wiring (σ := signature) (encOp := encOp)
     (by polytime) ?_
   let encQ := Circuit.encWithFinUnary enc (fun a => w a + w a)
-  have hfst := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ))
-  have := hj.comp hfst
-  have := Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := encQ))
+  have := hj.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ)))
   simp only [val_innerProductInputs]
   polytime
 

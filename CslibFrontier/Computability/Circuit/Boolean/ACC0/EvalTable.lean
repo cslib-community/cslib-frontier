@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -177,8 +176,9 @@ theorem computableInPolyTime_withInputsCode {a : α → ℕ}
     (hc : ComputableInPolyTime code enc (Circuit.encCode encExtOp)) :
     ComputableInPolyTime (fun z => withInputsCode (a z) (code z)) enc
       (Circuit.encCode encExtOp) :=
-  Circuit.computableInPolyTime_appendCode (unary_to_binary.comp ha) hc
-    (by have := range_binary.comp ha; polytime)
+  Circuit.computableInPolyTime_appendCode (unary_to_binary.comp ha) hc <| by
+    have := range_binary.comp ha
+    polytime
 
 /-- `constsCode` is computable in polynomial time from a binary input count and the bits. -/
 theorem computableInPolyTime_constsCode {a : α → ℕ} {z : α → List Bool}

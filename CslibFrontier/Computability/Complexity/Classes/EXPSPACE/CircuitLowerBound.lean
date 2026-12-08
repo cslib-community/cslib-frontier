@@ -362,22 +362,6 @@ private theorem computableInPolyTime_paddedVerifier :
       (fun z : (List Bool × ℕ) × List Bool => z.1.2 / (z.1.1.length + 1))
       (encProd padInEnc encBits) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by polytime)
-  have hT : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool => z.2.take z.1.2)
-      (encProd padInEnc encBits) encBits := by polytime
-  have hT' : ComputableInPolyTime
-      (fun z : (List Bool × ℕ) × List Bool => (z.2.drop (padLen z.1)).take z.1.2)
-      (encProd padInEnc encBits) encBits := by polytime
-  have hV : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool =>
-      MCSP.tableVerifier ((z.2.take z.1.2, z.1.2 / (z.1.1.length + 1)), z.2.drop (2 * padLen z.1)))
-      (encProd padInEnc encBits) encBool := by polytime
-  have hV' : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool =>
-      MCSP.tableVerifier (((z.2.drop (padLen z.1)).take z.1.2, z.1.2 / (z.1.1.length + 1)),
-        z.2.drop (2 * padLen z.1 + certLength (padLen z.1) (padLen z.1))))
-      (encProd padInEnc encBits) encBool := by polytime [certLength]
-  have hlt : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool =>
-      decide (BitString.binaryValue ((z.2.drop (padLen z.1)).take z.1.2) <
-        BitString.binaryValue (z.2.take z.1.2)))
-      (encProd padInEnc encBits) encBool := by polytime
   have hNeq : ComputableInPolyTime
       (fun z : (List Bool × ℕ) × List Bool => decide (z.1.2 = 2 ^ z.1.1.length))
       (encProd padInEnc encBits) encBool :=
@@ -385,14 +369,7 @@ private theorem computableInPolyTime_paddedVerifier :
       (by polytime : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool => z.1.2)
         (encProd padInEnc encBits) encNat)
       (by polytime)
-  have hval : ComputableInPolyTime
-      (fun z : (List Bool × ℕ) × List Bool => MCSP.tableValue (z.2.take z.1.2) z.1.1)
-      (encProd padInEnc encBits) encBool := by polytime
-  exact (ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and' hNeq
-      (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_not.comp hV)
-        (ComputableInPolyTime.bool_or' (ComputableInPolyTime.bool_not.comp hlt) hV')))
-    hval).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl
+  polytime [paddedVerifier, certLength]
 
 /-- **`shannonHardLanguage` lies in `EXPSPACE encBits`.** -/
 theorem shannonHardLanguage_mem_EXPSPACE :

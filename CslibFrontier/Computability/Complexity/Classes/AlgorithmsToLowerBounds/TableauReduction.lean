@@ -132,8 +132,8 @@ private theorem computableInPolyTime_tN (c : ℕ) :
 
 private theorem computableInPolyTime_tT (c c' : ℕ) :
     ComputableInPolyTime (fun x : List Bool => tT c c' x) encBits encNat := by
-  have := computableInPolyTime_tN c
-  polytime [tT]
+  have hN := computableInPolyTime_tN c
+  exact binary_mul' (const (c' + 1)) (binary_add' hN (const 1))
 
 private theorem computableInPolyTime_clauseBits (k : ℕ) (State : Type) [Fintype State]
     (c c' : ℕ) :
