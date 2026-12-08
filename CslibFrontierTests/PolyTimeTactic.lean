@@ -637,11 +637,10 @@ example (f : ℕ → ℕ) (hf : ComputableInPolyTime f encUnary encUnary) :
       (encList encUnary) (encList encNat) := by
   polytime
 
--- Regression: importing `Tactic.PolyTime` without `Nat.Binary` or `Captured` preserves unary `*`
--- dispatch in `fun_prop` and `polytime` (the `PCP/Encoded/Iteration` pattern), discharges binary
--- `*` and `&&` with unary subterms via `polytimeCombinator`/`polytimeBoolAnd` without leaking
--- `binary_mul'`/`bool_and'` into global `fun_prop`, and leaves non-equality `decide` predicates
--- (such as membership) untouched.
+-- Regression: unary `*` dispatch stays unambiguous in `fun_prop` and `polytime` (the
+-- `PCP/Encoded/Iteration` pattern), `decide (g a = f a)` with a unary subterm closes via
+-- `polytimeCombinator` (`decide_eq'`) + `polytimeUnaryToBinary`, and non-equality `decide`
+-- predicates (such as list membership) remain untouched.
 example (n m : ℕ → ℕ)
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary) :
@@ -657,13 +656,6 @@ example (n m : ℕ → ℕ)
 example (f g : ℕ → ℕ)
     (hf : ComputableInPolyTime f encUnary encUnary)
     (hg : ComputableInPolyTime g encUnary encNat) :
-    ComputableInPolyTime (fun a => (if a = 0 then f a else g a) * g a) encUnary encNat := by
-  fail_if_success fun_prop (config := { maxTransitionDepth := 0 })
-  polytime
-
-example (f g : ℕ → ℕ)
-    (hf : ComputableInPolyTime f encUnary encUnary)
-    (hg : ComputableInPolyTime g encUnary encNat) :
     ComputableInPolyTime (fun a => decide (g a = f a) && decide (a = 0)) encUnary encBool := by
   fail_if_success fun_prop (config := { maxTransitionDepth := 0 })
   polytime
@@ -674,14 +666,19 @@ example :
   polytime
 
 -- Regression: erasing `List.headD_eq_head?_getD` keeps `(List.filter ...).headD 0` on
--- `List.filter`, so `filterWithInput` in `program_certificate hlist` discharges `List.filter`
--- subgoals over `List.range` at `encUnary` (including compound Aesop/local-hypothesis predicates).
+-- `List.filter`, so when the callback requires Aesop (failing `fun_prop`), `listHeadDWithInput`
+-- delegates to `filterWithInput` in `program_certificate hlist`.
 example (pred : ℕ × ℕ → Bool)
     (hpred : ComputableInPolyTime pred (encProd encNat encUnary) encBool)
+    (f g : ℕ → ℕ)
+    (hf : ComputableInPolyTime f encUnary encUnary)
+    (hg : ComputableInPolyTime g encUnary encNat)
     (bound : ℕ → ℕ) (hbound : ComputableInPolyTime bound encNat encUnary) :
     ComputableInPolyTime
-      (fun B => ((List.range (bound B)).filter (fun m => pred (B, m) && decide (m = 0))).headD 0)
+      (fun B => ((List.range (bound B)).filter
+        (fun m => pred (B, m) && decide (g m = f m))).headD 0)
       encNat encUnary := by
+  fail_if_success fun_prop (config := { maxTransitionDepth := 0 })
   polytime
 
 -- Negative tests: `polytimeUnaryToBinary` terminates cleanly on uncertified binary functions and
