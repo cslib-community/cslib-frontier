@@ -596,30 +596,30 @@ private theorem demoteStart_bktTickOne_spec :
       Function.update]
     decide
 
-/-- Existence of a concrete demotion start-boundary fixture `(L, bp, s₀)` at `w = 12`,
-`bktStride = 16` satisfying `BktTickOneMetaPre 12 (L, 1) s₀`, verifying that
-`bktTickOneMetaProg` starts and advances the demotion job (`actCode`: `0 → 128 → 127`,
-`q`: `1 → 0`, `r`: `224 → 288`, `head`: `0 → 320`, `actBlk`: `0`, `bktCount`: `288`) while
-preserving `BlockPoolRep`, `BktMetaOtherFrame` caller sentinels (`21 ↦ 13`), `1 ≤ memoryCost`,
-and `bktTickThenCountProg` composition. -/
-theorem tick_demote_start_facts :
-    ∃ (L : BlockPoolLayout) (bp : BlockPoolState) (s₀ : Memory.State),
-      L.M = 2 ∧ L.K = 64 ∧ L.bktStride = 16 ∧
-      bp.actCode 1 = 0 ∧ bp.q 1 = 1 ∧ bp.r 1 = 224 ∧
-      BktTickOneMetaPre 12 (L, 1) s₀ ∧
-      let s₁ := (Memory.spec 12).clientState s₀ (bktTickOneMetaProg (L, 1))
-      Memory.WellFormed 12 s₁ ∧ s₁.frontier = 3000 ∧
-      BlockPoolRep L (bp.bktTickOne 1).1 s₁.mem ∧
-      (Memory.spec 12).clientResult s₀ (bktTickOneMetaProg (L, 1)) = (0, (0, 0)) ∧
-      L.rdBktMeta s₁.mem 16 = 0 ∧
-      L.rdBktMeta s₁.mem 17 = 288 ∧
-      L.rdBktMeta s₁.mem 18 = 320 ∧
-      L.rdBktMeta s₁.mem 19 = 127 ∧
-      L.rdBktMeta s₁.mem 20 = 0 ∧
-      L.BktMetaOtherFrame s₀.mem s₁.mem ∧
-      L.rdBktMeta s₁.mem 21 = 13 ∧
-      1 ≤ memoryCost (bktTickOneMetaProg (L, 1)) s₀ ∧
-      (Memory.spec 12).clientResult s₀ (bktTickThenCountProg (L, 1)) = ((0, (0, 0)), 288) := by
+/-- Concrete demotion start-boundary test over `demoteStartLayout`, `demoteStartBP`, and
+`demoteStartState` (`w = 12`, `bktStride = 16`, `BktTickOneMetaPre 12 (demoteStartLayout, 1)
+demoteStartState`), verifying that `bktTickOneMetaProg` starts and advances the demotion job
+(`actCode`: `0 → 128 → 127`, `q`: `1 → 0`, `r`: `224 → 288`, `head`: `0 → 320`, `actBlk`: `0`,
+`bktCount`: `288`) while preserving `BlockPoolRep`, `BktMetaOtherFrame` caller sentinels
+(`21 ↦ 13`), `1 ≤ memoryCost`, and `bktTickThenCountProg` composition. -/
+private theorem tick_demote_start_facts :
+    let s₁ := (Memory.spec 12).clientState demoteStartState
+      (bktTickOneMetaProg (demoteStartLayout, 1))
+    BktTickOneMetaPre 12 (demoteStartLayout, 1) demoteStartState ∧
+    Memory.WellFormed 12 s₁ ∧ s₁.frontier = 3000 ∧
+    BlockPoolRep demoteStartLayout (demoteStartBP.bktTickOne 1).1 s₁.mem ∧
+    (Memory.spec 12).clientResult demoteStartState (bktTickOneMetaProg (demoteStartLayout, 1)) =
+      (0, (0, 0)) ∧
+    demoteStartLayout.rdBktMeta s₁.mem 16 = 0 ∧
+    demoteStartLayout.rdBktMeta s₁.mem 17 = 288 ∧
+    demoteStartLayout.rdBktMeta s₁.mem 18 = 320 ∧
+    demoteStartLayout.rdBktMeta s₁.mem 19 = 127 ∧
+    demoteStartLayout.rdBktMeta s₁.mem 20 = 0 ∧
+    demoteStartLayout.BktMetaOtherFrame demoteStartState.mem s₁.mem ∧
+    demoteStartLayout.rdBktMeta s₁.mem 21 = 13 ∧
+    1 ≤ memoryCost (bktTickOneMetaProg (demoteStartLayout, 1)) demoteStartState ∧
+    (Memory.spec 12).clientResult demoteStartState
+      (bktTickThenCountProg (demoteStartLayout, 1)) = ((0, (0, 0)), 288) := by
   have hpre : BktTickOneMetaPre 12 (demoteStartLayout, 1) demoteStartState :=
     ⟨demoteStartBP, 16, demoteStartLayout_valid,
       demoteStartLayout_inFrontier (by decide : 2932 ≤ demoteStartState.frontier),
@@ -633,12 +633,10 @@ theorem tick_demote_start_facts :
   have hrc := (framedTriple_iff_realization.mp (readBktCountProg_framedTriple
     demoteStartLayout_valid (demoteStartLayout_inFrontier (ft ▸ by decide : 2932 ≤ _))
     hrep₁ (by decide : 1 < demoteStartLayout.M))).2.2.2
-  refine ⟨demoteStartLayout, demoteStartBP, demoteStartState,
-    rfl, rfl, rfl, rfl, rfl, rfl, hpre, ?_⟩
   rw [clientResult_width 12 (bktTickOneMetaProg (demoteStartLayout, 1)),
     clientState_width 12 (bktTickOneMetaProg (demoteStartLayout, 1)),
     clientResult_width 12 (bktTickThenCountProg (demoteStartLayout, 1))]
-  refine ⟨hw₁, ft, hrep₁, ?_, ?_, ?_, ?_, ?_, ?_, hbo, ?_,
+  refine ⟨hpre, hw₁, ft, hrep₁, ?_, ?_, ?_, ?_, ?_, ?_, hbo, ?_,
     memoryCost_bktTickOneMetaProg .., ?_⟩
   · simpa [hsw, encOptSwap] using hr
   · exact hq ▸ hrep₁.bkt_q 1 (by decide)
