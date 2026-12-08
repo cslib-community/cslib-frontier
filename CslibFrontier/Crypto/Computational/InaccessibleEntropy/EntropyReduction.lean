@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.LinearHash
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Basic
 public import CslibFrontier.Probability.BitString.AffineHash.ThreeWise
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -718,10 +719,9 @@ private theorem shrunkCollPred_imp_shrunkEscPred {w₁ out₁ j₀ s : ℕ}
     Classical.byContradiction fun hne₂ => hnot_out ⟨⟨z', iRows'⟩, hne₂, hf₃_eq⟩
   obtain rfl : iRows' = iRows := congrArg InputHashedOutput.inRows hf₂_eq
   have hz_ne : z' ≠ z := fun h => hne_raw (h ▸ rfl)
-  have heval₁_eq : evalWord₁ (List.ofFn z') = evalWord₁ (List.ofFn z) := by
-    rw [← Cslib.BitString.ofFn_ofList (hlen₁ _ List.length_ofFn),
-      ← Cslib.BitString.ofFn_ofList (hlen₁ (List.ofFn z) List.length_ofFn)]
-    exact congrArg List.ofFn (congrArg InputHashedOutput.baseOut hf₂_eq)
+  have heval₁_eq : evalWord₁ (List.ofFn z') = evalWord₁ (List.ofFn z) :=
+    Cslib.BitString.ofList_injOn out₁ (hlen₁ _ List.length_ofFn) (hlen₁ _ List.length_ofFn)
+      (congrArg InputHashedOutput.baseOut hf₂_eq)
   simpa only [shrunkEscPred, ShrunkHashInput.packWord, InputHashedInput.packWord, List.append_assoc,
     List.take_left' List.length_ofFn, List.length_ofFn, heval₁_eq, Cslib.BitString.ofList_ofFn,
     true_and] using fun hmem => hnot_in ⟨z', hmem, hz_ne, hf₂_eq⟩

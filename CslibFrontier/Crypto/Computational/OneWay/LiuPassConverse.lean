@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.AverageCase
 public import CslibFrontier.Computability.Kolmogorov.AverageCase
 public import CslibFrontier.Crypto.Computational.OneWay.Amplification
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
@@ -557,8 +558,9 @@ theorem heuristic_fail_mul_le_family_fail {t : ℕ → ℕ} {n : ℕ} (ht : n + 
     BitString.ofFn_ofList (length_plant ht List.length_ofFn)
   have hplantBS_inj : Function.Injective plantBS := by
     intro y₁ y₂ h
-    have h1 := congrArg List.ofFn h
-    rw [hplantBS_ofFn, hplantBS_ofFn] at h1
+    have h1 := BitString.ofList_injOn (inputSchedule n)
+      (length_plant ht (y := List.ofFn y₁) List.length_ofFn)
+      (length_plant ht (y := List.ofFn y₂) List.length_ofFn) h
     exact List.ofFn_inj.mp (plant_injective t n ht h1)
   have hunif_bind_apply {α : Type} (m : ℕ) (P : List Bool → PMF α) (a : α) :
       ((BitString.uniformList m).bind P) a =
