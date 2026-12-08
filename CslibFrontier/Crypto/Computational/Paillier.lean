@@ -13,9 +13,7 @@ public import CslibFrontier.Crypto.Computational.CompositeResiduosity
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
@@ -24,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -211,47 +210,36 @@ theorem isPPTOn_encrypt :
       (fun ⟨n, pk, m⟩ => encrypt n pk m) := by
   unfold encrypt
   let E := encProd encUnary (encProd encBits encNat)
-  have hN : ComputableInPolyTime (fun x : ℕ × List Bool × ℕ => ofBits x.2.1) E encNat :=
-    ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.snd encUnary
-      (encProd encBits encNat)).fst'
-  have hwidth : ComputableInPolyTime (fun x : ℕ × List Bool × ℕ =>
-      x.1 + (encNat (ofBits x.2.1)).length) E encUnary :=
-    (ComputableInPolyTime.fst encUnary (encProd encBits encNat)).unary_add'
-      ((ComputableInPolyTime.encoding_length encNat).comp hN)
-  have hN' := hN.comp' (ComputableInPolyTime.fst E encNat)
-  have hm := (ComputableInPolyTime.snd encUnary (encProd encBits encNat)).snd'.comp'
-    (ComputableInPolyTime.fst E encNat)
-  have hr := ComputableInPolyTime.snd E encNat
-  exact (isPPTOn_sampleModNat hwidth hN).bind_with
-    (computableInPolyTime_ciphertext hN' hm
-      (computableInPolyTime_unitOrOne hN' hr)).encoding_comp.isPPTOn
+  have hsamp : IsPPTOn E encNat
+      (fun x : ℕ × List Bool × ℕ =>
+        ProbComp.sampleModNat (x.1 + (encNat (ofBits x.2.1)).length) (ofBits x.2.1)) :=
+    isPPTOn_sampleModNat (by polytime) (by polytime)
+  have hct : ComputableInPolyTime
+      (fun p : (ℕ × List Bool × ℕ) × ℕ =>
+        encNat (ciphertext (ofBits p.1.2.1) p.1.2.2 (unitOrOne (ofBits p.1.2.1) p.2)))
+      (encProd E encNat) encBits :=
+    (computableInPolyTime_ciphertext (by polytime) (by polytime)
+      (computableInPolyTime_unitOrOne (by polytime) (by polytime))).encoding_comp
+  exact hsamp.bind_with hct.isPPTOn
 
 /-- `decrypt` is computable in polynomial time. -/
 theorem computableInPolyTime_decrypt :
     ComputableInPolyTime (fun x : List Bool × List Bool => decrypt x.1 x.2)
       (encProd encBits encBits) encBits := by
-  have hsk := ComputableInPolyTime.fst encBits encBits
-  have hct := ComputableInPolyTime.snd encBits encBits
   unfold decrypt
-  exact (computableInPolyTime_decryptNat
-    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.undelimit.comp' hsk))
-    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.dropDelimited.comp' hsk))
-    (ComputableInPolyTime.bitsToNat.comp' hct)).encoding_comp
+  exact (computableInPolyTime_decryptNat (by polytime) (by polytime) (by polytime)).encoding_comp
 
 /-- `addCiphertexts` is computable in polynomial time. -/
 theorem computableInPolyTime_addCiphertexts :
     ComputableInPolyTime
       (fun ⟨pk, ct₁, ct₂⟩ => addCiphertexts pk ct₁ ct₂)
       (encProd encBits (encProd encBits encBits)) encBits := by
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd encBits (encProd encBits encBits))
-  have hN := ComputableInPolyTime.bitsToNat.comp hp.fst'
-  have hx := ComputableInPolyTime.bitsToNat.comp hp.snd'.fst'
-  have hy := ComputableInPolyTime.bitsToNat.comp hp.snd'.snd'
-  simpa only [addCiphertexts, encNat_apply, pow_two, Function.comp_def] using
-    (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul' hx hy)
-      (ComputableInPolyTime.binary_mul' hN hN)).encoding_comp
+  have hmod : ComputableInPolyTime
+      (fun p : List Bool × List Bool × List Bool =>
+        ofBits p.2.1 * ofBits p.2.2 % ofBits p.1 ^ 2)
+      (encProd encBits (encProd encBits encBits)) encNat :=
+    ComputableInPolyTime.binary_mod' (by polytime) (computableInPolyTime_sq (by polytime))
+  exact hmod.encoding_comp
 
 /-! ### Correctness and the additive homomorphism -/
 

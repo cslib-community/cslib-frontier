@@ -18,6 +18,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Multiplicative ElGamal is one-way under CDH
@@ -211,27 +212,24 @@ theorem isPPT_elGamalOWToCDHAdversary {F : PrimeOrderGroupFamily} {A : F.ElGamal
   have hsample : IsPPTOn F.encCDHInput encNat
       (fun x : F.CDHInput => F.sampleExp x.secParam x.groupParameters) :=
     F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-  have hd : ComputableInPolyTime (fun p : F.CDHInput × ℕ => p.1.groupParameters)
-      (encProd F.encCDHInput encNat) F.encDesc := by fun_prop
   have hy : ComputableInPolyTime
       (fun p : F.CDHInput × ℕ => F.encode p.1.groupParameters
         ((p.2 : ZMod (F.order p.1.groupParameters)) • F.generator p.1.groupParameters))
       (encProd F.encCDHInput encNat) encBits :=
-    F.computableInPolyTime_encode_natCast_smul hd (ComputableInPolyTime.snd _ _)
-      (F.computableInPolyTime_encode_generator hd)
+    F.computableInPolyTime_encode_natCast_smul (by polytime) (by polytime) (by polytime)
   have hrunA : IsPPTOn (encProd F.encCDHInput encNat) encBits fun p : F.CDHInput × ℕ =>
       F.encode p.1.groupParameters <$> A p.1.secParam p.1.groupParameters p.1.leftPublic
         (p.1.rightPublic,
           (p.2 : ZMod (F.order p.1.groupParameters)) • F.generator p.1.groupParameters) :=
-    hA.preprocess (F.encDDHInput_mk_polyTime (by fun_prop) hd (by fun_prop) (by fun_prop) hy)
+    hA.preprocess (F.encDDHInput_mk_polyTime (by polytime) (by polytime) (by polytime)
+      (by polytime) hy)
   let fpost : (F.CDHInput × ℕ) → List Bool → List Bool := fun p w =>
     F.decodeElGamal (p.1.groupParameters, 1, w, F.encode p.1.groupParameters
       ((p.2 : ZMod (F.order p.1.groupParameters)) • F.generator p.1.groupParameters))
   have hpost : ComputableInPolyTime (fun q : (F.CDHInput × ℕ) × List Bool => fpost q.1 q.2)
-      (encProd (encProd F.encCDHInput encNat) encBits) encBits :=
-    F.computableInPolyTime_decodeElGamal.comp
-      ((hd.comp (ComputableInPolyTime.fst _ _)).prod ((ComputableInPolyTime.const 1).prod
-        ((ComputableInPolyTime.snd _ _).prod (hy.comp (ComputableInPolyTime.fst _ _)))))
+      (encProd (encProd F.encCDHInput encNat) encBits) encBits := by
+    have _ := F.computableInPolyTime_decodeElGamal
+    polytime [fpost]
   refine (IsPPTOn.bind_pair hsample (hrunA.map_with (f := fpost) hpost)).congr fun x => ?_
   simp only [fpost, PMF.map, F.decodeElGamal_encode, elGamalDecrypt, ElGamal.decrypt,
     Nat.cast_one, one_smul,

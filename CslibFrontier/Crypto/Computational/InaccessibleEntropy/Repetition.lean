@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.ReplaceRow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.Concentration
@@ -21,6 +19,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Gap amplification for inaccessible entropy via parallel repetition
@@ -202,10 +201,7 @@ theorem computableInPolyTime_repEvalWord {α : Type} {encode : α ↪ List Bool}
       (fun a => repEvalWord (t a) (inLen₀ a) (evalWord₀ (n a)) (w a))
       encode encBits := by
   unfold repEvalWord
-  have hfst := ComputableInPolyTime.fst encode encUnary
-  exact ComputableInPolyTime.flatMapToBitsWithInput (ComputableInPolyTime.unary_range' ht)
-    (heval₀.comp ((hn.comp hfst).prod (ComputableInPolyTime.bitsRowWithInput (hin₀.comp hfst)
-      (ComputableInPolyTime.snd encode encUnary) (hw.comp hfst))))
+  exact ComputableInPolyTime.flatMapToBitsWithInput (by polytime) (by polytime)
 
 theorem length_repEvalWord {t inLen₀ outLen₀ : ℕ} {evalWord₀ : List Bool → List Bool}
     (hlen : ∀ u, u.length = inLen₀ → (evalWord₀ u).length = outLen₀) (w : List Bool) :
@@ -359,18 +355,12 @@ theorem isPPT_repEscapeInverter {t inLen₀ : ℕ → ℕ}
     (hin₀ : ComputableInPolyTime inLen₀ encUnary encUnary)
     (hA : IsPPT encBits A) :
     IsPPT encBits (repEscapeInverter t inLen₀ A) := by
-  refine IsPPTOn.isPPT <| (isPPTOn_sampleDyadicIndex (by fun_prop)).bind_with <|
-    (ComputableInPolyTime.sampleList (by fun_prop)).bind_with ?_
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd (encProd (encProd encUnary encBits) encUnary) encBits)
-  have hidx := hp.fst'.snd'
-  have hin := hin₀.comp hp.fst'.fst'.fst'
-  have hzWord := ComputableInPolyTime.bitsReplaceRowWithInput hin (ht.comp hp.fst'.fst'.fst') hidx
-    (ComputableInPolyTime.bitsTakeWithInput hp.fst'.fst'.snd' hin) hp.snd'
+  refine IsPPTOn.isPPT <| (isPPTOn_sampleDyadicIndex (by polytime)).bind_with <|
+    (ComputableInPolyTime.sampleList (by polytime)).bind_with ?_
   simpa only [bind_pure_comp, Function.comp_def] using
-    (hA.preprocess hp.fst'.fst'.fst' hzWord).map_with
-      (ComputableInPolyTime.bitsRowWithInput (hin.comp (.fst _ encBits))
-        (hidx.comp (.fst _ encBits)) (ComputableInPolyTime.snd _ encBits))
+    (hA.preprocess (by polytime) (ComputableInPolyTime.bitsReplaceRowWithInput
+      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime))).map_with
+      (by polytime)
 
 /-- **`[HHRVW2020]`, Section 5.1.1, Lemma 5.3(ii) (pp. 26–27)**: for any adversary `A`, escaping
 `repBitAccessibleSet (t n)` in `accessibleEscapeGame` occurs with probability at most
