@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SpaceBudg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.StepMachineCompiler
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputHead
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -174,7 +175,7 @@ private theorem appendRequestFrame_run (r : Desc × Key) (x v : List Bool) (p : 
   rw [requestWords_update] at h
   change TransformsWordsAt _ _ _ _ _ _ _ (6 * w.length + 2 * v.length + 16)
     (6 * w.length + 3 * v.length + 27)
-  exact h.mono (by simp only [length_delimit]; omega) (by simp only [length_delimit]; omega)
+  exact h.mono (by enc_len) (by enc_len)
 
 /-- Preparing the request reads only these local fields. The input cursor stays in place
 and the packed word is the existing lookup encoding. -/
@@ -202,20 +203,17 @@ public theorem prepareLookupRequest_run (r : Desc × Key) (x : List Bool) (p : �
   rw [requestWords_update, hp] at h₃
   have hlen := congrArg List.length hp
   change (v₂ ++ work).length = (eLookupRequest r).length at hlen
-  simp only [v₂, v₁, v₀, List.length_append, length_delimit] at hlen
   refine (h₀.seq (h₁.seq (h₂.seq h₃))).mono ?_ ?_
   · change (6 * desc.length + 2 * ([] : List Bool).length + 16) +
       ((6 * state.length + 2 * v₀.length + 16) +
         ((6 * input.length + 2 * v₁.length + 16) +
           (4 * work.length + 2 * v₂.length + work.length + 15))) ≤ _
-    simp only [List.length_nil, v₂, v₁, v₀, List.length_append, length_delimit]
-    omega
+    enc_len [v₂, v₁, v₀, -length_encProd] at hlen ⊢
   · change (6 * desc.length + 3 * ([] : List Bool).length + 27) +
       ((6 * state.length + 3 * v₀.length + 27) +
         ((6 * input.length + 3 * v₁.length + 27) +
           (2 * work.length + 3 * v₂.length + 2 * work.length + 6 + 19))) ≤ _
-    simp only [List.length_nil, v₂, v₁, v₀, List.length_append, length_delimit]
-    omega
+    enc_len [v₂, v₁, v₀, -length_encProd] at hlen ⊢
 
 /-- A fixed native lookup works on embedded work registers. The input cursor, work-head
 positions and unselected tapes stay where they started. Only the response register changes.
@@ -589,8 +587,7 @@ private theorem prepareResponsePrefix_run (prior : List ℕ) (response : Option 
       Function.update (words []) 3 packed := by
     rw [← heq, ← hu (delimit old), Function.update_idem]
   rw [hpacked] at h₂
-  refine (h₁.seq h₂).mono ?_ ?_ <;>
-    simp only [heq, List.length_append, length_delimit, List.length_nil] <;> omega
+  refine (h₁.seq h₂).mono ?_ ?_ <;> enc_len [heq]
 
 open Cslib in
 /-- Pack the previous output prefix and lookup response into the shared input register.

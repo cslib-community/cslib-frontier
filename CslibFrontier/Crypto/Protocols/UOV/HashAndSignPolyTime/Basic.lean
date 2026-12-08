@@ -372,21 +372,15 @@ theorem exists_bounds (sys : WordTrapdoorPreimageSystem) :
     exact ⟨by omega, by omega⟩
   · intro n keys hkeys p hp
     have hkl := hk n keys hkeys
-    simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply] at hkl
     have hlen : (encProd encUnary encBits (n, keys.2)).length ≤ inputBound n := by
-      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply, inputBound,
-        keyBound]
-      omega
+      enc_len [inputBound, keyBound] at hkl ⊢
     exact (hr (n, keys.2) p hp).trans (le_trans
       (Nat.mul_le_mul_left cr (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) dr))
       (le_max_left _ _))
   · intro n keys hkeys p hp
     have hkl := hk n keys hkeys
-    simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply] at hkl
     have hlen : (encProd encUnary encBits (n, keys.1)).length ≤ inputBound n := by
-      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply, inputBound,
-        keyBound]
-      omega
+      enc_len [inputBound, keyBound] at hkl ⊢
     exact (hs (n, keys.1) p hp).trans (le_trans
       (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) ds))
       (le_max_right _ _))
@@ -636,8 +630,7 @@ private theorem invTable_len_of_keyGen {sys : WordTrapdoorPreimageSystem} :
   obtain ⟨ck, dk, hk⟩ := sys.keyGen_ppt.length_le
   refine ⟨ck, dk, fun n keys hkeys => ?_⟩
   have hle := hk n keys hkeys
-  simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply] at hle
-  omega
+  enc_len at hle
 
 /-- Finite subtype of bit words of length at most `m`, used to restrict preimage spaces at fixed
 security parameter `n`. -/
@@ -747,12 +740,9 @@ private theorem exists_preimageLengthBounds (sys : WordTrapdoorPreimageSystem) :
       (Nat.pow_le_pow_left (Nat.add_le_add_right hin 1) di)))
   · intro n keys hkeys s hs_sup
     have hkl := hk n keys hkeys
-    simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply] at hkl
     have hsp := hs (n, keys.1) s hs_sup
     have hin : (encProd encUnary encBits (n, keys.1)).length ≤ sampleIn n := by
-      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
-        sampleIn, keyB]
-      omega
+      enc_len [sampleIn, keyB] at hkl ⊢
     exact hsp.trans (Nat.mul_le_mul_left cs
       (Nat.pow_le_pow_left (Nat.add_le_add_right hin 1) ds))
 
@@ -992,9 +982,7 @@ private theorem exists_savedWordReplay_outBound (sys : WordTrapdoorPreimageSyste
   have hpk := (hkeyLen n (pk, sk) hkeys).1
   dsimp only at hpk
   have hin : (ROMSignature.encReplayInput (n, pk, coins)).length ≤ inBound n := by
-    simp only [ROMSignature.encReplayInput, length_encProd, encUnary_apply, List.length_replicate,
-      encBits_apply, hcoins, inBound]
-    omega
+    enc_len [ROMSignature.encReplayInput, hcoins, inBound]
   have hle := (hout (n, pk, coins) State oracle s s' res hres).trans
     (Nat.mul_le_mul_left cOut (Nat.pow_le_pow_left (Nat.add_le_add_right hin 1) dOut))
   simp only [length_encProd, encBits_apply] at hle
@@ -1313,8 +1301,7 @@ private theorem negligible_inv_two_pow_targetLen_of_wordPreimageResistant
 
 private theorem length_encList_cons_eq {α : Type} (enc : α ↪ List Bool) (a : α) (l : List α) :
     (encList enc (a :: l)).length = (encList enc l).length + (2 * (enc a).length + 1) := by
-  simp only [encList_cons, List.length_append, length_delimit]
-  omega
+  enc_len
 
 private def filterGoodCache {Q V V' : Type} (parse : List Bool → Option Q) (g : V → V')
     (cache : List (List Bool × V)) : List (Q × V') :=
