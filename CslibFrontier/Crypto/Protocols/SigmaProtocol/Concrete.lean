@@ -175,14 +175,12 @@ private theorem parallelRepetition_specialSoundness_pos {X Y T C Z W : Type} [De
     (P.parallelRepetition k).SpecialSoundness R (parallelExtractPos extract k hk) := by
   intro y t c z c' z' hc hz hz'
   rw [parallelRepetition_accepts_iff] at hz hz'
-  unfold parallelExtractPos
-  cases hfind : (List.finRange k).find? (fun j => c j != c' j) with
-  | none =>
-    exact absurd
-      (funext fun j => by simpa using List.find?_eq_none.mp hfind j (List.mem_finRange j)) hc
-  | some j =>
-    exact h y (t j) (c j) (z j) (c' j) (z' j) (by simpa using List.find?_some hfind)
-      (hz j) (hz' j)
+  rcases hfind : (List.finRange k).find? (fun j => c j != c' j) with _ | j <;>
+    simp only [parallelExtractPos, hfind]
+  · exact absurd (funext fun j => by
+      simpa using List.find?_eq_none.mp hfind j (List.mem_finRange j)) hc
+  · exact h y (t j) (c j) (z j) (c' j) (z' j)
+      (by simpa using List.find?_some hfind) (hz j) (hz' j)
 
 /-- Concrete exponential `Game.SuccWithin` soundness bound `(1 / |C n|) ^ (k n)` for `k`-fold
 `parallelRepetition` over `SigmaProtocol.soundGame` in the plain model on false statements
