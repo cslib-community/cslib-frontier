@@ -147,7 +147,7 @@ theorem popRecord_not_readsWidth (reg : Fin 9 → Fin r) (dst : Fin n → Fin r)
 /-- Transfer the complete register bank, with an exact clock and memory and register frames. -/
 theorem pushRecord_exec {n w base cap : ℕ} (reg : Fin 9 → Fin r) (hi : Function.Injective reg)
     (src : Fin n → Fin r) (idle : Fin r) (hd : ∀ i j, src i ≠ reg j)
-    (x : Data r) (vs : List ℕ) (h₁ : Fits w 1) (hcap : Fits w (base + cap))
+    (x : Data r) (vs : List ℕ) (hcap : Fits w (base + cap))
     (hr : Rep w base cap vs (x.comap reg)) (hw : ∀ i, Fits w (x.regs (src i)))
     (hv : n + vs.length ≤ cap) :
     ∃ y, Exec w (pushRecord reg src idle) x y (match n with | 0 => 1 | n + 1 => 2 * n + 5) ∧
@@ -164,10 +164,11 @@ theorem pushRecord_exec {n w base cap : ℕ} (reg : Fin 9 → Fin r) (hi : Funct
     have hl : x.regs (reg len) = S := hr.length_eq
     have hp : x.regs (reg ptr) = base := hr.pointer
     have hreg (i j : Fin 9) : reg i = reg j ↔ i = j := hi.eq_iff
+    have h₁ : Fits w 1 := hcap.of_le (by lia)
     have hwidth : Fits w (n + 1) := hcap.of_le (by lia)
-    have hs : Fits w start := hcap.of_le (by dsimp [start, S]; lia)
-    have he : Fits w (S + (n + 1)) := hcap.of_le (by dsimp [S]; lia)
-    have hwr : Fits w (start + n) := hcap.of_le (by dsimp [start, S]; lia)
+    have hs : Fits w start := hcap.of_le (by lia)
+    have he : Fits w (S + (n + 1)) := hcap.of_le (by lia)
+    have hwr : Fits w (start + n) := hcap.of_le (by lia)
     have hq : (q.comap reg).Bounded w := by
       simpa only [q, Data.comap_set hi] using (((hr.bounded.set hwidth).set h₁).set hs).set he
     have qsrc (i) : q.regs (src i) = x.regs (src i) := by simp [q, hd]
@@ -182,23 +183,24 @@ theorem pushRecord_exec {n w base cap : ℕ} (reg : Fin 9 → Fin r) (hi : Funct
       simpa only [qc, qsrc, q, Data.set_mem] using hm
     have regFit (i : Fin 9) : Fits w (y.regs (reg i)) := by
       by_cases hi' : i = addr
-      · subst i; simpa [hc, qc] using hwr
-      · rw [hf _ (hi.ne hi')]; exact hq.1 i
+      · subst i
+        simpa [hc, qc] using hwr
+      · rw [hf _ (hi.ne hi')]
+        exact hq.1 i
     have memFit (a : ℕ) : Fits w (y.mem a) := by
       rw [mem]
       by_cases h : (Block.mk start (n + 1)).Owns a
       · obtain ⟨l, u⟩ := h
         let j : Fin (n + 1) := ⟨a - start, by lia⟩
-        obtain heq : a = start + j.val := by dsimp [j]; lia
-        rw [heq, writeWords_add_fin]
+        rw [show a = start + j.val by lia, writeWords_add_fin]
         exact hw _
-      · rw [writeWords_of_not_owns h]; exact hr.bounded.2 a
+      · rw [writeWords_of_not_owns h]
+        exact hr.bounded.2 a
     have room : (List.ofFn (fun i => x.regs (src i)) ++ vs).length ≤ cap := by
       simpa only [List.length_append, List.length_ofFn] using hv
     refine ⟨y, ?_, ⟨⟨regFit, memFit⟩, ?_, ?_, room, ?_⟩, ?_, ?_⟩
-    · have cost : 4 + (2 * (n + 1) - 1) = 2 * n + 5 := by lia
-      change Exec w (pushRecord reg src idle) x y (2 * n + 5)
-      rw [← cost]; exact runInit.seq hsrun
+    · simpa only [pushRecord, show 4 + (2 * (n + 1) - 1) = 2 * n + 5 by lia] using
+        runInit.seq hsrun
     · rw [Data.comap_regs, hf _ (hi.ne (by decide))]
       simpa +decide [q, hreg] using hp
     · rw [Data.comap_regs, hf _ (hi.ne (by decide))]
@@ -207,9 +209,10 @@ theorem pushRecord_exec {n w base cap : ℕ} (reg : Fin 9 → Fin r) (hi : Funct
     · apply contents_of_list
       simpa only [Data.comap_mem, mem] using write_record (fun i => x.regs (src i)) (hr.holdsList)
     · intro a ha
-      rw [mem]; apply writeWords_of_not_owns
+      rw [mem]
+      apply writeWords_of_not_owns
       simp only [footprint, Block.mem_footprint, Block.Owns] at ha ⊢
-      dsimp [start, S]; lia
+      lia
     · intro j hj
       rw [hf _ (hj _)]
       simp [q, hj]
@@ -218,7 +221,7 @@ theorem pushRecord_exec {n w base cap : ℕ} (reg : Fin 9 → Fin r) (hi : Funct
 theorem popRecord_exec {n w base cap : ℕ} (reg : Fin 9 → Fin r) (hi : Function.Injective reg)
     (dst : Fin n → Fin r) (idle : Fin r) (hinj : Function.Injective dst)
     (hd : ∀ i j, dst i ≠ reg j) (x : Data r) (vs : List ℕ) (a : Fin n → ℕ)
-    (h₁ : Fits w 1) (hcap : Fits w (base + cap))
+    (hcap : Fits w (base + cap))
     (hr : Rep w base cap (List.ofFn a ++ vs) (x.comap reg)) :
     ∃ y, Exec w (popRecord reg dst idle) x y (match n with | 0 => 1 | n + 1 => 2 * n + 5) ∧
       Rep w base cap vs (y.comap reg) ∧ (∀ i, y.regs (dst i) = a i) ∧
@@ -236,10 +239,11 @@ theorem popRecord_exec {n w base cap : ℕ} (reg : Fin 9 → Fin r) (hi : Functi
     have hreg (i j : Fin 9) : reg i = reg j ↔ i = j := hi.eq_iff
     have hv : n + 1 + vs.length ≤ cap := by
       simpa only [List.length_append, List.length_ofFn] using hr.capacity_le
+    have h₁ : Fits w 1 := hcap.of_le (by lia)
     have hwidth : Fits w (n + 1) := hcap.of_le (by lia)
-    have hs : Fits w start := hcap.of_le (by dsimp [start]; lia)
+    have hs : Fits w start := hcap.of_le (by lia)
     have he : Fits w vs.length := hcap.of_le (by lia)
-    have hwr : Fits w (start + n) := hcap.of_le (by dsimp [start]; lia)
+    have hwr : Fits w (start + n) := hcap.of_le (by lia)
     have hq : (q.comap reg).Bounded w := by
       simpa only [q, Data.comap_set hi] using (((hr.bounded.set hwidth).set h₁).set he).set hs
     have runInit : Exec w (position reg (n + 1) false) x q 4 := by
@@ -258,25 +262,27 @@ theorem popRecord_exec {n w base cap : ℕ} (reg : Fin 9 → Fin r) (hi : Functi
       other _ (hi.ne hne) fun j => (hd j i).symm
     have regFit (i : Fin 9) : Fits w (y.regs (reg i)) := by
       by_cases hi' : i = addr
-      · subst i; simpa [hc, qc] using hwr
-      · rw [retained i hi']; exact hq.1 i
+      · subst i
+        simpa [hc, qc] using hwr
+      · rw [retained i hi']
+        exact hq.1 i
     have mem : y.mem = x.mem := hm
     refine ⟨y, ?_, ⟨⟨regFit, fun i => mem ▸ hr.bounded.2 i⟩, ?_, ?_, by lia, ?_⟩, ?_,
       fun i _ => congrFun mem i, ?_⟩
-    · have cost : 4 + (2 * (n + 1) - 1) = 2 * n + 5 := by lia
-      change Exec w (popRecord reg dst idle) x y (2 * n + 5)
-      rw [← cost]; exact runInit.seq hsrun
+    · simpa only [popRecord, show 4 + (2 * (n + 1) - 1) = 2 * n + 5 by lia] using
+        runInit.seq hsrun
     · rw [Data.comap_regs, retained _ (by decide)]
       simpa +decide [q, hreg] using hp
     · rw [Data.comap_regs, retained _ (by decide)]
       simp +decide [q, hreg]
-    · intro i; change y.mem _ = _; rw [mem]; exact contents_of_list rest i
+    · exact fun i => (congrFun mem _).trans (contents_of_list rest i)
     · intro i
       simpa only [Fin.rev_rev, qc, q, Data.set_mem, start] using
         (fields i.rev).trans (by
           simpa only [qc, q, Data.set_mem, Data.comap_mem, Fin.rev_rev, start] using record i.rev)
     · intro j hj hdst
-      rw [other _ (hj _) hdst]; simp [q, hj]
+      rw [other _ (hj _) hdst]
+      simp [q, hj]
 
 end WordStack
 
@@ -313,7 +319,7 @@ def pushFrame : Code .standard 128 := WordStack.pushRecord registers slot (slot 
 
 /-- Push the seven-word descriptor above the older words in seventeen instructions. -/
 theorem pushFrame_exec {w base capacity : ℕ} (x : Data 128) (vs : List ℕ)
-    (h₁ : Fits w 1) (hcap : Fits w (base + capacity))
+    (hcap : Fits w (base + capacity))
     (hr : WordStack.Rep w base capacity vs (x.comap registers))
     (hw : ∀ i, Fits w (x.regs (slot i))) (hv : 7 + vs.length ≤ capacity) :
     ∃ y, Exec w pushFrame x y 17 ∧
@@ -324,7 +330,7 @@ theorem pushFrame_exec {w base capacity : ℕ} (x : Data 128) (vs : List ℕ)
       ∀ j, Outside j → y.regs j = x.regs j := by
   obtain ⟨y, hy, hry, hfy, hpy⟩ :=
     WordStack.pushRecord_exec registers registers_injective slot (slot 0)
-      slot_ne_registers x vs h₁ hcap hr hw hv
+      slot_ne_registers x vs hcap hr hw hv
   refine ⟨y, hy, ?_, hfy, fun j hj => hpy j (outside_ne j hj)⟩
   simpa [List.ofFn_succ, Fin.succ] using hry
 
@@ -333,7 +339,7 @@ def popFrame : Code .standard 128 := WordStack.popRecord registers slot (slot 0)
 
 /-- Restore the seven descriptor registers in seventeen instructions and keep the caller frame. -/
 theorem popFrame_exec {w base capacity : ℕ} (x : Data 128) (vs : List ℕ) (a : Fin 7 → ℕ)
-    (h₁ : Fits w 1) (hcap : Fits w (base + capacity))
+    (hcap : Fits w (base + capacity))
     (hr : WordStack.Rep w base capacity
       ([a 0, a 1, a 2, a 3, a 4, a 5, a 6] ++ vs) (x.comap registers)) :
     ∃ y, Exec w popFrame x y 17 ∧ WordStack.Rep w base capacity vs (y.comap registers) ∧
@@ -345,7 +351,7 @@ theorem popFrame_exec {w base capacity : ℕ} (x : Data 128) (vs : List ℕ) (a 
   obtain ⟨y, hy, hry, hya, hfy, hpy⟩ :=
     WordStack.popRecord_exec registers registers_injective slot (slot 0)
       (fun _ _ h => Fin.ext (Nat.add_left_cancel (congrArg Fin.val h)))
-      slot_ne_registers x vs a h₁ hcap hr'
+      slot_ne_registers x vs a hcap hr'
   refine ⟨y, hy, hry, hya, hfy, fun j hj hj' => hpy j (outside_ne j hj) fun i h => ?_⟩
   have := congrArg Fin.val h
   dsimp [slot] at this

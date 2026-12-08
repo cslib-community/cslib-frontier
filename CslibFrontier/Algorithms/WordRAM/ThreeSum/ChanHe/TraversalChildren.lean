@@ -101,7 +101,7 @@ private def words (x : Data 128) : List ℕ :=
 /-- All three child records are pushed by native instructions in reverse order. The resulting
 top-first stack contains first, second, third, followed by the original pending suffix. -/
 theorem pushChildren_exec {w base capacity : ℕ} (x : Data 128) (vs : List ℕ)
-    (hx : x.Bounded w) (hone : x.regs one = 1) (h2 : Fits w 2)
+    (hx : x.Bounded w) (hone : x.regs one = 1)
     (hcap : Fits w (base + capacity))
     (hr : WordStack.Rep w base capacity vs (x.comap registers))
     (hcapacity : 21 + vs.length ≤ capacity) :
@@ -115,7 +115,7 @@ theorem pushChildren_exec {w base capacity : ℕ} (x : Data 128) (vs : List ℕ)
   have hra : WordStack.Rep w base capacity vs (a.comap registers) := by
     simpa (disch := decide) only [a, thirdState, comap_set_outside] using hr
   obtain ⟨b, hb, hrb : WordStack.Rep w base capacity (words a ++ vs) (b.comap registers),
-      hfb, hpb⟩ := pushFrame_exec a vs (h2.of_le (by decide)) hcap hra
+      hfb, hpb⟩ := pushFrame_exec a vs hcap hra
     (fun i => (ha.bounded hx).1 (slot i)) (by omega)
   have hwa : words a = childWords x 2 := by
     simp +decide [words, a, thirdState, childWords, Data.set, slot, original,
@@ -126,7 +126,7 @@ theorem pushChildren_exec {w base capacity : ℕ} (x : Data 128) (vs : List ℕ)
     simpa (disch := decide) only [c, secondState, comap_set_outside, ← hwa] using hrb
   obtain ⟨d, hd, hrd : WordStack.Rep w base capacity (words c ++ (childWords x 2 ++ vs))
       (d.comap registers), hfd, hpd⟩ :=
-    pushFrame_exec c (childWords x 2 ++ vs) (h2.of_le (by decide)) hcap hrc
+    pushFrame_exec c (childWords x 2 ++ vs) hcap hrc
     (fun i => (hc.bounded (hb.bounded (ha.bounded hx))).1 (slot i))
     (by simp only [List.length_append, length_childWords]; omega)
   have hwc : words c = childWords x 1 := by
@@ -140,7 +140,7 @@ theorem pushChildren_exec {w base capacity : ℕ} (x : Data 128) (vs : List ℕ)
   obtain ⟨z, hz, hrz : WordStack.Rep w base capacity
       (words e ++ (childWords x 1 ++ (childWords x 2 ++ vs))) (z.comap registers),
       hfz, _⟩ := pushFrame_exec e (childWords x 1 ++ (childWords x 2 ++ vs))
-    (h2.of_le (by decide)) hcap hre
+    hcap hre
     (fun i => (he.bounded (hd.bounded (hc.bounded (hb.bounded (ha.bounded hx))))).1 (slot i))
     (by simp only [List.length_append, length_childWords]; omega)
   have hwe : words e = childWords x 0 := by

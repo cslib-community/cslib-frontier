@@ -171,9 +171,6 @@ open Polynomial Finset
 private def xorOpB2 : (fullSignature 2 Bool).Op :=
   .fn fun v => v 0 ^^ v 1
 
-private theorem binaryB2Cost_xorOpB2 : binaryB2Cost xorOpB2 = 1 := by
-  decide
-
 private theorem two_pow_succ_eq (k : ℕ) : 2 ^ (k + 1) = 2 ^ k + 2 ^ k := by
   ring
 
@@ -193,8 +190,8 @@ private theorem depth_xorGate {n : ℕ} (i j : Fin n) : (xorGate i j).depth = 1 
 
 private theorem cost_binaryB2Cost_xorGate {n : ℕ} (i j : Fin n) :
     (xorGate i j).program.cost binaryB2Cost = 1 := by
-  unfold xorGate
-  rw [Circuit.cost_program_oneGate, binaryB2Cost_xorOpB2]
+  rw [xorGate, Circuit.cost_program_oneGate]
+  decide
 
 private theorem depth_parallel_le {σ : Signature} {n m p q : ℕ}
     (c : Circuit σ n m) (d : Circuit σ p q) :
@@ -265,118 +262,61 @@ private theorem foldl_xor_init {α : Type*} (f : α → Bool) (l : List α) (ini
     simp only [List.foldl_cons, Bool.false_xor]
     rw [ih (init ^^ f a), ih (f a), Bool.xor_assoc]
 
-private theorem foldl_xor_append {α : Type*} (f : α → Bool) (l₁ l₂ : List α) :
-    (l₁ ++ l₂).foldl (fun acc a => acc ^^ f a) false =
-      (l₁.foldl (fun acc a => acc ^^ f a) false ^^ l₂.foldl (fun acc a => acc ^^ f a) false) := by
-  rw [List.foldl_append, foldl_xor_init]
-
 private theorem eval_xorTreeCircuit {n : ℕ} (idxs : List (Fin n)) (h : idxs ≠ [])
     (x : BitString n) :
     (xorTreeCircuit idxs h).eval fullInterpretation x 0 =
       idxs.foldl (fun acc i => acc ^^ x i) false := by
-  match idxs with
-  | [] => exact absurd rfl h
-  | [i] =>
-    simp only [xorTreeCircuit, circuit_simps, List.foldl_cons, List.foldl_nil, Bool.false_xor]
-  | a :: b :: rest =>
-    let xs := a :: b :: rest
-    have _hltL := length_take_half_lt a b rest
-    have _hltR := length_drop_half_lt a b rest
-    rw [xorTreeCircuit]
+  fun_induction xorTreeCircuit idxs h with
+  | case1 => simp only [circuit_simps, List.foldl_cons, List.foldl_nil, Bool.false_xor]
+  | case2 a b rest _ xs _ _ _ ihL ihR =>
     simp only [circuit_simps, eval_xorGate]
-    change (Fin.append
-        ((xorTreeCircuit (xs.take (xs.length / 2)) (take_half_ne_nil a b rest)).eval
-          fullInterpretation x)
-        ((xorTreeCircuit (xs.drop (xs.length / 2)) (drop_half_ne_nil a b rest)).eval
-          fullInterpretation x) (Fin.castAdd 1 0) ^^
-      Fin.append
-        ((xorTreeCircuit (xs.take (xs.length / 2)) (take_half_ne_nil a b rest)).eval
-          fullInterpretation x)
-        ((xorTreeCircuit (xs.drop (xs.length / 2)) (drop_half_ne_nil a b rest)).eval
-          fullInterpretation x) (Fin.natAdd 1 0)) = _
-    rw [Fin.append_left, Fin.append_right,
-      eval_xorTreeCircuit (xs.take (xs.length / 2)) (take_half_ne_nil a b rest) x,
-      eval_xorTreeCircuit (xs.drop (xs.length / 2)) (drop_half_ne_nil a b rest) x,
-      ← foldl_xor_append, List.take_append_drop]
-termination_by idxs.length
+    change (Fin.append _ _ (Fin.castAdd 1 0) ^^ Fin.append _ _ (Fin.natAdd 1 0)) = _
+    rw [Fin.append_left, Fin.append_right, ihL, ihR, ← foldl_xor_init, ← List.foldl_append,
+      List.take_append_drop]
 
 private theorem size_xorTreeCircuit {n : ℕ} (idxs : List (Fin n)) (h : idxs ≠ []) :
     (xorTreeCircuit idxs h).size = idxs.length - 1 := by
-  match idxs with
-  | [] => exact absurd rfl h
-  | [i] => simp [xorTreeCircuit]
-  | a :: b :: rest =>
-    let xs := a :: b :: rest
-    have _hltL := length_take_half_lt a b rest
-    have _hltR := length_drop_half_lt a b rest
-    rw [xorTreeCircuit]
-    simp only [circuit_simps, size_xorGate]
-    rw [size_xorTreeCircuit (xs.take (xs.length / 2)) (take_half_ne_nil a b rest),
-      size_xorTreeCircuit (xs.drop (xs.length / 2)) (drop_half_ne_nil a b rest)]
+  fun_induction xorTreeCircuit idxs h with
+  | case1 => simp
+  | case2 a b rest _ xs _ _ _ ihL ihR =>
+    simp only [circuit_simps, size_xorGate, ihL, ihR]
     have hlen : (xs.take (xs.length / 2)).length + (xs.drop (xs.length / 2)).length =
         xs.length := by
       rw [← List.length_append, List.take_append_drop]
-    have hLpos : 1 ≤ (xs.take (xs.length / 2)).length :=
-      List.length_pos_of_ne_nil (take_half_ne_nil a b rest)
-    have hRpos : 1 ≤ (xs.drop (xs.length / 2)).length :=
-      List.length_pos_of_ne_nil (drop_half_ne_nil a b rest)
-    change ((xs.take (xs.length / 2)).length - 1) +
-      ((xs.drop (xs.length / 2)).length - 1) + 1 = xs.length - 1
+    have hLpos := List.length_pos_of_ne_nil (take_half_ne_nil a b rest)
+    have hRpos := List.length_pos_of_ne_nil (drop_half_ne_nil a b rest)
+    simp only [xs, List.length_cons] at hlen hLpos hRpos ⊢
     omega
-termination_by idxs.length
 
 private theorem depth_xorTreeCircuit_le {n : ℕ} (idxs : List (Fin n)) (h : idxs ≠ []) :
     (xorTreeCircuit idxs h).depth ≤ Nat.clog 2 idxs.length := by
-  match idxs with
-  | [] => exact absurd rfl h
-  | [i] => simp [xorTreeCircuit]
-  | a :: b :: rest =>
-    let xs := a :: b :: rest
-    have _hltL := length_take_half_lt a b rest
-    have _hltR := length_drop_half_lt a b rest
-    rw [xorTreeCircuit]
+  fun_induction xorTreeCircuit idxs h with
+  | case1 => simp
+  | case2 a b rest _ xs _ _ _ ihL ihR =>
     have h1 := Circuit.depth_comp_le (xorGate (0 : Fin 2) 1)
       ((xorTreeCircuit (xs.take (xs.length / 2)) (take_half_ne_nil a b rest)).append
         (xorTreeCircuit (xs.drop (xs.length / 2)) (drop_half_ne_nil a b rest)))
     have h2 := Circuit.depth_append_le
       (xorTreeCircuit (xs.take (xs.length / 2)) (take_half_ne_nil a b rest))
       (xorTreeCircuit (xs.drop (xs.length / 2)) (drop_half_ne_nil a b rest))
-    have hdL := depth_xorTreeCircuit_le (xs.take (xs.length / 2)) (take_half_ne_nil a b rest)
-    have hdR := depth_xorTreeCircuit_le (xs.drop (xs.length / 2)) (drop_half_ne_nil a b rest)
     have hLle : (xs.take (xs.length / 2)).length ≤ (xs.length + 1) / 2 := by
       simp only [List.length_take, xs]; omega
     have hRle : (xs.drop (xs.length / 2)).length ≤ (xs.length + 1) / 2 := by
       simp only [List.length_drop, xs]; omega
     have hclog : Nat.clog 2 xs.length = Nat.clog 2 ((xs.length + 1) / 2) + 1 :=
       Nat.clog_of_one_lt one_lt_two (by simp [xs])
-    have hmax : max (Nat.clog 2 (xs.take (xs.length / 2)).length)
-        (Nat.clog 2 (xs.drop (xs.length / 2)).length) ≤ Nat.clog 2 ((xs.length + 1) / 2) :=
-      max_le (Nat.clog_mono_right 2 hLle) (Nat.clog_mono_right 2 hRle)
+    have hmax := max_le (Nat.clog_mono_right 2 hLle) (Nat.clog_mono_right 2 hRle)
     rw [depth_xorGate] at h1
-    change ((xorGate (0 : Fin 2) 1).comp
-      ((xorTreeCircuit (xs.take (xs.length / 2)) (take_half_ne_nil a b rest)).append
-        (xorTreeCircuit (xs.drop (xs.length / 2)) (drop_half_ne_nil a b rest)))).depth ≤
-      Nat.clog 2 xs.length
+    change _ ≤ Nat.clog 2 xs.length
     omega
-termination_by idxs.length
 
 private theorem cost_binaryB2Cost_xorTreeCircuit {n : ℕ} (idxs : List (Fin n)) (h : idxs ≠ []) :
     (xorTreeCircuit idxs h).program.cost binaryB2Cost = (xorTreeCircuit idxs h).size := by
-  match idxs with
-  | [] => exact absurd rfl h
-  | [i] =>
-    rw [xorTreeCircuit]
+  fun_induction xorTreeCircuit idxs h with
+  | case1 => simp only [circuit_simps]
+  | case2 _ _ _ _ _ _ _ _ ihL ihR =>
     simp only [circuit_simps]
-  | a :: b :: rest =>
-    let xs := a :: b :: rest
-    have _hltL := length_take_half_lt a b rest
-    have _hltR := length_drop_half_lt a b rest
-    rw [xorTreeCircuit]
-    simp only [circuit_simps]
-    rw [cost_binaryB2Cost_xorTreeCircuit (xs.take (xs.length / 2)) (take_half_ne_nil a b rest),
-      cost_binaryB2Cost_xorTreeCircuit (xs.drop (xs.length / 2)) (drop_half_ne_nil a b rest),
-      cost_binaryB2Cost_xorGate, size_xorGate]
-termination_by idxs.length
+    rw [ihL, ihR, cost_binaryB2Cost_xorGate, size_xorGate]
 
 /-- Build a pure-XOR `B₂` circuit for an `m × n` Boolean linear map whose every row has at least
 one nonzero entry, using at most `m * (n - 1)` XOR gates and depth at most `Nat.clog 2 n`. -/
@@ -769,32 +709,31 @@ theorem eval_taylorShiftB2_involutive (k : ℕ) (a : BitString (2 ^ k)) :
 
 /-- **Exact gate count of `taylorShiftB2`:** `k * 2 ^ (k - 1)` XOR gates. -/
 theorem size_taylorShiftB2 (k : ℕ) : (taylorShiftB2 k).size = k * 2 ^ (k - 1) := by
-  induction k with
-  | zero => simp [taylorShiftB2]
-  | succ k ih =>
-    simp only [taylorShiftB2, circuit_simps, Circuit.size_parallel, size_taylorShiftStepB2, ih,
-      Nat.add_zero, Nat.zero_add]
+  fun_induction taylorShiftB2 k with
+  | case1 => simp
+  | case2 k _ splitIn mergeOut ih =>
+    simp only [splitIn, mergeOut, circuit_simps, Circuit.size_parallel, size_taylorShiftStepB2, ih,
+      Nat.add_zero, Nat.zero_add, Nat.succ_eq_add_one]
     cases k with
     | zero => simp
-    | succ k' =>
-      simp only [Nat.add_sub_cancel]
-      ring
+    | succ k' => simp only [Nat.add_sub_cancel]; ring
 
 /-- **Depth bound of `taylorShiftB2`:** at most `k = Nat.log 2 (2 ^ k)`. -/
 theorem depth_taylorShiftB2_le (k : ℕ) : (taylorShiftB2 k).depth ≤ k := by
-  induction k with
-  | zero => simp [taylorShiftB2]
-  | succ k ih =>
+  fun_induction taylorShiftB2 k with
+  | case1 => simp
+  | case2 k _ _ _ ih =>
     exact depth_wiring_parallel_wiring_comp_le _ _ _ _ _ ih ih (depth_taylorShiftStepB2_le k)
 
 /-- **Pure binary-XOR cost of `taylorShiftB2`:** every gate has `binaryB2Cost = 1`. -/
 theorem cost_binaryB2Cost_taylorShiftB2 (k : ℕ) :
     (taylorShiftB2 k).program.cost binaryB2Cost = (taylorShiftB2 k).size := by
-  induction k with
-  | zero => simp [taylorShiftB2, circuit_simps]
-  | succ k ih =>
-    simp only [taylorShiftB2, circuit_simps, Circuit.cost_program_parallel, Circuit.size_parallel,
-      cost_binaryB2Cost_taylorShiftStepB2, size_taylorShiftStepB2, ih, Nat.zero_add, Nat.add_zero]
+  fun_induction taylorShiftB2 k with
+  | case1 => simp [circuit_simps]
+  | case2 k _ splitIn mergeOut ih =>
+    simp only [splitIn, mergeOut, circuit_simps, Circuit.cost_program_parallel,
+      Circuit.size_parallel, cost_binaryB2Cost_taylorShiftStepB2, size_taylorShiftStepB2, ih,
+      Nat.zero_add, Nat.add_zero]
 
 private theorem eval_taylorShiftGeneralStepB2 (n m : ℕ) (hm1 : m < n) (a : BitString n) :
     (∀ j : Fin m, (taylorShiftGeneralStepB2 n m hm1).eval fullInterpretation a
@@ -893,24 +832,27 @@ private theorem polyOfBitsFin_padRight {m r : ℕ} (hr : r ≤ m) (b : BitString
 theorem eval_taylorShiftGeneralB2 (n : ℕ) (a : BitString n) :
     polyOfBitsFin ((taylorShiftGeneralB2 n).eval fullInterpretation a) =
       (polyOfBitsFin a).comp (Polynomial.X + 1) := by
-  rw [taylorShiftGeneralB2]
-  split_ifs with hn
-  · rcases n with _ | _ | n'
+  revert a
+  fun_induction taylorShiftGeneralB2 n with
+  | case1 n hn =>
+    intro a
+    rcases n with _ | _ | n'
     · simp [polyOfBitsFin]
     · simp [polyOfBitsFin]
     · omega
-  · set m := 2 ^ Nat.log 2 (n - 1)
-    obtain ⟨hm1, hm2, hlt2, hnm⟩ := pow_log_pred_bounds hn
+  | case2 n hn m hpos hm1 hlt2 hnm mergeOut ihL ihR =>
+    intro a
+    obtain ⟨_, hm2, _, _⟩ := pow_log_pred_bounds hn
     let a0 : BitString m := fun j => a ⟨j.val, lt_trans j.isLt hm1⟩
     let a1 : BitString (n - m) := fun j => a ⟨m + j.val, by have := j.isLt; omega⟩
     let a1pad : BitString m := fun j => if hj : j.val < n - m then a1 ⟨j.val, hj⟩ else false
-    let out := ((Circuit.wiring (fullSignature 2 Bool) (Fin.cast hnm.symm)).comp
+    let out := (mergeOut.comp
       (((taylorShiftGeneralB2 m).parallel (taylorShiftGeneralB2 (n - m))).comp
         (taylorShiftGeneralStepB2 n m hm1))).eval fullInterpretation a
     have hout0 : (fun j : Fin m => out ⟨j.val, lt_trans j.isLt hm1⟩) =
         (taylorShiftGeneralB2 m).eval fullInterpretation (fun j => a0 j ^^ a1pad j) := by
       funext j
-      simp only [out, circuit_simps, Circuit.eval_parallel]
+      simp only [out, mergeOut, circuit_simps, Circuit.eval_parallel]
       rw [show Fin.cast hnm.symm ⟨j.val, lt_trans j.isLt hm1⟩ = Fin.castAdd (n - m) j from
         Fin.ext rfl, Fin.append_left]
       congr 1; funext i
@@ -919,15 +861,14 @@ theorem eval_taylorShiftGeneralB2 (n : ℕ) (a : BitString n) :
     have hout1 : (fun j : Fin (n - m) => out ⟨m + j.val, by have := j.isLt; omega⟩) =
         (taylorShiftGeneralB2 (n - m)).eval fullInterpretation a1 := by
       funext j
-      simp only [out, circuit_simps, Circuit.eval_parallel]
+      simp only [out, mergeOut, circuit_simps, Circuit.eval_parallel]
       rw [show Fin.cast hnm.symm ⟨m + j.val, by have := j.isLt; omega⟩ = Fin.natAdd m j from
         Fin.ext rfl, Fin.append_right]
       congr 1; funext i
       exact (eval_taylorShiftGeneralStepB2 n m hm1 a).2 i
     change polyOfBitsFin out = _
-    rw [polyOfBitsFin_split (le_of_lt hm1), hout0, hout1, eval_taylorShiftGeneralB2 m,
-      eval_taylorShiftGeneralB2 (n - m), polyOfBitsFin_xor, polyOfBitsFin_padRight hm2 a1,
-      Polynomial.add_comp, polyOfBitsFin_split (le_of_lt hm1) a]
+    rw [polyOfBitsFin_split (le_of_lt hm1), hout0, hout1, ihL, ihR, polyOfBitsFin_xor,
+      polyOfBitsFin_padRight hm2 a1, Polynomial.add_comp, polyOfBitsFin_split (le_of_lt hm1) a]
     change (polyOfBitsFin a0).comp (Polynomial.X + 1) +
         (polyOfBitsFin a1).comp (Polynomial.X + 1) +
         Polynomial.X ^ m * (polyOfBitsFin a1).comp (Polynomial.X + 1) =
@@ -935,22 +876,14 @@ theorem eval_taylorShiftGeneralB2 (n : ℕ) (a : BitString n) :
     rw [Polynomial.add_comp, Polynomial.mul_comp, Polynomial.pow_comp, Polynomial.X_comp,
       X_add_one_pow_two_pow]
     ring
-termination_by n
 
 private def bitPopCount : ℕ → ℕ
   | 0 => 0
   | n + 1 => (n + 1) % 2 + bitPopCount ((n + 1) / 2)
 
-private theorem bitPopCount_zero : bitPopCount 0 = 0 := by
-  rw [bitPopCount]
-
-private theorem bitPopCount_one : bitPopCount 1 = 1 := by
-  rw [bitPopCount]
-  simp [bitPopCount_zero]
-
 private theorem bitPopCount_two_pow (r : ℕ) : bitPopCount (2 ^ r) = 1 := by
   induction r with
-  | zero => exact bitPopCount_one
+  | zero => rw [pow_zero, show (1 : ℕ) = 0 + 1 from rfl, bitPopCount]; simp [bitPopCount]
   | succ r ih =>
     have hpos : 0 < 2 ^ (r + 1) := Nat.two_pow_pos (r + 1)
     rw [← Nat.sub_add_cancel hpos, bitPopCount, Nat.sub_add_cancel hpos,
@@ -962,10 +895,10 @@ private theorem bitPopCount_two_pow_add {r t : ℕ} (ht : t < 2 ^ r) :
   induction r generalizing t with
   | zero =>
     obtain rfl : t = 0 := by omega
-    simp [bitPopCount_one, bitPopCount_zero]
+    rw [add_zero, bitPopCount_two_pow, bitPopCount, add_zero]
   | succ r ih =>
     rcases Nat.eq_zero_or_pos t with rfl | htpos
-    · rw [add_zero, bitPopCount_two_pow, bitPopCount_zero, add_zero]
+    · rw [add_zero, bitPopCount_two_pow, bitPopCount, add_zero]
     · have hsum_pos : 0 < 2 ^ (r + 1) + t := by omega
       have hdiv : (2 ^ (r + 1) + t) / 2 = 2 ^ r + t / 2 := by
         rw [show 2 ^ (r + 1) = 2 * 2 ^ r by ring, Nat.mul_add_div two_pos]
@@ -984,10 +917,10 @@ private theorem bitPopCount_le_of_lt_two_pow {r j : ℕ} (hj : j < 2 ^ r) :
   induction r generalizing j with
   | zero =>
     obtain rfl : j = 0 := by omega
-    rw [bitPopCount_zero]
+    simp [bitPopCount]
   | succ r ih =>
     rcases j with _ | j'
-    · rw [bitPopCount_zero]; exact Nat.zero_le _
+    · rw [bitPopCount]; exact Nat.zero_le _
     · rw [bitPopCount]
       have hdiv : (j' + 1) / 2 < 2 ^ r := by
         have : 2 ^ (r + 1) = 2 * 2 ^ r := by ring
@@ -1000,10 +933,10 @@ private theorem bitPopCount_le_of_succ_lt_two_pow {r j : ℕ} (hj : j + 1 < 2 ^ 
   induction r generalizing j with
   | zero =>
     obtain rfl : j = 0 := by omega
-    rw [bitPopCount_zero]
+    simp [bitPopCount]
   | succ r ih =>
     rcases j with _ | j'
-    · rw [bitPopCount_zero]; exact Nat.zero_le _
+    · rw [bitPopCount]; exact Nat.zero_le _
     · rw [bitPopCount]
       by_cases hpar : (j' + 1) % 2 = 0
       · rw [hpar, zero_add]
@@ -1021,18 +954,16 @@ private theorem bitPopCount_le_of_succ_lt_two_pow {r j : ℕ} (hj : j + 1 < 2 ^ 
 
 private theorem size_taylorShiftGeneralB2_eq_sum_bitPopCount (n : ℕ) :
     (taylorShiftGeneralB2 n).size = ∑ j ∈ Finset.range n, bitPopCount j := by
-  rw [taylorShiftGeneralB2]
-  split_ifs with hn
-  · rcases n with _ | _ | n'
+  fun_induction taylorShiftGeneralB2 n with
+  | case1 n hn =>
+    rcases n with _ | _ | n'
     · simp
-    · simp [bitPopCount_zero]
+    · simp [bitPopCount]
     · omega
-  · set m := 2 ^ Nat.log 2 (n - 1)
-    obtain ⟨hm1, hm2, hlt2, hnm⟩ := pow_log_pred_bounds hn
-    simp only [circuit_simps, Circuit.size_parallel, Nat.add_zero]
-    rw [size_taylorShiftGeneralStepB2 n m hm1 hm2,
-      size_taylorShiftGeneralB2_eq_sum_bitPopCount m,
-      size_taylorShiftGeneralB2_eq_sum_bitPopCount (n - m)]
+  | case2 n hn m hpos hm1 hlt2 hnm mergeOut ihL ihR =>
+    obtain ⟨_, hm2, _, _⟩ := pow_log_pred_bounds hn
+    simp only [mergeOut, circuit_simps, Circuit.size_parallel, Nat.add_zero, ihL, ihR,
+      size_taylorShiftGeneralStepB2 n m hm1 hm2]
     conv_rhs => rw [← hnm, Finset.sum_range_add]
     have htail : ∑ t ∈ Finset.range (n - m), bitPopCount (m + t) =
         (n - m) + ∑ t ∈ Finset.range (n - m), bitPopCount t := by
@@ -1043,11 +974,7 @@ private theorem size_taylorShiftGeneralB2_eq_sum_bitPopCount (n : ℕ) :
         _ = (n - m) + ∑ t ∈ Finset.range (n - m), bitPopCount t := by
             rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one]
     rw [htail]
-    change (n - m) + (∑ j ∈ Finset.range m, bitPopCount j +
-        ∑ j ∈ Finset.range (n - m), bitPopCount j) =
-      ∑ j ∈ Finset.range m, bitPopCount j + ((n - m) + ∑ j ∈ Finset.range (n - m), bitPopCount j)
     omega
-termination_by n
 
 /-- **Gate count of `taylorShiftGeneralB2`:** at most `n * Nat.log 2 n` XOR gates for all `n`. -/
 theorem size_taylorShiftGeneralB2_le (n : ℕ) :
@@ -1064,12 +991,10 @@ theorem size_taylorShiftGeneralB2_le (n : ℕ) :
 /-- **Depth bound of `taylorShiftGeneralB2`:** at most `Nat.clog 2 n` for all `n`. -/
 theorem depth_taylorShiftGeneralB2_le (n : ℕ) :
     (taylorShiftGeneralB2 n).depth ≤ Nat.clog 2 n := by
-  rw [taylorShiftGeneralB2]
-  split_ifs with hn
-  · simp
-  · dsimp only
-    set m := 2 ^ Nat.log 2 (n - 1)
-    obtain ⟨hm1, hm2, hlt2, _⟩ := pow_log_pred_bounds hn
+  fun_induction taylorShiftGeneralB2 n with
+  | case1 => simp
+  | case2 n hn m hpos hm1 hlt2 hnm mergeOut ihL ihR =>
+    obtain ⟨_, hm2, _, _⟩ := pow_log_pred_bounds hn
     refine (Circuit.depth_comp_le _ _).trans ?_
     rw [Circuit.depth_wiring, zero_add]
     refine (Circuit.depth_comp_le _ _).trans ?_
@@ -1077,10 +1002,8 @@ theorem depth_taylorShiftGeneralB2_le (n : ℕ) :
     have hpar : ((taylorShiftGeneralB2 m).parallel (taylorShiftGeneralB2 (n - m))).depth ≤
         Nat.log 2 (n - 1) := by
       refine (depth_parallel_le _ _).trans (max_le ?_ ?_)
-      · exact (depth_taylorShiftGeneralB2_le m).trans
-          (by simp [m, Nat.clog_pow _ _ one_lt_two])
-      · exact (depth_taylorShiftGeneralB2_le (n - m)).trans
-          ((Nat.clog_mono_right 2 hm2).trans (by simp [Nat.clog_pow _ _ one_lt_two]))
+      · exact ihL.trans (by simp [m, Nat.clog_pow _ _ one_lt_two])
+      · exact ihR.trans ((Nat.clog_mono_right 2 hm2).trans (by simp [Nat.clog_pow _ _ one_lt_two]))
     have hclog : Nat.log 2 (n - 1) + 1 ≤ Nat.clog 2 n := by
       by_contra hlt
       have hle : Nat.clog 2 n ≤ Nat.log 2 (n - 1) := by omega
@@ -1088,24 +1011,15 @@ theorem depth_taylorShiftGeneralB2_le (n : ℕ) :
       have hpowle : 2 ^ Nat.clog 2 n ≤ m := Nat.pow_le_pow_right two_pos hle
       omega
     exact (Nat.add_le_add hpar hstep).trans hclog
-termination_by n
 
 /-- **Pure binary-XOR cost of `taylorShiftGeneralB2`:** every gate has `binaryB2Cost = 1`. -/
 theorem cost_binaryB2Cost_taylorShiftGeneralB2 (n : ℕ) :
     (taylorShiftGeneralB2 n).program.cost binaryB2Cost = (taylorShiftGeneralB2 n).size := by
-  by_cases hn : n ≤ 1
-  · conv_lhs => rw [taylorShiftGeneralB2, dite_eq_left hn]
-    conv_rhs => rw [taylorShiftGeneralB2, dite_eq_left hn]
-    simp [circuit_simps]
-  · set m := 2 ^ Nat.log 2 (n - 1)
-    obtain ⟨hm1, _, hlt2, _⟩ := pow_log_pred_bounds hn
-    conv_lhs => rw [taylorShiftGeneralB2, dite_eq_right hn]
-    conv_rhs => rw [taylorShiftGeneralB2, dite_eq_right hn]
-    simp only [circuit_simps, Circuit.cost_program_parallel, Circuit.size_parallel, Nat.add_zero]
-    rw [cost_binaryB2Cost_taylorShiftGeneralStepB2 n m hm1,
-      cost_binaryB2Cost_taylorShiftGeneralB2 m,
-      cost_binaryB2Cost_taylorShiftGeneralB2 (n - m)]
-termination_by n
+  fun_induction taylorShiftGeneralB2 n with
+  | case1 => simp [circuit_simps]
+  | case2 n hn m hpos hm1 hlt2 hnm mergeOut ihL ihR =>
+    simp only [mergeOut, circuit_simps, Circuit.cost_program_parallel, Circuit.size_parallel,
+      cost_binaryB2Cost_taylorShiftGeneralStepB2, ihL, ihR, Nat.add_zero]
 
 /-! ### 4. Gao–Mateer base-`(X² + X)` Taylor expansion and Cantor subspace-vanishing basis -/
 
@@ -1202,10 +1116,9 @@ private theorem X_sq_add_X_pow_two_pow (k : ℕ) :
 
 private theorem cantorSubspacePoly_comp_X_sq_add_X (j : ℕ) :
     (cantorSubspacePoly j).comp (Polynomial.X ^ 2 + Polynomial.X) = cantorSubspacePoly (j + 1) := by
-  induction j with
-  | zero => simp [cantorSubspacePoly]
-  | succ j ih =>
-    simp only [cantorSubspacePoly, Polynomial.add_comp, Polynomial.pow_comp, ih]
+  fun_induction cantorSubspacePoly j with
+  | case1 => simp [cantorSubspacePoly]
+  | case2 j ih => simp only [cantorSubspacePoly, Polynomial.add_comp, Polynomial.pow_comp, ih]
 
 private theorem cantorBasisPoly_comp_X_sq_add_X_even (k : ℕ) (j : Fin (2 ^ k)) :
     (cantorBasisPoly k j).comp (Polynomial.X ^ 2 + Polynomial.X) =
@@ -1583,35 +1496,33 @@ theorem eval_gaoMateerSplitB2 (k : ℕ) (a : BitString (2 ^ (k + 1))) :
 
 /-- **Exact gate count of `gaoMateerSplitB2`:** `k * 2 ^ k` XOR gates. -/
 theorem size_gaoMateerSplitB2 (k : ℕ) : (gaoMateerSplitB2 k).size = k * 2 ^ k := by
-  induction k with
-  | zero => simp [gaoMateerSplitB2]
-  | succ k ih =>
-    simp only [gaoMateerSplitB2, circuit_simps, Circuit.size_parallel, size_gaoMateerReduceStepB2,
-      ih, Nat.add_zero]
+  fun_induction gaoMateerSplitB2 k with
+  | case1 => simp
+  | case2 k _ _ _ recombine ih =>
+    simp only [recombine, circuit_simps, Circuit.size_parallel, size_gaoMateerReduceStepB2, ih,
+      Nat.add_zero, Nat.succ_eq_add_one]
     ring
 
 /-- **Depth bound of `gaoMateerSplitB2`:** at most `2 * k`. -/
 theorem depth_gaoMateerSplitB2_le (k : ℕ) : (gaoMateerSplitB2 k).depth ≤ 2 * k := by
-  induction k with
-  | zero => simp [gaoMateerSplitB2]
-  | succ k ih =>
-    unfold gaoMateerSplitB2
+  fun_induction gaoMateerSplitB2 k with
+  | case1 => simp
+  | case2 k _ _ _ _ ih =>
     refine (Circuit.depth_comp_le _ _).trans ?_
     rw [Circuit.depth_wiring, zero_add]
     refine (Circuit.depth_comp_le _ _).trans ?_
-    have hpar : ((gaoMateerSplitB2 k).parallel (gaoMateerSplitB2 k)).depth ≤ 2 * k :=
-      (depth_parallel_le _ _).trans (max_le ih ih)
+    have hpar := (depth_parallel_le (gaoMateerSplitB2 k) (gaoMateerSplitB2 k)).trans (max_le ih ih)
     have hstep := depth_gaoMateerReduceStepB2_le k
     omega
 
 /-- **Pure binary-XOR cost of `gaoMateerSplitB2`:** every gate has `binaryB2Cost = 1`. -/
 theorem cost_binaryB2Cost_gaoMateerSplitB2 (k : ℕ) :
     (gaoMateerSplitB2 k).program.cost binaryB2Cost = (gaoMateerSplitB2 k).size := by
-  induction k with
-  | zero => simp [gaoMateerSplitB2, circuit_simps]
-  | succ k ih =>
-    simp only [gaoMateerSplitB2, circuit_simps, Circuit.cost_program_parallel,
-      Circuit.size_parallel, cost_binaryB2Cost_gaoMateerReduceStepB2, ih, Nat.add_zero]
+  fun_induction gaoMateerSplitB2 k with
+  | case1 => simp [circuit_simps]
+  | case2 k _ _ _ recombine ih =>
+    simp only [recombine, circuit_simps, Circuit.cost_program_parallel, Circuit.size_parallel,
+      cost_binaryB2Cost_gaoMateerReduceStepB2, ih, Nat.add_zero]
 
 private def evenOddEquiv (k : ℕ) : Fin (2 ^ k) ⊕ Fin (2 ^ k) ≃ Fin (2 ^ (k + 1)) where
   toFun := Sum.elim
@@ -1692,29 +1603,27 @@ theorem eval_monomialToCantorB2 (k : ℕ) (a : BitString (2 ^ k)) :
 /-- **Exact gate count of `monomialToCantorB2`:** `4 * size = k * (k - 1) * 2 ^ k`. -/
 theorem size_monomialToCantorB2 (k : ℕ) :
     4 * (monomialToCantorB2 k).size = k * (k - 1) * 2 ^ k := by
-  induction k with
-  | zero => simp [monomialToCantorB2]
-  | succ k ih =>
-    simp only [monomialToCantorB2, circuit_simps, Circuit.size_parallel, size_gaoMateerSplitB2,
-      Nat.add_zero, Nat.zero_add]
+  fun_induction monomialToCantorB2 k with
+  | case1 => simp
+  | case2 k _ splitIn interleave ih =>
+    simp only [splitIn, interleave, circuit_simps, Circuit.size_parallel, size_gaoMateerSplitB2,
+      Nat.add_zero, Nat.zero_add, Nat.succ_eq_add_one]
     have hmul : 4 * (k * 2 ^ k + ((monomialToCantorB2 k).size + (monomialToCantorB2 k).size)) =
         4 * (k * 2 ^ k) + 2 * (4 * (monomialToCantorB2 k).size) := by ring
     rw [hmul, ih, Nat.add_sub_cancel]
     cases k with
     | zero => simp
-    | succ k' =>
-      simp only [Nat.add_sub_cancel]
-      ring
+    | succ k' => simp only [Nat.add_sub_cancel]; ring
 
 /-- **Depth bound of `monomialToCantorB2`:** at most `k * (k - 1)`. -/
 theorem depth_monomialToCantorB2_le (k : ℕ) :
     (monomialToCantorB2 k).depth ≤ k * (k - 1) := by
-  induction k with
-  | zero => simp [monomialToCantorB2]
-  | succ k ih =>
+  fun_induction monomialToCantorB2 k with
+  | case1 => simp
+  | case2 k _ _ _ ih =>
     refine (depth_wiring_parallel_wiring_comp_le _ _ _ _ _ ih ih
       (depth_gaoMateerSplitB2_le k)).trans ?_
-    simp only [Nat.add_sub_cancel]
+    simp only [Nat.succ_eq_add_one, Nat.add_sub_cancel]
     cases k with
     | zero => simp
     | succ k' => simp only [Nat.add_sub_cancel]; nlinarith
@@ -1722,10 +1631,10 @@ theorem depth_monomialToCantorB2_le (k : ℕ) :
 /-- **Pure binary-XOR cost of `monomialToCantorB2`:** every gate has `binaryB2Cost = 1`. -/
 theorem cost_binaryB2Cost_monomialToCantorB2 (k : ℕ) :
     (monomialToCantorB2 k).program.cost binaryB2Cost = (monomialToCantorB2 k).size := by
-  induction k with
-  | zero => simp [monomialToCantorB2, circuit_simps]
-  | succ k ih =>
-    simp only [monomialToCantorB2, circuit_simps, Circuit.cost_program_parallel,
+  fun_induction monomialToCantorB2 k with
+  | case1 => simp [circuit_simps]
+  | case2 k _ splitIn interleave ih =>
+    simp only [splitIn, interleave, circuit_simps, Circuit.cost_program_parallel,
       Circuit.size_parallel, cost_binaryB2Cost_gaoMateerSplitB2, ih, Nat.add_zero, Nat.zero_add]
 
 /-! ### 5. Binary-tree Boolean-cube subspace-vanishing multipoint evaluation over `ZMod 2` -/
@@ -1975,39 +1884,33 @@ private theorem depth_hypercubeStepB2_le (k : ℕ) : (hypercubeStepB2 k).depth �
   · rw [Circuit.depth_wiring]; exact Nat.zero_le 1
   · exact Circuit.depth_pi_le _ fun _ => by rw [depth_xorGate]
 
-private theorem cost_binaryB2Cost_hypercubeStepB2 (k : ℕ) :
-    (hypercubeStepB2 k).program.cost binaryB2Cost = 2 ^ k := by
-  simp only [hypercubeStepB2, circuit_simps, cost_binaryB2Cost_xorGate, Nat.zero_add, Nat.add_zero,
-    Nat.mul_one]
-
 /-- **Exact gate count of `hypercubeEvalB2`:** `k * 2 ^ (k - 1)` XOR gates. -/
 theorem size_hypercubeEvalB2 (k : ℕ) : (hypercubeEvalB2 k).size = k * 2 ^ (k - 1) := by
-  induction k with
-  | zero => simp [hypercubeEvalB2]
-  | succ k ih =>
-    simp only [hypercubeEvalB2, circuit_simps, Circuit.size_parallel, size_hypercubeStepB2, ih,
-      Nat.add_zero, Nat.zero_add]
+  fun_induction hypercubeEvalB2 k with
+  | case1 => simp
+  | case2 k _ splitIn mergeOut ih =>
+    simp only [splitIn, mergeOut, circuit_simps, Circuit.size_parallel, size_hypercubeStepB2, ih,
+      Nat.add_zero, Nat.zero_add, Nat.succ_eq_add_one]
     cases k with
     | zero => simp
-    | succ k' =>
-      simp only [Nat.add_sub_cancel]
-      ring
+    | succ k' => simp only [Nat.add_sub_cancel]; ring
 
 /-- **Depth bound of `hypercubeEvalB2`:** at most `k = Nat.log 2 (2 ^ k)`. -/
 theorem depth_hypercubeEvalB2_le (k : ℕ) : (hypercubeEvalB2 k).depth ≤ k := by
-  induction k with
-  | zero => simp [hypercubeEvalB2]
-  | succ k ih =>
+  fun_induction hypercubeEvalB2 k with
+  | case1 => simp
+  | case2 k _ _ _ ih =>
     exact depth_wiring_parallel_wiring_comp_le _ _ _ _ _ ih ih (depth_hypercubeStepB2_le k)
 
 /-- **Pure binary-XOR cost of `hypercubeEvalB2`:** every gate has `binaryB2Cost = 1`. -/
 theorem cost_binaryB2Cost_hypercubeEvalB2 (k : ℕ) :
     (hypercubeEvalB2 k).program.cost binaryB2Cost = (hypercubeEvalB2 k).size := by
-  induction k with
-  | zero => simp [hypercubeEvalB2, circuit_simps]
-  | succ k ih =>
-    simp only [hypercubeEvalB2, circuit_simps, Circuit.cost_program_parallel, Circuit.size_parallel,
-      cost_binaryB2Cost_hypercubeStepB2, size_hypercubeStepB2, ih, Nat.zero_add, Nat.add_zero]
+  fun_induction hypercubeEvalB2 k with
+  | case1 => simp [circuit_simps]
+  | case2 k _ splitIn mergeOut ih =>
+    simp only [splitIn, mergeOut, circuit_simps, Circuit.cost_program_parallel,
+      Circuit.size_parallel, hypercubeStepB2, ih, Nat.zero_add, Nat.add_zero]
+    simp_rw [cost_binaryB2Cost_xorGate, size_xorGate]
 
 /-! ### 6. Binary-tree subspace-vanishing additive FFT and interpolation over `BinaryField w` -/
 
@@ -2149,22 +2052,6 @@ private theorem eval_constMulBinaryFieldB2 {w : ℕ} (hw : w ≠ 0) {lam : Binar
   rw [hexp, equivBits_sum_smul]
   rfl
 
-private theorem size_constMulBinaryFieldB2_le {w : ℕ} (hw : w ≠ 0) {lam : BinaryField w}
-    (hlam : lam ≠ 0) :
-    (constMulBinaryFieldB2 hw hlam).size ≤ w * (w - 1) :=
-  size_xorLinearMapCircuit_le _ _
-
-private theorem depth_constMulBinaryFieldB2_le {w : ℕ} (hw : w ≠ 0) {lam : BinaryField w}
-    (hlam : lam ≠ 0) :
-    (constMulBinaryFieldB2 hw hlam).depth ≤ Nat.clog 2 w :=
-  depth_xorLinearMapCircuit_le _ _
-
-private theorem cost_binaryB2Cost_constMulBinaryFieldB2 {w : ℕ} (hw : w ≠ 0) {lam : BinaryField w}
-    (hlam : lam ≠ 0) :
-    (constMulBinaryFieldB2 hw hlam).program.cost binaryB2Cost =
-      (constMulBinaryFieldB2 hw hlam).size :=
-  cost_binaryB2Cost_xorLinearMapCircuit _ _
-
 /-- Shared butterfly stage `(u, v) ↦ (u, u ⊕ v)`. -/
 private def butterflyXorRightB2 (w : ℕ) : Circuit (fullSignature 2 Bool) (w + w) (w + w) :=
   (Circuit.wiring (fullSignature 2 Bool) (Fin.castAdd w)).append
@@ -2240,11 +2127,12 @@ private theorem eval_singleButterflyB2 {w : ℕ} (hw : w ≠ 0) (lam u v : Binar
       (Fin.append (BinaryField.equivBits hw u) (BinaryField.equivBits hw v)) =
       Fin.append (BinaryField.equivBits hw (u + lam * v))
         (BinaryField.equivBits hw (u + lam * v + v)) := by
-  unfold singleButterflyB2
-  split_ifs with hlam
-  · subst hlam
+  fun_cases singleButterflyB2 hw lam with
+  | case1 hlam =>
+    subst hlam
     simpa only [zero_mul, add_zero] using eval_butterflyXorRightB2 hw u v
-  · rw [Circuit.eval_comp, eval_butterflyXorLeft_mulStageB2 hw hlam u v,
+  | case2 hlam =>
+    rw [Circuit.eval_comp, eval_butterflyXorLeft_mulStageB2 hw hlam u v,
       eval_butterflyXorRightB2 hw (u + lam * v) v]
 
 private theorem eval_singleInvButterflyB2 {w : ℕ} (hw : w ≠ 0) (lam h0 h1 : BinaryField w) :
@@ -2252,17 +2140,18 @@ private theorem eval_singleInvButterflyB2 {w : ℕ} (hw : w ≠ 0) (lam h0 h1 : 
       (Fin.append (BinaryField.equivBits hw h0) (BinaryField.equivBits hw h1)) =
       Fin.append (BinaryField.equivBits hw (h0 + lam * (h0 + h1)))
         (BinaryField.equivBits hw (h0 + h1)) := by
-  unfold singleInvButterflyB2
-  split_ifs with hlam
-  · subst hlam
+  fun_cases singleInvButterflyB2 hw lam with
+  | case1 hlam =>
+    subst hlam
     simpa only [zero_mul, add_zero] using eval_butterflyXorRightB2 hw h0 h1
-  · rw [show ((butterflyXorLeftB2 w).comp
-        ((butterflyMulStageB2 hw hlam).comp (butterflyXorRightB2 w))).eval fullInterpretation
-        (Fin.append (BinaryField.equivBits hw h0) (BinaryField.equivBits hw h1)) =
-      ((butterflyXorLeftB2 w).comp (butterflyMulStageB2 hw hlam)).eval fullInterpretation
-        ((butterflyXorRightB2 w).eval fullInterpretation
-          (Fin.append (BinaryField.equivBits hw h0) (BinaryField.equivBits hw h1))) from by
-        simp only [Circuit.eval_comp],
+  | case2 hlam =>
+    rw [show ((butterflyXorLeftB2 w).comp
+          ((butterflyMulStageB2 hw hlam).comp (butterflyXorRightB2 w))).eval fullInterpretation
+          (Fin.append (BinaryField.equivBits hw h0) (BinaryField.equivBits hw h1)) =
+        ((butterflyXorLeftB2 w).comp (butterflyMulStageB2 hw hlam)).eval fullInterpretation
+          ((butterflyXorRightB2 w).eval fullInterpretation
+            (Fin.append (BinaryField.equivBits hw h0) (BinaryField.equivBits hw h1))) from by
+          simp only [Circuit.eval_comp],
       eval_butterflyXorRightB2 hw h0 h1, eval_butterflyXorLeft_mulStageB2 hw hlam h0 (h0 + h1)]
 
 private theorem size_butterflyXorRightB2 (w : ℕ) : (butterflyXorRightB2 w).size = w := by
@@ -2274,7 +2163,7 @@ private theorem size_butterflyXorLeftB2 (w : ℕ) : (butterflyXorLeftB2 w).size 
 private theorem size_butterflyMulStageB2_le {w : ℕ} (hw : w ≠ 0) {lam : BinaryField w}
     (hlam : lam ≠ 0) : (butterflyMulStageB2 hw hlam).size ≤ w * (w - 1) := by
   simp only [butterflyMulStageB2, circuit_simps, Nat.zero_add, Nat.add_zero]
-  exact size_constMulBinaryFieldB2_le hw hlam
+  exact size_xorLinearMapCircuit_le _ _
 
 private theorem depth_butterflyXorRightB2_le (w : ℕ) : (butterflyXorRightB2 w).depth ≤ 1 := by
   refine (Circuit.depth_append_le _ _).trans (max_le ?_ ?_)
@@ -2293,7 +2182,7 @@ private theorem depth_butterflyMulStageB2_le {w : ℕ} (hw : w ≠ 0) {lam : Bin
     · rw [Circuit.depth_wiring]; exact Nat.zero_le _
     · refine (Circuit.depth_comp_le _ _).trans ?_
       rw [Circuit.depth_wiring, add_zero]
-      exact depth_constMulBinaryFieldB2_le hw hlam
+      exact depth_xorLinearMapCircuit_le _ _
   · rw [Circuit.depth_wiring]; exact Nat.zero_le _
 
 private theorem nat_butterfly_stage_size_le {w : ℕ} (hw : w ≠ 0) {m : ℕ} (hm : m ≤ w * (w - 1)) :
@@ -2304,27 +2193,27 @@ private theorem nat_butterfly_stage_size_le {w : ℕ} (hw : w ≠ 0) {m : ℕ} (
 
 private theorem size_singleButterflyB2_le {w : ℕ} (hw : w ≠ 0) (lam : BinaryField w) :
     (singleButterflyB2 hw lam).size ≤ w * (w + 1) := by
-  unfold singleButterflyB2
-  split_ifs with hlam
-  · rw [size_butterflyXorRightB2]; nlinarith
-  · simp only [circuit_simps, size_butterflyXorRightB2, size_butterflyXorLeftB2]
+  fun_cases singleButterflyB2 hw lam with
+  | case1 => rw [size_butterflyXorRightB2]; nlinarith
+  | case2 hlam =>
+    simp only [circuit_simps, size_butterflyXorRightB2, size_butterflyXorLeftB2]
     exact nat_butterfly_stage_size_le hw (size_butterflyMulStageB2_le hw hlam)
 
 private theorem size_singleInvButterflyB2_le {w : ℕ} (hw : w ≠ 0) (lam : BinaryField w) :
     (singleInvButterflyB2 hw lam).size ≤ w * (w + 1) := by
-  unfold singleInvButterflyB2
-  split_ifs with hlam
-  · rw [size_butterflyXorRightB2]; nlinarith
-  · simp only [circuit_simps, size_butterflyXorRightB2, size_butterflyXorLeftB2]
+  fun_cases singleInvButterflyB2 hw lam with
+  | case1 => rw [size_butterflyXorRightB2]; nlinarith
+  | case2 hlam =>
+    simp only [circuit_simps, size_butterflyXorRightB2, size_butterflyXorLeftB2]
     have h := nat_butterfly_stage_size_le hw (size_butterflyMulStageB2_le hw hlam)
     omega
 
 private theorem depth_singleButterflyB2_le {w : ℕ} (hw : w ≠ 0) (lam : BinaryField w) :
     (singleButterflyB2 hw lam).depth ≤ Nat.clog 2 w + 2 := by
-  unfold singleButterflyB2
-  split_ifs with hlam
-  · exact (depth_butterflyXorRightB2_le w).trans (by omega)
-  · have h1 := depth_butterflyXorRightB2_le w
+  fun_cases singleButterflyB2 hw lam with
+  | case1 => exact (depth_butterflyXorRightB2_le w).trans (by omega)
+  | case2 hlam =>
+    have h1 := depth_butterflyXorRightB2_le w
     have h2 := depth_butterflyXorLeftB2_le w
     have h3 := depth_butterflyMulStageB2_le hw hlam
     have hc1 := Circuit.depth_comp_le (butterflyXorRightB2 w)
@@ -2334,10 +2223,10 @@ private theorem depth_singleButterflyB2_le {w : ℕ} (hw : w ≠ 0) (lam : Binar
 
 private theorem depth_singleInvButterflyB2_le {w : ℕ} (hw : w ≠ 0) (lam : BinaryField w) :
     (singleInvButterflyB2 hw lam).depth ≤ Nat.clog 2 w + 2 := by
-  unfold singleInvButterflyB2
-  split_ifs with hlam
-  · exact (depth_butterflyXorRightB2_le w).trans (by omega)
-  · have h1 := depth_butterflyXorLeftB2_le w
+  fun_cases singleInvButterflyB2 hw lam with
+  | case1 => exact (depth_butterflyXorRightB2_le w).trans (by omega)
+  | case2 hlam =>
+    have h1 := depth_butterflyXorLeftB2_le w
     have h2 := depth_butterflyMulStageB2_le hw hlam
     have h3 := depth_butterflyXorRightB2_le w
     have hc1 := Circuit.depth_comp_le (butterflyXorLeftB2 w)
@@ -2347,15 +2236,11 @@ private theorem depth_singleInvButterflyB2_le {w : ℕ} (hw : w ≠ 0) (lam : Bi
 
 private theorem cost_binaryB2Cost_singleButterflyB2 {w : ℕ} (hw : w ≠ 0) (lam : BinaryField w) :
     (singleButterflyB2 hw lam).program.cost binaryB2Cost = (singleButterflyB2 hw lam).size := by
-  by_cases hlam : lam = 0
-  · conv_lhs => rw [singleButterflyB2, dite_eq_left hlam]
-    conv_rhs => rw [singleButterflyB2, dite_eq_left hlam]
-    simp only [butterflyXorRightB2, circuit_simps]
+  fun_cases singleButterflyB2 hw lam
+  · simp only [butterflyXorRightB2, circuit_simps]
     simp_rw [cost_binaryB2Cost_xorGate, size_xorGate]
-  · conv_lhs => rw [singleButterflyB2, dite_eq_right hlam]
-    conv_rhs => rw [singleButterflyB2, dite_eq_right hlam]
-    simp only [butterflyXorRightB2, butterflyXorLeftB2, butterflyMulStageB2, circuit_simps,
-      cost_binaryB2Cost_constMulBinaryFieldB2]
+  · simp only [butterflyXorRightB2, butterflyXorLeftB2, butterflyMulStageB2, constMulBinaryFieldB2,
+      circuit_simps, cost_binaryB2Cost_xorLinearMapCircuit]
     simp_rw [cost_binaryB2Cost_xorGate, size_xorGate]
 
 private theorem bitString_eq_append_equivBits {w : ℕ} (hw : w ≠ 0) (x : BitString (w + w)) :
@@ -2618,10 +2503,6 @@ private theorem eval_normSubspacePoly_of_lt {w k : ℕ} (β : Fin k → BinaryFi
     exact Submodule.subset_span ⟨⟨r.val, hr⟩, rfl⟩
   rw [hzero, mul_zero]
 
-private theorem normSubspacePoly_init {w k : ℕ} (β : Fin (k + 1) → BinaryField w) (j : Fin k) :
-    normSubspacePoly (Fin.init β) j = normSubspacePoly β j.castSucc :=
-  rfl
-
 private theorem subspaceBasisPoly_succ_lo {w k : ℕ} (β : Fin (k + 1) → BinaryField w)
     (i : Fin (2 ^ k)) :
     subspaceBasisPoly β
@@ -2629,8 +2510,7 @@ private theorem subspaceBasisPoly_succ_lo {w k : ℕ} (β : Fin (k + 1) → Bina
       subspaceBasisPoly (Fin.init β) i := by
   simp only [subspaceBasisPoly, Fin.prod_univ_castSucc, Fin.val_last, testBit_self_of_lt i.isLt,
     Bool.false_eq_true, ↓reduceIte, mul_one]
-  refine Finset.prod_congr rfl fun j _ => ?_
-  rw [Fin.val_castSucc, normSubspacePoly_init]
+  rfl
 
 private theorem subspaceBasisPoly_succ_hi {w k : ℕ} (β : Fin (k + 1) → BinaryField w)
     (i : Fin (2 ^ k)) :
@@ -2641,7 +2521,8 @@ private theorem subspaceBasisPoly_succ_hi {w k : ℕ} (β : Fin (k + 1) → Bina
     testBit_self_two_pow_add i.isLt, ↓reduceIte]
   congr 1
   refine Finset.prod_congr rfl fun j _ => ?_
-  rw [Fin.val_castSucc, testBit_two_pow_add j.isLt, normSubspacePoly_init]
+  rw [Fin.val_castSucc, testBit_two_pow_add j.isLt]
+  rfl
 
 private theorem subspacePoint_succ_lo {w k : ℕ} (β : Fin (k + 1) → BinaryField w)
     (ω : BinaryField w) (u : Fin (2 ^ k)) :
@@ -2684,10 +2565,6 @@ private theorem eval_normSubspacePoly_last_subspacePoint {w k : ℕ}
     · exact eval_normSubspacePoly_of_lt β (Fin.last k) j.castSucc j.isLt
     · exact hlin.eval_zero
   rw [hsum0, add_zero]
-
-private theorem linearIndependent_init {w k : ℕ} {β : Fin (k + 1) → BinaryField w}
-    (hβ : LinearIndependent (ZMod 2) β) : LinearIndependent (ZMod 2) (Fin.init β) :=
-  hβ.comp Fin.castSucc (Fin.castSucc_injective k)
 
 private theorem encodeFieldVec_split {w k : ℕ} (hw : w ≠ 0)
     (c : Fin (2 ^ (k + 1)) → BinaryField w) :
@@ -2860,7 +2737,7 @@ theorem eval_subspaceAdditiveFftB2 {w k : ℕ} (hw : w ≠ 0) (β : Fin k → Bi
     let c1 : Fin (2 ^ k) → BinaryField w := fun i => c ⟨2 ^ k + i.val, by have := i.isLt; omega⟩
     have hpoly_split := subspaceBasisPoly_sum_split β c
     have hdec := decodeFieldVec_subspaceAdditiveFftB2_succ hw β ω c
-    have hβ' := linearIndependent_init hβ
+    have hβ' := hβ.comp Fin.castSucc (Fin.castSucc_injective k)
     have hlin_comb : ∀ (t : BinaryField w),
         (∑ i : Fin (2 ^ k), Polynomial.C (c0 i + t * c1 i) * subspaceBasisPoly (Fin.init β) i) =
           (∑ i : Fin (2 ^ k), Polynomial.C (c0 i) * subspaceBasisPoly (Fin.init β) i) +
@@ -2913,36 +2790,35 @@ gates. -/
 theorem size_subspaceAdditiveFftB2_le {w k : ℕ} (hw : w ≠ 0) (β : Fin k → BinaryField w)
     (ω : BinaryField w) :
     (subspaceAdditiveFftB2 hw β ω).size ≤ w * (w + 1) * (k * 2 ^ (k - 1)) := by
-  induction k generalizing ω with
-  | zero => simp [subspaceAdditiveFftB2]
-  | succ k ih =>
-    simp only [subspaceAdditiveFftB2, circuit_simps, Circuit.size_parallel, size_pairLayerB2,
-      Nat.add_zero, Nat.zero_add]
-    exact nat_fft_size_step w k _ _ _ (size_singleButterflyB2_le hw _) (ih _ _) (ih _ _)
+  fun_induction subspaceAdditiveFftB2 hw β ω with
+  | case1 => simp
+  | case2 k _ _ splitIn mergeOut _ _ layer leftRec rightRec ihL ihR =>
+    simp only [layer, leftRec, rightRec, splitIn, mergeOut, circuit_simps, Circuit.size_parallel,
+      size_pairLayerB2, Nat.add_zero, Nat.zero_add, Nat.succ_eq_add_one, Nat.add_sub_cancel]
+    exact nat_fft_size_step w k _ _ _ (size_singleButterflyB2_le hw _) ihL ihR
 
 /-- **Depth bound of `subspaceAdditiveFftB2`:** at most `k * (Nat.clog 2 w + 2)`. -/
 theorem depth_subspaceAdditiveFftB2_le {w k : ℕ} (hw : w ≠ 0) (β : Fin k → BinaryField w)
     (ω : BinaryField w) :
     (subspaceAdditiveFftB2 hw β ω).depth ≤ k * (Nat.clog 2 w + 2) := by
-  induction k generalizing ω with
-  | zero => simp [subspaceAdditiveFftB2]
-  | succ k ih =>
-    have hlay := (depth_pairLayerB2_le k _).trans
-      (depth_singleButterflyB2_le hw ((normSubspacePoly β (Fin.last k)).eval ω))
-    refine (depth_wiring_parallel_wiring_comp_le _ _ _ _ _ (ih _ _) (ih _ _) hlay).trans ?_
-    exact le_of_eq (by ring)
+  fun_induction subspaceAdditiveFftB2 hw β ω with
+  | case1 => simp
+  | case2 k _ _ _ _ _ lam _ _ _ ihL ihR =>
+    have hlay := (depth_pairLayerB2_le k _).trans (depth_singleButterflyB2_le hw lam)
+    refine (depth_wiring_parallel_wiring_comp_le _ _ _ _ _ ihL ihR hlay).trans ?_
+    exact le_of_eq (by rw [Nat.succ_eq_add_one]; ring)
 
 /-- **Pure binary-XOR cost of `subspaceAdditiveFftB2`:** every gate has `binaryB2Cost = 1`. -/
 theorem cost_binaryB2Cost_subspaceAdditiveFftB2 {w k : ℕ} (hw : w ≠ 0)
     (β : Fin k → BinaryField w) (ω : BinaryField w) :
     (subspaceAdditiveFftB2 hw β ω).program.cost binaryB2Cost =
       (subspaceAdditiveFftB2 hw β ω).size := by
-  induction k generalizing ω with
-  | zero => simp [subspaceAdditiveFftB2, circuit_simps]
-  | succ k ih =>
-    simp only [subspaceAdditiveFftB2, circuit_simps, Circuit.cost_program_parallel,
-      Circuit.size_parallel, cost_binaryB2Cost_pairLayerB2, cost_binaryB2Cost_singleButterflyB2,
-      size_pairLayerB2, ih, Nat.zero_add, Nat.add_zero]
+  fun_induction subspaceAdditiveFftB2 hw β ω with
+  | case1 => simp [circuit_simps]
+  | case2 k _ _ splitIn mergeOut _ _ layer leftRec rightRec ihL ihR =>
+    simp only [layer, leftRec, rightRec, splitIn, mergeOut, circuit_simps,
+      Circuit.cost_program_parallel, Circuit.size_parallel, cost_binaryB2Cost_pairLayerB2,
+      cost_binaryB2Cost_singleButterflyB2, size_pairLayerB2, ihL, ihR, Nat.zero_add, Nat.add_zero]
 
 private theorem eval_parallel_cast_inv {σ : Signature} {U : Type*} {I : Interpretation σ U}
     {m n : ℕ} (h : m + m = n) (c₁ d₁ c₂ d₂ : Circuit σ m m)
@@ -2979,18 +2855,14 @@ private theorem eval_subspaceAdditive_both_inv {w k : ℕ} (hw : w ≠ 0)
         ((subspaceAdditiveFftB2 hw β ω).eval fullInterpretation x) = x) ∧
       (∀ x, (subspaceAdditiveFftB2 hw β ω).eval fullInterpretation
         ((subspaceAdditiveIfftB2 hw β ω).eval fullInterpretation x) = x) := by
-  induction k generalizing ω with
-  | zero => simp [subspaceAdditiveIfftB2, subspaceAdditiveFftB2]
-  | succ k ih =>
-    have hsplit : 2 ^ k * w + 2 ^ k * w = 2 ^ (k + 1) * w := by ring
-    let lam := (normSubspacePoly β (Fin.last k)).eval ω
-    have ihL := ih (Fin.init β) ω
-    have ihR := ih (Fin.init β) (ω + β (Fin.last k))
+  fun_induction subspaceAdditiveFftB2 hw β ω with
+  | case1 => simp [subspaceAdditiveIfftB2]
+  | case2 k _ hsplit _ _ _ lam _ _ _ ihL ihR =>
     refine ⟨fun x => ?_, fun x => ?_⟩
-    · simp only [subspaceAdditiveIfftB2, subspaceAdditiveFftB2, Circuit.eval_comp]
+    · simp only [subspaceAdditiveIfftB2, Circuit.eval_comp]
       rw [eval_parallel_cast_inv hsplit _ _ _ _ ihL.1 ihR.1]
       exact eval_pairLayerB2_inv k _ _ (eval_singleInvButterflyB2_butterfly hw lam) x
-    · simp only [subspaceAdditiveFftB2, subspaceAdditiveIfftB2, Circuit.eval_comp]
+    · simp only [subspaceAdditiveIfftB2, Circuit.eval_comp]
       rw [eval_pairLayerB2_inv k _ _ (eval_singleButterflyB2_invButterfly hw lam)]
       exact eval_parallel_cast_inv hsplit _ _ _ _ ihL.2 ihR.2 x
 
@@ -3014,35 +2886,31 @@ theorem eval_subspaceAdditiveFftB2_ifft {w k : ℕ} (hw : w ≠ 0) (β : Fin k �
 theorem size_subspaceAdditiveIfftB2_le {w k : ℕ} (hw : w ≠ 0) (β : Fin k → BinaryField w)
     (ω : BinaryField w) :
     (subspaceAdditiveIfftB2 hw β ω).size ≤ w * (w + 1) * (k * 2 ^ (k - 1)) := by
-  induction k generalizing ω with
-  | zero => simp [subspaceAdditiveIfftB2]
-  | succ k ih =>
-    simp only [subspaceAdditiveIfftB2, circuit_simps, Circuit.size_parallel, size_pairLayerB2,
-      Nat.add_zero, Nat.zero_add, Nat.add_sub_cancel]
-    have h := nat_fft_size_step w k _ _ _
-      (size_singleInvButterflyB2_le hw ((normSubspacePoly β (Fin.last k)).eval ω))
-      (ih (Fin.init β) ω) (ih (Fin.init β) (ω + β (Fin.last k)))
+  fun_induction subspaceAdditiveIfftB2 hw β ω with
+  | case1 => simp
+  | case2 k _ _ splitIn mergeOut _ lam invLayer leftRec rightRec ihL ihR =>
+    simp only [invLayer, leftRec, rightRec, splitIn, mergeOut, circuit_simps, Circuit.size_parallel,
+      size_pairLayerB2, Nat.add_zero, Nat.zero_add, Nat.succ_eq_add_one, Nat.add_sub_cancel]
+    have h := nat_fft_size_step w k _ _ _ (size_singleInvButterflyB2_le hw lam) ihL ihR
     omega
 
 /-- **Depth bound of `subspaceAdditiveIfftB2`:** at most `k * (Nat.clog 2 w + 2)`. -/
 theorem depth_subspaceAdditiveIfftB2_le {w k : ℕ} (hw : w ≠ 0) (β : Fin k → BinaryField w)
     (ω : BinaryField w) :
     (subspaceAdditiveIfftB2 hw β ω).depth ≤ k * (Nat.clog 2 w + 2) := by
-  induction k generalizing ω with
-  | zero => simp [subspaceAdditiveIfftB2]
-  | succ k ih =>
-    unfold subspaceAdditiveIfftB2
+  fun_induction subspaceAdditiveIfftB2 hw β ω with
+  | case1 => simp
+  | case2 k _ _ _ _ _ lam _ _ _ ihL ihR =>
     refine (Circuit.depth_comp_le _ _).trans ?_
-    have hlay := (depth_pairLayerB2_le k _).trans
-      (depth_singleInvButterflyB2_le hw ((normSubspacePoly β (Fin.last k)).eval ω))
-    have hmul : (Nat.clog 2 w + 2) + k * (Nat.clog 2 w + 2) = (k + 1) * (Nat.clog 2 w + 2) := by
-      ring
+    have hlay := (depth_pairLayerB2_le k _).trans (depth_singleInvButterflyB2_le hw lam)
+    have hmul : (Nat.clog 2 w + 2) + k * (Nat.clog 2 w + 2) = k.succ * (Nat.clog 2 w + 2) := by
+      rw [Nat.succ_eq_add_one]; ring
     refine (Nat.add_le_add hlay ?_).trans (le_of_eq hmul)
     refine (Circuit.depth_comp_le _ _).trans ?_
     rw [Circuit.depth_wiring, zero_add]
     refine (Circuit.depth_comp_le _ _).trans ?_
     rw [Circuit.depth_wiring, add_zero]
-    exact (depth_parallel_le _ _).trans (max_le (ih _ _) (ih _ _))
+    exact (depth_parallel_le _ _).trans (max_le ihL ihR)
 
 /-- **Full-field additive FFT correctness:** `fullFieldAdditiveFftB2 hw` evaluates at every element
 `(BinaryField.equivFin hw).symm u` of `BinaryField w`. -/
@@ -3079,44 +2947,34 @@ predicate is vacuous whenever `k ≥ 2`. -/
     ∀ (j : ℕ) (hj : j + 1 < k), β ⟨j + 1, hj⟩ ^ 2 + β ⟨j + 1, hj⟩ = β ⟨j, by omega⟩
 
 private theorem isLinearized_cantorSubspacePoly (r : ℕ) : IsLinearized (cantorSubspacePoly r) := by
-  induction r with
-  | zero =>
-    rw [cantorSubspacePoly, ← pow_one Polynomial.X, ← pow_zero 2]
+  fun_induction cantorSubspacePoly r with
+  | case1 =>
+    rw [← pow_one Polynomial.X, ← pow_zero 2]
     exact IsLinearized.X_pow_two_pow 0
-  | succ r ih =>
-    exact ih.sq.add ih
-
-private theorem monic_cantorSubspacePoly (r : ℕ) : (cantorSubspacePoly r).Monic := by
-  induction r with
-  | zero => exact Polynomial.monic_X
-  | succ r ih =>
-    rw [cantorSubspacePoly]
-    have hdeg : (cantorSubspacePoly r).natDegree < (cantorSubspacePoly r ^ 2).natDegree := by
-      have hpos : 0 < (cantorSubspacePoly r).natDegree := by
-        clear ih
-        induction r with
-        | zero => simp [cantorSubspacePoly]
-        | succ r' ih' =>
-          have hlt : (cantorSubspacePoly r').natDegree < (cantorSubspacePoly r' ^ 2).natDegree := by
-            rw [Polynomial.natDegree_pow]; omega
-          rw [cantorSubspacePoly, Polynomial.natDegree_add_eq_left_of_natDegree_lt hlt]
-          omega
-      rw [Polynomial.natDegree_pow]
-      omega
-    exact (ih.pow 2).add_of_left (Polynomial.degree_lt_degree hdeg)
+  | case2 _ ih => exact ih.sq.add ih
 
 private theorem natDegree_cantorSubspacePoly (r : ℕ) :
     (cantorSubspacePoly r).natDegree = 2 ^ r := by
-  induction r with
-  | zero => simp [cantorSubspacePoly]
-  | succ r ih =>
+  fun_induction cantorSubspacePoly r with
+  | case1 => simp
+  | case2 r ih =>
     have hlt : (cantorSubspacePoly r).natDegree < (cantorSubspacePoly r ^ 2).natDegree := by
       rw [Polynomial.natDegree_pow, ih]
-      have : 0 < 2 ^ r := Nat.two_pow_pos r
+      have := Nat.two_pow_pos r
       omega
-    rw [cantorSubspacePoly, Polynomial.natDegree_add_eq_left_of_natDegree_lt hlt,
-      Polynomial.natDegree_pow, ih]
+    rw [Polynomial.natDegree_add_eq_left_of_natDegree_lt hlt, Polynomial.natDegree_pow, ih,
+      Nat.succ_eq_add_one]
     ring
+
+private theorem monic_cantorSubspacePoly (r : ℕ) : (cantorSubspacePoly r).Monic := by
+  fun_induction cantorSubspacePoly r with
+  | case1 => exact Polynomial.monic_X
+  | case2 r ih =>
+    have hdeg : (cantorSubspacePoly r).natDegree < (cantorSubspacePoly r ^ 2).natDegree := by
+      rw [Polynomial.natDegree_pow, natDegree_cantorSubspacePoly]
+      have := Nat.two_pow_pos r
+      omega
+    exact (ih.pow 2).add_of_left (Polynomial.degree_lt_degree hdeg)
 
 private theorem isLinearized_map_cantorSubspacePoly (w r : ℕ) :
     IsLinearized ((cantorSubspacePoly r).map (algebraMap (ZMod 2) (BinaryField w))) := by
@@ -3128,12 +2986,11 @@ private theorem eval_cantorSubspacePoly_cantorBasis {w k : ℕ} {β : Fin k → 
     (hβ : IsCantorBasis β) (r : ℕ) (i : Fin k) :
     ((cantorSubspacePoly r).map (algebraMap (ZMod 2) (BinaryField w))).eval (β i) =
       if h : r ≤ i.val then β ⟨i.val - r, by have := i.isLt; omega⟩ else 0 := by
-  induction r generalizing i with
-  | zero =>
-    simp [cantorSubspacePoly]
-  | succ r ih =>
-    simp only [cantorSubspacePoly, Polynomial.map_add, Polynomial.map_pow, Polynomial.eval_add,
-      Polynomial.eval_pow, ih i]
+  fun_induction cantorSubspacePoly r with
+  | case1 => simp
+  | case2 r ih =>
+    simp only [Polynomial.map_add, Polynomial.map_pow, Polynomial.eval_add,
+      Polynomial.eval_pow, ih]
     by_cases h1 : r + 1 ≤ i.val
     · have h0 : r ≤ i.val := by omega
       rw [dite_eq_left h0, dite_eq_left h1]
@@ -3291,12 +3148,10 @@ theorem IsCantorBasis.subspaceBasisPoly_eq {w k : ℕ} {β : Fin k → BinaryFie
 
 private theorem cantorSubspacePoly_add (a b : ℕ) :
     cantorSubspacePoly (a + b) = (cantorSubspacePoly a).comp (cantorSubspacePoly b) := by
-  induction a with
-  | zero =>
-    rw [Nat.zero_add, cantorSubspacePoly, Polynomial.X_comp]
-  | succ a ih =>
-    rw [Nat.succ_add, cantorSubspacePoly, cantorSubspacePoly, ih, Polynomial.add_comp,
-      Polynomial.pow_comp]
+  fun_induction cantorSubspacePoly a with
+  | case1 => rw [Nat.zero_add, Polynomial.X_comp]
+  | case2 a ih =>
+    rw [Nat.succ_add, cantorSubspacePoly, ih, Polynomial.add_comp, Polynomial.pow_comp]
 
 private theorem cantorSubspacePoly_two_pow (m : ℕ) :
     cantorSubspacePoly (2 ^ m) = Polynomial.X ^ 2 ^ 2 ^ m + Polynomial.X := by

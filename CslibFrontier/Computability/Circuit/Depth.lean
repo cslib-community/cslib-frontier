@@ -26,7 +26,6 @@ with negations at the inputs.
 
 ## Main definitions
 
-* `Cslib.Circuits.depthInterpretation`: interpretation computing weighted gate depth.
 * `Cslib.Circuits.Line.depthWith`, `Cslib.Circuits.Program.depthsWith`,
   `Cslib.Circuits.Program.wireDepthsWith`, `Cslib.Circuits.Circuit.depthWith`: depths with costs.
 
@@ -109,11 +108,6 @@ of AND and OR gates on a path, the depth of AC⁰ circuits with negations at the
 private theorem foldl_max_zero {m : ℕ} (f : Fin m → ℕ) :
     Fin.foldl m (fun acc i => max acc (f i)) 0 = Finset.univ.sup f := by
   rw [Fin.foldl_max_eq_max_sup, Nat.zero_max]
-
-/-- The depth interpretation takes the largest argument depth and adds the operation's cost.
-In particular, a nullary gate contributes its own cost. -/
-def depthInterpretation (cost : σ.Op → ℕ) : Interpretation σ ℕ :=
-  fun op depths => Fin.foldl (σ.Arity op) (fun depth k => max depth (depths k)) 0 + cost op
 
 /-- The depth of a line when its operation costs `cost op`. -/
 def Line.depthWith (cost : σ.Op → ℕ) (line : Line σ n g) (wireDepths : Wire n g → ℕ) : ℕ :=

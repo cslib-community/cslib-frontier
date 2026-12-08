@@ -91,11 +91,18 @@ theorem exec_returnedUpdates {w p k A B a b out scratch frames frame : ℕ}
       rw [mask] at mo
       obtain ⟨y, hy, yh, yc, yo, yp, yf⟩ := ih distinct (fun i hi => nonzero i (by simp [hi]))
         m mh mc mp mo
-      refine ⟨y, (hm.seq hy).mono (by simp [Nat.succ_mul, q]; lia), yh, yc, yo, yp, fun d hd => ?_⟩
-      have ht := Nat.mul_le_mul_right q t.isLt
-      have hsize : 4 ^ (k + 1) * p = 4 * q := by dsimp [q]; rw [pow_succ]; ring
-      rw [Nat.succ_mul] at ht
-      exact (yf d hd).trans (mf d (by change d < out + t.val * q ∨ out + t.val * q + q ≤ d; lia))
+      refine ⟨y, (hm.seq hy).mono ?_, yh, yc, yo, yp, fun d hd => ?_⟩
+      · simp only [List.length_cons, Nat.succ_mul, q]
+        lia
+      · have ht := Nat.mul_le_mul_right q t.isLt
+        have hsize : 4 ^ (k + 1) * p = 4 * q := by
+          dsimp [q]
+          rw [pow_succ]
+          ring
+        rw [Nat.succ_mul] at ht
+        refine (yf d hd).trans (mf d ?_)
+        change d < out + t.val * q ∨ out + t.val * q + q ≤ d
+        lia
   have mem (t : Fin 4) : t ∈ outputQuarters phase ↔
       contribution phase t ≠ 0 := by simp [outputQuarters]
   have initial (t j) (hj : j < q) : x.mem (out + t.val * q + j) =

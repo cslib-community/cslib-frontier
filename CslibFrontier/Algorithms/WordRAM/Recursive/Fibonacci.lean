@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Procedure.Compile
 public import Mathlib.Data.Nat.Fib.Basic
-public import CslibFrontier.Computability.WordRAM.Procedure.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.Procedure.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Bounded
 
 /-!
@@ -69,7 +68,7 @@ private theorem read_first (p c : Data 5) : (restore saved p c).regs first = p.r
 /-- The procedure returns `Nat.fib n` and preserves the client heap. Source work plus eight is
 `11 * Nat.fib (n + 1)`, while at most `n - 1` calls are suspended at once. -/
 theorem eval {w base : ℕ} (n : ℕ) (x : Data 5) (hx : x.regs arg = n)
-    (h₁ : x.regs one = 1) (h₂ : x.regs two = 2) (hn : Fits w n) (hf : Fits w (Nat.fib n)) :
+    (h₁ : x.regs one = 1) (h₂ : x.regs two = 2) (hf : Fits w (Nat.fib n)) :
     ∃ y t, body.Eval w base saved body x y t (n - 1) ∧ t + 8 = 11 * Nat.fib (n + 1) ∧
       y.regs result = Nat.fib n ∧ y.regs one = 1 ∧ y.regs two = 2 ∧ y.mem = x.mem := by
   by_cases small : n < 2
@@ -84,12 +83,14 @@ theorem eval {w base : ℕ} (n : ℕ) (x : Data 5) (hx : x.regs arg = n)
     · simpa +decide [Data.set] using h₁
     · simpa +decide [Data.set] using h₂
   · obtain ⟨m, rfl⟩ : ∃ m, n = m + 2 := ⟨n - 2, by lia⟩
+    have hm1 : Fits w (m + 1) := hf.of_le (Nat.le_of_succ_le_succ (Nat.le_fib_add_one (m + 2)))
+    have hm : Fits w m := hm1.of_le (Nat.le_succ m)
     let a := x.set arg (m + 1)
     have prep₁ : ExecBounded w base (ram[ arg ← arg - one ]) x a 1 := by
-      wram_exec bounded [a, hx, h₁]
+      wram_exec bounded [a, hx, h₁, hm1]
     obtain ⟨b, t₁, run₁, cost₁, v₁, b₁, b₂, bm⟩ :=
       eval (m + 1) a (by simp [a]) (by simpa +decide [a, Data.set] using h₁)
-        (by simpa +decide [a, Data.set] using h₂) (hn.of_le (by lia))
+        (by simpa +decide [a, Data.set] using h₂)
         (hf.of_le (Nat.fib_mono (by lia)))
     let p := (restore saved x b).set first (b.regs result)
     have saveFirst : ExecBounded (B := .standard) w base (ram[ first ← result ])
@@ -100,10 +101,10 @@ theorem eval {w base : ℕ} (n : ℕ) (x : Data 5) (hx : x.regs arg = n)
     have p₂ : p.regs two = 2 := by simpa +decide [p, Data.set, restore_other] using b₂
     let c := p.set arg m
     have prep₂ : ExecBounded w base (ram[ arg ← arg - two ]) p c 1 := by
-      wram_exec bounded [c, pa, p₂]
+      wram_exec bounded [c, pa, p₂, hm]
     obtain ⟨d, t₂, run₂, cost₂, v₂, d₁, d₂, dm⟩ := eval m c
       (by simp [c]) (by simpa +decide [c, Data.set] using p₁)
-      (by simpa +decide [c, Data.set] using p₂) (hn.of_le (by lia))
+      (by simpa +decide [c, Data.set] using p₂)
       (hf.of_le (Nat.fib_mono (by lia)))
     let q := restore saved p d
     have sum : q.regs first + q.regs result = Nat.fib (m + 2) := by
@@ -124,41 +125,40 @@ theorem eval {w base : ℕ} (n : ℕ) (x : Data 5) (hx : x.regs arg = n)
     · simp [q, dm, c, p, bm, a]
 termination_by n
 
-private def entryCode : Code .standard 13 :=
+/-- The uniform flat program reads `n` from the singleton input, sets aside memory above
+the input for the stack, and halts with the Fibonacci number in the result register. -/
+@[expose] def program : Program .standard 13 :=
   let o := userReg one
   let t := userReg two
   let a := userReg arg
-  ram[ o ← #1; t ← #2; a ← *o ]
-
-/-- The uniform flat program reads `n` from the singleton input, sets aside memory above
-the input for the stack, and halts with the Fibonacci number in the result register. -/
-def program : Program .standard 13 :=
-  (entryCode.seq (body.compile saved two)).program (userReg result)
+  (Code.seq (ram[ o ← #1; t ← #2; a ← *o ]) (body.compile saved two)).program (userReg result)
 
 /-- On the ordinary singleton input, the compiled two-child recursion halts in at most
 `253 * fib (n + 1)` native instructions. Three words per live frame suffice above the two
-input cells. The width must accommodate the input, answer, and stack addresses. -/
+input cells. The width must accommodate the answer and stack addresses. -/
 theorem executes {w n : ℕ} (hf : Fits w (Nat.fib n))
     (hs : Fits w (2 + (n - 1) * 3)) :
     ∃ steps ≤ 253 * Nat.fib (n + 1), Executes w program (.init [n]) (Nat.fib n) steps := by
-  have hn : Fits w n := hs.of_le (by lia)
   have hw : Fits w 3 := by
     have htwo : Fits w 2 := hs.of_le (by lia)
     exact Fits.mono (w := 2) (by decide) (htwo.lt_of_pow_le (k := 1) (by decide))
   let a : Data 13 := .init [n]
   let u := ((a.set (userReg one) 1).set (userReg two) 2).set (userReg arg) n
-  have init : Exec w entryCode a u 3 := by
-    wram_exec [a, u, Data.init, entryCode]
-    simp +decide [a, u, Data.init]
+  let o := userReg one
+  let t := userReg two
+  let r := userReg arg
+  have init : Exec w (ram[ o ← #1; t ← #2; r ← *o ] : Code .standard 13) a u 3 := by
+    wram_exec [a, u, o, t, r, Data.init]
+    simp +decide [a, u, o, t, r, Data.init]
   have harg : (u.comap userReg).regs arg = n := by simp [u, Data.comap]
   have hone : (u.comap userReg).regs one = 1 := by simp +decide [u, Data.comap]
   have htwo : (u.comap userReg).regs two = 2 := by simp +decide [u, Data.comap]
-  obtain ⟨y, t, he, cost, val, -⟩ := eval (base := u.regs (userReg two)) n
-    (u.comap userReg) harg hone htwo hn hf
+  obtain ⟨y, work, he, cost, val, -⟩ := eval (base := u.regs (userReg two)) n
+    (u.comap userReg) harg hone htwo hf
   obtain ⟨z, ⟨m, hm, run⟩, ready⟩ := he.execWithin two hw
     (show Fits w body.blocks.length from hw) (by simpa +decide [u] using hs)
   refine ⟨3 + m + 1, ?_, ?_⟩
-  · change m ≤ 23 * t + 3 * 3 + 8 at hm
+  · change m ≤ 23 * work + 10 at hm
     lia
   · rw [← val, ← ready.regs result]
     exact (init.seq run).executes (userReg result)

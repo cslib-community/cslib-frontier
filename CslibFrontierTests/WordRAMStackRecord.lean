@@ -51,10 +51,10 @@ example : ∃ y z, Exec 7 (WordStack.pushRecord registers source 0) dirty y 7 �
     WordStack.Rep 7 8 3 [3] (z.comap registers) ∧ z.regs 11 = 4 ∧ z.regs 12 = 7 ∧
     z.regs 13 = 13 ∧ z.mem 12 = 77 := by
   obtain ⟨y, hy, hry, hfy, hpy⟩ := WordStack.pushRecord_exec registers (by decide) source 0
-    (by decide) dirty [3] (by decide) (by decide) dirty_rep (by decide) (by decide)
+    (by decide) dirty [3] (by decide) dirty_rep (by decide) (by decide)
   have hr : WordStack.Rep 7 8 3 (List.ofFn ![4, 7] ++ [3]) (y.comap registers) := hry
   obtain ⟨z, hz, hrz, hout, hfz, hpz⟩ := WordStack.popRecord_exec registers (by decide) target 0
-    (by decide) (by decide) y [3] ![4, 7] (by decide) (by decide) hr
+    (by decide) (by decide) y [3] ![4, 7] (by decide) hr
   refine ⟨y, z, hy, hz, hrz, hout 0, hout 1, ?_, ?_⟩
   · exact (hpz 13 (by decide) (by decide)).trans (hpy 13 (by decide))
   · exact (hfz 12 (by decide)).trans (hfy 12 (by decide))

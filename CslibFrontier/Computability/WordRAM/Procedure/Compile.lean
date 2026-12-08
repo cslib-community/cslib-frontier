@@ -32,9 +32,11 @@ stack base. A fitting endpoint for the deepest live frame suffices for every pus
 
 * `Body.EvalNative.execWithin` charges each embedded native fragment once and adds ten
   instructions for setup and entry.
-* `Body.Eval.execWithin` uses the uniform source-work bound and recovers the
-  source registers and heap below the stack base. It also preserves memory beyond the deepest frame.
-* `Body.Eval.executes` gives the flat program's result and counts its final halt.
+* `Body.Eval.execWithin` uses the uniform source-work bound (`root.overhead k * work + 10`) and
+  recovers the source registers and heap below the stack base. It also preserves memory beyond the
+  deepest frame.
+* `Body.Eval.executes` gives the flat program's result and counts its final halt
+  (`root.overhead k * work + 11`).
 -/
 
 public section
@@ -230,20 +232,19 @@ private theorem native_of_eval {src : Body r} {x y : Data r} {work depth : ℕ}
     lia
 
 /-- The compiled code returns every client register and the final heap below the stack base.
-Initialization and the first dispatch are charged once. Memory at or above the deepest frame
-endpoint retains its original values. -/
+Six setup instructions and four for entry lookup and loop control are charged once. Memory at or
+above the deepest frame endpoint retains its original values. -/
 theorem Body.Eval.execWithin {x : Data (r + 8)} {y : Data r} {work depth : ℕ}
     (stackBase : Fin r)
     (he : Body.Eval w (x.regs (userReg stackBase)) saved root root (x.comap userReg) y work depth)
     (hwidth : Fits w (k + 1)) (hlabels : Fits w root.blocks.length)
     (hroom : Fits w (x.regs (userReg stackBase) + depth * (k + 1))) :
     ∃ z, ExecWithin w (root.compile saved stackBase) x z
-        (root.overhead k * work + 3 * root.blocks.length + 8) ∧
+        (root.overhead k * work + 10) ∧
       Ready (x.regs (userReg stackBase)) depth x.mem ([] : List (Frame k)) y z := by
   obtain ⟨t, bound, hn⟩ := native_of_eval he
   obtain ⟨z, hz, hr⟩ := hn.execWithin stackBase hwidth hlabels hroom
-  have hblocks : 0 < root.blocks.length := by simp [Body.blocks]
-  exact ⟨z, hz.mono (by lia), hr⟩
+  exact ⟨z, hz.mono (Nat.add_le_add_right bound 10), hr⟩
 
 /-- Append a halt reading the designated result register, paying one further instruction. -/
 theorem Body.Eval.executes {x : Data (r + 8)} {y : Data r} {work depth : ℕ}
@@ -251,7 +252,7 @@ theorem Body.Eval.executes {x : Data (r + 8)} {y : Data r} {work depth : ℕ}
     (he : Body.Eval w (x.regs (userReg stackBase)) saved root root (x.comap userReg) y work depth)
     (hwidth : Fits w (k + 1)) (hlabels : Fits w root.blocks.length)
     (hroom : Fits w (x.regs (userReg stackBase) + depth * (k + 1))) :
-    ∃ n ≤ root.overhead k * work + 3 * root.blocks.length + 9,
+    ∃ n ≤ root.overhead k * work + 11,
       Executes w ((root.compile saved stackBase).program (userReg out)) ⟨0, x⟩ (y.regs out) n := by
   obtain ⟨z, ⟨n, hn, run⟩, hz⟩ := he.execWithin stackBase hwidth hlabels hroom
   exact ⟨n + 1, by lia, hz.regs out ▸ run.executes (userReg out)⟩

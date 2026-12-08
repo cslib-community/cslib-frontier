@@ -26,6 +26,9 @@ and unauthenticated-IV counterexamples
 ## Main results
 
 * `Cslib.Crypto.flipHeadBit_ne_self`: flipping the leading bit always produces a distinct word.
+* `Cslib.Crypto.length_flipHeadBit_of_ne_nil`: flipping the leading bit preserves length on nonempty
+  words.
+* `Cslib.Crypto.flipHeadBit_involutive`: flipping the leading bit is involutive on nonempty words.
 * `Cslib.Crypto.computableInPolyTime_flipHeadBit`: polynomial-time certificate for `flipHeadBit`.
 -/
 
@@ -45,6 +48,20 @@ theorem flipHeadBit_ne_self (w : List Bool) : flipHeadBit w ≠ w := by
   intro h
   have hhead := congrArg (fun l => l.headD false) h
   simp [flipHeadBit] at hhead
+
+/-- Flipping the leading bit preserves the length of any nonempty bit string. -/
+theorem length_flipHeadBit_of_ne_nil {w : List Bool} (hne : w ≠ []) :
+    (flipHeadBit w).length = w.length := by
+  cases w with
+  | nil => exact absurd rfl hne
+  | cons _ _ => rfl
+
+/-- Flipping the leading bit twice recovers any nonempty bit string. -/
+theorem flipHeadBit_involutive {w : List Bool} (hne : w ≠ []) :
+    flipHeadBit (flipHeadBit w) = w := by
+  cases w with
+  | nil => exact absurd rfl hne
+  | cons _ _ => simp [flipHeadBit]
 
 @[fun_prop]
 theorem computableInPolyTime_flipHeadBit :

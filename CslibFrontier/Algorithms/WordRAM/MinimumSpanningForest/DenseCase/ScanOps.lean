@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Layout
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Subperm
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -81,9 +82,7 @@ def computeThreshProgSafe (w : ℕ) (d : ℕ × ℕ) (_ : Memory.State) : Prop :
 
 private theorem computeThresh_realize_iterSafe {w : ℕ} {d : ℕ × ℕ} {steps : ℕ} {s : Memory.State}
     (h : computeThreshProgSafe w d s) :
-    iterationSafe (fun x : ((ℕ × ℕ) × ℕ) × ℕ => threshStep (x.1.1.1, x.2))
-      (fun w x s => threshStepSafe w (x.1.1.1, x.2) s) w (d, steps)
-      (if d.1 < steps then d.1 else steps) 1 s := by
+    iterationSafe threshStep threshStepSafe w d.1 (if d.1 < steps then d.1 else steps) 1 s := by
   refine (FramedTriple.iterate (s := s) (c := 0) (S := ∅) (Q := fun _ _ => True)
     (fun _ k _ => k ≤ d.1) h.2.2 (fun _ _ k _ hk _ => ⟨⟨h.2.1, hk, h.2.2⟩, ?_⟩)
     fun _ _ _ _ => trivial).1
@@ -331,11 +330,9 @@ private theorem edgePartition_mem_iff_of_closed {n : ℕ} (L : List (WeightedEdg
     (A : Finset (Fin n)) (hclosed : ∀ f ∈ L, f.u ∈ A ↔ f.v ∈ A)
     {x y : Fin n} (hrel : (edgePartition L).rel x y = true) : x ∈ A ↔ y ∈ A := by
   rw [rel_edgePartition_iff_eqvGen] at hrel
-  induction hrel with
-  | refl => exact Iff.rfl
-  | symm _ _ _ ih => exact ih.symm
-  | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
-  | rel _ _ hxy => obtain ⟨f, hf, rfl, rfl⟩ := hxy; exact hclosed f hf
+  exact iff_of_eq <| congrArg
+    (Quot.lift (· ∈ A) fun _ _ ⟨f, hf, hu, hv⟩ => propext (hu ▸ hv ▸ hclosed f hf))
+    (Quot.eqvGen_sound hrel)
 
 private theorem ftRelaxUpdate_spec {w n m K : ℕ} {ctx : FTCtx} {y eIdx ew touchedLen : ℕ}
     {s : Memory.State} (hcn : ctx.n = n) (hcm : ctx.m = m)
@@ -808,11 +805,10 @@ private theorem ftScanVertex_step {w n K mRef selLen0 pStart pEnd k tl : ℕ}
         rw [List.mem_range] at hi
         exact Finset.mem_erase.mpr ⟨hcut.htouched_ne_t i hi,
           Finset.mem_range.mpr (hcut.htouched_lt i hi)⟩
-      have hcard := Finset.card_le_card hsub
-      have hlen : (touchedList ctx.auxBase n tl s.mem).length = tl := by simp [touchedList_eq]
-      rw [List.toFinset_card_of_nodup hcut.htouched_nd, hlen,
-        Finset.card_erase_of_mem (Finset.mem_range.mpr t.isLt), Finset.card_range] at hcard
-      have := t.isLt; omega
+      have hcard_tl : (touchedList ctx.auxBase n tl s.mem).toFinset.card = tl := by
+        rw [List.toFinset_card_of_nodup hcut.htouched_nd]; simp [touchedList_eq]
+      rw [hcn]
+      finset_card [Finset.mem_range.mpr t.isLt, Finset.card_range n]
     have hupd := ftRelaxUpdate_spec hcn hcm hs.fit16 hwf hn hK (hs.fit2m.of_le (by omega))
       hs.fitFh hs.fitAux hcut.hinv y.isLt eIdx.isLt (hs.hKes _ (List.getElem_mem eIdx.isLt))
       (by rw [← hcn]; exact htl_lt) hs.auxFr (Or.inr hs.fhLtAux)

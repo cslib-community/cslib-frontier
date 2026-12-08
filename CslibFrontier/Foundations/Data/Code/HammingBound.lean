@@ -32,7 +32,9 @@ radius `r` around the words of a code of minimum distance `Cslib.Code.minDist` m
 disjoint, so the code has at most `q ^ n / V` words, where `V` is the size of a ball: the
 **Hamming bound** (`Cslib.Code.card_mul_card_filter_hammingDist_le_le_prod`,
 `Cslib.Code.card_mul_sum_choose_le_of_two_mul_lt_minDist`) [Hamming1950],
-[MacWilliams and Sloane, Chapter 1, Theorem 6][MacWilliamsSloane1977]. Conversely, the balls of
+[MacWilliams and Sloane, Chapter 1, Theorem 6][MacWilliamsSloane1977]. Equality holds exactly
+when every word is within distance `r` of a codeword, that is, when the code is perfect
+(`Cslib.Code.card_mul_card_filter_hammingDist_le_eq_prod_iff`). Conversely, the balls of
 radius `d - 1` around a largest code of minimum distance at least `d` cover every word, so some
 code of minimum distance at least `d` has at least `q ^ n / V` words, where `V` is the size of a
 ball of radius `d - 1`: the **Gilbert–Varshamov bound**
@@ -56,6 +58,8 @@ balls of radius less than `⌈L / 2⌉` have at most `8 ^ L` words, so some code
 * `Cslib.Code.card_mul_card_filter_hammingDist_le_le_prod`: the Hamming bound.
 * `Cslib.Code.card_mul_sum_choose_le_of_two_mul_lt_minDist`: the Hamming bound over a `q`-letter
   alphabet.
+* `Cslib.Code.card_mul_card_filter_hammingDist_le_eq_prod_iff`: equality in the Hamming bound holds
+  exactly when the balls of radius `r` around the codewords cover every word.
 * `Cslib.Code.exists_subset_pairwise_lt_hammingDist_forall_exists_le`: a finite set of words is
   covered by the balls of radius `r` around a subset of words pairwise more than `r` apart.
 * `Cslib.Code.exists_le_minDist_and_prod_le_card_mul_card_filter_hammingDist_lt`: the
@@ -146,12 +150,12 @@ theorem card_filter_hammingDist_le_le_pow {q : ℕ} (hq : ∀ i, Fintype.card (�
     _ ≤ Fintype.card ι ^ j * (q - 1) ^ j * r.choose j :=
         Nat.le_mul_of_pos_right _ (Nat.choose_pos (Nat.lt_succ_iff.mp (mem_range.mp hj)))
 
-/-- **The Hamming bound**: a code of minimum distance more than `2 r` has at most `∏ i, |β i|`
-words in all of its balls of radius `r` together. -/
-theorem card_mul_card_filter_hammingDist_le_le_prod {C : Finset (∀ i, β i)} {r : ℕ}
-    (hC : 2 * (r : ℕ∞) < minDist (C : Set (∀ i, β i))) (x₀ : ∀ i, β i) :
-    #C * #{y : ∀ i, β i | hammingDist x₀ y ≤ r} ≤ ∏ i, Fintype.card (β i) := by
-  -- the balls around the codewords are disjoint, and have the same size
+/-- The balls of radius `r` around the words of a code of minimum distance more than `2 r` are
+disjoint and have the same size, so together they have `#C` times the size of one ball. -/
+private theorem card_mul_card_filter_hammingDist_le_eq_card_biUnion {C : Finset (∀ i, β i)}
+    {r : ℕ} (hC : 2 * (r : ℕ∞) < minDist (C : Set (∀ i, β i))) (x₀ : ∀ i, β i) :
+    #C * #{y : ∀ i, β i | hammingDist x₀ y ≤ r} =
+      #(C.biUnion fun x => {y : ∀ i, β i | hammingDist x y ≤ r}) := by
   have hdisj : (C : Set (∀ i, β i)).PairwiseDisjoint
       fun x => ({y : ∀ i, β i | hammingDist x y ≤ r} : Finset (∀ i, β i)) :=
     fun _ hx _ hy hxy => disjoint_left.2 fun _ hzx hzy =>
@@ -160,12 +164,27 @@ theorem card_mul_card_filter_hammingDist_le_le_prod {C : Finset (∀ i, β i)} {
   have hsize (x : ∀ i, β i) : #{y : ∀ i, β i | hammingDist x y ≤ r} =
       #{y : ∀ i, β i | hammingDist x₀ y ≤ r} := by
     simp only [card_filter_hammingDist_le_eq_sum, card_filter_hammingDist_eq]
-  calc #C * #{y : ∀ i, β i | hammingDist x₀ y ≤ r}
-      = ∑ x ∈ C, #{y : ∀ i, β i | hammingDist x y ≤ r} := by
-        rw [sum_congr rfl fun x _ => hsize x, sum_const, smul_eq_mul]
-    _ = #(C.biUnion fun x => {y : ∀ i, β i | hammingDist x y ≤ r}) := (card_biUnion hdisj).symm
-    _ ≤ #(univ : Finset (∀ i, β i)) := card_le_univ _
-    _ = ∏ i, Fintype.card (β i) := by rw [card_univ, Fintype.card_pi]
+  rw [card_biUnion hdisj, sum_congr rfl fun x _ => hsize x, sum_const, smul_eq_mul]
+
+/-- **The Hamming bound**: a code of minimum distance more than `2 r` has at most `∏ i, |β i|`
+words in all of its balls of radius `r` together. -/
+theorem card_mul_card_filter_hammingDist_le_le_prod {C : Finset (∀ i, β i)} {r : ℕ}
+    (hC : 2 * (r : ℕ∞) < minDist (C : Set (∀ i, β i))) (x₀ : ∀ i, β i) :
+    #C * #{y : ∀ i, β i | hammingDist x₀ y ≤ r} ≤ ∏ i, Fintype.card (β i) := by
+  rw [card_mul_card_filter_hammingDist_le_eq_card_biUnion hC x₀, ← Fintype.card_pi]
+  exact card_le_univ _
+
+/-- **Equality in the Hamming bound**: a code of minimum distance more than `2 r` attains the
+Hamming bound exactly when every word lies within distance `r` of a codeword, that is, when the
+balls of radius `r` around the codewords partition the space. Codes with this property are called
+*perfect*. -/
+theorem card_mul_card_filter_hammingDist_le_eq_prod_iff {C : Finset (∀ i, β i)} {r : ℕ}
+    (hC : 2 * (r : ℕ∞) < minDist (C : Set (∀ i, β i))) (x₀ : ∀ i, β i) :
+    #C * #{y : ∀ i, β i | hammingDist x₀ y ≤ r} = ∏ i, Fintype.card (β i) ↔
+      ∀ y : ∀ i, β i, ∃ x ∈ C, hammingDist x y ≤ r := by
+  rw [card_mul_card_filter_hammingDist_le_eq_card_biUnion hC x₀, ← Fintype.card_pi,
+    card_eq_iff_eq_univ, eq_univ_iff_forall]
+  simp only [mem_biUnion, mem_filter, mem_univ, true_and]
 
 omit [DecidableEq ι] in
 /-- **The Hamming bound** [Hamming1950] over a `q`-letter alphabet at each of `n` positions: a code

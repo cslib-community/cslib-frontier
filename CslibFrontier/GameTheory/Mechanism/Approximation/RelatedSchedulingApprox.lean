@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.Approximation.RelatedScheduling
 public import Mathlib.Data.Finset.Sort
+import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.BigOperators
@@ -164,8 +165,8 @@ private instance (f : α → ℝ) : Std.Total (descRel f) where
 
 /-- Canonical list of all elements of `α` sorted in nonincreasing order of `f`, breaking ties by
 increasing `LinearOrder α`. -/
-private noncomputable def descList (f : α → ℝ) : List α := by
-  classical exact (Finset.univ : Finset α).sort (descRel f)
+private noncomputable def descList (f : α → ℝ) : List α :=
+  open Classical in (Finset.univ : Finset α).sort (descRel f)
 
 private theorem length_descList (f : α → ℝ) : (descList f).length = Fintype.card α := by
   classical
@@ -1396,9 +1397,9 @@ variable {m n : ℕ}
 /-- The earliest sorted machine receiving positive fractional work from job `j` (or machine `0` if
 `p j = 0` or no such machine exists). -/
 private noncomputable def firstFracMachine [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
-    (j : Fin n) : Fin m := by
-  classical
-  exact if h : (Finset.univ.filter fun i : Fin m => 0 < fracJobWork p s j i).Nonempty then
+    (j : Fin n) : Fin m :=
+  open Classical in
+  if h : (Finset.univ.filter fun i : Fin m => 0 < fracJobWork p s j i).Nonempty then
     (Finset.univ.filter fun i : Fin m => 0 < fracJobWork p s j i).min' h
   else ⟨0, NeZero.pos m⟩
 
@@ -1982,9 +1983,9 @@ private theorem exists_aas_exp {sMax si : ℝ} (_hMax : 0 < sMax) (hsi : 0 < si)
     mul_le_mul_of_nonneg_left hpow_ge hsi.le
   linarith
 
-private noncomputable def aasExponent (sMax si : ℝ) : ℕ := by
-  classical
-  exact if h : 0 < sMax ∧ 0 < si then Nat.find (exists_aas_exp h.1 h.2) else 1
+private noncomputable def aasExponent (sMax si : ℝ) : ℕ :=
+  open Classical in
+  if h : 0 < sMax ∧ 0 < si then Nat.find (exists_aas_exp h.1 h.2) else 1
 
 private theorem aasExponent_spec {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si) :
     1 ≤ aasExponent sMax si ∧ sMax / (5 / 2 : ℝ) ^ (aasExponent sMax si) ≤ si := by
@@ -2181,17 +2182,10 @@ private theorem prefixSumNat_mono {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) {e
       ⟨Finset.mem_univ j, lt_of_lt_of_le (Finset.mem_filter.mp hj).2 h⟩)
     (fun j _ _ => hp j)
 
-private theorem filter_fin_lt_succ_eq_insert {k e : ℕ} (he : e < k) :
-    (Finset.univ.filter fun j : Fin k => j.val < e + 1) =
-      insert ⟨e, he⟩ (Finset.univ.filter fun j : Fin k => j.val < e) := by
-  ext j
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.ext_iff]
-  omega
-
 private theorem prefixSumNat_succ (p : Fin n → ℝ) {e : ℕ} (he : e < n) :
     prefixSumNat p (e + 1) = prefixSumNat p e + p ⟨e, he⟩ := by
   have hnot : (⟨e, he⟩ : Fin n) ∉ Finset.univ.filter fun j : Fin n => j.val < e := by simp
-  rw [prefixSumNat, prefixSumNat, filter_fin_lt_succ_eq_insert he, Finset.sum_insert hnot, add_comm]
+  rw [prefixSumNat, prefixSumNat, Finset.filter_fin_lt_succ he, Finset.sum_insert hnot, add_comm]
 
 private theorem prefixSumNat_eq_jobPrefix (p : Fin n → ℝ) (j : Fin n) :
     prefixSumNat p (j.val + 1) = jobPrefix p j := by
@@ -2223,8 +2217,8 @@ private theorem exists_aasNextEnd (p : Fin n → ℝ) (start : ℕ) (target : �
 
 /-- Smallest cutoff `e ∈ [start, n]` achieving work at least `target` from `start` (or `n` if the
 remaining jobs total less than `target`). -/
-private noncomputable def aasNextEnd (p : Fin n → ℝ) (start : ℕ) (target : ℝ) : ℕ := by
-  classical exact Nat.find (exists_aasNextEnd p start target)
+private noncomputable def aasNextEnd (p : Fin n → ℝ) (start : ℕ) (target : ℝ) : ℕ :=
+  open Classical in Nat.find (exists_aasNextEnd p start target)
 
 private theorem aasNextEnd_le_n (p : Fin n → ℝ) (start : ℕ) (target : ℝ) :
     aasNextEnd p start target ≤ n := by
@@ -2334,18 +2328,18 @@ private theorem sum_cap_le_prefixSumNat_aasEndIdx {p : Fin n → ℝ} (cap : Fin
         simpa only [aasEndIdx, hrm, ↓reduceDIte] using hlt
       simpa only [aasEndIdx, hrm, ↓reduceDIte] using target_le_of_aasNextEnd_lt p hlt'
     have hnot : (⟨r, hrm⟩ : Fin m) ∉ Finset.univ.filter fun l : Fin m => l.val < r := by simp
-    rw [filter_fin_lt_succ_eq_insert hrm, Finset.sum_insert hnot]
+    rw [Finset.filter_fin_lt_succ hrm, Finset.sum_insert hnot]
     linarith
 
 /-- Sorted greedy assignment of Definition 12.9 step (iii) (p. 308): assigns job `j` to the first
 sorted machine `r` with `j.val < aasEndIdx p cap (r.val + 1)` (or the last machine if `j` is a
 zero-weight trailing job with `aasEndIdx p cap m ≤ j.val`). -/
 private noncomputable def aasAssignSorted [NeZero m] (p : Fin n → ℝ) (cap : Fin m → ℝ)
-    (j : Fin n) : Fin m := by
-  classical
-  exact if h : (Finset.univ.filter fun r : Fin m => j.val < aasEndIdx p cap (r.val + 1)).Nonempty
-    then (Finset.univ.filter fun r : Fin m => j.val < aasEndIdx p cap (r.val + 1)).min' h
-    else ⟨m - 1, Nat.sub_lt (NeZero.pos m) zero_lt_one⟩
+    (j : Fin n) : Fin m :=
+  open Classical in
+  if h : (Finset.univ.filter fun r : Fin m => j.val < aasEndIdx p cap (r.val + 1)).Nonempty then
+    (Finset.univ.filter fun r : Fin m => j.val < aasEndIdx p cap (r.val + 1)).min' h
+  else ⟨m - 1, Nat.sub_lt (NeZero.pos m) zero_lt_one⟩
 
 private theorem aasAssignSorted_eq_iff_lt [NeZero m] (p : Fin n → ℝ) (cap : Fin m → ℝ)
     {j : Fin n} (hj : j.val < aasEndIdx p cap m) (r : Fin m) :

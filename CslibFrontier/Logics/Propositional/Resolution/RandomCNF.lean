@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.Resolution.BoundaryExpansion
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.CardEmbedding
@@ -354,16 +353,6 @@ theorem random3CNFProb_satisfiable_six_mul_le {n : ℕ} (hn : 3 ≤ n) :
 
 /-! ### Elementary combinatorial estimates for the first-moment expansion bound -/
 
-/-- Elementary binomial upper bound `(m.choose s : ℝ) ≤ (3 * m / s) ^ s` for `1 ≤ s`,
-derived from `Nat.choose_le_exp_mul_div_pow` and `Real.exp_one_lt_three`. -/
-private theorem choose_le_three_mul_div_pow {m s : ℕ} (_hs : 1 ≤ s) :
-    (m.choose s : ℝ) ≤ (3 * (m : ℝ) / (s : ℝ)) ^ s := by
-  refine (Nat.choose_le_exp_mul_div_pow m s).trans ?_
-  exact pow_le_pow_left₀ (by positivity)
-    (div_le_div_of_nonneg_right
-      (mul_le_mul_of_nonneg_right Real.exp_one_lt_three.le (Nat.cast_nonneg m))
-      (Nat.cast_nonneg s)) s
-
 /-- Falling-factorial ratio bound: `(u.descFactorial 3 : ℝ) / n.descFactorial 3 ≤ (u / n) ^ 3`
 for `3 ≤ n` and `u ≤ n`. -/
 private theorem descFactorial_three_div_le {u n : ℕ} (hn : 3 ≤ n) (hun : u ≤ n) :
@@ -516,9 +505,9 @@ private theorem single_size_expansion_term_le {n s : ℕ} (hn : 3 ≤ n) (hs : 2
   have hs_pos : (0 : ℝ) < s := by exact_mod_cast hs1
   have hu_pos : (0 : ℝ) < u := by exact_mod_cast hu1
   have hch1 : ((6 * n).choose s : ℝ) ≤ (3 * ((6 * n : ℕ) : ℝ) / (s : ℝ)) ^ s :=
-    choose_le_three_mul_div_pow hs1
+    Nat.choose_le_three_mul_div_pow _ _
   have hch2 : (n.choose u : ℝ) ≤ (3 * (n : ℝ) / (u : ℝ)) ^ u :=
-    choose_le_three_mul_div_pow hu1
+    Nat.choose_le_three_mul_div_pow _ _
   have hprod : ((6 * n).choose s : ℝ) * (n.choose u : ℝ) * ((u : ℝ) / (n : ℝ)) ^ (3 * s) ≤
       (18 * (n : ℝ) / (s : ℝ)) ^ s * (3 * (n : ℝ) / (u : ℝ)) ^ u *
         ((u : ℝ) / (n : ℝ)) ^ (3 * s) := by

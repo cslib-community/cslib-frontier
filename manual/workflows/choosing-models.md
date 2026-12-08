@@ -39,8 +39,9 @@ takes the maximum of the child's depth plus one and the continuation's depth. Th
 [in-place reversal](../../CslibFrontier/Algorithms/WordRAM/Recursive/Reverse.lean) uses zero
 saved frames, including on long arrays.
 
-Use `Body.Eval.execWithin` for the compiled code fragment or `Body.Eval.executes`
-for a program that halts with its scalar result. The fragment theorem recovers the client registers
+Use `Body.Eval.execWithin` for the compiled code fragment (charging `root.overhead k * work + 10`
+instructions) or `Body.Eval.executes` for a program that halts with its scalar result (charging
+`root.overhead k * work + 11`). The fragment theorem recovers the client registers
 and heap below the stack. Its `Ready.high` field preserves the caller’s original memory from
 `base + depth * (k + 1)` onward. Supply a register holding the stack base and prove that the
 frame width, largest runtime label, and one-past-stack address fit the word width. A frame

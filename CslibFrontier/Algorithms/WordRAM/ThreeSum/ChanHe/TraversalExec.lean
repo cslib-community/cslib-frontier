@@ -35,7 +35,7 @@ open Cslib.WordRAM
 /-- Even zero fuel executes all native setup and stack work. No node is emitted, and the root
 record is recovered exactly. Existing output arrays and all non-stack memory are preserved. -/
 theorem oneRoot_zero {w capacity : ℕ} (x : Data 128) (hx : x.Bounded w)
-    (h2 : Fits w 2) (hcap : Fits w (x.regs stackBase + capacity))
+    (hcap : Fits w (x.regs stackBase + capacity))
     (hcapacity : 7 ≤ capacity) (hf : x.regs (slot 0) = 0) :
     ∃ y, Exec w oneRoot x y 44 ∧
       WordStack.Rep w (x.regs stackBase) capacity [] (y.comap registers) ∧
@@ -44,7 +44,7 @@ theorem oneRoot_zero {w capacity : ℕ} (x : Data 128) (hx : x.Bounded w)
       Modifies (WordStack.footprint (x.regs stackBase) capacity) x.mem y.mem := by
   let a := (((x.set zero 0).set one 1).set (registers WordStack.ptr) (x.regs stackBase)).set
     (registers WordStack.len) 0
-  have h1 : Fits w 1 := h2.of_le (by decide)
+  have h1 : Fits w 1 := hcap.of_le (by omega)
   have ha : Exec (B := .standard) w
       (.seq (.op (.const zero 0)) (.seq (.op (.const one 1))
         (.seq (.op (.copy (registers WordStack.ptr) stackBase))
@@ -56,10 +56,10 @@ theorem oneRoot_zero {w capacity : ℕ} (x : Data 128) (hx : x.Bounded w)
     refine ⟨⟨fun i => (ha.bounded hx).1 (registers i), (ha.bounded hx).2⟩,
       ?_, ?_, Nat.zero_le _, fun i => Fin.elim0 i⟩ <;>
       simp +decide [a, registers, WordStack.ptr, WordStack.len, zero, one]
-  obtain ⟨b, hb, hrb, hfb, hpb⟩ := pushFrame_exec a [] (h2.of_le (by decide)) hcap har
+  obtain ⟨b, hb, hrb, hfb, hpb⟩ := pushFrame_exec a [] hcap har
     (fun i => (ha.bounded hx).1 (slot i)) (by simpa using hcapacity)
   obtain ⟨c, hc, hrc, hcs, hfc, hpc⟩ :=
-    popFrame_exec b [] (fun i => a.regs (slot i)) (h2.of_le (by decide)) hcap hrb
+    popFrame_exec b [] (fun i => a.regs (slot i)) hcap hrb
   have hbzero : b.regs zero = 0 := by
     rw [hpb zero (Or.inl (by decide))]
     simp +decide [a, registers, WordStack.ptr, WordStack.len, zero, one]

@@ -224,7 +224,7 @@ private theorem polytime_powerPreprocess (eval : C → α → α → Bool) (fall
         (encProd (encPi (encFinite (PreprocessLabel D))) (encPi (encFinEnum (Fin q)))))) := by
     unfold List.product
     fun_prop
-  exact isPolyTime_mk (by fun_prop)
+  exact encoding_mk_polyTime _ (by fun_prop)
     (mapWithInput hdarts (polytime_powerPreprocessEdge eval fallback rotate hrotate heval T q))
 
 omit [Fintype D] [Fintype α] [DecidableEq D] in

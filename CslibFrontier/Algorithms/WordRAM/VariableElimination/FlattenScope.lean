@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.CopyFilter
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import Mathlib.Data.List.Flatten
 
 /-!
 # Pure Scope Deduplication, `sumScopeLen`, and `flattenScopes`
@@ -140,7 +141,7 @@ theorem sumScopeLen_realizes :
   unfold sumScopeLen
   realize
   obtain ⟨bucket, hlen, hb, hfit_K⟩ := h
-  refine iterationSafe_of_stepInv _ _ w d
+  refine iterationSafe_of_stepInv _ _ w _
     (fun j st t => t = s ∧ ∃ rem, rem.length = j ∧ HoldsFactorList st.1 rem s ∧
       st.2 + (rem.flatMap FactorTable.scope).length = (bucket.flatMap FactorTable.scope).length)
     (fun j st _ ⟨rfl, rem, hrem_l, hrem_h, hsum⟩ => ?_)

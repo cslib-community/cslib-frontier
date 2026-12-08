@@ -149,17 +149,11 @@ inductive Frame (α : Type*) : Type _
 
 @[simp] theorem plug_append (t : BinaryTree α) (ctx₁ ctx₂ : List (Frame α)) :
     plug t (ctx₁ ++ ctx₂) = plug (plug t ctx₁) ctx₂ := by
-  induction ctx₁ generalizing t with
-  | nil => rfl
-  | cons f ctx₁ ih =>
-    cases f <;> exact ih _
+  fun_induction plug t ctx₁ <;> simp_all
 
 theorem plug_ne_nil_of_ne_nil {t : BinaryTree α} (ht : t ≠ .nil) (ctx : List (Frame α)) :
     plug t ctx ≠ .nil := by
-  induction ctx generalizing t with
-  | nil => exact ht
-  | cons f ctx ih =>
-    cases f <;> exact ih (by simp)
+  fun_induction plug t ctx <;> simp_all
 
 /-- Focused non-empty node `.node key leftSub rightSub` together with its upward ancestor stack. -/
 structure Focus (α : Type*) where
@@ -204,18 +198,14 @@ rotates the focused node `(x, l, r)` to the root through its upward ancestor sta
 /-- Bottom-up splaying performs exactly one edge rotation per ancestor in `ctx`. -/
 @[simp] theorem rotations_splayUp (x : α) (l r : BinaryTree α) (ctx : List (Frame α)) :
     (splayUp x l r ctx).rotations = ctx.length := by
-  induction l, r, ctx using splayUp.induct x with
-  | case1 | case2 | case3 => rfl
-  | case4 _ _ _ _ _ _ _ ih | case5 _ _ _ _ _ _ _ ih
-  | case6 _ _ _ _ _ _ _ ih | case7 _ _ _ _ _ _ _ ih => simp [splayUp, ih]
+  fun_induction splayUp x l r ctx <;> simp_all +zetaDelta
 
 /-- `splayUp x l r ctx` always roots the resulting tree at `x`. -/
 theorem exists_node_splayUp (x : α) (l r : BinaryTree α) (ctx : List (Frame α)) :
     ∃ l' r', (splayUp x l r ctx).tree = .node x l' r' := by
-  induction l, r, ctx using splayUp.induct x with
+  fun_induction splayUp x l r ctx with
   | case1 | case2 | case3 => exact ⟨_, _, rfl⟩
-  | case4 _ _ _ _ _ _ _ ih | case5 _ _ _ _ _ _ _ ih
-  | case6 _ _ _ _ _ _ _ ih | case7 _ _ _ _ _ _ _ ih => simpa only [splayUp] using ih
+  | case4 | case5 | case6 | case7 => assumption
 
 @[simp] theorem rootKey_splayUp (x : α) (l r : BinaryTree α) (ctx : List (Frame α)) :
     rootKey (splayUp x l r ctx).tree = some x := by
@@ -245,40 +235,25 @@ theorem tree_splayUp_ne_nil (x : α) (l r : BinaryTree α) (ctx : List (Frame α
     focusMax t ctx = none ↔ t = .nil := by
   cases t <;> simp [focusMax]
 
-/-- One step of `focusMin`: it either finds the focus in the left child, or the left child is empty
-and the focus is the node itself. -/
-private theorem focusMin_node_eq_some {a : α} {l r : BinaryTree α} {ctx : List (Frame α)}
-    {f : Focus α} (hf : focusMin (.node a l r) ctx = some f) :
-    focusMin l (.left a r :: ctx) = some f ∨ l = .nil ∧ f = ⟨a, l, r, ctx⟩ :=
-  (Option.or_eq_some_iff.mp hf).imp_right fun ⟨hl, hf⟩ =>
-    ⟨(focusMin_eq_none_iff l _).mp hl, (Option.some.inj hf).symm⟩
-
-/-- One step of `focusMax`, mirroring `focusMin_node_eq_some`. -/
-private theorem focusMax_node_eq_some {a : α} {l r : BinaryTree α} {ctx : List (Frame α)}
-    {f : Focus α} (hf : focusMax (.node a l r) ctx = some f) :
-    focusMax r (.right l a :: ctx) = some f ∨ r = .nil ∧ f = ⟨a, l, r, ctx⟩ :=
-  (Option.or_eq_some_iff.mp hf).imp_right fun ⟨hr, hf⟩ =>
-    ⟨(focusMax_eq_none_iff r _).mp hr, (Option.some.inj hf).symm⟩
-
 theorem focusMin_spec {t : BinaryTree α} {ctx : List (Frame α)} {f : Focus α}
     (hf : focusMin t ctx = some f) :
     f.toTree = plug t ctx ∧ f.leftSub = .nil := by
-  induction t generalizing ctx with
-  | nil => simp [focusMin] at hf
-  | node a l r ihl _ =>
-    rcases focusMin_node_eq_some hf with hl | ⟨rfl, rfl⟩
-    · exact ihl hl
-    · exact ⟨rfl, rfl⟩
+  fun_induction focusMin t ctx with
+  | case1 => cases hf
+  | case2 a l r ctx ih =>
+    rcases Option.or_eq_some_iff.mp hf with hl | ⟨hl, ⟨⟩⟩
+    · exact ih hl
+    · exact ⟨rfl, (focusMin_eq_none_iff l _).mp hl⟩
 
 theorem focusMax_spec {t : BinaryTree α} {ctx : List (Frame α)} {f : Focus α}
     (hf : focusMax t ctx = some f) :
     f.toTree = plug t ctx ∧ f.rightSub = .nil := by
-  induction t generalizing ctx with
-  | nil => simp [focusMax] at hf
-  | node a l r _ ihr =>
-    rcases focusMax_node_eq_some hf with hr | ⟨rfl, rfl⟩
-    · exact ihr hr
-    · exact ⟨rfl, rfl⟩
+  fun_induction focusMax t ctx with
+  | case1 => cases hf
+  | case2 a l r ctx ih =>
+    rcases Option.or_eq_some_iff.mp hf with hr | ⟨hr, ⟨⟩⟩
+    · exact ih hr
+    · exact ⟨rfl, (focusMax_eq_none_iff r _).mp hr⟩
 
 /-- Splay the leftmost (minimum) node of `t` to the root. -/
 @[expose] def splayMin (t : BinaryTree α) : SplayResult α :=
@@ -323,11 +298,11 @@ private def AllLeft : List (Frame α) → Prop
 
 private theorem allLeft_focusMin {t : BinaryTree α} {ctx : List (Frame α)} {f : Focus α}
     (hctx : AllLeft ctx) (hf : focusMin t ctx = some f) : AllLeft f.ctx := by
-  induction t generalizing ctx with
-  | nil => simp [focusMin] at hf
-  | node a l r ihl _ =>
-    rcases focusMin_node_eq_some hf with hl | ⟨_, rfl⟩
-    · exact ihl (ctx := .left a r :: ctx) hctx hl
+  fun_induction focusMin t ctx with
+  | case1 => cases hf
+  | case2 a l r ctx ih =>
+    rcases Option.or_eq_some_iff.mp hf with hl | ⟨_, ⟨⟩⟩
+    · exact ih hctx hl
     · exact hctx
 
 private theorem left_nil_splayUp (x : α) (r : BinaryTree α) :
@@ -358,11 +333,11 @@ private def AllRight : List (Frame α) → Prop
 
 private theorem allRight_focusMax {t : BinaryTree α} {ctx : List (Frame α)} {f : Focus α}
     (hctx : AllRight ctx) (hf : focusMax t ctx = some f) : AllRight f.ctx := by
-  induction t generalizing ctx with
-  | nil => simp [focusMax] at hf
-  | node a l r _ ihr =>
-    rcases focusMax_node_eq_some hf with hr | ⟨_, rfl⟩
-    · exact ihr (ctx := .right l a :: ctx) hctx hr
+  fun_induction focusMax t ctx with
+  | case1 => cases hf
+  | case2 a l r ctx ih =>
+    rcases Option.or_eq_some_iff.mp hf with hr | ⟨_, ⟨⟩⟩
+    · exact ih hctx hr
     · exact hctx
 
 private theorem right_nil_splayUp (x : α) (l : BinaryTree α) :
@@ -399,42 +374,38 @@ omit [LinearOrder α] in
 theorem focusMin_ctx_length {t : BinaryTree α} {ctx : List (Frame α)} {f : Focus α}
     (hf : focusMin t ctx = some f) :
     f.ctx.length + 1 = ctx.length + minimumVisits t := by
-  induction t generalizing ctx with
-  | nil => simp [focusMin] at hf
-  | node a l r ihl _ =>
-    rcases focusMin_node_eq_some hf with hl | ⟨rfl, rfl⟩
-    · simpa only [List.length_cons, minimumVisits, Nat.add_assoc, Nat.add_comm 1] using ihl hl
-    · simp [minimumVisits]
+  fun_induction focusMin t ctx with
+  | case1 => cases hf
+  | case2 a l r ctx ih =>
+    rcases Option.or_eq_some_iff.mp hf with hl | ⟨hl, ⟨⟩⟩
+    · simpa only [List.length_cons, minimumVisits, Nat.add_assoc, Nat.add_comm 1] using ih hl
+    · simp [(focusMin_eq_none_iff l _).mp hl, minimumVisits]
 
 theorem elements_plug_congr {t₁ t₂ : BinaryTree α} (ctx : List (Frame α))
     (he : elements t₁ = elements t₂) :
     elements (plug t₁ ctx) = elements (plug t₂ ctx) := by
-  induction ctx generalizing t₁ t₂ with
-  | nil => exact he
-  | cons f ctx ih =>
-    cases f <;> exact ih (by simp [elements, he])
+  fun_induction plug t₁ ctx generalizing t₂ with
+  | case1 => exact he
+  | case2 _ _ _ _ ih | case3 _ _ _ _ ih => exact ih (by simp [elements, he])
 
 theorem ordered_of_ordered_plug {t : BinaryTree α} {ctx : List (Frame α)}
     (h : Ordered (plug t ctx)) : Ordered t := by
-  induction ctx generalizing t with
-  | nil => exact h
-  | cons f ctx ih =>
-    cases f
-    exacts [(ih h).1, (ih h).2.1]
+  fun_induction plug t ctx with
+  | case1 => exact h
+  | case2 _ _ _ _ ih => exact (ih h).1
+  | case3 _ _ _ _ ih => exact (ih h).2.1
 
 theorem ordered_plug_congr {t₁ t₂ : BinaryTree α} (ctx : List (Frame α))
     (he : elements t₁ = elements t₂) (ho : Ordered t₁ → Ordered t₂)
     (h : Ordered (plug t₁ ctx)) : Ordered (plug t₂ ctx) := by
-  induction ctx generalizing t₁ t₂ with
-  | nil => exact ho h
-  | cons f ctx ih =>
-    cases f with
-    | left p r =>
-      exact ih (t₁ := .node p t₁ r) (by simp [elements, he])
-        (fun ⟨h1, hr, hlt, hgt⟩ => ⟨ho h1, hr, he ▸ hlt, hgt⟩) h
-    | right l p =>
-      exact ih (t₁ := .node p l t₁) (by simp [elements, he])
-        (fun ⟨hl, h1, hlt, hgt⟩ => ⟨hl, ho h1, hlt, he ▸ hgt⟩) h
+  fun_induction plug t₁ ctx generalizing t₂ with
+  | case1 => exact ho h
+  | case2 _ p r _ ih =>
+    exact ih (t₂ := .node p t₂ r) (by simp [elements, he])
+      (fun ⟨h1, hr, hlt, hgt⟩ => ⟨ho h1, hr, he ▸ hlt, hgt⟩) h
+  | case3 _ l p _ ih =>
+    exact ih (t₂ := .node p l t₂) (by simp [elements, he])
+      (fun ⟨hl, h1, hlt, hgt⟩ => ⟨hl, ho h1, hlt, he ▸ hgt⟩) h
 
 /-- A single left-zig rotation preserves the represented finite set of keys. -/
 private theorem elements_zig_left {x p : α} {a b c : BinaryTree α} :
@@ -455,17 +426,17 @@ private theorem elements_zig_zag_rl {x p g : α} {a b c d : BinaryTree α} :
 /-- Every rotation step in `splayUp` preserves the represented finite set of keys. -/
 theorem elements_splayUp (x : α) (l r : BinaryTree α) (ctx : List (Frame α)) :
     elements (splayUp x l r ctx).tree = elements (plug (.node x l r) ctx) := by
-  induction l, r, ctx using splayUp.induct x with
+  fun_induction splayUp x l r ctx with
   | case1 => rfl
   | case2 => exact elements_zig_left
   | case3 => exact elements_zig_left.symm
-  | case4 _ _ _ _ _ _ _ ih =>
+  | case4 _ _ _ _ _ _ _ _ ih =>
     exact ih.trans (elements_plug_congr _ (elements_zig_left.trans elements_zig_left))
-  | case5 _ _ _ _ _ _ _ ih =>
+  | case5 _ _ _ _ _ _ _ _ ih =>
     exact ih.trans (elements_plug_congr _ (elements_zig_left.symm.trans elements_zig_left.symm))
-  | case6 _ _ _ _ _ _ _ ih =>
+  | case6 _ _ _ _ _ _ _ _ ih =>
     exact ih.trans (elements_plug_congr _ elements_zig_zag_lr)
-  | case7 _ _ _ _ _ _ _ ih =>
+  | case7 _ _ _ _ _ _ _ _ ih =>
     exact ih.trans (elements_plug_congr _ elements_zig_zag_rl)
 
 private theorem ordered_zig_left {x p : α} {a b c : BinaryTree α}
@@ -502,19 +473,19 @@ private theorem ordered_zig_zag_rl {x p g : α} {a b c d : BinaryTree α}
 theorem ordered_splayUp {x : α} {l r : BinaryTree α} {ctx : List (Frame α)}
     (h : Ordered (plug (.node x l r) ctx)) :
     Ordered (splayUp x l r ctx).tree := by
-  induction l, r, ctx using splayUp.induct x with
+  fun_induction splayUp x l r ctx with
   | case1 => exact h
   | case2 => exact ordered_zig_left h
   | case3 => exact ordered_zig_right h
-  | case4 _ _ _ _ _ _ _ ih =>
+  | case4 _ _ _ _ _ _ _ _ ih =>
     exact ih (ordered_plug_congr _ (elements_zig_left.trans elements_zig_left).symm
       (fun h => ordered_zig_left (ordered_zig_left h)) h)
-  | case5 _ _ _ _ _ _ _ ih =>
+  | case5 _ _ _ _ _ _ _ _ ih =>
     exact ih (ordered_plug_congr _ (elements_zig_left.symm.trans elements_zig_left.symm).symm
       (fun h => ordered_zig_right (ordered_zig_right h)) h)
-  | case6 _ _ _ _ _ _ _ ih =>
+  | case6 _ _ _ _ _ _ _ _ ih =>
     exact ih (ordered_plug_congr _ elements_zig_zag_lr.symm ordered_zig_zag_lr h)
-  | case7 _ _ _ _ _ _ _ ih =>
+  | case7 _ _ _ _ _ _ _ _ ih =>
     exact ih (ordered_plug_congr _ elements_zig_zag_rl.symm ordered_zig_zag_rl h)
 
 /-- Descend the search path for `x` in `t`, returning the node containing `x` if present or the
@@ -532,11 +503,7 @@ Figure 6). -/
 
 @[simp] theorem focusSearch_eq_none_iff (x : α) (t : BinaryTree α) (ctx : List (Frame α)) :
     focusSearch x t ctx = none ↔ t = .nil := by
-  cases t with
-  | nil => simp [focusSearch]
-  | node a l r =>
-    simp only [focusSearch, reduceCtorEq, iff_false]
-    split_ifs <;> simp
+  fun_cases focusSearch x t ctx <;> simp
 
 /-- One step of `focusSearch`: it descends into the child on `x`'s side, falling back to the node
 itself when that child is empty, or stops at a node whose key is `x`. -/

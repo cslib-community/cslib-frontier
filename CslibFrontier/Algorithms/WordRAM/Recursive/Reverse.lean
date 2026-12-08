@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Procedure.Compile
 public import CslibFrontier.Computability.WordRAM.ListOutput
-public import CslibFrontier.Computability.WordRAM.Procedure.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.Procedure.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Bounded
 
 /-!
@@ -29,7 +28,7 @@ outside the interval. A tail call does not suspend a frame.
 
 * `RecursiveReverse.eval` specifies the final value at every address and proves frame depth zero.
 * `RecursiveReverse.executesList` returns the reversed list in at most
-  `104 * (xs.length / 2) + 42` native instructions when the array endpoint fits.
+  `104 * (xs.length / 2) + 41` native instructions when the array endpoint fits.
 -/
 
 public section
@@ -87,28 +86,29 @@ theorem eval {w base a b : ℕ} (x : Data 5) (ha : x.regs lo = a) (hb : x.regs h
     lia
 termination_by b - a
 
-private def entryCode : Code .standard 13 :=
+/-- The flat program reverses its length-prefixed input in place and returns the header
+address zero. Its stack starts just beyond the array. -/
+@[expose] def program : Program .standard 13 :=
   let o := userReg one
   let l := userReg lo
   let h := userReg hi
   let endAddr := userReg rval
-  ram[ o ← #1; l ← o; h ← *h; endAddr ← h + o ]
-
-/-- The flat program reverses its length-prefixed input in place and returns the header
-address zero. Its stack starts just beyond the array. -/
-def program : Program .standard 13 :=
-  (entryCode.seq (body.compile (Fin.castLEEmb (by decide : 0 ≤ 5)) rval)).program
-    (zeroReg (r := 5))
+  (Code.seq (ram[ o ← #1; l ← o; h ← *h; endAddr ← h + o ])
+    (body.compile (Fin.castLEEmb (by decide : 0 ≤ 5)) rval)).program (zeroReg (r := 5))
 
 /-- The compiled tail recursion reverses every admissible input in at most
-`104 * (xs.length / 2) + 42` instructions, including initialization and the final halt. -/
+`104 * (xs.length / 2) + 41` instructions, including initialization and the final halt. -/
 theorem executesList {w : ℕ} (xs : List ℕ) (hroom : Fits w (xs.length + 1)) :
-    ∃ steps ≤ 104 * (xs.length / 2) + 42, ExecutesList w program (.init xs) xs.reverse steps := by
+    ∃ steps ≤ 104 * (xs.length / 2) + 41, ExecutesList w program (.init xs) xs.reverse steps := by
   let a : Data 13 := .init xs
   let u := (((a.set (userReg one) 1).set (userReg lo) 1).set (userReg hi) xs.length).set
     (userReg rval) (xs.length + 1)
-  have init : Exec w entryCode a u 4 := by
-    wram_exec [a, u, Data.init, entryCode, hroom]
+  let o := userReg one
+  let l := userReg lo
+  let h := userReg hi
+  let endAddr := userReg rval
+  have init : Exec w (ram[ o ← #1; l ← o; h ← *h; endAddr ← h + o ] : Code .standard 13) a u 4 := by
+    wram_exec [a, u, o, l, h, endAddr, Data.init, hroom]
   have hbase : u.regs (userReg rval) = xs.length + 1 := by simp [u]
   have ha : (u.comap userReg).regs lo = 1 := by simp +decide [u, Data.comap]
   have hb : (u.comap userReg).regs hi = xs.length := by simp +decide [u, Data.comap]
@@ -135,7 +135,7 @@ theorem executesList {w : ℕ} (xs : List ℕ) (hroom : Fits w (xs.length + 1)) 
       congr 1
       lia
   refine ⟨4 + m + 1, ?_, ?_⟩
-  · change m ≤ 13 * t + 3 * 1 + 8 at hm
+  · change m ≤ 13 * t + 10 at hm
     lia
   · rw [← output]
     apply (init.seq run).executesList

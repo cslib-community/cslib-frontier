@@ -7,9 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- The boundary tests reduce the compiled RecursiveFibonacci.program and RecursiveReverse.program.
-import all CslibFrontier.Algorithms.WordRAM.Recursive.Fibonacci
-import all CslibFrontier.Algorithms.WordRAM.Recursive.Reverse
+import CslibFrontier.Algorithms.WordRAM.Recursive.Fibonacci
+import CslibFrontier.Algorithms.WordRAM.Recursive.Reverse
 import CslibFrontier.Computability.WordRAM.Procedure.Compile
 import CslibFrontier.Computability.WordRAM.Procedure.Notation
 

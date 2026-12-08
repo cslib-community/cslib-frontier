@@ -32,7 +32,7 @@ open Cslib.WordRAM
 /-- Lift the actual record load and all its readback/frame facts into the visitor. -/
 theorem pop_entry {r w base capacity : ℕ} (x : Data (registerCount r))
     (e : ChanHe.Traversal.Entry) (es : List ChanHe.Traversal.Entry)
-    (h2 : Fits w 2) (hcap : Fits w (base + capacity))
+    (hcap : Fits w (base + capacity))
     (hr : ChanHe.Traversal.WordStack.Rep w base capacity
       ((e :: es).flatMap ChanHe.Traversal.Entry.words)
       ((x.comap (preprocessingRegisters r)).comap ChanHe.Traversal.registers)) :
@@ -51,7 +51,7 @@ theorem pop_entry {r w base capacity : ℕ} (x : Data (registerCount r))
       e.Loaded p ∧ Modifies (ChanHe.Traversal.WordStack.footprint base capacity) x.mem p.mem ∧
       ∀ j, ChanHe.Traversal.Outside j → (j.val < 64 ∨ 71 ≤ j.val) →
         p.regs j = x.regs (preprocessingRegisters r j))
-    (ChanHe.Traversal.pop_entry (x.comap (preprocessingRegisters r)) e es h2 hcap hr)
+    (ChanHe.Traversal.pop_entry (x.comap (preprocessingRegisters r)) e es hcap hr)
   exact ⟨y, hy, hs, hl, hm, hf,
     fun j => hframe _ (fun i => (controller_ne_preprocessing j i).symm)⟩
 

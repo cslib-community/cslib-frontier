@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.CSR
-import all CslibFrontier.Algorithms.WordRAM.DFS.CSR
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.LoopPrefix
 
@@ -406,7 +405,7 @@ private theorem dfsLoop_prefix {N w : ℕ} (adj : Fin N → List (Fin N))
         simpa only [Nat.add_zero, List.getElem_cons_zero] using h0
       have hes' : ∀ q (hq : q < es'.length), (adj u)[idx + 1 + q]'(by omega) = es'[q] := by
         intro q hq
-        have h := hes (q + 1) (by simp only [List.length_cons]; omega)
+        have h := hes (q + 1) (Nat.succ_lt_succ hq)
         simp only [show idx + 1 + q = idx + (q + 1) by omega]
         simpa only [List.getElem_cons_succ] using h
       by_cases hmem : v ∈ vis
@@ -449,17 +448,21 @@ private theorem dfsLoop_prefix {N w : ℕ} (adj : Fin N → List (Fin N))
         obtain ⟨s₁, hs₁_def⟩ : ∃ s₁, visit adj (k' + 1) v ⟨vis, []⟩ = s₁ := ⟨_, rfl⟩
         obtain ⟨s_child, hsc_def⟩ : ∃ s_child, foldEmpty adj k' (adj v) vis₁ = s_child := ⟨_, rfl⟩
         have hs₁_eq : s₁ = ⟨s_child.visited, v :: s_child.finished⟩ := by
-          rw [← hs₁_def, ← hsc_def]; exact visit_eq_foldEmpty hmem
+          rw [← hs₁_def, ← hsc_def]
+          exact visit_eq_foldEmpty hmem
         obtain ⟨s₂, hs₂_def⟩ : ∃ s₂, foldEmpty adj (k' + 1) es' s₁.visited = s₂ := ⟨_, rfl⟩
         have hfold_cons : foldEmpty adj (k' + 1) (v :: es') vis =
             ⟨s₂.visited, s₂.finished ++ s₁.finished⟩ := by
-          rw [← hs₂_def, ← hs₁_def]; exact foldEmpty_cons adj (k' + 1) v es' vis
+          rw [← hs₂_def, ← hs₁_def]
+          exact foldEmpty_cons adj (k' + 1) v es' vis
         have hcard_s₁ : s₁.visited.card = vis.card + s₁.finished.length := by
-          rw [← hs₁_def]; exact card_visit_nil adj (k' + 1) v vis
+          rw [← hs₁_def]
+          exact card_visit_nil adj (k' + 1) v vis
         have hcard_s₁_le : s₁.visited.card ≤ N := by
           simpa only [Fintype.card_fin] using Finset.card_le_univ s₁.visited
         have hlen_s₁ : s₁.finished.length = s_child.finished.length + 1 := by
-          rw [hs₁_eq]; rfl
+          rw [hs₁_eq]
+          rfl
         have hk_s₁ : N - s₁.visited.card ≤ k' + 1 := by omega
         have hcons_after : (F₀ + s₁.finished.length) + d + 1 + (N - s₁.visited.card) ≤ N := by
           omega
@@ -470,10 +473,11 @@ private theorem dfsLoop_prefix {N w : ℕ} (adj : Fin N → List (Fin N))
             (by simp) hk' hcons_child hx₁_r hx₁_csr hx₁_vis hx₁_p hx₁_fc hx₁_c0 hx₁_c1 hx₁_c2
         rw [hsc_def] at child hv count fin outside
         have hfin : FinAt s₁.finished.reverse (finAddr + F₀) y₁.mem := by
-          rw [hs₁_eq, List.reverse_cons]; exact fin
+          rw [hs₁_eq, List.reverse_cons]
+          exact fin
         obtain ⟨y₂, siblings, hr', hc', hv', depth', count', fin', outside', regs'⟩ :=
           ih_es (idx + 1) d (F₀ + s₁.finished.length) s₁.visited y₁ (by lia) hes'
-            hk_s₁ hcons_after hr hc (by rw [hs₁_eq]; exact hv) depth (by lia)
+            hk_s₁ hcons_after hr hc (hs₁_eq ▸ hv) depth (by lia)
             ((outside _ (by lia)).trans hx₁_d0) ((outside _ (by lia)).trans hx₁_d1)
             ((outside _ (by lia)).trans hx₁_d2)
         rw [hs₂_def] at siblings hv' count' fin' outside'
@@ -485,14 +489,16 @@ private theorem dfsLoop_prefix {N w : ℕ} (adj : Fin N → List (Fin N))
           simp only [dfsFrameTime, outDegreeSum, List.length_cons, List.length_append,
             List.map_append, List.map_cons, List.sum_append, List.sum_cons]
           lia
-        · simp only [List.length_append]; lia
+        · simp only [List.length_append]
+          lia
         · rw [List.reverse_append, List.append_assoc]
           refine FinAt.append (fun q hq => (outside' _ ?_).trans (hfin q hq)) ?_
-          · simp only [List.length_reverse] at hq; lia
+          · simp only [List.length_reverse] at hq
+            lia
           · rwa [List.length_reverse, Nat.add_assoc]
         · simp only [List.length_append] at ha
-          exact (outside' a (by lia)).trans ((outside a (by lia)).trans
-            (hx₁_out a (by have := v.isLt; lia)))
+          have hvlt := v.isLt
+          exact (outside' a (by lia)).trans ((outside a (by lia)).trans (hx₁_out a (by lia)))
 
 private theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin N))
     (offAddr edgeAddr visAddr finAddr stkAddr Mc : ℕ)

@@ -67,7 +67,7 @@ theorem Entry.Around.child {e : Entry} {base capacity p : ℕ} (h : e.Around bas
 /-- Actual native popping restores the semantic entry, preserves the remaining stack and
 changes memory only inside the reserved stack interval. -/
 theorem pop_entry {w base capacity : ℕ} (x : Data 128) (e : Entry) (es : List Entry)
-    (h2 : Fits w 2) (hcap : Fits w (base + capacity))
+    (hcap : Fits w (base + capacity))
     (hr : WordStack.Rep w base capacity ((e :: es).flatMap Entry.words) (x.comap registers)) :
     ∃ y, Exec w popFrame x y 17 ∧
       WordStack.Rep w base capacity (es.flatMap Entry.words) (y.comap registers) ∧
@@ -79,7 +79,7 @@ theorem pop_entry {w base capacity : ℕ} (x : Data 128) (e : Entry) (es : List 
       ([a 0, a 1, a 2, a 3, a 4, a 5, a 6] ++ es.flatMap Entry.words)
       (x.comap registers) := by
     simpa +decide [a, List.flatMap_cons, Entry.words] using hr
-  obtain ⟨y, hy, hry, hslots, hframe, hp⟩ := popFrame_exec x _ a (h2.of_le (by decide)) hcap hrep
+  obtain ⟨y, hy, hry, hslots, hframe, hp⟩ := popFrame_exec x _ a hcap hrep
   refine ⟨y, hy, hry, ⟨hslots 0, fun j => ?_, fun j => ?_⟩, hframe, hp⟩
   · fin_cases j <;> first | exact hslots 1 | exact hslots 3 | exact hslots 5
   · fin_cases j <;> first | exact hslots 2 | exact hslots 4 | exact hslots 6

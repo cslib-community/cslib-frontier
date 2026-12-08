@@ -13,6 +13,7 @@ public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 public import Mathlib.Data.Matrix.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefClosure
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import Mathlib.Analysis.InnerProductSpace.GramMatrix
 import Mathlib.Analysis.InnerProductSpace.ProdL2
@@ -33,8 +34,8 @@ This file proves Grothendieck's inequality [Grothendieck1953] with Krivine's exp
 1. **Krivine's finite-dimensional sine-lift (`Matrix.exists_krivine_sine_lift`):**
    Setting `c = log (1 + √2)` (so `sinh c = 1`), the two entire functions
    `f₊(t) = (sinh (c * t) + sin (c * t)) / 2` and `f₋(t) = (sinh (c * t) - sin (c * t)) / 2`
-   have nonnegative Taylor coefficients. Applying the Schur product theorem
-   (`Matrix.PosSemidef.hadamard`) and passing to the limit shows that `f₊` and `f₋` preserve
+   have nonnegative Taylor coefficients. Applying nonnegative power-series PSD closure
+   (`Matrix.PosSemidef.of_hasSum_pow`) shows that `f₊` and `f₋` preserve
    positive semidefiniteness entrywise on any finite Gram matrix `G`. Factoring the resulting PSD
    matrices via the real spectral theorem yields finite-dimensional unit vectors `X i, Y j` in
    `EuclideanSpace ℝ ((m ⊕ n) ⊕ (m ⊕ n))` satisfying `⟪X i, Y j⟫ = sin (c * ⟪u i, v j⟫)` for any
@@ -98,8 +99,8 @@ public section
 
 namespace Matrix
 
-open Finset Filter MeasureTheory ProbabilityTheory
-open scoped Matrix RealInnerProductSpace Interval Topology
+open Finset MeasureTheory ProbabilityTheory
+open scoped Matrix RealInnerProductSpace Interval
 
 /-! ### Krivine's constant and matrix bilinear norms -/
 
@@ -207,76 +208,6 @@ end Defs
 
 section KrivineLift
 
-/-- Entrywise `k`-th Hadamard power of a real matrix `G` (for `k ≥ 1`). -/
-private def hadamardPow {ι : Type*} (G : Matrix ι ι ℝ) (k : ℕ) : Matrix ι ι ℝ :=
-  Matrix.of fun i j => G i j ^ k
-
-/-- Every positive Hadamard power `G^{\circ (k + 1)}` of a PSD matrix is PSD, by induction using
-Mathlib's Schur product theorem `Matrix.PosSemidef.hadamard`. -/
-private theorem posSemidef_hadamardPow_succ {ι : Type*} {G : Matrix ι ι ℝ}
-    (hG : G.PosSemidef) : ∀ k : ℕ, (hadamardPow G (k + 1)).PosSemidef
-  | 0 => by
-    have heq : hadamardPow G 1 = G := by ext i j; simp [hadamardPow]
-    rwa [heq]
-  | k + 1 => by
-    have heq : hadamardPow G (k + 2) = hadamardPow G (k + 1) ⊙ G := by
-      ext i j; simp [hadamardPow, Matrix.hadamard_apply, pow_succ]
-    rw [heq]
-    exact (posSemidef_hadamardPow_succ hG k).hadamard hG
-
-/-- Entrywise application of an odd power series with nonnegative coefficients preserves positive
-semidefiniteness. -/
-private theorem posSemidef_of_hasSum_odd {ι : Type*} [Finite ι] {G : Matrix ι ι ℝ}
-    (hG : G.PosSemidef) {f : ℝ → ℝ} {a : ℕ → ℝ} (ha : ∀ k, 0 ≤ a k)
-    (hsum : ∀ t : ℝ, HasSum (fun k => a k * t ^ (2 * k + 1)) (f t)) :
-    (Matrix.of fun i j => f (G i j)).PosSemidef := by
-  classical
-  have := Fintype.ofFinite ι
-  rw [Matrix.posSemidef_iff_dotProduct_mulVec]
-  have hsym : (Matrix.of fun i j => f (G i j)).IsHermitian := by
-    ext i j
-    simp only [Matrix.conjTranspose_apply, star_trivial, Matrix.of_apply]
-    have hij : G j i = G i j := by
-      have h := congrFun (congrFun hG.isHermitian.eq i) j
-      simpa [Matrix.conjTranspose_apply, star_trivial] using h
-    rw [hij]
-  refine ⟨hsym, fun v => ?_⟩
-  let partialMat : ℕ → Matrix ι ι ℝ := fun K =>
-    ∑ k ∈ Finset.range K, a k • hadamardPow G (2 * k + 1)
-  have hpart_nonneg : ∀ K : ℕ, 0 ≤ star v ⬝ᵥ (partialMat K *ᵥ v) := fun K => by
-    have hpsd : (partialMat K).PosSemidef := by
-      induction K with
-      | zero => simpa [partialMat] using Matrix.PosSemidef.zero
-      | succ K ih =>
-        have hstep : partialMat (K + 1) = partialMat K + a K • hadamardPow G (2 * K + 1) := by
-          simp [partialMat, Finset.sum_range_succ]
-        rw [hstep]
-        exact ih.add ((posSemidef_hadamardPow_succ hG (2 * K)).smul (ha K))
-    exact (Matrix.posSemidef_iff_dotProduct_mulVec.mp hpsd).2 v
-  have htend_entry : ∀ p : ι × ι,
-      Tendsto (fun K => v p.1 * v p.2 * ∑ k ∈ Finset.range K, a k * G p.1 p.2 ^ (2 * k + 1))
-        atTop (𝓝 (v p.1 * v p.2 * f (G p.1 p.2))) :=
-    fun p => (hsum (G p.1 p.2)).tendsto_sum_nat.const_mul (v p.1 * v p.2)
-  have htend : Tendsto (fun K => star v ⬝ᵥ (partialMat K *ᵥ v)) atTop
-      (𝓝 (star v ⬝ᵥ ((Matrix.of fun i j => f (G i j)) *ᵥ v))) := by
-    have hrew : ∀ K : ℕ, star v ⬝ᵥ (partialMat K *ᵥ v) =
-        ∑ p : ι × ι, v p.1 * v p.2 * ∑ k ∈ Finset.range K, a k * G p.1 p.2 ^ (2 * k + 1) := by
-      intro K
-      rw [Fintype.sum_prod_type]
-      simp only [dotProduct, star_trivial, Matrix.mulVec, partialMat, Matrix.sum_apply,
-        Matrix.smul_apply, smul_eq_mul, hadamardPow, Matrix.of_apply, Finset.mul_sum,
-        Finset.sum_mul]
-      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-      refine Finset.sum_congr rfl fun k _ => by ring
-    have hlim_eq : star v ⬝ᵥ ((Matrix.of fun i j => f (G i j)) *ᵥ v) =
-        ∑ p : ι × ι, v p.1 * v p.2 * f (G p.1 p.2) := by
-      rw [Fintype.sum_prod_type]
-      simp only [dotProduct, star_trivial, Matrix.mulVec, Matrix.of_apply, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
-    simp_rw [hrew, hlim_eq]
-    exact tendsto_finsetSum Finset.univ fun p _ => htend_entry p
-  exact ge_of_tendsto' htend hpart_nonneg
-
 /-- Real PSD Gram factorization via the spectral theorem: every `M : Matrix ι ι ℝ` with
 `M.PosSemidef` satisfies `M = B * Bᵀ` for some `B : Matrix ι ι ℝ`. -/
 private theorem exists_mul_transpose_self_of_posSemidef {ι : Type*} [Fintype ι] {M : Matrix ι ι ℝ}
@@ -333,11 +264,13 @@ theorem exists_krivine_sine_lift {m n : Type*} [Fintype m] [Fintype n]
     ((1 + s * (-1 : ℝ) ^ k) / 2) * c ^ (2 * k + 1) / (2 * k + 1).factorial
   have hSign_psd : ∀ s : ℝ, s = 1 ∨ s = -1 →
       (Matrix.of fun a b => fSign s (G a b)).PosSemidef := fun s hs => by
-    refine posSemidef_of_hasSum_odd hG_psd (a := aSign s) (fun k => ?_) (fun t => ?_)
+    refine hG_psd.of_hasSum_pow (a := aSign s) (p := fun k => 2 * k + 1) (fun k => ?_)
+      (fun a b => ?_)
     · have h1 : (0 : ℝ) ≤ 1 + s * (-1 : ℝ) ^ k := by
         rcases hs with rfl | rfl <;> rcases neg_one_pow_eq_or ℝ k with h | h <;> linarith
       dsimp only [aSign]; positivity
-    · have h := ((Real.hasSum_sinh (c * t)).add ((Real.hasSum_sin (c * t)).mul_left s)).div_const 2
+    · have h :=
+        ((Real.hasSum_sinh (c * G a b)).add ((Real.hasSum_sin (c * G a b)).mul_left s)).div_const 2
       refine h.congr_fun fun k => ?_
       dsimp only [aSign]
       rw [mul_pow]

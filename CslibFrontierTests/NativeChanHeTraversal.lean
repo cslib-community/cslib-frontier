@@ -69,10 +69,10 @@ example : ∃ y, Exec 8 roundTrip fixture y 34 ∧
           have := (slot i).isLt
           omega
         · decide
-  obtain ⟨z, hz, hrz, _, _⟩ := pushFrame_exec fixture [] (by decide) (by decide)
+  obtain ⟨z, hz, hrz, _, _⟩ := pushFrame_exec fixture [] (by decide)
     fixture_rep hwords (by decide)
   obtain ⟨y, hy, hry, hslots, _, _⟩ := popFrame_exec z []
-    (fun i => fixture.regs (slot i)) (by decide) (by decide) hrz
+    (fun i => fixture.regs (slot i)) (by decide) hrz
   exact ⟨y, hz.seq hy, hry, hslots⟩
 
 -- Pending entries include zero-fuel calls; capacity bounds are neither empty nor universal.
@@ -189,7 +189,7 @@ private theorem treeInput_zero_bounded : (treeInput 0 1 0).Bounded 8 := by
 example : ∃ y, Exec 8 oneRoot (treeInput 0 1 0) y 44 ∧
     y.regs outputCount = 0 ∧ y.regs heap = 100 := by
   obtain ⟨y, hy, _, _, hc, hh, _⟩ := oneRoot_zero (capacity := 7) (treeInput 0 1 0)
-    treeInput_zero_bounded (by decide) (by decide) (by decide) rfl
+    treeInput_zero_bounded (by decide) (by decide) rfl
   exact ⟨y, hy, hc, hh⟩
 
 /-- info: true -/

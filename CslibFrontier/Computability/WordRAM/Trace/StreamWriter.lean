@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Algorithms.Lean.Huffman.Kraft
 public import CslibFrontier.Computability.WordRAM.Record
 public import CslibFrontier.Computability.WordRAM.Structured
--- The length-header proof unfolds the recursive definition of bitsOfNat.
-import all CslibFrontier.Algorithms.Lean.Huffman.Kraft
 
 /-!
 # Native online job stream writes
@@ -244,12 +242,12 @@ private theorem writeLength_mem (k : ℕ) (x : Data 12)
     (hptr : x.regs ptr = x.regs header + k) :
     (writeLength k x).mem = putBits (x.regs header) (bitsOfNat k (x.regs scratch)) x.mem := by
   induction k generalizing x with
-  | zero => simp [writeLength, bitsOfNat, putBits]
+  | zero => rw [bitsOfNat_zero]; rfl
   | succ k ih =>
     have hp : (digitData x).regs ptr = (digitData x).regs header + k := by
       wram_simp [digitData, hptr]
       omega
-    rw [writeLength, ih (digitData x) hp, bitsOfNat, putBits_snoc, length_bitsOfNat,
+    rw [writeLength, ih (digitData x) hp, bitsOfNat_succ, putBits_snoc, length_bitsOfNat,
       value_length_digit]
     have ha : x.regs ptr - 1 = x.regs header + k := by omega
     wram_simp [digitData, ha]

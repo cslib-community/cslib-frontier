@@ -762,7 +762,9 @@ theorem vanishingMult_le_rootMultiplicity_aeval {σ R : Type*} [CommRing R]
   exact pow_X_sub_C_dvd_aeval_of_vanishesToOrder P C t₀
     (vanishesToOrder_vanishingMult P (fun i => (C i).eval t₀))
 
-private theorem sum_rootMultiplicity_le_natDegree {R : Type*} [CommRing R] [IsDomain R]
+/-- The sum of root multiplicities of a polynomial over any finite set of points is at most its
+degree. -/
+theorem sum_rootMultiplicity_le_natDegree {R : Type*} [CommRing R] [IsDomain R]
     (p : Polynomial R) (S : Finset R) :
     ∑ t ∈ S, p.rootMultiplicity t ≤ p.natDegree := by
   classical

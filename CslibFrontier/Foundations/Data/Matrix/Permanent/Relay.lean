@@ -55,10 +55,6 @@ private def rowFront {n : ℕ} (s : Fin (n + 1)) : Fin (n + 1) ≃ Fin (n + 1) :
 private theorem rowFront_zero {n : ℕ} (s : Fin (n + 1)) : rowFront s 0 = s := by
   simp [rowFront, finSuccEquiv_zero, finSuccEquiv'_symm_none]
 
-private theorem rowFront_succ {n : ℕ} (s : Fin (n + 1)) (i : Fin n) :
-    rowFront s i.succ = s.succAbove i := by
-  simp [rowFront, finSuccEquiv_succ, finSuccEquiv'_symm_some]
-
 /-- **Laplace expansion of the permanent along row `s`.** -/
 theorem permanent_succ_row {n : ℕ} (A : Matrix (Fin (n + 1)) (Fin (n + 1)) R) (s : Fin (n + 1)) :
     A.permanent = ∑ j : Fin (n + 1), A s j * (A.submatrix s.succAbove j.succAbove).permanent := by

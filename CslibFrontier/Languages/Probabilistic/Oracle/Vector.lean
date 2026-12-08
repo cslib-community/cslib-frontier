@@ -7,12 +7,14 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.SuppCases
+import Cslib.Foundations.Control.Monad.IsMonadHom.List
 
 /-!
 # Running and counting queries of `OracleComp.pi` and `OracleComp.replicate`
@@ -24,6 +26,7 @@ Execution (`ProbOracleComp.run`), simulation (`ProbOracleComp.simulate`), syntac
 
 ## Main results
 
+* `Cslib.OracleComp.evalPure_pi`: deterministic evaluation reads each tuple coordinate.
 * `Cslib.OracleComp.isCostBounded_pi`: cost budgets add along `OracleComp.pi`.
 * `Cslib.ProbOracleComp.run_pi`, `Cslib.ProbOracleComp.run_pi_query`: running `OracleComp.pi`
   against a probabilistic or deterministic oracle.
@@ -42,6 +45,18 @@ Execution (`ProbOracleComp.run`), simulation (`ProbOracleComp.simulate`), syntac
 public section
 
 namespace Cslib.OracleComp
+
+/-- Evaluating a tuple of oracle programs against deterministic replies evaluates each coordinate
+against those same replies. -/
+theorem evalPure_pi {ι : Type*} {spec : OracleSpec ι} {m : ℕ} {β : Fin m → Type*}
+    (h : (q : ι) → spec q) (programs : (i : Fin m) → OracleComp spec (β i)) :
+    evalPure h (pi programs) = fun i => evalPure h (programs i) := by
+  induction m with
+  | zero =>
+    exact funext fun i => i.elim0
+  | succ m ih =>
+    simp only [pi_succ, evalPure_bind, evalPure_map, ih]
+    exact Fin.cons_self_tail (fun i => evalPure h (programs i))
 
 /-- Budgets add along `OracleComp.pi`: if each of `m` coordinate programs costs at most `c`, the
 tuple costs at most `m * c`. -/
@@ -93,9 +108,9 @@ theorem simulate_mapM {Query₁ Query₂ β γ : Type} {spec₁ : Query₁ → T
     {spec₂ : Query₂ → Type} (h : (q : Query₁) → ProbOracleComp spec₂ (spec₁ q))
     (f : β → ProbOracleComp spec₁ γ) (l : List β) :
     ProbOracleComp.simulate h (l.mapM f) = l.mapM fun b => ProbOracleComp.simulate h (f b) := by
-  induction l with
-  | nil => simp
-  | cons b l ih => simp [List.mapM_cons, ih]
+  have hom : IsMonadHom (ProbOracleComp spec₁) (ProbOracleComp spec₂) (simulate h) :=
+    .mk' (simulate_pure h) (simulate_bind h)
+  exact hom.map_listMapM f l
 
 /-- Running a tuple of external queries against a deterministic oracle returns the tuple of
 answers. -/
