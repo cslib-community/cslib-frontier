@@ -715,9 +715,7 @@ private theorem length_lhsInsertSeen_le (fid : List Bool) (seen : List (List Boo
   dsimp only [lhsInsertSeen]
   split_ifs
   · exact Nat.le_add_right _ _
-  · rw [encList_cons, List.length_append, length_delimit]
-    simp only [encBits_apply]
-    omega
+  · enc_len
 
 private theorem length_encLHSSimState_mono {ht₁ ht₂ : List LHSHashWordEntry}
     {st₁ st₂ : List LHSSignedWordEntry} {si₁ si₂ : List (List Bool)} {c₁ c₂ : Bool}
@@ -763,10 +761,8 @@ private theorem lhsSimOracle_preserves_hash_miss (tagDim idLen : ℕ → ℕ)
       (encLHSSimState st).length + lhsSimRes tagDim idLen P c₀ k₀ c reqB := by
   have henc : encProd encBits encUnary p = reqB :=
     (lhsHashReqDecoder.decode_eq_some_iff reqB p).mp hdec
-  have hencLen := Cslib.Encoding.length_encProd encBits encUnary p
-  rw [henc, encBits_apply, encUnary_apply, List.length_replicate] at hencLen
-  have hfp : p.1.length ≤ reqB.length := by omega
-  have hsp : p.2 ≤ reqB.length := by omega
+  have hfp : p.1.length ≤ reqB.length := by enc_len [← henc]
+  have hsp : p.2 ≤ reqB.length := by enc_len [← henc]
   obtain ⟨hx, hxw⟩ := lhsHashWordOfExps_eq_encode P c.desc c.v₀Word
     (modOrder (P.G₀.order c.desc) r1) (modOrder (P.G₀.order c.desc) r2)
   have hwl : (lhsHashWordOfExps P c.desc c.v₀Word _ _).length ≤ encBound₀Fn P c₀ k₀ c.desc :=
@@ -786,7 +782,7 @@ private theorem lhsSimOracle_preserves_hash_miss (tagDim idLen : ℕ → ℕ)
     (si₁ := lhsInsertSeen p.1 st.seenIds) (si₂ := st.seenIds)
     (c₁ := st.collided) (c₂ := st.collided)
     (2 * (encLHSHashWordEntry ent).length + 1) 0 (2 * p.1.length + 1)
-    (by rw [encList_cons, List.length_append, length_delimit]; omega) le_rfl
+    (by enc_len) le_rfl
     (length_lhsInsertSeen_le _ _)
   have hb1 : encBound₀Fn P c₀ k₀ c.desc ≤ lhsSimRes tagDim idLen P c₀ k₀ c reqB := by
     dsimp only [lhsSimRes]; nlinarith only []
@@ -899,18 +895,16 @@ private theorem lhsSimOracle_preserves_sign_ok (tagDim idLen : ℕ → ℕ)
     enc_len [encLHSWordBasisSig_apply]
   have hSE : (encLHSSignedWordEntry ⟨fid, basis, res.2⟩).length ≤
       2 * idLen c.secParam + 2 * reqB.length + M * (2 * B + 1) + 2 := by
-    rw [length_encLHSSignedWordEntry]
     dsimp only [res, M, B] at hSigsLen ⊢
-    rw [hfid, hencReq]
-    omega
+    enc_len [length_encLHSSignedWordEntry, hfid, hencReq]
   have hstLen := length_encLHSSimState_mono (ht₁ := res.1 ++ st.hashTable) (ht₂ := st.hashTable)
     (st₁ := ⟨fid, basis, res.2⟩ :: st.signedTable) (st₂ := st.signedTable)
     (si₁ := lhsInsertSeen fid st.seenIds) (si₂ := st.seenIds)
     (c₁ := st.collided) (c₂ := st.collided)
     (encList encLHSHashWordEntry res.1).length
     (2 * (encLHSSignedWordEntry ⟨fid, basis, res.2⟩).length + 1) (2 * fid.length + 1)
-    (by rw [encList_append, List.length_append]; omega)
-    (by rw [encList_cons, List.length_append, length_delimit]; omega)
+    (by enc_len [encList_append])
+    (by enc_len)
     (length_lhsInsertSeen_le _ _)
   have hb1 : 2 * idLen c.secParam + 1 + M * (2 * B + 1) ≤
       lhsSimRes tagDim idLen P c₀ k₀ c reqB := by

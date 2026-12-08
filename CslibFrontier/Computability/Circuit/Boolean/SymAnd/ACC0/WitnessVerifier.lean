@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
@@ -435,11 +436,10 @@ theorem exists_cert_not_mem_SignatureCircuitSAT_iff {q r : ℕ} (m : ℕ)
   · rintro ⟨W, hdepth, hlen, hsat⟩
     set u := Circuit.encCode Unbounded.encExtOp W.code
     set w := delimit u ++ List.replicate (2 * L + 1 - (delimit u).length) false
-    have hflen : (delimit u).length ≤ 2 * L + 1 := by rw [length_delimit]; omega
+    have hflen : (delimit u).length ≤ 2 * L + 1 := by enc_len
     refine ⟨w, ?_, (not_mem_SignatureCircuitSAT_certificateCircuitExt_iff m D d w).2
       ⟨W, decodeExtWitness_delimit_append W hdepth _, hsat⟩⟩
-    simp only [w, List.length_append, List.length_replicate]
-    omega
+    enc_len [w]
 
 /-- Raw code builder matching `(badClauseExt D W).code`. -/
 private def badClauseExtCode (q r : ℕ)
@@ -1320,10 +1320,9 @@ theorem checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT (dC dD dW : ℕ) {m : �
         (Nat.pow_le_pow_right (by norm_num) (Nat.le_mul_of_pos_left _ (by omega)))
     have hlen : (encProd encBits encBits (x, w)).length + 1 ≤
         (c + 7) * ((n + 1) ^ (c + 1) * P) := by
-      simp only [length_encProd, encBits_apply, hw']
       have : (c + 7) * ((n + 1) ^ (c + 1) * P) =
           c * ((n + 1) ^ (c + 1) * P) + 7 * ((n + 1) ^ (c + 1) * P) := by ring
-      omega
+      enc_len [hw']
     exact hlen.trans (Nat.mul_le_mul (by omega) hY)
   · intro x w
     refine (depth_checkedCircuit_le (C₁ (x, w.take (ℓ x))) (D (x, w.take (ℓ x))) dW

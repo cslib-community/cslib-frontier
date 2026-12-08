@@ -142,15 +142,14 @@ theorem computableInPolyTime_profitDP (hw : ComputableInPolyTime w encI encNat)
   have := length_encList_sublist encI (foldl_selectStep_sublist (w := w) (p := p) (B := x.1)
     (l := x.2) (L := (profitTable w p x.2).take i)
     (fun s hs => sublist_of_mem_profitTable (List.mem_of_mem_take hs)) (List.nil_sublist _))
-  rw [length_encProd]; omega
+  enc_len
 
 /-- The exact dynamic program on `(weight, value)` items with the values in unary is
 polynomial-time. -/
 theorem computableInPolyTime_profitDP_unary :
     ComputableInPolyTime (fun x : ℕ × List (ℕ × ℕ) => profitDP Prod.fst Prod.snd x.1 x.2)
       (encProd encNat (encList (encProd encNat encUnary))) (encList (encProd encNat encUnary)) :=
-  computableInPolyTime_profitDP (fst _ _) (snd _ _)
-    (fun a => by simp only [length_encProd, encUnary_apply, List.length_replicate]; omega)
+  computableInPolyTime_profitDP (fst _ _) (snd _ _) (fun a => by enc_len)
 
 section FPTAS
 
@@ -177,8 +176,7 @@ private theorem computableInPolyTime_maxValue :
     ⟨.self, fun l m a ha => by
       have h1 := SizedListEncoding.length_elem_le (encA := encProd encNat encNat)
         (encL := encItems) l a ha
-      rw [length_encProd] at h1
-      rcases max_choice m a.2 with h | h <;> rw [h] <;> omega⟩
+      rcases max_choice m a.2 with h | h <;> enc_len [h] at h1 ⊢⟩
 
 /-- **The knapsack FPTAS runs in polynomial time** in the encoded instance and `k`, given in
 unary. -/
@@ -209,7 +207,7 @@ theorem computableInPolyTime_fptas :
     exact mapWithInput hF (hsnd.prod (binary_min_unary' hNq hdiv))
   have hDP := computableInPolyTime_profitDP (encI := encProd (encProd encNat encNat) encUnary)
     (w := fun a : (ℕ × ℕ) × ℕ => a.1.1) (p := Prod.snd) (fst _ _).fst' (snd _ _)
-    fun _ => by simp only [length_encProd, encUnary_apply, List.length_replicate]; omega
+    fun _ => by enc_len
   have hS := hDP.comp ((snd encUnary encInstance).snd'.prod hR)
   exact mapWithInput hS (snd _ _).fst'
 

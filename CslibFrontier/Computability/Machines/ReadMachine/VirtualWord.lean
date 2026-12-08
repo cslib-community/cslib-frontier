@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 import Mathlib.Data.List.GetD
 
@@ -139,9 +140,7 @@ theorem components_inSpace (d : Data) :
 theorem length_encState (cut i : ℕ) (suffix : List Bool) (halt : Bool) :
     (encState ⟨⟨cut, suffix, i⟩, halt⟩).length =
       4 * (encNat cut).length + 4 * suffix.length + 2 * (encNat i).length + 6 := by
-  simp only [encState_apply, encStateFields, encData_apply, encDataFields, length_encProd,
-    encBits_apply, encBool_apply, List.length_singleton]
-  omega
+  enc_len [encState_apply, encStateFields, encData_apply, encDataFields]
 
 /-- For each fixed stored data `d`, the answer bit `answer d (x.getD d.address false)` is computable
 from `x` within work space `c * ((encState ⟨d, false⟩).length + Nat.log2 x.length + 1)`, where the
@@ -157,7 +156,7 @@ theorem access_inSpace (d : Data) :
   obtain ⟨hq, hn, he, hh, hf⟩ := components_inSpace d
   refine (machine d).computableInSpace hq hn he hh hf (fun _ => 1)
     (fun _ => rfl) (fun x t ht => ?_) (fun x => ?_) _
-    (fun _ => by simp only [encBits_apply]; omega) ⟨1, fun x t ht => ?_⟩
+    (fun _ => by enc_len) ⟨1, fun x t ht => ?_⟩
   · have : t = 0 := by omega
     subst t
     rfl

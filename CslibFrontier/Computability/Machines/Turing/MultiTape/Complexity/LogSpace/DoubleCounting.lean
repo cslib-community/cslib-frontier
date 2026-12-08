@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Controller
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -80,9 +81,7 @@ theorem length_encRoundUpdate_le {a : RoundUpdate} {n : ℕ}
   have hn : n ≤ n * n := by cases n <;> simp
   have hcount := length_encNat_le_log2 (hc.trans hn)
   have hsum := length_encNat_le_log2 hs
-  simp only [encRoundUpdate_apply, encRoundUpdateFields, encTally_apply, encTallyFields,
-    length_encProd, encBool_apply, List.length_singleton]
-  omega
+  enc_len [encRoundUpdate_apply, encRoundUpdateFields, encTally_apply, encTallyFields]
 
 /-- An exact current-round tally and its tie bit fit in logarithmic space in the
 number of vertices throughout the bounded controller's round schedule. -/

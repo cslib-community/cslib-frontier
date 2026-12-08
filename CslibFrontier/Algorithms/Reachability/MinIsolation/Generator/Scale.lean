@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 import Mathlib.NumberTheory.Padics.PadicVal.Basic
 
@@ -93,9 +94,7 @@ private theorem length_run_le (p : ℕ × ℕ) (j : ℕ) :
   have hval := multiplicity_le_size p.1
   simp only [scaleAccumulatedWeight, Nat.padicValNat_def] at hvalueSize
   change (6 ^ multiplicity 2 p.1).size ≤ multiplicity 2 p.1 * 3 + 1 at hpow
-  simp only [encScaleState_apply, encScaleStateFields, encArguments, length_encProd,
-    length_encNat_eq_size]
-  omega
+  enc_len [encScaleState_apply, encScaleStateFields, encArguments, length_encNat_eq_size]
 
 private theorem advance_inSpace :
     ComputableInSpace advance encScaleState encScaleState (fun s => (encScaleState s).length) := by

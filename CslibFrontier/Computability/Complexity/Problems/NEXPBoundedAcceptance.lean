@@ -26,6 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Repla
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Bits
 
 /-!
@@ -197,8 +198,7 @@ theorem mem_iff_exists_verifier (a : NEXPBoundedAcceptanceInstance) :
   rw [mem_iff]
   constructor
   · rintro ⟨c, hc, hacc⟩
-    refine ⟨delimit c ++ List.replicate (2 * a.steps - 2 * c.length) false,
-      by simp only [List.length_append, length_delimit, List.length_replicate]; omega, ?_⟩
+    refine ⟨delimit c ++ List.replicate (2 * a.steps - 2 * c.length) false, by enc_len, ?_⟩
     simp only [verifier_eq_true_iff, undelimit_delimit_append, List.length_append, length_delimit,
       List.length_replicate]
     rwa [Nat.min_eq_right (by omega)]
@@ -266,8 +266,7 @@ theorem mem_NE : NEXPBoundedAcceptance ∈ NE encNEXPBoundedAcceptanceInstance :
       _ = 2 ^ (n * dC) := (Nat.pow_mul 2 n dC).symm
       _ ≤ 2 ^ (k * n) := Nat.pow_le_pow_right (by omega) (by dsimp [k]; nlinarith)
   have hpair_le : (encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1 ≤
-      4 * 2 ^ n := by
-    simp only [length_encProd, encBits, Function.Embedding.refl_apply, hw]; omega
+      4 * 2 ^ n := by enc_len [hw]
   have hdV : ((encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1) ^ dV ≤
       4 ^ dV * 2 ^ (k * n) := by
     calc ((encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1) ^ dV
@@ -339,7 +338,7 @@ theorem exists_instance_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {A : S
         (Nat.le_mul_of_pos_left _ (Nat.succ_pos cV)).trans hCE
     have htV_step : tV (enc a, c) ≤ stepBound a := by
       refine (Nat.mul_le_mul (Nat.le_succ cV) ?_).trans hCE
-      simp only [length_encProd, encBits, Function.Embedding.refl_apply]; omega
+      enc_len
     obtain ⟨hhalt, hout⟩ := (htm (enc a, c)).runFrom_of_le htV_step
     exact ⟨c, hc_step, (NEXPBoundedAcceptanceInstance.accepts_desc_iff eSV tm (enc a)
       (stepBound a) c).mpr ⟨hhalt, hout.trans (congrArg List.singleton hc_acc)⟩⟩
