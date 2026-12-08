@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
@@ -477,12 +478,8 @@ private theorem succProbability_ciGame_le_ccaFalse (E : SymmetricCipher)
         fun ⟨_, pairs⟩ hmem => uniformList_chunksBelow_contains_le (Q n) n pairs.length
           (length_le_of_mem_support_runWith_ciPairOracle E n (Q n) k hq hmem) _
     · simp [not_not.mp ((PMF.mem_support_iff _ _).not.mp hk)]
-  have hleNN := (ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ true, hfin⟩) hleENN).trans
-    (ENNReal.toNNReal_add (PMF.apply_ne_top _ true) hfin).le
-  rw [ENNReal.toNNReal_div, ENNReal.toNNReal_natCast, ENNReal.toNNReal_pow,
-    ENNReal.toNNReal_ofNat] at hleNN
-  exact_mod_cast hleNN
+  ennreal_to_nnreal at hleENN
+  exact_mod_cast hleENN
 
 private noncomputable def ccaTruePairOracle (E : SymmetricCipher) (n ctBound : ℕ) (k : List Bool)
     (rawBits : List Bool) (request : Unit × List Bool) :

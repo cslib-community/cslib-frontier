@@ -12,6 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Crypto.Computational.OneWay.Normalize
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
@@ -215,10 +216,7 @@ theorem succProbability_inversionGame_collapse_le (g : List Bool → List Bool)
         split at heq
         · exact False.elim (by simpa [mark] using congrArg (true ∈ ·) heq)
         · simp [eq_of_mark_eq heq]
-  unfold Game.succProbability
-  refine (ENNReal.toNNReal_mono (ENNReal.add_ne_top.2 ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩)
-    key).trans_eq ?_
-  rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top, ENNReal.toNNReal_coe]
+  ennreal_to_nnreal [Game.succProbability] using key
 
 /-- **`collapse g` is one-way** when `g` is one-way. -/
 theorem oneWay_collapse {g : List Bool → List Bool} (hg : OneWay g) : OneWay (collapse g) := by

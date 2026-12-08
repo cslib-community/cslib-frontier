@@ -23,6 +23,7 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.RepeatedInversion.SlotBound
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 
@@ -758,13 +759,8 @@ theorem succProbability_hashChainAuthGame_le {f : List Bool → List Bool}
         eval_slotInverter_eq_branch f hD hg' adversary (f c)]
       refine PMF.bind_congr_on_support _ _ _ fun z _ => ?_
       exact congrArg PMF.pure (Bool.eq_iff_iff.mpr (by simp [beq_iff_eq]))
-    have hle := sum_range_branch_le_dyadic (f := f) d adversary n
-    have hnn := ENNReal.toNNReal_mono
-      (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)) hle
-    have htop : ∀ g ∈ Finset.range (d n),
-        ProbComp.eval (inversionExperiment (BitString.sampleList n) f
-          (hashChainBranch f (d n) n g adversary)) true ≠ ⊤ := fun _ _ => PMF.apply_ne_top _ _
-    rw [ENNReal.toNNReal_sum htop, ENNReal.toNNReal_mul, ENNReal.toNNReal_natCast] at hnn
+    have hnn := sum_range_branch_le_dyadic (f := f) d adversary n
+    ennreal_to_nnreal at hnn
     calc Game.succProbability (ProbComp.eval (hashChainAuthGame f d adversary n))
         = _ := hstep1
       _ ≤ _ := hstep2

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Potential
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete query accounting, collision breaks, and plug-and-pray sharpness for Merkle signatures
@@ -456,15 +457,7 @@ theorem succProbability_eufOneTimeGame_oneTimeForger_leafZero_le (S : SignatureS
       (1 + ((2 ^ depth n - 1 : ℕ) : ℝ≥0∞) * pColl true) / (2 ^ depth n : ℝ≥0∞) := by
     rw [ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (by simp)), mul_comm]
     exact hsum
-  have hfin : (1 + ((2 ^ depth n - 1 : ℕ) : ℝ≥0∞) * pColl true) / (2 ^ depth n : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.div_ne_top (ENNReal.add_ne_top.mpr ⟨ENNReal.one_ne_top,
-      ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)⟩) (by positivity)
-  have hnn := ENNReal.toNNReal_mono hfin hdiv
-  rw [ENNReal.toNNReal_div, ENNReal.toNNReal_add ENNReal.one_ne_top
-      (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)),
-    ENNReal.toNNReal_mul, ENNReal.toNNReal_one, ENNReal.toNNReal_natCast,
-    ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat] at hnn
-  simpa only [Game.succProbability, pColl] using hnn
+  ennreal_to_nnreal [Game.succProbability, pColl] using hdiv
 
 end MerkleSignature
 

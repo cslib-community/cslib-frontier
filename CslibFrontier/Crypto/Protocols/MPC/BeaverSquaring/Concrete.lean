@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Advantage.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete security, sacrifice soundness, and attacks for Beaver squaring and `randBit`
@@ -172,22 +173,16 @@ theorem succWithin_squareSacrificeCheatGame {q : ℕ} [Fact (Nat.Prime q)]
     {Resource : Type*} (Within : ℕ → Resource → Unit → Prop) :
     Game.SuccWithin (squareSacrificeCheatGame q Δ₁ Δ₂) Within (fun _ _ => 2 / (q : ℝ≥0)) := by
   intro n _ adversary _
-  have hle : (ProbComp.eval (squareSacrificePairGame q Δ₁ Δ₂)) true ≤ 2 / (q : ℝ≥0∞) :=
+  ennreal_to_nnreal [Game.succProbability, squareSacrificeCheatGame] using
     eval_squareSacrificePairGame_le hΔ Δ₂
-  have htop : (2 / (q : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.div_ne_top (by norm_num) (by simp [NeZero.ne q])
-  have hnn : Game.succProbability (squareSacrificeCheatGame q Δ₁ Δ₂ adversary n) ≤
-      (2 / (q : ℝ≥0∞)).toNNReal :=
-    ENNReal.toNNReal_mono htop hle
-  simpa [ENNReal.toNNReal_div, ENNReal.toNNReal_ofNat] using hnn
 
 /-- For any odd prime `q ≠ 2`, `squareSacrificeCheatGame q 1 1` passes with exact probability
 `2 / (q : ℝ≥0)`, matching `succWithin_squareSacrificeCheatGame` tightly. -/
 theorem succProbability_squareSacrificeCheatGame_one {q : ℕ} [Fact (Nat.Prime q)] (hq : q ≠ 2)
     (A : Unit) (n : ℕ) :
     Game.succProbability (squareSacrificeCheatGame q 1 1 A n) = 2 / (q : ℝ≥0) := by
-  rw [Game.succProbability, squareSacrificeCheatGame, eval_squareSacrificePairGame_one_eq hq]
-  simp [ENNReal.toNNReal_div, ENNReal.toNNReal_ofNat]
+  ennreal_to_nnreal [Game.succProbability, squareSacrificeCheatGame] using
+    eval_squareSacrificePairGame_one_eq hq
 
 /-! ### `randBitOfSquare` concrete uniformity and `1 / 2` root-leakage attack -/
 

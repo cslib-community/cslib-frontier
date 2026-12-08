@@ -9748,6 +9748,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridge
 public import CslibFrontier.Computability.PCP.TwoProverGame.NaimarkAgreement
 public import CslibFrontier.Crypto.Computational.MerkleDamgard
+public import CslibFrontier.Tactic.ENNRealToNNReal
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Bounds
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningSimulation
 public import CslibFrontier.Computability.MCSP.TwoCornerStructure

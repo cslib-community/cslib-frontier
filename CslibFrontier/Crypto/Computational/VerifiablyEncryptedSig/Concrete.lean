@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -237,10 +238,7 @@ theorem succProbability_vesKeyGuessGame_le
       verifyVES_unique_skS (P n) hh ves (of_decide_eq_true h₁)
         (of_decide_eq_true h₂)).trans_eq ?_
     rw [ZMod.card]
-  have hne : (q n : ℝ≥0∞)⁻¹ ≠ ∞ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (Fact.out : (q n).Prime).ne_zero)
-  simpa [Game.succProbability, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] using
-    ENNReal.toNNReal_mono hne hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Unconditional `(q n)⁻¹` signer-key guessing `Game.SuccWithin` bound whenever `pair h g₂ ≠ 0`. -/
 theorem succWithin_vesKeyGuessGame {Resource : Type*}
