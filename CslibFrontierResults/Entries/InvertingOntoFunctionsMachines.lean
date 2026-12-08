@@ -14,7 +14,8 @@ register_result "ffnr-q-machine-translations" where
   title := "Q and Q′ as translations between accepting computations of NP machines"
   topic := "structural complexity"
   sources := [
-    { paper := FennerFortnowNaikRogers2003, theorem := "Theorem 1, (1) ⇔ (7) and (1) ⇔ (8); Theorem 3, (1) ⇔ (6)",
+    { paper := FennerFortnowNaikRogers2003,
+      theorem := "Theorem 1, (1) ⇔ (7) and (1) ⇔ (8); Theorem 3, (1) ⇔ (6)",
       locator := "6 Nov 1995 preliminary version (On Inverting Onto Functions), §3, pp. 4–5" }
   ]
   theorems := [
@@ -23,11 +24,12 @@ register_result "ffnr-q-machine-translations" where
     Cslib.Complexity.propositionQ'_iff_translate
   ]
   review := .recorded
-  scope := "Theorem 1, (1) ⇔ (7) and (1) ⇔ (8), and Theorem 3, (1) ⇔ (6), of the 6 Nov 1995 \
-    version of the paper (in the 2003 journal version, Theorems 1 and 3 are Theorems 2 and 4), stated relative to \
-    every oracle language; the source is unrelativized, which is the case of an oracle in P. \
+  scope := "Stated relative to every oracle language; the source is unrelativized, which is the \
+    case of an oracle in P. \
     An NP machine is a verifier with certificates of a polynomial length, and L(M) ⊆ L(N) is the \
-    hypothesis that N has an accepting computation wherever M has one."
+    hypothesis that N has an accepting computation wherever M has one. Numbering follows the \
+    6 Nov 1995 preliminary version; in the 2003 journal version Theorems 1 and 3 are Theorems 2 \
+    and 4."
 
 register_result "ffnr-p-eq-np-implies-q" where
   title := "If P = NP, then Proposition Q holds"
