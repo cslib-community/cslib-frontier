@@ -122,6 +122,30 @@ theorem le_determinantalComplexity_iff {f : MvPolynomial σ K} {k : ℕ∞} :
     k ≤ determinantalComplexity f ↔ ∀ m, HasDeterminantalRepresentation f m → k ≤ m :=
   le_iInf₂_iff
 
+/-- Monotonicity of exact determinantal representations in matrix dimension: padding with an
+identity block preserves the determinant and the affine-entry bound. -/
+theorem HasDeterminantalRepresentation.mono {f : MvPolynomial σ K} {m k : ℕ}
+    (h : HasDeterminantalRepresentation f m) (hmk : m ≤ k) :
+    HasDeterminantalRepresentation f k := by
+  obtain ⟨A, hA, rfl⟩ := h
+  let e : Fin m ⊕ Fin (k - m) ≃ Fin k := finSumFinEquiv.trans (finCongr (Nat.add_sub_of_le hmk))
+  let B : Matrix (Fin k) (Fin k) (MvPolynomial σ K) :=
+    Matrix.reindex e e (Matrix.fromBlocks A 0 0 1)
+  refine ⟨B, fun i j => ?_, ?_⟩
+  · simp only [B, Matrix.reindex_apply, Matrix.submatrix_apply]
+    cases hi : e.symm i with
+    | inl i' =>
+      cases hj : e.symm j with
+      | inl j' => simpa [Matrix.fromBlocks_apply₁₁] using hA i' j'
+      | inr j' => simp [Matrix.fromBlocks_apply₁₂]
+    | inr i' =>
+      cases hj : e.symm j with
+      | inl j' => simp [Matrix.fromBlocks_apply₂₁]
+      | inr j' =>
+        simp only [Matrix.fromBlocks_apply₂₂, Matrix.one_apply]
+        split_ifs <;> simp
+  · rw [Matrix.det_reindex_self, Matrix.det_fromBlocks_zero₂₁, Matrix.det_one, mul_one]
+
 /-- A projection of the generic `m × m` determinant has a determinantal representation of size
 `m`, over every commutative ring `K`. -/
 theorem hasDeterminantalRepresentation_of_isProjection {f : MvPolynomial σ K}

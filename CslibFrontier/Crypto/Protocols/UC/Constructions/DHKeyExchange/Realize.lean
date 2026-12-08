@@ -399,9 +399,8 @@ theorem isPPT_dhSampledDistinguisher (F : DecodablePrimeOrderGroupFamily)
     (dhSampledDistinguisher F A Z draw).IsPPT := by
   let party := keGroupPartyPort F descDecoder
   let realNet := dhRealNetPort F descDecoder
-  obtain ⟨capA, hcapPoly, hcapReach⟩ := hcapA
   have hAZ : (absorbAdversary ∅ A Z).IsPPT party realNet :=
-    hZ.link_of_reachable (hA.liftAdversary (party := party)) ∅ capA hcapPoly hcapReach
+    hZ.absorbAdversary_of_reachable hA ∅ hcapA
   have hctx : IsOraclePPTOn (Operation := Unit) encEnvParam encBool fun e : EnvParam =>
       ProbOracleComp.lowerWith (WordInterface.net (dhTuplePort F descDecoder)) e.replyBound
         (dhTupleContext F A Z e.secParam e.aux) :=
@@ -563,10 +562,8 @@ predicates beyond strict PPT. -/
 @[expose] def dhTarget (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
     (AdvQ AdvR : Type) :
     Computational.Profile 2 KeGroupInput (F.Desc ⊕ List Bool) KeBackdoor (KeGroupStatus F)
-      AdvQ AdvR where
-  network := dhIdealNetPort F descDecoder
-  adversary _ := True
-  tester _ _ _ := True
+      AdvQ AdvR :=
+  Computational.Profile.all (dhIdealNetPort F descDecoder)
 
 /-- The dummy adversary is unconditionally eligible under `dhSource`. -/
 theorem dhSource_eligible_dummy (F : DecodablePrimeOrderGroupFamily)

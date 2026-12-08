@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Handler
-public import CslibFrontier.Foundations.Quantum.Measurement.Classical
 public import CslibFrontier.Foundations.Quantum.Register
-import all CslibFrontier.Foundations.Quantum.Measurement.Classical
+import CslibFrontier.Foundations.Quantum.Measurement.Classical
 import CslibFrontier.Probability.PMF.Expect
 
 /-!
@@ -69,8 +68,9 @@ theorem xorQueryDisturbance_le {a b m : ℕ} {κ : Type*} [Fintype κ] [Decidabl
   have bound := trace_densityConj_sub_le
     (mem_unitaryGroup_iff'.mp u.property) (mem_unitaryGroup_iff'.mp v.property)
     (classicalDensityBranch_posSemidef bad true hρ.posSemidef)
-  change (densityConj D (densityConj (outcomeProjection bad true) ρ)).trace.re ≤ _ at bound
-  rw [← densityConj_mul, mask] at bound
+  have hbranch : densityConj D (classicalDensityBranch bad true ρ) = densityConj D ρ := by
+    rw [classicalDensityBranch_eq_densityConj, ← densityConj_mul, mask]
+  rw [hbranch] at bound
   change (densityConj D ρ).trace.re ≤ 4 * (((POVM.basis.measureDensity ρ hρ).map bad) true).toReal
   have pos := (classicalDensityBranch_posSemidef bad true hρ.posSemidef).trace_nonneg
   rw [map_measureDensity_basis_apply, ENNReal.toReal_ofReal (Complex.nonneg_iff.mp pos).1]

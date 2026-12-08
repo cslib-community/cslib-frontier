@@ -454,13 +454,7 @@ theorem Expr.eval_inSpace : ∀ e : Expr,
     budget_comp natAdd h (.add h.length_le (.const 1 _))
   | .sub a b => budget_natSub (Expr.eval_inSpace a) (Expr.eval_inSpace b)
   | .bit a i =>
-    have h : ComputableInSpace
-        (fun regs => (a.eval regs).testBit (i.eval regs)) (encList encNat) encBool
-        (fun regs => (encList encNat regs).length) :=
-      budget_comp_lin (g := fun p : ℕ × ℕ => p.1.testBit p.2)
-        (f := fun regs => (a.eval regs, i.eval regs)) natTestBit (linear_mul 32)
-        (budget_prod (Expr.eval_inSpace a) (Expr.eval_inSpace i))
-    budget_finite Bool.toNat h
+    budget_finite Bool.toNat (budget_natTestBit (Expr.eval_inSpace a) (Expr.eval_inSpace i))
   | .mul a b =>
     have h := budget_prod (Expr.eval_inSpace a) (Expr.eval_inSpace b)
     budget_comp natMul h (.const_mul 32 (.add h.length_le (.const 1 _)))

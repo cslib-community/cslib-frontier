@@ -17,14 +17,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
@@ -783,9 +777,7 @@ theorem computableInPolyTime_subModNat {γ : Type} {encIn : γ ↪ List Bool} {p
     (ha : ComputableInPolyTime a encIn encNat)
     (hb : ComputableInPolyTime b encIn encNat) :
     ComputableInPolyTime (fun x => subModNat (p x) (a x) (b x)) encIn encNat := by
-  unfold subModNat
-  exact ite_decide (decide_eq' hp (const 0)) (const 0)
-    (binary_mod' (binary_add' (binary_mod' ha hp) (binary_sub' hp (binary_mod' hb hp))) hp)
+  realize_ppt [subModNat]
 
 @[fun_prop]
 theorem computableInPolyTime_litFactorNat {γ : Type} {encIn : γ ↪ List Bool}
@@ -794,8 +786,7 @@ theorem computableInPolyTime_litFactorNat {γ : Type} {encIn : γ ↪ List Bool}
     (hb : ComputableInPolyTime b encIn encBool)
     (hr : ComputableInPolyTime r encIn encNat) :
     ComputableInPolyTime (fun x => litFactorNat (p x) (b x) (r x)) encIn encNat := by
-  unfold litFactorNat
-  exact ite' hb (binary_mod' hr hp) (computableInPolyTime_subModNat hp (const 1) hr)
+  realize_ppt [litFactorNat]
 
 @[fun_prop]
 theorem computableInPolyTime_evalIndicatorMod {α : Type} {enc : α ↪ List Bool}
@@ -803,11 +794,9 @@ theorem computableInPolyTime_evalIndicatorMod {α : Type} {enc : α ↪ List Boo
     (hp : ComputableInPolyTime p enc encNat) (ha : ComputableInPolyTime a enc encBits)
     (hz : ComputableInPolyTime z enc encNatList) :
     ComputableInPolyTime (fun x => evalIndicatorMod (p x) (a x) (z x)) enc encNat := by
-  have hlit := computableInPolyTime_litFactorNat (hp.comp (fst enc encUnary))
-    (bitsGetDWithInput (ha.comp (fst enc encUnary)) (snd enc encUnary) false)
-    (listGetDWithInput (hz.comp (fst enc encUnary)) (snd enc encUnary) 0)
-  exact binary_mod' (binary_prod.comp (mapWith hlit id' (range.comp (length_bits.comp ha)))) hp
+  realize_ppt [evalIndicatorMod]
 
+@[local fun_prop]
 private lemma constWeightNat_pt {γ : Type} {encIn : γ ↪ List Bool}
     {p kOut r : γ → ℕ} {lit : γ → WireLit}
     (hp : ComputableInPolyTime p encIn encNat)
@@ -816,20 +805,17 @@ private lemma constWeightNat_pt {γ : Type} {encIn : γ ↪ List Bool}
     (hr : ComputableInPolyTime r encIn encNat) :
     ComputableInPolyTime (fun x => constWeightNat (p x) (kOut x) (lit x) (r x)) encIn encNat := by
   unfold constWeightNat
-  have hkBin : ComputableInPolyTime kOut encIn encNat := unary_to_binary.comp hkOut
-  have hlt : ComputableInPolyTime (fun q : γ × (ℕ × Bool) => decide (q.2.1 < kOut q.1))
-      (encProd encIn (encProd encNat encBool)) encBool :=
-    binary_lt' (by fun_prop) (hkBin.comp (fst _ _))
-  exact (encWireLit_elim_polyTime
+  exact (encWireLit_elim_polyTime (encP := encIn) (encE := encNat)
     (g0 := fun q : γ × Bool => litFactorNat (p q.1) q.2 (r q.1))
     (g1 := fun q : γ × (ℕ × Bool) =>
       if q.2.1 < kOut q.1 then 1 else litFactorNat (p q.1) q.2.2 (r q.1))
-    (computableInPolyTime_litFactorNat (hp.comp (fst _ _)) (snd _ _) (hr.comp (fst _ _)))
-    (ite_decide hlt (const 1)
-      (computableInPolyTime_litFactorNat (hp.comp (fst _ _)) (by fun_prop)
-        (hr.comp (fst _ _))))).comp
-    (id'.prod hlit)
+    (by realize_ppt)
+    (ite_decide (binary_lt' (by realize_ppt) (unary_to_binary.comp (hkOut.comp (fst _ _))))
+      (const 1) (by realize_ppt))).comp
+    (show ComputableInPolyTime (fun x => (x, lit x)) encIn (encProd encIn encWireLit) by
+      realize_ppt)
 
+@[local fun_prop]
 private lemma varWeightNat_pt {γ : Type} {encIn : γ ↪ List Bool}
     {p j r : γ → ℕ} {lit : γ → WireLit} {b : γ → Bool}
     (hp : ComputableInPolyTime p encIn encNat)
@@ -839,24 +825,15 @@ private lemma varWeightNat_pt {γ : Type} {encIn : γ ↪ List Bool}
     (hr : ComputableInPolyTime r encIn encNat) :
     ComputableInPolyTime (fun x => varWeightNat (p x) (lit x) (j x) (b x) (r x)) encIn encNat := by
   unfold varWeightNat
-  have hjBin : ComputableInPolyTime j encIn encNat := unary_to_binary.comp hj
-  have heq : ComputableInPolyTime (fun q : γ × (ℕ × Bool) => decide (q.2.1 = j q.1))
-      (encProd encIn (encProd encNat encBool)) encBool :=
-    decide_eq' (by fun_prop) (hjBin.comp (fst _ _))
-  have hxor : ComputableInPolyTime (fun q : γ × (ℕ × Bool) => xor (b q.1) q.2.2)
-      (encProd encIn (encProd encNat encBool)) encBool :=
-    (of_finite (fun uv : Bool × Bool => xor uv.1 uv.2)).comp
-      ((hb.comp (fst _ _)).prod (by fun_prop))
-  exact (encWireLit_elim_polyTime
+  exact (encWireLit_elim_polyTime (encP := encIn) (encE := encNat)
     (g0 := fun _ : γ × Bool => (1 : ℕ))
     (g1 := fun q : γ × (ℕ × Bool) =>
       if q.2.1 = j q.1 then litFactorNat (p q.1) (xor (b q.1) q.2.2) (r q.1) else 1)
-    (const 1)
-    (ite_decide heq
-      (computableInPolyTime_litFactorNat (hp.comp (fst _ _)) hxor (hr.comp (fst _ _)))
-      (const 1))).comp
-    (id'.prod hlit)
+    (const 1) (by realize_ppt)).comp
+    (show ComputableInPolyTime (fun x => (x, lit x)) encIn (encProd encIn encWireLit) by
+      realize_ppt)
 
+@[local fun_prop]
 private lemma maskWeightNat_pt {γ : Type} {encIn : γ ↪ List Bool}
     {m : γ → Option Bool} {b : γ → Bool}
     (hm : ComputableInPolyTime m encIn (encSilentOption encBool))
@@ -864,21 +841,7 @@ private lemma maskWeightNat_pt {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => maskWeightNat (m x) (b x)) encIn encNat :=
   (of_finite (fun q : Option Bool × Bool => maskWeightNat q.1 q.2)).comp (hm.prod hb)
 
-private lemma getD_wireLitList_pt {γ : Type} {encIn : γ ↪ List Bool}
-    {xs : γ → List WireLit} {i : γ → ℕ}
-    (hxs : ComputableInPolyTime xs encIn (encList encWireLit))
-    (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => (xs x).getD (i x) (.const false)) encIn encWireLit :=
-  ((ComputableInPolyTime.getElem? hxs hi).optionGetDWithInput (const (.const false))).of_enc_eq
-    fun x => by rw [List.getD_eq_getElem?_getD]
-
-private lemma getOpt_mask_pt {γ : Type} {encIn : γ ↪ List Bool}
-    {ms : γ → List (Option Bool)} {i : γ → ℕ}
-    (hms : ComputableInPolyTime ms encIn encMask)
-    (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => ((ms x)[i x]?).getD none) encIn (encSilentOption encBool) :=
-  (ComputableInPolyTime.getElem? hms hi).optionGetDWithInput (const none)
-
+@[local fun_prop]
 private lemma bitTermNat_pt {γ : Type} {encIn : γ ↪ List Bool}
     {p kIn j : γ → ℕ} {cl : γ → WiringClause} {zs ys ws : γ → List ℕ} {b : γ → Bool}
     (hp : ComputableInPolyTime p encIn encNat)
@@ -892,24 +855,30 @@ private lemma bitTermNat_pt {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => bitTermNat (p x) (kIn x) (cl x) (zs x) (ys x) (ws x) (j x) (b x))
       encIn encNat := by
   unfold bitTermNat
-  have hm := maskWeightNat_pt (getOpt_mask_pt (encWiringClause_mask_polyTime hcl) hj) hb
-  have hzf := computableInPolyTime_litFactorNat hp hb (listGetDWithInput hzs hj 0)
-  have hrange : ComputableInPolyTime (fun x => List.range (kIn x)) encIn (encList encUnary) := by
-    fun_prop
-  have hlfMap := mapWith
-    (varWeightNat_pt (hp.comp (fst _ _))
-      (getD_wireLitList_pt ((encWiringClause_leftLits_polyTime hcl).comp (fst _ _)) (snd _ _))
+  have hrange := range.comp hkIn
+  have hlf := mapWithInput (f := fun x t =>
+      varWeightNat (p x) ((cl x).leftLits.getD t (.const false)) (j x) (b x) ((ys x).getD t 0))
+    hrange (varWeightNat_pt (hp.comp (fst _ _))
+      (listGetDWithInput ((encWiringClause_leftLits_polyTime hcl).comp (fst _ _)) (snd _ _)
+        (.const false))
       (hj.comp (fst _ _)) (hb.comp (fst _ _))
-      (listGetDWithInput (hys.comp (fst _ _)) (snd _ _) 0)) id' hrange
-  have hrfMap := mapWith
-    (varWeightNat_pt (hp.comp (fst _ _))
-      (getD_wireLitList_pt ((encWiringClause_rightLits_polyTime hcl).comp (fst _ _)) (snd _ _))
+      (listGetDWithInput (hys.comp (fst _ _)) (snd _ _) 0))
+  have hrf := mapWithInput (f := fun x t =>
+      varWeightNat (p x) ((cl x).rightLits.getD t (.const false)) (j x) (b x) ((ws x).getD t 0))
+    hrange (varWeightNat_pt (hp.comp (fst _ _))
+      (listGetDWithInput ((encWiringClause_rightLits_polyTime hcl).comp (fst _ _)) (snd _ _)
+        (.const false))
       (hj.comp (fst _ _)) (hb.comp (fst _ _))
-      (listGetDWithInput (hws.comp (fst _ _)) (snd _ _) 0)) id' hrange
-  exact binary_mod' (binary_mul' (binary_mul' hm hzf)
-    (binary_mul' (binary_mod' (binary_prod.comp hlfMap) hp)
-      (binary_mod' (binary_prod.comp hrfMap) hp))) hp
+      (listGetDWithInput (hws.comp (fst _ _)) (snd _ _) 0))
+  exact binary_mod' (binary_mul' (binary_mul'
+    (maskWeightNat_pt
+      ((ComputableInPolyTime.getElem? (encWiringClause_mask_polyTime hcl) hj).optionGetDWithInput
+        (const none)) hb)
+    (computableInPolyTime_litFactorNat hp hb (listGetDWithInput hzs hj 0)))
+    (binary_mul' (binary_mod' (binary_prod.comp hlf) hp) (binary_mod' (binary_prod.comp hrf) hp)))
+    hp
 
+@[local fun_prop]
 private lemma evalClauseNat_pt {γ : Type} {encIn : γ ↪ List Bool}
     {p kOut kIn : γ → ℕ} {cl : γ → WiringClause} {zs ys ws : γ → List ℕ}
     (hp : ComputableInPolyTime p encIn encNat)
@@ -922,24 +891,27 @@ private lemma evalClauseNat_pt {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => evalClauseNat (p x) (kOut x) (kIn x) (cl x) (zs x) (ys x) (ws x))
       encIn encNat := by
   unfold evalClauseNat
-  have hrIn : ComputableInPolyTime (fun x => List.range (kIn x)) encIn (encList encUnary) := by
-    fun_prop
-  have hrOut : ComputableInPolyTime (fun x => List.range (kOut x)) encIn (encList encUnary) := by
-    fun_prop
-  have hlc := binary_mod' (binary_prod.comp (mapWith
-    (constWeightNat_pt (hp.comp (fst _ _)) (hkOut.comp (fst _ _))
-      (getD_wireLitList_pt ((encWiringClause_leftLits_polyTime hcl).comp (fst _ _)) (snd _ _))
-      (listGetDWithInput (hys.comp (fst _ _)) (snd _ _) 0)) id' hrIn)) hp
-  have hrc := binary_mod' (binary_prod.comp (mapWith
-    (constWeightNat_pt (hp.comp (fst _ _)) (hkOut.comp (fst _ _))
-      (getD_wireLitList_pt ((encWiringClause_rightLits_polyTime hcl).comp (fst _ _)) (snd _ _))
-      (listGetDWithInput (hws.comp (fst _ _)) (snd _ _) 0)) id' hrIn)) hp
-  have hbitF := bitTermNat_pt (hp.comp (fst _ _)) (hkIn.comp (fst _ _)) (hcl.comp (fst _ _))
-    (hzs.comp (fst _ _)) (hys.comp (fst _ _)) (hws.comp (fst _ _)) (snd _ _) (const false)
-  have hbitT := bitTermNat_pt (hp.comp (fst _ _)) (hkIn.comp (fst _ _)) (hcl.comp (fst _ _))
-    (hzs.comp (fst _ _)) (hys.comp (fst _ _)) (hws.comp (fst _ _)) (snd _ _) (const true)
-  have hcoords := binary_mod' (binary_prod.comp (mapWith
-    (binary_mod' (binary_add' hbitF hbitT) (hp.comp (fst _ _))) id' hrOut)) hp
+  have hrIn := range.comp hkIn
+  have hlc := binary_mod' (binary_prod.comp (mapWithInput (f := fun x t =>
+      constWeightNat (p x) (kOut x) ((cl x).leftLits.getD t (.const false)) ((ys x).getD t 0))
+    hrIn (constWeightNat_pt (hp.comp (fst _ _)) (hkOut.comp (fst _ _))
+      (listGetDWithInput ((encWiringClause_leftLits_polyTime hcl).comp (fst _ _)) (snd _ _)
+        (.const false))
+      (listGetDWithInput (hys.comp (fst _ _)) (snd _ _) 0)))) hp
+  have hrc := binary_mod' (binary_prod.comp (mapWithInput (f := fun x t =>
+      constWeightNat (p x) (kOut x) ((cl x).rightLits.getD t (.const false)) ((ws x).getD t 0))
+    hrIn (constWeightNat_pt (hp.comp (fst _ _)) (hkOut.comp (fst _ _))
+      (listGetDWithInput ((encWiringClause_rightLits_polyTime hcl).comp (fst _ _)) (snd _ _)
+        (.const false))
+      (listGetDWithInput (hws.comp (fst _ _)) (snd _ _) 0)))) hp
+  have hbit (b : Bool) := bitTermNat_pt (hp.comp (fst _ _)) (hkIn.comp (fst _ _))
+    (hcl.comp (fst _ _)) (hzs.comp (fst _ _)) (hys.comp (fst _ _)) (hws.comp (fst _ _))
+    (snd _ _) (const b)
+  have hcoords := binary_mod' (binary_prod.comp (mapWithInput (f := fun x j =>
+      (bitTermNat (p x) (kIn x) (cl x) (zs x) (ys x) (ws x) j false +
+        bitTermNat (p x) (kIn x) (cl x) (zs x) (ys x) (ws x) j true) % p x)
+    (range.comp hkOut)
+    (binary_mod' (binary_add' (hbit false) (hbit true)) (hp.comp (fst _ _))))) hp
   exact binary_mod' (binary_mul' (binary_mod' (binary_mul' hlc hrc) hp) hcoords) hp
 
 /-- **Polynomial-time evaluation of clause-wired wiring extensions** over binary moduli `p`. -/
@@ -958,19 +930,7 @@ theorem computableInPolyTime_evalClausesMod {γ : Type} {encIn : γ ↪ List Boo
     ComputableInPolyTime
       (fun x => evalClausesMod (p x) (kOut x) (kIn x) (g x) (clauses x) (zs x) (ys x) (ws x))
       encIn encNat := by
-  unfold evalClausesMod
-  have hterm : ComputableInPolyTime
-      (fun q : γ × WiringClause =>
-        if decide (q.2.gate = g q.1) then
-          evalClauseNat (p q.1) (kOut q.1) (kIn q.1) q.2 (zs q.1) (ys q.1) (ws q.1)
-        else 0)
-      (encProd encIn encWiringClause) encNat :=
-    ite' (decide_eq' (encWiringClause_gate_polyTime (snd _ _)) (hg.comp (fst _ _)))
-      (evalClauseNat_pt (hp.comp (fst _ _)) (hkOut.comp (fst _ _)) (hkIn.comp (fst _ _))
-        (snd _ _) (hzs.comp (fst _ _)) (hys.comp (fst _ _)) (hws.comp (fst _ _)))
-      (const 0)
-  exact ite_decide (decide_eq' hp (const 0)) (const 0)
-    (binary_mod' (binary_sum.comp (mapWith hterm id' hclauses)) hp)
+  realize_ppt [evalClausesMod]
 
 end PolyTime
 
@@ -988,20 +948,7 @@ theorem hasPolyTimeWiringMLE_ofClauses {I : Type} {encI : I ↪ List Bool}
       (fun ι => LayeredCircuit.ofClauses (depth ι) (width ι) (clauses ι))
       (fun q => evalClausesMod q.modulus (width q.index (q.layer + 1)) (width q.index q.layer)
         q.gate (clauses q.index q.layer) q.z q.y q.w) where
-  polyTime := by
-    have hidx := encWiringMLEQuery_index_polyTime I encI encUnary ComputableInPolyTime.id'
-    have hlayer := encWiringMLEQuery_layer_polyTime I encI encUnary ComputableInPolyTime.id'
-    have hlayerSucc : ComputableInPolyTime (fun q : WiringMLEQuery I => q.layer + 1)
-        (encWiringMLEQuery I encI encUnary) encUnary := by fun_prop
-    exact computableInPolyTime_evalClausesMod
-      (encWiringMLEQuery_modulus_polyTime I encI encUnary .id')
-      (hwidth.comp (hidx.prod hlayerSucc))
-      (hwidth.comp (hidx.prod hlayer))
-      (encWiringMLEQuery_gate_polyTime I encI encUnary .id')
-      (hclauses.comp (hidx.prod hlayer))
-      (encWiringMLEQuery_z_polyTime I encI encUnary .id')
-      (encWiringMLEQuery_y_polyTime I encI encUnary .id')
-      (encWiringMLEQuery_w_polyTime I encI encUnary .id')
+  polyTime := by realize_ppt
   lt_modulus q hp := evalClausesMod_lt hp _ _ _ _ _ _ _
   eval_eq ι p _ g i hi zs ys ws := (natCast_evalClausesMod _ _ g _ zs ys ws).trans
     (eval_multilinearExtension_wiringPred_ofClauses (depth := depth ι) (hpart ι i hi) g
@@ -1235,42 +1182,12 @@ def evalPowerSumWiring (q : WiringMLEQuery PowerSumParams) : ℕ :=
 private lemma layerClauses_polyTime :
     ComputableInPolyTime (fun q : PowerSumParams × ℕ => q.1.layerClauses q.2)
       (encProd encPowerSumParams encUnary) (encList encWiringClause) := by
-  open ComputableInPolyTime in
-  unfold PowerSumParams.layerClauses
-  have hP := fst encPowerSumParams encUnary
-  have hi := snd encPowerSumParams encUnary
-  have hMidW := encPowerSumParams_midWidth_polyTime hP
-  have hSqD := encPowerSumParams_sqDepth_polyTime hP
-  have hCond0 : ComputableInPolyTime (fun q : PowerSumParams × ℕ => decide (q.2 = 0))
-      (encProd encPowerSumParams encUnary) encBool := by fun_prop
-  have hCondSq := unary_le.comp (hi.prod hSqD)
-  have hVarLit : ∀ {γ : Type} {e : γ ↪ List Bool} {j : γ → ℕ},
-      ComputableInPolyTime j e encUnary →
-      ComputableInPolyTime (fun x => WireLit.var (j x) false) e encWireLit := fun hj =>
-    encWireLit_var_polyTime (unary_to_binary.comp hj) (const false)
-  have hSingle : ∀ {g : Gate} {lL lR : PowerSumParams × ℕ → List WireLit},
-      ComputableInPolyTime lL (encProd encPowerSumParams encUnary) (encList encWireLit) →
-      ComputableInPolyTime lR (encProd encPowerSumParams encUnary) (encList encWireLit) →
-      ComputableInPolyTime (fun q => ([⟨g, [], lL q, lR q⟩] : List WiringClause))
-        (encProd encPowerSumParams encUnary) (encList encWiringClause) := fun hlL hlR =>
-    (encWiringClause_mk_polyTime (const _) (const []) hlL hlR).cons' (const [])
-  have hr0 : ComputableInPolyTime (fun q : PowerSumParams × ℕ => List.range q.1.inWidth)
-      (encProd encPowerSumParams encUnary) (encList encUnary) := by fun_prop
-  have hlt := unary_lt.comp ((snd _ _).prod (hMidW.comp (fst _ _)))
-  have hlits0 := mapWith (ite_decide hlt (hVarLit (snd _ _)) (const (.const false))) id' hr0
-  have hrSq : ComputableInPolyTime (fun q : PowerSumParams × ℕ => List.range q.1.midWidth)
-      (encProd encPowerSumParams encUnary) (encList encUnary) := by fun_prop
-  have hlitsSq := mapWith (hVarLit (snd _ _)) id' hrSq
-  have hi1 : ComputableInPolyTime (fun q : PowerSumParams × ℕ => q.2 + 1)
-      (encProd encPowerSumParams encUnary) encUnary := by fun_prop
-  have hkOut := isLogSpaceUniform_powerSumCircuit.width_polyTime.comp (hP.prod hi1)
-  have hrTree :=
-    (by fun_prop : ComputableInPolyTime List.range encUnary (encList encUnary)).comp hkOut
-  have hbase := mapWith (hVarLit (snd _ _)) id' hrTree
-  exact ite_decide hCond0 (hSingle hlits0 hlits0)
-    (ite_decide hCondSq (hSingle hlitsSq hlitsSq)
-      (hSingle (hbase.listAppend' (const [WireLit.const false]))
-        (hbase.listAppend' (const [WireLit.const true]))))
+  have hwidth : ComputableInPolyTime (fun q : PowerSumParams × ℕ => q.1.width q.2)
+      (encProd encPowerSumParams encUnary) encUnary :=
+    isLogSpaceUniform_powerSumCircuit.width_polyTime
+  have hvar : ComputableInPolyTime (fun j => WireLit.var j false) encUnary encWireLit := by
+    realize_ppt
+  realize_ppt [PowerSumParams.layerClauses]
 
 /-- **`powerSumCircuit` admits polynomial-time wiring MLE evaluation.** -/
 theorem hasPolyTimeWiringMLE_powerSumCircuit :

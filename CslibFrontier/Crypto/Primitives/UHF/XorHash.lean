@@ -32,6 +32,7 @@ optimal difference and collision bounds for the ideal table. The finite PRF redu
 
 ## Main results
 
+* `Cslib.Crypto.UHF.xorHash_set`: replacing one block updates two table contributions.
 * `Cslib.Crypto.UHF.uniform_xorHash_sub`: the digest difference of distinct messages is uniform.
 * `Cslib.Crypto.UHF.isDeltaUniversalHash_xorHash`: the ideal table gives difference universality
   with bound `1 / |Y|`.
@@ -63,6 +64,35 @@ uses any additive commutative monoid, with bit-string addition giving the source
 @[expose] def xorHash [AddCommMonoid Y] (f : X × Fin ℓ → Y)
     (m : {xs : List X // xs.length ≤ ℓ}) : Y :=
   ∑ i : Fin m.val.length, f (xorHashQueryAt m i)
+
+/-- Replacing a block subtracts its former table value and adds the new value at the same
+position. All other summands retain their position tags. -/
+theorem xorHash_set [AddCommGroup Y] (f : X × Fin ℓ → Y)
+    (m : {xs : List X // xs.length ≤ ℓ}) (i : Fin m.val.length) (block : X) :
+    xorHash f ⟨m.val.set i block, by simpa only [List.length_set] using m.property⟩ =
+      xorHash f m - f (xorHashQueryAt m i) + f (block, i.castLE m.property) := by
+  let edited : {xs : List X // xs.length ≤ ℓ} :=
+    ⟨m.val.set i block, by simpa only [List.length_set] using m.property⟩
+  let valueAt (j : Fin m.val.length) := f (xorHashQueryAt m j)
+  let newValue := f (block, i.castLE m.property)
+  change xorHash f edited = xorHash f m - valueAt i + newValue
+  have hlen : edited.val.length = m.val.length := List.length_set
+  have hsum : xorHash f edited = ∑ j, Function.update valueAt i newValue j := by
+    unfold xorHash
+    refine Fintype.sum_equiv (finCongr hlen) _ _ fun j => ?_
+    by_cases h : j.val = i.val
+    · have hj : finCongr hlen j = i := Fin.ext h
+      rw [hj, Function.update_self]
+      have hpos : j.castLE edited.property = i.castLE m.property := Fin.ext h
+      simpa [xorHashQueryAt, edited, newValue, h] using congrArg (fun k => f (block, k)) hpos
+    · have hj : finCongr hlen j ≠ i := fun he => h (congrArg Fin.val he)
+      rw [Function.update_of_ne hj]
+      have hpos : j.castLE edited.property = (finCongr hlen j).castLE m.property := Fin.ext rfl
+      simpa [xorHashQueryAt, edited, valueAt, List.getElem_set_ne (Ne.symm h)] using
+        congrArg (fun k => f (m.val[j.val]'(hlen ▸ j.isLt), k)) hpos
+  rw [hsum, Finset.sum_update_of_mem (Finset.mem_univ i), Finset.sdiff_singleton_eq_erase]
+  change newValue + (∑ j ∈ Finset.univ.erase i, valueAt j) = (∑ j, valueAt j) - valueAt i + newValue
+  rw [← Finset.sum_erase_add _ valueAt (Finset.mem_univ i), add_sub_cancel_right, add_comm]
 
 private def taggedBlocks (m : {xs : List X // xs.length ≤ ℓ}) : Finset (X × Fin ℓ) :=
   Finset.univ.map (xorHashQueryAt m)

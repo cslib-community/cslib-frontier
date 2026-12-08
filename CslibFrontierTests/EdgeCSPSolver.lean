@@ -154,6 +154,12 @@ example : Program.safeImprove ⟨[], []⟩ = none := by decide
 -- Complete ordinary native certificates have no input-validity runtime premise.
 example : evenEdgeSAT ∈ Cslib.Complexity.P (encCSP encTable Turing.MultiTapeTM.encNat) :=
   evenEdgeSAT_mem_P
+-- `Program.encOptimizeState` reproduces the exact former pair wire layout.
+example (bits : List Bool) (stopped : Bool) :
+    Program.encOptimizeState ⟨bits, stopped⟩ =
+      Turing.MultiTapeTM.encProd (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBool)
+        Turing.MultiTapeTM.encBool (bits, stopped) :=
+  rfl
 example : Turing.MultiTapeTM.ComputableInPolyTime EdgeSolver.optimize
     (encCSP encTable Turing.MultiTapeTM.encNat)
     (Turing.MultiTapeTM.encSilentOption (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBool)) :=

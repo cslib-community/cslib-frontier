@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle.Closure
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Function
 import CslibFrontier.Computability.Complexity.Classes.PP.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
 
 /-!
 # Decision and function levels of the counting hierarchy

@@ -19,30 +19,33 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Deterministic estimation of Fourier coefficients and bucket weights
+# Accuracy and query bounds for Fourier coefficient and bucket-weight estimates
+
+This module proves the accuracy and query-count steps toward the deterministic
+`poly(n, s, 1/ε)` algorithms of [O'Donnell, Propositions 6.40 and 6.41][ODonnell2014]
+(arXiv:2105.10386v1, §6.4, printed pp. 157–158). The machine implementations and running-time
+bounds remain open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
 
 A *sample space* `g : σ → ι → Bool` lists the points `g s` of the cube, one for each seed `s` of a
-finite type `σ`; it is `δ`-biased when the image of the uniform distribution on the seeds is
-(`IsSmallBias δ ((PMF.uniformOfFintype σ).map g)`). Averaging `f (g s) χ_U(g s)` over the seeds
-estimates the Fourier coefficient `f̂(U)` (`BitString.sampleSpaceCoeff`). The estimate reads `f`
-only at the points of the sample space (`BitString.sampleSpaceCoeff_congr`,
-`BitString.sampleSpacePoints`), one query per seed (`BitString.length_sampleSpacePoints`), so it is
-deterministic. Since `‖(f χ_U)^‖₁ = ‖f̂‖₁`, Lemma 6.38 for `f χ_U` makes it accurate to within
-`‖f̂‖₁ δ` (`BitString.abs_sampleSpaceCoeff_sub_fourierCoeff_le`)
-[O'Donnell, Proposition 6.40][ODonnell2014].
+finite type `σ`. It is `δ`-biased when the image of the uniform distribution on the seeds is
+`δ`-biased (`IsSmallBias δ ((PMF.uniformOfFintype σ).map g)`). Averaging `f (g s) χ_U(g s)` over
+the seeds estimates the Fourier coefficient `f̂(U)` (`BitString.sampleSpaceCoeff`). The estimate
+depends on `f` only at the points of the sample space (`BitString.sampleSpaceCoeff_congr`,
+`BitString.sampleSpacePoints`), with one list entry per seed (`BitString.length_sampleSpacePoints`).
+Since `‖(f χ_U)^‖₁ = ‖f̂‖₁`, Lemma 6.38 for `f χ_U` gives the error bound
+`‖f̂‖₁ δ` (`BitString.abs_sampleSpaceCoeff_sub_fourierCoeff_le`).
 
-The bucket weight `W^{S | J̄}[f] = 𝔼_z f_{J|z}^(S)²` (`BitString.bucketWeight`, where `f_{J|z}`
-fixes the coordinates outside `J` to `z`) is estimated by drawing `z` from a second sample space
-`h`, estimating each coefficient `f_{J|z}^(S)` from `g`, and averaging the squares
-(`BitString.sampleSpaceBucketWeight`). It reads `f` only at the points `(g s, h t)`, which take the
-coordinates in `J` from `g s` and the others from `h t` (`BitString.sampleSpaceBucketWeight_congr`,
+For the bucket weight `W^{S | J̄}[f] = 𝔼_z f_{J|z}^(S)²` (`BitString.bucketWeight`), the estimate
+(`BitString.sampleSpaceBucketWeight`) averages the squares of the coefficient estimates from `g`
+of the restrictions fixing the coordinates outside `J` to each point of a second sample space `h`.
+It depends on `f` only at the points `(g s, h t)`, which take the coordinates in `J` from `g s`
+and the others from `h t` (`BitString.sampleSpaceBucketWeight_congr`,
 `BitString.sampleSpaceBucketPoints`). For `|f| ≤ 1` it is within `2 ‖f̂‖₁ δ₁ + ‖f̂‖₁² δ₂` of the
 bucket weight when `g` is `δ₁`-biased and `h` is `δ₂`-biased
-(`BitString.abs_sampleSpaceBucketWeight_sub_bucketWeight_le`)
-[O'Donnell, Proposition 6.41][ODonnell2014]: restrictions and the function `z ↦ f_{J|z}^(S)` have
-spectral norm at most `‖f̂‖₁` (Exercise 3.7(a), and a consequence of Proposition 3.21, in
-`SpectralNorm`), so Proposition 6.40 estimates each coefficient and Corollary 6.39 fools its
-square.
+(`BitString.abs_sampleSpaceBucketWeight_sub_bucketWeight_le`). Restrictions and the function
+`z ↦ f_{J|z}^(S)` have spectral norm at most `‖f̂‖₁` (Exercise 3.7(a) and a consequence of
+Proposition 3.21 in `SpectralNorm`), so the coefficient error bound controls each estimate and
+Corollary 6.39 controls the average of the squared coefficients.
 
 Some sample space, obtained from the powering construction of Alon, Goldreich, Håstad and Peralta
 (`BitString.exists_isSmallBias_uniformOfFintype_map`), bounds the query counts: for `n` coordinates,
@@ -50,9 +53,8 @@ spectral norm at most `s` and error `ε`, a seed of `2 m` bits with `4 ^ m ≤ 4
 suffices for the coefficients (`BitString.exists_abs_sampleSpaceCoeff_sub_fourierCoeff_le`), and the
 bucket weights of functions with `|f| ≤ 1` are read from `(4 ^ m) ²` points with
 `4 ^ m ≤ 4 (n (2 s + s²) / ε + 1) ²`
-(`BitString.exists_abs_sampleSpaceBucketWeight_sub_bucketWeight_le`). These theorems only assert
-that such a sample space exists. They are the query bounds behind the polynomial running times of
-Propositions 6.40 and 6.41; the running time itself is not certified by a machine model.
+(`BitString.exists_abs_sampleSpaceBucketWeight_sub_bucketWeight_le`). The existence statements
+use a sample space chosen independently of `f` and count the list entries with multiplicity.
 
 ## Main definitions
 
@@ -63,10 +65,12 @@ Propositions 6.40 and 6.41; the running time itself is not certified by a machin
 
 ## Main results
 
-* `Cslib.BitString.abs_sampleSpaceCoeff_sub_fourierCoeff_le`,
-  `Cslib.BitString.exists_abs_sampleSpaceCoeff_sub_fourierCoeff_le`: Proposition 6.40.
-* `Cslib.BitString.abs_sampleSpaceBucketWeight_sub_bucketWeight_le`,
-  `Cslib.BitString.exists_abs_sampleSpaceBucketWeight_sub_bucketWeight_le`: Proposition 6.41.
+* `Cslib.BitString.abs_sampleSpaceCoeff_sub_fourierCoeff_le` and
+  `Cslib.BitString.exists_abs_sampleSpaceCoeff_sub_fourierCoeff_le` bound the coefficient error
+  for a given sample space and give a sample space of bounded size for a prescribed error.
+* `Cslib.BitString.abs_sampleSpaceBucketWeight_sub_bucketWeight_le` and
+  `Cslib.BitString.exists_abs_sampleSpaceBucketWeight_sub_bucketWeight_le` give the corresponding
+  bounds for bucket weights.
 
 ## Usage
 
@@ -78,20 +82,17 @@ it is `δ`-biased when `IsSmallBias δ ((PMF.uniformOfFintype σ).map g)` holds;
 explicit list of points, its length, and a `_congr` theorem saying that the output depends only on
 the values of `f` at those points. Both estimators use the same seeds for every `U`, `J` and `S`.
 The bucket weight is `bucketWeight f J S` from
-`CslibFrontier.Foundations.BooleanAnalysis.BucketWeight`; the restriction keeps the coordinates in
-`J` free. Proposition 6.41 is stated for every `f` with `|f x| ≤ 1`, not only for `±1`-valued `f`.
-The existence theorems take a sample space from the powering construction, itself an existence
-theorem; their bound on
-`Fintype.card (BitString (2 * m))` makes the coefficient estimate read `O(n² s² / ε²)` points. The
-book's statements are about running time: here only the queried points and their number are
-certified, and no machine model is involved. The checked clients in
+`CslibFrontier.Foundations.BooleanAnalysis.BucketWeight`. The restriction keeps the coordinates in
+`J` free, and the book's Proposition 6.41 uses `S ⊆ J` and `±1`-valued `f`. The Lean bounds
+apply to arbitrary `J` and `S` and to real-valued `f` with `|f x| ≤ 1`. The checked clients in
 [CslibFrontierTests/BooleanAnalysisDeterministicEstimation.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisDeterministicEstimation.lean)
 show that the whole cube, listed once, gives exact estimates and that a single seed gives values
 at a point. On a thousand bits, a sample space from the existence theorems estimates a character's
 coefficient within `1/10`, and its estimate of the bucket containing the character is at least
-`9/10`. [O'Donnell, Theorems 6.42 and 6.43][ODonnell2014], the deterministic learners, are not
-formalized: the Kushilevitz–Mansour error analysis `uniformError_kmHypothesis_le` is stated for
-sampled estimates (`KMAccurate`) and would first have to be generalized to arbitrary estimates.
+`9/10`. The deterministic learners of [O'Donnell, Theorems 6.42 and 6.43][ODonnell2014] remain
+open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). To apply the
+Kushilevitz–Mansour error analysis `uniformError_kmHypothesis_le` with these estimates, its
+sampled-estimate hypothesis (`KMAccurate`) would first have to be generalized.
 
 ## References
 
@@ -134,8 +135,7 @@ theorem sampleSpaceCoeff_def (g : σ → ι → Bool) (f : (ι → Bool) → ℝ
     sampleSpaceCoeff g f U = 𝔼 s, f (g s) * chi ℝ U (g s) := by
   rw [sampleSpaceCoeff]
 
-/-- **The coefficient estimate is deterministic**: it depends only on the values of `f` at the
-points of the sample space. -/
+/-- The coefficient estimate depends only on the values of `f` at the points of the sample space. -/
 theorem sampleSpaceCoeff_congr (g : σ → ι → Bool) {f f' : (ι → Bool) → ℝ}
     (h : ∀ x ∈ sampleSpacePoints g, f x = f' x) (U : Finset ι) :
     sampleSpaceCoeff g f U = sampleSpaceCoeff g f' U := by
@@ -183,8 +183,8 @@ theorem sampleSpaceBucketWeight_def (g : σ → ι → Bool) (h : τ → ι → 
       𝔼 t, sampleSpaceCoeff g (fun x => f (J.piecewise x (h t))) S ^ 2 := by
   rw [sampleSpaceBucketWeight]
 
-/-- **The bucket-weight estimate is deterministic**: it depends only on the values of `f` at the
-points of `sampleSpaceBucketPoints g h J`. -/
+/-- The bucket-weight estimate depends only on the values of `f` at the points of
+`sampleSpaceBucketPoints g h J`. -/
 theorem sampleSpaceBucketWeight_congr (g : σ → ι → Bool) (h : τ → ι → Bool) {f f' : (ι → Bool) → ℝ}
     {J : Finset ι} (hf : ∀ x ∈ sampleSpaceBucketPoints g h J, f x = f' x) (S : Finset ι) :
     sampleSpaceBucketWeight g h f J S = sampleSpaceBucketWeight g h f' J S := by
@@ -197,9 +197,9 @@ theorem sampleSpaceBucketWeight_congr (g : σ → ι → Bool) (h : τ → ι �
 
 variable [Fintype ι]
 
-/-- **Deterministic estimation of a Fourier coefficient**
-[O'Donnell, Proposition 6.40][ODonnell2014]: if the sample space `g` is `δ`-biased, with
-`δ ≥ 0`, then its estimate of `f̂(U)` is within `‖f̂‖₁ δ`. -/
+/-- The accuracy step in the proof of [O'Donnell, Proposition 6.40][ODonnell2014].
+If the sample space `g` is `δ`-biased, with `δ ≥ 0`, then its estimate of `f̂(U)` is within
+`‖f̂‖₁ δ`. -/
 theorem abs_sampleSpaceCoeff_sub_fourierCoeff_le [Nonempty σ] {δ : ℝ} (hδ : 0 ≤ δ)
     {g : σ → ι → Bool} (hg : IsSmallBias δ ((PMF.uniformOfFintype σ).map g))
     (f : (ι → Bool) → ℝ) (U : Finset ι) :
@@ -225,11 +225,11 @@ private theorem card_bitString_two_mul (m : ℕ) :
   push_cast
   ring
 
-/-- **A deterministic coefficient estimator with few queries**
-[O'Donnell, Proposition 6.40][ODonnell2014]: for `n` coordinates, `s ≥ 0` and `ε > 0`, some sample
-space on `2 m` seed bits with `4 ^ m ≤ 4 (n s / ε + 1) ²`, obtained from the powering construction
+/-- An existence and query-count step toward [O'Donnell, Proposition 6.40][ODonnell2014].
+For `n` coordinates, `s ≥ 0` and `ε > 0`, some sample space `g` on `2 m` seed bits with
+`4 ^ m ≤ 4 (n s / ε + 1) ²`, obtained from the powering construction
 (`exists_isSmallBias_uniformOfFintype_map`), estimates every Fourier coefficient of every `f` with
-`‖f̂‖₁ ≤ s` to within `ε`. The estimate reads `f` at the `4 ^ m` points `sampleSpacePoints g`. -/
+`‖f̂‖₁ ≤ s` to within `ε`. The query list `sampleSpacePoints g` has `4 ^ m` entries. -/
 theorem exists_abs_sampleSpaceCoeff_sub_fourierCoeff_le (n : ℕ) {s ε : ℝ} (hs : 0 ≤ s)
     (hε : 0 < ε) :
     ∃ (m : ℕ) (g : BitString (2 * m) → BitString n),
@@ -253,8 +253,8 @@ theorem exists_abs_sampleSpaceCoeff_sub_fourierCoeff_le (n : ℕ) {s ε : ℝ} (
           rw [div_le_iff₀ hε] at hle
           nlinarith
 
-/-- **Deterministic estimation of a bucket weight** [O'Donnell, Proposition 6.41][ODonnell2014]:
-for `|f| ≤ 1`, if the sample spaces `g` and `h` are `δ₁`- and `δ₂`-biased, with `δ₁, δ₂ ≥ 0`, then
+/-- The accuracy step in the proof of [O'Donnell, Proposition 6.41][ODonnell2014].
+For `|f| ≤ 1`, if the sample spaces `g` and `h` are `δ₁`- and `δ₂`-biased, with `δ₁, δ₂ ≥ 0`, then
 their estimate of `W^{S | J̄}[f]` is within `2 ‖f̂‖₁ δ₁ + ‖f̂‖₁² δ₂`. -/
 theorem abs_sampleSpaceBucketWeight_sub_bucketWeight_le [Nonempty σ] [Nonempty τ] {δ₁ δ₂ : ℝ}
     (hδ₁ : 0 ≤ δ₁) (hδ₂ : 0 ≤ δ₂) {g : σ → ι → Bool}
@@ -292,12 +292,12 @@ theorem abs_sampleSpaceBucketWeight_sub_bucketWeight_le [Nonempty σ] [Nonempty 
           |𝔼 t, G (h t) ^ 2 - bucketWeight f J S| := abs_sub_le _ _ _
     _ ≤ 2 * L * δ₁ + L ^ 2 * δ₂ := add_le_add hsum (hfool.trans hGnorm)
 
-/-- **A deterministic bucket-weight estimator with few queries**
-[O'Donnell, Proposition 6.41][ODonnell2014]: for `n` coordinates, `s ≥ 0` and `ε > 0`, some sample
-space `g` on `2 m` seed bits with `4 ^ m ≤ 4 (n (2 s + s²) / ε + 1) ²`, obtained from the powering
-construction (`exists_isSmallBias_uniformOfFintype_map`) and used for both sample spaces,
-estimates every bucket weight of every `f` with `|f| ≤ 1` and `‖f̂‖₁ ≤ s` to within `ε`. The
-estimate reads `f` at the `(4 ^ m) ²` points `sampleSpaceBucketPoints g g J`. -/
+/-- An existence and query-count step toward [O'Donnell, Proposition 6.41][ODonnell2014].
+For `n` coordinates, `s ≥ 0` and `ε > 0`, some sample space `g` on `2 m` seed bits with
+`4 ^ m ≤ 4 (n (2 s + s²) / ε + 1) ²`, obtained from the powering construction
+(`exists_isSmallBias_uniformOfFintype_map`) and used for both sample spaces, estimates every bucket
+weight of every `f` with `|f| ≤ 1` and `‖f̂‖₁ ≤ s` to within `ε`. The query list
+`sampleSpaceBucketPoints g g J` has `(4 ^ m) ²` entries. -/
 theorem exists_abs_sampleSpaceBucketWeight_sub_bucketWeight_le (n : ℕ) {s ε : ℝ} (hs : 0 ≤ s)
     (hε : 0 < ε) :
     ∃ (m : ℕ) (g : BitString (2 * m) → BitString n),

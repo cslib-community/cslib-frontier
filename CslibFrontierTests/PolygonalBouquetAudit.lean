@@ -6,7 +6,7 @@ Authors: Erik Demaine, OpenAI
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Bouquet
 import Lean.Util.CollectAxioms
-import Batteries.Tactic.Lint
+import Batteries.Linter
 
 /-!
 Scoped standard-three-axiom and environment-linter audit of all stored declarations in the
@@ -14,7 +14,7 @@ loop-only realization modules, including private and generated declarations. Thi
 replace independent mathematical review or claim the full geometric/numerical equivalence.
 -/
 
-open Lean Elab Command Batteries.Tactic.Lint in
+open Lean Elab Command Batteries.Linter in
 run_cmd do
   let env := (← getEnv).setExporting false
   let targets : List Name :=

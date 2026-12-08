@@ -1154,11 +1154,6 @@ private noncomputable def assembleQuotPoly {F : Type} [Field F] {q_extra : ℕ} 
     (Q_poly : Fin (q_extra + 1) → F[X]) : F[X] :=
   ∑ j : Fin (q_extra + 1), Polynomial.X ^ (j.val * (k + 1)) * Q_poly j
 
-private lemma monic_zerofierProd {F : Type} [Field F] {w M c_num q_extra : ℕ}
-    (sys : DeepALISystem F w M c_num q_extra) :
-    (zerofierProd sys).Monic :=
-  monic_prod_of_monic _ _ fun m _ => sys.hzerofier_monic m
-
 private lemma monic_zerofierCofactor {F : Type} [Field F] {w M c_num q_extra : ℕ}
     (sys : DeepALISystem F w M c_num q_extra) (m : Fin c_num) :
     (zerofierCofactor sys m).Monic :=

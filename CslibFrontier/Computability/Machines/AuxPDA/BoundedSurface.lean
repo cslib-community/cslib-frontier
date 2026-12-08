@@ -224,19 +224,6 @@ private def windowEquivFin (s : ℕ) : Turing.window s ≃ Fin (2 * s + 1) where
     dsimp only
     omega
 
-/-- Explicit computable bijection between `OutputSummary` and `Fin 3`. -/
-private def outputSummaryEquivFin : OutputSummary ≃ Fin 3 where
-  toFun
-    | .empty => ⟨0, by decide⟩
-    | .accept => ⟨1, by decide⟩
-    | .other => ⟨2, by decide⟩
-  invFun
-    | ⟨0, _⟩ => .empty
-    | ⟨1, _⟩ => .accept
-    | ⟨2, _⟩ => .other
-  left_inv x := by cases x <;> rfl
-  right_inv i := by fin_cases i <;> rfl
-
 /-- Encode a surface state or stack top, with zero for absence and positive codes for values. -/
 @[expose] def optionEquivFin {α : Type*} {m : ℕ} (e : α ≃ Fin m) : Option α ≃ Fin (m + 1) where
   toFun
@@ -325,7 +312,7 @@ def boundedSurfaceEquivFin {k mStack mState : ℕ} {StackSym State : Type*}
   let e2 := (Equiv.prodCongr e1 (workPositionsEquivFin k s)).trans finProdFinEquiv
   let e3 := (Equiv.prodCongr e2 (workContentsEquivFin k s)).trans finProdFinEquiv
   let e4 := (Equiv.prodCongr e3 eStackOpt).trans finProdFinEquiv
-  let e5 := (Equiv.prodCongr e4 outputSummaryEquivFin).trans finProdFinEquiv
+  let e5 := (Equiv.prodCongr e4 OutputSummary.equivFin).trans finProdFinEquiv
   toTuple.trans e5
 
 
@@ -411,7 +398,7 @@ def BoundedSurfaceCfg.digits {k mStack mState : ℕ} {StackSym State : Type*}
     (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) : BoundedSurfaceDigits :=
   ⟨b.inputPos.val, (optionEquivFin eState b.state).val,
     (workPositionsEquivFin k s b.workTapePos).val, (workContentsEquivFin k s b.workTapes).val,
-    (optionEquivFin eStack b.topSym).val, (outputSummaryEquivFin b.outputSummary).val⟩
+    (optionEquivFin eStack b.topSym).val, (OutputSummary.equivFin b.outputSummary).val⟩
 
 /-- The numeric input position reads exactly the bounded surface's input symbol. -/
 theorem BoundedSurfaceCfg.digits_readInput {k mStack mState : ℕ} {StackSym State : Type*}
@@ -609,7 +596,7 @@ theorem BoundedSurfaceCfg.digits_acceptsEmpty {k mStack mState : ℕ} {StackSym 
     (b.digits eStack eState).acceptsEmpty = true ↔ b.IsAcceptingEmpty := by
   rcases b with ⟨pos, state, contents, heads, top, output⟩
   cases state <;> cases top <;> cases output <;> simp [digits, BoundedSurfaceDigits.acceptsEmpty,
-    IsAcceptingEmpty, IsAccepting, optionEquivFin, outputSummaryEquivFin]
+    IsAcceptingEmpty, IsAccepting, optionEquivFin, OutputSummary.equivFin]
 
 /-- Testing the numeric fields of a valid index recognizes accepting empty-stack surfaces. -/
 theorem boundedSurfaceDigits_acceptsEmpty_iff {k mStack mState : ℕ} {StackSym State : Type*}
@@ -787,15 +774,11 @@ theorem BoundedSurfaceCfg.digits_matchesTapeAction {mStack mState : ℕ}
     (newTop : Option StackSym) (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
     (b.digits eStack eState).matchesTapeAction (c.digits eStack eState) input.length s
       act newTop eStack eState = true ↔ applyBoundedTapes? act b newTop = some c := by
-  have hout :
-      MultiTapeNTM.ConfigurationGraph.outputStep (outputSummaryEquivFin b.outputSummary).val
-        act.output = (outputSummaryEquivFin (b.outputSummary.append act.output)).val := by
-    cases b.outputSummary <;> rcases act.output with _ | (_ | _) <;> rfl
   rw [applyBoundedTapes?_eq_some_iff_digits act b c newTop eStack eState]
   simp only [BoundedSurfaceDigits.matchesTapeAction, Bool.and_eq_true, decide_eq_true_eq,
     and_assoc]
-  simp only [BoundedSurfaceCfg.digits, MultiTapeNTM.ConfigurationGraph.inputMove_eq, hout,
-    Fin.val_inj, Equiv.apply_eq_iff_eq]
+  simp only [BoundedSurfaceCfg.digits, MultiTapeNTM.ConfigurationGraph.inputMove_eq,
+    MultiTapeNTM.ConfigurationGraph.outputStep_equivFin, Fin.val_inj, Equiv.apply_eq_iff_eq]
 
 private lemma toSurface_applyBoundedTapes_some (act : Turing.Action k Bool State)
     (b : BoundedSurfaceCfg k StackSym State input s) (newTop : Option StackSym)

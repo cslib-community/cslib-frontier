@@ -9,63 +9,56 @@ module
 
 public import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
 # Concrete security for the Chaum–Pedersen protocol
 
 This module specializes the concrete `Game.IndistinguishableWithin` and `Game.SuccWithin` security
-framework of `CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete` to the ideal-nonce and
-fair-coin Chaum–Pedersen Sigma protocol families (`PrimeOrderGroupFamily.chaumPedersenFamily` and
-`PrimeOrderGroupFamily.chaumPedersenProbFamily`):
+framework of `CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete` to the fair-coin
+Chaum–Pedersen Sigma protocol family `PrimeOrderGroupFamily.chaumPedersenProbFamily`:
 
-* **Concrete Attack Game 20.4 SHVZK**:
-  `indistinguishableWithin_chvzkGame_chaumPedersen` gives `1 / 2 ^ n` concrete indistinguishability
-  for `chaumPedersenFamily`, `indistinguishableWithin_chvzkGame_chaumPedersenProb` gives
-  `2 / 2 ^ n` for the fair-coin `chaumPedersenProbFamily`, and
-  `indistinguishableWithin_chvzkGame_chaumPedersenProb_parallelRepetition` gives
-  `(k n) * (1 / 2) ^ n + (k n) * (1 / 2) ^ n` under `k`-fold parallel repetition.
+* **Concrete Attack Game 20.4 SHVZK under parallel repetition**:
+  `indistinguishableWithin_chvzkGame_chaumPedersenProb_parallelRepetition` establishes
+  `2 * (k n) * (1 / 2) ^ n` concrete indistinguishability under `k`-fold parallel repetition against
+  `parallelSimulator F.chaumPedersenSimulator`.
 * **Concrete `k`-fold parallel soundness amplification**:
-  `chaumPedersen_parallelRepetition_rbrSound`, `chaumPedersen_parallelRepetition_sound`, and
-  `chaumPedersenProb_parallelRepetition_sound` establish plain-model interactive soundness
-  `(1 / F.order d) ^ k` for `k`-fold parallel Chaum–Pedersen on false Diffie–Hellman triples, and
   `succWithin_acceptanceGame_chaumPedersenProb_parallelRepetition` gives the exact
   `Game.SuccWithin` bound `(1 / F.order (d n)) ^ (k n)` against `MaliciousProver` in
-  `acceptanceGame`.
-* **Conditional PoK extraction helper**:
-  `succWithin_acceptanceGame_chaumPedersenProb_of_reduction_le`
-  transfers a `Game.SuccWithin` bound `ε_ext` on `knowledgeExtractor` with fair-coin challenge
-  sampler `schnorrSampleChallenge` (`1 / 2 ^ n`-close to uniform) to
-  `1 / F.order (d n) + 2 / 2 ^ n + √(ε_ext n r)` in `acceptanceGame`. Because it takes a premise on
-  `knowledgeExtractor`, it is an intermediate helper step, not a standalone security theorem;
-  meaningful computational bounds on `ε_ext` require `Within` to charge adversary descriptions or
-  runtime budgets rather than transitions alone.
-* **Tightness and non-vacuity refutation**: `chaumPedersenZeroProver` guesses a fixed challenge
-  tuple `c₀` and responds `0` using commitment `(-c₀ j • v, -c₀ j • w)`, achieving acceptance
+  `acceptanceGame` on false Diffie–Hellman triples.
+* **Conditional Rule-2 PoK transfer step**:
+  `succWithin_bind_acceptanceGame_chaumPedersenProb_of_reduction_within` transfers a
+  `Game.SuccWithin` bound `ε_ext` on `knowledgeExtractor` (over statement distribution `μ`,
+  fair-coin challenge sampler `schnorrSampleChallenge`, extractor word map `schnorrExtractWord`,
+  and separate extractor resource predicate `(WithinExt, mapRes)`) to
+  `1 / F.order (d n) + 2 * (1 / 2) ^ n + √(ε_ext n (mapRes n r))` in `acceptanceGame`
+  (`#4088`, `#5285`, `#5293`).
+* **Tightness, PPT witness, and non-vacuity refutation**: `chaumPedersenZeroProver` reads `(v, w)`
+  from its encoded input statement word, guesses a fixed challenge tuple `c₀`, and responds `0` with
+  commitment `(-c₀ i j • v, -c₀ i j • w)` (`isPPT_chaumPedersenZeroProver`), achieving acceptance
   probability at least `(1 / F.order (d n)) ^ (k n)` on every statement (including false DH
-  triples), which refutes any strictly smaller `Game.SuccWithin` bound
+  triples) and refuting any strictly smaller `Game.SuccWithin` bound
   (`not_succWithin_acceptanceGame_chaumPedersenProb_lt`).
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.chaumPedersenZeroProver`: explicit prover that guesses a
-  fixed challenge tuple `c₀` and responds `0` in `k`-fold parallel Chaum–Pedersen.
+* `Cslib.Crypto.PrimeOrderGroupFamily.chaumPedersenZeroProver`: explicit word-reading prover that
+  guesses a fixed challenge tuple `c₀` and responds `0` in `k`-fold parallel Chaum–Pedersen.
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.indistinguishableWithin_chvzkGame_chaumPedersen`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.indistinguishableWithin_chvzkGame_chaumPedersenProb`,
-  `indistinguishableWithin_chvzkGame_chaumPedersenProb_parallelRepetition`
-* `Cslib.Crypto.PrimeOrderGroupFamily.chaumPedersen_parallelRepetition_rbrSound`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.chaumPedersen_parallelRepetition_sound`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.chaumPedersenProb_parallelRepetition_sound`,
-  `succWithin_acceptanceGame_chaumPedersenProb_parallelRepetition`
-* `Cslib.Crypto.PrimeOrderGroupFamily.succWithin_acceptanceGame_chaumPedersenProb_of_reduction_le`
-* `Cslib.Crypto.PrimeOrderGroupFamily.le_succProbability_acceptanceGame_chaumPedersenZeroProver`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.not_succWithin_acceptanceGame_chaumPedersenProb_lt`
+In namespace `Cslib.Crypto.PrimeOrderGroupFamily`:
+
+* `indistinguishableWithin_chvzkGame_chaumPedersenProb_parallelRepetition`
+* `succWithin_acceptanceGame_chaumPedersenProb_parallelRepetition`
+* `succWithin_bind_acceptanceGame_chaumPedersenProb_of_reduction_within`
+* `isPPT_chaumPedersenZeroProver`
+* `le_succProbability_acceptanceGame_chaumPedersenZeroProver`,
+  `not_succWithin_acceptanceGame_chaumPedersenProb_lt`
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
@@ -74,63 +67,14 @@ open scoped ENNReal NNReal
 
 variable (F : PrimeOrderGroupFamily)
 
-/-! ### Concrete Attack Game 20.4 SHVZK -/
+/-! ### Concrete Attack Game 20.4 SHVZK under parallel repetition -/
 
 section ConcreteSHVZK
-
-/-- Concrete Attack Game 20.4 indistinguishability for the ideal-nonce Chaum–Pedersen protocol
-`F.chaumPedersenFamily` against `F.chaumPedersenSimulator`: advantage is at most `(1 / 2) ^ n`
-over any resource predicate `Within`. -/
-theorem indistinguishableWithin_chvzkGame_chaumPedersen {σ : Type} {Resource : Type*}
-    (setup : ℕ → PMF F.Desc)
-    {Within : ℕ → Resource →
-      CHVZKAdversary (ℕ × F.Desc) (fun i => ZMod (F.order i.2))
-        (fun i => F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2)
-        (fun i => F.Carrier i.2 × F.Carrier i.2) (fun i => ZMod (F.order i.2))
-        (fun i => ZMod (F.order i.2)) σ → Prop} :
-    Game.IndistinguishableWithin
-      (chvzkRealGame F.chaumPedersenFamily
-        (fun i β (u, v, w) => β • F.generator i.2 = v ∧ β • u = w)
-        (fun n => (setup n).map (n, ·)))
-      (chvzkSimGame
-        (fun i β (u, v, w) => β • F.generator i.2 = v ∧ β • u = w)
-        (fun n => (setup n).map (n, ·)) F.chaumPedersenSimulator)
-      Within (fun n _ => (1 / 2 : ℝ≥0) ^ n) := by
-  refine (indistinguishableWithin_chvzkGame_of_closeTo (εP := fun _ _ => 0)
-    (εS := fun n _ => (1 / 2 : ℝ≥0) ^ n)
-    (fun _ => chaumPedersen_specialHVZK) F.simulatorRealizedBy_chaumPedersenSimulator
-    (fun _ _ _ _ _ _ _ _ => CloseTo.refl _) fun n _ i hi => ?_).mono fun n _ => by simp
-  obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
-  rw [one_div_pow, ENNReal.coe_div (pow_ne_zero _ (by norm_num : (2 : ℝ≥0) ≠ 0)),
-    ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_ofNat]
-
-/-- Concrete Attack Game 20.4 indistinguishability for the fair-coin Chaum–Pedersen protocol
-`F.chaumPedersenProbFamily` against `F.chaumPedersenSimulator`: advantage ≤ `2 * (1 / 2) ^ n`
-over any resource predicate `Within`. -/
-theorem indistinguishableWithin_chvzkGame_chaumPedersenProb {σ : Type} {Resource : Type*}
-    (setup : ℕ → PMF F.Desc)
-    {Within : ℕ → Resource →
-      CHVZKAdversary (ℕ × F.Desc) (fun i => ZMod (F.order i.2))
-        (fun i => F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2)
-        (fun i => F.Carrier i.2 × F.Carrier i.2) (fun i => ZMod (F.order i.2))
-        (fun i => ZMod (F.order i.2)) σ → Prop} :
-    Game.IndistinguishableWithin
-      (chvzkRealGame F.chaumPedersenProbFamily
-        (fun i β (u, v, w) => β • F.generator i.2 = v ∧ β • u = w)
-        (fun n => (setup n).map (n, ·)))
-      (chvzkSimGame
-        (fun i β (u, v, w) => β • F.generator i.2 = v ∧ β • u = w)
-        (fun n => (setup n).map (n, ·)) F.chaumPedersenSimulator)
-      Within (fun n _ => 2 * (1 / 2 : ℝ≥0) ^ n) := by
-  intro n _ A _
-  refine (F.advantage_chvzkGame_chaumPedersenProbFamily_le setup A n).trans_eq ?_
-  ext
-  simp [div_eq_mul_inv, NNReal.coe_pow]
 
 /-- Concrete Attack Game 20.4 indistinguishability for `k`-fold parallel repetition of the
 fair-coin Chaum–Pedersen protocol `(F.chaumPedersenProbFamily i).parallelRepetition (k i.1)`
 against `parallelSimulator F.chaumPedersenSimulator (fun i => k i.1)`: advantage is at most
-`(k n : ℝ≥0) * (1 / 2) ^ n + (k n : ℝ≥0) * (1 / 2) ^ n`. -/
+`2 * (k n : ℝ≥0) * (1 / 2) ^ n`. -/
 theorem indistinguishableWithin_chvzkGame_chaumPedersenProb_parallelRepetition
     {σ : Type} {Resource : Type*} (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
     {Within : ℕ → Resource →
@@ -147,11 +91,12 @@ theorem indistinguishableWithin_chvzkGame_chaumPedersenProb_parallelRepetition
         (fun i β (u, v, w) => β • F.generator i.2 = v ∧ β • u = w)
         (fun n => (setup n).map (n, ·))
         (parallelSimulator F.chaumPedersenSimulator fun i => k i.1))
-      Within (fun n _ => (k n : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n + (k n : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n) := by
-  refine indistinguishableWithin_chvzkGame_parallelRepetition (fun i => k i.1) k
+      Within (fun n _ => 2 * (k n : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n) := by
+  refine (indistinguishableWithin_chvzkGame_parallelRepetition (fun i => k i.1) k
     (fun i => F.efficientSpecialHVZK_chaumPedersen_ideal.specialHVZK i)
     F.simulatorRealizedBy_chaumPedersenSimulator
-    (fun n i hi => ?_) (fun n _ i hi x y _ c => ?_) fun n _ i hi => ?_
+    (Within := Within) (εP := fun n _ => (1 / 2 : ℝ≥0) ^ n) (εS := fun n _ => (1 / 2 : ℝ≥0) ^ n)
+    (fun n i hi => ?_) (fun n _ i hi x y _ c => ?_) fun n _ i hi => ?_).mono fun n _ => ?_
   · obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
     exact le_rfl
   · obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
@@ -166,48 +111,14 @@ theorem indistinguishableWithin_chvzkGame_chaumPedersenProb_parallelRepetition
   · obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
     rw [one_div_pow, ENNReal.coe_div (pow_ne_zero _ (by norm_num : (2 : ℝ≥0) ≠ 0)),
       ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_ofNat]
+  · ring_nf
+    exact le_rfl
 
 end ConcreteSHVZK
 
 /-! ### Concrete parallel soundness and PoK transfer -/
 
 section ConcreteSoundness
-
-/-- Plain-model round-by-round soundness of `k`-fold parallel Chaum–Pedersen with challenge error
-`(1 / F.order i.2) ^ k`. -/
-theorem chaumPedersen_parallelRepetition_rbrSound (i : ℕ × F.Desc) (k : ℕ)
-    (langOut : Set Unit := Set.univ) :
-    ((F.chaumPedersenFamily i).parallelRepetition k).toInteractiveVerifier.RbrSound
-      (language (Function.swap fun (β : ZMod (F.order i.2)) (u, v, w) =>
-        β • F.generator i.2 = v ∧ β • u = w))
-      langOut ((1 / (F.order i.2 : ℝ≥0∞)) ^ k, ()) := by
-  simpa only [ZMod.card] using
-    parallelRepetition_rbrSound (F.efficientSpecialSoundness_chaumPedersen.specialSoundness i) k
-      langOut
-
-/-- Plain-model interactive soundness of `k`-fold parallel ideal-nonce Chaum–Pedersen with error
-`(1 / F.order i.2) ^ k`. -/
-theorem chaumPedersen_parallelRepetition_sound (i : ℕ × F.Desc) (k : ℕ)
-    (langOut : Set Unit := Set.univ) :
-    ((F.chaumPedersenFamily i).parallelRepetition k).toInteractiveVerifier.Sound World.plain
-      (language (Function.swap fun (β : ZMod (F.order i.2)) (u, v, w) =>
-        β • F.generator i.2 = v ∧ β • u = w))
-      langOut ((1 / (F.order i.2 : ℝ≥0∞)) ^ k) := by
-  simpa only [ZMod.card] using
-    parallelRepetition_sound (F.efficientSpecialSoundness_chaumPedersen.specialSoundness i) k
-      langOut
-
-/-- Plain-model interactive soundness of `k`-fold parallel fair-coin Chaum–Pedersen with error
-`(1 / F.order i.2) ^ k`. -/
-theorem chaumPedersenProb_parallelRepetition_sound (i : ℕ × F.Desc) (k : ℕ)
-    (langOut : Set Unit := Set.univ) :
-    ((F.chaumPedersenProbFamily i).parallelRepetition k).toInteractiveVerifier.Sound World.plain
-      (language (Function.swap fun (β : ZMod (F.order i.2)) (u, v, w) =>
-        β • F.generator i.2 = v ∧ β • u = w))
-      langOut ((1 / (F.order i.2 : ℝ≥0∞)) ^ k) := by
-  simpa only [ZMod.card] using
-    parallelRepetition_sound (F.efficientSpecialSoundness_chaumPedersenProb.specialSoundness i) k
-      langOut
 
 /-- Concrete `Game.SuccWithin` soundness bound `(1 / F.order (d n)) ^ (k n)` for `k`-fold parallel
 fair-coin Chaum–Pedersen against `MaliciousProver` on any family of false Diffie–Hellman triples
@@ -226,54 +137,53 @@ theorem succWithin_acceptanceGame_chaumPedersenProb_parallelRepetition {Resource
   simpa only [ZMod.card] using
     succWithin_acceptanceGame_parallelRepetition
       (P := F.chaumPedersenProbFamily) (enc := F.chaumPedersenEncoding)
-      (encW := fun i => F.encScalar i.2)
       (R := fun i β (u, v, w) => β • F.generator i.2 = v ∧ β • u = w)
       F.efficientSpecialSoundness_chaumPedersenProb.specialSoundness
-      (fun i => k i.1) F.efficientSpecialSoundness_chaumPedersenProb.polyTime.choose_spec.2
-      (idx := fun n => (n, d n)) hy (Within := Within)
+      (fun i => k i.1) (idx := fun n => (n, d n)) hy (Within := Within)
 
-private theorem extractorRealizedBy_chaumPedersenWord :
-    ExtractorRealizedBy F.chaumPedersenEncoding (fun i => F.encScalar i.2) F.chaumPedersenExtract
-      F.schnorrExtractWord := by
-  intro i _ _ c z c' z'
-  simp only [schnorrExtractWord, chaumPedersenEncoding, encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits, chaumPedersenExtract,
-    ZMod.val_natCast, extractNat, Nat.mod_mod]
-
-/-- Conditional PoK transfer helper (not a standalone headline; see `policy/statements.md`,
-"Faithful headlines"): using the fair-coin challenge sampler `F.schnorrSampleChallenge`
-(`1 / 2 ^ n`-close to uniform) and extractor `F.schnorrExtractWord`, a `Game.SuccWithin` bound
-`ε_ext n r` on `knowledgeExtractor` in `extractionGame` yields acceptance probability at most
-`1 / F.order (d n) + 2 * (1 / 2) ^ n + √(ε_ext n r)` in `acceptanceGame` for
-`chaumPedersenProbFamily`. Meaningful computational bounds on `ε_ext` require `Within` to charge
-adversary descriptions or runtime budgets, not transitions alone. -/
-theorem succWithin_acceptanceGame_chaumPedersenProb_of_reduction_le {Resource : Type*}
-    (d : ℕ → F.Desc)
-    {y : ∀ n, F.Carrier (d n) × F.Carrier (d n) × F.Carrier (d n)}
-    {Within : ℕ → Resource → MaliciousProver (ℕ × F.Desc) → Prop}
-    {ε_ext : ℕ → Resource → ℝ≥0}
-    (hext : Game.SuccWithin
-      (fun A n => extractionGame F.chaumPedersenEncoding (fun i => F.encScalar i.2)
-        (fun i β (u, v, w) => β • F.generator i.2 = v ∧ β • u = w)
+/-- Conditional Rule-2 PoK algebraic transfer step (not a standalone cited headline; tracked in
+`#4088`, `#5285`, `#5293`; see `policy/statements.md`, "Faithful headlines"): over a statement
+distribution `μ n : PMF (F.Carrier (d n) × F.Carrier (d n) × F.Carrier (d n))`, using the fair-coin
+challenge sampler `F.schnorrSampleChallenge` (`1 / 2 ^ n`-close to uniform) and extractor
+`F.schnorrExtractWord`, a `Game.SuccWithin` bound `ε_ext n (mapRes n r)` on `knowledgeExtractor`
+under `(WithinExt, mapRes)` yields average acceptance probability at most
+`1 / F.order (d n) + 2 * (1 / 2) ^ n + √(ε_ext n (mapRes n r))` in `acceptanceGame` for
+`chaumPedersenProbFamily`. Meaningful computational bounds on `ε_ext` require `WithinExt` to charge
+adversary descriptions and runtime budgets rather than transitions alone (`#5285`). -/
+theorem succWithin_bind_acceptanceGame_chaumPedersenProb_of_reduction_within
+    {Resource ExtResource : Type*} (d : ℕ → F.Desc)
+    (μ : ∀ n, PMF (F.Carrier (d n) × F.Carrier (d n) × F.Carrier (d n)))
+    {WithinAcc : ℕ → Resource → MaliciousProver (ℕ × F.Desc) → Prop}
+    {WithinExt : ℕ → ExtResource → ((ℕ × F.Desc) × List Bool → ProbComp (List Bool)) → Prop}
+    (mapRes : ℕ → Resource → ExtResource)
+    {ε_ext : ℕ → ExtResource → ℝ≥0}
+    (hmap : ∀ n r A, WithinAcc n r A →
+      WithinExt n (mapRes n r)
         (knowledgeExtractor F.chaumPedersenEncoding F.schnorrSampleChallenge
-          F.schnorrExtractWord A) (n, d n) (y n))
-      Within ε_ext) :
+          F.schnorrExtractWord A))
+    (hext : Game.SuccWithin
+      (fun E n => (μ n).bind fun y =>
+        extractionGame F.chaumPedersenEncoding (fun i => F.encScalar i.2)
+          (fun i β (u, v, w) => β • F.generator i.2 = v ∧ β • u = w) E (n, d n) y)
+      WithinExt ε_ext) :
     Game.SuccWithin
-      (fun A n => acceptanceGame F.chaumPedersenProbFamily F.chaumPedersenEncoding A
-        (n, d n) (y n) (PMF.uniformOfFintype (ZMod (F.order (d n)))))
-      Within
+      (fun A n => (μ n).bind fun y =>
+        acceptanceGame F.chaumPedersenProbFamily F.chaumPedersenEncoding A
+          (n, d n) y (PMF.uniformOfFintype (ZMod (F.order (d n)))))
+      WithinAcc
       (fun n r =>
         1 / (F.order (d n) : ℝ≥0) + 2 * (1 / 2 : ℝ≥0) ^ n +
-          ⟨√(ε_ext n r), Real.sqrt_nonneg _⟩) := by
+          ⟨√(ε_ext n (mapRes n r)), Real.sqrt_nonneg _⟩) := by
   simpa only [ZMod.card] using
-    succWithin_acceptanceGame_of_reduction_le
+    succWithin_bind_acceptanceGame_of_reduction_within
       (P := F.chaumPedersenProbFamily) (enc := F.chaumPedersenEncoding)
       (encW := fun i => F.encScalar i.2)
       F.efficientSpecialSoundness_chaumPedersenProb.specialSoundness
-      F.extractorRealizedBy_chaumPedersenWord
-      F.schnorrSampleChallenge (idx := fun n => (n, d n)) (y := y)
-      (δ := fun n _ => (1 / 2 : ℝ≥0) ^ n)
-      (fun n _ => by simpa [one_div_pow] using F.closeTo_schnorrSampleChallenge (n, d n)) hext
+      F.extractorRealizedBy_chaumPedersen
+      F.schnorrSampleChallenge (idx := fun n => (n, d n)) μ
+      (mapRes := mapRes) (δ := fun n _ => (1 / 2 : ℝ≥0) ^ n)
+      (fun n _ => by simpa [one_div_pow] using F.closeTo_schnorrSampleChallenge (n, d n))
+      hmap hext
 
 end ConcreteSoundness
 
@@ -281,94 +191,247 @@ end ConcreteSoundness
 
 section BoundaryRefutations
 
-/-- Explicit prover that guesses a fixed challenge tuple `c₀ i` in `k i.1`-fold parallel
-Chaum–Pedersen on statement `y i = (u, v, w)` by committing `(-c₀ i j • v, -c₀ i j • w)` and
-responding `0` on every coordinate. -/
-noncomputable def chaumPedersenZeroProver (k : ℕ → ℕ)
-    (y : ∀ i : ℕ × F.Desc, F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2)
+/-- Explicit word-reading prover that reads `(v, w)` from its input statement word, guesses a fixed
+challenge tuple `c₀ i` in `k i.1`-fold parallel Chaum–Pedersen, computes commitment words
+`(-c₀ i j • v, -c₀ i j • w)` via `F.smul`, and responds `0` on every coordinate. -/
+def chaumPedersenZeroProver (k : ℕ → ℕ)
     (c₀ : ∀ i : ℕ × F.Desc, Fin (k i.1) → ZMod (F.order i.2)) :
     MaliciousProver (ℕ × F.Desc) where
-  commit i _ :=
-    let (_, v, w) := y i
-    pure ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).commitment i
-      (fun j => (-c₀ i j • v, -c₀ i j • w)), [])
+  commit i yWord :=
+    let vWord := undelimit (dropDelimited yWord)
+    let wWord := dropDelimited (dropDelimited yWord)
+    let ts := (List.range (k i.1)).map fun j =>
+      let e := F.order i.2 - if h : j < k i.1 then (c₀ i ⟨j, h⟩).val else 0
+      encProd encBits encBits (F.smul (i.2, e, vWord), F.smul (i.2, e, wWord))
+    pure (encList encBits ts, [])
   respond i _ _ :=
-    pure ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).response i 0)
+    pure (encList encBits (List.replicate (k i.1) (encNat 0)))
+
+/-- When the repetition count `k` and challenge schedule `c₀` are computable in polynomial time,
+`F.chaumPedersenZeroProver k c₀` is uniform strict PPT. -/
+theorem isPPT_chaumPedersenZeroProver {k : ℕ → ℕ}
+    {c₀ : ∀ i : ℕ × F.Desc, Fin (k i.1) → ZMod (F.order i.2)}
+    (hk : ComputableInPolyTime k encUnary encUnary)
+    (hc₀ : ComputableInPolyTime
+      (fun p : (ℕ × F.Desc) × ℕ => if h : p.2 < k p.1.1 then (c₀ p.1 ⟨p.2, h⟩).val else 0)
+      (encProd F.chaumPedersenEncoding.index encUnary) encNat) :
+    (F.chaumPedersenZeroProver k c₀).IsPPT F.chaumPedersenEncoding.index where
+  commit := by
+    let encIn := encProd F.chaumPedersenEncoding.index encBits
+    let encPar := encProd F.chaumPedersenEncoding.index (encProd encBits encBits)
+    let step : ((ℕ × F.Desc) × List Bool × List Bool) × ℕ → List Bool := fun q =>
+      let e := F.order q.1.1.2 - if h : q.2 < k q.1.1.1 then (c₀ q.1.1 ⟨q.2, h⟩).val else 0
+      encProd encBits encBits (F.smul (q.1.1.2, e, q.1.2.1), F.smul (q.1.1.2, e, q.1.2.2))
+    change IsPPTOn encIn (encProd encBits encBits) fun p : (ℕ × F.Desc) × List Bool =>
+      pure (encList encBits ((List.range (k p.1.1)).map fun j => step
+        ((p.1, undelimit (dropDelimited p.2), dropDelimited (dropDelimited p.2)), j)),
+        ([] : List Bool))
+    have hpar : ComputableInPolyTime
+        (fun p : (ℕ × F.Desc) × List Bool =>
+          (p.1, undelimit (dropDelimited p.2), dropDelimited (dropDelimited p.2)))
+        encIn encPar := by
+      dsimp only [encIn, encPar, chaumPedersenEncoding]
+      fun_prop
+    have hrng : ComputableInPolyTime
+        (fun p : (ℕ × F.Desc) × List Bool => List.range (k p.1.1))
+        encIn (encList encUnary) := by
+      refine ComputableInPolyTime.range.comp (hk.comp ?_)
+      dsimp only [encIn, chaumPedersenEncoding]
+      fun_prop
+    have hq : ComputableInPolyTime
+        (fun q : ((ℕ × F.Desc) × List Bool × List Bool) × ℕ => (q.1.1, q.2))
+        (encProd encPar encUnary) (encProd F.chaumPedersenEncoding.index encUnary) := by
+      dsimp only [encPar, chaumPedersenEncoding]
+      fun_prop
+    have hc₀' : ComputableInPolyTime
+        (fun q : ((ℕ × F.Desc) × List Bool × List Bool) × ℕ =>
+          if h : q.2 < k q.1.1.1 then (c₀ q.1.1 ⟨q.2, h⟩).val else 0)
+        (encProd encPar encUnary) encNat :=
+      hc₀.comp hq
+    have hexp : ComputableInPolyTime
+        (fun q : ((ℕ × F.Desc) × List Bool × List Bool) × ℕ =>
+          F.order q.1.1.2 - if h : q.2 < k q.1.1.1 then (c₀ q.1.1 ⟨q.2, h⟩).val else 0)
+        (encProd encPar encUnary) encNat := by
+      have hd : ComputableInPolyTime
+          (fun q : ((ℕ × F.Desc) × List Bool × List Bool) × ℕ => q.1.1.2)
+          (encProd encPar encUnary) F.encDesc := by
+        dsimp only [encPar, chaumPedersenEncoding]
+        fun_prop
+      exact ComputableInPolyTime.binary_sub' (F.computableInPolyTime_order_comp hd) hc₀'
+    have hstep : ComputableInPolyTime step (encProd encPar encUnary) encBits := by
+      have hd : ComputableInPolyTime
+          (fun q : ((ℕ × F.Desc) × List Bool × List Bool) × ℕ => q.1.1.2)
+          (encProd encPar encUnary) F.encDesc := by
+        dsimp only [encPar, chaumPedersenEncoding]
+        fun_prop
+      have hv : ComputableInPolyTime
+          (fun q : ((ℕ × F.Desc) × List Bool × List Bool) × ℕ => q.1.2.1)
+          (encProd encPar encUnary) encBits := by
+        dsimp only [encPar, chaumPedersenEncoding]
+        fun_prop
+      have hw : ComputableInPolyTime
+          (fun q : ((ℕ × F.Desc) × List Bool × List Bool) × ℕ => q.1.2.2)
+          (encProd encPar encUnary) encBits := by
+        dsimp only [encPar, chaumPedersenEncoding]
+        fun_prop
+      have hsv := F.computableInPolyTime_smul_comp hd hexp hv
+      have hsw := F.computableInPolyTime_smul_comp hd hexp hw
+      exact (ComputableInPolyTime.of_eq (f := encProd encBits encBits)
+        (encOut := encBits) fun _ => rfl).comp (hsv.prod hsw)
+    have hts := ComputableInPolyTime.mapWith hstep hpar hrng
+    have hcomm : ComputableInPolyTime
+        (fun p : (ℕ × F.Desc) × List Bool =>
+          encList encBits ((List.range (k p.1.1)).map fun j => step
+            ((p.1, undelimit (dropDelimited p.2), dropDelimited (dropDelimited p.2)), j)))
+        encIn encBits :=
+      (ComputableInPolyTime.of_eq (f := encList encBits) (encOut := encBits)
+        fun _ => rfl).comp hts
+    exact (hcomm.prod (ComputableInPolyTime.const [])).isPPTOn
+  respond := by
+    change IsPPTOn (encProd F.chaumPedersenEncoding.index (encProd encBits encBits)) encBits
+      fun p : (ℕ × F.Desc) × List Bool × List Bool =>
+        pure (encList encBits (List.replicate (k p.1.1) (encNat 0)))
+    have hk' : ComputableInPolyTime
+        (fun p : (ℕ × F.Desc) × List Bool × List Bool => k p.1.1)
+        (encProd F.chaumPedersenEncoding.index (encProd encBits encBits)) encUnary := by
+      refine hk.comp ?_
+      dsimp only [chaumPedersenEncoding]
+      fun_prop
+    have hrep := ComputableInPolyTime.replicate hk'
+      (ComputableInPolyTime.const (encOut := encBits) (encNat 0))
+    have hword : ComputableInPolyTime
+        (fun p : (ℕ × F.Desc) × List Bool × List Bool =>
+          encList encBits (List.replicate (k p.1.1) (encNat 0)))
+        (encProd F.chaumPedersenEncoding.index (encProd encBits encBits)) encBits :=
+      (ComputableInPolyTime.of_eq (f := encList encBits) (encOut := encBits)
+        fun _ => rfl).comp hrep
+    exact hword.isPPTOn
+
+private theorem chaumPedersenZeroProver_commit_eq (k : ℕ → ℕ)
+    (c₀ : ∀ i : ℕ × F.Desc, Fin (k i.1) → ZMod (F.order i.2))
+    (i : ℕ × F.Desc) (y : F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2) :
+    (F.chaumPedersenZeroProver k c₀).commit i (F.chaumPedersenEncoding.statement i y) =
+      pure ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).commitment i
+        (fun j => (-c₀ i j • y.2.1, -c₀ i j • y.2.2)), []) := by
+  obtain ⟨u, v, w⟩ := y
+  have hvy : undelimit (dropDelimited (F.chaumPedersenEncoding.statement i (u, v, w))) =
+      F.encode i.2 v := by
+    simp [chaumPedersenEncoding, encodeEmbedding]
+  have hwy : dropDelimited (dropDelimited (F.chaumPedersenEncoding.statement i (u, v, w))) =
+      F.encode i.2 w := by
+    simp [chaumPedersenEncoding, encodeEmbedding]
+  have hsmul (j : Fin (k i.1)) (x : F.Carrier i.2) :
+      F.smul (i.2, F.order i.2 - (c₀ i j).val, F.encode i.2 x) =
+        F.encode i.2 (-c₀ i j • x) := by
+    rw [F.smul_encode, Nat.cast_sub (ZMod.val_lt _).le, ZMod.natCast_self, ZMod.natCast_zmod_val,
+      zero_sub]
+  have hlist :
+      (List.range (k i.1)).map (fun j =>
+          let e := F.order i.2 - if h : j < k i.1 then (c₀ i ⟨j, h⟩).val else 0
+          encProd encBits encBits
+            (F.smul (i.2, e, F.encode i.2 v), F.smul (i.2, e, F.encode i.2 w))) =
+        List.ofFn fun j : Fin (k i.1) =>
+          (F.chaumPedersenEncoding.commitment i) (-c₀ i j • v, -c₀ i j • w) := by
+    refine List.ext_getElem (by simp) fun j hj _ => ?_
+    have hjk : j < k i.1 := by simpa using hj
+    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn,
+      dite_eq_left_of_eq_true (eq_true hjk), hsmul ⟨j, hjk⟩, chaumPedersenEncoding, encodeEmbedding]
+    rfl
+  have hrhs :
+      (F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).commitment i
+          (fun j => (-c₀ i j • v, -c₀ i j • w)) =
+        encList encBits (List.ofFn fun j : Fin (k i.1) =>
+          (F.chaumPedersenEncoding.commitment i) (-c₀ i j • v, -c₀ i j • w)) := by
+    rw [Encoding.parallelRepetition, encFinFn_apply, encList_eq_encList_bits_map, List.map_ofFn]
+    rfl
+  dsimp only [chaumPedersenZeroProver]
+  rw [hvy, hwy, hlist, hrhs]
+
+private theorem chaumPedersenZeroProver_respond_eq (k : ℕ → ℕ)
+    (c₀ : ∀ i : ℕ × F.Desc, Fin (k i.1) → ZMod (F.order i.2))
+    (i : ℕ × F.Desc) (cWord : List Bool) :
+    (F.chaumPedersenZeroProver k c₀).respond i [] cWord =
+      pure ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).response i 0) := by
+  have hz0 : encNat 0 = F.chaumPedersenEncoding.response i 0 := by
+    simp [chaumPedersenEncoding, encScalar, ZMod.val_zero]
+  have hlist : List.replicate (k i.1) (encNat 0) =
+      List.ofFn fun _ : Fin (k i.1) => F.chaumPedersenEncoding.response i 0 := by
+    refine List.ext_getElem (by simp) fun j hj _ => ?_
+    simp [List.getElem_replicate, hz0]
+  have hrhs : (F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).response i 0 =
+      encList encBits (List.ofFn fun _ : Fin (k i.1) =>
+        F.chaumPedersenEncoding.response i 0) := by
+    rw [Encoding.parallelRepetition, encFinFn_apply, encList_eq_encList_bits_map, List.map_ofFn]
+    rfl
+  dsimp only [chaumPedersenZeroProver]
+  rw [hlist, hrhs]
 
 /-- `chaumPedersenZeroProver` is accepted by the verifier of `k`-fold parallel Chaum–Pedersen with
-probability at least `(1 / F.order i.2) ^ (k i.1)` on every statement `y i`, showing the
+probability at least `(1 / F.order i.2) ^ (k i.1)` on every statement `y`, showing the
 `(1 / q) ^ k` soundness bound is tight even on false DH triples. -/
 theorem le_succProbability_acceptanceGame_chaumPedersenZeroProver
-    (k : ℕ → ℕ) (y : ∀ i : ℕ × F.Desc, F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2)
-    (c₀ : ∀ i : ℕ × F.Desc, Fin (k i.1) → ZMod (F.order i.2)) (i : ℕ × F.Desc) :
+    {i : ℕ × F.Desc} (k : ℕ → ℕ) (y : F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2)
+    (c₀ : ∀ j : ℕ × F.Desc, Fin (k j.1) → ZMod (F.order j.2)) :
     (1 / (F.order i.2 : ℝ≥0)) ^ (k i.1) ≤
       Game.succProbability
         (acceptanceGame (fun j => (F.chaumPedersenProbFamily j).parallelRepetition (k j.1))
           (F.chaumPedersenEncoding.parallelRepetition fun j => k j.1)
-          (F.chaumPedersenZeroProver k y c₀) i (y i)
+          (F.chaumPedersenZeroProver k c₀) i y
           (PMF.uniformOfFintype (Fin (k i.1) → ZMod (F.order i.2)))) := by
   classical
-  let encP := F.chaumPedersenEncoding.parallelRepetition fun i => k i.1
+  let encP := F.chaumPedersenEncoding.parallelRepetition fun j => k j.1
   let Ppar := fun j => (F.chaumPedersenProbFamily j).parallelRepetition (k j.1)
-  have hacc : (Ppar i).Accepts (y i) (fun j => (-c₀ i j • (y i).2.1, -c₀ i j • (y i).2.2))
-      (c₀ i) 0 := by
-    refine parallelRepetition_accepts_iff.mpr fun j => ?_
+  let tWord := encP.commitment i fun j => (-c₀ i j • y.2.1, -c₀ i j • y.2.2)
+  let zWord := encP.response i 0
+  have hwin : AcceptsWord Ppar encP i y tWord (c₀ i) zWord := by
+    refine ⟨_, _, rfl, rfl, parallelRepetition_accepts_iff.mpr fun j => ?_⟩
     simp only [Accepts, chaumPedersenProbFamily, linearProbFamily, decide_eq_true_eq,
       LinearMap.prod_apply, Pi.zero_apply, Function.Embedding.refl_apply]
     ext <;> simp
-  have hwin : AcceptsWord Ppar encP i (y i)
-      (encP.commitment i fun j => (-c₀ i j • (y i).2.1, -c₀ i j • (y i).2.2)) (c₀ i)
-      (encP.response i 0) :=
-    ⟨_, _, rfl, rfl, hacc⟩
   have hcard :
-      (1 / (F.order i.2 : ℝ≥0)) ^ (k i.1) =
-        ((PMF.uniformOfFintype (Fin (k i.1) → ZMod (F.order i.2))) (c₀ i)).toNNReal := by
-    rw [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin, ZMod.card,
-      ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast, Nat.cast_pow, one_div, inv_pow]
-  rw [hcard, Game.succProbability, ← ENNReal.coe_le_coe,
-    ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
-  simp only [acceptanceGame, chaumPedersenZeroProver, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_apply]
-  have hdec : decide (AcceptsWord Ppar encP i (y i)
-      (encP.commitment i fun j => (-c₀ i j • (y i).2.1, -c₀ i j • (y i).2.2))
-      (c₀ i) (encP.response i 0)) = true := decide_eq_true hwin
-  calc (PMF.uniformOfFintype (Fin (k i.1) → ZMod (F.order i.2))) (c₀ i)
-      = (PMF.uniformOfFintype (Fin (k i.1) → ZMod (F.order i.2))) (c₀ i) *
-          (PMF.pure (decide (AcceptsWord Ppar encP i (y i)
-            (encP.commitment i fun j => (-c₀ i j • (y i).2.1, -c₀ i j • (y i).2.2))
-            (c₀ i) (encP.response i 0)))) true := by
-          simp only [hdec, PMF.pure_apply, ↓reduceIte, mul_one]
-    _ ≤ _ := by
-          dsimp only [Ppar, encP]
-          exact le_tsum (fun a : Fin (k i.1) → ZMod (F.order i.2) =>
-            (PMF.uniformOfFintype (Fin (k i.1) → ZMod (F.order i.2))) a *
-              (PMF.pure (decide (AcceptsWord
-                (fun j => (F.chaumPedersenProbFamily j).parallelRepetition (k j.1))
-                (F.chaumPedersenEncoding.parallelRepetition fun i => k i.1) i (y i)
-                (((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).commitment i)
-                  fun j => (-c₀ i j • (y i).2.1, -c₀ i j • (y i).2.2))
-                a (((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).response i) 0))))
-                true) (c₀ i)
+      (1 / (F.order i.2 : ℝ≥0∞)) ^ (k i.1) =
+        (PMF.uniformOfFintype (Fin (k i.1) → ZMod (F.order i.2))) (c₀ i) := by
+    simp [PMF.uniformOfFintype_apply, Fintype.card_fin, ZMod.card, one_div, ENNReal.inv_pow]
+  have hle :
+      (1 / (F.order i.2 : ℝ≥0∞)) ^ (k i.1) ≤
+        (acceptanceGame Ppar encP (F.chaumPedersenZeroProver k c₀) i y
+          (PMF.uniformOfFintype (Fin (k i.1) → ZMod (F.order i.2)))) true := by
+    rw [hcard, acceptanceGame,
+      show encP.statement i y = F.chaumPedersenEncoding.statement i y from rfl,
+      chaumPedersenZeroProver_commit_eq]
+    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind]
+    rw [PMF.bind_apply]
+    refine le_trans ?_ (le_tsum _ (c₀ i))
+    rw [chaumPedersenZeroProver_respond_eq, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_apply]
+    have hacc : AcceptsWord Ppar encP i y
+        ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).commitment i fun j =>
+          (-c₀ i j • y.2.1, -c₀ i j • y.2.2))
+        (c₀ i)
+        ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).response i 0) := hwin
+    rw [decide_eq_true hacc]
+    simp
+  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal]
+  simpa [one_div, ENNReal.inv_pow] using hle
 
 /-- Non-vacuity tightness refutation: for `ε n₀ r₀ < (1 / F.order (d n₀)) ^ (k n₀)` where
 `chaumPedersenZeroProver` is within `Within n₀ r₀`, `Game.SuccWithin` fails for `k`-fold
 parallel fair-coin Chaum–Pedersen. -/
 theorem not_succWithin_acceptanceGame_chaumPedersenProb_lt {Resource : Type*}
     (k : ℕ → ℕ) (d : ℕ → F.Desc)
-    (y : ∀ i : ℕ × F.Desc, F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2)
+    (y : ∀ n, F.Carrier (d n) × F.Carrier (d n) × F.Carrier (d n))
     (c₀ : ∀ i : ℕ × F.Desc, Fin (k i.1) → ZMod (F.order i.2))
     {n₀ : ℕ} {r₀ : Resource}
     {Within : ℕ → Resource → MaliciousProver (ℕ × F.Desc) → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (hw : Within n₀ r₀ (F.chaumPedersenZeroProver k y c₀))
+    (hw : Within n₀ r₀ (F.chaumPedersenZeroProver k c₀))
     (hlt : ε n₀ r₀ < (1 / (F.order (d n₀) : ℝ≥0)) ^ (k n₀)) :
     ¬ Game.SuccWithin
       (fun A n => acceptanceGame (fun j => (F.chaumPedersenProbFamily j).parallelRepetition (k j.1))
-        (F.chaumPedersenEncoding.parallelRepetition fun j => k j.1) A (n, d n) (y (n, d n))
+        (F.chaumPedersenEncoding.parallelRepetition fun j => k j.1) A (n, d n) (y n)
         (PMF.uniformOfFintype (Fin (k n) → ZMod (F.order (d n)))))
       Within ε := by
   intro hsucc
-  exact hlt.not_ge ((F.le_succProbability_acceptanceGame_chaumPedersenZeroProver k y c₀
-    (n₀, d n₀)).trans (hsucc n₀ r₀ (F.chaumPedersenZeroProver k y c₀) hw))
+  exact hlt.not_ge ((F.le_succProbability_acceptanceGame_chaumPedersenZeroProver (i := (n₀, d n₀))
+    k (y n₀) c₀).trans (hsucc n₀ r₀ (F.chaumPedersenZeroProver k c₀) hw))
 
 end BoundaryRefutations
 

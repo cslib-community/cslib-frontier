@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Computational
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Concrete security and composition for interactive Sigma protocols
@@ -18,86 +19,57 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
 This module packages interactive Sigma protocol security into `Game.IndistinguishableWithin` and
 `Game.SuccWithin` bounds over arbitrary concrete resource predicates `(Resource, Within)`:
 
-* **Concrete special HVZK in Attack Game 20.4** (`chvzkRealGame` vs `chvzkSimGame`):
-  `indistinguishableWithin_chvzkGame_of_closeTo`, with exact additive composition under
-  `andProof` (`indistinguishableWithin_chvzkGame_andProof`), exact additive composition under
-  `orProofWith` (`indistinguishableWithin_chvzkGame_orProofWith`), and linear error scaling `k * δ`
-  under `k`-fold `parallelRepetition` (`indistinguishableWithin_chvzkGame_parallelRepetition`).
+* **Concrete Attack Game 20.4 SHVZK composition** (`chvzkRealGame` vs `chvzkSimGame`):
+  exact additive composition under `andProof` (`indistinguishableWithin_chvzkGame_andProof`) and
+  linear error scaling `K n * εP + K n * εS` under `k`-fold `parallelRepetition`
+  (`indistinguishableWithin_chvzkGame_parallelRepetition`).
 * **Concrete `k`-fold parallel soundness amplification**:
-  `parallelRepetition_rbrSound` and `parallelRepetition_sound` show that `k`-fold parallel
-  repetition reduces plain-model interactive soundness error exponentially to `(1 / |C|) ^ k`
-  (`andProof_sound` and `orProofWith_sound` give the corresponding `1 / |C|` bounds for `AND` and
-  `OR` composition). `succWithin_verifierAcceptGame_parallelRepetition` packages plain-model
-  verifier acceptance into `Game.SuccWithin`, and `succWithin_acceptanceGame_parallelRepetition`
-  establishes the exact `(1 / |C|) ^ k` `Game.SuccWithin` bound for `MaliciousProver` on false
-  statements in `acceptanceGame`.
-* **Conditional concrete PoK extraction helper**: `succWithin_acceptanceGame_of_reduction_le`
-  transfers a `Game.SuccWithin` bound on the rewinding `knowledgeExtractor` (in `extractionGame`) to
-  a `1 / |C| + 2 * δ + √ε_ext` `Game.SuccWithin` bound on `acceptanceGame`. Because it assumes a
-  bound on the constructed reduction `knowledgeExtractor`, it is an intermediate algebraic helper
-  step rather than a standalone security theorem; meaningful computational bounds on `ε_ext` require
-  `Within` to account for adversary description/runtime budgets rather than transitions alone.
-* **Non-vacuity boundary refutations**: `not_succWithin_acceptanceGame_of_card_one` and
-  `not_succWithin_acceptanceGame_parallelRepetition_zero` exhibit explicit trivial provers achieving
-  acceptance probability `1` when the challenge space has size `1` or the repetition count is `0`.
+  `succWithin_soundGame_parallelRepetition` packages `k`-fold parallel repetition over
+  `SigmaProtocol.soundGame` in the plain model to `(1 / |C n|) ^ (k n)` without requiring an
+  inhabited witness type. `succWithin_acceptanceGame` and
+  `succWithin_acceptanceGame_parallelRepetition` prove the corresponding `1 / |C (idx n)|` and
+  `(1 / |C (idx n)|) ^ (k (idx n))` bounds against `MaliciousProver` in `acceptanceGame` directly
+  from `SpecialSoundness` and encoding injectivity, without requiring an extractor certificate or
+  inhabited witness type.
+* **Conditional Rule-2 PoK transfer step**:
+  `succWithin_bind_acceptanceGame_of_reduction_within` transfers a `Game.SuccWithin` bound on the
+  rewinding `knowledgeExtractor` (over statement distribution `μ` and separate extractor resource
+  predicate `(WithinExt, mapRes)`) to a `1 / |C (idx n)| + 2 * δ n r + √(ε_ext n (mapRes n r))`
+  `Game.SuccWithin` bound on `acceptanceGame` (`#4088`, `#5285`, `#5293`).
+* **Non-vacuity boundary refutations**: `not_succWithin_acceptanceGame_of_card_one` (using
+  `constantProver`) and `not_succWithin_acceptanceGame_parallelRepetition_zero` (using
+  `zeroRepProver`) exhibit explicit provers achieving acceptance probability `1` when the challenge
+  space has size `1` or the repetition count is `0`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.SigmaProtocol.verifierAcceptGame`: the `Game` recording whether an
-  interactive verifier accepts a prover strategy in the plain model.
 * `Cslib.Crypto.Protocols.SigmaProtocol.constantProver`: a stateless `MaliciousProver` returning a
-  fixed commitment and response word, used in non-vacuity boundary refutations.
+  fixed encoded commitment and response word.
+* `Cslib.Crypto.Protocols.SigmaProtocol.zeroRepProver`: an empty-tuple `MaliciousProver` returning
+  zero-repetition commitments and responses whenever `k i = 0`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.SigmaProtocol.indistinguishableWithin_chvzkGame_of_closeTo`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.indistinguishableWithin_chvzkGame_andProof`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.indistinguishableWithin_chvzkGame_orProofWith`,
+* `Cslib.Crypto.Protocols.SigmaProtocol.indistinguishableWithin_chvzkGame_andProof`,
   `Cslib.Crypto.Protocols.SigmaProtocol.indistinguishableWithin_chvzkGame_parallelRepetition`
-* `Cslib.Crypto.Protocols.SigmaProtocol.parallelRepetition_rbrSound`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.parallelRepetition_sound`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.andProof_sound`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.orProofWith_sound`
-* `Cslib.Crypto.Protocols.SigmaProtocol.succWithin_verifierAcceptGame_of_sound`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.succWithin_verifierAcceptGame_parallelRepetition`,
+* `Cslib.Crypto.Protocols.SigmaProtocol.succWithin_soundGame_parallelRepetition`
+* `Cslib.Crypto.Protocols.SigmaProtocol.succWithin_acceptanceGame`,
   `Cslib.Crypto.Protocols.SigmaProtocol.succWithin_acceptanceGame_parallelRepetition`
-* `Cslib.Crypto.Protocols.SigmaProtocol.succWithin_acceptanceGame_of_reduction_le`
+* `Cslib.Crypto.Protocols.SigmaProtocol.succWithin_bind_acceptanceGame_of_reduction_within`
 * `Cslib.Crypto.Protocols.SigmaProtocol.not_succWithin_acceptanceGame_of_card_one`,
   `Cslib.Crypto.Protocols.SigmaProtocol.not_succWithin_acceptanceGame_parallelRepetition_zero`
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.SigmaProtocol
 
 open Probability Interactive Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
-/-! ### Concrete Attack Game 20.4 SHVZK and composition -/
+/-! ### Concrete Attack Game 20.4 SHVZK composition -/
 
 section ConcreteSHVZK
-
-/-- Concrete Attack Game 20.4 indistinguishability (`Game.IndistinguishableWithin`) between a
-realized Sigma protocol family `P'` and a typed simulator `sim` realizing an ideal `SpecialHVZK`
-simulator `simulate` over arbitrary resource predicate `Within`. -/
-theorem indistinguishableWithin_chvzkGame_of_closeTo
-    {I : Type} {X Y T C Z : I → Type} {σ : Type} {Resource : Type*}
-    {P P' : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
-    [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
-    {R : ∀ i, X i → Y i → Prop} {setup : ℕ → PMF I}
-    {simulate : ∀ i, Y i → C i → PMF (T i × Z i)} {sim : Simulator I Y T C Z}
-    {δ : I → ℝ≥0∞}
-    {Within : ℕ → Resource → CHVZKAdversary I X Y T C Z σ → Prop}
-    {εP εS : ℕ → Resource → ℝ≥0}
-    (hS : ∀ i, (P i).SpecialHVZK (R i) (simulate i))
-    (hreal : SimulatorRealizedBy simulate sim δ)
-    (htrans : ∀ n r, ∀ i ∈ (setup n).support, ∀ x y, R i x y → ∀ c,
-      CloseTo ((P i).transcript x y c) ((P' i).transcript x y c) (εP n r))
-    (hδ : ∀ n r, ∀ i ∈ (setup n).support, δ i ≤ εS n r) :
-    Game.IndistinguishableWithin (chvzkRealGame P' R setup) (chvzkSimGame R setup sim)
-      Within (fun n r => εP n r + εS n r) :=
-  fun n r A _ =>
-    hreal.advantage_chvzkGame_le_of_closeTo_transcript hS (htrans n r) (hδ n r) A
 
 /-- Concrete Attack Game 20.4 indistinguishability for `AND`-composed Sigma protocols
 `P₀'.andProof P₁'` against `andSimulator sim₀ sim₁`, adding honest-transcript and simulator
@@ -133,73 +105,16 @@ theorem indistinguishableWithin_chvzkGame_andProof
       (chvzkSimGame (fun i x y => R₀ i x.1 y.1 ∧ R₁ i x.2 y.2) setup
         (andSimulator sim₀ sim₁))
       Within (fun n r => (εP₀ n r + εP₁ n r) + (εS₀ n r + εS₁ n r)) := by
-  refine indistinguishableWithin_chvzkGame_of_closeTo
-    (fun i => andProof_specialHVZK (hS₀ i) (hS₁ i))
-    (simulatorRealizedBy_andSimulator hreal₀ hreal₁) ?_ ?_
-  · intro n r i hi x y hxy c
+  intro n r A _
+  have hreal := simulatorRealizedBy_andSimulator hreal₀ hreal₁
+  refine hreal.advantage_chvzkGame_le_of_closeTo_transcript
+    (fun i => andProof_specialHVZK (hS₀ i) (hS₁ i)) ?_ ?_ A
+  · intro i hi x y hxy c
     simpa only [ENNReal.coe_add] using
       closeTo_andProof_transcript (htrans₀ n r i hi x.1 y.1 hxy.1 c)
         (htrans₁ n r i hi x.2 y.2 hxy.2 c)
-  · intro n r i hi
+  · intro i hi
     simpa only [ENNReal.coe_add] using add_le_add (hδ₀ n r i hi) (hδ₁ n r i hi)
-
-/-- Concrete Attack Game 20.4 indistinguishability for `OR`-composed Sigma protocols
-`orProofWith (ProbComp.eval ∘ sampleC) P₀' P₁' simP₀ simP₁` against `orSimulator sampleC sim₀ sim₁`,
-combining challenge-sampler error, simulated-branch error, witness-branch transcript error, and
-simulator realization error. -/
-theorem indistinguishableWithin_chvzkGame_orProofWith
-    {I : Type} {X₀ Y₀ T₀ Z₀ X₁ Y₁ T₁ Z₁ C : I → Type} {σ : Type} {Resource : Type*}
-    [∀ i, AddCommGroup (C i)] [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
-    {sampleC : ∀ i, ProbComp (C i)}
-    {P₀ P₀' : ∀ i, SigmaProtocol (X₀ i) (Y₀ i) (T₀ i) (C i) (Z₀ i)}
-    {P₁ P₁' : ∀ i, SigmaProtocol (X₁ i) (Y₁ i) (T₁ i) (C i) (Z₁ i)}
-    {R₀ : ∀ i, X₀ i → Y₀ i → Prop} {R₁ : ∀ i, X₁ i → Y₁ i → Prop}
-    {setup : ℕ → PMF I}
-    {simulate₀ : ∀ i, Y₀ i → C i → PMF (T₀ i × Z₀ i)}
-    {simulate₁ : ∀ i, Y₁ i → C i → PMF (T₁ i × Z₁ i)}
-    {simP₀ : ∀ i, Y₀ i → C i → PMF (T₀ i × Z₀ i)}
-    {simP₁ : ∀ i, Y₁ i → C i → PMF (T₁ i × Z₁ i)}
-    {sim₀ : Simulator I Y₀ T₀ C Z₀} {sim₁ : Simulator I Y₁ T₁ C Z₁}
-    {δC δ₀ δ₁ : I → ℝ≥0∞}
-    {Within : ℕ → Resource →
-      CHVZKAdversary I (fun i => X₀ i ⊕ X₁ i) (fun i => Y₀ i × Y₁ i)
-        (fun i => T₀ i × T₁ i) C (fun i => C i × Z₀ i × Z₁ i) σ → Prop}
-    {εC εSim εP εS₀ εS₁ : ℕ → Resource → ℝ≥0}
-    (hS₀ : ∀ i, (P₀ i).SpecialHVZK (R₀ i) (simulate₀ i))
-    (hS₁ : ∀ i, (P₁ i).SpecialHVZK (R₁ i) (simulate₁ i))
-    (hsample : ∀ i, CloseTo (PMF.uniformOfFintype (C i)) (ProbComp.eval (sampleC i)) (δC i))
-    (hreal₀ : SimulatorRealizedBy simulate₀ sim₀ δ₀)
-    (hreal₁ : SimulatorRealizedBy simulate₁ sim₁ δ₁)
-    (hs₀ : ∀ n r, ∀ i ∈ (setup n).support, ∀ y₀ c₀,
-      CloseTo (simulate₀ i y₀ c₀) (simP₀ i y₀ c₀) (εSim n r))
-    (hs₁ : ∀ n r, ∀ i ∈ (setup n).support, ∀ y₁ c₁,
-      CloseTo (simulate₁ i y₁ c₁) (simP₁ i y₁ c₁) (εSim n r))
-    (hp₀ : ∀ n r, ∀ i ∈ (setup n).support, ∀ x₀ y₀, R₀ i x₀ y₀ → ∀ c₀,
-      CloseTo ((P₀ i).transcript x₀ y₀ c₀) ((P₀' i).transcript x₀ y₀ c₀) (εP n r))
-    (hp₁ : ∀ n r, ∀ i ∈ (setup n).support, ∀ x₁ y₁, R₁ i x₁ y₁ → ∀ c₁,
-      CloseTo ((P₁ i).transcript x₁ y₁ c₁) ((P₁' i).transcript x₁ y₁ c₁) (εP n r))
-    (hδC : ∀ n r, ∀ i ∈ (setup n).support, δC i ≤ εC n r)
-    (hδ₀ : ∀ n r, ∀ i ∈ (setup n).support, δ₀ i ≤ εS₀ n r)
-    (hδ₁ : ∀ n r, ∀ i ∈ (setup n).support, δ₁ i ≤ εS₁ n r) :
-    Game.IndistinguishableWithin
-      (chvzkRealGame
-        (fun i => orProofWith (ProbComp.eval (sampleC i)) (P₀' i) (P₁' i) (simP₀ i) (simP₁ i))
-        (fun i => orRelation (R₀ i) (R₁ i)) setup)
-      (chvzkSimGame (fun i => orRelation (R₀ i) (R₁ i)) setup
-        (orSimulator sampleC sim₀ sim₁))
-      Within (fun n r => (εC n r + (εSim n r + εP n r)) + (εC n r + (εS₀ n r + εS₁ n r))) := by
-  refine indistinguishableWithin_chvzkGame_of_closeTo
-    (fun i => orProof_specialHVZK (hS₀ i) (hS₁ i))
-    (simulatorRealizedBy_orSimulator hsample hreal₀ hreal₁) ?_ ?_
-  · intro n r i hi x y hxy c
-    simpa only [ENNReal.coe_add] using
-      closeTo_orProofWith_transcript hxy c ((hsample i).mono (hδC n r i hi))
-        (fun c₀ => hs₀ n r i hi y.1 c₀) (fun c₁ => hs₁ n r i hi y.2 c₁)
-        (fun x₀ hx₀ c₀ => hp₀ n r i hi x₀ y.1 hx₀ c₀)
-        (fun x₁ hx₁ c₁ => hp₁ n r i hi x₁ y.2 hx₁ c₁)
-  · intro n r i hi
-    simpa only [ENNReal.coe_add] using
-      add_le_add (hδC n r i hi) (add_le_add (hδ₀ n r i hi) (hδ₁ n r i hi))
 
 /-- Concrete Attack Game 20.4 indistinguishability for `k`-fold `parallelRepetition` against
 `parallelSimulator sim k`, scaling per-session transcript and realization errors linearly by `K n`
@@ -226,188 +141,154 @@ theorem indistinguishableWithin_chvzkGame_parallelRepetition
       (chvzkRealGame (fun i => (P' i).parallelRepetition (k i)) R setup)
       (chvzkSimGame R setup (parallelSimulator sim k))
       Within (fun n r => (K n : ℝ≥0) * εP n r + (K n : ℝ≥0) * εS n r) := by
-  refine indistinguishableWithin_chvzkGame_of_closeTo
-    (fun i => parallelRepetition_specialHVZK (hS i))
-    (simulatorRealizedBy_parallelSimulator k hreal) ?_ ?_
-  · intro n r i hi x y hxy c
+  intro n r A _
+  have hreal' := simulatorRealizedBy_parallelSimulator k hreal
+  refine hreal'.advantage_chvzkGame_le_of_closeTo_transcript
+    (fun i => parallelRepetition_specialHVZK (hS i)) ?_ ?_ A
+  · intro i hi x y hxy c
     refine (closeTo_parallelRepetition_transcript fun j =>
       htrans n r i hi x y hxy (c j)).mono ?_
     simpa only [ENNReal.coe_mul, ENNReal.coe_natCast] using
       mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (hk n i hi)) zero_le
-  · intro n r i hi
+  · intro i hi
     simpa only [ENNReal.coe_mul, ENNReal.coe_natCast] using
       mul_le_mul' (Nat.cast_le.mpr (hk n i hi)) (hδ n r i hi)
 
 end ConcreteSHVZK
 
-/-! ### Interactive soundness of parallel repetition, AND, and OR composition -/
-
-section InteractiveSoundness
-
-private theorem card_fin_fun_inv_eq {C : Type} [Fintype C] (k : ℕ) :
-    1 / (Fintype.card (Fin k → C) : ℝ≥0∞) = (1 / (Fintype.card C : ℝ≥0∞)) ^ k := by
-  rw [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, one_div, one_div, ENNReal.inv_pow]
-
-/-- Plain-model round-by-round soundness of `k`-fold `parallelRepetition`: challenge error
-amplifies exponentially to `(1 / |C|) ^ k`. -/
-theorem parallelRepetition_rbrSound {X Y T C Z W : Type} [Inhabited W]
-    [Fintype C] [Nonempty C]
-    {P : SigmaProtocol X Y T C Z} {R : W → Y → Prop}
-    {extract : Y → T → C → Z → C → Z → W}
-    (h : P.SpecialSoundness R extract) (k : ℕ) (langOut : Set Unit := Set.univ) :
-    (P.parallelRepetition k).toInteractiveVerifier.RbrSound (language (Function.swap R)) langOut
-      ((1 / (Fintype.card C : ℝ≥0∞)) ^ k, ()) := by
-  classical
-  simpa only [card_fin_fun_inv_eq] using
-    (parallelRepetition_specialSoundness (W := W) (k := k) h).rbrSound langOut
-
-/-- Plain-model interactive soundness of `k`-fold `parallelRepetition` against arbitrary unbounded
-provers: soundness error amplifies exponentially from `1 / |C|` to `(1 / |C|) ^ k`. -/
-theorem parallelRepetition_sound {X Y T C Z W : Type} [Inhabited W]
-    [Fintype C] [Nonempty C]
-    {P : SigmaProtocol X Y T C Z} {R : W → Y → Prop}
-    {extract : Y → T → C → Z → C → Z → W}
-    (h : P.SpecialSoundness R extract) (k : ℕ) (langOut : Set Unit := Set.univ) :
-    (P.parallelRepetition k).toInteractiveVerifier.Sound World.plain
-      (language (Function.swap R)) langOut ((1 / (Fintype.card C : ℝ≥0∞)) ^ k) := by
-  classical
-  simpa only [card_fin_fun_inv_eq] using
-    (parallelRepetition_specialSoundness (W := W) (k := k) h).sound langOut
-
-/-- Plain-model interactive soundness of `andProof` with error `1 / |C|`. -/
-theorem andProof_sound {X₀ Y₀ T₀ Z₀ W₀ X₁ Y₁ T₁ Z₁ W₁ C : Type} [Fintype C] [Nonempty C]
-    {P₀ : SigmaProtocol X₀ Y₀ T₀ C Z₀} {P₁ : SigmaProtocol X₁ Y₁ T₁ C Z₁}
-    {R₀ : W₀ → Y₀ → Prop} {R₁ : W₁ → Y₁ → Prop}
-    {extract₀ : Y₀ → T₀ → C → Z₀ → C → Z₀ → W₀}
-    {extract₁ : Y₁ → T₁ → C → Z₁ → C → Z₁ → W₁}
-    (h₀ : P₀.SpecialSoundness R₀ extract₀) (h₁ : P₁.SpecialSoundness R₁ extract₁)
-    (langOut : Set Unit := Set.univ) :
-    (P₀.andProof P₁).toInteractiveVerifier.Sound World.plain
-      (language (Function.swap fun (w : W₀ × W₁) (y : Y₀ × Y₁) => R₀ w.1 y.1 ∧ R₁ w.2 y.2))
-      langOut (1 / (Fintype.card C : ℝ≥0∞)) :=
-  (andProof_specialSoundness h₀ h₁).sound langOut
-
-/-- Plain-model interactive soundness of `orProofWith` with error `1 / |C|`. -/
-theorem orProofWith_sound {X₀ Y₀ T₀ Z₀ W₀ X₁ Y₁ T₁ Z₁ W₁ C : Type}
-    [AddCommGroup C] [Fintype C] [Nonempty C]
-    {sampleChallenge : PMF C}
-    {P₀ : SigmaProtocol X₀ Y₀ T₀ C Z₀} {P₁ : SigmaProtocol X₁ Y₁ T₁ C Z₁}
-    {simulate₀ : Y₀ → C → PMF (T₀ × Z₀)} {simulate₁ : Y₁ → C → PMF (T₁ × Z₁)}
-    {R₀ : W₀ → Y₀ → Prop} {R₁ : W₁ → Y₁ → Prop}
-    {extract₀ : Y₀ → T₀ → C → Z₀ → C → Z₀ → W₀}
-    {extract₁ : Y₁ → T₁ → C → Z₁ → C → Z₁ → W₁}
-    (h₀ : P₀.SpecialSoundness R₀ extract₀) (h₁ : P₁.SpecialSoundness R₁ extract₁)
-    (langOut : Set Unit := Set.univ) :
-    (orProofWith sampleChallenge P₀ P₁ simulate₀ simulate₁).toInteractiveVerifier.Sound
-      World.plain (language (Function.swap (orRelation R₀ R₁))) langOut
-      (1 / (Fintype.card C : ℝ≥0∞)) := by
-  classical
-  exact (orProofWith_specialSoundness h₀ h₁).sound langOut
-
-end InteractiveSoundness
-
-/-! ### Concrete soundness and PoK bounds in `Game.SuccWithin` -/
+/-! ### Concrete soundness and PoK bounds -/
 
 section ConcreteSoundness
 
-/-- Plain-model verifier acceptance as a `Game`: `true` iff `V.execute x P` outputs `some _`. -/
-noncomputable def verifierAcceptGame {s : Spec} {StmtIn StmtOut α : Type}
-    (V : Interactive.Verifier OracleSpec.empty s StmtIn StmtOut)
-    (x : StmtIn)
-    (P : ProbOracleComp OracleSpec.empty (ProverStrategy (ProbOracleComp OracleSpec.empty) s α)) :
-    Game :=
-  (World.plain.eval (V.execute x P)).map fun r => decide r.output.isSome
+private def parallelExtractPos {Y T C Z W : Type} [DecidableEq C]
+    (extract : Y → T → C → Z → C → Z → W) (k : ℕ) (hk : 0 < k)
+    (y : Y) (t : Fin k → T) (c : Fin k → C) (z : Fin k → Z)
+    (c' : Fin k → C) (z' : Fin k → Z) : W :=
+  match (List.finRange k).find? (fun j => c j != c' j) with
+  | some j => extract y (t j) (c j) (z j) (c' j) (z' j)
+  | none => extract y (t ⟨0, hk⟩) (c ⟨0, hk⟩) (z ⟨0, hk⟩) (c' ⟨0, hk⟩) (z' ⟨0, hk⟩)
 
-private theorem succProbability_verifierAcceptGame_le {s : Spec} {StmtIn StmtOut α : Type}
-    {V : Interactive.Verifier OracleSpec.empty s StmtIn StmtOut}
-    {langIn : Set StmtIn} {ε : ℝ≥0∞}
-    (hsound : V.Sound World.plain langIn Set.univ ε) (hfin : ε ≠ ⊤)
-    {x : StmtIn} (hx : x ∉ langIn)
-    (P : ProbOracleComp OracleSpec.empty (ProverStrategy (ProbOracleComp OracleSpec.empty) s α)) :
-    Game.succProbability (verifierAcceptGame V x P) ≤ ε.toNNReal := by
-  have hmeas : (verifierAcceptGame V x P) true ≤
-      (World.plain.eval (V.execute x P)).toOuterMeasure
-        {r | ∃ x' ∈ Set.univ, r.output = some x'} := by
-    rw [verifierAcceptGame, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    exact MeasureTheory.measure_mono fun r hr => by
-      obtain ⟨o, ho⟩ := Option.isSome_iff_exists.mp (decide_eq_true_iff.mp (by simpa using hr))
-      exact ⟨o, Set.mem_univ o, ho⟩
-  rw [Game.succProbability, ← ENNReal.coe_le_coe,
-    ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_toNNReal hfin]
-  exact hmeas.trans (hsound x hx α P)
-
-/-- Any plain-model interactive soundness bound `ε ≠ ⊤` lifts directly to `Game.SuccWithin` on
-`verifierAcceptGame` against any resource predicate `Within` on false statements `x n ∉ langIn n`.
--/
-theorem succWithin_verifierAcceptGame_of_sound {s : Spec} {StmtIn StmtOut α : Type}
-    {Resource : Type*}
-    {V : ℕ → Interactive.Verifier OracleSpec.empty s StmtIn StmtOut}
-    {langIn : ℕ → Set StmtIn} {x : ℕ → StmtIn} {ε : ℕ → ℝ≥0∞}
-    {Within : ℕ → Resource →
-      ProbOracleComp OracleSpec.empty
-        (ProverStrategy (ProbOracleComp OracleSpec.empty) s α) → Prop}
-    (hsound : ∀ n, (V n).Sound World.plain (langIn n) Set.univ (ε n))
-    (hfin : ∀ n, ε n ≠ ⊤) (hx : ∀ n, x n ∉ langIn n) :
-    Game.SuccWithin (fun P n => verifierAcceptGame (V n) (x n) P) Within
-      (fun n _ => (ε n).toNNReal) :=
-  fun n _ P _ => succProbability_verifierAcceptGame_le (hsound n) (hfin n) (hx n) P
+private theorem parallelRepetition_specialSoundness_pos {X Y T C Z W : Type} [DecidableEq C]
+    {P : SigmaProtocol X Y T C Z} {R : W → Y → Prop}
+    {extract : Y → T → C → Z → C → Z → W}
+    (h : P.SpecialSoundness R extract) {k : ℕ} (hk : 0 < k) :
+    (P.parallelRepetition k).SpecialSoundness R (parallelExtractPos extract k hk) := by
+  intro y t c z c' z' hc hz hz'
+  rw [parallelRepetition_accepts_iff] at hz hz'
+  unfold parallelExtractPos
+  cases hfind : (List.finRange k).find? (fun j => c j != c' j) with
+  | none =>
+    exact absurd
+      (funext fun j => by simpa using List.find?_eq_none.mp hfind j (List.mem_finRange j)) hc
+  | some j =>
+    exact h y (t j) (c j) (z j) (c' j) (z' j) (by simpa using List.find?_some hfind)
+      (hz j) (hz' j)
 
 /-- Concrete exponential `Game.SuccWithin` soundness bound `(1 / |C n|) ^ (k n)` for `k`-fold
-`parallelRepetition` of a special-sound Sigma protocol against all plain-model interactive prover
-families on false statements `y n ∉ language (Function.swap (R n))`. -/
-theorem succWithin_verifierAcceptGame_parallelRepetition
-    {X Y T C Z W : ℕ → Type} {α : Type} {Resource : Type*}
-    [∀ n, Inhabited (W n)] [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
+`parallelRepetition` over `SigmaProtocol.soundGame` in the plain model on false statements
+`y n ∉ Interactive.language (Function.swap (R n))`, without requiring `[Inhabited (W n)]`. -/
+theorem succWithin_soundGame_parallelRepetition
+    {X Y T C Z W : ℕ → Type} {Resource : Type*}
+    [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
     {P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n)}
     {R : ∀ n, W n → Y n → Prop}
     {extract : ∀ n, Y n → T n → C n → Z n → C n → Z n → W n}
     (hsound : ∀ n, (P n).SpecialSoundness (R n) (extract n))
-    (k : ℕ → ℕ) {y : ∀ n, Y n} (hy : ∀ n, y n ∉ language (Function.swap (R n)))
+    (k : ℕ → ℕ) {y : ∀ n, Y n} (hy : ∀ n, y n ∉ Interactive.language (Function.swap (R n)))
     {Within : ℕ → Resource →
-      ((n : ℕ) → ProbOracleComp OracleSpec.empty
+      (∀ n, ProbOracleComp OracleSpec.empty
         (ProverStrategy (ProbOracleComp OracleSpec.empty)
-          ((P n).parallelRepetition (k n)).interactiveSpec α)) → Prop} :
+          ((P n).parallelRepetition (k n)).interactiveSpec Unit)) → Prop} :
     Game.SuccWithin
-      (fun A n => verifierAcceptGame ((P n).parallelRepetition (k n)).toInteractiveVerifier
-        (y n) (A n))
+      (fun A n => ((P n).parallelRepetition (k n)).soundGame (y n) (fun _ => A n) n)
       Within (fun n _ => (1 / (Fintype.card (C n) : ℝ≥0)) ^ (k n)) := by
+  classical
   intro n _ A _
-  have hfin : ((1 / (Fintype.card (C n) : ℝ≥0∞)) ^ (k n)) ≠ ⊤ :=
-    ENNReal.pow_ne_top (by simp)
-  refine (succProbability_verifierAcceptGame_le
-    (parallelRepetition_sound (hsound n) (k n)) hfin (hy n) (A n)).trans_eq ?_
-  rw [ENNReal.toNNReal_pow, ENNReal.toNNReal_div, ENNReal.toNNReal_one, ENNReal.toNNReal_natCast]
+  rcases Nat.eq_zero_or_pos (k n) with hk0 | hkpos
+  · simp only [hk0, pow_zero, Game.succProbability]
+    simpa using ENNReal.toNNReal_mono ENNReal.one_ne_top (PMF.coe_le_one _ true)
+  · have hpar := parallelRepetition_specialSoundness_pos (hsound n) hkpos
+    refine (hpar.succWithin_soundGame
+      (Within := fun _ (_ : Unit) _ => True) (hy n) n () (fun _ => A n) trivial).trans_eq ?_
+    simp [Fintype.card_fin, one_div]
 
-open Classical in
-/-- On any false statement `y` (`¬ ∃ w, R i w y`), `extractionGame` outputs `false` with
-probability `1`, regardless of the extractor `E`. -/
-theorem extractionGame_eq_pure_false_of_not_mem {I : Type} {Y T C Z W : I → Type}
-    {enc : Encoding I Y T C Z} {encW : ∀ i, W i ↪ List Bool}
-    {R : ∀ i, W i → Y i → Prop} (E : I × List Bool → ProbComp (List Bool))
-    {i : I} {y : Y i} (hy : ¬ ∃ w, R i w y) :
-    extractionGame enc encW R E i y = PMF.pure false := by
-  have hdecide : ∀ w : List Bool, decide (∃ x, encW i x = w ∧ R i x y) = false := fun w =>
-    decide_eq_false fun ⟨x, _, hx⟩ => hy ⟨x, hx⟩
-  simp only [extractionGame, hdecide]
-  simp
+private theorem succProbability_acceptanceGame_le
+    {I : Type} {X Y T C Z W : I → Type}
+    [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
+    {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
+    {enc : Encoding I Y T C Z} {R : ∀ i, W i → Y i → Prop}
+    {i : I} {extract : Y i → T i → C i → Z i → C i → Z i → W i}
+    (hsound : (P i).SpecialSoundness (R i) extract)
+    {y : Y i} (hy : ¬ ∃ w, R i w y) (A : MaliciousProver I) :
+    Game.succProbability (acceptanceGame P enc A i y (PMF.uniformOfFintype (C i))) ≤
+      1 / (Fintype.card (C i) : ℝ≥0) := by
+  classical
+  have hle :
+      (acceptanceGame P enc A i y (PMF.uniformOfFintype (C i))) true ≤
+        (Fintype.card (C i) : ℝ≥0∞)⁻¹ := by
+    simp only [acceptanceGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    refine Probability.PMF.bind_apply_le_on_support _ fun ts _ => ?_
+    let E : Finset (C i) := Finset.univ.filter fun c => ∃ z, AcceptsWord P enc i y ts.1 c z
+    have hcard : E.card ≤ 1 := Finset.card_le_one.mpr fun c₁ hc₁ c₂ hc₂ => by
+      by_contra hne
+      obtain ⟨_, t₁, z₁, ht₁, _, hacc₁⟩ := (Finset.mem_filter.mp hc₁).2
+      obtain ⟨_, t₂, z₂, ht₂, _, hacc₂⟩ := (Finset.mem_filter.mp hc₂).2
+      rw [(enc.commitment i).injective (ht₂.trans ht₁.symm)] at hacc₂
+      exact hy (hsound.exists_witness hne hacc₁ hacc₂)
+    rw [PMF.bind_apply]
+    have hinner := Probability.PMF.tsum_mul_le_card_mul_add (PMF.uniformOfFintype (C i))
+      (fun c => by rw [PMF.uniformOfFintype_apply]) E
+      (f := fun c =>
+        ((ProbComp.eval (A.respond i ts.2 (enc.challenge i c))).bind fun z =>
+          PMF.pure (decide (AcceptsWord P enc i y ts.1 c z))) true)
+      (B := 0) fun c => by
+        rw [add_zero]
+        by_cases hc : c ∈ E
+        · simp only [hc, ↓reduceIte]
+          exact PMF.coe_le_one _ true
+        · simp only [hc, ↓reduceIte]
+          refine Probability.PMF.bind_apply_le_on_support _ fun z _ => ?_
+          have hno : ¬ AcceptsWord P enc i y ts.1 c z := fun hz =>
+            hc (Finset.mem_filter.mpr ⟨Finset.mem_univ c, ⟨z, hz⟩⟩)
+          simp [hno]
+    rw [add_zero] at hinner
+    exact hinner.trans (by
+      simpa using mul_le_mul_left (Nat.cast_le (α := ℝ≥0∞).mpr hcard) (Fintype.card (C i) : ℝ≥0∞)⁻¹)
+  have hne : (Fintype.card (C i) : ℝ≥0) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
+  rw [Game.succProbability, ← ENNReal.coe_le_coe, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+    ENNReal.coe_div hne, ENNReal.coe_one, ENNReal.coe_natCast, one_div]
+  exact hle
+
+/-- Concrete soundness in `Game.SuccWithin` for `acceptanceGame` against `MaliciousProver I`
+over arbitrary `(Resource, Within)` on false statements `∀ n, ¬ ∃ w, R (idx n) w (y n)`, proved
+directly from `SpecialSoundness` without requiring an extractor certificate or inhabited witness
+type. -/
+theorem succWithin_acceptanceGame
+    {I : Type} {X Y T C Z W : I → Type} {Resource : Type*}
+    [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
+    {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
+    {enc : Encoding I Y T C Z} {R : ∀ i, W i → Y i → Prop}
+    {extract : ∀ i, Y i → T i → C i → Z i → C i → Z i → W i}
+    (hsound : ∀ i, (P i).SpecialSoundness (R i) (extract i))
+    {idx : ℕ → I} {y : ∀ n, Y (idx n)} (hy : ∀ n, ¬ ∃ w, R (idx n) w (y n))
+    {Within : ℕ → Resource → MaliciousProver I → Prop} :
+    Game.SuccWithin
+      (fun A n => acceptanceGame P enc A (idx n) (y n) (PMF.uniformOfFintype (C (idx n))))
+      Within (fun n _ => 1 / (Fintype.card (C (idx n)) : ℝ≥0)) :=
+  fun n _ A _ => succProbability_acceptanceGame_le (hsound (idx n)) (hy n) A
 
 /-- Concrete soundness in `Game.SuccWithin` for `acceptanceGame` of `k`-fold `parallelRepetition`
 against `MaliciousProver I` over arbitrary `(Resource, Within)` on false statements
 `∀ n, ¬ ∃ w, R (idx n) w (y n)`: the acceptance probability is at most
-`(1 / |C (idx n)|) ^ (k (idx n))`. -/
+`(1 / |C (idx n)|) ^ (k (idx n))`, with no extractor certificate or inhabited witness premise. -/
 theorem succWithin_acceptanceGame_parallelRepetition
     {I : Type} {X Y T C Z W : I → Type} {Resource : Type*}
-    [∀ i, Inhabited (W i)]
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
     {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
-    {enc : Encoding I Y T C Z} {encW : ∀ i, W i ↪ List Bool}
-    {R : ∀ i, W i → Y i → Prop}
+    {enc : Encoding I Y T C Z} {R : ∀ i, W i → Y i → Prop}
     {extract : ∀ i, Y i → T i → C i → Z i → C i → Z i → W i}
     (hsound : ∀ i, (P i).SpecialSoundness (R i) (extract i))
-    {extractWord : I × List Bool × List Bool × List Bool × List Bool × List Bool × List Bool →
-      List Bool}
     (k : I → ℕ)
-    (hreal : ExtractorRealizedBy enc encW extract extractWord)
     {idx : ℕ → I} {y : ∀ n, Y (idx n)} (hy : ∀ n, ¬ ∃ w, R (idx n) w (y n))
     {Within : ℕ → Resource → MaliciousProver I → Prop} :
     Game.SuccWithin
@@ -417,32 +298,25 @@ theorem succWithin_acceptanceGame_parallelRepetition
       Within (fun n _ => (1 / (Fintype.card (C (idx n)) : ℝ≥0)) ^ (k (idx n))) := by
   classical
   intro n _ A _
-  have hrealPar : ExtractorRealizedBy (enc.parallelRepetition k) encW
-      (fun i => parallelExtract (extract i) (k i))
-      (parallelExtractWord (fun i => encW i default) extractWord) :=
-    extractorRealizedBy_parallelExtractWord (fun _ _ => rfl) hreal
-  have hle := le_add_sqrt_extractionGame
-    (fun i => parallelRepetition_specialSoundness (hsound i)) hrealPar
-    (sampleChallenge := fun i => ProbComp.uniform (Fin (k i) → C i))
-    A (idx n) (y n) (δ := 0)
-    (by rw [ProbComp.eval_uniform]; exact CloseTo.refl _)
-  rw [extractionGame_eq_pure_false_of_not_mem _ (hy n)] at hle
-  have hzero : Game.succProbability (PMF.pure false) = 0 := by simp [Game.succProbability]
-  rw [hzero] at hle
-  simp only [NNReal.coe_zero, mul_zero, add_zero, Real.sqrt_zero, Fintype.card_fun,
-    Fintype.card_fin, Nat.cast_pow] at hle
-  rw [← NNReal.coe_le_coe]
-  simpa only [NNReal.coe_pow, NNReal.coe_inv, NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast,
-    one_div, inv_pow] using hle
+  rcases Nat.eq_zero_or_pos (k (idx n)) with hk0 | hkpos
+  · simp only [hk0, pow_zero, Game.succProbability]
+    simpa using ENNReal.toNNReal_mono ENNReal.one_ne_top (PMF.coe_le_one _ true)
+  · have hpar := parallelRepetition_specialSoundness_pos (hsound (idx n)) hkpos
+    refine (succProbability_acceptanceGame_le (P := fun i => (P i).parallelRepetition (k i))
+      (enc := enc.parallelRepetition k) (i := idx n) hpar (hy n) A).trans_eq ?_
+    simp [Fintype.card_fin, one_div]
 
-/-- Conditional PoK transfer helper (not a standalone headline; see `policy/statements.md`,
-"Faithful headlines"): if `sampleChallenge` is within statistical distance `δ n r` of uniform and
-`knowledgeExtractor` succeeds with `Game.SuccWithin` probability at most `ε_ext n r`, then
-honest-verifier acceptance is at most `1 / |C (idx n)| + 2 * δ n r + √(ε_ext n r)`.
-Meaningful computational bounds on `ε_ext` require `Within` to charge adversary descriptions or
-runtime budgets, not transitions alone. -/
-theorem succWithin_acceptanceGame_of_reduction_le
-    {I : Type} {X Y T C Z W : I → Type} {Resource : Type*}
+/-- Conditional Rule-2 PoK algebraic transfer step (not a standalone cited headline; tracked in
+`#4088`, `#5285`, `#5293`; see `policy/statements.md`, "Faithful headlines"): over a statement
+distribution `μ n : PMF (Y (idx n))`, if `sampleChallenge` is within statistical distance `δ n r`
+of uniform, `mapRes` maps admissible provers under `WithinAcc` to `WithinExt`-admissible
+`knowledgeExtractor` programs, and `extractionGame` has `Game.SuccWithin` probability at most
+`ε_ext n (mapRes n r)`, then average honest-verifier acceptance is at most
+`1 / |C (idx n)| + 2 * δ n r + √(ε_ext n (mapRes n r))`. Meaningful computational bounds on
+`ε_ext` require `WithinExt` to charge adversary descriptions and runtime budgets rather than
+transitions alone (`#5285`). -/
+theorem succWithin_bind_acceptanceGame_of_reduction_within
+    {I : Type} {X Y T C Z W : I → Type} {Resource ExtResource : Type*}
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
     {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
     {enc : Encoding I Y T C Z} {encW : ∀ i, W i ↪ List Bool}
@@ -453,26 +327,33 @@ theorem succWithin_acceptanceGame_of_reduction_le
       List Bool}
     (hreal : ExtractorRealizedBy enc encW extract extractWord)
     (sampleChallenge : ∀ i, ProbComp (C i))
-    {idx : ℕ → I} {y : ∀ n, Y (idx n)}
-    {Within : ℕ → Resource → MaliciousProver I → Prop}
-    {δ ε_ext : ℕ → Resource → ℝ≥0}
+    {idx : ℕ → I} (μ : ∀ n, PMF (Y (idx n)))
+    {WithinAcc : ℕ → Resource → MaliciousProver I → Prop}
+    {WithinExt : ℕ → ExtResource → (I × List Bool → ProbComp (List Bool)) → Prop}
+    (mapRes : ℕ → Resource → ExtResource)
+    {δ : ℕ → Resource → ℝ≥0} {ε_ext : ℕ → ExtResource → ℝ≥0}
     (hclose : ∀ n r, CloseTo (PMF.uniformOfFintype (C (idx n)))
       (ProbComp.eval (sampleChallenge (idx n))) (δ n r))
+    (hmap : ∀ n r A, WithinAcc n r A →
+      WithinExt n (mapRes n r) (knowledgeExtractor enc sampleChallenge extractWord A))
     (hext : Game.SuccWithin
-      (fun A n => extractionGame enc encW R
-        (knowledgeExtractor enc sampleChallenge extractWord A) (idx n) (y n))
-      Within ε_ext) :
+      (fun E n => (μ n).bind fun y => extractionGame enc encW R E (idx n) y)
+      WithinExt ε_ext) :
     Game.SuccWithin
-      (fun A n => acceptanceGame P enc A (idx n) (y n) (PMF.uniformOfFintype (C (idx n))))
-      Within
+      (fun A n => (μ n).bind fun y =>
+        acceptanceGame P enc A (idx n) y (PMF.uniformOfFintype (C (idx n))))
+      WithinAcc
       (fun n r =>
-        1 / (Fintype.card (C (idx n)) : ℝ≥0) + 2 * δ n r + ⟨√(ε_ext n r), Real.sqrt_nonneg _⟩) := by
+        1 / (Fintype.card (C (idx n)) : ℝ≥0) + 2 * δ n r +
+          ⟨√(ε_ext n (mapRes n r)), Real.sqrt_nonneg _⟩) := by
   intro n r A hw
-  have hle := le_add_sqrt_extractionGame hsound hreal A (idx n) (y n) (hclose n r)
-  have hsqrt : √(Game.succProbability (extractionGame enc encW R
-      (knowledgeExtractor enc sampleChallenge extractWord A) (idx n) (y n))) ≤
-      √(ε_ext n r) :=
-    Real.sqrt_le_sqrt (NNReal.coe_le_coe.mpr (hext n r A hw))
+  have hle := le_add_sqrt_bind_extractionGame hsound hreal A (idx n) (μ n) (hclose n r)
+  have hsqrt :
+      √(Game.succProbability ((μ n).bind fun y =>
+          extractionGame enc encW R (knowledgeExtractor enc sampleChallenge extractWord A)
+            (idx n) y)) ≤
+        √(ε_ext n (mapRes n r)) :=
+    Real.sqrt_le_sqrt (NNReal.coe_le_coe.mpr (hext n (mapRes n r) _ (hmap n r A hw)))
   rw [← NNReal.coe_le_coe]
   push_cast
   exact hle.trans (add_le_add le_rfl hsqrt)
@@ -484,24 +365,38 @@ end ConcreteSoundness
 section BoundaryRefutations
 
 /-- A stateless `MaliciousProver` returning fixed encoded commitment and response words. -/
-noncomputable def constantProver {I : Type} {Y T C Z : I → Type}
+def constantProver {I : Type} {Y T C Z : I → Type}
     (enc : Encoding I Y T C Z) (t : ∀ i, T i) (z : ∀ i, Z i) : MaliciousProver I where
   commit i _ := pure (enc.commitment i (t i), [])
   respond i _ _ := pure (enc.response i (z i))
 
+/-- A stateless `MaliciousProver` returning zero-repetition commitment and response words whenever
+`k i = 0`. -/
+def zeroRepProver {I : Type} {Y T C Z : I → Type}
+    (enc : Encoding I Y T C Z) (k : I → ℕ) : MaliciousProver I where
+  commit i _ :=
+    if hk : k i = 0 then
+      pure ((enc.parallelRepetition k).commitment i fun j => Fin.elim0 (hk ▸ j), [])
+    else pure ([], [])
+  respond i _ _ :=
+    if hk : k i = 0 then
+      pure ((enc.parallelRepetition k).response i fun j => Fin.elim0 (hk ▸ j))
+    else pure []
+
 open Classical in
-private theorem succProbability_acceptanceGame_constantProver
+private theorem succProbability_acceptanceGame_of_word
     {I : Type} {X Y T C Z : I → Type}
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
     (P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i))
-    (enc : Encoding I Y T C Z) (t : ∀ i, T i) (z : ∀ i, Z i)
-    {i : I} {y : Y i} (hacc : ∀ c : C i, (P i).Accepts y (t i) c (z i)) :
-    Game.succProbability
-      (acceptanceGame P enc (constantProver enc t z) i y (PMF.uniformOfFintype (C i))) = 1 := by
-  have hdec : ∀ c : C i,
-      decide (AcceptsWord P enc i y (enc.commitment i (t i)) c (enc.response i (z i))) = true :=
-    fun c => decide_eq_true ⟨t i, z i, rfl, rfl, hacc c⟩
-  simp only [acceptanceGame, constantProver, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    (enc : Encoding I Y T C Z) (A : MaliciousProver I) {i : I} {y : Y i}
+    {tWord zWord : List Bool}
+    (hcommit : A.commit i (enc.statement i y) = pure (tWord, []))
+    (hrespond : ∀ c : C i, A.respond i [] (enc.challenge i c) = pure zWord)
+    (hacc : ∀ c : C i, AcceptsWord P enc i y tWord c zWord) :
+    Game.succProbability (acceptanceGame P enc A i y (PMF.uniformOfFintype (C i))) = 1 := by
+  have hdec : ∀ c : C i, decide (AcceptsWord P enc i y tWord c zWord) = true :=
+    fun c => decide_eq_true (hacc c)
+  simp only [acceptanceGame, hcommit, hrespond, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
     ProbComp.eval_pure, PMF.pure_bind, hdec, PMF.bind_const, Game.succProbability, PMF.pure_apply,
     ↓reduceIte, ENNReal.toNNReal_one]
 
@@ -524,35 +419,59 @@ theorem not_succWithin_acceptanceGame_of_card_one
   have : Subsingleton (C (idx n₀)) := Fintype.card_le_one_iff_subsingleton.mp hcard.le
   intro hsucc
   have h1 := hsucc n₀ r₀ (constantProver enc t z) hw
-  have haccAll : ∀ c, (P (idx n₀)).Accepts (y n₀) (t (idx n₀)) c (z (idx n₀)) := fun c => by
-    rwa [Subsingleton.elim c c₀]
-  rw [succProbability_acceptanceGame_constantProver P enc t z haccAll] at h1
+  have hprob : Game.succProbability
+      (acceptanceGame P enc (constantProver enc t z) (idx n₀) (y n₀)
+        (PMF.uniformOfFintype (C (idx n₀)))) = 1 :=
+    succProbability_acceptanceGame_of_word P enc (constantProver enc t z) rfl (fun _ => rfl)
+      fun c => ⟨t (idx n₀), z (idx n₀), rfl, rfl, (Subsingleton.elim c c₀) ▸ hacc⟩
+  rw [hprob] at h1
   exact hlt.not_ge h1
 
 /-- Non-vacuity boundary refutation for `parallelRepetition`: when the repetition count is `0` at
-`idx n₀`, the empty-tuple challenge space has size `1` and an explicit constant prover achieves
+`idx n₀`, the empty-tuple challenge space has size `1` and `zeroRepProver enc k` achieves
 acceptance probability `1`, refuting `Game.SuccWithin` for every `ε n₀ r₀ < 1`. -/
 theorem not_succWithin_acceptanceGame_parallelRepetition_zero
     {I : Type} {X Y T C Z : I → Type} {Resource : Type*}
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
     (P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i))
     (enc : Encoding I Y T C Z) (k : I → ℕ)
-    (t : ∀ i, Fin (k i) → T i) (z : ∀ i, Fin (k i) → Z i)
     {idx : ℕ → I} {y : ∀ n, Y (idx n)} {n₀ : ℕ} {r₀ : Resource}
     {Within : ℕ → Resource → MaliciousProver I → Prop} {ε : ℕ → Resource → ℝ≥0}
     (hk0 : k (idx n₀) = 0)
-    (hw : Within n₀ r₀ (constantProver (enc.parallelRepetition k) t z)) (hlt : ε n₀ r₀ < 1) :
+    (hw : Within n₀ r₀ (zeroRepProver enc k)) (hlt : ε n₀ r₀ < 1) :
     ¬ Game.SuccWithin
       (fun A n => acceptanceGame (fun i => (P i).parallelRepetition (k i))
         (enc.parallelRepetition k) A (idx n) (y n)
         (PMF.uniformOfFintype (Fin (k (idx n)) → C (idx n))))
       Within ε := by
-  refine not_succWithin_acceptanceGame_of_card_one (fun i => (P i).parallelRepetition (k i))
-    (enc.parallelRepetition k) t z (n₀ := n₀) (r₀ := r₀) ?_
-    (fun j => False.elim (by have := j.isLt; omega)) ?_ hw hlt
-  · simp [hk0]
-  · refine parallelRepetition_accepts_iff.mpr fun j => ?_
-    exact False.elim (by have := j.isLt; omega)
+  intro hsucc
+  have h1 := hsucc n₀ r₀ (zeroRepProver enc k) hw
+  let t₀ : Fin (k (idx n₀)) → T (idx n₀) := fun j => Fin.elim0 (hk0 ▸ j)
+  let z₀ : Fin (k (idx n₀)) → Z (idx n₀) := fun j => Fin.elim0 (hk0 ▸ j)
+  have hcommit :
+      (zeroRepProver enc k).commit (idx n₀) ((enc.parallelRepetition k).statement (idx n₀) (y n₀)) =
+        pure ((enc.parallelRepetition k).commitment (idx n₀) t₀, []) := by
+    dsimp only [zeroRepProver]
+    split_ifs
+    exact congrArg (fun t => pure ((enc.parallelRepetition k).commitment (idx n₀) t, []))
+      (funext fun j => Fin.elim0 (hk0 ▸ j))
+  have hrespond : ∀ c,
+      (zeroRepProver enc k).respond (idx n₀) []
+          ((enc.parallelRepetition k).challenge (idx n₀) c) =
+        pure ((enc.parallelRepetition k).response (idx n₀) z₀) := fun _ => by
+    dsimp only [zeroRepProver]
+    split_ifs
+    exact congrArg (fun z => pure ((enc.parallelRepetition k).response (idx n₀) z))
+      (funext fun j => Fin.elim0 (hk0 ▸ j))
+  have hprob : Game.succProbability
+      (acceptanceGame (fun i => (P i).parallelRepetition (k i))
+        (enc.parallelRepetition k) (zeroRepProver enc k) (idx n₀) (y n₀)
+        (PMF.uniformOfFintype (Fin (k (idx n₀)) → C (idx n₀)))) = 1 :=
+    succProbability_acceptanceGame_of_word (fun i => (P i).parallelRepetition (k i))
+      (enc.parallelRepetition k) (zeroRepProver enc k) hcommit hrespond fun c =>
+        ⟨t₀, z₀, rfl, rfl, parallelRepetition_accepts_iff.mpr fun j => Fin.elim0 (hk0 ▸ j)⟩
+  rw [hprob] at h1
+  exact hlt.not_ge h1
 
 end BoundaryRefutations
 

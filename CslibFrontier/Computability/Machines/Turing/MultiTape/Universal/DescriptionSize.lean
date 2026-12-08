@@ -111,24 +111,23 @@ theorem descLen_desc_le {k Q : ℕ} {State : Type} [Fintype State]
     simpa only [Fintype.card_fin] using
       Fintype.card_le_of_injective (fun q => (⟨eS q, hS q⟩ : Fin Q)) fun a b hab =>
         eS.injective (Fin.ext_iff.mp hab)
-  have htable : (encList (encProd eKey eAct)
-      ((Finset.univ : Finset (State × Option Bool × (Fin k → Option Bool))).toList.map
-        fun e => (key (eS e.1) (e.2.1.map eBit) (Option.map eBit ∘ e.2.2),
-          .ofAction ((tm.tr e.1 e.2.1 e.2.2).map eS eBit)))).length ≤
-        (Q * 3 * 3 ^ k) * (10 * Q + 88 * k + 45) := by
+  have htable : (encList (encProd eKey eAct) (desc eS eBit tm).table).length ≤
+      (Q * 3 * 3 ^ k) * (10 * Q + 88 * k + 45) := by
     refine (length_encList_le (encProd eKey eAct) _ (b := 5 * Q + 44 * k + 22) ?_).trans ?_
     · intro entry hentry
-      obtain ⟨e, -, rfl⟩ := List.mem_map.mp hentry
-      exact length_transition_le eS hS tm e
-    · simp only [List.length_map, Finset.length_toList, Finset.card_univ, Fintype.card_prod,
+      obtain ⟨⟨q, inp, work⟩, -, rfl⟩ := List.mem_map.mp hentry
+      exact length_transition_le eS hS tm (q, inp, work)
+    · simp only [desc, List.length_map, Finset.length_toList, Finset.card_univ, Fintype.card_prod,
         Fintype.card_option, Fintype.card_bool, Fintype.card_fun, Fintype.card_fin]
       norm_num
       have hcount : Fintype.card State * (3 * 3 ^ k) ≤ Q * 3 * 3 ^ k := by
         simpa only [Nat.mul_assoc] using Nat.mul_le_mul_right (3 * 3 ^ k) hstateCard
       exact Nat.mul_le_mul hcount (by omega)
   have hq := hS tm.q₀
-  simp only [descLen, desc, eDesc_apply, length_encProd, encUnary_apply,
+  simp only [descLen, eDesc_apply, length_encProd, encUnary_apply,
     List.length_replicate, descSizeBound]
+  change 2 * k + 1 + (2 * eS tm.q₀ + 1 +
+    (encList (encProd eKey eAct) (desc eS eBit tm).table).length) ≤ _
   omega
 
 end Turing.MultiTapeTM.Universal
