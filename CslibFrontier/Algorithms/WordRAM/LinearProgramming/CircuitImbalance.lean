@@ -926,6 +926,25 @@ private theorem sum_range_natAbs_le (t B : ℕ) (f : ℕ → ℤ)
     exact (Int.natAbs_add_le _ _).trans
       (Nat.add_le_add (ih fun k hk => hf k (Nat.lt_succ_of_lt hk)) (hf u (Nat.lt_succ_self u)))
 
+private theorem mul_natAbs_le_two_pow_mul {a b : ℤ} {L : ℕ}
+    (ha : a.natAbs < 2 ^ L) (hb : b.natAbs < 2 ^ L) :
+    (a * b).natAbs ≤ 2 ^ L * 2 ^ L := by
+  rw [Int.natAbs_mul]
+  exact Nat.mul_le_mul ha.le hb.le
+
+private theorem gramFactor_signedFits {w d L m : ℕ} {a b : ℤ}
+    (hEnv : Cslib.GenericRAM.Signed.Fits (w - 2) (arithEnvelope m d L : ℤ))
+    (ha : a.natAbs < 2 ^ L) (hb : b.natAbs < 2 ^ L) :
+    Cslib.GenericRAM.Signed.Fits (w - 2) a ∧
+      Cslib.GenericRAM.Signed.Fits (w - 2) b ∧
+      Cslib.GenericRAM.Signed.Fits (w - 2) (a * b) := by
+  have hgb := gramBound_le_arithEnvelope m d L
+  have hsingle : ∀ z : ℤ, z.natAbs < 2 ^ L → Cslib.GenericRAM.Signed.Fits (w - 2) z := fun z hz =>
+    hEnv.of_natAbs_le (hz.le.trans ((two_pow_le_gramBound d L).trans hgb))
+  exact ⟨hsingle a ha, hsingle b hb,
+    hEnv.of_natAbs_le ((mul_natAbs_le_two_pow_mul ha hb).trans
+      ((two_pow_mul_le_gramBound d L).trans hgb))⟩
+
 private theorem gramPartial_natAbs_le {inst : ProjectionInstance} {L : ℕ}
     (hMagA : ∀ z ∈ inst.matEntries, z.natAbs < 2 ^ L)
     (hMagC : ∀ z ∈ inst.objEntries, z.natAbs < 2 ^ L)
@@ -938,12 +957,12 @@ private theorem gramPartial_natAbs_le {inst : ProjectionInstance} {L : ℕ}
   have hcap : len * 2 ^ (2 * max L 1) ≤ gramBound (inst.rows + inst.cols) L := by
     unfold gramBound
     exact Nat.mul_le_mul_right _ (by omega)
-  refine ⟨(sum_range_natAbs_le len _ _ fun k _ => ?_).trans hcap,
-    (sum_range_natAbs_le len _ _ fun k _ => ?_).trans hcap⟩
-  · rw [Int.natAbs_mul]
-    exact (Nat.mul_le_mul (matGet_natAbs_lt hMagA i k).le (objGet_natAbs_lt hMagC k).le).trans h2L
-  · rw [Int.natAbs_mul]
-    exact (Nat.mul_le_mul (matGet_natAbs_lt hMagA i k).le (matGet_natAbs_lt hMagA j k).le).trans h2L
+  refine ⟨(sum_range_natAbs_le len _ _ fun k _ =>
+      (mul_natAbs_le_two_pow_mul (matGet_natAbs_lt hMagA i k)
+        (objGet_natAbs_lt hMagC k)).trans h2L).trans hcap,
+    (sum_range_natAbs_le len _ _ fun k _ =>
+      (mul_natAbs_le_two_pow_mul (matGet_natAbs_lt hMagA i k)
+        (matGet_natAbs_lt hMagA j k)).trans h2L).trans hcap⟩
 
 private theorem augGramTable_abs_le {inst : ProjectionInstance} {L : ℕ}
     (hMagA : ∀ z ∈ inst.matEntries, z.natAbs < 2 ^ L)
@@ -1241,7 +1260,6 @@ private theorem exec_gramRhsLoop {w L : ℕ}
   have hEnv := arithEnvelope_fits hw
   have hFitMat := hLayout.2.2.1
   have hFitObj := hLayout.2.2.2.1
-  have h2L_gb := two_pow_mul_le_gramBound (inst.rows + inst.cols) L
   have hgb_env := gramBound_le_arithEnvelope inst.rows (inst.rows + inst.cols) L
   let P (k : ℕ) (y : Data 32) : Prop :=
     y.mem = y₀.mem ∧ y.regs ProjReg.acc = encode (gramRhsSum inst i k)
@@ -1256,17 +1274,8 @@ private theorem exec_gramRhsLoop {w L : ℕ}
       hy_mem ▸ read_mat_of_modifies hLayout hmod hi hk
     have hReadC : m (x.regs ProjReg.objBase + k) = encode (objGet inst k) :=
       hy_mem ▸ read_obj_of_modifies hLayout hmod hk
-    have hfA : Cslib.GenericRAM.Signed.Fits (w - 2) (matGet inst i k) :=
-      hEnv.of_natAbs_le ((matGet_natAbs_lt hMagA i k).le.trans
-        ((Nat.le_mul_of_pos_right _ (Nat.two_pow_pos L)).trans (h2L_gb.trans hgb_env)))
-    have hfC : Cslib.GenericRAM.Signed.Fits (w - 2) (objGet inst k) :=
-      hEnv.of_natAbs_le ((objGet_natAbs_lt hMagC k).le.trans
-        ((Nat.le_mul_of_pos_right _ (Nat.two_pow_pos L)).trans (h2L_gb.trans hgb_env)))
-    have hfProd : Cslib.GenericRAM.Signed.Fits (w - 2) (matGet inst i k * objGet inst k) := by
-      refine hEnv.of_natAbs_le ?_
-      rw [Int.natAbs_mul]
-      exact (Nat.mul_le_mul (matGet_natAbs_lt hMagA i k).le
-        (objGet_natAbs_lt hMagC k).le).trans (h2L_gb.trans hgb_env)
+    obtain ⟨hfA, hfC, hfProd⟩ := gramFactor_signedFits hEnv
+      (matGet_natAbs_lt hMagA i k) (objGet_natAbs_lt hMagC k)
     have hfAcc : Cslib.GenericRAM.Signed.Fits (w - 2) (gramRhsSum inst i k) :=
       hEnv.of_natAbs_le (((gramPartial_natAbs_le hMagA hMagC hk.le i 0).left).trans hgb_env)
     rw [← hw_eq]
@@ -1308,7 +1317,6 @@ private theorem exec_gramMatLoop {w L : ℕ}
   have hw_eq : (w - 2) + 2 = w := by omega
   have hEnv := arithEnvelope_fits hw
   have ⟨_, _, hFitMat, hFitObj, _, _, _, _, _⟩ := hLayout
-  have h2L_gb := two_pow_mul_le_gramBound (inst.rows + inst.cols) L
   have hgb_env := gramBound_le_arithEnvelope inst.rows (inst.rows + inst.cols) L
   let P (k : ℕ) (y : Data 32) : Prop :=
     y.mem = y₀.mem ∧ y.regs ProjReg.acc = encode (gramMatSum inst i j k)
@@ -1325,17 +1333,8 @@ private theorem exec_gramMatLoop {w L : ℕ}
       hy_mem ▸ read_mat_of_modifies hLayout hmod hi hk
     have hReadAj : m (x.regs ProjReg.matBase + (j * inst.cols + k)) = encode (matGet inst j k) :=
       hy_mem ▸ read_mat_of_modifies hLayout hmod hj hk
-    have hfAi : Cslib.GenericRAM.Signed.Fits (w - 2) (matGet inst i k) :=
-      hEnv.of_natAbs_le ((matGet_natAbs_lt hMagA i k).le.trans
-        ((Nat.le_mul_of_pos_right _ (Nat.two_pow_pos L)).trans (h2L_gb.trans hgb_env)))
-    have hfAj : Cslib.GenericRAM.Signed.Fits (w - 2) (matGet inst j k) :=
-      hEnv.of_natAbs_le ((matGet_natAbs_lt hMagA j k).le.trans
-        ((Nat.le_mul_of_pos_right _ (Nat.two_pow_pos L)).trans (h2L_gb.trans hgb_env)))
-    have hfProd : Cslib.GenericRAM.Signed.Fits (w - 2) (matGet inst i k * matGet inst j k) := by
-      refine hEnv.of_natAbs_le ?_
-      rw [Int.natAbs_mul]
-      exact (Nat.mul_le_mul (matGet_natAbs_lt hMagA i k).le
-        (matGet_natAbs_lt hMagA j k).le).trans (h2L_gb.trans hgb_env)
+    obtain ⟨hfAi, hfAj, hfProd⟩ := gramFactor_signedFits hEnv
+      (matGet_natAbs_lt hMagA i k) (matGet_natAbs_lt hMagA j k)
     have hfAcc : Cslib.GenericRAM.Signed.Fits (w - 2) (gramMatSum inst i j k) :=
       hEnv.of_natAbs_le (((gramPartial_natAbs_le hMagA hMagC hk.le i j).right).trans hgb_env)
     rw [← hw_eq]
@@ -2177,8 +2176,8 @@ private theorem exec_bareissColBody_some {w L : ℕ}
     wram_simp [Data.write_mem, hst'_step.2.1, hy2_mem]
     rcases eq_or_ne r p with rfl | hrp
     · simp
-    · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega), hy_used r hr]
-      simp [hrp]
+    · update_simp
+      simp [hy_used r hr, hrp]
   · intro c hc
     wram_simp
     rw [hy4_high _ (by omega)]

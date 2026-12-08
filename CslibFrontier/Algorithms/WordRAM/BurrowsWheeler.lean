@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.ListOutput
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Algorithms.WordRAM.Histogram
 import CslibFrontier.Computability.WordRAM.Copy
+import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Data.List.GetD
@@ -351,27 +352,18 @@ private theorem exec_scanRankAndCount {w : ℕ} (x : Data 16) (L : List ℕ)
       fun i hi => by fin_cases i <;> norm_num at hi <;> wram_simp,
       by wram_simp [hz], by wram_simp [ho]⟩
 
-private def cTableMem (mem : ℕ → ℕ) (L : List ℕ) (cb j : ℕ) (a : ℕ) : ℕ :=
-  if cb ≤ a ∧ a < cb + j then L.countP (· < a - cb) else mem a
+private def cTableMem (mem : ℕ → ℕ) (L : List ℕ) (cb j : ℕ) : ℕ → ℕ :=
+  writeWords mem cb (fun i : Fin j => L.countP (· < i.val))
 
 private theorem cTableMem_succ (mem : ℕ → ℕ) (L : List ℕ) (cb j : ℕ) :
     Function.update (cTableMem mem L cb j) (cb + j) (L.countP (· < j)) =
-      cTableMem mem L cb (j + 1) := by
-  funext a
-  by_cases ha : a = cb + j
-  · subst a
-    rw [Function.update_self]
-    have hcond : cb ≤ cb + j ∧ cb + j < cb + (j + 1) := by omega
-    simp only [cTableMem, hcond, and_self, ↓reduceIte, Nat.add_sub_cancel_left]
-  · rw [Function.update_of_ne ha]
-    simp only [cTableMem]
-    split_ifs <;> omega
+      cTableMem mem L cb (j + 1) := rfl
 
 private theorem exec_prefixSumC {w : ℕ} (x : Data 16) (L : List ℕ)
     (hc : Fits w (x.regs cBase + x.regs sigma))
     (hn : Fits w L.length)
     (hcnt : ∀ b < x.regs sigma, x.mem (x.regs cBase + b) = L.count b)
-    (_hz : x.regs zero = 0) (ho : x.regs one = 1) :
+    (ho : x.regs one = 1) :
     ∃ y, ExecWithin w prefixSumC x y (7 * x.regs sigma + 4) ∧
       y.mem = cTableMem x.mem L (x.regs cBase) (x.regs sigma) ∧
       (∀ i : Fin 16, i.val ≤ 6 → y.regs i = x.regs i) := by
@@ -380,18 +372,12 @@ private theorem exec_prefixSumC {w : ℕ} (x : Data 16) (L : List ℕ)
   refine WP.exists_execWithin ?_
   wram_exec * [prefixSumC]
   refine WP.loop_count (N := x.regs sigma) (T := 5) P (by decide) (by wram_simp)
-    (by wram_simp; exact Nat.zero_le _) ⟨by wram_simp; simp, by
-      wram_simp
-      funext a
-      have hnot : ¬(x.regs cBase ≤ a ∧ a < x.regs cBase + 0) := by omega
-      simp only [cTableMem, hnot, ↓reduceIte]⟩ ?_ ?_
+    (by wram_simp; exact Nat.zero_le _)
+    ⟨by wram_simp; simp, by wram_simp [cTableMem]; rfl⟩ ?_ ?_
   · intro j hlt v m hj_eq ⟨hacc, hm⟩
     wram_simp at hj_eq hacc hm
     have hread : m (x.regs cBase + j) = L.count j := by
-      rw [hm]
-      have hnot : ¬(x.regs cBase ≤ x.regs cBase + j ∧
-          x.regs cBase + j < x.regs cBase + j) := by omega
-      simp only [cTableMem, hnot, ↓reduceIte]
+      rw [hm, cTableMem, writeWords_of_not_owns (by simp [Block.Owns])]
       exact hcnt _ hlt
     have hsum : L.countP (· < j) + L.count j = L.countP (· < j + 1) := (countP_lt_succ L j).symm
     have hsum_le : L.countP (· < j + 1) ≤ L.length := List.countP_le_length
@@ -437,20 +423,23 @@ theorem buildTablesCode_exec {w : ℕ} (x : Data 16) (L : List ℕ)
     with v₂ m₂ ⟨hm₂, -⟩
   have hcnt₂ : ∀ b < x.regs sigma, m₂ (x.regs cBase + b) = L.count b := fun b hb => by
     rw [hm₂, rankCountMem, ite_eq_left (by omega)]; simp [List.take_length]
-  wram_call (exec_prefixSumC _ L ..) framed [hc, hcnt₂, hz₁, ho₁]
+  wram_call (exec_prefixSumC _ L ..) framed [hc, hcnt₂, ho₁]
     with v₃ m₃ ⟨hm₃, -⟩
   refine ⟨by omega, ?_, ?_, ?_,
     fun i hi => by fin_cases i <;> norm_num at hi <;> wram_simp⟩
   · intro b hb
-    rw [hm₃, cTableMem, ite_eq_left (by omega), Nat.add_sub_cancel_left]
+    rw [hm₃, cTableMem]
+    exact writeWords_add_fin _ _ _ ⟨b, hb⟩
   · intro ⟨i, hi_rt⟩
     have hi : i < L.length := by simpa only [length_rankTable] using hi_rt
     change m₃ (x.regs pBase + i) = (rankTable L)[i]
-    rw [getElem_rankTable L hi, hm₃, cTableMem, ite_eq_right (by omega),
+    rw [getElem_rankTable L hi, hm₃, cTableMem,
+      writeWords_of_not_owns (by simp only [Block.Owns]; omega),
       hm₂, rankCountMem, ite_eq_right (by omega), ite_eq_left (by omega),
       Nat.add_sub_cancel_left, List.getD_eq_getElem L 0 hi]
   · intro a hnc hnp
-    wram_simp [hm₃, cTableMem, hnc, hm₂, rankCountMem, hnp, hm₁, Cslib.WordRAM.clear]
+    rw [hm₃, cTableMem, writeWords_of_not_owns (by simp only [Block.Owns]; exact hnc)]
+    wram_simp [hm₂, rankCountMem, hnc, hnp, hm₁, Cslib.WordRAM.clear]
 
 /-! ## Correctness and running time of `lfDecodeCode` -/
 
