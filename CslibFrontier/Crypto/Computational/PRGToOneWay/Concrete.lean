@@ -151,7 +151,7 @@ theorem succWithin_inversionGame_of_card_le_of_reduction_within
   dsimp only at hadv
   rw [eval_prgRealGame, eval_prgIdealGame] at hadv
   have hideal := succProbability_uniformList_test_le hlen A n (P n) (hP n) (δ n) (hcard n)
-  exact ((NNReal.le_add_nndist _ _).trans_eq (add_comm _ _)).trans (add_le_add hadv hideal)
+  exact ((NNReal.le_add_nnDist _ _).trans_eq (add_comm _ _)).trans (add_le_add hadv hideal)
 
 private theorem card_shortWords_sub_le {ℓ : ℕ → ℕ} (hdbl : ∀ n, 2 * n ≤ ℓ n) (n : ℕ) :
     ((BitString.shortWords (ℓ n - n)).card : ℝ≥0) ≤
