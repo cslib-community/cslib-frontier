@@ -71,7 +71,8 @@ excluding `public`, `meta`, `import all` and unlisted modules; honoring `-- shak
 thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts
 early source and PR-description advisory notices (`scripts/proof_copies.py`,
 `scripts/proof_lengths.py` — also flagging long unnamed `example` proofs (`> 60` lines) and
-`;`-packing crossing review thresholds at `>= 3` packed semicolons,
+`;`-packing crossing review thresholds (including newly added proofs with `>= 1` packed semicolon
+and modified proofs that newly cross or grow in raw and unpacked lines),
 `scripts/check_tactic_adoption.py`, `scripts/check_hub_impact.py` — reporting modified modules with
 `>= 500` transitive importers and newly added cross-topic `public import`s of low-fan-in heavy-leaf
 modules (`>= 100` incremental transitive public library dependencies),
