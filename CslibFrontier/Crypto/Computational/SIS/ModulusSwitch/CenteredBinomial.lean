@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch.Failure
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling.Concentration
 public import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -203,16 +203,11 @@ theorem negligible_moduleLWECBD_switch_failure (m : (l : ℕ) → Fin (l + 1) �
             (moduleLWEModulusSwitch (2 ^ w) ct) ≠ m l}).toNNReal) := by
   let ratio : ℝ≥0 := ⟨Real.exp (-1), (Real.exp_pos _).le⟩
   have hratio : ratio < 1 := Real.exp_lt_one_iff.mpr (by norm_num)
-  have hpoly : PolynomiallyBounded (fun l : ℕ => 4 * (2 * (l + 1) + 1) * (l + 1)) := by fun_prop
-  refine negligible_of_le (((negligible_geometric hratio).shift 1).polynomiallyBounded_mul hpoly)
-    fun l => NNReal.coe_le_coe.mp ?_
-  change _ ≤ ((4 * (2 * (l + 1) + 1) * (l + 1) : ℕ) : ℝ) * Real.exp (-1) ^ (l + 1)
-  refine ((ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by positivity)).mp
-    (toOuterMeasure_moduleLWECBD_switch_failure_le l (m l))).trans_eq ?_
-  push_cast
-  rw [← Real.exp_natCast_mul]
-  refine congrArg₂ (· * ·) (by ring) (congrArg Real.exp ?_)
-  push_cast
-  ring
+  negligible using fun l =>
+    ((ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by positivity)).mp
+      (toOuterMeasure_moduleLWECBD_switch_failure_le l (m l))).trans_eq (by
+        rw [show Real.exp (-(↑(l + 1) : ℝ)) = (ratio : ℝ) ^ (l + 1) by
+          rw [show -(↑(l + 1) : ℝ) = ((l + 1 : ℕ) : ℝ) * (-1 : ℝ) by ring, Real.exp_natCast_mul]
+          rfl])
 
 end Cslib.Crypto

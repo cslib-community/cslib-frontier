@@ -27,9 +27,8 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.BitString.List.Rows
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Logic.Function.Iterate
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
@@ -1492,13 +1491,8 @@ theorem targetCollisionResistantOn_shoupCompose
       (shoupComposeEval baseKeyLen outLen s t h) (fun m x => x.length == L m) := by
   apply TargetCollisionResistantOn.of_negligible
   intro adversary hadversary
-  have hred_ppt : (shoupComposeAdversary baseKeyLen outLen s t h adversary).IsPPT :=
-    isPPT_shoupComposeAdversary hbase hout hs ht hh h_len hadversary
-  have hneg := hTCR.negligible (shoupComposeAdversary baseKeyLen outLen s t h adversary) hred_ppt
-  have hloss : PolynomiallyBounded (fun n => dyadicSize (t n)) :=
-    dyadicSize_polynomiallyBounded.comp ht.polynomiallyBounded
-  refine negligible_of_le (hneg.polynomiallyBounded_mul hloss) fun n => ?_
-  exact succProbability_targetCollisionGame_shoupCompose_le adversary n
+  have _ := hTCR.negligible _ (isPPT_shoupComposeAdversary hbase hout hs ht hh h_len hadversary)
+  negligible using fun n => succProbability_targetCollisionGame_shoupCompose_le adversary n
     (hs_pos n) (hb_le n) (hL_le n) (h_len n)
 
 end Cslib.Crypto

@@ -21,7 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.List.Operations
@@ -2240,11 +2240,8 @@ theorem treeDPF_word_indistinguishable {generator : List Bool → List Bool}
         (distinguishingGame (BitString.uniformList (2 * κ + 2))
           (treeDPFWordReduction generator b depth α β D κ)) :=
     hprg.indistinguishable (treeDPFWordReduction generator b depth α β D) hred_ppt
-  have hpoly : PolynomiallyBounded (fun κ => dyadicSize (depth κ)) :=
-    (ComputableInPolyTime.unary_dyadicSize.comp hdepth).polynomiallyBounded
-  exact negligible_of_eventually_le (hneg.polynomiallyBounded_mul hpoly)
-    (Filter.Eventually.of_forall fun κ =>
-      treeDPF_word_advantage_le generator hprg.length_eq b depth α β D κ (hα_len κ) (hβ_len κ))
+  negligible using fun κ =>
+    treeDPF_word_advantage_le generator hprg.length_eq b depth α β D κ (hα_len κ) (hβ_len κ)
 
 /-- **Asymptotic uniform strict-PPT two-server PIR query-indistinguishability step (`#5293`)**:
 given any uniform `PseudorandomGenerator generator (fun κ => 2 * κ + 2)` and deterministic

@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat
@@ -686,8 +686,7 @@ theorem PseudorandomGenerator.nextBitUnpredictableRandomIndex
         (ProbComp.eval (prgRealGame generator (nextBitDistinguisher length predictor) n))
         (ProbComp.eval (prgIdealGame length (nextBitDistinguisher length predictor) n))) := by
     simpa only [eval_prgRealGame, eval_prgIdealGame] using hG.indistinguishable _ hD
-  refine negligible_of_le (hadv.const_mul 2) fun n => ?_
-  exact guessingAdvantage_nextBitPredictionGame_le generator length predictor
+  negligible using fun n => guessingAdvantage_nextBitPredictionGame_le generator length predictor
     (lt_of_le_of_lt (Nat.zero_le n) (hG.stretch n))
 
 /-- A deterministic polynomial-time generator with positive fixed output length (`0 < length n`)
@@ -1007,18 +1006,13 @@ theorem PseudorandomGenerator.of_nextBitUnpredictable
   have hA : TwoStage.IsPPT encUnit encNat encBits encBool encUnit
       (wordNextBitTwoStage length adversary) :=
     isPPT_wordNextBitTwoStage hl ha
-  have hadv : Negligible (fun n => Game.guessingAdvantage
-      (ProbComp.eval
-        (nextBitExperiment generator length (wordNextBitTwoStage length adversary n) n))) :=
-    hunpred encUnit _ hA
-  have hpoly : PolynomiallyBounded (fun n => dyadicSize (length n - 1)) :=
-    dyadicSize_polynomiallyBounded.comp (hl.polynomiallyBounded.tsub _)
-  refine (hadv.polynomiallyBounded_mul hpoly).congr fun n => ?_
-  have hpos : 0 < length n := lt_of_le_of_lt (Nat.zero_le n) (hstretch n)
-  have hDne : (dyadicSize (length n - 1) : ℝ≥0) ≠ 0 :=
-    by exact_mod_cast (Probability.dyadicSize_pos (length n - 1)).ne'
-  rw [guessingAdvantage_nextBitExperiment_wordNextBitTwoStage hlen adversary hpos,
-    mul_div_cancel₀ _ hDne, eval_prgRealGame, eval_prgIdealGame]
+  have _ := hunpred encUnit _ hA
+  negligible using fun n => by
+    have hDne : (dyadicSize (length n - 1) : ℝ≥0) ≠ 0 := by
+      exact_mod_cast (Probability.dyadicSize_pos (length n - 1)).ne'
+    simpa only [eval_prgRealGame, eval_prgIdealGame] using ((div_eq_iff hDne).mp
+      (guessingAdvantage_nextBitExperiment_wordNextBitTwoStage hlen adversary
+        (lt_of_le_of_lt (Nat.zero_le n) (hstretch n))).symm).le
 
 /-- **Yao's next-bit theorem for an adversary-chosen position.** For a deterministic
 polynomial-time generator that maps every `n`-bit seed to exactly `length n` bits with
