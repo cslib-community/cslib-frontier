@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.DiffieHellman.FiniteMultiDDH
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Game.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Product
