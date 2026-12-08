@@ -43,6 +43,8 @@ an exhaustive search over codes finds the irreducible polynomial of least code
 
 ## Main results
 
+* `Cslib.bits_dropLast_polyOfCode_spec`: the lower coefficient word has length equal to the degree
+  and reconstructs the coded polynomial after appending one.
 * `Cslib.mk_polyOfBits_modBits`: `modBits g f` is congruent to `f` modulo `g`.
 * `Cslib.polyOfBits_modBits`: the returned word is the canonical polynomial remainder.
 * `Cslib.modBits_all_false_iff`: the divisibility test.
@@ -378,6 +380,23 @@ theorem any_modBits_bits_iff {d : ℕ} (hd : d ≠ 0) (f : List Bool) :
   obtain ⟨l, hl⟩ := exists_bits_eq_append_true hd
   rw [← polyOfBits_bits, hl, ← modBits_all_false_iff]
   simp [List.any_eq_true]
+
+/-- For a nonzero binary polynomial code, dropping the final bit leaves one coefficient per
+degree below the leading term. Restoring the final one recovers the original word and
+polynomial. -/
+theorem bits_dropLast_polyOfCode_spec {code : ℕ} (hcode : code ≠ 0) :
+    let tail := code.bits.dropLast
+    code.bits = tail ++ [true] ∧ polyOfBits (tail ++ [true]) = polyOfCode code ∧
+      tail.length = (polyOfCode code).natDegree := by
+  intro tail
+  obtain ⟨l, hl⟩ := exists_bits_eq_append_true hcode
+  have htail : tail = l := by
+    change code.bits.dropLast = l
+    rw [hl, List.dropLast_concat]
+  have hpoly : polyOfBits (l ++ [true]) = polyOfCode code := hl ▸ polyOfBits_bits code
+  rw [htail]
+  exact ⟨hl, hpoly,
+    (natDegree_polyOfBits_append_true l).symm.trans (congrArg natDegree hpoly)⟩
 
 /-- One trial divisor passes when its degree is outside the tested range or its remainder
 is nonzero. Both codes use their little-endian binary coefficient words. -/

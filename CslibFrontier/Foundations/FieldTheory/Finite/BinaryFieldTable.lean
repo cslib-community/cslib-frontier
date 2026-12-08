@@ -95,11 +95,9 @@ theorem exists_modulusBits_eq {w : ℕ} (hw : w ≠ 0) :
     have := polyOfCode_leastIrreducibleCode hw (le_refl (2 ^ (w + 1)))
     rw [h, polyOfCode_zero] at this
     exact (irreducible_leastIrreducible w).ne_zero this.symm
-  obtain ⟨l, hl⟩ := exists_bits_eq_append_true hne
-  refine ⟨l, hl, ?_⟩
-  have := natDegree_polyOfBits_append_true l
-  rw [← hl, ← modulusBits, polyOfBits_modulusBits hw, natDegree_leastIrreducible hw] at this
-  exact this.symm
+  obtain ⟨hl, _, hlen⟩ := bits_dropLast_polyOfCode_spec hne
+  refine ⟨_, hl, hlen.trans ?_⟩
+  rw [polyOfCode_leastIrreducibleCode hw le_rfl, natDegree_leastIrreducible hw]
 
 /-- The binary modulus word includes the monic coefficient at index `w`. -/
 theorem length_modulusBits {w : ℕ} (hw : w ≠ 0) : (modulusBits w).length = w + 1 := by
@@ -320,16 +318,15 @@ private theorem findPrimitiveCode_test {s m : ℕ} (hs : s ≠ 0) :
   simp only [Nat.log_pow one_lt_two, Bool.and_eq_true, beq_iff_eq, isIrreducibleCode_iff]
   rcases em (Irreducible (polyOfCode m)) with hirr | hirr
   · have hm : m ≠ 0 := fun h => hirr.ne_zero (h ▸ polyOfCode_zero)
-    obtain ⟨l, hl⟩ := exists_bits_eq_append_true hm
-    have hp : polyOfBits (l ++ [true]) = polyOfCode m := hl ▸ polyOfBits_bits m
-    have hlen : l.length = Nat.log 2 m := by
-      rw [← natDegree_polyOfBits_append_true, hp, natDegree_polyOfCode hm]
+    let l := m.bits.dropLast
+    obtain ⟨hl, hp, hdegree⟩ := bits_dropLast_polyOfCode_spec hm
+    have hlen : l.length = Nat.log 2 m := hdegree.trans (natDegree_polyOfCode hm)
     simp only [hirr, true_and, and_true, natDegree_polyOfCode hm]
     refine and_congr_right fun h => ?_
     have hd : 0 < 2 ^ s - 1 := by omega
     have htest := exactOrder_root_iff (show Irreducible (polyOfBits (l ++ [true])) by rwa [hp]) hd
     rw [hlen.trans h] at htest
-    rw [← hp, hl, htest]
+    rw [hl, htest, hp]
     omega
   · simp [hirr]
 

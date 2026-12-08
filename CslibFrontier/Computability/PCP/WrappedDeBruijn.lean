@@ -64,6 +64,8 @@ endpoint is reached by exactly one bit sequence.
 * `Cslib.PCP.wrappedDeBruijnClockCode`: the binary polynomial code for the selected clock.
 * `Cslib.PCP.wrappedDeBruijnTargetCode`: the binary polynomial code for the ambient field.
 * `Cslib.PCP.wrappedDeBruijnVerifierFieldCode`: the modulus code for the verifier's ambient field.
+* `Cslib.PCP.wrappedDeBruijnVerifierModulusTail`: the same modulus as a coefficient word with an
+  implicit leading one.
 * `Cslib.PCP.wrappedDeBruijnVertexWord`: the packed coefficients of a vertex.
 * `Cslib.PCP.wrappedDeBruijnLayerIndex?`: recover the layer from the packed prefix.
 * `Cslib.PCP.wrappedDeBruijnShiftWord`: the coefficients of an affine shift.
@@ -87,8 +89,10 @@ endpoint is reached by exactly one bit sequence.
   check's interval and strictly exceeds the evaluation-domain size.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnVerifierFieldCode`: the verifier code is
   polynomial-time in its unary parameters.
-* `Cslib.PCP.wrappedDeBruijnVerifierModulusTail_spec`: appending the leading one reconstructs the
-  selected field, whose elements have enough coordinate bits to represent the domain.
+* `Cslib.PCP.wrappedDeBruijnVerifierModulusTail_spec`: appending the leading one gives the selected
+  modulus polynomial. Its field has strictly more elements than the domain.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnVerifierModulusTail`: writing the tail takes
+  polynomial time in the unary field parameters.
 * `Cslib.PCP.polyOfBits_wrappedDeBruijnVertexWord`: interpreting the packed word gives the
   wrapped vertex polynomial.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnVertexWord`: the packing is polynomial-time
@@ -257,15 +261,8 @@ theorem wrappedDeBruijnVerifierModulusTail_spec {queries degree points : ℕ}
     apply hirr.ne_zero
     change polyOfCode code = 0
     rw [h, polyOfCode_zero]
-  obtain ⟨l, hl⟩ := exists_bits_eq_append_true hcode
-  have htail : tail = l := by
-    change code.bits.dropLast = l
-    rw [hl, List.dropLast_concat]
-  have hpoly : polyOfBits (tail ++ [true]) = polyOfCode code := by
-    rw [htail, ← hl, polyOfBits_bits]
-  have hdegree := natDegree_polyOfBits_append_true tail
-  rw [hpoly] at hdegree
-  exact ⟨hpoly, hsize.trans_eq (hcard.trans (congrArg (2 ^ ·) hdegree))⟩
+  obtain ⟨_, hpoly, hdegree⟩ := bits_dropLast_polyOfCode_spec hcode
+  exact ⟨hpoly, hsize.trans_eq (hcard.trans (congrArg (2 ^ ·) hdegree.symm))⟩
 
 open Turing.MultiTapeTM ComputableInPolyTime in
 /-- The verifier modulus code is polynomial-time in all three unary parameters. -/

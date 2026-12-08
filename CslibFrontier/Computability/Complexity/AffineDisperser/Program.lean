@@ -202,12 +202,11 @@ private theorem isMulTable_explicitTable (N : ℕ)
   set code := leastIrreducibleCode (codeBound N) p
   have hcode : polyOfCode code = leastIrreducible p :=
     polyOfCode_leastIrreducibleCode hp (Nat.pow_le_pow_right two_pos (by omega))
-  obtain ⟨l, hl⟩ := exists_bits_eq_append_true fun h : code = 0 =>
+  let l := code.bits.dropLast
+  obtain ⟨hl, hpoly, hdegree⟩ := bits_dropLast_polyOfCode_spec fun h : code = 0 =>
     (irreducible_leastIrreducible p).ne_zero (by rw [← hcode, h, polyOfCode_zero])
-  have hpoly : polyOfBits (l ++ [true]) = leastIrreducible p := by
-    rw [← hl, polyOfBits_bits, hcode]
-  have hlen : l.length = p := by
-    rw [← natDegree_polyOfBits_append_true l, hpoly, natDegree_leastIrreducible hp]
+  rw [hcode] at hpoly hdegree
+  have hlen : l.length = p := hdegree.trans (natDegree_leastIrreducible hp)
   have hR : (explicitPowerTables N).getD i [] = powerTable (l ++ [true]) := by
     rw [explicitPowerTables, List.getD_eq_getElem _ _ (by simp), List.getElem_map, ← hl]; rfl
   rw [hR]
