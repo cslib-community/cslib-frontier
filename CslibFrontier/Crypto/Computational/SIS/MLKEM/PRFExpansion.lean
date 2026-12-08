@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -362,10 +361,8 @@ theorem kpkePRF_isEfficient {P : ℕ → Params} {F : List Bool → List Bool �
         (prepare := fun p : ℕ × List (List (List ℕ)) => p.1) (by polytime)).bind_with ?_)
     have hP' : ComputableInPolyTime (fun y : (ℕ × List (List (List ℕ))) × List Bool => P y.1.1)
         (encProd (encProd encUnary encMatrixResidues) encBits) encParams := by polytime
-    exact (ComputableInPolyTime.keyWords hP' (by polytime)
-      (ComputableInPolyTime.bitsTakeWithInput (.keyNoise hP' hF (by polytime)) (by polytime))
-      (ComputableInPolyTime.bitsDropWithInput
-        (.keyNoise hP' hF (by polytime)) (by polytime))).isPPTOn
+    have hnoise := ComputableInPolyTime.keyNoise hP' hF (σ := fun y => y.2) (by polytime)
+    exact (ComputableInPolyTime.keyWords hP' (by polytime) (by polytime) (by polytime)).isPPTOn
   encDet := by
     change ComputableInPolyTime (fun x : ℕ × List Bool × List Bool × List Bool =>
       encDetWord (P x.1) x.2.1 x.2.2.1 (encNoise (P x.1) F x.2.2.2)) encEncDetInput encBits

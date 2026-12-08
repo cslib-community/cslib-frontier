@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
@@ -603,24 +602,17 @@ theorem familyInversionGame_parallelCore_negligible {f : List Bool → List Bool
     runTrials k w t seedLen f evalA (N - 1) y <$>
       BitString.sampleList (t (N - 1) * seedLen (N - 1))
   have hB_ppt : IsPPT encBits B_inv := by
-    open ComputableInPolyTime in
-    have hw : ComputableInPolyTime w encUnary encUnary := unary_add' id' (const 1)
-    have hq : ComputableInPolyTime (fun N => q.eval N) encUnary encUnary := unary_eval q
-    have hk : ComputableInPolyTime k encUnary encUnary :=
-      unary_mul' (unary_mul' (const 2) (hq.comp hw)) hw
-    have ht : ComputableInPolyTime t encUnary encUnary := unary_mul'
-      (unary_mul' (const 4) (hq.comp hw)) (unary_mul' hk ((unary_pow (deg + 1)).comp hw))
-    have hseedLen : ComputableInPolyTime seedLen encUnary encUnary :=
-      unary_add' (unary_mul' hk hw) (unary_mul' (const cA) ((unary_pow dA).comp
-        (unary_add' (unary_add' (unary_mul' (const 2) id') (unary_mul' hk (houtLen.comp hw)))
-          (const 2))))
-    have hn : ComputableInPolyTime (fun pair : ℕ × List Bool => pair.1 - 1)
-        (encProd encUnary encBits) encUnary :=
-      unary_sub.comp ((fst encUnary encBits).prod (const 1))
-    have hfst2 := fst (encProd encUnary encBits) encBits
-    exact IsPPTOn.isPPT (IsPPTOn.map_with ((unary_mul' ht hseedLen).comp hn).sampleList
-      (computable_runTrials hk hw ht hseedLen hweak.polyTime hevalA (hn.comp hfst2)
-        ((snd encUnary encBits).comp hfst2) (snd _ encBits)))
+    have hq : ComputableInPolyTime (fun N => q.eval N) encUnary encUnary :=
+      ComputableInPolyTime.unary_eval q
+    have hw : ComputableInPolyTime w encUnary encUnary := by polytime [w]
+    have hk : ComputableInPolyTime k encUnary encUnary := by polytime [k]
+    have ht : ComputableInPolyTime t encUnary encUnary := by polytime [t, p]
+    have hseedLen : ComputableInPolyTime seedLen encUnary encUnary := by polytime [seedLen, B]
+    exact IsPPTOn.isPPT (IsPPTOn.map_with
+      (ComputableInPolyTime.sampleList
+        (count := fun pair : ℕ × List Bool => t (pair.1 - 1) * seedLen (pair.1 - 1)) (by polytime))
+      (computable_runTrials hk hw ht hseedLen hweak.polyTime hevalA
+        (by polytime) (by polytime) (by polytime)))
   have hweak_w : ∀ᶠ n in atTop,
       (Game.succProbability (ProbComp.eval (inversionGame f B_inv (w n))) : ℝ) <
         1 - 1 / ((q.eval (w n) : ℕ) : ℝ) :=

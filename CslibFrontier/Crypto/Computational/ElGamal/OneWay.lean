@@ -190,13 +190,11 @@ theorem isPPTOn_encode_sampleGroupElem :
     IsPPTOn (encProd encUnary F.encDesc) encBits
       (fun p : ℕ × F.Desc => F.encode p.2 <$> F.sampleGroupElem p.1 p.2) := by
   unfold sampleGroupElem
-  have hd : ComputableInPolyTime (fun q : (ℕ × F.Desc) × ℕ => q.1.2)
-      (encProd (encProd encUnary F.encDesc) encNat) F.encDesc := by fun_prop
-  refine ((F.isPPTOn_sampleExp (.fst encUnary F.encDesc) (.snd encUnary F.encDesc)).map_with
+  refine ((F.isPPTOn_sampleExp (n := Prod.fst) (d := Prod.snd) (by polytime) (by polytime)).map_with
     (f := fun (p : ℕ × F.Desc) (c : ℕ) =>
       F.encode p.2 ((c : ZMod (F.order p.2)) • F.generator p.2))
-    (F.computableInPolyTime_encode_natCast_smul hd (.snd _ _)
-      (F.computableInPolyTime_encode_generator hd))).congr fun p => ?_
+    (F.computableInPolyTime_encode_natCast_smul (by polytime) (by polytime)
+      (by polytime))).congr fun p => ?_
   simp only [← PMF.bind_pure_comp, pmf_norm]
 
 /-- The reduction `ℬ` for a prime-order group family ([BonehShoup2023], Section 12.6.2, p. 500):

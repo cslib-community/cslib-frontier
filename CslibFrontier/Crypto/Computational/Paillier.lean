@@ -197,12 +197,9 @@ private theorem computableInPolyTime_val :
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp Desc} (hgen : IsPPTOn encUnary encDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
   unfold keyGen
-  have hd := computableInPolyTime_val.comp (.snd encUnary encDesc)
-  have hN : ComputableInPolyTime (fun x : ℕ × Desc => x.2.modulus) (encProd encUnary encDesc)
-      encNat := .binary_mul' hd.fst' hd.snd'
-  have ht : ComputableInPolyTime (fun x : ℕ × Desc => x.2.totient) (encProd encUnary encDesc)
-      encNat := .binary_mul' (.binary_sub' hd.fst' (.const 1)) (.binary_sub' hd.snd' (.const 1))
-  exact hgen.bind_with (hN.encoding_comp.prod (hN.prod ht).encoding_comp).isPPTOn
+  have _ := computableInPolyTime_val
+  exact hgen.bind_with (ComputableInPolyTime.isPPTOn (by
+    polytime [BalancedModulus.Desc.modulus, BalancedModulus.Desc.totient]))
 
 /-- `encrypt` is uniformly strict PPT. -/
 theorem isPPTOn_encrypt :

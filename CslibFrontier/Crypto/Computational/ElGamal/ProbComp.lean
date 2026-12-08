@@ -14,7 +14,6 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Encoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
@@ -207,8 +206,7 @@ theorem isPPT_kemToKDFDistinguisher {distinguisher : Distinguisher}
       (x.secParam, encProd encBits (encProd encBits encBits)
         (encProd F.encDesc encBits (x.groupParameters, F.encode _ x.leftPublic),
           (x.key, F.encode _ x.rightPublic))))
-    (.prod (by fun_prop) (.encoding_comp (.prod (.encoding_comp (by fun_prop))
-      (.prod (by fun_prop) (by fun_prop)))))
+    (by polytime)
 
 private theorem advantage_eval_kemRealGame_ddhRealGame_le
     (H : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
