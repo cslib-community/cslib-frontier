@@ -713,8 +713,6 @@ theorem isPolyTime_amplifyIterLabels_clog {Input : Type} {input : Input ↪ List
   let factor := amplifySizeFactor SelectedAlphabet D T q
   let descriptorBound := Fintype.card SelectedAlphabet * (6 * Fintype.card SelectedAlphabet + 1)
   have hgrowth := vertices_add_edges_amplify_le id fallback rotate T q
-  have hconv : ComputableInPolyTime (id : Constraint → Constraint)
-      (encPi (encPi encBool)) encConstraintTable := .of_finite _
   have heval' : ComputableInPolyTime
       (fun p : Constraint × (SelectedAlphabet × SelectedAlphabet) => p.1 p.2.1 p.2.2)
       (encProd (encPi (encPi encBool)) (encProd encSelectedAlphabet encSelectedAlphabet))

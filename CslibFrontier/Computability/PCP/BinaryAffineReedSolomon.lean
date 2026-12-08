@@ -61,10 +61,7 @@ open scoped ENNReal Polynomial
 private abbrev Channel := AffineProximityWordOp Unit Unit
 private abbrev PairedChannel := AffineProximityWordOp Bool Bool
 
-attribute [local fun_prop] BinaryAffineVerifierInput.enc_modulusTail_polyTime
-  BinaryAffineVerifierInput.enc_roots_polyTime BinaryAffineVerifierInput.enc_slots_polyTime
-  BinaryAffineVerifierInput.enc_terms_polyTime BinaryAffineVerifierInput.enc_mk_polyTime
-  binary_mul' binary_div'
+open scoped BinaryAffineVerifierInput
 
 private def reedSolomonSubcheck {α Op : Type}
     (prepare : α → BinaryAffineVerifierInput) (basisWords : α → List (List Bool))

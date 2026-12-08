@@ -52,8 +52,6 @@ namespace Cslib.Complexity
 
 open Cslib.Logic.PL Turing.MultiTapeTM ComputableInPolyTime
 
-attribute [local fun_prop] binary_mul'
-
 /-- **A MAX-3SAT approximation algorithm separates the gap problem.** Let `A` be a polynomial-time
 algorithm that, on every formula `φ` with at most three literals per clause, sets to `true` a list
 of variables satisfying at least `ρ · (1 - unsatVal φ) · |φ|` clauses. Then `A` decides

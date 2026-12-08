@@ -30,7 +30,7 @@ namespace Cslib.BitString
 
 open Turing.MultiTapeTM
 
-attribute [local fun_prop] ComputableInPolyTime.binary_mul' ComputableInPolyTime.binary_div'
+attribute [local fun_prop] ComputableInPolyTime.binary_mul'
 
 /-- For fixed probe budget and tolerance, the comparison on the binary length and number of
 sampled ones has a uniform deterministic polynomial-time realization. -/

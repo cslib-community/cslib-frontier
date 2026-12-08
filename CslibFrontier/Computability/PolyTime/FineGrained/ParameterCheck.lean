@@ -512,8 +512,6 @@ abbrev encTailParams : ((ℕ × ℕ) × ℕ) × ℕ ↪ List Bool :=
 private theorem clog_two_le_size (n : ℕ) : Nat.clog 2 n ≤ n.size :=
   (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (Nat.lt_size_self n).le
 
-attribute [local fun_prop] binary_ceilSqrt
-
 /-- `ReplacementParams.numGroups` (`r`) is polynomial-time over binary naturals. -/
 @[fun_prop, program_certificate]
 theorem computableInPolyTime_numGroups :

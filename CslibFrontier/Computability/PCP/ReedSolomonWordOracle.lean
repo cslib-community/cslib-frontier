@@ -589,6 +589,7 @@ private theorem length_reedSolomonPullbackRequest_le (table : List (List (List B
     simp only [proofBranchBits, proofCellBits, List.length_cons, List.length_append] <;> omega
 
 open ComputableInPolyTime in
+open scoped ReedSolomonPathFrame in
 /-- The root request for a supplied encoded path is polynomial time in the multiplication
 table, framed path and leaf point. Each lift adds at most a polynomial number of bits. -/
 theorem computableInPolyTime_reedSolomonPathRequest {γ : Type} {input : γ ↪ List Bool}
@@ -601,9 +602,6 @@ theorem computableInPolyTime_reedSolomonPathRequest {γ : Type} {input : γ ↪ 
       input (encProd encBool encBits) := by
   let encRequest := encProd encBool encBits
   have := @computableInPolyTime_reedSolomonPullbackRequest
-  have := @ReedSolomonPathFrame.enc_parent_polyTime
-  have := @ReedSolomonPathFrame.enc_row_polyTime
-  have := @ReedSolomonPathFrame.enc_choice_polyTime
   have hwidth := ((length_list (encList encBits)).comp htable).polyBounded
   have hgrowth := (hframes.polyBounded_length.add hwidth).add (PolyBounded.const 2)
   unfold reedSolomonPathRequest

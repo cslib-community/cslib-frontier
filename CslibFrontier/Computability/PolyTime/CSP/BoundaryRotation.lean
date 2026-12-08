@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Reindex
 import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -47,8 +46,7 @@ variable {Rel : Type}
 
 open scoped State
 
-attribute [local fun_prop] ComputableInPolyTime.binary_div' ComputableInPolyTime.binary_mod'
-  ComputableInPolyTime.binary_mul'
+attribute [local fun_prop] ComputableInPolyTime.binary_mod'
 
 private theorem boundary_index_maps_polyTime {α : Type} {input : α ↪ List Bool}
     {m n : α → ℕ} (hm : ComputableInPolyTime m input encNat)

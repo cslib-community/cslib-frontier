@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.GenericRAM.Native.HeavyBranchFold
 public import CslibFrontier.Computability.PolyTime.FineGrained.ParameterCheck
 import CslibFrontier.Computability.GenericRAM.Native.Combinators
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
@@ -365,9 +366,7 @@ private theorem computableInPolyTime_incidences :
     CPT (fun p : ℕ × List (List (List ℕ)) =>
         max 1 (p.2.map fun eq => (equationVars eq).length).sum)
       (encProd encUnary encSparseSystem) encNat := by
-  have hmax : CPT (fun x : ℕ => max 1 x) encNat encNat :=
-    ((binary_le' (const 1) id').ite' id' (const 1)).of_enc_eq fun x => congrArg encNat
-      (by split_ifs with hx <;> simp only [decide_eq_true_eq] at hx <;> omega)
+  have := @binary_max'
   polytime
 
 public section

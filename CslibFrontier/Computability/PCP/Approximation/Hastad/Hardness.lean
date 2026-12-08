@@ -372,8 +372,6 @@ private theorem exists_gap_params_of_gt {t ρ : ℝ} (ht0 : 0 ≤ t) (ht1 : t < 
   · linarith [min_le_right ρ 1]
   · nlinarith [min_le_left ρ 1, min_le_right ρ 1]
 
-attribute [local fun_prop] binary_mul'
-
 /-- Generic rational-threshold decider turning a polynomial-time `ρ`-approximation algorithm into a
 `PromiseP` decider for a restricted `gapMax (1 - uval)` problem when `0 ≤ s < c ≤ 1` and
 `s < ρ * c`. -/
