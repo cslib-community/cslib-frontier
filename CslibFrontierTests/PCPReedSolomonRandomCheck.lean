@@ -8,7 +8,7 @@ module
 
 -- Evaluate reedSolomonColumnBasisWords and reedSolomonRowBasisWords.
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
--- Replay sampleReedSolomonEncodedPath through the private advance and extend.
+-- Evaluate the fixed-tape traversal through its internal transition.
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
 -- Replay sampleReedSolomonPathStep and evaluate the deterministic reedSolomonPathStep.
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedStep
@@ -277,26 +277,19 @@ example :
 
 -- At rank eight the column step reaches a leaf before the two-round clock expires.
 -- The spare round must preserve both the path and the unused random tape.
+-- An empty tape chooses the column with zero coefficients.
 example :
     let parent := List.replicate 8 [true]
     let mask := [true, false, false, false, false, false]
     let suffix := [true, false]
-    (OracleComp.interpret tapeOracle (sampleReedSolomonEncodedPath 1 [] parent)).run
-        (false :: (mask ++ suffix)) =
-      (⟨[⟨parent, false, [true]⟩], List.replicate 4 []⟩, suffix) := by
-  dsimp only
-  unfold sampleReedSolomonEncodedPath
-  rw [show Nat.clog 2 ((List.replicate 8 [true]).length - 5) = 1 + 1 by decide,
-    OracleComp.iterate_succ, OracleComp.iterate_succ, OracleComp.iterate_zero, pure_bind,
-    ReedSolomonEncodedPath.advance, ite_eq_left (by decide : 6 < (List.replicate 8 [true]).length),
-    OracleComp.interpret_bind, StateT.run_bind, OracleComp.interpret_map, StateT.run_map,
-    interpret_sampleReedSolomonPathStep _ _ _ false _ _ (by decide)]
-  dsimp only [Bind.bind, Id.instMonad, ReedSolomonEncodedPath.extend]
-  rw [ReedSolomonEncodedPath.advance, ite_eq_right (by decide), OracleComp.interpret_pure]
-  rfl
+    (replayReedSolomonEncodedPath 1 [] parent).run (false :: (mask ++ suffix)) =
+        (⟨[⟨parent, false, [true]⟩], List.replicate 4 []⟩, suffix) ∧
+      (replayReedSolomonEncodedPath 1 [] parent).run [] =
+        (⟨[⟨parent, false, [false]⟩], List.replicate 4 []⟩, []) := by
+  exact ⟨rfl, rfl⟩
 
--- At rank seven, choose the column labelled by x over the table for x^7 + x + 1.
--- The complete run must read both its graph input and a specific off-graph proof cell.
+-- At rank seven, replay the column labelled by x over the table for x^7 + x + 1.
+-- The fixed-tape verifier reads the graph input and an off-graph proof cell without drawing coins.
 example :
     let word := fun i : Fin 7 => List.ofFn fun j : Fin 7 => decide (j = i)
     let table := BinaryField.powerMulTable [true, true, false, false, false, false, false, true]
@@ -305,23 +298,11 @@ example :
       fun log => pure ([], q :: log)
     let replay := OracleComp.sumHandler (fun n => StateT.lift (tapeOracle n)) logRequest
     let mask := [false, true, false, false, false]
-    let tape := false :: (mask ++ [true])
-    let run := ((OracleComp.interpret replay
-      (reedSolomonEncodedOracleCheck 7 table (List.ofFn word))).run []).run tape
+    let check := reedSolomonEncodedOracleCheckOnTape 7 table (List.ofFn word) (false :: mask)
+    let run := ((OracleComp.interpret replay check).run []).run [true]
     let height := [true, true, false, false, true, true, false]
     (false, word 1) ∈ run.1.2 ∧
       (true, [false, false] ++ word 1 ++ height) ∈ run.1.2 ∧ run.2 = [true] := by
-  dsimp only
-  rw [reedSolomonEncodedOracleCheck, OracleComp.run_interpret_bind, ProbOracleComp.interpret_sample,
-    OracleComp.run_interpret_lift, StateT.run_bind, StateT.run_map]
-  unfold sampleReedSolomonEncodedPath
-  simp only [List.length_ofFn]
-  rw [show Nat.clog 2 (7 - 5) = 0 + 1 by decide,
-    OracleComp.iterate_succ, OracleComp.iterate_zero, pure_bind, ReedSolomonEncodedPath.advance,
-    ite_eq_left (by decide), OracleComp.interpret_map, StateT.run_map,
-    interpret_sampleReedSolomonPathStep _ _ _ false [false, true, false, false, false] [true]
-      (by decide)]
-  dsimp only [Bind.bind, Pure.pure, Id.instMonad, ReedSolomonEncodedPath.extend]
   decide +kernel
 
 -- With a three-vector basis, the router uses only the first vector for the vertical map.

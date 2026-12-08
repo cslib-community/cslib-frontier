@@ -129,6 +129,17 @@ noncomputable def sampleReedSolomonPathStep (width : ℕ) (table : List (List (L
   (reedSolomonPathStep width table parent row) <$>
     BitString.sampleList (reedSolomonMaskLength parent.length row)
 
+/-- The sampled transition has the law of a fair branch followed by a uniform mask of
+that branch's width, including on arbitrary encoded inputs. -/
+theorem eval_sampleReedSolomonPathStep (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) :
+    ProbComp.eval (sampleReedSolomonPathStep width table parent) =
+      (Probability.PMF.uniformOfFintype Bool).bind fun row =>
+        (BitString.uniformList (reedSolomonMaskLength parent.length row)).map
+          (reedSolomonPathStep width table parent row) := by
+  simp only [sampleReedSolomonPathStep, ProbComp.eval_bind, ProbComp.eval_map,
+    ProbComp.eval_uniform, BitString.eval_sampleList]
+
 /-- Every supported sample is a deterministic transition for some branch and mask. -/
 theorem mem_support_sampleReedSolomonPathStep {width : ℕ} {table : List (List (List Bool))}
     {parent : List (List Bool)} {step : ReedSolomonPathStep}
@@ -309,13 +320,14 @@ theorem eval_sampleReedSolomonPathStep_of_basis
     simp only [Function.comp_apply, BinaryField.fieldOfBits_ofFn_eq_basisEquivBits_symm]
     exact hstep mask
   dsimp only
-  simp only [sampleReedSolomonPathStep, ProbComp.eval_bind, ProbComp.eval_map]
+  simp only [eval_sampleReedSolomonPathStep, ProbComp.eval_uniform]
   congr 1
   funext row
   cases row
   · have hcount : reedSolomonMaskLength parent.length false =
         (Finset.Iio (⟨k / 2 + 2, by omega⟩ : Fin k)).card := by
       simp [parent, reedSolomonMaskLength, Fin.card_Iio, min_eq_left (by omega : k / 2 + 2 ≤ k)]
+    rw [← BitString.eval_sampleList]
     refine branch _ false hcount _ fun mask => ?_
     have hlabel := (reedSolomonPathStep_column_of_basis B htable v hv (by omega) mask).1
     exact congrArg (fun choice => (⟨⟨parent, false, choice⟩,
@@ -323,6 +335,7 @@ theorem eval_sampleReedSolomonPathStep_of_basis
   · have hcount : reedSolomonMaskLength parent.length true =
         (Finset.Ici (⟨k / 2, by omega⟩ : Fin k)).card := by
       simp [parent, reedSolomonMaskLength, Fin.card_Ici]
+    rw [← BitString.eval_sampleList]
     refine branch _ true hcount _ fun mask => ?_
     have hlabel := (reedSolomonPathStep_row_of_basis B table v hv (by omega) mask).1
     exact congrArg (fun choice => (⟨⟨parent, true, choice⟩,
