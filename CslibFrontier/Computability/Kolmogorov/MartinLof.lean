@@ -1596,11 +1596,8 @@ private theorem card_filter_trueCount_le (n : ℕ) {δ : ℝ} (hδ : 0 ≤ δ) :
         ring
       rw [hS_eq, abs_mul, show |(-2 : ℝ)| = 2 by norm_num]
     exact le_abs.mp (by linarith)
-  have hcard_union : ((Finset.univ.filter fun y : Fin n → Bool =>
-      δ * n ≤ |(trueCount y : ℝ) - (n : ℝ) / 2|).card : ℝ) ≤ (A.card : ℝ) + (B.card : ℝ) := by
-    exact_mod_cast (Finset.card_le_card hsub).trans (Finset.card_union_le A B)
-  rw [hB_eq] at hcard_union
-  linarith [card_filter_sum_signVal_ge n hδ]
+  cast_linarith [(Finset.card_le_card hsub).trans (Finset.card_union_le A B),
+    card_filter_sum_signVal_ge n hδ]
 
 private def devCount (w : List Bool) : ℕ :=
   w.foldr (fun b c => bif b then c + 1 else c) 0

@@ -219,8 +219,7 @@ theorem exists_frozen_reference_strips {I : FixedRotationInput} (hI : Valid I) :
       · exact (centerBlocks_separated hI hn (hname v hv) he
           List.mem_cons_self List.mem_cons_self).le
     simp only [right, ite_eq_left hn, referencePoint, parabolaPoint]
-    have hr' := Nat.cast_le (α := ℝ) |>.mpr hr
-    linarith only [hr']
+    cast_linarith only [hr]
   · intro d hd z hz
     obtain ⟨i, t, ht, rfl⟩ := (Route.mem_support_iff _ _).mp hz
     have h := eval_re_mem_original_interval hI d hd i ht

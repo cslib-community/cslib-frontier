@@ -217,9 +217,9 @@ theorem one_sub_mul_add_le_four_mul_mul_abs_sub_of_weight {ψ₀ : State N W}
     rw [ha, hb, Nat.cast_max, Nat.cast_min, max_sub_min_eq_abs']
   rw [habs] at hmain ⊢
   have h₁' : √(N * ((b : ℝ) - a)) ≤ √((N - a) * b) :=
-    Real.sqrt_le_sqrt (by cast_nlinarith [show b ≤ N from max_le hk hk', a.cast_nonneg (α := ℝ)])
+    Real.sqrt_le_sqrt (by cast_nlinarith [show b ≤ N from max_le hk hk'])
   have h₂' : √((m : ℝ) * (N - m)) ≤ √((N - a) * b) :=
-    Real.sqrt_le_sqrt (by cast_nlinarith [show b ≤ N from max_le hk hk', m.cast_nonneg (α := ℝ)])
+    Real.sqrt_le_sqrt (by cast_nlinarith [show b ≤ N from max_le hk hk'])
   calc (1 - 2 * √(ε * (1 - ε))) * (√(N * ((b : ℝ) - a)) + √(m * (N - m)))
       ≤ (1 - 2 * √(ε * (1 - ε))) * (2 * √((N - a) * b)) :=
         mul_le_mul_of_nonneg_left (by linarith) hc
@@ -244,7 +244,7 @@ theorem one_sub_mul_card_le_four_mul_mul_abs_sub_of_weight {ψ₀ : State N W}
     hk hk' h₁ h₂ hε
   have hc := one_sub_two_mul_sqrt_nonneg ε
   have hsq : (N : ℝ) / 2 ≤ √((N - (min k k' : ℕ)) * (max k k' : ℕ)) :=
-    Real.le_sqrt_of_sq_le (by cast_nlinarith [Nat.cast_nonneg (α := ℝ) N])
+    Real.le_sqrt_of_sq_le (by cast_nlinarith)
   calc (1 - 2 * √(ε * (1 - ε))) * N
       = 2 * ((1 - 2 * √(ε * (1 - ε))) * (N / 2)) := by ring
     _ ≤ 2 * ((1 - 2 * √(ε * (1 - ε))) * √((N - (min k k' : ℕ)) * (max k k' : ℕ))) := by

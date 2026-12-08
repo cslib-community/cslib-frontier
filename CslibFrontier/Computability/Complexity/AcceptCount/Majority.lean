@@ -49,12 +49,11 @@ theorem acceptCount_listStrictMajority_ne_le {α : Type} (V : α × List Bool �
       listStrictMajority ((listRows (2 * r) n p.2).map fun w => V (p.1, w)) != truth)
       a ((2 * r) * n) : ℝ) ≤ (4 * ε * (1 - ε)) ^ r * (2 : ℝ) ^ ((2 * r) * n) := by
   let G : Finset (Fin n → Bool) := Finset.univ.filter fun u => V (a, List.ofFn u) = truth
-  have hsum : (G.card : ℝ) + acceptCount (fun p => V p != truth) a n = (2 : ℝ) ^ n := by
-    exact_mod_cast (show G.card + acceptCount (fun p => V p != truth) a n = 2 ^ n from by
-      simpa only [G, acceptCount, Bool.not_eq_true', beq_iff_eq, beq_eq_false_iff_ne,
-        bne_iff_ne] using
-        acceptCount_add_acceptCount_not (fun p => V p == truth) a n)
-  have hG : (1 - ε) * (2 : ℝ) ^ n ≤ G.card := by linarith
+  have hsum : G.card + acceptCount (fun p => V p != truth) a n = 2 ^ n := by
+    simpa only [G, acceptCount, Bool.not_eq_true', beq_iff_eq, beq_eq_false_iff_ne,
+      bne_iff_ne] using
+      acceptCount_add_acceptCount_not (fun p => V p == truth) a n
+  have hG : (1 - ε) * (2 : ℝ) ^ n ≤ G.card := by cast_linarith
   have hcard : (Fintype.card (Fin n → Bool) : ℝ) = (2 : ℝ) ^ n := by simp
   have hmajority := card_filter_card_filter_le_of_err_lt_half G hε0 hε1 (hcard ▸ hG) r
   rw [hcard, ← pow_mul, mul_comm n] at hmajority

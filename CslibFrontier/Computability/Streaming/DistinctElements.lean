@@ -369,10 +369,9 @@ private theorem dens_kmvEstimate_lt_le (hh : IsPairwiseIndependentHash h) {ε : 
     have hne : (lowest t (D.image (kmvKey h θ))).Nonempty :=
       card_pos.1 (by simp [card_lowest_image_kmvKey, min_eq_left hD, ht])
     obtain ⟨p, hp, hpv⟩ := exists_mem_eq_sup _ hne fun p : Fin M ×ₗ α => (ofLex p).1.val
-    have hXR : ((D.filter fun a => (h θ a).val < K).card : ℝ) + 1 ≤ t := by
-      refine mod_cast Nat.succ_le_of_lt (lt_of_not_ge fun hge => not_lt_of_ge (hKv θ hθ) ?_)
-      simpa only [kmvMaxHash, hpv] using (forall_mem_lowest_kmvKey_iff θ hD K).2 hge p hp
-    exact le_abs.2 (.inr (by linarith))
+    refine le_abs.2 (.inr ?_)
+    cast_linarith [lt_of_not_ge fun hge => not_lt_of_ge (hKv θ hθ) (by
+      simpa only [kmvMaxHash, hpv] using (forall_mem_lowest_kmvKey_iff θ hD K).2 hge p hp)]
   calc _ ≤ (dens ({θ | w ≤ |((D.filter fun a => (h θ a).val < K).card : ℝ) - μ|} :
         Finset ι) : ℝ) := by exact_mod_cast dens_le_dens hsub
     _ ≤ μ / w ^ 2 := dens_le_abs_card_filter_val_lt_sub_le hh D hKM hw0

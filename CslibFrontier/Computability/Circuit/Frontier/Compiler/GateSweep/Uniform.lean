@@ -831,9 +831,6 @@ theorem exists_layout_signalWidth_reuse_le (c : Circuit σ n m) (hfan : c.FanInA
         obtain ⟨_, g₂, _, rfl, _, _⟩ := (Finset.mem_filter.mp hb).2
         cases Node.gate.inj (Option.some.inj h)
         rfl
-    have hsevR : ((B + 1 : ℝ)) * sevSet.card ≤ Nat.card (Node c) := by
-      rw [Nat.card_eq_fintype_card]
-      exact_mod_cast (Nat.mul_le_mul_left (B + 1) hsev_card).trans hsev
     have hBpos : (0 : ℝ) < 2 * (B + 1) := by positivity
     calc ∑ w : ActiveSignal c with IsUnitGateSignal c w, (1 - (1 / 2 : ℝ) ^ ((P w).card - 1))
         ≤ ∑ w ∈ Finset.univ.filter (IsUnitGateSignal c),
@@ -844,8 +841,8 @@ theorem exists_layout_signalWidth_reuse_le (c : Circuit σ n m) (hfan : c.FanInA
           rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
           ring
       _ ≤ (Nat.card (Node c) : ℝ) / (2 * (B + 1)) := by
-          rw [div_le_div_iff₀ two_pos hBpos]
-          linarith
+          rw [Nat.card_eq_fintype_card, div_le_div_iff₀ two_pos hBpos]
+          cast_linarith [(Nat.mul_le_mul_left (B + 1) hsev_card).trans hsev]
   have h21 : ((2 : ℕ) : ℝ) + 1 = 3 := by norm_num
   have h2B1 : ((2 * B + 1 : ℕ) : ℝ) = 2 * (B : ℝ) + 1 := by push_cast; ring
   rw [h21, h2B1]

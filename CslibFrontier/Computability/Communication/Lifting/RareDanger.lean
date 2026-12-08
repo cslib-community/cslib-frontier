@@ -88,10 +88,7 @@ theorem card_le_two_mul_card_safe_of_parityTest_cover {κ : Type*} [Fintype κ] 
     (#X : ℝ) ≤ 2 * #(X.filter (IsSafe g σ F Y)) := by
   classical
   have hbad := card_unsafe_le_of_parityTest_cover w g hX hY hτX hτY hXne t β ht hβ hbound hcover
-  have hsplitR : (#(X.filter (IsSafe g σ F Y)) : ℝ) +
-      #(X.filter fun x => ¬ IsSafe g σ F Y x) = #X :=
-    by exact_mod_cast card_filter_add_card_filter_not (s := X) (IsSafe g σ F Y)
-  nlinarith [mul_le_mul_of_nonneg_right hbudget (Nat.cast_nonneg X.card : (0 : ℝ) ≤ #X)]
+  cast_nlinarith [card_filter_add_card_filter_not (s := X) (IsSafe g σ F Y)]
 
 /-- Conditional parity-tail estimates supply a valid density-preserving step when their
 witness family covers unsafe inputs and has total budget at most one half. The selected
@@ -252,7 +249,7 @@ theorem card_le_two_mul_card_safe_of_discrepancy [NeZero m]
   have hn1 : 1 ≤ n := by omega
   have hστ : σ ≤ τY := by
     simpa only [one_mul] using
-      (le_div_iff₀ hσ).mp (by cast_nlinarith [sq_nonneg (n : ℝ)] : 1 ≤ τY / σ)
+      (le_div_iff₀ hσ).mp (by cast_nlinarith : 1 ≤ τY / σ)
   let P := fun w : ParityTest F Y => w.IsRatioEligible σ
   have hratioW (w : ParityTest F Y) (hw : P w) :
       (#Y : ℝ) ≤ (n : ℝ) ^ (2 * w.parity.card) * σ ^ w.conditioned.card *
