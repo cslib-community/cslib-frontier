@@ -222,7 +222,6 @@ private theorem low_ite {α γ : Type} {enc : α ↪ List Bool} {lim : α → �
 /-! ### Polynomial-time facts for the pieces of an activation -/
 
 attribute [local fun_prop] ComputableInPolyTime.binary_mod'
-  PrimeOrderGroupFamily.isPPTOn_sampleExp
 
 @[local fun_prop] private theorem computableInPolyTime_committed {α : Type}
     {enc : α ↪ List Bool} {c : α → Option CRSCommitMsg}
@@ -652,8 +651,6 @@ theorem crsCommitSim_init_isPPTOn (F : PrimeOrderGroupFamily) {d : ℕ → F.Des
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     IsPPTOn (encPPTParam 2) encBits
       (fun p => crsSimWordCodec.enc <$> (crsCommitSim F d p.secParam p.corrupted).init) := by
-  have _ : ComputableInPolyTime (fun C : Finset (Fin 2) => decide ((0 : Fin 2) ∈ C))
-      (encFinite (Finset (Fin 2))) encBool := .of_finite _
   realize_ppt [crsCommitSim, crsCommitSimWith, crsSimWordCodec]
 
 end

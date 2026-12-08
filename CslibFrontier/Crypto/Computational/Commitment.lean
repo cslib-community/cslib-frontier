@@ -268,8 +268,6 @@ theorem isPPTOn_commitmentHidingGame {commit : List Bool → Bool → List Bool 
     (hR : receiver.IsPPT) :
     IsPPTOn (encProd encUnary (encProd encBits encBool)) encBool
       (fun ⟨n, aux, bit⟩ => commitmentHidingGame commit receiver aux bit n) := by
-  have _ := hR.choose
-  have _ := hR.guess
   realize_ppt [commitmentHidingGame]
 
 /-- For any fixed challenge selector `bit`, the commitment-hiding experiment is a strict PPT
@@ -459,8 +457,6 @@ noncomputable def naorReceiverDistinguisher (receiver : CommitmentReceiver) (bit
 theorem isPPTOn_naorReceiverDistinguisher {receiver : CommitmentReceiver}
     (hR : receiver.IsPPT) (bit : Bool) :
     IsPPTOn encAdvisedInput encBool (naorReceiverDistinguisher receiver bit) := by
-  have _ := hR.choose
-  have _ := hR.guess
   realize_ppt [naorReceiverDistinguisher]
 
 /-- Specializing `naorReceiverDistinguisher receiver bit` to a deterministic polynomial-time
@@ -1173,12 +1169,8 @@ def PseudorandomGenerator.naorGenerableBitCommitment
   verify := naorVerify generator
   polyTime_challengeLength := PRG.polyTime_length hG.polyTime hG.length_eq
   polyTime_commitLength := PRG.polyTime_length hG.polyTime hG.length_eq
-  polyTime_commit := by
-    have _ := hG.polyTime
-    realize_ppt
-  polyTime_verify := by
-    have _ := hG.polyTime
-    realize_ppt
+  polyTime_commit := by realize_ppt
+  polyTime_verify := by realize_ppt
   length_commit _ _ _ _ hseed := by rw [length_naorCommit, hG.length_eq, hseed]
   verify_commit _ r b _ hseed := naorVerify_naorCommit r b hseed
   eq_commit_of_verify h := eq_naorCommit_of_naorVerify h

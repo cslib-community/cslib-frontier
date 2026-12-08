@@ -225,8 +225,6 @@ private theorem isOraclePPTOn_envSignWord :
         envSignWord x.1.1.replyBound x.2.1 x.2.2) := by
   have _ := computable_signQuery
   have _ := computable_replyGetSig
-  have _ : ComputableInPolyTime sigPartyPort.query sigPartyPort.query encBits :=
-    ComputableInPolyTime.id'.encoding_comp
   realize_ppt [envSignWord, encHandlerCall]
 
 private theorem isOraclePPTOn_envRun {forger : Forger}
@@ -262,8 +260,6 @@ private theorem isOraclePPTOn_envPost :
       encBool envPost := by
   have _ := computable_verifyQuery
   have _ := computable_replyGetVer
-  have _ : ComputableInPolyTime sigPartyPort.query sigPartyPort.query encBits :=
-    ComputableInPolyTime.id'.encoding_comp
   realize_ppt [envPost]
 
 private def envBody (forger : Forger) (a : EnvParam × List Bool) :

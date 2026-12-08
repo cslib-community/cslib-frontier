@@ -569,30 +569,11 @@ theorem isPPTOn_primeAttempt :
 @[local fun_prop]
 theorem isPPTOn_randomPrime : Probability.IsPPTOn encUnary (encSilentOption encNat)
     randomPrime := by
-  have hfst : ComputableInPolyTime (fun found : Option (ℕ × Bool) => found.map Prod.fst)
-      (encSilentOption (encProd encNat encBool)) (encSilentOption encNat) :=
-    (by realize_ppt : ComputableInPolyTime (fun found : Option (ℕ × Bool) =>
-      found.elim none fun a => some a.1)
-      (encSilentOption (encProd encNat encBool)) (encSilentOption encNat)).of_enc_eq fun found => by
-      cases found <;> rfl
   refine ((isPPTOn_primeAttempt.retry (good := fun a => a.2) (fuel := fun n => 3 * n ^ 2)
-    (by realize_ppt) (by realize_ppt)).map hfst).congr fun n => ?_
+    (by realize_ppt) (by realize_ppt)).map (f := fun found : Option (ℕ × Bool) =>
+      found.map Prod.fst) (by realize_ppt)).congr fun n => ?_
   simp only [randomPrime, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
   rfl
-
-/-- Combining two optional primes into an optional modulus takes polynomial time. -/
-@[local fun_prop]
-private theorem computableInPolyTime_combine :
-    ComputableInPolyTime
-      (fun x : Option ℕ × Option ℕ => x.1.bind fun p => x.2.map fun q => (p * q, p, q))
-      (encProd (encSilentOption encNat) (encSilentOption encNat))
-      (encSilentOption (encProd encNat (encProd encNat encNat))) :=
-  (by realize_ppt : ComputableInPolyTime
-    (fun x : Option ℕ × Option ℕ =>
-      x.1.elim none fun p => x.2.elim none fun q => some (p * q, p, q))
-    (encProd (encSilentOption encNat) (encSilentOption encNat))
-    (encSilentOption (encProd encNat (encProd encNat encNat)))).of_enc_eq fun ⟨a, b⟩ => by
-    cases a <;> cases b <;> rfl
 
 /-- **The modulus generator is a strict PPT program** in `n`, given in unary. -/
 theorem isPPTOn_genModulus :

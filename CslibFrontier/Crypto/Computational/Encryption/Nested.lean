@@ -516,12 +516,8 @@ theorem isPPT_nestedToSingleAdversary {K M σ : Type} {encK : K ↪ List Bool}
     TwoStage.IsPPT encUnit (encMessagePair encM) encM encBool
       (encNestedReductionState encK encσ n)
       (fun sec => nestedToSingleAdversary (E sec) (sampleKey sec) (valid sec) n (A sec)) where
-  choose := by
-    have _ := hA.choose
-    realize_ppt [nestedToSingleAdversary]
-  guess := by
-    have _ := hA.guess
-    realize_ppt [nestedToSingleAdversary]
+  choose := by realize_ppt [nestedToSingleAdversary]
+  guess := by realize_ppt [nestedToSingleAdversary]
 
 /-- Corrected form of Theorem 2.12 ([BonehShoup2023], §2.4, p. 37), with the admissibility
 hypothesis `PreservesValid` that the book does not state and without which the theorem fails

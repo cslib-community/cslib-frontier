@@ -122,18 +122,8 @@ private theorem isOraclePPTOn_challengeHandler {family : List Bool → List Bool
     IsOraclePPTOn encChallengeCall (encProd encBits encChallengeState)
       (fun x : ChallengeCall => cascadeChildChallengeHandler family x.params.width x.params.security
         x.params.count x.params.selected x.params.keys x.request x.state) := by
-  have hchannelBin : ComputableInPolyTime (fun x : ChallengeCall => x.request.1)
+  have _ : ComputableInPolyTime (fun x : ChallengeCall => x.request.1)
       encChallengeCall encNat := ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
-  have _ : ComputableInPolyTime (fun x : ChallengeCall => decide (x.request.1 < x.params.selected))
-      encChallengeCall encBool := hchannelBin.binary_lt' (by realize_ppt)
-  have _ : ComputableInPolyTime (fun x : ChallengeCall => decide (x.request.1 = x.params.selected))
-      encChallengeCall encBool := hchannelBin.decide_eq' (by realize_ppt)
-  have _ : IsPPTOn encChallengeCall (encProd encBits (encMemoCache encCascadeChildRequest encBits))
-      (fun x : ChallengeCall =>
-        memoize (fun _ => BitString.sampleList x.params.security)
-          (x.request.1, BitString.listRow x.params.width 0 x.request.2) x.state.idealAnswers) :=
-    IsPPTOn.memoize (ComputableInPolyTime.sampleList (by realize_ppt))
-      (by realize_ppt) (by realize_ppt)
   have _ : IsOraclePPTOn encChallengeCall (encProd encBits encChallengeState)
       (fun x : ChallengeCall => do
         let reply ← ProbOracleComp.query ((), BitString.listRow x.params.width 0 x.request.2)
@@ -309,9 +299,6 @@ theorem isOraclePPTOn_cascadeChildChallengeProgram {α : Type} {input : α ↪ L
     (hbits : ComputableInPolyTime indexBits input encUnary) :
     IsOraclePPTOn input encBool (fun a =>
       cascadeChildChallengeProgram family (width a) (n a) (count a) (indexBits a) (program a)) := by
-  have _ := hbits.sampleBinaryNat
-  have _ : ComputableInPolyTime (fun p : α × ℕ => count p.1) (encProd input encNat) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
   have _ := isOraclePPTOn_cascadeChildChallengeWithIndex hEval
     (hprogram.preprocess (input := encProd input encNat) (prepare := Prod.fst) (by realize_ppt))
     (width := fun p => width p.1) (n := fun p => n p.1) (count := fun p => count p.1)

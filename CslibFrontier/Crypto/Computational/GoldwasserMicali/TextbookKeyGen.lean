@@ -308,7 +308,6 @@ theorem isPPTOn_sampleNonresidueModPrime {α : Type} {input : α ↪ List Bool}
     ((ComputableInPolyTime.optionSome encNat).comp (by realize_ppt)) (.const none)
 
 attribute [local fun_prop] isPPTOn_sampleNonresidueModPrime
-  ComputableInPolyTime.crtCombine' ComputableInPolyTime.binary_modInv'
 
 /-- `textbookKeyGen gen` is uniformly strict PPT whenever the modulus sampler `gen` is. -/
 theorem isPPTOn_textbookKeyGen {gen : ℕ → ProbComp ModulusDesc}
@@ -318,8 +317,6 @@ theorem isPPTOn_textbookKeyGen {gen : ℕ → ProbComp ModulusDesc}
       (encProd encNat encNat) := .of_eq fun _ => rfl
   have _ : ComputableInPolyTime ModulusDesc.p encModulusDesc encNat := hd.fst'
   have _ : ComputableInPolyTime ModulusDesc.q encModulusDesc encNat := hd.snd'
-  have _ : ComputableInPolyTime (encProd encNat encNat) (encProd encNat encNat) encBits :=
-    ComputableInPolyTime.id'.encoding_comp
   realize_ppt [textbookKeyGen, textbookPublicKey]
 
 /-! ### Rejection-sampling law, `1 / 2 ^ n` closeness to `publicKeyLaw`, and correctness -/

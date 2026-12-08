@@ -312,7 +312,6 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.encWidth {P : α → Para
   realize_ppt [Cslib.Crypto.MLKEM.encWidth]
 
 /-- Key-generation noise with computed parameters and seed. -/
-@[local fun_prop]
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keyNoise {P : α → Params}
     {F : List Bool → List Bool → List Bool} {σ : α → List Bool}
     (hP : ComputableInPolyTime P input encParams)
@@ -324,7 +323,6 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keyNoise {P : α → Para
   exact ComputableInPolyTime.expandNoise hP hF hσ (by realize_ppt) (by realize_ppt)
 
 /-- Encryption coins with computed parameters and seed. -/
-@[local fun_prop]
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.encNoise {P : α → Params}
     {F : List Bool → List Bool → List Bool} {r : α → List Bool}
     (hP : ComputableInPolyTime P input encParams)

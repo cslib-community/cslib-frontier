@@ -554,20 +554,12 @@ private theorem fullGen_eq_rawGen {g : List Bool → List Bool} {imgLen : ℕ �
     List.length_take, LinearHash.length_wordHash] at hfits this ⊢
   omega
 
-attribute [local fun_prop] LinearHash.computableInPolyTime_wordHash
-
 @[local fun_prop]
 private theorem computableInPolyTime_rawGen {g : List Bool → List Bool} {imgLen : ℕ → ℕ}
     (hg : ComputableInPolyTime g encBits encBits)
     (himgLen : ComputableInPolyTime imgLen encUnary encUnary)
     (d γ_core γ : ℕ) :
     ComputableInPolyTime (rawGen g imgLen d γ_core γ) encBits encBits := by
-  have _ : ComputableInPolyTime
-      (fun z : List Bool => GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) z.length)
-      encBits encUnary :=
-    GeneratorReindex.isPolyTime_parameter
-      (computableInPolyTime_coreSeedLen himgLen d γ_core (.id' (encIn := encUnary)))
-      .length_bits
   realize_ppt [rawGen]
 
 private theorem computableInPolyTime_fullGen {g : List Bool → List Bool} {imgLen : ℕ → ℕ}

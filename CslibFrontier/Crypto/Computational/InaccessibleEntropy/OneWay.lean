@@ -392,9 +392,6 @@ theorem wordToFinMap_rompelBaseEvalWord (g : List Bool → List Bool) (outLen : 
   rw [wordToFinMap, ofFn_rompelBaseInputEquiv, rompelBaseEvalWord_packWord, rompelBaseOutputEquiv]
   rfl
 
-attribute [local fun_prop]
-  computableInPolyTime_wordAffineHash computableInPolyTime_wordAdjustAffineSeed
-
 /-- Plain polynomial-time certificate for `rompelBaseEvalWord`. -/
 @[fun_prop]
 theorem computableInPolyTime_rompelBaseEvalWord {g : List Bool → List Bool} {outLen : ℕ → ℕ}

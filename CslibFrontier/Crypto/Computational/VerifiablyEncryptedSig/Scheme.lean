@@ -264,7 +264,6 @@ theorem computableInPolyTime_vesVerifyWord (P : DecodablePairingGroupFamily) :
       (fun x : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
         vesVerifyWord P x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2)
       (encVESVerifyInput P.toPairingGroupFamily) encBool := by
-  have _ := P.computableInPolyTime_pairEncoded
   realize_ppt [vesVerifyWord]
 
 /-- Word-level public re-randomization of an encoded VES pair using fresh blinding scalar
@@ -290,8 +289,6 @@ extracts `ω - skA • μ = ω + (q - skA % q) • μ` as a `G₀` element word.
   let p := vesPairDecoder.decode vesWord
   let q := P.G₀.order d
   P.G₀.add (d, p.1, P.G₀.smul (d, q - ofBits skAWord % q, p.2))
-
-attribute [local fun_prop] ComputableInPolyTime.binary_mod'
 
 /-- `vesAdjudicateWord` is computable in polynomial time. -/
 theorem computableInPolyTime_vesAdjudicateWord (P : PairingGroupFamily) :

@@ -61,7 +61,7 @@ open scoped ENNReal NNReal
 variable (F : PrimeOrderGroupFamily)
 
 attribute [local fun_prop] isPPTOn_sampleExp computableInPolyTime_decodeCramerShoupPublicKeyWords
-  computableInPolyTime_splitCramerShoupQuery ComputableInPolyTime.binary_mod'
+  computableInPolyTime_splitCramerShoupQuery
 
 @[local fun_prop]
 private theorem computableInPolyTime_extractCramerShoupTuple_comp

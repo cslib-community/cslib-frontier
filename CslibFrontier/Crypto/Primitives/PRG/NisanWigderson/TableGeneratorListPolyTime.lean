@@ -65,7 +65,6 @@ theorem computableInPolyTime_fieldTable_bounded {α : Type} {input : α ↪ List
   have hpow : ComputableInPolyTime (fun x => 2 ^ (w x + 1)) input encUnary :=
     ComputableInPolyTime.binary_to_unary_bounded
       (ComputableInPolyTime.binary_two_pow.comp (by realize_ppt)) hB hle
-  have _ := computableInPolyTime_bits_unary
   realize_ppt [fieldTable, modulusBits]
 
 /-- **Horner's rule on coordinate words is polynomial-time**: a fold over the coefficients whose
@@ -133,10 +132,6 @@ theorem computableInPolyTime_tableCell {α : Type} {input : α ↪ List Bool}
         ((Nat.pow_le_pow_right (by norm_num) (Nat.le_succ _)).trans (hle x))
     rw [tableCell, boundedBinaryValue_eq, Nat.min_eq_right hlt]
   rw [hfun]
-  have _ : ComputableInPolyTime (fun x => lowBits (e x) (j x)) input encBits :=
-    ComputableInPolyTime.bitsLow he (ComputableInPolyTime.unary_to_binary.comp hj)
-  have _ : ComputableInPolyTime (fun x => lowBits (ℓ x) (i x)) input encBits :=
-    ComputableInPolyTime.bitsLow hℓ (ComputableInPolyTime.unary_to_binary.comp hi)
   realize_ppt
 
 /-- **The seed bits read for an output bit are polynomial-time.** -/
@@ -154,8 +149,6 @@ theorem computableInPolyTime_tablePoint {α : Type} {input : α ↪ List Bool}
   realize_ppt [tablePoint]
 
 /-! ### The encoding program -/
-
-attribute [local fun_prop] computableInPolyTime_ldeVal' ComputableInPolyTime.bitsListDot
 
 /-- **The encoding program of a table decider is polynomial-time**, for computed parameters whose
 grid `2 ^ (M b)` and moduli `2 ^ (4 b + 1) ≤ B` are polynomially bounded. -/
@@ -181,7 +174,6 @@ theorem computableInPolyTime_encodedProgramAt_table {α : Type} {input : α ↪ 
 /-! ### The parameters -/
 
 /-- The degree of the field of the cells is computable. -/
-@[local fun_prop]
 theorem computableInPolyTime_binaryFieldDegree {α : Type} {input : α ↪ List Bool}
     {N : α → ℕ} (hN : ComputableInPolyTime N input encUnary) :
     ComputableInPolyTime (fun x => binaryFieldDegree (N x)) input encUnary := by
@@ -257,7 +249,6 @@ theorem computableInPolyTime_polyBlocks {n s : α → ℕ}
   realize_ppt [polyBlocks]
 
 /-- The block size `tableBlock n S m` of the design is computable from `n`, `S` and `m`. -/
-@[local fun_prop]
 theorem computableInPolyTime_tableBlock {n S m : α → ℕ}
     (hn : ComputableInPolyTime n input encUnary) (hS : ComputableInPolyTime S input encUnary)
     (hm : ComputableInPolyTime m input encUnary) :
@@ -265,7 +256,6 @@ theorem computableInPolyTime_tableBlock {n S m : α → ℕ}
   realize_ppt [tableBlock, polyArity]
 
 /-- The design parameter `tableLog m` is computable from `m`. -/
-@[local fun_prop]
 theorem computableInPolyTime_tableLog {m : α → ℕ} (hm : ComputableInPolyTime m input encUnary) :
     ComputableInPolyTime (fun x => tableLog (m x)) input encUnary := by
   realize_ppt [tableLog]

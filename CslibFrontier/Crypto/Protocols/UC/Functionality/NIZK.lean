@@ -1455,7 +1455,7 @@ private theorem computable_fnizkOnInput (n : ℕ) {R : ℕ → List Bool → Lis
         fnizkOnInput R stmtBound witBound proofBound p.1.1 p.1.2 p.2)
       (encProd (nizkPartyPort n).query (encNIZKState n))
       (encProd (nizkPartyPort n).reply (encNIZKState n)) := by
-  have hpolls := computable_nizk_polls n (R := R) (stmtBound := stmtBound)
+  have _ := computable_nizk_polls n (R := R) (stmtBound := stmtBound)
     (witBound := witBound) (proofBound := proofBound)
   have _ : ComputableInPolyTime nizkInputEquiv nizkInputPort.query
       (encSum (encProd encBits encBits)
@@ -1464,8 +1464,6 @@ private theorem computable_fnizkOnInput (n : ℕ) {R : ℕ → List Bool → Lis
     fnizkOnInput R stmtBound witBound proofBound b.1 x b.2
   have _ := computable_nizk_prove n (proofBound := proofBound) hR hstmt hwit
   have _ := computable_nizk_verify n (R := R) (witBound := witBound) hstmt hproof
-  have _ := hpolls.1
-  have _ := hpolls.2
   refine (by realize_ppt [step] : ComputableInPolyTime
       (fun p : (Fin (n + 1) × NIZKInput) × NIZKState n =>
         let b := (p.1.1, p.2)

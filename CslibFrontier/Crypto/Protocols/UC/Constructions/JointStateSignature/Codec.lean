@@ -159,9 +159,6 @@ private theorem computable_tagIndex {α : Type} {encIn : α ↪ List Bool} (m : 
       (encSilentOption (encFinEnum (Fin m))) := by
   have _ := computable_leadingOnes
   have _ := ComputableInPolyTime.unary_finMod (NeZero.pos m) (encFinEnum (Fin m))
-  have _ : ComputableInPolyTime (fun a => (w a).any fun b => !b) encIn encBool :=
-    ComputableInPolyTime.anyWithInput (test := fun _ b => !b)
-      (ComputableInPolyTime.bitsToList.comp hw) (by realize_ppt)
   realize_ppt [tagIndex]
 
 @[local fun_prop]

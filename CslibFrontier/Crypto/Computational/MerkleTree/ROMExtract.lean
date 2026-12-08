@@ -819,10 +819,6 @@ theorem computableInPolyTime_extractNodeFromTrace (d : ℕ)
   induction d generalizing γ rt i with
   | zero => realize_ppt [extractNodeFromTrace]
   | succ d ih =>
-    have _ := ih (encIn := encProd encIn (encProd encBits encBits))
-      (tr := fun p : γ × (List Bool × List Bool) => tr p.1)
-      (rt := fun p => if decide ((i p.1 / 2 ^ d) % 2 = 0) then p.2.1 else p.2.2)
-      (i := fun p => i p.1) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     refine (by realize_ppt : ComputableInPolyTime
       (fun a => (findPreimageInTrace (tr a) (rt a)).elim none fun p =>
         extractNodeFromTrace (tr a) d (if decide ((i a / 2 ^ d) % 2 = 0) then p.1 else p.2) (i a))
@@ -875,7 +871,6 @@ theorem computableInPolyTime_extractTraceCollision
     (hpath : ComputableInPolyTime path encIn (encList encBits)) :
     ComputableInPolyTime (fun a => extractTraceCollision H (k a) (tr a) (i a) (leaf a) (path a))
       encIn (encProd encBits encBits) := by
-  have _ := computableInPolyTime_merkleInputs hH hlen hk hleaf hi hpath
   refine (by realize_ppt : ComputableInPolyTime
       (fun a => ((merkleInputs H (k a) (leaf a) (i a) (path a)).find? fun q =>
           (findQueryInTrace (tr a) (H (k a) q)).elim true fun q' => !(q' == q)).elim
@@ -924,7 +919,6 @@ theorem computableInPolyTime_decide_pathQueriedInTrace
     ComputableInPolyTime
       (fun a => decide (PathQueriedInTrace H (k a) (tr a) (i a) (leaf a) (path a)))
       encIn encBool := by
-  have _ := computableInPolyTime_merkleInputs hH hlen hk hleaf hi hpath
   convert (by realize_ppt : ComputableInPolyTime
     (fun a => (merkleInputs H (k a) (leaf a) (i a) (path a)).all fun q =>
       (tr a).any fun entry => entry == (q, H (k a) q)) encIn encBool) using 1

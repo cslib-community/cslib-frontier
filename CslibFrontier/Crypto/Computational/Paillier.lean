@@ -154,11 +154,10 @@ def addCiphertexts (pk ct₁ ct₂ : List Bool) : List Bool :=
 
 /-! ### Efficiency -/
 
-attribute [local fun_prop] computableInPolyTime_powMod ComputableInPolyTime.binary_div'
-  ComputableInPolyTime.binary_mod' isPPTOn_sampleModNat computableInPolyTime_unitOrOne
+attribute [local fun_prop] computableInPolyTime_powMod isPPTOn_sampleModNat
+  computableInPolyTime_unitOrOne
 
 /-- Squaring is computable in polynomial time. -/
-@[local fun_prop]
 theorem computableInPolyTime_sq {α : Type} {input : α ↪ List Bool} {N : α → ℕ}
     (hN : ComputableInPolyTime N input encNat) :
     ComputableInPolyTime (fun a => N a ^ 2) input encNat := by

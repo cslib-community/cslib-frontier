@@ -38,9 +38,6 @@ open Probability Turing.MultiTapeTM
 
 variable {α : Type} {input : α ↪ List Bool} {n m w i k j : α → ℕ}
 
-attribute [local fun_prop] ComputableInPolyTime.flatMapToBitsWithInput
-  ComputableInPolyTime.binary_mod'
-
 /-- Compute a binary entry of the masked public matrix plus the message gadget. -/
 @[fun_prop]
 theorem computableInPolyTime_encryptEntry
@@ -57,7 +54,6 @@ theorem computableInPolyTime_encryptEntry
     ComputableInPolyTime
       (fun a => encryptEntry (n a) (m a) (w a) (publicWord a) (message a) (coins a)
         (i a) (k a) (j a)) input encNat := by
-  have _ : ComputableInPolyTime Bool.toNat encBool encNat := .of_finite _
   realize_ppt [encryptEntry]
 
 /-- Encrypt from arbitrary public words and coins, charging the complete ciphertext output. -/
