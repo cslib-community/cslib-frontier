@@ -267,11 +267,11 @@ private noncomputable def decodeGroupBitGate {G : Type*} [Fintype G] {w R : ℕ}
     (Circuit.wiring Threshold.signature fun i : Fin L.length =>
       finProdFinEquiv (r, L[i.val]'i.isLt))
 
+@[local circuit_bound]
 private theorem depth_decodeGroupBitGate_le {G : Type*} [Fintype G] {w R : ℕ}
     (enc : G ↪ BitString w) (r : Fin R) (t : Fin w) :
-    (decodeGroupBitGate enc r t).depth ≤ 1 :=
-  (Circuit.depth_comp_le _ _).trans
-    (by simp only [Circuit.depth_wiring, add_zero, depth_thrOr, le_rfl])
+    (decodeGroupBitGate enc r t).depth ≤ 1 := by
+  circuit_bound [decodeGroupBitGate, depth_thrOr]
 
 private theorem totalFanIn_decodeGroupBitGate_le {G : Type*} [Fintype G] {w R : ℕ}
     (enc : G ↪ BitString w) (r : Fin R) (t : Fin w) :
@@ -540,21 +540,7 @@ private theorem depth_contractLevelCircuit_le {G : Type*} [Group G] [Fintype G]
     {w : ℕ} (hw : 1 ≤ w) (enc : G ↪ BitString w) (N : ℕ) {m : ℕ}
     (D : Circuit Threshold.signature ((m + 1) * w) 1) :
     (contractLevelCircuit hw enc N D).depth ≤ D.depth + 2 := by
-  have hwc : (levelWithConsts N w).depth ≤ 1 :=
-    (Circuit.depth_append_le _ _).trans
-      (max_le (by simp only [Circuit.depth_wiring, zero_le_one])
-        ((Circuit.depth_append_le _ _).trans
-          (max_le (depth_thrConst false).le (depth_thrConst true).le)))
-  have hind : (levelAllInd hw enc N D).depth ≤ D.depth :=
-    Circuit.depth_pi_le _ fun _ =>
-      (Circuit.depth_comp_le _ _).trans (by simp only [Circuit.depth_wiring, add_zero, le_rfl])
-  have hbits : (levelAllBits hw enc (N ⌈/⌉ m)).depth ≤ 1 :=
-    Circuit.depth_pi_le _ fun _ => depth_decodeGroupBitGate_le enc _ _
-  have h2 := Circuit.depth_comp_le (levelAllBits hw enc (N ⌈/⌉ m)) (levelAllInd hw enc N D)
-  have h3 := Circuit.depth_comp_le
-    ((levelAllBits hw enc (N ⌈/⌉ m)).comp (levelAllInd hw enc N D)) (levelWithConsts N w)
-  dsimp only [contractLevelCircuit]
-  omega
+  circuit_bound [contractLevelCircuit, levelWithConsts, levelAllInd, levelAllBits, depth_thrConst]
 
 private theorem totalFanIn_contractLevelCircuit_le {G : Type*} [Group G] [Fintype G]
     {w : ℕ} (hw : 1 ≤ w) (enc : G ↪ BitString w) (N : ℕ) {m : ℕ}
@@ -712,13 +698,9 @@ private theorem depth_iteratedContractCircuit_le {G : Type*} [Group G] [Fintype 
     rw [Circuit.depth_wiring]
     exact Nat.zero_le _
   | succ i ih =>
-    dsimp only [iteratedContractCircuit, levelBlocks]
-    have h1 := Circuit.depth_comp_le (contractLevelCircuit hw enc (levelBlocks N₀ m i) (D i))
-      (iteratedContractCircuit hw enc N₀ m D i)
-    have h2 := depth_contractLevelCircuit_le hw enc (levelBlocks N₀ m i) (D i)
-    have h3 := hd i
-    have hmul : (i + 1) * (d₀ + 2) = i * (d₀ + 2) + (d₀ + 2) := by ring
-    linarith only [ih, h1, h2, h3, hmul]
+    have := depth_contractLevelCircuit_le hw enc (levelBlocks N₀ m i) (D i)
+    have := hd i
+    circuit_bound [iteratedContractCircuit, levelBlocks]
 
 private theorem totalFanIn_iteratedContractCircuit_le {G : Type*} [Group G] [Fintype G]
     {w : ℕ} (hw : 1 ≤ w) (enc : G ↪ BitString w)
@@ -841,19 +823,9 @@ private theorem wrap_iteratedContractCircuit_depth_le {G : Type*} [Group G] [Fin
     (((eqBlockCircuit (enc 1)).comp (Circuit.wiring Threshold.signature castFn)).comp
       ((iteratedContractCircuit hw enc (n / w) m D d).comp
         (Circuit.wiring Threshold.signature truncFn))).depth ≤ d * (d₀ + 2) + 2 := by
-  have h1 := Circuit.depth_comp_le
-    ((eqBlockCircuit (enc 1)).comp (Circuit.wiring Threshold.signature castFn))
-    ((iteratedContractCircuit hw enc (n / w) m D d).comp
-      (Circuit.wiring Threshold.signature truncFn))
-  have h2 := Circuit.depth_comp_le (eqBlockCircuit (enc 1))
-    (Circuit.wiring Threshold.signature castFn)
-  have h3 := Circuit.depth_comp_le (iteratedContractCircuit hw enc (n / w) m D d)
-    (Circuit.wiring Threshold.signature truncFn)
-  have h4 := depth_eqBlockCircuit_le (enc 1)
-  have h5 := depth_iteratedContractCircuit_le hw enc (n / w) m D hD d
-  have h6 : (Circuit.wiring Threshold.signature castFn).depth = 0 := Circuit.depth_wiring castFn
-  have h7 : (Circuit.wiring Threshold.signature truncFn).depth = 0 := Circuit.depth_wiring truncFn
-  linarith only [h1, h2, h3, h4, h5, h6, h7]
+  have := depth_eqBlockCircuit_le (enc 1)
+  have := depth_iteratedContractCircuit_le hw enc (n / w) m D hD d
+  circuit_bound
 
 end IteratedLevels
 
@@ -1347,10 +1319,8 @@ private theorem exists_zModTwo_quad_threshold_circuit :
     simp only [notG, Circuit.eval_oneGate, Threshold.interpretation_not, id_eq, single_apply]
     rw [congrFun (Threshold.computes_parityCircuit x) 0, single_apply,
       slice_groupWordLanguage_encZModTwo]
-  · have h1 := Circuit.depth_comp_le notG (Threshold.parityCircuit m)
-    have h2 : notG.depth = 1 := Circuit.depth_oneGate _ _
-    have h3 := Threshold.depth_parityCircuit_le (n := m)
-    omega
+  · have := Threshold.depth_parityCircuit_le (n := m)
+    circuit_bound [notG]
   · have hw1 : (notG.comp (Threshold.parityCircuit m)).totalFanIn ≤ 4 * m ^ 2 := by
       dsimp only [Circuit.totalFanIn]
       rw [Circuit.cost_program_comp]

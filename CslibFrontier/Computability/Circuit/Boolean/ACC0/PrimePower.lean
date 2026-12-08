@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.SimulationDepth
 import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
 import Mathlib.Data.Nat.Choose.Bounds
@@ -149,18 +150,7 @@ theorem computes_primePowerGateCircuit (p : ℕ) [Fact p.Prime] (k m : ℕ) :
 
 /-- The simulation uses conjunctions, MOD gates, and a final disjunction. -/
 theorem depth_primePowerGateCircuit_le (p k m : ℕ) : (primePowerGateCircuit p k m).depth ≤ 3 := by
-  unfold primePowerGateCircuit
-  apply (Circuit.depth_comp_le _ _).trans
-  have h (j : Fin k) : (digitCircuit m (p ^ j.val)).depth ≤ 2 := by
-    unfold digitCircuit
-    apply (Circuit.depth_comp_le _ _).trans
-    have hb := Circuit.depth_pi_le (fun i => subsetAnd (enumSubsets m (p ^ j.val) i).val)
-      (D := 1) (fun i => by simp [subsetAnd, Circuit.depth_oneGate])
-    rw [Circuit.depth_oneGate]
-    exact Nat.add_le_add_left hb 1
-  have hb := Circuit.depth_pi_le _ h
-  simp only [Circuit.depth_oneGate]
-  omega
+  circuit_bound [primePowerGateCircuit, digitCircuit, subsetAnd]
 
 /-- Count one conjunction per subset at each digit, one MOD gate per digit, and the final OR. -/
 theorem size_primePowerGateCircuit_le (p k m : ℕ) (hp : 0 < p) :
@@ -220,11 +210,8 @@ private theorem implPrimePower_size (p k : ℕ) (hp : 0 < p) (op : MultOp) :
 
 private theorem implPrimePower_depth (p k : ℕ) (op : MultOp) :
     (implPrimePower p k op).depth ≤ 3 := by
-  cases op with
-  | ac op => simp [implPrimePower, Circuit.depth_oneGate]
-  | gate m mult =>
-    unfold implPrimePower
-    exact (Circuit.depth_comp_le _ _).trans (by simpa using depth_primePowerGateCircuit_le p k _)
+  have := depth_primePowerGateCircuit_le p k
+  cases op <;> circuit_bound [implPrimePower]
 
 /-- **Circuit-level simulation of `MOD_{p^k}` gates by `MOD_p` gates** [Smolensky1987],
 [BeigelTarui1994, Fact 2.2]: any `Unbounded.extSignature` circuit `C` of size `s` and depth `d`

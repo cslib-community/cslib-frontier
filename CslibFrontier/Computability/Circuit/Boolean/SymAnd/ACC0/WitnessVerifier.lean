@@ -11,10 +11,10 @@ public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.SAT
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Encoding.Check
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Complexity.Classes.P.Finite
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
@@ -223,19 +223,8 @@ def badClauseExt (D : Circuit Unbounded.extSignature q (3 * (r + 1)))
 theorem depth_badClauseExt_le (D : Circuit Unbounded.extSignature q (3 * (r + 1)))
     (W : Circuit Unbounded.extSignature r 1) :
     (badClauseExt D W).depth ≤ D.depth + W.depth + 5 := by
-  unfold badClauseExt
-  let wAddr (j : Fin 3) := Circuit.wiring Unbounded.extSignature (SuccinctVerifier.addressWire r j)
-  let wSign := Circuit.wiring Unbounded.extSignature (SuccinctVerifier.signWire r)
-  let piC := Circuit.pi fun j : Fin 3 => W.comp (wAddr j)
-  have hpi : piC.depth ≤ W.depth :=
-    Circuit.depth_pi_le _ fun j => by simpa [wAddr] using Circuit.depth_comp_le W (wAddr j)
-  have happ : (piC.append wSign).depth ≤ W.depth :=
-    hpi.trans' (by simpa [wSign] using Circuit.depth_append_le piC wSign)
-  have houter := Circuit.depth_comp_le (violationTestExt.comp (piC.append wSign)) D
-  have hmid := Circuit.depth_comp_le violationTestExt (piC.append wSign)
-  have hv := depth_violationTestExt_le
-  change ((violationTestExt.comp (piC.append wSign)).comp D).depth ≤ _
-  omega
+  have := depth_violationTestExt_le
+  circuit_bound [badClauseExt]
 
 /-- **Pointwise correctness of `badClauseExt`**: returns `true` on clause address `x` iff `W`'s
 truth table violates clause `x`. -/
@@ -657,9 +646,7 @@ private def padTo {q : ℕ} (C : Circuit Unbounded.extSignature q 1) (N : ℕ) (
 
 private theorem depth_padTo_le {q : ℕ} (C : Circuit Unbounded.extSignature q 1) (N : ℕ)
     (h : q ≤ N) : (padTo C N h).depth ≤ C.depth := by
-  unfold padTo
-  have h := Circuit.depth_comp_le C (Circuit.wiring Unbounded.extSignature (Fin.castLE h))
-  simpa only [Circuit.depth_wiring, Nat.add_zero] using h
+  circuit_bound [padTo]
 
 private theorem padTo_mem_SignatureCircuitSAT_iff {q : ℕ} (m : ℕ)
     (C : Circuit Unbounded.extSignature q 1) (N : ℕ) (h : q ≤ N) :
@@ -697,11 +684,7 @@ private def orExt {n : ℕ} (A B : Circuit Unbounded.extSignature n 1) :
 
 private theorem depth_orExt_le {n : ℕ} (A B : Circuit Unbounded.extSignature n 1) :
     (orExt A B).depth ≤ max A.depth B.depth + 1 := by
-  have h1 := Circuit.depth_comp_le orGate (A.append B)
-  have h2 := Circuit.depth_append_le A B
-  have h3 : orGate.depth = 1 := Circuit.depth_oneGate _ _
-  unfold orExt
-  omega
+  circuit_bound [orExt, orGate]
 
 private theorem orExt_mem_SignatureCircuitSAT_iff {n : ℕ} (m : ℕ)
     (A B : Circuit Unbounded.extSignature n 1) :
