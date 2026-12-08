@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeleteSwap
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Compacted Deletion Phase 2: Tail Pop, Found Branch, and Finish (`Memory.Prog`)
@@ -268,9 +269,7 @@ private theorem compDeleteFoundGenProg_effect {metaBase itemBase U V w N m_cap b
       clientResult_readCompBucketCountGenProg hb, hgm1]
     have hc1 := memoryCost_compUnlinkIfIndexedGenProg_le
       (((mkCompParams U V w N, metaBase), (b, m)), j_del) s
-    have hc2 := memoryCost_readCompBucketCountGenProg_le
-      ((mkCompParams U V w N, metaBase), b) s₁
-    dsimp only [s₁, c_b] at hc2 ⊢; omega
+    wram_omega [memoryCost_readCompBucketCountGenProg_le ((mkCompParams U V w N, metaBase), b) s₁]
   simp only [tailProg, compDeleteFoundTailProg, pure_bind, ← hj_last] at hs'_tail hcost_pre
   by_cases hlt : j_del < j_last
   · have hj_last_bc1 : j_last < bCount N (compGmAt metaBase U w N s₁.mem) b :=
@@ -293,17 +292,15 @@ private theorem compDeleteFoundGenProg_effect {metaBase itemBase U V w N m_cap b
       StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind]
     refine ⟨hfr1.trans (hfr_sw.trans hfr_pop), hcpl_pop, ?_⟩
     rw [ite_eq_left hlt, Realization.memoryCost_bind'] at hcost_pre
-    have hc3 := memoryCost_compDeleteSwapGenProg_le
+    wram_omega [memoryCost_compDeleteSwapGenProg_le
       (((((mkCompParams U V w N, (metaBase, itemBase)), (b, j_del)), phys_del),
-        (m_last, j_last))) s₁
-    dsimp only [s₂, s₁, j_last, c_b] at hc3 hcost_pre hcost_pop ⊢; omega
+        (m_last, j_last))) s₁]
   · obtain ⟨hfr_pop, hcpl_pop, hcost_pop⟩ := compPopBackSlotGenProg_effect
       henv1 hcpl1 hslot1 hb (hgm1.symm ▸ hbc_pos) hm_cap1
     rw [hgm1] at hcost_pop
     rw [hs'_tail, hs_fix'_tail, ite_eq_right hlt, ite_eq_right hlt]
     rw [ite_eq_right hlt] at hcost_pre
-    refine ⟨hfr1.trans hfr_pop, hcpl_pop, ?_⟩
-    dsimp only [s₁, j_last, c_b] at hcost_pop hcost_pre ⊢; omega
+    exact ⟨hfr1.trans hfr_pop, hcpl_pop, by omega⟩
 
 private theorem realizesBounded_compDeleteFoundGen :
     RealizesBounded .exact compDeleteFoundGenProg
