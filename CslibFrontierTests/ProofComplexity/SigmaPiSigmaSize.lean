@@ -1,0 +1,118 @@
+/-
+Copyright (c) 2026 Olivia Daniels. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Olivia Daniels
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
+import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaSize
+import Mathlib.Algebra.Field.ZMod
+import Mathlib.Tactic.FinCases
+
+/-!
+# Tests: the size of semantic `ΣΠΣ` refutations
+
+The axioms `x = 0` and `x + 1 = 0` have a three-line semantic `ΣΠΣ` refutation with two distinct
+product terms. Two product terms computing one function count once. The annihilator lemma applies
+to the term `x₀` on two variables with the identity on the affine functions, whose rank `3` exceeds
+the cost `2` of one term of rank `1`.
+-/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.ProofComplexity.SigmaPiSigmaSize
+
+open Finset Module Cslib.BitString Cslib.Logic.PL Cslib.Logic.PL.SemanticPC
+
+/-- The product term `x`, on one variable. -/
+private def x : PiSigma (Fin 1) := [⟨{0}, 0⟩]
+
+/-- The lines `x`, `x + 1` and `1`; the empty product is the term `1`. -/
+private def lines : Fin 3 → SigmaPiSigma (Fin 1) := ![[x], [x, []], [[]]]
+
+private theorem eval_x (a : Fin 1 → Bool) : x.eval a = bitVal (ZMod 2) (a 0) := by
+  simp [x, PiSigma.eval, AffineForm.eval]
+
+private theorem eval_nil (a : Fin 1 → Bool) : PiSigma.eval ([] : PiSigma (Fin 1)) a = 1 := by
+  simp [PiSigma.eval]
+
+/-- A semantic refutation of the axioms `x` and `x + 1`. -/
+example : IsSemanticRefutation
+    ((fun g => {a | g a = 0}) '' {x.eval, x.eval + 1}) fun j => {a | (lines j).eval a = 0} := by
+  have h₀ : (lines 0).eval = x.eval := funext fun a => by simp [lines, SigmaPiSigma.eval]
+  have h₁ : (lines 1).eval = x.eval + 1 := funext fun a => by
+    simp [lines, SigmaPiSigma.eval, eval_nil]
+  have h₂ : (lines 2).eval = 1 := funext fun a => by simp [lines, SigmaPiSigma.eval, eval_nil]
+  have hne : ∀ b : ZMod 2, b = 0 → b + 1 = 0 → False := by decide
+  refine ⟨fun j => ?_, 2, Set.eq_empty_iff_forall_notMem.2 fun a ha => ?_⟩
+  · fin_cases j
+    · exact Or.inl ⟨_, Or.inl rfl, by simp only [Fin.zero_eta, h₀]⟩
+    · exact Or.inl ⟨_, Or.inr rfl, by simp only [Fin.mk_one, h₁]⟩
+    · refine Or.inr (Or.inr ⟨0, 1, by decide, by decide, fun a ha => ?_⟩)
+      simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, h₀, h₁] at ha
+      exact (hne _ ha.1 ha.2).elim
+  · simp only [Set.mem_ofPred_eq, h₂, Pi.one_apply] at ha
+    exact one_ne_zero ha
+
+private theorem eval_x_ne_zero : x.eval ≠ 0 := fun h => by
+  simpa [eval_x, bitVal] using congrFun h fun _ => true
+
+/-- The refutation has two distinct product terms, `x` and `1`. -/
+example : (productTerms lines).ncard = 2 := by
+  have h1 : PiSigma.eval ([] : PiSigma (Fin 1)) ≠ 0 := fun h => by
+    simpa [eval_nil] using congrFun h fun _ => true
+  have hne : x.eval ≠ PiSigma.eval ([] : PiSigma (Fin 1)) := fun h => by
+    simpa [eval_x, eval_nil, bitVal] using congrFun h fun _ => false
+  have : productTerms lines = {x.eval, PiSigma.eval ([] : PiSigma (Fin 1))} := by
+    ext g
+    simp only [productTerms, Set.mem_ofPred_eq, Set.mem_insert_iff, Set.mem_singleton_iff,
+      Fin.exists_fin_succ, lines, Matrix.cons_val_zero, Matrix.cons_val_succ, List.mem_cons,
+      List.not_mem_nil, or_false, IsEmpty.exists_iff, exists_eq_or_imp, exists_eq_left]
+    constructor
+    · rintro ⟨-, h | (h | h) | h⟩ <;> simp [← h]
+    · rintro (rfl | rfl)
+      · exact ⟨eval_x_ne_zero, Or.inl rfl⟩
+      · exact ⟨h1, Or.inr (Or.inr rfl)⟩
+  rw [this, Set.ncard_pair hne]
+
+/-- The terms `x` and `x · x` compute one function, so they count once. -/
+example : (productTerms fun _ : Fin 1 => [x, x ++ x]).ncard = 1 := by
+  have hxx : PiSigma.eval (x ++ x) = x.eval := funext fun a => by
+    have h : ∀ b : ZMod 2, b * b = b := by decide
+    rw [PiSigma.eval, List.map_append, List.prod_append]
+    exact h _
+  have : productTerms (fun _ : Fin 1 => [x, x ++ x]) = {x.eval} := by
+    ext g
+    simp only [productTerms, Set.mem_ofPred_eq, Set.mem_singleton_iff, List.mem_cons,
+      List.not_mem_nil, or_false, exists_eq_or_imp, exists_eq_left, hxx, or_self, exists_const]
+    exact ⟨fun h => h.2.symm, fun h => ⟨h ▸ eval_x_ne_zero, h.symm⟩⟩
+  rw [this, Set.ncard_singleton]
+
+/-- The annihilator lemma with the term `x₀` of rank at least `1` on two variables: the affine
+functions have dimension `3`, and the term costs `2`, so some nonzero affine function annihilates
+`x₀`. -/
+example (T : PiSigma (Fin 2)) (hT : 1 ≤ T.rank) :
+    ∃ f : lowDegree (ZMod 2) (Fin 2) 1, f ≠ 0 ∧ T.eval * (f : (Fin 2 → Bool) → ZMod 2) = 0 := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  have hrank : finrank (ZMod 2) (LinearMap.range
+      (LinearMap.id : lowDegree (ZMod 2) (Fin 2) 1 →ₗ[ZMod 2] _)) = 3 := by
+    rw [LinearMap.range_id, finrank_top]
+    exact (finrank_lowDegree (K := ZMod 2) 1).trans (by decide)
+  have hcost : #{U : Finset (Fin (Fintype.card (Fin 2) - 1)) | #U ≤ 1} = 2 := by decide
+  obtain ⟨f, hf, hann⟩ := exists_annihilator_of_le_rank (r := 1) {T.eval}
+    (fun g hg => ⟨T, (mem_singleton.1 hg).symm, hT⟩) LinearMap.id
+    (by rw [card_singleton, hcost, hrank]; decide)
+  exact ⟨f, hf, hann _ (mem_singleton_self _)⟩
+
+/-- The bound on partial binomial sums at `n = 6`, `d = 2`: `1 + 6 + 15 ≤ 2 · 15`. -/
+example : ∑ i ∈ range 3, Nat.choose 6 i ≤ 2 * Nat.choose 6 2 :=
+  Cslib.sum_range_choose_le_two_mul_choose (by decide)
+
+/-- Without `3 d ≤ n` the bound fails: `1 + 2 + 1 > 2 · 1`. -/
+example : ¬ ∑ i ∈ range 3, Nat.choose 2 i ≤ 2 * Nat.choose 2 2 := by decide
+
+end CslibFrontierTests.ProofComplexity.SigmaPiSigmaSize
