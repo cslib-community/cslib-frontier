@@ -16,8 +16,9 @@ untracked working-tree files (`include_untracked=False`). When any added or modi
 sequential `;`-packing (excluding `<;>`, `<;> [...]` goal-arm separators, `ram[...]`/`ram_exact[...]`/
 `pm[...]` DSL statement separators, bracketed math notations `!![...]`, `≈[...; ...]`, `≈ᶠ[...; ...]`,
 `[T;T⁻¹]`, `cov[...; ...]`, `Var[...; ...]`, `eVar[...; ...]`, trailing end-of-line `;`, and idiomatic
-single- or multi-line terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pairs) heavily or to
-stay at or below review thresholds (`60` / `100` / `--warn-over`), it appends an advisory
+single- or multi-line terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pairs) heavily, to
+stay at or below review thresholds (`60` / `100` / `--warn-over`), or to add net-new `;`-packing to a
+modified proof without reducing unpacked lines, it appends an advisory
 `Semicolon-packing notice` reporting unpacked line estimates. Added or lengthened unnamed `example`
 proofs over `LONG_PROOF` lines across `EXAMPLE_ROOTS` are also reported in an advisory
 `Long unnamed example proofs` section (without entering `long_proofs()` or `queue_pr.py`'s `Proofs:`
@@ -706,19 +707,28 @@ def _select_semicolon_packed(
                 and delta_packed is not None
                 and delta_packed >= SEMICOLON_MOD_JUMP_MIN
             )
+            packing_regression = (
+                delta_packed is not None
+                and delta_packed > 0
+                and old_unpacked is not None
+                and unpacked >= old_unpacked
+            )
         else:
             crossing_trigger = bool(crossed) and packed >= SEMICOLON_NEW_CROSSING_MIN
             heavy_trigger = (
                 body_lines >= SEMICOLON_MIN_BODY_LINES
                 and packed >= SEMICOLON_NEW_HEAVY_MIN
             )
-        if crossing_trigger or heavy_trigger:
+            packing_regression = False
+        if crossing_trigger or heavy_trigger or packing_regression:
             found.append({
                 **row,
                 "old_body_lines": old_lines,
                 "old_packed_semicolons": old_packed,
+                "old_unpacked_lines": old_unpacked,
                 "delta_packed_semicolons": delta_packed,
                 "crossed_thresholds": crossed,
+                "packing_regression": packing_regression,
             })
     return sorted(found, key=_semicolon_packed_sort_key)
 
@@ -737,7 +747,7 @@ def semicolon_packed_proofs(
     *,
     warn_over: int = COMPRESSION_PASS_PROOF,
 ) -> list[dict]:
-    """Added or modified proofs whose sequential `;`-packing crosses review thresholds or jumps sharply."""
+    """Added or modified proofs whose sequential `;`-packing crosses review thresholds, jumps sharply, or adds packing without reducing unpacked lines."""
     return _select_semicolon_packed(_proof_deltas(old, new), warn_over=warn_over)
 
 
@@ -752,7 +762,7 @@ def semicolon_packed_examples(
     *,
     warn_over: int = COMPRESSION_PASS_PROOF,
 ) -> list[dict]:
-    """Added or modified unnamed `example` proofs whose sequential `;`-packing crosses thresholds or jumps sharply."""
+    """Added or modified unnamed `example` proofs whose sequential `;`-packing crosses thresholds, jumps sharply, or adds packing without reducing unpacked lines."""
     return _select_semicolon_packed(_example_deltas(old, new), warn_over=warn_over)
 
 
@@ -861,7 +871,8 @@ def report_changes(
         packed_lines = [
             "### Semicolon-packing notice (advisory)\n\n"
             f"{len(packed_rows)} added or modified proof(s) use sequential `;`-packing that "
-            "hides line count or jumps sharply; joining lines with `;` does not make a proof "
+            "hides line count, jumps sharply, or adds `;`-packing without reducing unpacked lines; "
+            "joining lines with `;` does not make a proof "
             "shorter (policy/workflow.md, \"Targeting long proofs\"; policy/review.md, \"Review record\").\n"
         ]
         for item in packed_rows:
@@ -875,6 +886,11 @@ def report_changes(
             if item["crossed_thresholds"]:
                 crossed_str = ", ".join(f">{t}" for t in item["crossed_thresholds"])
                 semi_detail += f"; crosses {crossed_str}"
+            if item.get("packing_regression"):
+                semi_detail += (
+                    f"; unpacked {item['old_unpacked_lines']} -> {item['unpacked_lines']}, "
+                    "net-new `;`-packing without reducing unpacked lines"
+                )
             packed_lines.append(
                 f'- {item["body_lines"]} lines (~{item["unpacked_lines"]} unpacked, '
                 f'{semi_detail}): `{item["full_name"]}` ({item["file"]}:{item["line"]})'
@@ -949,13 +965,19 @@ def report_changes(
                 )
             else:
                 semi_detail = f"{item['packed_semicolons']} packed `;`"
-            crossed_note = ""
+            notes: list[str] = []
             if item["crossed_thresholds"]:
                 crossed_str = ", ".join(f">{t}" for t in item["crossed_thresholds"])
-                crossed_note = f", crossing {crossed_str}"
+                notes.append(f"crossing {crossed_str}")
+            if item.get("packing_regression"):
+                notes.append(
+                    f"unpacked {item['old_unpacked_lines']} -> {item['unpacked_lines']}, "
+                    "net-new `;`-packing without reducing unpacked lines"
+                )
+            extra_note = f", {'; '.join(notes)}" if notes else ""
             msg = (
                 f"`{item['full_name']}` has {item['body_lines']} proof-body lines "
-                f"(~{item['unpacked_lines']} unpacked with {semi_detail}{crossed_note}). "
+                f"(~{item['unpacked_lines']} unpacked with {semi_detail}{extra_note}). "
                 "Joining lines with `;` does not make a proof shorter "
                 "(policy/workflow.md#targeting-long-proofs)."
             )
