@@ -36,7 +36,6 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime.Init
 import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # The Computational and Decisional Diffie–Hellman assumptions
@@ -701,7 +700,6 @@ theorem advantage_ddhRerandomizeLaw_ddhSelfReduceDistinguisher_le
     let (u', v', w') := F.ddhRerandomize d u v w r s₁ s₂
     ProbComp.eval (distinguisher n d u' v' w')
   simp only [ddhRerandomizeLaw, ddhSelfReduceDistinguisher, pmf_norm]
-  rw [Game.advantage_comm]
   have h₁ := F.advantage_bind_sampleExp_le n d fun r =>
     (ProbComp.eval (F.sampleExp n d)).bind fun s₁ =>
       (ProbComp.eval (F.sampleExp n d)).bind fun s₂ =>
@@ -709,10 +707,9 @@ theorem advantage_ddhRerandomizeLaw_ddhSelfReduceDistinguisher_le
   have h₂ := Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _ fun r =>
     F.advantage_bind_sampleExp_le n d fun s₁ =>
       (ProbComp.eval (F.sampleExp n d)).bind fun s₂ => k r s₁ (s₂ : ZMod (F.order d))
-  have h₃ := Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _ fun r =>
-    Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _ fun s₁ =>
-      F.advantage_bind_sampleExp_le n d (k r s₁)
-  game_trans using [h₁, h₂, h₃]
+  game_trans using [by
+    peel_binds
+    exact F.advantage_bind_sampleExp_le n d (k _ _), h₂, h₁]
 
 /-- Running a distinguisher on the uniform real DDH tuple is the real DDH experiment. -/
 theorem ddhRealTupleLaw_bind_eq (distinguisher : F.DDHDistinguisher) (n : ℕ) (d : F.Desc) :
