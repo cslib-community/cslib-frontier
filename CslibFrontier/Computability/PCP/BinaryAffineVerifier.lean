@@ -75,13 +75,6 @@ private def comparisonInput (p : BinaryAffineVerifierInput) (tape : List Bool) :
 
 end BinaryAffineVerifierInput
 
-/-- The fixed-width request address decodes to the point selected by the tape prefix. -/
-theorem BinaryEvaluationInput.fieldOfBits_address (e : BinaryEvaluationInput) :
-    let g := polyOfBits (e.modulusTail ++ [true])
-    fieldOfBits (modulusBasis e.modulusTail) e.address =
-      (decodeBinaryEvaluationPoint g e.width e.tape : AdjoinRoot g) :=
-  (fieldOfBits_modulusBasis_of_length_le _ _ e.length_address.le).trans e.mk_polyOfBits_address
-
 section
 
 variable {Op α : Type} (labelChannel comparisonChannel quotientChannel : Op)

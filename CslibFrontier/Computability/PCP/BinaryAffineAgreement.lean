@@ -32,21 +32,6 @@ namespace Cslib.PCP
 
 open BinaryField OracleComp Probability
 
-private theorem fieldBits_fieldOfBits_of_length {F : Type*} [AddCommMonoid F] [Module (ZMod 2) F]
-    {n : ℕ} (B : Module.Basis (Fin n) (ZMod 2) F) {w : List Bool} (hw : w.length = n) :
-    fieldBits B (fieldOfBits B w) = w :=
-  (fieldOfBits_eq_iff_of_length B (length_fieldBits B _) hw).mp (fieldOfBits_fieldBits B _)
-
-private theorem getD_map_append_point {F S : Type*} [Zero F] (slots : List S) (f : S → F)
-    (x : F) (i : Fin (slots.length + 1)) :
-    ((slots.map f) ++ [x]).getD i 0 =
-      Fin.snoc (α := fun _ => F) (fun j : Fin slots.length => f slots[j.val]) x i := by
-  refine Fin.lastCases ?_ (fun j => ?_) i
-  · simp
-  · have h : j.val < (slots.map f).length := by simpa only [List.length_map] using j.isLt
-    rw [Fin.snoc_castSucc, Fin.val_castSucc, List.getD_append _ _ _ _ h,
-      List.getD_eq_getElem _ _ h, List.getElem_map]
-
 section
 
 variable {Op α : Type} (labelChannel comparisonChannel quotientChannel : Op)
@@ -108,8 +93,7 @@ theorem eval_run_binaryAffineRandomCheck_of_subcheck_agreement
   let e : BinaryEvaluationInput := ⟨(P).modulusTail, (P).pointWidth, (P).roots, tape⟩
   let point : F := decodeBinaryEvaluationPoint g (P).pointWidth tape
   have hpoint : fieldOfBits B e.address = point := e.fieldOfBits_address
-  have haddress : fieldBits B point = e.address :=
-    hpoint ▸ fieldBits_fieldOfBits_of_length B e.length_address
+  have haddress : fieldBits B point = e.address := e.fieldBits_decodePoint
   have hslot (slot : AffineLabelSlot) :
       fieldBits B (AdjoinRoot.mk g (polyOfBits slot.scale) * point +
         AdjoinRoot.mk g (polyOfBits slot.offset)) = slot.address (P).modulusTail e.address := by
@@ -127,10 +111,16 @@ theorem eval_run_binaryAffineRandomCheck_of_subcheck_agreement
   unfold affineConstraintEval
   apply congrArg (fun values => MvPolynomial.eval values constraint)
   funext i
-  rw [Function.comp_apply, getD_map_append_point]
+  rw [Function.comp_apply]
+  let labels := (P).slots.map fun slot =>
+    fieldOfBits B (reply (labelChannel, slot.address (P).modulusTail e.address))
+  change (labels ++ [point]).getD i.val 0 = _
   refine Fin.lastCases ?_ (fun j => ?_) i
-  · simp only [Fin.snoc_last]
-  · simp only [Fin.snoc_castSucc]
+  · simp [labels, point]
+  · have hj : j.val < labels.length := by simpa only [labels, List.length_map] using j.isLt
+    rw [Fin.snoc_castSucc, Fin.val_castSucc, List.getD_append _ _ _ _ hj,
+      List.getD_eq_getElem _ _ hj]
+    simp only [labels, List.getElem_map]
     rw [hslot]
 
 end
