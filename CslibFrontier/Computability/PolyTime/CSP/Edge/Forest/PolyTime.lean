@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -137,7 +138,7 @@ private theorem poly_scan : ComputableInPolyTime
     (encP := encScanArgs) (encA := encRecord) (encL := encList encRecord)
     (by fun_prop) hlist (by fun_prop) poly_scanStep
     (growth := fun p => 4 * (encList encRecord p.2.2.2.2).length + 4)
-    (((PolyBounded.const 4).mul hlist.polyBounded_length).add (.const 4)) fun p s b hb => ?_
+    (by growth_poly) fun p s b hb => ?_
   have he := length_le_encList_of_mem encRecord hb
   exact (scanStep_size p.1 p.2.1 p.2.2.1 b s).trans (by omega)
 
@@ -209,10 +210,7 @@ private theorem poly_loop : ComputableInPolyTime
   refine ComputableInPolyTime.iterateWithInput_of_bounded_growth
     (by fun_prop) (by fun_prop) poly_step
     (growth := fun input => 32 * (encList encRecord (CSP.occurrences input.body)).length + 32)
-    ⟨?_, step_size⟩
-  exact ((PolyBounded.const 32).mul
-    (EdgeAugmenting.poly_records.comp (encInput_body_polyTime .id')).polyBounded_length).add
-    (.const 32)
+    ⟨by growth_poly [EdgeAugmenting.poly_records.comp (encInput_body_polyTime .id')], step_size⟩
 
 /-- Compute an occurrence record's binary output position by scanning the actual occurrence
 list; an absent record returns the actual list length, also encoded in binary. -/

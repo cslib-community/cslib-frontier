@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Foundations.Data.List.ZipSum
@@ -328,9 +329,6 @@ theorem wordVecLinComb_getD_cast {q d k : ℕ} (hq : q ≠ 0) (coeffs : List ℕ
     rintro a acc p _ ⟨x, rfl⟩
     rw [elem₀OrZero_eq_encode, P.G₀.smul_encode, P.G₀.add_encode]
     exact ⟨_, rfl⟩
-  have hsize : PolyBounded (fun a => (enc a).length)
-      (fun a => c * ((P.G₀.encDesc (desc a)).length + 1) ^ k) :=
-    (PolyBounded.const c).mul ((hd.polyBounded_length.add (PolyBounded.const 1)).pow k)
   have hstep : ComputableInPolyTime
       (fun q : (P.G₀.Desc × List Bool) × (ℕ × List Bool) =>
         P.G₀.add (q.1.1, q.1.2, P.G₀.smul (q.1.1, q.2.1, elem₀OrZero P q.1.1 q.2.2)))
@@ -342,7 +340,7 @@ theorem wordVecLinComb_getD_cast {q d k : ℕ} (hq : q ≠ 0) (coeffs : List ℕ
     (list := fun a => (scalars a).zip (elems a)) (init := fun a => P.G₀.encode (desc a) 0)
     (step := fun d acc p => P.G₀.add (d, acc, P.G₀.smul (d, p.1, elem₀OrZero P d p.2)))
     hd (by realize_ppt) (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd) hstep inv hbase
-    hstep_inv hsize ?_
+    hstep_inv (size := fun a => c * ((P.G₀.encDesc (desc a)).length + 1) ^ k) (by growth_poly) ?_
   rintro a acc ⟨x, rfl⟩
   simpa only [encBits_apply] using hlen (desc a) x
 
@@ -378,16 +376,9 @@ private theorem computableInPolyTime_wordVecStep :
       split_ifs with hq0
       · exact Nat.zero_le _
       · exact (Nat.mod_lt _ (Nat.pos_of_ne_zero hq0)).le
-  have hsize : PolyBounded (fun a => (enc a).length)
-      (fun a => d a * (2 * (encNat (q a)).length + 1)) := by
-    have hu : ComputableInPolyTime (fun a => d a * (2 * (encNat (q a)).length + 1))
-        enc encUnary := by
-      have := ComputableInPolyTime.encoding_length encNat
-      realize_ppt
-    simpa only [encUnary_apply, List.length_replicate] using hu.polyBounded_length
   exact ComputableInPolyTime.foldlWith_inv (step := wordVecStep) hq (by realize_ppt)
     (ComputableInPolyTime.replicate hd (.const 0)) computableInPolyTime_wordVecStep
-    inv hbase hstep_inv hsize
+    inv hbase hstep_inv (size := fun a => d a * (2 * (encNat (q a)).length + 1)) (by growth_poly)
     fun a acc ⟨hlen, hle⟩ =>
       length_encList_le_mul encNat hlen fun y hy => length_encNat_mono (hle y hy)
 
