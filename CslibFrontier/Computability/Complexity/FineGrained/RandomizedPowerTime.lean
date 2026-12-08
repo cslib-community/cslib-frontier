@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.SeededPlurality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -268,15 +269,12 @@ private theorem exists_amplificationBudget {C e c : ℕ} {target ℓ Tℓ Sℓ :
     Nat.cast_le.mp ((hTℓ (a x)).trans (hcost x))
   have hR' (x : β) : R (a x) ≤ c * size' x + c :=
     Nat.ceil_le.mpr (hcost x)
-  have hTr₀ : PolyBounded size' (Tr ∘ a) := ((PolyBounded.const K).mul .self).mono hTr''
-  have hTℓ₀ : PolyBounded size' (Tℓ ∘ a) :=
-    (((PolyBounded.const c).mul .self).add (.const c)).mono hTℓ'
-  refine ⟨PolyBounded.self.mono hl', hTr₀, ?_, hTℓ₀, ?_,
-    (((PolyBounded.const c).mul .self).add (.const c)).mono hR'⟩
-  · refine ((PolyBounded.const cr).mul (hTr₀.add (.const 1))).mono fun x => ?_
-    simpa only [encUnary_apply, List.length_replicate, Function.comp_apply] using hlenR (a x)
-  · refine ((PolyBounded.const cℓ).mul (hTℓ₀.add (.const 1))).mono fun x => ?_
-    simpa only [encUnary_apply, List.length_replicate, Function.comp_apply] using hlenℓ (a x)
+  dsimp only [R] at hR'
+  simp only [encUnary_apply, List.length_replicate] at hlenR hlenℓ
+  have hTr₀ : PolyBounded size' (Tr ∘ a) := by growth_poly [hTr'']
+  have hTℓ₀ : PolyBounded size' (Tℓ ∘ a) := by growth_poly [hTℓ']
+  refine ⟨by growth_poly [hl'], hTr₀, by growth_poly [fun x => hlenR (a x)],
+    hTℓ₀, by growth_poly [fun x => hlenℓ (a x)], by growth_poly [hR']⟩
 
 private theorem amplificationRate (k : ℕ) :
     (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) ^ (10 * (k + 1)) ≤ (1 / 3 : ℝ) / 2 ^ k := by
@@ -311,16 +309,14 @@ theorem SolvesWithErrorInPowerExpTime.exists_amplifiedVerifier {Q : PromiseProbl
   have hw := ComputableInPowerExpTime.of_polyBounded_time
     (μA := μ) (p := p) (C := C) (e := E) hwidth (by
     obtain ⟨hL, hR, hround, hT, hℓ', _⟩ := hbounds id (fun a => (enc a).length) (fun _ => le_rfl)
-    have hsetup := (((PolyBounded.const 4).mul hround).add hℓ').add (.const 2)
-    exact ((hL.add ((PolyBounded.const 2).mul hR)).add hT).add (hsetup.pow d))
+    simp only [id_eq, Function.comp_id] at hL hR hround hT hℓ'
+    growth_poly)
   have hv := ComputableInPowerExpTime.of_polyBounded_time
     (μA := μ ∘ Prod.fst) (p := p) (C := C) (e := E) hverify (by
     obtain ⟨hL, hTr', hround, hT, _, hR'⟩ := hbounds Prod.fst
       (fun x => (encProd enc encBits x).length) (length_le_encProd_left enc encBits)
-    have hn := ((PolyBounded.const 2).mul hround).add (.const 1)
-    have hsetup := ((((PolyBounded.const 4).mul hL).add
-      ((PolyBounded.const 2).mul hTr')).add hT).add (.const 1)
-    exact (hn.mul ((hsetup.pow f).add hR')).add (hn.pow g))
+    dsimp only [Function.comp_apply]
+    growth_poly)
   have herrEq (a : α) (truth : Bool) (he :
       (acceptCount (fun p => V p != truth) a (ℓ a) : ℝ) ≤ (1 / 3 : ℝ) * 2 ^ ℓ a) :=
     (herror a truth (by norm_num) (by norm_num) he).trans
@@ -349,9 +345,9 @@ theorem ComputesWithErrorInPowerExpTime.exists_amplifiedVerifier {β : Type} [De
   case neg =>
     refine ⟨ℓ, V, ?_, ?_, fun a => (hα ⟨a⟩).elim⟩
     · exact ComputableInPowerExpTime.of_polyBounded_time (C := 0) (e := 0) hℓ
-        ((PolyBounded.const 0).mono fun a => (hα ⟨a⟩).elim)
+        (.of_forall_le 0 0 fun a => (hα ⟨a⟩).elim)
     · exact ComputableInPowerExpTime.of_polyBounded_time (C := 0) (e := 0) hV
-        ((PolyBounded.const 0).mono fun x => (hα ⟨x.1⟩).elim)
+        (.of_forall_le 0 0 fun x => (hα ⟨x.1⟩).elim)
   obtain ⟨a₀⟩ := hα
   obtain ⟨Tr, Sr, R, E, hr, hR, hbounds⟩ := exists_amplificationBudget htarget hℓ htime
   let rounds := amplificationRounds target
@@ -363,17 +359,15 @@ theorem ComputesWithErrorInPowerExpTime.exists_amplifiedVerifier {β : Type} [De
     (μA := μ) (p := p) (C := C) (e := E) hwidth (by
       obtain ⟨_, hTr, hrounds, hT, hseed, _⟩ :=
         hbounds id (fun a => (enc a).length) (fun _ => le_rfl)
-      have hframed := (((PolyBounded.const 4).mul hrounds).add hseed).add (.const 2)
-      refine ((hTr.add hTr).add hT).add ((hframed.pow d).mono fun a => ?_)
-      simp only [length_encProd, encUnary_apply, List.length_replicate, Function.comp_apply, id_eq]
-      exact Nat.pow_le_pow_left (by dsimp only [rounds]; omega) d)
+      simp only [id_eq, Function.comp_id] at hTr hrounds hT hseed
+      growth_poly)
   have hfst := ComputableInO.fst enc encBits
   obtain ⟨hv, herror⟩ := computableInPowerExpTime_amplifySeededPlurality
     (r := rounds) (C := C) (E := E) (μ := μ) (q := p)
     (f a₀) hV (htrials.comp hfst) (hℓ.comp hfst) hR (by
       obtain ⟨hL, hTr, _, hT, _, hrun⟩ := hbounds Prod.fst
         (fun x => (encProd enc encBits x).length) (length_le_encProd_left enc encBits)
-      exact ((hL.add (hL.add (hTr.add hTr))).add (hL.add hT)).add hrun)
+      growth_poly)
   exact ⟨_, _, hw, hv, fun a =>
     (herror a (f a) (by norm_num) (by norm_num) (herr a)).trans
       (mul_le_mul_of_nonneg_right (amplificationRate (target a)) (by positivity))⟩

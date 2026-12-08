@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PolyTime.GreedySlotScore
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -930,15 +931,13 @@ private theorem greedySlotStepBodyCertificate_factorTimePolySpace :
 private theorem outerAccCert_factorTimePolySpace :
     outerAccCertificate.FactorTimePolySpace (fun p : ScheduleParams => p.2.1.1 ^ p.1.2.2 + 1) := by
   let bOuter (L : ℕ) := 8 * L ^ 3 + 4 * L ^ 2 + 10 * L + 3
-  have hbOuterP : PolyBounded (fun p => (encScheduleParams p).length)
-      (fun p => bOuter (encScheduleParams p).length) :=
-    .of_polynomiallyBounded _ (by dsimp only [bOuter]; fun_prop)
   refine (IndexFold.certificate_factorTimePolySpace_of_polyBounded
     (NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_outerCount)
     (NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_outerInit)
     greedySlotStepBodyCertificate_factorTimePolySpace
-    (PolyBounded.self.mono fun p => (scheduleParams_parts_le p).1)
-    (fun _ => Nat.succ_pos _) hbOuterP (fun p s _ => ?_) (fun p s hs => ?_)).snd
+    (by unfold encScheduleParams; growth_poly)
+    (fun _ => Nat.succ_pos _) (B := fun p => bOuter (encScheduleParams p).length)
+    (by growth_poly) (fun p s _ => ?_) (fun p s hs => ?_)).snd
   · have hp := run_greedySlotStepBody_params p
       (List.replicate p.1.1 none, List.replicate p.1.2.1 none) s
     exact Nat.le_of_eq (by dsimp only [outerInit]; rw [hp])
