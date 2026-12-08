@@ -205,8 +205,7 @@ private theorem fits_signed_encode_of_lt_two_pow_sub {z : ℤ} {W k : ℕ}
   have hpow : 2 * 2 ^ (W - k) ≤ 2 ^ W := by
     calc 2 * 2 ^ (W - k) = 2 ^ (W - k + 1) := by rw [pow_succ, Nat.mul_comm]
       _ ≤ 2 ^ W := Nat.pow_le_pow_right (by decide) (by omega)
-  unfold Fits
-  omega
+  wram_omega
 
 private theorem fits_of_mul_add_le_pow {W k m c d : ℕ}
     (hk : k ≤ W) (hc : 0 < c) (hm : m < 2 ^ (W - k)) (hcd : c + d ≤ 2 ^ k) :
@@ -268,9 +267,8 @@ theorem ZeroTriangleInstance.inputFits_of_admissible {I : ZeroTriangleInstance} 
   · change v ∈ I.t :: (encodeMatrix I.wAB ++ encodeMatrix I.wBC ++ encodeMatrix I.wAC) at hv
     simp only [List.mem_cons, List.mem_append] at hv
     rcases hv with rfl | ((h1 | h2) | h3)
-    · unfold Fits
-      have : I.t < (I.t + 2) ^ 2 := by nlinarith
-      omega
+    · have : I.t < (I.t + 2) ^ 2 := by nlinarith
+      wram_omega
     · obtain ⟨a, b, rfl⟩ := mem_encodeMatrix_iff.mp h1
       exact fits_signed_encode_of_lt_two_pow_sub (by decide) (by omega) (hbd a b).1
     · obtain ⟨a, b, rfl⟩ := mem_encodeMatrix_iff.mp h2
@@ -3250,11 +3248,10 @@ private theorem exec_buildCoordKeyLoop {w bAB bBC bAC M work d t b0 c sz bu bw i
     set pt := pts[j]'hj_pts
     have hpt_lt : pt < 2 * t := hpts_lt pt (List.getElem_mem hj_pts)
     have hmem_pt : s.mem (chanTmpPtsBase work d t + s.regs zS4) = pt := by
-      rw [Modifies.block_iff.mp hmod (chanTmpPtsBase work d t + j)
-        (by dsimp only [chanKeyBase, chanTmpPtsBase]; omega)]
+      rw [Modifies.block_iff.mp hmod (chanTmpPtsBase work d t + j) (by wram_omega)]
       exact hpts_hold.get j hj_pts
     have hmat_s : MatrixMem I bAB bBC bAC M s.mem :=
-      hmat.of_modifies_ge hmod (by subst ht; dsimp only [chanKeyBase]; omega)
+      hmat.of_modifies_ge hmod (by subst ht; wram_omega)
     have hne_Keep {r : Fin 44} (hr : Keep r) : r ≠ zS4 ∧ r ≠ zS5 := by
       rcases hr with h | rfl | rfl | rfl | rfl | rfl
       · exact ⟨ne_of_lt_26_le h (by decide), ne_of_lt_26_le h (by decide)⟩
@@ -3339,13 +3336,10 @@ private theorem exec_buildCoordKeysPreCode {w work d ds t b0 c : ℕ} {π : List
     have h1 : c ≤ d := (by omega); have h2 : c * (t + t) = c * (2 * t) := by ring
     rw [h2]; exact Nat.mul_le_mul_right _ h1
   have hfit_flat : Fits w (work + 2 * d + 6 * t + d * (2 * t) + 2 * t + 4) := hfit_addr
-  have hkb_eq : work + (d + d) = chanKeyBase work d := by dsimp only [chanKeyBase]; omega
-  have hsp_eq : chanKeyBase work d + (t + t) = chanSortPermBase work d t := by
-    dsimp only [chanKeyBase, chanSortPermBase]; omega
-  have htp_eq : chanSortPermBase work d t + (t + t) = chanTmpPtsBase work d t := by
-    dsimp only [chanSortPermBase, chanTmpPtsBase]; omega
-  have hlb_eq : chanTmpPtsBase work d t + (t + t) = chanLevelBase work d t := by
-    dsimp only [chanTmpPtsBase, chanLevelBase]; omega
+  have hkb_eq : work + (d + d) = chanKeyBase work d := by wram_omega
+  have hsp_eq : chanKeyBase work d + (t + t) = chanSortPermBase work d t := by wram_omega
+  have htp_eq : chanSortPermBase work d t + (t + t) = chanTmpPtsBase work d t := by wram_omega
+  have hlb_eq : chanTmpPtsBase work d t + (t + t) = chanLevelBase work d t := by wram_omega
   have hc2_eq : c * (t + t) = c * (2 * t) := by ring
   have hrun : ∃ u₀, ExecWithin w buildCoordKeysPreCode x u₀ 22 ∧
       u₀.mem = x.mem ∧ u₀.regs zS14 = chanKeyBase work d ∧
@@ -3474,8 +3468,8 @@ private theorem exec_buildCoordKeysAndSortCode {w bAB bBC bAC M work d ds t b0 c
       (by wram_simp [Data.comap, Function.comp_apply, hLen, u₁', hkeyList_len, hsMap])
       (by wram_simp [Data.comap, Function.comp_apply, hKey, u₁', hsMap])
       (by wram_simp [Data.comap, Function.comp_apply, hPerm, u₁', hsMap]) hu1_keys
-      (Or.inl (by dsimp only [chanKeyBase, chanSortPermBase]; omega))
-      (hfit_addr.of_le (by dsimp only [chanKeyBase, chanSortPermBase, chanStackBase]; omega)))
+      (Or.inl (by wram_omega))
+      (hfit_addr.of_le (by wram_omega)))
   have hu2_r (r : Fin 44) (hr : r.val < 26 ∨ 40 ≤ r.val) : u₂.regs r = u₁.regs r := by
     have h1 := hu2_frame r fun q heq => by
       have := congrArg Fin.val heq
@@ -3490,21 +3484,20 @@ private theorem exec_buildCoordKeysAndSortCode {w bAB bBC bAC M work d ds t b0 c
   have hu2_pts : Block.HoldsList (chanTmpPtsBase work d t) pts u₂.mem := fun q => by
     have hql : q.val < sz := hpts_len ▸ q.isLt
     change u₂.mem (chanTmpPtsBase work d t + q.val) = pts[q.val]
-    rw [Modifies.block_iff.mp hu2_mod' _ (by dsimp only [chanSortPermBase, chanTmpPtsBase]; omega),
-      Modifies.block_iff.mp hu1_mod _ (by dsimp only [chanKeyBase, chanTmpPtsBase]; omega), hu0_m]
+    rw [Modifies.block_iff.mp hu2_mod' _ (by wram_omega),
+      Modifies.block_iff.mp hu1_mod _ (by wram_omega), hu0_m]
     exact hpts_hold q
   have hc_le : c * (2 * t) + sz ≤ d * (2 * t) :=
     (Nat.add_le_add_left hsz_le _).trans
       ((Nat.succ_mul c (2 * t)).symm ▸ Nat.mul_le_mul_right (2 * t) (by omega))
   obtain ⟨y, hy_sc, hy_mod, hy_hold⟩ := exec_scatterPermLoop u₂ (hkeyList_len ▸ hu2_perm) hpts_len
-    hu2_hold hu2_pts (by dsimp only [chanSortPermBase, chanLevelBase]; omega)
-    (by dsimp only [chanTmpPtsBase, chanLevelBase]; omega)
+    hu2_hold hu2_pts (by wram_omega) (by wram_omega)
     ((hu2_r zK (by decide)).trans ((hu1_pres zK (by decide)).trans (l0 (by decide) hK)))
     ((hu2_r zOne (by decide)).trans ((hu1_pres zOne (by decide)).trans (l0 (by decide) ho)))
     ((hu2_r zS15 (by decide)).trans ((hu1_pres zS15 (by decide)).trans hu0_15))
     ((hu2_r zS16 (by decide)).trans ((hu1_pres zS16 (by decide)).trans hu0_16))
     ((hu2_r zS17 (by decide)).trans ((hu1_pres zS17 (by decide)).trans hu0_17))
-    (hfit_addr.of_le (by dsimp only [chanLevelBase, chanStackBase]; omega))
+    (hfit_addr.of_le (by wram_omega))
   have hfull : ExecWithin w buildCoordKeysAndSortCode x y
       (90 * sz * (Nat.log 2 sz + 1) + 47 * sz + 56) :=
     (hu0_ex.seq (hu1_ex.seq (execWithin_append hprep_hs (hu2_ex.seq hy_sc)))).mono
@@ -3526,10 +3519,9 @@ private theorem exec_buildCoordKeysAndSortCode {w bAB bBC bAC M work d ds t b0 c
     fun i hi => hfull.regs_eq ?_⟩
   · simp only [Finset.mem_union, Block.mem_footprint, Block.Owns, not_or, chanKeyBase,
       chanLevelBase] at haddr
-    exact (Modifies.block_iff.mp hy_mod addr (by dsimp only [chanLevelBase]; omega)).trans
-      ((Modifies.block_iff.mp hu2_mod' addr (by dsimp only [chanSortPermBase]; omega)).trans
-        ((Modifies.block_iff.mp hu1_mod addr (by dsimp only [chanKeyBase]; omega)).trans
-          (congrFun hu0_m addr)))
+    exact (Modifies.block_iff.mp hy_mod addr (by wram_omega)).trans
+      ((Modifies.block_iff.mp hu2_mod' addr (by wram_omega)).trans
+        ((Modifies.block_iff.mp hu1_mod addr (by wram_omega)).trans (congrFun hu0_m addr)))
   · have hpres_hs : (heapSortPermCode.rename hsMap).Preserves i :=
       Code.preserves_rename_of_forall_ne heapSortPermCode hsMap i fun j heq => by
         have := congrArg Fin.val heq
@@ -3757,9 +3749,7 @@ private theorem exec_domDfsCollectCode {w work d t c l mid r : ℕ} {pts : List 
       dsimp only [lvlBase]
       omega] at h1
     simpa only [Fin.getElem_fin, List.getElem_drop] using h1
-  have hdisj_tl : tmpBase + 2 * t ≤ lvlBase := by
-    dsimp only [tmpBase, lvlBase, chanTmpPtsBase, chanLevelBase]
-    omega
+  have hdisj_tl : tmpBase + 2 * t ≤ lvlBase := by wram_omega
   have hrun : ∃ y, ExecWithin w domDfsCollectCode x y (12 * (r - l) + 22) ∧
       Modifies (Block.mk tmpBase (2 * t)).footprint x.mem y.mem ∧
       Block.HoldsList tmpBase (redPts ++ bluePts) y.mem ∧
@@ -3767,12 +3757,9 @@ private theorem exec_domDfsCollectCode {w work d t c l mid r : ℕ} {pts : List 
     refine WP.exists_execWithin ?_
     unfold domDfsCollectCode
     wram_exec (disch := first | assumption | fits | omega) [hD, hT, hwork, hC, hL, hc2]
-    have htp : work + (d + d) + (t + t) + (t + t) = tmpBase := by
-      dsimp only [tmpBase, chanTmpPtsBase]
-      omega
+    have htp : work + (d + d) + (t + t) + (t + t) = tmpBase := by wram_omega
     have hlb : work + (d + d) + (t + t) + (t + t) + (t + t) + c * (2 * t) = lvlBase := by
-      dsimp only [lvlBase, chanLevelBase]
-      omega
+      wram_omega
     refine WP.of_spec (exec_domDfsFilterLoop (keepRed := true) (rLim := zMid)
       (src := pts.take (mid - l)) (pref := []) _ (Or.inl rfl) hord (by omega)
       (by simp only [List.length_take, hpts_len]; omega)
@@ -3927,7 +3914,7 @@ private theorem exec_domDfsBaseCaseInnerCode {w bAB bBC bAC M work d b0 ds nR : 
           rw [hum, show tmpBase + u.regs zMid = tmpBase + nR + jj by omega]
           exact hblue.get jj hjj
         have hfit_m : Fits w (tmpBase + u.regs zMid) :=
-          hfit_flat.of_le (by dsimp only [tmpBase, chanTmpPtsBase, m] at *; omega)
+          hfit_flat.of_le (by wram_omega)
         refine WP.exists_execWithin ?_
         wram_exec (disch := first | assumption | fits | omega)
           [(hur zR (by decide) (by decide) (by decide)).trans hR,
@@ -4054,7 +4041,7 @@ private theorem exec_domDfsBaseCaseCode {w bAB bBC bAC M work d b0 ds : ℕ}
           simp only [List.getElem_append_left (show ii < redPts.length from hlt)] at hq'
           rwa [hsm]
         have hfit_i : Fits w (tmpBase + s.regs zI) :=
-          hfit_flat.of_le (by dsimp only [tmpBase, chanTmpPtsBase, ii] at *; omega)
+          hfit_flat.of_le (by wram_omega)
         refine WP.exists_execWithin ?_
         wram_exec (disch := first | assumption | fits | omega)
           [hsL, (hsr zJ (by decide)).trans hJ, hmem_a, hfit_i]
@@ -4277,9 +4264,8 @@ private theorem exec_domDfsPopCode {w work d t sp c l r : ℕ} (x : Data 44)
   have hfit_flat : Fits w (work + 2 * d + 6 * t + d * (2 * t) + 3 * sp + 4) := hfit
   have hd2t : d * (t + t) = d * (2 * t) := by ring
   have hsb_eq : work + (d + d) + (t + t) + (t + t) + (t + t) + d * (t + t) = sb := by
-    dsimp only [sb, chanStackBase]
     rw [hd2t]
-    omega
+    wram_omega
   have h3sp : (sp - 1) + (sp - 1) + (sp - 1) = 3 * (sp - 1) := by omega
   have ha2 : sb + 3 * (sp - 1) + 1 + 1 = sb + 3 * (sp - 1) + 2 := by omega
   have hrun : ∃ y, ExecWithin w domDfsPopCode x y 19 ∧ y.mem = x.mem ∧
@@ -5133,7 +5119,7 @@ private theorem exec_domDfsPopSplitCollect {w bAB bBC bAC M work d b0 ds initAns
     exec_domDfsPopCode x (by omega) hinv.ctx.rT hinv.ctx.rWork hinv.ctx.rD hinv.ctx.rOne
       hinv.ctx.rTwo hsp_eq htop_mem.1 htop_mem.2.1 htop_mem.2.2
       (hfit_addr.of_le (by rw [Nat.mul_assoc 3 d I.t]; omega))
-      (hfit_addr.of_le (by dsimp only [chanStackBase]; omega))
+      (hfit_addr.of_le (by wram_omega))
   rw [Nat.add_sub_cancel] at hu0_sp
   have hsm_rest (idx : ℕ) (hidx : idx < rest.length) :
       u₀.mem (chanStackBase work d I.t + 3 * idx) = rest[idx].c ∧
@@ -5142,7 +5128,7 @@ private theorem exec_domDfsPopSplitCollect {w bAB bBC bAC M work d b0 ds initAns
     have hm := hinv.stack_mem idx (by simp; omega)
     simp only [List.getElem_append_left hidx] at hm
     simpa only [hu0_m] using hm
-  have hfit_2t : Fits w (2 * I.t + 2) := hfit_addr.of_le (by dsimp only [chanStackBase]; omega)
+  have hfit_2t : Fits w (2 * I.t + 2) := hfit_addr.of_le (by wram_omega)
   obtain ⟨u₁, hu1_ex, hu1_mod, hu1_sp, hu1_sm, hu1_reg⟩ :=
     exec_domDfsCondPush (rl := zL) (rr := zMid) (fs := rest) (fNew := fL) u₀ (by decide) (by decide)
       ⟨rfl, rfl, rfl⟩ (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
@@ -5348,7 +5334,7 @@ private theorem exec_domDfsStep_nonEmptyCross {w bAB bBC bAC M work d b0 ds init
   let Brec := 90 * (Nat.log 2 (2 * I.t) + 1) + 150
   let Cbs := 40 * (Nat.log 2 ds + 1) + 70
   have hπ_len : π.length ≤ d := (hπ_perm.length_eq.trans List.length_range).trans_le hds_le
-  have hfit_c1 : Fits w (f.c + 1) := hfit_addr.of_le (by dsimp only [chanStackBase]; omega)
+  have hfit_c1 : Fits w (f.c + 1) := hfit_addr.of_le (by wram_omega)
   have hJK_lt : redPts.length < redPts.length + bluePts.length := by omega
   have hu4_ctx : ChanDomCtx I bAB bBC bAC M work d b0 ds π (u₃.set zCoord (f.c + 1)) :=
     hu3_ctx.of_mem_eq (fun _ _ => rfl) hdisj hπ_len (by regs_frame)
@@ -6110,8 +6096,7 @@ private theorem exec_chanDomSlabPermPrep {w bAB bBC bAC M work d b0 ds pIdx : �
       dsimp only [zI] at this
       omega)
   have htp_eq : work + (d + d) + (I.t + I.t) + (I.t + I.t) = chanTmpPtsBase work d I.t := by
-    dsimp only [chanTmpPtsBase]
-    omega
+    wram_omega
   have hfill : ∃ v₂, ExecWithin w (ram[
         zS0 ← zD + zD; zS1 ← zT + zT; zK ← zS1;
         zS2 ← zWork + zS0; zS2 ← zS2 + zS1; zS2 ← zS2 + zS1;
@@ -6128,7 +6113,7 @@ private theorem exec_chanDomSlabPermPrep {w bAB bBC bAC M work d b0 ds pIdx : �
     refine WP.of_spec (exec_fillRangeLoop (base := chanTmpPtsBase work d I.t) (N := 2 * I.t)
       (by decide) _ (by wram_simp [htp_eq]) (by wram_simp; omega)
       (by wram_simp [hv1_r18 zOne (by decide), hreg.rOne])
-      (hfit_flat.of_le (by dsimp only [chanTmpPtsBase]; omega))) ?_
+      (hfit_flat.of_le (by wram_omega))) ?_
     rintro v₂' ⟨hmod2', hhold2', hr2'⟩
     wram_exec
     refine ⟨hmod2', hhold2',
@@ -6139,10 +6124,8 @@ private theorem exec_chanDomSlabPermPrep {w bAB bBC bAC M work d b0 ds pIdx : �
     have hne : i ≠ zCoord ∧ i ≠ zI ∧ i ≠ zS3 ∧ i ≠ zS2 ∧ i ≠ zK ∧ i ≠ zS1 ∧ i ≠ zS0 := by
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       all_goals
-        intro e
-        have := congrArg Fin.val e
-        dsimp only [zCoord, zI, zS3, zS2, zK, zS1, zS0] at this
-        omega
+        rintro rfl
+        exact absurd hi (by decide)
     rw [Data.set_regs, Function.update_of_ne hne.1, hr2' i hne.2.1 hne.2.2.1]
     simp only [Data.set_regs, Function.update_of_ne hne.2.2.2.1,
       Function.update_of_ne hne.2.2.2.2.1, Function.update_of_ne hne.2.2.2.2.2.1,
@@ -6150,14 +6133,14 @@ private theorem exec_chanDomSlabPermPrep {w bAB bBC bAC M work d b0 ds pIdx : �
   obtain ⟨v₂, hv2_ex, hv2_mod, hv2_pts, hv2_K, hv2_C, hv2_r18⟩ := hfill
   have hv2_mod_F : Modifies Fsub ufMem v₂.mem := fun a ha => by
     simp only [Fsub, Block.mem_footprint, Block.Owns] at ha
-    have h1 := Modifies.block_iff.mp hv2_mod a (by dsimp only [chanTmpPtsBase]; omega)
+    have h1 := Modifies.block_iff.mp hv2_mod a (by wram_omega)
     have h2 := Modifies.block_iff.mp hv1_mod a (by dsimp only; omega)
     exact h1.trans (h2.trans (hv_mod a
       (by simpa only [Fsub, Block.mem_footprint, Block.Owns] using ha)))
   have hv2_π : Block.HoldsList work π v₂.mem := fun q => by
     dsimp only [Block.read]
     have hql : q.val < ds := lt_of_lt_of_eq q.isLt (hπ_perm.length_eq.trans List.length_range)
-    rw [Modifies.block_iff.mp hv2_mod _ (by dsimp only [chanTmpPtsBase]; omega)]
+    rw [Modifies.block_iff.mp hv2_mod _ (by wram_omega)]
     exact hv1_π q
   have hv2_r (i : Fin 44) (hi : i.val < 18) : v₂.regs i = v.regs i :=
     (hv2_r18 i hi).trans (hv1_r18 i hi)
@@ -6253,7 +6236,7 @@ private theorem exec_chanDomSlabPermStep {w bAB bBC bAC M work d b0 ds pIdx : �
   have hv4_π : Block.HoldsList work π v₄.mem := fun q => by
     dsimp only [Block.read]
     have hql : q.val < ds := lt_of_lt_of_eq q.isLt (hπ_perm.length_eq.trans List.length_range)
-    rw [Modifies.block_iff.mp hv4_mod _ (by dsimp only [chanStackBase]; omega)]
+    rw [Modifies.block_iff.mp hv4_mod _ (by wram_omega)]
     exact hv3_π q
   have hv4_pts0 : Block.HoldsList (chanLevelBase work d I.t) pts0 v₄.mem := fun q => by
     dsimp only [Block.read]
@@ -6262,7 +6245,7 @@ private theorem exec_chanDomSlabPermStep {w bAB bBC bAC M work d b0 ds pIdx : �
     have h1_d2t : 2 * I.t ≤ d * (2 * I.t) := by
       have := Nat.mul_le_mul_right (2 * I.t) (show 1 ≤ d by omega)
       rwa [Nat.one_mul] at this
-    rw [Modifies.block_iff.mp hv4_mod _ (by dsimp only [chanLevelBase, chanStackBase]; omega)]
+    rw [Modifies.block_iff.mp hv4_mod _ (by wram_omega)]
     exact hv3_hold q
   let l4 {r : Fin 44} (hr : r.val < 18) {val} (hv : v.regs r = val) := (hv4_r18 r hr).trans hv
   have hv4_ctx : ChanDomCtx I bAB bBC bAC M work d b0 ds π v₄ :=
@@ -6888,10 +6871,8 @@ private theorem exec_chanDomZeroTriangleCode (I : ZeroTriangleInstance) (W : ℕ
     have hne : r ≠ zAns ∧ r ≠ zS3 ∧ r ≠ zS4 ∧ r ≠ zTwo ∧ r ≠ zOne := by
       refine ⟨?_, ?_, ?_, ?_, ?_⟩
       all_goals
-        intro e
-        have := congrArg Fin.val e
-        dsimp only [zAns, zS3, zS4, zTwo, zOne] at this
-        omega
+        rintro rfl
+        exact absurd hr (by decide)
     rw [Data.set_regs, Function.update_of_ne hne.1,
       hup r hne.2.1 hneM hne.2.2.1 hne.2.2.2.1 hne.2.2.2.2]
   refine WP.of_spec (exec_chanDomZeroTriangleSub (I := I) (bAB := 2) (bBC := 2 + t * t)
