@@ -424,7 +424,6 @@ theorem computableInPolyTime_dominationGraph :
     (encB := encProd encNat encNat)
     (f := fun _ (e : ℕ × ℕ) => [(edgeVertex e, 2 * e.1), (edgeVertex e, 2 * e.2)])
     computableInPolyTime_properEdges (by polytime)
-  unfold dominationGraph
   exact encGraph_mk_polyTime (by polytime) (by polytime)
 
 /-- The reduction `toDominatingSet` is polynomial-time: the binary target is compared with the
@@ -437,8 +436,7 @@ theorem computableInPolyTime_toDominatingSet :
       encVertexCoverInstance encBool := by
     simp_rw [← Graph.length_distinctVertices]
     polytime
-  unfold toDominatingSet
-  polytime
+  polytime [toDominatingSet]
 
 end VertexCover
 

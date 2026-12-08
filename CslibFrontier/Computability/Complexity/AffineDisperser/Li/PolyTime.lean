@@ -90,12 +90,7 @@ theorem computableInPolyTime_primeDisperser :
     ComputableInPolyTime
       (fun x : List Bool => primeDisperser x.length (BitString.ofList x.length x))
       encBits encBool := by
-  have heq :
-      (fun x : List Bool => primeDisperser x.length (BitString.ofList x.length x)) =
-        fun x : List Bool => primeDisperserBits x.length x := by
-    funext x
-    simp only [primeDisperser, BitString.ofFn_ofList rfl]
-  rw [heq]
+  simp only [primeDisperser, BitString.ofFn_ofList rfl]
   polytime
 
 /-- The language of the unconditional prime-degree Shoup affine disperser: its slice at length

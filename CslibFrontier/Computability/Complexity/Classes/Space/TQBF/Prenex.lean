@@ -232,11 +232,9 @@ theorem prenexReduce_mem_TQBFCNF_iff {kV : ℕ} {StateV : Type} [Fintype StateV]
 /-- **The reduction of a game to `TQBFCNF` is polynomial-time.** -/
 theorem computableInPolyTime_prenexReduce {kV : ℕ} {StateV : Type} [Fintype StateV]
     [DecidableEq StateV] (tmV : MultiTapeTM kV Bool StateV) (cV dV : ℕ) :
-    Turing.MultiTapeTM.ComputableInPolyTime (prenexReduce enc p tmV cV dV) enc encPrenexCNF := by
-  have htableau : ComputableInPolyTime (gameTableau enc p tmV cV dV) enc
-      (encList (encList (encProd CookLevin.encVar encBool))) := by
-    polytime [gameTableau]
-  exact encPrenexCNF_mk_polyTime (by polytime [prenexPairs, baseVars, gamePairs]) (by polytime)
+    Turing.MultiTapeTM.ComputableInPolyTime (prenexReduce enc p tmV cV dV) enc encPrenexCNF :=
+  encPrenexCNF_mk_polyTime (by polytime [prenexPairs, baseVars, gamePairs, gameTableau])
+    (by polytime [gameTableau])
 
 end Reduction
 

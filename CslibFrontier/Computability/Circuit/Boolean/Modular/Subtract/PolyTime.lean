@@ -40,7 +40,6 @@ open Turing.MultiTapeTM ComputableInPolyTime
 width. -/
 theorem computableInPolyTime_subtractInputs :
     ComputableInPolyTime (fun w => (subtractInputs w).code) encUnary encCode := by
-  unfold subtractInputs
   have hnot : Circuit.ComputableCircuitCode
       (fun w => Circuit.pi fun i : Fin w => (Formula.input (Fin.natAdd w i)).not.toCircuit)
       encUnary encOp := by
@@ -48,7 +47,6 @@ theorem computableInPolyTime_subtractInputs :
       (Circuit.computableCircuitCode_of_computableInPolyTime ?_)
     apply computableInPolyTime_code_not_toCircuit (by polytime)
     apply computableInPolyTime_code_input_toCircuit
-    simp only [Fin.val_natAdd]
     polytime
   have htrue : Circuit.ComputableCircuitCode
       (fun w => Circuit.oneGate (σ := signature) (n := w + w) (.const true) Fin.elim0)
@@ -56,7 +54,7 @@ theorem computableInPolyTime_subtractInputs :
     Circuit.computableCircuitCode_of_computableInPolyTime
       (Circuit.computableInPolyTime_code_oneGate (σ := signature) (encOp := encOp)
         (.const true) (by polytime) fun j => Fin.elim0 j)
-  polytime
+  polytime [subtractInputs]
 
 /-- `@[fun_prop]` rule for `subtractInputs` in typed circuit compositions. -/
 @[fun_prop] theorem computableCircuitCode_subtractInputs {α : Type} {enc : α ↪ List Bool}

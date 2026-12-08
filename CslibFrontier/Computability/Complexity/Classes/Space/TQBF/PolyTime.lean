@@ -396,8 +396,6 @@ theorem computableInPolyTime_prenexMatrix {k : ℕ} {State : Type} [Fintype Stat
   have hlinks : ComputableInPolyTime (fun a => certLinkCNF k State (w a))
       encIn (encCNFOver encNat) :=
     flatMapWithInput (by polytime) (by polytime [linkCNF])
-  have hrelabel := (CNF.computableInPolyTime_relabel
-    (computableInPolyTime_tabVar (k := k) (State := State))).comp htab
   polytime [prenexMatrix]
 
 end Cslib.Complexity.TQBF

@@ -104,8 +104,7 @@ theorem exists_polyTimeTruthTableReducible_adviceTally (hA : A ∈ PPolyOn enc) 
   refine ⟨adv, hadv, fun a => P.eval (enc a).length,
     fun p => encUnary (Nat.pair (enc p.1).length p.2),
     fun p => evalAdvice (S.eval (enc p.1).length) (W.eval (enc p.1).length) p.2 (enc p.1),
-    ⟨by polytime, encoding_comp (by polytime),
-      computableInPolyTime_evalAdvice_eval S W (by polytime) (by polytime) (by polytime)⟩,
+    ⟨by polytime, by polytime, by polytime⟩,
     fun a => ?_⟩
   have hans : truthTableAnswers
       ((fun p : α × ℕ => encUnary (Nat.pair (enc p.1).length p.2)) ⁻¹' adviceTally adv)
