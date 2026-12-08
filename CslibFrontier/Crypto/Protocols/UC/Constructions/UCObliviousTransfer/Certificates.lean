@@ -21,7 +21,7 @@ steps are certified as word programs in
 adds the reply- and state-size bounds and assembles the certificate.
 
 The simulator sanitizes its state on every entry and exit of an activation (`sanitizePVWSimState`):
-stored words are clamped to `pvwElemLenBound`, and stored exponents are reduced modulo the group
+stored words are clamped to `F.elemLenBound`, and stored exponents are reduced modulo the group
 order. Hence every reply it exports and every state it reaches after an activation has size
 polynomial in the security parameter, from every state, so `pvwOTSim F d` composes with every
 strict-PPT adversary with no admissibility condition on the adversary.
@@ -61,8 +61,8 @@ private theorem length_encOption_simPK_sanitize_le {q : ℕ} (hq : 0 < q) (B : �
   cases hp : st.simPK with
   | none => simp [sanitizePVWSimState, hp]
   | some sp =>
-    have ha := length_pvwClampWord_le B sp.pk.a
-    have hb := length_pvwClampWord_le B sp.pk.b
+    have ha := length_clampWord_le B sp.pk.a
+    have hb := length_clampWord_le B sp.pk.b
     have ht := length_encNat_mono (Nat.mod_lt sp.trap hq).le
     simp only [sanitizePVWSimState, hp, Option.map_some, encSilentOption_some, List.length_cons,
       encPVWSimPK_apply, encPVWSimPKFields, length_encProd, length_encPVWRecvMsg, pvwClampRecvMsg]
@@ -111,13 +111,6 @@ private theorem allOut_bind {ι : Type} {spec : ι → Type} {α β : Type} {P :
   obtain ⟨a, -, ha⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
   exact h a y ha
 
-private theorem support_lowerWith_subset {ι : Type} {E : ι → Type} {α : Type}
-    (I : WordInterface E) (limit : ℕ) (prog : ProbOracleComp E α) :
-    OracleComp.support (ProbOracleComp.lowerWith I limit prog) ⊆ OracleComp.support prog := by
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate, OracleComp.support,
-    OracleComp.supportWith_substitute]
-  exact OracleComp.supportWith_mono (fun _ => Set.subset_univ _) prog
-
 private theorem simPK_sanitize_fits {B q : ℕ} {s : PVWSimState} {sp : PVWSimPK}
     (h : (sanitizePVWSimState B q s).simPK = some sp) :
     sp.pk.a.length ≤ B ∧ sp.pk.b.length ≤ B := by
@@ -139,11 +132,11 @@ private theorem simCT_sanitize_fits {B q : ℕ} {s : PVWSimState} {ct : PVWSendM
     exact length_pvwClampSendMsg_le B ct₀
 
 /-- Postcondition of one activation of `pvwOTSimAtWith` at description `desc`: the reply fits
-`PVWOTReplyFits (pvwElemLenBound F desc)`, and the post-state is sanitized. -/
+`PVWOTReplyFits (F.elemLenBound desc)`, and the post-state is sanitized. -/
 private abbrev SimPost (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (y : RoutedNetR (OTOutput Bool) PVWFullNetR × PVWSimState) : Prop :=
-  PVWOTReplyFits (pvwElemLenBound F.toPrimeOrderGroupFamily desc) y.1 ∧
-    ∃ st, y.2 = sanitizePVWSimState (pvwElemLenBound F.toPrimeOrderGroupFamily desc)
+  PVWOTReplyFits (F.toPrimeOrderGroupFamily.elemLenBound desc) y.1 ∧
+    ∃ st, y.2 = sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc)
       (F.order desc) st
 
 private theorem pvwOTSimWith_handle_post (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
@@ -156,8 +149,8 @@ private theorem pvwOTSimWith_handle_post (F : DecodablePrimeOrderGroupFamily) (d
     repeat' first
       | exact allOut_pure ⟨trivial, _, rfl⟩
       | exact allOut_pure ⟨simPK_sanitize_fits (by assumption), _, rfl⟩
-      | exact allOut_pure ⟨⟨length_pvwSmul_encode_le F.toPrimeOrderGroupFamily desc _ _,
-          length_pvwSmul_encode_le F.toPrimeOrderGroupFamily desc _ _⟩, _, rfl⟩
+      | exact allOut_pure ⟨⟨F.toPrimeOrderGroupFamily.length_smul_encode_le_elemLenBound desc _ _,
+          F.toPrimeOrderGroupFamily.length_smul_encode_le_elemLenBound desc _ _⟩, _, rfl⟩
       | refine allOut_bind fun _ => ?_
       | split
   · dsimp only [pvwOTSimAtWith, StateT.run]
@@ -169,7 +162,7 @@ private theorem pvwOTSimWith_handle_post (F : DecodablePrimeOrderGroupFamily) (d
     by_cases h0 : (0 : Fin 2) ∈ C
     · simp only [h0, ↓reduceIte]; exact allOut_pure ⟨trivial, _, rfl⟩
     · simp only [h0, ↓reduceIte]
-      cases hct : (sanitizePVWSimState (pvwElemLenBound F.toPrimeOrderGroupFamily desc)
+      cases hct : (sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc)
           (F.order desc) s).simCT with
       | none => exact allOut_pure ⟨trivial, _, rfl⟩
       | some ct => exact allOut_pure ⟨simCT_sanitize_fits hct, _, rfl⟩
@@ -193,13 +186,13 @@ private theorem pvwOTSimWith_handle_post (F : DecodablePrimeOrderGroupFamily) (d
 
 /-! ### Polynomial bounds in the security parameter -/
 
-private theorem polyBounded_pvwElemLenBound (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
+private theorem polyBounded_elemLenBound (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length)
-      (fun p => pvwElemLenBound F.toPrimeOrderGroupFamily (d p.secParam)) := by
+      (fun p => F.toPrimeOrderGroupFamily.elemLenBound (d p.secParam)) := by
   have hκ : ComputableInPolyTime (fun p : PPTParam 2 => p.secParam) (encPPTParam 2) encUnary := by
     fun_prop
-  simpa using (computableInPolyTime_pvwElemLenBound F.toPrimeOrderGroupFamily
+  simpa using (F.toPrimeOrderGroupFamily.computableInPolyTime_elemLenBound
     (hd.comp hκ)).polyBounded_length
 
 private theorem polyBounded_length_order (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
@@ -212,28 +205,28 @@ private theorem polyBounded_length_order (F : DecodablePrimeOrderGroupFamily) {d
     (PrimeOrderGroupFamily.computableInPolyTime_order_comp (hd.comp hκ)).polyBounded_length
 
 /-- Every encoded reply that `pvwOTSim F d` exports on `pvwOTRealNetPort`, in any activation from
-any state, has length at most `9 * pvwElemLenBound F (d κ) + 12` bits (#8377, #5293). -/
+any state, has length at most `9 * F.elemLenBound (d κ) + 12` bits (#8377, #5293). -/
 private theorem pvwOTSim_isReplyBounded (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     Machine.IsReplyBounded (pvwOTSim F d)
       (WordInterface.net fotBoolIdealNetPort) (WordInterface.net pvwOTRealNetPort) :=
-  ⟨fun p => 9 * pvwElemLenBound F.toPrimeOrderGroupFamily (d p.secParam) + 12,
-    ((PolyBounded.const 9).mul (polyBounded_pvwElemLenBound F hd)).add (PolyBounded.const 12),
+  ⟨fun p => 9 * F.toPrimeOrderGroupFamily.elemLenBound (d p.secParam) + 12,
+    ((PolyBounded.const 9).mul (polyBounded_elemLenBound F hd)).add (PolyBounded.const 12),
     fun p q s x hx => length_pvwOTRealNetPort_reply_le
       (pvwOTSimWith_handle_post F (d p.secParam) p.corrupted _ _ _ q s x
-        (support_lowerWith_subset _ _ _ hx)).1⟩
+        (ProbOracleComp.support_lowerWith_subset _ _ _ hx)).1⟩
 
 /-! ### The certificate -/
 
 private noncomputable abbrev pvwStateBound (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (p : PPTParam 2) : ℕ :=
-  40 * pvwElemLenBound F.toPrimeOrderGroupFamily (d p.secParam) +
+  40 * F.toPrimeOrderGroupFamily.elemLenBound (d p.secParam) +
     6 * (encNat (F.order (d p.secParam))).length + 28
 
 private theorem polyBounded_pvwStateBound (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length) (pvwStateBound F d) :=
-  (((PolyBounded.const 40).mul (polyBounded_pvwElemLenBound F hd)).add
+  (((PolyBounded.const 40).mul (polyBounded_elemLenBound F hd)).add
     ((PolyBounded.const 6).mul (polyBounded_length_order F hd))).add (PolyBounded.const 28)
 
 private theorem length_encPVWSimState_handle_le (F : DecodablePrimeOrderGroupFamily)
@@ -244,7 +237,7 @@ private theorem length_encPVWSimState_handle_le (F : DecodablePrimeOrderGroupFam
         (((pvwOTSim F d p.secParam p.corrupted).handle q).run s))) :
     (encPVWSimState y.2).length ≤ pvwStateBound F d p := by
   obtain ⟨st, hst⟩ := (pvwOTSimWith_handle_post F (d p.secParam) p.corrupted _ _ _ q s y
-    (support_lowerWith_subset _ _ _ hy)).2
+    (ProbOracleComp.support_lowerWith_subset _ _ _ hy)).2
   rw [hst]
   exact length_encPVWSimState_sanitize_le (F.prime_order _).pos _ _
 

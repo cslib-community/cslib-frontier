@@ -178,7 +178,7 @@ equal to `crs₀`, and any stored commitment/opening fields satisfy the length a
   crs = crs₀ ∧ match stC with
     | .idle => True
     | .committed c o | .opened c o =>
-      c.c₁.length ≤ elemLenBound F desc ∧ c.c₂.length ≤ elemLenBound F desc ∧
+      c.c₁.length ≤ F.elemLenBound desc ∧ c.c₂.length ≤ F.elemLenBound desc ∧
         o.rand < F.order desc
 
 end CRSCommitmentInternal
@@ -372,7 +372,7 @@ theorem fixedCRS_step_party_notMem (F : PrimeOrderGroupFamily) (d : ℕ → F.De
           (((crsCommitHybridAt F (d κ) κ C).handle (.inl (i, inp))).run st) crs₀).map Prod.fst =
         Machine.closeEval (((fixedCRSMachine F (d κ) crs₀ κ C).handle (.inl (i, inp))).run st) := by
   intro crs₀
-  have hclamp : clampCRS (elemLenBound F (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
+  have hclamp : clampCRS (F.elemLenBound (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
   have hpure : ∀ {r : Option CommitmentOutput}
       {st' : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState},
       fixedCRSInv F (d κ) crs₀ (st', crs₀) →
@@ -414,7 +414,7 @@ theorem fixedCRS_step_party_notMem (F : PrimeOrderGroupFamily) (d : ℕ → F.De
 /-- Single-session channel-port step invariant and `fixedCRSMachine` equivalence. -/
 theorem fixedCRS_step_channel (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) (C : Finset (Fin 2)) (crs₀ : CRSTriple)
-    (hclamp : clampCRS (elemLenBound F (d κ)) crs₀ = crs₀)
+    (hclamp : clampCRS (F.elemLenBound (d κ)) crs₀ = crs₀)
     (nq : CRSCommitNetQ) (st : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState)
     (hinv : fixedCRSInv F (d κ) crs₀ (st, crs₀)) :
     (∀ reply st' crs', ((reply, st'), crs') ∈ (evalFcrsProg F d κ C
@@ -505,7 +505,7 @@ theorem eval_exec_crsCommitProtocol_eq_fixedCRS {α : Type} (F : PrimeOrderGroup
   let crs₀ := crsOfExponents F (d κ) x s t
   rw [SSP.eval_run_eq_runWith_of_pure_init (fixedCRSMachine F (d κ) crs₀ κ C)
     (.idle, .waiting) (ProbComp.eval_pure _)]
-  have hclamp : clampCRS (elemLenBound F (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
+  have hclamp : clampCRS (F.elemLenBound (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
   let f₁ := fun q st => Machine.closeEval ((MReal.handle q).run st)
   let f₂ := fun q st => Machine.closeEval (((fixedCRSMachine F (d κ) crs₀ κ C).handle q).run st)
   suffices hstep : ∀ q st, fixedCRSInv F (d κ) crs₀ st →
@@ -584,7 +584,7 @@ theorem eval_exec_crsCommit_honestEnv (F : PrimeOrderGroupFamily) (d : ℕ → F
   intro crs hcrs
   rcases mem_support_crsSample hcrs with ⟨x, s, t, rfl⟩
   rw [SSP.eval_run_eq_runWith_of_pure_init _ (.idle, .waiting) (ProbComp.eval_pure _)]
-  have hclamp : clampCRS (elemLenBound F (d κ)) (crsOfExponents F (d κ) x s t) =
+  have hclamp : clampCRS (F.elemLenBound (d κ)) (crsOfExponents F (d κ) x s t) =
       crsOfExponents F (d κ) x s t := clampCRS_crsOfExponents F (d κ) x s t
   dsimp only [honestCRSCommitEnv]
   erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
@@ -595,11 +595,11 @@ theorem eval_exec_crsCommit_honestEnv (F : PrimeOrderGroupFamily) (d : ℕ → F
   refine congrArg _ (funext fun r => ?_)
   have hr' : r % F.order (d κ) < F.order (d κ) := Nat.mod_lt r (NeZero.pos _)
   have hlen := length_dualModeCommit_le F (d κ) x s t b (r % F.order (d κ))
-  have hc1 : clampWord (elemLenBound F (d κ))
+  have hc1 : clampWord (F.elemLenBound (d κ))
       (dualModeCommit F (d κ) (crsOfExponents F (d κ) x s t) b (r % F.order (d κ))).c₁ =
       (dualModeCommit F (d κ) (crsOfExponents F (d κ) x s t) b (r % F.order (d κ))).c₁ :=
     clampWord_of_le hlen.1
-  have hc2 : clampWord (elemLenBound F (d κ))
+  have hc2 : clampWord (F.elemLenBound (d κ))
       (dualModeCommit F (d κ) (crsOfExponents F (d κ) x s t) b (r % F.order (d κ))).c₂ =
       (dualModeCommit F (d κ) (crsOfExponents F (d κ) x s t) b (r % F.order (d κ))).c₂ :=
     clampWord_of_le hlen.2
@@ -622,14 +622,14 @@ private def simInitCorrupt (F : PrimeOrderGroupFamily) (desc : F.Desc)
 private theorem sanitizeSimState_simInitCorrupt (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s t : ZMod (F.order desc)) (rS : CRSSimRec) (ext : Option Bool)
     (hrS : ∀ c, rS = .committed (some c) →
-      c.c₁.length ≤ elemLenBound F desc ∧ c.c₂.length ≤ elemLenBound F desc) :
-    sanitizeSimState (elemLenBound F desc) (F.order desc)
+      c.c₁.length ≤ F.elemLenBound desc ∧ c.c₂.length ≤ F.elemLenBound desc) :
+    sanitizeSimState (F.elemLenBound desc) (F.order desc)
         { simInitCorrupt F desc x s t with recState := rS, extracted := ext } =
       { simInitCorrupt F desc x s t with recState := rS, extracted := ext } := by
   have hx : x.val % F.order desc = x.val := Nat.mod_eq_of_lt x.val_lt
   have hs : s.val % F.order desc = s.val := Nat.mod_eq_of_lt s.val_lt
-  have hcEnc : ∀ g, clampWord (elemLenBound F desc) (F.encode desc g) = F.encode desc g :=
-    fun g => clampWord_of_le (length_encode_le_elemLenBound F desc g)
+  have hcEnc : ∀ g, clampWord (F.elemLenBound desc) (F.encode desc g) = F.encode desc g :=
+    fun g => clampWord_of_le (F.length_encode_le_elemLenBound desc g)
   cases rS with
   | waiting | opened =>
     simp only [sanitizeSimState, simInitCorrupt, crsOfExponents, hx, hs, hcEnc, Option.map_none]
@@ -719,8 +719,8 @@ theorem eval_exec_crsCommit_corruptBoth (F : PrimeOrderGroupFamily) (d : ℕ →
   refine congrArg _ (funext fun x => congrArg _ (funext fun s => congrArg _ (funext fun t => ?_)))
   let crs := crsOfExponents F desc x s t
   let stS0 := simInitCorrupt F desc (x : ZMod qOrd) (s : ZMod qOrd) (t : ZMod qOrd)
-  have hclamp : clampCRS (elemLenBound F desc) crs = crs := clampCRS_crsOfExponents F desc x s t
-  have hsan : sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ)) stS0 = stS0 :=
+  have hclamp : clampCRS (F.elemLenBound desc) crs = crs := clampCRS_crsOfExponents F desc x s t
+  have hsan : sanitizeSimState (F.elemLenBound (d κ)) (F.order (d κ)) stS0 = stS0 :=
     sanitizeSimState_simInitCorrupt F (d κ) x s t .waiting none (fun _ h => by cases h)
   have hcrs_stS0 : ({ h := stS0.wh, u := stS0.wu, v := stS0.wv } : CRSTriple) = crs := rfl
   rw [SSP.eval_run_eq_runWith_of_pure_init _ (.idle, .waiting) (ProbComp.eval_pure _)]
@@ -765,7 +765,7 @@ private noncomputable def corruptCommitterIdeal (F : PrimeOrderGroupFamily) (des
   | .waiting => (simInitCorrupt F desc x s t, .idle)
   | .committed c =>
     let base := simInitCorrupt F desc x s t
-    let valid := decide (c.c₁.length ≤ elemLenBound F desc ∧ c.c₂.length ≤ elemLenBound F desc)
+    let valid := decide (c.c₁.length ≤ F.elemLenBound desc ∧ c.c₂.length ≤ F.elemLenBound desc)
     let ext := if valid then dualModeExtract F desc x.val base.wDelta c else none
     ({ base with recState := .committed (if valid then some c else none), extracted := ext },
       .committed (ext.getD false) true)
@@ -774,7 +774,7 @@ private noncomputable def corruptCommitterIdeal (F : PrimeOrderGroupFamily) (des
 
 private theorem sanitizeSimState_corruptCommitterIdeal (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s t : ZMod (F.order desc)) (stR : CRSReceiverState) :
-    sanitizeSimState (elemLenBound F desc) (F.order desc)
+    sanitizeSimState (F.elemLenBound desc) (F.order desc)
         (corruptCommitterIdeal F desc x s t stR).1 =
       (corruptCommitterIdeal F desc x s t stR).1 := by
   cases stR with
@@ -797,8 +797,8 @@ private theorem corruptCommitterIdeal_recState (F : PrimeOrderGroupFamily) (desc
     (x s t : ZMod (F.order desc)) (stR : CRSReceiverState) :
     (corruptCommitterIdeal F desc x s t stR).1.recState = match stR with
       | .waiting => .waiting
-      | .committed c => .committed (if decide (c.c₁.length ≤ elemLenBound F desc ∧
-          c.c₂.length ≤ elemLenBound F desc) then some c else none)
+      | .committed c => .committed (if decide (c.c₁.length ≤ F.elemLenBound desc ∧
+          c.c₂.length ≤ F.elemLenBound desc) then some c else none)
       | .opened _ => .opened := by
   cases stR <;> rfl
 
@@ -899,8 +899,8 @@ private theorem eval_fixedCRS_eq_ideal_corruptCommitter_of_ne (F : PrimeOrderGro
           rw [hrec_st, hcrs_st]
           simp only [h0, h1, hclamp, decide_true, Bool.true_or, Bool.true_and, hvF,
             Bool.false_eq_true, ↓reduceIte]
-          cases decide (c.c₁.length ≤ elemLenBound F (d κ) ∧
-              c.c₂.length ≤ elemLenBound F (d κ)) with
+          cases decide (c.c₁.length ≤ F.elemLenBound (d κ) ∧
+              c.c₂.length ≤ F.elemLenBound (d κ)) with
           | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact hRet
           | true => simp only [hvF, Bool.false_and, Bool.false_eq_true, ↓reduceIte]; exact hRet
     · rw [hcrs_st, hclamp]; by_cases hi : i ∈ C <;> (simp only [hi, ↓reduceIte]; exact hRet)

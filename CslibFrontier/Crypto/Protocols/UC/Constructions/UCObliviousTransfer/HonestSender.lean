@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Core
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.UntilBad
+import CslibFrontier.Languages.Probabilistic.Oracle.LazyDraw
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -75,6 +76,8 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Probability PVWOTInternal
 open scoped NNReal
+open ProbOracleComp (writeOnceRelate writeOnceEager runWith_writeOnce_eq_bind writeOnce_fresh_const
+  writeOnce_fresh_draw writeOnce_fresh_pure)
 
 /-! ### Both-honest hybrid machine and unified DDH distinguisher -/
 
@@ -93,14 +96,14 @@ structure PVWBothHonestState : Type where
 /-- Parameterized closed execution machine for `C = ∅` with a fixed `crs`, pre-fixed receiver key
 `pk₀`, and ciphertext exponent sampler `sampleCT`. When `dummy = false`, `deliverPK pk₀` encrypts
 `msgs`; when `dummy = true`, it encrypts `⟨false, false⟩`. Outgoing words are clamped to
-`pvwElemLenBound F desc`. -/
+`F.elemLenBound desc`. -/
 @[expose] noncomputable def pvwBothHonestMachineWith (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : PVWCRS) (pk₀ : PVWRecvMsg) (dummy : Bool) (sampleCT : ProbComp ℕ) :
     Machine OracleSpec.empty PVWExecSpec where
   State := PVWBothHonestState
   init := pure {}
   handle q st :=
-    let B := pvwElemLenBound F desc
+    let B := F.elemLenBound desc
     let crs' := pvwClampCRS B crs
     let pk₀' := pvwClampRecvMsg B pk₀
     match q with
@@ -185,7 +188,7 @@ namespace PVWOTInternal
       (ZMod (F.order desc) × ZMod (F.order desc)))) :
     (q : (Fin 2 × OTInput Bool) ⊕ RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) →
       StateT PVWBothHonestState PMF (PVWExecSpec q) := fun q st =>
-  let B := pvwElemLenBound F desc
+  let B := F.elemLenBound desc
   let crs' := pvwClampCRS B crs
   let pk₀' := pvwClampRecvMsg B pk₀
   match q with
@@ -247,7 +250,7 @@ theorem closeEval_pvwBothHonestMachineWith_eq (F : PrimeOrderGroupFamily) (desc 
   · dsimp only [pvwBothHonestMachineWith, pvwBothHonestStepPMF, StateT.run]
     cases st.senderMsgs <;> cases st.senderCT <;> try exact Machine.closeEval_pure _
     by_cases hok :
-        (st.recvBit.isSome && (pk == pvwClampRecvMsg (pvwElemLenBound F desc) pk₀)) = true
+        (st.recvBit.isSome && (pk == pvwClampRecvMsg (F.elemLenBound desc) pk₀)) = true
     · simp only [hok, ↓reduceIte, Machine.closeEval_bind, Machine.closeEval_sample,
         Machine.closeEval_pure, eval_pvwSampleEncPairWith F desc _ _ _ sampleCT dCT hCT,
         PMF.bind_bind, PMF.pure_bind, ← PMF.bind_pure_comp, Function.comp_def]
@@ -316,7 +319,7 @@ private theorem pvwBothHonestStepPMF_ct_fresh (F : PrimeOrderGroupFamily) (desc 
     | some msgs =>
       simp only [hnone]
       by_cases hok :
-          (s.recvBit.isSome && (pk == pvwClampRecvMsg (pvwElemLenBound F desc) pk₀)) = true
+          (s.recvBit.isSome && (pk == pvwClampRecvMsg (F.elemLenBound desc) pk₀)) = true
       · simp only [hok, ↓reduceIte, ← PMF.bind_pure_comp, PMF.pure_bind]
         exact writeOnce_fresh_draw (fun r => PMF.pure _) (by simp)
       · simpa only [hok, Bool.false_eq_true, ↓reduceIte] using writeOnce_fresh_pure isCT _ hs
@@ -383,24 +386,24 @@ private structure CRInv (F : PrimeOrderGroupFamily) (desc : F.Desc)
   halpha : s.1.alpha = α.val
   hy : s.1.y < F.order desc
   hpk : s.1.simPK = none
-  hct : ∀ ct, s.1.simCT = some ct → pvwClampSendMsg (pvwElemLenBound F desc) ct = ct
+  hct : ∀ ct, s.1.simCT = some ct → pvwClampSendMsg (F.elemLenBound desc) ct = ct
   hab : s.2.aborted = false
   hnone : s.1.simCT = none → s.2.receiverChoice = none ∧ s.2.delivered = false
 
 private theorem CRInv.sanitize {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {α y z : ZMod (F.order desc)} {s : PVWSimState × OTState Bool}
     (hs : CRInv F desc α y z s) :
-    sanitizePVWSimState (pvwElemLenBound F desc) (F.order desc) s.1 = s.1 := by
+    sanitizePVWSimState (F.elemLenBound desc) (F.order desc) s.1 = s.1 := by
   have hcrs := hs.hcrs; have halpha := hs.halpha; have hy := hs.hy
   have hpk := hs.hpk; have hct := hs.hct
   obtain ⟨⟨crs, al, yv, spk, sct, rd⟩, fSt⟩ := s
   dsimp only at hcrs halpha hy hpk hct
-  have h1 : pvwClampCRS (pvwElemLenBound F desc) crs = crs := by
+  have h1 : pvwClampCRS (F.elemLenBound desc) crs = crs := by
     rw [hcrs]; exact pvwClampCRS_ofExponents F desc α y z
   have h2 : al % F.order desc = al := by rw [halpha]; exact Nat.mod_eq_of_lt α.val_lt
   have h3 : yv % F.order desc = yv := Nat.mod_eq_of_lt hy
   have h4 : spk = none := hpk
-  have h5 : sct.map (pvwClampSendMsg (pvwElemLenBound F desc)) = sct := by
+  have h5 : sct.map (pvwClampSendMsg (F.elemLenBound desc)) = sct := by
     cases sct with
     | none => rfl
     | some ct => exact congrArg some (hct ct rfl)
@@ -409,7 +412,7 @@ private theorem CRInv.sanitize {F : PrimeOrderGroupFamily} {desc : F.Desc}
 private theorem CRInv.simCT_map_clamp {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {α y z : ZMod (F.order desc)} {s : PVWSimState × OTState Bool}
     (hs : CRInv F desc α y z s) :
-    s.1.simCT.map (pvwClampSendMsg (pvwElemLenBound F desc)) = s.1.simCT := by
+    s.1.simCT.map (pvwClampSendMsg (F.elemLenBound desc)) = s.1.simCT := by
   cases h : s.1.simCT with
   | none => rfl
   | some ct => exact congrArg some (hs.hct ct h)
@@ -479,7 +482,7 @@ private theorem cr_step_deliverPK_active (F : DecodablePrimeOrderGroupFamily) (d
   have halpha : stS.alpha = α.val := hs.halpha
   have hab : fSt.aborted = false := hs.hab
   dsimp only at hrc hsan
-  let bnd := pvwElemLenBound F.toPrimeOrderGroupFamily (d κ)
+  let bnd := F.toPrimeOrderGroupFamily.elemLenBound (d κ)
   let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y z
   let b := pvwExtractChoice F.toPrimeOrderGroupFamily (d κ) α.val pk
   let simMsgs : OTMessages Bool :=
@@ -767,27 +770,6 @@ private theorem advantage_pvwOT_corruptReceiver_le (F : DecodablePrimeOrderGroup
 
 /-! ### Case 2: Both parties honest (`C = ∅`) -/
 
-private theorem pvwClampSendMsg_encryptPair_of_encode (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (α y z : ZMod (F.order desc)) (A B : F.Carrier desc) (s₀ t₀ s₁ t₁ : ℕ)
-    (msgs : OTMessages Bool) :
-    pvwClampSendMsg (pvwElemLenBound F desc)
-      (pvwEncryptPair F desc (pvwCRSOfExponents F desc α y z)
-        { a := F.encode desc A, b := F.encode desc B } s₀ t₀ s₁ t₁ msgs) =
-      pvwEncryptPair F desc (pvwCRSOfExponents F desc α y z)
-        { a := F.encode desc A, b := F.encode desc B } s₀ t₀ s₁ t₁ msgs := by
-  have hbr : ∀ (br m : Bool) (s t : ℕ),
-      pvwClampCiphertext (pvwElemLenBound F desc)
-        (pvwEncryptBranch F desc (pvwCRSOfExponents F desc α y z) br
-          { a := F.encode desc A, b := F.encode desc B } s t m) =
-        pvwEncryptBranch F desc (pvwCRSOfExponents F desc α y z) br
-          { a := F.encode desc A, b := F.encode desc B } s t m := by
-    intro br m s t
-    cases br <;> cases m <;>
-      simp only [pvwEncryptBranch, pvwBranchPK, pvwWordSub, pvwCRSOfExponents, pvwClampCiphertext,
-        Bool.false_eq_true, ↓reduceIte, F.smul_encode, F.add_encode,
-        pvwClampWord_of_le (length_encode_le_pvwElemLenBound F desc _)]
-  simp only [pvwEncryptPair, pvwClampSendMsg, hbr]
-
 private noncomputable abbrev bhEagerPKMachine (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : PVWCRS) (samplePK : ProbComp PVWRecvMsg) (dummy : Bool) :
     Machine OracleSpec.empty PVWExecSpec :=
@@ -848,21 +830,21 @@ private structure BHRealInv (F : PrimeOrderGroupFamily) (desc : F.Desc)
   hct : ∀ ct, st.senderCT = some ct →
     ∃ msgs rc, st.senderMsgs = some msgs ∧ st.recvChoice = some rc ∧
       pvwDecrypt F desc rc.bit rc.rand ct = msgs.select rc.bit ∧
-      pvwClampSendMsg (pvwElemLenBound F desc) ct = ct
+      pvwClampSendMsg (F.elemLenBound desc) ct = ct
 
 private theorem BHRealInv.rc_clamp {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {α y : ZMod (F.order desc)} {st : PVWState} (hs : BHRealInv F desc α y st)
     {rc : PVWRecvChoice} (hrc : st.recvChoice = some rc) :
-    pvwClampRecvMsg (pvwElemLenBound F desc) rc.pk = rc.pk := by
+    pvwClampRecvMsg (F.elemLenBound desc) rc.pk = rc.pk := by
   rw [(hs.hrc rc hrc).2]
   have h := pvwChoosePK_decMode F desc α y (rc.rand : ZMod (F.order desc)) rc.bit
   rw [ZMod.val_natCast, Nat.mod_eq_of_lt (hs.hrc rc hrc).1] at h
   rw [h]
-  simp only [pvwClampRecvMsg, pvwClampWord_of_le (length_encode_le_pvwElemLenBound F desc _)]
+  simp only [pvwClampRecvMsg, clampWord_of_le (F.length_encode_le_elemLenBound desc _)]
 
 private theorem BHRealInv.ct_map_clamp {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {α y : ZMod (F.order desc)} {st : PVWState} (hs : BHRealInv F desc α y st) :
-    st.senderCT.map (pvwClampSendMsg (pvwElemLenBound F desc)) = st.senderCT := by
+    st.senderCT.map (pvwClampSendMsg (F.elemLenBound desc)) = st.senderCT := by
   cases h : st.senderCT with
   | none => rfl
   | some ct => exact congrArg some (hs.hct ct h).choose_spec.choose_spec.2.2.2
@@ -985,7 +967,7 @@ private theorem bhReal_step_deliverPK (F : DecodablePrimeOrderGroupFamily) (desc
       have hdec := pvwChoosePK_decMode F.toPrimeOrderGroupFamily desc α y
         (rc.rand : ZMod (F.order desc)) rc.bit
       rw [ZMod.val_natCast, Nat.mod_eq_of_lt (hs.hrc rc hrc).1] at hdec
-      have hcl : pvwClampSendMsg (pvwElemLenBound F.toPrimeOrderGroupFamily desc)
+      have hcl : pvwClampSendMsg (F.toPrimeOrderGroupFamily.elemLenBound desc)
           (pvwEncryptPair F.toPrimeOrderGroupFamily desc
             (pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y)) rc.pk
             s₀ t₀ s₁ t₁ msgs) =
@@ -993,7 +975,7 @@ private theorem bhReal_step_deliverPK (F : DecodablePrimeOrderGroupFamily) (desc
             (pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y)) rc.pk
             s₀ t₀ s₁ t₁ msgs := by
         rw [hrcEq, hdec]
-        exact pvwClampSendMsg_encryptPair_of_encode F.toPrimeOrderGroupFamily desc α y (α * y)
+        exact pvwClampSendMsg_encryptPair_encode F.toPrimeOrderGroupFamily desc α y (α * y)
           _ _ s₀ t₀ s₁ t₁ msgs
       rw [hcl, hrcEq]
       exact pvw_decrypt_correct F.toPrimeOrderGroupFamily desc α y (α * y) rc.bit rc.rand
@@ -1089,8 +1071,8 @@ private theorem eval_bothHonest_false_eq_true_of_ne (F : PrimeOrderGroupFamily) 
   let g := F.generator desc; let crs := pvwCRSOfExponents F desc α y (α * y)
   let pk₀ : PVWRecvMsg := { a := F.encode desc (w₁ • g), b := F.encode desc (w₂ • g) }
   have hclCrs := pvwClampCRS_ofExponents F desc α y (α * y)
-  have hclPK : pvwClampRecvMsg (pvwElemLenBound F desc) pk₀ = pk₀ := by
-    simp only [pk₀, pvwClampRecvMsg, pvwClampWord_of_le (length_encode_le_pvwElemLenBound F desc _)]
+  have hclPK : pvwClampRecvMsg (F.elemLenBound desc) pk₀ = pk₀ := by
+    simp only [pk₀, pvwClampRecvMsg, clampWord_of_le (F.length_encode_le_elemLenBound desc _)]
   have hm0 : w₂ • g ≠ α • (w₁ • g) := fun h => hw (by
     rw [smul_smul] at h; exact F.smul_generator_injective desc h)
   have hm1 : w₂ • g - (α * y) • g ≠ α • (w₁ • g - y • g) := fun h => hw (by
@@ -1111,7 +1093,7 @@ private theorem eval_bothHonest_false_eq_true_of_ne (F : PrimeOrderGroupFamily) 
         by_cases hcond : (st.recvBit.isSome && (pk == pk₀)) = true
         · simp only [hclPK, hcond, Bool.false_eq_true, ↓reduceIte, Machine.closeEval_bind,
             Machine.closeEval_sample, Machine.closeEval_pure]
-          rw [show pvwClampCRS (pvwElemLenBound F desc) crs = crs from hclCrs]
+          rw [show pvwClampCRS (F.elemLenBound desc) crs = crs from hclCrs]
           have henc : (pvwSampleEncPairIdeal F desc crs pk₀ msgs).eval =
               (pvwSampleEncPairIdeal F desc crs pk₀ ⟨false, false⟩).eval := by
             rw [eval_pvwSampleEncPairIdeal, eval_pvwSampleEncPairIdeal,
@@ -1137,8 +1119,8 @@ private structure BHIdealInv (F : PrimeOrderGroupFamily) (desc : F.Desc)
   halpha : s.1.alpha < F.order desc
   hy : s.1.y < F.order desc
   hpkClamp : ∀ sp, s.1.simPK = some sp →
-    pvwClampRecvMsg (pvwElemLenBound F desc) sp.pk = sp.pk ∧ sp.trap < F.order desc
-  hctClamp : ∀ ct, s.1.simCT = some ct → pvwClampSendMsg (pvwElemLenBound F desc) ct = ct
+    pvwClampRecvMsg (F.elemLenBound desc) sp.pk = sp.pk ∧ sp.trap < F.order desc
+  hctClamp : ∀ ct, s.1.simCT = some ct → pvwClampSendMsg (F.elemLenBound desc) ct = ct
   hdone : s.1.recDone = (s.2.delivered || s.2.aborted)
   hpk : s.1.simPK.isSome → s.2.receiverChoice.isSome
   hct : s.1.simCT.isSome → s.2.senderMsgs.isSome ∧ s.2.receiverChoice.isSome ∧ s.1.simPK.isSome
@@ -1149,24 +1131,24 @@ private structure BHIdealInv (F : PrimeOrderGroupFamily) (desc : F.Desc)
 private theorem BHIdealInv.sanitize {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {α y : ZMod (F.order desc)} {s : PVWSimState × OTState Bool}
     (hs : BHIdealInv F desc α y s) :
-    sanitizePVWSimState (pvwElemLenBound F desc) (F.order desc) s.1 = s.1 := by
+    sanitizePVWSimState (F.elemLenBound desc) (F.order desc) s.1 = s.1 := by
   have hcrs := hs.hcrs; have halpha := hs.halpha; have hy := hs.hy
   have hpkCl := hs.hpkClamp; have hctCl := hs.hctClamp
   obtain ⟨⟨crs, al, yv, spk, sct, rd⟩, fSt⟩ := s
   dsimp only at hcrs halpha hy hpkCl hctCl
-  have h1 : pvwClampCRS (pvwElemLenBound F desc) crs = crs := by
+  have h1 : pvwClampCRS (F.elemLenBound desc) crs = crs := by
     rw [hcrs]; exact pvwClampCRS_ofExponents F desc α y (α * y)
   have h2 : al % F.order desc = al := Nat.mod_eq_of_lt halpha
   have h3 : yv % F.order desc = yv := Nat.mod_eq_of_lt hy
   have h4 : spk.map (fun sp : PVWSimPK =>
-      PVWSimPK.mk (pvwClampRecvMsg (pvwElemLenBound F desc) sp.pk)
+      PVWSimPK.mk (pvwClampRecvMsg (F.elemLenBound desc) sp.pk)
         (sp.trap % F.order desc)) = spk := by
     cases spk with
     | none => rfl
     | some sp =>
       obtain ⟨hpk, htr⟩ := hpkCl sp rfl
       simp only [Option.map_some, hpk, Nat.mod_eq_of_lt htr]
-  have h5 : sct.map (pvwClampSendMsg (pvwElemLenBound F desc)) = sct := by
+  have h5 : sct.map (pvwClampSendMsg (F.elemLenBound desc)) = sct := by
     cases sct with
     | none => rfl
     | some ct => exact congrArg some (hctCl ct rfl)
@@ -1175,7 +1157,7 @@ private theorem BHIdealInv.sanitize {F : PrimeOrderGroupFamily} {desc : F.Desc}
 private theorem BHIdealInv.sanitize_recDone {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {α y : ZMod (F.order desc)} {stS : PVWSimState} {fSt : OTState Bool}
     (hs : BHIdealInv F desc α y (stS, fSt)) :
-    sanitizePVWSimState (pvwElemLenBound F desc) (F.order desc) { stS with recDone := true } =
+    sanitizePVWSimState (F.elemLenBound desc) (F.order desc) { stS with recDone := true } =
       { stS with recDone := true } := by
   have hsan := hs.sanitize; dsimp only at hsan
   have h1 := congrArg PVWSimState.crs hsan; have h2 := congrArg PVWSimState.alpha hsan
@@ -1186,7 +1168,7 @@ private theorem BHIdealInv.sanitize_recDone {F : PrimeOrderGroupFamily} {desc : 
 private theorem BHIdealInv.ct_map_clamp {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {α y : ZMod (F.order desc)} {s : PVWSimState × OTState Bool}
     (hs : BHIdealInv F desc α y s) :
-    s.1.simCT.map (pvwClampSendMsg (pvwElemLenBound F desc)) = s.1.simCT := by
+    s.1.simCT.map (pvwClampSendMsg (F.elemLenBound desc)) = s.1.simCT := by
   cases h : s.1.simCT with
   | none => rfl
   | some ct => exact congrArg some (hs.hctClamp ct h)
@@ -1205,8 +1187,8 @@ private theorem BHIdealInv.withSimCT {F : PrimeOrderGroupFamily} {desc : F.Desc}
     (hcrs : stS'.crs = stS.crs) (halpha : stS'.alpha < F.order desc)
     (hy : stS'.y < F.order desc)
     (hpkCl : ∀ sp, stS'.simPK = some sp →
-      pvwClampRecvMsg (pvwElemLenBound F desc) sp.pk = sp.pk ∧ sp.trap < F.order desc)
-    (hctCl : ∀ ct, stS'.simCT = some ct → pvwClampSendMsg (pvwElemLenBound F desc) ct = ct)
+      pvwClampRecvMsg (F.elemLenBound desc) sp.pk = sp.pk ∧ sp.trap < F.order desc)
+    (hctCl : ∀ ct, stS'.simCT = some ct → pvwClampSendMsg (F.elemLenBound desc) ct = ct)
     (hdone : stS'.recDone = stS.recDone)
     (hpk' : stS'.simPK.isSome = true) (hct' : stS'.simCT.isSome = true) :
     BHIdealInv F desc α y (stS', fSt) :=
@@ -1248,7 +1230,7 @@ private noncomputable def bhIdealDeliverPKCont (F : PrimeOrderGroupFamily) (desc
       (netSpec (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
         (RoutedNetR (OTOutput Bool) OTBackdoorReply))
       (RoutedNetR (OTOutput Bool) PVWFullNetR × PVWSimState) :=
-  let B := pvwElemLenBound F desc; let q := F.order desc
+  let B := F.elemLenBound desc; let q := F.order desc
   if pk = pk₀ then do
     let ct ← ProbOracleComp.sample (pvwSampleEncPairIdeal F desc crs pk₀ ⟨false, false⟩)
     pure (.inr (.inl .ack), sanitizePVWSimState B q { st1 with simCT := some ct })
@@ -1261,10 +1243,11 @@ private theorem bhIdeal_deliverPK_cont (F : DecodablePrimeOrderGroupFamily) (d :
     (hct : stS.simCT = none) (hsm : fSt.senderMsgs = some msgs) (hrc : fSt.receiverChoice = some b)
     (hcrs1 : st1.crs = stS.crs) (hdone1 : st1.recDone = stS.recDone) (hct1 : st1.simCT = none)
     (hpk1 : st1.simPK.map (·.pk) = some pk₀)
-    (hpkCl : pvwClampRecvMsg (pvwElemLenBound F.toPrimeOrderGroupFamily (d κ)) pk₀ = pk₀)
-    (hpkSan : sanitizePVWSimState (pvwElemLenBound F.toPrimeOrderGroupFamily (d κ))
+    (hpkCl : pvwClampRecvMsg (F.toPrimeOrderGroupFamily.elemLenBound (d κ)) pk₀ = pk₀)
+    (hpkSan : sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
       (F.order (d κ)) st1 = st1) :
-    let Fp := F.toPrimeOrderGroupFamily; let crs := pvwCRSOfExponents Fp (d κ) α y (α * y)
+    let Fp := F.toPrimeOrderGroupFamily
+    let crs := pvwCRSOfExponents Fp (d κ) α y (α * y)
     let ker := bhLazyKernel bhIdealBase (fun t => t.1.simPK.map (·.pk)) (sampleRandPK Fp (d κ))
     let step := (evalFotSimProg ∅ (bhIdealDeliverPKCont Fp (d κ) stS.crs pk pk₀ st1) fSt).map
       fun ((r, st'), fs') => (r, (st', fs'))
@@ -1278,16 +1261,16 @@ private theorem bhIdeal_deliverPK_cont (F : DecodablePrimeOrderGroupFamily) (d :
   have hpk1Some : st1.simPK.isSome = true := by
     cases hp : st1.simPK <;> simp [hp] at hpk1 ⊢
   have hpk1Cl : ∀ sp, st1.simPK = some sp →
-      pvwClampRecvMsg (pvwElemLenBound F.toPrimeOrderGroupFamily (d κ)) sp.pk = sp.pk ∧
+      pvwClampRecvMsg (F.toPrimeOrderGroupFamily.elemLenBound (d κ)) sp.pk = sp.pk ∧
       sp.trap < F.order (d κ) := by
     intro sp hsp
-    have hsanSP : (sanitizePVWSimState (pvwElemLenBound F.toPrimeOrderGroupFamily (d κ))
+    have hsanSP : (sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
         (F.order (d κ)) st1).simPK = some sp := by rw [hpkSan, hsp]
     simp only [sanitizePVWSimState, hsp, Option.map_some, Option.some.injEq] at hsanSP
-    refine ⟨by rw [← hsanSP]; exact pvwClampRecvMsg_idem _ _,
-      by rw [← hsanSP]; exact Nat.mod_lt _ hq⟩
+    rw [← hsanSP]
+    exact ⟨pvwClampRecvMsg_idem _ _, Nat.mod_lt _ hq⟩
   have hspMap : Option.map (fun sp : PVWSimPK =>
-      PVWSimPK.mk (pvwClampRecvMsg (pvwElemLenBound F.toPrimeOrderGroupFamily (d κ)) sp.pk)
+      PVWSimPK.mk (pvwClampRecvMsg (F.toPrimeOrderGroupFamily.elemLenBound (d κ)) sp.pk)
         (sp.trap % F.order (d κ))) st1.simPK = st1.simPK :=
     congrArg PVWSimState.simPK hpkSan
   by_cases heq : pk = pk₀
@@ -1302,8 +1285,9 @@ private theorem bhIdeal_deliverPK_cont (F : DecodablePrimeOrderGroupFamily) (d :
     · simp only [bhIdealDeliverPKCont, heq, ↓reduceIte, evalFotSimProg_bind,
         evalFotSimProg_sample, evalFotSimProg_pure, PMF.bind_map, PMF.map_bind, PMF.pure_map,
         PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Function.comp_def] at hz
-      rcases hz with ⟨ct, _, hz⟩; cases hz
-      have hspEq : (sanitizePVWSimState (pvwElemLenBound F.toPrimeOrderGroupFamily (d κ))
+      rcases hz with ⟨ct, _, hz⟩
+      cases hz
+      have hspEq : (sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
           (F.order (d κ)) { st1 with simCT := some ct }).simPK = st1.simPK := hspMap
       exact hs.withSimCT hsm hrc
         (by simp [sanitizePVWSimState, hcrs1, hcrs, hclCrs])
@@ -1312,9 +1296,10 @@ private theorem bhIdeal_deliverPK_cont (F : DecodablePrimeOrderGroupFamily) (d :
         (fun sp hsp => hpk1Cl sp (hspEq.symm.trans hsp))
         (fun c hc => by
           simp only [sanitizePVWSimState, Option.map_some, Option.some.injEq] at hc
-          subst hc; exact pvwClampSendMsg_idem _ _)
+          subst hc
+          exact pvwClampSendMsg_idem _ _)
         (by simp [sanitizePVWSimState, hdone1])
-        (by rw [hspEq]; exact hpk1Some) (by simp [sanitizePVWSimState])
+        (by simpa only [hspEq] using hpk1Some) (by simp [sanitizePVWSimState])
   · have hne : (pk == pk₀) = false := beq_false_of_ne heq
     refine ⟨?_, fun z hz => ?_⟩
     · simp only [bhIdealDeliverPKCont, heq, hne, ↓reduceIte, bhEagerStep, bhIdealBase,
@@ -1324,13 +1309,12 @@ private theorem bhIdeal_deliverPK_cont (F : DecodablePrimeOrderGroupFamily) (d :
     · simp only [bhIdealDeliverPKCont, heq, ↓reduceIte, evalFotSimProg_pure, PMF.pure_map,
         PMF.mem_support_pure_iff, hpkSan] at hz
       cases hz
-      have hα1 : st1.alpha < F.order (d κ) := by
-        rw [← congrArg PVWSimState.alpha hpkSan]; exact Nat.mod_lt _ hq
-      have hy1 : st1.y < F.order (d κ) := by
-        rw [← congrArg PVWSimState.y hpkSan]; exact Nat.mod_lt _ hq
+      have hα1 : st1.alpha < F.order (d κ) :=
+        congrArg PVWSimState.alpha hpkSan ▸ Nat.mod_lt _ hq
+      have hy1 : st1.y < F.order (d κ) := congrArg PVWSimState.y hpkSan ▸ Nat.mod_lt _ hq
       exact ⟨hcrs1.trans hs.hcrs, hα1, hy1, hpk1Cl, (fun _ h => by simp [hct1] at h),
         hdone1.trans hs.hdone, (fun _ => by simp [hrc]), (fun h => by simp [hct1] at h),
-        (fun hd => by have h := hs.hdel hd; simp [hct] at h), hs.hab⟩
+        (fun hd => by simpa [hct] using hs.hdel hd), hs.hab⟩
 
 private theorem bhIdeal_step_deliverPK_ready_none (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (κ : ℕ) (α y : ZMod (F.order (d κ))) (pk : PVWRecvMsg) (stS : PVWSimState)
@@ -1357,15 +1341,15 @@ private theorem bhIdeal_step_deliverPK_ready_none (F : DecodablePrimeOrderGroupF
   have hker : ker (stS, fSt) = (sampleRandPK Fp (d κ)).eval.map (bhIdealBase (stS, fSt), ·) := by
     simp [ker, bhLazyKernel, hpk]
   have hsupp : ∀ p ∈ (sampleRandPK Fp (d κ)).eval.support,
-      pvwClampRecvMsg (pvwElemLenBound Fp (d κ)) p = p := by
+      pvwClampRecvMsg (Fp.elemLenBound (d κ)) p = p := by
     intro p hp
     simp only [sampleRandPK, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
       PMF.mem_support_pure_iff] at hp
     rcases hp with ⟨w₁, _, w₂, _, rfl⟩
     simp only [pvwClampRecvMsg, Fp.smul_encode,
-      pvwClampWord_of_le (length_encode_le_pvwElemLenBound Fp (d κ) _)]
-  have hsan1 : ∀ p, pvwClampRecvMsg (pvwElemLenBound Fp (d κ)) p = p →
-      sanitizePVWSimState (pvwElemLenBound Fp (d κ)) (F.order (d κ))
+      clampWord_of_le (Fp.length_encode_le_elemLenBound (d κ) _)]
+  have hsan1 : ∀ p, pvwClampRecvMsg (Fp.elemLenBound (d κ)) p = p →
+      sanitizePVWSimState (Fp.elemLenBound (d κ)) (F.order (d κ))
         { stS with simPK := some ⟨p, 0⟩ } = { stS with simPK := some ⟨p, 0⟩ } := fun p hp => by
     have h1 := congrArg PVWSimState.crs hsan; have h2 := congrArg PVWSimState.alpha hsan
     have h3 := congrArg PVWSimState.y hsan; have h4 := congrArg PVWSimState.simCT hsan
@@ -1476,14 +1460,14 @@ private theorem bhIdeal_step_readPK_none (F : DecodablePrimeOrderGroupFamily) (d
   have hsan := hs.sanitize; have hctMap := hs.ct_map_clamp; dsimp only at hsan hctMap
   have hq := (F.prime_order (d κ)).pos
   have hsmulCl : ∀ w₁ w₂ : ℕ,
-      pvwClampRecvMsg (pvwElemLenBound F.toPrimeOrderGroupFamily (d κ))
+      pvwClampRecvMsg (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
         { a := F.smul (d κ, w₁ % F.order (d κ), F.encode (d κ) (F.generator (d κ))),
           b := F.smul (d κ, w₂ % F.order (d κ), F.encode (d κ) (F.generator (d κ))) } =
         { a := F.smul (d κ, w₁ % F.order (d κ), F.encode (d κ) (F.generator (d κ))),
           b := F.smul (d κ, w₂ % F.order (d κ), F.encode (d κ) (F.generator (d κ))) } :=
     fun w₁ w₂ => by
       simp only [pvwClampRecvMsg, F.smul_encode,
-        pvwClampWord_of_le (length_encode_le_pvwElemLenBound F.toPrimeOrderGroupFamily (d κ) _)]
+        clampWord_of_le (F.toPrimeOrderGroupFamily.length_encode_le_elemLenBound (d κ) _)]
   rw [BHIdealStepProp, pvwIdealStep_inr]
   refine ⟨?_, fun z hz => ?_⟩
   · simp only [bhLazyKernel, bhIdealBase, bhEagerStep, pvwBothHonestMachineIdeal,

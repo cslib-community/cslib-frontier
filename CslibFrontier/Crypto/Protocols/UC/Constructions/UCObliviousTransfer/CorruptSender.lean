@@ -101,8 +101,8 @@ private theorem decPK_eq_smul (F : PrimeOrderGroupFamily) (desc : F.Desc)
 
 private theorem pvwClampRecvMsg_decPK (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α w : ZMod (F.order desc)) :
-    pvwClampRecvMsg (pvwElemLenBound F desc) (decPK F desc α w) = decPK F desc α w := by
-  simp only [pvwClampRecvMsg, decPK, pvwClampWord_of_le (length_encode_le_pvwElemLenBound F desc _)]
+    pvwClampRecvMsg (F.elemLenBound desc) (decPK F desc α w) = decPK F desc α w := by
+  simp only [pvwClampRecvMsg, decPK, clampWord_of_le (F.length_encode_le_elemLenBound desc _)]
 
 private def simInitDec (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y : ZMod (F.order desc)) : PVWSimState :=
@@ -136,7 +136,7 @@ private theorem CSInv.init (F : PrimeOrderGroupFamily) (desc : F.Desc)
 private theorem CSInv.sanitize {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {α y : ZMod (F.order desc)} {C : Finset (Fin 2)} {stS : PVWSimState} {fSt : OTState Bool}
     (h : CSInv F desc α y C (stS, fSt)) :
-    sanitizePVWSimState (pvwElemLenBound F desc) (F.order desc) stS = stS := by
+    sanitizePVWSimState (F.elemLenBound desc) (F.order desc) stS = stS := by
   have hcrs := h.hcrs; have halpha := h.halpha; have hy := h.hy
   have hct := h.hct; have hpk := h.hpk
   rcases stS with ⟨crs, a, yv, _ | ⟨pk, tr⟩, _ | ct, rd⟩
@@ -322,7 +322,7 @@ private theorem cs_step_readPK_fresh (F : DecodablePrimeOrderGroupFamily) (d : �
         hpk := ⟨w.val_lt, by simp [hrc], by simp⟩
         hcor1 := fun h => (h1 h).elim }
   have hsanNext : ∀ w : ZMod (F.order (d κ)),
-      sanitizePVWSimState (pvwElemLenBound F.toPrimeOrderGroupFamily (d κ)) (F.order (d κ))
+      sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound (d κ)) (F.order (d κ))
         { stS with
           alpha := α.val
           simPK := some ⟨decPK F.toPrimeOrderGroupFamily (d κ) α w, w.val⟩ } =
@@ -392,7 +392,8 @@ private theorem cs_step_deliverCT_active_ideal (F : DecodablePrimeOrderGroupFami
     (α y : ZMod (F.order (d κ))) (ct : PVWSendMsg) (stS : PVWSimState) (fSt : OTState Bool)
     (hs : CSInv F.toPrimeOrderGroupFamily (d κ) α y C (stS, fSt))
     (hd : stS.recDone = false) {b : Bool} (hrc : fSt.receiverChoice = some b) :
-    let Fp := F.toPrimeOrderGroupFamily; let q := F.order (d κ)
+    let Fp := F.toPrimeOrderGroupFamily
+    let q := F.order (d κ)
     let wDist : PMF (ZMod q) := match stS.simPK with
       | none => PMF.uniformOfFintype (ZMod q) | some sp => PMF.pure (sp.trap : ZMod q)
     let nextS : ZMod q → PVWSimState × OTState Bool := fun w =>
@@ -402,15 +403,15 @@ private theorem cs_step_deliverCT_active_ideal (F : DecodablePrimeOrderGroupFami
       wDist.map fun w => (.inr (.inl .ack), nextS w) := by
   intro Fp q wDist nextS
   obtain ⟨_, hab, hmsg, _⟩ := hs.out_none hd
-  have hy : stS.y = y.val := hs.hy; have halpha : stS.alpha = α.val := hs.halpha
+  obtain ⟨hy, halpha⟩ : stS.y = y.val ∧ stS.alpha = α.val := ⟨hs.hy, hs.halpha⟩
   have hsan := hs.sanitize
   have hsanNext : ∀ w : ZMod q,
-      sanitizePVWSimState (pvwElemLenBound Fp (d κ)) q (nextS w).1 = (nextS w).1 := fun w => by
+      sanitizePVWSimState (Fp.elemLenBound (d κ)) q (nextS w).1 = (nextS w).1 := fun w => by
     have hinv : CSInv Fp (d κ) α y C (nextS w) := by
       dsimp only [nextS]
       exact { hs with
         hdone := rfl, hdel := fun _ => ⟨rfl, by simp [hrc], hab, rfl⟩
-        hab := fun h => by rw [hab] at h; cases h
+        hab := fun h => by simp [hab] at h
         hmsg := fun _ => rfl, hpk := ⟨w.val_lt, by simp [hrc], by simp [q]⟩
         hcor1 := fun h => (h1 h).elim }
     exact hinv.sanitize
@@ -425,22 +426,34 @@ private theorem cs_step_deliverCT_active_ideal (F : DecodablePrimeOrderGroupFami
       Bool.and_self, bind_eval_pvwUnifExp, PMF.bind_bind, ← PMF.bind_pure_comp, Function.comp_def,
       Nat.mod_eq_of_lt (ZMod.val_lt _), decPK_eq_smul, pure_bind, pvwExtractMsgs, q, Fp]
     refine congrArg _ (funext fun w => ?_)
-    have hsw := hsanNext w; dsimp only [nextS, Fp, q] at hsw; rw [halpha, hy] at hsw; rw [hsw]
+    have hsw := hsanNext w
+    dsimp only [nextS, Fp, q] at hsw
+    rw [halpha, hy] at hsw
+    rw [hsw]
   | some sp =>
-    have hinfo := hs.hpk; dsimp only at hinfo; rw [hpk] at hinfo
+    have hinfo := hs.hpk
+    dsimp only at hinfo
+    rw [hpk] at hinfo
     let w : ZMod q := (sp.trap : ZMod q)
     have hwv : w.val = sp.trap := ZMod.val_natCast_of_lt hinfo.1
     have hst : { stS with simPK := some ⟨decPK Fp (d κ) α w, w.val⟩, recDone := true } =
         { stS with recDone := true } := by
       have hsp : sp = ⟨decPK Fp (d κ) α w, w.val⟩ := by
-        cases sp; dsimp only at hwv hinfo; rw [hinfo.2.2, hwv]
+        cases sp
+        dsimp only at hwv hinfo
+        rw [hinfo.2.2, hwv]
       rw [← hsp, ← hpk]
-    dsimp only [wDist, nextS]; rw [hpk, PMF.pure_map, hst]
-    have hsanR : sanitizePVWSimState (pvwElemLenBound F.toPrimeOrderGroupFamily (d κ))
+    dsimp only [wDist, nextS]
+    rw [hpk, PMF.pure_map, hst]
+    have hsanR : sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
         (F.order (d κ)) { stS with y := y.val, simPK := some sp, recDone := true } =
         { stS with y := y.val, simPK := some sp, recDone := true } := by
-      have hsw := hsanNext w; dsimp only [nextS] at hsw; rw [hst] at hsw
-      dsimp only [Fp, q] at hsw; rw [hy, hpk] at hsw; exact hsw
+      have hsw := hsanNext w
+      dsimp only [nextS] at hsw
+      rw [hst] at hsw
+      dsimp only [Fp, q] at hsw
+      rw [hy, hpk] at hsw
+      exact hsw
     simp only [pvwOTSimAtIdeal, pvwOTSimAtWith, StateT.run, hsan, h1, hd, h0, hpk, hy, ← hwv,
       ZMod.natCast_zmod_val, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
       evalFotSimProg_bind, evalFotSimProg_query_inr, evalFotSimProg_query_inl_of_mem h0,

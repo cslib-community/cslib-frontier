@@ -53,9 +53,7 @@ word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equivalence with I
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwOTRawNetPort_query_elim`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwOTRealNetPort_query_elim`: polynomial-time
   query case analysis.
-* `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwElemLenBound`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwClampWord`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwChoosePK`,
+* `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwChoosePK`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwEncryptPair`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwDecrypt`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwExtractChoice`: polynomial-time certificates
@@ -191,7 +189,7 @@ enc_structure encOTStatus : OTStatus where
   left_inv := by rintro (_ | _) <;> rfl
   right_inv := by rintro (_ | _) <;> rfl
 
-theorem finite_otMessagesBool : Finite (OTMessages Bool) :=
+private theorem finite_otMessagesBool : Finite (OTMessages Bool) :=
   Finite.of_equiv (Bool × Bool)
     { toFun := fun p => ⟨p.1, p.2⟩, invFun := fun m => (m.m₀, m.m₁),
       left_inv := fun ⟨_, _⟩ => rfl, right_inv := fun ⟨_, _⟩ => rfl }
@@ -203,14 +201,11 @@ theorem finite_otInputBool : Finite (OTInput Bool) := by
 theorem finite_otOutputBool : Finite (OTOutput Bool) :=
   Finite.of_equiv _ otOutputBoolEquiv.symm
 
-theorem finite_otStatus : Finite OTStatus :=
+private theorem finite_otStatus : Finite OTStatus :=
   Finite.of_equiv (Bool × Bool × Bool × Bool)
     { toFun := fun (a, b, c, d) => ⟨a, b, c, d⟩,
       invFun := fun s => (s.senderReady, s.receiverReady, s.delivered, s.aborted),
       left_inv := fun ⟨_, _, _, _⟩ => rfl, right_inv := fun ⟨_, _, _, _⟩ => rfl }
-
-theorem finite_otBackdoor : Finite OTBackdoor :=
-  Finite.of_equiv _ otBackdoorEquiv.symm
 
 theorem finite_otBackdoorReply : Finite OTBackdoorReply := by
   have := finite_otStatus
@@ -396,7 +391,7 @@ theorem length_encPVWRecvMsg (pk : PVWRecvMsg) :
   omega
 
 /-- The encoded length of a `PVWCiphertext` in terms of its two words. -/
-theorem length_encPVWCiphertext (ct : PVWCiphertext) :
+private theorem length_encPVWCiphertext (ct : PVWCiphertext) :
     (encPVWCiphertext ct).length = 2 * ct.c.length + ct.d.length + 1 := by
   simp only [encPVWCiphertext_apply, encPVWCiphertextFields, length_encProd, encBits_apply]
   omega
@@ -439,57 +434,44 @@ theorem length_pvwOTRealNetPort_reply_le {B : ℕ}
 theorem length_pvwClampCRS_le (bound : ℕ) (crs : PVWCRS) :
     (pvwClampCRS bound crs).h.length ≤ bound ∧ (pvwClampCRS bound crs).u.length ≤ bound ∧
       (pvwClampCRS bound crs).v.length ≤ bound :=
-  ⟨length_pvwClampWord_le _ _, length_pvwClampWord_le _ _, length_pvwClampWord_le _ _⟩
+  ⟨length_clampWord_le _ _, length_clampWord_le _ _, length_clampWord_le _ _⟩
 
 theorem length_pvwClampRecvMsg_le (bound : ℕ) (pk : PVWRecvMsg) :
     (pvwClampRecvMsg bound pk).a.length ≤ bound ∧ (pvwClampRecvMsg bound pk).b.length ≤ bound :=
-  ⟨length_pvwClampWord_le _ _, length_pvwClampWord_le _ _⟩
+  ⟨length_clampWord_le _ _, length_clampWord_le _ _⟩
 
 theorem length_pvwClampSendMsg_le (bound : ℕ) (ct : PVWSendMsg) :
     (pvwClampSendMsg bound ct).ct₀.c.length ≤ bound ∧
       (pvwClampSendMsg bound ct).ct₀.d.length ≤ bound ∧
       (pvwClampSendMsg bound ct).ct₁.c.length ≤ bound ∧
       (pvwClampSendMsg bound ct).ct₁.d.length ≤ bound :=
-  ⟨length_pvwClampWord_le _ _, length_pvwClampWord_le _ _,
-    length_pvwClampWord_le _ _, length_pvwClampWord_le _ _⟩
-
-theorem length_pvwSmul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a : ℕ)
-    (x : F.Carrier desc) :
-    (F.smul (desc, a, F.encode desc x)).length ≤ pvwElemLenBound F desc := by
-  rw [F.smul_encode]
-  exact length_encode_le_pvwElemLenBound F desc _
+  ⟨length_clampWord_le _ _, length_clampWord_le _ _,
+    length_clampWord_le _ _, length_clampWord_le _ _⟩
 
 /-! ### Polynomial-time certificates for clamping and dual-mode primitives -/
-
-@[fun_prop] theorem computableInPolyTime_pvwClampWord {α : Type} {enc : α ↪ List Bool}
-    {bound : α → ℕ} {w : α → List Bool} (hb : ComputableInPolyTime bound enc encUnary)
-    (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => pvwClampWord (bound a) (w a)) enc encBits :=
-  ComputableInPolyTime.ite_decide ((ComputableInPolyTime.length_bits_comp hw).unary_le' hb) hw
-    (.const [])
 
 @[fun_prop] theorem computableInPolyTime_pvwClampCRS {α : Type} {enc : α ↪ List Bool}
     {bound : α → ℕ} {crs : α → PVWCRS} (hb : ComputableInPolyTime bound enc encUnary)
     (hcrs : ComputableInPolyTime crs enc encPVWCRS) :
     ComputableInPolyTime (fun a => pvwClampCRS (bound a) (crs a)) enc encPVWCRS :=
-  encPVWCRS_mk_polyTime (computableInPolyTime_pvwClampWord hb (encPVWCRS_h_polyTime hcrs))
-    (computableInPolyTime_pvwClampWord hb (encPVWCRS_u_polyTime hcrs))
-    (computableInPolyTime_pvwClampWord hb (encPVWCRS_v_polyTime hcrs))
+  encPVWCRS_mk_polyTime (computableInPolyTime_clampWord hb (encPVWCRS_h_polyTime hcrs))
+    (computableInPolyTime_clampWord hb (encPVWCRS_u_polyTime hcrs))
+    (computableInPolyTime_clampWord hb (encPVWCRS_v_polyTime hcrs))
 
 @[fun_prop] theorem computableInPolyTime_pvwClampRecvMsg {α : Type} {enc : α ↪ List Bool}
     {bound : α → ℕ} {pk : α → PVWRecvMsg} (hb : ComputableInPolyTime bound enc encUnary)
     (hpk : ComputableInPolyTime pk enc encPVWRecvMsg) :
     ComputableInPolyTime (fun a => pvwClampRecvMsg (bound a) (pk a)) enc encPVWRecvMsg :=
-  encPVWRecvMsg_mk_polyTime (computableInPolyTime_pvwClampWord hb (encPVWRecvMsg_a_polyTime hpk))
-    (computableInPolyTime_pvwClampWord hb (encPVWRecvMsg_b_polyTime hpk))
+  encPVWRecvMsg_mk_polyTime (computableInPolyTime_clampWord hb (encPVWRecvMsg_a_polyTime hpk))
+    (computableInPolyTime_clampWord hb (encPVWRecvMsg_b_polyTime hpk))
 
 @[fun_prop] theorem computableInPolyTime_pvwClampCiphertext {α : Type} {enc : α ↪ List Bool}
     {bound : α → ℕ} {ct : α → PVWCiphertext} (hb : ComputableInPolyTime bound enc encUnary)
     (hct : ComputableInPolyTime ct enc encPVWCiphertext) :
     ComputableInPolyTime (fun a => pvwClampCiphertext (bound a) (ct a)) enc encPVWCiphertext :=
   encPVWCiphertext_mk_polyTime
-    (computableInPolyTime_pvwClampWord hb (encPVWCiphertext_c_polyTime hct))
-    (computableInPolyTime_pvwClampWord hb (encPVWCiphertext_d_polyTime hct))
+    (computableInPolyTime_clampWord hb (encPVWCiphertext_c_polyTime hct))
+    (computableInPolyTime_clampWord hb (encPVWCiphertext_d_polyTime hct))
 
 @[fun_prop] theorem computableInPolyTime_pvwClampSendMsg {α : Type} {enc : α ↪ List Bool}
     {bound : α → ℕ} {ct : α → PVWSendMsg} (hb : ComputableInPolyTime bound enc encUnary)
@@ -498,25 +480,6 @@ theorem length_pvwSmul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a 
   encPVWSendMsg_mk_polyTime
     (computableInPolyTime_pvwClampCiphertext hb (encPVWSendMsg_ct₀_polyTime hct))
     (computableInPolyTime_pvwClampCiphertext hb (encPVWSendMsg_ct₁_polyTime hct))
-
-@[fun_prop] theorem computableInPolyTime_pvwElemLenBound (F : PrimeOrderGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} (hd : ComputableInPolyTime d enc F.encDesc) :
-    ComputableInPolyTime (fun a => pvwElemLenBound F (d a)) enc encUnary := by
-  have hlen : ComputableInPolyTime (fun a => (F.encDesc (d a)).length) enc encUnary :=
-    (ComputableInPolyTime.encoding_length F.encDesc).comp hd
-  exact (ComputableInPolyTime.const F.exists_length_encode_le.choose).unary_mul'
-    ((ComputableInPolyTime.unary_pow F.exists_length_encode_le.choose_spec.choose).comp
-      (hlen.unary_add' (.const 1)))
-
-@[fun_prop] theorem computableInPolyTime_pvwWordSub (F : PrimeOrderGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} {x y : α → List Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hx : ComputableInPolyTime x enc encBits)
-    (hy : ComputableInPolyTime y enc encBits) :
-    ComputableInPolyTime (fun a => pvwWordSub F (d a) (x a) (y a)) enc encBits := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a) - 1) enc encNat :=
-    (PrimeOrderGroupFamily.computableInPolyTime_order_comp hd).binary_sub' (.const 1)
-  exact PrimeOrderGroupFamily.computableInPolyTime_add_comp hd hx
-    (PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hq hy)
 
 @[fun_prop] theorem computableInPolyTime_pvwDecodeBit (F : PrimeOrderGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {d : α → F.Desc} {w : α → List Bool}
@@ -547,9 +510,9 @@ theorem length_pvwSmul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a 
     ComputableInPolyTime (fun a => pvwBranchPK F (d a) (crs a) (br a) (pk a)) enc encPVWRecvMsg :=
   hbr.ite'
     (encPVWRecvMsg_mk_polyTime
-      (computableInPolyTime_pvwWordSub F hd (encPVWRecvMsg_a_polyTime hpk)
+      (F.computableInPolyTime_wordSub hd (encPVWRecvMsg_a_polyTime hpk)
         (encPVWCRS_u_polyTime hcrs))
-      (computableInPolyTime_pvwWordSub F hd (encPVWRecvMsg_b_polyTime hpk)
+      (F.computableInPolyTime_wordSub hd (encPVWRecvMsg_b_polyTime hpk)
         (encPVWCRS_v_polyTime hcrs)))
     hpk
 
@@ -600,7 +563,7 @@ theorem length_pvwSmul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a 
       enc encPVWCiphertext :=
     hb.ite' (encPVWSendMsg_ct₁_polyTime hct) (encPVWSendMsg_ct₀_polyTime hct)
   exact computableInPolyTime_pvwDecodeBit F hd
-    (computableInPolyTime_pvwWordSub F hd (encPVWCiphertext_d_polyTime hch)
+    (F.computableInPolyTime_wordSub hd (encPVWCiphertext_d_polyTime hch)
       (PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hr
         (encPVWCiphertext_c_polyTime hch)))
 

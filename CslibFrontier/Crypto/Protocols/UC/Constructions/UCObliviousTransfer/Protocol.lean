@@ -28,7 +28,7 @@ single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / 
   (within statistical distance `1 / 2 ^ κ` of exact uniform per draw), with parameterized
   `...With` constructors enabling exact-uniform (`pvwUnifExp`) internal proof hops.
 * **Word clamping and state sanitization**: `pvwOTSimWith` sanitizes its state on entry and exit
-  via `sanitizePVWSimState` (clamping stored words to `pvwElemLenBound` and reducing stored
+  via `sanitizePVWSimState` (clamping stored words to `F.elemLenBound` and reducing stored
   exponents modulo `F.order desc`), and `pvwFixedCRSMachineWith` clamps the CRS and outgoing
   messages. On reachable canonical executions clamping is the identity; on arbitrary states it
   provides the uniform reply- and state-size bounds required for strict-PPT certificates.
@@ -169,13 +169,6 @@ the word-model state and reply size certificates of `pvwOTSim` rest on it (#8377
     simCT := st.simCT.map (pvwClampSendMsg B)
     recDone := st.recDone }
 
-/-- Sanitizing a `PVWSimState` twice equals sanitizing it once. -/
-theorem sanitizePVWSimState_idem (B q : ℕ) (st : PVWSimState) :
-    sanitizePVWSimState B q (sanitizePVWSimState B q st) = sanitizePVWSimState B q st := by
-  rcases st with ⟨crs, α, y, _ | ⟨pk, tr⟩, _ | ct, rd⟩ <;>
-    simp only [sanitizePVWSimState, Option.map_none, Option.map_some, pvwClampCRS_idem,
-      pvwClampRecvMsg_idem, pvwClampSendMsg_idem, Nat.mod_mod]
-
 /-! ### `F_crs`-hybrid protocol, unified simulator, and fixed-CRS machine -/
 
 /-- Parameterized dual-mode DDH 1-out-of-2 OT hybrid protocol at a fixed group description `desc`,
@@ -187,7 +180,7 @@ using `sampleE` for receiver and sender exponent draws. -/
   State := PVWState
   init := pure {}
   handle q st :=
-    let B := pvwElemLenBound F.toPrimeOrderGroupFamily desc
+    let B := F.toPrimeOrderGroupFamily.elemLenBound desc
     let qOrd := F.order desc
     match q with
     | .inl (i, x) =>
@@ -281,7 +274,7 @@ via `sanitizePVWSimState`. -/
       return { crs := { h := wh, u := F.smul (desc, y, wg), v := F.smul (desc, y, wh) },
                alpha := α % q, y := y % q }
   handle qIn stRaw :=
-    let B := pvwElemLenBound F.toPrimeOrderGroupFamily desc
+    let B := F.toPrimeOrderGroupFamily.elemLenBound desc
     let q := F.order desc; let wg := F.encode desc (F.generator desc)
     let st := sanitizePVWSimState B q stRaw
     let ret (r : RoutedNetR (OTOutput Bool) PVWFullNetR) (st' : PVWSimState) :=
@@ -394,7 +387,7 @@ via `sanitizePVWSimState`. -/
     pvwOTSimAtWith F (d κ) C (F.sampleExp κ (d κ)) (F.sampleExp κ (d κ)) (F.sampleExp κ (d κ))
 
 /-- Parameterized closed execution machine for `pvwOTProtocol` with fixed `crs : PVWCRS`,
-clamping `crs` and outgoing replies to `pvwElemLenBound`, and sampling receiver/sender exponents
+clamping `crs` and outgoing replies to `F.elemLenBound`, and sampling receiver/sender exponents
 from `sampleR` and `sampleCT`. -/
 @[expose] noncomputable def pvwFixedCRSMachineWith (F : DecodablePrimeOrderGroupFamily)
     (desc : F.Desc) (crs : PVWCRS) (C : Finset (Fin 2)) (sampleR sampleCT : ProbComp ℕ) :
@@ -402,7 +395,7 @@ from `sampleR` and `sampleCT`. -/
   State := PVWState
   init := pure {}
   handle q st :=
-    let B := pvwElemLenBound F.toPrimeOrderGroupFamily desc
+    let B := F.toPrimeOrderGroupFamily.elemLenBound desc
     let qOrd := F.order desc
     let crs' := pvwClampCRS B crs
     match q with

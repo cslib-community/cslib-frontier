@@ -11,12 +11,10 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
+public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
-import CslibFrontier.Foundations.Data.ZMod.Basic
-import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.UnifFinZMod
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -25,7 +23,7 @@ import CslibFrontier.Probability.PMF.Uniform
 Defines a shifted-key variant of the dual-mode DDH cryptosystem of
 [PeikertVaikuntanathanWaters2008] (Sections 3–5) over `PrimeOrderGroupFamily`: exact (`pvwUnifExp`)
 and approximate fair-coin (`PrimeOrderGroupFamily.sampleExp`) exponent sampling, canonical word
-length clamping (`pvwElemLenBound`, `pvwClampWord`, `pvwClampCRS`, `pvwClampRecvMsg`,
+length clamping (`F.elemLenBound`, `clampWord`, `pvwClampCRS`, `pvwClampRecvMsg`,
 `pvwClampCiphertext`, `pvwClampSendMsg`), core wire record types (`PVWCRS`, `PVWRecvMsg`,
 `PVWCiphertext`, `PVWSendMsg`), the decryption-mode CRS sampler `pvwRealCRS`,
 encryption/decryption/choice-extraction primitives, exact algebraic decryption correctness
@@ -173,52 +171,19 @@ structure PVWSendMsg : Type where
 
 /-! ### Group-element word length bound and clamping -/
 
-/-- Explicit polynomial length bound `c * (|encDesc desc| + 1) ^ k` on every encoded group element
-in `F.Carrier desc`, extracted from `PrimeOrderGroupFamily.exists_length_encode_le`. -/
-@[expose] noncomputable def pvwElemLenBound (F : PrimeOrderGroupFamily) (desc : F.Desc) : ℕ :=
-  F.exists_length_encode_le.choose *
-    ((F.encDesc desc).length + 1) ^ F.exists_length_encode_le.choose_spec.choose
-
-/-- Every encoded group element has length at most `pvwElemLenBound F desc`. -/
-theorem length_encode_le_pvwElemLenBound (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (x : F.Carrier desc) : (F.encode desc x).length ≤ pvwElemLenBound F desc :=
-  F.exists_length_encode_le.choose_spec.choose_spec desc x
-
-/-- Clamp a bitstring to `[]` if its length exceeds `bound`. -/
-@[expose] def pvwClampWord (bound : ℕ) (w : List Bool) : List Bool :=
-  if w.length ≤ bound then w else []
-
-/-- Clamping is the identity on words of length at most `bound`. -/
-theorem pvwClampWord_of_le {bound : ℕ} {w : List Bool} (h : w.length ≤ bound) :
-    pvwClampWord bound w = w := by
-  simp only [pvwClampWord, h, ↓reduceIte]
-
-/-- A clamped word has length at most `bound`. -/
-theorem length_pvwClampWord_le (bound : ℕ) (w : List Bool) :
-    (pvwClampWord bound w).length ≤ bound := by
-  unfold pvwClampWord
-  split_ifs with h
-  · exact h
-  · exact Nat.zero_le _
-
-/-- Clamping a word twice equals clamping it once. -/
-theorem pvwClampWord_idem (bound : ℕ) (w : List Bool) :
-    pvwClampWord bound (pvwClampWord bound w) = pvwClampWord bound w :=
-  pvwClampWord_of_le (length_pvwClampWord_le bound w)
-
 /-- Clamp every component of a `PVWCRS` triple to length at most `bound`. -/
 @[expose] def pvwClampCRS (bound : ℕ) (crs : PVWCRS) : PVWCRS :=
-  { h := pvwClampWord bound crs.h
-    u := pvwClampWord bound crs.u
-    v := pvwClampWord bound crs.v }
+  { h := clampWord bound crs.h
+    u := clampWord bound crs.u
+    v := clampWord bound crs.v }
 
 /-- Clamp both components of a `PVWRecvMsg` to length at most `bound`. -/
 @[expose] def pvwClampRecvMsg (bound : ℕ) (pk : PVWRecvMsg) : PVWRecvMsg :=
-  { a := pvwClampWord bound pk.a, b := pvwClampWord bound pk.b }
+  { a := clampWord bound pk.a, b := clampWord bound pk.b }
 
 /-- Clamp both components of a `PVWCiphertext` to length at most `bound`. -/
 @[expose] def pvwClampCiphertext (bound : ℕ) (ct : PVWCiphertext) : PVWCiphertext :=
-  { c := pvwClampWord bound ct.c, d := pvwClampWord bound ct.d }
+  { c := clampWord bound ct.c, d := clampWord bound ct.d }
 
 /-- Clamp all four words of a `PVWSendMsg` to length at most `bound`. -/
 @[expose] def pvwClampSendMsg (bound : ℕ) (ct : PVWSendMsg) : PVWSendMsg :=
@@ -226,15 +191,15 @@ theorem pvwClampWord_idem (bound : ℕ) (w : List Bool) :
 
 theorem pvwClampCRS_idem (bound : ℕ) (crs : PVWCRS) :
     pvwClampCRS bound (pvwClampCRS bound crs) = pvwClampCRS bound crs := by
-  simp only [pvwClampCRS, pvwClampWord_idem]
+  simp only [pvwClampCRS, clampWord_clampWord]
 
 theorem pvwClampRecvMsg_idem (bound : ℕ) (pk : PVWRecvMsg) :
     pvwClampRecvMsg bound (pvwClampRecvMsg bound pk) = pvwClampRecvMsg bound pk := by
-  simp only [pvwClampRecvMsg, pvwClampWord_idem]
+  simp only [pvwClampRecvMsg, clampWord_clampWord]
 
 theorem pvwClampSendMsg_idem (bound : ℕ) (ct : PVWSendMsg) :
     pvwClampSendMsg bound (pvwClampSendMsg bound ct) = pvwClampSendMsg bound ct := by
-  simp only [pvwClampSendMsg, pvwClampCiphertext, pvwClampWord_idem]
+  simp only [pvwClampSendMsg, pvwClampCiphertext, clampWord_clampWord]
 
 /-! ### Algebraic primitives and bit encoding -/
 
@@ -247,10 +212,10 @@ theorem pvwClampSendMsg_idem (bound : ℕ) (ct : PVWSendMsg) :
 /-- Clamping is the identity on every canonical exponent-generated CRS triple. -/
 theorem pvwClampCRS_ofExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y z : ZMod (F.order desc)) :
-    pvwClampCRS (pvwElemLenBound F desc) (pvwCRSOfExponents F desc α y z) =
+    pvwClampCRS (F.elemLenBound desc) (pvwCRSOfExponents F desc α y z) =
       pvwCRSOfExponents F desc α y z := by
   simp only [pvwClampCRS, pvwCRSOfExponents,
-    pvwClampWord_of_le (length_encode_le_pvwElemLenBound F desc _)]
+    clampWord_of_le (F.length_encode_le_elemLenBound desc _)]
 
 /-- Parameterized real (Decryption Mode) CRS sampler drawing `α, y ← sampleE`. -/
 @[expose] def pvwRealCRSWith (F : PrimeOrderGroupFamily) (desc : F.Desc)
@@ -352,7 +317,8 @@ theorem eval_pvwSampleEncPairIdeal (F : PrimeOrderGroupFamily) (desc : F.Desc)
 
 /-- Canonical evaluation law of `pvwRealCRSWith` when the exponent sampler factors through
 `ZMod.val` of `dE`. -/
-theorem pvwRealCRSWith_eval (F : PrimeOrderGroupFamily) (desc : F.Desc) (sampleE : ProbComp ℕ)
+private theorem pvwRealCRSWith_eval (F : PrimeOrderGroupFamily) (desc : F.Desc)
+    (sampleE : ProbComp ℕ)
     (dE : PMF (ZMod (F.order desc))) (hE : sampleE.eval = dE.map ZMod.val) :
     (pvwRealCRSWith F desc sampleE).eval =
       dE.bind fun α => dE.bind fun y =>
@@ -369,46 +335,37 @@ theorem pvwRealCRS_eval (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : �
         PMF.pure (pvwCRSOfExponents F (d κ) α y (α * y)) :=
   pvwRealCRSWith_eval F (d κ) (F.sampleExp κ (d κ)) _ (eval_sampleExp_eq_map_val F κ (d κ))
 
-/-- Canonical evaluation law of `pvwRealCRSWith` under exact uniform sampling `pvwUnifExp`. -/
-theorem pvwRealCRSWith_unif_eval (F : PrimeOrderGroupFamily) (desc : F.Desc) :
-    (pvwRealCRSWith F desc (pvwUnifExp (F.order desc))).eval =
-      (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (F.order desc))).bind fun y =>
-          PMF.pure (pvwCRSOfExponents F desc α y (α * y)) := by
-  simp only [pvwRealCRSWith, ProbComp.eval_bind, ProbComp.eval_pure, bind_eval_pvwUnifExp,
-    F.smul_encode, ZMod.natCast_zmod_val, smul_smul, pvwCRSOfExponents, mul_comm]
-
 /-- Clamping is the identity on `pvwEncryptPair` whenever `crs` and `pk` carry encoded group
 elements. -/
 theorem pvwClampSendMsg_encryptPair_encode (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y z : ZMod (F.order desc)) (A B : F.Carrier desc) (s₀ t₀ s₁ t₁ : ℕ)
     (msgs : OTMessages Bool) :
-    pvwClampSendMsg (pvwElemLenBound F desc)
+    pvwClampSendMsg (F.elemLenBound desc)
         (pvwEncryptPair F desc (pvwCRSOfExponents F desc α y z)
           { a := F.encode desc A, b := F.encode desc B } s₀ t₀ s₁ t₁ msgs) =
       pvwEncryptPair F desc (pvwCRSOfExponents F desc α y z)
         { a := F.encode desc A, b := F.encode desc B } s₀ t₀ s₁ t₁ msgs := by
   have hbr : ∀ (br : Bool) (s t : ℕ) (m : Bool),
-      pvwClampCiphertext (pvwElemLenBound F desc)
+      pvwClampCiphertext (F.elemLenBound desc)
         (pvwEncryptBranch F desc (pvwCRSOfExponents F desc α y z) br
           { a := F.encode desc A, b := F.encode desc B } s t m) =
       pvwEncryptBranch F desc (pvwCRSOfExponents F desc α y z) br
         { a := F.encode desc A, b := F.encode desc B } s t m := fun br s t m => by
     cases br <;> cases m <;>
       simp only [pvwClampCiphertext, pvwEncryptBranch, pvwBranchPK, pvwCRSOfExponents,
-        pvwWordSub_encode, Bool.false_eq_true, ↓reduceIte, F.smul_encode, F.add_encode,
-        pvwClampWord_of_le (length_encode_le_pvwElemLenBound F desc _)]
+        F.wordSub_encode, Bool.false_eq_true, ↓reduceIte, F.smul_encode, F.add_encode,
+        clampWord_of_le (F.length_encode_le_elemLenBound desc _)]
   simp only [pvwClampSendMsg, pvwEncryptPair, hbr]
 
 /-- Clamping is the identity on `pvwChoosePK` under a canonical CRS triple. -/
 theorem pvwClampRecvMsg_choosePK_ofExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y z : ZMod (F.order desc)) (b : Bool) (r : ℕ) :
-    pvwClampRecvMsg (pvwElemLenBound F desc)
+    pvwClampRecvMsg (F.elemLenBound desc)
         (pvwChoosePK F desc (pvwCRSOfExponents F desc α y z) b r) =
       pvwChoosePK F desc (pvwCRSOfExponents F desc α y z) b r := by
   cases b <;>
     simp only [pvwClampRecvMsg, pvwChoosePK, pvwCRSOfExponents, Bool.false_eq_true, ↓reduceIte,
-      F.smul_encode, F.add_encode, pvwClampWord_of_le (length_encode_le_pvwElemLenBound F desc _)]
+      F.smul_encode, F.add_encode, clampWord_of_le (F.length_encode_le_elemLenBound desc _)]
 
 private theorem pvwChoosePK_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y z : ZMod (F.order desc)) (b : Bool) (r : ℕ) :
@@ -418,6 +375,19 @@ private theorem pvwChoosePK_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F
       else { a := F.encode desc (ρ • g), b := F.encode desc ((ρ * α) • g) } := by
   cases b <;> simp only [pvwChoosePK, pvwCRSOfExponents, Bool.false_eq_true, ↓reduceIte,
     F.smul_encode, F.add_encode, smul_smul, add_smul]
+
+/-- Clamping is the identity on `pvwEncryptPair` under a canonical CRS triple when the receiver
+key comes from `pvwChoosePK`. -/
+theorem pvwClampSendMsg_encryptPair_choosePK_ofExponents (F : PrimeOrderGroupFamily)
+    (desc : F.Desc) (α y z : ZMod (F.order desc)) (b : Bool) (r s₀ t₀ s₁ t₁ : ℕ)
+    (msgs : OTMessages Bool) :
+    pvwClampSendMsg (F.elemLenBound desc)
+        (pvwEncryptPair F desc (pvwCRSOfExponents F desc α y z)
+          (pvwChoosePK F desc (pvwCRSOfExponents F desc α y z) b r) s₀ t₀ s₁ t₁ msgs) =
+      pvwEncryptPair F desc (pvwCRSOfExponents F desc α y z)
+        (pvwChoosePK F desc (pvwCRSOfExponents F desc α y z) b r) s₀ t₀ s₁ t₁ msgs := by
+  rw [pvwChoosePK_crsOfExponents]
+  cases b <;> exact pvwClampSendMsg_encryptPair_encode F desc α y z _ _ s₀ t₀ s₁ t₁ msgs
 
 /-- Explicit group-element form of `pvwChoosePK` in Decryption Mode (`z = α * y`). -/
 theorem pvwChoosePK_decMode (F : PrimeOrderGroupFamily) (desc : F.Desc)

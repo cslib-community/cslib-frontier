@@ -76,6 +76,7 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
+open ProbOracleComp (runWith_lowerWith_eq_map_closeEval_runFrom)
 
 open PVWOTInternal
 
@@ -126,41 +127,6 @@ private theorem computable_otNetQElim {β : Type} {encOut : β ↪ List Bool} (p
     (computableInPolyTime_pvwOTRawNetPort_query_elim rdPK rdCT ab hpk hct)
     (.of_finite fun p : Fin 2 × Unit => crsP p.1) (.const crsB)
 
-private theorem runWith_lowerWith_eq_map_closeEval_runFrom {ι α σ : Type} {E : ι → Type}
-    (I : WordInterface E) (limit : ℕ)
-    (oracle : I.Channel × List Bool → StateT σ PMF (List Bool))
-    (M : Machine OracleSpec.empty E) (toState : M.State → σ)
-    (hstep : ∀ q s, ProbOracleComp.runWith oracle (I.lowerQuery limit q) (toState s) =
-      (Machine.closeEval ((M.handle q).run s)).map (Prod.map id toState))
-    (prog : ProbOracleComp E α) (s : M.State) :
-    ProbOracleComp.runWith oracle (prog.lowerWith I limit) (toState s) =
-      (Machine.closeEval (M.runFrom prog s)).map (Prod.map id toState) := by
-  induction prog generalizing s with
-  | pure a =>
-    change ProbOracleComp.runWith oracle (pure a) (toState s) =
-      (Machine.closeEval (pure (a, s))).map (Prod.map id toState)
-    rw [ProbOracleComp.runWith_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-  | liftBind q cont ih =>
-    cases q with
-    | inl k =>
-      have hk : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ ι) cont =
-          (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-      rw [hk, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, Machine.runFrom_bind, Machine.runFrom_sample]
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample,
-        PMF.bind_map, Function.comp_def]
-      rw [PMF.map_bind]
-      exact congrArg (PMF.bind _) (funext fun u => ih u s)
-    | inr eQ =>
-      have hq : PFunctor.FreeM.liftBind (Sum.inr eQ : ℕ ⊕ ι) cont =
-          (ProbOracleComp.query eQ >>= cont) := rfl
-      rw [hq, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_query, Machine.runFrom_bind, Machine.runFrom_query]
-      simp only [ProbOracleComp.runWith_bind, Machine.closeEval_bind]
-      rw [hstep eQ s, PMF.bind_map, PMF.map_bind]
-      exact congrArg (PMF.bind _) (funext fun y => ih y.1 y.2)
-
 /-- Sampling four independent `F.sampleExp` exponents reduced modulo `F.order desc` is uniform
 strict PPT. -/
 private noncomputable def sampleExpQuad (F : PrimeOrderGroupFamily) (κ : ℕ) (desc : F.Desc) :
@@ -197,7 +163,7 @@ private theorem isPPTOn_sampleExpQuad (F : PrimeOrderGroupFamily) {α : Type} {e
 
 /-- Reply-length bound for both distinguisher oracles at a DDH input `x`. -/
 private noncomputable def pvwDDHReplyBound (F : PrimeOrderGroupFamily) (x : F.DDHInput) : ℕ :=
-  9 * pvwElemLenBound F x.groupParameters + 12
+  9 * F.elemLenBound x.groupParameters + 12
 
 /-! ### Branch 1 (`1 ∈ C`): flat state and oracle for `pvwFixedCRSMachine` -/
 
@@ -249,12 +215,12 @@ private noncomputable def crNetReplyOf (F : PrimeOrderGroupFamily) (desc : F.Des
   | 1 => .inr (.inl (.pk none))
   | 2 => .inr (.inl .ack)
   | 3 => .inr (.inl (.ct (if (0 : Fin 2) ∈ C then none
-      else if g.hasCT then some (pvwClampSendMsg (pvwElemLenBound F desc) g.ct) else none)))
+      else if g.hasCT then some (pvwClampSendMsg (F.elemLenBound desc) g.ct) else none)))
   | 4 => .inr (.inl .ack)
   | 5 => .inr (.inl .ack)
   | 6 => .inr (.inr (.inl
-      (if i ∈ C then some (pvwClampCRS (pvwElemLenBound F desc) crs) else none)))
-  | 7 => .inr (.inr (.inr (pvwClampCRS (pvwElemLenBound F desc) crs)))
+      (if i ∈ C then some (pvwClampCRS (F.elemLenBound desc) crs) else none)))
+  | 7 => .inr (.inr (.inr (pvwClampCRS (F.elemLenBound desc) crs)))
 
 private def crDeliverPKNow (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (C : Finset (Fin 2)) (k : Fin 8) (g : CRFlat) (pk : PVWRecvMsg) : Bool :=
@@ -264,7 +230,7 @@ private def crDeliverPKNow (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
 private noncomputable def crNetStep (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (crs : PVWCRS) (C : Finset (Fin 2)) (nq : RoutedNetQ 2 (OTInput Bool) PVWFullNetQ)
     (g : CRFlat) (e : (ℕ × ℕ) × (ℕ × ℕ)) : List Bool × CRFlat :=
-  let B := pvwElemLenBound F.toPrimeOrderGroupFamily desc
+  let B := F.toPrimeOrderGroupFamily.elemLenBound desc
   let fire := crDeliverPKNow F desc C (otNetKind nq) g (otNetPK nq)
   (pvwOTRealNetPort.reply
       (crNetReplyOf F.toPrimeOrderGroupFamily desc crs C g (otNetParty nq) (otNetKind nq)),
@@ -400,10 +366,10 @@ private theorem computable_crNetStep (F : DecodablePrimeOrderGroupFamily) (C : F
 private theorem length_crFlatStep_le (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (crs : PVWCRS) (C : Finset (Fin 2)) (q : PVWExecQ) (g : CRFlat) (e : (ℕ × ℕ) × (ℕ × ℕ)) :
     (crFlatStep F desc crs C q g e).1.length ≤
-        9 * pvwElemLenBound F.toPrimeOrderGroupFamily desc + 12 ∧
+        9 * F.toPrimeOrderGroupFamily.elemLenBound desc + 12 ∧
       (encCRFlat (crFlatStep F desc crs C q g e).2).length ≤
-        (encCRFlat g).length + (9 * pvwElemLenBound F.toPrimeOrderGroupFamily desc + 16) := by
-  let B := pvwElemLenBound F.toPrimeOrderGroupFamily desc
+        (encCRFlat g).length + (9 * F.toPrimeOrderGroupFamily.elemLenBound desc + 16) := by
+  let B := F.toPrimeOrderGroupFamily.elemLenBound desc
   rcases q with iq | nq
   · refine ⟨(length_fotBoolPartyPort_reply_le _).trans (by omega), ?_⟩
     simp only [crFlatStep, crPartyStep, length_encCRFlat]; omega
@@ -560,8 +526,8 @@ private theorem isPPT_pvwDDHDistinguisher_cr (F : DecodablePrimeOrderGroupFamily
       pairEnc Fp.encDesc :=
     Fp.encDDHInput_groupParameters_polyTime (ComputableInPolyTime.fst Fp.encDDHInput encBits)
   have hB : ComputableInPolyTime (fun a : Fp.DDHInput × List Bool =>
-      pvwElemLenBound Fp a.1.groupParameters) pairEnc encUnary :=
-    computableInPolyTime_pvwElemLenBound Fp hdesc
+      Fp.elemLenBound a.1.groupParameters) pairEnc encUnary :=
+    Fp.computableInPolyTime_elemLenBound hdesc
   have hprep : ComputableInPolyTime
       (fun a : Fp.DDHInput × List Bool =>
         ({ secParam := a.1.secParam, replyBound := pvwDDHReplyBound Fp a.1, aux := a.2 } :
@@ -569,12 +535,12 @@ private theorem isPPT_pvwDDHDistinguisher_cr (F : DecodablePrimeOrderGroupFamily
     unfold pvwDDHReplyBound; fun_prop
   have hres : ComputableInPolyTime
       (fun p : (Fp.DDHInput × List Bool) × List Bool =>
-        9 * pvwElemLenBound Fp p.1.1.groupParameters + 16)
+        9 * Fp.elemLenBound p.1.1.groupParameters + 16)
       (encProd pairEnc encBits) encUnary := by
     have hB' := hB.comp (ComputableInPolyTime.fst pairEnc encBits); fun_prop
   have hrun := hZ.isPPTOn_runState (oracle := crOracle F C)
     (initial := fun _ => CRFlat.ofState {})
-    (resources := fun a _ => 9 * pvwElemLenBound Fp a.1.groupParameters + 16)
+    (resources := fun a _ => 9 * Fp.elemLenBound a.1.groupParameters + 16)
     hprep (isPPTOn_crOracle F C) (.const _) (fun _ _ => True) (fun _ => trivial) hres
     (fun a req g _ y hy => by
       simp only [crOracle, ProbComp.eval_map, PMF.mem_support_map_iff] at hy
@@ -643,9 +609,6 @@ private def BHFlat.ofState (st : PVWBothHonestState) : BHFlat :=
     hasCT := st.senderCT.isSome
     ct := st.senderCT.getD ⟨⟨[], []⟩, ⟨[], []⟩⟩ }
 
-private def BHFlat.recvOut (g : BHFlat) : Option (OTOutput Bool) :=
-  if g.hasOut then some (if g.outDelivered then .delivered g.outBit else .aborted) else none
-
 private def bhSendNow (iq : Fin 2 × OTInput Bool) (hasMsgs : Bool) : Bool :=
   decide (iq.1 = 0) && !hasMsgs && (match iq.2 with | .send _ => true | _ => false)
 
@@ -680,20 +643,20 @@ private def bhPartyStep (iq : Fin 2 × OTInput Bool) (g : BHFlat) : List Bool ×
 private noncomputable def bhNetReplyOf (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs : PVWCRS)
     (pk₀ : PVWRecvMsg) (g : BHFlat) : Fin 8 → RoutedNetR (OTOutput Bool) PVWFullNetR
   | 0 => .inl none
-  | 1 => .inr (.inl (.pk (if g.hasBit then some (pvwClampRecvMsg (pvwElemLenBound F desc) pk₀)
+  | 1 => .inr (.inl (.pk (if g.hasBit then some (pvwClampRecvMsg (F.elemLenBound desc) pk₀)
       else none)))
   | 2 => .inr (.inl .ack)
-  | 3 => .inr (.inl (.ct (if g.hasCT then some (pvwClampSendMsg (pvwElemLenBound F desc) g.ct)
+  | 3 => .inr (.inl (.ct (if g.hasCT then some (pvwClampSendMsg (F.elemLenBound desc) g.ct)
       else none)))
   | 4 => .inr (.inl .ack)
   | 5 => .inr (.inl .ack)
   | 6 => .inr (.inr (.inl none))
-  | 7 => .inr (.inr (.inr (pvwClampCRS (pvwElemLenBound F desc) crs)))
+  | 7 => .inr (.inr (.inr (pvwClampCRS (F.elemLenBound desc) crs)))
 
 private noncomputable def bhDeliverPKNow (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (pk₀ : PVWRecvMsg) (k : Fin 8) (g : BHFlat) (pk : PVWRecvMsg) : Bool :=
   decide (k = 2) && g.hasMsgs && !g.hasCT && g.hasBit &&
-    (pk == pvwClampRecvMsg (pvwElemLenBound F desc) pk₀)
+    (pk == pvwClampRecvMsg (F.elemLenBound desc) pk₀)
 
 private def bhDeliverCTNow (k : Fin 8) (g : BHFlat) (ct : PVWSendMsg) : Bool :=
   decide (k = 4) && !g.hasOut && g.hasMsgs && g.hasBit && g.hasCT && (g.ct == ct)
@@ -704,7 +667,7 @@ private def bhAbortNow (k : Fin 8) (g : BHFlat) : Bool :=
 private noncomputable def bhNetStep (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs : PVWCRS)
     (pk₀ : PVWRecvMsg) (nq : RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (g : BHFlat)
     (e : (ℕ × ℕ) × (ℕ × ℕ)) : List Bool × BHFlat :=
-  let B := pvwElemLenBound F desc
+  let B := F.elemLenBound desc
   let k := otNetKind nq
   let dpk := bhDeliverPKNow F desc pk₀ k g (otNetPK nq)
   let dct := bhDeliverCTNow k g (otNetCT nq)
@@ -773,7 +736,7 @@ private theorem map_pvwBothHonestStep_net (F : PrimeOrderGroupFamily) (desc : F.
     · rcases sct with _ | c₀
       · rcases rb with _ | b
         · simp [pmf_map_fun_const]
-        · by_cases hpk : pk = pvwClampRecvMsg (pvwElemLenBound F desc) pk₀
+        · by_cases hpk : pk = pvwClampRecvMsg (F.elemLenBound desc) pk₀
           · simp [hpk]
           · simp [hpk, pmf_map_fun_const]
       · simp [pmf_map_fun_const]
@@ -908,10 +871,10 @@ private theorem computable_bhNetStep (F : PrimeOrderGroupFamily) {α : Type} {en
 
 private theorem length_bhFlatStep_le (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : PVWCRS) (pk₀ : PVWRecvMsg) (q : PVWExecQ) (g : BHFlat) (e : (ℕ × ℕ) × (ℕ × ℕ)) :
-    (bhFlatStep F desc crs pk₀ q g e).1.length ≤ 9 * pvwElemLenBound F desc + 12 ∧
+    (bhFlatStep F desc crs pk₀ q g e).1.length ≤ 9 * F.elemLenBound desc + 12 ∧
       (encBHFlat (bhFlatStep F desc crs pk₀ q g e).2).length ≤
-        (encBHFlat g).length + (9 * pvwElemLenBound F desc + 31) := by
-  let B := pvwElemLenBound F desc
+        (encBHFlat g).length + (9 * F.elemLenBound desc + 31) := by
+  let B := F.elemLenBound desc
   rcases q with iq | nq
   · refine ⟨(length_fotBoolPartyPort_reply_le _).trans (by omega), ?_⟩
     simp only [bhFlatStep, bhPartyStep, length_encBHFlat]; omega
@@ -1072,24 +1035,25 @@ private theorem isPPT_pvwDDHDistinguisher_bh (F : DecodablePrimeOrderGroupFamily
     (hdraw : IsPPTOn encUnary encBits draw) :
     (pvwDDHDistinguisher F C Z draw).IsPPT := by
   let Fp := F.toPrimeOrderGroupFamily
-  let eXY := encProd Fp.encDDHInput encNat
-  let eA := encProd eXY encBits
   have hx : ComputableInPolyTime (fun a : (Fp.DDHInput × ℕ) × List Bool => a.1.1)
-      eA Fp.encDDHInput := by unfold eA eXY; fun_prop
+      (encProd (encProd Fp.encDDHInput encNat) encBits) Fp.encDDHInput := by fun_prop
   have hsec := Fp.encDDHInput_secParam_polyTime hx
-  have hB := computableInPolyTime_pvwElemLenBound Fp (Fp.encDDHInput_groupParameters_polyTime hx)
+  have hB := Fp.computableInPolyTime_elemLenBound (Fp.encDDHInput_groupParameters_polyTime hx)
   have hprep : ComputableInPolyTime
       (fun a : (Fp.DDHInput × ℕ) × List Bool =>
         ({ secParam := a.1.1.secParam, replyBound := pvwDDHReplyBound Fp a.1.1, aux := a.2 } :
-          EnvParam)) eA encEnvParam := by unfold pvwDDHReplyBound; fun_prop
+          EnvParam)) (encProd (encProd Fp.encDDHInput encNat) encBits) encEnvParam := by
+    unfold pvwDDHReplyBound
+    fun_prop
   have hres : ComputableInPolyTime
       (fun p : ((Fp.DDHInput × ℕ) × List Bool) × List Bool =>
-        9 * pvwElemLenBound Fp p.1.1.1.groupParameters + 31)
-      (encProd eA encBits) encUnary := by
-    have hB' := hB.comp (ComputableInPolyTime.fst eA encBits); fun_prop
+        9 * Fp.elemLenBound p.1.1.1.groupParameters + 31)
+      (encProd (encProd (encProd Fp.encDDHInput encNat) encBits) encBits) encUnary := by
+    have hB' := hB.comp (ComputableInPolyTime.fst _ encBits)
+    fun_prop
   have hrun := hZ.isPPTOn_runState (oracle := bhOracle Fp)
     (initial := fun _ => BHFlat.ofState {})
-    (resources := fun a _ => 9 * pvwElemLenBound Fp a.1.1.groupParameters + 31)
+    (resources := fun a _ => 9 * Fp.elemLenBound a.1.1.groupParameters + 31)
     hprep (isPPTOn_bhOracle Fp) (.const _) (fun _ _ => True) (fun _ => trivial) hres
     (fun a req g _ y hy => by
       simp only [bhOracle, ProbComp.eval_map, PMF.mem_support_map_iff] at hy
@@ -1106,7 +1070,8 @@ private theorem isPPT_pvwDDHDistinguisher_bh (F : DecodablePrimeOrderGroupFamily
       (ddhBHCRS Fp a.1.1 a.1.2) (ddhBHPK Fp a.1.1) false
     let init0 : M.State := ({} : PVWBothHonestState)
     have hinit : M.init = pure init0 := rfl
-    rw [ProbComp.eval_map, ProbOracleComp.eval_runState]; dsimp only
+    rw [ProbComp.eval_map, ProbOracleComp.eval_runState]
+    dsimp only
     rw [runWith_lowerWith_eq_map_closeEval_runFrom pvwExecWire (pvwDDHReplyBound Fp a.1.1) _ M
       BHFlat.ofState (runWith_bhOracle_lowerQuery Fp a) (Z a.1.1.secParam a.2) init0, PMF.map_comp]
     change (Machine.closeEval (M.runFrom (Z a.1.1.secParam a.2) init0)).map Prod.fst =
@@ -1208,46 +1173,6 @@ private theorem pvwOT_close_dummy (F : DecodablePrimeOrderGroupFamily) (d : ℕ 
     exact negligible_of_le
       (((hddh _ (hD draw hdraw)).add hord).add (negligible_const_div_two_pow 25)) hle
 
-private theorem pvwOT_close_compSim (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {AdvQ AdvR : Type} {control : WordPort AdvQ AdvR}
-    (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
-    {A : ExecAdversary 2 (OTInput Bool) (OTOutput Bool) PVWFullNetQ PVWFullNetR AdvQ AdvR}
-    (hA : (pvwOTSource control).Eligible control A) (C : Finset (Fin 2))
-    {Z : Environment 2 (OTInput Bool) (OTOutput Bool) AdvQ AdvR}
-    (hZ : (pvwOTSource control).Tests fotBoolPartyPort control A C Z) :
-    Computational.Close (exec (pvwOTProtocol F d) A C Z)
-      (exec (fot Bool).toProtocol (compSim (pvwOTSim F d) A) C Z) := by
-  have hreal : exec (pvwOTProtocol F d) A C Z =
-      exec (pvwOTProtocol F d) (dummyAdversary 2 _ _) C (absorbAdversary C A Z) :=
-    funext fun κ => funext fun z => exec_eq_exec_dummy (pvwOTProtocol F d) A C Z κ z
-  have hideal : exec (fot Bool).toProtocol (compSim (pvwOTSim F d) A) C Z =
-      exec (fot Bool).toProtocol (pvwOTSim F d) C (absorbAdversary C A Z) :=
-    funext fun κ => funext fun z => exec_compSim (fot Bool).toProtocol (pvwOTSim F d) A C Z κ z
-  rw [hreal, hideal]
-  obtain ⟨capA, hcapPoly, hcapReach⟩ := hZ.2
-  have hAZ : (absorbAdversary C A Z).IsPPT fotBoolPartyPort pvwOTRealNetPort :=
-    hZ.1.link_of_reachable (hA.1.liftAdversary (party := fotBoolPartyPort)) C capA hcapPoly
-      hcapReach
-  exact pvwOT_close_dummy F d hddh C (absorbAdversary C A Z) fun _ hdraw =>
-    isPPT_pvwDDHDistinguisher F C hAZ hdraw
-
-/-- **Designated computational UC witness for an arbitrary eligible adversary** (original to this
-library, #8377, #5293): pairs a `pvwOTSource`-eligible adversary `A` (any strict-PPT adversary
-over `pvwOTRealNetPort` and the control port `control`) with the simulator
-`compSim (pvwOTSim F d) A`, whose strict-PPT certificate is `isPPT_compSim_pvwOTSim`. The notion,
-the model and the role of each hypothesis are those of `pvwOT_emulatesOn_admissible_of_ddh`. -/
-theorem pvwOTWitness_of_ddh (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc)
-    {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
-    (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
-    (A : ExecAdversary 2 (OTInput Bool) (OTOutput Bool) PVWFullNetQ PVWFullNetR AdvQ AdvR)
-    (hA : (pvwOTSource control).Eligible control A) :
-    Computational.Witness fotBoolPartyPort control (pvwOTSource control)
-      (pvwOTTarget AdvQ AdvR) (pvwOTProtocol F d) (fot Bool).toProtocol A
-      (compSim (pvwOTSim F d) A) :=
-  ⟨⟨isPPT_compSim_pvwOTSim F hd control hA.1, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩,
-    fun C _ hZ => pvwOT_close_compSim F d hddh hA C hZ⟩
-
 /-- **Designated computational UC witness for the dummy adversary** (original to this library,
 #8377, #5293): pairs the dummy adversary directly with the simulator `pvwOTSim F d` (no
 forwarding wrapper around the simulator), whose strict-PPT certificate is `pvwOTSim_isPPT`.
@@ -1266,6 +1191,25 @@ theorem pvwOTDummyWitness_of_ddh (F : DecodablePrimeOrderGroupFamily) {d : ℕ �
         (RoutedNetR (OTOutput Bool) PVWFullNetR)) (pvwOTSim F d) :=
   ⟨⟨pvwOTSim_isPPT F hd, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩, fun C _ hZ =>
     pvwOT_close_dummy F d hddh C _ fun _ hdraw => isPPT_pvwDDHDistinguisher F C hZ.1 hdraw⟩
+
+/-- **Designated computational UC witness for an arbitrary eligible adversary** (original to this
+library, #8377, #5293): pairs a `pvwOTSource`-eligible adversary `A` (any strict-PPT adversary
+over `pvwOTRealNetPort` and the control port `control`) with the simulator
+`compSim (pvwOTSim F d) A`, whose strict-PPT certificate is `isPPT_compSim_pvwOTSim`. The notion,
+the model and the role of each hypothesis are those of `pvwOT_emulatesOn_admissible_of_ddh`. -/
+theorem pvwOTWitness_of_ddh (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
+    (hd : ComputableInPolyTime d encUnary F.encDesc)
+    {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
+    (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
+    (A : ExecAdversary 2 (OTInput Bool) (OTOutput Bool) PVWFullNetQ PVWFullNetR AdvQ AdvR)
+    (hA : (pvwOTSource control).Eligible control A) :
+    Computational.Witness fotBoolPartyPort control (pvwOTSource control)
+      (pvwOTTarget AdvQ AdvR) (pvwOTProtocol F d) (fot Bool).toProtocol A
+      (compSim (pvwOTSim F d) A) :=
+  (pvwOTDummyWitness_of_ddh F hd hddh).of_dummy
+    ⟨isPPT_compSim_pvwOTSim F hd control hA.1, trivial⟩
+    (fun C _ hZ => pvwOTSource_tests_dummy C (hZ.1.absorbAdversary_of_reachable hA.1 C hZ.2))
+    (fun _ _ hZ _ => ⟨hZ.1, trivial⟩)
 
 /-- **Computational UC emulation of `fot Bool` by the PVW08 dual-mode DDH 1-out-of-2 OT protocol,
 for every control port `control`** (original to this library, #8377, #5293). Under DDH,

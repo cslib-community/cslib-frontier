@@ -60,7 +60,6 @@ strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equival
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsCommitNetR_openMsg`: polynomial-time
   constructors for commitment-channel replies.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampCRS`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_elemLenBound`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeCommit`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeVerify`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeExtract`: the dual-mode primitives are
@@ -340,12 +339,6 @@ theorem length_clampCRS_le (bound : ℕ) (crs : CRSTriple) :
       (clampCRS bound crs).v.length ≤ bound :=
   ⟨length_clampWord_le _ _, length_clampWord_le _ _, length_clampWord_le _ _⟩
 
-/-- Word-level scalar multiplication of an encoded group element stays within `elemLenBound`. -/
-theorem length_smul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a : ℕ)
-    (x : F.Carrier desc) : (F.smul (desc, a, F.encode desc x)).length ≤ elemLenBound F desc := by
-  rw [F.smul_encode]
-  exact length_encode_le_elemLenBound F desc _
-
 /-! ### Polynomial-time certificates for the dual-mode primitives -/
 
 /-- Clamping a computed CRS triple to a computed unary bound is computable in polynomial time. -/
@@ -356,17 +349,6 @@ theorem length_smul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a : �
   encCRSTriple_mk_polyTime (computableInPolyTime_clampWord hb (encCRSTriple_h_polyTime hcrs))
     (computableInPolyTime_clampWord hb (encCRSTriple_u_polyTime hcrs))
     (computableInPolyTime_clampWord hb (encCRSTriple_v_polyTime hcrs))
-
-/-- The length bound `elemLenBound F desc` of a computed group description is computable in
-polynomial time, in unary. -/
-@[fun_prop] theorem computableInPolyTime_elemLenBound (F : PrimeOrderGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} (hd : ComputableInPolyTime d enc F.encDesc) :
-    ComputableInPolyTime (fun a => elemLenBound F (d a)) enc encUnary := by
-  have hlen : ComputableInPolyTime (fun a => (F.encDesc (d a)).length) enc encUnary :=
-    (ComputableInPolyTime.encoding_length F.encDesc).comp hd
-  exact (ComputableInPolyTime.const F.exists_length_encode_le.choose).unary_mul'
-    ((ComputableInPolyTime.unary_pow F.exists_length_encode_le.choose_spec.choose).comp
-      (hlen.unary_add' (.const 1)))
 
 /-- `dualModeCommit` on a computed group description, CRS triple, bit and binary exponent is
 computable in polynomial time. -/

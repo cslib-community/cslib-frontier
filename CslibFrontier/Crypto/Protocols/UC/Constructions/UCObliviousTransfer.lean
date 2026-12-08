@@ -107,35 +107,6 @@ receiver `1` submits `b`, the adversary aborts, and receiver `1` checks for `som
   let out ← ProbOracleComp.query (spec := PVWExecSpec) (.inl (1, .query))
   return decide (out = some .aborted)
 
-private theorem pvwClampRecvMsg_choosePK (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (α y : ZMod (F.order desc)) (b : Bool) (r : ℕ) :
-    pvwClampRecvMsg (pvwElemLenBound F desc)
-      (pvwChoosePK F desc (pvwCRSOfExponents F desc α y (α * y)) b r) =
-      pvwChoosePK F desc (pvwCRSOfExponents F desc α y (α * y)) b r := by
-  cases b <;>
-    simp only [pvwChoosePK, pvwCRSOfExponents, pvwClampRecvMsg, Bool.false_eq_true, ↓reduceIte,
-      F.smul_encode, F.add_encode,
-      pvwClampWord_of_le (length_encode_le_pvwElemLenBound F desc _)]
-
-private theorem pvwClampSendMsg_encryptPair_choosePK (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (α y : ZMod (F.order desc)) (b : Bool) (r s₀ t₀ s₁ t₁ : ℕ) (msgs : OTMessages Bool) :
-    let crs := pvwCRSOfExponents F desc α y (α * y)
-    pvwClampSendMsg (pvwElemLenBound F desc)
-      (pvwEncryptPair F desc crs (pvwChoosePK F desc crs b r) s₀ t₀ s₁ t₁ msgs) =
-      pvwEncryptPair F desc crs (pvwChoosePK F desc crs b r) s₀ t₀ s₁ t₁ msgs := by
-  have hbr : ∀ (br m : Bool) (s t : ℕ),
-      pvwClampCiphertext (pvwElemLenBound F desc)
-        (pvwEncryptBranch F desc (pvwCRSOfExponents F desc α y (α * y)) br
-          (pvwChoosePK F desc (pvwCRSOfExponents F desc α y (α * y)) b r) s t m) =
-        pvwEncryptBranch F desc (pvwCRSOfExponents F desc α y (α * y)) br
-          (pvwChoosePK F desc (pvwCRSOfExponents F desc α y (α * y)) b r) s t m := by
-    intro br m s t
-    cases b <;> cases br <;> cases m <;>
-      simp only [pvwEncryptBranch, pvwBranchPK, pvwWordSub, pvwChoosePK, pvwCRSOfExponents,
-        pvwClampCiphertext, Bool.false_eq_true, ↓reduceIte, F.smul_encode, F.add_encode,
-        pvwClampWord_of_le (length_encode_le_pvwElemLenBound F desc _)]
-  simp only [pvwEncryptPair, pvwClampSendMsg, hbr]
-
 private theorem runFrom_fixedCRS_honest (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (κ : ℕ) (α y : ZMod (F.order desc)) (msgs : OTMessages Bool) (b : Bool) :
     let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y)
@@ -149,8 +120,9 @@ private theorem runFrom_fixedCRS_honest (F : DecodablePrimeOrderGroupFamily) (de
   change Machine.closeEval (M.link (honestPVWOTEnv msgs b 0 [])) = _
   simp only [Machine.link, honestPVWOTEnv, Machine.runFrom_bind, Machine.runFrom_query,
     Machine.runFrom_pure, M, pvwFixedCRSMachine, pvwFixedCRSMachineWith, pvwSampleEncPairWith,
-    Finset.notMem_empty, h10, hclCrs, pvwClampRecvMsg_choosePK,
-    pvwClampSendMsg_encryptPair_choosePK, ↓reduceIte, StateT.run, ProbOracleComp.sample_pure,
+    Finset.notMem_empty, h10, hclCrs, pvwClampRecvMsg_choosePK_ofExponents,
+    pvwClampSendMsg_encryptPair_choosePK_ofExponents, ↓reduceIte, StateT.run,
+    ProbOracleComp.sample_pure,
     pure_bind, Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure,
     Machine.closeEval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
     Option.map_some, beq_self_eq_true, Bool.or_true, PMF.map_bind, PMF.pure_map,

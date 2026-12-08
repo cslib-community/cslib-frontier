@@ -24,6 +24,10 @@ Generic lazy-vs-eager single-draw pre-sampling rules for stateful PMF handlers r
 * `Cslib.ProbOracleComp.presampleRelate`: relational coupling pairing an oracle state `s` with a
   value recovered via `read s` (if already drawn) or freshly sampled from `dR`.
 
+* `Cslib.ProbOracleComp.writeOnceRelate`, `Cslib.ProbOracleComp.writeOnceEager`: the coupling and
+  the eager handler for a draw that the handler makes at most once and records in its state
+  through a flag `drawn : S → Bool`.
+
 ## Interface lemmas
 
 * `Cslib.ProbOracleComp.presampleRelate_fst_eq`: every pair in the support of `presampleRelate`
@@ -39,6 +43,9 @@ Generic lazy-vs-eager single-draw pre-sampling rules for stateful PMF handlers r
 
 * `Cslib.ProbOracleComp.runWith_presample`: lifting a single-step pre-sampling commutation to full
   adaptive `ProbOracleComp` executions via `runWith`.
+* `Cslib.ProbOracleComp.runWith_writeOnce_eq_bind`: a write-once draw can be made up front; its
+  step hypotheses are discharged with `Cslib.ProbOracleComp.writeOnce_fresh_const`,
+  `Cslib.ProbOracleComp.writeOnce_fresh_draw` and `Cslib.ProbOracleComp.writeOnce_fresh_pure`.
 -/
 
 public section
@@ -226,5 +233,96 @@ theorem presample_coord_self {α ι σ τ R : Type} [DecidableEq ι] {d₀ : PMF
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨s', r⟩ hm => ?_
   obtain rfl := presampleRelate_fst_eq hm
   simp only [pmf_norm, Function.comp_def]
+
+/-! ### Write-once draws recorded in the handler state -/
+
+/-- Pre-sampling coupling relation for a write-once draw tracked by `drawn : S → Bool`. -/
+@[expose] noncomputable def writeOnceRelate {S R : Type} (drawn : S → Bool) (dR : PMF R)
+    (s : S) : PMF (S × Option R) :=
+  if drawn s then PMF.pure (s, none) else dR.map fun r => (s, some r)
+
+/-- Eagerly pre-sampled handler corresponding to `step` once `r` is drawn upfront. Does not depend
+on the draw distribution `dR`. -/
+@[expose] noncomputable def writeOnceEager {Query S R : Type} {spec : Query → Type}
+    (step : PMF R → (q : Query) → StateT S PMF (spec q)) (drawn : S → Bool) (r₀ : R)
+    (q : Query) : StateT (S × Option R) PMF (spec q)
+  | (s, some r) =>
+      (step (PMF.pure r) q s).map fun p => (p.1, (p.2, if drawn p.2 then none else some r))
+  | (s, none) =>
+      (step (PMF.pure r₀) q s).map fun p => (p.1, (p.2, none))
+
+/-- Generic write-once pre-sampling lemma: if `step dR` uses `dR` at most once (moving `drawn` from
+`false` to `true`), then running `step dR` from `s₀` equals drawing `r ~ dR` upfront and running
+the `dR`-independent eager handler `writeOnceEager step drawn r₀`. -/
+theorem runWith_writeOnce_eq_bind {Query α S R : Type} {spec : Query → Type}
+    (step : PMF R → (q : Query) → StateT S PMF (spec q)) (drawn : S → Bool) (r₀ : R)
+    (dR : PMF R) (s₀ : S) (h₀ : drawn s₀ = false)
+    (hspent : ∀ q s, drawn s = true →
+      step dR q s = step (PMF.pure r₀) q s ∧
+        ∀ p ∈ (step (PMF.pure r₀) q s).support, drawn p.2 = true)
+    (hfresh : ∀ q s, drawn s = false →
+      (step dR q s).bind (fun p => (writeOnceRelate drawn dR p.2).map (p.1, ·)) =
+        dR.bind fun r => (step (PMF.pure r) q s).map fun p =>
+          (p.1, (p.2, if drawn p.2 then none else some r)))
+    (prog : ProbOracleComp spec α) :
+    (ProbOracleComp.runWith (step dR) prog s₀).map Prod.fst =
+      dR.bind fun r =>
+        (ProbOracleComp.runWith (writeOnceEager step drawn r₀) prog (s₀, some r)).map Prod.fst := by
+  have hsim := runWith_map_fst_simulation_of_invariant (step dR) (writeOnceEager step drawn r₀)
+    (writeOnceRelate drawn dR) (fun _ => True) (fun _ _ _ _ _ _ => trivial) (fun q s _ => by
+      cases hd : drawn s with
+      | true =>
+        obtain ⟨heq, hsupp⟩ := hspent q s hd
+        rw [heq]
+        simp only [writeOnceRelate, writeOnceEager, hd, ↓reduceIte, PMF.pure_bind,
+          ← PMF.bind_pure_comp]
+        refine PMF.bind_congr_on_support _ _ _ fun p hp => ?_
+        simp only [hsupp p hp, ↓reduceIte, PMF.pure_bind, Function.comp_def]
+      | false =>
+        simp only [writeOnceRelate, hd, Bool.false_eq_true, ↓reduceIte, PMF.bind_map]
+        exact hfresh q s hd) prog s₀ trivial
+  rw [hsim]
+  simp only [writeOnceRelate, h₀, Bool.false_eq_true, ↓reduceIte, PMF.bind_map]
+  rfl
+
+/-- Fresh-step helper: a `dR`-independent transition preserving `drawn = false` commutes with
+`writeOnceRelate`. -/
+theorem writeOnce_fresh_const {α S R : Type} {drawn : S → Bool} {dR : PMF R}
+    (m : PMF (α × S)) (hm : ∀ p ∈ m.support, drawn p.2 = false) :
+    m.bind (fun p => (writeOnceRelate drawn dR p.2).map (p.1, ·)) =
+      dR.bind fun r => m.map fun p => (p.1, (p.2, if drawn p.2 then none else some r)) := by
+  have h1 : m.bind (fun p => (writeOnceRelate drawn dR p.2).map (p.1, ·)) =
+      m.bind fun p => dR.bind fun r => PMF.pure (p.1, (p.2, some r)) := by
+    refine PMF.bind_congr_on_support _ _ _ fun p hp => ?_
+    simp only [writeOnceRelate, hm p hp, Bool.false_eq_true, ↓reduceIte,
+      ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  have h2 : dR.bind (fun r => m.map fun p => (p.1, (p.2, if drawn p.2 then none else some r))) =
+      dR.bind fun r => m.bind fun p => PMF.pure (p.1, (p.2, some r)) := by
+    refine congrArg dR.bind (funext fun r => ?_)
+    rw [← PMF.bind_pure_comp]
+    refine PMF.bind_congr_on_support _ _ _ fun p hp => ?_
+    simp only [hm p hp, Bool.false_eq_true, ↓reduceIte, Function.comp_def]
+  rw [h1, h2, PMF.bind_comm]
+
+/-- Fresh-step helper: a single `dR`-draw step setting `drawn = true` commutes with
+`writeOnceRelate`. -/
+theorem writeOnce_fresh_draw {α S R : Type} {drawn : S → Bool} {dR : PMF R}
+    (k : R → PMF (α × S)) (hk : ∀ r, ∀ p ∈ (k r).support, drawn p.2 = true) :
+    (dR.bind k).bind (fun p => (writeOnceRelate drawn dR p.2).map (p.1, ·)) =
+      dR.bind fun r => (k r).map fun p => (p.1, (p.2, if drawn p.2 then none else some r)) := by
+  rw [PMF.bind_bind]
+  refine congrArg dR.bind (funext fun r => ?_)
+  rw [← PMF.bind_pure_comp]
+  refine PMF.bind_congr_on_support _ _ _ fun p hp => ?_
+  simp only [writeOnceRelate, hk r p hp, ↓reduceIte, PMF.pure_map, Function.comp_def]
+
+/-- Fresh-step helper for a deterministic `PMF.pure` transition preserving `drawn = false`. -/
+theorem writeOnce_fresh_pure {α S R : Type} (drawn : S → Bool) {dR : PMF R}
+    (a : α) {s : S} (hs : drawn s = false) :
+    (PMF.pure (a, s)).bind (fun p => (writeOnceRelate drawn dR p.2).map (p.1, ·)) =
+      dR.bind fun r => (PMF.pure (a, s)).map fun p =>
+        (p.1, (p.2, if drawn p.2 then none else some r)) :=
+  writeOnce_fresh_const (PMF.pure (a, s)) fun p hp => by
+    rw [PMF.mem_support_pure_iff] at hp; subst hp; exact hs
 
 end Cslib.ProbOracleComp
