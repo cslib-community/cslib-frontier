@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: local-only (test suite)
 
-import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Evaluation
+import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Update
 
 set_option linter.privateModule false
 
@@ -16,6 +16,7 @@ set_option linter.privateModule false
 
 The valid example checks both positions of a two-block message, zero-padding of
 short inner replies and the outer reply cap. The invalid example rejects a partial block.
+The update fixture flips the tag when replacing the second block.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -32,5 +33,19 @@ example :
     pmac0WordEval (fun _ => 5) (fun _ => 2) (fun _ => 3) (fun _ => 1) (fun _ => 1)
       (fun _ _ => [true]) (fun _ digest => digest)
       ⟨0, [true], [], [], [true]⟩ = [] := by decide
+
+private def updateInner (_ word : List Bool) : List Bool :=
+  [BitString.binaryValue word == 2 || BitString.binaryValue word == 3]
+
+private def updateOuter (key digest : List Bool) : List Bool :=
+  [key.headD false ^^ digest.headD false]
+
+-- Position one shifts the old and new blocks to 3 and 4. At position zero both
+-- encoded blocks would give the same contribution, leaving the old tag unchanged.
+example :
+    pmac0WordUpdate (fun _ => 5) (fun _ => 2) (fun _ => 3) (fun _ => 1) (fun _ => 1)
+      updateInner updateOuter updateOuter
+      ⟨0, [true], [], [true], 1, [false, false, true], [false, true, false], [false]⟩ =
+      [true] := by decide
 
 end Cslib.Crypto.PRF.Tests
