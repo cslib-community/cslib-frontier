@@ -916,12 +916,12 @@ private theorem ideal_guardedConflictDistinguisher_le (seed : ℕ → ProbComp (
     exact ⟨a, ha, b, hb, fun h => hne (Subtype.ext (hea.symm.trans (h.trans heb))),
       by simpa only [hea, heb] using hprefix⟩
 
-/-- Concrete word-model step toward [BonehShoup2023], v0.6, Theorem 6.9, printed p. 237,
-equation (6.22), with `Q.choose 2 * ε n` counting unordered pairs of queries. The guarded
+/-- Concrete bound for equation (6.22) of [BonehShoup2023], v0.6, Theorem 6.9, printed p. 237,
+in the word model, with `Q.choose 2 * ε n` counting unordered pairs of queries. The guarded
 output and conflict distinguishers are strict oracle-PPT and prefix-free. The same programs
 work at every level and query cap, and each preserves the source's external query budget.
-The seed and the uniform PRF key are sampled independently. The bounded-block specialization,
-the CMAC instance, and independent source checking and registration are tracked in #5801. -/
+The seed and the uniform PRF key are sampled independently. This bound accompanies the
+bounded-block asymptotic theorem in the `randomized-prefix-free-prf-composition` result entry. -/
 theorem exists_prefixFreeReductions_randomizedPrecomposition
     {seed : ℕ → ProbComp (List Bool)} {valid targetValid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool → List Bool} {outLen : ℕ → ℕ}
@@ -979,8 +979,9 @@ uniform `n`-bit PRF key and an independent efficiently samplable encoding key. V
 predicates describe the source and target word domains, with malformed queries getting empty
 replies. Valid encodings must lie in the target query domain, and randomized prefix-freeness
 is required only on the source domain. The two certified reductions give the concrete pair
-factor `Q.choose 2 * ε` in place of the coarser factor in (6.22). The textbook's bounded
-block-domain specialization and the CMAC instance are tracked in #5801. -/
+factor `Q.choose 2 * ε` in place of the coarser factor in (6.22).
+See `randomizedBlockPrecomposition_indistinguishable` for the
+bounded-block source specialization. -/
 theorem randomizedPrecomposition_indistinguishable
     {seed : ℕ → ProbComp (List Bool)} {valid targetValid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool → List Bool} {outLen : ℕ → ℕ}
@@ -1009,12 +1010,12 @@ theorem randomizedPrecomposition_indistinguishable
   negligible using fun n => (hbound n (Q n) (by simpa only [Q, List.length_nil, Nat.add_zero]
     using (hbudget n []).1)).2.2
 
-/-- Bounded-block composition in the strict oracle-PPT word model, a step toward
-[BonehShoup2023], v0.6, Theorem 6.9, pp. 237–238. The evaluator concatenates at most
+/-- Theorem 6.9 of [BonehShoup2023], v0.6, pp. 237–238, in the strict oracle-PPT
+bounded-block word model. The evaluator concatenates at most
 `maxBlocks n` bit blocks on valid source queries, and randomized prefix-freeness ensures
 the output is nonempty. The target PRF accepts nonempty aligned words within the cap.
-Width zero is allowed at levels where the source domain is empty. The independent source
-check and registration are tracked in #5801. -/
+Width zero is allowed at levels where the source domain is empty. The independently checked
+scope is recorded in the `randomized-prefix-free-prf-composition` result entry. -/
 theorem randomizedBlockPrecomposition_indistinguishable
     {seed : ℕ → ProbComp (List Bool)} {valid : ℕ → List Bool → Bool}
     {blockWidth maxBlocks outLen : ℕ → ℕ}
