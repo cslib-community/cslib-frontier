@@ -43,7 +43,8 @@ register_result "ffnr-p-eq-np-implies-q" where
     the unrelativized statement."
 
 register_result "ffnr-q-karp-levin" where
-  title := "Proposition Q holds exactly when every Karp reduction between NP sets is a Levin reduction"
+  title := "Proposition Q holds exactly when every Karp reduction between NP sets is a Levin \
+    reduction"
   topic := "structural complexity"
   sources := [
     { paper := FennerFortnowNaikRogers2003, theorem := unverified, locator := unverified }
