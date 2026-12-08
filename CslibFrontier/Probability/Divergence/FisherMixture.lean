@@ -37,10 +37,11 @@ Gaussian floor's. So the `fisher_bound` noise model is never weaker than `gaussi
   `Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le` for Gaussian noise alone.
 
 The general fact behind this, that adding independent noise does not increase Fisher information,
-follows from Stam's inequality `1 / J (X + Y) ≥ 1 / J (X) + 1 / J (Y)` ([Stam1959]; see also
-[Blachman1965]); the bibliographic data of both papers were checked on Crossref, but the papers
-were not read here. The derivation in this file (convexity over a finite mixture) is ours and
-does not use Stam's inequality.
+is usually derived from Stam's inequality `1 / J (X + Y) ≥ 1 / J (X) + 1 / J (Y)` for independent
+`X` and `Y` ([Stam1959]; see also [Blachman1965]). That statement and its attribution are from
+memory: the bibliographic data of both papers were checked on Crossref, but the papers were not
+read here. The derivation in this file (convexity over a finite mixture, by Cauchy–Schwarz) is
+ours and does not use Stam's inequality.
 
 ## Main results
 
@@ -56,7 +57,7 @@ does not use Stam's inequality.
 * [A. J. Stam, *Some inequalities satisfied by the quantities of information of Fisher and
   Shannon*][Stam1959], Information and Control 2 (2), 1959, pp. 101–112,
   doi:10.1016/S0019-9958(59)90348-1 (not read here).
-* [N. M. Blachman, *The convolution inequality for entropy powers*][Blachman1965], IEEE Trans.
+* [N. Blachman, *The convolution inequality for entropy powers*][Blachman1965], IEEE Trans.
   Inform. Theory 11 (2), 1965, pp. 267–271, doi:10.1109/TIT.1965.1053768 (not read here).
 -/
 
