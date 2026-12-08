@@ -391,6 +391,56 @@ private theorem prevSlot_one_eq_pred {k q : ℕ} (σ : Schedule k q)
   rw [InWindow, hpb, abs_sub_comm] at hnot
   exact hnot hstep
 
+private abbrev scheduleEdge {k q : ℕ} (σ : Schedule k q)
+    (a : Fin (2 * k + 1)) (u v : Fin q) : Prop :=
+  if _h0 : a.val = 0 then u.val + 1 = v.val
+  else
+    let ℓ : Fin k := ⟨(a.val - 1) / 2, by have := a.isLt; omega⟩
+    let η : Fin 3 := if (a.val - 1) % 2 = 0 then ⟨0, by decide⟩ else ⟨2, by decide⟩
+    u.val + 1 < v.val ∧ ∃ η', prevSlot σ v ℓ η = some (u, η')
+
+private theorem scheduleMultiPushdownGraph_nonCrossing {k q : ℕ} (σ : Schedule k q)
+    (a : Fin (2 * k + 1)) : IsNonCrossing (scheduleEdge σ a) := by
+  by_cases ha0 : a.val = 0
+  · refine ⟨fun u v h => ?_, fun u₁ v₁ u₂ v₂ h₁ h₂ hc => ?_⟩
+    · simp only [scheduleEdge, ha0, ↓reduceDIte] at h
+      exact Fin.lt_def.mpr (by omega)
+    · simp only [scheduleEdge, ha0, ↓reduceDIte] at h₁ h₂
+      have : u₁.val < u₂.val := hc.1
+      have : u₂.val < v₁.val := hc.2.1
+      omega
+  · refine ⟨fun u v h => ?_, fun u₁ v₁ u₂ v₂ h₁ h₂ hc => ?_⟩
+    · simp only [scheduleEdge, ha0, ↓reduceDIte] at h
+      exact Fin.lt_def.mpr (by omega)
+    · simp only [scheduleEdge, ha0, ↓reduceDIte] at h₁ h₂
+      set η : Fin 3 := if (a.val - 1) % 2 = 0 then ⟨0, by decide⟩ else ⟨2, by decide⟩
+      have hη : η = ⟨0, by decide⟩ ∨ η = ⟨2, by decide⟩ := by
+        dsimp only [η]
+        split_ifs <;> simp
+      obtain ⟨hg₁, η₁', hp₁⟩ := h₁
+      obtain ⟨hg₂, η₂', hp₂⟩ := h₂
+      obtain ⟨hge₁, hu₁v₁, -⟩ := prevSlot_excursion σ hη hg₁ hp₁
+      obtain ⟨hge₂, hu₂v₂, -⟩ := prevSlot_excursion σ hη hg₂ hp₂
+      have hA := hge₁ u₂ hc.1 hc.2.1
+      have hB := hge₂ v₁ hc.2.1 hc.2.2
+      simp only [portBlock] at hA hB
+      rcases hη with h | h <;>
+        · rw [h] at hA hB
+          simp only [Nat.cast_zero, Nat.cast_ofNat] at hA hB
+          omega
+
+private theorem scheduleMultiPushdownGraph_inDeg_le_one {k q : ℕ} (σ : Schedule k q)
+    (a : Fin (2 * k + 1)) (u₁ u₂ v : Fin q)
+    (h₁ : scheduleEdge σ a u₁ v) (h₂ : scheduleEdge σ a u₂ v) : u₁ = u₂ := by
+  by_cases ha0 : a.val = 0
+  · simp only [scheduleEdge, ha0, ↓reduceDIte] at h₁ h₂
+    exact Fin.ext (by omega)
+  · simp only [scheduleEdge, ha0, ↓reduceDIte] at h₁ h₂
+    obtain ⟨-, η₁', hp₁⟩ := h₁
+    obtain ⟨-, η₂', hp₂⟩ := h₂
+    have heq := Option.some.inj (hp₁.symm.trans hp₂)
+    exact congrArg Prod.fst heq
+
 /-- The HPV block-dependency graph of a `k`-work-tape movement schedule `σ : Schedule k q` as a
 `MultiPushdownGraph (2 * k + 1) q`: layer `0` is the control spine `(u, u + 1)`, and layers
 `1 + 2 * ℓ` and `2 + 2 * ℓ` are the right- and left-excursion return edges on work tape `ℓ`. -/
@@ -402,41 +452,8 @@ def scheduleMultiPushdownGraph {k q : ℕ} (σ : Schedule k q) :
       let ℓ : Fin k := ⟨(a.val - 1) / 2, by have := a.isLt; omega⟩
       let η : Fin 3 := if (a.val - 1) % 2 = 0 then ⟨0, by decide⟩ else ⟨2, by decide⟩
       u.val + 1 < v.val ∧ ∃ η', prevSlot σ v ℓ η = some (u, η')
-  nonCrossing a := by
-    by_cases ha0 : a.val = 0
-    · refine ⟨fun u v h => ?_, fun u₁ v₁ u₂ v₂ h₁ h₂ hc => ?_⟩
-      · simp only [ha0, ↓reduceDIte] at h; exact Fin.lt_def.mpr (by omega)
-      · simp only [ha0, ↓reduceDIte] at h₁ h₂
-        have : u₁.val < u₂.val := hc.1
-        have : u₂.val < v₁.val := hc.2.1
-        omega
-    · refine ⟨fun u v h => ?_, fun u₁ v₁ u₂ v₂ h₁ h₂ hc => ?_⟩
-      · simp only [ha0, ↓reduceDIte] at h
-        exact Fin.lt_def.mpr (by omega)
-      · simp only [ha0, ↓reduceDIte] at h₁ h₂
-        set η : Fin 3 := if (a.val - 1) % 2 = 0 then ⟨0, by decide⟩ else ⟨2, by decide⟩
-        have hη : η = ⟨0, by decide⟩ ∨ η = ⟨2, by decide⟩ := by
-          dsimp only [η]
-          split_ifs <;> simp
-        obtain ⟨hg₁, η₁', hp₁⟩ := h₁
-        obtain ⟨hg₂, η₂', hp₂⟩ := h₂
-        obtain ⟨hge₁, hu₁v₁, -⟩ := prevSlot_excursion σ hη hg₁ hp₁
-        obtain ⟨hge₂, hu₂v₂, -⟩ := prevSlot_excursion σ hη hg₂ hp₂
-        have hA := hge₁ u₂ hc.1 hc.2.1
-        have hB := hge₂ v₁ hc.2.1 hc.2.2
-        simp only [portBlock] at hA hB
-        rcases hη with h | h <;>
-          · rw [h] at hA hB
-            simp only [Nat.cast_zero, Nat.cast_ofNat] at hA hB
-            omega
-  inDeg_le_one a u₁ u₂ v h₁ h₂ := by
-    by_cases ha0 : a.val = 0
-    · simp only [ha0, ↓reduceDIte] at h₁ h₂; exact Fin.ext (by omega)
-    · simp only [ha0, ↓reduceDIte] at h₁ h₂
-      obtain ⟨-, η₁', hp₁⟩ := h₁
-      obtain ⟨-, η₂', hp₂⟩ := h₂
-      have heq := Option.some.inj (hp₁.symm.trans hp₂)
-      exact congrArg Prod.fst heq
+  nonCrossing := scheduleMultiPushdownGraph_nonCrossing σ
+  inDeg_le_one := scheduleMultiPushdownGraph_inDeg_le_one σ
 
 /-- Every spine edge `(u, u + 1)` is an edge of `scheduleMultiPushdownGraph σ`. -/
 theorem scheduleMultiPushdownGraph_adj_of_succ {k q : ℕ} (σ : Schedule k q)
