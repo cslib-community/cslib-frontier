@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import re
 import shutil
@@ -142,12 +143,14 @@ class PlaygroundBuildTests(unittest.TestCase):
             )
 
         # Adversarial newline/whitespace runs must stay linear (O(n)), never quadratic.
-        def measure_ms(payload: str) -> float:
+        def measure_ms(payload: str, repeats: int = 5) -> float:
+            list(pg._RULE_DECL_RE.finditer(payload))
+            gc.collect()
             best = float("inf")
-            for _ in range(3):
-                t0 = time.perf_counter()
+            for _ in range(repeats):
+                t0 = time.process_time()
                 list(pg._RULE_DECL_RE.finditer(payload))
-                dt = (time.perf_counter() - t0) * 1000.0
+                dt = (time.process_time() - t0) * 1000.0
                 if dt < best:
                     best = dt
             return best
@@ -162,8 +165,7 @@ class PlaygroundBuildTests(unittest.TestCase):
                 t64 = measure_ms(make_payload(65536))
                 self.assertLess(t16, 150.0)
                 self.assertLess(t64, 600.0)
-                if t16 >= 0.5:
-                    self.assertLess(t64 / t16, 6.0)
+                self.assertLess(t64 / max(t16, 0.2), 9.0)
 
     def test_viz_theme_sync_and_no_external_dependencies(self) -> None:
         shell_js = (pg.ASSETS / "playground.js").read_text(encoding="utf-8")

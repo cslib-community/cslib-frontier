@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import call, patch
 
@@ -942,8 +943,12 @@ class ReviewRecordTests(unittest.TestCase):
         # Valid unfenced Supersedes lines (with —, -, :, backticks, bullet/bold) clear it.
         for extra in (
                 "Supersedes: rev-b — name matches cited theorem",
+                "Supersedes: rev-b – name matches cited theorem",
                 "Supersedes: rev-b - name matches cited theorem",
+                "Supersedes: rev-b -- name matches cited theorem",
+                "Supersedes: rev-b\t-\tname matches cited theorem",
                 "Supersedes: rev-b: name matches cited theorem",
+                "Supersedes: rev-b : name matches cited theorem",
                 "Supersedes: `rev-b` — name matches cited theorem",
                 "- **Supersedes:** rev-b — name matches cited theorem",
                 "1. **Supersedes**: rev-b — name matches cited theorem"):
@@ -951,6 +956,21 @@ class ReviewRecordTests(unittest.TestCase):
                 override = post(f"**APPROVE** at {SHA} by rev-a\n\n{extra}",
                                 "2026-11-25T04:40:00Z", "app")
                 self.assertEqual(self.check(changes, override)[0], [])
+        # Triple hyphens, missing whitespace before `-`, and non-separated colons do not split.
+        for bad in (
+                "Supersedes: rev-b --- name matches cited theorem",
+                "Supersedes: rev-b:reason",
+                "Supersedes: - rev-b"):
+            with self.subTest(rejected_sep=bad):
+                self.assertFalse(queue_pr.supersedes(bad, "rev-b"))
+        # Untrusted comment whitespace cannot trigger quadratic backtracking in `SUPERSEDES_SEP`.
+        for fn in (
+                lambda: queue_pr.SUPERSEDES_SEP.split(" " * 16000, maxsplit=1),
+                lambda: queue_pr.supersedes("Supersedes: rev-b" + " " * 16000 + "x", "rev-b"),
+                lambda: queue_pr.supersedes("Supersedes: rev-b" + " ---" * 4000 + "x", "rev-b")):
+            start = time.process_time()
+            fn()
+            self.assertLess(time.process_time() - start, 0.25)
 
     def test_unlabelled_request_changes_requires_supersedes_reason(self) -> None:
         changes = post(f"**REQUEST_CHANGES** at {SHA}\n\nMissing check.",

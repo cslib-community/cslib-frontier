@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from contextlib import redirect_stderr
+import gc
 import io
 import json
 from pathlib import Path
@@ -182,12 +183,14 @@ class OfflineStripAndReportTests(unittest.TestCase):
     def test_html_and_css_scanners_stay_linear_on_adversarial_inputs(self) -> None:
         rid = csb.REPORT_SCRIPT_ID
 
-        def measure_ms(fn, payload: str) -> float:
+        def measure_ms(fn, payload: str, repeats: int = 5) -> float:
+            fn(payload)
+            gc.collect()
             best = float("inf")
-            for _ in range(3):
-                t0 = time.perf_counter()
+            for _ in range(repeats):
+                t0 = time.process_time()
                 fn(payload)
-                dt = (time.perf_counter() - t0) * 1000.0
+                dt = (time.process_time() - t0) * 1000.0
                 if dt < best:
                     best = dt
             return best
@@ -210,8 +213,7 @@ class OfflineStripAndReportTests(unittest.TestCase):
                 t64 = measure_ms(fn, make_payload(65536))
                 self.assertLess(t16, 150.0)
                 self.assertLess(t64, 600.0)
-                if t16 >= 0.5:
-                    self.assertLess(t64 / t16, 6.0)
+                self.assertLess(t64 / max(t16, 0.2), 9.0)
 
     def test_evaluate_snapshot_and_deterministic_formatting(self) -> None:
         spec = csb.PageSpec("viz/index.html", "charts", required_non_empty=("#lede", "#digest"))

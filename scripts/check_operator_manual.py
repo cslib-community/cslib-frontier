@@ -168,7 +168,8 @@ LIST_ITEM = re.compile(r" {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)")
 HEADING = re.compile(r"\s*#{1,6}(?:[ \t]|$)")
 BLOCK_LINE = re.compile(
     r"\s*(?:\||=+\s*$|<!--|</?(?:address|article|aside|blockquote|details|div|dl|figure|footer"
-    r"|form|h[1-6]|header|hr|ol|p|pre|section|summary|table|ul)\b)|(?: {0,3}[-*_][ \t]*){3,}$",
+    r"|form|h[1-6]|header|hr|ol|p|pre|section|summary|table|ul)\b)"
+    r"| {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$",
     re.I)
 REFERENCE = re.compile(r" {0,3}\[[^\]]+\]:\s")
 LIST_AFTER_PARAGRAPH = ("list item directly after a paragraph line (add a blank line before the "
@@ -233,7 +234,13 @@ def labelled_links(text: str) -> list[tuple[int, str, str]]:
         url = definitions.get((ref or raw_label).casefold())
         if url is not None:
             found.append((link.start(), label, url))
-    return [(masked.count("\n", 0, start) + 1, label, url) for start, label, url in sorted(found)]
+    result: list[tuple[int, str, str]] = []
+    line_no, prev = 1, 0
+    for start, label, url in sorted(found):
+        line_no += masked.count("\n", prev, start)
+        prev = start
+        result.append((line_no, label, url))
+    return result
 
 
 def lists_after_paragraphs(text: str) -> list[int]:
@@ -261,15 +268,51 @@ def lists_after_paragraphs(text: str) -> list[int]:
     return found
 
 
+_ANCHOR_ID = re.compile(r'\sid=(?:"([^"]+)"|\'([^\']+)\')')
+_ATX_HEADING = re.compile(r" {0,3}#{1,6}[ \t]+(\S.*)")
+_HEADING_LINK = re.compile(r"\[([^\[\]]+)\]\([^()]*\)")
+_HEADING_REF_LINK = re.compile(r"\[([^\[\]]+)\]\[[^\[\]]*\]")
+_HEADING_HTML = re.compile(r"<[^<>]+>")
+_HEADING_PUNCT = re.compile(r"[^\w\-\s]")
+
+
+def _html_anchor_ids(active: str) -> set[str]:
+    """Extract `id="..."` / `id='...'` values from HTML `<a ...>` tags in linear time."""
+    found: set[str] = set()
+    pos, n, gt = 0, len(active), -1
+    while (start := active.find("<a", pos)) != -1:
+        after = start + 2
+        if after >= n or not active[after].isspace():
+            pos = after
+            continue
+        if gt < after:
+            gt = active.find(">", after)
+            if gt == -1:
+                break
+        lt = active.find("<", after, gt)
+        if lt != -1:
+            pos = lt
+            continue
+        if match := _ANCHOR_ID.search(active, after, gt):
+            found.add(match[1] or match[2])
+        pos = gt + 1
+    return found
+
+
 def anchors(text: str) -> set[str]:
     # GitHub-style heading IDs, including repeated headings and explicit HTML IDs.
     active = prose(text)
-    found = set(re.findall(r'<a\s+(?:[^>]*?\s)?id=["\']([^"\']+)', active))
+    found = _html_anchor_ids(active)
     counts: dict[str, int] = {}
-    for heading in re.findall(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", active, re.M):
-        heading = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", heading)
-        heading = re.sub(r"<[^>]+>", "", html.unescape(heading)).lower()
-        slug = re.sub(r"[^\w\-\s]", "", heading).replace(" ", "-")
+    for line in active.splitlines():
+        match = _ATX_HEADING.match(line)
+        if not match:
+            continue
+        heading = match[1].rstrip(" \t").rstrip("#").rstrip(" \t")
+        heading = _HEADING_LINK.sub(r"\1", heading)
+        heading = _HEADING_REF_LINK.sub(r"\1", heading)
+        heading = _HEADING_HTML.sub("", html.unescape(heading)).lower()
+        slug = _HEADING_PUNCT.sub("", heading).replace(" ", "-")
         number = counts.get(slug, 0)
         counts[slug] = number + 1
         found.add(slug if number == 0 else f"{slug}-{number}")
@@ -560,8 +603,25 @@ def check(repo: Path, manual: Path | None = None) -> dict:
     allowed_stale: set[tuple[str, int]] = set()
     file_data: dict[Path, tuple[list[str], list[int], list[str]]] = {}
     sources: dict[Path, dict[str, list[tuple[int, int]]]] = {}
+    doc_texts: dict[Path, str] = {}
+    doc_links: dict[Path, list[str]] = {}
+    md_anchors: dict[Path, set[str]] = {}
     unnamed: set[tuple[Path, str]] = set()
     visual_counts = {'diagrams': 0, 'worked_examples': 0}
+
+    def read_doc(path: Path) -> str:
+        text = doc_texts.get(path)
+        if text is None:
+            text = path.read_text()
+            doc_texts[path] = text
+        return text
+
+    def target_anchors(target: Path) -> set[str]:
+        found = md_anchors.get(target)
+        if found is None:
+            found = anchors(read_doc(target))
+            md_anchors[target] = found
+        return found
 
     def lean_file_data(target: Path) -> tuple[list[str], list[int], list[str]]:
         if target not in file_data:
@@ -575,19 +635,21 @@ def check(repo: Path, manual: Path | None = None) -> dict:
 
     for doc in documents:
         doc_frozen = is_frozen(doc)
+        doc_text = read_doc(doc)
         try:
-            for key, value in check_markup(doc.read_text()).items():
+            for key, value in check_markup(doc_text).items():
                 visual_counts[key] += value
         except ValueError as error:
             errors.append(f'{doc.relative_to(manual)}: {error}')
         errors.extend(f"{doc.relative_to(manual)}: Line {number}: {LIST_AFTER_PARAGRAPH}"
-                      for number in lists_after_paragraphs(doc.read_text()))
+                      for number in lists_after_paragraphs(doc_text))
         if doc == manual / "sources.md":
             errors.extend(f"sources.md: Line {number}: {SOURCES_LINE_FORMAT}"
-                          for number in sources_format.unformatted(doc.read_text()))
-        urls, undefined = links(doc.read_text())
+                          for number in sources_format.unformatted(doc_text))
+        urls, undefined = links(doc_text)
+        doc_links[doc] = urls
         errors.extend(f"{doc.relative_to(manual)}: undefined reference [{key}]" for key in undefined)
-        for number, label, url in labelled_links(doc.read_text()):
+        for number, label, url in labelled_links(doc_text):
             parsed = urlsplit(html.unescape(url))
             locator = CITATION_LOCATOR.search(label)
             if parsed.scheme or parsed.netloc or not parsed.fragment or not locator:
@@ -616,7 +678,7 @@ def check(repo: Path, manual: Path | None = None) -> dict:
             fragment = unquote(parsed.fragment)
             if unchecked:
                 continue
-            if fragment and target.suffix == ".md" and fragment not in anchors(target.read_text()):
+            if fragment and target.suffix == ".md" and fragment not in target_anchors(target):
                 errors.append(f"{doc.relative_to(manual)}: missing Markdown anchor: {url}")
             elif fragment and target.suffix == ".lean" and re.fullmatch(r"L\d+(?:-L\d+)?", fragment):
                 target_lines, target_depths, _ = lean_file_data(target)
@@ -630,7 +692,7 @@ def check(repo: Path, manual: Path | None = None) -> dict:
                     unnamed.add((target, fragment))
         # Name check, for anchors that start some declaration. A `STALE_SOURCE_ANCHORS` entry
         # also tolerates an anchor that fails only this check.
-        for display, url in () if doc_frozen else link_texts(doc.read_text()):
+        for display, url in () if doc_frozen else link_texts(doc_text):
             parsed = urlsplit(html.unescape(url))
             fragment = unquote(parsed.fragment)
             if parsed.scheme or parsed.netloc or not parsed.path.endswith(".lean") or \
@@ -682,7 +744,7 @@ def check(repo: Path, manual: Path | None = None) -> dict:
             errors.append(f"{manifest.relative_to(manual)}: {exc}")
     ids, observed, excerpt_results = set(), {}, []
     for doc in (manual / "workflows").glob("*.md"):
-        blocks, lean_count = _extract_lean_excerpts(doc.read_text())
+        blocks, lean_count = _extract_lean_excerpts(read_doc(doc))
         if len(blocks) != lean_count:
             errors.append(f"{doc.relative_to(manual)}: unregistered Lean block")
         for key, body in blocks:
@@ -717,10 +779,18 @@ def check(repo: Path, manual: Path | None = None) -> dict:
         if len(positions) != 1:
             errors.append(f"{key}: expected one exact source match, found {len(positions)} in {row['source_path']}")
             continue
-        doc_urls, _ = links(doc.read_text())
-        linked = any(not urlsplit(url).scheme and
-                     (doc.parent / unquote(urlsplit(url).path)).resolve() == source
-                     for url in doc_urls)
+        doc_urls = doc_links.get(doc)
+        if doc_urls is None:
+            doc_urls, _ = links(read_doc(doc))
+            doc_links[doc] = doc_urls
+        linked = False
+        for url in doc_urls:
+            parsed = urlsplit(html.unescape(url))
+            if parsed.scheme or parsed.netloc or not parsed.path:
+                continue
+            if (doc.parent / unquote(parsed.path)).resolve() == source:
+                linked = True
+                break
         if not linked:
             errors.append(f"{key}: document must link the complete source client")
         excerpt_results.append({"id": key, "source_path": row["source_path"],

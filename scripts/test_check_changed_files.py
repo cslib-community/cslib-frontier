@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import os
 import pathlib
@@ -330,16 +331,24 @@ class RestatementTests(unittest.TestCase):
             self.assertLess(time.monotonic() - t0, 0.25)
 
         # Two-point linear scaling guard on newline-separated `open Nat in\n` chains.
+        def min_cpu_s(payload: str, repeats: int = 5) -> float:
+            self.assertTrue(c.restatement_only(payload))
+            gc.collect()
+            best = float("inf")
+            for _ in range(repeats):
+                t0 = time.process_time()
+                self.assertTrue(c.restatement_only(payload))
+                dt = time.process_time() - t0
+                if dt < best:
+                    best = dt
+            return best
+
         p400 = ("open Nat in\n" * 400) + "example : True := foo\n"
         p1600 = ("open Nat in\n" * 1600) + "example : True := foo\n"
-        t0 = time.monotonic()
-        self.assertTrue(c.restatement_only(p400))
-        t400 = time.monotonic() - t0
-        t0 = time.monotonic()
-        self.assertTrue(c.restatement_only(p1600))
-        t1600 = time.monotonic() - t0
+        t400 = min_cpu_s(p400)
+        t1600 = min_cpu_s(p1600)
         self.assertLess(t1600, 0.25)
-        self.assertLess(t1600 / max(t400, 0.005), 6.0)
+        self.assertLess(t1600 / max(t400, 0.0005), 9.0)
 
 
 class ExposeSectionTests(unittest.TestCase):

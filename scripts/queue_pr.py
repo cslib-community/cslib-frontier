@@ -531,7 +531,7 @@ IGNORED_SHOWN = 10  # how many ignored records the advisory prints, newest last
 LEGACY_HOLD = re.compile(r"\bhold(?:ing)?\b", re.IGNORECASE)
 SUPERSEDES_LINE = re.compile(
     r"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?Supersedes(?::\*\*|\*\*:|:)(.*)")
-SUPERSEDES_SEP = re.compile(r"\s*[—–]\s*|\s*:(?=\s|$)\s*|\s+--?(?=\s|$)\s*")
+SUPERSEDES_SEP = re.compile(r"(?:[—–]|:(?=\s|$)|(?<=\s)--?(?=\s|$))\s*")
 
 
 class ReviewPost(NamedTuple):
@@ -702,7 +702,7 @@ def supersedes(body: str, req_by: str | None) -> bool:
                 return True
             continue
         parts = SUPERSEDES_SEP.split(value, maxsplit=1)
-        if len(parts) == 2 and token.search(parts[0]) and _has_reason(parts[1]):
+        if len(parts) == 2 and token.search(parts[0].rstrip()) and _has_reason(parts[1]):
             return True
     return False
 

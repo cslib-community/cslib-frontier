@@ -339,9 +339,78 @@ class ManualChecks(unittest.TestCase):
         self.assertEqual(self.errors(), [])
 
     def test_context_requires_link_to_complete_client(self):
-        self.doc.write_text(self.doc.read_text().replace(
+        original = self.doc.read_text()
+        self.doc.write_text(original.replace(
             "[Complete client](../../CslibFrontierTests/Client.lean)", "Complete client omitted"))
         self.assertTrue(any("link the complete source client" in e for e in self.errors()))
+        # Protocol-relative URLs and HTML-entity-encoded external schemes must not satisfy the
+        # local complete-client link check even when their path matches the absolute source path.
+        for external in (f"//example.org{self.client}", f"https&#58;//example.org{self.client}"):
+            with self.subTest(external=external):
+                self.doc.write_text(original.replace(
+                    "../../CslibFrontierTests/Client.lean", external))
+                self.assertTrue(any("link the complete source client" in e for e in self.errors()))
+        # HTML-entity-encoded relative local links are unescaped consistently with local link checks.
+        self.doc.write_text(original.replace(
+            "../../CslibFrontierTests/Client.lean", "../../CslibFrontierTests/Client&#46;lean"))
+        self.assertEqual(self.errors(), [])
+
+    def test_markdown_anchors_are_cached_per_run_without_cross_run_staleness(self):
+        sources = self.manual / "sources.md"
+        sources.write_text('# Sources\n\n<a id="book"></a>\n## book\n\nA source.\n')
+        readme = self.manual / "README.md"
+        readme.write_text(readme.read_text() + "[Sources](sources.md)\n")
+        self.doc.write_text(
+            self.doc.read_text()
+            + "\n"
+            + "\n".join(f"[Ref {i}](../sources.md#book)" for i in range(20))
+            + "\n"
+        )
+        with mock.patch("check_operator_manual.anchors", wraps=anchors) as spy:
+            self.assertEqual(self.errors(), [])
+        # Only one `anchors()` parse per target file (`first.md` from README, `sources.md` once).
+        self.assertEqual(spy.call_count, 2)
+        # Updating `sources.md` at the same path is immediately observed on the next `check()` run.
+        sources.write_text("# Sources\n\n## other\n\nA source.\n")
+        self.assertTrue(any("missing Markdown anchor: ../sources.md#book" in e
+                            for e in self.errors()))
+
+    def test_anchors_html_and_heading_extraction_edge_cases(self):
+        md = (
+            '# Title ###\n'
+            '## [Linked](https://example.org/x) <span>Heading</span>\n'
+            '## [Foo][bar]\n'
+            '## [Collapsed][]\n'
+            '<a id="one"></a><a name="x" id=\'two\'></a>\n'
+            '<a\n  id="three"></a>\n'
+            '<a broken <a id="four"></a>\n'
+            '<a data-id="ignored"></a><article id="ignored2"></article>\n'
+            '<a id="mismatched\'></a><a id="unclosed\n'
+        )
+        self.assertEqual(
+            anchors(md),
+            {"title", "linked-heading", "foo", "collapsed", "one", "two", "three", "four"},
+        )
+
+    def test_labelled_links_reports_exact_line_numbers_across_interleaved_links(self):
+        text = (
+            "Line 1 [ref-a][r] and [inline-a](a.md).\n"
+            "Line 2 [wrap\nlabel](b.md).\n"
+            "Line 4 [inline-b](c.md) [ref-b][].\n"
+            "\n"
+            "[r]: r.md\n"
+            "[ref-b]: rb.md\n"
+        )
+        self.assertEqual(
+            labelled_links(text),
+            [
+                (1, "ref-a", "r.md"),
+                (1, "inline-a", "a.md"),
+                (2, "wrap label", "b.md"),
+                (4, "inline-b", "c.md"),
+                (4, "ref-b", "rb.md"),
+            ],
+        )
 
     def test_generated_documents_are_not_inputs(self):
         for directory in ("_build", "_generated"):
@@ -770,6 +839,15 @@ class SourceLineAnchors(unittest.TestCase):
             lambda: links("[a]:\n" * 800),
             lambda: _extract_lean_excerpts("```lean\n" + "a\n" * 2000),
             lambda: _extract_lean_excerpts("````markdown\n" + "```lean\n" * 500 + "````\n"),
+            lambda: lists_after_paragraphs("_   " * 2000 + "x\n"),
+            lambda: anchors("<a " * 3000),
+            lambda: anchors("<a " * 3000 + ">"),
+            lambda: anchors("# " + "#" * 4000 + "x"),
+            lambda: anchors("# " + "[" * 4000),
+            lambda: anchors("# " + "[a](" * 1000),
+            lambda: anchors("# " + "[a][" * 1000),
+            lambda: anchors("# " + "<" * 4000),
+            lambda: labelled_links("[a](b)\n" * 4000),
         ]
         for idx, fn in enumerate(payloads):
             with self.subTest(case=idx):
@@ -1091,7 +1169,12 @@ class ListsAfterParagraphs(unittest.TestCase):
                 ("Para\n# Not a heading after a paragraph line\n- a\n", [3]),
                 ("A wrapped reference to\n#4903 landed.\n- a\n", [3]),
                 ("```text\nx\n```\nPara\n- a\n", [5]),
-                ("- a\n\n  ```text\n  x\n  ```\n\nA paragraph after the list.\n- b\n", [8])):
+                ("- a\n\n  ```text\n  x\n  ```\n\nA paragraph after the list.\n- b\n", [8]),
+                ("para\n_ * -\n- item\n", [3]),
+                ("para\n_ - _\n- item\n", [3]),
+                ("para\n_ * _\n- item\n", [3]),
+                ("para\n    ___\n- item\n", [3]),
+                ("para\n\t___\n- item\n", [3])):
             with self.subTest(text=text):
                 self.assertEqual(lists_after_paragraphs(text), lines)
 
@@ -1110,6 +1193,10 @@ class ListsAfterParagraphs(unittest.TestCase):
                      "</div>\n- a\n",
                      "[ref]: https://example.org\n- a\n",
                      "Setext heading\n---\n- a\n",
+                     "Para\n***\n- a\n",
+                     "Para\n___\n- a\n",
+                     "Para\n_ _ _\n- a\n",
+                     "Para\n   ___\t\n- a\n",
                      "```text\nIntro:\n- a literal, not a list\n```\n",
                      "```text\nliteral\n```\n- a\n",
                      "*Emphasis* and\n*more emphasis* are not items.\n"):

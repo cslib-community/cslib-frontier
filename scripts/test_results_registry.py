@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -796,6 +797,8 @@ register_result "example" where
             "public meta import CslibFrontier.Example",
             "private meta import CslibFrontier.Example",
             "public import all CslibFrontier.Example",
+            "public /- note -/ import CslibFrontier.Example",
+            "public\nimport CslibFrontier.Example",
             "public import CslibFrontier.Example\nmeta import CslibFrontier.Example",
         ):
             reg_file.write_text(
@@ -818,6 +821,17 @@ register_result "mod-imports" where
                 self.assertEqual(len(entries), 1)
                 self.assertEqual(entries[0]["module"], "CslibFrontier.Example")
                 self.assertEqual(entries[0]["candidate_modules"], ["CslibFrontier.Example"])
+
+    def test_import_regex_stays_linear_on_repeated_modifiers(self):
+        for text in (
+            "public\n" * 12000,
+            "public " * 12000,
+            "private\tmeta\n" * 6000,
+        ):
+            with self.subTest(prefix=text[:20]):
+                start = time.process_time()
+                self.assertEqual(list(registry._IMPORT_RE.finditer(text)), [])
+                self.assertLess(time.process_time() - start, 0.25)
 
     def test_bibliography_links_exact_line_numbers(self):
         (self.root / "references.bib").write_text(

@@ -89,7 +89,8 @@ HTML_BLOCK_TAG = re.compile(
     re.I,
 )
 HTML_SINGLE_TAG = re.compile(
-    r" {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+(?:[^<>\"']|\"[^\"]*\"|'[^']*')*)?/?>|"
+    r" {0,3}(?:<[A-Za-z][A-Za-z0-9-]*"
+    r"(?:\s[^<>\"']*(?:(?:\"[^\"]*\"|'[^']*')[^<>\"']*)*)?/?>|"
     r"</[A-Za-z][A-Za-z0-9-]*\s*>)[ \t]*$"
 )
 TABLE_CELL = re.compile(r"\s*:?-+:?\s*")

@@ -7,6 +7,7 @@ import io
 import pathlib
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -348,6 +349,35 @@ class CanonicalTest(unittest.TestCase):
         self.assertEqual(sf.canonical(many_dollars), many_dollars)
         self.assertEqual(sf.canonical("\\" * 4000 + "$a. B$ done.\n"),
                          "\\" * 4000 + "$a. B$ done.\n")
+
+    def test_html_single_tag_parity_and_linear_time(self) -> None:
+        for matched in (
+            "<widget>",
+            "<widget/>",
+            "<widget />",
+            "   <a href=\"x>y\" title='a<b>c'> \t",
+            "</widget>",
+            "</widget  > ",
+        ):
+            with self.subTest(matched=matched):
+                self.assertIsNotNone(sf.HTML_SINGLE_TAG.match(matched))
+        for rejected in (
+            "    <widget>",
+            "<widget> extra",
+            "<widget attr=\"unclosed>",
+            "<widget" + " " * 12000,
+        ):
+            with self.subTest(rejected=rejected[:30]):
+                self.assertIsNone(sf.HTML_SINGLE_TAG.match(rejected))
+        for payload in (
+            lambda: sf.unformatted("<a" + " " * 12000 + "\n"),
+            lambda: sf.HTML_SINGLE_TAG.match("<a " + ' " ' * 4000 + "x"),
+            lambda: sf.HTML_SINGLE_TAG.match('<a a="' + "x" * 12000),
+            lambda: sf.HTML_SINGLE_TAG.match("<a " + "/" * 12000),
+        ):
+            start = time.process_time()
+            payload()
+            self.assertLess(time.process_time() - start, 0.25)
 
 
 class CommandTest(unittest.TestCase):
