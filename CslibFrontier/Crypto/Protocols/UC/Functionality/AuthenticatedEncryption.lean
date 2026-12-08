@@ -122,6 +122,11 @@ proof).
   `Cslib.Crypto.Protocols.UC.aeBackPort`, `Cslib.Crypto.Protocols.UC.aeIdealNetPort`: total
   polynomial-time binary word ports.
 
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.fae_isBounded`, `Cslib.Crypto.Protocols.UC.fae_polyBounded`: zero
+  oracle call budget for `fae`.
+
 ## References
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC delayed-output conventions.
@@ -267,6 +272,20 @@ invariant under both honest and corrupted executions (closing both `C = {0}` inv
 injection and `C = {1}` unbounded payload echo). -/
 abbrev faeFixedLen : IdealFunctionality 2 AEInput AEOutput AEBackQ AEBackR :=
   fae (fun κ m => m.length == κ)
+
+/-! ### Call budgets -/
+
+/-- `fae` is purely deterministic and makes zero oracle calls per activation. -/
+theorem fae_isBounded (validMsg : ℕ → List Bool → Bool) (κ : ℕ) (C : Finset (Fin 2)) :
+    ((fae validMsg).toProtocol κ C).IsBounded 0 :=
+  ⟨OracleComp.IsCostBounded.pure _ 0, fun q _ => by
+    cases q <;> exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ 0)⟩
+
+/-- `fae` has polynomial call budget `0`. -/
+theorem fae_polyBounded (validMsg : ℕ → List Bool → Bool) :
+    (fae validMsg).toProtocol.PolyBounded 0 := fun κ C => by
+  rw [Polynomial.eval_zero]
+  exact fae_isBounded validMsg κ C
 
 /-! ### Total `WordPort` codecs -/
 

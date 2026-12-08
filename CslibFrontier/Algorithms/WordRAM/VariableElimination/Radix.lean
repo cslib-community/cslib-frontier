@@ -95,7 +95,7 @@ theorem powProg_realizes :
   unfold powProg
   realize
   · exact h.1
-  · refine iterationSafe_of_stepInv _ _ w d
+  · refine iterationSafe_of_stepInv _ _ w _
       (fun j acc _ => acc * (max 1 d.base) ^ j ≤ (max 1 d.base) ^ d.exp)
       (fun j acc t hinv => ?_) (Nat.one_mul _).le
     have h2 : acc * d.base * (max 1 d.base) ^ j ≤ (max 1 d.base) ^ d.exp := by
@@ -251,7 +251,7 @@ theorem lookupAssign_realizes :
       (fun _ _ => 0) := by
   unfold lookupAssign
   realize
-  refine iterationSafe_of_stepInv _ _ w d
+  refine iterationSafe_of_stepInv _ _ w _
     (fun j st _ => st.cur + j = d.outPtr + d.outLen) (fun j st t hinv => ?_) rfl
   dsimp only
   refine ⟨?_, ?_⟩

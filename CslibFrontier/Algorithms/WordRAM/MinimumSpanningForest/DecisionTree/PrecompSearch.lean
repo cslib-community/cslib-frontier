@@ -855,14 +855,14 @@ private theorem realizes_dtTryDepthStep : Realizes .exact
     dtTryDepthStep (appendWords dtDepthEnvWords dtDepthStateWords)
     dtDepthStateWords dtTryDepthStepSafe (fun _ _ => 0) := by
   unfold dtTryDepthStep
+  set_option realize.stageLoopEnv true in
   realize [realizes_dtFillPowProg, realizes_dtSearchSkelStep]
   all_goals
     obtain ⟨h2, hp2, h1p, hd1, hps, hpow, hlt, hw⟩ := h
     have hfront := hmem.frontier_fits
     first
     | exact h1p | exact hpow
-    | exact fun _ => whileSafe_imp _ _ (fun _ => Iff.rfl) (fun _ => rfl)
-        (fun _ _ _ hs => ⟨hp2, hs⟩) hw
+    | exact fun _ => hw
     | fits [hps, h2]
 
 private theorem dtTryDepthStep_cost_pos (x : DTDepthEnv × DTDepthState) (s : Memory.State) :
