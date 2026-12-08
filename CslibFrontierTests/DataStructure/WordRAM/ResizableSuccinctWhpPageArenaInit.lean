@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaInitProg
 public import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpPageArenaBase
-import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 
 /-!
 # Concrete Behavioral and Native Word-RAM Tests for `PageArenaInitProg`
 
-Reuses `testPgL`, `valid_testPgL`, `inFrontier_testPgL`, `fits_testPgL`, `oneItemMem`, and
+Reuses `testPgL`, `valid_testPgL`, `inFrontier_testPgL`, `oneItemMem`, and
 `wellFormed_oneItemMem` from `ResizableSuccinctWhpPageArenaBase` via plain `public import` to
 verify:
 1. Native `ExecBounded 12` + `¬Code.ReadsWidth` + `y ≠ x` execution of `pageInitDirBatchProg`
@@ -29,7 +28,7 @@ public section
 
 namespace CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpPageArenaInit
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
@@ -63,7 +62,7 @@ theorem initDir_batch_native :
     wellFormed_oneItemMem valid_testPgL inFrontier_testPgL (cur := 0) (by decide) 4
   have hr1 : (Memory.spec 12).clientResult ⟨oneItemMem, 600⟩
       (pageInitDirBatchProg ((testPgL, 0), 4)) = min testPgL.maxPages (0 + 4) := hid.post.1
-  have hdir1 : ∀ vp < testPgL.maxPages, 0 ≤ vp → vp < min testPgL.maxPages (0 + 4) →
+  have hdir1 : ∀ vp, 0 ≤ vp → vp < min testPgL.maxPages (0 + 4) →
       (extractPagePair testPgL s₁.mem).pageOf false vp = vp ∧
       (extractPagePair testPgL s₁.mem).pageOf true vp = 0 ∧
       (extractPagePair testPgL s₁.mem).ownerSide vp = false ∧
@@ -80,7 +79,7 @@ theorem initDir_batch_native :
     have h := hout 0
     rw [hms, hr1_eq] at h
     exact h
-  refine ⟨fun vp hvp => hdir1 vp hvp (Nat.zero_le vp) hvp,
+  refine ⟨fun vp hvp => hdir1 vp (Nat.zero_le vp) hvp,
     r, C, c, fr, src, out, x, y, hnw, hxmem, hxfr, hxsrc, hy, hmsy.trans (by rw [hms]), ho_eq, ?_⟩
   intro heq
   have h := congrArg (fun st : Data r => st.regs (out 0)) heq
@@ -142,16 +141,18 @@ theorem initTailBatch_boundary_switch :
   have hqb : pageInitTailQbMod testPgLBig 80 = 32 := by decide
   have hb1 := pageInitTailBatchProg_framedTriple (L := testPgLBig) (s := s₀) hwf0 valid_testPgLBig
     inFrontier_testPgLBig (n₀ := 80) (by decide) (cur := 127) (by decide) 1
-  have hb2 := pageInitTailBatchProg_framedTriple (L := testPgLBig) (s := s₁) hb1.post.2.1
-    valid_testPgLBig (hb1.post.2.2.1.symm ▸ inFrontier_testPgLBig) (n₀ := 80) (by decide)
+  obtain ⟨hb1_res, hb1_wf, hb1_fr, hb1_tr, hb1_to, _, _⟩ := hb1.post
+  have hb2 := pageInitTailBatchProg_framedTriple (L := testPgLBig) (s := s₁) hb1_wf
+    valid_testPgLBig (hb1_fr.symm ▸ inFrontier_testPgLBig) (n₀ := 80) (by decide)
     (cur := 128) (by decide) 1
-  have hres127 := hb1.post.2.2.2.1 127 (by decide) (by decide)
-  have hown127 := (hb1.post.2.2.2.2.1 127 (by decide) (by decide)).2
-  have hpres_tr := hb2.post.2.2.2.2.2.1 127 (by decide) (Or.inl (by decide))
-  have hpres_to := (hb2.post.2.2.2.2.2.2 127 (by decide) (Or.inl (by decide))).2
-  have hown128 := (hb2.post.2.2.2.2.1 128 (by decide) (by decide)).2
+  obtain ⟨hb2_res, _, _, _, hb2_to, hb2_ptr, hb2_pto⟩ := hb2.post
+  have hres127 := hb1_tr 127 (by decide) (by decide)
+  have hown127 := (hb1_to 127 (by decide) (by decide)).2
+  have hpres_tr := hb2_ptr 127 (by decide) (Or.inl (by decide))
+  have hpres_to := (hb2_pto 127 (by decide) (Or.inl (by decide))).2
+  have hown128 := (hb2_to 128 (by decide) (by decide)).2
   rw [hqb] at hres127 hown127 hown128
-  exact ⟨hqb, hb1.post.1.trans (by decide), hb2.post.1.trans (by decide),
+  exact ⟨hqb, hb1_res.trans (by decide), hb2_res.trans (by decide),
     (hpres_tr false).trans (hres127 false), (hpres_tr true).trans (hres127 true),
     hpres_to.trans hown127, hown128⟩
 
