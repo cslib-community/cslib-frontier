@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SSP.Hybrid
 public import CslibFrontier.Crypto.Protocols.SSP.ParFinLazy
-import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 
 /-!
 # Concrete Security for State-Separating Proofs (`SSP`)
@@ -54,12 +53,11 @@ them.
   `Cslib.Crypto.Protocols.SSP.ssp_parFin_indistinguishableWithin_queries`,
   `Cslib.Crypto.Protocols.SSP.ssp_parFin_const_indistinguishableWithin_queries`: concrete eager
   multi-session bounds (`∑ j, ε j ...` and homogeneous `m * ε ...`).
-* `Cslib.Crypto.Protocols.SSP.isBounded_globalReduction`,
-  `Cslib.Crypto.Protocols.SSP.isQueryBounded_globalDistinguisher`,
-  `Cslib.Crypto.Protocols.SSP.advantage_globalWorld_le_sum_of_isQueryBounded`,
+* `Cslib.Crypto.Protocols.SSP.advantage_globalWorld_le_sum_of_isQueryBounded`,
   `Cslib.Crypto.Protocols.SSP.ssp_globalWorld_indistinguishableWithin_queries`,
   `Cslib.Crypto.Protocols.SSP.ssp_globalWorld_const_indistinguishableWithin_queries`: concrete
-  multi-session bounds sharing a global package `G`.
+  multi-session bounds sharing a global package `G` (using `isBounded_globalReduction` and
+  `isQueryBounded_globalDistinguisher` from `CslibFrontier.Crypto.Protocols.SSP.Hybrid`).
 * `Cslib.Crypto.Protocols.SSP.advantage_parFinLazy_le_of_isQueryBounded`,
   `Cslib.Crypto.Protocols.SSP.ssp_parFinLazy_indistinguishableWithin_queries`,
   `Cslib.Crypto.Protocols.SSP.ssp_parFinLazy_fin_indistinguishableWithin_queries`: concrete lazy
@@ -158,42 +156,6 @@ theorem ssp_parFin_const_indistinguishableWithin_queries {m : ℕ}
   have h := ssp_parFin_indistinguishableWithin_queries (m := m) (fun κ _ => hreal κ)
     (fun κ _ => hideal κ) (fun _ => hsec)
   simpa [Finset.sum_const, Finset.card_fin, nsmul_eq_mul] using h
-
-/-- The global-setup hybrid reduction for session `j₀` of `m` sessions, each with call budget `t`,
-has call budget `m * t + 1`. -/
-theorem isBounded_globalReduction {m : ℕ} (j₀ : Fin m)
-    (F : {j : Fin m // j ≠ j₀} → Machine I E) {t : ℕ}
-    (hF : ∀ j, (F j).IsBounded t) : (globalReduction j₀ F).IsBounded (m * t + 1) := by
-  refine ⟨(OracleComp.isCostBounded_pi fun j => ?_).mono (Nat.le_succ _), fun q r => ?_⟩
-  · by_cases h : j = j₀
-    · rw [dite_eq_left h]; exact .pure _ _
-    · rw [dite_eq_right h]; exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hF ⟨j, h⟩).1
-  · rcases q with ⟨j, e⟩ | i
-    · by_cases h : j = j₀
-      · simp only [globalReduction, h, ↓reduceDIte, StateT.run]
-        exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          ((OracleComp.IsCostBounded.query _).mono (by omega))
-      · simp only [globalReduction, h, ↓reduceDIte, StateT.run]
-        exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          ((Machine.isQueryBounded_liftRightProgram E ((hF ⟨j, h⟩).2 e (r j h))).mono
-            (by have := Nat.le_mul_of_pos_left t j₀.pos; omega))
-    · simp only [globalReduction, StateT.run]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((OracleComp.IsCostBounded.query _).mono (by omega))
-
-/-- The single-session distinguisher of hop `j₀` sharing a global package `G` has query budget
-`m * t + 1 + qA * (m * t + 2)`. -/
-theorem isQueryBounded_globalDistinguisher {m : ℕ} (real ideal : Fin m → Machine I E)
-    {A : ProbOracleComp (sessionSpec m E ⊕ₒ I) Bool} (j₀ : Fin m) {t qA : ℕ}
-    (hreal : ∀ j, (real j).IsBounded t) (hideal : ∀ j, (ideal j).IsBounded t)
-    (hA : OracleComp.IsQueryBounded A qA) :
-    OracleComp.IsQueryBounded (globalDistinguisher real ideal A j₀)
-      (m * t + 1 + qA * (m * t + 2)) := by
-  have hb := Machine.isQueryBounded_link
-    (isBounded_globalReduction j₀ (fun i => Game.hybridFamily real ideal j₀.val i.val) fun j => by
-      dsimp only [Game.hybridFamily]
-      split_ifs <;> [exact hideal j.val; exact hreal j.val]) hA
-  exact hb.mono (le_of_eq (by ring))
 
 /-- Pointwise multi-session hybrid bound for `SSP.globalWorld`: if every session pair, composed
 with the shared global package `G`, is `ε j`-indistinguishable against distinguishers of query
