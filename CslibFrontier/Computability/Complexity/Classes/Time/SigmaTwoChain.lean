@@ -8,13 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwo
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayInput
@@ -45,8 +45,10 @@ deterministic run only appends to its output, so the replay output is always a p
 encoded value (`Turing.MultiTapeTM.ComputesInTimeAndSpace.output_runFrom_prefix`), and agreeing
 with a framed word at every position forces equality, by induction along the chain. Both the
 replay and the single-position comparison are linear, so the verifier is linear in its input. The
-clock is the existential certificate itself, so an honest replay finishes once the certificates
-are long enough, and a dishonest certificate cannot make the replay longer.
+clock of the replays of the step and of the goal test is the existential block `u` itself; that of
+the refuting verifier is a fixed number of copies of `u` followed by the code of the parameter. So
+an honest replay finishes once the blocks are long enough, and a dishonest block cannot make a
+replay more than a constant factor longer than the input.
 
 This is the configuration-guessing step of the time–space speedup of [Kannan][Kannan1984] and of
 [Fortnow, Lipton, van Melkebeek and Viglas, Lemma 3.1][FortnowLiptonVanMelkebeekViglas2005], stated
@@ -754,11 +756,12 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
 /-- **Chains of iterates whose step is refutable in nondeterministic time are in `Σ₂TIME`.** Let
 `goal` be computable within time `Tg` on encoded pairs `(p, s)`, let `P` be computable within time
 `TP a = O(n + t n)`, and let the wrong claims about a step of `next` (`ChainClaim.IsWrong`) form a
-problem in `NTIME τ`. Suppose every
-iterate of `s ↦ next (P a, s)` from `s₀` has an encoding no longer than that of `P a`, and that
-`a ∈ A` exactly when some iterate `s_m` satisfies `goal (P a, s_m)`, where for `a ∈ A` such an `m`
-exists whose test and encoded iterates `s₁, …, s_m` cost `O(t n)`. If moreover the encoding of `P a`
-is `O(t n)` long and `τ` of the length of every claim about an iterate is `O(t n)`, then `A` is in
+problem in `NTIME τ`. Suppose every iterate of `s ↦ next (P a, s)` from `s₀` has an encoding no
+longer than that of `P a`, and that `a ∈ A` exactly when some iterate `s_m` satisfies
+`goal (P a, s_m)`, where for `a ∈ A` such an `m` exists whose test and encoded iterates
+`s₁, …, s_m` cost `O(t n)`. Suppose moreover that the encoding `pb` of `P a` is `O(t n)` long, and
+that `τ` of the length of the code of a claim is `O(t n)` for every claim about an iterate whose
+position is at most `2 |pb| + 2` and whose `bit` has length at most one. Then `A` is in
 `Σ₂TIME(t)`. The step itself need not be computable at all within the time of the verifier. -/
 theorem mem_SigmaTwoTIME_of_chain_of_mem_NTIME {π σ : Type} {eP : π ↪ List Bool}
     {eS : σ ↪ List Bool} {A : Set α} {t τ : ℕ → ℕ} {P : α → π} {s₀ : σ} {next : π × σ → σ}
