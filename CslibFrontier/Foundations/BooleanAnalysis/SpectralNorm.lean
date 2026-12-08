@@ -13,6 +13,8 @@ import CslibFrontier.Foundations.Data.Finset.SymmDiff
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
 
 /-!
 # Fourier spectral bounds
@@ -46,6 +48,11 @@ has the function `z ↦ f_{J|z}^(S)`, O'Donnell's `F_{S|J} f`
 (`BitString.sum_abs_fourierCoeff_fourierCoeff_piecewise_le`), a consequence of
 [O'Donnell, Proposition 3.21][ODonnell2014].
 
+## Main definitions
+
+* `Cslib.BitString.inAffineSubspace`: Boolean indicator of the `𝔽₂`-affine subspace
+  `{x | ∀ j, parityOn (A j) x = b j}`.
+
 ## Main results
 
 * `Cslib.BitString.sum_abs_fourierCoeff_signVal_eq_one_of_isAffine`: affine Boolean functions
@@ -65,6 +72,8 @@ has the function `z ↦ f_{J|z}^(S)`, O'Donnell's `F_{S|J} f`
 * `Cslib.BitString.sum_abs_fourierCoeff_piecewise_le`,
   `Cslib.BitString.sum_abs_fourierCoeff_fourierCoeff_piecewise_le`: restrictions do not increase
   the spectral norm.
+* `Cslib.BitString.sum_abs_fourierCoeff_inAffineSubspace_le_one`: every `𝔽₂`-affine subspace
+  indicator has spectral norm at most one, without linear-independence or consistency hypotheses.
 
 ## Usage
 
@@ -245,5 +254,91 @@ theorem sum_abs_fourierCoeff_fourierCoeff_piecewise_le (f : (ι → Bool) → �
   refine (sum_abs_fourierCoeff_sum_mul_le _ _).trans (sum_le_sum fun U _ => ?_)
   rw [sum_abs_fourierCoeff_chi, mul_one]
   split_ifs <;> simp
+
+omit [Fintype ι] [DecidableEq ι] in
+/-- Boolean indicator of the `𝔽₂`-affine subspace `{x | ∀ j, parityOn (A j) x = b j}`. The
+constraint sets `A j` need not be linearly independent or consistent. -/
+@[expose] def inAffineSubspace [Fintype κ] (A : κ → Finset ι) (b : κ → Bool) :
+    (ι → Bool) → Bool :=
+  fun x => decide (∀ j : κ, parityOn (A j) x = b j)
+
+omit [Fintype ι] [DecidableEq ι] in
+@[simp] theorem inAffineSubspace_eq_true_iff [Fintype κ] {A : κ → Finset ι} {b : κ → Bool}
+    {x : ι → Bool} :
+    inAffineSubspace A b x = true ↔ ∀ j : κ, parityOn (A j) x = b j :=
+  decide_eq_true_iff
+
+omit [Fintype ι] [DecidableEq ι] in
+private theorem bitVal_inAffineSubspace_eq_prod [Fintype κ]
+    (A : κ → Finset ι) (b : κ → Bool) (x : ι → Bool) :
+    bitVal ℝ (inAffineSubspace A b x) =
+      ∏ j : κ, (1 + signVal (b j) * chi ℝ (A j) x) / 2 := by
+  by_cases h : ∀ j : κ, parityOn (A j) x = b j
+  · rw [show inAffineSubspace A b x = true from decide_eq_true h, bitVal_true]
+    symm
+    refine prod_eq_one fun j _ => ?_
+    rw [chi_eq_signVal_parityOn, h j]
+    cases b j <;> simp only [signVal_true, signVal_false] <;> norm_num
+  · rw [show inAffineSubspace A b x = false from decide_eq_false h, bitVal_false]
+    push Not at h
+    obtain ⟨j₀, hj₀⟩ := h
+    symm
+    refine prod_eq_zero (mem_univ j₀) ?_
+    rw [chi_eq_signVal_parityOn]
+    cases hb : b j₀ <;> cases hp : parityOn (A j₀) x
+    · exact absurd (hp.trans hb.symm) hj₀
+    · simp only [signVal_true, signVal_false]
+      norm_num
+    · simp only [signVal_true, signVal_false]
+      norm_num
+    · exact absurd (hp.trans hb.symm) hj₀
+
+/-- **Affine-subspace indicators have spectral norm at most one**: for any finite family of parity
+constraints `parityOn (A j) x = b j` (possibly linearly dependent or inconsistent), the `{0, 1}`
+indicator `x ↦ bitVal ℝ (inAffineSubspace A b x)` writes as the product of the `{0, 1}` factors
+`(1 + signVal (b j) * χ_{A j} x) / 2`, each of spectral norm at most `1`. -/
+theorem sum_abs_fourierCoeff_inAffineSubspace_le_one [Fintype κ]
+    (A : κ → Finset ι) (b : κ → Bool) :
+    ∑ S : Finset ι, |fourierCoeff (fun x => bitVal ℝ (inAffineSubspace A b x)) S| ≤ 1 := by
+  classical
+  let fac : κ → (ι → Bool) → ℝ := fun j x => (1 + signVal (b j) * chi ℝ (A j) x) / 2
+  have hfac_norm (j : κ) : ∑ S : Finset ι, |fourierCoeff (fac j) S| ≤ 1 := by
+    have heq : fac j = fun x => (1 / 2 : ℝ) * chi ℝ ∅ x +
+        (signVal (b j) / 2) * chi ℝ (A j) x := by
+      funext x
+      simp only [fac, chi_empty]
+      ring
+    rw [heq]
+    refine (sum_abs_fourierCoeff_sum_mul_le (α := Bool)
+      (fun t => if t then (1 / 2 : ℝ) else signVal (b j) / 2)
+      (fun t => if t then chi ℝ ∅ else chi ℝ (A j))).trans' ?_ |>.trans ?_
+    · refine le_of_eq (congrArg (fun g => ∑ S, |fourierCoeff g S|) ?_)
+      funext x
+      simp only [Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true]
+    · simp only [Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true, sum_abs_fourierCoeff_chi,
+        mul_one, abs_div, abs_signVal]
+      norm_num
+  have hind (s : Finset κ) :
+      ∑ S : Finset ι, |fourierCoeff (fun x => ∏ j ∈ s, fac j x) S| ≤ 1 := by
+    induction s using Finset.induction_on with
+    | empty =>
+      have h0 : (fun x : ι → Bool => ∏ j ∈ (∅ : Finset κ), fac j x) = chi ℝ ∅ := by
+        funext x
+        simp only [prod_empty, chi_empty]
+      rw [h0]
+      exact (sum_abs_fourierCoeff_chi (ι := ι) ∅).le
+    | @insert a s ha ih =>
+      have hmul : (fun x => ∏ j ∈ insert a s, fac j x) =
+          fun x => fac a x * ∏ j ∈ s, fac j x := funext fun x => prod_insert ha
+      rw [hmul]
+      exact (sum_abs_fourierCoeff_mul_le (fac a) _).trans
+        (by nlinarith [hfac_norm a, ih,
+          sum_nonneg (s := (univ : Finset (Finset ι))) fun S _ =>
+            abs_nonneg (fourierCoeff (fac a) S),
+          sum_nonneg (s := (univ : Finset (Finset ι))) fun S _ =>
+            abs_nonneg (fourierCoeff (fun x => ∏ j ∈ s, fac j x) S)])
+  rw [show (fun x => bitVal ℝ (inAffineSubspace A b x)) = fun x => ∏ j : κ, fac j x from
+    funext (bitVal_inAffineSubspace_eq_prod A b)]
+  exact hind univ
 
 end Cslib.BitString

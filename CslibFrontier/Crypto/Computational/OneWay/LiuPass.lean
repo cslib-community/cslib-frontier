@@ -446,10 +446,8 @@ theorem CondEPPRG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_
   refine ⟨q, hq_pos, fun H hH => ?_⟩
   have hall_sec : ∀ᶠ n : ℕ in atTop, ∀ c : Fin (γ + 2),
       (Game.advantage
-        ((((PMF.uniformOfFinset (E n) (hE n)).map List.ofFn).map G).bind
-          fun y => ProbComp.eval (thresholdDistinguisher γ d c.val H n y))
-        ((BitString.uniformList (n + γ * Nat.log 2 n)).bind
-          fun y => ProbComp.eval (thresholdDistinguisher γ d c.val H n y)) : ℝ) ≤
+        (condEPPRGRealGame G E hE (thresholdDistinguisher γ d c.val H) n)
+        (condEPPRGIdealGame γ (thresholdDistinguisher γ d c.val H) n) : ℝ) ≤
         1 / (n : ℝ) ^ 2 :=
     Filter.eventually_all.mpr fun c => hG_sec (thresholdDistinguisher γ d c.val H)
       (isPPT_thresholdDistinguisher γ d c.val hH)
@@ -484,6 +482,8 @@ theorem CondEPPRG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_
       (by simpa [hpG_eval] using ht m) ht_ge_m (E n) (hE n) hn_ent hlog_bound hc_le hm_def
       hm_le_m₀ (by omega) hKt_low H
     have hadv := hn_sec c
+    simp only [condEPPRGRealGame, condEPPRGIdealGame, distinguishingGame_eq_bind,
+      PMF.monad_bind_eq_bind] at hadv
     rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
       hideal_eq, abs_sub_comm] at hadv
     rw [hq_eval]

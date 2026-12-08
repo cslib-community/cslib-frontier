@@ -196,8 +196,8 @@ theorem dispatch {κ : Type*} (l : List κ) (d : κ) (F : κ → α → β)
     rcases i a with _ | c <;> simp
 
 /-- A step of division: subtract the divisor from the remainder and count, while it fits. -/
-def divStep (s : ℕ × ℕ × ℕ) : ℕ × ℕ × ℕ :=
-  if 0 < s.1 ∧ s.1 ≤ s.2.2 then (s.1, s.2.1 + 1, s.2.2 - s.1) else s
+def divStep : ℕ × ℕ × ℕ → ℕ × ℕ × ℕ
+  | (d, q, r) => if 0 < d ∧ d ≤ r then (d, q + 1, r - d) else (d, q, r)
 
 theorem iterate_divStep (d r : ℕ) :
     ∀ k, divStep^[k] (d, 0, r) = (d, min k (r / d), r - d * min k (r / d)) := by
@@ -247,14 +247,14 @@ theorem divStep_inSpace :
   have hnew := budget_prod h₁ (budget_prod hsucc hsub)
   have hall := budget_ite hc hnew ((ComputableInSpace.of_inO
     (ComputableInO.of_eq (f := id) fun _ => rfl)).weaken hl)
-  refine hall.of_enc_eq fun s => ?_
+  refine hall.of_enc_eq fun ⟨d, q, r⟩ => ?_
+  apply congrArg encNat3
   simp only [divStep]
-  congr 1
-  by_cases h : 0 < s.1 ∧ s.1 ≤ s.2.2
-  · simp [h, h.1.ne', show ¬s.2.2 < s.1 by omega]
-  · rcases Nat.eq_zero_or_pos s.1 with h0 | h0
-    · simp [h0]
-    · simp [h, h0.ne', show s.2.2 < s.1 by omega]
+  by_cases h : 0 < d ∧ d ≤ r
+  · simp [h, h.1.ne', show ¬r < d by omega]
+  · rcases Nat.eq_zero_or_pos d with rfl | h0
+    · simp
+    · simp [h, h0.ne', show r < d by omega]
 
 /-- **The quotient and the remainder**, `(r / d, r % d)` from `(r, d)`. -/
 theorem natDivMod :
@@ -323,8 +323,8 @@ theorem getD :
     simp [List.getD_eq_getElem?_getD, List.headD_eq_head?_getD, List.head?_drop]
 
 /-- A step of rebuilding a list with the element at `i` replaced by `v`. -/
-def setStep (s : (ℕ × ℕ) × ℕ × List ℕ) (a : ℕ) : (ℕ × ℕ) × ℕ × List ℕ :=
-  (s.1, s.2.1 + 1, s.2.2 ++ [if s.2.1 = s.1.1 then s.1.2 else a])
+def setStep : (ℕ × ℕ) × ℕ × List ℕ → ℕ → (ℕ × ℕ) × ℕ × List ℕ
+  | ((i, v), j, acc), a => ((i, v), j + 1, acc ++ [if j = i then v else a])
 
 theorem foldl_setStep (i v : ℕ) (l : List ℕ) (j : ℕ) (acc : List ℕ) :
     l.foldl setStep ((i, v), j, acc) =
@@ -365,10 +365,10 @@ theorem setStep_inSpace :
   have hel := budget_ite he hv ha
   have happ := budget_binop (snoc encNat) (.refl _) hacc hel
   have hsucc := budget_comp_lin natSucc linear_succ hj
-  refine (budget_prod hiv (budget_prod hsucc happ)).of_enc_eq fun q => ?_
+  refine (budget_prod hiv (budget_prod hsucc happ)).of_enc_eq fun ⟨⟨⟨i, v⟩, j, acc⟩, a⟩ => ?_
+  apply congrArg encSetState
   simp only [setStep]
-  congr 1
-  by_cases h : q.1.2.1 = q.1.1.1 <;> simp [h]
+  by_cases h : j = i <;> simp [h]
 
 /-- **Replacing the element at an index**, `l.set i v` from `(l, i, v)`. -/
 theorem set :
@@ -447,16 +447,16 @@ theorem replicate [Inhabited ε] :
         ≤ 3 * ((p.1 + 1) * ((encProd encNat enc p).length + 1)) := by
     rw [iterate_cons, List.append_nil, length_encProd, length_encList]
     simp only [List.map_replicate, List.sum_replicate, smul_eq_mul, length_encProd]
-    have := Nat.mul_le_mul_right (2 * (enc p.2).length + 1) hk
-    nlinarith
+    have hmul := Nat.mul_le_mul_right (2 * (enc p.2).length + 1) hk
+    nlinarith only [hmul]
   have h := iterate (n := fun p : ℕ × ε => p.1) (fst _ _) hinit hcons
     (Q := fun p => 2 * (3 * ((p.1 + 1) * ((encProd encNat enc p).length + 1)) + 1))
     (B := fun p => 3 * ((p.1 + 1) * ((encProd encNat enc p).length + 1)))
     (fun p k hk => by have := hlen p k hk; omega) hlen
   refine (snd' h).mono_le (fun p => ?_) |>.of_enc_eq fun p => by
     rw [iterate_cons, List.append_nil]
-  have h₁ : (encProd encNat enc p).length ≤ (p.1 + 1) * ((encProd encNat enc p).length + 1) := by
-    nlinarith
+  have h₁ : (encProd encNat enc p).length ≤ (p.1 + 1) * ((encProd encNat enc p).length + 1) :=
+    (Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
   have h₂ : (encNat p.1).length ≤ (encProd encNat enc p).length := by
     enc_len
   have h₃ : 1 ≤ (p.1 + 1) * ((encProd encNat enc p).length + 1) := Nat.one_le_iff_ne_zero.mpr
@@ -554,7 +554,7 @@ theorem budget_getD {l : α → List ℕ} {i : α → ℕ}
     (hl : ComputableInSpace l encIn (encList encNat) Bs)
     (hi : ComputableInSpace i encIn encNat Bs) :
     ComputableInSpace (fun x => (l x).getD (i x) 0) encIn encNat Bs :=
-  budget_comp_lin getD (linear_mul 8) (budget_prod hl hi)
+  budget_binop getD (linear_mul 8) hl hi
 
 /-- Replace an indexed binary natural within the caller's budget. -/
 theorem budget_set {l : α → List ℕ} {i v : α → ℕ}

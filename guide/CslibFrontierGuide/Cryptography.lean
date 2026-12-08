@@ -135,7 +135,7 @@ example {ε₁ ε₂ : ℕ → ℝ≥0} (h₁ : Negligible ε₁) (h₂ : Neglig
 
 A {name}`Game` is a Boolean outcome law `PMF Bool`. Its winning probability is
 {name}`Game.succProbability` `g = (g true).toNNReal`, and the distinguishing advantage between two
-worlds `g₀` and `g₁` is {name}`Game.advantage` `g₀ g₁ = nndist (succProbability g₀) (succProbability g₁)`—nonnegative by construction, symmetric ({name}`Game.advantage_comm`), and obeying the
+worlds `g₀` and `g₁` is {name}`Game.advantage` `g₀ g₁ = nnDist (succProbability g₀) (succProbability g₁)`—nonnegative by construction, symmetric ({name}`Game.advantage_comm`), and obeying the
 triangle inequality ({name}`Game.advantage_triangle`) for game-hopping hybrid arguments.
 
 {name}`Game.Indistinguishable` `real ideal Admissible` asserts that every adversary in `Admissible`
@@ -225,8 +225,8 @@ example {G : List Bool → List Bool} {ℓ : ℕ → ℕ}
   refine negligible_of_le (hAdv.add_fun hε) fun n => ?_
   -- Rewrite the inversion game as the real PRG experiment.
   rw [PRGToOneWay.inversionGame_eq_prgRealGame, eval_prgRealGame]
-  -- By `p_real ≤ nndist p_real p_ideal + p_ideal`, leave only `p_ideal ≤ ε n`.
-  exact ((NNReal.le_add_nndist _ _).trans_eq (add_comm _ _)).trans <| by
+  -- By `p_real ≤ nnDist p_real p_ideal + p_ideal`, leave only `p_ideal ≤ ε n`.
+  exact ((NNReal.le_add_nnDist _ _).trans_eq (add_comm _ _)).trans <| by
     gcongr
     exact PRGToOneWay.succProbability_uniformList_test_le
       hG.length_eq A n (P n) (hP n) (ε n) (hcard n)

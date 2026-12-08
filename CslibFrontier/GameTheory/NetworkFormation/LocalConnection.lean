@@ -16,6 +16,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Combinatorics.SimpleGraph.Star
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.FieldSimp
@@ -664,11 +665,8 @@ theorem two_mul_card_mul_le_sum_dist_add_two_mul_edges {G : SimpleGraph V} (hc :
 theorem le_networkCost_of_preconnected {α : ℝ} {G : SimpleGraph V} (hc : G.Preconnected) :
     (α - 2) * (G.edgeSet.ncard : ℝ) +
       2 * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) ≤ networkCost α G := by
-  have hnat : ((2 * (Fintype.card V * (Fintype.card V - 1)) : ℕ) : ℝ) ≤
-      (((∑ u : V, ∑ v : V, G.dist u v) + 2 * G.edgeSet.ncard : ℕ) : ℝ) :=
-    Nat.cast_le.mpr (two_mul_card_mul_le_sum_dist_add_two_mul_edges hc)
-  push_cast at hnat
-  rw [networkCost_def]; linarith
+  rw [networkCost_def]
+  cast_linarith only [two_mul_card_mul_le_sum_dist_add_two_mul_edges hc]
 
 /-- **Optimal network for `α ≥ 2`** ([TardosWexler2007], Lemma 19.1, p. 490): for `α ≥ 2`, any star
 `starGraph r` minimizes `networkECost α` over all networks. -/
@@ -682,12 +680,8 @@ theorem isOptimalNetwork_starGraph {α : ℝ} (hα : 2 ≤ α) (r : V) :
       networkECost_eq_ofReal_of_connected hα₀ hc,
       ENNReal.ofReal_le_ofReal_iff (networkCost_nonneg hα₀ G'), networkCost_starGraph]
     have hlow := le_networkCost_of_preconnected (α := α) hc.preconnected
-    have hmul :=
-      mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hc.card_sub_one_le_ncard_edgeSet)
-        (by linarith : 0 ≤ α - 2)
-    have hcast : (Fintype.card V : ℝ) = ((Fintype.card V - 1 : ℕ) : ℝ) + 1 := by
-      exact_mod_cast (Nat.sub_add_cancel (Fintype.card_pos (α := V))).symm
-    nlinarith
+    cast_nlinarith only [hα, hlow, hc.card_sub_one_le_ncard_edgeSet,
+      Nat.sub_add_cancel (Fintype.card_pos (α := V))]
   · rw [networkECost_eq_top_iff.mpr hc]
     exact le_top
 
@@ -747,10 +741,8 @@ theorem edge_add_dist_le_networkCost_of_connected {α : ℝ} (hα₀ : 0 ≤ α)
     calc Fintype.card V * (Fintype.card V - 1)
         = ∑ _u : V, (Fintype.card V - 1) := by simp only [sum_const, card_univ, smul_eq_mul]
       _ ≤ ∑ u : V, ∑ v : V, G'.dist u v := sum_le_sum fun u _ => hu u
-  have hdist_real : (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) ≤
-      ∑ u : V, ∑ v : V, (G'.dist u v : ℝ) := by exact_mod_cast hdist
-  have hmul := mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hc.card_sub_one_le_ncard_edgeSet) hα₀
-  rw [networkCost_def]; linarith
+  rw [networkCost_def]
+  cast_nlinarith only [hα₀, hdist, hc.card_sub_one_le_ncard_edgeSet]
 
 /-- Exact star-to-clique ratio `(4n² - 6n + 2) / (3n² - 3n)` at the threshold `α = 1`
 ([TardosWexler2007], Proof of Theorem 19.3, p. 491). -/
@@ -761,14 +753,14 @@ theorem networkCost_one_starGraph_div_top (hV : 2 ≤ Fintype.card V) (r : V) :
   have hchoose := two_mul_choose_two (Fintype.card V)
   have hn_sub : ((Fintype.card V - 1 : ℕ) : ℝ) = (Fintype.card V : ℝ) - 1 := by
     rw [Nat.cast_sub (by omega : 1 ≤ Fintype.card V), Nat.cast_one]
-  have hn2 : (2 : ℝ) ≤ Fintype.card V := by exact_mod_cast hV
   have htop : networkCost 1 (⊤ : SimpleGraph V) =
       3 * (Fintype.card V : ℝ) * ((Fintype.card V : ℝ) - 1) / 2 := by
     rw [networkCost_top, ← hn_sub] at *; linarith
-  have hden1 : 3 * (Fintype.card V : ℝ) ^ 2 - 3 * (Fintype.card V : ℝ) ≠ 0 := by nlinarith
+  have hden1 : 3 * (Fintype.card V : ℝ) ^ 2 - 3 * (Fintype.card V : ℝ) ≠ 0 := by
+    cast_nlinarith only [hV]
   rw [networkCost_starGraph, hn_sub, htop]
-  field_simp [show (Fintype.card V : ℝ) ≠ 0 by linarith,
-    show (Fintype.card V : ℝ) - 1 ≠ 0 by linarith, hden1]
+  field_simp [show (Fintype.card V : ℝ) ≠ 0 by cast_linarith only [hV],
+    show (Fintype.card V : ℝ) - 1 ≠ 0 by cast_linarith only [hV], hden1]
   ring
 
 end Costs
@@ -981,10 +973,7 @@ theorem nat_le_sqrt_four_mul_add_one_of_half_mul_le {d : ℕ} {α : ℝ} (hα₀
       rcases Nat.mod_two_eq_zero_or_one d with h0 | h1
       · rw [show d - k = k by omega, show d = 2 * k by omega]; nlinarith
       · rw [show d - k = k + 1 by omega, show d = 2 * k + 1 by omega]; nlinarith
-    have hd_sq : (d : ℝ) ^ 2 ≤ 4 * α + 1 := by
-      have hcast : ((d ^ 2 : ℕ) : ℝ) ≤ ((4 * (k * (d - k)) + 1 : ℕ) : ℝ) := by
-        exact_mod_cast hd_sq_nat
-      push_cast at hcast hsave_le; linarith
+    have hd_sq : (d : ℝ) ^ 2 ≤ 4 * α + 1 := by cast_linarith only [hd_sq_nat, hsave_le]
     rw [← Real.sqrt_sq (Nat.cast_nonneg d)]
     exact Real.sqrt_le_sqrt hd_sq
 
@@ -1341,10 +1330,7 @@ theorem isStableNetwork_top_iff {α : ℝ} (hα₀ : 0 ≤ α) (hV : 3 ≤ Finty
       obtain ⟨hzv, hzu⟩ := mem_erase.mp hz
       rw [dist_eq_one_iff_adj.mpr (hadj_z z (mem_erase.mp hzu).1 hzv), Nat.cast_one]
     rw [sum_congr rfl h1, sum_const, hcard_uv, nsmul_eq_mul, mul_one]
-    have h2 : ((formedGraph s').dist u v : ℝ) ≤ 2 := by exact_mod_cast hdist_uv
-    have hsub : ((Fintype.card V - 2 : ℕ) : ℝ) + 1 = ((Fintype.card V - 1 : ℕ) : ℝ) := by
-      exact_mod_cast (show Fintype.card V - 2 + 1 = Fintype.card V - 1 by omega)
-    linarith
+    cast_linarith only [hdist_uv, show Fintype.card V - 2 + 1 = Fintype.card V - 1 by omega]
   rw [playerCost_def, playerCost_def, card_update_erase hv, hG, sum_dist_top_vertex] at hle
   linarith
 
@@ -1390,13 +1376,10 @@ theorem socialCost_starCenterProfile_lt_four_thirds_mul {α : ℝ} (hα₁ : 1 �
       (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) * (α + 2) / 2 := by
     rw [networkCost_top]; nlinarith
   have hn_eq : (Fintype.card V : ℝ) = ((Fintype.card V - 1 : ℕ) : ℝ) + 1 := by
-    exact_mod_cast (Nat.sub_add_cancel (by omega : 1 ≤ Fintype.card V)).symm
-  have hm1 : (1 : ℝ) ≤ ((Fintype.card V - 1 : ℕ) : ℝ) := by
-    exact_mod_cast (by omega : 1 ≤ Fintype.card V - 1)
-  rw [htop_cost] at hopt
+    cast_linarith only [Nat.sub_add_cancel (by omega : 1 ≤ Fintype.card V)]
+  rw [htop_cost, hn_eq] at hopt
   rw [hstar_cost]
-  rw [hn_eq] at hopt
-  nlinarith
+  cast_nlinarith only [hα₁, hα₂, hopt, show 1 ≤ Fintype.card V - 1 by omega]
 
 /-- **Price of stability at most `4 / 3`** ([TardosWexler2007], Theorem 19.3, p. 491): for every
 `0 ≤ α`, there exists a pure Nash equilibrium of social cost at most `4 / 3` times that of any
@@ -1550,10 +1533,9 @@ theorem networkCost_le_three_mul_diam_mul {β : ℝ} (hβ₀ : 0 ≤ β) {G G' :
         (G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) :=
       sum_sum_dist_le_diam_mul hc
     have hlow_G' := edge_add_dist_le_networkCost_of_connected hβ₀ hc'
-    have hd1 : (1 : ℝ) ≤ (G.diam : ℝ) := by exact_mod_cast hd_pos
     have hβ_term : β * ((Fintype.card V - 1 : ℕ) : ℝ) ≤
         (3 * (G.diam : ℝ)) * (β * ((Fintype.card V - 1 : ℕ) : ℝ)) :=
-      le_mul_of_one_le_left (by positivity) (by linarith)
+      le_mul_of_one_le_left (by positivity) (by cast_linarith only [hd_pos])
     have hmul_low := mul_le_mul_of_nonneg_left hlow_G' (by positivity : 0 ≤ 3 * (G.diam : ℝ))
     rw [networkCost_def]
     linarith
@@ -1712,19 +1694,14 @@ private theorem sum_dist_sub_addLink_le {α : ℝ} (hα₀ : 0 ≤ α) {s : Prof
       ∑ w : V, G.dist x w := by
     rw [← sum_add_distrib]
     exact sum_congr rfl fun w _ => Nat.sub_add_cancel ((hc x w).dist_anti hle_G)
-  have hcard_le : ((s' x).neighbors.card : ℝ) ≤ ((s x).neighbors.card : ℝ) + 1 := by
+  have hcard_le : (s' x).neighbors.card ≤ (s x).neighbors.card + 1 := by
     simp only [s', addLink, Function.update_self, LinkSet.neighbors_ofFinset]
-    exact_mod_cast (card_erase_le.trans (card_insert_le y (s x).neighbors))
+    exact card_erase_le.trans (card_insert_le y (s x).neighbors)
   have hne : playerCost α s x ≤ playerCost α s' x := hs.playerCost_le hα₀ ((hc.mono hle_G) x)
-  have hsum_eq_real : ((∑ w : V, (G.dist x w - G'.dist x w) : ℕ) : ℝ) +
-      ∑ w : V, (G'.dist x w : ℝ) = ∑ w : V, (G.dist x w : ℝ) := by
-    exact_mod_cast hsum_eq
-  have hsub_real : ((∑ w ∈ S, (G.dist x w - G'.dist x w) : ℕ) : ℝ) ≤
-      ((∑ w : V, (G.dist x w - G'.dist x w) : ℕ) : ℝ) := by
-    exact_mod_cast sum_le_univ_sum_of_nonneg
-      (f := fun w => G.dist x w - G'.dist x w) fun _ => Nat.zero_le _
+  have hsub_nat := sum_le_univ_sum_of_nonneg (s := S)
+    (f := fun w => G.dist x w - G'.dist x w) fun _ => Nat.zero_le _
   rw [playerCost_def, playerCost_def] at hne
-  nlinarith
+  cast_nlinarith only [hα₀, hne, hcard_le, hsum_eq, hsub_nat]
 
 private theorem card_mul_le_of_addLink_savings {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
     (hs : IsPureNash α s) {x y : V} {S : Finset V} {c : ℕ}
@@ -1738,7 +1715,7 @@ private theorem socialECost_le_of_diam_le {α B : ℝ} (hα₀ : 0 ≤ α) {s : 
     socialECost α s ≤ ENNReal.ofReal B * socialECost α s' := by
   have h3d : (((3 * (formedGraph s).diam : ℕ) : ℝ≥0∞)) ≤ ENNReal.ofReal B := by
     rw [← ENNReal.ofReal_natCast]
-    exact ENNReal.ofReal_le_ofReal (by push_cast; linarith)
+    exact ENNReal.ofReal_le_ofReal (by cast_linarith only [hB])
   exact (hs.socialECost_le_three_mul_diam_mul hα₀ s').trans (by gcongr)
 
 private theorem exists_diam_pair_of_ne_zero {α : ℝ} {s : Profile V} (hs : IsPureNash α s)
@@ -1794,9 +1771,8 @@ theorem IsPureNash.diam_le_four_mul_div_sqrt_card_add_nine {α : ℝ} (hα₀ : 
   let G := formedGraph s
   let d := G.diam
   by_cases hd9 : d ≤ 9
-  · have : (d : ℝ) ≤ 9 := by exact_mod_cast hd9
-    have : 0 ≤ 4 * α / Real.sqrt (Fintype.card V) := by positivity
-    linarith
+  · have hnn : 0 ≤ 4 * α / Real.sqrt (Fintype.card V) := by positivity
+    cast_linarith only [hd9, hnn]
   · obtain ⟨hc, u, v, huv, huv_dist⟩ := exists_diam_pair_of_ne_zero hs (by change d ≠ 0; omega)
     have : Nonempty V := hc.nonempty
     let d' := (d - 1) / 4
@@ -1819,11 +1795,8 @@ theorem IsPureNash.diam_le_four_mul_div_sqrt_card_add_nine {α : ℝ} (hα₀ : 
         change d - 2 * d' - 1 ≤ G.dist v w - (formedGraph (addLink s v u)).dist v w
         omega
     have hd_sub_B : ((d : ℝ) - 1) * (#B : ℝ) ≤ 2 * α := by
-      have hreal_ineq : ((d : ℝ) - 1) ≤ 2 * ((d - 2 * d' - 1 : ℕ) : ℝ) := by
-        rw [← Nat.cast_one (R := ℝ), ← Nat.cast_sub (by omega : 1 ≤ d)]
-        exact_mod_cast (show d - 1 ≤ 2 * (d - 2 * d' - 1) by omega)
-      have hmul := mul_le_mul_of_nonneg_right hreal_ineq (Nat.cast_nonneg #B : (0 : ℝ) ≤ #B)
-      push_cast at hB_α_nat; linarith
+      cast_nlinarith only [hB_α_nat, show d - 1 ≤ 2 * (d - 2 * d' - 1) by omega,
+        Nat.sub_add_cancel (by omega : 1 ≤ d)]
     let p_of : ∀ t : V, G.Walk u t := fun t => (hc.exists_walk_length_eq_dist u t).choose
     have hp_len : ∀ t : V, (p_of t).length = G.dist u t :=
       fun t => (hc.exists_walk_length_eq_dist u t).choose_spec
@@ -1864,7 +1837,7 @@ theorem IsPureNash.diam_le_four_mul_div_sqrt_card_add_nine {α : ℝ} (hα₀ : 
             calc d' - 1 = G.dist u t - (1 + (G.dist u t - d')) := by omega
               _ ≤ G.dist u t - (formedGraph (addLink s u w)).dist u t :=
                   Nat.sub_le_sub_left hdut_uw _
-        push_cast at hAw_α; linarith
+        cast_linarith only [hAw_α]
     have hcompl_ineq : ((d' - 1 : ℕ) : ℝ) * (#Bᶜ : ℝ) ≤ α * (#B : ℝ) := by
       calc ((d' - 1 : ℕ) : ℝ) * (#Bᶜ : ℝ)
           = ∑ w ∈ B, ((d' - 1 : ℕ) : ℝ) * (#(Bᶜ.filter fun t => exitVert t = w) : ℝ) := by
@@ -1872,21 +1845,17 @@ theorem IsPureNash.diam_le_four_mul_div_sqrt_card_add_nine {α : ℝ} (hα₀ : 
               ← card_eq_sum_card_fiberwise fun t ht => (hexit_prop t ht).1]
         _ ≤ ∑ _w ∈ B, α := sum_le_sum hfiber_le
         _ = α * (#B : ℝ) := by simp only [sum_const, nsmul_eq_mul]; ring
-    have hcard_split : (#B : ℝ) + (#Bᶜ : ℝ) = (Fintype.card V : ℝ) := by
-      exact_mod_cast card_add_card_compl B
-    have hd'_sub1_pos : (1 : ℝ) ≤ ((d' - 1 : ℕ) : ℝ) := by exact_mod_cast (by omega : 1 ≤ d' - 1)
-    have hB_pos_real : (1 : ℝ) ≤ (#B : ℝ) := by exact_mod_cast hB_pos
     have h4_le_d : 4 * ((d' - 1 : ℕ) : ℝ) ≤ (d : ℝ) - 1 := by
-      have hc1 : ((d - 1 : ℕ) : ℝ) = (d : ℝ) - 1 := by
-        rw [Nat.cast_sub (by omega : 1 ≤ d), Nat.cast_one]
-      rw [← hc1]
-      exact_mod_cast (show 4 * (d' - 1) ≤ d - 1 by omega)
-    have hn_le_2αB : ((d' - 1 : ℕ) : ℝ) * (Fintype.card V : ℝ) ≤ 2 * α * (#B : ℝ) := by nlinarith
+      cast_linarith only [show 4 * (d' - 1) + 1 ≤ d by omega]
+    have hn_le_2αB : ((d' - 1 : ℕ) : ℝ) * (Fintype.card V : ℝ) ≤ 2 * α * (#B : ℝ) := by
+      cast_nlinarith only [hα₀, hcompl_ineq, hd_sub_B, h4_le_d, card_add_card_compl B,
+        show 1 ≤ d' - 1 by omega, hB_pos]
     have hsq_ineq : (Fintype.card V : ℝ) * ((d' - 1 : ℕ) : ℝ) ^ 2 ≤ α ^ 2 := by
-      have h1 := mul_le_mul_of_nonneg_left hn_le_2αB (by linarith : 0 ≤ (d : ℝ) - 1)
+      have h1 := mul_le_mul_of_nonneg_left hn_le_2αB
+        (by cast_linarith only [show 1 ≤ d by omega] : 0 ≤ (d : ℝ) - 1)
       have h2 := mul_le_mul_of_nonneg_right h4_le_d
         (by positivity : 0 ≤ ((d' - 1 : ℕ) : ℝ) * (Fintype.card V : ℝ))
-      nlinarith
+      cast_nlinarith only [hα₀, h1, h2, hd_sub_B, hB_pos]
     have hn_pos : (0 : ℝ) < (Fintype.card V : ℝ) := by exact_mod_cast Fintype.card_pos
     have hd'1_le : ((d' - 1 : ℕ) : ℝ) * Real.sqrt (Fintype.card V) ≤ α := by
       rw [← Real.sqrt_sq (by positivity : 0 ≤ ((d' - 1 : ℕ) : ℝ) * Real.sqrt (Fintype.card V)),
@@ -1894,10 +1863,9 @@ theorem IsPureNash.diam_le_four_mul_div_sqrt_card_add_nine {α : ℝ} (hα₀ : 
       exact Real.sqrt_le_sqrt (by rw [mul_pow, Real.sq_sqrt hn_pos.le]; linarith)
     have hd'1_div : ((d' - 1 : ℕ) : ℝ) ≤ α / Real.sqrt (Fintype.card V) :=
       (le_div_iff₀ (Real.sqrt_pos.mpr hn_pos)).mpr hd'1_le
-    have hd_le_4d' : (d : ℝ) ≤ 4 * ((d' - 1 : ℕ) : ℝ) + 8 := by
-      exact_mod_cast (show d ≤ 4 * (d' - 1) + 8 by omega)
     change (d : ℝ) ≤ 4 * α / Real.sqrt (Fintype.card V) + 9
-    rw [mul_div_assoc]; linarith
+    rw [mul_div_assoc]
+    cast_linarith only [hd'1_div, show d ≤ 4 * (d' - 1) + 8 by omega]
 
 /-- **`O(1 + α / √n)` Price of Anarchy** ([AlbersEiltsEvenDarMansourRoditty2006];
 [TardosWexler2007], Theorem 19.6, pp. 493–494): every pure Nash equilibrium `s` for `0 ≤ α` on

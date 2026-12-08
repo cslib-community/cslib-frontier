@@ -44,7 +44,7 @@ def SelfReducible.atWitnessPrecision (R : SelfReducible enc W)
 precision. There are at most `2 ^ R.len x` witnesses, and the common reference mass is the
 reciprocal of their number. -/
 theorem SelfReducible.isFPAUS_atWitnessPrecision (R : SelfReducible enc W)
-    (hppt : IsPPTOn (encProd enc encUnary) (encOption encBits) (Function.uncurry S))
+    (hppt : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry S))
     (hvalid : ∀ x q w, w ∉ W x → ProbComp.eval (S x q) (some w) = 0)
     (hclose : ∀ x q, CloseTo (ProbComp.eval (S x q)) (uniformWitness (W x))
       (ENNReal.ofReal ((1 / 2 : ℝ) ^ q))) :
@@ -191,13 +191,15 @@ theorem IsFPAUS.closeTo_retrySampler (hS : IsFPAUS enc W S) (x : α) (q : ℕ) :
 
 /-- The bounded retry and its extra precision preserve strict polynomial running time. -/
 theorem IsFPAUS.isPPTOn_retrySampler (hS : IsFPAUS enc W S) :
-    IsPPTOn (encProd enc encUnary) (encOption encBits) (Function.uncurry (retrySampler S)) := by
+    IsPPTOn (encProd enc encUnary) (encSilentOption encBits)
+      (Function.uncurry (retrySampler S)) := by
   have hprec : ComputableInPolyTime (fun a : α × ℕ => a.2 + 2) (encProd enc encUnary) encUnary := by
     fun_prop
   have hp := hS.isPPTOn.preprocess ((ComputableInPolyTime.fst enc encUnary).prod hprec)
-  have hj : ComputableInPolyTime (Option.join (α := List Bool)) (encOption (encOption encBits))
-      (encOption encBits) :=
-    ((ComputableInPolyTime.optionGetD (encOption encBits)).comp
+  have hj : ComputableInPolyTime (Option.join (α := List Bool))
+    (encSilentOption (encSilentOption encBits))
+      (encSilentOption encBits) :=
+    ((ComputableInPolyTime.optionGetD (encSilentOption encBits)).comp
       (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const none))).of_enc_eq fun o => by
         cases o <;> rfl
   exact (hp.retry (good := fun o : Option (List Bool) => o.isSome) (by fun_prop) hprec).map hj

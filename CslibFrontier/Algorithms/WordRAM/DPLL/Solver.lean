@@ -159,7 +159,7 @@ theorem program_spec (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l ∈ c, l
     hyl ▸ he.executesList out (by rw [hyl, hyo]; exact hfit.of_le (by omega))⟩
 
 theorem depth_le {N : ℕ} {φ : CNF ℕ} (hN : ∀ c ∈ φ, ∀ l ∈ c, l.1 < N) : depth φ ≤ N := by
-  have := ((List.nodup_eraseDups φ.vars).subperm (l₂ := List.range N) fun v hv => by
+  have := ((List.nodup_eraseDups (l := φ.vars)).subperm (l₂ := List.range N) fun v hv => by
     obtain ⟨c, hc, b, hl⟩ := CNF.mem_vars.1 (List.mem_eraseDups.1 hv)
     exact List.mem_range.2 (hN c hc _ hl)).length_le
   simpa [depth] using this

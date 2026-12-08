@@ -11,12 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSubgraph
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 public import CslibFrontier.GameTheory.Mechanism.VCG
-public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Order.Antichain
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Combinatorics.Hall.Basic
 import Mathlib.Combinatorics.Matroid.Circuit
@@ -42,11 +42,11 @@ This module formalizes the competitive frugality framework and main bounds of
 [HartlineKarlin2007], §13.5 (pp. 350–354) and Exercise 13.12 (p. 361):
 
 * **Procurement mechanisms and VCG (§13.5, pp. 350–352):** `ProcurementMechanism E F`,
-  incentive predicates `IsDSIC`, `IsIR`, `LosersPaidZero`, antitonicity and winner-payment
-  bid-independence (`ProcurementMechanism.IsDSIC.antitone_alloc`, `pay_eq_of_mem_alloc`), and the
-  Clarke-pivot VCG procurement mechanism `vcgMechanism` (bridged to
-  `Cslib.GameTheory.Mechanism.groves` on negative cost valuations with the outside-option pivot
-  `max_{T ∈ F, e ∉ T} (-c(T))`).
+  incentive predicates `IsDSIC`, `IsIR`, `LosersPaidZero`, antitonicity, winner-payment
+  bid-independence, and threshold sufficiency (`ProcurementMechanism.IsDSIC.antitone_alloc`,
+  `pay_eq_of_mem_alloc`, `isDSIC_of_threshold`), and the Clarke-pivot VCG procurement mechanism
+  `vcgMechanism` (bridged to `Cslib.GameTheory.Mechanism.groves` on negative cost valuations with
+  the outside-option pivot `max_{T ∈ F, e ∉ T} (-c(T))`).
 * **Pay-your-bid Nash benchmark `N(c)` and frugality ratio (§13.5.1, Definition 13.52 and
   Footnote 3, p. 352):** `IsPayYourBidNash` characterizes pure Nash equilibria of the pay-your-bid
   mechanism `N` in which non-winners bid truthfully and ties are broken in favor of efficiency
@@ -141,6 +141,14 @@ private theorem sum_update_eq_add_ite {E : Type*} [DecidableEq E] (A : Finset E)
     ring
   · simp only [heA, ↓reduceIte, add_zero]
     exact Finset.sum_update_of_notMem heA b z
+
+/-- The difference of sums over `S` and `T` cancels on `S ∩ T` and reduces to `S \ T` minus
+`T \ S`. -/
+private theorem sum_sub_sum_eq_sum_sdiff_sub {E : Type*} [DecidableEq E] (S T : Finset E)
+    (f : E → ℝ) :
+    (∑ x ∈ S, f x) - ∑ x ∈ T, f x = (∑ x ∈ S \ T, f x) - ∑ x ∈ T \ S, f x := by
+  rw [← sum_inter_add_sum_sdiff S T f, ← sum_inter_add_sum_sdiff T S f, Finset.inter_comm T S]
+  ring
 
 /-! ### Set-system procurement environments and mechanisms -/
 
@@ -253,6 +261,44 @@ theorem IsDSIC.le_pay_of_mem_alloc_update [DecidableEq E] {M : ProcurementMechan
   have h := hIR e (Function.update b e y) (le_update_iff.2 ⟨hy, fun j _ => hb j⟩)
   simp only [utility, Function.update_self, hy_win, ↓reduceIte] at h
   linarith
+
+/-- A losers-paid-zero procurement mechanism that pays every winning agent at least its bid on
+nonnegative cost profiles is individually rational. -/
+private theorem isIR_of_le_pay [DecidableEq E] {M : ProcurementMechanism E F}
+    (hZ : M.LosersPaidZero)
+    (hwin : ∀ e b, 0 ≤ b → e ∈ M.alloc b → b e ≤ M.pay b e) :
+    M.IsIR := by
+  intro e b hb
+  unfold utility
+  by_cases he : e ∈ M.alloc b
+  · simp only [he, ↓reduceIte, sub_nonneg]
+    exact hwin e b hb he
+  · simp only [he, ↓reduceIte, hZ b hb e he, sub_zero, le_rfl]
+
+/-- **Threshold characterization of truthfulness (sufficient direction):** if every agent `e` has a
+bid-independent threshold `θ b e` on nonnegative cost profiles such that winners receive `θ b e`
+with `b e ≤ θ b e` and losers receive `0` with `θ b e ≤ b e`, then `M` is DSIC. -/
+theorem isDSIC_of_threshold [DecidableEq E] {M : ProcurementMechanism E F}
+    (θ : (E → ℝ) → E → ℝ)
+    (hθ : ∀ e b cₑ, 0 ≤ b → 0 ≤ cₑ → θ (Function.update b e cₑ) e = θ b e)
+    (hwin : ∀ e b, 0 ≤ b → e ∈ M.alloc b → M.pay b e = θ b e ∧ b e ≤ θ b e)
+    (hlose : ∀ e b, 0 ≤ b → e ∉ M.alloc b → M.pay b e = 0 ∧ θ b e ≤ b e) :
+    M.IsDSIC := by
+  intro e b cₑ hb hcₑ
+  have hb' : 0 ≤ Function.update b e cₑ := le_update_iff.2 ⟨hcₑ, fun j _ => hb j⟩
+  have hθ' : θ (Function.update b e cₑ) e = θ b e := hθ e b cₑ hb hcₑ
+  unfold utility
+  by_cases h1 : e ∈ M.alloc b <;> by_cases h2 : e ∈ M.alloc (Function.update b e cₑ)
+  · simp only [h1, h2, ↓reduceIte, (hwin e b hb h1).1, (hwin e _ hb' h2).1, hθ', le_rfl]
+  · have hle := (hlose e _ hb' h2).2
+    simp only [h1, h2, ↓reduceIte, (hwin e b hb h1).1, (hlose e _ hb' h2).1,
+      Function.update_self, hθ', sub_zero] at hle ⊢
+    exact sub_nonpos.2 hle
+  · have hle := (hwin e _ hb' h2).2
+    simp only [h1, h2, ↓reduceIte, (hlose e b hb h1).1, (hwin e _ hb' h2).1,
+      Function.update_self, hθ', sub_zero] at hle ⊢
+    exact sub_nonneg.2 hle
+  · simp only [h1, h2, ↓reduceIte, (hlose e b hb h1).1, (hlose e _ hb' h2).1, le_rfl]
 
 end ProcurementMechanism
 
@@ -458,21 +504,16 @@ theorem vcgMechanism_isDSIC [DecidableEq E] (F : Finset (Finset E)) (hF : F.None
   · rw [Finset.erase_eq_of_notMem h1, Finset.sum_erase_eq_sub h2]; linarith
   · rw [Finset.erase_eq_of_notMem h1, Finset.erase_eq_of_notMem h2]; linarith
 
-/-- The VCG procurement mechanism is individually rational. -/
-theorem vcgMechanism_isIR [DecidableEq E] (F : Finset (Finset E)) (hF : F.Nonempty)
-    (hmono : IsMonopolyFree F) : (vcgMechanism F hF hmono).IsIR := by
-  intro e b _
-  simp only [ProcurementMechanism.utility, vcgMechanism]
-  by_cases he : e ∈ vcgAlloc F hF b
-  · simp only [he, ↓reduceIte, sub_nonneg]
-    exact cost_le_vcgPayOfSet hmono (vcgAlloc_isMinCostSet F hF b) he
-  · simp only [he, ↓reduceIte, sub_zero,
-      vcgPayOfSet_of_notMem hmono (vcgAlloc_isMinCostSet F hF b) he, le_rfl]
-
 /-- The VCG procurement mechanism pays losers zero. -/
 theorem vcgMechanism_losersPaidZero [DecidableEq E] (F : Finset (Finset E)) (hF : F.Nonempty)
     (hmono : IsMonopolyFree F) : (vcgMechanism F hF hmono).LosersPaidZero :=
   fun b _ _ he => vcgPayOfSet_of_notMem hmono (vcgAlloc_isMinCostSet F hF b) he
+
+/-- The VCG procurement mechanism is individually rational. -/
+theorem vcgMechanism_isIR [DecidableEq E] (F : Finset (Finset E)) (hF : F.Nonempty)
+    (hmono : IsMonopolyFree F) : (vcgMechanism F hF hmono).IsIR :=
+  ProcurementMechanism.isIR_of_le_pay (vcgMechanism_losersPaidZero F hF hmono) fun _ b _ he =>
+    cost_le_vcgPayOfSet hmono (vcgAlloc_isMinCostSet F hF b) he
 
 end VCG
 
@@ -514,21 +555,12 @@ theorem IsPayYourBidNash.isMinCostSet {F : Finset (Finset E)} {c b : E → ℝ}
     {S : Finset E} (h : IsPayYourBidNash F c b S) : IsMinCostSet F c S := by
   classical
   refine ⟨h.mem, fun T hTF => ?_⟩
-  have hbid := h.min_bid T hTF
-  have hSsplit : ∑ x ∈ S, b x = (∑ x ∈ S ∩ T, b x) + ∑ x ∈ S \ T, b x :=
-    (sum_inter_add_sum_sdiff S T b).symm
-  have hTsplit : ∑ x ∈ T, b x = (∑ x ∈ S ∩ T, b x) + ∑ x ∈ T \ S, b x := by
-    rw [Finset.inter_comm, sum_inter_add_sum_sdiff T S b]
-  have hdiff_b : ∑ x ∈ S \ T, b x ≤ ∑ x ∈ T \ S, b x := by linarith
   have hle_ST : ∑ x ∈ S \ T, c x ≤ ∑ x ∈ S \ T, b x :=
     Finset.sum_le_sum fun x hx => h.winner_ge x (Finset.mem_sdiff.1 hx).1
   have heq_TS : ∑ x ∈ T \ S, b x = ∑ x ∈ T \ S, c x :=
     Finset.sum_congr rfl fun x hx => h.loser_truthful x (Finset.mem_sdiff.1 hx).2
-  have hSc : ∑ x ∈ S, c x = (∑ x ∈ S ∩ T, c x) + ∑ x ∈ S \ T, c x :=
-    (sum_inter_add_sum_sdiff S T c).symm
-  have hTc : ∑ x ∈ T, c x = (∑ x ∈ S ∩ T, c x) + ∑ x ∈ T \ S, c x := by
-    rw [Finset.inter_comm, sum_inter_add_sum_sdiff T S c]
-  linarith
+  linarith [h.min_bid T hTF, sum_sub_sum_eq_sum_sdiff_sub S T b,
+    sum_sub_sum_eq_sum_sdiff_sub S T c]
 
 /-- In any restricted pay-your-bid Nash equilibrium `(b, S)`, every winner's bid is bounded above
 by its VCG payment `vcgPayOfSet F hmono c S e`. -/
@@ -537,26 +569,19 @@ theorem IsPayYourBidNash.bid_le_vcgPayOfSet [DecidableEq E] {F : Finset (Finset 
     (h : IsPayYourBidNash F c b S) {e : E} (he : e ∈ S) :
     b e ≤ vcgPayOfSet F hmono c S e := by
   refine le_vcgPayOfSet hmono c S fun T hTF heT => ?_
-  have hbid := h.min_bid T hTF
-  have hSsplit : ∑ x ∈ S, b x = (∑ x ∈ S ∩ T, b x) + ∑ x ∈ S \ T, b x :=
-    (sum_inter_add_sum_sdiff S T b).symm
-  have hTsplit : ∑ x ∈ T, b x = (∑ x ∈ S ∩ T, b x) + ∑ x ∈ T \ S, b x := by
-    rw [Finset.inter_comm, sum_inter_add_sum_sdiff T S b]
-  have hdiff_b : ∑ x ∈ S \ T, b x ≤ ∑ x ∈ T \ S, b x := by linarith
   have heST : e ∈ S \ T := Finset.mem_sdiff.2 ⟨he, heT⟩
-  have hST_erase : ∑ x ∈ S \ T, b x = b e + ∑ x ∈ (S \ T).erase e, b x :=
+  have hST_b : ∑ x ∈ S \ T, b x = b e + ∑ x ∈ (S \ T).erase e, b x :=
     (Finset.add_sum_erase (S \ T) b heST).symm
+  have hST_c : ∑ x ∈ S \ T, c x = c e + ∑ x ∈ (S \ T).erase e, c x :=
+    (Finset.add_sum_erase (S \ T) c heST).symm
   have hle_er : ∑ x ∈ (S \ T).erase e, c x ≤ ∑ x ∈ (S \ T).erase e, b x :=
-    Finset.sum_le_sum fun x hx => h.winner_ge x (Finset.mem_sdiff.1 (Finset.mem_of_mem_erase hx)).1
+    Finset.sum_le_sum fun x hx =>
+      h.winner_ge x (Finset.mem_sdiff.1 (Finset.mem_of_mem_erase hx)).1
   have heq_TS : ∑ x ∈ T \ S, b x = ∑ x ∈ T \ S, c x :=
     Finset.sum_congr rfl fun x hx => h.loser_truthful x (Finset.mem_sdiff.1 hx).2
-  have hSer : ∑ x ∈ S.erase e, c x = (∑ x ∈ S ∩ T, c x) + ∑ x ∈ (S \ T).erase e, c x := by
-    have hSc := (sum_inter_add_sum_sdiff S T c).symm
-    rw [Finset.sum_erase_eq_sub he, Finset.sum_erase_eq_sub heST]
-    linarith
-  have hTc : ∑ x ∈ T, c x = (∑ x ∈ S ∩ T, c x) + ∑ x ∈ T \ S, c x := by
-    rw [Finset.inter_comm, sum_inter_add_sum_sdiff T S c]
-  linarith
+  rw [Finset.sum_erase_eq_sub he]
+  linarith [h.min_bid T hTF, sum_sub_sum_eq_sum_sdiff_sub S T b,
+    sum_sub_sum_eq_sum_sdiff_sub S T c]
 
 /-- **Game-theoretic equivalence ([HartlineKarlin2007], §13.5.1 and Footnote 3, p. 352):**
 given any pay-your-bid allocation rule `alloc` that selects a minimum-bid feasible set on every
@@ -1003,10 +1028,7 @@ theorem IsMatroidBaseFamily.exists_exchange_bijection [Finite E] [DecidableEq E]
     have hcard_eq : (B \ (S \ A')).card = A.card := by
       have hBS : B.card = S.card := h.card_eq hBF hS
       have hA'card : A'.card = A.card := Finset.card_map _
-      have h1 : (B \ (S \ A')).card = B.card - (S \ A').card := Finset.card_sdiff_of_subset hSA_B
-      have h2 : (S \ A').card = S.card - A'.card := Finset.card_sdiff_of_subset hA'_sub_S
-      have h3 : A'.card ≤ S.card := Finset.card_le_card hA'_sub_S
-      omega
+      finset_card
     exact hcard_eq ▸ Finset.card_le_card hC_sub
   obtain ⟨f, hfinj, hfmem⟩ :=
     (Finset.all_card_le_biUnion_card_iff_exists_injective N).1 hhall
@@ -1016,11 +1038,8 @@ theorem IsMatroidBaseFamily.exists_exchange_bijection [Finite E] [DecidableEq E]
     hfinj (congrArg Subtype.val hEq)
   have hcard_sdiff : Fintype.card {x // x ∈ S \ T} = Fintype.card {y // y ∈ T \ S} := by
     simp only [Fintype.card_coe]
-    have h1 := Finset.card_inter_add_card_sdiff S T
-    have h2 := Finset.card_inter_add_card_sdiff T S
-    rw [Finset.inter_comm] at h2
     have hST := h.card_eq hS hT
-    omega
+    finset_card
   refine ⟨φ, (Fintype.bijective_iff_injective_and_card φ).2 ⟨hφ_inj, hcard_sdiff⟩, fun x =>
     (Finset.mem_filter.1 (hfmem x)).2⟩
 
@@ -1076,12 +1095,8 @@ private theorem vcgPayOfSet_eq_inf_exchange [Finite E] [DecidableEq E] {F : Fins
     have hsum_ge : c (φ e').val - c e ≤ ∑ x : {x // x ∈ S \ T}, (c (φ x).val - c x.val) :=
       Finset.single_le_sum (f := fun x : {x // x ∈ S \ T} => c (φ x).val - c x.val)
         (fun x _ => sub_nonneg.2 (hterm x)) (Finset.mem_univ e')
-    have hSc : ∑ x ∈ S, c x = (∑ x ∈ S ∩ T, c x) + ∑ x ∈ S \ T, c x :=
-      (sum_inter_add_sum_sdiff S T c).symm
-    have hTc : ∑ x ∈ T, c x = (∑ x ∈ S ∩ T, c x) + ∑ x ∈ T \ S, c x := by
-      rw [Finset.inter_comm, sum_inter_add_sum_sdiff T S c]
     rw [Finset.sum_erase_eq_sub he]
-    linarith
+    linarith [sum_sub_sum_eq_sum_sdiff_sub S T c]
   have heq : vcgPayOfSet F hmono c S e = c f₀ := le_antisymm hle hge
   refine ⟨f₀, hf₀S, hf₀F, heq, fun g hgS hgF => ?_⟩
   rw [heq]
@@ -1107,11 +1122,7 @@ theorem isPayYourBidNash_vcg [Finite E] [DecidableEq E] {F : Finset (Finset E)}
       simp only [b, hxS, hφS, ↓reduceIte]
       obtain ⟨_, _, _, _, hmin⟩ := vcgPayOfSet_eq_inf_exchange hmat hmono hS hxS
       exact hmin (φ x).val hφS (hφmem x)
-    have hSb : ∑ x ∈ S, b x = (∑ x ∈ S ∩ T, b x) + ∑ x ∈ S \ T, b x :=
-      (sum_inter_add_sum_sdiff S T b).symm
-    have hTb : ∑ x ∈ T, b x = (∑ x ∈ S ∩ T, b x) + ∑ x ∈ T \ S, b x := by
-      rw [Finset.inter_comm, sum_inter_add_sum_sdiff T S b]
-    linarith
+    linarith [sum_sub_sum_eq_sum_sdiff_sub S T b]
   · intro e he
     obtain ⟨f, hfS, hfF, hfeq, _⟩ := vcgPayOfSet_eq_inf_exchange hmat hmono hS he
     have he_not : e ∉ insert f (S.erase e) := by
@@ -1144,11 +1155,8 @@ theorem sum_eq_vcgTotalPay_of_isPayYourBidNash [Fintype E] [DecidableEq E]
       obtain ⟨_, _, _, _, hmin⟩ := vcgPayOfSet_eq_inf_exchange hmat hmono hS'_min hxS'
       exact (h.bid_le_vcgPayOfSet hmono hxS').trans (hmin (φ x).val hφS' (hφmem x))
     have hsum_eq : ∑ x : {x // x ∈ S' \ T}, b x.val = ∑ x : {x // x ∈ S' \ T}, b (φ x).val := by
-      have hS'b : ∑ x ∈ S', b x = (∑ x ∈ S' ∩ T, b x) + ∑ x ∈ S' \ T, b x :=
-        (sum_inter_add_sum_sdiff S' T b).symm
-      have hTb : ∑ x ∈ T, b x = (∑ x ∈ S' ∩ T, b x) + ∑ x ∈ T \ S', b x := by
-        rw [Finset.inter_comm, sum_inter_add_sum_sdiff T S' b]
-      have hdiff : ∑ x ∈ S' \ T, b x = ∑ x ∈ T \ S', b x := by linarith
+      have hdiff : ∑ x ∈ S' \ T, b x = ∑ x ∈ T \ S', b x := by
+        linarith [sum_sub_sum_eq_sum_sdiff_sub S' T b]
       rw [Finset.sum_coe_sort (S' \ T) b, hdiff, sum_sdiff_eq_sum_bijective hφbij b]
     have hall_eq : ∀ x : {x // x ∈ S' \ T}, b x.val = b (φ x).val := fun x =>
       (Finset.sum_eq_sum_iff_of_le (fun y _ => hterm_le y)).1 hsum_eq x (Finset.mem_univ x)
@@ -1171,32 +1179,15 @@ theorem sum_eq_vcgTotalPay_of_isPayYourBidNash [Fintype E] [DecidableEq E]
     have h1 : ∑ x ∈ A \ B, c x ≤ ∑ x ∈ A \ B, vcgPayOfSet F hmono c A x :=
       Finset.sum_le_sum fun x hx => cost_le_vcgPayOfSet hmono hA (Finset.mem_sdiff.1 hx).1
     have h2 : ∑ x ∈ A \ B, vcgPayOfSet F hmono c A x ≤ ∑ x ∈ B \ A, c x := by
-      have hne := isPayYourBidNash_vcg hmat hmono hA
-      have hle := hne.min_bid B hB.1
-      have hA_eq : ∑ x ∈ A, (if x ∈ A then vcgPayOfSet F hmono c A x else c x) =
-          (∑ x ∈ A ∩ B, vcgPayOfSet F hmono c A x) +
-            ∑ x ∈ A \ B, vcgPayOfSet F hmono c A x := by
-        rw [← sum_inter_add_sum_sdiff A B]
-        congr 1
-        · exact Finset.sum_congr rfl fun x hx => by
-            simp only [(Finset.mem_inter.1 hx).1, ↓reduceIte]
-        · exact Finset.sum_congr rfl fun x hx => by
-            simp only [(Finset.mem_sdiff.1 hx).1, ↓reduceIte]
-      have hB_eq : ∑ x ∈ B, (if x ∈ A then vcgPayOfSet F hmono c A x else c x) =
-          (∑ x ∈ A ∩ B, vcgPayOfSet F hmono c A x) + ∑ x ∈ B \ A, c x := by
-        rw [← sum_inter_add_sum_sdiff B A, Finset.inter_comm]
-        congr 1
-        · exact Finset.sum_congr rfl fun x hx => by
-            simp only [(Finset.mem_inter.1 hx).1, ↓reduceIte]
-        · exact Finset.sum_congr rfl fun x hx => by
-            simp only [(Finset.mem_sdiff.1 hx).2, ↓reduceIte]
-      linarith
-    have h3 : ∑ x ∈ B \ A, c x = ∑ x ∈ A \ B, c x := by
-      have hBc := (sum_inter_add_sum_sdiff B A c).symm
-      have hAc := (sum_inter_add_sum_sdiff A B c).symm
-      rw [Finset.inter_comm] at hBc
-      linarith
-    linarith
+      let bA : E → ℝ := fun x => if x ∈ A then vcgPayOfSet F hmono c A x else c x
+      have hle : ∑ x ∈ A, bA x ≤ ∑ x ∈ B, bA x :=
+        (isPayYourBidNash_vcg hmat hmono hA).min_bid B hB.1
+      have hAB_eq : ∑ x ∈ A \ B, bA x = ∑ x ∈ A \ B, vcgPayOfSet F hmono c A x :=
+        Finset.sum_congr rfl fun x hx => by simp only [bA, (Finset.mem_sdiff.1 hx).1, ↓reduceIte]
+      have hBA_eq : ∑ x ∈ B \ A, bA x = ∑ x ∈ B \ A, c x :=
+        Finset.sum_congr rfl fun x hx => by simp only [bA, (Finset.mem_sdiff.1 hx).2, ↓reduceIte]
+      linarith [sum_sub_sum_eq_sum_sdiff_sub A B bA]
+    linarith [sum_sub_sum_eq_sum_sdiff_sub A B c]
   have hS'_diff := hdiff_vcg S' S hS'_min hS_min
   have hS_diff := hdiff_vcg S S' hS_min hS'_min
   have hinter_eq : ∑ x ∈ S' ∩ S, vcgPayOfSet F hmono c S' x =
@@ -1205,10 +1196,7 @@ theorem sum_eq_vcgTotalPay_of_isPayYourBidNash [Fintype E] [DecidableEq E]
       obtain ⟨hxS', hxS⟩ := Finset.mem_inter.1 hx
       rw [vcgPayOfSet_of_mem hmono c hxS', vcgPayOfSet_of_mem hmono c hxS, hc_eq]
   have hcdiff : ∑ x ∈ S' \ S, c x = ∑ x ∈ S \ S', c x := by
-    have hSc := (sum_inter_add_sum_sdiff S S' c).symm
-    have hS'c := (sum_inter_add_sum_sdiff S' S c).symm
-    rw [Finset.inter_comm] at hSc
-    linarith
+    linarith [sum_sub_sum_eq_sum_sdiff_sub S' S c]
   have htot : (vcgMechanism F hmat.nonempty hmono).totalPay c =
       ∑ x ∈ S, vcgPayOfSet F hmono c S x := by
     unfold ProcurementMechanism.totalPay vcgMechanism
@@ -1239,20 +1227,19 @@ theorem vcg_hasFrugalityRatioLe_one_of_isMatroidBaseFamily [Fintype E] [Decidabl
   ⟨zero_le_one, fun c _ => by
     rw [one_mul, vcgTotalPay_eq_cheapestNash_of_isMatroidBaseFamily hmat hmono c]⟩
 
-/-- Helper for the converse of Theorem 13.53: for any `S, T ∈ F` in an antichain, assigning cost
-`0` on `S`, `1` on `T \ S`, and `2` outside `S ∪ T` makes `S` the unique minimum-cost feasible set
-and bounds the Nash total payment on `S \ T` by `(T \ S).card`, while every `x ∈ S \ T` has VCG
-payment at least `1`. -/
-private theorem converse_cost_profile_bounds [DecidableEq E] {F : Finset (Finset E)}
+/-- Helper for the converse of Theorem 13.53: for any `S, T ∈ F` in an antichain when VCG has
+frugality ratio `1`, assigning cost `0` on `S`, `1` on `T \ S`, and `2` outside `S ∪ T` gives every
+`x ∈ S \ T` a VCG payment at least `1` while bounding the total VCG payment on `S \ T` by
+`(T \ S).card`. -/
+private theorem converse_cost_profile_bounds [Fintype E] [DecidableEq E] {F : Finset (Finset E)}
     (hF : F.Nonempty) (hmono : IsMonopolyFree F)
-    (hanti : IsAntichain (· ⊆ ·) (F : Set (Finset E))) {S T : Finset E} (hSF : S ∈ F)
+    (hanti : IsAntichain (· ⊆ ·) (F : Set (Finset E)))
+    (h1 : HasFrugalityRatioLe F (vcgMechanism F hF hmono) 1) {S T : Finset E} (hSF : S ∈ F)
     (hTF : T ∈ F) :
     let c : E → ℝ := fun x => if x ∈ S then 0 else if x ∈ T then 1 else 2
     0 ≤ c ∧
-    vcgAlloc F hF c = S ∧
     (∀ x ∈ S \ T, 1 ≤ vcgPayOfSet F hmono c S x) ∧
-    ∃ b : E → ℝ, IsPayYourBidNash F c b S ∧
-      ∑ x ∈ S, b x ≤ (∑ x ∈ S ∩ T, vcgPayOfSet F hmono c S x) + ((T \ S).card : ℝ) := by
+    ∑ x ∈ S \ T, vcgPayOfSet F hmono c S x ≤ ((T \ S).card : ℝ) := by
   intro c
   have hc0 : 0 ≤ c := fun x => by
     dsimp only [c]
@@ -1291,12 +1278,9 @@ private theorem converse_cost_profile_bounds [DecidableEq E] {F : Finset (Finset
       Finset.sum_eq_zero fun z hz => by simp only [c, Finset.mem_of_mem_erase hz, ↓reduceIte]
     linarith
   obtain ⟨b, hb⟩ := exists_isPayYourBidNash_of_isMinCostSet hmono hSmin
-  refine ⟨hc0, huniq, hvcg_ge_one, b, hb, ?_⟩
-  have hSb : ∑ x ∈ S, b x = (∑ x ∈ S ∩ T, b x) + ∑ x ∈ S \ T, b x :=
-    (sum_inter_add_sum_sdiff S T b).symm
-  have hTb : ∑ x ∈ T, b x = (∑ x ∈ S ∩ T, b x) + ∑ x ∈ T \ S, b x := by
-    rw [Finset.inter_comm, sum_inter_add_sum_sdiff T S b]
-  have hdiff_le : ∑ x ∈ S \ T, b x ≤ ∑ x ∈ T \ S, b x := by linarith [hb.min_bid T hTF]
+  refine ⟨hc0, hvcg_ge_one, ?_⟩
+  have hdiff_le : ∑ x ∈ S \ T, b x ≤ ∑ x ∈ T \ S, b x := by
+    linarith [hb.min_bid T hTF, sum_sub_sum_eq_sum_sdiff_sub S T b]
   have hTS_eq : ∑ x ∈ T \ S, b x = ((T \ S).card : ℝ) := by
     calc ∑ x ∈ T \ S, b x = ∑ x ∈ T \ S, c x :=
           Finset.sum_congr rfl fun x hx => hb.loser_truthful x (Finset.mem_sdiff.1 hx).2
@@ -1307,6 +1291,17 @@ private theorem converse_cost_profile_bounds [DecidableEq E] {F : Finset (Finset
       _ = ((T \ S).card : ℝ) := by simp
   have hinter_le : ∑ x ∈ S ∩ T, b x ≤ ∑ x ∈ S ∩ T, vcgPayOfSet F hmono c S x :=
     Finset.sum_le_sum fun x hx => hb.bid_le_vcgPayOfSet hmono (Finset.mem_inter.1 hx).1
+  have hSb : ∑ x ∈ S, b x = (∑ x ∈ S ∩ T, b x) + ∑ x ∈ S \ T, b x :=
+    (sum_inter_add_sum_sdiff S T b).symm
+  have htot : (vcgMechanism F hF hmono).totalPay c =
+      (∑ x ∈ S ∩ T, vcgPayOfSet F hmono c S x) + ∑ x ∈ S \ T, vcgPayOfSet F hmono c S x := by
+    rw [(vcgMechanism F hF hmono).totalPay_eq_sum_alloc (vcgMechanism_losersPaidZero F hF hmono)
+      hc0]
+    simp only [vcgMechanism, huniq]
+    exact (sum_inter_add_sum_sdiff S T _).symm
+  have hratio := h1.2 c hc0
+  rw [one_mul] at hratio
+  have hcn := cheapestNash_le_of_isPayYourBidNash hF hb
   linarith
 
 /-- **Theorem 13.53 (converse direction):** on any nonempty, monopoly-free antichain `(E, F)`, if
@@ -1318,39 +1313,21 @@ private theorem isMatroidBaseFamily_of_vcg_hasFrugalityRatioLe_one [Fintype E] [
     (h1 : HasFrugalityRatioLe F (vcgMechanism F hF hmono) 1) :
     IsMatroidBaseFamily F := by
   have hequicard : ∀ S ∈ F, ∀ T ∈ F, S.card = T.card := by
-    intro S hSF T hTF
     suffices hle : ∀ A ∈ F, ∀ B ∈ F, A.card ≤ B.card from
-      le_antisymm (hle S hSF T hTF) (hle T hTF S hSF)
+      fun S hSF T hTF => le_antisymm (hle S hSF T hTF) (hle T hTF S hSF)
     intro A hAF B hBF
-    by_contra hlt
-    push Not at hlt
-    obtain ⟨hc0, huniq, hvcg_ge, b, hb, hb_le⟩ :=
-      converse_cost_profile_bounds hF hmono hanti hAF hBF
-    set c : E → ℝ := fun x => if x ∈ A then 0 else if x ∈ B then 1 else 2
-    have htot : (vcgMechanism F hF hmono).totalPay c =
-        (∑ x ∈ A ∩ B, vcgPayOfSet F hmono c A x) + ∑ x ∈ A \ B, vcgPayOfSet F hmono c A x := by
-      rw [(vcgMechanism F hF hmono).totalPay_eq_sum_alloc (vcgMechanism_losersPaidZero F hF hmono)
-        hc0]
-      simp only [vcgMechanism, huniq]
-      exact (sum_inter_add_sum_sdiff A B _).symm
-    have hdiff_ge : ((A \ B).card : ℝ) ≤ ∑ x ∈ A \ B, vcgPayOfSet F hmono c A x := by
-      calc ((A \ B).card : ℝ) = ∑ _x ∈ A \ B, (1 : ℝ) := by simp
-        _ ≤ ∑ x ∈ A \ B, vcgPayOfSet F hmono c A x := Finset.sum_le_sum hvcg_ge
-    have hcard_lt : (B \ A).card < (A \ B).card := by
-      have h1 := Finset.card_inter_add_card_sdiff A B
-      have h2 := Finset.card_inter_add_card_sdiff B A
-      rw [Finset.inter_comm] at h2
-      omega
-    have hcard_lt_R : ((B \ A).card : ℝ) < ((A \ B).card : ℝ) := Nat.cast_lt.2 hcard_lt
-    have hratio := h1.2 c hc0
-    rw [one_mul] at hratio
-    have hcn := cheapestNash_le_of_isPayYourBidNash hF hb
-    linarith
+    obtain ⟨_, hvcg_ge, hvcg_le⟩ := converse_cost_profile_bounds hF hmono hanti h1 hAF hBF
+    have hdiff_le : (A \ B).card ≤ (B \ A).card := by
+      have hR : ((A \ B).card : ℝ) ≤ ((B \ A).card : ℝ) :=
+        calc ((A \ B).card : ℝ) = ∑ _x ∈ A \ B, (1 : ℝ) := by simp
+          _ ≤ ∑ x ∈ A \ B, _ := Finset.sum_le_sum hvcg_ge
+          _ ≤ ((B \ A).card : ℝ) := hvcg_le
+      exact_mod_cast hR
+    finset_card
   refine ⟨hF, fun S hSF T hTF e he => ?_⟩
   by_contra hno
   push Not at hno
-  obtain ⟨hc0, huniq, hvcg_ge, b, hb, hb_le⟩ :=
-    converse_cost_profile_bounds hF hmono hanti hSF hTF
+  obtain ⟨hc0, hvcg_ge, hvcg_le⟩ := converse_cost_profile_bounds hF hmono hanti h1 hSF hTF
   set c : E → ℝ := fun x => if x ∈ S then 0 else if x ∈ T then 1 else 2
   have heS : e ∈ S := (Finset.mem_sdiff.1 he).1
   have hvcg_e_ge2 : 2 ≤ vcgPayOfSet F hmono c S e := by
@@ -1416,20 +1393,8 @@ private theorem isMatroidBaseFamily_of_vcg_hasFrugalityRatioLe_one [Fintype E] [
       exact_mod_cast Nat.sub_add_cancel hpos
     linarith
   have hcard_eq_sdiff : ((T \ S).card : ℝ) = ((S \ T).card : ℝ) := by
-    have h1 := Finset.card_inter_add_card_sdiff S T
-    have h2 := Finset.card_inter_add_card_sdiff T S
-    rw [Finset.inter_comm] at h2
     have hST := hequicard S hSF T hTF
-    exact_mod_cast (by omega : (T \ S).card = (S \ T).card)
-  have htot : (vcgMechanism F hF hmono).totalPay c =
-      (∑ x ∈ S ∩ T, vcgPayOfSet F hmono c S x) + ∑ x ∈ S \ T, vcgPayOfSet F hmono c S x := by
-    rw [(vcgMechanism F hF hmono).totalPay_eq_sum_alloc (vcgMechanism_losersPaidZero F hF hmono)
-      hc0]
-    simp only [vcgMechanism, huniq]
-    exact (sum_inter_add_sum_sdiff S T _).symm
-  have hratio := h1.2 c hc0
-  rw [one_mul] at hratio
-  have hcn := cheapestNash_le_of_isPayYourBidNash hF hb
+    exact_mod_cast (by finset_card : (T \ S).card = (S \ T).card)
   linarith
 
 /-- **Theorem 13.53 ([HartlineKarlin2007], §13.5.1.1, p. 353):**
@@ -1730,19 +1695,18 @@ theorem cheapestNash_twoDisjointPaths {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n')
     cheapestNash (twoDisjointPaths n n') c =
       max (∑ i : Fin n, c (Sum.inl i)) (∑ j : Fin n', c (Sum.inr j)) := by
   have hne_lr : leftPath n n' ≠ rightPath n n' := leftPath_ne_rightPath hn
+  have hdisj_lr : Disjoint (leftPath n n') (rightPath n n') :=
+    Finset.disjoint_left.2 fun x hx => by
+      rcases x with i | j
+      · exact notMem_rightPath_inl n n' i
+      · exact absurd hx (notMem_leftPath_inr n n' j)
   have hdisj : (twoDisjointPaths n n' : Set (Finset (Fin n ⊕ Fin n'))).PairwiseDisjoint id := by
     intro S hS T hT hne
     simp only [Finset.mem_coe, twoDisjointPaths, Finset.mem_insert, Finset.mem_singleton] at hS hT
     rcases hS with rfl | rfl <;> rcases hT with rfl | rfl
     · exact absurd rfl hne
-    · exact Finset.disjoint_left.2 fun x hx => by
-        rcases x with i | j
-        · exact notMem_rightPath_inl n n' i
-        · exact absurd hx (notMem_leftPath_inr n n' j)
-    · exact Finset.disjoint_left.2 fun x hx => by
-        rcases x with i | j
-        · exact absurd hx (notMem_rightPath_inl n n' i)
-        · exact notMem_leftPath_inr n n' j
+    · exact hdisj_lr
+    · exact hdisj_lr.symm
     · exact absurd rfl hne
   have hne_sets : ∀ S ∈ twoDisjointPaths n n', S.Nonempty := by
     intro S hS
@@ -1752,32 +1716,27 @@ theorem cheapestNash_twoDisjointPaths {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n')
     · exact ⟨Sum.inr ⟨0, hn'⟩, mem_rightPath_inr n n' _⟩
   have hcard : 2 ≤ (twoDisjointPaths n n').card := by
     rw [twoDisjointPaths, Finset.card_pair hne_lr]
-  by_cases hle : ∑ i : Fin n, c (Sum.inl i) ≤ ∑ j : Fin n', c (Sum.inr j)
-  · have hmin : IsMinCostSet (twoDisjointPaths n n') c (leftPath n n') := by
-      refine ⟨by simp [twoDisjointPaths], fun T hT => ?_⟩
-      simp only [twoDisjointPaths, Finset.mem_insert, Finset.mem_singleton] at hT
+  have hpair : ∀ {A B : Finset (Fin n ⊕ Fin n')},
+      twoDisjointPaths n n' = {A, B} → A ≠ B →
+      ∑ e ∈ A, c e ≤ ∑ e ∈ B, c e →
+      cheapestNash (twoDisjointPaths n n') c = ∑ e ∈ B, c e := by
+    intro A B hAB hne hle
+    have hmin : IsMinCostSet (twoDisjointPaths n n') c A := by
+      refine ⟨hAB ▸ Finset.mem_insert_self A {B}, fun T hT => ?_⟩
+      rw [hAB, Finset.mem_insert, Finset.mem_singleton] at hT
       rcases hT with rfl | rfl
       · exact le_rfl
-      · simpa only [sum_leftPath, sum_rightPath] using hle
-    rw [cheapestNash_of_pairwiseDisjoint hdisj hne_sets hcard c hmin, max_eq_right hle]
-    have her : (twoDisjointPaths n n').erase (leftPath n n') = {rightPath n n'} := by
-      ext T
-      simp only [twoDisjointPaths, Finset.mem_erase, Finset.mem_insert, Finset.mem_singleton]
-      exact ⟨fun ⟨h1, h2⟩ => h2.resolve_left h1, fun h => ⟨h ▸ hne_lr.symm, Or.inr h⟩⟩
-    simp only [her, Finset.inf'_singleton, sum_rightPath]
-  · push Not at hle
-    have hmin : IsMinCostSet (twoDisjointPaths n n') c (rightPath n n') := by
-      refine ⟨by simp [twoDisjointPaths], fun T hT => ?_⟩
-      simp only [twoDisjointPaths, Finset.mem_insert, Finset.mem_singleton] at hT
-      rcases hT with rfl | rfl
-      · simpa only [sum_leftPath, sum_rightPath] using hle.le
-      · exact le_rfl
-    rw [cheapestNash_of_pairwiseDisjoint hdisj hne_sets hcard c hmin, max_eq_left hle.le]
-    have her : (twoDisjointPaths n n').erase (rightPath n n') = {leftPath n n'} := by
-      ext T
-      simp only [twoDisjointPaths, Finset.mem_erase, Finset.mem_insert, Finset.mem_singleton]
-      exact ⟨fun ⟨h1, h2⟩ => h2.resolve_right h1, fun h => ⟨h ▸ hne_lr, Or.inl h⟩⟩
-    simp only [her, Finset.inf'_singleton, sum_leftPath]
+      · exact hle
+    rw [cheapestNash_of_pairwiseDisjoint hdisj hne_sets hcard c hmin]
+    have her : (twoDisjointPaths n n').erase A = {B} := by
+      rw [hAB, Finset.erase_insert (Finset.notMem_singleton.2 hne)]
+    simp only [her, Finset.inf'_singleton]
+  rcases le_total (∑ i : Fin n, c (Sum.inl i)) (∑ j : Fin n', c (Sum.inr j)) with hle | hle
+  · rw [max_eq_right hle, ← sum_rightPath]
+    exact hpair rfl hne_lr (by simpa only [sum_leftPath, sum_rightPath] using hle)
+  · rw [max_eq_left hle, ← sum_leftPath]
+    exact hpair (Finset.pair_comm _ _) hne_lr.symm
+      (by simpa only [sum_leftPath, sum_rightPath] using hle)
 
 /-- **VCG overpayment on two vertex-disjoint paths ([HartlineKarlin2007], §13.5, p. 351):**
 when every edge on `P` (`|P| = n`) has cost `0` and every edge on `P'` (`|P'| = n' ≥ 1`) has cost
@@ -1848,155 +1807,102 @@ theorem twoDisjointPaths_frugality_lower_bound {n n' : ℕ} (hn : 0 < n) (hn' : 
       0 < cheapestNash (twoDisjointPaths n n') c ∧
       (1 / 2 : ℝ) * Real.sqrt ((n : ℝ) * (n' : ℝ)) * cheapestNash (twoDisjointPaths n n') c ≤
         M.totalPay c := by
-  have hnR : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.2 hn
-  have hn'R : (0 : ℝ) < (n' : ℝ) := Nat.cast_pos.2 hn'
-  have hsn : (0 : ℝ) < Real.sqrt (n : ℝ) := Real.sqrt_pos.2 hnR
-  have hsn' : (0 : ℝ) < Real.sqrt (n' : ℝ) := Real.sqrt_pos.2 hn'R
   let prof : Fin n → Fin n' → (Fin n ⊕ Fin n' → ℝ) := fun i j =>
-    Sum.elim (fun i' => if i' = i then 1 / Real.sqrt (n : ℝ) else 0)
-      (fun j' => if j' = j then 1 / Real.sqrt (n' : ℝ) else 0)
+    Function.update (Function.update 0 (Sum.inl i) (1 / Real.sqrt (n : ℝ)))
+      (Sum.inr j) (1 / Real.sqrt (n' : ℝ))
   let outL : Fin n → Finset (Fin n') := fun i =>
     Finset.univ.filter fun j => M.alloc (prof i j) = rightPath n n'
   let outR : Fin n' → Finset (Fin n) := fun j =>
     Finset.univ.filter fun i => M.alloc (prof i j) = leftPath n n'
   have hcount :
-      (∑ i : Fin n, ((outL i).card : ℝ)) + ∑ j : Fin n', ((outR j).card : ℝ) ≥
-        (n : ℝ) * (n' : ℝ) := by
-    have h1 : ∑ i : Fin n, ((outL i).card : ℝ) =
-        ∑ i : Fin n, ∑ j : Fin n', if M.alloc (prof i j) = rightPath n n' then (1 : ℝ) else 0 :=
-      Finset.sum_congr rfl fun i _ => by simp [outL]
-    have h2 : ∑ j : Fin n', ((outR j).card : ℝ) =
-        ∑ i : Fin n, ∑ j : Fin n', if M.alloc (prof i j) = leftPath n n' then (1 : ℝ) else 0 := by
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun i _ => by simp [outR]
-    rw [h1, h2, ← Finset.sum_add_distrib]
-    calc (n : ℝ) * (n' : ℝ) = ∑ _i : Fin n, ∑ _j : Fin n', (1 : ℝ) := by simp
-      _ ≤ ∑ i : Fin n,
-          ((∑ j : Fin n', if M.alloc (prof i j) = rightPath n n' then (1 : ℝ) else 0) +
-            ∑ j : Fin n', if M.alloc (prof i j) = leftPath n n' then (1 : ℝ) else 0) := by
-        refine Finset.sum_le_sum fun i _ => ?_
-        rw [← Finset.sum_add_distrib]
-        refine Finset.sum_le_sum fun j _ => ?_
-        have hmem := M.alloc_mem (prof i j)
-        simp only [twoDisjointPaths, Finset.mem_insert, Finset.mem_singleton] at hmem
-        rcases hmem with hL | hR
-        · simp only [hL, ↓reduceIte]
-          split_ifs <;> norm_num
-        · simp only [hR, ↓reduceIte]
-          split_ifs <;> norm_num
-  have hsplit : (n : ℝ) * (n' : ℝ) / 2 ≤ ∑ i : Fin n, ((outL i).card : ℝ) ∨
-      (n : ℝ) * (n' : ℝ) / 2 ≤ ∑ j : Fin n', ((outR j).card : ℝ) := by
-    by_contra h
-    push Not at h
-    linarith
-  rcases hsplit with hLcase | hRcase
-  · obtain ⟨i, _, hi_deg⟩ := Finset.exists_le_of_sum_le (s := (Finset.univ : Finset (Fin n)))
-      ⟨⟨0, hn⟩, Finset.mem_univ _⟩ (f := fun _ => (n' : ℝ) / 2)
-      (g := fun i => ((outL i).card : ℝ)) (by simp; linarith)
-    let c : Fin n ⊕ Fin n' → ℝ :=
-      Sum.elim (fun i' => if i' = i then 1 / Real.sqrt (n : ℝ) else 0) (fun _ => 0)
-    have hc0 : 0 ≤ c := fun x => by
-      cases x with
-      | inl i' => simp only [Pi.zero_apply, c, Sum.elim_inl]; split_ifs <;> positivity
-      | inr j' => simp [c]
-    have hcn : cheapestNash (twoDisjointPaths n n') c = 1 / Real.sqrt (n : ℝ) := by
+      (n : ℝ) * (n' : ℝ) ≤
+        (∑ i : Fin n, ((outL i).card : ℝ)) + ∑ j : Fin n', ((outR j).card : ℝ) := by
+    have hcard : n * n' ≤ (∑ i : Fin n, (outL i).card) + ∑ j : Fin n', (outR j).card := by
+      have hR : ∑ j : Fin n', (outR j).card =
+          ∑ i : Fin n, ∑ j : Fin n', if M.alloc (prof i j) = leftPath n n' then 1 else 0 := by
+        simp only [outR, Finset.card_filter]
+        exact Finset.sum_comm
+      rw [hR]
+      simp only [outL, Finset.card_filter, ← Finset.sum_add_distrib]
+      calc n * n' = ∑ _i : Fin n, ∑ _j : Fin n', 1 := by simp
+        _ ≤ ∑ i : Fin n, ∑ j : Fin n',
+            ((if M.alloc (prof i j) = rightPath n n' then 1 else 0) +
+              if M.alloc (prof i j) = leftPath n n' then 1 else 0) := by
+          refine Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => ?_
+          have hmem := M.alloc_mem (prof i j)
+          simp only [twoDisjointPaths, Finset.mem_insert, Finset.mem_singleton] at hmem
+          rcases hmem with h | h <;> simp [h]
+    exact_mod_cast hcard
+  have hfrom : ∀ {a b : ℕ} (ha : 0 < a) (hb : 0 < b)
+      (hab : (a : ℝ) * (b : ℝ) = (n : ℝ) * (n' : ℝ))
+      (e₀ : Fin a → Fin n ⊕ Fin n') (W : Fin a → Finset (Fin n ⊕ Fin n')),
+      (∀ k, e₀ k ∉ W k) → (n : ℝ) * (n' : ℝ) / 2 ≤ ∑ k : Fin a, ((W k).card : ℝ) →
+      (∀ k, ∀ e ∈ W k,
+        e ∈ M.alloc (Function.update (Function.update 0 (e₀ k) (1 / Real.sqrt (a : ℝ)))
+          e (1 / Real.sqrt (b : ℝ)))) →
+      ∃ c : Fin n ⊕ Fin n' → ℝ, 0 ≤ c ∧
+        0 < cheapestNash (twoDisjointPaths n n') c ∧
+        (1 / 2 : ℝ) * Real.sqrt ((n : ℝ) * (n' : ℝ)) * cheapestNash (twoDisjointPaths n n') c ≤
+          M.totalPay c := by
+    intro a b ha hb hab e₀ W he₀W hWsum hWwin
+    have haR : (0 : ℝ) < (a : ℝ) := Nat.cast_pos.2 ha
+    have hbR : (0 : ℝ) < (b : ℝ) := Nat.cast_pos.2 hb
+    have hsa : (0 : ℝ) < Real.sqrt (a : ℝ) := Real.sqrt_pos.2 haR
+    have hsb : (0 : ℝ) < Real.sqrt (b : ℝ) := Real.sqrt_pos.2 hbR
+    obtain ⟨k, _, hWdeg⟩ := Finset.exists_le_of_sum_le (s := (Finset.univ : Finset (Fin a)))
+      ⟨⟨0, ha⟩, Finset.mem_univ _⟩ (f := fun _ => (b : ℝ) / 2)
+      (g := fun k => ((W k).card : ℝ)) (by
+        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_div_assoc,
+          hab]
+        exact hWsum)
+    let c : Fin n ⊕ Fin n' → ℝ := Function.update 0 (e₀ k) (1 / Real.sqrt (a : ℝ))
+    have hc0 : 0 ≤ c := le_update_iff.2 ⟨by positivity, fun _ _ => le_rfl⟩
+    have hcn : cheapestNash (twoDisjointPaths n n') c = 1 / Real.sqrt (a : ℝ) := by
       rw [cheapestNash_twoDisjointPaths hn hn' c]
-      simp only [c, Sum.elim_inl, Sum.elim_inr, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-        Finset.sum_const_zero]
-      exact max_eq_left (by positivity)
+      cases hk : e₀ k <;> simp [c, hk, Function.update_apply]
     refine ⟨c, hc0, hcn ▸ by positivity, ?_⟩
-    have hupd : ∀ j : Fin n',
-        Function.update c (Sum.inr j) (1 / Real.sqrt (n' : ℝ)) = prof i j := by
-      intro j
-      ext x
-      cases x with
-      | inl i' => simp [c, prof]
-      | inr j' =>
-        by_cases hjj : j' = j
-        · subst hjj; simp [prof]
-        · simp [c, prof, hjj]
-    have hpay_ge : ∀ j ∈ outL i, 1 / Real.sqrt (n' : ℝ) ≤ M.pay c (Sum.inr j) := by
-      intro j hj
-      have hwin_j :
-          Sum.inr j ∈ M.alloc (Function.update c (Sum.inr j) (1 / Real.sqrt (n' : ℝ))) := by
-        rw [hupd j, (Finset.mem_filter.1 hj).2]
-        exact mem_rightPath_inr n n' j
-      have hwin_0 : Sum.inr j ∈ M.alloc (Function.update c (Sum.inr j) 0) :=
-        hDSIC.antitone_alloc hc0 le_rfl (by positivity) hwin_j
-      have hle := hDSIC.le_pay_of_mem_alloc_update hIR hc0 le_rfl (by positivity) hwin_0 hwin_j
-      have hceq : Function.update c (Sum.inr j) 0 = c := by
-        simpa only [c, Sum.elim_inr] using Function.update_eq_self (Sum.inr j) c
+    have hpay_ge : ∀ e ∈ W k, 1 / Real.sqrt (b : ℝ) ≤ M.pay c e := by
+      intro e he
+      have hwin_e : e ∈ M.alloc (Function.update c e (1 / Real.sqrt (b : ℝ))) := hWwin k e he
+      have hwin_0 : e ∈ M.alloc (Function.update c e 0) :=
+        hDSIC.antitone_alloc hc0 le_rfl (by positivity) hwin_e
+      have hle := hDSIC.le_pay_of_mem_alloc_update hIR hc0 le_rfl (by positivity) hwin_0 hwin_e
+      have hceq : Function.update c e 0 = c := by
+        have hce : c e = 0 := Function.update_of_ne (ne_of_mem_of_not_mem he (he₀W k)) _ _
+        simpa only [hce] using Function.update_eq_self e c
       rwa [hceq] at hle
-    have htot_ge : ((outL i).card : ℝ) * (1 / Real.sqrt (n' : ℝ)) ≤ M.totalPay c := by
+    have htot_ge : ((W k).card : ℝ) * (1 / Real.sqrt (b : ℝ)) ≤ M.totalPay c := by
       unfold ProcurementMechanism.totalPay
-      calc ((outL i).card : ℝ) * (1 / Real.sqrt (n' : ℝ))
-          = ∑ _j ∈ outL i, (1 / Real.sqrt (n' : ℝ)) := by simp
-        _ ≤ ∑ j ∈ outL i, M.pay c (Sum.inr j) := Finset.sum_le_sum hpay_ge
-        _ = ∑ e ∈ (outL i).map Function.Embedding.inr, M.pay c e := by simp
+      calc ((W k).card : ℝ) * (1 / Real.sqrt (b : ℝ))
+          = ∑ _e ∈ W k, (1 / Real.sqrt (b : ℝ)) := by simp
+        _ ≤ ∑ e ∈ W k, M.pay c e := Finset.sum_le_sum hpay_ge
         _ ≤ ∑ e : Fin n ⊕ Fin n', M.pay c e :=
             Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun e _ _ =>
               M.pay_nonneg hIR hZ hc0 e
-    have hmul : (1 / 2 : ℝ) * Real.sqrt ((n : ℝ) * (n' : ℝ)) * (1 / Real.sqrt (n : ℝ)) =
-        ((n' : ℝ) / 2) * (1 / Real.sqrt (n' : ℝ)) := by
-      rw [Real.sqrt_mul hnR.le]
-      have hsq : Real.sqrt (n' : ℝ) * Real.sqrt (n' : ℝ) = (n' : ℝ) := Real.mul_self_sqrt hn'R.le
-      field_simp [hsn.ne', hsn'.ne']
+    have hmul : (1 / 2 : ℝ) * Real.sqrt ((n : ℝ) * (n' : ℝ)) * (1 / Real.sqrt (a : ℝ)) =
+        ((b : ℝ) / 2) * (1 / Real.sqrt (b : ℝ)) := by
+      rw [← hab, Real.sqrt_mul haR.le]
+      have hsq : Real.sqrt (b : ℝ) * Real.sqrt (b : ℝ) = (b : ℝ) := Real.mul_self_sqrt hbR.le
+      field_simp [hsa.ne', hsb.ne']
       linarith
     rw [hcn, hmul]
-    exact (mul_le_mul_of_nonneg_right hi_deg (by positivity)).trans htot_ge
-  · obtain ⟨j, _, hj_deg⟩ := Finset.exists_le_of_sum_le (s := (Finset.univ : Finset (Fin n')))
-      ⟨⟨0, hn'⟩, Finset.mem_univ _⟩ (f := fun _ => (n : ℝ) / 2)
-      (g := fun j => ((outR j).card : ℝ)) (by simp; linarith)
-    let c : Fin n ⊕ Fin n' → ℝ :=
-      Sum.elim (fun _ => 0) (fun j' => if j' = j then 1 / Real.sqrt (n' : ℝ) else 0)
-    have hc0 : 0 ≤ c := fun x => by
-      cases x with
-      | inl i' => simp [c]
-      | inr j' => simp only [Pi.zero_apply, c, Sum.elim_inr]; split_ifs <;> positivity
-    have hcn : cheapestNash (twoDisjointPaths n n') c = 1 / Real.sqrt (n' : ℝ) := by
-      rw [cheapestNash_twoDisjointPaths hn hn' c]
-      simp only [c, Sum.elim_inl, Sum.elim_inr, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-        Finset.sum_const_zero]
-      exact max_eq_right (by positivity)
-    refine ⟨c, hc0, hcn ▸ by positivity, ?_⟩
-    have hupd : ∀ i : Fin n, Function.update c (Sum.inl i) (1 / Real.sqrt (n : ℝ)) = prof i j := by
-      intro i
-      ext x
-      cases x with
-      | inl i' =>
-        by_cases hii : i' = i
-        · subst hii; simp [prof]
-        · simp [c, prof, hii]
-      | inr j' => simp [c, prof]
-    have hpay_ge : ∀ i ∈ outR j, 1 / Real.sqrt (n : ℝ) ≤ M.pay c (Sum.inl i) := by
-      intro i hi
-      have hwin_i :
-          Sum.inl i ∈ M.alloc (Function.update c (Sum.inl i) (1 / Real.sqrt (n : ℝ))) := by
-        rw [hupd i, (Finset.mem_filter.1 hi).2]
-        exact mem_leftPath_inl n n' i
-      have hwin_0 : Sum.inl i ∈ M.alloc (Function.update c (Sum.inl i) 0) :=
-        hDSIC.antitone_alloc hc0 le_rfl (by positivity) hwin_i
-      have hle := hDSIC.le_pay_of_mem_alloc_update hIR hc0 le_rfl (by positivity) hwin_0 hwin_i
-      have hceq : Function.update c (Sum.inl i) 0 = c := by
-        simpa only [c, Sum.elim_inl] using Function.update_eq_self (Sum.inl i) c
-      rwa [hceq] at hle
-    have htot_ge : ((outR j).card : ℝ) * (1 / Real.sqrt (n : ℝ)) ≤ M.totalPay c := by
-      unfold ProcurementMechanism.totalPay
-      calc ((outR j).card : ℝ) * (1 / Real.sqrt (n : ℝ))
-          = ∑ _i ∈ outR j, (1 / Real.sqrt (n : ℝ)) := by simp
-        _ ≤ ∑ i ∈ outR j, M.pay c (Sum.inl i) := Finset.sum_le_sum hpay_ge
-        _ = ∑ e ∈ (outR j).map Function.Embedding.inl, M.pay c e := by simp
-        _ ≤ ∑ e : Fin n ⊕ Fin n', M.pay c e :=
-            Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun e _ _ =>
-              M.pay_nonneg hIR hZ hc0 e
-    have hmul : (1 / 2 : ℝ) * Real.sqrt ((n : ℝ) * (n' : ℝ)) * (1 / Real.sqrt (n' : ℝ)) =
-        ((n : ℝ) / 2) * (1 / Real.sqrt (n : ℝ)) := by
-      rw [Real.sqrt_mul hnR.le]
-      have hsq : Real.sqrt (n : ℝ) * Real.sqrt (n : ℝ) = (n : ℝ) := Real.mul_self_sqrt hnR.le
-      field_simp [hsn.ne', hsn'.ne']
-      linarith
-    rw [hcn, hmul]
-    exact (mul_le_mul_of_nonneg_right hj_deg (by positivity)).trans htot_ge
+    exact (mul_le_mul_of_nonneg_right hWdeg (by positivity)).trans htot_ge
+  rcases le_or_gt ((n : ℝ) * (n' : ℝ) / 2) (∑ i : Fin n, ((outL i).card : ℝ)) with hLcase | hRlt
+  · refine hfrom hn hn' rfl Sum.inl (fun i => (outL i).map Function.Embedding.inr)
+      (fun _ => by simp) (by simpa using hLcase) fun i e he => ?_
+    obtain ⟨j, hj, rfl⟩ := Finset.mem_map.1 he
+    change Sum.inr j ∈ M.alloc (prof i j)
+    rw [(Finset.mem_filter.1 hj).2]
+    exact mem_rightPath_inr n n' j
+  · have hRcase : (n : ℝ) * (n' : ℝ) / 2 ≤ ∑ j : Fin n', ((outR j).card : ℝ) := by linarith
+    refine hfrom hn' hn (mul_comm _ _) Sum.inr (fun j => (outR j).map Function.Embedding.inl)
+      (fun _ => by simp) (by simpa using hRcase) fun j e he => ?_
+    obtain ⟨i, hi, rfl⟩ := Finset.mem_map.1 he
+    simp only [Function.Embedding.inl_apply]
+    rw [Function.update_comm (by simp : (Sum.inr j : Fin n ⊕ Fin n') ≠ Sum.inl i)]
+    change Sum.inl i ∈ M.alloc (prof i j)
+    rw [(Finset.mem_filter.1 hi).2]
+    exact mem_leftPath_inl n n' i
 
 /-- Corollary of Theorem 13.54: any frugality ratio upper bound `ρ` for a deterministic DSIC, IR,
 losers-paid-zero procurement mechanism on `twoDisjointPaths n n'` satisfies
@@ -2050,123 +1956,73 @@ theorem sqrtWeightedPathMechanism_losersPaidZero (n n' : ℕ) :
     | inl i => rfl
     | inr j => exact absurd (mem_rightPath_inr n n' j) he
 
-theorem sqrtWeightedPathMechanism_isIR {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n') :
-    (sqrtWeightedPathMechanism n n').IsIR := by
+/-- Critical threshold bid for edge `e` in `sqrtWeightedPathMechanism n n'`. -/
+private noncomputable def sqrtWeightedPathThreshold (n n' : ℕ) (b : Fin n ⊕ Fin n' → ℝ) :
+    Fin n ⊕ Fin n' → ℝ
+  | Sum.inl i =>
+      (Real.sqrt (n' : ℝ) / Real.sqrt (n : ℝ)) * (∑ j : Fin n', b (Sum.inr j)) -
+        ∑ i' ∈ Finset.univ.erase i, b (Sum.inl i')
+  | Sum.inr j =>
+      (Real.sqrt (n : ℝ) / Real.sqrt (n' : ℝ)) * (∑ i : Fin n, b (Sum.inl i)) -
+        ∑ j' ∈ Finset.univ.erase j, b (Sum.inr j')
+
+private theorem sqrtWeightedPathThreshold_update (n n' : ℕ) (b : Fin n ⊕ Fin n' → ℝ)
+    (e : Fin n ⊕ Fin n') (z : ℝ) :
+    sqrtWeightedPathThreshold n n' (Function.update b e z) e =
+      sqrtWeightedPathThreshold n n' b e := by
+  cases e <;> simp only [sqrtWeightedPathThreshold] <;>
+    refine congrArg₂ (· - ·) (congrArg _ (Finset.sum_congr rfl fun _ _ =>
+      Function.update_of_ne (by simp) _ _)) (Finset.sum_congr rfl fun _ hx =>
+        Function.update_of_ne (by simpa using Finset.ne_of_mem_erase hx) _ _)
+
+private theorem sqrtWeightedPathMechanism_threshold {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n')
+    (b : Fin n ⊕ Fin n' → ℝ) (e : Fin n ⊕ Fin n') :
+    (e ∈ (sqrtWeightedPathMechanism n n').alloc b →
+      (sqrtWeightedPathMechanism n n').pay b e = sqrtWeightedPathThreshold n n' b e ∧
+        b e ≤ sqrtWeightedPathThreshold n n' b e) ∧
+    (e ∉ (sqrtWeightedPathMechanism n n').alloc b →
+      (sqrtWeightedPathMechanism n n').pay b e = 0 ∧
+        sqrtWeightedPathThreshold n n' b e ≤ b e) := by
   have hsn : (0 : ℝ) < Real.sqrt (n : ℝ) := Real.sqrt_pos.2 (Nat.cast_pos.2 hn)
   have hsn' : (0 : ℝ) < Real.sqrt (n' : ℝ) := Real.sqrt_pos.2 (Nat.cast_pos.2 hn')
-  intro e b _
-  by_cases hle : Real.sqrt (n : ℝ) * (∑ i : Fin n, b (Sum.inl i)) ≤
-      Real.sqrt (n' : ℝ) * (∑ j : Fin n', b (Sum.inr j))
-  · simp only [ProcurementMechanism.utility, sqrtWeightedPathMechanism, hle, ↓reduceIte]
-    cases e with
-    | inl i =>
-      simp only [mem_leftPath_inl, ↓reduceIte]
-      have hdiv : ∑ k : Fin n, b (Sum.inl k) ≤
-          (Real.sqrt (n' : ℝ) / Real.sqrt (n : ℝ)) * ∑ j : Fin n', b (Sum.inr j) := by
-        rw [div_mul_eq_mul_div, le_div_iff₀ hsn]
-        linarith
-      rw [Finset.sum_erase_eq_sub (Finset.mem_univ i)]
-      linarith
-    | inr j =>
-      simp only [notMem_leftPath_inr, ↓reduceIte, sub_zero, le_rfl]
-  · simp only [ProcurementMechanism.utility, sqrtWeightedPathMechanism, hle, ↓reduceIte]
-    push Not at hle
-    cases e with
-    | inl i =>
-      simp only [notMem_rightPath_inl, ↓reduceIte, sub_zero, le_rfl]
-    | inr j =>
-      simp only [mem_rightPath_inr, ↓reduceIte]
-      have hdiv : ∑ k : Fin n', b (Sum.inr k) ≤
-          (Real.sqrt (n : ℝ) / Real.sqrt (n' : ℝ)) * ∑ i : Fin n, b (Sum.inl i) := by
-        rw [div_mul_eq_mul_div, le_div_iff₀ hsn']
-        linarith
-      rw [Finset.sum_erase_eq_sub (Finset.mem_univ j)]
-      linarith
+  have hL : ∀ i : Fin n,
+      Real.sqrt (n : ℝ) * (∑ k : Fin n, b (Sum.inl k)) ≤
+        Real.sqrt (n' : ℝ) * (∑ j : Fin n', b (Sum.inr j)) ↔
+      b (Sum.inl i) ≤ sqrtWeightedPathThreshold n n' b (Sum.inl i) := fun i => by
+    rw [sqrtWeightedPathThreshold, le_sub_iff_add_le,
+      Finset.add_sum_erase Finset.univ (fun k => b (Sum.inl k)) (Finset.mem_univ i),
+      div_mul_eq_mul_div, le_div_iff₀ hsn, mul_comm]
+  have hR : ∀ j : Fin n',
+      Real.sqrt (n : ℝ) * (∑ i : Fin n, b (Sum.inl i)) ≤
+        Real.sqrt (n' : ℝ) * (∑ k : Fin n', b (Sum.inr k)) ↔
+      sqrtWeightedPathThreshold n n' b (Sum.inr j) ≤ b (Sum.inr j) := fun j => by
+    rw [sqrtWeightedPathThreshold, sub_le_iff_le_add,
+      Finset.add_sum_erase Finset.univ (fun k => b (Sum.inr k)) (Finset.mem_univ j),
+      div_mul_eq_mul_div, div_le_iff₀ hsn', mul_comm (∑ k : Fin n', b (Sum.inr k))]
+  simp only [sqrtWeightedPathMechanism]
+  split_ifs with hle
+  · cases e with
+    | inl i => exact ⟨fun _ => ⟨rfl, (hL i).1 hle⟩, fun h => (h (mem_leftPath_inl n n' i)).elim⟩
+    | inr j => exact ⟨fun h => (notMem_leftPath_inr n n' j h).elim, fun _ => ⟨rfl, (hR j).1 hle⟩⟩
+  · cases e with
+    | inl i => exact ⟨fun h => (notMem_rightPath_inl n n' i h).elim,
+        fun _ => ⟨rfl, le_of_not_ge ((hL i).not.1 hle)⟩⟩
+    | inr j => exact ⟨fun _ => ⟨rfl, le_of_not_ge ((hR j).not.1 hle)⟩,
+        fun h => (h (mem_rightPath_inr n n' j)).elim⟩
+
+theorem sqrtWeightedPathMechanism_isIR {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n') :
+    (sqrtWeightedPathMechanism n n').IsIR :=
+  ProcurementMechanism.isIR_of_le_pay (sqrtWeightedPathMechanism_losersPaidZero n n')
+    fun e b _ he => by
+      obtain ⟨hpay, hle⟩ := (sqrtWeightedPathMechanism_threshold hn hn' b e).1 he
+      exact hpay ▸ hle
 
 theorem sqrtWeightedPathMechanism_isDSIC {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n') :
-    (sqrtWeightedPathMechanism n n').IsDSIC := by
-  have hsn : (0 : ℝ) < Real.sqrt (n : ℝ) := Real.sqrt_pos.2 (Nat.cast_pos.2 hn)
-  have hsn' : (0 : ℝ) < Real.sqrt (n' : ℝ) := Real.sqrt_pos.2 (Nat.cast_pos.2 hn')
-  intro e b cₑ _ _
-  cases e with
-  | inl i =>
-    have hR : ∑ j : Fin n', Function.update b (Sum.inl i) cₑ (Sum.inr j) =
-        ∑ j : Fin n', b (Sum.inr j) :=
-      Finset.sum_congr rfl fun j _ => Function.update_of_ne (by simp) _ _
-    have hL_er : ∑ i' ∈ Finset.univ.erase i, Function.update b (Sum.inl i) cₑ (Sum.inl i') =
-        ∑ i' ∈ Finset.univ.erase i, b (Sum.inl i') :=
-      Finset.sum_congr rfl fun i' hi' =>
-        Function.update_of_ne (fun h => Finset.ne_of_mem_erase hi' (Sum.inl.inj h)) _ _
-    have hL_upd : ∑ i' : Fin n, Function.update b (Sum.inl i) cₑ (Sum.inl i') =
-        cₑ + ∑ i' ∈ Finset.univ.erase i, b (Sum.inl i') := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i), Function.update_self, hL_er]
-    by_cases h1 : Real.sqrt (n : ℝ) * (∑ k : Fin n, b (Sum.inl k)) ≤
-        Real.sqrt (n' : ℝ) * (∑ j : Fin n', b (Sum.inr j)) <;>
-      by_cases h2 : Real.sqrt (n : ℝ) *
-          (∑ k : Fin n, Function.update b (Sum.inl i) cₑ (Sum.inl k)) ≤
-          Real.sqrt (n' : ℝ) * (∑ j : Fin n', Function.update b (Sum.inl i) cₑ (Sum.inr j))
-    · simp only [ProcurementMechanism.utility, sqrtWeightedPathMechanism, h1, h2, ↓reduceIte,
-        mem_leftPath_inl]
-      rw [hR, hL_er]
-    · simp only [ProcurementMechanism.utility, sqrtWeightedPathMechanism, h1, h2, ↓reduceIte,
-        mem_leftPath_inl, notMem_rightPath_inl, sub_zero]
-      rw [hL_upd, hR] at h2
-      push Not at h2
-      have hlt : (Real.sqrt (n' : ℝ) / Real.sqrt (n : ℝ)) * ∑ j : Fin n', b (Sum.inr j) <
-          cₑ + ∑ i' ∈ Finset.univ.erase i, b (Sum.inl i') := by
-        rw [div_mul_eq_mul_div, div_lt_iff₀ hsn]
-        linarith
-      linarith
-    · simp only [ProcurementMechanism.utility, sqrtWeightedPathMechanism, h1, h2, ↓reduceIte,
-        mem_leftPath_inl, notMem_rightPath_inl, sub_zero]
-      rw [hR, hL_er]
-      rw [hL_upd, hR] at h2
-      have hle : cₑ + ∑ i' ∈ Finset.univ.erase i, b (Sum.inl i') ≤
-          (Real.sqrt (n' : ℝ) / Real.sqrt (n : ℝ)) * ∑ j : Fin n', b (Sum.inr j) := by
-        rw [div_mul_eq_mul_div, le_div_iff₀ hsn]
-        linarith
-      linarith
-    · simp only [ProcurementMechanism.utility, sqrtWeightedPathMechanism, h1, h2, ↓reduceIte,
-        notMem_rightPath_inl, le_rfl]
-  | inr j =>
-    have hL : ∑ i : Fin n, Function.update b (Sum.inr j) cₑ (Sum.inl i) =
-        ∑ i : Fin n, b (Sum.inl i) :=
-      Finset.sum_congr rfl fun i _ => Function.update_of_ne (by simp) _ _
-    have hR_er : ∑ j' ∈ Finset.univ.erase j, Function.update b (Sum.inr j) cₑ (Sum.inr j') =
-        ∑ j' ∈ Finset.univ.erase j, b (Sum.inr j') :=
-      Finset.sum_congr rfl fun j' hj' =>
-        Function.update_of_ne (fun h => Finset.ne_of_mem_erase hj' (Sum.inr.inj h)) _ _
-    have hR_upd : ∑ j' : Fin n', Function.update b (Sum.inr j) cₑ (Sum.inr j') =
-        cₑ + ∑ j' ∈ Finset.univ.erase j, b (Sum.inr j') := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j), Function.update_self, hR_er]
-    by_cases h1 : Real.sqrt (n : ℝ) * (∑ i : Fin n, b (Sum.inl i)) ≤
-        Real.sqrt (n' : ℝ) * (∑ k : Fin n', b (Sum.inr k)) <;>
-      by_cases h2 : Real.sqrt (n : ℝ) *
-          (∑ i : Fin n, Function.update b (Sum.inr j) cₑ (Sum.inl i)) ≤
-          Real.sqrt (n' : ℝ) * (∑ k : Fin n', Function.update b (Sum.inr j) cₑ (Sum.inr k))
-    · simp only [ProcurementMechanism.utility, sqrtWeightedPathMechanism, h1, h2, ↓reduceIte,
-        notMem_leftPath_inr, le_rfl]
-    · simp only [ProcurementMechanism.utility, sqrtWeightedPathMechanism, h1, h2, ↓reduceIte,
-        notMem_leftPath_inr, mem_rightPath_inr, sub_zero]
-      rw [hL, hR_er]
-      rw [hL, hR_upd] at h2
-      push Not at h2
-      have hlt : cₑ + ∑ j' ∈ Finset.univ.erase j, b (Sum.inr j') <
-          (Real.sqrt (n : ℝ) / Real.sqrt (n' : ℝ)) * ∑ i : Fin n, b (Sum.inl i) := by
-        rw [div_mul_eq_mul_div, lt_div_iff₀ hsn']
-        linarith
-      linarith
-    · simp only [ProcurementMechanism.utility, sqrtWeightedPathMechanism, h1, h2, ↓reduceIte,
-        notMem_leftPath_inr, mem_rightPath_inr, sub_zero]
-      rw [hL, hR_upd] at h2
-      have hle : (Real.sqrt (n : ℝ) / Real.sqrt (n' : ℝ)) * ∑ i : Fin n, b (Sum.inl i) ≤
-          cₑ + ∑ j' ∈ Finset.univ.erase j, b (Sum.inr j') := by
-        rw [div_mul_eq_mul_div, div_le_iff₀ hsn']
-        linarith
-      linarith
-    · simp only [ProcurementMechanism.utility, sqrtWeightedPathMechanism, h1, h2, ↓reduceIte,
-        mem_rightPath_inr]
-      rw [hL, hR_er]
+    (sqrtWeightedPathMechanism n n').IsDSIC :=
+  ProcurementMechanism.isDSIC_of_threshold (sqrtWeightedPathThreshold n n')
+    (fun e b cₑ _ _ => sqrtWeightedPathThreshold_update n n' b e cₑ)
+    (fun e b _ he => (sqrtWeightedPathMechanism_threshold hn hn' b e).1 he)
+    (fun e b _ he => (sqrtWeightedPathMechanism_threshold hn hn' b e).2 he)
 
 /-- **Upper bound for the weighted path auction ([HartlineKarlin2007], §13.5.1.1, p. 354):**
 `sqrtWeightedPathMechanism n n'` achieves frugality ratio at most `√(n * n')`, matching Theorem
@@ -2174,54 +2030,36 @@ theorem sqrtWeightedPathMechanism_isDSIC {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n'
 theorem sqrtWeightedPathMechanism_hasFrugalityRatioLe {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n') :
     HasFrugalityRatioLe (twoDisjointPaths n n') (sqrtWeightedPathMechanism n n')
       (Real.sqrt ((n : ℝ) * (n' : ℝ))) := by
-  have hnR : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.2 hn
-  have hn'R : (0 : ℝ) < (n' : ℝ) := Nat.cast_pos.2 hn'
-  have hsn : (0 : ℝ) < Real.sqrt (n : ℝ) := Real.sqrt_pos.2 hnR
-  have hsn' : (0 : ℝ) < Real.sqrt (n' : ℝ) := Real.sqrt_pos.2 hn'R
+  have hbranch : ∀ {a b : ℕ} (ha : 0 < a) (f : Fin a → ℝ) (s : ℝ), (∀ i, 0 ≤ f i) →
+      ∑ i : Fin a, ((Real.sqrt (b : ℝ) / Real.sqrt (a : ℝ)) * s -
+          ∑ i' ∈ Finset.univ.erase i, f i') ≤
+        Real.sqrt ((a : ℝ) * (b : ℝ)) * s := by
+    intro a b ha f s hf0
+    have haR : (0 : ℝ) < (a : ℝ) := Nat.cast_pos.2 ha
+    have hsa : (0 : ℝ) < Real.sqrt (a : ℝ) := Real.sqrt_pos.2 haR
+    calc ∑ i : Fin a, ((Real.sqrt (b : ℝ) / Real.sqrt (a : ℝ)) * s -
+            ∑ i' ∈ Finset.univ.erase i, f i')
+        ≤ ∑ _i : Fin a, ((Real.sqrt (b : ℝ) / Real.sqrt (a : ℝ)) * s) :=
+          Finset.sum_le_sum fun i _ =>
+            sub_le_self _ (Finset.sum_nonneg fun i' _ => hf0 i')
+      _ = (a : ℝ) * ((Real.sqrt (b : ℝ) / Real.sqrt (a : ℝ)) * s) := by simp
+      _ = Real.sqrt ((a : ℝ) * (b : ℝ)) * s := by
+          rw [Real.sqrt_mul haR.le]
+          field_simp [hsa.ne']
+          rw [Real.sq_sqrt haR.le]
+          ring
   refine ⟨Real.sqrt_nonneg _, fun c hc0 => ?_⟩
   rw [(sqrtWeightedPathMechanism n n').totalPay_eq_sum_alloc
     (sqrtWeightedPathMechanism_losersPaidZero n n') hc0,
     cheapestNash_twoDisjointPaths hn hn' c]
   simp only [sqrtWeightedPathMechanism]
-  split_ifs with hle
+  split_ifs
   · rw [sum_leftPath]
-    calc ∑ i : Fin n,
-          ((Real.sqrt (n' : ℝ) / Real.sqrt (n : ℝ)) * (∑ j : Fin n', c (Sum.inr j)) -
-            ∑ i' ∈ Finset.univ.erase i, c (Sum.inl i'))
-        ≤ ∑ _i : Fin n,
-            ((Real.sqrt (n' : ℝ) / Real.sqrt (n : ℝ)) * ∑ j : Fin n', c (Sum.inr j)) := by
-          refine Finset.sum_le_sum fun i _ => ?_
-          have hnn : 0 ≤ ∑ i' ∈ Finset.univ.erase i, c (Sum.inl i') :=
-            Finset.sum_nonneg fun i' _ => hc0 (Sum.inl i')
-          linarith
-      _ = (n : ℝ) * ((Real.sqrt (n' : ℝ) / Real.sqrt (n : ℝ)) * ∑ j : Fin n', c (Sum.inr j)) := by
-          simp
-      _ = Real.sqrt ((n : ℝ) * (n' : ℝ)) * ∑ j : Fin n', c (Sum.inr j) := by
-          rw [Real.sqrt_mul hnR.le]
-          field_simp [hsn.ne']
-          rw [Real.sq_sqrt hnR.le]
-      _ ≤ Real.sqrt ((n : ℝ) * (n' : ℝ)) *
-            max (∑ i : Fin n, c (Sum.inl i)) (∑ j : Fin n', c (Sum.inr j)) :=
-          mul_le_mul_of_nonneg_left (le_max_right _ _) (Real.sqrt_nonneg _)
-  · rw [sum_rightPath]
-    calc ∑ j : Fin n',
-          ((Real.sqrt (n : ℝ) / Real.sqrt (n' : ℝ)) * (∑ i : Fin n, c (Sum.inl i)) -
-            ∑ j' ∈ Finset.univ.erase j, c (Sum.inr j'))
-        ≤ ∑ _j : Fin n',
-            ((Real.sqrt (n : ℝ) / Real.sqrt (n' : ℝ)) * ∑ i : Fin n, c (Sum.inl i)) := by
-          refine Finset.sum_le_sum fun j _ => ?_
-          have hnn : 0 ≤ ∑ j' ∈ Finset.univ.erase j, c (Sum.inr j') :=
-            Finset.sum_nonneg fun j' _ => hc0 (Sum.inr j')
-          linarith
-      _ = (n' : ℝ) * ((Real.sqrt (n : ℝ) / Real.sqrt (n' : ℝ)) * ∑ i : Fin n, c (Sum.inl i)) := by
-          simp
-      _ = Real.sqrt ((n : ℝ) * (n' : ℝ)) * ∑ i : Fin n, c (Sum.inl i) := by
-          rw [Real.sqrt_mul hnR.le]
-          field_simp [hsn'.ne']
-          rw [Real.sq_sqrt hn'R.le]
-      _ ≤ Real.sqrt ((n : ℝ) * (n' : ℝ)) *
-            max (∑ i : Fin n, c (Sum.inl i)) (∑ j : Fin n', c (Sum.inr j)) :=
-          mul_le_mul_of_nonneg_left (le_max_left _ _) (Real.sqrt_nonneg _)
+    exact (hbranch hn (fun i => c (Sum.inl i)) _ (fun i => hc0 (Sum.inl i))).trans
+      (mul_le_mul_of_nonneg_left (le_max_right _ _) (Real.sqrt_nonneg _))
+  · rw [sum_rightPath, mul_comm (n : ℝ) (n' : ℝ)]
+    exact (hbranch hn' (fun j => c (Sum.inr j)) _ (fun j => hc0 (Sum.inr j))).trans
+      (mul_le_mul_of_nonneg_left (le_max_left _ _) (Real.sqrt_nonneg _))
 
 end TwoDisjointPaths
 

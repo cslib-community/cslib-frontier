@@ -80,12 +80,12 @@ variable {K : Type} {d r b H : ℕ}
 
 /-- Return is empty; call stores its coefficient and binary target after a tag. -/
 @[expose] def encMode (encK : K ↪ List Bool) : Mode K d ↪ List Bool where
-  toFun mode := encOption (encProd encK (encIndex (d + 1))) (match mode with
+  toFun mode := encSilentOption (encProd encK (encIndex (d + 1))) (match mode with
     | .call c t => some (c, t)
     | .ret => none)
   inj' := by
     intro a b h
-    have heq := (encOption (encProd encK (encIndex (d + 1)))).injective h
+    have heq := (encSilentOption (encProd encK (encIndex (d + 1)))).injective h
     cases a <;> cases b <;> simp_all
 
 /-- The bank is global; the stack and current mode are stored beside it. -/
@@ -148,7 +148,7 @@ theorem length_encMode_le (encK : K ↪ List Bool) (mode : Mode K d) {L : ℕ}
   | call c t =>
     have hk := hK c
     have ht := Nat.size_le_size t.isLt.le
-    change (encOption (encProd encK (encIndex (d + 1))) (some (c, t))).length ≤ _
+    change (encSilentOption (encProd encK (encIndex (d + 1))) (some (c, t))).length ≤ _
     enc_len [length_encIndex]
 
 /-- Every frame and every separator is charged; the register bank is charged only once. -/

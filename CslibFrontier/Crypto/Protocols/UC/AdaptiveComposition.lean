@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Composition
+import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.SupportTsum
 
@@ -1933,7 +1934,7 @@ private theorem liftAdaptiveNet_stateT_lift_map_query {Q R γ : Type}
       ((StateT.lift (f <$> ProbOracleComp.query (spec := netSpec Q R) q)).run s) =
       (fun r => (f r, s)) <$> ProbOracleComp.query
         (spec := adaptivePartySpec n In Out ⊕ₒ netSpec Q R) (.inr q) := by
-  rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
+  rw [StateT.run_lift_map]
   simp only [liftAdaptiveNet, Machine.liftRightProgram_map, Machine.liftRightProgram_query]
 
 open Classical in

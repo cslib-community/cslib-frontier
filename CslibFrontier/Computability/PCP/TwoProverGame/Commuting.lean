@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.CHSH
 public import CslibFrontier.Computability.PCP.TwoProverGame.Quantum
 public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
 public import CslibFrontier.Foundations.Quantum.Algebra.SuccessfulAgreement
+import CslibFrontier.Foundations.Quantum.Algebra.Tsirelson
 import CslibFrontier.Probability.PMF.Event
-public import CslibFrontier.Foundations.Quantum.Algebra.Tsirelson
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
@@ -195,7 +195,6 @@ section CFC
 
 variable [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜]
   [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ 𝒜]
 
 theorem effect_mul_effect_nonneg (S : CommutingStrategy X Y A B 𝒜) (x : X) (y : Y) (a : A)
     (b : B) : 0 ≤ (S.alice x).effect a * (S.bob y).effect b :=
@@ -336,7 +335,6 @@ namespace TwoProverGame
 variable {X Y A B 𝒜 : Type*} (G : TwoProverGame X Y A B) [Fintype A] [Fintype B]
   [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜]
   [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ 𝒜]
 
 /-- The probability that the commuting-operator strategy `S` wins `G`. -/
 noncomputable def commutingWinProb (S : CommutingStrategy X Y A B 𝒜) : ℝ :=

@@ -129,8 +129,7 @@ namespace Measurement
 def effects (M : Q → Measurement α A) : Q → α → A :=
   fun q a => (M q).effect a
 
-variable [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ A] in
+variable [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] in
 /-- **Consistency implies closeness**, for families: measurements agreeing with probability at
 least `1 - ε` on every question are `√(2ε)`-close as families. -/
 theorem famApprox_of_agreement (μ : PMF Q) (φ : AlgState A) (M R : Q → Measurement α A)

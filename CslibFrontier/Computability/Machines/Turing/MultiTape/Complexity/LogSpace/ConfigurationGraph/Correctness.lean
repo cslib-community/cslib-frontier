@@ -45,24 +45,21 @@ theorem radix_pos (D n : ℕ) : 0 < radix D n := pow_pos (by omega) _
 theorem pos_of_fits {r : Register k → ℕ} (hf : Fits B r) : 0 < B :=
   (Nat.zero_le _).trans_lt (hf .inputPos)
 
-theorem outputCode_lt (w : List Bool) : outputCode w < 3 := by
-  unfold outputCode
-  split_ifs <;> decide
+theorem outputCode_lt (w : List Bool) : outputCode w < 3 :=
+  (OutputSummary.equivFin (OutputSummary.ofList w)).isLt
 
 theorem outputCode_summary (w : List Bool) : outputCode (outputClass w) = outputCode w := by
-  unfold outputClass outputCode
-  split_ifs <;> simp_all
+  simp only [outputClass, outputCode, OutputSummary.ofList_toList]
 
 theorem outputCode_append (w : List Bool) (b : Option Bool) :
     outputCode (outputClass (w ++ b.toList)) = outputStep (outputCode w) b := by
   rw [outputCode_summary]
-  rcases b with _ | b
-  · simp [outputStep]
-  · rcases w with _ | ⟨_ | _, _ | _⟩ <;> cases b <;> simp [outputCode, outputStep]
+  simp only [outputCode, OutputSummary.ofList_append, outputStep_equivFin]
 
 theorem outputCode_eq_one_iff {w : List Bool} : outputCode w = 1 ↔ w = [true] := by
-  unfold outputCode
-  split_ifs <;> simp_all
+  change (OutputSummary.equivFin (OutputSummary.ofList w)).val =
+    (OutputSummary.equivFin .accept).val ↔ w = [true]
+  rw [Fin.val_inj, Equiv.apply_eq_iff_eq, OutputSummary.ofList_eq_accept_iff]
 
 /-- The arithmetic tuple update agrees with the summarized finite view step. -/
 theorem registers_step (v : FiniteCfg k Bool State) (a : Action k Bool State) :

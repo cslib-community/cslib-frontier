@@ -23,7 +23,9 @@ coin-fixed run is one of the supported runs of the certificate, whose result is 
 deterministic stateful oracle, for the result and the final state
 (`Cslib.Probability.IsOraclePPTOn.exists_run_pure_false_stateM`, from which the stateless form is
 derived), so the coin-fixed run makes the same requests as the program. The run makes at most one
-request per instruction (`Turing.MultiTapeMachine.length_queriesWith_runConfigFrom_le`).
+request per instruction (`Turing.MultiTapeMachine.length_queriesWith_runConfigFrom_le`) and
+writes at most one symbol of a request per instruction
+(`Turing.MultiTapeMachine.length_le_of_mem_queriesWith_runConfigFrom`).
 
 Relabelling the finite control states to `Fin m` (`Turing.MultiTapePTM.relabel`,
 `Turing.MultiTapePTM.runFrom_relabel`) shows that the deterministic runs behind all certificates
@@ -34,6 +36,8 @@ come from countably many machines with control `Fin m`
 
 * `Turing.MultiTapeMachine.length_queriesWith_runConfigFrom_le`: a deterministic run makes at most
   one request per instruction.
+* `Turing.MultiTapeMachine.length_le_of_mem_queriesWith_runConfigFrom`: its requests grow by at
+  most one symbol per instruction beyond what the query buffers already hold.
 * `Cslib.Probability.IsOraclePPTOn.exists_run_pure_false_stateM`,
   `Cslib.Probability.IsOraclePPTOn.exists_run_pure_false`,
   `Cslib.Probability.IsOraclePPTOn.exists_fin_run_pure_false`: certificates of deterministic
@@ -75,6 +79,42 @@ theorem length_queriesWith_runConfigFrom_le {Choose : Type → Type} [DecidableE
       | query oracle next =>
         rw [OracleComp.queriesWith_query_bind, List.length_cons]
         exact Nat.succ_le_succ (ih _)
+
+/-- **A deterministic run makes short requests.** If every query buffer of a configuration holds at
+most `bound` symbols, then every request of `fuel` instructions has at most `bound + fuel` symbols,
+under every answer function. -/
+theorem length_le_of_mem_queriesWith_runConfigFrom {Choose : Type → Type} [DecidableEq Oracle]
+    (machine : MultiTapeMachine k Symbol State Oracle Choose)
+    (pick : Choose (Action k Symbol State Oracle) → Action k Symbol State Oracle)
+    (answer : Oracle × List Symbol → List Symbol) (fuel : ℕ)
+    (cfg : Config k Symbol State Oracle input) (bound : ℕ)
+    (hbuffers : ∀ oracle, (cfg.channels oracle).queryBuffer.length ≤ bound)
+    (q : Oracle × List Symbol)
+    (hq : q ∈ OracleComp.queriesWith answer (machine.runConfigFrom
+      (fun choices => pure (pick choices)) (fun oracle word => OracleComp.query (oracle, word))
+      fuel cfg)) :
+    q.2.length ≤ bound + fuel := by
+  induction fuel generalizing cfg bound with
+  | zero => simp at hq
+  | succ fuel ih =>
+    cases hs : cfg.tapes.state with
+    | none => simp [runConfigFrom, hs] at hq
+    | some state =>
+      simp only [runConfigFrom, hs, pure_bind] at hq
+      cases ha : pick (machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
+        cfg.answerSymbols) with
+      | step action symbol move =>
+        rw [ha] at hq
+        refine (ih _ (bound + 1) (fun oracle => ?_) hq).trans (by omega)
+        simpa only [Config.step, List.length_append] using
+          Nat.add_le_add (hbuffers oracle) (symbol oracle).length_toList_le
+      | query oracle next =>
+        rw [ha] at hq
+        simp only [OracleComp.queriesWith_query_bind, List.mem_cons] at hq
+        rcases hq with rfl | hq
+        · exact (hbuffers oracle).trans (Nat.le_add_right ..)
+        refine (ih _ bound (fun other => ?_) hq).trans (by omega)
+        by_cases h : other = oracle <;> simp [Config.receive, h, hbuffers]
 
 end Turing.MultiTapeMachine
 

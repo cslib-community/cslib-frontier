@@ -44,7 +44,7 @@ open _root_.Turing.DoubleCounting _root_.Turing.NondeterministicQueryMachine
 
 /-- Use the existing edge and membership state encodings with a single dispatch tag. -/
 @[expose] def encJustesenRoundCallbackState : JustesenRoundCallbackState ↪ List Bool :=
-  encSum (encOption encJustesenSubdivisionState)
+  encSum (encSilentOption encJustesenSubdivisionState)
     (MembershipTally.encRetainedState encJustesenSubdivisionContext encJustesenSubdivisionState)
 
 /-- Dispatch preserves the linear-space operation certificates of both callbacks. -/
@@ -56,7 +56,7 @@ theorem justesenRoundCallback_parts_inSpace {k : ℕ} {State : Type} [Fintype St
     ComputableInSpace M.query E encNat (fun s => (E s).length) ∧
       ComputableInSpace M.next encStep E (fun p => (encStep p).length) ∧
       ComputableInSpace M.halted E encBool (fun s => (E s).length) ∧
-      ComputableInSpace justesenRoundCallbackReply E (encOption encBool)
+      ComputableInSpace justesenRoundCallbackReply E (encSilentOption encBool)
         (fun s => (E s).length) := by
   intro M E encStep
   obtain ⟨heq, hen, heh, her⟩ := justesenWeightedSubdivisionChoice_parts_inSpace ntm

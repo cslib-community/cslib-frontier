@@ -126,9 +126,10 @@ variable [Fintype State]
 /-- The situation clauses: a situation holds when its state and the symbols it reads do. -/
 private theorem eval_sitClauses (t : ℕ) :
     (sitClauses (k := k) (State := State) t).eval σ = true ↔
-      ∀ y : Situation k State, σ (.holds t (.state (some y.1))) = true →
-        σ (.holds t (.inRead y.2.1)) = true → (∀ i, σ (.holds t (.read i (y.2.2 i))) = true) →
-          σ (.holds t (.sit y)) = true := by
+      ∀ y : Situation k State, σ (.holds t (.state (some y.state))) = true →
+        σ (.holds t (.inRead y.inputSymbol)) = true →
+          (∀ i, σ (.holds t (.read i (y.workTapeSymbols i))) = true) →
+            σ (.holds t (.sit y)) = true := by
   simp [sitClauses, CNF.eval_map_eq_true_iff]
 
 variable [DecidableEq State] in
@@ -139,8 +140,8 @@ theorem eval_uniqueClauses (t : ℕ) :
       (∀ i s s', σ (.holds t (.read i s)) = true → σ (.holds t (.read i s')) = true → s = s') ∧
       (∀ s s', σ (.holds t (.inRead s)) = true → σ (.holds t (.inRead s')) = true → s = s') ∧
       ∀ y : Situation k State, σ (.holds t (.sit y)) = true →
-        σ (.holds t (.state (some y.1))) = true ∧ σ (.holds t (.inRead y.2.1)) = true ∧
-          ∀ i, σ (.holds t (.read i (y.2.2 i))) = true := by
+        σ (.holds t (.state (some y.state))) = true ∧ σ (.holds t (.inRead y.inputSymbol)) = true ∧
+          ∀ i, σ (.holds t (.read i (y.workTapeSymbols i))) = true := by
   simp only [uniqueClauses, CNF.eval_append, Bool.and_eq_true, CNF.eval_flatMap_eq_true_iff,
     CNF.eval_atMostOne, List.forall_mem_map, List.mem_finRange, mem_symbols, mem_situations,
     true_implies, CNF.eval_cons, CNF.eval_map_eq_true_iff, Clause.eval_imp, List.mem_cons,

@@ -14,7 +14,6 @@ public import Mathlib.Basic.Real.Basic
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.List.Perm.Basic
 import Mathlib.Order.Extension.Linear
-import Mathlib.Tactic
 
 /-!
 # Feedback Morse Matchings, Feedback Morse Orders, and Boundary Restrictions

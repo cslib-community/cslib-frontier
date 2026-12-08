@@ -29,6 +29,59 @@ commit-challenge-first Sigma-protocol construction lives in
 `CslibFrontier/Crypto/Protocols/UC/Functionality/Commitment.lean` and shares its state machine with
 `fcom`.
 
+## Functionality box (textbook style)
+
+```text
++--------------------------------------------------------------------------------+
+| Ideal Functionality fzkMembership {W X : Type} (R : W -> X -> Prop)            |
+| Parties: 0 (prover), 1 (verifier). Static C; captures corrupt0 := (0 in C).    |
+| State:   corrupt0 := (0 in C), stmt := none, delivered := false.               |
++--------------------------------------------------------------------------------+
+| Party 0 -- ZKInput.prove x w:                                                  |
+|   If stmt = none and R w x holds, set stmt := some x (w is NOT stored).        |
+|   Return none.  (Party 0's ZKInput.query is a no-op returning none.)           |
+| Party 1 -- ZKInput.query:                                                      |
+|   If delivered = true, return stmt.map .verified; else return none.            |
+|   (Non-consuming poll.  Party 1's ZKInput.prove _ _ is a no-op.)               |
+| Backdoor -- ZKBackdoor.query / corruptProve x / deliver:                       |
+|   query:          return stmt : Option X without changing state.               |
+|   corruptProve x: if corrupt0 && stmt = none && (exists w, R w x),             |
+|                   set stmt := some x; return none.  (Classical check.)         |
+|   deliver:        if stmt is some _, set delivered := true; return none.       |
++--------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
+* *Language-membership vs. witness-submission $\mathcal{F}_{\mathrm{zk}}$.* Unlike Canetti's
+  witness-submission $\mathcal{F}_{\mathrm{zk}}$ ([Canetti2020]), where a corrupted prover's
+  simulator must submit a witness `w` satisfying `R w x`, `ZKBackdoor.corruptProve x` checks
+  `∃ w, R w x` classically (`open Classical` decides both `if R w x` on `prove` and `if ∃ w, R w
+  x` on `corruptProve`, making `fzkMembership` `noncomputable`). Realizing `fzkMembership`
+  therefore requires proving language membership of accepted statements rather than straight-line
+  witness extraction.
+* *Structural witness hiding.* `ZKState` records only `(corrupt0, stmt, delivered)` and never
+  stores `w`; honest prover `0`'s `ZKInput.prove x w` checks `R w x` in logic and discards `w`.
+* *Queried backdoor and non-consuming polling.* The adversary pulls `stmt : Option X` via
+  `ZKBackdoor.query` and authorizes delivery via `ZKBackdoor.deliver`; verifier `1` polls
+  non-consumingly via `ZKInput.query` (observing `some (.verified x)` once `delivered = true`).
+* *Single-session, first-valid-wins, no built-in liveness.* At most one statement is admitted
+  (`s.stmt.isNone` on both `prove` and `corruptProve`), `corruptProve` additionally requires
+  `s.corrupt0 = true` (captured at `init` as `decide ((0 : Fin 2) ∈ C)`), and delivery is
+  adversary-scheduled via `ZKBackdoor.deliver` (when `s.stmt.isSome`), so realization does not
+  guarantee liveness without a separate completeness theorem.
+* *Call-bounded execution model.* `fzkMembership` makes zero oracle calls per activation
+  (`fzkMembership_polyBounded`), where `PolyBounded 0` counts oracle queries only, not ITM runtime.
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
+theorem mentioning `fzkMembership` depends on `ZKInput`, `ZKOutput`, `ZKBackdoor`, `ZKState`, and
+`fzkMembership` below, together with any realizing theorem's `Profile` and companion completeness
+guarantee.
+
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.ZKInput`, `Cslib.Crypto.Protocols.UC.ZKOutput`,

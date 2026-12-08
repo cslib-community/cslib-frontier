@@ -724,7 +724,6 @@ noncomputable def coinFlipObliviousImpl :
   encode := coinFlipEncode
   decode := coinFlipDecode
   bounded h := h
-  arguments_fit _ _ i _ := by decide +revert
   clear_nodup := by decide
   params_not_clear j := Fin.elim0 j
   incCur_eval {x} h1 hfit := by

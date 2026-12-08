@@ -45,6 +45,70 @@ ideal-side `ReplyCap`: `AnonBackQ.poll` returns the full pending-request and pen
 whose lengths grow with the number of admitted requests, so a consuming construction must
 separately prove an execution-level `ReplyCap` from its activation-count and payload-length bounds.
 
+## Functionality box (textbook style)
+
+```text
++--------------------------------------------------------------------------------+
+| Ideal Functionality fanon (n : N) (reqDom repDom : N -> List Bool -> Bool)     |
+| Parties: 0 (server/issuer), i != 0 : Fin (n + 1) (clients). Static C routed    |
+|          externally via corruptRouter C (fanon ignores C at init).             |
+| State:   secParam := kappa, entries : List (AnonEntry n) := []  (h = index).   |
++--------------------------------------------------------------------------------+
+| Client i != 0 -- AnonInput.sendReq payload / pollReply h:                      |
+|   sendReq payload: if reqDom kappa payload = true, append                      |
+|     { client := i, req := payload } at h = entries.length and return           |
+|     some (.handle h) synchronously; else no-op returning none.                 |
+|   pollReply h:     if entries[h]? = some e with e.client == i and              |
+|     e.replyDelivered = true, return e.reply.map .reply; else none.             |
+|     (Non-consuming poll.  Other inputs at client i are no-ops.)                |
+| Issuer 0 -- AnonInput.pollReq / sendReply h rep:                               |
+|   pollReq:         return first (h, e.req) in entries with                     |
+|     e.reqDelivered && e.reply.isNone as some (.req h e.req); else none.        |
+|     (Non-consuming until answered.  Client index i is stripped.)               |
+|   sendReply h rep: if repDom kappa rep = true and entries[h]? = some e         |
+|     with e.reqDelivered && e.reply.isNone, set e.reply := some rep;            |
+|     else no-op.  Return none.  (Other inputs at 0 are no-ops.)                 |
+| Backdoor -- AnonBackQ.poll / deliverReq h / deliverReply h:                    |
+|   poll:            return .snapshot pendingReqs pendingReplies (client         |
+|     indices stripped; pendingReqs: !reqDelivered; pendingReplies:              |
+|     reply.isSome && !replyDelivered).                                          |
+|   deliverReq h:    if entries[h]? = some e and !e.reqDelivered,                |
+|     set e.reqDelivered := true; return .ack.                                   |
+|   deliverReply h:  if entries[h]? = some e and e.reply.isSome &&               |
+|     !e.replyDelivered, set e.replyDelivered := true; return .ack.              |
++--------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
+* *Pull interface and synchronous handle assignment.* Clients receive `some (.handle h)`
+  immediately on valid `AnonInput.sendReq payload`, then poll non-consumingly for their reply via
+  `AnonInput.pollReply h` (owner-gated by `e.client == i && e.replyDelivered`). Issuer `0` pulls
+  delivered, unanswered requests in handle order via `AnonInput.pollReq` and posts a reply once per
+  handle via `AnonInput.sendReply h rep`.
+* *Client unlinkability & static corruption.* Neither `AnonState.nextDeliveredReq`,
+  `AnonState.pendingReqs`, nor `AnonState.pendingReplies` exposes `e.client` (though sequential
+  handle `h` and entry order remain visible). `fanon` ignores `C` at `init`; corrupted parties'
+  inputs arrive via `corruptRouter C`.
+* *Domain predicates & additive PPT state growth.* `reqDom` and `repDom` gate admission at `sendReq`
+  and `sendReply`. `fanon_polyBounded` proves zero oracle calls, and `fanon_isPPT` proves strict-PPT
+  execution and additive state growth (`4 * req.length + 4 * n + 20`) given polynomial-time
+  `reqDom` and `repDom`, though not a state-independent `Machine.IsReplyBounded` (since
+  `AnonBackQ.poll` returns full pending lists); a consumer must prove an execution-level `ReplyCap`
+  separately.
+* *No built-in liveness.* Both directions (`deliverReq h` and `deliverReply h`) are scheduled by
+  the adversary; look for a separate honest-completeness theorem in realizing constructions.
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
+theorem mentioning `fanon` depends on `AnonInput`, `AnonOutput`, `AnonBackQ`, `AnonBackR`,
+`AnonEntry`, `AnonState`, `fanonOnInput`, `fanonOnBackdoor`, and `fanon` below (and `anonInputPort`,
+`anonPartyPort`, `anonBackPort`, `fanon_isPPT` for word-level PPT theorems), together with any
+realizing theorem's `Profile` and companion completeness guarantee.
+
 ## Encoding layout
 
 * `anonInputPort`: right-nested sum `List Bool ⊕ ℕ ⊕ Unit ⊕ (ℕ × List Bool)` for `AnonInput` and
