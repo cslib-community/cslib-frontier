@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomPermutation.Birthda
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation.StrongSwitching
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
+import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -109,9 +110,7 @@ theorem indistinguishable_strongPRPIdealGame_forgetful_of_concrete {blockLen : �
   refine Game.Indistinguishable.of_queryBounded
     (fun n q => (q.choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ blockLen n)⁻¹)
     (indistinguishableWithin_strongPRPIdealGame_forgetful_queries blockLen)
-    fun Q hQ => ?_
-  simpa only [Nat.cast_mul] using
-    hneg.polynomiallyBounded_mul (Cslib.PolynomiallyBounded.choose_two hQ)
+    fun Q hQ => by negligible
 
 /-- **Concrete `(q, ε)` ideal PRP/PRF switching** ([BonehShoup2023], Attack Game 4.3 and
 Theorem 4.6). -/

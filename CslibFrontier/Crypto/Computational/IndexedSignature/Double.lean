@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -547,10 +548,9 @@ theorem IndexedEUFCMA.double {S : IndexedSignatureScheme} (hS : S.IndexedEUFCMA)
     (S.double hcap).IndexedEUFCMA := by
   obtain ⟨bound, hboundPoly, hbound⟩ := S.exists_sign_length_bound
   refine IndexedEUFCMA.of_negligible fun adversary hadversary => ?_
-  refine negligible_of_le
-    ((hS.negligible (S.doubleForger bound adversary)
-      (isOraclePPT_doubleForger S hboundPoly hadversary)).const_mul 2) fun n => ?_
-  simpa only [Pi.mul_apply] using succProbability_indexedEufCmaGame_double_le hcap
+  have _ := hS.negligible (S.doubleForger bound adversary)
+    (isOraclePPT_doubleForger S hboundPoly hadversary)
+  negligible using fun n => succProbability_indexedEufCmaGame_double_le hcap
     (fun keys hkeys => hbound n keys hkeys 0 (hcap n)) adversary
 
 end IndexedSignatureScheme

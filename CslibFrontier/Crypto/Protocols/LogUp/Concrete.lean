@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.LogUp
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -315,10 +315,8 @@ theorem indistinguishable_logUpVerifyGame {Resource : Type*} (q k : ℕ → ℕ)
   refine (succWithin_logUpVerifyGame q k D hinvalid).indistinguishable_pure_false
     PolyResource hsched fun r hr => ?_
   obtain ⟨c, hc1, hcle⟩ := hc r hr
-  refine negligible_of_le (negligible_geometric hc1) fun n => ?_
-  have hbase : ((D n (r n) : ℝ≥0) / (q n : ℝ≥0)) ^ (k n) ≤ c ^ (k n) :=
-    pow_le_pow_left₀ zero_le (hcle n) (k n)
-  exact hbase.trans (pow_le_pow_of_le_one zero_le hc1.le (hk n))
+  negligible using fun n =>
+    (pow_le_pow_left₀ zero_le (hcle n) (k n)).trans (pow_le_pow_of_le_one zero_le hc1.le (hk n))
 
 end LogUpGames
 
