@@ -12,7 +12,6 @@ public import Mathlib.Analysis.Convex.Extreme
 public import Mathlib.NumberTheory.Real.Irrational
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.VertexExtremePoints
-import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
