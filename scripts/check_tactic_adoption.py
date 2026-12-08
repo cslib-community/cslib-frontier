@@ -176,11 +176,11 @@ Detected rules:
     paired at a distinct span in the same proof branch with another circuit bound lemma within 8
     lines or `max_le`/`Nat.add_le_add`/`Circuit.{depth,depthWith,size}_{wiring,oneGate}` within 6
     lines.
-28. `fin-index-bypass`: `simp [only] [...]` or `rw [...]` with >= 2 `fin_index_simps` lemmas
-    (including a core `Fin` cast/comparison lemma, excluding set/list/logic/modular/`Formula.realize_`
-    lemmas), or bare `simp [Fin.val_*]` with only `Fin` value lemmas, immediately before `omega` in
-    a theorem/lemma body not invoking `fin_index` in that declaration (outside the `FinIndex`
-    closure and `CslibFrontier/Tactic/`).
+28. `fin-index-bypass`: `simp only [...]` or `rw [...]` with >= 2 `fin_index_simps` lemmas
+    (including a core `Fin` cast/comparison lemma, excluding `-Fin.` erases and
+    set/list/logic/modular/`Formula.realize_` lemmas), or bare `simp [Fin.val_*]` containing only
+    `Fin.val_*` lemmas, immediately before `omega` in a theorem/lemma body not invoking `fin_index`
+    in that declaration (outside the `FinIndex` closure and `CslibFrontier/Tactic/`).
 29. `ennreal-to-nnreal-bypass`: `simp only [...]` or `rw [...]` with >= 3 distinct
     `ENNReal.toNNReal_*` push-through lemmas (or >= 2 including a side-condition-bearing
     push-through such as `toNNReal_add`, `toNNReal_sum`, `toNNReal_sub`, `coe_toNNReal`), or an
@@ -199,11 +199,12 @@ Detected rules:
     `uniformOfFintype_bind_bind_equiv` call paired within 10 lines in the same proof branch
     (without crossing `have`, excluding non-bijective projection/surjection lemmas and `at <hyp>`
     rewrites) with compound `PMF.{bind_map,map_bind,map_comp,bind_bind}` / product-equiv /
-    bijectivity / `congr 1; funext` plumbing (gating out 1-line
-    `exact uniformOfFintype_map_equiv e`), and (b) when not invoking `drop_uniform`, reverse
-    `← PMF.bind_const` inside `conv`/`conv_{lhs,rhs}` or paired with `congr 1`/`funext`, or
-    same-step `congr 1; funext` / `congrArg ... (funext ...)` / `.trans (PMF.bind_const ...)`
-    plumbing.
+    bijectivity / `congr 1; funext` plumbing (restricting standalone `exact ...` lines to
+    relabel-specific product-equiv/bijectivity or immediate `congrArg _ (funext ...)` plumbing,
+    gating out 1-line `exact uniformOfFintype_map_equiv e`), and (b) when not invoking
+    `drop_uniform`, reverse `← PMF.bind_const` inside `conv`/`conv_{lhs,rhs}` or paired with
+    `congr 1`/`funext`, or same-step `congr 1; funext` / `congrArg ... (funext ...)` /
+    `.trans (PMF.bind_const ...)` plumbing.
 32. `wram-framed-bypass`: in WordRAM theorem/lemma bodies (excluding `CslibFrontier/Tactic/`,
     `WordRAM/Signed/`, `PointerMachine`, `Program.ExecWithin`, and respective tactic closures):
     (a) >= 3 manual `FramedTriple.*` stepping calls (including >= 2 non-`pure` steps) when not
@@ -304,6 +305,14 @@ _POLYTIME_BARE_FS_RE = re.compile(
 _NON_POLYTIME_LOWER_RECEIVERS = frozenset({
     "injective", "surjective", "bijective", "encode",
 })
+_POLYTIME_NEXTLINE_TACTIC_STOPWORDS = frozenset({
+    "have", "haveI", "let", "letI", "set", "exact", "exacts", "refine", "rw", "erw",
+    "simp", "simpa", "dsimp", "obtain", "unfold", "show", "apply", "eapply", "cases",
+    "rcases", "intro", "rintro", "by_cases", "by_contra", "calc", "suffices", "induction",
+    "constructor", "rfl", "trivial", "omega", "linarith", "nlinarith", "lia", "ring",
+    "norm_num", "positivity", "fun_prop", "decide", "end", "theorem", "lemma", "def",
+    "abbrev", "private", "protected", "public", "noncomputable",
+})
 _POLYTIME_CMD_CTX_RE = re.compile(
     r"\b(?:ComputableInPolyTime|IsPPT(?:On)?|PolyTime|PolyTimeReducible|encoding_length|"
     r"encProd|encUnary|encNat|encBits|encBool|encList|encSilentOption|encOption|encSum|encFin)\b"
@@ -366,6 +375,7 @@ _LINARITH_RE = re.compile(r"(?<![A-Za-z0-9_'])(n?linarith)(?![A-Za-z0-9_'])")
 _LINARITH_BRACKET_OPEN_RE = re.compile(r"^\s*!?\s*(only\b\s*)?\[")
 _FIELD_HINT_RE = re.compile(r"ℝ(?!≥)|ℚ|\b(?:Real|Rat|Field)\b")
 _FIELD_VAR_RE = re.compile(r"\[\s*Field\s+([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)\s*\]")
+_COLON_IDENT_RE = re.compile(r":\s*([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)(?![A-Za-z0-9_'])")
 _EMC_SOLE_TACTIC_RE = re.compile(r":=\s*by\s+exact_mod_cast(?![A-Za-z0-9_'])")
 _NONFIELD_CAST_RE = re.compile(r":\s*(?:ℤ|Int|ℕ|Nat|ℝ≥0∞?|ENNReal|NNReal)\b")
 _NEQ_RE = re.compile(r"≠|!=|\bNe\b")
@@ -790,13 +800,15 @@ _UPD_BRACKET_START_RE = re.compile(r"(?<![A-Za-z0-9_'])(?:rw|simp(?:\s+only)?)\s
 _UPD_LEMMA_RE = re.compile(r"\bFunction\.update_(?:of_ne|noteq|self)(?![A-Za-z0-9_'])")
 _UPD_NE_OPEN_RE = re.compile(r"\bFunction\.update_(?:of_ne|noteq)\s*\(")
 _UPD_OMEGA_HEAD_RE = re.compile(
-    r"^\s*(?:by(?![A-Za-z0-9_'])|Nat\.ne_of_(?:lt|gt)\s*\(\s*by(?![A-Za-z0-9_']))"
+    r"\s*(?:by(?![A-Za-z0-9_'])|Nat\.ne_of_(?:lt|gt)\s*\(\s*by(?![A-Za-z0-9_']))"
 )
 _ANY_OMEGA_RE = re.compile(
     r"(?<![A-Za-z0-9_'])(?:(?:wram_|stride_)?omega|decide)(?![A-Za-z0-9_'])"
 )
 _UPD_RW_LINE_RE = re.compile(r"^\s*(?:·\s*)?rw\s*\[")
-_UPD_SAME_LINE_SEMI_RE = re.compile(r"^(?:[ \t]+at\b[^;<,\)\]}⟩\n]*?)?[ \t]*;[ \t]*$")
+_UPD_SAME_LINE_SEMI_RE = re.compile(
+    r"(?:[ \t]+at(?![A-Za-z0-9_'])[^;<,\[\]()\}⟩\n]*)?[ \t]*;[ \t]*$"
+)
 _UPD_REPEAT_RE = re.compile(
     r"\brepeat\b[^\n]*\bFunction\.update_(?:of_ne|noteq)(?![A-Za-z0-9_'])"
 )
@@ -837,14 +849,15 @@ _ENC_LEN_LIST_LEN_RE = re.compile(
     r"\bList\.length_(?:replicate|nil|cons|append)(?![A-Za-z0-9_'])"
 )
 _SAME_LINE_OMEGA_AT_RE = re.compile(
-    r"^(?:[ \t]+at(?![A-Za-z0-9_'])[^;<]*|[ \t]*)(?:;|<;>)[ \t]*(?:·[ \t]*)?omega(?![A-Za-z0-9_'])"
+    r"(?:[ \t]+at(?![A-Za-z0-9_'])[^;<\[\]()\n]*|[ \t]*)(?:;|<;>)[ \t]*(?:·[ \t]*)?omega(?![A-Za-z0-9_'])"
 )
 _SAME_LINE_ARITH_AT_RE = re.compile(
-    r"^(?:[ \t]+at(?![A-Za-z0-9_'])[^;<]*|[ \t]*)(?:;|<;>)[ \t]*(?:·[ \t]*)?"
+    r"(?:[ \t]+at(?![A-Za-z0-9_'])[^;<\[\]()\n]*|[ \t]*)(?:;|<;>)[ \t]*(?:·[ \t]*)?"
     r"(omega|lia|linarith)(?![A-Za-z0-9_'])"
 )
-_SAME_LINE_OMEGA_RE = re.compile(r"^[ \t]*(?:;|<;>)[ \t]*(?:·[ \t]*)?omega(?![A-Za-z0-9_'])")
-_END_OF_SIMP_LINE_AT_RE = re.compile(r"^(?:[ \t]+at(?![A-Za-z0-9_'])[^;<]*|[ \t]*)$")
+_SAME_LINE_OMEGA_RE = re.compile(r"[ \t]*(?:;|<;>)[ \t]*(?:·[ \t]*)?omega(?![A-Za-z0-9_'])")
+_END_OF_SIMP_LINE_AT_RE = re.compile(r"(?:[ \t]+at(?![A-Za-z0-9_'])[^;<\[\]()\n]*|[ \t]*)$")
+_WHITESPACE_ONLY_RE = re.compile(r"[ \t]*$")
 _STANDALONE_OMEGA_RE = re.compile(r"^\s*omega(?![A-Za-z0-9_'])\s*$")
 _STANDALONE_ARITH_RE = re.compile(r"^\s*(omega|lia|linarith)(?![A-Za-z0-9_'])\s*$")
 _TACTIC_STEP_LINE_PREFIX_RE = re.compile(r"^[ \t]*(?:·[ \t]*)*$")
@@ -1184,7 +1197,7 @@ _VP_IMPORT_RE = re.compile(
     re.M,
 )
 _VP_TACTIC_CALL_RE = _tactic_call_re(r"valid_prog|prog_cost")
-_VP_AT_RE = re.compile(r"^\s+at(?![A-Za-z0-9_'])")
+_VP_AT_RE = re.compile(r"\s+at(?![A-Za-z0-9_'])")
 _PC_LEMMA_RE = re.compile(
     r"\b(?:Realization\.)?memoryCost_(?:pure|bind'?|ite|read|write|alloc|allocDirty)"
     r"(?![A-Za-z0-9_'])"
@@ -1237,8 +1250,9 @@ _FIN_EXCL_RE = re.compile(
     r"Formula\.realize_|"
     r"mem_|not_mem_|notMem|reduceCtorEq|iff_false|iff_true|Fin\.val_neg|Nat\.mod_eq|zero_sub)"
 )
+_FIN_ERASE_RE = re.compile(r"[\[,]\s*(-[ \t]*Fin\.)")
 _FIN_VAL_ONLY_RE = re.compile(
-    r"^\s*Fin\.val_[A-Za-z0-9_']+(?:\s*,\s*Fin\.val_[A-Za-z0-9_']+)*\s*$"
+    r"\s*Fin\.val_[A-Za-z0-9_']+(?:\s*,\s*Fin\.val_[A-Za-z0-9_']+)*\s*$"
 )
 
 # Rule 29: ennreal-to-nnreal-bypass
@@ -1292,15 +1306,19 @@ _UR_NONBIJ_EXCL_RE = re.compile(
     r"map_addHom|map_surjective|map_linearMap)(?![A-Za-z0-9_'])"
 )
 _UR_AT_HYP_RE = re.compile(r"\][ \t]+at(?![A-Za-z0-9_'])")
-_UR_RELABEL_PLUMB_RE = re.compile(
-    r"\b(?:PMF\.bind_map|PMF\.map_bind|PMF\.map_comp|PMF\.bind_bind|"
-    r"Equiv\.prodAssoc|Equiv\.prodComm|Equiv\.prodCongr|PMF\.uniformOfFintype_prod|"
+_UR_RELABEL_SPECIFIC_PLUMB_RE = re.compile(
+    r"\b(?:Equiv\.prodAssoc|Equiv\.prodComm|Equiv\.prodCongr|PMF\.uniformOfFintype_prod|"
     r"Fintype\.bijective_iff_injective_and_card|Function\.Involutive\.bijective|"
-    r"Finite\.injective_iff_bijective|"
-    r"congrArg[ \t]+_[ \t]*\([ \t]*funext|"
-    r"congr[ \t]+1(?:[ \t]*(?:;|<;>)[ \t]*(?:funext|ext)|[ \t]+with))"
-    r"(?![A-Za-z0-9_'])"
+    r"Finite\.injective_iff_bijective)(?![A-Za-z0-9_'])"
 )
+_UR_CONGR_ARG_FUNEXT_RE = re.compile(
+    r"\bcongrArg[ \t]+_[ \t]*\([ \t]*funext(?![A-Za-z0-9_'])"
+)
+_UR_RELABEL_GENERAL_PLUMB_RE = re.compile(
+    r"\b(?:PMF\.bind_map|PMF\.map_bind|PMF\.map_comp|PMF\.bind_bind|"
+    r"congr[ \t]+1(?:[ \t]*(?:;|<;>)[ \t]*(?:funext|ext)|[ \t]+with))(?![A-Za-z0-9_'])"
+)
+_UR_EXACT_LINE_RE = re.compile(r"^[ \t]*(?:·[ \t]*)?exact(?![A-Za-z0-9_'])")
 _UR_BIND_CONST_RE = re.compile(r"\bPMF\.bind_const(?![A-Za-z0-9_'])")
 _UR_REV_BIND_CONST_RE = re.compile(r"←[ \t]*PMF\.bind_const(?![A-Za-z0-9_'])")
 _UR_CONV_RE = re.compile(r"(?<![A-Za-z0-9_'])(?:conv(?:_lhs|_rhs)?)(?![A-Za-z0-9_'])")
@@ -2113,12 +2131,21 @@ def _polytime_decl_calls(
                 k = m.end()
                 if k >= bsub_len or not bsub[k].isspace():
                     continue
+                saw_nl = False
                 while k < bsub_len and bsub[k].isspace():
+                    if bsub[k] == "\n":
+                        saw_nl = True
                     k += 1
                 if k >= bsub_len or not (
                     bsub[k].isalpha() or bsub[k] in "_([⟨.@" or bsub.startswith("<|", k)
                 ):
                     continue
+                if saw_nl and (bsub[k].isalpha() or bsub[k] == "_"):
+                    k_end = k
+                    while k_end < bsub_len and (bsub[k_end].isalnum() or bsub[k_end] in "_'"):
+                        k_end += 1
+                    if bsub[k:k_end] in _POLYTIME_NEXTLINE_TACTIC_STOPWORDS:
+                        continue
                 p = dot_pos
                 while p > 0 and (bsub[p - 1].isalnum() or bsub[p - 1] in "_'"):
                     p -= 1
@@ -2288,6 +2315,7 @@ def _excluded_omega_spans(body_syntax: str) -> list[tuple[int, int]]:
     """
     spans = [(m.start(), m.end()) for m in _CAST_SUB_OMEGA_RE.finditer(body_syntax)]
     n = len(body_syntax)
+    p_matches: dict[int, int] | None = None
     for m in _CARD_IMAGE_INJ_RE.finditer(body_syntax):
         line_start = body_syntax.rfind("\n", 0, m.start()) + 1
         call_indent = _proof_indent_of(body_syntax[line_start:m.start()])
@@ -2309,21 +2337,14 @@ def _excluded_omega_spans(body_syntax: str) -> list[tuple[int, int]]:
                 break
             ch = body_syntax[i]
             if ch == "(":
-                depth = 0
-                start = i
-                while i < n:
-                    if body_syntax[i] == "(":
-                        depth += 1
-                    elif body_syntax[i] == ")":
-                        depth -= 1
-                        if depth == 0:
-                            i += 1
-                            spans.append((start, i))
-                            arg_count += 1
-                            break
-                    i += 1
-                else:
+                if p_matches is None:
+                    p_matches = _paren_matches(body_syntax)
+                close_p = p_matches.get(i)
+                if close_p is None:
                     break
+                spans.append((i, close_p + 1))
+                i = close_p + 1
+                arg_count += 1
             elif ch == "_" or ch.isalnum() or ch in ".'@":
                 while i < n and (body_syntax[i].isalnum() or body_syntax[i] in "_.'@"):
                     i += 1
@@ -2383,10 +2404,7 @@ def _has_field_target_hint(text: str, field_vars: frozenset[str]) -> bool:
         return True
     if not field_vars:
         return False
-    return any(
-        re.search(rf":\s*{re.escape(fv)}(?![A-Za-z0-9_'])", text)
-        for fv in field_vars
-    )
+    return any(m.group(1) in field_vars for m in _COLON_IDENT_RE.finditer(text))
 
 
 def _has_nonfield_enclosing_by_header(
@@ -2501,27 +2519,151 @@ def _bracket_depths(text: str) -> list[int]:
     return depths
 
 
-def _has_update_omega_arg(text: str, *, top_level_only: bool = False) -> bool:
-    """Whether `text` contains `Function.update_{of_ne,noteq} (by ... omega)` or `Nat.ne_of_* (by omega)`."""
-    n = len(text)
-    depths = _bracket_depths(text) if top_level_only else None
-    for m in _UPD_NE_OPEN_RE.finditer(text):
-        if depths is not None and depths[m.start()] != 0:
+def _paren_matches(text: str) -> dict[int, int]:
+    """Map each matched `(` offset in `text` to its closing `)` offset in a single O(n) pass."""
+    matches: dict[int, int] = {}
+    stack: list[int] = []
+    for idx, ch in enumerate(text):
+        if ch == "(":
+            stack.append(idx)
+        elif ch == ")" and stack:
+            matches[stack.pop()] = idx
+    return matches
+
+
+def _merge_sorted_spans(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Sort and merge overlapping `[start, end)` spans for O(log n) `_in_sorted_spans` queries."""
+    if len(spans) <= 1:
+        return spans
+    merged: list[tuple[int, int]] = []
+    for a, b in sorted(spans):
+        if merged and a <= merged[-1][1]:
+            if b > merged[-1][1]:
+                merged[-1] = (merged[-1][0], b)
+        else:
+            merged.append((a, b))
+    return merged
+
+
+def _scan_ennreal_push_bypass(
+    findings: list[Finding],
+    *,
+    rule: str,
+    push_label: str,
+    tactic_name: str,
+    module_name: str,
+    push_all_re: re.Pattern[str],
+    push_side_re: re.Pattern[str],
+    bridge_re: re.Pattern[str],
+    push_nontriv_re: re.Pattern[str],
+    rel_path: str,
+    tb_body: str,
+    body_abs: int,
+    starts: list[int],
+    syntax_lines: list[str],
+    changed_ranges: list[tuple[int, int]] | None,
+    get_scope_index: object,
+) -> None:
+    """Scan one theorem body for manual `ENNReal.{toReal,toNNReal}` push-through/bridge plumbing."""
+    seen_enn: set[int] = set()
+    push_by_name: dict[str, list[int]] = {}
+    for m in push_all_re.finditer(tb_body):
+        push_by_name.setdefault(m.group(0), []).append(m.start())
+    if len(push_by_name) >= 2:
+        side_offs = [m.start() for m in push_side_re.finditer(tb_body)]
+        enn_brackets: dict[int, int] | None = None
+        for em in _SIMP_ONLY_OR_RW_RE.finditer(tb_body):
+            if enn_brackets is None:
+                enn_brackets = _square_bracket_matches(tb_body)
+            close_idx = enn_brackets.get(em.end() - 1)
+            if close_idx is None:
+                continue
+            s_ln = _line_of(starts, body_abs + em.start())
+            if s_ln in seen_enn:
+                continue
+            open_end = em.end()
+            push_count = sum(
+                1 for offs in push_by_name.values()
+                if _has_offset_in_range(offs, open_end, close_idx)
+            )
+            if push_count >= 3 or (
+                push_count >= 2 and _has_offset_in_range(side_offs, open_end, close_idx)
+            ):
+                e_ln = _line_of(starts, body_abs + close_idx)
+                if _span_in_ranges(s_ln, e_ln, changed_ranges):
+                    findings.append(Finding(
+                        rule=rule,
+                        path=rel_path,
+                        line=s_ln,
+                        message=(
+                            f"Manual `{push_label}` push-through ({push_count} lemmas); "
+                            f"consider `{tactic_name}` from `{module_name}`."
+                        ),
+                    ))
+                    seen_enn.add(s_ln)
+    br_by_line: dict[int, str] = {}
+    for m in bridge_re.finditer(tb_body):
+        bln = _line_of(starts, body_abs + m.start())
+        br_by_line.setdefault(bln, m.group(0))
+    if not br_by_line:
+        return
+    sup_lines = sorted({
+        _line_of(starts, body_abs + m.start())
+        for m in push_nontriv_re.finditer(tb_body)
+    } | {
+        _line_of(starts, body_abs + m.start())
+        for m in _ENN_COMPOUND_NETOP_RE.finditer(tb_body)
+    })
+    if not sup_lines:
+        return
+    enn_scope = get_scope_index()  # type: ignore[operator]
+    for bln, bname in sorted(br_by_line.items()):
+        if any(ln in seen_enn for ln in range(bln - 3, bln + 4)):
             continue
-        start = m.end()
-        depth = 1
-        i = start
-        while i < n and depth > 0:
-            ch = text[i]
-            if ch == "(":
-                depth += 1
-            elif ch == ")":
-                depth -= 1
-            i += 1
-        if depth != 0:
-            continue
-        arg = text[start:i - 1]
-        if _UPD_OMEGA_HEAD_RE.match(arg) and _ANY_OMEGA_RE.search(arg):
+        s_lo = bisect.bisect_left(sup_lines, bln - 8)
+        s_hi = bisect.bisect_right(sup_lines, bln + 8)
+        near_sup = [
+            sln for sln in sup_lines[s_lo:s_hi]
+            if _same_branch_within(
+                syntax_lines,
+                bln,
+                sln,
+                8,
+                stop_on_calc=True,
+                scope_index=enn_scope,
+            )
+        ]
+        if near_sup and any(_line_in_ranges(ln, changed_ranges) for ln in (bln, *near_sup)):
+            findings.append(Finding(
+                rule=rule,
+                path=rel_path,
+                line=bln,
+                message=(
+                    f"Manual `{bname}` transfer paired with `ENNReal` "
+                    f"push-through/finiteness plumbing; consider `{tactic_name}` from "
+                    f"`{module_name}`."
+                ),
+            ))
+            seen_enn.add(bln)
+            break
+
+
+def _has_update_omega_arg(text: str) -> bool:
+    """Whether `text` contains `Function.update_{of_ne,noteq} (by ... omega|decide)` or `Nat.ne_of_* (by ...)`."""
+    ne_matches = list(_UPD_NE_OPEN_RE.finditer(text))
+    if not ne_matches:
+        return False
+    omega_offs = [m.start() for m in _ANY_OMEGA_RE.finditer(text)]
+    if not omega_offs:
+        return False
+    p_matches = _paren_matches(text)
+    for m in ne_matches:
+        close_p = p_matches.get(m.end() - 1)
+        if (
+            close_p is not None
+            and _UPD_OMEGA_HEAD_RE.match(text, m.end(), close_p)
+            and _has_offset_in_range(omega_offs, m.end(), close_p)
+        ):
             return True
     return False
 
@@ -2552,37 +2694,42 @@ def _immediately_followed_by_omega(
     body_first_line: int,
     start_line: int,
     end_line: int,
-    after_line: str,
+    after_buf: str,
+    after_start: int,
+    after_end: int,
     *,
     allow_at: bool = True,
-    before_match: str = "",
+    before_buf: str = "",
+    before_start: int = 0,
+    before_end: int = 0,
     allow_lia_linarith: bool = False,
 ) -> int | None:
     """Return 1-based line number of a standalone/same-line `omega` (or `lia`/`linarith` when
-    `allow_lia_linarith=True`) directly following a tactic."""
+    `allow_lia_linarith=True`) directly following a tactic, without O(n) per-match slicing."""
     if allow_lia_linarith:
         same_re = _SAME_LINE_ARITH_AT_RE
         standalone_re = _STANDALONE_ARITH_RE
     else:
         same_re = _SAME_LINE_OMEGA_AT_RE if allow_at else _SAME_LINE_OMEGA_RE
         standalone_re = _STANDALONE_OMEGA_RE
-    if same_re.match(after_line):
+    if same_re.match(after_buf, after_start, after_end):
         return end_line
-    if before_match and not _starts_tactic_step(before_match):
+    end_re = _END_OF_SIMP_LINE_AT_RE if allow_at else _WHITESPACE_ONLY_RE
+    if not end_re.match(after_buf, after_start, after_end):
         return None
-    end_re = _END_OF_SIMP_LINE_AT_RE if allow_at else None
-    if (end_re.match(after_line) if end_re is not None else not after_line.strip()):
-        start_li = start_line - body_first_line
-        end_li = end_line - body_first_line
-        nxt = end_li + 1
-        while nxt < len(body_lines) and not body_lines[nxt].strip():
-            nxt += 1
-        if (
-            nxt < len(body_lines)
-            and standalone_re.match(body_lines[nxt])
-            and _proof_indent_of(body_lines[nxt]) == _proof_indent_of(body_lines[start_li])
-        ):
-            return body_first_line + nxt
+    if before_end > before_start and not _starts_tactic_step(before_buf[before_start:before_end]):
+        return None
+    start_li = start_line - body_first_line
+    end_li = end_line - body_first_line
+    nxt = end_li + 1
+    while nxt < len(body_lines) and not body_lines[nxt].strip():
+        nxt += 1
+    if (
+        nxt < len(body_lines)
+        and standalone_re.match(body_lines[nxt])
+        and _proof_indent_of(body_lines[nxt]) == _proof_indent_of(body_lines[start_li])
+    ):
+        return body_first_line + nxt
     return None
 
 
@@ -2635,11 +2782,6 @@ def _iter_function_extend_matches(
             cmd_syntax[then_start:else_m.start()],
         ))
     return out
-
-
-def _line_has_inline_by_before(line: str, col: int) -> bool:
-    """Whether `line[:col]` contains a `by` token (indicating an inline `by` subproof on `line`)."""
-    return bool(_BY_TOKEN_RE.search(line, 0, max(0, col)))
 
 
 def _count_supp_mp_inversions(line: str) -> int:
@@ -3193,41 +3335,45 @@ def _embedded_by_block_lines(
     for ln in syn_lines[:-1]:
         line_offs.append(line_offs[-1] + len(ln) + 1)
 
-    covered_spans: list[tuple[int, int]] = []
+    covered_end = -1
     blocks: list[set[int]] = []
     for m in _BY_TOKEN_RE.finditer(body_syntax):
-        if any(a <= m.start() < b for a, b in covered_spans):
+        if m.start() < covered_end:
             continue
         li = bisect.bisect_right(line_offs, m.start()) - 1
         col_after_by = m.end() - line_offs[li]
-        syn_rest = syn_lines[li][col_after_by:]
-        code_rest = code_lines[li][col_after_by:]
+        syn_line = syn_lines[li]
+        code_line = code_lines[li]
+        line_len = len(code_line)
         blk: set[int] = set()
         end_off = m.end()
 
         start_j: int | None = None
         min_indent = 0
         depth = 0
-        if code_rest.strip():
+        first_nonws = col_after_by
+        while first_nonws < line_len and code_line[first_nonws] in " \t":
+            first_nonws += 1
+        if first_nonws < line_len:
             # Same-line tactic after `by`: block column is the column of the first tactic token.
-            lead = len(code_rest) - len(code_rest.lstrip(" \t"))
-            min_indent = (line0_col_offset if li == 0 else 0) + col_after_by + lead
+            min_indent = (line0_col_offset if li == 0 else 0) + first_nonws
             closed_early = False
-            close_idx = len(syn_rest)
-            for idx_c, ch in enumerate(syn_rest):
+            close_col = line_len
+            for idx_c in range(col_after_by, len(syn_line)):
+                ch = syn_line[idx_c]
                 if ch in _OPEN_BRACKETS:
                     depth += 1
                 elif ch in _CLOSE_BRACKETS:
                     depth -= 1
                     if depth < 0:
                         closed_early = True
-                        close_idx = idx_c
-                        end_off = m.end() + idx_c
+                        close_col = idx_c
+                        end_off = line_offs[li] + idx_c
                         break
-            if code_rest[:close_idx].strip():
+            if first_nonws < close_col:
                 blk.add(li)
             if not closed_early:
-                end_off = line_offs[li] + len(syn_lines[li])
+                end_off = line_offs[li] + len(syn_line)
                 start_j = li + 1
         else:
             # `by` at end of line: tactic block starts at the next non-blank line.
@@ -3262,7 +3408,8 @@ def _embedded_by_block_lines(
                 end_off = line_offs[j] + len(syn_lines[j])
 
         if blk:
-            covered_spans.append((m.start(), end_off))
+            if end_off > covered_end:
+                covered_end = end_off
             blocks.append(blk)
     return blocks
 
@@ -3519,7 +3666,7 @@ def _measure_long_inline_def_by(
     decl_off: int,
     meta_sections: list[tuple[int, bool]],
 ) -> tuple[str, str | None, int, int, int, int, list[int]] | None:
-    """Measure embedded multi-line `by` blocks in a `def`/`instance`, or return `None` if < 30 lines.
+    """Measure embedded multi-line `by` blocks in a `def`/`abbrev`/`instance`, or return `None` if < 30 lines.
 
     Returns `(di_kind, di_name, di_line, di_sig_start, total_by_lines, num_long_blocks,
     counted_file_lines)`.
@@ -5077,47 +5224,65 @@ def scan_file(
             if body_off is not None:
                 body_syntax = decl_syntax[body_off:]
                 if "Finset.card_" in body_syntax and "omega" in body_syntax:
-                    card_hits: list[tuple[int, int]] = []
+                    card_by_line_map: dict[int, list[int]] = {}
+                    total_card_hits = 0
                     for m in _BAPA_CARD_RE.finditer(body_syntax):
                         abs_off = cmd_start + decl_off + body_off + m.start()
                         ln = _line_of(starts, abs_off)
                         col = abs_off - starts[ln - 1]
-                        card_hits.append((ln, col))
-                    if len(card_hits) >= 2:
-                        excl_omega_spans = _excluded_omega_spans(body_syntax)
-                        omega_lines = [
+                        card_by_line_map.setdefault(ln, []).append(col)
+                        total_card_hits += 1
+                    if total_card_hits >= 2:
+                        excl_omega_spans = _merge_sorted_spans(_excluded_omega_spans(body_syntax))
+                        omega_lines = sorted({
                             _line_of(starts, cmd_start + decl_off + body_off + m.start())
                             for m in _OMEGA_RE.finditer(body_syntax)
-                            if not any(a <= m.start() < b for a, b in excl_omega_spans)
-                        ]
-                        fc_scope = _get_scope_index()
-                        for om_line in omega_lines:
-                            near = [
-                                ln for ln, col in card_hits
-                                if 0 <= om_line - ln <= 6
-                                and _same_branch_within(
-                                    syntax_lines, ln, om_line, 6, scope_index=fc_scope
-                                )
-                                and not (
-                                    ln < om_line
-                                    and 1 <= ln <= len(syntax_lines)
-                                    and _line_has_inline_by_before(syntax_lines[ln - 1], col)
-                                )
-                            ]
-                            if len(near) >= 2 and any(
-                                _line_in_ranges(ln, changed_ranges) for ln in near + [om_line]
-                            ):
-                                findings.append(Finding(
-                                    rule="finset-card-bypass",
-                                    path=rel_path,
-                                    line=near[0],
-                                    message=(
-                                        f"`{decl_m[2]}` combines {len(near)} `Finset.card_*` "
-                                        f"lemmas with `omega` (line {om_line}); consider "
-                                        "`finset_card` from `CslibFrontier.Tactic.FinsetCard`."
-                                    ),
-                                ))
-                                break
+                            if not _in_sorted_spans(excl_omega_spans, m.start())
+                        })
+                        if omega_lines:
+                            card_by_line: list[tuple[int, int, int]] = []
+                            for ln in sorted(card_by_line_map):
+                                cols = card_by_line_map[ln]
+                                if 1 <= ln <= len(syntax_lines):
+                                    bm = _BY_TOKEN_RE.search(syntax_lines[ln - 1])
+                                    first_by = bm.start() if bm is not None else -1
+                                    n_no_by = (
+                                        sum(1 for col in cols if col < first_by)
+                                        if first_by >= 0
+                                        else len(cols)
+                                    )
+                                else:
+                                    n_no_by = len(cols)
+                                card_by_line.append((ln, n_no_by, len(cols)))
+                            card_line_nos = [ln for ln, _, _ in card_by_line]
+                            fc_scope = _get_scope_index()
+                            for om_line in omega_lines:
+                                c_lo = bisect.bisect_left(card_line_nos, om_line - 6)
+                                c_hi = bisect.bisect_right(card_line_nos, om_line)
+                                near_count = 0
+                                near_lines: list[int] = []
+                                for ln, n_no_by, n_total in card_by_line[c_lo:c_hi]:
+                                    cnt = n_total if ln == om_line else n_no_by
+                                    if cnt > 0 and _same_branch_within(
+                                        syntax_lines, ln, om_line, 6, scope_index=fc_scope
+                                    ):
+                                        near_count += cnt
+                                        near_lines.append(ln)
+                                if near_count >= 2 and any(
+                                    _line_in_ranges(ln, changed_ranges)
+                                    for ln in (*near_lines, om_line)
+                                ):
+                                    findings.append(Finding(
+                                        rule="finset-card-bypass",
+                                        path=rel_path,
+                                        line=near_lines[0],
+                                        message=(
+                                            f"`{decl_m[2]}` combines {near_count} `Finset.card_*` "
+                                            f"lemmas with `omega` (line {om_line}); consider "
+                                            "`finset_card` from `CslibFrontier.Tactic.FinsetCard`."
+                                        ),
+                                    ))
+                                    break
 
         # 7. tactic-mode-def
         def_m = _DEF_HEADER_RE.match(decl_syntax)
@@ -5445,14 +5610,21 @@ def scan_file(
                     if check_update_simp and "Function.update_" in tb_body:
                         seen_upd: set[int] = set()
                         upd_brackets: dict[int, int] | None = None
-                        if "update_apply" in tb_body and "disch" in tb_body:
+                        upd_apply_offs = (
+                            [m.start() for m in _UPD_APPLY_TOK_RE.finditer(tb_body)]
+                            if "update_apply" in tb_body
+                            else []
+                        )
+                        tb_len_upd = len(tb_body)
+                        n_starts_upd = len(starts)
+                        if upd_apply_offs and "disch" in tb_body:
                             for dm in _UPD_APPLY_SIMP_DISCH_RE.finditer(tb_body):
                                 if upd_brackets is None:
                                     upd_brackets = _square_bracket_matches(tb_body)
                                 close_idx = upd_brackets.get(dm.end() - 1)
                                 if close_idx is None:
                                     continue
-                                if _UPD_APPLY_TOK_RE.search(tb_body, dm.end(), close_idx):
+                                if _has_offset_in_range(upd_apply_offs, dm.end(), close_idx):
                                     s_ln = _line_of(starts, body_abs + dm.start())
                                     e_ln = _line_of(starts, body_abs + close_idx)
                                     if s_ln not in seen_upd and _span_in_ranges(
@@ -5470,10 +5642,17 @@ def scan_file(
                                         ))
                                         seen_upd.add(s_ln)
                         body_depths: list[int] | None = None
-                        # Track previous `[...]` rewrite state per bracket depth so nested
+                        upd_lem_by_depth: dict[int, list[int]] | None = None
+                        upd_omega_by_depth: dict[int, list[int]] | None = None
+                        prev_nb_of: list[int] | None = None
+                        next_nb_of: list[int] | None = None
+                        funext_line_cache: dict[int, bool] = {}
+                        apply_tail_cache: dict[int, tuple[int, int]] = {}
+                        # Track previous `[...]` rewrite state in a monotonic stack of
+                        # `(depth, (close_idx, s_ln, e_ln, u_count, has_omega))` so nested
                         # `rw [bar]` inside `rw [Function.update_of_ne ..., foo (by rw [bar])]`
-                        # does not clobber outer `;`-chain tracking.
-                        prev_by_depth: dict[int, tuple[int, int, int, int, bool]] = {}
+                        # does not clobber outer `;`-chain tracking in O(1) amortized time.
+                        prev_stack: list[tuple[int, tuple[int, int, int, int, bool]]] = []
                         for um in _UPD_BRACKET_START_RE.finditer(tb_body):
                             if upd_brackets is None:
                                 upd_brackets = _square_bracket_matches(tb_body)
@@ -5482,17 +5661,53 @@ def scan_file(
                                 continue
                             if body_depths is None:
                                 body_depths = _bracket_depths(tb_body)
+                                upd_lem_by_depth = {}
+                                for m2 in _UPD_LEMMA_RE.finditer(tb_body):
+                                    upd_lem_by_depth.setdefault(
+                                        body_depths[m2.start()], []
+                                    ).append(m2.start())
+                                upd_omega_by_depth = {}
+                                ne_matches = list(_UPD_NE_OPEN_RE.finditer(tb_body))
+                                if ne_matches:
+                                    any_omega_offs = [
+                                        m2.start() for m2 in _ANY_OMEGA_RE.finditer(tb_body)
+                                    ]
+                                    if any_omega_offs:
+                                        p_matches = _paren_matches(tb_body)
+                                        for nm in ne_matches:
+                                            close_p = p_matches.get(nm.end() - 1)
+                                            if (
+                                                close_p is not None
+                                                and _UPD_OMEGA_HEAD_RE.match(
+                                                    tb_body, nm.end(), close_p
+                                                )
+                                                and _has_offset_in_range(
+                                                    any_omega_offs, nm.end(), close_p
+                                                )
+                                            ):
+                                                upd_omega_by_depth.setdefault(
+                                                    body_depths[nm.start()], []
+                                                ).append(nm.start())
+                            assert upd_lem_by_depth is not None
+                            assert upd_omega_by_depth is not None
                             u_depth = body_depths[um.start()]
-                            for d_key in [k for k in prev_by_depth if k > u_depth]:
-                                del prev_by_depth[d_key]
-                            prev_state = prev_by_depth.get(u_depth)
-                            inside = tb_body[um.end():close_idx]
-                            inside_depths = _bracket_depths(inside)
-                            u_count = sum(
-                                1 for m2 in _UPD_LEMMA_RE.finditer(inside)
-                                if inside_depths[m2.start()] == 0
+                            while prev_stack and prev_stack[-1][0] > u_depth:
+                                prev_stack.pop()
+                            prev_state = (
+                                prev_stack[-1][1]
+                                if prev_stack and prev_stack[-1][0] == u_depth
+                                else None
                             )
-                            has_omega = _has_update_omega_arg(inside, top_level_only=True)
+                            lem_offs = upd_lem_by_depth.get(u_depth + 1)
+                            u_count = (
+                                bisect.bisect_left(lem_offs, close_idx)
+                                - bisect.bisect_left(lem_offs, um.end())
+                                if lem_offs
+                                else 0
+                            )
+                            has_omega = u_count >= 1 and _has_offset_in_range(
+                                upd_omega_by_depth.get(u_depth + 1, []), um.end(), close_idx
+                            )
                             s_ln = _line_of(starts, body_abs + um.start())
                             e_ln = _line_of(starts, body_abs + close_idx)
                             if u_count >= 2 and has_omega:
@@ -5514,7 +5729,10 @@ def scan_file(
                                 u_count >= 1
                                 and prev_state is not None
                                 and prev_state[2] == s_ln
-                                and _UPD_SAME_LINE_SEMI_RE.match(tb_body[prev_state[0] + 1:um.start()])
+                                and prev_state[0] + 1 <= um.start()
+                                and _UPD_SAME_LINE_SEMI_RE.match(
+                                    tb_body, prev_state[0] + 1, um.start()
+                                )
                                 and (has_omega or prev_state[4])
                             ):
                                 chain_s = prev_state[1]
@@ -5534,42 +5752,78 @@ def scan_file(
                                     ))
                                     seen_upd.add(chain_s)
                                     seen_upd.add(s_ln)
-                            elif s_ln not in seen_upd and _UPD_APPLY_TOK_RE.search(inside):
+                            elif (
+                                s_ln not in seen_upd
+                                and upd_apply_offs
+                                and _has_offset_in_range(upd_apply_offs, um.end(), close_idx)
+                            ):
+                                if prev_nb_of is None:
+                                    n_bl = len(body_lines)
+                                    prev_nb_of = [-1] * n_bl
+                                    last_nb = -1
+                                    for bi, bl in enumerate(body_lines):
+                                        prev_nb_of[bi] = last_nb
+                                        if bl.strip():
+                                            last_nb = bi
+                                    next_nb_of = [-1] * n_bl
+                                    nxt_nb = -1
+                                    for bi in range(n_bl - 1, -1, -1):
+                                        next_nb_of[bi] = nxt_nb
+                                        if body_lines[bi].strip():
+                                            nxt_nb = bi
+                                assert next_nb_of is not None
                                 s_li = s_ln - body_first_line
                                 e_li = e_ln - body_first_line
                                 cur_line_txt = (
                                     body_lines[s_li] if 0 <= s_li < len(body_lines) else ""
                                 )
-                                prev_nb_txt = ""
-                                for pi in range(s_li - 1, -1, -1):
-                                    if body_lines[pi].strip():
-                                        prev_nb_txt = body_lines[pi]
-                                        break
-                                if not (
-                                    _UPD_APPLY_FUNEXT_RE.search(cur_line_txt)
-                                    or _UPD_APPLY_FUNEXT_RE.search(prev_nb_txt)
-                                ):
-                                    line_end = (
-                                        min(len(tb_body), starts[e_ln] - 1 - body_abs)
-                                        if e_ln < len(starts)
-                                        else len(tb_body)
+                                has_funext = funext_line_cache.get(s_li)
+                                if has_funext is None:
+                                    p_idx = prev_nb_of[s_li] if 0 <= s_li < len(prev_nb_of) else -1
+                                    prev_nb_txt = body_lines[p_idx] if p_idx >= 0 else ""
+                                    has_funext = bool(
+                                        _UPD_APPLY_FUNEXT_RE.search(cur_line_txt)
+                                        or _UPD_APPLY_FUNEXT_RE.search(prev_nb_txt)
                                     )
-                                    after_line = tb_body[close_idx + 1:line_end]
+                                    funext_line_cache[s_li] = has_funext
+                                if not has_funext:
+                                    line_end = (
+                                        min(tb_len_upd, starts[e_ln] - 1 - body_abs)
+                                        if e_ln < n_starts_upd
+                                        else tb_len_upd
+                                    )
+                                    tail_info = apply_tail_cache.get(e_ln)
+                                    if tail_info is None:
+                                        line_s = max(0, starts[e_ln - 1] - body_abs)
+                                        last_cond = tb_body.rfind("split_ifs", line_s, line_end)
+                                        for im in _UPD_APPLY_IF_NEG_RE.finditer(
+                                            tb_body, line_s, line_end
+                                        ):
+                                            if im.start() > last_cond:
+                                                last_cond = im.start()
+                                        last_om = -1
+                                        for om in _ANY_OMEGA_RE.finditer(
+                                            tb_body, line_s, line_end
+                                        ):
+                                            last_om = om.start()
+                                        tail_info = (last_cond, last_om)
+                                        apply_tail_cache[e_ln] = tail_info
                                     paired_end_ln: int | None = None
                                     if (
-                                        (
-                                            "split_ifs" in after_line
-                                            or _UPD_APPLY_IF_NEG_RE.search(after_line)
-                                        )
-                                        and _ANY_OMEGA_RE.search(after_line)
+                                        tail_info[0] >= close_idx + 1
+                                        and tail_info[1] >= close_idx + 1
                                     ):
                                         paired_end_ln = e_ln
-                                    elif _END_OF_SIMP_LINE_AT_RE.match(after_line):
-                                        nxt = e_li + 1
-                                        while nxt < len(body_lines) and not body_lines[nxt].strip():
-                                            nxt += 1
+                                    elif _END_OF_SIMP_LINE_AT_RE.match(
+                                        tb_body, close_idx + 1, line_end
+                                    ):
+                                        nxt = (
+                                            next_nb_of[e_li]
+                                            if 0 <= e_li < len(next_nb_of)
+                                            else -1
+                                        )
                                         if (
-                                            nxt < len(body_lines)
+                                            nxt >= 0
                                             and _proof_indent_of(body_lines[nxt])
                                             == _proof_indent_of(cur_line_txt)
                                         ):
@@ -5598,9 +5852,13 @@ def scan_file(
                                         ))
                                         seen_upd.add(s_ln)
                             if u_count >= 1:
-                                prev_by_depth[u_depth] = (close_idx, s_ln, e_ln, u_count, has_omega)
-                            else:
-                                prev_by_depth.pop(u_depth, None)
+                                new_state = (close_idx, s_ln, e_ln, u_count, has_omega)
+                                if prev_stack and prev_stack[-1][0] == u_depth:
+                                    prev_stack[-1] = (u_depth, new_state)
+                                else:
+                                    prev_stack.append((u_depth, new_state))
+                            elif prev_stack and prev_stack[-1][0] == u_depth:
+                                prev_stack.pop()
                         prev_rw_ln: int | None = None
                         prev_rw_ind: int | None = None
                         for b_idx, ln_txt in enumerate(body_lines):
@@ -5661,66 +5919,80 @@ def scan_file(
                     if check_enc_len and (
                         "omega" in tb_body or "lia" in tb_body or "linarith" in tb_body
                     ):
-                        seen_enc: set[int] = set()
-                        enc_brackets: dict[int, int] | None = None
-                        tb_len_enc = len(tb_body)
-                        n_starts_enc = len(starts)
-                        for em in _SIMP_OR_RW_RE.finditer(tb_body):
-                            if enc_brackets is None:
-                                enc_brackets = _square_bracket_matches(tb_body)
-                            close_idx = enc_brackets.get(em.end() - 1)
-                            if close_idx is None:
-                                continue
-                            inside = tb_body[em.end():close_idx]
-                            if not (
-                                _ENC_LEN_STRUCT_RE.search(inside)
-                                or (
-                                    _ENC_LEN_LEAF_RE.search(inside)
-                                    and _ENC_LEN_LIST_LEN_RE.search(inside)
-                                )
-                            ):
-                                continue
-                            s_ln = _line_of(starts, body_abs + em.start())
-                            if s_ln in seen_enc:
-                                continue
-                            e_ln = _line_of(starts, body_abs + close_idx)
-                            line_end = (
-                                min(tb_len_enc, starts[e_ln] - 1 - body_abs)
-                                if e_ln < n_starts_enc
-                                else tb_len_enc
-                            )
-                            after_line = tb_body[close_idx + 1:line_end]
-                            before_match = syntax[starts[s_ln - 1]:body_abs + em.start()]
-                            om_ln = _immediately_followed_by_omega(
-                                body_lines,
-                                body_first_line,
-                                s_ln,
-                                e_ln,
-                                after_line,
-                                allow_at=True,
-                                before_match=before_match,
-                                allow_lia_linarith=True,
-                            )
-                            if om_ln is not None and _span_in_ranges(s_ln, om_ln, changed_ranges):
-                                if om_ln == e_ln:
-                                    am = _SAME_LINE_ARITH_AT_RE.match(after_line)
-                                    arith_tok = am.group(1) if am else "omega"
-                                else:
-                                    am = _STANDALONE_ARITH_RE.match(
-                                        body_lines[om_ln - body_first_line]
+                        enc_struct_offs = [m.start() for m in _ENC_LEN_STRUCT_RE.finditer(tb_body)]
+                        enc_leaf_offs = [m.start() for m in _ENC_LEN_LEAF_RE.finditer(tb_body)]
+                        enc_list_offs = (
+                            [m.start() for m in _ENC_LEN_LIST_LEN_RE.finditer(tb_body)]
+                            if enc_leaf_offs
+                            else []
+                        )
+                        if enc_struct_offs or (enc_leaf_offs and enc_list_offs):
+                            seen_enc: set[int] = set()
+                            enc_brackets: dict[int, int] | None = None
+                            tb_len_enc = len(tb_body)
+                            n_starts_enc = len(starts)
+                            for em in _SIMP_OR_RW_RE.finditer(tb_body):
+                                if enc_brackets is None:
+                                    enc_brackets = _square_bracket_matches(tb_body)
+                                close_idx = enc_brackets.get(em.end() - 1)
+                                if close_idx is None:
+                                    continue
+                                open_end = em.end()
+                                if not (
+                                    _has_offset_in_range(enc_struct_offs, open_end, close_idx)
+                                    or (
+                                        _has_offset_in_range(enc_leaf_offs, open_end, close_idx)
+                                        and _has_offset_in_range(enc_list_offs, open_end, close_idx)
                                     )
-                                    arith_tok = am.group(1) if am else "omega"
-                                findings.append(Finding(
-                                    rule="enc-len-bypass",
-                                    path=rel_path,
-                                    line=s_ln,
-                                    message=(
-                                        "Manual encoding-length expansion immediately before "
-                                        f"`{arith_tok}` (line {om_ln}); consider `enc_len` from "
-                                        "`CslibFrontier.Tactic.EncLen`."
-                                    ),
-                                ))
-                                seen_enc.add(s_ln)
+                                ):
+                                    continue
+                                s_ln = _line_of(starts, body_abs + em.start())
+                                if s_ln in seen_enc:
+                                    continue
+                                e_ln = _line_of(starts, body_abs + close_idx)
+                                line_end = (
+                                    min(tb_len_enc, starts[e_ln] - 1 - body_abs)
+                                    if e_ln < n_starts_enc
+                                    else tb_len_enc
+                                )
+                                om_ln = _immediately_followed_by_omega(
+                                    body_lines,
+                                    body_first_line,
+                                    s_ln,
+                                    e_ln,
+                                    tb_body,
+                                    close_idx + 1,
+                                    line_end,
+                                    allow_at=True,
+                                    before_buf=syntax,
+                                    before_start=starts[s_ln - 1],
+                                    before_end=body_abs + em.start(),
+                                    allow_lia_linarith=True,
+                                )
+                                if om_ln is not None and _span_in_ranges(
+                                    s_ln, om_ln, changed_ranges
+                                ):
+                                    if om_ln == e_ln:
+                                        am = _SAME_LINE_ARITH_AT_RE.match(
+                                            tb_body, close_idx + 1, line_end
+                                        )
+                                        arith_tok = am.group(1) if am else "omega"
+                                    else:
+                                        am = _STANDALONE_ARITH_RE.match(
+                                            body_lines[om_ln - body_first_line]
+                                        )
+                                        arith_tok = am.group(1) if am else "omega"
+                                    findings.append(Finding(
+                                        rule="enc-len-bypass",
+                                        path=rel_path,
+                                        line=s_ln,
+                                        message=(
+                                            "Manual encoding-length expansion immediately before "
+                                            f"`{arith_tok}` (line {om_ln}); consider `enc_len` "
+                                            "from `CslibFrontier.Tactic.EncLen`."
+                                        ),
+                                    ))
+                                    seen_enc.add(s_ln)
 
                     # 15. supp-cases-bypass
                     if check_supp_cases and (
@@ -5839,6 +6111,9 @@ def scan_file(
                     ):
                         seen_wram: set[int] = set()
                         local_bindings: list[tuple[int, str]] | None = None
+                        wram_brackets: dict[int, int] | None = None
+                        tb_len_wram = len(tb_body)
+                        n_starts_wram = len(starts)
                         for wm in _WRAM_UNFOLD_CMD_RE.finditer(tb_body):
                             if _WRAM_TRY_PREFIX_RE.search(tb_body[max(0, wm.start() - 8):wm.start()]):
                                 continue
@@ -5846,35 +6121,47 @@ def scan_file(
                             if s_ln in seen_wram:
                                 continue
                             is_unfold = wm.group(1) is not None
+                            close_idx: int | None = None
                             if is_unfold:
-                                raw_args = wm.group(2)
-                                at_m = _WRAM_AT_RE.search(raw_args)
-                                defs_part = raw_args[:at_m.start()] if at_m else raw_args
                                 end_off = wm.end()
                                 is_simp_only = False
                             else:
-                                close_idx = _matching_bracket(tb_body, wm.end() - 1)
+                                if wram_brackets is None:
+                                    wram_brackets = _square_bracket_matches(tb_body)
+                                close_idx = wram_brackets.get(wm.end() - 1)
                                 if close_idx is None:
                                     continue
-                                defs_part = tb_body[wm.end():close_idx]
                                 end_off = close_idx + 1
                                 is_simp_only = wm.group(3).startswith("simp")
-                            after = tb_body[end_off:]
-                            nl_pos = after.find("\n")
-                            after_line = after if nl_pos < 0 else after[:nl_pos]
                             e_ln = _line_of(starts, body_abs + end_off - 1)
-                            before_match = syntax[starts[s_ln - 1]:body_abs + wm.start()]
+                            line_end = max(
+                                end_off,
+                                min(tb_len_wram, starts[e_ln] - 1 - body_abs)
+                                if e_ln < n_starts_wram
+                                else tb_len_wram,
+                            )
                             om_ln = _immediately_followed_by_omega(
                                 body_lines,
                                 body_first_line,
                                 s_ln,
                                 e_ln,
-                                after_line,
+                                tb_body,
+                                end_off,
+                                line_end,
                                 allow_at=not is_unfold,
-                                before_match=before_match,
+                                before_buf=syntax,
+                                before_start=starts[s_ln - 1],
+                                before_end=body_abs + wm.start(),
                             )
                             if om_ln is None or not _span_in_ranges(s_ln, om_ln, changed_ranges):
                                 continue
+                            if is_unfold:
+                                raw_args = wm.group(2)
+                                at_m = _WRAM_AT_RE.search(raw_args)
+                                defs_part = raw_args[:at_m.start()] if at_m else raw_args
+                            else:
+                                assert close_idx is not None
+                                defs_part = tb_body[wm.end():close_idx]
                             raw_toks = _WRAM_IDENT_RE.findall(defs_part)
                             if not raw_toks:
                                 continue
@@ -6074,81 +6361,24 @@ def scan_file(
                         and "ENNReal." in tb_body
                         and "ennreal_to_real" not in tb_body
                     ):
-                        seen_enn: set[int] = set()
-                        enn_brackets: dict[int, int] | None = None
-                        for em in _SIMP_ONLY_OR_RW_RE.finditer(tb_body):
-                            if enn_brackets is None:
-                                enn_brackets = _square_bracket_matches(tb_body)
-                            close_idx = enn_brackets.get(em.end() - 1)
-                            if close_idx is None:
-                                continue
-                            inside = tb_body[em.end():close_idx]
-                            pushes = set(_ENN_PUSH_ALL_RE.findall(inside))
-                            if len(pushes) >= 3 or (
-                                len(pushes) >= 2 and _ENN_PUSH_SIDE_RE.search(inside)
-                            ):
-                                s_ln = _line_of(starts, body_abs + em.start())
-                                e_ln = _line_of(starts, body_abs + close_idx)
-                                if s_ln not in seen_enn and _span_in_ranges(
-                                    s_ln, e_ln, changed_ranges
-                                ):
-                                    findings.append(Finding(
-                                        rule="ennreal-to-real-bypass",
-                                        path=rel_path,
-                                        line=s_ln,
-                                        message=(
-                                            f"Manual `ENNReal.toReal` push-through ({len(pushes)} "
-                                            "lemmas); consider `ennreal_to_real` from "
-                                            "`CslibFrontier.Tactic.ENNRealToReal`."
-                                        ),
-                                    ))
-                                    seen_enn.add(s_ln)
-                        br_hits = [
-                            (_line_of(starts, body_abs + m.start()), m.group(0))
-                            for m in _ENN_BRIDGE_RE.finditer(tb_body)
-                        ]
-                        sup_lines = [
-                            _line_of(starts, body_abs + m.start())
-                            for m in _ENN_PUSH_NONTRIV_RE.finditer(tb_body)
-                        ] + [
-                            _line_of(starts, body_abs + m.start())
-                            for m in _ENN_COMPOUND_NETOP_RE.finditer(tb_body)
-                        ]
-                        if br_hits and sup_lines:
-                            enn_scope = _get_scope_index()
-                            for bln, bname in br_hits:
-                                if bln in seen_enn or any(
-                                    abs(bln - sln) <= 3 for sln in seen_enn
-                                ):
-                                    continue
-                                near_sup = [
-                                    sln for sln in sup_lines
-                                    if _same_branch_within(
-                                        syntax_lines,
-                                        bln,
-                                        sln,
-                                        8,
-                                        stop_on_calc=True,
-                                        scope_index=enn_scope,
-                                    )
-                                ]
-                                if near_sup and any(
-                                    _line_in_ranges(ln, changed_ranges)
-                                    for ln in [bln, *near_sup]
-                                ):
-                                    findings.append(Finding(
-                                        rule="ennreal-to-real-bypass",
-                                        path=rel_path,
-                                        line=bln,
-                                        message=(
-                                            f"Manual `{bname}` transfer paired with `ENNReal` "
-                                            "push-through/finiteness plumbing; consider "
-                                            "`ennreal_to_real` from "
-                                            "`CslibFrontier.Tactic.ENNRealToReal`."
-                                        ),
-                                    ))
-                                    seen_enn.add(bln)
-                                    break
+                        _scan_ennreal_push_bypass(
+                            findings,
+                            rule="ennreal-to-real-bypass",
+                            push_label="ENNReal.toReal",
+                            tactic_name="ennreal_to_real",
+                            module_name="CslibFrontier.Tactic.ENNRealToReal",
+                            push_all_re=_ENN_PUSH_ALL_RE,
+                            push_side_re=_ENN_PUSH_SIDE_RE,
+                            bridge_re=_ENN_BRIDGE_RE,
+                            push_nontriv_re=_ENN_PUSH_NONTRIV_RE,
+                            rel_path=rel_path,
+                            tb_body=tb_body,
+                            body_abs=body_abs,
+                            starts=starts,
+                            syntax_lines=syntax_lines,
+                            changed_ranges=changed_ranges,
+                            get_scope_index=_get_scope_index,
+                        )
 
                     # 20. game-hop-bypass
                     if (
@@ -6618,64 +6848,83 @@ def scan_file(
                     ):
                         emitted_vp = False
                         if "memoryCost_" in tb_body:
-                            for sm in _SIMP_ONLY_OR_RW_RE.finditer(tb_body):
-                                close_idx = _matching_bracket(tb_body, sm.end() - 1)
-                                if close_idx is None:
-                                    continue
-                                inside = tb_body[sm.end():close_idx]
-                                nonpure = _PC_NONPURE_RE.findall(inside)
-                                all_pc = _PC_LEMMA_RE.findall(inside)
-                                if not nonpure:
-                                    continue
-                                after = tb_body[close_idx + 1:]
-                                nl_pos = after.find("\n")
-                                after_line = after if nl_pos < 0 else after[:nl_pos]
-                                if _VP_AT_RE.match(after_line):
-                                    continue
-                                s_ln = _line_of(starts, body_abs + sm.start())
-                                e_ln = _line_of(starts, body_abs + close_idx)
-                                pc_span_end: int | None = None
-                                if len(nonpure) >= 2 and _span_in_ranges(
-                                    s_ln, e_ln, changed_ranges
-                                ):
-                                    pc_span_end = e_ln
-                                elif len(all_pc) >= 2:
-                                    before_match = syntax[starts[s_ln - 1]:body_abs + sm.start()]
-                                    om_ln = _immediately_followed_by_omega(
-                                        body_lines,
-                                        body_first_line,
-                                        s_ln,
-                                        e_ln,
-                                        after_line,
-                                        allow_at=False,
-                                        before_match=before_match,
+                            pc_nonpure_offs = [m.start() for m in _PC_NONPURE_RE.finditer(tb_body)]
+                            if pc_nonpure_offs:
+                                pc_all_offs = [m.start() for m in _PC_LEMMA_RE.finditer(tb_body)]
+                                vp_brackets: dict[int, int] | None = None
+                                tb_len_vp = len(tb_body)
+                                n_starts_vp = len(starts)
+                                for sm in _SIMP_ONLY_OR_RW_RE.finditer(tb_body):
+                                    if vp_brackets is None:
+                                        vp_brackets = _square_bracket_matches(tb_body)
+                                    close_idx = vp_brackets.get(sm.end() - 1)
+                                    if close_idx is None:
+                                        continue
+                                    open_end = sm.end()
+                                    nonpure_count = (
+                                        bisect.bisect_left(pc_nonpure_offs, close_idx)
+                                        - bisect.bisect_left(pc_nonpure_offs, open_end)
                                     )
-                                    if om_ln is not None and _span_in_ranges(
-                                        s_ln, om_ln, changed_ranges
+                                    if not nonpure_count:
+                                        continue
+                                    all_pc_count = (
+                                        bisect.bisect_left(pc_all_offs, close_idx)
+                                        - bisect.bisect_left(pc_all_offs, open_end)
+                                    )
+                                    e_ln = _line_of(starts, body_abs + close_idx)
+                                    line_end = (
+                                        min(tb_len_vp, starts[e_ln] - 1 - body_abs)
+                                        if e_ln < n_starts_vp
+                                        else tb_len_vp
+                                    )
+                                    if _VP_AT_RE.match(tb_body, close_idx + 1, line_end):
+                                        continue
+                                    s_ln = _line_of(starts, body_abs + sm.start())
+                                    pc_span_end: int | None = None
+                                    if nonpure_count >= 2 and _span_in_ranges(
+                                        s_ln, e_ln, changed_ranges
                                     ):
-                                        pc_span_end = om_ln
-                                if pc_span_end is not None:
-                                    if has_vp_import:
-                                        pc_msg = (
-                                            f"Manual `memoryCost` unfolding ({len(all_pc)} lemmas; "
-                                            "`CslibFrontier.Tactic.ValidProg` is imported, but "
-                                            "`prog_cost`/`valid_prog` is never invoked); consider "
-                                            "`prog_cost`."
+                                        pc_span_end = e_ln
+                                    elif all_pc_count >= 2:
+                                        om_ln = _immediately_followed_by_omega(
+                                            body_lines,
+                                            body_first_line,
+                                            s_ln,
+                                            e_ln,
+                                            tb_body,
+                                            close_idx + 1,
+                                            line_end,
+                                            allow_at=False,
+                                            before_buf=syntax,
+                                            before_start=starts[s_ln - 1],
+                                            before_end=body_abs + sm.start(),
                                         )
-                                    else:
-                                        pc_msg = (
-                                            f"Manual `memoryCost` unfolding ({len(all_pc)} "
-                                            "lemmas); consider `prog_cost` from "
-                                            "`CslibFrontier.Tactic.ValidProg`."
-                                        )
-                                    findings.append(Finding(
-                                        rule="valid-prog-bypass",
-                                        path=rel_path,
-                                        line=s_ln,
-                                        message=pc_msg,
-                                    ))
-                                    emitted_vp = True
-                                    break
+                                        if om_ln is not None and _span_in_ranges(
+                                            s_ln, om_ln, changed_ranges
+                                        ):
+                                            pc_span_end = om_ln
+                                    if pc_span_end is not None:
+                                        if has_vp_import:
+                                            pc_msg = (
+                                                f"Manual `memoryCost` unfolding ({all_pc_count} "
+                                                "lemmas; `CslibFrontier.Tactic.ValidProg` is "
+                                                "imported, but `prog_cost`/`valid_prog` is never "
+                                                "invoked); consider `prog_cost`."
+                                            )
+                                        else:
+                                            pc_msg = (
+                                                f"Manual `memoryCost` unfolding ({all_pc_count} "
+                                                "lemmas); consider `prog_cost` from "
+                                                "`CslibFrontier.Tactic.ValidProg`."
+                                            )
+                                        findings.append(Finding(
+                                            rule="valid-prog-bypass",
+                                            path=rel_path,
+                                            line=s_ln,
+                                            message=pc_msg,
+                                        ))
+                                        emitted_vp = True
+                                        break
                         if not emitted_vp and (
                             "ValidProg." in tb_body or "validProg_" in tb_body
                         ):
@@ -6809,86 +7058,128 @@ def scan_file(
                             decl_syntax, ("fin_index",), _FIN_INDEX_CALL_RE
                         )
                     ):
-                        fin_brackets: dict[int, int] | None = None
-                        tb_len_fi = len(tb_body)
-                        n_starts_fi = len(starts)
-                        for sm in _SIMP_OR_RW_RE.finditer(tb_body):
-                            if fin_brackets is None:
-                                fin_brackets = _square_bracket_matches(tb_body)
-                            close_idx = fin_brackets.get(sm.end() - 1)
-                            if close_idx is None:
-                                continue
-                            inside = tb_body[sm.end():close_idx]
-                            if _FIN_EXCL_RE.search(inside):
-                                continue
-                            fin_lems = set(_FIN_ALL_RE.findall(inside))
-                            is_bare_simp = (
-                                sm.group(0).startswith("simp") and "only" not in sm.group(0)
-                            )
-                            is_multi_fin = (
-                                len(fin_lems) >= 2 and bool(_FIN_CORE_RE.search(inside))
-                            )
-                            is_bare_simp_fin_val = (
-                                is_bare_simp and bool(_FIN_VAL_ONLY_RE.match(inside))
-                            )
-                            if is_multi_fin or is_bare_simp_fin_val:
-                                s_ln = _line_of(starts, body_abs + sm.start())
-                                e_ln = _line_of(starts, body_abs + close_idx)
-                                line_end = (
-                                    min(tb_len_fi, starts[e_ln] - 1 - body_abs)
-                                    if e_ln < n_starts_fi
-                                    else tb_len_fi
+                        fin_all_hits = [
+                            (m.start(), m.group(0)) for m in _FIN_ALL_RE.finditer(tb_body)
+                        ]
+                        if fin_all_hits or "Fin.val_" in tb_body:
+                            fin_all_offs = [off for off, _ in fin_all_hits]
+                            n_fin = len(fin_all_hits)
+                            next_diff = [n_fin] * n_fin
+                            for i_fin in range(n_fin - 2, -1, -1):
+                                next_diff[i_fin] = (
+                                    i_fin + 1
+                                    if fin_all_hits[i_fin][1] != fin_all_hits[i_fin + 1][1]
+                                    else next_diff[i_fin + 1]
                                 )
-                                after_line = tb_body[close_idx + 1:line_end]
-                                before_match = syntax[starts[s_ln - 1]:body_abs + sm.start()]
-                                om_ln = _immediately_followed_by_omega(
-                                    body_lines,
-                                    body_first_line,
-                                    s_ln,
-                                    e_ln,
-                                    after_line,
-                                    allow_at=True,
-                                    before_match=before_match,
+                            fin_core_offs = [m.start() for m in _FIN_CORE_RE.finditer(tb_body)]
+                            fin_excl_offs = sorted(
+                                [m.start() for m in _FIN_EXCL_RE.finditer(tb_body)]
+                                + [m.start(1) for m in _FIN_ERASE_RE.finditer(tb_body)]
+                            )
+                            fin_brackets: dict[int, int] | None = None
+                            open_sq_offs: list[int] | None = None
+                            tb_len_fi = len(tb_body)
+                            n_starts_fi = len(starts)
+                            for sm in _SIMP_OR_RW_RE.finditer(tb_body):
+                                if fin_brackets is None:
+                                    fin_brackets = _square_bracket_matches(tb_body)
+                                    open_sq_offs = sorted(fin_brackets)
+                                close_idx = fin_brackets.get(sm.end() - 1)
+                                if close_idx is None:
+                                    continue
+                                open_end = sm.end()
+                                if _has_offset_in_range(fin_excl_offs, open_end, close_idx):
+                                    continue
+                                is_bare_simp = (
+                                    sm.group(0).startswith("simp")
+                                    and "only" not in sm.group(0)
                                 )
-                                if om_ln is not None and _span_in_ranges(
-                                    s_ln, om_ln, changed_ranges
+                                is_multi_fin = False
+                                if not is_bare_simp and _has_offset_in_range(
+                                    fin_core_offs, open_end, close_idx
                                 ):
-                                    if has_file_fin_index_tactic is None:
-                                        has_file_fin_index_tactic = _has_tactic_call(
-                                            syntax, cmd_spans, ("fin_index",), _FIN_INDEX_CALL_RE
-                                        )
-                                    n_lems = max(len(fin_lems), 1)
-                                    lem_desc = (
-                                        f"{n_lems} lemmas" if n_lems >= 2 else "`simp [Fin.val_*]`"
+                                    lo_f = bisect.bisect_left(fin_all_offs, open_end)
+                                    if (
+                                        lo_f < n_fin
+                                        and next_diff[lo_f] < n_fin
+                                        and fin_all_offs[next_diff[lo_f]] < close_idx
+                                    ):
+                                        is_multi_fin = True
+                                assert open_sq_offs is not None
+                                is_bare_simp_fin_val = (
+                                    is_bare_simp
+                                    and not _has_offset_in_range(open_sq_offs, open_end, close_idx)
+                                    and bool(_FIN_VAL_ONLY_RE.match(tb_body, open_end, close_idx))
+                                )
+                                if is_multi_fin or is_bare_simp_fin_val:
+                                    s_ln = _line_of(starts, body_abs + sm.start())
+                                    e_ln = _line_of(starts, body_abs + close_idx)
+                                    line_end = (
+                                        min(tb_len_fi, starts[e_ln] - 1 - body_abs)
+                                        if e_ln < n_starts_fi
+                                        else tb_len_fi
                                     )
-                                    if has_fin_index_import and not has_file_fin_index_tactic:
-                                        fi_msg = (
-                                            f"Manual `Fin` value expansion ({lem_desc}) "
-                                            f"immediately before `omega` (line {om_ln}; "
-                                            "`CslibFrontier.Tactic.FinIndex` is imported, but "
-                                            "`fin_index` is never invoked); consider `fin_index`."
+                                    om_ln = _immediately_followed_by_omega(
+                                        body_lines,
+                                        body_first_line,
+                                        s_ln,
+                                        e_ln,
+                                        tb_body,
+                                        close_idx + 1,
+                                        line_end,
+                                        allow_at=True,
+                                        before_buf=syntax,
+                                        before_start=starts[s_ln - 1],
+                                        before_end=body_abs + sm.start(),
+                                    )
+                                    if om_ln is not None and _span_in_ranges(
+                                        s_ln, om_ln, changed_ranges
+                                    ):
+                                        if has_file_fin_index_tactic is None:
+                                            has_file_fin_index_tactic = _has_tactic_call(
+                                                syntax,
+                                                cmd_spans,
+                                                ("fin_index",),
+                                                _FIN_INDEX_CALL_RE,
+                                            )
+                                        n_lems = max(
+                                            len(set(_FIN_ALL_RE.findall(tb_body[open_end:close_idx]))),
+                                            1,
                                         )
-                                    elif has_file_fin_index_tactic:
-                                        fi_msg = (
-                                            f"Manual `Fin` value expansion ({lem_desc}) "
-                                            f"immediately before `omega` (line {om_ln}) without "
-                                            "invoking `fin_index` in this declaration; consider "
-                                            "`fin_index`."
+                                        lem_desc = (
+                                            f"{n_lems} lemmas"
+                                            if n_lems >= 2
+                                            else "`simp [Fin.val_*]`"
                                         )
-                                    else:
-                                        fi_msg = (
-                                            f"Manual `Fin` value expansion ({lem_desc}) "
-                                            f"immediately before `omega` (line {om_ln}); "
-                                            "consider `fin_index` from "
-                                            "`CslibFrontier.Tactic.FinIndex`."
-                                        )
-                                    findings.append(Finding(
-                                        rule="fin-index-bypass",
-                                        path=rel_path,
-                                        line=s_ln,
-                                        message=fi_msg,
-                                    ))
-                                    break
+                                        if has_fin_index_import and not has_file_fin_index_tactic:
+                                            fi_msg = (
+                                                f"Manual `Fin` value expansion ({lem_desc}) "
+                                                f"immediately before `omega` (line {om_ln}; "
+                                                "`CslibFrontier.Tactic.FinIndex` is imported, but "
+                                                "`fin_index` is never invoked); consider "
+                                                "`fin_index`."
+                                            )
+                                        elif has_file_fin_index_tactic:
+                                            fi_msg = (
+                                                f"Manual `Fin` value expansion ({lem_desc}) "
+                                                f"immediately before `omega` (line {om_ln}) "
+                                                "without invoking `fin_index` in this "
+                                                "declaration; consider `fin_index`."
+                                            )
+                                        else:
+                                            fi_msg = (
+                                                f"Manual `Fin` value expansion ({lem_desc}) "
+                                                f"immediately before `omega` (line {om_ln}); "
+                                                "consider `fin_index` from "
+                                                "`CslibFrontier.Tactic.FinIndex`."
+                                            )
+                                        findings.append(Finding(
+                                            rule="fin-index-bypass",
+                                            path=rel_path,
+                                            line=s_ln,
+                                            message=fi_msg,
+                                        ))
+                                        break
 
                     # 29. ennreal-to-nnreal-bypass
                     if (
@@ -6897,81 +7188,24 @@ def scan_file(
                         and "toNNReal" in tb_body
                         and not _ENN_NN_TACTIC_CALL_RE.search(tb_body)
                     ):
-                        seen_enn_nn: set[int] = set()
-                        enn_nn_brackets: dict[int, int] | None = None
-                        for em in _SIMP_ONLY_OR_RW_RE.finditer(tb_body):
-                            if enn_nn_brackets is None:
-                                enn_nn_brackets = _square_bracket_matches(tb_body)
-                            close_idx = enn_nn_brackets.get(em.end() - 1)
-                            if close_idx is None:
-                                continue
-                            inside = tb_body[em.end():close_idx]
-                            pushes = set(_ENN_NN_PUSH_ALL_RE.findall(inside))
-                            if len(pushes) >= 3 or (
-                                len(pushes) >= 2 and _ENN_NN_PUSH_SIDE_RE.search(inside)
-                            ):
-                                s_ln = _line_of(starts, body_abs + em.start())
-                                e_ln = _line_of(starts, body_abs + close_idx)
-                                if s_ln not in seen_enn_nn and _span_in_ranges(
-                                    s_ln, e_ln, changed_ranges
-                                ):
-                                    findings.append(Finding(
-                                        rule="ennreal-to-nnreal-bypass",
-                                        path=rel_path,
-                                        line=s_ln,
-                                        message=(
-                                            f"Manual `ENNReal.toNNReal` push-through "
-                                            f"({len(pushes)} lemmas); consider `ennreal_to_nnreal` "
-                                            "from `CslibFrontier.Tactic.ENNRealToNNReal`."
-                                        ),
-                                    ))
-                                    seen_enn_nn.add(s_ln)
-                        br_hits = [
-                            (_line_of(starts, body_abs + m.start()), m.group(0))
-                            for m in _ENN_NN_BRIDGE_RE.finditer(tb_body)
-                        ]
-                        sup_lines = [
-                            _line_of(starts, body_abs + m.start())
-                            for m in _ENN_NN_PUSH_NONTRIV_RE.finditer(tb_body)
-                        ] + [
-                            _line_of(starts, body_abs + m.start())
-                            for m in _ENN_COMPOUND_NETOP_RE.finditer(tb_body)
-                        ]
-                        if br_hits and sup_lines:
-                            enn_nn_scope = _get_scope_index()
-                            for bln, bname in br_hits:
-                                if bln in seen_enn_nn or any(
-                                    abs(bln - sln) <= 3 for sln in seen_enn_nn
-                                ):
-                                    continue
-                                near_sup = [
-                                    sln for sln in sup_lines
-                                    if _same_branch_within(
-                                        syntax_lines,
-                                        bln,
-                                        sln,
-                                        8,
-                                        stop_on_calc=True,
-                                        scope_index=enn_nn_scope,
-                                    )
-                                ]
-                                if near_sup and any(
-                                    _line_in_ranges(ln, changed_ranges)
-                                    for ln in [bln, *near_sup]
-                                ):
-                                    findings.append(Finding(
-                                        rule="ennreal-to-nnreal-bypass",
-                                        path=rel_path,
-                                        line=bln,
-                                        message=(
-                                            f"Manual `{bname}` transfer paired with `ENNReal` "
-                                            "push-through/finiteness plumbing; consider "
-                                            "`ennreal_to_nnreal` from "
-                                            "`CslibFrontier.Tactic.ENNRealToNNReal`."
-                                        ),
-                                    ))
-                                    seen_enn_nn.add(bln)
-                                    break
+                        _scan_ennreal_push_bypass(
+                            findings,
+                            rule="ennreal-to-nnreal-bypass",
+                            push_label="ENNReal.toNNReal",
+                            tactic_name="ennreal_to_nnreal",
+                            module_name="CslibFrontier.Tactic.ENNRealToNNReal",
+                            push_all_re=_ENN_NN_PUSH_ALL_RE,
+                            push_side_re=_ENN_NN_PUSH_SIDE_RE,
+                            bridge_re=_ENN_NN_BRIDGE_RE,
+                            push_nontriv_re=_ENN_NN_PUSH_NONTRIV_RE,
+                            rel_path=rel_path,
+                            tb_body=tb_body,
+                            body_abs=body_abs,
+                            starts=starts,
+                            syntax_lines=syntax_lines,
+                            changed_ranges=changed_ranges,
+                            get_scope_index=_get_scope_index,
+                        )
 
                     # 30. total-degree-bypass
                     if (
@@ -6985,18 +7219,22 @@ def scan_file(
                             _line_of(starts, body_abs + m.start())
                             for m in _TD_COMB_RE.finditer(tb_body)
                         })
-                        td_all_hits = [
+                        td_all_hits = sorted({
                             (_line_of(starts, body_abs + m.start()), m.group(1))
                             for m in _TD_LEMMA_RE.finditer(tb_body)
-                        ]
+                        })
                         if td_comb_lines and len({name for _, name in td_all_hits}) >= 2:
                             td_scope = _get_scope_index()
                             td_all_lines = [ln for ln, _ in td_all_hits]
+                            td_lt_lines = {
+                                _line_of(starts, body_abs + m.start())
+                                for m in _TD_LT_TARGET_RE.finditer(tb_body)
+                            }
                             body_last_line = min(
                                 len(syntax_lines), body_first_line + len(body_lines) - 1
                             )
                             for cln in td_comb_lines:
-                                if _TD_LT_TARGET_RE.search(syntax_lines[cln - 1]):
+                                if cln in td_lt_lines:
                                     continue
                                 d_lo = bisect.bisect_left(td_all_lines, cln - 10)
                                 d_hi = bisect.bisect_right(td_all_lines, cln + 10)
@@ -7017,7 +7255,7 @@ def scan_file(
                                     continue
                                 near_lns = [aln for aln, _ in near_td]
                                 if any(
-                                    _TD_LT_TARGET_RE.search(syntax_lines[ln - 1])
+                                    ln in td_lt_lines
                                     for ln in range(
                                         max(body_first_line, min(near_lns) - 2),
                                         min(body_last_line, max(near_lns) + 1) + 1,
@@ -7047,17 +7285,46 @@ def scan_file(
                             "uniformOfFintype_" in tb_body
                             and not _UR_RELABEL_CALL_RE.search(tb_body)
                         ):
-                            ur_hits = [
+                            ur_hits = sorted({
                                 _line_of(starts, body_abs + m.start())
                                 for m in _UR_RELABEL_RE.finditer(tb_body)
-                            ]
+                            })
                             if ur_hits:
-                                plumb_lines = sorted({
-                                    _line_of(starts, body_abs + m.start())
-                                    for m in _UR_RELABEL_PLUMB_RE.finditer(tb_body)
-                                })
-                                if plumb_lines:
+                                specific_plumb_lines = sorted(
+                                    ln for ln in {
+                                        _line_of(starts, body_abs + m.start())
+                                        for m in _UR_RELABEL_SPECIFIC_PLUMB_RE.finditer(tb_body)
+                                    }
+                                    if "⊢" in syntax_lines[ln - 1]
+                                    or not _UR_AT_HYP_RE.search(syntax_lines[ln - 1])
+                                )
+                                congr_arg_funext_lines = sorted(
+                                    ln for ln in {
+                                        _line_of(starts, body_abs + m.start())
+                                        for m in _UR_CONGR_ARG_FUNEXT_RE.finditer(tb_body)
+                                    }
+                                    if "⊢" in syntax_lines[ln - 1]
+                                    or not _UR_AT_HYP_RE.search(syntax_lines[ln - 1])
+                                )
+                                general_plumb_lines = sorted(
+                                    ln for ln in {
+                                        _line_of(starts, body_abs + m.start())
+                                        for m in _UR_RELABEL_GENERAL_PLUMB_RE.finditer(tb_body)
+                                    }
+                                    if "⊢" in syntax_lines[ln - 1]
+                                    or not _UR_AT_HYP_RE.search(syntax_lines[ln - 1])
+                                )
+                                all_plumb_lines = sorted(
+                                    set(specific_plumb_lines)
+                                    | set(congr_arg_funext_lines)
+                                    | set(general_plumb_lines)
+                                )
+                                if all_plumb_lines:
                                     ur_scope = _get_scope_index()
+                                    nonbij_lines = {
+                                        _line_of(starts, body_abs + m.start())
+                                        for m in _UR_NONBIJ_EXCL_RE.finditer(tb_body)
+                                    }
                                     body_last_line = min(
                                         len(syntax_lines), body_first_line + len(body_lines) - 1
                                     )
@@ -7066,26 +7333,63 @@ def scan_file(
                                         if "⊢" not in u_line and _UR_AT_HYP_RE.search(u_line):
                                             continue
                                         if any(
-                                            _UR_NONBIJ_EXCL_RE.search(syntax_lines[ln - 1])
+                                            ln in nonbij_lines
                                             for ln in range(
                                                 max(body_first_line, uln - 2),
                                                 min(body_last_line, uln + 2) + 1,
                                             )
                                         ):
                                             continue
-                                        p_lo = bisect.bisect_left(plumb_lines, uln - 10)
-                                        p_hi = bisect.bisect_right(plumb_lines, uln + 10)
-                                        near_p = [
-                                            pln for pln in plumb_lines[p_lo:p_hi]
-                                            if _same_branch_within(
-                                                syntax_lines,
-                                                uln,
-                                                pln,
-                                                10,
-                                                stop_on_have=True,
-                                                scope_index=ur_scope,
+                                        near_p: list[int] = []
+                                        if _UR_EXACT_LINE_RE.match(u_line):
+                                            s_lo = bisect.bisect_left(
+                                                specific_plumb_lines, uln - 4
                                             )
-                                        ]
+                                            s_hi = bisect.bisect_right(
+                                                specific_plumb_lines, uln + 4
+                                            )
+                                            near_p.extend(
+                                                pln for pln in specific_plumb_lines[s_lo:s_hi]
+                                                if _same_branch_within(
+                                                    syntax_lines,
+                                                    uln,
+                                                    pln,
+                                                    4,
+                                                    stop_on_have=True,
+                                                    scope_index=ur_scope,
+                                                )
+                                            )
+                                            c_lo = bisect.bisect_left(
+                                                congr_arg_funext_lines, uln - 2
+                                            )
+                                            c_hi = bisect.bisect_right(
+                                                congr_arg_funext_lines, uln
+                                            )
+                                            near_p.extend(
+                                                pln for pln in congr_arg_funext_lines[c_lo:c_hi]
+                                                if _same_branch_within(
+                                                    syntax_lines,
+                                                    uln,
+                                                    pln,
+                                                    2,
+                                                    stop_on_have=True,
+                                                    scope_index=ur_scope,
+                                                )
+                                            )
+                                        else:
+                                            p_lo = bisect.bisect_left(all_plumb_lines, uln - 10)
+                                            p_hi = bisect.bisect_right(all_plumb_lines, uln + 10)
+                                            near_p.extend(
+                                                pln for pln in all_plumb_lines[p_lo:p_hi]
+                                                if _same_branch_within(
+                                                    syntax_lines,
+                                                    uln,
+                                                    pln,
+                                                    10,
+                                                    stop_on_have=True,
+                                                    scope_index=ur_scope,
+                                                )
+                                            )
                                         if near_p and any(
                                             _line_in_ranges(ln, changed_ranges)
                                             for ln in (uln, *near_p)

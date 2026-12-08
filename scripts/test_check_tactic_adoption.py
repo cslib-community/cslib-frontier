@@ -53,24 +53,6 @@ class RuleTests(unittest.TestCase):
         with_pt = HEADER + "import CslibFrontier.Tactic.PolyTime\n\n" + body
         with_ppt = HEADER + "import CslibFrontier.Tactic.PPT\n\n" + body
         with_rppt = HEADER + "import CslibFrontier.Tactic.RealizePPT\n\n" + body
-        # Reversed orientation `y = f x` and dotted target `p.1 = f a` also trigger.
-        reversed_dotted = (
-            "def f (g : Nat → Nat) (p : Nat × Nat) : Nat :=\n"
-            "  if h : ∃ a, p.1 = g a then h.choose + p.2 else 0\n"
-        )
-        self.assertEqual(
-            rules("CslibFrontier/Area/A.lean", HEADER + reversed_dotted),
-            ["function-extend-handroll"],
-        )
-
-        # `else` branch referencing `h` as a proof term (e.g. `Subtype` proof) must not trigger.
-        uses_proof_h_else = (
-            "def inv (v : Nat) : { x // ¬ ∃ a, x = g a } ⊕ Nat :=\n"
-            "  if h : ∃ a, v = g a then .inr h.choose\n"
-            "  else .inl ⟨v, fun a ha => h ⟨a, ha⟩⟩\n"
-        )
-        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + uses_proof_h_else), [])
-
         for src in (with_pt, with_ppt, with_rppt):
             hits = cta.scan_file("CslibFrontier/Crypto/Foo.lean", src)
             self.assertEqual([h.rule for h in hits], ["polytime-bypass"])
@@ -272,8 +254,20 @@ class RuleTests(unittest.TestCase):
             "  let N : Polynomial ℕ := M.comp (Polynomial.X)\n"
             "  exact h_done\n"
         )
+        eol_list_prod_before_tactic = (
+            "theorem eol_prod : ComputableInPolyTime f encA encB := by\n"
+            "  let D1 : ℕ → ℤ := fun n => ((List.range n).map g).prod\n"
+            "  have hD1 : True := trivial\n"
+            "  let D2 : ℕ → ℤ := fun n => ((List.range n).map g).prod\n"
+            "  let D3 : ℕ → ℤ := fun n => ((List.range n).map g).prod\n"
+            "  exact h_done\n"
+        )
         self.assertEqual(
             rules("CslibFrontier/Computability/MCSP/Demo.lean", HEADER + poly_comp_in_body), []
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Computability/MCSP/Demo.lean", HEADER + eol_list_prod_before_tactic),
+            [],
         )
         mixed_o_only_dot_cp = (
             "theorem mixed_o (hshift : ComputableInPolyTime shift encA encUnary) :\n"
@@ -853,24 +847,6 @@ class RuleTests(unittest.TestCase):
             "  · push_cast\n"
             "  · linarith\n"
         )
-        # Reversed orientation `y = f x` and dotted target `p.1 = f a` also trigger.
-        reversed_dotted = (
-            "def f (g : Nat → Nat) (p : Nat × Nat) : Nat :=\n"
-            "  if h : ∃ a, p.1 = g a then h.choose + p.2 else 0\n"
-        )
-        self.assertEqual(
-            rules("CslibFrontier/Area/A.lean", HEADER + reversed_dotted),
-            ["function-extend-handroll"],
-        )
-
-        # `else` branch referencing `h` as a proof term (e.g. `Subtype` proof) must not trigger.
-        uses_proof_h_else = (
-            "def inv (v : Nat) : { x // ¬ ∃ a, x = g a } ⊕ Nat :=\n"
-            "  if h : ∃ a, v = g a then .inr h.choose\n"
-            "  else .inl ⟨v, fun a ha => h ⟨a, ha⟩⟩\n"
-        )
-        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + uses_proof_h_else), [])
-
         for src in (
             int_only,
             inline_arg,
@@ -4830,12 +4806,26 @@ class RuleTests(unittest.TestCase):
                 "  omega\n"
             )
             self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + neg_excl), [], excl)
-        neg_erase = (
-            "theorem t : True := by\n"
-            "  simp [-Fin.val_eq_zero_iff, Fin.ext_iff]\n"
-            "  omega\n"
-        )
-        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + neg_erase), [])
+        for label, neg_bare in (
+            (
+                "erase_eq_zero",
+                "theorem t : True := by\n  simp [-Fin.val_eq_zero_iff, Fin.ext_iff]\n  omega\n",
+            ),
+            (
+                "erase_val_natAdd",
+                "theorem t : True := by\n  simp [-Fin.val_natAdd, Fin.val_castAdd]; omega\n",
+            ),
+            (
+                "simp_only_erase_val_natAdd",
+                "theorem t : True := by\n  simp only [-Fin.val_natAdd, Fin.val_castAdd]; omega\n",
+            ),
+            (
+                "bare_simp_mixed_domain",
+                "theorem t : True := by\n  simp [myCustomDef, Fin.ext_iff, Fin.val_natAdd]; omega\n",
+            ),
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + neg_bare), [])
         neg_no_om = (
             "theorem t : True := by\n"
             "  simp only [Fin.ext_iff, Fin.val_castAdd, Fin.val_natAdd]\n"
@@ -5017,6 +5007,20 @@ class RuleTests(unittest.TestCase):
             "  congr 1; funext r\n"
             "  rfl\n"
         )
+        relabel_exact_prod = (
+            "theorem t : True := by\n"
+            "  rw [PMF.uniformOfFintype_prod]\n"
+            "  exact (PMF.uniformOfFintype_map_equiv (Fin.appendEquiv n m)).symm\n"
+        )
+        relabel_exact_congr_arg = (
+            "theorem t : True := by\n"
+            "  exact congrArg _ (funext fun τ => PMF.uniformOfFintype_bind_equiv e fun ρ => f τ ρ)\n"
+        )
+        relabel_exact_prev_congr_arg = (
+            "theorem t : True := by\n"
+            "  refine congrArg _ (funext fun guess => ?_)\n"
+            "  exact PMF.uniformOfFintype_map_equiv (Equiv.ofBijective _ hbij)\n"
+        )
         # Case B (`drop_uniform`): reverse `← PMF.bind_const` with `conv`/`congr 1`, or
         # `(congrArg ... (funext ...)).trans (PMF.bind_const _ _)`.
         drop_conv = (
@@ -5033,6 +5037,9 @@ class RuleTests(unittest.TestCase):
         for label, src, expected_tok in (
             ("relabel_bind_map", relabel_bind_map, "`relabel_uniform`"),
             ("relabel_map_comp", relabel_map_comp, "`relabel_uniform`"),
+            ("relabel_exact_prod", relabel_exact_prod, "`relabel_uniform`"),
+            ("relabel_exact_congr_arg", relabel_exact_congr_arg, "`relabel_uniform`"),
+            ("relabel_exact_prev_congr_arg", relabel_exact_prev_congr_arg, "`relabel_uniform`"),
             ("drop_conv", drop_conv, "`drop_uniform`"),
             ("drop_trans", drop_trans, "`drop_uniform`"),
         ):
@@ -5041,9 +5048,11 @@ class RuleTests(unittest.TestCase):
                 self.assertEqual([h.rule for h in hits], ["uniform-relabel-bypass"])
                 self.assertIn(expected_tok, hits[0].message)
 
-        # Negative controls: 1-line `exact uniformOfFintype_map_equiv e`, `at hyp` rewrite,
-        # non-bijective projection/surjection (`uniformOfFintype_prod_map_snd`/`map_addHom`),
-        # bare `show ... from funext ..., PMF.bind_const`, already invoking tactic, exemptions.
+        # Negative controls: 1-line `exact uniformOfFintype_map_equiv e`, `at hyp` rewrite (both on
+        # the trigger and on plumbing lines), standalone `exact` after unrelated `PMF.map_comp` or
+        # outer `congr 1 with`, non-bijective projection/surjection
+        # (`uniformOfFintype_prod_map_snd`/`map_addHom`), bare `show ... from funext ...,
+        # PMF.bind_const`, already invoking tactic, exemptions.
         for label, clean in (
             ("one_line_equiv", "theorem t : True := by\n  exact PMF.uniformOfFintype_map_equiv e\n"),
             (
@@ -5051,6 +5060,41 @@ class RuleTests(unittest.TestCase):
                 "theorem t : True := by\n"
                 "  rw [← PMF.uniformOfFintype_map_equiv e] at law\n"
                 "  simp only [PMF.bind_map] at law\n",
+            ),
+            (
+                "at_hyp_plumb_with_exact",
+                "theorem t : True := by\n"
+                "  rw [PMF.map_comp] at hm\n"
+                "  exact hm.trans (PMF.uniformOfFintype_map_equiv e1)\n",
+            ),
+            (
+                "at_hyp_plumb_with_rw",
+                "theorem t : True := by\n"
+                "  rw [PMF.map_comp] at hm\n"
+                "  rw [← PMF.uniformOfFintype_map_equiv e1]\n",
+            ),
+            (
+                "exact_after_outer_congr_with",
+                "theorem t : True := by\n"
+                "  pmf_hoist (occ := 2) (PMF.uniformOfFintype (Fin n → ZMod q))\n"
+                "  congr 1 with x : 1\n"
+                "  exact Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addRight x) f\n",
+            ),
+            (
+                "exact_after_map_comp",
+                "theorem t : True := by\n"
+                "  rw [← PMF.map_comp, uniformList_ofList]\n"
+                "  exact PMF.uniformOfFintype_map_equiv blocksEquiv\n",
+            ),
+            (
+                "exact_after_distant_prodCongr_and_have",
+                "theorem t : True := by\n"
+                "  let E := Equiv.prodCongr e1 e2\n"
+                "  have h : f = E ∘ g := by\n"
+                "    funext x\n"
+                "    rfl\n"
+                "  rw [h, ← PMF.map_comp, uniformList_map_listRow_equiv]\n"
+                "  exact PMF.uniformOfFintype_map_equiv E\n",
             ),
             (
                 "nonbij_prod_snd",
@@ -6099,6 +6143,50 @@ class GitAndCLITests(unittest.TestCase):
         self.assertEqual(
             [f.rule for f in cta.scan_file("CslibFrontier/Area/A.lean", rep_junk, exemptions=empty_ex)],
             ["junk-boundary-lemma"],
+        )
+        # Nested/repeated shapes for enc-len, fin-index, update-simp, cast-linarith, ennreal,
+        # uniform-relabel, long-inline-def-by, and finset-card must stay exact and linear.
+        rep_enc = (
+            HEADER
+            + "theorem t : True := by\n  "
+            + "simp [length_encProd]; " * 60
+            + "exact h\n  omega\n"
+        )
+        self.assertEqual(cta.scan_file("CslibFrontier/Crypto/A.lean", rep_enc, exemptions=empty_ex), [])
+        rep_fin = (
+            HEADER
+            + "theorem t : True := by\n  "
+            + "simp [Fin.val_succ]; " * 60
+            + "exact h\n  omega\n"
+        )
+        self.assertEqual(cta.scan_file("CslibFrontier/Area/A.lean", rep_fin, exemptions=empty_ex), [])
+        rep_upd = (
+            HEADER
+            + "theorem t : True := by\n"
+            + "\n" * 60
+            + "  "
+            + "rw [Function.update_apply]; " * 60
+            + "exact h\n"
+        )
+        self.assertEqual(cta.scan_file("CslibFrontier/Algorithms/WordRAM/A.lean", rep_upd, exemptions=empty_ex), [])
+        rep_field = (
+            HEADER
+            + "theorem t "
+            + " ".join(f"{{K{i} : Type}} [Field K{i}]" for i in range(40))
+            + " : True := by\n"
+            + "".join(f"  have h{i} : (0 : ℕ) ≤ 1 := by exact_mod_cast h0\n" for i in range(40))
+            + "  linarith\n"
+        )
+        self.assertEqual(cta.scan_file("CslibFrontier/Area/A.lean", rep_field, exemptions=empty_ex), [])
+        rep_enn = (
+            HEADER
+            + "theorem t : True := by\n  "
+            + "have _ := ENNReal.toNNReal_mono; have _ := ENNReal.toNNReal_add; " * 40
+            + "trivial\n"
+        )
+        self.assertEqual(
+            cta.scan_file("CslibFrontier/Crypto/A.lean", rep_enn, [(1, 1)], exemptions=empty_ex),
+            [],
         )
 
     def test_advisory_exits_zero_on_bad_base(self) -> None:
