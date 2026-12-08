@@ -6442,6 +6442,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Query
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
 public import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Trace
+public import CslibFrontier.Computability.PCP.BinaryAffineReedSolomon
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Add
 public import CslibFrontier.Foundations.Data.List.Append

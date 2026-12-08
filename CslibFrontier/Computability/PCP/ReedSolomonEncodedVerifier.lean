@@ -13,7 +13,9 @@ public import CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.PolyTime.BinaryField
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -95,6 +97,31 @@ False request tags read the input word and true tags read the proof. -/
 def reedSolomonEncodedOracleCheckOnTape (width : ℕ) (table : List (List (List Bool)))
     (parent : List (List Bool)) (tape : List Bool) : WordOracleComp Bool Bool :=
   checkEncodedPath width table ((replayReedSolomonEncodedPath width table parent).run tape).1
+
+/-- Use the supplied channels for input and proof requests from the fixed-tape verifier.
+Each forwarded request keeps its payload and consumes at most `width` bits of the reply. -/
+def reedSolomonEncodedOracleCheckOnTapeWithChannels {Op : Type} (inputChannel proofChannel : Op)
+    (width : ℕ) (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool) :
+    WordOracleComp Op Bool :=
+  ProbOracleComp.simulate (fun q : Bool × List Bool =>
+    List.take width <$> ProbOracleComp.query (if q.1 then proofChannel else inputChannel, q.2))
+    (reedSolomonEncodedOracleCheckOnTape width table parent tape)
+
+/-- Running with named channels has the same decision as the Boolean-tagged verifier with
+each reply taken from its corresponding channel. -/
+theorem run_reedSolomonEncodedOracleCheckOnTapeWithChannels {Op : Type}
+    (inputChannel proofChannel : Op) (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) (tape : List Bool) (reply : Op × List Bool → List Bool) :
+    (reedSolomonEncodedOracleCheckOnTapeWithChannels inputChannel proofChannel
+      width table parent tape).run (fun q => pure (reply q)) =
+    (reedSolomonEncodedOracleCheckOnTape width table parent tape).run
+      (fun q => pure (reply (if q.1 then proofChannel else inputChannel, q.2))) := by
+  simp only [reedSolomonEncodedOracleCheckOnTapeWithChannels, ProbOracleComp.run_simulate,
+    ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure,
+    reedSolomonEncodedOracleCheckOnTape, checkEncodedPath]
+  apply run_reedSolomonLeafOracleCheck_congr
+  intro q _
+  rw [ReedSolomonLeafRequestPlan.width_ofPathFrames, BitString.ofList_take]
 
 /-- With fixed replies, sampling a tape of the coin budget for the fixed-tape verifier
 recovers the randomized verifier's outcome law. -/
@@ -260,6 +287,42 @@ theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTape {γ : Type} {input : �
       (fun x => reedSolomonEncodedOracleCheckOnTape (width x) (table x) (parent x) (tape x)) :=
   isOraclePPTOn_checkEncodedPath hwidth htable
     (computableInPolyTime_replayReedSolomonEncodedPath hwidth htable hparent htape).fst'
+
+open ComputableInPolyTime in
+/-- Bounded routing to named channels preserves the strict oracle-PPT certificate. -/
+theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeWithChannels {Op γ : Type}
+    [DecidableEq Op] [Finite Op] {input : γ ↪ List Bool} (inputChannel proofChannel : Op)
+    {width : γ → ℕ} {table : γ → List (List (List Bool))} {parent : γ → List (List Bool)}
+    {tape : γ → List Bool}
+    (hwidth : ComputableInPolyTime width input encUnary)
+    (htable : ComputableInPolyTime table input BinaryField.encTable)
+    (hparent : ComputableInPolyTime parent input (encList encBits))
+    (htape : ComputableInPolyTime tape input encBits) :
+    IsOraclePPTOn input encBool (fun x => reedSolomonEncodedOracleCheckOnTapeWithChannels
+      inputChannel proofChannel (width x) (table x) (parent x) (tape x)) := by
+  let request := encProd encBool encBits
+  have hquery := snd input request
+  have hlimit := hwidth.comp (fst input request)
+  have hpayload := hquery.snd'
+  have hread := IsOraclePPTOn.cond hquery.fst'
+    (IsOraclePPTOn.query_take proofChannel hpayload hlimit)
+    (IsOraclePPTOn.query_take inputChannel hpayload hlimit)
+  have hread' : IsOraclePPTOn (encProd input request) encBits (fun p =>
+      List.take (width p.1) <$>
+        ProbOracleComp.query (if p.2.1 then proofChannel else inputChannel, p.2.2)) :=
+    hread.of_eq (fun ⟨x, row, payload⟩ => by cases row <;> rfl)
+  have hprogram := isOraclePPTOn_reedSolomonEncodedOracleCheckOnTape hwidth htable hparent htape
+  refine (hprogram.interpret_preprocess_open' (operationEncoding := encBool)
+    (handler := fun x q => List.take (width x) <$>
+      ProbOracleComp.query (if q.1 then proofChannel else inputChannel, q.2))
+    (prepare := id) (resources := fun x _ => width x) id' hread'
+    (hwidth.comp (fst input encBits)) ?_).of_eq ?_
+  · intro x q value hvalue
+    obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hvalue
+    exact List.length_take_le _ _
+  · intro x
+    simp only [reedSolomonEncodedOracleCheckOnTapeWithChannels, ProbOracleComp.simulate,
+      OracleComp.substitute_eq_interpret, id]
 
 /-- Explicit binary modulus coefficients and ordered evaluation-domain basis words. -/
 structure ReedSolomonModulusInput where
