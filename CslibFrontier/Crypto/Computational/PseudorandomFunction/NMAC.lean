@@ -82,7 +82,7 @@ private theorem multiQueryGame_nmacDigest {width : ℕ → ℕ}
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
     subst d
     rfl
-  · intro d hd key left right
+  · intro d hd key left right _ _
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
     subst d
     have hk : (List.ofFn key).length ≤ width n := List.length_ofFn.trans_le hFits

@@ -166,7 +166,7 @@ register_result "nested-mac-word-prf" where
     a block width at least n. The real game uses two independent uniform keys, with zeros \
     appended to the cascade digest before outer evaluation. The ideal game uses a lazy random \
     function on the same bounded whole-block domain, including the empty message. Both \
-    return empty replies for malformed words. The conditional companion to (6.20) retains the exact pair \
-    count and requires room for a fresh block at positive width. At width zero only the empty \
-    word is valid, so there is no collision between distinct valid messages. \
+    return empty replies for malformed words. The pointwise companion to (6.20) retains \
+    the exact pair count. At positive width it requires room for a fresh block. At width zero \
+    only the empty word is valid, so no distinct valid messages collide. \
     The certified inner wrapper may vary with n."
