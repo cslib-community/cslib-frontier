@@ -883,7 +883,7 @@ theorem isCostBounded_reedSolomonWordOracleCheck_randomBits (B : Basis (Fin n) (
     (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0))
       (reedSolomonWordOracleCheck B bases L)
-      (finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) := by
+      (reedSolomonTapeBudget (finrank (ZMod 2) L)) := by
   apply (reedSolomonOracleCodec B bases L).isCostBounded_toWord _ _ (fun _ => le_rfl)
   simpa only [Nat.mul_one] using
     isCostBounded_reedSolomonRandomOracleCheck_coins (fun _ => 1) bases L
@@ -904,7 +904,7 @@ outcome law for every input word. -/
 theorem exists_proofTable_reedSolomonWordOracleCheck (B : Basis (Fin n) (ZMod 2) F)
     (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) :
     ∃ cells : Finset (List Bool),
-      cells.card * n ≤ 64 * 2 ^ (finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) * n ∧
+      cells.card * n ≤ 64 * 2 ^ (reedSolomonTapeBudget (finrank (ZMod 2) L)) * n ∧
       (reedSolomonWordOracleCheck B bases L).QueriesSatisfy (fun q => q.1 = true → q.2 ∈ cells) ∧
       ∀ tree : AdditiveReedSolomonProofTree bases L, ∃ table : cells → BitString n,
         ∀ word : L → F, ProbComp.eval
