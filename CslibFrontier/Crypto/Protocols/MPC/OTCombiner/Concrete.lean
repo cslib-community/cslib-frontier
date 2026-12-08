@@ -9,38 +9,37 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
-public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 public import CslibFrontier.Crypto.Protocols.MPC.OTCombiner
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Concrete security and leakage refutations for OT combiners
 
 This module lifts the exact semi-honest privacy and impossibility results from
 `CslibFrontier/Crypto/Protocols/MPC/OTCombiner.lean` into concrete
-`Game.IndistinguishableWithin` security bounds and refutations.
+`Game.IndistinguishableWithin` security bounds and protocol-level attacks over the shared
+`m`-party `jointIdealGame` / `jointRealGame` interface of
+`CslibFrontier/Crypto/Protocols/MPC/Advantage.lean`.
 
-* **Positive `0`-error bounds:** `unleakOTProtocol`, `senderOTCombiner`, `senderBatchOTCombiner`,
-  `receiverOTCombiner`, `receiverBatchOTCombiner`, and `robust23OTBatchProtocol` (under
-  `AtMostOneFaulty mode`) achieve `Game.IndistinguishableWithin` with concrete error `0` over any
-  resource predicate `Within` between `otJointIdealGame` and `otJointRealGame`, as well as
-  `0`-error real-vs-real input privacy for agreeing functionality evaluations.
-* **Concrete impossibility lifts and oracle attacks:** `rcOfSCProtocol`, `senderBatchOTCombiner`
-  (when both candidates leak to the receiver), and `scOfRCProtocol` cannot achieve `0`-error
-  `Game.IndistinguishableWithin` for any coalition simulator whenever `Within` admits
-  point-equality tests, and single-oracle `candidateOTChoiceBitGame` /
-  `candidateOTSenderTableGame` admit `0`-coin distinguishers achieving exact advantage `1`, refuting
-  `< 1` bounds over any admitting `Within`.
+* **Positive `0`-error bounds:** `robust23OTBatchProtocol` (under `AtMostOneFaulty mode`) achieves
+  `Game.IndistinguishableWithin` with concrete error `0` over any resource predicate `Within`
+  between `jointIdealGame` and `jointRealGame`, as well as `0`-error real-vs-real input privacy
+  for agreeing functionality evaluations.
+* **Protocol-level advantage-`1` attacks and simulator impossibility (`< 1 / 2`):** lifting
+  `rcOfSCExtractChoice`, `senderBatchExtractUnchosen`, and `scOfRCExtractUnchosen` gives explicit
+  computable distinguishers achieving exact advantage `1` on real protocol executions of
+  `rcOfSCProtocol 1 (ZMod 2)`, `senderBatchOTCombiner Bool false true 1 (ZMod 2)`, and
+  `scOfRCProtocol 1 (ZMod 2)`, refuting `Game.IndistinguishableWithin` against any coalition
+  simulator below `1 / 2` whenever `Within` admits the single corresponding distinguisher.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.MPC.otJointIdealGame`, `Cslib.Crypto.Protocols.MPC.otJointRealGame`:
-  concrete `Game` wrappers for ideal vs real joint view-and-output experiments.
-* `Cslib.Crypto.Protocols.MPC.candidateOTChoiceBitGame`,
-  `Cslib.Crypto.Protocols.MPC.leakyChoiceDistinguisher`: corrupt-sender oracle game and
-  `1`-advantage choice-bit distinguisher against `.receiverLeaky` candidates.
-* `Cslib.Crypto.Protocols.MPC.candidateOTSenderTableGame`,
-  `Cslib.Crypto.Protocols.MPC.leakySenderTableDistinguisher`: corrupt-receiver oracle game and
-  `1`-advantage message-table distinguisher against `.senderLeaky` candidates.
+* `Cslib.Crypto.Protocols.MPC.rcOfSCChoiceDistinguisher`: computable corrupt-sender distinguisher
+  lifting `rcOfSCExtractChoice`.
+* `Cslib.Crypto.Protocols.MPC.senderBatchUnchosenDistinguisher`: computable corrupt-receiver
+  distinguisher lifting `senderBatchExtractUnchosen`.
+* `Cslib.Crypto.Protocols.MPC.scOfRCUnchosenDistinguisher`: computable corrupt-receiver
+  distinguisher lifting `scOfRCExtractUnchosen`.
 
 ## Main results
 
@@ -48,170 +47,26 @@ This module lifts the exact semi-honest privacy and impossibility results from
   semi-honest privacy of `robust23OTBatchProtocol` under `AtMostOneFaulty mode`.
 * `Cslib.Crypto.Protocols.MPC.inputIndistinguishableWithin_robust23OTBatchProtocol`: concrete
   `0`-error real-vs-real input indistinguishability for `robust23OTBatchProtocol`.
-* `Cslib.Crypto.Protocols.MPC.not_indistinguishableWithin_rcOfSCProtocol`,
-  `Cslib.Crypto.Protocols.MPC.not_indistinguishableWithin_senderBatchOTCombiner`,
-  `Cslib.Crypto.Protocols.MPC.not_indistinguishableWithin_scOfRCProtocol`: concrete
-  impossibility lifts for leaky OT compositions.
-* `Cslib.Crypto.Protocols.MPC.not_candidateOTChoiceBitGame_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.MPC.not_candidateOTSenderTableGame_indistinguishableWithin`: explicit
-  advantage-`1` leakage separations over arbitrary `Within`.
+* `Cslib.Crypto.Protocols.MPC.advantage_rcOfSCReal_extractChoice_eq_one`,
+  `Cslib.Crypto.Protocols.MPC.not_indistinguishableWithin_rcOfSCProtocol`: advantage-`1` real
+  attack and `< 1 / 2` impossibility for `rcOfSCProtocol` under a `.receiverLeaky` candidate.
+* `Cslib.Crypto.Protocols.MPC.advantage_senderBatchReal_extractUnchosen_eq_one`,
+  `Cslib.Crypto.Protocols.MPC.not_indistinguishableWithin_senderBatchOTCombiner`: advantage-`1`
+  real attack and `< 1 / 2` impossibility for `senderBatchOTCombiner` when both candidates leak
+  to the receiver.
+* `Cslib.Crypto.Protocols.MPC.advantage_scOfRCReal_extractUnchosen_eq_one`,
+  `Cslib.Crypto.Protocols.MPC.not_indistinguishableWithin_scOfRCProtocol`: advantage-`1` real
+  attack and `< 1 / 2` impossibility for `scOfRCProtocol` under a `.senderLeaky` candidate.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.MPC
 
 open Cslib.Probability
 open scoped NNReal
 
-/-! ### Concrete joint view-and-output games -/
-
-/-- Joint view-and-output distinguisher for a 2-party protocol and static coalition `I`. -/
-abbrev TwoPartyJointDistinguisher {spec : MultiOracleSpec} (sc : Schedule 2 spec)
-    (In Coins Out : Fin 2 → Type) (I : Finset (Fin 2)) :=
-  (((i : I) → PartyView In Coins sc i) × ((i : Fin 2) → Out i)) → ProbComp Bool
-
-/-- Classical point-equality distinguisher returning `pure (decide (v = a))`. -/
-noncomputable def pointEqDistinguisher {α : Type} (a v : α) : ProbComp Bool :=
-  open Classical in pure (decide (v = a))
-
-/-- Concrete ideal joint view-and-output game for a 2-party functionality `f` and simulator
-`S`. -/
-noncomputable def otJointIdealGame {spec : MultiOracleSpec} {sc : Schedule 2 spec}
-    {In Coins Out : Fin 2 → Type} (f : Functionality 2 In Out)
-    (I : Finset (Fin 2)) (S : CoalitionSimulator sc In Coins Out I) (x : (i : Fin 2) → In i)
-    (D : TwoPartyJointDistinguisher sc In Coins Out I) (_n : ℕ) : Game :=
-  ProbComp.eval (idealJoint f I S x >>= D)
-
-/-- Concrete real joint view-and-output game for a 2-party protocol `proto` in oracle world
-`W`. -/
-noncomputable def otJointRealGame {spec : MultiOracleSpec} {sc : Schedule 2 spec}
-    {In Coins Out : Fin 2 → Type} (proto : Protocol 2 spec sc In Coins Out)
-    (W : MultiOracleWorld spec) (I : Finset (Fin 2)) (x : (i : Fin 2) → In i)
-    (D : TwoPartyJointDistinguisher sc In Coins Out I) (_n : ℕ) : Game :=
-  (proto.realJoint W I x).bind fun r => ProbComp.eval (D r)
-
-/-- Any `PerfectSemiHonestPrivate` 2-party protocol satisfies `Game.IndistinguishableWithin` with
-concrete error `0` against arbitrary `Within`. -/
-theorem perfectSemiHonestPrivate_otIndistinguishableWithin {spec : MultiOracleSpec}
-    {sc : Schedule 2 spec} {In Coins Out : Fin 2 → Type}
-    {proto : Protocol 2 spec sc In Coins Out} {W : MultiOracleWorld spec}
-    {f : Functionality 2 In Out} {S : (I : Finset (Fin 2)) → CoalitionSimulator sc In Coins Out I}
-    (hpriv : PerfectSemiHonestPrivate proto W f S)
-    {Resource : Type*} (I : Finset (Fin 2))
-    (Within : ℕ → Resource → TwoPartyJointDistinguisher sc In Coins Out I → Prop)
-    (x : (i : Fin 2) → In i) :
-    Game.IndistinguishableWithin (otJointIdealGame f I (S I) x) (otJointRealGame proto W I x)
-      Within (fun _ _ => 0) := by
-  intro _ _ D _
-  exact le_of_eq (hpriv.semiHonestAdvantage_eq_zero I x D)
-
-/-- Any `PerfectSemiHonestPrivate` 2-party protocol makes real executions on `x₀` and `x₁`
-`0`-indistinguishable whenever `I.restrict x₀ = I.restrict x₁` and `f x₀ = f x₁`. -/
-theorem inputIndistinguishableWithin_of_perfectSemiHonestPrivate {spec : MultiOracleSpec}
-    {sc : Schedule 2 spec} {In Coins Out : Fin 2 → Type}
-    {proto : Protocol 2 spec sc In Coins Out} {W : MultiOracleWorld spec}
-    {f : Functionality 2 In Out} {S : (I : Finset (Fin 2)) → CoalitionSimulator sc In Coins Out I}
-    (hpriv : PerfectSemiHonestPrivate proto W f S)
-    {Resource : Type*} (I : Finset (Fin 2))
-    (Within : ℕ → Resource → TwoPartyJointDistinguisher sc In Coins Out I → Prop)
-    {x₀ x₁ : (i : Fin 2) → In i}
-    (hres : I.restrict x₀ = I.restrict x₁) (hf : f x₀ = f x₁) :
-    Game.IndistinguishableWithin (otJointRealGame proto W I x₀) (otJointRealGame proto W I x₁)
-      Within (fun _ _ => 0) := by
-  have hideal : ∀ D n, otJointIdealGame f I (S I) x₀ D n = otJointIdealGame f I (S I) x₁ D n := by
-    intro D _
-    simp only [otJointIdealGame, idealJoint, hres, hf]
-  have h₀ := (perfectSemiHonestPrivate_otIndistinguishableWithin hpriv I Within x₀).symm
-  have h₁ := perfectSemiHonestPrivate_otIndistinguishableWithin hpriv I Within x₁
-  have hmid : Game.IndistinguishableWithin (otJointIdealGame f I (S I) x₀)
-      (otJointRealGame proto W I x₁) Within (fun _ _ => 0) := by
-    intro n r D hD
-    rw [hideal D n]
-    exact h₁ n r D hD
-  simpa using h₀.trans hmid
-
-/-! ### Positive `0`-error concrete bounds for OT combiners -/
-
-/-- When `mode op = .ideal`, `unleakOTProtocol` achieves `0`-error
-`Game.IndistinguishableWithin`. -/
-theorem indistinguishableWithin_unleakOT (Op : Type) (op : Op) (k : ℕ) (L : Type)
-    (mode : Op → OTLeakage) (hideal : mode op = .ideal)
-    {Resource : Type*} (I : Finset (Fin 2))
-    (Within : ℕ → Resource → TwoPartyJointDistinguisher (singleOTSchedule Op op k L)
-      ((batchOTSpec k L).Query ()) (fun _ => PUnit)
-      ((batchOTSpec k L).Answer ()) I → Prop)
-    (x : (i : Fin 2) → (batchOTSpec k L).Query () i) :
-    Game.IndistinguishableWithin
-      (otJointIdealGame (batchOTFunctionality k L) I (unleakOTSim Op op k L I) x)
-      (otJointRealGame (unleakOTProtocol Op op k L) (otBehaviorWorld k L mode) I x)
-      Within (fun _ _ => 0) :=
-  perfectSemiHonestPrivate_otIndistinguishableWithin
-    (perfectSemiHonestPrivate_unleakOT Op op k L mode hideal) I Within x
-
-/-- Concrete `0`-error `Game.IndistinguishableWithin` privacy for `senderOTCombiner`. -/
-theorem indistinguishableWithin_senderOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type)
-    [AddCommGroup R] [Fintype R] (mode : Op → OTLeakage)
-    (hsp : (mode op₀).senderPrivate = true ∨ (mode op₁).senderPrivate = true)
-    {Resource : Type*} (I : Finset (Fin 2))
-    (Within : ℕ → Resource → _ → Prop)
-    (x : (i : Fin 2) → (batchOTSpec k R).Query () i) :
-    Game.IndistinguishableWithin
-      (otJointIdealGame
-        (fun y => otBehaviorWorld k R (fun _ => scLeakage (mode op₀) (mode op₁)) () y)
-        I (senderOTCombinerSim Op op₀ op₁ k R (mode op₀) (mode op₁) I) x)
-      (otJointRealGame (senderOTCombiner Op op₀ op₁ k R) (otBehaviorWorld k R mode) I x)
-      Within (fun _ _ => 0) :=
-  perfectSemiHonestPrivate_otIndistinguishableWithin
-    (perfectSemiHonestPrivate_senderOTCombiner Op op₀ op₁ k R mode hsp) I Within x
-
-/-- Concrete `0`-error `Game.IndistinguishableWithin` privacy for `senderBatchOTCombiner`. -/
-theorem indistinguishableWithin_senderBatchOTCombiner (Op : Type) (op₀ op₁ : Op)
-    (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] (mode : Op → OTLeakage)
-    (hsp : (mode op₀).senderPrivate = true ∨ (mode op₁).senderPrivate = true)
-    (hrp0 : (mode op₀).receiverPrivate = true) (hrp1 : (mode op₁).receiverPrivate = true)
-    {Resource : Type*} (I : Finset (Fin 2)) (Within : ℕ → Resource → _ → Prop)
-    (x : (i : Fin 2) → (batchOTSpec k R).Query () i) :
-    Game.IndistinguishableWithin
-      (otJointIdealGame (batchOTFunctionality k R) I
-        (composeSim (unleakOTProtocol Unit () k R) (unleakOTSim Unit () k R I)
-          (fun _ => senderOTCombinerSim Op op₀ op₁ k R (mode op₀) (mode op₁))) x)
-      (otJointRealGame (senderBatchOTCombiner Op op₀ op₁ k R) (otBehaviorWorld k R mode) I x)
-      Within (fun _ _ => 0) :=
-  perfectSemiHonestPrivate_otIndistinguishableWithin
-    (perfectSemiHonestPrivate_senderBatchOTCombiner Op op₀ op₁ k R mode hsp hrp0 hrp1) I Within x
-
-/-- Concrete `0`-error `Game.IndistinguishableWithin` privacy for `receiverOTCombiner`. -/
-theorem indistinguishableWithin_receiverOTCombiner (Op : Type) (op₀ op₁ : Op) (k : ℕ) (R : Type)
-    [AddCommGroup R] [Fintype R] (mode : Op → OTLeakage)
-    (hsp0 : (mode op₀).senderPrivate = true) (hsp1 : (mode op₁).senderPrivate = true)
-    {Resource : Type*} (I : Finset (Fin 2)) (Within : ℕ → Resource → _ → Prop)
-    (x : (i : Fin 2) → (batchOTSpec k R).Query () i) :
-    Game.IndistinguishableWithin
-      (otJointIdealGame
-        (fun y => otBehaviorWorld k R (fun _ => rcLeakage (mode op₀) (mode op₁)) () y)
-        I (receiverOTCombinerSim Op op₀ op₁ k R (mode op₀) (mode op₁) I) x)
-      (otJointRealGame (receiverOTCombiner Op op₀ op₁ k R) (otBehaviorWorld k R mode) I x)
-      Within (fun _ _ => 0) :=
-  perfectSemiHonestPrivate_otIndistinguishableWithin
-    (perfectSemiHonestPrivate_receiverOTCombiner Op op₀ op₁ k R mode hsp0 hsp1) I Within x
-
-/-- Concrete `0`-error `Game.IndistinguishableWithin` privacy for `receiverBatchOTCombiner`. -/
-theorem indistinguishableWithin_receiverBatchOTCombiner (Op : Type) (op₀ op₁ : Op)
-    (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] (mode : Op → OTLeakage)
-    (hsp0 : (mode op₀).senderPrivate = true) (hsp1 : (mode op₁).senderPrivate = true)
-    (hrp : (mode op₀).receiverPrivate = true ∨ (mode op₁).receiverPrivate = true)
-    {Resource : Type*} (I : Finset (Fin 2)) (Within : ℕ → Resource → _ → Prop)
-    (x : (i : Fin 2) → (batchOTSpec k R).Query () i) :
-    Game.IndistinguishableWithin
-      (otJointIdealGame (batchOTFunctionality k R) I
-        (composeSim (unleakOTProtocol Unit () k R) (unleakOTSim Unit () k R I)
-          (fun _ => receiverOTCombinerSim Op op₀ op₁ k R (mode op₀) (mode op₁))) x)
-      (otJointRealGame (receiverBatchOTCombiner Op op₀ op₁ k R) (otBehaviorWorld k R mode) I x)
-      Within (fun _ _ => 0) :=
-  perfectSemiHonestPrivate_otIndistinguishableWithin
-    (perfectSemiHonestPrivate_receiverBatchOTCombiner Op op₀ op₁ k R mode hsp0 hsp1 hrp)
-    I Within x
+/-! ### Positive `0`-error concrete bounds for `robust23OTBatchProtocol` -/
 
 /-- Under `AtMostOneFaulty mode`, `robust23OTBatchProtocol` achieves `0`-error
 `Game.IndistinguishableWithin` realizing `batchOTFunctionality k R`. -/
@@ -220,14 +75,14 @@ theorem indistinguishableWithin_robust23OTBatchProtocol (k : ℕ) (R : Type)
     (hfault : AtMostOneFaulty mode)
     {Resource : Type*}
     (Within : (I : Finset (Fin 2)) → ℕ → Resource →
-      TwoPartyJointDistinguisher _ _ _ _ I → Prop) :
+      JointDistinguisher _ _ _ _ I → Prop) :
     ∃ (S : (I : Finset (Fin 2)) → CoalitionSimulator _ _ _ _ I), ∀ I x,
       Game.IndistinguishableWithin
-        (otJointIdealGame (batchOTFunctionality k R) I (S I) x)
-        (otJointRealGame (robust23OTBatchProtocol k R) (otBehaviorWorld k R mode) I x)
+        (jointIdealGame (batchOTFunctionality k R) I (S I) x)
+        (jointRealGame (robust23OTBatchProtocol k R) (otBehaviorWorld k R mode) I x)
         (Within I) (fun _ _ => 0) := by
   obtain ⟨S, hS⟩ := perfectSemiHonestPrivate_robust23OTBatchProtocol k R mode hfault
-  exact ⟨S, fun I x => perfectSemiHonestPrivate_otIndistinguishableWithin hS I (Within I) x⟩
+  exact ⟨S, fun I x => perfectSemiHonestPrivate_indistinguishableWithin hS I (Within I) x⟩
 
 /-- Under `AtMostOneFaulty mode`, real executions of `robust23OTBatchProtocol` on `x₀` and `x₁`
 are `0`-indistinguishable whenever `I.restrict x₀ = I.restrict x₁` and
@@ -239,198 +94,240 @@ theorem inputIndistinguishableWithin_robust23OTBatchProtocol (k : ℕ) (R : Type
     {x₀ x₁ : (i : Fin 2) → (batchOTSpec k R).Query () i}
     (hres : I.restrict x₀ = I.restrict x₁) (hans : batchOTAnswer x₀ = batchOTAnswer x₁) :
     Game.IndistinguishableWithin
-      (otJointRealGame (robust23OTBatchProtocol k R) (otBehaviorWorld k R mode) I x₀)
-      (otJointRealGame (robust23OTBatchProtocol k R) (otBehaviorWorld k R mode) I x₁)
+      (jointRealGame (robust23OTBatchProtocol k R) (otBehaviorWorld k R mode) I x₀)
+      (jointRealGame (robust23OTBatchProtocol k R) (otBehaviorWorld k R mode) I x₁)
       Within (fun _ _ => 0) := by
   obtain ⟨S, hS⟩ := perfectSemiHonestPrivate_robust23OTBatchProtocol k R mode hfault
   exact inputIndistinguishableWithin_of_perfectSemiHonestPrivate hS I Within hres
-    (congrArg pure hans)
+    (by simp [batchOTFunctionality, Functionality.ofDeterministic, hans])
 
-/-! ### Concrete impossibility lifts and explicit oracle-leakage attacks -/
+/-! ### Protocol-level advantage-`1` attacks and simulator impossibility -/
 
-private theorem bind_pointEqDistinguisher_true {α : Type} (p : PMF α) (a : α) :
-    (p.bind fun v => ProbComp.eval (pointEqDistinguisher a v)) true = p a := by
-  rw [PMF.bind_apply]
-  refine (tsum_eq_single a fun v hv => ?_).trans ?_
-  · simp [pointEqDistinguisher, hv]
-  · simp [pointEqDistinguisher]
+private theorem jointRealGame_eq_pure_of_extract {spec : MultiOracleSpec}
+    {sc : Schedule 2 spec} {Coins In Out : Fin 2 → Type}
+    (proto : Protocol 2 spec sc In Coins Out) (W : MultiOracleWorld spec) (I : Finset (Fin 2))
+    (x : (i : Fin 2) → In i) {α : Type}
+    (extract : ((i : I) → PartyView In Coins sc i) → α)
+    (D : JointDistinguisher sc In Coins Out I) {a : α} {b : Bool}
+    (hD : ∀ r, extract r.1 = a → D r = pure b)
+    (hext : ∀ y ∈ ((proto.realJoint W I x).map (extract ∘ Prod.fst)).support, y = a)
+    (n : ℕ) :
+    jointRealGame proto W I x D n = PMF.pure b := by
+  rw [jointRealGame]
+  have heq : (proto.realJoint W I x).bind (fun r => ProbComp.eval (D r)) =
+      (proto.realJoint W I x).bind (fun _ => PMF.pure b) := by
+    refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
+    have hy : extract r.1 ∈ ((proto.realJoint W I x).map (extract ∘ Prod.fst)).support :=
+      (PMF.mem_support_map_iff _ _ _).mpr ⟨r, hr, rfl⟩
+    rw [hD r (hext _ hy), ProbComp.eval_pure]
+  rw [heq, PMF.bind_const]
 
-private theorem not_zeroError_of_not_perfectSemiHonestPrivate {spec : MultiOracleSpec}
-    {sc : Schedule 2 spec} {In Coins Out : Fin 2 → Type}
-    {proto : Protocol 2 spec sc In Coins Out} {W : MultiOracleWorld spec}
-    {f : Functionality 2 In Out}
-    (hnot : ¬ ∃ S, PerfectSemiHonestPrivate proto W f S)
+private theorem advantage_jointRealGame_eq_one_of_extract {spec : MultiOracleSpec}
+    {sc : Schedule 2 spec} {Coins In Out : Fin 2 → Type}
+    (proto : Protocol 2 spec sc In Coins Out) (W : MultiOracleWorld spec) (I : Finset (Fin 2))
+    (x₀ x₁ : (i : Fin 2) → In i) {α : Type}
+    (extract : ((i : I) → PartyView In Coins sc i) → α)
+    (D : JointDistinguisher sc In Coins Out I) {a₀ a₁ : α}
+    (hD0 : ∀ r, extract r.1 = a₀ → D r = pure false)
+    (hD1 : ∀ r, extract r.1 = a₁ → D r = pure true)
+    (hext0 : ∀ y ∈ ((proto.realJoint W I x₀).map (extract ∘ Prod.fst)).support, y = a₀)
+    (hext1 : ∀ y ∈ ((proto.realJoint W I x₁).map (extract ∘ Prod.fst)).support, y = a₁)
+    (n : ℕ) :
+    Game.advantage (jointRealGame proto W I x₀ D n) (jointRealGame proto W I x₁ D n) = 1 := by
+  have h0 := jointRealGame_eq_pure_of_extract proto W I x₀ extract D hD0 hext0 n
+  have h1 := jointRealGame_eq_pure_of_extract proto W I x₁ extract D hD1 hext1 n
+  rw [h0, h1]
+  simp [Game.advantage, Game.succProbability, PMF.pure_apply]
+
+private theorem not_batchOT_indistinguishableWithin_of_extract {spec : MultiOracleSpec}
+    {sc : Schedule 2 spec} {Coins : Fin 2 → Type}
+    {proto : Protocol 2 spec sc ((batchOTSpec 1 (ZMod 2)).Query ()) Coins
+      ((batchOTSpec 1 (ZMod 2)).Answer ())}
+    {W : MultiOracleWorld spec} {I₀ : Finset (Fin 2)}
+    {x₀ x₁ : (i : Fin 2) → (batchOTSpec 1 (ZMod 2)).Query () i}
+    {D : JointDistinguisher sc _ Coins _ I₀}
+    (hx : I₀.restrict x₀ = I₀.restrict x₁) (hans : batchOTAnswer x₀ = batchOTAnswer x₁)
+    (hadv : ∀ n, Game.advantage (jointRealGame proto W I₀ x₀ D n)
+      (jointRealGame proto W I₀ x₁ D n) = 1)
     {Resource : Type*}
-    (Within : (I : Finset (Fin 2)) → ℕ → Resource →
-      TwoPartyJointDistinguisher sc In Coins Out I → Prop)
-    (hadmit : ∀ (I : Finset (Fin 2))
-      (a : ((i : I) → PartyView In Coins sc i) × ((i : Fin 2) → Out i)),
-      ∃ n r, Within I n r (pointEqDistinguisher a)) :
-    ¬ ∃ (S : (I : Finset (Fin 2)) → CoalitionSimulator sc In Coins Out I),
-      ∀ (I : Finset (Fin 2)) x,
-        Game.IndistinguishableWithin
-          (otJointIdealGame f I (S I) x) (otJointRealGame proto W I x)
-          (Within I) (fun _ _ => 0) := by
+    (Within : (I : Finset (Fin 2)) → ℕ → Resource → JointDistinguisher sc _ Coins _ I → Prop)
+    {ε : ℕ → Resource → ℝ≥0} {n₀ : ℕ} {r₀ : Resource}
+    (hD : Within I₀ n₀ r₀ D) (hε : ε n₀ r₀ < 1 / 2) :
+    ¬ ∃ (S : (I : Finset (Fin 2)) → CoalitionSimulator sc _ Coins _ I), ∀ I x,
+      Game.IndistinguishableWithin
+        (jointIdealGame (batchOTFunctionality 1 (ZMod 2)) I (S I) x)
+        (jointRealGame proto W I x) (Within I) ε := by
   rintro ⟨S, hS⟩
-  refine hnot ⟨S, fun I x => ?_⟩
-  refine (semiHonestAdvantage_eq_zero_iff proto W f I (S I) x).mp fun D => ?_
-  suffices hpt : ProbComp.eval (idealJoint f I (S I) x) = proto.realJoint W I x by
-    exact (semiHonestAdvantage_eq_zero_iff proto W f I (S I) x).mpr hpt D
-  ext a
-  obtain ⟨n, r, hr⟩ := hadmit I a
-  have hadv := hS I x n r (pointEqDistinguisher a) hr
-  rw [nonpos_iff_eq_zero] at hadv
-  change Game.advantage (ProbComp.eval (idealJoint f I (S I) x >>= pointEqDistinguisher a))
-    ((proto.realJoint W I x).bind fun v => ProbComp.eval (pointEqDistinguisher a v)) = 0 at hadv
-  rw [Game.advantage, nndist_eq_zero, ProbComp.eval_bind] at hadv
-  have hadv' := (ENNReal.toNNReal_eq_toNNReal_iff' (PMF.apply_ne_top _ _)
-    (PMF.apply_ne_top _ _)).mp hadv
-  rw [bind_pointEqDistinguisher_true, bind_pointEqDistinguisher_true] at hadv'
-  exact hadv'
+  have hid : jointIdealGame (batchOTFunctionality 1 (ZMod 2)) I₀ (S I₀) x₀ D n₀ =
+      jointIdealGame (batchOTFunctionality 1 (ZMod 2)) I₀ (S I₀) x₁ D n₀ := by
+    simp only [jointIdealGame, idealJoint, batchOTFunctionality, Functionality.ofDeterministic,
+      pure_bind, hx, hans]
+  have hbad : ε n₀ r₀ + ε n₀ r₀ <
+      Game.advantage (jointRealGame proto W I₀ x₀ D n₀)
+        (jointRealGame proto W I₀ x₁ D n₀) := by
+    rw [hadv n₀]
+    have hsum := add_lt_add hε hε
+    norm_num at hsum
+    exact hsum
+  exact Game.IndistinguishableWithin.not_of_agreeing_ideal_lt n₀ r₀ D hD hid hbad
+    ⟨hS I₀ x₀, hS I₀ x₁⟩
 
-/-- Concrete lift of `rcOfSC_leaks_to_corrupt_sender`: `rcOfSCProtocol 1 (ZMod 2)` cannot achieve
-`0`-error `Game.IndistinguishableWithin` under any `Within` admitting point tests. -/
+/-- Computable corrupt-sender distinguisher for `rcOfSCProtocol 1 (ZMod 2)` returning whether
+`rcOfSCExtractChoice` recovers choice bit `true`. -/
+@[expose] def rcOfSCChoiceDistinguisher :
+    JointDistinguisher
+      (Schedule.compose
+        (fun _ => Schedule.compose (fun _ => senderOTSchedule Bool false true 1 (ZMod 2))
+          (receiverOTSchedule Bool false true 1 (ZMod 2)))
+        (singleOTSchedule Unit () 1 (ZMod 2)))
+      ((batchOTSpec 1 (ZMod 2)).Query ())
+      (Schedule.ComposedCoins (fun _ =>
+        Schedule.ComposedCoins (fun _ => senderOTCoins 1 (ZMod 2))
+          (receiverOTCoins 1 (ZMod 2)) (receiverOTSchedule Bool false true 1 (ZMod 2)))
+        (fun _ => Unit) (singleOTSchedule Unit () 1 (ZMod 2)))
+      ((batchOTSpec 1 (ZMod 2)).Answer ()) {0} :=
+  fun r => pure (match rcOfSCExtractChoice r.1 with | some b => b | none => false)
+
+/-- Exact advantage-`1` real attack on `rcOfSCProtocol 1 (ZMod 2)` when candidate `false` is
+`.receiverLeaky` and candidate `true` is `.ideal`. -/
+theorem advantage_rcOfSCReal_extractChoice_eq_one (n : ℕ) :
+    Game.advantage
+      (jointRealGame (rcOfSCProtocol 1 (ZMod 2))
+        (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) {0}
+        (rcOfSCInput fun _ => false) rcOfSCChoiceDistinguisher n)
+      (jointRealGame (rcOfSCProtocol 1 (ZMod 2))
+        (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) {0}
+        (rcOfSCInput fun _ => true) rcOfSCChoiceDistinguisher n) = 1 :=
+  advantage_jointRealGame_eq_one_of_extract _ _ _ _ _ rcOfSCExtractChoice
+    rcOfSCChoiceDistinguisher
+    (fun r hr => by simp [rcOfSCChoiceDistinguisher, hr])
+    (fun r hr => by simp [rcOfSCChoiceDistinguisher, hr])
+    (rcOfSC_extractChoice _) (rcOfSC_extractChoice _) n
+
+/-- Concrete protocol-level impossibility for `rcOfSCProtocol 1 (ZMod 2)`: no coalition simulator
+achieves `ε < 1 / 2` under any `Within` admitting `rcOfSCChoiceDistinguisher`. -/
 theorem not_indistinguishableWithin_rcOfSCProtocol
     {Resource : Type*}
     (Within : (I : Finset (Fin 2)) → ℕ → Resource →
-      TwoPartyJointDistinguisher _ _ _ _ I → Prop)
-    (hadmit : ∀ (I : Finset (Fin 2)) a, ∃ n r, Within I n r (pointEqDistinguisher a)) :
+      JointDistinguisher _ _ _ _ I → Prop)
+    (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource}
+    (hD : Within {0} n₀ r₀ rcOfSCChoiceDistinguisher) (hε : ε n₀ r₀ < 1 / 2) :
     ¬ ∃ (S : (I : Finset (Fin 2)) → CoalitionSimulator _ _ _ _ I), ∀ I x,
       Game.IndistinguishableWithin
-        (otJointIdealGame (batchOTFunctionality 1 (ZMod 2)) I (S I) x)
-        (otJointRealGame (rcOfSCProtocol 1 (ZMod 2))
+        (jointIdealGame (batchOTFunctionality 1 (ZMod 2)) I (S I) x)
+        (jointRealGame (rcOfSCProtocol 1 (ZMod 2))
           (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) I x)
-        (Within I) (fun _ _ => 0) :=
-  not_zeroError_of_not_perfectSemiHonestPrivate rcOfSC_leaks_to_corrupt_sender Within hadmit
+        (Within I) ε :=
+  not_batchOT_indistinguishableWithin_of_extract
+    (funext fun ⟨i, hi⟩ => by fin_cases i <;> [exact rfl; exact absurd hi (by decide)])
+    (funext fun s => by fin_cases s <;> rfl)
+    advantage_rcOfSCReal_extractChoice_eq_one Within hD hε
 
-/-- Concrete lift of `senderBatchOTCombiner_leaks_to_corrupt_receiver`: whenever both candidates
-leak to the receiver (`senderPrivate = false`), `senderBatchOTCombiner` cannot achieve `0`-error
-`Game.IndistinguishableWithin` under any `Within` admitting point tests. -/
+/-- Computable corrupt-receiver distinguisher for `senderBatchOTCombiner` testing whether
+`senderBatchExtractUnchosen` recovers unchosen message `1 : ZMod 2`. -/
+@[expose] def senderBatchUnchosenDistinguisher :
+    JointDistinguisher
+      (Schedule.compose (fun _ => senderOTSchedule Bool false true 1 (ZMod 2))
+        (singleOTSchedule Unit () 1 (ZMod 2)))
+      ((batchOTSpec 1 (ZMod 2)).Query ())
+      (Schedule.ComposedCoins (fun _ => senderOTCoins 1 (ZMod 2)) (fun _ => Unit)
+        (singleOTSchedule Unit () 1 (ZMod 2)))
+      ((batchOTSpec 1 (ZMod 2)).Answer ()) {1} :=
+  fun r =>
+    pure (match senderBatchExtractUnchosen r.1 with | some v => decide (v = 1) | none => false)
+
+/-- Exact advantage-`1` real attack on `senderBatchOTCombiner` when neither candidate is
+sender-private (`senderPrivate = false`). -/
+theorem advantage_senderBatchReal_extractUnchosen_eq_one (mode : Bool → OTLeakage)
+    (hsp0 : (mode false).senderPrivate = false) (hsp1 : (mode true).senderPrivate = false)
+    (n : ℕ) :
+    Game.advantage
+      (jointRealGame (senderBatchOTCombiner Bool false true 1 (ZMod 2))
+        (otBehaviorWorld 1 (ZMod 2) mode) {1}
+        (scOfRCInput fun _ _ => 0) senderBatchUnchosenDistinguisher n)
+      (jointRealGame (senderBatchOTCombiner Bool false true 1 (ZMod 2))
+        (otBehaviorWorld 1 (ZMod 2) mode) {1}
+        (scOfRCInput fun _ bit => if bit then 1 else 0)
+        senderBatchUnchosenDistinguisher n) = 1 :=
+  advantage_jointRealGame_eq_one_of_extract _ _ _ _ _ senderBatchExtractUnchosen
+    senderBatchUnchosenDistinguisher
+    (fun r hr => by simp [senderBatchUnchosenDistinguisher, hr])
+    (fun r hr => by simp [senderBatchUnchosenDistinguisher, hr])
+    (senderBatchOTCombiner_extractUnchosen mode hsp0 hsp1 (fun _ _ => 0))
+    (senderBatchOTCombiner_extractUnchosen mode hsp0 hsp1
+      (fun _ bit => if bit then 1 else 0)) n
+
+/-- Concrete protocol-level impossibility for `senderBatchOTCombiner`: when both candidates leak to
+the receiver (`senderPrivate = false`), no coalition simulator achieves `ε < 1 / 2` under any
+`Within` admitting `senderBatchUnchosenDistinguisher`. -/
 theorem not_indistinguishableWithin_senderBatchOTCombiner (mode : Bool → OTLeakage)
     (hsp0 : (mode false).senderPrivate = false) (hsp1 : (mode true).senderPrivate = false)
     {Resource : Type*}
     (Within : (I : Finset (Fin 2)) → ℕ → Resource →
-      TwoPartyJointDistinguisher _ _ _ _ I → Prop)
-    (hadmit : ∀ (I : Finset (Fin 2)) a, ∃ n r, Within I n r (pointEqDistinguisher a)) :
+      JointDistinguisher _ _ _ _ I → Prop)
+    (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource}
+    (hD : Within {1} n₀ r₀ senderBatchUnchosenDistinguisher) (hε : ε n₀ r₀ < 1 / 2) :
     ¬ ∃ (S : (I : Finset (Fin 2)) → CoalitionSimulator _ _ _ _ I), ∀ I x,
       Game.IndistinguishableWithin
-        (otJointIdealGame (batchOTFunctionality 1 (ZMod 2)) I (S I) x)
-        (otJointRealGame (senderBatchOTCombiner Bool false true 1 (ZMod 2))
+        (jointIdealGame (batchOTFunctionality 1 (ZMod 2)) I (S I) x)
+        (jointRealGame (senderBatchOTCombiner Bool false true 1 (ZMod 2))
           (otBehaviorWorld 1 (ZMod 2) mode) I x)
-        (Within I) (fun _ _ => 0) :=
-  not_zeroError_of_not_perfectSemiHonestPrivate
-    (senderBatchOTCombiner_leaks_to_corrupt_receiver mode hsp0 hsp1) Within hadmit
+        (Within I) ε :=
+  not_batchOT_indistinguishableWithin_of_extract
+    (x₀ := scOfRCInput fun _ _ => 0) (x₁ := scOfRCInput fun _ bit => if bit then 1 else 0)
+    (scOfRCInput_restrict_one _ _) (scOfRCInput_answer_eq _ _ rfl)
+    (advantage_senderBatchReal_extractUnchosen_eq_one mode hsp0 hsp1) Within hD hε
 
-/-- Concrete lift of `scOfRC_leaks_to_corrupt_receiver`: `scOfRCProtocol 1 (ZMod 2)` cannot
-achieve `0`-error `Game.IndistinguishableWithin` under any `Within` admitting point tests. -/
+/-- Computable corrupt-receiver distinguisher for `scOfRCProtocol 1 (ZMod 2)` testing whether
+`scOfRCExtractUnchosen` recovers unchosen message `1 : ZMod 2`. -/
+@[expose] def scOfRCUnchosenDistinguisher :
+    JointDistinguisher
+      (Schedule.compose
+        (fun _ => Schedule.compose (fun _ => receiverOTSchedule Bool false true 1 (ZMod 2))
+          (senderOTSchedule Bool false true 1 (ZMod 2)))
+        (singleOTSchedule Unit () 1 (ZMod 2)))
+      ((batchOTSpec 1 (ZMod 2)).Query ())
+      (Schedule.ComposedCoins (fun _ =>
+        Schedule.ComposedCoins (fun _ => receiverOTCoins 1 (ZMod 2))
+          (senderOTCoins 1 (ZMod 2)) (senderOTSchedule Bool false true 1 (ZMod 2)))
+        (fun _ => Unit) (singleOTSchedule Unit () 1 (ZMod 2)))
+      ((batchOTSpec 1 (ZMod 2)).Answer ()) {1} :=
+  fun r => pure (match scOfRCExtractUnchosen r.1 with | some v => decide (v = 1) | none => false)
+
+/-- Exact advantage-`1` real attack on `scOfRCProtocol 1 (ZMod 2)` when candidate `false` is
+`.senderLeaky` and candidate `true` is `.ideal`. -/
+theorem advantage_scOfRCReal_extractUnchosen_eq_one (n : ℕ) :
+    Game.advantage
+      (jointRealGame (scOfRCProtocol 1 (ZMod 2))
+        (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) {1}
+        (scOfRCInput fun _ _ => 0) scOfRCUnchosenDistinguisher n)
+      (jointRealGame (scOfRCProtocol 1 (ZMod 2))
+        (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) {1}
+        (scOfRCInput fun _ bit => if bit then 1 else 0) scOfRCUnchosenDistinguisher n) = 1 :=
+  advantage_jointRealGame_eq_one_of_extract _ _ _ _ _ scOfRCExtractUnchosen
+    scOfRCUnchosenDistinguisher
+    (fun r hr => by simp [scOfRCUnchosenDistinguisher, hr])
+    (fun r hr => by simp [scOfRCUnchosenDistinguisher, hr])
+    (fun y hy => scOfRC_extractUnchosen _ y hy)
+    (fun y hy => scOfRC_extractUnchosen _ y hy) n
+
+/-- Concrete protocol-level impossibility for `scOfRCProtocol 1 (ZMod 2)`: no coalition simulator
+achieves `ε < 1 / 2` under any `Within` admitting `scOfRCUnchosenDistinguisher`. -/
 theorem not_indistinguishableWithin_scOfRCProtocol
     {Resource : Type*}
     (Within : (I : Finset (Fin 2)) → ℕ → Resource →
-      TwoPartyJointDistinguisher _ _ _ _ I → Prop)
-    (hadmit : ∀ (I : Finset (Fin 2)) a, ∃ n r, Within I n r (pointEqDistinguisher a)) :
+      JointDistinguisher _ _ _ _ I → Prop)
+    (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource}
+    (hD : Within {1} n₀ r₀ scOfRCUnchosenDistinguisher) (hε : ε n₀ r₀ < 1 / 2) :
     ¬ ∃ (S : (I : Finset (Fin 2)) → CoalitionSimulator _ _ _ _ I), ∀ I x,
       Game.IndistinguishableWithin
-        (otJointIdealGame (batchOTFunctionality 1 (ZMod 2)) I (S I) x)
-        (otJointRealGame (scOfRCProtocol 1 (ZMod 2))
+        (jointIdealGame (batchOTFunctionality 1 (ZMod 2)) I (S I) x)
+        (jointRealGame (scOfRCProtocol 1 (ZMod 2))
           (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) I x)
-        (Within I) (fun _ _ => 0) :=
-  not_zeroError_of_not_perfectSemiHonestPrivate scOfRC_leaks_to_corrupt_receiver Within hadmit
-
-/-- Concrete corrupt-sender view game querying `candidateOTAnswer mode` on fixed sender table
-`0` and receiver choice `b`. -/
-noncomputable def candidateOTChoiceBitGame (mode : OTLeakage) (b : Bool)
-    (D : Option (Fin 1 → Bool) → ProbComp Bool) (_n : ℕ) : Game :=
-  ProbComp.eval (D (candidateOTAnswer (L := ZMod 2) mode
-    (Fin.cases (fun _ _ => (0 : ZMod 2)) (fun _ _ => b)) 0))
-
-/-- Explicit deterministic corrupt-sender distinguisher returning the leaked choice bit `0`. -/
-def leakyChoiceDistinguisher : Option (Fin 1 → Bool) → ProbComp Bool
-  | some c => pure (c 0)
-  | none => pure false
-
-/-- Against any `.receiverLeaky` candidate (`mode.receiverPrivate = false`),
-`leakyChoiceDistinguisher` distinguishes `b = false` from `b = true` with advantage `1`. -/
-theorem advantage_leakyChoiceDistinguisher {mode : OTLeakage}
-    (hrp : mode.receiverPrivate = false) (n : ℕ) :
-    Game.advantage (candidateOTChoiceBitGame mode false leakyChoiceDistinguisher n)
-      (candidateOTChoiceBitGame mode true leakyChoiceDistinguisher n) = 1 := by
-  have hfalse :
-      candidateOTChoiceBitGame mode false leakyChoiceDistinguisher n = PMF.pure false := by
-    change ProbComp.eval (leakyChoiceDistinguisher
-      (if mode.receiverPrivate then none else some (fun _ => false))) = PMF.pure false
-    simp [hrp, leakyChoiceDistinguisher]
-  have htrue :
-      candidateOTChoiceBitGame mode true leakyChoiceDistinguisher n = PMF.pure true := by
-    change ProbComp.eval (leakyChoiceDistinguisher
-      (if mode.receiverPrivate then none else some (fun _ => true))) = PMF.pure true
-    simp [hrp, leakyChoiceDistinguisher]
-  rw [hfalse, htrue]
-  simp [Game.advantage, Game.succProbability, PMF.pure_apply]
-
-/-- No resource predicate `Within` admitting `leakyChoiceDistinguisher` can certify
-`Game.IndistinguishableWithin` below `1` against a `.receiverLeaky` oracle. -/
-theorem not_candidateOTChoiceBitGame_indistinguishableWithin {mode : OTLeakage}
-    (hrp : mode.receiverPrivate = false) {Resource : Type*}
-    {Within : ℕ → Resource → (Option (Fin 1 → Bool) → ProbComp Bool) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
-    (hD : Within n r leakyChoiceDistinguisher) (hε : ε n r < 1) :
-    ¬ Game.IndistinguishableWithin
-      (candidateOTChoiceBitGame mode false) (candidateOTChoiceBitGame mode true) Within ε := by
-  intro hsec
-  have hle := hsec n r leakyChoiceDistinguisher hD
-  rw [advantage_leakyChoiceDistinguisher hrp n] at hle
-  exact not_lt_of_ge hle hε
-
-/-- Concrete corrupt-receiver view game querying `candidateOTAnswer mode` on sender table
-`fun _ b => if b then s else 0` and receiver choice `false` (so chosen output is `0`). -/
-noncomputable def candidateOTSenderTableGame (mode : OTLeakage) (s : ZMod 2)
-    (D : (Fin 1 → ZMod 2) × Option (Fin 1 → Bool → ZMod 2) → ProbComp Bool) (_n : ℕ) : Game :=
-  ProbComp.eval (D (candidateOTAnswer (L := ZMod 2) mode
-    (Fin.cases (fun _ b => if b then s else 0) (fun _ _ => false)) 1))
-
-/-- Explicit deterministic corrupt-receiver distinguisher checking whether the unchosen message
-slot `true` equals `1`. -/
-def leakySenderTableDistinguisher :
-    (Fin 1 → ZMod 2) × Option (Fin 1 → Bool → ZMod 2) → ProbComp Bool
-  | (_, some t) => pure (decide (t 0 true = 1))
-  | (_, none) => pure false
-
-/-- Against any `.senderLeaky` candidate (`mode.senderPrivate = false`),
-`leakySenderTableDistinguisher` distinguishes `s = 0` from `s = 1` with advantage `1`. -/
-theorem advantage_leakySenderTableDistinguisher {mode : OTLeakage}
-    (hsp : mode.senderPrivate = false) (n : ℕ) :
-    Game.advantage (candidateOTSenderTableGame mode 0 leakySenderTableDistinguisher n)
-      (candidateOTSenderTableGame mode 1 leakySenderTableDistinguisher n) = 1 := by
-  have hzero :
-      candidateOTSenderTableGame mode 0 leakySenderTableDistinguisher n = PMF.pure false := by
-    change ProbComp.eval (leakySenderTableDistinguisher
-      (fun _ => (0 : ZMod 2),
-        if mode.senderPrivate then none else some (fun _ b => if b then (0 : ZMod 2) else 0))) =
-      PMF.pure false
-    simp [hsp, leakySenderTableDistinguisher]
-  have hone :
-      candidateOTSenderTableGame mode 1 leakySenderTableDistinguisher n = PMF.pure true := by
-    change ProbComp.eval (leakySenderTableDistinguisher
-      (fun _ => (0 : ZMod 2),
-        if mode.senderPrivate then none else some (fun _ b => if b then (1 : ZMod 2) else 0))) =
-      PMF.pure true
-    simp [hsp, leakySenderTableDistinguisher]
-  rw [hzero, hone]
-  simp [Game.advantage, Game.succProbability, PMF.pure_apply]
-
-/-- No resource predicate `Within` admitting `leakySenderTableDistinguisher` can certify
-`Game.IndistinguishableWithin` below `1` against a `.senderLeaky` oracle. -/
-theorem not_candidateOTSenderTableGame_indistinguishableWithin {mode : OTLeakage}
-    (hsp : mode.senderPrivate = false) {Resource : Type*}
-    {Within : ℕ → Resource →
-      ((Fin 1 → ZMod 2) × Option (Fin 1 → Bool → ZMod 2) → ProbComp Bool) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
-    (hD : Within n r leakySenderTableDistinguisher) (hε : ε n r < 1) :
-    ¬ Game.IndistinguishableWithin
-      (candidateOTSenderTableGame mode 0) (candidateOTSenderTableGame mode 1) Within ε := by
-  intro hsec
-  have hle := hsec n r leakySenderTableDistinguisher hD
-  rw [advantage_leakySenderTableDistinguisher hsp n] at hle
-  exact not_lt_of_ge hle hε
+        (Within I) ε :=
+  not_batchOT_indistinguishableWithin_of_extract
+    (x₀ := scOfRCInput fun _ _ => 0) (x₁ := scOfRCInput fun _ bit => if bit then 1 else 0)
+    (scOfRCInput_restrict_one _ _) (scOfRCInput_answer_eq _ _ rfl)
+    advantage_scOfRCReal_extractUnchosen_eq_one Within hD hε
 
 end Cslib.Crypto.Protocols.MPC

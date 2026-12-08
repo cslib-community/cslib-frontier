@@ -7,229 +7,185 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.DaBit.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.DaBit.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Concrete
 
 /-!
-# Checked concrete security and attack witnesses for OT combiners, `daBit`, and Beaver squaring
+# Boundary, `< 1` regime, and attack checks for OT combiners, `daBit`, and Beaver squaring
 
-Finite instantiations with zero refutable assumptions exercising:
-- `CslibFrontier/Crypto/Protocols/MPC/OTCombiner/Concrete.lean`: `0`-error privacy and
-  input-indistinguishability of `robust23OTBatchProtocol` under a single `.bothLeaky` fault over
-  `ZMod 2` and `ZMod 7`, concrete impossibility lifts for `rcOfSCProtocol`,
-  `senderBatchOTCombiner`, and `scOfRCProtocol`, and exact `1`-advantage oracle leakage attacks;
-- `CslibFrontier/Crypto/Protocols/MPC/DaBit/Concrete.lean`: `0`-error `b2aProtocol` privacy and
-  correctness over `ZMod 5` (`m = 3`), `daBit`/`edaBit` share uniformity, `ZMod 16` power-of-two
-  masking, `2⁻ˢ` statistical hiding over `ZMod 17`, and exact `1` (no-slack) and `1 / 2` (tight)
-  range-attack refutations over `ZMod 5`;
-- `CslibFrontier/Crypto/Protocols/MPC/BeaverSquaring/Concrete.lean`: `0`-error
-  `beaverSquareProtocol` privacy and correctness over `ZMod 5`, `2 / 7` squaring-sacrifice soundness
-  and sharpness over `ZMod 7`, `0`-error `randBitOfSquare` uniformity vs `1 / 2` root-leakage and
-  constant-bit attacks, and `1 / 7` SPDZ MAC-forgery soundness vs `1`-probability leaked-`alpha`
-  forgery.
+Standalone private test module verifying concrete `< 1` numerical regimes, parameter sharpness,
+and degenerate-modulus boundaries not discharged by the polymorphic library theorems alone:
+
+1. **OT combiners (`AtMostOneFaulty` boundary and `< 1 / 2` impossibility):** two-fault breakdown
+   of `AtMostOneFaulty` on `Fin 3`, plus computable advantage-`1` real attacks (`ε = 1 / 2 < 1`)
+   and `< 1 / 2` simulator impossibility (`ε = 1 / 3`) on `rcOfSCProtocol`,
+   `senderBatchOTCombiner`, and `scOfRCProtocol`.
+2. **`daBit` / `edaBit` (`< 1` flooding regime, `x < 2 ^ k` sharpness, wrap boundary):** tight
+   `1 / 8 < 1 / 4 < 1` regime check over `ZMod 17`, sharpness of `x < 2 ^ k` at `x = 2 ^ 1 = 2`
+   (`s = 0`, `q = 5`) hitting advantage `1`, and modular wrap-around at `x + 2 ^ len > q` (`q = 5`,
+   `len = 2`, `x = 2`) returning `c = 0 < 4`.
+3. **Beaver squaring (`< 1` regime, `q = 2` degenerate boundary, root-leak `< 1` refutation):**
+   same-game `2 / 7` upper bound and `< 2 / 7` refutation on `squareSacrificeCheatGame 7 1 1`,
+   exact `1 / 2 ≠ 2 / 2` degeneracy at `q = 2` (root collision `1 = -1 : ZMod 2`), and
+   `randBitRootLeakDistinguisher` refuting `ε = 1 / 4 < 1 / 2 < 1` over `ZMod 7`.
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteMpcCombinerDaBitSquaring
 
-open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols.MPC
-open Cslib.Crypto.Protocols.MPC.BeaverSquaring Cslib.Crypto.Protocols.MPC.SPDZ
-open scoped NNReal
+open Cslib Cslib.BitString Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols.MPC
+open Cslib.Crypto.Protocols.MPC.BeaverSquaring
+open scoped ENNReal NNReal
 
-/-! ### 1. OT Combiners (`ZMod 2`, `ZMod 7`, `Fin 3`) -/
+private instance : Fact (Nat.Prime 2) := ⟨by decide⟩
+private instance : Fact (Nat.Prime 3) := ⟨by decide⟩
+private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
-/-- Concrete `0`-error `Game.IndistinguishableWithin` privacy for `robust23OTBatchProtocol` over
-`ZMod 7` (`k = 2`) with a `.bothLeaky` fault at `idx : Fin 3`. -/
-theorem ot_robust23_concrete_privacy_zmod7 (idx : Fin 3) :
-    let mode : Fin 3 → OTLeakage := fun j => if j = idx then .bothLeaky else .ideal
-    ∃ (S : (I : Finset (Fin 2)) → CoalitionSimulator _ _ _ _ I), ∀ I x,
-      Game.IndistinguishableWithin
-        (otJointIdealGame (batchOTFunctionality 2 (ZMod 7)) I (S I) x)
-        (otJointRealGame (robust23OTBatchProtocol 2 (ZMod 7)) (otBehaviorWorld 2 (ZMod 7) mode) I x)
-        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) := by
-  intro mode
-  refine indistinguishableWithin_robust23OTBatchProtocol 2 (ZMod 7) mode ?_
-    (fun _ (_ : ℕ) (_ : Unit) _ => True)
-  intro i j hij
-  by_cases hi : i = idx <;> by_cases hj : j = idx
-  · exact absurd (hi.trans hj.symm) hij
-  · exact Or.inr (by simp [mode, hj])
-  · exact Or.inl (by simp [mode, hi])
-  · exact Or.inl (by simp [mode, hi])
+/-! ### 1. OT combiner `< 1 / 2` simulator impossibility and `AtMostOneFaulty` boundary -/
 
-/-- Real-vs-real `0`-error input privacy for `robust23OTBatchProtocol` over `ZMod 2` (`k = 1`,
-corrupt receiver `{1}`): changing the unchosen sender message `true` preserves `0`-error
-indistinguishability. -/
-theorem ot_robust23_input_indistinguishable_zmod2 :
-    let mode : Fin 3 → OTLeakage := fun j => if j = 0 then .bothLeaky else .ideal
-    let x₀ : (i : Fin 2) → (batchOTSpec 1 (ZMod 2)).Query () i :=
-      Fin.cases (fun _ _ => (0 : ZMod 2)) (fun _ _ => false)
-    let x₁ : (i : Fin 2) → (batchOTSpec 1 (ZMod 2)).Query () i :=
-      Fin.cases (fun _ b => if b then (1 : ZMod 2) else 0) (fun _ _ => false)
-    Game.IndistinguishableWithin
-      (otJointRealGame (robust23OTBatchProtocol 1 (ZMod 2)) (otBehaviorWorld 1 (ZMod 2) mode)
-        ({1} : Finset (Fin 2)) x₀)
-      (otJointRealGame (robust23OTBatchProtocol 1 (ZMod 2)) (otBehaviorWorld 1 (ZMod 2) mode)
-        ({1} : Finset (Fin 2)) x₁)
-      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) := by
-  intro mode x₀ x₁
-  refine inputIndistinguishableWithin_robust23OTBatchProtocol 1 (ZMod 2) mode
-    (fun i j hij => by fin_cases i <;> fin_cases j <;> simp_all [mode])
-    ({1} : Finset (Fin 2)) (fun _ _ _ => True) ?_ ?_
-  · funext ⟨i, hi⟩
-    have hi1 : i = 1 := by simpa using hi
-    subst hi1
-    rfl
-  · funext s
-    fin_cases s <;> rfl
+/-- `AtMostOneFaulty` tolerates a single `.bothLeaky` fault on `Fin 3`, whereas two `.senderLeaky`
+faults violate it. -/
+example :
+    AtMostOneFaulty (fun j : Fin 3 => if j = 0 then .bothLeaky else .ideal) ∧
+    ¬ AtMostOneFaulty (fun j : Fin 3 => if j = 2 then .ideal else .senderLeaky) := by
+  refine ⟨fun i j hij => ?_, fun h => ?_⟩
+  · fin_cases i <;> fin_cases j <;> simp_all
+  · have h01 := h 0 1 (by decide)
+    simp at h01
 
-/-- Concrete impossibility lifts and `1`-advantage oracle leakage separations over `ZMod 2`. -/
-theorem ot_impossibility_and_leaky_oracle_witnesses :
+/-- Concrete `< 1 / 2` simulator impossibility (`ε = 1 / 3`) and `< 1` real-vs-real attack
+(`ε = 1 / 2`) for `rcOfSCProtocol`, `senderBatchOTCombiner`, and `scOfRCProtocol`. -/
+example :
     (¬ ∃ (S : (I : Finset (Fin 2)) → CoalitionSimulator _ _ _ _ I), ∀ I x,
       Game.IndistinguishableWithin
-        (otJointIdealGame (batchOTFunctionality 1 (ZMod 2)) I (S I) x)
-        (otJointRealGame (rcOfSCProtocol 1 (ZMod 2))
+        (jointIdealGame (batchOTFunctionality 1 (ZMod 2)) I (S I) x)
+        (jointRealGame (rcOfSCProtocol 1 (ZMod 2))
           (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) I x)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
+        (fun _ (_ : Unit) D => D ≍ rcOfSCChoiceDistinguisher)
+        (fun _ _ => (1 / 3 : ℝ≥0))) ∧
+    (¬ Game.IndistinguishableWithin
+      (jointRealGame (rcOfSCProtocol 1 (ZMod 2))
+        (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) {0}
+        (rcOfSCInput fun _ => false))
+      (jointRealGame (rcOfSCProtocol 1 (ZMod 2))
+        (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) {0}
+        (rcOfSCInput fun _ => true))
+      (fun _ (_ : Unit) D => D = rcOfSCChoiceDistinguisher) (fun _ _ => (1 / 2 : ℝ≥0))) ∧
     (¬ ∃ (S : (I : Finset (Fin 2)) → CoalitionSimulator _ _ _ _ I), ∀ I x,
       Game.IndistinguishableWithin
-        (otJointIdealGame (batchOTFunctionality 1 (ZMod 2)) I (S I) x)
-        (otJointRealGame (senderBatchOTCombiner Bool false true 1 (ZMod 2))
+        (jointIdealGame (batchOTFunctionality 1 (ZMod 2)) I (S I) x)
+        (jointRealGame (senderBatchOTCombiner Bool false true 1 (ZMod 2))
           (otBehaviorWorld 1 (ZMod 2) (fun _ => .senderLeaky)) I x)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
-    (¬ ∃ (S : (I : Finset (Fin 2)) → CoalitionSimulator _ _ _ _ I), ∀ I x,
-      Game.IndistinguishableWithin
-        (otJointIdealGame (batchOTFunctionality 1 (ZMod 2)) I (S I) x)
-        (otJointRealGame (scOfRCProtocol 1 (ZMod 2))
-          (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) I x)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
+        (fun _ (_ : Unit) D => D ≍ senderBatchUnchosenDistinguisher)
+        (fun _ _ => (1 / 3 : ℝ≥0))) ∧
     (¬ Game.IndistinguishableWithin
-      (candidateOTChoiceBitGame .receiverLeaky false)
-      (candidateOTChoiceBitGame .receiverLeaky true)
-      (fun _ (_ : Unit) D => D = leakyChoiceDistinguisher) (fun _ _ => (1 / 2 : ℝ≥0))) ∧
-    (¬ Game.IndistinguishableWithin
-      (candidateOTSenderTableGame .senderLeaky 0)
-      (candidateOTSenderTableGame .senderLeaky 1)
-      (fun _ (_ : Unit) D => D = leakySenderTableDistinguisher) (fun _ _ => (1 / 2 : ℝ≥0))) :=
-  ⟨not_indistinguishableWithin_rcOfSCProtocol (fun _ _ (_ : Unit) _ => True)
-     fun I a => ⟨0, (), trivial⟩,
-   not_indistinguishableWithin_senderBatchOTCombiner (fun _ => .senderLeaky) rfl rfl
-     (fun _ _ (_ : Unit) _ => True) fun I a => ⟨0, (), trivial⟩,
-   not_indistinguishableWithin_scOfRCProtocol (fun _ _ (_ : Unit) _ => True)
-     fun I a => ⟨0, (), trivial⟩,
-   not_candidateOTChoiceBitGame_indistinguishableWithin (mode := .receiverLeaky) rfl
-     (n := 0) (r := ()) rfl (by norm_num),
-   not_candidateOTSenderTableGame_indistinguishableWithin (mode := .senderLeaky) rfl
-     (n := 0) (r := ()) rfl (by norm_num)⟩
+      (jointRealGame (scOfRCProtocol 1 (ZMod 2))
+        (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) {1}
+        (scOfRCInput fun _ _ => 0))
+      (jointRealGame (scOfRCProtocol 1 (ZMod 2))
+        (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) {1}
+        (scOfRCInput fun _ bit => if bit then 1 else 0))
+      (fun _ (_ : Unit) D => D = scOfRCUnchosenDistinguisher) (fun _ _ => (1 / 2 : ℝ≥0))) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact not_indistinguishableWithin_rcOfSCProtocol
+      (fun _ _ (_ : Unit) D => D ≍ rcOfSCChoiceDistinguisher)
+      (fun _ _ => (1 / 3 : ℝ≥0)) (n₀ := 0) (r₀ := ()) HEq.rfl (by norm_num)
+  · exact Game.IndistinguishableWithin.not_of_lt 0 () rcOfSCChoiceDistinguisher rfl (by
+      rw [advantage_rcOfSCReal_extractChoice_eq_one]
+      norm_num)
+  · exact not_indistinguishableWithin_senderBatchOTCombiner (fun _ => .senderLeaky) rfl rfl
+      (fun _ _ (_ : Unit) D => D ≍ senderBatchUnchosenDistinguisher)
+      (fun _ _ => (1 / 3 : ℝ≥0)) (n₀ := 0) (r₀ := ()) HEq.rfl (by norm_num)
+  · exact Game.IndistinguishableWithin.not_of_lt 0 () scOfRCUnchosenDistinguisher rfl (by
+      rw [advantage_scOfRCReal_extractUnchosen_eq_one]
+      norm_num)
 
-/-! ### 2. `daBit` and `edaBit` (`ZMod 5`, `ZMod 16`, `ZMod 17`) -/
+/-! ### 2. `edaBit` `< 1` regime, `x < 2 ^ k` sharpness, and modular wrap boundary -/
 
-/-- Concrete `B2A` `0`-error privacy, share uniformity, exact `ZMod 16` masking, `2⁻²` statistical
-hiding over `ZMod 17`, and exact range attacks over `ZMod 5`. -/
-theorem dabit_and_edabit_concrete_witnesses :
-    (∀ (x : Fin 3 → ZMod 2),
-      Game.IndistinguishableWithin (b2aJointIdealGame 5 3 ({0, 1} : Finset (Fin 3)) x)
-        (b2aJointRealGame 5 3 ({0, 1} : Finset (Fin 3)) x)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-      Game.SuccWithin (b2aWrongSumGame 5 3 x) (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
-    Game.SuccWithin
-      (b2aAuthShareBadGame 5 3 (2 : ZMod 5) true false ⟨0, fun _ => 0, fun _ => 0⟩)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-    Game.IndistinguishableWithin (daBitSharesRealGame 5 3 ({0, 1} : Finset (Fin 3)))
-      (daBitSharesIdealGame 5 3 ({0, 1} : Finset (Fin 3)))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-    Game.IndistinguishableWithin (edaBitSharesRealGame 17 2 3 ({0, 1} : Finset (Fin 3)))
-      (edaBitSharesIdealGame 17 2 3 ({0, 1} : Finset (Fin 3)))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-    Game.IndistinguishableWithin (edaBitMaskPowTwoRealGame 4 (5 : ZMod 16))
-      (edaBitMaskPowTwoIdealGame 4) (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-    Game.IndistinguishableWithin (edaBitMaskRealGame 17 (1 + 2) 1) (edaBitMaskZeroGame 17 (1 + 2))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹ ^ 2) ∧
+/-- Over `ZMod 17` (`k = 1`, `s = 2`, `x = 1`), `1 / 8` tight advantage beats `(2 : ℝ≥0)⁻¹ ^ 2`,
+both strictly `< 1`, while `ε = 1 / 16 < 1 / 8` is refuted via
+`Game.IndistinguishableWithin.not_of_lt`. -/
+example :
+    ((1 : ℝ≥0) / (2 : ℝ≥0) ^ (1 + 2) < (2 : ℝ≥0)⁻¹ ^ 2) ∧
+    ((2 : ℝ≥0)⁻¹ ^ 2 < 1) ∧
+    (¬ Game.IndistinguishableWithin (edaBitMaskRealGame 17 (1 + 2) 1)
+      (edaBitMaskZeroGame 17 (1 + 2))
+      (fun _ (_ : Unit) D => D = floodRangeDistinguisher 17 (1 + 2))
+      (fun _ _ => (1 / 16 : ℝ≥0))) := by
+  refine ⟨by norm_num, by norm_num, Game.IndistinguishableWithin.not_of_lt 0 () _ rfl ?_⟩
+  rw [advantage_floodRange_tight (q := 17) (len := 1 + 2) (x := 1) (by decide) (by decide)]
+  norm_num
+
+/-- Sharpness of `x < 2 ^ k` and the `x + 2 ^ len ≤ q` wrap boundary over `ZMod 5`:
+- At `len = 1` (`k = 1`, `s = 0`), `x = 2 ^ 1 = 2` with `2 + 2 ≤ 5` already hits advantage `1`,
+  refuting `ε = 1 / 2 < 1`.
+- At `len = 2`, `x = 1` (`1 + 4 ≤ 5`) achieves exact `1 / 4 < 1` (refuting `1 / 5`), whereas `x = 2`
+  (`2 + 4 > 5`) wraps `(2 : ZMod 5) + 3 = 0 < 4`, so `floodRangeDistinguisher 5 2` accepts on
+  `r = fun _ => true`. -/
+example :
     (¬ Game.IndistinguishableWithin (edaBitMaskRealGame 5 1 2) (edaBitMaskZeroGame 5 1)
       (fun _ (_ : Unit) D => D = floodRangeDistinguisher 5 1) (fun _ _ => (1 / 2 : ℝ≥0))) ∧
-    (¬ Game.IndistinguishableWithin (edaBitMaskRealGame 5 1 1) (edaBitMaskZeroGame 5 1)
-      (fun _ (_ : Unit) D => D = floodRangeDistinguisher 5 1) (fun _ _ => (1 / 3 : ℝ≥0))) := by
-  have hI : ({0, 1} : Finset (Fin 3)) ≠ Finset.univ := by decide
-  refine ⟨fun x => ⟨indistinguishableWithin_b2aProtocol 5 3 ({0, 1} : Finset (Fin 3)) hI
-      (fun _ (_ : Unit) _ => True) x,
-    succWithin_b2aWrongSumGame 5 3 x (fun _ (_ : Unit) _ => True)⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · refine succWithin_b2aAuthShareBadGame (q := 5) (m := 3) (alpha := 2) true false ?_ ?_ _
-    · simp [AuthShare.Valid, AuthShare.secret, AuthShare.macSum]
-    · simp [AuthShare.secret]
-  · exact indistinguishableWithin_daBitShares 5 3 ({0, 1} : Finset (Fin 3)) hI _
-  · exact indistinguishableWithin_edaBitShares 17 2 3 ({0, 1} : Finset (Fin 3)) hI _
-  · exact indistinguishableWithin_edaBitMaskPowTwo 4 5 _
-  · exact indistinguishableWithin_edaBitMask_inv_pow (q := 17) (k := 1) (s := 2) (x := 1)
-      (by decide) _
-  · exact not_edaBitMask_indistinguishableWithin_noSlack (q := 5) (len := 1) (x := 2)
-      (by decide) (by decide) (n := 0) (r := ()) rfl (by norm_num)
-  · exact not_edaBitMask_indistinguishableWithin_tight (q := 5) (len := 1) (x := 1)
-      (by decide) (by decide) (n := 0) (r := ()) rfl (by norm_num)
+    (¬ Game.IndistinguishableWithin (edaBitMaskRealGame 5 2 1) (edaBitMaskZeroGame 5 2)
+      (fun _ (_ : Unit) D => D = floodRangeDistinguisher 5 2) (fun _ _ => (1 / 5 : ℝ≥0))) ∧
+    floodRangeDistinguisher 5 2
+      ((2 : ZMod 5) + bitsToZMod 5 (BitString.equivFin 2 |>.symm ⟨3, by decide⟩)) = pure true := by
+  refine ⟨Game.IndistinguishableWithin.not_of_lt 0 () _ rfl ?_,
+    Game.IndistinguishableWithin.not_of_lt 0 () _ rfl ?_, ?_⟩
+  · rw [advantage_floodRange_noSlack (q := 5) (len := 1) (x := 2) (by decide) (by decide)]
+    norm_num
+  · rw [advantage_floodRange_tight (q := 5) (len := 2) (x := 1) (by decide) (by decide)]
+    norm_num
+  · exact congrArg pure (by decide)
 
-/-! ### 3. Beaver Squaring, Sacrifice, `randBitOfSquare`, and SPDZ MAC Forgery (`ZMod 5`, `ZMod 7`)
--/
+/-! ### 3. Beaver squaring `< 1` regime, `q = 2` degeneracy, and root-leak `< 1` attack -/
 
-local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
-
-/-- Concrete `beaverSquareProtocol` (`ZMod 5`), squaring sacrifice (`ZMod 7`), `randBitOfSquare`
-uniformity vs `1 / 2` attacks, and `1 / 7` MAC-forgery soundness vs leaked-key `1` attack. -/
-theorem beaver_squaring_and_spdz_concrete_witnesses :
-    (∀ (x : Fin 3 → ZMod 5),
-      Game.IndistinguishableWithin (beaverSquareJointIdealGame 5 3 ({0} : Finset (Fin 3)) x)
-        (beaverSquareJointRealGame 5 3 ({0} : Finset (Fin 3)) x)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-      Game.SuccWithin (beaverSquareWrongSumGame 5 3 x) (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin (maskedSquareOpeningRealGame 5 3 x)
-        (maskedSquareOpeningIdealGame 5) (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
-    Game.IndistinguishableWithin (squareSharesRealGame 5 3 ({0} : Finset (Fin 3)))
-      (squareSharesIdealGame 5 3 ({0} : Finset (Fin 3)))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-    Game.SuccWithin (squareSacrificeCheatGame 7 (1 : ZMod 7) (2 : ZMod 7))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 2 / 7) ∧
-    (¬ Game.SuccWithin (squareSacrificeTestGame 7 1 1)
+/-- Same-game `2 / 7 < 1` soundness and `< 2 / 7` sharpness on `squareSacrificeCheatGame 7 1 1`,
+first non-trivial `< 1` prime `2 / 3 < 1` at `q = 3`, and the `q = 2` root-collision boundary:
+over `ZMod 2`, `-1 = 1`, so `squareSacrificeCheatGame 2 1 1 () 0` succeeds with exact probability
+`1 / 2 ≠ (2 : ℝ≥0) / 2`. -/
+example :
+    ((2 : ℝ≥0) / 3 < 1) ∧
+    ((2 : ℝ≥0) / 7 < 1) ∧
+    Game.SuccWithin (squareSacrificeCheatGame 7 1 1) (fun _ (_ : Unit) _ => True)
+      (fun _ _ => 2 / 7) ∧
+    (¬ Game.SuccWithin (squareSacrificeCheatGame 7 1 1)
       (fun _ (_ : Unit) A => A = ()) (fun _ _ => (1 / 7 : ℝ≥0))) ∧
-    Game.IndistinguishableWithin (unitSquareAndRandBitRealGame 7)
-      (unitSquareAndRandBitIdealGame 7) (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-    Game.IndistinguishableWithin (randBitOfSquareRealGame 7)
-      (randBitOfSquareIdealGame 7) (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+    Game.succProbability (squareSacrificeCheatGame 2 1 1 () 0) = (1 / 2 : ℝ≥0) ∧
+    Game.succProbability (squareSacrificeCheatGame 2 1 1 () 0) ≠ (2 / 2 : ℝ≥0) := by
+  have h2 : Game.succProbability (squareSacrificeCheatGame 2 1 1 () 0) = (1 / 2 : ℝ≥0) := by
+    rw [Game.succProbability, squareSacrificeCheatGame, squareSacrificePairGame, ProbComp.eval_bind,
+      PMF.bind_apply, tsum_fintype]
+    have hsum : (∑ t : ZMod 2, (ProbComp.eval (ProbComp.uniform (ZMod 2))) t *
+        (ProbComp.eval (pure (decide (t * t * 1 = 1)))) true) = (2 : ℝ≥0∞)⁻¹ := by
+      have h01 : (∑ t : ZMod 2, (ProbComp.eval (ProbComp.uniform (ZMod 2))) t *
+          (ProbComp.eval (pure (decide (t * t * 1 = 1)))) true) =
+          (ProbComp.eval (ProbComp.uniform (ZMod 2))) 0 *
+            (ProbComp.eval (pure (decide ((0 : ZMod 2) * 0 * 1 = 1)))) true +
+          (ProbComp.eval (ProbComp.uniform (ZMod 2))) 1 *
+            (ProbComp.eval (pure (decide ((1 : ZMod 2) * 1 * 1 = 1)))) true :=
+        Fin.sum_univ_two _
+      rw [h01]
+      simp [ProbComp.eval_uniform, ProbComp.eval_pure, PMF.uniformOfFintype_apply,
+        PMF.pure_apply, ZMod.card]
+    rw [hsum]
+    simp [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+  refine ⟨by norm_num, by norm_num, succWithin_squareSacrificeCheatGame (q := 7) (by decide) 1 _,
+    Game.SuccWithin.not_of_lt 0 () () rfl ?_, h2, ?_⟩
+  · rw [succProbability_squareSacrificeCheatGame_one (q := 7) (by decide)]
+    norm_num
+  · rw [h2]
+    norm_num
+
+/-- Concrete `< 1` root-leakage refutation over `ZMod 7` (`ε = 1 / 4 < 1 / 2 < 1`), contrasting
+with `0`-error joint `(r², bit)` uniformity. -/
+example :
+    ((1 / 2 : ℝ≥0) < 1) ∧
     (¬ Game.IndistinguishableWithin (randBitRootLeakRealGame 7) (randBitRootLeakIdealGame 7)
-      (fun _ (_ : Unit) D => D = randBitRootLeakDistinguisher 7) (fun _ _ => (1 / 4 : ℝ≥0))) ∧
-    (¬ Game.IndistinguishableWithin (randBitConstOneGame 7) (randBitOfSquareIdealGame 7)
-      (fun _ (_ : Unit) D => D = randBitConstBitDistinguisher 7) (fun _ _ => (1 / 4 : ℝ≥0))) ∧
-    Game.SuccWithin (randBitAuthShareBadGame 7 3 3 2 0 ⟨0, fun _ => 0, fun _ => 0⟩)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-    Game.SuccWithin (spdzMacForgeGame 7) (fun _ (_ : Unit) _ => True) (fun _ _ => (7 : ℝ≥0)⁻¹) ∧
-    (¬ Game.SuccWithin (spdzMacForgeGame 7)
-      (fun _ (_ : Unit) F => F = constMacForger 7 1 0) (fun _ _ => (1 / 8 : ℝ≥0))) ∧
-    (¬ Game.SuccWithin
-      (spdzLeakedAlphaForgeGame (fun _ => (⟨0, fun _ => 0, fun _ => 0⟩ : AuthShare 7 3)) 0)
-      (fun _ (_ : Unit) F => F = knownAlphaMacForger 7) (fun _ _ => (1 / 2 : ℝ≥0))) := by
-  have hI : ({0} : Finset (Fin 3)) ≠ Finset.univ := by decide
-  refine ⟨fun x => ⟨indistinguishableWithin_beaverSquareProtocol 5 3 ({0} : Finset (Fin 3)) hI
-      (fun _ (_ : Unit) _ => True) x,
-    succWithin_beaverSquareWrongSumGame 5 3 x (fun _ (_ : Unit) _ => True),
-    indistinguishableWithin_maskedSquareOpening 5 3 x (fun _ (_ : Unit) _ => True)⟩,
-    indistinguishableWithin_squareShares 5 3 ({0} : Finset (Fin 3)) hI _,
-    succWithin_squareSacrificeCheatGame (q := 7) (by decide) 2 _,
-    not_squareSacrificeTest_succWithin_lt (q := 7) (by decide) (n := 0) (r := ()) rfl
-      (by norm_num),
-    indistinguishableWithin_unitSquareAndRandBit (q := 7) (by decide) _,
-    indistinguishableWithin_randBitOfSquare (q := 7) (by decide) _,
-    not_randBitRootLeak_indistinguishableWithin (q := 7) (n := 0) (r := ()) rfl (by norm_num),
-    not_randBitConstBit_indistinguishableWithin (q := 7) (n := 0) (r := ()) rfl (by norm_num),
-    ?_,
-    succWithin_spdzMacForgeGame (q := 7) _,
-    not_spdzMacForge_succWithin_lt (q := 7) (n := 0) (r := ()) rfl (by norm_num),
-    ?_⟩
-  · refine succWithin_randBitAuthShareBadGame (q := 7) (m := 3) (alpha := 3) (c := 2) (u := 0)
-      ?_ ?_ _
-    · simp [AuthShare.Valid, AuthShare.secret, AuthShare.macSum]
-    · simp [AuthShare.secret]
-  · refine not_spdzLeakedAlphaForge_succWithin (q := 7) (m := 3)
-      (fun _ => ⟨0, fun _ => 0, fun _ => 0⟩) ?_ 0 (n := 0) (r := ()) rfl (by norm_num)
-    intro alpha
-    simp [AuthShare.Valid, AuthShare.secret, AuthShare.macSum]
+      (fun _ (_ : Unit) D => D = randBitRootLeakDistinguisher 7) (fun _ _ => (1 / 4 : ℝ≥0))) := by
+  refine ⟨by norm_num, Game.IndistinguishableWithin.not_of_lt 0 () _ rfl ?_⟩
+  rw [advantage_randBitRootLeakDistinguisher (q := 7)]
+  norm_num
 
 end CslibFrontierTests.Crypto.ConcreteMpcCombinerDaBitSquaring
