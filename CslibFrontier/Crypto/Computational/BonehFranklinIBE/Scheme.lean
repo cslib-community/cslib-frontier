@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.BonehFranklinIBE
 public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Computational.Pairing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -17,7 +18,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -32,17 +32,20 @@ binary words, with messages in the target group `P.GT`:
 * `extractFromPoint P d s qid`: computes the identity secret key `s • qid` on encoded `G₁` points.
 * `encryptToPoint P n d pk qid m`: draws `r ← P.G₀.sampleExp n d` and outputs
   `⟨r • g₀, m + r • e(pk, qid)⟩`.
-* `decryptWord P d sk ct`: recovers `ct.v - e(ct.u, sk)`.
+* `decryptWord P d sk ct`: recovers `ct.v - e(ct.u, sk)` using
+  `Cslib.Crypto.PrimeOrderGroupFamily.wordSub`.
 
 All four algorithms are certified uniform strict PPT / polynomial time (`isPPTOn_setup`,
 `computableInPolyTime_extractFromPoint`, `isPPTOn_encryptToPoint`,
 `computableInPolyTime_decryptWord`), and `decryptWord_encryptToPoint` proves perfect decryption
 correctness by reducing directly to `BonehFranklinIBE.Params.decrypt_encrypt`.
 
+Challenge-message canonical target-group admissibility (`CanonicalElemMembership P.GT.toFamily`)
+lives in `CslibFrontier.Crypto.Computational.DiscreteLog.CanonicalMembership` and is used in
+`BonehFranklinIBE.Security`.
+
 ## Main definitions
 
-* `Cslib.Crypto.BonehFranklinIBE.TargetMembership`: polynomial-time membership test for canonical
-  target-group encodings `Set.range (P.GT.encode d)`.
 * `Cslib.Crypto.BonehFranklinIBE.setup`, `Cslib.Crypto.BonehFranklinIBE.extractFromPoint`,
   `Cslib.Crypto.BonehFranklinIBE.encryptToPoint`, `Cslib.Crypto.BonehFranklinIBE.decryptWord`:
   word-level `BasicIdent` operations over `P`.
@@ -61,19 +64,20 @@ correctness by reducing directly to `BonehFranklinIBE.Params.decrypt_encrypt`.
 * Messages live directly in the target group `P.GT` (encoded as `P.GT.encode d m`) rather than
   passing through `[BonehShoup2023]` `E_BF` (§15.6.3.1, KDF + symmetric encryption, proved under
   Decision BDH + KDF + symmetric-encryption security in §15.6.3.3 Theorem 15.6) or through
-  Boneh–Franklin's second random oracle `H₂ : GT → {0, 1}^n` (SIAM J. Comput. 2003, §4.1,
+  Boneh–Franklin's second random oracle `H₂ : GT → {0, 1}^n` (`[BonehFranklin2003]`, §4.1,
   Theorem 4.1, under Computational BDH). Accordingly, selective-ID ROM security in
-  `BonehFranklinIBE.Security` rests on `DecisionBDH` (`[BonehShoup2023]` §15.6.3.2, Attack
-  Game 15.8 / Definition 15.12).
-* Both master key generation (`setup`) and encryption (`encryptToPoint`) draw exponents from
-  `P.G₀.sampleExp n d` (including `0 mod q`), matching `BonehFranklinIBE.lean`. No
-  `register_result` entry is claimed for `[BonehShoup2023]` Theorem 15.6 or Boneh–Franklin
+  `BonehFranklinIBE.Security` is an original reduction resting on `DecisionBDH`
+  (`[BonehShoup2023]` §15.6.3.2, Attack Game 15.8 / Definition 15.12).
+* Both master key generation (`setup`) and encryption (`encryptToPoint`) draw exponents from the
+  dyadic sampler `P.G₀.sampleExp n d` (within `1 / 2 ^ n` statistical distance of uniform over
+  `ZMod (P.G₀.order d)`, including `0 mod q`), matching `BonehFranklinIBE.lean`. No
+  `register_result` entry is claimed for `[BonehShoup2023]` Theorem 15.6 or `[BonehFranklin2003]`
   Theorem 4.1.
 
 ## References
 
-* Dan Boneh and Matthew Franklin, *Identity-Based Encryption from the Weil Pairing*, CRYPTO 2001 /
-  SIAM J. Comput., 2003, Section 4.1.
+* [D. Boneh, M. Franklin, *Identity-Based Encryption from the Weil Pairing*,
+  SIAM J. Comput., 2003, 32(3), pp. 586–615][BonehFranklin2003], Section 4.1 (Theorem 4.1).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Section 15.6.3.
 -/
@@ -84,7 +88,7 @@ namespace Cslib.Crypto.BonehFranklinIBE
 
 open Probability Turing.MultiTapeTM
 
-/-! ### Pairing-group bridge and encoded target-group subtraction -/
+/-! ### Pairing-group bridge -/
 
 /-- Package the generators and bilinear map of a `PairingGroupFamily` at parameters `d` as
 `BonehFranklinIBE.Params`. -/
@@ -92,29 +96,6 @@ private def toParams (P : PairingGroupFamily) (d : P.G₀.Desc) :
     Params (P.G₀.order d) (P.G₀.Carrier d) (P.G₁.Carrier d) (P.GT.Carrier d) where
   g₁ := P.G₀.generator d
   pair := P.pair d
-
-/-- Polynomial-time membership predicate recognizing canonical target-group encodings
-`Set.range (P.GT.encode d)`, used for challenge-message admissibility in `BasicIdent`.
-
-Only canonical-encoding membership testing `isElemT` is needed here, so this record omits the
-`decode` partial-inverse field and round-trip equations of `DecodablePrimeOrderGroupFamily`
-on `P.GT.toFamily` (and keeps `isElemT` directly computable without `Classical.choice`). -/
-structure TargetMembership (P : PairingGroupFamily) where
-  /-- Test whether a bit string is the canonical encoding of an element of `P.GT.Carrier d`. -/
-  isElemT : P.G₀.Desc → List Bool → Bool
-  /-- `isElemT d w` holds iff `w` encodes some element of `P.GT.Carrier d`. -/
-  isElemT_iff : ∀ d w, isElemT d w = true ↔ ∃ x : P.GT.Carrier d, w = P.GT.encode d x
-  /-- `isElemT` is computable in polynomial time. -/
-  computableInPolyTime_isElemT :
-    ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => isElemT p.1 p.2)
-      (encProd P.G₀.encDesc encBits) encBool
-
-/-- On encoded target-group elements, `v + (q - 1) • w` computes `x - y`. -/
-private theorem subGT_encode (P : PairingGroupFamily) (d : P.G₀.Desc) (x y : P.GT.Carrier d) :
-    P.GT.add (d, P.GT.encode d x, P.GT.smul (d, P.G₀.order d - 1, P.GT.encode d y)) =
-      P.GT.encode d (x - y) := by
-  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  rw [P.GT.smul_encode, ZMod.natCast_self_sub_one, neg_one_smul, P.GT.add_encode, sub_eq_add_neg]
 
 /-! ### Word-level `BasicIdent` algorithms -/
 
@@ -155,9 +136,7 @@ theorem extractFromPoint_encode (P : PairingGroupFamily) (d : P.G₀.Desc) (s : 
 `sk`: output `v - e(u, sk)`. -/
 @[expose] def decryptWord (P : PairingGroupFamily) (d : P.G₀.Desc) (sk ct : List Bool) :
     List Bool :=
-  let u := undelimit ct
-  let v := dropDelimited ct
-  P.GT.add (d, v, P.GT.smul (d, P.G₀.order d - 1, P.pairEncoded (d, u, sk)))
+  P.GT.toFamily.wordSub d (dropDelimited ct) (P.pairEncoded (d, undelimit ct, sk))
 
 /-! ### Efficiency certificates -/
 
@@ -221,7 +200,7 @@ theorem decryptWord_encryptToPoint (P : PairingGroupFamily) (n : ℕ) (d : P.G�
   rw [hct_eq]
   dsimp only [decryptWord]
   rw [undelimit_encProd, dropDelimited_encProd, encBits_apply, encBits_apply,
-    extractFromPoint_encode, P.pairEncoded_encode, subGT_encode]
+    extractFromPoint_encode, P.pairEncoded_encode, P.GT.toFamily.wordSub_encode]
   exact congrArg (P.GT.encode d)
     ((toParams P d).decrypt_encrypt id (s : ZMod (P.G₀.order d)) Q (r : ZMod (P.G₀.order d)) M)
 

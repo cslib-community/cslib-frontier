@@ -31,6 +31,8 @@ from the pointwise support of `dist` returns `PMF.pure a` under `RandomOracle.an
 
 ## Main results
 
+* `Cslib.OracleComp.mem_support_answer_invariant`: single-step cache invariant of
+  `RandomOracle.answer`.
 * `Cslib.OracleComp.mem_support_runWith_answer_invariant`: the cache invariant of supported runs.
 * `Cslib.OracleComp.map_fst_runWith_answer_eq_pure`: oracle programs that are constant on the
   support of `dist` are deterministic under the lazy random oracle.
@@ -49,7 +51,7 @@ variable {ι : Type u} {spec : OracleSpec.{u, u} ι} {α : Type u}
 /-- Single-step invariant of `RandomOracle.answer`: a supported transition binds `q` to the
 returned answer, preserves existing cache bindings, and keeps all cached answers in the support
 of `dist`. -/
-private theorem mem_support_answer_invariant [DecidableEq ι] (dist : (q : ι) → PMF (spec q)) (q : ι)
+theorem mem_support_answer_invariant [DecidableEq ι] (dist : (q : ι) → PMF (spec q)) (q : ι)
     {cache cache₁ : RandomOracle.Cache spec} {ans : spec q}
     (hsupp : ∀ q' v', cache q' = some v' → v' ∈ (dist q').support)
     (hmem : (ans, cache₁) ∈ (RandomOracle.answer dist q cache).support) :

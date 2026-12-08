@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Identity-based encryption and its semantic, private and selective security
@@ -95,6 +96,9 @@ encryption (Example 15.2), and the constructions of Section 15.6.3.
 * `Cslib.Crypto.Encryption.IBEPrivateOn.ibeSemanticOn`: a private scheme is semantically secure.
 * `Cslib.Crypto.Encryption.IBESemanticOn.ibeSelectiveOn`: a semantically secure scheme is
   selectively secure.
+* `Cslib.Crypto.Encryption.SelectiveIBEAdversaryOf.IsPPT.exists_poly_query_bounds`: uniform
+  polynomial query-count bounds on `choose` and `guess` given polynomial bounds on master public
+  keys and ciphertexts.
 
 ## References
 
@@ -447,6 +451,66 @@ theorem IBESemanticOn.ibeSelectiveOn {Msg : Type}
     {encMsg : Msg ↪ List Bool} {E : WordIBE Msg} (h : IBESemanticOn valid encMsg E) :
     IBESelectiveOn valid encMsg E :=
   fun adversary hA => h adversary.toAdaptive hA.toAdaptive
+
+/-- Uniform polynomial query-count bounds on `choose` and `guess` of a strict PPT
+`SelectiveIBEAdversaryOf` across all security parameters `n` and all master public keys and
+ciphertexts whose word lengths are bounded by polynomials `pkLen n` and `ctLen n`. -/
+theorem SelectiveIBEAdversaryOf.IsPPT.exists_poly_query_bounds
+    {Msg Operation : Type} [DecidableEq Operation] {encMsg : Msg ↪ List Bool}
+    {adversary : SelectiveIBEAdversaryOf Msg Operation} (hA : adversary.IsPPT encMsg)
+    {pkLen ctLen : ℕ → ℕ} (hpk : PolynomiallyBounded pkLen) (hct : PolynomiallyBounded ctLen) :
+    ∃ Q₁ Q₂ : ℕ → ℕ, PolynomiallyBounded Q₁ ∧ PolynomiallyBounded Q₂ ∧
+      ∀ n, ∀ t ∈ (ProbComp.eval (adversary.target n)).support,
+        ∀ mpk : List Bool, mpk.length ≤ pkLen n →
+          (adversary.choose n t.2 mpk).IsQueryBounded (Q₁ n) ∧
+          ∀ {σ : Type} (s₀ : σ) (oracle : Operation × List Bool → StateT σ PMF (List Bool))
+            (out₁ : ChoiceOut Msg) (st₁ : σ),
+            (out₁, st₁) ∈ (ProbOracleComp.runWith oracle
+              (adversary.choose n t.2 mpk) s₀).support →
+            ∀ ct : List Bool, ct.length ≤ ctLen n →
+              (adversary.guess n out₁.2 ct).IsQueryBounded (Q₂ n) := by
+  obtain ⟨cpk, kpk, hpkLe⟩ := Cslib.polynomiallyBounded_iff_le.mp hpk
+  obtain ⟨cct, kct, hctLe⟩ := Cslib.polynomiallyBounded_iff_le.mp hct
+  obtain ⟨ctgt, ktgt, htgt⟩ := hA.target.length_le
+  obtain ⟨cC, kC, hqC⟩ := hA.choose.query_bounds
+  obtain ⟨cCL, kCL, hlC⟩ := hA.choose.length_le
+  obtain ⟨cG, kG, hqG⟩ := hA.guess.query_bounds
+  let Btgt : ℕ → ℕ := fun n => ctgt * (n + 1) ^ ktgt
+  let Bpk : ℕ → ℕ := fun n => cpk * (n + 1) ^ kpk
+  let Bct : ℕ → ℕ := fun n => cct * (n + 1) ^ kct
+  let Bst₁ : ℕ → ℕ := fun n => cCL * (2 * n + 2 * Btgt n + Bpk n + 3) ^ kCL
+  let Q₁ : ℕ → ℕ := fun n => cC * (2 * n + 2 * Btgt n + Bpk n + 3) ^ kC
+  let Q₂ : ℕ → ℕ := fun n => cG * (2 * n + 2 * Bst₁ n + Bct n + 3) ^ kG
+  refine ⟨Q₁, Q₂, by dsimp only [Q₁, Btgt, Bpk]; fun_prop,
+    by dsimp only [Q₂, Bst₁, Btgt, Bpk, Bct]; fun_prop, fun n t ht mpk hmpk => ?_⟩
+  have hst0Len : t.2.length ≤ Btgt n := by
+    have h1 := htgt n t ht
+    have h2 : (encUnary n).length = n := by simp [encUnary_apply]
+    rw [h2] at h1
+    have h3 : t.2.length ≤ (encProd encBits encBits t).length := by enc_len
+    exact h3.trans h1
+  have hmpk' : mpk.length ≤ Bpk n := hmpk.trans (hpkLe n)
+  have hchInLen : (encProd encUnary (encProd encBits encBits) (n, t.2, mpk)).length + 1 ≤
+      2 * n + 2 * Btgt n + Bpk n + 3 := by
+    have : (encProd encUnary (encProd encBits encBits) (n, t.2, mpk)).length =
+        2 * n + 1 + (2 * t.2.length + 1 + mpk.length) := by enc_len
+    omega
+  refine ⟨(hqC (n, t.2, mpk)).1.mono
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hchInLen _)),
+    fun {σ} s₀ oracle out₁ st₁ hout₁ ct hctLen => ?_⟩
+  have hst1Len : out₁.2.length ≤ Bst₁ n := by
+    have h1 := (hlC (n, t.2, mpk) σ oracle s₀ st₁ out₁ hout₁).trans
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hchInLen _))
+    have h2 : out₁.2.length ≤ (encChoiceOut encMsg out₁).length := by enc_len
+    exact h2.trans h1
+  have hct' : ct.length ≤ Bct n := hctLen.trans (hctLe n)
+  have hguInLen : (encGuessInput (n, out₁.2, ct)).length + 1 ≤
+      2 * n + 2 * Bst₁ n + Bct n + 3 := by
+    have : (encGuessInput (n, out₁.2, ct)).length =
+        2 * n + 1 + (2 * out₁.2.length + 1 + ct.length) := by enc_len
+    omega
+  exact (hqG (n, out₁.2, ct)).1.mono
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hguInLen _))
 
 end Encryption
 

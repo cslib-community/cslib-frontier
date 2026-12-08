@@ -23,7 +23,7 @@ import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
-import CslibFrontierTests.Crypto.PrimeFieldGroups
+import CslibFrontierTests.Crypto.Pairing
 
 /-!
 # Tests for word-level Boneh–Franklin `BasicIdent` scheme and selective-ID ROM security
@@ -31,9 +31,8 @@ import CslibFrontierTests.Crypto.PrimeFieldGroups
 An ordinary private `module` client of `CslibFrontier.Crypto.Computational.BonehFranklinIBE.Scheme`
 and `CslibFrontier.Crypto.Computational.BonehFranklinIBE.Security`:
 
-1. **Concrete pairing fixture & `TargetMembership`:** instantiates `primePairing` over
-   `CslibFrontierTests.Crypto.PrimeFieldGroups` together with a polynomial-time canonical
-   target-group membership predicate `primeTargetMembership` (`ofBits w < p ∧ (ofBits w).bits = w`),
+1. **Concrete pairing fixture & `CanonicalElemMembership`:** reuses `primePairing`, `d7`, and
+   `primeDecodableFields.toCanonicalElemMembership` from `CslibFrontierTests.Crypto.Pairing`,
    verified by `decide` on canonical residues, out-of-range residues, and non-canonical leading-zero
    words.
 2. **Concrete `ZMod 7` execution:** checks `extractFromPoint`, direct `decryptWord` subtraction,
@@ -41,8 +40,10 @@ and `CslibFrontier.Crypto.Computational.BonehFranklinIBE.Security`:
 3. **Efficiency, game-boundary & concrete-break tests:** instantiates `isPPTOn_setup` and
    `isPPT_bfDBDHDistinguisher` on an input-reading, oracle-querying key-recovery adversary
    `breakAdversary`, verifies all `bfSelectiveROMGame` acceptance/voiding boundaries (`Extract(id*)`
-   in `choose` and `guess`, `H₁(id*)`, `Extract(id' ≠ id*)`, and inadmissible messages), and
-   proves `¬ BFSelectiveROMSecure primePairing primeTargetMembership constSetupGen`.
+   in `choose` and `guess`, `H₁(id*)`, `Extract(id' ≠ id*)`, cross-stage repeated-identity cache
+   consistency for `H₁([false])`, and inadmissible messages), and proves
+   `¬ BFSelectiveROMSecure primePairing primeDecodableFields.toCanonicalElemMembership
+      constSetupGen`.
 -/
 
 set_option linter.privateModule false
@@ -51,60 +52,16 @@ namespace CslibFrontierTests.Crypto.BonehFranklinIBESecurity
 
 open Cslib Cslib.Crypto Cslib.Crypto.BonehFranklinIBE Cslib.Crypto.Encryption
 open Cslib.Crypto.PrimeOrderGroupFamily Cslib.Probability Turing.MultiTapeTM
-open CslibFrontierTests.Crypto.PrimeFieldGroups
+open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
 
-/-- Encoded field multiplication modulo `p` on binary residues. -/
-private def primePairEncoded : PrimeDesc × List Bool × List Bool → List Bool
-  | (p, x, y) => ((ofBits x * ofBits y) % p.val).bits
-
-/-- Symmetric `ZMod p` pairing fixture for nonvacuity and executable scheme checks. -/
-private abbrev primePairing : PairingGroupFamily :=
-  PairingGroupFamily.ofSmulGenerator primeFields primeFields.self primeFields.self
-    (fun _ u v => u * v)
-    (fun _ α β => by simp [primeFields, self])
-    primePairEncoded
-    (fun p u v => by
-      have : NeZero p.val := ⟨p.property.ne_zero⟩
-      simp only [primePairEncoded, primeFields, self, ofBits_bits, ZMod.val_mul])
-    (by
-      have hp := ComputableInPolyTime.id' (encIn := encDescBitsPair encPrime)
-      exact (ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_mul'
-          (Decoder.nat.computableInPolyTime.comp hp.snd'.fst')
-          (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))
-        (computableInPolyTime_val.comp hp.fst')).encoding_comp)
-
-/-- Canonical `ZMod p` target-group word membership predicate for `primePairing`. -/
-private def primeTargetMembership : TargetMembership primePairing where
-  isElemT p w := decide (ofBits w < p.val) && decide ((ofBits w).bits = w)
-  isElemT_iff p w := by
-    have : NeZero p.val := ⟨p.property.ne_zero⟩
-    simp only [Bool.and_eq_true, decide_eq_true_eq]
-    constructor
-    · rintro ⟨hlt, hbits⟩
-      refine ⟨(ofBits w : ZMod p.val), ?_⟩
-      rw [ZMod.val_natCast_of_lt hlt, hbits]
-    · rintro ⟨x, rfl⟩
-      rw [ofBits_bits]
-      exact ⟨x.val_lt, rfl⟩
-  computableInPolyTime_isElemT := by
-    have hp := ComputableInPolyTime.id' (encIn := encProd encPrime encBits)
-    have hval := computableInPolyTime_val.comp hp.fst'
-    have hdec := Decoder.nat.computableInPolyTime.comp hp.snd'
-    have hlt := ComputableInPolyTime.binary_lt' hdec hval
-    have hcan : ComputableInPolyTime (fun x : PrimeDesc × List Bool =>
-        decide ((ofBits x.2).bits = x.2)) (encProd encPrime encBits) encBool :=
-      ComputableInPolyTime.decide_eq' hdec.encoding_comp hp.snd'
-    exact ComputableInPolyTime.bool_and.comp (hlt.prod hcan)
-
-private abbrev d7 : PrimeDesc := ⟨7, by norm_num⟩
-
-/-- Executable `TargetMembership` acceptance of canonical residues and rejection of out-of-range
-and non-canonical leading-zero bitstrings over `ZMod 7`. -/
+/-- Executable `CanonicalElemMembership` acceptance of canonical residues and rejection of
+out-of-range and non-canonical leading-zero bitstrings over `ZMod 7`. -/
 example :
-    (∀ m : ZMod 7, primeTargetMembership.isElemT d7 (primePairing.GT.encode d7 m) = true) ∧
-      primeTargetMembership.isElemT d7 (Nat.bits 7) = false ∧
-      primeTargetMembership.isElemT d7 [false] = false := by
+    (∀ m : ZMod 7,
+        primeDecodableFields.toCanonicalElemMembership.isElem d7 (primePairing.GT.encode d7 m) =
+          true) ∧
+      primeDecodableFields.toCanonicalElemMembership.isElem d7 (Nat.bits 7) = false ∧
+      primeDecodableFields.toCanonicalElemMembership.isElem d7 [false] = false := by
   decide
 
 /-- General symbolic evaluation of `decryptWord` on a ciphertext encrypted under `s` and decrypted
@@ -124,8 +81,7 @@ private theorem decryptWord_eval (P : PairingGroupFamily) (d : P.G₀.Desc) (s s
   dsimp only [decryptWord]
   rw [undelimit_encProd, dropDelimited_encProd, encBits_apply, encBits_apply,
     P.G₀.smul_encode, P.pairEncoded_encode, P.GT.smul_encode, P.GT.add_encode,
-    extractFromPoint_encode, P.pairEncoded_encode, P.GT.smul_encode, P.GT.add_encode,
-    ZMod.natCast_self_sub_one (P.G₀.order d), neg_one_smul, ← sub_eq_add_neg]
+    extractFromPoint_encode, P.pairEncoded_encode, P.GT.toFamily.wordSub_encode]
   rfl
 
 /-- Executable word-level `extractFromPoint`, direct `decryptWord`, exhaustive round-trip
@@ -158,14 +114,8 @@ example :
        decryptWord primePairing d7 wrongSk ct ≠ primePairing.GT.encode d7 (3 : ZMod 7)) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · unfold decryptWord
-    rw [undelimit_encProd, dropDelimited_encProd, encBits_apply, encBits_apply]
-    change primePairing.GT.add (d7, primePairing.GT.encode d7 (5 : ZMod 7),
-        primePairing.GT.smul (d7, primePairing.G₀.order d7 - 1,
-          primePairing.pairEncoded (d7, primePairing.G₀.encode d7 (1 : ZMod 7),
-            primePairing.G₁.encode d7 (2 : ZMod 7)))) =
-      primePairing.GT.encode d7 (3 : ZMod 7)
-    rw [primePairing.pairEncoded_encode, primePairing.GT.smul_encode, primePairing.GT.add_encode,
-      ZMod.natCast_self_sub_one (primePairing.G₀.order d7), neg_one_smul, ← sub_eq_add_neg]
+    rw [undelimit_encProd, dropDelimited_encProd, encBits_apply, encBits_apply,
+      primePairing.pairEncoded_encode, primePairing.GT.toFamily.wordSub_encode]
     simp only [primePairing, PairingGroupFamily.ofSmulGenerator, bilinearOfSmulGenerator_apply]
     decide
   · rw [extractFromPoint_encode primePairing d7 2 4]
@@ -271,9 +221,11 @@ private theorem isPPT_breakAdversary : breakAdversary.IsPPT encBits where
 `isPPT_bfDBDHDistinguisher` with `breakAdversary`. -/
 example :
     IsPPTOn encUnary (encProd encBits encBits) (setup primePairing constSetupGen) ∧
-      (bfDBDHDistinguisher primePairing primeTargetMembership breakAdversary false).IsPPT :=
+      (bfDBDHDistinguisher primePairing primeDecodableFields.toCanonicalElemMembership
+        breakAdversary false).IsPPT :=
   ⟨isPPTOn_setup primePairing isPPTOn_constSetupGen,
-    isPPT_bfDBDHDistinguisher primePairing primeTargetMembership isPPT_breakAdversary false⟩
+    isPPT_bfDBDHDistinguisher primePairing primeDecodableFields.toCanonicalElemMembership
+      isPPT_breakAdversary false⟩
 
 private def extractInChooseAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
   target _ := pure ([true], [])
@@ -313,18 +265,21 @@ private def invalidChallengeAdversary : SelectiveIBEAdversaryOf (List Bool) Bool
 /-- `Extract(id*)` voids in both `choose` and `guess`; `H₁(id*)` and `Extract(id' ≠ id*)` do not
 void; and an inadmissible challenge message `Nat.bits 7` voids. -/
 example (n : ℕ) (bit : Bool) :
-    bfSelectiveROMGame primePairing primeTargetMembership constSetupGen
+    bfSelectiveROMGame primePairing primeDecodableFields.toCanonicalElemMembership constSetupGen
         extractInChooseAdversary bit n = PMF.pure false ∧
-      bfSelectiveROMGame primePairing primeTargetMembership constSetupGen
+      bfSelectiveROMGame primePairing primeDecodableFields.toCanonicalElemMembership constSetupGen
         extractInGuessAdversary bit n = PMF.pure false ∧
-      bfSelectiveROMGame primePairing primeTargetMembership constSetupGen
+      bfSelectiveROMGame primePairing primeDecodableFields.toCanonicalElemMembership constSetupGen
         h1TargetAdversary true n = PMF.pure true ∧
-      bfSelectiveROMGame primePairing primeTargetMembership constSetupGen
+      bfSelectiveROMGame primePairing primeDecodableFields.toCanonicalElemMembership constSetupGen
         extractOtherIdAdversary true n = PMF.pure true ∧
-      bfSelectiveROMGame primePairing primeTargetMembership constSetupGen
+      bfSelectiveROMGame primePairing primeDecodableFields.toCanonicalElemMembership constSetupGen
         invalidChallengeAdversary bit n = PMF.pure false := by
-  have hvalid01 : primeTargetMembership.isElemT d7 (ZMod.val (0 : ZMod 7)).bits = true ∧
-      primeTargetMembership.isElemT d7 (ZMod.val (1 : ZMod 7)).bits = true := by
+  have hvalid01 :
+      primeDecodableFields.toCanonicalElemMembership.isElem d7 (ZMod.val (0 : ZMod 7)).bits =
+        true ∧
+      primeDecodableFields.toCanonicalElemMembership.isElem d7 (ZMod.val (1 : ZMod 7)).bits =
+        true := by
     decide
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · unfold bfSelectiveROMGame extractInChooseAdversary constSetupGen realROMOracle
@@ -351,25 +306,65 @@ example (n : ℕ) (bit : Bool) :
       Bool.not_false, PMF.pure_bind, PMF.bind_map, PMF.pure_map, PMF.bind_bind,
       Function.comp_def, PMF.bind_const]
   · unfold bfSelectiveROMGame invalidChallengeAdversary constSetupGen
-    have hbad : primeTargetMembership.isElemT d7 (Nat.bits 7) = false := by decide
+    have hbad :
+        primeDecodableFields.toCanonicalElemMembership.isElem d7 (Nat.bits 7) = false := by
+      decide
     simp only [ProbComp.eval_pure, ProbOracleComp.runWith_pure, hbad, Bool.false_and,
       Bool.false_eq_true, ↓reduceIte, PMF.pure_bind, PMF.bind_const]
 
+/-- Adversary querying `H₁([false])` across both `choose` and `guess` and checking exact reply
+consistency. -/
+private def repeatIdAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
+  target _ := pure ([true], [])
+  choose _ _ _ := do
+    let q₁ ← ProbOracleComp.query
+      (spec := fun _ : Bool × List Bool => List Bool) (false, [false])
+    return ((primePairing.GT.encode d7 (0 : ZMod 7), primePairing.GT.encode d7 (1 : ZMod 7)), q₁)
+  guess _ q₁ _ := do
+    let q₂ ← ProbOracleComp.query
+      (spec := fun _ : Bool × List Bool => List Bool) (false, [false])
+    return (q₁ == q₂)
+
+/-- Cross-stage lazy RO cache consistency: querying `H₁([false])` in `choose` and again in `guess`
+returns the exact same value with probability `1` under `bfSelectiveROMGame`. -/
+example (n : ℕ) (bit : Bool) :
+    bfSelectiveROMGame primePairing primeDecodableFields.toCanonicalElemMembership constSetupGen
+      repeatIdAdversary bit n = PMF.pure true := by
+  have hvalid01 :
+      primeDecodableFields.toCanonicalElemMembership.isElem d7 (ZMod.val (0 : ZMod 7)).bits =
+        true ∧
+      primeDecodableFields.toCanonicalElemMembership.isElem d7 (ZMod.val (1 : ZMod 7)).bits =
+        true := by
+    decide
+  unfold bfSelectiveROMGame repeatIdAdversary constSetupGen realROMOracle
+  simp only [ProbComp.eval_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, RandomOracle.answer, PMF.map_comp, ↓reduceIte,
+    Bool.false_eq_true, hvalid01.1, hvalid01.2, Bool.and_self, Bool.not_false,
+    Function.update_of_ne (by decide : ([true] : List Bool) ≠ [false]),
+    Function.update_of_ne (by decide : ([false] : List Bool) ≠ [true]),
+    Function.update_self, beq_self_eq_true, PMF.pure_bind, PMF.bind_map,
+    PMF.pure_map, PMF.bind_bind, Function.comp_def, PMF.bind_const]
+
 /-- Concrete security break: `BFSelectiveROMSecure` fails for the small-order `ZMod 7` fixture
 `primePairing`. -/
-example : ¬ BFSelectiveROMSecure primePairing primeTargetMembership constSetupGen := by
+example :
+    ¬ BFSelectiveROMSecure primePairing primeDecodableFields.toCanonicalElemMembership
+      constSetupGen := by
   intro hsec
   have hneg := hsec breakAdversary isPPT_breakAdversary
   have htake3 : ∀ γ : ZMod 7,
       List.take 3 (ZMod.val (γ • (1 : ZMod 7))).bits =
         (ZMod.val (γ • (1 : ZMod 7))).bits := fun γ => by
     revert γ; decide
-  have hvalid01 : primeTargetMembership.isElemT d7 (primePairing.GT.encode d7 (0 : ZMod 7)) = true ∧
-      primeTargetMembership.isElemT d7 (primePairing.GT.encode d7 (1 : ZMod 7)) = true := by
+  have hvalid01 :
+      primeDecodableFields.toCanonicalElemMembership.isElem d7
+          (primePairing.GT.encode d7 (0 : ZMod 7)) = true ∧
+      primeDecodableFields.toCanonicalElemMembership.isElem d7
+          (primePairing.GT.encode d7 (1 : ZMod 7)) = true := by
     decide
   have hgame : ∀ (b : Bool) (n : ℕ),
-      bfSelectiveROMGame primePairing primeTargetMembership constSetupGen breakAdversary b n =
-        PMF.pure b := by
+      bfSelectiveROMGame primePairing primeDecodableFields.toCanonicalElemMembership constSetupGen
+        breakAdversary b n = PMF.pure b := by
     intro b n
     unfold bfSelectiveROMGame breakAdversary constSetupGen
     simp only [ProbComp.eval_pure, PMF.pure_bind]
@@ -402,8 +397,10 @@ example : ¬ BFSelectiveROMSecure primePairing primeTargetMembership constSetupG
     rw [hdec]
     cases b <;> exact congrArg PMF.pure (by decide)
   have hadv : ∀ n, Game.advantage
-      (bfSelectiveROMGame primePairing primeTargetMembership constSetupGen breakAdversary false n)
-      (bfSelectiveROMGame primePairing primeTargetMembership constSetupGen breakAdversary true n)
+      (bfSelectiveROMGame primePairing primeDecodableFields.toCanonicalElemMembership constSetupGen
+        breakAdversary false n)
+      (bfSelectiveROMGame primePairing primeDecodableFields.toCanonicalElemMembership constSetupGen
+        breakAdversary true n)
       = 1 := fun n => by
     rw [hgame false n, hgame true n]
     simp [Game.advantage, Game.succProbability]
