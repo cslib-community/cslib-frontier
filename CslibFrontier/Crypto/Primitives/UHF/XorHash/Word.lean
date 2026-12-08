@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Algebra.Ring.BooleanRing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
@@ -35,6 +36,7 @@ This is an evaluation step toward Theorem 7.6 (#5790).
 
 ## Main results
 
+* `Cslib.Crypto.UHF.computableInPolyTime_xorHashTaggedWord`: the tag encoder is polynomial time.
 * `Cslib.Crypto.UHF.isOraclePPTOn_xorHashWordQueries`: the uniform evaluation certificate.
 * `Cslib.Crypto.UHF.run_xorHashWordQueries`: agreement with the finite XOR hash.
 * `Cslib.Crypto.UHF.isQueryBounded_xorHashWordQueries`: the evaluator uses at most one call per
@@ -53,6 +55,19 @@ open Cslib.Probability Turing.MultiTapeTM
 For valid positions `i < ℓ`, the prefix occupies exactly `ℓ` bits. -/
 @[expose] def xorHashTaggedWord (ℓ : ℕ) (block : List Bool) (i : ℕ) : List Bool :=
   (List.replicate i true ++ List.replicate (ℓ - i) false) ++ block
+
+/-- A computed block can be tagged in polynomial time when its cap and position
+are computed in unary. -/
+@[fun_prop]
+theorem computableInPolyTime_xorHashTaggedWord {α : Type} {input : α ↪ List Bool}
+    {ℓ i : α → ℕ} {block : α → List Bool}
+    (hℓ : ComputableInPolyTime ℓ input encUnary)
+    (hblock : ComputableInPolyTime block input encBits)
+    (hi : ComputableInPolyTime i input encUnary) :
+    ComputableInPolyTime (fun a => xorHashTaggedWord (ℓ a) (block a) (i a)) input encBits :=
+  ComputableInPolyTime.bitsAppend
+    (ComputableInPolyTime.bitsAppend ((ComputableInPolyTime.bitsReplicate true).comp hi)
+      ((ComputableInPolyTime.bitsReplicate false).comp (.unary_sub' hℓ hi))) hblock
 
 /-- Evaluate XOR-hash on at most the first `ℓ` blocks. The accumulator is initially
 `width` zero bits. A short reply reduces the accumulator's width, so malformed replies
@@ -106,10 +121,7 @@ theorem isOraclePPTOn_xorHashWordQueries :
       input (encList encBits) := by
     refine ComputableInPolyTime.mapWithInput
       ((ComputableInPolyTime.zipIdx encBits).comp (by fun_prop)) ?_
-    unfold xorHashTaggedWord
-    exact ComputableInPolyTime.bitsAppend (ComputableInPolyTime.bitsAppend
-      ((ComputableInPolyTime.bitsReplicate true).comp (by fun_prop))
-      ((ComputableInPolyTime.bitsReplicate false).comp (by fun_prop))) (by fun_prop)
+    exact computableInPolyTime_xorHashTaggedWord (by fun_prop) (by fun_prop) (by fun_prop)
   have hstep : IsOraclePPTOn (encProd encBits encBits) encBits
       (fun p : List Bool × List Bool =>
         (fun reply => List.zipWith Bool.xor p.1 (reply.take p.1.length)) <$>
@@ -127,24 +139,36 @@ theorem isOraclePPTOn_xorHashWordQueries :
   simpa only [encBits_apply, List.length_zipWith, Nat.add_zero] using
     Nat.min_le_left acc.length (reply.take acc.length).length
 
+/-- A position at most the cap uses a prefix of exactly the cap's length. -/
+private theorem length_xorHashPositionPrefix {ℓ i : ℕ} (hi : i ≤ ℓ) :
+    (List.replicate i true ++ List.replicate (ℓ - i) false).length = ℓ := by
+  simp only [List.length_append, List.length_replicate, Nat.add_sub_of_le hi]
+
 /-- Every valid tag occupies exactly `ℓ` bits, so fixed-width blocks give fixed-width requests. -/
 theorem length_xorHashTaggedWord {ℓ i : ℕ} (hi : i ≤ ℓ) (block : List Bool) :
     (xorHashTaggedWord ℓ block i).length = ℓ + block.length := by
-  simp only [xorHashTaggedWord, List.length_append, List.length_replicate]
-  omega
+  rw [xorHashTaggedWord, List.length_append, length_xorHashPositionPrefix hi]
+
+/-- Dropping the position prefix of an encoded request recovers the block. -/
+theorem drop_xorHashTaggedWord {ℓ i : ℕ} (hi : i ≤ ℓ) (block : List Bool) :
+    (xorHashTaggedWord ℓ block i).drop ℓ = block := by
+  rw [xorHashTaggedWord, List.drop_left' (length_xorHashPositionPrefix hi)]
+
+/-- Counting true bits in the position prefix of an encoded request recovers the index. -/
+theorem count_take_xorHashTaggedWord {ℓ i : ℕ} (hi : i ≤ ℓ) (block : List Bool) :
+    ((xorHashTaggedWord ℓ block i).take ℓ).count true = i := by
+  rw [xorHashTaggedWord, List.take_left' (length_xorHashPositionPrefix hi)]
+  simp [List.count_replicate]
 
 /-- A tagged request determines both the block and its valid position. -/
 theorem xorHashTaggedWord_injective (ℓ : ℕ) :
     Function.Injective (fun p : List Bool × Fin ℓ => xorHashTaggedWord ℓ p.1 p.2.val) := by
   rintro ⟨block, i⟩ ⟨block', j⟩ h
-  have hpre (k : Fin ℓ) :
-      (List.replicate k.val true ++ List.replicate (ℓ - k.val) false).length = ℓ := by
-    simp only [List.length_append, List.length_replicate]; omega
-  have hblock := congrArg (List.drop ℓ) h
-  simp only [xorHashTaggedWord, List.drop_left' (hpre _)] at hblock
-  have htag := congrArg (fun word => (word.take ℓ).count true) h
-  simp only [xorHashTaggedWord, List.take_left' (hpre _), List.count_append] at htag
-  exact Prod.ext hblock (Fin.ext (by simpa [List.count_replicate] using htag))
+  refine Prod.ext ?_ (Fin.ext ?_)
+  · simpa only [drop_xorHashTaggedWord i.isLt.le, drop_xorHashTaggedWord j.isLt.le] using
+      congrArg (List.drop ℓ) h
+  · simpa only [count_take_xorHashTaggedWord i.isLt.le, count_take_xorHashTaggedWord j.isLt.le]
+      using congrArg (fun word => (word.take ℓ).count true) h
 
 private theorem run_wordFold {α : Type} {width : ℕ} (request : α → List Bool)
     (f : α → BitString width) (table : List Bool → List Bool) (xs : List α)

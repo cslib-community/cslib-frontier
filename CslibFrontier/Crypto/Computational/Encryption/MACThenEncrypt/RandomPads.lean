@@ -551,4 +551,62 @@ theorem isOraclePPT_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ
       (hrun.bind_with (isOraclePPTOn_mteCIToPrfPost M ptLen hptLenPoly)))
     (ComputableInPolyTime.const false).isOraclePPTOn).isOraclePPT
 
+/-- **`mteCIToPrfDistinguisher` shifts query budgets by at most `1` (`q → q + 1`):** each oracle
+query inside `adv` triggers at most one PRF query via `mteCIToPrfHandler`, plus at most one
+additional PRF query at the end to check the candidate forgery ciphertext. -/
+theorem isQueryBounded_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ)
+    (adv : CIAdversary) (q m : ℕ) (x : List Bool)
+    (hq : ptLen (GeneratorReindex.parameter ptLen m) = m →
+      ProbOracleComp.IsQueryBounded (adv (GeneratorReindex.parameter ptLen m) []) q) :
+    ProbOracleComp.IsQueryBounded (mteCIToPrfDistinguisher M ptLen adv m x) (q + 1) := by
+  unfold mteCIToPrfDistinguisher
+  dsimp only
+  split_ifs with hmatch
+  · let k := GeneratorReindex.parameter ptLen m
+    have hkm : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
+        (ProbOracleComp.sample (M.keyGen k)) 0 :=
+      ProbOracleComp.IsQueryBounded.sample _
+    have hhandler : ∀ km (req : Unit × List Bool) (log : List (List Bool)),
+        ProbOracleComp.IsQueryBounded ((mteCIToPrfHandler M k m km req).run log) 1 :=
+      fun km req log => by
+        unfold mteCIToPrfHandler
+        dsimp only [StateT.run]
+        split_ifs
+        · have hs0 : ProbOracleComp.IsQueryBounded
+              (spec := fun _ : Unit × List Bool => List Bool)
+              (ProbOracleComp.sample (M.sign km req.2)) 0 :=
+            ProbOracleComp.IsQueryBounded.sample _
+          have hs1 : ProbOracleComp.IsQueryBounded
+              (spec := fun _ : Unit × List Bool => List Bool)
+              (ProbOracleComp.sample (BitString.sampleList m)) 0 :=
+            ProbOracleComp.IsQueryBounded.sample _
+          have hpad : ∀ r : List Bool, ProbOracleComp.IsQueryBounded
+              (spec := fun _ : Unit × List Bool => List Bool)
+              (List.take m <$> ProbOracleComp.query ((), r)) 1 := fun _ =>
+            (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+          simpa [Nat.zero_add, Nat.add_zero] using hs0.bind fun tag => hs1.bind fun r =>
+            (hpad r).bind fun pad =>
+              OracleComp.IsCostBounded.pure
+                (let ct := r ++ List.zipWith xor pad (encProd encBits encBits (req.2, tag))
+                 (ct, ct :: log)) 0
+        · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le 1)
+    have hfinal : ∀ km (out : List Bool × List (List Bool)),
+        ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
+          (if (!out.2.contains out.1 && out.1.length == 2 * m) = true then do
+            let pad ← List.take m <$> ProbOracleComp.query ((), List.take m out.1)
+            pure (mtePlaintextValid M k km (List.zipWith xor pad (List.drop m out.1)))
+          else pure false) 1 := fun km out => by
+      split_ifs
+      · have hpad : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
+            (List.take m <$> ProbOracleComp.query ((), List.take m out.1)) 1 :=
+          (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+        simpa [Nat.add_zero] using hpad.bind fun pad =>
+          OracleComp.IsCostBounded.pure
+            (mtePlaintextValid M k km (List.zipWith xor pad (List.drop m out.1))) 0
+      · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le 1)
+    simpa [Nat.zero_add] using hkm.bind fun km =>
+      (ProbOracleComp.IsCostBounded.run_interpret (hhandler km) (hq (beq_iff_eq.mp hmatch))
+        []).bind (hfinal km)
+  · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le (q + 1))
+
 end Cslib.Crypto
