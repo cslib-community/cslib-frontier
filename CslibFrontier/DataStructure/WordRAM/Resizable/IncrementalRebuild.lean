@@ -337,7 +337,8 @@ structure PagePairState where
   /-- Active incremental page promotion/demotion job. -/
   job : PageJob
 
-private def set2 {ι₁ ι₂ α : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
+/-- Update a two-argument map at key `(i, j)` to `v`. -/
+@[expose] def set2 {ι₁ ι₂ α : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
     (f : ι₁ → ι₂ → α) (i : ι₁) (j : ι₂) (v : α) : ι₁ → ι₂ → α :=
   Function.update f i (Function.update (f i) j v)
 
@@ -1096,7 +1097,8 @@ theorem maybeStartJob_of_idle {st : PagePairState} (h : st.job = .idle) :
   rw [h]
   rfl
 
-private def commitPromoteState (st : PagePairState) (s : Bool) : PagePairState :=
+/-- Commit a completed `.promote` job, moving one full page from tail to `fullPages s`. -/
+@[expose] def commitPromoteState (st : PagePairState) (s : Bool) : PagePairState :=
   let B := st.pageSize
   let Q := st.totalPages
   let q_s := st.fullPages s
@@ -1122,11 +1124,14 @@ private def commitPromoteState (st : PagePairState) (s : Bool) : PagePairState :
     ownerSide := Function.update (Function.update st.ownerSide p₁ s₂) p₂ s₁
     ownerVp := Function.update (Function.update st.ownerVp p₁ vp₂) p₂ vp₁ }
 
-private def commitDemoteSwapState (st : PagePairState) (s : Bool) : PagePairState :=
+/-- Commit a completed `.demoteSwap` job, swapping the freed page with `totalPages - 1` and
+entering `.demoteBuild`. -/
+@[expose] def commitDemoteSwapState (st : PagePairState) (s : Bool) : PagePairState :=
   { st.swapPhysPages (st.pageOf s (st.fullPages s - 1)) (st.totalPages - 1) with
     job := .demoteBuild s 0 }
 
-private def commitDemoteBuildState (st : PagePairState) (s : Bool) : PagePairState :=
+/-- Commit a completed `.demoteBuild` job, returning the freed page's capacity to tail `s`. -/
+@[expose] def commitDemoteBuildState (st : PagePairState) (s : Bool) : PagePairState :=
   let B := st.pageSize
   { st with
     fullPages := Function.update st.fullPages s (st.fullPages s - 1)
@@ -1134,7 +1139,8 @@ private def commitDemoteBuildState (st : PagePairState) (s : Bool) : PagePairSta
     tailHead := Function.update st.tailHead s ((st.tailHead s + 3 * B) % (4 * B))
     job := .idle }
 
-private def tickOne (st : PagePairState) : PagePairState × List PhysSwap :=
+/-- Execute one step of the active background promotion/demotion job without starting a new job. -/
+@[expose] def tickOne (st : PagePairState) : PagePairState × List PhysSwap :=
   let B := st.pageSize
   let Q := st.totalPages
   match st.job with
@@ -1166,7 +1172,7 @@ private def tickOne (st : PagePairState) : PagePairState × List PhysSwap :=
 
 /-- Advance one step of the active background promotion/demotion job (emitting at most `1`
 `PhysSwap`) and immediately launch the next pending job if `.idle` is reached. -/
-def tick (st : PagePairState) : PagePairState × List PhysSwap :=
+@[expose] def tick (st : PagePairState) : PagePairState × List PhysSwap :=
   let (st₁, sws) := st.tickOne
   (st₁.maybeStartJob, sws)
 
