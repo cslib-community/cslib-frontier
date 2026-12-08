@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Message
+public import CslibFrontier.Foundations.Control.Monad.Memoize
+public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Memoize
@@ -16,8 +18,8 @@ import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -34,6 +36,7 @@ forward one digest to the outer oracle, while malformed messages carry no query.
 
 ## Main results
 
+* `Cslib.Crypto.PRF.run_pmac0OuterReduction`: a shared lazy inner table and capped outer replies.
 * `Cslib.Crypto.PRF.isQueryBounded_pmac0OuterReduction`: at most one outer call per request.
 * `Cslib.Crypto.PRF.isOraclePPT_pmac0OuterReduction`: strict oracle PPT with unary width schedules.
 -/
@@ -75,6 +78,43 @@ noncomputable def pmac0OuterReduction (p ℓ width digestWidth outWidth : ℕ �
   Prod.fst <$> (OracleComp.interpret (OracleComp.sumHandler
     (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
     (pmac0OuterHandler (p n) (ℓ n) (width n) (digestWidth n) (outWidth n))) (A n aux)).run []
+
+/-- Run the outer reduction against an oracle on digest words. The adversary's valid
+messages share one lazy table of uniform tagged replies. A valid message sends its
+digest to `outer` and receives the capped reply. An invalid message returns the empty
+word without a call or a table update. -/
+theorem run_pmac0OuterReduction (p ℓ width digestWidth outWidth : ℕ → ℕ)
+    (A : OracleDistinguisher) (n : ℕ) (aux : List Bool)
+    (outer : List Bool → ProbComp (List Bool)) :
+    (pmac0OuterReduction p ℓ width digestWidth outWidth A n aux).run
+        (fun q => outer q.2) =
+      Prod.fst <$> ((A n aux).runState fun request =>
+        if pmac0MessageWordValid (p n) (ℓ n) (width n) request.2 then do
+          let digest ← (pmac0DigestQueries (ℓ n) (width n) (digestWidth n) request.2).runState
+            (fun q => memoize (fun _ => BitString.sampleList (digestWidth n)) q.2)
+          StateT.lift (List.take (outWidth n) <$> outer digest)
+        else pure []).run [] := by
+  let oracle : Unit × List Bool → ProbComp (List Bool) := fun q => outer q.2
+  have hrun : IsMonadHom (WordOracleComp Unit) ProbComp (fun {_} program => program.run oracle) :=
+    .mk' (fun a => ProbOracleComp.run_pure a oracle)
+      (fun program next => ProbOracleComp.run_bind program next oracle)
+  simp only [pmac0OuterReduction, ProbOracleComp.run_map]
+  apply congrArg (Functor.map Prod.fst)
+  rw [OracleComp.map_run_interpret hrun, ProbOracleComp.runState]
+  congr 2 with q cache
+  cases q with
+  | inl k =>
+    simp [OracleComp.sumHandler, StateT.lift]
+  | inr request =>
+    simp only [OracleComp.sumHandler, pmac0OuterHandler]
+    split_ifs
+    · change _ = (do
+        let digest ← pmac0SampledDigest (ℓ n) (width n) (digestWidth n) request.2
+        StateT.lift (List.take (outWidth n) <$> outer digest)).run cache
+      simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_map,
+        ProbOracleComp.run_query, StateT.run_bind, StateT.run_lift]
+      simp [oracle, bind_pure_comp]
+    · rfl
 
 private theorem pmac0TagStep_growth {digestWidth : ℕ} {req : Unit × List Bool}
     {cache : List (List Bool × List Bool)} {result : List Bool × List (List Bool × List Bool)}
