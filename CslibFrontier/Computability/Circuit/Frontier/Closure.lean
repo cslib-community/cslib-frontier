@@ -1324,8 +1324,8 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
         (A + η) * N.cycleRankOn W + η * V + C :=
       (hπ t_step ht_step t_step le_rfl (by omega)).2
     have hfront := hn s_eff V ρ_eff w_eff (by positivity) (Nat.cast_nonneg _)
-      (by linarith) (by cast_linarith [min_le_left a nW, min_le_right a nW])
-      (by cast_linarith [min_le_left a nW, min_le_right a nW]) (by linarith)
+      (by linarith) (by cast_linarith [min_le_right a nW])
+      (by cast_linarith [min_le_left a nW]) (by linarith)
     have hinv_le : 1 / (A + η) ≤ 1 / A := one_div_le_one_div_of_le hA (by linarith)
     have hmul_le : (1 + 1 / (A + η)) * (t : ℝ) ≤ L * t :=
       mul_le_mul_of_nonneg_right (by simp only [L]; linarith) (Nat.cast_nonneg (α := ℝ) t)

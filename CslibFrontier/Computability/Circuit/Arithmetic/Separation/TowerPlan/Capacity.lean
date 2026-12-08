@@ -145,8 +145,7 @@ private theorem moveCount_le_moveCap (hρ : StageRate FL ρ) (hρ1 : ρ ≤ 1)
     omega
   · exact ((moveCount_relay_le _ hx).trans (hedge (Fin.last J) e)).trans (Nat.le_add_left _ _)
   · refine (moveCount_vertex_le l).trans (Nat.cast_le (α := ℝ) |>.1 ?_)
-    cast_linarith [minUnits_le (lhat := lhat) (n := n) (o := o) (Uu := Uu) (A := A) hρ hρ1 l,
-      (U0.cast_nonneg : (0 : ℝ) ≤ U0)]
+    cast_linarith [minUnits_le (lhat := lhat) (n := n) (o := o) (Uu := Uu) (A := A) hρ hρ1 l]
 
 /-- **The tower plan obeys the rules** ([AnthropicVPVNP2026], proof of Theorem H.2, pp. 46–48),
 with the bound `moveCap` for the numbers of units of its moves; the rate `ρ ≤ 1` bounds the norms
@@ -258,8 +257,7 @@ theorem normBound_le (hm : 1 ≤ m) (hUu : Uu ≤ 2 * Fintype.card (T.X 0) * m)
     Uu * (lhat / X + 2 * A) ≤ 2 * X * m * (lhat / X + 2 * X) := by gcongr
     _ = 2 * m * (X * (lhat / X) + 2 * X ^ 2) := by ring
     _ ≤ _ := by gcongr; exact Nat.mul_div_le lhat X
-  have h1 : (1 : ℝ) ≤ m * (lhat + 2 * (X : ℝ) ^ 2) := by
-    cast_nlinarith [Nat.one_le_pow 2 X hX, Nat.cast_nonneg (α := ℝ) lhat]
+  have h1 : (1 : ℝ) ≤ m * (lhat + 2 * (X : ℝ) ^ 2) := by cast_nlinarith
   have p1 : √h * (r * X / 2) * startBound T Uu A lhat ≤
       √h * (r * X / 2) * (2 * m * (lhat + 2 * (X : ℝ) ^ 2)) :=
     mul_le_mul_of_nonneg_left (by exact_mod_cast hn) (by positivity)

@@ -826,10 +826,7 @@ private theorem eventually_poly_mul_two_pow_nthRoot_le {r_w : ℕ} (hr : 0 < r_w
   rw [pow_one] at hln
   have hmul : 2 * ((d : ℝ) + 1) * (Nat.nthRoot r_w n : ℝ) ≤ (n : ℝ) ^ ε :=
     (mul_le_mul_of_nonneg_left (nthRoot_le_rpow_real hr n) (by positivity)).trans hsn
-  have hCsz : (C.size : ℝ) ≤ (C.size : ℝ) * ((Nat.log 2 (n + 1) : ℝ) + 1) :=
-    le_mul_of_one_le_right (Nat.cast_nonneg _) (by cast_linarith)
-  cast_nlinarith [Nat.cast_nonneg (α := ℝ) (Nat.log 2 (n + 1)),
-    Nat.cast_nonneg (α := ℝ) (Nat.nthRoot r_w n)]
+  cast_nlinarith
 
 /-- For `0 < ε < δ < 1`, `0 < c₀`, and `c : ℕ`, eventually:
 (a) `(n : ℝ) ^ ε ≤ (n : ℝ) - (c₀ / 2) * (n : ℝ) ^ δ`,

@@ -77,7 +77,7 @@ private theorem minUnits_lt (hb : 0 < b) {L : Target T m A → ℕ} {w : ℕ} (h
   have h2 : √(T.NN2 fun _ => w) ≤ (b * s * w : ℕ) :=
     (Real.sqrt_le_sqrt hN).trans_eq (Real.sqrt_sq (Nat.cast_nonneg _))
   have h3 : (l.minUnits L : ℝ) ≤ (b * s * w : ℕ) + 1 := by
-    refine le_of_mul_le_mul_left ?_ (by cast_linarith [FL.scale_pos] : (0 : ℝ) < FL.scale)
+    refine le_of_mul_le_mul_left ?_ (Nat.cast_pos.2 FL.scale_pos)
     cast_nlinarith [FL.scale_pos, Nat.cast_nonneg (α := ℝ) (b * s * w)]
   have : l.minUnits L ≤ b * s * w + 1 := by exact_mod_cast h3
   omega

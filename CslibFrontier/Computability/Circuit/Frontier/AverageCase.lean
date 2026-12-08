@@ -136,17 +136,14 @@ theorem correlation_mul_card_eq_sum [Fintype ι] [Fintype U] [DecidableEq ι] [N
     correlation S T * Fintype.card (ι → U) =
       ∑ x, if (x ∈ S ↔ x ∈ T) then (1 : ℝ) else -1 := by
   have hN : (0 : ℝ) < Fintype.card (ι → U) := mod_cast Fintype.card_pos
-  have hsplit : ((Finset.univ.filter fun x : ι → U => x ∈ S ↔ x ∈ T).card : ℝ) +
-      (Finset.univ.filter fun x : ι → U => ¬(x ∈ S ↔ x ∈ T)).card = Fintype.card (ι → U) :=
-    mod_cast (Finset.card_filter_add_card_filter_not (fun x : ι → U => x ∈ S ↔ x ∈ T)).trans
-      Finset.card_univ
   have hagree : agreement S T * Fintype.card (ι → U) =
       (Finset.univ.filter fun x : ι → U => x ∈ S ↔ x ∈ T).card := by
     rw [agreement, Nat.card_eq_fintype_card, div_mul_cancel₀ _ hN.ne', ncard_eq_toFinset_card',
       Set.toFinset_ofPred]
   rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul, mul_one,
     mul_neg_one, correlation_eq_two_mul_agreement_sub_one, sub_mul, mul_assoc, hagree]
-  linarith
+  cast_linarith [(Finset.card_filter_add_card_filter_not (fun x : ι → U => x ∈ S ↔ x ∈ T)).trans
+    Finset.card_univ]
 
 end Correlation
 
@@ -429,13 +426,10 @@ theorem multiaryAverageCaseBound_of_layoutBound {A : ℝ} (hA : 0 < A) (hlayout 
       refine hπ.trans (add_le_add_three (mul_le_mul_of_nonneg_left ?_ (by linarith)) le_rfl le_rfl)
       dsimp only [e]; cast_linarith
     have hVκ : (V : ℝ) ≤ κ * (n + c.multiarySize + 1) := by
-      have hVR : (V : ℝ) ≤ 4 * (c.multiarySize + q + (c.multiarySize + n) * (q : ℝ) ^ q) + 3 :=
-        mod_cast (Compiler.card_vertex_le hfan').trans
-          (Nat.add_le_add_right (Nat.mul_le_mul_left 4 (c'.innerSize_le_size.trans hsize_c')) 3)
       simp only [κ, one_div]
-      nlinarith [Nat.cast_nonneg (α := ℝ) n, Nat.cast_nonneg (α := ℝ) c.multiarySize,
-        Nat.cast_nonneg (α := ℝ) q, pow_nonneg (Nat.cast_nonneg (α := ℝ) q) q,
-        inv_nonneg.mpr (Real.log_nonneg one_le_two)]
+      cast_nlinarith [(Compiler.card_vertex_le hfan').trans
+          (Nat.add_le_add_right (Nat.mul_le_mul_left 4 (c'.innerSize_le_size.trans hsize_c')) 3),
+        pow_nonneg (Nat.cast_nonneg (α := ℝ) q) q, inv_nonneg.mpr (Real.log_nonneg one_le_two)]
     have hmargin := hn c.multiarySize V w (Nat.cast_nonneg _) (Nat.cast_nonneg _) hVκ hsize hsupply
     have hlog : Real.logb q ((K' n ^ 3 * (V + 1) * q ^ (w + 4) : ℕ) : ℝ) ≤
         (1 - A * ε / 2) * n := by

@@ -458,13 +458,7 @@ theorem logb_ncard_frontierValues_le_quarter_sub {c : Circuit σ n m} (hfan : c.
   set W := cutWires c (π.initial t)
   set D₀ := c.program.depthOneDetermined W
   have harb := logb_ncard_frontierValues_le_arborescence_depthOne hfan I Acc π t X
-  have hamort : (twoCappedClauseEdges c.program I W : ℝ) ≤
-      (clauseCappedEdges c.program I (W \ D₀) : ℝ) + 4 * (D₀.ncard : ℝ) := by
-    exact_mod_cast twoCappedClauseEdges_le_add_four_mul hfan I W
-  have hcap_nn : (0 : ℝ) ≤ (clauseCappedEdges c.program I (W \ D₀) : ℝ) := Nat.cast_nonneg _
-  have hroot_nn : (0 : ℝ) ≤ ((clauseActiveRoots c.program I (W \ D₀)).ncard : ℝ) :=
-    Nat.cast_nonneg _
-  linarith
+  cast_linarith [twoCappedClauseEdges_le_add_four_mul hfan I W]
 
 end OutForest
 

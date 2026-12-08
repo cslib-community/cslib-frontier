@@ -227,12 +227,9 @@ private theorem finite_bisection_supply_demand {V_fin E_fin : Type}
     have hB_sub : {j | leaf j ∈ Bset} ⊆ {j | leaf j ∈ lay.initial t} := fun _ hj => hj.1
     have hinit_sub : {j | leaf j ∈ lay.initial t} ⊆ {j | leaf j ∈ Bset} ∪ {j | leaf j ∈ W} :=
       fun j hj => (em (leaf j ∈ W)).elim Or.inr fun hjW => Or.inl ⟨hj, hjW⟩
-    have hB_le : ({j | leaf j ∈ Bset}.ncard : ℝ) ≤ ((m / 2 : ℕ) : ℝ) := by
-      exact_mod_cast (ncard_le_ncard hB_sub (toFinite _)).trans_eq hXt
-    have hB_ge : ((m / 2 : ℕ) : ℝ) ≤
-        ({j | leaf j ∈ Bset}.ncard : ℝ) + ({j | leaf j ∈ W}.ncard : ℝ) := by
-      exact_mod_cast hXt ▸ (ncard_le_ncard hinit_sub (toFinite _)).trans (ncard_union_le _ _)
-    rcases hclosed_dich Bset hB_cut with hBs | hBl <;> linarith
+    rcases hclosed_dich Bset hB_cut with hBs | hBl <;>
+      cast_linarith [(ncard_le_ncard hB_sub (toFinite _)).trans_eq hXt,
+        hXt ▸ (ncard_le_ncard hinit_sub (toFinite _)).trans (ncard_union_le _ _)]
   have hw_ρ_le : w_r * (G.cycleRankOn W : ℝ) ≤ w_r * ((s : ℝ) + 1) - m + (slack + e_defic) := by
     linarith [hρ_comp W hW_cut (G.ncard_component_le_ncard_touching_add_one _)]
   have hw_front_le : w_r * ((G.frontier lay t).ncard : ℝ) ≤
@@ -334,15 +331,14 @@ private theorem eventually_compiledQuantumNet_contradiction {d : ℕ} {A : ℝ} 
   set η : ℝ := min A (A * ε₀ / (4 * Bcoef))
   have hη : 0 < η := lt_min hA (by positivity)
   obtain ⟨C_lay, hC_lay⟩ := hlayout.exists_layout_componentwise hη
-  set defic : ℕ → ℕ := fun n => 4 * (2 * Nat.sqrt n + 1) + 6
-  have herr_o : (fun n : ℕ => (w_r + 2 * c_edge * A) * (defic n : ℝ) +
+  have herr_o : (fun n : ℕ => (w_r + 2 * c_edge * A) *
+      ((4 * (2 * Nat.sqrt n + 1) + 6 : ℕ) : ℝ) +
       (w_r + c_edge * (2 * A * w_r + w_r * |C_lay|))) =o[atTop] fun n => (n : ℝ) :=
     (isLittleO_sqrt_defic.const_mul_left _).add (isLittleO_const_id_atTop _).natCast_atTop
   filter_upwards [herr_o.eventually_le_mul (show (0 : ℝ) < w_r * c_edge * A * ε₀ / 4 by positivity),
     isLittleO_sqrt_defic.eventually_le_mul (by norm_num : (0 : ℝ) < 1 / 16),
     eventually_ge_atTop 24] with n herrn hdef_n hn24
   have hn24_r : (24 : ℝ) ≤ n := mod_cast hn24
-  have hdn : 4 * (defic n : ℝ) + 4 ≤ 1 / 2 * n := by dsimp only [defic]; linarith
   refine ⟨hn24, fun {_ _ _ C} net leaf hsize_orig hcr_bound hρ_comp => ?_⟩
   have hsize : (twoQubitCount C : ℝ) ≤ (1 + w_r / (2 * c_edge * A) - ε₀) * n :=
     hsize_orig.trans (mul_le_mul_of_nonneg_right
@@ -356,20 +352,18 @@ private theorem eventually_compiledQuantumNet_contradiction {d : ℕ} {A : ℝ} 
   have hn_nn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
   have hm_pos : 1 ≤ m_fn n := mod_cast
     (one_le_mul_of_one_le_of_one_le hw_ge_one (by linarith)).trans_eq (hm_eq n).symm
-  have he_add_le : (c_slack : ℝ) + (e_fn n : ℝ) ≤ (defic n : ℝ) := mod_cast he_le n
   have hfin := finite_bisection_supply_demand (w_r := w_r) (e_defic := (e_fn n : ℝ)) net.G lay
     (by positivity) (fun t ht => hlay t ht t le_rfl (by omega)) hm_pos hw_pos_r leaf hc_edge
     (hbis_M n) hcr_bound hρ_r
-    (by rw [hm_eq n]; linarith [mul_le_mul_of_nonneg_right hw_ge_one hn_nn,
+    (by rw [hm_eq n]; cast_linarith [he_le n, mul_le_mul_of_nonneg_right hw_ge_one hn_nn,
       mul_le_mul_of_nonneg_right hγ_le hn_nn])
   have h4B : 0 < 4 * Bcoef := by positivity
-  have hwA_nn : 0 ≤ w_r + 2 * c_edge * A := by positivity
   exact step_contradiction_of_supply_demand (C_lay := C_lay) (w_r := w_r) (c_edge := c_edge)
     (γ_coeff := γ_coeff) (sub_err := (c_slack : ℝ) + (e_fn n : ℝ))
     hA hη (min_le_left _ _) hw_ge_one hc_edge hε₀ hn24_r (Nat.cast_nonneg _)
     hγ_nn (by positivity) hsize net.card_V_le
     (by linarith [(le_div_iff₀ h4B).mp (min_le_right A (A * ε₀ / (4 * Bcoef)))]) hγ_bound
-    (by linarith [mul_le_mul_of_nonneg_left he_add_le hwA_nn, herrn])
+    (by cast_nlinarith [he_le n, herrn, mul_pos hc_edge hA])
     (by rw [hm_eq n] at hfin; linarith)
 
 private theorem switched_coeff_eq (k c_sw : ℝ) (hk : k ≠ 0)

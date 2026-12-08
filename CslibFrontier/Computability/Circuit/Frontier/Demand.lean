@@ -135,7 +135,7 @@ theorem eventually_lt_of_demand {A : ℝ} (hA : 0 < A) {κ : ℝ} (hκ : 0 ≤ �
   have hBn : η * B * n = η / A * n + η * κ * (2 + 1 / A) * n := by rw [hB_def]; ring
   have hηBn : η * B * n ≤ A * ε / 2 * n := mul_le_mul_of_nonneg_right hηB (Nat.cast_nonneg n)
   have hδn : δ * n = A * ε * n / 10 := by rw [hδ_def]; ring
-  cast_linarith [le_abs_self C, mul_pos (mul_pos hA hε) (show (0 : ℝ) < n by cast_linarith)]
+  cast_nlinarith [le_abs_self C, mul_pos hA hε]
 
 /-- **Demand with a margin.** Below `(1 + 1/A - ε) n`, the frontier, the error, and the
 logarithmic term fall short of `n` by the linear margin `A ε n / 2`: for some slack `η > 0`,
