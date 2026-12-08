@@ -13544,7 +13544,6 @@ public import CslibFrontier.Computability.Machines.Turing.SingleTape.Sweep
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Plinko
 public import CslibFrontier.Computability.Circuit.Rational.Deformation
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.AmplifiedConcrete
 public import CslibFrontier.Algorithms.PointerMachine.MergeSort
 public import CslibFrontier.Computability.Circuit.Boolean.PUniform
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
