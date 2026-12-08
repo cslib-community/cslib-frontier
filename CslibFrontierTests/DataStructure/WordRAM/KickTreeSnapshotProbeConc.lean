@@ -158,14 +158,8 @@ private theorem test_toOuterMeasure_snapshotProbeSum_gt_le_small :
       ((Nat.pow_le_pow_right two_pos (by omega : 6 ≤ bMinKick c)).trans le_rfl)
   have hlt_cut : FeistelQuotient.keyBits U <
       SuccinctWhp.bWhp n_max + cubbyExp n_max + 3 * Dynamic.logLogFactor n_max + 1 := by
-    have hlog := log_ge_big_of_kickThreshold (c := c) (n_max := n_max) le_rfl
-    have h1 : 2 ^ 64 < Nat.log 2 n_max :=
-      lt_of_lt_of_le (by norm_num : 2 ^ 64 < 64000000000000000000) hlog
-    have h2 : 2 ^ 64 < Nat.clog 2 (max n_max 4) :=
-      h1.trans_le ((Nat.log_mono_right ((le_max_left n_max 4).trans
-        (Nat.le_pow_clog Nat.one_lt_two _))).trans_eq (Nat.log_pow Nat.one_lt_two _))
     have hll : 65 ≤ Dynamic.logLogFactor n_max :=
-      (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr h2
+      sixtyFive_le_logLogFactor (c := c) (n_max := n_max) le_rfl
     have hkey : FeistelQuotient.keyBits U = 1 := by decide
     omega
   exact ⟨by omega, hlt_cut, singleKeyOps U, singleKeyOps_selected,

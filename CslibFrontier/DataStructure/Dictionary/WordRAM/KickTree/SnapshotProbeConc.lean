@@ -12,14 +12,11 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCo
 import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.NRProbeBound
 import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedConc
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.Probability.KWiseIndependent.Restriction
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -1183,8 +1180,7 @@ private theorem snapCubby_score_mean_le {c U k n_max : ℕ}
         (hashFromRestr ctx.wg fc ((probeDomainFc ctx.wg fc).restrict (H_pi bots))) : ℝ) / M_cap) ≤
       1148 * (n_max : ℝ) * ((max (Nat.iterLog (k + 1) n_max) 1 : ℕ) : ℝ) / M_cap := by
   intro M_cap H_pi
-  have hM_cap_pos : 0 < M_cap :=
-    mul_pos (Nat.cast_pos.mpr (Nat.two_pow_pos (cubbyExp n_max))) (by positivity)
+  have hM_cap_pos : 0 < M_cap := mCap_pos n_max
   rw [le_div_iff₀ hM_cap_pos, Finset.sum_mul]
   have hfc_exp fc :
       (𝔼 bots : ProbeBots c n_max, (snapCubbyScore (k := k) ctx fc
@@ -1241,8 +1237,7 @@ private theorem snapCubby_dens_abs_le {c U k n_max : ℕ} (hth : kickThreshold c
   let M_n := max (Nat.iterLog (k + 1) n_max) 1
   have hM_n_pos : 0 < M_n := by dsimp only [M_n]; positivity
   let M_cap : ℝ := (cubbySize n_max : ℝ) * ((1 + cubbyExp n_max : ℕ) : ℝ)
-  have hM_cap_pos : 0 < M_cap :=
-    mul_pos (Nat.cast_pos.mpr (Nat.two_pow_pos (cubbyExp n_max))) (by positivity)
+  have hM_cap_pos : 0 < M_cap := mCap_pos n_max
   have hscore_Icc : ∀ fc ∈ (Finset.univ : Finset _), ∀ ρ,
       (snapCubbyScore (k := k) ctx fc (hashFromRestr ctx.wg fc ρ) : ℝ) / M_cap ∈ Set.Icc 0 1 := by
     intro fc _ ρ
@@ -1290,8 +1285,7 @@ private theorem toOuterMeasure_evSnap_fiber_ofReal {c U k n_max : ℕ}
   have habs := snapCubby_dens_abs_le hth ctx tops hg hmean
   let M_n := max (Nat.iterLog (k + 1) n_max) 1
   let M_cap : ℝ := (cubbySize n_max : ℝ) * ((1 + cubbyExp n_max : ℕ) : ℝ)
-  have hM_cap_pos : 0 < M_cap :=
-    mul_pos (Nat.cast_pos.mpr (Nat.two_pow_pos (cubbyExp n_max))) (by positivity)
+  have hM_cap_pos : 0 < M_cap := mCap_pos n_max
   let F : Finset (ProbeBots c n_max) := {bots : ProbeBots c n_max | 1300 * n_max * M_n <
     ∑ fc, snapCubbyScore ctx fc (cubbyKickHash c U k n_max (overSeeds01 c U n_max s0 s1
       ((probeEquiv23 c U n_max).symm (tops, bots))))}
@@ -1335,11 +1329,11 @@ private theorem toOuterMeasure_evSnap_fiber_le {c U k n_max : ℕ}
           ∑ fc, snapCubbyScore ctx fc (cubbyKickHash c U k n_max
             (overSeeds01 c U n_max s0 s1 ((probeEquiv23 c U n_max).symm (tops, bots))))} ≤
       1 / (256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)) := by
-  refine (toOuterMeasure_evSnap_fiber_ofReal hth hkey ctx tops hg).trans ?_
-  have hn_pos : (0 : ℝ) < n_max := by have := sixtyFour_le_nMax_of_th hth; positivity
-  rw [one_div, ENNReal.ofReal_inv_of_pos (by positivity), ← one_div,
-    ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_ofNat, ENNReal.ofReal_pow hn_pos.le,
-    ENNReal.ofReal_natCast]
+  refine (toOuterMeasure_evSnap_fiber_ofReal hth hkey ctx tops hg).trans_eq ?_
+  have hn64 : 64 ≤ n_max := sixtyFour_le_nMax_of_th hth
+  have hden_pos : 0 < 256 * n_max ^ (SuccinctWhp.cEff c + 4) :=
+    Nat.mul_pos (by decide) (pow_pos (by omega) _)
+  simpa using ENNReal.ofReal_div_natCast 1 (256 * n_max ^ (SuccinctWhp.cEff c + 4)) hden_pos
 
 /-! ### Section 5: Witness construction, `keyBits` dispatch, and cross-cubby bounds -/
 
@@ -1510,37 +1504,29 @@ private theorem ennreal_24_div_256_le {c n_max : ℕ} (hth : kickThreshold c ≤
     (23 : ℝ≥0∞) / (256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)) +
       1 / (256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)) ≤
       1 / (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
-  rw [← ENNReal.add_div, show (23 : ℝ≥0∞) + 1 = 24 by norm_num]
   have hn64 : 64 ≤ n_max := sixtyFour_le_nMax_of_th hth
   have hn_pos : 0 < n_max := by omega
-  have hn2 : (2 : ℝ≥0∞) ≤ (n_max : ℝ≥0∞) := by exact_mod_cast (by omega : 2 ≤ n_max)
-  have hden_le : 24 * (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) ≤
-      256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4) := by
-    rw [pow_succ (n_max : ℝ≥0∞) (SuccinctWhp.cEff c + 3)]
-    calc 24 * (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3))
-        = 384 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3) := by ring
-      _ ≤ 512 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3) := by gcongr; norm_num
-      _ = 256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3) * 2 := by ring
-      _ ≤ 256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3) * (n_max : ℝ≥0∞) := by gcongr
-      _ = 256 * ((n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3) * (n_max : ℝ≥0∞)) := by ring
-  have hpow_ne : (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3) ≠ 0 :=
-    pow_ne_zero _ (Nat.cast_ne_zero.mpr hn_pos.ne')
-  have hpow_top : (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3) ≠ ⊤ :=
-    ENNReal.pow_ne_top (ENNReal.natCast_ne_top _)
-  have hpow4_ne : (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4) ≠ 0 :=
-    pow_ne_zero _ (Nat.cast_ne_zero.mpr hn_pos.ne')
-  have hpow4_top : (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4) ≠ ⊤ :=
-    ENNReal.pow_ne_top (ENNReal.natCast_ne_top _)
-  rw [ENNReal.div_le_iff_le_mul (Or.inl (mul_ne_zero (by norm_num) hpow4_ne))
-    (Or.inl (ENNReal.mul_ne_top (by norm_num) hpow4_top))]
-  calc (24 : ℝ≥0∞)
-      = (1 / (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3))) *
-          (24 * (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3))) := by
-        rw [one_div, mul_comm, mul_assoc,
-          ENNReal.mul_inv_cancel (mul_ne_zero (by norm_num) hpow_ne)
-            (ENNReal.mul_ne_top (by norm_num) hpow_top), mul_one]
-    _ ≤ (1 / (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3))) *
-          (256 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4)) := by gcongr
+  have hden1 : (256 : ℝ≥0∞) * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4) =
+      ((256 * n_max ^ (SuccinctWhp.cEff c + 4) : ℕ) : ℝ≥0∞) := by
+    push_cast
+    rfl
+  have hden2 : (16 : ℝ≥0∞) * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3) =
+      ((16 * n_max ^ (SuccinctWhp.cEff c + 3) : ℕ) : ℝ≥0∞) := by
+    push_cast
+    rfl
+  rw [← ENNReal.add_div, show (23 : ℝ≥0∞) + 1 = ((24 : ℕ) : ℝ≥0∞) by norm_num, hden1, hden2,
+    show (1 : ℝ≥0∞) = ((1 : ℕ) : ℝ≥0∞) by norm_num,
+    ENNReal.natCast_div_le_natCast_div_iff
+      (Nat.mul_ne_zero (by decide) (pow_ne_zero _ hn_pos.ne'))
+      (Nat.mul_ne_zero (by decide) (pow_ne_zero _ hn_pos.ne'))]
+  calc 24 * (16 * n_max ^ (SuccinctWhp.cEff c + 3))
+      = 384 * n_max ^ (SuccinctWhp.cEff c + 3) := by ring
+    _ ≤ (256 * 2) * n_max ^ (SuccinctWhp.cEff c + 3) := Nat.mul_le_mul_right _ (by decide)
+    _ ≤ (256 * n_max) * n_max ^ (SuccinctWhp.cEff c + 3) :=
+        Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 256 (by omega))
+    _ = 1 * (256 * n_max ^ (SuccinctWhp.cEff c + 4)) := by
+        rw [pow_succ']
+        ring
 
 private theorem cubbyKickHash_overSeeds01_proj {c U k n_max : ℕ}
     (θ : KickSeedPrefix c U n_max 32) :
