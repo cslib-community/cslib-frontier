@@ -83,8 +83,9 @@ theorem succProbability_seedRecoveryGame_seedSearch (P : LinearCongruential) [Ne
       (seedRecoveryGame P fun (r₁, r₂, r₃) => P.seedSearch r₁ r₂ r₃) = 1 :=
   succProbability_seedRecoveryGame_of_forall P hw fun hs => P.seedSearch_eq hw hshort hs
 
-/-- Degenerate `P.q ≤ P.w` boundary: every state below `P.q` outputs `0`, so every adversary sees
-only `(0, 0, 0)` and recovers the uniform seed with probability at most `(P.q : ℝ≥0)⁻¹`. -/
+/-- Degenerate `P.q ≤ P.w` boundary: every state below `P.q` outputs `0`, so every deterministic
+adversary sees only `(0, 0, 0)` and recovers the uniform seed with probability at most
+`(P.q : ℝ≥0)⁻¹`. -/
 theorem succProbability_seedRecoveryGame_le_inv_of_le (P : LinearCongruential) [NeZero P.q]
     (hle : P.q ≤ P.w) (A : ℕ × ℕ × ℕ → ℕ) :
     Game.succProbability (seedRecoveryGame P A) ≤ (P.q : ℝ≥0)⁻¹ := by
