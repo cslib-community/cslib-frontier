@@ -22,7 +22,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Game.HiddenBit
@@ -2871,6 +2870,33 @@ private theorem isQueryBounded_uncapped_pk {F : DecodablePrimeOrderGroupFamily}
     exact (hqle _).trans (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by omega) dq))
   exact hqb.mono hq_le
 
+private theorem exists_uncapped_challenges {d : ℕ → F.Desc} {users : ℕ → ℕ}
+    (hd : ComputableInPolyTime d encUnary F.encDesc)
+    (husers : ComputableInPolyTime users encUnary encUnary)
+    {A : ℕ → List Bool → WordOracleComp Unit Bool} (hA : IsOraclePPT encBool A) :
+    ∃ challenges : ℕ → ℕ, ComputableInPolyTime challenges encUnary encUnary ∧
+      ∀ n, ∀ desc ∈ (PMF.pure (d n)).support, ∀ pks : List (F.Carrier desc),
+        pks.length = users n →
+        (A n (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, desc, pks⟩)).IsQueryBounded
+          (challenges n) := by
+  obtain ⟨Q₀, _, hQ₀, hbounds⟩ := hA.exists_computable_queryBound
+  obtain ⟨cq, dq, hqle⟩ := polynomiallyBounded_iff_le.mp hQ₀
+  obtain ⟨ce, ke, hele⟩ := F.exists_length_encode_le
+  let dLen : ℕ → ℕ := fun n => (F.encDesc (d n)).length
+  let pkBound : ℕ → ℕ :=
+    fun n => 2 * n + 2 * dLen n + users n * (2 * (ce * (dLen n + 1) ^ ke) + 2) + 2
+  let challenges : ℕ → ℕ := fun n => cq * (n + pkBound n + 1) ^ dq
+  have hdLen : ComputableInPolyTime dLen encUnary encUnary :=
+    (ComputableInPolyTime.encoding_length F.encDesc).comp hd
+  have hpkBound : ComputableInPolyTime pkBound encUnary encUnary := by
+    unfold pkBound
+    polytime
+  have hch : ComputableInPolyTime challenges encUnary encUnary := by
+    unfold challenges
+    polytime
+  exact ⟨challenges, hch,
+    isQueryBounded_uncapped_pk d users challenges Q₀ A hele hqle hbounds (fun _ => rfl)⟩
+
 /-- Ideal-sampling step toward `DDH.multiUserAdaptiveUncappedProb_indcpa`, **not** an
 executable-scheme endpoint: `multiUserAdaptiveUncappedGame` draws user keys and encryption
 exponents exactly uniformly from `PMF.uniformOfFintype (ZMod (F.order (d n)))`. -/
@@ -2883,26 +2909,7 @@ theorem DDH.multiUserAdaptiveUncapped_indcpa_ideal {d : ℕ → F.Desc} {users :
         (F.multiUserAdaptiveUncappedGame (PMF.pure ∘ d) users A false n)
         (F.multiUserAdaptiveUncappedGame (PMF.pure ∘ d) users A true n)) := by
   intro A hA
-  obtain ⟨Q₀, _, hQ₀, hbounds⟩ := hA.exists_computable_queryBound
-  obtain ⟨cq, dq, hqle⟩ := polynomiallyBounded_iff_le.mp hQ₀
-  obtain ⟨ce, ke, hele⟩ := F.exists_length_encode_le
-  let dLen : ℕ → ℕ := fun n => (F.encDesc (d n)).length
-  let pkBound : ℕ → ℕ :=
-    fun n => 2 * n + 2 * dLen n + users n * (2 * (ce * (dLen n + 1) ^ ke) + 2) + 2
-  let challenges : ℕ → ℕ := fun n => cq * (n + pkBound n + 1) ^ dq
-  have hdLen : ComputableInPolyTime dLen encUnary encUnary :=
-    (ComputableInPolyTime.encoding_length F.encDesc).comp hd
-  have hpkBound : ComputableInPolyTime pkBound encUnary encUnary := by
-    open Turing.MultiTapeTM.ComputableInPolyTime in
-    have hp := unary_mul' (const 2) (unary_mul' (const ce)
-      ((unary_pow ke).comp (unary_add' hdLen (const 1))))
-    exact unary_add' (unary_add' (unary_add' (unary_mul' (const 2) id')
-      (unary_mul' (const 2) hdLen)) (unary_mul' husers (unary_add' hp (const 2)))) (const 2)
-  have hch : ComputableInPolyTime challenges encUnary encUnary := by
-    open Turing.MultiTapeTM.ComputableInPolyTime in
-    exact unary_mul' (const cq) ((unary_pow dq).comp
-      (unary_add' (unary_add' id' hpkBound) (const 1)))
-  have hcap := isQueryBounded_uncapped_pk d users challenges Q₀ A hele hqle hbounds (fun _ => rfl)
+  obtain ⟨challenges, hch, hcap⟩ := exists_uncapped_challenges (F := F) hd husers hA
   have hneg := DDH.multiUserAdaptive_indcpa_ideal hDDH husers hch A hA
   refine negligible_of_le hneg fun n => le_of_eq ?_
   rw [F.multiUserAdaptiveUncappedGame_eq_multiUserAdaptiveGame_of_isQueryBounded
@@ -3240,22 +3247,7 @@ theorem DDH.multiUserAdaptiveUncappedProb_indcpa {d : ℕ → F.Desc} {users : �
         (ProbComp.eval (F.multiUserAdaptiveUncappedProbGame d users A false n))
         (ProbComp.eval (F.multiUserAdaptiveUncappedProbGame d users A true n))) := by
   intro A hA
-  obtain ⟨Q₀, _, hQ₀, hbounds⟩ := hA.exists_computable_queryBound
-  obtain ⟨cq, dq, hqle⟩ := polynomiallyBounded_iff_le.mp hQ₀
-  obtain ⟨ce, ke, hele⟩ := F.exists_length_encode_le
-  let dLen : ℕ → ℕ := fun n => (F.encDesc (d n)).length
-  let pkBound : ℕ → ℕ :=
-    fun n => 2 * n + 2 * dLen n + users n * (2 * (ce * (dLen n + 1) ^ ke) + 2) + 2
-  let challenges : ℕ → ℕ := fun n => cq * (n + pkBound n + 1) ^ dq
-  have hdLen : ComputableInPolyTime dLen encUnary encUnary :=
-    (ComputableInPolyTime.encoding_length F.encDesc).comp hd
-  have hpkBound : ComputableInPolyTime pkBound encUnary encUnary := by
-    unfold pkBound
-    polytime
-  have hch : ComputableInPolyTime challenges encUnary encUnary := by
-    unfold challenges
-    polytime
-  have hcap := isQueryBounded_uncapped_pk d users challenges Q₀ A hele hqle hbounds (fun _ => rfl)
+  obtain ⟨challenges, hch, hcap⟩ := exists_uncapped_challenges (F := F) hd husers hA
   have hneg := DDH.multiUserAdaptiveProb_indcpa hDDH husers hch A hA
   refine negligible_of_le hneg fun n => le_of_eq ?_
   have hcap_n : ∀ pks : List (F.Carrier (d n)), pks.length = users n →
