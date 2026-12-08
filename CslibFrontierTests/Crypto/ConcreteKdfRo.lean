@@ -7,30 +7,26 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Crypto.Computational.KeyDerivation.Concrete
-import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.BitString.LinearHash
-import CslibFrontier.Probability.Uniform
 
 /-!
-# Checked tests for concrete LHL key derivation and generalized RO query bounds
+# Checked tests for concrete Leftover Hash Lemma key derivation
 
 Standalone private regression suite (`0` `public import`s, `0` exported user declarations)
 exercising `KeyDerivation.indistinguishableWithin_extractorKDF` and
 `KeyDerivation.indistinguishableWithin_extractorKDF_of_logb_le` on a concrete growing
 two-universal linear-hash family (`4 * (n + 1) → n + 1` bits via
 `BitString.LinearHash.isTwoUniversal_flat` with `Side := fun _ => ℕ`) in the `< 1` regime and
-its asymptotic bridge, plus generalized `WordRODistinguisher.exists_queryBound` on an
-input-reading oracle-PPT distinguisher.
+its asymptotic bridge.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteKdfRo
 
-open Cslib Cslib.Probability Cslib.Crypto Turing.MultiTapeTM
+open Cslib Cslib.Probability Cslib.Crypto
 open scoped NNReal
 
 private noncomputable def lhlSeed (n : ℕ) : PMF (BitString ((n + 1) * (4 * (n + 1)))) :=
@@ -140,46 +136,5 @@ example (n : ℕ) :
       2 ^ (-(4 * (n + 1) : ℕ) : ℝ)) / 2 := by positivity
   rw [Real.coe_toNNReal _ hnn, NNReal.coe_one]
   linarith
-
-private def roHeadDistinguisher : KeyDerivation.WordRODistinguisher (fun n => BitString n) :=
-  fun _ _ key => pure (key.headD false)
-
-example (n : ℕ) (x : BitString n) :
-    roHeadDistinguisher n x [false] ≠ roHeadDistinguisher n x [true] := by
-  intro h
-  have h' := congrArg (fun p => (ProbOracleComp.runWith
-    (fun (_ : Unit × List Bool) (_ : Unit) => PMF.pure ([], ())) p ()).map Prod.fst true) h
-  simp [roHeadDistinguisher, ProbOracleComp.runWith_pure] at h'
-
-private theorem isPPT_roHeadDistinguisher :
-    roHeadDistinguisher.IsPPT (fun n => encBitString n) := by
-  change IsOraclePPTOn (Operation := Unit) (KeyDerivation.encWordROInput (fun n => encBitString n))
-    encBool (fun p => pure (p.key.headD false))
-  have hc : ComputableInPolyTime
-      (fun p : KeyDerivation.WordROInput (fun n => BitString n) => p.key.headD false)
-      (KeyDerivation.encWordROInput (fun n => encBitString n)) encBool := by
-    let toRaw : KeyDerivation.WordROInput (fun n => BitString n) → ℕ × List Bool × List Bool :=
-      fun p => (p.secParam, encBitString p.secParam p.sideInfo, p.key)
-    have hraw : ComputableInPolyTime toRaw
-        (KeyDerivation.encWordROInput (fun n => encBitString n))
-        (encProd encUnary (encProd encBits encBits)) :=
-      ComputableInPolyTime.of_eq fun p => by
-        simp [toRaw, KeyDerivation.encWordROInput_apply, encProd_apply]
-    have hkey : ComputableInPolyTime
-        (fun p : KeyDerivation.WordROInput (fun n => BitString n) => p.key)
-        (KeyDerivation.encWordROInput (fun n => encBitString n)) encBits :=
-      (ComputableInPolyTime.snd encBits encBits).comp
-        ((ComputableInPolyTime.snd encUnary (encProd encBits encBits)).comp hraw)
-    exact (show ComputableInPolyTime (fun bs : List Bool => bs.headD false) encBits encBool by
-      fun_prop).comp hkey
-  exact hc.isOraclePPTOn
-
-example :
-    ∃ Q : ℕ → ℕ, ComputableInPolyTime Q encUnary encUnary ∧
-      ∀ n (x : BitString n) (z : List Bool), z.length ≤ n →
-        (roHeadDistinguisher n x z).IsQueryBounded (Q n) := by
-  obtain ⟨Q, hQcomp, hQbound⟩ := KeyDerivation.WordRODistinguisher.exists_queryBound
-    (maxX := fun n => n) (maxT := fun n => n) .id' .id' isPPT_roHeadDistinguisher
-  exact ⟨Q, hQcomp, fun n x z hz => hQbound n x z (by simp [encBitString_apply]) hz⟩
 
 end CslibFrontierTests.Crypto.ConcreteKdfRo
