@@ -379,8 +379,7 @@ private theorem eval_prfIdealGame_hashThenPRFWordReduction (keyLen inLen outLen 
             (validWordProgram (valid n) (A n []))) (fun _ => none)).map Prod.fst := by
   have hsample : ProbComp.eval (BitString.sampleList (keyLen n)) =
       (PMF.uniformOfFintype (BitString (keyLen n))).map List.ofFn := BitString.eval_sampleList _
-  simp only [prfIdealGame, hashThenPRFWordReduction, ProbOracleComp.run_bind,
-    ProbOracleComp.run_sample, ProbOracleComp.run_simulate, ProbComp.eval_bind,
+  simp only [prfIdealGame, run_hashThenPRFWordReduction_capped, ProbComp.eval_bind,
     ProbComp.eval_uniform, hsample, PMF.bind_map, Function.comp_def]
   pmf_swap with key
   rw [map_fst_runWith_answer_uniformList_eq_eager]
@@ -389,9 +388,8 @@ private theorem eval_prfIdealGame_hashThenPRFWordReduction (keyLen inLen outLen 
   refine congrArg (fun oracle => ProbComp.eval ((A n []).run oracle)) (funext fun req => ?_)
   by_cases hv : valid n req.2 = true
   · have hwidth := hH (List.ofFn key) req.2 List.length_ofFn hv
-    simp [hashThenPRFWordHandler, hv, ProbOracleComp.run_map, ProbOracleComp.run_query,
-      randomFunctionOracle, hwidth, List.take_of_length_le List.length_ofFn.le]
-  · simp [hashThenPRFWordHandler, hv, ProbOracleComp.run_pure]
+    simp [hv, ProbOracleComp.run_query, randomFunctionOracle, hwidth]
+  · simp [hv, ProbOracleComp.run_pure]
 
 /-- Interpret the word hash's fixed-width keys and digests for the computational UHF games.
 The public setup supplies the key and digest widths. -/
@@ -423,17 +421,17 @@ theorem interpret_hashThenPRFWordReduction_eq_hashReduction {keyLen inLen outLen
             if valid n req.2 then List.ofFn <$> ProbOracleComp.query req.2 else pure [])
             (A n []))) := by
   rw [ProbOracleComp.interpret_pure_eq_eval_run, ProbOracleComp.interpret_pure_eq_eval_run]
-  simp only [hashThenPRFWordReduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_simulate, ProbComp.eval_bind, BitString.eval_sampleList,
-    BitString.uniformList, PMF.bind_map, Function.comp_def, eval_run_hashReduction]
+  simp only [run_hashThenPRFWordReduction_capped, ProbComp.eval_bind, BitString.eval_sampleList,
+    BitString.uniformList, PMF.bind_map, Function.comp_def, eval_run_hashReduction,
+    ProbOracleComp.run_simulate]
   refine congrArg ((PMF.uniformOfFintype (BitString (keyLen n))).bind ·) (funext fun key => ?_)
   refine congrArg (fun oracle => ProbComp.eval ((A n []).run oracle)) (funext fun req => ?_)
   by_cases hv : valid n req.2 = true
   · have hlen := hH (List.ofFn key) req.2 List.length_ofFn hv
-    simp only [hashThenPRFWordHandler, hv, ite_true, ProbOracleComp.run_map,
-      ProbOracleComp.run_query, randomFunctionOracle, hlen, map_pure,
-      List.take_of_length_le List.length_ofFn.le, hashThenPRFWordHash]
-  · simp only [hashThenPRFWordHandler, hv, Bool.false_eq_true, ite_false, ProbOracleComp.run_pure]
+    simp only [hv, ite_true, ProbOracleComp.run_map, ProbOracleComp.run_query,
+      randomFunctionOracle, hlen, map_pure, List.take_of_length_le List.length_ofFn.le,
+      hashThenPRFWordHash]
+  · simp only [hv, Bool.false_eq_true, ite_false, ProbOracleComp.run_pure]
 
 /-- The word-model ideal-game step (7.22) of [BonehShoup2023], v0.6, §7.3, printed p. 264.
 The advantage between a random function called on hashed valid words and a random function
@@ -519,8 +517,9 @@ theorem advantage_hashThenPRFWord_le_add_multiQuery {keyLen inLen outLen : ℕ �
     (add_le_add le_rfl (ENNReal.coe_le_coe.mp hcollision))
 
 /-- Equation (7.19) of [BonehShoup2023], v0.6, §7.3, printed p. 262, in the product-key word
-model with a reply-length cap. The single-pair wrapper uses the strict fair-bit sampler of
-Lemma 7.1. At level `n` the real game can return replies shorter than `outLen n`, while the ideal
+model with a reply-length cap. Lemma 7.1 proves the pair reduction by choosing a uniform pair of
+distinct indices. The word implementation uses bounded fair-bit sampling for that reduction.
+At level `n` the real game can return replies shorter than `outLen n`, while the ideal
 game replies with exactly `outLen n` bits on valid queries. The PRF wrapper's advantage includes
 any distinction based on reply length. Taking every valid real reply at this level to have
 length `outLen n` recovers the source's fixed reply codomain. -/
