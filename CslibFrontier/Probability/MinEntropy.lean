@@ -46,6 +46,8 @@ outcomes turns a distribution into a `(k, ε)`-source (`isSource_of_heavy_le`).
 * `Cslib.Probability.PMF.isSource_zero_iff`: a `(k, 0)`-source is a `k`-source.
 * `Cslib.Probability.PMF.isSource_of_heavy_le`: discarding rare heavy outcomes gives a
   `(k, ε)`-source.
+* `Cslib.Probability.PMF.isSource_of_heavy_le_exact`: capping heavy outcomes at `1 / K` and
+  redistributing excess mass gives an exact `(log₂ K, δ)`-source without `log₂ (1 - δ)` loss.
 
 ## References
 
@@ -223,5 +225,109 @@ theorem isSource_of_heavy_le [Fintype α] (p : PMF α) {k : ℝ} {δ : ℝ≥0} 
     · positivity
   · rw [StatisticallyClose, dist_filter]
     simpa only [light, Set.compl_ofPred, not_le] using hheavy
+
+/-- **Exact-min-entropy smoothing by redistributing heavy mass.** If outcomes with probability
+strictly exceeding `1 / K` (`1 ≤ K ≤ |α|`) have total probability at most `δ`, capping each
+outcome at `1 / K` and redistributing the excess mass proportionally onto the available slack
+produces a `(log₂ K, δ)`-source without the `log₂ (1 - δ)` min-entropy loss of
+`isSource_of_heavy_le`. -/
+theorem isSource_of_heavy_le_exact [Fintype α] (p : PMF α) {K : ℕ} (hK_pos : 1 ≤ K)
+    (hK_le : K ≤ Fintype.card α) {δ : ℝ≥0}
+    (hheavy : (p.toOuterMeasure {a | (K : ℝ)⁻¹ < (p a).toReal}).toReal ≤ δ) :
+    IsSource p (Real.logb 2 K) δ := by
+  classical
+  have hK_real_pos : (0 : ℝ) < (K : ℝ) := by exact_mod_cast hK_pos
+  have h2pow : (2 : ℝ) ^ (-(Real.logb 2 (K : ℝ))) = (K : ℝ)⁻¹ := by
+    rw [Real.rpow_neg zero_le_two, Real.rpow_logb two_pos (by norm_num) hK_real_pos]
+  set M : ℝ := (K : ℝ)⁻¹
+  set l : α → ℝ := fun a => min (p a).toReal M
+  set D : ℝ := ∑ a : α, ((p a).toReal - l a)
+  set R : ℝ := ∑ a : α, (M - l a)
+  have hl_le_p : ∀ a, l a ≤ (p a).toReal := fun a => min_le_left _ _
+  have hl_le_M : ∀ a, l a ≤ M := fun a => min_le_right _ _
+  have hl_nonneg : ∀ a, 0 ≤ l a := fun a => le_min ENNReal.toReal_nonneg (by positivity)
+  have hD_nonneg : 0 ≤ D := Finset.sum_nonneg fun a _ => sub_nonneg.mpr (hl_le_p a)
+  have hD_le_heavy : D ≤ (p.toOuterMeasure {a | M < (p a).toReal}).toReal := by
+    rw [toOuterMeasure_apply_toReal]
+    refine Finset.sum_le_sum fun a _ => ?_
+    simp only [Set.mem_ofPred_eq]
+    by_cases ha : M < (p a).toReal
+    · rw [ite_eq_left ha, show l a = M from min_eq_right ha.le]
+      have hM : 0 ≤ M := by positivity
+      linarith
+    · rw [ite_eq_right ha, show l a = (p a).toReal from min_eq_left (not_lt.mp ha), sub_self]
+  have hD_le_δ : D ≤ (δ : ℝ) := hD_le_heavy.trans hheavy
+  have hDR : D ≤ R := by
+    have hcard : (1 : ℝ) ≤ (Fintype.card α : ℝ) * M := by
+      rw [← div_eq_mul_inv, one_le_div hK_real_pos]
+      exact_mod_cast hK_le
+    have hsum_p : ∑ a : α, (p a).toReal = 1 := sum_toReal p
+    have hsum_M : ∑ _a : α, M = (Fintype.card α : ℝ) * M := by
+      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    have hdiff : R - D = (Fintype.card α : ℝ) * M - 1 := by
+      dsimp only [R, D]
+      rw [Finset.sum_sub_distrib, Finset.sum_sub_distrib, hsum_M, hsum_p]
+      ring
+    linarith
+  by_cases hD0 : D = 0
+  · refine ⟨p, (le_minEntropy_iff p).mpr fun a => ?_,
+      StatisticallyClose.mono (zero_le (a := δ)) (StatisticallyClose.refl p)⟩
+    rw [h2pow]
+    have hterm : (p a).toReal - l a = 0 :=
+      (Finset.sum_eq_zero_iff_of_nonneg fun b _ => sub_nonneg.mpr (hl_le_p b)).mp hD0 a
+        (Finset.mem_univ a)
+    exact (sub_eq_zero.mp hterm).le.trans (hl_le_M a)
+  · have hD_pos : 0 < D := lt_of_le_of_ne hD_nonneg (Ne.symm hD0)
+    have hR_pos : 0 < R := lt_of_lt_of_le hD_pos hDR
+    have hratio_le : D / R ≤ 1 := (div_le_one hR_pos).mpr hDR
+    have hratio_nonneg : 0 ≤ D / R := div_nonneg hD_nonneg hR_pos.le
+    set qfun : α → ℝ := fun a => l a + (D / R) * (M - l a)
+    have hq_nonneg : ∀ a, 0 ≤ qfun a := fun a =>
+      add_nonneg (hl_nonneg a) (mul_nonneg hratio_nonneg (sub_nonneg.mpr (hl_le_M a)))
+    have hq_le_M : ∀ a, qfun a ≤ M := fun a => by
+      have h1 : (D / R) * (M - l a) ≤ 1 * (M - l a) :=
+        mul_le_mul_of_nonneg_right hratio_le (sub_nonneg.mpr (hl_le_M a))
+      dsimp only [qfun]
+      linarith
+    have hq_sum : ∑ a : α, qfun a = 1 := by
+      have h1 : ∑ a : α, l a = 1 - D := by
+        have hsp : ∑ a : α, (p a).toReal = 1 := sum_toReal p
+        have hD' : D = (∑ a : α, (p a).toReal) - ∑ a : α, l a := by
+          dsimp only [D]
+          rw [Finset.sum_sub_distrib]
+        linarith
+      dsimp only [qfun]
+      rw [Finset.sum_add_distrib, ← Finset.mul_sum, h1, show (∑ a : α, (M - l a)) = R from rfl,
+        div_mul_cancel₀ _ hR_pos.ne']
+      ring
+    let q : PMF α := ⟨fun a => ENNReal.ofReal (qfun a), by
+      have hsum_enn : ∑ a : α, ENNReal.ofReal (qfun a) = 1 := by
+        rw [← ENNReal.ofReal_sum_of_nonneg (fun a _ => hq_nonneg a), hq_sum, ENNReal.ofReal_one]
+      rw [← hsum_enn]
+      exact hasSum_fintype _⟩
+    have hq_toReal : ∀ a, (q a).toReal = qfun a := fun a => ENNReal.toReal_ofReal (hq_nonneg a)
+    refine ⟨q, (le_minEntropy_iff q).mpr fun a => by rw [hq_toReal, h2pow]; exact hq_le_M a, ?_⟩
+    rw [StatisticallyClose, dist_eq]
+    have habs : ∀ a : α, |(p a).toReal - (q a).toReal| =
+        ((p a).toReal - l a) + (D / R) * (M - l a) := fun a => by
+      rw [hq_toReal]
+      by_cases ha : M < (p a).toReal
+      · have hlM : l a = M := min_eq_right ha.le
+        have hqM : qfun a = M := by simp only [qfun, hlM, sub_self, mul_zero, add_zero]
+        rw [hqM, hlM, sub_self, mul_zero, add_zero, abs_of_nonneg (by linarith)]
+      · have hlp : l a = (p a).toReal := min_eq_left (not_lt.mp ha)
+        have hsub : (p a).toReal - qfun a = -((D / R) * (M - l a)) := by
+          dsimp only [qfun]
+          rw [hlp]
+          ring
+        rw [hsub, abs_neg, abs_of_nonneg (mul_nonneg hratio_nonneg (sub_nonneg.mpr (hl_le_M a))),
+          hlp, sub_self, zero_add]
+    have hsum_abs : ∑ a : α, |(p a).toReal - (q a).toReal| = 2 * D := by
+      rw [Finset.sum_congr rfl fun a _ => habs a, Finset.sum_add_distrib, ← Finset.mul_sum,
+        show (∑ a : α, ((p a).toReal - l a)) = D from rfl,
+        show (∑ a : α, (M - l a)) = R from rfl, div_mul_cancel₀ _ hR_pos.ne']
+      ring
+    rw [hsum_abs]
+    linarith
 
 end Cslib.Probability.PMF

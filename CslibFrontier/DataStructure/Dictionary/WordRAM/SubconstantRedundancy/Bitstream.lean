@@ -56,15 +56,16 @@ wrappers and pure bit-interval frame lemmas are original formalization infrastru
 
 ## Main results
 
-* `readBitsAt_writeBitsAt_of_disjoint`, `readBitsAt_congr`, `writeBitsAt_outside`,
-  `pos_of_packedWords_le`: pure bitstream disjoint-preservation, padded-block congruence/word-frame,
-  and positive word-width laws.
+* `readBitsAt_writeBitsAt_of_disjoint`, `Memory.WellFormed.writeBitsAt`, `readBitsAt_congr`,
+  `writeBitsAt_outside`, `pos_of_packedWords_le`: pure bitstream disjoint-preservation,
+  well-formedness preservation, padded-block congruence/word-frame, and positive word-width laws.
 * `clientResult_readBitsAtGenProg`, `clientState_readBitsAtGenProg`,
   `memoryCost_readBitsAtGenProg`, `clientState_writeBitsAtGenProg`,
   `memoryCost_writeBitsAtGenProg`: `Memory.Prog` result, state, and cost equations for the opaque
   bitstream primitives.
-* `readBitsAtGenProg_framedTriple`, `writeBitsAtGenProg_framedTriple`: `Memory.FramedTriple`
-  specifications of `readBitsAtGenProg` and `writeBitsAtGenProg`.
+* `readBitsAtGenProg_framedTriple`, `writeBitsAtGenProg_framedTriple`,
+  `writeBitsAtGenProg_framedTriple_unit`: `Memory.FramedTriple` specifications of
+  `readBitsAtGenProg` and `writeBitsAtGenProg`.
 * `realizes_readBitsAtGen`, `realizes_writeBitsAtGen`: uniform parameter-free `Realizes .exact`
   certificates with zero residual local work.
 
@@ -147,6 +148,13 @@ theorem writeBitsAt_lt_two_pow {base bitPos k w : ℕ} (hkw : k ≤ w) {mem : �
     (hmem : ∀ addr, mem addr < 2 ^ w) (val addr : ℕ) :
     writeBitsAt base bitPos k w mem val addr < 2 ^ w :=
   writeBitSlice_lt_two_pow hkw hmem val addr
+
+/-- Updating a memory state with `writeBitsAt` of field width `k ≤ w` preserves
+`Memory.WellFormed w`. -/
+theorem _root_.Cslib.DataStructure.Memory.WellFormed.writeBitsAt {w base bitPos k : ℕ}
+    {s : Memory.State} (hwf : Memory.WellFormed w s) (hkw : k ≤ w) (val : ℕ) :
+    Memory.WellFormed w { s with mem := writeBitsAt base bitPos k w s.mem val } :=
+  ⟨hwf.frontier_fits, writeBitsAt_lt_two_pow hkw hwf.mem_fits val⟩
 
 /-- Under the padded-block word access bound `pos < totalBits` (with `0 < w`), `readBitsAt`
 depends only on words in `[base, base + packedWords totalBits 1 w)`. -/
@@ -292,6 +300,17 @@ theorem writeBitsAtGenProg_framedTriple {w totalBits : ℕ} {a : BitAccess} {val
       rw [hst]
       exact writeBitsAt_outside hw hpos s.mem val (by simpa only [Set.mem_Ico] using hnot)⟩, hst⟩
 
+/-- Unit-result `Memory.FramedTriple` specialization of `writeBitsAtGenProg_framedTriple` over
+explicit stream `base`, total bit length `endBit`, and frontier bound. -/
+theorem writeBitsAtGenProg_framedTriple_unit {w base endBit bitPos width val : ℕ}
+    {s : Memory.State} (hkw : width ≤ w) (hpos : bitPos < endBit) (hwf : Memory.WellFormed w s)
+    (hfr : base + packedWords endBit 1 w ≤ s.frontier) :
+    Memory.FramedTriple w s (writeBitsAtGenProg (⟨base, bitPos, width, w⟩, val)) 4
+      (Set.Ico base (base + packedWords endBit 1 w)) fun r t =>
+      r = () ∧
+        t = { mem := writeBitsAt base bitPos width w s.mem val, frontier := s.frontier } :=
+  (writeBitsAtGenProg_framedTriple rfl hkw hpos hwf hfr).mono le_rfl fun _ _ h => ⟨rfl, h⟩
+
 /-- Uniform parameter-free `Realizes .exact` certificate for `readBitsAtGenProg`. -/
 theorem realizes_readBitsAtGen :
     Realizes .exact readBitsAtGenProg WordEncoding.encode WordEncoding.encode
@@ -312,6 +331,7 @@ theorem realizes_writeBitsAtGen :
   realize [realizesBounded_writeBitSliceGen.toRealizes]
   all_goals (
     rcases d with ⟨a, val⟩
+    dsimp only at h
     obtain ⟨totalBits, hw_eq, hw, hkw, hpos, hfr⟩ := h
     rw [hw_eq] at *
     have hlt := div_add_one_lt_packedWords_one hw hpos)

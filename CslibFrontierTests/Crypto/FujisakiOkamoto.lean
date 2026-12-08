@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Security
+import CslibFrontier.Probability.PMF.Event
 
 /-!
 # HHK17 Fujisaki–Okamoto KEM Transform Tests

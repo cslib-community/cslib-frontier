@@ -116,7 +116,7 @@ honest committer's exponent distribution `dR`. -/
     else if i = 0 then
       match x, st.1 with
       | .commit b, .idle =>
-        let B := elemLenBound F desc
+        let B := F.elemLenBound desc
         dR.map fun r =>
           (none, (.committed (dualModeCommit F desc (clampCRS B crs) b r.val)
             { bit := b, rand := r.val }, st.2))
@@ -129,7 +129,7 @@ honest committer's exponent distribution `dR`. -/
       | _, _ => PMF.pure (none, st)
   | .inr (.inl _) => fun st => PMF.pure (.inl none, st)
   | .inr (.inr (.inl nq)) => fun st =>
-    let B := elemLenBound F desc
+    let B := F.elemLenBound desc
     let qOrd := F.order desc
     let cCRS := clampCRS B crs
     match nq with
@@ -167,10 +167,10 @@ honest committer's exponent distribution `dR`. -/
           | _ => st.2
       PMF.pure (.inr (.inl .ack), (st.1, nextR))
   | .inr (.inr (.inr (.inl (i, ())))) => fun st =>
-    if i ∈ C then PMF.pure (.inr (.inr (.inl (some (clampCRS (elemLenBound F desc) crs)))), st)
+    if i ∈ C then PMF.pure (.inr (.inr (.inl (some (clampCRS (F.elemLenBound desc) crs)))), st)
     else PMF.pure (.inr (.inr (.inl none)), st)
   | .inr (.inr (.inr (.inr ()))) => fun st =>
-    PMF.pure (.inr (.inr (.inr (clampCRS (elemLenBound F desc) crs))), st)
+    PMF.pure (.inr (.inr (.inr (clampCRS (F.elemLenBound desc) crs))), st)
 
 /-- Closing `fixedCRSMachine.handle` equals `fixedCRSStepWithPMF` driven by `F.sampleExp`. -/
 theorem closeEval_fixedCRSMachine_eq_stepWithPMF (F : PrimeOrderGroupFamily)
@@ -316,22 +316,22 @@ the simulator's commitment randomness distribution `dR`. -/
     if i ∈ C then PMF.pure (none, (stRaw, fSt))
     else (fcom.onInput i x fSt).eval.map fun p => (p.1, (stRaw, p.2))
   | .inr (.inl _) => fun (stRaw, fSt) =>
-    let B := elemLenBound F desc; let qOrd := F.order desc
+    let B := F.elemLenBound desc; let qOrd := F.order desc
     let st := sanitizeSimState B qOrd stRaw
     PMF.pure (.inl none, (sanitizeSimState B qOrd st, fSt))
   | .inr (.inr (.inr (.inl (i, ())))) => fun (stRaw, fSt) =>
-    let B := elemLenBound F desc; let qOrd := F.order desc
+    let B := F.elemLenBound desc; let qOrd := F.order desc
     let st := sanitizeSimState B qOrd stRaw
     let crs : CRSTriple := { h := st.wh, u := st.wu, v := st.wv }
     if i ∈ C then PMF.pure (.inr (.inr (.inl (some crs))), (sanitizeSimState B qOrd st, fSt))
     else PMF.pure (.inr (.inr (.inl none)), (sanitizeSimState B qOrd st, fSt))
   | .inr (.inr (.inr (.inr ()))) => fun (stRaw, fSt) =>
-    let B := elemLenBound F desc; let qOrd := F.order desc
+    let B := F.elemLenBound desc; let qOrd := F.order desc
     let st := sanitizeSimState B qOrd stRaw
     let crs : CRSTriple := { h := st.wh, u := st.wu, v := st.wv }
     PMF.pure (.inr (.inr (.inr crs)), (sanitizeSimState B qOrd st, fSt))
   | .inr (.inr (.inl nq)) => fun (stRaw, fSt) =>
-    let B := elemLenBound F desc; let qOrd := F.order desc
+    let B := F.elemLenBound desc; let qOrd := F.order desc
     let st := sanitizeSimState B qOrd stRaw
     match nq with
     | .readCommit =>
@@ -440,7 +440,7 @@ theorem closeEval_execIdeal_eq_idealSimStepWithPMF (F : PrimeOrderGroupFamily)
       idealSimStepWithPMF F (d κ) C
         ((F.sampleExp κ (d κ)).eval.map (Nat.cast : ℕ → ZMod (F.order (d κ)))) q stPair := by
   rcases stPair with ⟨stRaw, fSt⟩
-  let st := sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ)) stRaw
+  let st := sanitizeSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw
   rcases q with ⟨i, x⟩ | qAdv
   · by_cases hi : i ∈ C <;> simp only [idealSimStepWithPMF, hi, ↓reduceIte]
     · exact closeEval_execMachine_ideal_inl_of_mem fcom (crsCommitSim F d) κ hi x (stRaw, fSt)
@@ -516,13 +516,13 @@ theorem closeEval_execIdeal_eq_idealSimStepWithPMF (F : PrimeOrderGroupFamily)
 
 private noncomputable def idealSimRead (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (p : CRSSimState × CommitmentState) : Option (ZMod (F.order desc)) :=
-  (sanitizeSimState (elemLenBound F desc) (F.order desc) p.1).simCommit.map
+  (sanitizeSimState (F.elemLenBound desc) (F.order desc) p.1).simCommit.map
     fun sc => (sc.rand : ZMod (F.order desc))
 
 private theorem idealSimRead_sanitize_of_eq {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {s stRaw : CRSSimState} {fSt f' : CommitmentState}
-    (hs : s.simCommit = (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).simCommit) :
-    idealSimRead F desc (sanitizeSimState (elemLenBound F desc) (F.order desc) s, f') =
+    (hs : s.simCommit = (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).simCommit) :
+    idealSimRead F desc (sanitizeSimState (F.elemLenBound desc) (F.order desc) s, f') =
       idealSimRead F desc (stRaw, fSt) := by
   simp only [idealSimRead, sanitizeSimState_simCommit_of_eq hs]
 
@@ -530,8 +530,8 @@ private theorem idealSimRead_draw (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (stRaw : CRSSimState) (r₀ : ZMod (F.order desc)) (msg : CRSCommitMsg) (rS : CRSSimRec)
     (f' : CommitmentState) :
     idealSimRead F desc
-      (sanitizeSimState (elemLenBound F desc) (F.order desc)
-        { sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw with
+      (sanitizeSimState (F.elemLenBound desc) (F.order desc)
+        { sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw with
             simCommit := some { msg := msg, rand := r₀.val }, recState := rS }, f') = some r₀ := by
   simp only [idealSimRead, sanitizeSimState, Option.map_some, Nat.mod_eq_of_lt r₀.val_lt,
     ZMod.natCast_zmod_val]
@@ -541,7 +541,7 @@ equals drawing `r₀ ~ dR` upfront and running with `PMF.pure r₀`. -/
 theorem runWith_idealSimStepWithPMF_eq_bind (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (C : Finset (Fin 2)) (dR : PMF (ZMod (F.order desc))) (st₀ : CRSSimState)
     (fSt₀ : CommitmentState)
-    (h₀ : (sanitizeSimState (elemLenBound F desc) (F.order desc) st₀).simCommit = none)
+    (h₀ : (sanitizeSimState (F.elemLenBound desc) (F.order desc) st₀).simCommit = none)
     (prog : ProbOracleComp CRSExecSpec Bool) :
     (ProbOracleComp.runWith (idealSimStepWithPMF F desc C dR) prog (st₀, fSt₀)).map Prod.fst =
       dR.bind fun r₀ =>
@@ -558,7 +558,7 @@ theorem runWith_idealSimStepWithPMF_eq_bind (F : PrimeOrderGroupFamily) (desc : 
     by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
     · exact presample_pure_step (read := idealSimRead F desc) rfl fun _ => by
         simp only [PMF.pure_map]
-    · cases hsc : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).simCommit <;>
+    · cases hsc : (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).simCommit <;>
         simp only [presampleRelate, idealSimRead, hsc, Option.map_none, Option.map_some,
           Function.comp_def, ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind]
       exact PMF.bind_comm _ _ _
@@ -566,7 +566,7 @@ theorem runWith_idealSimStepWithPMF_eq_bind (F : PrimeOrderGroupFamily) (desc : 
   · dsimp only [idealSimStepWithPMF]
     cases nq with
     | readCommit =>
-      cases hsc : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).simCommit
+      cases hsc : (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).simCommit
       · cases fSt
         · exact presample_pure_step (hSelf rfl) fun _ => by simp only [hsc, PMF.pure_map]
         · exact presample_draw_step (by simp only [idealSimRead, hsc, Option.map_none])
@@ -580,7 +580,7 @@ theorem runWith_idealSimStepWithPMF_eq_bind (F : PrimeOrderGroupFamily) (desc : 
         cases hop : ph.opened <;> simp only [hop, Bool.false_eq_true, ↓reduceIte]
         · exact presample_pure_step (hSelf rfl) fun _ => by
             simp only [hop, Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-        · cases hsc : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).simCommit
+        · cases hsc : (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).simCommit
           · exact presample_draw_step (by simp only [idealSimRead, hsc, Option.map_none])
               (fun r₀ => idealSimRead_draw F desc stRaw r₀ _ _ _)
               fun _ => by simp only [hop, hsc, ↓reduceIte, PMF.pure_map]
@@ -589,9 +589,9 @@ theorem runWith_idealSimStepWithPMF_eq_bind (F : PrimeOrderGroupFamily) (desc : 
     | deliverCommit c =>
       by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
       · exact presample_pure_step (hSelf rfl) fun _ => by simp only [PMF.pure_map]
-      · cases hrec : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).recState <;>
+      · cases hrec : (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).recState <;>
           try exact presample_pure_step (hSelf rfl) fun _ => by simp only [hrec, PMF.pure_map]
-        cases hsc : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).simCommit
+        cases hsc : (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).simCommit
         · cases fSt
           · exact presample_pure_step (hSelf rfl) fun _ => by simp only [hrec, hsc, PMF.pure_map]
           · exact presample_draw_step (by simp only [idealSimRead, hsc, Option.map_none])

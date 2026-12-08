@@ -13,18 +13,15 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHeal
 import CslibFrontier.Tactic.Realize
 
 /-!
-# Runtime Bundle, Capacity Bounds, and Monadic Step Combinators for `SuccinctWhp` Self-Healing
+# Runtime Bundle and Capacity Bounds for `SuccinctWhp` Self-Healing
 
-This internal support module provides the 16-word `HealRt` runtime parameter bundle, bucket/pool
-conservation bounds under `GoodSeedOnState`, and bundled `StepSpec` monadic bind/read/write
-combinators shared across the parallel `csrToFastGenProg` phase modules.
+This internal support module provides the 16-word `HealRt` runtime parameter bundle and bucket/pool
+capacity bounds under `WhpLargeEnv` shared across the parallel `csrToFastGenProg` phase modules.
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.HealRt`, `mkHealRt`, `mkHealRtGenProg`:
   compact 16-word runtime parameter bundle for `csrToFastGenProg` array phases.
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.StepSpec`: bundled `clientState`,
-  `clientResult`, and `ValidProg` specification for single-pass monadic `do`-block proofs.
 
 ## Main results
 
@@ -40,14 +37,12 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
 open Cslib.DataStructure.WordRAM
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
-open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 /-! ## `HealRt` 16-Word Runtime Bundle -/
@@ -196,64 +191,6 @@ theorem hl_bounds {c U V w n_max base : ℕ}
   have hell := one_le_logLogFactor n_max
   exact ⟨by omega, h16M, hMcb, Nat.sub_le _ _, h2tot, htc_le, by omega,
     globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1⟩
-
-/-! ## Shared Monadic `StepSpec` Combinators -/
-
-/-- Bundled `clientState`, `clientResult`, and `ValidProg` specification for `Memory.spec 0`,
-allowing monadic `do`-blocks to be discharged in a single pass instead of three separate passes. -/
-@[expose] def StepSpec {α : Type} (w F : ℕ) (s : Memory.State) (prog : Memory.Prog α)
-    (s' : Memory.State) (r : α) : Prop :=
-  (Memory.spec 0).clientState s prog = s' ∧
-  (Memory.spec 0).clientResult s prog = r ∧
-  ValidProg w F s prog
-
-theorem StepSpec.pure {α : Type} {w F : ℕ} (s : Memory.State) (x : α) :
-    StepSpec w F s (Pure.pure x) s x :=
-  ⟨rfl, rfl, validProg_pure x⟩
-
-theorem StepSpec.bind {α β : Type} {w F : ℕ} {s s₁ s₂ : Memory.State}
-    {f : Memory.Prog α} {g : α → Memory.Prog β} {x : α} {y : β}
-    (hf : StepSpec w F s f s₁ x) (hg : StepSpec w F s₁ (g x) s₂ y) :
-    StepSpec w F s (f >>= g) s₂ y := by
-  refine ⟨?_, ?_, ?_⟩
-  · rw [clientState_bind, hf.1, hf.2.1]; exact hg.1
-  · rw [clientResult_bind, hf.1, hf.2.1]; exact hg.2.1
-  · refine validProg_bind hf.2.2 ?_; rw [hf.1, hf.2.1]; exact hg.2.2
-
-theorem StepSpec.read {w F a : ℕ} {s : Memory.State} (ha : a < F) :
-    StepSpec w F s (Memory.read a) s (s.mem a) :=
-  ⟨rfl, rfl, validProg_read ha⟩
-
-theorem StepSpec.write {w F a v : ℕ} {s : Memory.State} (ha : a < F) (hfit : Fits w v) :
-    StepSpec w F s (Memory.write a v)
-      { mem := Function.update s.mem a v, frontier := s.frontier } () :=
-  ⟨rfl, rfl, validProg_write ha hfit⟩
-
-theorem StepSpec.readPackedGen {N w F base off k idx : ℕ} {s : Memory.State}
-    (hw : 0 < w) (hidx : idx < N) (hbnd : base + off + packedWords N k w ≤ F) :
-    StepSpec w F s (readPackedGenProg (((base, off), (k, w)), idx))
-      s (readPacked (base + off) k w s.mem idx) := by
-  dsimp only [readPackedGenProg]
-  exact ⟨clientState_readPackedProg _ _ _ _ _ _,
-    clientResult_readPackedProg _ _ _ _ _ _,
-    validProg_readPacked hw hidx hbnd⟩
-
-theorem StepSpec.readPackedGen_eq {N w F base off k idx val : ℕ} {s : Memory.State}
-    (hw : 0 < w) (hidx : idx < N) (hbnd : base + off + packedWords N k w ≤ F)
-    (heq : readPacked (base + off) k w s.mem idx = val) :
-    StepSpec w F s (readPackedGenProg (((base, off), (k, w)), idx)) s val := by
-  obtain ⟨h1, h2, h3⟩ := StepSpec.readPackedGen hw hidx hbnd
-  exact ⟨h1, h2.trans heq, h3⟩
-
-theorem StepSpec.writePackedGen {N w F base off k idx v : ℕ} {s : Memory.State}
-    (hw : 0 < w) (hk : k ≤ w) (hidx : idx < N)
-    (hbnd : base + off + packedWords N k w ≤ F) :
-    StepSpec w F s (writePackedGenProg ((((base, off), (k, w)), idx), v))
-      { mem := writePacked (base + off) k w s.mem idx v, frontier := s.frontier } () := by
-  dsimp only [writePackedGenProg]
-  exact ⟨clientState_writePackedProg _ _ _ _ _ _ _,
-    rfl,
-    validProg_writePacked hw hk hidx hbnd⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

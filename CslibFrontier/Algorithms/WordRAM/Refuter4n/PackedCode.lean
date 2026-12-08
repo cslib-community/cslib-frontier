@@ -10,12 +10,13 @@ module
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOps
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.InputLayout
 public import CslibFrontier.Algorithms.WordRAM.XORSATDense
-import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.PreservesMask
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 
 /-!
 # Word-RAM code for the packed state of the `4n - 9d` refuter
@@ -208,10 +209,14 @@ private theorem exec_substPrep {w n v u : ℕ} (x : Data 32) (hv : x.regs Reg.pa
   have hfp : Fits w (2 ^ v) := hn.of_le (by omega)
   have hfx : Fits w (2 ^ v ^^^ u) := hn.of_le (by have := Nat.xor_lt_two_pow hpw hun; omega)
   have h1 : Fits w 1 := hfp.of_le Nat.one_le_two_pow
-  refine WP.exists_execWithin ?_
-  wram_exec [substPrep, hv, hu, h1, hfp, hfx, Nat.shiftLeft_eq, one_mul]
-  exact ⟨rfl, fun i hi => by fin_cases i <;> first | exact absurd hi (by decide) | wram_simp,
-    by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
+  obtain ⟨y, he, hM, hB, hO, hC, hP⟩ : ∃ y, ExecWithin w substPrep x y 6 ∧
+      y.regs cM = x.regs Reg.passLen ∧ y.regs cBase = x.regs Reg.passBase ∧ y.regs cOne = 1 ∧
+      y.regs cC = v ∧ y.regs cPiv = 2 ^ v ^^^ u := by
+    refine WP.exists_execWithin ?_
+    wram_exec [substPrep, hv, hu, h1, hfp, hfx, Nat.shiftLeft_eq, one_mul]
+    exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
+  exact ⟨y, he, he.mem_eq (by decide),
+    fun i hi => he.regs_eq (Code.preserves_of_writeEnd (by decide) hi), hM, hB, hO, hC, hP⟩
 
 /-- **The substitution pass in a caller-given memory window.** Let the caller's state `x` hold a
 base address `a`, the number `m` of rows, a name `v ≤ n` and a row `u < 2 ^ (n + 1)` in the
@@ -267,10 +272,12 @@ theorem exec_clearBitCode {w a i : ℕ} (x : Data 32) (ha : x.regs Reg.argA = a)
   have h1 : Fits w 1 := hfi.of_le Nat.one_le_two_pow
   have hand : Fits w (a &&& 2 ^ i) := hfa.of_le Nat.and_le_left
   have hxor : Fits w (a ^^^ (a &&& 2 ^ i)) := Nat.xor_lt_two_pow hfa hand
-  refine WP.exists_execWithin ?_
-  wram_exec [clearBitCode, ha, hi, h1, hfi, hand, hxor, Nat.shiftLeft_eq, one_mul]
-  exact ⟨rfl, fun j hj => by fin_cases j <;> first | exact absurd hj (by decide) | wram_simp,
-    by wram_simp [clearBit]⟩
+  obtain ⟨y, he, hr⟩ : ∃ y, ExecWithin w clearBitCode x y 4 ∧ y.regs Reg.result = clearBit a i := by
+    refine WP.exists_execWithin ?_
+    wram_exec [clearBitCode, ha, hi, h1, hfi, hand, hxor, Nat.shiftLeft_eq, one_mul]
+    wram_simp [clearBit]
+  exact ⟨y, he, he.mem_eq (by decide),
+    fun j hj => he.regs_eq (Code.preserves_of_writeEnd (by decide) hj), hr⟩
 
 open Reg in
 /-- `setBit` of `Reg.argA` at the index `Reg.argB`, into `Reg.result` (`exec_setBitCode`). -/
@@ -285,10 +292,12 @@ theorem exec_setBitCode {w a i : ℕ} (x : Data 32) (ha : x.regs Reg.argA = a)
       (∀ j : Fin 32, 14 ≤ j.val → y.regs j = x.regs j) ∧ y.regs Reg.result = setBit a i := by
   have h1 : Fits w 1 := hfi.of_le Nat.one_le_two_pow
   have hor : Fits w (a ||| 2 ^ i) := Nat.or_lt_two_pow hfa hfi
-  refine WP.exists_execWithin ?_
-  wram_exec [setBitCode, ha, hi, h1, hfi, hor, Nat.shiftLeft_eq, one_mul]
-  exact ⟨rfl, fun j hj => by fin_cases j <;> first | exact absurd hj (by decide) | wram_simp,
-    by wram_simp [setBit]⟩
+  obtain ⟨y, he, hr⟩ : ∃ y, ExecWithin w setBitCode x y 3 ∧ y.regs Reg.result = setBit a i := by
+    refine WP.exists_execWithin ?_
+    wram_exec [setBitCode, ha, hi, h1, hfi, hor, Nat.shiftLeft_eq, one_mul]
+    wram_simp [setBit]
+  exact ⟨y, he, he.mem_eq (by decide),
+    fun j hj => he.regs_eq (Code.preserves_of_writeEnd (by decide) hj), hr⟩
 
 open Reg in
 /-- `argWord` of the name bound `Reg.argN` and the argument code `Reg.argA`, into
@@ -309,19 +318,20 @@ theorem exec_argWordCode {w N a : ℕ} (x : Data 32) (ha : x.regs Reg.argA = a)
   have hlt := argWord_lt haN
   have hfw : Fits w (argWord N a) := hn.of_le (by omega)
   have h2 : Fits w 2 := Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right (by decide) h4)
-  refine WP.exists_execWithin ?_
-  unfold argWordCode
-  by_cases hc : a < 2
-  · have hv : Fits w (a * 2 ^ N) := by simpa only [argWord, hc, ↓reduceIte] using hfw
-    wram_exec [ha, hN, h2, hc, hv, Nat.shiftLeft_eq]
-    exact ⟨rfl, fun j hj => by fin_cases j <;> first | exact absurd hj (by decide) | wram_simp,
-      by wram_simp [argWord, hc]⟩
-  · have hv : Fits w (2 ^ (a - 2)) := by simpa only [argWord, hc, ↓reduceIte] using hfw
-    have h1 : Fits w 1 := hv.of_le Nat.one_le_two_pow
-    have hs : Fits w (a - 2) := hv.of_le (Nat.lt_two_pow_self).le
-    wram_exec [ha, hN, h2, hc, hv, h1, hs, Nat.shiftLeft_eq, one_mul]
-    exact ⟨rfl, fun j hj => by fin_cases j <;> first | exact absurd hj (by decide) | wram_simp,
-      by wram_simp [argWord, hc]⟩
+  obtain ⟨y, he, hr⟩ : ∃ y, ExecWithin w argWordCode x y 6 ∧ y.regs Reg.result = argWord N a := by
+    refine WP.exists_execWithin ?_
+    unfold argWordCode
+    by_cases hc : a < 2
+    · have hv : Fits w (a * 2 ^ N) := by simpa only [argWord, hc, ↓reduceIte] using hfw
+      wram_exec [ha, hN, h2, hc, hv, Nat.shiftLeft_eq]
+      wram_simp [argWord, hc]
+    · have hv : Fits w (2 ^ (a - 2)) := by simpa only [argWord, hc, ↓reduceIte] using hfw
+      have h1 : Fits w 1 := hv.of_le Nat.one_le_two_pow
+      have hs : Fits w (a - 2) := hv.of_le (Nat.lt_two_pow_self).le
+      wram_exec [ha, hN, h2, hc, hv, h1, hs, Nat.shiftLeft_eq, one_mul]
+      wram_simp [argWord, hc]
+  exact ⟨y, he, he.mem_eq (by decide),
+    fun j hj => he.regs_eq (Code.preserves_of_writeEnd (by decide) hj), hr⟩
 
 open Reg in
 /-- The row `litWordOf` of the literal with argument code `Reg.argA` and negation bit `Reg.argC`,
@@ -338,24 +348,19 @@ theorem exec_litWordCode {w N la ln : ℕ} (x : Data 32) (ha : x.regs Reg.argA =
     ∃ y, ExecWithin w litWordCode x y 8 ∧ y.mem = x.mem ∧
       (∀ j : Fin 32, 14 ≤ j.val → y.regs j = x.regs j) ∧
       y.regs Reg.result = litWordOf N la ln := by
-  obtain ⟨y₀, he₀, hm₀, hr₀, hres⟩ := exec_argWordCode x ha hN haN h4 hn
   have hpow : 2 ^ N < 2 ^ (N + 1) := Nat.pow_lt_pow_right (by decide) (by omega)
   have hfl : Fits w (ln * 2 ^ N) := hn.of_le (by interval_cases ln <;> omega)
   have hfx : Fits w (argWord N la ^^^ ln * 2 ^ N) :=
     hn.of_le (by have := litWordOf_lt haN hln; unfold litWordOf at this; omega)
-  have ha₀ : y₀.regs Reg.argC = ln := (hr₀ _ (by decide)).trans hl
-  have hN₀ : y₀.regs Reg.argN = N := (hr₀ _ (by decide)).trans hN
-  have hrest : ∃ y, ExecWithin w
-      (ram[ wT ← Reg.argC <<< Reg.argN; Reg.result ← Reg.result ^^^ wT ]) y₀ y 2 ∧
-      y.mem = y₀.mem ∧ (∀ j : Fin 32, 14 ≤ j.val → y.regs j = y₀.regs j) ∧
+  obtain ⟨y, he, hr⟩ : ∃ y, ExecWithin w litWordCode x y 8 ∧
       y.regs Reg.result = litWordOf N la ln := by
     refine WP.exists_execWithin ?_
-    wram_exec [ha₀, hN₀, hres, hfl, hfx, Nat.shiftLeft_eq]
-    exact ⟨rfl, fun j hj => by fin_cases j <;> first | exact absurd hj (by decide) | wram_simp,
-      by wram_simp [litWordOf]⟩
-  obtain ⟨y, he, hm, hr, hy⟩ := hrest
-  exact ⟨y, (he₀.seq he).mono (by omega), hm.trans hm₀, fun j hj => (hr j hj).trans (hr₀ j hj),
-    hy⟩
+    unfold litWordCode
+    wram_call (exec_argWordCode x ha hN haN h4 hn) with y₀ ⟨hm₀, hr₀, hres⟩
+    wram_exec * [hfl, hfx, Nat.shiftLeft_eq]
+    wram_simp [litWordOf]
+  exact ⟨y, he, he.mem_eq (by decide),
+    fun j hj => he.regs_eq (Code.preserves_of_writeEnd (by decide) hj), hr⟩
 
 open Reg in
 /-- `substOut` of the name `Reg.argA`, the argument code `Reg.argB`, the negation bit
@@ -374,24 +379,20 @@ theorem exec_substOutCode {w v la ln o : ℕ} (x : Data 32) (hv : x.regs Reg.arg
     ∃ y, ExecWithin w substOutCode x y 9 ∧ y.mem = x.mem ∧
       (∀ j : Fin 32, 14 ≤ j.val → y.regs j = x.regs j) ∧
       y.regs Reg.result = substOut v la ln o := by
-  have h2 : Fits w 2 := hfv.of_le (by omega)
-  have hdiv : Fits w (o / 2) := hfo.of_le (Nat.div_le_self _ _)
-  have hmod : Fits w (o % 2) := h2.of_le (by omega)
   have hbit : o % 2 ^^^ ln < 2 ^ 1 :=
     Nat.xor_lt_two_pow (by rw [pow_one]; omega) (by rw [pow_one]; omega)
   rw [pow_one] at hbit
-  have hfx : Fits w (o % 2 ^^^ ln) := h2.of_le (by omega)
-  have hfaa : Fits w (la + la) := hfa.of_le (by omega)
-  have hfs : Fits w (la + la + (o % 2 ^^^ ln)) := hfa.of_le (by omega)
-  refine WP.exists_execWithin ?_
-  unfold substOutCode
-  by_cases hc : o / 2 = v + 2
-  · wram_exec [hv, hla, hl, ho, h2, hdiv, hmod, hfx, hfaa, hfs, hfv, hc]
-    exact ⟨rfl, fun j hj => by fin_cases j <;> first | exact absurd hj (by decide) | wram_simp,
-      by wram_simp [substOut, hc]; omega⟩
-  · wram_exec [hv, hla, hl, ho, h2, hdiv, hfv, hc]
-    exact ⟨rfl, fun j hj => by fin_cases j <;> first | exact absurd hj (by decide) | wram_simp,
-      by wram_simp [substOut, hc]⟩
+  obtain ⟨y, he, hr⟩ : ∃ y, ExecWithin w substOutCode x y 9 ∧
+      y.regs Reg.result = substOut v la ln o := by
+    refine WP.exists_execWithin ?_
+    unfold substOutCode
+    by_cases hc : o / 2 = v + 2
+    · wram_exec [hv, hla, hl, ho, hfv, hc]
+      wram_simp [substOut, hc]; omega
+    · wram_exec [hv, hla, hl, ho, hfv, hc]
+      wram_simp [substOut, hc]
+  exact ⟨y, he, he.mem_eq (by decide),
+    fun j hj => he.regs_eq (Code.preserves_of_writeEnd (by decide) hj), hr⟩
 
 /-! ### The gate-row pass
 
@@ -496,10 +497,13 @@ private theorem exec_gatePrep {w G v : ℕ} (x : Data 32) (hG : x.regs Reg.passB
       (∀ i : Fin 32, 14 ≤ i.val → y.regs i = x.regs i) ∧ y.regs gK = 0 ∧ y.regs gOne = 1 ∧
       y.regs gA = G ∧ y.regs gV2 = v + 2 := by
   have h15 := fits_15 h4
-  refine WP.exists_execWithin ?_
-  wram_exec [gatePrep, hG, hv, hfv]
-  exact ⟨rfl, fun i hi => by fin_cases i <;> first | exact absurd hi (by decide) | wram_simp,
-    by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
+  obtain ⟨y, he, hK, hO, hA, hV⟩ : ∃ y, ExecWithin w gatePrep x y 5 ∧ y.regs gK = 0 ∧
+      y.regs gOne = 1 ∧ y.regs gA = G ∧ y.regs gV2 = v + 2 := by
+    refine WP.exists_execWithin ?_
+    wram_exec [gatePrep, hG, hv, hfv]
+    exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
+  exact ⟨y, he, he.mem_eq (by decide),
+    fun i hi => he.regs_eq (Code.preserves_of_writeEnd (by decide) hi), hK, hO, hA, hV⟩
 
 private theorem exec_gateArgs {w v la ln : ℕ} (y : Data 32) (r : GateRow)
     (hone : y.regs gOne = 1) (hv2 : y.regs gV2 = v + 2) (hla : y.regs Reg.argB = la)
@@ -513,15 +517,21 @@ private theorem exec_gateArgs {w v la ln : ℕ} (y : Data 32) (r : GateRow)
       z.regs gA2 = y.regs gA + 1 + 1 ∧
       (∀ i : Fin 32, (i.val < 2 ∨ 11 ≤ i.val) → z.regs i = y.regs i) := by
   have h15 := fits_15 h4
-  refine WP.exists_execWithin ?_
-  unfold gateArgs
-  by_cases hL : r.left = v + 2 <;> by_cases hR : r.right = v + 2 <;>
-    wram_exec [hone, hv2, hla, hln, htt, hl, hr, hfa, hL, hR] <;>
-    refine ⟨fun c => ?_, by wram_simp, by wram_simp [negBit, hL, hR, two_mul], by wram_simp,
-      fun i hi => by fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩ <;>
-    (try wram_simp) <;>
-    simp only [substCode, hL, hR, ↓reduceIte] <;>
-    split_ifs <;> subst_vars <;> first | rfl | omega | simp_all
+  obtain ⟨z, he, hzm, ht, hM, hA2⟩ : ∃ z, ExecWithin w gateArgs y z 12 ∧
+      (∀ c, z.mem c = if c = y.regs gA + 1 then substCode v la r.left
+        else if c = y.regs gA + 1 + 1 then substCode v la r.right else y.mem c) ∧
+      z.regs gTT = r.tt ∧ z.regs gM = 2 * negBit v ln r.left + negBit v ln r.right ∧
+      z.regs gA2 = y.regs gA + 1 + 1 := by
+    refine WP.exists_execWithin ?_
+    unfold gateArgs
+    by_cases hL : r.left = v + 2 <;> by_cases hR : r.right = v + 2 <;>
+      wram_exec [hone, hv2, hla, hln, htt, hl, hr, hfa, hL, hR] <;>
+      refine ⟨fun c => ?_, by wram_simp, by wram_simp [negBit, hL, hR, two_mul], by wram_simp⟩ <;>
+      (try wram_simp) <;>
+      simp only [substCode, hL, hR, ↓reduceIte] <;>
+      split_ifs <;> subst_vars <;> first | rfl | omega | simp_all
+  exact ⟨z, he, hzm, ht, hM, hA2, fun i hi => he.regs_eq (Code.preserves_of_preservesAllPred
+    (P := fun i : Fin 32 => i.val < 2 ∨ 11 ≤ i.val) (by decide) i hi)⟩
 
 /-- `swapLo` of any word has four bits (`swapLo_lt` of `TruthTable` without its hypothesis). -/
 private theorem swapLo_le (t : ℕ) : swapLo t ≤ 15 := by
@@ -556,13 +566,15 @@ private theorem exec_gatePermLo {w : ℕ} (y : Data 32) (h4 : 4 ≤ w) (hone : y
   have b3 : y.regs gTT >>> 1 ≤ y.regs gTT := Nat.shiftRight_le _ _
   have b4 : (y.regs gTT >>> 1) &&& 5 ≤ 5 := Nat.and_le_right
   have b5 : ((y.regs gTT &&& 5) <<< 1) ||| ((y.regs gTT >>> 1) &&& 5) ≤ 15 := swapLo_le _
-  refine WP.exists_execWithin ?_
-  unfold gatePermLo
-  wram_exec [hone]
-  all_goals exact ⟨rfl, fun i hi => by fin_cases i <;> first | exact absurd hi (by decide) |
-    wram_simp, by
-    wram_simp
-    simp only [swapLo, *, ↓reduceIte]⟩
+  obtain ⟨z, he, hres⟩ : ∃ z, ExecWithin w gatePermLo y z 9 ∧
+      z.regs gRes = if y.regs gM &&& 1 = 1 then swapLo (y.regs gTT) else y.regs gTT := by
+    refine WP.exists_execWithin ?_
+    unfold gatePermLo
+    wram_exec [hone]
+    all_goals wram_simp; simp only [swapLo, *, ↓reduceIte]
+  exact ⟨z, he, he.mem_eq (by decide), fun i hi => he.regs_eq (Code.preserves_of_preservesAllPred
+    (P := fun i : Fin 32 => i.val < 8 ∨ i.val = 11 ∨ i.val = 12 ∨ 14 ≤ i.val) (by decide) i hi),
+    hres⟩
 
 private theorem exec_gatePermHi {w : ℕ} (y : Data 32) (h4 : 4 ≤ w) (hone : y.regs gOne = 1)
     (hfr : Fits w (y.regs gRes)) (hm3 : y.regs gM ≤ 3) :
@@ -577,13 +589,15 @@ private theorem exec_gatePermHi {w : ℕ} (y : Data 32) (h4 : 4 ≤ w) (hone : y
   have b3 : y.regs gRes >>> 2 ≤ y.regs gRes := Nat.shiftRight_le _ _
   have b4 : (y.regs gRes >>> 2) &&& 3 ≤ 3 := Nat.and_le_right
   have b5 : ((y.regs gRes &&& 3) <<< 2) ||| ((y.regs gRes >>> 2) &&& 3) ≤ 15 := swapHi_le _
-  refine WP.exists_execWithin ?_
-  unfold gatePermHi
-  wram_exec [hone]
-  all_goals exact ⟨rfl, fun i hi => by fin_cases i <;> first | exact absurd hi (by decide) |
-    wram_simp, by
-    wram_simp
-    simp only [swapHi, *, ↓reduceIte]⟩
+  obtain ⟨z, he, hres⟩ : ∃ z, ExecWithin w gatePermHi y z 10 ∧
+      z.regs gRes = if y.regs gM >>> 1 = 1 then swapHi (y.regs gRes) else y.regs gRes := by
+    refine WP.exists_execWithin ?_
+    unfold gatePermHi
+    wram_exec [hone]
+    all_goals wram_simp; simp only [swapHi, *, ↓reduceIte]
+  exact ⟨z, he, he.mem_eq (by decide), fun i hi => he.regs_eq (Code.preserves_of_preservesAllPred
+    (P := fun i : Fin 32 => i.val < 8 ∨ i.val = 11 ∨ i.val = 12 ∨ 14 ≤ i.val) (by decide) i hi),
+    hres⟩
 
 private theorem exec_gatePerm {w t nL nR : ℕ} (y : Data 32) (ht : y.regs gTT = t)
     (hm : y.regs gM = 2 * nL + nR) (hL : nL ≤ 1) (hR : nR ≤ 1) (hone : y.regs gOne = 1)
@@ -611,10 +625,14 @@ private theorem exec_gateNext {w : ℕ} (y : Data 32) (hone : y.regs gOne = 1)
       z.mem = Function.update y.mem (y.regs gA) (y.regs gRes) ∧
       z.regs gA = y.regs gA2 + 1 ∧ z.regs gK = y.regs gK + 1 ∧
       (∀ i : Fin 32, 2 ≤ i.val → z.regs i = y.regs i) := by
-  refine WP.exists_execWithin ?_
-  wram_exec [gateNext, hone, ha, hk]
-  exact ⟨by wram_simp, by wram_simp, by wram_simp,
-    fun i hi => by fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+  obtain ⟨z, he, hm, hA, hK⟩ : ∃ z, ExecWithin w gateNext y z 3 ∧
+      z.mem = Function.update y.mem (y.regs gA) (y.regs gRes) ∧
+      z.regs gA = y.regs gA2 + 1 ∧ z.regs gK = y.regs gK + 1 := by
+    refine WP.exists_execWithin ?_
+    wram_exec [gateNext, hone, ha, hk]
+    exact ⟨by wram_simp, by wram_simp, by wram_simp⟩
+  exact ⟨z, he, hm, hA, hK,
+    fun i hi => he.regs_eq (Code.preserves_of_writeEnd (by decide) hi)⟩
 
 /-- One row: rerouted arguments, absorbed negations, next row. -/
 private theorem exec_gateBody {w v la ln : ℕ} (y : Data 32) (r : GateRow)
@@ -711,7 +729,8 @@ theorem exec_gatePass {w G v la ln : ℕ} (R : List GateRow) (x : Data 32)
     · exact keepRow J _ (by omega) ((hrow J hJ).2 (by omega))
     · rw [keep _ (by omega) (by omega) (by omega)]; exact hfr c hc
   obtain ⟨y₁, he₁, ⟨-, -, -, hr₁, hrow₁, hfr₁⟩, -⟩ := ExecWithin.loop_count (body := gateBody)
-    (index := gK) (limit := Reg.passLen) P (fun z hz => (hz.2.2.2.1 _ (by decide)).trans hm)
+    (index := gK) (limit := Reg.passLen) P
+    (fun z ⟨_, _, _, hr, _, _⟩ => (hr _ (by decide)).trans hm)
     hbody (by rw [hK₀]; omega)
     ⟨by rw [hA₀, hK₀]; omega, hO₀, hV₀, hr₀, fun J hJ => ⟨fun h => by rw [hK₀] at h; omega,
       fun _ => by rw [hm₀]; exact hrows J hJ⟩, fun c _ => by rw [hm₀]⟩
@@ -853,22 +872,6 @@ def substStateCode : Code .standard 32 :=
   .seq ssGates (.seq gatePass (.seq ssLit (.seq litWordCode (.seq ssEqns (.seq substPass
     (.seq ssOut (.seq substOutCode ssStore)))))))
 
-/-- The argument registers of the substitution step are the same in `x` and `y`. -/
-private def KeptArgs (x y : Data 32) : Prop :=
-  y.regs Reg.base = x.regs Reg.base ∧ y.regs Reg.argN = x.regs Reg.argN ∧
-    y.regs Reg.numE = x.regs Reg.numE ∧ y.regs Reg.passVar = x.regs Reg.passVar ∧
-    y.regs Reg.argB = x.regs Reg.argB ∧ y.regs Reg.argC = x.regs Reg.argC
-
-private theorem KeptArgs.trans {x y z : Data 32} (h₁ : KeptArgs x y) (h₂ : KeptArgs y z) :
-    KeptArgs x z :=
-  ⟨h₂.1.trans h₁.1, h₂.2.1.trans h₁.2.1, h₂.2.2.1.trans h₁.2.2.1, h₂.2.2.2.1.trans h₁.2.2.2.1,
-    h₂.2.2.2.2.1.trans h₁.2.2.2.2.1, h₂.2.2.2.2.2.trans h₁.2.2.2.2.2⟩
-
-private theorem KeptArgs.of_frame {x y : Data 32}
-    (h : ∀ i : Fin 32, 14 ≤ i.val → y.regs i = x.regs i) : KeptArgs x y :=
-  ⟨h _ (by decide), h _ (by decide), h _ (by decide), h _ (by decide), h _ (by decide),
-    h _ (by decide)⟩
-
 /-- **The packed substitution step on the memory image.** Let the caller's state `x` hold the
 base address `L.base`, the name bound `L.N`, the number `L.E` of equation words, a name
 `v < L.N`, an argument code `la < L.N + 2` and a negation bit `ln ≤ 1` in the registers
@@ -893,26 +896,8 @@ theorem exec_substStateCode {w v la ln : ℕ} (x : Data 32)
       (∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen → i ≠ Reg.passWord →
         i ≠ Reg.argA → i ≠ Reg.argD → y.regs i = x.regs i) ∧
       ∀ c, c ≠ L.base + 3 → (c < L.rowAddr 0 0 ∨ L.phiAddr 0 ≤ c) → y.mem c = x.mem c := by
-  have hIg : ∀ J < L.N, GateRowAt (L.base + 5) J (P.gateRows.getD J ⟨0, 0, 0⟩) x.mem :=
-    fun J hJ => hI.gateRow (hgl ▸ hJ)
-  have hIe : ∀ e < L.E, x.mem (L.base + 5 + 3 * L.N + e) = P.eqnRows.getD e 0 :=
-    fun e he => hI.eqnRow (hel ▸ he)
-  have hIo : x.mem (L.base + 3) = P.out := hI.out
-  have hrow₀ : L.rowAddr 0 0 = L.base + 5 := rfl
-  have hphi₀ : L.phiAddr 0 = L.base + 5 + 3 * L.N + L.E := rfl
-  have hsub : ∀ {mem' : ℕ → ℕ},
-      (∀ J < P.gateRows.length,
-        GateRowAt (L.base + 5) J (substRow v la ln (P.gateRows.getD J ⟨0, 0, 0⟩)) mem') →
-      (∀ e < P.eqnRows.length, mem' (L.base + 5 + 3 * L.N + e) =
-        substWord v (litWordOf L.N la ln) (P.eqnRows.getD e 0)) →
-      mem' (L.base + 3) = substOut v la ln P.out →
-      (∀ c, c ≠ L.base + 3 → (c < L.base + 5 ∨ L.base + 5 + 3 * L.N + L.E ≤ c) →
-        mem' c = x.mem c) → Stored L (P.subst L.N v la ln) mem' :=
-    fun hgate heqn hout hfr => hI.subst hgate heqn hout hfr
-  rw [hrow₀, hphi₀]
-  rw [hphi₀] at haddr
-  clear hI hrow₀ hphi₀
   obtain ⟨b, N, E, n⟩ := L
+  dsimp only [Layout.rowAddr, Layout.phiAddr, Nat.mul_zero, Nat.add_zero] at haddr ⊢
   dsimp only at *
   have hpw : 2 ^ (N + 2) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hw
   have hn1 : Fits w (2 ^ (N + 1) - 1) :=
@@ -921,136 +906,55 @@ theorem exec_substStateCode {w v la ln : ℕ} (x : Data 32)
     Nat.lt_of_lt_of_le (Nat.sub_lt (Nat.two_pow_pos _) Nat.one_pos)
       (Nat.pow_le_pow_right (by decide) (by omega))
   have h2N : 2 * N + 4 ≤ 2 ^ (N + 2) := by
-    have : N < 2 ^ N := Nat.lt_two_pow_self
-    rw [pow_succ, pow_succ]; omega
+    have : N < 2 ^ N := Nat.lt_two_pow_self; rw [pow_succ, pow_succ]; omega
   have hfv : Fits w (v + 2) := by change _ < 2 ^ w; omega
   have hfa : Fits w (2 * la + 1) := by change _ < 2 ^ w; omega
-  -- gate table
-  obtain ⟨y₁, he₁, hm₁, hp₁, hl₁, hr₁⟩ : ∃ y, ExecWithin w ssGates x y 3 ∧ y.mem = x.mem ∧
-      y.regs Reg.passBase = b + 5 ∧ y.regs Reg.passLen = N ∧
-      ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen → y.regs i = x.regs i := by
-    have hf5 : Fits w (b + 5) := haddr.of_le (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [ssGates, hb, hN, hf5]
-    exact ⟨rfl, by wram_simp, by wram_simp, fun i hi h₁ h₂ => by
-      fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
-        exact absurd rfl h₂ | wram_simp⟩
-  have hk₁ : KeptArgs x y₁ := ⟨hr₁ _ (by decide) (by decide) (by decide),
-    hr₁ _ (by decide) (by decide) (by decide), hr₁ _ (by decide) (by decide) (by decide),
-    hr₁ _ (by decide) (by decide) (by decide), hr₁ _ (by decide) (by decide) (by decide),
-    hr₁ _ (by decide) (by decide) (by decide)⟩
-  obtain ⟨y₂, he₂, hr₂, hg₂, hf₂⟩ := exec_gatePass P.gateRows y₁ hp₁ (hl₁.trans hgl.symm)
-    (hk₁.2.2.2.1.trans hv) (hk₁.2.2.2.2.1.trans hla) (hk₁.2.2.2.2.2.trans hln) hln1 h4
-    (by rw [hgl]; exact haddr.of_le (by omega)) hfv htt
-    (fun J hJ => by rw [hm₁]; exact hIg J (hgl ▸ hJ))
-  have hk₂ : KeptArgs x y₂ := hk₁.trans (KeptArgs.of_frame hr₂)
-  -- literal row
-  obtain ⟨y₃, he₃, hm₃, ha₃, hr₃⟩ : ∃ y, ExecWithin w ssLit y₂ y 1 ∧ y.mem = y₂.mem ∧
-      y.regs Reg.argA = la ∧
-      ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argA → y.regs i = y₂.regs i := by
-    refine WP.exists_execWithin ?_
-    wram_exec [ssLit, hk₂.2.2.2.2.1.trans hla]
-    exact ⟨rfl, by wram_simp, fun i hi h₁ => by
-      fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ | wram_simp⟩
-  have hk₃ : KeptArgs x y₃ := hk₂.trans ⟨hr₃ _ (by decide) (by decide),
-    hr₃ _ (by decide) (by decide),
-    hr₃ _ (by decide) (by decide), hr₃ _ (by decide) (by decide), hr₃ _ (by decide) (by decide),
-    hr₃ _ (by decide) (by decide)⟩
-  obtain ⟨y₄, he₄, hm₄, hr₄, hu₄⟩ := exec_litWordCode y₃ ha₃ (hk₃.2.2.2.2.2.trans hln)
-    (hk₃.2.1.trans hN) haN hln1 h4 hn1
-  have hk₄ : KeptArgs x y₄ := hk₃.trans (KeptArgs.of_frame hr₄)
-  have hpb₄ : y₄.regs Reg.passBase = b + 5 :=
-    (hr₄ _ (by decide)).trans ((hr₃ _ (by decide) (by decide)).trans
-      ((hr₂ _ (by decide)).trans hp₁))
-  -- equation table
-  obtain ⟨y₅, he₅, hm₅, hw₅, hp₅, hl₅, hr₅⟩ : ∃ y, ExecWithin w ssEqns y₄ y 5 ∧ y.mem = y₄.mem ∧
-      y.regs Reg.passWord = litWordOf N la ln ∧ y.regs Reg.passBase = b + 5 + 3 * N ∧
-      y.regs Reg.passLen = E ∧
-      ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passWord → i ≠ Reg.passBase → i ≠ Reg.passLen →
-        y.regs i = y₄.regs i := by
-    have hN₄ := hk₄.2.1.trans hN
-    have hE₄ := hk₄.2.2.1.trans hE
-    have hf : Fits w (b + 5 + 3 * N) := haddr.of_le (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [ssEqns, hu₄, hN₄, hE₄, hpb₄, hf]
-    exact ⟨rfl, by wram_simp, by wram_simp; omega, by wram_simp, fun i hi h₁ h₂ h₃ => by
-      fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
-        exact absurd rfl h₂ | exact absurd rfl h₃ | wram_simp⟩
-  have hk₅ : KeptArgs x y₅ := hk₄.trans ⟨hr₅ _ (by decide) (by decide) (by decide) (by decide),
-    hr₅ _ (by decide) (by decide) (by decide) (by decide),
-    hr₅ _ (by decide) (by decide) (by decide) (by decide),
-    hr₅ _ (by decide) (by decide) (by decide) (by decide),
-    hr₅ _ (by decide) (by decide) (by decide) (by decide),
-    hr₅ _ (by decide) (by decide) (by decide) (by decide)⟩
-  -- the memory before the equation pass, outside the gate table
-  have hmem₅ : ∀ c, (c < b + 5 ∨ b + 5 + 3 * N ≤ c) → y₅.mem c = x.mem c := fun c hc => by
-    rw [hm₅, hm₄, hm₃, hf₂ c (by rw [hgl]; omega), hm₁]
-  obtain ⟨y₆, he₆, hr₆, he₆', hf₆⟩ := exec_substPass (n := N + 1) P.eqnRows y₅ hp₅
-    (hl₅.trans hel.symm) (hk₅.2.2.2.1.trans hv) hw₅ (by omega)
-    (litWordOf_lt haN hln1 |>.trans_le (Nat.pow_le_pow_right (by decide) (by omega))) hn2
-    (by rw [hel]; exact haddr) (fun j hj => by
-      rw [hmem₅ (b + 5 + 3 * N + j) (by omega)]; exact hIe j (hel ▸ hj)) heq
-  have hk₆ : KeptArgs x y₆ := hk₅.trans (KeptArgs.of_frame hr₆)
-  -- output code
-  obtain ⟨y₇, he₇, hm₇, ha₇, hd₇, hr₇⟩ : ∃ y, ExecWithin w ssOut y₆ y 4 ∧ y.mem = y₆.mem ∧
-      y.regs Reg.argA = v ∧ y.regs Reg.argD = P.out ∧
-      ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argA → i ≠ Reg.argD → y.regs i = y₆.regs i := by
-    have hb₆ := hk₆.1.trans hb
-    have hv₆ := hk₆.2.2.2.1.trans hv
-    have ho : y₆.mem (b + 3) = P.out := by
-      rw [hf₆ (b + 3) (by rw [hel]; omega), hmem₅ (b + 3) (by omega)]; exact hIo
-    have hf3 : Fits w (b + 3) := haddr.of_le (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [ssOut, hb₆, hv₆, ho, hf3]
-    exact ⟨rfl, by wram_simp, by wram_simp, fun i hi h₁ h₂ => by
-      fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
-        exact absurd rfl h₂ | wram_simp⟩
-  have hk₇ : KeptArgs x y₇ := hk₆.trans ⟨hr₇ _ (by decide) (by decide) (by decide),
-    hr₇ _ (by decide) (by decide) (by decide), hr₇ _ (by decide) (by decide) (by decide),
-    hr₇ _ (by decide) (by decide) (by decide), hr₇ _ (by decide) (by decide) (by decide),
-    hr₇ _ (by decide) (by decide) (by decide)⟩
-  obtain ⟨y₈, he₈, hm₈, hr₈, ho₈⟩ := exec_substOutCode y₇ ha₇ (hk₇.2.2.2.2.1.trans hla)
-    (hk₇.2.2.2.2.2.trans hln) hd₇ hln1 hout hfv hfa
-  have hk₈ : KeptArgs x y₈ := hk₇.trans (KeptArgs.of_frame hr₈)
-  -- store
-  obtain ⟨y₉, he₉, hm₉, hr₉⟩ : ∃ y, ExecWithin w ssStore y₈ y 3 ∧
-      y.mem = Function.update y₈.mem (b + 3) (substOut v la ln P.out) ∧
-      ∀ i : Fin 32, 14 ≤ i.val → y.regs i = y₈.regs i := by
-    have hb₈ := hk₈.1.trans hb
-    have hf3 : Fits w (b + 3) := haddr.of_le (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [ssStore, hb₈, ho₈, hf3]
-    exact ⟨by wram_simp, fun i hi => by
-      fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
-  have hlate : ∀ c, c ≠ b + 3 → y₉.mem c = y₆.mem c := fun c hc => by
-    rw [hm₉, Function.update_of_ne hc, hm₈, hm₇]
-  have hfrm : ∀ c, c ≠ b + 3 → (c < b + 5 ∨ b + 5 + 3 * N + E ≤ c) → y₉.mem c = x.mem c :=
-    fun c hc hc' => by
-      rw [hlate c hc]
-      rcases hc' with h | h
-      · rw [hf₆ c (.inl (by omega)), hmem₅ c (.inl h)]
-      · rw [hf₆ c (.inr (by rw [hel]; omega)), hmem₅ c (.inr (by omega))]
-  have hkeep : ∀ c, c < b + 5 + 3 * N → c ≠ b + 3 → y₉.mem c = y₂.mem c := fun c hc h3 => by
-    rw [hlate c h3, hf₆ c (.inl (by omega)), hm₅, hm₄, hm₃]
+  have hlit_lt : litWordOf N la ln < 2 ^ (N + 1 + 1) :=
+    (litWordOf_lt haN hln1).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
+  refine WP.exists_execWithin ?_
+  unfold substStateCode
+  wram_exec * [ssGates]
+  wram_call (exec_gatePass P.gateRows (G := b + 5) (v := v) (la := la) (ln := ln))
+      [hgl, hfv, htt, fun J hJ => hI.gateRow hJ] with y₂ ⟨hr₂, hg₂, hf₂⟩
+  rw [hgl] at hf₂
+  wram_exec * [ssLit]
+  wram_call (exec_litWordCode (N := N) (la := la) (ln := ln)) [haN, hln1, hn1]
+    with y₄ ⟨hm₄, hr₄, hu₄⟩
+  wram_exec * [ssEqns]
+  wram_call (exec_substPass (n := N + 1) P.eqnRows (a := b + 5 + 3 * N) (v := v)
+      (u := litWordOf N la ln))
+      [hel, hlit_lt, hn2, haddr, heq,
+        fun j hj => (show y₄.mem (b + 5 + 3 * N + j) = x.mem (b + 5 + 3 * N + j) by
+          mem_frame).trans (hI.eqnRow hj)]
+    with y₆ ⟨hr₆, he₆, hf₆⟩
+  rw [hel] at hf₆
+  wram_exec * [ssOut, show y₆.mem (b + 3) = P.out by
+    exact (show y₆.mem (b + 3) = x.mem (b + 3) by mem_frame).trans hI.out]
+  wram_call (exec_substOutCode (v := v) (la := la) (ln := ln) (o := P.out))
+      [hln1, hout, hfv, hfa] with y₈ ⟨hm₈, hr₈, ho₈⟩
+  wram_exec * [ssStore]
+  have hfrm : ∀ c, c ≠ b + 3 → (c < b + 5 ∨ b + 5 + 3 * N + E ≤ c) →
+      (y₈.set wT 3 |>.set wT (b + 3) |>.write (b + 3) (substOut v la ln P.out)).mem c = x.mem c :=
+    by mem_frame
   have hgate : ∀ J < P.gateRows.length,
-      GateRowAt (b + 5) J (substRow v la ln (P.gateRows.getD J ⟨0, 0, 0⟩)) y₉.mem := fun J hJ => by
-    obtain ⟨g₁, g₂, g₃⟩ := hg₂ J hJ
-    rw [hgl] at hJ
-    exact ⟨(hkeep (b + 5 + 3 * J) (by omega) (by omega)).trans g₁,
-      (hkeep (b + 5 + 3 * J + 1) (by omega) (by omega)).trans g₂,
-      (hkeep (b + 5 + 3 * J + 2) (by omega) (by omega)).trans g₃⟩
-  have heqn : ∀ e < P.eqnRows.length, y₉.mem (b + 5 + 3 * N + e) =
-      substWord v (litWordOf N la ln) (P.eqnRows.getD e 0) := fun e he => by
-    rw [hlate (b + 5 + 3 * N + e) (by omega), he₆' e he]
-  refine ⟨y₉, ?_, hsub hgate heqn (by rw [hm₉, Function.update_self]) hfrm, ?_,
-    fun i hi h₁ h₂ h₃ h₄ h₅ => ?_, hfrm⟩
-  · refine (he₁.seq (he₂.seq (he₃.seq (he₄.seq (he₅.seq (he₆.seq (he₇.seq (he₈.seq
-      he₉)))))))).mono ?_
-    rw [hgl, hel]; omega
-  · rw [hr₉ _ (by decide), hr₈ _ (by decide), hr₇ _ (by decide) (by decide) (by decide),
-      hr₆ _ (by decide)]
-    exact hw₅
-  · rw [hr₉ i hi, hr₈ i hi, hr₇ i hi h₄ h₅, hr₆ i hi, hr₅ i hi h₃ h₁ h₂, hr₄ i hi, hr₃ i hi h₄,
-      hr₂ i hi, hr₁ i hi h₁ h₂]
+      GateRowAt (b + 5) J (substRow v la ln (P.gateRows.getD J ⟨0, 0, 0⟩))
+        (y₈.set wT 3 |>.set wT (b + 3) |>.write (b + 3) (substOut v la ln P.out)).mem :=
+    fun J hJ => by
+      obtain ⟨g₁, g₂, g₃⟩ := hg₂ J hJ
+      rw [hgl] at hJ
+      exact ⟨(show _ = y₂.mem _ by mem_frame).trans g₁,
+        (show _ = y₂.mem _ by mem_frame).trans g₂,
+        (show _ = y₂.mem _ by mem_frame).trans g₃⟩
+  have heqn : ∀ e < P.eqnRows.length,
+      (y₈.set wT 3 |>.set wT (b + 3) |>.write (b + 3) (substOut v la ln P.out)).mem
+        (b + 5 + 3 * N + e) = substWord v (litWordOf N la ln) (P.eqnRows.getD e 0) :=
+    fun e he => (show _ = y₆.mem _ by mem_frame).trans (he₆ e he)
+  exact ⟨hI.subst hgate heqn (by wram_simp) hfrm,
+    by regs_frame,
+    fun i hi h₁ h₂ h₃ h₄ h₅ => by
+      have hwT : i ≠ wT := fun h => by subst h; exact absurd hi (by decide)
+      have hres : i ≠ Reg.result := fun h => by subst h; exact absurd hi (by decide)
+      wram_simp [hwT, hres, hr₈ i hi, hr₆ i hi, hr₄ i hi, hr₂ i hi, h₁, h₂, h₃, h₄, h₅],
+    hfrm⟩
 
 end Cslib.Algorithms.WordRAM.Refuter4n

@@ -6,7 +6,9 @@ Authors: Samuel Schlesinger, Erik Demaine
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Crypto.Computational.CMAC
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
 import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 
 register_result "randomized-prefix-free-append-block" where
@@ -45,3 +47,49 @@ register_result "block-wise-to-bit-wise-prf" where
     polynomial time on unary inputs. \
     The explicit strict oracle-PPT reduction preserves the real and ideal game laws, including \
     repeat queries and the empty reply for malformed queries."
+
+register_result "randomized-prefix-free-prf-composition" where
+  title := "Randomized prefix-free precomposition preserves PRF security"
+  topic := "cryptography"
+  sources := [
+    { paper := BonehShoup2023, theorem := "Theorem 6.9",
+      locator := "v0.6, Section 6.7, printed pp. 237–238, equations (6.21)–(6.22)" }
+  ]
+  theorems := [
+    Cslib.Crypto.PRF.randomizedBlockPrecomposition_indistinguishable,
+    Cslib.Crypto.PRF.exists_prefixFreeReductions_randomizedPrecomposition
+  ]
+  scope := "Strict oracle-PPT word model with uniform n-bit PRF keys, an independent efficient \
+    encoding-key sampler, and fixed-width bit replies. The target PRF of the bounded-block \
+    specialization accepts nonempty aligned words within the cap. Width may be zero at levels \
+    with no valid source messages. Both games reject malformed source words. The concrete \
+    inequality works across levels with two certified prefix-free reductions that preserve the \
+    external query cap. Its additive term is the encoding error times the number of unordered \
+    pairs from that cap."
+  review := .externalAgentReviewed
+  reviewNote := "Independent outside-fleet AI agent rev-6d07-12293 checked the Lean \
+    statements and definitions at 762d0e78d02a56fdfceb207574ce32e6cd17124e against \
+    BonehShoup_0_6.pdf (v0.6, Jan. 2023), Theorem 6.9, printed pp. 237–238. \
+    PDF SHA-256 67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd. \
+    Review: https://github.com/cslib-community/cslib-frontier/pull/12293#issuecomment-7496658285"
+
+register_result "independent-key-cmac-word-prf" where
+  title := "CMAC with independent masks is a secure word PRF"
+  topic := "cryptography"
+  sources := [
+    { paper := BonehShoup2023, theorem := "CMAC with independent keys",
+      locator := "v0.6, Section 6.10, Security and the independent-key observation, \
+        printed pp. 242–243" }
+  ]
+  theorems := [Cslib.Crypto.PseudorandomFunction.cmacIndependentMasks_word_indistinguishable]
+  scope := "For a length-preserving word PRF, the CBC key and the two n-bit masks are drawn \
+    independently. The real oracle masks the final block after padding when needed. It accepts \
+    bounded bit messages at positive levels and returns full-width n-bit replies. The proof uses \
+    the 2⁻ⁿ randomized prefix-free encoding bound and the strict oracle-PPT CBC and composition \
+    results."
+  review := .externalAgentReviewed
+  reviewNote := "Independent outside-fleet AI agent rev-6d07-12293 checked the Lean \
+    statements and definitions at 762d0e78d02a56fdfceb207574ce32e6cd17124e against \
+    BonehShoup_0_6.pdf (v0.6, Jan. 2023), Section 6.10, printed pp. 242–243. \
+    PDF SHA-256 67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd. \
+    Review: https://github.com/cslib-community/cslib-frontier/pull/12293#issuecomment-7496658285"

@@ -250,34 +250,28 @@ private def fProdFin {N : ℕ} : {m : ℕ} → (Fin m → Formula (arithSignatur
 private theorem fEval_sumFin {N : ℕ} {R : Type*} [CommRing R] (c : K →+* R) (x : Fin N → R)
     {m : ℕ} (f : Fin m → Formula (arithSignature K) N) :
     fEval c x (fSumFin f) = ∑ i : Fin m, fEval c x (f i) := by
-  induction m with
-  | zero => simp [fSumFin, fEval_const]
-  | succ m ih =>
-    rw [fSumFin, fEval_add, ih, Fin.sum_univ_castSucc]
+  fun_induction fSumFin f with
+  | case1 => simp [fEval_const]
+  | case2 _ _ ih => rw [fEval_add, ih, Fin.sum_univ_castSucc]
 
 private theorem fEval_prodFin {N : ℕ} {R : Type*} [CommRing R] (c : K →+* R) (x : Fin N → R)
     {m : ℕ} (f : Fin m → Formula (arithSignature K) N) :
     fEval c x (fProdFin f) = ∏ i : Fin m, fEval c x (f i) := by
-  induction m with
-  | zero => simp [fProdFin, fEval_const]
-  | succ m ih =>
-    rw [fProdFin, fEval_mul, ih, Fin.prod_univ_castSucc]
+  fun_induction fProdFin f with
+  | case1 => simp [fEval_const]
+  | case2 _ _ ih => rw [fEval_mul, ih, Fin.prod_univ_castSucc]
 
 private theorem size_fSumFin {N : ℕ} {m : ℕ} (f : Fin m → Formula (arithSignature K) N) :
     (fSumFin f).size = 1 + ∑ i : Fin m, ((f i).size + 1) := by
-  induction m with
-  | zero => simp [fSumFin, size_fConst]
-  | succ m ih =>
-    rw [fSumFin, size_fAdd, ih, Fin.sum_univ_castSucc]
-    omega
+  fun_induction fSumFin f with
+  | case1 => simp [size_fConst]
+  | case2 _ _ ih => rw [size_fAdd, ih, Fin.sum_univ_castSucc]; dsimp only; omega
 
 private theorem size_fProdFin {N : ℕ} {m : ℕ} (f : Fin m → Formula (arithSignature K) N) :
     (fProdFin f).size = 1 + ∑ i : Fin m, ((f i).size + 1) := by
-  induction m with
-  | zero => simp [fProdFin, size_fConst]
-  | succ m ih =>
-    rw [fProdFin, size_fMul, ih, Fin.sum_univ_castSucc]
-    omega
+  fun_induction fProdFin f with
+  | case1 => simp [size_fConst]
+  | case2 _ _ ih => rw [size_fMul, ih, Fin.sum_univ_castSucc]; dsimp only; omega
 
 private theorem one_add_sum_succ_le {m B : ℕ} {g : Fin m → ℕ} (hB : ∀ i, g i ≤ B) :
     1 + ∑ i : Fin m, (g i + 1) ≤ 1 + m * (B + 1) := by
@@ -785,14 +779,11 @@ private noncomputable def PTree.val {n s : ℕ} (p : Program (arithSignature K) 
       C (mulCoeff p w g) * tl.val p (mulLhs p g) * tr.val p (mulRhs p g)
 
 private theorem homogeneousComponent_eq_sum_ptree {n s : ℕ}
-    (p : Program (arithSignature K) n s) :
-    ∀ {k : ℕ}, 1 ≤ k → ∀ w : Wire n s,
-      MvPolynomial.homogeneousComponent k (wireVal p w) =
-        ∑ T : PTree s k, T.val p w := by
-  intro k
-  induction k using Nat.strongRecOn with
+    (p : Program (arithSignature K) n s) {k : ℕ} (hk : 1 ≤ k) (w : Wire n s) :
+    MvPolynomial.homogeneousComponent k (wireVal p w) =
+      ∑ T : PTree s k, T.val p w := by
+  induction k using Nat.strong_induction_on generalizing w with
   | ind k ih =>
-    intro hk w
     rcases Nat.eq_or_lt_of_le hk with rfl | hk2
     · rw [← (ptreeOneEquiv s).symm.sum_comp, Fintype.sum_unique]
       rfl
@@ -823,8 +814,8 @@ private theorem homogeneousComponent_eq_sum_ptree {n s : ℕ}
             MvPolynomial.homogeneousComponent (k - m.val.val) (wireVal p (mulRhs p g)) := by
         intro m
         rw [ih m.val.val m.val.isLt m.property (mulLhs p g),
-          ih (k - m.val.val) (by have := m.property; omega)
-            (by have := m.val.isLt; omega) (mulRhs p g)]
+          ih (k - m.val.val) (by have := m.property; omega) (by have := m.val.isLt; omega)
+            (mulRhs p g)]
       simp_rw [hterm]
       refine Finset.sum_bij (fun j hj =>
           (⟨⟨j, (Finset.mem_Ico.mp hj).2⟩, (Finset.mem_Ico.mp hj).1⟩ : {m : Fin k // 1 ≤ m.val}))
@@ -925,35 +916,27 @@ private def treeHasSplit {s : ℕ} (off : ℕ) : {len : ℕ} → PTree s len →
 
 private theorem treeHasGate_bounds {s : ℕ} {off len a b : ℕ} {g : Fin s} {T : PTree s len}
     (h : treeHasGate off T a b g = true) : off ≤ a ∧ a + 2 ≤ b ∧ b ≤ off + len := by
-  induction T generalizing off with
-  | leaf => simp [treeHasGate] at h
-  | @node k m hm g₀ tl tr ihl ihr =>
-    simp only [treeHasGate, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+  fun_induction treeHasGate off T a b g with
+  | case1 => simp at h
+  | case2 _ _ m hm _ _ _ _ _ _ ihl ihr =>
+    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+    have := m.isLt
     rcases h with (⟨⟨rfl, rfl⟩, _⟩ | hl) | hr
-    · have := m.isLt
-      omega
-    · obtain ⟨h1, h2, h3⟩ := ihl hl
-      have := m.isLt
-      omega
-    · obtain ⟨h1, h2, h3⟩ := ihr hr
-      have := m.isLt
-      omega
+    · omega
+    · have := ihl hl; omega
+    · have := ihr hr; omega
 
 private theorem treeHasSplit_bounds {s : ℕ} {off len a mid b : ℕ} {T : PTree s len}
     (h : treeHasSplit off T a mid b = true) : off ≤ a ∧ a < mid ∧ mid < b ∧ b ≤ off + len := by
-  induction T generalizing off with
-  | leaf => simp [treeHasSplit] at h
-  | @node k m hm g₀ tl tr ihl ihr =>
-    simp only [treeHasSplit, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+  fun_induction treeHasSplit off T a mid b with
+  | case1 => simp at h
+  | case2 _ _ m hm _ _ _ _ _ _ ihl ihr =>
+    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+    have := m.isLt
     rcases h with (⟨⟨rfl, rfl⟩, rfl⟩ | hl) | hr
-    · have := m.isLt
-      omega
-    · obtain ⟨h1, h2, h3, h4⟩ := ihl hl
-      have := m.isLt
-      omega
-    · obtain ⟨h1, h2, h3, h4⟩ := ihr hr
-      have := m.isLt
-      omega
+    · omega
+    · have := ihl hl; omega
+    · have := ihr hr; omega
 
 private theorem treeHasGate_root_iff {s : ℕ} {off len : ℕ} {m : Fin len} {hm : 1 ≤ m.val}
     {g₀ g : Fin s} {tl : PTree s m.val} {tr : PTree s (len - m.val)} :
@@ -1043,57 +1026,25 @@ private theorem treeHasSplit_node_right {s off len a mid b : ℕ} {m : Fin len} 
 
 private theorem treeHasGate_unique {s : ℕ} {off len a b : ℕ} {g₁ g₂ : Fin s} {T : PTree s len}
     (h1 : treeHasGate off T a b g₁ = true) (h2 : treeHasGate off T a b g₂ = true) : g₁ = g₂ := by
-  induction T generalizing off with
-  | leaf => simp [treeHasGate] at h1
-  | @node k m hm g₀ tl tr ihl ihr =>
-    have hmlt := m.isLt
-    simp only [treeHasGate, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h1 h2
-    rcases h1 with (⟨⟨rfl, rfl⟩, rfl⟩ | h1l) | h1r <;>
-      rcases h2 with (⟨⟨_, _⟩, hg⟩ | h2l) | h2r
-    · exact hg.symm
-    · have := treeHasGate_bounds h2l
-      omega
-    · have := treeHasGate_bounds h2r
-      omega
-    · have := treeHasGate_bounds h1l
-      omega
-    · exact ihl h1l h2l
-    · have := treeHasGate_bounds h1l
-      have := treeHasGate_bounds h2r
-      omega
-    · have := treeHasGate_bounds h1r
-      omega
-    · have := treeHasGate_bounds h1r
-      have := treeHasGate_bounds h2l
-      omega
-    · exact ihr h1r h2r
+  fun_induction treeHasGate off T a b g₁ with
+  | case1 => simp at h1
+  | case2 _ _ _ _ _ _ _ _ _ _ ihl ihr =>
+    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h1
+    rcases h1 with (⟨⟨rfl, rfl⟩, rfl⟩ | h1l) | h1r
+    · exact (treeHasGate_root_iff.mp h2).symm
+    · exact ihl h1l (by rwa [treeHasGate_node_left (treeHasGate_bounds h1l).2.2] at h2)
+    · exact ihr h1r (by rwa [treeHasGate_node_right (treeHasGate_bounds h1r).1] at h2)
 
 private theorem treeHasSplit_unique {s : ℕ} {off len a m₁ m₂ b : ℕ} {T : PTree s len}
     (h1 : treeHasSplit off T a m₁ b = true) (h2 : treeHasSplit off T a m₂ b = true) : m₁ = m₂ := by
-  induction T generalizing off with
-  | leaf => simp [treeHasSplit] at h1
-  | @node k m hm g₀ tl tr ihl ihr =>
-    have hmlt := m.isLt
-    simp only [treeHasSplit, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h1 h2
-    rcases h1 with (⟨⟨rfl, rfl⟩, rfl⟩ | h1l) | h1r <;>
-      rcases h2 with (⟨⟨_, hm2⟩, _⟩ | h2l) | h2r
-    · exact hm2.symm
-    · have := treeHasSplit_bounds h2l
-      omega
-    · have := treeHasSplit_bounds h2r
-      omega
-    · have := treeHasSplit_bounds h1l
-      omega
-    · exact ihl h1l h2l
-    · have := treeHasSplit_bounds h1l
-      have := treeHasSplit_bounds h2r
-      omega
-    · have := treeHasSplit_bounds h1r
-      omega
-    · have := treeHasSplit_bounds h1r
-      have := treeHasSplit_bounds h2l
-      omega
-    · exact ihr h1r h2r
+  fun_induction treeHasSplit off T a m₁ b with
+  | case1 => simp at h1
+  | case2 _ _ _ _ _ _ _ _ _ _ ihl ihr =>
+    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h1
+    rcases h1 with (⟨⟨rfl, rfl⟩, rfl⟩ | h1l) | h1r
+    · exact (treeHasSplit_root_iff.mp h2).symm
+    · exact ihl h1l (by rwa [treeHasSplit_node_left (treeHasSplit_bounds h1l).2.2.2] at h2)
+    · exact ihr h1r (by rwa [treeHasSplit_node_right (treeHasSplit_bounds h1r).1] at h2)
 
 private theorem treeHasGate_iff_exists_split {s : ℕ} {off len a b : ℕ} {T : PTree s len} :
     (∃ g, treeHasGate off T a b g = true) ↔ (∃ mid, treeHasSplit off T a mid b = true) := by
@@ -1185,25 +1136,24 @@ private theorem treeHasParent_unique {s : ℕ} {off len a b : ℕ} {T : PTree s 
   | @node k m hm g₀ tl tr ihl ihr =>
     have hmlt := m.isLt
     simp only [treeHasSplit, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h1 h2
-    rcases h1 with (⟨⟨rfl, rfl⟩, rfl⟩ | h1l) | h1r <;>
-      rcases h2 with (⟨⟨ha2, hm2⟩, hb2⟩ | h2l) | h2r
-    · exact ⟨ha2.symm, hm2.symm, hb2.symm⟩
-    · have := treeHasSplit_bounds h2l
-      rcases hp1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rcases hp2 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> omega
-    · have := treeHasSplit_bounds h2r
-      rcases hp1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rcases hp2 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> omega
-    · have := treeHasSplit_bounds h1l
-      rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> omega
-    · exact ihl h1l h2l
-    · have := treeHasSplit_bounds h1l
-      have := treeHasSplit_bounds h2r
-      rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨h5, h6⟩ | ⟨h5, h6⟩ <;> omega
-    · have := treeHasSplit_bounds h1r
-      rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> omega
-    · have := treeHasSplit_bounds h1r
-      have := treeHasSplit_bounds h2l
-      rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨h5, h6⟩ | ⟨h5, h6⟩ <;> omega
-    · exact ihr h1r h2r
+    rcases h1 with (⟨⟨rfl, rfl⟩, rfl⟩ | h1) | h1
+    · rcases h2 with (⟨⟨ha2, hm2⟩, hb2⟩ | h2) | h2
+      · exact ⟨ha2.symm, hm2.symm, hb2.symm⟩
+      all_goals
+        have := treeHasSplit_bounds h2
+        rcases hp1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rcases hp2 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> omega
+    · have := treeHasSplit_bounds h1
+      rcases h2 with (⟨⟨rfl, rfl⟩, rfl⟩ | h2) | h2
+      · rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> omega
+      · exact ihl h1 h2
+      · have := treeHasSplit_bounds h2
+        rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨h5, h6⟩ | ⟨h5, h6⟩ <;> omega
+    · have := treeHasSplit_bounds h1
+      rcases h2 with (⟨⟨rfl, rfl⟩, rfl⟩ | h2) | h2
+      · rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> omega
+      · have := treeHasSplit_bounds h2
+        rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨h5, h6⟩ | ⟨h5, h6⟩ <;> omega
+      · exact ihr h1 h2
 
 /-- Boolean-assignment encoding of a parse tree `T : PTree s k` on `BoolIdx s k`. -/
 private def encodeTree {s k : ℕ} (T : PTree s k) : BoolIdx s k → Bool
@@ -1289,64 +1239,59 @@ private theorem isValidTreeAssign_encodeTree {s k : ℕ} (hk : 2 ≤ k) (T : PTr
   | node _ _ g₀ _ _ =>
     exact ⟨g₀, by simpa [encodeTree, rootInt] using treeHasGate_root_iff (off := 0).mpr rfl⟩
 
-private theorem encodeTree_injective_aux {s : ℕ} :
-    ∀ {len : ℕ} {off : ℕ} {T₁ T₂ : PTree s len},
-      (∀ a b g, treeHasGate off T₁ a b g = treeHasGate off T₂ a b g) →
-      (∀ a mid b, treeHasSplit off T₁ a mid b = treeHasSplit off T₂ a mid b) →
-      T₁ = T₂ := by
-  intro len
-  induction len using Nat.strongRecOn with
-  | ind len ih =>
-    intro off T₁ T₂ hg hs
-    cases T₁ with
-    | leaf =>
-      cases T₂ with
-      | leaf => rfl
-      | node m hm _ _ _ => omega
-    | node m₁ hm₁ g₁ tl₁ tr₁ =>
-      cases T₂ with
-      | leaf => omega
-      | node m₂ hm₂ g₂ tl₂ tr₂ =>
-        have hmlt₁ := m₁.isLt
-        have hmlt₂ := m₂.isLt
-        have hg_eq : g₁ = g₂ := by
-          have := hg off (off + len) g₁
-          rw [treeHasGate_root_iff.mpr rfl] at this
-          exact treeHasGate_root_iff.mp this.symm
-        have hm_eq : m₁ = m₂ := by
-          have := hs off (off + m₁.val) (off + len)
-          rw [treeHasSplit_root_iff.mpr rfl] at this
-          have hval := treeHasSplit_root_iff.mp this.symm
-          exact Fin.ext (by omega)
-        subst hg_eq
-        subst hm_eq
-        have hgl : ∀ a b g, treeHasGate off tl₁ a b g = treeHasGate off tl₂ a b g := by
-          intro a b g
-          by_cases hin : b ≤ off + m₁.val
-          · simpa [treeHasGate_node_left hin] using hg a b g
-          · rw [Bool.eq_false_iff.mpr fun h => hin (treeHasGate_bounds h).2.2,
-              Bool.eq_false_iff.mpr fun h => hin (treeHasGate_bounds h).2.2]
-        have hsl : ∀ a mid b, treeHasSplit off tl₁ a mid b = treeHasSplit off tl₂ a mid b := by
-          intro a mid b
-          by_cases hin : b ≤ off + m₁.val
-          · simpa [treeHasSplit_node_left hin] using hs a mid b
-          · rw [Bool.eq_false_iff.mpr fun h => hin (treeHasSplit_bounds h).2.2.2,
-              Bool.eq_false_iff.mpr fun h => hin (treeHasSplit_bounds h).2.2.2]
-        have hgr : ∀ a b g,
-            treeHasGate (off + m₁.val) tr₁ a b g = treeHasGate (off + m₁.val) tr₂ a b g := by
-          intro a b g
-          by_cases hin : off + m₁.val ≤ a
-          · simpa [treeHasGate_node_right hin] using hg a b g
-          · rw [Bool.eq_false_iff.mpr fun h => hin (treeHasGate_bounds h).1,
-              Bool.eq_false_iff.mpr fun h => hin (treeHasGate_bounds h).1]
-        have hsr : ∀ a mid b,
-            treeHasSplit (off + m₁.val) tr₁ a mid b = treeHasSplit (off + m₁.val) tr₂ a mid b := by
-          intro a mid b
-          by_cases hin : off + m₁.val ≤ a
-          · simpa [treeHasSplit_node_right hin] using hs a mid b
-          · rw [Bool.eq_false_iff.mpr fun h => hin (treeHasSplit_bounds h).1,
-              Bool.eq_false_iff.mpr fun h => hin (treeHasSplit_bounds h).1]
-        rw [ih m₁.val hmlt₁ hgl hsl, ih (len - m₁.val) (by omega) hgr hsr]
+private theorem encodeTree_injective_aux {s : ℕ} {len off : ℕ} {T₁ T₂ : PTree s len}
+    (hg : ∀ a b g, treeHasGate off T₁ a b g = treeHasGate off T₂ a b g)
+    (hs : ∀ a mid b, treeHasSplit off T₁ a mid b = treeHasSplit off T₂ a mid b) :
+    T₁ = T₂ := by
+  induction T₁ generalizing off with
+  | leaf =>
+    cases T₂ with
+    | leaf => rfl
+    | node m hm _ _ _ => omega
+  | @node k m₁ hm₁ g₁ tl₁ tr₁ ihl ihr =>
+    cases T₂ with
+    | leaf => omega
+    | node m₂ hm₂ g₂ tl₂ tr₂ =>
+      have hmlt₁ := m₁.isLt
+      have hmlt₂ := m₂.isLt
+      have hg_eq : g₁ = g₂ := by
+        have := hg off (off + k) g₁
+        rw [treeHasGate_root_iff.mpr rfl] at this
+        exact treeHasGate_root_iff.mp this.symm
+      have hm_eq : m₁ = m₂ := by
+        have := hs off (off + m₁.val) (off + k)
+        rw [treeHasSplit_root_iff.mpr rfl] at this
+        have hval := treeHasSplit_root_iff.mp this.symm
+        exact Fin.ext (by omega)
+      subst hg_eq
+      subst hm_eq
+      have hgl : ∀ a b g, treeHasGate off tl₁ a b g = treeHasGate off tl₂ a b g := by
+        intro a b g
+        by_cases hin : b ≤ off + m₁.val
+        · simpa [treeHasGate_node_left hin] using hg a b g
+        · rw [Bool.eq_false_iff.mpr fun h => hin (treeHasGate_bounds h).2.2,
+            Bool.eq_false_iff.mpr fun h => hin (treeHasGate_bounds h).2.2]
+      have hsl : ∀ a mid b, treeHasSplit off tl₁ a mid b = treeHasSplit off tl₂ a mid b := by
+        intro a mid b
+        by_cases hin : b ≤ off + m₁.val
+        · simpa [treeHasSplit_node_left hin] using hs a mid b
+        · rw [Bool.eq_false_iff.mpr fun h => hin (treeHasSplit_bounds h).2.2.2,
+            Bool.eq_false_iff.mpr fun h => hin (treeHasSplit_bounds h).2.2.2]
+      have hgr : ∀ a b g,
+          treeHasGate (off + m₁.val) tr₁ a b g = treeHasGate (off + m₁.val) tr₂ a b g := by
+        intro a b g
+        by_cases hin : off + m₁.val ≤ a
+        · simpa [treeHasGate_node_right hin] using hg a b g
+        · rw [Bool.eq_false_iff.mpr fun h => hin (treeHasGate_bounds h).1,
+            Bool.eq_false_iff.mpr fun h => hin (treeHasGate_bounds h).1]
+      have hsr : ∀ a mid b,
+          treeHasSplit (off + m₁.val) tr₁ a mid b = treeHasSplit (off + m₁.val) tr₂ a mid b := by
+        intro a mid b
+        by_cases hin : off + m₁.val ≤ a
+        · simpa [treeHasSplit_node_right hin] using hs a mid b
+        · rw [Bool.eq_false_iff.mpr fun h => hin (treeHasSplit_bounds h).1,
+            Bool.eq_false_iff.mpr fun h => hin (treeHasSplit_bounds h).1]
+      rw [ihl hgl hsl, ihr hgr hsr]
 
 private theorem encodeTree_injective {s k : ℕ} :
     Function.Injective (encodeTree (s := s) (k := k)) := by
@@ -1455,14 +1400,14 @@ private theorem decode_subtree_of_isValid {s k : ℕ} (hk : 2 ≤ k) {e : BoolId
 private theorem active_in_decoded_tree {s k : ℕ} (hk : 2 ≤ k) {e : BoolIdx s k → Bool}
     (hv : IsValidTreeAssign hk e) (T : PTree s k)
     (hTS : ∀ t : SplitIdx k,
-      treeHasSplit 0 T t.val.1.val t.val.2.1.val t.val.2.2.val = true → e (.inl t) = true) :
-    ∀ d : ℕ, ∀ I : NonUnitInt k, k - (I.val.2.val - I.val.1.val) = d →
-      (∃ g, e (.inr (I, g)) = true) → ∃ g, treeHasGate 0 T I.val.1.val I.val.2.val g = true := by
-  rcases hv with ⟨_, _, hchild, hpar⟩
-  intro d
-  induction d using Nat.strongRecOn with
-  | ind d ih =>
-    intro I hd ⟨g, hg⟩
+      treeHasSplit 0 T t.val.1.val t.val.2.1.val t.val.2.2.val = true → e (.inl t) = true)
+    (I : NonUnitInt k) (hact : ∃ g, e (.inr (I, g)) = true) :
+    ∃ g, treeHasGate 0 T I.val.1.val I.val.2.val g = true := by
+  have ⟨_, _, hchild, hpar⟩ := hv
+  induction I using
+      (measure fun I : NonUnitInt k => k - (I.val.2.val - I.val.1.val)).wf.induction with
+  | h I ih =>
+    obtain ⟨g, hg⟩ := hact
     by_cases hIroot : I = rootInt hk
     · subst hIroot
       cases T with
@@ -1484,17 +1429,14 @@ private theorem active_in_decoded_tree {s k : ℕ} (hk : 2 ≤ k) {e : BoolIdx s
           have hv2 := congrArg Fin.val h2
           dsimp only [P]
           omega
-      have hP_le : P.val.2.val - P.val.1.val ≤ k := by
-        have := P.val.2.isLt
-        omega
+      have hP_le : P.val.2.val - P.val.1.val ≤ k := by have := P.val.2.isLt; omega
       have hP_act : ∃ gP, e (.inr (P, gP)) = true :=
         (hchild P).2.mpr ⟨⟨pt.val, ⟨rfl, rfl⟩⟩, hpt⟩
-      obtain ⟨gP, hgP⟩ := ih (k - (P.val.2.val - P.val.1.val)) (by omega) P rfl hP_act
+      obtain ⟨gP, hgP⟩ :=
+        ih P (Nat.sub_lt_sub_left (lt_of_lt_of_le hP_longer hP_le) hP_longer) hP_act
       obtain ⟨mid, hmid⟩ := treeHasGate_iff_exists_split.mp ⟨gP, hgP⟩
       have hmid_b := treeHasSplit_bounds hmid
-      have hmid_lt : mid < k + 1 := by
-        have := P.val.2.isLt
-        omega
+      have hmid_lt : mid < k + 1 := by have := P.val.2.isLt; omega
       let t_tree : ChildSplit k P :=
         ⟨⟨(P.val.1, ⟨mid, hmid_lt⟩, P.val.2), ⟨hmid_b.2.1, hmid_b.2.2.1⟩⟩, ⟨rfl, rfl⟩⟩
       have ht_eq : t_tree = ⟨pt.val, ⟨rfl, rfl⟩⟩ :=
@@ -1531,7 +1473,7 @@ private theorem exists_encodeTree_of_isValid {s k : ℕ} (hk : 2 ≤ k) {e : Boo
       omega
     let I : NonUnitInt k := ⟨(t.val.1, t.val.2.2), hlen⟩
     have hIact : ∃ g, e (.inr (I, g)) = true := (hv.2.2.1 I).2.mpr ⟨⟨t, ⟨rfl, rfl⟩⟩, ht⟩
-    obtain ⟨gT, hgT⟩ := hact_in_T (k - (I.val.2.val - I.val.1.val)) I rfl hIact
+    obtain ⟨gT, hgT⟩ := hact_in_T I hIact
     obtain ⟨mid, hmid⟩ := treeHasGate_iff_exists_split.mp ⟨gT, hgT⟩
     have hb := treeHasSplit_bounds hmid
     have hmlt : mid < k + 1 := by
@@ -1543,7 +1485,7 @@ private theorem exists_encodeTree_of_isValid {s k : ℕ} (hk : 2 ≤ k) {e : Boo
     have hmid_eq : t.val.2.1.val = mid := (congrArg (fun z => z.val.val.2.1.val) hteq).symm
     simpa [encodeTree, I, hmid_eq] using hmid
   · refine Bool.eq_iff_iff.mpr ⟨hTG I g, fun hg => ?_⟩
-    obtain ⟨gT, hgT⟩ := hact_in_T (k - (I.val.2.val - I.val.1.val)) I rfl ⟨g, hg⟩
+    obtain ⟨gT, hgT⟩ := hact_in_T I ⟨g, hg⟩
     have hgeq : gT = g := hv.1 I gT g (hTG I gT hgT) hg
     rwa [← hgeq]
 
@@ -1949,66 +1891,61 @@ private theorem prod_splitFactor_node_split {n s k len off : ℕ}
     Finset.prod_union hdisjLR, mul_assoc]
 
 private theorem fEval_splitWeight_subtree {n s k : ℕ} (p : Program (arithSignature K) n s)
-    (T_full : PTree s k) :
-    ∀ {len : ℕ} (off : ℕ) (hlen : 1 ≤ len) (hof : off + len ≤ k)
-      (T : PTree s len) (w : Wire n s),
-      (∀ a b g, off ≤ a → b ≤ off + len →
-        treeHasGate 0 T_full a b g = treeHasGate off T a b g) →
-      (∀ a mid b, off ≤ a → b ≤ off + len →
-        treeHasSplit 0 T_full a mid b = treeHasSplit off T a mid b) →
-      fEval (C : K → MvPolynomial (Fin n) K) (treeEvalVec (encodeTree T_full))
-          (fChildFactor p w ⟨off, by omega⟩ ⟨off + len, by omega⟩ (by dsimp only; omega)) *
-        ∏ t ∈ Finset.univ.filter (fun t : SplitIdx k =>
-            off ≤ t.val.1.val ∧ t.val.2.2.val ≤ off + len),
-          fEval (C : K → MvPolynomial (Fin n) K) (treeEvalVec (encodeTree T_full))
-            (splitFactor p t) =
-      T.val p w := by
-  intro len
-  induction len using Nat.strongRecOn with
-  | ind len ih =>
-    intro off hlen hof T w hG hS
-    cases T with
-    | leaf =>
-      have hchild_eq : fEval (C : K → MvPolynomial (Fin n) K) (treeEvalVec (encodeTree T_full))
-          (fChildFactor p w ⟨off, by omega⟩ ⟨off + 1, by omega⟩ (by dsimp only; omega)) =
-          MvPolynomial.homogeneousComponent 1 (wireVal p w) := by
-        dsimp only [fChildFactor]
-        rw [dite_eq_right (by omega : ¬ (off + 2 ≤ off + 1))]
-        exact fEval_fLinWire p w _
-      have hempty : Finset.univ.filter
-          (fun t : SplitIdx k => off ≤ t.val.1.val ∧ t.val.2.2.val ≤ off + 1) = ∅ :=
-        Finset.filter_eq_empty_iff.mpr fun t _ h => by
-          have := t.property.1
-          have := t.property.2
-          omega
-      rw [hchild_eq, hempty, Finset.prod_empty, mul_one, PTree.val]
-    | node m hm g₀ tl tr =>
-      have hmlt := m.isLt
-      have hchild_eq := fEval_fChildFactor_node p T_full hof w hG
-      have hprod_eq := prod_splitFactor_node_split p T_full hof hS
-      have hterm_t0 := fEval_splitFactor_node_root p T_full hof hG hS
-      have ihL := ih m.val hmlt off hm (by omega) tl (mulLhs p g₀)
-        (fun a b g ha hb => (hG a b g ha (by omega)).trans (treeHasGate_node_left hb))
-        (fun a mid b ha hb => (hS a mid b ha (by omega)).trans (treeHasSplit_node_left hb))
-      have ihR := ih (len - m.val) (by omega) (off + m.val) (by omega) (by omega) tr (mulRhs p g₀)
-        (fun a b g ha hb => (hG a b g (by omega) (by omega)).trans (treeHasGate_node_right ha))
-        (fun a mid b ha hb => (hS a mid b (by omega) (by omega)).trans (treeHasSplit_node_right ha))
-      have hSR_eq : Finset.univ.filter
-          (fun t : SplitIdx k =>
-            off + m.val ≤ t.val.1.val ∧ t.val.2.2.val ≤ off + m.val + (len - m.val)) =
-          Finset.univ.filter
-            (fun t : SplitIdx k => off + m.val ≤ t.val.1.val ∧ t.val.2.2.val ≤ off + len) := by
-        ext t
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-        have : off + m.val + (len - m.val) = off + len := by omega
-        rw [this]
-      have hchR_eq := fChildFactor_congr (k := k) p (mulRhs p g₀)
-        (a := ⟨off + m.val, by omega⟩) (b₁ := ⟨off + m.val + (len - m.val), by omega⟩)
-        (b₂ := ⟨off + len, by omega⟩) (Fin.ext (by dsimp only; omega))
-        (by dsimp only; omega) (by dsimp only; omega)
-      rw [hSR_eq, hchR_eq] at ihR
-      rw [hchild_eq, hprod_eq, hterm_t0, PTree.val, ← ihL, ← ihR]
-      ring
+    (T_full : PTree s k) {len : ℕ} (off : ℕ) (hlen : 1 ≤ len) (hof : off + len ≤ k)
+    (T : PTree s len) (w : Wire n s)
+    (hG : ∀ a b g, off ≤ a → b ≤ off + len →
+      treeHasGate 0 T_full a b g = treeHasGate off T a b g)
+    (hS : ∀ a mid b, off ≤ a → b ≤ off + len →
+      treeHasSplit 0 T_full a mid b = treeHasSplit off T a mid b) :
+    fEval (C : K → MvPolynomial (Fin n) K) (treeEvalVec (encodeTree T_full))
+        (fChildFactor p w ⟨off, by omega⟩ ⟨off + len, by omega⟩ (by dsimp only; omega)) *
+      ∏ t ∈ Finset.univ.filter (fun t : SplitIdx k =>
+          off ≤ t.val.1.val ∧ t.val.2.2.val ≤ off + len),
+        fEval (C : K → MvPolynomial (Fin n) K) (treeEvalVec (encodeTree T_full))
+          (splitFactor p t) =
+    T.val p w := by
+  fun_induction PTree.val p T w generalizing off with
+  | case1 w =>
+    have hchild_eq : fEval (C : K → MvPolynomial (Fin n) K) (treeEvalVec (encodeTree T_full))
+        (fChildFactor p w ⟨off, by omega⟩ ⟨off + 1, by omega⟩ (by dsimp only; omega)) =
+        MvPolynomial.homogeneousComponent 1 (wireVal p w) := by
+      dsimp only [fChildFactor]
+      rw [dite_eq_right (by omega : ¬ (off + 2 ≤ off + 1))]
+      exact fEval_fLinWire p w _
+    have hempty : Finset.univ.filter
+        (fun t : SplitIdx k => off ≤ t.val.1.val ∧ t.val.2.2.val ≤ off + 1) = ∅ :=
+      Finset.filter_eq_empty_iff.mpr fun t _ h => by
+        have := t.property.1
+        have := t.property.2
+        omega
+    rw [hchild_eq, hempty, Finset.prod_empty, mul_one]
+  | case2 len m hm g₀ tl tr w ihL ihR =>
+    have hmlt := m.isLt
+    have hchild_eq := fEval_fChildFactor_node p T_full hof w hG
+    have hprod_eq := prod_splitFactor_node_split p T_full hof hS
+    have hterm_t0 := fEval_splitFactor_node_root p T_full hof hG hS
+    have ihL' := ihL off hm (by omega)
+      (fun a b g ha hb => (hG a b g ha (by omega)).trans (treeHasGate_node_left hb))
+      (fun a mid b ha hb => (hS a mid b ha (by omega)).trans (treeHasSplit_node_left hb))
+    have ihR' := ihR (off + m.val) (by omega) (by omega)
+      (fun a b g ha hb => (hG a b g (by omega) (by omega)).trans (treeHasGate_node_right ha))
+      (fun a mid b ha hb => (hS a mid b (by omega) (by omega)).trans (treeHasSplit_node_right ha))
+    have hSR_eq : Finset.univ.filter
+        (fun t : SplitIdx k =>
+          off + m.val ≤ t.val.1.val ∧ t.val.2.2.val ≤ off + m.val + (len - m.val)) =
+        Finset.univ.filter
+          (fun t : SplitIdx k => off + m.val ≤ t.val.1.val ∧ t.val.2.2.val ≤ off + len) := by
+      ext t
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+      have : off + m.val + (len - m.val) = off + len := by omega
+      rw [this]
+    have hchR_eq := fChildFactor_congr (k := k) p (mulRhs p g₀)
+      (a := ⟨off + m.val, by omega⟩) (b₁ := ⟨off + m.val + (len - m.val), by omega⟩)
+      (b₂ := ⟨off + len, by omega⟩) (Fin.ext (by dsimp only; omega))
+      (by dsimp only; omega) (by dsimp only; omega)
+    rw [hSR_eq, hchR_eq] at ihR'
+    rw [hchild_eq, hprod_eq, hterm_t0, ← ihL', ← ihR']
+    ring
 
 open Classical in
 private theorem fEval_fDegreeK_eq {n s k : ℕ} (p : Program (arithSignature K) n s)

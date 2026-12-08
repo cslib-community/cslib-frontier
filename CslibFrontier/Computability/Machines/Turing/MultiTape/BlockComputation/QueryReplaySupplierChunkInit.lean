@@ -23,7 +23,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.SupplierChunk
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace MultiTapeNTM.ChoiceTable
+open MultiTapeTM MultiTapeTM.ComputableInSpace
 
 variable {k s : ℕ} {Q : Type}
 
@@ -57,7 +57,7 @@ theorem length_runFrom_prepare_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
         (2 * (Gate.encContext
           (positive, negative, ScheduleRead.fullrow k (σ, i))).length + 2 +
           1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
-            Nat.card OutputTrack + 1)) := by
+            Nat.card OutputSummary + 1)) := by
   rw [prepare, runFrom_eq]
   have h := Supplier.length_runFrom_prepare_le M e w b σ i limit counter stride t
   dsimp only at h ⊢

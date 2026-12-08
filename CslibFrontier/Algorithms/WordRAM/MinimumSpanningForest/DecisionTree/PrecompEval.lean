@@ -17,8 +17,6 @@ import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Skeleton Evaluation and Table-Entry Writers for DT Precomputation
@@ -332,6 +330,22 @@ theorem dtPow_le_self_bounds {e : ℕ} (he : 2 ≤ e) :
 theorem DTEnvLayout.r0_ge {env : DTPrecompEnv} {wsEnd : ℕ}
     (h : DTEnvLayout env wsEnd) : 2 ≤ env.r0 := h.1
 
+private theorem DTEnvLayout.milestones {env : DTPrecompEnv} {wsEnd : ℕ}
+    (h : DTEnvLayout env wsEnd) :
+    env.bufA.r0PairA ≤ env.bufA.edgeU ∧ env.bufA.edgeU ≤ env.bufB.allPairA ∧
+    env.bufB.allPairA ≤ env.bufB.leafAns ∧ env.bufB.leafAns ≤ env.bufB.leafSeen ∧
+    env.bufB.leafSeen ≤ env.bufB.rankArr ∧ env.bufB.rankArr ≤ env.bufC.powEArr ∧
+    env.bufC.powEArr ≤ env.bufC.powSkelArr ∧ env.bufC.powSkelArr ≤ wsEnd := by
+  rcases h with ⟨_, _, _, _, _, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
+  exact ⟨(h1 ▸ Nat.le_add_right _ _).trans (h2 ▸ Nat.le_add_right _ _),
+    ((h3 ▸ Nat.le_add_right _ _).trans (h4 ▸ Nat.le_add_right _ _)).trans
+      (h5 ▸ Nat.le_add_right _ _),
+    (h6 ▸ Nat.le_add_right _ _).trans (h7 ▸ Nat.le_add_right _ _),
+    h8 ▸ Nat.le_add_right _ _, h9 ▸ Nat.le_add_right _ _,
+    (((h10 ▸ Nat.le_add_right _ _).trans (h11 ▸ Nat.le_add_right _ _)).trans
+      (h12 ▸ Nat.le_add_right _ _)).trans (h13 ▸ Nat.le_add_right _ _),
+    h14 ▸ Nat.le_add_right _ _, (Nat.le_add_right _ _).trans h15⟩
+
 /-- Address ordering and non-overlap bounds for `bufA` edge arrays in `DTEnvLayout`. -/
 theorem DTEnvLayout.edges_bounds {env : DTPrecompEnv} {wsEnd : ℕ}
     (h : DTEnvLayout env wsEnd) :
@@ -345,10 +359,12 @@ theorem DTEnvLayout.edges_bounds {env : DTPrecompEnv} {wsEnd : ℕ}
     env.bufA.edgePair + env.maxE ≤ env.bufB.leafSeen ∧
     env.bufA.edgePair + env.maxE ≤ wsEnd ∧
     env.bufA.r0PairB + env.maxE ≤ env.bufC.powEArr := by
-  rcases h with ⟨_, _, _, _, htb, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
-  have hp2d : 1 ≤ 2 ^ env.maxD := Nat.one_le_two_pow
-  have hp2e : 1 ≤ 2 ^ env.maxE := Nat.one_le_two_pow
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+  rcases h.milestones with ⟨_, eu_ap, ap_la, la_ls, ls_rk, rk_pe, pe_ps, ps_ws⟩
+  rcases h with ⟨_, _, _, _, htb, h1, h2, h3, h4, h5, _⟩
+  have ap_ls := ap_la.trans la_ls
+  have ap_pe := ap_ls.trans (ls_rk.trans rk_pe)
+  exact ⟨htb, h1.ge, h2.ge, h3.ge, h4.ge, h5.ge, h5.ge.trans ap_pe, h5.ge.trans ap_ls,
+    h5.ge.trans (ap_pe.trans (pe_ps.trans ps_ws)), h2.ge.trans (eu_ap.trans ap_pe)⟩
 
 /-- Address ordering and non-overlap bounds for `bufB` and table regions in `DTEnvLayout`. -/
 theorem DTEnvLayout.buf_bounds {env : DTPrecompEnv} {wsEnd : ℕ}
@@ -369,10 +385,17 @@ theorem DTEnvLayout.buf_bounds {env : DTPrecompEnv} {wsEnd : ℕ}
     env.bufB.leafSeen + 2 ^ env.maxD ≤ env.bufC.powEArr ∧
     env.bufB.leafSeen + 2 ^ env.maxD ≤ env.bufC.powSkelArr ∧
     env.bufB.leafSeen + 2 ^ env.maxD ≤ wsEnd := by
-  rcases h with ⟨_, _, _, _, htb, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
-  have hp2d : 1 ≤ 2 ^ env.maxD := Nat.one_le_two_pow
-  have hp2e : 1 ≤ 2 ^ env.maxE := Nat.one_le_two_pow
-  refine ⟨hp2d, hp2e, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+  rcases h.milestones with ⟨r0_eu, eu_ap, ap_la, la_ls, ls_rk, rk_pe, pe_ps, ps_ws⟩
+  rcases h with ⟨_, _, _, _, htb, _, _, _, _, _, h6, h7, h8, h9, _⟩
+  have ls_pe := ls_rk.trans rk_pe
+  have tb_ap := htb.trans (r0_eu.trans eu_ap)
+  have tb_ls := tb_ap.trans (ap_la.trans la_ls)
+  exact ⟨Nat.one_le_two_pow, Nat.one_le_two_pow, tb_ap, tb_ls, tb_ls.trans ls_pe,
+    tb_ls.trans (ls_pe.trans (pe_ps.trans ps_ws)), h6.ge, h7.ge, h7.ge.trans la_ls,
+    h7.ge.trans (la_ls.trans ls_pe), h7.ge.trans (la_ls.trans (ls_pe.trans pe_ps)),
+    h7.ge.trans (la_ls.trans (ls_pe.trans (pe_ps.trans ps_ws))), h8.ge, h9.ge,
+    h9.ge.trans rk_pe, h9.ge.trans (rk_pe.trans pe_ps),
+    h9.ge.trans (rk_pe.trans (pe_ps.trans ps_ws))⟩
 
 /-- Address ordering and non-overlap bounds for `bufC` scratch arrays in `DTEnvLayout`. -/
 theorem DTEnvLayout.work_bounds {env : DTPrecompEnv} {wsEnd : ℕ}
@@ -388,10 +411,11 @@ theorem DTEnvLayout.work_bounds {env : DTPrecompEnv} {wsEnd : ℕ}
     env.bufA.edgeU ≤ env.bufB.allPairA ∧
     env.bufA.edgePair + env.maxE ≤ env.bufB.leafAns ∧
     env.bufB.allPairB + env.maxD ≤ env.bufB.rankArr := by
-  rcases h with ⟨_, _, _, _, htb, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
-  have hp2d : 1 ≤ 2 ^ env.maxD := Nat.one_le_two_pow
-  have hp2e : 1 ≤ 2 ^ env.maxE := Nat.one_le_two_pow
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+  rcases h.milestones with ⟨_, eu_ap, ap_la, la_ls, ls_rk, rk_pe, pe_ps, ps_ws⟩
+  rcases h with ⟨_, _, _, _, _, _, _, _, _, h5, _, h7, h8, _, h10, h11, h12, h13, h14, h15⟩
+  exact ⟨h10.ge, h11.ge, h12.ge, h13.ge, h14.ge, h15, h14.ge.trans ps_ws,
+    h8.ge.trans ((ls_rk.trans rk_pe).trans pe_ps), eu_ap, h5.ge.trans ap_la,
+    h7.ge.trans (la_ls.trans ls_rk)⟩
 
 /-- Per-mask table-entry correctness and frontier-bounds invariant at depth `d`. -/
 @[expose] def DTMaskEntryValid (r0 tableBase mask d : ℕ) (s : Memory.State) : Prop :=
@@ -415,10 +439,10 @@ theorem dtMaskEntryValid_preserve {r0 tableBase mask d : ℕ} {s₁ s₂ : Memor
     DTMaskEntryValid r0 tableBase mask d s₂ := by
   dsimp only [DTMaskEntryValid] at hv ⊢
   rcases hv with ⟨he, hd, hep, ⟨T, hc, hcor, hh⟩, hbd⟩
-  have h2d : 1 ≤ 2 ^ d := Nat.two_pow_pos d
   rw [hptr]
-  refine ⟨by rw [hent _ le_rfl (by omega), he], by rw [hent _ (by omega) (by omega), hd],
-    fun j hj => by rw [hent _ (by omega) (by omega), hep j hj], ⟨T, hc, hcor, ?_⟩, by omega⟩
+  refine ⟨by rw [hent _ le_rfl (by wram_omega), he],
+    by rw [hent _ (by omega) (by wram_omega), hd],
+    fun j hj => by rw [hent _ (by omega) (by wram_omega), hep j hj], ⟨T, hc, hcor, ?_⟩, by omega⟩
   exact HoldsCompleteTree.congr (fun k _ _ => hent _ (by omega) (by omega))
     (fun l _ _ => hent _ (by omega) (by omega)) le_rfl le_rfl (by simp) hh
 
@@ -536,8 +560,7 @@ private theorem dtEvalSkelWalk_loop_spec {w powSkelArr allPairA allPairB powEArr
     ⟨rfl, le_rfl, by simp, rfl⟩ (fun k hk node t ⟨ht, h1, hlt, hwalk⟩ _ => ?_)
     fun node t ⟨ht, _, _, hw⟩ _ => ⟨by simpa [walkSkelNode] using hw, ht⟩
   subst ht
-  have hpow_le : 2 ^ (k + 1) ≤ 2 ^ d := Nat.pow_le_pow_right (by decide) hk
-  have hpw : t.mem (powSkelArr + (node - 1)) = (e.choose 2) ^ (node - 1) := hpows _ (by omega)
+  have hpw : t.mem (powSkelArr + (node - 1)) = (e.choose 2) ^ (node - 1) := hpows _ (by wram_omega)
   let pk := (skelCode / t.mem (powSkelArr + (node - 1))) % e.choose 2
   have hpk_lt : pk < e.choose 2 := Nat.mod_lt _ hnp_pos
   let pr := (allPairs e)[pk]'(by rw [length_allPairs]; exact hpk_lt)
@@ -561,11 +584,12 @@ private theorem dtEvalSkelWalk_loop_spec {w powSkelArr allPairA allPairB powEArr
   have hpb0 : t.mem (powEArr + t.mem (allPairB + pk)) ≠ 0 := by
     rw [hpowe _ hb_lt.le]; positivity
   refine Memory.FramedTriple.safe_and ?_ fun hv => ⟨h2, h1, hnp_pos, (by omega : 1 ≤ e),
-    h2d1_fit.of_le (by rw [Nat.pow_succ]; omega), hpw0, hpa0, hpb0, hv⟩
+    by wram_omega, hpw0, hpa0, hpb0, hv⟩
   unfold dtEvalSkelWalkStep
   framed_walk
+  · wram_omega
   all_goals
-    refine ⟨rfl, by omega, by rw [Nat.pow_succ]; omega, ?_⟩
+    refine ⟨rfl, by omega, by wram_omega, ?_⟩
     rw [← hwalk, hwalk_unfold]
   · simp only [hcond.mp ‹_›, ↓reduceIte]
   · simp only [mt hcond.mpr ‹_›, ↓reduceIte]
@@ -593,14 +617,10 @@ private theorem realizes_dtLeafUpdate : Realizes .exact
     obtain ⟨h2, hpa, hidx, hv⟩ := h
     have hfront := hmem.frontier_fits
     dsimp only [dtLeafUpdate, StateTransitionSpec.clientHistory] at hv
-    by_cases h0 : s.mem (d.1.env.bufB.leafSeen + d.2.2.1) = 0
-    · simp only [h0, ↓reduceIte, StateTransitionSpec.runClient_lift_bind',
+    by_cases h0 : s.mem (d.1.env.bufB.leafSeen + d.2.2.1) = 0 <;>
+      simp only [h0, ↓reduceIte, StateTransitionSpec.runClient_lift_bind',
         StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
-        Memory.write, Memory.step_read, Memory.step_write, Memory.valid] at hv
-      first | exact hpa | fits
-    · simp only [h0, ↓reduceIte, StateTransitionSpec.runClient_lift_bind',
-        StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
-        Memory.step_read, Memory.valid] at hv
+        Memory.write, Memory.step_read, Memory.step_write, Memory.valid] at hv <;>
       first | exact hpa | fits
 
 private theorem dtLeafUpdate_spec {w : ℕ} {cenv : DTCheckPermEnv} {idx l pa : ℕ}
@@ -658,9 +678,9 @@ private theorem realizes_dtCheckOnePermStep : Realizes .exact
     obtain ⟨h2, hidx, hlt, hbr⟩ := h
     have hfront := hmem.frontier_fits
     first
-    | exact (hbr (by tauto) (by tauto)).1
-    | exact iterationSafe_imp (hbr (by tauto) (by tauto)).2.1 (fun _ => rfl) (fun _ _ hs => hs)
-    | exact (hbr (by tauto) (by tauto)).2.2
+    | exact (hbr ‹_› ‹_›).1
+    | exact iterationSafe_imp (hbr ‹_› ‹_›).2.1 (fun _ => rfl) (fun _ _ hs => hs)
+    | exact (hbr ‹_› ‹_›).2.2
     | fits
 
 /-- Clears `leafSeen` and `leafAns`, then evaluates candidate skeleton `d.1.skelCode` across
@@ -733,16 +753,18 @@ theorem dtTestSkelProg_spec {w baseFront mask e d permAns skelCode : ℕ}
         Cslib.Multigraph.msf (endsOfMask env.r0 mask) (σ.symm.trans (p.trans σ)) Finset.univ =
           Cslib.Multigraph.msf (endsOfMask env.r0 mask) (σ.symm.trans (q.trans σ)) Finset.univ) →
         res = 1) := by
-  have hLe := hlay.edges_bounds
-  have hLb := hlay.buf_bounds
-  have hLw := hlay.work_bounds
+  obtain ⟨-, -, -, -, -, -, hpa_pb, hpb_la, -, -, -, hab_ws, hla_ls, -, hls_pe, hls_ps, hls_ws⟩ :=
+    hlay.buf_bounds
+  obtain ⟨-, -, -, -, hpe_ps, hps_ws, hpe_ws, -, -, -, -⟩ := hlay.work_bounds
   obtain ⟨hpowe, hpairs_e, _, hperm⟩ := hm_in
-  have he_le_ee := (dtPow_le_self_bounds he2).1
   have hnp_le : e.choose 2 ≤ env.maxD := by rw [hlay.2.2.2.1]; exact Nat.choose_le_choose 2 he_le
-  have h2d_le : 2 ^ d ≤ 2 ^ env.maxD := Nat.pow_le_pow_right (by decide) hd_le
-  have h2d1_fit : Fits w (2 ^ (d + 1)) := by
-    rw [Nat.pow_succ']; exact hwf.frontier_fits.of_le (by omega)
-  have h2d_fit : Fits w (2 ^ d) := h2d1_fit.of_le (by rw [Nat.pow_succ']; omega)
+  have h2d_pos : 1 ≤ 2 ^ d := Nat.one_le_two_pow
+  have h2d_le : 2 ^ d ≤ 2 ^ env.maxD := by wram_omega
+  have hbf_fr : baseFront ≤ s.frontier := hbf.trans ((Nat.le_add_right _ _).trans hpa_lt)
+  have hla_ws : env.bufB.leafAns + 2 ^ env.maxD ≤ baseFront :=
+    hla_ls.trans ((Nat.le_add_right _ _).trans hls_ws)
+  have h2d1_fit : Fits w (2 ^ (d + 1)) := by wram_omega [hwf.frontier_fits, pow_succ' 2 d]
+  have h2d_fit : Fits w (2 ^ d) := by wram_omega [h2d1_fit]
   let cEnv : DTCheckPermEnv := ⟨env, e, d, 2 ^ d, e.choose 2, permAns, skelCode⟩
   let S := Set.Ico env.bufB.leafSeen (env.bufB.leafSeen + 2 ^ d) ∪
     Set.Ico env.bufB.leafAns (env.bufB.leafAns + 2 ^ d)
@@ -802,7 +824,7 @@ theorem dtTestSkelProg_spec {w baseFront mask e d permAns skelCode : ℕ}
           else by obtain rfl : c = k := by omega
                   exact hk1 h1 hcp,
         hk0⟩
-    have hk_fit : Fits w (k + 1) := hfit_ee.of_le (by omega)
+    have hk_fit : Fits w (k + 1) := by fits
     have hpa_lt : permAns + k < t.frontier := by omega
     unfold dtCheckOnePermStep
     rcases hacc01 with rfl | rfl
@@ -886,7 +908,7 @@ theorem dtTestSkelProg_spec {w baseFront mask e d permAns skelCode : ℕ}
   refine (Memory.FramedTriple.seq hfc1 Set.subset_union_left <| .seq hfc2 Set.subset_union_right <|
     .call (hit.wellFormed hwf2) subset_rfl fun st t ⟨⟨_, h01, hfr, _, hlt, _, h1m, h0m⟩, hwf'⟩ _ =>
       .pure (c := 0) ⟨h01, hfr, hwf', hlt, fun hres1 p => ?_, fun hgood => ?_⟩).mono
-    (le_of_eq (by ring)) fun _ _ => id
+    (le_of_eq (by rw [Nat.mul_comm (4 + 5 * d)]; omega)) fun _ _ => id
   · have hc := codeIsPerm_permCode p
     have hmem := h1m hres1 (permCode p) (permCode_lt p) hc
     have hpa := (hperm (permCode p) (permCode_lt p)).2 hc
@@ -951,11 +973,12 @@ private theorem dtWriteIntNodes_loop_spec {w intBase allPairA allPairB powSkelAr
   intro env prog S
   have hnp_pos : 1 ≤ e.choose 2 := Nat.choose_pos he2
   refine Memory.FramedTriple.iterate
-    (fun k st t => st = k ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧ ∀ j < k,
+    (fun k st t => (st = k ∧ t.frontier = s.frontier ∧ ∀ j < k,
       t.mem (intBase + 2 * j) = s.mem (allPairA + (skelCode / (e.choose 2) ^ j) % e.choose 2) ∧
-      t.mem (intBase + 2 * j + 1) = s.mem (allPairB + (skelCode / (e.choose 2) ^ j) % e.choose 2))
-    ⟨rfl, rfl, hwf, by simp⟩ (fun k hk st t ⟨hst, htfr, hwt, hprev⟩ htm => ?_)
-    fun _ _ ⟨_, hfr, hwf', h⟩ _ => ⟨hfr, hwf', h⟩
+      t.mem (intBase + 2 * j + 1) = s.mem (allPairB + (skelCode / (e.choose 2) ^ j) % e.choose 2)) ∧
+      Memory.WellFormed w t)
+    ⟨⟨rfl, rfl, by simp⟩, hwf⟩ (fun k hk st t ⟨⟨hst, htfr, hprev⟩, hwt⟩ htm => ?_)
+    fun _ _ ⟨⟨_, hfr, h⟩, hwf'⟩ _ => ⟨hfr, hwf', h⟩
   subst st
   have hpw : t.mem (powSkelArr + k) = (e.choose 2) ^ k :=
     (htm.mem_eq_of_not_mem (by omega) (by region_omega)).trans (hpows k hk)
@@ -966,16 +989,16 @@ private theorem dtWriteIntNodes_loop_spec {w intBase allPairA allPairB powSkelAr
   have hpb_eq : t.mem (allPairB + pk) = s.mem (allPairB + pk) :=
     htm.mem_eq_of_not_mem (by omega) (by region_omega)
   have hpw0 : t.mem (powSkelArr + k) ≠ 0 := by rw [hpw]; positivity
-  refine Memory.FramedTriple.safe_and ?_ fun hv => ⟨h2, hnp_pos, hlen.of_le (by omega), hpw0, hv⟩
+  refine Memory.FramedTriple.safe_and (.wellFormed hwt ?_) fun hv =>
+    ⟨h2, hnp_pos, by fits, hpw0, hv⟩
   unfold dtWriteIntNodesStep
   framed_walk
   · exact hwt.mem_fits _
   · exact hwt.mem_fits _
-  refine ⟨rfl, htfr, ⟨hwt.frontier_fits, fun a => ?_⟩, fun j hj => ?_⟩
-  · simp only [Function.update_apply]; split_ifs <;> exact hwt.mem_fits _
-  · rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj | rfl
-    · update_simp; exact hprev j hj
-    · update_simp; exact ⟨hpw ▸ hpa_eq, hpw ▸ hpb_eq⟩
+  refine ⟨rfl, htfr, fun j hj => ?_⟩
+  rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj | rfl
+  · update_simp; exact hprev j hj
+  · update_simp; exact ⟨hpw ▸ hpa_eq, hpw ▸ hpb_eq⟩
 
 private theorem dtHoldsCompleteTreeCast {e₁ e₂ : ℕ} (he : e₁ = e₂)
     {dInit intBase leafBase d node : ℕ} {mem : ℕ → ℕ} (T : MSFDT e₁)
@@ -1031,6 +1054,7 @@ theorem realizes_dtWriteFoundEntry : Realizes .exact
     dtWriteFoundEntry (appendWords dtSkelEnvWords WordEncoding.encode)
     WordEncoding.encode dtWriteFoundEntrySafe (fun _ _ => 0) := by
   unfold dtWriteFoundEntry
+  set_option realize.stageLoopEnv true in
   realize [realizes_allocBlockDirty, realizes_copy, realizes_dtWriteIntNodesStep]
   all_goals
     repeat rw [Memory.clientState_allocBlockDirty] at *
@@ -1041,7 +1065,7 @@ theorem realizes_dtWriteFoundEntry : Realizes .exact
     | exact hp2d
     | exact heps
     | exact hepd
-    | exact iterationSafe_imp hint (fun _ => rfl) (fun _ _ hs => ⟨by dsimp only; fits, hs⟩)
+    | exact hint
     | exact hls
     | exact hld
     | fits [hp2d, hfr]
@@ -1078,12 +1102,11 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
       s'.frontier = s.frontier + sz ∧ Memory.WellFormed w s' ∧
       DTMaskEntryValid env.r0 env.bufA.tableBase mask d s' ∧
       s'.mem (env.bufA.tableBase + mask) = s.frontier := by
-  have hLe := hlay.edges_bounds
-  have hLb := hlay.buf_bounds
-  have hLw := hlay.work_bounds
-  have h2d_le : 2 ^ d ≤ 2 ^ env.maxD := Nat.pow_le_pow_right (by decide) hd_le
+  obtain ⟨htb_r0, hr0_r1, hr1_eu, heu_ev, hev_ep, hep_pa, -, -, -, -⟩ := hlay.edges_bounds
+  obtain ⟨-, -, -, -, -, -, hpa_pb, hpb_la, -, -, -, -, -, -, -, -, -⟩ := hlay.buf_bounds
+  obtain ⟨-, -, -, -, -, hps_ws, -, hla_ps, -, -, -⟩ := hlay.work_bounds
+  have h2d_le : 2 ^ d ≤ 2 ^ env.maxD := by wram_omega
   have h2d_pos : 1 ≤ 2 ^ d := Nat.two_pow_pos d
-  have hd_lt : d < 2 ^ d := Nat.lt_two_pow_self
   have hnp_pos : 1 ≤ e.choose 2 := Nat.choose_pos he2
   have hnp_le : e.choose 2 ≤ env.maxD := by rw [hlay.2.2.2.1]; exact Nat.choose_le_choose 2 he_le
   let ep := s.frontier; let sz := 2 + e + 2 * (2 ^ d - 1) + 2 ^ d
@@ -1092,7 +1115,7 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
     (env.bufA.tableBase + mask) ep) ep e) (ep + 1) d, s.frontier + sz⟩
   have hwf0 : Memory.WellFormed w s0 := ⟨hfit_fr, fun a => by
     simp only [s0, Function.update_apply]
-    split_ifs <;> first | exact hwf.mem_fits _ | exact hfit_fr.of_le (by omega)⟩
+    split_ifs <;> first | exact hwf.mem_fits _ | fits [hfit_fr]⟩
   have hc1 := (Memory.FramedTriple.copy (w := w) (s := s0) (src := env.bufA.edgePair)
     (dst := ep + 2) (n := e) (by left; omega) (by dsimp only [s0]; omega)
     (by dsimp only [s0, sz]; omega) (fun _ _ => hwf0.mem_fits _)
@@ -1103,40 +1126,37 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
   have hs1_mem : s1.mem = ArrayCopy.copyPrefix s0.mem env.bufA.edgePair (ep + 2) e :=
     congrArg Memory.State.mem hs1_eq
   have hs1_fr : s1.frontier = s.frontier + sz := congrArg Memory.State.frontier hs1_eq
+  have hs1_lt : ∀ a < ep + 2, s1.mem a = s0.mem a := fun a ha => by
+    rw [hs1_mem, ArrayCopy.copyPrefix_outside (by omega)]
   have hs1_below : ∀ a < ep, a ≠ env.bufA.tableBase + mask → s1.mem a = s.mem a :=
-    fun a ha hne => by
-      rw [hs1_mem, ArrayCopy.copyPrefix_outside (by omega)]; dsimp only [s0]; update_simp
-  have hs1_ptr : s1.mem (env.bufA.tableBase + mask) = ep := by
-    rw [hs1_mem, ArrayCopy.copyPrefix_outside (by omega)]; dsimp only [s0]; update_simp
-  have hs1_e : s1.mem ep = e := by
-    rw [hs1_mem, ArrayCopy.copyPrefix_outside (by omega)]; dsimp only [s0]; update_simp
-  have hs1_d : s1.mem (ep + 1) = d := by
-    rw [hs1_mem, ArrayCopy.copyPrefix_outside (by omega)]; dsimp only [s0]; update_simp
+    fun a ha hne => by rw [hs1_lt a (by omega)]; dsimp only [s0]; update_simp
   have hs1_ep : ∀ j (hj : j < (maskEdgePairs env.r0 mask).length), s1.mem (ep + 2 + j) =
       pairIdx (maskEdgePairs env.r0 mask)[j].1.val (maskEdgePairs env.r0 mask)[j].2.val :=
     fun j hj => by
       rw [hs1_mem, ArrayCopy.copyPrefix_read (he_eq ▸ hj)]; dsimp only [s0]
+      have : env.bufA.edgePair + j ≠ env.bufA.tableBase + mask := by omega
+      have : env.bufA.edgePair + j < ep := by omega
       update_simp; exact hmask_ep j hj
   obtain ⟨hint_safe, hint_tri⟩ := dtWriteIntNodes_loop_spec (w := w) (intBase := ep + 2 + e)
     (allPairA := env.bufB.allPairA) (allPairB := env.bufB.allPairB)
     (powSkelArr := env.bufC.powSkelArr) (e := e) (skelCode := skelCode) (len := 2 ^ d - 1)
-    h2 hs1_wf he2 (hfit_fr.of_le (by omega)) (by region_omega) (by region_omega) (by region_omega)
-    (by region_omega) (by left; omega) (by left; omega) (by left; omega)
+    h2 hs1_wf he2 (by fits [hfit_fr]) (by region_omega) (by region_omega)
+    (by region_omega) (by region_omega) (by left; omega) (by left; omega) (by left; omega)
     (fun k hk => by rw [hs1_below _ (by omega) (by omega)]; exact hpows k hk)
   let s2 := (Memory.spec 0).clientState s1 (iterate dtWriteIntNodesStep
     ⟨ep + 2 + e, env.bufB.allPairA, env.bufB.allPairB, env.bufC.powSkelArr, e.choose 2,
       skelCode⟩ (2 ^ d - 1) 0)
-  obtain ⟨hint_vh, hint_cost, hs2_mod, hs2_fr, hs2_wf, hint_arr⟩ :=
-    framedTriple_iff_realization.mp hint_tri
+  obtain ⟨_, _, hs2_mod, hs2_fr, hs2_wf, hint_arr⟩ := framedTriple_iff_realization.mp hint_tri
   have hs2_fr' : s2.frontier = s.frontier + sz := hs2_fr.trans hs1_fr
   have hs2_below : ∀ a < ep + 2 + e, s2.mem a = s1.mem a := fun a ha =>
-    hs2_mod.mem_eq_of_not_mem (by rw [hs1_fr]; omega) (by simp only [Set.mem_Ico]; omega)
+    hs2_mod.mem_eq_of_not_mem (by rw [hs1_fr]; dsimp only [sz]; omega)
+      (by simp only [Set.mem_Ico]; omega)
   let s3 : Memory.State := ⟨ArrayCopy.copyPrefix s2.mem env.bufB.leafAns
     (ep + 2 + e + 2 * (2 ^ d - 1)) (2 ^ d), s2.frontier⟩
   have hc2 := (Memory.FramedTriple.copy (w := w) (s := s2) (src := env.bufB.leafAns)
-    (dst := ep + 2 + e + 2 * (2 ^ d - 1)) (n := 2 ^ d) (by left; omega) (by rw [hs2_fr']; omega)
-    (by rw [hs2_fr']; dsimp only [sz]; omega) (fun _ _ => hs2_wf.mem_fits _)
-    (Q := fun _ t => t = s3) rfl).wellFormed hs2_wf
+    (dst := ep + 2 + e + 2 * (2 ^ d - 1)) (n := 2 ^ d) (by left; omega)
+    (by rw [hs2_fr']; omega) (by rw [hs2_fr']; dsimp only [sz]; omega)
+    (fun _ _ => hs2_wf.mem_fits _) (Q := fun _ t => t = s3) rfl).wellFormed hs2_wf
   refine ⟨⟨h2, h2d_pos, hfit_fr, by dsimp only [sz]; omega, by dsimp only [ep, sz]; omega,
       by dsimp only [sz]; omega, by dsimp only [ep, sz]; omega, hint_safe,
       by rw [hs2_fr']; dsimp only [sz]; omega, by rw [hs2_fr']; dsimp only [ep, sz]; omega⟩, ?_⟩
@@ -1144,8 +1164,8 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
   refine (Memory.FramedTriple.allocBlockDirty_bind hfit_fr
     (c := 2 * e + (5 * (2 ^ d - 1) + 2 * 2 ^ d) + 3) ?_).mono (by omega) fun _ _ => id
   refine .write_bind_of_mem (by region_omega) hwf.frontier_fits (Set.mem_union_left _ rfl) ?_
-  refine .write_bind_of_mem (by region_omega) (hfit_fr.of_le (by omega)) (by region_omega) ?_
-  refine .write_bind_of_mem (by region_omega) (hfit_fr.of_le (by omega)) (by region_omega) ?_
+  refine .write_bind_of_mem (by region_omega) (by fits [hfit_fr]) (by region_omega) ?_
+  refine .write_bind_of_mem (by region_omega) (by fits [hfit_fr]) (by region_omega) ?_
   refine .seq hc1 (by region_omega) <| .seq hint_tri (by region_omega) <|
     hc2.weaken (by region_omega) fun _ _ ⟨ht, hwf3⟩ _ => ?_
   subst ht
@@ -1153,42 +1173,34 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
     fun a ha => ArrayCopy.copyPrefix_outside (by omega)
   have hs3_below : ∀ a < ep + 2 + e, s3.mem a = s1.mem a := fun a ha =>
     (hs3_before a (by omega)).trans (hs2_below a ha)
-  have hs3_fr : s3.frontier = s.frontier + sz := hs2_fr'
+  have hs3_orig : ∀ a < ep, a ≠ env.bufA.tableBase + mask → s3.mem a = s.mem a :=
+    fun a ha hne => (hs3_below a (by omega)).trans (hs1_below a ha hne)
   have hptr : s3.mem (env.bufA.tableBase + mask) = ep := by
-    rw [hs3_below _ (by omega), hs1_ptr]
-  refine ⟨hs3_fr, hwf3, ?_, hptr⟩
+    rw [hs3_below _ (by omega), hs1_lt _ (by omega)]; dsimp only [s0]; update_simp
+  refine ⟨hs2_fr', hwf3, ?_, hptr⟩
   dsimp only [DTMaskEntryValid]
-  rw [hptr, hs3_below _ (by omega), hs1_e, hs3_below _ (by omega), hs1_d]
-  refine ⟨he_eq ▸ rfl, rfl, fun j hj => by
-      rw [hs3_below _ (by have := he_eq ▸ hj; omega)]; exact hs1_ep j hj,
-    ?_, by rw [hs3_fr]; dsimp only [ep, sz]; omega⟩
+  rw [hptr, hs3_below _ (by omega), hs1_lt _ (by omega), hs3_below _ (by omega),
+    hs1_lt _ (by omega)]
+  refine ⟨by dsimp only [s0]; update_simp; exact he_eq, by dsimp only [s0]; update_simp,
+    fun j hj => by rw [hs3_below _ (by have := he_eq ▸ hj; omega)]; exact hs1_ep j hj,
+    ?_, by rw [hs2_fr']; dsimp only [ep, sz]; omega⟩
   let leafMask : ℕ → ℕ := fun l => s.mem (env.bufB.leafAns + l)
   let σ : Fin e ≃ Fin (maskEdgePairs env.r0 mask).length := (Fin.castOrderIso he_eq).toEquiv
   let T₀ : MSFDT e := skelToTree e he2 d skelCode leafMask d 1
   have hT₀_hold : HoldsCompleteTree d (ep + 2 + e) (ep + 2 + e + 2 * (2 ^ d - 1)) d 1
       s3.mem T₀ := holdsCompleteTree_skelToTree he2 leafMask hleaf_lt
-    (fun pk hpk => ⟨by
-        rw [hs3_below (env.bufB.allPairA + pk) (by omega),
-          hs1_below (env.bufB.allPairA + pk) (by omega) (by omega)]
-        exact (hpairs_e pk hpk).1,
-      by
-        rw [hs3_below (env.bufB.allPairB + pk) (by omega),
-          hs1_below (env.bufB.allPairB + pk) (by omega) (by omega)]
-        exact (hpairs_e pk hpk).2⟩)
+    (fun pk hpk => ⟨by rw [hs3_orig (env.bufB.allPairA + pk) (by omega) (by omega)]
+                       exact (hpairs_e pk hpk).1,
+      by rw [hs3_orig (env.bufB.allPairB + pk) (by omega) (by omega)]
+         exact (hpairs_e pk hpk).2⟩)
     (fun k hk => by
-      have hpk_lt : skelCode / e.choose 2 ^ k % e.choose 2 < e.choose 2 :=
-        Nat.mod_lt _ hnp_pos
-      have h1 := hint_arr k hk
-      exact ⟨(hs3_before _ (by omega)).trans (h1.1.trans (by
-          rw [hs3_below (env.bufB.allPairA + skelCode / e.choose 2 ^ k % e.choose 2)
-              (by omega),
-            hs1_below (env.bufB.allPairA + skelCode / e.choose 2 ^ k % e.choose 2)
-              (by omega) (by omega)])),
-        (hs3_before _ (by omega)).trans (h1.2.trans (by
-          rw [hs3_below (env.bufB.allPairB + skelCode / e.choose 2 ^ k % e.choose 2)
-              (by omega),
-            hs1_below (env.bufB.allPairB + skelCode / e.choose 2 ^ k % e.choose 2)
-              (by omega) (by omega)]))⟩)
+      let pk := skelCode / e.choose 2 ^ k % e.choose 2
+      have hpk_lt : pk < e.choose 2 := Nat.mod_lt _ hnp_pos
+      obtain ⟨h1a, h1b⟩ := hint_arr k hk
+      exact ⟨(hs3_before _ (by omega)).trans
+          (h1a.trans (hs3_below (env.bufB.allPairA + pk) (by omega)).symm),
+        (hs3_before _ (by omega)).trans
+          (h1b.trans (hs3_below (env.bufB.allPairB + pk) (by omega)).symm)⟩)
     (fun l hl => by
       dsimp only [s3]; rw [ArrayCopy.copyPrefix_read hl, hs2_below _ (by omega),
         hs1_below _ (by omega) (by omega)])
@@ -1242,6 +1254,7 @@ theorem realizes_dtWriteTrivialEntry : Realizes .exact
     try simp only [Memory.clientResult_allocBlockDirty] at *
     obtain ⟨h2, he1, hfr, htb, hep1, hed⟩ := h
     have hfront := hmem.frontier_fits
+    proj_nf at *
     fits
 
 /-- Framed specification of `dtWriteTrivialEntry` establishing `DTMaskEntryValid` at depth `0`. -/
@@ -1262,53 +1275,28 @@ theorem dtWriteTrivialEntry_spec {w r0 tableBase mask e edgePair : ℕ}
     Memory.FramedTriple w s prog 8 S fun _ s' =>
       s'.frontier = s.frontier + sz ∧ Memory.WellFormed w s' ∧
       s'.mem (tableBase + mask) = s.frontier ∧ DTMaskEntryValid r0 tableBase mask 0 s' := by
-  let ep := s.frontier; let sz := 2 + e + 1
-  have hfit_sz : Fits w (s.frontier + sz) := hfit.of_le (by dsimp only [sz]; omega)
-  let S : Set ℕ := {tableBase + mask} ∪ Set.Ico ep (ep + sz)
-  let s0 : Memory.State := ⟨Function.update (Function.update (Function.update s.mem
-    (tableBase + mask) ep) ep e) (ep + 1) 0, s.frontier + sz⟩
+  let ep := s.frontier
+  have hfit_sz : Fits w (s.frontier + (2 + e + 1)) := by fits
+  let S : Set ℕ := {tableBase + mask} ∪ Set.Ico ep (ep + (2 + e + 1))
   have htri_raw : Memory.FramedTriple w s (dtWriteTrivialEntry (tableBase, mask, e, edgePair)) 7 S
-      fun _ s' => s'.frontier = s.frontier + sz ∧ s'.mem (tableBase + mask) = ep ∧
+      fun _ s' => s'.frontier = s.frontier + (2 + e + 1) ∧ s'.mem (tableBase + mask) = ep ∧
         s'.mem ep = e ∧ s'.mem (ep + 1) = 0 ∧
         (e = 1 → s'.mem (ep + 2) = s.mem edgePair ∧ s'.mem (ep + 3) = 1) ∧
         (e = 0 → s'.mem (ep + 2) = 0) := by
+    have hfront := hwf.frontier_fits
     dsimp only [dtWriteTrivialEntry]
-    refine Memory.FramedTriple.allocBlockDirty_bind hfit_sz ?_
-    refine Memory.FramedTriple.write_bind_of_mem (by dsimp only [ep, sz]; omega)
-      hwf.frontier_fits (Set.mem_union_left _ rfl) ?_
-    refine Memory.FramedTriple.write_bind_of_mem (by dsimp only [ep, sz]; omega)
-      (h2.of_le (by omega))
-      (Set.mem_union_right _ ⟨by dsimp only [ep, sz]; omega, by dsimp only [ep, sz]; omega⟩) ?_
-    refine Memory.FramedTriple.write_bind_of_mem (by dsimp only [ep, sz]; omega) (by fits)
-      (Set.mem_union_right _ ⟨by dsimp only [ep, sz]; omega, by dsimp only [ep, sz]; omega⟩) ?_
-    refine Memory.FramedTriple.ite (c := 3) ?_ ?_
-    · intro he1
-      refine Memory.FramedTriple.read_bind (by dsimp only [sz]; omega) ?_
-      have hp_eq : s0.mem edgePair = s.mem edgePair := by
-        dsimp only [s0]; rcases hdisj with h | h <;> update_simp
-      rw [hp_eq]
-      refine Memory.FramedTriple.write_bind_of_mem (by dsimp only [ep, sz]; omega) (hwf.mem_fits _)
-        (Set.mem_union_right _ ⟨by dsimp only [ep, sz]; omega, by dsimp only [ep, sz]; omega⟩) ?_
-      refine Memory.FramedTriple.write_bind_of_mem (by dsimp only [ep, sz]; omega) (by fits)
-        (Set.mem_union_right _ ⟨by dsimp only [ep, sz]; omega, by dsimp only [ep, sz]; omega⟩) ?_
-      refine Memory.FramedTriple.pure ⟨rfl, ?_, ?_, ?_, fun _ => ?_, fun h0 => by omega⟩
-      · update_simp
-      · update_simp
-      · update_simp
-      · update_simp; exact ⟨rfl, rfl⟩
-    · intro hne1
-      refine Memory.FramedTriple.mono (Memory.FramedTriple.write_bind_of_mem (c := 0)
-        (by dsimp only [ep, sz]; omega) (by fits)
-        (Set.mem_union_right _ ⟨by dsimp only [ep, sz]; omega, by dsimp only [ep, sz]; omega⟩) ?_)
-        (by omega) fun _ _ h => h
-      refine Memory.FramedTriple.pure ⟨rfl, ?_, ?_, ?_, fun h1 => absurd h1 hne1, fun _ => ?_⟩ <;>
-        update_simp
+    framed_walk
+    · rcases hdisj with h | h <;> (update_simp; exact hwf.mem_fits _)
+    · refine ⟨rfl, by update_simp, by update_simp, by update_simp, fun _ => ?_, fun h0 => by omega⟩
+      rcases hdisj with h | h <;> (update_simp; exact ⟨rfl, rfl⟩)
+    · refine ⟨rfl, by update_simp, by update_simp, by update_simp,
+        fun h1 => absurd h1 ‹_›, fun _ => by update_simp⟩
   refine ⟨⟨h2, he_le, hfit_sz, by omega, by omega,
       fun _ => by omega⟩, ((htri_raw.wellFormed hwf).mono (by omega) ?_)⟩
   rintro _ s' ⟨⟨hfr, hptr, hep_m, hd_m, h1m, h0m⟩, hwf'⟩
   refine ⟨hfr, hwf', hptr, ?_⟩
   dsimp only [DTMaskEntryValid]; rw [hptr, hep_m, hd_m]
-  refine ⟨he_eq ▸ rfl, rfl, fun j hj => ?_, ?_, by rw [hfr]; dsimp only [ep, sz]; omega⟩
+  refine ⟨he_eq ▸ rfl, rfl, fun j hj => ?_, ?_, by rw [hfr]; omega⟩
   · by_cases he1 : e = 1
     · have hj0 : j = 0 := by omega
       subst hj0; rw [Nat.add_zero, (h1m he1).1]; exact hpairs 0 hj

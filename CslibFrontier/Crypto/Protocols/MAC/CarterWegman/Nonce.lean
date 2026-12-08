@@ -461,6 +461,17 @@ noncomputable def maskedNonceStrongGame (seed : PMF K) (rfDist : PMF (N → Y))
   let res ← (OracleComp.interpret (nonceFnHandler hash k rf) (forger.forge s)).run []
   return checkNonceSUF hash k rf res.2 res.1
 
+/-- Equation lemma unfolding `maskedNonceStrongGame`. -/
+theorem maskedNonceStrongGame_eq (seed : PMF K) (rfDist : PMF (N → Y))
+    (hash : K → M → Y) (forger : NonceForger M N Y) :
+    maskedNonceStrongGame seed rfDist hash forger = do
+      let k ← seed
+      let rf ← rfDist
+      let s ← forger.coins
+      let res ← (OracleComp.interpret (nonceFnHandler hash k rf) (forger.forge s)).run []
+      return checkNonceSUF hash k rf res.2 res.1 := by
+  rfl
+
 /-- The nonce-based Carter–Wegman EUF-CMA (message-freshness) experiment under an arbitrary
 pad-function distribution `rfDist : PMF (N → Y)`. -/
 noncomputable def maskedNonceGame (seed : PMF K) (rfDist : PMF (N → Y))
@@ -616,6 +627,12 @@ Attack Game 7.4 and Theorem 7.10, p. 274) under a truly random function
 noncomputable def nonceStrongGame (seed : PMF K) (hash : K → M → Y)
     (forger : NonceForger M N Y) : PMF Bool :=
   maskedNonceStrongGame seed (PMF.uniformOfFintype (N → Y)) hash forger
+
+/-- Equation lemma unfolding `nonceStrongGame` into `maskedNonceStrongGame`. -/
+theorem nonceStrongGame_eq (seed : PMF K) (hash : K → M → Y) (forger : NonceForger M N Y) :
+    nonceStrongGame seed hash forger =
+      maskedNonceStrongGame seed (PMF.uniformOfFintype (N → Y)) hash forger := by
+  rfl
 
 /-- The ideal nonce-based Carter–Wegman EUF-CMA (message-freshness) experiment implied by the SUF
 game (`nonceStrongGame`) under a truly random function `rf ← PMF.uniformOfFintype (N → Y)`. -/

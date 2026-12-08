@@ -35,6 +35,8 @@ spaces; logarithmic degrees make the search polynomial in the latter constructio
 * `Cslib.BinaryField.computableInPolyTime_fieldTable`: polynomial-time multiplication table when
   `2 ^ k` is polynomially bounded.
 * `Cslib.BinaryField.powerWord_polyTime`: polynomial-time coordinate powering.
+* `Cslib.BinaryField.powerWordBinary_polyTime`: coordinate powering polynomial in the binary
+  length of the exponent.
 * `Cslib.BinaryField.exactOrder_polyTime`: a polynomial-time test with unary width and order.
 * `Cslib.BinaryField.computableInPolyTime_findPrimitiveCode`: primitive-modulus search with the
   field cardinality supplied in unary.
@@ -214,6 +216,33 @@ theorem powerWord_polyTime {α : Type} {encIn : α ↪ List Bool}
   · exact computableInPolyTime_fieldMul' (htab.comp (fst _ _)) (snd _ _)
       (hx.comp (fst _ _))
   · simp [length_fieldMul]
+
+/-- Square-and-multiply is polynomial time in the table, coordinate word, and binary exponent.
+The storage bound holds for arbitrary supplied tables and words. -/
+@[fun_prop]
+theorem powerWordBinary_polyTime {α : Type} {encIn : α ↪ List Bool}
+    {tab : α → List (List (List Bool))} {x : α → List Bool} {i : α → ℕ}
+    (htab : ComputableInPolyTime tab encIn encTable)
+    (hx : ComputableInPolyTime x encIn encBits)
+    (hi : ComputableInPolyTime i encIn encNat) :
+    ComputableInPolyTime (fun a => powerWordBinary (tab a) (x a) (i a)) encIn encBits := by
+  let encState := encProd encBits encBits
+  have hstate := fst (encProd encTable encState) encBool
+  have hpower := hstate.snd'.fst'
+  have hacc := hstate.snd'.snd'
+  have hsquare := computableInPolyTime_fieldMul' hstate.fst' hpower hpower
+  have hmul := computableInPolyTime_fieldMul' hstate.fst' hacc hpower
+  have hstep : ComputableInPolyTime
+      (fun p => BitString.powStep (fieldMul p.1.1) p.1.2 p.2)
+      (encProd (encProd encTable encState) encBool) encState :=
+    hsquare.prod ((snd _ _).ite' hmul hacc)
+  have hrows := ((length_list (encList encBits)).comp htab).polyBounded
+  have hfold := foldlWith_of_bounded_growth (step := fun t => BitString.powStep (fieldMul t))
+    htab (natBits.comp hi) (hx.prod (const [true])) hstep
+    (((PolyBounded.const 3).mul hrows).add (.const 1)) (fun a state bit _ => by
+      cases bit <;> simp only [BitString.powStep, Bool.false_eq_true, ite_false, ite_true,
+        length_encProd, encBits_apply, length_fieldMul, Function.comp_apply] <;> omega)
+  exact hfold.snd'
 
 private theorem wordIsOne_polyTime {I : Type} {enc : I ↪ List Bool} {n : I → ℕ}
     {w : I → List Bool} (hn : ComputableInPolyTime n enc encUnary)

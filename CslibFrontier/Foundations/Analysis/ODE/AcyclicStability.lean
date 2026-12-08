@@ -79,6 +79,23 @@ Jordan block and the trajectory `t exp (-β t)`, which no bound `M exp (-β t)` 
 tests). A parallel connection has no coupling and loses nothing:
 `‖x t‖ ≤ max M₁ M₂ exp (-β t) ‖x 0‖` (`LTISystem.norm_le_parallel`).
 
+## Unstable stages
+
+Instability passes the other way. The flow of a cascade contains the flows of its stages: its
+first part is stage 1's flow (`Matrix.exp_smul_fromBlocks_zero₁₂_mulVec_comp_inl`), and the
+states `(0, x₂)` are invariant, with stage 2's flow on them
+(`Matrix.exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`). So each stage's trajectory is bounded
+by a trajectory of the cascade from an initial state of the same norm
+(`Matrix.norm_exp_smul_mulVec_le_fromBlocks_zero₁₂`,
+`Matrix.norm_exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`), and a Lyapunov stable or
+asymptotically stable cascade has stages of the same kind
+(`Matrix.isLyapunovStable_of_fromBlocks_zero₁₂`,
+`Matrix.isAsymptoticallyStable_of_fromBlocks_zero₁₂`, and for `LTISystem.series`
+`LTISystem.isLyapunovStable_of_series`, `LTISystem.isAsymptoticallyStable_of_series`). So an
+unstable stage in either position makes the cascade unstable. The converse fails for Lyapunov
+stability: two integrators, each Lyapunov stable, make the double integrator. The
+certificate-level forms are in `CslibFrontier.Algorithms.LinearAlgebra.CascadeInstability`.
+
 ## Main results
 
 * `Matrix.spectrum_fromBlocks_zero₁₂`, `Matrix.spectrum_fromBlocks_zero₂₁`,
@@ -94,11 +111,14 @@ tests). A parallel connection has no coupling and loses nothing:
   `Matrix.norm_le_of_fromBlocks_diagonal`, `LTISystem.norm_le_series`,
   `LTISystem.norm_le_series_of_lt`, `LTISystem.norm_le_parallel`: explicit constants, with
   `Matrix.norm_toLp_mulVec_le_of_sum_sq_le` for the coupling.
+* `Matrix.isLyapunovStable_of_fromBlocks_zero₁₂`,
+  `Matrix.isAsymptoticallyStable_of_fromBlocks_zero₁₂`, `LTISystem.isLyapunovStable_of_series`,
+  `LTISystem.isAsymptoticallyStable_of_series`: the stages of a stable cascade are stable.
 -/
 
 public section
 
-open Set Matrix
+open Set Matrix NormedSpace
 
 namespace Matrix
 
@@ -454,6 +474,152 @@ theorem norm_le_of_fromBlocks_diagonal {A₁ : Matrix n₁ n₁ ℝ} {A₂ : Mat
 
 end Explicit
 
+/-! ### The stages of a cascade inside its flow -/
+
+section Stages
+
+variable {n₁ n₂ : Type*} [Fintype n₁] [DecidableEq n₁] [Fintype n₂] [DecidableEq n₂]
+
+/-- **The first stage runs on its own.** The first part of the flow of `[[A₁, 0], [K, A₂]]` is
+the flow of `A₁` on the first part of the initial state: stage 1 does not see stage 2. -/
+theorem exp_smul_fromBlocks_zero₁₂_mulVec_comp_inl (A₁ : Matrix n₁ n₁ ℝ) (K : Matrix n₂ n₁ ℝ)
+    (A₂ : Matrix n₂ n₂ ℝ) (t : ℝ) (x : n₁ ⊕ n₂ → ℝ) :
+    (exp (t • fromBlocks A₁ 0 K A₂) *ᵥ x) ∘ Sum.inl = exp (t • A₁) *ᵥ (x ∘ Sum.inl) := by
+  have h0 : A₁ * fromCols (1 : Matrix n₁ n₁ ℝ) (0 : Matrix n₁ n₂ ℝ) =
+      fromCols 1 0 * fromBlocks A₁ 0 K A₂ := by
+    rw [fromCols_mul_fromBlocks, mul_fromCols]
+    simp
+  have h : t • A₁ * fromCols (1 : Matrix n₁ n₁ ℝ) (0 : Matrix n₁ n₂ ℝ) =
+      fromCols 1 0 * t • fromBlocks A₁ 0 K A₂ := by
+    rw [Matrix.smul_mul, Matrix.mul_smul, h0]
+  have e := congrArg (· *ᵥ x) (exp_mul_of_mul_eq h)
+  simp only [← mulVec_mulVec, fromCols_mulVec, one_mulVec, zero_mulVec, add_zero] at e
+  exact e.symm
+
+/-- **The states of the second stage are invariant.** The flow of `[[A₁, 0], [K, A₂]]` maps a
+state `(0, x₂)` to `(0, exp (t A₂) x₂)`: started with stage 1 at rest, the cascade is stage 2. -/
+theorem exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero (A₁ : Matrix n₁ n₁ ℝ)
+    (K : Matrix n₂ n₁ ℝ) (A₂ : Matrix n₂ n₂ ℝ) (t : ℝ) (x₂ : n₂ → ℝ) :
+    exp (t • fromBlocks A₁ 0 K A₂) *ᵥ Sum.elim (0 : n₁ → ℝ) x₂ =
+      Sum.elim (0 : n₁ → ℝ) (exp (t • A₂) *ᵥ x₂) := by
+  have h0 : fromBlocks A₁ 0 K A₂ * fromRows (0 : Matrix n₁ n₂ ℝ) (1 : Matrix n₂ n₂ ℝ) =
+      fromRows 0 1 * A₂ := by
+    rw [fromBlocks_mul_fromRows]
+    simp
+  have e := exp_smul_mulVec_mulVec_of_mul_eq h0 t x₂
+  simpa only [fromRows_mulVec, zero_mulVec, one_mulVec] using e
+
+omit [DecidableEq n₁] [DecidableEq n₂] in
+private theorem norm_toLp_sumElim_sq (a : n₁ → ℝ) (b : n₂ → ℝ) :
+    ‖WithLp.toLp 2 (Sum.elim a b)‖ ^ 2 = ‖WithLp.toLp 2 a‖ ^ 2 + ‖WithLp.toLp 2 b‖ ^ 2 := by
+  simpa only [Sum.elim_comp_inl, Sum.elim_comp_inr] using norm_toLp_sq_sum (Sum.elim a b)
+
+/-- **Stage 1 bounds the cascade from below.** In the Euclidean norm, the trajectory of
+`[[A₁, 0], [K, A₂]]` from `(x₁, x₂)` is at least as large as that of `A₁` from `x₁`. -/
+theorem norm_exp_smul_mulVec_le_fromBlocks_zero₁₂ (A₁ : Matrix n₁ n₁ ℝ) (K : Matrix n₂ n₁ ℝ)
+    (A₂ : Matrix n₂ n₂ ℝ) (t : ℝ) (x₁ : n₁ → ℝ) (x₂ : n₂ → ℝ) :
+    ‖WithLp.toLp 2 (exp (t • A₁) *ᵥ x₁)‖ ≤
+      ‖WithLp.toLp 2 (exp (t • fromBlocks A₁ 0 K A₂) *ᵥ Sum.elim x₁ x₂)‖ := by
+  have h := norm_toLp_sq_sum (exp (t • fromBlocks A₁ 0 K A₂) *ᵥ Sum.elim x₁ x₂)
+  rw [exp_smul_fromBlocks_zero₁₂_mulVec_comp_inl, Sum.elim_comp_inl] at h
+  have h2 := sq_nonneg ‖WithLp.toLp 2 ((exp (t • fromBlocks A₁ 0 K A₂) *ᵥ Sum.elim x₁ x₂) ∘
+    Sum.inr)‖
+  exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).1 (by linarith)
+
+omit [DecidableEq n₁] [DecidableEq n₂] in
+private theorem norm_toLp_sumElim_zero_left (b : n₂ → ℝ) :
+    ‖WithLp.toLp 2 (Sum.elim (0 : n₁ → ℝ) b)‖ = ‖WithLp.toLp 2 b‖ := by
+  have h := norm_toLp_sumElim_sq (0 : n₁ → ℝ) b
+  rw [WithLp.toLp_zero, norm_zero] at h
+  exact (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).1 (by simpa using h)
+
+/-- **The cascade from `(0, x₂)` is stage 2.** In the Euclidean norm, the trajectory of
+`[[A₁, 0], [K, A₂]]` from `(0, x₂)` has the size of that of `A₂` from `x₂`. -/
+theorem norm_exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero (A₁ : Matrix n₁ n₁ ℝ)
+    (K : Matrix n₂ n₁ ℝ) (A₂ : Matrix n₂ n₂ ℝ) (t : ℝ) (x₂ : n₂ → ℝ) :
+    ‖WithLp.toLp 2 (exp (t • fromBlocks A₁ 0 K A₂) *ᵥ Sum.elim (0 : n₁ → ℝ) x₂)‖ =
+      ‖WithLp.toLp 2 (exp (t • A₂) *ᵥ x₂)‖ := by
+  rw [exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero, norm_toLp_sumElim_zero_left]
+
+omit [DecidableEq n₁] [DecidableEq n₂] in
+private theorem norm_toLp_sumElim_zero_right (a : n₁ → ℝ) :
+    ‖WithLp.toLp 2 (Sum.elim a (0 : n₂ → ℝ))‖ = ‖WithLp.toLp 2 a‖ := by
+  have h := norm_toLp_sumElim_sq a (0 : n₂ → ℝ)
+  rw [WithLp.toLp_zero, norm_zero] at h
+  exact (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).1 (by simpa using h)
+
+/-- A flow `exp (t B)` dominated by a flow `exp (t A)` from initial states of the same norm
+inherits Lyapunov stability and asymptotic stability from it. -/
+private theorem stable_of_exp_le {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    [CompleteSpace E] [NormedAddCommGroup F] [NormedSpace ℝ F] [CompleteSpace F]
+    {A : E →L[ℝ] E} {B : F →L[ℝ] F}
+    (h : ∀ y : F, ∃ z : E, ‖z‖ = ‖y‖ ∧ ∀ t : ℝ, 0 ≤ t → ‖exp (t • B) y‖ ≤ ‖exp (t • A) z‖) :
+    (A.IsLyapunovStable → B.IsLyapunovStable) ∧
+      (A.IsAsymptoticallyStable → B.IsAsymptoticallyStable) := by
+  have hL : A.IsLyapunovStable → B.IsLyapunovStable := fun hA ε hε => by
+    obtain ⟨δ, hδ, hA⟩ := hA ε hε
+    refine ⟨δ, hδ, fun y hy hy0 t ht => ?_⟩
+    obtain ⟨z, hz, hle⟩ := h (y 0)
+    rw [hy.eqOn_exp_smul_apply_Ici ht]
+    exact (hle t ht).trans_lt (hA _ (A.isTrajectoryOn_exp_smul_apply z _)
+      (by simpa [hz] using hy0) t ht)
+  refine ⟨hL, fun hA => ⟨hL hA.1, ?_⟩⟩
+  obtain ⟨δ, hδ, hA'⟩ := hA.2
+  refine ⟨δ, hδ, fun y hy hy0 => ?_⟩
+  obtain ⟨z, hz, hle⟩ := h (y 0)
+  have hz' := hA' _ (A.isTrajectoryOn_exp_smul_apply z _)
+    (by simpa [hz] using hy0)
+  refine squeeze_zero_norm' ?_ (tendsto_zero_iff_norm_tendsto_zero.1 hz')
+  filter_upwards [Filter.eventually_ge_atTop 0] with t ht
+  rw [hy.eqOn_exp_smul_apply_Ici ht]
+  exact hle t ht
+
+private theorem norm_exp_smul_toEuclideanCLM {n : Type*} [Fintype n] [DecidableEq n]
+    (A : Matrix n n ℝ) (t : ℝ) (y : EuclideanSpace ℝ n) :
+    ‖exp (t • toEuclideanCLM (𝕜 := ℝ) A) y‖ = ‖WithLp.toLp 2 (exp (t • A) *ᵥ y.ofLp)‖ := by
+  rw [← ofLp_exp_smul_toEuclideanCLM_apply]
+
+/-- The flow of each stage of `[[A₁, 0], [K, A₂]]` is dominated by the flow of the whole from an
+initial state of the same norm: `(x₁, 0)` for stage 1 and `(0, x₂)` for stage 2. -/
+private theorem stages_exp_le (A₁ : Matrix n₁ n₁ ℝ) (K : Matrix n₂ n₁ ℝ) (A₂ : Matrix n₂ n₂ ℝ) :
+    (∀ y : EuclideanSpace ℝ n₁, ∃ z : EuclideanSpace ℝ (n₁ ⊕ n₂), ‖z‖ = ‖y‖ ∧ ∀ t : ℝ, 0 ≤ t →
+      ‖exp (t • toEuclideanCLM (𝕜 := ℝ) A₁) y‖ ≤
+        ‖exp (t • toEuclideanCLM (𝕜 := ℝ) (fromBlocks A₁ 0 K A₂)) z‖) ∧
+    ∀ y : EuclideanSpace ℝ n₂, ∃ z : EuclideanSpace ℝ (n₁ ⊕ n₂), ‖z‖ = ‖y‖ ∧ ∀ t : ℝ, 0 ≤ t →
+      ‖exp (t • toEuclideanCLM (𝕜 := ℝ) A₂) y‖ ≤
+        ‖exp (t • toEuclideanCLM (𝕜 := ℝ) (fromBlocks A₁ 0 K A₂)) z‖ := by
+  refine ⟨fun y => ⟨WithLp.toLp 2 (Sum.elim y.ofLp 0), ?_, fun t _ => ?_⟩,
+    fun y => ⟨WithLp.toLp 2 (Sum.elim (0 : n₁ → ℝ) y.ofLp), ?_, fun t _ => ?_⟩⟩
+  · rw [norm_toLp_sumElim_zero_right, WithLp.toLp_ofLp]
+  · rw [norm_exp_smul_toEuclideanCLM, norm_exp_smul_toEuclideanCLM, WithLp.ofLp_toLp]
+    exact norm_exp_smul_mulVec_le_fromBlocks_zero₁₂ A₁ K A₂ t _ _
+  · rw [norm_toLp_sumElim_zero_left, WithLp.toLp_ofLp]
+  · rw [norm_exp_smul_toEuclideanCLM, norm_exp_smul_toEuclideanCLM, WithLp.ofLp_toLp,
+      norm_exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero]
+
+/-- **The stages of a stable cascade are stable.** If `ẋ = [[A₁, 0], [K, A₂]] x` is Lyapunov
+stable, so are `ẋ₁ = A₁ x₁` and `ẋ₂ = A₂ x₂`, for every coupling `K`. The converse fails: two
+integrators in cascade make the double integrator. -/
+theorem isLyapunovStable_of_fromBlocks_zero₁₂ {A₁ : Matrix n₁ n₁ ℝ} {K : Matrix n₂ n₁ ℝ}
+    {A₂ : Matrix n₂ n₂ ℝ}
+    (h : (toEuclideanCLM (𝕜 := ℝ) (fromBlocks A₁ 0 K A₂)).IsLyapunovStable) :
+    (toEuclideanCLM (𝕜 := ℝ) A₁).IsLyapunovStable ∧
+      (toEuclideanCLM (𝕜 := ℝ) A₂).IsLyapunovStable :=
+  ⟨(stable_of_exp_le (stages_exp_le A₁ K A₂).1).1 h,
+    (stable_of_exp_le (stages_exp_le A₁ K A₂).2).1 h⟩
+
+/-- **The stages of an asymptotically stable cascade are asymptotically stable**, for every
+coupling `K`. -/
+theorem isAsymptoticallyStable_of_fromBlocks_zero₁₂ {A₁ : Matrix n₁ n₁ ℝ}
+    {K : Matrix n₂ n₁ ℝ} {A₂ : Matrix n₂ n₂ ℝ}
+    (h : (toEuclideanCLM (𝕜 := ℝ) (fromBlocks A₁ 0 K A₂)).IsAsymptoticallyStable) :
+    (toEuclideanCLM (𝕜 := ℝ) A₁).IsAsymptoticallyStable ∧
+      (toEuclideanCLM (𝕜 := ℝ) A₂).IsAsymptoticallyStable :=
+  ⟨(stable_of_exp_le (stages_exp_le A₁ K A₂).1).2 h,
+    (stable_of_exp_le (stages_exp_le A₁ K A₂).2).2 h⟩
+
+end Stages
+
 end Matrix
 
 namespace LTISystem
@@ -501,6 +667,27 @@ theorem isExponentiallyStable_parallel_iff (S₁ : LTISystem n₁ m p) (S₂ : L
       (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsExponentiallyStable ∧
         (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsExponentiallyStable := by
   simp only [← isHurwitz_iff_isExponentiallyStable, isHurwitz_parallel_A_iff]
+
+/-- **The stages of a Lyapunov stable cascade are Lyapunov stable**, for every coupling. By
+contraposition, an unstable stage in either position makes the cascade unstable. For stage 1 the
+cascade's trajectory from `(x₁, 0)` contains the stage's; for stage 2 the states `(0, x₂)` are
+invariant and the cascade's trajectory from them is the stage's
+(`Matrix.exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`). The converse fails: two integrators
+make the double integrator. -/
+theorem isLyapunovStable_of_series [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p q}
+    (h : (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsLyapunovStable) :
+    (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsLyapunovStable ∧
+      (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsLyapunovStable :=
+  isLyapunovStable_of_fromBlocks_zero₁₂ h
+
+/-- **The stages of an asymptotically stable cascade are asymptotically stable**, for every
+coupling. -/
+theorem isAsymptoticallyStable_of_series [Fintype p] {S₁ : LTISystem n₁ m p}
+    {S₂ : LTISystem n₂ p q}
+    (h : (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsAsymptoticallyStable) :
+    (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsAsymptoticallyStable ∧
+      (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsAsymptoticallyStable :=
+  isAsymptoticallyStable_of_fromBlocks_zero₁₂ h
 
 /-! ### Decay rates -/
 

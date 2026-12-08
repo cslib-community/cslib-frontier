@@ -9,17 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ActiveCall
 public import CslibFrontier.Computability.PolyTime.GaloisRingSeries
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -1017,17 +1009,6 @@ open Turing.MultiTapeTM
 
 variable {α : Type} {encIn : α ↪ List Bool}
 
-/-- A binary natural as a one-coordinate list. -/
-private theorem singletonPolyTime {n : α → ℕ} (hn : ComputableInPolyTime n encIn encNat) :
-    ComputableInPolyTime (fun x => [n x]) encIn (encList encNat) :=
-  ComputableInPolyTime.cons' hn (ComputableInPolyTime.const [])
-
-/-- A coefficient list as a one-element list. -/
-private theorem singletonPolyTime' {c : α → List ℕ}
-    (hc : ComputableInPolyTime c encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => [c x]) encIn (encList (encList encNat)) :=
-  ComputableInPolyTime.cons' hc (ComputableInPolyTime.const [])
-
 private theorem length_encList_mul_le (N : ℕ) (fl c d : List ℕ) :
     (encList encNat (mul N fl c d)).length ≤ fl.length * (2 * N + 1) :=
   length_encList_le (length_mul N fl c d) fun _ h => lt_of_mem_mul h
@@ -1036,31 +1017,34 @@ private theorem length_encList_add_le (N : ℕ) (fl c d : List ℕ) :
     (encList encNat (add N fl c d)).length ≤ fl.length * (2 * N + 1) :=
   length_encList_le (length_add N fl c d) fun _ h => lt_of_mem_add h
 
+attribute [local fun_prop] computableInPolyTime_zero
+
 /-- **The capped `2`-adic valuation is polynomial-time**, in unary. -/
 @[fun_prop]
 theorem computableInPolyTime_twoVal {b d : α → ℕ} (hb : ComputableInPolyTime b encIn encUnary)
     (hd : ComputableInPolyTime d encIn encUnary) :
     ComputableInPolyTime (fun x => twoVal (b x) (d x)) encIn encUnary := by
-  have h1 := ComputableInPolyTime.fst encIn encUnary
-  have h2 := ComputableInPolyTime.snd encIn encUnary
-  have htest : ComputableInPolyTime (fun q : α × ℕ => d q.1 % 2 ^ (q.2 + 1) == 0)
+  have htest : ComputableInPolyTime (fun q : α × ℕ => decide (d q.1 % 2 ^ (q.2 + 1) = 0))
       (encProd encIn encUnary) encBool :=
-    ComputableInPolyTime.beq (ComputableInPolyTime.binary_mod.comp
-      ((ComputableInPolyTime.unary_to_binary.comp (hd.comp h1)).prod
-        (ComputableInPolyTime.binary_two_pow.comp
-          (ComputableInPolyTime.unary_add' h2 (ComputableInPolyTime.const 1)))))
-      (ComputableInPolyTime.const 0)
-  refine (ComputableInPolyTime.ite (ComputableInPolyTime.beq hd (ComputableInPolyTime.const 0))
-    (ComputableInPolyTime.const 0) (ComputableInPolyTime.filterWithInput
-      (test := fun x i => d x % 2 ^ (i + 1) == 0) (ComputableInPolyTime.range.comp hb)
-      htest).length_list').of_enc_eq fun x => ?_
-  by_cases h : d x = 0 <;> simp [twoVal, h, beq_eq_decide]
+    ComputableInPolyTime.decide_eq'
+      (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.unary_to_binary.comp (by polytime))
+        (by polytime))
+      (by polytime)
+  polytime [twoVal]
 
 /-- `2 ^ (a + 1)` in unary, from `2 ^ a` in unary. -/
 private theorem twoPowSuccPolyTime {a : α → ℕ}
     (hL : ComputableInPolyTime (fun x => 2 ^ a x) encIn encUnary) :
     ComputableInPolyTime (fun x => 2 ^ (a x + 1)) encIn encUnary :=
-  (ComputableInPolyTime.unary_add' hL hL).of_enc_eq fun x => by rw [pow_succ, mul_two]
+  (show ComputableInPolyTime (fun x => 2 ^ a x + 2 ^ a x) encIn encUnary by polytime).of_enc_eq
+    fun x => by rw [pow_succ, mul_two]
+
+/-- Lift `2 ^ a x` into a fold-step context `(α × β) × γ`. -/
+private theorem liftTwoPow {β γ : Type} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
+    {a : α → ℕ} (hL : ComputableInPolyTime (fun x => 2 ^ a x) encIn encUnary) :
+    ComputableInPolyTime (fun p : (α × β) × γ => 2 ^ a p.1.1)
+      (encProd (encProd encIn encB) encC) encUnary :=
+  hL.comp (by polytime)
 
 /-- **The multiplicities are polynomial-time**, in unary, given `2 ^ a` in unary. -/
 @[fun_prop]
@@ -1069,11 +1053,8 @@ theorem computableInPolyTime_mult {a u h k : α → ℕ}
     (hL : ComputableInPolyTime (fun x => 2 ^ a x) encIn encUnary)
     (hu : ComputableInPolyTime u encIn encUnary) (hh : ComputableInPolyTime h encIn encUnary)
     (hk : ComputableInPolyTime k encIn encUnary) :
-    ComputableInPolyTime (fun x => mult (a x) (u x) (h x) (k x)) encIn encUnary :=
-  ComputableInPolyTime.unary_mul' hh (ComputableInPolyTime.unary_sub' hu
-    (computableInPolyTime_twoVal (ComputableInPolyTime.unary_add' ha (ComputableInPolyTime.const 1))
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_sub' hk hL)
-        (ComputableInPolyTime.unary_sub' hL hk))))
+    ComputableInPolyTime (fun x => mult (a x) (u x) (h x) (k x)) encIn encUnary := by
+  polytime [mult]
 
 /-- **The other node indices are polynomial-time**, given `2 ^ a` in unary. -/
 @[fun_prop]
@@ -1081,16 +1062,10 @@ theorem computableInPolyTime_others {a k : α → ℕ}
     (hL : ComputableInPolyTime (fun x => 2 ^ a x) encIn encUnary)
     (hk : ComputableInPolyTime k encIn encUnary) :
     ComputableInPolyTime (fun x => others (a x) (k x)) encIn (encList encUnary) := by
-  have h1 := ComputableInPolyTime.fst encIn encUnary
-  have h2 := ComputableInPolyTime.snd encIn encUnary
-  refine (ComputableInPolyTime.filterWithInput
-    (test := fun x k' => !(k' == 2 ^ a x) && !(k' == k x))
-    (ComputableInPolyTime.range.comp (twoPowSuccPolyTime hL))
-    (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.beq h2 (hL.comp h1)))
-      (ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.beq h2 (hk.comp h1))))).of_enc_eq
-    fun x => ?_
-  congr 1
+  have := twoPowSuccPolyTime hL
+  have : ComputableInPolyTime (fun p : α × ℕ => 2 ^ a p.1) (encProd encIn encUnary) encUnary :=
+    hL.comp (by polytime)
+  polytime [others]
 
 /-- **The total multiplicity of the other nodes is polynomial-time**, in unary. -/
 @[fun_prop]
@@ -1100,22 +1075,19 @@ theorem computableInPolyTime_multSum {a u h k : α → ℕ}
     (hu : ComputableInPolyTime u encIn encUnary) (hh : ComputableInPolyTime h encIn encUnary)
     (hk : ComputableInPolyTime k encIn encUnary) :
     ComputableInPolyTime (fun x => multSum (a x) (u x) (h x) (k x)) encIn encUnary := by
-  have hq := ComputableInPolyTime.fst (encProd encIn encUnary) encUnary
-  have hx := (ComputableInPolyTime.fst encIn encUnary).comp hq
-  have hs := (ComputableInPolyTime.snd encIn encUnary).comp hq
-  have hk' := ComputableInPolyTime.snd (encProd encIn encUnary) encUnary
-  have hfold := ComputableInPolyTime.foldlWithInput_of_bounded_growth
-    (encA := encUnary) (encL := encList encUnary)
-    (step := fun x s k' => s + mult (a x) (u x) (h x) k') (ComputableInPolyTime.const 0)
-    ⟨computableInPolyTime_others hL hk, ComputableInPolyTime.unary_add' hs
-      (computableInPolyTime_mult (ha.comp hx) (hL.comp hx) (hu.comp hx) (hh.comp hx) hk'),
-      inferInstance, inferInstance⟩
-    ⟨(ComputableInPolyTime.polyBounded hh).mul (ComputableInPolyTime.polyBounded hu),
-      fun x s k' _ => by
-      have : mult (a x) (u x) (h x) k' ≤ h x * u x :=
-        Nat.mul_le_mul_left _ (Nat.sub_le _ _)
-      simp only [encUnary_apply, List.length_replicate]
-      omega⟩
+  have := liftTwoPow (encB := encUnary) (encC := encUnary) hL
+  have hfold : ComputableInPolyTime
+      (fun x => (others (a x) (k x)).foldl (fun s k' => s + mult (a x) (u x) (h x) k') 0)
+      encIn encUnary :=
+    ComputableInPolyTime.foldlWithInput_of_bounded_growth
+      (encA := encUnary) (encL := encList encUnary) (by polytime)
+      ⟨by polytime, by polytime, inferInstance, inferInstance⟩
+      ⟨(ComputableInPolyTime.polyBounded hh).mul (ComputableInPolyTime.polyBounded hu),
+        fun x s k' _ => by
+          have : mult (a x) (u x) (h x) k' ≤ h x * u x :=
+            Nat.mul_le_mul_left _ (Nat.sub_le _ _)
+          simp only [encUnary_apply, List.length_replicate]
+          omega⟩
   refine hfold.of_enc_eq fun x => ?_
   rw [multSum, foldl_add_eq, zero_add]
 
@@ -1125,12 +1097,8 @@ theorem computableInPolyTime_diffConst {N x y : α → ℕ} {fl : α → List �
     (hN : ComputableInPolyTime N encIn encUnary)
     (hfl : ComputableInPolyTime fl encIn (encList encNat))
     (hx : ComputableInPolyTime x encIn encUnary) (hy : ComputableInPolyTime y encIn encUnary) :
-    ComputableInPolyTime (fun z => diffConst (N z) (fl z) (x z) (y z)) encIn (encList encNat) :=
-  ComputableInPolyTime.ite (ComputableInPolyTime.unary_lt' hx hy)
-    (computableInPolyTime_neg hN hfl (singletonPolyTime
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.unary_sub' hy hx))))
-    (singletonPolyTime (ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.unary_sub' hx hy))) |>.of_enc_eq fun z => by simp [diffConst]
+    ComputableInPolyTime (fun z => diffConst (N z) (fl z) (x z) (y z)) encIn (encList encNat) := by
+  polytime [diffConst]
 
 /-- **The slope constants are polynomial-time**, with `a, x, y` in unary. -/
 @[fun_prop]
@@ -1141,18 +1109,7 @@ theorem computableInPolyTime_slopeConst {N a x y : α → ℕ} {fl : α → List
     (hx : ComputableInPolyTime x encIn encUnary) (hy : ComputableInPolyTime y encIn encUnary) :
     ComputableInPolyTime (fun z => slopeConst (N z) (fl z) (a z) (x z) (y z)) encIn
       (encList encNat) := by
-  have hd := ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_sub' hx hy)
-    (ComputableInPolyTime.unary_sub' hy hx)
-  have ha1 := ComputableInPolyTime.unary_add' ha (ComputableInPolyTime.const 1)
-  have hv := computableInPolyTime_twoVal ha1 hd
-  have hw := computableInPolyTime_mul hN hfl
-    (singletonPolyTime (ComputableInPolyTime.binary_two_pow.comp
-      (ComputableInPolyTime.unary_sub' ha1 hv)))
-    (computableInPolyTime_inv hN hfl (singletonPolyTime (ComputableInPolyTime.binary_div.comp
-      ((ComputableInPolyTime.unary_to_binary.comp hd).prod
-        (ComputableInPolyTime.binary_two_pow.comp hv)))))
-  exact (ComputableInPolyTime.ite (ComputableInPolyTime.unary_lt' hx hy)
-    (computableInPolyTime_neg hN hfl hw) hw).of_enc_eq fun z => by simp [slopeConst]
+  polytime [slopeConst]
 
 /-- **Truncated geometric series are polynomial-time**, with `J` in unary. -/
 @[fun_prop]
@@ -1162,11 +1119,7 @@ theorem computableInPolyTime_geom {N J : α → ℕ} {fl c : α → List ℕ}
     (hJ : ComputableInPolyTime J encIn encUnary)
     (hc : ComputableInPolyTime c encIn (encList encNat)) :
     ComputableInPolyTime (fun x => geom (N x) (fl x) (J x) (c x)) encIn encPoly := by
-  have h1 := ComputableInPolyTime.fst encIn encUnary
-  have h2 := ComputableInPolyTime.snd encIn encUnary
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hJ)
-    (computableInPolyTime_pow (hN.comp h1) (hfl.comp h1)
-      (computableInPolyTime_neg (hN.comp h1) (hfl.comp h1) (hc.comp h1)) h2)
+  polytime [geom]
 
 theorem mulGeomPow_succ (N : ℕ) (fl : List ℕ) (J : ℕ) (c : List ℕ) (m : ℕ)
     (R : List (List ℕ)) :
@@ -1201,16 +1154,9 @@ theorem computableInPolyTime_mulGeomPow {N J m : α → ℕ} {fl c : α → List
     (hR : ComputableInPolyTime R encIn encPoly) :
     ComputableInPolyTime (fun x => mulGeomPow (N x) (fl x) (J x) (c x) (m x) (R x)) encIn
       encPoly := by
-  let encS := encList (encList encNat)
-  have hq := ComputableInPolyTime.fst (encProd encIn encS) encUnary
-  have hx := (ComputableInPolyTime.fst encIn encS).comp hq
-  have hP := (ComputableInPolyTime.snd encIn encS).comp hq
   exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
-    (encA := encUnary) (encL := encList encUnary)
-    (step := fun x R _ => tmul (N x) (fl x) (J x) R (geom (N x) (fl x) (J x) (c x))) hR
-    ⟨ComputableInPolyTime.range.comp hm, computableInPolyTime_tmul (hN.comp hx) (hfl.comp hx)
-      (hJ.comp hx) hP (computableInPolyTime_geom (hN.comp hx) (hfl.comp hx) (hJ.comp hx)
-        (hc.comp hx)), inferInstance, inferInstance⟩
+    (encA := encUnary) (encL := encList encUnary) hR
+    ⟨by polytime, by polytime, inferInstance, inferInstance⟩
     ⟨polyBounded_polyLength hN hfl hJ.polyBounded, fun x R _ _ => by
       have := length_encPoly_tmul_le (N x) (fl x) (J x) R (geom (N x) (fl x) (J x) (c x))
       omega⟩
@@ -1227,21 +1173,10 @@ theorem computableInPolyTime_recip {N a u h k J : α → ℕ} {fl : α → List 
     (hk : ComputableInPolyTime k encIn encUnary) (hJ : ComputableInPolyTime J encIn encUnary) :
     ComputableInPolyTime (fun x => recip (N x) (fl x) (a x) (u x) (h x) (k x) (J x)) encIn
       encPoly := by
-  let encS := encList (encList encNat)
-  have hq := ComputableInPolyTime.fst (encProd encIn encS) encUnary
-  have hx := (ComputableInPolyTime.fst encIn encS).comp hq
-  have hP := (ComputableInPolyTime.snd encIn encS).comp hq
-  have hk' := ComputableInPolyTime.snd (encProd encIn encS) encUnary
+  have := liftTwoPow (encB := encPoly) (encC := encUnary) hL
   exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
-    (encA := encUnary) (encL := encList encUnary)
-    (step := fun x R k' => mulGeomPow (N x) (fl x) (J x) (slopeConst (N x) (fl x) (a x) (k x) k')
-      (mult (a x) (u x) (h x) k') R)
-    (ComputableInPolyTime.cons' (computableInPolyTime_one hfl) (ComputableInPolyTime.const []))
-    ⟨computableInPolyTime_others hL hk, computableInPolyTime_mulGeomPow (hN.comp hx)
-      (hfl.comp hx) (hJ.comp hx) (computableInPolyTime_slopeConst (hN.comp hx) (hfl.comp hx)
-        (ha.comp hx) (hk.comp hx) hk')
-      (computableInPolyTime_mult (ha.comp hx) (hL.comp hx) (hu.comp hx) (hh.comp hx) hk') hP,
-      inferInstance, inferInstance⟩
+    (encA := encUnary) (encL := encList encUnary) (by polytime)
+    ⟨by polytime, by polytime, inferInstance, inferInstance⟩
     ⟨polyBounded_polyLength hN hfl hJ.polyBounded, fun x R k' _ => by
       rcases mulGeomPow_eq_or (N x) (fl x) (J x) (slopeConst (N x) (fl x) (a x) (k x) k')
         (mult (a x) (u x) (h x) k') R with h0 | ⟨R', h1⟩
@@ -1261,24 +1196,10 @@ theorem computableInPolyTime_basisNum {N a u h k : α → ℕ} {fl : α → List
     (hk : ComputableInPolyTime k encIn encUnary) :
     ComputableInPolyTime (fun x => basisNum (N x) (fl x) (a x) (u x) (h x) (k x)) encIn
       (encList encNat) := by
-  have hq := ComputableInPolyTime.fst (encProd encIn (encList encNat)) encUnary
-  have hx := (ComputableInPolyTime.fst encIn (encList encNat)).comp hq
-  have hacc := (ComputableInPolyTime.snd encIn (encList encNat)).comp hq
-  have hk' := ComputableInPolyTime.snd (encProd encIn (encList encNat)) encUnary
-  have hN' := hN.comp hx
-  have hfl' := hfl.comp hx
+  have := liftTwoPow (encB := encList encNat) (encC := encUnary) hL
   exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
-    (encA := encUnary) (encL := encList encUnary)
-    (step := fun x acc k' => mul (N x) (fl x) acc (pow (N x) (fl x)
-      (mul (N x) (fl x) (diffConst (N x) (fl x) (2 ^ a x) k')
-        (slopeConst (N x) (fl x) (a x) (k x) k')) (mult (a x) (u x) (h x) k')))
-    (computableInPolyTime_one hfl)
-    ⟨computableInPolyTime_others hL hk, computableInPolyTime_mul hN' hfl' hacc
-      (computableInPolyTime_pow hN' hfl' (computableInPolyTime_mul hN' hfl'
-        (computableInPolyTime_diffConst hN' hfl' (hL.comp hx) hk')
-        (computableInPolyTime_slopeConst hN' hfl' (ha.comp hx) (hk.comp hx) hk'))
-        (computableInPolyTime_mult (ha.comp hx) (hL.comp hx) (hu.comp hx) (hh.comp hx) hk')),
-      inferInstance, inferInstance⟩
+    (encA := encUnary) (encL := encList encUnary) (by polytime)
+    ⟨by polytime, by polytime, inferInstance, inferInstance⟩
     ⟨polyBounded_reducedLength hN hfl, fun x acc k' _ =>
       (length_encList_mul_le _ _ _ _).trans (Nat.le_add_left _ _)⟩
 
@@ -1293,14 +1214,8 @@ theorem computableInPolyTime_coeffMult {N a u h Δ k j : α → ℕ} {fl : α �
     (hΔ : ComputableInPolyTime Δ encIn encUnary) (hk : ComputableInPolyTime k encIn encUnary)
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun x => coeffMult (N x) (fl x) (a x) (u x) (h x) (Δ x) (k x) (j x))
-      encIn (encList encNat) :=
-  computableInPolyTime_mul hN hfl (computableInPolyTime_mul hN hfl
-    (singletonPolyTime (ComputableInPolyTime.binary_two_pow.comp
-      (ComputableInPolyTime.unary_sub' hΔ (ComputableInPolyTime.unary_mul'
-        (ComputableInPolyTime.unary_add' ha (ComputableInPolyTime.const 1))
-        (ComputableInPolyTime.unary_add' (computableInPolyTime_multSum ha hL hu hh hk) hj)))))
-    (computableInPolyTime_basisNum hN hfl ha hL hu hh hk))
-    (computableInPolyTime_pow hN hfl (computableInPolyTime_diffConst hN hfl hL hk) hj)
+      encIn (encList encNat) := by
+  polytime [coeffMult]
 
 /-- **The contribution of a node is polynomial-time**, given `2 ^ a` in unary. -/
 @[fun_prop]
@@ -1317,25 +1232,11 @@ theorem computableInPolyTime_nodeTerm {N a u h Δ k : α → ℕ} {fl : α → L
     (hw : ComputableInPolyTime w encIn encElems) :
     ComputableInPolyTime (fun x => nodeTerm (N x) (fl x) (a x) (u x) (h x) (Δ x) (ζ x) (k x) (w x))
       encIn (encList encNat) := by
-  have hJ := computableInPolyTime_mult ha hL hu hh hk
-  have hQ := computableInPolyTime_tmul hN hfl hJ (computableInPolyTime_interp hN hfl hζ hw)
-    (computableInPolyTime_recip hN hfl ha hL hu hh hk hJ)
-  have hq := ComputableInPolyTime.fst (encProd encIn (encList encNat)) encUnary
-  have hx := (ComputableInPolyTime.fst encIn (encList encNat)).comp hq
-  have hS := (ComputableInPolyTime.snd encIn (encList encNat)).comp hq
-  have hj := ComputableInPolyTime.snd (encProd encIn (encList encNat)) encUnary
+  have := liftTwoPow (encB := encList encNat) (encC := encUnary) hL
+  dsimp only [nodeTerm]
   exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
-    (encA := encUnary) (encL := encList encUnary)
-    (step := fun x S j => add (N x) (fl x) S (mul (N x) (fl x)
-      (coeffMult (N x) (fl x) (a x) (u x) (h x) (Δ x) (k x) j)
-      ((tmul (N x) (fl x) (mult (a x) (u x) (h x) (k x)) (interp (N x) (fl x) (ζ x) (w x))
-        (recip (N x) (fl x) (a x) (u x) (h x) (k x) (mult (a x) (u x) (h x) (k x)))).getD j [])))
-    (computableInPolyTime_zero hfl)
-    ⟨ComputableInPolyTime.range.comp hJ, computableInPolyTime_add (hN.comp hx) (hfl.comp hx) hS
-      (computableInPolyTime_mul (hN.comp hx) (hfl.comp hx)
-        (computableInPolyTime_coeffMult (hN.comp hx) (hfl.comp hx) (ha.comp hx) (hL.comp hx)
-          (hu.comp hx) (hh.comp hx) (hΔ.comp hx) (hk.comp hx) hj)
-        ((hQ.comp hx).listGetDWithInput hj [])), inferInstance, inferInstance⟩
+    (encA := encUnary) (encL := encList encUnary) (by polytime)
+    ⟨by polytime, by polytime, inferInstance, inferInstance⟩
     ⟨polyBounded_reducedLength hN hfl, fun x S j _ =>
       (length_encList_add_le _ _ _ _).trans (Nat.le_add_left _ _)⟩
 
@@ -1353,35 +1254,23 @@ theorem computableInPolyTime_recover {p Δ a u h : α → ℕ} {fl : α → List
     (hW : ComputableInPolyTime W encIn (encList encElems)) :
     ComputableInPolyTime (fun x => recover (p x) (Δ x) (fl x) (a x) (u x) (h x) (ζ x) (W x))
       encIn (encList encNat) := by
-  have hN := ComputableInPolyTime.unary_add' hp hΔ
-  have hq := ComputableInPolyTime.fst (encProd encIn (encList encNat)) encUnary
-  have hx := (ComputableInPolyTime.fst encIn (encList encNat)).comp hq
-  have hS := (ComputableInPolyTime.snd encIn (encList encNat)).comp hq
-  have hk := ComputableInPolyTime.snd (encProd encIn (encList encNat)) encUnary
-  have hstep : ComputableInPolyTime (fun q : (α × List ℕ) × ℕ =>
-      if (q.2 == 2 ^ a q.1.1) = true then q.1.2 else add (p q.1.1 + Δ q.1.1) (fl q.1.1) q.1.2
-        (nodeTerm (p q.1.1 + Δ q.1.1) (fl q.1.1) (a q.1.1) (u q.1.1) (h q.1.1) (Δ q.1.1)
-          (ζ q.1.1) q.2 ((W q.1.1).getD q.2 [])))
-      (encProd (encProd encIn (encList encNat)) encUnary) (encList encNat) :=
-    ComputableInPolyTime.ite (ComputableInPolyTime.beq hk (hL.comp hx)) hS
-      (computableInPolyTime_add (hN.comp hx) (hfl.comp hx) hS
-        (computableInPolyTime_nodeTerm (hN.comp hx) (hfl.comp hx) (ha.comp hx) (hL.comp hx)
-          (hu.comp hx) (hh.comp hx) (hΔ.comp hx) (hζ.comp hx) hk
-          ((ComputableInPolyTime.listGetD (encA := encList (encList encNat)) []).comp
-            ((hW.comp hx).prod hk))))
-  have hfold := ComputableInPolyTime.foldlWithInput_of_bounded_growth
-    (encA := encUnary) (encL := encList encUnary)
-    (step := fun x S k => if (k == 2 ^ a x) = true then S else add (p x + Δ x) (fl x) S
-      (nodeTerm (p x + Δ x) (fl x) (a x) (u x) (h x) (Δ x) (ζ x) k ((W x).getD k [])))
-    (computableInPolyTime_zero hfl)
-    ⟨ComputableInPolyTime.range.comp (twoPowSuccPolyTime hL), hstep, inferInstance,
-      inferInstance⟩
-    ⟨polyBounded_reducedLength hN hfl, fun x S k _ => by
-      split
-      · omega
-      · exact (length_encList_add_le _ _ _ _).trans (Nat.le_add_left _ _)⟩
-  refine (computableInPolyTime_shiftDown hΔ hfold).of_enc_eq fun x => ?_
-  simp only [recover, beq_iff_eq, Function.comp_apply]
+  have := twoPowSuccPolyTime hL
+  have := liftTwoPow (encB := encList encNat) (encC := encUnary) hL
+  have hN : ComputableInPolyTime (fun x => p x + Δ x) encIn encUnary := by polytime
+  have hfold : ComputableInPolyTime
+      (fun x => (List.range (2 ^ (a x + 1))).foldl (fun S k =>
+        if k = 2 ^ a x then S else add (p x + Δ x) (fl x) S
+          (nodeTerm (p x + Δ x) (fl x) (a x) (u x) (h x) (Δ x) (ζ x) k ((W x).getD k [])))
+        (zero (fl x)))
+      encIn (encList encNat) :=
+    ComputableInPolyTime.foldlWithInput_of_bounded_growth
+      (encA := encUnary) (encL := encList encUnary) (by polytime)
+      ⟨by polytime, by polytime, inferInstance, inferInstance⟩
+      ⟨polyBounded_reducedLength hN hfl, fun x S k _ => by
+        split
+        · omega
+        · exact (length_encList_add_le _ _ _ _).trans (Nat.le_add_left _ _)⟩
+  polytime [recover]
 
 /-- **Storing a value is polynomial-time**, with the node index in unary. -/
 @[fun_prop]
@@ -1391,22 +1280,7 @@ theorem computableInPolyTime_storeValue {W : α → List (List (List ℕ))} {k :
     (hk : ComputableInPolyTime k encIn encUnary)
     (hy : ComputableInPolyTime y encIn (encList encNat)) :
     ComputableInPolyTime (fun x => storeValue (W x) (k x) (y x)) encIn (encList encElems) := by
-  have h1 := ComputableInPolyTime.fst encIn encUnary
-  have h2 := ComputableInPolyTime.snd encIn encUnary
-  have hrow := (ComputableInPolyTime.listGetD (encA := encList (encList encNat)) []).comp
-    ((hW.comp h1).prod h2)
-  have hlen := hW.length_list'
-  have hmax : ComputableInPolyTime (fun x => max (W x).length (k x + 1)) encIn encUnary :=
-    (ComputableInPolyTime.unary_add' hlen (ComputableInPolyTime.unary_sub'
-      (ComputableInPolyTime.unary_add' hk (ComputableInPolyTime.const 1)) hlen)).of_enc_eq
-      fun x => by congr 1; omega
-  refine (ComputableInPolyTime.mapWithInput
-    (f := fun x k' => if (k' == k x) = true then (W x).getD k' [] ++ [y x] else (W x).getD k' [])
-    (ComputableInPolyTime.range.comp hmax)
-    (ComputableInPolyTime.ite (ComputableInPolyTime.beq h2 (hk.comp h1))
-      (ComputableInPolyTime.listAppend' hrow (singletonPolyTime' (hy.comp h1))) hrow)).of_enc_eq
-    fun x => ?_
-  simp only [storeValue, beq_iff_eq, Function.comp_apply]
+  polytime [storeValue]
 
 end PolyTime
 

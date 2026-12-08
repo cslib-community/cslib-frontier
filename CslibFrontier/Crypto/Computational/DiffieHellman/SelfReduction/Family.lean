@@ -77,8 +77,6 @@ rejects every word that encodes no group element
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.encDiscreteLogInput`: the input encoding of a word-level
-  discrete-logarithm adversary, as in `DiscreteLog`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dlSelfReduceAdversary`: one masked call of a word-level
   discrete-logarithm adversary.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dlSelfReduceRetryAdversary`: at most `k n` checked attempts.
@@ -138,12 +136,6 @@ open scoped ENNReal NNReal
 variable (F : PrimeOrderGroupFamily)
 
 /-! ### The programs -/
-
-/-- The input `(n, d, w)` of a word-level discrete-logarithm adversary: the security parameter in
-unary and the group parameters, each framed, then the instance word. It is the input encoding in
-`DiscreteLog`. -/
-abbrev encDiscreteLogInput : ℕ × F.Desc × List Bool ↪ List Bool :=
-  encProd encUnary (encProd F.encDesc encBits)
 
 /-- One masked call of a word-level discrete-logarithm adversary on the input word `x.2`: draw
 `σ` with `sampleExp`, run the adversary on `x.2 + σ • g` computed with `F.add` and `F.smul`, and

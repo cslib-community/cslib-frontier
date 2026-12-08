@@ -27,24 +27,21 @@ open Cslib.Logic.PL Cslib.Logic.PL.CSP
 variable {Rel V : Type} [DecidableEq V]
 
 private noncomputable def rotateIterate {F : CSP Rel V} {n : ℕ} {v : Fin n → V}
-    (w : Witness F (List.ofFn v)) (hv : Function.Injective v) (k : ℕ) :
-    Witness F (List.ofFn (v ∘ (finRotate n)^[k])) := by
-  induction k with
-  | zero => exact w
-  | succ k ih =>
-    let h := ih.rotateOfFn (List.nodup_ofFn.mpr
-      (hv.comp ((finRotate n).injective.iterate k)))
-    exact ⟨h.certificate, by
-      simpa only [Function.iterate_succ, Function.comp_assoc] using h.accepted⟩
+    (w : Witness F (List.ofFn v)) (hv : Function.Injective v) : (k : ℕ) →
+    Witness F (List.ofFn (v ∘ (finRotate n)^[k]))
+  | 0 => w
+  | k + 1 =>
+    let h := (rotateIterate w hv k).rotateOfFn
+      (List.nodup_ofFn.mpr (hv.comp ((finRotate n).injective.iterate k)))
+    ⟨h.certificate, by simpa only [Function.iterate_succ, Function.comp_assoc] using h.accepted⟩
 
 /-- Choose any cyclic start on a distinct actual boundary. This is positive cyclic
 transport of the same body, including unused ports and arbitrary repeated body labels. -/
 noncomputable def Witness.cycleOfFn {F : CSP Rel V} {n : ℕ} {v : Fin n → V}
     (w : Witness F (List.ofFn v)) (hv : Function.Injective v) (e : Fin n) :
-    Witness F (List.ofFn (v ∘ finCycle e)) := by
+    Witness F (List.ofFn (v ∘ finCycle e)) :=
   let h := rotateIterate w hv e.val
-  exact ⟨h.certificate, by
-    simpa only [finCycle_eq_finRotate_iterate] using h.accepted⟩
+  ⟨h.certificate, by simpa only [finCycle_eq_finRotate_iterate] using h.accepted⟩
 
 /-- Realize precisely normalization's arbitrary cyclic free-label map, rather than
 only a single shift. The certificate comes entirely from the source witness. -/
@@ -52,7 +49,7 @@ noncomputable def GadgetWitness.normalizationRotate
     {arity : Rel → ℕ} {sem : Rel → List Bool → Bool} {n : ℕ}
     {R : Set (Fin n → Bool)} {g : PPGadget arity sem R}
     (w : GadgetWitness g) (e : Fin n) :
-    GadgetWitness (g.relabelFree (finCycle e).symm) := by
+    GadgetWitness (g.relabelFree (finCycle e).symm) :=
   let h := (w.cycleOfFn Sum.inl_injective e).relabel
     (Sum.map (finCycle e).symm (id : Fin g.numAux → _))
     (fun _ _ _ _ he => (Sum.map_injective.mpr
@@ -62,12 +59,7 @@ noncomputable def GadgetWitness.normalizationRotate
     rw [List.map_ofFn]
     congr 1
     funext i
-    change Sum.inl ((finCycle e).symm (finCycle e i)) = Sum.inl i
-    rw [Equiv.symm_apply_apply]
-  refine ⟨h.certificate, ?_⟩
-  change verify (g.body.relabel (Sum.map (finCycle e).symm id))
-    (List.ofFn (Sum.inl : Fin n → Fin n ⊕ Fin g.numAux)) h.certificate = true
-  rw [← hp]
-  exact h.accepted
+    exact congrArg Sum.inl ((finCycle e).symm_apply_apply i)
+  ⟨h.certificate, hp ▸ h.accepted⟩
 
 end Cslib.Complexity.CSP.OrderedBoundary

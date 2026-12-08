@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Geometry.Polygonal.FiniteAngleOrder
 public import Mathlib.Topology.MetricSpace.Lipschitz
 public import Mathlib.Topology.Path
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Bounds
 import CslibFrontier.Foundations.Geometry.StripCrossing
 import CslibFrontier.Foundations.Topology.FirstContact
 import Mathlib.Topology.Subpath
@@ -17,7 +18,6 @@ import Mathlib.Analysis.Complex.CoveringMap
 import Mathlib.Topology.Homotopy.Lifting
 import Mathlib.Analysis.Normed.Affine.AddTorsor
 import Mathlib.Analysis.SpecialFunctions.Complex.Circle
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.LinearAlgebra.AffineSpace.Ordered
 import Mathlib.Topology.Algebra.Affine
 
@@ -50,12 +50,8 @@ private theorem lipschitzWith_coe_circle_exp :
     LipschitzWith 1 (fun t : ℝ => (Circle.exp t : ℂ)) := by
   apply LipschitzWith.of_dist_le_mul
   intro x y
-  have he : (Circle.exp x : ℂ) - (Circle.exp y : ℂ) =
-      ((Circle.exp (x - y) : ℂ) - 1) * (Circle.exp y : ℂ) := by
-    rw [sub_mul, one_mul, ← Circle.coe_mul, ← Circle.exp_add, sub_add_cancel]
-  rw [NNReal.coe_one, one_mul, dist_eq_norm, Real.dist_eq, ← Real.norm_eq_abs, he,
-    norm_mul, Circle.norm_coe, mul_one, Circle.coe_exp, mul_comm _ Complex.I]
-  exact Real.norm_exp_I_mul_ofReal_sub_one_le
+  rw [NNReal.coe_one, one_mul, dist_eq_norm, Real.dist_eq, Circle.coe_exp, Circle.coe_exp]
+  exact Complex.norm_exp_ofReal_mul_I_sub_le x y
 
 /-- Match two clockwise lists of ports by continuous paths in their concentric annulus.
 The direction order is specified using the last entry as a cut, as in

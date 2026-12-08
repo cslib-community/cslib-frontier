@@ -46,16 +46,11 @@ public section
 namespace Cslib.PCP
 
 open Module Probability
+open BinaryField (fieldBits length_fieldBits)
 open scoped ENNReal
 
 variable {F : Type} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
   {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F}
-
-private noncomputable def fieldBits (B : Basis (Fin n) (ZMod 2) F) : F ↪ List Bool :=
-  (BinaryField.basisEquivBits B).toEquiv.toEmbedding.trans ⟨List.ofFn, List.ofFn_injective⟩
-
-private theorem length_fieldBits (B : Basis (Fin n) (ZMod 2) F) (x : F) :
-    (fieldBits B x).length = n := List.length_ofFn
 
 private theorem fieldBits_append_inj (B : Basis (Fin n) (ZMod 2) F)
     {x y : F} {u v : List Bool} (h : fieldBits B x ++ u = fieldBits B y ++ v) :
@@ -163,8 +158,7 @@ theorem ReedSolomonBasisProof.exists_wordReplies {k : ℕ}
   change BinaryField.fieldOfBits B (Function.extend query values (fun _ => [])
     (query ⟨path, cell⟩)) = _
   rw [hquery.extend_apply values (fun _ => []) ⟨path, cell⟩]
-  change BinaryField.fieldOfBits B (List.ofFn (BinaryField.basisEquivBits B (proof path cell))) = _
-  rw [BinaryField.fieldOfBits_ofFn_eq_basisEquivBits_symm, AddEquiv.symm_apply_apply]
+  exact BinaryField.fieldOfBits_fieldBits B (proof path cell)
 
 private noncomputable def encodeRequest (B : Basis (Fin n) (ZMod 2) F) :
     L ⊕ AdditiveReedSolomonProofAddress bases L → Bool × List Bool
@@ -871,11 +865,9 @@ theorem eval_run_reedSolomonWordOracleCheck (B : Basis (Fin n) (ZMod 2) F)
   rw [OracleCodec.run_wordOracle_toWord, ProbOracleComp.eval_run_eq_evalWith]
   · simpa only [ProbComp.eval_pure] using evalWith_reedSolomonRandomOracleCheck tree word
   · intro q r _
-    change (fieldBits B r).length ≤ n
-    rw [length_fieldBits]
+    exact (length_fieldBits B r).le
   · intro _ r
-    change BinaryField.fieldOfBits B (List.ofFn (BinaryField.basisEquivBits B r)) = r
-    rw [BinaryField.fieldOfBits_ofFn_eq_basisEquivBits_symm, AddEquiv.symm_apply_apply]
+    exact BinaryField.fieldOfBits_fieldBits B r
 
 /-- The word verifier's private sampling requests are binary. Each draws one fair bit. -/
 theorem queriesSatisfy_reedSolomonWordOracleCheck (B : Basis (Fin n) (ZMod 2) F)
@@ -891,7 +883,7 @@ theorem isCostBounded_reedSolomonWordOracleCheck_randomBits (B : Basis (Fin n) (
     (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0))
       (reedSolomonWordOracleCheck B bases L)
-      (finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) := by
+      (reedSolomonTapeBudget (finrank (ZMod 2) L)) := by
   apply (reedSolomonOracleCodec B bases L).isCostBounded_toWord _ _ (fun _ => le_rfl)
   simpa only [Nat.mul_one] using
     isCostBounded_reedSolomonRandomOracleCheck_coins (fun _ => 1) bases L
@@ -912,7 +904,7 @@ outcome law for every input word. -/
 theorem exists_proofTable_reedSolomonWordOracleCheck (B : Basis (Fin n) (ZMod 2) F)
     (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) :
     ∃ cells : Finset (List Bool),
-      cells.card * n ≤ 64 * 2 ^ (finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) * n ∧
+      cells.card * n ≤ 64 * 2 ^ (reedSolomonTapeBudget (finrank (ZMod 2) L)) * n ∧
       (reedSolomonWordOracleCheck B bases L).QueriesSatisfy (fun q => q.1 = true → q.2 ∈ cells) ∧
       ∀ tree : AdditiveReedSolomonProofTree bases L, ∃ table : cells → BitString n,
         ∀ word : L → F, ProbComp.eval

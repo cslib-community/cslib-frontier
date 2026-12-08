@@ -107,9 +107,6 @@ private theorem l2Norm_smul {N : ℕ} (c : ℝ) (x : Fin N → ℝ) :
   simp only [l2Norm, l2NormSq, Pi.smul_apply, smul_eq_mul, mul_pow, ← mul_sum,
     Real.sqrt_mul (sq_nonneg c), Real.sqrt_sq_eq_abs]
 
-private theorem l2Norm_neg {N : ℕ} (x : Fin N → ℝ) : l2Norm (-x) = l2Norm x := by
-  simp only [l2Norm, l2NormSq, Pi.neg_apply, neg_sq]
-
 private theorem l2Norm_sub_le {N : ℕ} (x y z : Fin N → ℝ) :
     l2Norm (x - z) ≤ l2Norm (x - y) + l2Norm (y - z) := by
   simpa only [sub_add_sub_cancel] using l2Norm_add_le (x - y) (y - z)

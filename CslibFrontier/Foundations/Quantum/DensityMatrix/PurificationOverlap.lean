@@ -22,6 +22,7 @@ finite-dimensional purification comparison used in
 
 ## Main results
 
+* `exists_purification`: every density matrix admits a canonical unit purification via `CFC.sqrt`.
 * `exists_localUnitary_of_partialTraceRight_eq`: exact local alignment for equal left reductions.
 * `exists_localUnitary_inner_eq_rootFidelity`: a local unitary attains the root fidelity.
 * `inner_localUnitary_re_le_rootFidelity`: every local unitary obeys the fidelity upper bound.
@@ -85,6 +86,27 @@ theorem exists_localUnitary_of_partialTraceRight_eq (ψ φ : EuclideanSpace ℂ 
     rw [transpose_transpose, ha] at hcoeff
     ext ⟨i, k⟩
     exact congrFun (congrFun hcoeff i) k
+
+omit [DecidableEq ι] in
+/-- Canonical purification of a density matrix `ρ` on `ℂ^ι` into a unit vector on `ℂ^{ι × ι}`
+whose right partial trace recovers `ρ`, built from the positive square root `CFC.sqrt ρ`. -/
+theorem exists_purification {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
+    ∃ ψ : EuclideanSpace ℂ (ι × ι), ‖ψ‖ = 1 ∧ partialTraceRight (pureState ψ) = ρ := by
+  classical
+  let S : Matrix ι ι ℂ := CFC.sqrt ρ
+  have hS_herm : Sᴴ = S := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg ρ)).isHermitian.eq
+  have hS_sq : S * S = ρ := CFC.sqrt_mul_sqrt_self ρ hρ.posSemidef.nonneg
+  let ψ : EuclideanSpace ℂ (ι × ι) := WithLp.toLp 2 fun p => S p.1 p.2
+  have hptr : partialTraceRight (pureState ψ) = ρ := by
+    rw [partialTraceRight_pureState_eq_coefficients]
+    change S * Sᴴ = ρ
+    rw [hS_herm, hS_sq]
+  have hnorm : ‖ψ‖ = 1 := by
+    have htr : ((‖ψ‖ ^ 2 : ℝ) : ℂ) = 1 := by
+      rw [← trace_pureState, ← trace_partialTraceRight, hptr, hρ.trace_eq_one]
+    exact (pow_left_inj₀ (norm_nonneg _) zero_le_one two_ne_zero).mp
+      (by simpa only [one_pow] using Complex.ofReal_eq_one.mp htr)
+  exact ⟨ψ, hnorm, hptr⟩
 
 /-- Root fidelity, the trace norm of the product of the positive square roots.
 This convention leaves fidelity unsquared. -/
