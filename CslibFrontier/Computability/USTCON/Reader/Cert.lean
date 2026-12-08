@@ -54,107 +54,6 @@ def stepBudget (y : Tuple × Bool) : ℕ :=
 private theorem len_le_stepBudget : (fun y => (encStepIn y).length) ≼ stepBudget :=
   .refl _
 
-/-! ### Projections -/
-
-section Proj
-
-private theorem hTup : ComputableInSpace (fun y : Tuple × Bool => y.1) encStepIn encTuple
-    stepBudget :=
-  fst _ _
-
-private theorem hBit : ComputableInSpace (fun y : Tuple × Bool => y.2) encStepIn encBool
-    stepBudget :=
-  snd _ _
-
-private theorem hCtl : ComputableInSpace (fun y : Tuple × Bool => y.1.1.1) encStepIn encCtl
-    stepBudget :=
-  fst' (fst' hTup)
-
-private theorem hCnt : ComputableInSpace (fun y : Tuple × Bool => y.1.1.2) encStepIn encNat
-    stepBudget :=
-  snd' (fst' hTup)
-
-private theorem hN : ComputableInSpace (fun y : Tuple × Bool => y.1.2.1.1.1) encStepIn encNat
-    stepBudget :=
-  fst' (fst' (fst' (snd' hTup)))
-
-private theorem hS :
-    ComputableInSpace (fun y : Tuple × Bool => y.1.2.1.1.2.1) encStepIn encNat stepBudget :=
-  fst' (snd' (fst' (fst' (snd' hTup))))
-
-private theorem hT :
-    ComputableInSpace (fun y : Tuple × Bool => y.1.2.1.1.2.2) encStepIn encNat stepBudget :=
-  snd' (snd' (fst' (fst' (snd' hTup))))
-
-private theorem hDepth :
-    ComputableInSpace (fun y : Tuple × Bool => y.1.2.1.2.1) encStepIn encNat stepBudget :=
-  fst' (snd' (fst' (snd' hTup)))
-
-private theorem hLen :
-    ComputableInSpace (fun y : Tuple × Bool => y.1.2.1.2.2) encStepIn encNat stepBudget :=
-  snd' (snd' (fst' (snd' hTup)))
-
-private theorem hC : ComputableInSpace (fun y : Tuple × Bool => y.1.2.2.1.1) encStepIn encNat
-    stepBudget :=
-  fst' (fst' (snd' (snd' hTup)))
-
-private theorem hW :
-    ComputableInSpace (fun y : Tuple × Bool => y.1.2.2.1.2.1) encStepIn encNat stepBudget :=
-  fst' (snd' (fst' (snd' (snd' hTup))))
-
-private theorem hJ :
-    ComputableInSpace (fun y : Tuple × Bool => y.1.2.2.1.2.2) encStepIn encNat stepBudget :=
-  snd' (snd' (fst' (snd' (snd' hTup))))
-
-private theorem hV₁ :
-    ComputableInSpace (fun y : Tuple × Bool => y.1.2.2.2.1.1) encStepIn encNat stepBudget :=
-  fst' (fst' (snd' (snd' (snd' hTup))))
-
-private theorem hV₂ :
-    ComputableInSpace (fun y : Tuple × Bool => y.1.2.2.2.1.2) encStepIn encNat stepBudget :=
-  snd' (fst' (snd' (snd' (snd' hTup))))
-
-private theorem hLower : ComputableInSpace (fun y : Tuple × Bool => y.1.2.2.2.2.1) encStepIn
-    (encList encLab) stepBudget :=
-  fst' (snd' (snd' (snd' (snd' hTup))))
-
-private theorem hFrames : ComputableInSpace (fun y : Tuple × Bool => y.1.2.2.2.2.2) encStepIn
-    (encList encFrame) stepBudget :=
-  snd' (snd' (snd' (snd' (snd' hTup))))
-
-end Proj
-
-/-! ### Building tuples and lists within the budget -/
-
-section Build
-
-variable {β : Type} {encIn : β ↪ List Bool} {Bs : β → ℕ}
-
-/-- A tuple from its components. -/
-private theorem mkT {ctl : β → Ctl} {cnt n s t d l c w j v₁ v₂ : β → ℕ} {low : β → List Label}
-    {fr : β → List (ReingoldPc × Label)}
-    (h₁ : ComputableInSpace ctl encIn encCtl Bs)
-    (h₂ : ComputableInSpace cnt encIn encNat Bs)
-    (h₃ : ComputableInSpace n encIn encNat Bs)
-    (h₄ : ComputableInSpace s encIn encNat Bs)
-    (h₅ : ComputableInSpace t encIn encNat Bs)
-    (h₆ : ComputableInSpace d encIn encNat Bs)
-    (h₇ : ComputableInSpace l encIn encNat Bs)
-    (h₈ : ComputableInSpace c encIn encNat Bs)
-    (h₉ : ComputableInSpace w encIn encNat Bs)
-    (h₁₀ : ComputableInSpace j encIn encNat Bs)
-    (h₁₁ : ComputableInSpace v₁ encIn encNat Bs)
-    (h₁₂ : ComputableInSpace v₂ encIn encNat Bs)
-    (h₁₃ : ComputableInSpace low encIn (encList encLab) Bs)
-    (h₁₄ : ComputableInSpace fr encIn (encList encFrame) Bs) :
-    ComputableInSpace (fun x => (((ctl x, cnt x), ((n x, s x, t x), (d x, l x)),
-      ((c x, w x, j x), ((v₁ x, v₂ x), low x, fr x))) : Tuple)) encIn encTuple Bs :=
-  budget_prod (budget_prod h₁ h₂) (budget_prod (budget_prod (budget_prod h₃ (budget_prod h₄ h₅))
-    (budget_prod h₆ h₇)) (budget_prod (budget_prod h₈ (budget_prod h₉ h₁₀))
-      (budget_prod (budget_prod h₁₁ h₁₂) (budget_prod h₁₃ h₁₄))))
-
-end Build
-
 /-! ### The halting test and the address -/
 
 /-- Pairing a tuple with `false` within `stepBudget (x, false)`. -/
@@ -173,16 +72,11 @@ private theorem onTuple {β : Type} {encB : β ↪ List Bool} {f : Tuple × Bool
       fun x => stepBudget (x, false) :=
   budget_comp h pairFalse_inSpace (.refl _)
 
-/-- A function of the control. -/
-private theorem hCtlFinite {β : Type} {encB : β ↪ List Bool} (g : Ctl → β) :
-    ComputableInSpace (fun y : Tuple × Bool => g y.1.1.1) encStepIn encB stepBudget :=
-  budget_finite g hCtl
-
 /-- The halting test on tuples. -/
 private theorem haltT_inSpace :
     ComputableInSpace (fun x : Tuple => decide (x.1.1 = .done)) encTuple encBool
       fun x => stepBudget (x, false) :=
-  onTuple (hCtlFinite fun k ↦ decide (k = .done))
+  onTuple (budget_finite (fun k : Ctl => decide (k = .done)) (fst' (fst' (fst encTuple encBool))))
 
 /-- Whether the next step of the evaluation is a step of the slot graph, from the labels and the
 frames. -/
@@ -200,34 +94,22 @@ private theorem atRootT_eq (v : ℕ × ℕ) (low : List Label) (fr : List (Reing
 /-- Whether the next step of the evaluation is a step of the slot graph, within the budget. -/
 private theorem atRootT_inSpace : ComputableInSpace
     (fun y : Tuple × Bool ↦ atRootT y.1.2.2.2.2.1 y.1.2.2.2.2.2) encStepIn encBool stepBudget := by
-  have h₄ := budget_finite (encC := encBool)
-    (fun p : ReingoldPc × Label ↦ decide (p.1 = .call₀) || decide (p.1 = .call₁))
-    (budget_headD (ReingoldPc.zig₀, (0 : Label)) hFrames)
-  exact budget_finite (encC := encBool)
-    (fun q : Bool × Bool × Bool × Bool ↦ !q.1 && q.2.1 && !q.2.2.1 && q.2.2.2)
-    (budget_prod (budget_isEmpty hLower) (budget_prod (budget_isEmpty (budget_tail hLower))
-      (budget_prod (budget_isEmpty hFrames) h₄)))
+  have := len_le_stepBudget
+  space [atRootT]
 
 /-- The address on tuples. -/
 private theorem addrT_inSpace :
     ComputableInSpace (fun x : Tuple ↦ addr (State.ofTuple x)) encTuple (encSilentOption encNat)
       fun x => stepBudget (x, false) := by
-  have hc (k : Ctl) := hCtlFinite (encB := encBool) fun k' ↦ decide (k' = k)
-  have hbase := atRootT_inSpace
-  have none' := budget_const (encB := encSilentOption encNat) (encIn := encStepIn)
-    (Bs := stepBudget)
-    none
-  have hhdr := budget_natAdd (budget_natAdd (budget_natAdd hN hS) hT) (budget_const 3)
-  have h := budget_ite (hc .hdrN) (budget_optionSome hCnt) (budget_ite (hc .hdrS)
-    (budget_optionSome (budget_natAdd (budget_natSucc hN) hCnt)) (budget_ite (hc .hdrT)
-      (budget_optionSome
-        (budget_natAdd (budget_natSucc (budget_natAdd (budget_natSucc hN) hS)) hCnt))
-      (budget_ite (hc .eval)
-        (budget_ite hbase
-          (budget_optionSome (budget_natAdd hhdr (budget_natAdd (budget_natMul hV₁ hN) hV₂)))
-          none')
-        none')))
-  refine (onTuple h).of_enc_eq fun x ↦ ?_
+  have := len_le_stepBudget
+  have := atRootT_inSpace
+  refine (onTuple (by space : ComputableInSpace (fun y : Tuple × Bool =>
+    let ((ctl, cnt), ((n, s, t), _, _), _, (v₁, v₂), low, fr) := y.1
+    if ctl = .hdrN then some cnt
+    else if ctl = .hdrS then some (n + 1 + cnt)
+    else if ctl = .hdrT then some (n + 1 + s + 1 + cnt)
+    else if ctl = .eval then if atRootT low fr then some (n + s + t + 3 + (v₁ * n + v₂)) else none
+    else none) encStepIn (encSilentOption encNat) stepBudget)).of_enc_eq fun x ↦ ?_
   obtain ⟨⟨ctl, cnt⟩, ⟨⟨n, s, t⟩, d, l⟩, ⟨c, w, j⟩, v, low, fr⟩ := x
   cases ctl
   case eval => simp only [addr, State.ofTuple, atRootT_eq v]; rfl
@@ -285,55 +167,36 @@ private theorem evalStepT_eq (n : ℕ) (bit : Bool) (s : ReingoldEvalState (ℕ 
   cases pc <;> by_cases hl : l = [] <;> simp [evalStepT, reingoldEvalStep, isHStep, isCall, nextPc,
     slotRot, hl]
 
-private theorem hVert : ComputableInSpace (fun y : Tuple × Bool => y.1.2.2.2.1) encStepIn
-    (encProd encNat encNat) stepBudget :=
-  fst' (snd' (snd' (snd' hTup)))
-
-/-- The head label below the frames. -/
-private theorem hHeadLab : ComputableInSpace (fun y : Tuple × Bool => y.1.2.2.2.2.1.headD 0)
-    encStepIn encLab stepBudget :=
-  budget_headD 0 hLower
-
-/-- The top frame. -/
-private theorem hTop :
-    ComputableInSpace (fun y : Tuple × Bool => y.1.2.2.2.2.2.headD (.zig₀, 0))
-      encStepIn encFrame stepBudget :=
-  budget_headD _ hFrames
-
 /-- **The step of the slot graph** on the slot, the head label and the bit read. -/
 private theorem slotRotN_inSpace : ComputableInSpace
     (fun y : Tuple × Bool => slotRotN y.1.2.1.1.1 y.1.2.2.2.1 (y.1.2.2.2.2.1.headD 0) y.2)
-    encStepIn (encProd (encProd encNat encNat) encLab) stepBudget := by
-  space [slotRotN]
+    encStepIn (encProd (encProd encNat encNat) encLab) stepBudget :=
+  ComputableInSpace.weaken (by space [slotRotN]) len_le_stepBudget
 
 /-- **The step of the evaluation** within the budget. -/
 private theorem evalStepT_inSpace : ComputableInSpace
     (fun y : Tuple × Bool => evalStepT y.1.2.1.1.1 y.2 y.1.2.2.2.1 y.1.2.2.2.2.1 y.1.2.2.2.2.2)
     encStepIn encEval stepBudget := by
-  have hl := budget_tail hLower
-  have hrest := budget_tail hFrames
+  have := len_le_stepBudget
+  have := slotRotN_inSpace
+  have hHeadLab : ComputableInSpace (fun y : Tuple × Bool => y.1.2.2.2.2.1.headD 0)
+      encStepIn encLab stepBudget := by space
+  have hTop : ComputableInSpace (fun y : Tuple × Bool => y.1.2.2.2.2.2.headD (.zig₀, 0))
+      encStepIn encFrame stepBudget := by space
   have hH := budget_finite (encC := encProd encLab encLab)
-    (fun p : (ReingoldPc × Label) × Label ↦ reingoldHStep base baseEquiv p.1.1 (p.2, p.1.2))
+    (fun p : (ReingoldPc × Label) × Label => reingoldHStep base baseEquiv p.1.1 (p.2, p.1.2))
     (budget_prod hTop hHeadLab)
-  have hnew := budget_finite (encC := encFrame)
-    (fun p : (ReingoldPc × Label) × (Label × Label) ↦ (nextPc p.1.1, p.2.2)) (budget_prod hTop hH)
-  have hnext := budget_finite (encC := encFrame)
-    (fun p : ReingoldPc × Label ↦ (nextPc p.1, p.2)) hTop
-  have hpush := budget_finite (encC := encFrame) (fun b : Label ↦ (ReingoldPc.zig₀, b)) hHeadLab
-  have hfin := budget_finite (encC := encLab) (fun p : ReingoldPc × Label ↦
-    reingoldFinish baseEquiv p.2) hTop
-  have hempty := budget_finite (encC := encBool) (fun q : Bool × Bool ↦ q.1 || q.2)
-    (budget_prod (budget_isEmpty hLower) (budget_isEmpty hFrames))
-  have h := budget_ite hempty (budget_prod hVert (budget_prod hLower hFrames))
-    (budget_ite (budget_finite (encC := encBool) (fun p : ReingoldPc × Label ↦ isHStep p.1) hTop)
-      (budget_prod hVert (budget_prod (budget_cons (fst' hH) hl) (budget_cons hnew hrest)))
-      (budget_ite (budget_finite (encC := encBool) (fun p : ReingoldPc × Label ↦ isCall p.1) hTop)
-        (budget_ite (budget_isEmpty hl)
-          (budget_prod (fst' slotRotN_inSpace)
-            (budget_prod (budget_cons (snd' slotRotN_inSpace) hl) (budget_cons hnext hrest)))
-          (budget_prod hVert (budget_prod hl (budget_cons hpush (budget_cons hnext hrest)))))
-        (budget_prod hVert (budget_prod (budget_cons hfin hLower) hrest))))
-  exact h.of_enc_eq fun y ↦ rfl
+  have := budget_finite (encC := encFrame)
+    (fun p : (ReingoldPc × Label) × (Label × Label) => (nextPc p.1.1, p.2.2))
+    (budget_prod hTop hH)
+  have := budget_finite (encC := encFrame)
+    (fun p : ReingoldPc × Label => (nextPc p.1, p.2)) hTop
+  have := budget_finite (encC := encFrame) (fun b : Label => (ReingoldPc.zig₀, b)) hHeadLab
+  have := budget_finite (encC := encLab)
+    (fun p : ReingoldPc × Label => reingoldFinish baseEquiv p.2) hTop
+  have := budget_finite (encC := encBool) (fun p : ReingoldPc × Label => isHStep p.1) hTop
+  have := budget_finite (encC := encBool) (fun p : ReingoldPc × Label => isCall p.1) hTop
+  space [evalStepT]
 
 /-! ### The step -/
 
@@ -344,70 +207,68 @@ private def stepT (y : Tuple × Bool) : Tuple × List Bool :=
 /-- **The step on tuples** within the budget. -/
 private theorem stepT_inSpace : ComputableInSpace stepT encStepIn (encProd encTuple encBits)
     stepBudget := by
-  have hc (k : Ctl) := hCtlFinite (encB := encBool) fun k' ↦ decide (k' = k)
-  have cctl (k : Ctl) := budget_const (encB := encCtl) (encIn := encStepIn) (Bs := stepBudget) k
-  have cnat (a : ℕ) := budget_const (encB := encNat) (encIn := encStepIn) (Bs := stepBudget) a
-  have nil := budget_const (encB := encBits) (encIn := encStepIn) (Bs := stepBudget) []
-  have T₁ := mkT hCtl (budget_natSucc hCnt) hN hS hT hDepth hLen hC hW hJ hV₁ hV₂ hLower hFrames
-  have keep (k : Ctl) := mkT (cctl k) hCnt hN hS hT hDepth hLen hC hW hJ hV₁ hV₂ hLower hFrames
-  have hdrN := budget_ite hBit (budget_prod T₁ nil) (budget_prod (mkT (cctl .hdrS) (cnat 0) hCnt
-    hS hT hDepth hLen hC hW hJ hV₁ hV₂ hLower hFrames) nil)
-  have hdrS := budget_ite hBit (budget_prod T₁ nil) (budget_prod (mkT (cctl .hdrT) (cnat 0) hN
-    hCnt hT hDepth hLen hC hW hJ hV₁ hV₂ hLower hFrames) nil)
-  have hdrT := budget_ite hBit (budget_prod T₁ nil) (budget_prod (mkT (cctl .size) hN hN hS hCnt
-    (cnat 524) (cnat 136240) hC hW hJ hV₁ hV₂ hLower hFrames) nil)
-  have size := budget_ite (budget_natIsZero hCnt)
-    (budget_prod (mkT (cctl .start) hCnt hN hS hT hDepth hLen (cnat 0) hW hJ hV₁ hV₂ hLower
-      hFrames) nil)
-    (budget_prod (mkT hCtl (budget_natDiv hCnt (cnat 2)) hN hS hT (budget_natAdd hDepth (cnat 16))
-      (budget_natAdd hLen (cnat 4168)) hC hW hJ hV₁ hV₂ hLower hFrames) nil)
-  have start := budget_prod (mkT (cctl .fill) hCnt hN hS hT hDepth hLen hC hC hLen hS hS
-    (budget_const (encB := encList encLab) [])
-    (budget_const (encB := encList encFrame) [])) nil
-  have fill := budget_ite (budget_natEq (budget_length hLower) hDepth)
-    (budget_prod (keep .next) nil)
-    (budget_prod (mkT hCtl hCnt hN hS hT hDepth hLen hC hW hJ hV₁ hV₂
-      (budget_cons (budget_const (encB := encLab) (0 : Label)) hLower) hFrames) nil)
-  have hlab := budget_finite (encC := encLab) labelEquiv (budget_finMod numLabels_pos hW)
-  have next := budget_ite (budget_natIsZero hJ) (budget_prod (keep .check) nil)
-    (budget_prod (mkT (cctl .eval) hCnt hN hS hT hDepth hLen hC (budget_natDiv hW (cnat numLabels))
-      (budget_natPred hJ) hV₁ hV₂ hLower (budget_cons (budget_finite (encC := encFrame)
-        (fun l : Label ↦ (ReingoldPc.zig₀, l)) hlab)
-        (budget_const (encB := encList encFrame) []))) nil)
-  have eval := budget_ite (budget_isEmpty hFrames)
-    (budget_prod (mkT (cctl .next) hCnt hN hS hT hDepth hLen hC hW hJ hV₁ hV₂ (budget_tail hLower)
-      hFrames) nil)
-    (budget_prod (mkT hCtl hCnt hN hS hT hDepth hLen hC hW hJ
-      (fst' (fst' evalStepT_inSpace)) (snd' (fst' evalStepT_inSpace))
-      (fst' (snd' evalStepT_inSpace)) (snd' (snd' evalStepT_inSpace))) nil)
-  have check := budget_ite (budget_finite (encC := encBool) not (budget_natIsZero hW))
-    (budget_prod (keep .done) (budget_const (encB := encBits) [false]))
-    (budget_ite (budget_natEq hV₁ hT)
-      (budget_prod (keep .done) (budget_const (encB := encBits) [true]))
-      (budget_prod (mkT (cctl .start) hCnt hN hS hT hDepth hLen (budget_natSucc hC) hW hJ hV₁ hV₂
-        hLower hFrames) nil))
-  have done := budget_prod hTup nil
-  have h := budget_ite (hc .hdrN) hdrN (budget_ite (hc .hdrS) hdrS (budget_ite (hc .hdrT) hdrT
-    (budget_ite (hc .size) size (budget_ite (hc .start) start (budget_ite (hc .fill) fill
-      (budget_ite (hc .next) next (budget_ite (hc .eval) eval (budget_ite (hc .check) check
-        done))))))))
-  refine h.of_enc_eq fun y ↦ ?_
-  obtain ⟨⟨⟨ctl, cnt⟩, ⟨⟨n, s, t⟩, d, l⟩, ⟨c, w, j⟩, v, low, fr⟩, b⟩ := y
+  have := len_le_stepBudget
+  have := evalStepT_inSpace
+  have hdl : ComputableInSpace (fun y : Tuple × Bool => y.1.2.1.2)
+      encStepIn (encProd encNat encNat) stepBudget := snd' (fst' (snd' (fst encTuple encBool)))
+  have := budget_prod (budget_natAdd (fst' hdl) (budget_const 16))
+    (budget_natAdd (snd' hdl) (budget_const 4168))
+  have := budget_finite (encC := encFrame)
+    (fun l : Fin numLabels => (ReingoldPc.zig₀, labelEquiv l))
+    (budget_finMod numLabels_pos (fst' (snd' (fst' (snd' (snd' (fst encTuple encBool)))))))
+  have hCtl (p : Ctl → Bool) :=
+    budget_finite (encC := encBool) p (fst' (fst' (fst encTuple encBool)))
+  have hHdr : ComputableInSpace (fun y : Tuple × Bool =>
+      if y.2 then ((y.1.1.1, y.1.1.2 + 1), y.1.2)
+      else if y.1.1.1 = .hdrN then ((.hdrS, 0), ((y.1.1.2, y.1.2.1.1.2), y.1.2.1.2), y.1.2.2)
+      else if y.1.1.1 = .hdrS then
+        ((.hdrT, 0), ((y.1.2.1.1.1, y.1.1.2, y.1.2.1.1.2.2), y.1.2.1.2), y.1.2.2)
+      else ((.size, y.1.2.1.1.1), ((y.1.2.1.1.1, y.1.2.1.1.2.1, y.1.1.2), 524, 136240), y.1.2.2))
+      encStepIn encTuple stepBudget := by space
+  have hSizeStart : ComputableInSpace (fun y : Tuple × Bool =>
+      if y.1.1.1 = .size then
+        if y.1.1.2 = 0 then ((.start, y.1.1.2), y.1.2.1, (0, y.1.2.2.1.2), y.1.2.2.2)
+        else ((y.1.1.1, y.1.1.2 / 2),
+          (y.1.2.1.1, y.1.2.1.2.1 + 16, y.1.2.1.2.2 + 4168), y.1.2.2)
+      else ((.fill, y.1.1.2), y.1.2.1, (y.1.2.2.1.1, y.1.2.2.1.1, y.1.2.1.2.2),
+        (y.1.2.1.1.2.1, y.1.2.1.1.2.1), [], [])) encStepIn encTuple stepBudget := by space
+  have hFillNext : ComputableInSpace (fun y : Tuple × Bool =>
+      if y.1.1.1 = .fill then
+        if y.1.2.2.2.2.1.length = y.1.2.1.2.1 then ((.next, y.1.1.2), y.1.2)
+        else (y.1.1, y.1.2.1, y.1.2.2.1, y.1.2.2.2.1,
+          (0 : Label) :: y.1.2.2.2.2.1, y.1.2.2.2.2.2)
+      else if y.1.2.2.1.2.2 = 0 then ((.check, y.1.1.2), y.1.2)
+      else ((.eval, y.1.1.2), y.1.2.1,
+        (y.1.2.2.1.1, y.1.2.2.1.2.1 / numLabels, y.1.2.2.1.2.2 - 1), y.1.2.2.2.1, y.1.2.2.2.2.1,
+        [(ReingoldPc.zig₀, labelEquiv ⟨y.1.2.2.1.2.1 % numLabels, Nat.mod_lt _ numLabels_pos⟩)]))
+      encStepIn encTuple stepBudget := by space
+  have hEvalCheck : ComputableInSpace (fun y : Tuple × Bool =>
+      if y.1.1.1 = .eval then
+        if y.1.2.2.2.2.2.isEmpty then
+          ((.next, y.1.1.2), y.1.2.1, y.1.2.2.1, y.1.2.2.2.1, y.1.2.2.2.2.1.tail, y.1.2.2.2.2.2)
+        else (y.1.1, y.1.2.1, y.1.2.2.1,
+          evalStepT y.1.2.1.1.1 y.2 y.1.2.2.2.1 y.1.2.2.2.2.1 y.1.2.2.2.2.2)
+      else if y.1.1.1 = .check then
+        if y.1.2.2.1.2.1 ≠ 0 ∨ y.1.2.2.2.1.1 = y.1.2.1.1.2.2 then ((.done, y.1.1.2), y.1.2)
+        else ((.start, y.1.1.2), y.1.2.1, (y.1.2.2.1.1 + 1, y.1.2.2.1.2), y.1.2.2.2)
+      else y.1) encStepIn encTuple stepBudget := by space
+  have hOut : ComputableInSpace (fun y : Tuple × Bool =>
+      if y.1.1.1 = .check then if y.1.2.2.1.2.1 ≠ 0 then [false]
+        else if y.1.2.2.2.1.1 = y.1.2.1.1.2.2 then [true] else [] else [])
+      encStepIn encBits stepBudget := by space
+  refine (budget_prod (budget_ite (hCtl fun k => decide (k = .hdrN ∨ k = .hdrS ∨ k = .hdrT))
+    hHdr (budget_ite (hCtl fun k => decide (k = .size ∨ k = .start)) hSizeStart
+      (budget_ite (hCtl fun k => decide (k = .fill ∨ k = .next)) hFillNext hEvalCheck)))
+    hOut).of_enc_eq fun ⟨⟨⟨ctl, cnt⟩, ⟨⟨n, s, t⟩, d, l⟩, ⟨c, w, j⟩, v, low, fr⟩, b⟩ ↦ ?_
   apply congrArg (encProd encTuple encBits)
-  cases ctl
-  case eval =>
-    by_cases hfr : fr = [] <;>
-      simp [stepT, step, State.ofTuple, State.toTuple, hfr, evalStepT_eq n b ⟨v, low, fr⟩]
-  case size => by_cases h : cnt = 0 <;> simp [stepT, step, State.ofTuple, State.toTuple, h]
-  case fill => by_cases h : low.length = d <;> simp [stepT, step, State.ofTuple, State.toTuple, h]
-  case next =>
-    by_cases h : j = 0 <;> simp [stepT, step, State.ofTuple, State.toTuple, h, labelOfNat]
-  case check =>
-    obtain ⟨v₁, v₂⟩ := v
-    by_cases hw : w = 0 <;>
-      by_cases hv : v₁ = t <;>
-      simp [stepT, step, State.ofTuple, State.toTuple, hw, hv]
-  all_goals cases b <;> simp [stepT, step, State.ofTuple, State.toTuple]
+  simp only [stepT, step, State.ofTuple, State.toTuple]
+  cases ctl <;> dsimp only
+  case eval => by_cases h : fr = [] <;> simp [h, evalStepT_eq n b ⟨v, low, fr⟩]
+  case size => by_cases h : cnt = 0 <;> simp [h]
+  case fill => by_cases h : low.length = d <;> simp [h]
+  case next => by_cases h : j = 0 <;> simp [h, labelOfNat]
+  case check => by_cases hw : w = 0 <;> by_cases hv : v.1 = t <;> simp [hw, hv]
+  all_goals cases b <;> simp
 
 /-! ### On states -/
 
