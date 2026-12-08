@@ -23,10 +23,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Logics.Propositional.CNF.Compact
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -537,9 +537,7 @@ private theorem eq_default_of_litMass_lt_one {N : ℕ} (hN : 1 ≤ N) (φ : CNF 
   have hlit_lt (v : Fin N) (b : Bool) :
       ((gilboaZemelGame N φ).A *ᵥ y) (.lit v b) < ((gilboaZemelGame N φ).A *ᵥ y) (.var v₀) := by
     rw [mulVec_lit φ hy v b]
-    have hN1 : (0 : ℝ) ≤ (N : ℝ) - 1 := by
-      have : (1 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
-      linarith
+    have hN1 : (0 : ℝ) ≤ (N : ℝ) - 1 := by cast_linarith only [hN]
     have hprod : 0 ≤ ((N : ℝ) - 1) * y (.lit v (!b)) := mul_nonneg hN1 (hy.nonneg _)
     linarith
   have hxLit0 (v : Fin N) (b : Bool) : x (.lit v b) = 0 := by
@@ -566,9 +564,7 @@ private theorem varMass_eq_and_opp_zero {N : ℕ} (hN : 2 ≤ N) (φ : CNF (Fin 
       ∀ v : Fin N, ∀ b : Bool, 0 < x (.lit v b) → y (.lit v (!b)) = 0 := by
   have hx := hbr.isMixedStrategy
   have hNpos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast (by omega : 0 < N)
-  have hN1pos : (0 : ℝ) < (N : ℝ) - 1 := by
-    have : (2 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
-    linarith
+  have hN1pos : (0 : ℝ) < (N : ℝ) - 1 := by cast_linarith only [hN]
   have hexLit : ∃ v : Fin N, ∃ b : Bool, 0 < x (.lit v b) := by
     by_contra hall
     push Not at hall
@@ -1298,14 +1294,13 @@ private theorem gilboaZemelCode_mem_SymGameHasNashPayoffGe_iff (φ : CNF ℕ) :
   rw [mem_SAT, ← satisfiable_paddedCNFFin_iff φ]
   change _ ↔ (gilboaZemelCode φ).IsSymmetric ∧ _
   rw [and_iff_right (gilboaZemelCode_isSymmetric φ)]
-  have hN3 : (3 : ℝ) ≤ (paddedNumVars φ : ℝ) := by exact_mod_cast paddedNumVars_ge_three φ
   constructor
   · rintro ⟨α, hα⟩
     refine ⟨_, _, (isNash_gilboaZemelCode_iff φ).2 (Or.inr ⟨α, hα, rfl, rfl⟩), ?_⟩
     rw [payoff₁_relabel (gzEquiv φ) (gilboaZemelCode_A_eq φ),
       payoff₁_gilboaZemelGame_assignment (by have := paddedNumVars_ge_three φ; omega)]
     norm_num
-    linarith
+    cast_linarith only [paddedNumVars_ge_three φ]
   · rintro ⟨x, y, hNash, hpay⟩
     rcases (isNash_gilboaZemelCode_iff φ).1 hNash with ⟨rfl, rfl⟩ | ⟨α, hα, -, -⟩
     · rw [payoff₁_relabel (gzEquiv φ) (gilboaZemelCode_A_eq φ),
@@ -1320,14 +1315,13 @@ private theorem gilboaZemelCode_mem_SymGameHasNashTotalPayoffGe_iff (φ : CNF �
   change _ ↔ (gilboaZemelCode φ).IsSymmetric ∧ _
   rw [and_iff_right (gilboaZemelCode_isSymmetric φ)]
   have hsym : (gilboaZemelCode φ).toSymGame.IsSymmetric := rfl
-  have hN3 : (3 : ℝ) ≤ (paddedNumVars φ : ℝ) := by exact_mod_cast paddedNumVars_ge_three φ
   constructor
   · rintro ⟨α, hα⟩
     refine ⟨_, _, (isNash_gilboaZemelCode_iff φ).2 (Or.inr ⟨α, hα, rfl, rfl⟩), ?_⟩
     rw [hsym.payoff₂_eq, payoff₁_relabel (gzEquiv φ) (gilboaZemelCode_A_eq φ),
       payoff₁_gilboaZemelGame_assignment (by have := paddedNumVars_ge_three φ; omega)]
     norm_num
-    linarith
+    cast_linarith only [paddedNumVars_ge_three φ]
   · rintro ⟨x, y, hNash, hpay⟩
     rcases (isNash_gilboaZemelCode_iff φ).1 hNash with ⟨rfl, rfl⟩ | ⟨α, hα, -, -⟩
     · rw [hsym.payoff₂_eq, payoff₁_relabel (gzEquiv φ) (gilboaZemelCode_A_eq φ),

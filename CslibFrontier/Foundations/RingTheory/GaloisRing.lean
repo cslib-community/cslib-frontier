@@ -253,9 +253,8 @@ omit hirr in
 /-- `𝔽_p[X] / (f)` has `p ^ deg f` elements. -/
 theorem natCard_adjoinRoot :
     Nat.card (AdjoinRoot (f.map (Int.castRingHom (ZMod p)))) = p ^ f.natDegree := by
-  let b := (AdjoinRoot.powerBasis' (hf.map (Int.castRingHom (ZMod p)))).basis
-  rw [Nat.card_congr b.equivFun.toEquiv, Nat.card_fun, Nat.card_zmod, Nat.card_eq_fintype_card,
-    Fintype.card_fin, AdjoinRoot.powerBasis'_dim, hf.natDegree_map]
+  rw [AdjoinRoot.natCard_of_monic (hf.map (Int.castRingHom (ZMod p))), Nat.card_zmod,
+    hf.natDegree_map]
 
 end GaloisRing
 

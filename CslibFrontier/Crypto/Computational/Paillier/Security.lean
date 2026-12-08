@@ -296,18 +296,10 @@ theorem advantage_gameOn_le_dcr_of_closeTo
     rw [eval_gameOn_eq_publicKeyGameOn]
     simp only [publicKeyGameOn, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
     exact Game.advantage_bind_le_of_closeTo hclose _
-  game_trans [
-    publicKeyGameOn validMessages ((setup n).map fun d => encNat d.modulus)
-      encrypt adversary false n,
-    dcrRealGame setup (dcrDistinguisher adversary false) n,
-    dcrRandomGame setup (dcrDistinguisher adversary false) n,
-    dcrRandomGame setup (dcrDistinguisher adversary true) n,
-    dcrRealGame setup (dcrDistinguisher adversary true) n,
-    publicKeyGameOn validMessages ((setup n).map fun d => encNat d.modulus)
-      encrypt adversary true n]
-    using [hclose_hop false, advantage_publicKeyGameOn_dcrRealGame_le hsize adversary false,
-      le_rfl, dcrRandomGame_dcrDistinguisher_false_eq_true setup adversary n, le_rfl,
-      advantage_publicKeyGameOn_dcrRealGame_le hsize adversary true, hclose_hop true]
+  game_trans using [hclose_hop false,
+    advantage_publicKeyGameOn_dcrRealGame_le hsize adversary false, le_rfl,
+    dcrRandomGame_dcrDistinguisher_false_eq_true setup adversary n, le_rfl,
+    advantage_publicKeyGameOn_dcrRealGame_le hsize adversary true, hclose_hop true]
 
 /-- **Step toward Paillier IND-CPA security under `DCR` via `CloseTo`** (after [KatzLindell2020],
 Theorem 15.13; tracked in #5293): if a key generator's public-key marginal is within negligible

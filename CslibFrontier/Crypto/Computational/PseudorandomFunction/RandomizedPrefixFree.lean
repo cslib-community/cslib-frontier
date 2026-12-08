@@ -13,8 +13,6 @@ public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
@@ -27,6 +25,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Randomized prefix-free precomposition for word PRFs
@@ -75,8 +74,7 @@ private theorem prefixConflict_eq_true (a b : List Bool) :
 
 private theorem computableInPolyTime_prefixConflict :
     ComputableInPolyTime prefixConflict (encProd encBits encBits) encBool := by
-  unfold prefixConflict
-  fun_prop
+  polytime [prefixConflict]
 
 private noncomputable def guardedOracleReply (encode : List Bool → List Bool) (outLen : ℕ)
     (cache : ReplyCache) (msg : List Bool) : WordOracleComp Unit (List Bool) :=
@@ -245,25 +243,15 @@ private theorem isOraclePPTOn_guardedOracleStep {Input : Type} {input : Input �
     (hcache : ComputableInPolyTime cache input (encMemoCache encBits encBits)) :
     IsOraclePPTOn input (encProd encBits (encMemoCache encBits encBits))
       (fun a => guardedOracleStep (valid a) (encode a) (outLen a) (query a) (cache a)) := by
-  have hword : ComputableInPolyTime (fun a => encode a (query a)) input encBits :=
-    hencode.comp (ComputableInPolyTime.id'.prod hquery)
-  have hguard : ComputableInPolyTime
-      (fun a => (cache a).any (fun prior => prefixConflict (encode a (query a), encode a prior.1)))
-      input encBool := by
-    apply ComputableInPolyTime.anyWithInput hcache
-    let entryEncoding := encProd encBits encBits
-    have hin := ComputableInPolyTime.fst input entryEncoding
-    have hprior := (ComputableInPolyTime.snd input entryEncoding).fst'
-    exact computableInPolyTime_prefixConflict.comp
-      ((hword.comp hin).prod (hencode.comp (hin.prod hprior)))
+  have _ := computableInPolyTime_prefixConflict
   have hreply : IsOraclePPTOn input encBits
       (fun a => guardedOracleReply (encode a) (outLen a) (cache a) (query a)) := by
     unfold guardedOracleReply
-    exact IsOraclePPTOn.ite hguard (houtLen.sampleList.isOraclePPTOn (Operation := Unit))
-      (IsOraclePPTOn.query_take () hword houtLen)
+    exact IsOraclePPTOn.ite (by polytime) (houtLen.sampleList.isOraclePPTOn (Operation := Unit))
+      (IsOraclePPTOn.query_take () (by polytime) houtLen)
   unfold guardedOracleStep
   exact IsOraclePPTOn.ite hvalid (IsOraclePPTOn.memoize hreply hquery hcache)
-    (((ComputableInPolyTime.const ([] : List Bool)).prod hcache).isPPTOn.isOraclePPTOn)
+    (ComputableInPolyTime.isPPTOn (by polytime)).isOraclePPTOn
 
 /-- Guarded calls keep replies within the declared width, even for arbitrarily long external
 replies, and charge the full encoding of any added cache entry. -/
@@ -351,33 +339,24 @@ private theorem isOraclePPT_guardedReductionWith {seed : ℕ → ProbComp (List 
   let callerEncoding := encProd input encBits
   let cacheEncoding := encMemoCache encBits encBits
   let callEncoding := encHandlerCall callerEncoding (encFinEnum Unit) cacheEncoding
-  let requestStateEncoding := encProd (encProd (encFinEnum Unit) encBits) cacheEncoding
-  have hCaller := ComputableInPolyTime.fst callerEncoding requestStateEncoding
-  have hRequestState := ComputableInPolyTime.snd callerEncoding requestStateEncoding
-  have hN := hCaller.fst'.fst'
-  have hKey := hCaller.snd'
-  have hQuery := hRequestState.fst'.snd'
-  have hCache := hRequestState.snd'
   have hStep : IsOraclePPTOn callEncoding (encProd encBits cacheEncoding)
       (fun p => guardedOracleStep (valid p.1.1.1) (encode p.1.1.1 p.1.2) (outLen p.1.1.1)
-        p.2.1.2 p.2.2) := by
-    refine isOraclePPTOn_guardedOracleStep (input := callEncoding)
+        p.2.1.2 p.2.2) :=
+    isOraclePPTOn_guardedOracleStep (input := callEncoding)
       (valid := fun p => valid p.1.1.1) (encode := fun p => encode p.1.1.1 p.1.2)
-      (hvalid.comp (hN.prod hQuery)) ?_ (houtLen.comp hN) hQuery hCache
-    exact hencode.comp ((hN.comp (ComputableInPolyTime.fst _ _)).prod
-      ((hKey.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)))
+      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
   have hRun : IsOraclePPTOn callerEncoding (encProd encBool cacheEncoding)
       (fun p => (guardedOracleRun (valid p.1.1) (encode p.1.1 p.2) (outLen p.1.1)
         (A p.1.1 p.1.2)).run []) := by
     unfold guardedOracleRun
     refine hA.run_interpret_preprocess_open (operationEncoding := encFinEnum Unit)
       (prepare := Prod.fst) (resources := fun p query => 4 * query.length + 2 * outLen p.1.1 + 3)
-      (ComputableInPolyTime.fst _ _) hStep (.const [])
-      (fun p cache => ∀ entry ∈ cache, entry.2.length ≤ outLen p.1.1) (by simp) (by fun_prop) ?_
+      (by polytime) hStep (.const [])
+      (fun p cache => ∀ entry ∈ cache, entry.2.length ≤ outLen p.1.1) (by simp) (by polytime) ?_
     intro p request cache hc result hresult
     obtain ⟨hentries, hreply, hsize⟩ := guardedOracleStep_size_le hc hresult
     exact ⟨hentries, by omega, hsize⟩
-  have hSample := hseed.preprocess (ComputableInPolyTime.fst encUnary encBits)
+  have hSample := hseed.preprocess (input := input) (prepare := Prod.fst) (by polytime)
   exact (hSample.isOraclePPTOn.bind_with (hRun.map_with hfinish)).isOraclePPT
 
 /-- The randomized reduction is admissible against a prefix-free secure PRF. The initial
@@ -501,18 +480,8 @@ private theorem computableInPolyTime_hasPrefixConflict {Input : Type} {input : I
       (encProd input encBits) encBits)
     (hcache : ComputableInPolyTime cache input (encMemoCache encBits encBits)) :
     ComputableInPolyTime (fun a => hasPrefixConflict (encode a) (cache a)) input encBool := by
-  unfold hasPrefixConflict
-  let entryEncoding := encProd encBits encBits
-  let outerEncoding := encProd input entryEncoding
-  have hInput := ComputableInPolyTime.fst outerEncoding entryEncoding
-  have hOriginal := hInput.fst'
-  have hLeft := hInput.snd'.fst'
-  have hRight := (ComputableInPolyTime.snd outerEncoding entryEncoding).fst'
-  refine ComputableInPolyTime.anyWithInput hcache
-    (ComputableInPolyTime.anyWithInput (hcache.comp (ComputableInPolyTime.fst _ _)) ?_)
-  exact (hLeft.bne hRight).bool_and'
-    (computableInPolyTime_prefixConflict.comp ((hencode.comp (hOriginal.prod hLeft)).prod
-      (hencode.comp (hOriginal.prod hRight))))
+  have _ := computableInPolyTime_prefixConflict
+  polytime [hasPrefixConflict]
 
 private noncomputable def guardedConflictDistinguisher (seed : ℕ → ProbComp (List Bool))
     (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool → List Bool)
@@ -537,18 +506,10 @@ private theorem isPrefixFreeOraclePPT_guardedConflictDistinguisher
       (guardedConflictDistinguisher seed valid encode outLen A) := by
   refine isPrefixFreeOraclePPT_guardedReductionWith hseed hvalid hencode houtLen ?_ hA
     targetValid targetOutLen
-  let callerEncoding := encProd (encProd encUnary encBits) encBits
-  let resultEncoding := encProd encBool (encMemoCache encBits encBits)
-  let finishEncoding := encProd callerEncoding resultEncoding
-  have hCaller := ComputableInPolyTime.fst callerEncoding resultEncoding
-  have hN := hCaller.fst'.fst'
-  have hKey := hCaller.snd'
-  have hCache := (ComputableInPolyTime.snd callerEncoding resultEncoding).snd'
   exact computableInPolyTime_hasPrefixConflict
-    (input := finishEncoding) (encode := fun p => encode p.1.1.1 p.1.2)
-    (hencode.comp ((hN.comp (ComputableInPolyTime.fst _ _)).prod
-      ((hKey.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))))
-    hCache
+    (input := encProd (encProd (encProd encUnary encBits) encBits)
+      (encProd encBool (encMemoCache encBits encBits)))
+    (encode := fun p => encode p.1.1.1 p.1.2) (by polytime) (by polytime)
 
 private theorem GuardedBad.mono {encode : List Bool → List Bool} {cache next : ReplyCache}
     (h : GuardedBad encode cache) (hsub : cache ⊆ next) : GuardedBad encode next := by

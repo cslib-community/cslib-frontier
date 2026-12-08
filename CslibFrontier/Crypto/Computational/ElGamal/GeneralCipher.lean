@@ -857,14 +857,7 @@ theorem advantage_hashedElGamalCipherUniformKeyGameOn_le_demKeyGameOn {Msg : Typ
   let hop (b : Bool) := F.advantage_hashedElGamalCipherUniformKeyGameOn_demKeyGameOn_le
     valid validSym setupProb keyLen encryptSym adversary b n hvalid_imp
   rw [Encryption.advantage]
-  game_trans
-    [ProbComp.eval
-       (Encryption.demKeyGameOn validSym keyLen encryptSym
-         (F.hashedElGamalCipherToDEMAdversary setupProb (adversary.restrict valid)) false n),
-     ProbComp.eval
-       (Encryption.demKeyGameOn validSym keyLen encryptSym
-         (F.hashedElGamalCipherToDEMAdversary setupProb (adversary.restrict valid)) true n)]
-    using [hop false, le_rfl, hop true]
+  game_trans using [hop false, le_rfl, hop true]
 
 /-- **Quantitative bridge from Game 2 (`hashedElGamalCipherUniformKeyGameOn`) to standalone
 symmetric-cipher security (`Encryption.demGameOn`)**: the Game 2 advantage is bounded by the

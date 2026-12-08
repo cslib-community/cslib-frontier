@@ -764,10 +764,7 @@ theorem advantage_strongPRPIdealGame_ccaToStrongPRPAdversary_le (adversary : CCA
   have hmid := advantage_forgetful_ccaToStrongPRPAdversary_le adversary n Q hQ
   have hpow : ((2 : ℝ) ^ (2 * n))⁻¹ = (((2 : ℝ) ^ n)⁻¹) ^ 2 := by rw [pow_mul', inv_pow]
   rw [hpow] at h0 h1
-  let f (b : Bool) :=
-    (ProbOracleComp.runWith ((strongBitStringCodec (2 * n)).wordOracle forgetfulAnswer)
-      (ccaToStrongPRPAdversary b adversary n []) []).map Prod.fst
-  game_trans [f false, f true] using [h0, hmid, h1]
+  game_trans using [h0, hmid, h1]
 
 /-! ### Exercise 9.12(a) and the missing integrity -/
 
@@ -800,9 +797,7 @@ theorem BlockCipher.advantage_ccaGame_halfBlockCipher_le (F : BlockCipher)
   have hideal := advantage_strongPRPIdealGame_ccaToStrongPRPAdversary_le adversary n Q hQ
   rw [hbl, eval_strongPRPRealGame_ccaToStrongPRPAdversary F hblock,
     eval_strongPRPRealGame_ccaToStrongPRPAdversary F hblock]
-  let g (b : Bool) := ProbComp.eval (strongPRPIdealGame (fun n => 2 * n)
-    (ccaToStrongPRPAdversary b adversary) n)
-  game_trans [g false, g true] using [le_rfl, hideal, le_rfl]
+  game_trans using [le_rfl, hideal, le_rfl]
 
 /-- **Boneh–Shoup, Exercise 9.12(a)**, for the half-block scheme: if `F` is a strong pseudorandom
 permutation on `2 * n`-bit blocks, then encrypting an `n`-bit message `m` as `F_k(r ‖ m)` for a

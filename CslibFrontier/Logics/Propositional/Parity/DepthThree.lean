@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.Parity
 public import CslibFrontier.Logics.Propositional.CNF.Coding
 public import CslibFrontier.Logics.Propositional.CNF.Parity
 import CslibFrontier.Logics.Propositional.DNF.LiteralSets
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -330,10 +331,9 @@ theorem CNF.card_isolatedInputs_mul_min_le {μ : ℝ} (hμ : 0 < μ) (hμn : μ 
     exact hb.trans (mul_le_mul_of_nonneg_left ha (by positivity))
   -- the isolated true inputs split into the two kinds
   have hS : (#S₁ : ℝ) + #S₂ = #S := by
-    exact_mod_cast card_filter_add_card_filter_not (s := S) (fun x => μ ≤ w x)
+    rw [← Nat.cast_add, card_filter_add_card_filter_not]
   rw [← hS, add_mul]
-  linarith [mul_le_mul_of_nonneg_left (min_le_left (2 ^ μ) (μ * 2 ^ (n / μ))) (#S₁).cast_nonneg,
-    mul_le_mul_of_nonneg_left (min_le_right (2 ^ μ) (μ * 2 ^ (n / μ))) (#S₂).cast_nonneg]
+  cast_nlinarith [min_le_left (2 ^ μ) (μ * 2 ^ (n / μ)), min_le_right (2 ^ μ) (μ * 2 ^ (n / μ))]
 
 /-- **ORs of formulas in conjunctive normal form for parity need many gates**: if an OR of `m`
 formulas with `K` distinct clauses computes the parity of `n ≥ 1` bits, all of whose `2 ^ (n - 1)`
@@ -355,13 +355,12 @@ weaker than `CNF.rpow_mul_two_rpow_sqrt_sub_one_le_of_any_eval_eq_parity` by the
 theorem CNF.two_rpow_sqrt_sub_one_le_of_any_eval_eq_parity (hn : 3 ≤ n)
     {Fs : List (CNF (Fin n))} (hFs : ∀ x, (Fs.any fun φ => φ.eval x) = parity n x) :
     (2 : ℝ) ^ (√(n : ℝ) - 1) ≤ Fs.length + #(Fs.flatten.map List.toFinset).toFinset := by
-  have hn3 : (3 : ℝ) ≤ n := by exact_mod_cast hn
-  have hsq : 0 < √(n : ℝ) := Real.sqrt_pos.2 (by linarith)
-  have hsqsq : √(n : ℝ) * √n = n := Real.mul_self_sqrt (by linarith)
-  have h1 : 1 ≤ √(n : ℝ) := Real.one_le_sqrt.2 (by linarith)
+  have hsq : 0 < √(n : ℝ) := Real.sqrt_pos.2 (by cast_linarith)
+  have hsqsq : √(n : ℝ) * √n = n := Real.mul_self_sqrt (by positivity)
+  have h1 : 1 ≤ √(n : ℝ) := Real.one_le_sqrt.2 (by cast_linarith)
   -- `√n ≤ n log 2`, as `√n ≥ 1.7` and `log 2 > 0.69`
   have hμn : √(n : ℝ) ≤ n * Real.log 2 := by
-    have h17 : (1.7 : ℝ) ≤ √n := (Real.le_sqrt (by norm_num) (by linarith)).2 (by linarith)
+    have h17 : (1.7 : ℝ) ≤ √n := (Real.le_sqrt (by norm_num) (by positivity)).2 (by cast_linarith)
     nlinarith [Real.log_two_gt_d9]
   have h := CNF.two_pow_mul_min_le_of_any_eval_eq_parity (by omega) hsq hμn hFs
   rw [Real.div_sqrt, min_eq_left (le_mul_of_one_le_left (by positivity) h1)] at h
@@ -381,13 +380,12 @@ theorem CNF.card_isolatedInputs_mul_rpow_mul_two_rpow_sqrt_le (hn : 4 ≤ n)
       (n ^ (1 / 4 : ℝ) * 2 ^ √(n : ℝ)) ≤
       2 ^ n * (Fs.length + #(Fs.flatten.map List.toFinset).toFinset) := by
   have hL := Real.log_two_gt_d9
-  have hn4 : (4 : ℝ) ≤ n := by exact_mod_cast hn
-  have hs2 : 2 ≤ √(n : ℝ) := (Real.le_sqrt (by norm_num) (by positivity)).2 (by linarith)
+  have hs2 : 2 ≤ √(n : ℝ) := (Real.le_sqrt (by norm_num) (by positivity)).2 (by cast_linarith)
   have hss : √(n : ℝ) * √n = n := Real.mul_self_sqrt (by positivity)
   -- `b = (log₂ n) / 4`, with `2 ^ b = n ^ (1 / 4)` and `(n ^ (1 / 4)) ^ 2 = √n`
   set b := Real.log n / (4 * Real.log 2)
   have hbL : b * (4 * Real.log 2) = Real.log n := div_mul_cancel₀ _ (by positivity)
-  have hb0 : 0 ≤ b := div_nonneg (Real.log_nonneg (by linarith)) (by positivity)
+  have hb0 : 0 ≤ b := div_nonneg (Real.log_nonneg (by cast_linarith)) (by positivity)
   have h2b : (2 : ℝ) ^ b = n ^ (1 / 4 : ℝ) := by
     rw [Real.rpow_def_of_pos two_pos, Real.rpow_def_of_pos (by positivity), ← hbL]
     ring_nf

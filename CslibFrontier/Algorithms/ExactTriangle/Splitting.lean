@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Algorithms.ExactTriangle.Hashing
 public import CslibFrontier.Algorithms.ExactTriangle.Lopsided
 public import CslibFrontier.Foundations.Data.Matrix.PairChunks
-public import CslibFrontier.Foundations.Data.Nat.SqrtRatio
+import CslibFrontier.Foundations.Data.Nat.SqrtRatio
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.FieldSimp
 
 /-!
 # Modular splitting of Exact Triangle into finite lopsided queries

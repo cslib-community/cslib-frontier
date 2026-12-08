@@ -1073,8 +1073,7 @@ private theorem advantage_naorReingoldDescGame_le (F : PrimeOrderGroupFamily)
       eval_naorReingoldDescToDDHDistinguisher F inLen adv n]
     peel_binds d α β γ i
     exact hstep_err d d_mem α β γ i
-  game_trans [exactDDHReal, ddhReal, ddhRandom, exactDDHRandom]
-    using [hEqReal, hAdvRealApprox, le_rfl, hAdvRandomApprox,
+  game_trans using [hEqReal, hAdvRealApprox, le_rfl, hAdvRandomApprox,
       advantage_exactDDHRandom_le F setup m (adv n) n]
 
 /-- Ideal-sampling step toward [BonehShoup2023], Exercise 10.4 (p. 424), not the cited result:
@@ -1277,8 +1276,8 @@ theorem DDH.negligible_naorReingoldProbGame {F : PrimeOrderGroupFamily}
   refine negligible_of_le
     ((negligible_add_one_div_two_pow hinLen).add
       (hDDH.negligible_naorReingoldWordGame_ideal hinLen hadversary)) fun n => ?_
-  game_trans [F.naorReingoldWordRealGame setup inLen adversary n]
-    using [F.advantage_naorReingoldProbRealGame_wordRealGame_le setup inLen adversary n, le_rfl]
+  game_trans using
+    [F.advantage_naorReingoldProbRealGame_wordRealGame_le setup inLen adversary n, le_rfl]
 
 /-! ### Universal-hash bit-string Naor–Reingold PRF -/
 
@@ -1731,8 +1730,7 @@ private theorem negligible_naorReingoldHashedGame_of_ideal_le {F : PrimeOrderGro
   have hstep1_neg := hDDH_seed.negligible_naorReingoldDescGame hinLen
     (isOraclePPTOn_hashedAdvGroup F hinLen houtLen hbound_poly hadversary)
   refine negligible_of_le (hstep1_neg.add hg_neg) fun n => ?_
-  game_trans [naorReingoldHashedGroupIdealGame F setup inLen outLen bound adversary n]
-    using [le_rfl, hg_le n]
+  game_trans using [le_rfl, hg_le n]
   rw [advantage_naorReingoldHashedReal_groupIdeal_eq F setup inLen outLen bound adversary n
     (hbound n)]
   exact le_rfl
@@ -1807,8 +1805,7 @@ theorem DDH.negligible_naorReingoldHashedProbGame {F : PrimeOrderGroupFamily}
     ((negligible_add_one_div_two_pow hinLen).add
       (hDDH.negligible_naorReingoldHashedGame_ideal hinLen houtLen hbound_poly hdesc_poly hdesc
         hbound hq0 hq hneg hadversary)) fun n => ?_
-  game_trans [F.naorReingoldHashedRealGame setup inLen outLen bound adversary n]
-    using [hprob_le n, le_rfl]
+  game_trans using [hprob_le n, le_rfl]
 
 /-- Ideal-key-sampling step with constant output length, not the cited result: for any constant
 output length `c : ℕ` (including `c = 1`), under `F.DDH setup`, the only hardness assumption,

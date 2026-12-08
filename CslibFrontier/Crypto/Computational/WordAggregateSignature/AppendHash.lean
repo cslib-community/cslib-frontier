@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Crypto.Computational.WordAggregateSignature
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Appending a hash of the keys and messages to an aggregate signature
@@ -49,19 +49,6 @@ namespace Cslib.Crypto.WordAggregateSignatureScheme
 
 open Probability Turing.MultiTapeTM
 
-/-- Hashing a computed word under a computed key is computable in polynomial time, for any input
-encoding. -/
-private theorem computableInPolyTime_hash_comp {Param : Type} {Digest : Param → Type}
-    {encParam : Param ↪ List Bool} {encDigest : (d : Param) → Digest d ↪ List Bool}
-    {H : (d : Param) → List Bool → Digest d}
-    (hH : ComputableInPolyTime (fun p : Param × List Bool => encDigest p.1 (H p.1 p.2))
-      (encProd encParam encBits) encBits)
-    {α : Type} {encIn : α ↪ List Bool} {key : α → Param} {word : α → List Bool}
-    (hkey : ComputableInPolyTime key encIn encParam)
-    (hword : ComputableInPolyTime word encIn encBits) :
-    ComputableInPolyTime (fun a => encDigest (key a) (H (key a) (word a))) encIn encBits :=
-  hH.comp (hkey.prod hword)
-
 /-- The scheme `SA'` of Exercise 15.11(c) ([BonehShoup2023], p. 675): the system parameter is the
 encoded pair of the parameter of `S` and a hash key `d ← setupH n`; the aggregate signature is the
 encoded pair `(H d (pks, ms), sigAg)` of a hash of the encoded key and message vectors and an
@@ -79,7 +66,9 @@ def appendHash (S : WordAggregateSignatureScheme) {Param : Type} {Digest : Param
     let param ← S.setup n
     let d ← setupH n
     return encProd encBits encParam (param, d)
-  setup_ppt := by ppt
+  setup_ppt := by
+    have _ := S.setup_ppt
+    realize_ppt
   base := S.base
   aggregate param' pks ms sigs := do
     let (param, d) := (Decoder.bits.pair decParam).decode param'
@@ -87,37 +76,16 @@ def appendHash (S : WordAggregateSignatureScheme) {Param : Type} {Digest : Param
     let h := encDigest d (H d (encProd (encList encBits) (encList encBits) (pks, ms)))
     return encProd encBits encBits (h, sigAg)
   aggregate_ppt := by
-    have hdec := (Decoder.bits.pair decParam).computableInPolyTime
-    let input := encProd encBits
-      (encProd (encList encBits) (encProd (encList encBits) (encList encBits)))
-    have hid := ComputableInPolyTime.id' (encIn := input)
-    have hdecoded := hdec.comp hid.fst'
-    have hprepare := hdecoded.fst'.prod hid.snd'
-    have hcall := S.aggregate_ppt.preprocess hprepare
-    have hword := ComputableInPolyTime.encoding_comp
-      (hid.snd'.fst'.prod hid.snd'.snd'.fst')
-    have hhash := hH.comp (hdecoded.snd'.prod hword)
-    have hresult : ComputableInPolyTime
-        (fun q : (List Bool × List (List Bool) × List (List Bool) × List (List Bool)) ×
-          List Bool => encProd encBits encBits
-            (encDigest ((Decoder.bits.pair decParam).decode q.1.1).2
-              (H ((Decoder.bits.pair decParam).decode q.1.1).2
-                (encProd (encList encBits) (encList encBits) (q.1.2.1, q.1.2.2.1))), q.2))
-        (encProd input encBits) encBits := by
-      exact ComputableInPolyTime.encoding_comp
-        ((hhash.comp (ComputableInPolyTime.fst input encBits)).prod
-          (ComputableInPolyTime.snd input encBits))
-    simpa only [bind_pure_comp, Function.comp_def] using hcall.map_with hresult
+    have _ := S.aggregate_ppt
+    realize_ppt
   aggregateVerify param' pks ms sigAg' :=
     let (param, d) := (Decoder.bits.pair decParam).decode param'
     let (h, sigAg) := (Decoder.bits.pair Decoder.bits).decode sigAg'
     (h == encDigest d (H d (encProd (encList encBits) (encList encBits) (pks, ms)))) &&
       S.aggregateVerify param pks ms sigAg
   aggregateVerify_polyTime := by
-    have hdecP := (Decoder.bits.pair decParam).computableInPolyTime
-    have hdecS := (Decoder.bits.pair Decoder.bits).computableInPolyTime
-    have hhash := @computableInPolyTime_hash_comp _ _ _ _ _ hH
-    polytime
+    have _ := S.aggregateVerify_polyTime
+    realize_ppt
 
 /-- The transform of Exercise 15.11(c) preserves correctness, for every predicate on the vector
 lengths. -/

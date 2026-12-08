@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.Nat.SubPow
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
@@ -278,12 +279,8 @@ theorem IsProof.exp_sq_div_le_size [Fintype σ] {F ls : List (MvPolynomial σ R)
   have hlog : 0 ≤ Real.log (size ls) := Real.log_natCast_nonneg _
   set t := ⌊√(Fintype.card σ * Real.log (size ls))⌋₊
   have ht : (t : ℝ) ≤ √(Fintype.card σ * Real.log (size ls)) := Nat.floor_le (Real.sqrt_nonneg _)
-  have hupper : (D : ℝ) - d₀ - 2 ≤ 2 * √(Fintype.card σ * Real.log (size ls)) := by
-    have : (D : ℝ) ≤ d₀ + 2 * t + 2 := by exact_mod_cast hup
-    linarith
-  have hlower : (0 : ℝ) ≤ D - d₀ - 2 := by
-    have : (d₀ : ℝ) + 2 ≤ D := by exact_mod_cast hgap
-    linarith
+  have hupper : (D : ℝ) - d₀ - 2 ≤ 2 * √(Fintype.card σ * Real.log (size ls)) := by cast_linarith
+  have hlower : (0 : ℝ) ≤ D - d₀ - 2 := by cast_linarith
   have hsq := pow_le_pow_left₀ hlower hupper 2
   rw [mul_pow, Real.sq_sqrt (mul_nonneg (Nat.cast_nonneg _) hlog), ← mul_assoc,
     mul_comm _ (Real.log _)] at hsq
@@ -308,9 +305,9 @@ theorem isBigO_sq_sub_div_card_log_size {ι : Type*} {l : Filter ι} {σ R : ι 
   filter_upwards [hgap.eventually_ge_atTop 4] with i hi
   have hlow := (h i).exp_sq_div_le_size (h1 i) (hbool i) (hF i) (hD i) (by omega)
   rw [← Real.le_log_iff_exp_le ((Real.exp_pos _).trans_le hlow)] at hlow
-  have h4 : (d₀ i : ℝ) + 4 ≤ D i := by exact_mod_cast (show d₀ i + 4 ≤ D i by omega)
   rw [Real.norm_of_nonneg (by positivity), Real.norm_of_nonneg (Real.log_natCast_nonneg _)]
-  have hsq : ((D i : ℝ) - d₀ i) ^ 2 ≤ 4 * ((D i : ℝ) - d₀ i - 2) ^ 2 := by nlinarith
+  have hsq : ((D i : ℝ) - d₀ i) ^ 2 ≤ 4 * ((D i : ℝ) - d₀ i - 2) ^ 2 := by
+    cast_nlinarith [show d₀ i + 4 ≤ D i by omega]
   calc _ ≤ 4 * ((D i : ℝ) - d₀ i - 2) ^ 2 / Fintype.card (σ i) :=
         div_le_div_of_nonneg_right hsq (Nat.cast_nonneg _)
     _ = 16 * (((D i : ℝ) - d₀ i - 2) ^ 2 / (4 * Fintype.card (σ i))) := by ring

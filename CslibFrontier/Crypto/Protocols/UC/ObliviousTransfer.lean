@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.JointState
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 
@@ -856,13 +857,6 @@ theorem corruptOTReceiverEnv_polyBounded {Msg : Type} {scheme : PlainSenderOT Ms
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
     (Machine.isQueryBounded_sample (hR κ c true))
 
-private theorem succProbability_bind_le {α : Type} (μ : PMF α) (f : α → Game) (c : ℝ≥0)
-    (hf : ∀ a, Game.succProbability (f a) ≤ c) :
-    Game.succProbability (μ.bind f) ≤ c := by
-  simpa only [PMF.bind_const, Game.advantage_pure_false] using
-    Game.advantage_bind_le_nnreal μ f (fun _ => PMF.pure false) fun a => by
-      simpa only [Game.advantage_pure_false] using hf a
-
 /-- In the real execution with `C = {1}` and `dummyAdversary`, `corruptOTReceiverEnv scheme`
 recovers both `m₀` and `m₁` with probability at least `acceptProb false + acceptProb true - 1`. -/
 theorem acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv {Msg : Type} [DecidableEq Msg]
@@ -968,11 +962,11 @@ private theorem succProb_otGuessGame_of_select {α : Type} (b : Bool) (view : Bo
         (view s).bind fun a =>
         (evalRes a).eval.bind fun res =>
         PMF.pure (matchFn s u res)) ≤ (1 / 2 : ℝ≥0) := by
-    refine succProbability_bind_le _ _ _ fun s => ?_
+    refine Game.succProbability_bind_le_of_support _ _ fun s _ => ?_
     rw [PMF.bind_comm coinBoolPMF (view s)]
-    refine succProbability_bind_le _ _ _ fun a => ?_
+    refine Game.succProbability_bind_le_of_support _ _ fun a _ => ?_
     rw [PMF.bind_comm coinBoolPMF (evalRes a).eval]
-    refine succProbability_bind_le _ _ _ fun res => ?_
+    refine Game.succProbability_bind_le_of_support _ _ fun res _ => ?_
     simp only [Game.succProbability, PMF.bind_apply, PMF.pure_apply]
     convert ENNReal.toNNReal_mono (b := (1 / 2 : ℝ≥0∞)) (by norm_num) (hbound s res)
     rw [← ENNReal.coe_inj, ENNReal.coe_toNNReal (by norm_num)]
@@ -1053,7 +1047,7 @@ private theorem succProb_preChoice {α : Type} (κ : ℕ) (ab : Bool)
           PMF.bind_comm coinBoolPMF (ProbComp.unifFin k).eval _)).trans
           (PMF.bind_comm coinBoolPMF (ProbComp.unifFin k).eval _)
       rw [hcomm]
-      exact succProbability_bind_le _ _ _ fun c => ih c ab
+      exact Game.succProbability_bind_le_of_support _ _ fun c _ => ih c ab
     · have hclass :
           (∃ (rep : RoutedNetR (OTOutput Bool) OTBackdoorReply) (ab' : Bool),
             ∀ m₀ m₁ : Bool,
@@ -1118,7 +1112,7 @@ theorem succProbability_exec_fot_corruptOTReceiverEnv_le_half {Msg : Type}
     rfl
   rw [exec, Machine.eval_run_eq_bind_closeEval, hcomp_init, PMF.bind_bind]
   simp only [PMF.pure_bind, Machine.closeEval, ← ProbComp.eval_map]
-  refine succProbability_bind_le _ _ _ fun st₀ => ?_
+  refine Game.succProbability_bind_le_of_support _ _ fun st₀ _ => ?_
   let evalRes :
       (RoutedNetR (OTOutput Bool) (PlainOTNetR Msg) × (S₁ κ {1}).State) →
         ProbComp (Option (Bool × Bool))

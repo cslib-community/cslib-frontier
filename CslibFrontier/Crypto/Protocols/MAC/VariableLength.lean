@@ -608,7 +608,7 @@ theorem BlockwiseMACForger.isQueryBounded_toAdversary (F : BlockwiseMACForger) (
 /-- Convert a `BlockwiseMACAdversary` into a `BlockwiseMACForger` by answering each signing query
 `m` with `BlockwiseMAC.tagDecoder.decode` of the first `replyBound n m.length` bits of the external
 word-oracle reply. -/
-def BlockwiseMACAdversary.toForger (replyBound : ℕ → ℕ → ℕ) (A : BlockwiseMACAdversary) :
+@[expose] def BlockwiseMACAdversary.toForger (replyBound : ℕ → ℕ → ℕ) (A : BlockwiseMACAdversary) :
     BlockwiseMACForger :=
   fun n _ =>
     ProbOracleComp.simulate
@@ -957,7 +957,7 @@ theorem blockwiseGame_le (A : BlockwiseMACAdversary) (n Q : ℕ)
 
 /-- Separation witness for `noIndexEncoder`: one query on `0^w ‖ 1^w`, then the output
 `1^w ‖ 0^w` with the two block tags in the opposite order. -/
-def swapBlocksAdversary : BlockwiseMACAdversary := fun n => do
+@[expose] def swapBlocksAdversary : BlockwiseMACAdversary := fun n => do
   let tag ← ProbOracleComp.query (spec := fun _ : List Bool => Tag)
     (List.replicate (fieldWidth (M.msgLen n)) false ++
       List.replicate (fieldWidth (M.msgLen n)) true)
@@ -966,7 +966,7 @@ def swapBlocksAdversary : BlockwiseMACAdversary := fun n => do
 
 /-- Separation witness for `noLengthEncoder`: one query on `0^w ‖ 1^w`, then the output `0^w`
 with the first block tag. -/
-def truncateAdversary : BlockwiseMACAdversary := fun n => do
+@[expose] def truncateAdversary : BlockwiseMACAdversary := fun n => do
   let tag ← ProbOracleComp.query (spec := fun _ : List Bool => Tag)
     (List.replicate (fieldWidth (M.msgLen n)) false ++
       List.replicate (fieldWidth (M.msgLen n)) true)
@@ -975,7 +975,7 @@ def truncateAdversary : BlockwiseMACAdversary := fun n => do
 /-- Separation witness for `noIdentifierEncoder`: queries on `0^w ‖ 0^w` and `1^w ‖ 1^w`, then
 the output `0^w ‖ 1^w` with the first block tag of the first answer and the second block tag of
 the second answer. -/
-def mixBlocksAdversary : BlockwiseMACAdversary := fun n => do
+@[expose] def mixBlocksAdversary : BlockwiseMACAdversary := fun n => do
   let tag ← ProbOracleComp.query (spec := fun _ : List Bool => Tag)
     (List.replicate (fieldWidth (M.msgLen n)) false ++
       List.replicate (fieldWidth (M.msgLen n)) false)
@@ -1252,7 +1252,7 @@ variable (E) in
 /-- Answers a word-oracle blockwise signing query `((), m)` with fixed-length signing queries, one
 per block input in `blockInputs E (M.msgLen n) r m`, truncating each reply to `tagBound n` bits,
 encoding the resulting blockwise tag `(r, tags)` with `encTag`, and logging `(m, (r, tags))`. -/
-noncomputable def blockwiseBoundedSimulator (tagBound : ℕ → ℕ) (n : ℕ)
+@[expose] noncomputable def blockwiseBoundedSimulator (tagBound : ℕ → ℕ) (n : ℕ)
     (request : Unit × List Bool) :
     StateT (List (List Bool × Tag)) (WordOracleComp Unit) (List Bool) :=
   fun log => do
@@ -1266,7 +1266,7 @@ variable (E) in
 /-- The uniform strict oracle-PPT fixed-length forger built from a word-oracle blockwise forger
 `F`: run `F n []` against `blockwiseBoundedSimulator E tagBound n`, then output the first block
 input of its message that no simulated query covered, with the matching block tag. -/
-noncomputable def blockwiseBoundedReduction (tagBound : ℕ → ℕ) (F : BlockwiseMACForger) :
+@[expose] noncomputable def blockwiseBoundedReduction (tagBound : ℕ → ℕ) (F : BlockwiseMACForger) :
     Forger := fun n _ => do
   let ((msg, tag), log) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))

@@ -11,13 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.SingleMinded
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.GrossSubstitutes
 public import Mathlib.Data.Finset.Sum
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.Fold
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -1814,9 +1813,7 @@ theorem majorityValuation_eq_one_iff [Fintype M] (S : Finset M) :
   have hnat : (Fintype.card M + 1) / 2 ≤ S.card ↔ (Fintype.card M : ℝ) / 2 ≤ (S.card : ℝ) := by
     constructor
     · intro h
-      have h2 : Fintype.card M ≤ 2 * S.card := by omega
-      have h2r : (Fintype.card M : ℝ) ≤ 2 * (S.card : ℝ) := by exact_mod_cast h2
-      linarith
+      cast_linarith only [show Fintype.card M ≤ 2 * S.card by omega]
     · intro h
       have h2r : (Fintype.card M : ℝ) ≤ 2 * (S.card : ℝ) := by linarith
       have h2 : Fintype.card M ≤ 2 * S.card := by exact_mod_cast h2r

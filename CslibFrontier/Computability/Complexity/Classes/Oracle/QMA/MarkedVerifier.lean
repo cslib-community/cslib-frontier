@@ -71,10 +71,6 @@ open Finset Matrix Turing.MultiTapeTM
 
 /-! ### Circuit building blocks for the 1-query marked-state verifier -/
 
-private def checkAllTrueCodes (n : ℕ) : List GateCode :=
-  (false, 2 * n, []) ::
-    (List.range n).map fun i => (false, 2 * n + i + 1, [i, 2 * n + i])
-
 private def finishCheckCodes (n : ℕ) : List GateCode :=
   (false, 3 * n + 2, [3 * n, 3 * n + 1]) :: GateCode.swapWireCodes 0 (3 * n + 2)
 
@@ -87,7 +83,7 @@ private def midInstructions (n : ℕ) : UnitaryOracleCircuit :=
     .gate (false, (true, 3 * n + 1, [])) ]
 
 private def markedVerifierInstructions (n : ℕ) : UnitaryOracleCircuit :=
-  (checkAllTrueCodes n).map (fun g => .gate (false, g)) ++
+  (GateCode.checkAllTrueCodes (2 * n) n).map (fun g => .gate (false, g)) ++
     midInstructions n ++
     (finishCheckCodes n).map (fun g => .gate (false, g))
 
@@ -96,19 +92,6 @@ private def markedVerifierDesc (ℓ : ℕ) : UnitaryOracleCircuitDescription :=
     { width := 1, witnessLength := 0, instructions := [] }
   else
     { width := 3 * ℓ + 3, witnessLength := ℓ, instructions := markedVerifierInstructions ℓ }
-
-private theorem isClassical_checkAllTrueCodes (n : ℕ) :
-    GateCode.IsClassical (3 * n + 3) (checkAllTrueCodes n) := by
-  intro g hg
-  rcases List.mem_cons.mp hg with rfl | hg
-  · refine ⟨rfl, by simp, by simp, fun q hq => ?_⟩
-    simp only [List.mem_singleton] at hq
-    omega
-  · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
-    rw [List.mem_range] at hi
-    refine ⟨rfl, by simp, by simp; omega, fun q hq => ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
-    omega
 
 private theorem isClassical_finishCheckCodes (n : ℕ) :
     GateCode.IsClassical (3 * n + 3) (finishCheckCodes n) := by
@@ -146,7 +129,7 @@ private theorem markedVerifierDesc_wellFormed (ℓ : ℕ) : (markedVerifierDesc 
     rcases List.mem_append.mp hg with hg1 | hg2
     · rcases List.mem_append.mp hg1 with hg1a | hg1b
       · obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp hg1a
-        exact (isClassical_checkAllTrueCodes ℓ gc hgc).2
+        exact (GateCode.isClassical_checkAllTrueCodes (by omega) (by omega) gc hgc).2
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at hg1b
         rcases hg1b with rfl | rfl | rfl
         · exact ⟨by omega, rfl⟩
@@ -168,8 +151,9 @@ def markedStateVerifier : UniformUnitaryOracleVerifierFamily where
     have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
         encGateCode encUnitaryOracleGateCode := by
       fun_prop
-    have hcheck : ComputableInPolyTime checkAllTrueCodes encUnary (encList encGateCode) := by
-      unfold checkAllTrueCodes
+    have hcheck : ComputableInPolyTime (fun n => GateCode.checkAllTrueCodes (2 * n) n)
+        encUnary (encList encGateCode) := by
+      unfold GateCode.checkAllTrueCodes
       fun_prop
     have hfin : ComputableInPolyTime finishCheckCodes encUnary (encList encGateCode) := by
       unfold finishCheckCodes GateCode.swapWireCodes
@@ -213,72 +197,6 @@ theorem markedStateVerifier_queryCount (ℓ : ℕ) :
     rfl
 
 /-! ### Exact classical prefix and suffix semantics -/
-
-private theorem classicalRun_checkAllTrueCodes (n : ℕ) (x : List Bool) (hx : x.length = n) :
-    let s := GateCode.classicalRun (checkAllTrueCodes n) (inputState (3 * n + 3) x)
-    readBit s (3 * n) = x.all id ∧
-    readBit s (3 * n + 1) = false ∧
-    readBit s (3 * n + 2) = false ∧
-    (∀ i < n, readBit s (n + i) = false) := by
-  set W := 3 * n + 3
-  set s₀ := inputState W x
-  have hs₀_high (q : ℕ) (hq : n ≤ q) : readBit s₀ q = false :=
-    readBit_inputState_of_le (hx ▸ hq)
-  set s1 := GateCode.classicalStep (false, 2 * n, []) s₀
-  have hs1_2n : readBit s1 (2 * n) = true := by
-    rw [GateCode.readBit_classicalStep]
-    simp [show 2 * n < W by omega, hs₀_high (2 * n) (by omega)]
-  have hs1_ne (q : ℕ) (hq : q ≠ 2 * n) : readBit s1 q = readBit s₀ q := by
-    rw [GateCode.readBit_classicalStep]
-    simp [hq]
-  suffices hchain : ∀ k ≤ n,
-      let sk := GateCode.classicalRun
-        ((List.range k).map fun i => (false, 2 * n + i + 1, [i, 2 * n + i])) s1
-      readBit sk (2 * n + k) = (x.take k).all id ∧
-      (∀ q, q < 2 * n → readBit sk q = readBit s₀ q) ∧
-      (∀ q, 2 * n + k < q → readBit sk q = false) by
-    obtain ⟨hall, hlow, hhigh⟩ := hchain n le_rfl
-    have htake : x.take n = x := List.take_of_length_le (le_of_eq hx)
-    rw [checkAllTrueCodes, GateCode.classicalRun_cons]
-    refine ⟨?_, hhigh (3 * n + 1) (by omega), hhigh (3 * n + 2) (by omega), fun i hi => ?_⟩
-    · simpa only [show 2 * n + n = 3 * n by omega, htake] using hall
-    · rw [hlow (n + i) (by omega), hs₀_high (n + i) (by omega)]
-  intro k hk
-  induction k with
-  | zero =>
-    refine ⟨?_, fun q hq => hs1_ne q (by omega),
-      fun q hq => (hs1_ne q (by omega)).trans (hs₀_high q (by omega))⟩
-    simpa only [List.range_zero, List.map_nil, GateCode.classicalRun_nil, Nat.add_zero,
-      List.take_zero, List.all_nil] using hs1_2n
-  | succ k ih =>
-    obtain ⟨hprev, hlow, hhigh⟩ := ih (Nat.le_of_succ_le hk)
-    set sk := GateCode.classicalRun
-      ((List.range k).map fun i => (false, 2 * n + i + 1, [i, 2 * n + i])) s1
-    have hsplit : ((List.range (k + 1)).map fun i => (false, 2 * n + i + 1, [i, 2 * n + i])) =
-        ((List.range k).map fun i => (false, 2 * n + i + 1, [i, 2 * n + i])) ++
-          [(false, 2 * n + k + 1, [k, 2 * n + k])] := by
-      simp [List.range_succ]
-    rw [hsplit, GateCode.classicalRun_append, GateCode.classicalRun_cons, GateCode.classicalRun_nil]
-    have hstep (q : ℕ) :
-        readBit (GateCode.classicalStep (false, 2 * n + k + 1, [k, 2 * n + k]) sk) q =
-          if q = 2 * n + k + 1 ∧ 2 * n + k + 1 < W then
-            readBit sk q ^^ (readBit sk k && readBit sk (2 * n + k))
-          else readBit sk q := by
-      rw [GateCode.readBit_classicalStep]
-      simp only [GateCode.target_mk, GateCode.controls_mk, List.all_cons, List.all_nil,
-        Bool.and_true]
-      by_cases hcond : q = 2 * n + k + 1 ∧ 2 * n + k + 1 < W
-      · rw [decide_eq_true hcond, ite_eq_left hcond, Bool.true_and]
-      · rw [decide_eq_false hcond, ite_eq_right hcond, Bool.false_and, Bool.xor_false]
-    refine ⟨?_, fun q hq => ?_, fun q hq => ?_⟩
-    · rw [← Nat.add_assoc, hstep, ite_eq_left ⟨rfl, by omega⟩, hhigh (2 * n + k + 1) (by omega),
-        Bool.false_xor, hlow k (by omega), hprev, readBit_inputState (by omega) k]
-      have hklt : k < x.length := by omega
-      rw [List.take_succ_eq_append_getElem hklt, List.all_append, List.all_cons, List.all_nil,
-        Bool.and_true, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hklt, Option.getD_some,
-        id_eq, Bool.and_comm]
-    · rw [hstep, ite_eq_right (by omega), hlow q hq]
-    · rw [hstep, ite_eq_right (by omega), hhigh q (by omega)]
 
 private theorem readBit_finishCheckCodes_zero (n : ℕ) (z : Fin (3 * n + 3) → Bool)
     (hz2 : readBit z (3 * n + 2) = false) :
@@ -583,33 +501,6 @@ private theorem eval_controlled_reflectGate_embedState {n W : ℕ} (e : Fin n �
 
 /-! ### Exact completeness `1` and soundness `0` of `markedStateVerifier` -/
 
-private theorem eval_checkAllTrueCodes_embedState (n : ℕ) (x : List Bool) (ψ : Qubits n) :
-    let W := 3 * n + 3
-    let e : Fin n ↪ Fin W := blockEmb n (by omega : n + n ≤ W)
-    (Circuit.ofCodes W (checkAllTrueCodes n)).eval (embedState e (inputState W x) ψ) =
-      embedState e (GateCode.classicalRun (checkAllTrueCodes n) (inputState W x)) ψ := by
-  intro W e
-  have hprefix_ht : ∀ g ∈ checkAllTrueCodes n, ∀ i : Fin n, (e i : ℕ) ≠ g.2.1 := by
-    intro g hg i
-    simp only [e, blockEmb_apply_val]
-    rcases List.mem_cons.mp hg with rfl | hg
-    · dsimp only; omega
-    · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg
-      rw [List.mem_range] at hj
-      dsimp only
-      omega
-  have hprefix_hc : ∀ g ∈ checkAllTrueCodes n, ∀ i : Fin n, (e i : ℕ) ∉ g.2.2 := by
-    intro g hg i
-    simp only [e, blockEmb_apply_val]
-    rcases List.mem_cons.mp hg with rfl | hg
-    · simp
-    · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg
-      rw [List.mem_range] at hj
-      simp only [List.mem_cons, List.not_mem_nil, or_false]
-      omega
-  exact Circuit.eval_ofCodes_embedState (isClassical_checkAllTrueCodes n) e e
-    (inputState W x) _ (fun z => GateCode.classicalRun_glue e hprefix_ht hprefix_hc z _) ψ
-
 private theorem eval_markedVerifierInstructions (U : UnitaryOracle) (n : ℕ) (x : List Bool)
     (ψ : Qubits n) :
     let W := 3 * n + 3
@@ -618,13 +509,17 @@ private theorem eval_markedVerifierInstructions (U : UnitaryOracle) (n : ℕ) (x
         (embedState e (inputState W x) ψ) =
       (Circuit.ofCodes W (finishCheckCodes n)).eval
         ((UnitaryOracleCircuit.toCircuit W U (midInstructions n)).eval
-          (embedState e (GateCode.classicalRun (checkAllTrueCodes n) (inputState W x)) ψ)) := by
+          (embedState e
+            (GateCode.classicalRun (GateCode.checkAllTrueCodes (2 * n) n) (inputState W x))
+            ψ)) := by
   intro W e
   unfold markedVerifierInstructions
   rw [UnitaryOracleCircuit.toCircuit_append, UnitaryOracleCircuit.toCircuit_append,
     Circuit.eval_append, Circuit.eval_append,
     UnitaryOracleCircuit.toCircuit_map_gateCode, UnitaryOracleCircuit.toCircuit_map_gateCode,
-    eval_checkAllTrueCodes_embedState]
+    eval_checkAllTrueCodes_embedState (by omega) (by omega) e
+      (fun i => by simp only [e, blockEmb_apply_val]; omega)
+      (fun i => by simp only [e, blockEmb_apply_val]; omega)]
 
 private theorem eval_finishCheckCodes_apply (n : ℕ) (midState : Qubits (3 * n + 3))
     (y : Fin (3 * n + 3) → Bool) :
@@ -894,10 +789,15 @@ theorem markedStateVerifier_acceptProb_yes {n : ℕ} (hn : 1 ≤ n) {U : Unitary
   let W := 3 * n + 3
   set e : Fin n ↪ Fin W := blockEmb n (by omega : n + n ≤ W)
   set k : Fin W := ⟨3 * n + 1, by omega⟩
-  set s₁ := GateCode.classicalRun (checkAllTrueCodes n) (inputState W x)
-  obtain ⟨h3n, h3n1, h3n2, _⟩ := classicalRun_checkAllTrueCodes n x hlen
+  set s₁ := GateCode.classicalRun (GateCode.checkAllTrueCodes (2 * n) n) (inputState W x)
+  obtain ⟨h3n, _, hhigh⟩ := GateCode.classicalRun_checkAllTrueCodes (W := W) (offset := 2 * n)
+    (by omega) (by omega) x hlen
+  have h3n' : readBit s₁ (3 * n) = x.all id := by
+    simpa only [show 2 * n + n = 3 * n by omega] using h3n
+  have h3n1 : readBit s₁ (3 * n + 1) = false := hhigh (3 * n + 1) (by omega)
+  have h3n2 : readBit s₁ (3 * n + 2) = false := hhigh (3 * n + 2) (by omega)
   have hall_true : x.all id = true := by simp [x]
-  rw [hall_true] at h3n
+  rw [hall_true] at h3n'
   have hs₁k : s₁ k = false := by rwa [← readBit_of_lt s₁ (by omega : 3 * n + 1 < W)]
   rw [eval_markedVerifierInstructions, eval_midInstructions_reflectGate hψ hUn s₁ hs₁k]
   refine measureProb_finishCheckCodes_eq_one (by rw [LinearIsometry.norm_map, hψ]) fun z hmz => ?_
@@ -914,7 +814,7 @@ theorem markedStateVerifier_acceptProb_yes {n : ℕ} (hn : 1 ≤ n) {U : Unitary
   refine ⟨?_, ?_, ?_⟩
   · rw [hbit (3 * n) (by omega) (by omega),
       Function.update_of_ne (Fin.ne_of_val_ne (by dsimp [k]; omega)),
-      ← readBit_of_lt s₁ (by omega), h3n]
+      ← readBit_of_lt s₁ (by omega), h3n']
   · rw [hbit (3 * n + 1) (by omega) (by omega), Function.update_self]
   · rw [hbit (3 * n + 2) (by omega) (by omega),
       Function.update_of_ne (Fin.ne_of_val_ne (by dsimp [k]; omega)),
@@ -928,7 +828,7 @@ private theorem markedStateVerifier_acceptProb_pos_eq (U : UnitaryOracle) (x : L
     let e : Fin n ↪ Fin W := blockEmb n (by omega : n + n ≤ W)
     let ψ : Qubits n :=
       WithLp.toLp 2 fun z => w.ofLp (z ∘ Fin.cast (markedStateVerifier_witnessLength_pos hx))
-    let s₁ := GateCode.classicalRun (checkAllTrueCodes n) (inputState W x)
+    let s₁ := GateCode.classicalRun (GateCode.checkAllTrueCodes (2 * n) n) (inputState W x)
     markedStateVerifier.acceptProb U x w =
       measureProb
         ((Circuit.ofCodes W (finishCheckCodes n)).eval
@@ -972,9 +872,12 @@ theorem markedStateVerifier_acceptProb_no_of_not_all_true (U : UnitaryOracle) (x
       let n := x.length
       let W := 3 * n + 3
       let e : Fin n ↪ Fin W := blockEmb n (by omega : n + n ≤ W)
-      set s₁ := GateCode.classicalRun (checkAllTrueCodes n) (inputState W x)
-      obtain ⟨h3n, _, h3n2, _⟩ := classicalRun_checkAllTrueCodes n x rfl
-      rw [hall] at h3n
+      set s₁ := GateCode.classicalRun (GateCode.checkAllTrueCodes (2 * n) n) (inputState W x)
+      obtain ⟨h3n, _, hhigh⟩ := GateCode.classicalRun_checkAllTrueCodes (W := W) (offset := 2 * n)
+        (n := n) (by omega) (by omega) x rfl
+      have h3n' : readBit s₁ (3 * n) = false := by
+        simpa only [show 2 * n + n = 3 * n by omega, hall] using h3n
+      have h3n2 : readBit s₁ (3 * n + 2) = false := hhigh (3 * n + 2) (by omega)
       refine measureProb_finishCheckCodes_eq_zero fun z hmz => ?_
       have hzero_bit (p : ℕ) (hp : p < W) (hor : p = 3 * n ∨ p = 3 * n + 2)
           (hs₁p : readBit s₁ p = false) : readBit z p = false := by
@@ -995,7 +898,7 @@ theorem markedStateVerifier_acceptProb_no_of_not_all_true (U : UnitaryOracle) (x
               (by rw [htrue, hz'p]; decide), zero_mul]
         · rw [embedState_apply, ite_eq_right hz', mul_zero]
       exact ⟨hzero_bit (3 * n + 2) (by omega) (Or.inr rfl) h3n2,
-        Or.inl (hzero_bit (3 * n) (by omega) (Or.inl rfl) h3n)⟩
+        Or.inl (hzero_bit (3 * n) (by omega) (Or.inl rfl) h3n')⟩
 
 /-- Exact soundness `= 0` when `U x.length = 1` (for any input `x` and any witness `w`). -/
 theorem markedStateVerifier_acceptProb_no_of_one {U : UnitaryOracle} (x : List Bool)
@@ -1009,8 +912,11 @@ theorem markedStateVerifier_acceptProb_no_of_one {U : UnitaryOracle} (x : List B
     let e : Fin n ↪ Fin W := blockEmb n (by omega : n + n ≤ W)
     let ψ : Qubits n :=
       WithLp.toLp 2 fun z => w.ofLp (z ∘ Fin.cast (markedStateVerifier_witnessLength_pos hx))
-    set s₁ := GateCode.classicalRun (checkAllTrueCodes n) (inputState W x)
-    obtain ⟨_, h3n1, h3n2, _⟩ := classicalRun_checkAllTrueCodes n x rfl
+    set s₁ := GateCode.classicalRun (GateCode.checkAllTrueCodes (2 * n) n) (inputState W x)
+    obtain ⟨_, _, hhigh⟩ := GateCode.classicalRun_checkAllTrueCodes (W := W) (offset := 2 * n)
+      (n := n) (by omega) (by omega) x rfl
+    have h3n1 : readBit s₁ (3 * n + 1) = false := hhigh (3 * n + 1) (by omega)
+    have h3n2 : readBit s₁ (3 * n + 2) = false := hhigh (3 * n + 2) (by omega)
     have hqwf := witnessWireList_wellFormed n
     have hq_id (φ : Qubits W) :
         (UnitaryOracleCircuit.toCircuit W U

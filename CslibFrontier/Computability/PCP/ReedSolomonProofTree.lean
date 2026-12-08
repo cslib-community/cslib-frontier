@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonRowsColumns
+import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.FieldTheory.Finiteness
 
 /-!
@@ -235,8 +236,7 @@ private theorem card_disagreements_eq_hammingDist {S : Set F} (hS : S.Finite) (f
       hammingDist (fun x : hS.toFinset => f x) (fun x : hS.toFinset => g x) := by
   let e : {x : S // f x ≠ g x} ≃ {x : hS.toFinset // f x ≠ g x} :=
     Equiv.subtypeEquiv hS.subtypeEquivToFinset (fun _ => Iff.rfl)
-  refine (Nat.card_congr e).trans ?_
-  rw [Nat.card_eq_fintype_card, Fintype.card_subtype, hammingDist]
+  exact (Nat.card_congr e).trans (natCard_ne_eq_hammingDist _ _)
 
 /-- Given a low-bidegree fit on the common grid and a low-degree fit on each enlarged row,
 the input graph is close to a Reed–Solomon codeword. The bound sums the enlarged-row fit

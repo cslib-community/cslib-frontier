@@ -649,11 +649,8 @@ theorem succProbability_schnorrDirectProbGame_le (setup : ℕ → PMF F.Desc) (k
     (Game.succProbability (F.schnorrDirectProbGame setup k A n) : ℝ) ≤
       1 / 2 ^ n + 1 / 2 ^ k n +
         √(Game.succProbability (F.discreteLogGame setup (A.rewind k) n)) := by
-  game_trans [F.schnorrDirectGame setup k A n]
-    using [F.advantage_schnorrDirectProbGame_schnorrDirectGame_le setup k A n,
-      succProbability_schnorrDirectGame_le_ideal setup k A n hkq]
-  push_cast
-  exact le_of_eq (by ring)
+  game_trans using [F.advantage_schnorrDirectProbGame_schnorrDirectGame_le setup k A n,
+    succProbability_schnorrDirectGame_le_ideal setup k A n hkq]
 
 /-- **Schnorr identification is secure against direct attacks under the discrete-logarithm
 assumption** ([BonehShoup2023], Theorem 19.1), with its native key generator `schnorrSigKeyGen`.
@@ -800,9 +797,8 @@ theorem advantage_schnorrEavesdropProbGame_schnorrDirectGame_le
     (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ) (A : F.SchnorrEavesdropAdversary) (n : ℕ) :
     Game.advantage (F.schnorrEavesdropProbGame setup k Q A n)
       (F.schnorrDirectGame setup k (A.toDirect k Q) n) ≤ (2 * Q n + 1) / 2 ^ n := by
-  game_trans [F.schnorrEavesdropGame setup k Q A n]
-    using [F.advantage_schnorrEavesdropProbGame_schnorrEavesdropGame_le setup k Q A n,
-      F.advantage_schnorrEavesdropGame_schnorrDirectGame_le setup k Q A n]
+  game_trans using [F.advantage_schnorrEavesdropProbGame_schnorrEavesdropGame_le setup k Q A n,
+    F.advantage_schnorrEavesdropGame_schnorrDirectGame_le setup k Q A n]
 
 /-- Concrete bound for the native eavesdropping attack: at each security parameter where every
 supported group has at least `2 ^ k n` elements, an eavesdropper's success probability in
@@ -817,11 +813,8 @@ theorem succProbability_schnorrEavesdropProbGame_le
     (Game.succProbability (F.schnorrEavesdropProbGame setup k Q A n) : ℝ) ≤
       (2 * Q n + 1) / 2 ^ n + 1 / 2 ^ k n +
         √(Game.succProbability (F.discreteLogGame setup ((A.toDirect k Q).rewind k) n)) := by
-  game_trans [F.schnorrDirectGame setup k (A.toDirect k Q) n]
-    using [F.advantage_schnorrEavesdropProbGame_schnorrDirectGame_le setup k Q A n,
-      succProbability_schnorrDirectGame_le_ideal setup k (A.toDirect k Q) n hkq]
-  push_cast
-  exact le_of_eq (by ring)
+  game_trans using [F.advantage_schnorrEavesdropProbGame_schnorrDirectGame_le setup k Q A n,
+    succProbability_schnorrDirectGame_le_ideal setup k (A.toDirect k Q) n hkq]
 
 variable (F) in
 /-- Schnorr identification with challenge length `k` is secure against eavesdropping attacks

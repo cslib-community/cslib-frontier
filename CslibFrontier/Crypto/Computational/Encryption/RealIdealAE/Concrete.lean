@@ -196,19 +196,7 @@ theorem cca_indistinguishableWithin_queries
     exact_mod_cast cpa_indistinguishableWithin_queries E hAE n r.1 _
       (SymmetricCipher.isQueryBounded_ccaToCPAAdversary_of_isEncryptionQueryBounded ctBound
         adversary n [] hadv.1)
-  have htri : (Game.advantage (ProbComp.eval (E.ccaGame adversary false n))
-      (ProbComp.eval (E.ccaGame adversary true n)) : ℝ) ≤
-      (r.2 : ℝ) * εAE n (r.1, 1) + 2 * (εAE n (r.1, 0) : ℝ) + (r.2 : ℝ) * εAE n (r.1, 1) := by
-    game_trans
-      [ProbComp.eval (E.ccaRejectGame adversary false n),
-       ProbComp.eval (E.ccaRejectGame adversary true n)]
-      using [hbit false, hcpa, hbit true]
-  have hfin : (Game.advantage (ProbComp.eval (E.ccaGame adversary false n))
-      (ProbComp.eval (E.ccaGame adversary true n)) : ℝ) ≤
-      ((2 * εAE n (r.1, 0) + 2 * (r.2 : ℝ≥0) * εAE n (r.1, 1) : ℝ≥0) : ℝ) := by
-    refine htri.trans_eq ?_
-    push_cast
-    ring
-  exact_mod_cast hfin
+  rw [← NNReal.coe_le_coe]
+  game_trans using [hbit false, hcpa, hbit true]
 
 end Cslib.Crypto

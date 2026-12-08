@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PPT
@@ -108,9 +109,9 @@ private theorem eval_distinguishing_padDistinguisher (g : List Bool → List Boo
     simp [PMF.map, Function.comp_def]
   constructor
   · simp only [distinguishingGame_eq_bind, hardCoreIdeal, generatorEnsemble, padDistinguisher,
-      ProbComp.eval_bind, BitString.eval_sampleList, hbit, PMF.monad_bind_eq_bind]
+      BitString.eval_sampleList, hbit, pmf_norm]
     rw [show 2 * k + spare = k + (k + spare) by omega, BitString.uniformList_add]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun v hv => ?_
     refine PMF.bind_congr_on_support _ _ _ fun z hz => ?_
     have hvl := BitString.length_of_mem_support_uniformList hv
@@ -119,11 +120,11 @@ private theorem eval_distinguishing_padDistinguisher (g : List Bool → List Boo
       simp only [GoldreichLevin.paddedFunction, List.length_append, hvl, hzl]
       rw [show (k + (k + spare)) / 2 = k by omega, List.take_left' hvl, List.drop_left' hvl]
     simp only [hpad]
-  · simp only [distinguishingGame_eq_bind, padDistinguisher, ProbComp.eval_bind,
-      BitString.eval_sampleList, hbit, PMF.monad_bind_eq_bind]
+  · simp only [distinguishingGame_eq_bind, padDistinguisher, BitString.eval_sampleList, hbit,
+      pmf_norm]
     rw [BitString.uniformList_snoc, show 2 * k + spare = k + (k + spare) by omega,
       BitString.uniformList_add]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [pmf_norm]
 
 /-- Exact concrete advantage identity between the Goldreich–Levin `hardCoreIdeal` hybrid and
 `BitString.uniformList (n + 1)` at length `n`, equating the distinguishing advantage of

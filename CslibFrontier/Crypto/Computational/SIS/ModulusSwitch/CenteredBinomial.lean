@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling.Concentration
 public import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
@@ -123,9 +124,7 @@ private theorem family_budget (t : ℕ) :
     rw [pow_succ]
     ring
   rw [hexact, abs_zero, add_zero]
-  have hr : (8 : ℚ) * t ^ 3 + t ^ 2 + 4 * t + 1 ≤ 2 * moduleLWECBDRadius t := by
-    exact_mod_cast radius_lower t
-  nlinarith
+  cast_nlinarith [radius_lower t]
 
 /-- In the actual retained-secret experiment, growing rank and degree cost the full
 `(2*t+1)*t` coefficient union factor. This is a correctness bound for every message. -/

@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.Internal
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -370,6 +369,9 @@ theorem AugMem.of_outside {inst : SparseInstance} {bOff : ℕ}
   .seq (ram[ limit ← rk + one; idx ← #0 ])
     (.loop (.lt idx limit) copyAugBody)
 
+private theorem copyAugBody_preserves : ∀ i : Fin 34, i.val < 26 → copyAugBody.Preserves i := by
+  decide +kernel
+
 private theorem exec_copyAugCode {w bOff k : ℕ} {inst : SparseInstance}
     (augPairs stackPairs : List (Fin inst.m × Fin inst.r))
     (x : Data 34) (hb : BaseRegs inst bOff x)
@@ -394,74 +396,51 @@ private theorem exec_copyAugCode {w bOff k : ℕ} {inst : SparseInstance}
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 6 * inst.m + 6 ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + 4 * inst.r + 6 * inst.m + 6) →
         y.mem a = x.mem a) := by
-  obtain ⟨s₀, he₀, rfl⟩ : ∃ s₀, ExecWithin w
-      (ram[ limit ← rk + one; idx ← #0 ] : Code .standard 34) x s₀ 2 ∧
-      s₀ = (x.set limit (k + 1)).set idx 0 := by
-    refine WP.exists_execWithin ?_
-    wram_exec [hrk, hb.hone]
-    rfl
+  refine WP.exists_execWithin ?_
+  wram_exec * [copyAugCode, hb.hone]
   let P (t : ℕ) (y : Data 34) : Prop :=
-    t ≤ k + 1 ∧
-      (∀ i : Fin 34, i.val < 26 → y.regs i = x.regs i) ∧
-      y.regs active = 1 ∧
-      y.regs limit = k + 1 ∧
-      y.regs augLen = augPairs.length + t ∧
+    y.regs augLen = augPairs.length + t ∧
       AugMem inst bOff (augPairs ++ stackPairs.take t) y.mem ∧
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 6 * inst.m + 6 ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + 4 * inst.r + 6 * inst.m + 6) →
         y.mem a = x.mem a)
-  have hP₀ : P 0 ((x.set limit (k + 1)).set idx 0) := by
-    refine ⟨Nat.zero_le _, fun i hi => by wram_simp, by wram_simp [hact], by wram_simp,
-      by wram_simp [haugLen], ?_, fun _ _ => rfl⟩
-    simpa using haugM
-  have hbody (y : Data 34) (hy : P (y.regs idx) y) (hlt : y.regs idx < k + 1) :
-      ∃ z, ExecWithin w copyAugBody y z 10 ∧ P (y.regs idx + 1) z ∧
-        z.regs idx = y.regs idx + 1 := by
-    obtain ⟨_, hr, hact_y, hlim_y, hal_y, haug_y, hf_y⟩ := hy
-    have hby : BaseRegs inst bOff y := hb.of_eq fun i hi => hr i (by omega)
-    have hlt_st : y.regs idx < stackPairs.length := by omega
-    have hsu : y.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 3 * inst.m + y.regs idx) =
-        (stackPairs[y.regs idx]'hlt_st).1.val :=
-      (hf_y _ (by omega)).trans (hstackM (y.regs idx) hlt).1
-    have hsv :
-        y.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 4 * inst.m + 2 + y.regs idx) =
-          (stackPairs[y.regs idx]'hlt_st).2.val :=
-      (hf_y _ (by omega)).trans (hstackM (y.regs idx) hlt).2
-    refine WP.exists_execWithin ?_
-    wram_exec [copyAugBody,
-      hby.hbStackU, hby.hbAugU, hby.hbStackV, hby.hbAugV, hby.hone, hal_y, hsu, hsv]
-    have htake_eq : augPairs ++ stackPairs.take (y.regs idx + 1) =
-        (augPairs ++ stackPairs.take (y.regs idx)) ++ [stackPairs[y.regs idx]'hlt_st] := by
+  refine WP.loop_count (N := k + 1) (T := 10) P (by decide) (by wram_simp) (by wram_simp)
+    ⟨by wram_simp [haugLen], by simpa using haugM, fun _ _ => rfl⟩ ?_ ?_
+  · intro t hlt v m hidx ⟨hal_y, haug_y, hf_y⟩
+    rw [Data.havoc_mem] at haug_y hf_y
+    wram_simp at hidx hal_y
+    have hlt_st : t < stackPairs.length := by omega
+    have hsu : m (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 3 * inst.m + t) =
+        (stackPairs[t]'hlt_st).1.val := (hf_y _ (by omega)).trans (hstackM t hlt).1
+    have hsv : m (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 4 * inst.m + 2 + t) =
+        (stackPairs[t]'hlt_st).2.val := (hf_y _ (by omega)).trans (hstackM t hlt).2
+    wram_exec * [copyAugBody, hb.hbStackU, hb.hbAugU, hb.hbStackV, hb.hbAugV, hb.hone,
+      hidx, hal_y, hsu, hsv]
+    have htake_eq : augPairs ++ stackPairs.take (t + 1) =
+        (augPairs ++ stackPairs.take t) ++ [stackPairs[t]'hlt_st] := by
       rw [List.take_add_one, List.getElem?_eq_getElem hlt_st, Option.toList_some,
         ← List.append_assoc]
-    refine ⟨⟨by omega,
-      fun i hi => by wram_simp [hr i hi],
-      by wram_simp [hact_y],
-      by wram_simp [hlim_y],
-      by wram_simp [hal_y, Nat.add_assoc],
-      ?_,
-      fun a ha => by wram_simp [hf_y a ha]⟩,
-      by wram_simp⟩
+    refine ⟨by wram_simp [hidx], by wram_simp [hal_y, Nat.add_assoc], ?_,
+      fun a ha => by wram_simp [hf_y a ha]⟩
     intro i hi
-    have hlen_old : (augPairs ++ stackPairs.take (y.regs idx)).length =
-        augPairs.length + y.regs idx := by
+    have hlen_old : (augPairs ++ stackPairs.take t).length = augPairs.length + t := by
       rw [List.length_append, List.length_take_of_le (by omega)]
-    by_cases hlt_i : i < augPairs.length + y.regs idx
+    by_cases hlt_i : i < augPairs.length + t
     · simp only [htake_eq, List.getElem_append_left (hlen_old.symm ▸ hlt_i)]
       wram_simp
       exact haug_y i (hlen_old.symm ▸ hlt_i)
-    · have hi_lt : i < augPairs.length + y.regs idx + 1 := by
+    · have hi_lt : i < augPairs.length + t + 1 := by
         rwa [htake_eq, List.length_append, List.length_singleton, hlen_old] at hi
-      obtain rfl : i = augPairs.length + y.regs idx := by omega
+      obtain rfl : i = augPairs.length + t := by omega
       simp only [htake_eq, List.getElem_append_right (le_of_eq hlen_old), hlen_old, Nat.sub_self,
         List.getElem_singleton]
       wram_simp
-  obtain ⟨y, hl, hPend, _⟩ := ExecWithin.loop_count P (fun y hy => hy.2.2.2.1) hbody
-    (x := (x.set limit (k + 1)).set idx 0) (by simp) (by simpa using hP₀)
-  obtain ⟨_, hr, hact', _, hal', haug', hf'⟩ := hPend
-  rw [List.take_of_length_le (by omega)] at haug'
-  refine ⟨y, (he₀.seq hl).mono (by simp; omega), hr, hact',
-    by rw [List.length_append, hlen_st]; exact hal', haug', hf'⟩
+  · intro v m _ ⟨hal', haug', hf'⟩
+    rw [List.take_of_length_le (by omega)] at haug'
+    refine ⟨by wram_simp; omega, fun i hi => ?_, by wram_simp [hact],
+      by rw [List.length_append, hlen_st]; exact hal', haug', hf'⟩
+    rw [Data.havoc_regs_of_preserves (copyAugBody_preserves i hi)]
+    wram_simp
 
 /-! ## Explicit-stack DFS step and frame invariant -/
 
@@ -604,11 +583,11 @@ theorem exec_dfsStep_pop {w bOff k d : ℕ} {inst : SparseInstance}
     have hsp0 : x.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 5 * inst.m + 4) =
         inst.offset u.val + pre.length := by
       simpa using hfr.hsp
-    wram_exec [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hone, hfr.hb.hzero,
-      hfr.hrd, hsu0, hoff_u1, hsp0, hnl]
+    wram_exec * [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hone, hfr.hb.hzero,
+      hfr.hrd, hnl]
     exact ⟨fun i hi => by wram_simp, by wram_simp [hfr.hal], by wram_simp, rfl⟩
-  · wram_exec [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hone, hfr.hb.hzero,
-      hfr.hrd, hfr.hsu, hoff_u1, hfr.hsp, hnl, hd0]
+  · wram_exec * [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hone, hfr.hb.hzero,
+      hfr.hrd, hfr.hsu, hfr.hsp, hnl, hd0]
     exact ⟨fun i hi => by wram_simp, by wram_simp [hfr.hal],
       by rw [ite_eq_right hd0]; exact ⟨by wram_simp [hfr.hact], by wram_simp⟩, rfl⟩
 
@@ -667,9 +646,8 @@ theorem exec_dfsStep_skip {w bOff k d : ℕ} {inst : SparseInstance}
     · have hvis_v :
           x.mem (bOff + inst.m + 1 + inst.numEdges + inst.r + 3 * inst.m + v.val) = 1 := by
         rw [hfr.hvisM v, ite_eq_left hvv_t]
-      wram_exec [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
-        hfr.hb.hbVis, hfr.hb.hone, hfr.hb.hzero, hfr.hrd, hfr.hsu, hoff_u1, hfr.hsp,
-        hlt_lim, hedge_v, hvis_v]
+      wram_exec * [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
+        hfr.hb.hbVis, hfr.hb.hone, hfr.hb.hzero, hfr.hrd, hfr.hsu, hfr.hsp, hlt_lim]
       exact ⟨fun i hi => by wram_simp, by wram_simp [hfr.hrd], by wram_simp [hfr.hal],
         by wram_simp [hfr.hact], rfl⟩
     · have hvv_f : vget vis v = false := Bool.eq_false_iff.mpr hvv_t
@@ -678,10 +656,9 @@ theorem exec_dfsStep_skip {w bOff k d : ℕ} {inst : SparseInstance}
       rcases hcond with h | ⟨_, hmv, hd_ne⟩ | ⟨_, w₀, hmv, hnot⟩
       · exact absurd h hvv_t
       · have henc_m : encodeOptFin (vget mate v) = inst.m := by simp [hmv, encodeOptFin]
-        wram_exec [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
+        wram_exec * [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
           hfr.hb.hbVis, hfr.hb.hbColMate, hfr.hb.hrm, hfr.hb.hone, hfr.hb.hzero,
-          hfr.hrd, hfr.hrk, hd_ne, hfr.hsu, hoff_u1, hfr.hsp, hlt_lim, hedge_v, hvis_v,
-          hmate_v, henc_m]
+          hfr.hrd, hfr.hrk, hd_ne, hfr.hsu, hfr.hsp, hlt_lim, henc_m]
         exact ⟨fun i hi => by wram_simp, by wram_simp [hfr.hrd], by wram_simp [hfr.hal],
           by wram_simp [hfr.hact], rfl⟩
       · have hw_lt := w₀.isLt
@@ -697,16 +674,15 @@ theorem exec_dfsStep_skip {w bOff k d : ℕ} {inst : SparseInstance}
               simp only [encodeDist]
               intro heq
               exact hdw (by rw [h]; congr 1; omega)
-          wram_exec [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
+          wram_exec * [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
             hfr.hb.hbVis, hfr.hb.hbColMate, hfr.hb.hbDist, hfr.hb.hrm, hfr.hb.hone,
-            hfr.hb.hzero, hfr.hb.htwo, hfr.hrd, hfr.hrk, hd_lt, hfr.hsu, hoff_u1, hfr.hsp,
-            hlt_lim, hedge_v, hvis_v, hmate_v, henc_m, hw_ne, hdist_w, henc_ne]
+            hfr.hb.hzero, hfr.hb.htwo, hfr.hrd, hfr.hrk, hd_lt, hfr.hsu, hfr.hsp,
+            hlt_lim, henc_m, hw_ne, henc_ne]
           exact ⟨fun i hi => by wram_simp, by wram_simp [hfr.hrd], by wram_simp [hfr.hal],
             by wram_simp [hfr.hact], rfl⟩
-        · wram_exec [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
+        · wram_exec * [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
             hfr.hb.hbVis, hfr.hb.hbColMate, hfr.hb.hrm, hfr.hb.hone, hfr.hb.hzero,
-            hfr.hrd, hfr.hrk, hd_lt, hfr.hsu, hoff_u1, hfr.hsp, hlt_lim, hedge_v, hvis_v,
-            hmate_v, henc_m, hw_ne]
+            hfr.hrd, hfr.hrk, hd_lt, hfr.hsu, hfr.hsp, hlt_lim, henc_m, hw_ne]
           exact ⟨fun i hi => by wram_simp, by wram_simp [hfr.hrd], by wram_simp [hfr.hal],
             by wram_simp [hfr.hact], rfl⟩
   obtain ⟨x₁, he_skip, hr₁, hrd₁, hal₁, hact₁, hmem₁⟩ := hraw
@@ -769,58 +745,42 @@ theorem exec_dfsStep_accept {w bOff k : ℕ} {inst : SparseInstance}
     have := hcov_acc.length_le
     simp only [List.length_append, List.length_singleton, hplen] at this
     omega
-  have hstep : ∃ z, ExecWithin w dfsStepBody x z (12 * (k + 1) + 29) ∧
-      (∀ i : Fin 34, i.val < 25 → z.regs i = x.regs i) ∧
-      z.regs active = 0 ∧
-      z.regs augLen = (augPairs ++ (path ++ [(u, v)])).length ∧
-      VisMem inst bOff (vset vis v true) z.mem ∧
-      AugMem inst bOff (augPairs ++ (path ++ [(u, v)])) z.mem ∧
-      (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges + inst.r + 3 * inst.m ≤ a ∧
-          a < bOff + inst.m + 1 + inst.numEdges + 4 * inst.r + 6 * inst.m + 6) →
-        z.mem a = x.mem a) := by
-    refine WP.exists_execWithin ?_
-    wram_exec [dfsStepBody, hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
-      hfr.hb.hbVis, hfr.hb.hbColMate, hfr.hb.hbStackV, hfr.hb.hrm, hfr.hb.hone, hfr.hb.hzero,
-      hfr.hrd, hfr.hrk, hfr.hsu, hoff_u1, hfr.hsp, hlt_lim, hedge_v, hvis_v, hmate_v, henc_m]
-    refine WP.name fun x_mid hx_mid => ?_
-    have hb_mid : BaseRegs inst bOff x_mid :=
-      hfr.hb.of_eq fun i hi => by subst hx_mid; wram_simp
-    have hrk_mid : x_mid.regs rk = k := by subst hx_mid; wram_simp [hfr.hrk]
-    have hal_mid : x_mid.regs augLen = augPairs.length := by subst hx_mid; wram_simp [hfr.hal]
-    have hact_mid : x_mid.regs active = 1 := by subst hx_mid; wram_simp [hfr.hact]
-    have haug_mid : AugMem inst bOff augPairs x_mid.mem :=
-      hfr.haugM.of_outside (by omega) fun a ha => by subst hx_mid; wram_simp
-    have hstack_mid := stack_snoc (inst := inst) (bOff := bOff) (d := k) (u := u) (v := v)
-      (mem' := x_mid.mem) hplen hfr.hstack hfr.hsu
-      (fun i hi => by subst hx_mid; wram_simp)
-      (fun i hi => by subst hx_mid; wram_simp)
-      (by subst hx_mid; wram_simp)
-    obtain ⟨y_cp, he_cp, hr_cp, hact_cp, hal_cp, haug_cp, hf_cp⟩ :=
-      exec_copyAugCode augPairs (path ++ [(u, v)]) x_mid hb_mid hrk_mid hal_mid
-        hact_mid (by simp [hplen]) hk_le haug_fit haug_mid hstack_mid hfit
-    refine WP.of_execWithin he_cp ?_
-    have hz_mid : y_cp.regs zero = 0 := (hr_cp zero (by decide)).trans hb_mid.hzero
-    wram_exec [hz_mid]
-    subst hx_mid
-    refine ⟨fun i hi => ?_, by wram_simp, by wram_simp [hal_cp], ?_, haug_cp, fun a ha => ?_⟩
-    · have hrcp := hr_cp i (by omega)
-      wram_simp [hrcp]
-    · refine hfr.hvisM.vset_true v ?_ fun v₀ hne => ?_
-      · rw [Data.set_mem, hf_cp _ (by omega)]
-        wram_simp
-      · have := v₀.isLt
-        have hne_val : v₀.val ≠ v.val := fun h => hne (Fin.ext h)
-        rw [Data.set_mem, hf_cp _ (by omega)]
-        wram_simp
-    · rw [Data.set_mem, hf_cp a (by omega)]
+  refine WP.exists_execWithin (WP.loop_iter hc_loop ?_)
+  wram_exec * [dfsStepBody, hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
+    hfr.hb.hbVis, hfr.hb.hbColMate, hfr.hb.hbStackV, hfr.hb.hrm, hfr.hb.hone, hfr.hb.hzero,
+    hfr.hrd, hfr.hrk, hfr.hsu, hfr.hsp, hlt_lim, henc_m]
+  refine WP.name fun x_mid hx_mid => ?_
+  have hb_mid : BaseRegs inst bOff x_mid :=
+    hfr.hb.of_eq fun i hi => by subst hx_mid; wram_simp
+  have hrk_mid : x_mid.regs rk = k := by subst hx_mid; wram_simp [hfr.hrk]
+  have hal_mid : x_mid.regs augLen = augPairs.length := by subst hx_mid; wram_simp [hfr.hal]
+  have hact_mid : x_mid.regs active = 1 := by subst hx_mid; wram_simp [hfr.hact]
+  have haug_mid : AugMem inst bOff augPairs x_mid.mem :=
+    hfr.haugM.of_outside (by omega) fun a ha => by subst hx_mid; wram_simp
+  have hstack_mid := stack_snoc (inst := inst) (bOff := bOff) (d := k) (u := u) (v := v)
+    (mem' := x_mid.mem) hplen hfr.hstack hfr.hsu
+    (fun i hi => by subst hx_mid; wram_simp)
+    (fun i hi => by subst hx_mid; wram_simp)
+    (by subst hx_mid; wram_simp)
+  wram_call (exec_copyAugCode augPairs (path ++ [(u, v)]) x_mid hb_mid hrk_mid hal_mid
+    hact_mid (by simp [hplen]) hk_le haug_fit haug_mid hstack_mid hfit)
+    with y_cp ⟨hr_cp, hact_cp, hal_cp, haug_cp, hf_cp⟩
+  have hz_mid : y_cp.regs zero = 0 := (hr_cp zero (by decide)).trans hb_mid.hzero
+  wram_exec *
+  refine WP.loop_exit (by wram_simp [Cond.holds_eq, (hr_cp one (by decide)).trans hb_mid.hone]) ?_
+  subst hx_mid
+  refine ⟨by omega, fun i hi => ?_, by wram_simp [hal_cp], ?_, haug_cp, fun a ha => ?_⟩
+  · have hrcp := hr_cp i (by omega)
+    wram_simp [hrcp]
+  · refine hfr.hvisM.vset_true v ?_ fun v₀ hne => ?_
+    · rw [Data.set_mem, hf_cp _ (by omega)]
       wram_simp
-  obtain ⟨z, he_step, hr_z, hact_z, hal_z, hvis_z, haug_z, hf_z⟩ := hstep
-  have hc_exit : ¬(Cond.eq active one).Holds z := by
-    rw [Cond.holds_eq, hact_z, (hr_z one (by decide)).trans hfr.hb.hone]
-    simp
-  have he_exit := ExecWithin.loop_exit (body := dfsStepBody) (w := w) hc_exit
-  exact ⟨z, (ExecWithin.loop_iter hc_loop he_step he_exit).mono (by omega),
-    hr_z, hal_z, hvis_z, haug_z, hf_z⟩
+    · have := v₀.isLt
+      have hne_val : v₀.val ≠ v.val := fun h => hne (Fin.ext h)
+      rw [Data.set_mem, hf_cp _ (by omega)]
+      wram_simp
+  · rw [Data.set_mem, hf_cp a (by omega)]
+    wram_simp
 
 theorem exec_dfsStep_push {w bOff k d : ℕ} {inst : SparseInstance}
     {mate : Vector (Option (Fin inst.m)) inst.r} {dist : Vector (Option ℕ) inst.m}
@@ -874,11 +834,10 @@ theorem exec_dfsStep_push {w bOff k d : ℕ} {inst : SparseInstance}
         inst.offset w₀.val ∧
       (∀ a, DfsSubtreeOutside inst bOff d a → x_push.mem a = x.mem a) := by
     refine WP.exists_execWithin ?_
-    wram_exec [dfsStepBody,
-      hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges, hfr.hb.hbVis,
-      hfr.hb.hbColMate, hfr.hb.hbDist, hfr.hb.hbStackV, hfr.hb.hrm, hfr.hb.hone, hfr.hb.hzero,
-      hfr.hb.htwo, hfr.hrd, hfr.hrk, hd_lt_k, hfr.hsu, hoff_u1, hfr.hsp, hlt_lim, hedge_v,
-      hvis_v, hmate_v, henc_m, hw_ne, hdist_w, henc_dw, hoff_w]
+    wram_exec * [dfsStepBody, hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
+      hfr.hb.hbVis, hfr.hb.hbColMate, hfr.hb.hbDist, hfr.hb.hbStackV, hfr.hb.hrm, hfr.hb.hone,
+      hfr.hb.hzero, hfr.hb.htwo, hfr.hrd, hfr.hrk, hd_lt_k, hfr.hsu, hfr.hsp, hlt_lim, henc_m,
+      hw_ne, henc_dw]
     refine ⟨fun i hi => by wram_simp, by wram_simp, by wram_simp [hfr.hal],
       by wram_simp [hfr.hact], ?_, ?_, by wram_simp, by wram_simp; simp [Nat.add_assoc],
       by wram_simp, fun a ha => by simp only [DfsSubtreeOutside] at ha; wram_simp⟩

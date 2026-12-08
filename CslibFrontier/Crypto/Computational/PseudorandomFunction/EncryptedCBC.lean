@@ -87,10 +87,11 @@ theorem PseudorandomFunction.ecbc_indistinguishable
   have hCBC := (hF.isMultiQueryUHF_cbcMac hℓ).negligible_succProbability _ hCollect
   refine negligible_of_le (hOuter.add hCBC) fun n => ?_
   simpa only [Pi.add_apply, multiQueryGame_ecbcDigest hF.length_eq] using
-    PRF.advantage_hashThenPRFWord_le_add_multiQuery (lpBlockValid ℓ)
+    PRF.advantage_hashThenPRFWord_le_add_multiQuery (keyLen := id) (inLen := id) (outLen := id)
+      (lpBlockValid ℓ)
       (fun _ => cbcMacFamily F) F n
       (fun key msg hk _ => (length_cbcMacFamily hF.length_eq key msg).trans hk)
-      hF.length_eq A
+      (fun key query hk hq => hk ▸ (hF.length_eq key query (hq.trans hk.symm)).le) A
 
 /-- Equation (6.19) of [BonehShoup2023], v0.6, §6.5.1.1, printed p. 234, for ECBC in the
 word model. The advantage is the absolute difference of real and ideal acceptance probabilities.
@@ -115,9 +116,11 @@ theorem PRF.advantage_ecbc_le
           (Q n : ℝ≥0) ^ 2 * (ℓ n + 1 : ℝ≥0) ^ 2 / (2 * 2 ^ n) +
           (Q n).choose 2 / (2 : ℝ≥0) ^ n) := by
   intro Bouter Binner
-  refine (PRF.advantage_hashThenPRFWord_le_add_multiQuery (lpBlockValid ℓ)
+  refine (PRF.advantage_hashThenPRFWord_le_add_multiQuery (keyLen := id) (inLen := id)
+    (outLen := id) (lpBlockValid ℓ)
     (fun _ => cbcMacFamily F) F n
-    (fun key msg hk _ => (length_cbcMacFamily hlen key msg).trans hk) hlen A).trans
+    (fun key msg hk _ => (length_cbcMacFamily hlen key msg).trans hk)
+    (fun key query hk hq => hk ▸ (hlen key query (hq.trans hk.symm)).le) A).trans
     (add_le_add le_rfl ?_)
   rw [multiQueryGame_ecbcDigest hlen]
   exact UHF.succProbability_multiQueryGame_cbcMac_le hlen ℓ Q _ (n := n)

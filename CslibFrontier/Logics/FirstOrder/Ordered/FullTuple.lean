@@ -141,35 +141,32 @@ def modelEquiv (hk : 0 < k) :
     letI := I.modelStructure hk (n := n)
     letI := I.inputStructure (n := n)
     letI : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
-    I.toInterpretation.Model (Fin n) ≃[language L'] Fin (n ^ k) := by
+    I.toInterpretation.Model (Fin n) ≃[language L'] Fin (n ^ k) :=
   letI := I.modelStructure hk (n := n)
   letI := I.inputStructure (n := n)
   letI : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
-  refine
-    { toFun := fun x => lexEquiv x.val
-      invFun := fun r => ⟨lexEquiv.symm r, Formula.realize_top.mpr trivial⟩
-      left_inv := fun x => Interpretation.Model.ext (lexEquiv.symm_apply_apply x.val)
-      right_inv := lexEquiv.apply_symm_apply
-      map_fun' := ?_
-      map_rel' := ?_ }
-  · intro r f x
-    cases f with
-    | inl f => exact isEmptyElim f
-    | inr f =>
-      cases f <;> apply Fin.ext
-      · exact I.lexRank_constants_value hk .zero
-      · exact I.lexRank_constants_value hk .one
-      · exact I.lexRank_constants_value hk .max
-  · intro r R x
-    cases R with
-    | inl R =>
-      change (I.rel R).Realize (fun p => lexEquiv.symm (lexEquiv (x p.1).val) p.2) ↔
-        (I.rel R).Realize (fun p => (x p.1).val p.2)
-      simp only [Equiv.symm_apply_apply]
-    | inr R =>
-      cases R
-      · exact (realize_tupleLe (L := L) (fun p => (x p.1).val p.2)).symm
-      · exact (realize_tupleBit (L := L) (fun p => (x p.1).val p.2)).symm
+  { toFun := fun x => lexEquiv x.val
+    invFun := fun r => ⟨lexEquiv.symm r, Formula.realize_top.mpr trivial⟩
+    left_inv := fun x => Interpretation.Model.ext (lexEquiv.symm_apply_apply x.val)
+    right_inv := lexEquiv.apply_symm_apply
+    map_fun' := fun {r} f x => by
+      cases f with
+      | inl f => exact isEmptyElim f
+      | inr f =>
+        cases f <;> apply Fin.ext
+        · exact I.lexRank_constants_value hk .zero
+        · exact I.lexRank_constants_value hk .one
+        · exact I.lexRank_constants_value hk .max
+    map_rel' := fun {r} R x => by
+      cases R with
+      | inl R =>
+        change (I.rel R).Realize (fun p => lexEquiv.symm (lexEquiv (x p.1).val) p.2) ↔
+          (I.rel R).Realize (fun p => (x p.1).val p.2)
+        simp only [Equiv.symm_apply_apply]
+      | inr R =>
+        cases R
+        · exact (realize_tupleLe (L := L) (fun p => (x p.1).val p.2)).symm
+        · exact (realize_tupleBit (L := L) (fun p => (x p.1).val p.2)).symm }
 
 variable {α : Type*}
 

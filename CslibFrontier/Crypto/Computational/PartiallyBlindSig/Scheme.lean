@@ -777,8 +777,7 @@ private theorem eval_pbsSampleBlindingCoins (n : ℕ) (d : F.Desc) :
           ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun t₃ =>
             ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map fun t₄ =>
               F.toPbsBlindingCoinsWord d ⟨t₁, t₂, t₃, t₄⟩ := by
-  simp only [pbsSampleBlindingCoins, pbsSampleSignerCoins, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.pure_bind, PMF.bind_map, PMF.map_comp, Function.comp_def,
+  simp only [pbsSampleBlindingCoins, pbsSampleSignerCoins, pmf_norm,
     toPbsBlindingCoinsWord, encScalar, Function.Embedding.coeFn_mk, encNat_apply,
     ZMod.val_natCast]
   rfl

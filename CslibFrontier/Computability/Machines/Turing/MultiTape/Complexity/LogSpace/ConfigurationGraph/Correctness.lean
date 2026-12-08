@@ -111,8 +111,8 @@ theorem inputSymbol_query {v : FiniteCfg k Bool State}
 theorem matchesEntry_iff (v : FiniteCfg k Bool State) (symbol : Option Bool)
     (t : Instruction k State) :
     matchesEntry v.input.length (registers v) symbol t = true ↔
-      v.state = some t.1 ∧ inputSymbol v.input.length v.inputPos.val symbol = t.2.1 ∧
-        v.workTapeSymbols = t.2.2.1 := by
+      v.state = some t.state ∧ inputSymbol v.input.length v.inputPos.val symbol = t.input ∧
+        v.workTapeSymbols = t.workTapes := by
   simp only [matchesEntry, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_ofFn,
     id_eq, forall_exists_index, forall_apply_eq_imp_iff]
   simp only [registers, stateCode_injective.eq_iff, symbolCode_injective.eq_iff, ← funext_iff,
@@ -145,9 +145,9 @@ theorem edge_sound {v : FiniteCfg k Bool State} {u : ℕ}
   · exact ⟨v, by simp [ViewStep, stateCode_injective hh.1], rfl, hh.2, hf⟩
   · obtain ⟨hs, hi, hw⟩ := (matchesEntry_iff _ _ _).mp hm
     rw [inputSymbol_query hf] at hi
-    refine ⟨(v.step t.2.2.2).summarizeOutput, ?_, rfl, ?_, ?_⟩
+    refine ⟨(v.step t.action).summarizeOutput, ?_, rfl, ?_, ?_⟩
     · simp only [ViewStep, hs]
-      exact ⟨t.2.2.2, by rwa [hi, hw, ← mem_instructions], rfl⟩
+      exact ⟨t.action, by rwa [hi, hw, ← mem_instructions], rfl⟩
     · simpa only [vertexID, registers_step] using hu
     · rwa [registers_step, ← fitsB_eq_true]
 
@@ -252,9 +252,9 @@ theorem overflow_vertexID {v : FiniteCfg k Bool State} (hf : Fits B (registers v
   · rintro ⟨t, ht, hm, hfit⟩
     obtain ⟨hs, hi, hw⟩ := (matchesEntry_iff _ _ _).mp hm
     rw [inputSymbol_query hf] at hi
-    refine ⟨(v.step t.2.2.2).summarizeOutput, ?_, fun h => hfit (by rwa [← registers_step])⟩
+    refine ⟨(v.step t.action).summarizeOutput, ?_, fun h => hfit (by rwa [← registers_step])⟩
     simp only [ViewStep, hs]
-    exact ⟨t.2.2.2, by rwa [hi, hw, ← mem_instructions], rfl⟩
+    exact ⟨t.action, by rwa [hi, hw, ← mem_instructions], rfl⟩
   · rintro ⟨v', he, hn⟩
     cases hs : v.state with
     | none =>

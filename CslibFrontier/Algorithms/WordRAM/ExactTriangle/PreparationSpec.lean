@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Instances
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.MatrixSpec
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
 import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!

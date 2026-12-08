@@ -3014,6 +3014,14 @@ It does not formalize the floating-point approximation that produced `z`, PRNG-b
 In `Reference_Implementation/falcon512/falcon512int/shake.c`, `i_shake256_inject`, `i_shake256_flip` and `i_shake256_extract` confirm the 136-byte rate chunks, least-significant-byte lane convention, `0x1F` domain/padding byte and final `0x80` bit; `common.c`'s `hash_to_point_vartime` consumes successive output bytes as big-endian 16-bit words.
 The SHAKE256 client checks `count = 0`'s exact 40-byte salt followed by its 33-byte message against the first 20 output bytes; these finite fixtures are not a full key/signature KAT verification, a complete Gaussian sampler, a native resource certificate or a claim about the still-developing FIPS 206 standard.
 
+<a id="feffermankimmel2018"></a>
+## feffermankimmel2018
+
+Bill Fefferman and Shelby Kimmel.
+"Quantum vs. Classical Proofs and Subset Verification."
+*43rd International Symposium on Mathematical Foundations of Computer Science (MFCS 2018)*, LIPIcs 117, 22:1–22:23, 2018 (bibliography key `FeffermanKimmel2018`). https://doi.org/10.4230/LIPIcs.MFCS.2018.22 ; preprint arXiv:1510.06750.
+Bibliographic metadata only (`references.bib`); the full text was not inspected on disk in this pass, so no internal section, theorem, or page locator is asserted.
+
 <a id="feige1998"></a>
 ## feige1998
 
@@ -5232,6 +5240,13 @@ Kojiro Kobayashi.
 "On proving time constructibility of functions."
 *Theoretical Computer Science* 35, 215–225, 1985. https://doi.org/10.1016/0304-3975(85)90015-5 . Bibliographic metadata checked through Crossref; the article body was not inspected in this pass.
 The manual cites it, as [Pighizzini 2009](#pighizzini2009) §4 does, as an independent proof of the `n log n` bound.
+
+<a id="koeblerwatanabe1998"></a>
+## koeblerwatanabe1998
+
+Johannes Köbler and Osamu Watanabe.
+"New Collapse Consequences of NP Having Small Circuits."
+*SIAM Journal on Computing* 28(1), 311–324, 1998 (bibliography key `KoeblerWatanabe1998`). https://doi.org/10.1137/S0097539795296206 . Bibliographic metadata only (`references.bib`); the full text was not inspected on disk in this pass, so no internal section, theorem, or page locator is asserted.
 
 <a id="kollarronyaiszabo1996"></a>
 ## kollarronyaiszabo1996
@@ -9396,6 +9411,13 @@ Daniel H. Younger.
 "Recognition and Parsing of Context-Free Languages in Time n³."
 *Information and Control* 10(2), 189–208, 1967. https://doi.org/10.1016/S0019-9958(67)80007-X . Bibliographic metadata was checked on 2026-11-08; the article body was not inspected.
 It is cited, with [Kasami 1965](#kasami65), as an original source of the CYK algorithm.
+
+<a id="zachosheller1986"></a>
+## zachosheller1986
+
+Stathis Zachos and Hans Heller.
+"A Decisive Characterization of BPP."
+*Information and Control* 69(1–3), 125–135, 1986 (bibliography key `ZachosHeller1986`). https://doi.org/10.1016/S0019-9958(86)80044-4 . Bibliographic metadata only (`references.bib`); the full text was not inspected on disk in this pass, so no internal section, theorem, or page locator is asserted.
 
 <a id="zak1983"></a>
 ## zak1983

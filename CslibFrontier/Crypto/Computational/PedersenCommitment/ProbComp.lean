@@ -288,12 +288,9 @@ theorem advantage_pedersenHidingProbForKey_le_of_ne_zero (d : F.Desc) {h : F.Car
     (hh : h ≠ 0) (adversary : Encryption.WordAdversary) (n : ℕ) :
     Game.advantage (F.pedersenHidingProbForKey ⟨d, h⟩ adversary false n)
       (F.pedersenHidingProbForKey ⟨d, h⟩ adversary true n) ≤ 2 / 2 ^ n := by
-  game_trans
-    [F.pedersenScheme.hidingForKey ⟨d, h⟩ adversary false n,
-      F.pedersenScheme.hidingForKey ⟨d, h⟩ adversary true n]
-    using [F.advantage_pedersenHidingProbForKey_hidingForKey_le ⟨d, h⟩ adversary false n,
-      F.pedersenHidingForKey_eq_of_ne_zero d hh adversary false true n,
-      F.advantage_pedersenHidingProbForKey_hidingForKey_le ⟨d, h⟩ adversary true n]
+  game_trans using [F.advantage_pedersenHidingProbForKey_hidingForKey_le ⟨d, h⟩ adversary false n,
+    F.pedersenHidingForKey_eq_of_ne_zero d hh adversary false true n,
+    F.advantage_pedersenHidingProbForKey_hidingForKey_le ⟨d, h⟩ adversary true n]
 
 /-- Chosen-message hiding game where both key generation (`pedersenKeyDistProb setup n`) and
 challenge commitment sampling (`pedersenCommitProb`) use bounded fair-coin exponent sampling. -/
@@ -307,12 +304,10 @@ private theorem advantage_pedersenHidingProbGame_hidingGame_le (setup : ℕ → 
     Game.advantage (F.pedersenHidingProbGame setup adversary bit n)
       (F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) adversary bit n) ≤ 2 / 2 ^ n := by
   unfold pedersenHidingProbGame CommitmentScheme.hidingGame
-  game_trans
-    [(F.pedersenKeyDist setup n).bind fun key => F.pedersenHidingProbForKey key adversary bit n]
-    using [F.advantage_bind_pedersenKeyDistProb_le setup n
-        (fun key => F.pedersenHidingProbForKey key adversary bit n),
-      by peel_binds key
-         exact F.advantage_pedersenHidingProbForKey_hidingForKey_le key adversary bit n]
+  game_trans using [F.advantage_bind_pedersenKeyDistProb_le setup n
+      (fun key => F.pedersenHidingProbForKey key adversary bit n),
+    by peel_binds key
+       exact F.advantage_pedersenHidingProbForKey_hidingForKey_le key adversary bit n]
 
 /-- **Unconditional hiding bound for `pedersenHidingProbGame`**: when every supported group at
 parameter `n` has order at least `m > 0`, any (even computationally unbounded)
@@ -323,12 +318,9 @@ theorem advantage_pedersenHidingProbGame_le (setup : ℕ → PMF F.Desc)
     (hm0 : 0 < m) (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
     Game.advantage (F.pedersenHidingProbGame setup adversary false n)
       (F.pedersenHidingProbGame setup adversary true n) ≤ 1 / m + 4 / 2 ^ n := by
-  game_trans
-    [F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) adversary false n,
-      F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) adversary true n]
-    using [F.advantage_pedersenHidingProbGame_hidingGame_le setup adversary false n,
-      F.advantage_pedersenHidingGame_le setup adversary n m hm0 hm,
-      F.advantage_pedersenHidingProbGame_hidingGame_le setup adversary true n]
+  game_trans using [F.advantage_pedersenHidingProbGame_hidingGame_le setup adversary false n,
+    F.advantage_pedersenHidingGame_le setup adversary n m hm0 hm,
+    F.advantage_pedersenHidingProbGame_hidingGame_le setup adversary true n]
 
 /-- **Asymptotic unconditional hiding for `pedersenHidingProbGame`**: when every supported
 group at parameter `n` has order at least `m n > 0` and `1 / m n` is negligible, every (even
@@ -450,12 +442,10 @@ theorem advantage_pedersenHidingGame_pedersenKeyDistProb_le (setup : ℕ → PMF
     Game.advantage (F.pedersenScheme.hidingGame (F.pedersenKeyDistProb setup) adversary false n)
       (F.pedersenScheme.hidingGame (F.pedersenKeyDistProb setup) adversary true n) ≤
       1 / m + 2 / 2 ^ n := by
-  game_trans
-    [F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) adversary false n,
-      F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) adversary true n]
-    using [F.advantage_pedersenHidingGame_pedersenKeyDistProb_hidingGame_le setup adversary false n,
-      F.advantage_pedersenHidingGame_le setup adversary n m hm0 hm,
-      F.advantage_pedersenHidingGame_pedersenKeyDistProb_hidingGame_le setup adversary true n]
+  game_trans using [
+    F.advantage_pedersenHidingGame_pedersenKeyDistProb_hidingGame_le setup adversary false n,
+    F.advantage_pedersenHidingGame_le setup adversary n m hm0 hm,
+    F.advantage_pedersenHidingGame_pedersenKeyDistProb_hidingGame_le setup adversary true n]
 
 /-- Ideal-sampling step toward `negligible_advantage_pedersenHidingProbGame`, not the cited result:
 when every supported group at parameter `n` has order at least `m n > 0` and `1 / m n` is

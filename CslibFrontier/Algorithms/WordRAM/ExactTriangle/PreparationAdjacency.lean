@@ -7,8 +7,10 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
-public import CslibFrontier.Algorithms.ExactTriangle.PieceBounds
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Instances
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
+import CslibFrontier.Algorithms.ExactTriangle.PieceBounds
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.MatrixSpec
 
 /-!
 # Adjacency in prepared native ExactTriangle matrices
