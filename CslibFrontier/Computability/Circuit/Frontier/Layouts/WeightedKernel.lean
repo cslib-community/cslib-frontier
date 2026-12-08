@@ -499,7 +499,7 @@ private theorem edgeWeight_sq_mul_sum_strictStepSet_le (hθ0 : 0 ≤ θ) (hθ1 :
       _ = (θ ^ 2) ^ (r + 1 + 1) / (√((deg a : ℝ) - 1) * √2) := by
           rw [edgeWeight_sq, pow_succ' (θ ^ 2) (r + 1)]
           field_simp
-          rw [sq_sqrt (by cast_linarith [hlo a, hlo b])]
+          rw [sq_sqrt (by cast_linarith [hlo b])]
 
 /-- **Root truncation square sum.** At any vertex `u` with `3 ≤ deg u ≤ d` and radius `r + 1 ≥ 1`,
 the squared entries of `bestWalkWeight` that strictly improve from radius `r` to `r + 1` sum to at

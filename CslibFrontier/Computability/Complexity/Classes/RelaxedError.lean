@@ -332,7 +332,7 @@ theorem setOf_exists_BPPWithError_rpow_subset_two_rpow {c : ℝ} (hc : 0 < c) (d
   rw [setOf_exists_BPPWithError_rpow_eq_BPP hc]
   exact BPP_subset_BPPWithError ((X + 1) ^ ⌈d⌉₊) fun n => by
     rw [eval_two_pow_X_add_one_pow]
-    exact inv_two_pow_pow_ceil_le (by linarith [n.cast_nonneg (α := ℝ)]) d
+    exact inv_two_pow_pow_ceil_le (by cast_linarith) d
 
 /-! ### `RP` -/
 
