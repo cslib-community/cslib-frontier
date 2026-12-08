@@ -26,6 +26,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -1930,11 +1931,7 @@ private lemma advantage_bind_le_add_mul_expected_inv_order (P : PairingGroupFami
       _ = (a : ℝ≥0∞) + (b : ℝ≥0∞) * E := by
           rw [tsum_add, ENNReal.tsum_mul_right, setup.tsum_coe, one_mul, hE]
           congr 1; rw [← ENNReal.tsum_mul_left]; exact tsum_congr fun _ => by ring
-  simpa only [ENNReal.toNNReal_coe, ENNReal.toNNReal_add ENNReal.coe_ne_top
-    (ENNReal.mul_ne_top ENNReal.coe_ne_top hE_top), ENNReal.toNNReal_mul] using
-    ENNReal.toNNReal_mono
-      (ENNReal.add_ne_top.mpr ⟨ENNReal.coe_ne_top, ENNReal.mul_ne_top ENNReal.coe_ne_top hE_top⟩)
-      hstep
+  ennreal_to_nnreal using hstep
 
 private lemma dyVrfGame_coreUnif_advantage_le (P : PairingGroupFamily) (B : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : VRFAdversary P) (n : ℕ) (hpos : 0 < B n) (isReal : Bool) :

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.VOLE.AdaptiveMulCheck
 import CslibFrontier.Crypto.Protocols.VOLE.BatchMulCheck
 public import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeSoundness
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete-Security Bounds for Field VOLE Multiplication Checks and Adaptive Simulation
@@ -212,11 +213,8 @@ theorem succProbability_voleBatchMulCheckGame_le {F ι S : Type}
     Game.succProbability (voleBatchMulCheckGame c) ≤ 3 / (Fintype.card F : ℝ≥0) := by
   have h := toOuterMeasure_voleMulCheck_batch_bind_le_three_div
     c.sender c.x c.y c.z c.vX c.vY c.vZ c.reply
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
-    ← PMF.toOuterMeasure_apply_singleton,
-    ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_ofNat,
-    ENNReal.coe_natCast]
-  simpa only [voleBatchMulCheckGame] using h
+  ennreal_to_nnreal [Game.succProbability, ← PMF.toOuterMeasure_apply_singleton,
+    voleBatchMulCheckGame] using h
 
 /-- **Concrete mixture `Game.SuccWithin` bound for batched multiplication checks.** -/
 theorem voleBatchMulCheck_succWithin_mixture {Adversary Resource : Type*}
@@ -381,10 +379,7 @@ theorem succProbability_voleMulCheckGame_twoRoot_eq (F : Type) [Field F] [Fintyp
       ext delta; simp
     rw [hset, Finset.card_pair zero_ne_one, Nat.cast_ofNat, div_eq_mul_inv]
   rw [PMF.toOuterMeasure_apply_singleton] at houter
-  have hnn : Game.succProbability (voleMulCheckGame (voleTwoRootAdv F)) =
-      ((2 : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)).toNNReal := by
-    simpa [Game.succProbability] using congrArg ENNReal.toNNReal houter
-  rw [hnn, ENNReal.toNNReal_div, ENNReal.toNNReal_ofNat, ENNReal.toNNReal_natCast]
+  ennreal_to_nnreal [Game.succProbability] using houter
 
 /-- **Non-vacuity refutation:** over any field family `F`, arbitrary `{Adversary Resource}`, and
 any predicate `Within` admitting `A₀` at `(κ₀, r₀)` with `strategy A₀ κ₀ = voleTwoRootAdv (F κ₀)`,
