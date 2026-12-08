@@ -122,7 +122,8 @@ multisets of decryptions up to a permutation `σ` under `sk`, samples a uniform 
     PMF.pure req.cts₀
 
 /-- Adaptive mix-shuffle experiment running an oracle distinguisher against
-`shuffleChallengeOracle`. -/
+`shuffleChallengeOracle`, routing each query to `req.param` without requiring `req.param = n`
+(allowing cross-parameter adaptive oracle queries). -/
 @[expose] noncomputable def shuffleOracleGame (q : ℕ → ℕ) (G : ℕ → Type) (g : ∀ n, G n)
     (sk : ∀ n, ZMod (q n)) (b : Bool) [∀ n, NeZero (q n)] [∀ n, AddCommGroup (G n)]
     [∀ n, Module (ZMod (q n)) (G n)]
@@ -187,11 +188,11 @@ end AdaptiveShuffle
 
 section NonVacuity
 
-/-- **Surjectivity necessity witness (`g = 0`):** when `g n = 0`, `reEnc 0 pk r ct = ct`
-deterministically. Two distinct ciphertexts `⟨0, 0⟩` and `⟨g₁ n, 0⟩` (`g₁ n ≠ 0`) both decrypt to
-`0` under `sk = 0`, yet equality testing distinguishes `reEncGame` with exact advantage `1`,
-refuting `Game.IndistinguishableWithin` for any `(Within, ε)` with `ε n r < 1` via
-`Game.IndistinguishableWithin.not_of_lt`. -/
+/-- **Surjectivity necessity witness (`g = 0`):** when `g n = 0` and `pk = sk n • g n = 0`,
+`reEnc 0 0 r ct = ct` deterministically. Two distinct ciphertexts `⟨0, 0⟩` and `⟨g₁ n, 0⟩`
+(`g₁ n ≠ 0`) both decrypt to `0` under `sk = 0`, yet equality testing distinguishes `reEncGame`
+with exact advantage `1`, refuting `Game.IndistinguishableWithin` for any `(Within, ε)` with
+`ε n r < 1` via `Game.IndistinguishableWithin.not_of_lt`. -/
 theorem advantage_reEncGame_zeroGen (q : ℕ → ℕ) (G : ℕ → Type*) (g₁ : ∀ n, G n)
     [∀ n, NeZero (q n)] [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)]
     [∀ n, DecidableEq (G n)] {n : ℕ} (hg₁ : g₁ n ≠ 0) :
