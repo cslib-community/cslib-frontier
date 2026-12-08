@@ -21,9 +21,9 @@ import CslibFrontier.Tactic.Realize
 # Owner-Lookup Metadata Program for `BlockPoolState`
 
 Implements the read-only inverse lookup `ownerOfProg`, mapping a physical slot `p < bp.nSide`
-back to its logical `(b, loc) = bp.ownerOf p` coordinate over `BlockPoolLayout` (`cost ≤ 20`),
-together with `Memory.FramedTriple` (`ownerOfProg_framedTriple`) and parameter-free
-`RealizesBounded .exact` (`work = 0`) certificates (`realizesBounded_ownerOf`).
+back to its logical `(b, loc) = bp.ownerOf p` coordinate over `BlockPoolLayout` (`Memory.Prog`
+memory cost `≤ 20`), together with `Memory.FramedTriple` (`ownerOfProg_framedTriple`) and
+parameter-free `RealizesBounded .exact` (`work = 0`) certificates (`realizesBounded_ownerOf`).
 
 This module is an intermediate Word-RAM realization building block supporting the external
 hash-table dictionary targets (`#3167`, `#5356`), adapting the abstract `BlockPoolState`
@@ -31,7 +31,7 @@ specification directly to the packed six-region `BlockPoolLayout` representation
 
 ## Main definitions & results
 
-- `ownerOfProg`: compiles `BlockPoolState.ownerOf` (`cost ≤ 20`, read-only).
+- `ownerOfProg`: compiles `BlockPoolState.ownerOf` (`Memory.Prog` memory cost `≤ 20`, read-only).
 - `OwnerOfPre`: safety precondition for `ownerOfProg` realization.
 - `ownerOfProg_framedTriple`: read-only `Memory.FramedTriple` (`t = s₀`, frame `∅`).
 - `realizesBounded_ownerOf`: parameter-free `RealizesBounded .exact` certificate.
@@ -46,11 +46,6 @@ open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
-
-private theorem ownerOf_actCur_of_K {bp : BlockPoolState} {K b : ℕ} (hK : bp.K = K) :
-    (if bp.actCode b = 0 then 0
-      else if bp.actCode b ≤ K then bp.actCode b - 1 else bp.actCode b - K) = bp.actCur b := by
-  rw [BlockPoolState.actCur, hK]
 
 private def ownerOfTailProg : BlockPoolLayout × ℕ → Memory.Prog (ℕ × ℕ)
   | (L, tIdx) => do
@@ -178,17 +173,6 @@ private theorem ownerOf_bounds {p : ℕ} {L : BlockPoolLayout} {bp : BlockPoolSt
       · exact heq ▸ hcv.blkTag_top
     exact ⟨ht0, ownerOf_tail_case hrep hcv hp (Or.inl ht0)⟩
 
-private theorem ownerOf_tailOwner_idx_lt {w tIdx : ℕ} {L : BlockPoolLayout} (hval : L.Valid w)
-    (ht_lt : tIdx < 8 * L.M * L.K) :
-    2 * tIdx < 16 * L.M * L.K ∧ 2 * tIdx + 1 < 16 * L.M * L.K ∧ 6 * L.K < 16 * L.M * L.K := by
-  have h8 : 8 * L.M * L.K + 8 * L.M * L.K = 16 * L.M * L.K := by
-    have : 16 = 8 + 8 := rfl
-    rw [this, Nat.add_mul, Nat.add_mul]
-  have h16 : 16 * L.K ≤ 16 * L.M * L.K := by
-    simpa only [Nat.mul_one] using Nat.mul_le_mul_right L.K (Nat.mul_le_mul_left 16 hval.hM)
-  have := hval.hK
-  exact ⟨by omega, by omega, by omega⟩
-
 private theorem ownerOfTail_spec {L : BlockPoolLayout} {bp : BlockPoolState}
     {m : ℕ → ℕ} (hrep : BlockPoolRep L bp m) (hcv : bp.CoreValid) {tIdx : ℕ}
     (ht : bp.LiveTail tIdx) :
@@ -228,10 +212,10 @@ private theorem ownerOfTailProg_framedTriple {w tIdx : ℕ} {L : BlockPoolLayout
       r = bp.ownerOfTail tIdx ∧ t = s₀ := by
   have hspec := ownerOfTail_spec hrep hcv ht
   dsimp only at hspec
-  have hidx := ownerOf_tailOwner_idx_lt hval hspec.1
+  have hidx := BlockPoolLayout.tailOwner_idx_lt hspec.1
   have hb_lt := hspec.2.1
   have hr_b := ft_rdTailOwner hval hfr hidx.1
-  have hr_rk := ft_rdTailOwner hval hfr hidx.2.1
+  have hr_rk := ft_rdTailOwner hval hfr hidx.2
   have hr_q := ft_rdBktMeta hval hfr (BlockPoolLayout.bktMeta_idx_lt hval hb_lt (j := 0) (by omega))
   have hr_hd := ft_rdBktMeta hval hfr
     (BlockPoolLayout.bktMeta_idx_lt hval hb_lt (j := 2) (by omega))
@@ -383,7 +367,7 @@ private theorem realizesBounded_ownerOfTail :
     have hK := hrep.K_eq
     have hns_fit : Fits w bp.nSide := hval.hwEq ▸ hrep.nSide_fits
     have hsp := ownerOfTail_spec hrep hcv ht
-    have hidx := ownerOf_tailOwner_idx_lt hval hsp.1
+    have hidx := BlockPoolLayout.tailOwner_idx_lt hsp.1
     set b := bp.tailOwnerBkt tIdx
     have hto_b : readPacked L.tailOwnerBase L.ptrBits L.w s.mem (2 * tIdx) = b := hsp.2.2.2.1
     have hto_rk : readPacked L.tailOwnerBase L.ptrBits L.w s.mem (2 * tIdx + 1) =
@@ -407,13 +391,14 @@ private theorem realizesBounded_ownerOfTail :
     | exact hval
     | exact hidx.1
     | exact hidx.1.trans hval.fit_tailOwner
-    | exact hidx.2.1
-    | exact hidx.2.1.trans hval.fit_tailOwner
+    | exact hidx.2
+    | exact hidx.2.trans hval.fit_tailOwner
     | exact BlockPoolLayout.bktMeta_idx_lt hval hsp.2.1 (j := 0) (by omega)
     | exact (BlockPoolLayout.bktMeta_idx_lt hval hsp.2.1 (j := 0) (by omega)).trans hval.hfitBktMeta
     | exact BlockPoolLayout.bktMeta_idx_lt hval hsp.2.1 (j := 2) (by omega)
     | exact (BlockPoolLayout.bktMeta_idx_lt hval hsp.2.1 (j := 2) (by omega)).trans hval.hfitBktMeta
-    | exact hidx.2.2.trans hval.fit_tailOwner
+    | exact (lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right (by decide : 6 < 12) hval.K_pos)
+        (ownerOf_tailOwner_12_le hval)).trans hval.fit_tailOwner
     | exact (lt_of_lt_of_le (by
         have := hsp.2.2.1
         omega :
@@ -443,10 +428,7 @@ private theorem ownerOf_hm2_fit {w p : ℕ} {L : BlockPoolLayout} {bp : BlockPoo
   rw [hblk_m2]
   by_cases ht1 : bp.blkTag P = 1
   · have h1 := hbd.2.2.2.1 ht1
-    have hbc : bp.bktCount (bp.blkMeta1 P) ≤ bp.nSide := by
-      rw [← hcv.sum_bktCount_eq_nSide]
-      exact Finset.single_le_sum (fun _ _ => Nat.zero_le _)
-        (Finset.mem_range.mpr (hrep.M_eq.symm ▸ h1.2.1))
+    have hbc := hrep.bktCount_le_nSide hcv h1.2.1
     rw [← hK]
     exact (lt_of_lt_of_le h1.2.2 hbc).trans hns_fit
   · have ht_lt : bp.blkMeta2 P < 8 * L.M := by
@@ -468,10 +450,7 @@ private theorem ownerOf_act_args {w p : ℕ} {L : BlockPoolLayout} {bp : BlockPo
   have hK := hrep.K_eq
   have hns_fit : Fits w bp.nSide := hval.hwEq ▸ hrep.nSide_fits
   have h2 := (ownerOf_bounds hrep hcv hp).2.2.2.2.1 ht2
-  have hbc : bp.bktCount (bp.blkMeta1 (bp.effBlk (p / bp.K) (p % bp.K))) ≤ bp.nSide := by
-    rw [← hcv.sum_bktCount_eq_nSide]
-    exact Finset.single_le_sum (fun _ _ => Nat.zero_le _)
-      (Finset.mem_range.mpr (hrep.M_eq.symm ▸ h2.2.1))
+  have hbc := hrep.bktCount_le_nSide hcv h2.2.1
   rw [← hK]
   exact (lt_of_lt_of_le (h2.2.2.2.2.1 (hK ▸ hlt)) hbc).trans hns_fit
 
@@ -519,7 +498,7 @@ private theorem realizesBounded_ownerOfAct :
     simp only [hQ_K'] at *
     try simp only [clientResult_rdBlkArrProg, clientResult_rdBktMetaProg] at *
     simp only [BlockPoolLayout.rdBktMeta, hm1, hm2_eq, hac_eq, hq_eq] at *
-    try rw [ownerOf_actCur_of_K hK] at *
+    try rw [BlockPoolState.actCur_of_K hK] at *
   all_goals first
     | exact hval | exact (by simpa only [← hK] using hm2_fit) | omega
     | exact hm1_mul.trans hval.hfitBktMeta
