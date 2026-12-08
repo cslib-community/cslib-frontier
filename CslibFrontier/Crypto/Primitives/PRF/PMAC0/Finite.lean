@@ -33,7 +33,8 @@ namespace Cslib.Crypto.PRF
 open Cslib.Probability
 open scoped ENNReal
 
-noncomputable local instance {p ℓ : ℕ} [NeZero p] :
+/-- Bounded residue lists are finite by Mathlib's bounded-length theorem. -/
+noncomputable local instance instFintypeBoundedResidueLists {p ℓ : ℕ} [NeZero p] :
     Fintype {xs : List (ZMod p) // xs.length ≤ ℓ} :=
   (List.finite_length_le (ZMod p) ℓ).fintype
 

@@ -56,7 +56,9 @@ example (mask : ZMod 5) :
   change 0 + ((1 : ℕ) : ZMod 5) * mask = 0 + ((6 : ℕ) : ZMod 5) * mask
   rw [show ((6 : ℕ) : ZMod 5) = ((1 : ℕ) : ZMod 5) by decide]
 
-noncomputable local instance {ℓ : ℕ} : Fintype {xs : List (ZMod 5) // xs.length ≤ ℓ} :=
+/-- Bounded residue lists are finite by Mathlib's bounded-length theorem. -/
+noncomputable local instance instFintypeBoundedResidueLists {ℓ : ℕ} :
+    Fintype {xs : List (ZMod 5) // xs.length ≤ ℓ} :=
   (List.finite_length_le (ZMod 5) ℓ).fintype
 
 private def twoQueries : Adversary {xs : List (ZMod 5) // xs.length ≤ 1} Bool :=
