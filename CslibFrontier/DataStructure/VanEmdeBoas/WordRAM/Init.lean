@@ -208,8 +208,7 @@ private theorem dfs_clusters_spec {w base d ptr k : ℕ}
           (a < base + span d + 2 * (d + 1) + 1 ∨
             base + span d + 2 * (d + 1) + k < a) →
           s₁.mem a = s₀.mem a) ∧
-        (∀ z T_cont, ExecWithin w dfsLoop s₁ z T_cont →
-          ExecWithin w dfsLoop s₀ z (8 * span k - 15 + T_cont)))
+        LoopPrefix w (.lt zero runFlag) dfsBody s₀ s₁ (8 * span k - 15))
     (cnt : ℕ) {m : ℕ} {s : Data 32} (hm : m + cnt = universeSize k)
     (hs : DfsState base d (ptr + 5 + (m + 1) * span k) k 1 s)
     (hcnt : s.mem (base + span d + 2 * (d + 1) + (k + 1)) = cnt)
@@ -223,16 +222,14 @@ private theorem dfs_clusters_spec {w base d ptr k : ℕ}
         (a < base + span d + 2 * (d + 1) + 1 ∨
           base + span d + 2 * (d + 1) + (k + 1) < a) →
         s'.mem a = s.mem a) ∧
-      (∀ z T_cont, ExecWithin w dfsLoop s' z T_cont →
-        ExecWithin w dfsLoop s z (cnt * (8 * span k) + T_cont)) := by
+      LoopPrefix w (.lt zero runFlag) dfsBody s s' (cnt * (8 * span k)) := by
   induction cnt generalizing m s with
   | zero =>
     have hm_eq : m = universeSize k := by omega
     have hptr_eq : ptr + 5 + (m + 1) * span k = ptr + span (k + 1) := by
       rw [hm_eq, span_succ]; omega
     refine ⟨s, hptr_eq ▸ hs, hcnt, fun i => hprev i (hm_eq ▸ i.isLt),
-      fun _ _ _ => rfl, fun z T_cont hcont => by
-        simpa only [Nat.zero_mul, Nat.zero_add] using hcont⟩
+      fun _ _ _ => rfl, .refl _⟩
   | succ cnt ih_cnt =>
     have hm_lt : m < universeSize k := by omega
     have hu_le : universeSize k ≤ span d :=
@@ -246,7 +243,7 @@ private theorem dfs_clusters_spec {w base d ptr k : ℕ}
       have : p_m = ptr + clusterOffset k m := by dsimp only [p_m, clusterOffset]; omega
       have hce := cluster_end_le_span k hm_lt
       omega
-    obtain ⟨s₂, hs₂_state, hs₂_rep, hs₂_frame, hs₂_cps⟩ :=
+    obtain ⟨s₂, hs₂_state, hs₂_rep, hs₂_frame, hs₂_run⟩ :=
       ih hs₁_state (hp_m_end.trans hptr_end)
     have hs₂_p_eq : p_m + span k = ptr + 5 + (m + 1 + 1) * span k := by
       dsimp only [p_m]; ring
@@ -268,21 +265,18 @@ private theorem dfs_clusters_spec {w base d ptr k : ℕ}
         have hp_eq : ptr + clusterOffset k i.val = p_m := by
           dsimp only [p_m, clusterOffset]; rw [hi_eq]; omega
         simpa only [hp_eq] using hs₂_rep
-    obtain ⟨s', hs'_state, hs'_cnt, hs'_all, hs'_frame, hs'_cps⟩ :=
+    obtain ⟨s', hs'_state, hs'_cnt, hs'_all, hs'_frame, hs'_run⟩ :=
       ih_cnt (m := m + 1) (s := s₂) (by omega)
         (hs₂_p_eq ▸ hs₂_state) hs₂_cnt hs₂_prev
     refine ⟨s', hs'_state, hs'_cnt, hs'_all, ?_, ?_⟩
     · have := hp_m_end.trans hptr_end
       dsimp only [p_m, lw] at *
       mem_frame
-    · intro z T_cont hcont
-      have h1 := hs'_cps z T_cont hcont
-      have h2 := hs₂_cps z (cnt * (8 * span k) + T_cont) h1
-      have h3 := ExecWithin.loop_iter (dfsState_cond_holds hs) hstep h2
+    · apply LoopPrefix.cons (dfsState_cond_holds hs) hstep (hs₂_run.trans hs'_run)
       have h5_le := five_le_span k
       have hmul : (cnt + 1) * (8 * span k) = cnt * (8 * span k) + 8 * span k :=
         Nat.succ_mul cnt (8 * span k)
-      exact h3.mono (by omega)
+      omega
 
 /-- Subtree initialization theorem: from `DfsState base d ptr k 0 s` with `k ≤ d` and
 `ptr + span k ≤ base + span d`, the DFS loop initializes `Rep (Tree.empty k) ptr s'.mem`
@@ -298,15 +292,13 @@ private theorem dfs_subtree_spec {w base d : ℕ} (k : ℕ) (hk : k ≤ d)
           (a < base + span d + 2 * (d + 1) + 1 ∨
             base + span d + 2 * (d + 1) + k < a) →
           s'.mem a = s.mem a) ∧
-        (∀ z T_cont, ExecWithin w dfsLoop s' z T_cont →
-          ExecWithin w dfsLoop s z (8 * span k - 15 + T_cont)) := by
+        LoopPrefix w (.lt zero runFlag) dfsBody s s' (8 * span k - 15) := by
   induction k with
   | zero =>
     intro ptr s hs hptr_end
     obtain ⟨s', hstep, hs'_state, hs'_rep, hs'_away⟩ := dfsBody_leaf_spec hs ha hptr_end
     refine ⟨s', hs'_state, hs'_rep, fun a ha_tree _ => hs'_away a ha_tree, ?_⟩
-    intro z T_cont hcont
-    exact (ExecWithin.loop_iter (dfsState_cond_holds hs) hstep hcont).mono
+    exact (LoopPrefix.single (dfsState_cond_holds hs) hstep).mono
       (by dsimp only [span]; omega)
   | succ k ih =>
     intro ptr s hs hptr_end
@@ -318,12 +310,12 @@ private theorem dfs_subtree_spec {w base d : ℕ} (k : ℕ) (hk : k ≤ d)
       have := summary_end_le_span k
       dsimp only [summaryOffset] at this
       omega
-    obtain ⟨s₁, hs₁_state, hs₁_sum_rep, hs₁_frame, hs₁_cps⟩ := ih' hs₀_state hsum_end
+    obtain ⟨s₁, hs₁_state, hs₁_sum_rep, hs₁_frame, hs₁_run⟩ := ih' hs₀_state hsum_end
     have hs₁_p_eq : ptr + 5 + span k = ptr + 5 + (0 + 1) * span k := by ring
     have hs₁_cnt : s₁.mem (lw + (k + 1)) = universeSize k := by
       dsimp only [lw]
       mem_frame
-    obtain ⟨s₂, hs₂_state, hs₂_cnt, hs₂_clusters, hs₂_frame, hs₂_cps⟩ :=
+    obtain ⟨s₂, hs₂_state, hs₂_cnt, hs₂_clusters, hs₂_frame, hs₂_run⟩ :=
       dfs_clusters_spec hk ha hptr_end ih' (universeSize k) (m := 0) (s := s₁)
         (by omega) (hs₁_p_eq ▸ hs₁_state) hs₁_cnt (fun i hi => by omega)
     obtain ⟨s', hstep_exit, hs'_state, hs'_mem⟩ :=
@@ -342,13 +334,10 @@ private theorem dfs_subtree_spec {w base d : ℕ} (k : ℕ) (hk : k ≤ d)
       have hsum_le := summary_end_le_span k
       dsimp only [summaryOffset] at hsum_le
       mem_frame
-    · intro z T_cont hcont
-      have h_exit := ExecWithin.loop_iter (dfsState_cond_holds hs₂_state) hstep_exit hcont
-      have h_clus := hs₂_cps z (9 + T_cont + 2) h_exit
-      have h_sum := hs₁_cps z (universeSize k * (8 * span k) + (9 + T_cont + 2)) h_clus
-      have h_enter := ExecWithin.loop_iter (dfsState_cond_holds hs) hstep_enter h_sum
+    · have leave := LoopPrefix.single (dfsState_cond_holds hs₂_state) hstep_exit
+      apply LoopPrefix.cons (dfsState_cond_holds hs) hstep_enter
+        ((hs₁_run.trans hs₂_run).trans leave)
       have h5_le := five_le_span k
-      apply h_enter.mono
       rw [span_succ]
       have h_alg : universeSize k * (8 * span k) + 8 * span k =
         8 * ((universeSize k + 1) * span k) := by ring
@@ -369,16 +358,15 @@ private theorem dfsLoop_spec {w base d : ℕ} {s : Data 32}
         (a < base + span d + 2 * (d + 1) + 1 ∨
           base + span d + 2 * (d + 1) + d < a) →
         z.mem a = s.mem a) := by
-  obtain ⟨s', hs'_state, hs'_rep, hs'_frame, hs'_cps⟩ :=
+  obtain ⟨s', hs'_state, hs'_rep, hs'_frame, hs'_run⟩ :=
     dfs_subtree_spec d le_rfl ha hs le_rfl
   obtain ⟨z, hfinish, hz0, hz_run, hzr, hzp, hzstk, hzm⟩ := dfsBody_finish_spec hs'_state ha
   have hc_exit : ¬(Cond.lt zero runFlag).Holds z := by
     simp [Cond.holds_lt, hz0, hz_run]
-  have hcont := ExecWithin.loop_iter (dfsState_cond_holds hs'_state) hfinish
-    (ExecWithin.loop_exit hc_exit)
+  have finish := LoopPrefix.single (dfsState_cond_holds hs'_state) hfinish
   have h5_le := five_le_span d
   have hrun : ExecWithin w dfsLoop s z (8 * span d - 6) :=
-    (hs'_cps z (5 + 2 + 2) hcont).mono (by omega)
+    ((hs'_run.trans finish).finish hc_exit).mono (by omega)
   exact ⟨z, hrun, hzm ▸ hs'_rep, hzr, hzp, hzstk,
     fun a ha_tree ha_cnt => (congrFun hzm a).trans (hs'_frame a ha_tree ha_cnt)⟩
 

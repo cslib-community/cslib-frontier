@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.MarkovChain.HittingTime
 public import CslibFrontier.Probability.MarkovChain.Spectral
 public import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 public import Mathlib.Combinatorics.SimpleGraph.Metric
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 
 /-!
@@ -436,8 +437,7 @@ theorem conductance_randomWalk (hG : G ≠ ⊥) :
   · refine (G.le_conductance_iff hG).2 fun S hpos h2 => ?_
     have hhalf : ∑ u ∈ S, (degreeStationary G hG u).toReal ≤ 1 / 2 := by
       rw [hmass, div_le_iff₀ hvol]
-      have h2R : (2 : ℝ) * G.vol S ≤ G.totalVol := by exact_mod_cast h2
-      linarith
+      cast_linarith only [h2]
     have hmul := (randomWalk G).conductance_mul_le (degreeStationary G hG) hhalf
     rw [hmass, hflow, ← mul_div_assoc] at hmul
     exact (div_le_div_iff_of_pos_right hvol).1 hmul

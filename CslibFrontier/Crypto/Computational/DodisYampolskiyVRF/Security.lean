@@ -24,7 +24,6 @@ import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
@@ -929,10 +928,9 @@ private lemma eval_dyVrfExperimentAt_eq_sampleExp_mid (P : PairingGroupFamily) (
   simp only [dyVrfExperimentAt, dyVrfRealExperiment, dyVrfIdealExperiment, dyWordKeyGen,
     apply_ite ProbComp.eval, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
     ite_bind]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun δRaw hδ =>
-    Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun sRaw hs => ?_
-  have hδlt := P.G₀.lt_order_of_mem_support_sampleExp hδ
-  have hslt := P.G₀.lt_order_of_mem_support_sampleExp hs
+  peel_binds δRaw sRaw
+  have hδlt := P.G₀.lt_order_of_mem_support_sampleExp δRaw_mem
+  have hslt := P.G₀.lt_order_of_mem_support_sampleExp sRaw_mem
   have hδz : ((if δRaw = 0 then 1 else δRaw : ℕ) : ZMod (P.G₀.order d)) =
       if (δRaw : ZMod (P.G₀.order d)) = 0 then 1 else (δRaw : ZMod (P.G₀.order d)) := by
     by_cases h0 : δRaw = 0
@@ -1628,8 +1626,8 @@ private lemma qDbdhiAtDesc_sampleExp_slice (P : PairingGroupFamily) (degree B : 
       (ProbComp.eval (P.G₀.sampleExp n d)).bind fun rRaw =>
         qDbdhiCore P degree B A n d isReal xGuess
           (if (rRaw : ZMod q).val = 0 then 1 else (rRaw : ZMod q).val) α β := by
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rRaw hr => ?_
-    rw [ZMod.val_natCast, Nat.mod_eq_of_lt (P.G₀.lt_order_of_mem_support_sampleExp hr)]
+    peel_binds rRaw
+    rw [ZMod.val_natCast, Nat.mod_eq_of_lt (P.G₀.lt_order_of_mem_support_sampleExp rRaw_mem)]
   rw [heqL]
   exact P.G₀.advantage_bind_sampleExp_le n d fun r₀ =>
     qDbdhiCore P degree B A n d isReal xGuess (if r₀.val = 0 then 1 else r₀.val) α β
@@ -1902,15 +1900,13 @@ private lemma dyVrfInner_coreUnif_per_desc (P : PairingGroupFamily) (B : ℕ →
       (ProbComp.eval (dyVrfExperimentAt P (B n) n A isReal d))
       (dyVrfCoreUnifDesc P B A n d isReal) ≤
       2 / 2 ^ n + 2 * (B n : ℝ≥0) * (P.G₀.order d : ℝ≥0)⁻¹ := by
-  refine (Game.advantage_triangle _
-    ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun δ₀ =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s =>
-        dyVrfCoreGame P B A n d isReal δ₀ s) _).trans ?_
-  calc _ ≤ (2 / 2 ^ n + (B n : ℝ≥0) / P.G₀.order d) + (B n : ℝ≥0) / P.G₀.order d :=
-        add_le_add (dyVrfInner_core_advantage_le P B A n d isReal)
-          (dyVrfCore_unif_advantage_le P B A n d isReal hpos)
-    _ = 2 / 2 ^ n + 2 * (B n : ℝ≥0) * (P.G₀.order d : ℝ≥0)⁻¹ := by
-        rw [div_eq_mul_inv]; ring
+  unfold dyVrfCoreUnifDesc
+  rw [← div_eq_mul_inv]
+  game_trans [(PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun δ₀ =>
+    (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s =>
+      dyVrfCoreGame P B A n d isReal δ₀ s] using
+    [dyVrfInner_core_advantage_le P B A n d isReal,
+      dyVrfCore_unif_advantage_le P B A n d isReal hpos]
 
 private lemma advantage_bind_le_add_mul_expected_inv_order (P : PairingGroupFamily)
     (setup : PMF P.G₀.Desc) (f g : P.G₀.Desc → Game) (a b : ℝ≥0)

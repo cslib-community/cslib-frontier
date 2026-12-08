@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Languages.Probabilistic.Iteration
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -251,8 +252,7 @@ theorem uniformOfFintype_map_restrictTable {n m : ℕ} (hn : 0 < n) (hm : m ≤ 
   have hlen (z : BitString m) : (List.replicate (n - m) false ++ List.ofFn z).length = n := by
     enc_len [List.length_ofFn]
   have hemb : Function.Injective emb := fun z z' h => List.ofFn_injective <|
-    List.append_cancel_left <| by
-      simpa only [emb, BitString.ofFn_ofList (hlen _)] using congrArg List.ofFn h
+    List.append_cancel_left (BitString.ofList_injOn _ (hlen z) (hlen z') h)
   refine ⟨fun x _ => if h : ∃ z, emb z = x then φ h.choose else false, funext fun z => ?_⟩
   have hz : ∃ z', emb z' = emb z := ⟨z, rfl⟩
   change (if h : ∃ z', emb z' = emb z then φ h.choose else false) = φ z

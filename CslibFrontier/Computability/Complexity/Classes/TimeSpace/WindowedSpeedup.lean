@@ -147,7 +147,7 @@ private lemma iterate_nextW_cert (d : Desc) (p : List ℕ) (b r j : ℕ) :
 private noncomputable def Tn (d : Desc) (q : List ℕ × (VState × List Bool)) : ℕ :=
   (encProd (encList encUnary) (encProd eVS encBits) q).length +
     q.2.1.elim (Tini d q.1) fun s =>
-      Tstep ⟨(d, leadingTrues q.2.2, s.1), leadingTrues q.2.2.reverse, s.2⟩
+      Tstep ⟨⟨d, leadingTrues q.2.2, s.1⟩, leadingTrues q.2.2.reverse, s.2⟩
 
 /-- **A step of the verifier**, within the cost of the initial windows or of the step. -/
 private theorem nextW_inO (d : Desc) : ComputableInO (fun q => (nextW d q, true))
@@ -171,7 +171,7 @@ private theorem nextW_inO (d : Desc) : ComputableInO (fun q => (nextW d q, true)
   have hr := leadRev_inO.comp_linear hbw
   have hw := (snd (encProd (encList encUnary) encBits) eSol).fst'
   have ho := (snd (encProd (encList encUnary) encBits) eSol).snd'
-  have ha := eStepIn_mk_inO (hd.prod (hb.prod hw)) hr ho
+  have ha := eStepIn_mk_inO (eProb_mk_inO hd hb hw) hr ho
   have hst := stepCore_inO.comp' ha
   have hg := (some'.comp_linear hst).prod
     (const (encIn := encProd (encProd (encList encUnary) encBits) eSol) (encMid := encBool) true)

@@ -12,6 +12,7 @@ public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Finite
 
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Tactic.Linarith
@@ -345,9 +346,7 @@ private theorem brualdi_symm_exchange {E : Type u} [Fintype E] [DecidableEq E]
           _ ≤ M.rk (insert y (I.erase x) ∪ insert y C₀) := M.rk_mono hu
       have h2 : C₀.card ≤ M.rk (insert y (I.erase x) ∩ insert y C₀) :=
         hrk_min ▸ M.rk_mono hi
-      have hcardA : (insert y (I.erase x)).card = I.card := by
-        rw [Finset.card_insert_of_notMem (mt Finset.mem_of_mem_erase hyI),
-          Finset.card_erase_add_one (hC₀I hxC₀)]
+      have hcardA : (insert y (I.erase x)).card = I.card := by finset_card
       have hleA : M.rk (insert y (I.erase x)) ≤ I.card :=
         hcardA ▸ rk_le_card M (insert y (I.erase x))
       unfold FinRankMatroid.Indep
@@ -2228,11 +2227,7 @@ theorem rado_partial_transversal_minmax {E : Type u} {ι : Type v} [Fintype E] [
         intro i hi
         obtain ⟨j, hj₂, rfl⟩ := Finset.mem_image.mp hi
         exact Finset.mem_compl.mpr (Finset.mem_filter.mp hj₂).right
-      have hc : (J₂.image Subtype.val).card = J₂.card :=
-        Finset.card_image_of_injective J₂ Subtype.val_injective
-      have hle_compl : J₂.card ≤ Kᶜ.card := hc ▸ Finset.card_le_card himg_sub
-      rw [Finset.card_compl] at hle_compl
-      exact hle_compl
+      finset_card [Finset.card_image_of_injective J₂ Subtype.val_injective]
     omega
   refine ⟨hweak, ?_⟩
   obtain ⟨S, U, hS₂, hS₁, hsep⟩ :=

@@ -13,6 +13,7 @@ public import CslibFrontier.MachineLearning.PACLearning.DoubleSample
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.MachineLearning.PACLearning.VCUpperBound
+import CslibFrontier.Tactic.LinarithCast
 
 /-! # Uniform convergence from the growth function on countable domains
 
@@ -349,7 +350,7 @@ theorem four_mul_growthFunction_mul_exp_le_of_uniformConvergenceSampleSize_le
           Real.log_mul (by norm_num : (4 : ℝ) ≠ 0) (by positivity),
           Real.log_mul (Real.exp_pos _).ne' (by positivity), Real.log_exp, Real.log_exp,
           Real.log_pow, Real.log_pow]
-        push_cast; linarith
+        cast_linarith
 
 end SampleSize
 

@@ -155,21 +155,12 @@ theorem reflects_map (f : A → B) (w : List A) : Reflects (w.map f) w :=
 /-- An injective letter-wise renaming reflects in both directions: `w` reflects `w.map f`. -/
 theorem Reflects.of_injective_map {f : A → B} (hf : Function.Injective f) (w : List A) :
     Reflects w (w.map f) := by
-  classical
-  let g : B → List A := fun b ↦ if h : ∃ a, f a = b then [h.choose] else []
+  let g : B → List A := Function.extend f (fun a ↦ [a]) (fun _ ↦ [])
   refine ⟨g, ?_, ?_⟩
   · intro b hb
     rcases List.mem_map.mp hb with ⟨a, _, rfl⟩
-    have hex : ∃ a', f a' = f a := ⟨a, rfl⟩
-    simp [g, hex]
-  · have heq : (w.map f).flatMap g = w := by
-      induction w with
-      | nil => rfl
-      | cons a as ih =>
-        have hex : ∃ a', f a' = f a := ⟨a, rfl⟩
-        have hch : hex.choose = a := hf hex.choose_spec
-        simp [List.flatMap_cons, g, hex, hch, ih]
-    simp [heq]
+    simp [g, hf.extend_apply]
+  · simp [List.flatMap_map, g, hf.extend_apply]
 
 /-- Any word reflecting `u` has length at least `u.length`. -/
 theorem Reflects.length_le {v : List B} {u : List A} (h : Reflects v u) :

@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Native
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling
 public import CslibFrontier.Crypto.Computational.SIS.Module.ApproximateSampling
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native randomized Module-LWE key generation
@@ -83,21 +83,10 @@ private theorem sampledKeys_ppt
       (encProd (encProd (encProd encUnary encUnary) encNat)
         (encProd encBits (encProd encBits encBits))) encBits) :
     IsPPTOn inputEncoding (encProd encBits encBits) (sampledKeys sample run) := by
-  have henc := encodeRows_polyTime
-  unfold sampledKeys inputEncoding rowEncoding at *
-  refine (isPPTOn_moduleLWECenteredBinomialRows.preprocess
-    (prepare := fun a : Params => (a.1.1, a.1.2.1)) (by fun_prop)).bind_with ?_
-  refine (hsample.preprocess
-    (prepare := fun p : Params × Rows => (((p.1.1.1.1, p.1.1.1.1), p.1.1.1.2), p.1.2.1, p.1.2.2))
-    (by fun_prop)).bind_with ?_
-  simpa only [bind_pure_comp] using
-    (isPPTOn_moduleLWECenteredBinomialRows.preprocess
-      (prepare := fun p : (Params × Rows) × List Bool => (p.1.1.1.1, p.1.1.1.2.2))
-      (by fun_prop)).map_with
-    ((henc.comp (by fun_prop)).prod <| hrun.comp <|
-      (show ComputableInPolyTime _ _ _ by fun_prop).prod <|
-        (show ComputableInPolyTime _ _ _ by fun_prop).prod <|
-          (henc.comp (by fun_prop)).prod (henc.comp (by fun_prop)))
+  have _ : ComputableInPolyTime encodeRows (encList (encList encIntBin)) encBits :=
+    encodeRows_polyTime
+  have _ := isPPTOn_moduleLWECenteredBinomialRows
+  realize_ppt [sampledKeys, inputEncoding]
 
 private theorem sampledKeys_eval
     (sample : (((ℕ × ℕ) × ℕ) × ℕ × ℕ) → ProbComp (List Bool))

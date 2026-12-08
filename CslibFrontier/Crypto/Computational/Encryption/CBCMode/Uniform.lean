@@ -20,7 +20,7 @@ import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.BitString
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
@@ -601,8 +601,8 @@ theorem BlockCipher.eval_prpRealGame_cbcToPrpDistinguisher (E : BlockCipher)
         (fun m => BitString.sampleList (E.keyLen m)) E.cbcEncrypt adversary bit n) := by
   simp only [BlockCipher.prpRealGame, symmetricCPAGameOn, ProbComp.eval_bind,
     BitString.eval_sampleList]
-  refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-  have hkLen : k.length = E.keyLen n := BitString.length_of_mem_support_uniformList hk
+  peel_binds k
+  have hkLen : k.length = E.keyLen n := BitString.length_of_mem_support_uniformList k_mem
   let w := E.blockLen n
   let constFamily : List Bool → List Bool → List Bool := fun _ query => E.prpOracle n k query
   have horacle (k' query : List Bool) :
@@ -699,17 +699,10 @@ theorem BlockCipher.advantage_cbcEncrypt_le (E : BlockCipher) (adversary : Oracl
     (isCostBounded_blockModeWordAdversary (adversary := A') (n := E.blockLen n) hQ L)
   rw [← E.eval_prpIdealGame_cbcToPrpDistinguisher adversary false hL,
     ← E.eval_prpIdealGame_cbcToPrpDistinguisher adversary true hL] at hperm
-  have htri₁ := NNReal.coe_le_coe.mpr (Game.advantage_triangle
-    (ProbComp.eval (E.prpRealGame (E.cbcToPrpDistinguisher adversary false) n))
-    (ProbComp.eval (prpIdealGame E.blockLen (E.cbcToPrpDistinguisher adversary false) n))
-    (ProbComp.eval (E.prpRealGame (E.cbcToPrpDistinguisher adversary true) n)))
-  rw [NNReal.coe_add] at htri₁
-  have htri₂ := advantage_le_two
-    (ProbComp.eval (prpIdealGame E.blockLen (E.cbcToPrpDistinguisher adversary false) n))
-    (ProbComp.eval (prpIdealGame E.blockLen (E.cbcToPrpDistinguisher adversary true) n))
-    (ProbComp.eval (E.prpRealGame (E.cbcToPrpDistinguisher adversary true) n))
-  dsimp only [prpIdealGame, BlockCipher.cbcToPrpDistinguisher, id_eq, A'] at hperm htri₁ htri₂ ⊢
-  linarith
+  game_trans
+    [ProbComp.eval (prpIdealGame E.blockLen (E.cbcToPrpDistinguisher adversary false) n),
+     ProbComp.eval (prpIdealGame E.blockLen (E.cbcToPrpDistinguisher adversary true) n)]
+    using [le_rfl, hperm, le_rfl]
 
 /-! ### Asymptotic CPA security (Theorem 5.4) -/
 

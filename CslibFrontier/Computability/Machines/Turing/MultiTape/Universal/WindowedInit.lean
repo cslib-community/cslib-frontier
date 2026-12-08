@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Reverse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Tactic.Degree
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -221,8 +220,8 @@ private lemma mid_inO : ComputableInO
 /-- The first problem from the intermediate value, in time linear in its encoding plus cubic in the
 length of the description. -/
 private lemma fin_inO : ComputableInO (fun m : Desc × ℕ × List (Option ℕ) =>
-      ((m.1, m.2.1, (some m.1.q₀, ⟨0, [some 0].take m.2.1, m.2.2.take (m.2.1 + 1)⟩ ::
-        List.replicate m.1.tapes ⟨0, [], []⟩)) : Prob))
+      (⟨m.1, m.2.1, (some m.1.q₀, ⟨0, [some 0].take m.2.1, m.2.2.take (m.2.1 + 1)⟩ ::
+        List.replicate m.1.tapes ⟨0, [], []⟩)⟩ : Prob))
     eMid eProb (fun m => (eMid m).length + (descLen m.1 + 1) ^ 3)
     fun m => (eMid m).length + (descLen m.1 + 1) ^ 3 := by
   have pd := fst eDesc (encProd encUnary (encList eSym))
@@ -255,8 +254,8 @@ private lemma fin_inO : ComputableInO (fun m : Desc × ℕ × List (Option ℕ) 
       (⟨0, if decide (m.2.1 = 0) then [] else [some 0], m.2.2.take (m.2.1 + 1)⟩ : Tape) ::
         List.replicate m.1.tapes ⟨0, [], []⟩)
     fun m => rfl
-  refine (((pd.prod (pt.prod (hq.prod hw))).mono 512 (fun m => ?_) fun m => ?_).of_enc_eq
-    fun ⟨_, t, _⟩ => by cases t <;> simp [eProb])
+  refine (((eProb_mk_inO pd pt (hq.prod hw)).mono 512 (fun m => ?_) fun m => ?_).of_enc_eq
+    fun ⟨_, t, _⟩ => by cases t <;> simp [eProb_apply, eProbFields])
   all_goals
     have htapes : m.1.tapes ≤ descLen m.1 := by
       simp only [descLen, eDesc_apply, length_encProd, encUnary_apply, List.length_replicate]
@@ -276,13 +275,13 @@ private lemma fin_inO : ComputableInO (fun m : Desc × ℕ × List (Option ℕ) 
 the length of the description and `O((t + 1) * (L + 1))` for `t` steps written with `L` binary
 digits. -/
 theorem initProb_inO :
-    ComputableInO (fun i : Desc × List ℕ × ℕ => ((i.1, i.2.2, extract i.2.2 (initWin i.1 i.2.1)) :
+    ComputableInO (fun i : Desc × List ℕ × ℕ => (⟨i.1, i.2.2, extract i.2.2 (initWin i.1 i.2.1)⟩ :
         Prob)) eIn eProb
       (fun i => (eIn i).length + (descLen i.1 + 1) ^ 3 + (i.2.2 + 1) * ((encNat i.2.2).length + 1))
       (fun i => (eIn i).length + (descLen i.1 + 1) ^ 3 +
         (i.2.2 + 1) * ((encNat i.2.2).length + 1)) := by
   refine (((fin_inO.comp mid_inO).mono 8 (fun i => ?_) fun i => ?_).of_enc_eq
-    fun i => congrArg (fun c => eProb (i.1, i.2.2, c)) (extract_initWin i.1 i.2.1 i.2.2))
+    fun i => congrArg (fun c => eProb ⟨i.1, i.2.2, c⟩) (extract_initWin i.1 i.2.1 i.2.2))
   all_goals
     have h₁ := length_encList_recode i.2.1
     have h₂ := length_le_length_encList encUnary i.2.1

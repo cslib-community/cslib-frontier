@@ -575,40 +575,26 @@ private theorem exists_pivots_of_polyThreshold {α : Type*} [Finite α]
   have hcol : ∀ c : Fin s → ZMod 2,
       (fun a' : A' => ∑ j : Fin s, c j * monomialCol A' (J' j) a') = 0 → c = 0 := by
     intro c hc
-    let g (I : footprint A') : ZMod 2 :=
-      if h : ∃ j : Fin s, J' j = I.val then c h.choose else 0
+    let embJ : Fin s ↪ footprint A' :=
+      ⟨fun j => ⟨J' j, (hJ'_mem j).1⟩, fun j₁ j₂ h => hJ'_inj (Subtype.mk.inj h)⟩
+    let g : footprint A' → ZMod 2 := Function.extend embJ c 0
     have hsum : ∑ I : footprint A', g I • monomialCol A' I.val = 0 := by
       funext a'
       simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply]
-      let embJ : Fin s ↪ footprint A' :=
-        ⟨fun j => ⟨J' j, (hJ'_mem j).1⟩, fun j₁ j₂ h => hJ'_inj (Subtype.mk.inj h)⟩
       have h1 : ∑ I : footprint A', g I * monomialCol A' I.val a' =
           ∑ j : Fin s, c j * monomialCol A' (J' j) a' := by
         rw [← Finset.sum_subset (subset_univ (Finset.univ.map embJ))]
         · rw [Finset.sum_map]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          have hex : ∃ j' : Fin s, J' j' = (embJ j).val := ⟨j, rfl⟩
-          have hg_eq : g (embJ j) = c j := by
-            simp only [g, hex, ↓reduceDIte]
-            rw [hJ'_inj hex.choose_spec]
-          rw [hg_eq]
-          rfl
+          exact Finset.sum_congr rfl fun j _ => by simp only [g, embJ.injective.extend_apply]; rfl
         · intro I _ hIn
-          have hnex : ¬ ∃ j : Fin s, J' j = I.val := fun ⟨j, hj⟩ =>
-            hIn (Finset.mem_map.mpr ⟨j, Finset.mem_univ j, Subtype.ext hj⟩)
-          have hg0_I : g I = 0 := by
-            simp only [g, hnex, ↓reduceDIte]
-          rw [hg0_I, zero_mul]
+          have hnex : ¬ ∃ j : Fin s, embJ j = I := fun ⟨j, hj⟩ =>
+            hIn (Finset.mem_map.mpr ⟨j, Finset.mem_univ j, hj⟩)
+          rw [show g I = 0 from Function.extend_apply' _ _ _ hnex, zero_mul]
       rw [h1]
       exact congrFun hc a'
     have hg0 := sum_footprint_eq_zero A' g hsum
     funext j
-    have hex : ∃ j' : Fin s, J' j' = J' j := ⟨j, rfl⟩
-    have hgj : g ⟨J' j, (hJ'_mem j).1⟩ = 0 := congrFun hg0 ⟨J' j, (hJ'_mem j).1⟩
-    have hgj_eq : g ⟨J' j, (hJ'_mem j).1⟩ = c j := by
-      simp only [g, hex, ↓reduceDIte]
-      rw [hJ'_inj hex.choose_spec]
-    exact hgj_eq.symm.trans hgj
+    simpa only [g, embJ.injective.extend_apply, Pi.zero_apply] using congrFun hg0 (embJ j)
   obtain ⟨a'_sub, ha'_rows⟩ := exists_pivot_rows (fun (a' : A') j => monomialCol A' (J' j) a') hcol
   let a (i : Fin s) : α → Bool := tr.symm (a'_sub i).val
   have ha_mem (i : Fin s) : a i ∈ A := by

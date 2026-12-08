@@ -75,13 +75,13 @@ namespace Cslib.PartyTensor
 
 open scoped NNReal
 
-variable {K : Type} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I] [Nonempty I]
+variable {K : Type*} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I] [Nonempty I]
 
 /-- An *additive spectral point* on the tensors over the parties `I`: a monotone semiring
 homomorphism from the classes of tensors under mutual restriction, with the block direct sum as
 addition and the tensor product as multiplication, to `ℝ≥0` [OpenAI2026EuclideanSpectrum, §2.1,
 p. 7]. -/
-structure AdditiveSpectralPoint (K : Type) [CommSemiring K] (I : Type) [Fintype I]
+structure AdditiveSpectralPoint (K : Type*) [CommSemiring K] (I : Type) [Fintype I]
     [DecidableEq I] [Nonempty I] where
   /-- The point as a semiring homomorphism on classes of tensors. -/
   toRingHom : Antisymmetrization (PartyTensor K I) (· ≤ ·) →+* ℝ≥0
@@ -193,25 +193,25 @@ def equivIsAdditive :
 /-! ### Matrix rank and two-site prices -/
 
 /-- Matrix rank on two-party tensors as an additive point. -/
-noncomputable def matrixRank (K : Type) [Field K] : AdditiveSpectralPoint K (Fin 2) :=
+noncomputable def matrixRank (K : Type*) [Field K] : AdditiveSpectralPoint K (Fin 2) :=
   ofIsAdditive (SpectralPoint.matrixRank K) SpectralPoint.matrixRank_isAdditive
 
-@[simp] theorem matrixRank_apply {K : Type} [Field K] (t : PartyTensor K (Fin 2)) :
+@[simp] theorem matrixRank_apply {K : Type*} [Field K] (t : PartyTensor K (Fin 2)) :
     matrixRank K t = t.toMatrix.rank :=
   NNReal.eq (by simp [matrixRank])
 
-theorem toSpectralPoint_matrixRank (K : Type) [Field K] :
+theorem toSpectralPoint_matrixRank (K : Type*) [Field K] :
     (matrixRank K).toSpectralPoint = SpectralPoint.matrixRank K :=
   toSpectralPoint_ofIsAdditive _ _
 
 /-- The point of a two-site price model at a placement that uses both sites, as an additive
 point: the rank of the matrix across the cut between the two sites. -/
-noncomputable def twoSite (K : Type) [Field K] {X : Type*} [MetricSpace X] (e : X ≃ Fin 2)
+noncomputable def twoSite (K : Type*) [Field K] {X : Type*} [MetricSpace X] (e : X ≃ Fin 2)
     (z : I → X) (hz : Function.Surjective z) : AdditiveSpectralPoint K I :=
   ofIsAdditive ((PricedSpace.twoSite K e).point z)
     ((PricedSpace.twoSite_point_isAdditive_iff e z).2 hz)
 
-theorem toSpectralPoint_twoSite (K : Type) [Field K] {X : Type*} [MetricSpace X] (e : X ≃ Fin 2)
+theorem toSpectralPoint_twoSite (K : Type*) [Field K] {X : Type*} [MetricSpace X] (e : X ≃ Fin 2)
     (z : I → X) (hz : Function.Surjective z) :
     (twoSite K e z hz).toSpectralPoint = (PricedSpace.twoSite K e).point z :=
   toSpectralPoint_ofIsAdditive _ _
@@ -223,7 +223,7 @@ field.
 Every additive point has `F s ≤ F t` exactly when for every `k` there is a constant `C` such that
 `s ^ (k * r)` is a restriction of `C * 2 ^ r` copies of `t ^ (k * r)` for every `r`, so that
 `s ^ n` is a restriction of `2 ^ (n / k + O(1))` copies of `t ^ n` along multiples `n` of `k`. -/
-theorem forall_le_iff_pow_le {K : Type} [Field K] {s t : PartyTensor K I}
+theorem forall_le_iff_pow_le {K : Type*} [Field K] {s t : PartyTensor K I}
     (ht : ∃ x, t.entry x ≠ 0) :
     (∀ F : AdditiveSpectralPoint K I, F s ≤ F t) ↔
       ∀ k : ℕ, ∃ C : ℕ, ∀ r : ℕ, s ^ (k * r) ≤ unit K I (C * 2 ^ r) * t ^ (k * r) := by

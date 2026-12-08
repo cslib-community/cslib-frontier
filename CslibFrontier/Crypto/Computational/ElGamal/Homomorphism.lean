@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.ElGamal.Decodable
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Game.FourHop
@@ -17,6 +16,7 @@ import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -144,17 +144,7 @@ theorem computableInPolyTime_elGamalAddCiphertext :
     ComputableInPolyTime
       (fun p : F.Desc × List Bool × List Bool => F.elGamalAddCiphertext p.1 p.2.1 p.2.2)
       (encProd F.encDesc (encProd encBits encBits)) encBits := by
-  have hd := ComputableInPolyTime.fst F.encDesc (encProd encBits encBits)
-  have hcts := ComputableInPolyTime.snd F.encDesc (encProd encBits encBits)
-  have hct₁ := (ComputableInPolyTime.fst encBits encBits).comp hcts
-  have hct₂ := (ComputableInPolyTime.snd encBits encBits).comp hcts
-  have hv := F.computableInPolyTime_add.comp
-    (hd.prod ((ComputableInPolyTime.undelimit.comp hct₁).prod
-      (ComputableInPolyTime.undelimit.comp hct₂)))
-  have he := F.computableInPolyTime_add.comp
-    (hd.prod ((ComputableInPolyTime.dropDelimited.comp hct₁).prod
-      (ComputableInPolyTime.dropDelimited.comp hct₂)))
-  exact (hv.prod he).encoding_comp
+  polytime [elGamalAddCiphertext]
 
 /-- **Word-level encryption homomorphism** ([BonehShoup2023], Exercise 11.5(c), p. 459): combining
 two `encodeElGamalEncrypt` ciphertexts under `encode u` with exponents `b₁, b₂ : ℕ` yields the
@@ -246,25 +236,20 @@ theorem isPPT_ddhWordToElGamalAdversary {d : ℕ → F.Desc}
     (hW : IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits))))
       encBool (fun x => W x.1 x.2)) :
     (F.ddhWordToElGamalAdversary d W).IsPPT := by
-  have hn0 := ComputableInPolyTime.fst encUnary encBits
-  have hd0 := hd.comp hn0
-  have hp := ComputableInPolyTime.fst (encProd encUnary encBits) encNat
-  have hc := ComputableInPolyTime.snd (encProd encUnary encBits) encNat
-  have hd' := hd0.comp hp
-  have hm₀ := computableInPolyTime_encode_zero hd'
-  have hm₁ := F.computableInPolyTime_smul.comp
-    (hd'.prod (hc.prod (F.computableInPolyTime_generator.comp hd')))
-  have hpk0 := (ComputableInPolyTime.snd encUnary encBits).comp hp
-  have hret : ComputableInPolyTime _ _ (encChoiceOut encBits) := (hm₀.prod hm₁).prod hpk0
-  have h0 := (F.isPPTOn_sampleExp hn0 hd0).keep_input.bind hret.isPPTOn
-  have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-  have hrest := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
-  have hpk := (ComputableInPolyTime.fst encBits encBits).comp hrest
-  have hct := (ComputableInPolyTime.snd encBits encBits).comp hrest
-  have hprep : ComputableInPolyTime _ encGuessInput _ := hn.prod ((hd.comp hn).prod
-    ((ComputableInPolyTime.dropDelimited.comp hpk).prod
-      ((ComputableInPolyTime.undelimit.comp hct).prod
-        (ComputableInPolyTime.dropDelimited.comp hct))))
+  have hret : ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × ℕ =>
+        ((F.encode (d p.1.1) 0, F.smul (d p.1.1, p.2, F.encode (d p.1.1) (F.generator (d p.1.1)))),
+          p.1.2))
+      (encProd (encProd encUnary encBits) encNat) (encChoiceOut encBits) := by
+    polytime
+  have h0 := (F.isPPTOn_sampleExp (n := fun p : ℕ × List Bool => p.1)
+    (d := fun p => d p.1) (by polytime) (by polytime)).keep_input.bind hret.isPPTOn
+  have hprep : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool =>
+        (p.1, d p.1, dropDelimited p.2.1, undelimit p.2.2, dropDelimited p.2.2))
+      encGuessInput
+      (encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits)))) := by
+    polytime
   exact ⟨IsPPTOn.isPPT (h0.congr fun _ => congrArg ProbComp.eval (bind_map_left _ _ _)),
     (hW.preprocess hprep).congr fun _ => congrArg ProbComp.eval rfl⟩
 

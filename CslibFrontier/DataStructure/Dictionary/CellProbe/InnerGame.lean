@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Symmetry
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.GroupTheory.Perm.ViaEmbedding
 
 /-!
@@ -431,9 +432,6 @@ private theorem card_cfgTag_fiber {U n m g : ℕ} (c : InnerKeyConfig U n m g)
         cases q <;> simp [bp]
       rw [Finset.mem_filter, cfgTag, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq, hb, hb, hb, hb]
       exact ⟨fun ⟨_, h'⟩ => (h x).mp h', fun hx => ⟨Finset.mem_univ _, (h x).mpr hx⟩⟩)
-  have hAB := Finset.card_union_add_card_inter c.A c.B
-  have hAB' := Finset.card_le_card (Finset.inter_subset_left (s₁ := c.A) (s₂ := c.B))
-  simp only [c.card_A, c.card_B, c.card_inter] at hAB hAB'
   rcases b with ⟨bK, bD, bA, bB⟩
   cases bK <;> cases bD <;> cases bA <;> cases bB
   all_goals try exact Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun x _ h => by
@@ -444,10 +442,8 @@ private theorem card_cfgTag_fiber {U n m g : ℕ} (c : InnerKeyConfig U n m g)
       simp only [bp, Finset.mem_sdiff, Finset.mem_union, Finset.mem_univ, true_and, not_or]
       exact ⟨fun ⟨hK, _, hA, hB⟩ => ⟨hK, hA, hB⟩,
         fun ⟨hK, hA, hB⟩ => ⟨hK, fun hD => hK (c.D_sub hD), hA, hB⟩⟩).trans ?_
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_union_of_disjoint
-      (Finset.disjoint_union_right.mpr ⟨c.disj_AK.symm, c.disj_BK.symm⟩), c.card_K,
-      Finset.card_univ, Fintype.card_fin, cfgFiberCard]
-    omega
+    dsimp only [cfgFiberCard]
+    finset_card [c.card_K, c.card_A, c.card_B, c.card_inter, c.disj_AK, c.disj_BK]
   · refine (hS (c.B \ c.A) fun x => ⟨fun ⟨_, _, hA, hB⟩ => Finset.mem_sdiff.mpr ⟨hB, hA⟩,
       fun h => let ⟨hB, hA⟩ := Finset.mem_sdiff.mp h
         ⟨hB_K x hB, fun hD => hB_K x hB (c.D_sub hD), hA, hB⟩⟩).trans ?_

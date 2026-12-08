@@ -107,8 +107,7 @@ theorem exec_evaluate {w L f a0 b0 q0 o0 Q E A B : ℕ}
       simpa only [Nat.add_zero, pow_zero, Nat.one_mul] using
         (hrootBefore _ (by have := (Encoding.leafIndex q).isLt; omega)).trans (hright q))
     hbeforeA hbeforeB ha hb hw hmag (hfit.of_le (by unfold evaluationBudget; omega))
-  have hloop := hcontroller v 2 (ExecWithin.loop_exit
-    (by simp only [Cond.holds_lt, hv.regs.nil_eq, hv.active_eq]; decide))
+  have hloop := hcontroller.finish (by simp [Cond.holds_lt, hv.regs.nil_eq, hv.active_eq])
   obtain ⟨hqv, hov, hQv⟩ :
       v.regs queries = q0 ∧ v.regs output = o0 ∧ v.regs queryCount = Q := by regs_frame
   have hquery (i : ℕ) (hi : i < Q) : v.mem (v.regs queries + i) = codes i := by
