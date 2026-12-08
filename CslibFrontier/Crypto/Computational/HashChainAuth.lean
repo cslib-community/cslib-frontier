@@ -14,10 +14,7 @@ public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Protocols.HashChainAuth
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.RepeatedInversion.SlotBound
@@ -156,28 +153,12 @@ theorem computableInPolyTime_verifySkip :
     ComputableInPolyTime
       (fun p : VerifierState (List Bool) × ℕ × List Bool => verifySkip f p.1 p.2.1 p.2.2)
       encSkipArgs encBool := by
-  have hpos : ComputableInPolyTime
-      (fun p : VerifierState (List Bool) × ℕ × List Bool => decide (0 < p.2.1))
-      encSkipArgs encBool := by polytime
-  have hle : ComputableInPolyTime
-      (fun p : VerifierState (List Bool) × ℕ × List Bool => decide (p.1.step + p.2.1 ≤ p.1.limit))
-      encSkipArgs encBool := by polytime
-  have hiter : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : VerifierState (List Bool) × ℕ × List Bool => f^[p.2.1] p.2.2) encSkipArgs
       encBits :=
-    ComputableInPolyTime.iterate_of_bounded_growth (growth := 0) (by polytime) (by polytime) hf
-      (fun _ => by simp [encBits, hlen])
-  have heq : ComputableInPolyTime
-      (fun p : VerifierState (List Bool) × ℕ × List Bool => f^[p.2.1] p.2.2 == p.1.current)
-      encSkipArgs encBool :=
-    hiter.beq (by polytime)
-  have hfn : (fun p : VerifierState (List Bool) × ℕ × List Bool => verifySkip f p.1 p.2.1 p.2.2) =
-      fun p => decide (0 < p.2.1) &&
-        (decide (p.1.step + p.2.1 ≤ p.1.limit) && (f^[p.2.1] p.2.2 == p.1.current)) := by
-    funext p; rw [Bool.eq_iff_iff]; simp [verifySkip]
-  rw [hfn]
-  exact ComputableInPolyTime.bool_and.comp
-    (hpos.prod (ComputableInPolyTime.bool_and.comp (hle.prod heq)))
+    ComputableInPolyTime.iterate_of_bounded_growth (growth := 0) (by realize_ppt) (by realize_ppt)
+      hf (fun _ => by simp [encBits, hlen])
+  realize_ppt [verifySkip]
 
 end PolyTime
 
@@ -186,16 +167,7 @@ theorem computableInPolyTime_verifyNext {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits) :
     ComputableInPolyTime (fun p : VerifierState (List Bool) × List Bool => verifyNext f p.1 p.2)
       (encProd encVerifierState encBits) encBool := by
-  have hstep : ComputableInPolyTime (fun p : VerifierState (List Bool) × List Bool =>
-      decide (p.1.step + 1 ≤ p.1.limit)) (encProd encVerifierState encBits) encBool := by polytime
-  have heq : ComputableInPolyTime (fun p : VerifierState (List Bool) × List Bool =>
-      f p.2 == p.1.current) (encProd encVerifierState encBits) encBool :=
-    (hf.comp (ComputableInPolyTime.snd encVerifierState encBits)).beq (by polytime)
-  have hfn : (fun p : VerifierState (List Bool) × List Bool => verifyNext f p.1 p.2) =
-      fun p => decide (p.1.step + 1 ≤ p.1.limit) && (f p.2 == p.1.current) := by
-    funext p; rw [Bool.eq_iff_iff]; simp [verifyNext]
-  rw [hfn]
-  exact ComputableInPolyTime.bool_and.comp (hstep.prod heq)
+  realize_ppt [verifyNext]
 
 /-- Advancing the S/KEY verifier state `advanceNext` is computable in deterministic polynomial
 time. -/
@@ -203,8 +175,7 @@ theorem computableInPolyTime_advanceNext :
     ComputableInPolyTime
       (fun p : List Bool × VerifierState (List Bool) => advanceNext p.1 p.2)
       (encProd encBits encVerifierState) encVerifierState := by
-  unfold advanceNext
-  exact encVerifierState_mk_polyTime (by polytime) (by polytime) (by polytime)
+  realize_ppt [advanceNext]
 
 /-! ### Adaptive S/KEY hash-chain security game and reduction -/
 
@@ -312,16 +283,12 @@ private theorem computableInPolyTime_chainPrepare {f : List Bool → List Bool} 
     (hlen : ∀ word, (f word).length = word.length)
     (hd : ComputableInPolyTime d encUnary encUnary) :
     ComputableInPolyTime (chainPrepare f d) encChainCtx (encProd encUnary encBits) := by
-  have hcount : ComputableInPolyTime (fun ctx : ChainCtx => d ctx.param - 1 - ctx.guess)
-      encChainCtx encUnary := by
-    have hd' : ComputableInPolyTime (fun ctx : ChainCtx => d ctx.param) encChainCtx encUnary :=
-      hd.comp (by polytime)
-    polytime
-  have hbase : ComputableInPolyTime (fun ctx : ChainCtx => ctx.challenge) encChainCtx encBits :=
-    encChainCtx_challenge_polyTime ComputableInPolyTime.id'
-  have hanchor := ComputableInPolyTime.iterate_of_bounded_growth (growth := 0) hcount hbase hf
-    (fun _ => by simp [encBits, hlen])
-  exact (encChainCtx_param_polyTime ComputableInPolyTime.id').prod hanchor
+  have _ : ComputableInPolyTime
+      (fun ctx : ChainCtx => f^[d ctx.param - 1 - ctx.guess] ctx.challenge)
+      encChainCtx encBits :=
+    ComputableInPolyTime.iterate_of_bounded_growth (growth := 0) (by realize_ppt) (by realize_ppt)
+      hf (fun _ => by simp [encBits, hlen])
+  realize_ppt [chainPrepare]
 
 private theorem isPPTOn_chainHandler {f : List Bool → List Bool} {d : ℕ → ℕ}
     (hf : ComputableInPolyTime f encBits encBits)
@@ -329,40 +296,16 @@ private theorem isPPTOn_chainHandler {f : List Bool → List Bool} {d : ℕ → 
     (hd : ComputableInPolyTime d encUnary encUnary) :
     IsPPTOn (encHandlerCall encChainCtx encUnit encUnit) (encProd encBits encUnit)
       (fun p => chainHandler f d p.1 p.2.1 p.2.2) := by
-  have hstep : ComputableInPolyTime (fun p : ChainCtx × (Unit × List Bool) × Unit =>
+  have _ : ComputableInPolyTime (fun p : ChainCtx × (Unit × List Bool) × Unit =>
       hashChainRequestStep p.2.1) (encHandlerCall encChainCtx encUnit encUnit) encUnary := by
-    have heq : (fun p : ChainCtx × (Unit × List Bool) × Unit => hashChainRequestStep p.2.1) =
-        fun p => p.2.1.2.length := rfl
-    rw [heq]
-    exact ComputableInPolyTime.length_bits.comp (by polytime)
-  have hd' : ComputableInPolyTime (fun p : ChainCtx × (Unit × List Bool) × Unit => d p.1.param)
-      (encHandlerCall encChainCtx encUnit encUnit) encUnary := hd.comp (by polytime)
-  have hcond : ComputableInPolyTime (fun p : ChainCtx × (Unit × List Bool) × Unit =>
-      decide (1 ≤ hashChainRequestStep p.2.1 ∧
-        hashChainRequestStep p.2.1 < d p.1.param - p.1.guess))
-      (encHandlerCall encChainCtx encUnit encUnit) encBool := by polytime
-  have hcount : ComputableInPolyTime (fun p : ChainCtx × (Unit × List Bool) × Unit =>
-      d p.1.param - hashChainRequestStep p.2.1 - p.1.guess - 1)
-      (encHandlerCall encChainCtx encUnit encUnit) encUnary := by polytime
-  have hbase : ComputableInPolyTime (fun p : ChainCtx × (Unit × List Bool) × Unit =>
-      p.1.challenge) (encHandlerCall encChainCtx encUnit encUnit) encBits :=
-    encChainCtx_challenge_polyTime (by polytime)
-  have hthen := (ComputableInPolyTime.iterate_of_bounded_growth (growth := 0) hcount hbase hf
-    (fun _ => by simp [encBits, hlen])).prod
-      (ComputableInPolyTime.const (encIn := encHandlerCall encChainCtx encUnit encUnit)
-        (encOut := encUnit) ())
-  have heq : (fun p : ChainCtx × (Unit × List Bool) × Unit => chainHandler f d p.1 p.2.1 p.2.2) =
-      fun p : ChainCtx × (Unit × List Bool) × Unit =>
-        pure (if decide (1 ≤ hashChainRequestStep p.2.1 ∧
-            hashChainRequestStep p.2.1 < d p.1.param - p.1.guess) = true then
-          (f^[d p.1.param - hashChainRequestStep p.2.1 - p.1.guess - 1] p.1.challenge, ())
-        else ([], ())) := by
-    funext p
-    by_cases h : 1 ≤ hashChainRequestStep p.2.1 ∧
-        hashChainRequestStep p.2.1 < d p.1.param - p.1.guess <;>
-      simp [chainHandler, h]
-  rw [heq]
-  exact (ComputableInPolyTime.ite hcond hthen (ComputableInPolyTime.const _)).isPPTOn
+    realize_ppt [hashChainRequestStep]
+  have _ : ComputableInPolyTime
+      (fun p : ChainCtx × (Unit × List Bool) × Unit =>
+        f^[d p.1.param - hashChainRequestStep p.2.1 - p.1.guess - 1] p.1.challenge)
+      (encHandlerCall encChainCtx encUnit encUnit) encBits :=
+    ComputableInPolyTime.iterate_of_bounded_growth (growth := 0) (by realize_ppt) (by realize_ppt)
+      hf (fun _ => by simp [encBits, hlen])
+  realize_ppt [chainHandler]
 
 private theorem computableInPolyTime_chainPost {f : List Bool → List Bool} {d : ℕ → ℕ}
     (hf : ComputableInPolyTime f encBits encBits)
@@ -370,26 +313,13 @@ private theorem computableInPolyTime_chainPost {f : List Bool → List Bool} {d 
     (hd : ComputableInPolyTime d encUnary encUnary) :
     ComputableInPolyTime (chainPost f d)
       (encProd encChainCtx (encProd (encProd encUnary encBits) encUnit)) encBits := by
-  have hd' : ComputableInPolyTime (fun r : ChainCtx × (ℕ × List Bool) × Unit => d r.1.param)
-      (encProd encChainCtx (encProd (encProd encUnary encBits) encUnit)) encUnary :=
-    hd.comp (by polytime)
-  have hcond : ComputableInPolyTime (fun r : ChainCtx × (ℕ × List Bool) × Unit =>
-      decide (d r.1.param - r.1.guess ≤ r.2.1.1 ∧ r.2.1.1 ≤ d r.1.param))
-      (encProd encChainCtx (encProd (encProd encUnary encBits) encUnit)) encBool := by polytime
-  have hcount : ComputableInPolyTime (fun r : ChainCtx × (ℕ × List Bool) × Unit =>
-      r.2.1.1 - (d r.1.param - r.1.guess))
-      (encProd encChainCtx (encProd (encProd encUnary encBits) encUnit)) encUnary := by polytime
-  have hbase : ComputableInPolyTime (fun r : ChainCtx × (ℕ × List Bool) × Unit => r.2.1.2)
-      (encProd encChainCtx (encProd (encProd encUnary encBits) encUnit)) encBits := by polytime
-  have hthen := ComputableInPolyTime.iterate_of_bounded_growth (growth := 0) hcount hbase hf
-    (fun _ => by simp [encBits, hlen])
-  have heq : chainPost f d = fun r : ChainCtx × (ℕ × List Bool) × Unit =>
-      if decide (d r.1.param - r.1.guess ≤ r.2.1.1 ∧ r.2.1.1 ≤ d r.1.param) = true then
-        f^[r.2.1.1 - (d r.1.param - r.1.guess)] r.2.1.2
-      else [] := by
-    funext r; simp [chainPost]
-  rw [heq]
-  exact ComputableInPolyTime.ite hcond hthen (ComputableInPolyTime.const [])
+  have _ : ComputableInPolyTime
+      (fun r : ChainCtx × (ℕ × List Bool) × Unit =>
+        f^[r.2.1.1 - (d r.1.param - r.1.guess)] r.2.1.2)
+      (encProd encChainCtx (encProd (encProd encUnary encBits) encUnit)) encBits :=
+    ComputableInPolyTime.iterate_of_bounded_growth (growth := 0) (by realize_ppt) (by realize_ppt)
+      hf (fun _ => by simp [encBits, hlen])
+  realize_ppt [chainPost]
 
 /-- `hashChainInverter` runs in uniform strict PPT whenever `f`, `d`, and `adversary` do. -/
 theorem isPPT_hashChainInverter {f : List Bool → List Bool} {d : ℕ → ℕ}

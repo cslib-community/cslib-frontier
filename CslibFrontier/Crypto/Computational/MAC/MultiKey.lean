@@ -12,14 +12,9 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Crypto.Computational.MAC.VerificationQueries
 public import CslibFrontier.Crypto.Game.Forgery.MultiKey
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 -- The bridge uses `IndexedVqState`, `freshPair_projectSlotLog` and
 -- `eval_vqForgeExperiment_firstWinSlotForger`, and unfolds `recordWinningSlots`,
@@ -656,7 +651,6 @@ theorem MACScheme.isOraclePPT_multiKeyVqWordReduction (M : MACScheme) {tagLimit 
     (hadversary : IsOraclePPT (encFinEnum Unit) adversary) :
     IsOraclePPT (encFinEnum Unit) (M.multiKeyVqWordReduction tagLimit setup adversary) := by
   have _ := M.isOraclePPTOn_runMultiKeyVqWordForger hadversary
-  have _ := M.keyGen_ppt
   exact IsOraclePPTOn.isOraclePPT (by realize_ppt [MACScheme.multiKeyVqWordReduction])
 
 /-- The security implication in [BonehShoup2023], Version 0.6, Exercise 6.3(b), printed

@@ -13,12 +13,9 @@ public import CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHotObliviousne
 public import CslibFrontier.Crypto.Primitives.Garbling.LabelWord
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
@@ -469,16 +466,7 @@ private theorem length_encStepState_le (width : ℕ → ℕ) (p : StepInput) (i 
 private theorem stepReq_polyTime :
     ComputableInPolyTime (fun pair : StepInput × StepState => stepReq pair.1 pair.2)
       (encProd encStepInput encStepState) encBits := by
-  unfold stepReq
-  have hk : ComputableInPolyTime (fun pair : StepInput × StepState => pair.1.params.secParam)
-      (encProd encStepInput encStepState) encUnary := by polytime
-  have ht : ComputableInPolyTime (fun pair : StepInput × StepState => pair.2.pos.step)
-      (encProd encStepInput encStepState) encUnary := by polytime
-  have htw : ComputableInPolyTime
-      (fun pair : StepInput × StepState => BitString.lowBits pair.1.params.secParam pair.2.pos.step)
-      (encProd encStepInput encStepState) encBits :=
-    ComputableInPolyTime.bitsLow hk (ComputableInPolyTime.unary_to_binary.comp ht)
-  polytime
+  realize_ppt [stepReq]
 
 include hh in
 @[local fun_prop]
@@ -489,18 +477,7 @@ private theorem stepYsMasked_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hev : ComputableInPolyTime evalLabels encIn (encList encBits)) :
     ComputableInPolyTime (fun x => stepYsMasked hash (k x) (t x) (hot x) (evalLabels x))
       encIn (encList encBits) := by
-  have htw : ComputableInPolyTime (fun x => BitString.lowBits (k x) (t x)) encIn encBits :=
-    ComputableInPolyTime.bitsLow hk (ComputableInPolyTime.unary_to_binary.comp ht)
-  have hhash : ComputableInPolyTime
-      (fun q : γ × ℕ => hash ((evalLabels q.1).getD q.2 []) (BitString.lowBits (k q.1) (t q.1)))
-      (encProd encIn encUnary) encBits :=
-    hh.comp ((by polytime : ComputableInPolyTime
-      (fun q : γ × ℕ => (evalLabels q.1).getD q.2 []) _ _).prod (htw.comp (by polytime)))
-  unfold stepYsMasked
-  exact ComputableInPolyTime.mapWithInput (by polytime)
-    (ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq' (encB := encUnary) (by polytime) (hhot.comp (by polytime)))
-      (by polytime) (by polytime))
+  realize_ppt [stepYsMasked]
 
 @[local fun_prop]
 private theorem stepYs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -510,11 +487,7 @@ private theorem stepYs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hysM : ComputableInPolyTime ysMasked encIn (encList encBits)) :
     ComputableInPolyTime (fun x => stepYs (r x) (hot x) (evalLabels x) (ysMasked x))
       encIn (encList encBits) := by
-  unfold stepYs
-  exact ComputableInPolyTime.mapWithInput (by polytime)
-    (ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq' (encB := encUnary) (by polytime) (hhot.comp (by polytime)))
-      (hr.comp (by polytime)) (by polytime))
+  realize_ppt [stepYs]
 
 @[local fun_prop]
 private theorem stepNextEval_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -524,8 +497,7 @@ private theorem stepNextEval_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hys : ComputableInPolyTime ys encIn (encList encBits)) :
     ComputableInPolyTime (fun x => stepNextEval (k x) (evalLabels x) (ys x))
       encIn (encList encBits) := by
-  unfold stepNextEval
-  exact ComputableInPolyTime.flatMapWithInput (by polytime) (by polytime)
+  realize_ppt [stepNextEval]
 
 include hh in
 private theorem stepCont_polyTime :
@@ -576,8 +548,6 @@ theorem isOraclePPT_oneHotReduction {σ : Type} {encσ : σ ↪ List Bool}
     {B : ℕ → OneHotAdversary σ}
     (hB : TwoStage.IsPPT encUnit encBits (encSilentOption encBits) encBool encσ B) :
     IsOraclePPT encBool (oneHotReduction hash width B) := by
-  have _ := hB.choose
-  have _ := hB.guess
   have _ := (isOraclePPTOn_iterateWordStep hh hw hpow).preprocess
     (input := encProd (encProd (encProd encUnary encBits) (encProd encBits encσ)) encBits)
     (prepare := fun q : ((ℕ × List Bool) × (List Bool × σ)) × List Bool =>

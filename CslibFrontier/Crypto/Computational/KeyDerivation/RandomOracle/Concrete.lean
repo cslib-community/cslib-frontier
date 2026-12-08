@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
@@ -532,20 +530,7 @@ private theorem computableInPolyTime_bitStringSuffixWordCandidates {m q : ℕ �
     ComputableInPolyTime
       (fun p : ℕ × List Bool => bitStringSuffixWordCandidates m q p.1 p.2)
       (encProd encUnary encBits) (encList encBits) := by
-  unfold bitStringSuffixWordCandidates
-  have hm1 : ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ => m p.1.1)
-      (encProd (encProd encUnary encBits) encUnary) encUnary :=
-    hm.comp (by fun_prop)
-  have hlow : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × ℕ => Cslib.BitString.lowBits (m p.1.1) p.2)
-      (encProd (encProd encUnary encBits) encUnary) encBits :=
-    ComputableInPolyTime.bitsLow hm1 (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-  have happ : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × ℕ => p.1.2 ++ Cslib.BitString.lowBits (m p.1.1) p.2)
-      (encProd (encProd encUnary encBits) encUnary) encBits :=
-    ComputableInPolyTime.bitsAppend (by fun_prop) hlow
-  exact ComputableInPolyTime.mapWithInput
-    (ComputableInPolyTime.range.comp (hqPoly.comp (by fun_prop))) happ
+  realize_ppt [bitStringSuffixWordCandidates]
 
 private theorem toOuterMeasure_bitStringSuffixCandidates {k m q : ℕ → ℕ} {n : ℕ}
     (hq : q n ≤ 2 ^ m n) :

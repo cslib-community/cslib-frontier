@@ -13,12 +13,7 @@ public import CslibFrontier.Crypto.Primitives.PRP.BirthdayAttack
 public import CslibFrontier.Foundations.Data.BitString.List.LowBits
 
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Tactic.EncLen
@@ -405,9 +400,7 @@ theorem BlockCipher.not_indistinguishable_prpRealGame_prfIdealGame {E : BlockCip
   obtain ⟨k, c, -, hfreq⟩ := exists_freq_le_poly_of_not_negligible_inv_two_pow hnot
   let Q : ℕ → ℕ := fun n => c * (n + 1) ^ k
   intro hind
-  have hadv := isOraclePPT_wordBirthdayDistinguisher (Q := Q) E.blockLen_polyTime
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const c)
-      ((ComputableInPolyTime.unary_pow k).comp (by polytime)))
+  have hadv := isOraclePPT_wordBirthdayDistinguisher (Q := Q) E.blockLen_polyTime (by realize_ppt)
   refine not_negligible_of_frequently_ge (by norm_num : (1 / 2 : ℝ≥0) ≠ 0) ?_
     (hind (wordBirthdayDistinguisher E.blockLen Q) hadv)
   exact hfreq.mono fun n ⟨hpos, hQ⟩ =>

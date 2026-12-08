@@ -11,13 +11,8 @@ public import CslibFrontier.Crypto.Computational.Encryption.Cipher
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Probability.PMF.Bind
@@ -301,10 +296,7 @@ private theorem isPPT_rouletteToDEMAdversary_guess (width : ℕ → ℕ)
     IsPPTOn encGuessInput encBool
       (fun p => (rouletteToDEMAdversary width A).guess p.1 p.2.1 p.2.2) := by
   let encFin37 : Fin 37 ↪ List Bool := encFinite (Fin 37)
-  have _ := hA.on
   have _ := ComputableInPolyTime.unary_finMod (by decide : 0 < 37) encFin37
-  have _ := ComputableInPolyTime.of_finite (encIn := encProd encFin37 encBet) (encOut := encBool)
-    fun q : Fin 37 × RouletteBet => rouletteWin q.1 q.2
   realize_ppt [rouletteToDEMAdversary]
 
 /-- Whenever `width` is polynomial-time computable in unary and `A` is uniform strict PPT,

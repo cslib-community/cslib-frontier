@@ -9,10 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
@@ -309,8 +305,6 @@ def schnorrSubChallengeWord : (ℕ × F.Desc) × List Bool × List Bool → List
 theorem computableInPolyTime_schnorrSubChallengeWord :
     ComputableInPolyTime F.schnorrSubChallengeWord
       (encSubChallengeWordInput F.schnorrEncoding.index) encBits := by
-  have _ := F.computableInPolyTime_order
-  have _ := ComputableInPolyTime.bitsToNat
   unfold encSubChallengeWordInput schnorrEncoding
   realize_ppt [schnorrSubChallengeWord]
 

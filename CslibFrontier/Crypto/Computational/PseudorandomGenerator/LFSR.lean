@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Game.StageControl
 public import CslibFrontier.Crypto.Primitives.PRG.LFSR
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -158,7 +156,6 @@ private theorem computableInPolyTime_clock :
     ComputableInPolyTime
       (fun p : List Bool × (List Bool × List Bool) => clock p.1 p.2)
       (encProd encBits (encProd encBits encBits)) (encProd encBits encBits) := by
-  have _ := ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false
   realize_ppt [clock, step]
 
 /-- The LFSR family is computable in polynomial time when its tap masks and its output length

@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Primitives.PRF.PMAC0
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -104,7 +103,7 @@ same result. The caller is responsible for validating requests. -/
 theorem computableInPolyTime_pmac0MaskedWord :
     ComputableInPolyTime pmac0MaskedWord encPMAC0MaskInput encBits :=
   computableInPolyTime_pmac0MaskedBlockWord (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt) (ComputableInPolyTime.unary_to_binary.comp (by realize_ppt))
+    (by realize_ppt) (by realize_ppt)
 
 /-- With a positive modulus that fits the declared bit width, the output occupies exactly
 that width, for every query word and mask key. -/

@@ -11,11 +11,6 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Probability.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Game.Hybrid
@@ -289,8 +284,7 @@ polynomial-time computable and `adversary` is uniformly strict PPT. -/
 theorem isPPT_wordNextBitPredictor {length : ℕ → ℕ} {adversary : Distinguisher}
     (hl : ComputableInPolyTime length encUnary encUnary) (ha : IsPPT encBool adversary) :
     IsPPT encBool (wordNextBitPredictor length adversary) := by
-  have _ := ha.on
-  exact IsPPTOn.isPPT (by realize_ppt [wordNextBitPredictor])
+  realize_ppt [wordNextBitPredictor]
 
 private theorem eval_wordNextBitPredictor_ofFn {length : ℕ → ℕ}
     (adversary : Distinguisher) {n : ℕ} (i : Fin (length n)) (x : Fin i → Bool) :
@@ -427,8 +421,7 @@ polynomial-time computable and `predictor` is uniformly strict PPT. -/
 theorem isPPT_nextBitDistinguisher {length : ℕ → ℕ} {predictor : Distinguisher}
     (hl : ComputableInPolyTime length encUnary encUnary) (hp : IsPPT encBool predictor) :
     IsPPT encBool (nextBitDistinguisher length predictor) := by
-  have _ := hp.on
-  exact IsPPTOn.isPPT (by realize_ppt [nextBitDistinguisher])
+  realize_ppt [nextBitDistinguisher]
 
 /-- On uniform ideal inputs, `nextBitDistinguisher length predictor` accepts with probability
 exactly `1 / 2`. -/
@@ -640,9 +633,7 @@ theorem isPPT_wordNextBitTwoStage {length : ℕ → ℕ} {adversary : Distinguis
     TwoStage.IsPPT encUnit encNat encBits encBool encUnit
       (wordNextBitTwoStage length adversary) where
   choose := by realize_ppt [wordNextBitTwoStage]
-  guess := by
-    have _ := (isPPT_wordNextBitPredictor hl ha).on
-    realize_ppt [wordNextBitTwoStage]
+  guess := by realize_ppt [wordNextBitTwoStage]
 
 /-- Exact quantitative advantage of `wordNextBitTwoStage`: when `0 < length n`, its two-stage
 next-bit guessing advantage is `1 / dyadicSize (length n - 1)` times `adversary`'s PRG
@@ -702,9 +693,7 @@ theorem isPPT_twoStageNextBitDistinguisher {σ : Type} {encσ : σ ↪ List Bool
     (hl : ComputableInPolyTime length encUnary encUnary)
     (hA : TwoStage.IsPPT encUnit encNat encBits encBool encσ adversary) :
     IsPPT encBool (twoStageNextBitDistinguisher length adversary) := by
-  have _ := hA.choose
-  have _ := hA.guess
-  exact IsPPTOn.isPPT (by realize_ppt [twoStageNextBitDistinguisher])
+  realize_ppt [twoStageNextBitDistinguisher]
 
 private theorem eval_twoStageNextBitDistinguisher_eq {σ : Type} (length : ℕ → ℕ)
     (adversary : ℕ → TwoStage Unit ℕ (List Bool) Bool σ) (n : ℕ) (word : List Bool) :
