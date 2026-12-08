@@ -29,8 +29,9 @@ Exercises the concrete encryption modules on finite parameters and non-restateme
   `CslibFrontier/Languages/Probabilistic/Oracle/QueryBoundedSimulation.lean`: `keyTagXorCipher`
   concrete `0`-query `(1 / 16 : ℝ≥0)` bound at `n = 4` vs. `Game.WithinQueries n 1` refutation
   below `1`, `not_keyTagXorCipher_encForge`, zero-query oracle invariance via
-  `ProbOracleComp.runWith_of_isQueryBounded_zero`, and monotone concrete lifts via
-  `encForge_succWithin_of_ci` and `encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma`;
+  `ProbOracleComp.runWith_of_isQueryBounded_zero`, and hypothesis-free concrete `0`-query
+  instantiations of `encForge_succWithin_of_ci` (`keyTagXorCipher`) and
+  `encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma` (`plainIdCipher`, `xorPadMAC`);
 * `CslibFrontier/Crypto/Computational/Encryption/RandomFunctionHybrid/Concrete.lean`: exact
   `15 / 16` advantage at `n = 4`, boundary `0` advantage at `n = 0`, and direct `WithinRFQueries`
   refutation via `Game.IndistinguishableWithin.not_of_lt`.
@@ -43,7 +44,7 @@ open scoped NNReal ENNReal
 
 /-! ### Bitwise concrete and converse checks -/
 
-private noncomputable def emptyKeyGen : ℕ → ProbComp (List Bool × List Bool) :=
+private def emptyKeyGen : ℕ → ProbComp (List Bool × List Bool) :=
   fun _ => pure ([], [])
 
 private def leakyBitEncrypt : ℕ → List Bool → Bool → ProbComp (List Bool) :=
@@ -169,29 +170,196 @@ private theorem encForge_keyTagXor_oneQuery_refutes_withinQueries_4 :
   rw [succProbability_encForgeGame_keyTagXorCipher_oneQuery 4 (by decide)]
   norm_num
 
-private theorem encForge_ci_and_etm_monotone (E : SymmetricCipher) (M : MACScheme)
-    (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n)) (tagBound : ℕ → ℕ)
-    (htagBound : ∀ n, ∀ km ∈ (ProbComp.eval (M.keyGen n)).support,
-      ∀ c, c.length = M.msgLen n →
-      ∀ tag ∈ (ProbComp.eval (M.sign km c)).support, tag.length ≤ tagBound n)
-    (hci : Game.SuccWithin (fun A n => ProbComp.eval (E.ciGame A n))
-      Game.WithinQueries (fun _ q => (q : ℝ≥0) / 16))
-    (hmac : Game.SuccWithin (fun A n => ProbComp.eval (M.eufCmaGame A n))
-      Game.WithinQueries (fun n q => (q : ℝ≥0) / 2 ^ (n + 1))) :
-    Game.SuccWithin (fun A n => ProbComp.eval (E.encForgeGame A n))
-      Game.WithinQueries (fun _ q => (q : ℝ≥0) / 8) ∧
-    Game.SuccWithin
-      (fun A n => ProbComp.eval ((encryptThenMAC E M hctLen).encForgeGame A n))
-      Game.WithinQueries (fun n q => (q : ℝ≥0) / 2 ^ n) := by
-  refine ⟨(E.encForge_succWithin_of_ci hci).mono fun n q => ?_,
-    (encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma E M hctLen tagBound htagBound
-      hmac).mono fun n q => ?_⟩
-  · exact div_le_div_of_nonneg_left zero_le (by norm_num) (by norm_num : (8 : ℝ≥0) ≤ 16)
-  · rw [pow_succ]
-    have hpowPos : (0 : ℝ≥0) < (2 : ℝ≥0) ^ n := pow_pos (by norm_num) n
-    have hmul : ((2 : ℝ≥0) ^ n) ≤ (2 : ℝ≥0) ^ n * 2 :=
-      le_mul_of_one_le_right zero_le (by norm_num)
-    exact div_le_div_of_nonneg_left zero_le hpowPos hmul
+private theorem eval_interpret_zero_state_nil {ι σ α : Type}
+    (o : ι × List Bool → StateT σ ProbComp (List Bool)) (c : WordOracleComp ι α)
+    {k : ℕ} (hk : k = 0) (hc : c.IsQueryBounded k) (s : σ) :
+    ∀ out ∈ (ProbComp.eval ((OracleComp.interpret
+      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) o)
+        c).run s)).support, out.2 = s := by
+  induction hc generalizing s with
+  | pure _ _ => simp
+  | liftBind q cont m hm ih =>
+    cases q with
+    | inl _ =>
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
+        ProbComp.eval_bind, OracleComp.sumHandler, StateT.run_lift, ProbComp.eval_pure,
+        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+      rintro out ⟨_, ⟨a, _, ⟨rfl, rfl⟩⟩, hout⟩
+      exact ih a (by simp only [Sum.elim_inl, add_zero] at hk; exact hk) s out hout
+    | inr _ =>
+      simp only [Sum.elim_inr] at hk
+      omega
+
+private theorem eval_ciGame_eq_encForgeGame_zero {E : SymmetricCipher} {A : CIAdversary}
+    {n : ℕ} (hq : Game.WithinQueries n 0 A) :
+    ProbComp.eval (E.ciGame A n) = ProbComp.eval (E.encForgeGame A n) := by
+  simp only [SymmetricCipher.ciGame, SymmetricCipher.encForgeGame,
+    ProbComp.eval_bind, ProbComp.eval_pure]
+  refine congrArg (PMF.bind (ProbComp.eval (E.keyGen n))) (funext fun k => ?_)
+  have hrun :
+      ProbComp.eval ((OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
+          (E.ciEncryptionOracle n k)) (A n [])).run []) =
+      ProbComp.eval ((OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
+          (E.encForgeOracle n k)) (A n [])).run []) := by
+    rw [ProbOracleComp.eval_run_interpret_eq_runWith,
+      ProbOracleComp.eval_run_interpret_eq_runWith]
+    exact ProbOracleComp.runWith_of_isQueryBounded_zero _ _ hq []
+  rw [hrun, PMF.ext_iff]
+  intro b
+  simp only [PMF.bind_apply]
+  refine tsum_congr fun out => ?_
+  by_cases hout : out.2 = []
+  · simp [hout, Bool.and_comm]
+  · have hp0 : ProbComp.eval ((OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
+          (E.encForgeOracle n k)) (A n [])).run []) out = 0 := by
+      by_contra hne
+      exact hout (eval_interpret_zero_state_nil _ _ rfl hq [] out
+        ((PMF.mem_support_iff _ out).mpr hne))
+    simp [hp0]
+
+private def plainIdCipher : SymmetricCipher where
+  keyGen _ := pure []
+  encrypt _ _ msg := pure msg
+  decrypt _ _ ct := some ct
+  keyGen_ppt := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn.congr fun _ => rfl
+  encrypt_ppt := (show ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2)
+    (encProd encUnary (encProd encBits encBits)) encBits by fun_prop).isPPTOn
+  decrypt_polyTime :=
+    (ComputableInPolyTime.optionSome encBits).comp (by fun_prop)
+  decrypt_encrypt _ _ _ _ _ _ hct := by
+    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+    simp [hct]
+
+private noncomputable def xorPadMAC : MACScheme where
+  keyGen n := BitString.sampleList n
+  sign sk msg := pure (List.zipWith xor msg sk)
+  verify sk msg tag := tag == List.zipWith xor msg sk
+  keyGen_ppt := ComputableInPolyTime.sampleList ComputableInPolyTime.id'
+  sign_ppt := (ComputableInPolyTime.bitsZipWithInput xor
+    (by fun_prop) (by fun_prop)).isPPTOn
+  verify_polyTime := ComputableInPolyTime.beq (encB := encBits) (by fun_prop)
+    (ComputableInPolyTime.bitsZipWithInput xor (by fun_prop) (by fun_prop))
+  verify_sign _ _ _ _ _ _ htag := by
+    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag
+    simp [htag]
+
+private theorem plainIdCipher_ciphertextLength (n : ℕ) :
+    plainIdCipher.CiphertextLength n (xorPadMAC.msgLen n) := by
+  intro _ _ msg hmsg ct hct
+  change ct ∈ (ProbComp.eval (pure msg)).support at hct
+  rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+  subst hct
+  exact hmsg
+
+private theorem succProbability_xorPadMAC_eufCma_zero (A : Forger) (n : ℕ)
+    (hq : Game.WithinQueries n 0 A) :
+    Game.succProbability (ProbComp.eval (xorPadMAC.eufCmaGame A n)) ≤
+      ((2 : ℝ≥0) ^ n)⁻¹ := by
+  let dummyO : Unit × List Bool → StateT (List (List Bool)) ProbComp (List Bool) :=
+    fun _ s => pure ([], s)
+  have hrun (sk : List Bool) :
+      ProbComp.eval ((OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
+          (xorPadMAC.signingOracle n sk)) (A n [])).run []) =
+      ProbComp.eval ((OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
+          dummyO) (A n [])).run []) := by
+    rw [ProbOracleComp.eval_run_interpret_eq_runWith,
+      ProbOracleComp.eval_run_interpret_eq_runWith]
+    exact ProbOracleComp.runWith_of_isQueryBounded_zero _ _ hq []
+  rw [MACScheme.eufCmaGame, Game.succProbability, ← ENNReal.coe_le_coe]
+  refine (ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)).le.trans ?_
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
+  simp_rw [hrun]
+  simp only [xorPadMAC, BitString.eval_sampleList]
+  rw [PMF.bind_comm (BitString.uniformList n), PMF.bind_apply]
+  refine le_trans (tsum_le_tsum (g := fun out =>
+      ProbComp.eval ((OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) dummyO)
+        (A n [])).run []) out * (((2 : ℝ≥0) ^ n : ℝ≥0)⁻¹ : ℝ≥0∞)) fun out =>
+      mul_le_mul_of_nonneg_left ?_ zero_le) ?_
+  · rw [PMF.bind_apply]
+    refine le_trans (tsum_le_tsum (g := fun sk =>
+        if sk = List.zipWith xor out.1.1 out.1.2 then (BitString.uniformList n) sk else 0)
+        fun sk => ?_) ?_
+    · by_cases hskLen : sk.length = n
+      · by_cases hmsgLen : out.1.1.length = n
+        · by_cases heq : sk = List.zipWith xor out.1.1 out.1.2
+          · simp only [heq, ↓reduceIte]
+            exact (mul_le_mul_of_nonneg_left (PMF.coe_le_one _ _) zero_le).trans_eq (mul_one _)
+          · simp only [heq, ↓reduceIte]
+            have hne : (out.1.2 == List.zipWith xor out.1.1 sk) = false := by
+              rw [beq_eq_false_iff_ne]
+              intro htag
+              apply heq
+              have hinv := congrArg (List.zipWith xor out.1.1) htag
+              rw [BitString.zipWith_xor_self_left out.1.1 sk (hmsgLen.trans hskLen.symm)] at hinv
+              exact hinv.symm
+            simp [hne]
+        · simp [hmsgLen]
+      · have h0 : (BitString.uniformList n) sk = 0 :=
+          (PMF.apply_eq_zero_iff (BitString.uniformList n) sk).mpr fun hmem =>
+            hskLen (BitString.length_of_mem_support_uniformList hmem)
+        simp [h0]
+    · rw [tsum_ite_eq]
+      simpa only [one_div, ENNReal.coe_inv (pow_ne_zero n two_ne_zero),
+        ENNReal.coe_pow, ENNReal.coe_ofNat] using
+        BitString.uniformList_apply_le n (List.zipWith xor out.1.1 out.1.2)
+  · exact le_of_eq (by
+      rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
+        ENNReal.coe_inv (pow_ne_zero n two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat])
+
+private theorem encForge_ci_and_etm_concrete_zeroQuery :
+    Game.SuccWithin (fun A n => ProbComp.eval (keyTagXorCipher.encForgeGame A n))
+      Game.WithinQueries (fun n q => if q = 0 then ((2 : ℝ≥0) ^ n)⁻¹ * 2 else 1) ∧
+    Game.SuccWithin (fun A n =>
+        ProbComp.eval ((encryptThenMAC plainIdCipher xorPadMAC
+          plainIdCipher_ciphertextLength).encForgeGame A n))
+      Game.WithinQueries (fun n q => if q = 0 then ((2 : ℝ≥0) ^ n)⁻¹ * 2 else 1) := by
+  have hci : Game.SuccWithin (fun A n => ProbComp.eval (keyTagXorCipher.ciGame A n))
+      Game.WithinQueries (fun n q => if q = 0 then ((2 : ℝ≥0) ^ n)⁻¹ else 1) := by
+    intro n q A hq
+    by_cases hq0 : q = 0
+    · subst hq0
+      simpa only [↓reduceIte, eval_ciGame_eq_encForgeGame_zero hq] using
+        keyTagXorCipher_zeroQuery_succWithin n () A hq
+    · simpa [hq0] using Game.succProbability_le_one _
+  have hmac : Game.SuccWithin (fun A n => ProbComp.eval (xorPadMAC.eufCmaGame A n))
+      Game.WithinQueries (fun n q => if q = 0 then ((2 : ℝ≥0) ^ n)⁻¹ else 1) := by
+    intro n q A hq
+    by_cases hq0 : q = 0
+    · subst hq0
+      simpa using succProbability_xorPadMAC_eufCma_zero A n hq
+    · simpa [hq0] using Game.succProbability_le_one _
+  have htagBound : ∀ n, ∀ km ∈ (ProbComp.eval (xorPadMAC.keyGen n)).support,
+      ∀ c, c.length = xorPadMAC.msgLen n →
+      ∀ tag ∈ (ProbComp.eval (xorPadMAC.sign km c)).support, tag.length ≤ n := by
+    intro n km hkm c _ tag htag
+    simp only [xorPadMAC, BitString.eval_sampleList, ProbComp.eval_pure,
+      PMF.mem_support_pure_iff] at hkm htag
+    subst htag
+    have hkmLen := BitString.length_of_mem_support_uniformList hkm
+    simp [hkmLen]
+  have hmono : ∀ n q, (if q = 0 then ((2 : ℝ≥0) ^ n)⁻¹ else (1 : ℝ≥0)) ≤
+      if q = 0 then ((2 : ℝ≥0) ^ n)⁻¹ * 2 else 1 := by
+    intro n q
+    by_cases hq0 : q = 0
+    · simp only [hq0, ↓reduceIte]
+      exact le_mul_of_one_le_right zero_le (by norm_num)
+    · simp [hq0]
+  refine ⟨(keyTagXorCipher.encForge_succWithin_of_ci hci).mono hmono,
+    (encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma plainIdCipher xorPadMAC
+      plainIdCipher_ciphertextLength (fun n => n) htagBound hmac).mono hmono⟩
+
+private theorem encForge_etm_concrete_n4_lt_one (A : CIAdversary) (hq : Game.WithinQueries 4 0 A) :
+    Game.succProbability (ProbComp.eval ((encryptThenMAC plainIdCipher xorPadMAC
+      plainIdCipher_ciphertextLength).encForgeGame A 4)) < (1 : ℝ≥0) := by
+  have hle := encForge_ci_and_etm_concrete_zeroQuery.2 4 0 A hq
+  simp only [↓reduceIte] at hle
+  exact hle.trans_lt (by norm_num)
 
 private theorem zeroQuery_sample_invariant
     (oracle₁ oracle₂ : (q : Unit × List Bool) → StateT (List Bool) PMF (List Bool)) :
