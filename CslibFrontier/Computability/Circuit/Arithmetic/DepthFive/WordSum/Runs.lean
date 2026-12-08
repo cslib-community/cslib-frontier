@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 public import Mathlib.Algebra.BigOperators.Intervals
 public import Mathlib.Basic.Real.Basic
-public import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Linarith
 
 /-!
 # The weight of the runs of a type word

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Plan
 import Mathlib.Logic.Equiv.Fin.Basic
+import Mathlib.Tactic.ProxyType
 import Mathlib.Tactic.Ring
 
 /-!
