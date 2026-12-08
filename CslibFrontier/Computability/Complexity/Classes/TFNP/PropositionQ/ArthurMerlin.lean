@@ -21,14 +21,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Q′ and Arthur–Merlin games
 
-If Q′ holds, then `AM ∩ coAM = BPP` and `NP ∩ coAM = RP` ([FennerFortnowNaikRogers2003],
-Theorem 12). For a problem `L` in `AM ∩ coAM`, take Arthur–Merlin verifiers for `L` and for its
-complement with perfect completeness (`Cslib.Complexity.AM_eq_AMOne`), repeated once so that their
-soundness error is at most one third. On every random string, one of the two verifiers has an
+If Q′ holds, then `AM ∩ coAM = BPP` and `NP ∩ coAM = RP` ([FennerFortnowNaikRogers2003], 1995
+version, Theorem 12). For a problem `L` in `AM ∩ coAM`, take Arthur–Merlin verifiers for `L` and for
+its complement with perfect completeness (`Cslib.Complexity.AM_eq_AMOne`), repeated once so that
+their soundness error is at most one third. On every random string, one of the two verifiers has an
 accepted reply, so "a reply accepted by the first verifier, tagged `true`, or a reply accepted by
-the second, tagged `false`" is a total search problem. Under Q′ its first bit is computable, and
-it is wrong only on random strings on which the wrong verifier has an accepted reply, which is at
-most a third of them. For `NP ∩ coAM` the first verifier is replaced by an NP verifier, which
+the second, tagged `false`" is a total search problem. Under Q′ its first bit is computable, and it
+is wrong only on random strings on which the wrong verifier has an accepted reply, which is at most
+a third of them. For `NP ∩ coAM` the first verifier is replaced by an NP verifier, which
 never accepts on non-members, so the error is one-sided.
 
 Both verifiers read prefixes of one random string, and counting by prefixes
@@ -37,6 +37,10 @@ and only notes that the first bit suffices; the first bit is all that is used he
 
 Instances are words (`encBits`), as in the source. Q′ is assumed relative to an oracle in `P`,
 which includes the unrelativized statement, since the probabilistic classes are unrelativized.
+
+Theorem, lemma and proposition numbers cited here are those of the 6 Nov 1995 preliminary version of
+[FennerFortnowNaikRogers2003], *On Inverting Onto Functions*; in the 2003 journal version, Theorems
+1 and 3 are Theorems 2 and 4.
 
 ## Main results
 
@@ -167,8 +171,8 @@ private theorem PropositionQ'.exists_choice (hQ : PropositionQ' O) (hO : O ∈ P
   · simp only [List.headD_cons, List.tail_cons, ↓reduceIte, Bool.and_eq_true] at hw
     exact ⟨fun _ => ⟨w, of_decide_eq_true hw.2.1, hw.2.2⟩, fun h => absurd h (by decide)⟩
 
-/-- **Under Q′, `AM ∩ coAM = BPP`** ([FennerFortnowNaikRogers2003], Theorem 12 (a)), for Q′ relative
-to an oracle in `P`, in particular without an oracle. -/
+/-- **Under Q′, `AM ∩ coAM = BPP`** ([FennerFortnowNaikRogers2003], 1995 version, Theorem 12 (a)),
+for Q′ relative to an oracle in `P`, in particular without an oracle. -/
 theorem PropositionQ'.AM_inter_coAM_eq_BPP (hQ : PropositionQ' O) (hO : O ∈ P encBits) :
     AM encBits ∩ coAM encBits = BPP encBits := by
   classical
@@ -219,8 +223,8 @@ theorem PropositionQ'.AM_inter_coAM_eq_BPP (hQ : PropositionQ' O) (hO : O ∈ P 
     obtain ⟨m, hm, hW⟩ := (hDC x _ List.length_ofFn).1 (by simpa using hD')
     exact absurd ((hr m hm).symm.trans hW) Bool.false_ne_true
 
-/-- **Under Q′, `NP ∩ coAM = RP`** ([FennerFortnowNaikRogers2003], Theorem 12 (b)), for Q′ relative
-to an oracle in `P`, in particular without an oracle. -/
+/-- **Under Q′, `NP ∩ coAM = RP`** ([FennerFortnowNaikRogers2003], 1995 version, Theorem 12 (b)),
+for Q′ relative to an oracle in `P`, in particular without an oracle. -/
 theorem PropositionQ'.NP_inter_coAM_eq_RP (hQ : PropositionQ' O) (hO : O ∈ P encBits) :
     NP encBits ∩ coAM encBits = RP encBits := by
   classical

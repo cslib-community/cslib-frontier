@@ -14,7 +14,8 @@ register_result "ffnr-q-prime-arthur-merlin" where
   title := "Under Q′, AM ∩ coAM = BPP and NP ∩ coAM = RP"
   topic := "structural complexity"
   sources := [
-    { paper := FennerFortnowNaikRogers2003, theorem := unverified, locator := unverified }
+    { paper := FennerFortnowNaikRogers2003, theorem := "Theorem 12 (a), (b)",
+      locator := "6 Nov 1995 preliminary version (On Inverting Onto Functions), §5, pp. 8–9" }
   ]
   theorems := [
     Cslib.Complexity.PropositionQ'.AM_inter_coAM_eq_BPP,
