@@ -16,15 +16,15 @@ import Mathlib.Analysis.SpecialFunctions.Sqrt
 
 The port noise of milestone 4b of #10769 is a dither `D t`, with `t` drawn from a finite law `μ`,
 plus Gaussian noise of variance `v`, independent of the dither. Its density is the mixture
-`f x = ∑ₜ μ {t} φ(x - D t)`, where `φ` is the centred Gaussian density of variance `v`. This file
+`f x = ∑ t, μ {t} φ(x - D t)`, where `φ` is the centred Gaussian density of variance `v`. This file
 proves that `f` satisfies the hypotheses of the Fisher-information trace bound of
 `Probability/Divergence/FisherHellinger` and that its Fisher information is at most `1 / v`, the
 Gaussian floor's. So the `fisher_bound` noise model is never weaker than `gaussian_floor`.
 
 * **Convexity over finite mixtures** (`Cslib.Probability.fisherInformation_sum_le`): for positive
-  differentiable densities `fₜ` and weights `wₜ ≥ 0`,
-  `J (∑ wₜ fₜ) ≤ ∑ wₜ J (fₜ)`. Pointwise, `(√f)′² = f′² / (4 f)`, and the Cauchy–Schwarz
-  inequality gives `(∑ wₜ fₜ′)² ≤ (∑ wₜ fₜ) (∑ wₜ fₜ′² / fₜ)`; then integrate.
+  differentiable densities `f t` and weights `w t ≥ 0`,
+  `J (∑ w t · f t) ≤ ∑ w t · J (f t)`. Pointwise, `(√f)′² = f′² / (4 f)`, and the Cauchy–Schwarz
+  inequality gives `(∑ w t · (f t)′)² ≤ (∑ w t · f t) (∑ w t · (f t)′² / f t)`; then integrate.
 * **The Gaussian mixture** (`Cslib.Probability.fisherInformation_sum_gaussianPDFReal_le`):
   each Gaussian term has `J = 1 / v` (`Cslib.Probability.fisherInformation_gaussianPDFReal`) and
   the weights sum to `1`, so `J (f) ≤ 1 / v`. The square root of `f` is `C¹`, since `f > 0` is
@@ -75,7 +75,8 @@ private theorem deriv_sqrt_sq {g : ℝ → ℝ} {x : ℝ} (hd : DifferentiableAt
   rw [(hd.hasDerivAt.sqrt hx.ne').deriv, div_pow, mul_pow, Real.sq_sqrt hx.le]
   ring
 
-/-- **Pointwise convexity:** `(√(∑ wₜ fₜ))′² ≤ ∑ wₜ (√fₜ)′²`, by the Cauchy–Schwarz inequality. -/
+/-- **Pointwise convexity:** `(√(∑ w t · f t))′² ≤ ∑ w t · (√(f t))′²`, by the Cauchy–Schwarz
+inequality. -/
 private theorem deriv_sqrt_sum_sq_le (hw : ∀ t, 0 ≤ w t) (hf : ∀ t x, 0 < f t x)
     (hd : ∀ t, Differentiable ℝ (f t)) (hpos : ∀ x, 0 < ∑ t, w t * f t x) (x : ℝ) :
     deriv (fun y => √(∑ t, w t * f t y)) x ^ 2 ≤
@@ -98,7 +99,7 @@ private theorem deriv_sqrt_sum_sq_le (hw : ∀ t, 0 ≤ w t) (hf : ∀ t x, 0 < 
   rw [e, div_le_div_iff₀ (by linarith [hpos x]) (by norm_num)]
   nlinarith
 
-/-- The square of the derivative of `√(∑ wₜ fₜ)` is integrable when each `((√fₜ)′)²` is. -/
+/-- The square of the derivative of `√(∑ w t · f t)` is integrable when each `((√(f t))′)²` is. -/
 theorem integrable_deriv_sqrt_sum_sq (hw : ∀ t, 0 ≤ w t) (hf : ∀ t x, 0 < f t x)
     (hd : ∀ t, Differentiable ℝ (f t)) (hpos : ∀ x, 0 < ∑ t, w t * f t x)
     (hJ : ∀ t, Integrable fun x => deriv (fun y => √(f t y)) x ^ 2) :
@@ -110,8 +111,8 @@ theorem integrable_deriv_sqrt_sum_sq (hw : ∀ t, 0 ≤ w t) (hf : ∀ t x, 0 < 
       exact deriv_sqrt_sum_sq_le hw hf hd hpos x)
 
 /-- **Convexity of the Fisher information over finite mixtures.** For positive differentiable
-`fₜ` with `((√fₜ)′)²` integrable, weights `wₜ ≥ 0` and `∑ wₜ fₜ > 0`,
-`J (∑ wₜ fₜ) ≤ ∑ wₜ J (fₜ)`. -/
+`f t` with `((√(f t))′)²` integrable, weights `w t ≥ 0` and `∑ w t · f t > 0`,
+`J (∑ w t · f t) ≤ ∑ w t · J (f t)`. -/
 theorem fisherInformation_sum_le (hw : ∀ t, 0 ≤ w t) (hf : ∀ t x, 0 < f t x)
     (hd : ∀ t, Differentiable ℝ (f t)) (hpos : ∀ x, 0 < ∑ t, w t * f t x)
     (hJ : ∀ t, Integrable fun x => deriv (fun y => √(f t y)) x ^ 2) :
@@ -144,7 +145,7 @@ private theorem sum_gaussianPDFReal_pos [MeasurableSingletonClass T] (hv : v ≠
   exact Finset.sum_pos' (fun t _ => mul_nonneg measureReal_nonneg (gaussianPDFReal_nonneg _ _ _))
     ⟨t, Finset.mem_univ t, mul_pos ht (gaussianPDFReal_pos _ _ _ hv)⟩
 
-/-- The square root of the dithered density `∑ₜ μ {t} φ(· - D t)` is absolutely continuous on
+/-- The square root of the dithered density `∑ t, μ {t} φ(· - D t)` is absolutely continuous on
 every interval. -/
 theorem absolutelyContinuousOnInterval_sqrt_sum_gaussianPDFReal [MeasurableSingletonClass T]
     (hv : v ≠ 0) (a b : ℝ) :
