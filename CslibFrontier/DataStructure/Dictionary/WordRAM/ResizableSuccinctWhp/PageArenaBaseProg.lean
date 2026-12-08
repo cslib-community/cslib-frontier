@@ -1178,6 +1178,7 @@ theorem realizesBounded_pageTailPhys :
   all_goals (
     rcases d with ⟨L, sb, t⟩
     obtain ⟨hv, hfr⟩ := h
+    proj_nf at *
     have hweq := hv.hwEq
     have htail := hfr.2.2.1
     rw [← hweq] at htail
@@ -1285,6 +1286,7 @@ private theorem realizesBounded_pageEffPage :
   all_goals (
     rcases d with ⟨L, pRaw, uOff⟩
     obtain ⟨hv, hfr⟩ := h
+    proj_nf at *
     have hw := hv.hw_pos
     have hpow := hv.pow_ptrB_le
     have hpg_w : 16 * L.pgB < 2 ^ w := lt_of_lt_of_le hv.hpgTail hpow
