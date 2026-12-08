@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.ElGamal.KDF
 public import CslibFrontier.Crypto.Computational.KeyDerivation
 public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle
 public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational
@@ -17,16 +16,14 @@ public import CslibFrontier.Probability.UniversalHash
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.MinEntropy.LeftoverHash
-import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # Concrete bounds and conditional transfer steps for key derivation
 
 Instantiates `CslibFrontier.Crypto.Game.Concrete` for plain key derivation, Leftover Hash Lemma
-extractors, singleton guessing sources, and `WordRODistinguisher` query-schedule extraction
-(`#4088`). Query-bounded random-oracle KDF distinguishing predicates and reductions are omitted
-here so they stay solely in `#11218`'s random-oracle concrete module without overlap.
+extractors, and singleton guessing sources (`#4088`). Query-bounded random-oracle KDF
+distinguishing predicates and reductions are omitted here so they stay solely in `#11218`'s
+random-oracle concrete module without overlap.
 
 1. **Plain key derivation conditional transfer steps (`Cslib.Crypto.KeyDerivation`)**:
    `indistinguishableWithin_realEnsemble_of_reduction` and
@@ -37,17 +34,13 @@ here so they stay solely in `#11218`'s random-oracle concrete module without ove
    encoded machine description size (control-state count, work-tape count, and transition-table
    size, not merely halting steps; `#5285`). For uniform strict-PPT asymptotic preprocessing, use
    `KeyDerivation.Secure.comp_info`.
-2. **Extractor / Leftover Hash Lemma KDF (`CslibFrontier.Probability.MinEntropy.LeftoverHash` and
-   `CslibFrontier.Crypto.Computational.ElGamal.KDF`)**:
+2. **Extractor / Leftover Hash Lemma KDF (`CslibFrontier.Probability.MinEntropy.LeftoverHash`)**:
    Unconditional concrete `Game.IndistinguishableWithin` bounds for two-universal extraction from
    conditional `(k, δ)`-sources with side information (`indistinguishableWithin_extractorKDF`,
-   `indistinguishableWithin_extractorKDF_of_logb_le`) and for
-   `PrimeOrderGroupFamily.linearHashKDF` (`indistinguishableWithin_linearHashKDF`).
-3. **Unconditional singleton guessing bounds and word-RO query bound**:
+   `indistinguishableWithin_extractorKDF_of_logb_le`).
+3. **Unconditional singleton guessing bounds**:
    Concrete `Game.SuccWithin` bounds for uniform dictionary (`1 / |S n|`), independent-seed product
-   distributions (`1 / |Y n|`), and prefix leakage (`1 / 2 ^ m n`), together with
-   `exists_roQueryBound` deriving a unary polynomial-time query schedule from explicit encoded
-   input-length bounds.
+   distributions (`1 / |Y n|`), and prefix leakage (`1 / 2 ^ m n`).
 
 ## Main definitions
 
@@ -57,15 +50,12 @@ here so they stay solely in `#11218`'s random-oracle concrete module without ove
 ## Main results
 
 * `Cslib.Crypto.KeyDerivation.indistinguishableWithin_extractorKDF`,
-  `Cslib.Crypto.KeyDerivation.indistinguishableWithin_extractorKDF_of_logb_le`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.indistinguishableWithin_linearHashKDF`: unconditional
+  `Cslib.Crypto.KeyDerivation.indistinguishableWithin_extractorKDF_of_logb_le`: unconditional
   Leftover Hash Lemma extractor KDF concrete bounds.
 * `Cslib.Crypto.KeyDerivation.succWithin_guessOutput_uniform_const`,
   `Cslib.Crypto.KeyDerivation.succWithin_guessOutput_prod_fst`,
   `Cslib.Crypto.KeyDerivation.succWithin_guessOutput_bitString_take`: unconditional singleton
   guessing concrete bounds.
-* `Cslib.Crypto.KeyDerivation.exists_roQueryBound`: unary polynomial-time query-schedule extraction
-  for `WordRODistinguisher.IsPPT` on bounded-length encoded supports.
 
 ## Conditional reduction steps
 
@@ -77,8 +67,7 @@ here so they stay solely in `#11218`'s random-oracle concrete module without ove
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 8.10.1 (Attack Game 8.3, pp. 325–326), Section 8.10.4 (Theorem 8.11, p. 334), and
-  Section 11.5.2 (Definition 11.5, pp. 448–449).
+  Section 8.10.1 (Attack Game 8.3, pp. 325–326) and Section 8.10.4 (Theorem 8.11, p. 334).
 * [S. Vadhan, *Pseudorandomness*][Vadhan2012], Chapter 6.
 -/
 
@@ -152,7 +141,7 @@ independent public seed `s ← seed`. -/
   side.bind fun info => (source info).bind fun x => seed.map fun s => ((info, x), s)
 
 private lemma advantage_extractorSample_le {Side Input Seed Output : Type}
-    [Finite Side] [Fintype Seed] [Fintype Output] [Nonempty Output]
+    [Fintype Seed] [Fintype Output] [Nonempty Output]
     (side : PMF Side) (source : Side → PMF Input) (seed : PMF Seed)
     (hash : Seed → Input → Output) (D : Side × Seed → Output → ProbComp Bool) (b : ℝ≥0)
     (hpoint : ∀ info ∈ side.support,
@@ -163,26 +152,23 @@ private lemma advantage_extractorSample_le {Side Input Seed Output : Type}
         (fun p => hash p.2 p.1.2) fun x z => ProbComp.eval (D x z))
       (idealOutput (extractorSample side source seed) (fun p => (p.1.1, p.2))
         (uniformOfFintype Output) fun x z => ProbComp.eval (D x z)) ≤ b := by
-  have := Fintype.ofFinite Side
   have hreal :
       realOutput (extractorSample side source seed) (fun p => (p.1.1, p.2))
         (fun p => hash p.2 p.1.2) (fun x z => ProbComp.eval (D x z)) =
-      (side.bind fun info => (seededHash seed (source info) hash).map (info, ·)).bind
-        (fun q => ProbComp.eval (D (q.1, q.2.1) q.2.2)) := by
+      side.bind fun info => (seededHash seed (source info) hash).bind fun q =>
+        ProbComp.eval (D (info, q.1) q.2) := by
     simp only [realOutput, extractorSample, seededHash_eq_bind, pmf_norm]
   have hideal :
       idealOutput (extractorSample side source seed) (fun p => (p.1.1, p.2))
         (uniformOfFintype Output) (fun x z => ProbComp.eval (D x z)) =
-      (side.bind fun info =>
-        (seed.bind fun s => (uniformOfFintype Output).map (s, ·)).map (info, ·)).bind
-        (fun q => ProbComp.eval (D (q.1, q.2.1) q.2.2)) := by
+      side.bind fun info =>
+        (seed.bind fun s => (uniformOfFintype Output).map (s, ·)).bind fun q =>
+          ProbComp.eval (D (info, q.1) q.2) := by
     simp only [idealOutput, extractorSample, pmf_norm, PMF.bind_const]
-  rw [hreal, hideal, Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]
-  refine (Probability.PMF.dist_bind_le _ _ _).trans ?_
-  rw [Probability.PMF.dist_bind_pair]
-  calc _ ≤ ∑ info, (side info).toReal * (b : ℝ) :=
-        Probability.PMF.sum_toReal_mul_mono_support side hpoint
-    _ = b := by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+  rw [hreal, hideal]
+  refine Game.advantage_bind_le_of_support side _ _ fun info hinfo => ?_
+  rw [Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]
+  exact (Probability.PMF.dist_bind_le _ _ _).trans (hpoint info hinfo)
 
 /-- **Concrete Leftover Hash Lemma KDF bound for `(k, δ)`-sources with side information**
 ([BonehShoup2023], §8.10.4; [Vadhan2012], Ch. 6): hashing a conditional `(k n, δ n)`-source with an
@@ -191,7 +177,7 @@ security with error `δ n + Real.toNNReal (Real.sqrt (Fintype.card Output * 2 ^ 
 against all (even computationally unbounded) distinguishers. -/
 theorem indistinguishableWithin_extractorKDF
     {Side Input Seed Output : Type}
-    [Finite Side] [Fintype Input] [Finite Seed] [Fintype Output] [Nonempty Output]
+    [Fintype Input] [Finite Seed] [Fintype Output] [Nonempty Output]
     (side : ℕ → PMF Side) (source : ℕ → Side → PMF Input) (seed : ℕ → PMF Seed)
     (hash : Seed → Input → Output) (hhash : ∀ n, IsTwoUniversal (seed n) hash)
     (k : ℕ → ℝ) (δ : ℕ → ℝ≥0)
@@ -204,7 +190,6 @@ theorem indistinguishableWithin_extractorKDF
       (fun (_ : ℕ) (_ : Unit) (_ : Distinguisher (Side × Seed) Output) => True)
       (fun n _ =>
         δ n + Real.toNNReal (Real.sqrt ((Fintype.card Output : ℝ) * 2 ^ (-k n)) / 2)) := by
-  have := Fintype.ofFinite Side
   have := Fintype.ofFinite Seed
   intro n _ D _
   refine advantage_extractorSample_le (side n) (source n) (seed n) hash (D n) _ fun info hinfo => ?_
@@ -218,10 +203,10 @@ advantage is at most `δ n + η n / 2`, reusing `IsTwoUniversal.leftover_hash_of
 -/
 theorem indistinguishableWithin_extractorKDF_of_logb_le
     {Side Input Seed Output : Type}
-    [Finite Side] [Fintype Input] [Finite Seed] [Fintype Output] [Nonempty Output]
+    [Fintype Input] [Finite Seed] [Fintype Output] [Nonempty Output]
     (side : ℕ → PMF Side) (source : ℕ → Side → PMF Input) (seed : ℕ → PMF Seed)
     (hash : Seed → Input → Output) (hhash : ∀ n, IsTwoUniversal (seed n) hash)
-    (k : ℕ → ℝ) (δ η : ℕ → ℝ≥0) (hη : ∀ n, 0 < (η n : ℝ))
+    (k : ℕ → ℝ) (δ η : ℕ → ℝ≥0) (hη : ∀ n, 0 < η n)
     (hsource : ∀ n, ∀ info ∈ (side n).support, PMF.IsSource (source n info) (k n) (δ n))
     (hk : ∀ n, Real.logb 2 (Fintype.card Output) + 2 * Real.logb 2 (η n : ℝ)⁻¹ ≤ k n) :
     Game.IndistinguishableWithin
@@ -231,18 +216,18 @@ theorem indistinguishableWithin_extractorKDF_of_logb_le
         (fun ((info, _), s) => (info, s)) (fun _ => uniformOfFintype Output))
       (fun (_ : ℕ) (_ : Unit) (_ : Distinguisher (Side × Seed) Output) => True)
       (fun n _ => δ n + η n / 2) := by
-  have := Fintype.ofFinite Side
   have := Fintype.ofFinite Seed
   intro n _ D _
   refine advantage_extractorSample_le (side n) (source n) (seed n) hash (D n) _ fun info hinfo => ?_
   push_cast
-  exact (hhash n).leftover_hash_of_isSource_of_logb_le (hsource n info hinfo) (hη n) (hk n)
+  exact (hhash n).leftover_hash_of_isSource_of_logb_le (hsource n info hinfo)
+    (NNReal.coe_pos.mpr (hη n)) (hk n)
 
 end ExtractorKDF
 
-/-! ### Section 3: Unconditional singleton guessing bounds and word-RO query schedule -/
+/-! ### Section 3: Unconditional singleton guessing bounds -/
 
-section GuessingAndQueryBound
+section Guessing
 
 /-- **Concrete §8.10.1 first example**: uniform secret over `S n` with constant side information
 `x₀ n` has unconditional concrete guessing bound `(Fintype.card (S n) : ℝ≥0)⁻¹`. -/
@@ -284,66 +269,6 @@ theorem succWithin_guessOutput_bitString_take (k m : ℕ → ℕ) :
       (fun n _ => 1 / 2 ^ m n) :=
   fun n _ A _ => guessAdvantage_uniformOfFintype_take_le (k n) (m n) (A n)
 
-/-- Derive a unary polynomial-time computable query schedule `Q : ℕ → ℕ` bounding `D n (info n s)
-(encT n t)` across all supported secrets `s ∈ (sample n).support` and sampled digests
-`t ∈ (ProbComp.eval (sampleT n)).support`, using explicit polynomial-time encoded-length caps
-`maxX` and `maxT`. -/
-theorem exists_roQueryBound {X S T : ℕ → Type}
-    {encX : ∀ n, X n ↪ List Bool} {encT : ∀ n, T n ↪ List Bool}
-    {sampleT : ∀ n, ProbComp (T n)} {sample : ∀ n, PMF (S n)} {info : ∀ n, S n → X n}
-    {maxX maxT : ℕ → ℕ}
-    (hmaxX : ComputableInPolyTime maxX encUnary encUnary)
-    (hmaxT : ComputableInPolyTime maxT encUnary encUnary)
-    (hinfo : ∀ n, ∀ s ∈ (sample n).support, (encX n (info n s)).length ≤ maxX n)
-    (hT : ∀ n, ∀ t ∈ (ProbComp.eval (sampleT n)).support, (encT n t).length ≤ maxT n)
-    {D : WordRODistinguisher X} (hD : D.IsPPT encX) :
-    ∃ Q : ℕ → ℕ, ComputableInPolyTime Q encUnary encUnary ∧
-      ∀ n, ∀ s ∈ (sample n).support, ∀ t ∈ (ProbComp.eval (sampleT n)).support,
-        (D n (info n s) (encT n t)).IsQueryBounded (Q n) := by
-  obtain ⟨cD, dD, hbounds⟩ := hD.query_bounds
-  let Q : ℕ → ℕ := fun n => cD * (2 * n + 2 * maxX n + maxT n + 3) ^ dD
-  refine ⟨Q, by dsimp only [Q]; fun_prop, fun n s hs t ht => ?_⟩
-  refine (hbounds ⟨n, info n s, encT n t⟩).1.mono ?_
-  have his := hinfo n s hs
-  have hlt := hT n t ht
-  have hlen : (encWordROInput encX ⟨n, info n s, encT n t⟩).length ≤
-      2 * n + 2 * maxX n + maxT n + 2 := by
-    simp only [encWordROInput_apply]
-    enc_len
-  exact Nat.mul_le_mul_left cD (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) dD)
-
-end GuessingAndQueryBound
+end Guessing
 
 end Cslib.Crypto.KeyDerivation
-
-/-! ### Section 4: Group-family Leftover Hash Lemma KDF (`PrimeOrderGroupFamily.linearHashKDF`) -/
-
-namespace Cslib.Crypto.PrimeOrderGroupFamily
-
-open Cslib Cslib.Probability Cslib.Crypto
-open scoped NNReal
-
-/-- **Unconditional concrete Leftover Hash Lemma KDF bound for `linearHashKDF`** ([BonehShoup2023],
-Section 8.10.4, Theorem 8.11, p. 334, and Section 11.5.2, p. 449): over `F.withSeed` and
-`F.seededSetup`, every (even computationally unbounded) distinguisher has advantage at most
-`NNReal.sqrt ((2 : ℝ≥0) ^ (msgLen n) / (qMin n : ℝ≥0)) / 2`. -/
-theorem indistinguishableWithin_linearHashKDF (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (keyLen bound : F.Desc → ℕ) (msgLen qMin : ℕ → ℕ)
-    (hq0 : ∀ n, 0 < qMin n)
-    (hkey : ∀ n, ∀ d ∈ (setup n).support, keyLen d = msgLen n)
-    (hbound : ∀ n, ∀ d ∈ (setup n).support, ∀ x : F.Carrier d, (F.encode d x).length ≤ bound d)
-    (hq : ∀ n, ∀ d ∈ (setup n).support, qMin n ≤ F.order d) :
-    Game.IndistinguishableWithin
-      (fun D n =>
-        F.withSeed.kdfRealGame (F.seededSetup setup (F.linearHashSeedLen msgLen bound))
-          (F.linearHashKDF keyLen bound) D n)
-      (fun D n =>
-        F.withSeed.kdfIdealGame (F.seededSetup setup (F.linearHashSeedLen msgLen bound))
-          msgLen D n)
-      (fun (_ : ℕ) (_ : Unit) (_ : F.withSeed.KDFDistinguisher) => True)
-      (fun n _ => NNReal.sqrt ((2 : ℝ≥0) ^ (msgLen n) / (qMin n : ℝ≥0)) / 2) :=
-  fun n _ D _ =>
-    F.advantage_kdfGame_linearHashKDF_le setup keyLen bound msgLen D n (qMin n)
-      (hq0 n) (hkey n) (hbound n) (hq n)
-
-end Cslib.Crypto.PrimeOrderGroupFamily
