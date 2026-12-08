@@ -8,12 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.ProxyReEncryption
-public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
+public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Computational.Encryption.Bitwise
-public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -46,11 +45,13 @@ collusion correctness over `PrimeOrderGroupFamily` and `PairingGroupFamily`:
    using `PrimeOrderGroupFamily.encodeBit`, and framed bitwise word operations (`bbsWordEncrypt`,
    `bbsWordReEncrypt`, `bbsWordDecrypt`).
 2. **Unidirectional Ateniese–Fu–Green–Hohenberger (`Cslib.Crypto.ProxyReEncryption.AFGH`)** over a
-   `PairingGroupFamily` `P` (requiring `P.G₁ = P.G₀.self` for level-1 and re-encryption
-   correctness): key and re-key generation (`afghKeyGen`, `afghReKeyGen`, `afghTargetPk`), level-1
-   and level-2 encoded/bit/word encryption, re-encryption, decryption, proxy-delegatee collusion
-   weak-key recovery (`afghColludeWeakKey`, `afghDecrypt₂WeakEncoded`), and fixed-party published
-   re-key bundle generators (`afghLevel1PreKeyGen`, `afghLevel2PreKeyGen`).
+   `PairingGroupFamily` `P` (requiring `P.G₁ = P.G₀.self` for level-1, level-2 decryption, and
+   re-encryption correctness): key and re-key generation (`afghKeyGen`, `afghReKeyGen`, which models
+   interactive delegation taking both secret keys `(skA, skB)` rather than non-interactive
+   `a⁻¹ • pkB` from `(skA, pkB)`, and `afghTargetPk`), level-1 and level-2 encoded/bit/word
+   encryption, re-encryption, decryption, proxy-delegatee collusion weak-key recovery
+   (`afghColludeWeakKey`, `afghDecrypt₂WeakEncoded`), and fixed-party published re-key bundle
+   generators (`afghLevel1PreKeyGen`, `afghLevel2PreKeyGen`).
 
 ## Main definitions
 
@@ -274,7 +275,7 @@ private theorem isPPTOn_preKeyBundle2
       let keysA ← keyGen n
       let keysB ← keyGen n
       let rkAB := reKeyGen n keysA.2 keysB.2
-      return (encProd encBits (encProd encBits encBits) (keysA.1, keysB.1, rkAB),
+      return (encPreTriple (keysA.1, keysB.1, rkAB),
         encProd encBits encBits (keysA.2, keysB.2))) := by
   have hn := (ComputableInPolyTime.fst encUnary (encProd encBits encBits)).comp
     (ComputableInPolyTime.fst _ (encProd encBits encBits))
@@ -364,14 +365,15 @@ abbrev bbsWordDecrypt (d : ℕ → F.Desc) (n : ℕ) : List Bool → List Bool �
   bitwiseDecrypt (bbsDecryptBit F d n)
 
 /-- Fixed two-party published-re-key bundle generator for `BBS`: samples independent honest keys
-`(pkA, skA)` and `(pkB, skB)` together with `rkAB = bbsReKeyGen skA skB`, publishing
-`(pkA, pkB, rkAB)` (with `undelimit pkBundle = pkA`) and keeping `(skA, skB)` secret. -/
+`(pkA, skA)` and `(pkB, skB)` together with `rkAB = bbsReKeyGen skA skB`, publishing framed
+`encPreTriple (pkA, pkB, rkAB)` (with `undelimit pkBundle = pkA`) and keeping `(skA, skB)` secret.
+-/
 noncomputable def bbsPreKeyGen (d : ℕ → F.Desc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let keysA ← bbsKeyGen F d n
   let keysB ← bbsKeyGen F d n
   let rkAB := bbsReKeyGen F d n keysA.2 keysB.2
-  return (encProd encBits (encProd encBits encBits) (keysA.1, keysB.1, rkAB),
+  return (encPreTriple (keysA.1, keysB.1, rkAB),
     encProd encBits encBits (keysA.2, keysB.2))
 
 /-- Encryption under a `bbsPreKeyGen` public bundle: encrypts under `undelimit pkBundle = pkA`. -/
@@ -474,13 +476,6 @@ theorem isPPTOn_bbsPreKeyGen {d : ℕ → F.Desc} (hd : ComputableInPolyTime d e
     IsPPTOn encUnary (encProd encBits encBits) (bbsPreKeyGen F d) :=
   isPPTOn_preKeyBundle2 (isPPTOn_bbsKeyGen hd) (computableInPolyTime_bbsReKeyGen hd)
 
-/-- `bbsPreEncryptEncoded` is uniformly strict PPT whenever `d` is computable in polynomial time. -/
-theorem isPPTOn_bbsPreEncryptEncoded {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    IsPPTOn (encKeyedInput encBits) encBits
-      (fun x : ℕ × List Bool × List Bool => bbsPreEncryptEncoded F d x.1 x.2.1 x.2.2) :=
-  isPPTOn_preEncryptUndelimit (isPPTOn_bbsEncryptEncoded hd)
-
 /-- `bbsPreEncryptBit` is uniformly strict PPT whenever `d` is computable in polynomial time. -/
 theorem isPPTOn_bbsPreEncryptBit {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
@@ -490,7 +485,7 @@ theorem isPPTOn_bbsPreEncryptBit {d : ℕ → F.Desc}
 
 /-- Unpacking a valid `bbsKeyGen` public/secret pair gives `(a, a • g)` with `1 ≤ a < order` and
 `(a : ZMod (F.order (d n))) ≠ 0`. -/
-theorem bbsKeyGen_spec (d : ℕ → F.Desc) (n : ℕ) {keys : List Bool × List Bool}
+private theorem bbsKeyGen_spec (d : ℕ → F.Desc) (n : ℕ) {keys : List Bool × List Bool}
     (hkeys : keys ∈ (ProbComp.eval (bbsKeyGen F d n)).support) :
     ∃ a : ℕ, 1 ≤ a ∧ a < F.order (d n) ∧ (a : ZMod (F.order (d n))) ≠ 0 ∧
       keys.1 = encProd F.encDesc encBits
@@ -503,7 +498,7 @@ theorem bbsKeyGen_spec (d : ℕ → F.Desc) (n : ℕ) {keys : List Bool × List 
 
 /-- Re-key specification: on keys `(a, b)` from `bbsKeyGen`, `bbsReKeyGen` produces `encNat` of
 `BBS.rk (a : ZMod q) (b : ZMod q)`. -/
-theorem bbsReKeyGen_spec (d : ℕ → F.Desc) (n : ℕ) {keysA keysB : List Bool × List Bool}
+private theorem bbsReKeyGen_spec (d : ℕ → F.Desc) (n : ℕ) {keysA keysB : List Bool × List Bool}
     (hA : keysA ∈ (ProbComp.eval (bbsKeyGen F d n)).support)
     (hB : keysB ∈ (ProbComp.eval (bbsKeyGen F d n)).support) :
     ∃ a b : ℕ, 1 ≤ a ∧ a < F.order (d n) ∧ 1 ≤ b ∧ b < F.order (d n) ∧
@@ -522,8 +517,8 @@ theorem bbsReKeyGen_spec (d : ℕ → F.Desc) (n : ℕ) {keysA keysB : List Bool
   rfl
 
 /-- Support characterization of `bbsEncryptEncoded` on an honest public key and encoded message. -/
-theorem mem_support_bbsEncryptEncoded_iff (d : ℕ → F.Desc) (n : ℕ) (a : ℕ) (m : F.Carrier (d n))
-    (ct : List Bool) :
+private theorem mem_support_bbsEncryptEncoded_iff (d : ℕ → F.Desc) (n : ℕ) (a : ℕ)
+    (m : F.Carrier (d n)) (ct : List Bool) :
     ct ∈ (ProbComp.eval (bbsEncryptEncoded F d n
         (encProd F.encDesc encBits
           (d n, F.encode (d n) ((a : ZMod (F.order (d n))) • F.generator (d n))))
@@ -713,7 +708,8 @@ noncomputable abbrev afghKeyGen (d : ℕ → P.G₀.Desc) (n : ℕ) :
   BBS.bbsKeyGen P.G₀ d n
 
 /-- Word-level `AFGH` re-encryption key from `skA` to `skB`: computes
-`P.G₀.encode d ((a⁻¹ * b) • g₀)` in `G₀`. -/
+`P.G₀.encode d ((a⁻¹ * b) • g₀)` in `G₀`. This models interactive delegation taking both secret
+keys `(skA, skB)` rather than non-interactive `a⁻¹ • pkB` delegation from `(skA, pkB)`. -/
 @[expose] def afghReKeyGen (d : ℕ → P.G₀.Desc) (n : ℕ) (skA skB : List Bool) : List Bool :=
   let k := BinaryGcd.modInv (ofBits skA) (P.G₀.order (d n)) * ofBits skB % P.G₀.order (d n)
   P.G₀.smul (d n, k, P.G₀.encode (d n) (P.G₀.generator (d n)))
@@ -806,15 +802,15 @@ abbrev afghWordDecrypt₂ (d : ℕ → P.G₀.Desc) (n : ℕ) :
   bitwiseDecrypt (afghDecryptBit₂ P d n)
 
 /-- Fixed-party level-1 published-re-key bundle generator: samples honest target delegatee `keysB`
-and one fixed corrupted delegator `keysC`, publishing `(pkB, skC, pkC, rk_{C → B})` (with
-`undelimit pkBundle = pkB`) and keeping `skB` secret. -/
+and one fixed corrupted delegator `keysC`, publishing framed
+`encPreQuad (pkB, skC, pkC, rk_{C → B})` (with `undelimit pkBundle = pkB`) and keeping `skB`
+secret. -/
 noncomputable def afghLevel1PreKeyGen (d : ℕ → P.G₀.Desc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let keysB ← afghKeyGen P d n
   let keysC ← afghKeyGen P d n
   let rkCB := afghReKeyGen P d n keysC.2 keysB.2
-  return (encProd encBits (encProd encBits (encProd encBits encBits))
-    (keysB.1, keysC.2, keysC.1, rkCB), keysB.2)
+  return (encPreQuad (keysB.1, keysC.2, keysC.1, rkCB), keysB.2)
 
 /-- Level-1 encryption under `afghLevel1PreKeyGen`'s public bundle. -/
 @[expose] noncomputable def afghLevel1PreEncryptEncoded (d : ℕ → P.G₀.Desc) (n : ℕ)
@@ -827,14 +823,14 @@ noncomputable def afghLevel1PreKeyGen (d : ℕ → P.G₀.Desc) (n : ℕ) :
   afghEncryptBit₁ P d n (undelimit pkBundle) b
 
 /-- Fixed two-party level-2 published-re-key bundle generator: samples delegator `keysA` and honest
-delegatee `keysB`, publishing `(pkA, pkB, rk_{A → B})` (with `undelimit pkBundle = pkA`) and keeping
-`(skA, skB)` secret. -/
+delegatee `keysB`, publishing framed `encPreTriple (pkA, pkB, rk_{A → B})` (with
+`undelimit pkBundle = pkA`) and keeping `(skA, skB)` secret. -/
 noncomputable def afghLevel2PreKeyGen (d : ℕ → P.G₀.Desc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let keysA ← afghKeyGen P d n
   let keysB ← afghKeyGen P d n
   let rkAB := afghReKeyGen P d n keysA.2 keysB.2
-  return (encProd encBits (encProd encBits encBits) (keysA.1, keysB.1, rkAB),
+  return (encPreTriple (keysA.1, keysB.1, rkAB),
     encProd encBits encBits (keysA.2, keysB.2))
 
 /-- Level-2 encryption under `afghLevel2PreKeyGen`'s public bundle. -/
@@ -860,7 +856,7 @@ theorem computableInPolyTime_afghReKeyGen {d : ℕ → P.G₀.Desc}
       (P.G₀.computableInPolyTime_encode_generator hd1)))
 
 /-- `afghTargetPk` is computable in polynomial time whenever `d` is. -/
-theorem computableInPolyTime_afghTargetPk {d : ℕ → P.G₀.Desc}
+private theorem computableInPolyTime_afghTargetPk {d : ℕ → P.G₀.Desc}
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
     ComputableInPolyTime (fun x : ℕ × List Bool => afghTargetPk P d x.1 x.2)
       (encProd encUnary encBits) encBits := by
@@ -997,16 +993,9 @@ theorem isPPTOn_afghLevel1PreKeyGen {d : ℕ → P.G₀.Desc}
   have hpub := (h1.snd'.fst'.prod
     (hkC.snd'.prod (hkC.fst'.prod hrk).encoding_comp).encoding_comp).encoding_comp
   exact isPPTOn_twoKeys
-    (post := fun p => (encProd encBits (encProd encBits (encProd encBits encBits))
+    (post := fun p => (encPreQuad
       (p.1.2.1, p.2.2, p.2.1, afghReKeyGen P d p.1.1 p.2.2 p.1.2.2), p.1.2.2))
     (BBS.isPPTOn_bbsKeyGen (F := P.G₀) hd) (hpub.prod h1.snd'.snd')
-
-/-- `afghLevel1PreEncryptEncoded` is uniformly strict PPT whenever `d` is. -/
-theorem isPPTOn_afghLevel1PreEncryptEncoded {d : ℕ → P.G₀.Desc}
-    (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
-    IsPPTOn (encKeyedInput encBits) encBits
-      (fun x : ℕ × List Bool × List Bool => afghLevel1PreEncryptEncoded P d x.1 x.2.1 x.2.2) :=
-  isPPTOn_preEncryptUndelimit (isPPTOn_afghEncrypt₁Encoded hd)
 
 /-- `afghLevel1PreEncryptBit` is uniformly strict PPT whenever `d` is. -/
 theorem isPPTOn_afghLevel1PreEncryptBit {d : ℕ → P.G₀.Desc}
@@ -1021,13 +1010,6 @@ theorem isPPTOn_afghLevel2PreKeyGen {d : ℕ → P.G₀.Desc}
     IsPPTOn encUnary (encProd encBits encBits) (afghLevel2PreKeyGen P d) :=
   isPPTOn_preKeyBundle2 (BBS.isPPTOn_bbsKeyGen (F := P.G₀) hd)
     (computableInPolyTime_afghReKeyGen hd)
-
-/-- `afghLevel2PreEncryptEncoded` is uniformly strict PPT whenever `d` is. -/
-theorem isPPTOn_afghLevel2PreEncryptEncoded {d : ℕ → P.G₀.Desc}
-    (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
-    IsPPTOn (encKeyedInput encBits) encBits
-      (fun x : ℕ × List Bool × List Bool => afghLevel2PreEncryptEncoded P d x.1 x.2.1 x.2.2) :=
-  isPPTOn_preEncryptUndelimit (isPPTOn_afghEncrypt₂Encoded hd)
 
 /-- `afghLevel2PreEncryptBit` is uniformly strict PPT whenever `d` is. -/
 theorem isPPTOn_afghLevel2PreEncryptBit {d : ℕ → P.G₀.Desc}
@@ -1057,8 +1039,8 @@ private theorem afghReKeyGen_eq_encode (d : ℕ → P.G₀.Desc) (n : ℕ) {a b 
   rfl
 
 /-- Support characterization of `afghEncrypt₁Encoded` on an honest public key `(d n, a • g₀)`. -/
-theorem mem_support_afghEncrypt₁Encoded_iff (hsym : P.G₁ = P.G₀.self) (d : ℕ → P.G₀.Desc) (n : ℕ)
-    (a : ℕ) (m : P.GT.Carrier (d n)) (ct : List Bool) :
+private theorem mem_support_afghEncrypt₁Encoded_iff (hsym : P.G₁ = P.G₀.self)
+    (d : ℕ → P.G₀.Desc) (n : ℕ) (a : ℕ) (m : P.GT.Carrier (d n)) (ct : List Bool) :
     ct ∈ (ProbComp.eval (afghEncrypt₁Encoded P d n
         (encProd P.G₀.encDesc encBits
           (d n, P.G₀.encode (d n) ((a : ZMod (P.G₀.order (d n))) • P.G₀.generator (d n))))
@@ -1096,7 +1078,7 @@ theorem afghDecrypt₁Encoded_afghEncrypt₁Encoded (hsym : P.G₁ = P.G₀.self
   exact BBS.bbsDecryptEncoded_of_bbsEnc P.GT.toFamily d n ha1 haq hane m r
 
 /-- Support characterization of `afghEncrypt₂Encoded` on an honest public key `(d n, a • g₀)`. -/
-theorem mem_support_afghEncrypt₂Encoded_iff (d : ℕ → P.G₀.Desc) (n : ℕ)
+private theorem mem_support_afghEncrypt₂Encoded_iff (d : ℕ → P.G₀.Desc) (n : ℕ)
     (a : ℕ) (m : P.GT.Carrier (d n)) (ct : List Bool) :
     ct ∈ (ProbComp.eval (afghEncrypt₂Encoded P d n
         (encProd P.G₀.encDesc encBits

@@ -17,7 +17,6 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -452,20 +451,26 @@ negligible. -/
 theorem DecisionBDH.negligible_expected_inv_order {P : PairingGroupFamily}
     {setup : ℕ → PMF P.G₀.Desc} (hDBDH : P.DecisionBDH setup) :
     Negligible fun n => (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := by
-  refine negligible_of_le ((hDBDH P.dbdhIdentityTest P.isPPT_dbdhIdentityTest).const_mul 2)
-    fun n => P.G₀.expected_inv_order_le_two_mul_advantage_of_inv_sq (setup n) _ _
+  have hadv := hDBDH P.dbdhIdentityTest P.isPPT_dbdhIdentityTest
+  have hbound : ∀ n, (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal ≤
+      2 * Game.advantage (dbdhRealGame P setup P.dbdhIdentityTest n)
+        (dbdhRandomGame P setup P.dbdhIdentityTest n) := by
+    intro n
+    refine P.G₀.expected_inv_order_le_two_mul_advantage_of_inv_sq (setup n) _ _
       (fun d => ?_) (fun d => ?_)
-  · simp only [eval_dbdhRealExperiment, dbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
-      P.G₀.generator_ne_zero, P.GT.generator_ne_zero, or_false]
-    have hcond (a b c : ZMod (P.G₀.order d)) :
-        (decide (a = 0) && decide (a * b * c = 0)) = decide (a = 0) := by
-      by_cases ha : a = 0 <;> simp [ha]
-    simp only [hcond, PMF.bind_const]
-    simpa only [ZMod.card, eq_comm (a := (0 : ZMod (P.G₀.order d)))] using
-      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (P.G₀.order d))
-  · simp [eval_dbdhRandomExperiment, dbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
-      P.G₀.generator_ne_zero, P.GT.generator_ne_zero, PMF.bind_const, PMF.bind_apply, tsum_fintype,
-      PMF.uniformOfFintype_apply, PMF.pure_apply, ite_and, Finset.sum_ite_eq', ZMod.card]
+    · simp only [eval_dbdhRealExperiment, dbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
+        P.G₀.generator_ne_zero, P.GT.generator_ne_zero, or_false]
+      have hcond (a b c : ZMod (P.G₀.order d)) :
+          (decide (a = 0) && decide (a * b * c = 0)) = decide (a = 0) := by
+        by_cases ha : a = 0 <;> simp [ha]
+      simp only [hcond, PMF.bind_const]
+      simpa only [ZMod.card, eq_comm (a := (0 : ZMod (P.G₀.order d)))] using
+        Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (P.G₀.order d))
+    · simp [eval_dbdhRandomExperiment, dbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
+        P.G₀.generator_ne_zero, P.GT.generator_ne_zero, PMF.bind_const, PMF.bind_apply,
+        tsum_fintype, PMF.uniformOfFintype_apply, PMF.pure_apply, ite_and, Finset.sum_ite_eq',
+        ZMod.card]
+  negligible using hbound
 
 /-- Along a deterministic group-parameter schedule `d : ℕ → P.G₀.Desc`, `P.DecisionBDH` at
 `fun n => PMF.pure (d n)` implies that `(P.G₀.order (d n) : ℝ≥0)⁻¹` is negligible (original). -/
