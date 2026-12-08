@@ -54,18 +54,19 @@ class LoadPreviousTests(unittest.TestCase):
 
     def test_corrupt_or_wrong_shape_local_file_warns_and_returns_empty(self) -> None:
         cases = (
-            ("empty", ""),
-            ("truncated-json", "[{\"number\": 1"),
-            ("dict-not-list", "{\"entries\": []}"),
-            ("scalar-json", "123"),
-            ("null-json", "null"),
-            ("non-dict-element", "[{\"number\": 1}, \"bad\"]"),
+            ("empty", b""),
+            ("non-utf8", b"\x80\x81\x82"),
+            ("truncated-json", b"[{\"number\": 1"),
+            ("dict-not-list", b"{\"entries\": []}"),
+            ("scalar-json", b"123"),
+            ("null-json", b"null"),
+            ("non-dict-element", b"[{\"number\": 1}, \"bad\"]"),
         )
         with tempfile.TemporaryDirectory() as tmp:
-            for label, text in cases:
+            for label, raw in cases:
                 with self.subTest(case=label):
                     path = Path(tmp) / f"{label}.json"
-                    path.write_text(text, encoding="utf-8")
+                    path.write_bytes(raw)
                     err = io.StringIO()
                     with contextlib.redirect_stderr(err):
                         self.assertEqual(github_prs.load_previous(str(path)), [])
@@ -93,6 +94,7 @@ class LoadPreviousTests(unittest.TestCase):
     def test_http_corrupt_or_non_list_json_warns_and_returns_empty(self) -> None:
         for label, raw in (
             ("invalid-json", b"{not json"),
+            ("non-utf8", b"\x80\x81\x82"),
             ("dict-json", b"{\"entries\": []}"),
             ("bad-item", b"[1, 2]"),
         ):

@@ -203,11 +203,11 @@ def summarize(report: dict) -> dict:
 
 
 def load_previous(source: str | None) -> list[dict]:
-    """The published series; empty when it does not exist yet (HTTP 404 or a missing file)
-    or when the cached JSON is corrupt or lacks a valid `"entries"` list (with a warning to stderr).
+    """The published series; empty when it does not exist yet (HTTP 404 or a missing file).
 
-    Transport and non-404 HTTP failures still raise so a transient network error never publishes a
-    truncated series."""
+    Any other failure (transport/HTTP errors, unreadable files, non-UTF-8 or invalid JSON,
+    or malformed schema) raises rather than returning `[]`, so a transient or corrupt response
+    never publishes a truncated series."""
     if not source:
         return []
     if source.startswith(("http://", "https://")):
@@ -223,40 +223,35 @@ def load_previous(source: str | None) -> list[dict]:
 
         try:
             data = github_prs.retry(request)
-        except json.JSONDecodeError as e:
-            print(
-                f"warning: previous lean-history at {source} is invalid JSON ({e}); starting fresh",
-                file=sys.stderr,
-            )
-            return []
+        except (json.JSONDecodeError, UnicodeDecodeError) as e:
+            raise ValueError(
+                f"previous lean-history at {source} is not valid UTF-8 JSON: {e}"
+            ) from e
     else:
         p = Path(source)
-        if not p.exists():
+        if not p.exists() and not p.is_symlink():
             return []
         try:
-            data = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as e:
-            print(
-                f"warning: previous lean-history at {source} could not be parsed ({e}); "
-                "starting fresh",
-                file=sys.stderr,
-            )
-            return []
+            raw = p.read_text(encoding="utf-8")
+        except OSError as e:
+            raise RuntimeError(f"cannot read previous lean-history at {source}: {e}") from e
+        except UnicodeDecodeError as e:
+            raise ValueError(
+                f"previous lean-history at {source} is not valid UTF-8 JSON: {e}"
+            ) from e
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError as e:
+            raise ValueError(
+                f"previous lean-history at {source} is not valid UTF-8 JSON: {e}"
+            ) from e
     if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
-        print(
-            f"warning: previous lean-history at {source} is missing a list 'entries' field; "
-            "starting fresh",
-            file=sys.stderr,
+        raise ValueError(
+            f"previous lean-history at {source} must be a JSON object with a list 'entries' field"
         )
-        return []
     entries = data["entries"]
     if not all(isinstance(entry, dict) for entry in entries):
-        print(
-            f"warning: previous lean-history at {source} contains malformed entries; "
-            "starting fresh",
-            file=sys.stderr,
-        )
-        return []
+        raise ValueError(f"previous lean-history at {source} contains non-object entries")
     return entries
 
 

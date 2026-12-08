@@ -1163,6 +1163,8 @@ class TopStatementLinearScannerTests(unittest.TestCase):
              lambda n: "public\n" * (n // 7) + "x\n"),
             ("open-in-attr", lambda s: upstream_plan.count_public_decls(s, False),
              lambda n: "open " + "in @[ " * (n // 6) + "]\n"),
+            ("single-line-attrs", lambda s: upstream_plan.count_public_decls(s, False),
+             lambda n: "@[]" * (n // 3) + "x\n"),
             ("doc-fence-backticks", lambda s: upstream_plan.DOC_FENCE_RE.sub(
                 upstream_plan._blank_preserving_newlines, s),
              lambda n: "`" * n),

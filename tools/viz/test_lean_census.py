@@ -39,6 +39,12 @@ class _FakeResponse:
 
 
 class LoadPreviousTests(unittest.TestCase):
+    def test_missing_or_empty_source_returns_empty(self) -> None:
+        self.assertEqual(lc.load_previous(None), [])
+        self.assertEqual(lc.load_previous(""), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(lc.load_previous(str(Path(tmp) / "missing.json")), [])
+
     def test_valid_local_series_returns_entries(self) -> None:
         entries = [{"date": "2026-12-01", "sha": "a" * 40, "time": 1}]
         with tempfile.TemporaryDirectory() as tmp:
@@ -46,54 +52,53 @@ class LoadPreviousTests(unittest.TestCase):
             path.write_text(json.dumps({"entries": entries}), encoding="utf-8")
             self.assertEqual(lc.load_previous(str(path)), entries)
 
-    def test_corrupt_non_dict_or_missing_entries_local_file_warns_and_returns_empty(self) -> None:
+    def test_corrupt_non_utf8_non_dict_or_missing_entries_local_file_fails_closed(self) -> None:
         cases = (
-            ("empty", ""),
-            ("invalid-json", "{\"entries\": ["),
-            ("list-not-dict", "[]"),
-            ("scalar-json", "42"),
-            ("missing-entries", "{}"),
-            ("entries-not-list", "{\"entries\": {\"a\": 1}}"),
-            ("entries-non-dict-item", "{\"entries\": [123]}"),
+            ("empty", b""),
+            ("non-utf8", b"\x80\x81\x82"),
+            ("invalid-json", b"{\"entries\": ["),
+            ("list-not-dict", b"[]"),
+            ("scalar-json", b"42"),
+            ("missing-entries", b"{}"),
+            ("entries-not-list", b"{\"entries\": {\"a\": 1}}"),
+            ("entries-non-dict-item", b"{\"entries\": [123]}"),
         )
         with tempfile.TemporaryDirectory() as tmp:
-            for label, text in cases:
+            for label, raw in cases:
                 with self.subTest(case=label):
                     path = Path(tmp) / f"{label}.json"
-                    path.write_text(text, encoding="utf-8")
-                    err = io.StringIO()
-                    with contextlib.redirect_stderr(err):
-                        self.assertEqual(lc.load_previous(str(path)), [])
-                    self.assertIn("warning:", err.getvalue())
+                    path.write_bytes(raw)
+                    with self.assertRaises(ValueError):
+                        lc.load_previous(str(path))
 
-    def test_unreadable_local_directory_warns_and_returns_empty(self) -> None:
+    def test_unreadable_local_directory_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            err = io.StringIO()
-            with contextlib.redirect_stderr(err):
-                self.assertEqual(lc.load_previous(tmp), [])
-            self.assertIn("warning:", err.getvalue())
+            with self.assertRaises(RuntimeError):
+                lc.load_previous(tmp)
 
-    def test_http_404_corrupt_missing_entries_and_500(self) -> None:
+    def test_http_404_returns_empty_and_corrupt_or_500_fails_closed(self) -> None:
         url = "https://example.test/lean-history.json"
         not_found = urllib.error.HTTPError(url, 404, "Not Found", {}, None)
         with mock.patch.object(lc.urllib.request, "urlopen", side_effect=not_found):
             self.assertEqual(lc.load_previous(url), [])
 
         for label, raw in (
+            ("html-error-page", b"<html><body>502 Bad Gateway</body></html>"),
+            ("non-utf8", b"\x80\x81\x82"),
             ("invalid-json", b"{bad"),
             ("non-dict", b"[]"),
             ("missing-entries", b"{}"),
             ("bad-entry", b"{\"entries\": [\"x\"]}"),
         ):
             with self.subTest(case=label):
-                err = io.StringIO()
                 with mock.patch.object(
                     lc.urllib.request,
                     "urlopen",
                     side_effect=lambda *_a, _b=raw, **_kw: _FakeResponse(_b),
-                ), mock.patch.object(github_prs.time, "sleep"), contextlib.redirect_stderr(err):
-                    self.assertEqual(lc.load_previous(url), [])
-                self.assertIn("warning:", err.getvalue())
+                ), mock.patch.object(github_prs.time, "sleep"), \
+                        contextlib.redirect_stderr(io.StringIO()), \
+                        self.assertRaises(ValueError):
+                    lc.load_previous(url)
 
         server_err = urllib.error.HTTPError(url, 500, "Server Error", {}, None)
         with mock.patch.object(lc.urllib.request, "urlopen", side_effect=server_err), \

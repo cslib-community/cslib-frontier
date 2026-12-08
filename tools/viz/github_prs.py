@@ -166,7 +166,7 @@ def load_previous(source: str) -> list[dict]:
 
         try:
             data = retry(request)
-        except json.JSONDecodeError as e:
+        except (json.JSONDecodeError, UnicodeDecodeError) as e:
             print(
                 f"warning: previous PR list at {source} is invalid JSON ({e}); starting fresh",
                 file=sys.stderr,
@@ -179,7 +179,7 @@ def load_previous(source: str) -> list[dict]:
         return []
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as e:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
         print(
             f"warning: previous PR list at {source} could not be parsed ({e}); starting fresh",
             file=sys.stderr,

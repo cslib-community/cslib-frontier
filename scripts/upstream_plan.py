@@ -1240,15 +1240,24 @@ def _iter_top_statements(code: str):
     failed_cross_rb: set[int] = set()
     failed_mods: set[int] = set()
     line_brackets: dict[int, tuple[list[int], list[int]]] = {}
+    cached_line_start = -1
+    cached_line_end = -1
+    cached_brackets: tuple[list[int], list[int]] = ([], [])
 
     def get_line_brackets(pos: int) -> tuple[list[int], list[int]]:
+        nonlocal cached_line_start, cached_line_end, cached_brackets
+        if cached_line_start <= pos < cached_line_end:
+            return cached_brackets
         line_end = code.find("\n", pos)
         if line_end < 0:
             line_end = n
+        line_start = code.rfind("\n", 0, pos) + 1
         cached = line_brackets.get(line_end)
         if cached is not None:
+            cached_line_start = line_start
+            cached_line_end = line_end
+            cached_brackets = cached
             return cached
-        line_start = code.rfind("\n", 0, pos) + 1
         rbs: list[int] = []
         last_lbs: list[int] = []
         prev_rb = line_start - 1
@@ -1263,6 +1272,9 @@ def _iter_top_statements(code: str):
             cur = rb + 1
         res = (rbs, last_lbs)
         line_brackets[line_end] = res
+        cached_line_start = line_start
+        cached_line_end = line_end
+        cached_brackets = res
         return res
 
     def match_from_mods(start: int) -> tuple[list[str], str, str | None, int] | None:
