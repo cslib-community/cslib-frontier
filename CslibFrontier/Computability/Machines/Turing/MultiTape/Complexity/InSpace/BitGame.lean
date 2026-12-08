@@ -194,8 +194,7 @@ theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List 
         have h₀ := ih (false :: u) (by rw [List.length_cons]; omega)
         have h₁ := ih (true :: u) (by rw [List.length_cons]; omega)
         refine .call (saved := false) (child := false) (s' := ()) (by simp [gameBody, hL'])
-          (hf _) h₀ ?_ (by simp only [encBool_apply, List.length_singleton]; omega)
-          le_rfl
+          (hf _) h₀ ?_ (by enc_len) le_rfl
         generalize BitGame.value (fun u => L (x, u)) (fun u => V (x, u)) (fun u => P (x, u)) r
           (false :: u) = v₀ at *
         generalize BitGame.value (fun u => L (x, u)) (fun u => V (x, u)) (fun u => P (x, u)) r
@@ -205,8 +204,7 @@ theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List 
           subst hv
           cases hP' : P (x, u) <;> simp [gameBody, hP']
         · refine .call (saved := true) (child := false) (s' := ()) (by simp [gameBody, hv])
-            (hf _) h₁ (.ret ?_ (hf _))
-            (by simp only [encBool_apply, List.length_singleton]; omega) le_rfl
+            (hf _) h₁ (.ret ?_ (hf _)) (by enc_len) le_rfl
           cases hP' : P (x, u) <;> cases v₀ <;> simp_all [gameBody]
   refine ((recWithRuns (S := fun _ => 0) (budget_const (false, ())) (gameBody_inSpace hL hV hP)
     (fun x => hruns x (m x) [] (by simp))).fst').weaken ⟨50, fun x => ?_⟩

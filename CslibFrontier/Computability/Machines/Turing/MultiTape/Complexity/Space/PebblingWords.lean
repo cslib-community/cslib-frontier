@@ -170,14 +170,14 @@ theorem diffIndex_inSpace :
     obtain ⟨h₁, h₂⟩ := foldl_diffStep_le (p.1.take i) p.2 0 false
     have h₃ := length_encNat_le_self ((p.1.take i).foldl diffStep (p.2, 0, false)).2.1
     have h₄ : (p.1.take i).length ≤ p.1.length := by simp
-    cases ((p.1.take i).foldl diffStep (p.2, 0, false)).2.2 <;> enc_len [encS]
+    enc_len [encS]
   have hfold := foldl (encA := encBool) (encL := encBits) (encB := encS) (fst encBits encBits)
     (budget_prod (snd encBits encBits) (budget_const (0, false))) hstep
     (Q := fun p => 8 * (p.1.length + p.2.length) + 20)
     (B := fun p => 4 * (p.1.length + p.2.length) + 8)
     (fun p i hi => by
       have := hstate p i
-      cases p.1[i] <;> enc_len at this ⊢)
+      enc_len at this ⊢)
     (fun p i _ => hstate p i)
   refine (fst' (snd' hfold)).weaken (.of_le_linear 32 32 fun p => ?_) |>.of_enc_eq fun p => ?_
   · enc_len
@@ -273,11 +273,10 @@ private theorem countTrue_inSpace :
     (Q := fun u => 2 * u.length + 3) (B := fun u => u.length)
     (fun u i hi => by
       have := hstate u i
-      cases u[i] <;> enc_len)
+      enc_len)
     (fun u i _ => hstate u i)
   refine hfold.weaken (.of_le_linear 8 8 fun u => ?_) |>.of_enc_eq fun u => ?_
-  · simp only [encBits_apply]
-    omega
+  · enc_len
   · rw [foldl_countStep, zero_add]
 
 /-! ### Moves -/

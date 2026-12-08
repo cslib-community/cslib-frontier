@@ -887,7 +887,7 @@ theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ →
     (fun x j hj => hround x j hj cN cE tN tE htN htE)
     (fun x j hj => hround x j hj cN' cE' sN sE hsN hsE)
     (fun x j _ => length_encParseState_streamState_le x j)
-    (fun x j hj => by rw [encBool_apply, List.length_singleton]; omega)
+    (fun x j hj => by enc_len)
   set M := cN * 89 ^ dN + cE * 89 ^ dE + cN' * 89 ^ dN + cE' * 89 ^ dE
   have key (L Y t l a b : ℕ) (hY : 1 ≤ Y) (ht : t ≤ M * Y) (hl : l ≤ 43 * Y) :
       a + b + L + L * (t + l + 1) + l + 1 ≤ (a + b + M + 100) * ((L + 1) * Y + 1) := by
@@ -967,8 +967,7 @@ theorem length_encOV_le (p : List (List Bool) × List (List Bool)) :
         ≤ (l.map fun _ => 2 * OV.dim p + 1).sum :=
           List.sum_le_sum fun a ha => by
             have := hd a ha
-            rw [encBits_apply]
-            omega
+            enc_len
       _ = l.length * (2 * OV.dim p + 1) := by simp
   have h₁ := hl p.1 fun v hv => le_listMax (f := List.length) (List.mem_append_left _ hv)
   have h₂ := hl p.2 fun v hv => le_listMax (f := List.length) (List.mem_append_right _ hv)
