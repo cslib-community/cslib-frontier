@@ -318,9 +318,41 @@ class MirrorTests(MirrorFixture):
         result = self.fetch("/primary", "/fallback", missing=True)
         self.assertIn("0 of them are not current", result.stdout)
         self.assertIn("cache origin 1/2: completed", result.stdout)
-        self.assertEqual(len(self.events()), 1)
+        self.assertEqual(len(self.events()), 0)
         self.assertFalse(any(request.endswith(".art") or "/fallback/" in request
                              for request in self.requests))
+
+        # Direct one_origin call also skips writing header-only missing.jsonl and invoking lake.
+        with tempfile.TemporaryDirectory() as work_dir:
+            work = Path(work_dir)
+            self.assertEqual(restore.one_origin(self.root, self.base + "/primary", work, True), 0)
+            self.assertFalse((work / "missing.jsonl").exists())
+            self.assertEqual(len(self.events()), 0)
+
+    def test_one_without_work_and_invalid_toolchain_are_rejected_cleanly(self):
+        res = subprocess.run(
+            [sys.executable, "-B", str(REPO / "scripts/cache/restore.py"),
+             "--one", self.base + "/primary", "--checkout", str(self.root)],
+            cwd=self.root, env=self.env, capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("--one requires --work", res.stderr)
+        with self.assertRaises(ValueError):
+            restore.one_origin(self.root, self.base + "/primary", None, False)
+
+        for bad_tc in ("", "../../etc/passwd", "foo..bar", "leanprover/lean4:v4?x=1",
+                       "/leading-slash", "lean 4"):
+            with self.subTest(bad_tc=bad_tc):
+                (self.root / "lean-toolchain").write_text(bad_tc + "\n", encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    restore.read_toolchain_scope(self.root)
+                self.requests.clear()
+                with tempfile.TemporaryDirectory() as work_dir:
+                    self.assertEqual(
+                        restore.one_origin(self.root, self.base + "/primary", Path(work_dir), False),
+                        1,
+                    )
+                self.assertEqual(self.requests, [])
 
     def test_duplicate_inputs_fall_back_even_if_filtered_as_current(self):
         trace = self.root / ".lake/build/Current.trace"
@@ -711,6 +743,26 @@ class OtherBranchTests(MirrorFixture):
         self.assertIn("--from-branch needs --origin", self.from_branch(expect=2).stderr)
         self.assertIn("plain branch name",
                       self.from_branch("/by-rev", branch="../x", expect=2).stderr)
+        for bad_branch in (
+            "foo..bar",
+            "bump/a..b",
+            "bump/next.lock",
+            "bump.lock/next",
+            "foo.lock",
+            "-flag",
+            "--upload-pack",
+            "bump/-next",
+            ".hidden",
+            "bump.",
+            "bump/next\n",
+        ):
+            with self.subTest(bad_branch=bad_branch):
+                self.assertIsNone(restore.BRANCH_NAME.fullmatch(bad_branch))
+                with self.assertRaises(ValueError):
+                    restore.branch_ref(bad_branch)
+        for good_branch in ("bump/next", "main", "release/v1.2.3", "foo.locked"):
+            with self.subTest(good_branch=good_branch):
+                self.assertIsNotNone(restore.BRANCH_NAME.fullmatch(good_branch))
         self.assertEqual(self.requests, [])
 
     def test_unconfirmed_shutdown_is_exit_125_for_the_workflow_to_stop_on(self):
@@ -854,6 +906,28 @@ class CandidateRevisionsTests(unittest.TestCase):
         revs = restore.candidate_revisions(self.root, limit=4, stalled_limit=5)
         self.assertLess(revs.index(mid2), revs.index(extra1))
         self.assertLess(revs.index(extra1), revs.index(base))
+
+    def test_candidate_revisions_bounds_git_rev_list_and_handles_zero_limit(self):
+        for i in range(25):
+            self.commit("f", str(i), f"c{i}", timestamp=1_700_000_000 + i)
+        self.assertEqual(restore.candidate_revisions(self.root, limit=0), [])
+        captured = []
+        real_check_output = restore.subprocess.check_output
+
+        def spy(cmd, *args, **kwargs):
+            captured.append(cmd)
+            return real_check_output(cmd, *args, **kwargs)
+
+        with patch.object(restore.subprocess, "check_output", side_effect=spy):
+            revs = restore.candidate_revisions(self.root, limit=3, stalled_limit=1)
+        self.assertEqual(len(revs), 3)
+        self.assertEqual(len(captured), 1)
+        self.assertIn("-n", captured[0])
+        n_idx = captured[0].index("-n")
+        self.assertEqual(
+            int(captured[0][n_idx + 1]),
+            (3 + 1) * restore.REV_LIST_SCAN_MULTIPLIER,
+        )
 
 
 @unittest.skipUnless(os.name == "posix", "owned process-group shutdown requires POSIX")
