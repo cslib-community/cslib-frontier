@@ -46,22 +46,21 @@ The injection into numeric replacement names and all target invariants are prove
     (gadgets : ∀ r, PPGadget arity sem (booleanRelation srcArity srcSem r))
     (witnesses : ∀ r, GadgetWitness (gadgets r)) (B : ℕ)
     (hB : ∀ r, (gadgets r).numAux ≤ B) :
-    Witness (PPGadget.expandList gadgets F hF).body (ports.map Sum.inl) := by
+    Witness (PPGadget.expandList gadgets F hF).body (ports.map Sum.inl) :=
   let wn := w.relabel Fin.val (fun _ _ _ _ he => Fin.ext he)
   let wr := wn.replaceGadgets (hn.map Fin.val_injective) (hF.relabel Fin.val)
     gadgets witnesses B hB
   let name := PPGadget.expansionName gadgets B F hF
-  have hi := PPGadget.expansionName_injective gadgets B hB F hF
-  have hp : (ports.map Sum.inl).map name = (ports.map Fin.val).map (2 * ·) := by
-    simp [name, PPGadget.expansionName, List.map_map, Function.comp_def]
   let c := wr.certificate
-  have hc : verifyRotationCertificate
-      (probeBody (CSP.replaceGadgets B (fun r => (gadgets r).template) (F.relabel Fin.val))
-        ((ports.map Fin.val).map (2 * ·))) c = true := wr.probe_accepted
-  rw [← PPGadget.expandList_body_numeric gadgets B F hF, ← hp,
-    ← probeBody_relabel, verifyRotationCertificate_relabel_of_injOn _ name
-      (fun _ _ _ _ he => hi he)] at hc
-  exact Witness.ofProbe (hn.map Sum.inl_injective) c hc
+  Witness.ofProbe (hn.map Sum.inl_injective) c <| by
+    have hi := PPGadget.expansionName_injective gadgets B hB F hF
+    have hp : (ports.map Sum.inl).map name = (ports.map Fin.val).map (2 * ·) := by
+      simp [name, PPGadget.expansionName, List.map_map, Function.comp_def]
+    have hc : verifyRotationCertificate
+        (probeBody (CSP.replaceGadgets B (fun r => (gadgets r).template) (F.relabel Fin.val))
+          ((ports.map Fin.val).map (2 * ·))) c = true := wr.probe_accepted
+    rwa [← PPGadget.expandList_body_numeric gadgets B F hF, ← hp, ← probeBody_relabel,
+      verifyRotationCertificate_relabel_of_injOn _ name (fun _ _ _ _ he => hi he)] at hc
 
 /-- Expand an actual semantic macro and construct its canonical ordered witness over the
 original language. Original existential labels are hidden before the independent ragged
@@ -70,7 +69,7 @@ replacement blocks. This theorem asserts static finite numerical preprocessing o
     {g : PPGadget srcArity srcSem R} (w : GadgetWitness g)
     (gadgets : ∀ r, PPGadget arity sem (booleanRelation srcArity srcSem r))
     (witnesses : ∀ r, GadgetWitness (gadgets r)) (B : ℕ)
-    (hB : ∀ r, (gadgets r).numAux ≤ B) : GadgetWitness (g.expand gadgets) := by
+    (hB : ∀ r, (gadgets r).numAux ≤ B) : GadgetWitness (g.expand gadgets) :=
   let F := g.body.relabel finSumFinEquiv
   let hF := g.wellFormed.relabel finSumFinEquiv
   let ports := (List.ofFn (Sum.inl : Fin n → Fin n ⊕ Fin g.numAux)).map finSumFinEquiv
@@ -79,30 +78,28 @@ replacement blocks. This theorem asserts static finite numerical preprocessing o
     ((List.nodup_ofFn.mpr Sum.inl_injective).map finSumFinEquiv.injective)
     hF gadgets witnesses B hB
   let a := (PPGadget.expandList gadgets F hF).numAux
-  let e : Fin (n + g.numAux) ⊕ Fin a ≃ Fin n ⊕ Fin (g.numAux + a) :=
-    (finSumFinEquiv.symm.sumCongr (Equiv.refl _)).trans
-      ((Equiv.sumAssoc _ _ _).trans ((Equiv.refl _).sumCongr finSumFinEquiv))
   let f := PPGadget.substitutePort a (finSumFinEquiv.symm : Fin (n + g.numAux) → _)
-  have he : ∀ x, e x = f x := by
-    intro x
-    cases x with
-    | inl i =>
-      cases hi : (finSumFinEquiv.symm i : Fin n ⊕ Fin g.numAux) <;>
-        simp [e, f, PPGadget.substitutePort, hi]
-    | inr i => rfl
-  have hf : Function.Injective f := by
-    intro x y h
-    exact e.injective ((he x).trans (h.trans (he y).symm))
+  let hf : Function.Injective f := by
+    let e : Fin (n + g.numAux) ⊕ Fin a ≃ Fin n ⊕ Fin (g.numAux + a) :=
+      (finSumFinEquiv.symm.sumCongr (Equiv.refl _)).trans
+        ((Equiv.sumAssoc _ _ _).trans ((Equiv.refl _).sumCongr finSumFinEquiv))
+    have he : ∀ x, e x = f x := fun x => by
+      cases x with
+      | inl i =>
+        cases hi : (finSumFinEquiv.symm i : Fin n ⊕ Fin g.numAux) <;>
+          simp [e, f, PPGadget.substitutePort, hi]
+      | inr i => rfl
+    exact fun x y h => e.injective ((he x).trans (h.trans (he y).symm))
   let wt := we.relabel f (fun _ _ _ _ h => hf h)
-  have hp : (ports.map Sum.inl).map f = List.ofFn Sum.inl := by
-    simp only [ports, List.map_ofFn]
-    apply congrArg List.ofFn
-    funext i
-    simp [f, PPGadget.substitutePort]
-  refine ⟨wt.certificate, ?_⟩
-  change verify ((PPGadget.expandList gadgets F hF).body.relabel f)
-    (List.ofFn Sum.inl) wt.certificate = true
-  rw [← hp]
-  exact wt.accepted
+  ⟨wt.certificate, by
+    have hp : (ports.map Sum.inl).map f = List.ofFn Sum.inl := by
+      simp only [ports, List.map_ofFn]
+      apply congrArg List.ofFn
+      funext i
+      simp [f, PPGadget.substitutePort]
+    change verify ((PPGadget.expandList gadgets F hF).body.relabel f)
+      (List.ofFn Sum.inl) wt.certificate = true
+    rw [← hp]
+    exact wt.accepted⟩
 
 end Cslib.Complexity.CSP.OrderedBoundary
