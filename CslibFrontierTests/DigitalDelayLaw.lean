@@ -47,6 +47,11 @@ read the text with the library's reader and check everything about it in the ker
 * **The delay law** (`delayLaw_eq_uniform`): for every key, every later input sequence and every
   state whose counter is zero, the delay after a decision is uniform on `{0, ..., 7}` under uniform
   generator bits, and every delay has probability at most `1/8` (`delayLaw_le`).
+* **Negative and boundary witnesses**: the cone of the datapath bit `q0` contains the key
+  (`not_secretFree_q0`); with `q0` in place of the enable, the selector does not ignore its inputs
+  (`not_ignoresInputs_q0`); the seed with delay `7` times out at the bound `7`
+  (`delay_seven_bound_seven`), so at that bound the delays are not those of a uniform law
+  (`delays_bound_seven`).
 -/
 
 set_option linter.privateModule false
@@ -165,7 +170,7 @@ theorem ignoresInputs_all :
 /-- **The delays of the `8` seeds** are `0, ..., 7`, in the order of `Cslib.BitString.enum`. -/
 theorem delays :
     (BitString.enum 3).map (fun s => delayBlock.delay (fun _ => decision s key0) zero en 8) =
-      List.range (2 ^ 3) := by
+      (List.range (2 ^ 3)).map some := by
   decide +kernel
 
 /-- The delay of a decision, for any key, later inputs and datapath state, is that of the
@@ -199,7 +204,7 @@ zero. -/
 theorem delayLaw_eq_uniform (key : BitString 2) (rest : ℕ → BitString delayBlock.inputs)
     (x : BitString delayBlock.regs) (hx : ∀ i : Fin 5, (i : ℕ) < 3 → x i = false) :
     delayBlock.delayLaw (decisionSeq key rest) x en 8 =
-      (Measure.uniformOfFinset (Finset.univ : Finset (Fin (2 ^ 3)))).map Fin.val := by
+      Measure.uniformOfFinset ((Finset.range (2 ^ 3)).map Nat.castEmbedding) := by
   have h : delayBlock.delayLaw (decisionSeq key rest) x en 8 =
       delayBlock.delayLaw (fun s _ => decision s key0) zero en 8 := by
     simp only [Netlist.delayLaw, delay_eq key rest x hx]
@@ -209,12 +214,57 @@ theorem delayLaw_eq_uniform (key : BitString 2) (rest : ℕ → BitString delayB
 /-- **The maximum probability is `1/8`**: every delay has probability at most `1/8`. -/
 theorem delayLaw_le (key : BitString 2) (rest : ℕ → BitString delayBlock.inputs)
     (x : BitString delayBlock.regs) (hx : ∀ i : Fin 5, (i : ℕ) < 3 → x i = false)
-    (d : ℕ) :
+    (d : ℕ∞) :
     delayBlock.delayLaw (decisionSeq key rest) x en 8 {d} ≤ (2 ^ 3 : ENNReal)⁻¹ := by
   have h : delayBlock.delayLaw (decisionSeq key rest) x en 8 =
       delayBlock.delayLaw (fun s _ => decision s key0) zero en 8 := by
     simp only [Netlist.delayLaw, delay_eq key rest x hx]
   rw [h]
   exact Netlist.delayLaw_apply_le delays d
+
+/-! ### Negative and boundary witnesses -/
+
+/-- The datapath bit `q0`. -/
+abbrev q0 : ℕ := 8
+
+/-- **The cone of `q0` contains the key**: `q0` mixes in `key0` and `key1` through the
+flip-flops `FF3` and `FF4`, so the check rejects it. -/
+theorem not_secretFree_q0 : delayBlock.secretFree [3, 4] [q0] = false := by
+  decide +kernel
+
+/-- **With `q0` in place of the enable, the selector does not ignore its inputs**: right after
+the decision with the zero seed, `q0` is low while the counter, at zero, is reloaded from the
+generator bits. -/
+theorem not_ignoresInputs_q0 :
+    delayBlock.ignoresInputs q0 8 (decision (fun _ => false) key0) zero = false := by
+  decide +kernel
+
+/-- The seed `7`: all generator bits high. -/
+def seven : BitString 3 := fun _ => true
+
+/-- **The seed `7` has the delay `7`**: the enable is high again at cycle `8`. -/
+theorem delay_seven : delayBlock.delay (fun _ => decision seven key0) zero en 8 = some 7 := by
+  decide +kernel
+
+/-- The enable is high at cycle `8` after the decision with the seed `7`. -/
+theorem en_eight : delayBlock.value (fun _ => decision seven key0) zero 8 en = true :=
+  (Netlist.delay_eq_some_iff.1 delay_seven).2.1
+
+/-- **A timeout is not a delay**: at the bound `7`, the seed `7` times out. -/
+theorem delay_seven_bound_seven :
+    delayBlock.delay (fun _ => decision seven key0) zero en 7 = none := by
+  decide +kernel
+
+/-- The enable stays low at the cycles `1` to `7` after the decision with the seed `7`. -/
+theorem en_low (i : ℕ) (hi : i < 7) :
+    delayBlock.value (fun _ => decision seven key0) zero (i + 1) en = false :=
+  Netlist.delay_eq_none_iff.1 delay_seven_bound_seven i hi
+
+/-- **At the bound `7` the delays are not uniform**: the premise of
+`Cslib.Digital.Netlist.delayLaw_eq_uniform` fails, since the seed `7` times out. -/
+theorem delays_bound_seven :
+    (BitString.enum 3).map (fun s => delayBlock.delay (fun _ => decision s key0) zero en 7) ≠
+      (List.range (2 ^ 3)).map some := by
+  decide +kernel
 
 end CslibFrontierTests.DigitalDelayLaw

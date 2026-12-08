@@ -37,9 +37,10 @@ cone's flip-flops: the targets' sequences are a function of the cone's flip-flop
 (for a delay block, the seed) and of the non-secret inputs (the generator's or injected bits),
 and not of the secret.
 
-The search runs on a fuel of one unit per visited signal, which suffices because each signal
-enters the cone once; this is not proved, since only the closure check carries the soundness
-theorem: a search that ran out of fuel gives a cone that fails the check.
+The search runs on a fuel of one unit per worklist entry popped: the targets, plus the fan-in of
+every flip-flop and every gate, each pushed at most once since each signal enters the cone once.
+This bound is not proved, since only the closure check carries the soundness theorem: a search
+that ran out of fuel gives a cone that fails the check.
 
 ## Main definitions
 
@@ -87,8 +88,8 @@ def fanin (j : ℕ) : List ℕ :=
 /-- **Closure**: the list `C` contains the fan-in of each of its signals. -/
 def isClosed (C : List ℕ) : Bool := C.all fun j => (N.fanin j).all C.contains
 
-/-- The search for the cone: visit the signals of `todo` in turn, adding each new one to `C` and
-its fan-in to `todo`, for at most `fuel` visits. -/
+/-- The search for the cone: pop the signals of `todo` in turn, adding each new one to `C` and
+its fan-in to `todo`, for at most `fuel` pops. -/
 def coneAux : ℕ → List ℕ → List ℕ → List ℕ
   | 0, C, _ => C
   | _ + 1, C, [] => C
@@ -153,10 +154,9 @@ theorem getD_signals_congr {C : List ℕ} (hC : N.isClosed C = true)
     ∀ j ∈ C, (N.signals u x).getD j false = (N.signals u' x').getD j false := by
   refine getD_evalCode_congr C N.gates _ _ (by simp) (fun i g hg hi w hw => ?_) fun j hj => ?_
   · refine mem_of_isClosed hC hi ?_
-    have hlen : N.inputs + N.regs ≤ (List.ofFn u ++ List.ofFn x).length + i := by simp
     simp only [fanin, List.length_append, List.length_ofFn, Nat.add_sub_cancel_left,
       show ¬ N.inputs + N.regs + i < N.inputs by omega,
-      show ¬ N.inputs + N.regs + i < N.inputs + N.regs by omega, ↓reduceIte] at hw ⊢
+      show ¬ N.inputs + N.regs + i < N.inputs + N.regs by omega, ↓reduceIte]
     rw [List.getD_eq_getElem?_getD, hg]
     exact hw
   · simp only [List.getD_ofFn_append]
@@ -190,9 +190,7 @@ theorem value_eq_of_secretFree {secret targets : List ℕ}
     Bool.not_eq_eq_eq_not, Bool.not_true] at h
   obtain ⟨⟨htarget, hC⟩, hsecret⟩ := h
   intro j hj
-  refine value_eq_of_isClosed (List.all_eq_true.2 ?_) (fun t i hi => hu t i ?_) hx t j
-    (htarget j hj)
-  · simpa [isClosed, List.all_eq_true] using hC
-  · simpa using hsecret i hi
+  refine value_eq_of_isClosed hC (fun t i hi => hu t i ?_) hx t j (htarget j hj)
+  simpa using hsecret i hi
 
 end Cslib.Digital.Netlist
