@@ -11,8 +11,8 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicCost.Asymptotics
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters.Exec
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Original
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -60,8 +60,7 @@ private theorem bound_le_rpow_weightExponent {n : ℕ} (hn : 2 ≤ n) (F : ℕ) 
   have hn1 : (n : ℝ) ≠ 1 := by exact_mod_cast (by omega : n ≠ 1)
   rw [weightExponent, Real.rpow_add hn0, Real.rpow_one,
     Real.rpow_logb hn0 hn1 (by positivity)]
-  have hnR : (1 : ℝ) ≤ n := by exact_mod_cast (by omega : 1 ≤ n)
-  nlinarith
+  cast_nlinarith [hn]
 
 private theorem original_weights {n F : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hv : ∀ z ∈ values, z.natAbs ≤ F) :
@@ -157,8 +156,7 @@ private theorem weightExponent_le {n F κ : ℕ} (hn : 2 ≤ n) (hF : F ≤ (n +
   have hnR : (1 : ℝ) < n := by exact_mod_cast hn
   have hlog := (Real.logb_le_iff_le_rpow hnR (by positivity : (0 : ℝ) < F + 1)).mpr hF1R
   unfold weightExponent
-  push_cast at hlog ⊢
-  linarith only [hlog]
+  cast_linarith only [hlog]
 
 private theorem upperTime_nonneg {n : ℕ} (hn : 2 ≤ n) (F : ℕ) : 0 ≤ upperTime n F := by
   have hC : 0 ≤ falsePositiveConst := (by norm_num : (0 : ℝ) ≤ 1).trans one_le_falsePositiveConst

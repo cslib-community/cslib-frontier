@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Cost
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.ConvolutionSizes
 public import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingTime
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Uniform runtime transfer for the canonical ordinary 3SUM visitor
@@ -235,8 +236,7 @@ theorem exists_cost_bound {r : ℕ} (c : Host.Callee r) {δ a : ℝ}
     unfold cost
     change ((ChanHe.Preprocessing.cost κ n + 4 * E + 32 +
       instanceBound κ n * (Host.callerTime (instanceLength κ n) T + 12) : ℕ) : ℝ) ≤ _
-    push_cast at hprod ⊢
-    nlinarith only [hpp, hprod, hconst]
+    cast_nlinarith only [hpp, hprod, hconst]
   obtain ⟨M, hM⟩ := eventually_atTop.mp hevent
   exact ⟨2 * C + 4 * E + 388, by positivity, M, hM⟩
 

@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorBounds
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorPolyTime
 public import CslibFrontier.Algorithms.PlantedClique.Directional
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.NNRat.BigOperators
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -115,8 +115,7 @@ private theorem dens_recover_ne_le_sharp {n : ℕ} (S : Finset (Fin n))
     have hkn : S.card ≤ n := by omega
     have hhalf : (n : ℝ) / 2 ≤ ((n - S.card : ℕ) : ℝ) := by
       rw [Nat.cast_sub hkn]
-      have hs : (4096 : ℝ) * S.card ≤ n := by exact_mod_cast hsparse
-      linarith [(Nat.cast_nonneg S.card : (0 : ℝ) ≤ S.card)]
+      cast_linarith only [hsparse]
     norm_num
     linarith [(Nat.cast_nonneg n : (0 : ℝ) ≤ n)]
   have hD : (dens D : ℝ) ≤ n * Real.exp (-(S.card : ℝ) / 32768) := by

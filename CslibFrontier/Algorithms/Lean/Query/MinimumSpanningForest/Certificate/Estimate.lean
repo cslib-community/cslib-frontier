@@ -358,9 +358,7 @@ theorem sum_countQueries_estimator_le (hw : Function.Injective w) (hmsf : cfg.Ex
           exact_mod_cast sum_card_acting cfg inst
         simp only [Real.sqrt_one, mul_one, sum_const, card_range, nsmul_eq_mul, hm, Nat.cast_pow,
           Real.sqrt_sq (Nat.cast_nonneg _)] at hcs
-        push_cast
-        nlinarith [mul_le_mul_of_nonneg_right hcs (Real.sqrt_nonneg (n : ℝ)),
-          Nat.cast_nonneg (α := ℝ) t]
+        cast_nlinarith [mul_le_mul_of_nonneg_right hcs (Real.sqrt_nonneg (n : ℝ))]
 
 open scoped Classical in
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): the total estimation

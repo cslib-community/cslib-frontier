@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Orders
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Algebra.GeometricTail
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Sparse query bounds
@@ -138,10 +139,8 @@ theorem card_leaves_le_sum_min {L m : ℕ} (U : Finset (OutStr L))
 /-- Equation (5) over the reals: `β_d ≤ M 2^{-d}` for `0 ≤ d ≤ m` and `L = 19m`. -/
 private theorem beta_le_M_mul (m d : ℕ) (hd : d ≤ m) :
     (beta (19 * m) m d : ℝ) ≤ (M (19 * m) m : ℝ) * (1 / 2 : ℝ) ^ d := by
-  have h : (2 : ℝ) ^ d * (beta (19 * m) m d : ℝ) ≤ (M (19 * m) m : ℝ) := by
-    exact_mod_cast two_pow_mul_beta_le m d hd
   rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
-  linarith
+  cast_linarith only [two_pow_mul_beta_le m d hd]
 
 /-- By (5), the orders `d ≥ a` contribute `∑ β_d ≤ M ∑_{d ≥ a} 2^{-d} < 2 · 2^{-a} M`. -/
 private theorem sum_beta_lt_of_subset (m a : ℕ) (s : Finset ℕ) (hs : s ⊆ Ico a (m + 1)) :
