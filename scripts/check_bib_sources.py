@@ -51,6 +51,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_hygiene as ch  # noqa: E402
 import check_security_premises as csp  # noqa: E402
+from proof_lengths import masks  # noqa: E402
 
 DEFAULT_BIB = ROOT / "references.bib"
 DEFAULT_SOURCES = ROOT / "manual" / "sources.md"
@@ -110,7 +111,7 @@ DOI_IN_TEXT_RE = re.compile(
 )
 DOI_URL_RE = re.compile(r"^https?://(?:dx\.)?doi\.org/(10\.\d{4,9}/\S+)$", re.I)
 
-ARXIV_CORE = r"(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?/\d{7})"
+ARXIV_CORE = r"(?:\d{4}\.\d{4,5}|[a-z]+(?:-[a-z]+)*(?:\.[a-z]+(?:-[a-z]+)*)?/\d{7})"
 ARXIV_ID_RE = re.compile(rf"^({ARXIV_CORE})(v\d+)?$", re.I)
 ARXIV_URL_RE = re.compile(
     rf"^https?://(?:www\.|export\.)?arxiv\.org/(?:abs|pdf|html)/({ARXIV_CORE})(v\d+)?(?:\.pdf)?/?$",
@@ -153,7 +154,7 @@ EDITION_SUFFIX_RE = re.compile(
 )
 
 REGISTER_RESULT_RE = re.compile(r'\bregister_result\s+"([^"]+)"')
-RESULT_PAPER_RE = re.compile(r'\bpaper\s*:=\s*"?([A-Za-z][A-Za-z0-9_:-]*)"?')
+RESULT_PAPER_RE = re.compile(r"\bpaper\s*:=\s*([A-Za-z][A-Za-z0-9_:-]*)")
 
 LBRACE_SENTINEL = "\x00"
 RBRACE_SENTINEL = "\x01"
@@ -214,8 +215,9 @@ LATEX_SYMBOL_ACCENT_RE = re.compile(r"""\\['"`^~=.](?:\s*\{([A-Za-z])\}|([A-Za-z
 LATEX_LETTER_ACCENT_RE = re.compile(
     r"""\\[uvHcdbkr](?:\s*\{([A-Za-z])\}|\s+([A-Za-z])(?![A-Za-z]))"""
 )
+LATEX_HREF_RE = re.compile(r"\\href(?![A-Za-z])\s*\{")
 LATEX_CMD_ARG_RE = re.compile(
-    r"\\(?:url|href|emph|textit|textbf|textrm|textsf|texttt|textsc|text|mathrm|mathsf|mathbf"
+    r"\\(?:url|emph|textit|textbf|textrm|textsf|texttt|textsc|text|mathrm|mathsf|mathbf"
     r"|mathcal|mathbb|mathit|operatorname)\s*\{([^{}]*)\}"
 )
 # Matches any remaining `\command` even before `_` or `^` (e.g. `$\ell_2$`, `$\log\log n$`).
@@ -304,10 +306,61 @@ class IndexReport:
     citations: CitationCounts | None = None
 
 
+def _unwrap_href(s: str) -> str:
+    """Replace 2-argument `\\href{url}{text}` with `text`, handling nested braces in linear time."""
+    if r"\href" not in s:
+        return s
+    out: list[str] = []
+    suppress_close_depths: list[int] = []
+    depth, i, n = 0, 0, len(s)
+    while i < n:
+        ch = s[i]
+        if ch == "\\" and s.startswith(r"\href", i):
+            m = LATEX_HREF_RE.match(s, i)
+            if m:
+                arg1_depth, j = 1, m.end()
+                while j < n and arg1_depth > 0:
+                    if s[j] == "{":
+                        arg1_depth += 1
+                    elif s[j] == "}":
+                        arg1_depth -= 1
+                    j += 1
+                if arg1_depth != 0:
+                    out.append(s[i:])
+                    break
+                k = j
+                while k < n and s[k].isspace():
+                    k += 1
+                if k < n and s[k] == "{":
+                    suppress_close_depths.append(depth)
+                    depth += 1
+                    i = k + 1
+                    continue
+                out.append(s[m.end() : j - 1])
+                i = j
+                continue
+        if ch == "{":
+            depth += 1
+            out.append(ch)
+        elif ch == "}":
+            if depth > 0:
+                depth -= 1
+                if suppress_close_depths and suppress_close_depths[-1] == depth:
+                    suppress_close_depths.pop()
+                    i += 1
+                    continue
+            out.append(ch)
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def clean_latex(text: str) -> str:
     """Convert common BibTeX/LaTeX markup into readable plain text."""
     # Protect escaped literal braces (`\{`, `\}`) before unwrapping command/grouping braces.
     s = text.replace(r"\\", " ").replace(r"\{", LBRACE_SENTINEL).replace(r"\}", RBRACE_SENTINEL)
+    s = _unwrap_href(s)
     for _ in range(3):
         updated = LATEX_CMD_ARG_RE.sub(r"\1", s)
         if updated == s:
@@ -445,19 +498,18 @@ def split_people(raw: str) -> tuple[str, ...]:
 
 def clean_url(text: str) -> str:
     """Unwrap LaTeX escapes in a URL while preserving literal `~` and `_`."""
-    s = text.strip()
-    s = re.sub(r"^\\url\s*\{([^{}]*)\}$", r"\1", s)
     s = (
-        s.replace(r"\_", "_")
+        text.strip()
+        .replace(r"\_", "_")
         .replace(r"\&", "&")
         .replace(r"\%", "%")
         .replace(r"\#", "#")
         .replace(r"\~{}", "~")
         .replace(r"\textasciitilde{}", "~")
         .replace(r"\textasciitilde", "~")
-        .replace("{", "")
-        .replace("}", "")
     )
+    s = re.sub(r"^\\url\s*\{([^{}]*)\}$", r"\1", s)
+    s = s.replace("{", "").replace("}", "")
     return "".join(s.split())
 
 
@@ -693,6 +745,8 @@ def _build_bib_entry(
         else:
             year = dm.group(1)
 
+    url = clean_url(fields["url"]) if "url" in fields else ""
+
     # Validate and normalize DOI.
     doi = ""
     if "doi" in fields:
@@ -706,7 +760,7 @@ def _build_bib_entry(
         elif not DOI_FORMAT_RE.fullmatch(unescaped):
             errors.append(f"{rel}:{line}: entry `{key}` has malformed `doi` `{raw_doi}`")
         doi = normalize_doi(raw_doi)
-    elif "url" in fields and (um := DOI_URL_RE.fullmatch(fields["url"].strip())):
+    elif url and (um := DOI_URL_RE.fullmatch(url)):
         doi = normalize_doi(um.group(1))
 
     # Validate and extract the entry's own primary arXiv identifier.
@@ -732,7 +786,7 @@ def _build_bib_entry(
         arxiv = am.group(1).lower()
         arxiv_version = (am.group(2) or "").lower()
 
-    if not arxiv and "url" in fields and (um := ARXIV_URL_RE.fullmatch(fields["url"].strip())):
+    if not arxiv and url and (um := ARXIV_URL_RE.fullmatch(url)):
         arxiv = um.group(1).lower()
         arxiv_version = (um.group(2) or "").lower()
     elif not arxiv and doi.startswith("10.48550/arxiv."):
@@ -779,7 +833,6 @@ def _build_bib_entry(
                 break
 
     isbn = normalize_isbn(fields["isbn"]) if "isbn" in fields else ""
-    url = clean_url(fields["url"]) if "url" in fields else ""
     venue_raw = (
         fields.get("journal")
         or fields.get("booktitle")
@@ -1275,11 +1328,16 @@ def scan_citations(root: Path, bib_keys: frozenset[str]) -> CitationCounts:
     if res_dir.is_dir():
         for path in sorted(res_dir.rglob("*.lean")):
             txt = path.read_text(encoding="utf-8")
-            regs = list(REGISTER_RESULT_RE.finditer(txt))
+            code, masked = masks(txt)
+            regs = [
+                rm
+                for rm in REGISTER_RESULT_RE.finditer(code)
+                if masked[rm.start()] != " "
+            ]
             for idx, rm in enumerate(regs):
                 rid = rm.group(1)
-                end = regs[idx + 1].start() if idx + 1 < len(regs) else len(txt)
-                chunk = txt[rm.start() : end]
+                end = regs[idx + 1].start() if idx + 1 < len(regs) else len(masked)
+                chunk = masked[rm.start() : end]
                 seen_in_reg: set[str] = set()
                 for pm in RESULT_PAPER_RE.finditer(chunk):
                     key = pm.group(1)
