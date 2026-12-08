@@ -45,7 +45,7 @@ private theorem multiQueryGame_ecbcDigest {F : List Bool → List Bool → List 
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
     subst d
     rfl
-  · intro d hd key left right
+  · intro d hd key left right _ _
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
     subst d
     constructor
