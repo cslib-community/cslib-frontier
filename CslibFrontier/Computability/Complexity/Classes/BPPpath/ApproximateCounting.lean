@@ -58,9 +58,7 @@ private theorem exists_quarter_estimate {f : α → ℕ} (hf : f ∈ SharpP enc)
   have hL (a : α) : L.eval (enc a).length = p.eval (encProd encBits enc (pad a)).length := by
     rw [hlen]
     simp [L, Polynomial.eval_comp]
-  refine ⟨L, fun z => E (pad z.1, z.2), hE.preprocess ?_, fun a => ?_⟩
-  · exact (((ComputableInPolyTime.const ([true] : List Bool)).prod
-      (ComputableInPolyTime.fst enc encBits)).prod (.snd enc encBits))
+  refine ⟨L, fun z => E (pad z.1, z.2), hE.preprocess (by polytime), fun a => ?_⟩
   · rw [hL]
     have hb := hbad (pad a)
     simp only [Function.comp_apply, pad, Polynomial.eval_ofNat, Nat.cast_ofNat] at hb
@@ -91,14 +89,12 @@ theorem BPPpath_subset_BPOp_PWithOracle_SAT :
   let k (a : α) := p.eval (enc a).length
   let accept (z : α × List Bool) :=
     decide (F (z.1, z.2.drop (k z.1)) < E (z.1, z.2.take (k z.1)))
-  have hk : ComputableInPolyTime (fun z : α × List Bool => k z.1) (encProd enc encBits)
-      encUnary := by dsimp [k]; fun_prop
   have hV : ComputableInPolyTimeWithOracle (encCNF '' SAT) accept (encProd enc encBits)
       encBool := by
-    have hleft := hF.preprocess ((ComputableInPolyTime.fst enc encBits).prod
-      (ComputableInPolyTime.bitsDropWithInput (.snd enc encBits) hk))
-    have hright := hE.preprocess ((ComputableInPolyTime.fst enc encBits).prod
-      (ComputableInPolyTime.bitsTakeWithInput (.snd enc encBits) hk))
+    have hleft := hF.preprocess
+      (g := fun z : α × List Bool => (z.1, z.2.drop (k z.1))) (by polytime [k])
+    have hright := hE.preprocess
+      (g := fun z : α × List Bool => (z.1, z.2.take (k z.1))) (by polytime [k])
     exact (hleft.prod hright).map ComputableInPolyTime.binary_lt
   refine ⟨p + q, {z | accept z = true}, ⟨accept, hV, fun _ => Iff.rfl⟩, fun a => ?_⟩
   let n := (enc a).length
