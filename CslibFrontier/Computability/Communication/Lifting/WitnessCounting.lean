@@ -44,15 +44,14 @@ structure ConditioningAssignment {α : Type*} (U : Finset α) (m k : ℕ) where
 /-- The finite encoding used to count conditioning assignments. -/
 noncomputable def ConditioningAssignment.equivSigma {α : Type*} (U : Finset α) (m k : ℕ) :
     ConditioningAssignment U m k ≃
-      ((J : ↥(U.powerset.filter fun J => J.card ≤ k)) × (J.val → Fin m)) := by
-  classical
-  exact
-    { toFun := fun a => ⟨⟨a.coordinates, mem_filter.mpr ⟨mem_powerset.mpr a.subset, a.card_le⟩⟩,
-        a.values⟩
-      invFun := fun a => ⟨a.1.val, mem_powerset.mp (mem_filter.mp a.1.property).1,
-        (mem_filter.mp a.1.property).2, a.2⟩
-      left_inv := fun a => by cases a; rfl
-      right_inv := fun a => by rcases a with ⟨⟨J, hJ⟩, a⟩; rfl }
+      ((J : ↥(U.powerset.filter fun J => J.card ≤ k)) × (J.val → Fin m)) :=
+  open scoped Classical in
+  { toFun := fun a => ⟨⟨a.coordinates, mem_filter.mpr ⟨mem_powerset.mpr a.subset, a.card_le⟩⟩,
+      a.values⟩
+    invFun := fun a => ⟨a.1.val, mem_powerset.mp (mem_filter.mp a.1.property).1,
+      (mem_filter.mp a.1.property).2, a.2⟩
+    left_inv := fun a => by cases a; rfl
+    right_inv := fun a => by rcases a with ⟨⟨J, hJ⟩, a⟩; rfl }
 
 noncomputable instance {α : Type*} (U : Finset α) (m k : ℕ) :
     Fintype (ConditioningAssignment U m k) := by

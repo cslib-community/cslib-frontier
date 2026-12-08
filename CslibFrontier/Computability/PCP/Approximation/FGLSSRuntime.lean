@@ -163,27 +163,16 @@ private theorem mem_viewsFrom_iff (a : α) (word : List Bool × List Bool) :
     · rw [hwidth List.length_ofFn, List.length_ofFn]
     · exact Bool.and_eq_true_iff.mpr ⟨hu.accepts, (V.consistent_assigned_iff u u).mpr hu.consistent⟩
 
-/-- The edge-list realization has exactly the vertices and edges of the mathematical FGLSS
-graph, up to relabeling. -/
-noncomputable def fglssGraphIso (a : α) : V.fglssGraph a ≃g (V.fglssEdgeList a).induced := by
-  let vertices := V.viewsFrom a (BitString.enumList (V.coins a))
-    (2 ^ V.queryWidth a (BitString.enumList (V.coins a)))
-  have hl (u : {v : V.View a // V.IsFGLSSVertex a v}) : V.viewWords u.val ∈ vertices :=
-    (V.mem_viewsFrom_iff a _).mpr ⟨u.val, u.property, rfl⟩
-  let f (u : {v : V.View a // V.IsFGLSSVertex a v}) :
-      {n // n ∈ (V.fglssEdgeList a).vertices} :=
-    ⟨label (V.viewWords u.val), List.mem_map_of_mem (hl u)⟩
-  have he : Function.Bijective f := by
-    constructor
-    · intro u v h
-      exact Subtype.ext (V.viewWords_injective a (label_injective (congrArg Subtype.val h)))
-    · intro ⟨n, hn⟩
-      obtain ⟨word, hw, rfl⟩ := List.mem_map.mp (show n ∈ vertices.map label from hn)
-      obtain ⟨u, hu, rfl⟩ := (V.mem_viewsFrom_iff a _).mp hw
-      exact ⟨⟨u, hu⟩, rfl⟩
-  refine ⟨Equiv.ofBijective f he, ?_⟩
-  intro u v
-  change (V.fglssEdgeList a).induced.Adj (f u) (f v) ↔ (V.fglssGraph a).Adj u v
+private theorem fglssGraphIso_map_rel_iff (a : α) :
+    let vertices := V.viewsFrom a (BitString.enumList (V.coins a))
+      (2 ^ V.queryWidth a (BitString.enumList (V.coins a)))
+    let hl (u : {v : V.View a // V.IsFGLSSVertex a v}) : V.viewWords u.val ∈ vertices :=
+      (V.mem_viewsFrom_iff a _).mpr ⟨u.val, u.property, rfl⟩
+    let f (u : {v : V.View a // V.IsFGLSSVertex a v}) :
+        {n // n ∈ (V.fglssEdgeList a).vertices} :=
+      ⟨label (V.viewWords u.val), List.mem_map_of_mem (hl u)⟩
+    ∀ u v, (V.fglssEdgeList a).induced.Adj (f u) (f v) ↔ (V.fglssGraph a).Adj u v := by
+  intro vertices hl f u v
   rw [fglssGraph_adj, Graph.induced_adj, Graph.toSimpleGraph_adj]
   change ((f u).val ≠ (f v).val ∧
     (((f u).val, (f v).val) ∈ (V.graphFrom a vertices).edges ∨
@@ -198,9 +187,27 @@ noncomputable def fglssGraphIso (a : α) : V.fglssGraph a ≃g (V.fglssEdgeList 
   rw [edge u v, edge v u]
   refine ⟨fun h => h.2.elim id fun h' h => h' h.symm, fun h => ⟨?_, Or.inl h⟩⟩
   intro heq
-  have huv := he.1 (Subtype.ext heq)
+  have huv : u = v := Subtype.ext (V.viewWords_injective a (label_injective heq))
   subst v
   exact h u.property.consistent
+
+/-- The edge-list realization has exactly the vertices and edges of the mathematical FGLSS
+graph, up to relabeling. -/
+noncomputable def fglssGraphIso (a : α) : V.fglssGraph a ≃g (V.fglssEdgeList a).induced :=
+  let vertices := V.viewsFrom a (BitString.enumList (V.coins a))
+    (2 ^ V.queryWidth a (BitString.enumList (V.coins a)))
+  let hl (u : {v : V.View a // V.IsFGLSSVertex a v}) : V.viewWords u.val ∈ vertices :=
+    (V.mem_viewsFrom_iff a _).mpr ⟨u.val, u.property, rfl⟩
+  let f (u : {v : V.View a // V.IsFGLSSVertex a v}) :
+      {n // n ∈ (V.fglssEdgeList a).vertices} :=
+    ⟨label (V.viewWords u.val), List.mem_map_of_mem (hl u)⟩
+  let he : Function.Bijective f :=
+    ⟨fun _ _ h => Subtype.ext (V.viewWords_injective a (label_injective (congrArg Subtype.val h))),
+     fun ⟨n, hn⟩ => by
+       obtain ⟨word, hw, rfl⟩ := List.mem_map.mp (show n ∈ vertices.map label from hn)
+       obtain ⟨u, hu, rfl⟩ := (V.mem_viewsFrom_iff a _).mp hw
+       exact ⟨⟨u, hu⟩, rfl⟩⟩
+  ⟨Equiv.ofBijective f he, fglssGraphIso_map_rel_iff (V := V) a _ _⟩
 
 private theorem nativePostprocess {β γ : Type} {encIn : α ↪ List Bool}
     {encMid : β ↪ List Bool} {encOut : γ ↪ List Bool} {size T S : α → ℕ}

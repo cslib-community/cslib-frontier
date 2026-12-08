@@ -519,9 +519,9 @@ private noncomputable def queryProb (D : NonadaptiveRelaxedLocalDecoder n m Γ q
 
 /-- Heavy coordinates `H_i = {j : Fin n | q / (δ * n) < p_i(j)}`. -/
 private noncomputable def heavyCoords (D : NonadaptiveRelaxedLocalDecoder n m Γ q) (δ : ℝ)
-    (i : Fin m) : Finset (Fin n) := by
-  classical
-  exact Finset.univ.filter fun j ↦ (q : ℝ) / (δ * (n : ℝ)) < queryProb D i j
+    (i : Fin m) : Finset (Fin n) :=
+  open scoped Classical in
+  Finset.univ.filter fun j ↦ (q : ℝ) / (δ * (n : ℝ)) < queryProb D i j
 
 /-- Light coordinates `L_i = Fin n \ H_i`. -/
 private noncomputable def lightCoords (D : NonadaptiveRelaxedLocalDecoder n m Γ q) (δ : ℝ)
