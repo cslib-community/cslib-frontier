@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Probabilistic.PPT
-public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
@@ -170,7 +169,10 @@ theorem bgwMaskSum_eq (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
     simp only [Finset.mem_filter, Finset.mem_range] at hb
     exact ⟨⟨b, hb.1⟩, by simpa only [Finset.mem_filter, Finset.mem_univ, true_and] using hb.2, rfl⟩
 
-/-- Encoded tuple of parameters and initial accumulator passed to `bgwMaskSum`. -/
+/-- Right-nested 8-part `bgwMaskSum` encoding with unary `cap`, `ℓ`, `offset`, `skip`:
+`(d, cap, table, S, ℓ, offset, skip, initWord)` encoded via `(F.encDesc, encUnary,
+encList encBits, encBits, encUnary, encUnary, encUnary, encBits)`, with every component except
+`initWord` framed (note `(d, cap)` order relative to `bgwMaskSum`). -/
 abbrev encMaskSumArg (F : PrimeOrderGroupFamily) :
     (F.Desc × ℕ × List (List Bool) × List Bool × ℕ × ℕ × ℕ × List Bool) ↪ List Bool :=
   encProd F.encDesc (encProd encUnary (encProd (encList encBits) (encProd encBits

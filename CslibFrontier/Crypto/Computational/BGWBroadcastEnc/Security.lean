@@ -9,18 +9,14 @@ module
 
 public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc.BDHE
 public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -84,7 +80,9 @@ structure PublicKey (P : PairingGroupFamily) where
   /-- Public verification element `v = γ • g₁`. -/
   vWord : List Bool
 
-/-- Injective bit-string encoding for `PublicKey P`. -/
+/-- Bit-string encoding of `PublicKey P` with `numUsers` in unary (`encUnary`): right-nested
+5-part layout `(desc, numUsers, pk₁, pk₂, vWord)` using `P.G₀.encDesc`, `encUnary`,
+`encList encBits`, `encList encBits`, and `encBits`, with every field except `vWord` framed. -/
 enc_structure encPublicKey (P : PairingGroupFamily) : PublicKey P where
   desc : P.G₀.encDesc,
   numUsers : encUnary,
@@ -103,7 +101,9 @@ structure SecretKey (P : PairingGroupFamily) where
   /-- Master exponent representative `γ : ℕ` modulo `P.G₀.order desc`. -/
   γNat : ℕ
 
-/-- Injective bit-string encoding for `SecretKey P`. -/
+/-- Bit-string encoding of `SecretKey P` with `numUsers` in unary (`encUnary`) and `αNat`, `γNat`
+in binary (`encNat`): right-nested 4-part layout `(desc, numUsers, αNat, γNat)` using
+`P.G₀.encDesc`, `encUnary`, `encNat`, and `encNat`, with every field except `γNat` framed. -/
 enc_structure encSecretKey (P : PairingGroupFamily) : SecretKey P where
   desc : P.G₀.encDesc,
   numUsers : encUnary,
@@ -548,7 +548,10 @@ structure DistinguishInput (P : PairingGroupFamily) (State : Type) where
 
 section
 variable {State : Type}
-/-- Injective bit-string encoding for `DistinguishInput P State`. -/
+/-- Bit-string encoding of `DistinguishInput P State` with `secParam` in unary (`encUnary`):
+right-nested 6-part layout `(secParam, pk, corruptedKeys, hdr, candKey, state)` using
+`encUnary`, `encPublicKey P`, `encList encBits`, `encHeaderWord`, `encBits`, and `encState`, with
+every field except `state` framed. -/
 enc_structure encDistinguishInput (P : PairingGroupFamily) (encState : State ↪ List Bool) :
     DistinguishInput P State where
   secParam : encUnary,
@@ -895,19 +898,6 @@ private theorem bgwEvalTuple_of_nats (P : PairingGroupFamily) (ℓ n : ℕ) (d :
   rw [henc, hkeys, hpk1, hpk2, hv]
   rfl
 
-private theorem pmf_bind_comm3 {α β γ δ ε : Type*} (p : PMF α) (q : PMF β)
-    (r : α → β → PMF γ) (s : PMF δ) (f : α → β → γ → δ → PMF ε) :
-    (p.bind fun a => q.bind fun b => (r a b).bind fun c => s.bind fun d => f a b c d) =
-    s.bind fun d => p.bind fun a => q.bind fun b => (r a b).bind fun c => f a b c d := by
-  have h1 : ∀ a b, ((r a b).bind fun c => s.bind fun d => f a b c d) =
-      s.bind fun d => (r a b).bind fun c => f a b c d := fun a b => PMF.bind_comm _ s _
-  simp_rw [h1]
-  have h2 : ∀ a, (q.bind fun b => s.bind fun d => (r a b).bind fun c => f a b c d) =
-      s.bind fun d => q.bind fun b => (r a b).bind fun c => f a b c d :=
-    fun a => PMF.bind_comm q s _
-  simp_rw [h2]
-  exact PMF.bind_comm p s _
-
 private theorem bdheAdversary_eval_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ n : ℕ)
     (A : StaticAdversary P) (α t : ZMod (P.G₀.order d)) (candWord : List Bool) :
     ProbComp.eval (bdheAdversary P A n ⟨d, bdheG₁Powers P d ℓ α, bdheG₂Powers P d ℓ α,
@@ -974,9 +964,7 @@ private theorem advantage_ideal_abstract (P : PairingGroupFamily) (n : ℕ) (d :
         (ProbComp.eval (P.G₀.sampleExp n d)).bind fun rNat =>
           k p α ((rNat : ZMod (P.G₀.order d)) - s p α) t cand) := by
     simp_rw [heval]
-    exact pmf_bind_comm3 _ _ q c (fun α t cand p =>
-      (ProbComp.eval (P.G₀.sampleExp n d)).bind fun rNat =>
-        k p α ((rNat : ZMod (P.G₀.order d)) - s p α) t cand)
+    pmf_swap
   rw [hL, hR]
   refine Game.advantage_bind_le_nnreal c _ _ fun p => ?_
   refine Game.advantage_bind_le_nnreal (PMF.uniformOfFintype _) _ _ fun α => ?_

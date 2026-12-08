@@ -8,13 +8,8 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.BGWBroadcastEnc.Security
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontierTests.Crypto.PrimeFieldGroups
-import Mathlib.Tactic.NormNum.Prime
+import CslibFrontierTests.Crypto.Pairing
 
 /-!
 # Word-level Boneh–Gentry–Waters broadcast encryption tests
@@ -22,13 +17,14 @@ import Mathlib.Tactic.NormNum.Prime
 An ordinary `module` client of `CslibFrontier.Crypto.Computational.BGWBroadcastEnc.BDHE` and
 `CslibFrontier.Crypto.Computational.BGWBroadcastEnc.Security`:
 
-1. **Concrete pairing fixture and algorithm boundary tests:** builds a `PairingGroupFamily` over
-   `primeFields`, checks `bgwPk₁Table` puncturing at `ℓ + 1`, and checks `bgwCorruptedKeys` blanking
-   members of `S` (`[true, false, true]`) at index `0`.
+1. **Concrete pairing fixture and algorithm boundary tests:** reuses `primePairing` and `d7` from
+   `CslibFrontierTests.Crypto.Pairing`, checks `bgwPk₁Table` puncturing at `ℓ + 1`, and checks
+   `bgwCorruptedKeys` blanking members of `S` (`[true, false, true]`) at index `0`.
 2. **Positive security instantiation:** certifies a non-constant `StaticAdversary P` (`choose`
    depends on `n`) and instantiates `DecisionBDHEHard.staticIndCpa` for `ℓ := fun n => n + 2`.
 3. **Nonvacuity witness:** proves `not_decisionBDHEHard_const`, showing `DecisionBDHEHard` fails
-   under every constant setup law `fun _ => PMF.pure d` for any pairing group family `P`.
+   under every constant setup law `fun _ => PMF.pure d` for any pairing group family `P`, and checks
+   its concrete `d7` distinguishing advantage `0 < (6 / 49 : ℝ≥0) < 1`.
 -/
 
 set_option linter.privateModule false
@@ -39,33 +35,10 @@ namespace CslibFrontierTests.Crypto.BGWBroadcastEncSecurity
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.BGWBroadcastEnc
 open Cslib.Crypto.PrimeOrderGroupFamily Cslib.Crypto.PairingGroupFamily Turing.MultiTapeTM
-open CslibFrontierTests.Crypto.PrimeFieldGroups
+open CslibFrontierTests.Crypto.Pairing
 open scoped ENNReal NNReal
 
-/-! ### Concrete pairing fixture over `primeFields` -/
-
-private def primePairEncoded : PrimeDesc × List Bool × List Bool → List Bool
-  | (p, x, y) => ((ofBits x * ofBits y) % p.val).bits
-
-private abbrev primePairing : PairingGroupFamily :=
-  PairingGroupFamily.ofSmulGenerator primeFields primeFields.self primeFields.self
-    (fun d => fun x y => x * y)
-    (fun d α β => by simp [primeFields, self, smul_eq_mul])
-    primePairEncoded
-    (fun p u v => by
-      have : NeZero p.val := ⟨p.property.ne_zero⟩
-      simp [primePairEncoded, primeFields, self, ofBits_bits, ZMod.val_mul])
-    (by
-      have hp := ComputableInPolyTime.id' (encIn := encDescBitsPair encPrime)
-      exact (ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_mul'
-          (Decoder.nat.computableInPolyTime.comp hp.snd'.fst')
-          (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))
-        (computableInPolyTime_val.comp hp.fst')).encoding_comp)
-
-private abbrev d7 : PrimeDesc := ⟨7, by norm_num⟩
-
-/-! ### Concrete puncturing, key extraction, and decapsulation checks on `ZMod 7` -/
+/-! ### Concrete puncturing and key extraction checks on `ZMod 7` -/
 
 example : (bgwPk₁Table primePairing d7 3 3).getD 4 [] = [] := by
   rw [bgwPk₁Table_eq_bdheG₁Powers, bdheG₁Powers, List.getD_eq_getElem?_getD, List.getElem?_map,
@@ -233,46 +206,64 @@ private theorem bdheRandom_identityTest_true (P : PairingGroupFamily) (d : P.G�
   rw [ZMod.card] at hp
   simpa only [PMF.bind_apply, PMF.bind_const] using hp
 
+private theorem advantage_bdheIdentityTest_const (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (n : ℕ) :
+    Game.advantage (bdheRealGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheIdentityTest P) n)
+      (bdheRandomGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheIdentityTest P) n) =
+      (((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2) := by
+  have hq2 : 2 ≤ P.G₀.order d := (P.G₀.prime_order d).two_le
+  apply NNReal.eq
+  rw [Game.coe_advantage, Game.succProbability, Game.succProbability,
+    bdheReal_identityTest_true, bdheRandom_identityTest_true]
+  have hqReal : (2 : ℝ) ≤ P.G₀.order d := by exact_mod_cast hq2
+  have h1 : (((2 * (P.G₀.order d : ℝ≥0∞) - 1) / (P.G₀.order d : ℝ≥0∞) ^ 2).toNNReal : ℝ) =
+      (2 * (P.G₀.order d : ℝ) - 1) / (P.G₀.order d : ℝ) ^ 2 := by
+    rw [ENNReal.toNNReal_div, ENNReal.toNNReal_pow, ENNReal.toNNReal_natCast,
+      ENNReal.toNNReal_sub ENNReal.one_ne_top, ENNReal.toNNReal_mul, ENNReal.toNNReal_ofNat,
+      ENNReal.toNNReal_natCast, ENNReal.toNNReal_one, NNReal.coe_div, NNReal.coe_pow,
+      NNReal.coe_sub (by exact_mod_cast (by omega : 1 ≤ 2 * P.G₀.order d)),
+      NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_one]
+  have h2 : (((P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal : ℝ) = ((P.G₀.order d : ℝ))⁻¹ := by simp
+  rw [h1, h2]
+  have hdiff : (2 * (P.G₀.order d : ℝ) - 1) / (P.G₀.order d : ℝ) ^ 2 -
+      (P.G₀.order d : ℝ)⁻¹ = ((P.G₀.order d : ℝ) - 1) / (P.G₀.order d : ℝ) ^ 2 := by
+    have hne : (P.G₀.order d : ℝ) ≠ 0 := by linarith
+    field_simp; ring
+  rw [hdiff, abs_of_nonneg (div_nonneg (sub_nonneg.mpr (by linarith)) (sq_nonneg _)),
+    NNReal.coe_div, NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_natCast,
+    Nat.cast_sub (by omega : 1 ≤ P.G₀.order d), Nat.cast_one]
+
 /-- Nonvacuity witness: `DecisionBDHEHard` fails for every pairing group family `P` under every
 constant setup law `fun _ => PMF.pure d`, because a PPT test detects the zero target element with
 constant positive advantage `(q - 1) / q ^ 2`. -/
 private theorem not_decisionBDHEHard_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
     ¬ DecisionBDHEHard P (fun _ => PMF.pure d) := by
   intro hbdhe
-  have hprime := P.G₀.prime_order d
-  have hq2 : 2 ≤ P.G₀.order d := hprime.two_le
+  have hq2 : 2 ≤ P.G₀.order d := (P.G₀.prime_order d).two_le
   have hnegl := hbdhe (fun _ => 1) (by fun_prop) (fun _ => le_rfl)
     (bdheIdentityTest P) (isPPT_bdheIdentityTest P)
   have hconst : ∀ n, Game.advantage (bdheRealGame P (fun _ => 1) (fun _ => PMF.pure d)
         (bdheIdentityTest P) n)
       (bdheRandomGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheIdentityTest P) n) =
-      (((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2) := by
-    intro n
-    apply NNReal.eq
-    rw [Game.coe_advantage, Game.succProbability, Game.succProbability,
-      bdheReal_identityTest_true, bdheRandom_identityTest_true]
-    have hqReal : (2 : ℝ) ≤ P.G₀.order d := by exact_mod_cast hq2
-    have h1 : (((2 * (P.G₀.order d : ℝ≥0∞) - 1) / (P.G₀.order d : ℝ≥0∞) ^ 2).toNNReal : ℝ) =
-        (2 * (P.G₀.order d : ℝ) - 1) / (P.G₀.order d : ℝ) ^ 2 := by
-      rw [ENNReal.toNNReal_div, ENNReal.toNNReal_pow, ENNReal.toNNReal_natCast,
-        ENNReal.toNNReal_sub ENNReal.one_ne_top, ENNReal.toNNReal_mul, ENNReal.toNNReal_ofNat,
-        ENNReal.toNNReal_natCast, ENNReal.toNNReal_one, NNReal.coe_div, NNReal.coe_pow,
-        NNReal.coe_sub (by exact_mod_cast (by omega : 1 ≤ 2 * P.G₀.order d)),
-        NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_one]
-    have h2 : (((P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal : ℝ) = ((P.G₀.order d : ℝ))⁻¹ := by simp
-    rw [h1, h2]
-    have hdiff : (2 * (P.G₀.order d : ℝ) - 1) / (P.G₀.order d : ℝ) ^ 2 -
-        (P.G₀.order d : ℝ)⁻¹ = ((P.G₀.order d : ℝ) - 1) / (P.G₀.order d : ℝ) ^ 2 := by
-      have hne : (P.G₀.order d : ℝ) ≠ 0 := by linarith
-      field_simp; ring
-    rw [hdiff, abs_of_nonneg (div_nonneg (sub_nonneg.mpr (by linarith)) (sq_nonneg _)),
-      NNReal.coe_div, NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_natCast,
-      Nat.cast_sub (by omega : 1 ≤ P.G₀.order d), Nat.cast_one]
+      (((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2) :=
+    advantage_bdheIdentityTest_const P d
   simp_rw [hconst] at hnegl
   refine not_negligible_const (c := ((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2)
     ?_ hnegl
   have hnum : ((P.G₀.order d - 1 : ℕ) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   have hden : (P.G₀.order d : ℝ≥0) ^ 2 ≠ 0 := pow_ne_zero 2 (Nat.cast_ne_zero.mpr (by omega))
   exact div_ne_zero hnum hden
+
+example :
+    Game.advantage
+        (bdheRealGame primePairing (fun _ => 1) (fun _ => PMF.pure d7)
+          (bdheIdentityTest primePairing) 0)
+        (bdheRandomGame primePairing (fun _ => 1) (fun _ => PMF.pure d7)
+          (bdheIdentityTest primePairing) 0) = (6 / 49 : ℝ≥0) ∧
+      (0 : ℝ≥0) < 6 / 49 ∧ (6 / 49 : ℝ≥0) < 1 := by
+  rw [advantage_bdheIdentityTest_const primePairing d7 0]
+  have hord : primePairing.G₀.order d7 = 7 := rfl
+  rw [hord]
+  norm_num
 
 end CslibFrontierTests.Crypto.BGWBroadcastEncSecurity
