@@ -3943,6 +3943,7 @@ public import CslibFrontier.Algorithms.Lean.BellmanFord.Basic
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Counting
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.NaturalProperty
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
+public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.TaggedDomain
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Separation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram
 public import CslibFrontier.Computability.QueryComplexity.Randomized.Nisan

@@ -55,8 +55,8 @@ structure PMAC0MaskInput where
   /-- Padded unary position followed by the binary residue. -/
   request : List Bool
 
-/-- Framed modulus, block cap, residue width, mask key, and query word, in that order.
-The modulus and key are binary naturals. The cap and width are unary naturals. -/
+/-- The delimited fields are the binary modulus, unary block cap, unary residue width and
+binary mask key, in that order. The trailing request is the raw query word. -/
 enc_structure encPMAC0MaskInput : PMAC0MaskInput where
   modulus : encNat,
   cap : encUnary,
@@ -70,7 +70,9 @@ attribute [fun_prop] encPMAC0MaskInput_modulus_polyTime encPMAC0MaskInput_cap_po
 
 /-- Evaluate the PMAC0 affine mask on a position-tagged query. Decode the position by counting
 true bits in the position prefix. Encode the resulting residue most significant bit first,
-padded with leading zeros up to the supplied width. -/
+padded with leading zeros up to the supplied width. This total evaluator also processes
+malformed requests. Prefixes with the same true-bit count and the same suffix give the
+same result. The caller is responsible for validating requests. -/
 @[expose] def pmac0MaskedWord (input : PMAC0MaskInput) : List Bool :=
   BitString.binaryWord input.width
     ((BitString.binaryValue (input.request.drop input.cap) +
@@ -106,13 +108,8 @@ theorem pmac0MaskedWord_tagged {p ℓ : ℕ} [NeZero p] (width : ℕ)
     pmac0MaskedWord ⟨p, ℓ, width, mask.val,
       UHF.xorHashTaggedWord ℓ (BitString.binaryWord width block.val) i.val⟩ =
       BitString.binaryWord width (pmac0MaskedBlock mask (block, i)).val := by
-  have hprefix :
-      (List.replicate i.val true ++ List.replicate (ℓ - i.val) false).length = ℓ := by
-    simp only [List.length_append, List.length_replicate]
-    exact Nat.add_sub_of_le i.isLt.le
-  simp only [pmac0MaskedWord, UHF.xorHashTaggedWord, List.drop_left' hprefix,
-    List.take_left' hprefix, List.count_append, List.count_replicate,
-    BitString.binaryValue_binaryWord]
+  simp only [pmac0MaskedWord, UHF.drop_xorHashTaggedWord i.isLt.le,
+    UHF.count_take_xorHashTaggedWord i.isLt.le, BitString.binaryValue_binaryWord]
   congr 1
   rw [← ZMod.val_natCast]
   congr 1

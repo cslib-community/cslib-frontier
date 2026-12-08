@@ -15,8 +15,9 @@ set_option linter.privateModule false
 # Tests for word evaluation of the PMAC0 mask
 
 The second block is masked by twice the key. The resulting residue wraps modulo five.
-The fair-bit sampler uses five bits at modulus five and security parameter two. The domain test distinguishes a valid tag from malformed
-positions, out-of-range residues and short words.
+A malformed prefix with the same count aliases the canonical prefix in the raw evaluator.
+The fair-bit sampler uses five bits at modulus five and security parameter two.
+The domain test rejects malformed tags, out-of-range residues and short words.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -30,6 +31,11 @@ example :
     pmac0MaskedWord ⟨5, 2, 3, 2, UHF.xorHashTaggedWord 2 [true, false, false] 1⟩ =
       [false, true, true] := by decide
 
+-- Reversing the prefix leaves the count and suffix unchanged.
+example :
+    pmac0MaskedWord ⟨5, 2, 3, 2, [false, true, true, false, false]⟩ =
+      pmac0MaskedWord ⟨5, 2, 3, 2, UHF.xorHashTaggedWord 2 [true, false, false] 1⟩ := by decide
+
 example :
     CloseTo (PMF.uniformOfFintype (ZMod 5))
       ((ProbComp.eval (BitString.sampleList 5)).map
@@ -41,6 +47,8 @@ example : pmac0TaggedWordValid 5 2 3 [true, false, true, false, false] = true :=
 
 -- The prefix [false, true] has the right number of true bits but is out of order.
 example : pmac0TaggedWordValid 5 2 3 [false, true, true, false, false] = false := by decide
+
+example : pmac0TaggedWordValid 5 2 3 [true, true, true, false, false] = false := by decide
 
 example : pmac0TaggedWordValid 5 2 3 [true, false, true, false, true] = false := by decide
 

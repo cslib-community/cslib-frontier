@@ -57,11 +57,8 @@ theorem pmac0TaggedWordValid_iff {p ℓ width : ℕ} [NeZero p] {word : List Boo
   · rintro ⟨⟨hi, ha⟩, hword⟩
     exact ⟨_, ⟨_, hi⟩, (ZMod.val_natCast_of_lt ha).symm ▸ hword⟩
   · rintro ⟨block, i, rfl⟩
-    have htag : (List.replicate i.val true ++ List.replicate (ℓ - i.val) false).length = ℓ :=
-      by simp [Nat.add_sub_of_le i.isLt.le]
-    simp only [UHF.xorHashTaggedWord, List.take_left' htag, List.drop_left' htag,
-      List.count_append, List.count_replicate, BitString.binaryValue_binaryWord]
-    simp [i.isLt, ZMod.val_lt block]
+    simp [UHF.count_take_xorHashTaggedWord i.isLt.le, UHF.drop_xorHashTaggedWord i.isLt.le,
+      i.isLt, ZMod.val_lt block]
 
 /-- The scheduled test runs in polynomial time with a binary modulus, unary cap and unary
 residue width. -/
