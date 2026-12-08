@@ -15,21 +15,26 @@ import Mathlib.FieldTheory.Finite.GaloisField
 /-!
 # Checked Concrete `Game.SuccWithin` and Asymptotic Recovery Tests for FRI and BCS-FRI
 
-Exercises every concrete security definition, soundness wrapper, and asymptotic family recovery
-theorem in:
+Exercises the concrete `Game.SuccWithin` bounds and asymptotic `Game.Indistinguishable` recovery
+theorems of `CslibFrontier.Crypto.Protocols.FRI.Concrete`, instantiating the query-bounded BCS
+ROM definitions and monotonicity helper (`WithinBCSProverQueries`, `bcsROMError`, and
+`bcsROMError_mono`) from `CslibFrontier.Crypto.Protocols.BCS.ROM.Concrete` (which has its own
+dedicated suite in `CslibFrontierTests/Crypto/ConcreteFiatShamirBCS.lean`):
 
-* `CslibFrontier.Crypto.Protocols.BCS.ROM.Concrete` (`BCSProverBudget`, `WithinBCSProverQueries`,
-  `bcsROMError`, `bcsROMError_mono`, `bcsROMSoundness_within`, and
-  `bcsROMSoundness_indistinguishable`, instantiated directly on concrete query-making Goldilocks
-  provers).
-* `CslibFrontier.Crypto.Protocols.FRI.Concrete` (unique-decoding and beyond-unique Johnson FRI
-  over Goldilocks `2 ^ 64 - 2 ^ 32 + 1` at `d = 6, m = 3, kFinal = 2, q = 14` with `e = 24` /
-  `e = 26, mJ = 10` for `iopInteractiveGame`, single-word `bcsSoundnessGame` `< 1 / 100`, batched
-  `friBatchIOP` BCS-ROM soundness `< 1 / 100`, an `n`-indexed Goldilocks family `q n = n + 14` via
-  `friIOP_family_interactiveGame_succWithin_of_johnson`, Goldilocks BCS family check via
-  `friBCS_family_romSoundness_succWithin_of_johnson`, and `n`-indexed asymptotic
-  `Game.Indistinguishable` recovery over `GaloisField 17 (n + 1)` via
-  `friIOP_family_indistinguishable_of_johnson` and `friBCS_family_indistinguishable_of_johnson`).
+* Unique-decoding (`e = 24`) and beyond-unique Johnson (`e = 26, mJ = 10`) FRI over Goldilocks
+  `2 ^ 64 - 2 ^ 32 + 1` at `d = 6, m = 3, kFinal = 2, q = 14`: `iopInteractiveGame` (`< 1 / 140`),
+  single-word `bcsSoundnessGame` on `mkAcceptingCheater` (`< 1 / 100` in both regimes, exercising
+  `friBCS_romSoundness_succWithin_of_johnson`, which delegates to
+  `friBCS_family_romSoundness_succWithin_of_johnson`), and batched `friBatchIOP` BCS-ROM soundness
+  on `goldilocksBatchCheater` (`< 1 / 100`).
+* An `n`-indexed Goldilocks family (`q n = n + 14`) via
+  `friIOP_family_interactiveGame_succWithin_of_johnson` (`< 1 / 200` at `n = 1`).
+* `n`-indexed asymptotic `Game.Indistinguishable` recovery over `GaloisField 17 (n + 1)` via
+  `friIOP_family_indistinguishable_of_johnson` and `friBCS_family_indistinguishable_of_johnson`.
+
+The standalone one-round `< 1 / 2` non-vacuity separation (`oneRoundFarWord_not_mem`,
+`not_friIOP_interactiveGame_succWithin_lt_half`) is proved directly in
+`CslibFrontier/Crypto/Protocols/FRI/Concrete.lean`.
 -/
 
 set_option linter.privateModule false
@@ -534,45 +539,6 @@ private theorem fri17_rbrError_negligible :
         (le_mul_of_one_le_left (by positivity) (le_add_of_nonneg_left (by positivity)))
     exact_mod_cast hq'
 
-private theorem fri17_invCard_negligible :
-    Negligible fun n =>
-      ((Fintype.card (FRIChal (F17 n) (params17 n).d (params17 n).q) : ℝ≥0)⁻¹) := by
-  refine negligible_of_le (by simpa only [one_div] using negligible_one_div_two_pow) fun n => ?_
-  have hcard : 2 ^ n ≤ Fintype.card (FRIChal (F17 n) (params17 n).d (params17 n).q) := by
-    rw [card_friChal, card_f17]
-    have h1 : 1 ≤ 17 ^ (n + 1) := Nat.one_le_pow _ _ (by decide)
-    calc 2 ^ n ≤ (2 ^ 4) ^ (n + 4) := by
-          have := Nat.pow_le_pow_left (by decide : 2 ≤ 2 ^ 4) n
-          exact this.trans (Nat.pow_le_pow_right (by decide) (by omega))
-      _ = 1 * (2 ^ (params17 n).d) ^ (params17 n).q := by dsimp [params17]; ring
-      _ ≤ _ := Nat.mul_le_mul_right _ h1
-  exact inv_anti₀ (by positivity) (by exact_mod_cast hcard)
-
-/-- Concrete `n`-indexed family check via `friBCS_family_romSoundness_succWithin_of_johnson` at
-`q n = n + 14` and `σ n = 32 + n`. -/
-private theorem friGoldilocks_family_bcs_succWithin_check :
-    Game.SuccWithin
-      (fun (P : ∀ n, OracleComp (BCSROMSpec (OracleTable 6 (ZMod goldilocksP))
-            (FRIChal (ZMod goldilocksP) 6 (n + 14)))
-          (OracleTable 6 (ZMod goldilocksP) × BCSProof (3 + 1) (ZMod goldilocksP))) n =>
-        bcsSoundnessGame (friIOP { paramsGoldilocks with q := n + 14 })
-          (encZMod (p := goldilocksP))
-          (({ paramsGoldilocks with q := n + 14 } : FRIParams (ZMod goldilocksP)).proximityLang 26)
-          (P n) (32 + n))
-      (WithinBCSProverQueries
-        (fun n => friIOP { paramsGoldilocks with q := n + 14 })
-        (fun _ => encZMod (p := goldilocksP)))
-      (fun n b => bcsROMError (3 + 1) (32 + n)
-        (Fintype.card (FRIChal (ZMod goldilocksP) 6 (n + 14))) b.fsQueries
-        (b.mtQueries + b.verQueries)
-        ((friRBRError { paramsGoldilocks with q := n + 14 } 26
-          (friJohnsonCommitBound { paramsGoldilocks with q := n + 14 } 10)).toNNReal)) :=
-  friBCS_family_romSoundness_succWithin_of_johnson
-    (fun n => { paramsGoldilocks with q := n + 14 }) (fun _ => 26) (fun _ => 10)
-    (fun n => 32 + n) (fun _ => by decide) (fun _ => goldilocks_e26_johnson)
-    (fun _ => encZMod (p := goldilocksP)) (fun _ => decZMod (p := goldilocksP))
-    (fun _ => leftInverse_decZMod_encZMod goldilocksP)
-
 /-- Asymptotic `Game.Indistinguishable` recovery for compiled BCS-FRI ROM provers over
 `GaloisField 17 (n + 1)` (`friBCS_family_indistinguishable_of_johnson`). -/
 private theorem fri17_bcs_indistinguishable :
@@ -588,7 +554,7 @@ private theorem fri17_bcs_indistinguishable :
           ⟨t_FS n, t_MT n, q_V n⟩ P) :=
   friBCS_family_indistinguishable_of_johnson params17 (fun _ => 7) (fun _ => 10)
     (fun n => n + 1) (fun _ => by decide) johnson_f17 enc17 dec17 dec17_enc17
-    (PolynomiallyBounded.const 3) fri17_rbrError_negligible fri17_invCard_negligible
+    (PolynomiallyBounded.const 3) fri17_rbrError_negligible
     (by simpa only [one_div, Nat.cast_pow, Nat.cast_ofNat] using
       negligible_inv_two_pow_of_le fun _ => Nat.le_succ _)
 
