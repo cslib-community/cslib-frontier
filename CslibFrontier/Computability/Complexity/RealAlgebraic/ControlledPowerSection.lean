@@ -97,9 +97,9 @@ noncomputable def relativeValueSection {P : (w : α) → MvPolynomial (Fin (n w 
     (hn : ComputableInPolyTime n enc encUnary) (hm : ComputableInPolyTime m enc encUnary) :
     Controlled (fun w => finiteRelativeValueSection
       (by omega : 1 ≤ 2 * (C.degreeBound w + 1) + 1) (P w)
-      ((C.degree_le w).trans (by omega))) enc (a + 10) := by
+      ((C.degree_le w).trans (by omega))) enc (a + 10) :=
   have hd := binary_mul' (.const 2) (binary_add' C.degree_computable (.const 1))
-  exact (C.relativeValueFamily E hn hm).powerSection hm _
+  (C.relativeValueFamily E hn hm).powerSection hm _
     (binary_add' (binary_pow' (binary_add' hd (.const 1)) hn) (.const 1))
 
 end Cslib.Complexity.RealAlgebraic.Controlled

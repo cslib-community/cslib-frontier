@@ -1025,28 +1025,23 @@ theorem hashEnvs_of_large {base c U V w n_max : ℕ}
       hw, w0Whp_pos U, w0Whp_le_w hw hU.le, hbc_lt, hfp_le, htop_lt, hbot_lt, hc1_lt, hd_lt,
       hfit2, rfl⟩⟩
 
-/-- Every word in the 100-word `WordEncoding.encode (mkWhpParams c U V w n_max)` vector fits in `w`
-bits under standard dictionary parameter admissibility. -/
-private theorem swarOnes_lt_two_pow (W n : ℕ) : swarOnes W n < 2 ^ (n * W) :=
-  (Nat.div_le_self _ _).trans_lt (Nat.sub_lt (Nat.two_pow_pos _) Nat.zero_lt_one)
-
 theorem ltMask_mul_swarOnes_lt_two_pow {fpBits capLanes m q keysWord : ℕ} (hm : m < capLanes) :
     ltMask fpBits m q keysWord * swarOnes (fpBits + 2) capLanes <
       2 ^ ((2 * capLanes - 1) * (fpBits + 2)) := by
   set W := fpBits + 2
-  have hlt_m : ltMask fpBits m q keysWord ≤ swarOnes W m := Nat.and_le_right
-  have hm_lt : swarOnes W m < 2 ^ ((capLanes - 1) * W) :=
-    (swarOnes_lt_two_pow W m).trans_le (Nat.pow_le_pow_right (by decide)
-      (Nat.mul_le_mul_right W (by omega)))
-  have hc_lt : swarOnes W capLanes < 2 ^ (capLanes * W) := swarOnes_lt_two_pow W capLanes
+  have hm_lt : ltMask fpBits m q keysWord < 2 ^ ((capLanes - 1) * W) :=
+    (ltMask_lt fpBits m q keysWord).trans_le
+      (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right W (by omega)))
+  have hc_lt : swarOnes W capLanes < 2 ^ (capLanes * W) := swarOnes_lt W capLanes
   calc ltMask fpBits m q keysWord * swarOnes W capLanes
-      < 2 ^ ((capLanes - 1) * W) * 2 ^ (capLanes * W) :=
-        Nat.mul_lt_mul'' (hlt_m.trans_lt hm_lt) hc_lt
+      < 2 ^ ((capLanes - 1) * W) * 2 ^ (capLanes * W) := Nat.mul_lt_mul'' hm_lt hc_lt
     _ = 2 ^ ((2 * capLanes - 1) * W) := by
         rw [← Nat.pow_add, ← Nat.add_mul]
         congr 2
         omega
 
+/-- Every word in the 100-word `WordEncoding.encode (mkWhpParams c U V w n_max)` vector fits in `w`
+bits under standard dictionary parameter admissibility. -/
 theorem fits_mkWhpParams {base c U V w n_max : ℕ}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : Fits w U) (hV : Fits w V)
     (hfit : Fits w (base + whpSpace c U V w n_max)) :
@@ -1155,7 +1150,7 @@ theorem fits_mkWhpParams {base c U V w n_max : ℕ}
       · exact ((Nat.sub_le _ _).trans_lt h2t_w).trans hw_lt
       · exact hkl_w.trans hw_lt
       · exact (Nat.sub_le _ 1).trans_lt (Nat.pow_lt_pow_right (by decide) hkl_w)
-      · exact (swarOnes_lt_two_pow _ _).trans (Nat.pow_lt_pow_right (by decide) hkw_w)
+      · exact (swarOnes_lt _ _).trans (Nat.pow_lt_pow_right (by decide) hkw_w)
       · exact (by omega : valsWordBitsWhp n_max < w).trans hw_lt
       · exact hkw_w.trans hw_lt
       · exact hvl_w.trans hw_lt

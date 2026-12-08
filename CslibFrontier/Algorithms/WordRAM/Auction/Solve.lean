@@ -17,7 +17,6 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
-import Mathlib.Tactic.Linarith
 
 /-!
 # End-to-end Word-RAM auction client drivers (`epsMainProg`, `scaledSolveProg`, `scaledMainProg`)
@@ -169,10 +168,8 @@ private theorem solveAuctionProg_spec {w maxMag : ℕ} (a : SolveArgs)
     ⟨rfl, rfl, rfl, rfl, by dsimp only [ws₀, s₁]; omega⟩
   have hfit_ws : Fits w (ws₀.outBase + ws₀.n + 1) :=
     hf_fr1.of_le (by dsimp only [ws₀, s₁]; omega)
-  have hfit_val : Fits w (ws₀.scale * (2 * ws₀.M)) :=
-    hfit_p.of_le (by dsimp only [ws₀]; nlinarith [Nat.mul_le_mul_left a.scale hM_le])
-  have hfit_core : Fits w (4 * ws₀.scale * ws₀.M + 2 * ws₀.eps) :=
-    hfit_p.of_le (by dsimp only [ws₀]; gcongr)
+  have hfit_val : Fits w (ws₀.scale * (2 * ws₀.M)) := by dsimp only [ws₀]; fits
+  have hfit_core : Fits w (4 * ws₀.scale * ws₀.M + 2 * ws₀.eps) := by dsimp only [ws₀]; fits
   obtain ⟨hsafe_fill, hv_fill, hmc_fill, hfr_fill, _, hC_filled⟩ :=
     fillC_spec ws₀ s₁ hsc hs₀_fr.symm.le (by dsimp only [ws₀, s₁]; omega)
       hcost_mem hM_ge hfit2 (hfit_ws.of_le (by dsimp only [ws₀]; omega)) hfit_val
@@ -260,16 +257,13 @@ theorem epsMainProg_spec {w C : ℕ} (inst : EpsInstance) (hε : 0 < inst.eps)
       outputList s'.mem outAddr = inst.assignment ∧
       Fits w (outAddr + inst.assignment.length) := by
   let a : SolveArgs := ⟨inst.n, inst.eps, 1, 3⟩
-  have hf1 : Fits w 1 := hw.of_le (by unfold EpsInstance.wordBound; nlinarith)
-  have hf3 : Fits w 3 := hw.of_le (by unfold EpsInstance.wordBound; nlinarith)
+  unfold EpsInstance.wordBound at hw
   obtain ⟨hsafe_s, hft_s⟩ :=
     solveAuctionProg_spec (w := w) (maxMag := inst.maxMag) a
       (s₀ := Memory.State.init inst.encode) hε (Nat.le_refl 1)
       (by change inst.encode.length + 1 = _; dsimp only [a]; rw [inst.encode_length]; omega)
       (init_mem_cost_eps inst) inst.toInstance.natAbs_cost_le_maxMag
-      (hw.of_le (by unfold EpsInstance.wordBound; nlinarith))
-      (hw.of_le (by dsimp only [a]; unfold EpsInstance.wordBound; nlinarith))
-      (hw.of_le (by dsimp only [a, EpsInstance.maxMag]; unfold EpsInstance.wordBound; nlinarith))
+      (by fits) (by dsimp only [a]; fits) (by dsimp only [a, EpsInstance.maxMag]; fits)
   have hcost_one : (fun e => ((1 : ℕ) : ℤ) * inst.cost e) = inst.cost := funext fun _ => by simp
   dsimp only [a] at hsafe_s hft_s
   rw [hcost_one] at hft_s
@@ -281,7 +275,7 @@ theorem epsMainProg_spec {w C : ℕ} (inst : EpsInstance) (hε : 0 < inst.eps)
       bids_auction_le (c := inst.cost) (Nat.cast_pos.mpr hε) hC
   unfold epsMainProg
   dsimp only
-  refine ⟨⟨hf1, hf3, hsafe_s⟩, validHistory_bind_step hv_s (validHistory_pure w _ _),
+  refine ⟨⟨by fits, by fits, hsafe_s⟩, validHistory_bind_step hv_s (validHistory_pure w _ _),
     ?_, ?_, ?_⟩
   · rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
     have := Nat.mul_le_mul_right (4 * inst.n + 6) hbids_le
@@ -330,16 +324,13 @@ theorem scaledSolveProg_spec {w C : ℕ} (inst : Instance)
       outputList s'.mem ws.outBase = inst.assignment ∧
       Fits w (ws.outBase + ws.n + 1) := by
   let a : SolveArgs := ⟨inst.n, 1, inst.n + 1, 2⟩
-  have hf1 : Fits w 1 := hw.of_le (by unfold Instance.wordBound; nlinarith)
-  have hfn1 : Fits w (inst.n + 1) := hw.of_le (by unfold Instance.wordBound; nlinarith)
-  have hf2 : Fits w 2 := hw.of_le (by unfold Instance.wordBound; nlinarith)
+  unfold Instance.wordBound at hw
   obtain ⟨hsafe_s, hft_s⟩ :=
     solveAuctionProg_spec (w := w) (maxMag := inst.maxMag) a
       (s₀ := Memory.State.init inst.encode) Nat.one_pos (Nat.le_add_left 1 inst.n)
       (by simp only [Memory.State.init, a, inst.encode_length]; omega)
-      (init_mem_cost_instance inst) inst.natAbs_cost_le_maxMag hf2
-      (hw.of_le (by dsimp only [a, Instance.wordBound]; nlinarith))
-      (hw.of_le (by dsimp only [a, Instance.wordBound]; nlinarith))
+      (init_mem_cost_instance inst) inst.natAbs_cost_le_maxMag (by fits)
+      (by dsimp only [a]; fits) (by dsimp only [a]; fits)
   have hsc_eq :
       auction (fun e => ((inst.n + 1 : ℕ) : ℤ) * inst.cost e) ((1 : ℕ) : ℤ) =
         scaledAuction inst.cost := by
@@ -352,7 +343,7 @@ theorem scaledSolveProg_spec {w C : ℕ} (inst : Instance)
       inst.n * ((inst.n + 1) * C + 1) + 1 := by
     simpa only [← Nat.cast_one (R := ℤ), ← Nat.cast_add, ← Nat.cast_mul, Int.toNat_natCast] using
       bids_scaledAuction_le (c := inst.cost) hC
-  refine ⟨⟨hf1, hfn1, hf2, hsafe_s⟩, hv_s, ?_,
+  refine ⟨⟨by fits, by fits, by fits, hsafe_s⟩, hv_s, ?_,
     hws_s, hws_n, hws_sc, hM_le, hM_ge, hC_s, hout_s, hfit_ws⟩
   unfold scaledSolveProg
   have := Nat.mul_le_mul_right (4 * inst.n + 6) hbids_le

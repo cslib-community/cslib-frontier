@@ -15,6 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 
@@ -391,14 +392,11 @@ theorem WeakPseudorandomFunction.zeroPatch {family : List Bool → List Bool →
     have hpatch :=
       (negligible_geometric (ratio := (1 / 2 : ℝ≥0)) (by norm_num)).polynomiallyBounded_mul hpolyQ
     refine negligible_of_le ((hweak.secure adversary hadversary).add hpatch) fun n => ?_
-    have htri := NNReal.coe_le_coe.mpr (Game.advantage_triangle
-      (ProbComp.eval (weakPrfRealGame (Cslib.Crypto.zeroPatch family) adversary n))
-      (ProbComp.eval (weakPrfRealGame family adversary n))
-      (ProbComp.eval (weakPrfIdealGame adversary n)))
     have hbound := advantage_weakPrfRealGame_zeroPatch_le family adversary n (Q n) (hq n)
     rw [← NNReal.coe_le_coe]
+    game_trans using [hbound, le_rfl]
     simp only [Pi.add_apply, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_pow,
-      NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat] at htri ⊢
+      NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat]
     rw [one_div, inv_pow, ← div_eq_mul_inv]; linarith
 
 /-! ### Separations -/

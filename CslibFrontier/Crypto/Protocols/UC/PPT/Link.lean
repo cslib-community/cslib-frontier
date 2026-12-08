@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
@@ -116,8 +117,7 @@ theorem Machine.IsReplyBounded.routeCorrupt {n : ℕ} {ιI : Type} {I : ιI → 
     Machine.IsReplyBounded (fun κ C => routeCorrupt C (M κ C))
       iI (WordInterface.protocol party (WordPort.sum party netPort)) := by
   obtain ⟨bound, hpoly, hle⟩ := h
-  refine ⟨fun p => bound p + (party.reply none).length + 1,
-    (hpoly.add (PolyBounded.const _)).add (PolyBounded.const 1), fun p q => ?_⟩
+  refine ⟨fun p => bound p + (party.reply none).length + 1, by growth_poly, fun p q => ?_⟩
   rcases q with ⟨i, inp⟩ | ⟨i, inp⟩ | nq <;>
     simp only [UC.routeCorrupt, UC.routeNet, WordInterface.protocol, WordInterface.sum,
       WordInterface.net, WordPort.sum] <;> intro s x hx
@@ -146,13 +146,7 @@ theorem WordInterface.exists_polyBounded_reply_take {n : ℕ} {ι : Type} {E : �
       ∀ (p : PPTParam n) (q : ι) (w : List Bool),
         (I.reply q (I.decodeReply q (List.take p.replyBound w))).length ≤ bound p := by
   obtain ⟨c, d, hnorm⟩ := I.computable_replyNormalize.polyBounded_length.exists_le
-  have hrb : PolyBounded (fun p : PPTParam n => (encPPTParam n p).length) (·.replyBound) := by
-    simpa only [encUnary_apply, List.length_replicate] using
-      (by fun_prop : ComputableInPolyTime (fun p : PPTParam n => p.replyBound)
-        (encPPTParam n) encUnary).polyBounded_length
-  refine ⟨fun p => c * (2 * Nat.card I.Channel + 2 + p.replyBound) ^ d,
-    (PolyBounded.const c).mul
-      (((PolyBounded.const (2 * Nat.card I.Channel + 2)).add hrb).pow d),
+  refine ⟨fun p => c * (2 * Nat.card I.Channel + 2 + p.replyBound) ^ d, by growth_poly,
     fun p q w => ?_⟩
   rw [I.reply_decodeReply]
   have hch := length_encFinite_lt (I.channel q)
@@ -225,7 +219,7 @@ theorem Machine.IsReplyBounded.hybridWrap
       (WordInterface.protocol party (WordPort.sum net nq)) := by
   obtain ⟨bρ, hbρ, hle⟩ := h
   obtain ⟨bN, hbN, hleN⟩ := (WordInterface.net nq).exists_polyBounded_reply_take (n := n)
-  refine ⟨fun p => bρ p + 1 + bN p, (hbρ.add (PolyBounded.const 1)).add hbN, fun p q => ?_⟩
+  refine ⟨fun p => bρ p + 1 + bN p, by growth_poly, fun p q => ?_⟩
   rcases q with qp | qm | qs <;> simp only [UC.hybridWrap] <;> intro s x hx
   · rw [StateT.run, support_lowerWith_liftParty subParty nq] at hx
     exact (hle p (.inl qp) s x hx).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
@@ -318,14 +312,9 @@ theorem Machine.IsReplyBounded.hybridSim
   obtain ⟨bS, hbS, hleS⟩ := hS
   obtain ⟨bOut, hbOut, hleOut⟩ := WordInterface.exists_polyBounded_reply_take (n := n)
     (WordInterface.net (WordPort.sum party (WordPort.sum raw subPort₂)))
-  have hshift : ComputableInPolyTime
-      (fun p : PPTParam n => (⟨p.secParam, p.replyBound + c₀, p.corrupted⟩ : PPTParam n))
-      (encPPTParam n) (encPPTParam n) := by fun_prop
   refine ⟨fun p => bS ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩ + 2 +
       (bOut p + ((party.reply none).length + 1)),
-    ((hbS.comp hshift.polyBounded_length).add (PolyBounded.const 2)).add
-      (hbOut.add (PolyBounded.const _)),
-    fun p q s y hy => ?_⟩
+    by growth_poly, fun p q s y hy => ?_⟩
   rcases q with qp | qm | qs
   · rw [show ((UC.hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
         S p.secParam p.corrupted).handle (.inl qp)).run s =

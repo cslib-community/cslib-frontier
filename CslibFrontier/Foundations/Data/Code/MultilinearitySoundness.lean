@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Foundations.Data.Code.Multilinearity
 public import CslibFrontier.Foundations.Data.Hamming.Expansion
 import CslibFrontier.Foundations.Data.Fin.Counting
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -327,8 +327,7 @@ private theorem IsMultilinear.hammingDist_le_of_le_mul_approx {k : ℕ} {f g : (
         k * δ * (Fintype.card F : ℝ) ^ k) +
       2 * (k : ℝ) ^ 2 * (Fintype.card F : ℝ) ^ (k - 1) := by
   have h2 : ((2 * hammingDist f g : ℕ) : ℝ) ≤ ((Fintype.card F ^ k : ℕ) : ℝ) := by
-    push_cast
-    linarith only [h, mul_assoc (2 : ℝ) c ((Fintype.card F : ℝ) ^ k),
+    cast_linarith only [h, mul_assoc (2 : ℝ) c ((Fintype.card F : ℝ) ^ k),
       mul_le_of_le_one_left (by positivity : (0 : ℝ) ≤ (Fintype.card F : ℝ) ^ k) hc]
   exact hg.hammingDist_le_of_two_mul_le_approx hδ (by exact_mod_cast h2)
 
@@ -446,8 +445,7 @@ private theorem exists_isMultilinear_hammingDist_le_mul_approx {m : ℕ} (hm : 0
     intro hk f hf
     have hk' : (2 * (k : ℝ) + 1) * (ε₀ + k * δ) + 2 * (k : ℝ) ^ 2 / Fintype.card F ≤ γ := by
       refine le_trans ?_ hk
-      push_cast
-      gcongr <;> linarith only [Nat.cast_nonneg (α := ℝ) k]
+      gcongr <;> cast_linarith only []
     obtain ⟨θ, hθ⟩ : ∃ θ : ℝ, θ = (1 - 1 / (2 * (m : ℝ))) ^ k * ε₀ * (Fintype.card F : ℝ) ^ k :=
       ⟨_, rfl⟩
     rw [← hθ] at ih
@@ -506,7 +504,7 @@ private theorem exists_isMultilinear_hammingDist_le_mul_approx {m : ℕ} (hm : 0
       suffices ((#badW + #badC + 1 : ℕ) : ℝ) < Fintype.card F from mod_cast this
       have hsub : (1 - 1 / (2 * (m : ℝ))) * Fintype.card F =
           Fintype.card F - Fintype.card F / (2 * m) := by ring
-      push_cast; linarith only [hbadW_lt, hbadC_le, hgap, hsub]
+      cast_linarith only [hbadW_lt, hbadC_le, hgap, hsub]
     let good : Finset F := (badW ∪ badC)ᶜ
     have hcompl_le : #goodᶜ ≤ #badW + #badC := by
       simpa [good, compl_compl] using card_union_le badW badC
@@ -602,8 +600,7 @@ theorem exists_isMultilinear_hammingDist_lt_of_approx (f : (Fin n → F) → F) 
     have hle : (2 * (n : ℝ) + 1) * (3 * n * ε + n * δ) ≤ 3 * n * (3 * n * ε + n * δ) :=
       mul_le_mul_of_nonneg_right (by linarith only [hnr]) (by positivity)
     linarith only [hle, hεn, hδn, hqn]
-  have hnε : (n : ℝ) * ε ≤ 1 / 2 * (3 * n * ε) := by
-    linarith only [mul_nonneg (Nat.cast_nonneg (α := ℝ) n) hεpos.le]
+  have hnε : (n : ℝ) * ε ≤ 1 / 2 * (3 * n * ε) := by cast_nlinarith only [hεpos]
   obtain ⟨g, hg, hfg⟩ := exists_isMultilinear_hammingDist_le_mul_approx (F := F) hn hδ0 hδ hqr
     (by positivity) hγ1 n hγ2 f (by
       calc (∑ i, (#(wrongPointsApprox f δ i) : ℝ)) < n * ε * (Fintype.card F : ℝ) ^ n := hsum

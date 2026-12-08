@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.ApproximateCounting
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Probability.ProductDensity
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -128,12 +129,9 @@ theorem BPPpath_subset_BPOp_PWithOracle_SAT :
         rw [hku, List.drop_left, List.take_left]
         by_cases ha : a ∈ A
         · simp only [ha, decide_true, decide_eq_true_eq]
-          have h₁ : (0 : ℚ) < acc a + rej a := by exact_mod_cast hpos
-          have h₂ : (3 : ℚ) * rej a ≤ acc a := by exact_mod_cast hy ha
-          exact_mod_cast (show (F (a, List.ofFn v) : ℚ) < E (a, List.ofFn u) by linarith)
+          exact Nat.cast_lt (α := ℚ).mp (by cast_linarith [hpos, hy ha])
         · simp only [ha, decide_false, decide_eq_false_iff_not, not_lt]
-          have h₂ : (3 : ℚ) * acc a ≤ rej a := by exact_mod_cast hn ha
-          exact_mod_cast (show (E (a, List.ofFn u) : ℚ) ≤ F (a, List.ofFn v) by linarith)
+          exact Nat.cast_le (α := ℚ).mp (by cast_linarith [hn ha])
   have hcard : 2 * 2 ^ ((p + q).eval n) ≤
       3 * #{r : BitString ((p + q).eval n) | correct (List.ofFn r)} := by
     let count (m : ℕ) := #{r : BitString m | correct (List.ofFn r)}

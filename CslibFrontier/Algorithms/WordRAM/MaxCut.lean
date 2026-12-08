@@ -12,10 +12,9 @@ public import CslibFrontier.Algorithms.Lean.MaxCut.Derandomized
 public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Computability.WordRAM.ListArray
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.ListOutput
 import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Algebra.Order.BigOperators.Group.List
@@ -151,16 +150,17 @@ theorem inputFits_encode {w n : ℕ} {edges : List WeightedEdge}
     (hends : ∀ e ∈ edges, e.u < n ∧ e.v < n)
     (hw : Fits w (wordBound n edges)) :
     InputFits w (encode n edges) := by
-  refine ⟨hw.of_le (by rw [length_encode]; unfold wordBound; omega), fun v hv => ?_⟩
+  unfold wordBound at hw
+  refine ⟨by rw [length_encode]; fits, fun v hv => ?_⟩
   rcases List.mem_cons.mp hv with rfl | hv1
-  · exact hw.of_le (by unfold wordBound; omega)
+  · fits
   · rcases List.mem_cons.mp hv1 with rfl | hmem
-    · exact hw.of_le (by unfold wordBound; omega)
+    · fits
     · obtain ⟨e, he, hve⟩ := List.mem_flatMap.mp hmem
       have ⟨hu, hv_lt⟩ := hends e he
       have hwt := weight_le_totalWeight he
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hve
-      rcases hve with rfl | rfl | rfl <;> exact hw.of_le (by unfold wordBound; omega)
+      rcases hve with rfl | rfl | rfl <;> fits
 
 private def EdgesAt (mem : ℕ → ℕ) (base : ℕ) (edges : List WeightedEdge) : Prop :=
   ∀ (i : ℕ) (hi : i < edges.length),
@@ -433,12 +433,12 @@ private theorem selectOtherCode_spec {w z : ℕ} (e : WeightedEdge) {y : Data 18
   refine WP.exists_execWithin (w := w) (c := selectOtherCode) ?_
   unfold selectOtherCode otherEndpoint
   by_cases huz : e.u = z
-  · wram_exec [hvIdx, hu, hv, huz]
+  · wram_exec * [huz]
     exact ⟨rfl, by wram_simp; simp [huz]⟩
   · by_cases hvz : e.v = z
-    · wram_exec [hvIdx, hu, hv, huz, hvz]
+    · wram_exec * [huz, hvz]
       exact ⟨rfl, by wram_simp; simp [huz, hvz]⟩
-    · wram_exec [hvIdx, hu, hv, huz, hvz]
+    · wram_exec * [huz, hvz]
       exact ⟨rfl, by wram_simp; simp [huz, hvz]⟩
 
 private theorem accumOtherCode_spec {w n z g0 g1 : ℕ} {edges : List WeightedEdge}
@@ -459,27 +459,27 @@ private theorem accumOtherCode_spec {w n z g0 g1 : ℕ} {edges : List WeightedEd
       y'.regs w1 = g1 + edgeGain (sideAt y.mem (3 + 3 * edges.length) n) z true e := by
   set side := sideAt y.mem (3 + 3 * edges.length) n
   set u := otherEndpoint z e with hu_def
+  unfold wordBound at hw
   refine WP.exists_execWithin (w := w) (c := accumOtherCode) ?_
   unfold accumOtherCode
   by_cases huz : u < z
   · have hun : u < n := by omega
-    have : Fits w (3 + 3 * edges.length + u) := hw.of_le (by unfold wordBound; omega)
     by_cases hmem1 : y.mem (3 + 3 * edges.length + u) = 1
     · have hside_u : side u = true := by simp [side, sideAt, hun, hmem1]
       have hg0 : edgeGain side z false e = e.weight := by simp [edgeGain, ← hu_def, huz, hside_u]
       have hg1 : edgeGain side z true e = 0 := by simp [edgeGain, ← hu_def, huz, hside_u]
-      have : Fits w (g0 + e.weight) := by rwa [← hg0]
-      wram_exec [hz0, ho1, hsBase, hvIdx, hwt, hsVal, hw0, hw1, huz, hmem1]
+      rw [hg0] at hfit0
+      wram_exec * [huz, hmem1]
       exact ⟨rfl, by wram_simp; omega, by wram_simp; omega⟩
     · have hside_u : side u = false := by simp [side, sideAt, hun, hmem1]
       have hg0 : edgeGain side z false e = 0 := by simp [edgeGain, ← hu_def, huz, hside_u]
       have hg1 : edgeGain side z true e = e.weight := by simp [edgeGain, ← hu_def, huz, hside_u]
-      have : Fits w (g1 + e.weight) := by rwa [← hg1]
-      wram_exec [hz0, ho1, hsBase, hvIdx, hwt, hsVal, hw0, hw1, huz, hmem1]
+      rw [hg1] at hfit1
+      wram_exec * [huz, hmem1]
       exact ⟨rfl, by wram_simp; omega, by wram_simp; omega⟩
   · have hg0 : edgeGain side z false e = 0 := by simp [edgeGain, ← hu_def, huz]
     have hg1 : edgeGain side z true e = 0 := by simp [edgeGain, ← hu_def, huz]
-    wram_exec [hz0, ho1, hsBase, hvIdx, hwt, hsVal, hw0, hw1, huz]
+    wram_exec * [huz]
     exact ⟨rfl, by wram_simp; omega, by wram_simp; omega⟩
 
 private theorem edgeScanLoop_spec {w n z : ℕ} {edges : List WeightedEdge} {x : Data 18}
@@ -492,81 +492,58 @@ private theorem edgeScanLoop_spec {w n z : ℕ} {edges : List WeightedEdge} {x :
       y.regs w0 = listGain (sideAt x.mem (3 + 3 * edges.length) n) z false edges ∧
       y.regs w1 = listGain (sideAt x.mem (3 + 3 * edges.length) n) z true edges := by
   let side := sideAt x.mem (3 + 3 * edges.length) n
-  have hlenE := length_encodeEdges edges
+  have hw_u : Fits w (3 + 3 * edges.length + n + totalWeight edges) := hw
   have hedges_at : EdgesAt x.mem 3 edges := edgesAt_of_holdsList hx.hedges
   let P (i : ℕ) (y : Data 18) : Prop :=
-    Frame n edges y ∧
     y.mem = x.mem ∧
-    y.regs vIdx = z ∧
     y.regs ePtr = 3 + 3 * i ∧
     y.regs w0 = listGain side z false (edges.take i) ∧
     y.regs w1 = listGain side z true (edges.take i)
-  have hP0 : P (x.regs eIdx) x := by
-    rw [heIdx]
-    exact ⟨hx, rfl, hvIdx, by simp [hePtr], by simp [hw0, listGain], by simp [hw1, listGain]⟩
-  obtain ⟨y, hy, ⟨-, hym, -, -, hyw0, hyw1⟩, _⟩ :=
-    ExecWithin.loop_count (B := .standard) (w := w) (N := edges.length) (T := 18) P
-      (fun _ hyP => hyP.1.mReg_eq)
-      (fun y ⟨hyf_y, hym_y, hvIdx_y, hePtr_y, hyw0_y, hyw1_y⟩ hi => by
-        set i := y.regs eIdx with hi_eq
-        symm at hi_eq
-        obtain ⟨hu_mem, hv_mem, hw_mem⟩ := hedges_at i hi
-        have hu_y : y.mem (3 + 3 * i) = edges[i].u := by rw [hym_y]; exact hu_mem
-        have hv_y : y.mem (3 + 3 * i + 1) = edges[i].v := by rw [hym_y]; exact hv_mem
-        have hw_y : y.mem (3 + 3 * i + 2) = edges[i].weight := by rw [hym_y]; exact hw_mem
-        have hw0_cur := listGain_take_succ side z false hi
-        have hw1_cur := listGain_take_succ side z true hi
-        have hw0_le := listGain_take_le_totalWeight side z false edges (i + 1)
-        have hw1_le := listGain_take_le_totalWeight side z true edges (i + 1)
-        have hfit0 : Fits w (listGain side z false (edges.take i) +
-            edgeGain side z false edges[i]) := by
-          rw [← hw0_cur]; exact hw.of_le (by unfold wordBound; omega)
-        have hfit1 : Fits w (listGain side z true (edges.take i) +
-            edgeGain side z true edges[i]) := by
-          rw [← hw1_cur]; exact hw.of_le (by unfold wordBound; omega)
-        have : Fits w (3 + 3 * i + 1) := hw.of_le (by unfold wordBound; omega)
-        have : Fits w (3 + 3 * i + 2) := hw.of_le (by unfold wordBound; omega)
-        have : Fits w (3 + 3 * i + 3) := hw.of_le (by unfold wordBound; omega)
-        have : Fits w (i + 1) := hw.of_le (by unfold wordBound; omega)
-        refine WP.exists_execWithin (w := w) (c := edgeScanBody) ?_
-        wram_exec [edgeScanBody, hyf_y.one_eq, hePtr_y, hu_y, hv_y, hw_y]
-        wram_call (selectOtherCode_spec (w := w) (z := z) edges[i]) [hvIdx_y] with
-          y₁ ⟨hy₁_mem, hy₁_sVal⟩
-        wram_simp at hy₁_mem
-        have hy₁_x : y₁.mem = x.mem := hy₁_mem.trans hym_y
-        have hfit0' : Fits w (listGain side z false (edges.take i) +
-            edgeGain (sideAt y₁.mem (3 + 3 * edges.length) n) z false edges[i]) := by
-          simpa only [hy₁_x] using hfit0
-        have hfit1' : Fits w (listGain side z true (edges.take i) +
-            edgeGain (sideAt y₁.mem (3 + 3 * edges.length) n) z true edges[i]) := by
-          simpa only [hy₁_x] using hfit1
-        have ⟨hy₁_z0, hy₁_o1, hy₁_sb, hy₁_vIdx, hy₁_wt, hy₁_w0, hy₁_w1⟩ :
-            y₁.regs zero = 0 ∧ y₁.regs one = 1 ∧
-            y₁.regs sideBase = 3 + 3 * edges.length ∧ y₁.regs vIdx = z ∧
-            y₁.regs wtReg = edges[i].weight ∧
-            y₁.regs w0 = listGain side z false (edges.take i) ∧
-            y₁.regs w1 = listGain side z true (edges.take i) := by
-          have := hyf_y.zero_eq; have := hyf_y.one_eq; have := hyf_y.sideBase_eq
-          regs_frame
-        wram_call (accumOtherCode_spec edges[i] hz hy₁_z0 hy₁_o1 hy₁_sb hy₁_vIdx hy₁_wt hy₁_sVal
-          hy₁_w0 hy₁_w1 hfit0' hfit1' hw) with y₂ ⟨hy₂_mem, hy₂_w0, hy₂_w1⟩
-        have hy₂_x : y₂.mem = x.mem := hy₂_mem.trans hy₁_x
-        simp only [hy₁_x] at hy₂_w0 hy₂_w1
-        change y₂.regs w0 = listGain side z false (edges.take i) +
-          edgeGain side z false edges[i] at hy₂_w0
-        change y₂.regs w1 = listGain side z true (edges.take i) +
-          edgeGain side z true edges[i] at hy₂_w1
-        have hy₂_frame : Frame n edges y₂ := by struct_frame hyf_y
-        have ⟨hy₂_vIdx, hy₂_ePtr, hy₂_eIdx⟩ :
-            y₂.regs vIdx = z ∧ y₂.regs ePtr = 3 + 3 * i ∧ y₂.regs eIdx = i := by
-          regs_frame
-        wram_exec [hy₂_ePtr, hy₂_frame.three_eq, hy₂_eIdx, hy₂_frame.one_eq]
-        refine ⟨⟨by struct_frame hy₂_frame, hy₂_x, by regs_frame, by wram_simp; omega,
-          by wram_simp [hy₂_w0, hw0_cur], by wram_simp [hy₂_w1, hw1_cur]⟩, by wram_simp⟩)
-      (by rw [heIdx]; exact Nat.zero_le _) hP0
-  refine ⟨y, hy.mono (by rw [heIdx]; omega), hym, ?_, ?_⟩
-  · simpa [side] using hyw0
-  · simpa [side] using hyw1
+  refine WP.exists_execWithin ?_
+  unfold edgeScanLoop
+  refine WP.loop_count (N := edges.length) (T := 18) P (by decide) hx.mReg_eq
+    (by rw [heIdx]; exact Nat.zero_le _)
+    ⟨rfl, by simp [hePtr, heIdx], by simp [hw0, heIdx, listGain],
+      by simp [hw1, heIdx, listGain]⟩ ?_ ?_
+  · intro i hi v m hi_eq ⟨hym_y, hePtr_y, hyw0_y, hyw1_y⟩
+    wram_simp at hi_eq hym_y hePtr_y hyw0_y hyw1_y
+    obtain ⟨hu_mem, hv_mem, hw_mem⟩ := hedges_at i hi
+    have hu_y : m (3 + 3 * i) = edges[i].u := by rw [hym_y]; exact hu_mem
+    have hv_y : m (3 + 3 * i + 1) = edges[i].v := by rw [hym_y]; exact hv_mem
+    have hw_y : m (3 + 3 * i + 2) = edges[i].weight := by rw [hym_y]; exact hw_mem
+    have hw0_cur := listGain_take_succ side z false hi
+    have hw1_cur := listGain_take_succ side z true hi
+    have hw0_le := listGain_take_le_totalWeight side z false edges (i + 1)
+    have hw1_le := listGain_take_le_totalWeight side z true edges (i + 1)
+    have hfit0 : Fits w (listGain side z false (edges.take i) +
+        edgeGain side z false edges[i]) := by rw [← hw0_cur]; fits
+    have hfit1 : Fits w (listGain side z true (edges.take i) +
+        edgeGain side z true edges[i]) := by rw [← hw1_cur]; fits
+    wram_exec * [edgeScanBody, hx.one_eq, hePtr_y, hu_y, hv_y, hw_y]
+    wram_call (selectOtherCode_spec (w := w) (z := z) edges[i] ..) framed [hvIdx]
+      with v₁ m₁ ⟨hy₁_mem, hy₁_sVal⟩
+    have hy₁_x : m₁ = x.mem := hy₁_mem.trans hym_y
+    have hfit0' : Fits w (listGain side z false (edges.take i) +
+        edgeGain (sideAt m₁ (3 + 3 * edges.length) n) z false edges[i]) := by
+      simpa only [hy₁_x] using hfit0
+    have hfit1' : Fits w (listGain side z true (edges.take i) +
+        edgeGain (sideAt m₁ (3 + 3 * edges.length) n) z true edges[i]) := by
+      simpa only [hy₁_x] using hfit1
+    refine WP.seq ?_
+    wram_call (accumOtherCode_spec (edges := edges) edges[i] hz
+        (g0 := listGain side z false (edges.take i))
+        (g1 := listGain side z true (edges.take i)) ..) framed
+      [hx.zero_eq, hx.one_eq, hx.sideBase_eq, hvIdx, hy₁_sVal, hyw0_y, hyw1_y, hfit0', hfit1', hw]
+      with v₂ m₂ ⟨hy₂_mem, hy₂_w0, hy₂_w1⟩
+    have hy₂_x : m₂ = x.mem := hy₂_mem.trans hy₁_x
+    simp only [hy₁_x] at hy₂_w0 hy₂_w1
+    wram_exec * [hePtr_y, hx.three_eq, hi_eq, hx.one_eq]
+    refine ⟨by wram_simp, by wram_simp [hy₂_x], by wram_simp; omega,
+      by wram_simp [hy₂_w0, hw0_cur]; rfl, by wram_simp [hy₂_w1, hw1_cur]; rfl⟩
+  · intro v m _ ⟨hym, _, hyw0, hyw1⟩
+    refine ⟨by rw [heIdx]; omega, hym, ?_, ?_⟩
+    · simpa [side] using hyw0
+    · simpa [side] using hyw1
 
 private theorem chooseSideCode_spec {w g0 g1 : ℕ} {y : Data 18}
     (hz0 : y.regs zero = 0) (ho1 : y.regs one = 1)
@@ -581,14 +558,14 @@ private theorem chooseSideCode_spec {w g0 g1 : ℕ} {y : Data 18}
   by_cases hlt : g1 < g0
   · have hmax : max g0 g1 = g0 := Nat.max_eq_left (Nat.le_of_lt hlt)
     have hdec : decide (g0 ≤ g1) = false := decide_eq_false (Nat.not_le.mpr hlt)
-    have : Fits w (y.regs cutWt + g0) := by rwa [← hmax]
-    wram_exec [hz0, ho1, hw0, hw1, hlt]
+    rw [hmax] at hfit
+    wram_exec * [hlt]
     exact ⟨rfl, by wram_simp; simp [hdec], by wram_simp; omega⟩
   · have hle : g0 ≤ g1 := Nat.not_lt.mp hlt
     have hmax : max g0 g1 = g1 := Nat.max_eq_right hle
     have hdec : decide (g0 ≤ g1) = true := decide_eq_true hle
-    have : Fits w (y.regs cutWt + g1) := by rwa [← hmax]
-    wram_exec [hz0, ho1, hw0, hw1, hlt]
+    rw [hmax] at hfit
+    wram_exec * [hlt]
     exact ⟨rfl, by wram_simp; simp [hdec], by wram_simp; omega⟩
 
 private theorem vertexLoop_spec {w n : ℕ} (edges : List WeightedEdge) {x : Data 18}
@@ -601,90 +578,82 @@ private theorem vertexLoop_spec {w n : ℕ} (edges : List WeightedEdge) {x : Dat
         cutWeight (edges.filter (belowVertex n)) (sideAt y.mem (3 + 3 * edges.length) n) ∧
       nonLoopWeight (edges.filter (belowVertex n)) ≤ 2 * y.regs cutWt := by
   have hlenE := length_encodeEdges edges
+  have hw_u : Fits w (3 + 3 * edges.length + n + totalWeight edges) := hw
   let sBase := 3 + 3 * edges.length
   let P (z : ℕ) (y : Data 18) : Prop :=
-    Frame n edges y ∧
+    HoldsList 3 (encodeEdges edges) y.mem ∧
     (∀ u < z, y.mem (sBase + u) ≤ 1) ∧
     y.regs cutWt = cutWeight (edges.filter (belowVertex z)) (sideAt y.mem sBase n) ∧
     nonLoopWeight (edges.filter (belowVertex z)) ≤ 2 * y.regs cutWt
-  have hP0 : P (x.regs vIdx) x := by
-    rw [hv0]
-    have hemp : edges.filter (belowVertex 0) = [] :=
-      List.filter_eq_nil_iff.mpr fun e _ => by simp [belowVertex]
-    exact ⟨hx, fun _ hu => absurd hu (Nat.not_lt_zero _),
-      by simp [hc0, hemp, cutWeight], by simp [hc0, hemp, nonLoopWeight]⟩
-  obtain ⟨y, hy, ⟨hyf, hyside, hycut, hynl⟩, _⟩ :=
-    ExecWithin.loop_count (B := .standard) (w := w) (N := n) (T := 20 * edges.length + 13) P
-      (fun _ hyP => hyP.1.nReg_eq)
-      (fun y ⟨hyf_y, hyside_y, hycut_y, hynl_y⟩ hz => by
-        set z := y.regs vIdx with hz_eq
-        symm at hz_eq
-        let side := sideAt y.mem sBase n
-        let g0 := listGain side z false edges
-        let g1 := listGain side z true edges
-        let bChoice : Bool := decide (g0 ≤ g1)
-        let gainBest : ℕ := max g0 g1
-        have hgainBest_eq : gainBest = listGain side z bChoice edges := by
-          dsimp only [gainBest, bChoice, g0, g1]
-          by_cases hle : listGain side z false edges ≤ listGain side z true edges
-          · simp [hle]
-          · simp [hle, Nat.max_eq_left (Nat.le_of_not_le hle)]
-        have hside'_prev : ∀ u < z,
-            sideAt (Function.update y.mem (sBase + z) bChoice.toNat) sBase n u = side u := by
-          intro u hu
-          have hne : sBase + u ≠ sBase + z := by omega
-          simp [side, sideAt, Function.update_of_ne hne]
-        have hside'_z :
-            sideAt (Function.update y.mem (sBase + z) bChoice.toNat) sBase n z = bChoice := by
-          dsimp only [bChoice]
-          cases (decide (g0 ≤ g1)) <;> simp [sideAt, hz]
-        have hcut_next := cutWeight_belowVertex_succ hside'_prev hside'_z edges
-        have hcut_next_le := cutWeight_belowVertex_le_totalWeight (z + 1)
-          (sideAt (Function.update y.mem (sBase + z) bChoice.toNat) sBase n) edges
-        have hnl_next := nonLoop_belowVertex_succ side z edges
-        have h2max : g0 + g1 ≤ 2 * gainBest := by dsimp only [gainBest]; omega
-        have : Fits w (sBase + z) := hw.of_le (by unfold wordBound; omega)
-        have : Fits w (z + 1) := hw.of_le (by unfold wordBound; omega)
-        refine WP.exists_execWithin (w := w) (c := vertexBody) ?_
-        wram_exec [vertexBody, hyf_y.zero_eq, hyf_y.three_eq]
-        have hy₁_frame : Frame n edges ((((y.set w0 0).set w1 0).set eIdx 0).set ePtr 3) := by
-          struct_frame hyf_y
-        wram_call (edgeScanLoop_spec (w := w) (n := n) (z := z) (edges := edges) hy₁_frame hz)
-          [hw] with y₂ ⟨hy₂_mem, hy₂_w0, hy₂_w1⟩
-        wram_simp at hy₂_mem hy₂_w0 hy₂_w1
-        change y₂.regs w0 = g0 at hy₂_w0
-        change y₂.regs w1 = g1 at hy₂_w1
-        have hy₂_frame : Frame n edges y₂ := by struct_frame hy₁_frame
-        have ⟨hy₂_vIdx, hy₂_cut⟩ :
-            y₂.regs vIdx = z ∧
-            y₂.regs cutWt = cutWeight (edges.filter (belowVertex z)) side := by regs_frame
-        have hfit_best : Fits w (y₂.regs cutWt + gainBest) := by
-          rw [hy₂_cut, hgainBest_eq, ← hcut_next]
-          exact hw.of_le (by unfold wordBound; omega)
-        wram_call (chooseSideCode_spec hy₂_frame.zero_eq hy₂_frame.one_eq hy₂_w0 hy₂_w1 hfit_best)
-          with y₃ ⟨hy₃_mem, hy₃_chosen, hy₃_cut⟩
-        have hy₃_y : y₃.mem = y.mem := hy₃_mem.trans hy₂_mem
-        change y₃.regs chosen = bChoice.toNat at hy₃_chosen
-        change y₃.regs cutWt = y₂.regs cutWt + gainBest at hy₃_cut
-        have hy₃_frame : Frame n edges y₃ := by struct_frame hy₂_frame
-        have hy₃_vIdx : y₃.regs vIdx = z := by regs_frame
-        wram_exec [hy₃_frame.sideBase_eq, hy₃_vIdx, hy₃_chosen, hy₃_frame.one_eq]
-        refine ⟨⟨by struct_frame hy₃_frame, ?_, ?_, ?_⟩, by wram_simp⟩
-        · intro u hu
-          simp only [Data.set_mem, Data.write_mem, hy₃_y, Function.update_apply]
-          split_ifs
-          · exact Nat.lt_succ_iff.mp (Bool.toNat_lt _)
-          · exact hyside_y u (by omega)
-        · wram_simp [hy₃_cut, hy₂_cut, hgainBest_eq, ← hcut_next]
-          simp only [hy₃_y]
-          rfl
-        · wram_simp [hy₃_cut]
-          rw [hnl_next, hy₂_cut]
-          dsimp only [side, g0, g1] at hnl_next h2max ⊢
-          rw [hycut_y] at hynl_y
-          omega)
-      (by rw [hv0]; exact Nat.zero_le _) hP0
-  exact ⟨y, hy.mono (by rw [hv0, Nat.sub_zero]), hyf, hyside, hycut, hynl⟩
+  have hemp : edges.filter (belowVertex 0) = [] :=
+    List.filter_eq_nil_iff.mpr fun e _ => by simp [belowVertex]
+  refine WP.exists_execWithin ?_
+  unfold vertexLoop
+  refine WP.loop_count (N := n) (T := 20 * edges.length + 13) P (by decide) hx.nReg_eq
+    (by rw [hv0]; exact Nat.zero_le _)
+    ⟨hx.hedges, fun _ hu => absurd hu (by rw [hv0]; exact Nat.not_lt_zero _),
+      by simp [hv0, hc0, hemp, cutWeight], by simp [hv0, hc0, hemp, nonLoopWeight]⟩ ?_ ?_
+  · intro z hz v m hz_eq ⟨hedges_y, hyside_y, hycut_y, hynl_y⟩
+    wram_simp at hz_eq hedges_y hyside_y hycut_y hynl_y
+    let side := sideAt m sBase n
+    let g0 := listGain side z false edges
+    let g1 := listGain side z true edges
+    let bChoice : Bool := decide (g0 ≤ g1)
+    let gainBest : ℕ := max g0 g1
+    have hgainBest_eq : gainBest = listGain side z bChoice edges := by
+      dsimp only [gainBest, bChoice, g0, g1]
+      by_cases hle : listGain side z false edges ≤ listGain side z true edges
+      · simp [hle]
+      · simp [hle, Nat.max_eq_left (Nat.le_of_not_le hle)]
+    have hside'_prev : ∀ u < z,
+        sideAt (Function.update m (sBase + z) bChoice.toNat) sBase n u = side u := by
+      intro u hu
+      simp [side, sideAt, Function.update_of_ne (by omega : sBase + u ≠ sBase + z)]
+    have hside'_z :
+        sideAt (Function.update m (sBase + z) bChoice.toNat) sBase n z = bChoice := by
+      dsimp only [bChoice]
+      cases (decide (g0 ≤ g1)) <;> simp [sideAt, hz]
+    have hcut_next := cutWeight_belowVertex_succ hside'_prev hside'_z edges
+    have hcut_next_le := cutWeight_belowVertex_le_totalWeight (z + 1)
+      (sideAt (Function.update m (sBase + z) bChoice.toNat) sBase n) edges
+    have hnl_next := nonLoop_belowVertex_succ side z edges
+    have h2max : g0 + g1 ≤ 2 * gainBest := by dsimp only [gainBest]; omega
+    wram_exec * [vertexBody, hx.zero_eq, hx.three_eq]
+    have hy₁_frame : Frame n edges
+        ((((Data.havoc vertexBody x v m).set w0 0).set w1 0).set eIdx 0 |>.set ePtr 3) := by
+      struct_frame hx
+      wram_simp [hedges_y]
+    wram_call (edgeScanLoop_spec (w := w) (n := n) (z := z) (edges := edges) hy₁_frame hz ..)
+      framed [hz_eq, hw] with v₂ m₂ ⟨hy₂_mem, hy₂_w0, hy₂_w1⟩
+    change v₂ w0 = g0 at hy₂_w0
+    change v₂ w1 = g1 at hy₂_w1
+    have hfit_best : Fits w (v cutWt + gainBest) := by
+      rw [hycut_y, hgainBest_eq, ← hcut_next]
+      fits
+    refine WP.seq ?_
+    wram_call (chooseSideCode_spec (g0 := g0) (g1 := g1) ..) framed
+      [hx.zero_eq, hx.one_eq, hy₂_w0, hy₂_w1, hfit_best]
+      with v₃ m₃ ⟨hy₃_mem, hy₃_chosen, hy₃_cut⟩
+    have hy₃_y : m₃ = m := hy₃_mem.trans hy₂_mem
+    wram_exec * [hx.sideBase_eq, hz_eq, hy₃_chosen, hx.one_eq]
+    refine ⟨by wram_simp, ?_, ?_, ?_, ?_⟩
+    · wram_simp [hy₃_y]
+      exact hedges_y.frame fun a ha _ => Function.update_of_ne (by omega) _ _
+    · intro u hu
+      simp only [Data.set_mem, Data.write_mem, Data.havoc_mem, hy₃_y, Function.update_apply]
+      split_ifs
+      · exact Nat.lt_succ_iff.mp (Bool.toNat_lt _)
+      · exact hyside_y u (by omega)
+    · wram_simp [hy₃_cut, hycut_y, hy₃_y]
+      change _ + gainBest = _
+      rw [hgainBest_eq, ← hcut_next]
+    · wram_simp [hy₃_cut]
+      rw [hnl_next]
+      dsimp only [side, g0, g1] at hnl_next h2max ⊢
+      rw [hycut_y] at hynl_y
+      omega
+  · intro v m _ ⟨hedges_y, hyside, hycut, hynl⟩
+    exact ⟨by rw [hv0, Nat.sub_zero], by struct_frame hx; exact hedges_y, hyside, hycut, hynl⟩
 
 private theorem setupCode_spec {w n : ℕ} (edges : List WeightedEdge)
     (hw : Fits w (wordBound n edges)) :
@@ -697,14 +666,9 @@ private theorem setupCode_spec {w n : ℕ} (edges : List WeightedEdge)
     (outputList_eq_iff.mp (outputList_init (encode n edges))).2
   simp only [holdsList_cons_iff] at hin
   obtain ⟨-, -, hedges⟩ := hin
-  have : Fits w 0 := fits_zero w
-  have : Fits w 1 := hw.of_le (by unfold wordBound; omega)
-  have : Fits w 2 := hw.of_le (by unfold wordBound; omega)
-  have : Fits w 3 := hw.of_le (by unfold wordBound; omega)
-  have : Fits w (3 * edges.length) := hw.of_le (by unfold wordBound; omega)
-  have : Fits w (3 + 3 * edges.length) := hw.of_le (by unfold wordBound; omega)
+  unfold wordBound at hw
   refine WP.exists_execWithin (w := w) (c := setupCode) ?_
-  wram_exec [setupCode, hm1, hm2]
+  wram_exec * [setupCode, hm1, hm2]
   refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩, rfl, rfl⟩
   simpa only [Data.set_mem] using hedges
 
@@ -724,14 +688,16 @@ theorem maxCutCode_spec {w n : ℕ} (edges : List WeightedEdge)
       nonLoopWeight edges ≤ 2 * cutWeight edges (sideAt y.mem (3 + 3 * edges.length) n) ∧
       ∀ τ : ℕ → Bool,
         cutWeight edges τ ≤ 2 * cutWeight edges (sideAt y.mem (3 + 3 * edges.length) n) := by
-  obtain ⟨y₀, hy₀, hf₀, hv₀, hc₀⟩ := setupCode_spec edges hw
-  obtain ⟨y, hy, -, hyside, hycut, hynl⟩ := vertexLoop_spec edges hf₀ hv₀ hc₀ hw
   have hfilt : edges.filter (belowVertex n) = edges :=
     List.filter_eq_self.mpr fun e he => decide_eq_true (hends e he)
+  refine WP.exists_execWithin ?_
+  unfold maxCutCode
+  wram_call (setupCode_spec edges hw) with y₀ ⟨hf₀, hv₀, hc₀⟩
+  wram_call (vertexLoop_spec edges hf₀ hv₀ hc₀ hw) with y ⟨-, hyside, hycut, hynl⟩
   rw [hfilt] at hycut hynl
   rw [hycut] at hynl
-  refine ⟨y, (hy₀.seq hy).mono (by unfold maxCutTime; omega), hyside, hycut, hynl, fun τ => ?_⟩
-  exact (cutWeight_le_nonLoopWeight edges τ).trans hynl
+  exact ⟨by unfold maxCutTime; omega, hyside, hycut, hynl,
+    fun τ => (cutWeight_le_nonLoopWeight edges τ).trans hynl⟩
 
 /-- **Compiled word-RAM specification of deterministic `1 / 2`-approximation `MaxCut`.**
 At any word width `w` with `Fits w (wordBound n edges)`, `maxCutProgram` halts within

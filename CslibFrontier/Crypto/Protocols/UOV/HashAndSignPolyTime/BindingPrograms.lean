@@ -306,35 +306,11 @@ private theorem computableInPolyTime_romFindBindingCollision
       (encProd AnonymousToken.encParamInput (encList AnonymousToken.Conservation.encWordRequest))
       AnonymousToken.Conservation.encWordBindingCollision := by
   have hcom' := computableInPolyTime_com_prod hcom
-  let eIn :=
-    encProd AnonymousToken.encParamInput (encList AnonymousToken.Conservation.encWordRequest)
-  have hWit : ComputableInPolyTime
-      (fun x : (ℕ × List Bool) × List WordConservationRequest =>
-        (AnonymousToken.Conservation.findNoteForgery x.2).elim none fun tok =>
-          let tgt := AnonymousToken.Credit.target (com x.1.1 x.1.2) Prod.mk
-            tok.payload.message tok.payload.opening
-          (x.2.find? fun r => decide (r.signedMessage Prod.mk = tgt)).map
-            fun r => (⟨tok.payload, r.outputPayload⟩ :
-              AnonymousToken.BindingWitness
-                (AnonymousToken.Credit.Note (List Bool) (List Bool)) (List Bool)))
-      eIn (encSilentOption
-        (AnonymousToken.encBindingWitnessOf AnonymousToken.Conservation.encCreditNote)) := by
-    refine ComputableInPolyTime.optionElimWithInput (by fun_prop) (.const none) ?_
-    refine ComputableInPolyTime.optionMapWithInput
-      (ComputableInPolyTime.findWithInput (by fun_prop)
-        (ComputableInPolyTime.decide_eq' (encB := encProd encBits encNat) (by fun_prop)
-          (by
-            dsimp only [eIn, AnonymousToken.encParamInput, AnonymousToken.Credit.target]
-            polytime)))
-      (by fun_prop)
   dsimp only [romFindBindingCollision, AnonymousToken.Conservation.noteBindingCollisionOrTrivial,
-    AnonymousToken.Conservation.noteBindingCollision]
+    AnonymousToken.Conservation.noteBindingCollision, AnonymousToken.Credit.target,
+    AnonymousToken.encParamInput, AnonymousToken.Conservation.encWordComMessage]
   option_match_to_elim
-  refine ComputableInPolyTime.optionElimWithInput hWit ?_ ?_
-  · dsimp only [eIn, AnonymousToken.encParamInput, AnonymousToken.Conservation.encWordComMessage]
-    polytime
-  · dsimp only [eIn, AnonymousToken.encParamInput, AnonymousToken.Conservation.encWordComMessage]
-    polytime
+  polytime
 
 /-- Process an accepted request by signing its target and appending it to the transcript. -/
 @[expose] noncomputable def detBindingSignWord (sys : WordTrapdoorPreimageSystem) (n : ℕ)

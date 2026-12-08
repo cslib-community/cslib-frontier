@@ -224,15 +224,13 @@ theorem lengthPrependedCbcMac_indistinguishableWithin_of_reduction_within
       (add_le_add (hprf n (mapRes n r) _ (hwithin n r adversary hw)) le_rfl)
   · by_cases hq0 : q n r = 0
     · have hQ : (adversary n []).IsQueryBounded 0 := hq0 ▸ hq n r adversary hw
-      have hnone : (adversary n []).QueriesSatisfy (fun _ => False) :=
-        hQ.of_le fun q => by rcases q with _ | _ <;> simp
       have hreal0 :
           ProbComp.eval
               (prfRealGameOn (lpBlockValid L) (lengthPrependedCbcMacFamily family) adversary n) =
             ProbComp.eval ((adversary n []).run fun _ => pure []) := by
         simp only [prfRealGameOn, ProbComp.eval_bind]
         refine (congrArg (PMF.bind _) (funext fun _ =>
-          hnone.eval_run_congr fun _ h => h.elim)).trans (PMF.bind_const _ _)
+          hQ.eval_run_eq_of_zero _ _)).trans (PMF.bind_const _ _)
       have hideal0 :
           ProbComp.eval (prfIdealGameOn (lpBlockValid L) id adversary n) =
             ProbComp.eval ((adversary n []).run fun _ => pure []) := by
@@ -246,7 +244,7 @@ theorem lengthPrependedCbcMac_indistinguishableWithin_of_reduction_within
                 (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
                   (fun _ s => (fun a => (a, s)) <$> (pure [] : ProbComp (List Bool))))
                 (adversary n []) := by
-          refine OracleComp.QueriesSatisfy.interpret_congr hnone fun q hq => ?_
+          refine OracleComp.QueriesSatisfy.interpret_congr hQ.queriesSatisfy_false fun q hq => ?_
           rcases q with k | req
           · rfl
           · exact hq.elim

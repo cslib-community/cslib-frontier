@@ -11,18 +11,13 @@ public import CslibFrontier.Computability.Probabilistic.LinearHash
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Basic
 public import CslibFrontier.Probability.BitString.AffineHash.ThreeWise
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Probability.HashFamily.Collisions
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -516,18 +511,10 @@ theorem computableInPolyTime_inputHashEvalWord {α : Type} {encode : α ↪ List
     ComputableInPolyTime
       (fun a => inputHashEvalWord (n₁ a) (m₁ a) (evalWord₁ (n a)) (j a) (u a))
       encode encBits := by
-  have hz := ComputableInPolyTime.bitsRowWithInput hn₁ (.const 0)
-    (ComputableInPolyTime.bitsTakeWithInput hu hn₁)
-  have hsize := ComputableInPolyTime.unary_mul' hn₁ hn₁
-  have hseed := ComputableInPolyTime.bitsRowWithInput hsize (.const 0)
-    (ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.bitsDropWithInput hu hn₁) hsize)
-  have hbase := ComputableInPolyTime.bitsRowWithInput hm₁ (.const 0) (heval₁.comp (hn.prod hz))
-  have hr := ComputableInPolyTime.unary_sub' hn₁ (ComputableInPolyTime.unary_sub' hn₁ hj)
-  exact ComputableInPolyTime.bitsAppend (ComputableInPolyTime.bitsAppend hbase hseed)
-    (ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.bitsTakeWithInput (computableInPolyTime_wordHash hn₁ hseed hz) hr)
-      ((ComputableInPolyTime.bitsReplicate false).comp (ComputableInPolyTime.unary_sub' hn₁ hr)))
+  have _ : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => wordHash p.1 p.2.1 p.2.2)
+      (encProd encUnary (encProd encBits encBits)) encBits :=
+    computableInPolyTime_wordHash (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [inputHashEvalWord]
 
 /-- Plain polynomial-time certificate for `shrunkHashEvalWord`. -/
 @[fun_prop]
@@ -544,18 +531,11 @@ theorem computableInPolyTime_shrunkHashEvalWord {α : Type} {encode : α ↪ Lis
     ComputableInPolyTime
       (fun a => shrunkHashEvalWord (n₁ a) (m₁ a) (evalWord₁ (n a)) (j a) (s a) (raw a))
       encode encBits := by
-  simp only [shrunkHashEvalWord, inputHashInLen, inputHashOutLen, outHashLen]
-  have hin₂ := ComputableInPolyTime.unary_add' hn₁ (ComputableInPolyTime.unary_mul' hn₁ hn₁)
-  have hout₂ := ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_add' hm₁ (ComputableInPolyTime.unary_mul' hn₁ hn₁)) hn₁
-  have houtH := ComputableInPolyTime.unary_sub' hin₂ hs
-  have hsize := ComputableInPolyTime.unary_mul' houtH hout₂
-  have hseed := ComputableInPolyTime.bitsRowWithInput hsize (.const 0)
-    (ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.bitsDropWithInput hraw hin₂) hsize)
-  exact ComputableInPolyTime.bitsAppend hseed (computableInPolyTime_wordHash houtH hseed
-    (computableInPolyTime_inputHashEvalWord hn₁ hm₁ hn hj heval₁
-      (ComputableInPolyTime.bitsTakeWithInput hraw hin₂)))
+  have _ : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => wordHash p.1 p.2.1 p.2.2)
+      (encProd encUnary (encProd encBits encBits)) encBits :=
+    computableInPolyTime_wordHash (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  simp only [shrunkHashEvalWord, outHashLen, inputHashOutLen, inputHashInLen]
+  realize_ppt
 
 @[simp] private theorem listRow_zero_ofFn {k : ℕ} (x : BitString k) :
     Cslib.BitString.listRow k 0 (List.ofFn x) = List.ofFn x := by
@@ -623,22 +603,7 @@ theorem isPPT_shrunkHashEscapeInverter {n₁ m₁ s : ℕ → ℕ}
     (hs : ComputableInPolyTime s encUnary encUnary)
     (hA : IsPPT encBits A) :
     IsPPT encBits (shrunkHashEscapeInverter n₁ m₁ s A) := by
-  apply IsPPTOn.isPPT
-  refine (ComputableInPolyTime.sampleList (by fun_prop)).bind_with ?_
-  refine (ComputableInPolyTime.sampleList
-    (by unfold outHashLen inputHashOutLen inputHashInLen; fun_prop)).bind_with ?_
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd (encProd (encProd encUnary encBits) encBits) encBits)
-  have hparam := hp.fst'.fst'.fst'
-  have hwidth := hn₁.comp hparam
-  have hprep := ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.bitsRowWithInput hwidth (.const 0) hp.fst'.fst'.snd') hp.fst'.snd')
-    hp.snd'
-  simpa only [bind_pure_comp, Function.comp_def] using
-    (hA.preprocess hparam hprep).map_with
-      (ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.snd _ encBits)
-        (hwidth.comp (ComputableInPolyTime.fst _ encBits)))
+  realize_ppt [shrunkHashEscapeInverter, outHashLen, inputHashOutLen, inputHashInLen]
 
 private theorem uniformList_shrunkHashInLen_eq (n₁ m₁ s : ℕ) :
     Cslib.BitString.uniformList (shrunkHashInLen n₁ m₁ s) =

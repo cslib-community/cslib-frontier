@@ -39,23 +39,31 @@ open scoped ENNReal NNReal
 private def readFirstReply (msg : List Bool) : OracleDistinguisher := fun _ _ =>
   (fun reply => reply.headD false) <$> ProbOracleComp.query ((), msg)
 
-/-- With identity hash and PRF evaluators, the word reduction returns the first bit of a
-one-bit request and rejects all other lengths. -/
+private def oneBitHash (_ : ℕ) (_ msg : List Bool) : List Bool :=
+  [msg.headD false, false]
+
+private def oneBitReply (_ query : List Bool) : List Bool :=
+  if query[1]? = some false then query.take 1 else [true, true]
+
+example : (oneBitReply [false] [false, true]).length = 2 := rfl
+
+/-- The reply cap is one bit on the hash image. A two-bit input outside that image can
+receive a longer reply. The reduction accepts one-bit messages and rejects other lengths. -/
 example (msg : List Bool) :
-    ProbComp.eval (prfRealGame (fun _ => 1) (fun _ query => query)
+    ProbComp.eval (prfRealGame (fun _ => 2) oneBitReply
       (hashThenPRFWordReduction (fun _ => 2) (fun _ => 1)
-        (fun _ word => word.length == 1) (fun _ _ word => word) (readFirstReply msg)) 1) =
+        (fun _ word => word.length == 1) oneBitHash (readFirstReply msg)) 1) =
       PMF.pure (msg.length == 1 && msg.headD false) := by
   rw [eval_prfRealGame_hashThenPRFWordReduction (keyLen := fun _ => 2)
-    (inLen := fun _ => 1) (outLen := fun _ => 1)
-    (fun _ word => word.length == 1) (fun _ _ word => word) (fun _ query => query)
-    1 (fun _ _ _ hv => beq_iff_eq.mp hv) (fun _ _ _ h => h.le) (readFirstReply msg)]
+    (inLen := fun _ => 2) (outLen := fun _ => 1)
+    (fun _ word => word.length == 1) oneBitHash oneBitReply
+    1 (fun _ _ _ _ => rfl) (fun _ _ _ _ _ _ => by simp [oneBitReply, oneBitHash])
+    (readFirstReply msg)]
   simp only [hashThenPRFWordRealGame, readFirstReply, ProbOracleComp.run_map,
     ProbOracleComp.run_query,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map, PMF.bind_const,
-    hashThenPRF]
+    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map, hashThenPRF]
   by_cases h : msg.length = 1
-  · simp [h]
+  · simp [oneBitReply, oneBitHash, h]
   · simp [beq_eq_false_iff_ne.mpr h]
 
 example :

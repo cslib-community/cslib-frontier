@@ -136,11 +136,9 @@ private theorem eraseUnwindBody_spec {d w stackBase₀ sp₀ base newMin : ℕ}
       simp only [Header, Option.isSome_some, ↓reduceIte, splitSize, childSpan, hz_mem]
       refine ⟨by update_simp; exact hpres, ⟨by update_simp; exact hm, by update_simp⟩,
         by update_simp; exact hq, by update_simp; exact hspan⟩
-    · exact rep_frame hrs' fun a ha_lo _ => by
-        rw [hz_mem, Function.update_of_ne]; dsimp only [summaryOffset] at ha_lo; omega
-    · exact rep_frame (hrc' k) fun a ha_lo _ => by
-        rw [hz_mem, Function.update_of_ne]; dsimp only [clusterOffset] at ha_lo; omega
-    · rw [hz_mem, Function.update_of_ne ha2]
+    · exact rep_frame hrs' fun a ha_lo _ => by update_simp [hz_mem, summaryOffset]
+    · exact rep_frame (hrc' k) fun a ha_lo _ => by update_simp [hz_mem, clusterOffset]
+    · update_simp [hz_mem]
   have hsum_hdr := hrs'.header
   rcases hbs : s'.bounds with _ | ⟨sm', sM'⟩ <;> rw [hbs] at hsum_hdr
   · have hsum0 : s.mem (base + 5) = 0 := hsum_hdr.1
@@ -415,8 +413,7 @@ private theorem erase_node_summary_spec {d w stackBase₀ sp₀ base key m M new
   refine exists_execWithin_eraseBody_internal hs ht hr hm_lt (not_lt.mp hlt_m)
     (not_lt.mp hgt_M) hdisj hfit hcase_eq hcase_ne fun y hy hhi hlo hch _ _ hym => ?_
   have hci_y : Rep (cluster i) (base + clusterOffset d i.val) y.mem :=
-    rep_frame (hr.2.2 i) fun a ha_lo _ => by
-      rw [hym, Function.update_of_ne]; dsimp only [clusterOffset] at ha_lo; omega
+    rep_frame (hr.2.2 i) fun a ha_lo _ => by update_simp [hym, clusterOffset]
   have hhdr_i := hci_y.header
   simp only [Header, hcb] at hhdr_i
   obtain ⟨hy_ch1 : y.mem (base + clusterOffset d i.val) = 1, ⟨hy_cm, hy_cM⟩, _⟩ := hhdr_i
@@ -424,9 +421,9 @@ private theorem erase_node_summary_spec {d w stackBase₀ sp₀ base key m M new
   refine ⟨by struct_frame hy, by wram_simp, ?_, ?_, ?_⟩
   · exact rep_frame hr.2.1 fun a ha_lo ha_hi => by
       have hsc := summary_end_le_clusterOffset d i.val
-      dsimp only [summaryOffset, clusterOffset] at ha_lo ha_hi hsc ⊢
-      wram_simp [hym]; exact Function.update_of_ne (by omega) _ _
-  · intro a ha_t ha_sp; wram_simp [hym]; exact Function.update_of_ne (by omega) _ _
+      update_simp [hym, summaryOffset, clusterOffset]
+  · intro a ha_t ha_sp
+    update_simp [hym]
   · intro s₂ hs₂ hrs₂ hframe₂
     have h1_lt : base + 1 < base + summaryOffset := by dsimp only [summaryOffset]; omega
     let m₁ := Function.update s.mem (base + clusterOffset d i.val) 0
@@ -440,10 +437,7 @@ private theorem erase_node_summary_spec {d w stackBase₀ sp₀ base key m M new
       · dsimp only [m₂]
         split_ifs with hlt
         · rw [hframe₂ a ha (Or.inl (by omega))]
-          have ha_sp : a ≠ sp₀ := by omega
-          simp only [m₁, Data.set_mem, Data.write_mem, hym, Function.update_of_ne ha_sp]
-          by_cases hach : a = base + clusterOffset d i.val <;>
-            simp [hach, Function.update_of_ne hlt.2]
+          by_cases hach : a = base + clusterOffset d i.val <;> update_simp [hym]
         · rfl
     refine erase_unwind_node (newMin := newMin) hr hs₂
       (by rw [hframe₂ sp₀ (by dsimp only [summaryOffset] at hsum_end ⊢; omega) (by omega)];
@@ -499,17 +493,15 @@ private theorem erase_node_cluster_spec {d w stackBase₀ sp₀ base key m M new
   refine exists_execWithin_eraseBody_internal hs ht hr hm_lt (not_lt.mp hlt_m)
     (not_lt.mp hgt_M) hdisj hfit hcase_eq hcase_ne fun y hy _ hlo hch _ _ hym => ?_
   have hci_y : Rep (cluster i) (base + clusterOffset d i.val) y.mem :=
-    rep_frame (hr.2.2 i) fun a ha_lo _ => by
-      rw [hym, Function.update_of_ne]; dsimp only [clusterOffset] at ha_lo; omega
+    rep_frame (hr.2.2 i) fun a ha_lo _ => by update_simp [hym, clusterOffset]
   have hhdr_i := hci_y.header
   simp only [Header, hcb] at hhdr_i
   obtain ⟨hy_ch1 : y.mem (base + clusterOffset d i.val) = 1, ⟨hy_cm, hy_cM⟩, _⟩ := hhdr_i
   wram_exec* [eraseTail, readAt, hlo, hch, hy_ch1, hy_cm, hy_cM, hcm]
   refine ⟨by struct_frame hy, by wram_simp, ?_, ?_, ?_⟩
-  · exact rep_frame (hr.2.2 i) fun a ha_lo ha_hi => by
-      dsimp only [ch, clusterOffset] at ha_lo ha_hi ⊢
-      wram_simp [hym]; exact Function.update_of_ne (by omega) _ _
-  · intro a ha_t ha_sp; wram_simp [hym]; exact Function.update_of_ne (by omega) _ _
+  · exact rep_frame (hr.2.2 i) fun a ha_lo ha_hi => by update_simp [hym, ch, clusterOffset]
+  · intro a ha_t ha_sp
+    update_simp [hym]
   · intro s₂ hs₂ hrc_i₂ hframe₂
     let m₂ := fun a => if a < sp₀ ∧ a ≠ base + 1 then s₂.mem a else s.mem a
     have hr₂ : Rep (.node (some (m, M)) summary c') base m₂ := by
@@ -518,9 +510,7 @@ private theorem erase_node_cluster_spec {d w stackBase₀ sp₀ base key m M new
       · dsimp only [m₂]
         split_ifs with hlt
         · rw [hframe₂ a ha (Or.inl (by omega))]
-          have ha_sp : a ≠ sp₀ := by omega
-          simp only [Data.set_mem, Data.write_mem, hym, Function.update_of_ne ha_sp,
-            Function.update_of_ne hlt.2]
+          update_simp [hym]
         · rfl
     refine erase_unwind_node (newMin := newMin) hr hs₂
       (by rw [hframe₂ sp₀ (by omega) (by omega)]; wram_simp)

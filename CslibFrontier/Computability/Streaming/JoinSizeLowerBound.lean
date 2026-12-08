@@ -25,6 +25,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -649,25 +650,19 @@ private theorem exists_alg_good_card_ge {α β : Type*}
   have htsum_one : ∑' a, (μ a).toReal = 1 := Probability.PMF.tsum_toReal μ
   have hmeas_eq (x : β) :
       (μ.toOuterMeasure {a | ¬ good a x}).toReal =
-        ∑' a, (μ a).toReal * (if ¬ good a x then (1 : ℝ) else 0) := by
-    rw [PMF.toOuterMeasure_apply, ENNReal.tsum_toReal_eq fun a => by
-      by_cases h : ¬ good a x <;> simp [Set.indicator, h, PMF.apply_ne_top]]
-    exact tsum_congr fun a => by by_cases h : ¬ good a x <;> simp [Set.indicator, h]
-  have hsum_ind (x : β) :
-      Summable fun a => (μ a).toReal * (if ¬ good a x then (1 : ℝ) else 0) :=
-    hsum_seed.of_nonneg_of_le
-      (fun a => mul_nonneg ENNReal.toReal_nonneg (by split_ifs <;> norm_num))
-      (fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg (by split_ifs <;> norm_num))
+        ∑' a, ({a | ¬ good a x} : Set α).indicator (fun a => (μ a).toReal) a := by
+    rw [PMF.toOuterMeasure_apply]
+    ennreal_to_real
   have hswap : ∑' a, (μ a).toReal * ((P.filter fun x => ¬ good a x).card : ℝ) ≤
       (1 / 3 : ℝ) * (P.card : ℝ) := by
     have heq : (∑' a, (μ a).toReal * ((P.filter fun x => ¬ good a x).card : ℝ)) =
         ∑ x ∈ P, (μ.toOuterMeasure {a | ¬ good a x}).toReal := by
       simp_rw [hmeas_eq]
-      rw [← Summable.tsum_finsetSum fun x _ => hsum_ind x]
+      rw [← Summable.tsum_finsetSum fun x _ => hsum_seed.indicator _]
       refine tsum_congr fun a => ?_
-      rw [← Finset.mul_sum, Finset.card_filter, Nat.cast_sum]
-      congr 1
-      exact Finset.sum_congr rfl fun x _ => by split_ifs <;> simp
+      rw [Finset.card_filter, Nat.cast_sum, Finset.mul_sum]
+      exact Finset.sum_congr rfl fun x _ => by
+        by_cases hx : ¬ good a x <;> simp [Set.indicator, hx]
     exact heq.le.trans hbad_sum
   by_contra hno
   push Not at hno

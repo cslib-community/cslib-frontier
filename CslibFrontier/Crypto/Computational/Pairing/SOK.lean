@@ -355,9 +355,7 @@ theorem advantage_eavGame_sokKeyExchangeProb_le (setup : ℕ → PMF P.G₀.Desc
       P.advantage_bind_sokKeyExchangeProb_le setup n
         (fun outcome => (P.sokIdealKey outcome.transcript).bind
           fun key => ProbComp.eval (adversary n ⟨outcome.transcript, key⟩))
-  game_trans [(P.sokKeyExchange setup).realGame adversary n,
-      (P.sokKeyExchange setup).idealGame (fun _ => P.sokIdealKey) adversary n]
-    using [hreal, by rw [P.realGame_sokKeyExchange, P.idealGame_sokKeyExchange], hideal]
+  game_trans using [hreal, by rw [P.realGame_sokKeyExchange, P.idealGame_sokKeyExchange], hideal]
 
 /-- **A single-session passive step toward SOK-NIKE under `DecisionBDH`** (after
 [BonehShoup2023], Chapter 15 Exercises, Exercise 15.20, printed p. 679 / PDF p. 695; **not** the

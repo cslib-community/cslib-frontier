@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -137,13 +138,8 @@ private theorem amplification_real_bound {n q p : ℕ} (hq : 0 < q) (hp : 0 < p)
   let θ : ℝ := 1 / (2 * (m_np : ℝ))
   have hθ_nonneg : 0 ≤ θ := by dsimp [θ]; positivity
   have hθ_le_one : θ ≤ 1 := inv_two_mul_le_one hm_pos
-  let c : ENNReal := ENNReal.ofReal θ
-  have h1mc_top : (1 - c) ^ (4 * q * m_np) ≠ ⊤ :=
-    ENNReal.pow_ne_top (tsub_le_self.trans_lt ENNReal.one_lt_top).ne
   have hgood_real : gProb.toReal ≤ invProb.toReal + (1 - θ) ^ (4 * q * m_np) := by
-    have hle := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hinv_top, h1mc_top⟩) hgood
-    rwa [ENNReal.toReal_add hinv_top h1mc_top, ENNReal.toReal_pow, ← ENNReal.ofReal_one,
-      ← ENNReal.ofReal_sub 1 hθ_nonneg, ENNReal.toReal_ofReal (sub_nonneg.mpr hθ_le_one)] at hle
+    ennreal_to_real using hgood
   have ht_pow : (1 - θ) ^ (4 * q * m_np) ≤ 1 / (2 * (q : ℝ)) :=
     pow_one_sub_le_inv_two_mul hq hm_pos
   have hgood_lt : gProb.toReal ≤ 1 - 1 / (2 * (q : ℝ)) :=
@@ -151,13 +147,8 @@ private theorem amplification_real_bound {n q p : ℕ} (hq : 0 < q) (hp : 0 < p)
   have hgood_pow_le : gProb.toReal ^ k ≤ (1 / 2 : ℝ) ^ (n + 1) :=
     (pow_le_pow_left₀ ENNReal.toReal_nonneg hgood_lt k).trans
       (pow_one_sub_inv_two_mul_le hq (n + 1))
-  have hk_top : (k : ENNReal) * c ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top k) ENNReal.ofReal_ne_top
-  have hg_pow_top : gProb ^ k ≠ ⊤ := ENNReal.pow_ne_top hg_top
   have hpar_real : famProb.toReal ≤ gProb.toReal ^ k + (k : ℝ) * θ := by
-    have hle := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hg_pow_top, hk_top⟩) hpar
-    rwa [ENNReal.toReal_add hg_pow_top hk_top, ENNReal.toReal_pow,
-      ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_ofReal hθ_nonneg] at hle
+    ennreal_to_real using hpar
   have hk_θ : (k : ℝ) * θ = 1 / (2 * (p : ℝ)) := by
     have hkR : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hk_pos.ne'
     dsimp [θ, m_np]; push_cast; field_simp

@@ -339,16 +339,29 @@ theorem modMulBits_spec (l a b : List Bool) (ha : a.length = l.length) :
     List.length_replicate
   simpa [modMulBits] using And.intro hshift (And.intro hprod hmul)
 
-private theorem mk_polyOfBits_one (l : List Bool) :
+/-- The constant-one word still represents one after truncation to the modulus degree.
+For the empty tail, the modulus is one and the quotient is the zero ring. -/
+theorem mk_polyOfBits_take_one (l : List Bool) :
+    AdjoinRoot.mk (polyOfBits (l ++ [true])) (polyOfBits ([true].take l.length)) = 1 := by
+  have hone : polyOfBits [true] = 1 := by
+    simpa only [List.replicate_zero, List.nil_append, pow_zero] using
+      polyOfBits_replicate_append_true 0
+  cases l with
+  | nil =>
+    change AdjoinRoot.mk (polyOfBits [true]) 0 = 1
+    rw [map_zero, ← map_one (AdjoinRoot.mk _), ← hone, AdjoinRoot.mk_self]
+  | cons b l =>
+    have hwidth : [true].length ≤ (b :: l).length := by simp
+    rw [List.take_of_length_le hwidth, hone, map_one]
+
+private theorem mk_polyOfBits_padded_one (l : List Bool) :
     AdjoinRoot.mk (polyOfBits (l ++ [true]))
       (polyOfBits ((true :: List.replicate ((l ++ [true]).length - 2) false).take l.length)) =
       1 := by
-  rcases l.eq_nil_or_concat with rfl | ⟨l', b, rfl⟩
-  · have h1 : polyOfBits ([] ++ [true]) = 1 := by simp [bitEquiv_symm_true]
-    rw [h1, ← map_one (AdjoinRoot.mk (1 : (ZMod 2)[X])), AdjoinRoot.mk_eq_mk]
-    exact one_dvd _
-  · rw [List.length_append, List.length_singleton, List.length_concat, List.take_succ_cons]
-    simp [bitEquiv_symm_true]
+  change AdjoinRoot.mk _ (polyOfBits
+    (([true] ++ List.replicate ((l ++ [true]).length - 2) false).take l.length)) = 1
+  simpa only [List.take_append, List.take_replicate, polyOfBits_append, polyOfBits_replicate_false,
+    mul_zero, add_zero] using mk_polyOfBits_take_one l
 
 /-- For a coefficient list `g = l ++ [true]` with top coefficient one, `modBits g f` is congruent
 to `f` modulo the polynomial of `g`: both have the same image in `AdjoinRoot (polyOfBits g)`. -/
@@ -358,7 +371,7 @@ theorem mk_polyOfBits_modBits (l f : List Bool) :
   have hlen : (l ++ [true]).length - 1 = l.length := by simp
   unfold modBits
   rw [hlen, (modStep_foldl l f _ _ (by simp; omega) List.length_replicate).2.2.2, map_add, map_mul,
-    mk_polyOfBits_one]
+    mk_polyOfBits_padded_one]
   simp
 
 /-- For a monic modulus, reducing coefficient words computes the canonical polynomial remainder. -/

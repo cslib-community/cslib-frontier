@@ -90,9 +90,19 @@ attribute [aesop unsafe 95% apply (rule_sets := [PolyTime])] ComputableInPolyTim
 -- searching for a joint callback certificate, including when the callback captures local values.
 attribute [program_certificate hlist]
   ComputableInPolyTime.anyWithInput ComputableInPolyTime.allWithInput
+  ComputableInPolyTime.findWithInput
+  ComputableInPolyTime.bitsGetElem?
   ComputableInPolyTime.mapToBitsWithInput
   ComputableInPolyTime.bitsFoldlWithInput
 attribute [program_certificate] ComputableInPolyTime.bitsStrictMajorityWithInput
+
+-- Option eliminators, defaults, and maps hide the payload encoding in their result. Resolve the
+-- option subterm first so Aesop can handle conditionals, loops, or nested eliminators inside their
+-- branches.
+attribute [program_certificate hvalue]
+  ComputableInPolyTime.optionElimWithInput
+  ComputableInPolyTime.optionGetDWithInput
+  ComputableInPolyTime.optionMapWithInput
 
 -- Expose inner table and loop obligations to Aesop when composition alone cannot finish them.
 attribute [program_certificate hvalues] ComputableInPolyTime.pi_update'
@@ -789,6 +799,26 @@ private meta def polytimeFunProp : TacticM Unit := withMainContext do
 
 namespace Internal
 
+/-- Unary lookup on a framed list, registered in `certificateExt` without adding a duplicate
+`fun_prop` rule (`fun_prop` already has polymorphic `ComputableInPolyTime.getElem?` and
+`bitsGetElem?`), so Aesop resolves `hlist` (and therefore `encA`) before certifying option
+eliminators without shadowing `bitsGetElem?` in `fun_prop`. -/
+theorem plain_getElem?_list {α γ : Type} {encA : α ↪ List Bool} {encIn : γ ↪ List Bool}
+    {list : γ → List α} {index : γ → ℕ}
+    (hlist : ComputableInPolyTime list encIn (encList encA))
+    (hindex : ComputableInPolyTime index encIn encUnary) :
+    ComputableInPolyTime (fun x => (list x)[index x]?) encIn (encSilentOption encA) :=
+  ComputableInPolyTime.getElem? hlist hindex
+
+open Lean Meta Elab Command in
+local elab "register_plain_getElem?_list" : command => do
+  let key ← liftTermElabM do
+    forallTelescope (← getConstInfo ``plain_getElem?_list).type fun _ conclusion =>
+      Cslib.Tactic.efficiencyKey conclusion
+  Cslib.Tactic.certificateExt.add (key, ``plain_getElem?_list, #[`hlist]) .global
+
+register_plain_getElem?_list
+
 /-- Fix a raw bit list's encoding and expose the two growth cases before proof search. -/
 theorem plain_foldl_bits_rule {γ β : Type} {encIn : γ ↪ List Bool} {encB : β ↪ List Bool}
     {list : γ → List Bool} {init : γ → β} {step : β → Bool → β}
@@ -958,7 +988,8 @@ private meta def polytimeSimpAll (preserveDefinitions : Bool) : TacticM Unit := 
         `Functor.map_map, `LawfulMonad.map_map, `map_bind,
         `PFunctor.FreeM.bind_pure_comp, `PFunctor.FreeM.map_bind]
     if preserveDefinitions then
-      erased := erased ++ (← Cslib.Tactic.foldedEncodingSimpLemmas goal)
+      erased := erased ++ #[`List.isEmpty_iff] ++
+        (← Cslib.Tactic.foldedEncodingSimpLemmas goal)
     if erased.isEmpty then
       pure ctx
     else

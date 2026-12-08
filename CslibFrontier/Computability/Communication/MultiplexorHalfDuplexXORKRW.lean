@@ -220,16 +220,12 @@ private theorem ofSlices_mem_P_of_iteratedHead {Par S : Type}
   refine ofSlices_mem_P ?_
   have hiter := ComputableInPolyTime.iterateWith (step := step) hpar hk hinit hstep
     (bound := bound) hbound hlen
-  have hhead := ComputableInPolyTime.optionGetDWithInput
-    (ComputableInPolyTime.bitsGetElem? (hout.comp hiter) (.const 0)) (.const false)
-  have hcond := ComputableInPolyTime.unary_le' (.const threshold) ComputableInPolyTime.length_bits
   have hfn : (fun w : List Bool => slice w.length (ofList w.length w)) = fun w =>
-      cond (decide (threshold ≤ w.length))
-        (((outBits ((step (par w))^[k w] (init w)))[0]?).getD false)
-        false := funext fun w => by
-    rw [heq w]; by_cases h : threshold ≤ w.length <;> simp [h]
+      if threshold ≤ w.length then
+        ((outBits ((step (par w))^[k w] (init w)))[0]?).getD false
+      else false := funext heq
   rw [hfn]
-  exact ComputableInPolyTime.cond' hcond hhead (.const false)
+  polytime
 
 /-- Shared `∉ NC 1` diagonalization refuter from super-logarithmic depth amplification: if for
 every threshold `M` there exist `n, K : ℕ` and `S : ℝ` with `M < S`, `M < K`,
@@ -830,8 +826,7 @@ theorem muxIterLang_mem_P : (muxIterLang : Set (List Bool)) ∈ P encBits := by
             boundedBinaryValue (q.1.2.take q.1.1.2).length q.2)
           (encProd encStepIn encBits) encUnary :=
         ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime) (by polytime)
-      exact ComputableInPolyTime.optionGetDWithInput
-        (ComputableInPolyTime.bitsGetElem? (by polytime) hidx) (by polytime)
+      polytime
     exact ComputableInPolyTime.mapToBitsWithInput hrows hlookup
   exact ofSlices_mem_P_of_iteratedHead muxIterSlice 16 (encProd encUnary encUnary) encBits
     (fun w => (muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length))

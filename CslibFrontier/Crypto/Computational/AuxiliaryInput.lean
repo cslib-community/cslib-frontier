@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.BitString.WordsOfLength
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -338,10 +339,8 @@ theorem one_sub_le_succProbability_of_closeTo (f : AuxInputFamily)
     (1 : ℝ) - δ ≤ Game.succProbability (ProbComp.eval (aiInversionGame f A z)) := by
   have hbound := hclose.symm {p | p.1.length = f.inputLen z.length ∧ f.eval z p.1 = p.2}
   rw [aiTrueJoint_preimage_event_eq_one, ← eval_aiInversionGame_eq_toOuterMeasure] at hbound
-  have hle := ENNReal.toReal_mono
-    (ENNReal.add_ne_top.2 ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩) hbound
-  rw [ENNReal.toReal_one, ENNReal.toReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top,
-    ENNReal.coe_toReal, ← Game.coe_succProbability] at hle
+  ennreal_to_real at hbound
+  rw [← Game.coe_succProbability] at hbound
   linarith
 
 /-- On any `IsAIOWF` and any constant tolerance `δ < 1`, every uniform PPT inverter fails

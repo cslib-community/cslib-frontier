@@ -31,7 +31,7 @@ variable {k s : ℕ} {Q : Type} [Finite Q]
   let ⟨N, b, σ, i, m, chunk, _⟩ := context
   let (positive, negative) := ScheduleRead.origin k 0 (σ, i)
   2 * (SupplierChunk.encContext (m, chunk)).length + 1 + (Encoding.width k s b + 1) +
-    (2 * (Gate.encContext (positive, negative, ScheduleRead.fullrow k (σ, i))).length + 2 +
+    (2 * (Gate.encContext ⟨positive, negative, ScheduleRead.fullrow k (σ, i)⟩).length + 2 +
       1024 * (k + 1) * (b + Nat.log2 N + Nat.card (Option Q) + Nat.card OutputSummary + 1))
 
 /-- The completed native interpolation and its actual physical states share one bound. -/

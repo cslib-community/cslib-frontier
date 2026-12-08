@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityColors
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
 public import CslibFrontier.Foundations.Geometry.Polygonal.SegmentRays
 import CslibFrontier.Foundations.Geometry.Polygonal.Join
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Segment incidences of polygonal drawings
@@ -102,11 +103,8 @@ private theorem segment_ends_at_bend_of_contacts {G : Graph} {D : PolygonalDrawi
     rw [← D.segment_endpoint_eq_eval ⟨f, j⟩ tag]
     simpa only [Route.eval, AffineMap.lineMap_apply_one] using hp.symm
   have hnot (b : Bool) : ¬(D.route e).AtEnd i.castSucc 1 b := by
-    have hi : (i.val : ℝ) + 1 < (D.route e).segments := by
-      exact_mod_cast Nat.add_lt_add_right i.isLt 1
-    have hlo : (0 : ℝ) ≤ i.val := Nat.cast_nonneg _
     cases b <;> simp only [Route.AtEnd, Route.position, Fin.val_castSucc,
-      Bool.false_eq_true, ↓reduceIte] <;> linarith
+      Bool.false_eq_true, ↓reduceIte] <;> cast_linarith [Nat.add_lt_add_right i.isLt 1]
   by_cases hedge : e = f
   · subst f
     obtain hpos | ⟨hstart, -⟩ | ⟨hfinish, -⟩ :=
@@ -163,20 +161,17 @@ theorem segment_end_at_vertex_of_contacts {G : Graph} (D : PolygonalDrawing G)
   rw [D.segment_endpoint_eq_eval] at hp
   obtain ⟨b, hb, hvertex⟩ := hcontacts e i _ (by cases tag <;> simp) hp
   refine ⟨(e, b), hvertex, ?_⟩
-  have hi0 : (0 : ℝ) ≤ i.val := Nat.cast_nonneg _
-  have hi1 : (i.val : ℝ) + 1 ≤ (D.route e).segments := by exact_mod_cast i.isLt
   cases b <;> cases tag <;>
     simp only [Route.AtEnd, Route.position, Bool.false_eq_true, ↓reduceIte] at hb
   · have hi : i = 0 := Fin.ext (Nat.cast_eq_zero (R := ℝ).mp (by linarith))
     subst i
     rfl
-  · linarith
-  · linarith
+  · cast_linarith [i.isLt]
+  · cast_linarith [i.isLt]
   · dsimp [Route.segments] at hb
-    push_cast at hb
     have hi : i = Fin.last (D.route e).bends := Fin.ext <| by
       rw [Fin.val_last]
-      exact (Nat.cast_inj (R := ℝ)).mp (by linarith)
+      exact (Nat.cast_inj (R := ℝ)).mp (by cast_linarith)
     subst i
     rfl
 

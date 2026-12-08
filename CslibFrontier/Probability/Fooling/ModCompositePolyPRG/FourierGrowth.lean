@@ -14,6 +14,7 @@ public import Mathlib.Analysis.Fourier.ZMod
 public import Mathlib.Data.Nat.Prime.Basic
 import CslibFrontier.Foundations.Algebra.Group.AddChar
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.CommRing
@@ -138,21 +139,6 @@ private theorem mvPoly_aeval_aeval {R S : Type*} [CommRing R] [CommRing S] [Alge
   | C r => simp
   | add p q hp hq => simp only [map_add, hp, hq]
   | mul_X p i hp => simp only [map_mul, MvPolynomial.aeval_X, hp]
-
-private theorem totalDegree_X_le {R : Type*} [CommRing R] {ι : Type*} (i : ι) :
-    (MvPolynomial.X i : MvPolynomial ι R).totalDegree ≤ 1 := by
-  rw [MvPolynomial.X]
-  exact (MvPolynomial.totalDegree_monomial_le _ _).trans (by simp)
-
-private theorem totalDegree_map_le {R S : Type*} [CommRing R] [CommRing S] {ι : Type*}
-    (φ : R →+* S) (Q : MvPolynomial ι R) :
-    (MvPolynomial.map φ Q).totalDegree ≤ Q.totalDegree := by
-  classical
-  conv_lhs => rw [Q.as_sum, map_sum]
-  refine MvPolynomial.totalDegree_finsetSum_le fun s hs => ?_
-  rw [MvPolynomial.map_monomial]
-  exact (MvPolynomial.totalDegree_monomial_le s (φ (Q.coeff s))).trans
-    (MvPolynomial.le_totalDegree hs)
 
 /-- Evaluation of multivariate polynomials over `ZMod m` on `ι → ZMod r`, as a `ZMod m`-linear
 map. -/
@@ -327,39 +313,22 @@ private theorem totalDegree_aeval_X_le {R : Type*} [CommRing R] {ι : Type*} (i 
     (H : Polynomial R) :
     (Polynomial.aeval (MvPolynomial.X i) H : MvPolynomial ι R).totalDegree ≤ H.natDegree := by
   conv_lhs => rw [Polynomial.as_sum_range_C_mul_X_pow H, map_sum]
-  refine MvPolynomial.totalDegree_finsetSum_le fun k hk => ?_
-  rw [map_mul, Polynomial.aeval_C, map_pow, Polynomial.aeval_X]
-  refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-  have hC : ((algebraMap R (MvPolynomial ι R)) (H.coeff k)).totalDegree = 0 := by
-    change (MvPolynomial.C (H.coeff k)).totalDegree = 0
-    exact MvPolynomial.totalDegree_C _
-  have hpow : ((MvPolynomial.X i : MvPolynomial ι R) ^ k).totalDegree ≤ k :=
-    (MvPolynomial.totalDegree_pow _ _).trans (by
-      have := totalDegree_X_le (R := R) i
-      simpa using Nat.mul_le_mul_left k this)
-  have hk_le : k ≤ H.natDegree := Nat.le_of_lt_succ (mem_range.1 hk)
-  rw [hC, zero_add]
-  exact hpow.trans hk_le
+  total_degree
+  rw [map_mul, Polynomial.aeval_C, MvPolynomial.algebraMap_eq, map_pow, Polynomial.aeval_X]
+  total_degree
+  exact Nat.le_of_lt_succ (mem_range.1 ‹_›)
 
 private theorem totalDegree_aeval_le_mul {R : Type*} [CommRing R] {ι κ : Type*} {d k : ℕ}
     (G : ι → MvPolynomial κ R) (hG : ∀ i, (G i).totalDegree ≤ k)
     (Q : MvPolynomial ι R) (hQ : Q.totalDegree ≤ d) :
     (MvPolynomial.aeval G Q).totalDegree ≤ d * k := by
   rw [Q.as_sum, map_sum]
-  refine MvPolynomial.totalDegree_finsetSum_le fun s hs => ?_
-  rw [MvPolynomial.aeval_monomial]
-  refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-  have hC : ((algebraMap R (MvPolynomial κ R)) (Q.coeff s)).totalDegree = 0 := by
-    change (MvPolynomial.C (Q.coeff s)).totalDegree = 0
-    exact MvPolynomial.totalDegree_C _
-  rw [hC, zero_add]
-  refine (MvPolynomial.totalDegree_finsetProd _ _).trans ?_
-  have hsum : ∑ i ∈ s.support, (G i ^ s i).totalDegree ≤ ∑ i ∈ s.support, s i * k :=
-    sum_le_sum fun i _ =>
-      (MvPolynomial.totalDegree_pow _ _).trans (Nat.mul_le_mul_left _ (hG i))
-  refine hsum.trans ?_
+  total_degree
+  rw [MvPolynomial.aeval_monomial, MvPolynomial.algebraMap_eq, Finsupp.prod]
+  total_degree
+  refine (sum_le_sum fun i _ => Nat.mul_le_mul_left _ (hG i)).trans ?_
   rw [← sum_mul]
-  exact Nat.mul_le_mul_right k ((MvPolynomial.le_totalDegree hs).trans hQ)
+  exact Nat.mul_le_mul_right k ((MvPolynomial.le_totalDegree ‹_›).trans hQ)
 
 /-- **Coordinatewise composition with short-interval maps**: if `P ∈ modLowDegree r m ι d` and
 `p ≤ m.minFac`, then composing each coordinate with an arbitrary map `ψ i : ZMod p → ZMod r`
@@ -401,9 +370,7 @@ theorem spliceFinset_mem_modLowDegree {r m : ℕ} {ι : Type*} [DecidableEq ι] 
     else MvPolynomial.X ⟨i, h⟩
   have hGdeg (i : ι) : (G i).totalDegree ≤ 1 := by
     dsimp only [G]
-    split_ifs
-    · simp
-    · exact totalDegree_X_le _
+    split_ifs <;> total_degree
   have hQ'deg : (MvPolynomial.aeval G Q).totalDegree ≤ d := by
     simpa using totalDegree_aeval_le_mul G hGdeg Q hQ
   refine mem_modLowDegree_iff.2 ⟨MvPolynomial.aeval G Q, hQ'deg, fun x => ?_⟩
@@ -513,24 +480,15 @@ private theorem totalDegree_shift_sub_le {R : Type*} [CommRing R] {ι : Type*} {
     induction e with
     | zero => simp
     | succ e ih =>
-      have hid : (MvPolynomial.X i + MvPolynomial.C (u i)) ^ (e + 1) - (MvPolynomial.X i) ^ (e + 1)
-          = MvPolynomial.X i * ((MvPolynomial.X i + MvPolynomial.C (u i)) ^ e -
-              (MvPolynomial.X i) ^ e) +
-            MvPolynomial.C (u i) * (MvPolynomial.X i + MvPolynomial.C (u i)) ^ e := by ring
-      rw [hid]
-      refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
-      · rcases e with _ | e
-        · simp
-        · refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-          have hX : (MvPolynomial.X i : MvPolynomial ι R).totalDegree ≤ 1 := totalDegree_X_le i
-          omega
-      · refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-        rw [MvPolynomial.totalDegree_C, zero_add]
-        refine (MvPolynomial.totalDegree_pow _ _).trans ?_
-        have hlin : (MvPolynomial.X i + MvPolynomial.C (u i)).totalDegree ≤ 1 :=
-          (MvPolynomial.totalDegree_add _ _).trans (max_le (totalDegree_X_le i) (by simp))
-        have hmul := Nat.mul_le_mul_left e hlin
-        omega
+      rcases e with _ | e
+      · simp
+      · have hid :
+            (MvPolynomial.X i + MvPolynomial.C (u i)) ^ (e + 2) - (MvPolynomial.X i) ^ (e + 2)
+            = MvPolynomial.X i * ((MvPolynomial.X i + MvPolynomial.C (u i)) ^ (e + 1) -
+                (MvPolynomial.X i) ^ (e + 1)) +
+              MvPolynomial.C (u i) * (MvPolynomial.X i + MvPolynomial.C (u i)) ^ (e + 1) := by ring
+        rw [hid]
+        total_degree
   have hprod (s : ι →₀ ℕ) (T : Finset ι) :
       (∏ i ∈ T, (MvPolynomial.X i + MvPolynomial.C (u i)) ^ s i -
         ∏ i ∈ T, (MvPolynomial.X i) ^ s i).totalDegree ≤ (∑ i ∈ T, s i) - 1 := by
@@ -544,33 +502,21 @@ private theorem totalDegree_shift_sub_le {R : Type*} [CommRing R] {ι : Type*} {
       set Qp := ∏ i ∈ T, (MvPolynomial.X i : MvPolynomial ι R) ^ s i
       have hid : A * P - B * Qp = (A - B) * P + B * (P - Qp) := by ring
       rw [hid]
-      have hdegP : P.totalDegree ≤ ∑ i ∈ T, s i := by
-        refine (MvPolynomial.totalDegree_finsetProd _ _).trans ?_
-        refine sum_le_sum fun i _ => (MvPolynomial.totalDegree_pow _ _).trans ?_
-        have hlin : (MvPolynomial.X i + MvPolynomial.C (u i)).totalDegree ≤ 1 :=
-          (MvPolynomial.totalDegree_add _ _).trans (max_le (totalDegree_X_le i) (by simp))
-        simpa using Nat.mul_le_mul_left (s i) hlin
-      have hdegB : B.totalDegree ≤ s a := by
-        refine (MvPolynomial.totalDegree_pow _ _).trans ?_
-        simpa using Nat.mul_le_mul_left (s a) (totalDegree_X_le (R := R) a)
+      have hdegP : P.totalDegree ≤ ∑ i ∈ T, s i := by dsimp only [P]; total_degree
+      have hdegB : B.totalDegree ≤ s a := by dsimp only [B]; total_degree
       refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
       · rcases Nat.eq_zero_or_pos (s a) with h0 | hpos
         · have : A - B = 0 := by simp [A, B, h0]
           simp [this]
-        · refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-          have hAB : (A - B).totalDegree ≤ s a - 1 := hpow a (s a)
-          have hpos' : 1 ≤ s a := hpos
-          omega
+        · have hAB : (A - B).totalDegree ≤ s a - 1 := hpow a (s a)
+          total_degree
       · rcases Nat.eq_zero_or_pos (∑ i ∈ T, s i) with h0 | hpos
         · have hzero : ∀ i ∈ T, s i = 0 := fun i hi =>
             Nat.eq_zero_of_le_zero (h0 ▸ single_le_sum (fun _ _ => Nat.zero_le _) hi)
           have hP1 : P = 1 := prod_eq_one fun i hi => by simp [hzero i hi]
           have hQ1 : Qp = 1 := prod_eq_one fun i hi => by simp [hzero i hi]
           simp [hP1, hQ1]
-        · refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-          have hpos' : 1 ≤ ∑ i ∈ T, s i := hpos
-          have hih := ih
-          omega
+        · total_degree
   have hrewrite : MvPolynomial.aeval (fun i => MvPolynomial.X i + MvPolynomial.C (u i)) Q - Q =
       ∑ s ∈ Q.support, MvPolynomial.C (Q.coeff s) *
         (∏ i ∈ s.support, (MvPolynomial.X i + MvPolynomial.C (u i)) ^ s i -
@@ -583,10 +529,9 @@ private theorem totalDegree_shift_sub_le {R : Type*} [CommRing R] {ι : Type*} {
     rw [Finsupp.prod, Finsupp.prod, mul_sub]
   rw [hrewrite]
   refine MvPolynomial.totalDegree_finsetSum_le fun s hs => ?_
-  refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-  rw [MvPolynomial.totalDegree_C, zero_add]
-  have hle : s.sum (fun _ n => n) ≤ d + 1 := (MvPolynomial.le_totalDegree hs).trans hQ
-  exact (hprod s s.support).trans (by change (s.sum fun _ n => n) - 1 ≤ d; omega)
+  have hle : ∑ i ∈ s.support, s i ≤ d + 1 := (MvPolynomial.le_totalDegree hs).trans hQ
+  have hsub := hprod s s.support
+  total_degree
 
 /-- The `d`-th iterated formal shift derivative of a degree-`≤ d` multivariate polynomial is a
 constant polynomial. -/
@@ -659,17 +604,13 @@ private theorem mvPoly_aeval_add_mul_sub {R : Type*} [CommRing R] {ι : Type*} {
     | succ e ih =>
       obtain ⟨T, hTdeg, hTeq⟩ := ih
       refine ⟨A i * T + B i * (A i ^ e + MvPolynomial.C p * T), ?_, ?_⟩
-      · have hA_pow : (A i ^ e).totalDegree ≤ e * k :=
-          (MvPolynomial.totalDegree_pow _ _).trans (Nat.mul_le_mul_left e (hA i))
-        have hCpT : (MvPolynomial.C p * T).totalDegree ≤ e * k :=
-          (MvPolynomial.totalDegree_mul _ _).trans
-            (by rw [MvPolynomial.totalDegree_C, zero_add]; exact hTdeg)
-        refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
-        · refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-          have := hA i; nlinarith
-        · refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-          have hsum := (MvPolynomial.totalDegree_add _ _).trans (max_le hA_pow hCpT)
-          have := hB i; nlinarith
+      · have hA_pow : (A i ^ e).totalDegree ≤ e * k := by
+          total_degree
+          exact Nat.mul_le_mul_left e (hA i)
+        have hsum : (A i ^ e + MvPolynomial.C p * T).totalDegree ≤ e * k := by total_degree
+        total_degree
+        · have := hA i; nlinarith
+        · have := hB i; nlinarith
       · rw [pow_succ', pow_succ', hTeq]; ring
   have hprod (s : ι →₀ ℕ) (S : Finset ι) :
       ∃ T : MvPolynomial ι R, T.totalDegree ≤ (∑ i ∈ S, s i) * k ∧
@@ -681,27 +622,20 @@ private theorem mvPoly_aeval_add_mul_sub {R : Type*} [CommRing R] {ι : Type*} {
       obtain ⟨T₁, hT₁deg, hT₁eq⟩ := hpow a (s a)
       obtain ⟨T₂, hT₂deg, hT₂eq⟩ := ih
       refine ⟨A a ^ s a * T₂ + T₁ * (∏ i ∈ S, A i ^ s i) + MvPolynomial.C p * (T₁ * T₂), ?_, ?_⟩
-      · have hAa : (A a ^ s a).totalDegree ≤ s a * k :=
-          (MvPolynomial.totalDegree_pow _ _).trans (Nat.mul_le_mul_left _ (hA a))
+      · have hAa : (A a ^ s a).totalDegree ≤ s a * k := by
+          total_degree
+          exact Nat.mul_le_mul_left _ (hA a)
         have hPS : (∏ i ∈ S, A i ^ s i).totalDegree ≤ (∑ i ∈ S, s i) * k := by
-          refine (MvPolynomial.totalDegree_finsetProd _ _).trans ?_
+          total_degree
           rw [sum_mul]
-          exact sum_le_sum fun i _ =>
-            (MvPolynomial.totalDegree_pow _ _).trans (Nat.mul_le_mul_left _ (hA i))
+          exact sum_le_sum fun i _ => Nat.mul_le_mul_left _ (hA i)
         rw [sum_insert ha, add_mul]
-        refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
-        · refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
-          · exact (MvPolynomial.totalDegree_mul _ _).trans (Nat.add_le_add hAa hT₂deg)
-          · exact (MvPolynomial.totalDegree_mul _ _).trans (Nat.add_le_add hT₁deg hPS)
-        · refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-          rw [MvPolynomial.totalDegree_C, zero_add]
-          exact (MvPolynomial.totalDegree_mul _ _).trans (Nat.add_le_add hT₁deg hT₂deg)
+        total_degree
       · rw [prod_insert ha, prod_insert ha, hT₁eq, hT₂eq]; ring
   choose Ts hTsdeg hTseq using fun s : ι →₀ ℕ => hprod s s.support
   refine ⟨∑ s ∈ Q.support, MvPolynomial.C (Q.coeff s) * Ts s, ?_, ?_⟩
-  · refine MvPolynomial.totalDegree_finsetSum_le fun s hs => ?_
-    refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-    rw [MvPolynomial.totalDegree_C, zero_add]
+  · total_degree
+    rename_i s hs
     have hle : s.sum (fun _ n => n) ≤ d := (MvPolynomial.le_totalDegree hs).trans hQ
     exact (hTsdeg s).trans (Nat.mul_le_mul_right k hle)
   · conv_lhs => rw [Q.as_sum, map_sum]
@@ -775,9 +709,9 @@ theorem iterDeriv_eq_const_add_mul_modLowDegree {m p m' : ℕ}
     MvPolynomial.X i + MvPolynomial.C (vI I i : ZMod m)
   let B (I : Finset (Fin d)) (i : ι) : MvPolynomial ι (ZMod m) :=
     Polynomial.aeval (MvPolynomial.X i) (H I i)
-  have hAdeg (I : Finset (Fin d)) (i : ι) : (A I i).totalDegree ≤ p - 1 :=
-    (MvPolynomial.totalDegree_add _ _).trans
-      (max_le ((totalDegree_X_le i).trans (by omega)) (by rw [MvPolynomial.totalDegree_C]; omega))
+  have hAdeg (I : Finset (Fin d)) (i : ι) : (A I i).totalDegree ≤ p - 1 := by
+    dsimp only [A]
+    total_degree
   have hBdeg (I : Finset (Fin d)) (i : ι) : (B I i).totalDegree ≤ p - 1 :=
     (totalDegree_aeval_X_le i (H I i)).trans (hHdeg I i)
   choose T hTdeg hTeq using fun I : Finset (Fin d) =>
@@ -785,15 +719,14 @@ theorem iterDeriv_eq_const_add_mul_modLowDegree {m p m' : ℕ}
   obtain ⟨c, hc⟩ := mvPoly_iterDeriv_eq_const Q hQ
     (fun j i => (v j i : ZMod m)) (fun i => (w i : ZMod m))
   let Rpoly : MvPolynomial ι (ZMod m) := ∑ I : Finset (Fin d), (-1 : ℤ) ^ (d - #I) • T I
-  have hRpoly_deg : Rpoly.totalDegree ≤ d * (p - 1) :=
-    MvPolynomial.totalDegree_finsetSum_le fun I _ => by
-      rw [← Int.cast_smul_eq_zsmul (ZMod m), MvPolynomial.smul_eq_C_mul]
-      exact (MvPolynomial.totalDegree_mul _ _).trans
-        (by rw [MvPolynomial.totalDegree_C, zero_add]; exact hTdeg I)
+  have hRpoly_deg : Rpoly.totalDegree ≤ d * (p - 1) := by
+    dsimp only [Rpoly]
+    total_degree
+    exact hTdeg _
   let φ : ZMod m →+* ZMod m' := ZMod.castHom (hmp ▸ dvd_mul_left m' p) (ZMod m')
   let Rpoly' : MvPolynomial ι (ZMod m') := MvPolynomial.map φ Rpoly
   let R : (ι → ZMod p) → ZMod m' := fun x => MvPolynomial.aeval (fun i => liftMod p m' (x i)) Rpoly'
-  refine ⟨c, R, mem_modLowDegree_iff.2 ⟨Rpoly', (totalDegree_map_le φ Rpoly).trans hRpoly_deg,
+  refine ⟨c, R, mem_modLowDegree_iff.2 ⟨Rpoly', by dsimp only [Rpoly']; total_degree,
     fun _ => rfl⟩, fun x => ?_⟩
   have hR_eq : R x = φ (MvPolynomial.aeval (fun i => liftMod p m (x i)) Rpoly) := by
     simp only [R, Rpoly', MvPolynomial.aeval_def, Algebra.algebraMap_self, MvPolynomial.eval₂_map,

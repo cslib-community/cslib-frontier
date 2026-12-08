@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -91,17 +92,14 @@ theorem CircularCorrelationRobust.negligible_prvSimAdvantage_freeXOR
     have h₂ := hlen k query state hmem
     simp only [P]
     omega
-  have hsmall : PolynomiallyBounded fun k => 8 * P k :=
-    polynomiallyBounded_iff_le.mpr ⟨8 * c * 4 ^ d, d, fun k =>
-      le_of_eq (by simp only [P, mul_pow]; ring)⟩
-  have hev : ∀ᶠ k in atTop, 8 * P k ≤ 2 ^ k :=
-    hsmall.eventually_lt_two_pow.mono fun _ hk => hk.le
+  have hsmall : PolynomiallyBounded fun k => 8 * P k := by
+    dsimp only [P]
+    fun_prop
   have hneg := h.negligible_advantage (isOraclePPT_prvSimReduction h.polyTime hB)
     (isTweakUnique_prvSimReduction hash B)
-  refine negligible_of_eventually_le hneg ?_
-  filter_upwards [hev] with k hk
-  rw [prvSimAdvantage_simWord_eq hash B k fun query state hmem _ =>
-    (Nat.mul_le_mul_left 8 (hP k query state hmem)).trans hk]
+  negligible eventually (hsmall.eventually_lt_two_pow.mono fun k hk =>
+    (prvSimAdvantage_simWord_eq hash B k fun query state hmem _ =>
+      (Nat.mul_le_mul_left 8 (hP k query state hmem)).trans hk.le).le)
 
 /-- This is this library's own theorem under [ZahurRosulekEvans2015] Definition 1, in the form
 `CircularCorrelationRobust` states; it is not [ChoiKatzKumaresanZhou2012] Theorem 3 (dual-key

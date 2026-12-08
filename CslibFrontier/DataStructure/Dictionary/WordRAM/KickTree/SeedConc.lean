@@ -67,9 +67,10 @@ lemmas.
 ## Interface lemmas
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.one_le_mConc`, `le_slabScale_of_kickThreshold`,
-  `mConc_scaled_le_slabScale_sq`, `mConc_mul_le_kIndepKick`, `two_mul_half_pow_mConc_le`,
-  `redBitsKick_le_cTab_mul_bChar`: positivity of `mConc` and large-regime scale, moment-budget,
-  tail, and input-width bounds reused by downstream concentration modules.
+  `mConc_scaled_le_slabScale_sq`, `mConc_mul_scale_pow_le_kIndepKick`, `mConc_mul_le_kIndepKick`,
+  `two_mul_half_pow_mConc_le`, `redBitsKick_le_cTab_mul_bChar`: positivity of `mConc` and
+  large-regime scale, moment-budget, tail, and input-width bounds reused by downstream concentration
+  modules.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.facOfSeed0`, `facOfSeed0_lt`,
   `encodeKey_fac_eq_facOfSeed0`: single-seed (`Seed 0`) facility coordinate map, range bound, and
   `encodeKey` projection identity reused by downstream `Seed 2` bucket-concentration modules.
@@ -215,6 +216,20 @@ theorem mConc_scaled_le_slabScale_sq {c n_max k : ℕ} (hth : kickThreshold c �
       _ = L ^ 2 := (sq L).symm
   exact h1.trans h2
 
+/-- Above `kickThreshold c`, `2 * mConc c n_max * (a * (slabScale n_max) ^ p) ≤ kIndepKick n_max`
+whenever `2 * a ≤ 256000000` and `p + 2 ≤ 28`. -/
+theorem mConc_mul_scale_pow_le_kIndepKick {c n_max a p : ℕ} (hth : kickThreshold c ≤ n_max)
+    (ha : 2 * a ≤ 256000000) (hp : p + 2 ≤ 28) :
+    2 * mConc c n_max * (a * (slabScale n_max) ^ p) ≤ kIndepKick n_max := by
+  have hm := mConc_scaled_le_slabScale_sq hth ha
+  calc 2 * mConc c n_max * (a * (slabScale n_max) ^ p)
+      = (2 * a * mConc c n_max) * (slabScale n_max) ^ p := by ring
+    _ ≤ (slabScale n_max) ^ 2 * (slabScale n_max) ^ p := Nat.mul_le_mul_right _ hm
+    _ = (slabScale n_max) ^ (p + 2) := by rw [← Nat.pow_add, Nat.add_comm]
+    _ ≤ (slabScale n_max) ^ 28 :=
+        Nat.pow_le_pow_right (Nat.lt_of_lt_of_le Nat.zero_lt_two (two_le_slabScale n_max)) hp
+    _ = kIndepKick n_max := rfl
+
 private theorem mul_512_pow_le_two_pow {n_max k m : ℕ}
     (hexp : 9 + k * (Nat.log 2 n_max + 1) ≤ m) :
     512 * n_max ^ k ≤ 2 ^ m := by
@@ -229,15 +244,9 @@ private theorem mul_512_pow_le_two_pow {n_max k m : ℕ}
 
 /-- Independence budget bound `20 * mConc c n_max * (slabScale n_max) ^ 6 ≤ kIndepKick n_max`. -/
 theorem mConc_mul_le_kIndepKick {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    20 * mConc c n_max * (slabScale n_max) ^ 6 ≤ kIndepKick n_max := by
-  have hL_ge := le_slabScale_of_kickThreshold hth
-  have hm_ub : 20 * mConc c n_max ≤ (slabScale n_max) ^ 2 :=
-    mConc_scaled_le_slabScale_sq hth (by decide)
-  calc 20 * mConc c n_max * (slabScale n_max) ^ 6
-      ≤ (slabScale n_max) ^ 2 * (slabScale n_max) ^ 6 := Nat.mul_le_mul_right _ hm_ub
-    _ = (slabScale n_max) ^ 8 := by ring
-    _ ≤ (slabScale n_max) ^ 28 := Nat.pow_le_pow_right (by omega) (by decide)
-    _ = kIndepKick n_max := rfl
+    20 * mConc c n_max * (slabScale n_max) ^ 6 ≤ kIndepKick n_max :=
+  (mConc_mul_scale_pow_le_kIndepKick hth (a := 10) (p := 6) (by decide) (by decide)).trans_eq'
+    (by ring)
 
 /-- Tail bound `2 * (1 / 2) ^ mConc c n_max ≤ 1 / (256 * n_max ^ (SuccinctWhp.cEff c + 5))`. -/
 theorem two_mul_half_pow_mConc_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :

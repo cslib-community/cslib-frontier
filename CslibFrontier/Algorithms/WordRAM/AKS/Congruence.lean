@@ -134,20 +134,15 @@ theorem exec {w : ℕ} (x : Data 25) {a b t r n A : ℕ} (ha : x.regs R = a) (hb
     ∃ y, ExecWithin w program x y (time r n) ∧ y.regs flag ≤ 1 ∧
       (y.regs flag = 1 ↔ Congruence n r A) ∧
       ∀ j, Keep j → y.regs j = x.regs j := by
-  have h1 : Fits w 1 := hfn.of_le (by nlinarith)
-  have hfn1 : Fits w (n + 1) := hfn.of_le (by nlinarith)
-  have hfnn : Fits w n := hfn.of_le (by nlinarith)
-  have hmod1 : 1 % r ≤ 1 := Nat.mod_le 1 r
-  have hmodn : n % r ≤ n := Nat.mod_le n r
   unfold program fill pow cmp
   wram_exec [hr, hA, hb]
   wram_call (Fill.exec (w := w) (b := b) (r := r) (n := n) (e := 1) (a := A)) renamed
-    [hn, hr0, hn0, hfb, hfA, hfn1] with y₁ ⟨⟨hB₁, -, -, hy₁r, hy₁n⟩, hout₁⟩
+    [hn, hr0, hn0, hfb, hfA] with y₁ ⟨⟨hB₁, -, -, hy₁r, hy₁n⟩, hout₁⟩
   wram_simp at hy₁r hy₁n
   have hy₁R : y₁.regs R = a := by regs_frame
   wram_exec [hy₁R]
   wram_call (Fill.exec (w := w) (b := a) (r := r) (n := n) (e := 0) (a := 0)) renamed
-    [hy₁r, hy₁n, Nat.zero_mod, hr0, hn0, hfa, fits_zero w, hfn1]
+    [hy₁r, hy₁n, Nat.zero_mod, hr0, hn0, hfa, fits_zero w]
     with y₂ ⟨⟨hR₂, hfr₂, -, hy₂r, hy₂n⟩, hout₂⟩
   wram_simp at hy₂r hy₂n hfr₂
   have hB₂ (k : ℕ) (hk : k < r) : y₂.mem (b + k) = powAddCoeff n r 1 A k := by
@@ -155,13 +150,13 @@ theorem exec {w : ℕ} (x : Data 25) {a b t r n A : ℕ} (ha : x.regs R = a) (hb
     mem_frame
   wram_exec [hy₂n]
   wram_call (PolyPow.exec (w := w) (a := a) (b := b) (t := t) (r := r) (n := n)) renamed
-    powMap_injective [ha, hb, ht, hy₂r, hy₂n, hn0, hab, hta, htb, hfa, hfb, hft, hf2, hfn, hfnn]
+    powMap_injective [ha, hb, ht, hy₂r, hy₂n, hn0, hab, hta, htb, hfa, hfb, hft, hf2, hfn]
     with y₃ ⟨⟨hq₃, hred₃, hy₃R, hy₃B, hy₃T, hy₃r, hy₃n⟩, hout₃⟩
   · wram_simp at hy₃R hy₃B hy₃T hy₃r hy₃n hq₃
     have hy₃A : y₃.regs av = A := by regs_frame
     wram_exec [hy₃n, hy₃r, hy₃A, hy₃T]
     wram_call (Fill.exec (w := w) (b := t) (r := r) (n := n) (e := n) (a := A)) renamed
-      [hy₃r, hy₃n, hr0, hn0, hft, hfA, hfn1] with y₄ ⟨⟨hT₄, hfr₄, -, hy₄r, hy₄n⟩, hout₄⟩
+      [hy₃r, hy₃n, hr0, hn0, hft, hfA] with y₄ ⟨⟨hT₄, hfr₄, -, hy₄r, hy₄n⟩, hout₄⟩
     wram_simp at hy₄r hy₄n hfr₄
     have hR₄ (k : ℕ) (hk : k < r) : y₄.mem (a + k) = y₃.mem (a + k) := by
       have : ¬(t ≤ a + k ∧ a + k < t + r) := by rcases hta with h | h <;> omega
@@ -170,7 +165,7 @@ theorem exec {w : ℕ} (x : Data 25) {a b t r n A : ℕ} (ha : x.regs R = a) (hb
     have hy₄T : y₄.regs T = t := by regs_frame
     wram_exec [hy₄R, hy₄T]
     wram_call (Compare.exec (w := w) (a := a) (b := t) (r := r)) renamed
-      [hy₄r, hfa, hft, h1] with y₅ ⟨⟨hle, hiff, -⟩, hout₅⟩
+      [hy₄r, hfa, hft] with y₅ ⟨⟨hle, hiff, -⟩, hout₅⟩
     wram_simp at hle hiff ⊢
     refine ⟨by unfold time; omega, hle, ?_, ?_⟩
     · rw [hiff, congruence_iff_toQuot hr0]

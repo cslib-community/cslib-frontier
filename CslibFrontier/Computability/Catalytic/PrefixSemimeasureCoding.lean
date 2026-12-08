@@ -10,7 +10,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Log
 
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -436,9 +436,7 @@ private theorem inv_two_pow_lt_of_ceil_logb {r : ℝ} (hr : 0 < r) {m : ℕ}
     (hm : Nat.ceil (-Real.logb 2 r) + 1 ≤ m) :
     ((2 : ℝ)⁻¹) ^ m < r := by
   have hm' : -Real.logb 2 r < (m : ℝ) := by
-    have hc : -Real.logb 2 r ≤ (Nat.ceil (-Real.logb 2 r) : ℝ) := Nat.le_ceil _
-    have hm_ge : (Nat.ceil (-Real.logb 2 r) : ℝ) + 1 ≤ (m : ℝ) := by exact_mod_cast hm
-    linarith
+    cast_linarith [Nat.le_ceil (-Real.logb 2 r)]
   have hpow : (2 : ℝ) ^ (-(m : ℝ)) < (2 : ℝ) ^ (Real.logb 2 r) :=
     Real.rpow_lt_rpow_of_exponent_lt (by norm_num) (by linarith)
   rw [Real.rpow_logb (by norm_num) (by norm_num) hr] at hpow
@@ -657,8 +655,7 @@ theorem pendingLength_mem_Ioc {f : List Bool → ℝ} (hf : IsSemimeasure f)
     exact hS_lt.trans hM_lt
   have hle_exp := (Real.rpow_le_rpow_left_iff (by norm_num : (1 : ℝ) < 2)).mp hpow_le
   have hlt_exp := (Real.rpow_lt_rpow_left_iff (by norm_num : (1 : ℝ) < 2)).mp hpow_lt
-  push_cast at hle_exp hlt_exp
-  constructor <;> linarith
+  constructor <;> cast_linarith
 
 /-! ### 4. Extension Dichotomy, Resolution, and Termination -/
 
@@ -1093,11 +1090,9 @@ theorem suffix_length_le_of_hasFCR {f : List Bool → ℝ} (hf : IsSemimeasure f
   have hle_le : (resolvedPrefix f x i).length ≤ (arithCode f x).length := hpref.length_le
   have hsav : savings f x i ≤ savings f x x.length := hfcr i hi
   simp only [savings] at hsav
-  have hreal : ((codeSuffix f x i).length : ℝ) < ((x.length - i + 4 : ℕ) : ℝ) := by
-    rw [hsub_len, Nat.cast_sub hle_le, hA_len, hAi_len]
-    push_cast
-    rw [Nat.cast_sub hi]
-    linarith
+  have hreal : ((codeSuffix f x i).length : ℝ) < (x.length - i : ℕ) + 4 := by
+    rw [hsub_len, Nat.cast_sub hle_le, hA_len, hAi_len, Nat.cast_sub hi]
+    cast_linarith
   exact_mod_cast hreal.le
 
 

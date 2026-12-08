@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Logics.Propositional.Resolution.Restrict
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
@@ -252,11 +253,10 @@ private lemma restrictProb_exists_le {V α : Type*} [Fintype V] [DecidableEq V] 
   classical
   unfold restrictProb
   split_ifs
-  · rw [← ENNReal.toReal_sum fun a _ => Probability.PMF.toOuterMeasure_ne_top _ _,
-      show {ω | ∃ a, P a ω} = ⋃ a, {ω | P a ω} from Set.ofPred_exists P]
-    exact ENNReal.toReal_mono (ENNReal.sum_ne_top.mpr fun a _ =>
-        Probability.PMF.toOuterMeasure_ne_top _ _)
-      (MeasureTheory.measure_iUnion_fintype_le _ _)
+  · rw [Set.ofPred_exists]
+    simpa only [Finset.mem_univ, Set.iUnion_true] using
+      Probability.PMF.toOuterMeasure_toReal_biUnion_finset_le
+        (Probability.PMF.uniformOfFintype _) Finset.univ fun a => {ω | P a ω}
   · simp
 
 private lemma restrictProb_not {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (hM : 1 ≤ M)
@@ -1689,8 +1689,7 @@ private lemma restrictProb_or_le {V : Type*} [Fintype V] [DecidableEq V] {M : �
   classical
   unfold restrictProb
   split_ifs
-  · exact ENNReal.toReal_le_add (MeasureTheory.measure_union_le _ _)
-      (Probability.PMF.toOuterMeasure_ne_top _ _) (Probability.PMF.toOuterMeasure_ne_top _ _)
+  · exact Probability.PMF.toOuterMeasure_toReal_le_add _ fun _ h => h
   · simp
 
 private lemma exists_not_of_restrictProb_lt_one {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ}

@@ -268,11 +268,12 @@ private theorem exists_validFSChain_and_iopVerify_of_mem_support_bcsVerifyROM
   supp_cases hmt_mem [bcsVerifyOpeningsProg, run_interpret_bind, run_interpret_pure] with
     ⟨⟨_, _⟩, hchecks, -, rfl⟩
   rw [hchals_eq]
-  refine iopVerify_bcsExtractOracles_of_bcsVerify hdec defaultSym hfree (fun j idx val path hq =>
-    pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg hnodup_MT₁ hsupp_MT₁ hchecks d
+  refine iopVerify_bcsExtractOracles_of_bcsVerify (H := fun _ q => (tr_MT₃'.lookup q).getD [])
+    (k := []) hdec defaultSym hfree (fun j idx val path hq =>
+    pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg hchecks d
       (fun ((j, _), _) => prf.roots j) (fun ((_, idx), _) => idx.val)
       (fun (_, o) => encSym o.leaf) (fun (_, o) => o.path) (fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl)
-      hcons_MT _ (hchals_eq ▸ hq)) ?_
+      (fun _ _ hlu => by simp [hlu]) _ (hchals_eq ▸ hq)) ?_
   simpa only [bcsVerify, evalPure_bcsVerifyOpeningsProg, hchals_eq] using
     (heval_MT _ hcons_MT).symm
 

@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceL
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Relation.RelatesWithinSteps
 import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.Space
 
 /-!
 # Uniform Boolean matrix-squaring circuits for directed reachability
@@ -887,11 +888,13 @@ section Space
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
 /-- Computing `roundCount (V x) = Nat.size (V x)` preserves a space budget. -/
+@[local fun_prop]
 theorem roundCount_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
-    ComputableInSpace (fun x => roundCount (V x)) encIn encNat Bs :=
-  budget_comp_linear natSize hV
+    ComputableInSpace (fun x => roundCount (V x)) encIn encNat Bs := by
+  space [roundCount]
 
 /-- Computing `leafCount (V x) = 2 ^ Nat.size (V x)` preserves a space budget covering `V x`. -/
+@[local fun_prop]
 theorem leafCount_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
     ComputableInSpace (fun x => leafCount (V x)) encIn encNat Bs := by
   have hr := roundCount_inSpace hV
@@ -909,21 +912,24 @@ theorem leafCount_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNa
   nlinarith
 
 /-- Computing `treeSize (V x)` preserves a space budget. -/
+@[local fun_prop]
 private theorem treeSize_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
-    ComputableInSpace (fun x => treeSize (V x)) encIn encNat Bs :=
-  budget_natSub (budget_natMul (budget_const 2) (leafCount_inSpace hV)) (budget_const 1)
+    ComputableInSpace (fun x => treeSize (V x)) encIn encNat Bs := by
+  space [treeSize]
 
 /-- Computing `roundSize (V x)` preserves a space budget. -/
+@[local fun_prop]
 private theorem roundSize_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
-    ComputableInSpace (fun x => roundSize (V x)) encIn encNat Bs :=
-  budget_natMul (budget_natMul hV hV) (treeSize_inSpace hV)
+    ComputableInSpace (fun x => roundSize (V x)) encIn encNat Bs := by
+  space [roundSize]
 
 /-- Computing `numGates (V x)` preserves a space budget. -/
 theorem numGates_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
-    ComputableInSpace (fun x => numGates (V x)) encIn encNat Bs :=
-  budget_natAdd (budget_natMul hV hV) (budget_natMul (roundCount_inSpace hV) (roundSize_inSpace hV))
+    ComputableInSpace (fun x => numGates (V x)) encIn encNat Bs := by
+  space [numGates]
 
 /-- Computing `matWire (n x) (V x) (t x) (u x) (v x)` preserves a space budget. -/
+@[local fun_prop]
 theorem matWire_inSpace {n V t u v : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs)
     (hV : ComputableInSpace V encIn encNat Bs)
@@ -931,33 +937,20 @@ theorem matWire_inSpace {n V t u v : α → ℕ}
     (hu : ComputableInSpace u encIn encNat Bs)
     (hv : ComputableInSpace v encIn encNat Bs) :
     ComputableInSpace (fun x => matWire (n x) (V x) (t x) (u x) (v x)) encIn encNat Bs := by
-  have hbase := budget_natAdd (budget_natMul hu hV) hv
-  have hts := treeSize_inSpace hV
-  have hrs := roundSize_inSpace hV
-  have htree := budget_natAdd
-    (budget_natAdd
-      (budget_natAdd (budget_natMul hV hV) (budget_natMul (budget_natSub ht (budget_const 1)) hrs))
-      (budget_natMul hbase hts))
-    (budget_natSub hts (budget_const 1))
-  have hidx : ComputableInSpace (fun x => matGateIdx (V x) (t x) (u x) (v x))
-      encIn encNat Bs := by
-    simpa only [matGateIdx, baseGateIdx, treeGateIdx, decide_eq_true_eq] using
-      budget_ite (budget_natEq ht (budget_const 0)) hbase htree
-  exact budget_natAdd hn hidx
+  space [matWire, matGateIdx, baseGateIdx, treeGateIdx]
 
 /-- Computing a one-argument gate `(op, [a])` in `encGate` preserves a space budget. -/
 theorem unaryGate_inSpace (op : Op) {a : α → ℕ}
     (ha : ComputableInSpace a encIn encNat Bs) :
-    ComputableInSpace (fun x => (op, [a x])) encIn encGate Bs :=
-  budget_prod (budget_const (encB := encOp) op) (budget_cons ha (budget_const []))
+    ComputableInSpace (fun x => (op, [a x])) encIn encGate Bs := by
+  space
 
 /-- Computing a two-argument gate `(op, [a, b])` in `encGate` preserves a space budget. -/
 theorem binaryGate_inSpace (op : Op) {a b : α → ℕ}
     (ha : ComputableInSpace a encIn encNat Bs)
     (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => (op, [a x, b x])) encIn encGate Bs :=
-  budget_prod (budget_const (encB := encOp) op)
-    (budget_cons ha (budget_cons hb (budget_const [])))
+    ComputableInSpace (fun x => (op, [a x, b x])) encIn encGate Bs := by
+  space
 
 /-- Computing `inputQueryGate` in `encGate` preserves a space budget. -/
 theorem inputQueryGate_inSpace {n q : α → ℕ} {e0 e1 eNone : α → Bool}
@@ -966,22 +959,7 @@ theorem inputQueryGate_inSpace {n q : α → ℕ} {e0 e1 eNone : α → Bool}
     (heNone : ComputableInSpace eNone encIn encBool Bs) :
     ComputableInSpace (fun x => inputQueryGate (n x) (q x) (e0 x) (e1 x) (eNone x))
       encIn encGate Bs := by
-  have hnot_q : ComputableInSpace (fun x => (Op.not, [q x])) encIn encGate Bs :=
-    budget_prod (budget_const (encB := encOp) Op.not) (budget_cons hq (budget_const []))
-  have hconst_none : ComputableInSpace (fun x => (Op.const (eNone x), ([] : List ℕ)))
-      encIn encGate Bs := by
-    have heq : (fun x => (Op.const (eNone x), ([] : List ℕ))) =
-        fun x => if eNone x = true then (Op.const true, []) else (Op.const false, []) :=
-      funext fun x => by cases eNone x <;> rfl
-    rw [heq]
-    exact budget_ite heNone (budget_const (encB := encGate) (Op.const true, []))
-      (budget_const (encB := encGate) (Op.const false, []))
-  have hinner := budget_ite he0
-    (budget_ite he1 (budget_const (encB := encGate) (Op.const true, [])) hnot_q)
-    (budget_ite he1 (binaryGate_inSpace .or hq hq)
-      (budget_const (encB := encGate) (Op.const false, [])))
-  simpa only [inputQueryGate, decide_eq_true_eq] using
-    budget_ite (budget_natLt hq hn) hinner hconst_none
+  space [inputQueryGate]
 
 /-- **Linear-workspace certificate for `gateCode`**: whenever `n`, `V`, `i`, and the base edge-gate
 generator are computable within budget `Bs`, `gateCode` is computable within budget `Bs`. -/
@@ -993,36 +971,7 @@ theorem gateCode_inSpace {n V i : α → ℕ} {baseGate : ℕ → ℕ → ℕ �
       encIn encGate Bs) :
     ComputableInSpace (fun x => gateCode (n x) (V x) (baseGate (n x)) (i x))
       encIn encGate Bs := by
-  have hVV := budget_natMul hV hV
-  have hP := leafCount_inSpace hV
-  have hts := treeSize_inSpace hV
-  have hrs := roundSize_inSpace hV
-  have hbase_branch := budget_ite
-    (budget_natEq (budget_natDiv hi hV) (budget_natMod hi hV))
-    (budget_const (encB := encGate) (Op.const true, []))
-    hbase
-  have hi' := budget_natSub hi hVV
-  have ht := budget_natDiv hi' hrs
-  have hrem := budget_natMod hi' hrs
-  have hpair := budget_natDiv hrem hts
-  have hj := budget_natMod hrem hts
-  have hu := budget_natDiv hpair hV
-  have hv := budget_natMod hpair hV
-  have hand_gate := binaryGate_inSpace .and
-    (matWire_inSpace hn hV ht hu hj)
-    (matWire_inSpace hn hV ht hj hv)
-  have hm := budget_natSub hj hP
-  have hbase_wire := budget_natAdd
-    (budget_natAdd (budget_natAdd hn hVV) (budget_natMul ht hrs))
-    (budget_natMul hpair hts)
-  have hw1 := budget_natAdd hbase_wire (budget_natMul (budget_const 2) hm)
-  have hw2 := budget_natAdd hw1 (budget_const 1)
-  have hor_gate := binaryGate_inSpace .or hw1 hw2
-  have hleaf := budget_ite (budget_natLt hj hV) hand_gate
-    (budget_const (encB := encGate) (Op.const false, []))
-  have htree_branch := budget_ite (budget_natLt hj hP) hleaf hor_gate
-  simpa only [gateCode, decide_eq_true_eq] using
-    budget_ite (budget_natLt hi hVV) hbase_branch htree_branch
+  space [gateCode]
 
 /-! ### Reusable logspace `Circuit.encCircuit` emitters -/
 

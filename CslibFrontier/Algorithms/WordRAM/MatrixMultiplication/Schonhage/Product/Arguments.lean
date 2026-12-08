@@ -55,7 +55,6 @@ public theorem exec_tileArguments {w L m N Q t a b : ℕ} (x : Data 160)
   have hH : 1 ≤ H := Nat.one_le_pow L _ (by decide)
   have hr : t / B < B := (Nat.div_lt_iff_lt_mul hB).mpr (by simpa [B, pow_two] using ht)
   have hc : t % B < B := Nat.mod_lt t hB
-  have hrH : t / B * H ≤ B * H := Nat.mul_le_mul_right H hr.le
   have hcH : (t % B + B) * H ≤ 2 * B * H := Nat.mul_le_mul_right H (by omega)
   have horder : C + 2 * B * H ≤ memoryEnd L m N Q := by
     have h := (producers_le_snapshot L m N Q).1
@@ -68,25 +67,10 @@ public theorem exec_tileArguments {w L m N Q t a b : ℕ} (x : Data 160)
     unfold memoryEnd stampBase scratchBase outputBase; omega
   have htiles : offsetBase L m N Q + B ^ 2 + 1 ≤ memoryEnd L m N Q := by
     dsimp only [B]; unfold codeBase at hcodes; omega
-  have foffset : Fits w (offsetBase L m N Q + t) :=
-    allocated_fits hfit (by dsimp only [B] at *; omega)
-  have fnext : Fits w (offsetBase L m N Q + t + 1) :=
-    allocated_fits hfit (by dsimp only [B] at *; omega)
-  have frow : Fits w (t / B) := allocated_fits hfit (by nlinarith only [hr, hH, horder])
-  have fcol : Fits w (t % B) := allocated_fits hfit (by nlinarith only [hc, hH, horder])
-  have frowH : Fits w (t / B * H) := allocated_fits hfit (by nlinarith only [hrH, horder])
-  have fleft : Fits w (t / B * H + C) := allocated_fits hfit (by nlinarith only [hrH, horder])
-  have fcb : Fits w (t % B + B) := allocated_fits hfit (by
-    nlinarith only [hcH, hH, horder, Nat.zero_le (t % B + B)])
-  have fcbH : Fits w ((t % B + B) * H) := allocated_fits hfit (by omega)
-  have fright : Fits w ((t % B + B) * H + C) := allocated_fits hfit (by omega)
-  have fq : Fits w (codeBase L m N Q + a) := allocated_fits hfit (by omega)
-  have fo : Fits w (groupedBase L m N Q + a) := allocated_fits hfit (by omega)
-  have fn : Fits w (b - a) := allocated_fits hfit (by omega)
-  dsimp only [B, H, C] at frow fcol frowH fleft fcb fcbH fright
+  have hmem : Fits w (memoryEnd L m N Q) := allocated_fits hfit (Nat.le_add_right _ _)
+  dsimp only [B, H, C] at hB hH hr hc hcH horder htiles
   refine WP.exists_execWithin ?_
-  wram_exec * [tileArguments,
-    ha, hb, foffset, fnext, frow, fcol, frowH, fleft, fcb, fcbH, fright, fq, fo, fn]
+  wram_exec * [tileArguments, ha, hb]
   refine ⟨by regs_frame, rfl, ?_⟩
   simp only [Data.comap_regs]
   wram_simp [hx]

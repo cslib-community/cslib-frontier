@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Graph
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -232,26 +232,17 @@ private theorem two_mul_choose_two_real (m : ℕ) :
   2 / ((k : ℝ) - 1)
 
 /-- `cliqueAlpha k` is strictly positive for `k ≥ 2`. -/
-theorem cliqueAlpha_pos {k : ℕ} (hk : 2 ≤ k) : 0 < cliqueAlpha k := by
-  have h : (0 : ℝ) < (k : ℝ) - 1 := by
-    have : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    linarith
-  exact div_pos (by norm_num) h
+theorem cliqueAlpha_pos {k : ℕ} (hk : 2 ≤ k) : 0 < cliqueAlpha k :=
+  div_pos (by norm_num) (by cast_linarith)
 
 /-- `cliqueAlpha k ≤ 1` for `k ≥ 3`. -/
 theorem cliqueAlpha_le_one {k : ℕ} (hk : 3 ≤ k) : cliqueAlpha k ≤ 1 := by
-  rw [cliqueAlpha, div_le_one]
-  · have : (3 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    linarith
-  · have : (3 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    linarith
+  rw [cliqueAlpha, div_le_one] <;> cast_linarith
 
 /-- Critical threshold balance `cliqueAlpha k * (k.choose 2) = k` for `k ≥ 2`. -/
 theorem cliqueAlpha_mul_choose_two (k : ℕ) (hk : 2 ≤ k) :
     cliqueAlpha k * (k.choose 2 : ℝ) = (k : ℝ) := by
-  have hk1 : (k : ℝ) - 1 ≠ 0 := by
-    have : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    linarith
+  have hk1 : (k : ℝ) - 1 ≠ 0 := by cast_linarith
   rw [cliqueAlpha, show 2 / ((k : ℝ) - 1) * (k.choose 2 : ℝ) =
     (2 * (k.choose 2 : ℝ)) / ((k : ℝ) - 1) by ring, two_mul_choose_two_real]
   field_simp [hk1]
@@ -267,17 +258,11 @@ theorem cliqueAlpha_mul_choose_two (k : ℕ) (hk : 2 ≤ k) :
 /-- Every edge set spanning at most `k` vertices has nonnegative potential. -/
 theorem potential_nonneg_of_card_verts_le {k : ℕ} (hk : 2 ≤ k) {A : Finset (Edge n)}
     (hv : (verts A).card ≤ k) : 0 ≤ potential k A := by
-  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by
-    have : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    linarith
-  have hedge : (A.card : ℝ) ≤ ((verts A).card.choose 2 : ℝ) := by
-    exact_mod_cast card_le_card_verts_choose_two A
-  have hvr : ((verts A).card : ℝ) ≤ (k : ℝ) := by exact_mod_cast hv
-  have hv0 : (0 : ℝ) ≤ ((verts A).card : ℝ) := Nat.cast_nonneg _
+  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by cast_linarith
   rw [potential, cliqueAlpha]
   have h2 := two_mul_choose_two_real (verts A).card
   rw [sub_nonneg, div_mul_eq_mul_div, div_le_iff₀ hk1]
-  nlinarith
+  cast_nlinarith [card_le_card_verts_choose_two A]
 
 /-- An edge set is `Small k` when it spans strictly fewer than `k / 2` vertices. -/
 @[expose] def Small (k : ℕ) (A : Finset (Edge n)) : Prop :=
@@ -307,9 +292,7 @@ theorem potential_ge_sq_div_of_union {k : ℕ} (hk : 2 ≤ k) {A B : Finset (Edg
     (hA : 2 * (verts A).card ≤ k) (hB : 2 * (verts B).card ≤ k)
     (hAB : k ≤ 2 * (verts (A ∪ B)).card) :
     ((k : ℝ) ^ 2) / (4 * ((k : ℝ) - 1)) ≤ potential k (A ∪ B) := by
-  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by
-    have : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    linarith
+  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by cast_linarith
   set a : ℝ := ((verts A).card : ℝ)
   set b : ℝ := ((verts B).card : ℝ)
   set c : ℝ := ((verts A ∩ verts B).card : ℝ)
@@ -323,23 +306,19 @@ theorem potential_ge_sq_div_of_union {k : ℕ} (hk : 2 ≤ k) {A B : Finset (Edg
         ((verts A).card : ℝ) + ((verts B).card : ℝ) := by exact_mod_cast hnat
     exact hreal
   have hedge : 2 * ((A ∪ B).card : ℝ) + c * (c - 1) ≤ a * (a - 1) + b * (b - 1) := by
-    have hnat : ((A ∪ B).card : ℝ) + ((verts A ∩ verts B).card.choose 2 : ℝ) ≤
-        ((verts A).card.choose 2 : ℝ) + ((verts B).card.choose 2 : ℝ) := by
-      exact_mod_cast card_union_add_inter_choose_two_le A B
     have ha2 := two_mul_choose_two_real (verts A).card
     have hb2 := two_mul_choose_two_real (verts B).card
     have hc2 := two_mul_choose_two_real (verts A ∩ verts B).card
-    linarith
-  have ha_le : 2 * a ≤ (k : ℝ) := by dsimp only [a]; exact_mod_cast hA
-  have hb_le : 2 * b ≤ (k : ℝ) := by dsimp only [b]; exact_mod_cast hB
-  have hv_ge : (k : ℝ) ≤ 2 * v := by dsimp only [v]; exact_mod_cast hAB
+    dsimp only [a, b, c]
+    cast_linarith [card_union_add_inter_choose_two_le A B]
   have hid : 4 * (v * ((k : ℝ) - v) + 2 * (v - b) * (v - a)) =
       4 * ((k : ℝ) * v - (a ^ 2 + b ^ 2 - c ^ 2)) := by
     have hc : c = a + b - v := by linarith
     rw [hc]
     ring
   have hxy : (2 * v - (k : ℝ)) ^ 2 ≤ (2 * (v - b)) * (2 * (v - a)) := by
-    nlinarith
+    dsimp only [a, b, v]
+    cast_nlinarith
   have hcore : (k : ℝ) ^ 2 ≤ 4 * (((k : ℝ) - 1) * v - 2 * ((A ∪ B).card : ℝ)) := by
     nlinarith [sq_nonneg (2 * v - (k : ℝ))]
   rw [potential, cliqueAlpha, div_le_iff₀ (by positivity : (0 : ℝ) < 4 * ((k : ℝ) - 1))]
@@ -354,9 +333,7 @@ edge set. -/
 theorem potential_ge_of_small_union {k : ℕ} (hk : 2 ≤ k) {A B : Finset (Edge n)}
     (hA : Small k A) (hB : Small k B) (hAB : ¬ Small k (A ∪ B)) :
     ((k : ℝ) + 1) / 4 ≤ potential k (A ∪ B) := by
-  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by
-    have : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    linarith
+  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by cast_linarith
   have hle : ((k : ℝ) + 1) / 4 ≤ ((k : ℝ) ^ 2) / (4 * ((k : ℝ) - 1)) := by
     rw [div_le_div_iff₀ (by norm_num) (by positivity)]
     nlinarith
@@ -407,18 +384,13 @@ theorem potential_ge_one_of_nonempty_small {k : ℕ} (hk : 3 ≤ k) {A : Finset 
     (hA : A.Nonempty) (hsmall : Small k A) : 1 ≤ potential k A := by
   have hv2 : 2 ≤ (verts A).card := two_le_card_verts_of_nonempty hA
   have hvk : 2 * (verts A).card < k := hsmall
-  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by
-    have : (3 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    linarith
-  have hedge : (A.card : ℝ) ≤ ((verts A).card.choose 2 : ℝ) := by
-    exact_mod_cast card_le_card_verts_choose_two A
+  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by cast_linarith
   have h2 := two_mul_choose_two_real (verts A).card
   set v : ℝ := ((verts A).card : ℝ)
-  have hv2r : (2 : ℝ) ≤ v := by dsimp only [v]; exact_mod_cast hv2
-  have hvkr : 2 * v ≤ (k : ℝ) := by dsimp only [v]; exact_mod_cast hvk.le
   rw [potential, cliqueAlpha]
   have hmul : (k : ℝ) - 1 ≤ ((k : ℝ) - 1) * v - 2 * (A.card : ℝ) := by
-    nlinarith
+    dsimp only [v]
+    cast_nlinarith [card_le_card_verts_choose_two A]
   have hgoal : (v - 2 / ((k : ℝ) - 1) * (A.card : ℝ)) * ((k : ℝ) - 1) =
       ((k : ℝ) - 1) * v - 2 * (A.card : ℝ) := by
     field_simp [hk1.ne']

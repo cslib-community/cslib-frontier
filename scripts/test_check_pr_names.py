@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -183,9 +184,139 @@ class CheckPrNamesTests(unittest.TestCase):
         self.assertEqual(cpn.head_words("foo_iff.mp"), {"foo_iff"})
 
     def test_python_script_names_resolve(self) -> None:
-        self.write("scripts/check_demo.py", "def changed_files():\n    pass\n")
-        found = self.check("`check_demo.changed_files`, `changed_files`, `check_demo.missing_fn`")
-        self.assertEqual(list(found), ["check_demo.missing_fn"])
+        self.write(
+            "scripts/check_demo.py",
+            "DEMO_CONST = 1\n\n"
+            "class Proof:\n"
+            "    HEADER = 'demo'\n"
+            "    removed: bool = False\n"
+            "    def note(self):\n"
+            "        pass\n\n"
+            "def changed_files():\n"
+            "    pass\n",
+        )
+        self.write(
+            "scripts/ci/other_tool.py",
+            "class Line:\n"
+            "    def other_method(self):\n"
+            "        pass\n\n"
+            "def other_fn():\n"
+            "    pass\n\n"
+            'LEAN_FIXTURE = """\ndef FakeLeanDecl : Nat := 0\n"""\n',
+        )
+        valid = [
+            "check_demo",
+            "scripts.check_demo",
+            "check_demo.changed_files",
+            "scripts.check_demo.changed_files",
+            "changed_files",
+            "check_demo.DEMO_CONST",
+            "Proof",
+            "Proof.HEADER",
+            "check_demo.Proof.HEADER",
+            "Proof.note",
+            "Proof.removed",
+            "check_demo.Proof.note",
+            "ci.other_tool",
+            "ci.other_tool.other_fn",
+            "Line.other_method",
+        ]
+        self.assertEqual(self.check(" ".join(f"`{n}`" for n in valid)), {})
+        invalid = [
+            "check_demo.missing_fn",
+            "Proof.Line",
+            "Line.HEADER",
+            "check_demo.other_fn",
+            "Proof.other_method",
+            "Proof.changed_files",
+            "FakeLeanDecl",
+        ]
+        self.assertEqual(list(self.check(" ".join(f"`{n}`" for n in invalid))), invalid)
+
+    def test_mutual_blocks_and_multiline_strings_preserve_declarations_and_namespaces(self) -> None:
+        self.write(
+            "CslibFrontier/Demo/Mutual.lean",
+            "namespace Cslib.Demo.Mut\n\n"
+            "mutual\n"
+            "  /-- First mutually recursive def. -/\n"
+            "  def alpha : Nat → Nat\n"
+            "    | 0 => 0\n"
+            "    | n + 1 => beta n\n\n"
+            "  @[simp]\n"
+            "  def beta : Nat → Nat\n"
+            "    | 0 => 1\n"
+            "    | n + 1 => alpha n\n\n"
+            "  theorem gamma_eq : alpha 0 = 0 := rfl\n"
+            "end\n\n"
+            "mutual\n"
+            "  def withWhere (n : Nat) : Nat := go n\n"
+            "  where\n"
+            "    go (k : Nat) : Nat := k\n"
+            "  def afterWhere : Nat := 0\n"
+            "end\n\n"
+            'def fixture : String := "line 1\nend Cslib.Demo.Mut\n"\n'
+            "def afterFixture : Nat := 0\n\n"
+            "end Cslib.Demo.Mut\n",
+        )
+        names = [
+            "Cslib.Demo.Mut.alpha",
+            "Cslib.Demo.Mut.beta",
+            "Cslib.Demo.Mut.gamma_eq",
+            "Cslib.Demo.Mut.withWhere",
+            "Cslib.Demo.Mut.withWhere.go",
+            "Cslib.Demo.Mut.afterWhere",
+            "Cslib.Demo.Mut.fixture",
+            "Cslib.Demo.Mut.afterFixture",
+        ]
+        self.assertEqual(self.check(" ".join(f"`{n}`" for n in names)), {})
+
+    def test_dotted_namespace_partial_and_full_end(self) -> None:
+        self.write(
+            "CslibFrontier/Demo/NestedNS.lean",
+            "namespace A.B\n"
+            "def f : Nat := 0\n"
+            "section X.Y\n"
+            "def mid : Nat := 1\n"
+            "end X.Y\n"
+            "end B\n"
+            "def g : Nat := 2\n"
+            "end A\n"
+            "namespace C.D\n"
+            "def h : Nat := 3\n"
+            "end C.D\n"
+            "def top_decl : Nat := 4\n",
+        )
+        self.assertEqual(
+            self.check("`A.B.f` `A.B.mid` `A.g` `C.D.h` `top_decl`"),
+            {},
+        )
+        self.assertEqual(list(self.check("`A.B.g` `C.top_decl`")), ["A.B.g", "C.top_decl"])
+
+    def test_guillemet_sections_and_open_in_mutual_preserve_namespace_stack(self) -> None:
+        self.write(
+            "CslibFrontier/Demo/GuillemetScope.lean",
+            "namespace A.B\n"
+            "section «Foo.»\n"
+            "def x1 : Nat := 1\n"
+            "end «Foo.»\n"
+            "section «!.!»\n"
+            "def x2 : Nat := 2\n"
+            "end «!.!»\n"
+            "section Foo'\n"
+            "def x3 : Nat := 3\n"
+            "end Foo'\n"
+            "open Nat in mutual\n"
+            "  def m1 : Nat := 4\n"
+            "  def m2 : Nat := 5\n"
+            "end\n"
+            "def y : Nat := 6\n"
+            "end A.B\n",
+        )
+        self.assertEqual(
+            self.check("`A.B.x1` `A.B.x2` `A.B.x3` `A.B.m1` `A.B.m2` `A.B.y`"),
+            {},
+        )
+        self.assertEqual(list(self.check("`A.y`")), ["A.y"])
 
     def test_python_search_matches_ripgrep(self) -> None:
         text = "`Cslib.Demo.Pair.first` `nonceSignOracle` `Color.red`"
@@ -276,9 +407,20 @@ def ordinaryEncoder : Nat := 0
 
     # --- Base revision and CLI ----------------------------------------------------------------
 
+    def _git_env(self) -> dict[str, str]:
+        return {
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@t",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@t",
+        }
+
     def git(self, *args: str) -> str:
         return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True,
-                              text=True).stdout.strip()
+                              text=True, env=self._git_env()).stdout.strip()
 
     def commit(self, *args: str) -> None:
         self.git("-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
@@ -294,11 +436,30 @@ def ordinaryEncoder : Nat := 0
         self.commit("-m", "base")
         base = self.git("rev-parse", "HEAD")
         (self.root / "CslibFrontier/Demo/Old.lean").unlink()
-        found = self.check("Removes `Cslib.Old.old_lemma`; adds `brandNew`.", base=base)
+        found = self.check(
+            "Removes `Cslib.Old.old_lemma` and `CslibFrontier.Demo.Old` (`Demo.Old`); "
+            "adds `brandNew`.",
+            base=base,
+        )
         self.assertTrue(found["Cslib.Old.old_lemma"].removed)
+        self.assertTrue(found["CslibFrontier.Demo.Old"].removed)
+        self.assertTrue(found["Demo.Old"].removed)
         self.assertFalse(found["brandNew"].removed)
-        report = cpn.Report(["Cslib.Old.old_lemma", "brandNew"], list(found.values()), base)
+        report = cpn.Report(
+            ["Cslib.Old.old_lemma", "CslibFrontier.Demo.Old", "Demo.Old", "brandNew"],
+            list(found.values()),
+            base,
+        )
         self.assertEqual([f.token for f in report.unexplained], ["brandNew"])
+        # Deleted module name passes `--strict` when compared against `base`.
+        body_file = self.root / "pr.md"
+        body_file.write_text("Deletes `CslibFrontier.Demo.Old` and `Demo.Old`.", encoding="utf-8")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(
+                cpn.main(["--file", str(body_file), "--strict", "--no-core", "--root",
+                          str(self.root), "--base", base], root=self.root),
+                0,
+            )
 
     def test_enc_structure_replacement_does_not_report_generated_names_removed(self) -> None:
         path = "CslibFrontier/Crypto/VOLE/Encoding.lean"
@@ -358,15 +519,19 @@ def ordinaryEncoder : Nat := 0
                 target = repo / path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(content, encoding="utf-8")
-            env = {**cpn.os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
-                   "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+            env = self._git_env()
             subprocess.run(["git", "init", "-q"], cwd=repo, check=True, env=env)
             subprocess.run(["git", "add", "."], cwd=repo, check=True, env=env)
             subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init"],
                            cwd=repo, check=True, env=env)
-            rev = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+            rev = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True,
+                                          env=env).strip()
             if tag:
-                subprocess.run(["git", "tag", tag], cwd=repo, check=True, env=env)
+                subprocess.run(
+                    ["git", "-c", "tag.gpgSign=false", "-c", "tag.forceSignAnnotated=false",
+                     "tag", tag],
+                    cwd=repo, check=True, env=env,
+                )
             return repo.as_uri(), rev
 
         pkg_url, pkg_rev = make_git_repo(

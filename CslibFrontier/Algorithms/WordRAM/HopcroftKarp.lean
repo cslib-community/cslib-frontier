@@ -14,9 +14,9 @@ import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.BFS
 import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.DFS
 import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.Internal
 import CslibFrontier.Computability.WordRAM.Allocation
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.InputArray
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Tactic.Linarith
 
@@ -114,26 +114,6 @@ open Cslib.Algorithms.WordRAM.HopcroftKarp.Internal
 
 private abbrev fillConst (baseReg lenReg valReg : Fin 34) : Code .standard 34 :=
   Cslib.WordRAM.fillConst baseReg lenReg valReg one idx addr
-
-private theorem exec_fillConst {w : ℕ} (baseReg lenReg valReg : Fin 34)
-    (hb_lt : baseReg.val < 28) (hl_lt : lenReg.val < 28) (hv_lt : valReg.val < 28)
-    (x : Data 34) (h1 : x.regs one = 1)
-    (hfit_end : Fits w (x.regs baseReg + x.regs lenReg))
-    (hfit_len : Fits w (x.regs lenReg)) :
-    ∃ y, ExecWithin w (fillConst baseReg lenReg valReg) x y (5 * x.regs lenReg + 3) ∧
-      (∀ i : Fin 34, i.val < 28 → y.regs i = x.regs i) ∧
-      (∀ k < x.regs lenReg, y.mem (x.regs baseReg + k) = x.regs valReg) ∧
-      (∀ a, ¬(x.regs baseReg ≤ a ∧ a < x.regs baseReg + x.regs lenReg) → y.mem a = x.mem a) := by
-  have hne : ∀ j : Fin 34, j.val < 28 → idx ≠ j ∧ addr ≠ j := fun j hj =>
-    ⟨fun h => by subst h; simp at hj, fun h => by subst h; simp at hj⟩
-  obtain ⟨y, he, hr, _, hmem⟩ := Cslib.WordRAM.fillConst_exec (w := w)
-    (base := baseReg) (len := lenReg) (val := valReg) (one := one) (idx := idx) (addr := addr)
-    (hne baseReg hb_lt).1 (hne lenReg hl_lt).1 (hne valReg hv_lt).1 (by decide)
-    (hne baseReg hb_lt).2 (hne lenReg hl_lt).2 (hne valReg hv_lt).2 (by decide) (by decide)
-    h1 hfit_end hfit_len
-  exact ⟨y, he.within, fun i hi => hr i (hne i hi).1.symm (hne i hi).2.symm,
-    fun k hk => by rw [hmem]; exact fill_of_owns ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hk _⟩,
-    fun a ha => by rw [hmem]; exact fill_of_not_owns ha⟩
 
 private def phaseRoundBody : Code .standard 34 :=
   .seq bfsCode
@@ -241,7 +221,7 @@ private theorem exec_phaseLoop {w bOff : ℕ} {inst : SparseInstance} :
       have hstop : ExecWithin w (ram[ phaseActive ← zero ] : Code .standard 34)
           x₁ (x₁.set phaseActive 0) 1 := by
         refine WP.execWithin ?_
-        wram_exec [hb₁.hzero]
+        wram_exec * [hb₁.hzero]
         rfl
       have he_br := hstop.branch_neg (pos := dfsPhaseCode) hc_rf
       have hc_exit : ¬(Cond.eq phaseActive one).Holds (x₁.set phaseActive 0) := by
@@ -282,50 +262,44 @@ theorem core_exec {w bOff : ℕ} (inst : SparseInstance) (x : Data 34)
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + 4 * inst.r + 6 * inst.m + 6) →
         y.mem a = x.mem a) := by
-  obtain ⟨x₁, he₁, hr₁, hfill₁, hf₁⟩ := exec_fillConst bColMateReg rr rm
-    (by decide) (by decide) (by decide) x hb.hone
-    (by rw [hb.hbColMate, hb.hrr]; exact hfit.of_le (by omega))
-    (by rw [hb.hrr]; exact hfit.of_le (by omega))
-  rw [hb.hrr] at he₁ hfill₁
-  rw [hb.hbColMate, hb.hrm] at hfill₁
-  rw [hb.hbColMate, hb.hrr] at hf₁
-  have hb₁ : BaseRegs inst bOff x₁ := hb.of_eq fun i hi => hr₁ i (by omega)
-  have hs₂ : ∃ x₂, ExecWithin w (ram[ phaseActive ← one ] : Code .standard 34) x₁ x₂ 1 ∧
-      x₂ = x₁.set phaseActive 1 := by
-    refine WP.exists_execWithin ?_
-    wram_exec [hb₁.hone]
-    rfl
-  obtain ⟨x₂, he₂, rfl⟩ := hs₂
-  let x₂ := x₁.set phaseActive 1
-  have hb₂ : BaseRegs inst bOff x₂ := hb₁.of_eq fun i hi => by dsimp only [x₂]; wram_simp
-  have hcsr₂ : CSRMem inst bOff x₂.mem := hcsr.of_outside fun a ha => hf₁ a (by omega)
-  have hmate₂ : MateMem inst bOff (Vector.replicate inst.r none) x₂.mem := fun v' => by
-    simp only [x₂, Data.set, vget_replicate, encodeOptFin]
-    exact hfill₁ v'.val v'.isLt
+  have hfill : ∃ y, ExecWithin w (fillConst bColMateReg rr rm) x y (5 * inst.r + 3) ∧
+      y.mem = fill x.mem (bOff + inst.m + 1 + inst.numEdges) inst.r inst.m := by
+    obtain ⟨y, he, -, -, hmem⟩ := Cslib.WordRAM.fillConst_exec (w := w)
+      (base := bColMateReg) (len := rr) (val := rm) (one := one) (idx := idx) (addr := addr)
+      (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by decide) (by decide) hb.hone
+      (by rw [hb.hbColMate, hb.hrr]; fits) (by rw [hb.hrr]; fits)
+    exact ⟨y, hb.hrr ▸ he.within, by rw [hmem, hb.hbColMate, hb.hrr, hb.hrm]⟩
   have hM₀ : IsMatching inst.graph
       (mateMatching (Vector.replicate inst.r (none : Option (Fin inst.m)))) := by
     rw [mateMatching_replicate_none]
     exact ⟨by simp, by simp, by simp⟩
   have hcard₀ : (mateMatching (Vector.replicate inst.r (none : Option (Fin inst.m)))).card = 0 := by
     rw [mateMatching_replicate_none]; rfl
-  obtain ⟨y, he₃, hr₃, hmate₃, hdM₃, hf₃⟩ :=
-    exec_phaseLoop (inst.m + 1) 0 (Vector.replicate inst.r none) hM₀ (by omega) x₂ hb₂ hcsr₂
-      hmate₂ (by dsimp only [x₂]; wram_simp) hfit
   have hph_bound :
       (hkLoop inst.graph inst.adj (inst.m + 1) 0 (Vector.replicate inst.r none)).phases ≤
         2 * Nat.sqrt inst.maxMatchingCard :=
     (hopcroftKarp_correct inst.bipAdjValid_graph).2.2.2
-  have he₃' : ExecWithin w (.loop (.eq phaseActive one) phaseRoundBody) x₂ y
-      (((hkLoop inst.graph inst.adj (inst.m + 1) 0
-          (Vector.replicate inst.r none)).phases + 1) *
-        roundTime inst.m inst.r inst.numEdges + 2) := by
-    simpa only [Nat.sub_zero] using he₃
   have hmul_le :
       ((hkLoop inst.graph inst.adj (inst.m + 1) 0 (Vector.replicate inst.r none)).phases + 1) *
         roundTime inst.m inst.r inst.numEdges ≤
       (2 * Nat.sqrt inst.maxMatchingCard + 1) * roundTime inst.m inst.r inst.numEdges :=
     Nat.mul_le_mul_right _ (by omega)
-  refine ⟨y, (he₁.seq (he₂.seq he₃')).mono ?_, hb₂.of_eq hr₃,
+  refine WP.exists_execWithin ?_
+  unfold coreCode
+  refine WP.seq ?_
+  wram_call hfill framed with v₁ m₁ rfl
+  wram_exec * [hb.hone]
+  have hcsr₂ : CSRMem inst bOff (fill x.mem (bOff + inst.m + 1 + inst.numEdges) inst.r inst.m) :=
+    hcsr.of_outside fun a ha => fill_of_not_owns fun h => by simp only [Block.Owns] at h; omega
+  have hmate₂ : MateMem inst bOff (Vector.replicate inst.r none)
+      (fill x.mem (bOff + inst.m + 1 + inst.numEdges) inst.r inst.m) := fun v' => by
+    simp only [vget_replicate, encodeOptFin]
+    exact fill_of_owns ⟨Nat.le_add_right _ _, Nat.add_lt_add_left v'.isLt _⟩
+  wram_call (exec_phaseLoop (inst.m + 1) 0 (Vector.replicate inst.r none) hM₀ (by omega) _
+    (by struct_frame hb) (by wram_simp [hcsr₂]) (by wram_simp [hmate₂]) (by wram_simp) hfit)
+    framed with v₂ m₂ ⟨_, hmate₃, hdM₃, hf₃⟩
+  refine ⟨?_, by struct_frame hb,
     hcsr₂.of_outside (fun a ha => hf₃ a (by omega)),
     fun v => by
       have hv := hmate₃ v
@@ -337,7 +311,7 @@ theorem core_exec {w bOff : ℕ} (inst : SparseInstance) (x : Data 34)
       cases h : vget (hkLoop inst.graph inst.adj (inst.m + 1) 0
           (Vector.replicate inst.r none)).dist u <;>
         simpa [encodeDist, h] using hu,
-    fun a ha => (hf₃ a ha).trans (hf₁ a (by omega))⟩
+    fun a ha => (hf₃ a ha).trans (fill_of_not_owns fun h => by simp only [Block.Owns] at h; omega)⟩
   simp only [coreTime, roundTime] at hmul_le ⊢
   omega
 
@@ -382,90 +356,10 @@ private theorem exec_emitMatchingCode {w bOff : ℕ} (inst : SparseInstance) (x 
       _ ≤ t := List.length_take_le _ _
   have hmw_len : ∀ t : ℕ, (mw t).length = 2 * (mp t).length := fun t => by
     simp [mw, List.length_flatMap, Nat.mul_comm]
-  have hs₀ : ∃ s₀, ExecWithin w (ram[ acc ← #0; idx ← #0 ] : Code .standard 34) x s₀ 2 ∧
-      s₀ = (x.set acc 0).set idx 0 := by
-    refine WP.exists_execWithin ?_
-    wram_exec
-    rfl
-  obtain ⟨s₀, he₀, rfl⟩ := hs₀
   let P (t : ℕ) (y : Data 34) : Prop :=
-    t ≤ inst.r ∧
-      (∀ i : Fin 34, i.val < 19 → y.regs i = x.regs i) ∧
-      y.regs acc = (mp t).length ∧
+    y.regs acc = (mp t).length ∧
       (∀ k : ℕ, (hk : k < (mw t).length) → y.mem (bOut + 1 + k) = (mw t)[k]'hk) ∧
       (∀ a, ¬(bOut + 1 ≤ a ∧ a < bOut + 1 + 2 * t) → y.mem a = x.mem a)
-  have hP₀ : P 0 ((x.set acc 0).set idx 0) :=
-    ⟨Nat.zero_le _, fun i hi => by wram_simp, by wram_simp; simp [mp],
-      fun _ hk => absurd hk (by simp [mw, mp]), fun _ _ => rfl⟩
-  have hbody (y : Data 34) (hy : P (y.regs idx) y) (hlt : y.regs idx < inst.r) :
-      ∃ y', ExecWithin w emitMatchingBody y y' 11 ∧ P (y.regs idx + 1) y' ∧
-        y'.regs idx = y.regs idx + 1 := by
-    obtain ⟨_, hr, hacc_y, hblk_y, hf_y⟩ := hy
-    have hby : BaseRegs inst bOff y := hb.of_eq hr
-    let v : Fin inst.r := ⟨y.regs idx, hlt⟩
-    have hmp_le : (mp (y.regs idx)).length ≤ y.regs idx := hmp_len (y.regs idx)
-    have hcm_v : y.mem (bOff + inst.m + 1 + inst.numEdges + y.regs idx) =
-        match vget mate v with | some u => u.val | none => inst.m := by
-      rw [hf_y _ (by dsimp only [bOut]; omega)]
-      exact hmate v
-    have hmp_succ : mp (y.regs idx + 1) =
-        match vget mate v with
-        | some u => mp (y.regs idx) ++ [(u, v)]
-        | none => mp (y.regs idx) := by
-      dsimp only [mp]
-      rw [List.take_succ_finRange hlt, List.filterMap_append]
-      cases h : vget mate v <;> simp [v, h]
-    refine WP.exists_execWithin ?_
-    unfold emitMatchingBody
-    cases hmv : vget mate v with
-    | none =>
-      rw [hmv] at hcm_v hmp_succ
-      have hnl : ¬inst.m < inst.m := Nat.lt_irrefl _
-      wram_exec [hby.hbColMate, hby.hrm, hby.hzero, hby.hone, hcm_v, hnl]
-      refine ⟨⟨by omega, fun i hi => by wram_simp [hr i hi],
-        by wram_simp [hacc_y, hmp_succ], fun k hk => ?_, fun a ha => ?_⟩, by wram_simp⟩
-      · have hk' : k < (mw (y.regs idx)).length := by simpa [mw, hmp_succ] using hk
-        simpa [mw, hmp_succ] using hblk_y k hk'
-      · wram_simp
-        exact hf_y a (by omega)
-    | some u =>
-      have hu_lt := u.isLt
-      rw [hmv] at hcm_v hmp_succ
-      have hby_ob : y.regs outBase = bOut := hby.houtBase
-      wram_exec [hby.hbColMate, hby.hrm, hby.htwo, hby_ob, hby.hone, hacc_y, hcm_v, hu_lt]
-      have hmw_succ : mw (y.regs idx + 1) = mw (y.regs idx) ++ [u.val, y.regs idx] := by
-        dsimp only [mw]
-        rw [hmp_succ, List.flatMap_append]
-        rfl
-      refine ⟨⟨by omega, fun i hi => by wram_simp [hr i hi],
-        by wram_simp; rw [hmp_succ, List.length_append, List.length_singleton],
-        fun k hk => ?_, fun a ha => ?_⟩, by wram_simp⟩
-      · have hmw_l := hmw_len (y.regs idx)
-        have hk_lt2 : k < 2 * (mp (y.regs idx)).length + 2 := by
-          have hk' := hk
-          rw [hmw_succ, List.length_append, hmw_l] at hk'
-          simpa using hk'
-        simp only [hmw_succ]
-        by_cases hk_old : k < (mw (y.regs idx)).length
-        · rw [List.getElem_append_left hk_old]
-          wram_simp
-          exact hblk_y k hk_old
-        · rw [List.getElem_append_right (Nat.le_of_not_lt hk_old)]
-          by_cases hk_eq : k = 2 * (mp (y.regs idx)).length
-          · subst hk_eq
-            wram_simp
-            simp [hmw_l]
-          · have hk_eq1 : k = 2 * (mp (y.regs idx)).length + 1 := by omega
-            subst hk_eq1
-            wram_simp
-            simp [hmw_l]
-      · wram_simp
-        exact hf_y a (by omega)
-  obtain ⟨y₁, hl, hPr, _⟩ := ExecWithin.loop_count P
-    (fun y hy => (hy.2.1 rr (by decide)).trans hb.hrr) hbody
-    (x := (x.set acc 0).set idx 0) (by simp) (by simpa using hP₀)
-  obtain ⟨_, hr₁, hacc₁, hblk₁, _⟩ := hPr
-  have hb₁ : BaseRegs inst bOff y₁ := hb.of_eq hr₁
   have hmp_full : mp inst.r = inst.matchingPairs := by
     dsimp only [mp, mate]
     rw [List.take_of_length_le (by simp), SparseInstance.matchingPairs_eq_mate_filterMap]
@@ -473,40 +367,89 @@ private theorem exec_emitMatchingCode {w bOff : ℕ} (inst : SparseInstance) (x 
   have hmw_full : mw inst.r = inst.matchingWords := by
     dsimp only [mw, SparseInstance.matchingWords]
     rw [hmp_full]
-  have hacc_card : y₁.regs acc = inst.maxMatchingCard := by
-    rw [hacc₁, hmp_full, inst.length_matchingPairs]
   have hcard_le_r : inst.maxMatchingCard ≤ inst.r := by
     rw [← inst.length_matchingPairs, ← hmp_full]
     exact hmp_len inst.r
-  have hb₁_ob : y₁.regs outBase = bOut := hb₁.houtBase
-  have htail : ∃ z, ExecWithin w
-      (ram[ val2 ← two * acc; addr ← outBase; *addr ← val2 ] : Code .standard 34) y₁ z 3 ∧
-      z = ((y₁.set val2 (2 * inst.maxMatchingCard)).set addr bOut).write
-        bOut (2 * inst.maxMatchingCard) := by
-    refine WP.exists_execWithin ?_
-    wram_exec [hb₁.htwo, hb₁_ob, hacc_card]
-    rfl
-  obtain ⟨z, he_tail, rfl⟩ := htail
-  let z := ((y₁.set val2 (2 * inst.maxMatchingCard)).set addr bOut).write
-    bOut (2 * inst.maxMatchingCard)
-  have hbz : BaseRegs inst bOff z := hb₁.of_eq fun i hi => by dsimp only [z]; wram_simp
-  have hbz_ob : z.regs outBase = bOut := hbz.houtBase
-  have hout_z : outputList z.mem (z.regs outBase) = inst.matchingWords := by
-    rw [hbz_ob, outputList_eq_iff, inst.length_matchingWords]
-    refine ⟨by dsimp only [z]; wram_simp, fun i => ?_⟩
-    have hi_val : i.val < inst.matchingWords.length := i.isLt
-    have hi_mw : i.val < (mw inst.r).length := by rwa [hmw_full]
-    change z.mem (bOut + 1 + i.val) = inst.matchingWords[i.val]'hi_val
-    have hmem_i : z.mem (bOut + 1 + i.val) = y₁.mem (bOut + 1 + i.val) := by
-      dsimp only [z]
-      wram_simp
-    rw [hmem_i]
-    simpa [hmw_full] using hblk₁ i.val hi_mw
-  have hfit_out : Fits w (z.regs outBase + inst.matchingWords.length) := by
-    rw [hbz_ob, inst.length_matchingWords]
-    exact hfit.of_le (by omega)
-  exact ⟨z, (he₀.seq (hl.seq he_tail)).mono (by simp; omega), hbz, hout_z, hfit_out,
-    by dsimp only [z]; wram_simp [hacc_card]⟩
+  have hb_ob : x.regs outBase = bOut := hb.houtBase
+  refine WP.exists_execWithin ?_
+  unfold emitMatchingCode
+  wram_exec *
+  refine WP.loop_count (N := inst.r) (T := 11) P (by decide) (by wram_simp [hb.hrr])
+    (by wram_simp; exact Nat.zero_le _)
+    ⟨by wram_simp; simp [mp], fun _ hk => absurd hk (by simp [mw, mp]), fun _ _ => rfl⟩ ?_ ?_
+  · intro t hlt v m ht_eq ⟨hacc_y, hblk_y, hf_y⟩
+    wram_simp at ht_eq hacc_y hblk_y hf_y
+    let u₀ : Fin inst.r := ⟨t, hlt⟩
+    have hmp_le : (mp t).length ≤ t := hmp_len t
+    have hcm_v : m (bOff + inst.m + 1 + inst.numEdges + t) =
+        match vget mate u₀ with | some u => u.val | none => inst.m := by
+      rw [hf_y _ (by dsimp only [bOut]; omega)]
+      exact hmate u₀
+    have hmp_succ : mp (t + 1) =
+        match vget mate u₀ with
+        | some u => mp t ++ [(u, u₀)]
+        | none => mp t := by
+      dsimp only [mp]
+      rw [List.take_succ_finRange hlt, List.filterMap_append]
+      cases h : vget mate u₀ <;> simp [u₀, h]
+    unfold emitMatchingBody
+    cases hmv : vget mate u₀ with
+    | none =>
+      rw [hmv] at hcm_v hmp_succ
+      have hnl : ¬inst.m < inst.m := Nat.lt_irrefl _
+      wram_exec * [hb.hbColMate, hb.hrm, hb.hzero, hb.hone, ht_eq, hcm_v, hnl]
+      refine ⟨by wram_simp, by wram_simp [hacc_y, hmp_succ], fun k hk => ?_, fun a ha => ?_⟩
+      · have hk' : k < (mw t).length := by simpa [mw, hmp_succ] using hk
+        simpa [mw, hmp_succ, Data.havoc_mem] using hblk_y k hk'
+      · wram_simp
+        exact hf_y a (by omega)
+    | some u =>
+      have hu_lt := u.isLt
+      rw [hmv] at hcm_v hmp_succ
+      wram_exec * [hb.hbColMate, hb.hrm, hb.htwo, hb_ob, hb.hone, ht_eq, hacc_y, hcm_v, hu_lt]
+      have hmw_succ : mw (t + 1) = mw t ++ [u.val, t] := by
+        dsimp only [mw]
+        rw [hmp_succ, List.flatMap_append]
+        rfl
+      refine ⟨by wram_simp,
+        by wram_simp; rw [hmp_succ, List.length_append, List.length_singleton],
+        fun k hk => ?_, fun a ha => ?_⟩
+      · have hmw_l := hmw_len t
+        have hk_lt2 : k < 2 * (mp t).length + 2 := by
+          have hk' := hk
+          rw [hmw_succ, List.length_append, hmw_l] at hk'
+          simpa using hk'
+        simp only [hmw_succ]
+        by_cases hk_old : k < (mw t).length
+        · rw [List.getElem_append_left hk_old]
+          wram_simp
+          exact hblk_y k hk_old
+        · rw [List.getElem_append_right (Nat.le_of_not_lt hk_old)]
+          by_cases hk_eq : k = 2 * (mp t).length
+          · subst hk_eq
+            wram_simp
+            simp [hmw_l]
+          · have hk_eq1 : k = 2 * (mp t).length + 1 := by omega
+            subst hk_eq1
+            wram_simp
+            simp [hmw_l]
+      · wram_simp
+        exact hf_y a (by omega)
+  · intro v m _ ⟨hacc₁, hblk₁, _⟩
+    wram_simp at hacc₁ hblk₁
+    have hacc_card : v acc = inst.maxMatchingCard := by
+      rw [hacc₁, hmp_full, inst.length_matchingPairs]
+    wram_exec * [hb.htwo, hb_ob, hacc_card]
+    refine ⟨by struct_frame hb, ?_, ?_, by wram_simp [hacc_card]⟩
+    · wram_simp [hb_ob, outputList_eq_iff, inst.length_matchingWords]
+      refine ⟨Function.update_self _ _ _, fun i => ?_⟩
+      have hi_mw : i.val < (mw inst.r).length := by rw [hmw_full]; exact i.isLt
+      change Function.update m bOut (2 * inst.maxMatchingCard) (bOut + 1 + i.val) =
+        inst.matchingWords[i.val]
+      rw [Function.update_of_ne (by omega)]
+      simpa [hmw_full] using hblk₁ i.val hi_mw
+    · wram_simp [hb_ob, inst.length_matchingWords]
+      fits
 
 /-! ## End-to-end `State.init` sparse CSR endpoints -/
 
@@ -596,40 +539,27 @@ private theorem exec_sparseCode {w : ℕ} (inst : SparseInstance) (hw : Fits w i
       outputList z.mem (z.regs outBase) = inst.matchingWords ∧
       Fits w (z.regs outBase + inst.matchingWords.length) ∧
       z.regs acc = inst.maxMatchingCard := by
-  have hfit_all : Fits w (3 + 7 * inst.m + 6 * inst.r + inst.numEdges + 8) :=
-    hw.of_le (by unfold SparseInstance.wordBound; omega)
+  unfold SparseInstance.wordBound at hw
+  have hfit_all : Fits w (3 + 7 * inst.m + 6 * inst.r + inst.numEdges + 8) := by fits
   have hm_mem : (Data.init inst.encode : Data 34).mem 1 = inst.m := rfl
   have hr_mem : (Data.init inst.encode : Data 34).mem 2 = inst.r := rfl
   have hE_mem : (Data.init inst.encode : Data 34).mem (3 + inst.m) = inst.numEdges := by
     rw [sparse_init_mem_offset inst (le_refl inst.m), inst.offset_m]
-  have hs_pre : ∃ y₀, ExecWithin w (ram[
-      zero ← #0; one ← #1; two ← #2;
-      addr ← #1; rm ← *addr;
-      addr ← #2; rr ← *addr;
-      bOffReg ← #3;
-      addr ← bOffReg + rm; rE ← *addr ] : Code .standard 34) (Data.init inst.encode) y₀ 10 ∧
-      y₀.regs zero = 0 ∧ y₀.regs one = 1 ∧ y₀.regs two = 2 ∧
-      y₀.regs rm = inst.m ∧ y₀.regs rr = inst.r ∧ y₀.regs rE = inst.numEdges ∧
-      y₀.regs bOffReg = 3 ∧ y₀.mem = (Data.init inst.encode : Data 34).mem := by
-    refine WP.exists_execWithin ?_
-    wram_exec [hm_mem, hr_mem, hE_mem]
-    exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-      by wram_simp, by wram_simp, rfl⟩
-  obtain ⟨y₀, he_pre, h0, h1, h2, hrm, hrr, hrE, hbOff, hmem₀⟩ := hs_pre
-  obtain ⟨y₁, he_init, hb₁, hmem₁⟩ := exec_initBaseRegsFromCSR inst y₀ h0 h1 h2 hrm hrr hrE hbOff
-    (hfit_all.of_le (by omega))
+  refine WP.exists_execWithin ?_
+  unfold sparseCode sparseSetupCode
+  wram_exec * [hm_mem, hr_mem, hE_mem]
+  wram_call (exec_initBaseRegsFromCSR inst _ ..) with y₁ ⟨hb₁, hmem₁⟩
+  wram_simp at hmem₁
   have hcsr₁ : CSRMem inst 3 y₁.mem :=
-    { hoff := fun {u} hu => by rw [hmem₁, hmem₀]; exact sparse_init_mem_offset inst hu
+    { hoff := fun {u} hu => by rw [hmem₁]; exact sparse_init_mem_offset inst hu
       hedge := fun u {i} hi => by
-        rw [hmem₁, hmem₀]
+        rw [hmem₁]
         simpa [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc] using
           sparse_init_mem_edge inst u hi }
-  obtain ⟨y₂, he_core, hb₂, _, hmate₂, _, _⟩ := core_exec inst y₁ hb₁ hcsr₁
-    (hfit_all.of_le (by omega))
-  obtain ⟨z, he_emit, hbz, hout_z, hfit_out, hacc_z⟩ :=
-    exec_emitMatchingCode inst y₂ hb₂ hmate₂ hfit_all
-  refine ⟨z, ((he_pre.seq he_init).seq (he_core.seq he_emit)).mono ?_,
-    hbz, hout_z, hfit_out, hacc_z⟩
+  wram_call (core_exec inst y₁ hb₁ hcsr₁ (by fits)) with y₂ ⟨hb₂, _, hmate₂, _, _⟩
+  wram_call (exec_emitMatchingCode inst y₂ hb₂ hmate₂ hfit_all)
+    with z ⟨hbz, hout_z, hfit_out, hacc_z⟩
+  refine ⟨?_, hbz, hout_z, hfit_out, hacc_z⟩
   unfold sparseTime coreTime
   omega
 
@@ -686,11 +616,11 @@ theorem executes_sparsePerfect {w : ℕ} (inst : SparseInstance) (hw : Fits w in
     unfold checkPerfectTail
     by_cases hmr : inst.m = inst.r
     · by_cases hcm : inst.maxMatchingCard = inst.m
-      · wram_exec [hbz.hrm, hbz.hrr, hbz.hone, hacc_z, hmr, hcm]
+      · wram_exec * [hbz.hrm, hbz.hrr, hbz.hone, hacc_z, hmr, hcm]
         wram_simp; simp [hmr, hcm]
-      · wram_exec [hbz.hrm, hbz.hrr, hbz.hzero, hacc_z, hmr, hcm]
+      · wram_exec * [hbz.hrm, hbz.hrr, hbz.hzero, hacc_z, hmr, hcm]
         wram_simp; simp [hcm]
-    · wram_exec [hbz.hrm, hbz.hrr, hbz.hzero, hmr]
+    · wram_exec * [hbz.hrm, hbz.hrr, hbz.hzero, hmr]
       wram_simp; simp [hmr]
   obtain ⟨z', he_t, hacc'⟩ := htail
   obtain ⟨t, ht, hex⟩ := he_sp.seq he_t
@@ -751,23 +681,26 @@ private theorem exec_denseCode {w : ℕ} (inst : DenseInstance) (hw : Fits w ins
       outputList z.mem (z.regs outBase) = inst.matchingWords ∧
       Fits w (z.regs outBase + inst.matchingWords.length) ∧
       z.regs acc = inst.maxMatchingCard := by
+  have hw' : Fits w (2 * (inst.m * inst.r) + 8 * inst.m + 6 * inst.r + 14) := by
+    simpa only [DenseInstance.wordBound, Nat.mul_assoc] using hw
   have hfit_all : Fits w ((3 + inst.m * inst.r) + 7 * inst.m + 6 * inst.r +
-      inst.m * inst.r + 8) := hw.of_le (by unfold DenseInstance.wordBound; nlinarith)
+      inst.m * inst.r + 8) := by fits
   obtain ⟨y₁, he_setup, hb₁, hcsr₁⟩ :=
-    exec_matrixSetupCode (m := inst.m) (r := inst.r) false (fun h => by cases h)
+    exec_matrixSetupCode (w := w) (m := inst.m) (r := inst.r) false (fun h => by cases h)
       inst.graph inst.encode rfl (fun _ => rfl)
-      (fun u v => dense_init_mem_entry inst u v) (hfit_all.of_le (by simp; omega))
+      (fun u v => dense_init_mem_entry inst u v)
+      (by simp only [Bool.false_eq_true, ↓reduceIte]; fits)
   have hE_le : inst.toSparse.numEdges ≤ inst.m * inst.r := inst.numEdges_toSparse_le
   have hfit_core : Fits w ((3 + inst.m * inst.r) + 7 * inst.toSparse.m + 5 * inst.toSparse.r +
       inst.toSparse.numEdges + 8) := by
     change Fits w ((3 + inst.m * inst.r) + 7 * inst.m + 5 * inst.r +
       inst.toSparse.numEdges + 8)
-    exact hfit_all.of_le (by omega)
+    fits
   have hfit_emit : Fits w ((3 + inst.m * inst.r) + 7 * inst.toSparse.m + 6 * inst.toSparse.r +
       inst.toSparse.numEdges + 8) := by
     change Fits w ((3 + inst.m * inst.r) + 7 * inst.m + 6 * inst.r +
       inst.toSparse.numEdges + 8)
-    exact hfit_all.of_le (by omega)
+    fits
   obtain ⟨y₂, he_core, hb₂, _, hmate₂, _, _⟩ := core_exec inst.toSparse y₁ hb₁ hcsr₁ hfit_core
   obtain ⟨z, he_emit, _, hout_z, hfit_out, hacc_z⟩ :=
     exec_emitMatchingCode inst.toSparse y₂ hb₂ hmate₂ hfit_emit

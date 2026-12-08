@@ -47,13 +47,13 @@ theorem length_runFrom_prepareWords_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin
       (prepareWords e ⟨w.length, b, σ, i, words⟩) t)).length ≤
       (words.previous.length + 1) +
         (2 * (Gate.encContext
-          (positive, negative, ScheduleRead.fullrow k (σ, i))).length + 2 +
+          ⟨positive, negative, ScheduleRead.fullrow k (σ, i)⟩).length + 2 +
           1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
             Nat.card OutputSummary + 1)) := by
   let ports := ScheduleRead.providerMap k (σ, i)
   rcases horigin : ScheduleRead.origin k 0 (σ, i) with ⟨positive, negative⟩
   dsimp only
-  cases hc : Providers.Labels.combine e (b, ports, words.previous, words.providers) with
+  cases hc : Providers.Labels.combine e ⟨b, ports, words.previous, words.providers⟩ with
   | none =>
     rw [prepareWords_eq_of_combined_none e w.length b σ i words hc,
       CheckedGate.runFrom_inl]
@@ -79,7 +79,7 @@ theorem length_runFrom_prepare_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
       (prepare e ⟨w.length, b, σ, i, limit, counter, stride⟩) t)).length ≤
       (Encoding.width k s b + 1) +
         (2 * (Gate.encContext
-          (positive, negative, ScheduleRead.fullrow k (σ, i))).length + 2 +
+          ⟨positive, negative, ScheduleRead.fullrow k (σ, i)⟩).length + 2 +
           1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
             Nat.card OutputSummary + 1)) := by
   have h := length_runFrom_prepareWords_le M e w b σ i t
@@ -97,8 +97,8 @@ theorem halted_runFrom_prepareWords (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
     (w : List Bool) (N b σ i : ℕ) (words : Assignments.Words k) :
     (CheckedGate.machine M e).halted ((CheckedGate.machine M e).runFrom w
       (prepareWords e ⟨N, b, σ, i, words⟩) b) = true := by
-  cases hc : Providers.Labels.combine e (b, ScheduleRead.providerMap k (σ, i),
-      words.previous, words.providers) with
+  cases hc : Providers.Labels.combine e ⟨b, ScheduleRead.providerMap k (σ, i),
+      words.previous, words.providers⟩ with
   | none =>
     rw [prepareWords_eq_of_combined_none e N b σ i words hc, CheckedGate.runFrom_inl]
     rfl

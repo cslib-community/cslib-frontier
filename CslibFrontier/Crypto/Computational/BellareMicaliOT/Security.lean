@@ -159,10 +159,10 @@ theorem advantage_bmOTReceiverPrivacyGame_le (F : PrimeOrderGroupFamily)
     (distinguish : ℕ → F.Desc → List Bool → BMOTReceiverMsg → Game) (n : ℕ) :
     Game.advantage (bmOTReceiverPrivacyGame F setup chooseCRS distinguish false n)
       (bmOTReceiverPrivacyGame F setup chooseCRS distinguish true n) ≤ 2 / 2 ^ n := by
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d =>
-    Game.advantage_bind_le_nnreal (ProbComp.eval (chooseCRS n d)) _ _ fun ⟨C, st⟩ => ?_
-  exact Game.advantage_bind_le_of_closeTo (closeTo_bmOTReceiverQuery_choice F n d C)
-    (distinguish n d st)
+  unfold bmOTReceiverPrivacyGame
+  peel_binds d crs
+  exact Game.advantage_bind_le_of_closeTo (closeTo_bmOTReceiverQuery_choice F n d crs.1)
+    (distinguish n d crs.2)
 
 /-- **Unconditional receiver privacy**: against every (possibly unbounded, malicious) sender
 choosing any CRS group element `C : F.Carrier d`, the choice-bit distinguishing advantage is
@@ -878,8 +878,7 @@ private theorem bmOT_malicious_real_advantage_ideal (F : DecodablePrimeOrderGrou
     Game.advantage_bind_le_nnreal _ _ _ fun c =>
       F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_triple_le n d (K c)
   rw [hreal_eq, ← hU_eq]
-  calc _ ≤ 1 / 2 ^ n + 3 / 2 ^ n := (Game.advantage_triangle _ _ _).trans (add_le_add h1 h2)
-    _ = 4 / 2 ^ n := by rw [← add_div]; norm_num
+  game_trans using [h1, h2]
 
 private noncomputable def bmOTMaliciousCDHIdeal (F : DecodablePrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) (R : BMOTMaliciousReceiver F.toPrimeOrderGroupFamily) : Game :=
@@ -970,12 +969,10 @@ private theorem bmOT_malicious_cdhIdeal_advantage_cdhWord (F : DecodablePrimeOrd
       (F.toPrimeOrderGroupFamily.cdhWordGame setup
         (bmOTMaliciousToWordCDHAdversary F R) n) ≤ 2 / 2 ^ n := by
   unfold PrimeOrderGroupFamily.cdhWordGame Game.withSetup
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+  peel_binds d
   simp only [bmOTMaliciousCDHIdeal, bmOTMaliciousToWordCDHAdversary, ProbComp.eval_bind,
     ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun c =>
-    Game.advantage_bind_le_nnreal _ _ _ fun r =>
-      Game.advantage_bind_le_nnreal _ _ _ fun ch => ?_
+  peel_binds c r ch
   by_cases hv : bmOTValidQuery F d (F.encode d (c • F.generator d)) ch.query = true
   · simp only [hv, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
       F.encodeElGamalPublicKey_eq_encode, pmf_norm]

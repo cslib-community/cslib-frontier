@@ -631,13 +631,13 @@ noncomputable def criticalCoordinateEquations {α : Type} {n : α → ℕ}
     (hi : ComputableInPolyTime (fun w => (i w).val) enc encNat) :
     let Q (w : α) := (Polynomial.Bivariate.swap (parametricCoordinatePolynomial
       (by omega : 1 ≤ d w + 1) (F w) (hF w) (i w))).leadingCoeff
-    Controlled (fun w => (MvPolynomial.uniqueAlgEquiv ℤ (Fin 1)).symm (Q w)) enc (a + 18) := by
-  intro Q
+    Controlled (fun w => (MvPolynomial.uniqueAlgEquiv ℤ (Fin 1)).symm (Q w)) enc (a + 18) :=
+  let Q (w : α) := (Polynomial.Bivariate.swap (parametricCoordinatePolynomial
+    (by omega : 1 ≤ d w + 1) (F w) (hF w) (i w))).leadingCoeff
   have hell := binary_add' hd (.const 1)
   have hb (w : α) := leadingCoeff_swap_parametricCoordinatePolynomial_bounds
     (Nat.succ_le_succ (hdpos w)) (F w) (hF w) (C.mass_le w) (i w)
-  refine {
-    arity_computable := .const 1
+  { arity_computable := .const 1
     degreeBound := fun w => (d w + 1) ^ n w
     degree_computable := binary_pow' hell C.arity_computable
     degree_le := fun w => (univariate_bounds (Q w)).1.trans (hb w).1
@@ -649,26 +649,23 @@ noncomputable def criticalCoordinateEquations {α : Type} {n : α → ℕ}
     cutoff := fun w => leadingCoordinateCutoff (n w) (d w) (C.cutoff w)
     cutoff_computable := leadingCoordinateCutoff_polyTime C.arity_computable hd C.cutoff_computable
     evaluate := fun (w, p, z) => C.criticalCoordinateLeadingValue i hF (w, p, z.getD 0 0) % p
-    evaluate_mem := ?_
-    evaluate_eq := ?_
-  }
-  · let args := encProd encNat (encList encNat)
-    have hw := fst enc args
-    have hargs := snd enc args
-    have hp := (fst encNat (encList encNat)).comp hargs
-    have hz := (listGetD (encA := encNat) 0).comp
-      (((snd encNat (encList encNat)).comp hargs).prod (.const 0))
-    have hres := CountingFunction.preprocess (C.criticalCoordinateLeadingValue_mem E i hdpos hF
-      hd hi) (hw.prod (hp.prod hz))
-    exact CountingFunction.map (CountingFunction.prod hres (CountingFunction.of_polyTime hp))
-      binary_mod
-  · intro w p z hp hc
-    let : Fact p.Prime := ⟨hp⟩
-    obtain ⟨hsource, hK, hdegree, hparam⟩ := leadingCoordinateCutoff_spec hc
-    have hr := C.criticalCoordinateLeadingValue_cast i hF w (hdpos w) (z.getD 0 0)
-      hsource hK hdegree hparam
-    rw [evaluation_univariate]
-    simpa only [ZMod.val_natCast] using congrArg ZMod.val hr
+    evaluate_mem :=
+      let args := encProd encNat (encList encNat)
+      have hw := fst enc args
+      have hargs := snd enc args
+      have hp := (fst encNat (encList encNat)).comp hargs
+      have hz := (listGetD (encA := encNat) 0).comp
+        (((snd encNat (encList encNat)).comp hargs).prod (.const 0))
+      have hres := CountingFunction.preprocess (C.criticalCoordinateLeadingValue_mem E i hdpos hF
+        hd hi) (hw.prod (hp.prod hz))
+      CountingFunction.map (CountingFunction.prod hres (CountingFunction.of_polyTime hp)) binary_mod
+    evaluate_eq := fun w p z hp hc => by
+      let : Fact p.Prime := ⟨hp⟩
+      obtain ⟨hsource, hK, hdegree, hparam⟩ := leadingCoordinateCutoff_spec hc
+      have hr := C.criticalCoordinateLeadingValue_cast i hF w (hdpos w) (z.getD 0 0)
+        hsource hK hdegree hparam
+      rw [evaluation_univariate]
+      simpa only [ZMod.val_natCast] using congrArg ZMod.val hr }
 
 /-- The coordinate-equation bounds depend only on the arity, deformation degree,
 source norm exponent and source prime cutoff. -/
@@ -706,8 +703,10 @@ noncomputable def criticalCoordinateFingerprintLabels {α : Type} {n : α → �
     let b (w : α) := parametricCoordinateCoeffNormExponent (n w) (d w + 1) (C.massExponent w)
     Controlled (fun w => (MvPolynomial.uniqueAlgEquiv ℤ (Fin 1)).symm
       (Polynomial.fingerprintIntegerRootLabel (Polynomial.Bivariate.swap (P w)).leadingCoeff
-        1 (D w) (b w) (μ w) (t w) (target w))) enc (a + 20) := by
-  intro P D b
+        1 (D w) (b w) (μ w) (t w) (target w))) enc (a + 20) :=
+  let P (w : α) := parametricCoordinatePolynomial (by omega : 1 ≤ d w + 1) (F w) (hF w) (i w)
+  let D (w : α) := (d w + 1) ^ n w
+  let b (w : α) := parametricCoordinateCoeffNormExponent (n w) (d w + 1) (C.massExponent w)
   let L (w : α) := Polynomial.fingerprintIntegerRootLabel
     (Polynomial.Bivariate.swap (P w)).leadingCoeff 1 (D w) (b w) (μ w) (t w) (target w)
   let B (w : α) := Polynomial.derivativeRootLabelPrecision (D w) (b w)
@@ -738,48 +737,44 @@ noncomputable def criticalCoordinateFingerprintLabels {α : Type} {n : α → �
     · unfold Polynomial.fingerprintLabelNormExponent
       have hsize := Nat.size_le_size hweight
       gcongr
-  refine {
-    arity_computable := .const 1
+  { arity_computable := .const 1
     degreeBound := fun w => Polynomial.fingerprintLabelDegreeBound (D w) (B w) (M w) (D w)
     degree_computable := binary_mul' (.const 2)
       (binary_mul' hslots (binary_mul' (binary_mul' hscale hprecision) hD))
     degree_le := fun w => (univariate_bounds (L w)).1.trans (hL w).1
     massExponent := fun w => Polynomial.fingerprintLabelNormExponent (D w) (B w) (M w) (β w)
-    mass_computable := ?_
+    mass_computable :=
+      have hsize := unary_to_binary.comp (binary_size.comp hM)
+      have hterm := binary_mul' (binary_mul' hscale hprecision) (binary_add' hprecision hβ)
+      binary_add'
+        (binary_mul' (.const 2) (binary_add'
+          (binary_add' hsize (binary_mul' hslots (binary_add' hterm (.const 1)))) (.const 1)))
+        (.const 4)
     mass_le := fun w => (univariate_bounds (L w)).2.trans_le (hL w).2
     cutoff := fun w => leadingCoordinateCutoff (n w) (d w) (C.cutoff w)
     cutoff_computable := leadingCoordinateCutoff_polyTime C.arity_computable hd C.cutoff_computable
     evaluate := fun (w, p, z) =>
       C.criticalCoordinateFingerprintLabelResidue i hF w p (μ w) (t w) (z.getD 0 0) (target w) % p
-    evaluate_mem := ?_
-    evaluate_eq := ?_
-  }
-  · have hsize := unary_to_binary.comp (binary_size.comp hM)
-    have hterm := binary_mul' (binary_mul' hscale hprecision) (binary_add' hprecision hβ)
-    exact binary_add'
-      (binary_mul' (.const 2) (binary_add'
-        (binary_add' hsize (binary_mul' hslots (binary_add' hterm (.const 1)))) (.const 1)))
-      (.const 4)
-  · let args := encProd encNat (encList encNat)
-    have hw := fst enc args
-    have hargs := snd enc args
-    have hp := (fst encNat (encList encNat)).comp hargs
-    have hz := (listGetD (encA := encNat) 0).comp
-      (((snd encNat (encList encNat)).comp hargs).prod (.const 0))
-    let CQ := C.preprocess (fun q : α × (ℕ × List ℕ) => q.1) hw
-    have hres := CQ.criticalCoordinateFingerprintLabelResidue_mem
-      (Decoder.pair E (Decoder.pair Decoder.nat (Decoder.list Decoder.nat)))
-      (fun q => i q.1) (fun q => hdpos q.1) (fun q => hF q.1)
-      (hd.comp hw) (hi.comp hw) hp (hμ.comp hw) (ht.comp hw) hz (htarget.comp hw)
-    exact CountingFunction.map (CountingFunction.prod hres (CountingFunction.of_polyTime hp))
-      binary_mod
-  · intro w p z hp hc
-    let : Fact p.Prime := ⟨hp⟩
-    obtain ⟨hsource, hK, hdegree, hparam⟩ := leadingCoordinateCutoff_spec hc
-    have hr := C.criticalCoordinateFingerprintLabelResidue_cast i hF w (hdpos w)
-      (μ w) (t w) (z.getD 0 0) (Nat.ne_of_gt (hμpos w)) (target w) hsource hK hdegree hparam
-    rw [evaluation_univariate]
-    simpa only [ZMod.val_natCast] using congrArg ZMod.val hr
+    evaluate_mem :=
+      let args := encProd encNat (encList encNat)
+      have hw := fst enc args
+      have hargs := snd enc args
+      have hp := (fst encNat (encList encNat)).comp hargs
+      have hz := (listGetD (encA := encNat) 0).comp
+        (((snd encNat (encList encNat)).comp hargs).prod (.const 0))
+      let CQ := C.preprocess (fun q : α × (ℕ × List ℕ) => q.1) hw
+      have hres := CQ.criticalCoordinateFingerprintLabelResidue_mem
+        (Decoder.pair E (Decoder.pair Decoder.nat (Decoder.list Decoder.nat)))
+        (fun q => i q.1) (fun q => hdpos q.1) (fun q => hF q.1)
+        (hd.comp hw) (hi.comp hw) hp (hμ.comp hw) (ht.comp hw) hz (htarget.comp hw)
+      CountingFunction.map (CountingFunction.prod hres (CountingFunction.of_polyTime hp)) binary_mod
+    evaluate_eq := fun w p z hp hc => by
+      let : Fact p.Prime := ⟨hp⟩
+      obtain ⟨hsource, hK, hdegree, hparam⟩ := leadingCoordinateCutoff_spec hc
+      have hr := C.criticalCoordinateFingerprintLabelResidue_cast i hF w (hdpos w)
+        (μ w) (t w) (z.getD 0 0) (Nat.ne_of_gt (hμpos w)) (target w) hsource hK hdegree hparam
+      rw [evaluation_univariate]
+      simpa only [ZMod.val_natCast] using congrArg ZMod.val hr }
 
 /-- The fingerprint bounds depend only on the source arity, deformation degree, source
 norm exponent and cutoff, and the common modulus bound. -/

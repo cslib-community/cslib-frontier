@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # An Arthur–Merlin protocol for languages reducing to Statistical Difference
@@ -94,20 +95,10 @@ private theorem round_probability (x : SDInstance) (P : Prover Unit) :
         (P.guessProb P.init (List.ofFn y) true).toReal)) / 2 := by
   rw [round, acceptProb_guessingRound]
   simp only [eval_message, Probability.PMF.tsum_map_mul, tsum_fintype, circuit,
-    Bool.false_eq_true, ↓reduceIte, ← Finset.sum_add_distrib, ENNReal.toReal_div,
-    ENNReal.toReal_ofNat]
-  congr 1
+    Bool.false_eq_true, ↓reduceIte, ← Finset.sum_add_distrib]
   have hfin (y : BitString x.outputs) (b : Bool) : P.guessProb P.init (List.ofFn y) b ≠ ⊤ :=
     PMF.apply_ne_top _ _
-  rw [ENNReal.toReal_sum]
-  · apply Finset.sum_congr rfl
-    intro y _
-    rw [ENNReal.toReal_add (ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (hfin y false))
-      (ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (hfin y true)),
-      ENNReal.toReal_mul, ENNReal.toReal_mul]
-  · intro y _
-    exact ENNReal.add_ne_top.mpr ⟨ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (hfin y false),
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (hfin y true)⟩
+  ennreal_to_real
 
 private theorem round_probability_le (x : SDInstance) (P : Prover Unit) :
     (acceptProb x.round P).toReal ≤ (1 + x.distance) / 2 := by
@@ -115,10 +106,9 @@ private theorem round_probability_le (x : SDInstance) (P : Prover Unit) :
   gcongr with y
   let q := fun b => P.guessProb P.init (List.ofFn y) b
   have hn (b : Bool) : q b ≠ ⊤ := PMF.apply_ne_top _ _
-  have h := ENNReal.toReal_mono (by simp : (1 : ENNReal) ≠ ⊤)
-    (P.guessProb_add_le_one P.init (List.ofFn y))
-  change (q false + q true).toReal ≤ _ at h
-  rw [ENNReal.toReal_add (hn _) (hn _), ENNReal.toReal_one] at h
+  have h := P.guessProb_add_le_one P.init (List.ofFn y)
+  change q false + q true ≤ 1 at h
+  ennreal_to_real at h
   calc
     _ ≤ max _ _ * (q false).toReal + max _ _ * (q true).toReal :=
       add_le_add (mul_le_mul_of_nonneg_right (le_max_left _ _) ENNReal.toReal_nonneg)
@@ -194,18 +184,16 @@ theorem reducibleToSD_subset_AM : ReducibleToSD enc ⊆ AM enc := by
         NNReal.coe_div, NNReal.coe_ofNat]
       norm_num
     · cases s
-      apply (ENNReal.toReal_le_toReal (ENNReal.div_ne_top (by simp) (by norm_num))
-        (show acceptProb (f a).round (f a).best ≠ ⊤ from PMF.apply_ne_top _ _)).mp
+      have : acceptProb (f a).round (f a).best ≠ ⊤ := PMF.apply_ne_top _ _
+      ennreal_to_real
       rw [SDInstance.round_probability_best]
-      norm_num
       linarith
   · intro a ha P
     have hd := (mem_no_statisticalDifference (by norm_num : (1 / 16 : ℝ) < 15 / 16)).mp (hno ha)
     refine (acceptProb_sequentialRepeat_le (ε := 17 / 32) (fun Q => ?_) 2 P).trans ?_
-    · apply (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _)
-        (ENNReal.div_ne_top (by simp) (by norm_num))).mp
+    · have : acceptProb (f a).round Q ≠ ⊤ := PMF.apply_ne_top _ _
+      ennreal_to_real
       refine ((f a).round_probability_le Q).trans ?_
-      norm_num
       linarith
     · simp (discharger := norm_num) only [← ENNReal.coe_ofNat, ← ENNReal.coe_one,
         ← ENNReal.coe_div, ← ENNReal.coe_pow, ENNReal.coe_le_coe, ← NNReal.coe_le_coe,

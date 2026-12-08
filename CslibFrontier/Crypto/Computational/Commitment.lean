@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
@@ -555,12 +556,10 @@ theorem advantage_commitmentHidingGame_naorCommit_le
           (fun pad => naorReceiverDistinguisher receiver true ((n, aux), pad)))
         (distinguishingGame (BitString.uniformList m)
           (fun pad => naorReceiverDistinguisher receiver true ((n, aux), pad))) := by
-  rw [eval_commitmentHidingGame_naorCommit, eval_commitmentHidingGame_naorCommit]
-  refine (Game.advantage_triangle _
-    (distinguishingGame (BitString.uniformList m)
-      (fun pad => naorReceiverDistinguisher receiver false ((n, aux), pad))) _).trans ?_
-  rw [distinguishingGame_uniformList_naorReceiverDistinguisher_false_eq_true,
-    Game.advantage_comm (distinguishingGame (BitString.uniformList m) _)]
+  rw [eval_commitmentHidingGame_naorCommit, eval_commitmentHidingGame_naorCommit,
+    ← distinguishingGame_uniformList_naorReceiverDistinguisher_false_eq_true]
+  game_trans [distinguishingGame (BitString.uniformList m)
+      (fun pad => naorReceiverDistinguisher receiver false ((n, aux), pad))] using [le_rfl, le_rfl]
 
 /-- Uniform stateful-receiver computational hiding of Naor bit commitment with
 poly-time-generable auxiliary input (`GenerableStatefulHiding` only; weaker than the arbitrary

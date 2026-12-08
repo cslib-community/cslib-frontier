@@ -10,6 +10,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -194,7 +195,7 @@ class DetectionTests(unittest.TestCase):
         # `Area/A.lean`. Scanning only `Area/A.lean` as examined must report `rare` without
         # resurrecting the globally over-cap `block()` in `Other/B.lean`.
         rare = ("  have hr := Nat.lt_of_lt_of_le (Nat.zero_lt_succ 4) (Nat.le_refl 5)\n"
-                "  rw [Nat.mul_comm, Nat.mul_one] at hr\n"
+                "  rw [Nat.mul_comm, Nat.mul_one, Nat.add_zero] at hr\n"
                 "  refine Nat.le_trans (Nat.le_of_lt hr) (Nat.le_succ 5)\n"
                 "  exact Nat.le_succ_of_le (Nat.le_refl 5)\n")
         self.write("CslibFrontier/Area/A.lean", theorem("exam_rare", rare),
@@ -210,10 +211,11 @@ class DetectionTests(unittest.TestCase):
 
     def test_subset_repo_scan_matches_full_scan_when_bg_precedes_exam(self) -> None:
         # When `bg_file < exam_file` alphabetically and one side binds `V` locally while the
-        # other uses a section `variable`, `score()` is asymmetric in `(copy.a, copy.b)` and
-        # `Copy.swapped()` reverses `renamed` without re-sorting. Sorting `exam_proofs + bg_proofs`
-        # by path keeps subset `--base` mode identical to full-repo scanning in `weight`,
-        # `substantive`, `renamed` ordering, and `reportable()` boundary decisions.
+        # other uses a section `variable`, `score()` is symmetric in `weight` and `substantive`
+        # while `Copy.swapped()` reverses `renamed` without re-sorting. Sorting
+        # `exam_proofs + bg_proofs` by path keeps subset `--base` mode identical to full-repo
+        # scanning in `weight`, `substantive`, `renamed` ordering, and `reportable()` boundary
+        # decisions.
         def body(lem1: str, lem2: str) -> str:
             return (f"  have h1 := accepts_mono V (Nat.le_of_lt_succ h)\n"
                     f"  rw [accepts_def V, {lem1}, Nat.add_sub_cancel] at h1\n"
@@ -243,23 +245,27 @@ class DetectionTests(unittest.TestCase):
             (full_swapped.a.path, full_swapped.a.name, full_swapped.b.path, full_swapped.b.name,
              full_swapped.weight, full_swapped.substantive, full_swapped.renamed),
         )
-        # Confirm both orientations genuinely diverge in `weight` and `renamed` ordering, and
-        # check `reportable()` parity at a `min_weight` strictly between the two weights.
+        # `score()` is symmetric in `weight` and `substantive` (taking `min` of both sides), while
+        # `Copy.swapped()` still reverses `renamed` without re-sorting; sorting `exam_proofs +
+        # bg_proofs` by path keeps subset `--base` mode identical to full-repo scanning in `weight`,
+        # `substantive`, `renamed` ordering, and `reportable()` boundary decisions.
         bg_proof = pc.scan_file((self.root / bg_path).read_text(), bg_path)[0]
         exam_proof = pc.scan_file((self.root / exam_path).read_text(), exam_path)[0]
         bg_first = pc.score(pc.Copy(bg_proof, exam_proof, 0, 0, 5))
         exam_first = pc.score(pc.Copy(exam_proof, bg_proof, 0, 0, 5))
-        self.assertNotEqual(bg_first.weight, exam_first.weight)
+        self.assertEqual(bg_first.weight, exam_first.weight)
+        self.assertEqual(bg_first.substantive, exam_first.substantive)
         self.assertNotEqual(bg_first.swapped().renamed, exam_first.renamed)
-        mid = min(bg_first.weight, exam_first.weight) + 1
-        self.assertLessEqual(mid, max(bg_first.weight, exam_first.weight))
-        full_mid, _ = pc.find(self.root, [bg_path, exam_path], None, scope="repo", min_weight=mid)
-        sub_mid, _ = pc.find(self.root, [exam_path], None, scope="repo", min_weight=mid)
-        self.assertEqual(len(sub_mid), len(full_mid))
-        self.assertEqual(
-            [(c.a.path, c.b.path, c.weight, c.substantive, c.renamed) for c in sub_mid],
-            [(c.b.path, c.a.path, c.weight, c.substantive, c.swapped().renamed) for c in full_mid],
-        )
+        for boundary in (bg_first.weight, bg_first.weight + 1):
+            full_b, _ = pc.find(self.root, [bg_path, exam_path], None, scope="repo",
+                                min_weight=boundary)
+            sub_b, _ = pc.find(self.root, [exam_path], None, scope="repo", min_weight=boundary)
+            self.assertEqual(len(sub_b), len(full_b))
+            self.assertEqual(
+                [(c.a.path, c.b.path, c.weight, c.substantive, c.renamed) for c in sub_b],
+                [(c.b.path, c.a.path, c.weight, c.substantive, c.swapped().renamed)
+                 for c in full_b],
+            )
 
     def test_renamed_constants(self) -> None:
         self.write("CslibFrontier/Area/A.lean", theorem("first", block()),
@@ -315,7 +321,143 @@ class DetectionTests(unittest.TestCase):
         self.write("CslibFrontier/Area/A.lean", theorem("first", short),
                    theorem("second", short))
         self.assertEqual(self.pairs(), [])
-        self.assertEqual(self.pairs(min_lines=3, min_weight=10), [("first", "second")])
+        # The first 3 lines of `block()` carry 2 + 2 + 3 = 7 non-keyword, non-local names/numerals.
+        self.assertEqual(self.pairs(min_lines=3, min_weight=7), [("first", "second")])
+        self.assertEqual(self.pairs(min_lines=3, min_weight=8), [])
+
+    def test_keywords_and_tactics_excluded_from_weight(self) -> None:
+        # Pure tactic/keyword scaffolding (`rcases`, `obtain`, `rfl`, `fun`, `revert`, `done`, ...)
+        # carries zero weight and must not inflate a block above `min_weight`.
+        for raw, local in (
+            ("rcases a, b with ⟨⟨i, a⟩, ⟨_, b⟩⟩", {"a", "b", "i"}),
+            ("obtain ⟨rfl, rfl, rfl⟩ : _ = _ ∧ _ = _ := ⟨h1, h2⟩", {"h1", "h2"}),
+            ("(fun h => hab (h ▸ rfl)) (fun h => hac (h ▸ rfl)) (fun h => had (h ▸ rfl))",
+             {"h", "hab", "hac", "had"}),
+            ("revert x; intro y; split_ifs <;> omega", {"x", "y"}),
+            ("try repeat first | done | sorry", set()),
+        ):
+            line = pc.Line(1, 1, pc.tokens(raw))
+            pc.normalize(line, local)
+            self.assertEqual(line.weight, 0, raw)
+            self.assertFalse(line.substantive, raw)
+
+        # `DAGSurgery.lean:154-159`-style keyword-heavy block (9× rfl + 6× fun) is dropped.
+        dag_a = (
+            "  rcases a, b, c, d with ⟨⟨i, a⟩, ⟨_, b⟩, ⟨_, c⟩, ⟨_, d⟩⟩\n"
+            "  obtain ⟨rfl, rfl, rfl⟩ : _ = _ ∧ _ = _ ∧ _ = _ := ⟨hiab, hiac, hiad⟩\n"
+            "  exact valid_pairFlip hM hf i\n"
+            "    (fun h => hab (h ▸ rfl)) (fun h => hac (h ▸ rfl)) (fun h => had (h ▸ rfl))\n"
+            "    (fun h => hbc (h ▸ rfl)) (fun h => hbd (h ▸ rfl)) (fun h => hcd (h ▸ rfl))\n"
+            "    habf hcdf hacf hadf\n"
+        )
+        dag_b = dag_a.replace("valid_pairFlip", "not_valid_pairFlip")
+        hdr = ("(a b c d : Nat) (hiab hiac hiad hab hac had hbc hbd hcd habf hcdf hacf hadf "
+               "hM hf : Nat)")
+        self.write("CslibFrontier/Dag/D.lean",
+                   f"theorem t1 {hdr} : True := by\n{dag_a}\n",
+                   f"theorem t2 {hdr} : True := by\n{dag_b}\n")
+        self.assertEqual(self.pairs(), [])
+
+    def test_score_is_symmetric_across_local_vs_section_variable(self) -> None:
+        # Side A has a section variable `V` (higher per-line weight); side B binds `V` locally
+        # (lower per-line weight, with one line dropping below `MIN_LINE_WEIGHT`). `score()` must
+        # report `min(w_a, w_b)` and `min(sub_a, sub_b)` identically in both orientations.
+        body = (
+            "  have h1 := accepts_mono V (Nat.le_of_lt_succ h)\n"
+            "  rw [accepts_def V, Nat.add_comm, Nat.add_sub_cancel] at h1\n"
+            "  refine Nat.le_trans (bound_le V 1) (Nat.le_add_right 5 1)\n"
+            "  have h2 := Nat.mul_assoc V n\n"
+            "  exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate 3 true)))\n"
+        )
+        a_proof = pc.scan_file(HEADER + "variable (V : Verifier)\n\n" + theorem("a", body),
+                               "CslibFrontier/S/A.lean")[0]
+        b_proof = pc.scan_file(HEADER + theorem("b", body).replace(
+            "(n : Nat)", "(V : Verifier) (n : Nat)"), "CslibFrontier/S/B.lean")[0]
+        ab = pc.score(pc.Copy(a_proof, b_proof, 0, 0, 5))
+        ba = pc.score(pc.Copy(b_proof, a_proof, 0, 0, 5))
+        self.assertEqual(ab.weight, ba.weight)
+        self.assertEqual(ab.substantive, ba.substantive)
+        self.assertEqual(ab.substantive, 4)  # side B's `have h2 := Nat.mul_assoc V n` has weight 1
+        self.assertEqual(ab.weight, 17)
+        for thresh in (17, 18):
+            self.assertEqual(pc.reportable(ab, 4, thresh, 2), pc.reportable(ba, 4, thresh, 2))
+
+    def test_repetitive_interior_run_and_per_proof_max_copies(self) -> None:
+        # `VenkateswaranSAC1`-style 17-line verbatim copy: 12 consecutive identical-shape
+        # `have h_i := getter_i hs` lines sandwiched between substantive header & footer lines,
+        # plus 15 unrelated background proofs containing the same `have ? := ? ?` 4-line window
+        # (so the interior window exceeds `max_copies=12` repo-wide). Both full-repo and subset
+        # scans must still recover the full 17-line copy via seed-and-extend.
+        sac_body = (
+            "  have hs := fst eSacEval (encOption encBool)\n"
+            "  have hr := snd eSacEval (encOption encBool)\n"
+            + "".join(f"  have hf{i} := getter_{i} hs\n" for i in range(12))
+            + "  have hrT := budget_finite (encC := encBool) (fun o : Option Bool => decide (o = some true)) hr\n"
+            + "  have hrF := budget_finite (encC := encBool) (fun o : Option Bool => decide (o = some false)) hr\n"
+            + "  have hHalt := sacStepHalt_inSpace false\n"
+        )
+        self.write("CslibFrontier/Sac/A.lean", theorem("sac_lo", sac_body))
+        self.write("CslibFrontier/Sac/B.lean", theorem("sac_hi", sac_body))
+        noise = "".join(f"  have hn{i} := other_{i} h\n" for i in range(6))
+        for k in range(15):
+            self.write(f"CslibFrontier/Noise{k}/N.lean", theorem(f"noise_{k}", noise))
+
+        full_found = self.find(scope="repo", max_copies=12)
+        self.assertEqual([(c.a.name, c.b.name, c.n) for c in full_found],
+                         [("sac_lo", "sac_hi", 17)])
+        sub_found, _ = pc.find(self.root, ["CslibFrontier/Sac/A.lean"], None,
+                               scope="repo", max_copies=12)
+        self.assertEqual([(c.a.name, c.b.name, c.n) for c in sub_found],
+                         [("sac_lo", "sac_hi", 17)])
+
+        # Two proofs that each repeat a non-constant 2-shape pair 8 times (16 raw occurrences of
+        # the 4-line window across only 2 distinct proofs) stay under `max_copies=12`.
+        alt = "".join(
+            f"  have ha{i} := Nat.le_trans (Nat.le_add_right n {i}) (Nat.le_succ (n + {i}))\n"
+            f"  rw [Nat.add_comm, Nat.mul_one] at ha{i}\n"
+            for i in range(8)
+        ) + "  exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate n true)))\n"
+        self.write("CslibFrontier/Rep/R.lean", theorem("rep_a", alt), theorem("rep_b", alt))
+        self.assertIn(("rep_a", "rep_b"), self.pairs(scope="repo", max_copies=12))
+
+    def test_periodic_alternating_proofs_stay_fast(self) -> None:
+        # Per-proof spot capping prevents O(L^3) blowup on long periodic proofs (period >= 2)
+        # while still catching genuine two-proof copies.
+        body_1000 = "".join(
+            f"  have ha{k} := Nat.le_trans (Nat.le_add_right n {k}) (Nat.le_succ (n + {k}))\n"
+            f"  rw [Nat.add_comm, Nat.mul_one] at ha{k}\n"
+            for k in range(500)
+        ) + "  exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate n true)))\n"
+        p1 = pc.scan_file(HEADER + theorem("per1", body_1000), "CslibFrontier/Per/P1.lean")
+        t0 = time.perf_counter()
+        pc.select(p1, {"CslibFrontier/Per/P1.lean"}, None)
+        self.assertLess(time.perf_counter() - t0, 0.5)
+
+        body_600 = "".join(
+            f"  have ha{k} := Nat.le_trans (Nat.le_add_right n {k}) (Nat.le_succ (n + {k}))\n"
+            f"  rw [Nat.add_comm, Nat.mul_one] at ha{k}\n"
+            for k in range(300)
+        ) + "  exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate n true)))\n"
+        p2 = pc.scan_file(
+            HEADER + theorem("per_a", body_600) + theorem("per_b", body_600),
+            "CslibFrontier/Per/P2.lean",
+        )
+        t1 = time.perf_counter()
+        found = pc.select(p2, {"CslibFrontier/Per/P2.lean"}, None)
+        self.assertLess(time.perf_counter() - t1, 0.5)
+        self.assertEqual([(c.a.name, c.b.name) for c in found], [("per_a", "per_b")])
+
+    def test_self_copy_truncation_recomputes_gaps(self) -> None:
+        # When a within-proof (`p == q`) run merges across a gap that lies past `i + d`,
+        # truncating `n = min(end - i, d)` must NOT retain the out-of-span gap in `copy.gaps`.
+        b = block()
+        diff_line = "  apply le_of_eq (Nat.add_zero n)\n"
+        src = HEADER + theorem("self_trunc", b + b + diff_line + b)
+        proofs = pc.scan_file(src, "CslibFrontier/Self/S.lean")
+        found = pc.select(proofs, {"CslibFrontier/Self/S.lean"}, None)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].gaps, 0)
+        self.assertNotIn("differ", found[0].text())
 
     def test_repeated_line_pattern_is_not_reported(self) -> None:
         facts = "".join(f"  have h{i} : Fits w {i} := Fits.of_le hfit (Nat.le_of_lt (by decide))\n"
@@ -411,7 +553,7 @@ class DetectionTests(unittest.TestCase):
         def small_block(lem: str) -> str:
             return (
                 f"  have hs := Nat.lt_of_lt_of_le (Nat.zero_lt_succ 4) (Nat.le_refl 5)\n"
-                f"  rw [{lem}, Nat.mul_one] at hs\n"
+                f"  rw [{lem}, Nat.mul_one, Nat.add_zero] at hs\n"
                 "  refine Nat.le_trans (Nat.le_of_lt hs) (Nat.le_succ 5)\n"
                 "  exact Nat.le_succ_of_le (Nat.le_refl 5)\n"
             )

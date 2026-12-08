@@ -1402,25 +1402,37 @@ whenever `U ≤ max n_max 4 ^ c_exp`. -/
     ObliviousSequenceImpl
       (provableImpl c_exp k n_max U M hw hfit_space hfit_n hfit_U).subroutineCode
       (HashFamily.whpKWiseSpec k U (2 ^ M) (provableFailureProb c_exp k n_max))
-      w base ![n_max, U, M] := by
-  dsimp only [provableImpl, provableFailureProb]
-  split_ifs with h
-  · letI : DecidableEq (Fin k → Fin (2 ^ trinomialDeg U M)) := inferInstance
+      w base ![n_max, U, M] :=
+  if h : n_max < doubleTabThreshold c_exp then
+    letI : DecidableEq (Fin k → Fin (2 ^ trinomialDeg U M)) := inferInstance
     have hsp : Fits w (base + KWise.space n_max k) := by
       simpa only [provableSpace, h, ↓reduceIte] using hfit_space
-    exact (kWiseImpl (k := k) hw hsp hfit_n hfit_U).toWhpKWiseObliviousSequenceImpl
-      (Equiv.punitProd (Fin k → Fin (2 ^ trinomialDeg U M))).symm
-      ({()} : Finset Unit)
-      (fun _ _ =>
-        isKWiseIndependentHash_trinomialPolyHash
-          (le_two_pow_trinomialDeg U M) (le_trinomialDeg U M))
-  · exact (impl18 ![n_max, U, M] _ _ _ _).toWhpKWiseObliviousSequenceImpl
-      (Equiv.refl _)
-      (doubleTabGoodTop (provableC c_exp) (provableD c_exp) (provableB n_max) k)
-      (fun _ hT₁ =>
-        isKWiseIndependentHash_doubleTabHash_of_isKUnique
-          (le_two_pow_provableC_mul_provableB hU)
-          (Finset.mem_filter.mp hT₁).2)
+    cast (by simp only [provableImpl, provableFailureProb, h, ↓reduceDIte, ↓reduceIte]) <|
+      (kWiseImpl (k := k) hw hsp hfit_n hfit_U).toWhpKWiseObliviousSequenceImpl
+        (Equiv.punitProd (Fin k → Fin (2 ^ trinomialDeg U M))).symm
+        ({()} : Finset Unit)
+        (fun _ _ =>
+          isKWiseIndependentHash_trinomialPolyHash
+            (le_two_pow_trinomialDeg U M) (le_trinomialDeg U M))
+  else
+    have hsp : Fits w (base + space (provableC c_exp) (provableD c_exp) (provableB n_max)) := by
+      simpa only [provableSpace, h, ↓reduceIte] using hfit_space
+    have hpow_b : Fits w (2 ^ provableB n_max) :=
+      hsp.of_le ((two_pow_provableB_le_space c_exp n_max).trans (Nat.le_add_left _ _))
+    have hpow_M : Fits w (2 ^ M) :=
+      (KWise.fits_two_pow_trinomialDeg hw).of_le
+        (Nat.pow_le_pow_right (by decide) (le_trinomialDeg U M))
+    have hkeys : ∀ u : Fin U, Fits w u.val :=
+      fun u => hfit_U.of_le (by have := u.isLt; omega)
+    cast (by simp only [provableImpl, provableFailureProb, doubleTabFailureProb,
+        h, ↓reduceDIte, ↓reduceIte]) <|
+      (impl18 ![n_max, U, M] hsp hpow_b hpow_M hkeys).toWhpKWiseObliviousSequenceImpl
+        (Equiv.refl _)
+        (doubleTabGoodTop (provableC c_exp) (provableD c_exp) (provableB n_max) k)
+        (fun _ hT₁ =>
+          isKWiseIndependentHash_doubleTabHash_of_isKUnique
+            (le_two_pow_provableC_mul_provableB hU)
+            (Finset.mem_filter.mp hT₁).2)
 
 /-- Standard-basis lifting of `provableObliviousSequenceImpl`. -/
 @[expose] noncomputable def provableObliviousSequenceImplStandard

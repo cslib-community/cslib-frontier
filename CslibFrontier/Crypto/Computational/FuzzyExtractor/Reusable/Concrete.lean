@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Encrypt
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Probability.HashFamily.Matrix
 import CslibFrontier.Probability.PMF.Bind
@@ -680,51 +679,14 @@ theorem not_stronglyReusable_commonMatrix_zero_leftover
       (fun A => A.IsPPT ∧ ∀ κ view, (A.query κ view).IsQueryBounded 1) := by
   intro hsec
   let A := commonMatrixWordStrongAttack m k (fun _ => 0) w
-  have hneg := hsec W rfl A
-    ⟨isPPT_commonMatrixWordStrongAttack hm hk hw,
-      isQueryBounded_commonMatrixWordQuery m k w⟩
-  refine absurd hneg
-    (Cslib.Crypto.not_negligible_of_frequently_ge (by positivity : (1 / 4 : ℝ≥0) ≠ 0) ?_)
-  refine hfreq.mono fun κ ⟨hwκ, hkκ, hmκ⟩ => ?_
-  let N : ℕ := (2 ^ w κ) ^ k κ
-  have hN2 : 2 ≤ N := (Nat.pow_le_pow_right (by decide : 0 < 2) hwκ).trans
-    (Nat.le_self_pow (Nat.ne_of_gt hkκ) _)
-  have hN0 : (N : ℝ) ≠ 0 := by positivity
-  have htop1 : (N : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr (by positivity)
-  have htop2 : (((N - 1 : ℕ) : ℝ≥0∞) * (N : ℝ≥0∞)⁻¹ * ((2 : ℝ≥0∞) ^ m κ)⁻¹) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) htop1)
-      (ENNReal.inv_ne_top.mpr (pow_ne_zero _ two_ne_zero))
-  have hcoe := strongReuseIdealGame_commonMatrixWordStrongAttack_coe_le
-    (m := m) (k := k) (l := fun _ => 0) (w := w) t κ (W κ) decode
-  have hreal := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨htop1, htop2⟩)
-    (by simpa only [N, A, pow_zero, one_mul, Nat.cast_pow, Nat.cast_ofNat] using hcoe)
-  rw [ENNReal.toReal_add htop1 htop2, ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_inv,
-    ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast, ENNReal.toReal_pow,
-    ENNReal.toReal_ofNat] at hreal
-  have h1p : ((N - 1 : ℕ) : ℝ) * (N : ℝ)⁻¹ = 1 - (N : ℝ)⁻¹ := by
-    rw [Nat.cast_sub (by omega : 1 ≤ N), Nat.cast_one]
-    field_simp
-  have hid : ((strongReuseIdealGame
-      (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (k κ + 0)) (ZMod (2 ^ w κ))))
-      (commonMatrixFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ)) (W κ) (t κ)
-      (A.toReuseAdversary (m κ) (w κ) (LWEFamily.encView (m κ) (k κ + 0) (w κ))
-        (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
-        (LWEFamily.encVector (k κ) (w κ)) κ)) true).toReal ≤
-      (N : ℝ)⁻¹ + (1 - (N : ℝ)⁻¹) * ((2 : ℝ) ^ m κ)⁻¹ := by
-    simpa [h1p] using hreal
-  have hN2R : (2 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN2
-  have hp : (N : ℝ)⁻¹ ≤ 1 / 2 := (inv_anti₀ (by positivity) hN2R).trans_eq (by norm_num)
-  have hm2 : (2 : ℝ) ≤ (2 : ℝ) ^ m κ := by
-    exact_mod_cast ((by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right (by decide : 0 < 2) hmκ)
-  have hε : ((2 : ℝ) ^ m κ)⁻¹ ≤ 1 / 2 := (inv_anti₀ (by positivity) hm2).trans_eq (by norm_num)
-  have hp0 : 0 ≤ (N : ℝ)⁻¹ := by positivity
-  have hε0 : 0 ≤ ((2 : ℝ) ^ m κ)⁻¹ := by positivity
-  dsimp only
-  rw [← NNReal.coe_le_coe, strongReuseRealGame_commonMatrixWordStrongAttack_eq_pure_true t κ
-      (W κ) decode, Game.coe_advantage_pure_true_left]
-  have hquarter : ((1 / 4 : ℝ≥0) : ℝ) = 1 / 4 := by norm_num
-  rw [hquarter]
-  nlinarith
+  exact not_negligible_advantage_pure_true_of_ideal_le hfreq
+    (fun κ => strongReuseRealGame_commonMatrixWordStrongAttack_eq_pure_true t κ (W κ) decode)
+    (fun κ => by
+      simpa [A] using strongReuseIdealGame_commonMatrixWordStrongAttack_coe_le (m := m)
+        (k := k) (l := fun _ => 0) (w := w) t κ (W κ) decode)
+    (hsec W rfl A
+      ⟨isPPT_commonMatrixWordStrongAttack hm hk hw,
+        isQueryBounded_commonMatrixWordQuery m k w⟩)
 
 end CommonMatrixWordZeroLeftover
 

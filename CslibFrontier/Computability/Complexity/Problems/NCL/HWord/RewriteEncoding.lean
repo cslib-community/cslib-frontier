@@ -255,7 +255,7 @@ private theorem front_rewrites (rules : Fin r → Rule q) (i : Fin r) {m : ℕ}
 
 private def tail_application {rule : Rule q} {s t : Fin (n + 1) → Fin q}
     (app : Application rule s t) (hf : app.first ≠ 0) :
-    Application rule (fun j : Fin n => s j.succ) (fun j => t j.succ) := by
+    Application rule (fun j : Fin n => s j.succ) (fun j => t j.succ) :=
   have hfp : 0 < app.first.val := Nat.pos_of_ne_zero fun h => hf (Fin.ext h)
   let first : Fin n := ⟨app.first.val - 1, by have := app.first.isLt; omega⟩
   let second : Fin n :=
@@ -264,7 +264,7 @@ private def tail_application {rule : Rule q} {s t : Fin (n + 1) → Fin q}
     Fin.ext (by dsimp only [first]; change app.first.val - 1 + 1 = _; omega)
   have hsecond : second.succ = app.second :=
     Fin.ext (by have := app.adjacent; dsimp only [second]; change app.second.val - 1 + 1 = _; omega)
-  exact ⟨first, second, by have := app.adjacent; dsimp only [first, second]; omega,
+  ⟨first, second, by have := app.adjacent; dsimp only [first, second]; omega,
     hfirst ▸ app.source_first, hsecond ▸ app.source_second,
     hfirst ▸ app.target_first, hsecond ▸ app.target_second,
     fun j hj hk => app.unchanged j.succ

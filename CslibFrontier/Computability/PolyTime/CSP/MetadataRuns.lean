@@ -9,16 +9,13 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.MetadataRuns
 public import CslibFrontier.Computability.PolyTime.CSP.BoundaryGroup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.PolyTime.CSP.StateSize
 import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Plain native cost of closing all consecutive metadata runs
@@ -114,15 +111,13 @@ private theorem step_poly (encRel : Rel ↪ List Bool) : ComputableInPolyTime
       (fun p : ((List ℕ) × State Rel) × ℕ =>
         closeFirstMetadataRun p.1.2 (p.1.1.drop (p.1.1.length-p.1.2.ports.length)))
       (encProd (encProd (encList encNat) (encState encRel)) encNat) (encState encRel) := by
-  let input := encProd (encProd (encList encNat) (encState encRel)) encNat
-  have hp1 := ComputableInPolyTime.fst (encProd (encList encNat) (encState encRel)) encNat
-  have hk := (ComputableInPolyTime.fst (encList encNat) (encState encRel)).comp hp1
-  have hi := (ComputableInPolyTime.snd (encList encNat) (encState encRel)).comp hp1
-  have hdrop := ComputableInPolyTime.listDropWithInput hk
-    (ComputableInPolyTime.unary_sub' ((ComputableInPolyTime.length_list encNat).comp hk)
-      ((ComputableInPolyTime.length_list encNat).comp (encState_ports_polyTime encRel hi)))
+  have _ := encState_ports_polyTime encRel (by polytime : ComputableInPolyTime
+    (fun p : (List ℕ × State Rel) × ℕ => p.1.2)
+    (encProd (encProd (encList encNat) (encState encRel)) encNat) (encState encRel))
   exact ((computableInPolyTime_closeFirstMetadataRun encRel).comp
-    (hi.prod hdrop : ComputableInPolyTime _ input (encStateMetadata encRel))).of_enc_eq fun _ => rfl
+    (g := fun p : (List ℕ × State Rel) × ℕ =>
+      (p.1.2, p.1.1.drop (p.1.1.length - p.1.2.ports.length)))
+    (by polytime [encStateMetadata])).of_enc_eq fun _ => rfl
 
 
 /-- Close every actual consecutive run in plain polynomial time on EVERY raw State and
@@ -131,8 +126,6 @@ entries remain encoded data. All prefix growth is derived internally. -/
 theorem computableInPolyTime_closeMetadataRuns (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : State Rel × List ℕ => closeMetadataRuns p.1 p.2)
       (encStateMetadata encRel) (encState encRel) := by
-  have hi := ComputableInPolyTime.fst (encState encRel) (encList encNat)
-  have hk := ComputableInPolyTime.snd (encState encRel) (encList encNat)
   have hbound : PolyBounded (fun p => (encStateMetadata encRel p).length)
       (fun p => 64 * (4 * sizeParameter encRel p + 1) ^ 3) := by
     growth_poly [sizeParameter_poly encRel]
@@ -140,11 +133,12 @@ theorem computableInPolyTime_closeMetadataRuns (encRel : Rel ↪ List Bool) :
     (encP := encList encNat) (encA := encNat) (encL := encList encNat)
     (par := Prod.snd) (list := Prod.snd) (init := Prod.fst)
     (step := fun keys J _ => closeFirstMetadataRun J (keys.drop (keys.length - J.ports.length)))
-    hk hk hi (step_poly encRel) (fun p _ J => resource p.1 J) (fun p => resource_self p.1)
+    (by polytime) (by polytime) (by polytime) (step_poly encRel)
+    (fun p _ J => resource p.1 J) (fun p => resource_self p.1)
     (fun p _ J _ _ hJ => resource_step p.1 J _ hJ) hbound
     (fun p _ J _ hJ => resource_size encRel p J hJ)
   exact ComputableInPolyTime.ite_decide
     (condition := fun p : State Rel × List ℕ => p.2.length ≠ p.1.ports.length)
-    (by fun_prop) hi hfold.1
+    (by polytime) (by polytime) hfold.1
 
 end Cslib.Complexity.CSP.CrossInsertion

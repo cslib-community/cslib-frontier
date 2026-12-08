@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineError
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -91,9 +91,7 @@ instance (A M r a u : ℕ) : Decidable (Open A M r a u) :=
 theorem one_le_allowance {A M r a u : ℕ} (h : ¬Open A M r a u) : 1 ≤ allowance A M r a u := by
   rw [allowance_eq]
   refine Real.one_le_rpow (by norm_num) ?_
-  have h' : (M : ℝ) ≤ 16 * (2 * a + 2 * u + A * r) := by
-    exact_mod_cast not_lt.1 h
-  linarith
+  cast_linarith [not_lt.1 h]
 
 /-- The cost of a smaller source exponent, as the fourth power of its cost in norms. -/
 theorem rate_div_eq_pow (u u' : ℕ) : rate u' / rate u = ((2 : ℝ) ^ ((u : ℝ) - u')) ^ 4 := by
@@ -165,12 +163,6 @@ theorem pays_child_zero {A M r r' a a' u u' : ℕ} {Cb : ℝ} (hCb : 0 ≤ Cb)
 theorem allowance_le {A M r r' a a' u u' pad : ℕ} (hr : r' + 1 ≤ r) (hu : u' ≤ u)
     (ha : a' ≤ a + pad) (m : ℕ) (hm : M ≤ m + 16) : (2 : ℝ) ^ ((u : ℝ) - u') *
       allowance A m r' a' u' ≤ 2 * (4 ^ pad * (2 ^ A)⁻¹ * allowance A M r a u) := by
-  have hu' : (u' : ℝ) ≤ u := by exact_mod_cast hu
-  have ha' : (a' : ℝ) ≤ a + pad := by exact_mod_cast ha
-  have hr' : (r' : ℝ) + 1 ≤ r := by exact_mod_cast hr
-  have hm' : (M : ℝ) ≤ m + 16 := by exact_mod_cast hm
-  have hA : (0 : ℝ) ≤ A := Nat.cast_nonneg A
-  have hrA : (A : ℝ) * r' + A ≤ A * r := by nlinarith
   have h4 : (4 : ℝ) ^ pad = (2 : ℝ) ^ (2 * (pad : ℝ)) := by
     rw [Real.rpow_mul (by norm_num), Real.rpow_natCast]
     norm_num
@@ -182,6 +174,6 @@ theorem allowance_le {A M r r' a a' u u' pad : ℕ} (hr : r' + 1 ≤ r) (hu : u'
     rw [Real.rpow_add (by norm_num), Real.rpow_one]
   rw [h2]
   refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-  linarith
+  cast_nlinarith
 
 end Matrix.HierarchyParams.H4RankEnvironment

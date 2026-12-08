@@ -15,6 +15,7 @@ import Cslib.Computability.Circuit.Boolean.Complexity
 import CslibFrontier.Computability.Circuit.MapOp
 import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Simulation
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Local classes of pure oracle circuits
@@ -347,14 +348,12 @@ theorem exists_pureCircuit_of_blocks {O : Language Bool} {s K : ℕ} {m q : ℕ 
       linarith
     have := mul_le_mul_of_nonneg_left h (show (0 : ℝ) ≤ s + 1 by positivity)
     rw [hT]
-    push_cast
-    linarith
+    cast_linarith
   have hdepth : (((T + 1) * (D + 1) + K : ℕ) : ℝ) ≤ ((3 * (s + 1) + 1) * (D + 1) + K : ℕ) / ε := by
     rw [le_div_iff₀ hε]
     have h₁ := mul_le_mul_of_nonneg_right hTε (show (0 : ℝ) ≤ D + 1 by positivity)
     have h₂ := mul_le_of_le_one_right (Nat.cast_nonneg (α := ℝ) K) hε1.le
-    push_cast
-    linarith
+    cast_linarith
   refine ⟨Nat.le_floor (le_trans (Nat.cast_le.2 ?_) hdepth),
     ((K * (2 * T + 3) * (P + 2 * w * (s + 1)) + R OracleOp.arity : ℕ) : ℝ), Nat.cast_nonneg _,
     fun n v Φ hn build => ?_⟩
@@ -387,8 +386,7 @@ theorem exists_pureCircuit_of_blocks {O : Language Bool} {s K : ℕ} {m q : ℕ 
     refine (mul_le_mul_of_nonneg_right h₁ (by positivity)).trans (le_trans ?_
       (mul_le_mul_of_nonneg_right h₃ hn0.le))
     rw [Nat.cast_mul _ (2 * w * (s + 1))]
-    push_cast at h₂ ⊢
-    linarith [mul_le_mul_of_nonneg_left hM (N.cast_nonneg : (0 : ℝ) ≤ N),
+    cast_linarith [mul_le_mul_of_nonneg_left hM (N.cast_nonneg : (0 : ℝ) ≤ N),
       mul_le_mul_of_nonneg_left h₂ (show (0 : ℝ) ≤ 2 * w * (s + 1) by positivity)]
   · refine (Program.queryArityAtMost_iff_cost_eq_zero _ _).2 (Nat.le_zero.1 ?_)
     refine (hcc _ (fun _ => ite_eq_left (Nat.zero_le _)) 0 fun r hr => (hBr r hr).2.2.2.le).trans ?_

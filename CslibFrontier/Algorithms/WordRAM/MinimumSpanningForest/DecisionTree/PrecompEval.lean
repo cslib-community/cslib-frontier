@@ -1117,8 +1117,8 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
     simp only [s0, Function.update_apply]
     split_ifs <;> first | exact hwf.mem_fits _ | fits [hfit_fr]⟩
   have hc1 := (Memory.FramedTriple.copy (w := w) (s := s0) (src := env.bufA.edgePair)
-    (dst := ep + 2) (n := e) (by left; omega) (by dsimp only [s0]; omega)
-    (by dsimp only [s0, sz]; omega) (fun _ _ => hwf0.mem_fits _)
+    (dst := ep + 2) (n := e) (by left; omega) (by wram_omega) (by wram_omega)
+    (fun _ _ => hwf0.mem_fits _)
     (Q := fun _ t => t = ⟨ArrayCopy.copyPrefix s0.mem env.bufA.edgePair (ep + 2) e,
       s.frontier + sz⟩) rfl).wellFormed hwf0
   let s1 := (Memory.spec 0).clientState s0 (Memory.copy env.bufA.edgePair (ep + 2) e)
@@ -1149,17 +1149,15 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
   obtain ⟨_, _, hs2_mod, hs2_fr, hs2_wf, hint_arr⟩ := framedTriple_iff_realization.mp hint_tri
   have hs2_fr' : s2.frontier = s.frontier + sz := hs2_fr.trans hs1_fr
   have hs2_below : ∀ a < ep + 2 + e, s2.mem a = s1.mem a := fun a ha =>
-    hs2_mod.mem_eq_of_not_mem (by rw [hs1_fr]; dsimp only [sz]; omega)
-      (by simp only [Set.mem_Ico]; omega)
+    hs2_mod.mem_eq_of_not_mem (by wram_omega [hs1_fr]) (by simp only [Set.mem_Ico]; omega)
   let s3 : Memory.State := ⟨ArrayCopy.copyPrefix s2.mem env.bufB.leafAns
     (ep + 2 + e + 2 * (2 ^ d - 1)) (2 ^ d), s2.frontier⟩
   have hc2 := (Memory.FramedTriple.copy (w := w) (s := s2) (src := env.bufB.leafAns)
     (dst := ep + 2 + e + 2 * (2 ^ d - 1)) (n := 2 ^ d) (by left; omega)
-    (by rw [hs2_fr']; omega) (by rw [hs2_fr']; dsimp only [sz]; omega)
+    (by rw [hs2_fr']; omega) (by wram_omega [hs2_fr'])
     (fun _ _ => hs2_wf.mem_fits _) (Q := fun _ t => t = s3) rfl).wellFormed hs2_wf
-  refine ⟨⟨h2, h2d_pos, hfit_fr, by dsimp only [sz]; omega, by dsimp only [ep, sz]; omega,
-      by dsimp only [sz]; omega, by dsimp only [ep, sz]; omega, hint_safe,
-      by rw [hs2_fr']; dsimp only [sz]; omega, by rw [hs2_fr']; dsimp only [ep, sz]; omega⟩, ?_⟩
+  refine ⟨⟨h2, h2d_pos, hfit_fr, by wram_omega, by wram_omega, by wram_omega, by wram_omega,
+      hint_safe, by wram_omega [hs2_fr'], by wram_omega [hs2_fr']⟩, ?_⟩
   dsimp only [dtWriteFoundEntry]
   refine (Memory.FramedTriple.allocBlockDirty_bind hfit_fr
     (c := 2 * e + (5 * (2 ^ d - 1) + 2 * 2 ^ d) + 3) ?_).mono (by omega) fun _ _ => id
@@ -1183,7 +1181,7 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
     hs1_lt _ (by omega)]
   refine ⟨by dsimp only [s0]; update_simp; exact he_eq, by dsimp only [s0]; update_simp,
     fun j hj => by rw [hs3_below _ (by have := he_eq ▸ hj; omega)]; exact hs1_ep j hj,
-    ?_, by rw [hs2_fr']; dsimp only [ep, sz]; omega⟩
+    ?_, by wram_omega [hs2_fr']⟩
   let leafMask : ℕ → ℕ := fun l => s.mem (env.bufB.leafAns + l)
   let σ : Fin e ≃ Fin (maskEdgePairs env.r0 mask).length := (Fin.castOrderIso he_eq).toEquiv
   let T₀ : MSFDT e := skelToTree e he2 d skelCode leafMask d 1

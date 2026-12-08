@@ -61,6 +61,18 @@ theorem toReal_ite (p : Prop) [Decidable p] (a b : ENNReal) :
     (if p then a else b).toReal = if p then a.toReal else b.toReal :=
   apply_ite ENNReal.toReal p a b
 
+/-- Push `ENNReal.toReal` inside `Set.indicator`. -/
+@[ennreal_toReal]
+theorem toReal_indicator {α : Type*} (s : Set α) (f : α → ENNReal) (a : α) :
+    (s.indicator f a).toReal = s.indicator (fun x => (f x).toReal) a :=
+  (congrFun (Set.indicator_comp_of_zero (g := ENNReal.toReal) ENNReal.toReal_zero) a).symm
+
+/-- An indicator of a finite value is finite, as a `finiteness` rule. -/
+@[aesop (rule_sets := [finiteness]) unsafe 75% apply]
+theorem indicator_ne_top {α : Type*} {s : Set α} {f : α → ENNReal} {a : α} (hf : f a ≠ ⊤) :
+    s.indicator f a ≠ ⊤ :=
+  ne_top_of_le_ne_top hf (Set.indicator_le_self' (fun _ _ => zero_le) a)
+
 end Cslib.Tactic.ENNRealToReal
 
 attribute [ennreal_toReal] ENNReal.toReal_add ENNReal.toReal_mul ENNReal.toReal_sum
@@ -78,10 +90,9 @@ namespace Cslib.Tactic.ENNRealToReal
 
 open Lean Meta Elab Tactic
 
-/-- Discharges a side condition of the simp set `ennreal_toReal`, for `ennreal_to_real`:
-`x ≠ ∞`, also under binders as in `∀ i ∈ s, f i ≠ ∞`, by `finiteness`; `0 ≤ r` and `b ≤ a` from
-a hypothesis, also up to casts as in `(c : ℝ≥0∞) ≤ 1` from `c ≤ 1`, and `0 ≤ r` also by
-`positivity`. It fails with an ordinary error when the condition is not found. -/
+/-- Discharges a side condition of `ennreal_toReal`: `x ≠ ∞` (including under binders) by
+`finiteness`; `0 ≤ r` and `b ≤ a` from hypotheses (plus standard `≤ 1` bounds for probabilities,
+truncated differences, powers and `ENNReal.ofReal`), `positivity`, `norm_num` or `norm_cast`. -/
 syntax (name := ennrealSide) "ennreal_to_real_side" : tactic
 
 elab_rules : tactic
@@ -90,7 +101,11 @@ elab_rules : tactic
     replaceMainGoal [goal]
     let type := (← instantiateMVars (← goal.getType)).cleanupAnnotations
     let tactic ← if type.isAppOf ``Ne || type.isAppOf ``Not then `(tactic| finiteness)
-      else `(tactic| first | assumption | solve_by_elim (maxDepth := 3) | positivity | norm_cast)
+      else `(tactic| first
+        | assumption
+        | solve_by_elim (maxDepth := 4)
+            [PMF.coe_le_one, tsub_le_self, pow_le_one', ENNReal.ofReal_le_one.mpr]
+        | positivity | (norm_num [ENNReal.ofReal_le_one]; done) | norm_cast)
     -- `simp` runs a discharger without error recovery around it: a tactic that reports its own
     -- failure (it logs the error and admits the goal, as `done` does) would have the side
     -- condition accepted. So every failure is turned into an ordinary error here; the `catch`
@@ -260,8 +275,8 @@ For a goal `a R b` with `a b : ℝ≥0∞` and `R` one of `≤`, `<`, `=`, `≠`
 with `finiteness`, replaces the goal by `a.toReal R b.toReal` (`ENNReal.ofReal r ≤ b` and
 `a < ENNReal.ofReal r` drop `ENNReal.ofReal` directly without requiring `0 ≤ r`), and pushes
 `toReal` to the leaves with the simp set `ennreal_toReal`: through `+`, `*`, `∑`, `∏`, `∑'`,
-natural and real `^`, `⁻¹`, `/`, `if … then … else …`, numerals, casts and `ENNReal.ofReal`. A goal
-that is already real only has its `toReal`s pushed.
+natural and real `^`, `⁻¹`, `/`, `if … then … else …`, `Set.indicator`, numerals, casts and
+`ENNReal.ofReal`. A goal that is already real only has its `toReal`s pushed.
 
 * `ennreal_to_real at h₁ h₂ ⊢` does the same at hypotheses. A hypothesis `a ≤ b` or `a < b` needs
   only `b` finite (and nothing at all for `a < ENNReal.ofReal y`), `a = b` needs nothing, and

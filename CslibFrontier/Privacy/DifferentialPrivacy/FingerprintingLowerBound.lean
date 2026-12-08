@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingCodes
 import CslibFrontier.Probability.Azuma
+import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -187,8 +189,7 @@ private theorem tsum_clipUnit_error_le_of_toOuterMeasure {ι κ : Type*} [Fintyp
       exact tsum_congr fun a => by by_cases ha : a ∈ Sᶜ <;> simp [ha]
     have hcompl_le : (μ.toOuterMeasure Sᶜ).toReal ≤ β := by
       have hS : 1 - β ≤ (μ.toOuterMeasure S).toReal := by
-        simpa only [ENNReal.toReal_ofReal (by linarith : 0 ≤ 1 - β)] using
-          ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top μ S) hp
+        ennreal_to_real using hp
       linarith [Probability.PMF.toOuterMeasure_toReal_add_compl μ S]
     calc ∑' a, (μ a).toReal * f a
         ≤ ∑' a, ((μ a).toReal * α + (μ a).toReal * Sᶜ.indicator (fun _ => (1 : ℝ)) a) :=
@@ -365,27 +366,15 @@ private theorem one_half_le_of_oneWayMarginals_dp {ι κ : Type*} [Fintype ι] [
     have h1 : |a j₀ - 1| ≤ α * (Fintype.card ι : ℝ) := by simpa [S₁, hm1] using ha1
     rw [abs_le] at h0 h1
     linarith
-  have h11 : ENNReal.ofReal (11 / 12) ≤ ENNReal.ofReal (1 - β) :=
-    ENNReal.ofReal_le_ofReal (by linarith)
-  have hS0 : 11 / 12 ≤ ((M x₀).toOuterMeasure S₀).toReal := by
-    simpa only [ENNReal.toReal_ofReal (by norm_num : (0 : ℝ) ≤ 11 / 12)] using
-      ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _) (h11.trans (hp x₀ j₀))
+  have hS0 : 1 - β ≤ ((M x₀).toOuterMeasure S₀).toReal := by
+    ennreal_to_real using hp x₀ j₀
   have hS1_x0 : ((M x₀).toOuterMeasure S₁).toReal ≤ 1 / 12 := by
-    have hle : ((M x₀).toOuterMeasure S₁).toReal ≤ ((M x₀).toOuterMeasure S₀ᶜ).toReal :=
-      ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
-        ((M x₀).toOuterMeasure.mono hsub)
+    have hle := Probability.PMF.toOuterMeasure_toReal_mono (M x₀) hsub
     linarith [Probability.PMF.toOuterMeasure_toReal_add_compl (M x₀) S₀]
-  have hS1_x1 : 11 / 12 ≤ ((M x₁).toOuterMeasure S₁).toReal := by
-    simpa only [ENNReal.toReal_ofReal (by norm_num : (0 : ℝ) ≤ 11 / 12)] using
-      ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _) (h11.trans (hp x₁ j₀))
+  have hS1_x1 : 1 - β ≤ ((M x₁).toOuterMeasure S₁).toReal := by
+    ennreal_to_real using hp x₁ j₀
   have hdp := hM (hammingAdjacent_update x₀ i₀ (fun _ => true)).symm S₁
-  have hrhs_ne : ENNReal.ofReal (Real.exp ε) * (M x₀).toOuterMeasure S₁ + δ ≠ ⊤ :=
-    ENNReal.add_ne_top.mpr ⟨ENNReal.mul_ne_top ENNReal.ofReal_ne_top
-      (Probability.PMF.toOuterMeasure_ne_top _ _), hδ⟩
-  have hdp_real := ENNReal.toReal_mono hrhs_ne hdp
-  rw [ENNReal.toReal_add (ENNReal.mul_ne_top ENNReal.ofReal_ne_top
-      (Probability.PMF.toOuterMeasure_ne_top _ _)) hδ,
-    ENNReal.toReal_mul, ENNReal.toReal_ofReal (Real.exp_pos ε).le] at hdp_real
+  ennreal_to_real at hdp
   have hexp4 : Real.exp ε ≤ 4 := by
     have h1 := exp_sub_exp_neg_div_two_le hε0 hε1
     have h2 : Real.exp (-ε) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
@@ -644,12 +633,10 @@ theorem exists_error_gt_of_oneWayMarginals [Nonempty ι]
     intro x j
     set S : Set (κ → ℝ) := {a | ∃ j', α * (Fintype.card ι : ℝ) < |a j' - oneWayMarginals x j'|}
     have hS : ((M x).toOuterMeasure S).toReal ≤ 1 / 12 := by
-      simpa only [ENNReal.toReal_ofReal (by norm_num : (0 : ℝ) ≤ 1 / 12)] using
-        ENNReal.toReal_mono ENNReal.ofReal_ne_top (hcon x)
+      ennreal_to_real using hcon x
     have hcompl : ENNReal.ofReal (1 - 1 / 12) ≤ (M x).toOuterMeasure Sᶜ := by
-      rw [← ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top (M x) Sᶜ)]
-      exact ENNReal.ofReal_le_ofReal
-        (by linarith [Probability.PMF.toOuterMeasure_toReal_add_compl (M x) S])
+      ennreal_to_real
+      linarith [Probability.PMF.toOuterMeasure_toReal_add_compl (M x) S]
     refine hcompl.trans ((M x).toOuterMeasure.mono fun a ha => ?_)
     simp only [S, Set.mem_compl_iff, Set.mem_ofPred_eq, not_exists, not_lt] at ha
     exact ha j

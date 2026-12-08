@@ -49,13 +49,13 @@ private theorem arg_injective_at (v : ℕ) :
   LinearOrder.lift' (fun d => -(D.germ d.val).arg) (arg_injective_at hdir v)
 
 private noncomputable def clockwiseRank (v : ℕ) :
-    {d : Dart G // d.vertex = v} ≃ Fin (Fintype.card {d : Dart G // d.vertex = v}) := by
+    {d : Dart G // d.vertex = v} ≃ Fin (Fintype.card {d : Dart G // d.vertex = v}) :=
   -- The dart subtype also inherits its unrelated lexicographic order.
   -- Bind the germ order's primitive relations explicitly.
   letI := clockwiseOrder hdir v
   letI : LE {d : Dart G // d.vertex = v} := (clockwiseOrder hdir v).toLE
   letI : LT {d : Dart G // d.vertex = v} := (clockwiseOrder hdir v).toLT
-  exact (Fintype.orderIsoFinOfCardEq {d : Dart G // d.vertex = v} rfl).symm.toEquiv
+  (Fintype.orderIsoFinOfCardEq {d : Dart G // d.vertex = v} rfl).symm.toEquiv
 
 private theorem clockwiseRank_lt_iff (v : ℕ)
     (a b : {d : Dart G // d.vertex = v}) :

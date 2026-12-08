@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Game.Forgery
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
 public import CslibFrontier.Languages.Probabilistic.UntilBad.PlantedQuery
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Lens
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -20,6 +19,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.GameHop
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -1263,17 +1263,8 @@ theorem succProbability_vqForgeExperiment_prf_le {Key D R : Type} [Fintype Key] 
       exact zero_le
   change Game.succProbability (ProbComp.eval (vqForgeExperiment _ _ _ A)) ≤ _
   rw [← hreal]
-  calc Game.succProbability (ProbComp.eval (PRF.realExperiment F (vqMacToPrfAdversary A)))
-      = Game.advantage (ProbComp.eval (PRF.realExperiment F (vqMacToPrfAdversary A)))
-          (PMF.pure false) := (Game.advantage_pure_false _).symm
-    _ ≤ PRF.advantage F (vqMacToPrfAdversary A) +
-          Game.advantage (ProbComp.eval (PRF.idealExperiment (vqMacToPrfAdversary A)))
-            (PMF.pure false) := Game.advantage_triangle _ _ _
-    _ = PRF.advantage F (vqMacToPrfAdversary A) +
-          Experiment.succProbability (PRF.idealExperiment (vqMacToPrfAdversary A)) := by
-        rw [Game.advantage_pure_false]
-    _ ≤ PRF.advantage F (vqMacToPrfAdversary A) + Q_v / Fintype.card R :=
-        add_le_add le_rfl hideal_le
+  unfold PRF.advantage
+  game_trans using [le_rfl, hideal_le]
 
 /-- Finite query-bounded step of [BonehShoup2023], v0.6, Theorem 6.2 (printed p. 224).
 For a keyed function on finite types, embed the strong MAC forger as a single-verification

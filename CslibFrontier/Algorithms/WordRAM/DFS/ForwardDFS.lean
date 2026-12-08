@@ -35,6 +35,8 @@ open Cslib.WordRAM
 open Cslib.Algorithms.Lean.DFS
 open Reg
 
+attribute [local wram_arith] kOffAddr kEdgeAddr kVisAddr kOrdAddr kStkAddr kTopAddr
+
 /-! ### Pass 1: Forward DFS finishing order (`O(N + M)`) -/
 
 /-- Visit vertex `iReg` as a DFS root and advance `iReg`. -/
@@ -101,23 +103,19 @@ private theorem forwardDFSLoop_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Li
       simpa [List.getElem_cons_zero] using hrs 0 (Nat.zero_lt_succ _)
     have hcard_le : vis.card ≤ N := by simpa using Finset.card_le_univ vis
     have hcons : F₀ + (N - vis.card) ≤ N := by omega
-    have hfit_stk : Fits w (kStkAddr wb N Mc + 3 * N + Mc + 4) :=
-      hfit.of_le (by simp only [kStkAddr, kTopAddr]; omega)
+    have hfit_stk : Fits w (kStkAddr wb N Mc + 3 * N + Mc + 4) := hfit.of_le (by wram_omega)
     let st_u := x.set uReg idx
     obtain ⟨y₁, hy₁_ex, hy₁_r, hy₁_csr, hy₁_vis, hy₁_fc, hy₁_ord, hy₁_out, hy₁_fr⟩ :=
       visitRootCode_spec hN adj (kOffAddr wb) (kEdgeAddr wb N) (kVisAddr wb N Mc)
         (kOrdAddr wb N Mc) (kStkAddr wb N Mc) Mc
-        (by simp only [kOffAddr, kVisAddr]; omega)
-        (by simp only [kEdgeAddr, kVisAddr]; omega)
-        (by simp only [kVisAddr, kOrdAddr]; omega)
-        (by simp only [kOrdAddr, kStkAddr]; omega)
+        (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)
         hmc hfit_stk r F₀ vis hcons (x := st_u)
         (dfsRegs_of_frame hregs fun reg hreg => by wram_simp [st_u])
         hcsr hvis (by wram_simp [st_u]; omega) (by wram_simp [st_u, hfc])
     set s₁ := visit adj N r ⟨vis, []⟩
     have hy₁_i : y₁.regs iReg = idx :=
       (hy₁_fr iReg (.inl (by decide))).trans (by wram_simp [st_u, hi])
-    have hf_i1 : Fits w (idx + 1) := hfit.of_le (by simp only [kTopAddr]; omega)
+    have hf_i1 : Fits w (idx + 1) := hfit.of_le (by wram_omega)
     have hbody_ex : ExecWithin w forwardDFSBody x (y₁.set iReg (idx + 1))
         (18 + 60 * s₁.finished.length + 36 * outDegreeSum adj s₁.finished) := by
       have h1 : ExecWithin (B := .standard) w (ram[ uReg ← iReg ]) x st_u 1 := by
@@ -155,8 +153,7 @@ private theorem forwardDFSLoop_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Li
       intro hq
       by_cases hq1 : q < s₁.finished.length
       · have hout : y.mem (kOrdAddr wb N Mc + F₀ + q) = y₁.mem (kOrdAddr wb N Mc + F₀ + q) :=
-          hy_out (kOrdAddr wb N Mc + F₀ + q)
-            (by dsimp only [kVisAddr, kOrdAddr, kStkAddr] at *; omega)
+          hy_out (kOrdAddr wb N Mc + F₀ + q) (by wram_omega)
         rw [hout, hy₁_ord q (by simpa using hq1), List.getElem_append_left (by simpa using hq1)]
       · have haddr : kOrdAddr wb N Mc + F₀ + q =
             kOrdAddr wb N Mc + (F₀ + s₁.finished.length) + (q - s₁.finished.length) := by omega
@@ -164,8 +161,7 @@ private theorem forwardDFSLoop_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Li
         rw [haddr, hy_ord _ hq', List.getElem_append_right (by simp; omega)]
         simp
     · rw [hfold_cons] at ha; dsimp only at ha; rw [List.length_append] at ha
-      exact (hy_out a (by dsimp only [kVisAddr, kOrdAddr, kStkAddr] at *; omega)).trans
-        (hy₁_out a (by dsimp only [kVisAddr, kOrdAddr, kStkAddr] at *; omega))
+      exact (hy_out a (by wram_omega)).trans (hy₁_out a (by wram_omega))
     · rw [hy_fr reg hreg]
       wram_simp [x₂, hy₁_fr reg (.inl (by omega)), st_u]
 
@@ -187,15 +183,12 @@ theorem forwardDFSCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin 
           (kOrdAddr wb N Mc ≤ a ∧ a < kOrdAddr wb N Mc + N) ∨
           (kStkAddr wb N Mc ≤ a ∧ a < kStkAddr wb N Mc + 3 * N)) → y.mem a = x.mem a) ∧
       (∀ r : Fin 28, r.val < 18 → y.regs r = x.regs r) := by
-  have hfit_vis : Fits w (kVisAddr wb N Mc + N) :=
-    hfit.of_le (by simp only [kVisAddr, kTopAddr]; omega)
+  have hfit_vis : Fits w (kVisAddr wb N Mc + N) := hfit.of_le (by wram_omega)
   obtain ⟨x₁, hx₁_ex, hx₁_zero, hx₁_out, hx₁_fr⟩ :=
     zeroBlockCode_spec visB (by decide) (kVisAddr wb N Mc) N hfit_vis hregs.czero hregs.cone
       hregs.hvis hNv
   have hx₁_csr : CSRAt adj (kOffAddr wb) (kEdgeAddr wb N) x₁.mem :=
-    hcsr.of_eqOn
-      (fun _ _ => hx₁_out _ (by dsimp only [kOffAddr, kVisAddr]; omega))
-      (fun _ _ => hx₁_out _ (by dsimp only [kEdgeAddr, kVisAddr]; omega))
+    hcsr.of_eqOn (fun _ _ => hx₁_out _ (by wram_omega)) (fun _ _ => hx₁_out _ (by wram_omega))
   have hx₁_vis : VisAt (∅ : Finset (Fin N)) (kVisAddr wb N Mc) x₁.mem := by
     intro w_v; simp [hx₁_zero w_v.val w_v.isLt]
   have hx₁_r := dfsRegs_of_frame hregs hx₁_fr

@@ -564,9 +564,8 @@ private theorem cbcChainWords_randomFunction_map_ofFn {n : ℕ} (f : BitString n
   induction ms generalizing iv with
   | nil => rfl
   | cons m ms ih =>
-    simp only [List.map_cons, cbcChainWords, ← BitString.ofFn_add iv m, randomFunctionOracle,
-      List.length_ofFn, ↓reduceIte, BitString.ofList_ofFn,
-      List.take_of_length_le (List.length_ofFn (f := f (iv + m))).le, cbcEncryptBlocks_cons, ih]
+    simp only [List.map_cons, cbcChainWords, ← BitString.ofFn_add iv m,
+      take_randomFunctionOracle_ofFn, cbcEncryptBlocks_cons, ih]
 
 private theorem cbcWordBody_randomFunction_ofFn {n : ℕ} (f : BitString n → BitString n)
     (iv : BitString n) (m : List Bool) :
@@ -699,10 +698,7 @@ theorem BlockCipher.advantage_cbcEncrypt_le (E : BlockCipher) (adversary : Oracl
     (isCostBounded_blockModeWordAdversary (adversary := A') (n := E.blockLen n) hQ L)
   rw [← E.eval_prpIdealGame_cbcToPrpDistinguisher adversary false hL,
     ← E.eval_prpIdealGame_cbcToPrpDistinguisher adversary true hL] at hperm
-  game_trans
-    [ProbComp.eval (prpIdealGame E.blockLen (E.cbcToPrpDistinguisher adversary false) n),
-     ProbComp.eval (prpIdealGame E.blockLen (E.cbcToPrpDistinguisher adversary true) n)]
-    using [le_rfl, hperm, le_rfl]
+  game_trans using [le_rfl, hperm, le_rfl]
 
 /-! ### Asymptotic CPA security (Theorem 5.4) -/
 

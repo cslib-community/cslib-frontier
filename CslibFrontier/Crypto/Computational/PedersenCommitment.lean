@@ -12,17 +12,11 @@ public import CslibFrontier.Crypto.Computational.Commitment.Basic
 public import CslibFrontier.Crypto.Computational.Commitment.Scheme
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 
 /-!
@@ -262,8 +256,7 @@ theorem computableInPolyTime_encodePedersenCommit :
   have hgen := F.computableInPolyTime_generator
   have hsmul := F.computableInPolyTime_smul
   have hadd := F.computableInPolyTime_add
-  unfold encodePedersenCommit
-  polytime
+  realize_ppt [encodePedersenCommit]
 
 /-! ### Unconditional hiding and `CommitmentScheme` packaging -/
 
@@ -860,22 +853,7 @@ theorem isPPTOn_pedersenToDLAdversary
       (fun input => adversary input.1 input.2)) :
     IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => F.pedersenToDLAdversary adversary input.1 input.2) := by
-  unfold pedersenToDLAdversary
-  refine (hA.preprocess
-    (prepare := fun input : ℕ × F.Desc × List Bool =>
-      (input.1, encProd F.encDesc encBits input.2)) (by fun_prop)).bind_with ?_
-  have hverify := F.computableInPolyTime_encodePedersenVerify
-  exact (by fun_prop : ComputableInPolyTime
-    (fun p : (ℕ × F.Desc × List Bool) ×
-        (List Bool × (List Bool × List Bool) × (List Bool × List Bool)) =>
-      if decide (p.2.2.1.1 ≠ p.2.2.2.1) &&
-          F.encodePedersenVerify (p.1.2, p.2.2.1.1, p.2.1, p.2.2.1.2) &&
-          F.encodePedersenVerify (p.1.2, p.2.2.2.1, p.2.1, p.2.2.2.2) then
-        (extractNat (F.order p.1.2.1) (ofBits p.2.2.2.2) (ofBits p.2.2.1.1)
-          (ofBits p.2.2.1.2) (ofBits p.2.2.2.1)).bits
-      else [])
-    (encProd (encProd encUnary (encProd F.encDesc encBits))
-      (encProd encBits (encProd (encProd encBits encBits) (encProd encBits encBits))))
-    encBits).isPPTOn
+  have _ := F.computableInPolyTime_encodePedersenVerify
+  realize_ppt [pedersenToDLAdversary]
 
 end Cslib.Crypto.PrimeOrderGroupFamily

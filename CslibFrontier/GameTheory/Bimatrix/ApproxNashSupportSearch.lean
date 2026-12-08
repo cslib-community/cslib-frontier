@@ -29,7 +29,6 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -1090,26 +1089,20 @@ private lemma solveGame_diff_isNash {m n : ℕ} [NeZero m] [NeZero n]
       rw [← Rat.cast_sum, hy1, Rat.cast_one]⟩
   have hmaximin : IsMaximinFeasible (G.A - G.B) xR (-(sol.value : ℝ)) := by
     refine ⟨hxR, fun j => ?_⟩
-    have hj : ((∑ i : Fin m, sol.row i * (B i j - A i j) : ℚ) : ℝ) ≤ (sol.value : ℝ) :=
-      (Rat.cast_le (K := ℝ)).2 (hrow_le j)
-    push_cast at hj
     have heq : (xR ᵥ* (G.A - G.B)) j =
         -(∑ i : Fin m, (sol.row i : ℝ) * ((B i j : ℝ) - (A i j : ℝ))) := by
       change (∑ i : Fin m, (sol.row i : ℝ) * ((A i j : ℝ) - (B i j : ℝ))) = _
       rw [← sum_neg_distrib]
       exact sum_congr rfl fun _ _ => by ring
-    linarith
+    cast_linarith [hrow_le j]
   have hminimax : IsMinimaxFeasible (G.A - G.B) yR (-(sol.value : ℝ)) := by
     refine ⟨hyR, fun i => ?_⟩
-    have hi : (sol.value : ℝ) ≤ ((∑ j : Fin n, sol.col j * (B i j - A i j) : ℚ) : ℝ) :=
-      (Rat.cast_le (K := ℝ)).2 (hcol_ge i)
-    push_cast at hi
     have heq : ((G.A - G.B) *ᵥ yR) i =
         -(∑ j : Fin n, (sol.col j : ℝ) * ((B i j : ℝ) - (A i j : ℝ))) := by
       change (∑ j : Fin n, ((A i j : ℝ) - (B i j : ℝ)) * (sol.col j : ℝ)) = _
       rw [← sum_neg_distrib]
       exact sum_congr rfl fun _ _ => by ring
-    linarith
+    cast_linarith [hcol_ge i]
   obtain ⟨hx_opt, hy_opt⟩ := isMaximinOptimal_and_isMinimaxOptimal_of_feasible hmaximin hminimax
   exact isNash_zeroSum_of_lpOptimal hx_opt hy_opt
 
@@ -1262,11 +1255,9 @@ private lemma bbmRefineOrientedRat_spec {m n : ℕ} [NeZero m] [NeZero n]
   by_cases hle : (A *ᵥ yStar) i₁ - xStar ⬝ᵥ (A *ᵥ yStar) ≤ bbmRatApproxBound
   · simp only [show (A *ᵥ yStar) (argmaxFinRat (A *ᵥ yStar)) - xStar ⬝ᵥ (A *ᵥ yStar) ≤
         bbmRatApproxBound from hle, ↓reduceIte]
-    have hg₁R_le : (G.A *ᵥ yR) i₁ - G.payoff₁ xR yR ≤ (bbmRatApproxBound : ℝ) :=
-      hg₁_cast ▸ (Rat.cast_le (K := ℝ)).2 hle
     refine isApproxNash_iff_pure.2 ⟨⟨hxR, fun i => ?_⟩, ⟨hyR, fun j => ?_⟩⟩
-    · linarith [hi₁_max i]
-    · linarith [hg₂_le_R j, hg₁_cast]
+    · cast_linarith [show g₁Q ≤ bbmRatApproxBound from hle, hi₁_max i, hg₁_cast]
+    · cast_linarith [show g₁Q ≤ bbmRatApproxBound from hle, hg₂_le_R j, hg₁_cast]
   · simp only [show ¬ ((A *ᵥ yStar) (argmaxFinRat (A *ᵥ yStar)) - xStar ⬝ᵥ (A *ᵥ yStar) ≤
         bbmRatApproxBound) from hle, ↓reduceIte]
     exact bbmRefineOrientedRat_active_spec A B hAR hBR hzs hi₁_max hg₁_cast hg₂_le_R hxB_cast

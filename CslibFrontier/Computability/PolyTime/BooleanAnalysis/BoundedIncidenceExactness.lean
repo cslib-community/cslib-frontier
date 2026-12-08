@@ -856,8 +856,8 @@ private theorem toJetTable_subsetPairFold_eq {n' Q r A₀ R q ℓ k' : ℕ} {τ 
       evalJetHom n' J ℓ (fun i => bitVal ℤ (decide (i ∈ U)))
         (∏ f : Fin eqs'.length, formalEqParityFactor dDen k' ℓ (eqDesignRows D f) node x (P_eq f))
   let mobBody : SubsetPairFold.DecodedPair × JetTable J ℓ ℤ → JetTable J ℓ ℤ := fun p =>
-    let term := G (supportOfList n' p.1.1) (supportOfList n' p.1.2.1)
-    if p.1.2.2 = true then p.2 - term else p.2 + term
+    let term := G (supportOfList n' p.1.indE) (supportOfList n' p.1.indU)
+    if p.1.negSign = true then p.2 - term else p.2 + term
   -- One step adds or subtracts the measurement-fold jet of its decoded subset pair.
   have hstep (acc : JetRows) (item : SubsetPairFold.DecodedPair) :
       (subsetPairStepBody (item, (subCtx, acc))).1 = subCtx ∧
@@ -874,12 +874,12 @@ private theorem toJetTable_subsetPairFold_eq {n' Q r A₀ R q ℓ k' : ℕ} {τ 
              node := node, denom := dDen,
              varGroups := data.varGroups.getD t.val [],
              groupMeasMatrices := data.groupMeasurementMatrices.getD t.val [],
-             indE := item.1, indU := item.2.1, groupEqLists := grpEqLists },
+             indE := item.indE, indU := item.indU, groupEqLists := grpEqLists },
             zeroJet J ℓ)).2.2.2 =
-        G (supportOfList n' item.1) (supportOfList n' item.2.1) :=
+        G (supportOfList n' item.indE) (supportOfList n' item.indU) :=
       toJetTable_measurementFold_eq (J := J) (ℓ := ℓ) hcan hvars hk_deg hdata
-        href t item.1 item.2.1
-    cases item.2.2 <;> simp only [Bool.false_eq_true, ↓reduceIte,
+        href t item.indE item.indU
+    cases item.negSign <;> simp only [Bool.false_eq_true, ↓reduceIte,
       CommonCountingAccum.toJetTable_smulJet, hm, neg_one_smul, sub_eq_add_neg]
   rw [SubsetPairFold.run_eq_foldl_map,
     foldl_fixedContext (fun st item => subsetPairStepBody (item, st))

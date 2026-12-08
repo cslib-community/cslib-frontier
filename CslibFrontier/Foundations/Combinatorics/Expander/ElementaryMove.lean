@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Expander.PairShearTranslation
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Probability.EfronStein
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Elementary moves on the nonzero vectors of `𝔽_P ^ H`
@@ -86,12 +87,11 @@ private theorem nz_le_one (c : ZMod P) : nz c ≤ 1 := by
 private theorem half_le_expect_nz : (1 / 2 : ℝ) ≤ 𝔼 c : ZMod P, nz c := by
   have h (c : ZMod P) : nz c = 1 - if c = 0 then 1 else 0 := by
     unfold nz; split_ifs <;> norm_num
-  have hP : (2 : ℝ) ≤ P := by exact_mod_cast (Fact.out : P.Prime).two_le
+  have hP : 2 ≤ P := (Fact.out : P.Prime).two_le
   simp only [h, expect_sub_distrib, Fintype.expect_eq_sum_div_card, sum_ite_eq', mem_univ,
     ite_true, sum_const, card_univ, ZMod.card, nsmul_eq_mul, mul_one]
-  have : (1 : ℝ) / P ≤ 1 / 2 := (div_le_div_iff₀ (by positivity) zero_lt_two).2 (by linarith)
-  rw [div_self (by positivity)]
-  linarith
+  rw [div_self (by cast_linarith)]
+  linarith [one_div_le_one_div_of_le zero_lt_two (by cast_linarith : (2 : ℝ) ≤ P)]
 
 /-- The weighted second moment about `a` is the weighted second moment about the weighted mean plus
 the squared distance of the mean from `a`. -/
