@@ -436,6 +436,16 @@ def hetMultiHybridSim {m n : ℕ} {In Out NetQ NetR : Type}
       (RoutedNetR Out (NetR ⊕ ((i : Fin m) × RoutedNetR (SubOut i) (NR₂ i)))) :=
   pkgMultiHybridSim (hetReplyPkg m SubOut NR₁) (hetReplyPkg m SubOut NR₂) S
 
+/-- Definitional bridge identifying `hetMultiHybridSim` with `pkgMultiHybridSim`. -/
+theorem hetMultiHybridSim_eq_pkg {m n : ℕ} {In Out NetQ NetR : Type}
+    {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type}
+    (S : (j : Fin m) →
+      Adversary n (RoutedNetQ n (SubIn j) (NQ₁ j)) (RoutedNetR (SubOut j) (NR₁ j))
+        (RoutedNetQ n (SubIn j) (NQ₂ j)) (RoutedNetR (SubOut j) (NR₂ j))) :
+    hetMultiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S =
+      pkgMultiHybridSim (hetReplyPkg m SubOut NR₁) (hetReplyPkg m SubOut NR₂) S := by
+  rfl
+
 /-- Absorbing `ρ κ C` into an environment `Z` produces a distinguisher against the `m`-session
 heterogeneous subroutine interface. -/
 @[expose] def absorbHetMultiHybrid {m n : ℕ} {In Out NetQ NetR : Type}
@@ -454,7 +464,7 @@ heterogeneous subroutine interface. -/
   pkgAbsorbHetMultiHybrid (hetReplyPkg m SubOut NR) C ρ Z κ z
 
 /-- Packaged single-hop reduction environment for session `j₀` over reply packaging `P`. -/
-private def pkgSessionHopEnv {m n : ℕ} {In Out NetQ NetR : Type}
+def pkgSessionHopEnv {m n : ℕ} {In Out NetQ NetR : Type}
     {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type} {OuterR₁ : Type}
     (P₁ : MultiReplyPkg m SubOut NR₁ OuterR₁)
     (C : Finset (Fin n))
@@ -911,7 +921,8 @@ theorem eval_exec_composeHetFamily_hetMultiHybridSim {m n : ℕ} {In Out NetQ Ne
 
 /-! ### Hybrid telescoping advantage bound and polynomial call budgets -/
 
-private theorem advantage_pkgComposeHetFamily_le_sum {m n : ℕ} {In Out NetQ NetR : Type}
+/-- Packaged hybrid telescoping bound over reply packaging `P₁`, `P₂`. -/
+theorem advantage_pkgComposeHetFamily_le_sum {m n : ℕ} {In Out NetQ NetR : Type}
     {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type} {OuterR₁ OuterR₂ : Type}
     (P₁ : MultiReplyPkg m SubOut NR₁ OuterR₁) (P₂ : MultiReplyPkg m SubOut NR₂ OuterR₂)
     (ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut)
@@ -981,6 +992,21 @@ private theorem isBounded_pkgMultiHybridWrap {m n : ℕ} {In Out NetQ NetR : Typ
       (E := hetSessionSpec n SubIn SubOut NQ NR)
       ⟨j, Sum.inr q⟩ (fun r => Sum.inr (inj j r)) s).mono (Nat.le_add_left 1 t)
 
+private theorem pkgAbsorbHetMultiHybrid_isQueryBounded_at {m n : ℕ} {In Out NetQ NetR : Type}
+    {SubIn SubOut NQ NR : Fin m → Type} {OuterR : Type}
+    (P : MultiReplyPkg m SubOut NR OuterR) (C : Finset (Fin n))
+    {ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
+    {Z : Environment n In Out
+      (RoutedNetQ n In (HetMultiNetQ m NetQ fun i => RoutedNetQ n (SubIn i) (NQ i)))
+      (RoutedNetR Out (NetR ⊕ OuterR))}
+    {κ qρ qZ : ℕ} {z : List Bool}
+    (hρ : (ρ κ C).IsBounded qρ) (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
+    OracleComp.IsQueryBounded (pkgAbsorbHetMultiHybrid P C ρ Z κ z)
+      (qρ + 1 + qZ * (qρ + 2)) := by
+  dsimp only [pkgAbsorbHetMultiHybrid]
+  exact Machine.isQueryBounded_link
+    (isBounded_routeCorrupt C (isBounded_pkgMultiHybridWrap P.inj hρ)) hZ
+
 private theorem pkgAbsorbHetMultiHybrid_polyBounded {m n : ℕ} {In Out NetQ NetR : Type}
     {SubIn SubOut NQ NR : Fin m → Type} {OuterR : Type}
     (P : MultiReplyPkg m SubOut NR OuterR) (C : Finset (Fin n))
@@ -991,13 +1017,9 @@ private theorem pkgAbsorbHetMultiHybrid_polyBounded {m n : ℕ} {In Out NetQ Net
     {pρ pZ : Polynomial ℕ} (hρ : ρ.PolyBounded pρ) (hZ : Z.PolyBounded pZ) :
     ∀ κ z,
       OracleComp.IsQueryBounded (pkgAbsorbHetMultiHybrid P C ρ Z κ z)
-        ((absorbPoly pZ pρ).eval κ) := by
-  intro κ z
-  dsimp only [pkgAbsorbHetMultiHybrid]
-  refine (Machine.isQueryBounded_link
-    (isBounded_routeCorrupt C (isBounded_pkgMultiHybridWrap P.inj (hρ κ C)))
-    (hZ κ z)).mono (le_of_eq ?_)
-  simp [absorbPoly, Polynomial.eval_ofNat]
+        ((absorbPoly pZ pρ).eval κ) := fun κ z => by
+  simpa [absorbPoly, Polynomial.eval_ofNat] using
+    pkgAbsorbHetMultiHybrid_isQueryBounded_at P C (hρ κ C) (hZ κ z)
 
 /-- Absorbing `ρ` into `Z` has query bound `(absorbPoly pZ pρ).eval κ`. -/
 theorem absorbHetMultiHybrid_polyBounded {m n : ℕ} {In Out NetQ NetR : Type}
@@ -1047,21 +1069,20 @@ private theorem isQueryBounded_liftPkgMultiSubNet {m n : ℕ} {In Out NetQ NetR 
     | Sum.inl k => OracleComp.IsCostBounded.query (Sum.inl k)
     | Sum.inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)) h
 
-/-- Parallel composition `pkgMultiHybridSim P₁ P₂ S` of `pS`-bounded simulators has polynomial
-call budget `Polynomial.C m * pS + 1`. -/
-theorem pkgMultiHybridSim_polyBounded {m n : ℕ} {In Out NetQ NetR : Type}
+/-- Pointwise-at-`(κ, C)` call budget of `pkgMultiHybridSim`: if each `S j κ C` has budget `qS`,
+then `pkgMultiHybridSim P₁ P₂ S κ C` has budget `m * qS + 1`. -/
+theorem pkgMultiHybridSim_isBounded_at {m n : ℕ} {In Out NetQ NetR : Type}
     {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type} {OuterR₁ OuterR₂ : Type}
     (P₁ : MultiReplyPkg m SubOut NR₁ OuterR₁) (P₂ : MultiReplyPkg m SubOut NR₂ OuterR₂)
     {S : (j : Fin m) →
       Adversary n (RoutedNetQ n (SubIn j) (NQ₁ j)) (RoutedNetR (SubOut j) (NR₁ j))
         (RoutedNetQ n (SubIn j) (NQ₂ j)) (RoutedNetR (SubOut j) (NR₂ j))}
-    {pS : Polynomial ℕ} (hS : ∀ j, (S j).PolyBounded pS) :
-    (pkgMultiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-        P₁ P₂ S).PolyBounded (Polynomial.C m * pS + 1) := by
-  intro κ C
+    {κ qS : ℕ} {C : Finset (Fin n)} (hS : ∀ j, (S j κ C).IsBounded qS) :
+    ((pkgMultiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+        P₁ P₂ S) κ C).IsBounded (m * qS + 1) := by
   refine ⟨?_, fun q s => ?_⟩
   · simpa [pkgMultiHybridSim, pkgMultiHybridSimMachine] using
-      (OracleComp.isCostBounded_pi fun j => (hS j κ C).1).mono (Nat.le_succ (m * pS.eval κ))
+      (OracleComp.isCostBounded_pi fun j => (hS j).1).mono (Nat.le_succ (m * qS))
   · dsimp only [pkgMultiHybridSim] at s ⊢
     rcases q with p | outer | ⟨j, q⟩
     · exact (ProbOracleComp.isQueryBounded_run_lift_map_query (E := netSpec
@@ -1073,8 +1094,33 @@ theorem pkgMultiHybridSim_polyBounded {m n : ℕ} {In Out NetQ NetR : Type}
         (.inr (.outer outer)) outerReply s).mono (by simp)
     · erw [pkgMultiHybridSimMachine_handle_inr_sub]
       refine ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (isQueryBounded_liftPkgMultiSubNet P₂ j ((hS j κ C).2 q (s j)))).mono ?_
-      simpa using (Nat.le_mul_of_pos_left (pS.eval κ) j.pos).trans (Nat.le_succ _)
+        (isQueryBounded_liftPkgMultiSubNet P₂ j ((hS j).2 q (s j)))).mono ?_
+      exact (Nat.le_mul_of_pos_left qS j.pos).trans (Nat.le_succ _)
+
+/-- Parallel composition `pkgMultiHybridSim P₁ P₂ S` of `pS`-bounded simulators has polynomial
+call budget `Polynomial.C m * pS + 1`. -/
+theorem pkgMultiHybridSim_polyBounded {m n : ℕ} {In Out NetQ NetR : Type}
+    {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type} {OuterR₁ OuterR₂ : Type}
+    (P₁ : MultiReplyPkg m SubOut NR₁ OuterR₁) (P₂ : MultiReplyPkg m SubOut NR₂ OuterR₂)
+    {S : (j : Fin m) →
+      Adversary n (RoutedNetQ n (SubIn j) (NQ₁ j)) (RoutedNetR (SubOut j) (NR₁ j))
+        (RoutedNetQ n (SubIn j) (NQ₂ j)) (RoutedNetR (SubOut j) (NR₂ j))}
+    {pS : Polynomial ℕ} (hS : ∀ j, (S j).PolyBounded pS) :
+    (pkgMultiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+        P₁ P₂ S).PolyBounded (Polynomial.C m * pS + 1) := fun κ C => by
+  simpa only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_one]
+    using pkgMultiHybridSim_isBounded_at P₁ P₂ (fun j => hS j κ C)
+
+/-- Pointwise-at-`(κ, C)` call budget of `hetMultiHybridSim S`. -/
+theorem hetMultiHybridSim_isBounded_at {m n : ℕ} {In Out NetQ NetR : Type}
+    {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type}
+    {S : (j : Fin m) →
+      Adversary n (RoutedNetQ n (SubIn j) (NQ₁ j)) (RoutedNetR (SubOut j) (NR₁ j))
+        (RoutedNetQ n (SubIn j) (NQ₂ j)) (RoutedNetR (SubOut j) (NR₂ j))}
+    {κ qS : ℕ} {C : Finset (Fin n)} (hS : ∀ j, (S j κ C).IsBounded qS) :
+    ((hetMultiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S) κ C).IsBounded
+      (m * qS + 1) :=
+  pkgMultiHybridSim_isBounded_at (hetReplyPkg m SubOut NR₁) (hetReplyPkg m SubOut NR₂) hS
 
 /-- Parallel composition `hetMultiHybridSim S` has call budget `Polynomial.C m * pS + 1`. -/
 theorem hetMultiHybridSim_polyBounded {m n : ℕ} {In Out NetQ NetR : Type}
@@ -1086,6 +1132,40 @@ theorem hetMultiHybridSim_polyBounded {m n : ℕ} {In Out NetQ NetR : Type}
     (hetMultiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S).PolyBounded
       (Polynomial.C m * pS + 1) :=
   pkgMultiHybridSim_polyBounded (hetReplyPkg m SubOut NR₁) (hetReplyPkg m SubOut NR₂) hS
+
+/-- Pointwise-at-`(κ, C)` call budget of `pkgSessionHopEnv`. -/
+theorem pkgSessionHopEnv_isQueryBounded_at {m n : ℕ} {In Out NetQ NetR : Type}
+    {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type} {OuterR₁ : Type}
+    (P₁ : MultiReplyPkg m SubOut NR₁ OuterR₁) (C : Finset (Fin n))
+    {ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
+    {π : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ₁ j) (NR₁ j)}
+    {φ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ₂ j) (NR₂ j)}
+    {S : (j : Fin m) →
+      Adversary n (RoutedNetQ n (SubIn j) (NQ₁ j)) (RoutedNetR (SubOut j) (NR₁ j))
+        (RoutedNetQ n (SubIn j) (NQ₂ j)) (RoutedNetR (SubOut j) (NR₂ j))}
+    {Z : Environment n In Out
+      (RoutedNetQ n In (HetMultiNetQ m NetQ fun i => RoutedNetQ n (SubIn i) (NQ₁ i)))
+      (RoutedNetR Out (NetR ⊕ OuterR₁))}
+    {κ qZ qρ qπ qφ qD : ℕ} {z : List Bool}
+    (hρ : (ρ κ C).IsBounded qρ)
+    (hπ : ∀ j, (π j κ C).IsBounded qπ)
+    (hφ : ∀ j, (φ j κ C).IsBounded qφ)
+    (hS : ∀ j, (S j κ C).IsBounded qD)
+    (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) (j₀ : Fin m) :
+    OracleComp.IsQueryBounded (pkgSessionHopEnv P₁ C ρ π φ S Z j₀ κ z)
+      (m * (qπ + ((qD + 1) * (qφ + 1) + qφ)) + 1 +
+        (qρ + 1 + qZ * (qρ + 2)) * (m * (qπ + ((qD + 1) * (qφ + 1) + qφ)) + 2)) := by
+  have hreal : ∀ j : Fin m,
+      (corruptRouter C (π j κ C)).IsBounded (qπ + ((qD + 1) * (qφ + 1) + qφ)) := fun j =>
+    (isBounded_routeCorrupt C (hπ j)).mono (Nat.le_add_right _ _)
+  have hideal : ∀ j : Fin m,
+      (execMachine (φ j) (S j) κ C).IsBounded (qπ + ((qD + 1) * (qφ + 1) + qφ)) := fun j =>
+    ((Machine.isBounded_liftRight (partySpec n (SubIn j) (SubOut j)) (hS j)).comp
+      (isBounded_routeCorrupt C (hφ j))).mono (Nat.le_add_left _ _)
+  dsimp only [pkgSessionHopEnv]
+  exact SSP.isQueryBounded_hybridDistinguisherDep
+    (fun j => corruptRouter C (π j κ C)) (fun j => execMachine (φ j) (S j) κ C)
+    j₀ hreal hideal (pkgAbsorbHetMultiHybrid_isQueryBounded_at P₁ C hρ hZ)
 
 private theorem pkgSessionHopEnv_polyBounded {m n : ℕ} {In Out NetQ NetR : Type}
     {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type} {OuterR₁ : Type}
@@ -1105,19 +1185,34 @@ private theorem pkgSessionHopEnv_polyBounded {m n : ℕ} {In Out NetQ NetR : Typ
     (hZ : Z.PolyBounded pZ) (j₀ : Fin m) :
     (pkgSessionHopEnv P₁ C ρ π φ S Z j₀).PolyBounded (sessionHopPoly m pZ pρ pπ pφ pD) := by
   intro κ z
-  have hreal : ∀ j : Fin m,
-      (corruptRouter C (π j κ C)).IsBounded ((sessionUnitPoly pπ pφ pD).eval κ) := fun j =>
-    (isBounded_routeCorrupt C (hπ j κ C)).mono (by simp [sessionUnitPoly])
-  have hideal : ∀ j : Fin m,
-      (execMachine (φ j) (S j) κ C).IsBounded ((sessionUnitPoly pπ pφ pD).eval κ) := fun j =>
-    ((Machine.isBounded_liftRight (partySpec n (SubIn j) (SubOut j)) (hS j κ C)).comp
-      (isBounded_routeCorrupt C (hφ j κ C))).mono (by simp [sessionUnitPoly])
-  dsimp only [pkgSessionHopEnv]
-  refine (SSP.isQueryBounded_hybridDistinguisherDep
-    (fun j => corruptRouter C (π j κ C)) (fun j => execMachine (φ j) (S j) κ C)
-    j₀ hreal hideal (pkgAbsorbHetMultiHybrid_polyBounded P₁ C hρ hZ κ z)).mono (le_of_eq ?_)
-  simp only [sessionHopPoly, sessionUnitPoly, absorbPoly, Polynomial.eval_add, Polynomial.eval_mul,
-    Polynomial.eval_one, Polynomial.eval_C, Polynomial.eval_ofNat]
+  simpa only [sessionHopPoly, sessionUnitPoly, absorbPoly, Polynomial.eval_add,
+    Polynomial.eval_mul, Polynomial.eval_one, Polynomial.eval_C, Polynomial.eval_ofNat] using
+    pkgSessionHopEnv_isQueryBounded_at P₁ C (hρ κ C) (fun j => hπ j κ C) (fun j => hφ j κ C)
+      (fun j => hS j κ C) (hZ κ z) j₀
+
+/-- Pointwise-at-`(κ, C)` call budget of `hetSessionHopEnv`. -/
+theorem hetSessionHopEnv_isQueryBounded_at {m n : ℕ} {In Out NetQ NetR : Type}
+    {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type}
+    (C : Finset (Fin n))
+    {ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
+    {π : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ₁ j) (NR₁ j)}
+    {φ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ₂ j) (NR₂ j)}
+    {S : (j : Fin m) →
+      Adversary n (RoutedNetQ n (SubIn j) (NQ₁ j)) (RoutedNetR (SubOut j) (NR₁ j))
+        (RoutedNetQ n (SubIn j) (NQ₂ j)) (RoutedNetR (SubOut j) (NR₂ j))}
+    {Z : Environment n In Out
+      (RoutedNetQ n In (HetMultiNetQ m NetQ fun i => RoutedNetQ n (SubIn i) (NQ₁ i)))
+      (RoutedNetR Out (NetR ⊕ ((i : Fin m) × RoutedNetR (SubOut i) (NR₁ i))))}
+    {κ qZ qρ qπ qφ qD : ℕ} {z : List Bool}
+    (hρ : (ρ κ C).IsBounded qρ)
+    (hπ : ∀ j, (π j κ C).IsBounded qπ)
+    (hφ : ∀ j, (φ j κ C).IsBounded qφ)
+    (hS : ∀ j, (S j κ C).IsBounded qD)
+    (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) (j₀ : Fin m) :
+    OracleComp.IsQueryBounded (hetSessionHopEnv C ρ π φ S Z j₀ κ z)
+      (m * (qπ + ((qD + 1) * (qφ + 1) + qφ)) + 1 +
+        (qρ + 1 + qZ * (qρ + 2)) * (m * (qπ + ((qD + 1) * (qφ + 1) + qφ)) + 2)) :=
+  pkgSessionHopEnv_isQueryBounded_at (hetReplyPkg m SubOut NR₁) C hρ hπ hφ hS hZ j₀
 
 /-- Single-hop distinguisher `hetSessionHopEnv` has budget `sessionHopPoly`. -/
 theorem hetSessionHopEnv_polyBounded {m n : ℕ} {In Out NetQ NetR : Type}

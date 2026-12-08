@@ -231,7 +231,9 @@ abbrev composeMulti {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
 
 /-! ### Multi-session simulator, absorbed hybrid, and single-hop reduction environment -/
 
-private def multiReplyPkg (m : ℕ) (SubOut NR : Type) :
+/-- Reply packaging forgetting the session index when subroutine output and network reply types are
+shared across all sessions. -/
+def multiReplyPkg (m : ℕ) (SubOut NR : Type) :
     MultiReplyPkg m (fun _ => SubOut) (fun _ => NR) (RoutedNetR SubOut NR) where
   inj _ r := r
   proj _ r := r
@@ -249,6 +251,15 @@ def multiHybridSim {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ 
       (RoutedNetQ n In (MultiNetQ m NetQ (RoutedNetQ n SubIn NQ₂)))
       (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)) :=
   pkgMultiHybridSim (multiReplyPkg m SubOut NR₁) (multiReplyPkg m SubOut NR₂) S
+
+/-- Definitional bridge identifying `multiHybridSim` with `pkgMultiHybridSim`. -/
+theorem multiHybridSim_eq_pkg {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
+    (S : (j : Fin m) →
+      Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
+        (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)) :
+    multiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S =
+      pkgMultiHybridSim (multiReplyPkg m SubOut NR₁) (multiReplyPkg m SubOut NR₂) S := by
+  rfl
 
 /-- Absorbing `ρ κ C` into an environment `Z` produces a distinguisher against the `m`-session
 subroutine interface `SSP.sessionSpec m (protocolSpec n SubIn SubOut …)`. -/
@@ -548,7 +559,8 @@ private theorem exec_composeFamily_eq_pkgCompose {m n : ℕ}
     conv_rhs => erw [hf, hstep, Machine.closeProgram_map, ProbComp.eval_map]
     rfl
 
-private theorem advantage_composeFamily_eq_pkgCompose {m n : ℕ}
+/-- Equates distinguishing advantage for `composeFamily` with packaged `pkgComposeHetFamily`. -/
+theorem advantage_composeFamily_eq_pkgCompose {m n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ AdvQ AdvR : Type}
     (ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut)
     (π : Fin m → Protocol n SubIn SubOut NQ₁ NR₁)
@@ -604,6 +616,17 @@ theorem composeFamily_polyBounded {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ 
       ((pρ + 1) * (Polynomial.C m * pσ + 1) + Polynomial.C m * pσ) := fun κ C =>
   let hpkg := pkgComposeHetFamily_polyBounded (multiReplyPkg m SubOut NR) hρ hσ κ C
   ⟨hpkg.1, fun q s => by rw [composeFamily_handle_eq_pkgCompose]; exact hpkg.2 q s⟩
+
+/-- Pointwise-at-`(κ, C)` call budget of `multiHybridSim S`. -/
+theorem multiHybridSim_isBounded_at {m n : ℕ}
+    {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
+    {S : (j : Fin m) →
+      Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
+        (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
+    {κ qS : ℕ} {C : Finset (Fin n)} (hS : ∀ j, (S j κ C).IsBounded qS) :
+    ((multiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S) κ C).IsBounded
+      (m * qS + 1) :=
+  pkgMultiHybridSim_isBounded_at (multiReplyPkg m SubOut NR₁) (multiReplyPkg m SubOut NR₂) hS
 
 /-- Parallel composition `multiHybridSim S` of `pS`-bounded simulators has polynomial call budget
 `Polynomial.C m * pS + 1`. -/
