@@ -17,8 +17,8 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -271,10 +271,9 @@ theorem scheffeSelectFin_ge_le_of_log (p : _root_.PMF α) {M : ℕ} [NeZero M]
       {x | 3 * dist p (models i₀) + 2 * γ ≤ dist p (models (scheffeSelectFin models x))}).toReal ≤
       δ := by
   refine (scheffeSelectFin_prob_ge_le p models i₀ n hγ).trans ?_
-  have hM : (1 : ℝ) ≤ M := by exact_mod_cast NeZero.pos M
-  have hcK : 2 * ((M : ℝ) * ((M : ℝ) - 1)) ≤ 2 * (M : ℝ) ^ 2 := by nlinarith
+  have hcK : 2 * ((M : ℝ) * ((M : ℝ) - 1)) ≤ 2 * (M : ℝ) ^ 2 := by cast_nlinarith
   rw [neg_mul, neg_mul, mul_right_comm _ (n : ℝ)]
-  exact Real.mul_exp_neg_le_of_log hcK (by positivity) (by positivity) hδ hn
+  exact Real.mul_exp_neg_le_of_log hcK (by cast_nlinarith only [NeZero.pos M]) (by positivity) hδ hn
 
 /-- Agnostic finite-cover TV guarantee for `scheffeSelect`: if `models` on `s` forms an `r`-cover
 of `ℱ` in TV distance, then for every `p ∈ ℱ`, `scheffeSelect` recovers a model within
