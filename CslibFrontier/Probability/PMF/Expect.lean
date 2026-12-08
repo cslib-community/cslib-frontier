@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger, Renfei Zhou. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Renfei Zhou, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Renfei Zhou
+Authors: Samuel Schlesinger, Renfei Zhou, Phillipp Schoppmann
 -/
 
 module
@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Algebra.BigOperators.Expect
+public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Finset.Density
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
@@ -38,6 +39,9 @@ into the vocabulary of `Finset.expect` (`𝔼`) and `Finset.dens`.
   under a point mass evaluate the score at that point.
 * `Cslib.Probability.PMF.sq_tsum_le_tsum_sq`: Jensen's inequality `E[g]² ≤ E[g²]` for a
   `[0, 1]`-valued score.
+* `Cslib.Probability.PMF.tsum_mul_sqrt_le_sqrt_tsum`,
+  `.tsum_mul_sqrt_le_sqrt_tsum_of_le_one`: Jensen's inequality `E[√f] ≤ √E[f]` for a bounded
+  nonnegative score.
 * `Cslib.Probability.PMF.toReal_uniformOfFintype_bind_apply`: a uniform first stage averages the
   second stages.
 * `Cslib.Probability.PMF.toReal_uniformOfFintype_map_apply`: output probabilities are densities.
@@ -223,6 +227,32 @@ theorem sq_tsum_le_tsum_sq {α : Type*} (μ : PMF α) {g : α → ℝ} (h0 : ∀
   have hnonneg : 0 ≤ ∑' a, (μ a).toReal * (g a - e) ^ 2 :=
     tsum_nonneg fun a => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)
   linarith
+
+/-- Jensen's inequality `E[√f] ≤ √E[f]` for a nonnegative score bounded by `B`. -/
+theorem tsum_mul_sqrt_le_sqrt_tsum {α : Type*} (μ : PMF α) {f : α → ℝ} (B : ℝ)
+    (h0 : ∀ a, 0 ≤ f a) (hB : ∀ a, f a ≤ B) :
+    (∑' a, (μ a).toReal * Real.sqrt (f a)) ≤ Real.sqrt (∑' a, (μ a).toReal * f a) := by
+  by_cases hpos : 0 < B
+  · have h := sq_tsum_le_tsum_sq μ (g := fun a => Real.sqrt (f a / B))
+      (fun _ => Real.sqrt_nonneg _) fun a => Real.sqrt_le_one.mpr ((div_le_one hpos).mpr (hB a))
+    simp only [Real.sq_sqrt (div_nonneg (h0 _) hpos.le)] at h
+    have hle := Real.le_sqrt_of_sq_le h
+    have hL : (fun a => (μ a).toReal * Real.sqrt (f a / B)) =
+        fun a => (Real.sqrt B)⁻¹ * ((μ a).toReal * Real.sqrt (f a)) := by
+      funext a; rw [Real.sqrt_div (h0 a), div_eq_inv_mul]; ring
+    have hR : (fun a => (μ a).toReal * (f a / B)) = fun a => B⁻¹ * ((μ a).toReal * f a) := by
+      funext a; rw [div_eq_inv_mul]; ring
+    rw [hL, hR, tsum_mul_left, tsum_mul_left, Real.sqrt_mul (inv_nonneg.mpr hpos.le),
+      Real.sqrt_inv] at hle
+    exact (mul_le_mul_iff_of_pos_left (inv_pos.mpr (Real.sqrt_pos.mpr hpos))).mp hle
+  · have hzero : ∀ a, f a = 0 := fun a => le_antisymm ((hB a).trans (not_lt.mp hpos)) (h0 a)
+    simp [hzero]
+
+/-- Jensen's inequality `E[√f] ≤ √E[f]` for a `[0, 1]`-valued score. -/
+theorem tsum_mul_sqrt_le_sqrt_tsum_of_le_one {α : Type*} (μ : PMF α) {f : α → ℝ}
+    (h0 : ∀ a, 0 ≤ f a) (h1 : ∀ a, f a ≤ 1) :
+    (∑' a, (μ a).toReal * Real.sqrt (f a)) ≤ Real.sqrt (∑' a, (μ a).toReal * f a) :=
+  tsum_mul_sqrt_le_sqrt_tsum μ 1 h0 h1
 
 variable {α β : Type*} [Fintype α] [Nonempty α]
 

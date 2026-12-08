@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.PietrzakVDF
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
@@ -22,29 +23,28 @@ import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 # Concrete Security for Pietrzak's Halving VDF
 
 This module lifts the algebraic halving-fork theorems of
-`CslibFrontier.Crypto.Protocols.PietrzakVDF` into concrete resource-indexed
-`Cslib.Crypto.Game.SuccWithin` and asymptotic `Cslib.Crypto.Game.Indistinguishable` soundness
-bounds over arbitrary group families `G : ℕ → Type`:
+`CslibFrontier.Crypto.Protocols.PietrzakVDF` into concrete `Game.succProbability` bounds and
+asymptotic `Cslib.Crypto.Game.Indistinguishable` soundness guarantees over arbitrary group
+families `G : ℕ → Type`:
 
 1. **Interactive `k`-round halving protocol & low-order games
    (`VdfProver`, `vdfSoundnessGame`, `vdfLowOrderGame`):** models adaptive probabilistic provers
    interacting over `k n` halving rounds with `Fin (M n)` challenges, alongside concrete
    nontrivial `< M n`-order element finding.
-2. **Exact low-order-free soundness (`vdfProtocol_succWithin_of_noLowOrder`):** proves that when
-   `G n` has no nontrivial element of order `< M n`, any `k n`-round prover cheating on a false
-   claim `(inst.x, inst.y)` (`inst.y ≠ eval inst.x (2 ^ k n)`) succeeds with probability at most
-   `k n / M n`.
-3. **Conditional low-order soundness reduction step helper (`vdfForkExtractor`,
-   `vdfProtocol_succWithin_of_reduction_le`):** constructs an explicit `k n`-round rewinding fork
-   extractor making `1` prover step and `2` challenges per round (calling
-   `halving_lowOrder_of_fork`) and proves by round induction and Cauchy–Schwarz that any cheating
-   prover succeeds with probability at most `k n / M n + k n * Real.sqrt (εLO n ...)`, conditional
-   on caller-supplied resource preservation `hMap` for `vdfForkExtractor`.
-4. **Unconditional low-order-free asymptotic soundness and non-vacuity
-   (`vdfProtocol_indistinguishable_of_noLowOrder`, `not_vdf_succWithin_orderTwo_half`):** recovers
-   unconditional asymptotic soundness when `NoSmallOrder (G n) (M n)` and `k n / M n` is
-   negligible, and exhibits an explicit `1 / 2` order-`2` attack over `(ZMod 7)ˣ` showing the
-   `k / M` term is sharp at `M = 2`.
+2. **Exact low-order-free soundness (`succProbability_vdfSoundnessGame_le_of_noSmallOrder`,
+   `vdfProtocol_indistinguishable_of_noLowOrder`):** proves that when `G n` has no nontrivial
+   element of order `< M n`, any cheating `k n`-round prover succeeds with probability at most
+   `k n / M n`, yielding unconditional asymptotic soundness whenever `k n / M n` is negligible.
+3. **Fork-extractor soundness & conditional transfer step (`vdfForkExtractor`,
+   `succProbability_vdfSoundnessGame_le_lowOrder`, `vdfProtocol_succWithin_of_reduction_le`):**
+   constructs the single-pass `k n`-round rewinding fork extractor `vdfForkExtractor`, proving the
+   unconditional bound `k n / M n + k n * √(Pr[vdfLowOrderGame ... (vdfForkExtractor prover)])`
+   by round induction and Cauchy–Schwarz, alongside the conditional Rule-2 `Game.SuccWithin`
+   transfer helper `vdfProtocol_succWithin_of_reduction_le` (`#4088`, `#5285`, `#5293`).
+4. **Non-vacuity refutations (`vdfOrderTwoProver`, `succProbability_vdfOrderTwoProver_ge`,
+   `not_vdfProtocol_succWithin_orderTwo`, `not_vdfProtocol_indistinguishable_orderTwo`):** exhibits
+   an explicit `1 / 2` order-`2` attack when `-1 ≠ 1` in `G n`, matching `k / M = 1 / 2` at
+   `M = 2`.
 
 ## Main definitions
 
@@ -58,14 +58,15 @@ bounds over arbitrary group families `G : ℕ → Type`:
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PietrzakVDF.vdfProtocol_succWithin_of_noLowOrder`: exact `k n / M n`
-  soundness bound in groups without `< M n`-order elements.
-* `Cslib.Crypto.Protocols.PietrzakVDF.vdfProtocol_succWithin_of_reduction_le`: algebraic step
-  helper for `vdfForkExtractor` conditional on `WithinLO` preservation `hMap`.
+* `Cslib.Crypto.Protocols.PietrzakVDF.succProbability_vdfSoundnessGame_le_of_noSmallOrder`: exact
+  `k n / M n` soundness bound in groups without `< M n`-order elements.
+* `Cslib.Crypto.Protocols.PietrzakVDF.succProbability_vdfSoundnessGame_le_lowOrder`: unconditional
+  fork-extraction bound `k n / M n + k n * √(Pr[vdfLowOrderGame ... (vdfForkExtractor prover)])`.
 * `Cslib.Crypto.Protocols.PietrzakVDF.vdfProtocol_indistinguishable_of_noLowOrder`: unconditional
   asymptotic soundness in groups without `< M n`-order elements.
-* `Cslib.Crypto.Protocols.PietrzakVDF.not_vdf_succWithin_orderTwo_half`: explicit `1 / 2` order-`2`
-  refutation when `-1 ≠ 1` in `G n`.
+* `Cslib.Crypto.Protocols.PietrzakVDF.not_vdfProtocol_succWithin_orderTwo`,
+  `Cslib.Crypto.Protocols.PietrzakVDF.not_vdfProtocol_indistinguishable_orderTwo`: explicit
+  `1 / 2` order-`2` concrete and asymptotic refutations when `G n` has an element of order `2`.
 -/
 
 public section
@@ -156,28 +157,15 @@ private theorem one_div_add_sub_one_le_sum {M : ℕ} (hM : 0 < M) (s : ℕ) :
     rw [Nat.succ_sub_one, hadd]
     linarith [hdiv]
 
-private theorem real_pmf_expectation_sqrt_le {α : Type} (p : PMF α) (f : α → ℝ)
-    (hf0 : ∀ a, 0 ≤ f a) (hf1 : ∀ a, f a ≤ 1) :
-    (∑' a : α, (p a).toReal * Real.sqrt (f a)) ≤
-      Real.sqrt (∑' a : α, (p a).toReal * f a) := by
-  have h := Cslib.Probability.PMF.sq_tsum_le_tsum_sq p (g := fun a => Real.sqrt (f a))
-    (fun _ => Real.sqrt_nonneg _) fun a => Real.sqrt_le_one.mpr (hf1 a)
-  simp only [Real.sq_sqrt (hf0 _)] at h
-  exact Real.le_sqrt_of_sq_le h
-
 private theorem sqrt_finset_avg_le {M : ℕ} (hM : 0 < M) (g : Fin M → ℝ) (hg0 : ∀ r, 0 ≤ g r) :
     (∑ r : Fin M, Real.sqrt (g r)) / M ≤ Real.sqrt ((∑ r : Fin M, g r) / M) := by
   have hMr : (0 : ℝ) < M := Nat.cast_pos.mpr hM
-  refine Real.le_sqrt_of_sq_le ?_
-  have hcs := Finset.sum_mul_sq_le_sq_mul_sq (Finset.univ : Finset (Fin M))
-    (fun _ => (1 : ℝ)) (fun r => Real.sqrt (g r))
-  simp only [one_mul, one_pow, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-    mul_one] at hcs
-  have hsq : ∑ r : Fin M, (Real.sqrt (g r)) ^ 2 = ∑ r : Fin M, g r :=
-    Finset.sum_congr rfl fun r _ => Real.sq_sqrt (hg0 r)
-  rw [hsq] at hcs
-  rw [div_pow, div_le_div_iff₀ (by positivity) hMr]
-  nlinarith
+  have hB : 0 ≤ (∑ r : Fin M, g r) / M :=
+    div_nonneg (Finset.sum_nonneg fun r _ => hg0 r) hMr.le
+  have hcs := Finset.sum_sqrt_le_card_mul_sqrt (Finset.univ : Finset (Fin M)) (F := g)
+    (fun r _ => hg0 r) hB (by simp [mul_div_cancel₀ _ hMr.ne'])
+  simp only [Finset.card_univ, Fintype.card_fin] at hcs
+  exact (div_le_iff₀ hMr).mpr (by simpa [mul_comm] using hcs)
 
 private theorem one_mul_sqrt_add_mul_sqrt_le (m : ℕ) {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
     Real.sqrt a + (m : ℝ) * Real.sqrt b ≤ ((m + 1 : ℕ) : ℝ) * Real.sqrt (a + b) := by
@@ -186,7 +174,6 @@ private theorem one_mul_sqrt_add_mul_sqrt_le (m : ℕ) {a b : ℝ} (ha : 0 ≤ a
     rw [Real.sqrt_mul (by positivity), Real.sqrt_sq (by positivity)]
   rw [hr]
   refine Real.le_sqrt_of_sq_le ?_
-  have hm := sq_nonneg ((m : ℝ) * Real.sqrt a - Real.sqrt b)
   have h1 : (Real.sqrt a + (m : ℝ) * Real.sqrt b) ^ 2 =
       a + 2 * (m : ℝ) * (Real.sqrt a * Real.sqrt b) + (m : ℝ) ^ 2 * b := by
     ring_nf; rw [Real.sq_sqrt ha, Real.sq_sqrt hb]; ring
@@ -208,7 +195,7 @@ private theorem abs_sub_lt_of_ne_fin {M : ℕ} {r₁ r₂ : Fin M} (hne : r₁ �
   have hne_val : r₁.val ≠ r₂.val := fun h => hne (Fin.ext h)
   omega
 
-private theorem sum_pmf_add_split {α : Type} (p : PMF α) (f : α → ℝ) (_hf0 : ∀ a, 0 ≤ f a)
+private theorem sum_pmf_add_split {α : Type} (p : PMF α) (f : α → ℝ)
     (hf1 : ∀ a, f a ≤ 1) (c d : ℝ) :
     (∑' a : α, (p a).toReal * (c + d * Real.sqrt (f a))) =
       c + d * ∑' a : α, (p a).toReal * Real.sqrt (f a) := by
@@ -220,6 +207,44 @@ private theorem sum_pmf_add_split {α : Type} (p : PMF α) (f : α → ℝ) (_hf
   have heq : (fun a => (p a).toReal * (c + d * Real.sqrt (f a))) =
       fun a => (p a).toReal * c + d * ((p a).toReal * Real.sqrt (f a)) := funext fun a => by ring
   rw [heq, ha1.tsum_add ha2, tsum_mul_right, PMF.tsum_toReal, one_mul, tsum_mul_left]
+
+private theorem sum_ite_mem_add_le {M : ℕ} (Sfin : Finset (Fin M)) {c : ℝ} (hc : 0 ≤ c) :
+    ∑ r : Fin M, (if r ∈ Sfin then (1 : ℝ) else c) ≤ Sfin.card + M * c := by
+  calc ∑ r : Fin M, (if r ∈ Sfin then (1 : ℝ) else c)
+      ≤ ∑ r : Fin M, ((if r ∈ Sfin then (1 : ℝ) else 0) + c) :=
+        Finset.sum_le_sum fun r _ => by
+          split_ifs
+          · exact le_add_of_nonneg_right hc
+          · rw [zero_add]
+    _ = Sfin.card + M * c := by
+        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+          nsmul_eq_mul]
+        simp
+
+private theorem sum_uniformFin_bind_le_one (M : ℕ) [NeZero M] (f : Fin M → ℝ≥0∞)
+    (hf : ∀ r, f r ≤ 1) :
+    (∑' r : Fin M, (PMF.uniformOfFintype (Fin M) r) * f r) ≤ 1 := by
+  rw [tsum_fintype]
+  calc ∑ r : Fin M, (PMF.uniformOfFintype (Fin M) r) * f r
+      ≤ ∑ r : Fin M, (PMF.uniformOfFintype (Fin M) r) * 1 :=
+        Finset.sum_le_sum fun r _ => mul_le_mul_of_nonneg_left (hf r) bot_le
+    _ = 1 := by
+        simp [Finset.sum_const, Fintype.card_fin, nsmul_eq_mul, ENNReal.mul_inv_cancel
+          (Nat.cast_ne_zero.mpr (NeZero.ne M)) (ENNReal.natCast_ne_top M)]
+
+open Classical in
+private theorem vdfSoundnessGame_bind_ne_top {G : ℕ → Type} [∀ n, CommGroup (G n)]
+    {k M : ℕ → ℕ} [∀ n, NeZero (M n)] (prover : VdfProver G k) (n : ℕ)
+    (x : prover.State n × VdfInstance (G n)) :
+    ((prover.init n x) * ∑' ok : Bool,
+      (runVdfRounds (M n) (prover.step n) (k n) x.1 x.2 ok) *
+        PMF.pure (ok && decide (¬ isHonestInstance (k n) x.2)) true) ≠ ⊤ :=
+  ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (by
+    rw [tsum_bool]
+    exact (add_le_add (mul_le_of_le_one_right bot_le (PMF.coe_le_one _ true))
+      (mul_le_of_le_one_right bot_le (PMF.coe_le_one _ true))).trans_lt
+      (ENNReal.add_lt_top.mpr ⟨(PMF.coe_le_one _ _).trans_lt ENNReal.one_lt_top,
+        (PMF.coe_le_one _ _).trans_lt ENNReal.one_lt_top⟩) |>.ne)
 
 end AlgebraicHelpers
 
@@ -291,17 +316,7 @@ private theorem noLowOrder_round_avg {G S : Type} [CommGroup G] (M : ℕ) [NeZer
           · simp only [hr, ↓reduceIte]
             exact ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one _ true)
           · simp only [hr, ↓reduceIte]; exact ih r (mt mem_honestFoldSet.mpr hr)
-      _ ≤ Sfin.card + M * ((m : ℝ) / M) := by
-          calc ∑ r : Fin M, (if r ∈ Sfin then (1 : ℝ) else (m : ℝ) / M)
-              ≤ ∑ r : Fin M, ((if r ∈ Sfin then (1 : ℝ) else 0) + (m : ℝ) / M) :=
-                Finset.sum_le_sum fun r _ => by
-                  split_ifs
-                  · exact le_add_of_nonneg_right (by positivity)
-                  · rw [zero_add]
-            _ = Sfin.card + M * ((m : ℝ) / M) := by
-                rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-                  nsmul_eq_mul]
-                simp
+      _ ≤ Sfin.card + M * ((m : ℝ) / M) := sum_ite_mem_add_le Sfin (by positivity)
       _ ≤ 1 + M * ((m : ℝ) / M) := add_le_add hcard le_rfl
   rw [inv_mul_eq_div, div_le_div_iff₀ hMp hMp]
   calc (∑ r : Fin M, (runVdfRounds M step m (p.2 r.val) (foldInstance inst p.1 r.val)
@@ -319,15 +334,8 @@ private theorem runVdfRounds_succProbability_le_noLowOrder {G S : Type} [CommGro
   | m + 1, s, inst, hDis => by
     have hsum_le : ∀ p : G × (ℕ → S),
         (∑' r : Fin M, (PMF.uniformOfFintype (Fin M) r) *
-          (runVdfRounds M step m (p.2 r.val) (foldInstance inst p.1 r.val) true)) ≤ 1 := fun p => by
-      rw [tsum_fintype]
-      calc ∑ r : Fin M, (PMF.uniformOfFintype (Fin M) r) *
-            (runVdfRounds M step m (p.2 r.val) (foldInstance inst p.1 r.val) true)
-          ≤ ∑ r : Fin M, (PMF.uniformOfFintype (Fin M) r) * 1 :=
-            Finset.sum_le_sum fun r _ => mul_le_mul_of_nonneg_left (PMF.coe_le_one _ true) bot_le
-        _ = 1 := by
-            simp [Finset.sum_const, Fintype.card_fin, nsmul_eq_mul, ENNReal.mul_inv_cancel
-              (Nat.cast_ne_zero.mpr (NeZero.ne M)) (ENNReal.natCast_ne_top M)]
+          (runVdfRounds M step m (p.2 r.val) (foldInstance inst p.1 r.val) true)) ≤ 1 :=
+      fun p => sum_uniformFin_bind_le_one M _ fun r => PMF.coe_le_one _ true
     simp only [runVdfRounds, Bind.bind, PMF.bind_apply]
     rw [ENNReal.tsum_toReal_eq fun p => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
       ((hsum_le p).trans_lt ENNReal.one_lt_top).ne]
@@ -348,64 +356,49 @@ private theorem runVdfRounds_succProbability_le_noLowOrder {G S : Type} [CommGro
     refine (hs1.tsum_le_tsum hstep ((PMF.summable_toReal _).mul_right _)).trans_eq ?_
     rw [tsum_mul_right, PMF.tsum_toReal, one_mul]
 
-/-- **Exact low-order-free soundness (`Game.SuccWithin`):** in any group family `G` with no
-nontrivial `< M n`-order elements, every adaptive `k n`-round prover cheating on `vdfSoundnessGame`
-succeeds with probability at most `k n / M n`. -/
-theorem vdfProtocol_succWithin_of_noLowOrder (G : ℕ → Type) [∀ n, CommGroup (G n)]
+open Classical in
+/-- **Exact low-order-free soundness:** in any group family `G` with no nontrivial `< M n`-order
+elements, every adaptive `k n`-round prover cheating on `vdfSoundnessGame` succeeds with
+probability at most `k n / M n`. -/
+theorem succProbability_vdfSoundnessGame_le_of_noSmallOrder (G : ℕ → Type) [∀ n, CommGroup (G n)]
     (k M : ℕ → ℕ) [∀ n, NeZero (M n)] (hNo : ∀ n, NoSmallOrder (G n) (M n))
-    {Resource : Type*} (Within : ℕ → Resource → VdfProver G k → Prop) :
-    Game.SuccWithin (vdfSoundnessGame G k M) Within
-      (fun n _ => (k n : ℝ≥0) / (M n : ℝ≥0)) := by
-  intro n _ prover _
-  classical
+    (prover : VdfProver G k) (n : ℕ) :
+    Game.succProbability (vdfSoundnessGame G k M prover n) ≤
+      (k n : ℝ≥0) / (M n : ℝ≥0) := by
   refine NNReal.coe_le_coe.mp ?_
   rw [Game.coe_succProbability, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_natCast]
-  simp only [vdfSoundnessGame, Bind.bind, Pure.pure, PMF.bind_apply, PMF.pure_apply]
-  have hne : ∀ x : prover.State n × VdfInstance (G n), ((prover.init n x) * ∑' ok : Bool,
+  simp only [vdfSoundnessGame, Bind.bind, Pure.pure, PMF.bind_apply]
+  rw [ENNReal.tsum_toReal_eq (vdfSoundnessGame_bind_ne_top prover n)]
+  have hterm (x : prover.State n × VdfInstance (G n)) :
+      ((prover.init n x) * ∑' ok : Bool,
         (runVdfRounds (M n) (prover.step n) (k n) x.1 x.2 ok) *
-          if true = (ok && decide (¬ isHonestInstance (k n) x.2)) then 1 else 0) ≠ ⊤ := fun x =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (by
-      rw [tsum_bool]
-      exact (add_le_add (mul_le_of_le_one_right bot_le (by split_ifs <;> simp))
-        (mul_le_of_le_one_right bot_le (by split_ifs <;> simp))).trans_lt (by
-          exact ENNReal.add_lt_top.mpr ⟨(PMF.coe_le_one _ _).trans_lt ENNReal.one_lt_top,
-            (PMF.coe_le_one _ _).trans_lt ENNReal.one_lt_top⟩) |>.ne)
-  rw [ENNReal.tsum_toReal_eq]
-  · have hterm (x : prover.State n × VdfInstance (G n)) :
-        ((prover.init n x) * ∑' ok : Bool,
-          (runVdfRounds (M n) (prover.step n) (k n) x.1 x.2 ok) *
-            if true = (ok && decide (¬ isHonestInstance (k n) x.2)) then 1 else 0).toReal ≤
-          (prover.init n x).toReal * ((k n : ℝ) / M n) := by
-      rw [ENNReal.toReal_mul]
-      refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-      rw [tsum_bool]
-      by_cases hH : isHonestInstance (k n) x.2
-      · simp only [hH, not_true_eq_false, decide_false, Bool.and_false, Bool.true_eq_false,
-          ↓reduceIte, mul_zero, add_zero, ENNReal.toReal_zero]
-        positivity
-      · simp only [hH, not_false_eq_true, decide_true, Bool.and_true, Bool.true_eq_false,
-          ↓reduceIte, mul_zero, mul_one, zero_add]
-        exact runVdfRounds_succProbability_le_noLowOrder (M n) (hNo n) (prover.step n)
-          (k n) x.1 x.2 hH
-    have hs1 : Summable fun x : prover.State n × VdfInstance (G n) =>
-        ((prover.init n x) * ∑' ok : Bool,
-          (runVdfRounds (M n) (prover.step n) (k n) x.1 x.2 ok) *
-            if true = (ok && decide (¬ isHonestInstance (k n) x.2)) then 1 else 0).toReal :=
-      Summable.of_nonneg_of_le (fun _ => ENNReal.toReal_nonneg) hterm
-        ((PMF.summable_toReal _).mul_right _)
-    convert (hs1.tsum_le_tsum hterm ((PMF.summable_toReal _).mul_right _)).trans_eq ?_
-    rw [tsum_mul_right, PMF.tsum_toReal, one_mul]
-  · intro x; convert hne x
+          PMF.pure (ok && decide (¬ isHonestInstance (k n) x.2)) true).toReal ≤
+        (prover.init n x).toReal * ((k n : ℝ) / M n) := by
+    rw [ENNReal.toReal_mul]
+    refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+    rw [tsum_bool]
+    by_cases hH : isHonestInstance (k n) x.2
+    · simp only [hH, not_true_eq_false, decide_false, Bool.and_false, PMF.pure_apply,
+        Bool.true_eq_false, ↓reduceIte, mul_zero, add_zero, ENNReal.toReal_zero]
+      positivity
+    · simp only [hH, not_false_eq_true, decide_true, Bool.and_true, PMF.pure_apply,
+        Bool.true_eq_false, ↓reduceIte, mul_zero, mul_one, zero_add]
+      exact runVdfRounds_succProbability_le_noLowOrder (M n) (hNo n) (prover.step n)
+        (k n) x.1 x.2 hH
+  have hs1 : Summable fun x : prover.State n × VdfInstance (G n) =>
+      ((prover.init n x) * ∑' ok : Bool,
+        (runVdfRounds (M n) (prover.step n) (k n) x.1 x.2 ok) *
+          PMF.pure (ok && decide (¬ isHonestInstance (k n) x.2)) true).toReal :=
+    Summable.of_nonneg_of_le (fun _ => ENNReal.toReal_nonneg) hterm
+      ((PMF.summable_toReal _).mul_right _)
+  refine (hs1.tsum_le_tsum hterm ((PMF.summable_toReal _).mul_right _)).trans_eq ?_
+  rw [tsum_mul_right, PMF.tsum_toReal, one_mul]
 
 end ExactSoundness
 
 section ComputationalLowOrder
 
-/-- Single-pass `rem`-round fork extractor: at each round, emits `μ` once and draws two
-independent challenges `r₁, r₂ : Fin M`. When both fold a dishonest `inst` into honest
-sub-instances with `r₁ ≠ r₂`, `halving_lowOrder_of_fork` yields a nontrivial `< M`-order element;
-otherwise it continues recursively down `r₁`. -/
-@[expose] noncomputable def runVdfForkExtractor {G S : Type} [CommGroup G] (M : ℕ) [NeZero M]
+private noncomputable def runVdfForkExtractor {G S : Type} [CommGroup G] (M : ℕ) [NeZero M]
     (step : ℕ → S → PMF (G × (ℕ → S))) : ℕ → S → VdfInstance G → PMF (G × ℕ)
   | 0, _, inst => PMF.pure (inst.x, 0)
   | m + 1, s, inst => do
@@ -421,7 +414,7 @@ otherwise it continues recursively down `r₁`. -/
       runVdfForkExtractor M step m (next r₁.val) (foldInstance inst μ r₁.val)
 
 /-- Concrete `k n`-round low-order adversary extracted from an interactive `VdfProver`. -/
-@[expose] noncomputable def vdfForkExtractor {G : ℕ → Type} [∀ n, CommGroup (G n)]
+noncomputable def vdfForkExtractor {G : ℕ → Type} [∀ n, CommGroup (G n)]
     {k M : ℕ → ℕ} [∀ n, NeZero (M n)] (prover : VdfProver G k) :
     VdfLowOrderAdversary G := fun n => do
   let ⟨s, inst⟩ ← prover.init n
@@ -575,32 +568,38 @@ private noncomputable def roundExtractReal {G S : Type} [CommGroup G] (M : ℕ) 
     (∑ r₁ : Fin M, if r₁ ∈ Sfin then 0 else
       lowOrderProb M step m (p.2 r₁.val) (foldInstance inst p.1 r₁.val)) / M
 
+private theorem forkPairMass_le_one {G : Type} [CommGroup G] (M m : ℕ) [NeZero M]
+    (inst : VdfInstance G) (μ : G) :
+    forkPairMass M m inst μ ≤ 1 := by
+  calc forkPairMass M m inst μ
+      ≤ ∑ r₁ : Fin M, (M : ℝ≥0∞)⁻¹ * ∑ r₂ : Fin M, (M : ℝ≥0∞)⁻¹ * 1 :=
+        Finset.sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left
+          (Finset.sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left
+            (by split_ifs <;> simp) bot_le) bot_le
+    _ = 1 := by
+        simp [Finset.sum_const, Fintype.card_fin, nsmul_eq_mul,
+          ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (NeZero.ne M)) (ENNReal.natCast_ne_top M)]
+
+private theorem roundExtractTail_le_one {G S : Type} [CommGroup G] (M : ℕ) [NeZero M]
+    (step : ℕ → S → PMF (G × (ℕ → S))) (m : ℕ) (inst : VdfInstance G) (p : G × (ℕ → S)) :
+    (∑ r₁ : Fin M, (M : ℝ≥0∞)⁻¹ *
+      if r₁ ∈ honestFoldSet M m inst p.1 then 0 else
+        lowOrderMass M (runVdfForkExtractor M step m (p.2 r₁.val)
+          (foldInstance inst p.1 r₁.val))) ≤ 1 := by
+  calc _ ≤ ∑ r₁ : Fin M, (M : ℝ≥0∞)⁻¹ * 1 :=
+        Finset.sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left
+          (by split_ifs <;> [exact bot_le; exact PMF.coe_le_one _ true]) bot_le
+    _ = 1 := by
+        simp [Finset.sum_const, Fintype.card_fin, nsmul_eq_mul,
+          ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (NeZero.ne M)) (ENNReal.natCast_ne_top M)]
+
 private theorem roundExtractReal_eq_toReal {G S : Type} [CommGroup G] (M : ℕ) [NeZero M]
     (step : ℕ → S → PMF (G × (ℕ → S))) (m : ℕ) (inst : VdfInstance G)
     (hDis : ¬ isHonestInstance (m + 1) inst) (p : G × (ℕ → S)) :
     roundExtractReal M step m inst p = (roundExtractMass M step m inst p).toReal := by
-  have hfork_lt : forkPairMass M m inst p.1 ≤ 1 := by
-    calc forkPairMass M m inst p.1
-        ≤ ∑ r₁ : Fin M, (M : ℝ≥0∞)⁻¹ * ∑ r₂ : Fin M, (M : ℝ≥0∞)⁻¹ * 1 :=
-          Finset.sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left
-            (Finset.sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left
-              (by split_ifs <;> simp) bot_le) bot_le
-      _ = 1 := by
-          simp [Finset.sum_const, Fintype.card_fin, nsmul_eq_mul,
-            ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (NeZero.ne M)) (ENNReal.natCast_ne_top M)]
-  have htail_lt : (∑ r₁ : Fin M, (M : ℝ≥0∞)⁻¹ *
-      if r₁ ∈ honestFoldSet M m inst p.1 then 0 else
-        lowOrderMass M (runVdfForkExtractor M step m (p.2 r₁.val)
-          (foldInstance inst p.1 r₁.val))) ≤ 1 := by
-    calc _ ≤ ∑ r₁ : Fin M, (M : ℝ≥0∞)⁻¹ * 1 :=
-          Finset.sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left
-            (by split_ifs <;> [exact bot_le; exact PMF.coe_le_one _ true]) bot_le
-      _ = 1 := by
-          simp [Finset.sum_const, Fintype.card_fin, nsmul_eq_mul,
-            ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (NeZero.ne M)) (ENNReal.natCast_ne_top M)]
   dsimp only [roundExtractReal, roundExtractMass]
-  rw [ENNReal.toReal_add (hfork_lt.trans_lt ENNReal.one_lt_top).ne
-      (htail_lt.trans_lt ENNReal.one_lt_top).ne,
+  rw [ENNReal.toReal_add ((forkPairMass_le_one M m inst p.1).trans_lt ENNReal.one_lt_top).ne
+      ((roundExtractTail_le_one M step m inst p).trans_lt ENNReal.one_lt_top).ne,
     forkPairMass_eq M m inst hDis p.1,
     ENNReal.toReal_sum fun _ _ => ENNReal.mul_ne_top (ENNReal.inv_ne_top.mpr
       (Nat.cast_ne_zero.mpr (NeZero.ne M))) (by
@@ -670,25 +669,10 @@ private theorem lowOrderProb_step_lower {G S : Type} [CommGroup G] (M : ℕ) [Ne
       using roundExtractMass_le M step m inst p
   have hrhs_ne : ∀ p : G × (ℕ → S),
       step (m + 1) s p * roundExtractMass M step m inst p ≠ ⊤ := fun p =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (by
-      have hfork_le : forkPairMass M m inst p.1 ≤ 1 := by
-        calc forkPairMass M m inst p.1 ≤
-              ∑ r₁ : Fin M, (M : ℝ≥0∞)⁻¹ * ∑ r₂ : Fin M, (M : ℝ≥0∞)⁻¹ * 1 :=
-              Finset.sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left
-                (Finset.sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left
-                  (by split_ifs <;> simp) bot_le) bot_le
-          _ = 1 := by simp [Finset.sum_const, Fintype.card_fin, nsmul_eq_mul, ENNReal.mul_inv_cancel
-              (Nat.cast_ne_zero.mpr (NeZero.ne M)) (ENNReal.natCast_ne_top M)]
-      have htail_le : (∑ r₁ : Fin M, (M : ℝ≥0∞)⁻¹ *
-          if r₁ ∈ honestFoldSet M m inst p.1 then 0 else
-            lowOrderMass M (runVdfForkExtractor M step m (p.2 r₁.val)
-              (foldInstance inst p.1 r₁.val))) ≤ 1 := by
-        calc _ ≤ ∑ r₁ : Fin M, (M : ℝ≥0∞)⁻¹ * 1 := Finset.sum_le_sum fun _ _ =>
-              mul_le_mul_of_nonneg_left
-                (by split_ifs <;> [exact bot_le; exact PMF.coe_le_one _ true]) bot_le
-          _ = 1 := by simp [Finset.sum_const, Fintype.card_fin, nsmul_eq_mul, ENNReal.mul_inv_cancel
-              (Nat.cast_ne_zero.mpr (NeZero.ne M)) (ENNReal.natCast_ne_top M)]
-      exact (add_le_add hfork_le htail_le).trans_lt (by norm_num : (1 : ℝ≥0∞) + 1 < ⊤) |>.ne)
+    ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
+      ((add_le_add (forkPairMass_le_one M m inst p.1)
+        (roundExtractTail_le_one M step m inst p)).trans_lt
+        (by norm_num : (1 : ℝ≥0∞) + 1 < ⊤) |>.ne)
   have hsum_eq : (∑' p : G × (ℕ → S),
         (step (m + 1) s p).toReal * roundExtractReal M step m inst p) =
       (∑' p : G × (ℕ → S), step (m + 1) s p * roundExtractMass M step m inst p).toReal := by
@@ -721,18 +705,8 @@ private theorem round_step_cauchy_schwarz {M m : ℕ} (hM : 0 < M)
           rw [Finset.mul_sum, ← Finset.sum_add_distrib]
           refine Finset.sum_congr rfl fun r _ => ?_
           by_cases hr : r ∈ Sfin <;> simp [g, hr]
-      _ ≤ Sfin.card + M * ((m : ℝ) / M) + (m : ℝ) * ∑ r : Fin M, Real.sqrt (g r) := by
-          refine add_le_add ?_ le_rfl
-          calc ∑ r : Fin M, (if r ∈ Sfin then (1 : ℝ) else (m : ℝ) / M)
-              ≤ ∑ r : Fin M, ((if r ∈ Sfin then (1 : ℝ) else 0) + (m : ℝ) / M) :=
-                Finset.sum_le_sum fun r _ => by
-                  split_ifs
-                  · exact le_add_of_nonneg_right (by positivity)
-                  · rw [zero_add]
-            _ = Sfin.card + M * ((m : ℝ) / M) := by
-                rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-                  nsmul_eq_mul]
-                simp
+      _ ≤ Sfin.card + M * ((m : ℝ) / M) + (m : ℝ) * ∑ r : Fin M, Real.sqrt (g r) :=
+          add_le_add (sum_ite_mem_add_le Sfin (by positivity)) le_rfl
   have havg := div_le_div_of_nonneg_right hsum hMr.le
   rw [add_div, add_div, mul_div_cancel_left₀ _ hMr.ne', mul_div_assoc] at havg
   have hcs := sqrt_finset_avg_le hM g hg0
@@ -788,11 +762,10 @@ private theorem runVdfRounds_round_expectation_le {G S : Type} [CommGroup G] (M 
         Real.sqrt (roundExtractReal M step m inst p)) :=
     Summable.of_nonneg_of_le (fun _ => mul_nonneg ENNReal.toReal_nonneg (by positivity))
       hpt ((PMF.summable_toReal _).mul_right C)
-  have hcs := real_pmf_expectation_sqrt_le (step (m + 1) s) (roundExtractReal M step m inst)
+  have hcs := Probability.PMF.tsum_mul_sqrt_le_sqrt_tsum_of_le_one (step (m + 1) s)
     (fun p => (roundExtractReal_bounds M step m inst p).1)
     (fun p => (roundExtractReal_bounds M step m inst p).2)
   have hsplit := sum_pmf_add_split (step (m + 1) s) (roundExtractReal M step m inst)
-    (fun p => (roundExtractReal_bounds M step m inst p).1)
     (fun p => (roundExtractReal_bounds M step m inst p).2)
     (((m + 1 : ℕ) : ℝ) / M) ((m + 1 : ℕ) : ℝ)
   exact (hs1.tsum_le_tsum hstep hs2).trans
@@ -809,15 +782,8 @@ private theorem runVdfRounds_succ_step_le_lowOrder {G S : Type} [CommGroup G] (M
         ((m + 1 : ℕ) : ℝ) * Real.sqrt (lowOrderProb M step (m + 1) s inst) := by
   have hsum_le : ∀ p : G × (ℕ → S),
       (∑' r : Fin M, (PMF.uniformOfFintype (Fin M) r) *
-        (runVdfRounds M step m (p.2 r.val) (foldInstance inst p.1 r.val) true)) ≤ 1 := fun p => by
-    rw [tsum_fintype]
-    calc ∑ r : Fin M, (PMF.uniformOfFintype (Fin M) r) *
-          (runVdfRounds M step m (p.2 r.val) (foldInstance inst p.1 r.val) true)
-        ≤ ∑ r : Fin M, (PMF.uniformOfFintype (Fin M) r) * 1 :=
-          Finset.sum_le_sum fun r _ => mul_le_mul_of_nonneg_left (PMF.coe_le_one _ true) bot_le
-      _ = 1 := by
-          simp [Finset.sum_const, Fintype.card_fin, nsmul_eq_mul, ENNReal.mul_inv_cancel
-            (Nat.cast_ne_zero.mpr (NeZero.ne M)) (ENNReal.natCast_ne_top M)]
+        (runVdfRounds M step m (p.2 r.val) (foldInstance inst p.1 r.val) true)) ≤ 1 :=
+    fun p => sum_uniformFin_bind_le_one M _ fun r => PMF.coe_le_one _ true
   simp only [runVdfRounds, Bind.bind, PMF.bind_apply]
   rw [ENNReal.tsum_toReal_eq fun p => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
     ((hsum_le p).trans_lt ENNReal.one_lt_top).ne]
@@ -856,29 +822,29 @@ private theorem vdfLowOrderGame_forkExtractor_eq {G : ℕ → Type} [∀ n, Comm
   · intro x
     exact ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ true)
 
+open Classical in
 private theorem vdfSoundnessGame_le_expectation_lowOrder {G : ℕ → Type} [∀ n, CommGroup (G n)]
     (k M : ℕ → ℕ) [∀ n, NeZero (M n)] (prover : VdfProver G k) (n : ℕ) :
     ((vdfSoundnessGame G k M prover n) true).toReal ≤
       (k n : ℝ) / M n + (k n : ℝ) * Real.sqrt
         (∑' x : prover.State n × VdfInstance (G n), (prover.init n x).toReal *
           lowOrderProb (M n) (prover.step n) (k n) x.1 x.2) := by
-  classical
   let C : ℝ := (k n : ℝ) / M n + (k n : ℝ)
   have hterm (x : prover.State n × VdfInstance (G n)) :
       ((prover.init n x) * ∑' ok : Bool,
         (runVdfRounds (M n) (prover.step n) (k n) x.1 x.2 ok) *
-          if true = (ok && decide (¬ isHonestInstance (k n) x.2)) then 1 else 0).toReal ≤
+          PMF.pure (ok && decide (¬ isHonestInstance (k n) x.2)) true).toReal ≤
         (prover.init n x).toReal * ((k n : ℝ) / M n + (k n : ℝ) *
           Real.sqrt (lowOrderProb (M n) (prover.step n) (k n) x.1 x.2)) := by
     rw [ENNReal.toReal_mul]
     refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
     rw [tsum_bool]
     by_cases hH : isHonestInstance (k n) x.2
-    · simp only [hH, not_true_eq_false, decide_false, Bool.and_false, Bool.true_eq_false,
-        ↓reduceIte, mul_zero, add_zero, ENNReal.toReal_zero]
+    · simp only [hH, not_true_eq_false, decide_false, Bool.and_false, PMF.pure_apply,
+        Bool.true_eq_false, ↓reduceIte, mul_zero, add_zero, ENNReal.toReal_zero]
       positivity
-    · simp only [hH, not_false_eq_true, decide_true, Bool.and_true, Bool.true_eq_false,
-        ↓reduceIte, mul_zero, mul_one, zero_add]
+    · simp only [hH, not_false_eq_true, decide_true, Bool.and_true, PMF.pure_apply,
+        Bool.true_eq_false, ↓reduceIte, mul_zero, mul_one, zero_add]
       exact runVdfRounds_succProbability_le_lowOrder (M n) (prover.step n) (k n) x.1 x.2 hH
   have hpt (x : prover.State n × VdfInstance (G n)) :
       (prover.init n x).toReal * ((k n : ℝ) / M n + (k n : ℝ) *
@@ -890,7 +856,7 @@ private theorem vdfSoundnessGame_le_expectation_lowOrder {G : ℕ → Type} [∀
   have hs1 : Summable fun x : prover.State n × VdfInstance (G n) =>
       ((prover.init n x) * ∑' ok : Bool,
         (runVdfRounds (M n) (prover.step n) (k n) x.1 x.2 ok) *
-          if true = (ok && decide (¬ isHonestInstance (k n) x.2)) then 1 else 0).toReal :=
+          PMF.pure (ok && decide (¬ isHonestInstance (k n) x.2)) true).toReal :=
     Summable.of_nonneg_of_le (fun _ => ENNReal.toReal_nonneg)
       (fun x => (hterm x).trans (hpt x)) ((PMF.summable_toReal _).mul_right C)
   have hs2 : Summable fun x : prover.State n × VdfInstance (G n) =>
@@ -900,33 +866,63 @@ private theorem vdfSoundnessGame_le_expectation_lowOrder {G : ℕ → Type} [∀
       hpt ((PMF.summable_toReal _).mul_right C)
   have hsplit := sum_pmf_add_split (prover.init n)
     (fun x => lowOrderProb (M n) (prover.step n) (k n) x.1 x.2)
-    (fun x => (lowOrderProb_bounds (M n) (prover.step n) (k n) x.1 x.2).1)
     (fun x => (lowOrderProb_bounds (M n) (prover.step n) (k n) x.1 x.2).2)
     ((k n : ℝ) / M n) (k n : ℝ)
-  have hcs := real_pmf_expectation_sqrt_le (prover.init n)
-    (fun x => lowOrderProb (M n) (prover.step n) (k n) x.1 x.2)
+  have hcs := Probability.PMF.tsum_mul_sqrt_le_sqrt_tsum_of_le_one (prover.init n)
     (fun x => (lowOrderProb_bounds (M n) (prover.step n) (k n) x.1 x.2).1)
     (fun x => (lowOrderProb_bounds (M n) (prover.step n) (k n) x.1 x.2).2)
-  have hne : ∀ x : prover.State n × VdfInstance (G n), ((prover.init n x) * ∑' ok : Bool,
-      (runVdfRounds (M n) (prover.step n) (k n) x.1 x.2 ok) *
-        if true = (ok && decide (¬ isHonestInstance (k n) x.2)) then 1 else 0) ≠ ⊤ := fun x =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (by
-      rw [tsum_bool]
-      exact (add_le_add (mul_le_of_le_one_right bot_le (by split_ifs <;> simp))
-        (mul_le_of_le_one_right bot_le (by split_ifs <;> simp))).trans_lt
-        (ENNReal.add_lt_top.mpr ⟨(PMF.coe_le_one _ _).trans_lt ENNReal.one_lt_top,
-          (PMF.coe_le_one _ _).trans_lt ENNReal.one_lt_top⟩) |>.ne)
-  simp only [vdfSoundnessGame, Bind.bind, Pure.pure, PMF.bind_apply, PMF.pure_apply]
-  rw [ENNReal.tsum_toReal_eq]
-  · convert (hs1.tsum_le_tsum hterm hs2).trans (hsplit ▸ add_le_add le_rfl
-      (mul_le_mul_of_nonneg_left hcs (Nat.cast_nonneg _)))
-  · intro x; convert hne x
+  simp only [vdfSoundnessGame, Bind.bind, Pure.pure, PMF.bind_apply]
+  rw [ENNReal.tsum_toReal_eq (vdfSoundnessGame_bind_ne_top prover n)]
+  exact (hs1.tsum_le_tsum hterm hs2).trans
+    (hsplit ▸ add_le_add le_rfl (mul_le_mul_of_nonneg_left hcs (Nat.cast_nonneg _)))
+
+/-- When `k n = 0`, `vdfForkExtractor` outputs `(inst.x, 0)`, so `vdfLowOrderGame` returns
+`false` almost surely. -/
+theorem vdfLowOrderGame_vdfForkExtractor_zero_rounds (G : ℕ → Type) [∀ n, CommGroup (G n)]
+    (k M : ℕ → ℕ) [∀ n, NeZero (M n)] (prover : VdfProver G k) {n : ℕ} (hk : k n = 0) :
+    vdfLowOrderGame G M (vdfForkExtractor (M := M) prover) n = PMF.pure false := by
+  classical
+  simp only [vdfLowOrderGame, vdfForkExtractor, hk, runVdfForkExtractor, Bind.bind, Pure.pure]
+  rw [PMF.bind_bind]
+  conv_lhs =>
+    arg 2; ext x
+    rw [PMF.pure_bind]
+    dsimp only [isLowOrderWitness]
+    simp only [Nat.not_lt_zero, and_false, false_and, decide_false]
+  exact PMF.bind_const _ _
+
+/-- When `G n` has no nontrivial `< M n`-order elements, `vdfLowOrderGame` always returns
+`false`. -/
+theorem vdfLowOrderGame_eq_pure_false_of_noSmallOrder (G : ℕ → Type) [∀ n, CommGroup (G n)]
+    (M : ℕ → ℕ) (adv : VdfLowOrderAdversary G) {n : ℕ} (hNo : NoSmallOrder (G n) (M n)) :
+    vdfLowOrderGame G M adv n = PMF.pure false := by
+  classical
+  have hfalse : ∀ q : G n × ℕ, ¬ isLowOrderWitness (M n) q.1 q.2 :=
+    fun q ⟨hu, hp, hl, hpow⟩ => hu (hNo q.1 q.2 hp hl hpow)
+  simp only [vdfLowOrderGame, Bind.bind, Pure.pure]
+  conv_lhs => arg 2; ext q; rw [decide_eq_false (hfalse q)]
+  exact PMF.bind_const _ _
+
+/-- **Unconditional fork-extraction soundness bound:** every adaptive `k n`-round cheating prover
+succeeds in `vdfSoundnessGame` with probability at most
+`k n / M n + k n * √(succProbability (vdfLowOrderGame G M (vdfForkExtractor prover) n))`. -/
+theorem succProbability_vdfSoundnessGame_le_lowOrder (G : ℕ → Type) [∀ n, CommGroup (G n)]
+    (k M : ℕ → ℕ) [∀ n, NeZero (M n)] (prover : VdfProver G k) (n : ℕ) :
+    Game.succProbability (vdfSoundnessGame G k M prover n) ≤
+      (k n : ℝ≥0) / (M n : ℝ≥0) +
+        (k n : ℝ≥0) * Real.toNNReal (Real.sqrt
+          (Game.succProbability (vdfLowOrderGame G M (vdfForkExtractor (M := M) prover) n))) := by
+  refine NNReal.coe_le_coe.mp ?_
+  rw [Game.coe_succProbability, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul,
+    NNReal.coe_natCast, NNReal.coe_natCast, Real.coe_toNNReal _ (Real.sqrt_nonneg _),
+    Game.coe_succProbability, vdfLowOrderGame_forkExtractor_eq]
+  exact vdfSoundnessGame_le_expectation_lowOrder k M prover n
 
 /-- **Step helper for low-order VDF soundness:** conditional algebraic transfer bounding any
 `k n`-round cheating prover's success probability by `k n / M n + k n * √(εLO n (lift n r))`,
 assuming caller-supplied `WithinLO` preservation `hMap` for `vdfForkExtractor` and concrete
 `vdfLowOrderGame` bound `hLO`. This helper does not construct a word-level machine or certify
-`WithinLO` preservation for `vdfForkExtractor`. -/
+`WithinLO` preservation for `vdfForkExtractor` (`#4088`, `#5285`, `#5293`). -/
 theorem vdfProtocol_succWithin_of_reduction_le (G : ℕ → Type) [∀ n, CommGroup (G n)]
     (k M : ℕ → ℕ) [∀ n, NeZero (M n)]
     {ResP ResLO : Type*}
@@ -941,16 +937,13 @@ theorem vdfProtocol_succWithin_of_reduction_le (G : ℕ → Type) [∀ n, CommGr
       (fun n r => (k n : ℝ≥0) / (M n : ℝ≥0) +
         (k n : ℝ≥0) * Real.toNNReal (Real.sqrt (εLO n (lift n r)))) := by
   intro n r prover hP
-  have hLO_prob : ((vdfLowOrderGame G M (vdfForkExtractor (M := M) prover) n) true).toReal ≤
-      εLO n (lift n r) := by
-    simpa only [← NNReal.coe_le_coe, Game.coe_succProbability] using
-      hLO n (lift n r) (vdfForkExtractor (M := M) prover) (hMap hP)
+  have hLO_prob := hLO n (lift n r) (vdfForkExtractor (M := M) prover) (hMap hP)
+  refine (succProbability_vdfSoundnessGame_le_lowOrder G k M prover n).trans ?_
   refine NNReal.coe_le_coe.mp ?_
-  rw [Game.coe_succProbability, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul,
-    NNReal.coe_natCast, NNReal.coe_natCast, Real.coe_toNNReal _ (Real.sqrt_nonneg _)]
-  exact (vdfSoundnessGame_le_expectation_lowOrder k M prover n).trans
-    (add_le_add le_rfl (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt
-      ((vdfLowOrderGame_forkExtractor_eq k M prover n) ▸ hLO_prob)) (Nat.cast_nonneg _)))
+  rw [NNReal.coe_add, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_mul,
+    Real.coe_toNNReal _ (Real.sqrt_nonneg _), Real.coe_toNNReal _ (Real.sqrt_nonneg _)]
+  exact add_le_add le_rfl (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hLO_prob)
+    (Nat.cast_nonneg _))
 
 end ComputationalLowOrder
 
@@ -967,8 +960,7 @@ theorem vdfProtocol_indistinguishable_of_noLowOrder (G : ℕ → Type) [∀ n, C
   intro prover _
   exact negligible_of_le hNegl fun n => by
     simpa only [Game.advantage_pure_false] using
-      vdfProtocol_succWithin_of_noLowOrder G k M hNo
-        (fun _ (_ : Unit) _ => True) n () prover trivial
+      succProbability_vdfSoundnessGame_le_of_noSmallOrder G k M hNo prover n
 
 /-- Deterministic `1`-round prover attacking `vdfSoundnessGame` with probability `1 / 2` when
 `M n = 2` using an element `ω : G n` of order `2` (`ω ≠ 1`, `ω ^ 2 = 1`) and `inst = ⟨1, ω⟩`. -/
@@ -978,7 +970,9 @@ theorem vdfProtocol_indistinguishable_of_noLowOrder (G : ℕ → Type) [∀ n, C
   init := fun n => PMF.pure ((), ⟨1, ω n⟩)
   step := fun n _ _ => PMF.pure (ω n, fun (_ : ℕ) => ())
 
-private theorem succProbability_vdfOrderTwoProver_ge (G : ℕ → Type) [∀ n, CommGroup (G n)]
+/-- Concrete `1 / 2` lower bound for `vdfOrderTwoProver` when `M n = 2` and `ω n` has exact
+order `2`. -/
+theorem succProbability_vdfOrderTwoProver_ge (G : ℕ → Type) [∀ n, CommGroup (G n)]
     (ω : ∀ n, G n) (hNe : ∀ n, ω n ≠ 1) (hSq : ∀ n, ω n ^ 2 = 1) (n : ℕ) :
     (1 : ℝ≥0) / 2 ≤ Game.succProbability (vdfSoundnessGame G (fun _ => 1) (fun _ => 2)
       (vdfOrderTwoProver G ω) n) := by
@@ -1006,11 +1000,21 @@ private theorem succProbability_vdfOrderTwoProver_ge (G : ℕ → Type) [∀ n, 
   have hnn := ENNReal.toNNReal_mono (PMF.coe_le_one _ true |>.trans_lt ENNReal.one_lt_top |>.ne) hge
   simpa [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat] using hnn
 
-/-- **Non-vacuity concrete & asymptotic refutation (`M = 2`):** any group family possessing an
-element `ω n` of exact order `2` (`ω ≠ 1`, `ω^2 = 1`) admits a cheating `1`-round prover winning
-with probability `≥ 1 / 2` (matching `k / M = 1 / 2` and refuting `ε < 1 / 2` or
-`Indistinguishable`). -/
-theorem not_vdf_succWithin_orderTwo_half (G : ℕ → Type) [∀ n, CommGroup (G n)]
+/-- **Concrete order-`2` non-vacuity refutation:** no `Game.SuccWithin` error bound below `1 / 2`
+at an index admitting `vdfOrderTwoProver` can hold when `G n` has an element of order `2`. -/
+theorem not_vdfProtocol_succWithin_orderTwo (G : ℕ → Type) [∀ n, CommGroup (G n)]
+    (ω : ∀ n, G n) (hNe : ∀ n, ω n ≠ 1) (hSq : ∀ n, ω n ^ 2 = 1)
+    {Resource : Type*} (Within : ℕ → Resource → VdfProver G (fun _ => 1) → Prop)
+    {n : ℕ} {r : Resource} (hW : Within n r (vdfOrderTwoProver G ω))
+    {ε : ℕ → Resource → ℝ≥0} (hlt : ε n r < (1 : ℝ≥0) / 2) :
+    ¬ Game.SuccWithin (vdfSoundnessGame G (fun _ => 1) (fun _ => 2)) Within ε := by
+  intro h
+  exact not_lt_of_ge ((succProbability_vdfOrderTwoProver_ge G ω hNe hSq n).trans
+    (h n r (vdfOrderTwoProver G ω) hW)) hlt
+
+/-- **Asymptotic order-`2` non-vacuity refutation (`M = 2`):** any group family possessing an
+element `ω n` of exact order `2` fails asymptotic soundness at `M = 2`. -/
+theorem not_vdfProtocol_indistinguishable_orderTwo (G : ℕ → Type) [∀ n, CommGroup (G n)]
     (ω : ∀ n, G n) (hNe : ∀ n, ω n ≠ 1) (hSq : ∀ n, ω n ^ 2 = 1) :
     ¬ Game.Indistinguishable (vdfSoundnessGame G (fun _ => 1) (fun _ => 2))
         (fun _ _ => PMF.pure false) (fun _ => True) := by
