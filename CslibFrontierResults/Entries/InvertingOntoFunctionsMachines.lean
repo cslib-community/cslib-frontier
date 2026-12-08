@@ -1,0 +1,43 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.Machines
+
+/-! # Fenner, Fortnow, Naik and Rogers: Q and Q′ for pairs of NP machines -/
+
+register_result "ffnr-q-machine-translations" where
+  title := "Q and Q′ as translations between accepting computations of NP machines"
+  topic := "structural complexity"
+  sources := [
+    { paper := FennerFortnowNaikRogers2003, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    Cslib.Complexity.propositionQ_iff_translate,
+    Cslib.Complexity.propositionQ_iff_P,
+    Cslib.Complexity.propositionQ'_iff_translate
+  ]
+  review := .recorded
+  scope := "Theorem 1, (1) ⇔ (7) and (1) ⇔ (8), and Theorem 3, (1) ⇔ (6), of the 6 Nov 1995 \
+    version of the paper (the journal version's numbering is not yet checked), stated relative to \
+    every oracle language; the source is unrelativized, which is the case of an oracle in P. \
+    An NP machine is a verifier with certificates of a polynomial length, and L(M) ⊆ L(N) is the \
+    hypothesis that N has an accepting computation wherever M has one."
+
+register_result "ffnr-p-eq-np-implies-q" where
+  title := "If P = NP, then Proposition Q holds"
+  topic := "structural complexity"
+  sources := [
+    { paper := FennerFortnowNaikRogers2003, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    Cslib.Complexity.propositionQ_of_NP_subset_P
+  ]
+  review := .recorded
+  scope := "Proposition 9 (iii) of the 6 Nov 1995 version of the paper. P = NP is NP ⊆ P for \
+    every instance encoding, and Q is concluded relative to every oracle in P, which includes \
+    the unrelativized statement."
