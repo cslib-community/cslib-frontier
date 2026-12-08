@@ -21,10 +21,12 @@ and degenerate-modulus boundaries not discharged by the polymorphic library theo
    of `AtMostOneFaulty` on `Fin 3`, plus computable advantage-`1` real attacks (`ε = 1 / 2 < 1`)
    and `< 1 / 2` simulator impossibility (`ε = 1 / 3`) on `rcOfSCProtocol`,
    `senderBatchOTCombiner`, and `scOfRCProtocol`.
-2. **`daBit` / `edaBit` (`< 1` flooding regime, `x < 2 ^ k` sharpness, wrap boundary):** tight
-   `1 / 8 < 1 / 4 < 1` regime check over `ZMod 17`, sharpness of `x < 2 ^ k` at `x = 2 ^ 1 = 2`
-   (`s = 0`, `q = 5`) hitting advantage `1`, and modular wrap-around at `x + 2 ^ len > q` (`q = 5`,
-   `len = 2`, `x = 2`) returning `c = 0 < 4`.
+2. **`daBit` / `edaBit` (`< 1` flooding regime, `x ≤ 2 ^ k` & `q = 0` boundaries, wrap check):**
+   tight `1 / 8 < 1 / 4 < 1` regime check over `ZMod 17`, `x = 2 ^ 1 = 2` boundary over
+   `ZMod 0 = ℤ` without `[NeZero 0]`, sharpness of `x ≤ 2 ^ k` over `ZMod 7` (`k = 1`, `s = 1`,
+   `x = 3`, advantage `3 / 4 > 1 / 2`), no-slack `2 ^ len ≤ x` breakdown over `ZMod 5` (`len = 1`,
+   `x = 2`, advantage `1`), and modular wrap-around at `x + 2 ^ len > q` (`q = 5`, `len = 2`,
+   `x = 2`) returning `c = 0 < 4`.
 3. **Beaver squaring (`< 1` regime, `q = 2` degenerate boundary, root-leak `< 1` refutation):**
    same-game `2 / 7` upper bound and `< 2 / 7` refutation on `squareSacrificeCheatGame 7 1 1`,
    exact `1 / 2 ≠ 2 / 2` degeneracy at `q = 2` (root collision `1 = -1 : ZMod 2`), and
@@ -39,8 +41,6 @@ open Cslib Cslib.BitString Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols
 open Cslib.Crypto.Protocols.MPC.BeaverSquaring
 open scoped ENNReal NNReal
 
-private instance : Fact (Nat.Prime 2) := ⟨by decide⟩
-private instance : Fact (Nat.Prime 3) := ⟨by decide⟩
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
 /-! ### 1. OT combiner `< 1 / 2` simulator impossibility and `AtMostOneFaulty` boundary -/
@@ -120,27 +120,37 @@ example :
     inputIndistinguishableWithin_b2aProtocol 7 3 {0} (by decide) _ (by ext i; fin_cases i; rfl)
       (by decide)⟩
 
-/-- Over `ZMod 17` (`k = 1`, `s = 2`, `x = 1`), `1 / 8` tight advantage beats `(2 : ℝ≥0)⁻¹ ^ 2`,
-both strictly `< 1`, while `ε = 1 / 16 < 1 / 8` is refuted via
-`Game.IndistinguishableWithin.not_of_lt`. -/
+/-- Tight `< 1` regime (`ZMod 17`: `1 / 8 < 1 / 4 < 1`, refuting `ε = 1 / 16`) and unreduced
+`q = 0` (`ZMod 0 = ℤ`) boundary at `x = 2 ^ 1 = 2` (`(2 : ℝ≥0)⁻¹ ^ 2 = 1 / 4 < 1`) via
+`indistinguishableWithin_edaBitMask_inv_pow` without `[NeZero 0]`. -/
 example :
     ((1 : ℝ≥0) / (2 : ℝ≥0) ^ (1 + 2) < (2 : ℝ≥0)⁻¹ ^ 2) ∧
     ((2 : ℝ≥0)⁻¹ ^ 2 < 1) ∧
     (¬ Game.IndistinguishableWithin (edaBitMaskRealGame 17 (1 + 2) 1)
       (edaBitMaskZeroGame 17 (1 + 2))
       (fun _ (_ : Unit) D => D = floodRangeDistinguisher 17 (1 + 2))
-      (fun _ _ => (1 / 16 : ℝ≥0))) := by
-  refine ⟨by norm_num, by norm_num, Game.IndistinguishableWithin.not_of_lt 0 () _ rfl ?_⟩
+      (fun _ _ => (1 / 16 : ℝ≥0))) ∧
+    Game.IndistinguishableWithin (edaBitMaskRealGame 0 (1 + 2) 2)
+      (edaBitMaskZeroGame 0 (1 + 2)) (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹ ^ 2) := by
+  refine ⟨by norm_num, by norm_num, Game.IndistinguishableWithin.not_of_lt 0 () _ rfl ?_,
+    indistinguishableWithin_edaBitMask_inv_pow (q := 0) (k := 1) (s := 2) (x := 2) (by decide) _⟩
   rw [advantage_floodRange_tight (q := 17) (len := 1 + 2) (x := 1) (by decide) (by decide)]
   norm_num
 
-/-- Sharpness of `x < 2 ^ k` and the `x + 2 ^ len ≤ q` wrap boundary over `ZMod 5`:
-- At `len = 1` (`k = 1`, `s = 0`), `x = 2 ^ 1 = 2` with `2 + 2 ≤ 5` already hits advantage `1`,
-  refuting `ε = 1 / 2 < 1`.
-- At `len = 2`, `x = 1` (`1 + 4 ≤ 5`) achieves exact `1 / 4 < 1` (refuting `1 / 5`), whereas `x = 2`
-  (`2 + 4 > 5`) wraps `(2 : ZMod 5) + 3 = 0 < 4`, so `floodRangeDistinguisher 5 2` accepts on
-  `r = fun _ => true`. -/
+/-- Sharpness of `x ≤ 2 ^ k`, no-slack `2 ^ len ≤ x` breakdown, and the `x + 2 ^ len ≤ q` wrap
+boundary:
+- Over `ZMod 7` (`k = 1`, `s = 1`, `len = 2`), `x = 2 ^ 1 + 1 = 3` (`3 + 4 ≤ 7`) achieves exact
+  advantage `3 / 4 < 1`, refuting `(2 : ℝ≥0)⁻¹ ^ 1 = 1 / 2`.
+- Over `ZMod 5` at `len = 1`, `x = 2` hits the no-slack `2 ^ len ≤ x` threshold (`2 + 2 ≤ 5`) with
+  exact advantage `1` (`advantage_floodRange_noSlack`), refuting `ε = 1 / 2 < 1`.
+- Over `ZMod 5` at `len = 2`, `x = 1` (`1 + 4 ≤ 5`) achieves exact `1 / 4 < 1` (refuting `1 / 5`),
+  whereas `x = 2` (`2 + 4 > 5`) wraps `(2 : ZMod 5) + 3 = 0 < 4`, so `floodRangeDistinguisher 5 2`
+  accepts on `r = fun _ => true`. -/
 example :
+    (¬ Game.IndistinguishableWithin (edaBitMaskRealGame 7 (1 + 1) 3)
+      (edaBitMaskZeroGame 7 (1 + 1))
+      (fun _ (_ : Unit) D => D = floodRangeDistinguisher 7 (1 + 1))
+      (fun _ _ => (2 : ℝ≥0)⁻¹ ^ 1)) ∧
     (¬ Game.IndistinguishableWithin (edaBitMaskRealGame 5 1 2) (edaBitMaskZeroGame 5 1)
       (fun _ (_ : Unit) D => D = floodRangeDistinguisher 5 1) (fun _ _ => (1 / 2 : ℝ≥0))) ∧
     (¬ Game.IndistinguishableWithin (edaBitMaskRealGame 5 2 1) (edaBitMaskZeroGame 5 2)
@@ -148,7 +158,10 @@ example :
     floodRangeDistinguisher 5 2
       ((2 : ZMod 5) + bitsToZMod 5 (BitString.equivFin 2 |>.symm ⟨3, by decide⟩)) = pure true := by
   refine ⟨Game.IndistinguishableWithin.not_of_lt 0 () _ rfl ?_,
+    Game.IndistinguishableWithin.not_of_lt 0 () _ rfl ?_,
     Game.IndistinguishableWithin.not_of_lt 0 () _ rfl ?_, ?_⟩
+  · rw [advantage_floodRange_tight (q := 7) (len := 1 + 1) (x := 3) (by decide) (by decide)]
+    norm_num
   · rw [advantage_floodRange_noSlack (q := 5) (len := 1) (x := 2) (by decide) (by decide)]
     norm_num
   · rw [advantage_floodRange_tight (q := 5) (len := 2) (x := 1) (by decide) (by decide)]

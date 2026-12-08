@@ -33,10 +33,10 @@ statements using the shared `m`-party `jointIdealGame` / `jointRealGame` interfa
   additive `BitString k` masking is `0`-indistinguishable from uniform.
 * **Concrete `2⁻ˢ` statistical hiding and tight range attack:** `edaBitMaskRealGame q len x`
   and `edaBitMaskZeroGame q len` are `Game.IndistinguishableWithin` up to `(x : ℝ≥0) / 2 ^ len`
-  (and `≤ (2 : ℝ≥0)⁻¹ ^ s` when `len = k + s` and `x < 2 ^ k`). Conversely, the explicit
-  deterministic `floodRangeDistinguisher q len` achieves exact advantage `(x : ℝ≥0) / 2 ^ len`
-  when `x ≤ 2 ^ len` and `x + 2 ^ len ≤ q`, and exact advantage `1` when `2 ^ len ≤ x` and
-  `x + 2 ^ len ≤ q`.
+  (and `≤ (2 : ℝ≥0)⁻¹ ^ s` when `len = k + s` and `x ≤ 2 ^ k`) for all `q : ℕ` (including unreduced
+  `q = 0`). Conversely, the explicit deterministic `floodRangeDistinguisher q len` achieves exact
+  advantage `(x : ℝ≥0) / 2 ^ len` when `x ≤ 2 ^ len` and `x + 2 ^ len ≤ q`, and exact advantage `1`
+  when `2 ^ len ≤ x` and `x + 2 ^ len ≤ q`.
 
 ## Scope
 
@@ -72,7 +72,8 @@ statements using the shared `m`-party `jointIdealGame` / `jointRealGame` interfa
 * `Cslib.Crypto.Protocols.MPC.indistinguishableWithin_edaBitMaskPowTwo`,
   `Cslib.Crypto.Protocols.MPC.indistinguishableWithin_edaBitMask_div`,
   `Cslib.Crypto.Protocols.MPC.indistinguishableWithin_edaBitMask_inv_pow`: exact power-of-two
-  masking, general `(x : ℝ≥0) / 2 ^ len` hiding, and `(2 : ℝ≥0)⁻¹ ^ s` hiding when `x < 2 ^ k`.
+  masking, general `(x : ℝ≥0) / 2 ^ len` hiding, and `(2 : ℝ≥0)⁻¹ ^ s` hiding when `x ≤ 2 ^ k`
+  (without `[NeZero q]`).
 * `Cslib.Crypto.Protocols.MPC.advantage_floodRange_noSlack`,
   `Cslib.Crypto.Protocols.MPC.advantage_floodRange_tight`: exact `1` and `(x : ℝ≥0) / 2 ^ len`
   range-attack separations.
@@ -214,38 +215,71 @@ theorem indistinguishableWithin_edaBitMaskPowTwo (k : ℕ) (x : ZMod (2 ^ k))
   ((PMF.uniformOfFintype (BitString len)).map fun r => bitsToZMod q r).bind
     fun c => ProbComp.eval (D c)
 
-private theorem indistinguishableWithin_edaBitMask_of_dist_le {q len x : ℕ} [NeZero q]
-    {Resource : Type*} (Within : ℕ → Resource → (ZMod q → ProbComp Bool) → Prop) (ε : ℝ≥0)
-    (hdist : dist ((PMF.uniformOfFintype (BitString len)).map
-        fun r => (x : ZMod q) + bitsToZMod q r)
-      ((PMF.uniformOfFintype (BitString len)).map fun r => bitsToZMod q r) ≤ ε) :
-    Game.IndistinguishableWithin (edaBitMaskRealGame q len x) (edaBitMaskZeroGame q len)
-      Within (fun _ _ => ε) :=
-  fun _ _ D _ =>
-    Game.advantage_bind_le_of_closeTo (closeTo_of_dist_le hdist) (fun c => ProbComp.eval (D c))
-
 /-- General concrete statistical hiding bound for `len`-bit `edaBit` masking over `ZMod q`: any
-distinguisher has advantage at most `(x : ℝ≥0) / (2 : ℝ≥0) ^ len`. -/
-theorem indistinguishableWithin_edaBitMask_div {q len x : ℕ} [NeZero q]
+distinguisher has advantage at most `(x : ℝ≥0) / (2 : ℝ≥0) ^ len` (including unreduced
+`q = 0`). -/
+theorem indistinguishableWithin_edaBitMask_div {q len x : ℕ}
     {Resource : Type*} (Within : ℕ → Resource → (ZMod q → ProbComp Bool) → Prop) :
     Game.IndistinguishableWithin (edaBitMaskRealGame q len x) (edaBitMaskZeroGame q len)
-      Within (fun _ _ => (x : ℝ≥0) / (2 : ℝ≥0) ^ len) :=
-  indistinguishableWithin_edaBitMask_of_dist_le Within ((x : ℝ≥0) / (2 : ℝ≥0) ^ len)
-    ((dist_add_bitsToZMod_le (q := q) (k := len) (s := 0) (x := x)).trans_eq (by
-      rw [add_zero]
-      push_cast
-      rfl))
+      Within (fun _ _ => (x : ℝ≥0) / (2 : ℝ≥0) ^ len) := by
+  let M : ℕ := x + 2 ^ len
+  have : NeZero M := ⟨by positivity⟩
+  let castZMod : ZMod M → ZMod q := fun y => (y.val : ZMod q)
+  have hcast (a : ℕ) (ha : a < M) : castZMod (a : ZMod M) = (a : ZMod q) := by
+    dsimp only [castZMod]
+    rw [ZMod.val_natCast_of_lt ha]
+  have hdist :
+      dist ((PMF.uniformOfFintype (BitString len)).map
+          fun r => (x : ZMod M) + bitsToZMod M r)
+        ((PMF.uniformOfFintype (BitString len)).map fun r => bitsToZMod M r) ≤
+        (((x : ℝ≥0) / (2 : ℝ≥0) ^ len : ℝ≥0) : ℝ) := by
+    refine (dist_add_bitsToZMod_le (q := M) (k := len) (s := 0) (x := x)).trans_eq ?_
+    rw [add_zero]
+    push_cast
+    rfl
+  have hclose : CloseTo
+      ((PMF.uniformOfFintype (BitString len)).map fun r => (x : ZMod q) + bitsToZMod q r)
+      ((PMF.uniformOfFintype (BitString len)).map fun r => bitsToZMod q r)
+      ((x : ℝ≥0) / (2 : ℝ≥0) ^ len : ℝ≥0) := by
+    have hM := (closeTo_of_dist_le hdist).map castZMod
+    have hreal :
+        (((PMF.uniformOfFintype (BitString len)).map
+          fun r => (x : ZMod M) + bitsToZMod M r).map castZMod) =
+          (PMF.uniformOfFintype (BitString len)).map
+            fun r => (x : ZMod q) + bitsToZMod q r := by
+      rw [PMF.map_comp]
+      refine congrArg (PMF.map · _) (funext fun r => ?_)
+      have hr : (BitString.equivFin len r : ℕ) < 2 ^ len := (BitString.equivFin len r).isLt
+      dsimp only [Function.comp_def]
+      rw [bitsToZMod, ← Nat.cast_add, hcast _ (by dsimp [M]; omega), Nat.cast_add]
+      rfl
+    have hzero :
+        (((PMF.uniformOfFintype (BitString len)).map fun r => bitsToZMod M r).map castZMod) =
+          (PMF.uniformOfFintype (BitString len)).map fun r => bitsToZMod q r := by
+      rw [PMF.map_comp]
+      refine congrArg (PMF.map · _) (funext fun r => ?_)
+      have hr : (BitString.equivFin len r : ℕ) < 2 ^ len := (BitString.equivFin len r).isLt
+      dsimp only [Function.comp_def]
+      rw [bitsToZMod, hcast _ (by dsimp [M]; omega)]
+      rfl
+    simpa only [hreal, hzero] using hM
+  exact fun _ _ D _ => Game.advantage_bind_le_of_closeTo hclose (fun c => ProbComp.eval (D c))
 
-/-- Concrete `2⁻ˢ` statistical hiding bound: when `x < 2 ^ k`, adding `s` flooding bits hides `x`
-over `ZMod q` within advantage `(2 : ℝ≥0)⁻¹ ^ s`. -/
-theorem indistinguishableWithin_edaBitMask_inv_pow {q k s x : ℕ} [NeZero q] (hx : x < 2 ^ k)
+/-- Concrete `2⁻ˢ` statistical hiding bound: when `x ≤ 2 ^ k`, adding `s` flooding bits hides `x`
+over `ZMod q` (for any `q : ℕ`, including `q = 0`) within advantage `(2 : ℝ≥0)⁻¹ ^ s`. -/
+theorem indistinguishableWithin_edaBitMask_inv_pow {q k s x : ℕ} (hx : x ≤ 2 ^ k)
     {Resource : Type*} (Within : ℕ → Resource → (ZMod q → ProbComp Bool) → Prop) :
     Game.IndistinguishableWithin (edaBitMaskRealGame q (k + s) x) (edaBitMaskZeroGame q (k + s))
-      Within (fun _ _ => (2 : ℝ≥0)⁻¹ ^ s) :=
-  indistinguishableWithin_edaBitMask_of_dist_le Within ((2 : ℝ≥0)⁻¹ ^ s)
-    ((le_of_lt (dist_add_bitsToZMod_lt_inv_pow (q := q) (k := k) (s := s) hx)).trans_eq (by
-      push_cast
-      rw [← inv_pow]))
+      Within (fun _ _ => (2 : ℝ≥0)⁻¹ ^ s) := by
+  refine (indistinguishableWithin_edaBitMask_div Within).mono fun _ _ => ?_
+  have hx' : (x : ℝ≥0) ≤ (2 : ℝ≥0) ^ k := by exact_mod_cast hx
+  calc
+    (x : ℝ≥0) / (2 : ℝ≥0) ^ (k + s) ≤ (2 : ℝ≥0) ^ k / ((2 : ℝ≥0) ^ k * (2 : ℝ≥0) ^ s) := by
+      rw [pow_add]
+      exact div_le_div_of_nonneg_right hx' (by positivity)
+    _ = (2 : ℝ≥0)⁻¹ ^ s := by
+      have hk : (2 : ℝ≥0) ^ k ≠ 0 := by positivity
+      rw [div_mul_eq_div_div, div_self hk, one_div, inv_pow]
 
 /-- Deterministic range distinguisher checking whether `c.val < 2 ^ len`. -/
 @[expose] def floodRangeDistinguisher (q len : ℕ) (c : ZMod q) : ProbComp Bool :=

@@ -8,14 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.Advantage
+public import CslibFrontier.Crypto.Protocols.MPC.Basic
 
 /-!
 # Concrete `Game.IndistinguishableWithin` wrappers for `m`-party MPC protocols
 
 This module connects `PerfectSemiHonestPrivate` and `PerfectSemiHonestPrivateProper` from
-`CslibFrontier/Crypto/Protocols/MPC/Advantage.lean` to concrete `Game.IndistinguishableWithin`
-security statements over `jointIdealGame` and `jointRealGame`, without pulling `Game.Concrete` into
+`CslibFrontier/Crypto/Protocols/MPC/Basic.lean` to concrete `Game.IndistinguishableWithin`
+security statements over `jointIdealGame` and `jointRealGame`, keeping `Game.Concrete` out of
 `CslibFrontier/Crypto/Protocols/MPC/Advantage.lean`.
 
 ## Scope
