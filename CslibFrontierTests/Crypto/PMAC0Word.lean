@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: local-only (test suite)
 
-import CslibFrontier.Crypto.Primitives.PRF.PMAC0.MaskReduction
+import CslibFrontier.Crypto.Primitives.PRF.PMAC0.TaggedDomain
 
 set_option linter.privateModule false
 
@@ -15,7 +15,8 @@ set_option linter.privateModule false
 # Tests for word evaluation of the PMAC0 mask
 
 The second block is masked by twice the key. The resulting residue wraps modulo five.
-The fair-bit sampler uses five bits at modulus five and security parameter two.
+The fair-bit sampler uses five bits at modulus five and security parameter two. The domain test distinguishes a valid tag from malformed
+positions, out-of-range residues and short words.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -35,5 +36,14 @@ example :
         fun key => (BitString.binaryValue key : ZMod 5))
       (1 / (2 : ℝ≥0∞) ^ 2) := by
   simpa only [show pmac0MaskKeyWidth 5 2 = 5 by decide] using closeTo_uniform_pmac0MaskKey 5 2
+
+example : pmac0TaggedWordValid 5 2 3 [true, false, true, false, false] = true := by decide
+
+-- The prefix [false, true] has the right number of true bits but is out of order.
+example : pmac0TaggedWordValid 5 2 3 [false, true, true, false, false] = false := by decide
+
+example : pmac0TaggedWordValid 5 2 3 [true, false, true, false, true] = false := by decide
+
+example : pmac0TaggedWordValid 5 2 3 [true, false, true, false] = false := by decide
 
 end Cslib.Crypto.PRF.Tests
