@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.RingTheory.AdjoinRoot
 
 /-!
 # Multiplication tables of explicit binary fields
@@ -176,6 +177,12 @@ noncomputable def modulusBasis (l : List Bool) :
     Module.Basis (Fin l.length) (ZMod 2) (AdjoinRoot (polyOfBits (l ++ [true]))) :=
   (AdjoinRoot.powerBasis' (monic_of_ne_zero (polyOfBits_ne_zero_of_mem (by simp)))).basis.reindex
     (finCongr (natDegree_polyOfBits_append_true l))
+
+/-- The quotient by a monic binary modulus has two choices for each power-basis coordinate. -/
+theorem natCard_adjoinRoot_append_true (l : List Bool) :
+    Nat.card (AdjoinRoot (polyOfBits (l ++ [true]))) = 2 ^ l.length := by
+  rw [AdjoinRoot.natCard_of_monic (monic_of_ne_zero (polyOfBits_ne_zero_of_mem (by simp))),
+    Nat.card_zmod, natDegree_polyOfBits_append_true]
 
 /-- Basis vector `i` is the `i`-th power of the quotient generator. -/
 theorem modulusBasis_apply (l : List Bool) (i : Fin l.length) :
