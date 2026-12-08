@@ -234,17 +234,10 @@ theorem smallSet_mem_PPolyOn (hNP : NP encBits ⊆ PPolyOn encBits) :
   have hs := encQuery_size_deg.computableInPolyTime
   have hℓ := encQuery_power_deg.computableInPolyTime
   have hthr := encQuery_threshold_deg.computableInPolyTime
-  have hNStruct : ComputableInPolyTime (fun r : CoverTarget =>
-      r.seeded.query.power * certLength r.seeded.query.arity r.seeded.query.size)
-      encCoverTarget encUnary := by
+  have hN : ComputableInPolyTime (fun r : (Query × List Bool) × List Bool =>
+      r.1.1.power * certLength r.1.1.arity r.1.1.size) e2 encUnary := by
     unfold certLength
     fun_prop
-  have hN : ComputableInPolyTime (fun r : (Query × List Bool) × List Bool =>
-      r.1.1.power * certLength r.1.1.arity r.1.1.size) e2 encUnary :=
-    hNStruct.comp (.of_eq (f := fun ((q, σ), z) => CoverTarget.mk ⟨q, σ⟩ z)
-      fun ((q, σ), z) => by
-        simp only [e2, e1, encCoverTarget_apply, encCoverTargetFields, encCoverSeeds_apply,
-          encCoverSeedsFields, encProd_apply])
   have hW : ComputableInPolyTime (fun q : Query => (q.threshold + 1) *
       (q.threshold * (q.power * certLength q.arity q.size) + q.threshold)) encQuery encUnary := by
     unfold certLength

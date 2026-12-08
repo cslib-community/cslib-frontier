@@ -8,19 +8,18 @@ module
 -- upstream: local-only (tests)
 
 -- Narrow `import all` solely to verify that the private `enc_structure` encodings
--- `encZPPOracleParam`, `encZPPOracleQuery`, `encZPPOracleRow`, and `encZPPSimStepIn`
--- (on private structures `ZPPOracleParam`, `ZPPOracleQuery`, `ZPPOracleRow`, and
--- `ZPPSimStepIn`) in `Classes.Oracle.ZPPNP` match their former nested `encProd` layouts
--- bit-for-bit.
+-- `encZPPOracleParam`, `encZPPOracleQuery`, and `encZPPSimStepIn` (on private structures
+-- `ZPPOracleParam`, `ZPPOracleQuery`, and `ZPPSimStepIn`) in `Classes.Oracle.ZPPNP` match their
+-- former nested `encProd` layouts bit-for-bit.
 import all CslibFrontier.Computability.Complexity.Classes.Oracle.ZPPNP
 
 /-!
 # Encoding word-preservation tests for `Classes.Oracle.ZPPNP`
 
 Checked equalities verifying that the private `enc_structure` encodings `encZPPOracleParam`,
-`encZPPOracleQuery`, `encZPPOracleRow`, and `encZPPSimStepIn` (for `ZPPOracleParam`,
-`ZPPOracleQuery`, `ZPPOracleRow`, and `ZPPSimStepIn`) produce bit-for-bit identical words to
-their former nested `encProd` tuple encodings.
+`encZPPOracleQuery`, and `encZPPSimStepIn` (for `ZPPOracleParam`, `ZPPOracleQuery`, and
+`ZPPSimStepIn`) produce bit-for-bit identical words to their former nested `encProd` tuple
+encodings.
 -/
 
 namespace Cslib.Complexity
@@ -33,10 +32,6 @@ example (n : ℕ) (s : List Bool) :
 example (n : ℕ) (s q : List Bool) :
     encZPPOracleQuery ⟨⟨n, s⟩, q⟩ =
       encProd (encProd encUnary encBits) encBits ((n, s), q) := rfl
-
-example (n : ℕ) (s q : List Bool) (j : ℕ) :
-    encZPPOracleRow ⟨⟨⟨n, s⟩, q⟩, j⟩ =
-      encProd (encProd (encProd encUnary encBits) encBits) encUnary (((n, s), q), j) := rfl
 
 example (k m n : ℕ) (s : List Bool) (cfg : FiniteConfig k Bool (Fin m) Unit) (valid : Bool) :
     encZPPSimStepIn k m ⟨⟨n, s⟩, cfg, valid⟩ =

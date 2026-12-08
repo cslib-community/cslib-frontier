@@ -9,14 +9,17 @@ module
 
 -- Narrow `import all` solely to verify that the private `enc_structure` encoding
 -- `encPopTraceState` (on private structure `PopTraceState`) in `Classes.Oracle.ParallelNP`
--- matches its framed `encProd` field layout bit-for-bit.
+-- matches its flat right-nested `encProd` field layout bit-for-bit (migrated from a purely
+-- private left-nested tuple layout, with 0 public encoded-word changes).
 import all CslibFrontier.Computability.Complexity.Classes.Oracle.ParallelNP
 
 /-!
-# Encoding word-preservation tests for `Classes.Oracle.ParallelNP`
+# Encoding layout test for `Classes.Oracle.ParallelNP`
 
 Checked equality verifying that the private `enc_structure` encoding `encPopTraceState` (for
-`PopTraceState`) matches its framed right-nested `encProd` field layout bit-for-bit.
+`PopTraceState`) matches its flat right-nested `encProd` field layout bit-for-bit. `PopTraceState`
+is purely private and migrated from a left-nested internal tuple layout (0 public encoded-word
+changes).
 -/
 
 namespace Cslib.Complexity

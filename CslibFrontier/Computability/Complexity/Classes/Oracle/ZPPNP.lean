@@ -588,17 +588,6 @@ private enc_structure encZPPOracleQuery : ZPPOracleQuery where
   param : encZPPOracleParam,
   query : encBits
 
-/-- Query context paired with witness row index `j` inside `simZPPOracle`. -/
-private structure ZPPOracleRow where
-  /-- Oracle parameters and queried word. -/
-  ctx : ZPPOracleQuery
-  /-- Unary witness row index `j`. -/
-  rowIdx : ℕ
-
-private enc_structure encZPPOracleRow : ZPPOracleRow where
-  ctx : encZPPOracleQuery,
-  rowIdx : encUnary
-
 /-- Step input for `zppSimStep`: oracle parameters, verifier configuration, and validity flag. -/
 private structure ZPPSimStepIn (k m : ℕ) where
   /-- Input length and packed witness coins. -/
@@ -620,7 +609,7 @@ end
 attribute [local fun_prop] encZPPSimStepIn_param_polyTime encZPPSimStepIn_cfg_polyTime
   encZPPSimStepIn_valid_polyTime
 
-private theorem computableInPolyTime_simZPPOracle_struct (Tpoly pO : Polynomial ℕ)
+private theorem computableInPolyTime_simZPPOracle (Tpoly pO : Polynomial ℕ)
     {VO : List Bool × List Bool → Option Bool}
     (hVO : ComputableInPolyTime VO (encProd encBits encBits) (encOption encBool)) :
     ComputableInPolyTime
@@ -633,30 +622,26 @@ private theorem computableInPolyTime_simZPPOracle_struct (Tpoly pO : Polynomial 
   have hrange : ComputableInPolyTime
       (fun z : ZPPOracleQuery => List.range (Tpoly.eval z.param.inputLen + 2))
       encZPPOracleQuery (encList encUnary) := by polytime
-  have hevalStruct : ComputableInPolyTime
-      (fun u : ZPPOracleRow =>
-        VO (u.ctx.query,
-          (BitString.listRow (pO.eval (Tpoly.eval u.ctx.param.inputLen)) u.rowIdx
-            u.ctx.param.coins).take (pO.eval u.ctx.query.length)))
-      encZPPOracleRow (encOption encBool) := by
+  have heval : ComputableInPolyTime
+      (fun u : ZPPOracleQuery × ℕ =>
+        VO (u.1.query,
+          (BitString.listRow (pO.eval (Tpoly.eval u.1.param.inputLen)) u.2
+            u.1.param.coins).take (pO.eval u.1.query.length)))
+      (encProd encZPPOracleQuery encUnary) (encOption encBool) := by
     have hrow : ComputableInPolyTime
-        (fun u : ZPPOracleRow =>
-          BitString.listRow (pO.eval (Tpoly.eval u.ctx.param.inputLen)) u.rowIdx u.ctx.param.coins)
-        encZPPOracleRow encBits :=
+        (fun u : ZPPOracleQuery × ℕ =>
+          BitString.listRow (pO.eval (Tpoly.eval u.1.param.inputLen)) u.2 u.1.param.coins)
+        (encProd encZPPOracleQuery encUnary) encBits :=
       ComputableInPolyTime.bitsRowWithInput (by polytime) (by polytime) (by polytime)
     have htake : ComputableInPolyTime
-        (fun u : ZPPOracleRow =>
-          (BitString.listRow (pO.eval (Tpoly.eval u.ctx.param.inputLen)) u.rowIdx
-            u.ctx.param.coins).take (pO.eval u.ctx.query.length))
-        encZPPOracleRow encBits :=
+        (fun u : ZPPOracleQuery × ℕ =>
+          (BitString.listRow (pO.eval (Tpoly.eval u.1.param.inputLen)) u.2
+            u.1.param.coins).take (pO.eval u.1.query.length))
+        (encProd encZPPOracleQuery encUnary) encBits :=
       ComputableInPolyTime.bitsTakeWithInput hrow (by polytime)
-    have hq : ComputableInPolyTime (fun u : ZPPOracleRow => u.ctx.query)
-        encZPPOracleRow encBits := by polytime
+    have hq : ComputableInPolyTime (fun u : ZPPOracleQuery × ℕ => u.1.query)
+        (encProd encZPPOracleQuery encUnary) encBits := by polytime
     exact hVO.comp (hq.prod htake)
-  have heval := hevalStruct.comp (ComputableInPolyTime.of_eq
-    (encIn := encProd encZPPOracleQuery encUnary)
-    (f := fun u : ZPPOracleQuery × ℕ => ZPPOracleRow.mk u.1 u.2)
-    fun (_, _) => by simp only [encZPPOracleRow_apply, encZPPOracleRowFields, encProd_apply])
   have hhas (b : Bool) : ComputableInPolyTime
       (fun z : ZPPOracleQuery =>
         (List.range (Tpoly.eval z.param.inputLen + 2)).any fun j =>
@@ -667,19 +652,6 @@ private theorem computableInPolyTime_simZPPOracle_struct (Tpoly pO : Polynomial 
       ((ComputableInPolyTime.of_finite (fun o : Option Bool => o == some b)).comp heval)
   exact ComputableInPolyTime.ite (hhas true) (.const (some true))
     (ComputableInPolyTime.ite (hhas false) (.const (some false)) (.const none))
-
-private theorem computableInPolyTime_simZPPOracle (Tpoly pO : Polynomial ℕ)
-    {VO : List Bool × List Bool → Option Bool}
-    (hVO : ComputableInPolyTime VO (encProd encBits encBits) (encOption encBool)) :
-    ComputableInPolyTime
-      (fun z : (ℕ × List Bool) × List Bool => simZPPOracle Tpoly pO VO z.1 z.2)
-      (encProd (encProd encUnary encBits) encBits) (encOption encBool) :=
-  (computableInPolyTime_simZPPOracle_struct Tpoly pO hVO).comp (ComputableInPolyTime.of_eq
-    (encIn := encProd (encProd encUnary encBits) encBits)
-    (f := fun ((n, s), q) => ZPPOracleQuery.mk ⟨n, s⟩ q)
-    fun ((_, _), _) => by
-      simp only [encZPPOracleQuery_apply, encZPPOracleQueryFields, encZPPOracleParam_apply,
-        encZPPOracleParamFields, encProd_apply])
 
 open Classical in
 /-- Zero-error soundness of `simZPPOracle`: on any query `q` of length at most `Tpoly.eval n`,
@@ -925,7 +897,7 @@ private theorem computableInPolyTime_zppSimStep {k m : ℕ}
         zppSimStep machine Tpoly pO VO u.1 u.2)
       (encProd (encProd encUnary encBits) (encProd encFiniteConfig encBool))
       (encProd encFiniteConfig encBool) := by
-  have hsim := computableInPolyTime_simZPPOracle_struct Tpoly pO hVO
+  have hsim := computableInPolyTime_simZPPOracle Tpoly pO hVO
   have hstepStruct : ComputableInPolyTime
       (fun u : ZPPSimStepIn k m =>
         zppSimStep machine Tpoly pO VO (u.param.inputLen, u.param.coins) (u.cfg, u.valid))

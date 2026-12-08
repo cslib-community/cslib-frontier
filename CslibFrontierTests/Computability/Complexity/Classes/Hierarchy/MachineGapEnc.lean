@@ -7,21 +7,24 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Narrow `import all` solely to verify that the private `enc_structure` encodings
--- `encForallLtQuery`, `encForallLtState`, `encNatRecState`, `encHaltCall`, `encHaltCallUnary`,
--- `encGapDescCtx`, `encGapLenCtx`, and `encGapFloorSpec` (on private structures `ForallLtQuery`,
--- `ForallLtState`, `NatRecState`, `HaltCall`, `GapDescCtx`, `GapLenCtx`, and `GapFloorSpec`) in
--- `Classes.Hierarchy.MachineGap` match their `encProd` layouts bit-for-bit.
+-- Narrow `import all` solely to verify the private `enc_structure` encodings `encForallLtQuery`,
+-- `encForallLtState`, `encNatRecState`, `encHaltCall`, `encHaltCallUnary`, `encGapDescCtx`,
+-- `encGapLenCtx`, and `encGapFloorSpec` (on private structures `ForallLtQuery`, `ForallLtState`,
+-- `NatRecState`, `HaltCall`, `GapDescCtx`, `GapLenCtx`, and `GapFloorSpec`) in
+-- `Classes.Hierarchy.MachineGap` against their `encProd` layouts.
 import all CslibFrontier.Computability.Complexity.Classes.Hierarchy.MachineGap
 
 /-!
-# Encoding word-preservation tests for `Classes.Hierarchy.MachineGap`
+# Encoding layout tests for `Classes.Hierarchy.MachineGap`
 
-Checked equalities verifying that the private `enc_structure` encodings `encForallLtQuery`,
-`encForallLtState`, `encNatRecState`, `encHaltCall`, `encHaltCallUnary`, `encGapDescCtx`,
-`encGapLenCtx`, and `encGapFloorSpec` (for `ForallLtQuery`, `ForallLtState`, `NatRecState`,
-`HaltCall`, `GapDescCtx`, `GapLenCtx`, and `GapFloorSpec`) produce bit-for-bit identical words
-to their `encProd` tuple layouts.
+Checked equalities for the private `enc_structure` encodings in `Classes.Hierarchy.MachineGap`:
+- `encForallLtQuery`, `encForallLtState`, `encNatRecState`, `encGapDescCtx`, `encGapLenCtx`, and
+  `encGapFloorSpec` (for `ForallLtQuery`, `ForallLtState`, `NatRecState`, `GapDescCtx`,
+  `GapLenCtx`, and `GapFloorSpec`) preserve their former private `encProd` tuple layouts
+  bit-for-bit;
+- `encHaltCall` and `encHaltCallUnary` (for `HaltCall`) verify their new flat right-nested private
+  `encProd` layouts (migrated from purely private left-nested tuples, with 0 public encoded-word
+  changes).
 -/
 
 namespace Turing.MultiTapeTM

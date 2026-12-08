@@ -7,18 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Narrow `import all` solely to verify that the private `enc_structure` encodings
--- `encZeroGuessInput` and `encZeroGuessRow` (on private structures `ZeroGuessInput` and
--- `ZeroGuessRow`) in `FuzzyExtractor.Reusable.Concrete` match their former nested `encProd`
--- layouts bit-for-bit.
+-- Narrow `import all` solely to verify that the private `enc_structure` encoding
+-- `encZeroGuessInput` (on private structure `ZeroGuessInput`) in
+-- `FuzzyExtractor.Reusable.Concrete` matches its former nested `encProd` layout bit-for-bit.
 import all CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Concrete
 
 /-!
 # Encoding word-preservation tests for `FuzzyExtractor.Reusable.Concrete`
 
-Checked equalities verifying that the private `enc_structure` encodings `encZeroGuessInput` and
-`encZeroGuessRow` (for `ZeroGuessInput` and `ZeroGuessRow`) produce bit-for-bit identical words
-to their former nested `encProd` tuple encodings.
+Checked equality verifying that the private `enc_structure` encoding `encZeroGuessInput` (for
+`ZeroGuessInput`) produces bit-for-bit identical words to its former nested `encProd` tuple
+encoding.
 -/
 
 namespace Cslib.Crypto.FuzzyExtractor
@@ -28,10 +27,5 @@ open Turing.MultiTapeTM
 example (κ : ℕ) (state keyWord : List Bool) :
     encZeroGuessInput ⟨κ, state, keyWord⟩ =
       encProd encUnary (encProd encBits encBits) (κ, (state, keyWord)) := rfl
-
-example (κ : ℕ) (state keyWord : List Bool) (row : ℕ) :
-    encZeroGuessRow ⟨⟨κ, state, keyWord⟩, row⟩ =
-      encProd (encProd encUnary (encProd encBits encBits)) encUnary
-        ((κ, (state, keyWord)), row) := rfl
 
 end Cslib.Crypto.FuzzyExtractor

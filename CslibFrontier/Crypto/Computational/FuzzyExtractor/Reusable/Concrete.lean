@@ -532,17 +532,6 @@ private enc_structure encZeroGuessInput : ZeroGuessInput where
   state : encBits,
   keyWord : encBits
 
-/-- Row-check input pairing `ZeroGuessInput` with row index `i`. -/
-private structure ZeroGuessRow where
-  /-- Security parameter, saved state, and candidate key word. -/
-  input : ZeroGuessInput
-  /-- Unary row index `i`. -/
-  row : ℕ
-
-private enc_structure encZeroGuessRow : ZeroGuessRow where
-  input : encZeroGuessInput,
-  row : encUnary
-
 private theorem computableInPolyTime_commonMatrixWordZeroCheck {m k w : ℕ → ℕ}
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hk : ComputableInPolyTime k encUnary encUnary)
@@ -552,44 +541,42 @@ private theorem computableInPolyTime_commonMatrixWordZeroCheck {m k w : ℕ → 
         commonMatrixWordZeroCheck (m x.secParam) (k x.secParam) (w x.secParam) x.state x.keyWord)
       encZeroGuessInput encBool := by
   have hdot₁ : ComputableInPolyTime
-      (fun q : ZeroGuessRow =>
-        ((List.range (k q.input.secParam)).map fun j =>
-          Cslib.Matrix.binaryEntry (k q.input.secParam + 1) (w q.input.secParam)
-            (Encoding.undelimit q.input.state) q.row (j + 1) *
-            Cslib.Matrix.binaryEntry (k q.input.secParam) (w q.input.secParam)
-              (Encoding.dropDelimited (Encoding.dropDelimited q.input.state)) 0 j).sum)
-      encZeroGuessRow encNat := by
+      (fun q : ZeroGuessInput × ℕ =>
+        ((List.range (k q.1.secParam)).map fun j =>
+          Cslib.Matrix.binaryEntry (k q.1.secParam + 1) (w q.1.secParam)
+            (Encoding.undelimit q.1.state) q.2 (j + 1) *
+            Cslib.Matrix.binaryEntry (k q.1.secParam) (w q.1.secParam)
+              (Encoding.dropDelimited (Encoding.dropDelimited q.1.state)) 0 j).sum)
+      (encProd encZeroGuessInput encUnary) encNat := by
     refine ComputableInPolyTime.matrixBinaryRowDot ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> polytime
   have hdot₂ : ComputableInPolyTime
-      (fun q : ZeroGuessRow =>
-        ((List.range (k q.input.secParam)).map fun j =>
-          Cslib.Matrix.binaryEntry (k q.input.secParam + 1) (w q.input.secParam)
-            (Encoding.undelimit q.input.state) q.row (j + 1) *
-            Cslib.Matrix.binaryEntry (k q.input.secParam) (w q.input.secParam)
-              q.input.keyWord 0 j).sum)
-      encZeroGuessRow encNat := by
+      (fun q : ZeroGuessInput × ℕ =>
+        ((List.range (k q.1.secParam)).map fun j =>
+          Cslib.Matrix.binaryEntry (k q.1.secParam + 1) (w q.1.secParam)
+            (Encoding.undelimit q.1.state) q.2 (j + 1) *
+            Cslib.Matrix.binaryEntry (k q.1.secParam) (w q.1.secParam)
+              q.1.keyWord 0 j).sum)
+      (encProd encZeroGuessInput encUnary) encNat := by
     refine ComputableInPolyTime.matrixBinaryRowDot ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> polytime
   have hc : ComputableInPolyTime
-      (fun q : ZeroGuessRow =>
-        Cslib.Matrix.binaryEntry (k q.input.secParam + 1) (w q.input.secParam)
-          (Encoding.undelimit q.input.state) q.row 0)
-      encZeroGuessRow encNat := by
+      (fun q : ZeroGuessInput × ℕ =>
+        Cslib.Matrix.binaryEntry (k q.1.secParam + 1) (w q.1.secParam)
+          (Encoding.undelimit q.1.state) q.2 0)
+      (encProd encZeroGuessInput encUnary) encNat := by
     refine ComputableInPolyTime.matrixBinaryEntry ?_ ?_ ?_ ?_ ?_ <;> polytime
   have hc₁ : ComputableInPolyTime
-      (fun q : ZeroGuessRow =>
-        Cslib.Matrix.binaryEntry (m q.input.secParam) (w q.input.secParam)
-          (Encoding.undelimit (Encoding.dropDelimited q.input.state)) 0 q.row)
-      encZeroGuessRow encNat := by
+      (fun q : ZeroGuessInput × ℕ =>
+        Cslib.Matrix.binaryEntry (m q.1.secParam) (w q.1.secParam)
+          (Encoding.undelimit (Encoding.dropDelimited q.1.state)) 0 q.2)
+      (encProd encZeroGuessInput encUnary) encNat := by
     refine ComputableInPolyTime.matrixBinaryEntry ?_ ?_ ?_ ?_ ?_ <;> polytime
   have hpow : ComputableInPolyTime
-      (fun q : ZeroGuessRow => 2 ^ w q.input.secParam) encZeroGuessRow encNat :=
+      (fun q : ZeroGuessInput × ℕ => 2 ^ w q.1.secParam)
+      (encProd encZeroGuessInput encUnary) encNat :=
     ComputableInPolyTime.binary_two_pow.comp (by polytime)
   have hlhs := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hc hdot₁) hpow
   have hrhs := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hc₁ hdot₂) hpow
-  have hrowCheck := (ComputableInPolyTime.decide_eq' hlhs hrhs).comp (ComputableInPolyTime.of_eq
-    (encIn := encProd encZeroGuessInput encUnary)
-    (f := fun q : ZeroGuessInput × ℕ => ZeroGuessRow.mk q.1 q.2)
-    fun (_, _) => by simp only [encZeroGuessRow_apply, encZeroGuessRowFields, encProd_apply])
+  have hrowCheck := ComputableInPolyTime.decide_eq' hlhs hrhs
   change ComputableInPolyTime (fun x : ZeroGuessInput =>
     (List.range (m x.secParam)).all fun i => decide _) encZeroGuessInput encBool
   exact ComputableInPolyTime.allWith (encP := encZeroGuessInput) (encA := encUnary)
