@@ -7,7 +7,7 @@ Authors: Erik Demaine, Daniel M. Borkhus
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
+import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
 
 /-! Checked clients for wrapped de Bruijn coloring instances and their unique walks. -/
 
@@ -80,5 +80,21 @@ example :
     simp [hdegree]
   simpa only [hdegree] using (wrappedDeBruijnEmbedding_evaluationDomain_enumList
     (k := 0) (1 : (AdjoinRoot p)ˣ) horder hwidth).1
+
+-- The two-layer clock prepares the full-width verifier input for an address-dependent term.
+example :
+    let input := wrappedDeBruijnAffineInput [true] 0 1 [⟨[true], [18]⟩] 8 9
+    let q := polyOfBits (input.modulusTail ++ [true])
+    input.slots.length = 18 ∧ input.pointWidth = q.natDegree ∧
+      (input.roots.map (AdjoinRoot.mk q ∘ polyOfBits)).Nodup := by
+  let _ : Fact (Irreducible (polyOfBits ([true] ++ [true]))) := ⟨by
+    change Irreducible (polyOfBits (3 : ℕ).bits)
+    rw [polyOfBits_bits]
+    exact (isIrreducibleCode_iff 3).mp (by decide)⟩
+  obtain ⟨_, hwidth, hroots, _⟩ := wrappedDeBruijnAffineInput_domain [true] (k := 0) 1
+    [⟨[true], [18]⟩] 8 9 (1 : (AdjoinRoot (polyOfBits ([true] ++ [true])))ˣ) (by
+      rw [orderOf_one]
+      decide)
+  exact ⟨by simp only [wrappedDeBruijnAffineInput, List.length_ofFn], hwidth, hroots⟩
 
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance
