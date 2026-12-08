@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.List.GetD
 
 /-!
@@ -116,16 +117,9 @@ open ComputableInSpace
 /-- The selector is natively computable in charged space linear in the stored data and bit. -/
 theorem answer_inSpace : ComputableInSpace (fun p : Data × Bool => answer p.1 p.2)
     (encProd encData encBool) encBool (fun p => (encProd encData encBool p).length) := by
-  have hd := fst encData encBool
-  have hc := encData_cut_budget hd
-  have hs := encData_suffix_budget hd
-  have hi := encData_address_budget hd
-  have hlt := budget_comp_lin natLt (linear_succ) (budget_prod hi hc)
-  have hsub := budget_natSub hi hc
-  refine (budget_ite hlt (snd _ _)
-    (budget_comp_linear (bitsGetD false) (budget_prod hs hsub))).of_enc_eq ?_
-  intro p
-  simp [answer]
+  have := budget_comp_linear (encIn := encProd encData encBool) (bitsGetD false)
+    (f := fun p : Data × Bool => (p.1.suffix, p.1.address - p.1.cut)) (by space)
+  space [answer]
 
 /-- All components of the accessor have native certificates in the small stored state. -/
 theorem components_inSpace (d : Data) :
@@ -136,16 +130,10 @@ theorem components_inSpace (d : Data) :
       (fun p => (encProd encState (encSilentOption encBool) p).length) ∧
     ComputableInSpace (machine d).halted encState encBool (fun s => (encState s).length) ∧
     ComputableInSpace (machine d).finish encState encBits (fun s => (encState s).length) := by
-  have hid := budget_id (enc := encState) (.refl _)
-  have hstate := fst encState (encSilentOption encBool)
-  have hdata := encState_data_budget hstate
-  have hb := budget_finite (encC := encBool) (fun b : Option Bool => b.getD false)
-    (snd encState (encSilentOption encBool))
-  have ha := budget_comp_linear answer_inSpace (budget_prod hdata hb)
-  exact ⟨encData_address_budget (encState_data_budget hid),
-    encState_mk_budget hdata (budget_const true),
-    budget_finite (encC := encBits) (fun b => [b]) ha,
-    encState_halted_budget hid, budget_const []⟩
+  have := budget_comp_linear (encIn := encProd encState (encSilentOption encBool)) answer_inSpace
+    (f := fun p : State × Option Bool => (p.1.data, p.2.getD false)) (by space)
+  exact ⟨by space [machine], by space [machine], by space [machine],
+    by space [machine], by space [machine]⟩
 
 /-- Explicit storage bound: two binary counters, the suffix, and a halting bit. -/
 theorem length_encState (cut i : ℕ) (suffix : List Bool) (halt : Bool) :

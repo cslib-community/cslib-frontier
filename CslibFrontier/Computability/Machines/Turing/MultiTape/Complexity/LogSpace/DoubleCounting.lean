@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Controller
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native scalar operations for double counting
@@ -53,14 +54,12 @@ abbrev encTallies := encProd encTally encTally
 /-- The terminal test uses linear work space in the size of the two binary tallies. -/
 theorem matches_inSpace :
     ComputableInSpace (fun p : Tally × Tally => p.1.matches p.2)
-      encTallies encBool (fun p => (encTallies p).length) := by
-  have actual := fst encTally encTally
-  have expected := snd encTally encTally
-  have countCheck := budget_natEq (encTally_count_budget actual) (encTally_count_budget expected)
-  have lengthCheck := budget_natEq
-    (encTally_lengthSum_budget actual) (encTally_lengthSum_budget expected)
-  exact (budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && p.2)
-    (budget_prod countCheck lengthCheck)).of_enc_eq fun _ => rfl
+      encTallies encBool (fun p => (encTallies p).length) :=
+  (by space : ComputableInSpace
+      (fun p : Tally × Tally =>
+        decide (p.1.count = p.2.count) && decide (p.1.lengthSum = p.2.lengthSum))
+      encTallies encBool (fun p => (encTallies p).length)).of_enc_eq fun _ =>
+    congrArg encBool <| Bool.eq_iff_iff.mpr (by simp [Tally.matches])
 
 /-- Binary tally followed by the tie bit, using the record framing convention. -/
 enc_structure encRoundUpdate : RoundUpdate where tally : encTally, bad : encBool
@@ -71,20 +70,8 @@ theorem addVertex_inSpace :
       (fun (⟨a, k, predecessors⟩ : RoundUpdate × (ℕ × ℕ)) => a.addVertex k predecessors)
       (encProd encRoundUpdate (encProd encNat encNat)) encRoundUpdate
       (fun p => (encProd encRoundUpdate (encProd encNat encNat) p).length) := by
-  let encIn := encProd encRoundUpdate (encProd encNat encNat)
-  have ha := fst encRoundUpdate (encProd encNat encNat)
-  have hargs := snd encRoundUpdate (encProd encNat encNat)
-  have hk := hargs.fst'
-  have hp := hargs.snd'
-  have hOne := budget_const (Bs := fun a => (encIn a).length) (encIn := encIn) (encB := encNat) 1
-  have ht := encRoundUpdate_tally_budget ha
-  have hnew := encTally_mk_budget
-    (budget_natAdd (encTally_count_budget ht) hOne)
-    (budget_natAdd (encTally_lengthSum_budget ht) (budget_natAdd hk hOne))
-  have hflag := budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 || p.2)
-    (budget_prod (encRoundUpdate_bad_budget ha) (budget_natLt hOne hp))
-  exact (encRoundUpdate_mk_budget (budget_ite (budget_natIsZero hp) ht hnew) hflag).of_enc_eq
-    fun p => by simp [RoundUpdate.addVertex]
+  change ComputableInSpace (fun p : RoundUpdate × (ℕ × ℕ) => p.1.addVertex p.2.1 p.2.2) _ _ _
+  space [RoundUpdate.addVertex]
 
 /-- Space occupied by the outer tally and flag when their numeric registers are bounded. -/
 theorem length_encRoundUpdate_le {a : RoundUpdate} {n : ℕ}

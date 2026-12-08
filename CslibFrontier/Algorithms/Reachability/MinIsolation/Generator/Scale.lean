@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Weights
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.Space
 import Mathlib.NumberTheory.Padics.PadicVal.Basic
 
 /-!
@@ -99,29 +99,19 @@ private theorem length_run_le (p : ℕ × ℕ) (j : ℕ) :
 
 private theorem advance_inSpace :
     ComputableInSpace advance encScaleState encScaleState (fun s => (encScaleState s).length) := by
-  have hid := budget_id (BigOLe.refl fun s => (encScaleState s).length)
-  have hrem := encScaleState_remaining_budget hid
-  have hv := encScaleState_value_budget hid
-  have htwo :=
-    budget_const (encIn := encScaleState) (Bs := fun s => (encScaleState s).length) (encB := encNat)
-      2
-  have hcond := budget_boolAnd (budget_boolNot (budget_natIsZero hrem))
-    (budget_natIsZero (budget_natMod hrem htwo))
-  exact (budget_ite hcond (encScaleState_mk_budget (budget_natDiv hrem htwo)
-    (budget_natMul (budget_const 6) hv)) hid).of_enc_eq fun s => by
-    simp [advance, Nat.dvd_iff_mod_eq_zero]
+  change ComputableInSpace (fun s => advance s) encScaleState encScaleState _
+  simp only [advance, Nat.dvd_iff_mod_eq_zero]
+  space
 
 /-- Compute the exact layer scaling in space linear in the binary layer and accumulator. -/
 theorem scaleAccumulatedWeight_inSpace :
     ComputableInSpace (fun p : ℕ × ℕ => scaleAccumulatedWeight p.1 p.2)
       (encProd encNat encNat) encNat (fun p => (encProd encNat encNat p).length) := by
   let : Inhabited ScaleState := ⟨⟨0, 0⟩⟩
-  have hsize := budget_comp_linear natSize (fst encNat encNat)
-  have hinit := encScaleState_mk_budget (fst encNat encNat) (snd encNat encNat)
   have hrun : ComputableInSpace (fun p => run p p.1.size) encArguments encScaleState
       (fun p => (encArguments p).length) :=
-    budget_iterate hsize hinit advance_inSpace (fun p j _ => length_run_le p j)
-      (.of_le_linear 3 3 fun _ => by omega)
+    budget_iterate (n := fun p : ℕ × ℕ => p.1.size) (by space) (by space) advance_inSpace
+      (fun p j _ => length_run_le p j) (.of_le_linear 3 3 fun _ => by omega)
   refine (encScaleState_value_budget hrun).of_enc_eq fun p => congrArg encNat ?_
   obtain ⟨-, hval, hweight⟩ := run_spec p p.1.size
   rw [Nat.sub_eq_zero_of_le (multiplicity_le_size p.1)] at hval
