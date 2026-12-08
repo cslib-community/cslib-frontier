@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Set
 
 /-!
@@ -63,8 +62,7 @@ theorem sqrt_logb_mul_le_two_mul_sqrt_log_two {d n : ℕ}
     rw [Nat.cast_mul, Real.logb_mul (by exact_mod_cast hd.ne') (by exact_mod_cast hn0.ne')]
     linarith
   rw [Real.sqrt_le_left (by positivity)]
-  have hq' : (3 : ℝ) ≤ q := by exact_mod_cast hq
-  nlinarith [sq_nonneg ((q : ℝ) - 3)]
+  cast_nlinarith [sq_nonneg ((q : ℝ) - 3)]
 
 /-- A strict natural-number lower bound at a rescaled length implies a real
 `N * √(log₂ N)` lower bound, with the coefficient `1 / (2 * K * d)`. -/
@@ -75,15 +73,11 @@ theorem mul_sqrt_logb_div_lt_of_div_lt {K d n v : ℕ}
         (2 * (K : ℝ) * d) < v := by
   set q := sqrt (log 2 (n + 2))
   have hsqrt := sqrt_logb_mul_le_two_mul_sqrt_log_two hd hdn hn
-  have hq : (sqrt (log 2 n) : ℝ) ≤ q := by
-    exact_mod_cast sqrt_log_two_mono (show n ≤ n + 2 by omega)
-  have hsqrt' : Real.sqrt (Real.logb 2 ((d * n : ℕ) : ℝ)) ≤ 2 * (q : ℝ) := by linarith
-  have hreal : (n : ℝ) * q < (v : ℝ) * K := by exact_mod_cast (div_lt_iff_lt_mul hK).1 h
+  have hsqrt' : Real.sqrt (Real.logb 2 ((d * n : ℕ) : ℝ)) ≤ 2 * (q : ℝ) := by
+    cast_linarith [sqrt_log_two_mono (show n ≤ n + 2 by omega)]
   rw [div_lt_iff₀ (by positivity)]
-  have hscaled := mul_lt_mul_of_pos_left hreal (show (0 : ℝ) < 2 * d by positivity)
   have hle := mul_le_mul_of_nonneg_left hsqrt' (show (0 : ℝ) ≤ (d * n : ℕ) by positivity)
-  push_cast at hle ⊢
-  nlinarith
+  cast_nlinarith [Nat.mul_lt_mul_of_pos_left ((div_lt_iff_lt_mul hK).1 h) (by omega : 0 < 2 * d)]
 
 open Filter in
 /-- Infinitely many strict natural-number lower bounds at lengths `d * n` yield

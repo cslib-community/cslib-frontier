@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -138,8 +139,7 @@ theorem intervalIntegral_zero_two_mul_le {M a b c : ℝ} {J : ℕ} (hM : 0 ≤ M
   have hcM : (M / 2 ^ (n + 1) - 0) * (c * 2 ^ (n + 1)) = c * M := by
     rw [sub_zero]; field_simp
   have haM : 0 ≤ a * M * (1 / 2 ^ (n + 1)) := by positivity
-  push_cast
-  nlinarith
+  cast_nlinarith
 
 end AntitoneOn
 
