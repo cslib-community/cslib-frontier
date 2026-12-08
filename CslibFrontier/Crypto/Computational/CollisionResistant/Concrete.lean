@@ -47,6 +47,8 @@ for keyed collision resistance (`CslibFrontier/Crypto/Computational/CollisionRes
 ## Main definitions
 
 * `Cslib.Crypto.constPairCollisionFinder`: explicit constant-pair keyed collision finder.
+* `Cslib.Crypto.WithinCollisionControl`: finite-control resource predicate
+  (`ControlTime.WithinControlProfile`) for parameterized collision finders.
 
 ## Main results
 
@@ -67,6 +69,8 @@ for keyed collision resistance (`CslibFrontier/Crypto/Computational/CollisionRes
   `Cslib.Crypto.not_succWithin_collisionGame_of_constPair`: explicit uniform PPT structural attack
   achieving exact success probability `1` whenever two valid distinct inputs collide across all
   keys of a given length.
+* `Cslib.Crypto.collisionResistantForOn_of_controlWithin`: asymptotic `CollisionResistantForOn`
+  recovery from negligible finite-control `WithinCollisionControl` bounds.
 
 ## References
 

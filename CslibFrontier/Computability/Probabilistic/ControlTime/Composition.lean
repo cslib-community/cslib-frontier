@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Probabilistic.ControlTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
@@ -42,15 +43,16 @@ cardinalities, and halting step schedules (`#5285`).
 
 ## Main results
 
+* `Cslib.Probability.ControlTime.gluePoly_mono_right`: monotonicity of `gluePoly c d`.
 * `Cslib.Probability.ComputesInControlTimeOn.congr`,
   `Cslib.Probability.ComputesInControlTimeOn.length_le`,
-  `Cslib.Probability.ComputesInControlTimeOn.uniform_bool`,
   `Cslib.Probability.ComputesInControlTimeOn.bind`,
   `Cslib.Probability.ComputesInControlTimeOn.bind_seqTime`: quantitative composition laws tracking
   tapes, control states, and step schedules.
 * `Cslib.Probability.ControlTime.exists_computesInControlTimeOn_of_computableInTimeAndSpace`,
   `Cslib.Probability.ControlTime.exists_computesInControlTimeOn_of_isPPTOn`,
-  `Cslib.Probability.ControlTime.exists_withinControlProfile_of_isPPTOn`: extract finite-control
+  `Cslib.Probability.ControlTime.exists_withinControlProfile_of_isPPTOn`,
+  `Cslib.Probability.ControlTime.exists_keep_ppt_controlTime`: extract finite-control
   realizations from deterministic and uniform strict PPT certificates.
 * `Cslib.Probability.ControlTime.exists_keep_controlTime`,
   `Cslib.Probability.ControlTime.exists_pure_controlTime`,
@@ -113,6 +115,10 @@ theorem gluePoly_mono {c d c' d' m m' : ℕ} (hc : c ≤ c') (hd : d ≤ d') (hm
   Nat.mul_le_mul hc (le_trans (Nat.pow_le_pow_left (Nat.succ_le_succ hm) d)
     (Nat.pow_le_pow_right (Nat.succ_pos m') hd))
 
+/-- Monotonicity of `gluePoly c d` in its length argument. -/
+theorem gluePoly_mono_right (c d : ℕ) : Monotone (gluePoly c d) := fun _ _ h =>
+  gluePoly_mono le_rfl le_rfl h
+
 theorem seqTime_mono {t₁ t₂ : ℕ → ℕ} (h₁ : Monotone t₁) (h₂ : Monotone t₂) :
     Monotone (seqTime t₁ t₂) := fun _ _ h => by
   have := h₁ h
@@ -168,12 +174,6 @@ namespace Cslib.Probability
 
 open Turing Turing.MultiTapeTM Turing.MultiTapePTM MultiTapeMachine ControlTime
 
-private theorem card_sum_eq {α β : Type} [Finite α] [Finite β] :
-    Nat.card (α ⊕ β) = Nat.card α + Nat.card β := by
-  have := Fintype.ofFinite α
-  have := Fintype.ofFinite β
-  simp only [Nat.card_eq_fintype_card, Fintype.card_sum]
-
 namespace ComputesInControlTimeOn
 
 variable {α β γ : Type} {input : α ↪ List Bool} {middle : β ↪ List Bool}
@@ -194,35 +194,6 @@ theorem length_le (h : ComputesInControlTimeOn input output tapes states t progr
     (output result).length ≤ t a :=
   h.computesInTimeOn.length_le a hresult
 
-/-- Sampling a single fair bit takes `0` work tapes, `1` control state, and `1` step. -/
-theorem uniform_bool (input : α ↪ List Bool) :
-    ComputesInControlTimeOn input encBool 0 1 (fun _ => 1) (fun _ => ProbComp.uniform Bool) := by
-  refine ⟨0, Unit, inferInstance, Turing.MultiTapePTM.coinMachine (Operation := Empty), le_rfl, ?_,
-    fun a => ?_⟩
-  · simp [Nat.card_eq_fintype_card]
-  · let cfg := (Turing.MultiTapePTM.coinMachine (Operation := Empty)).initialConfig (input a)
-    have hcfg : ProbComp.eval ((Turing.MultiTapePTM.coinMachine (Operation := Empty)).runConfigFrom
-        (ProbComp.uniform Bool) Empty.elim 1 cfg) =
-        (ProbComp.eval (ProbComp.uniform Bool)).map fun bit =>
-          cfg.step { inputTape := 0, workTapes := Fin.elim0, output := some bit, state := none }
-            (fun _ => none) (fun _ => 0) := by
-      simp [cfg, MultiTapePTM.runConfigFrom, MultiTapeMachine.runConfigFrom,
-        MultiTapeMachine.initialConfig, Cfg.init, Turing.MultiTapePTM.coinMachine, PMF.map]
-    refine ⟨?_, ?_⟩
-    · rw [runClosed_eq_map, ProbComp.eval_map]
-      change _ = PMF.map (fun final => final.tapes.output)
-        (ProbComp.eval ((Turing.MultiTapePTM.coinMachine (Operation := Empty)).runConfigFrom
-          (ProbComp.uniform Bool) Empty.elim 1 cfg))
-      rw [hcfg, PMF.map_comp]
-      rfl
-    · change ∀ final ∈ (ProbComp.eval ((Turing.MultiTapePTM.coinMachine
-          (Operation := Empty)).runConfigFrom (ProbComp.uniform Bool) Empty.elim 1 cfg)).support,
-          final.tapes.state = none
-      rw [hcfg]
-      intro final hfinal
-      obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal
-      rfl
-
 /-- Sequence two finite-control halting realizations, charging additive tapes `+ 2`, additive
 control states `+ compOverheadStates`, and `2 * t₁ a + t₂' a + 4` steps. -/
 theorem bind {first : α → ProbComp β} {second : β → ProbComp γ} {t₂ : β → ℕ} {t₂' : α → ℕ}
@@ -238,7 +209,7 @@ theorem bind {first : α → ProbComp β} {second : β → ProbComp γ} {t₂ : 
   obtain ⟨k₂, State₂, hfin₂, m₂, hk₂, hs₂, hm₂⟩ := hsecond
   have hcard : Nat.card (State₁ ⊕ ((MarkWorkState ⊕ RewindWorkState) ⊕ State₂)) ≤
       states₁ + states₂ + compOverheadStates := by
-    simp only [card_sum_eq, compOverheadStates]
+    simp only [Nat.card_sum, compOverheadStates]
     omega
   refine ⟨k₂ + k₁ + 2, _, inferInstance, m₂.comp m₁ true, by omega, hcard, fun a => ?_⟩
   obtain ⟨hout₁, hhalt₁⟩ := hm₁ a
@@ -305,29 +276,6 @@ theorem exists_computesInControlTimeOn_of_computableInTimeAndSpace {α β : Type
     rw [eval_runClosedConfigFrom_ofDeterministic, PMF.mem_support_pure_iff] at hfinal
     exact hfinal ▸ hhalt
 
-private lemma runClosedConfigFrom_extendTapes_halted {k k' : ℕ} {Symbol State : Type}
-    (machine : MultiTapePTM k Symbol State) (e : Fin k ↪ Fin k') (fuel : ℕ) (inp : List Symbol)
-    (hhalt : ∀ final ∈ (machine.runClosedConfigFrom fuel
-      (MultiTapeMachine.initialConfig machine inp)).eval.support, final.tapes.state = none) :
-    ∀ final ∈ ((machine.extendTapes e).runClosedConfigFrom fuel
-      (MultiTapeMachine.initialConfig (machine.extendTapes e) inp)).eval.support,
-      final.tapes.state = none := by
-  intro final hmem
-  have hcfg : MultiTapeMachine.initialConfig (machine.extendTapes e) inp =
-      (MultiTapeMachine.initialConfig machine inp).embed e (fun _ _ => none) (fun _ => 0) :=
-    MultiTapeMachine.initialConfig_extendTapes machine e inp
-  have hrun := MultiTapeMachine.runConfigFrom_embed machine e
-    (fun choices => choices <$> ProbComp.uniform Bool)
-    (fun _ _ => rfl) Empty.elim
-    (MultiTapeMachine.initialConfig machine inp) (fun _ _ => none) (fun _ => 0) fuel
-  change final ∈ (ProbComp.eval (MultiTapeMachine.runConfigFrom
-    (MultiTapeMachine.extendTapes machine e) (fun choices => choices <$> ProbComp.uniform Bool)
-    Empty.elim fuel (MultiTapeMachine.initialConfig (machine.extendTapes e) inp))).support at hmem
-  rw [hcfg, hrun] at hmem
-  simp only [ProbComp.eval_map, PMF.mem_support_map_iff] at hmem
-  obtain ⟨final₀, hfinal₀, rfl⟩ := hmem
-  exact hhalt final₀ hfinal₀
-
 private lemma computesInControlTimeOn_prepend_tidy {α κ β : Type} {input : α ↪ List Bool}
     {keepEnc : κ ↪ List Bool} {right : β ↪ List Bool} {keep : α → κ}
     {program : α → ProbComp β} {tk tp : α → ℕ} {tapes₂ states₂ : ℕ}
@@ -342,23 +290,30 @@ private lemma computesInControlTimeOn_prepend_tidy {α κ β : Type} {input : α
   let e₁ : Fin k₁ ↪ Fin (max k₁ k₂) := Fin.castLEEmb (le_max_left k₁ k₂)
   let e₂ : Fin k₂ ↪ Fin (max k₁ k₂) := Fin.castLEEmb (le_max_right k₁ k₂)
   have hcard : Nat.card (State₁ ⊕ State₂) ≤ Nat.card State₁ + states₂ := by
-    rw [card_sum_eq]
+    rw [Nat.card_sum]
     omega
   refine ⟨max k₁ k₂, State₁ ⊕ State₂, inferInstance,
     (ofDeterministic (tm.extendTapes e₁)).seq (m₂.extendTapes e₂), by omega, hcard,
     fun a => ?_⟩
-  obtain ⟨p, hhead, hlast, hpt, _⟩ := computesTidily_iff.mp ((htm a).extendTapes e₁)
-  have hprep : MultiTapeTM.runFrom (tm := tm.extendTapes e₁) ((tm.extendTapes e₁).initCfg (input a))
-      (tk a) = wordsCfg (input a) none (fun _ => []) (delimit (keepEnc (keep a))) := by
-    have h1 : p.head = (tm.extendTapes e₁).initCfg (input a) :=
-      hhead.trans (Cfg.init_eq_wordsCfg _ _).symm
-    have h2 : MultiTapeTM.runFrom (tm := tm.extendTapes e₁) ((tm.extendTapes e₁).initCfg (input a))
-        p.time = wordsCfg (input a) none (fun _ => []) (delimit (keepEnc (keep a))) :=
-      h1 ▸ (runPath_apply_eq_runFrom p (.last _)).symm.trans hlast
-    have hhalt : (MultiTapeTM.runFrom (tm := tm.extendTapes e₁)
-        ((tm.extendTapes e₁).initCfg (input a)) p.time).state = none := by rw [h2]; rfl
-    exact (MultiTapeTM.runFrom_eq_of_halt (tm.extendTapes e₁) _ hpt hhalt).trans h2
-  have hsrc := runClosedConfigFrom_extendTapes_halted m₂ e₂ (tp a) (input a) (hm₂ a).2
+  have hprep : MultiTapeTM.runFrom (tm := tm.extendTapes e₁)
+      ((tm.extendTapes e₁).initCfg (input a)) (tk a) =
+      wordsCfg (input a) none (fun _ => []) (delimit (keepEnc (keep a))) :=
+    ComputesTidilyInTimeAndSpace.runFrom_initCfg_eq
+      (ComputesTidilyInTimeAndSpace.extendTapes (htm a) e₁)
+  have hsrc : ∀ final ∈ ((m₂.extendTapes e₂).runClosedConfigFrom (tp a)
+      (MultiTapeMachine.initialConfig (m₂.extendTapes e₂) (input a))).eval.support,
+      final.tapes.state = none := by
+    intro final hmem
+    have hcfg := MultiTapeMachine.initialConfig_extendTapes m₂ e₂ (input a)
+    have hrun := MultiTapeMachine.runConfigFrom_embed m₂ e₂
+      (fun choices => choices <$> ProbComp.uniform Bool) (fun _ _ => rfl) Empty.elim
+      (MultiTapeMachine.initialConfig m₂ (input a)) (fun _ _ => none) (fun _ => 0) (tp a)
+    change final ∈ (ProbComp.eval (MultiTapeMachine.runConfigFrom (m₂.extendTapes e₂)
+      (fun choices => choices <$> ProbComp.uniform Bool) Empty.elim (tp a)
+      (MultiTapeMachine.initialConfig (m₂.extendTapes e₂) (input a)))).support at hmem
+    rw [hcfg, hrun, ProbComp.eval_map, PMF.mem_support_map_iff] at hmem
+    obtain ⟨orig, horig, rfl⟩ := hmem
+    exact (hm₂ a).2 orig horig
   refine ⟨?_, seq_prependOutput_halted (tm.extendTapes e₁) (m₂.extendTapes e₂) (input a) _ (tk a)
     (tp a) hprep hsrc⟩
   rw [eval_seq_prependOutput (tm.extendTapes e₁) (m₂.extendTapes e₂) (input a) _ (tk a) (tp a)
@@ -450,6 +405,26 @@ theorem exists_withinControlProfile_of_isPPTOn {α β : Type} {input : α ↪ Li
       ∀ n, WithinControlProfile input output n b program := by
   obtain ⟨tapes, states, c, d, -, -, hc⟩ := exists_computesInControlTimeOn_of_isPPTOn h
   exact ⟨⟨tapes, states, gluePoly c d⟩, polynomiallyBounded_gluePoly c d, fun _ => hc⟩
+
+/-- Realize `(fun a => (fun b => (a, b)) <$> program a)` with finite control and `2 * gluePoly`
+steps for any uniform strict PPT `program`. -/
+theorem exists_keep_ppt_controlTime {α β : Type} {input : α ↪ List Bool}
+    {output : β ↪ List Bool} {program : α → ProbComp β}
+    (hprog : IsPPTOn input output program) :
+    ∃ t₀ s₀ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ComputesInControlTimeOn input (encProd input output) t₀ s₀
+        (fun a => 2 * gluePoly c d (input a).length)
+        (fun a => (fun b => (a, b)) <$> program a) := by
+  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_computesInControlTimeOn_of_isPPTOn hprog
+  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ :=
+    exists_keep_controlTime (ComputableInPolyTime.of_eq (f := id) (encIn := input) fun _ => rfl)
+  refine ⟨t₂ + t₁, s₂ + s₁, c₁ + c₂, d₁ + d₂, by omega, by omega, ?_⟩
+  refine (h2 h1).mono le_rfl le_rfl fun a => ?_
+  have h₁_le := gluePoly_mono (Nat.le_add_right c₁ c₂) (Nat.le_add_right d₁ d₂)
+    (le_refl (input a).length)
+  have h₂_le := gluePoly_mono (Nat.le_add_left c₂ c₁) (Nat.le_add_left d₂ d₁)
+    (le_refl (input a).length)
+  omega
 
 end ControlTime
 

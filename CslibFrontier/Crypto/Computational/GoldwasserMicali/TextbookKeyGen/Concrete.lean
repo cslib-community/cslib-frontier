@@ -34,12 +34,11 @@ Concrete error-bound and attack counterparts to
   `Encryption.publicKeyGameOn` with `Encryption.validBoundedWords maxLen`, illustrating necessity
   of the QR condition in [KatzLindell2020], Theorem 15.29, pp. 554–556, for bitwise encryption).
 
-Concrete `Game.IndistinguishableWithin` QR-to-IND-CPA transfers belong alongside their
-resource-budget callers: single-bit `qrDistinguisher` admission directly consumes
-`advantage_textbookGame_le_qr`, and any factor-2 bounded-word transfer wrapper (an original library
-adaptation of Construction 15.28 / Theorem 15.29 and Claim 12.7 / Eq. (12.1) via
-`advantage_textbookWordGame_le_qr`, rather than Exercise 15.12 on p. 568 which treats a single-bit
-Blum-modulus `-1` variant) is deferred until a resource-budget application exists.
+Both statistical/structural attacks and finite-control concrete QR-to-IND-CPA transfers are included
+over parameterized modulus generators `gen` (`#5293` §3, `#5285`, `#11120`), recovering uniform
+strict-PPT asymptotic `QuadraticResiduosityHard` and `Encryption.INDCPA` when QR control bounds are
+negligible; factor-2 bounded-word transfer wrappers over `advantage_textbookWordGame_le_qr` are not
+included here (and Exercise 15.12 on p. 568 treats a distinct Blum-modulus `-1` single-bit variant).
 
 ## Main definitions
 
@@ -53,6 +52,8 @@ Blum-modulus `-1` variant) is deferred until a resource-budget application exist
   decryption breaks.
 * `Cslib.Crypto.GoldwasserMicali.wordJacobiAttackAdversary`: uniform strict-PPT multi-bit Jacobi
   IND-CPA adversary.
+* `Cslib.Crypto.GoldwasserMicali.WithinQRControl`: finite-control resource predicate
+  (`ControlTime.WithinControlProfile`) for QR distinguishers.
 
 ## Main results
 
@@ -66,6 +67,13 @@ Blum-modulus `-1` variant) is deferred until a resource-budget application exist
   `Cslib.Crypto.GoldwasserMicali.advantage_wordJacobiAttackAdversary_eq_one`: exact `= 1`
   concrete attacks on quadratic-residue and Jacobi-negative public parameters (necessity of QR in
   [KatzLindell2020], Theorem 15.29, pp. 554–556, under Claim 12.7 / Eq. (12.1), p. 408).
+* `Cslib.Crypto.GoldwasserMicali.exists_withinControlProfile_qrDistinguisher`,
+  `Cslib.Crypto.GoldwasserMicali.indcpaControlWithin_textbookGoldwasserMicali`,
+  `Cslib.Crypto.GoldwasserMicali.indcpaControlWithin_upTo_textbookGoldwasserMicali`: finite-control
+  concrete QR-to-IND-CPA transfers under `ControlProfile` and scalar `StageControlBudget`.
+* `Cslib.Crypto.GoldwasserMicali.quadraticResiduosityHard_of_controlWithin`,
+  `Cslib.Crypto.GoldwasserMicali.indcpa_textbookGoldwasserMicali_of_controlWithin`: asymptotic
+  uniform strict-PPT recovery from negligible finite-control QR bounds.
 
 ## References
 
@@ -362,7 +370,7 @@ private theorem isPPTOn_qrGlue :
   have hunif : IsPPTOn E encBool (fun _ => ProbComp.uniform Bool) :=
     isPPTOn_iff_exists_polyBounded_computesInTimeOn.mpr
       ⟨fun _ => 1, PolyBounded.of_forall_le 1 0 fun _ => by simp,
-        (ComputesInControlTimeOn.uniform_bool E).computesInTimeOn⟩
+        ComputesInTimeOn.uniform_bool E⟩
   exact hunif.bind_with (henc.pair (by fun_prop))
 
 private theorem computableInPolyTime_qrPrepGuess :

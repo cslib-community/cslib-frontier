@@ -14,19 +14,23 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.FourHop
 
 /-!
-# Finite-control concrete 1CCA bounds for Multiplicative Cramer–Shoup
+# Conditional intermediate reduction steps for Multiplicative Cramer–Shoup
 
-Provides concrete `Game.IndistinguishableWithin` 1CCA bounds for Multiplicative Cramer–Shoup
-(`Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupMsgCCA2Game` and the native
-`Encryption.cca2GameOn` scheme `(cramerShoupValid, cramerShoupKeyGenProb, cramerShoupEncryptProb,
-cramerShoupDecryptOpt)`) against callers supplying `CramerShoupControlResources`
-(`q1`, `q2`, finite-control DDH profile `ddh : ControlProfile`, and finite-control CRHF profile
-`collision : ControlProfile`) satisfying `WithinCramerShoupControlResources`.
+Conditional intermediate concrete 1CCA reduction steps for Multiplicative Cramer–Shoup
+(`Cslib.Crypto.PrimeOrderGroupFamily.cramerShoupMsgCCA2Game`—an exact-uniform ideal PMF game—and
+the native `Encryption.cca2GameOn` scheme `(cramerShoupValid, cramerShoupKeyGenProb,
+cramerShoupEncryptProb, cramerShoupDecryptOpt)`) against `CramerShoupControlResources` (`q1`, `q2`,
+`ddh : ControlProfile`, `collision : ControlProfile`) satisfying
+`WithinCramerShoupControlResources`.
 
-Because `WithinDDHControl` and `WithinCollisionControl` track fixed finite work-tape counts and
-control-state cardinalities independent of `n` (`#5285`, `#11120`), the concrete DDH and CRHF
-assumptions exclude exponential prefix-trie lookup tables and compose with
-`ddhWithKey_controlWithin` for key-attached setups (`F.withKey`).
+These theorems are NOT self-contained concrete 1CCA bounds and do not yet match [BonehShoup2023],
+Theorem 12.9 / Exercise 12.27: `WithinCramerShoupControlResources` is a type-(iv) caller-supplied
+predicate assuming `WithinDDHControl` and `WithinCollisionControl` bounds directly on the proof's
+constructed DDH distinguishers and CRHF collision finders rather than deriving them from a control
+budget on the 1CCA adversary (`#4088`, `#5285`). Because `WithinDDHControl` and
+`WithinCollisionControl` fix work-tape counts and control-state cardinalities independent of `n`
+(`#5285`, `#11120`), those assumptions exclude exponential prefix-trie lookup tables and compose
+with `ddhWithKey_controlWithin` for key-attached setups (`F.withKey`).
 
 ## Main definitions
 
@@ -40,13 +44,13 @@ assumptions exclude exponential prefix-trie lookup tables and compose with
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.indcca2ControlWithin_cramerShoupMsgCCA2Game_of_reduction_le`:
-  finite-control concrete 1CCA bound for `cramerShoupMsgCCA2Game`.
+* `PrimeOrderGroupFamily.indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le`:
+  conditional intermediate reduction step for the ideal `cramerShoupMsgCCA2Game` (`#4088`, `#5285`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.indcca2ControlWithin_cramerShoup_of_reduction_le`:
-  finite-control concrete 1CCA bound for the native `Encryption.cca2GameOn` scheme under
-  `F.withKey` DDH and CRHF.
+  conditional intermediate reduction step for native `Encryption.cca2GameOn` under `F.withKey` DDH
+  and CRHF reduction assumptions.
 * `Cslib.Crypto.PrimeOrderGroupFamily.indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le`:
-  finite-control concrete 1CCA bound lifting `WithinDDHControl F` directly via
+  conditional intermediate reduction step lifting `WithinDDHControl F` directly via
   `ddhWithKey_controlWithin`.
 -/
 
@@ -99,10 +103,13 @@ noncomputable def cramerShoupConcreteBound (εDDH εCR : ℕ → ControlProfile 
   2 * εDDH n r.ddh + 2 * εCR n r.collision +
     ((2 * r.q1 + 2 * r.q2 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0) + 58 / 2 ^ n
 
-/-- **Finite-control concrete 1CCA bound for `cramerShoupMsgCCA2Game`** given explicit
-`WithinCramerShoupControlResources` bounds on the adversary's query counts and reduction
-machines. -/
-theorem indcca2ControlWithin_cramerShoupMsgCCA2Game_of_reduction_le
+/-- Conditional intermediate reduction step for the exact-uniform ideal PMF game
+`cramerShoupMsgCCA2Game` (not a standalone concrete 1CCA theorem or [BonehShoup2023],
+Theorem 12.9 / Exercise 12.27). Assumes caller-supplied type-(iv)
+`WithinCramerShoupControlResources` finite-control bounds directly on the proof's constructed DDH
+distinguishers and CRHF collision finders rather than deriving them from a budget on the 1CCA
+adversary (`#4088`, `#5285`). -/
+theorem indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le
     (hasAD : Bool) {Msg AD : Type} (encodeMsg : F.Desc × Msg → List Bool)
     (encodeAD : F.Desc × AD → List Bool) (setup : ℕ → PMF F.Desc)
     (H : F.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
@@ -138,9 +145,13 @@ theorem indcca2ControlWithin_cramerShoupMsgCCA2Game_of_reduction_le
     _ = 2 * εDDH n r.ddh + 2 * εCR n r.collision +
         ((2 * r.q1 + 2 * r.q2 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0) + 42 / 2 ^ n := by ring
 
-/-- **Finite-control concrete 1CCA bound for native Cramer–Shoup** (`cca2GameOn` of
-`(cramerShoupValid, cramerShoupKeyGenProb, cramerShoupEncryptProb, cramerShoupDecryptOpt)`) under
-finite-control `WithinDDHControl F.withKey` and `WithinCollisionControl F.withKey.encDesc`. -/
+/-- Conditional intermediate reduction step for native Cramer–Shoup (`cca2GameOn` of
+`(cramerShoupValid, cramerShoupKeyGenProb, cramerShoupEncryptProb, cramerShoupDecryptOpt)`),
+wrapping `indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le` across
+`advantage_cca2GameOn_cramerShoupGroupCCA2Game_le`. Not a standalone concrete 1CCA theorem: still
+assumes type-(iv) `WithinDDHControl F.withKey` and `WithinCollisionControl F.withKey.encDesc`
+bounds on the proof's constructed reductions rather than a budget on the adversary (`#4088`,
+`#5285`). -/
 theorem indcca2ControlWithin_cramerShoup_of_reduction_le
     {H : F.withKey.Desc × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
@@ -171,7 +182,7 @@ theorem indcca2ControlWithin_cramerShoup_of_reduction_le
           adversary.toADUnit)
       (cramerShoupConcreteBound εDDH εCR m) := by
   intro n r adversary hA
-  have hideal := F.withKey.indcca2ControlWithin_cramerShoupMsgCCA2Game_of_reduction_le false
+  have hideal := F.withKey.indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le false
     Prod.snd (fun _ => []) (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) H
     (F.isElemWithKey isElem) (F.isElemWithKey_iff hmem) (fun _ => .inr rfl)
     hDDH hCR hm0
@@ -187,9 +198,10 @@ theorem indcca2ControlWithin_cramerShoup_of_reduction_le
   dsimp only [cramerShoupMsgConcreteBound, cramerShoupConcreteBound]
   ring
 
-/-- **Finite-control concrete 1CCA bound for native Cramer–Shoup from base-group `DDH`**: lifts
-finite-control DDH over `F` directly across `withKey` via `ddhWithKey_controlWithin` when
-`keyLen` is computable in polynomial time. -/
+/-- Conditional intermediate reduction step for native Cramer–Shoup from base-group `DDH`:
+composes `indcca2ControlWithin_cramerShoup_of_reduction_le` with `ddhWithKey_controlWithin` when
+`keyLen` is computable in polynomial time, while retaining type-(iv) caller-supplied finite-control
+assumptions on the constructed DDH and CRHF reductions (`#4088`, `#5285`). -/
 theorem indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le
     {H : F.withKey.Desc × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
