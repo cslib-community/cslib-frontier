@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.RandomFunctionHybrid
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Concrete `2`-query separation for the lazy-vs-fresh random function hybrid
@@ -25,10 +26,9 @@ A certified `2`-query repeated-input distinguisher `twoQueryRepeatDistinguisher`
 
 * `Cslib.Crypto.isQueryBounded_twoQueryRepeatDistinguisher`: `2`-query budget certificate
   `IsQueryBounded 2`.
-* `Cslib.Crypto.eval_idealExperiment_twoQueryRepeatDistinguisher`,
-  `Cslib.Crypto.toOuterMeasure_repeated_freshStep_twoQueryRepeat`,
-  `Cslib.Crypto.eval_freshStep_twoQueryRepeatDistinguisher_true`: exact output distributions and
-  deterministic repetition-flag triggering under `PRF.idealExperiment` and `freshStep`.
+* `Cslib.Crypto.toOuterMeasure_repeated_freshStep_twoQueryRepeat`: exact probability `1` of
+  triggering the repetition flag under `freshStep` (matching the
+  `advantage_idealExperiment_freshStep_le` upper bound).
 * `Cslib.Crypto.advantage_twoQueryRepeatDistinguisher_eq`: exact distinguishing advantage
   `1 - ((2 : ℝ≥0) ^ n)⁻¹`.
 
@@ -70,7 +70,7 @@ theorem isQueryBounded_twoQueryRepeatDistinguisher (n : ℕ) :
         fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-- Under `PRF.idealExperiment`, `twoQueryRepeatDistinguisher n` always outputs `true`. -/
-theorem eval_idealExperiment_twoQueryRepeatDistinguisher (n : ℕ) :
+private theorem eval_idealExperiment_twoQueryRepeatDistinguisher (n : ℕ) :
     ProbComp.eval (PRF.idealExperiment (twoQueryRepeatDistinguisher n)) = PMF.pure true := by
   rw [PRF.eval_idealExperiment, ← PMF.bind_const
     (PMF.uniformOfFintype (BitString n → BitString n)) (PMF.pure true)]
@@ -96,7 +96,7 @@ theorem toOuterMeasure_repeated_freshStep_twoQueryRepeat (n : ℕ) :
 
 /-- Under fresh sampling `freshStep`, `twoQueryRepeatDistinguisher n` outputs `true` with exact
 probability `(2 ^ n)⁻¹`. -/
-theorem eval_freshStep_twoQueryRepeatDistinguisher_true (n : ℕ) :
+private theorem eval_freshStep_twoQueryRepeatDistinguisher_true (n : ℕ) :
     ((ProbOracleComp.runWith freshStep (twoQueryRepeatDistinguisher n)
       ([], false)).map Prod.fst) true = ((2 : ℝ≥0∞) ^ n)⁻¹ := by
   have hdist :
@@ -108,16 +108,12 @@ theorem eval_freshStep_twoQueryRepeatDistinguisher_true (n : ℕ) :
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, freshStep, PMF.map_bind,
       PMF.pure_map, PMF.bind_map, Function.comp_def]
     rfl
-  rw [hdist, PMF.bind_apply]
-  have hinner (y₁ : BitString n) :
-      ((PMF.uniformOfFintype (BitString n)).map fun y₂ => decide (y₁ = y₂)) true =
-        ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-    rw [PMF.map_apply, tsum_eq_single y₁]
-    · simp [PMF.uniformOfFintype_apply]
-    · intro y₂ hy₂
-      have hne : decide (y₁ = y₂) = false := decide_eq_false hy₂.symm
-      simp [hne]
-  simp only [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  rw [hdist]
+  refine Probability.PMF.bind_apply_of_forall _ fun y₁ => ?_
+  rw [show (fun y₂ : BitString n => decide (y₁ = y₂)) = fun y₂ => decide (y₂ = y₁) from
+    funext fun _ => by simp only [eq_comm]]
+  rw [Probability.PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply]
+  simp
 
 /-- `twoQueryRepeatDistinguisher n` achieves exact distinguishing advantage
 `1 - ((2 : ℝ≥0) ^ n)⁻¹` between `PRF.idealExperiment` and `freshStep`. -/
@@ -126,20 +122,8 @@ theorem advantage_twoQueryRepeatDistinguisher_eq (n : ℕ) :
         ((ProbOracleComp.runWith freshStep (twoQueryRepeatDistinguisher n)
           ([], false)).map Prod.fst) =
       1 - ((2 : ℝ≥0) ^ n)⁻¹ := by
-  apply NNReal.eq
-  rw [Game.coe_advantage, eval_idealExperiment_twoQueryRepeatDistinguisher]
-  have hideal : (Game.succProbability (PMF.pure true) : ℝ) = 1 := by
-    simp [Game.succProbability]
-  have hfresh : (Game.succProbability ((ProbOracleComp.runWith freshStep
-      (twoQueryRepeatDistinguisher n) ([], false)).map Prod.fst) : ℝ) = ((2 : ℝ) ^ n)⁻¹ := by
-    simp only [Game.succProbability, eval_freshStep_twoQueryRepeatDistinguisher_true,
-      ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat, NNReal.coe_inv,
-      NNReal.coe_pow, NNReal.coe_ofNat]
-  rw [hideal, hfresh]
-  have hinv_le : ((2 : ℝ) ^ n)⁻¹ ≤ 1 := by
-    have : (1 : ℝ) ≤ (2 : ℝ) ^ n := one_le_pow₀ (by norm_num)
-    exact inv_le_one_of_one_le₀ this
-  rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by simpa using hinv_le)), NNReal.coe_one,
-    NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat, abs_of_nonneg (sub_nonneg.mpr hinv_le)]
+  rw [eval_idealExperiment_twoQueryRepeatDistinguisher, Game.advantage_pure_true_left,
+    Game.failProbability_eq, Game.succProbability, eval_freshStep_twoQueryRepeatDistinguisher_true]
+  simp [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
 
 end Cslib.Crypto

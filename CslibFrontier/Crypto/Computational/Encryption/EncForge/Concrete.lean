@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
+import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
@@ -30,8 +31,11 @@ Concrete `Game.SuccWithin` transfers and certified `0`-query vs. `1`-query forge
 * **Concrete `CI ⇒ EncForge` transfer:** `encForge_succWithin_of_ci` transfers concrete
   `(Within, ε)` ciphertext-integrity bounds to `encForgeGame` with zero overhead and zero loss.
 * **Concrete Encrypt-then-MAC `EUFCMA ⇒ EncForge` transfer:**
-  `encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma` preserves exact query counts `q`
-  under time-unbounded `Game.WithinQueries` via `isQueryBounded_etmToMACForger`.
+  `encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma` **preserves the query budget** `q`
+  under time-unbounded `Game.WithinQueries` via `isQueryBounded_etmToMACForger` (`etmToMACHandler`
+  can skip a signing query on malformed ciphertext input), transferring fresh-plaintext ordinary
+  `EUFCMA` (distinct from Boneh–Shoup §9.4.1 ciphertext integrity, which uses strong MAC
+  unforgeability).
 * **Certified `0`-query-`2⁻ⁿ` vs. `1`-query-`1` separation (`keyTagXorCipher`):** a keyed-tag
   one-time XOR scheme without ciphertext freshness protection achieves concrete `0`-query security
   `≤ (2 ^ n)⁻¹` (`succProbability_encForgeGame_keyTagXorCipher_zeroQueries_le`), yet is broken with
@@ -86,10 +90,11 @@ end SymmetricCipher
 
 /-! ### Concrete Encrypt-then-MAC `EUFCMA ⇒ EncForge` transfer -/
 
-/-- Query-preserving concrete `Game.WithinQueries` transfer for
+/-- Query-budget-preserving concrete `Game.WithinQueries` transfer for
 `(encryptThenMAC E M hctLen).encForgeGame` from `M.eufCmaGame`, using
 `isQueryBounded_etmToMACForger`. Because `Game.WithinQueries` imposes no runtime bound, small-error
-premises apply to information-theoretic or zero-query instantiations. -/
+premises apply to information-theoretic or zero-query instantiations; this transfers ordinary
+`EUFCMA` to fresh-plaintext `EncForge` (rather than strong-MAC ciphertext integrity). -/
 theorem encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma
     (E : SymmetricCipher) (M : MACScheme) (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n))
     {ε : ℕ → ℕ → ℝ≥0}
@@ -189,46 +194,27 @@ theorem succProbability_encForgeGame_keyTagXorCipher_zeroQueries_le
     dsimp only [runFixed]
     rw [ProbOracleComp.eval_run_interpret_eq_runWith]
     exact ProbOracleComp.runWith_of_isQueryBounded_zero _ _ hq []
-  rw [SymmetricCipher.encForgeGame, Game.succProbability, ← ENNReal.coe_le_coe]
-  refine (ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)).le.trans ?_
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-  simp_rw [hrun]
-  simp only [keyTagXorCipher, keyTagXorKeyGen, keyTagXorDecrypt, BitString.eval_sampleList,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  simp_rw [PMF.bind_comm (BitString.uniformList n) runFixed]
-  rw [PMF.bind_apply]
-  refine le_trans
-    (tsum_le_tsum (g := fun out => runFixed out * (((2 : ℝ≥0) ^ n : ℝ≥0)⁻¹ : ℝ≥0∞))
-      fun out => mul_le_mul_of_nonneg_left ?_ zero_le) ?_
-  · rw [PMF.bind_apply]
-    by_cases hlen : (out.1.length == 2 * n) = true
-    · simp only [hlen, Bool.true_and]
-      refine le_trans (tsum_le_tsum (g := fun k₁ => (BitString.uniformList n) k₁ *
-          if out.1.take n = k₁ then (1 : ℝ≥0∞) else 0) fun k₁ => ?_) ?_
-      · by_cases hk₁Len : k₁.length = n
-        · rw [PMF.bind_apply]
-          have htakeK : ∀ k₂, (k₁ ++ k₂).take n = k₁ := fun _ => hk₁Len ▸ List.take_left
-          simp only [htakeK, beq_iff_eq]
-          split_ifs with heq
-          · refine mul_le_mul_of_nonneg_left ?_ zero_le
-            calc ∑' k₂, (BitString.uniformList n) k₂ * PMF.pure _ true
-              _ ≤ ∑' k₂, (BitString.uniformList n) k₂ * 1 :=
-                  tsum_le_tsum fun k₂ => mul_le_mul_of_nonneg_left (PMF.coe_le_one _ _) zero_le
-              _ = 1 := by simp
-          · simp
-        · simp only [(PMF.apply_eq_zero_iff (BitString.uniformList n) k₁).mpr (fun hmem =>
-              hk₁Len (BitString.length_of_mem_support_uniformList hmem)), zero_mul, zero_le]
-      · rw [tsum_eq_single (out.1.take n)]
-        · simp only [↓reduceIte, mul_one]
-          simpa only [one_div, ENNReal.coe_inv (pow_ne_zero n two_ne_zero),
-            ENNReal.coe_pow, ENNReal.coe_ofNat] using
-            BitString.uniformList_apply_le n (out.1.take n)
-        · intro k₁ hk₁
-          simp [hk₁.symm]
-    · simp [hlen]
-  · exact le_of_eq (by
-      rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
-        ENNReal.coe_inv (pow_ne_zero n two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat])
+  have hcomm : ProbComp.eval (keyTagXorCipher.encForgeGame A n) =
+      runFixed.bind fun out => (BitString.uniformList n).bind fun k₁ =>
+        (BitString.uniformList n).bind fun k₂ =>
+          PMF.pure ((keyTagXorDecrypt n (k₁ ++ k₂) out.1).isSome &&
+            !out.2.contains ((keyTagXorDecrypt n (k₁ ++ k₂) out.1).getD [])) := by
+    simp only [SymmetricCipher.encForgeGame, ProbComp.eval_bind, ProbComp.eval_pure]
+    simp_rw [hrun]
+    simp only [keyTagXorCipher, keyTagXorKeyGen, BitString.eval_sampleList,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    simp_rw [PMF.bind_comm (BitString.uniformList n) runFixed]
+  have hle : ProbComp.eval (keyTagXorCipher.encForgeGame A n) true ≤ (1 : ℝ≥0∞) / 2 ^ n := by
+    rw [hcomm]
+    refine Probability.PMF.bind_uniformList_apply_true_le_of_unique runFixed n _
+      (fun out => out.1.take n) fun out _ k₁ hk₁ hne => ?_
+    have hk₁Len : k₁.length = n := BitString.length_of_mem_support_uniformList hk₁
+    have htakeK (k₂ : List Bool) : (k₁ ++ k₂).take n = k₁ := hk₁Len ▸ List.take_left
+    have hfalse : (out.1.take n == k₁) = false := beq_false_of_ne hne.symm
+    simp [keyTagXorDecrypt, htakeK, hfalse]
+  rw [Game.succProbability]
+  exact (ENNReal.toNNReal_mono (ENNReal.div_ne_top ENNReal.one_ne_top (by positivity)) hle).trans_eq
+    (by simp [ENNReal.toNNReal_ofNat, one_div])
 
 /-- `maulCIAdversary` flipping the first payload bit after the `n`-bit authentication prefix
 breaks `keyTagXorCipher.encForgeGame` with exact probability `1` for every `n ≥ 1`. -/
@@ -254,12 +240,8 @@ theorem succProbability_encForgeGame_keyTagXorCipher_oneQuery (n : ℕ) (hn : 1 
     have hk₂Len : k₂.length = n := BitString.length_of_mem_support_uniformList hk₂
     let pay := List.zipWith xor k₂ (List.replicate n false)
     have hpayLen : pay.length = n := by simp [pay, hk₂Len]
-    have hflipLen : (flipHeadBit pay).length = n := by
-      cases hp : pay with
-      | nil =>
-        simp [hp] at hpayLen
-        omega
-      | cons _ _ => simp [flipHeadBit, ← hpayLen, hp]
+    have hflipLen : (flipHeadBit pay).length = n :=
+      (length_flipHeadBit_of_ne_nil (List.ne_nil_of_length_pos (by omega))).trans hpayLen
     have htakeK : (k₁ ++ k₂).take n = k₁ := hk₁Len ▸ List.take_left
     have hdropK : (k₁ ++ k₂).drop n = k₂ := hk₁Len ▸ List.drop_left
     have htakeP : (k₁ ++ pay).take n = k₁ := hk₁Len ▸ List.take_left

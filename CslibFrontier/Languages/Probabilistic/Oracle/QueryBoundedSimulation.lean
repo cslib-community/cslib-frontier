@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.Coupling
 import CslibFrontier.Probability.PMF.Support
@@ -33,6 +35,9 @@ bounded cache for every query still to come. Private samples use none.
   every external query holds after a query-bounded program.
 * `Cslib.ProbOracleComp.runWith_of_isQueryBounded_zero`: evaluating a `0`-query program against any
   two stateful oracles on the same initial state yields the same output and state distribution.
+* `Cslib.ProbOracleComp.map_fst_runWith_of_isQueryBounded_zero`: projecting the return value of a
+  `0`-query program gives the same output distribution across arbitrary stateful oracles and state
+  types.
 -/
 
 public section
@@ -128,18 +133,34 @@ theorem runWith_of_isQueryBounded_zero {State : Type}
     (oracle₁ oracle₂ : (q : Query) → StateT State PMF (spec q))
     {program : ProbOracleComp spec α} (h : program.IsQueryBounded 0) (s : State) :
     ProbOracleComp.runWith oracle₁ program s = ProbOracleComp.runWith oracle₂ program s := by
-  induction program using OracleComp.induction generalizing s with
-  | pure => rfl
-  | query_bind q cont ih =>
-    have ⟨hq, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
-    cases q with
-    | inl m =>
-      rw [ProbOracleComp.runWith, OracleComp.runWith_freeMBind, OracleComp.runWith_query,
-        ProbOracleComp.runWith, OracleComp.runWith_freeMBind, OracleComp.runWith_query]
-      simp only [OracleComp.sumHandler]
-      exact congrArg (PMF.bind _) (funext fun x => ih x.1 (by simpa using hcont x.1) x.2)
-    | inr q =>
-      simp only [Sum.elim_inr] at hq
-      omega
+  have hsat : program.QueriesSatisfy (fun _ => False) :=
+    h.of_le fun q => by cases q <;> simp
+  rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret]
+  exact congrArg (fun x => StateT.run x s)
+    (OracleComp.QueriesSatisfy.interpret_congr hsat fun q hq => by cases q <;> simp_all)
+
+/-- Projecting the return value of a `0`-query program yields the same output distribution across
+any two stateful oracles and state types. -/
+theorem map_fst_runWith_of_isQueryBounded_zero {σ₁ σ₂ : Type}
+    (oracle₁ : (q : Query) → StateT σ₁ PMF (spec q))
+    (oracle₂ : (q : Query) → StateT σ₂ PMF (spec q))
+    {program : ProbOracleComp spec α} (h : program.IsQueryBounded 0)
+    (s₁ : σ₁) (s₂ : σ₂) :
+    (ProbOracleComp.runWith oracle₁ program s₁).map Prod.fst =
+      (ProbOracleComp.runWith oracle₂ program s₂).map Prod.fst := by
+  have hro {σ : Type} (oracle : (q : Query) → StateT σ PMF (spec q)) (s : σ) :
+      (ProbOracleComp.runWith oracle program s).map Prod.fst =
+        OracleComp.evalWith
+          (OracleComp.sumHandler ProbComp.unifOracle fun q => (oracle q s).map Prod.fst)
+          program := by
+    rw [runWith_of_isQueryBounded_zero oracle
+      (fun q state => ((oracle q s).map Prod.fst).map (·, state)) h s,
+      runWith_readOnly, PMF.map_comp, Function.comp_def]
+    exact PMF.map_id _
+  have hsat : program.QueriesSatisfy (fun _ => False) :=
+    h.of_le fun q => by cases q <;> simp
+  rw [hro oracle₁ s₁, hro oracle₂ s₂, OracleComp.evalWith_eq_interpret,
+    OracleComp.evalWith_eq_interpret]
+  exact OracleComp.QueriesSatisfy.interpret_congr hsat fun q hq => by cases q <;> simp_all
 
 end Cslib.ProbOracleComp

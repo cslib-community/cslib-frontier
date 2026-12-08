@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Computational.Encryption.EncForge.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.RandomFunctionHybrid.Concrete
 import CslibFrontier.Crypto.Computational.FlipHeadBit
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
+import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 
@@ -204,47 +205,37 @@ private theorem succProbability_xorPadMAC_eufCma_zero (A : Forger) (n : ℕ)
     rw [ProbOracleComp.eval_run_interpret_eq_runWith,
       ProbOracleComp.eval_run_interpret_eq_runWith]
     exact ProbOracleComp.runWith_of_isQueryBounded_zero _ _ hq []
-  rw [MACScheme.eufCmaGame, Game.succProbability, ← ENNReal.coe_le_coe]
-  refine (ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)).le.trans ?_
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-  simp_rw [hrun]
-  simp only [xorPadMAC, BitString.eval_sampleList]
-  rw [PMF.bind_comm (BitString.uniformList n), PMF.bind_apply]
-  refine le_trans (tsum_le_tsum (g := fun out =>
-      ProbComp.eval ((OracleComp.interpret
+  have hcomm : ProbComp.eval (xorPadMAC.eufCmaGame A n) =
+      ((OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) dummyO)
-        (A n [])).run []) out * (((2 : ℝ≥0) ^ n : ℝ≥0)⁻¹ : ℝ≥0∞)) fun out =>
-      mul_le_mul_of_nonneg_left ?_ zero_le) ?_
-  · rw [PMF.bind_apply]
-    refine le_trans (tsum_le_tsum (g := fun sk =>
-        if sk = List.zipWith xor out.1.1 out.1.2 then (BitString.uniformList n) sk else 0)
-        fun sk => ?_) ?_
-    · by_cases hskLen : sk.length = n
-      · by_cases hmsgLen : out.1.1.length = n
-        · by_cases heq : sk = List.zipWith xor out.1.1 out.1.2
-          · simp only [heq, ↓reduceIte]
-            exact (mul_le_mul_of_nonneg_left (PMF.coe_le_one _ _) zero_le).trans_eq (mul_one _)
-          · simp only [heq, ↓reduceIte]
-            have hne : (out.1.2 == List.zipWith xor out.1.1 sk) = false := by
-              rw [beq_eq_false_iff_ne]
-              intro htag
-              apply heq
-              have hinv := congrArg (List.zipWith xor out.1.1) htag
-              rw [BitString.zipWith_xor_self_left out.1.1 sk (hmsgLen.trans hskLen.symm)] at hinv
-              exact hinv.symm
-            simp [hne]
-        · simp [hmsgLen]
-      · have h0 : (BitString.uniformList n) sk = 0 :=
-          (PMF.apply_eq_zero_iff (BitString.uniformList n) sk).mpr fun hmem =>
-            hskLen (BitString.length_of_mem_support_uniformList hmem)
-        simp [h0]
-    · rw [tsum_ite_eq]
-      simpa only [one_div, ENNReal.coe_inv (pow_ne_zero n two_ne_zero),
-        ENNReal.coe_pow, ENNReal.coe_ofNat] using
-        BitString.uniformList_apply_le n (List.zipWith xor out.1.1 out.1.2)
-  · exact le_of_eq (by
-      rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
-        ENNReal.coe_inv (pow_ne_zero n two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat])
+        (A n [])).run []).eval.bind fun out =>
+          (BitString.uniformList n).bind fun sk =>
+            PMF.pure ((out.1.1.length == n && !out.2.contains out.1.1) &&
+              (out.1.2 == List.zipWith xor out.1.1 sk)) := by
+    simp only [MACScheme.eufCmaGame, ProbComp.eval_bind, ProbComp.eval_pure]
+    simp_rw [hrun]
+    simp only [xorPadMAC, BitString.eval_sampleList, Bool.and_assoc]
+    rw [PMF.bind_comm]
+  have hle : ProbComp.eval (xorPadMAC.eufCmaGame A n) true ≤ (1 : ℝ≥0∞) / 2 ^ n := by
+    rw [hcomm]
+    refine Probability.PMF.bind_uniformList_apply_true_le_of_unique _ n _
+      (fun out => List.zipWith xor out.1.1 out.1.2) fun out _ sk hsk hne => ?_
+    have hskLen : sk.length = n := BitString.length_of_mem_support_uniformList hsk
+    by_cases hmsgLen : out.1.1.length = n
+    · have hfalse : (out.1.2 == List.zipWith xor out.1.1 sk) = false := by
+        rw [beq_eq_false_iff_ne]
+        intro htag
+        apply hne
+        have hinv := congrArg (List.zipWith xor out.1.1) htag
+        rw [BitString.zipWith_xor_self_left out.1.1 sk (hmsgLen.trans hskLen.symm)] at hinv
+        exact hinv.symm
+      simp [hfalse]
+    · have hlenF : (out.1.1.length == n) = false := beq_false_of_ne hmsgLen
+      simp [hlenF]
+  refine (ENNReal.toNNReal_mono
+    (ENNReal.div_ne_top ENNReal.one_ne_top (pow_ne_zero n (by norm_num : (2 : ℝ≥0∞) ≠ 0)))
+    hle).trans_eq ?_
+  simp [ENNReal.toNNReal_ofNat]
 
 private theorem encForge_ci_and_etm_concrete_zeroQuery :
     Game.SuccWithin (fun A n => ProbComp.eval (keyTagXorCipher.encForgeGame A n))
@@ -282,12 +273,12 @@ private theorem encForge_etm_concrete_n4_lt_one (A : CIAdversary) (hq : Game.Wit
 private theorem zeroQuery_sample_invariant
     (oracle₁ oracle₂ : (q : Unit × List Bool) → StateT (List Bool) PMF (List Bool)) :
     let prog : WordOracleComp Unit Bool := do
-      let _ ← ProbOracleComp.sample (ProbComp.unifFin 3)
-      return true
+      let x ← ProbOracleComp.sample (ProbComp.unifFin 3)
+      return (x.val == 0)
     ProbOracleComp.runWith oracle₁ prog [] = ProbOracleComp.runWith oracle₂ prog [] := by
   refine ProbOracleComp.runWith_of_isQueryBounded_zero oracle₁ oracle₂ ?_ []
   simpa using (ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin 3)).bind
-    (fun _ => OracleComp.IsCostBounded.pure true 0)
+    (fun x => OracleComp.IsCostBounded.pure (x.val == 0) 0)
 
 /-! ### RandomFunctionHybrid concrete checks -/
 
@@ -308,6 +299,22 @@ private theorem rfh_twoQuery_boundary_n_zero :
       0 := by
   rw [advantage_twoQueryRepeatDistinguisher_eq 0]
   simp
+
+private theorem rfh_twoQuery_freshStep_bound_comparison :
+    ((15 / 16 : ℝ≥0) : ℝ) =
+      Game.advantage (ProbComp.eval (PRF.idealExperiment (twoQueryRepeatDistinguisher 4)))
+        ((ProbOracleComp.runWith freshStep (twoQueryRepeatDistinguisher 4)
+          ([], false)).map Prod.fst) ∧
+      (Game.advantage (ProbComp.eval (PRF.idealExperiment (twoQueryRepeatDistinguisher 4)))
+          ((ProbOracleComp.runWith freshStep (twoQueryRepeatDistinguisher 4)
+            ([], false)).map Prod.fst) : ℝ) <
+        ((ProbOracleComp.runWith freshStep (twoQueryRepeatDistinguisher 4)
+          ([], false)).toOuterMeasure {x | x.2.repeated = true}).toReal := by
+  have hle := advantage_idealExperiment_freshStep_le (twoQueryRepeatDistinguisher 4)
+  have hmeas := toOuterMeasure_repeated_freshStep_twoQueryRepeat 4
+  rw [rfh_twoQuery_advantage_15_16] at hle ⊢
+  rw [hmeas, ENNReal.toReal_one] at hle ⊢
+  exact ⟨rfl, by norm_num⟩
 
 private theorem rfh_twoQuery_refutes_isQueryBounded_4 :
     ¬ Game.IndistinguishableWithin
