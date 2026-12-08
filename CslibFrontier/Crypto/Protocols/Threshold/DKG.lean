@@ -298,7 +298,7 @@ theorem dkgAdvantage_eq_zero_iff {Party PK VK SK : Type*} {Adv View : Finset Par
     ext outcome
     classical
     have hout := h fun r => PMF.pure (decide (r = outcome))
-    rw [dkgAdvantage, Game.advantage, nndist_eq_zero, realGame, idealGame,
+    rw [dkgAdvantage, Game.advantage, nnDist_eq_zero, realGame, idealGame,
       Game.succProbability, Game.succProbability, bind_pure_decide_eq_apply_true',
       bind_pure_decide_eq_apply_true'] at hout
     exact (ENNReal.toNNReal_eq_toNNReal_iff' (PMF.apply_ne_top _ _)
@@ -570,6 +570,19 @@ noncomputable def sdkgStaticRealExec [Fintype F] (params : Params F Party) (g h 
   fun C corruptCoins =>
     (uniformOfFintype ({j : Party // j ∈ Q \ C} → DealerCoins params)).map fun honestCoins =>
       sdkgStaticOutcome params g h Q C (mergeDealerCoins Q C corruptCoins honestCoins)
+
+/-- When the fixed qualified set is empty (`Q = ∅`), every outcome in the support of
+`sdkgStaticRealExec params g h ∅ C corruptCoins` gives every honest party `pk = 0`. -/
+theorem sdkgStaticRealExec_empty_honest_pk [Fintype F] (params : Params F Party) (g h : G)
+    (C : Finset Party)
+    (corruptCoins : {j : Party // j ∈ (∅ : Finset Party) ∩ C} → DealerCoins params)
+    {outcome : JointOutcome Party G (Party → G) F (SDKGView params G ∅ C) C}
+    (hout : outcome ∈ (sdkgStaticRealExec params g h ∅ C corruptCoins).support)
+    (iStar : {i : Party // i ∉ C}) :
+    (outcome.honest iStar).pk = 0 := by
+  rw [sdkgStaticRealExec, PMF.mem_support_map_iff] at hout
+  rcases hout with ⟨honestCoins, -, rfl⟩
+  simp [sdkgStaticOutcome]
 
 private def otherDealerCoins {params : Params F Party} (Q C : Finset Party) (hStar : Party)
     (corruptCoins : {j : Party // j ∈ Q ∩ C} → DealerCoins params)
@@ -944,6 +957,24 @@ noncomputable def sdkgNonRushingDisqualRealExec [Fintype F] (params : Params F P
     (uniformOfFintype ({j : Party // j ∉ C} → DealerCoins params)).map fun honestCoins =>
       sdkgNonRushingDisqualOutcome params g h C
         (allMessages params g h C corruptMsgs honestCoins)
+
+/-- Every outcome in the support of `sdkgNonRushingDisqualRealExec params g h C corruptMsgs`
+arises from honest dealer coins `honestCoins` and assigns each honest party `i` the sum of
+secret shares over the qualified dealers `qualified params g h C msgs`. -/
+theorem mem_support_sdkgNonRushingDisqualRealExec [Fintype F] (params : Params F Party)
+    (g h : G) (C : Finset Party)
+    (corruptMsgs : {j : Party // j ∈ C} → DealerMessages params G)
+    {outcome : JointOutcome Party G (Party → G) F (SDKGNonRushingDisqualFullView params G C) C}
+    (hout : outcome ∈ (sdkgNonRushingDisqualRealExec params g h C corruptMsgs).support) :
+    ∃ honestCoins : {j : Party // j ∉ C} → DealerCoins params,
+      let msgs : Party → DealerMessages params G := fun j =>
+        if hj : j ∈ C then corruptMsgs ⟨j, hj⟩
+        else (honestCoins ⟨j, hj⟩).messages params g h
+      ∀ i : {i : Party // i ∉ C},
+        (outcome.honest i).sk = ∑ j ∈ qualified params g h C msgs, (msgs j).secretShare i.val := by
+  rw [sdkgNonRushingDisqualRealExec, PMF.mem_support_map_iff] at hout
+  rcases hout with ⟨honestCoins, -, rfl⟩
+  exact ⟨honestCoins, fun _ => rfl⟩
 
 /-- The qualified set as a function of the corrupt dealers' messages alone. -/
 private noncomputable def qualOf (params : Params F Party) (g h : G) (C : Finset Party)

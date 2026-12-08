@@ -1319,8 +1319,8 @@ private theorem ball_sinc_integral_le_of_between_two_three {p : ℝ} (hp2 : 2 < 
       (∀ t : ℝ, (|Real.sinc t| ^ β) ^ s = |Real.sinc t| ^ α) →
       MemLp (fun t : ℝ => |Real.sinc t| ^ β) (ENNReal.ofReal s) volume := by
     intro s α β hs hα hβ hpow
-    change eLpNorm _ (ENNReal.ofReal s) volume < ⊤
-    rw [eLpNorm_lt_top_iff_lintegral_rpow_eNorm_lt_top (ENNReal.ofReal_pos.mpr hs).ne'
+    rw [memLp_iff_eLpNorm_of_ne_zero (ENNReal.ofReal_pos.mpr hs).ne',
+      eLpNorm_lt_top_iff_lintegral_rpow_eNorm_lt_top (ENNReal.ofReal_pos.mpr hs).ne'
       ENNReal.ofReal_ne_top (continuous_abs_sinc_rpow hβ).aestronglyMeasurable,
       ENNReal.toReal_ofReal hs.le]
     have heq : (fun t : ℝ => ‖|Real.sinc t| ^ β‖ₑ ^ s) = fun t : ℝ => ‖|Real.sinc t| ^ α‖ₑ := by

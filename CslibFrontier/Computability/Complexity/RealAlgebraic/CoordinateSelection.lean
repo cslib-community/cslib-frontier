@@ -60,16 +60,14 @@ noncomputable def Controlled.selectionEquations {α : Type} {n : α → ℕ}
     (hn : ∀ w, 0 < n w) (hdpos : ∀ w, 1 ≤ d w)
     (hF : ∀ w, (F w).totalDegree ≤ d w + 1) (hd : ComputableInPolyTime d enc encNat) :
     Controlled (fun q : α × ℕ => selectionEquation (F q.1) (hF q.1) (hn q.1) q.2)
-      (encProd enc encNat) (a + 18) := by
-  have hw := fst enc encNat
-  have hj := snd enc encNat
+      (encProd enc encNat) (a + 18) :=
+  let hw := fst enc encNat
+  let hj := snd enc encNat
   let CI := (C.indexedCoordinateEquations E hn hdpos hF hd).preprocess
     (fun q : α × ℕ => (q.1, q.2 - 1)) (hw.prod (binary_sub' hj (.const 1)))
   let C₀ := (C.preprocess (fun q : α × ℕ => q.1) hw).mono (Nat.le_add_right a 18)
-  have hguard : ComputableInPolyTime (fun q : α × ℕ => decide (q.2 = 0))
-      (encProd enc encNat) encBool := by
-    simpa only [Nat.le_zero_eq] using binary_le' hj (.const 0)
-  exact C₀.ite CI (fun q => decide (q.2 = 0)) hguard
+  C₀.ite CI (fun q => decide (q.2 = 0))
+    (by simpa only [Nat.le_zero_eq] using binary_le' hj (.const 0))
 
 /-- The selection equations share the degree bound, norm exponent and prime cutoff at row zero.
 These instance bounds apply to every binary row address. -/
@@ -150,10 +148,10 @@ private noncomputable def indexedFeasibilityOfUniformRows {α : Type} {n : α �
     (hQ : ∀ w j, CQ.degreeBound (w, j) = CQ.degreeBound (w, 0) ∧
       CQ.massExponent (w, j) = CQ.massExponent (w, 0) ∧ CQ.cutoff (w, j) = CQ.cutoff (w, 0)) :
     Controlled (fun w => indexedFeasibilityPolynomial (fun j => P (w, j)) (fun j => Q (w, j))
-      (e w) (k w)) enc (a + 1) := by
-  have hrowZero : ComputableInPolyTime (fun w : α => (w, (0 : ℕ))) enc (encProd enc encNat) :=
+      (e w) (k w)) enc (a + 1) :=
+  let hrowZero : ComputableInPolyTime (fun w : α => (w, (0 : ℕ))) enc (encProd enc encNat) :=
     id'.prod (.const 0)
-  exact CP.indexedFeasibility CQ E e k
+  CP.indexedFeasibility CQ E e k
     (fun w => max (CP.degreeBound (w, 0)) (CQ.degreeBound (w, 0)))
     (fun w => max (CP.massExponent (w, 0)) (CQ.massExponent (w, 0)))
     (fun w => max (CP.cutoff (w, 0)) (CQ.cutoff (w, 0)))
@@ -163,20 +161,12 @@ private noncomputable def indexedFeasibilityOfUniformRows {α : Type} {n : α �
     (binary_max' (CP.cutoff_computable.comp hrowZero) (CQ.cutoff_computable.comp hrowZero))
     (fun w j _ => (CP.degree_le (w, j)).trans ((hP w j).1.le.trans (le_max_left _ _)))
     (fun w j _ => (CQ.degree_le (w, j)).trans ((hQ w j).1.le.trans (le_max_right _ _)))
-    (fun w j _ => by
-      obtain ⟨_, hb, _⟩ := hP w j
-      exact (CP.mass_le (w, j)).trans
-        (Nat.pow_le_pow_right (by decide) (hb.le.trans (le_max_left _ _))))
-    (fun w j _ => by
-      obtain ⟨_, hb, _⟩ := hQ w j
-      exact (CQ.mass_le (w, j)).trans
-        (Nat.pow_le_pow_right (by decide) (hb.le.trans (le_max_right _ _))))
-    (fun w j _ => by
-      obtain ⟨_, _, hc⟩ := hP w j
-      exact hc.le.trans (le_max_left _ _))
-    (fun w j _ => by
-      obtain ⟨_, _, hc⟩ := hQ w j
-      exact hc.le.trans (le_max_right _ _))
+    (fun w j _ => (CP.mass_le (w, j)).trans
+      (Nat.pow_le_pow_right (by decide) ((hP w j).2.1.le.trans (le_max_left _ _))))
+    (fun w j _ => (CQ.mass_le (w, j)).trans
+      (Nat.pow_le_pow_right (by decide) ((hQ w j).2.1.le.trans (le_max_right _ _))))
+    (fun w j _ => (hP w j).2.2.le.trans (le_max_left _ _))
+    (fun w j _ => (hQ w j).2.2.le.trans (le_max_right _ _))
 
 /-- Assemble the coordinate-selection feasibility polynomial at counting level `a + 21`.
 The degree, norm and prime bounds for each row family are computed at address zero. -/
@@ -187,11 +177,11 @@ noncomputable def Controlled.selectionFeasibility {α : Type} {n : α → ℕ}
     (hF : ∀ w, (F w).totalDegree ≤ d w + 1) (hd : ComputableInPolyTime d enc encNat)
     (word : α → List Bool) (hword : ComputableInPolyTime word enc encBits) :
     Controlled (fun w => selectionFeasibilityPolynomial (F w) (hF w) (C.massExponent w)
-      (hn w) (word w)) enc (a + 21) := by
+      (hn w) (word w)) enc (a + 21) :=
   let CP := (C.selectionEquations E hn hdpos hF hd).mono
     (Nat.add_le_add_left (by decide : 18 ≤ 20) a)
   let CQ := C.wordCoordinateFingerprintTests E hn hdpos hF hd word hword
-  exact indexedFeasibilityOfUniformRows CP CQ E (fun w => n w + 1) n
+  indexedFeasibilityOfUniformRows CP CQ E (fun w => n w + 1) n
     (binary_add' (unary_to_binary.comp C.arity_computable) (.const 1)) C.arity_computable
     (C.selectionEquations_bounds_eq E hn hdpos hF hd)
     (C.wordCoordinateFingerprintTests_bounds_eq E hn hdpos hF hd word hword)
@@ -287,32 +277,29 @@ noncomputable def Controlled.selectionCounterexample {α : Type} {n u : α → �
     (hF : ∀ w, (F w).totalDegree ≤ d w + 1) (hd : ComputableInPolyTime d enc encNat)
     (word : α → List Bool) (hword : ComputableInPolyTime word enc encBits) :
     Controlled (fun w => selectionCounterexamplePolynomial (F w) (R w) (hF w)
-      (C.massExponent w) (hn w) (word w)) enc (a + 21) := by
-  have hw := fst enc encNat
-  have hj := snd enc encNat
+      (C.massExponent w) (hn w) (word w)) enc (a + 21) :=
+  let hw := fst enc encNat
+  let hj := snd enc encNat
   let equations := (C.selectionEquations E hn hdpos hF hd).mono
     (Nat.add_le_add_left (by decide : 18 ≤ 20) a)
   let shifted := (equations.appendVariables (fun q => u q.1) (hu.comp hw)).preprocess
     (fun q : α × ℕ => (q.1, q.2 - 1)) (hw.prod (binary_sub' hj (.const 1)))
   let labels := (C.wordCoordinateFingerprintTests E hn hdpos hF hd word hword).appendVariables
     (fun q => u q.1) (hu.comp hw)
-  have hguard : ComputableInPolyTime (fun q : α × ℕ => decide (q.2 = 0))
-      (encProd enc encNat) encBool := by
-    simpa only [Nat.le_zero_eq] using binary_le' hj (.const 0)
   let rows := (CR.preprocess (fun q : α × ℕ => q.1) hw).ite shifted
-    (fun q => decide (q.2 = 0)) hguard
-  refine indexedFeasibilityOfUniformRows (n := fun w => n w + u w) rows labels E
+    (fun q => decide (q.2 = 0)) (by simpa only [Nat.le_zero_eq] using binary_le' hj (.const 0))
+  indexedFeasibilityOfUniformRows (n := fun w => n w + u w) rows labels E
     (fun w => n w + 2) n
-    (binary_add' (unary_to_binary.comp C.arity_computable) (.const 2)) C.arity_computable ?_ ?_
-  · intro w j
-    obtain ⟨hD, hb, hc⟩ := C.selectionEquations_bounds_eq E hn hdpos hF hd w (j - 1)
-    simp only [rows, degreeBound_ite, massExponent_ite, cutoff_ite, shifted, preprocess,
-      Function.comp_apply, degreeBound_appendVariables, massExponent_appendVariables,
-      cutoff_appendVariables, equations, mono, Nat.zero_sub, hD, hb, hc, eq_self, and_self]
-  · intro w j
-    simpa only [labels, degreeBound_appendVariables, massExponent_appendVariables,
-      cutoff_appendVariables] using C.wordCoordinateFingerprintTests_bounds_eq E hn hdpos
-        hF hd word hword w j
+    (binary_add' (unary_to_binary.comp C.arity_computable) (.const 2)) C.arity_computable
+    (fun w j => by
+      obtain ⟨hD, hb, hc⟩ := C.selectionEquations_bounds_eq E hn hdpos hF hd w (j - 1)
+      simp only [rows, degreeBound_ite, massExponent_ite, cutoff_ite, shifted, preprocess,
+        Function.comp_apply, degreeBound_appendVariables, massExponent_appendVariables,
+        cutoff_appendVariables, equations, mono, Nat.zero_sub, hD, hb, hc, eq_self, and_self])
+    (fun w j => by
+      simpa only [labels, degreeBound_appendVariables, massExponent_appendVariables,
+        cutoff_appendVariables] using C.wordCoordinateFingerprintTests_bounds_eq E hn hdpos
+          hF hd word hword w j)
 
 /-- The counterexample system has a real zero exactly when some selected source zero
 extends to a zero of the extra equation. -/
@@ -388,24 +375,25 @@ noncomputable def Controlled.counterexampleOrder {α : Type} {n m : α → ℕ}
     {enc : α ↪ List Bool} {a : ℕ} {P : (w : α) → MvPolynomial (Fin (n w + m w)) ℤ}
     (C : Controlled P enc a) (hn : ComputableInPolyTime n enc encUnary)
     (hm : ComputableInPolyTime m enc encUnary) :
-    Controlled (fun w => counterexamplePolynomial (P w)) enc a := by
-  have hw := fst enc encUnary
-  have hi := unary_to_binary.comp (snd enc encUnary)
-  have hn' := unary_to_binary.comp (hn.comp hw)
-  have hm' := unary_to_binary.comp (hm.comp hw)
-  have haddress : ComputableInPolyTime
+    Controlled (fun w => counterexamplePolynomial (P w)) enc a :=
+  let hw := fst enc encUnary
+  let hi := unary_to_binary.comp (snd enc encUnary)
+  let hn' := unary_to_binary.comp (hn.comp hw)
+  let hm' := unary_to_binary.comp (hm.comp hw)
+  let haddress : ComputableInPolyTime
       (fun (w, i) => counterexampleAddress (n w) (m w) i)
-      (encProd enc encUnary) encNat := by
-    exact ite_decide (binary_lt' hi hn') (binary_add' (binary_add' hm' (.const 1)) hi)
+      (encProd enc encUnary) encNat :=
+    ite_decide (binary_lt' hi hn') (binary_add' (binary_add' hm' (.const 1)) hi)
       (binary_add' (binary_sub' hi hn') (.const 1))
-  apply C.renameByAddress (unary_add' (unary_add' hm (.const 1)) hn)
-    (fun _ => counterexampleVariable) _ haddress
-  intro w i
-  refine Fin.addCases (fun j => ?_) (fun j => ?_) i
-  · simp only [counterexampleAddress, Fin.val_castAdd, j.isLt, ite_true, counterexampleVariable,
-      Fin.addCases_left, Fin.val_natAdd]
-  · simp only [counterexampleAddress, Fin.val_natAdd,
-      Nat.not_lt.mpr (Nat.le_add_right _ _), ite_false, Nat.add_sub_cancel_left,
-      counterexampleVariable, Fin.addCases_right, Fin.val_castAdd, Fin.val_succ]
+  C.renameByAddress (unary_add' (unary_add' hm (.const 1)) hn)
+    (fun _ => counterexampleVariable) _ haddress (fun _ i =>
+      Fin.addCases
+        (fun j => by
+          simp only [counterexampleAddress, Fin.val_castAdd, j.isLt, ite_true,
+            counterexampleVariable, Fin.addCases_left, Fin.val_natAdd])
+        (fun j => by
+          simp only [counterexampleAddress, Fin.val_natAdd,
+            Nat.not_lt.mpr (Nat.le_add_right _ _), ite_false, Nat.add_sub_cancel_left,
+            counterexampleVariable, Fin.addCases_right, Fin.val_castAdd, Fin.val_succ]) i)
 
 end Cslib.Complexity.RealAlgebraic

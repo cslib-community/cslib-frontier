@@ -82,7 +82,6 @@ theorem chsh_rigidity (φ : AlgState A) {A₀ A₁ B₀ B₁ : A} (hA₀ : IsSel
   exact hv
 
 variable [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ A]
 
 /-- A self-adjoint contraction `B` is as close to an involution as its state norm is to `1`:
 `‖1 - B²‖²_φ ≤ 1 - ‖B‖²_φ`. -/
@@ -127,8 +126,7 @@ theorem chsh_approx (φ : AlgState A) {A₀ A₁ B₀ B₁ : A} (hA₀ : IsSelfA
   · rw [approx_iff, sub_zero]
     exact Real.le_sqrt_of_sq_le (by linarith)
 
-omit [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ A] in
+omit [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] in
 /-- Left multiplication by `c(B₀ ± B₁)` with `c = 1/√2` and contractions `B_y` stretches the state
 norm by at most `√2`. -/
 theorem norm_smul_add_mul_le (φ : AlgState A) {B₀ B₁ : A} (hB₀' : star B₀ * B₀ ≤ 1)

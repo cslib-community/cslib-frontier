@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Data.Fintype.Fin
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 
@@ -27,6 +29,7 @@ A finite sum of quotients by `d` is at most the quotient of the sum (`Nat.sum_di
 * `Nat.sum_sub_one_le_prod_sub_one`: `∑ i ∈ t, (m i - 1) ≤ ∏ i ∈ t, m i - 1` when every `m i` is
   positive.
 * `Nat.sum_div_le_sum_div`: `∑ i ∈ s, f i / d ≤ (∑ i ∈ s, f i) / d`.
+* `Nat.sum_fin_two_pow`: `∑ i : Fin n, 2 ^ i.val = 2 ^ n - 1`.
 -/
 
 public section
@@ -57,5 +60,15 @@ theorem sum_div_le_sum_div {ι : Type*} (s : Finset ι) (f : ι → ℕ) (d : �
   | insert i s hi ih =>
     rw [Finset.sum_insert hi, Finset.sum_insert hi]
     exact (Nat.add_le_add_left ih _).trans Nat.div_add_div_le_add_div
+
+/-- The sum of the first `n` powers of two is `2 ^ n - 1`. -/
+theorem sum_fin_two_pow (n : ℕ) : (∑ i : Fin n, 2 ^ i.val) = 2 ^ n - 1 := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [Fin.sum_univ_castSucc]
+    simp only [Fin.val_castSucc, Fin.val_last, ih, pow_succ]
+    have h1 : 1 ≤ 2 ^ n := Nat.one_le_two_pow
+    omega
 
 end Nat

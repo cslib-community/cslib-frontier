@@ -12,6 +12,7 @@ public import Mathlib.GroupTheory.Perm.Cycle.Factors
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.Algebra.Module.BigOperators
 
 /-!
 # Rectangular permanents and the Binet–Minc identity

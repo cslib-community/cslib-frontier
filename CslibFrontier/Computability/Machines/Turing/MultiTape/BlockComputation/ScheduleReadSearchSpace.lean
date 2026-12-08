@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadSearch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadWindow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 
 /-!
 # Native space for streamed predecessor search
@@ -64,20 +63,23 @@ theorem search_inSpace (k c : ℕ) :
   have hstates (a : SearchArgs) (j : ℕ) (hj : j ≤ a.2.1) :
       (encSearchState ((searchStep k c)^[j] (a, 0, none))).length ≤
         8 * (encSearchArgs a).length + 8 := by
-    have hcursor := searchIterate_cursor k c a j
-    have hcontext := searchIterate_context k c a j
+    rcases a with ⟨σ, i, δ⟩
+    dsimp only at hj
+    have hcursor := searchIterate_cursor k c (σ, i, δ) j
+    have hcontext := searchIterate_context k c (σ, i, δ) j
     have hc := length_encNat_mono hj
     have hlatest :
-        (encSilentOption encNat (((searchStep k c)^[j] (a, 0, none)).2.2)).length ≤
-          (encNat a.2.1).length + 1 := by
-      cases hl : ((searchStep k c)^[j] (a, 0, none)).2.2 with
+        (encSilentOption encNat ((searchStep k c)^[j] ((σ, i, δ), 0, none)).latest).length ≤
+          (encNat i).length + 1 := by
+      cases hl : ((searchStep k c)^[j] ((σ, i, δ), 0, none)).latest with
       | none => simp
       | some v =>
-        have hv := searchIterate_latest_bound k c a j v hl
+        have hv := searchIterate_latest_bound k c (σ, i, δ) j v hl
         have hb := length_encNat_mono (hv.le.trans hj)
         simpa only [encSilentOption_some, List.length_cons] using Nat.add_le_add_right hb 1
+    simp only [SearchState.args, SearchState.cursor, SearchState.latest] at hcontext hcursor hlatest
     simp only [encSearchState, length_encProd, hcontext, hcursor]
-    have harg : 2 * (encNat a.2.1).length ≤ (encSearchArgs a).length := by
+    have harg : 2 * (encNat i).length ≤ (encSearchArgs (σ, i, δ)).length := by
       simp only [encSearchArgs, length_encProd]
       omega
     omega

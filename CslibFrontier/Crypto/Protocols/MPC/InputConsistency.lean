@@ -123,6 +123,7 @@ vulnerabilities in unauthenticated two-party additive secret sharing over a prim
   `δ = 1` and exact input recovery when `q > 2` is prime.
 * `Cslib.Crypto.Protocols.MPC.InputConsistency.advantage_naiveBitCheckIdealLRGame`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.advantage_naiveBitCheckRealLRGame_shiftOne`,
+  `Cslib.Crypto.Protocols.MPC.InputConsistency.eval_naiveBitCheckRealGuessGame`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.probability_naiveBitCheckRealGuessGame`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.probability_naiveBitCheckIdealGuessGame`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.advantage_naiveBitCheckGuessGame`: exact
@@ -135,6 +136,7 @@ vulnerabilities in unauthenticated two-party additive secret sharing over a prim
   `Cslib.Crypto.Protocols.MPC.InputConsistency.probability_vecLinearCombCheckGame_honest`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.probability_vecLinearCombCheckGame_eq`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.batchMacCheckPasses_tamperParty_iff`,
+  `Cslib.Crypto.Protocols.MPC.InputConsistency.eval_vecBatchMacCheckGame`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.probability_vecBatchMacCheckGame_honest`,
   `Cslib.Crypto.Protocols.MPC.InputConsistency.probability_vecBatchMacCheckGame_le`: completeness
   (`1`) and soundness (`1 / q` and `2 / q`) for `k`-element input vectors.
@@ -373,6 +375,15 @@ noncomputable def naiveBitCheckRealGuessGame (q : ℕ) [NeZero q] : ProbComp Boo
   let b ← $ᵗ Bool
   let z ← naiveBitCheckRealExp q 1 b
   return decide (shiftOneDistinguisher z = b)
+
+/-- Explicit `PMF.bind` evaluation form of `naiveBitCheckRealGuessGame`. -/
+theorem eval_naiveBitCheckRealGuessGame (q : ℕ) [NeZero q] :
+    ProbComp.eval (naiveBitCheckRealGuessGame q) =
+      (PMF.uniformOfFintype Bool).bind fun b =>
+        (ProbComp.eval (naiveBitCheckRealExp q 1 b)).bind fun z =>
+          PMF.pure (decide (shiftOneDistinguisher z = b)) := by
+  simp only [naiveBitCheckRealGuessGame, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbComp.eval_pure]
 
 /-- Hidden-bit recovery game in the ideal world: samples a uniform secret bit `b ← $ᵗ Bool`,
 runs the ideal bit-check circuit, and checks whether an arbitrary randomized observer
@@ -703,7 +714,7 @@ noncomputable def vecBatchMacCheckGame (q k : ℕ) [NeZero q]
 /-- `vecBatchMacCheckGame` has the output distribution of the standalone `MACCheck`
 cheating-equation game `SPDZ.macCheckSoundnessGame` with opening errors `δ_x` and residual shift
 `r ↦ ∑ j, r j * δ_t j`. -/
-private theorem eval_vecBatchMacCheckGame (q k : ℕ) [NeZero q] (x δ_x δ_t : Fin k → ZMod q) :
+theorem eval_vecBatchMacCheckGame (q k : ℕ) [NeZero q] (x δ_x δ_t : Fin k → ZMod q) :
     ProbComp.eval (vecBatchMacCheckGame q k x δ_x δ_t) =
       ProbComp.eval (SPDZ.macCheckSoundnessGame q k δ_x fun r => ∑ j : Fin k, r j * δ_t j) := by
   simp only [vecBatchMacCheckGame, SPDZ.macCheckSoundnessGame, ProbComp.eval_bind,

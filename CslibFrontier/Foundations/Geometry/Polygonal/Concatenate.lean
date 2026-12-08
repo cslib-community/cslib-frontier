@@ -155,6 +155,16 @@ theorem endpoint_concat (p q : Route) (h : p.finish = q.start) (b : Bool) :
   have he := eval_end_concat p q h b (endTime b 0)
   cases b <;> simpa only [↓reduceIte, eval_near_end, zero_smul, add_zero] using he
 
+/-- With matching ends, the concatenation starts where the first route starts. -/
+theorem start_concat {p q : Route} (h : p.finish = q.start) :
+    (p.concat q).start = p.start :=
+  endpoint_concat p q h false
+
+/-- With matching ends, the concatenation finishes where the second route finishes. -/
+theorem finish_concat {p q : Route} (h : p.finish = q.start) :
+    (p.concat q).finish = q.finish :=
+  endpoint_concat p q h true
+
 /-- With matching ends, the concatenation keeps the two outer outgoing germs. -/
 theorem germ_concat (p q : Route) (h : p.finish = q.start) (b : Bool) :
     (p.concat q).germ b = if b then q.germ b else p.germ b := by

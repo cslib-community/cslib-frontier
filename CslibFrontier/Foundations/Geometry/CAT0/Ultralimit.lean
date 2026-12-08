@@ -86,18 +86,16 @@ theorem dist_of (x y : Y) : dist (of x : Rescaled c Y) (of y) = c * dist x y := 
 theorem dist_eq (x y : Rescaled c Y) : dist x y = c * dist x.val y.val := rfl
 
 /-- The identity is a uniform equivalence between `Y` and its rescaling. -/
-noncomputable def uniformEquiv : Y ≃ᵤ Rescaled c Y := by
+noncomputable def uniformEquiv : Y ≃ᵤ Rescaled c Y :=
   have hc : 0 < c := Fact.out
-  refine
-    { toEquiv := ⟨of, val, fun _ => rfl, fun _ => rfl⟩
-      uniformContinuous_toFun := ?_
-      uniformContinuous_invFun := ?_ }
-  · refine (LipschitzWith.of_dist_le_mul (K := ⟨c, hc.le⟩) fun x y => ?_).uniformContinuous
-    exact le_of_eq (dist_of x y)
-  · refine (LipschitzWith.of_dist_le_mul (K := ⟨c⁻¹, (inv_pos.2 hc).le⟩) fun x y => ?_)
-      |>.uniformContinuous
-    change dist x.val y.val ≤ c⁻¹ * (c * dist x.val y.val)
-    rw [inv_mul_cancel_left₀ hc.ne']
+  { toEquiv := ⟨of, val, fun _ => rfl, fun _ => rfl⟩
+    uniformContinuous_toFun :=
+      (LipschitzWith.of_dist_le_mul (K := ⟨c, hc.le⟩) fun x y =>
+        le_of_eq (dist_of (c := c) x y)).uniformContinuous
+    uniformContinuous_invFun :=
+      (LipschitzWith.of_dist_le_mul (K := ⟨c⁻¹, (inv_pos.2 hc).le⟩) fun x y => by
+        change dist x.val y.val ≤ c⁻¹ * (c * dist x.val y.val)
+        rw [inv_mul_cancel_left₀ hc.ne']).uniformContinuous }
 
 instance [CompleteSpace Y] : CompleteSpace (Rescaled c Y) :=
   (uniformEquiv (c := c) (Y := Y)).completeSpace_iff.1 ‹_›

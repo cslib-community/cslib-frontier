@@ -80,7 +80,8 @@ def decoderCanonicalPairUnary : Decoder encCanonicalPairUnary :=
     (fun p => ⟨p.1, p.2⟩) (fun x => (x.formula, x.bound))
     (fun ⟨_, _⟩ => rfl) (fun _ => rfl)
 
-private theorem empty_clause_mem_UNSAT : ([[]] : CNF ℕ) ∈ UNSAT :=
+/-- The CNF formula containing the empty clause `[[]]` is unsatisfiable. -/
+theorem empty_clause_mem_UNSAT : ([[]] : CNF ℕ) ∈ UNSAT :=
   fun ⟨_, h⟩ => by simp at h
 
 namespace ProofSystem

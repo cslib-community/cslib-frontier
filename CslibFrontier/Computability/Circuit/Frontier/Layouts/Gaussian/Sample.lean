@@ -93,6 +93,30 @@ theorem card_edges_eq [Fintype E] (hloop : G.Loopless)
   rw [← Nat.card_eq_fintype_card (α := E)]
   cast_linarith
 
+/-- A Gaussian sample avoids all cost deviations on the uniform grid, all window deviations,
+and both tail deviations. The large-graph hypothesis adds the common second-moment bounds:
+the cost contributes `C` per threshold, and each edge-count event contributes `3 / 2`. -/
+theorem exists_sample_of_gaussian_grid_bounds
+    {costDev : ℕ → Set (V → ℝ)} {edgeDev : Set ℝ → Set (V → ℝ)}
+    {C D T ε : ℝ} {K : ℕ} (hC : 0 ≤ C) (hD : 0 ≤ D) (hε : 0 < ε)
+    (large : ((C + 3 / 2) * K + 3) * D / ε ^ 2 < Fintype.card V)
+    (hCost : ∀ i < K, (Measure.pi fun _ : V => gaussianReal 0 1).real (costDev i) ≤
+      C * Fintype.card V * D / (ε * Fintype.card V) ^ 2)
+    (hEdge : ∀ {s : Set ℝ}, MeasurableSet s →
+      (Measure.pi fun _ : V => gaussianReal 0 1).real (edgeDev s) ≤
+        3 / 2 * Fintype.card V * D / (ε * Fintype.card V) ^ 2) :
+    let δ := 2 * T / K
+    ∃ ω, (∀ i < K, ω ∉ costDev i ∧ ω ∉ edgeDev (Ico (-T + i * δ) (-T + i * δ + δ))) ∧
+      ω ∉ edgeDev (Iio (-T)) ∧ ω ∉ edgeDev (Ici T) := by
+  let h : ℝ := Fintype.card V
+  have hh : 0 < h := lt_of_le_of_lt (by positivity) large
+  have hsmall : K * (C * h * D / (ε * h) ^ 2 + 3 / 2 * h * D / (ε * h) ^ 2) +
+      3 / 2 * h * D / (ε * h) ^ 2 + 3 / 2 * h * D / (ε * h) ^ 2 < 1 := by
+    convert mul_div_mul_sq_lt_one hε.ne' hh large using 1
+    ring
+  exact exists_sample_of_grid_bounds hCost (fun _ _ => hEdge measurableSet_Ico)
+    (hEdge measurableSet_Iio) (hEdge measurableSet_Ici) hsmall
+
 /-- **Concentration.** For a large loopless multigraph whose vertices have three edges, some
 sample keeps the four families of counts of the median layout within `ε |V|` of their means. -/
 private theorem exists_concentrated_sample [Fintype E] (hloop : G.Loopless)
@@ -126,21 +150,13 @@ private theorem exists_concentrated_sample [Fintype E] (hloop : G.Loopless)
       (fun e => dependsOn_edgeScoreEvent q R p e)
       (fun e => card_not_disjoint_closedBall_src_le hdeg R e) hcpos
     rwa [hE] at this
-  set δ := 2 * T / M
-  have hsmall : M * (h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2) + 3 / 2 * h * D / c ^ 2 +
-      3 / 2 * h * D / c ^ 2 < 1 := by
-    have hbudget : (5 / 2 * (M : ℝ) + 3) * D / ε ^ 2 < h := by
-      refine lt_of_le_of_lt ?_ large
-      gcongr
-      linarith
-    convert mul_div_mul_sq_lt_one hε.ne' hhpos hbudget using 1
-    rw [hc]
-    ring
-  exact exists_sample_of_grid_bounds (fun i _ => devSt _)
-    (fun i _ => devE ((measurableSet_le measurable_const measurable_id).inter
-      (measurableSet_lt measurable_id measurable_const)))
-    (devE (measurableSet_lt measurable_id measurable_const))
-    (devE (measurableSet_le measurable_const measurable_id)) hsmall
+  refine exists_sample_of_gaussian_grid_bounds (T := T) (ε := ε) (K := M) (D := D)
+    (C := 1) (costDev := fun i => deviation (straddleEvent G q R (-T + i * (2 * T / M))) c)
+    (edgeDev := fun s => deviation (edgeScoreEvent G q R (· ∈ s)) c)
+    zero_le_one (by positivity) hε (lt_of_le_of_lt ?_ large) (fun i _ => ?_) devE
+  · gcongr
+    linarith
+  · simpa only [one_mul] using devSt _
 
 /-- **A good sample, from the mean of the straddling counts.** Let `G` be a loopless multigraph
 whose vertices have three edges, let adjacent kernel rows have inner product above `-1`, and let

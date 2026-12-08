@@ -11,12 +11,9 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.CompileCuttingPla
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.RupRefutation
 public import Mathlib.Data.List.MinMax
--- `import all`: the constructions run `soli` and `solx` steps, unfolding the unexposed `stepTop`
--- and `State.log` and the private `State.addCore`, `State.improve` and `lowerTo`, and read the
--- input database back through the private `holds_of_allHold_initDb`.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Completeness
 import Mathlib.Data.Set.Finite.List
+import Batteries.Data.List.Pairwise
 
 /-!
 # Completeness of the VeriPB kernel checker

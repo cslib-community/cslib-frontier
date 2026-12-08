@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Basic
-public import CslibFrontier.Foundations.Data.List.Perm
+import CslibFrontier.Foundations.Data.List.Perm
 
 /-!
 # Forest mathematics of Fibonacci-heap consolidation

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 public import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.List.Flatten
 
 /-! Tests of `enc_structure`. -/
 
@@ -487,10 +488,10 @@ enc_structure eSizedLetJunk (Carrier : ℕ → Type) (encode : ∀ n, Carrier n 
 run_meta do
   for decl in [``eJunkPointFields, ``eJunkSizedFields, ``eSizedLetJunkFields, ``ePointFields,
       ``eElementFields] do
-    unless ← Batteries.Tactic.Lint.shouldBeLinted `unusedArguments decl do
+    unless ← Batteries.Linter.shouldBeLinted `unusedArguments decl do
       throwError "{decl} is marked nolint unusedArguments"
   for decl in [``eSizedFields, ``eSizedShadowFields] do
-    if ← Batteries.Tactic.Lint.shouldBeLinted `unusedArguments decl then
+    if ← Batteries.Linter.shouldBeLinted `unusedArguments decl then
       throwError "{decl} is not marked nolint unusedArguments"
 
 -- A parameter named like a field that a dependent word reads would be captured by the field.

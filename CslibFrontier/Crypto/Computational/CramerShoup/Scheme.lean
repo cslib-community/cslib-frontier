@@ -20,10 +20,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
@@ -1532,6 +1530,14 @@ noncomputable def cramerShoupGame4
     else
       PMF.pure false
 
+private theorem exists_encode_selected_msg {isElem : F.Desc × List Bool → Bool}
+    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
+    {d : F.Desc} {m₀ m₁ : List Bool} (bit : Bool)
+    (hvalid : (isElem (d, m₀) && isElem (d, m₁)) = true) :
+    ∃ mElem : F.Carrier d, F.encode d mElem = if bit then m₁ else m₀ := by
+  rcases Bool.and_eq_true_iff.mp hvalid with ⟨h0, h1⟩
+  exact (hmem d _).mp (by cases bit <;> assumption)
+
 /-- **Game 3.5 $\to$ Game 4 bound**: replacing `cramerShoupCollisionPhase2Reply` with
 `cramerShoupDHPhase2Reply` changes the game advantage by at most `Q₂ / m` whenever Phase 2 makes at
 most `Q₂` queries on every honest Phase 1 state and challenge ciphertext. -/
@@ -1558,10 +1564,7 @@ theorem advantage_cramerShoupGame3Half_game4_le
   by_cases hvalid : (isElem (d, encodeMsg (d, choiceOut.1.msg₀)) &&
       isElem (d, encodeMsg (d, choiceOut.1.msg₁))) = true
   · simp only [hvalid, ↓reduceIte]
-    have hm_mem : isElem (d, if bit then encodeMsg (d, choiceOut.1.msg₁)
-        else encodeMsg (d, choiceOut.1.msg₀)) = true := by
-      rcases Bool.and_eq_true_iff.mp hvalid with ⟨h0, h1⟩; cases bit <;> assumption
-    obtain ⟨mElem, hmElem⟩ := (hmem d _).mp hm_mem
+    obtain ⟨mElem, hmElem⟩ := F.exists_encode_selected_msg hmem bit hvalid
     let v := F.encode d (β • F.generator d); let w := F.encode d (γ • F.generator d)
     let m_msg :=
       if bit then encodeMsg (d, choiceOut.1.msg₁)
@@ -1571,14 +1574,8 @@ theorem advantage_cramerShoupGame3Half_game4_le
     let ρ := F.cramerShoupHashMod H d (encBits4 (v, w, e, ad))
     let ct₀ (ξ : ZMod (F.order d)) :=
       encBits4 (v, w, e, F.encode d ((β * (δ₁ + ρ * δ₂) + (γ - α * β) * ξ) • F.generator d))
-    have hshift_one (f : ZMod (F.order d) → ZMod (F.order d) → Game) :
-        (U.bind fun τ₁ => U.bind fun τ₂ => f τ₁ τ₂) =
-        U.bind fun ξ => U.bind fun τ₂ => f (ξ - ρ * τ₂) τ₂ := by
-      rw [PMF.bind_comm]; conv_rhs => rw [PMF.bind_comm]
-      exact congrArg _ (funext fun τ₂ =>
-        (PMF.uniformOfFintype_bind_sub_right (ρ * τ₂) (fun τ₁ => f τ₁ τ₂)).symm)
-    conv_lhs => enter [1]; rw [hshift_one]
-    conv_lhs => enter [2]; rw [hshift_one]
+    conv_lhs => enter [1]; rw [← PMF.uniformOfFintype_bind_bind_sub_right U (fun τ₂ => ρ * τ₂)]
+    conv_lhs => enter [2]; rw [← PMF.uniformOfFintype_bind_bind_sub_right U (fun τ₂ => ρ * τ₂)]
     peel_binds ξ
     have hct_eq : ∀ τ₂ : ZMod (F.order d),
         F.encodeCramerShoupChallenge H d
@@ -1715,15 +1712,12 @@ theorem advantage_cramerShoupGame4_game5_le
     (PMF.bind_comm μ μ f).trans ((congrArg _ (funext h)).trans (PMF.bind_comm μ μ g).symm)
   refine congrArg _ (funext fun δ =>
     hswap fun δ₁ => hswap fun τ₁ => hswap fun δ₂ => hswap fun τ₂ => ?_)
-  rw [bind_runStatelessOracle_comm, bind_runStatelessOracle_comm]
+  pmf_hoist [bind_runStatelessOracle_comm] (runStatelessOracle _ _)
   refine congrArg _ (funext fun choice => ?_)
   by_cases hvalid : (isElem (d, encodeMsg (d, choice.msg₀)) &&
       isElem (d, encodeMsg (d, choice.msg₁))) = true
   · simp only [hvalid, ↓reduceIte]
-    have hm_mem : isElem (d, if bit then encodeMsg (d, choice.msg₁)
-        else encodeMsg (d, choice.msg₀)) = true := by
-      rcases Bool.and_eq_true_iff.mp hvalid with ⟨h0, h1⟩; cases bit <;> assumption
-    obtain ⟨mElem, hmElem⟩ := (hmem d _).mp hm_mem
+    obtain ⟨mElem, hmElem⟩ := F.exists_encode_selected_msg hmem bit hvalid
     let v := F.encode d (β • F.generator d); let w := F.encode d (γ • F.generator d)
     let ad := encodeAD (d, choice.ad)
     let k (e_elem : F.Carrier d) : Game :=

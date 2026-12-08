@@ -301,10 +301,6 @@ theorem exists_bivariate_locator_mul_slices [DecidableEq F] (A B : Finset F) (ro
     rw [map_evalRingHom_eval, hN x hx y hy]
     exact hagree x hx y hy
 
-private theorem natDegree_le_pred_of_degree_lt {R : Type*} [Semiring R] {p : R[X]} {d : ℕ}
-    (h : p.degree < d) : p.natDegree ≤ d - 1 :=
-  natDegree_le_pred (natDegree_le_of_degree_le h.le) (coeff_eq_zero_of_degree_lt h)
-
 /-- If the row and column fits disagree at fewer than `eX * eY` grid points, the
 same bivariate polynomial fits all but at most `eY - 1` rows and `eX - 1` columns,
 provided the two interpolant degree bounds divided by the corresponding grid sizes

@@ -1204,7 +1204,7 @@ theorem staticAdvantage_singleDeliver_predictableKey_fresh_eq (P : Protocol) (n 
       (2 ^ P.keyLength n : ℝ≥0)⁻¹ := by
     rw [h1, Game.succProbability, eval_fresh_eq_inv_pow hk₀]
     rw [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
-  rw [Protocol.staticAdvantage, Game.advantage, NNReal.nndist_eq, hsucc0, hsucc1]
+  rw [Protocol.staticAdvantage, Game.advantage, NNReal.nnDist_eq, hsucc0, hsucc1]
   have hinv_le : (2 ^ P.keyLength n : ℝ≥0)⁻¹ ≤ 1 := by
     have hpow : (1 : ℝ≥0) ≤ 2 ^ P.keyLength n := one_le_pow₀ (by norm_num)
     exact inv_le_one_of_one_le₀ hpow

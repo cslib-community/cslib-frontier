@@ -8,14 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.RootError
-public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.Saturation
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.GateClosure
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SentinelRelative
+import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.Saturation
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SaturatedRoot
 import Mathlib.Algebra.Order.Group.MinMax
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Relative stability of actual polynomial row outputs

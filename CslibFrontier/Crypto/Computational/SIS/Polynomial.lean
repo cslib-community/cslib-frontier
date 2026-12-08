@@ -111,19 +111,11 @@ private theorem negacyclicLinearEquiv_mul (hn : n ≠ 0) (a b : Fin n → R) :
   rw [Finset.mul_sum]
   exact Finset.sum_congr rfl fun _ _ => by ring
 
-private theorem negacyclicLinearEquiv_one (hn : n ≠ 0) :
-    negacyclicLinearEquiv hn (1 : Negacyclic R n).coeffs = 1 := by
-  let : NeZero n := ⟨hn⟩
-  rw [negacyclicLinearEquiv_apply, Fintype.sum_eq_single 0 fun i hi => by
-    simp [Negacyclic.coeffs_one, Fin.val_eq_zero_iff, hi]]
-  simp [Negacyclic.coeffs_one]
-
 /-- For positive `n`, `Negacyclic R n` is Mathlib's canonical quotient `R[X]/(X^n + 1)`: an
 element is the polynomial with its coefficients, taken modulo `X^n + 1`. -/
 noncomputable def negacyclicEquiv (hn : n ≠ 0) :
     Negacyclic R n ≃ₐ[R] AdjoinRoot ((X : R[X]) ^ n + 1) :=
   AlgEquiv.ofLinearEquiv ((coeffsLinearEquiv R).trans (negacyclicLinearEquiv hn))
-    (negacyclicLinearEquiv_one hn)
     (fun a b => negacyclicLinearEquiv_mul hn a.coeffs b.coeffs)
 
 /-- The quotient representative is the usual polynomial evaluation at the residue of `X`. -/
@@ -136,6 +128,6 @@ theorem negacyclicEquiv_apply (hn : n ≠ 0) (a : Negacyclic R n) :
 theorem negacyclicEquiv_mulVec (hn : n ≠ 0) {d k : ℕ}
     (A : Matrix (Fin d) (Fin k) (Negacyclic R n)) (z : Fin k → Negacyclic R n) :
     negacyclicEquiv hn ∘ (A *ᵥ z) = A.map (negacyclicEquiv hn) *ᵥ (negacyclicEquiv hn ∘ z) :=
-  funext fun i => RingHom.map_mulVec (negacyclicEquiv hn).toRingEquiv.toRingHom A z i
+  funext fun i => RingHom.map_mulVec (negacyclicEquiv (R := R) hn).toRingEquiv.toRingHom A z i
 
 end Cslib.Crypto

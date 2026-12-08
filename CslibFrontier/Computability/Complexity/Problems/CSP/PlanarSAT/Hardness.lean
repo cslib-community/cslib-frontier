@@ -194,7 +194,7 @@ private theorem reduces_distinctRows (encRel : Rel â†ª List Bool) (arity : Rel â
       (CSP.admitsScopeFaceDrawing_iff_ordered_incidence F).mpr
       ((recoverCSP_exists_iff F).mp (Option.isSome_iff_exists.mp h))
     have hretained : CSP.AdmitsScopeFaceDrawing (eraseRepeatedRows F) :=
-      hplan.of_sublist (List.eraseDupsBy_sublist F)
+      hplan.of_sublist (List.eraseDupsBy_sublist (l := F))
     have hnodup : (eraseRepeatedRows F).Nodup := List.nodup_eraseDupsBy_eq F
     rw [ite_eq_left h, Set.mem_inter_iff, mem_iff_scopeFaceDrawing arity sem F,
       mem_iff_scopeFaceDrawing arity sem (eraseRepeatedRows F), eraseRepeatedRows_mem_cspsat]
