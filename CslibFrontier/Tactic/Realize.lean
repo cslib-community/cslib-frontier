@@ -2744,7 +2744,7 @@ def closeFromDomain (g : MVarId) : MetaM Bool := g.withContext do
 
 open Lean Elab Tactic in
 /-- Close the main goal when it is a conjunct of the domain hypothesis `h` (`closeFromDomain`). -/
-elab "realize_close_domain" : tactic => do
+elab (name := evalRealizeCloseDomain) "realize_close_domain" : tactic => do
   unless ← closeFromDomain (← getMainGoal) do throwError "realize_close_domain: no conjunct"
   replaceMainGoal []
 
