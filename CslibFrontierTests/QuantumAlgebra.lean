@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.PCP.TwoProverGame.Tsirelson
+import CslibFrontier.Foundations.Quantum.Algebra.Tsirelson
 
 /-! # States, measurements and commuting-operator strategies
 

@@ -9,12 +9,15 @@ module
 public import CslibFrontier.Tactic.PPT
 import all CslibFrontier.Tactic.PolyTime
 
-/-! # Shared classification of imported plain-search rules
+/-! # Shared classification and filtered-table caching for plain search
 
-`polytime` and `ppt` classify each imported rule once per file (#1155), not once per call. These
-controls check that this classification gives the answers a fresh one gives, that local attribute
-changes keep each call's outcome, and that the per-call cost stays below its old floor.
-`ppt` failures name the subterm they could not certify, like `polytime` failures.
+`polytime` and `ppt` classify each imported rule once per file (#1155), not once per call, and
+cache the filtered `fun_prop` theorem and property tables once per invocation across constructor
+leaves, fast-path fallback, and Aesop search nodes (#5976). These controls check that shared
+classification gives the answers a fresh one gives, that local attribute changes keep each call's
+outcome, that per-invocation filtered tables survive backtracking and invalidate on mid-tactic
+environment changes, that the per-call cost stays below its old floor, and that `ppt` failures
+name the subterm they could not certify.
 -/
 
 open Lean Meta Elab Tactic Turing.MultiTapeTM Cslib.Tactic.PolyTime
@@ -175,5 +178,60 @@ example (missingSampler : List Bool → Cslib.ProbComp Bool) :
   check_ppt_failure (Cslib.Probability.IsPPTOn encBits encBool missingSampler)
     naming "missingSampler"
   rfl
+
+/-- Check that `PlainRuleCache.funPropTables` populates lazily on first use, survives tactic-state
+backtracking (`saveState`/`restore`), matches a fresh filter, and invalidates when `fun_prop`
+extension scopes change mid-invocation. -/
+private meta def checkFunPropTableCache : TacticM Unit :=
+  Internal.withPlainRuleMemo do
+    let env ← getEnv
+    let some memo := rawPremiseCache.getState env | throwError "no classification memo"
+    let some cacheRef := memo.funPropTables | throwError "no per-invocation fun_prop table cache"
+    if (← cacheRef.get).isSome then
+      throwError "fun_prop table cache should start empty before first use"
+    let baseKey := plainFunPropKey env
+    -- Snapshot before first population so backtracking genuinely tests that `saved.restore`
+    -- does not discard the cached tables populated inside the branch.
+    let saved ← saveState
+    let (mor, decls?) ← getPlainFunPropTables
+    let some cached ← cacheRef.get | throwError "fun_prop table cache was not populated"
+    unless cached.key == baseKey do
+      throwError "cached fun_prop table key does not match environment"
+    let freshMor ← plainGeneralTheorems (Mathlib.Meta.FunProp.morTheoremsExt.getState env)
+    let freshDecls? ← plainFunPropDecls? (Mathlib.Meta.FunProp.funPropDeclsExt.getState env)
+    unless mor.theorems.tries.size == freshMor.theorems.tries.size &&
+        decls?.isSome == freshDecls?.isSome do
+      throwError "cached filtered fun_prop tables disagree with fresh filtering"
+    -- Backtracking restores the pre-population state while retaining the populated cache.
+    saved.restore
+    let some memoAfter := rawPremiseCache.getState (← getEnv)
+      | throwError "classification memo missing after backtracking"
+    let some cacheRefAfter := memoAfter.funPropTables
+      | throwError "per-invocation fun_prop table cache missing after backtracking"
+    let some afterBacktrack ← cacheRefAfter.get
+      | throwError "fun_prop table cache was cleared across backtracking"
+    unless afterBacktrack.key == baseKey do
+      throwError "fun_prop table cache key changed across backtracking"
+    -- A mid-invocation scope push invalidates the key and refreshes the cache.
+    let pushedEnv := Mathlib.Meta.FunProp.morTheoremsExt.pushScope env
+    withEnv pushedEnv do
+      let _ ← getPlainFunPropTables
+      let some refreshed ← cacheRef.get | throwError "cache missing after scope push"
+      unless refreshed.key.morStackDepth == baseKey.morStackDepth + 1 do
+        throwError "fun_prop table cache did not invalidate on mid-tactic scope push"
+    -- Returning to the outer environment invalidates back to the base key.
+    let _ ← getPlainFunPropTables
+    let some restored ← cacheRef.get | throwError "cache missing after leaving scope push"
+    unless restored.key == baseKey do
+      throwError "fun_prop table cache did not refresh back to base key"
+
+elab (name := checkFunPropTableCacheTactic) "check_fun_prop_table_cache" : tactic =>
+  checkFunPropTableCache
+
+local allow_unused_tactic checkFunPropTableCacheTactic
+
+example : True := by
+  check_fun_prop_table_cache
+  trivial
 
 end CslibFrontierTests.PolyTimeRuleClassCache

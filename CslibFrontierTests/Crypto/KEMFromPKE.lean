@@ -96,7 +96,7 @@ theorem advantage_encryptKeyEncaps_revealing (n : ℕ) :
     decide_true, PMF.bind_const, Game.advantage, Game.succProbability, PMF.bind_apply,
     PMF.uniformOfFintype_apply,
     Fintype.card_bool, tsum_bool]
-  norm_num [NNReal.nndist_eq]
+  norm_num [NNReal.nnDist_eq]
   rw [ENNReal.toNNReal_add] <;>
     norm_num [ENNReal.toNNReal_add, ENNReal.toNNReal_mul, ENNReal.toNNReal_inv,
       ENNReal.toNNReal_ofNat, ENNReal.mul_eq_top, ENNReal.inv_eq_top]

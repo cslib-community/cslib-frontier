@@ -106,9 +106,10 @@ theorem logb_le_rpow_of_ge_pow {γ : ℝ} (hγ : 0 < γ) {n : ℕ}
   have hq_ge : 2 * M + 2 ≤ q := (Nat.le_div_iff_mul_le (by positivity)).mpr
     (by rw [mul_comm]; exact hL_ge)
   have hL1_le : L + 1 ≤ (2 * M + 1) * (q + 1) := by
-    have hdiv := Nat.div_add_mod L (2 * M)
-    have hmod := Nat.mod_lt L (show 0 < 2 * M by positivity)
-    dsimp only [q] at *; nlinarith
+    have hmod := Nat.mod_lt L (show 0 < 2 * M by omega)
+    calc L + 1 = 2 * M * q + L % (2 * M) + 1 := by rw [Nat.div_add_mod]
+      _ ≤ 2 * M * (q + 1) := by rw [Nat.mul_add, Nat.mul_one]; omega
+      _ ≤ (2 * M + 1) * (q + 1) := Nat.mul_le_mul_right _ (Nat.le_succ _)
   have hL1_pow : L + 1 ≤ 2 ^ (2 * q) := by
     have h2M_pow : 2 * M + 1 ≤ 2 ^ q :=
       (Nat.lt_two_pow_self (n := 2 * M)).trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega))
@@ -134,6 +135,36 @@ theorem logb_le_rpow_of_ge_pow {γ : ℝ} (hγ : 0 < γ) {n : ℕ}
   exact hlog_lt.trans
     ((Nat.cast_le (α := ℝ).mpr hL1_pow).trans (by push_cast; exact hrpow1.trans hrpow2))
 
+/-- Lower bound `(iterLog (ℓ + 1) n) / 4 ≤ log₂(fanout (ℓ + 1))` for `iterLogMetaTree` whenever
+`71 ≤ iterLog (ℓ + 1) n`. -/
+private theorem quarter_iterLog_le_logb_fanout_iterLogMetaTree {n k' c_tree ℓ : ℕ}
+    (hℓ : 1 ≤ ℓ) (hx71 : 71 ≤ Nat.iterLog (ℓ + 1) n) :
+    (Nat.iterLog (ℓ + 1) n : ℝ) / 4 ≤
+      Real.logb 2 ((iterLogMetaTree n k' c_tree).fanout (ℓ + 1)) := by
+  set x := Nat.iterLog (ℓ + 1) n
+  set q := x / 3
+  have hy71 : 71 ≤ Nat.iterLog ℓ n := hx71.trans (Nat.iterLog_anti_left n (Nat.le_succ ℓ))
+  have h8q : 8 * q ≤ 2 ^ q := eight_mul_le_two_pow (by dsimp [q]; omega)
+  have hpow_y : 2 ^ x ≤ Nat.iterLog ℓ n :=
+    Nat.pow_log_le_self 2 (Nat.ne_of_gt (lt_of_lt_of_le (by decide) hy71))
+  have hmul_pow : 2 * x * 2 ^ q ≤ Nat.iterLog ℓ n :=
+    calc 2 * x * 2 ^ q ≤ (8 * q) * 2 ^ q := Nat.mul_le_mul_right _ (by dsimp [q]; omega)
+      _ ≤ 2 ^ q * 2 ^ q := Nat.mul_le_mul_right _ h8q
+      _ = 2 ^ (2 * q) := by rw [← Nat.pow_add, two_mul]
+      _ ≤ 2 ^ x := Nat.pow_le_pow_right Nat.two_pos (by dsimp [q]; omega)
+      _ ≤ Nat.iterLog ℓ n := hpow_y
+  have hpow_le_F : 2 ^ q ≤ (iterLogMetaTree n k' c_tree).fanout (ℓ + 1) := by
+    have hdiv_ge : 2 ^ q ≤ Nat.iterLog ℓ n / (2 * x) :=
+      (Nat.le_div_iff_mul_le (by omega)).mpr (by rw [mul_comm]; exact hmul_pow)
+    have hd1 : (ℓ - 1) + 1 = ℓ := Nat.sub_add_cancel hℓ
+    have hidx : ℓ + 1 = (ℓ - 1) + 2 := (congrArg (· + 1) hd1).symm
+    rw [iterLogMetaTree_fanout, hidx]
+    simp only [iterLogFanout, hd1, ← hidx]
+    exact (hdiv_ge.trans (_root_.le_max_right _ _)).trans (Nat.le_mul_of_pos_left _ Nat.two_pos)
+  have hx_r : (x : ℝ) ≤ 4 * (q : ℝ) := by
+    exact_mod_cast (show x ≤ 4 * q by clear h8q; dsimp [q]; omega)
+  linarith only [hx_r, real_le_logb_of_two_pow_le hpow_le_F]
+
 /-- Shared `iterLogMetaTree` structural bounds across Theorems 1.1 and 1.3(1). -/
 theorem iterLog_tree_bounds {γ c_R : ℝ} (hγ : 0 < γ) (hγ1 : γ ≤ 1) (hcR : 0 ≤ c_R)
     {c_tree s_off n U k k' : ℕ}
@@ -157,144 +188,100 @@ theorem iterLog_tree_bounds {γ c_R : ℝ} (hγ : 0 < γ) (hγ1 : γ ≤ 1) (hcR
             (γ / 2) * ((iterLogMetaTree n k' c_tree).blockSize ℓ : ℝ) * Real.logb 2 U) := by
   generalize hs_def : Nat.logStar (max 71 (4 * c_tree * (4 * c_tree + 71))) = s at hs_off
   have hM_le_tw : max 71 (4 * c_tree * (4 * c_tree + 71)) ≤ Nat.twoTower (s + 1) :=
-    (Nat.logStar_le_iff.mp (hs_def.le)).trans (Nat.twoTower_lt_twoTower_succ s).le
+    (Nat.logStar_le_iff.mp hs_def.le).trans (Nat.twoTower_lt_twoTower_succ s).le
   have hct_808 : 808 * (c_R + 1) ≤ (c_tree : ℝ) := by
     linarith only [(div_le_iff₀ hγ).mp hct_ceil,
       mul_le_mul_of_nonneg_left hγ1 (Nat.cast_nonneg (α := ℝ) c_tree)]
-  have hk_le_fls : k ≤ (Nat.floorLogStar n - 1) + 2 := by
-    have h1 := Nat.logStar_le_floorLogStar_add_one n; omega
+  have := Nat.logStar_le_floorLogStar_add_one n
   have hH_ge : 2 ≤ k' - s_off := by omega
-  have hk_r : (k : ℝ) / 4 ≤ ((k' - s_off - 1 : ℕ) : ℝ) := by
-    rw [div_le_iff₀ (by norm_num)]; exact_mod_cast (by omega : k ≤ (k' - s_off - 1) * 4)
-  have hH1_logU : ((k' - s_off - 1 : ℕ) : ℝ) ≤ Real.logb 2 U :=
-    (Nat.cast_le.mpr (by omega : k' - s_off - 1 ≤ Nat.floorLogStar n - 1)).trans
-      (floorLogStar_sub_one_le_logb hn hnU)
   have hiter_k'_gt1 : 1 < Nat.iterLog k' n := Nat.lt_floorLogStar_iff.mp (by omega)
-  have hmax_le : max (Nat.iterLog k n) 1 ≤ Nat.iterLog k' n :=
-    max_le (Nat.iterLog_anti_left n (by omega)) (by omega)
   have h2n_le : 2 * Nat.iterLog 1 n ≤ 2 * n * Nat.iterLog k' n :=
     (Nat.mul_le_mul_left 2 (Nat.iterLog_le_self 1 n)).trans (Nat.le_mul_of_pos_right _ (by omega))
   have hH_le_height : k' - s_off ≤ (iterLogMetaTree n k' c_tree).height := by
-    have h2log1 : 2 * Nat.iterLog 1 n ≤ c_tree * n * Nat.iterLog k' n :=
-      h2n_le.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right n (by omega)))
-    have hh := le_height_iterLogMetaTree_add (c := c_tree) hn (by omega) h2log1
+    have hh := le_height_iterLogMetaTree_add (c := c_tree) hn (by omega)
+      (h2n_le.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right n (by omega))))
     rw [hs_def] at hh; omega
   clear hs_def
   generalize hT_def : iterLogMetaTree n k' c_tree = T at hH_le_height ⊢
   have hb1_mul : (c_tree - 2) * n * Nat.iterLog k' n ≤ T.blockSize 1 * Nat.iterLog 1 n := by
     have hm := mul_iterLog_le_blockSize_one_add_iterLogMetaTree hn k' c_tree
-    rw [hT_def, Nat.mul_assoc] at hm
-    rw [Nat.mul_assoc] at h2n_le
-    rw [Nat.mul_assoc, Nat.sub_mul]; omega
+    rw [hT_def, Nat.mul_assoc] at hm; rw [Nat.mul_assoc] at h2n_le; rw [Nat.mul_assoc, Nat.sub_mul]
+    omega
   have hn_le_b1 : (n : ℝ) ≤ (T.blockSize 1 : ℝ) * Real.logb 2 n := by
-    have h1 : n ≤ T.blockSize 1 * Nat.iterLog 1 n :=
-      (Nat.le_mul_of_pos_left n (by omega : 0 < c_tree - 2)).trans
-        ((Nat.le_mul_of_pos_right _ (by omega)).trans hb1_mul)
-    have h2 : (n : ℝ) ≤ (T.blockSize 1 : ℝ) * (Nat.log 2 n : ℝ) := by
+    have h1 : (n : ℝ) ≤ (T.blockSize 1 : ℝ) * (Nat.log 2 n : ℝ) := by
       simpa only [Nat.iterLog_succ, Nat.iterLog_zero, Nat.cast_mul] using
-        (Nat.cast_le (α := ℝ).mpr h1)
-    exact h2.trans (mul_le_mul_of_nonneg_left (Real.natLog_le_logb n 2) (Nat.cast_nonneg _))
-  refine ⟨hH_ge, hk_r, hH1_logU, by exact_mod_cast hmax_le, hn_le_b1, fun ℓ hℓ => ?_⟩
-  have hℓ_ge : 1 ≤ ℓ := (Finset.mem_Ico.mp hℓ).1
-  have hℓ1_le_H : ℓ + 1 ≤ k' - s_off := (Finset.mem_Ico.mp hℓ).2
-  have hblock_half : T.blockSize (ℓ + 1) ≤ n / 2 :=
-    hT_def ▸ (le_height_iterLogMetaTree_iff hn k' c_tree (ℓ + 1)).mp
-      (hℓ1_le_H.trans (hT_def ▸ hH_le_height))
-  have hF_lo : 2 ^ 64 ≤ T.fanout (ℓ + 1) := by
-    rw [← hT_def]; exact two_pow_le_fanout_iterLogMetaTree n k' c_tree (by omega)
-  have hx_ge_M : max 71 (4 * c_tree * (4 * c_tree + 71)) ≤ Nat.iterLog (ℓ + 1) n := by
-    refine hM_le_tw.trans ?_
-    by_contra hlt; push Not at hlt
-    have hle1 : Nat.iterLog s (Nat.iterLog (ℓ + 1) n) ≤ 1 :=
-      Nat.iterLog_le_one_iff_lt_twoTower.mpr hlt
-    have hstep_le : (s + 1) + (ℓ + 1) ≤ k' := by clear hF_lo; omega
-    have h0 : Nat.iterLog ((s + 1) + (ℓ + 1)) n = 0 := by
-      rw [Nat.iterLog_add, Nat.iterLog_succ]
-      rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hle1 with hz | ho <;> [rw [hz]; rw [ho]] <;> rfl
-    have hle0 := (Nat.iterLog_anti_left n hstep_le).trans_eq h0
-    clear hF_lo; omega
-  have hx71 : 71 ≤ Nat.iterLog (ℓ + 1) n := (_root_.le_max_left 71 _).trans hx_ge_M
-  have hy71 : 71 ≤ Nat.iterLog ℓ n := hx71.trans (Nat.iterLog_anti_left n (Nat.le_succ ℓ))
-  have hx_ge_ct : c_tree ≤ Nat.iterLog (ℓ + 1) n := by
-    have h1 : c_tree ≤ 4 * c_tree * (4 * c_tree + 71) :=
-      (Nat.le_mul_of_pos_left _ (by decide)).trans
-        (Nat.le_mul_of_pos_right _ (by clear hF_lo; omega))
-    exact (h1.trans (_root_.le_max_right 71 _)).trans hx_ge_M
+        (Nat.cast_le (α := ℝ).mpr ((Nat.le_mul_of_pos_left n (by omega : 0 < c_tree - 2)).trans
+          ((Nat.le_mul_of_pos_right _ (by omega)).trans hb1_mul)))
+    exact h1.trans (mul_le_mul_of_nonneg_left (Real.natLog_le_logb n 2) (Nat.cast_nonneg _))
   have hlog1_logU : (Nat.iterLog 1 n : ℝ) ≤ Real.logb 2 U := by
     simpa only [Nat.iterLog_succ, Nat.iterLog_zero, Nat.cast_ofNat] using
-      (Real.natLog_le_logb n 2).trans
-        (Real.logb_le_logb_of_le (by norm_num)
-          (by exact_mod_cast (show 0 < n by clear hF_lo; omega)) (by exact_mod_cast hnU))
-  have hF_hi : (T.fanout (ℓ + 1) : ℝ) ≤ (γ / 2) * Real.logb 2 U := by
-    have hfm := fanout_mul_iterLog_le_iterLogMetaTree n k' c_tree
-      (show 2 ≤ ℓ + 1 by clear hF_lo; omega) hx71
+      (Real.natLog_le_logb n 2).trans (Real.logb_le_logb_of_le one_lt_two
+        (Nat.cast_pos.mpr (by omega)) (Nat.cast_le.mpr hnU))
+  have hct_sub : ((c_tree - 2 : ℕ) : ℝ) = (c_tree : ℝ) - 2 := by
+    rw [Nat.cast_sub (by omega)]; norm_num
+  have hct_r : 4 * c_R / γ ≤ ((c_tree - 2 : ℕ) : ℝ) := by
+    have h2γ : 2 ≤ 8 / γ := (le_div_iff₀ hγ).mpr (by linarith only [hγ1])
+    have hdiv : 4 * c_R / γ + 8 / γ ≤ 808 * (c_R + 1) / γ :=
+      (add_div _ _ _).symm.trans_le (div_le_div_of_nonneg_right (by linarith only [hcR]) hγ.le)
+    linarith only [hct_sub, h2γ, hdiv, hct_ceil]
+  have hblock_mul (r : ℕ) (hr1 : 1 ≤ r) (hr71 : 71 ≤ Nat.iterLog r n) :
+      ((c_tree - 2 : ℕ) : ℝ) * (n : ℝ) * (Nat.iterLog k' n : ℝ) ≤
+        2 * ((T.blockSize r : ℝ) * (Nat.iterLog r n : ℝ)) := by
+    have htel := blockSize_one_mul_iterLog_le_two_mul_iterLogMetaTree n k' c_tree hr1 hr71
+    rw [hT_def] at htel
+    exact_mod_cast hb1_mul.trans htel
+  refine ⟨hH_ge, (div_le_iff₀ (by norm_num)).mpr
+      (by exact_mod_cast (by omega : k ≤ (k' - s_off - 1) * 4)),
+    (Nat.cast_le.mpr (by omega : k' - s_off - 1 ≤ Nat.floorLogStar n - 1)).trans
+      (floorLogStar_sub_one_le_logb hn hnU),
+    Nat.cast_le.mpr (max_le (Nat.iterLog_anti_left n (by omega)) (by omega)), hn_le_b1,
+    fun ℓ hℓ => ?_⟩
+  obtain ⟨hℓ_ge, hℓ1_le_H⟩ := Finset.mem_Ico.mp hℓ
+  have hF_lo : 2 ^ 64 ≤ T.fanout (ℓ + 1) :=
+    hT_def ▸ two_pow_le_fanout_iterLogMetaTree n k' c_tree (by omega)
+  have hx_ge_M : max 71 (4 * c_tree * (4 * c_tree + 71)) ≤ Nat.iterLog (ℓ + 1) n := by
+    have h1 : 1 < Nat.iterLog (s + (ℓ + 1)) n :=
+      hiter_k'_gt1.trans_le (Nat.iterLog_anti_left n (by clear hF_lo; omega))
+    rw [Nat.iterLog_add, ← not_le, Nat.iterLog_le_one_iff_lt_twoTower, not_lt] at h1
+    exact hM_le_tw.trans h1
+  have hx71 : 71 ≤ Nat.iterLog (ℓ + 1) n := (_root_.le_max_left 71 _).trans hx_ge_M
+  have hy71 : 71 ≤ Nat.iterLog ℓ n := hx71.trans (Nat.iterLog_anti_left n (Nat.le_succ ℓ))
+  have hx_ge_ct : c_tree ≤ Nat.iterLog (ℓ + 1) n :=
+    ((Nat.le_mul_of_pos_left _ (by decide)).trans
+      (Nat.le_mul_of_pos_right _ (by clear hF_lo; omega))).trans
+      ((_root_.le_max_right 71 _).trans hx_ge_M)
+  set R := c_R * (n : ℝ) * (Nat.iterLog k' n : ℝ)
+  refine ⟨hT_def ▸ (le_height_iterLogMetaTree_iff hn k' c_tree (ℓ + 1)).mp
+      ((Nat.succ_le_of_lt hℓ1_le_H).trans (hT_def ▸ hH_le_height)), hF_lo, ?_, ?_, ?_⟩
+  · have hfm := fanout_mul_iterLog_le_iterLogMetaTree n k' c_tree (by clear hF_lo; omega) hx71
     rw [hT_def, Nat.add_sub_cancel] at hfm
-    have hfm1 : T.fanout (ℓ + 1) * Nat.iterLog (ℓ + 1) n ≤ Nat.iterLog 1 n :=
-      hfm.trans (Nat.iterLog_anti_left n hℓ_ge)
     have h2_div : 2 / γ ≤ (Nat.iterLog (ℓ + 1) n : ℝ) :=
-      ((div_le_div_of_nonneg_right (by linarith) hγ.le).trans hct_ceil).trans
-        (by exact_mod_cast hx_ge_ct)
+      ((div_le_div_of_nonneg_right (by linarith only [hcR]) hγ.le).trans hct_ceil).trans
+        (Nat.cast_le.mpr hx_ge_ct)
     have hmul : (T.fanout (ℓ + 1) : ℝ) * (2 / γ) ≤ Real.logb 2 U :=
       (mul_le_mul_of_nonneg_left h2_div (Nat.cast_nonneg _)).trans
-        (by rw [← Nat.cast_mul]; exact (Nat.cast_le.mpr hfm1).trans hlog1_logU)
+        (by rw [← Nat.cast_mul]; exact (Nat.cast_le.mpr
+          (hfm.trans (Nat.iterLog_anti_left n hℓ_ge))).trans hlog1_logU)
     exact ((le_div_iff₀ (div_pos zero_lt_two hγ)).mpr hmul).trans_eq (by field_simp)
-  have hct_sub : ((c_tree - 2 : ℕ) : ℝ) = (c_tree : ℝ) - 2 := by
-    rw [Nat.cast_sub (by clear hF_lo; omega)]; norm_num
-  set R := c_R * (n : ℝ) * (Nat.iterLog k' n : ℝ)
-  have hR_in : R ≤ (γ / 2) * (T.blockSize ℓ : ℝ) * Real.logb 2 U := by
-    have htel := blockSize_one_mul_iterLog_le_two_mul_iterLogMetaTree n k' c_tree hℓ_ge hy71
-    rw [hT_def] at htel
-    have h1 : (c_tree - 2) * n * Nat.iterLog k' n ≤ 2 * (T.blockSize ℓ * Nat.iterLog 1 n) :=
-      (hb1_mul.trans htel).trans
-        (Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left _ (Nat.iterLog_anti_left n hℓ_ge)))
-    have hct_r : 4 * c_R / γ ≤ ((c_tree - 2 : ℕ) : ℝ) := by
-      have h2γ : 2 ≤ 8 / γ := by rw [le_div_iff₀ hγ]; linarith
-      have : 4 * c_R / γ + 8 / γ ≤ 808 * (c_R + 1) / γ :=
-        (add_div _ _ _).symm.trans_le (div_le_div_of_nonneg_right (by linarith) hγ.le)
-      linarith
-    have hmul : R * (4 / γ) ≤ 2 * ((T.blockSize ℓ : ℝ) * Real.logb 2 U) := by
+  · have hmul1 : 800 * R ≤ 2 * ((T.blockSize (ℓ + 1) : ℝ) * (Nat.iterLog (ℓ + 1) n : ℝ)) :=
+      calc 800 * R = (800 * c_R) * (n : ℝ) * (Nat.iterLog k' n : ℝ) := by dsimp [R]; ring
+        _ ≤ ((c_tree - 2 : ℕ) : ℝ) * (n : ℝ) * (Nat.iterLog k' n : ℝ) := by
+            gcongr; linarith only [hct_sub, hct_808, hcR]
+        _ ≤ 2 * ((T.blockSize (ℓ + 1) : ℝ) * (Nat.iterLog (ℓ + 1) n : ℝ)) :=
+            hblock_mul (ℓ + 1) (Nat.le_add_left 1 ℓ) hx71
+    have hmul2 := mul_le_mul_of_nonneg_left
+      (hT_def ▸ quarter_iterLog_le_logb_fanout_iterLogMetaTree hℓ_ge hx71)
+      (Nat.cast_nonneg (T.blockSize (ℓ + 1)))
+    linarith only [hmul1, hmul2]
+  · have hmul : R * (4 / γ) ≤ 2 * ((T.blockSize ℓ : ℝ) * Real.logb 2 U) := by
       calc R * (4 / γ) = (4 * c_R / γ) * (n : ℝ) * (Nat.iterLog k' n : ℝ) := by dsimp [R]; ring
         _ ≤ ((c_tree - 2 : ℕ) : ℝ) * (n : ℝ) * (Nat.iterLog k' n : ℝ) := by gcongr
-        _ ≤ 2 * ((T.blockSize ℓ : ℝ) * (Nat.iterLog 1 n : ℝ)) := by exact_mod_cast h1
+        _ ≤ 2 * ((T.blockSize ℓ : ℝ) * (Nat.iterLog ℓ n : ℝ)) := hblock_mul ℓ hℓ_ge hy71
+        _ ≤ 2 * ((T.blockSize ℓ : ℝ) * (Nat.iterLog 1 n : ℝ)) := by
+            gcongr; exact_mod_cast Nat.iterLog_anti_left n hℓ_ge
         _ ≤ 2 * ((T.blockSize ℓ : ℝ) * Real.logb 2 U) := by gcongr
     exact ((le_div_iff₀ (by positivity : 0 < 4 / γ)).mpr hmul).trans_eq
       (by have : γ ≠ 0 := hγ.ne'; field_simp; ring)
-  have hR_out : 100 * R ≤ (T.blockSize (ℓ + 1) : ℝ) * Real.logb 2 (T.fanout (ℓ + 1)) := by
-    set x := Nat.iterLog (ℓ + 1) n
-    set q := x / 3
-    have h8q : 8 * q ≤ 2 ^ q := eight_mul_le_two_pow (by dsimp [q]; omega)
-    have hpow_y : 2 ^ x ≤ Nat.iterLog ℓ n :=
-      Nat.pow_log_le_self 2 (Nat.ne_of_gt (lt_of_lt_of_le (by decide) hy71))
-    have hmul_pow : 2 * x * 2 ^ q ≤ Nat.iterLog ℓ n :=
-      calc 2 * x * 2 ^ q ≤ (8 * q) * 2 ^ q := Nat.mul_le_mul_right _ (by dsimp [q]; omega)
-        _ ≤ 2 ^ q * 2 ^ q := Nat.mul_le_mul_right _ h8q
-        _ = 2 ^ (2 * q) := by rw [← Nat.pow_add, two_mul]
-        _ ≤ 2 ^ x := Nat.pow_le_pow_right Nat.two_pos (by dsimp [q]; omega)
-        _ ≤ Nat.iterLog ℓ n := hpow_y
-    have hpow_le_F : 2 ^ q ≤ T.fanout (ℓ + 1) := by
-      have hdiv_ge : 2 ^ q ≤ Nat.iterLog ℓ n / (2 * x) :=
-        (Nat.le_div_iff_mul_le (by omega)).mpr (by rw [mul_comm]; exact hmul_pow)
-      have hd1 : (ℓ - 1) + 1 = ℓ := Nat.sub_add_cancel hℓ_ge
-      have hidx : ℓ + 1 = (ℓ - 1) + 2 := (congrArg (· + 1) hd1).symm
-      rw [← hT_def, iterLogMetaTree_fanout, hidx]
-      simp only [iterLogFanout, hd1, ← hidx]
-      exact (hdiv_ge.trans (_root_.le_max_right _ _)).trans (Nat.le_mul_of_pos_left _ Nat.two_pos)
-    have hlog_F : (x : ℝ) / 4 ≤ Real.logb 2 (T.fanout (ℓ + 1)) := by
-      have hx_r : (x : ℝ) ≤ 4 * (q : ℝ) := by
-        exact_mod_cast (show x ≤ 4 * q by clear hF_lo h8q; dsimp [q]; omega)
-      linarith [real_le_logb_of_two_pow_le hpow_le_F]
-    have htel1 := blockSize_one_mul_iterLog_le_two_mul_iterLogMetaTree n k' c_tree
-      (show 1 ≤ ℓ + 1 by clear hF_lo h8q; omega) hx71
-    rw [hT_def] at htel1
-    have h1_r : ((c_tree - 2 : ℕ) : ℝ) * (n : ℝ) * (Nat.iterLog k' n : ℝ) ≤
-        2 * ((T.blockSize (ℓ + 1) : ℝ) * (x : ℝ)) := by exact_mod_cast hb1_mul.trans htel1
-    have hmul1 : 800 * R ≤ 2 * ((T.blockSize (ℓ + 1) : ℝ) * (x : ℝ)) :=
-      calc 800 * R = (800 * c_R) * (n : ℝ) * (Nat.iterLog k' n : ℝ) := by dsimp [R]; ring
-        _ ≤ ((c_tree - 2 : ℕ) : ℝ) * (n : ℝ) * (Nat.iterLog k' n : ℝ) := by gcongr; linarith
-        _ ≤ 2 * ((T.blockSize (ℓ + 1) : ℝ) * (x : ℝ)) := h1_r
-    have hmul2 := mul_le_mul_of_nonneg_left hlog_F (Nat.cast_nonneg (T.blockSize (ℓ + 1)))
-    linarith
-  exact ⟨hblock_half, hF_lo, hF_hi, hR_out, hR_in⟩
 
 theorem outer_budget_time_le {γ t U m : ℝ} (hγ : 0 < γ) (hm : 0 ≤ m)
     (h11 : 11 / γ ≤ Real.logb 2 U) (ht : 6 * t ≤ γ * Real.logb 2 U) :

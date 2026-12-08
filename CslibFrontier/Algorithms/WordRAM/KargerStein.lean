@@ -17,11 +17,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Karger.Graph
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
 public import CslibFrontier.Algorithms.Karger.FastCut
-public import CslibFrontier.Algorithms.WordRAM.Karger.OutputLaw
 public import CslibFrontier.Computability.WordRAM.Copy
 public import CslibFrontier.Computability.WordRAM.Randomized.LoopSegmentLaw
 public import CslibFrontier.Algorithms.Lean.Karger.FastCut
 public import CslibFrontier.Computability.WordRAM.Time
+import CslibFrontier.Algorithms.WordRAM.Karger.OutputLaw
 import CslibFrontier.Probability.PMF.Map
 
 /-!

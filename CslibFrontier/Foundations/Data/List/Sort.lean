@@ -18,10 +18,14 @@ the exact split position at which `List.orderedInsert (· ≤ ·) a l` inserts `
 `l.erase a` removes `a` when `a ∈ l`, and characterizes the indices `i` whose entry satisfies
 `l[i] < a`.
 
-`List.insertSortedUnique` inserts into a strictly increasing list, skipping an equal entry.
+`List.insertSorted` is `List.orderedInsert (· ≤ ·)` with an exposed body, so that the kernel can
+evaluate it in importing modules (the body of `List.orderedInsert` is not exposed);
+`List.insertSorted_eq_orderedInsert` transfers Mathlib's lemmas. `List.insertSortedUnique` inserts
+into a strictly increasing list, skipping an equal entry.
 
 ## Main results
 
+* `List.insertSorted_eq_orderedInsert`: the exposed insertion is `List.orderedInsert (· ≤ ·)`.
 * `List.Pairwise.insertSortedUnique`: insertion without repetition preserves strict ordering.
 * `List.Pairwise.orderedInsert_eq_take_append_drop`: in a sorted list, `orderedInsert (· ≤ ·) a l`
   splits `l` at `l.countP (· < a)` into `l.take k ++ a :: l.drop k`.
@@ -33,6 +37,19 @@ the exact split position at which `List.orderedInsert (· ≤ ·) a l` inserts `
 public section
 
 namespace List
+
+/-- Insert `x` before the first entry at least `x`: `List.orderedInsert (· ≤ ·)`
+(`List.insertSorted_eq_orderedInsert`), with a body exposed to importing modules, so that
+`decide +kernel` can evaluate it there. -/
+@[expose] def insertSorted {α : Type*} [LinearOrder α] (x : α) : List α → List α
+  | [] => [x]
+  | y :: ys => if x ≤ y then x :: y :: ys else y :: insertSorted x ys
+
+/-- `List.insertSorted` is `List.orderedInsert (· ≤ ·)`, so Mathlib's lemmas about it apply. -/
+theorem insertSorted_eq_orderedInsert {α : Type*} [LinearOrder α] (x : α) :
+    ∀ l : List α, insertSorted x l = l.orderedInsert (· ≤ ·) x
+  | [] => by simp [insertSorted]
+  | y :: l => by simp [insertSorted, insertSorted_eq_orderedInsert x l]
 
 /-- Insert `x` before the first larger entry, or keep the list if the first entry at least
 `x` equals `x`. On a strictly increasing list, this inserts without repetition. -/

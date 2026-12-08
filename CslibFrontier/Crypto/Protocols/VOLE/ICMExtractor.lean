@@ -301,16 +301,6 @@ structure ICMParameters (d n : ℕ) (Stmt Key Block Msg Chal Wit : Type) where
   /-- Witness relation. -/
   rel : Stmt → Wit → Bool
 
-private theorem vector_eval {ι A : Type} {S : OracleSpec ι} (H : (i : ι) → S i)
-    (m : ℕ) (f : Fin m → OracleComp S A) :
-    evalPure H (OracleComp.pi f) = fun i => evalPure H (f i) := by
-  induction m with
-  | zero => exact funext fun i => i.elim0
-  | succ m ih =>
-    simp only [pi_succ, evalPure_bind, evalPure_map, ih]
-    funext i
-    exact Fin.cases rfl (fun _ => rfl) i
-
 variable (P : ICMParameters d n Stmt Key Block Msg Chal Wit)
 
 /-- Check the relation on verifier columns, with the hidden row omitted and indices XOR-shifted. -/
@@ -401,14 +391,14 @@ theorem icmHonestGame_eq_pure_true [DecidableEq Block] (encode : Wit → BitStri
       (PMF.map_const _ _)
   rintro ⟨E, H⟩ _
   simp only [icmProveLeafFS, icmVerify, evalPure_bind, evalPure_pure, evalPure_liftLeft,
-    evalPure_liftRight, vector_eval, evalPure_query, icmCommitLeaf, evalPerm_forward]
+    evalPure_liftRight, evalPure_pi, evalPure_query, icmCommitLeaf, evalPerm_forward]
   simp only [Bool.and_eq_true, decide_eq_true_eq]
   constructor
   · funext i
     split_ifs with hi
     · rfl
     · simp only [evalPure_bind, evalPure_query, evalPure_pure, evalPerm_forward,
-        evalPure_liftLeft, evalPure_liftRight, vector_eval,
+        evalPure_liftLeft, evalPure_liftRight, evalPure_pi,
         ite_eq_right hi]
   · refine (check_congr P _ _ (b := P.expand ∘ keys) ?_).trans (hc _)
     intro i hi

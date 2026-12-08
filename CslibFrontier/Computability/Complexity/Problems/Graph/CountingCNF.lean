@@ -454,7 +454,7 @@ theorem length_clause_toPerfectMatchingCNF {G : Graph} {c : Clause ℕ}
 
 /-- `G.edgeList` has at most `G.2.length` entries. -/
 theorem length_edgeList_le (G : Graph) : G.edgeList.length ≤ G.edges.length :=
-  (List.eraseDupsBy_sublist _).length_le.trans List.filter_sublist.length_le
+  List.eraseDupsBy_sublist.length_le.trans List.filter_sublist.length_le
 
 private theorem mem_perfectMatchingWires_lt (G : Graph) :
     ∀ ws ∈ G.perfectMatchingWires, ∀ w ∈ ws, w < G.edgeList.length := by

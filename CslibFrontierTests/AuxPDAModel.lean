@@ -143,7 +143,7 @@ private lemma acceptCount_of_halted {M : CountingAuxPDA 0 Bool Unit Unit}
     M.acceptCount fuel c = if c.tapes.output == [true] then 1 else 0 := by
   rw [CountingAuxPDA.acceptCount, CountingAuxPDA.branchCount, M.branches_of_halted hh,
     Finset.filter_singleton]
-  simp only [CountingAuxPDA.runBranch, Option.any_some, beq_iff_eq]
+  simp only [CountingAuxPDA.runBranch_nil, Option.any_some, beq_iff_eq]
   split_ifs <;> simp
 
 private lemma dyck1_actions_eq {w : List Bool} {pos : Fin (w.length + 2)} {stack : List Unit}
@@ -343,12 +343,8 @@ example :
       ∃ f, dyck1Machine.runBranch (dyck1Machine.toAuxPDA.initCfg w) [0, 0, 0] = some f := by
     rw [dyck1Cfg_init w]
     refine ⟨⟨(dyck1HaltAct true).tape.apply (dyck1Cfg w ⟨3, by decide⟩ []).tapes, []⟩, ?_⟩
-    rw [CountingAuxPDA.runBranch, hstep0]
-    dsimp only [Bind.bind, Option.bind]
-    rw [CountingAuxPDA.runBranch, hstep1]
-    dsimp only [Bind.bind, Option.bind]
-    rw [CountingAuxPDA.runBranch, hstep2]
-    rfl
+    simp only [CountingAuxPDA.runBranch_cons, CountingAuxPDA.runBranch_nil, Option.bind_some,
+      hstep0, hstep1, hstep2]
   have hnotH2 : ¬dyck1Machine.HaltsWithin 2 (dyck1Machine.toAuxPDA.initCfg w) := by
     intro h2
     obtain ⟨f, hf⟩ := hrun3
@@ -636,7 +632,7 @@ private theorem drain_body_run (cfg : AuxPDA.Cfg 0 Bool Unit Unit [])
     (bit : Unit) (tail : List Unit) (hs : cfg.stack = bit :: tail) :
     underflowMachine.runBranch (Loop.enter underflowMachine cfg) [0] =
       some ⟨{cfg.tapes with state := none, output := cfg.tapes.output ++ [true]}, tail⟩ := by
-  simp [CountingAuxPDA.runBranch, drain_step cfg bit tail hs]
+  simp [CountingAuxPDA.runBranch_cons, drain_step cfg bit tail hs]
 
 private theorem drain_body_deterministic (cfg : AuxPDA.Cfg 0 Bool Unit Unit []) :
     (underflowMachine.actions cfg).length ≤ 1 := by

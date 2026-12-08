@@ -48,7 +48,9 @@ adaptation (`trinomialPolyHash` below `FeistelPerm.childRouterThreshold`) under
    query cost (`fun _ => 1`).
 2. **Good-seed dominance envelope (original):** `TreeSchedule.queryGoodOrArb` over `goodSeedSpec`
    dominates `sampleGoodNodeSeed` in pointwise `some`-outcome probability for every `fuel : ℕ`
-   under `P.ConcentrationReady`, `ℓ ≤ P.depth`, and `P.validPrimBounds ℓ s`.
+   under `P.ConcentrationReady`, `ℓ ≤ P.depth`, and `P.validPrimBounds ℓ s`, and every seed in its
+   `OracleComp.supportWith` satisfies `IsGoodNodeSeed`
+   (`isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb`).
 3. **Single-node online reset process (original):** `TreeSchedule.singleNodeFresh` initializes a
    level-`L` seed and steps through `List (ResetStep (Finset (P.PrimId L)))` according to its
    exported stepping equations (`singleNodeFresh_nil`, `singleNodeFresh_append_reset`,
@@ -69,16 +71,18 @@ adaptation (`trinomialPolyHash` below `FeistelPerm.childRouterThreshold`) under
   Lines 2–5.
 * `TreeSchedule.GoodSeedQuery`, `TreeSchedule.goodSeedSpec`, `TreeSchedule.goodSeedLaw`,
   `TreeSchedule.queryGoodOrArb`: good-seed dominance oracle for `sampleGoodNodeSeed`.
-* `TreeSchedule.singleNodeFresh`: single-node `OracleComp` resampling chain with forced
-  parent-reset flags.
+* `TreeSchedule.singleNodeStep`, `TreeSchedule.singleNodeFresh`: single-node `OracleComp`
+  resampling step and full trace chain with forced parent-reset flags.
 
 ## Main results
 
 * `TreeSchedule.evalWith_sampleGoodNodeSeed_none_le`,
   `TreeSchedule.expectedCost_sampleGoodNodeSeed_le`,
-  `TreeSchedule.evalWith_sampleGoodNodeSeed_some_le`: under `P.ConcentrationReady`, `ℓ ≤ P.depth`,
-  and `P.validPrimBounds ℓ s`, `2⁻¹ ^ fuel` failure decay, expected candidate-draw count `≤ 2` at
-  unit query cost, and pointwise `some`-probability dominance by `queryGoodOrArb`.
+  `TreeSchedule.evalWith_sampleGoodNodeSeed_some_le`,
+  `TreeSchedule.isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb`: under `P.ConcentrationReady`,
+  `ℓ ≤ P.depth`, and `P.validPrimBounds ℓ s`, `2⁻¹ ^ fuel` failure decay, expected candidate-draw
+  count `≤ 2` at unit query cost, pointwise `some`-probability dominance by `queryGoodOrArb`, and
+  `supportWith` goodness of `queryGoodOrArb`.
 * `TreeSchedule.isGoodNodeSeed_of_mem_support_evalWith_singleNodeFresh`,
   `TreeSchedule.one_le_expectedCost_singleNodeFresh`,
   `TreeSchedule.isQueryBounded_singleNodeFresh`, `TreeSchedule.expectedCost_singleNodeFresh_le`:
@@ -258,16 +262,18 @@ private theorem isQueryBounded_queryGoodOrArb (L : ℕ) (hL : L ≤ P.depth)
 
 variable {P}
 
-private theorem isGoodNodeSeed_of_mem_support_evalWith_queryGoodOrArb
-    (hcr : P.ConcentrationReady) {L : ℕ} (hL : L ≤ P.depth) {s : Finset (P.PrimId L)}
-    (hb : P.validPrimBounds L s) {g : P.NodeSeed L}
-    (hg : g ∈ (OracleComp.evalWith (P.goodSeedLaw hcr) (P.queryGoodOrArb L hL s)).support) :
+/-- Every seed in `supportWith possible (P.queryGoodOrArb L hL s)` satisfies `P.IsGoodNodeSeed L`
+on `s` whenever `s` satisfies `P.validPrimBounds L`. -/
+theorem isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb
+    {possible : (q : P.GoodSeedQuery) → Set (P.goodSeedSpec q)}
+    {L : ℕ} (hL : L ≤ P.depth) {s : Finset (P.PrimId L)} (hb : P.validPrimBounds L s)
+    {g : P.NodeSeed L}
+    (hg : g ∈ OracleComp.supportWith possible (P.queryGoodOrArb L hL s)) :
     P.IsGoodNodeSeed L g s := by
   dsimp only [queryGoodOrArb] at hg
-  rw [dite_eq_left hb, OracleComp.evalWith_bind, PMF.mem_support_bind_iff] at hg
+  rw [dite_eq_left hb, OracleComp.mem_supportWith_bind_iff] at hg
   obtain ⟨r, _, hgr⟩ := hg
-  rw [OracleComp.evalWith_pure, PMF.mem_support_pure_iff] at hgr
-  exact hgr ▸ r.property
+  exact OracleComp.eq_of_mem_supportWith_pure hgr ▸ r.property
 
 /-- Pointwise `some`-outcome probability of `sampleGoodNodeSeed` is bounded by `queryGoodOrArb` for
 every `fuel : ℕ`. -/
@@ -329,7 +335,11 @@ theorem evalWith_sampleGoodNodeSeed_some_le (hcr : P.ConcentrationReady)
 variable (P)
 
 open Classical in
-private noncomputable def singleNodeStep (L : ℕ) (hL : L ≤ P.depth)
+/-- Single-step transition of the idealized single-node resampling process: resamples via
+`queryGoodOrArb` on a forced parent reset or when the current seed `g` fails `IsGoodNodeSeed` on
+`ev.val`, and keeps `g` otherwise. -/
+@[expose]
+noncomputable def singleNodeStep (L : ℕ) (hL : L ≤ P.depth)
     (ev : ResetStep (Finset (P.PrimId L))) (g : P.NodeSeed L) :
     OracleComp P.goodSeedSpec (P.NodeSeed L) :=
   if ev.reset then
@@ -367,6 +377,15 @@ noncomputable def singleNodeFresh (L : ℕ) (hL : L ≤ P.depth)
     OracleComp P.goodSeedSpec (P.NodeSeed L) := do
   let g ← P.queryGoodOrArb L hL s₀
   P.singleNodeRem L hL evs g
+
+/-- Unfolding of `singleNodeFresh` as an initial `queryGoodOrArb` draw followed by folding
+`singleNodeStep` across `evs`. -/
+theorem singleNodeFresh_eq_foldlM (L : ℕ) (hL : L ≤ P.depth)
+    (s₀ : Finset (P.PrimId L)) (evs : List (ResetStep (Finset (P.PrimId L)))) :
+    P.singleNodeFresh L hL s₀ evs =
+      (P.queryGoodOrArb L hL s₀ >>= fun g =>
+        evs.foldlM (fun cur ev => P.singleNodeStep L hL ev cur) g) := by
+  rfl
 
 /-- On an empty trace `[]`, `singleNodeFresh` performs a single `queryGoodOrArb` draw on `s₀`. -/
 theorem singleNodeFresh_nil (L : ℕ) (hL : L ≤ P.depth) (s₀ : Finset (P.PrimId L)) :
@@ -420,7 +439,8 @@ theorem isGoodNodeSeed_of_mem_support_evalWith_singleNodeFresh (hcr : P.Concentr
   cases evs using List.reverseRecOn with
   | nil =>
     rw [P.singleNodeFresh_nil] at hg
-    exact isGoodNodeSeed_of_mem_support_evalWith_queryGoodOrArb hcr hL hfinal hg
+    exact isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb hL hfinal
+      (OracleComp.support_evalWith _ _ ▸ hg)
   | append_singleton pfx ev =>
     rcases ev with ⟨s₁, b⟩
     rw [List.map_append, List.map_singleton, List.getLastD_concat] at hfinal ⊢
@@ -429,7 +449,8 @@ theorem isGoodNodeSeed_of_mem_support_evalWith_singleNodeFresh (hcr : P.Concentr
       rw [P.singleNodeFresh_append_reset L hL s₀ s₁ pfx [], P.singleNodeFresh_nil,
         OracleComp.evalWith_bind, PMF.mem_support_bind_iff] at hg
       obtain ⟨_, _, hgs⟩ := hg
-      exact isGoodNodeSeed_of_mem_support_evalWith_queryGoodOrArb hcr hL hfinal hgs
+      exact isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb hL hfinal
+        (OracleComp.support_evalWith _ _ ▸ hgs)
     | false =>
       rw [P.singleNodeFresh_append_false, OracleComp.evalWith_bind,
         PMF.mem_support_bind_iff] at hg
@@ -438,7 +459,8 @@ theorem isGoodNodeSeed_of_mem_support_evalWith_singleNodeFresh (hcr : P.Concentr
       · rw [ite_eq_left hgood, OracleComp.evalWith_pure, PMF.mem_support_pure_iff] at hgs
         exact hgs ▸ hgood
       · rw [ite_eq_right hgood] at hgs
-        exact isGoodNodeSeed_of_mem_support_evalWith_queryGoodOrArb hcr hL hfinal hgs
+        exact isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb hL hfinal
+          (OracleComp.support_evalWith _ _ ▸ hgs)
 
 /-- Non-triviality lower bound: under valid `s₀`, `singleNodeFresh` makes at least one good-seed
 query in expectation. -/
