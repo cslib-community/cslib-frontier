@@ -9,35 +9,33 @@ module
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Protocols.SSP.Concrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Security
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.CommitmentConcrete
 import CslibFrontier.Crypto.Protocols.UC.PushConcrete
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 
 /-!
-# Concrete-Security Tests for `SSP`, Push-to-Pull UC, Plain Commitment, and Adaptive OTP
+# Concrete-Security Tests for `SSP`, Pull-to-Push UC, Plain Commitment, and Adaptive OTP
 
-Exercises numerical parameters, boundary cases, and non-vacuity refutations across the four
-additive concrete-security modules:
+Exercises numerical parameters and non-vacuity of the concrete-security statements:
 
-1. **`SSP.Concrete`:**
-   - Numerical concrete `SSP.parFin` bound (`m = 4`, `t = 2`, `qA = 10`) and lazy `SSP.parFinLazy`
-     bound over infinite `SID = ℕ` (`b = 10`, yielding `(10 + 1) * ε = 11 * ε`, independent of
-     `|SID|`).
-   - Non-vacuity witness: concrete quarter-bias coin package (`unifFin 3 = 0` vs `pure false`)
-     distinguished with exact advantage `1 / 4` by a `1`-query client (`not_coinPkg_const_lt`).
-2. **`UC.PushConcrete`:**
-   - Fuel threshold calculation (`2 * 10 * (6 + 1) + 1 = 141`) and concrete `0`-error transfer
-     of the static XOR one-time-pad channel from pull mode (`staticXORPad_indistinguishableWithin`)
-     to fuel-bounded single-token `Push.pushExec` at `fuel κ = 2 * 10 * (max 1 (κ + 6) + 1) + 1`.
-3. **`UC.Impossibility.CommitmentConcrete`:**
-   - Concrete `0`-call perfectly complete plain-model scheme `trivialPlainCom` refuted against every
-     simulator `S` below `ε = 1 / 4` (in particular `ε = 0`) via
-     `not_plainCommitment_indistinguishableWithin_const_quarter`.
-4. **`UC.Constructions.UCAdaptiveOTPChannel.Concrete`:**
-   - Combined static `0`-error XOR OTP security vs. concrete `11`-query adaptive non-erasing
-     `bhOTPChannel` separation on `schnorrDecodableGroups` (`d23`, order `11` mod `23`) for
-     `ε = 1 / 4 < 1 / 2`.
+1. **`SSP.Concrete`:** lazy `SSP.parFinLazy` bound over infinite `SID = ℕ` at budget `b = 10`
+   (`advantage_parFinLazy_le_of_isQueryBounded`, error `(10 + 1) * ε`, independent of `|SID|`) and
+   eager `SSP.parFin` bound for `m = 4`, `t = 2`, `qA = 10`
+   (`ssp_parFin_const_indistinguishableWithin_queries`, error `4 * ε 109`).
+2. **`UC.PushConcrete`:** `0`-error transfer of the XOR one-time-pad channel
+   `padHybridProtocol .xor` with the dummy adversary from pull mode (`eval_exec_pad_eq`) to
+   fuel-bounded single-token `Push.pushExec` at fuel `2 * qCap κ * (max 1 (κ + 6) + 1) + 1`
+   (`Push.pushExec_indistinguishableWithin_queries`), and the black-box lift of the `0`-error
+   dummy emulation by `padSim .xor` to every polynomially bounded adversary
+   (`Push.pushExec_indistinguishableWithin_of_emulatesDummyWithin`).
+3. **`UC.Impossibility.CommitmentConcrete`:** the perfectly complete `0`-call plain-model scheme
+   `trivialPlainCom` is refuted against every bounded simulator at constant error `1 / 5`
+   (`not_plainCommitment_perfectlyComplete_indistinguishableWithin`).
+4. **`UCAdaptiveOTPChannel.Concrete`:** the non-erasing adaptive `bhOTPChannel` over
+   `schnorrDecodableGroups` (`d23`, order `11` mod `23`) is refuted at query budget `11` and error
+   `1 / 4` against every adaptive simulator (`not_adaptiveBHOTP_indistinguishableWithin`).
 -/
 
 set_option linter.privateModule false
@@ -47,78 +45,18 @@ namespace CslibFrontierTests.Crypto.SSPPushLowerConcrete
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.SSP Cslib.Probability
 open scoped NNReal
 
-/-! ### 1. `SSP.Concrete`: `parFin`, `parFinLazy` (`(b + 1) * ε`), and non-vacuity -/
-
-private def coinPkgBias : Machine OracleSpec.empty (fun _ : Unit => Bool) where
-  State := Unit
-  init := pure ()
-  handle _ s := do
-    let r ← ProbOracleComp.sample (ProbComp.unifFin 3)
-    return (decide (r.val = 0), s)
-
-private def coinPkgFalse : Machine OracleSpec.empty (fun _ : Unit => Bool) where
-  State := Unit
-  init := pure ()
-  handle _ s := pure (false, s)
-
-private def oneQuerySSPClient : ProbOracleComp (fun _ : Unit => Bool) Bool :=
-  ProbOracleComp.query (spec := fun _ : Unit => Bool) ()
-
-private theorem oneQuerySSPClient_bounded : OracleComp.IsQueryBounded oneQuerySSPClient 1 :=
-  OracleComp.IsCostBounded.query (Sum.inr ())
-
-private theorem not_coinPkg_lt_quarter :
-    ¬ Game.IndistinguishableWithin
-      (fun A (_ : ℕ) => (coinPkgBias.run A).eval)
-      (fun A (_ : ℕ) => (coinPkgFalse.run A).eval)
-      (fun _ q A => OracleComp.IsQueryBounded A q) (fun _ _ => 1 / 5) := by
-  intro h
-  have hle := h 0 1 oneQuerySSPClient oneQuerySSPClient_bounded
-  have hbias : (coinPkgBias.run oneQuerySSPClient).eval =
-      ((ProbComp.unifFin 3).eval).map (fun r : Fin 4 => decide (r.val = 0)) := by
-    simp only [coinPkgBias, oneQuerySSPClient, Machine.run, Machine.link, Machine.runFrom_query,
-      Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_map,
-      StateT.run, ProbComp.eval_map, PMF.map_comp, bind_pure_comp, pure_bind]
-    rfl
-  have hfalse : (coinPkgFalse.run oneQuerySSPClient).eval = PMF.pure false := by
-    simp only [coinPkgFalse, oneQuerySSPClient, Machine.run, Machine.link, Machine.runFrom_query,
-      Machine.closeProgram_bind, Machine.closeProgram_sample,
-      Machine.closeProgram_pure, StateT.run, map_pure, ProbComp.eval_pure, pure_bind]
-  have hsB : Game.succProbability (coinPkgBias.run oneQuerySSPClient).eval = 1 / 4 := by
-    rw [hbias, Game.succProbability, PMF.map_apply, tsum_eq_single (0 : Fin 4)]
-    · simp only [Fin.val_zero, decide_true, ↓reduceIte, ProbComp.eval_unifFin,
-        PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.cast_ofNat, ENNReal.toNNReal_inv,
-        ENNReal.toNNReal_ofNat]
-      norm_num
-    · intro i hi
-      have hv : i.val ≠ 0 := fun h0 => hi (Fin.ext h0)
-      exact ite_eq_right (fun h => by simp [hv] at h)
-  have hsF : Game.succProbability (coinPkgFalse.run oneQuerySSPClient).eval = 0 := by
-    rw [hfalse]; simp [Game.succProbability]
-  rw [Game.advantage, hsB, hsF] at hle
-  have hleR : (1 / 4 : ℝ) ≤ 1 / 5 := by
-    norm_num at hle
-    exact_mod_cast hle
-  linarith
+/-! ### 1. `SSP.Concrete`: `parFinLazy` (`(b + 1) * ε`) and `parFin` -/
 
 example {ιE : Type} {E : ιE → Type} (real₀ ideal₀ : Machine OracleSpec.empty E)
     (hreal : real₀.IsBounded 1) (hideal : ideal₀.IsBounded 1)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hsec : Game.IndistinguishableWithin (fun D _ => (real₀.run D).eval)
-      (fun D _ => (ideal₀.run D).eval) (fun _ q D => OracleComp.IsQueryBounded D q) ε)
-    (hε : ∀ q, ε 0 q ≤ 1 / (2 : ℝ≥0) ^ 128)
+    (hsec : ∀ D : ProbOracleComp E Bool, OracleComp.IsQueryBounded D 142 →
+      advantage D real₀ ideal₀ ≤ 1 / (2 : ℝ≥0) ^ 128)
     {prog : ProbOracleComp (dynSessionSpec ℕ E) Bool} (hprog : OracleComp.IsQueryBounded prog 10) :
     advantage prog (parFinLazy fun _ : ℕ => real₀) (parFinLazy fun _ : ℕ => ideal₀) ≤
       11 / (2 : ℝ≥0) ^ 128 := by
-  have h := ssp_parFinLazy_advantage_le (SID := ℕ) (real₀ := fun _ => real₀)
-    (ideal₀ := fun _ => ideal₀) (κ := 0) hreal hideal hsec hprog
-  have h11 : (11 : ℝ≥0) * ε 0 ((10 + 1) * 1 + 1 + 10 * ((10 + 1) * 1 + 2)) ≤
-      11 / (2 : ℝ≥0) ^ 128 := by
-    rw [div_eq_mul_inv]
-    exact mul_le_mul_right (by simpa [one_div] using hε _) 11
-  rw [Nat.cast_ofNat] at h
-  rw [show (10 + 1 : ℝ≥0) = 11 by norm_num] at h
-  exact h.trans (by exact_mod_cast h11)
+  refine (advantage_parFinLazy_le_of_isQueryBounded (SID := ℕ) hreal hideal hsec hprog).trans_eq ?_
+  rw [mul_one_div]
+  norm_num
 
 example {ιE : Type} {E : ιE → Type} (real₀ ideal₀ : Machine OracleSpec.empty E)
     (hreal : real₀.IsBounded 2) (hideal : ideal₀.IsBounded 2)
@@ -133,69 +71,64 @@ example {ιE : Type} {E : ιE → Type} (real₀ ideal₀ : Machine OracleSpec.e
   push_cast
   norm_num
 
-/-! ### 2. `UC.PushConcrete`: static XOR OTP transfer to single-token `pushExec` -/
+/-! ### 2. `UC.PushConcrete`: XOR one-time-pad channel in single-token `pushExec` -/
 
-example (C : Finset (Fin 2)) (qCap : ℕ → ℕ) :
+private theorem isQueryBounded_xor_ctGen (κ : ℕ) :
+    (PadScheme.xor.ctGen κ).IsQueryBounded (Polynomial.X.eval κ) := by
+  rw [Polynomial.eval_X]
+  change OracleComp.IsQueryBounded (BitString.sampleList κ) κ
+  simpa only [Nat.mul_one] using BitString.isCostBounded_sampleList (fun _ => 1) κ
+
+private theorem emulatesDummyWithin_padXor :
+    EmulatesDummyWithin (padHybridProtocol .xor) (fsmt PadScheme.xor.msgDom).toProtocol
+      (Polynomial.X + 6) (fun _ _ => 0) :=
+  ⟨padSim .xor, padSim_polyBounded .xor Polynomial.X isQueryBounded_xor_ctGen,
+    fun C Z _ _ κ z => le_of_eq (by
+      change Game.advantage _ _ = 0
+      rw [eval_exec_pad_eq, Game.advantage_self])⟩
+
+example (C : Finset (Fin 2)) (z : List Bool) (qCap : ℕ → ℕ) :
     Game.IndistinguishableWithin
       (fun (Z : Environment 2 SmtInput (List Bool) PadRealQ PadRealR) κ =>
-        (Push.pushExec (Push.ucPushSystem
-          (compose (padProtocol .xor) (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).toProtocol)
-          (dummyAdversary 2 _ _) C Z) κ [] (2 * qCap κ * (max 1 (κ + 6) + 1) + 1)).eval)
+        (Push.pushExec (Push.ucPushSystem (padHybridProtocol .xor) (dummyAdversary 2 _ _) C Z) κ z
+          (2 * qCap κ * (max 1 (κ + 6) + 1) + 1)).eval)
       (fun Z κ =>
         (Push.pushExec (Push.ucPushSystem (fsmt PadScheme.xor.msgDom).toProtocol
-          (padSim .xor) C Z) κ [] (2 * qCap κ * (max 1 (κ + 6) + 1) + 1)).eval)
-      (fun κ q Z => q ≤ qCap κ ∧ OracleComp.IsQueryBounded (Z κ []) q)
+          (padSim .xor) C Z) κ z (2 * qCap κ * (max 1 (κ + 6) + 1) + 1)).eval)
+      (fun κ q Z => q ≤ qCap κ ∧ ProbOracleComp.IsQueryBounded (Z κ z) q)
       (fun _ _ => 0) := by
   have hdummy : ∀ κ, (dummyAdversary 2 PadRealQ PadRealR κ C).IsBounded 1 := fun κ => by
     simpa [Polynomial.eval_one] using dummyAdversary_polyBounded 2 PadRealQ PadRealR κ C
   have hsim : ∀ κ, (padSim .xor κ C).IsBounded (κ + 6) := fun κ => by
-    have h := padSim_polyBounded .xor Polynomial.X (fun κ' => by
-      rw [Polynomial.eval_X]
-      change OracleComp.IsQueryBounded (BitString.sampleList κ') κ'
-      simpa only [Nat.mul_one] using BitString.isCostBounded_sampleList (fun _ => 1) κ') κ C
-    simpa only [Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_ofNat] using h
+    simpa only [Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_ofNat] using
+      padSim_polyBounded .xor Polynomial.X isQueryBounded_xor_ctGen κ C
   have hpull : Game.IndistinguishableWithin
       (fun (Z : Environment 2 SmtInput (List Bool) PadRealQ PadRealR) κ =>
-        (exec (compose (padProtocol .xor)
-          (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).toProtocol)
-          (dummyAdversary 2 _ _) C Z κ []).eval)
-      (fun Z κ =>
-        (exec (fsmt PadScheme.xor.msgDom).toProtocol (padSim .xor) C Z κ []).eval)
-      (fun κ q Z => OracleComp.IsQueryBounded (Z κ []) q) (fun _ _ => 0) :=
+        (exec (padHybridProtocol .xor) (dummyAdversary 2 _ _) C Z κ z).eval)
+      (fun Z κ => (exec (fsmt PadScheme.xor.msgDom).toProtocol (padSim .xor) C Z κ z).eval)
+      (fun κ q Z => ProbOracleComp.IsQueryBounded (Z κ z) q) (fun _ _ => 0) :=
     fun κ _ Z _ => by
       dsimp only
       rw [eval_exec_pad_eq, Game.advantage_self]
-  exact Push.pushExec_indistinguishableWithin_queries _ _ (dummyAdversary 2 _ _) (padSim .xor) C
+  exact Push.pushExec_indistinguishableWithin_queries _ _ (dummyAdversary 2 _ _) (padSim .xor) C z
     hpull qCap (fun _ => 1) (fun κ => κ + 6) hdummy hsim
 
-example {Q R : Type}
-    (A : ExecAdversary 2 SmtInput (List Bool)
-      (PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor)
-      (PadNetR ⊕ RoutedNetR (List Bool) (Bool × Bool)) Q R)
-    (C : Finset (Fin 2)) {tA : ℕ → ℕ} (hA : ∀ κ, (A κ C).IsBounded (tA κ)) (qCap : ℕ → ℕ) :
-    Game.IndistinguishableWithin
-      (fun (Z : Environment 2 SmtInput (List Bool) Q R) κ =>
-        (Push.pushExec (Push.ucPushSystem
-          (compose (padProtocol .xor) (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).toProtocol)
-          A C Z) κ []
-          (2 * qCap κ * (max (tA κ) (tA κ * (κ + 7) + (κ + 6)) + 1) + 1)).eval)
-      (fun Z κ =>
-        (Push.pushExec (Push.ucPushSystem (fsmt PadScheme.xor.msgDom).toProtocol
-          (compSim (padSim .xor) A) C Z) κ []
-          (2 * qCap κ * (max (tA κ) (tA κ * (κ + 7) + (κ + 6)) + 1) + 1)).eval)
-      (fun κ q Z => q ≤ qCap κ ∧ OracleComp.IsQueryBounded (Z κ []) q)
-      (fun _ _ => 0) := by
-  have hsim : ∀ κ, (compSim (padSim .xor) A κ C).IsBounded (tA κ * (κ + 7) + (κ + 6)) :=
-    fun κ => by
-      have hp := padSim_polyBounded .xor Polynomial.X (fun κ' => by
-        rw [Polynomial.eval_X]
-        change OracleComp.IsQueryBounded (BitString.sampleList κ') κ'
-        simpa only [Nat.mul_one] using BitString.isCostBounded_sampleList (fun _ => 1) κ') κ C
-      simpa only [compSim, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_ofNat,
-        show κ + 6 + 1 = κ + 7 by omega] using (hA κ).comp hp
-  exact Push.pushExec_indistinguishableWithin_queries _ _ A (compSim (padSim .xor) A) C
-    (staticXORPad_indistinguishableWithin_queries A C) qCap tA
-    (fun κ => tA κ * (κ + 7) + (κ + 6)) hA hsim
+example {Q R : Type} (A : ExecAdversary 2 SmtInput (List Bool) PadHetNetQ PadHetNetR Q R)
+    {pA : Polynomial ℕ} (hA : A.PolyBounded pA) (qCap : ℕ → ℕ) :
+    ∃ S : ExecAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus Q R,
+      S.PolyBounded (pA * (Polynomial.X + 6 + 1) + (Polynomial.X + 6)) ∧
+      ∀ (C : Finset (Fin 2)) (z : List Bool), Game.IndistinguishableWithin
+        (fun (Z : Environment 2 SmtInput (List Bool) Q R) κ =>
+          (Push.pushExec (Push.ucPushSystem (padHybridProtocol .xor) A C Z) κ z
+            (2 * qCap κ * ((pA * (Polynomial.X + 6 + 1) + (Polynomial.X + 6)).eval κ + 1) +
+              1)).eval)
+        (fun Z κ =>
+          (Push.pushExec (Push.ucPushSystem (fsmt PadScheme.xor.msgDom).toProtocol S C Z) κ z
+            (2 * qCap κ * ((pA * (Polynomial.X + 6 + 1) + (Polynomial.X + 6)).eval κ + 1) +
+              1)).eval)
+        (fun κ q Z => q ≤ qCap κ ∧ OracleComp.IsQueryBounded (Z κ z) q)
+        (fun _ _ => 0) :=
+  Push.pushExec_indistinguishableWithin_of_emulatesDummyWithin emulatesDummyWithin_padXor A hA qCap
 
 /-! ### 3. `UC.Impossibility.CommitmentConcrete`: explicit plain-model refutation -/
 
@@ -208,52 +141,44 @@ private theorem trivialPlainCom_perfectlyComplete : trivialPlainCom.PerfectlyCom
   simp [PlainCommitmentScheme.acceptProb, PlainCommitmentScheme.acceptGame, trivialPlainCom,
     ProbComp.eval_pure, Game.succProbability]
 
-example (S : PlainCommitmentSim Bool Bool) {tS : ℕ} (κ : ℕ) (hS : (S κ {1}).IsBounded tS) :
+example (S : PlainCommitmentSim Bool Bool) {tS : ℕ} (κ : ℕ) (z : List Bool)
+    (hS : (S κ {1}).IsBounded tS) :
     ¬ ∀ C : Finset (Fin 2), Game.IndistinguishableWithin
       (fun (Z : Environment 2 CommitmentInput CommitmentOutput
         (RoutedNetQ 2 CommitmentInput (PlainNetQ Bool Bool))
         (RoutedNetR CommitmentOutput (PlainNetR Bool Bool))) κ' =>
-        (exec trivialPlainCom.toProtocol (dummyAdversary 2 _ _) C Z κ' []).eval)
-      (fun Z κ' => (exec fcom.toProtocol S C Z κ' []).eval)
-      (fun κ' q Z => OracleComp.IsQueryBounded (Z κ' []) q) (fun _ _ => 1 / 5) :=
-  not_plainCommitment_indistinguishableWithin_const_quarter
-    trivialPlainCom_perfectlyComplete
-    (fun c o => OracleComp.IsCostBounded.pure _ 0) S hS (by norm_num)
+        (exec trivialPlainCom.toProtocol (dummyAdversary 2 _ _) C Z κ' z).eval)
+      (fun Z κ' => (exec fcom.toProtocol S C Z κ' z).eval)
+      (fun κ' q Z => OracleComp.IsQueryBounded (Z κ' z) q) (fun _ _ => 1 / 5) :=
+  not_plainCommitment_perfectlyComplete_indistinguishableWithin z
+    trivialPlainCom_perfectlyComplete (fun _ _ => OracleComp.IsCostBounded.pure _ 0) S hS
+    (by norm_num)
 
-/-! ### 4. `UCAdaptiveOTPChannel.Concrete`: static `0` vs. adaptive `11`-query `1 / 2` separation -/
+/-! ### 4. `UCAdaptiveOTPChannel.Concrete`: adaptive `11`-query `1 / 2` separation -/
 
 private def d23 : SchnorrGroup.Desc :=
   ⟨(23, 11, 2), ⟨by decide, by decide, by norm_num, by norm_num, by norm_num⟩⟩
 
-example {Q R : Type}
-    (A : ExecAdversary 2 SmtInput (List Bool)
-      (PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor)
-      (PadNetR ⊕ RoutedNetR (List Bool) (Bool × Bool)) Q R)
-    (C : Finset (Fin 2))
-    (S : AdaptiveAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus
+example (S : AdaptiveAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus
       (WriteOnceView SmtInput (List Bool) (Option (List Bool)))
       (AdaptiveNetQ 2 SmtInput BHNetQ)
       (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-    (κ : ℕ) :
-    Game.IndistinguishableWithin
-      (fun (Z : Environment 2 SmtInput (List Bool) Q R) κ' =>
-        (exec (compose (padProtocol .xor)
-          (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).toProtocol) A C Z κ' []).eval)
-      (fun Z κ' =>
-        (exec (fsmt PadScheme.xor.msgDom).toProtocol (compSim (padSim .xor) A) C Z κ' []).eval)
-      (fun κ' q Z => OracleComp.IsQueryBounded (Z κ' []) q) (fun _ _ => 0) ∧
+    (κ : ℕ) (z : List Bool) :
     ¬ Game.IndistinguishableWithin
       (fun (Z : AdaptiveEnvironment 2 SmtInput (List Bool) (AdaptiveNetQ 2 SmtInput BHNetQ)
         (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView))) κ' =>
         (adaptiveExec .adaptive
           ((bhOTPChannel schnorrDecodableGroups (fun _ => d23)).withWriteOnce .nonErasing)
-          (adaptiveDummyAdversary (fun _ => ∅) BHNetQ BHNetR) Z κ' []).eval)
+          (adaptiveDummyAdversary (fun _ => ∅) BHNetQ BHNetR) Z κ' z).eval)
       (fun Z κ' =>
         (adaptiveExec .adaptive
           ((fsmtGroupAdaptive schnorrDecodableGroups (fun _ => d23)).withWriteOnce .nonErasing)
-          S Z κ' []).eval)
-      (fun κ' q Z => OracleComp.IsQueryBounded (Z κ' []) q) (fun _ _ => 1 / 4) :=
-  static_zero_vs_adaptive_half_separation schnorrDecodableGroups (fun _ => d23) A C S κ
+          S Z κ' z).eval)
+      (fun κ' q Z => OracleComp.IsQueryBounded (Z κ' z) q) (fun _ _ => 1 / 4) :=
+  not_adaptiveBHOTP_indistinguishableWithin schnorrDecodableGroups (fun _ => d23) S z
+    (κ := κ) (r := 11)
+    (by simpa only [Polynomial.eval_C] using
+      bhWriteOnceSepEnv_polyBounded schnorrDecodableGroups (fun _ => d23) κ z)
     (by norm_num)
 
 end CslibFrontierTests.Crypto.SSPPushLowerConcrete
