@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Concrete eavesdropping bounds and nonce-reuse breaks for Schnorr
@@ -129,15 +130,9 @@ theorem schnorrTranscriptDist_indistinguishableWithin {Res : Type*}
       (fun D n => F.schnorrTranscriptDistGame setup k Q true D n)
       Within (fun n _ => 2 * (Q n : ℝ≥0) / 2 ^ n) := by
   intro n _ D _
-  simp only [schnorrTranscriptDistGame, Bool.false_eq_true, ↓reduceIte, schnorrSigKeyGen,
-    pmf_norm, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  refine Game.advantage_bind_le_nnreal (ProbComp.eval (F.sampleExp n d)) _ _ fun α => ?_
-  have hpk : F.smul (d, α, F.encode d (F.generator d)) =
-      F.encode d ((α : ZMod (F.order d)) • F.generator d) := F.smul_encode d α _
-  have hsk : (ofBits ((α % F.order d).bits) : ZMod (F.order d)) = (α : ZMod (F.order d)) := by
-    simp [ofBits_bits]
-  rw [hpk, hsk]
+  simp only [schnorrTranscriptDistGame, Bool.false_eq_true, ↓reduceIte, schnorrSigKeyGen]
+  peel_binds d α
+  simp only [F.smul_encode, pmf_norm, ofBits_bits, ZMod.natCast_mod]
   exact Game.advantage_bind_le_of_closeTo
     (F.closeTo_replicate_schnorrRealTranscript_simulated n d (α : ZMod (F.order d)) (k n) (Q n))
     fun views => ProbComp.eval (D n (d, F.encode d ((α : ZMod (F.order d)) • F.generator d), views))

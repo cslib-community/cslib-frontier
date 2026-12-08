@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Asymptotic computational semi-honest security of protocol families
@@ -400,9 +401,8 @@ theorem advantage_idealGame_le {setup : ℕ → PMF P.Desc} {S S' : SimulatorFam
     (Z : Environment P I) :
     Game.advantage (P.idealGame setup I S Z n) (P.idealGame setup I S' Z n) ≤ ε := by
   simp only [idealGame, eval_idealJoint, pmf_norm]
-  exact Game.advantage_bind_le_nnreal _ _ _ fun d =>
-    Game.advantage_bind_le_nnreal _ _ _ fun _ =>
-      Game.advantage_bind_le_nnreal _ _ _ fun _ => h d _ _ _
+  peel_binds d x y
+  exact h d _ _ _
 
 /-- **Perfect privacy with PPT simulators gives security.** If at every `n` and `d` the ideal joint
 distribution with `S n d` equals the real one, and `S` is PPT for `E`, then `P` is semi-honest
@@ -478,8 +478,7 @@ theorem SemiHonestWithin.of_close_sim {Resource : Type*} {P : ProtocolFamily m}
         ((ProbComp.eval (S' n d xI yI)).bind k) ≤ δ n) :
     P.SemiHonestWithin setup I E Within (fun n r => ε n r + δ n) := by
   refine ⟨S', hS', fun n r Z hZ => ?_⟩
-  exact (Game.advantage_triangle _ _ _).trans
-    (add_le_add (h n r Z hZ) (advantage_idealGame_le (hclose n) Z))
+  game_trans using [h n r Z hZ, advantage_idealGame_le (hclose n) Z]
 
 /-- General concrete-to-asymptotic bridge for `SemiHonestWithin`: when every PPT environment is
 eventually covered by some resource schedule in `PolyResource` and `ε` is negligible along every

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Cases
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -161,8 +162,7 @@ private theorem advantage_ddhOTReductionOf_ddhOTProbReduction_le (n : ℕ) (d : 
           (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d))) x D u v w))
         (ProbComp.eval (F.ddhOTProbReduction n d x D u v w)) ≤ 2 / 2 ^ n := by
   simp only [ddhOTReductionOf, ddhOTProbReduction, ProbComp.eval_bind, ProbComp.eval_uniform]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun bBits => ?_
-  rw [Game.advantage_comm]
+  peel_binds bBits
   have h₁ := F.advantage_bind_sampleExpBits_le n d fun r =>
     (ProbComp.eval (F.sampleExpBits n d)).bind fun sBits =>
       ProbComp.eval (ddhOTReductionWithCoinsOf (C₀ := DDHOTSenderBitCoins) (F.generator d)
@@ -172,9 +172,7 @@ private theorem advantage_ddhOTReductionOf_ddhOTProbReduction_le (n : ℕ) (d : 
     F.advantage_bind_sampleExpBits_le n d fun s =>
       ProbComp.eval (ddhOTReductionWithCoinsOf (C₀ := DDHOTSenderBitCoins) (F.generator d)
         (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d))) x D bBits r s u v w)
-  calc _ ≤ (1 : ℝ≥0) / 2 ^ n + 1 / 2 ^ n :=
-        (Game.advantage_triangle _ _ _).trans (add_le_add h₁ h₂)
-    _ = 2 / 2 ^ n := by rw [← add_div, one_add_one_eq_two]
+  game_trans using [h₂, h₁]
 
 /-- The ideal game of a corrupted receiver of `ddhOTProbProtocol n d` with the simulator
 `ddhOTReceiverSimProb n d` is within `7 / 2 ^ n` of the random DDH experiment of
@@ -215,14 +213,10 @@ private theorem advantage_idealJoint_ddhRandomExperiment_ddhOTProbReduction_le (
       (ProbComp.eval (ddhRandomExperiment (F.order d) (F.generator d)
         (F.ddhOTProbReduction n d x D))) ≤ 2 / 2 ^ n := by
     simp only [eval_ddhRandomExperiment]
-    exact Game.advantage_bind_le_nnreal _ _ _ fun a =>
-      Game.advantage_bind_le_nnreal _ _ _ fun b => Game.advantage_bind_le_nnreal _ _ _ fun c =>
-        F.advantage_ddhOTReductionOf_ddhOTProbReduction_le n d x D _ _ _
-  calc _ ≤ (5 : ℝ≥0) / 2 ^ n + 2 / 2 ^ n := by
-        refine (Game.advantage_triangle _ _ _).trans (add_le_add h₁ ?_)
-        rw [hideal]
-        exact h₂
-    _ = _ := by ring
+    peel_binds a b c
+    exact F.advantage_ddhOTReductionOf_ddhOTProbReduction_le n d x D _ _ _
+  rw [hideal] at h₁
+  game_trans using [h₁, h₂]
 
 /-- The real DDH experiment of `ddhOTProbReduction n d x D` is within `7 / 2 ^ n` of the real game
 of a corrupted receiver of `ddhOTProbProtocol n d`: `2 / 2 ^ n` for the reduction's two
@@ -252,9 +246,8 @@ private theorem advantage_ddhRealExperiment_ddhOTProbReduction_realJoint_le (n :
       2 / 2 ^ n := by
     rw [Game.advantage_comm]
     simp only [eval_ddhRealExperiment]
-    exact Game.advantage_bind_le_nnreal _ _ _ fun a =>
-      Game.advantage_bind_le_nnreal _ _ _ fun b =>
-        F.advantage_ddhOTReductionOf_ddhOTProbReduction_le n d x D _ _ _
+    peel_binds a b
+    exact F.advantage_ddhOTReductionOf_ddhOTProbReduction_le n d x D _ _ _
   have h₅ : Game.advantage
       (ProbComp.eval (ddhRealExperiment (F.order d) (F.generator d)
         (ddhOTReductionOf (C₀ := DDHOTSenderBitCoins) (F.generator d) (F.order d)
@@ -273,9 +266,7 @@ private theorem advantage_ddhRealExperiment_ddhOTProbReduction_realJoint_le (n :
             (ddhOTReceiverMsg (F.generator d) (x 1)
               (BitString.binaryValue bBits : ZMod (F.order d))
               (c₀.exponent • F.generator d)))), otOutputs x))
-  calc _ ≤ (2 : ℝ≥0) / 2 ^ n + 5 / 2 ^ n :=
-        (Game.advantage_triangle _ _ _).trans (add_le_add h₄ h₅)
-    _ = _ := by ring
+  game_trans using [h₄, h₅]
 
 /-- **Privacy against a corrupted receiver of `ddhOTProbProtocol`, as a concrete bound at a fixed
 instance.** For fixed `n`, `d`, inputs `x` and distinguisher `D`, the advantage of `D` between the
@@ -297,16 +288,10 @@ theorem semiHonestAdvantage_ddhOTProb_receiver_le (n : ℕ) (d : F.Desc)
     semiHonestAdvantage (F.ddhOTProbProtocol n d) noOracleWorld (otFunctionality (F.Carrier d))
         {1} (F.ddhOTReceiverSimProb n d) x D ≤
       ddhAdvantage (F.order d) (F.generator d) (F.ddhOTProbReduction n d x D) + 14 / 2 ^ n := by
-  calc semiHonestAdvantage (F.ddhOTProbProtocol n d) noOracleWorld
-        (otFunctionality (F.Carrier d)) {1} (F.ddhOTReceiverSimProb n d) x D
-      ≤ 7 / 2 ^ n +
-        (ddhAdvantage (F.order d) (F.generator d) (F.ddhOTProbReduction n d x D) + 7 / 2 ^ n) := by
-        rw [semiHonestAdvantage, ddhAdvantage]
-        exact (Game.advantage_triangle _ _ _).trans (add_le_add
-          (F.advantage_idealJoint_ddhRandomExperiment_ddhOTProbReduction_le n d x D)
-          ((Game.advantage_triangle _ _ _).trans (add_le_add (Game.advantage_comm _ _).le
-            (F.advantage_ddhRealExperiment_ddhOTProbReduction_realJoint_le n d x D))))
-    _ = _ := by ring
+  rw [semiHonestAdvantage, ddhAdvantage]
+  game_trans using
+    [F.advantage_idealJoint_ddhRandomExperiment_ddhOTProbReduction_le n d x D, le_rfl,
+      F.advantage_ddhRealExperiment_ddhOTProbReduction_realJoint_le n d x D]
 
 /-! ### A corrupted receiver of the masked transfer over the fair-coin DDH transfer -/
 
@@ -465,16 +450,14 @@ theorem advantage_bind_roundGame_ddhOTProb_le (setup : ℕ → PMF F.Desc) (n : 
       (F.ddhRandomGame setup (F.roundEnvToDDHDistinguisher E) n) ≤ 7 / 2 ^ n := by
     simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment, roundEnvToDDHDistinguisher,
       ProbComp.eval_bind]
-    refine Game.advantage_bind_le_nnreal _ _ _ fun d => ?_
-    simp only [← PMF.bind_comm (ProbComp.eval (E n d))]
-    refine Game.advantage_bind_le_of_support _ _ _ fun e he => ?_
+    peel_binds d e
     cases e with
     | inl b =>
       simp only [roundGame, Sum.elim_inl, ProbComp.eval_pure, PMF.bind_const,
         Game.advantage_self, zero_le]
     | inr c =>
       obtain ⟨op, J, x, g⟩ := c
-      obtain rfl : J = {1} := hE d _ he
+      obtain rfl : J = {1} := hE d _ e_mem
       have h := F.advantage_idealJoint_ddhRandomExperiment_ddhOTProbReduction_le n d x g
       rw [ProbComp.eval_bind, eval_ddhRandomExperiment, ← hS₂ d] at h
       simp only [↓reduceDIte]
@@ -485,29 +468,19 @@ theorem advantage_bind_roundGame_ddhOTProb_le (setup : ℕ → PMF F.Desc) (n : 
       7 / 2 ^ n := by
     simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment, roundEnvToDDHDistinguisher,
       ProbComp.eval_bind]
-    refine Game.advantage_bind_le_nnreal _ _ _ fun d => ?_
-    simp only [← PMF.bind_comm (ProbComp.eval (E n d))]
-    refine Game.advantage_bind_le_of_support _ _ _ fun e he => ?_
+    peel_binds d e
     cases e with
     | inl b =>
       simp only [roundGame, Sum.elim_inl, ProbComp.eval_pure, PMF.bind_const,
         Game.advantage_self, zero_le]
     | inr c =>
       obtain ⟨op, J, x, g⟩ := c
-      obtain rfl : J = {1} := hE d _ he
+      obtain rfl : J = {1} := hE d _ e_mem
       have h := F.advantage_ddhRealExperiment_ddhOTProbReduction_realJoint_le n d x g
       rw [eval_ddhRealExperiment] at h
       simp only [↓reduceDIte]
       exact h
-  calc _ ≤ 7 / 2 ^ n +
-        (Game.advantage (F.ddhRealGame setup (F.roundEnvToDDHDistinguisher E) n)
-          (F.ddhRandomGame setup (F.roundEnvToDDHDistinguisher E) n) + 7 / 2 ^ n) :=
-        (Game.advantage_triangle _
-          (F.ddhRandomGame setup (F.roundEnvToDDHDistinguisher E) n) _).trans (add_le_add hI
-            ((Game.advantage_triangle _
-              (F.ddhRealGame setup (F.roundEnvToDDHDistinguisher E) n) _).trans
-                (add_le_add (Game.advantage_comm _ _).le hR)))
-    _ = _ := by ring
+  game_trans using [hI, le_rfl, hR]
 
 /-! ### Uniform strict-PPT certificates -/
 

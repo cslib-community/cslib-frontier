@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Simulators
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainChallenge
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Mixture
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Yao's protocol over masked fair-coin DDH transfers under a sampled setup: the corrupted garbler
@@ -233,26 +234,24 @@ theorem advantage_setup_composedProtocol_maskedOT_ddhOTProb_garbler_le
       (fun r hr => (forallChallenge_protocol_iff n (c n) {0} _ (x d) r).mpr
         ⟨Finset.ext fun _ => mem_subCoalition, hlen d r hr⟩) hc'
   refine (add_le_add (b := 0) ?_ ?_).trans_eq (zero_add _)
-  · refine Game.advantage_bind_le_nnreal _ _ _ fun d =>
-      Game.advantage_bind_le_of_support _ _ _ ?_
-    rintro (_ | c') he
+  · peel_binds d e
+    rcases e with _ | c'
     · simp
     · simp only [Sum.elim_inr, eval_idealJoint_maskedOT_of_eq_sender (mask d) (unmask d)
-        (samplePads d) (Sm n d) (hSm d) (hE d c' he).1 c'.query fun r =>
-          hmask d r _ (hE d c' he).2, Game.advantage_self, le_rfl]
-  · refine Game.advantage_bind_le_nnreal _ _ _ fun d =>
-      Game.advantage_bind_le_of_support _ _ _ ?_
-    rintro (_ | c') he
+        (samplePads d) (Sm n d) (hSm d) (hE d c' e_mem).1 c'.query fun r =>
+          hmask d r _ (hE d c' e_mem).2, Game.advantage_self, le_rfl]
+  · peel_binds d e
+    rcases e with _ | c'
     · simp
     · simp only [Sum.elim_inr]
-      refine Game.advantage_bind_le_of_support _ _ _ ?_
-      rintro (_ | c₂) he₂
+      peel_binds e₂
+      rcases e₂ with _ | c₂
       · simp [roundGame]
       · refine advantage_roundGame_ddhOTProb_sender_le F n d (S₂ n d) (hS₂ d) c₂
           (ForallChallenge.of_mem_support_composeRoundEnv (Q := fun _ J _ => J = {0})
-            _ _ _ _ _ _ _ _ _ (fun _ _ => ?_) he₂)
+            _ _ _ _ _ _ _ _ _ (fun _ _ => ?_) e₂_mem)
         refine ⟨?_, fun _ => trivial⟩
-        rw [(hE d c' he).1]
+        rw [(hE d c' e_mem).1]
         exact Finset.ext fun _ => mem_subCoalition
 
 end Cslib.Crypto.Protocols.MPC.Yao

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.CompositeResiduosity.Finite
 public import CslibFrontier.Crypto.Computational.TwoStage
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -262,10 +263,8 @@ theorem paillierCPAAdvantage_le_dcrAdvantage {σ : Type}
     paillierCPAAdvantage N A ≤
       dcrAdvantage N (paillierToDCR N A false) + dcrAdvantage N (paillierToDCR N A true) := by
   simp only [paillierCPAAdvantage, dcrAdvantage, Experiment.advantage,
-    ← eval_dcrRealExperiment_paillierToDCR,
-    eval_dcrRandomExperiment_paillierToDCR A true false]
-  refine (Game.advantage_triangle _
-    (ProbComp.eval (dcrRandomExperiment N (paillierToDCR N A false))) _).trans_eq ?_
-  rw [Game.advantage_comm _ (ProbComp.eval (dcrRealExperiment N (paillierToDCR N A true)))]
+    ← eval_dcrRealExperiment_paillierToDCR, eval_dcrRandomExperiment_paillierToDCR A true false]
+  game_trans [ProbComp.eval (dcrRandomExperiment N (paillierToDCR N A false))]
+    using [le_rfl, le_rfl]
 
 end Cslib.Crypto
