@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Primitives.UHF.XorHash
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.BitString.Neg
+import CslibFrontier.Probability.HashFamily.Polynomial
 
 /-!
 # PMAC0 and its single-block update
@@ -29,6 +30,8 @@ The construction and update identity apply to any modulus, with the source using
 
 ## Main results
 
+* `Cslib.Crypto.PRF.isUniversalHash_pmac0MaskedBlock`: the affine prehash has collision
+  bound `1/p` when the position cap is at most the prime modulus.
 * `Cslib.Crypto.PRF.pmac0Update_eq`: the single-block update recovers the tag of the edited
   message when the outer function has a left inverse.
 -/
@@ -52,6 +55,36 @@ variable {p ℓ n : ℕ} {K₁ K₂ Z : Type}
 holds a residue and its zero-based position. -/
 @[expose] def pmac0MaskedBlock (mask : ZMod p) (block : ZMod p × Fin ℓ) : ZMod p :=
   block.1 + ((block.2.val + 1 : ℕ) : ZMod p) * mask
+
+open Cslib.Probability
+open scoped ENNReal
+
+/-- The affine prehash collision bound of [BonehShoup2023], v0.6, §7.3.3, printed p. 266.
+When the cap is at most the prime `p`, the one-based position residues are distinct.
+The uniform mask is the evaluation point of a two-coefficient polynomial. -/
+theorem isUniversalHash_pmac0MaskedBlock {p ℓ : ℕ} [Fact p.Prime] (hcap : ℓ ≤ p) :
+    IsUniversalHash (PMF.uniformOfFintype (ZMod p)) (pmac0MaskedBlock (ℓ := ℓ))
+      (1 / (p : ℝ≥0∞)) := by
+  let encode (block : ZMod p × Fin ℓ) : Fin 2 → ZMod p :=
+    Fin.cons (((block.2.val + 1 : ℕ) : ZMod p)) (fun _ : Fin 1 => block.1)
+  have hEncode : Function.Injective encode := by
+    intro u v h
+    have hBlock : u.1 = v.1 := by
+      simpa [encode] using congrFun h (1 : Fin 2)
+    have hCast : (u.2.val : ZMod p) = (v.2.val : ZMod p) := by
+      have hSlope : ((u.2.val + 1 : ℕ) : ZMod p) = ((v.2.val + 1 : ℕ) : ZMod p) := by
+        simpa only [encode, Fin.cons_zero] using congrFun h 0
+      exact add_right_cancel (by simpa only [Nat.cast_add, Nat.cast_one] using hSlope)
+    have hPos : u.2 = v.2 := Fin.ext (by
+      simpa only [ZMod.val_cast_of_lt (u.2.isLt.trans_le hcap),
+        ZMod.val_cast_of_lt (v.2.isLt.trans_le hcap)] using congrArg ZMod.val hCast)
+    exact Prod.ext hBlock hPos
+  have hEval : (fun (mask : ZMod p) block => coeffPolyHash mask (encode block)) =
+      pmac0MaskedBlock := by
+    funext mask block
+    simp [coeffPolyHash_two, encode, pmac0MaskedBlock, add_comm]
+  have h := (isUniversalHash_coeffPolyHash (F := ZMod p) 2).precompose hEncode
+  simpa [hEval, ZMod.card] using h
 
 /-- The PMAC0 construction of [BonehShoup2023], v0.6, §6.11 and Figure 6.9. The inner
 function evaluates each block plus its one-based mask, and the outer function receives the XOR

@@ -1176,6 +1176,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Update
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Tagged
 public import CslibFrontier.Foundations.BooleanAnalysis.Monotone
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.BktTick
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog.Factor
 public import CslibFrontier.Logics.SecondOrder.Horn.PebbleGame
 public import CslibFrontier.Foundations.Computability.ContextFreeGrammar
@@ -8480,6 +8481,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Arithmetic
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Outer
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.DDH
+public import CslibFrontier.Computability.PCP.BinaryAffineAgreement
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedState
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Order
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.BfsSemantics

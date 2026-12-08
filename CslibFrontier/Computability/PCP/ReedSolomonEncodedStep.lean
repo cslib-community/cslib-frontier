@@ -129,13 +129,24 @@ noncomputable def sampleReedSolomonPathStep (width : ℕ) (table : List (List (L
   (reedSolomonPathStep width table parent row) <$>
     BitString.sampleList (reedSolomonMaskLength parent.length row)
 
+/-- The sampled transition has the law of a fair branch followed by a uniform mask of
+that branch's width, including on arbitrary encoded inputs. -/
+theorem eval_sampleReedSolomonPathStep (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) :
+    ProbComp.eval (sampleReedSolomonPathStep width table parent) =
+      (Probability.PMF.uniformOfFintype Bool).bind fun row =>
+        (BitString.uniformList (reedSolomonMaskLength parent.length row)).map
+          (reedSolomonPathStep width table parent row) := by
+  simp only [sampleReedSolomonPathStep, ProbComp.eval_bind, ProbComp.eval_map,
+    ProbComp.eval_uniform, BitString.eval_sampleList]
+
 /-- Every supported sample is a deterministic transition for some branch and mask. -/
 theorem mem_support_sampleReedSolomonPathStep {width : ℕ} {table : List (List (List Bool))}
     {parent : List (List Bool)} {step : ReedSolomonPathStep}
     (h : step ∈ (ProbComp.eval (sampleReedSolomonPathStep width table parent)).support) :
     ∃ (row : Bool) (mask : List Bool), step = reedSolomonPathStep width table parent row mask := by
-  simp only [sampleReedSolomonPathStep, ProbComp.eval_bind, ProbComp.eval_map,
-    PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at h
+  simp only [eval_sampleReedSolomonPathStep, PMF.mem_support_bind_iff,
+    PMF.mem_support_map_iff] at h
   obtain ⟨row, _, mask, _, hstep⟩ := h
   exact ⟨row, mask, hstep.symm⟩
 
@@ -299,17 +310,18 @@ theorem eval_sampleReedSolomonPathStep_of_basis
       (next : S → ReedSolomonPathStep) (hstep : ∀ mask : BitString d,
         reedSolomonPathStep n table parent row (List.ofFn mask) =
           next ((BinaryField.basisEquivBits basis).symm mask)) :
-      (ProbComp.eval (BitString.sampleList (reedSolomonMaskLength parent.length row))).map
+      (BitString.uniformList (reedSolomonMaskLength parent.length row)).map
           (reedSolomonPathStep n table parent row) =
         (ProbComp.eval (AdditiveReedSolomonPath.uniformBasisBits basis)).map next := by
-    simp only [hcount, AdditiveReedSolomonPath.uniformBasisBits, ProbComp.eval_freeMMap,
+    rw [hcount]
+    simp only [AdditiveReedSolomonPath.uniformBasisBits, ProbComp.eval_freeMMap,
       BitString.eval_sampleList, BitString.uniformList, PMF.map_comp]
     congr 1
     funext mask
     simp only [Function.comp_apply, BinaryField.fieldOfBits_ofFn_eq_basisEquivBits_symm]
     exact hstep mask
   dsimp only
-  simp only [sampleReedSolomonPathStep, ProbComp.eval_bind, ProbComp.eval_map]
+  simp only [eval_sampleReedSolomonPathStep, ProbComp.eval_uniform]
   congr 1
   funext row
   cases row

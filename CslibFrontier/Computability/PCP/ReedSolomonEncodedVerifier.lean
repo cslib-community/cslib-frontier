@@ -47,6 +47,7 @@ above rank seven remains open in #10719.
 ## Main definitions
 
 * `reedSolomonEncodedOracleCheck`: sample, compile and check a leaf through a word oracle.
+* `reedSolomonEncodedOracleCheckOnTape`: use a supplied tape for the traversal before checking.
 
 ## Main results
 
@@ -57,6 +58,8 @@ above rank seven remains open in #10719.
 * `run_reedSolomonEncodedOracleCheck_of_small`: terminal membership of the decoded input word.
 * `run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_small`: terminal-root agreement.
 * `eval_run_reedSolomonEncodedOracleCheck_of_large`: decision law after one descent.
+* `eval_run_reedSolomonEncodedOracleCheck_eq_onTape`: averaging fixed-tape checks
+  recovers the randomized verifier.
 * `eval_run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_finrank_le_seven`: agreement
   through the first recursive rank.
 * `eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck`: agreement at every rank
@@ -73,13 +76,38 @@ namespace Cslib.PCP
 
 open Probability Turing.MultiTapeTM
 
+private def checkEncodedPath (width : ℕ) (table : List (List (List Bool)))
+    (path : ReedSolomonEncodedPath) : WordOracleComp Bool Bool :=
+  reedSolomonLeafOracleCheck table
+    (ReedSolomonLeafRequestPlan.ofPathFrames width table path.frames path.basis)
+
 /-- Sample the path before querying, then compile and check the sampled leaf. False request
 tags read the input word and true tags read the proof. -/
 noncomputable def reedSolomonEncodedOracleCheck (width : ℕ) (table : List (List (List Bool)))
     (parent : List (List Bool)) : WordOracleComp Bool Bool := do
   let path ← ProbOracleComp.sample (sampleReedSolomonEncodedPath width table parent)
-  reedSolomonLeafOracleCheck table
-    (ReedSolomonLeafRequestPlan.ofPathFrames width table path.frames path.basis)
+  checkEncodedPath width table path
+
+/-- Replay the traversal from the supplied tape, then read and check the selected leaf.
+False request tags read the input word and true tags read the proof. -/
+def reedSolomonEncodedOracleCheckOnTape (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) (tape : List Bool) : WordOracleComp Bool Bool :=
+  checkEncodedPath width table ((replayReedSolomonEncodedPath width table parent).run tape).1
+
+/-- With fixed replies, sampling a tape of the coin budget for the fixed-tape verifier
+recovers the randomized verifier's outcome law. -/
+theorem eval_run_reedSolomonEncodedOracleCheck_eq_onTape (width : ℕ)
+    (table : List (List (List Bool))) (parent : List (List Bool))
+    (reply : Bool × List Bool → List Bool) :
+    ProbComp.eval ((reedSolomonEncodedOracleCheck width table parent).run
+      (fun q => pure (reply q))) =
+      (BitString.uniformList (parent.length + 4 * Nat.clog 2 (parent.length - 5))).bind
+        (fun tape => ProbComp.eval ((reedSolomonEncodedOracleCheckOnTape width table parent
+          tape).run (fun q => pure (reply q)))) := by
+  simp only [reedSolomonEncodedOracleCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    ProbComp.eval_bind, eval_sampleReedSolomonEncodedPath_eq_replay, PMF.bind_map,
+    reedSolomonEncodedOracleCheckOnTape]
+  rfl
 
 open Classical in
 /-- At a terminal basis, the assembled verifier decides membership of the decoded input

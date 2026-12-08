@@ -64,10 +64,6 @@ enc_structure encPMAC0MaskInput : PMAC0MaskInput where
   mask : encNat,
   request : encBits
 
-attribute [fun_prop] encPMAC0MaskInput_modulus_polyTime encPMAC0MaskInput_cap_polyTime
-  encPMAC0MaskInput_width_polyTime encPMAC0MaskInput_mask_polyTime
-  encPMAC0MaskInput_request_polyTime
-
 /-- Evaluate the PMAC0 affine mask on a position-tagged query. Decode the position by counting
 true bits in the position prefix. Encode the resulting residue most significant bit first,
 padded with leading zeros up to the supplied width. This total evaluator also processes
