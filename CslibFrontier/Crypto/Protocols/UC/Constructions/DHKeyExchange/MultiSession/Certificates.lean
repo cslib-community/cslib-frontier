@@ -407,9 +407,7 @@ private theorem computable_dhMultiSimK (F : DecodablePrimeOrderGroupFamily)
 private theorem length_encDhSimState_init_le (p : PPTParam 2) :
     (encDhSimState ({ auth := { secParam := p.secParam } } : DhSimState)).length ≤
       dhMultiSimSess0Len p := by
-  have hslot : (encAuthSlot ({} : AuthSlot)).length = 2 := by
-    rw [show ({} : AuthSlot) = { msg := none, released := false } from rfl]
-    simp [encAuthSlot_apply, encAuthSlotFields, encSilentOption_none, encBool_apply]
+  have hslot : (encAuthSlot ({} : AuthSlot)).length = 2 := rfl
   have hnat := length_encNat_le_self p.secParam
   enc_len [encDhSimState_apply, encDhSimStateFields, encDuplexState_apply, encDuplexStateFields,
     hslot, dhMultiSimSess0Len]

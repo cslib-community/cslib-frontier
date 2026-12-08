@@ -351,12 +351,10 @@ private theorem aeSimOf_deliverSend_mOpt_reply_le (E : SymmetricCipher) (keyBoun
     · supp_cases hx [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
         ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, ProbOracleComp.support_sample]
         with ⟨c, hc, -, -, rfl⟩
-      have hclen := hce (p.secParam, k, m) c hc
-      simp only [encBits_apply, length_encProd, encUnary_apply, List.length_replicate,
-        hmlen] at hclen
       have hle : c.length ≤
           ce * (2 * p.secParam + 2 * keyBound p.secParam + p.secParam + 4) ^ de :=
-        hclen.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by omega) de))
+        (hce (p.secParam, k, m) c hc).trans
+          (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by enc_len [hmlen]) de))
       enc_len [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort]
     · supp_cases hx [ProbOracleComp.simulate_pure]
       exact hnone
@@ -442,13 +440,11 @@ private theorem aeSimOf_reply_le (E : SymmetricCipher) (keyBound : ℕ → ℕ)
       enc_len [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort]
     | getKey =>
       supp_cases hx [aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
-      simp only [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort, encSum_inr,
-        List.length_cons]
       split_ifs with h
       · have hk : k.length ≤ keyBound p.secParam := by
           simp only [Bool.and_eq_true, decide_eq_true_eq] at h; exact h.2
-        enc_len
-      · enc_len
+        enc_len [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort]
+      · enc_len [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort]
 
 private theorem aeSimOf_isReplyBounded (E : SymmetricCipher) (keyBound : ℕ → ℕ)
     (hkb : ComputableInPolyTime keyBound encUnary encUnary) :

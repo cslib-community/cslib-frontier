@@ -176,22 +176,16 @@ theorem pkeSim_isReplyBounded (E : WordPKEScheme) :
       | nil =>
         simp only [hw, pkeIdealNetPort, WordPort.sum, Decoder.sum] at hdec
         cases hdec
-        have h0 := hR []
-        simp only [encBits_apply, List.length_nil] at h0
-        exact h0.trans (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by omega) dR))
+        exact (hR []).trans (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by enc_len) dR))
       | cons b rest =>
         simp only [hw, pkeIdealNetPort, WordPort.sum, Decoder.sum] at hdec
         cases b with
         | true => cases hdec
         | false =>
           cases hdec
-          have hrest_le : rest.length ≤ p.replyBound := by
-            have : (false :: rest).length ≤ p.replyBound := hw ▸ htake
-            simp only [List.length_cons] at this
-            omega
-          have h1 := hR rest
-          simp only [encBits_apply] at h1
-          exact h1.trans (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by omega) dR))
+          have : (false :: rest).length ≤ p.replyBound := hw ▸ htake
+          exact (hR rest).trans
+            (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by enc_len at this ⊢) dR))
     rw [hEq]
     enc_len [WordInterface.net, pkeRealNetPort, WordPort.sum, bound]
   · rw [hEq]

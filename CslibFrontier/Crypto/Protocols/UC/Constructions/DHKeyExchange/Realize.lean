@@ -326,9 +326,7 @@ private theorem dhTupleChallenge_isReplyBounded (F : DecodablePrimeOrderGroupFam
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
       have hf := encDhTuple_key_length_le F t
       change ((keGroupPartyPort F descDecoder).reply _).length ≤ _
-      split_ifs
-      · enc_len [keGroupPartyPort_reply] at hf ⊢
-      · simp [keGroupPartyPort_reply, encSilentOption]
+      split_ifs <;> enc_len [keGroupPartyPort_reply] at hf ⊢
   · obtain ⟨t, hdl, hx'⟩ := htuple hx
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
     have hf := encDhTuple_desc_length_le F t
@@ -346,9 +344,7 @@ private theorem dhTupleChallenge_isReplyBounded (F : DecodablePrimeOrderGroupFam
       | 1 => simpa only [DhTuple.share, one_ne_zero, ↓reduceIte, encBits_apply] using
           encDhTuple_share1_length_le F t
     change ((dhRawNetPort F descDecoder).reply _).length ≤ _
-    split_ifs
-    · enc_len [dhRawNetPort_reply, WordPort.sum, duplexBackdoorPort_reply]
-    · simp [WordPort.sum, encSilentOption]
+    split_ifs <;> enc_len [dhRawNetPort_reply, WordPort.sum, duplexBackdoorPort_reply]
   · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
     simp [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
       encSilentOption]
