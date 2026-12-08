@@ -745,16 +745,15 @@ theorem equalPlaintextsProbFamily_advantage_fiatShamirNIZKRealGame_simGame_le (i
   have hprob :
       (Game.advantage
         (fiatShamirNIZKRealGame (F.equalPlaintextsProbFamily i) valid D)
-        (fiatShamirNIZKRealGame (F.equalPlaintextsFamily i) valid D) : ℝ) ≤
+        (fiatShamirNIZKRealGame
+          (equalPlaintexts (Function.Embedding.refl _) (F.generator i.2)) valid D) : ℝ) ≤
         (Qp : ℝ) / 2 ^ i.1 := by
+    change (Game.advantage _ (fiatShamirNIZKRealGame (F.equalPlaintextsFamily i) valid D) : ℝ) ≤ _
     simpa [NNReal.coe_mul, div_eq_mul_inv] using NNReal.coe_le_coe.mpr
       (Game.closeTo_iff_advantage_le.mp
         (F.closeTo_fiatShamirNIZKRealGame_equalPlaintextsProbFamily i valid hD))
-  have hideal := equalPlaintexts_advantage_fiatShamirNIZKRealGame_simGame_le
-    (ι := Function.Embedding.refl _) (F.generator_ne_zero i.2) valid hvalid hD
-  game_trans [fiatShamirNIZKRealGame (F.equalPlaintextsFamily i) valid D] using [hprob, _]
-  · exact hideal
-  · exact le_of_eq (add_comm _ _)
+  game_trans using [hprob, equalPlaintexts_advantage_fiatShamirNIZKRealGame_simGame_le
+    (ι := Function.Embedding.refl _) (F.generator_ne_zero i.2) valid hvalid hD]
 
 end PrimeOrderGroupFamily
 

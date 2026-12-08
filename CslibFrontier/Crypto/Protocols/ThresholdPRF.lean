@@ -535,8 +535,7 @@ theorem thresholdPRFAdvantage_le_ddhAdvantage_add (params : Shamir.Params (ZMod 
       _ (fun c hc => eval_ddhRandom_inner_eq_ideal params L hbij A a b hc)
   unfold thresholdPRFAdvantage ddhAdvantage Experiment.advantage
   rw [← hreal]
-  game_trans [ProbComp.eval (ddhRandomExperiment q g (thresholdToDDH params L g A))]
-    using [le_rfl, hrand]
+  game_trans using [le_rfl, hrand]
 
 end ComputationalSecurity
 

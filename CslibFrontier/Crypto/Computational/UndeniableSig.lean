@@ -792,16 +792,12 @@ theorem succProbability_undeniableDisavowSound_le (n : ℕ) (d : F.Desc) (m : F.
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₂ => step a₁ b₁ a₂ b₂
   have hadv : Game.advantage (F.undeniableDisavowSoundGame n d m x D) exactGame ≤ 4 / 2 ^ n := by
     simp only [undeniableDisavowSoundGame, F.eval_undeniableConfirmChallenge, pmf_norm]
-    game_trans [(PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₁ =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₁ =>
+    game_trans using [F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun a₁ b₁ =>
         (ProbComp.eval (F.sampleExp n d)).bind fun a₂ =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun b₂ => step a₁ b₁ a₂ b₂]
-    · exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun a₁ b₁ =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun a₂ =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun b₂ => step a₁ b₁ a₂ b₂
-    · peel_binds a₁ b₁
-      exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d (step a₁ b₁)
-    · exact le_of_eq (by ring)
+          (ProbComp.eval (F.sampleExp n d)).bind fun b₂ => step a₁ b₁ a₂ b₂,
+      by
+        peel_binds a₁ b₁
+        exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d (step a₁ b₁)]
   have hexact : Game.succProbability exactGame ≤ (F.order d : ℝ≥0)⁻¹ := by
     refine F.succProbability_le_inv_order d ?_
     obtain ⟨μ, rfl⟩ := F.smul_generator_surjective d m

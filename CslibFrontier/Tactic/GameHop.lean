@@ -21,13 +21,14 @@ public meta import Lean.Elab.Tactic
 
 Cryptographic security proofs repeatedly step across explicit sequences of hybrid games and couple
 shared leading `PMF.bind` (or `Game.runStatelessOracle`) stages while retaining support membership.
-This module provides two focused, deterministic tactics that keep intermediate games and variable
-couplings explicit in the proof script while removing routine triangle, symmetry, coercion, and
-bind-coupling plumbing:
+This module provides two focused, deterministic tactics that remove routine triangle, symmetry,
+coercion, and bind-coupling plumbing while keeping variable couplings explicit and allowing
+intermediate games to be listed explicitly or inferred from `using [...]` hop proofs:
 
-* `game_trans`: split a distinguishing-advantage, success-probability, or `CloseTo` bound (including
-  `Experiment.advantage` and `Experiment.succProbability`) along an explicit list of intermediate
-  games or distributions, with optional `using [...]` hop discharge handling symmetry
+* `game_trans`: split a distinguishing-advantage, success-probability, or `CloseTo` bound
+  (including `Experiment.advantage` and `Experiment.succProbability`) across intermediate games or
+  distributions — given explicitly, with `_` placeholders, or omitted altogether when inferred from
+  `using [...]` hop proofs — with optional `using [...]` hop discharge handling symmetry
   (`Game.advantage_comm`, `CloseTo.symm`), equality (`Game.advantage_self`, `CloseTo.refl`), and
   `ℝ≥0 → ℝ` coercion.
 * `peel_binds`: normalize visible monadic sampling chains and peel shared `PMF.bind` and
@@ -39,7 +40,8 @@ bind-coupling plumbing:
 
 ## Main definitions
 
-* `game_trans`: chain game-hop bounds across explicit intermediate games or distributions.
+* `game_trans`: chain game-hop bounds across explicit or `using`-inferred intermediate games or
+  distributions.
 * `peel_binds`: peel coupled leading `PMF.bind` and `Game.runStatelessOracle` stages with support
   hypotheses.
 
@@ -1095,7 +1097,8 @@ syntax gameTransUsing := ("[" term,* "]") <|> term
 
 /-- Step a `Game.advantage`, `(Game.advantage : ℝ)`, `Encryption.advantage`, `Experiment.advantage`,
 `Game.succProbability`, `(Game.succProbability : ℝ)`, `Experiment.succProbability`, or `CloseTo`
-goal across an explicit list of intermediate games or distributions:
+goal across a sequence of intermediate games or distributions (given explicitly, with `_`
+placeholders, or inferred from `using [...]` hop proofs):
 
 * `game_trans [g₁, g₂, ...]` (or `game_trans g₁, g₂, ...`) creates one hop subgoal per step
   (`G₀ → g₁`, `g₁ → g₂`, ..., `gₘ → Gₖ`) followed by a trailing bound subgoal

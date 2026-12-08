@@ -1112,9 +1112,8 @@ theorem advantage_feistel3HashIdealGame_idealPermGame_le
       (idealPermGame program) : ℝ) ≤
       (Q.choose 2 : ℝ) * ε.toReal + (Q.choose 2 : ℝ) * (Fintype.card G : ℝ)⁻¹ +
         (Q.choose 2 : ℝ) * ((Fintype.card G : ℝ)⁻¹) ^ 2 := by
-  game_trans [randomFunctionGame program] using
-    [advantage_feistel3HashIdealGame_randomFunctionGame_le hh₁ hε hQ,
-      advantage_idealPermGame_randomFunctionGame_le hQ]
+  game_trans using [advantage_feistel3HashIdealGame_randomFunctionGame_le hh₁ hε hQ,
+    advantage_idealPermGame_randomFunctionGame_le hQ]
 
 /-- **Classical 3-round Luby–Rackoff PRP bound**: three Feistel rounds with independent uniform
 random round functions on `G` are indistinguishable from a uniform random permutation on `G × G`
@@ -1126,9 +1125,8 @@ theorem advantage_feistel3RandomRoundsGame_idealPermGame_le
       (idealPermGame program) : ℝ) ≤
       2 * (Q.choose 2 : ℝ) * (Fintype.card G : ℝ)⁻¹ +
         (Q.choose 2 : ℝ) * ((Fintype.card G : ℝ)⁻¹) ^ 2 := by
-  game_trans [randomFunctionGame program] using
-    [advantage_feistel3RandomRoundsGame_randomFunctionGame_le hQ,
-      advantage_idealPermGame_randomFunctionGame_le hQ]
+  game_trans using [advantage_feistel3RandomRoundsGame_randomFunctionGame_le hQ,
+    advantage_idealPermGame_randomFunctionGame_le hQ]
 
 /-- Concrete instantiation of the information-theoretic 3-round Feistel bound on `BitString n`
 (block size `2n`): the information-theoretic collision error is at most `2 * Q.choose 2 / 2 ^ n`. -/
