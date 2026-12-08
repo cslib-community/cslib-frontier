@@ -14,7 +14,8 @@ register_result "ffnr-q-sat" where
   title := "Proposition Q through satisfying assignments of SAT"
   topic := "structural complexity"
   sources := [
-    { paper := FennerFortnowNaikRogers2003, theorem := unverified, locator := unverified }
+    { paper := FennerFortnowNaikRogers2003, theorem := "Theorem 1, (1) ⇔ (4) and (1) ⇔ (6)",
+      locator := "6 Nov 1995 preliminary version (On Inverting Onto Functions), §3, p. 4" }
   ]
   theorems := [
     Cslib.Complexity.propositionQ_iff_SAT,

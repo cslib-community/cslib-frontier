@@ -25,7 +25,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Q and satisfying assignments
 
-Characterizations of Proposition Q through `SAT` ([FennerFortnowNaikRogers2003], Theorem 1):
+Characterizations of Proposition Q through `SAT` ([FennerFortnowNaikRogers2003], 1995 version,
+Theorem 1):
 
 * Q holds exactly when, for every set `S ⊆ SAT` in `P`, satisfying assignments of the formulas in
   `S` are computable in polynomial time (`Cslib.Complexity.propositionQ_iff_SAT`, (1) ⇔ (4));
@@ -46,6 +47,10 @@ through.
 
 Q is assumed relative to an oracle in `P`, which includes the unrelativized statement, since `SAT`
 and its witnesses are unrelativized.
+
+Theorem, lemma and proposition numbers cited here are those of the 6 Nov 1995 preliminary version of
+[FennerFortnowNaikRogers2003], *On Inverting Onto Functions*; in the 2003 journal version, Theorems
+1 and 3 are Theorems 2 and 4.
 
 ## Main results
 
@@ -183,8 +188,8 @@ private theorem exists_padded {M : NPRelation encBits} (hM : ∀ x, x ∈ M.lang
   · exact verifier_fitCert_of_padCNF hw.2
 
 /-- **Q holds exactly when satisfying assignments of a polynomial-time subset of `SAT` are
-computable in polynomial time** ([FennerFortnowNaikRogers2003], Theorem 1, (1) ⇔ (4)), for Q
-relative to an oracle in `P`, in particular without an oracle. -/
+computable in polynomial time** ([FennerFortnowNaikRogers2003], 1995 version, Theorem 1, (1) ⇔ (4)),
+for Q relative to an oracle in `P`, in particular without an oracle. -/
 theorem propositionQ_iff_SAT {O : Set (List Bool)} (hO : O ∈ P encBits) :
     PropositionQ O ↔ ∀ S ∈ P encCNF, S ⊆ SAT →
       ∃ g : CNF ℕ → List Bool, ComputableInPolyTime g encCNF encBits ∧
@@ -244,9 +249,9 @@ theorem propositionQ_iff_SAT {O : Set (List Bool)} (hO : O ∈ P encBits) :
       |>.computableInPolyTimeWithOracle O
 
 /-- **Q holds exactly when accepting computations of NP machines accepting `SAT` translate into
-satisfying assignments** ([FennerFortnowNaikRogers2003], Theorem 1, (1) ⇔ (6)), for Q relative to
-an oracle in `P`, in particular without an oracle. An NP machine accepting `SAT` is an NP relation
-over formulas whose language is `SAT`. -/
+satisfying assignments** ([FennerFortnowNaikRogers2003], 1995 version, Theorem 1, (1) ⇔ (6)), for Q
+relative to an oracle in `P`, in particular without an oracle. An NP machine accepting `SAT` is an
+NP relation over formulas whose language is `SAT`. -/
 theorem propositionQ_iff_SAT_translate {O : Set (List Bool)} (hO : O ∈ P encBits) :
     PropositionQ O ↔ ∀ R : NPRelation encCNF, R.language = SAT →
       ∃ f : CNF ℕ × List Bool → List Bool,
