@@ -835,7 +835,7 @@ polynomial time. -/
 
 /-- The real law of one secret block `(α • g, List.ofFn tuple)` with `m` pairs in
 Multi-DDH (I) ([BonehShoup2023], Exercise 10.11, p. 426). -/
-noncomputable def multiDDHRealBlockLaw (d : F.Desc) (m : ℕ) :
+@[expose] noncomputable def multiDDHRealBlockLaw (d : F.Desc) (m : ℕ) :
     PMF (F.Carrier d × List (F.Carrier d × F.Carrier d)) := do
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
   let tuple ← F.multiDDHRealTupleLaw d (Fin m) α
@@ -843,7 +843,7 @@ noncomputable def multiDDHRealBlockLaw (d : F.Desc) (m : ℕ) :
 
 /-- The random law of one secret block `(α • g, List.ofFn tuple)` with `m` pairs in
 Multi-DDH (I) ([BonehShoup2023], Exercise 10.11, p. 426). -/
-noncomputable def multiDDHRandomBlockLaw (d : F.Desc) (m : ℕ) :
+@[expose] noncomputable def multiDDHRandomBlockLaw (d : F.Desc) (m : ℕ) :
     PMF (F.Carrier d × List (F.Carrier d × F.Carrier d)) := do
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
   let tuple ← F.multiDDHRandomTupleLaw d (Fin m)
@@ -1061,6 +1061,7 @@ theorem MultiDDHDistinguisher.IsPPT.comp {distinguisher : F.MultiDDHDistinguishe
 `secretCount n` independent real secret blocks `(α_i • g, [(β_{i,j} • g, (α_i * β_{i,j}) • g)])`
 via `PMF.iid (F.multiDDHRealBlockLaw d (pairCount n)) (secretCount n)`, then pass `List.ofFn blocks`
 to `distinguisher`. -/
+@[expose]
 noncomputable def multiDDHRealGame (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ)
     (distinguisher : F.MultiDDHDistinguisher) (n : ℕ) : Game := do
   let d ← setup n
@@ -1072,6 +1073,7 @@ noncomputable def multiDDHRealGame (setup : ℕ → PMF F.Desc) (secretCount pai
 `secretCount n` independent random secret blocks `(α_i • g, [(β_{i,j} • g, γ_{i,j} • g)])` via
 `PMF.iid (F.multiDDHRandomBlockLaw d (pairCount n)) (secretCount n)`, then pass `List.ofFn blocks`
 to `distinguisher`. -/
+@[expose]
 noncomputable def multiDDHRandomGame (setup : ℕ → PMF F.Desc) (secretCount pairCount : ℕ → ℕ)
     (distinguisher : F.MultiDDHDistinguisher) (n : ℕ) : Game := do
   let d ← setup n

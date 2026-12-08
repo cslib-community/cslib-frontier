@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Interactive.Debate
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Machines with an external stochastic oracle
@@ -175,6 +176,36 @@ private theorem isQueryBounded_transcript (M : Machine Query) (n : ℕ) :
   | succ n ih =>
     exact ih.bind fun bits => by
       simpa using (isQueryBounded_next M bits).bind fun bit => .pure (bit :: bits) 0
+
+/-- Transcripts of `n` steps have length `n`. -/
+private theorem length_of_mem_support_transcript (M : Machine Query)
+    (O : Query → PMF Bool) :
+    ∀ n, ∀ bits ∈ (OracleComp.evalWith (sumHandler ProbComp.unifOracle O)
+      (M.transcript n)).support, bits.length = n
+  | 0 => by
+    intro bits hbits
+    have : bits = [] := by simpa [Machine.transcript] using hbits
+    rw [this]; rfl
+  | n + 1 => by
+    intro bits hbits
+    simp only [Machine.transcript, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hbits
+    obtain ⟨prev, hprev, bit, -, rfl⟩ := hbits
+    rw [List.length_cons, M.length_of_mem_support_transcript O n prev hprev]
+
+/-- A statistic of the transcript after one more step, from a statistic of the transcript
+before it. -/
+theorem map_transcript_succ (M : Machine Query) (O : Query → PMF Bool)
+    (n : ℕ) {β γ : Type*} (f : List Bool → β) (g : List Bool → γ) (κ : γ → PMF β)
+    (h : ∀ bits : List Bool, bits.length = n →
+      (M.stepLaw O bits).map (fun bit => f (bit :: bits)) = κ (g bits)) :
+    (OracleComp.evalWith (sumHandler ProbComp.unifOracle O) (M.transcript (n + 1))).map f =
+      ((OracleComp.evalWith (sumHandler ProbComp.unifOracle O) (M.transcript n)).map g).bind κ := by
+  simp only [Machine.transcript, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
+    Machine.evalWith_next, PMF.map_bind, PMF.bind_map, PMF.pure_map]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun bits hbits => ?_
+  rw [Function.comp_apply, ← h bits (M.length_of_mem_support_transcript O n bits hbits)]
+  rfl
 
 /-- The run of `n` steps makes at most `n` external queries, one per step. -/
 theorem isQueryBounded_run (M : Machine Query) (n : ℕ) : (M.run n).IsQueryBounded n :=

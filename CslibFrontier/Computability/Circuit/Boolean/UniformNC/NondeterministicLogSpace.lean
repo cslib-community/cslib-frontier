@@ -94,16 +94,10 @@ to `v` on inputs of length `n`, reading at most the single input wire `queryInde
 private noncomputable def configBaseGate (n u v : ℕ) : Op × List ℕ :=
   let B := radix (radixExponent State c) n
   if v < vertexBound (k := k) B then
-    let q := queryIndex (k := k) B u
-    if q < n then
-      let e0 := edgeWithSymbol ntm B n u v (some false)
-      let e1 := edgeWithSymbol ntm B n u v (some true)
-      if e0 then
-        if e1 then (.const true, []) else (.not, [q])
-      else
-        if e1 then (.or, [q, q]) else (.const false, [])
-    else
-      (.const (edgeWithSymbol ntm B n u v none), [])
+    inputQueryGate n (queryIndex (k := k) B u)
+      (edgeWithSymbol ntm B n u v (some false))
+      (edgeWithSymbol ntm B n u v (some true))
+      (edgeWithSymbol ntm B n u v none)
   else
     (.const (bad (k := k) (State := State) B n u), [])
 
@@ -111,14 +105,8 @@ private theorem baseGateWf_configBaseGate (n : ℕ) :
     BaseGateWf n (configVerts (k := k) (State := State) c n) (configBaseGate ntm c n) := by
   intro u _ v _
   dsimp only [configBaseGate]
-  split_ifs with hv hq he0 he1 he1'
-  · exact ⟨rfl, fun _ h => by cases h⟩
-  · exact ⟨rfl, fun w hw => by simp only [List.mem_singleton] at hw; exact hw ▸ hq⟩
-  · exact ⟨rfl, fun w hw => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-      rcases hw with rfl | rfl <;> exact hq⟩
-  · exact ⟨rfl, fun _ h => by cases h⟩
-  · exact ⟨rfl, fun _ h => by cases h⟩
+  split_ifs
+  · exact inputQueryGate_wf ..
   · exact ⟨rfl, fun _ h => by cases h⟩
 
 private theorem baseGateEval_configBaseGate {n : ℕ} (x : BitString n) (u v : ℕ) :
@@ -128,29 +116,10 @@ private theorem baseGateEval_configBaseGate {n : ℕ} (x : BitString n) (u v : �
   rw [List.length_ofFn]
   set B := radix (radixExponent State c) n
   by_cases hv : v < vertexBound (k := k) B
-  · rw [ite_eq_left hv, ite_eq_left hv]
-    set q := queryIndex (k := k) B u
-    by_cases hq : q < n
-    · rw [ite_eq_left hq]
-      have hget : (List.ofFn x)[q]? = some (x ⟨q, hq⟩) := by
-        simp only [List.getElem?_ofFn, hq, ↓reduceDIte]
-      have hgetD : (List.ofFn x).getD q false = x ⟨q, hq⟩ := by
-        rw [List.getD_eq_getElem?_getD, hget, Option.getD_some]
-      have hnot : baseGateEval x (Op.not, [q]) = !(x ⟨q, hq⟩) := by
-        change (!((List.ofFn x).getD q false)) = !(x ⟨q, hq⟩)
-        rw [hgetD]
-      have hor : baseGateEval x (Op.or, [q, q]) = x ⟨q, hq⟩ := by
-        change ((List.ofFn x).getD q false || (List.ofFn x).getD q false) = x ⟨q, hq⟩
-        rw [hgetD, Bool.or_self]
-      rw [hget]
-      cases he0 : edgeWithSymbol ntm B n u v (some false) <;>
-        cases he1 : edgeWithSymbol ntm B n u v (some true) <;>
-        cases hxb : x ⟨q, hq⟩ <;>
-        simp only [↓reduceIte, Bool.false_eq_true, hnot, hor, hxb, he0, he1, Bool.not_false,
-          Bool.not_true] <;>
-        rfl
-    · rw [ite_eq_right hq, List.getElem?_eq_none (by rw [List.length_ofFn]; omega)]
-      rfl
+  · rw [ite_eq_left hv, ite_eq_left hv, baseGateEval_inputQueryGate]
+    cases (List.ofFn x)[queryIndex (k := k) B u]? with
+    | none => rfl
+    | some b => cases b <;> rfl
   · rw [ite_eq_right hv, ite_eq_right hv]
     rfl
 
@@ -263,30 +232,20 @@ private theorem configBaseGate_inSpace {α : Type} {encIn : α ↪ List Bool} {B
   have heNone := edgeWithSymbol_budget ntm hB hn hu hv
     (budget_const (encB := encOption encBool) none)
   have hbad := bad_budget (k := k) (State := State) hB hn hu
-  have hconst_of (hb : α → Bool) (hhb : ComputableInSpace hb encIn encBool Bs) :
-      ComputableInSpace (fun x => (Op.const (hb x), ([] : List ℕ))) encIn encGate Bs :=
-    budget_prod (budget_finite (encC := encOp) Op.const hhb)
-      (budget_const (encB := encList encNat) [])
-  have hnot_q : ComputableInSpace (fun x =>
-      (Op.not, [queryIndex (k := k) (radix (radixExponent State c) (n x)) (u x)]))
+  have hconst_bad : ComputableInSpace
+      (fun x => (Op.const (bad (k := k) (State := State)
+        (radix (radixExponent State c) (n x)) (n x) (u x)), ([] : List ℕ)))
       encIn encGate Bs :=
-    budget_prod (budget_const (encB := encOp) Op.not) (budget_cons hq (budget_const []))
-  have hor_q := binaryGate_inSpace .or hq hq
-  have hinner := budget_ite he0
-    (budget_ite he1 (budget_const (encB := encGate) (Op.const true, [])) hnot_q)
-    (budget_ite he1 hor_q (budget_const (encB := encGate) (Op.const false, [])))
-  have hv_lt := budget_ite (budget_natLt hq hn) hinner (hconst_of _ heNone)
+    budget_prod (budget_finite (encC := encOp) Op.const hbad)
+      (budget_const (encB := encList encNat) [])
+  have hv_lt := inputQueryGate_inSpace hn hq he0 he1 heNone
   simpa only [configBaseGate, decide_eq_true_eq] using
-    budget_ite (budget_natLt hv hVB) hv_lt (hconst_of _ hbad)
+    budget_ite (budget_natLt hv hVB) hv_lt hconst_bad
 
 private theorem computableInLogSpace_configCircuit :
     Circuit.IsLogspaceUniform encOp (configCircuit ntm c) := by
-  have hni := snd' <| (ComputableInSpace.fst encNat3 encBool).weaken (S₁ := fun p => wBudget p.1)
-    (.of_le_linear 2 0 fun p => by
-      simp only [length_encProd, encBool_apply, List.length_singleton, wBudget]
-      omega)
-  have hn := fst' hni
-  have hi := snd' hni
+  have hn := fst' encStepIn_pair_inSpace
+  have hi := snd' encStepIn_pair_inSpace
   have hB := radix_budget (radixExponent State c) hn
   have hVB := vertexBound_budget (k := k) hB
   have hV := budget_natAdd hVB (budget_const 1)

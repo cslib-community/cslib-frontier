@@ -10,17 +10,10 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Explici
 public import Mathlib.Logic.Equiv.Fin.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedCount
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -298,16 +291,10 @@ private theorem computableInPolyTime_countTake {γ : Type} {encIn : γ ↪ List 
     (hgroups : ComputableInPolyTime groups encIn (encList encNat))
     (hg : ComputableInPolyTime g encIn encNat) (hv : ComputableInPolyTime v encIn encNat) :
     ComputableInPolyTime (fun x => ((groups x).take (v x)).count (g x)) encIn encUnary := by
-  have hcap := ComputableInPolyTime.binary_min_unary'
-    ((ComputableInPolyTime.length_list _).comp hgroups) hv
-  have htake : ComputableInPolyTime (fun x => (groups x).take (min (groups x).length (v x))) encIn
-      (encList encNat) :=
-    ComputableInPolyTime.listTakeWithInput hgroups hcap
-  have htest : ComputableInPolyTime (fun p : γ × ℕ => decide (p.2 = g p.1))
-      (encProd encIn encNat) encBool :=
-    ComputableInPolyTime.decide_eq' (ComputableInPolyTime.snd _ _)
-      (hg.comp (ComputableInPolyTime.fst _ _))
-  have h := ComputableInPolyTime.countPWithInput (test := fun x a => decide (a = g x)) htake htest
+  have h : ComputableInPolyTime
+      (fun x => ((groups x).take (min (groups x).length (v x))).countP (fun a => decide (a = g x)))
+      encIn encUnary := by
+    polytime
   refine h.of_enc_eq fun x => ?_
   have htk : (groups x).take (min (groups x).length (v x)) = (groups x).take (v x) := by grind
   rw [htk, List.count]
@@ -320,57 +307,43 @@ private theorem computableInPolyTime_childHalf (sel : (ℕ × ℕ) → ℕ)
       ((x.2.1.zip x.2.2).filter fun q => x.1.1.getD (sel q.1) 0 = x.1.2).map
         fun q => ((x.1.1.take (sel q.1)).count x.1.2, x.1.1.count x.1.2 + q.2))
       encChildInput (encList (encProd encNat encNat)) := by
-  let encQ := encProd encChildInput (encProd (encProd encNat encNat) encNat)
-  have hgroups : ComputableInPolyTime (fun x : ChildInput => x.1.1) encChildInput
-      (encList encNat) := by unfold encChildInput; fun_prop
-  have hg : ComputableInPolyTime (fun x : ChildInput => x.1.2) encChildInput encNat := by
-    unfold encChildInput; fun_prop
-  have hzip : ComputableInPolyTime (fun x : ChildInput => x.2.1.zip x.2.2) encChildInput
-      (encList (encProd (encProd encNat encNat) encNat)) :=
-    (ComputableInPolyTime.zip _ _).comp (by unfold encChildInput; fun_prop)
-  have hgroupsQ : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) => p.1.1.1) encQ
-      (encList encNat) := hgroups.comp (ComputableInPolyTime.fst _ _)
-  have hgQ : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) => p.1.1.2) encQ encNat :=
-    hg.comp (ComputableInPolyTime.fst _ _)
-  have hselQ : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) => sel p.2.1) encQ
-      encNat := hsel.comp (by unfold encQ; fun_prop)
-  have hpQ : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) => p.2.2) encQ encNat := by
-    unfold encQ; fun_prop
-  have htest : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
-      decide (p.1.1.1.getD (sel p.2.1) 0 = p.1.1.2)) encQ encBool :=
-    ComputableInPolyTime.decide_eq' (ComputableInPolyTime.listGetD_binary 0 hgroupsQ hselQ) hgQ
-  have hfilter := ComputableInPolyTime.filterWithInput
-    (test := fun x q => decide (x.1.1.getD (sel q.1) 0 = x.1.2)) hzip htest
-  have hrank := ComputableInPolyTime.unary_to_binary.comp
-    (computableInPolyTime_countTake hgroupsQ hgQ hselQ)
-  have hcount := ComputableInPolyTime.unary_to_binary.comp
-    (computableInPolyTime_countTake hgroupsQ hgQ
-      (ComputableInPolyTime.unary_to_binary.comp ((ComputableInPolyTime.length_list _).comp
-        hgroupsQ)))
-  have hpair : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
-      ((p.1.1.1.take (sel p.2.1)).count p.1.1.2,
-        (p.1.1.1.take p.1.1.1.length).count p.1.1.2 + p.2.2)) encQ (encProd encNat encNat) :=
-    hrank.prod (ComputableInPolyTime.binary_add.comp (hcount.prod hpQ))
-  have h := ComputableInPolyTime.mapWithInput
-    (f := fun x q => ((x.1.1.take (sel q.1)).count x.1.2,
-      (x.1.1.take x.1.1.length).count x.1.2 + q.2)) hfilter hpair
-  refine h.of_enc_eq fun x => ?_
-  simp only [List.take_length]
+  unfold encChildInput
+  let encI := encProd (encProd (encList encNat) encNat)
+    (encProd (encList (encProd encNat encNat)) (encList encNat))
+  let encQ := encProd encI (encProd (encProd encNat encNat) encNat)
+  have hget : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
+      p.1.1.1.getD (sel p.2.1) 0) encQ encNat :=
+    ComputableInPolyTime.listGetD_binary 0 (by polytime) (by polytime)
+  have hrank : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
+      (p.1.1.1.take (sel p.2.1)).count p.1.1.2) encQ encNat :=
+    ComputableInPolyTime.unary_to_binary.comp
+      (computableInPolyTime_countTake (by polytime) (by polytime) (by polytime))
+  have hcountU : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
+      p.1.1.1.count p.1.1.2) encQ encUnary := by
+    have h : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
+        p.1.1.1.countP (fun a => decide (a = p.1.1.2))) encQ encUnary := by
+      polytime
+    refine h.of_enc_eq fun p => ?_
+    rw [List.count]
+    congr 2
+  have hcount : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
+      p.1.1.1.count p.1.1.2) encQ encNat :=
+    ComputableInPolyTime.unary_to_binary.comp hcountU
+  polytime
 
 /-- **The native child edges are polynomial-time.** -/
 theorem computableInPolyTime_childEdgeList :
     ComputableInPolyTime (fun x : ChildInput => childEdgeList x.1.1 x.1.2 x.2.1 x.2.2)
-      encChildInput (encList (encProd encNat encNat)) := by
-  have h := ComputableInPolyTime.listAppend'
-    (computableInPolyTime_childHalf Prod.fst (by fun_prop))
-    (computableInPolyTime_childHalf Prod.snd (by fun_prop))
-  exact h
+      encChildInput (encList (encProd encNat encNat)) :=
+  ComputableInPolyTime.listAppend'
+    (computableInPolyTime_childHalf Prod.fst (by polytime))
+    (computableInPolyTime_childHalf Prod.snd (by polytime))
 
 /-- **The native ports are polynomial-time.** -/
 theorem computableInPolyTime_childPorts :
     ComputableInPolyTime (fun x : List (ℕ × ℕ) × ℕ => childPorts x.1 x.2)
       (encProd (encList (encProd encNat encNat)) encNat) (encList encUnary) := by
-  fun_prop [childPorts]
+  polytime [childPorts]
 
 end PolyTime
 

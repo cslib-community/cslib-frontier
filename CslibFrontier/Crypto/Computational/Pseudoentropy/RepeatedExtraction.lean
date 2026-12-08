@@ -290,7 +290,7 @@ theorem extractLabels_indistinguishable {Observation Label Seed : ℕ → Type}
   apply negligible_of_eventually_le ExtractionSchedule.error_negligible
   filter_upwards [hbudget] with n hn
   apply NNReal.coe_le_coe.mp
-  rw [Game.advantage_eq_nndist, coe_nndist]
+  rw [Game.advantage_eq_nnDist, coe_nnDist]
   rcases hn with hzero | hbudget
   · have : Subsingleton (BitString (outputBits n)) := by rw [hzero]; infer_instance
     rw [eval_extractLabels_of_subsingleton, dist_self]

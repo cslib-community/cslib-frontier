@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
--- `import all`: the acceptance lemmas unfold `stepTop` and the private helpers of `redCheckOn`.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Tactic.Abel
+import Mathlib.Tactic.Ring
 
 /-!
 # Reification by redundance

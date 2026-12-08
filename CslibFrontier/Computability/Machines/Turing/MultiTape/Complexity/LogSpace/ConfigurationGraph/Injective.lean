@@ -46,10 +46,8 @@ decreasing_by
   omega
 
 private theorem outputClass_eq_of_outputCode_eq {a b : List Bool}
-    (h : outputCode a = outputCode b) : outputClass a = outputClass b := by
-  unfold outputClass
-  unfold outputCode at h
-  split_ifs at h ⊢ <;> simp_all
+    (h : outputCode a = outputCode b) : outputClass a = outputClass b :=
+  congrArg OutputSummary.toList (OutputSummary.equivFin.injective (Fin.ext h))
 
 variable {k : ℕ} {State : Type} [Fintype State]
 

@@ -20,6 +20,7 @@ import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Factorial.BigOperators
+import Mathlib.Data.Fintype.CardEmbedding
 
 /-!
 # The `RANKING` algorithm for online bipartite matching (`1 - 1/e`, tight)

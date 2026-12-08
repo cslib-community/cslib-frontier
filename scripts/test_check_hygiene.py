@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import pathlib
 import subprocess
 import sys
@@ -641,6 +643,78 @@ class CheckHygieneTests(unittest.TestCase):
         )
         self.assertEqual(check_hygiene.check_file(good, root=self.root), [])
 
+    def test_umbrella_mathlib_imports_rejected_across_modifiers_and_comments(self) -> None:
+        variants = (
+            ("import Mathlib", "Mathlib"),
+            ("public import Mathlib", "Mathlib"),
+            ("private import Mathlib", "Mathlib"),
+            ("meta import Mathlib", "Mathlib"),
+            ("public meta import Mathlib", "Mathlib"),
+            ("import all Mathlib", "Mathlib"),
+            ("public import all Mathlib", "Mathlib"),
+            ("public meta import all Mathlib", "Mathlib"),
+            ("import Mathlib -- trailing comment", "Mathlib"),
+            ("import Mathlib /- block comment -/", "Mathlib"),
+            ("import /- inline -/ Mathlib", "Mathlib"),
+            ("import «Mathlib»", "Mathlib"),
+            ("import Mathlib.Tactic", "Mathlib.Tactic"),
+            ("public import Mathlib.Tactic", "Mathlib.Tactic"),
+            ("private import Mathlib.Tactic", "Mathlib.Tactic"),
+            ("meta import Mathlib.Tactic", "Mathlib.Tactic"),
+            ("public meta import Mathlib.Tactic", "Mathlib.Tactic"),
+            ("import all Mathlib.Tactic", "Mathlib.Tactic"),
+            ("public import all Mathlib.Tactic", "Mathlib.Tactic"),
+            ("import Mathlib.Tactic -- shake: keep", "Mathlib.Tactic"),
+            ("import Mathlib.Tactic/- block comment -/", "Mathlib.Tactic"),
+            ("import Mathlib.«Tactic»", "Mathlib.Tactic"),
+            ("import\n  Mathlib.Tactic", "Mathlib.Tactic"),
+        )
+        for stmt, mod in variants:
+            with self.subTest(stmt=stmt):
+                p = self.write(
+                    "CslibFrontier/Umbrella.lean",
+                    "module\n-- upstream: candidate\n\n"
+                    f"{stmt}\n"
+                    "theorem demo : True := trivial\n",
+                )
+                errors = check_hygiene.check_file(p, root=self.root)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(f"CslibFrontier/Umbrella.lean:4: forbidden umbrella import `{mod}`",
+                              errors[0])
+
+    def test_specific_mathlib_imports_and_commented_umbrella_imports_pass(self) -> None:
+        p = self.write(
+            "CslibFrontier/SpecificImports.lean",
+            "module\n-- upstream: candidate\n\n"
+            "-- import Mathlib\n"
+            "-- import Mathlib.Tactic\n"
+            "/- import Mathlib -/\n"
+            "/- outer /- import Mathlib.Tactic -/ -/\n"
+            "public import Mathlib.Data.Nat.Basic\n"
+            "import Mathlib.Tactic.Ring\n"
+            "import Mathlib.Tactic.Linarith\n"
+            "import Mathlib.TacticCore\n"
+            "import CslibFrontier.Mathlib\n"
+            "/-!\n"
+            "Do not use `import Mathlib` or `import Mathlib.Tactic`.\n"
+            "-/\n"
+            'def note := "import Mathlib\\nimport Mathlib.Tactic"\n'
+            'def rawNote := r#"import Mathlib.Tactic"#\n'
+            "theorem demo : True := trivial\n",
+        )
+        self.assertEqual(check_hygiene.check_file(p, root=self.root), [])
+
+    def test_ambiguous_header_with_mathlib_import_fails_closed(self) -> None:
+        p = self.write(
+            "CslibFrontier/TabUmbrella.lean",
+            "module\n-- upstream: candidate\n\n"
+            "import\tMathlib\n"
+            "theorem demo : True := trivial\n",
+        )
+        errors = check_hygiene.check_file(p, root=self.root)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("cannot parse module header for umbrella import check", errors[0])
+
 
 class BibliographyTests(unittest.TestCase):
     def test_sorted_unique_keys_pass(self) -> None:
@@ -866,6 +940,115 @@ class CheckHygieneCLITests(unittest.TestCase):
         self.assertIn(f"ERROR: {cited}:1: docstring cites `MissingBibSentinel9999`", result.stderr)
         self.assertNotIn("Sipser2013", result.stderr)
 
+    def test_cli_from_outside_repo_cwd_rejects_umbrella_mathlib_import(self) -> None:
+        for name, imp, mod in (
+            ("Umbrella.lean", "import Mathlib\n", "Mathlib"),
+            ("UmbrellaTactic.lean", "import Mathlib.Tactic\n", "Mathlib.Tactic"),
+        ):
+            with self.subTest(imp=mod):
+                umbrella = self.root / name
+                umbrella.write_text(f"{imp}theorem t : True := trivial\n", encoding="utf-8")
+                result = self.run_checker(umbrella)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(
+                    f"ERROR: {umbrella}:1: forbidden umbrella import `{mod}`",
+                    result.stderr,
+                )
+                self.assertNotIn("Traceback", result.stderr)
+
+        specific = self.root / "SpecificTactic.lean"
+        specific.write_text(
+            "import Mathlib.Tactic.Ring\ntheorem t : True := trivial\n",
+            encoding="utf-8",
+        )
+        result = self.run_checker(specific)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "All hygiene checks passed.\n")
+        self.assertEqual(result.stderr, "")
+
+    def _make_minimal_repo(self) -> pathlib.Path:
+        repo = self.root / "repo"
+        for rel, content in (
+            ("references.bib", "@book{Sipser2013,\n  title = {Intro}\n}\n"),
+            ("AGENTS.md", "# Instructions\n"),
+            ("ROADMAP.md", "# Roadmap\n"),
+            ("CslibFrontier/Control.lean",
+             "module\n-- upstream: candidate\n\n"
+             "import Mathlib.Tactic.Ring\n"
+             "theorem ok : True := trivial\n"),
+            ("CslibFrontierTests/Control.lean",
+             "import Mathlib.Tactic.Linarith\n"
+             "theorem ok : True := trivial\n"),
+            ("CslibFrontierKiCadTests/Control.lean", "theorem ok : True := trivial\n"),
+            ("CslibFrontierResults/Entries/Ok.lean", "import CslibFrontier.Control\n"),
+            ("guide/CslibFrontierGuide/Ok.lean", "import CslibFrontier.Control\n"),
+        ):
+            p = repo / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(content, encoding="utf-8")
+        (repo / "roadmap").mkdir(parents=True, exist_ok=True)
+        return repo
+
+    def _run_main(
+        self,
+        repo: pathlib.Path,
+        argv: list[str],
+    ) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = check_hygiene.main(argv, root=repo)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_default_ci_entrypoint_covers_all_maintained_lean_source_sets(self) -> None:
+        repo = self._make_minimal_repo()
+        # Non-umbrella issues in Results/Guide do not fail because other hygiene checks keep their
+        # current scope, and `.lake/` under `guide/` is skipped.
+        (repo / "CslibFrontierResults/Entries/Ok.lean").write_text(
+            "import CslibFrontier.Control\ntheorem example_only : True := by sorry\n",
+            encoding="utf-8",
+        )
+        (repo / "guide/CslibFrontierGuide/Ok.lean").write_text(
+            "import CslibFrontier.Control\ntheorem guide_example : True := by sorry\n",
+            encoding="utf-8",
+        )
+        lake_file = repo / "guide/.lake/packages/mathlib/Mathlib.lean"
+        lake_file.parent.mkdir(parents=True, exist_ok=True)
+        lake_file.write_text("import Mathlib\n", encoding="utf-8")
+
+        code, out, err = self._run_main(repo, ["--check-simp"])
+        self.assertEqual(code, 0, err)
+        self.assertIn("All hygiene checks passed.", out)
+
+        # Bare `import Mathlib` / `import Mathlib.Tactic` in CslibFrontier, tests, Results, Guide,
+        # scripts, tools, and root aggregates must all be caught by the default `--check-simp` CI
+        # entry point.
+        bad_cases = (
+            (
+                "CslibFrontier/BadTactic.lean",
+                "module\n-- upstream: candidate\nimport Mathlib.Tactic\n",
+                3,
+                "Mathlib.Tactic",
+            ),
+            ("CslibFrontierTests/BadTactic.lean", "import Mathlib.Tactic\n", 1, "Mathlib.Tactic"),
+            ("CslibFrontierResults/Entries/Bad.lean", "import Mathlib\n", 1, "Mathlib"),
+            ("guide/CslibFrontierGuide/Bad.lean", "import Mathlib\n", 1, "Mathlib"),
+            ("guide/CslibFrontierGuide.lean", "import Mathlib.Tactic\n", 1, "Mathlib.Tactic"),
+            ("scripts/Tool.lean", "import Mathlib\n", 1, "Mathlib"),
+            ("tools/viz/Tool.lean", "import Mathlib.Tactic\n", 1, "Mathlib.Tactic"),
+            ("CslibFrontierResults.lean", "import Mathlib\n", 1, "Mathlib"),
+        )
+        for rel, content, _, _ in bad_cases:
+            p = repo / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(content, encoding="utf-8")
+
+        code, out, err = self._run_main(repo, ["--check-simp"])
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        for rel, _, line_no, mod in bad_cases:
+            self.assertIn(f"ERROR: {rel}:{line_no}: forbidden umbrella import `{mod}`", err)
+
     def test_parallel_and_sequential_jobs_produce_identical_errors(self) -> None:
         files = []
         for idx in range(260):
@@ -885,6 +1068,15 @@ class CheckHygieneCLITests(unittest.TestCase):
             elif idx == 200:
                 p.write_text("module\n-- upstream: candidate\n/-! [bad](Missing.html) -/\n",
                              encoding="utf-8")
+            elif idx == 220:
+                p.write_text("module\n-- upstream: candidate\nimport Mathlib.Tactic\n",
+                             encoding="utf-8")
+            elif idx == 240:
+                p.write_text("module\n-- upstream: candidate\nimport Mathlib\n",
+                             encoding="utf-8")
+            elif idx == 241:
+                p.write_text("module\n-- upstream: candidate\nimport Mathlib.Tactic.Ring\n",
+                             encoding="utf-8")
             else:
                 p.write_text("module\n-- upstream: candidate\ntheorem ok : True := trivial\n",
                              encoding="utf-8")
@@ -894,7 +1086,7 @@ class CheckHygieneCLITests(unittest.TestCase):
         par = check_hygiene.check_paths(files, check_simp=True, root=self.root,
                                         heartbeat_caps={}, rec_depth_caps={}, jobs=2)
         self.assertEqual(par, seq)
-        self.assertEqual(len(seq), 4)
+        self.assertEqual(len(seq), 6)
 
 
 class AgentsSizeTests(unittest.TestCase):

@@ -188,6 +188,10 @@ theorem mem_eq_of_not_mem (h : Memory.RWConfined R W s p) {a : ℕ} (ha : a ∉ 
 theorem modifies (h : Memory.RWConfined R W s p) : Memory.Modifies W s ((spec w).clientState s p) :=
   ⟨(frontier_eq h).ge, fun _ _ ha => mem_eq_of_not_mem h ha⟩
 
+/-- A read-only confined program leaves the entire memory state unchanged. -/
+theorem clientState_eq_of_empty (h : Memory.RWConfined R ∅ s p) : (spec w).clientState s p = s :=
+  State.ext (funext fun _ => mem_eq_of_not_mem h (Set.notMem_empty _)) (frontier_eq h)
+
 end RWConfined
 
 /-- Any allocation-free read-only program (`RWConfined R ∅`) whose read set `R` lies below

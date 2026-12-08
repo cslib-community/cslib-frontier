@@ -333,7 +333,7 @@ theorem length_requests_ofPathFrames_le (width : ℕ) (table : List (List (List 
     (frames : List ReedSolomonPathFrame) (terminal : List (List Bool)) :
     (ofPathFrames width table frames terminal).requests.length ≤ 64 := by
   unfold ofPathFrames ofSourceRows sourceRequests
-  exact (List.eraseDupsBy_sublist _).length_le.trans
+  exact List.eraseDupsBy_sublist.length_le.trans
     ((List.length_filterMap_le _ _).trans
       ((List.length_map ..).trans_le (length_reedSolomonLeafPointWords_le width terminal)))
 

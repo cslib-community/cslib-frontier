@@ -26,8 +26,11 @@ private def tinyExactPipeline (n' : ℕ) (eqs : List (List (List ℕ))) : ℕ :=
   let tbls := buildEqRowTables n' eqs d; let m := d.measurementMatrix.length
   let nodeJets := (List.range Q).map fun (t : ℕ) =>
     let grpEqs := (List.range r).map fun g => groupEquationsAt eqs d.factorGroups tbls t g
-    let subCtx : SubsetStepCtx := ((n', r, m), (r * m, 1), (J, ℓ, k'), ((t : ℤ) + 1, d.denom),
-      (d.varGroups.getD t [], d.groupMeasurementMatrices.getD t []), grpEqs)
+    let subCtx : SubsetStepCtx :=
+      { numVars := n', numGroups := r, measRows := m, measCount := r * m, entryCap := 1,
+        jetOrder := J, precision := ℓ, maxDegree := k', node := (t : ℤ) + 1, denom := d.denom,
+        varGroups := d.varGroups.getD t [],
+        groupMeasMatrices := d.groupMeasurementMatrices.getD t [], groupEqLists := grpEqs }
     (SubsetPairFold.run subsetPairStepBody n' q (subCtx, zeroJet J ℓ)).2
   (CommonCountingAccum.recoverOuterJetSumModPowTwo [1] J ℓ
     (((d.denom ^ k') ^ (2 * ℓ - 1)) ^ eqs.length) nodeJets).toNat
@@ -48,7 +51,10 @@ example : tinyExactPipeline 2 [[[0], [1]]] = HeavyBranchFold.rootCount 2 [[[0], 
 example : tinyExactPipeline 2 [[[0], [1]], [[0], []]] =
       HeavyBranchFold.rootCount 2 [[[0], [1]], [[0], []]] ∧
     checkBranchFeasible 0 (2, []) = false ∧
-    evalBoundedIncidenceBranch (((2, 0), (1, 1, 2, 1), (2, 2, 1, 1), [])) = 0 ∧
+    evalBoundedIncidenceBranch
+      { numVars := 2, maxDegree := 0, factorIncidence := 1, factorWidth := 1,
+        augmentedIncidence := 2, incidenceExponent := 1, numGroups := 2, numNodes := 2,
+        rowBound := 1, intervalStart := 1, equations := [] } = 0 ∧
     HeavyBranchFold.rootCount 2 [] = 4 := by
   simp only [← countSystemExhaustive_eq_rootCount]
   decide +kernel

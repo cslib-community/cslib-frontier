@@ -35,7 +35,10 @@ and interrupt exceptions are unchanged.
 
 Plain search excludes rules that would start search in the internal tidy calculus. Whether an
 imported rule is excluded is decided once per file and shared by later calls (#1155); rules of
-the current module are classified by each call. During search, primitive encodings
+the current module are classified by each call. Filtered `fun_prop` theorem and property tables
+are cached once per invocation (recomputing only if declarations or `fun_prop` tables change
+mid-tactic) and reused across constructor leaves, fast-path fallback, and Aesop nodes (#5976).
+During search, primitive encodings
 (`⟨_, _⟩ : α ↪ List Bool`) stay irreducible in the local environment copy so unification never
 unfolds enumerations or encoding bodies; arithmetic and fallback `simp_all` side-goal
 dischargers restore standard unfolding. On plain goals without top-level conditionals or loops,
@@ -267,6 +270,33 @@ private meta structure ImportedRuleCache where
   premises : Std.HashMap Name Bool := {}
   properties : Std.HashMap Name Bool := {}
 
+open Lean Mathlib.Meta.FunProp in
+/-- Snapshot of environment declaration and `fun_prop` extension metadata used to detect
+mid-tactic changes that invalidate cached filtered `fun_prop` tables. `funPropDeclsExt` entry
+counts are omitted because `Mathlib.Meta.FunProp.addFunPropDecl` always uses global `addEntry`
+(bumping `declsNewEntries`) and `DiscrTree`'s `PersistentHashMap` has no `O(1)` size. -/
+private meta structure PlainFunPropKey where
+  isExporting : Bool
+  constGen : Nat
+  morNewEntries : Nat
+  morStackDepth : Nat
+  morActiveScopes : Nat
+  morTriesSize : Nat
+  morEntryCount : Nat
+  declsNewEntries : Nat
+  declsStackDepth : Nat
+  declsActiveScopes : Nat
+  deriving BEq
+
+open Lean Mathlib.Meta.FunProp in
+/-- Per-invocation cached filtered `fun_prop` tables for plain search. -/
+private meta structure CachedPlainFunProp where
+  key : PlainFunPropKey
+  morTheorems : GeneralTheorems
+  /-- Filtered `funPropDeclsExt` state when at least one raw property was removed; `none` when
+  the active `funPropDeclsExt` state already contains no raw properties. -/
+  funPropDecls? : Option FunPropDecls
+
 open Lean in
 private meta structure PlainRuleCache where
   premises : Std.HashMap Name Bool := {}
@@ -274,6 +304,9 @@ private meta structure PlainRuleCache where
   /-- The file's shared classifications of imported declarations, when this invocation may use
   them; see `importedRuleCacheExt`. -/
   shared : Option (IO.Ref ImportedRuleCache) := none
+  /-- Per-invocation cache of filtered `fun_prop` tables, populated lazily on first
+  `funPropWithPlainBoundary` call and reused across constructor leaves and Aesop search nodes. -/
+  funPropTables : Option (IO.Ref (Option CachedPlainFunProp)) := none
 
 /-- Empty per-invocation classification state. -/
 private meta instance : Inhabited PlainRuleCache := ⟨{}⟩
@@ -394,36 +427,84 @@ private meta def isRawProperty (name : Name) : MetaM Bool := do
       rawTransitionPremise (mkAppN (← mkConstWithLevelParams name) xs))
 
 open Lean Meta Mathlib.Meta.FunProp in
-/-- Remove raw function properties during public search. Ordinary theorem descriptors remain:
-raw premises can use complete local evidence through the discharger, but their missing property
-metadata prevents recursive raw function-property proof search. -/
-private meta def plainRuleEnvironment (env : Environment) : MetaM Environment := do
-  let rawProperties ← (funPropDeclsExt.getState env).decls.foldValuesM
+/-- Remove raw function properties from `decls`, returning `none` when no property is raw so
+callers can skip modifying `funPropDeclsExt`. Ordinary theorem descriptors remain: raw premises can
+use complete local evidence through the discharger, while missing property metadata prevents
+recursive raw function-property proof search. -/
+private meta def plainFunPropDecls? (decls : FunPropDecls) : MetaM (Option FunPropDecls) := do
+  let rawProperties ← decls.decls.foldValuesM
     (init := ({} : Std.HashSet Name)) fun names decl => do
       return if ← isRawProperty decl.funPropName then names.insert decl.funPropName else names
+  if rawProperties.isEmpty then return none
   -- Local implications are enumerated independently of the theorem tables. Their raw premises
   -- may use supplied assumptions, but cannot initiate raw function-property proof search.
-  return Cslib.Tactic.modifyLocalScopedState funPropDeclsExt env fun s =>
-    { s with decls := s.decls.fold (init := {}) fun tree _ decl =>
-        if rawProperties.contains decl.funPropName then tree
-        else tree.insertKeyValue decl.path decl }
+  return some { decls with decls := decls.decls.fold (init := {}) fun tree _ decl =>
+    if rawProperties.contains decl.funPropName then tree
+    else tree.insertKeyValue decl.path decl }
 
 open Lean Meta Mathlib.Meta.FunProp in
 /-- Retain ordinary general rules while excluding raw construction premises.
 Both evaluated entries and lazy entries must be removed from this per-search tree. -/
 private meta def plainGeneralTheorems (thms : GeneralTheorems) : MetaM GeneralTheorems := do
-  let mut names : Std.HashSet Name := {}
-  for node in thms.theorems.tries do
-    for rule in node.values do names := names.insert rule.thmName
-    for (_, rule) in node.pending do names := names.insert rule.thmName
+  let mut seen : Std.HashSet Name := {}
   let mut blocked : Std.HashSet Name := {}
-  for name in names do
-    if ← hasRawPremise name then blocked := blocked.insert name
+  for node in thms.theorems.tries do
+    for rule in node.values do
+      if !seen.contains rule.thmName then
+        seen := seen.insert rule.thmName
+        if ← hasRawPremise rule.thmName then blocked := blocked.insert rule.thmName
+    for (_, rule) in node.pending do
+      if !seen.contains rule.thmName then
+        seen := seen.insert rule.thmName
+        if ← hasRawPremise rule.thmName then blocked := blocked.insert rule.thmName
+  if blocked.isEmpty then return thms
   return { thms with theorems := { thms.theorems with
     tries := thms.theorems.tries.map fun node =>
       { node with
         values := node.values.filter fun rule => !blocked.contains rule.thmName
         pending := node.pending.filter fun entry => !blocked.contains entry.2.thmName } } }
+
+open Lean Mathlib.Meta.FunProp in
+/-- Capture declaration and `fun_prop` extension metadata for `PlainRuleCache.funPropTables`. -/
+private meta def plainFunPropKey (env : Environment) : PlainFunPropKey :=
+  let morExt := morTheoremsExt.ext.getState env
+  let (mor, morActiveScopes) := match morExt.stateStack with
+    | top :: _ => (top.state, top.activeScopes.size)
+    | [] => ({}, 0)
+  let morEntryCount := mor.theorems.tries.foldl (init := 0) fun acc node =>
+    acc + node.values.size + node.pending.size
+  let declsExt := funPropDeclsExt.ext.getState env
+  let declsActiveScopes := match declsExt.stateStack with
+    | top :: _ => top.activeScopes.size
+    | [] => 0
+  { isExporting := env.isExporting
+    constGen := env.constGen
+    morNewEntries := morExt.newEntries.length
+    morStackDepth := morExt.stateStack.length
+    morActiveScopes
+    morTriesSize := mor.theorems.tries.size
+    morEntryCount
+    declsNewEntries := declsExt.newEntries.length
+    declsStackDepth := declsExt.stateStack.length
+    declsActiveScopes }
+
+open Lean Meta Mathlib.Meta.FunProp in
+/-- Return filtered `morTheorems` and optional filtered `funPropDecls` for `env`, reusing the
+per-invocation cache inside `PlainRuleCache` while declarations and `fun_prop` tables are
+unchanged. -/
+private meta def getPlainFunPropTables : MetaM (GeneralTheorems × Option FunPropDecls) := do
+  let env ← getEnv
+  let some cacheRef := (rawPremiseCache.getState env).bind (·.funPropTables) |
+    return (← plainGeneralTheorems (morTheoremsExt.getState env),
+      ← plainFunPropDecls? (funPropDeclsExt.getState env))
+  let key := plainFunPropKey env
+  if let some cached ← cacheRef.get then
+    if cached.key == key then
+      return (cached.morTheorems, cached.funPropDecls?)
+  let morTheorems ← plainGeneralTheorems (morTheoremsExt.getState env)
+  let funPropDecls? ← plainFunPropDecls? (funPropDeclsExt.getState env)
+  cacheRef.set (some { key, morTheorems, funPropDecls? })
+  return (morTheorems, funPropDecls?)
 
 open Lean Meta in
 /-- Retain Aesop's local application alternatives and priority, excluding only rules which would
@@ -493,7 +574,8 @@ private meta def preparePlainRuleMemo : MetaM PlainRuleCache := do
         | none => true
       let raw ← if mayUseRaw then isRawProperty decl.funPropName else pure false
       return properties.insert decl.funPropName raw
-  return { premises := cache, properties, shared }
+  let funPropTables ← IO.mkRef (none : Option CachedPlainFunProp)
+  return { premises := cache, properties, shared, funPropTables := some funPropTables }
 
 open Lean Meta Elab Tactic in
 /-- Reuse global classification answers across one invocation, and those of imported declarations
@@ -656,20 +738,25 @@ meta def Internal.funPropWithPlainBoundary (maxSteps : Nat) : TacticM Unit := do
   withMainContext <| Cslib.Tactic.withEncodingGuard do
     let goal ← getMainGoal
     let target ← goal.getType
+    let dischTac ← `(tactic| first | with_reducible assumption | infer_param)
     let disch : Expr → MetaM (Option Expr) := fun e => do
-      if let some proof ← tacticToDischarge
-          (← `(tactic| first | with_reducible assumption | infer_param)) e then return some proof
+      if let some proof ← tacticToDischarge dischTac e then return some proof
       if ← rawTransitionPremise e then knownLocalCertificate e else pure none
     let ctx : Mathlib.Meta.FunProp.Context := { config := { maxSteps }, disch }
     let env ← getEnv
+    let (morTheorems, funPropDecls?) ← getPlainFunPropTables
     let state : Mathlib.Meta.FunProp.State := {
-      morTheorems := ← plainGeneralTheorems (morTheoremsExt.getState env)
+      morTheorems
       -- Raw predicates are absent from the scoped property table below. Keeping transition
       -- descriptors therefore permits supplied raw evidence through `disch`, without starting
       -- raw function-property search to manufacture that evidence.
       transitionTheorems := transitionTheoremsExt.getState env }
-    let ruleEnv ← plainRuleEnvironment env
-    let (result, state) ← withEnv ruleEnv <| (funProp target ctx).run state
+    let runFunProp := (funProp target ctx).run state
+    let (result, state) ← match funPropDecls? with
+      | none => runFunProp
+      | some decls =>
+        let ruleEnv := Cslib.Tactic.modifyLocalScopedState funPropDeclsExt env fun _ => decls
+        withEnv ruleEnv runFunProp
     let some result := result | do
       if let some hint := failureHint.getState (← getEnv) then
         if (← hint.get).isNone then

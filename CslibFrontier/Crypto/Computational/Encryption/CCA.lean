@@ -196,6 +196,9 @@ And the two-phase decomposition of the 1CCA experiment (printed pp. 468–469):
 
 ## Main results
 
+* `Cslib.Crypto.Encryption.CCA2AdversaryOf.IsQueryBounded.mono`,
+  `Cslib.Crypto.Encryption.MultiCCA2AdversaryOf.IsQueryBounded.mono`: monotonicity of per-stage
+  decryption-query bounds for 1CCA and batch-challenge multi-challenge CCA adversaries.
 * `Cslib.Crypto.Encryption.CCA2AdversaryOf.IsPPT.query_bounds`,
   `Cslib.Crypto.Encryption.MultiCCA2AdversaryOf.IsPPT.query_bounds`: polynomial query,
   challenge-list, and saved-state length bounds for strict oracle PPT 1CCA and batch-challenge
@@ -304,6 +307,13 @@ structure CCA2AdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
     (Q₁ Q₂ : ℕ → ℕ) : Prop :=
   (∀ n pk, (adversary.choose n pk).IsQueryBounded (Q₁ n)) ∧
   (∀ n state ct, (adversary.guess n state ct).IsQueryBounded (Q₂ n))
+
+/-- Enlarging per-stage decryption query budgets preserves `CCA2AdversaryOf.IsQueryBounded`. -/
+theorem CCA2AdversaryOf.IsQueryBounded.mono {Msg : Type} {adversary : CCA2AdversaryOf Msg}
+    {Q₁ Q₂ Q₁' Q₂' : ℕ → ℕ} (hQ : adversary.IsQueryBounded Q₁ Q₂)
+    (h₁ : ∀ n, Q₁ n ≤ Q₁' n) (h₂ : ∀ n, Q₂ n ≤ Q₂' n) :
+    adversary.IsQueryBounded Q₁' Q₂' :=
+  ⟨fun n pk => (hQ.1 n pk).mono (h₁ n), fun n st ct => (hQ.2 n st ct).mono (h₂ n)⟩
 
 /-- Every strict oracle PPT `CCA2AdversaryOf Msg` has polynomial bounds on its Phase 1 queries and
 saved-state length in terms of `(n, pk.length)`, and on its Phase 2 queries in terms of
@@ -835,6 +845,14 @@ structure MultiCCA2AdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
     (adversary : MultiCCA2AdversaryOf Msg) (Q₁ Q₂ : ℕ → ℕ) : Prop :=
   (∀ n pk, (adversary.choose n pk).IsQueryBounded (Q₁ n)) ∧
   (∀ n state cts, (adversary.guess n state cts).IsQueryBounded (Q₂ n))
+
+/-- Enlarging per-stage decryption query budgets preserves
+`MultiCCA2AdversaryOf.IsQueryBounded`. -/
+theorem MultiCCA2AdversaryOf.IsQueryBounded.mono {Msg : Type}
+    {adversary : MultiCCA2AdversaryOf Msg} {Q₁ Q₂ Q₁' Q₂' : ℕ → ℕ}
+    (hQ : adversary.IsQueryBounded Q₁ Q₂) (h₁ : ∀ n, Q₁ n ≤ Q₁' n) (h₂ : ∀ n, Q₂ n ≤ Q₂' n) :
+    adversary.IsQueryBounded Q₁' Q₂' :=
+  ⟨fun n pk => (hQ.1 n pk).mono (h₁ n), fun n st cts => (hQ.2 n st cts).mono (h₂ n)⟩
 
 /-- Every strict oracle PPT `MultiCCA2AdversaryOf Msg` has polynomial bounds on its Phase 1 queries,
 challenge-list length, and saved-state length in terms of `(n, pk.length)`, and on its Phase 2
