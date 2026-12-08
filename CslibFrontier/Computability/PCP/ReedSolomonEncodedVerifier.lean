@@ -67,6 +67,8 @@ above rank seven remains open in #10719.
 * `isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapePaired`: strict oracle time for both tests.
 * `run_reedSolomonEncodedOracleCheckOnTapeShifted`: fixed-reply agreement with the verifier
   on the multiplied field word.
+* `exists_run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure`: each fixed tape and
+  reply function give a deterministic verdict.
 * `isCostBounded_reedSolomonEncodedOracleCheck`: separate charges for coins and external calls.
 * `exists_proofAddresses_reedSolomonEncodedOracleCheck`: a bounded cover of proof addresses.
 * `exists_proofTable_reedSolomonEncodedOracleCheck`: bounded proof storage preserving fixed runs.
@@ -213,6 +215,34 @@ theorem run_reedSolomonEncodedOracleCheckOnTapeShifted {Op F : Type} [Field F] [
       BinaryField.fieldOfBits_powerWordBinary_of_isMulTable htable hone,
       BinaryField.fieldOfBits_take, BinaryField.fieldOfBits_fieldBits]
   · simp only [ite_true, BitString.ofList_take]
+
+private theorem exists_run_checkEncodedOnTapeWithTransform_eq_pure {Op : Type}
+    (inputChannel proofChannel : Op) (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) (tape : List Bool) (transform : List Bool → List Bool → List Bool)
+    (reply : Op × List Bool → List Bool) :
+    ∃ accept, (checkEncodedOnTapeWithTransform inputChannel proofChannel width table parent tape
+      transform).run (fun q => pure (reply q)) = pure accept := by
+  simp only [run_checkEncodedOnTapeWithTransform, reedSolomonEncodedOracleCheckOnTape,
+    checkEncodedPath]
+  exact exists_run_reedSolomonLeafOracleCheck_eq_pure _ _ _
+
+/-- With a fixed tape and fixed oracle replies, the paired checker returns one Boolean.
+This holds for arbitrary tables, basis words and reply lengths. -/
+theorem exists_run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure {Op : Type}
+    (inputChannel proofChannel shiftedProofChannel : Op) (width : ℕ)
+    (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool)
+    (exponent : ℕ) (reply : Op × List Bool → List Bool) :
+    ∃ accept, (reedSolomonEncodedOracleCheckOnTapePaired inputChannel proofChannel
+      shiftedProofChannel width table parent tape exponent).run (fun q => pure (reply q)) =
+        pure accept := by
+  obtain ⟨original, horiginal⟩ := exists_run_checkEncodedOnTapeWithTransform_eq_pure
+    inputChannel proofChannel width table parent tape (fun _ r => r) reply
+  simp only [reedSolomonEncodedOracleCheckOnTapePaired,
+    reedSolomonEncodedOracleCheckOnTapeWithChannels, ProbOracleComp.run_bind, horiginal, pure_bind]
+  cases original
+  · exact ⟨false, ProbOracleComp.run_pure _ _⟩
+  · exact exists_run_checkEncodedOnTapeWithTransform_eq_pure inputChannel shiftedProofChannel
+      width table parent tape (powerShiftWord width table exponent) reply
 
 /-- With fixed replies, sampling a tape of the coin budget for the fixed-tape verifier
 recovers the randomized verifier's outcome law. -/
