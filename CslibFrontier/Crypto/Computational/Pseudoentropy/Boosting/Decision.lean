@@ -12,6 +12,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Probability.BitString.List.Vote
 import CslibFrontier.Languages.Probabilistic.Concentration
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -176,7 +177,7 @@ theorem majority_precision_of_inverse (inverseDensity : ℕ) {δ : ℝ}
     (1 : ℝ) / (32 * inverseDensity : ℕ) ≤ δ / 32 := by
   have hi : 0 < inverseDensity := Nat.pos_of_ne_zero fun hz => by norm_num [hz] at hdensity
   rw [div_le_iff₀ (by positivity : (0 : ℝ) < (32 * inverseDensity : ℕ))]
-  push_cast; nlinarith
+  cast_nlinarith
 
 /-- Natural inverse bounds give a sufficient shift-test tolerance when the weight rate is `γδ`.
 The reciprocal precision and hence the number of trials remain polynomial in these bounds. -/
@@ -187,7 +188,7 @@ theorem shift_precision_of_inverse (inverseGamma inverseDensity : ℕ) {γ δ : 
   have hd : 0 < inverseDensity := Nat.pos_of_ne_zero fun hz => by norm_num [hz] at hdensity
   have := one_le_mul_of_one_le_of_one_le hgamma (one_le_pow₀ hdensity (n := 2))
   rw [div_le_iff₀ (by positivity : (0 : ℝ) < (32 * inverseGamma * inverseDensity ^ 2 : ℕ))]
-  push_cast; nlinarith
+  cast_nlinarith
 
 section Efficiency
 
