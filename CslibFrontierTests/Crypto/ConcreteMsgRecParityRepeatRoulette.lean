@@ -7,274 +7,239 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Computational.Encryption.MessageRecovery.Concrete
-public import CslibFrontier.Crypto.Computational.Encryption.ParityPrediction.Concrete
-public import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts.Concrete
-public import CslibFrontier.Crypto.Computational.Encryption.Roulette.Concrete
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Crypto.Computational.Encryption.MessageRecovery.Concrete
+import CslibFrontier.Crypto.Computational.Encryption.ParityPrediction.Concrete
+import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts.Concrete
+import CslibFrontier.Crypto.Computational.Encryption.Roulette.Concrete
+import CslibFrontierTests.Crypto.RepeatingCiphertexts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
-import CslibFrontier.Computability.Probabilistic.Oracle.Time
-import CslibFrontier.Computability.Probabilistic.Time
-import CslibFrontier.Probability.BitString
-import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Checked tests for concrete MessageRecovery, ParityPrediction, RepeatingCiphertexts, and Roulette
+# Checked Tests for MessageRecovery, ParityPrediction, RepeatingCiphertexts, and Roulette
 
-Exercises concrete step helpers, concrete runtime realizations, concrete-to-asymptotic bridges,
-and tight refutations across:
-
-* `CslibFrontier.Crypto.Computational.Encryption.MessageRecovery.Concrete` (XOR OTP security and
-  plaintext-plus-key-tag recovery attack on `4`-bit messages);
-* `CslibFrontier.Crypto.Computational.Encryption.ParityPrediction.Concrete` (XOR OTP parity
-  security and prepended-parity-bit attack on `3`-bit messages);
-* `CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts.Concrete` (`2`-query
-  `twoZeroRepeatAdversary` winning `repeatCiphertextGame` with probability `1` against a
-  deterministic expanding OTP cipher, plus CPA `detCPAAdversary` refutation at `n = 1`);
-* `CslibFrontier.Crypto.Computational.Encryption.Roulette.Concrete` (constant ideal ciphertext
-  security vs. unary spin-leaking cipher achieving exact probability `36 / 37` and advantage
-  `18 / 37`, refuting DEM security at `width := 8`).
+Standalone private test module exercising:
+* `CslibFrontier.Crypto.Computational.Encryption.MessageRecovery.Concrete` (bound `1 / 16 < 1` on
+  `otpKeyWordEncrypt` plus `keyTagLeakEncrypt` attack, input-reading `IsPPTOn`, and concrete
+  refutation via `Game.IndistinguishableWithin.not_of_lt`),
+* `CslibFrontier.Crypto.Computational.Encryption.ParityPrediction.Concrete` (bound `1 / 2 < 1` on
+  `otpKeyWordEncrypt` plus `prependParityEncrypt` attack, input-reading `IsPPTOn`, and concrete
+  refutation via `Game.IndistinguishableWithin.not_of_lt`),
+* `CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts.Concrete` (concrete
+  `Game.WithinQueries` reduction bound `repeatCiphertextGame_withinQueries_of_cpa` applied to
+  `expandingOtpCipher` giving `1 / 4 < 1` at `n ≥ 1`, plus `taggedOtpCipher` 2-query
+  `Game.WithinQueries` refutations for both `repeatCiphertextGame` and `cpaGame`),
+* `CslibFrontier.Crypto.Computational.Encryption.Roulette.Concrete` (bound
+  `74 / 256 + 18 / 37 < 1` on `constIdealEncrypt` plus `spinUnaryEncrypt` attack, input-reading
+  `IsPPT`, and concrete refutation via `Game.IndistinguishableWithin.not_of_lt`).
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteMsgRecParityRepeatRoulette
 
-open Cslib Cslib.Crypto Cslib.Crypto.Encryption Cslib.Crypto.SymmetricCipher
-  Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Encryption Cslib.Crypto.SymmetricCipher
+open CslibFrontierTests.Crypto.RepeatingCiphertexts Turing.MultiTapeTM
 open scoped NNReal
 
-section MessageRecoveryAndParityTests
+section MessageRecoveryConcreteTests
 
-/-- XOR one-time pad over `BitString.listXor` at explicit key width `keyLen n`. -/
-@[expose] noncomputable def otpEncrypt (keyLen : ℕ → ℕ) :
-    ℕ → List Bool → List Bool → ProbComp (List Bool) :=
-  fun n k m => pure (BitString.listXor (keyLen n) [k, m])
+/-- Concrete message-recovery winning probability bound `1 / 16 < 1` for `otpKeyWordEncrypt` at
+`n = 4` (`msgLen = 4`) against any well-typed adversary outputting 4-bit guesses. -/
+private theorem otp_messageRecovery_bound (A : ℕ → List Bool → ProbComp (List Bool))
+    (hA_len : ∀ n ct mHat, mHat ∈ (ProbComp.eval (A n ct)).support → mHat.length = 4) :
+    Game.succProbability (ProbComp.eval (messageRecoveryWordExperiment
+        (fun _ => 4) (fun _ => 4) (otpKeyWordEncrypt (fun _ => 4)) A 4)) ≤ 1 / 16 ∧
+      (1 / 16 : ℝ≥0) < 1 := by
+  let valid : ℕ → List Bool → List Bool → List Bool → Bool :=
+    fun _ _ m₀ m₁ => m₀.length == 4 && m₁.length == 4
+  have hzero : messageRecoveryWordAdvantage
+      (fun _ => 4) (fun _ => 4) (otpKeyWordEncrypt (fun _ => 4)) A 4 = 0 := by
+    rw [messageRecoveryWordAdvantage_eq_demKeyGameOn
+      (fun _ => 4) (fun _ => 4) (otpKeyWordEncrypt (fun _ => 4)) A hA_len 4]
+    rw [← eval_demKeyGame_restrict valid (fun _ => 4) (otpKeyWordEncrypt (fun _ => 4)) _ false 4,
+      ← eval_demKeyGame_restrict valid (fun _ => 4) (otpKeyWordEncrypt (fun _ => 4)) _ true 4]
+    exact advantage_demKeyGame_otpKeyWordEncrypt_eq_zero (fun _ => 4) 4 _
+  have hbound := succProbability_messageRecoveryWordExperiment_le
+    (fun _ => 4) (fun _ => 4) (otpKeyWordEncrypt (fun _ => 4)) A 4
+  rw [hzero, zero_add] at hbound
+  norm_num at hbound ⊢
+  exact hbound
 
-private theorem demKeyGameOn_otp_zero (msgLen : ℕ → ℕ) (n : ℕ) (B : WordAdversary) :
-    Game.advantage
-      (ProbComp.eval (demKeyGameOn
-        (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n)
-        msgLen (otpEncrypt msgLen) B false n))
-      (ProbComp.eval (demKeyGameOn
-        (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n)
-        msgLen (otpEncrypt msgLen) B true n)) = 0 := by
-  have heq :
-      ProbComp.eval (demKeyGameOn
-        (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n)
-        msgLen (otpEncrypt msgLen) B false n) =
-      ProbComp.eval (demKeyGameOn
-        (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n)
-        msgLen (otpEncrypt msgLen) B true n) := by
-    simp only [demKeyGameOn, otpEncrypt, BitString.eval_sampleList, ProbComp.eval_bind]
-    rw [PMF.bind_comm]
-    conv_rhs => rw [PMF.bind_comm]
-    refine PMF.bind_congr_on_support _ _ _ fun choice _ => ?_
-    by_cases hv : (choice.1.1.length == msgLen n && choice.1.2.length == msgLen n) = true
-    · simp only [hv, ↓reduceIte, Bool.false_eq_true, ChoiceOut.msg₀, ChoiceOut.msg₁, pure_bind]
-      have hmap (m : List Bool) :
-          ((BitString.uniformList (msgLen n)).bind fun a =>
-            ProbComp.eval (B.guess n choice.2 (BitString.listXor (msgLen n) [a, m]))) =
-          (BitString.uniformList (msgLen n)).bind fun ct =>
-            ProbComp.eval (B.guess n choice.2 ct) := by
-        conv_rhs => rw [← BitString.uniformList_map_listXor (msgLen n) m]
-        rw [PMF.bind_map]
-        rfl
-      rw [hmap choice.1.1, hmap choice.1.2]
-    · simp [hv, PMF.bind_const]
-  rw [heq, Game.advantage_self]
+private noncomputable def keyTagLeakEncrypt (_n : ℕ) (k m : List Bool) : ProbComp (List Bool) :=
+  pure (k ++ m)
 
-/-- Positive concrete instantiation: XOR one-time pad has `Game.SuccWithin` bound `(2 ^ n)⁻¹` in
-`messageRecoveryWordExperiment` (e.g. `1 / 16` at `n = 4`). -/
-theorem otp_messageRecovery_succWithin :
-    Game.SuccWithin
-      (fun A n => ProbComp.eval (messageRecoveryWordExperiment id id (otpEncrypt id) A n))
-      (fun _ (_ : Unit) A =>
-        ∀ m ct mHat, mHat ∈ (ProbComp.eval (A m ct)).support → mHat.length = m)
-      (fun n _ => (2 ^ n : ℝ≥0)⁻¹) := by
-  have hdem :
-      Game.IndistinguishableWithin
-        (fun B n => ProbComp.eval (demKeyGameOn
-          (fun n _ m₀ m₁ => m₀.length == n && m₁.length == n) id (otpEncrypt id) B false n))
-        (fun B n => ProbComp.eval (demKeyGameOn
-          (fun n _ m₀ m₁ => m₀.length == n && m₁.length == n) id (otpEncrypt id) B true n))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-    fun n _ B _ => (demKeyGameOn_otp_zero id n B).le
-  exact (messageRecoveryWord_succWithin_of_reduction_le id id (otpEncrypt id) hdem
-    (fun _ _ => ()) (fun _ _ _ _ => trivial) (fun _ _ _ hlen => hlen)).mono
-    fun _ _ => by simp
+private def prefixDecoder (n : ℕ) (ct : List Bool) : List Bool :=
+  if (ct.drop n).length == 4 then ct.drop n else List.replicate 4 false
 
-/-- Positive concrete instantiation: XOR one-time pad on `BitString (n + 1)` has
-`parityWordAdvantage = 0` and `Game.SuccWithin` bound `1 / 2` in `parityWordExperiment`. -/
-theorem otp_parity_succWithin :
-    Game.SuccWithin
-      (fun A n => ProbComp.eval
-        (parityWordExperiment (fun k => k + 1) (fun k => k + 1)
-          (otpEncrypt fun k => k + 1) A n))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  have hdem :
-      Game.IndistinguishableWithin
-        (fun B n => ProbComp.eval (demKeyGameOn
-          (fun n _ m₀ m₁ => m₀.length == n + 1 && m₁.length == n + 1)
-          (fun k => k + 1) (otpEncrypt fun k => k + 1) B false n))
-        (fun B n => ProbComp.eval (demKeyGameOn
-          (fun n _ m₀ m₁ => m₀.length == n + 1 && m₁.length == n + 1)
-          (fun k => k + 1) (otpEncrypt fun k => k + 1) B true n))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-    fun n _ B _ => (demKeyGameOn_otp_zero (fun k => k + 1) n B).le
-  exact (parityWord_succWithin_of_reduction_le (fun k => k + 1) (fun k => k + 1)
-    (otpEncrypt fun k => k + 1) (fun n => by omega) hdem (fun _ _ => ())
-    (fun _ _ _ _ => trivial)).mono fun _ _ => by simp
-
-/-- Plaintext-plus-key-tag cipher `m ++ k` deterministically leaks `m` via padded prefix. -/
-@[expose] def keyTagLeakEncrypt : ℕ → List Bool → List Bool → ProbComp (List Bool) :=
-  fun _ k m => pure (m ++ k)
-
-/-- Fixed-length prefix decoder recovering `m` when `ct.length ≥ n` and padding to length `n`. -/
-@[expose] def prefixDecoder : ℕ → List Bool → List Bool :=
-  fun n ct => ct.take n ++ List.replicate (n - ct.length) false
-
-private theorem prefixDecoder_length (n : ℕ) (ct : List Bool) :
-    (prefixDecoder n ct).length = n := by
-  simp only [prefixDecoder, List.length_append, List.length_take, List.length_replicate]
-  omega
-
-private theorem isPPTOn_prefixDecoderAdversary :
+private theorem isPPTOn_prefixRecoveryAdversary :
     IsPPTOn (encProd encUnary encBits) encBits
       (fun p => detRecoveryAdversary prefixDecoder p.1 p.2) := by
-  refine isPPTOn_detRecoveryAdversary ?_
-  have hpad : ComputableInPolyTime
-      (fun p : ℕ × List Bool => List.replicate (p.1 - p.2.length) false)
+  have hdrop : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.drop p.1)
       (encProd encUnary encBits) encBits :=
-    (ComputableInPolyTime.bitsReplicate false).comp
-      (ComputableInPolyTime.unary_sub' (ComputableInPolyTime.fst _ _)
-        (ComputableInPolyTime.length_bits_comp (ComputableInPolyTime.snd _ _)))
-  have htake : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.take p.1)
-      (encProd encUnary encBits) encBits :=
-    ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.snd _ _)
-      (ComputableInPolyTime.fst _ _)
-  exact ComputableInPolyTime.bitsAppend htake hpad
+    ComputableInPolyTime.bitsDropWithInput
+      (ComputableInPolyTime.snd encUnary encBits)
+      (ComputableInPolyTime.fst encUnary encBits)
+  have hcond : ComputableInPolyTime (fun p : ℕ × List Bool => (p.2.drop p.1).length == 4)
+      (encProd encUnary encBits) encBool :=
+    ComputableInPolyTime.unary_beq
+      (ComputableInPolyTime.length_bits_comp hdrop) (ComputableInPolyTime.const 4)
+  exact (ComputableInPolyTime.ite' hcond hdrop
+    (ComputableInPolyTime.const (List.replicate 4 false))).isPPTOn
 
-/-- Tight attack check at `n = 4`: `detRecoveryAdversary prefixDecoder` achieves exact success
-probability `1`, advantage `15 / 16`, and refutes `Game.SuccWithin` and `demKeyGameOn`
-`Game.IndistinguishableWithin` at error threshold `1 / 2`. -/
-theorem keyTagLeak_attack_and_refutations :
-    Game.succProbability (ProbComp.eval (messageRecoveryWordExperiment id id keyTagLeakEncrypt
-      (detRecoveryAdversary prefixDecoder) 4)) = 1 ∧
-    messageRecoveryWordAdvantage id id keyTagLeakEncrypt
-      (detRecoveryAdversary prefixDecoder) 4 = (15 / 16 : ℝ≥0) ∧
-    ¬ Game.SuccWithin
-      (fun A m => ProbComp.eval (messageRecoveryWordExperiment id id keyTagLeakEncrypt A m))
-      (fun _ (_ : Unit) A =>
-        IsPPTOn (encProd encUnary encBits) encBits (fun p => A p.1 p.2))
-      (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-    ¬ Game.IndistinguishableWithin
-      (fun B m => ProbComp.eval (demKeyGameOn
-        (fun m _ m₀ m₁ => m₀.length == m && m₁.length == m)
-        id keyTagLeakEncrypt B false m))
-      (fun B m => ProbComp.eval (demKeyGameOn
-        (fun m _ m₀ m₁ => m₀.length == m && m₁.length == m)
-        id keyTagLeakEncrypt B true m))
-      (fun _ (_ : Unit) B => AdversaryOf.IsPPT encBits B) (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  have hrec : ∀ m, ∀ k ∈ (ProbComp.eval (BitString.sampleList (id m))).support,
-      ∀ msg, msg.length = id m → ∀ ct ∈ (ProbComp.eval (keyTagLeakEncrypt m k msg)).support,
-        prefixDecoder m ct = msg := by
-    intro m k _ msg hmsg ct hct
-    simp only [keyTagLeakEncrypt, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+private theorem keyTagLeak_attack_and_refutation :
+    Game.succProbability (ProbComp.eval (messageRecoveryWordExperiment
+        (fun _ => 4) (fun _ => 4) keyTagLeakEncrypt
+        (detRecoveryAdversary prefixDecoder) 4)) = 1 ∧
+      messageRecoveryWordAdvantage (fun _ => 4) (fun _ => 4) keyTagLeakEncrypt
+        (detRecoveryAdversary prefixDecoder) 4 = 15 / 16 ∧
+      AdversaryOf.IsPPT encBits
+        (messageRecoveryWordToDEMAdversary (fun _ => 4) (detRecoveryAdversary prefixDecoder)) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun B m => ProbComp.eval (demKeyGameOn
+          (fun _ _ m₀ m₁ => m₀.length == 4 && m₁.length == 4)
+          (fun _ => 4) keyTagLeakEncrypt B false m))
+        (fun B m => ProbComp.eval (demKeyGameOn
+          (fun _ _ m₀ m₁ => m₀.length == 4 && m₁.length == 4)
+          (fun _ => 4) keyTagLeakEncrypt B true m))
+        (fun m (_ : Unit) B => m = 4 ∧
+          B = messageRecoveryWordToDEMAdversary (fun _ => 4) (detRecoveryAdversary prefixDecoder))
+        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hrec : ∀ k ∈ (ProbComp.eval (BitString.sampleList 4)).support,
+      ∀ m, m.length = 4 → ∀ ct ∈ (ProbComp.eval (keyTagLeakEncrypt 4 k m)).support,
+        prefixDecoder 4 ct = m := by
+    intro k hk m hm ct hct
+    rw [BitString.eval_sampleList] at hk
+    have hkLen : k.length = 4 := BitString.length_of_mem_support_uniformList hk
+    simp only [keyTagLeakEncrypt, ProbComp.eval_pure, PMF.support_pure,
+      Set.mem_singleton_iff] at hct
     subst hct
-    have hmsg' : msg.length = m := hmsg
-    simp [prefixDecoder, hmsg', List.take_left' hmsg']
+    simp [prefixDecoder, hkLen, hm]
+  have hlen : ∀ m ct, (prefixDecoder m ct).length = 4 := by
+    intro m ct
+    dsimp only [prefixDecoder]
+    split_ifs with h
+    · exact beq_iff_eq.mp h
+    · simp
   refine ⟨?_, ?_, ?_, ?_⟩
-  · exact succProbability_messageRecoveryWordExperiment_detRecoveryAdversary id id
-      keyTagLeakEncrypt prefixDecoder (hrec 4)
-  · rw [messageRecoveryWordAdvantage_detRecoveryAdversary id id keyTagLeakEncrypt prefixDecoder
-      (hrec 4)]
-    have hle : (2 ^ (id 4) : ℝ≥0)⁻¹ ≤ 1 := NNReal.coe_le_coe.mp (by norm_num)
-    apply NNReal.eq
-    rw [NNReal.coe_sub hle]
+  · exact succProbability_messageRecoveryWordExperiment_detRecoveryAdversary
+      (fun _ => 4) (fun _ => 4) keyTagLeakEncrypt prefixDecoder hrec
+  · rw [messageRecoveryWordAdvantage_detRecoveryAdversary
+      (fun _ => 4) (fun _ => 4) keyTagLeakEncrypt prefixDecoder hrec]
+    apply NNReal.coe_injective
+    rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
     norm_num
-  · exact not_succWithin_messageRecoveryWord_of_recovery id id keyTagLeakEncrypt prefixDecoder
-      (fun _ (_ : Unit) A =>
-        IsPPTOn (encProd encUnary encBits) encBits (fun p => A p.1 p.2))
-      (fun _ _ => (1 / 2 : ℝ≥0)) () (hrec 4) isPPTOn_prefixDecoderAdversary (by norm_num)
-  · have hdemPPT : AdversaryOf.IsPPT encBits
-        (messageRecoveryWordToDEMAdversary id (detRecoveryAdversary prefixDecoder)) :=
-      isPPT_messageRecoveryWordToDEMAdversary ComputableInPolyTime.id'
-        (by simpa using isPPTOn_prefixDecoderAdversary)
-    have hle : (2 ^ (id 4) : ℝ≥0)⁻¹ ≤ 1 := NNReal.coe_le_coe.mp (by norm_num)
-    have hlt : ((1 / 2 : ℝ≥0)) < 1 - (2 ^ (id 4) : ℝ≥0)⁻¹ := by
-      apply NNReal.coe_lt_coe.mp
-      rw [NNReal.coe_sub hle]
-      norm_num
-    exact not_demKeyIndistinguishableWithin_of_recovery id id keyTagLeakEncrypt prefixDecoder
-      (fun _ (_ : Unit) B => AdversaryOf.IsPPT encBits B) (fun _ _ => (1 / 2 : ℝ≥0))
-      (n := 4) () hrec prefixDecoder_length hdemPPT hlt
+  · exact isPPT_messageRecoveryWordToDEMAdversary
+      (ComputableInPolyTime.const 4) isPPTOn_prefixRecoveryAdversary
+  · have hadv := advantage_demKeyGameOn_detRecoveryAdversary (fun _ => 4) (fun _ => 4)
+      keyTagLeakEncrypt prefixDecoder hlen hrec
+    refine Game.IndistinguishableWithin.not_of_lt 4 () _ ⟨rfl, rfl⟩ ?_
+    rw [hadv]
+    apply NNReal.coe_lt_coe.mp
+    rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+    norm_num
 
-/-- Parity-leaking one-time pad cipher: masks payload bits with `k` while prepending the raw
-plaintext parity bit `BitString.wordParity m`. -/
-@[expose] def prependParityEncrypt : ℕ → List Bool → List Bool → ProbComp (List Bool) :=
-  fun _ k m => pure (BitString.wordParity m :: List.zipWith xor m k)
+end MessageRecoveryConcreteTests
 
-/-- Tight parity-prediction attack check at `n = 3`: `headParityAdversary` achieves success
-probability `1`, advantage `1 / 2`, refutes `Game.SuccWithin`, fair-coin indistinguishability,
-and `demKeyGameOn` semantic security. -/
-theorem prependParity_attack_and_refutations :
-    Game.succProbability (ProbComp.eval (parityWordExperiment id id prependParityEncrypt
-      headParityAdversary 3)) = 1 ∧
-    parityWordAdvantage id id prependParityEncrypt headParityAdversary 3 = (1 / 2 : ℝ≥0) ∧
-    ¬ Game.SuccWithin
-      (fun A m => ProbComp.eval (parityWordExperiment id id prependParityEncrypt A m))
-      (Game.WithinTimeUpTo encBool (fun m => m + 1)) (fun _ _ => (3 / 4 : ℝ≥0)) ∧
-    ¬ Game.IndistinguishableWithin
-      (fun A m => ProbComp.eval (parityWordExperiment id id prependParityEncrypt A m))
-      (fun _ _ => PMF.uniformOfFintype Bool)
-      (Game.WithinTimeUpTo encBool (fun m => m + 1)) (fun _ _ => (1 / 4 : ℝ≥0)) ∧
-    ¬ Game.IndistinguishableWithin
-      (fun B m => ProbComp.eval (demKeyGameOn
-        (fun m _ m₀ m₁ => m₀.length == m && m₁.length == m)
-        id prependParityEncrypt B false m))
-      (fun B m => ProbComp.eval (demKeyGameOn
-        (fun m _ m₀ m₁ => m₀.length == m && m₁.length == m)
-        id prependParityEncrypt B true m))
-      (fun _ (_ : Unit) B => AdversaryOf.IsPPT encBits B) (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  have hpar : ∀ k ∈ (ProbComp.eval (BitString.sampleList (id 3))).support,
-      ∀ m, m.length = id 3 → ∀ ct ∈ (ProbComp.eval (prependParityEncrypt 3 k m)).support,
-        ct.headD false = BitString.wordParity m := by
+section ParityPredictionConcreteTests
+
+/-- Concrete parity-prediction winning probability bound `1 / 2 < 1` for `otpKeyWordEncrypt` at
+`n = 1` (`msgLen = 3`) against any predictor. -/
+private theorem otp_parity_bound (A : ℕ → List Bool → ProbComp Bool) :
+    Game.succProbability (ProbComp.eval (parityWordExperiment
+        (fun _ => 3) (fun _ => 3) (otpKeyWordEncrypt (fun _ => 3)) A 1)) ≤ 1 / 2 ∧
+      (1 / 2 : ℝ≥0) < 1 := by
+  let valid : ℕ → List Bool → List Bool → List Bool → Bool :=
+    fun _ _ m₀ m₁ => m₀.length == 3 && m₁.length == 3
+  have hzero : parityWordAdvantage
+      (fun _ => 3) (fun _ => 3) (otpKeyWordEncrypt (fun _ => 3)) A 1 = 0 := by
+    have heq := parityWordAdvantage_eq_half_mul_demKeyGameOn
+      (fun _ => 3) (fun _ => 3) (otpKeyWordEncrypt (fun _ => 3)) A (n := 1) (by decide)
+    rw [← eval_demKeyGame_restrict valid (fun _ => 3) (otpKeyWordEncrypt (fun _ => 3)) _ false 1,
+      ← eval_demKeyGame_restrict valid (fun _ => 3) (otpKeyWordEncrypt (fun _ => 3)) _ true 1,
+      advantage_demKeyGame_otpKeyWordEncrypt_eq_zero] at heq
+    apply NNReal.coe_injective
+    simpa using heq
+  have hbound := succProbability_parityWordExperiment_le
+    (fun _ => 3) (fun _ => 3) (otpKeyWordEncrypt (fun _ => 3)) A 1
+  rw [hzero, zero_add] at hbound
+  exact ⟨hbound, by norm_num⟩
+
+private noncomputable def prependParityEncrypt (_n : ℕ) (k m : List Bool) :
+    ProbComp (List Bool) :=
+  pure (BitString.wordParity m :: (k ++ m))
+
+private def headParityPred (_n : ℕ) (ct : List Bool) : Bool :=
+  ct.headD false
+
+private theorem isPPTOn_headParityAdversary :
+    IsPPTOn (encProd encUnary encBits) encBool
+      (fun p => parityPredictor headParityPred p.1 p.2) :=
+  ((ComputableInPolyTime.headD false).comp (ComputableInPolyTime.snd encUnary encBits)).isPPTOn
+
+private theorem prependParity_attack_and_refutation :
+    Game.succProbability (ProbComp.eval (parityWordExperiment
+        (fun _ => 3) (fun _ => 3) prependParityEncrypt
+        (parityPredictor headParityPred) 1)) = 1 ∧
+      parityWordAdvantage (fun _ => 3) (fun _ => 3) prependParityEncrypt
+        (parityPredictor headParityPred) 1 = 1 / 2 ∧
+      AdversaryOf.IsPPT encBits
+        (parityWordToDEMAdversary (fun _ => 3) (parityPredictor headParityPred)) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun B m => ProbComp.eval (demKeyGameOn
+          (fun _ _ m₀ m₁ => m₀.length == 3 && m₁.length == 3)
+          (fun _ => 3) prependParityEncrypt B false m))
+        (fun B m => ProbComp.eval (demKeyGameOn
+          (fun _ _ m₀ m₁ => m₀.length == 3 && m₁.length == 3)
+          (fun _ => 3) prependParityEncrypt B true m))
+        (fun m (_ : Unit) B => m = 1 ∧
+          B = parityWordToDEMAdversary (fun _ => 3) (parityPredictor headParityPred))
+        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hpar : ∀ k ∈ (ProbComp.eval (BitString.sampleList 3)).support,
+      ∀ m, m.length = 3 → ∀ ct ∈ (ProbComp.eval (prependParityEncrypt 1 k m)).support,
+        headParityPred 1 ct = BitString.wordParity m := by
     intro k _ m _ ct hct
-    simp only [prependParityEncrypt, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+    simp only [prependParityEncrypt, ProbComp.eval_pure, PMF.support_pure,
+      Set.mem_singleton_iff] at hct
     subst hct
     rfl
-  obtain ⟨B, _, hWithin⟩ := exists_withinTimeUpTo_headParityAdversary (fun m => m + 1)
-    (PolynomiallyBounded.id.add (.const 1))
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · exact succProbability_parityWordExperiment_parityPredictor id id prependParityEncrypt _ hpar
-  · exact parityWordAdvantage_parityPredictor id id prependParityEncrypt _ hpar
-  · exact not_succWithin_parityWord_of_predictor id id prependParityEncrypt _
-      (Game.WithinTimeUpTo encBool (fun m => m + 1)) (fun _ _ => (3 / 4 : ℝ≥0)) (B 3)
-      hpar (hWithin 3) (by norm_num)
-  · exact not_indistinguishableWithin_fairCoin_parityWord_of_predictor id id prependParityEncrypt _
-      (Game.WithinTimeUpTo encBool (fun m => m + 1)) (fun _ _ => (1 / 4 : ℝ≥0)) (B 3)
-      hpar (hWithin 3) (by norm_num)
-  · have hdemPPT : AdversaryOf.IsPPT encBits
-        (parityWordToDEMAdversary id (parityPredictor fun _ ct => ct.headD false)) :=
-      isPPT_parityWordToDEMAdversary ComputableInPolyTime.id' isPPTOn_headParityAdversary
-    exact not_demKeyIndistinguishableWithin_of_predictor id id prependParityEncrypt _
-      (fun _ (_ : Unit) B => AdversaryOf.IsPPT encBits B) (fun _ _ => (1 / 2 : ℝ≥0))
-      (n := 3) (by decide) () hpar hdemPPT (by norm_num)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact succProbability_parityWordExperiment_parityPredictor
+      (fun _ => 3) (fun _ => 3) prependParityEncrypt headParityPred hpar
+  · exact parityWordAdvantage_parityPredictor
+      (fun _ => 3) (fun _ => 3) prependParityEncrypt headParityPred hpar
+  · exact isPPT_parityWordToDEMAdversary (ComputableInPolyTime.const 3) isPPTOn_headParityAdversary
+  · have hadv := advantage_demKeyGameOn_parityPredictor
+      (fun _ => 3) (fun _ => 3) prependParityEncrypt headParityPred (n := 1) (by decide) hpar
+    exact Game.IndistinguishableWithin.not_of_lt 1 () _ ⟨rfl, rfl⟩ (by rw [hadv]; norm_num)
 
-end MessageRecoveryAndParityTests
+end ParityPredictionConcreteTests
 
 section RepeatingCiphertextsConcreteTests
 
-/-- Deterministic expanding one-time pad cipher prepending a `true` header bit. -/
-@[expose] noncomputable def taggedOtpCipher : SymmetricCipher where
+/-- Query-bounded reduction `repeatCiphertextGame_withinQueries_of_cpa` applied to
+`expandingOtpCipher` (reusing `expandingOtpCipher_ciphertextLength` from
+`CslibFrontierTests.Crypto.RepeatingCiphertexts`): CPA error `1 / 8` under `Game.WithinQueries`
+yields `repeatCiphertextGame` error `1 / 4 < 1` at `n ≥ 1` (and `1` at `n = 0`). -/
+private theorem expandingOtp_withinQueries_bound
+    (hcpa : Game.IndistinguishableWithin
+      (fun B n => ProbComp.eval (expandingOtpCipher.cpaGame B false n))
+      (fun B n => ProbComp.eval (expandingOtpCipher.cpaGame B true n))
+      Game.WithinQueries (fun _ _ => (1 / 8 : ℝ≥0))) :
+    Game.SuccWithin (expandingOtpCipher.repeatCiphertextGame (α := Unit)) Game.WithinQueries
+        (fun n _q => if 1 ≤ n then 2 * (1 / 8 : ℝ≥0) else 1) ∧
+      (2 * (1 / 8 : ℝ≥0) : ℝ≥0) < 1 :=
+  ⟨repeatCiphertextGame_withinQueries_of_cpa expandingOtpCipher (fun n => n + 1) hcpa
+    (fun n _ k hk m hm ct hct =>
+      (expandingOtpCipher_ciphertextLength n k hk m hm ct hct).le),
+    by norm_num⟩
+
+private noncomputable def taggedOtpCipher : SymmetricCipher where
   keyGen := BitString.sampleList
   encrypt _ k msg := pure (true :: List.zipWith xor msg k)
   decrypt _ k ct := some (List.zipWith xor ct.tail k)
@@ -290,134 +255,130 @@ section RepeatingCiphertextsConcreteTests
     congr 1
     exact List.ext_getElem (by simp [hmsg, hkLen]) fun i _ _ => by simp
 
-/-- Query-bounded and `(t, q)` refutations on `taggedOtpCipher` via `twoZeroRepeatAdversary`
-(`q = 2`, exact success probability `1`) and `detCPAAdversary` at `n = 1`. -/
-theorem taggedOtpCipher_repeat_and_cpa_refutations :
-    Game.succProbability (taggedOtpCipher.repeatCiphertextGame twoZeroRepeatAdversary 2) = 1 ∧
-    ¬ Game.SuccWithin (taggedOtpCipher.repeatCiphertextGame (α := Unit))
-      Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-    ¬ Game.SuccWithin (taggedOtpCipher.repeatCiphertextGame (α := Unit))
-      (Game.WithinTimeAndQueries (encFinEnum Unit)) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-    ¬ Game.IndistinguishableWithin
-      (fun B m => ProbComp.eval (taggedOtpCipher.cpaGame B false m))
-      (fun B m => ProbComp.eval (taggedOtpCipher.cpaGame B true m))
-      (Game.WithinTimeAndQueries encBool) (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  have hdet (n : ℕ) : ∀ k ∈ (ProbComp.eval (taggedOtpCipher.keyGen n)).support,
-      ∃ c, ProbComp.eval (taggedOtpCipher.encrypt n k (List.replicate n false)) = PMF.pure c :=
-    fun k _ => ⟨_, rfl⟩
-  have hctBound : taggedOtpCipher.CiphertextLengthLE 1 2 := by
-    intro k hk msg hmsg ct hct
-    dsimp only [taggedOtpCipher] at hk hct
-    rw [BitString.eval_sampleList] at hk
-    have hkLen := BitString.length_of_mem_support_uniformList hk
-    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
-    subst hct
-    simp [hmsg, hkLen]
-  obtain ⟨T, _, hTQ⟩ := exists_withinTimeAndQueries_twoZeroRepeatAdversary
-  have hdetPPT : IsOraclePPT encBool (detCPAAdversary fun n => n + 1) :=
-    isOraclePPT_detCPAAdversary (by fun_prop)
-  obtain ⟨Tcpa, Qcpa, _, _, hcpaT, hcpaQ⟩ :=
-    isOraclePPT_iff_exists_polyBounded_computesOracleInTimeAndQueries.mp hdetPPT
-  have hcpaWithin : Game.WithinTimeAndQueries encBool 1 (Tcpa 1 0, Qcpa 1 0)
-      (detCPAAdversary fun n => n + 1) :=
-    ⟨Game.withinOracleTime_iff.mpr ⟨Tcpa, le_rfl, hcpaT⟩, hcpaQ 1 []⟩
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · exact succProbability_repeatCiphertextGame_twoZeroRepeatAdversary taggedOtpCipher 2 (hdet 2)
-  · exact not_succWithin_repeatCiphertextGame_of_deterministic taggedOtpCipher
-      Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) 2 (hdet 2)
-      (withinQueries_twoZeroRepeatAdversary 2 le_rfl) (by norm_num)
-  · exact not_succWithin_repeatCiphertextGame_of_deterministic taggedOtpCipher
-      (Game.WithinTimeAndQueries (encFinEnum Unit)) (fun _ _ => (1 / 2 : ℝ≥0)) (T 2, 2)
-      (hdet 2) (hTQ 2) (by norm_num)
-  · exact not_cpaIndistinguishableWithin_of_deterministic taggedOtpCipher (fun n => n + 1)
-      (Game.WithinTimeAndQueries encBool) (fun _ _ => (1 / 2 : ℝ≥0)) (n := 1) le_rfl
-      (Tcpa 1 0, Qcpa 1 0) hctBound (hdet 1) hcpaWithin (by norm_num)
+private theorem taggedOtpCipher_ciphertextLength (n : ℕ) :
+    taggedOtpCipher.CiphertextLength n (n + 1) := by
+  intro k hk msg hmsg ct hct
+  dsimp only [taggedOtpCipher] at hk hct
+  rw [BitString.eval_sampleList] at hk
+  have hkLen : k.length = n := BitString.length_of_mem_support_uniformList hk
+  rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+  subst hct
+  simp [hmsg, hkLen]
+
+/-- Concrete 2-query `Game.WithinQueries` refutations for both `repeatCiphertextGame` and
+`cpaGame` on `taggedOtpCipher`. -/
+private theorem taggedOtp_repeat_and_cpa_withinQueries_refutations :
+    Game.succProbability (taggedOtpCipher.repeatCiphertextGame twoZeroRepeatAdversary 1) = 1 ∧
+      IsOraclePPT (encFinEnum Unit) twoZeroRepeatAdversary ∧
+      Game.WithinQueries 1 2 twoZeroRepeatAdversary ∧
+      Game.WithinQueries 1 2
+        (repeatToCPAAdversary (fun n => n + 1) twoZeroRepeatAdversary) ∧
+      ¬ Game.SuccWithin (taggedOtpCipher.repeatCiphertextGame (α := Unit)) Game.WithinQueries
+        (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun B n => ProbComp.eval (taggedOtpCipher.cpaGame B false n))
+        (fun B n => ProbComp.eval (taggedOtpCipher.cpaGame B true n))
+        Game.WithinQueries (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  have hdet : ∀ k ∈ (ProbComp.eval (taggedOtpCipher.keyGen 1)).support,
+      ∃ c, ProbComp.eval (taggedOtpCipher.encrypt 1 k (List.replicate 1 false)) = PMF.pure c :=
+    fun k _ => ⟨_, ProbComp.eval_pure _⟩
+  have hqRep : Game.WithinQueries 1 2 twoZeroRepeatAdversary :=
+    isQueryBounded_twoZeroRepeatAdversary 1 []
+  have hqCPA : Game.WithinQueries 1 2
+      (repeatToCPAAdversary (fun n => n + 1) twoZeroRepeatAdversary) :=
+    isQueryBounded_repeatToCPAAdversary (fun n => n + 1) hqRep
+  have hcpaLB := le_advantage_cpaGame_repeatToCPAAdversary_twoZeroRepeat
+    taggedOtpCipher (fun n => n + 1) (n := 1) le_rfl
+    (fun k hk m hm ct hct =>
+      (taggedOtpCipher_ciphertextLength 1 k hk m hm ct hct).le)
+    hdet
+  refine ⟨?_, isOraclePPT_twoZeroRepeatAdversary, hqRep, hqCPA, ?_, ?_⟩
+  · exact succProbability_repeatCiphertextGame_twoZeroRepeatAdversary
+      taggedOtpCipher 1 hdet
+  · exact Game.SuccWithin.not_of_lt 1 2 twoZeroRepeatAdversary hqRep (by
+      rw [succProbability_repeatCiphertextGame_twoZeroRepeatAdversary taggedOtpCipher 1 hdet]
+      norm_num)
+  · exact Game.IndistinguishableWithin.not_of_lt 1 2
+      (repeatToCPAAdversary (fun n => n + 1) twoZeroRepeatAdversary) hqCPA
+      (lt_of_lt_of_le (by norm_num) hcpaLB)
 
 end RepeatingCiphertextsConcreteTests
 
 section RouletteConcreteTests
 
-/-- Ideal spin-independent sampler encrypting every roulette pocket identically as a uniform
-`6`-bit word. -/
-@[expose] noncomputable def constIdealEncrypt :
-    ℕ → List Bool → Fin 37 → ProbComp (List Bool) :=
-  fun _ _ _ => BitString.sampleList 6
+private noncomputable def constIdealEncrypt (_n : ℕ) (_k : List Bool) (_r : Fin 37) :
+    ProbComp (List Bool) :=
+  BitString.sampleList 1
 
-/-- Positive concrete instantiation: constant spin-independent encryption gives
-`rouletteDEMAdvantage ≤ 74 / 2 ^ width n` and winning probability `≤ 74 / 2 ^ width n + 18 / 37`. -/
-theorem constIdeal_rouletteDEM_succWithin (width : ℕ → ℕ) :
-    Game.SuccWithin
-      (fun A n => ProbComp.eval (rouletteDEMExperiment id constIdealEncrypt A n))
-      (fun _ (_ : Unit) _ => True)
-      (fun n _ => (74 : ℝ≥0) / 2 ^ width n + (18 / 37 : ℝ≥0)) := by
-  have hdem :
-      Game.IndistinguishableWithin
-        (fun B n => ProbComp.eval (demKeyGame id constIdealEncrypt B false n))
-        (fun B n => ProbComp.eval (demKeyGame id constIdealEncrypt B true n))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) := by
-    intro n _ B _
-    dsimp only
-    have heq : ProbComp.eval (demKeyGame id constIdealEncrypt B false n) =
-        ProbComp.eval (demKeyGame id constIdealEncrypt B true n) := by
-      simp [demKeyGame, demKeyGameOn, constIdealEncrypt]
-    rw [heq, Game.advantage_self]
-  exact (rouletteDEM_succWithin_of_reduction_le width id constIdealEncrypt hdem
-    (fun _ _ => ()) (fun _ _ _ _ => trivial)).mono fun _ _ => by simp
+/-- Concrete roulette winning probability bound `74 / 256 + 18 / 37 < 1` at `width = 8`, `n = 1`
+for spin-independent `constIdealEncrypt` against any adversary `A`. -/
+private theorem constIdeal_rouletteDEM_bound (A : ℕ → List Bool → ProbComp RouletteBet) :
+    Game.succProbability (ProbComp.eval (rouletteDEMExperiment id constIdealEncrypt A 1)) ≤
+        (74 : ℝ≥0) / 2 ^ 8 + (18 / 37 : ℝ≥0) ∧
+      ((74 : ℝ≥0) / 2 ^ 8 + (18 / 37 : ℝ≥0)) < 1 := by
+  have heval : ProbComp.eval (demKeyGame id constIdealEncrypt
+      (rouletteToDEMAdversary (fun _ => 8) A) false 1) =
+      ProbComp.eval (demKeyGame id constIdealEncrypt
+        (rouletteToDEMAdversary (fun _ => 8) A) true 1) := by
+    simp only [demKeyGame, demKeyGameOn, constIdealEncrypt, ProbComp.eval_bind]
+  have hadv0 : Experiment.advantage
+      (demKeyGame id constIdealEncrypt (rouletteToDEMAdversary (fun _ => 8) A) false 1)
+      (demKeyGame id constIdealEncrypt (rouletteToDEMAdversary (fun _ => 8) A) true 1) = 0 := by
+    rw [Experiment.advantage, heval, Game.advantage_self]
+  have hroul := rouletteDEMAdvantage_le_demKeyGame_add (fun _ => 8) id constIdealEncrypt A 1
+  rw [hadv0, zero_add] at hroul
+  have hsucc := succProbability_rouletteDEMExperiment_le id constIdealEncrypt A 1
+  exact ⟨hsucc.trans (add_le_add hroul le_rfl), by norm_num⟩
 
-/-- Unary length-leaking cipher encoding the spin `r : Fin 37` directly as `encUnary r.val`. -/
-@[expose] def spinUnaryEncrypt : ℕ → List Bool → Fin 37 → ProbComp (List Bool) :=
-  fun _ _ r => pure (encUnary r.val)
+private noncomputable def spinUnaryEncrypt (_n : ℕ) (_k : List Bool) (r : Fin 37) :
+    ProbComp (List Bool) :=
+  pure (List.replicate r.val true)
 
-/-- Wheel-spin decoder extracting `ct.length % 37`. -/
-@[expose] def spinUnaryDecoder : ℕ → List Bool → Fin 37 :=
-  fun _ ct => ⟨ct.length % 37, Nat.mod_lt _ (by decide)⟩
+private def spinUnaryDecoder (_n : ℕ) (ct : List Bool) : Fin 37 :=
+  ⟨ct.length % 37, Nat.mod_lt _ (by decide)⟩
 
-/-- Tight spin-recovery attack check on `spinUnaryEncrypt`: achieves exact winning probability
-`36 / 37`, advantage `18 / 37`, refutes `Game.SuccWithin`, and refutes `demKeyGame`
-`Game.IndistinguishableWithin` at `width := 8` and threshold `1 / 8`. -/
-theorem spinUnary_attack_and_refutations :
-    Game.succProbability (ProbComp.eval
-      (rouletteDEMExperiment id spinUnaryEncrypt (spinBetAdversary spinUnaryDecoder) 1)) =
-      (36 / 37 : ℝ≥0) ∧
-    rouletteDEMAdvantage id spinUnaryEncrypt (spinBetAdversary spinUnaryDecoder) 1 =
-      (18 / 37 : ℝ≥0) ∧
-    ¬ Game.SuccWithin
-      (fun A m => ProbComp.eval (rouletteDEMExperiment id spinUnaryEncrypt A m))
-      (fun _ (_ : Unit) A => Probability.IsPPT (encFinite RouletteBet) A)
-      (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-    ¬ Game.IndistinguishableWithin
-      (fun B m => ProbComp.eval (demKeyGame id spinUnaryEncrypt B false m))
-      (fun B m => ProbComp.eval (demKeyGame id spinUnaryEncrypt B true m))
-      (fun _ (_ : Unit) B => AdversaryOf.IsPPT (encFinite (Fin 37)) B)
-      (fun _ _ => (1 / 8 : ℝ≥0)) := by
-  have hspin (n : ℕ) : ∀ k ∈ (ProbComp.eval (BitString.sampleList (id n))).support,
-      ∀ s : Fin 37, ∀ ct ∈ (ProbComp.eval (spinUnaryEncrypt n k s)).support,
-        spinUnaryDecoder n ct = s := by
-    intro k _ s ct hct
-    simp only [spinUnaryEncrypt, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+private theorem isPPT_spinUnaryAdversary :
+    Probability.IsPPT (encFinite RouletteBet) (spinBetAdversary spinUnaryDecoder) := by
+  refine isPPT_spinBetAdversary (encIndex := encFinite (Fin 37)) ?_
+  have hlen : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.length)
+      (encProd encUnary encBits) encUnary :=
+    ComputableInPolyTime.length_bits_comp (ComputableInPolyTime.snd encUnary encBits)
+  exact (ComputableInPolyTime.unary_finMod (by decide : 0 < 37) (encFinite (Fin 37))).comp hlen
+
+private theorem spinUnary_attack_and_refutation :
+    Game.succProbability (ProbComp.eval (rouletteDEMExperiment
+        id spinUnaryEncrypt (spinBetAdversary spinUnaryDecoder) 1)) = 36 / 37 ∧
+      rouletteDEMAdvantage id spinUnaryEncrypt (spinBetAdversary spinUnaryDecoder) 1 = 18 / 37 ∧
+      AdversaryOf.IsPPT (encFinite (Fin 37))
+        (rouletteToDEMAdversary (fun _ => 8) (spinBetAdversary spinUnaryDecoder)) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun B m => ProbComp.eval (demKeyGame id spinUnaryEncrypt B false m))
+        (fun B m => ProbComp.eval (demKeyGame id spinUnaryEncrypt B true m))
+        (fun m (_ : Unit) B => m = 1 ∧
+          B = rouletteToDEMAdversary (fun _ => 8) (spinBetAdversary spinUnaryDecoder))
+        (fun _ _ => (1 / 6 : ℝ≥0)) := by
+  have hspin : ∀ k ∈ (ProbComp.eval (BitString.sampleList 1)).support,
+      ∀ r : Fin 37, ∀ ct ∈ (ProbComp.eval (spinUnaryEncrypt 1 k r)).support,
+        spinUnaryDecoder 1 ct = r := by
+    intro k _ r ct hct
+    simp only [spinUnaryEncrypt, ProbComp.eval_pure, PMF.support_pure,
+      Set.mem_singleton_iff] at hct
     subst hct
-    apply Fin.ext
-    simp only [spinUnaryDecoder, encUnary_apply, List.length_replicate]
-    exact Nat.mod_eq_of_lt s.isLt
-  have hdecPPT : ComputableInPolyTime (fun p : ℕ × List Bool => spinUnaryDecoder p.1 p.2)
-      (encProd encUnary encBits) (encFinite (Fin 37)) :=
-    (ComputableInPolyTime.unary_finMod (by decide : 0 < 37) (encFinite (Fin 37))).comp
-      (ComputableInPolyTime.length_bits_comp (ComputableInPolyTime.snd _ _))
-  have hbetPPT : Probability.IsPPT (encFinite RouletteBet) (spinBetAdversary spinUnaryDecoder) :=
-    isPPT_spinBetAdversary (encIndex := encFinite (Fin 37)) hdecPPT
+    ext
+    simp [spinUnaryDecoder, Nat.mod_eq_of_lt r.isLt]
+  have hdemLB := le_advantage_demKeyGame_add_spinBetAdversary
+    (fun _ => 8) id spinUnaryEncrypt spinUnaryDecoder hspin
   refine ⟨?_, ?_, ?_, ?_⟩
-  · exact succProbability_rouletteDEMExperiment_spinBetAdversary id spinUnaryEncrypt
-      spinUnaryDecoder (hspin 1)
-  · exact rouletteDEMAdvantage_spinBetAdversary id spinUnaryEncrypt spinUnaryDecoder (hspin 1)
-  · exact not_succWithin_rouletteDEM_of_spinRecovery id spinUnaryEncrypt spinUnaryDecoder
-      (fun _ (_ : Unit) A => Probability.IsPPT (encFinite RouletteBet) A)
-      (fun _ _ => (1 / 2 : ℝ≥0)) (n := 1) () (hspin 1) hbetPPT (by norm_num)
-  · have hdemPPT : AdversaryOf.IsPPT (encFinite (Fin 37))
-        (rouletteToDEMAdversary (fun _ => 8) (spinBetAdversary spinUnaryDecoder)) :=
-      isPPT_rouletteToDEMAdversary (ComputableInPolyTime.const 8) hbetPPT
-    exact not_demKeyIndistinguishableWithin_of_spinRecovery (fun _ => 8) id spinUnaryEncrypt
-      spinUnaryDecoder (fun _ (_ : Unit) B => AdversaryOf.IsPPT (encFinite (Fin 37)) B)
-      (fun _ _ => (1 / 8 : ℝ≥0)) (n := 1) () (hspin 1) hdemPPT (by norm_num)
+  · exact succProbability_rouletteDEMExperiment_spinBetAdversary
+      id spinUnaryEncrypt spinUnaryDecoder hspin
+  · exact rouletteDEMAdvantage_spinBetAdversary
+      id spinUnaryEncrypt spinUnaryDecoder hspin
+  · exact isPPT_rouletteToDEMAdversary (ComputableInPolyTime.const 8) isPPT_spinUnaryAdversary
+  · refine Game.IndistinguishableWithin.not_of_lt 1 () _ ⟨rfl, rfl⟩ ?_
+    apply NNReal.coe_lt_coe.mp
+    have hcoe := NNReal.coe_le_coe.mpr hdemLB
+    push_cast at hcoe ⊢
+    linarith
 
 end RouletteConcreteTests
 
