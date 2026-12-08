@@ -24,8 +24,8 @@ and Theorem 13.4, `#4088`) with:
    satisfy `s.length = n` via `BitString.length_of_mem_support_uniformList`.
 2. **Exact signing-query preservation**: `isQueryBounded_baseForger` shows that `baseForger`
    forwards each queried message hashed under `s` via `hashSigningHandler` and preserves the
-   forger's query budget `q` identically (`q ↦ q`), while `fixedCollisionForger` uses at most `1`
-   signing query (`isQueryBounded_fixedCollisionForger`).
+   forger's query budget `q` identically (`q ↦ q`), complementing
+   `WordSignatureScheme.fixedPairForger` (`WordSignatureScheme.isQueryBounded_fixedPairForger`).
 
 ## Scope and limitations
 
@@ -48,9 +48,8 @@ and Theorem 13.4, `#4088`) with:
 
 * `Cslib.Crypto.HashAndSign.length_key_le_hashKeyLen_of_mem_support`: every packed `(pk, sk)` pair
   in the support of `HashAndSign.keyGen S n` has length at most `hashKeyLen pkLen n`.
-* `Cslib.Crypto.HashAndSign.isQueryBounded_baseForger`,
-  `Cslib.Crypto.HashAndSign.isQueryBounded_fixedCollisionForger`: exact query preservation for
-  `baseForger` and `1`-query bound for `fixedCollisionForger`.
+* `Cslib.Crypto.HashAndSign.isQueryBounded_baseForger`: exact query preservation for
+  `baseForger` (paired with `Cslib.Crypto.WordSignatureScheme.isQueryBounded_fixedPairForger`).
 
 ## References
 
@@ -96,7 +95,7 @@ theorem length_key_le_hashKeyLen_of_mem_support (S : SignatureScheme)
   exact ⟨length_encProd_key_le_hashKeyLen (hpk keys hkeys).1 hsLen,
     length_encProd_key_le_hashKeyLen (hpk keys hkeys).2 hsLen⟩
 
-/-! ### Exact query preservation of `baseForger` and `fixedCollisionForger` -/
+/-! ### Exact query preservation of `baseForger` -/
 
 private theorem isQueryBounded_hashSigningHandler (H : List Bool → List Bool → List Bool)
     (s : List Bool) (b : ℕ) (request : Unit × List Bool) (st : Unit) :
@@ -131,17 +130,5 @@ theorem isQueryBounded_baseForger (H : List Bool → List Bool → List Bool)
         (fun req st => isQueryBounded_hashSigningHandler H s (bound n) req st)
         (hQ s (BitString.length_of_mem_support_uniformList hsMem)) ()).bind fun out =>
           OracleComp.IsCostBounded.pure (H s out.1.1, out.1.2) 0
-
-/-- `fixedCollisionForger` makes at most `1` signing query on every input. -/
-theorem isQueryBounded_fixedCollisionForger (bound : ℕ → ℕ) (m₀ m₁ : List Bool)
-    (n : ℕ) (pk : List Bool) :
-    (fixedCollisionForger bound m₀ m₁ n pk).IsQueryBounded 1 := by
-  unfold fixedCollisionForger
-  have hq : (List.take (bound n) <$>
-      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-        ((), m₀)).IsQueryBounded 1 := by
-    simpa [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff] using
-      ProbOracleComp.IsQueryBounded.query (spec := fun _ : Unit × List Bool => List Bool) ((), m₀)
-  simpa using hq.bind fun sig => OracleComp.IsCostBounded.pure (m₁, sig) 0
 
 end Cslib.Crypto.HashAndSign

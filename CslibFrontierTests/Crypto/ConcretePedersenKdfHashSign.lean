@@ -428,13 +428,13 @@ private theorem length_constHash (s msg : List Bool) : (constHash s msg).length 
 
 example (n : ℕ) (pk₀ : List Bool) :
     (HashAndSign.baseForger constHash id
-      (HashAndSign.fixedCollisionForger id [] [true]) n pk₀).IsQueryBounded 1 ∧
+      (WordSignatureScheme.fixedPairForger id [] [true]) n pk₀).IsQueryBounded 1 ∧
     (∀ pk sk, (pk, sk) ∈ (ProbComp.eval (HashAndSign.keyGen echoSig n)).support →
       pk.length ≤ HashAndSign.hashKeyLen (fun _ => 0) n ∧
       sk.length ≤ HashAndSign.hashKeyLen (fun _ => 0) n) :=
   ⟨HashAndSign.isQueryBounded_baseForger constHash id
-      (HashAndSign.fixedCollisionForger id [] [true]) fun _ _ =>
-        HashAndSign.isQueryBounded_fixedCollisionForger id [] [true] n _,
+      (WordSignatureScheme.fixedPairForger id [] [true]) fun _ _ =>
+        WordSignatureScheme.isQueryBounded_fixedPairForger id [] [true] n _,
     fun _ _ hmem =>
       HashAndSign.length_key_le_hashKeyLen_of_mem_support echoSig (fun keys hkeys => by
         change keys ∈ (ProbComp.eval (pure ([], []))).support at hkeys
@@ -446,7 +446,7 @@ example :
     ¬ (HashAndSign.scheme echoSig constHash polyTime_constHash length_constHash).EUFCMA ∧
     ∀ n : ℕ, Game.succProbability (ProbComp.eval
       ((HashAndSign.scheme echoSig constHash polyTime_constHash length_constHash).eufCmaGame
-        (HashAndSign.fixedCollisionForger id [] [true]) n)) = 1 :=
+        (WordSignatureScheme.fixedPairForger id [] [true]) n)) = 1 :=
   ⟨HashAndSign.not_eufCMA_scheme_of_collision echoSig constHash polyTime_constHash length_constHash
       (m₀ := []) (m₁ := [true]) (List.cons_ne_nil true []) (fun _ => rfl),
     fun n => HashAndSign.succProbability_eufCmaGame_fixedCollisionForger echoSig constHash
