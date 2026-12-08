@@ -9560,3 +9560,19 @@ Michael Sipser and Daniel A. Spielman.
 *IEEE Transactions on Information Theory* 42(6):1710-1722, 1996.
 Section VI (Lemma 15, pp. 1715-1716) provides the local-to-global distance formula.
 The formalization marks two-code, asymmetric, arbitrary-alphabet, and finite-ring extensions as original adaptations.
+
+<a id="bonetpitassiraz2000"></a>
+## bonetpitassiraz2000
+
+Maria Luisa Bonet, Toniann Pitassi and Ran Raz.
+"On Interpolation and Automatization for Frege Systems."
+*SIAM Journal on Computing* 29(6):1939–1967, 2000 (bibliography key `BonetPitassiRaz2000`). https://doi.org/10.1137/S0097539798353230 ; author copy https://www.cs.upc.edu/~bonet/revistas/siam3.pdf (SHA-256 `5a8a5c3f`, inspected 2026-12-07 UTC: §2 Definitions 2.1–2.2 pp. 1944–1945 defining `TC⁰`-Frege with recursive threshold rules).
+Cited in [ThresholdFrege/Basic.lean](../CslibFrontier/Logics/Propositional/Frege/ThresholdFrege/Basic.lean) for the canonical bounded-depth threshold Frege (`TC⁰`-Frege) proof system.
+
+<a id="macielpitassi1998"></a>
+## macielpitassi1998
+
+Alexis Maciel and Toniann Pitassi.
+"Towards Lower Bounds for Bounded-Depth Frege Proofs with Modular Connectives."
+*DIMACS Series in Discrete Mathematics and Theoretical Computer Science* 39:195–227, 1998 (bibliography key `MacielPitassi1998`). https://doi.org/10.1090/dimacs/039/12 . Bibliographic metadata checked via DOI/catalogue records on 2026-12-07 UTC; the full proceedings text was not inspected locally, so citations remain paper-level.
+Cited in [ThresholdFrege/Basic.lean](../CslibFrontier/Logics/Propositional/Frege/ThresholdFrege/Basic.lean) for bounded-depth threshold Frege (`TC⁰`-Frege) and polynomial-size constant-depth refutations of the pigeonhole principle.
