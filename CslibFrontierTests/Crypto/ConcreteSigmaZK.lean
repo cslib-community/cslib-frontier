@@ -20,7 +20,7 @@ import Mathlib.Tactic.NormNum
   whose witness type `ZMod3Witness` is not inhabited by instance: `k`-fold parallel soundness
   `(1 / 3) ^ k` in `SigmaProtocol.soundGame` and in `acceptanceGame`, one-round soundness `1 / 3`,
   exact SHVZK under `AND` and parallel repetition on a satisfiable instance, and the two boundary
-  refutations (`constantProver` at `|C| = 1`, `zeroRepProver` at `k = 0`).
+  refutations (`constantProver` at `|C| = 1`, `zeroRepProver` for `id` at `0` under strict PPT).
 * **Chaum–Pedersen (`ChaumPedersenProtocol.Concrete`)**, in the Schnorr group `d23` of order `11`
   modulo `23`, with a valid triple `d23GoodTriple` and an invalid one `d23BadTriple`:
   - SHVZK of the 3-fold repetition at security parameter `4`, with advantage at most `3 / 8`;
@@ -189,24 +189,44 @@ private def unitEncoding :
   challenge _ := encUnit
   response _ := encUnit
 
-/-- Unconditional non-vacuity refutations (`|C| = 1` via `constantProver`, and `k = 0` via
-`zeroRepProver`): both refuse `Game.SuccWithin ... (fun _ _ => 1 / 2)`. -/
+private def zmod3NatEncoding :
+    Encoding ℕ (fun _ => Unit) (fun _ => ZMod 3 × ZMod 3) (fun _ => ZMod 3)
+      (fun _ => ZMod 3) where
+  index := encNat
+  statement _ := encUnit
+  commitment _ := encProd encZMod3 encZMod3
+  challenge _ := encZMod3
+  response _ := encZMod3
+
+/-- Unconditional non-vacuity refutations (`|C| = 1` via `constantProver`, and non-identically-zero
+schedule `id` at `n₀ = 0` against uniform strict-PPT provers via `zeroRepProver`): both refuse
+`Game.SuccWithin ... (fun _ _ => 1 / 2)`. -/
 example :
     ¬ Game.SuccWithin
         (fun A _ => acceptanceGame (fun _ => unitChallengeProtocol) unitEncoding A () ()
           (PMF.uniformOfFintype Unit))
         (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
       ¬ Game.SuccWithin
-        (fun A _ => acceptanceGame (fun _ => zmod3Protocol.parallelRepetition 0)
-          (zmod3Encoding.parallelRepetition fun _ => 0) A () ()
-          (PMF.uniformOfFintype (Fin 0 → ZMod 3)))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  ⟨not_succWithin_acceptanceGame_of_card_one (fun _ => unitChallengeProtocol) unitEncoding
+        (fun A n => acceptanceGame (fun i => zmod3Protocol.parallelRepetition i)
+          (zmod3NatEncoding.parallelRepetition id) A n ()
+          (PMF.uniformOfFintype (Fin n → ZMod 3)))
+        (fun _ (_ : Unit) A => A.IsPPT encNat) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have _hpptFromEqs : (zeroRepProver ℕ).IsPPT encNat := by
+    refine ⟨?_, ?_⟩
+    · change IsPPTOn (encProd encNat encBits) (encProd encBits encBits) fun p =>
+        (zeroRepProver ℕ).commit p.1 p.2
+      simp only [zeroRepProver_commit]
+      fun_prop
+    · change IsPPTOn (encProd encNat (encProd encBits encBits)) encBits fun p =>
+        (zeroRepProver ℕ).respond p.1 p.2.1 p.2.2
+      simp only [zeroRepProver_respond]
+      fun_prop
+  refine ⟨not_succWithin_acceptanceGame_of_card_one (fun _ => unitChallengeProtocol) unitEncoding
       (fun _ => ()) (fun _ => ()) (idx := fun _ => ()) (y := fun _ => ())
-      (n₀ := 0) (r₀ := ()) rfl () rfl trivial (by norm_num),
-    not_succWithin_acceptanceGame_parallelRepetition_zero (fun _ => zmod3Protocol) zmod3Encoding
-      (fun _ => 0) (idx := fun _ => ()) (y := fun _ => ()) (n₀ := 0) (r₀ := ())
-      rfl trivial (by norm_num)⟩
+      (n₀ := 0) (r₀ := ()) rfl () rfl trivial (by norm_num), ?_⟩
+  exact not_succWithin_acceptanceGame_parallelRepetition_zero (fun _ => zmod3Protocol)
+    zmod3NatEncoding id (idx := id) (y := fun _ => ()) (n₀ := 0) (r₀ := ())
+    rfl (isPPT_zeroRepProver encNat) (by norm_num)
 
 /-! ### 2. Concrete Chaum–Pedersen in `schnorrGroups` (`d23`, order `11` mod `23`) -/
 

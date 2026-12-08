@@ -46,11 +46,13 @@ This module packages interactive Sigma protocol security into `Game.Indistinguis
 
 * `Cslib.Crypto.Protocols.SigmaProtocol.constantProver`: a stateless `MaliciousProver` returning a
   fixed encoded commitment and response word.
-* `Cslib.Crypto.Protocols.SigmaProtocol.zeroRepProver`: an empty-tuple `MaliciousProver` returning
-  zero-repetition commitments and responses whenever `k i = 0`.
+* `Cslib.Crypto.Protocols.SigmaProtocol.zeroRepProver`: an opaque stateless `MaliciousProver`
+  returning empty commitment, state, and response words (matching `enc.parallelRepetition k`
+  whenever `k i = 0`).
 
-Both provers are opaque; `constantProver_commit`, `constantProver_respond`, `zeroRepProver_commit`
-and `zeroRepProver_respond` state what their two stages return.
+Both provers are opaque; `constantProver_commit`, `constantProver_respond`,
+`zeroRepProver_commit`, and `zeroRepProver_respond` state unconditionally what their two stages
+return (`isPPT_zeroRepProver` certifies uniform strict PPT for `zeroRepProver`).
 
 ## Main results
 
@@ -60,7 +62,8 @@ and `zeroRepProver_respond` state what their two stages return.
 * `Cslib.Crypto.Protocols.SigmaProtocol.succWithin_acceptanceGame`,
   `Cslib.Crypto.Protocols.SigmaProtocol.succWithin_acceptanceGame_parallelRepetition`
 * `Cslib.Crypto.Protocols.SigmaProtocol.succWithin_bind_acceptanceGame_of_reduction_within`
-* `Cslib.Crypto.Protocols.SigmaProtocol.not_succWithin_acceptanceGame_of_card_one`,
+* `Cslib.Crypto.Protocols.SigmaProtocol.isPPT_zeroRepProver`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.not_succWithin_acceptanceGame_of_card_one`,
   `Cslib.Crypto.Protocols.SigmaProtocol.not_succWithin_acceptanceGame_parallelRepetition_zero`
 -/
 
@@ -354,18 +357,11 @@ def constantProver {I : Type} {Y T C Z : I → Type}
   commit i _ := pure (enc.commitment i (t i), [])
   respond i _ _ := pure (enc.response i (z i))
 
-/-- A stateless `MaliciousProver` returning zero-repetition commitment and response words whenever
-`k i = 0`. -/
-def zeroRepProver {I : Type} {Y T C Z : I → Type}
-    (enc : Encoding I Y T C Z) (k : I → ℕ) : MaliciousProver I where
-  commit i _ :=
-    if hk : k i = 0 then
-      pure ((enc.parallelRepetition k).commitment i fun j => Fin.elim0 (hk ▸ j), [])
-    else pure ([], [])
-  respond i _ _ :=
-    if hk : k i = 0 then
-      pure ((enc.parallelRepetition k).response i fun j => Fin.elim0 (hk ▸ j))
-    else pure []
+/-- A stateless `MaliciousProver` returning empty commitment, state, and response words (which equal
+the `enc.parallelRepetition k` encodings whenever `k i = 0`). -/
+def zeroRepProver (I : Type) : MaliciousProver I where
+  commit _ _ := pure ([], [])
+  respond _ _ _ := pure []
 
 /-- The first stage of `constantProver` returns the encoded commitment `t i` and an empty state,
 whatever the statement word. -/
@@ -381,27 +377,26 @@ and challenge words. -/
     (constantProver enc t z).respond i sWord cWord = pure (enc.response i (z i)) := by
   rfl
 
-/-- At an index with `k i = 0`, the first stage of `zeroRepProver` returns the encoding of every
-commitment tuple `t`, all of which are empty, and an empty state. -/
-theorem zeroRepProver_commit {I : Type} {Y T C Z : I → Type}
-    (enc : Encoding I Y T C Z) {k : I → ℕ} {i : I} (hk : k i = 0) (t : Fin (k i) → T i)
-    (yWord : List Bool) :
-    (zeroRepProver enc k).commit i yWord =
-      pure ((enc.parallelRepetition k).commitment i t, []) := by
-  simp only [zeroRepProver, hk, ↓reduceDIte]
-  exact congrArg (fun t => pure ((enc.parallelRepetition k).commitment i t, []))
-    (funext fun j => Fin.elim0 (hk ▸ j))
+/-- The first stage of `zeroRepProver I` unconditionally returns empty commitment and state
+words. -/
+@[simp] theorem zeroRepProver_commit {I : Type} (i : I) (yWord : List Bool) :
+    (zeroRepProver I).commit i yWord = pure ([], []) := by
+  rfl
 
-/-- At an index with `k i = 0`, the second stage of `zeroRepProver` returns the encoding of every
-response tuple `z`, all of which are empty. -/
-theorem zeroRepProver_respond {I : Type} {Y T C Z : I → Type}
-    (enc : Encoding I Y T C Z) {k : I → ℕ} {i : I} (hk : k i = 0) (z : Fin (k i) → Z i)
-    (sWord cWord : List Bool) :
-    (zeroRepProver enc k).respond i sWord cWord =
-      pure ((enc.parallelRepetition k).response i z) := by
-  simp only [zeroRepProver, hk, ↓reduceDIte]
-  exact congrArg (fun z => pure ((enc.parallelRepetition k).response i z))
-    (funext fun j => Fin.elim0 (hk ▸ j))
+/-- The second stage of `zeroRepProver I` unconditionally returns an empty response word. -/
+@[simp] theorem zeroRepProver_respond {I : Type} (i : I) (sWord cWord : List Bool) :
+    (zeroRepProver I).respond i sWord cWord = pure [] := by
+  rfl
+
+/-- `zeroRepProver I` is uniform strict PPT for every index encoding `encI`. -/
+theorem isPPT_zeroRepProver {I : Type} (encI : I ↪ List Bool) :
+    (zeroRepProver I).IsPPT encI where
+  commit := by
+    change IsPPTOn (encProd encI encBits) (encProd encBits encBits) fun _ => pure ([], [])
+    fun_prop
+  respond := by
+    change IsPPTOn (encProd encI (encProd encBits encBits)) encBits fun _ => pure []
+    fun_prop
 
 open Classical in
 private theorem succProbability_acceptanceGame_of_word
@@ -448,9 +443,15 @@ theorem not_succWithin_acceptanceGame_of_card_one
   rw [hprob] at h1
   exact hlt.not_ge h1
 
+private theorem encFinFn_eq_nil_of_zero {count : ℕ} (h0 : count = 0) {Value : Type}
+    (enc : Value ↪ List Bool) (f : Fin count → Value) :
+    encFinFn count enc f = [] := by
+  subst h0
+  rw [encFinFn_apply, List.ofFn_zero, encList_nil]
+
 /-- Non-vacuity boundary refutation for `parallelRepetition`: when the repetition count is `0` at
-`idx n₀`, the empty-tuple challenge space has size `1` and `zeroRepProver enc k` achieves
-acceptance probability `1`, refuting `Game.SuccWithin` for every `ε n₀ r₀ < 1`. -/
+`idx n₀`, the empty-tuple challenge space has size `1` and `zeroRepProver I` achieves acceptance
+probability `1`, refuting `Game.SuccWithin` for every `ε n₀ r₀ < 1`. -/
 theorem not_succWithin_acceptanceGame_parallelRepetition_zero
     {I : Type} {X Y T C Z : I → Type} {Resource : Type*}
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
@@ -459,24 +460,28 @@ theorem not_succWithin_acceptanceGame_parallelRepetition_zero
     {idx : ℕ → I} {y : ∀ n, Y (idx n)} {n₀ : ℕ} {r₀ : Resource}
     {Within : ℕ → Resource → MaliciousProver I → Prop} {ε : ℕ → Resource → ℝ≥0}
     (hk0 : k (idx n₀) = 0)
-    (hw : Within n₀ r₀ (zeroRepProver enc k)) (hlt : ε n₀ r₀ < 1) :
+    (hw : Within n₀ r₀ (zeroRepProver I)) (hlt : ε n₀ r₀ < 1) :
     ¬ Game.SuccWithin
       (fun A n => acceptanceGame (fun i => (P i).parallelRepetition (k i))
         (enc.parallelRepetition k) A (idx n) (y n)
         (PMF.uniformOfFintype (Fin (k (idx n)) → C (idx n))))
       Within ε := by
   intro hsucc
-  have h1 := hsucc n₀ r₀ (zeroRepProver enc k) hw
+  have h1 := hsucc n₀ r₀ (zeroRepProver I) hw
   let t₀ : Fin (k (idx n₀)) → T (idx n₀) := fun j => Fin.elim0 (hk0 ▸ j)
   let z₀ : Fin (k (idx n₀)) → Z (idx n₀) := fun j => Fin.elim0 (hk0 ▸ j)
+  have ht : (enc.parallelRepetition k).commitment (idx n₀) t₀ = [] :=
+    encFinFn_eq_nil_of_zero hk0 _ t₀
+  have hz : (enc.parallelRepetition k).response (idx n₀) z₀ = [] :=
+    encFinFn_eq_nil_of_zero hk0 _ z₀
   have hprob : Game.succProbability
       (acceptanceGame (fun i => (P i).parallelRepetition (k i))
-        (enc.parallelRepetition k) (zeroRepProver enc k) (idx n₀) (y n₀)
+        (enc.parallelRepetition k) (zeroRepProver I) (idx n₀) (y n₀)
         (PMF.uniformOfFintype (Fin (k (idx n₀)) → C (idx n₀)))) = 1 :=
     succProbability_acceptanceGame_of_word (fun i => (P i).parallelRepetition (k i))
-      (enc.parallelRepetition k) (zeroRepProver enc k) (zeroRepProver_commit enc hk0 t₀ _)
-      (fun _ => zeroRepProver_respond enc hk0 z₀ _ _) fun c =>
-        ⟨t₀, z₀, rfl, rfl, parallelRepetition_accepts_iff.mpr fun j => Fin.elim0 (hk0 ▸ j)⟩
+      (enc.parallelRepetition k) (zeroRepProver I)
+      (zeroRepProver_commit (idx n₀) _) (fun _ => zeroRepProver_respond (idx n₀) _ _)
+      fun _ => ⟨t₀, z₀, ht, hz, parallelRepetition_accepts_iff.mpr fun j => Fin.elim0 (hk0 ▸ j)⟩
   rw [hprob] at h1
   exact hlt.not_ge h1
 
