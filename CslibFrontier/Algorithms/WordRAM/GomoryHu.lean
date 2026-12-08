@@ -285,7 +285,7 @@ private theorem ghMain_realizes :
     obtain ⟨hfr, hw, B, hB, hwB⟩ := h
     try wram_omega
   · exact iterationSafe_of_stepInv _ _ w _ (fun rem (ia : ℕ × ℕ) _ => ia.1 + rem = d.1 * d.1)
-      (fun _ _ _ hsum => ⟨⟨by wram_omega, by wram_omega, by wram_omega⟩, by
+      (fun _ _ _ hsum => ⟨by wram_omega, by
         dsimp only [maxStep]; rw [clientResult_bind_read]
         split_ifs <;> simp only [clientResult_pure] <;> omega⟩) (Nat.zero_add _)
   · have hclr : ∀ i < d.1 * d.1,

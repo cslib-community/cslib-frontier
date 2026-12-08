@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedStep
 public import CslibFrontier.Computability.Probabilistic.Adaptive
 public import CslibFrontier.Languages.Probabilistic.QueryCount
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
@@ -28,7 +29,8 @@ logarithm used for the typed path, and iterations after reaching the leaf draw n
 The traversal is strict PPT on arbitrary input words and spends at most
 `k + 4 * Nat.clog 2 (k - 5)` fair bits for `k` root basis words.
 
-A fixed tape can drive the same traversal while retaining its unused suffix.
+A fixed tape can drive the same traversal in deterministic polynomial time while retaining
+its unused suffix.
 Averaging replay over a uniform tape of the coin budget recovers the sampler's law.
 -/
 
@@ -55,6 +57,16 @@ private def extend (path : ReedSolomonEncodedPath) (step : ReedSolomonPathStep) 
     ReedSolomonEncodedPath :=
   ⟨path.frames ++ [step.frame], step.child⟩
 
+open ComputableInPolyTime in
+private theorem computableInPolyTime_extend {γ : Type} {input : γ ↪ List Bool}
+    {path : γ → ReedSolomonEncodedPath} {step : γ → ReedSolomonPathStep}
+    (hpath : ComputableInPolyTime path input enc)
+    (hstep : ComputableInPolyTime step input ReedSolomonPathStep.enc) :
+    ComputableInPolyTime (fun x => (path x).extend (step x)) input enc :=
+  enc_mk_polyTime (listAppend' (enc_frames_polyTime hpath)
+    (cons' (ReedSolomonPathStep.enc_frame_polyTime hstep) (const [])))
+    (ReedSolomonPathStep.enc_child_polyTime hstep)
+
 private noncomputable def advance (width : ℕ) (table : List (List (List Bool)))
     (path : ReedSolomonEncodedPath) : ProbComp ReedSolomonEncodedPath :=
   if 6 < path.basis.length then
@@ -76,10 +88,7 @@ private theorem isPPTOn_advance {γ : Type} {input : γ ↪ List Bool}
   let encInput := encProd input enc
   have hstate := hpath.comp (fst encInput ReedSolomonPathStep.enc)
   have hstep := snd encInput ReedSolomonPathStep.enc
-  have hframes := enc_frames_polyTime hstate
-  have hframe := ReedSolomonPathStep.enc_frame_polyTime hstep
-  exact enc_mk_polyTime (listAppend' hframes (cons' hframe (const [])))
-    (ReedSolomonPathStep.enc_child_polyTime hstep)
+  exact computableInPolyTime_extend hstate hstep
 
 end ReedSolomonEncodedPath
 
@@ -167,6 +176,30 @@ private def replayAdvance (width : ℕ) (table : List (List (List Bool)))
   else
     state
 
+open ComputableInPolyTime in
+private theorem computableInPolyTime_replayAdvance :
+    ComputableInPolyTime (fun p : (ℕ × List (List (List Bool))) ×
+        (ReedSolomonEncodedPath × List Bool) => replayAdvance p.1.1 p.1.2 p.2)
+      (encProd (encProd encUnary BinaryField.encTable)
+        (encProd ReedSolomonEncodedPath.enc encBits))
+      (encProd ReedSolomonEncodedPath.enc encBits) := by
+  let parameters := encProd encUnary BinaryField.encTable
+  let state := encProd ReedSolomonEncodedPath.enc encBits
+  have hparameters := fst parameters state
+  have hstate := snd parameters state
+  have hpath := hstate.fst'
+  have hbasis := ReedSolomonEncodedPath.enc_basis_polyTime hpath
+  have hsize := (length_list encBits).comp hbasis
+  have htape := hstate.snd'
+  have hrow := bitsHeadDWithInput htape (const false)
+  have htail := bitsTail.comp htape
+  have hcount := computableInPolyTime_reedSolomonMaskLength hsize hrow
+  have hstep := computableInPolyTime_reedSolomonPathStep hparameters.fst' hparameters.snd'
+    hbasis hrow (htail.bitsTakeWithInput hcount)
+  exact ite_decide (unary_lt' (const 6) hsize)
+    ((ReedSolomonEncodedPath.computableInPolyTime_extend hpath hstep).prod
+      (htail.bitsDropWithInput hcount)) hstate
+
 /-- Use a saved tape to choose branches and masks, keeping the unused suffix. A terminal
 path leaves the tape untouched. At each nonterminal node the first available bit selects
 the branch. A missing branch bit defaults to false, and missing mask coefficients are zero. -/
@@ -237,6 +270,111 @@ theorem eval_sampleReedSolomonEncodedPath_eq_replay (width : ℕ)
         (fun tape => ((replayReedSolomonEncodedPath width table parent).run tape).1) :=
   eval_iterate_advance_eq_replay width table _ ⟨[], parent⟩ le_rfl
 
+private def pathRounds (rank : ℕ) : ℕ := Nat.clog 2 (rank - 5)
+
+private def pathWordBound (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) : ℕ := (encList encBits parent).length + width + table.length
+
+private def basisEncodingBound (rank wordBound : ℕ) : ℕ := rank * (2 * wordBound + 1)
+
+private def frameEncodingBound (rank wordBound : ℕ) : ℕ :=
+  2 * basisEncodingBound rank wordBound + 4 + wordBound
+
+private def pathEncodingBound (rank wordBound : ℕ) : ℕ :=
+  2 * (pathRounds rank * (2 * frameEncodingBound rank wordBound + 1)) + 1 +
+    basisEncodingBound rank wordBound
+
+private def pathInvariant (rank wordBound i : ℕ) (path : ReedSolomonEncodedPath) : Prop :=
+  path.basis.length ≤ rank ∧
+  (∀ word ∈ path.basis, word.length ≤ wordBound) ∧
+  path.frames.length ≤ i ∧
+  (∀ frame ∈ path.frames, (ReedSolomonPathFrame.enc frame).length ≤
+    frameEncodingBound rank wordBound) ∧
+  pathRounds path.basis.length ≤ pathRounds rank - i
+
+private theorem pathInvariant_initial (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) :
+    pathInvariant parent.length (pathWordBound width table parent) 0 ⟨[], parent⟩ := by
+  refine ⟨le_rfl, ?_, Nat.zero_le _, ?_, by simp⟩
+  · intro word hword
+    exact (length_le_encList_of_mem encBits hword).trans
+      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+  · simp
+
+private theorem pathInvariant_wait {rank wordBound i : ℕ} {path : ReedSolomonEncodedPath}
+    (hpath : pathInvariant rank wordBound i path) (hterminal : path.basis.length ≤ 6) :
+    pathInvariant rank wordBound (i + 1) path := by
+  obtain ⟨hr, hw, hlen, hframes, _⟩ := hpath
+  have hzero := Nat.clog_of_right_le_one (b := 2)
+    (show path.basis.length - 5 ≤ 1 by omega)
+  exact ⟨hr, hw, hlen.trans (Nat.le_succ _), hframes, hzero.le.trans (Nat.zero_le _)⟩
+
+private theorem pathInvariant_extend {rank wordBound i : ℕ} {path : ReedSolomonEncodedPath}
+    (hpath : pathInvariant rank wordBound i path) (hactive : 6 < path.basis.length)
+    {width : ℕ} {table : List (List (List Bool))} (hwidth : width ≤ wordBound)
+    (htable : table.length ≤ wordBound) (row : Bool) (mask : List Bool) :
+    pathInvariant rank wordBound (i + 1)
+      (path.extend (reedSolomonPathStep width table path.basis row mask)) := by
+  rcases hpath with ⟨hr, hw, hlen, hframes, hbudget⟩
+  let step := reedSolomonPathStep width table path.basis row mask
+  obtain ⟨hparent, hchoice, hchild, hwords⟩ :=
+    reedSolomonPathStep_bounds width table path.basis row mask hw hwidth htable
+  have hdecrease : pathRounds step.child.length + 1 ≤ pathRounds path.basis.length :=
+    AdditiveReedSolomonPath.child_clog_lt hactive hchild
+  refine ⟨hchild.trans (by omega), hwords, ?_, ?_, ?_⟩
+  · simpa only [ReedSolomonEncodedPath.extend, List.length_append, List.length_singleton] using
+      Nat.add_le_add_right hlen 1
+  · intro frame hframe
+    simp only [ReedSolomonEncodedPath.extend, List.mem_append, List.mem_singleton] at hframe
+    rcases hframe with hframe | rfl
+    · exact hframes frame hframe
+    · have henc : (encList encBits step.frame.parent).length ≤
+          basisEncodingBound rank wordBound := by
+        rw [hparent]
+        exact length_encList_le_mul encBits hr hw
+      change (ReedSolomonPathFrame.enc step.frame).length ≤ _
+      rw [ReedSolomonPathFrame.enc_apply, length_encProd, length_encProd]
+      change 2 * (encList encBits step.frame.parent).length + 1 +
+        (2 * 1 + 1 + step.frame.choice.length) ≤ _
+      change step.frame.choice.length ≤ width at hchoice
+      change _ ≤ 2 * basisEncodingBound rank wordBound + 4 + wordBound
+      omega
+  · change pathRounds step.child.length ≤ pathRounds rank - (i + 1)
+    omega
+
+private theorem length_le_of_pathInvariant {rank wordBound i : ℕ} {path : ReedSolomonEncodedPath}
+    (hi : i ≤ pathRounds rank) (hpath : pathInvariant rank wordBound i path) :
+    (ReedSolomonEncodedPath.enc path).length ≤ pathEncodingBound rank wordBound := by
+  obtain ⟨hr, hw, hlen, hframes, _⟩ := hpath
+  have hb := length_encList_le_mul encBits hr hw
+  have hf := length_encList_le_mul ReedSolomonPathFrame.enc (hlen.trans hi) hframes
+  simp only [ReedSolomonEncodedPath.enc_apply, ReedSolomonEncodedPath.encFields, length_encProd]
+  exact Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hf) 1) hb
+
+open ComputableInPolyTime in
+private theorem computableInPolyTime_pathRounds {γ : Type} {input : γ ↪ List Bool}
+    {parent : γ → List (List Bool)}
+    (hparent : ComputableInPolyTime parent input (encList encBits)) :
+    ComputableInPolyTime (fun x => pathRounds (parent x).length) input encUnary :=
+  (unary_clog_const 2).comp (unary_sub' ((length_list encBits).comp hparent) (const 5))
+
+open ComputableInPolyTime in
+private theorem polyBounded_pathEncodingBound {γ : Type} {input : γ ↪ List Bool}
+    {width : γ → ℕ} {table : γ → List (List (List Bool))} {parent : γ → List (List Bool)}
+    (hwidth : ComputableInPolyTime width input encUnary)
+    (htable : ComputableInPolyTime table input BinaryField.encTable)
+    (hparent : ComputableInPolyTime parent input (encList encBits)) :
+    PolyBounded (fun x => (input x).length)
+      (fun x => pathEncodingBound (parent x).length
+        (pathWordBound (width x) (table x) (parent x))) := by
+  have hword := (hparent.polyBounded_length.add hwidth.polyBounded).add
+    ((length_list (encList encBits)).comp htable).polyBounded
+  have hbasis := ((length_list encBits).comp hparent).polyBounded.mul
+    (((PolyBounded.const 2).mul hword).add (.const 1))
+  have hframe := (((PolyBounded.const 2).mul hbasis).add (.const 4)).add hword
+  exact (((PolyBounded.const 2).mul ((computableInPolyTime_pathRounds hparent).polyBounded.mul
+    (((PolyBounded.const 2).mul hframe).add (.const 1)))).add (.const 1)).add hbasis
+
 open ComputableInPolyTime in
 private theorem sampleReedSolomonEncodedPath_spec {γ : Type} {input : γ ↪ List Bool}
     {width : γ → ℕ} {table : γ → List (List (List Bool))} {parent : γ → List (List Bool)}
@@ -248,94 +386,78 @@ private theorem sampleReedSolomonEncodedPath_spec {γ : Type} {input : γ ↪ Li
     ∀ x path, path ∈ (ProbComp.eval
       (sampleReedSolomonEncodedPath (width x) (table x) (parent x))).support →
       path.basis.length ≤ 6 := by
-  let rank (x : γ) := (parent x).length
-  let rounds (x : γ) := Nat.clog 2 (rank x - 5)
-  let wordBound (x : γ) := (encList encBits (parent x)).length + width x + (table x).length
-  let basisBound (x : γ) := rank x * (2 * wordBound x + 1)
-  let frameBound (x : γ) := 2 * basisBound x + 4 + wordBound x
-  have hrank : ComputableInPolyTime rank input encUnary := (length_list encBits).comp hparent
-  have hrounds : ComputableInPolyTime rounds input encUnary :=
-    (unary_clog_const 2).comp (unary_sub' hrank (const 5))
-  have hwordBound : PolyBounded (fun x => (input x).length) wordBound :=
-    (hparent.polyBounded_length.add hwidth.polyBounded).add
-      ((length_list (encList encBits)).comp htable).polyBounded
-  have hbasisBound : PolyBounded (fun x => (input x).length) basisBound :=
-    hrank.polyBounded.mul (((PolyBounded.const 2).mul hwordBound).add (.const 1))
-  have hframeBound : PolyBounded (fun x => (input x).length) frameBound :=
-    (((PolyBounded.const 2).mul hbasisBound).add (.const 4)).add hwordBound
-  have hsize := (((PolyBounded.const 2).mul
-    (hrounds.polyBounded.mul (((PolyBounded.const 2).mul hframeBound).add (.const 1)))).add
-    (.const 1)).add hbasisBound
-  let invariant (x : γ) (i : ℕ) (path : ReedSolomonEncodedPath) :=
-    path.basis.length ≤ rank x ∧
-    (∀ word ∈ path.basis, word.length ≤ wordBound x) ∧
-    path.frames.length ≤ i ∧
-    (∀ frame ∈ path.frames, (ReedSolomonPathFrame.enc frame).length ≤ frameBound x) ∧
-    Nat.clog 2 (path.basis.length - 5) ≤ rounds x - i
-  have hbase (x : γ) : invariant x 0 ⟨[], parent x⟩ := by
-    refine ⟨le_rfl, ?_, Nat.zero_le _, ?_, by simp [rounds, rank]⟩
-    · intro word hword
-      exact (length_le_encList_of_mem encBits hword).trans (by dsimp [wordBound]; omega)
-    · simp
-  have hpreserve (x : γ) (i : ℕ) (path : ReedSolomonEncodedPath) (hi : i < rounds x)
-      (hpath : invariant x i path) (next : ReedSolomonEncodedPath)
+  let invariant (x : γ) := pathInvariant (parent x).length
+    (pathWordBound (width x) (table x) (parent x))
+  have hpreserve (x : γ) (i : ℕ) (path : ReedSolomonEncodedPath)
+      (_ : i < pathRounds (parent x).length) (hpath : invariant x i path)
+      (next : ReedSolomonEncodedPath)
       (hnext : next ∈ (ProbComp.eval
         (ReedSolomonEncodedPath.advance (width x) (table x) path)).support) :
       invariant x (i + 1) next := by
-    rcases hpath with ⟨hr, hw, hlen, hframes, hbudget⟩
     unfold ReedSolomonEncodedPath.advance at hnext
     split at hnext
     · rename_i hactive
       rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hnext
       obtain ⟨step, hstep, rfl⟩ := hnext
       obtain ⟨row, mask, rfl⟩ := mem_support_sampleReedSolomonPathStep hstep
-      let step := reedSolomonPathStep (width x) (table x) path.basis row mask
-      obtain ⟨hparent', hchoice, hchild, hwords⟩ := reedSolomonPathStep_bounds
-        (width x) (table x) path.basis row mask hw
-        (by dsimp [wordBound]; omega) (by dsimp [wordBound]; omega)
-      have hdecrease := AdditiveReedSolomonPath.child_clog_lt hactive hchild
-      change Nat.clog 2 (step.child.length - 5) + 1 ≤ _ at hdecrease
-      refine ⟨hchild.trans (by omega), hwords, ?_, ?_, by
-        change Nat.clog 2 (step.child.length - 5) ≤ rounds x - (i + 1)
-        omega⟩
-      · simpa only [ReedSolomonEncodedPath.extend, List.length_append, List.length_singleton] using
-          Nat.add_le_add_right hlen 1
-      · intro frame hframe
-        simp only [ReedSolomonEncodedPath.extend, List.mem_append, List.mem_singleton] at hframe
-        rcases hframe with hframe | rfl
-        · exact hframes frame hframe
-        · have henc : (encList encBits step.frame.parent).length ≤ basisBound x := by
-            rw [hparent']
-            exact length_encList_le_mul encBits hr hw
-          change (ReedSolomonPathFrame.enc step.frame).length ≤ _
-          rw [ReedSolomonPathFrame.enc_apply, length_encProd, length_encProd]
-          change 2 * (encList encBits step.frame.parent).length + 1 +
-            (2 * 1 + 1 + step.frame.choice.length) ≤ _
-          change step.frame.choice.length ≤ width x at hchoice
-          have hwidth' : width x ≤ wordBound x := by dsimp [wordBound]; omega
-          change _ ≤ 2 * basisBound x + 4 + wordBound x
-          omega
+      exact pathInvariant_extend hpath hactive
+        ((Nat.le_add_left _ _).trans (Nat.le_add_right _ _)) (Nat.le_add_left _ _) row mask
     · rename_i hterminal
       rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hnext
       subst next
-      have hzero := Nat.clog_of_right_le_one (b := 2)
-        (show path.basis.length - 5 ≤ 1 by omega)
-      exact ⟨hr, hw, hlen.trans (Nat.le_succ _), hframes, hzero.le.trans (Nat.zero_le _)⟩
-  have hloop := IsPPTOn.iterateWith_spec hrounds
+      exact pathInvariant_wait hpath (Nat.le_of_not_gt hterminal)
+  have hloop := IsPPTOn.iterateWith_spec (computableInPolyTime_pathRounds hparent)
     (ReedSolomonEncodedPath.enc_mk_polyTime (const []) hparent)
-    (ReedSolomonEncodedPath.isPPTOn_advance hwidth htable) invariant hbase hpreserve hsize
-    (fun x i path hi hpath => by
-      obtain ⟨hr, hw, hlen, hframes, _⟩ := hpath
-      have hb := length_encList_le_mul encBits hr hw
-      have hf := length_encList_le_mul ReedSolomonPathFrame.enc (hlen.trans hi) hframes
-      simp only [ReedSolomonEncodedPath.enc_apply, ReedSolomonEncodedPath.encFields, length_encProd]
-      exact Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hf) 1) hb)
+    (ReedSolomonEncodedPath.isPPTOn_advance hwidth htable) invariant
+    (fun x => pathInvariant_initial (width x) (table x) (parent x)) hpreserve
+    (polyBounded_pathEncodingBound hwidth htable hparent)
+    (fun _ _ _ hi hpath => length_le_of_pathInvariant hi hpath)
   refine ⟨hloop.1, fun x path hpath => ?_⟩
   have hr := (hloop.2 x path hpath).2.2.2.2
   rw [Nat.sub_self] at hr
   have hterminal := (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mp hr
   simp only [pow_zero] at hterminal
   omega
+
+open ComputableInPolyTime in
+/-- Replay, including its unused suffix, takes deterministic polynomial time in the unary
+width, multiplication table, framed root basis and tape. Arbitrary tape lengths are admitted. -/
+theorem computableInPolyTime_replayReedSolomonEncodedPath {γ : Type} {input : γ ↪ List Bool}
+    {width : γ → ℕ} {table : γ → List (List (List Bool))} {parent : γ → List (List Bool)}
+    {tape : γ → List Bool}
+    (hwidth : ComputableInPolyTime width input encUnary)
+    (htable : ComputableInPolyTime table input BinaryField.encTable)
+    (hparent : ComputableInPolyTime parent input (encList encBits))
+    (htape : ComputableInPolyTime tape input encBits) :
+    ComputableInPolyTime (fun x => (replayReedSolomonEncodedPath (width x) (table x)
+      (parent x)).run (tape x)) input (encProd ReedSolomonEncodedPath.enc encBits) := by
+  let invariant (x : γ) (i : ℕ) (state : ReedSolomonEncodedPath × List Bool) :=
+    pathInvariant (parent x).length (pathWordBound (width x) (table x) (parent x)) i state.1 ∧
+      state.2.length ≤ (tape x).length
+  have hpreserve (x : γ) (i : ℕ) (state : ReedSolomonEncodedPath × List Bool)
+      (_ : i < pathRounds (parent x).length) (hstate : invariant x i state) :
+      invariant x (i + 1) (replayAdvance (width x) (table x) state) := by
+    obtain ⟨path, remaining⟩ := state
+    simp only [replayAdvance]
+    split
+    · rename_i hactive
+      refine ⟨pathInvariant_extend hstate.1 hactive
+        ((Nat.le_add_left _ _).trans (Nat.le_add_right _ _)) (Nat.le_add_left _ _) _ _, ?_⟩
+      rw [List.length_drop, List.length_tail]
+      exact (Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans hstate.2)
+    · exact ⟨pathInvariant_wait hstate.1 (Nat.le_of_not_gt ‹_›), hstate.2⟩
+  have hpathSize := polyBounded_pathEncodingBound hwidth htable hparent
+  exact (iterateWith_spec (step := fun p => replayAdvance p.1 p.2)
+    (hwidth.prod htable) (computableInPolyTime_pathRounds hparent)
+    ((ReedSolomonEncodedPath.enc_mk_polyTime (const []) hparent).prod htape)
+    computableInPolyTime_replayAdvance invariant
+    (fun x => ⟨pathInvariant_initial (width x) (table x) (parent x), le_rfl⟩) hpreserve
+    ((((PolyBounded.const 2).mul hpathSize).add (.const 1)).add htape.polyBounded_length)
+    (fun _ _ state hi hstate => by
+      rw [length_encProd]
+      exact Nat.add_le_add
+        (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (length_le_of_pathInvariant hi hstate.1)) 1)
+        hstate.2)).1
 
 /-- Sampling the whole encoded path is strict PPT in the unary width, multiplication table,
 and framed root basis. -/

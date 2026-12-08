@@ -250,7 +250,7 @@ theorem sumDomainValues_realizes :
   unfold sumDomainValues
   realize [evalBucketProd_realizes]
   obtain ⟨hdom, h1, hout, bucket, B, maxScope, hblen, hbf, hmax, hdomPow, hcapB, hB⟩ := h
-  refine iterationSafe_of_stepInv _ _ w d
+  refine iterationSafe_of_stepInv _ _ w _
     (fun j st t => t = s ∧ st.curA + j = d.dom ∧ st.sumAcc ≤ st.curA * (bucket.map capFactor).prod)
     (fun j st t ⟨ht, hcurA, hsum⟩ => ?_)
     ⟨rfl, by simp, by simp⟩

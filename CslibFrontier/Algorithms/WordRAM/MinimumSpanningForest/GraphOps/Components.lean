@@ -824,7 +824,7 @@ private theorem realizes_ccOuterStep_history : Realizes .exact
     | exact h16.of_le (by decide)
     | fits
     | exact fun _ => whileSafe_imp _ _ (fun _ => Iff.rfl) (fun _ => rfl)
-        (fun _ _ _ hs => by dsimp only; exact hs) (hbr hc).2
+        (fun _ _ _ hs => hs) (hbr hc).2
 
 private theorem realizes_ccOuterStep : Realizes .exact
     ccOuterStep (appendWords encOuterCfg encOuterPos) encOuterPos ccOuterStepSafe (fun _ _ => 0) :=
@@ -1770,9 +1770,7 @@ theorem realizes_compactVerticesProg :
       | (rw [allocDirty_cr, allocDirty_cs]; done)
       | (rw [allocDirty_cr, allocDirty_cs]; dsimp only at *
          first
-         | omega | exact hfit.of_le (by rw [hs4_fr]; omega)
-         | exact iterationSafe_imp hsafe_m (fun _ => rfl) (fun _ _ hs => hs)
-         | exact iterationSafe_imp hsafe_a (fun _ => rfl) (fun _ _ hs => hs))
+         | omega | exact hfit.of_le (by rw [hs4_fr]; omega))
   refine hraw.consequence (fun w g s _ hmem ⟨h16, hin_lt, hfit, hedges⟩ => ?_) (fun _ _ => le_rfl)
   let es := edgesOfMem g.numVertices g.numEdges g.edgeBase s.mem hedges
   have hlen : es.length = g.numEdges := edgesOfMem_length _ _ _ _ _

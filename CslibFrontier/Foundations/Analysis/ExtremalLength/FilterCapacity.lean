@@ -281,6 +281,21 @@ theorem MeetsGainSpec.one_le {P Q : ℝ[X]} {wp ws L M c : ℝ} (h : MeetsGainSp
   have := h1.trans h2
   rwa [div_le_iff₀ hL, le_mul_iff_one_le_right hc] at this
 
+/-- A gain specification implies every weaker one: with a passband `[0, wp'] ⊆ [0, wp]`, a stopband
+`[ws', ∞) ⊆ [ws, ∞)`, a passband ratio `L' ≥ L` and a stopband ratio `0 < M' ≤ M`. -/
+theorem MeetsGainSpec.mono {P Q : ℝ[X]} {wp ws L M c wp' ws' L' M' : ℝ}
+    (h : MeetsGainSpec P Q wp ws L M c) (hwp : wp' ≤ wp) (hws : ws ≤ ws') (hL : 0 < L)
+    (hLL : L ≤ L') (hM : 0 < M') (hMM : M' ≤ M) : MeetsGainSpec P Q wp' ws' L' M' c := by
+  have hc : 0 ≤ c := by
+    have h0 : 0 ≤ gainSq P Q ws := by rw [gainSq]; positivity
+    have := h0.trans (h.stop ws (mem_Ici.mpr le_rfl)).2
+    rwa [le_div_iff₀ (hM.trans_le hMM), zero_mul] at this
+  refine ⟨fun ω hω => ?_, fun ω hω => ?_⟩
+  · obtain ⟨h0, h1, h2⟩ := h.pass ω ⟨hω.1, hω.2.trans hwp⟩
+    exact ⟨h0, (div_le_div_of_nonneg_left hc hL hLL).trans h1, h2⟩
+  · obtain ⟨h0, h1⟩ := h.stop ω (mem_Ici.mpr (hws.trans hω))
+    exact ⟨h0, h1.trans (div_le_div_of_nonneg_left hc hM hMM)⟩
+
 /-- The gain specification in the variable `y = (ω / ws) ^ 2`, for `A` and `B` the squared
 magnitudes of `P` and `Q` at `ω = ws √y`. -/
 private theorem MeetsGainSpec.bands {P Q : ℝ[X]} {wp ws L M c : ℝ}
