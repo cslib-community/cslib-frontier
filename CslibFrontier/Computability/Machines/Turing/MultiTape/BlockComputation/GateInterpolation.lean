@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierChunkInit
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.LinearSpace
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.QueryGateSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
@@ -125,43 +126,18 @@ theorem start_inSpace (e : Q ≃ Fin s) :
       (Supplier.encArgs_mk_budget hN hb hσ hi hlimit hcounter hstride))).of_enc_eq
         fun _ => rfl
 
-/-- Queries include native initialization of the requested checked table call. -/
-theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).query encState encNat
-      (fun a => (encState a).length) :=
-  QueryGate.machine_query_inSpace encContext SupplierChunk.encState template
-    (SupplierChunk.machine M e) (start e) (SupplierChunk.answer M e)
+/-- Native linear-space certificates for all five components of `machine`, charging supplier
+initialization, table steps and answer extraction. -/
+theorem machine_linearSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
+    (machine M e).LinearSpace encState where
+  query := QueryGate.machine_query_inSpace _ _ _ _ _ _
     (SupplierChunk.machine_query_inSpace M e) (start_inSpace e)
-
-/-- A local transition includes initialization, table steps and extracting the returned value. -/
-theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
-      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
-  QueryGate.machine_next_inSpace encContext SupplierChunk.encState template
-    (SupplierChunk.machine M e) (start e) (SupplierChunk.answer M e)
+  next := QueryGate.machine_next_inSpace _ _ _ _ _ _
     (SupplierChunk.machine_next_inSpace M e) (SupplierChunk.machine_halted_inSpace M e)
     (start_inSpace e) (SupplierChunk.answer_inSpace M e)
-
-/-- The interpolation/table composition emits no intermediate output. -/
-theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
-      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
-  QueryGate.machine_emit_inSpace encContext SupplierChunk.encState template
-    (SupplierChunk.machine M e) (start e) (SupplierChunk.answer M e) (start_inSpace e)
-
-/-- The supplied runtime limit controls completion. -/
-theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).halted encState encBool
-      (fun a => (encState a).length) :=
-  QueryGate.machine_halted_inSpace encContext SupplierChunk.encState template
-    (SupplierChunk.machine M e) (start e) (SupplierChunk.answer M e)
-
-/-- The modular sum remains in the returned caller state, with an empty finish stream. -/
-theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).finish encState encBits
-      (fun a => (encState a).length) :=
-  QueryGate.machine_finish_inSpace encContext SupplierChunk.encState template
-    (SupplierChunk.machine M e) (start e) (SupplierChunk.answer M e)
+  emit := QueryGate.machine_emit_inSpace _ _ _ _ _ _ (start_inSpace e)
+  halted := QueryGate.machine_halted_inSpace _ _ _ _ _ _
+  finish := QueryGate.machine_finish_inSpace _ _ _ _ _ _
 
 omit [Finite Q] in
 /-- The fixed template has no effect on executions from actual runtime caller states. -/

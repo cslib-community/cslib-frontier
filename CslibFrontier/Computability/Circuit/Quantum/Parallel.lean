@@ -245,10 +245,11 @@ def GateCode.relabel (ρ : ℕ → ℕ) : GateCode → GateCode
   | (h, t, cs) => (h, ρ t, cs.map ρ)
 
 /-- The gate code `g` with every qubit number increased by `o`. -/
-def GateCode.shift (o : ℕ) (g : GateCode) : GateCode := (g.1, g.2.1 + o, g.2.2.map (· + o))
+def GateCode.shift (o : ℕ) (g : GateCode) : GateCode := g.relabel (· + o)
 
 @[simp] theorem GateCode.shift_zero (g : GateCode) : g.shift 0 = g := by
-  simp [GateCode.shift]
+  rcases g with ⟨h, t, cs⟩
+  simp [GateCode.shift, GateCode.relabel]
 
 /-- The block of qubits `o, …, o + m - 1` of an `N`-qubit register. -/
 def blockEmb (o : ℕ) (h : o + m ≤ N) : Fin m ↪ Fin N :=
@@ -333,10 +334,10 @@ theorem GateCode.WellFormed.shift {o : ℕ} (h : o + m ≤ N) {g : GateCode} (hg
     WellFormed N (g.shift o) := by
   obtain ⟨_ | _, t, cs⟩ := g
   · obtain ⟨hlen, hnd, hlt⟩ := hg
-    refine ⟨by simpa [GateCode.shift] using hlen,
-      by simpa [GateCode.shift, List.map_cons] using
+    refine ⟨by simpa [GateCode.shift, GateCode.relabel] using hlen,
+      by simpa [GateCode.shift, GateCode.relabel, List.map_cons] using
         hnd.map (f := (· + o)) fun _ _ hab => Nat.add_right_cancel hab, ?_⟩
-    dsimp only [GateCode.shift]
+    dsimp only [GateCode.shift, GateCode.relabel]
     intro i hi
     rcases List.mem_cons.mp hi with rfl | hmem
     · have := hlt t (List.mem_cons_self ..)

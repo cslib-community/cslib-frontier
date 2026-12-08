@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.LinearAlgebra.AffineSpace.Ordered
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
 
 /-!
 # Actual global regularization of reference crossings

@@ -21,8 +21,8 @@ variables of a list `l` without repetition, with entries of degree at most `δ`.
 larger than `2 n² w⁸` and `δ` there are `a₁, …, a_h < p`, `h ≤ ⌈lg n⌉`, such that the weight
 `levelWeight p (n δ p + 1) [a_h, …, a₁]` isolates a set of at most `w²` monomials among the
 coefficient matrices `segmentCoeff M l` of the program (`exists_isolating_weight`), in the sense
-of `Cslib.Isolates`. This is Lemma 8 of Agrawal, Gurjar, Korwar and Saxena
-[AgrawalGurjarKorwarSaxena2015] for univariate layers.
+of `Cslib.Isolates`. This finite result adapts the weight construction in
+[AgrawalGurjarKorwarSaxena2015, Lemma 8] to univariate matrix layers and a fixed prime.
 
 ## Proof
 
@@ -53,7 +53,8 @@ takes the weights `(δ + 1) ^ i mod q` over the first primes `q`; here they are
 
 ## Main results
 
-* `exists_isolating_weight`: [AgrawalGurjarKorwarSaxena2015, Lemma 8], for univariate layers.
+* `exists_isolating_weight`: a weight from a fixed-prime family isolates coefficient matrices
+  of univariate layers.
 * `levelWeight_le`: the weights are at most `(B + p) ^ h`.
 
 ## References
@@ -244,8 +245,8 @@ private theorem exists_isolates_subtrees [Fact p.Prime] (hp : 2 * n * (w ^ 2) ^ 
           (fun m₁ hm₁ m₂ hm₂ => segmentCoeff_append_add M hd hm₁ hm₂) hinj
         exact ⟨S', hcard.trans_eq hrank, monomialsLE_append hd δ ▸ hiso⟩
 
-/-- **A weight isolating the coefficients of a branching program**
-([AgrawalGurjarKorwarSaxena2015], Lemma 8, for univariate layers). For a prime `p` above
+/-- A finite univariate-layer adaptation of the weight construction in
+[AgrawalGurjarKorwarSaxena2015, Lemma 8]. For a prime `p` above
 `2 n² w⁸` and `δ`, some weight of at most `⌈lg n⌉` levels with parameters below `p` isolates a
 set of monomials among the coefficient matrices of the layers `M`, of degree at most `δ`, read
 in the order of a list without repetition. -/

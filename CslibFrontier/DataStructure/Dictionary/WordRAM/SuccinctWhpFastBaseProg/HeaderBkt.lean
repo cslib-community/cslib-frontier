@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -368,7 +369,7 @@ theorem writeBktFieldGenProg_fastStep {c U V w n_max base b field val : ℕ}
       simpa using readPacked_writePacked_self _ _ _ s.mem idxW hval_g
     · simp only [hbk, ↓reduceIte]
       refine readPacked_writePacked_of_ne hw s.mem (fun heq => hbk ?_) val
-      exact mul_add_inj_right (Nat.lt_of_lt_of_le hk (Nat.le_add_right 10 6))
+      exact Nat.mul_add_inj_right (Nat.lt_of_lt_of_le hk (Nat.le_add_right 10 6))
         (Nat.lt_of_lt_of_le hfield (Nat.le_add_right 10 6)) (by omega)
   obtain ⟨hdc_le0, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
     hqv0, hloc0, hbmeta0, hbptr0, hpool0, _, _, _, hdirty0⟩ := id hrep

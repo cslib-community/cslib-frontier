@@ -805,7 +805,7 @@ private theorem apply_runWith_le_add_forgeWins (S : WordSignatureScheme) {Îº : â
 /-- Concrete step for an honest signer: the distinguishing advantage of every environment and
 adversary between the signature protocol and `fsig` with the black-box simulator is at most the
 probability that `ucForger` wins the chosen-message forgery experiment of `S`. Under
-`SigReplyFit`, `eval_eufCmaGame_sigCutForger` in
+`Computational.ProtocolCap`, `eval_eufCmaGame_sigCutForger` in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/ForgerComparison.lean` equates that
 probability with that of the strict oracle PPT forger `sigCutForger`
 (`isOraclePPT_sigCutForger`), yielding `sig_close` and `sig_emulatesOn` in

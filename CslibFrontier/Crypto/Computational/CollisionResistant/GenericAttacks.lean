@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+public import CslibFrontier.Languages.Probabilistic.Repeat
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
@@ -16,7 +17,6 @@ import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Data.BitString.WordsOfLength
-import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.IID.FunctionCollision
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
@@ -175,14 +175,14 @@ theorem computableInPolyTime_collidingPairList? {γ : Type} {encIn : γ ↪ List
 
 /-- The birthday attack as a collision finder: at security parameter `n` and key `k`, sample
 `count n` uniform `msgLen n`-bit messages and return the first colliding pair, or `([], [])`. -/
-noncomputable def birthdayCollisionFinder (H : List Bool → List Bool → List Bool)
+@[expose] noncomputable def birthdayCollisionFinder (H : List Bool → List Bool → List Bool)
     (msgLen count : ℕ → ℕ) : CollisionFinder := fun n k => do
   let ms ← OracleComp.replicate (count n) (BitString.sampleList (msgLen n))
   return (collidingPairList? (H k) ms).getD ([], [])
 
 /-- Brute force as a collision finder: hash the fixed messages `msgs n` and return the first
 colliding pair, or `([], [])`. -/
-noncomputable def bruteForceCollisionFinder (H : List Bool → List Bool → List Bool)
+@[expose] noncomputable def bruteForceCollisionFinder (H : List Bool → List Bool → List Bool)
     (msgs : ℕ → List (List Bool)) : CollisionFinder := fun n k =>
   pure ((collidingPairList? (H k) (msgs n)).getD ([], []))
 
@@ -264,21 +264,20 @@ private theorem le_collisionGame_apply_true {H : List Bool → List Bool → Lis
 /-- **Brute force succeeds** ([BonehShoup2023], §8.3, printed pp. 293–294): searching more than
 `2 ^ ℓ(n)` distinct valid messages with `ℓ(n)`-bit digests finds a collision with certainty. -/
 theorem succProbability_bruteForceCollisionFinder {H : List Bool → List Bool → List Bool}
-    {valid : ℕ → List Bool → Bool} {ℓ : ℕ → ℕ} {msgs : ℕ → List (List Bool)}
-    (hlen : ∀ k, ∀ m ∈ msgs k.length, (H k m).length = ℓ k.length)
-    (hnd : ∀ n, (msgs n).Nodup) (hlt : ∀ n, 2 ^ ℓ n < (msgs n).length)
-    (hvalid : ∀ n, ∀ m ∈ msgs n, valid n m = true) (n : ℕ) :
+    {valid : ℕ → List Bool → Bool} {ℓ : ℕ → ℕ} {msgs : ℕ → List (List Bool)} (n : ℕ)
+    (hlen : ∀ k, k.length = n → ∀ m ∈ msgs n, (H k m).length = ℓ n)
+    (hnd : (msgs n).Nodup) (hlt : 2 ^ ℓ n < (msgs n).length)
+    (hvalid : ∀ m ∈ msgs n, valid n m = true) :
     Game.succProbability
       (ProbComp.eval (collisionGame H valid (bruteForceCollisionFinder H msgs) n)) = 1 := by
   have h1 : (1 : ℝ≥0∞) ≤ ProbComp.eval (collisionGame H valid (bruteForceCollisionFinder H msgs) n)
       true := by
     refine le_collisionGame_apply_true fun k hk => ?_
-    subst hk
     obtain ⟨⟨a, b⟩, hab⟩ := Option.isSome_iff_exists.mp
-      (isSome_collidingPairList?_of_two_pow_lt (hlen k) (hnd _) (hlt _))
+      (isSome_collidingPairList?_of_two_pow_lt (hlen k hk) hnd hlt)
     obtain ⟨ha, hb, hne, heq⟩ := collidingPairList?_eq_some hab
-    have hc : isCollision H valid k.length k a b = true := by
-      rw [isCollision_eq_true_iff]; exact ⟨hvalid _ _ ha, hvalid _ _ hb, hne, heq⟩
+    have hc : isCollision H valid n k a b = true := by
+      rw [isCollision_eq_true_iff]; exact ⟨hvalid _ ha, hvalid _ hb, hne, heq⟩
     simp only [bruteForceCollisionFinder, ProbComp.eval_pure, hab, Option.getD_some,
       PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq, hc, ite_true, le_refl]
   rw [Game.succProbability, le_antisymm (PMF.coe_le_one _ _) h1, ENNReal.toNNReal_one]
@@ -288,16 +287,16 @@ theorem succProbability_bruteForceCollisionFinder {H : List Bool → List Bool �
 finder outputs a collision with probability at least `1/2` when `valid` accepts every
 `msgLen(n)`-bit message. -/
 theorem half_le_succProbability_birthdayCollisionFinder {H : List Bool → List Bool → List Bool}
-    {valid : ℕ → List Bool → Bool} {ℓ msgLen : ℕ → ℕ}
-    (hlen : ∀ k m, m.length = msgLen k.length → (H k m).length = ℓ k.length)
-    (hvalid : ∀ n m, m.length = msgLen n → valid n m = true)
-    (hM : ∀ n, 100 * 2 ^ ℓ n ≤ 2 ^ msgLen n) (n : ℕ) :
+    {valid : ℕ → List Bool → Bool} {ℓ msgLen : ℕ → ℕ} (n : ℕ)
+    (hlen : ∀ k, k.length = n → ∀ m, m.length = msgLen n → (H k m).length = ℓ n)
+    (hvalid : ∀ m, m.length = msgLen n → valid n m = true)
+    (hM : 100 * 2 ^ ℓ n ≤ 2 ^ msgLen n) :
     (1 / 2 : ℝ≥0) ≤ Game.succProbability (ProbComp.eval (collisionGame H valid
-      (birthdayCollisionFinder H msgLen fun n => ⌈2 * Real.sqrt ((2 ^ ℓ n : ℕ) : ℝ)⌉₊ + 1) n)) := by
+      (birthdayCollisionFinder H msgLen fun m => ⌈2 * Real.sqrt ((2 ^ ℓ m : ℕ) : ℝ)⌉₊ + 1) n)) := by
   set s := ⌈2 * Real.sqrt ((2 ^ ℓ n : ℕ) : ℝ)⌉₊ + 1
   set μ := msgLen n
   suffices h : ENNReal.ofReal (1 / 2) ≤ ProbComp.eval (collisionGame H valid
-      (birthdayCollisionFinder H msgLen fun n => ⌈2 * Real.sqrt ((2 ^ ℓ n : ℕ) : ℝ)⌉₊ + 1) n)
+      (birthdayCollisionFinder H msgLen fun m => ⌈2 * Real.sqrt ((2 ^ ℓ m : ℕ) : ℝ)⌉₊ + 1) n)
         true by
     refine le_trans ?_ (ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) h)
     rw [ENNReal.ofReal, ENNReal.toNNReal_coe, Real.toNNReal_div (by norm_num)]; norm_num
@@ -307,7 +306,7 @@ theorem half_le_succProbability_birthdayCollisionFinder {H : List Bool → List 
   let g : List (List Bool) → List Bool × List Bool := fun ms =>
     (collidingPairList? (H k) ms).getD ([], [])
   have hlaw : ProbComp.eval (birthdayCollisionFinder H msgLen
-      (fun n => ⌈2 * Real.sqrt ((2 ^ ℓ n : ℕ) : ℝ)⌉₊ + 1) n k) =
+      (fun m => ⌈2 * Real.sqrt ((2 ^ ℓ m : ℕ) : ℝ)⌉₊ + 1) n k) =
       (PMF.iid (PMF.uniformOfFintype (Fin μ → Bool)) s).map (g ∘ F) := by
     simp only [birthdayCollisionFinder, ProbComp.eval_bind, ProbComp.eval_pure,
       ProbComp.eval_replicate_iid, BitString.eval_sampleList, BitString.uniformList, PMF.iid_map,
@@ -317,7 +316,7 @@ theorem half_le_succProbability_birthdayCollisionFinder {H : List Bool → List 
     rfl
   let f : (Fin μ → Bool) → List Bool := fun x => H k (List.ofFn x)
   have hf : ∀ x, f x ∈ BitString.wordsOfLength (ℓ n) := fun x =>
-    BitString.mem_wordsOfLength.mpr (by rw [← hk]; exact hlen k _ (by simp [hk, μ]))
+    BitString.mem_wordsOfLength.mpr (hlen k hk _ (by simp [μ]))
   have hsub : {x : Fin s → (Fin μ → Bool) | ∃ i j, f (x i) = f (x j) ∧ x i ≠ x j} ⊆
       (g ∘ F) ⁻¹' {p | isCollision H valid n k p.1 p.2 = true} := by
     rintro x ⟨i, j, hfij, hne⟩
@@ -332,7 +331,7 @@ theorem half_le_succProbability_birthdayCollisionFinder {H : List Bool → List 
       exact List.length_ofFn
     simp only [Set.mem_preimage, Function.comp_apply, g, hab, Option.getD_some,
       Set.mem_ofPred_eq, isCollision_eq_true_iff]
-    exact ⟨hvalid _ _ (hlenF a ha), hvalid _ _ (hlenF b hb), hab', heq⟩
+    exact ⟨hvalid _ (hlenF a ha), hvalid _ (hlenF b hb), hab', heq⟩
   rw [hlaw, PMF.toOuterMeasure_map_apply]
   refine ENNReal.ofReal_le_of_le_toReal ?_
   calc (1 / 2 : ℝ)
@@ -340,7 +339,7 @@ theorem half_le_succProbability_birthdayCollisionFinder {H : List Bool → List 
           s.choose 2 * (Fintype.card (Fin μ → Bool) : ℝ)⁻¹ := by
         rw [BitString.card_wordsOfLength, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
         exact_mod_cast PMF.half_le_one_sub_exp_neg_sub_choose_of_hundred_mul_le
-          (Nat.two_pow_pos _) (hM n)
+          (Nat.two_pow_pos _) hM
     _ ≤ ((PMF.iid (PMF.uniformOfFintype (Fin μ → Bool)) s).toOuterMeasure
           {x | ∃ i j, f (x i) = f (x j) ∧ x i ≠ x j}).toReal :=
         PMF.one_sub_exp_neg_sub_choose_le_iid_uniformOfFintype_exists_collision f _ hf s
@@ -363,7 +362,8 @@ theorem not_collisionResistantOn_of_birthday {H : List Bool → List Bool → Li
     ¬ CollisionResistantOn H valid :=
   not_collisionResistantOn_of_le_succProbability (c := 1 / 2) (by norm_num) _
     (isPPT_birthdayCollisionFinder_book hH hN hmsgLen)
-    (half_le_succProbability_birthdayCollisionFinder hlen hvalid hM)
+    fun n => half_le_succProbability_birthdayCollisionFinder n
+      (fun k hk m hm => by rw [← hk]; exact hlen k m (by rwa [hk])) (hvalid n) (hM n)
 
 /-- **Brute force** ([BonehShoup2023], §8.3, printed pp. 293–294): a polynomial-time keyed hash with
 `ℓ(n)`-bit digests is not collision resistant when a polynomial-time list of more than `2 ^ ℓ(n)`
@@ -379,7 +379,9 @@ theorem not_collisionResistantOn_of_bruteForce {H : List Bool → List Bool → 
     ¬ CollisionResistantOn H valid :=
   not_collisionResistantOn_of_le_succProbability one_ne_zero _
     (isPPT_bruteForceCollisionFinder hH hmsgs)
-    fun n => (succProbability_bruteForceCollisionFinder hlen hnd hlt hvalid n).ge
+    fun n => (succProbability_bruteForceCollisionFinder n
+      (fun k hk m hm => by rw [← hk]; exact hlen k m (by rwa [hk])) (hnd n) (hlt n)
+      (hvalid n)).ge
 
 /-- A polynomial-time keyed hash with `ℓ(n)`-bit digests is not collision resistant when
 `2 ^ ℓ(n)` is computable in unary in polynomial time: brute force on `2 ^ ℓ(n) + 1` messages. -/

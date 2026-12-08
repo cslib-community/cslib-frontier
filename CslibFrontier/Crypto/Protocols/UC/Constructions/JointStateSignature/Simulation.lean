@@ -64,22 +64,6 @@ variable {m : ℕ}
 
 /-! ### Shared-functionality backdoor preservation -/
 
-/-- A registered key is never replaced. -/
-private theorem vk_onBackdoor (q : SigBackQ) {s : SigState} {pk : List Bool}
-    (h : s.vk = some pk) : (fsigOnBackdoor q s).2.vk = some pk := by
-  cases q with
-  | deliverKeyGen pk' =>
-    rcases fsigOnBackdoor_deliverKeyGen pk' s with h' | ⟨-, ha, -⟩
-    · exact (congrArg SigState.vk h').trans h
-    · simp [SigState.acceptsKey, h] at ha
-  | deliverSign sig =>
-    rcases fsigOnBackdoor_deliverSign sig s with h' | ⟨msg, -, -, h'⟩ <;>
-      exact (congrArg SigState.vk h').trans h
-  | deliverVerify ok =>
-    rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, h'⟩ | ⟨pk', msg, sig, -, h'⟩ <;>
-      exact (congrArg SigState.vk h').trans h
-  | _ => exact h
-
 /-- A delivered signature stays in the ledger. -/
 private theorem mem_signedPairs_onBackdoor (q : SigBackQ) {s : SigState}
     {x : List Bool × List Bool} (h : x ∈ s.signedPairs) :
@@ -106,23 +90,22 @@ private theorem CopyRel.shared_onBackdoor {j : Fin m} {c e : SigState} (h : Copy
       (sig, tagSession j msg) ∈ (fsigOnBackdoor q e).2.signedPairs → (sig, msg) ∈ c.signedPairs) :
     CopyRel j c (fsigOnBackdoor q e).2 :=
   ⟨h.inv, h.corrupt.trans (fsigOnBackdoor_signerCorrupt q e).symm,
-    fun pk hk => vk_onBackdoor q (h.key pk hk),
+    fun pk hk => (fsigOnBackdoor_vk_eq_or q e).elim (fun hv => hv.trans (h.key pk hk))
+      (fun ⟨_, hnone, _⟩ => absurd ((h.key pk hk).symm.trans hnone) (Option.some_ne_none pk)),
     fun sig msg hm => mem_signedPairs_onBackdoor q (h.signed sig msg hm),
     fun hc => ht ((fsigOnBackdoor_signerCorrupt q e).symm.trans hc),
     fun b pk msg sig hm => he.settled_onBackdoor (h.settled b pk msg sig hm) q⟩
 
 /-! ### Deliveries to the parties -/
 
-/-- A collected local state with an active session is the local state itself. -/
-private theorem JucSide.eq_of_collect_active {d : JucSide m} {r : Option SigOutput} {a : Fin m}
-    (h : (d.collect r).active = some a) : d.collect r = d := by
+/-- A collected local state with an active session collected nothing. -/
+private theorem JucSide.collect_none_of_active {d : JucSide m} {r : Option SigOutput} {a : Fin m}
+    (h : (d.collect r).active = some a) : r = none := by
   obtain ⟨sl, ac⟩ := d
   cases r with
   | none => rfl
   | some out =>
-    cases ac with
-    | none => rfl
-    | some a' => exact (Option.some_ne_none a h.symm).elim
+    cases ac <;> exact (Option.some_ne_none a h.symm).elim
 
 /-- A party with the active session `a` collects a result into the slots of session `a`. -/
 private theorem JucSide.collect_some {d : JucSide m} {a : Fin m} (h : d.active = some a)
@@ -168,67 +151,35 @@ private theorem onBackdoor_deliverSign_of {s : SigState} {msg sig : List Bool}
                signedPairs := (sig, msg) :: s.signedPairs } := by
   simp only [fsigOnBackdoor, hp, ha, ↓reduceIte]
 
-private theorem jucForward_deliverSign_of_mem {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C)
-    (e : SigState) (sig : List Bool) :
-    jucForward (m := m) C e (.inr (.deliverSign sig)) = none :=
-  ite_eq_left h0
-
-private theorem jucForward_deliverSign_of_reject (C : Finset (Fin 2)) (e : SigState)
-    (sig : List Bool)
-    (h : e.pendingSign = none ∨
-      ∃ msg, e.pendingSign = some msg ∧ ¬e.acceptsSig msg sig = true) :
-    jucForward (m := m) C e (.inr (.deliverSign sig)) = none := by
-  obtain ⟨⟨kg, ps, so, pv, vo⟩, sc, vk, pairs, table⟩ := e
-  by_cases h0 : (0 : Fin 2) ∈ C
-  · exact ite_eq_left h0
-  · rcases h with hp | ⟨msg, hp, ha⟩
-    · obtain rfl : ps = none := hp
-      exact ite_eq_right h0
-    · obtain rfl : ps = some msg := hp
-      exact (ite_eq_right h0).trans (ite_eq_right ha)
-
-private theorem jucForward_deliverSign_accept {C : Finset (Fin 2)} {e : SigState}
-    {w sig : List Bool} (h0 : (0 : Fin 2) ∉ C) (hp : e.pendingSign = some w)
-    (ha : e.acceptsSig w sig = true) :
-    jucForward (m := m) C e (.inr (.deliverSign sig)) =
-      (untagSession w).map fun p =>
-        (⟨p.1, .deliverSign sig⟩ : SubSessionBackdoor (Fin m) SigBackQ) := by
-  obtain ⟨⟨kg, ps, so, pv, vo⟩, sc, vk, pairs, table⟩ := e
-  obtain rfl : ps = some w := hp
-  exact (ite_eq_right h0).trans (ite_eq_left ha)
-
-/-- A change of the shared functionality that keeps its agreement with the copies and the slots
-of the honest parties keeps the relation. -/
-private theorem JucRel.of_shared_restrict {C : Finset (Fin 2)} {s : JucState m}
-    {e e₂ : SigState} {t : MultiSessionState 2 (Fin m) SigState} (h : JucRel C s e t)
-    (hinv : e₂.Inv) (hcor : e₂.signerCorrupt = e.signerCorrupt)
-    (hcopy : ∀ j, CopyRel j (jucCopy t j) e₂)
-    (hres : ∀ i, i ∉ C → e₂.toSigSlots.restrict i = e.toSigSlots.restrict i) :
-    JucRel C s e₂ t :=
-  h.of_shared hinv hcor hcopy (fun i hi => sigPolled_eq_of_restrict C i (hres i hi)) fun i hi =>
-    SigSlots.restrict_congr_fun (g := fun p : SigSlots => p.unanswered i)
-      (fun p => SigSlots.unanswered_restrict p i) (hres i hi)
-
-/-- A party that has an active session after collecting had nothing to collect: its view is its
-local state, to which its part of the relation applies. -/
-private theorem JucRel.side_of_active {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
-    {t : MultiSessionState 2 (Fin m) SigState} (h : JucRel C s e t) {i : Fin 2} {a : Fin m}
-    (hact : (s.view C e i).active = some a) :
-    s.view C e i = s.side i ∧ (s.side i).active = some a ∧
-      SideRel C i (s.side i) e (jucCopy t) := by
-  have hV : s.view C e i = s.side i := JucSide.eq_of_collect_active hact
-  exact ⟨hV, hV ▸ hact, hV ▸ h.side i⟩
+/-- A backdoor query to the shared functionality that keeps its agreement with the copies and
+the slots of the honest parties keeps the relation. -/
+private theorem JucRel.onBackdoor_of_restrict {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
+    {t : MultiSessionState 2 (Fin m) SigState} (h : JucRel C s e t) (q : SigBackQ)
+    (hcopy : ∀ j, CopyRel j (jucCopy t j) (fsigOnBackdoor q e).2)
+    (hres : ∀ i, i ∉ C →
+      (fsigOnBackdoor q e).2.toSigSlots.restrict i = e.toSigSlots.restrict i) :
+    JucRel C s (fsigOnBackdoor q e).2 t :=
+  h.of_shared (h.inv.onBackdoor q) (fsigOnBackdoor_signerCorrupt q e) hcopy
+    (fun i hi => sigPolled_eq_of_restrict C i (hres i hi)) fun i hi =>
+      SigSlots.restrict_congr_fun (g := fun p : SigSlots => p.unanswered i)
+        (fun p => SigSlots.unanswered_restrict p i) (hres i hi)
 
 /-- An honest party whose request the shared functionality has not answered has an active
-session, and the request is the tagged request of that session. -/
+session whose copy holds the untagged request. -/
 private theorem SideRel.active_of_unanswered {C : Finset (Fin 2)} {i : Fin 2} {V : JucSide m}
     {e : SigState} {copy : Fin m → SigState} (h : SideRel C i V e copy) (hi : i ∉ C)
     {x : SigInput} (hun : e.unanswered i = some x) :
-    ∃ a, V.active = some a ∧ (V.slots a).unanswered i ≠ none ∧
-      e.unanswered i = ((V.slots a).unanswered i).map (tagInput a) := by
+    ∃ a y, V.active = some a ∧ (copy a).unanswered i = some y ∧ x = tagInput a y := by
   cases hact : V.active with
   | none => exact (Option.some_ne_none _ (hun.symm.trans (h.idle hi hact))).elim
-  | some a => exact ⟨a, rfl, h.busy a hi hact⟩
+  | some a =>
+    have hca : (copy a).unanswered i = (V.slots a).unanswered i :=
+      SigSlots.restrict_congr_fun (g := fun p : SigSlots => p.unanswered i)
+        (fun p => SigSlots.unanswered_restrict p i) (h.slots a)
+    have hmap := hun.symm.trans
+      ((h.busy a hi hact).2.trans (congrArg (Option.map (tagInput a)) hca.symm))
+    obtain ⟨y, hy, hxy⟩ := Option.map_eq_some_iff.mp hmap.symm
+    exact ⟨a, y, rfl, hy, hxy.symm⟩
 
 /-- A delivery of a key to the shared functionality keeps the relation: no copy has a key
 before the shared functionality has one. -/
@@ -274,6 +225,75 @@ private theorem JucRel.side_of_restrict {C : Finset (Fin 2)} {s : JucState m} {e
     SigSlots.restrict_congr_fun (g := fun p : SigSlots => p.unanswered i')
       (fun p => SigSlots.unanswered_restrict p i') hres
 
+/-- An honest-party delivery on `side`: when the shared backdoor query `q` delivers `out` (a
+signature for the signer `0` or a verdict for the verifier `1`) to the shared slots while session
+`a` is active, and the forwarded backdoor query `bq` delivers `out` to the slots of copy `a`, the
+relation is preserved if the copy relation holds for `a` and every other session. -/
+private theorem JucRel.onDeliver_honest {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
+    {t : MultiSessionState 2 (Fin m) SigState} (h : JucRel C s e t)
+    {side : Fin 2} {a : Fin m} {q bq : SigBackQ} (out : SigOutput)
+    (hside : side ∉ C)
+    (hact : (s.view C e side).active = some a)
+    (hside_out : (side = 0 ∧ ∃ sig, out = .signature sig) ∨
+      (side = 1 ∧ ∃ ok, out = .verified ok))
+    (he_slots : (fsigOnBackdoor q e).2.toSigSlots = e.toSigSlots.deliver out)
+    (hc_slots : (fsigOnBackdoor bq (jucCopy t a)).2.toSigSlots =
+      (jucCopy t a).toSigSlots.deliver out)
+    (hcopy_a : CopyRel a (fsigOnBackdoor bq (jucCopy t a)).2 (fsigOnBackdoor q e).2)
+    (hcopy_ne : ∀ j', j' ≠ a → CopyRel j' (jucCopy t j') (fsigOnBackdoor q e).2) :
+    JucRel C s (fsigOnBackdoor q e).2 (jucMultiNet C (.inr ⟨a, bq⟩) t).2 := by
+  have hcopy : jucCopy (jucMultiNet C (.inr ⟨a, bq⟩) t).2 =
+      Function.update (jucCopy t) a (fsigOnBackdoor bq (jucCopy t a)).2 :=
+    jucCopy_update t a _
+  have hp0 : sigPolled C side e = none := JucSide.collect_none_of_active hact
+  have hV : s.view C e side = s.side side := congrArg (JucSide.collect (s.side side)) hp0
+  have hsact : (s.side side).active = some a := hV ▸ hact
+  have hs : SideRel C side (s.side side) e (jucCopy t) := hV ▸ h.side side
+  have hdel : sigPolled C side (fsigOnBackdoor q e).2 = some out ∧
+      (∀ p : SigSlots, (p.deliver out).unanswered side = none ∧
+        (p.deliver out).keyGenPending = p.keyGenPending ∧
+        ((p.restrict side).deliver out).restrict side = (p.deliver out).restrict side) ∧
+      ∀ (p : SigSlots) (i : Fin 2), i ≠ side → (p.deliver out).restrict i = p.restrict i := by
+    rcases hside_out with ⟨rfl, sig, rfl⟩ | ⟨rfl, ok, rfl⟩
+    · refine ⟨?_, fun _ => ⟨rfl, rfl, rfl⟩, fun p => restrict_deliver_signature p sig⟩
+      simp only [sigPolled_zero, hside, ↓reduceIte,
+        show (fsigOnBackdoor q e).2.sigOut = some sig from congrArg SigSlots.sigOut he_slots,
+        Option.map_some]
+    · refine ⟨?_, fun _ => ⟨rfl, rfl, rfl⟩, fun p => restrict_deliver_verified p ok⟩
+      simp only [sigPolled_one, hside, ↓reduceIte,
+        show (fsigOnBackdoor q e).2.verifyOut = some ok from congrArg SigSlots.verifyOut he_slots,
+        Option.map_some]
+  have hview : s.view C (fsigOnBackdoor q e).2 side =
+      { slots := Function.update (s.side side).slots a
+          (((s.side side).slots a).deliver out), active := none } :=
+    (congrArg (JucSide.collect (s.side side)) hdel.1).trans (JucSide.collect_some hsact _)
+  have hkg : (fsigOnBackdoor bq (jucCopy t a)).2.keyGenPending = (jucCopy t a).keyGenPending :=
+    (congrArg SigSlots.keyGenPending hc_slots).trans (hdel.2.1 _).2.1
+  have hvk : (fsigOnBackdoor bq (jucCopy t a)).2.vk = (jucCopy t a).vk :=
+    (fsigOnBackdoor_vk_eq_or bq (jucCopy t a)).elim id fun ⟨h1, _, h2⟩ =>
+      absurd (h2.symm.trans (hkg.trans h1)) Bool.false_ne_true
+  refine ⟨(fsigOnBackdoor_signerCorrupt q e).trans h.corrupt, h.inv.onBackdoor q,
+    fun j' => ?_, fun j' => ?_, fun i' => ?_⟩
+  · rw [hcopy]
+    by_cases hj : j' = a
+    · rw [hj, Function.update_self]
+      exact hcopy_a
+    · rw [Function.update_of_ne hj]
+      exact hcopy_ne j' hj
+  · rw [hcopy]
+    exact h.keys_update a j' hvk
+  · rw [hcopy]
+    by_cases hi : i' = side
+    · rw [hi, hview]
+      exact hs.deliver a out _
+        ((congrArg (fun p : SigSlots => p.restrict side) hc_slots).trans
+          (SigSlots.restrict_congr (f := fun p : SigSlots => p.deliver out)
+            (fun p => (hdel.2.1 p).2.2) (hs.slots a)))
+        ((congrArg (fun p : SigSlots => p.unanswered side) he_slots).trans (hdel.2.1 _).1)
+    · exact h.side_of_restrict
+        ((congrArg (fun p : SigSlots => p.restrict i') he_slots).trans (hdel.2.2 _ i' hi)) a
+        ((congrArg (fun p : SigSlots => p.restrict i') hc_slots).trans (hdel.2.2 _ i' hi))
+
 /-- A delivery of a signature to the shared functionality keeps the relation. For an honest
 signer the simulator delivers the signature to the copy of the session of the tagged message,
 which accepts it: a rejection recorded in the copy is settled in the shared functionality. -/
@@ -282,191 +302,73 @@ private theorem JucRel.onDeliverSign {C : Finset (Fin 2)} {s : JucState m} {e : 
     JucRel C s (fsigOnBackdoor (.deliverSign sig) e).2
       ((jucForward C e (.inr (.deliverSign sig))).elim t fun d =>
         (jucMultiNet C (.inr d) t).2) := by
-  by_cases hrej : e.pendingSign = none ∨
-      ∃ msg, e.pendingSign = some msg ∧ ¬e.acceptsSig msg sig = true
-  · have he : (fsigOnBackdoor (.deliverSign sig) e).2 = e := by
-      rcases fsigOnBackdoor_deliverSign sig e with he | ⟨w, hp, ha, -⟩
-      · exact he
-      · rcases hrej with hn | ⟨msg, hp', ha'⟩
-        · exact (Option.some_ne_none w (hp.symm.trans hn)).elim
-        · exact absurd ((Option.some.inj (hp'.symm.trans hp)) ▸ ha) ha'
-    rw [he, jucForward_deliverSign_of_reject C e sig hrej]
+  cases hp : e.pendingSign with
+  | none =>
+    simp only [fsigOnBackdoor, hp, jucForward, ite_self, Option.elim_none]
     exact h
-  rcases fsigOnBackdoor_deliverSign sig e with he | ⟨w, hp, ha, he⟩
-  · cases hp : e.pendingSign with
-    | none => exact absurd (Or.inl hp) hrej
-    | some w =>
-      by_cases ha : e.acceptsSig w sig = true
-      · have he' := onBackdoor_deliverSign_of hp ha
-        rw [he] at he'
-        have hne := congrArg (fun x : SigState => x.pendingSign) he'
-        exact (Option.some_ne_none w (hp.symm.trans hne)).elim
-      · exact absurd (Or.inr ⟨w, hp, ha⟩) hrej
-  by_cases h0 : (0 : Fin 2) ∈ C
-  · rw [jucForward_deliverSign_of_mem h0]
-    have hres : ∀ i, i ∉ C →
-        (fsigOnBackdoor (.deliverSign sig) e).2.toSigSlots.restrict i =
-          e.toSigSlots.restrict i := by
-      rw [he]
-      exact fun i hi =>
-        restrict_deliver_signature e.toSigSlots sig i fun hc => hi (by rw [hc]; exact h0)
-    exact h.of_shared_restrict (h.inv.onBackdoor (.deliverSign sig))
-      (fsigOnBackdoor_signerCorrupt _ e)
-      (fun j => (h.copy j).shared_onBackdoor h.inv (.deliverSign sig) fun hc =>
-        absurd h0 (decide_eq_false_iff_not.mp (h.corrupt.symm.trans hc))) hres
-  have hcorF : e.signerCorrupt = false := h.corrupt.trans (decide_eq_false h0)
-  have hun : e.unanswered 0 = some (SigInput.sign w) :=
-    (congrArg (Option.map SigInput.sign) hp :)
-  obtain ⟨a, hact, hb⟩ := (h.side 0).active_of_unanswered h0 hun
-  have h2 : some (SigInput.sign w) = Option.map (tagInput a)
-      (Option.map SigInput.sign ((s.view C e 0).slots a).pendingSign) := hun.symm.trans hb.2
-  obtain ⟨msg, hslot, hw⟩ : ∃ msg, ((s.view C e 0).slots a).pendingSign = some msg ∧
-      w = tagSession a msg := by
-    cases hps : ((s.view C e 0).slots a).pendingSign with
-    | none =>
-      rw [hps] at h2
-      exact (Option.some_ne_none _ h2).elim
-    | some msg =>
-      rw [hps] at h2
-      exact ⟨msg, rfl, SigInput.sign.inj (Option.some.inj h2)⟩
-  subst hw
-  obtain ⟨hV, hsact, hs0⟩ := h.side_of_active hact
-  have hcps : (jucCopy t a).pendingSign = some msg :=
-    (congrArg SigSlots.pendingSign ((h.side 0).slots a) :).trans hslot
-  obtain ⟨pkc, hcvk⟩ : ∃ pk, (jucCopy t a).vk = some pk := by
-    cases hv : (jucCopy t a).vk with
-    | none =>
-      exact (Option.some_ne_none msg (hcps.symm.trans ((h.copy a).inv.noKey hv).2)).elim
-    | some pk => exact ⟨pk, rfl⟩
-  have hcacc : (jucCopy t a).acceptsSig msg sig = true := by
-    rw [SigState.acceptsSig_iff]
-    refine ⟨pkc, hcvk, fun hl => ?_⟩
-    rcases (h.copy a).settled false pkc msg sig (mem_of_lookupVerify hl) with ⟨hft, -⟩ | hl'
-    · exact Bool.false_ne_true hft
-    · obtain ⟨pk', hvk', hne⟩ := SigState.acceptsSig_iff.mp ha
-      rw [(h.copy a).key pkc hcvk] at hvk'
-      exact hne ((Option.some.inj hvk') ▸ hl')
-  have hc' := onBackdoor_deliverSign_of hcps hcacc
-  have hf : jucForward (m := m) C e (.inr (.deliverSign sig)) =
-      some ⟨a, .deliverSign sig⟩ :=
-    (jucForward_deliverSign_accept h0 hp ha).trans
-      ((congrArg (Option.map _) (untagSession_tagSession a msg)).trans rfl)
-  have hcopy : jucCopy (jucMultiNet C (.inr ⟨a, .deliverSign sig⟩) t).2 =
-      Function.update (jucCopy t) a
-        { jucCopy t a with pendingSign := none, sigOut := some sig,
-                           signedPairs := (sig, msg) :: (jucCopy t a).signedPairs } := by
-    have h1 : jucCopy (jucMultiNet C (.inr ⟨a, .deliverSign sig⟩) t).2 =
-        Function.update (jucCopy t) a (fsigOnBackdoor (.deliverSign sig) (jucCopy t a)).2 :=
-      jucCopy_update t a _
-    rw [h1, hc']
-  have hinv := h.inv.onBackdoor (.deliverSign sig)
-  have hvk₂ : (fsigOnBackdoor (.deliverSign sig) e).2.vk = e.vk :=
-    (congrArg SigState.vk he).trans rfl
-  have hpairs₂ : (fsigOnBackdoor (.deliverSign sig) e).2.signedPairs =
-      (sig, tagSession a msg) :: e.signedPairs := (congrArg SigState.signedPairs he).trans rfl
-  have hso : (fsigOnBackdoor (.deliverSign sig) e).2.sigOut = some sig :=
-    (congrArg (fun x : SigState => x.sigOut) he).trans rfl
-  have hun0 : (fsigOnBackdoor (.deliverSign sig) e).2.unanswered 0 = none :=
-    (congrArg (fun x : SigState => x.unanswered 0) he).trans rfl
-  have hres : ∀ i, i ≠ 0 → (fsigOnBackdoor (.deliverSign sig) e).2.toSigSlots.restrict i =
-      e.toSigSlots.restrict i := by
-    rw [he]
-    exact fun i hi => restrict_deliver_signature e.toSigSlots sig i hi
-  have hp0 : sigPolled C 0 (fsigOnBackdoor (.deliverSign sig) e).2 =
-      some (SigOutput.signature sig) :=
-    (sigPolled_zero C _).trans
-      ((ite_eq_right h0).trans (congrArg (Option.map SigOutput.signature) hso))
-  have hview : s.view C (fsigOnBackdoor (.deliverSign sig) e).2 0 =
-      { slots := Function.update (s.side 0).slots a
-          (((s.side 0).slots a).deliver (.signature sig)), active := none } :=
-    (congrArg (JucSide.collect (s.side 0)) hp0).trans (JucSide.collect_some hsact _)
-  rw [hf]
-  change JucRel C s _ (jucMultiNet C (.inr ⟨a, .deliverSign sig⟩) t).2
-  refine ⟨(fsigOnBackdoor_signerCorrupt _ e).trans h.corrupt, hinv, fun j' => ?_, fun j' => ?_,
-    fun i' => ?_⟩
-  · rw [hcopy]
-    by_cases hj : j' = a
-    · rw [hj, Function.update_self]
-      refine ⟨hc' ▸ (h.copy a).inv.onBackdoor (.deliverSign sig),
-        (h.copy a).corrupt.trans (fsigOnBackdoor_signerCorrupt _ e).symm,
-        fun pk hk => hvk₂.trans ((h.copy a).key pk hk), fun σ msg' hm => ?_,
-        fun _ σ msg' hm => ?_, fun b pk msg' sig' hm =>
-          h.inv.settled_onBackdoor ((h.copy a).settled b pk msg' sig' hm) (.deliverSign sig)⟩
-      · rw [hpairs₂]
-        rcases List.mem_cons.mp hm with heq | hm'
-        · have h3 := Prod.mk.inj heq
-          rw [h3.1, h3.2]
-          exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _ ((h.copy a).signed σ msg' hm')
-      · rw [hpairs₂] at hm
-        rcases List.mem_cons.mp hm with heq | hm'
-        · have h3 := Prod.mk.inj heq
-          rw [h3.1, (tagSession_injective h3.2).2]
-          exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _ ((h.copy a).tagged hcorF σ msg' hm')
-    · rw [Function.update_of_ne hj]
-      refine (h.copy j').shared_onBackdoor h.inv (.deliverSign sig) fun _ σ msg' hm => ?_
-      rw [hpairs₂] at hm
-      rcases List.mem_cons.mp hm with heq | hm'
-      · exact absurd (tagSession_injective (Prod.mk.inj heq).2).1 hj
-      · exact (h.copy j').tagged hcorF σ msg' hm'
-  · rw [hcopy]
-    exact h.keys_update a j' rfl
-  · rw [hcopy]
-    by_cases hi : i' = 0
-    · rw [hi, hview]
-      exact hs0.deliver a (.signature sig) _
-        (SigSlots.restrict_congr (f := fun p : SigSlots => p.deliver (.signature sig))
-          (fun _ => rfl) (hs0.slots a)) hun0
-    · exact h.side_of_restrict (hres i' hi) a
-        (restrict_deliver_signature (jucCopy t a).toSigSlots sig i' hi)
+  | some w =>
+    by_cases ha : e.acceptsSig w sig = true
+    · have he := onBackdoor_deliverSign_of hp ha
+      by_cases h0 : (0 : Fin 2) ∈ C
+      · simp only [jucForward, h0, ↓reduceIte, Option.elim_none]
+        exact h.onBackdoor_of_restrict (.deliverSign sig)
+          (fun j => (h.copy j).shared_onBackdoor h.inv (.deliverSign sig) fun hc =>
+            absurd h0 (decide_eq_false_iff_not.mp (h.corrupt.symm.trans hc)))
+          fun i hi => by
+            rw [he]
+            exact restrict_deliver_signature e.toSigSlots sig i fun hc => hi (hc ▸ h0)
+      · have hcorF : e.signerCorrupt = false := h.corrupt.trans (decide_eq_false h0)
+        obtain ⟨a, y, hact, hcy, hxy⟩ :=
+          (h.side 0).active_of_unanswered h0 (congrArg (Option.map SigInput.sign) hp)
+        obtain ⟨msg, hcps, rfl⟩ := Option.map_eq_some_iff.mp hcy
+        obtain rfl : w = tagSession a msg := SigInput.sign.inj hxy
+        obtain ⟨pkc, hcvk⟩ : ∃ pk, (jucCopy t a).vk = some pk := by
+          cases hv : (jucCopy t a).vk with
+          | none =>
+            exact (Option.some_ne_none msg (hcps.symm.trans ((h.copy a).inv.noKey hv).2)).elim
+          | some pk => exact ⟨pk, rfl⟩
+        have hcacc : (jucCopy t a).acceptsSig msg sig = true := by
+          rw [SigState.acceptsSig_iff]
+          refine ⟨pkc, hcvk, fun hl => ?_⟩
+          rcases (h.copy a).settled false pkc msg sig (mem_of_lookupVerify hl) with ⟨hft, -⟩ | hl'
+          · exact Bool.false_ne_true hft
+          · obtain ⟨pk', hvk', hne⟩ := SigState.acceptsSig_iff.mp ha
+            rw [(h.copy a).key pkc hcvk] at hvk'
+            exact hne ((Option.some.inj hvk') ▸ hl')
+        have hc' := onBackdoor_deliverSign_of hcps hcacc
+        have hf : jucForward (m := m) C e (.inr (.deliverSign sig)) =
+            some ⟨a, .deliverSign sig⟩ := by
+          simp only [jucForward, h0, hp, ha, ↓reduceIte, untagSession_tagSession, Option.map_some]
+        rw [hf]
+        refine h.onDeliver_honest (.signature sig) h0 hact (Or.inl ⟨rfl, sig, rfl⟩)
+          (congrArg SigState.toSigSlots he) (congrArg SigState.toSigSlots hc') ?_ fun j' hj => ?_
+        · rw [hc']
+          refine ⟨hc' ▸ (h.copy a).inv.onBackdoor (.deliverSign sig),
+            (h.copy a).corrupt.trans (fsigOnBackdoor_signerCorrupt _ e).symm,
+            fun pk hk => (congrArg SigState.vk he).trans ((h.copy a).key pk hk),
+            fun σ msg' hm => ?_, fun _ σ msg' hm => ?_, fun b pk msg' sig' hm =>
+              h.inv.settled_onBackdoor ((h.copy a).settled b pk msg' sig' hm) (.deliverSign sig)⟩
+          · rw [he]
+            rcases List.mem_cons.mp hm with heq | hm'
+            · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+              exact List.mem_cons_self
+            · exact List.mem_cons_of_mem _ ((h.copy a).signed σ msg' hm')
+          · rw [he] at hm
+            rcases List.mem_cons.mp hm with heq | hm'
+            · obtain ⟨rfl, hmsg⟩ := Prod.mk.inj heq
+              rw [(tagSession_injective hmsg).2]
+              exact List.mem_cons_self
+            · exact List.mem_cons_of_mem _ ((h.copy a).tagged hcorF σ msg' hm')
+        · refine (h.copy j').shared_onBackdoor h.inv (.deliverSign sig) fun _ σ msg' hm => ?_
+          rw [he] at hm
+          rcases List.mem_cons.mp hm with heq | hm'
+          · exact absurd (tagSession_injective (Prod.mk.inj heq).2).1 hj
+          · exact (h.copy j').tagged hcorF σ msg' hm'
+    · simp only [fsigOnBackdoor, hp, ha, Bool.false_eq_true, ↓reduceIte, jucForward, ite_self,
+        Option.elim_none]
+      exact h
 
 /-! ### Verdicts -/
-
-private theorem unanswered_one_of (p : SigSlots) {pk msg sig : List Bool}
-    (h : p.pendingVerify = some (pk, msg, sig)) :
-    p.unanswered 1 = some (SigInput.verify pk msg sig) := by
-  obtain ⟨kg, ps, so, pv, vo⟩ := p
-  obtain rfl : pv = some (pk, msg, sig) := h
-  rfl
-
-private theorem unanswered_one_none (p : SigSlots) (h : p.pendingVerify = none) :
-    p.unanswered 1 = none := by
-  obtain ⟨kg, ps, so, pv, vo⟩ := p
-  obtain rfl : pv = none := h
-  rfl
-
-private theorem onBackdoor_deliverVerify_of {s : SigState} {pk msg sig : List Bool}
-    (hp : s.pendingVerify = some (pk, msg, sig)) (ok : Bool) :
-    (fsigOnBackdoor (.deliverVerify ok) s).2 =
-      { s with pendingVerify := none, verifyOut := some (s.verdict pk msg sig ok).1,
-               verifyTable := (s.verdict pk msg sig ok).2 } := by
-  simp only [fsigOnBackdoor, hp]
-
-private theorem jucForward_deliverVerify_of_mem {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∈ C)
-    (e : SigState) (ok : Bool) :
-    jucForward (m := m) C e (.inr (.deliverVerify ok)) = none :=
-  ite_eq_left h1
-
-private theorem jucForward_deliverVerify_none (C : Finset (Fin 2)) {e : SigState}
-    (hp : e.pendingVerify = none) (ok : Bool) :
-    jucForward (m := m) C e (.inr (.deliverVerify ok)) = none := by
-  obtain ⟨⟨kg, ps, so, pv, vo⟩, sc, vk, pairs, table⟩ := e
-  obtain rfl : pv = none := hp
-  by_cases h1 : (1 : Fin 2) ∈ C
-  · exact ite_eq_left h1
-  · exact ite_eq_right h1
-
-private theorem jucForward_deliverVerify_some {C : Finset (Fin 2)} {e : SigState}
-    {pk w sig : List Bool} (h1 : (1 : Fin 2) ∉ C) (hp : e.pendingVerify = some (pk, w, sig))
-    (ok : Bool) :
-    jucForward (m := m) C e (.inr (.deliverVerify ok)) =
-      (untagSession w).map fun p =>
-        (⟨p.1, .deliverVerify (e.verdict pk w sig ok).1⟩ :
-          SubSessionBackdoor (Fin m) SigBackQ) := by
-  obtain ⟨⟨kg, ps, so, pv, vo⟩, sc, vk, pairs, table⟩ := e
-  obtain rfl : pv = some (pk, w, sig) := hp
-  exact ite_eq_right h1
 
 /-- The copy of a session answers a verification request with the verdict of the shared
 functionality on the tagged message, when that verdict is the proposal. -/
@@ -495,41 +397,21 @@ private theorem JucRel.onDeliverVerify {C : Finset (Fin 2)} {s : JucState m} {e 
       ((jucForward C e (.inr (.deliverVerify ok))).elim t fun d =>
         (jucMultiNet C (.inr d) t).2) := by
   rcases fsigOnBackdoor_deliverVerify ok e with ⟨hp, he⟩ | ⟨pk, w, sig, hp, he⟩
-  · rw [he, jucForward_deliverVerify_none C hp ok]
+  · simp only [he, jucForward, hp, ite_self, Option.elim_none]
     exact h
-  have hpairs₂ : (fsigOnBackdoor (.deliverVerify ok) e).2.signedPairs = e.signedPairs :=
-    (congrArg SigState.signedPairs he).trans rfl
   have hshared : ∀ j', CopyRel j' (jucCopy t j') (fsigOnBackdoor (.deliverVerify ok) e).2 :=
     fun j' => (h.copy j').shared_onBackdoor h.inv (.deliverVerify ok) fun hc σ msg' hm =>
-      (h.copy j').tagged hc σ msg' (hpairs₂ ▸ hm)
-  have hinv := h.inv.onBackdoor (.deliverVerify ok)
+      (h.copy j').tagged hc σ msg' (congrArg SigState.signedPairs he ▸ hm)
   by_cases h1 : (1 : Fin 2) ∈ C
-  · rw [jucForward_deliverVerify_of_mem h1]
-    have hres : ∀ i, i ∉ C →
-        (fsigOnBackdoor (.deliverVerify ok) e).2.toSigSlots.restrict i =
-          e.toSigSlots.restrict i := by
-      rw [he]
-      exact fun i hi =>
-        restrict_deliver_verified e.toSigSlots _ i fun hc => hi (by rw [hc]; exact h1)
-    exact h.of_shared_restrict hinv (fsigOnBackdoor_signerCorrupt _ e) hshared hres
-  have hun : e.unanswered 1 = some (SigInput.verify pk w sig) := unanswered_one_of _ hp
-  obtain ⟨a, hact, hb⟩ := (h.side 1).active_of_unanswered h1 hun
-  obtain ⟨msg, hslot, hw⟩ : ∃ msg,
-      ((s.view C e 1).slots a).pendingVerify = some (pk, msg, sig) ∧ w = tagSession a msg := by
-    cases hpv : ((s.view C e 1).slots a).pendingVerify with
-    | none => exact absurd (unanswered_one_none _ hpv) hb.1
-    | some r =>
-      obtain ⟨pk', msg, sig'⟩ := r
-      have h2 : some (SigInput.verify pk w sig) =
-          Option.map (tagInput a) (some (SigInput.verify pk' msg sig')) :=
-        hun.symm.trans (hb.2.trans (congrArg (Option.map (tagInput a)) (unanswered_one_of _ hpv)))
-      obtain ⟨hpk, hw, hsig⟩ := SigInput.verify.inj (Option.some.inj h2)
-      rw [hpk, hsig]
-      exact ⟨msg, rfl, hw⟩
-  subst hw
-  obtain ⟨hV, hsact, hs1⟩ := h.side_of_active hact
-  have hcpv : (jucCopy t a).pendingVerify = some (pk, msg, sig) :=
-    (congrArg SigSlots.pendingVerify ((h.side 1).slots a) :).trans hslot
+  · simp only [jucForward, h1, ↓reduceIte, Option.elim_none]
+    exact h.onBackdoor_of_restrict (.deliverVerify ok) hshared
+      fun i hi => by
+        rw [he]
+        exact restrict_deliver_verified e.toSigSlots _ i fun hc => hi (hc ▸ h1)
+  obtain ⟨a, y, hact, hcy, hxy⟩ :=
+    (h.side 1).active_of_unanswered h1 (congrArg (Option.map _) hp)
+  obtain ⟨⟨pk', msg, sig'⟩, hcpv, rfl⟩ := Option.map_eq_some_iff.mp hcy
+  obtain ⟨rfl, rfl, rfl⟩ := SigInput.verify.inj hxy
   have hverd := (h.copy a).verdict_eq h.inv pk msg sig ok
   have hc' : (fsigOnBackdoor (.deliverVerify (e.verdict pk (tagSession a msg) sig ok).1)
       (jucCopy t a)).2 =
@@ -537,64 +419,23 @@ private theorem JucRel.onDeliverVerify {C : Finset (Fin 2)} {s : JucState m} {e 
         pendingVerify := none, verifyOut := some (e.verdict pk (tagSession a msg) sig ok).1,
         verifyTable := ((jucCopy t a).verdict pk msg sig
           (e.verdict pk (tagSession a msg) sig ok).1).2 } := by
-    rw [onBackdoor_deliverVerify_of hcpv, hverd]
+    simp only [fsigOnBackdoor, hcpv, hverd]
   have hf : jucForward (m := m) C e (.inr (.deliverVerify ok)) =
-      some ⟨a, .deliverVerify (e.verdict pk (tagSession a msg) sig ok).1⟩ :=
-    (jucForward_deliverVerify_some h1 hp ok).trans
-      ((congrArg (Option.map _) (untagSession_tagSession a msg)).trans rfl)
-  have hcopy : jucCopy (jucMultiNet C
-      (.inr ⟨a, .deliverVerify (e.verdict pk (tagSession a msg) sig ok).1⟩) t).2 =
-      Function.update (jucCopy t) a _ :=
-    (jucCopy_update t a _).trans (congrArg (Function.update (jucCopy t) a) hc')
-  have hso : (fsigOnBackdoor (.deliverVerify ok) e).2.verifyOut =
-      some (e.verdict pk (tagSession a msg) sig ok).1 :=
-    (congrArg (fun x : SigState => x.verifyOut) he).trans rfl
-  have hun1 : (fsigOnBackdoor (.deliverVerify ok) e).2.unanswered 1 = none :=
-    (congrArg (fun x : SigState => x.unanswered 1) he).trans rfl
-  have hres : ∀ i, i ≠ 1 → (fsigOnBackdoor (.deliverVerify ok) e).2.toSigSlots.restrict i =
-      e.toSigSlots.restrict i := by
-    rw [he]
-    exact fun i hi => restrict_deliver_verified e.toSigSlots _ i hi
-  have hp1 : sigPolled C 1 (fsigOnBackdoor (.deliverVerify ok) e).2 =
-      some (SigOutput.verified (e.verdict pk (tagSession a msg) sig ok).1) :=
-    (sigPolled_one C _).trans
-      ((ite_eq_right h1).trans (congrArg (Option.map SigOutput.verified) hso))
-  have hview : s.view C (fsigOnBackdoor (.deliverVerify ok) e).2 1 =
-      { slots := Function.update (s.side 1).slots a (((s.side 1).slots a).deliver
-          (.verified (e.verdict pk (tagSession a msg) sig ok).1)), active := none } :=
-    (congrArg (JucSide.collect (s.side 1)) hp1).trans (JucSide.collect_some hsact _)
+      some ⟨a, .deliverVerify (e.verdict pk (tagSession a msg) sig ok).1⟩ := by
+    simp only [jucForward, h1, hp, ↓reduceIte, untagSession_tagSession, Option.map_some]
   rw [hf]
-  change JucRel C s _ (jucMultiNet C
-    (.inr ⟨a, .deliverVerify (e.verdict pk (tagSession a msg) sig ok).1⟩) t).2
-  refine ⟨(fsigOnBackdoor_signerCorrupt _ e).trans h.corrupt, hinv, fun j' => ?_, fun j' => ?_,
-    fun i' => ?_⟩
-  · rw [hcopy]
-    by_cases hj : j' = a
-    · rw [hj, Function.update_self]
-      refine ⟨hc' ▸ (h.copy a).inv.onBackdoor
-          (.deliverVerify (e.verdict pk (tagSession a msg) sig ok).1),
-        (hshared a).corrupt, (hshared a).key, (hshared a).signed, (hshared a).tagged,
-        fun b pk' msg' sig' hm => ?_⟩
-      rcases SigState.mem_verdict hm with hold | hnew
-      · exact (hshared a).settled b pk' msg' sig' hold
-      · simp only [Prod.mk.injEq] at hnew
-        obtain ⟨hb', hpk, hmsg, hsig⟩ := hnew
-        rw [hb', hpk, hmsg, hsig, hverd]
-        exact SigState.settled_deliverVerify hp ok
-    · rw [Function.update_of_ne hj]
-      exact hshared j'
-  · rw [hcopy]
-    exact h.keys_update a j' rfl
-  · rw [hcopy]
-    by_cases hi : i' = 1
-    · rw [hi, hview]
-      exact hs1.deliver a (.verified (e.verdict pk (tagSession a msg) sig ok).1) _
-        (SigSlots.restrict_congr
-          (f := fun p : SigSlots => p.deliver
-            (.verified (e.verdict pk (tagSession a msg) sig ok).1))
-          (fun _ => rfl) (hs1.slots a)) hun1
-    · exact h.side_of_restrict (hres i' hi) a
-        (restrict_deliver_verified (jucCopy t a).toSigSlots _ i' hi)
+  refine h.onDeliver_honest (.verified (e.verdict pk (tagSession a msg) sig ok).1) h1 hact
+    (Or.inr ⟨rfl, _, rfl⟩) (congrArg SigState.toSigSlots he) (congrArg SigState.toSigSlots hc')
+    ?_ fun j' _ => hshared j'
+  rw [hc']
+  refine ⟨hc' ▸ (h.copy a).inv.onBackdoor _, (hshared a).corrupt, (hshared a).key,
+    (hshared a).signed, (hshared a).tagged, fun b pk' msg' sig' hm => ?_⟩
+  rcases SigState.mem_verdict hm with hold | hnew
+  · exact (hshared a).settled b pk' msg' sig' hold
+  · simp only [Prod.mk.injEq] at hnew
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := hnew
+    rw [hverd]
+    exact SigState.settled_deliverVerify hp ok
 
 /-! ### The step of the simulation -/
 

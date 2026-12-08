@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Information
-public import CslibFrontier.Probability.MutualInformation.DataProcessing
 public import CslibFrontier.Probability.PMF.Independence
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 
 /-!

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.CopyFilter
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import Mathlib.Data.List.Flatten
 
 /-!
 # Pure Scope Deduplication, `sumScopeLen`, and `flattenScopes`

@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Yates
 public import CslibFrontier.Computability.WordRAM.ListOutput
+public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Signed.Encoding
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+public import CslibFrontier.DataStructure.StateTransition
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Realization.Signed
-import CslibFrontier.Computability.WordRAM.Realization.Structure
-import CslibFrontier.DataStructure.StateTransition
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -69,9 +69,16 @@ realization, memory layout, and word-size envelopes are original to this formali
   `encode`, `totalSum`, `wordBound`, and `FitsWidth`.
 * `Cslib.Algorithms.WordRAM.Yates.IntInstance`: signed `2 ^ n`-entry `ℤ` table instance with
   `encode`, `sumAbs`, `wordBound`, and `FitsWidth`.
+* `Cslib.Algorithms.WordRAM.Yates.pow2Prog`, `Cslib.Algorithms.WordRAM.Yates.NatZetaAtArgs`,
+  `Cslib.Algorithms.WordRAM.Yates.natZetaAtProg`: reusable `Memory.Prog` combinators for computing
+  `2 ^ n` and running the in-place unsigned binary Yates butterfly on `2 ^ n` words starting at an
+  arbitrary base address.
 
 ## Main results
 
+* `Cslib.Algorithms.WordRAM.Yates.pow2Prog_realizes`, `pow2Prog_spec`,
+  `natZetaAtProg_realizes`, `natZetaAtProg_spec`: `Realizes` and `FramedTriple` certificates for
+  reusable in-place binary Yates butterfly clients.
 * `Cslib.Algorithms.WordRAM.Yates.NatInstance.inputFits`,
   `Cslib.Algorithms.WordRAM.Yates.IntInstance.inputFits`: width admissibility implies `InputFits`.
 * `Cslib.Algorithms.WordRAM.Yates.exists_zetaNat_program`: uniform width-blind deterministic
@@ -356,22 +363,26 @@ private theorem pow2Step_realizes :
   realize
   exact h
 
-private def pow2Prog (n : ℕ) : Memory.Prog ℕ :=
+/-- `Memory.Prog` computing `2 ^ n` by repeated doubling without memory accesses. -/
+public def pow2Prog (n : ℕ) : Memory.Prog ℕ :=
   iterate pow2Step () n 1
 
-private abbrev Pow2ProgSafe (w n : ℕ) (s : Memory.State) : Prop :=
+/-- Width-safety precondition for `pow2Prog`. -/
+public def Pow2ProgSafe (w n : ℕ) (s : Memory.State) : Prop :=
   Fits w 1 ∧ iterationSafe pow2Step Pow2StepSafe w () n 1 s
 
-private theorem pow2Prog_realizes :
+/-- Exact Word-RAM realization certificate for `pow2Prog`. -/
+public theorem pow2Prog_realizes :
     Realizes .exact pow2Prog wordWords wordWords Pow2ProgSafe (fun n _ => n) := by
   unfold pow2Prog
   realize [pow2Step_realizes]
-  · exact h.1
-  · exact iterationSafe_imp h.2 (fun _ => rfl) (fun _ _ hs => hs)
+  · unfold Pow2ProgSafe at h; exact h.1
+  · unfold Pow2ProgSafe at h; exact iterationSafe_imp h.2 (fun _ => rfl) (fun _ _ hs => hs)
   · simp only [iterationWork_zero]
     exact le_rfl
 
-private theorem pow2Prog_spec {w : ℕ} (n : ℕ) (s₀ : Memory.State) (hfit : Fits w (2 ^ n)) :
+/-- Functional specification for `pow2Prog`: returns `2 ^ n` leaving memory unchanged. -/
+public theorem pow2Prog_spec {w : ℕ} (n : ℕ) (s₀ : Memory.State) (hfit : Fits w (2 ^ n)) :
     Pow2ProgSafe w n s₀ ∧
       Memory.FramedTriple w s₀ (pow2Prog n) 0 ∅ fun r t => r = 2 ^ n ∧ t = s₀ := by
   obtain ⟨hsafe, h⟩ := Memory.FramedTriple.iterate (body := pow2Step) (safe := Pow2StepSafe)
@@ -386,19 +397,20 @@ private theorem pow2Prog_spec {w : ℕ} (n : ℕ) (s₀ : Memory.State) (hfit : 
   exact ⟨⟨hfit.of_le Nat.one_le_two_pow, hsafe⟩, h.mono (by simp) fun _ _ => id⟩
 
 private structure PassArgs where
+  base : ℕ
   step : ℕ
   half : ℕ
 
 private word_enc_structure encPassArgs : PassArgs where
-  step : wordWords, half : wordWords
+  base : wordWords, step : wordWords, half : wordWords
 
-private instance : WordEncoding PassArgs := ⟨2, encPassArgs⟩
+private instance : WordEncoding PassArgs := ⟨3, encPassArgs⟩
 
 private def passStep (opProg : ℕ × ℕ → Memory.Prog ℕ) (x : PassArgs × ℕ) : Memory.Prog ℕ := do
   let env := Prod.fst x
   let p := Prod.snd x
-  let lo := 2 + loIdx env.step p
-  let hi := 2 + hiIdx env.step p
+  let lo := env.base + loIdx env.step p
+  let hi := env.base + hiIdx env.step p
   let vHi ← Memory.read hi
   let vLo ← Memory.read lo
   let vNew ← opProg (vHi, vLo)
@@ -409,8 +421,8 @@ private abbrev PassStepSafe (opSafe : ℕ → ℕ × ℕ → Memory.State → Pr
     (w : ℕ) (x : PassArgs × ℕ) (s : Memory.State) : Prop :=
   let env := Prod.fst x
   let p := Prod.snd x
-  let lo := 2 + loIdx env.step p
-  let hi := 2 + hiIdx env.step p
+  let lo := env.base + loIdx env.step p
+  let hi := env.base + hiIdx env.step p
   env.step ≠ 0 ∧ Fits w hi ∧ Fits w (p + 1) ∧ opSafe w (s.mem hi, s.mem lo) s
 
 private theorem passStep_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
@@ -446,24 +458,34 @@ private theorem passProg_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
   realize [passStep_realizes hop]
   exact h
 
-private def outerStep (opProg : ℕ × ℕ → Memory.Prog ℕ) (x : ℕ × ℕ) : Memory.Prog ℕ := do
-  let half := Prod.fst x
+private structure OuterArgs where
+  base : ℕ
+  half : ℕ
+
+private word_enc_structure encOuterArgs : OuterArgs where
+  base : wordWords, half : wordWords
+
+private instance : WordEncoding OuterArgs := ⟨2, encOuterArgs⟩
+
+private def outerStep (opProg : ℕ × ℕ → Memory.Prog ℕ) (x : OuterArgs × ℕ) : Memory.Prog ℕ := do
+  let env := Prod.fst x
   let step := Prod.snd x
-  let _ ← passProg opProg ⟨step, half⟩
+  let _ ← passProg opProg ⟨env.base, step, env.half⟩
   pure (step + step)
 
 private abbrev OuterStepSafe (opProg : ℕ × ℕ → Memory.Prog ℕ)
-    (opSafe : ℕ → ℕ × ℕ → Memory.State → Prop) (w : ℕ) (x : ℕ × ℕ) (s : Memory.State) : Prop :=
-  let half := Prod.fst x
+    (opSafe : ℕ → ℕ × ℕ → Memory.State → Prop) (w : ℕ) (x : OuterArgs × ℕ)
+    (s : Memory.State) : Prop :=
+  let env := Prod.fst x
   let step := Prod.snd x
-  iterationSafe (passStep opProg) (PassStepSafe opSafe) w ⟨step, half⟩ half 0 s ∧
+  iterationSafe (passStep opProg) (PassStepSafe opSafe) w ⟨env.base, step, env.half⟩ env.half 0 s ∧
     Fits w (step + step)
 
 private theorem outerStep_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
     {opSafe : ℕ → ℕ × ℕ → Memory.State → Prop}
     (hop : Realizes .exact opProg (appendWords wordWords wordWords) wordWords opSafe
       (fun _ _ => 0)) :
-    Realizes .exact (outerStep opProg) (appendWords wordWords wordWords) wordWords
+    Realizes .exact (outerStep opProg) (appendWords encOuterArgs wordWords) wordWords
       (OuterStepSafe opProg opSafe) (fun _ _ => 0) := by
   unfold outerStep
   realize [passProg_realizes hop]
@@ -472,7 +494,7 @@ private theorem outerStep_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
 private def butterflyProg (opProg : ℕ × ℕ → Memory.Prog ℕ) (n : ℕ) : Memory.Prog ℕ := do
   let sz ← pow2Prog n
   Memory.write 1 sz
-  let _ ← iterate (outerStep opProg) (sz / 2) n 1
+  let _ ← iterate (outerStep opProg) ⟨2, sz / 2⟩ n 1
   pure 1
 
 private abbrev ButterflyProgSafe (opProg : ℕ × ℕ → Memory.Prog ℕ)
@@ -481,7 +503,7 @@ private abbrev ButterflyProgSafe (opProg : ℕ × ℕ → Memory.Prog ℕ)
   let s₁ := (Memory.spec 0).clientState s (pow2Prog n)
   let s₂ : Memory.State := ⟨Function.update s₁.mem 1 sz, s₁.frontier⟩
   Fits w 2 ∧ Pow2ProgSafe w n s ∧
-    iterationSafe (outerStep opProg) (OuterStepSafe opProg opSafe) w (sz / 2) n 1 s₂
+    iterationSafe (outerStep opProg) (OuterStepSafe opProg opSafe) w ⟨2, sz / 2⟩ n 1 s₂
 
 private theorem butterflyProg_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
     {opSafe : ℕ → ℕ × ℕ → Memory.State → Prop}
@@ -493,7 +515,7 @@ private theorem butterflyProg_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
   realize [pow2Prog_realizes, outerStep_realizes hop]
   · exact h.2.1
   · exact h.1.of_le (by omega)
-  · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => ⟨⟨by omega, h.1⟩, hs⟩)
+  · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => ⟨h.1, ⟨by omega, h.1⟩, hs⟩)
   · simp only [iterationWork_zero]
     omega
 
@@ -515,7 +537,7 @@ private theorem tablePass_hom {α β : Type*} {n : ℕ} (f : α → β)
   dsimp only [tablePass]
   split_ifs <;> simp [hop]
 
-private theorem passProg_spec {w n : ℕ}
+private theorem passProg_spec {w base n : ℕ}
     {opProg : ℕ × ℕ → Memory.Prog ℕ} {opSafe : ℕ → ℕ × ℕ → Memory.State → Prop}
     (opWord : ℕ → ℕ → ℕ)
     (prev : Fin (2 ^ n) → ℕ)
@@ -526,20 +548,22 @@ private theorem passProg_spec {w n : ℕ}
         Memory.FramedTriple w s (opProg (u, v)) 0 ∅ fun r t => r = opWord u v ∧ t = s)
     (hP_prev : ∀ k, Pval (prev k))
     (s₀ : Memory.State)
-    (hfr : 2 + 2 ^ n ≤ s₀.frontier)
-    (hfit_addr : Fits w (2 + 2 ^ n))
-    (harr : ∀ k : Fin (2 ^ n), s₀.mem (2 + k.val) = prev k) :
-    let a : PassArgs := ⟨2 ^ i.val, 2 ^ (n - 1)⟩
+    (hfr : base + 2 ^ n ≤ s₀.frontier)
+    (hfit_addr : Fits w (base + 2 ^ n))
+    (harr : ∀ k : Fin (2 ^ n), s₀.mem (base + k.val) = prev k) :
+    let a : PassArgs := ⟨base, 2 ^ i.val, 2 ^ (n - 1)⟩
     iterationSafe (passStep opProg) (PassStepSafe opSafe) w a a.half 0 s₀ ∧
-      Memory.FramedTriple w s₀ (passProg opProg a) (3 * 2 ^ (n - 1)) {x | 2 ≤ x}
-        fun _ t => ∀ k : Fin (2 ^ n), t.mem (2 + k.val) = tablePass opWord prev i k := by
+      Memory.FramedTriple w s₀ (passProg opProg a) (3 * 2 ^ (n - 1)) (Set.Ico base (base + 2 ^ n))
+        fun _ t => t.frontier = s₀.frontier ∧
+          ∀ k : Fin (2 ^ n), t.mem (base + k.val) = tablePass opWord prev i k := by
   intro a
   simp only [a]
   let next := tablePass opWord prev i
-  refine Memory.FramedTriple.iterate (fun p cur t => cur = p ∧ ∀ k : Fin (2 ^ n),
-        t.mem (2 + k.val) = if ∃ r < p, hiIdx (2 ^ i.val) r = k.val then next k else prev k)
-    ⟨rfl, fun k => by simpa using harr k⟩ (fun p hp cur s ⟨hcur, hs_arr⟩ ⟨hs_fr, _⟩ => ?_)
-    fun _ s' ⟨_, harr'⟩ _ k => ?_
+  refine Memory.FramedTriple.iterate (fun p cur t => cur = p ∧ t.frontier = s₀.frontier ∧
+      ∀ k : Fin (2 ^ n),
+        t.mem (base + k.val) = if ∃ r < p, hiIdx (2 ^ i.val) r = k.val then next k else prev k)
+    ⟨rfl, rfl, fun k => by simpa using harr k⟩ (fun p hp cur s ⟨hcur, hs_fr, hs_arr⟩ _ => ?_)
+    fun _ s' ⟨_, hs'_fr, harr'⟩ _ => ⟨hs'_fr, fun k => ?_⟩
   · subst cur
     have hhi_lt : hiIdx (2 ^ i.val) p < 2 ^ n := hiIdx_lt_two_pow i.isLt hp
     have hlo_lt : loIdx (2 ^ i.val) p < 2 ^ n :=
@@ -556,12 +580,12 @@ private theorem passProg_spec {w n : ℕ}
       dsimp only [kLo] at heq
       rw [heq, hb2] at hb1
       cases hb1
-    have hmem_hi : s.mem (2 + hiIdx (2 ^ i.val) p) = prev kHi := by
+    have hmem_hi : s.mem (base + hiIdx (2 ^ i.val) p) = prev kHi := by
       simpa [kHi, hnot_hi] using hs_arr kHi
-    have hmem_lo : s.mem (2 + loIdx (2 ^ i.val) p) = prev kLo := by
+    have hmem_lo : s.mem (base + loIdx (2 ^ i.val) p) = prev kLo := by
       simpa [kLo, hnot_lo] using hs_arr kLo
-    obtain ⟨hop_safe, hop_fit, hop⟩ := hop_exec s (s.mem (2 + hiIdx (2 ^ i.val) p))
-      (s.mem (2 + loIdx (2 ^ i.val) p)) (hmem_hi ▸ hP_prev kHi) (hmem_lo ▸ hP_prev kLo)
+    obtain ⟨hop_safe, hop_fit, hop⟩ := hop_exec s (s.mem (base + hiIdx (2 ^ i.val) p))
+      (s.mem (base + loIdx (2 ^ i.val) p)) (hmem_hi ▸ hP_prev kHi) (hmem_lo ▸ hP_prev kLo)
     have hnext_hi : opWord (prev kHi) (prev kLo) = next kHi := by
       dsimp only [next, tablePass]
       rw [ite_eq_left (hiIdx_testBit_true i.val p)]
@@ -575,7 +599,7 @@ private theorem passProg_spec {w n : ℕ}
     refine ⟨⟨Nat.ne_of_gt (Nat.two_pow_pos i.val), by region_omega, hfit_p1, hop_safe⟩, ?_⟩
     unfold passStep
     framed_triple
-    · refine ⟨rfl, fun k => ?_⟩
+    · refine ⟨rfl, hs_fr, fun k => ?_⟩
       simp only [hmem_hi, hmem_lo, hnext_hi]
       by_cases hk : k = kHi
       · have hex : ∃ r < p + 1, hiIdx (2 ^ i.val) r = k.val := ⟨p, Nat.lt_succ_self p, by rw [hk]⟩
@@ -587,6 +611,52 @@ private theorem passProg_spec {w n : ℕ}
     by_cases hbit : k.val.testBit i.val = true
     · simp [hbit, next]
     · simp [hbit, next, tablePass]
+
+private theorem butterflyLoop_spec {w base n : ℕ}
+    {opProg : ℕ × ℕ → Memory.Prog ℕ} {opSafe : ℕ → ℕ × ℕ → Memory.State → Prop}
+    (opWord : ℕ → ℕ → ℕ)
+    (Pval : ℕ → Prop)
+    (t₀ : Fin (2 ^ n) → ℕ)
+    (hop_exec : ∀ (s : Memory.State) (u v : ℕ), Pval u → Pval v →
+      opSafe w (u, v) s ∧ Fits w (opWord u v) ∧
+        Memory.FramedTriple w s (opProg (u, v)) 0 ∅ fun r t => r = opWord u v ∧ t = s)
+    (hP_fold : ∀ m ≤ n, ∀ k,
+      Pval (((List.finRange n).take m).foldl (tablePass opWord) t₀ k))
+    (s₀ : Memory.State)
+    (hfr : base + 2 ^ n ≤ s₀.frontier)
+    (hfit_addr : Fits w (base + 2 ^ n))
+    (harr : ∀ k : Fin (2 ^ n), s₀.mem (base + k.val) = t₀ k) :
+    iterationSafe (outerStep opProg) (OuterStepSafe opProg opSafe) w ⟨base, 2 ^ n / 2⟩ n 1 s₀ ∧
+      Memory.FramedTriple w s₀ (iterate (outerStep opProg) ⟨base, 2 ^ n / 2⟩ n 1)
+        (3 * 2 ^ (n - 1) * n) (Set.Ico base (base + 2 ^ n)) fun _ t =>
+          t.frontier = s₀.frontier ∧
+          ∀ k : Fin (2 ^ n), t.mem (base + k.val) =
+            (List.finRange n).foldl (tablePass opWord) t₀ k := by
+  have hfit_2n : Fits w (2 ^ n) := hfit_addr.of_le (Nat.le_add_left _ _)
+  let half := 2 ^ n / 2
+  refine Memory.FramedTriple.iterate (body := outerStep opProg)
+    (safe := OuterStepSafe opProg opSafe) (d := ⟨base, half⟩) (n := n) (c := 3 * 2 ^ (n - 1))
+    (a₀ := 1) (s := s₀) (S := Set.Ico base (base + 2 ^ n))
+    (fun i step t => step = 2 ^ i ∧ t.frontier = s₀.frontier ∧ ∀ k : Fin (2 ^ n),
+      t.mem (base + k.val) = ((List.finRange n).take i).foldl (tablePass opWord) t₀ k)
+    ⟨rfl, rfl, harr⟩
+    (fun i hi step s ⟨hstep_eq, hs_fr, hs_arr⟩ _ => by
+      subst hstep_eq
+      have hhalf : half = 2 ^ (n - 1) := by
+        simpa only [pow_one] using Nat.pow_div (show 1 ≤ n by omega) (show 0 < 2 by norm_num)
+      obtain ⟨hpass_safe, hpass⟩ := passProg_spec (w := w) (base := base) opWord _ ⟨i, hi⟩ Pval
+        hop_exec (fun k => hP_fold i (Nat.le_of_lt hi) k) s (by omega) hfit_addr hs_arr
+      have hfit_step2 : Fits w (2 ^ i + 2 ^ i) := hfit_2n.of_le (by
+        rw [← two_mul, ← pow_succ']; exact Nat.pow_le_pow_right (by norm_num) hi)
+      refine ⟨by simpa only [OuterStepSafe, hhalf] using And.intro hpass_safe hfit_step2, ?_⟩
+      simp only [outerStep, hhalf]
+      refine (Memory.FramedTriple.call hpass subset_rfl fun _ t ht _ =>
+        Memory.FramedTriple.pure (c := 0) ⟨by ring, ht.1.trans hs_fr, fun k => ?_⟩).mono
+          (Nat.add_zero _).le fun _ _ => id
+      rw [ht.2 k, List.take_succ_finRange hi, List.foldl_append]
+      rfl)
+    fun _ t ⟨_, ht_fr, hs'⟩ _ =>
+      ⟨ht_fr, fun k => by rw [hs' k, List.take_of_length_le (by simp)]⟩
 
 private theorem butterflyProg_spec {w n : ℕ}
     {opProg : ℕ × ℕ → Memory.Prog ℕ} {opSafe : ℕ → ℕ × ℕ → Memory.State → Prop}
@@ -610,47 +680,27 @@ private theorem butterflyProg_spec {w n : ℕ}
   have hfit_2 : Fits w 2 := hfit_addr.of_le (Nat.le_add_right _ _)
   obtain ⟨hp_safe, hp⟩ := pow2Prog_spec n s₀ hfit_2n
   let s₂ : Memory.State := ⟨Function.update s₀.mem 1 (2 ^ n), s₀.frontier⟩
-  let half := 2 ^ n / 2
-  obtain ⟨hit_safe, hloop⟩ := Memory.FramedTriple.iterate (body := outerStep opProg)
-    (safe := OuterStepSafe opProg opSafe) (d := half) (n := n) (c := 3 * 2 ^ (n - 1)) (a₀ := 1)
-    (s := s₂) (S := {x | 2 ≤ x}) (Q := fun _ t => t.mem 1 = 2 ^ n ∧
-      ∀ k : Fin (2 ^ n), t.mem (2 + k.val) = (List.finRange n).foldl (tablePass opWord) t₀ k)
-    (fun i step t => step = 2 ^ i ∧ ∀ k : Fin (2 ^ n),
-      t.mem (2 + k.val) = ((List.finRange n).take i).foldl (tablePass opWord) t₀ k)
-    ⟨rfl, fun k => (Function.update_of_ne (by omega) _ _).trans (harr k)⟩
-    (fun i hi step s ⟨hstep_eq, hs_arr⟩ ⟨hs_fr, _⟩ => by
-      subst hstep_eq
-      have hhalf : half = 2 ^ (n - 1) := by
-        simpa only [pow_one] using Nat.pow_div (show 1 ≤ n by omega) (show 0 < 2 by norm_num)
-      obtain ⟨hpass_safe, hpass⟩ := passProg_spec (w := w) opWord _ ⟨i, hi⟩ Pval hop_exec
-        (fun k => hP_fold i (Nat.le_of_lt hi) k) s (by dsimp only [s₂] at hs_fr; omega)
-        hfit_addr hs_arr
-      have hfit_step2 : Fits w (2 ^ i + 2 ^ i) := hfit_2n.of_le (by
-        rw [← two_mul, ← pow_succ']; exact Nat.pow_le_pow_right (by norm_num) hi)
-      refine ⟨by simpa only [OuterStepSafe, hhalf] using And.intro hpass_safe hfit_step2, ?_⟩
-      simp only [outerStep, hhalf]
-      refine (Memory.FramedTriple.call hpass subset_rfl fun _ t hs' _ =>
-        Memory.FramedTriple.pure (c := 0) ⟨by ring, fun k => ?_⟩).mono (Nat.add_zero _).le
-          fun _ _ => id
-      rw [hs' k, List.take_succ_finRange hi, List.foldl_append]
-      rfl)
-    fun _ t ⟨_, hs'⟩ ⟨_, hframe⟩ =>
-      ⟨(hframe 1 (by dsimp only [s₂]; omega) (by simp)).trans
-        (Function.update_self 1 (2 ^ n) s₀.mem), fun k => by
-          rw [hs' k, List.take_of_length_le (by simp)]⟩
+  obtain ⟨hit_safe, hloop⟩ := butterflyLoop_spec (w := w) (base := 2) opWord Pval t₀ hop_exec
+    hP_fold s₂ hfr hfit_addr (fun k => (Function.update_of_ne (by omega) _ _).trans (harr k))
   have hp_post := hp.post
   rw [clientResult_width, clientState_width] at hp_post
-  refine ⟨⟨hfit_2, hp_safe, by simpa only [hp_post.1, hp_post.2, half, s₂] using hit_safe⟩, ?_⟩
+  refine ⟨⟨hfit_2, hp_safe, by simpa only [hp_post.1, hp_post.2, s₂] using hit_safe⟩, ?_⟩
   have h2le : 2 ^ (n - 1) ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) (Nat.sub_le n 1)
   have hmul : 3 * 2 ^ (n - 1) * n ≤ 3 * n * 2 ^ n :=
     (Nat.mul_right_comm 3 _ n).trans_le (Nat.mul_le_mul_left _ h2le)
   unfold butterflyProg
   refine (Memory.FramedTriple.call_eq hp (Set.empty_subset _)
     (Memory.FramedTriple.write_bind_of_mem (by omega) hfit_2n (by simp)
-      (Memory.FramedTriple.call hloop (fun x hx => by region_omega) fun _ t h _ =>
+      (Memory.FramedTriple.call hloop (fun x hx => by
+          simp only [Set.mem_Ico, Set.mem_ofPred_eq] at hx ⊢
+          omega)
+        fun _ t h ⟨_, hframe⟩ =>
         Memory.FramedTriple.pure (c := 0) ⟨?_, ?_⟩))).mono (by omega) fun _ _ => id
-  · rw [outputList_eq_iff]
-    refine ⟨by simp [h.1], fun k => ?_⟩
+  · have hmem1 : t.mem 1 = 2 ^ n :=
+      (hframe 1 (by dsimp only [s₂]; omega) (by simp)).trans
+        (Function.update_self 1 (2 ^ n) s₀.mem)
+    rw [outputList_eq_iff]
+    refine ⟨by simp [hmem1], fun k => ?_⟩
     have hk_lt : k.val < 2 ^ n := by simpa using k.isLt
     change t.mem (1 + 1 + k.val) =
       (List.ofFn ((List.finRange n).foldl (tablePass opWord) t₀))[k.val]
@@ -871,6 +921,104 @@ private theorem init_mem_entry {xs : List ℕ} (n : ℕ) (hxs : xs.length = 2 ^ 
   rw [show 2 + k.val = (k.val + 1) + 1 by omega, Data.init_mem_succ, List.getD_cons_succ,
     List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]
   rfl
+
+/-! ## Reusable in-place unsigned binary Yates butterfly at an arbitrary base address -/
+
+public section
+
+/-- Arguments for running the in-place unsigned binary Yates butterfly on `2 ^ n` words starting
+at `base` with half-size `half = 2 ^ n / 2`. -/
+structure NatZetaAtArgs where
+  /-- Starting memory address of the `2 ^ n`-word table. -/
+  base : ℕ
+  /-- Number of binary coordinates `n`. -/
+  n : ℕ
+  /-- Half table size `2 ^ n / 2`. -/
+  half : ℕ
+
+/-- 3-word Word-RAM encoding of `NatZetaAtArgs`. -/
+word_enc_structure encNatZetaAtArgs : NatZetaAtArgs where
+  base : wordWords, n : wordWords, half : wordWords
+
+instance : WordEncoding NatZetaAtArgs := ⟨3, encNatZetaAtArgs⟩
+
+/-- In-place unsigned `ℕ` binary Yates butterfly transforming `2 ^ a.n` words starting at
+`a.base`. -/
+def natZetaAtProg (a : NatZetaAtArgs) : Memory.Prog ℕ := do
+  let _ ← iterate (outerStep natAddProg) ⟨a.base, a.half⟩ a.n 1
+  pure 0
+
+/-- Width-safety precondition for `natZetaAtProg`. -/
+def NatZetaAtSafe (w : ℕ) (a : NatZetaAtArgs) (s : Memory.State) : Prop :=
+  Fits w 1 ∧
+    iterationSafe (outerStep natAddProg)
+      (OuterStepSafe natAddProg (fun w d _ => Fits w (Prod.fst d + Prod.snd d)))
+      w ⟨a.base, a.half⟩ a.n 1 s
+
+/-- Exact Word-RAM realization certificate for `natZetaAtProg`. -/
+theorem natZetaAtProg_realizes :
+    Realizes .exact natZetaAtProg encNatZetaAtArgs wordWords NatZetaAtSafe (fun a _ => a.n) := by
+  unfold natZetaAtProg
+  realize [outerStep_realizes natAddProg_realizes]
+  · unfold NatZetaAtSafe at h; exact h.1
+  · unfold NatZetaAtSafe at h
+    exact iterationSafe_imp h.2 (fun _ => rfl) (fun _ _ hs => hs)
+  · simp only [iterationWork_zero]
+    exact le_rfl
+
+/-- Functional specification for `natZetaAtProg`: transforms `2 ^ n` words starting at `base` in
+place into their subset-zeta sums in `3 * 2 ^ (n - 1) * n` memory operations, leaving all addresses
+outside `[base, base + 2 ^ n)` and `frontier` unchanged. -/
+theorem natZetaAtProg_spec {w : ℕ} (base n bound : ℕ) (t₀ : Fin (2 ^ n) → ℕ)
+    (htotal : ∑ k : Fin (2 ^ n), t₀ k ≤ bound)
+    (s₀ : Memory.State) (hfr : base + 2 ^ n ≤ s₀.frontier)
+    (hfit_addr : Fits w (base + 2 ^ n)) (hfit_bound : Fits w (2 * bound))
+    (harr : ∀ k : Fin (2 ^ n), s₀.mem (base + k.val) = t₀ k) :
+    NatZetaAtSafe w ⟨base, n, 2 ^ n / 2⟩ s₀ ∧
+      Memory.FramedTriple w s₀ (natZetaAtProg ⟨base, n, 2 ^ n / 2⟩)
+        (3 * 2 ^ (n - 1) * n) (Set.Ico base (base + 2 ^ n)) fun _ t =>
+          t.frontier = s₀.frontier ∧
+          ∀ k : Fin (2 ^ n), t.mem (base + k.val) =
+            ∑ S ∈ (maskSet n k.val).powerset, t₀ (maskIndex S) := by
+  let I : NatInstance := ⟨n, Vector.ofFn t₀⟩
+  have hI_sum : I.totalSum ≤ bound := by
+    simpa [NatInstance.totalSum, I] using htotal
+  have hP_fold : ∀ m ≤ n, ∀ k,
+      ((List.finRange n).take m).foldl (tablePass (· + ·)) t₀ k ≤ bound := by
+    intro m _ k
+    have heq := foldl_yatesPass_eq_of_fn (1 : ℕ) (fun S => I.entries[(maskIndex S).val])
+      ((List.finRange n).take m) k
+    simp only [one_smul] at heq
+    have hbase :
+        (fun x : Fin (2 ^ n) => I.entries[(maskIndex (maskSet n x.val)).val]) = t₀ := by
+      funext x
+      simp [I]
+    rw [hbase] at heq
+    rw [heq]
+    exact (nat_yatesTransform_le I ((List.nodup_finRange n).take) k).trans hI_sum
+  obtain ⟨hsafe, hloop⟩ := butterflyLoop_spec (w := w) (base := base)
+    (opProg := natAddProg) (opSafe := fun w d _ => Fits w (Prod.fst d + Prod.snd d)) (· + ·)
+    (fun v => v ≤ bound) t₀
+    (fun s u v hu hv => by
+      have hfit_uv : Fits w (u + v) := hfit_bound.of_le (by omega)
+      exact ⟨hfit_uv, hfit_uv, Memory.FramedTriple.pure ⟨rfl, rfl⟩⟩)
+    hP_fold s₀ hfr hfit_addr harr
+  have hfit1 : Fits w 1 := hfit_addr.of_le (by have := Nat.one_le_two_pow (n := n); omega)
+  refine ⟨⟨hfit1, hsafe⟩, ?_⟩
+  unfold natZetaAtProg
+  refine (Memory.FramedTriple.call hloop subset_rfl fun _ t ht _ =>
+    Memory.FramedTriple.pure (c := 0) ⟨ht.1, fun k => ?_⟩).mono (Nat.add_zero _).le fun _ _ => id
+  rw [ht.2 k]
+  have heq := foldl_yatesPass_eq_of_fn (1 : ℕ) (fun S => t₀ (maskIndex S)) (List.finRange n) k
+  simp only [one_smul] at heq
+  have hbase : (fun x : Fin (2 ^ n) => t₀ (maskIndex (maskSet n x.val))) = t₀ := by
+    funext x
+    simp
+  rw [hbase] at heq
+  rw [heq, yatesTransform_one_apply (List.nodup_finRange n) _ (by simp)]
+  rfl
+
+end
 
 /-! ## Public running-time theorems -/
 

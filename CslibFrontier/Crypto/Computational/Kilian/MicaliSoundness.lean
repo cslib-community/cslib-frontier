@@ -453,7 +453,7 @@ open Classical in
 /-- The Micali soundness execution as an `OracleComp (MicaliSpec α)` program: run the cheating
 prover `P` to obtain `(x, proof)`, run `micaliVerify V x proof`, and return `true` when `x ∉ L` and
 the verifier accepts. -/
-noncomputable def micaliSoundnessProg (V : PCPVerifier α) (L : Set α)
+@[expose] noncomputable def micaliSoundnessProg (V : PCPVerifier α) (L : Set α)
     (P : OracleComp (MicaliSpec α) (α × MicaliProof)) : OracleComp (MicaliSpec α) Bool := do
   let (x, proof) ← P
   let ok ← micaliVerify V x proof
@@ -489,7 +489,7 @@ theorem isCostBounded_micaliMTCost_micaliSoundnessProg (V : PCPVerifier α) (L :
 /-- The Micali ROM soundness experiment with `σ`-bit Merkle digests and `m` PCP repetitions: runs
 `micaliSoundnessProg V L P` against the shared lazy random oracle
 `RandomOracle.answer (micaliOracleDist V σ m)` starting from an empty cache. -/
-noncomputable def micaliSoundnessGame [DecidableEq α] (V : PCPVerifier α) (L : Set α)
+@[expose] noncomputable def micaliSoundnessGame [DecidableEq α] (V : PCPVerifier α) (L : Set α)
     (P : OracleComp (MicaliSpec α) (α × MicaliProof)) (σ m : ℕ) : PMF Bool :=
   (OracleComp.runWith (RandomOracle.answer (micaliOracleDist V σ m))
     (micaliSoundnessProg V L P) (fun _ => none)).map Prod.fst
