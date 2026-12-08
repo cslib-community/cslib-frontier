@@ -863,6 +863,7 @@ private lemma exists_sq_mod_ideal_box {m n : ℕ} {H : Fin m → Finset (Fin n)}
     simp only [List.mem_singleton] at hp
     subst hp
     refine ⟨ParitySystem.X_sq_sub_one_mem_toPolys (xorParitySystem H b) v, ?_⟩
+    dsimp only
     total_degree
   · simp only [List.map_singleton, List.sum_singleton, map_one, one_mul]
     have h14 : (C (1 / 2 : R) : MvPolynomial (Fin n) R) ^ 2 = C (1 / 4 : R) := by
@@ -916,6 +917,7 @@ private lemma exists_sq_mod_ideal_xorClause {m n : ℕ} {H : Fin m → Finset (F
     · refine ⟨ParitySystem.parityPoly_mem_toPolys (List.mem_ofFn.2 ⟨e, rfl⟩), ?_⟩
       have hpar_deg : pPar.totalDegree ≤ 3 :=
         (ParitySystem.totalDegree_parityPoly_le (H e) (b e)).trans (by rw [hk e])
+      dsimp only [Z]
       total_degree
   · rw [hHe, affineSub_xorClause_eq h12 h13 h23 A]
     simp only [errs, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]

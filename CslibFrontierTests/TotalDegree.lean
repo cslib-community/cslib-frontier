@@ -76,16 +76,41 @@ example [CommSemiring R] (p : MvPolynomial σ R) (h : ∀ q : MvPolynomial σ R,
 example [CommRing R] {n d k : ℕ} (i : σ) (s : Finset σ) (f : σ → MvPolynomial τ R)
     (hf : ∀ a ∈ s, (f a).totalDegree ≤ k) (g : ℕ → MvPolynomial σ R)
     (hg : ∀ r, (g r).totalDegree ≤ r) (p : MvPolynomial σ R) (hp : p.totalDegree ≤ d) :
-    let q := p - C (0 : R)
-    let pair := (C (1 : R), p)
-    q.totalDegree ≤ d ∧ (pair.1 * pair.2).totalDegree ≤ d ∧
+    (p - C (0 : R)).totalDegree ≤ d ∧
       (∏ a ∈ s, f a).totalDegree ≤ s.card * k ∧
       (∏ j : Fin n, (X j : MvPolynomial (Fin n) R)).totalDegree ≤ n ∧
       (X i : MvPolynomial σ R).totalDegree ≤ (i :: ([] : List σ)).length ∧
       (∑ j ∈ Finset.range (k + 1), (X (0 : Fin 1) : MvPolynomial (Fin 1) R) ^ j).totalDegree ≤ k ∧
       (∑ ab ∈ Finset.antidiagonal n, g ab.1 * g ab.2).totalDegree ≤ n ∧
-      (p ^ k).totalDegree ≤ k * p.totalDegree :=
-  ⟨by total_degree, by total_degree, by total_degree, by total_degree, by total_degree,
-    by total_degree, by total_degree, by total_degree⟩
+      (p ^ k).totalDegree ≤ k * p.totalDegree := by
+  refine ⟨?_, by total_degree, by total_degree, by total_degree, by total_degree,
+    by total_degree, by total_degree⟩
+  let q := p - C (0 : R)
+  let shift (a : MvPolynomial σ R) := a - C (0 : R)
+  have _ : (shift p).totalDegree ≤ d := by total_degree
+  change q.totalDegree ≤ d
+  total_degree
+
+example [CommSemiring R] (i j : σ) (s : Finset σ) (p : MvPolynomial σ R) (d : ℕ)
+    (f g : MvPolynomial σ R → MvPolynomial σ R) (u : σ → MvPolynomial σ R) (b : {x // x ∈ s} → ℕ)
+    (_ : ∀ q : MvPolynomial σ R, q.totalDegree ≤ q.totalDegree)
+    (_ : ∀ q, q.totalDegree ≤ (f q).totalDegree)
+    (_ : ∀ q, (f q).totalDegree ≤ (g q).totalDegree)
+    (_ : ∀ q, (g q).totalDegree ≤ (f q).totalDegree)
+    (_ : ∀ x (hx : x ∈ s), (u x).totalDegree ≤ b ⟨x, hx⟩)
+    (hfail : False ∨ p.totalDegree ≤ d) :
+    p.totalDegree ≤ d ∧ (p + 0).totalDegree ≤ p.totalDegree ∧
+      (X i * ∏ x ∈ s, u x).totalDegree ≤ 1 + (∏ x ∈ s, u x).totalDegree ∧
+      (X j * ∑ x ∈ s, u x).totalDegree ≤ 1 + (∑ x ∈ s, u x).totalDegree := by
+  refine ⟨?_, by total_degree, by total_degree, by total_degree⟩
+  fail_if_success total_degree
+  exact hfail.resolve_left False.elim
+
+example [CommSemiring R] (i j : σ) (p : MvPolynomial σ R) (d : ℕ)
+    (f g : MvPolynomial σ R → MvPolynomial σ R)
+    (_ : ∀ q, (f q).totalDegree ≤ q.totalDegree)
+    (_ : ∀ q, (g q).totalDegree ≤ (f q).totalDegree) (_ : p.totalDegree ≤ d) :
+    (f (X i + X j)).totalDegree ≤ 1 ∧ (g p).totalDegree ≤ d :=
+  ⟨by total_degree, by total_degree⟩
 
 end CslibFrontierTests.TotalDegree

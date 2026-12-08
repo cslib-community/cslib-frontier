@@ -107,7 +107,7 @@ private theorem zeroCenteredCharacteristicValue_eq {p n B : ℕ} [Fact p.Prime]
     (fun _ _ => hmul _) ?_ ?_
   · intro m _ hm
     total_degree
-    exact (Nat.add_le_add (Nat.mul_le_mul hm hvdeg) (totalDegree_jacobian_le d r hr)).trans hB
+    exact (Nat.add_le_add (Nat.mul_le_mul_right b hm) (totalDegree_jacobian_le d r hr)).trans hB
   · intro _ _
     exact criticalJacobianValue_cast F (fun _ => 0) (d + 1) u _ value hsmall hp hv
   · intro j _ _

@@ -16,7 +16,7 @@ public meta import Lean.Elab.Tactic.Omega
 
 `total_degree` reduces a goal `p.totalDegree ≤ d` structurally through `0`, `1`, `C`, `X`,
 `monomial`, `+`, `-`, unary `-`, `*`, `^`, `•`, `rename`, `map`, `Finset.sum`, and `Finset.prod`
-(expanding non-atomic local `let`/`set` bindings and core beta/pair projections), simplifying
+(expanding non-atomic local `let`/`set` bindings and core beta redexes), simplifying
 `0`/`1` bounds, instantiating local `totalDegree` hypotheses in nonlinear/indexed and quantified
 positions, and trying `omega` (with a `card`/`length`/`range`/`Finsupp` fallback) on each
 remaining `ℕ` obligation. Subterms whose `totalDegree` already appears in a local hypothesis stay
@@ -63,28 +63,24 @@ private meta def collectHypAtoms : MetaM (Array Expr) := do
 private meta def inAtoms (atoms : Array Expr) (p : Expr) : MetaM Bool :=
   atoms.anyM fun a => withNewMCtxDepth <| withTransparency .reducible (isDefEq a p)
 
-/-- Expand one layer of core beta/`letE`/`Prod.{fst,snd}` reduction or a local `let`/`set` binding,
-without unfolding global definitions. -/
+/-- Expand one layer of core beta/`letE` reduction or a local `let`/`set` binding, without
+unfolding global definitions. -/
 private meta def expandNonAtom? (p : Expr) : MetaM (Option Expr) := do
   let p' := (← whnfCore p).consumeMData
   if p' != p then return some p'
-  match_expr p with
-  | Prod.fst _ _ q => match_expr (← whnfCore q).consumeMData with
-    | Prod.mk _ _ a _ => return some a.consumeMData | _ => pure ()
-  | Prod.snd _ _ q => match_expr (← whnfCore q).consumeMData with
-    | Prod.mk _ _ _ b => return some b.consumeMData | _ => pure ()
-  | _ => pure ()
   if let .fvar id := p.getAppFn then
     if let some val := (← id.getDecl).value? then
       return some (val.beta p.getAppArgs).consumeMData
   return none
 
 /-- Find a local hypothesis proving `p.totalDegree ≤ b` (direct, quantified, or
-membership-guarded), without assigning outer metavariables or replacing terms in `avoid`. -/
-private meta def lookupLocalBound? (p : Expr) (avoid : Array Expr) :
-    MetaM (Option (Expr × Expr)) := do
+membership-guarded), without assigning outer metavariables or replacing terms in `avoid`.
+Prefers non-`totalDegree` bounds and skips self-equal or already-visited `totalDegree` bounds. -/
+private meta def lookupLocalBound? (p : Expr) (avoid : Array Expr) (allowTdRhs : Bool := true)
+    (seen : Array Expr := #[]) : MetaM (Option (Expr × Expr)) := do
   if ← inAtoms avoid p then return none
   let lctx ← getLCtx
+  let mut tdFallback : Option (Expr × Expr) := none
   for decl? in lctx.decls.toArray.reverse do
     let some d := decl? | continue
     if d.isImplementationDetail || d.isAuxDecl then continue
@@ -102,15 +98,21 @@ private meta def lookupLocalBound? (p : Expr) (avoid : Array Expr) :
         else
           guard (← isProp ty)
           guard (← lctx.anyM fun h => do
-            if h.isImplementationDetail then return false
+            if h.isImplementationDetail || h.isAuxDecl then return false
             return (← observing? do
               guard (← isDefEq (← instantiateMVars h.type) ty)
               guard (← isDefEq mv h.toExpr)).isSome)
       let rhs' ← instantiateMVars rhs
       let pf ← instantiateMVars (mkAppN d.toExpr mvs)
       guard (!rhs'.hasMVar && !pf.hasMVar)
-      return (rhs', pf)) then return some res
-  return none
+      if let some (_, _, _, q') := totalDegreeInfo? rhs' then
+        guard allowTdRhs
+        guard !(← withTransparency .reducible (isDefEq q' p))
+        guard !(← inAtoms seen q')
+      return (rhs', pf)) then
+      if (totalDegreeInfo? res.1).isNone then return some res
+      if tdFallback.isNone then tdFallback := some res
+  return tdFallback
 
 /-- Peel a degree-preserving unary wrapper (`-a`, `c • a`, `rename f a`, `map φ a`), returning
 `(inner, combinerName, stepProof)`. -/
@@ -136,112 +138,121 @@ private meta def peelUnary? (p : Expr) : MetaM (Option (Expr × Name × Expr)) :
     | _ => return none
   | _ => return none
 
-private meta def simplifyMulBound (a b pf : Expr) : MetaM (Expr × Expr × Bool) := do
-  let fold r lem arg := return (r, ← mkAppM ``le_of_le_of_eq #[pf, ← mkAppM lem #[arg]], true)
+private meta def simplifyMulBound (a b pf : Expr) : MetaM (Expr × Expr × Bool × Bool) := do
+  let fold r lem arg :=
+    return (r, ← mkAppM ``le_of_le_of_eq #[pf, ← mkAppM lem #[arg]], true, false)
   match natVal? a, natVal? b with
   | some 0, _ => fold (mkNatLit 0) ``Nat.zero_mul b
   | _, some 0 => fold (mkNatLit 0) ``Nat.mul_zero a
   | some 1, _ => fold b ``Nat.one_mul b
   | _, some 1 => fold a ``Nat.mul_one a
-  | _, _ => return (← mkAppM ``HMul.hMul #[a, b], pf, true)
+  | _, _ => return (← mkAppM ``HMul.hMul #[a, b], pf, true, false)
 
 private meta def combineAddSub (rawLem leLem : Name) (a b da pa db pb : Expr) :
-    MetaM (Expr × Expr × Bool) := do
+    MetaM (Expr × Expr × Bool × Bool) := do
   if natVal? da == some 0 then
-    return (db, ← mkAppM leLem #[← mkAppM ``le_trans #[pa, ← mkAppM ``Nat.zero_le #[db]], pb], true)
+    return (db, ← mkAppM leLem #[← mkAppM ``le_trans #[pa, ← mkAppM ``Nat.zero_le #[db]], pb],
+      true, false)
   else if natVal? db == some 0 then
-    return (da, ← mkAppM leLem #[pa, ← mkAppM ``le_trans #[pb, ← mkAppM ``Nat.zero_le #[da]]], true)
+    return (da, ← mkAppM leLem #[pa, ← mkAppM ``le_trans #[pb, ← mkAppM ``Nat.zero_le #[da]]],
+      true, false)
   else if da == db then
-    return (da, ← mkAppM leLem #[pa, pb], true)
+    return (da, ← mkAppM leLem #[pa, pb], true, false)
   else
     let pf ← mkAppM ``le_trans #[← mkAppM rawLem #[a, b], ← mkAppM ``max_le_max #[pa, pb]]
-    return (← mkAppM ``Max.max #[da, db], pf, true)
+    return (← mkAppM ``Max.max #[da, db], pf, true, false)
 
-/-- Synthesize `(bound, proof, changed)` with `proof : p.totalDegree ≤ bound`. -/
-private meta partial def boundOf (atoms avoid : Array Expr) (useHypBounds : Bool)
-    (R σ inst : Expr) (allowAtom : Bool) (p : Expr) : MetaM (Expr × Expr × Bool) := do
+/-- Synthesize `(bound, proof, changed, fromTdLookup)` with `proof : p.totalDegree ≤ bound`. -/
+private meta partial def boundOf (atoms avoid seen : Array Expr) (useHypBounds allowTdRhs : Bool)
+    (R σ inst : Expr) (allowAtom : Bool) (p : Expr) : MetaM (Expr × Expr × Bool × Bool) := do
   let p := p.consumeMData
-  let mkAtom : MetaM (Expr × Expr × Bool) := do
+  let mkAtom : MetaM (Expr × Expr × Bool × Bool) := do
     if useHypBounds then
-      if let some (b, pf) ← lookupLocalBound? p avoid then return (b, pf, true)
+      if let some (b, pf) ← lookupLocalBound? p avoid allowTdRhs seen then
+        return (b, pf, true, (totalDegreeInfo? b).isSome)
     let td ← mkAppOptM ``MvPolynomial.totalDegree #[some R, some σ, some inst, some p]
-    return (td, ← mkAppM ``le_refl #[td], false)
+    return (td, ← mkAppM ``le_refl #[td], false, false)
   if allowAtom then
     if ← inAtoms atoms p then return ← mkAtom
   if let some (a, comb, h) ← peelUnary? p then
     let (R', σ', inst') :=
       match (← inferType h).le?.bind fun (_, _, rhs) => totalDegreeInfo? rhs with
       | some (R', σ', inst', _) => (R', σ', inst') | none => (R, σ, inst)
-    let (da, pa, _) ← boundOf atoms avoid useHypBounds R' σ' inst' true a
-    return (da, ← mkAppM comb #[h, pa], true)
+    let (da, pa, _, _) ← boundOf atoms avoid seen useHypBounds allowTdRhs R' σ' inst' true a
+    return (da, ← mkAppM comb #[h, pa], true, false)
   if let some k := natVal? p then
     if k == 0 || k == 1 then
       let lem := if k == 0 then ``MvPolynomial.totalDegree_zero else ``MvPolynomial.totalDegree_one
       let eq ← mkAppOptM lem #[some R, some σ, some inst]
-      return (mkNatLit 0, ← mkAppM ``le_of_eq #[eq], true)
-  let fallback : MetaM (Expr × Expr × Bool) := do
-    if let some (b, pf) ← lookupLocalBound? p avoid then return (b, pf, true)
+      return (mkNatLit 0, ← mkAppM ``le_of_eq #[eq], true, false)
+  let fallback : MetaM (Expr × Expr × Bool × Bool) := do
+    if let some (b, pf) ← lookupLocalBound? p avoid allowTdRhs seen then
+      return (b, pf, true, (totalDegreeInfo? b).isSome)
     if let some p' ← expandNonAtom? p then
-      return ← boundOf atoms avoid useHypBounds R σ inst true p'
+      return ← boundOf atoms avoid seen useHypBounds allowTdRhs R σ inst true p'
     mkAtom
   match_expr p with
   | MvPolynomial.X _ _ _ i =>
     let pf ← mkAppOptM ``MvPolynomial.totalDegree_X_le #[some σ, some R, some inst, some i]
-    return (mkNatLit 1, pf, true)
+    return (mkNatLit 1, pf, true, false)
   | HAdd.hAdd _ _ _ _ a b =>
-    let (da, pa, _) ← boundOf atoms avoid useHypBounds R σ inst true a
-    let (db, pb, _) ← boundOf atoms avoid useHypBounds R σ inst true b
+    let (da, pa, _, _) ← boundOf atoms avoid seen useHypBounds allowTdRhs R σ inst true a
+    let (db, pb, _, _) ← boundOf atoms avoid seen useHypBounds allowTdRhs R σ inst true b
     combineAddSub ``MvPolynomial.totalDegree_add ``MvPolynomial.totalDegree_add_le a b da pa db pb
   | HSub.hSub _ _ _ _ a b =>
-    let (da, pa, _) ← boundOf atoms avoid useHypBounds R σ inst true a
-    let (db, pb, _) ← boundOf atoms avoid useHypBounds R σ inst true b
+    let (da, pa, _, _) ← boundOf atoms avoid seen useHypBounds allowTdRhs R σ inst true a
+    let (db, pb, _, _) ← boundOf atoms avoid seen useHypBounds allowTdRhs R σ inst true b
     combineAddSub ``MvPolynomial.totalDegree_sub ``MvPolynomial.totalDegree_sub_le a b da pa db pb
   | HMul.hMul _ _ _ _ a b =>
-    let (da, pa, _) ← boundOf atoms avoid useHypBounds R σ inst true a
-    let (db, pb, _) ← boundOf atoms avoid useHypBounds R σ inst true b
+    let (da, pa, _, _) ← boundOf atoms avoid seen useHypBounds allowTdRhs R σ inst true a
+    let (db, pb, _, _) ← boundOf atoms avoid seen useHypBounds allowTdRhs R σ inst true b
     let pf ← mkAppM ``MvPolynomial.totalDegree_mul_le #[pa, pb]
     if natVal? da == some 0 then
-      return (db, ← mkAppM ``le_of_le_of_eq #[pf, ← mkAppM ``Nat.zero_add #[db]], true)
+      return (db, ← mkAppM ``le_of_le_of_eq #[pf, ← mkAppM ``Nat.zero_add #[db]], true, false)
     else if natVal? db == some 0 then
-      return (da, ← mkAppM ``le_of_le_of_eq #[pf, ← mkAppM ``Nat.add_zero #[da]], true)
-    else return (← mkAppM ``HAdd.hAdd #[da, db], pf, true)
+      return (da, ← mkAppM ``le_of_le_of_eq #[pf, ← mkAppM ``Nat.add_zero #[da]], true, false)
+    else return (← mkAppM ``HAdd.hAdd #[da, db], pf, true, false)
   | HPow.hPow _ _ _ _ a n =>
-    let (da, pa, ch) ← boundOf atoms avoid useHypBounds R σ inst true a
+    let (da, pa, ch, _) ← boundOf atoms avoid seen useHypBounds allowTdRhs R σ inst true a
     let (da, pa) ← if ch then pure (da, pa) else
-      pure <| (← lookupLocalBound? a avoid).getD (da, pa)
+      pure <| (← lookupLocalBound? a avoid allowTdRhs seen).getD (da, pa)
     let pf ← mkAppM ``le_trans
       #[← mkAppM ``MvPolynomial.totalDegree_pow #[a, n], ← mkAppM ``Nat.mul_le_mul_left #[n, pa]]
     simplifyMulBound n da pf
   | Finset.prod _ _ _ s f =>
     let .forallE n iTy _ bi ← whnfForall (← inferType f) | return ← fallback
-    withLocalDecl n bi iTy fun i => do
+    let res? ← withLocalDecl n bi iTy fun i => do
       withLocalDeclD `hi (← mkAppM ``Membership.mem #[s, i]) fun hi => do
-        let (di, pi, _) ← boundOf atoms avoid true R σ inst true (f.beta #[i])
+        let (di, pi, _, _) ← boundOf atoms avoid seen true allowTdRhs R σ inst true (f.beta #[i])
+        let di ← instantiateMVars di
+        if di.containsFVar hi.fvarId! then return none
         let hfun ← mkLambdaFVars #[i, hi] pi
         if !di.containsFVar i.fvarId! then
           let pf ← mkAppM ``MvPolynomial.totalDegree_finsetProd_le_card_mul #[hfun]
-          simplifyMulBound (← mkAppM ``Finset.card #[s]) di pf
+          return some (← simplifyMulBound (← mkAppM ``Finset.card #[s]) di pf)
         else
-          return (← mkAppM ``Finset.sum #[s, ← mkLambdaFVars #[i] di],
-            ← mkAppM ``MvPolynomial.totalDegree_finsetProd_le #[hfun], true)
+          return some (← mkAppM ``Finset.sum #[s, ← mkLambdaFVars #[i] di],
+            ← mkAppM ``MvPolynomial.totalDegree_finsetProd_le #[hfun], true, false)
+    if let some res := res? then return res else fallback
   | Finset.sum _ _ _ s f =>
     let .forallE n iTy _ bi ← whnfForall (← inferType f) | return ← fallback
-    withLocalDecl n bi iTy fun i => do
+    let res? ← withLocalDecl n bi iTy fun i => do
       withLocalDeclD `hi (← mkAppM ``Membership.mem #[s, i]) fun hi => do
-        let (di, pi, _) ← boundOf atoms avoid true R σ inst true (f.beta #[i])
-        if !di.containsFVar i.fvarId! then
-          return (di, ← mkAppM ``MvPolynomial.totalDegree_finsetSum_le
-            #[← mkLambdaFVars #[i, hi] pi], true)
-        else return ← mkAtom
+        let (di, pi, _, _) ← boundOf atoms avoid seen true allowTdRhs R σ inst true (f.beta #[i])
+        let di ← instantiateMVars di
+        if di.containsFVar i.fvarId! || di.containsFVar hi.fvarId! then return none
+        return some (di, ← mkAppM ``MvPolynomial.totalDegree_finsetSum_le
+          #[← mkLambdaFVars #[i, hi] pi], true, false)
+    if let some res := res? then return res else fallback
   | DFunLike.coe _ _ _ _ fn arg =>
     match_expr fn.consumeMData with
     | MvPolynomial.C _ _ _ =>
       let eq ← mkAppOptM ``MvPolynomial.totalDegree_C #[some R, some σ, some inst, some arg]
-      return (mkNatLit 0, ← mkAppM ``le_of_eq #[eq], true)
+      return (mkNatLit 0, ← mkAppM ``le_of_eq #[eq], true, false)
     | MvPolynomial.monomial _ _ _ s =>
       let pf ← mkAppM ``MvPolynomial.totalDegree_monomial_le #[s, arg]
       let some (_, _, b) := (← inferType pf).le? | return ← mkAtom
-      return (b, pf, true)
+      return (b, pf, true, false)
     | _ => fallback
   | _ => fallback
 
@@ -271,23 +282,22 @@ private meta def assignStep (g : MVarId) (combName : Name) (stepPf newLhs rhs : 
   g.assign (← mkAppM combName #[stepPf, g'])
   return g'.mvarId!
 
-private meta partial def reduceLeGoal (atoms avoid : Array Expr) (allowAtom : Bool) (g : MVarId) :
-    TacticM (List MVarId × Bool) := g.withContext do
+private meta partial def reduceLeGoal (atoms avoid seen : Array Expr) (allowAtom : Bool)
+    (tdFuel : ℕ) (g : MVarId) : TacticM (List MVarId × Bool) := g.withContext do
   let target := (← instantiateMVars (← g.getType)).consumeMData
   let some (_, lhs, rhs) := target.le? | return ([g], false)
   let some (R, σ, inst, p) := totalDegreeInfo? lhs | return ([g], false)
+  let finish (g : MVarId) : TacticM (List MVarId × Bool) := do
+    let rem ← tryCloseNatGoal g; return (rem, rem.isEmpty)
   if ← inAtoms atoms p then
-    let rem ← tryCloseNatGoal g
-    if rem.isEmpty || allowAtom then return (rem, rem.isEmpty)
+    let (rem, done) ← finish g
+    if done || allowAtom then return (rem, done)
   let recurse (gs : List MVarId) : TacticM (List MVarId × Bool) := do
     let mut out : List MVarId := []
-    for sg in gs do
-      let (rem, _) ← reduceLeGoal atoms avoid true sg
-      out := out ++ rem
+    for sg in gs do out := out ++ (← reduceLeGoal atoms avoid seen true tdFuel sg).1
     return (out, true)
   if let some (a, comb, h) ← peelUnary? p then
-    let td ← mkAppM ``MvPolynomial.totalDegree #[a]
-    return ← recurse [← assignStep g comb h td rhs]
+    return ← recurse [← assignStep g comb h (← mkAppM ``MvPolynomial.totalDegree #[a]) rhs]
   match_expr p with
   | HAdd.hAdd _ _ _ _ _ _ => recurse (← g.applyConst ``MvPolynomial.totalDegree_add_le)
   | HSub.hSub _ _ _ _ _ _ => recurse (← g.applyConst ``MvPolynomial.totalDegree_sub_le)
@@ -299,22 +309,25 @@ private meta partial def reduceLeGoal (atoms avoid : Array Expr) (allowAtom : Bo
       let s ← saveState
       let newTd ← mkAppOptM ``MvPolynomial.totalDegree #[some R, some σ, some inst, some p']
       let g' ← g.replaceTargetDefEq (← mkAppM ``LE.le #[newTd, rhs])
-      let (rem, prog) ← reduceLeGoal atoms avoid allowAtom g'
+      let (rem, prog) ← reduceLeGoal atoms avoid seen allowAtom tdFuel g'
       if prog then return (rem, true)
       restoreState s
-    let (bound, pf, changed) ← boundOf atoms avoid false R σ inst false p
-    if !changed then
-      let rem ← tryCloseNatGoal g
-      return (rem, rem.isEmpty)
-    let g' ← assignStep g ``le_trans pf bound rhs
-    if (totalDegreeInfo? bound).isSome then return ← recurse [g']
-    return (← tryCloseNatGoal g', true)
+    let (bound, pf, changed, fromTdLookup) ←
+      boundOf atoms avoid seen false (tdFuel > 0) R σ inst false p
+    if !changed then return ← finish g
+    if (totalDegreeInfo? bound).isSome then
+      let s ← saveState
+      let g' ← assignStep g ``le_trans pf bound rhs
+      if tdFuel == 0 then return (← tryCloseNatGoal g', true)
+      let (rem, prog) ← reduceLeGoal atoms avoid (seen.push p) true (tdFuel - 1) g'
+      if !fromTdLookup || prog then return (rem, true)
+      restoreState s; return ← finish g
+    return (← tryCloseNatGoal (← assignStep g ``le_trans pf bound rhs), true)
 
 /-- Reduce a `MvPolynomial.totalDegree` upper-bound goal `p.totalDegree ≤ d` structurally through
 `0`, `1`, `C`, `X`, `monomial`, `+`, `-`, unary `-`, `*`, `^`, `•`, `rename`, `map`, `Finset.sum`,
-and `Finset.prod` (expanding non-atomic local `let`/`set` bindings and core beta/pair
-projections), then attempt `omega` (with a `card`/`length`/`range`/`Finsupp` fallback) on each
-remaining `ℕ` bound.
+and `Finset.prod` (expanding non-atomic local `let`/`set` bindings and core beta redexes), then
+attempt `omega` (with a `card`/`length`/`range`/`Finsupp` fallback) on each remaining `ℕ` bound.
 
 Subterms whose `totalDegree` already appears in a local hypothesis stay atomic so context bounds
 are preserved; in nonlinear/indexed and quantified positions, matching local hypotheses are
@@ -331,7 +344,7 @@ elab_rules : tactic
     let some _ := totalDegreeInfo? lhs
       | throwError "total_degree expects `p.totalDegree ≤ d`, got{indentExpr target}"
     let (rem, progress) ←
-      reduceLeGoal (← collectHypAtoms) (← collectTotalDegreeArgs rhs) false g
+      reduceLeGoal (← collectHypAtoms) (← collectTotalDegreeArgs rhs) #[] false 4 g
     unless progress do
       throwError "total_degree: nothing to decompose in{indentExpr target}"
     replaceMainGoal rem

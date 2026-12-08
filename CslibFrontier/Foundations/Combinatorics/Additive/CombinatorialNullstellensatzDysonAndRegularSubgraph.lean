@@ -1430,11 +1430,9 @@ private theorem dysonForbiddenPoly_top_degree_and_coeff {R : Type u} [CommRing R
   have hinner_deg : ∀ (H : Fin n → Fin n → MvPolynomial (Fin n) R),
       (∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (H i j).totalDegree ≤ a i) →
       ∀ i : Fin n, (∏ j ∈ Finset.univ.erase i, H i j).totalDegree ≤ (n - 1) * a i :=
-    fun H hH i =>
-      (MvPolynomial.totalDegree_finsetProd _ _).trans <|
-        (Finset.sum_le_sum fun j hj => hH i j hj).trans_eq <| by
-          rw [Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ i),
-            Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+    fun H hH i => by
+      total_degree
+      rw [Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ, Fintype.card_fin]
   refine ⟨(MvPolynomial.totalDegree_finsetProd _ _).trans <|
       (Finset.sum_le_sum fun i _ => hinner_deg F hF_deg i).trans_eq (Finset.mul_sum _ _ _).symm,
     fun m hm => ?_⟩

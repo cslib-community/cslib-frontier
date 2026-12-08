@@ -238,9 +238,7 @@ theorem card_weightedPolyRestrictedSumset_ge {K : Type*} [Field K] [DecidableEq 
   let E : Finset K := weightedPolyRestrictedSumset α A Q
   have hE_le : E.card ≤ N := by dsimp only [E]; omega
   let L : MvPolynomial (Fin k) K := ∑ i : Fin k, MvPolynomial.C (α i) * MvPolynomial.X i
-  have hL : L.totalDegree ≤ 1 := by
-    dsimp only [L]
-    total_degree
+  have hL : L.totalDegree ≤ 1 := by total_degree
   obtain ⟨R, hprod_add, hR⟩ := prod_add_C_eq_prod_add_rem E (fun _ => L) (fun _ _ => hL) (- ·)
   have hprod : (∏ e ∈ E, (L - MvPolynomial.C e)) = L ^ E.card + R := by
     have hcongr : (∏ e ∈ E, (L - MvPolynomial.C e)) = ∏ e ∈ E, (L + MvPolynomial.C (-e)) :=
@@ -260,7 +258,6 @@ theorem card_weightedPolyRestrictedSumset_ge {K : Type*} [Field K] [DecidableEq 
     rcases hR with rfl | hRdeg
     · exact Or.inl rfl
     · right
-      have := Nat.mul_le_mul_left (N - E.card) hL
       have h2 : (R * L ^ (N - E.card) * Q).totalDegree ≤
           R.totalDegree + (N - E.card) + Q.totalDegree := by total_degree
       omega

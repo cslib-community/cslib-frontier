@@ -639,11 +639,11 @@ theorem totalDegree_coeff_parityFactor_le {σ R : Type*} [CommRing R] (ℓ : ℕ
     ((parityFactor ℓ y).coeff s).totalDegree ≤ d + 2 * d * s := by
   rw [coeff_parityFactor]
   split_ifs with hs
-  · have := totalDegree_evalInt_of_natDegree_le_one (natDegree_parityBaseDigit_le ℓ s) hy
-    have := totalDegree_evalInt_hPoly_le hy
-    total_degree
-    linarith
-  · total_degree
+  · exact (MvPolynomial.totalDegree_mul _ _).trans (add_le_add
+      (totalDegree_evalInt_of_natDegree_le_one (natDegree_parityBaseDigit_le ℓ s) hy)
+      ((MvPolynomial.totalDegree_pow _ s).trans
+        ((Nat.mul_le_mul_left s (totalDegree_evalInt_hPoly_le hy)).trans_eq (by ring))))
+  · simp only [MvPolynomial.totalDegree_zero, zero_le]
 
 /-- Graded total-degree bounds `totalDegree (coeff s) ≤ M + 2 * d * s` add in the offset `M`
 under multiplication in `(MvPolynomial σ R)[X]`. -/
@@ -653,8 +653,8 @@ theorem totalDegree_coeff_mul_le {σ R : Type*} [CommRing R] {P Q : (MvPolynomia
     (hQ : ∀ s, (Q.coeff s).totalDegree ≤ M₂ + 2 * d * s) (s : ℕ) :
     ((P * Q).coeff s).totalDegree ≤ (M₁ + M₂) + 2 * d * s := by
   rw [coeff_mul]
-  total_degree
-  rename_i ij hij
+  refine (MvPolynomial.totalDegree_finsetSum _ _).trans (Finset.sup_le fun ij hij =>
+    (MvPolynomial.totalDegree_mul _ _).trans ?_)
   linarith [hP ij.1, hQ ij.2, congr_arg (2 * d * ·) (mem_antidiagonal.1 hij)]
 
 /-- **Lemma 5.2 (graded total-degree bound)**: if every `y i` (`i ∈ I`) has multivariate total
