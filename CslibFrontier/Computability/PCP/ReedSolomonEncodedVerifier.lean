@@ -21,7 +21,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
 
 /-!
 # The assembled encoded additive Reed–Solomon verifier
@@ -145,8 +144,9 @@ def reedSolomonEncodedOracleCheckOnTapeShifted {Op : Type} (inputChannel proofCh
   checkEncodedOnTapeWithTransform inputChannel proofChannel width table parent tape
     (powerShiftWord width table exponent)
 
-/-- Check the original word and its monomial multiple on the same tape. Only when the original
-check accepts does the second check read its proof channel. -/
+/-- Check the original word and its monomial multiple on the same tape. This is the additive
+lower-degree construction in the proof of [BenSassonSudan2008], Proposition 6.14, §6.5,
+pp. 594–595. Only when the original check accepts does the second check read its proof channel. -/
 def reedSolomonEncodedOracleCheckOnTapePaired {Op : Type}
     (inputChannel proofChannel shiftedProofChannel : Op) (width : ℕ)
     (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool)
@@ -964,27 +964,26 @@ private theorem exists_reedSolomon_close_of_shifted_rejection {Op : Type} {w k :
 private theorem le_paired_rejection (p q : PMF Bool) :
     let r := (p.bind fun b => if b then q else PMF.pure false) false
     p false ≤ r ∧ q false ≤ r := by
-  simp only [PMF.bind_apply, tsum_bool, Bool.false_eq_true, ite_false, ite_true, PMF.pure_apply,
-    mul_one]
-  refine ⟨le_self_add, ?_⟩
-  calc
-    q false = (p true + p false) * q false := by
-      rw [Probability.PMF.apply_true_add_apply_false, one_mul]
-    _ ≤ p false + p true * q false := by
-      rw [add_mul, add_comm]
-      exact add_le_add_left (mul_le_of_le_one_right' (PMF.coe_le_one _ _)) _
+  intro r
+  constructor
+  · rw [← PMF.bind_pure p]
+    exact Probability.PMF.bind_apply_mono_on_support p false fun b _ => by
+      cases b <;> simp [PMF.pure_apply]
+  · exact Probability.PMF.le_bind_apply_on_support p fun b _ => by
+      cases b <;> simp [PMF.pure_apply, PMF.coe_le_one]
 
 /-- Low rejection by the paired check on a uniform tape gives proximity to the smaller
 Reed–Solomon cutoff. The scaled rejection probability must be strictly below the relative
-distance of one more error than either budget. The budgets themselves must leave enough
-coordinates to identify the two approximating polynomials. -/
+threshold for one more than the error budget. Twice that budget must leave enough coordinates
+to identify the two approximating polynomials. This is the additive fixed-reply proximity
+step in the proof of [BenSassonSudan2008], Proposition 6.14, §6.5, pp. 594–595. -/
 theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw : 2 ≤ w)
     {table : List (List (List Bool))}
     (htable : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) table)
     {L : Submodule (ZMod 2) (BinaryField w)} (basis : Basis (Fin k) (ZMod 2) L)
     (inputChannel proofChannel shiftedProofChannel : Op) (exponent : ℕ)
-    (reply : Op × List Bool → List Bool) {errors shiftedErrors : ℕ}
-    (hbudget : errors + shiftedErrors + (Nat.card L / 8 + exponent) ≤ Nat.card L) :
+    (reply : Op × List Bool → List Bool) {errors : ℕ}
+    (hbudget : 2 * errors + (Nat.card L / 8 + exponent) ≤ Nat.card L) :
     let B := BinaryField.basis (by omega : w ≠ 0)
     let encode := BinaryField.fieldBits B
     let parent := List.ofFn (encode ∘ Subtype.val ∘ basis)
@@ -995,8 +994,7 @@ theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw
     let factor := (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5)
     factor * rejection (fun tape => reedSolomonEncodedOracleCheckOnTapePaired inputChannel
       proofChannel shiftedProofChannel w table parent tape exponent) <
-      min (((errors + 1 : ℕ) : ℝ≥0∞) / Nat.card L)
-        (((shiftedErrors + 1 : ℕ) : ℝ≥0∞) / Nat.card L) →
+      ((errors + 1 : ℕ) : ℝ≥0∞) / Nat.card L →
     ∃ codeword ∈ Code.reedSolomon Subtype.val (Nat.card L / 8 - exponent),
       Nat.card {z : L | word z ≠ codeword z} ≤ errors := by
   intro B encode parent word coins rejection factor hpaired
@@ -1023,10 +1021,10 @@ theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw
     exact le_paired_rejection _ _
   have horig : factor * rejection original < ((errors + 1 : ℕ) : ℝ≥0∞) / Nat.card L :=
     (mul_le_mul_of_nonneg_left (Probability.PMF.bind_apply_mono_on_support coins false
-      (fun tape _ => (hpointwise tape).1)) zero_le).trans_lt ((lt_min_iff.mp hpaired).1)
-  have hshift : factor * rejection shifted < ((shiftedErrors + 1 : ℕ) : ℝ≥0∞) / Nat.card L :=
+      (fun tape _ => (hpointwise tape).1)) zero_le).trans_lt hpaired
+  have hshift : factor * rejection shifted < ((errors + 1 : ℕ) : ℝ≥0∞) / Nat.card L :=
     (mul_le_mul_of_nonneg_left (Probability.PMF.bind_apply_mono_on_support coins false
-      (fun tape _ => (hpointwise tape).2)) zero_le).trans_lt ((lt_min_iff.mp hpaired).2)
+      (fun tape _ => (hpointwise tape).2)) zero_le).trans_lt hpaired
   let answer (q : Bool × List Bool) := reply (if q.1 then proofChannel else inputChannel, q.2)
   obtain ⟨u, hu, hdist⟩ := exists_reedSolomon_close_of_encoded_rejection hw htable basis answer
   change (Nat.card {z : L | word z ≠ u z} : ℝ≥0∞) / Nat.card L ≤
@@ -1043,7 +1041,7 @@ theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw
     inputChannel shiftedProofChannel exponent reply
   let shiftedWord := fun z : L => z.val ^ exponent * word z
   have hvError : (Nat.card {z : L | shiftedWord z ≠ v z} : ℝ≥0∞) / Nat.card L <
-      ((shiftedErrors + 1 : ℕ) : ℝ≥0∞) / Nat.card L := hshiftDist.trans_lt hshift
+      ((errors + 1 : ℕ) : ℝ≥0∞) / Nat.card L := hshiftDist.trans_lt hshift
   have le_of_relative {n e : ℕ}
       (h : (n : ℝ≥0∞) / Nat.card L < ((e + 1 : ℕ) : ℝ≥0∞) / Nat.card L) : n ≤ e := by
     have hne : (Nat.card L : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Nat.card_pos.ne'
@@ -1060,7 +1058,8 @@ theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw
   apply Code.mem_reedSolomon_of_close_mul_eval Subtype.val_injective
     (w := word) hu hv
   simpa only [Polynomial.natDegree_X_pow, Polynomial.eval_pow, Polynomial.eval_X,
-    ← Nat.card_eq_fintype_card, shiftedWord] using (Nat.add_le_add_right he _).trans hbudget
+    ← Nat.card_eq_fintype_card, shiftedWord] using
+      (Nat.add_le_add_right he _).trans (by simpa only [two_mul] using hbudget)
 
 namespace ReedSolomonModulusInput
 
