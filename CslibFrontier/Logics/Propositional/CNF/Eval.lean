@@ -8,18 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CNF
+public import Mathlib.Data.Finset.Dedup
 
 /-!
 # Evaluating a clause
 
-Two basic facts about `Cslib.Logic.PL.Clause.eval`, complementing
-`Cslib.Logic.PL.Clause.eval_eq_true_iff`: a clause is false exactly when every literal is read
-against its polarity, and its value depends only on the values of its variables. They live in this
-leaf module rather than in `CslibFrontier.Logics.Propositional.CNF`, which is widely imported.
+Basic facts about `Cslib.Logic.PL.Clause.eval`, complementing
+`Cslib.Logic.PL.Clause.eval_eq_true_iff`: monotonicity under literal-set inclusion, a clause is
+false exactly when every literal is read against its polarity, and its value depends only on the
+values of its variables. They live in this leaf module rather than in
+`CslibFrontier.Logics.Propositional.CNF`, which is widely imported.
 The module also characterizes membership of a signed literal after relabelling.
 
 ## Main results
 
+* `Cslib.Logic.PL.Clause.eval_eq_true_of_subset`: satisfaction is monotone in the clause's literal
+  set.
 * `Cslib.Logic.PL.Clause.eval_eq_false_iff`: a clause is false iff each of its literals is false.
 * `Cslib.Logic.PL.Clause.eval_append`: appending two clauses evaluates to the disjunction of their
   evaluations.
@@ -29,6 +33,14 @@ The module also characterizes membership of a signed literal after relabelling.
 public section
 
 namespace Cslib.Logic.PL
+
+/-- If every literal of `c` belongs to `d`, any assignment satisfying `c` satisfies `d`. -/
+theorem Clause.eval_eq_true_of_subset {V : Type*} [DecidableEq V] {c d : Clause V}
+    (hsub : c.toFinset ⊆ d.toFinset) {σ : V → Bool} (hc : c.eval σ = true) :
+    d.eval σ = true := by
+  obtain ⟨l, hl, hσ⟩ := (Clause.eval_eq_true_iff σ c).mp hc
+  exact (Clause.eval_eq_true_iff σ d).mpr
+    ⟨l, List.mem_toFinset.mp (hsub (List.mem_toFinset.mpr hl)), hσ⟩
 
 /-- A clause is false exactly when each of its literals is read against its polarity. -/
 theorem Clause.eval_eq_false_iff {V : Type*} (σ : V → Bool) (c : Clause V) :

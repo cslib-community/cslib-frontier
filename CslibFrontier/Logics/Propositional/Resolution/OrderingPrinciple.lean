@@ -105,11 +105,7 @@ private theorem card_filter_lt_erase_le {m : ℕ} (j : Fin n) (hjm : j.val < m) 
     ext i
     simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase, and_comm]
   rw [heq, Finset.card_erase_add_one hjS]
-  let toFinM : {i : Fin n // i ∈ S} → Fin m :=
-    fun x => ⟨x.val.val, (Finset.mem_filter.1 x.property).2⟩
-  have hinj : Function.Injective toFinM := fun x y h =>
-    Subtype.ext (Fin.ext (by simpa only [toFinM] using congrArg Fin.val h))
-  simpa only [Fintype.card_coe, Fintype.card_fin] using Fintype.card_le_of_injective toFinM hinj
+  simpa only [S, Fin.card_filter_val_lt] using Nat.min_le_right n m
 
 /-- Every clause satisfying `IsElimClause rel m r ⟨m, hm⟩ j` has width at most `max 3 (n - 1)`. -/
 private theorem width_le_of_isElimClause {rel : Fin n → Fin n → V} {m r : ℕ}
@@ -155,8 +151,8 @@ private theorem elim_asym {rel : Fin n → Fin n → V}
     have hd₀ : IsElimClause rel m 0 e j d₀ := fun l hl => by
       rcases Clause.mem_resolvent.1 hl with ⟨hlce, hne⟩ | ⟨hlax, hne⟩
       · obtain ⟨i, him1, hie, rfl⟩ := hce l hlce
-        have him : i.val < m := by have : i.val ≠ m := fun h => hie (Fin.ext h); omega
-        exact Or.inr (Or.inr ⟨i, Nat.zero_le _, him, fun h => hne (by rw [h]), rfl⟩)
+        have him_ne : i.val ≠ m := fun h => hie (Fin.ext h)
+        exact Or.inr (Or.inr ⟨i, Nat.zero_le _, by omega, fun h => hne (by rw [h]), rfl⟩)
       · simp only [ax, List.mem_cons, List.not_mem_nil, or_false] at hlax
         rcases hlax with rfl | rfl
         · exact absurd rfl hne
@@ -173,8 +169,8 @@ private theorem elim_asym {rel : Fin n → Fin n → V}
         ((show 2 ≤ 3 by decide).trans (le_max_left 3 (n - 1)))
   · refine ⟨[], hls, Nat.zero_le _, by simp, ce, hce_mem, fun l hl => ?_⟩
     obtain ⟨i, him1, hie, rfl⟩ := hce l hl
-    have him : i.val < m := by have : i.val ≠ m := fun h => hie (Fin.ext h); omega
-    exact Or.inr (Or.inr ⟨i, Nat.zero_le _, him, fun h => hje (h ▸ hl), rfl⟩)
+    have hne : i.val ≠ m := fun h => hie (Fin.ext h)
+    exact Or.inr (Or.inr ⟨i, Nat.zero_le _, by omega, fun h => hje (h ▸ hl), rfl⟩)
 
 /-- Single transitivity resolution step of `elim_trans_loop`: resolves `(rel i e, true)` out of `d`
 against `[(rel i e, false), (rel e j, false), (rel i j, true)]`, advancing `r → r + 1` in `2` lines
@@ -257,9 +253,13 @@ private theorem elim_trans_loop {rel : Fin n → Fin n → V}
         · simp only [hjr, show ¬ j.val < r + 1 by omega, ↓reduceIte]
       by_cases hmem : (rel i₀ e, true) ∈ d
       · have hie : i₀ ≠ e := fun h => by
-          have := congrArg Fin.val h; dsimp only [i₀, e] at this; omega
+          have hval := congrArg Fin.val h
+          dsimp only [i₀, e] at hval
+          omega
         have hej : e ≠ j := fun h => by
-          have := congrArg Fin.val h; dsimp only [e] at this; omega
+          have hval := congrArg Fin.val h
+          dsimp only [e] at hval
+          omega
         obtain ⟨ext', hproof', hlen', hw', d', hd'_mem, hd'⟩ :=
           elim_trans_step hproof hw hm (Nat.lt_of_succ_le hr) hjm rfl hij₀ hd_mem hd hmem
             (htrans i₀ e j hie hej hij₀)
@@ -448,12 +448,13 @@ private theorem ordering_refute_two :
   have hp3 : (ordering 2).IsProof [r2, r1, ax, c1, c0] :=
     hp2.resolvent (1, 0)
       (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)))
-      List.mem_cons_self List.mem_cons_self (by rw [hr1_eq]; exact List.mem_cons_self)
+      List.mem_cons_self List.mem_cons_self (hr1_eq ▸ List.mem_cons_self)
   refine ⟨[r2, r1, ax, c1, c0], hp3, hr2_eq ▸ List.mem_cons_self, by decide, fun c hc => ?_⟩
   rcases List.mem_cons.1 hc with rfl | hc
-  · rw [hr2_eq, Clause.width_nil]; exact Nat.zero_le 2
+  · rw [hr2_eq, Clause.width_nil]
+    exact Nat.zero_le 2
   · rcases List.mem_cons.1 hc with rfl | hc
-    · exact (List.toFinset_card_le _).trans (by rw [hr1_eq]; decide)
+    · exact (List.toFinset_card_le _).trans (hr1_eq ▸ by decide)
     · rcases List.mem_cons.1 hc with rfl | hc
       · exact (List.toFinset_card_le _).trans (by decide)
       · rcases List.mem_cons.1 hc with rfl | hc
@@ -473,7 +474,7 @@ theorem refutableInSizeAndWidth_ordering (hn : 1 ≤ n) :
   rcases eq_or_ne n 1 with rfl | hn1
   · have hnil : ([] : Clause (Fin 1 × Fin 1)) ∈ ordering 1 := mem_ordering.2 (Or.inl ⟨0, rfl⟩)
     exact ⟨[[]], IsProof.nil.mem hnil, List.mem_cons_self, by decide, fun c hc => by
-      rw [List.mem_singleton.1 hc]; simp⟩
+      simpa only [List.mem_singleton.1 hc, Clause.width_nil, ↓reduceIte] using Nat.zero_le 0⟩
   · rcases eq_or_ne n 2 with rfl | hn2
     · simpa only [show (2 : ℕ) ≠ 1 by decide, ↓reduceIte] using ordering_refute_two
     · simp only [hn1, hn2, ↓reduceIte]

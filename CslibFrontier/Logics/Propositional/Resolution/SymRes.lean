@@ -124,9 +124,8 @@ private theorem eval_comp_of_isSymmetry [DecidableEq V] {φ : CNF V} {π : Equiv
   rw [eval_eq_true_iff] at hσ ⊢
   intro c hc
   obtain ⟨d, hd, hfin⟩ := hπ c hc
-  rw [← Clause.eval_relabel, Clause.eval_eq_true_iff]
-  obtain ⟨l, hld, hlσ⟩ := (Clause.eval_eq_true_iff σ d).1 (hσ d hd)
-  exact ⟨l, List.mem_toFinset.1 (hfin ▸ List.mem_toFinset.2 hld), hlσ⟩
+  rw [← Clause.eval_relabel]
+  exact Clause.eval_eq_true_of_subset hfin.superset (hσ d hd)
 
 /-- **Soundness of `SymRes`**: a `SymRes`-refutable formula is unsatisfiable. -/
 theorem SymRefutableInSize.not_satisfiable [DecidableEq V] {φ : CNF V} {s : ℕ}
@@ -151,19 +150,15 @@ private theorem IsSymmetry.map_mem_vars [DecidableEq V] {φ : CNF V} {π : Equiv
 
 private theorem IsSymProof.fst_mem_vars [DecidableEq V] {φ : CNF V} {ls : List (Clause V)}
     (h : φ.IsSymProof ls) {c : Clause V} (hc : c ∈ ls) {l : Literal V} (hl : l ∈ c) :
-    l.1 ∈ φ.vars := by
-  have hholds := h.holds (Sem := fun d => ∀ x ∈ d, x.1 ∈ φ.vars)
+    l.1 ∈ φ.vars :=
+  h.holds (Sem := fun d => ∀ x ∈ d, x.1 ∈ φ.vars)
     (fun d hd x hx => mem_vars.2 ⟨d, hd, x.2, hx⟩)
-    (fun r hr hp' x hx => by
-      rcases hr with ⟨c₁, c₂, v, -, -, rfl⟩ | ⟨c₀, π, hπ, rfl⟩
-      · rcases Clause.mem_resolvent.1 hx with ⟨hx₁, -⟩ | ⟨hx₂, -⟩
-        · exact hp' c₁ List.mem_cons_self x hx₁
-        · exact hp' c₂ (List.mem_cons_of_mem _ List.mem_cons_self) x hx₂
+    (fun _ hr hp' x hx => by
+      rcases hr with hr | ⟨c₀, π, hπ, rfl⟩
+      · exact resolutionRules_fst_mem hr hp' hx
       · obtain ⟨u, hu, heq⟩ := Clause.mem_relabel_iff.1 hx
-        have hux : π u = x.1 := heq
-        rw [← hux]
-        exact hπ.map_mem_vars (hp' c₀ List.mem_cons_self (u, x.2) hu))
-  exact hholds c hc l hl
+        exact heq ▸ hπ.map_mem_vars (hp' c₀ List.mem_cons_self (u, x.2) hu))
+    c hc l hl
 
 /-- **Support-rigid collapse**: if every global symmetry of `φ` fixes all variables occurring in
 `φ.vars`, then `SymRes` refutation size coincides with ordinary resolution refutation size. -/
@@ -208,14 +203,6 @@ theorem symRefutableInSize_iff_refutableInSize_of_rigid [DecidableEq V] {φ : CN
   exact ⟨ls', hp', hsub [] hnil, hlen'.trans hlen⟩
 
 /-! ### Quadratic `SymRes` upper bound on `PHP^{n+1}_n` -/
-
-private theorem symResolveStep [DecidableEq V] {φ : CNF V} {ls : List (Clause V)}
-    (h : φ.IsSymProof ls) (v : V) {c₁ c₂ : Clause V} (h₁ : c₁ ∈ ls) (h₂ : c₂ ∈ ls)
-    (hv₁ : (v, true) ∈ c₁) (hv₂ : (v, false) ∈ c₂) :
-    φ.IsSymProof (c₁.resolvent c₂ v :: ls) :=
-  h.step (Or.inl ⟨c₁, c₂, v, hv₁, hv₂, rfl⟩) fun
-    | _, .head _ => h₁
-    | _, .tail _ (.head _) => h₂
 
 private theorem symRuleStep [DecidableEq V] {φ : CNF V} {ls : List (Clause V)}
     (h : φ.IsSymProof ls) (π : Equiv.Perm V) (hπ : φ.IsSymmetry π) {c : Clause V} (hc : c ∈ ls) :
@@ -298,7 +285,8 @@ private theorem php_sym_elim_hole (n : ℕ) {k : ℕ} (hk : k < n)
       have hax : ax ∈ pigeonhole (n + 1) n := mem_pigeonhole.2 (Or.inr ⟨i₀, p₀, h₀, hi₀_lt, rfl⟩)
       let d' := d.resolvent ax (i₀, h₀)
       refine ⟨d' :: ax :: extA,
-        symResolveStep (hpA.hyp hax) (i₀, h₀) (List.mem_cons_of_mem _ hd_mem) List.mem_cons_self
+        lineProof_resolvent Set.subset_union_left (hpA.hyp hax) (i₀, h₀)
+          (List.mem_cons_of_mem _ hd_mem) List.mem_cons_self
           hmem List.mem_cons_self,
         by simp only [List.length_cons]; omega, d', List.mem_cons_self, fun l hl => ?_⟩
       rcases Clause.mem_resolvent.1 hl with ⟨hld, hne⟩ | ⟨hlax, hne⟩
@@ -364,9 +352,13 @@ private theorem php_sym_mirror_holes (n : ℕ) {k : ℕ} (hk : k < n)
       · rcases Prod.mk.inj heq' with ⟨hpq, rfl⟩
         rcases Prod.mk.inj hpq with ⟨rfl, rfl⟩
         have hqj₀ : q' ≠ j₀ := fun h => by
-          have := congrArg Fin.val h; dsimp only [j₀] at this; omega
+          have hval := congrArg Fin.val h
+          dsimp only [j₀] at hval
+          omega
         have hqh₀ : q' ≠ h₀ := fun h => by
-          have := congrArg Fin.val h; dsimp only [h₀] at this; omega
+          have hval := congrArg Fin.val h
+          dsimp only [h₀] at hval
+          omega
         rw [Equiv.swap_apply_of_ne_of_ne hqj₀ hqh₀]
         exact Or.inr ⟨p', q', hik, hkj', rfl⟩
 
@@ -411,7 +403,8 @@ private theorem php_sym_resolve_pigeon (n : ℕ) {k : ℕ} (hk : k < n)
         List.mem_append_right _ (List.mem_cons_of_mem _ hhj_mem)
       by_cases hneg : ((p₀, j₀), false) ∈ hj
       · let d' := d.resolvent hj (p₀, j₀)
-        refine ⟨d' :: extC, symResolveStep hpC (p₀, j₀) hd_mem hhj_in hmem hneg,
+        refine ⟨d' :: extC,
+          lineProof_resolvent Set.subset_union_left hpC (p₀, j₀) hd_mem hhj_in hmem hneg,
           by simp only [List.length_cons]; omega, d', List.mem_cons_self, fun l hl => ?_⟩
         rcases Clause.mem_resolvent.1 hl with ⟨hld, hne⟩ | ⟨hlhj, hne⟩
         · rcases hd l hld with ⟨j, hrj, hjk, rfl⟩ | htail
@@ -447,10 +440,12 @@ private theorem php_sym_step (n : ℕ) {k : ℕ} (hk : k < n)
   omega
 
 /-- **Quadratic `(2 * n ^ 2 + 2 * n + 1)`-line `SymRes` refutation upper bound for `PHP^{n+1}_n`**
-[Urquhart1999, §2 and §3 Theorem 3.2, pp. 178–180] [Krishnamurthy1985]: this construction yields a
-`SymRes` refutation of Lean's `CNF.pigeonhole (n + 1) n` (pigeon clauses and pairwise hole
-exclusions) with at most `2 * n ^ 2 + 2 * n + 1` proof lines (including axiom introductions,
-resolution steps, and symmetry applications). -/
+(adaptation of [Urquhart1999, §2 and §3 Theorem 3.2, pp. 178–180], which credits
+[Krishnamurthy1985]): this construction yields a `SymRes` refutation of Lean's
+`CNF.pigeonhole (n + 1) n` (pigeon clauses and pairwise hole exclusions, rather than Urquhart's
+bipartite perfect-matching CNF) with at most `2 * n ^ 2 + 2 * n + 1` total proof lines under the
+all-lines metric `SymRefutableInSize` (charging axiom introductions, resolution steps, and global
+symmetry applications, rather than counting inferences only). -/
 theorem symRefutableInSize_pigeonhole_succ (n : ℕ) :
     (CNF.pigeonhole (n + 1) n).SymRefutableInSize (2 * n ^ 2 + 2 * n + 1) := by
   have hloop : ∀ k ≤ n, ∃ ls : List (Clause (Fin (n + 1) × Fin n)),

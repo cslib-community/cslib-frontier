@@ -86,14 +86,27 @@ example :
   have hsym : φ.SymRefutableInSize 3 := href.symRefutableInSize
   exact ⟨hiff, hsym, hsym.not_satisfiable⟩
 
-/-- Quadratic `(2 * n ^ 2 + 2 * n + 1)`-line `SymRes` upper bound at boundary `n = 0` (`1` line)
-and `n = 2` (`13` lines), together with soundness. -/
+/-- Witness executing a non-trivial global symmetry on occurring variables: on
+`φ = [[(0, true)], [(1, true)]] : CNF (Fin 2)`, `Equiv.swap 0 1` is a global symmetry moving the
+occurring variables `0` and `1`; introducing `[(0, true)]` as an axiom and applying the symmetry
+rule derives the distinct line `[(1, true)]` in a 2-line `SymRes` proof. -/
 example :
-    (pigeonhole 1 0).SymRefutableInSize 1 ∧
-    (pigeonhole 3 2).SymRefutableInSize 13 ∧
-    ¬ (pigeonhole 3 2).Satisfiable :=
-  ⟨symRefutableInSize_pigeonhole_succ 0,
-   symRefutableInSize_pigeonhole_succ 2,
-   (symRefutableInSize_pigeonhole_succ 2).not_satisfiable⟩
+    let φ : CNF (Fin 2) := [[(0, true)], [(1, true)]]
+    φ.IsSymmetry (Equiv.swap (0 : Fin 2) 1) ∧
+    φ.IsSymProof [[(1, true)], [(0, true)]] ∧
+    ([(1, true)] : Clause (Fin 2)) ≠ [(0, true)] := by
+  intro φ
+  have hsym : φ.IsSymmetry (Equiv.swap (0 : Fin 2) 1) := by
+    intro c hc
+    rcases List.mem_cons.1 hc with rfl | hc
+    · exact ⟨[(1, true)], List.mem_cons_of_mem _ List.mem_cons_self, by decide⟩
+    · rw [List.mem_singleton.1 hc]
+      exact ⟨[(0, true)], List.mem_cons_self, by decide⟩
+  have hax : φ.IsSymProof [[(0, true)]] := LineProof.nil.hyp List.mem_cons_self
+  have hrel : Clause.relabel (Equiv.swap (0 : Fin 2) 1) [(0, true)] = [(1, true)] := by decide
+  have hstep : φ.IsSymProof [[(1, true)], [(0, true)]] :=
+    hrel ▸ hax.step (Or.inr ⟨[(0, true)], Equiv.swap 0 1, hsym, rfl⟩) fun
+      | _, .head _ => List.mem_cons_self
+  exact ⟨hsym, hstep, by decide⟩
 
 end CslibFrontierTests.Logics.Propositional.Resolution.SymRes

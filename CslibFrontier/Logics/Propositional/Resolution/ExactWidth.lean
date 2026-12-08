@@ -146,11 +146,13 @@ private theorem resolve_pos_list_width {α : Type*} [DecidableEq V] {φ : CNF V}
     have hbag_pre : ∀ {l}, l ∈ pre.flatMap add ++ baseBag →
         l ∈ (pre ++ [a]).flatMap add ++ baseBag := by
       simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-        List.mem_append]; tauto
+        List.mem_append]
+      tauto
     have hbag_add : ∀ {l}, l ∈ add a ++ baseBag →
         l ∈ (pre ++ [a]).flatMap add ++ baseBag := by
       simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-        List.mem_append]; tauto
+        List.mem_append]
+      tauto
     have hnext : ∀ {ls : List (Clause V)} {d : Clause V},
         φ.IsProof ls → (∀ c ∈ ls, c.width ≤ W) → d ∈ ls →
         (∀ l ∈ d, (∃ b ∈ tail, l = (var b, true)) ∨ keep l ∨
@@ -221,7 +223,7 @@ private theorem php_width_le_of_avoid {m n : ℕ} {i : Fin m} {c : Clause (Fin m
   refine (width_le_of_pos_avoid_neg (U := Finset.univ) (A := (done.map Prod.snd).toFinset)
     (posLit := fun j => ((i, j.val), true)) (negBag := done) (negLit := fun q => (q, false))
     (Finset.subset_univ _) (by omega) fun l hl => ?_).trans
-    (by simp only [Finset.card_univ, Fintype.card_fin]; exact le_max_right 2 n)
+    (by simpa only [Finset.card_univ, Fintype.card_fin] using le_max_right 2 n)
   rcases hc l hl with ⟨j, hj, rfl⟩ | hneg
   · exact Or.inl ⟨⟨j, Finset.mem_sdiff.2 ⟨Finset.mem_univ _, by simpa using hj⟩⟩, rfl⟩
   · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hneg
@@ -255,8 +257,9 @@ private theorem php_elim_matched_holes {m n : ℕ} {M : List (Fin m × Fin n)}
       rcases hc l hl with ⟨q, hqt, rfl⟩ | ⟨j, hjM, rfl⟩ | hbag
       · exact Or.inl ⟨q.2, fun hmem =>
           (List.nodup_append.1 hnd_eq).2.2 _ hmem _ (List.mem_map_of_mem hqt) rfl, rfl⟩
-      · exact Or.inl ⟨j, fun hmem => hjM (hM_eq ▸ List.mem_map.2
-          (let ⟨q, hqd, hqj⟩ := List.mem_map.1 hmem; ⟨q, List.mem_append_left _ hqd, hqj⟩)), rfl⟩
+      · refine Or.inl ⟨j, fun hmem => hjM (hM_eq ▸ ?_), rfl⟩
+        obtain ⟨q, hqd, hqj⟩ := List.mem_map.1 hmem
+        exact List.mem_map.2 ⟨q, List.mem_append_left _ hqd, hqj⟩
       · simp only [List.append_nil, List.mem_flatMap, List.mem_singleton] at hbag
         obtain ⟨q, hqd, rfl⟩ := hbag
         exact Or.inr (List.mem_map_of_mem hqd))
@@ -312,8 +315,8 @@ private theorem php_matching_refute {m n : ℕ} (hnm : n < m) (rem : ℕ)
         obtain ⟨ls_sub, hp_sub, hw_sub, cj, hcj_mem, hcj⟩ :=
           php_matching_refute hnm rem ((i, j) :: M) (by simp only [List.length_cons]; omega)
             (by simp only [List.length_cons]; omega)
-            (by rw [List.map_cons, List.nodup_cons]; exact ⟨hi, hnd₁⟩)
-            (by rw [List.map_cons, List.nodup_cons]; exact ⟨(hfree_mem j).1 hj, hnd₂⟩)
+            (List.nodup_cons.2 ⟨hi, hnd₁⟩)
+            (List.nodup_cons.2 ⟨(hfree_mem j).1 hj, hnd₂⟩)
         exact ⟨ls_sub, hp_sub, hw_sub, cj, hcj_mem, fun l hl => List.mem_cons.1 (hcj l hl)⟩)
       (fun pre j tail c heq hc => php_width_le_of_avoid (i := i) hnd₂ fun l hl => by
         rcases hc l hl with ⟨j', hj't, rfl⟩ | hfalse | hbag
@@ -341,8 +344,8 @@ theorem refutableInWidth_pigeonhole_iff {m n w : ℕ} (hnm : n < m) :
   · simp only [↓reduceIte, Nat.zero_le, iff_true]
     have hnil : ([] : Clause (Fin m × Fin 0)) ∈ pigeonhole m 0 :=
       mem_pigeonhole.2 (Or.inl ⟨⟨0, hnm⟩, rfl⟩)
-    exact ⟨[[]], IsProof.nil.mem hnil, List.mem_cons_self, fun c hc => by
-      rw [List.mem_singleton.1 hc]; exact Nat.zero_le w⟩
+    exact ⟨[[]], IsProof.nil.mem hnil, List.mem_cons_self, fun c hc =>
+      (List.mem_singleton.1 hc).symm ▸ Nat.zero_le w⟩
   · simp only [hn0, ↓reduceIte]
     constructor
     · intro hw
@@ -390,7 +393,9 @@ private theorem derive_pigeonClause_inl {m n : ℕ} (hn : 1 ≤ n) (i : Fin m) :
       (pigeonClause n i).relabel Sum.inl ∈ ls := by
   obtain ⟨ls, hp, -, hw, hmem⟩ := IsProof.exists_chain (φ := pigeonholeExt m n) hn
     (fun k => .inr (i, k)) (fun j => some (.inl (i, j), true))
-    (fun _ _ _ h => by cases h; simp)
+    (fun _ _ _ h => by
+      cases h
+      simp)
     (mem_pigeonholeExt.2 (Or.inl ⟨i, rfl⟩))
     (mem_pigeonholeExt.2 (Or.inr (Or.inl ⟨i, rfl⟩)))
     (fun j => mem_pigeonholeExt.2 (Or.inr (Or.inr (Or.inl ⟨i, j, rfl⟩))))
@@ -534,7 +539,9 @@ private theorem three_le_of_refutableInWidth_ordering {n w : ℕ} (hn3 : 3 ≤ n
         exact Nat.mod_eq_of_lt (by omega)
       · rw [show j.val + n - 1 = (j.val - 1) + n by omega, Nat.add_mod_right]
         exact Nat.mod_eq_of_lt (by omega)
-    refine ⟨i, fun heq => by have := congrArg Fin.val heq; split_ifs at hival <;> omega, ?_⟩
+    refine ⟨i, fun heq => ?_, ?_⟩
+    · have hval := congrArg Fin.val heq
+      split_ifs at hival <;> omega
     simp only [σ, decide_eq_true_eq, hival]
     split_ifs with hj0
     · rw [hj0, show n - 1 + 1 = n by omega, Nat.mod_self]
@@ -588,7 +595,9 @@ theorem refutableInWidth_ordering_iff {n w : ℕ} (hn : 1 ≤ n) :
         (hw.mono (show w ≤ 1 by omega))
       rcases mem_ordering.1 hc with ⟨j, rfl⟩ | ⟨i, j, hij, rfl⟩ | ⟨i, j, k, hij, hjk, hik, -⟩
       · rw [eval_orderingNoMinClause]
-        exact ⟨if j = 0 then 1 else 0, by revert j; decide, rfl⟩
+        refine ⟨if j = 0 then 1 else 0, ?_, rfl⟩
+        revert j
+        decide
       · exfalso
         have hne : ((i, j), false) ≠ ((j, i), false) := fun h =>
           hij.ne (Prod.mk.inj (Prod.mk.inj h).1).1
@@ -597,7 +606,9 @@ theorem refutableInWidth_ordering_iff {n w : ℕ} (hn : 1 ≤ n) :
             ((j, i), false), by simp [orderingAsymClause], hne⟩
         omega
       · exfalso
-        have hfalse : ¬ (i ≠ j ∧ j ≠ k ∧ i ≠ k) := by revert i j k; decide
+        have hfalse : ¬ (i ≠ j ∧ j ≠ k ∧ i ≠ k) := by
+          revert i j k
+          decide
         exact hfalse ⟨hij, hjk, hik⟩
     · have hn3 : 3 ≤ n := by omega
       simp only [hn1, hn2, ↓reduceIte]
@@ -655,7 +666,9 @@ private theorem not_falsifies_atLeastOne_of_true_mem {k : ℕ} {τ : CountEdge (
   have hsub : countIncidentEdges u ⊆ d := fun e he =>
     (hf _ (mem_atLeastOneClause_of_mem_incidentEdges he)).1
   have heq_set : countIncidentEdges u = d :=
-    Finset.eq_of_subset_of_card_le hsub (by rw [card_countIncidentEdges]; omega)
+    Finset.eq_of_subset_of_card_le hsub (by
+      rw [card_countIncidentEdges]
+      omega)
   exact (hf _ (mem_atLeastOneClause_of_mem_incidentEdges (heq_set ▸ het_d))).2 het_true
 
 /-- **Existence of a winning `2 * k`-pebble existential Duplicator strategy on
@@ -673,7 +686,9 @@ theorem nonempty_duplicatorStrategy_countTwo (k : ℕ) (hk : 1 ≤ k) :
       ∀ u : Fin m, ¬ Falsifies σ d (atLeastOneClause u)
     nonempty := by
       refine ⟨fun _ => false, ∅, Nat.zero_le _, by simp, fun u hf => ?_⟩
-      obtain ⟨e, he⟩ := Finset.card_pos.1 (by rw [card_countIncidentEdges u]; omega)
+      obtain ⟨e, he⟩ := Finset.card_pos.1 (by
+        rw [card_countIncidentEdges u]
+        omega)
       exact Finset.notMem_empty e (hf _ (mem_atLeastOneClause_of_mem_incidentEdges he)).1
     card_le := fun h => h.1
     restrict := fun ⟨hcard, huniq, hnf⟩ hed =>
@@ -683,7 +698,7 @@ theorem nonempty_duplicatorStrategy_countTwo (k : ℕ) (hk : 1 ≤ k) :
     extend := by
       rintro σ d ⟨hcard, huniq, hnf⟩ hd e₀
       by_cases he₀ : e₀ ∈ d
-      · exact ⟨σ, fun _ _ => rfl, by rw [Finset.insert_eq_of_mem he₀]; exact ⟨hcard, huniq, hnf⟩⟩
+      · exact ⟨σ, fun _ _ => rfl, (Finset.insert_eq_of_mem he₀).symm ▸ ⟨hcard, huniq, hnf⟩⟩
       · have hcard' : (insert e₀ d).card ≤ 2 * k := (Finset.card_insert_le e₀ d).trans hd
         have hag : ∀ b : Bool, ∀ x ∈ d, Function.update σ e₀ b x = σ x := fun b x hx =>
           Function.update_of_ne (fun h : x = e₀ => he₀ (h ▸ hx)) b σ
@@ -692,7 +707,7 @@ theorem nonempty_duplicatorStrategy_countTwo (k : ℕ) (hk : 1 ≤ k) :
           let τ := Function.update σ e₀ false
           refine ⟨τ, hag false, hcard', fun e₁ h₁ e₂ h₂ he₁ he₂ => ?_,
             not_falsifies_atLeastOne_of_true_mem hcard' (Finset.mem_insert_of_mem het_d)
-              (by dsimp only [τ]; rw [hag false et het_d, het_true])⟩
+              ((hag false et het_d).trans het_true)⟩
           have h₁' : e₁ ∈ d := (Finset.mem_insert.1 h₁).resolve_left fun h => by simp [τ, h] at he₁
           have h₂' : e₂ ∈ d := (Finset.mem_insert.1 h₂).resolve_left fun h => by simp [τ, h] at he₂
           exact huniq e₁ h₁' e₂ h₂' (hag false e₁ h₁' ▸ he₁) (hag false e₂ h₂' ▸ he₂)
@@ -891,7 +906,7 @@ private theorem countTwo_elim_matched {k : ℕ} (hk : 1 ≤ k)
         obtain ⟨y, hyd, rfl⟩ := hbag
         exact Or.inr ⟨y, hyd, rfl⟩)
     (IsProof.nil.mem (mem_countTwo.2 (Or.inl ⟨u, rfl⟩)))
-    (fun c hc => by rw [List.mem_singleton.1 hc]; exact width_atLeastOneClause u)
+    (fun c hc => (List.mem_singleton.1 hc).symm ▸ width_atLeastOneClause u)
     List.mem_cons_self
     (fun _ hl => by
       obtain ⟨v, huv, rfl⟩ := mem_atLeastOneClause hl
@@ -917,7 +932,9 @@ private theorem countTwo_matching_refute {k : ℕ} (hk : 1 ≤ k) (rem : ℕ)
     omega
   obtain ⟨u, -, hu_fin⟩ := Finset.exists_mem_notMem_of_card_lt_card
     (s := (edgeVerts M).toFinset) (t := Finset.univ)
-    (by rw [hcard_M, Finset.card_univ, Fintype.card_fin]; omega)
+    (by
+      rw [hcard_M, Finset.card_univ, Fintype.card_fin]
+      omega)
   have hu : u ∉ edgeVerts M := by simpa using hu_fin
   have hsub_M : (edgeVerts M).toFinset ⊆ Finset.univ.erase u := fun x hx =>
     Finset.mem_erase.2 ⟨fun hxu => hu (hxu ▸ List.mem_toFinset.1 hx), Finset.mem_univ x⟩
@@ -975,7 +992,7 @@ theorem refutableInWidth_countTwo_iff {k w : ℕ} :
     · have hnil : ([] : Clause (CountEdge 1)) ∈ countTwo 1 :=
         mem_countTwo.2 (Or.inl ⟨0, rfl⟩)
       exact ⟨[[]], IsProof.nil.mem hnil, List.mem_cons_self, fun c hc => by
-        rw [List.mem_singleton.1 hc]; simp⟩
+        simpa only [List.mem_singleton.1 hc, Clause.width_nil] using Nat.zero_le 0⟩
     · obtain ⟨ls, hp, hw, c, hc_mem, hc_nil⟩ :=
         countTwo_matching_refute (Nat.one_le_iff_ne_zero.2 hk0) k [] (Nat.sub_zero k)
           List.nodup_nil

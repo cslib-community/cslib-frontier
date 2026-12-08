@@ -166,6 +166,24 @@ theorem resolutionRules_sound {r : LineRule (Clause V)} (hr : r ∈ resolutionRu
   obtain ⟨c₁, c₂, v, -, -, rfl⟩ := hr
   exact Clause.eval_resolvent v (hp c₁ (by simp)) (hp c₂ (by simp))
 
+/-- Every resolution rule preserves any variable-support predicate. -/
+theorem resolutionRules_fst_mem {r : LineRule (Clause V)} (hr : r ∈ resolutionRules V)
+    {P : V → Prop} (hp : ∀ c ∈ r.premises, ∀ l ∈ c, P l.1) {l : Literal V}
+    (hl : l ∈ r.concl) : P l.1 := by
+  obtain ⟨c₁, c₂, v, -, -, rfl⟩ := hr
+  rcases Clause.mem_resolvent.1 hl with ⟨hl₁, -⟩ | ⟨hl₂, -⟩
+  · exact hp c₁ List.mem_cons_self l hl₁
+  · exact hp c₂ (List.mem_cons_of_mem _ List.mem_cons_self) l hl₂
+
+/-- A binary resolution inference step in any `LineProof` system extending `resolutionRules V`. -/
+theorem lineProof_resolvent {R : Set (LineRule (Clause V))} {H : Set (Clause V)}
+    (hsub : resolutionRules V ⊆ R) (h : LineProof R H ls) (v : V) {c₁ c₂ : Clause V}
+    (h₁ : c₁ ∈ ls) (h₂ : c₂ ∈ ls) (hv₁ : (v, true) ∈ c₁) (hv₂ : (v, false) ∈ c₂) :
+    LineProof R H (c₁.resolvent c₂ v :: ls) :=
+  h.step (hsub ⟨c₁, c₂, v, hv₁, hv₂, rfl⟩) fun
+    | _, .head _ => h₁
+    | _, .tail _ (.head _) => h₂
+
 /-- **Resolution proofs as `LineProof` derivations.** -/
 theorem isProof_iff_lineProof : φ.IsProof ls ↔ LineProof (resolutionRules V) {c | c ∈ φ} ls := by
   constructor
@@ -174,8 +192,7 @@ theorem isProof_iff_lineProof : φ.IsProof ls ↔ LineProof (resolutionRules V) 
     | nil => exact .nil
     | mem _ hc ih => exact ih.hyp hc
     | @resolvent _ c₁ c₂ v _ h₁ h₂ hv₁ hv₂ ih =>
-      exact ih.step ⟨c₁, c₂, v, hv₁, hv₂, rfl⟩
-        fun | _, .head _ => h₁ | _, .tail _ (.head _) => h₂
+      exact lineProof_resolvent Set.Subset.rfl ih v h₁ h₂ hv₁ hv₂
   · intro h
     induction h with
     | nil => exact .nil
@@ -208,18 +225,10 @@ theorem mono (h : φ.IsProof ls) (hφψ : φ ⊆ ψ) : ψ.IsProof ls :=
 
 /-- The lines of a proof only mention variables of the formula. -/
 theorem fst_mem_vars (h : φ.IsProof ls) (hc : c ∈ ls) {l : Literal V} (hl : l ∈ c) :
-    l.1 ∈ φ.vars := by
-  induction h generalizing c with
-  | nil => simp at hc
-  | mem _ hc' ih =>
-    rcases List.mem_cons.1 hc with rfl | hc
-    · exact List.mem_map.2 ⟨l, List.mem_flatten.2 ⟨c, hc', hl⟩, rfl⟩
-    · exact ih hc hl
-  | resolvent v _ h₁ h₂ _ _ ih =>
-    rcases List.mem_cons.1 hc with rfl | hc
-    · rcases Clause.mem_resolvent.1 hl with ⟨hl, -⟩ | ⟨hl, -⟩
-      exacts [ih h₁ hl, ih h₂ hl]
-    · exact ih hc hl
+    l.1 ∈ φ.vars :=
+  (isProof_iff_lineProof.1 h).holds (Sem := fun d => ∀ x ∈ d, x.1 ∈ φ.vars)
+    (fun d hd x hx => List.mem_map.2 ⟨x, List.mem_flatten.2 ⟨d, hd, hx⟩, rfl⟩)
+    (fun _ hr hp' _ hx => resolutionRules_fst_mem hr hp' hx) c hc l hl
 
 /-- A line of a proof from `φ` is at most twice as wide as `φ` has variables. -/
 theorem width_le (h : φ.IsProof ls) (hc : c ∈ ls) : c.width ≤ 2 * φ.vars.toFinset.card := by
@@ -230,7 +239,8 @@ theorem width_le (h : φ.IsProof ls) (hc : c ∈ ls) : c.width ≤ 2 * φ.vars.t
   calc c.width ≤ _ := Finset.card_le_card hsub
     _ ≤ _ := Finset.card_union_le _ _
     _ ≤ 2 * φ.vars.toFinset.card := by
-      rw [Nat.two_mul]; exact Nat.add_le_add Finset.card_image_le Finset.card_image_le
+      rw [Nat.two_mul]
+      exact Nat.add_le_add Finset.card_image_le Finset.card_image_le
 
 end IsProof
 
@@ -533,7 +543,7 @@ theorem IsProof.exists_chain {n : ℕ} (hn : 1 ≤ n) (ext : Fin (n + 1) → V)
     cases h : item kLast <;> simp [h]
   have hp₃ := hp₂.resolvent (ext kLast.castSucc)
     (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hmem₀)))
-    List.mem_cons_self (by simp [kLast, Fin.castSucc]) (by rw [htail2]; exact List.mem_cons_self)
+    List.mem_cons_self (by simp [kLast, Fin.castSucc]) (htail2 ▸ List.mem_cons_self)
   refine ⟨full :: tail2 :: sp :: st :: ls₀, hp₃, by simp only [List.length_cons]; omega,
     fun c hc => ?_, hfull ▸ List.mem_cons_self⟩
   have hopt : (item kLast).toList.length ≤ 1 := by cases item kLast <;> simp
