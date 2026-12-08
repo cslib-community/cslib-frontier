@@ -18,14 +18,14 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Controlled single-qubit gates, `Z` and `T` phase gates, and the `Clifford + T` decomposition
+# Controlled single-qubit gates, `Z`, `S` and `T` phase gates, and the `Clifford + T` decomposition
 
 This module defines the controlled-`V` two-qubit gate (`Gate.controlled`), the single-qubit register
-phase gates `Gate.pauliZ` (`diag(1, -1)`, obtained by reindexing `Cslib.Quantum.pauliZ`) and
-`Gate.phaseT` (`diag(1, e^{i π / 4})`), and proves the exact `2`-term Clifford decomposition
-`T = e^{i π / 8} cos (π / 8) · I - i e^{i π / 8} sin (π / 8) · Z` (`Gate.phaseT_eq_comb_pauliZ`)
-together with its magic `ℓ₁` weight `cos (π / 8) + sin (π / 8) = √(1 + 1 / √2)`
-(`Gate.cos_add_sin_pi_div_eight`).
+phase gates `Gate.pauliZ` (`diag(1, -1)`, obtained by reindexing `Cslib.Quantum.pauliZ`),
+`Gate.phaseT` (`diag(1, e^{i π / 4})`), and `Gate.phaseS` (`T² = diag(1, i)`), and proves the exact
+`2`-term Clifford decomposition `T = e^{i π / 8} cos (π / 8) · I - i e^{i π / 8} sin (π / 8) · Z`
+(`Gate.phaseT_eq_comb_pauliZ`) together with its magic `ℓ₁` weight
+`cos (π / 8) + sin (π / 8) = √(1 + 1 / √2)` (`Gate.cos_add_sin_pi_div_eight`).
 
 ## Main definitions
 
@@ -34,11 +34,13 @@ together with its magic `ℓ₁` weight `cos (π / 8) + sin (π / 8) = √(1 + 1
 * `Cslib.Quantum.Gate.pauliZ`: the single-qubit Pauli-`Z` gate (`diag(1, -1)`), reindexing
   `Cslib.Quantum.pauliZ` along `Fin 1 → Bool ≃ Bool`.
 * `Cslib.Quantum.Gate.phaseT`: the single-qubit `π / 4` phase (`T`) gate (`diag(1, e^{i π / 4})`).
+* `Cslib.Quantum.Gate.phaseS`: the single-qubit `π / 2` phase (`S = T²`) gate (`diag(1, i)`).
 
 ## Main results
 
 * `Cslib.Quantum.Gate.controlled_apply`, `Cslib.Quantum.Gate.pauliZ_apply`,
-  `Cslib.Quantum.Gate.phaseT_apply`: matrix-entry characterizations of the three register gates.
+  `Cslib.Quantum.Gate.phaseT_apply`, `Cslib.Quantum.Gate.phaseS_apply`: matrix-entry
+  characterizations of the four register gates.
 * `Cslib.Quantum.Gate.cos_add_sin_pi_div_eight`: `cos (π / 8) + sin (π / 8) = √(1 + 1 / √2)`.
 * `Cslib.Quantum.Gate.phaseT_eq_comb_pauliZ`: exact `2`-term Clifford linear combination for
   `Gate.phaseT` in `{1, Gate.pauliZ}`.
@@ -194,6 +196,38 @@ theorem phaseT_apply (y x : Fin 1 → Bool) :
     (phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) y x =
       if y 0 = x 0 then (if x 0 then Complex.exp (Complex.I * (π / 4)) else 1) else 0 := by
   rfl
+
+/-- Single-qubit `S` (`π / 2` phase) gate (`S = T² = diag(1, i)`). -/
+noncomputable def phaseS : Gate 1 :=
+  phaseT * phaseT
+
+theorem phaseS_def : phaseS = phaseT * phaseT := by rfl
+
+@[simp]
+theorem phaseS_apply (y x : Fin 1 → Bool) :
+    (phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) y x =
+      if y 0 = x 0 then (if x 0 then Complex.I else 1) else 0 := by
+  change ((phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) *
+      (phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)) y x = _
+  rw [Matrix.mul_apply]
+  have hsum :
+      (∑ z : Fin 1 → Bool,
+        (phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) y z *
+          (phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) z x) =
+      ∑ b : Bool,
+        (phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) y (fun _ => b) *
+          (phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => b) x :=
+    Fintype.sum_equiv (Equiv.funUnique (Fin 1) Bool) _ _ fun z => by
+      have hz : (fun _ : Fin 1 => z 0) = z := funext fun i => by rw [Fin.eq_zero i]
+      simp only [Equiv.funUnique_apply, Fin.default_eq_zero, hz]
+  rw [hsum, Fintype.sum_bool]
+  have hzeta : Complex.exp (Complex.I * (π / 4)) * Complex.exp (Complex.I * (π / 4)) =
+      Complex.I := by
+    rw [← Complex.exp_add, show Complex.I * ((π : ℂ) / 4) + Complex.I * ((π : ℂ) / 4) =
+      ((π / 2 : ℝ) : ℂ) * Complex.I by push_cast; ring, Complex.exp_mul_I,
+      ← Complex.ofReal_cos, ← Complex.ofReal_sin, Real.cos_pi_div_two, Real.sin_pi_div_two]
+    simp
+  cases hy : y 0 <;> cases hx : x 0 <;> simp [phaseT_apply, hy, hx, hzeta]
 
 /-- Exact `Clifford + T` magic norm identity: `cos (π / 8) + sin (π / 8) = √(1 + 1 / √2)`. -/
 theorem cos_add_sin_pi_div_eight : cos (π / 8) + sin (π / 8) = √(1 + 1 / √2) := by

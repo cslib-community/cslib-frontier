@@ -4,7 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Olivia Daniels
 -/
 
+import CslibFrontier.Computability.Communication.AlgebraicQuery
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Algebrization
+import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationBPP
 import CslibFrontier.Computability.QueryComplexity.AlgebraicOr
 import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
@@ -16,7 +18,9 @@ either of them and under every naming, a whole value read at a root, the indepen
 of the language of the multilinear extension, words that code no query, and the reason why the
 extensions in Aaronson and Wigderson's Lemma 4.3 cannot be multilinear. On one variable over
 `ZMod 3`, `OR` needs fewer queries with multilinear extensions than with those of degree two (their
-Theorem 4.4); and Theorem 5.3 is recovered from the separation of `RP`. -/
+Theorem 4.4). The protocol that Theorem 4.11 makes of the one query, Theorem 5.3 recovered from the
+separation of `RP`, the language that separates `NP` from `BPP`, and the consequences of that
+separation for `P` and for whole values. -/
 
 namespace CslibFrontierTests.Algebrization
 
@@ -177,17 +181,6 @@ example (A : Set (List Bool)) :
   · rintro ⟨p, v, ⟨program, h, hv⟩, hL⟩
     exact ⟨p, v, ⟨program, h, fun a => Iff.of_eq (congrArg (· = true) (hv a).symm)⟩, hL⟩
 
-/-! ### The language of the multilinear extension -/
-
-/-- The language of the multilinear extension does not depend on the naming of the finite fields:
-its values are those of the multilinear extension of the oracle over the named field. -/
-example (A : Set (List Bool)) (ν ν' : FieldNaming) :
-    (ExtensionOracle.multilinear A).language ν = (ExtensionOracle.multilinear A).language ν' := by
-  have h : (ExtensionOracle.multilinear A).value ν = (ExtensionOracle.multilinear A).value ν' := by
-    funext c y
-    rw [ExtensionOracle.value_multilinear, ExtensionOracle.value_multilinear]
-  simp only [ExtensionOracle.language, h]
-
 /-! ### Words that code no query -/
 
 /-- The empty word codes no query: the field of a query has positive degree, which is at most the
@@ -235,14 +228,17 @@ theorem two_pow_mul_eval_half (n : ℕ) (g : (Fin n → Bool) → ZMod 3) :
 
 /-! ### The algebraic query complexity of `OR` -/
 
-/-- The degree bound matters: on one variable over `ZMod 3`, one query decides `OR` from
-multilinear extensions, since the value at `1 / 2` is half the number of points where the function
-is `true`, while extensions of degree two need two (Theorem 4.4). -/
-example : algebraicQueryComplexity (Fin 1) (ZMod 3) 1 (fun f => decide (∃ x, f x = true)) <
-    algebraicQueryComplexity (Fin 1) (ZMod 3) 2 (fun f => decide (∃ x, f x = true)) := by
-  rw [algebraicQueryComplexity_two_or, Fintype.card_fin, pow_one]
-  refine Nat.lt_succ_of_le (Nat.sInf_le ⟨OracleComp.query (fun _ => 1 / 2) >>= fun a : ZMod 3 =>
-    pure (decide (a ≠ 0)), fun f p hp hf => ⟨?_, le_rfl⟩⟩)
+/-- Ask for the value at `1 / 2` and answer whether it is nonzero. -/
+def halfQuery : OracleComp (fun _ : Fin 1 → ZMod 3 => ZMod 3) Bool :=
+  OracleComp.query (spec := fun _ : Fin 1 → ZMod 3 => ZMod 3) (fun _ => 1 / 2) >>= fun a : ZMod 3 =>
+    pure (decide (a ≠ 0))
+
+/-- With multilinear extensions over `ZMod 3`, one query decides `OR` of one variable, whose value
+at `1 / 2` is half the number of points where the function is `true`. -/
+theorem computesFromExtensions_halfQuery :
+    ComputesFromExtensions 1 (fun f => decide (∃ x, f x = true)) halfQuery 1 := by
+  intro f p hp hf
+  refine ⟨?_, le_rfl⟩
   have hp' : p = multilinearExtension fun x => bitVal (ZMod 3) (f x) :=
     (eq_multilinearExtension_of_mem_restrictDegree hp).trans (congrArg _ (funext hf))
   have hhalf := two_pow_mul_eval_half 1 fun x => bitVal (ZMod 3) (f x)
@@ -255,6 +251,37 @@ example : algebraicQueryComplexity (Fin 1) (ZMod 3) 1 (fun f => decide (∃ x, f
   revert f
   decide
 
+/-- The degree bound matters: on one variable over `ZMod 3`, one query decides `OR` from
+multilinear extensions, while extensions of degree two need two (Theorem 4.4). -/
+example : algebraicQueryComplexity (Fin 1) (ZMod 3) 1 (fun f => decide (∃ x, f x = true)) <
+    algebraicQueryComplexity (Fin 1) (ZMod 3) 2 (fun f => decide (∃ x, f x = true)) := by
+  rw [algebraicQueryComplexity_two_or, Fintype.card_fin, pow_one]
+  exact Nat.lt_succ_of_le (Nat.sInf_le ⟨halfQuery, computesFromExtensions_halfQuery⟩)
+
+/-! ### The protocol of a query algorithm -/
+
+/-- Theorem 4.11 turns that query into a protocol of four bits for the `OR` of Alice's bit and Bob's
+bit. -/
+example : ∃ P : Communication.Protocol ((Fin 0 → Bool) → Bool) ((Fin 0 → Bool) → Bool) Bool,
+    P.depth ≤ 4 ∧ ∀ x w, P.run x w =
+      decide (∃ z : Fin 1 → Bool, (bif z 0 then w (Fin.tail z) else x (Fin.tail z)) = true) :=
+  Communication.exists_protocol_of_computesFromExtensions_one computesFromExtensions_halfQuery
+
+/-- The randomized form gives the same distribution of outputs: here the one program, with
+certainty. -/
+example : ∃ ν : Communication.PublicCoin ((Fin 0 → Bool) → Bool) ((Fin 0 → Bool) → Bool) Bool,
+    ν.depth ≤ 4 ∧ ∀ x w, ν.map (fun P => P.run x w) = PMF.pure (OracleComp.interpret (m := Id)
+      ((fun y => eval y (multilinearExtension fun z =>
+        bitVal (ZMod 3) (bif z 0 then w (Fin.tail z) else x (Fin.tail z)))) :
+          (Fin 1 → ZMod 3) → ZMod 3) halfQuery) := by
+  obtain ⟨ν, hdepth, hrun⟩ :=
+    Communication.exists_publicCoin_map_run_eq_interpret_multilinearExtension
+      (n := 0) (PMF.pure halfQuery) 1 fun program hp f => by
+      rw [PMF.mem_support_pure_iff] at hp
+      subst hp
+      exact le_rfl
+  exact ⟨ν, hdepth, fun x w => (hrun x w).trans (PMF.pure_map _ _)⟩
+
 /-! ### `RP` and `NP` -/
 
 /-- The separation of `RP` gives Theorem 5.3 again, since `RP` relative to `A` is in `NP` relative
@@ -263,5 +290,36 @@ example : ∃ (A : Set (List Bool)) (E : ExtensionOracle A 2),
     ∀ ν : FieldNaming, ¬NPWithOracle A encBits ⊆ PWithOracle (E.language ν) encBits := by
   obtain ⟨A, E, h⟩ := exists_not_RPWithOracle_subset_PWithOracle_extension
   exact ⟨A, E, fun ν hsub => h ν ((RPWithOracle_subset_NPWithOracle A encBits).trans hsub)⟩
+
+/-! ### `NP` and `BPP` -/
+
+/-- With both one-letter words in the oracle, the empty word is in the separating language. -/
+example : [] ∈ unaryIntersectionLanguage {[false], [true]} :=
+  ⟨by simp, [], rfl, by simp, by simp⟩
+
+/-- With only one of them it is not. -/
+example : [] ∉ unaryIntersectionLanguage {[false]} := by
+  rintro ⟨-, u, hu, -, h⟩
+  simp at h
+
+/-- The separation gives `NP` outside `P` with a multilinear extension. -/
+example : ∃ A : Set (List Bool), ∀ ν : FieldNaming, ¬NPWithOracle A encBits ⊆
+    PWithOracle ((ExtensionOracle.multilinear A).language ν) encBits := by
+  obtain ⟨A, h⟩ := exists_not_NPWithOracle_subset_BPPWithOracle_multilinear
+  exact ⟨A, fun ν hsub => h ν (hsub.trans (PWithOracle_subset_BPPWithOracle _ _))⟩
+
+/-- It also holds when a request receives the whole value of the extension: a bounded-error verifier
+with whole values is a verifier relative to the language of the extension. -/
+example : ∃ A : Set (List Bool), ∀ ν : FieldNaming, ¬NPWithOracle A encBits ⊆
+    {L | ∃ (p : Polynomial ℕ) (v : List Bool × List Bool → Bool),
+      {x | v x = true} ∈ PWithWordOracle ((ExtensionOracle.multilinear A).valueOracle ν)
+        (encProd encBits encBits) ∧ DecidesWithBoundedError encBits p v L} := by
+  obtain ⟨A, h⟩ := exists_not_NPWithOracle_subset_BPPWithOracle_multilinear
+  refine ⟨A, fun ν hsub => h ν (hsub.trans ?_)⟩
+  rintro L ⟨p, v, hv, hL⟩
+  obtain ⟨f, hf, hfv⟩ := (ExtensionOracle.multilinear A).PWithWordOracle_valueOracle_subset ν
+    (encProd encBits encBits) hv
+  have e : f = v := funext fun x => Bool.eq_iff_iff.mpr (hfv x).symm
+  exact ⟨p, v, e ▸ hf, hL⟩
 
 end CslibFrontierTests.Algebrization

@@ -9,15 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Basic
-public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.AffineSubspace
 public import CslibFrontier.Foundations.Data.BitString.AffineSubspace
 public import CslibFrontier.Foundations.Data.BitString.LinearEquiv
 public import CslibFrontier.Probability.MinEntropy
 public import CslibFrontier.Probability.Product
-public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Combinatorics.AffineDisperser.AffineSubspace
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dimension.Finrank

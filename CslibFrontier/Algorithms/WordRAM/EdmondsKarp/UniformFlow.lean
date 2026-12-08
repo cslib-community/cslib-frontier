@@ -11,8 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
--- `import all`: reads `private theorem ekProg_flow_spec` without exporting it from `EdmondsKarp`.
-import all CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
+import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
@@ -161,7 +160,7 @@ private theorem ekFullMain_realizes :
     try assumption
     try wram_omega
   · exact iterationSafe_of_stepInv _ _ w _ (fun rem (p : ℕ × ℕ) _ => p.1 + rem = d.1 * d.1)
-      (fun _ _ _ hsum => ⟨⟨by wram_omega, by wram_omega, by wram_omega⟩,
+      (fun _ _ _ hsum => ⟨by wram_omega,
         by rw [clientResult_ekMaxStep_fst]; dsimp only; omega⟩) (Nat.zero_add _)
   · have hal : ∀ i < d.1 * d.1,
         ((Memory.spec 0).clientState s (Memory.alloc (ekScratch d.1))).mem (4 + i) ≤ B :=

@@ -261,7 +261,7 @@ example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunct
   refine succProbability_multiQueryGame_cascade_le_pointwise emptyWordBatch 3 2 2
     ComputableInPolyTime.id' (computableInPolyTime_lpBlockValid (.const 2))
     hF.length_eq hF.polyTime
-    (ComputableInPolyTime.const [[], [false, false, false]]).isPPTOn (by decide)
+    (ComputableInPolyTime.const [[], [false, false, false]]).isPPTOn
     (fun _ hWord => (lpBlockValid_spec hWord).1) (fun _ hWord => (lpBlockValid_spec hWord).2)
     (by decide) ?_
   intro guesses hGuesses

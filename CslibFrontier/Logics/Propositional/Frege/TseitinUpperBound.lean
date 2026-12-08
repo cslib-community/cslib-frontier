@@ -345,98 +345,69 @@ decreasing_by
     simp only [List.length_take, List.length_drop, List.length_cons]
     omega
 
-private theorem maskedXor_nil (p : E → Bool) : maskedXor p [] = ⊥ := by
-  unfold maskedXor
-  rfl
-
-private theorem maskedXor_singleton (p : E → Bool) (e : E) :
-    maskedXor p [e] = if p e then var e else ⊥ := by
-  unfold maskedXor
-  rfl
-
-private theorem maskedXor_cons_cons (p : E → Bool) (a b : E) (rest : List E) :
-    let l := a :: b :: rest
-    maskedXor p l = xor (maskedXor p (l.take (l.length / 2)))
-      (maskedXor p (l.drop (l.length / 2))) := by
-  intro l
-  conv_lhs => unfold maskedXor
+private theorem size_maskedXor_singleton (p : E → Bool) (e : E) :
+    (maskedXor p [e]).size = 1 := by
+  rw [maskedXor]
+  cases p e <;> rfl
 
 private theorem size_maskedXor_pair (p : E → Bool) (a b : E) :
     (maskedXor p [a, b]).size = 11 := by
-  rw [maskedXor_cons_cons, size_xor]
+  rw [maskedXor, size_xor]
   have hta : ([a, b].take ([a, b].length / 2)) = [a] := by simp
   have hdb : ([a, b].drop ([a, b].length / 2)) = [b] := by simp
-  rw [hta, hdb]
-  have h1 : (maskedXor p [a]).size = 1 := by rw [maskedXor_singleton]; cases p a <;> rfl
-  have h2 : (maskedXor p [b]).size = 1 := by rw [maskedXor_singleton]; cases p b <;> rfl
-  rw [h1, h2]
+  rw [hta, hdb, size_maskedXor_singleton, size_maskedXor_singleton]
 
 private theorem two_mul_cube_split_le {n : ℕ} (hn : 4 ≤ n) :
     2 * ((n / 2 + 1) ^ 3 + (n - n / 2 + 1) ^ 3) + 1 ≤ (n + 1) ^ 3 := by
+  set m := n / 2 - 2
   rcases Nat.even_or_odd n with ⟨k, hk⟩ | ⟨k, hk⟩
-  · have hm : n / 2 = k := by omega
-    have hr : n - n / 2 = k := by omega
-    have hk2 : 2 ≤ k := by omega
-    have hk_sq : 4 ≤ k ^ 2 := by nlinarith
-    have hk3 : 6 * k + 4 ≤ 4 * k ^ 3 := by
-      have : k ^ 3 = k * k ^ 2 := by ring
-      nlinarith
-    rw [hr, hm, hk]
-    have e1 : (k + k + 1) ^ 3 = 8 * k ^ 3 + 12 * k ^ 2 + 6 * k + 1 := by ring
-    have e2 : 2 * ((k + 1) ^ 3 + (k + 1) ^ 3) + 1 = 4 * k ^ 3 + 12 * k ^ 2 + 12 * k + 5 := by ring
+  · have h1 : n / 2 = m + 2 := by omega
+    have h2 : n - n / 2 = m + 2 := by omega
+    have h3 : n = 2 * m + 4 := by omega
+    rw [h2, h1, h3]
+    have e1 : (2 * m + 4 + 1) ^ 3 = 8 * m ^ 3 + 60 * m ^ 2 + 150 * m + 125 := by ring
+    have e2 : 2 * ((m + 2 + 1) ^ 3 + (m + 2 + 1) ^ 3) + 1 =
+        4 * m ^ 3 + 36 * m ^ 2 + 108 * m + 109 := by ring
     omega
-  · have hm : n / 2 = k := by omega
-    have hr : n - n / 2 = k + 1 := by omega
-    have hk2 : 2 ≤ k := by omega
-    have hk_sq : 4 ≤ k ^ 2 := by nlinarith
-    have hk3 : 6 * k + 11 ≤ 4 * k ^ 3 + 6 * k ^ 2 := by
-      have : k ^ 3 = k * k ^ 2 := by ring
-      nlinarith
-    rw [hr, hm, hk]
-    have e1 : (2 * k + 1 + 1) ^ 3 = 8 * k ^ 3 + 24 * k ^ 2 + 24 * k + 8 := by ring
-    have e2 : 2 * ((k + 1) ^ 3 + (k + 1 + 1) ^ 3) + 1 =
-        4 * k ^ 3 + 18 * k ^ 2 + 30 * k + 19 := by ring
+  · have h1 : n / 2 = m + 2 := by omega
+    have h2 : n - n / 2 = m + 3 := by omega
+    have h3 : n = 2 * m + 5 := by omega
+    rw [h2, h1, h3]
+    have e1 : (2 * m + 5 + 1) ^ 3 = 8 * m ^ 3 + 72 * m ^ 2 + 216 * m + 216 := by ring
+    have e2 : 2 * ((m + 2 + 1) ^ 3 + (m + 3 + 1) ^ 3) + 1 =
+        4 * m ^ 3 + 42 * m ^ 2 + 150 * m + 183 := by ring
     omega
 
 private theorem size_maskedXor_le (p : E → Bool) (es : List E) :
     (maskedXor p es).size ≤ 10 * (es.length + 1) ^ 3 := by
-  induction hn : es.length using Nat.strong_induction_on generalizing es with
-  | ind n ih =>
-    match es with
-    | [] =>
-      subst hn
-      simp [maskedXor_nil, Bot.bot, Proposition.size]
-    | [e] =>
-      subst hn
-      cases hp : p e <;> simp [maskedXor_singleton, hp, Bot.bot, Proposition.size]
-    | [a, b] =>
-      subst hn
-      rw [size_maskedXor_pair]
+  fun_induction maskedXor p es with
+  | case1 => simp [Proposition.size]
+  | case2 _ _ => simp [Proposition.size]
+  | case3 _ _ => simp [Proposition.size]
+  | case4 a b rest l mid ihL ihR =>
+    cases rest with
+    | nil =>
+      have hta : l.take mid = [a] := by simp [l, mid]
+      have hdb : l.drop mid = [b] := by simp [l, mid]
+      rw [size_xor, hta, hdb, size_maskedXor_singleton, size_maskedXor_singleton]
       simp
-    | [a, b, c] =>
-      subst hn
-      rw [maskedXor_cons_cons, size_xor]
-      have hta : ([a, b, c].take ([a, b, c].length / 2)) = [a] := by simp
-      have hdb : ([a, b, c].drop ([a, b, c].length / 2)) = [b, c] := by simp
-      rw [hta, hdb, size_maskedXor_pair]
-      have h1 : (maskedXor p [a]).size = 1 := by rw [maskedXor_singleton]; cases p a <;> rfl
-      rw [h1]
-      simp
-    | a :: b :: c :: d :: rest =>
-      subst hn
-      set l := a :: b :: c :: d :: rest
-      set mid := l.length / 2
-      have hge4 : 4 ≤ l.length := by simp [l]
-      have ihL := ih (l.take mid).length (by simp [mid, l]; omega) (l.take mid) rfl
-      have ihR := ih (l.drop mid).length (by simp [mid, l]; omega) (l.drop mid) rfl
-      rw [maskedXor_cons_cons, size_xor]
-      have hlenL : (l.take mid).length = mid := by simp [mid]; omega
-      have hlenR : (l.drop mid).length = l.length - mid := by simp [mid]
-      rw [hlenL] at ihL
-      rw [hlenR] at ihR
-      have hcube := two_mul_cube_split_le hge4
-      dsimp only [l, mid] at ihL ihR hcube ⊢
-      omega
+    | cons c rest' =>
+      cases rest' with
+      | nil =>
+        have hta : l.take mid = [a] := by simp [l, mid]
+        have hdb : l.drop mid = [b, c] := by simp [l, mid]
+        rw [size_xor, hta, hdb, size_maskedXor_singleton, size_maskedXor_pair]
+        simp
+      | cons d rest'' =>
+        have hge4 : 4 ≤ l.length := by simp [l]
+        rw [size_xor]
+        have hlenL : (l.take mid).length = mid := by simp [mid]; omega
+        have hlenR : (l.drop mid).length = l.length - mid := by simp [mid]
+        rw [hlenL] at ihL
+        rw [hlenR] at ihR
+        have hcube := two_mul_cube_split_le hge4
+        dsimp only [l, mid] at ihL ihR hcube ⊢
+        omega
 
 /-- Number of nodes in a full binary tree with `n` leaves (with `1` for the empty leaf). -/
 private def treeNodes (n : ℕ) : ℕ := if n = 0 then 1 else 2 * n - 1
@@ -523,33 +494,33 @@ private theorem maskedXor_xor_iff {Γ : List (Formula E)} (p₁ p₂ : E → Boo
         (maskedXor (fun e => p₁ e ^^ p₂ e) es))
       (110000000 * treeNodes es.length)
       (120000000 * (es.length + 1) ^ 3 + 40000000) := by
-  induction hn : es.length using Nat.strong_induction_on generalizing es with
-  | ind n ih =>
-    match es with
-    | [] =>
-      subst hn
-      rw [maskedXor_nil, maskedXor_nil, maskedXor_nil]
-      have h := tpl_xorLeaf (Γ := Γ) false false (⊥ : Formula E) (M := 1) le_rfl
-      simp only [Bool.false_eq_true, ↓reduceIte, Bool.xor_false] at h
-      exact h.mono (by simp only [treeNodes, List.length_nil, ↓reduceIte]; omega)
-        (by simp only [List.length_nil]; omega)
-    | [e] =>
-      subst hn
-      rw [maskedXor_singleton, maskedXor_singleton, maskedXor_singleton]
-      exact (tpl_xorLeaf (Γ := Γ) (p₁ e) (p₂ e) (var e) (M := 1) le_rfl).mono
-        (by simp only [treeNodes, List.length_singleton, Nat.one_ne_zero, ↓reduceIte]; omega)
-        (by simp only [List.length_singleton]; omega)
-    | a :: b :: rest =>
-      subst hn
-      set l := a :: b :: rest
-      set L := l.take (l.length / 2)
-      set R := l.drop (l.length / 2)
-      obtain ⟨hL_lt, hR_lt, htn, hsL_all, hsR_all⟩ :=
-        maskedXor_split_facts (l := l) (L := L) (R := R) (by simp [l]) rfl rfl
-      rw [maskedXor_cons_cons p₁, maskedXor_cons_cons p₂,
-        maskedXor_cons_cons (fun e => p₁ e ^^ p₂ e)]
-      exact maskedXor_xor_combine p₁ p₂ hL_lt hR_lt htn hsL_all hsR_all
-        (ih L.length hL_lt L rfl) (ih R.length hR_lt R rfl)
+  fun_induction maskedXor p₁ es with
+  | case1 =>
+    rw [maskedXor, maskedXor]
+    have h := tpl_xorLeaf (Γ := Γ) false false (⊥ : Formula E) (M := 1) le_rfl
+    simp only [Bool.false_eq_true, ↓reduceIte, Bool.xor_false] at h
+    exact h.mono (by simp only [treeNodes, List.length_nil, ↓reduceIte]; omega)
+      (by simp only [List.length_nil]; omega)
+  | case2 e he =>
+    rw [maskedXor, maskedXor, he]
+    have h := tpl_xorLeaf (Γ := Γ) true (p₂ e) (var e) (M := 1) le_rfl
+    simp only [↓reduceIte] at h
+    exact h.mono
+      (by simp only [treeNodes, List.length_singleton, Nat.one_ne_zero, ↓reduceIte]; omega)
+      (by simp only [List.length_singleton]; omega)
+  | case3 e he =>
+    have hpe : p₁ e = false := Bool.eq_false_iff.mpr he
+    rw [maskedXor, maskedXor, hpe]
+    have h := tpl_xorLeaf (Γ := Γ) false (p₂ e) (var e) (M := 1) le_rfl
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    exact h.mono
+      (by simp only [treeNodes, List.length_singleton, Nat.one_ne_zero, ↓reduceIte]; omega)
+      (by simp only [List.length_singleton]; omega)
+  | case4 a b rest l mid ihL ihR =>
+    obtain ⟨hL_lt, hR_lt, htn, hsL_all, hsR_all⟩ :=
+      maskedXor_split_facts (l := l) (L := l.take mid) (R := l.drop mid) (by simp [l]) rfl rfl
+    rw [maskedXor.eq_3 p₂, maskedXor.eq_3 (fun e => p₁ e ^^ p₂ e)]
+    exact maskedXor_xor_combine p₁ p₂ hL_lt hR_lt htn hsL_all hsR_all ihL ihR
 
 /-! ### 3. Vertex parity extraction from `CNF.parityOnEq` via `deduction` and case splitting -/
 
@@ -562,62 +533,57 @@ private theorem eval_maskedXor_in_ctx [DecidableEq E] {Γ Δ : List (Formula E)}
       (Formula.iff (maskedXor (fun e => decide (e ∈ B)) es)
         (boolConst (parityOn (B ∩ es.toFinset) τ)))
       (36000000 * treeNodes es.length) (7000000 * (es.length + 1) ^ 3 + 1000000) := by
-  induction hn : es.length using Nat.strong_induction_on generalizing es with
-  | ind n ih =>
-    match es with
-    | [] =>
-      subst hn
-      rw [maskedXor_nil, show B ∩ ([] : List E).toFinset = ∅ by simp, parityOn_empty]
-      exact (DerivableInSizeAndWidth.iff_refl ⊥).mono
-        (by simp only [treeNodes, List.length_nil, ↓reduceIte]; omega)
-        (by simp only [Proposition.size, List.length_nil]; omega)
-    | [e] =>
-      subst hn
-      rw [maskedXor_singleton]
-      by_cases he : e ∈ B
-      · have hcap : B ∩ ([e] : List E).toFinset = {e} := by ext x; simp [he]
-        rw [hcap, parityOn_singleton, decide_eq_true he, ite_eq_left rfl]
-        have hhyp := DerivableInSizeAndWidth.hyp (List.mem_append_right Γ (hB e he))
-        have hlit := tpl_litIff (Γ := Γ ++ Δ) (τ e) (var e) (M := 1) le_rfl
-        have hs : (Formula.signed (τ e) (var e)).size ≤ 3 := Formula.size_signed_le _ _
-        exact (hlit.mp hhyp).mono
-          (by simp only [treeNodes, List.length_singleton, Nat.one_ne_zero, ↓reduceIte]; omega)
-          (by simp only [List.length_singleton]; omega)
-      · have hcap : B ∩ ([e] : List E).toFinset = ∅ := by
-          ext x
-          simp only [List.toFinset_cons, List.toFinset_nil, insert_empty_eq, mem_inter,
-            mem_singleton, notMem_empty, iff_false, not_and]
-          intro hx hxe
-          subst hxe
-          exact he hx
-        rw [hcap, parityOn_empty, decide_eq_false he, ite_eq_right (by decide)]
-        exact (DerivableInSizeAndWidth.iff_refl ⊥).mono
-          (by simp only [treeNodes, List.length_singleton, Nat.one_ne_zero, ↓reduceIte]; omega)
-          (by simp only [Proposition.size, List.length_singleton]; omega)
-    | a :: b :: rest =>
-      subst hn
-      set l := a :: b :: rest
-      set L := l.take (l.length / 2)
-      set R := l.drop (l.length / 2)
-      obtain ⟨hL_lt, hR_lt, htn, hsL_all, hsR_all⟩ :=
-        maskedXor_split_facts (l := l) (L := L) (R := R) (by simp [l]) rfl rfl
-      have hLR : L ++ R = l := List.take_append_drop (l.length / 2) l
-      have hnd_app : (L ++ R).Nodup := hLR ▸ hnd
-      have hdisj : Disjoint (B ∩ L.toFinset) (B ∩ R.toFinset) :=
-        Finset.disjoint_left.2 fun x hxL hxR => by
-          simp only [Finset.mem_inter, List.mem_toFinset] at hxL hxR
-          exact (List.nodup_append.1 hnd_app).2.2 x hxL.2 x hxR.2 rfl
-      have hunion : B ∩ l.toFinset = (B ∩ L.toFinset) ∪ (B ∩ R.toFinset) := by
-        rw [← Finset.inter_union_distrib_left, ← List.toFinset_append, hLR]
-      rw [hunion, parityOn_union hdisj, maskedXor_cons_cons]
-      have ihL := ih L.length hL_lt L (List.nodup_append.1 hnd_app).1 rfl
-      have ihR := ih R.length hR_lt R (List.nodup_append.1 hnd_app).2.1 rfl
-      have hres := ((tpl_xorConst (Γ := Γ ++ Δ) (parityOn (B ∩ L.toFinset) τ)
-        (parityOn (B ∩ R.toFinset) τ) (maskedXor (fun x => decide (x ∈ B)) L)
-        (maskedXor (fun x => decide (x ∈ B)) R) (hsL_all _) (hsR_all _)).mp ihL).mp ihR
-      have hcL : (L.length + 1) ^ 3 ≤ (l.length + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
-      have hcR : (R.length + 1) ^ 3 ≤ (l.length + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
-      exact hres.mono (by rw [← htn]; omega) (max_le (max_le (by omega) (by omega)) (by omega))
+  fun_induction maskedXor (fun e => decide (e ∈ B)) es with
+  | case1 =>
+    rw [show B ∩ ([] : List E).toFinset = ∅ by simp, parityOn_empty]
+    exact (DerivableInSizeAndWidth.iff_refl ⊥).mono
+      (by simp only [treeNodes, List.length_nil, ↓reduceIte]; omega)
+      (by simp only [Proposition.size, List.length_nil]; omega)
+  | case2 e he =>
+    have heB : e ∈ B := of_decide_eq_true he
+    have hcap : B ∩ ([e] : List E).toFinset = {e} := by ext x; simp [heB]
+    rw [hcap, parityOn_singleton]
+    have hhyp := DerivableInSizeAndWidth.hyp (List.mem_append_right Γ (hB e heB))
+    have hlit := tpl_litIff (Γ := Γ ++ Δ) (τ e) (var e) (M := 1) le_rfl
+    have hs : (Formula.signed (τ e) (var e)).size ≤ 3 := Formula.size_signed_le _ _
+    exact (hlit.mp hhyp).mono
+      (by simp only [treeNodes, List.length_singleton, Nat.one_ne_zero, ↓reduceIte]; omega)
+      (by simp only [List.length_singleton]; omega)
+  | case3 e he =>
+    have heB : e ∉ B := fun h => he (decide_eq_true h)
+    have hcap : B ∩ ([e] : List E).toFinset = ∅ := by
+      ext x
+      simp only [List.toFinset_cons, List.toFinset_nil, insert_empty_eq, mem_inter,
+        mem_singleton, notMem_empty, iff_false, not_and]
+      rintro hx rfl
+      exact heB hx
+    rw [hcap, parityOn_empty]
+    exact (DerivableInSizeAndWidth.iff_refl ⊥).mono
+      (by simp only [treeNodes, List.length_singleton, Nat.one_ne_zero, ↓reduceIte]; omega)
+      (by simp only [Proposition.size, List.length_singleton]; omega)
+  | case4 a b rest l mid ihL ihR =>
+    set L := l.take mid
+    set R := l.drop mid
+    obtain ⟨hL_lt, hR_lt, htn, hsL_all, hsR_all⟩ :=
+      maskedXor_split_facts (l := l) (L := L) (R := R) (by simp [l]) rfl rfl
+    have hLR : L ++ R = l := List.take_append_drop mid l
+    have hnd_app : (L ++ R).Nodup := hLR ▸ hnd
+    have hdisj : Disjoint (B ∩ L.toFinset) (B ∩ R.toFinset) :=
+      Finset.disjoint_left.2 fun x hxL hxR => by
+        simp only [Finset.mem_inter, List.mem_toFinset] at hxL hxR
+        exact (List.nodup_append.1 hnd_app).2.2 x hxL.2 x hxR.2 rfl
+    have hunion : B ∩ l.toFinset = (B ∩ L.toFinset) ∪ (B ∩ R.toFinset) := by
+      rw [← Finset.inter_union_distrib_left, ← List.toFinset_append, hLR]
+    rw [hunion, parityOn_union hdisj]
+    have hres := ((tpl_xorConst (Γ := Γ ++ Δ) (parityOn (B ∩ L.toFinset) τ)
+      (parityOn (B ∩ R.toFinset) τ) (maskedXor (fun x => decide (x ∈ B)) L)
+      (maskedXor (fun x => decide (x ∈ B)) R) (hsL_all _) (hsR_all _)).mp
+        (ihL (List.nodup_append.1 hnd_app).1)).mp
+      (ihR (List.nodup_append.1 hnd_app).2.1)
+    have hcL : (L.length + 1) ^ 3 ≤ (l.length + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
+    have hcR : (R.length + 1) ^ 3 ≤ (l.length + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
+    dsimp only [l] at hres htn hcL hcR
+    exact hres.mono (by rw [← htn]; omega) (max_le (max_le (by omega) (by omega)) (by omega))
 
 /-- The all-false `maskedXor` tree over a nodup edge list is provably equivalent to `⊥`. -/
 private theorem maskedXor_false_iff_bot {Γ : List (Formula E)} (es : List E)

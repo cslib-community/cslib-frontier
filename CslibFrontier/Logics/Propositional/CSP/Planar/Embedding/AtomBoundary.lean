@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AtomProgram
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Atom
-public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DoubleStar
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DoubleStar
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Restriction
 import CslibFrontier.Foundations.Data.List.EraseDups
 import CslibFrontier.Foundations.Data.List.IdxOfInjective

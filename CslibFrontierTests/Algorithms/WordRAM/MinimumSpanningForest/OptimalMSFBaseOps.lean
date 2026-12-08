@@ -487,7 +487,7 @@ private theorem realizes_prepPipelineProg : Realizes .exact
       first
       | exact h3 | exact h4 | exact h5
       | (have h16' := h16; fits)
-      | (dsimp only; omega)
+      | omega
   refine hraw.consequence
     (fun w d s _ hmem ⟨h16, hsrc, hdst, hfit12⟩ => ?_) (fun _ _ => le_rfl)
   rcases d with ⟨⟨srcBase, count⟩, ⟨dstBase, n₀⟩⟩
