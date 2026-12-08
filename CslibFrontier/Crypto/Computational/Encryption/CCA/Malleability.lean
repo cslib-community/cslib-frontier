@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.CCA
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
@@ -115,18 +116,6 @@ theorem isQueryBounded_maulAdversary {Msg : Type} (msg₀ msg₁ : ℕ → List 
       (ProbOracleComp.IsQueryBounded.query ((), maul n state ct))).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0
 
-/-- Reading a prefix one bit longer than `l` decides equality with `l`. -/
-private theorem take_length_succ_beq (l r : List Bool) :
-    (List.take (l.length + 1) r == l) = decide (r = l) := by
-  by_cases h : r = l
-  · subst h
-    simp only [List.take_of_length_le (Nat.le_succ _), beq_self_eq_true, decide_true]
-  · simp only [h, decide_false, beq_eq_false_iff_ne, ne_eq]
-    intro htake
-    have hlen := congrArg List.length htake
-    rw [List.length_take] at hlen
-    exact h (by rwa [List.take_of_length_le (by omega)] at htake)
-
 /-- Running Phase 2 (`guess`) of `maulAdversary` against any oracle answering query
 `maul n pk ct` with `PMF.pure (reply, s)` returns `decide (reply = target n pk)` without
 changing `s`. -/
@@ -137,7 +126,7 @@ theorem runWith_maulAdversary_guess {Msg State : Type} (msg₀ msg₁ : ℕ → 
     (hquery : oracle ((), maul n pk ct) s = PMF.pure (reply, s)) :
     ProbOracleComp.runWith oracle ((maulAdversary msg₀ msg₁ maul target).guess n pk ct) s =
       PMF.pure (decide (reply = target n pk), s) := by
-  simp only [maulAdversary, runWith_norm, hquery, pmf_norm, take_length_succ_beq]
+  simp only [maulAdversary, runWith_norm, hquery, pmf_norm, List.take_length_succ_beq]
 
 private theorem maulAdversary_choose {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
     (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool)

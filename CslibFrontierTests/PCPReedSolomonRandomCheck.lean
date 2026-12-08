@@ -8,7 +8,7 @@ module
 
 -- Evaluate reedSolomonColumnBasisWords and reedSolomonRowBasisWords.
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
--- Replay sampleReedSolomonEncodedPath through the private advance and extend.
+-- Evaluate the fixed-tape traversal through its internal transition.
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
 -- Replay sampleReedSolomonPathStep and evaluate the deterministic reedSolomonPathStep.
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedStep
@@ -268,8 +268,11 @@ example :
     let step := OracleComp.interpret tapeOracle (sampleReedSolomonPathStep 7 [] parent)
     let row := step.run (true :: ([false, false, false, true] ++ suffix))
     let column := step.run (false :: ([false, false, false, false, true] ++ suffix))
+    let shortRow := (replayReedSolomonEncodedPath 7 [] parent).run [true, true]
     row.1.frame.choice = word 6 ∧ row.2 = suffix ∧
-      column.1.frame.choice = word 4 ∧ column.2 = suffix := by
+      column.1.frame.choice = word 4 ∧ column.2 = suffix ∧
+      shortRow.1.frames.map (fun frame => (frame.row, frame.choice)) = [(true, word 3)] ∧
+        shortRow.2 = [] := by
   dsimp only
   rw [interpret_sampleReedSolomonPathStep _ _ _ true _ _ (by decide),
     interpret_sampleReedSolomonPathStep _ _ _ false _ _ (by decide)]
@@ -277,14 +280,21 @@ example :
 
 -- At rank eight the column step reaches a leaf before the two-round clock expires.
 -- The spare round must preserve both the path and the unused random tape.
+-- Replay uses the same tape consumption. An empty replay tape chooses the zero column label.
 example :
     let parent := List.replicate 8 [true]
     let mask := [true, false, false, false, false, false]
     let suffix := [true, false]
-    (OracleComp.interpret tapeOracle (sampleReedSolomonEncodedPath 1 [] parent)).run
-        (false :: (mask ++ suffix)) =
-      (⟨[⟨parent, false, [true]⟩], List.replicate 4 []⟩, suffix) := by
+    let tape := false :: (mask ++ suffix)
+    let expected : ReedSolomonEncodedPath × List Bool :=
+      (⟨[⟨parent, false, [true]⟩], List.replicate 4 []⟩, suffix)
+    (OracleComp.interpret tapeOracle (sampleReedSolomonEncodedPath 1 [] parent)).run tape =
+        expected ∧
+      (replayReedSolomonEncodedPath 1 [] parent).run tape = expected ∧
+      (replayReedSolomonEncodedPath 1 [] parent).run [] =
+        (⟨[⟨parent, false, [false]⟩], List.replicate 4 []⟩, []) := by
   dsimp only
+  refine ⟨?_, rfl, rfl⟩
   unfold sampleReedSolomonEncodedPath
   rw [show Nat.clog 2 ((List.replicate 8 [true]).length - 5) = 1 + 1 by decide,
     OracleComp.iterate_succ, OracleComp.iterate_succ, OracleComp.iterate_zero, pure_bind,
@@ -296,7 +306,7 @@ example :
   rfl
 
 -- At rank seven, choose the column labelled by x over the table for x^7 + x + 1.
--- The complete run must read both its graph input and a specific off-graph proof cell.
+-- Both paths read the graph input and an off-graph proof cell, leaving the last bit untouched.
 example :
     let word := fun i : Fin 7 => List.ofFn fun j : Fin 7 => decide (j = i)
     let table := BinaryField.powerMulTable [true, true, false, false, false, false, false, true]
@@ -305,24 +315,30 @@ example :
       fun log => pure ([], q :: log)
     let replay := OracleComp.sumHandler (fun n => StateT.lift (tapeOracle n)) logRequest
     let mask := [false, true, false, false, false]
-    let tape := false :: (mask ++ [true])
-    let run := ((OracleComp.interpret replay
-      (reedSolomonEncodedOracleCheck 7 table (List.ofFn word))).run []).run tape
+    let randomized := reedSolomonEncodedOracleCheck 7 table (List.ofFn word)
+    let fixed := reedSolomonEncodedOracleCheckOnTape 7 table (List.ofFn word) (false :: mask)
     let height := [true, true, false, false, true, true, false]
-    (false, word 1) ∈ run.1.2 ∧
-      (true, [false, false] ++ word 1 ++ height) ∈ run.1.2 ∧ run.2 = [true] := by
+    let seesRequests (result : (Bool × List (Bool × List Bool)) × List Bool) :=
+      (false, word 1) ∈ result.1.2 ∧
+        (true, [false, false] ++ word 1 ++ height) ∈ result.1.2 ∧ result.2 = [true]
+    seesRequests (((OracleComp.interpret replay randomized).run []).run
+        (false :: (mask ++ [true]))) ∧
+      seesRequests (((OracleComp.interpret replay fixed).run []).run [true]) := by
   dsimp only
-  rw [reedSolomonEncodedOracleCheck, OracleComp.run_interpret_bind, ProbOracleComp.interpret_sample,
-    OracleComp.run_interpret_lift, StateT.run_bind, StateT.run_map]
-  unfold sampleReedSolomonEncodedPath
-  simp only [List.length_ofFn]
-  rw [show Nat.clog 2 (7 - 5) = 0 + 1 by decide,
-    OracleComp.iterate_succ, OracleComp.iterate_zero, pure_bind, ReedSolomonEncodedPath.advance,
-    ite_eq_left (by decide), OracleComp.interpret_map, StateT.run_map,
-    interpret_sampleReedSolomonPathStep _ _ _ false [false, true, false, false, false] [true]
-      (by decide)]
-  dsimp only [Bind.bind, Pure.pure, Id.instMonad, ReedSolomonEncodedPath.extend]
-  decide +kernel
+  constructor
+  · rw [reedSolomonEncodedOracleCheck, OracleComp.run_interpret_bind,
+      ProbOracleComp.interpret_sample, OracleComp.run_interpret_lift, StateT.run_bind,
+      StateT.run_map]
+    unfold sampleReedSolomonEncodedPath
+    simp only [List.length_ofFn]
+    rw [show Nat.clog 2 (7 - 5) = 0 + 1 by decide,
+      OracleComp.iterate_succ, OracleComp.iterate_zero, pure_bind, ReedSolomonEncodedPath.advance,
+      ite_eq_left (by decide), OracleComp.interpret_map, StateT.run_map,
+      interpret_sampleReedSolomonPathStep _ _ _ false [false, true, false, false, false] [true]
+        (by decide)]
+    dsimp only [Bind.bind, Pure.pure, Id.instMonad, ReedSolomonEncodedPath.extend]
+    decide +kernel
+  · decide +kernel
 
 -- With a three-vector basis, the router uses only the first vector for the vertical map.
 -- At the second basis vector, the vertical coordinate is nonzero.

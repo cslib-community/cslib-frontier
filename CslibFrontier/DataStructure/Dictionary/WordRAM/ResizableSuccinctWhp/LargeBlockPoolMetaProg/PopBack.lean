@@ -596,7 +596,8 @@ theorem realizesBounded_swapTailCoords :
        unfold Fits at *
        omega)
 
-private def unresRemoveAtProg : BlockPoolLayout × ℕ → Memory.Prog Unit
+/-- Remove index `idx` from `unresStack` via swap-with-last (`cost ≤ 14`). -/
+def unresRemoveAtProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, idx) => do
     let ulen ← Memory.read (L.hdrBase + 1)
     let lastIdx := ulen - 1
@@ -681,7 +682,8 @@ private theorem unresRemoveAt_tail_ft {w idx : ℕ} {L : BlockPoolLayout}
       up.h2, fun i hi _ => (up.h2_ne _ (by omega)).trans (hb2_rd (by omega)), fun Q hQ => by
         rw [ite_eq_right (fun h => hnl h.1), up.h2_ne _ (by omega), hb2_rd (by omega)]⟩
 
-private theorem unresRemoveAtProg_framedTriple {w idx : ℕ} {L : BlockPoolLayout}
+/-- `FramedTriple` specification for `unresRemoveAtProg` (`cost ≤ 14`). -/
+theorem unresRemoveAtProg_framedTriple {w idx : ℕ} {L : BlockPoolLayout}
     {s₀ : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
     (hfr : L.inFrontier s₀.frontier) (hu_pos : 0 < s₀.mem (L.hdrBase + 1))
     (hu_le : s₀.mem (L.hdrBase + 1) ≤ L.maxBlks) (hidx : idx < s₀.mem (L.hdrBase + 1))
@@ -719,7 +721,8 @@ private theorem unresRemoveAtProg_framedTriple {w idx : ℕ} {L : BlockPoolLayou
     fun _ s2 ⟨_, f2, hw2, h2, h2_ne⟩ hm2 => ?_
   exact unresRemoveAt_tail_ft hval hw2 hfr hu_le hidx hPl ⟨hm1, f1, h1, h1_ne, hm2, f2, h2, h2_ne⟩
 
-private theorem realizesBounded_unresRemoveAt :
+/-- Parameter-free `RealizesBounded .exact` certificate for `unresRemoveAtProg`. -/
+theorem realizesBounded_unresRemoveAt :
     RealizesBounded .exact unresRemoveAtProg
       (WordEncoding.encode (α := BlockPoolLayout × ℕ)) (WordEncoding.encode (α := Unit))
       (fun w (L, idx) s => L.Valid w ∧ L.inFrontier s.frontier ∧ 0 < s.mem (L.hdrBase + 1) ∧
