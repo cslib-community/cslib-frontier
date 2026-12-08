@@ -153,38 +153,23 @@ formula `max_{|T| = k + 1} min_{s ∈ T} u s`. -/
       rw [(Finset.mem_powersetCard.1 T.property).2]; exact Nat.succ_pos _)) u
 
 /-- Number of coordinates `s : κ` satisfying `r ≤ u s`. -/
-@[expose] noncomputable def countGe {κ : Type*} [Fintype κ] (u : κ → ℝ) (r : ℝ) : ℕ := by
-  classical
-  exact (Finset.univ.filter fun s => r ≤ u s).card
-
-private theorem countGe_eq_filter {κ : Type*} [Fintype κ] (u : κ → ℝ) (r : ℝ)
-    [DecidablePred fun s => r ≤ u s] :
-    countGe u r = (Finset.univ.filter fun s => r ≤ u s).card := by
-  classical
-  unfold countGe
-  congr 1
-  ext s
-  simp only [Finset.mem_filter]
+@[expose] noncomputable def countGe {κ : Type*} [Fintype κ] (u : κ → ℝ) (r : ℝ) : ℕ :=
+  (Finset.univ.filter fun s => r ≤ u s).card
 
 private theorem countGe_mono {κ : Type*} [Fintype κ] (u : κ → ℝ) {r₁ r₂ : ℝ} (hr : r₁ ≤ r₂) :
-    countGe u r₂ ≤ countGe u r₁ := by
-  classical
-  unfold countGe
-  exact Finset.card_le_card fun s hs =>
+    countGe u r₂ ≤ countGe u r₁ :=
+  Finset.card_le_card fun _ hs =>
     Finset.mem_filter.2 ⟨Finset.mem_univ _, hr.trans (Finset.mem_filter.1 hs).2⟩
 
 private theorem countGe_le_card {κ : Type*} [Fintype κ] (u : κ → ℝ) (r : ℝ) :
-    countGe u r ≤ Fintype.card κ := by
-  classical
-  unfold countGe
-  exact (Finset.card_filter_le _ _).trans_eq Finset.card_univ
+    countGe u r ≤ Fintype.card κ :=
+  (Finset.card_filter_le _ _).trans_eq Finset.card_univ
 
 /-- `r ≤ sortDesc u k` holds iff at least `k + 1` coordinates of `u` satisfy `r ≤ u s`. -/
 theorem le_sortDesc_iff {κ : Type*} [Fintype κ] (u : κ → ℝ) (k : Fin (Fintype.card κ))
     (r : ℝ) :
     r ≤ sortDesc u k ↔ k.val + 1 ≤ countGe u r := by
-  classical
-  rw [countGe_eq_filter]
+  dsimp only [countGe]
   set P := (Finset.univ : Finset κ).powersetCard (k.val + 1)
   have hPne : P.attach.Nonempty := Finset.attach_nonempty_iff.2 (powersetCard_univ_nonempty_aux k)
   constructor
@@ -317,7 +302,7 @@ private theorem card_filter_lt_sortDesc {κ : Type*} [Fintype κ] (u : κ → �
       ext s
       simp only [S_lt, Finset.mem_filter, Finset.mem_univ, true_and]
       exact hlt_iff (u s) ⟨s, rfl⟩
-    rw [hfilt_k, hfilt_s, card_filter_le_sortDesc, countGe_eq_filter]
+    rw [hfilt_k, hfilt_s, card_filter_le_sortDesc, countGe]
   · rw [Finset.not_nonempty_iff_eq_empty.1 hne, Finset.card_empty, Finset.card_eq_zero,
       Finset.filter_eq_empty_iff]
     intro k _ hk
@@ -347,7 +332,7 @@ theorem sortDesc_perm_list {κ : Type*} [Fintype κ] (u : κ → ℝ) :
     intro a
     have h1 := card_filter_eq_add_lt (sortDesc u) a
     have h2 := card_filter_eq_add_lt u a
-    rw [card_filter_le_sortDesc, card_filter_lt_sortDesc, countGe_eq_filter] at h1
+    rw [card_filter_le_sortDesc, card_filter_lt_sortDesc, countGe] at h1
     omega
   rw [List.perm_iff_count]
   intro a
@@ -775,7 +760,6 @@ private theorem countGe_all_eq_proper [Fintype A] [DecidableEq A] (G : Cooperati
       countGe (fun S : {S : Finset A // S ∈ properNonemptyCoalitions A} => G.excess S.val z) r +
         (Finset.univ.filter fun S : Finset A =>
           ¬ (S.Nonempty ∧ S ≠ Finset.univ) ∧ r ≤ 0).card := by
-  classical
   have hzero : ∀ S : Finset A, ¬ (S.Nonempty ∧ S ≠ Finset.univ) → G.excess S z = 0 := by
     intro S hP
     by_cases hne : S.Nonempty
@@ -805,7 +789,7 @@ private theorem countGe_all_eq_proper [Fintype A] [DecidableEq A] (G : Cooperati
       (fun _ _ _ _ h => congrArg Subtype.val h) fun S hS => ⟨S.val, Finset.mem_filter.2
         ⟨Finset.mem_univ _, mem_properNonemptyCoalitions.1 S.property,
           (Finset.mem_filter.1 hS).2⟩, rfl⟩
-  rw [countGe_eq_filter, hsplit, Finset.card_union_of_disjoint hdisj, hbij]
+  rw [countGe, hsplit, Finset.card_union_of_disjoint hdisj, hbij]
 
 theorem sortExcess_lex_lt_iff_proper [Fintype A] [DecidableEq A] (G : CooperativeGame A)
     {x y : A → ℝ} (hx : x ∈ G.preimputations) (hy : y ∈ G.preimputations) :
@@ -860,9 +844,7 @@ private theorem inCore_of_lex_le_core [Fintype A] {G : CooperativeGame A} {x y :
   rw [G.inCore_iff_excess]
   refine ⟨hx_pre, fun S => ?_⟩
   have hS_le : G.excess S x ≤ G.sortExcess x ⟨0, Fintype.card_pos⟩ := by
-    rw [sortExcess, le_sortDesc_iff]
-    classical
-    rw [countGe_eq_filter]
+    rw [sortExcess, le_sortDesc_iff, countGe]
     exact Finset.card_pos.2 ⟨S, Finset.mem_filter.2 ⟨Finset.mem_univ S, le_rfl⟩⟩
   exact hS_le.trans (hlex0.trans hy0)
 
@@ -1011,7 +993,7 @@ theorem existsUnique_prenucleolus [Fintype A] (G : CooperativeGame A) :
         exact Finset.le_sup' (fun S => G.excess S x₀) (Finset.mem_univ S)
       have hM_lt_y : M < G.sortExcess y ⟨0, Fintype.card_pos⟩ := by
         refine hM_lt_ex.trans_le ?_
-        rw [sortExcess, le_sortDesc_iff, countGe_eq_filter]
+        rw [sortExcess, le_sortDesc_iff, countGe]
         exact Finset.card_pos.2 ⟨{i}, Finset.mem_filter.2 ⟨Finset.mem_univ _, le_rfl⟩⟩
       exact le_of_lt ⟨0, fun _ hj => absurd hj (Nat.not_lt_zero _),
         hx_le_x₀.trans_lt (hx₀_le_M.trans_lt hM_lt_y)⟩

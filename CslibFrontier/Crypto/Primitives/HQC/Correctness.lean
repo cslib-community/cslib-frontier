@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.HQC.PKE
 import CslibFrontier.Languages.Probabilistic.Expect
 import CslibFrontier.Languages.Probabilistic.Notation
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!

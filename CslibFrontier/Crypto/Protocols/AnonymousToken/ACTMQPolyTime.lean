@@ -990,15 +990,6 @@ private def tagWord (paramWord cWord : List Bool) (refund : ℕ) : List Bool :=
       (ops.canonMsgWord paramWord wM) (ops.refundEmbedWord paramWord refund),
      ops.canonTailWord paramWord wT)
 
-private theorem tagWord_eq (d : Param) (cWord : List Bool) (refund : ℕ) :
-    ops.tagWord (encParam d) cWord refund =
-      encProd (encMsg d) (encTail d)
-        (actTag (refundEmbed d) ((Decoder.pair (decMsg d) (decTail d)).decode cWord) refund) := by
-  dsimp only [tagWord, actTag, wordPairDecoder, Decoder.pair, encWordPair]
-  simp only [Decoder.bits, encProd_apply, encBits_apply, ops.canonMsgWord_eq,
-    ops.refundEmbedWord_eq, ops.addMsgWord_eq, ops.canonTailWord_eq, (decMsg d).decode_enc]
-  rfl
-
 private theorem tagWord_polyTime :
     ComputableInPolyTime
       (fun p : List Bool × List Bool × ℕ => ops.tagWord p.1 p.2.1 p.2.2)
@@ -1664,15 +1655,6 @@ private def reqSignedWord (paramWord : List Bool) :
       List Bool
   | .issue ir => ops.tagWord paramWord ir.commitment 0
   | .spend sr => ops.tagWord paramWord sr.changeCommitment sr.refund
-
-private theorem reqSignedWord_eq (d : Param)
-    (req : Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) :
-    ops.reqSignedWord (encParam d) req =
-      encProd (encMsg d) (encTail d)
-        ((requestMapCommitment (Decoder.pair (decMsg d) (decTail d)).decode req).signedMessage
-          (actTag (refundEmbed d))) := by
-  cases req <;>
-    simp [reqSignedWord, requestMapCommitment, Conservation.Request.signedMessage, ops.tagWord_eq]
 
 private theorem reqSignedWord_polyTime :
     ComputableInPolyTime

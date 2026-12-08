@@ -32,6 +32,8 @@ and exact quotient identities for division by `m` with remainder strictly below 
 * `Nat.add_sub_one_div_eq_ite`: the ceiling `(a + b - 1) / b` is `a / b`, plus one when `b` does
   not divide `a`.
 * `Nat.eq_of_add_mul_eq`: `a + b * W = a' + b' * W` with `a, a' < W` forces `a = a'` and `b = b'`.
+* `Nat.mul_add_inj_right`: `a₁ * B + b₁ = a₂ * B + b₂` with `b₁, b₂ < B` forces `a₁ = a₂` and
+  `b₁ = b₂`.
 * `Nat.add_sub_mod_mod_eq_ite`: difference of remainders modulo `d`, in the form
   `(a + d - b % d) % d`.
 * `Nat.add_sub_mod_mod_eq_of_modEq`: a modular difference is determined by its congruence.
@@ -104,6 +106,12 @@ theorem eq_of_add_mul_eq {W a a' b b' : ℕ} (ha : a < W) (ha' : a' < W)
   have e := (Nat.div_mod_unique (a := a + b * W) hW).2 ⟨by rw [Nat.mul_comm], ha⟩
   have e' := (Nat.div_mod_unique (a := a + b * W) hW).2 ⟨by rw [h, Nat.mul_comm], ha'⟩
   exact ⟨e.2.symm.trans e'.2, e.1.symm.trans e'.1⟩
+
+/-- Injectivity of row-major index encoding `a * B + b` for `b < B`. -/
+theorem mul_add_inj_right {B a₁ b₁ a₂ b₂ : ℕ} (hb₁ : b₁ < B) (hb₂ : b₂ < B)
+    (heq : a₁ * B + b₁ = a₂ * B + b₂) : a₁ = a₂ ∧ b₁ = b₂ :=
+  let h := eq_of_add_mul_eq hb₁ hb₂ (by simpa only [Nat.add_comm] using heq)
+  ⟨h.2, h.1⟩
 
 /-- Dividing `k * m + i` by `m` for `i : Fin m` yields `k`. -/
 theorem mul_add_div_fin (k : ℕ) {m : ℕ} (i : Fin m) : (k * m + i) / m = k :=

@@ -69,7 +69,7 @@ theorem readBit_glue_of_forall_ne (e : ι ↪ Fin N) (z : ι → Bool) (x : Fin 
 /-- **Classical codes that neither write nor read the qubits `e` commute with writing bits on
 them.** -/
 theorem classicalRun_glue {gs : List GateCode} (e : ι ↪ Fin N)
-    (ht : ∀ g ∈ gs, ∀ i, (e i : ℕ) ≠ g.2.1) (hc : ∀ g ∈ gs, ∀ i, (e i : ℕ) ∉ g.2.2)
+    (ht : ∀ g ∈ gs, ∀ i, (e i : ℕ) ≠ target g) (hc : ∀ g ∈ gs, ∀ i, (e i : ℕ) ∉ controls g)
     (z : ι → Bool) (x : Fin N → Bool) :
     classicalRun gs (glue e z x) = glue e z (classicalRun gs x) := by
   induction gs generalizing x with
@@ -79,7 +79,7 @@ theorem classicalRun_glue {gs : List GateCode} (e : ι ↪ Fin N)
       ← ih (fun g' hg' => ht g' (List.mem_cons_of_mem _ hg'))
       (fun g' hg' => hc g' (List.mem_cons_of_mem _ hg'))]
     congr 1
-    have hall : g.2.2.all (readBit (glue e z x)) = g.2.2.all (readBit x) := by
+    have hall : (controls g).all (readBit (glue e z x)) = (controls g).all (readBit x) := by
       refine Bool.eq_iff_iff.mpr ?_
       simp only [List.all_eq_true]
       refine forall₂_congr fun c hc' => ?_

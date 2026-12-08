@@ -54,6 +54,8 @@ game and bound.
 * `schnorrRelatedNonceExtractWord_schnorrSignCoins`: `schnorrRelatedNonceExtractWord` at `a = 0`,
   `b = r` recovers `F.encScalar d α` on an honest signature when the challenge word is nonzero
   modulo `F.order d`.
+* `isQueryBounded_schnorrLeakedNonceWordAdversary`: `schnorrLeakedNonceWordAdversary` makes at
+  most one external oracle query.
 * `isOraclePPTOn_schnorrLeakedNonceWordAdversary`: `schnorrLeakedNonceWordAdversary` is uniform
   strict oracle PPT with unary `m`.
 * `one_sub_inv_two_pow_le_succProbability_schnorrLeakedNonceWordGame`: against an `m`-bit stateful
@@ -103,6 +105,14 @@ def schnorrLeakedNonceWordAdversary (F : PrimeOrderGroupFamily) :
     let sigPair := (Decoder.bits.pair Decoder.bits).decode sig
     (fun roOut => F.schnorrRelatedNonceExtractWord (d, [], rBits, [], [], roOut, sigPair.2)) <$>
       (List.take m <$> ProbOracleComp.query ((), encProd encBits encBits (msg, sigPair.1)))
+
+/-- `schnorrLeakedNonceWordAdversary` makes at most one external oracle query on every input. -/
+theorem isQueryBounded_schnorrLeakedNonceWordAdversary (F : PrimeOrderGroupFamily)
+    (input : F.Desc × ℕ × List Bool × List Bool × List Bool) :
+    (F.schnorrLeakedNonceWordAdversary input).IsQueryBounded 1 := by
+  unfold schnorrLeakedNonceWordAdversary
+  simp only [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+  exact ProbOracleComp.IsQueryBounded.query _
 
 /-- Efficiency certificate: `schnorrLeakedNonceWordAdversary` is uniform strict oracle PPT
 with `m` encoded in unary. -/

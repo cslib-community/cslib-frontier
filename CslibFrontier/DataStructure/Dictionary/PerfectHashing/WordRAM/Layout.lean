@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Defs
 public import CslibFrontier.Probability.HashFamily.MultiplyShift
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Concrete `w`-bit Word-RAM layout for FKS two-level perfect hashing
@@ -85,6 +86,7 @@ open Finset Cslib.Probability Cslib.WordRAM
 /-! ### Dimension formulas and linear space envelope -/
 
 /-- Number of header words (3-word global header plus `2 ^ M` 3-word bucket headers). -/
+@[wram_arith]
 def headerSize (M : ℕ) : ℕ :=
   3 + 3 * 2 ^ M
 
@@ -97,6 +99,7 @@ def secBits (w₀ b : ℕ) : ℕ :=
   min w₀ (Nat.clog 2 (2 * b * (b - 1)))
 
 /-- Linear word-space upper bound `28 * n + 6` for a valid Word-RAM FKS table of `n` keys. -/
+@[wram_arith]
 def spaceBound (n : ℕ) : ℕ :=
   28 * n + 6
 
@@ -126,11 +129,11 @@ theorem two_pow_secBits_le {w₀ b : ℕ} (hb : b ≠ 0) : 2 ^ secBits w₀ b �
   · rw [secBits_of_le_one h1, pow_zero]
     have : 1 ≤ b ^ 2 := Nat.one_le_pow 2 b (Nat.pos_of_ne_zero hb)
     omega
-  · have hb1 : 1 ≤ b - 1 := by omega
-    have hmul0 : 2 * b * (b - 1) ≠ 0 := by nlinarith
-    have hmul2 : 2 * (2 * b * (b - 1)) ≤ 4 * b ^ 2 := by
-      have hle : b - 1 ≤ b := Nat.sub_le b 1
-      nlinarith
+  · have hmul0 : 2 * b * (b - 1) ≠ 0 := Nat.mul_ne_zero (by omega) (by omega)
+    have hmul2 : 2 * (2 * b * (b - 1)) ≤ 4 * b ^ 2 :=
+      calc 2 * (2 * b * (b - 1)) = 4 * (b * (b - 1)) := by ring
+        _ ≤ 4 * (b * b) := Nat.mul_le_mul_left 4 (Nat.mul_le_mul_left b (Nat.sub_le b 1))
+        _ = 4 * b ^ 2 := by rw [sq]
     calc 2 ^ secBits w₀ b ≤ 2 ^ Nat.clog 2 (2 * b * (b - 1)) :=
           Nat.pow_le_pow_right two_pos (min_le_right _ _)
       _ ≤ 2 * (2 * b * (b - 1)) := Nat.pow_clog_le_mul Nat.one_lt_two hmul0
@@ -218,8 +221,7 @@ theorem headerSize_le_wordSize (T : Table w₀) (keys : List (Fin (2 ^ w₀))) :
   Nat.le_add_right _ _
 
 private theorem six_le_headerSize (M : ℕ) : 6 ≤ headerSize M := by
-  have : 1 ≤ 2 ^ M := Nat.one_le_two_pow
-  unfold headerSize; omega
+  wram_omega
 
 theorem six_le_wordSize (T : Table w₀) (keys : List (Fin (2 ^ w₀))) :
     6 ≤ T.wordSize keys :=
@@ -306,8 +308,8 @@ theorem wordSize_le_of_valid {T : Table w₀} {keys : List (Fin (2 ^ w₀))} (hT
     · exact hT.secWidth_le j hj
   have htop := hT.topBuckets_le
   have hsq := hT.sum_sq_le
-  unfold wordSize headerSize spaceBound
-  omega
+  unfold wordSize
+  wram_omega
 
 /-! ### Relocation-invariant word image and Word-RAM memory predicate -/
 
@@ -352,11 +354,11 @@ private theorem wordAt_bucket_field (T : Table w₀) (keys : List (Fin (2 ^ w₀
       else if r = 1 then T.secBits j
       else (T.secSeed j).val := by
   have hj := j.isLt
-  have hlt : 3 + 3 * j.val + r < headerSize T.topBits := by unfold headerSize; omega
+  have hlt : 3 + 3 * j.val + r < headerSize T.topBits := by wram_omega
   rw [wordAt, dite_eq_right (by omega), dite_eq_right (by omega), dite_eq_right (by omega),
     dite_eq_left hlt]
   have hidx :
-      (⟨(3 + 3 * j.val + r - 3) / 3, by unfold headerSize at hlt; omega⟩ : Fin (2 ^ T.topBits)) =
+      (⟨(3 + 3 * j.val + r - 3) / 3, by wram_omega⟩ : Fin (2 ^ T.topBits)) =
       j := Fin.ext (by dsimp only; omega)
   have hmod : (3 + 3 * j.val + r - 3) % 3 = r := by omega
   dsimp only
@@ -426,31 +428,29 @@ theorem wordAt_of_wordSize_le {T : Table w₀} {keys : List (Fin (2 ^ w₀))} {o
 theorem wordAt_fits {T : Table w₀} {keys : List (Fin (2 ^ w₀))} {w : ℕ}
     (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w) (hsize : Fits w (T.wordSize keys)) (off : ℕ) :
     Fits w (T.wordAt keys off) := by
-  have hw₀_lt_w : w₀ < w := by omega
-  have hpow : 2 ^ w₀ < 2 ^ w := Nat.pow_lt_pow_right (by decide) hw₀_lt_w
-  have hw₀_lt : w₀ < 2 ^ w := lt_trans Nat.lt_two_pow_self hpow
-  have hseed : 2 ^ (w₀ - 1) < 2 ^ w :=
-    lt_of_le_of_lt (Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)) hpow
+  have h2w0 : 2 ^ w₀ < 2 ^ w := Nat.pow_lt_pow_right one_lt_two (by omega)
+  have hw0_lt : w₀ < 2 ^ w := Nat.lt_two_pow_self.trans h2w0
+  have hseed_lt : 2 ^ (w₀ - 1) < 2 ^ w :=
+    (Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)).trans_lt h2w0
   by_cases h0 : off = 0
-  · subst h0; rw [wordAt_zero]; exact hw₀_lt
+  · exact h0 ▸ (wordAt_zero T keys).symm ▸ hw0_lt
   by_cases h1 : off = 1
-  · subst h1; exact lt_of_le_of_lt T.topBits_le hw₀_lt
+  · exact h1 ▸ (wordAt_one T keys).symm ▸ T.topBits_le.trans_lt hw0_lt
   by_cases h2 : off = 2
-  · subst h2; exact lt_trans T.topSeed.isLt hseed
+  · exact h2 ▸ (wordAt_two T keys).symm ▸ T.topSeed.isLt.trans hseed_lt
   by_cases hhdr : off < headerSize T.topBits
   · rw [wordAt, dite_eq_right h0, dite_eq_right h1, dite_eq_right h2, dite_eq_left hhdr]
     dsimp only
+    let j : Fin (2 ^ T.topBits) := ⟨(off - 3) / 3, by wram_omega⟩
     split_ifs with hempty hm0 hm1
     · exact fits_zero w
-    · have hle := T.relOffset_add_width_le_wordSize keys
-        ⟨(off - 3) / 3, by unfold headerSize at hhdr; omega⟩
-      exact hsize.of_le (by omega)
-    · exact lt_of_le_of_lt (T.secBits_le _) hw₀_lt
-    · exact lt_trans (T.secSeed _).isLt hseed
+    · exact hsize.of_le ((Nat.le_add_right _ _).trans (T.relOffset_add_width_le_wordSize keys j))
+    · exact (T.secBits_le j).trans_lt hw0_lt
+    · exact (T.secSeed j).isLt.trans hseed_lt
   · rw [wordAt_of_headerSize_le (Nat.le_of_not_lt hhdr)]
-    rcases keys.find? (fun x => T.relSlot keys x = off) with _ | x
-    · exact fits_zero w
-    · exact lt_of_le_of_lt x.isLt hpow
+    cases keys.find? (fun x => T.relSlot keys x = off) with
+    | none => exact fits_zero w
+    | some x => exact (Nat.succ_le_of_lt x.isLt).trans_lt h2w0
 
 /-- Canonical empty Word-RAM FKS table (`topBits = 0`, `1` empty bucket, `wordSize = 6`). -/
 def emptyTable (w₀ : ℕ) : Table w₀ where

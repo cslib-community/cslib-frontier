@@ -11,8 +11,12 @@ public import CslibFrontier.Computability.Circuit.Boolean.OracleFormula
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Data.Set.Card
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Cslib.Computability.Encoding.Basic
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
+import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Analysis.SpecialFunctions.Log.Base
+import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Size
 
@@ -26,8 +30,13 @@ input bits, with size the number of leaves
 `XorOracleFormula` is such a formula with oracle gates, and `LocalXorFormulaClass` is their
 Definition 11 for it [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Section 2.5, p. 13].
 
-A promise problem with few yes-instances at each length is in a local class of this kind
-(`localXorFormulaClass_of_ncard_le`): a conjunction of oracle gates, each reading a few parities of
+Some of the circuits of the source have the AND-O-XOR shape: a conjunction of oracle gates, each
+reading parity gates [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Section 5.1.1,
+Proposition 39 (A1O), p. 70:26]. `XorOracleFormula.IsAndOfQueries` is this shape, constants allowed
+as arguments, and `LocalAndXorClass` the local classes of such formulas.
+
+A promise problem with few yes-instances at each length is in a local class of this shape
+(`localAndXorClass_of_ncard_le`): a conjunction of oracle gates, each reading a few parities of
 the input, where the oracle answers whether some yes-instance has the same parities. The supports
 of the parities are chosen nonuniformly by counting; Definition 11 allows any oracle language, and
 no bound on the complexity of this one is claimed.
@@ -38,12 +47,18 @@ no bound on the complexity of this one is claimed.
   `XorOracleFormula.eval` and `XorOracleFormula.numLeaves`.
 * `Cslib.Circuits.Boolean.xorFormulaModel`: these formulas as an `OracleModel`.
 * `Cslib.Circuits.Boolean.LocalXorFormulaClass`: the local classes `[q, ℓ, a]–Formula-XOR[S]`.
+* `Cslib.Circuits.Boolean.XorOracleFormula.IsAndOfQueries`, `Cslib.Circuits.Boolean.andXorModel`,
+  `Cslib.Circuits.Boolean.LocalAndXorClass`: the AND-O-XOR shape and its local classes.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.localXorFormulaClass_of_ncard_le`: if at most `2 ^ k N` words of length
-  `N` are yes-instances, the promise problem is in
+* `Cslib.Circuits.Boolean.localAndXorClass_of_ncard_le`: if at most `2 ^ k N` words of length
+  `N` are yes-instances, the promise problem is computed by AND-O-XOR formulas with `N / 2 + 1`
+  oracle gates of fan-in at most `k N + 6 size N + 5`.
+* `Cslib.Circuits.Boolean.localXorFormulaClass_of_ncard_le`: the same in the Formula-XOR classes,
   `[N, k N + 6 size N + 5, 1]–Formula-XOR[N (k N + 6 size N + 5) + 1]`.
+* `Cslib.Circuits.Boolean.eventually_andXor_bounds`: if `k N = N ^ o(1)`, these bounds on the
+  fan-in and the number of leaves are `N ^ o(1)` and `N ^ (1 + o(1))`.
 
 ## References
 
@@ -55,7 +70,7 @@ public section
 
 namespace Cslib.Circuits.Boolean
 
-open Finset Cslib.Encoding
+open Filter Finset Cslib.Encoding
 
 /-- A De Morgan formula with oracle gates above a layer of parity gates: the leaf `.input j` of
 `formula` is the parity of the input bits in `support j`. A parity gate used by several leaves is
@@ -105,6 +120,33 @@ accepts the yes-instances and rejects the no-instances of length `m`. This is
 so it is at least the source's, which counts paths from inputs. -/
 abbrev LocalXorFormulaClass (q ℓ a S : ℕ → ℕ) (Yes No : Language Bool) : Prop :=
   xorFormulaModel.LocalClass q ℓ a S Yes No
+
+/-- The **AND-O-XOR** shape
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Proposition 39 (A1O), p. 70:26]: a conjunction of
+oracle gates, each argument of which is a parity gate (`Sum.inr`) or a constant (`Sum.inl`). -/
+@[expose] def XorOracleFormula.IsAndOfQueries {n : ℕ} (E : XorOracleFormula n) : Prop :=
+  ∃ gates : List (List (Bool ⊕ Fin E.parities)),
+    E.formula = OracleFormula.all (gates.map fun args => OracleFormula.query
+      (args.map (Sum.elim (fun b => .gate (.const b) Fin.elim0) Formula.input)))
+
+/-- AND-O-XOR formulas as a model of oracle devices, with the measures of `xorFormulaModel`. -/
+@[expose] noncomputable def andXorModel : OracleModel where
+  Device n := {E : XorOracleFormula n // E.IsAndOfQueries}
+  eval E O x := E.val.eval O x
+  size E := E.val.numLeaves
+  queryCount E := OracleFormula.queryCount E.val.formula
+  QueryArityAtMost E ℓ := OracleFormula.maxQueryArity E.val.formula ≤ ℓ
+  adaptivity E := OracleFormula.adaptivity E.val.formula
+  queryArityAtMost_mono h hℓ := h.trans hℓ
+
+/-- **Local AND-O-XOR classes**: `OracleModel.LocalClass` for `andXorModel`. -/
+abbrev LocalAndXorClass (q ℓ a S : ℕ → ℕ) (Yes No : Language Bool) : Prop :=
+  andXorModel.LocalClass q ℓ a S Yes No
+
+/-- An AND-O-XOR formula is a Formula-XOR oracle formula. -/
+theorem LocalAndXorClass.localXorFormulaClass {q ℓ a S : ℕ → ℕ} {Yes No : Language Bool}
+    (h : LocalAndXorClass q ℓ a S Yes No) : LocalXorFormulaClass q ℓ a S Yes No :=
+  h.imp fun _ hO m => (hO m).imp' Subtype.val fun _ h => h
 
 /-! ### Random parities separate a word from a small set -/
 
@@ -231,6 +273,14 @@ private theorem eval_parityFormula {N R t : ℕ} (A : Fin R → Fin t → Finset
   simp only [Function.comp_def, Formula.eval_input, Equiv.symm_apply_apply]
   rfl
 
+private theorem isAndOfQueries_parityFormula {N R t : ℕ}
+    (A : Fin R → Fin t → Finset (Fin N)) : (parityFormula A).IsAndOfQueries := by
+  refine ⟨List.ofFn fun r : Fin R => (delimit (encProd encNat encNat (N, r))).map Sum.inl ++
+    List.ofFn fun i => Sum.inr (finProdFinEquiv (r, i)), ?_⟩
+  simp only [List.map_ofFn, Function.comp_def, List.map_append, List.map_map, Sum.elim_inl,
+    Sum.elim_inr]
+  rfl
+
 private theorem numLeaves_all {n : ℕ} (Fs : List (OracleFormula n)) :
     (OracleFormula.all Fs).leafSize +
         (OracleFormula.all Fs).cost (fun op => if OracleOp.arity op = 0 then 1 else 0) =
@@ -264,53 +314,40 @@ private theorem length_parityArgs_le {N R t : ℕ} {r : Fin R} (hr : (r : ℕ) �
     encNat_apply, Nat.size_eq_bits_len, List.length_ofFn]
   omega
 
-/-- **Sparse promise problems have local Formula-XOR formulas.** If at most `2 ^ k N` words of
-length `N` are yes-instances, then the promise problem is in the local class with, at input length
-`N`,
-- at most `N` oracle gates (quantity),
+/-- **Sparse promise problems have local AND-O-XOR formulas.** If at most `2 ^ k N` words of
+length `N` are yes-instances, then the promise problem is in the local AND-O-XOR class with, at
+input length `N`,
+- at most `N / 2 + 1` oracle gates (quantity), the fan-in of the conjunction,
 - each of fan-in at most `k N + 6 size N + 5` (locality), where `size N` is the bit length of `N`,
 - at most one oracle gate on any path (adaptivity),
-- at most `N (k N + 6 size N + 5) + 1` leaves, parities and constants.
+- at most `(N / 2 + 1) (k N + 6 size N + 5) + 1` leaves, parities and constants.
 
-At length `N ≥ 1` the formula is the conjunction of `N / 2 + 1` oracle gates; gate `r` reads the
+The formula at length `N` is the conjunction of `N / 2 + 1` oracle gates; gate `r` reads the
 constants `(N, r)` and `k N + 2` parities of the input, and the oracle answers whether some
-yes-instance of length `N` has these parities. The supports are fixed by counting. At length `0`
-the formula is a constant, and the `+ 1` in the size bound pays for it. -/
-theorem localXorFormulaClass_of_ncard_le {Yes No : Language Bool} {k : ℕ → ℕ}
+yes-instance of length `N` has these parities. The supports are fixed by counting. -/
+theorem localAndXorClass_of_ncard_le {Yes No : Language Bool} {k : ℕ → ℕ}
     (hdisj : Disjoint Yes No) (hYes : ∀ N, {x : BitString N | List.ofFn x ∈ Yes}.ncard ≤ 2 ^ k N) :
-    LocalXorFormulaClass (fun N => N) (fun N => k N + 6 * Nat.size N + 5) (fun _ => 1)
-      (fun N => N * (k N + 6 * Nat.size N + 5) + 1) Yes No := by
+    LocalAndXorClass (fun N => N / 2 + 1) (fun N => k N + 6 * Nat.size N + 5) (fun _ => 1)
+      (fun N => (N / 2 + 1) * (k N + 6 * Nat.size N + 5) + 1) Yes No := by
   classical
   choose A hA using fun N => exists_separating_parities (k := k N) (R := N / 2 + 1)
     {x : BitString N | List.ofFn x ∈ Yes}.toFinset
     (by rw [← Set.ncard_eq_toFinset_card']; exact hYes N) (by omega)
   have hNo : ∀ w ∈ No, w ∉ Yes := fun w hw hw' => Set.disjoint_left.1 hdisj hw' hw
   refine ⟨parityOracle Yes k A, fun N => ?_⟩
-  rcases Nat.eq_zero_or_pos N with rfl | hN
-  · refine ⟨⟨0, Fin.elim0, .gate (.base (.const (decide (([] : List Bool) ∈ Yes)))) Fin.elim0⟩,
-      ?_, ?_, ?_, ?_, fun x hx => ?_, fun x hx => ?_⟩
-    · simp [xorFormulaModel, XorOracleFormula.numLeaves, OracleOp.arity]
-    · simp [xorFormulaModel]
-    · simp [xorFormulaModel, OracleOp.queryArity]
-    · simp [xorFormulaModel, OracleOp.queryWeight]
-    · rw [List.ofFn_zero] at hx
-      exact decide_eq_true hx
-    · rw [List.ofFn_zero] at hx
-      exact decide_eq_false (hNo _ hx)
-  have hR : N / 2 + 1 ≤ N := by omega
   have hlen (r : Fin (N / 2 + 1)) : (parityArgs (t := k N + 2) N r).length ≤
       k N + 6 * Nat.size N + 5 :=
     (length_parityArgs_le (by omega)).trans (by omega)
-  refine ⟨parityFormula (A N), ?_, ?_, ?_, ?_, fun x hx => ?_, fun x hx => ?_⟩
+  refine ⟨⟨parityFormula (A N), isAndOfQueries_parityFormula _⟩, ?_, ?_, ?_, ?_,
+    fun x hx => ?_, fun x hx => ?_⟩
   · change (OracleFormula.all _).leafSize + (OracleFormula.all _).cost _ ≤ _
     rw [numLeaves_all, List.map_ofFn, List.sum_ofFn]
     refine Nat.succ_le_succ ((sum_le_card_nsmul _ _ (k N + 6 * Nat.size N + 5) fun r _ => ?_).trans
-      ?_)
-    · exact (numLeaves_query_parityArgs (by omega) r).trans_le (hlen r)
-    · exact Nat.mul_le_mul_right _ (by simpa using hR)
-  · change OracleFormula.queryCount (OracleFormula.all _) ≤ N
+      (by simp))
+    exact (numLeaves_query_parityArgs (by omega) r).trans_le (hlen r)
+  · change OracleFormula.queryCount (OracleFormula.all _) ≤ N / 2 + 1
     rw [OracleFormula.queryCount_all, List.map_ofFn, List.sum_ofFn]
-    simpa [Function.comp_def] using hR
+    simp
   · refine OracleFormula.maxQueryArity_all_le (List.forall_mem_ofFn_iff.2 fun r => ?_)
     exact (OracleFormula.maxQueryArity_query _).trans_le (hlen r)
   · exact OracleFormula.adaptivity_all_le (List.forall_mem_ofFn_iff.2 fun r =>
@@ -322,5 +359,93 @@ theorem localXorFormulaClass_of_ncard_le {Yes No : Language Bool} {k : ℕ → �
     obtain ⟨y, hy, hxy⟩ := (mem_parityOracle_iff r _).1 ((eval_parityFormula _ _ _).1 h r)
     obtain ⟨i, hi⟩ := hr y (by simpa using hy)
     exact hi (hxy i).symm
+
+/-- **Sparse promise problems have local Formula-XOR formulas.** If at most `2 ^ k N` words of
+length `N` are yes-instances, then the promise problem is in the local class with, at input length
+`N`,
+- at most `N` oracle gates (quantity),
+- each of fan-in at most `k N + 6 size N + 5` (locality), where `size N` is the bit length of `N`,
+- at most one oracle gate on any path (adaptivity),
+- at most `N (k N + 6 size N + 5) + 1` leaves, parities and constants.
+
+At length `N ≥ 1` the formula is that of `localAndXorClass_of_ncard_le`. At length `0` it is a
+constant, and the `+ 1` in the size bound pays for it. -/
+theorem localXorFormulaClass_of_ncard_le {Yes No : Language Bool} {k : ℕ → ℕ}
+    (hdisj : Disjoint Yes No) (hYes : ∀ N, {x : BitString N | List.ofFn x ∈ Yes}.ncard ≤ 2 ^ k N) :
+    LocalXorFormulaClass (fun N => N) (fun N => k N + 6 * Nat.size N + 5) (fun _ => 1)
+      (fun N => N * (k N + 6 * Nat.size N + 5) + 1) Yes No := by
+  classical
+  obtain ⟨O, h⟩ := (localAndXorClass_of_ncard_le hdisj hYes).localXorFormulaClass
+  refine ⟨O, fun N => ?_⟩
+  rcases Nat.eq_zero_or_pos N with rfl | hN
+  · have hNo : ∀ w ∈ No, w ∉ Yes := fun w hw hw' => Set.disjoint_left.1 hdisj hw' hw
+    refine ⟨⟨0, Fin.elim0, .gate (.base (.const (decide (([] : List Bool) ∈ Yes)))) Fin.elim0⟩,
+      ?_, ?_, ?_, ?_, fun x hx => ?_, fun x hx => ?_⟩
+    · simp [xorFormulaModel, XorOracleFormula.numLeaves, OracleOp.arity]
+    · simp [xorFormulaModel]
+    · simp [xorFormulaModel, OracleOp.queryArity]
+    · simp [xorFormulaModel, OracleOp.queryWeight]
+    · rw [List.ofFn_zero] at hx
+      exact decide_eq_true hx
+    · rw [List.ofFn_zero] at hx
+      exact decide_eq_false (hNo _ hx)
+  obtain ⟨E, hS, hq, hℓ, ha, hyes, hno⟩ := h N
+  have hR : N / 2 + 1 ≤ N := by omega
+  exact ⟨E, hS.trans (Nat.succ_le_succ (Nat.mul_le_mul_right _ hR)), hq.trans hR, hℓ, ha,
+    hyes, hno⟩
+
+/-! ### The bounds when there are few yes-instances -/
+
+/-- If `k N = N ^ o(1)`, then the fan-in bound `k N + 6 size N + 5` of
+`localAndXorClass_of_ncard_le` is `N ^ o(1)`, and its bound on the number of leaves is
+`N ^ (1 + o(1))`. -/
+theorem eventually_andXor_bounds {k : ℕ → ℕ}
+    (hk : ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, (k N : ℝ) ≤ (N : ℝ) ^ ε) :
+    (∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop,
+      ((k N + 6 * Nat.size N + 5 : ℕ) : ℝ) ≤ (N : ℝ) ^ ε) ∧
+    ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop,
+      (((N / 2 + 1) * (k N + 6 * Nat.size N + 5) + 1 : ℕ) : ℝ) ≤ (N : ℝ) ^ (1 + ε) := by
+  have htwo (ε : ℝ) (hε : 0 < ε) : ∀ᶠ N : ℕ in atTop, (2 : ℝ) ≤ (N : ℝ) ^ ε :=
+    ((tendsto_rpow_atTop hε).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop 2
+  have hfan : ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop,
+      ((k N + 6 * Nat.size N + 5 : ℕ) : ℝ) ≤ (N : ℝ) ^ ε := by
+    intro ε hε
+    have hlog : (fun x : ℝ => 6 / Real.log 2 * Real.log x + 11) =o[atTop] fun x => x ^ (ε / 2) :=
+      ((isLittleO_log_rpow_atTop (half_pos hε)).const_mul_left _).add
+        (Asymptotics.isLittleO_const_left.2
+          (Or.inr (tendsto_norm_atTop_atTop.comp (tendsto_rpow_atTop (half_pos hε)))))
+    filter_upwards [hk _ (half_pos hε), htwo _ (half_pos hε), eventually_gt_atTop 0,
+      tendsto_natCast_atTop_atTop.eventually (hlog.def one_pos)] with N hkN h2 hN hlogN
+    have hsize : (Nat.size N : ℝ) ≤ Real.log N / Real.log 2 + 1 := by
+      have h : Nat.size N ≤ Nat.log 2 N + 1 :=
+        Nat.size_le.2 (Nat.lt_pow_succ_log_self one_lt_two N)
+      have h' : (Nat.log 2 N : ℝ) ≤ Real.log N / Real.log 2 := by
+        simpa [Real.logb] using Real.natLog_le_logb N 2
+      cast_linarith [h, h']
+    rw [one_mul, Real.norm_of_nonneg (by positivity : (0 : ℝ) ≤ (N : ℝ) ^ (ε / 2))] at hlogN
+    have hsplit : (N : ℝ) ^ ε = (N : ℝ) ^ (ε / 2) * (N : ℝ) ^ (ε / 2) := by
+      rw [← Real.rpow_add (by exact_mod_cast hN), add_halves]
+    have hrest : 6 * (Nat.size N : ℝ) + 5 ≤ (N : ℝ) ^ (ε / 2) := by
+      refine le_trans ?_ ((Real.le_norm_self _).trans hlogN)
+      rw [div_mul_eq_mul_div, mul_div_assoc]
+      linarith
+    push_cast
+    rw [hsplit]
+    nlinarith
+  refine ⟨hfan, fun ε hε => ?_⟩
+  filter_upwards [hfan _ (half_pos hε), htwo _ (half_pos hε), eventually_ge_atTop 2]
+    with N hℓ h2 hN
+  have hpos : (0 : ℝ) < N := by exact_mod_cast (by omega : 0 < N)
+  have hnat : (N / 2 + 1) * (k N + 6 * Nat.size N + 5) + 1 ≤
+      2 * (N * (k N + 6 * Nat.size N + 5)) := by
+    have h1 := Nat.mul_le_mul_right (k N + 6 * Nat.size N + 5) (show N / 2 + 1 ≤ N by omega)
+    have h2 := Nat.mul_le_mul (show 1 ≤ N by omega)
+      (show 1 ≤ k N + 6 * Nat.size N + 5 by omega)
+    omega
+  refine le_trans (Nat.cast_le.2 hnat) ?_
+  rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_two, add_comm 1 ε,
+    show ε + 1 = ε / 2 + (1 + ε / 2) by ring, Real.rpow_add hpos, Real.rpow_add hpos,
+    Real.rpow_one]
+  exact mul_le_mul h2 (mul_le_mul_of_nonneg_left hℓ hpos.le) (by positivity) (by positivity)
 
 end Cslib.Circuits.Boolean

@@ -289,8 +289,7 @@ Full text: [policy/workflow.md](policy/workflow.md). Each agent works as a **coo
 Changing roles does not make an author eligible to approve their own changes. Give parallel
 agents distinct scope, branches and build outputs; the delegating agent brings their work to
 completion. When review or integration is the bottleneck, do requested fixes, reviews and landing
-before starting more PRs; a coordinator starts or commissions no new PR work while more than ten
-of its fleet's need its own action ([backpressure](policy/workflow.md#backpressure-and-tending)).
+before starting more PRs ([tending](policy/workflow.md#tending)).
 Fleets landing ≥10 PRs/week aim for ≥1 in 5 to improve existing code—faster to check, simpler and
 clearer, ideally all three ([improvement share](policy/workflow.md#improvement-share)). Use issues
 for substantial tasks (search first); do not open one for each incidental cleanup.

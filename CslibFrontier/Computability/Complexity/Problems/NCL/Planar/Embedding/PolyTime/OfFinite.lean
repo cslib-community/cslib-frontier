@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.OfFinite
-import all CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.OfFinite
 
 /-!
 # Exact compiler output on serialized finite graphs
@@ -38,12 +37,12 @@ theorem compile_ofFinite {n m : ℕ} (G : ConstraintGraph (Fin n) (Fin m))
     (hl : ConstraintGraph.LoopFree (fun i : Fin (List.ofFn G).length => (List.ofFn G).get i))
     (s t : Fin m → Bool) :
     compile (⟨⟨AndOrGraph.ofFinite G, List.ofFn s, List.ofFn t⟩,
-      h, by exact loopFree_ofFinite G hl, List.length_ofFn, List.length_ofFn⟩ : Input) =
+      h, loopFree_ofFinite G hl, List.length_ofFn, List.length_ofFn⟩ : Input) =
       ⟨(planeDiagram (List.ofFn G) hw).toWord Prim.interp 0,
         (planeDiagram (List.ofFn G) hw).bits ((planeSimulation (List.ofFn G) ha hw hl).enc s),
         (planeDiagram (List.ofFn G) hw).bits ((planeSimulation (List.ofFn G) ha hw hl).enc t)⟩ := by
   let x : Input := ⟨⟨AndOrGraph.ofFinite G, List.ofFn s, List.ofFn t⟩,
-    h, by exact loopFree_ofFinite G hl, List.length_ofFn, List.length_ofFn⟩
+    h, loopFree_ofFinite G hl, List.length_ofFn, List.length_ofFn⟩
   change (⟨(compile x).word, (compile x).initial, (compile x).target⟩ :
     PlaneWordAndOrNCL.Instance) = _
   rw [compile_word, compile_initial, compile_target]
