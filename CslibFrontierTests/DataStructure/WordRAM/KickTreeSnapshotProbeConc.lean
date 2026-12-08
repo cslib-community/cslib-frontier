@@ -290,43 +290,6 @@ private theorem multiCubby_snapshotProbeSum_gt_le (U : ℕ) [NeZero U] (u₀ u�
       (Finset.card_insert_le _ _).trans (Nat.add_le_add_right Finset.card_le_two 1)
     exact h3.trans ((by decide : 3 ≤ 8 * 64).trans (Nat.mul_le_mul_left 8 hn64))
 
-private theorem cubbyPair_zeroKickSeed_three_keys (U : ℕ) [NeZero U]
-    (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp (kickThreshold 0))
-    (hb_ge1 : 1 ≤ SuccinctWhp.bWhp (kickThreshold 0))
-    (u₀ u₁ u₂ : Fin U) (hu0 : u₀ = 0)
-    (hu1 : u₁.val = 2 ^ (SuccinctWhp.bWhp (kickThreshold 0) + cubbyExp (kickThreshold 0)))
-    (hu2 : u₂.val = 1) :
-    cubbyPairOfSeeds01 hs5 zeroKickSeed zeroKickSeed u₀ = (0, 0) ∧
-    cubbyPairOfSeeds01 hs5 zeroKickSeed zeroKickSeed u₁ = (0, 0) ∧
-    cubbyPairOfSeeds01 hs5 zeroKickSeed zeroKickSeed u₂ = (1, 0) := by
-  let n_max := kickThreshold 0
-  have hp0 : cubbyPairOfSeeds01 hs5 zeroKickSeed zeroKickSeed u₀ = (0, 0) := by
-    rw [cubbyPairOfSeeds01, facOfSeed0_zeroKickSeed, cLoc01Seed_zeroKickSeed, hu0]
-    simp
-  have hp1 : cubbyPairOfSeeds01 hs5 zeroKickSeed zeroKickSeed u₁ = (0, 0) := by
-    rw [cubbyPairOfSeeds01, facOfSeed0_zeroKickSeed, cLoc01Seed_zeroKickSeed, hu1]
-    have hfac1 : 2 ^ (SuccinctWhp.bWhp n_max + cubbyExp n_max) &&&
-        (2 ^ SuccinctWhp.bWhp n_max - 1) = 0 := by
-      rw [Nat.and_two_pow_sub_one_eq_mod, Nat.pow_add, Nat.mul_mod_right]
-    have hcl1 : ((2 ^ (SuccinctWhp.bWhp n_max + cubbyExp n_max) >>> SuccinctWhp.bWhp n_max) &&&
-        (cubbySize n_max - 1)) % cubbiesPerFac n_max = 0 := by
-      rw [Nat.shiftRight_eq_div_pow, Nat.pow_add, Nat.mul_div_cancel_left _ (Nat.two_pow_pos _)]
-      change (2 ^ cubbyExp n_max &&& (2 ^ cubbyExp n_max - 1)) % cubbiesPerFac n_max = 0
-      rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_self, Nat.zero_mod]
-    rw [hfac1, hcl1]
-  have hp2 : cubbyPairOfSeeds01 hs5 zeroKickSeed zeroKickSeed u₂ = (1, 0) := by
-    rw [cubbyPairOfSeeds01, facOfSeed0_zeroKickSeed, cLoc01Seed_zeroKickSeed, hu2]
-    have h1lt : 1 < 2 ^ SuccinctWhp.bWhp n_max :=
-      (by decide : 1 < 2 ^ 1).trans_le (Nat.pow_le_pow_right two_pos hb_ge1)
-    have hfac2 : 1 &&& (2 ^ SuccinctWhp.bWhp n_max - 1) = 1 := by
-      rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt h1lt]
-    have hcl2 : ((1 >>> SuccinctWhp.bWhp n_max) &&& (cubbySize n_max - 1)) %
-        cubbiesPerFac n_max = 0 := by
-      rw [Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt h1lt]
-      simp
-    rw [hfac2, hcl2]
-  exact ⟨hp0, hp1, hp2⟩
-
 /-- Large-universe multi-cubby nonempty-snapshot check of `toOuterMeasure_snapshotProbeSum_gt_le`:
 for `U = 2 ^ (bWhp n_max + cubbyExp n_max + 3 * logLogFactor n_max + 1)` and keys `u₀ = 0`,
 `u₁ = 2 ^ (bWhp n_max + cubbyExp n_max)`, `u₂ = 1`, `multiCubbyAOf` populates two distinct cubbies

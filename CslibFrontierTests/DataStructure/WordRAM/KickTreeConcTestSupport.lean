@@ -13,9 +13,8 @@ import CslibFrontier.Foundations.Data.BitString.Basic
 /-!
 # Shared Zero-Seed Cubby-Routing Test Fixture for `KickTree` Concentration Tests
 
-Provides the explicit zero double-tabulation seed `zeroKickSeed`, its exact zero-evaluation
-lemmas (`evalSalted_zeroKickSeed`, `facOfSeed0_zeroKickSeed`, `cLoc01Seed_zeroKickSeed`), and
-the concrete three-key routing witness `cubbyPair_zeroKickSeed_three_keys` shared by
+Provides the explicit zero double-tabulation seed `zeroKickSeed` and the concrete three-key
+routing witness `cubbyPair_zeroKickSeed_three_keys` shared by
 `CslibFrontierTests.DataStructure.WordRAM.KickTreeSnapshotProbeConc` and
 `CslibFrontierTests.DataStructure.WordRAM.KickTreeKickProbeConc`.
 -/
@@ -34,7 +33,7 @@ routing checks. -/
   (⟨0, Nat.two_pow_pos _⟩, fun _ _ _ => ⟨0, Nat.two_pow_pos _⟩, fun _ _ => ⟨0, Nat.two_pow_pos _⟩)
 
 /-- Every `evalSalted` query under `zeroKickSeed` evaluates to `0`. -/
-theorem evalSalted_zeroKickSeed {U : ℕ}
+private theorem evalSalted_zeroKickSeed {U : ℕ}
     (p : Fin (2 ^ SuccinctWhp.bCharWhp (kickThreshold 0)) × Fin (2 ^ SuccinctWhp.w0Whp U)) :
     (Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation.evalSalted
       (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
@@ -53,7 +52,7 @@ theorem evalSalted_zeroKickSeed {U : ℕ}
 
 /-- Under `zeroKickSeed`, `facOfSeed0` reduces to the low `SuccinctWhp.bWhp (kickThreshold 0)` bits
 of the key. -/
-theorem facOfSeed0_zeroKickSeed {U : ℕ} [NeZero U]
+private theorem facOfSeed0_zeroKickSeed {U : ℕ} [NeZero U]
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp (kickThreshold 0)) (u : Fin U) :
     facOfSeed0 hs5 (zeroKickSeed (U := U)) u =
       u.val &&& (2 ^ SuccinctWhp.bWhp (kickThreshold 0) - 1) := by
@@ -85,7 +84,7 @@ theorem facOfSeed0_zeroKickSeed {U : ℕ} [NeZero U]
 
 /-- Under `(zeroKickSeed, zeroKickSeed)`, `cLoc01Seed` reduces to the unmasked `uCub` slice modulo
 `cubbiesPerFac (kickThreshold 0)`. -/
-theorem cLoc01Seed_zeroKickSeed {U : ℕ} [NeZero U]
+private theorem cLoc01Seed_zeroKickSeed {U : ℕ} [NeZero U]
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp (kickThreshold 0)) (u : Fin U) :
     cLoc01Seed hs5 (zeroKickSeed (U := U)) zeroKickSeed u =
       ((u.val >>> SuccinctWhp.bWhp (kickThreshold 0)) &&& (cubbySize (kickThreshold 0) - 1)) %
