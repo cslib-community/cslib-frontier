@@ -57,15 +57,11 @@ public section
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
-open Cslib.Crypto.PRF (boundedBlockWordValid nonemptyBlockWordValid)
+open Cslib.Crypto.PRF (boundedBlockWordValid nonemptyBlockWordValid
+  nonemptyBlockWordValid_of_length_eq)
 open scoped NNReal
 
 /-! ### Finite concrete fixed-block CBC-MAC inequality -/
-
-private theorem fixedBlock_sub_cbcBlockValid {ℓ : ℕ → ℕ} {n : ℕ} (hn : 0 < n)
-    (hpos : 0 < ℓ n) (w : List Bool) (hw : w.length = ℓ n * n) :
-    nonemptyBlockWordValid id ℓ n w = true := by
-  simp [nonemptyBlockWordValid, boundedBlockWordValid, id_eq, hw, hn, hpos, Nat.mul_mod_left]
 
 /-- **Finite concrete fixed-block basic CBC-MAC PRF bound** (assuming `0 < n → 0 < ℓ n`): the
 advantage of `adversary` on `ℓ n * n`-bit inputs is at most the length-preserving PRF advantage of
@@ -111,7 +107,7 @@ theorem advantage_cbcMac_fixedBlock_le {family : List Bool → List Bool → Lis
       simp [prfIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform, horacle]
     rw [hreal0, hideal0, Game.advantage_self]
     exact zero_le
-  · have hsub := fixedBlock_sub_cbcBlockValid hn (hpos hn)
+  · have hsub := nonemptyBlockWordValid_of_length_eq (width := id) hn (hpos hn)
     rw [← eval_prfRealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m)
         (fun key _ _ => length_cbcMacFamily hlen key _) hsub adversary,
       ← eval_prfIdealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m) hsub adversary]

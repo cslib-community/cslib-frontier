@@ -86,15 +86,15 @@ theorem pmac0MessageWordValid_iff {p ℓ width : ℕ} [NeZero p]
     (hfit : p ≤ 2 ^ width) {word : List Bool} :
     pmac0MessageWordValid p ℓ width word = true ↔
       ∃ blocks : List (ZMod p), blocks.length ≤ ℓ ∧ word = pmac0MessageWord width blocks := by
-  simp only [pmac0MessageWordValid, boundedBlockWordValid, Bool.and_eq_true, beq_iff_eq,
-    decide_eq_true_eq, List.all_eq_true]
+  simp only [pmac0MessageWordValid, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
   constructor
-  · rintro ⟨⟨hmod, hcap⟩, hrows⟩
+  · rintro ⟨hvalid, hrows⟩
+    have halign := (boundedBlockWordValid_spec.mp hvalid).1
     let rows := BitString.listRows (word.length / width) width word
     let blocks := rows.map fun row => (BitString.binaryValue row : ZMod p)
     refine ⟨blocks, ?_, ?_⟩
     · simpa only [blocks, rows, List.length_map, BitString.length_listRows] using
-        Nat.div_le_of_le_mul (Nat.mul_comm ℓ width ▸ hcap)
+        boundedBlockWordValid_blockCount_le hvalid
     · have hencode : blocks.map (fun block => BitString.binaryWord width block.val) = rows := by
         rw [show blocks = rows.map (fun row => (BitString.binaryValue row : ZMod p)) from rfl,
           List.map_map]
@@ -106,17 +106,18 @@ theorem pmac0MessageWordValid_iff {p ℓ width : ℕ} [NeZero p]
         simpa only [BitString.length_of_mem_listRows hr] using BitString.binaryWord_binaryValue row
       rw [pmac0MessageWord, List.flatMap_def, hencode]
       exact (BitString.flatten_listRows_of_length
-        (Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero hmod)).symm).symm
+        (Nat.div_mul_cancel halign).symm).symm
   · rintro ⟨blocks, hcap, rfl⟩
     by_cases hzero : width = 0
     · subst width
       have hempty : pmac0MessageWord 0 blocks = [] :=
         List.flatMap_eq_nil_iff.mpr fun b _ =>
           List.length_eq_zero_iff.mp (BitString.length_binaryWord ((ZMod.val_lt b).trans_le hfit))
-      simp [hempty, BitString.listRows]
+      simp [hempty, BitString.listRows, boundedBlockWordValid_spec]
     obtain ⟨hlen, hrows⟩ := pmac0Rows_flatMap (Nat.pos_of_ne_zero hzero) hfit blocks
-    refine ⟨⟨?_, ?_⟩, ?_⟩
-    · rw [hlen, Nat.mul_mod_left]
+    refine ⟨boundedBlockWordValid_spec.mpr ⟨?_, ?_⟩, ?_⟩
+    · rw [hlen]
+      exact Nat.dvd_of_mod_eq_zero (Nat.mul_mod_left _ _)
     · rw [hlen]
       exact Nat.mul_le_mul_right _ hcap
     · rw [hrows]

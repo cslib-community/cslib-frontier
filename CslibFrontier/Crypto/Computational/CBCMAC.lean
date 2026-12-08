@@ -173,7 +173,8 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 open Cslib.Crypto.PRF (boundedBlockWordValid nonemptyBlockWordValid
   boundedBlockWordValid_spec computableInPolyTime_boundedBlockWordValid
-  computableInPolyTime_nonemptyBlockWordValid nonemptyBlockWordValid_spec)
+  computableInPolyTime_nonemptyBlockWordValid nonemptyBlockWordValid_spec
+  boundedBlockWordValid_blockCount_le nonemptyBlockWordValid_of_length_eq)
 open scoped NNReal ENNReal
 
 /-! ### Section 1: Word-Level Basic and Length-Prepended CBC-MAC -/
@@ -558,15 +559,15 @@ private theorem lpBlockValid_eq_isSome_lengthPrependedCodec {L : ℕ → ℕ} {n
   have hiff : boundedBlockWordValid id L n query = true ↔
       (BitString.toBlocks n query).length < L n + 1 ∧
       query.length = (BitString.toBlocks n query).length * n := by
-    simp only [boundedBlockWordValid, id_eq, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
-      BitString.length_toBlocks]
+    simp only [boundedBlockWordValid_spec, id_eq, BitString.length_toBlocks]
     constructor
-    · rintro ⟨hmod, hle⟩
+    · rintro ⟨halign, hle⟩
       exact ⟨Nat.lt_succ_of_le (Nat.div_le_of_le_mul (by rwa [Nat.mul_comm])),
-        (Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero hmod)).symm⟩
+        (Nat.div_mul_cancel halign).symm⟩
     · rintro ⟨hlt, hmul⟩
       rw [hmul]
-      exact ⟨Nat.mul_mod_left _ _, Nat.mul_le_mul_right n (Nat.lt_succ_iff.mp hlt)⟩
+      exact ⟨Nat.dvd_of_mod_eq_zero (Nat.mul_mod_left _ _),
+        Nat.mul_le_mul_right n (Nat.lt_succ_iff.mp hlt)⟩
   rw [Bool.eq_iff_iff, hiff]
   dsimp only [lengthPrependedCodec, decodeLPWord]
   split_ifs with h
@@ -823,17 +824,13 @@ theorem isQueryBounded_cbcMacQueries (n : ℕ) (msg : List Bool) :
     OracleComp.IsCostBounded.iterate hstep
       (msg.length / n) (BitString.listRows (msg.length / n) n msg, List.replicate n false)
 
-private theorem div_le_of_cbcBlockValid {ℓ : ℕ → ℕ} {n : ℕ} {msg : List Bool}
-    (hv : nonemptyBlockWordValid id ℓ n msg = true) : msg.length / n ≤ ℓ n :=
-  Nat.div_le_of_le_mul ((nonemptyBlockWordValid_spec.mp hv).2.2.trans_eq (Nat.mul_comm _ _))
-
 private theorem prepend_div_le_of_lpBlockValid {L : ℕ → ℕ} {n : ℕ} {msg : List Bool}
     (hv : boundedBlockWordValid id L n msg = true) :
     (prependLengthWord n msg).length / n ≤ L n + 1 := by
   rw [prependLengthWord, List.length_append, BitString.length_lowBits]
   apply Nat.div_le_of_le_mul
   rw [Nat.mul_add, Nat.mul_one, Nat.mul_comm n (L n), Nat.add_comm (L n * n) n]
-  exact Nat.add_le_add_left (boundedBlockWordValid_spec hv).2 n
+  exact Nat.add_le_add_left (boundedBlockWordValid_spec.mp hv).2 n
 
 /-- `cbcMacToPrfDistinguisher ℓ adversary` multiplies query count by at most `ℓ n`. -/
 theorem isQueryBounded_cbcMacToPrfDistinguisher (ℓ : ℕ → ℕ) (adversary : OracleDistinguisher)
@@ -844,7 +841,8 @@ theorem isQueryBounded_cbcMacToPrfDistinguisher (ℓ : ℕ → ℕ) (adversary :
     (fun req => ?_) (hq.mul_of_le (c := ℓ n) fun req => by cases req <;> simp)
   dsimp only [cbcMacQuery]
   split_ifs with hv
-  · exact (isQueryBounded_cbcMacQueries n req.2).mono (div_le_of_cbcBlockValid hv)
+  · exact (isQueryBounded_cbcMacQueries n req.2).mono
+      (boundedBlockWordValid_blockCount_le (Bool.and_eq_true_iff.mp hv).2)
   · exact OracleComp.IsCostBounded.pure [] (ℓ n)
 
 /-- `lengthPrependedToPrfDistinguisher L adversary` multiplies query count by at most `L n + 1`. -/
@@ -1420,10 +1418,8 @@ theorem PseudorandomFunction.prfOver_cbcMac {family : List Bool → List Bool �
         fun n => isPrefixFreeOn_restrictLengthDistinguisher _ adversary n⟩
     refine negligible_of_eventually_le hsec ?_
     filter_upwards [Filter.eventually_ge_atTop 1] with n hn
-    have hsub (w : List Bool) (hw : w.length = ℓ n * n) :
-        nonemptyBlockWordValid id ℓ n w = true := by
-      simp [nonemptyBlockWordValid, boundedBlockWordValid, id_eq, hw, hpos n, Nat.mul_mod_left,
-        Nat.lt_of_lt_of_le Nat.zero_lt_one hn]
+    have hsub := nonemptyBlockWordValid_of_length_eq (width := id)
+      (Nat.lt_of_lt_of_le Nat.zero_lt_one hn) (hpos n)
     rw [← eval_prfRealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m)
       (fun key _ _ => length_cbcMacFamily hF.length_eq key _) hsub adversary,
       ← eval_prfIdealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m) hsub adversary]
@@ -1891,9 +1887,7 @@ theorem succProbability_sufCmaGame_cbcFixedBlockMAC_le (ℓ : ℕ → ℕ)
   have hmac := succProbability_macSufCmaGameOn_le
     (valid := fun m q => q.length == ℓ m * m)
     (fun key query _ => length_cbcMacFamily hlen key query) adversary n
-  have hsub (w : List Bool) (hw : w.length = ℓ n * n) :
-      nonemptyBlockWordValid id ℓ n w = true := by
-    simp [nonemptyBlockWordValid, boundedBlockWordValid, id_eq, hw, hpos, hn, Nat.mul_mod_left]
+  have hsub := nonemptyBlockWordValid_of_length_eq (width := id) hn hpos
   let M := macToPrfOnDistinguisher (fun m msg => msg.length == ℓ m * m) id adversary
   rw [eval_prfRealGameOn_length_eq,
     ← eval_prfRealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m)

@@ -25,7 +25,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.UHF Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.PRF (boundedBlockWordValid nonemptyBlockWordValid
   boundedBlockWordValid_spec computableInPolyTime_boundedBlockWordValid
   computableInPolyTime_nonemptyBlockWordValid nonemptyBlockWordValid_spec
-  nonemptyBlockWordValid_append)
+  nonemptyBlockWordValid_append boundedBlockWordValid_blockCount_le)
 open scoped ENNReal NNReal
 
 private def properPrefixGuess : CollisionGuess (List Bool) :=
@@ -35,11 +35,6 @@ private theorem aligned_of_cbcBlockValid {cap : ℕ → ℕ} {n : ℕ} {word : L
     (hv : nonemptyBlockWordValid id cap n word = true) : 0 < n ∧ n ∣ word.length := by
   obtain ⟨hNonempty, hAlign, _⟩ := nonemptyBlockWordValid_spec.mp hv
   exact ⟨Nat.pos_of_dvd_of_pos hAlign hNonempty, hAlign⟩
-
-private theorem blockCount_le_of_cbcBlockValid {cap : ℕ → ℕ} {n : ℕ} {word : List Bool}
-    (hWord : nonemptyBlockWordValid id cap n word = true) : word.length / n ≤ cap n :=
-  Nat.div_le_of_le_mul ((nonemptyBlockWordValid_spec.mp hWord).2.2.trans_eq
-    (Nat.mul_comm _ _))
 
 private theorem cbcBlockValid_append {cap : ℕ → ℕ} {n : ℕ} {word block : List Bool}
     (hWord : nonemptyBlockWordValid id cap n word = true) (hBlock : block.length = n) :
@@ -161,7 +156,7 @@ example (family : List Bool → List Bool → List Bool) :
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hguesses
     subst guesses
     decide
-  · exact fun _ => blockCount_le_of_cbcBlockValid
+  · exact fun _ hw => boundedBlockWordValid_blockCount_le (Bool.and_eq_true_iff.mp hw).2
 
 /-- The ideal bound allows repeated and malformed guesses before batch preparation. -/
 example :
@@ -271,8 +266,8 @@ example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunct
       (.const 2))
     hF.length_eq hF.polyTime
     (ComputableInPolyTime.const [[], [false, false, false]]).isPPTOn
-    (fun _ hWord => (boundedBlockWordValid_spec hWord).1)
-      (fun _ hWord => (boundedBlockWordValid_spec hWord).2)
+    (fun _ hWord => (boundedBlockWordValid_spec.mp hWord).1)
+      (fun _ hWord => (boundedBlockWordValid_spec.mp hWord).2)
     (by decide) ?_
   intro guesses hGuesses
   simp only [emptyWordBatch, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hGuesses
@@ -288,8 +283,8 @@ example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunct
   refine ⟨by decide, IsMultiQueryUHF.isComputationalUHF ?_⟩
   exact hF.isMultiQueryUHF_cascade ComputableInPolyTime.id' (.const 2)
     (computableInPolyTime_boundedBlockWordValid ComputableInPolyTime.id' (.const 2))
-    (fun _ _ hWord => (boundedBlockWordValid_spec hWord).1)
-      (fun _ _ hWord => (boundedBlockWordValid_spec hWord).2)
+    (fun _ _ hWord => (boundedBlockWordValid_spec.mp hWord).1)
+      (fun _ _ hWord => (boundedBlockWordValid_spec.mp hWord).2)
     negligible_inv_two_pow
 
 -- The single-pair reduction works with the fixed two-symbol block alphabet.
@@ -303,6 +298,6 @@ example {family : List Bool → List Bool → List Bool}
     (computableInPolyTime_boundedBlockWordValid ComputableInPolyTime.id' (.const 2)).comp
       ((ComputableInPolyTime.const 1).prod (.snd encUnary encBits))
   exact hF.isComputationalUHF_cascade (.const 1) (.const 2) hValid
-    (fun _ _ hw => (boundedBlockWordValid_spec hw).1)
-      (fun _ _ hw => (boundedBlockWordValid_spec hw).2)
+    (fun _ _ hw => (boundedBlockWordValid_spec.mp hw).1)
+      (fun _ _ hw => (boundedBlockWordValid_spec.mp hw).2)
     (Filter.Eventually.of_forall fun _ => Nat.zero_lt_one)

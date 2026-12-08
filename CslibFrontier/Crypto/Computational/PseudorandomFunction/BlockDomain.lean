@@ -36,11 +36,16 @@ The empty word is valid at every width. It is the only valid word at width zero.
   (word.length % blockWidth n == 0) && decide (word.length ≤ maxBlocks n * blockWidth n)
 
 /-- A valid bounded block word is aligned and respects the bit-length limit. -/
-theorem boundedBlockWordValid_spec {width ℓ : ℕ → ℕ} {n : ℕ} {word : List Bool}
-    (h : boundedBlockWordValid width ℓ n word = true) :
-    width n ∣ word.length ∧ word.length ≤ ℓ n * width n := by
-  simpa only [boundedBlockWordValid, Nat.dvd_iff_mod_eq_zero, Bool.and_eq_true,
-    beq_iff_eq, decide_eq_true_eq] using h
+theorem boundedBlockWordValid_spec {width ℓ : ℕ → ℕ} {n : ℕ} {word : List Bool} :
+    boundedBlockWordValid width ℓ n word = true ↔
+      width n ∣ word.length ∧ word.length ≤ ℓ n * width n := by
+  simp only [boundedBlockWordValid, Nat.dvd_iff_mod_eq_zero, Bool.and_eq_true,
+    beq_iff_eq, decide_eq_true_eq]
+
+/-- The number of whole blocks in an accepted word is at most the cap. -/
+theorem boundedBlockWordValid_blockCount_le {width ℓ : ℕ → ℕ} {n : ℕ} {word : List Bool}
+    (h : boundedBlockWordValid width ℓ n word = true) : word.length / width n ≤ ℓ n :=
+  Nat.div_le_of_le_mul ((boundedBlockWordValid_spec.mp h).2.trans_eq (Nat.mul_comm _ _))
 
 /-- Bounded block validity is decidable in polynomial time from unary width and cap schedules. -/
 theorem computableInPolyTime_boundedBlockWordValid {width ℓ : ℕ → ℕ}
@@ -61,8 +66,15 @@ blocks. This is the variable-length CBC-MAC prefix-free domain when `blockWidth 
 theorem nonemptyBlockWordValid_spec {width ℓ : ℕ → ℕ} {n : ℕ} {word : List Bool} :
     nonemptyBlockWordValid width ℓ n word = true ↔
       0 < word.length ∧ width n ∣ word.length ∧ word.length ≤ ℓ n * width n := by
-  simp only [nonemptyBlockWordValid, boundedBlockWordValid, Nat.dvd_iff_mod_eq_zero,
-    Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
+  simp only [nonemptyBlockWordValid, Bool.and_eq_true, decide_eq_true_eq,
+    boundedBlockWordValid_spec]
+
+/-- A word of the full permitted length is valid when the width and cap are positive. -/
+theorem nonemptyBlockWordValid_of_length_eq {width ℓ : ℕ → ℕ} {n : ℕ}
+    (hwidth : 0 < width n) (hcap : 0 < ℓ n) (word : List Bool)
+    (hlen : word.length = ℓ n * width n) : nonemptyBlockWordValid width ℓ n word = true := by
+  rw [nonemptyBlockWordValid_spec, hlen]
+  exact ⟨Nat.mul_pos hcap hwidth, Nat.dvd_of_mod_eq_zero (Nat.mul_mod_left _ _), le_rfl⟩
 
 /-- Nonempty bounded block validity is polynomial-time decidable for unary width and cap
 schedules. -/
@@ -79,17 +91,15 @@ theorem boundedBlockWordValid_append {width ℓ : ℕ → ℕ} {n : ℕ} {word b
     (hAligned : width n ∣ word.length) (hBlocks : word.length ≤ ℓ n * width n)
     (hBlock : block.length = width n) :
     boundedBlockWordValid width (fun k => ℓ k + 1) n (word ++ block) = true := by
-  simp only [boundedBlockWordValid, List.length_append, hBlock, Nat.add_mod_right,
-    Nat.mod_eq_zero_of_dvd hAligned, beq_self_eq_true, Bool.true_and, decide_eq_true_eq,
-    Nat.add_mul, Nat.one_mul]
-  exact Nat.add_le_add_right hBlocks _
+  simp only [boundedBlockWordValid_spec, List.length_append, hBlock, Nat.add_mul, Nat.one_mul]
+  exact ⟨dvd_add hAligned (dvd_refl _), Nat.add_le_add_right hBlocks _⟩
 
 /-- Appending a block of positive width gives a nonempty word valid at the next block cap. -/
 theorem nonemptyBlockWordValid_append {width ℓ : ℕ → ℕ} {n : ℕ}
     {word block : List Bool} (hPositive : 0 < width n)
     (hw : boundedBlockWordValid width ℓ n word = true) (hb : block.length = width n) :
     nonemptyBlockWordValid width (fun k => ℓ k + 1) n (word ++ block) = true := by
-  obtain ⟨halign, hlen⟩ := boundedBlockWordValid_spec hw
+  obtain ⟨halign, hlen⟩ := boundedBlockWordValid_spec.mp hw
   have hNonempty : 0 < (word ++ block).length := by
     rw [List.length_append, hb]
     exact hPositive.trans_le (Nat.le_add_left _ _)

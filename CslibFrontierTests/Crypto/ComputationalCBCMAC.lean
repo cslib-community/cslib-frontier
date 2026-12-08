@@ -522,7 +522,7 @@ example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F
   have aligned n word (hw : positivePrependValid n word = true) :
       0 < n ∧ n ∣ word.length ∧ word.length ≤ n * n := by
     simp only [positivePrependValid, Bool.and_eq_true, decide_eq_true_eq] at hw
-    exact ⟨hw.1, boundedBlockWordValid_spec hw.2⟩
+    exact ⟨hw.1, boundedBlockWordValid_spec.mp hw.2⟩
   have hTarget n word (hw : positivePrependValid n word = true) :
       nonemptyBlockWordValid id (fun n => n + 1) n (prependLengthWord n word) = true := by
     obtain ⟨hn, ha, hlen⟩ := aligned n word hw

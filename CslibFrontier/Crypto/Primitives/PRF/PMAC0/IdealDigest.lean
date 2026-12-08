@@ -47,7 +47,7 @@ private theorem boundedBlockWordRows {ℓ width : ℕ} {word : List Bool}
     (hword : boundedBlockWordValid (fun _ => width) (fun _ => ℓ) 0 word = true) :
     let rows := BitString.listRows (word.length / width) width word
     UHF.xorHashWordValid ℓ width rows = true ∧ rows.flatten = word := by
-  obtain ⟨halign, hcap⟩ := boundedBlockWordValid_spec hword
+  obtain ⟨halign, hcap⟩ := boundedBlockWordValid_spec.mp hword
   intro rows
   refine ⟨?_, BitString.flatten_listRows_of_length (Nat.div_mul_cancel halign).symm⟩
   simp only [UHF.xorHashWordValid, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]

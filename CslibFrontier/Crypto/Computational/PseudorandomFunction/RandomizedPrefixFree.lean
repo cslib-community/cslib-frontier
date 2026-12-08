@@ -1061,10 +1061,13 @@ theorem randomizedBlockPrecomposition_indistinguishable
   refine randomizedPrecomposition_indistinguishable hseed hvalid heval houtLen hflat ?_ hε hF
   intro n key _ msg hmsg
   have hlen := List.length_pos_iff.mpr ((hflat n).ne_nil key ⟨msg, hmsg⟩)
-  simp only [nonemptyBlockWordValid, Bool.and_eq_true, decide_eq_true_eq]
-  refine ⟨hlen, ?_⟩
-  rw [show encode n key msg = _ from hencode n key ⟨msg, hmsg⟩]
-  simpa [boundedBlockWordValid, List.length_flatMap] using
-    Nat.mul_le_mul_right (blockWidth n) (rpf n key ⟨msg, hmsg⟩).property
+  refine nonemptyBlockWordValid_spec.mpr ⟨hlen, ?_⟩
+  have hlength :
+      (encode n key msg).length = (rpf n key ⟨msg, hmsg⟩).val.length * blockWidth n := by
+    rw [show encode n key msg = _ from hencode n key ⟨msg, hmsg⟩]
+    simp [List.length_flatMap]
+  rw [hlength]
+  exact ⟨Nat.dvd_of_mod_eq_zero (Nat.mul_mod_left _ _),
+    Nat.mul_le_mul_right (blockWidth n) (rpf n key ⟨msg, hmsg⟩).property⟩
 
 end Cslib.Crypto.PRF
