@@ -8,25 +8,21 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
-import Mathlib.Data.Tree.Basic
-import Mathlib.Order.Hom.Basic
 import CslibFrontier.DataStructure.SplayTree.StampedSplay
 import CslibFrontier.DataStructure.SplayTree.AccessLemma
 import CslibFrontier.DataStructure.SearchTree.Traversal
 import CslibFrontier.Foundations.Combinatorics.PermutationPattern.Basic
 
 /-!
-# Concrete witnesses for stamped splaying, order-embedding invariance, and traversal costs
+# Concrete witnesses for stamped splaying and traversal costs
 
 This test module provides concrete computed witnesses verifying:
 * `Stamped.rebuild` matches `SplayTree.splayUp` across zig, zig-zig, and zig-zag
   configurations;
 * `Stamped.locate` and `Stamped.Spine.after` match `SplayTree.splay` on a concrete
   `Ordered` tree;
-* `splaySeqRotations` and `splaySeqCost` evaluate concretely on a `231`-avoiding
-  `SearchTree.preorder` traversal;
-* `splay`, `splaySeqRotations`, and `splaySeqCost` commute concretely with an
-  `OrderEmbedding : Fin 5 ↪o ℕ`.
+* `splaySeqRotations` and `splaySeqCost` evaluate concretely on a
+  `pattern231`-avoiding `SearchTree.preorder` traversal.
 -/
 
 set_option linter.privateModule false
@@ -44,15 +40,6 @@ private def sampleStart : BinaryTree (Fin 5) :=
 (`0` rotations, `splayCost = 1`) and avoids `231`. -/
 private def sampleTarget : BinaryTree (Fin 5) :=
   .node 0 .nil (.node 2 (.node 1 .nil .nil) (.node 4 (.node 3 .nil .nil) .nil))
-
-/-- Concrete `OrderEmbedding : Fin 5 ↪o ℕ` mapping `i ↦ 2 * i + 1`. -/
-private def doubleOddEmb : Fin 5 ↪o ℕ where
-  toFun i := 2 * i.val + 1
-  inj' a b h := Fin.ext (by simp only at h; omega)
-  map_rel_iff' := by
-    intro a b
-    change 2 * a.val + 1 ≤ 2 * b.val + 1 ↔ a.val ≤ b.val
-    omega
 
 /-! ### `Stamped.rebuild` vs `SplayTree.splayUp` on zig, zig-zig, and zig-zag -/
 
@@ -148,18 +135,5 @@ example : Ordered sampleStart ∧ Ordered sampleTarget ∧
       decide
     exact h5 ⟨t 0, hlt 0⟩ ⟨t 1, hlt 1⟩ ⟨t 2, hlt 2⟩ (ht (by decide)) (ht (by decide))
       ⟨hk20, hk01⟩
-
-/-! ### Concrete order-embedding commutation checks -/
-
-example :
-    splay (doubleOddEmb 3) (sampleStart.map doubleOddEmb) =
-      ⟨(splay 3 sampleStart).tree.map doubleOddEmb, (splay 3 sampleStart).rotations⟩ ∧
-    splaySeqRotations ((preorder sampleTarget).map doubleOddEmb)
-        (sampleStart.map doubleOddEmb) =
-      splaySeqRotations (preorder sampleTarget) sampleStart ∧
-    splaySeqCost ((preorder sampleTarget).map doubleOddEmb)
-        (sampleStart.map doubleOddEmb) =
-      splaySeqCost (preorder sampleTarget) sampleStart := by
-  exact ⟨rfl, rfl, rfl⟩
 
 end Cslib.DataStructure.SplayTree.Tests

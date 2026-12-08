@@ -57,7 +57,8 @@ public section
 
 namespace Cslib.DataStructure.SplayTree.Stamped
 
-open Cslib.DataStructure.SearchTree (inorder inorder_node Ordered mem_inorder_iff_mem_elements)
+open Cslib.DataStructure.SearchTree (inorder inorder_node inorder_map mem_inorder_node Ordered
+  mem_inorder_iff_mem_elements)
 open Cslib.DataStructure.SplayTree.Geometry
 
 variable {α β : Type*}
@@ -72,7 +73,7 @@ arms `= 1`, `leaf = 0`). -/
   | _ => 1
 
 /-- Every role level is at most `2`. -/
-theorem Role.level_le_two (r : Role) : r.level ≤ 2 := by
+private theorem Role.level_le_two (r : Role) : r.level ≤ 2 := by
   cases r <;> decide
 
 private theorem turn_on_same_date {c p g : Role} {a b : Bool}

@@ -125,7 +125,12 @@ register_result "splay-bst-pattern-avoiding-linear" where
     exists_splayStrategy_linear_of_avoidsPattern
   ]
   corollaries := [WordRAM.splayAccessSeq_patternAvoiding_linear]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Non-author automated review posted on PR #12383 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12383#issuecomment-7507049716) \
+    checked Abstract.lean at cec89367d5137bf8334b522171bdb377db2ac8cf (definitions lines \
+    24–66 and 68–124, results lines 368–373) against the headline statements at 7014d0ec2a \
+    (preserved verbatim)."
   scope := "For every s : ℕ, there exists C : ℕ (depending only on s, before π, α, t, xs) such \
     that for every permutation π : Equiv.Perm (Fin s), [LinearOrder α], Ordered tree t : \
     BinaryTree α, and access sequence xs : List α of length (elements t).card storing keys of t \
@@ -150,7 +155,12 @@ register_result "splay-bst-preorder-traversal-linear" where
     exists_splay_traversal_linear
   ]
   corollaries := [WordRAM.splayAccessSeq_traversal_linear]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Non-author automated review posted on PR #12383 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12383#issuecomment-7507049716) \
+    checked Abstract.lean at cec89367d5137bf8334b522171bdb377db2ac8cf (definitions lines \
+    24–66 and 68–124, results lines 392–397 and 399–404) against the headline statements at \
+    7014d0ec2a (preserved verbatim)."
   scope := "There exists a uniform constant C : ℕ such that for every [LinearOrder α] and any \
     two Ordered trees t u : BinaryTree α with elements t = elements u, serving \
     SearchTree.preorder u from t satisfies splaySeqRotations + length, splaySeqRotations, \

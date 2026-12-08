@@ -47,20 +47,6 @@ open Cslib.PointerMachine SearchTree.PointerMachine
 open Cslib.PointerMachine.WordRAM (regCount Repr Fits dataReg)
 open Cslib.PointerMachine.WordRAM.Natural (model scalars)
 
-private theorem fits_of_mem_elements {extra regs w : ℕ}
-    {s : State model (layout extra regs)} {tree : BinaryTree (Label model extra)}
-    {parent : Pointer} (rep : Represents s.heap parent tree)
-    (fit : Fits (scalars (layout extra regs)).encode w s)
-    {x : ℕ} (hx : x ∈ SearchTree.elements (keys tree)) :
-    Cslib.WordRAM.Fits w x :=
-  match tree with
-  | .nil => by simp [keys, BinaryTree.map, SearchTree.elements] at hx
-  | .node _ _ _ => by
-      rcases SearchTree.mem_elements_node.mp hx with rfl | hxl | hxr
-      · exact fit.heapData _ (List.mem_of_getElem? rep.1) 0
-      · exact fits_of_mem_elements rep.2.1 fit hxl
-      · exact fits_of_mem_elements rep.2.2 fit hxr
-
 /-- **Pattern-Avoiding Linear Bound on the Standard Word-RAM**: for every
 pattern size `s`, there is a constant `C` (independent of `extra`, `regs`, `w`,
 and tree size) such that `splayAccessProgram` serves any pattern-avoiding access

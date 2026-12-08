@@ -34,10 +34,10 @@ structural and last-visit-date invariants (`Valid`, `Older`,
 
 ## Main results
 
-* `Cslib.DataStructure.SplayTree.Stamped.plug_eq_splayTree_plug`,
-  `Spine.after_eq_splayUp_tree`, `locate_id_spec`: exact agreement between
-  `Stamped` splaying and `Cslib.DataStructure.SplayTree.{splayUp, splay}` in
-  both tree shape and rotation count.
+* `Cslib.DataStructure.SplayTree.Stamped.Spine.after_eq_splayUp_tree`,
+  `locate_id_spec`: exact agreement between `Stamped` splaying and
+  `Cslib.DataStructure.SplayTree.{splayUp, splay}` in both tree shape and
+  rotation count.
 * `Cslib.DataStructure.SplayTree.Stamped.Spine.valid_stampedAfter`,
   `valid_initial`: preservation of `Valid` and `Older` across stamped splay
   steps.
@@ -47,7 +47,8 @@ public section
 
 namespace Cslib.DataStructure.SplayTree.Stamped
 
-open Cslib.DataStructure.SearchTree (inorder elements Ordered mem_elements_node searchVisits)
+open Cslib.DataStructure.SearchTree (inorder inorder_map mem_inorder_node elements Ordered
+  mem_elements_node searchVisits)
 
 variable {α β : Type*}
 
@@ -217,13 +218,6 @@ theorem Spine.erase_stampedAfter (s : Spine (Entry α)) (now : ℕ) :
     (s.stampedAfter now).map Entry.key = (s.map Entry.key).after :=
   rebuild_map (Entry.stamp now) Entry.key (fun _ _ => rfl) _ _ _ _
 
-/-- Mapping a function over a tree commutes with `inorder`. -/
-@[simp] theorem inorder_map (f : α → β) (t : BinaryTree α) :
-    inorder (t.map f) = (inorder t).map f := by
-  induction t with
-  | nil => rfl
-  | node a l r hl hr => simp [BinaryTree.map, hl, hr]
-
 private theorem inorder_plug_congr (fs : List (Frame α)) {u v : BinaryTree α}
     (h : inorder u = inorder v) :
     inorder (plug u fs) = inorder (plug v fs) := by
@@ -235,7 +229,7 @@ private theorem inorder_plug_congr (fs : List (Frame α)) {u v : BinaryTree α}
       | mk dir a b => cases dir <;> simp [Frame.fill, h]
 
 /-- Unstamped `rebuild` preserves the inorder traversal of the plugged tree. -/
-theorem inorder_rebuild (x : α) (l r : BinaryTree α) (fs : List (Frame α)) :
+private theorem inorder_rebuild (x : α) (l r : BinaryTree α) (fs : List (Frame α)) :
     inorder (rebuild (fun _ => id) x l r fs) = inorder (plug (.node x l r) fs) := by
   induction l, r, fs using rebuild.induct (fun _ : Role => @id α) <;>
     simp only [rebuild, id_eq, plug, Frame.fill, Bool.false_eq_true, ite_false, ite_true] <;>
@@ -253,15 +247,6 @@ theorem Spine.inorder_after (s : Spine α) : inorder s.after = inorder s.before 
 @[expose] def Frame.toSplayFrame : Frame α → SplayTree.Frame α
   | ⟨true, key, other⟩ => .left key other
   | ⟨false, key, other⟩ => .right other key
-
-/-- Plugging a stamped frame stack matches `SplayTree.plug` via `Frame.toSplayFrame`. -/
-theorem plug_eq_splayTree_plug (t : BinaryTree α) (fs : List (Frame α)) :
-    plug t fs = SplayTree.plug t (fs.map Frame.toSplayFrame) := by
-  induction fs generalizing t with
-  | nil => rfl
-  | cons f fs ih =>
-      rcases f with ⟨dir, key, other⟩
-      cases dir <;> simp [plug, Frame.fill, Frame.toSplayFrame, ih]
 
 private theorem rebuild_eq_splayUp_tree (x : α) (l r : BinaryTree α) (fs : List (Frame α)) :
     rebuild (fun _ => id) x l r fs =
@@ -314,38 +299,37 @@ theorem locate_isSome_of_ordered_mem [LinearOrder β] (key : α → β) {t : Bin
       · exact ihr ht.2.1 (hchild.2 hax) _
       · rfl
 
-private theorem focusSearch_of_locate_id [LinearOrder β] {t : BinaryTree β} (ht : Ordered t)
-    {x : β} (hx : x ∈ elements t) {fs : List (Frame β)} {s : Spine β}
+private theorem focusSearch_of_locate_id [LinearOrder β] {t : BinaryTree β}
+    {x : β} {fs : List (Frame β)} {s : Spine β}
     (h : locate id x fs t = some s) :
     SplayTree.focusSearch x t (fs.map Frame.toSplayFrame) =
       some ⟨s.focus, s.left, s.right, s.frames.map Frame.toSplayFrame⟩ := by
   induction t generalizing fs with
   | nil => simp [locate] at h
   | node a l r ihl ihr =>
-      have hchild := mem_child_of_ordered ht hx
       simp only [locate, id_eq] at h
       simp only [SplayTree.focusSearch]
       split_ifs at h ⊢ with hxa hax
-      · have ih := ihl ht.1 (hchild.1 hxa) h
+      · have ih := ihl h
         simp only [List.map_cons, Frame.toSplayFrame] at ih
         rw [ih]; rfl
-      · have ih := ihr ht.2.1 (hchild.2 hax) h
+      · have ih := ihr h
         simp only [List.map_cons, Frame.toSplayFrame] at ih
         rw [ih]; rfl
       · cases h
         rfl
 
-/-- On an `Ordered` tree containing `x`, `locate id x [] t = some s` matches
-`SplayTree.splay x t` in resulting tree, rotation count, and `searchVisits`. -/
-theorem locate_id_spec [LinearOrder β] {t : BinaryTree β} (ht : Ordered t)
-    {x : β} (hx : x ∈ elements t) {s : Spine β} (h : locate id x [] t = some s) :
+/-- If `locate id x [] t = some s`, then `s` matches `SplayTree.splay x t` in
+resulting tree, rotation count, and `searchVisits`. -/
+theorem locate_id_spec [LinearOrder β] {t : BinaryTree β} {x : β} {s : Spine β}
+    (h : locate id x [] t = some s) :
     s.after = (SplayTree.splay x t).tree ∧
       s.frames.length = (SplayTree.splay x t).rotations ∧
       s.path.length = (SplayTree.splay x t).rotations + 1 ∧
       s.path.length = searchVisits x t := by
-  have hfs := focusSearch_of_locate_id ht hx h
+  have hfs := focusSearch_of_locate_id h
   simp only [List.map_nil] at hfs
-  have hne : t ≠ .nil := by rintro rfl; simp [elements] at hx
+  have hne : t ≠ .nil := by rintro rfl; simp [locate] at h
   refine ⟨?_, ?_, ?_, ?_⟩
   · simp [SplayTree.splay, hfs, Spine.after_eq_splayUp_tree]
   · simp [SplayTree.splay, hfs]
@@ -380,11 +364,6 @@ child of role `c` in direction `dir`. -/
 @[expose] def Valid : BinaryTree (Entry α) → Prop
   | .nil => True
   | .node p l r => Valid l ∧ Valid r ∧ Child p true l ∧ Child p false r
-
-/-- Membership in `inorder (.node a l r)` splits across `l`, `a`, and `r`. -/
-theorem mem_inorder_node {e a : α} {l r : BinaryTree α} :
-    e ∈ inorder (.node a l r) ↔ e ∈ inorder l ∨ e = a ∨ e ∈ inorder r := by
-  simp [inorder]
 
 /-- Every entry in `t` has timestamp strictly less than `now`. -/
 @[expose] def Older (now : ℕ) (t : BinaryTree (Entry α)) : Prop :=

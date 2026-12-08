@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.AccessLemma
 public import CslibFrontier.DataStructure.SplayTree.SplayVisibility
 public import CslibFrontier.DataStructure.SplayTree.Geometry.MarkedTrace
+public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.Basic
 import CslibFrontier.DataStructure.SplayTree.Geometry.PatternLinear
+import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotAccounting
 
 /-!
 # Certified search traces and linear cost bounds for stamped splay executions
@@ -23,9 +25,8 @@ visits (`splaySeqRotations xs t + xs.length`):
 1. **`RowFacts` and `SearchCertificate`** (`exists_search_cost_bound`): converts
    a certified search trace into a weakly visible history `G` with `G.card ≤
    32 * (2 * rows.length + n + (strictlyVisible (rows.map MarkedRow.request)
-   G).card)`, yielding a uniform `O_s(rows.length)` bound when `(rows.map
-   MarkedRow.request).length = n` and the requests avoid a pattern of size `s`
-   (allowing repeated requests).
+   G).card)`, yielding a uniform `O_s(rows.length)` bound when `rows.length = n`
+   and the requests avoid a pattern of size `s` (allowing repeated requests).
 2. **`markedSearchRow`, `search_step_balance`, `search_step_facts_of_closed`**:
    constructs each `MarkedRow` from a stamped `Spine` and discharges both the
    potential inequality (`factor 32`) and the visibility facts.
@@ -57,7 +58,8 @@ public section
 namespace Cslib.DataStructure.SplayTree.Stamped
 
 open Cslib.PermutationPattern
-open Cslib.DataStructure.SearchTree (inorder elements Ordered mem_inorder_iff_mem_elements)
+open Cslib.DataStructure.SearchTree (inorder inorder_map elements Ordered
+  mem_inorder_iff_mem_elements)
 open Cslib.DataStructure.SplayTree.Geometry
 
 variable {n : ℕ}
@@ -124,20 +126,12 @@ private theorem amortized_marks_le {past : History n} {t credit : ℕ} {rows : L
 private theorem first_marks_le {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G) :
     (G.filter fun p => colHeightBelow G p.1 p.2 = 0).card ≤ n := by
   let A := G.filter fun p => colHeightBelow G p.1 p.2 = 0
-  have excl (p q : Point n) (hp : p ∈ A) (hq : q ∈ A) (heq : p.1 = q.1)
-      (hlt : p.2 < q.2) : False := by
-    have hpg := (Finset.mem_filter.mp hp).1
-    have hp' : (q.1, p.2) ∈ G := by simpa only [← heq] using hpg
-    have lo := (hG.row_bounds hpg).1
-    have le : p.2 ≤ colHeightBelow G q.1 q.2 := le_colHeightBelow_of_mem hp' hlt
-    have hz := (Finset.mem_filter.mp hq).2
-    omega
   have hinj : Set.InjOn Prod.fst (A : Set (Point n)) := by
     intro p hp q hq heq
-    rcases lt_trichotomy p.2 q.2 with lt | eq | gt
-    · exact (excl p q hp hq heq lt).elim
-    · exact Prod.ext heq eq
-    · exact (excl q p hq hp heq.symm gt).elim
+    obtain ⟨hpG, hp0⟩ := Finset.mem_filter.mp hp
+    obtain ⟨hqG, hq0⟩ := Finset.mem_filter.mp hq
+    exact colPred_injOn G ⟨hpG, (hG.row_bounds hpG).1⟩ ⟨hqG, (hG.row_bounds hqG).1⟩
+      (Prod.ext heq (hp0.trans hq0.symm))
   exact (Finset.card_image_of_injOn hinj).ge.trans
     (by simpa using Finset.card_le_univ (A.image Prod.fst))
 
@@ -197,15 +191,15 @@ private theorem exists_weaklyVisible_of_certificate (rows : List (MarkedRow n))
 length `n` avoids a permutation pattern of size `s` (allowing repeated requests). -/
 theorem exists_search_cost_bound (s : ℕ) :
     ∃ C : ℕ, ∀ (π : Equiv.Perm (Fin s)) {n : ℕ} (rows : List (MarkedRow n)),
-      SearchCertificate ∅ 1 0 rows →
-      (rows.map MarkedRow.request).length = n →
+      SearchCertificate ∅ 1 0 rows → rows.length = n →
       AvoidsPermutation π (initialGrid (rows.map MarkedRow.request)) →
       (rows.map (fun r => r.marks.card)).sum ≤ C * rows.length := by
   obtain ⟨C, hC⟩ :=
     exists_card_le_mul_length_of_mul_profile_budget_of_length_eq s 128
   refine ⟨C, fun π {n} rows cert hlen avoid => ?_⟩
   obtain ⟨hweak, hcard, hbudget⟩ := exists_weaklyVisible_of_certificate rows cert
-  have hlen' : rows.length = n := by simpa only [List.length_map] using hlen
+  have hmaplen : (rows.map MarkedRow.request).length = n := by
+    simpa only [List.length_map] using hlen
   have hu := card_representatives_le_length_add_twoDirectionProfile_one
     (rows.map MarkedRow.request) (MarkedRow.history ∅ 1 rows)
   simp only [List.length_map] at hu
@@ -215,7 +209,7 @@ theorem exists_search_cost_bound (s : ℕ) :
     simp only [List.length_map]
     omega
   have bound := hC π n (rows.map MarkedRow.request) (MarkedRow.history ∅ 1 rows)
-    hlen hweak avoid hnat
+    hmaplen hweak avoid hnat
   simpa only [hcard, List.length_map] using bound
 
 /-! ### Row construction and single-step accounting -/
@@ -327,17 +321,6 @@ private theorem closedInterval_of_elements_eq {t t' : BinaryTree (Fin n)}
     (hc a (mem_inorder_iff_mem_elements.mpr ha) b (mem_inorder_iff_mem_elements.mpr hb) y hy)
 
 private theorem certified_rows_of_steps
-    (record : Spine (Entry (Fin n)) → MarkedRow n)
-    (request : ∀ s, (record s).request = s.focus.key)
-    (marks : ∀ s, (record s).marks = (s.path.map Entry.key).toFinset)
-    (facts : ∀ {u : BinaryTree (Entry (Fin n))} {H : History n} {now : ℕ} {x} {s},
-      Ordered (u.map Entry.key) → ClosedInterval (u.map Entry.key) → Valid u →
-      (∀ e ∈ inorder u, (e.date : ℤ) = colHeightBelow H e.key now) →
-      locate Entry.key x [] u = some s → RowFacts H now (record s))
-    (balance : ∀ (s : Spine (Entry (Fin n))) (now : ℕ), Valid s.before →
-      (s.path.map Entry.key).Nodup →
-      (record s).marks.card + 2 * potential (s.stampedAfter now) ≤
-        2 * potential s.before + 32 * (1 + (record s).charged.card))
     (X : List (Fin n)) (T : BinaryTree (Fin n)) (ht : Ordered T) (hc : ClosedInterval T)
     (hX : ∀ x ∈ X, x ∈ elements T)
     (u : BinaryTree (Entry (Fin n))) (now : ℕ) (H : History n)
@@ -359,22 +342,22 @@ private theorem certified_rows_of_steps
         rw [← inorder_map, old, he]
         exact ht.nodup_inorder
       have pn := s.nodup_path Entry.key nd
-      have card : (record s).marks.card = s.path.length := by
-        rw [marks, List.toFinset_card_of_nodup pn, List.length_map]
+      have card : (markedSearchRow s).marks.card = s.path.length := by
+        rw [markedSearchRow, List.toFinset_card_of_nodup pn, List.length_map]
       have hlocT : locate id x [] T = some (s.map Entry.key) := by
         have m := locate_map Entry.key x u []
         rw [List.map_nil, he, hl] at m
         exact m
-      have hspec := locate_id_spec ht hx hlocT
+      have hspec := locate_id_spec hlocT
       have next : (s.stampedAfter now).map Entry.key = (splay x T).tree := by
         rw [Spine.erase_stampedAfter]
         exact hspec.1
       obtain ⟨valid, older⟩ := s.valid_stampedAfter now (old ▸ hv) (old ▸ ho)
       have dates : ∀ e ∈ inorder (s.stampedAfter now), (e.date : ℤ) =
-          colHeightBelow (addRow H (record s).marks now) e.key (now + 1 : ℕ) := by
+          colHeightBelow (addRow H (markedSearchRow s).marks now) e.key (now + 1 : ℕ) := by
         intro e hm
         obtain ⟨z, hz, zk, eq⟩ := s.survivor_date now nd hm
-        rw [eq, colHeightBelow_add_visit hb, marks]
+        rw [eq, colHeightBelow_add_visit hb, markedSearchRow]
         simp only [List.mem_toFinset]
         split_ifs
         · rfl
@@ -383,17 +366,18 @@ private theorem certified_rows_of_steps
         (elements_splay x T).symm ▸ hX y (List.mem_cons_of_mem x hy)
       obtain ⟨rows, req, sum, cert⟩ := ih (splay x T).tree (ordered_splay ht x)
         (closedInterval_of_elements_eq (elements_splay x T) hc) hxs'
-        (s.stampedAfter now) (now + 1) (addRow H (record s).marks now)
+        (s.stampedAfter now) (now + 1) (addRow H (markedSearchRow s).marks now)
         next valid older (addRow_historyBelow_succ hb) dates
-      refine ⟨record s :: rows, ?_, ?_, ?_⟩
-      · rw [List.map_cons, request, locate_focus _ _ _ _ hl, req]
+      refine ⟨markedSearchRow s :: rows, ?_, ?_, ?_⟩
+      · rw [List.map_cons, markedSearchRow, locate_focus _ _ _ _ hl, req]
       · have hlen : s.path.length = (splay x T).rotations + 1 := by
           simpa [Spine.path, Spine.map] using hspec.2.2.1
         simp only [List.map_cons, List.sum_cons, splaySeqRotations, splaySeq,
           List.length_cons] at sum ⊢
         omega
-      · exact ⟨facts hordU (he.symm ▸ hc) hv hd hl, potential (s.stampedAfter now),
-          old ▸ balance s now (old ▸ hv) pn, cert⟩
+      · exact ⟨search_step_facts_of_closed hordU (he.symm ▸ hc) hv hd hl,
+          potential (s.stampedAfter now),
+          old ▸ search_step_balance s now (old ▸ hv) pn, cert⟩
 
 /-- Erasing entry stamps from `initial t` recovers `t`. -/
 theorem initial_erase {α : Type*} (t : BinaryTree α) : (initial t).map Entry.key = t := by
@@ -418,9 +402,7 @@ theorem exists_certified_search_rows (t : BinaryTree (Fin n)) (ht : Ordered t)
   obtain ⟨hv, ho⟩ := valid_initial t
   have hc : ClosedInterval t := fun _ _ _ _ y _ =>
     mem_inorder_iff_mem_elements.mpr (hfull ▸ Finset.mem_univ y)
-  have h := certified_rows_of_steps markedSearchRow (fun _ => rfl) (fun _ => rfl)
-    (fun hord hcl v d l => search_step_facts_of_closed hord hcl v d l)
-    search_step_balance X t ht hc (fun x _ => hfull ▸ Finset.mem_univ x)
+  have h := certified_rows_of_steps X t ht hc (fun x _ => hfull ▸ Finset.mem_univ x)
     (initial t) 1 ∅ (initial_erase t) hv ho (historyBelow_empty n 1) (initial_dates t)
   simpa only [potential_initial] using h
 

@@ -32,11 +32,6 @@ https://github.com/orbitingflea/dynamically-suboptimal/blob/cec89367d5137bf8334b
 generalized to arbitrary `[LinearOrder α]`, repeated keys allowed, and subsuming the
 path-traversal corollary `Abstract.splay_path_linear`).
 
-## Main definitions
-
-* `Cslib.DataStructure.SplayTree.Frame.map`: order-preserving lift of zipper
-  frames.
-
 ## Main results
 
 * `Cslib.DataStructure.SplayTree.splay_map`: exact commutation of `splay` with
@@ -68,7 +63,7 @@ section OrderEmbedding
 variable {α β : Type*}
 
 /-- Map a key function across a `SplayTree.Frame`. -/
-@[expose] def Frame.map (f : α → β) : Frame α → Frame β
+private def Frame.map (f : α → β) : Frame α → Frame β
   | .left k r => .left (f k) (r.map f)
   | .right l k => .right (l.map f) (f k)
 
@@ -298,9 +293,9 @@ private theorem exists_splaySeqRotations_le_of_avoidsPermutation (s : ℕ) :
   obtain ⟨C, hC⟩ := Stamped.exists_search_cost_bound s
   refine ⟨C, fun π {n} t xs ht hfull hlen havoid => ?_⟩
   obtain ⟨rows, reqs, sum, cert⟩ := Stamped.exists_certified_search_rows t ht hfull xs
-  have hbound := hC π rows cert (by simpa only [reqs] using hlen) (reqs ▸ havoid)
   have hrlen : rows.length = xs.length := by
     simpa only [List.length_map] using congrArg List.length reqs
+  have hbound := hC π rows cert (hrlen.trans hlen) (reqs ▸ havoid)
   have hvis : splaySeqRotations xs t + xs.length ≤ C * xs.length := by
     simpa only [sum, hrlen] using hbound
   have hcost := splaySeqCost_le_splaySeqRotations_add_length xs t
