@@ -9,7 +9,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PPT
@@ -336,11 +336,9 @@ private theorem invProb_le_adv_truncDistinguishers {g : List Bool → List Bool}
       PMF.bind_bind, PMF.bind_bind]
     refine PMF.bind_congr_on_support _ _ _ fun y hy => ?_
     have hy := BitString.length_of_mem_support_uniformList hy
-    simp only [truncDistinguisher2, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map,
-      Function.comp_def, List.take_left' hy,
+    simp only [truncDistinguisher2, List.take_left' hy, pmf_norm,
       List.take_of_length_le (show (y ++ [_]).length ≤ n + 1 by simp [hy])]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun cand => ?_)
+    pmf_swap with cand
     -- `D₂` accepts iff `A` inverted `y` and the coin matches the next output bit of `cand`.
     have hbit (b : Bool) : (decide (cand.length = n) && (List.take (n + 1) (g cand) == y ++ [b])) =
         (truncPRG g cand == y && ((g cand).getD n false == b)) := by

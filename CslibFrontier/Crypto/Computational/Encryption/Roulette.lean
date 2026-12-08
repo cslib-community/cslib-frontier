@@ -23,6 +23,7 @@ import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Security against guessing Internet roulette outcomes
@@ -169,10 +170,8 @@ theorem succProbability_idealRouletteExperiment {K C : Type}
       ProbComp.eval (idealRouletteExperiment E sampleKey A) =
         (ProbComp.eval (sampleKey >>= fun k => E.encrypt k 0 >>= A)).bind fun bet =>
           (PMF.uniformOfFintype (Fin 37)).map fun r => rouletteWin r bet := by
-    simp only [idealRouletteExperiment, ← bind_assoc, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure]
-    rw [PMF.bind_comm]
-    rfl
+    simp only [idealRouletteExperiment, ← bind_assoc, ProbComp.eval_uniform, pmf_norm]
+    pmf_swap
   have htrue :
       (ProbComp.eval (idealRouletteExperiment E sampleKey A)) true =
         ENNReal.ofReal (18 / 37) := by
@@ -223,12 +222,11 @@ private theorem eval_oneTimeExperiment_rouletteReduction {K C : Type}
       (rouletteReduction (ProbComp.uniform (Fin 37)) A) b) =
       ProbComp.eval (if b then idealRouletteExperiment E sampleKey A
         else rouletteExperiment E sampleKey A) := by
-  simp only [Cipher.oneTimeExperiment, lrExperiment, rouletteReduction,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind]
-  rw [PMF.bind_comm]
+  simp only [Cipher.oneTimeExperiment, lrExperiment, rouletteReduction, pmf_norm]
   cases b <;>
-    simp [idealRouletteExperiment, rouletteExperiment, ProbComp.eval_bind, PMF.map,
-      Function.comp_def, hvalid]
+    simp only [idealRouletteExperiment, rouletteExperiment, hvalid, Bool.false_eq_true, ↓reduceIte,
+      pmf_norm] <;>
+    pmf_swap
 
 /-- Display (2.7) ([BonehShoup2023], Section 2.2.4, p. 23, and cf. (2.8)): whenever `valid` admits
 every pair `(r, 0)` on `Fin 37`, `rouletteAdvantage` equals the semantic-security distinguishing
@@ -353,17 +351,15 @@ private theorem eval_demKeyGame_rouletteToDEMAdversary (width keyLen : ℕ → �
       (ProbComp.eval (ProbComp.sampleModNat (width n) 37)).bind
         (rouletteModGame keyLen encryptSym A n b) := by
   simp only [demKeyGame, demKeyGameOn, rouletteToDEMAdversary, rouletteReduction,
-    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ↓reduceIte, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.bind_bind]
-  rw [PMF.bind_comm]
-  congr 1; funext x
+    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ↓reduceIte, pmf_norm]
+  pmf_swap with x
   have hlen :
       (⟨(encUnary (x % 37)).length % 37, Nat.mod_lt _ (by decide)⟩ : Fin 37) =
         ⟨x % 37, Nat.mod_lt _ (by decide)⟩ := by
     apply Fin.ext
     simp only [encUnary_apply, List.length_replicate]
     exact Nat.mod_eq_of_lt (Nat.mod_lt x (by decide))
-  simp only [PMF.pure_bind, hlen, rouletteModGame, ProbComp.eval_bind, ProbComp.eval_pure]
+  simp only [hlen, rouletteModGame, pmf_norm]
 
 private theorem eval_uniform_rouletteModGame (keyLen : ℕ → ℕ)
     (encryptSym : ℕ → List Bool → Fin 37 → ProbComp (List Bool))

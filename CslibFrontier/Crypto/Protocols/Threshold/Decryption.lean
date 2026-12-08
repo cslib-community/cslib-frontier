@@ -25,6 +25,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -701,14 +702,12 @@ theorem Scheme.AccurateBlaming.succProbability_robustnessExperiment_le
                 fun honestShares => PMF.pure (E.robustnessWin keys corrupt out honestShares)
           else PMF.pure false := by
     rw [Scheme.robustnessExperiment, ProbComp.eval_bind]
-    conv_rhs => rw [PMF.bind_comm]
-    refine congrArg _ (funext fun corrupt => ?_)
+    pmf_swap with corrupt
     by_cases h : E.threshold ≤ (Finset.univ \ corrupt).card
-    · simp only [h, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
-    · simp only [h, ↓reduceIte, ProbComp.eval_pure, PMF.bind_const]
+    · simp only [h, ↓reduceIte, pmf_norm]
+    · simp only [h, ↓reduceIte, pmf_norm, PMF.bind_const]
   rw [hrob]
-  simp only [Scheme.consistencyExperiment, Scheme.toConsistencyAdversary,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  simp only [Scheme.consistencyExperiment, Scheme.toConsistencyAdversary, pmf_norm]
   refine Probability.PMF.bind_apply_mono_on_support _ _ fun keys hkeys => ?_
   refine Probability.PMF.bind_apply_mono_on_support _ _ fun corrupt _ => ?_
   by_cases hthresh : E.threshold ≤ (Finset.univ \ corrupt).card

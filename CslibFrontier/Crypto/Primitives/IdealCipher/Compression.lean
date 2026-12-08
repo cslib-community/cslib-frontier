@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Languages.Probabilistic.IdealCipher
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 public import CslibFrontier.Crypto.Primitives.Hash.BlockCipherCompression
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Nat.Choose.Cast
@@ -176,11 +176,9 @@ theorem collisionGame_daviesMeyer_eq [DecidableEq Key] [DecidableEq Block] [Add 
     ProbOracleComp.bind_interpret_fixCoins A fun (q : Query Key Block) =>
       Cslib.RandomPermutation.evalPerm (E q.1) q.2,
     PMF.map_bind]
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun ω => congrArg _ (funext fun E => ?_))
-  rw [interpret_bind, Probability.PMF.monad_bind_eq_bind, ← PMF.bind_pure_comp]
-  refine congrArg _ (funext fun p => ?_)
-  simp only [Cslib.RandomPermutation.evalPerm_forward, interp_norm, pmf_norm, daviesMeyer]
+  pmf_swap with ω E
+  simp only [Cslib.RandomPermutation.evalPerm_forward, interp_norm, pmf_norm, daviesMeyer,
+    PMF.map]
 
 /-- Switching bound between the real ideal cipher and the forgetful sampler on
 `daviesMeyerCollisionProgram A` for a coin-fixed finder `A`. -/

@@ -22,8 +22,8 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.RepeatedInversion.SlotBound
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 
@@ -671,12 +671,9 @@ private theorem sum_range_branch_le_dyadic {f : List Bool → List Bool} (d : �
         else
           (BitString.uniformList n).bind fun x => PMF.pure (f [] == f x) := by
     simp only [inversionGame, inversionExperiment, hashChainInverter, hashChainBranch,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, BitString.eval_sampleList]
-    rw [PMF.bind_comm]
-    congr 1 with g
-    split_ifs with hg
-    · simp [ProbComp.eval_bind, PMF.bind_bind]
-    · simp [ProbComp.eval_pure, PMF.pure_bind]
+      BitString.eval_sampleList, pmf_norm]
+    pmf_swap with g
+    split_ifs with hg <;> simp [pmf_norm]
   rw [hcomm, ProbComp.eval_sampleDyadicIndex, PMF.bind_map, PMF.bind_apply]
   simp only [tsum_fintype, PMF.uniformOfFintype_apply, Fintype.card_fin, Function.comp_apply,
     ← Finset.mul_sum]
