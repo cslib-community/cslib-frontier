@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 
 /-!
@@ -163,23 +164,14 @@ private theorem computableInPolyTime_univInstance :
     ComputableInPolyTime univInstance encBits encNEXPBoundedAcceptanceInstance := by
   have hq : ComputableInPolyTime univDecoder.decode encBits encUniv :=
     univDecoder.computableInPolyTime
-  have hmC : ComputableInPolyTime (fun z => (univDecoder.decode z).1.1) encBits
-      (encProd eDesc encUnary) :=
-    (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.fst _ _).comp hq)
-  have hm : ComputableInPolyTime (fun z => (univDecoder.decode z).1.1.1) encBits eDesc :=
-    (ComputableInPolyTime.fst _ _).comp hmC
-  have hC : ComputableInPolyTime (fun z => (univDecoder.decode z).1.1.2) encBits encUnary :=
-    (ComputableInPolyTime.snd _ _).comp hmC
-  have hk : ComputableInPolyTime (fun z => (univDecoder.decode z).1.2) encBits encUnary :=
-    (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.fst _ _).comp hq)
-  have hw : ComputableInPolyTime (fun z => (univDecoder.decode z).2) encBits encBits :=
-    (ComputableInPolyTime.snd _ _).comp hq
-  have hlen : ComputableInPolyTime (fun z => (univDecoder.decode z).2.length) encBits encUnary :=
-    ComputableInPolyTime.length_bits.comp hw
+  have hm : ComputableInPolyTime (fun z => (univDecoder.decode z).1.1.1) encBits eDesc := by
+    polytime
+  have hw : ComputableInPolyTime (fun z => (univDecoder.decode z).2) encBits encBits := by
+    polytime
   have hexp : ComputableInPolyTime (fun z => (univDecoder.decode z).1.2 *
       (univDecoder.decode z).2.length + (univDecoder.decode z).2.length +
         (univDecoder.decode z).1.1.2) encBits encUnary := by
-    fun_prop
+    polytime
   exact encNEXPBoundedAcceptanceInstance_mk_polyTime hm hw
     (ComputableInPolyTime.binary_two_pow.comp hexp)
 

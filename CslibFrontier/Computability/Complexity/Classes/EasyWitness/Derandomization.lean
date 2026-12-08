@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.Uniform
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Derandomizing Merlin–Arthur with a guessed hard witness
@@ -163,7 +164,7 @@ theorem frequently_small_of_hardWitnesses
   have h := complexity_slice_le_of_prefix_of_le (L := K) (n := n) (a := 3) (K := 1) (delimit x)
     (fun z hz => (Derandomizer.mem_language_iff_of_hard V q p S hfool hMA hS hy₀ hVy₀ hz
       fun f hf hfV => hxhard ⟨f, hf.trans (hc₁ x z hz), hfV⟩).symm) hC'
-    (by rw [length_delimit, pow_one]; omega)
+    (by rw [pow_one]; enc_len)
   rwa [one_mul] at h
 
 end Cslib.Complexity.EasyWitness
