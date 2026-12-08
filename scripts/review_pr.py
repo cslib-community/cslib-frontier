@@ -441,14 +441,18 @@ def _gh_paginated_list(endpoint: str, *, runner: Callable = subprocess.run, time
     r = _run_cmd(["gh", "api", "--paginate", endpoint], runner=runner, timeout=timeout)
     if r.returncode != 0:
         raise RuntimeError(f"gh api {endpoint} failed: {(r.stderr or r.stdout).strip()[:300]}")
-    dec, text, idx, n, out = json.JSONDecoder(), r.stdout, 0, len(r.stdout), []
+    dec, text, idx, out = json.JSONDecoder(), r.stdout or "", 0, []
+    n = len(text)
     while True:
         m = _WS_RE.match(text, idx)
         assert m is not None
         idx = m.end()
         if idx >= n:
             break
-        page, idx = dec.raw_decode(text, idx)
+        try:
+            page, idx = dec.raw_decode(text, idx)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"gh api {endpoint} returned invalid JSON: {exc}") from exc
         out.extend(x for x in (page if isinstance(page, list) else [page]) if isinstance(x, dict))
     return out
 

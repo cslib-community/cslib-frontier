@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import math
 from collections import Counter, defaultdict
 
 import matplotlib.pyplot as plt
@@ -21,34 +22,69 @@ import style as s
 
 
 def squarify(values, x, y, w, hgt):
-    """Lay out positive `values` (any order) in the rectangle; returns rects in input order."""
-    x0, y0 = x, y
-    pos_idx = [i for i, v in enumerate(values) if v > 0]
-    if not pos_idx or w <= 0 or hgt <= 0:
-        return [(x0, y0, 0.0, 0.0)] * len(values)
+    """Lay out positive finite `values` (any order) in the rectangle; returns rects in input order."""
+    n = len(values)
+    x0 = float(x) if math.isfinite(x) else 0.0
+    y0 = float(y) if math.isfinite(y) else 0.0
+    rects = [(x0, y0, 0.0, 0.0)] * n
+    if not (
+        n
+        and math.isfinite(x)
+        and math.isfinite(y)
+        and math.isfinite(w)
+        and math.isfinite(hgt)
+        and w > 0
+        and hgt > 0
+        and math.isfinite(x0 + w)
+        and math.isfinite(y0 + hgt)
+    ):
+        return rects
+    pos_idx = [i for i, v in enumerate(values) if math.isfinite(v) and v > 0]
+    if not pos_idx:
+        return rects
     idx = sorted(pos_idx, key=lambda i: -values[i])
-    total = sum(values[i] for i in idx)
-    scale = w * hgt / total
-    areas = [(i, values[i] * scale) for i in idx]
-    rects: dict[int, tuple[float, float, float, float]] = {
-        i: (x0, y0, 0.0, 0.0) for i, v in enumerate(values) if v <= 0
-    }
+    v_max = float(values[idx[0]])
+    norm_vals = [(i, float(values[i]) / v_max) for i in idx]
+    total = math.fsum(v for _, v in norm_vals)
+    if not (math.isfinite(total) and total > 0):
+        return rects
+    box_scale = float(max(w, hgt))
+    wn = float(w) / box_scale
+    hn = float(hgt) / box_scale
+    scale = (wn / total) * hn
+    if not (math.isfinite(scale) and scale > 0):
+        return rects
+    areas = [(i, a) for i, nv in norm_vals if (a := nv * scale) > 0 and math.isfinite(a)]
+    if not areas:
+        return rects
 
     def _worst(s_: float, mx: float, mn: float, side: float) -> float:
-        if side <= 0 or s_ <= 0 or mn <= 0:
-            return float("inf")
-        side2 = side * side
-        s2 = s_ * s_
-        return max(side2 * mx / s2, s2 / (side2 * mn))
+        if not (
+            math.isfinite(side) and side > 0
+            and math.isfinite(s_) and s_ > 0
+            and math.isfinite(mx) and mx > 0
+            and math.isfinite(mn) and mn > 0
+        ):
+            return math.inf
+        q = s_ / side
+        if not (math.isfinite(q) and q > 0):
+            return math.inf
+        t1 = (mx / q) / q
+        t2 = (q / mn) * q
+        if not (math.isfinite(t1) and math.isfinite(t2)):
+            return math.inf
+        return t1 if t1 >= t2 else t2
 
+    nx = 0.0
+    ny = 0.0
     row: list[tuple[int, float]] = []
     row_sum = 0.0
     row_max = 0.0
-    row_min = float("inf")
+    row_min = math.inf
     cur = 0
     n_areas = len(areas)
     while cur < n_areas:
-        side = min(w, hgt)
+        side = min(wn, hn)
         item = areas[cur]
         a = item[1]
         if not row:
@@ -72,29 +108,41 @@ def squarify(values, x, y, w, hgt):
             if cur < n_areas:
                 continue
         # lay out the row along the shorter side
-        if w >= hgt:
-            cw = min(w, row_sum / hgt) if hgt > 0 else 0.0
-            cy = y
+        if wn >= hn:
+            cw = min(wn, row_sum / hn) if hn > 0 else 0.0
+            cy = ny
             for i, ra in row:
-                ch = ra / cw if cw > 0 else 0.0
-                rects[i] = (x, cy, cw, ch)
+                rem_h = max(0.0, hn - (cy - ny))
+                ch = min(rem_h, ra / cw) if cw > 0 else 0.0
+                rects[i] = (
+                    x0 + nx * box_scale,
+                    y0 + cy * box_scale,
+                    cw * box_scale,
+                    ch * box_scale,
+                )
                 cy += ch
-            x += cw
-            w = max(0.0, w - cw)
+            nx += cw
+            wn = max(0.0, wn - cw)
         else:
-            ch = min(hgt, row_sum / w) if w > 0 else 0.0
-            cx = x
+            ch = min(hn, row_sum / wn) if wn > 0 else 0.0
+            cx = nx
             for i, ra in row:
-                cw = ra / ch if ch > 0 else 0.0
-                rects[i] = (cx, y, cw, ch)
+                rem_w = max(0.0, wn - (cx - nx))
+                cw = min(rem_w, ra / ch) if ch > 0 else 0.0
+                rects[i] = (
+                    x0 + cx * box_scale,
+                    y0 + ny * box_scale,
+                    cw * box_scale,
+                    ch * box_scale,
+                )
                 cx += cw
-            y += ch
-            hgt = max(0.0, hgt - ch)
+            ny += ch
+            hn = max(0.0, hn - ch)
         row = []
         row_sum = 0.0
         row_max = 0.0
-        row_min = float("inf")
-    return [rects[i] for i in range(len(values))]
+        row_min = math.inf
+    return rects
 
 
 def _text_width(text: str, fontsize: float) -> float:

@@ -1183,6 +1183,21 @@ class TestEndToEndCLI(unittest.TestCase):
         self.assertEqual(len(out), 8192)
         self.assertEqual(out[-1]["id"], 8191)
 
+        # Empty, whitespace-only, and None stdout return []; malformed/truncated JSON raises RuntimeError
+        # so fetch_ci_status degrades cleanly to state="unknown".
+        for empty_out in (None, "", "  \n\t\r "):
+            with self.subTest(empty_out=empty_out):
+                cp_empty = subprocess.CompletedProcess(["gh"], 0, stdout=empty_out, stderr="")
+                self.assertEqual(rp._gh_paginated_list("repos/o/r/x", runner=lambda *a, **kw: cp_empty), [])
+        for bad_out in ('[{"check_runs": [', '[{"a": 1}] garbage', "not-json"):
+            with self.subTest(bad_out=bad_out):
+                cp_bad = subprocess.CompletedProcess(["gh"], 0, stdout=bad_out, stderr="")
+                with self.assertRaisesRegex(RuntimeError, "invalid JSON"):
+                    rp._gh_paginated_list("repos/o/r/x", runner=lambda *a, **kw: cp_bad)
+                ci = rp.fetch_ci_status("o/r", "a" * 40, runner=lambda *a, **kw: cp_bad)
+                self.assertEqual(ci["state"], "unknown")
+                self.assertIn("invalid JSON", ci.get("error", ""))
+
     def test_pr_and_repo_validation_rejects_nonpositive_and_unsafe_inputs(self) -> None:
         for bad_repo in (
             "", "../evil", "owner/../other", "owner/..", "owner/.", "-flag/repo",

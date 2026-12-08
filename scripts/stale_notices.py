@@ -47,7 +47,7 @@ scan (and any posting) completed, 2 when GitHub could not be read or a write fai
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import re
@@ -97,17 +97,32 @@ def last_notice(items: list[gr.Post], marker: str) -> datetime | None:
     return max((p.when for p in items if is_notice(p, marker)), default=None)
 
 
+def _parse_event_time(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = gr.parse_time(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else None
+
+
 def author_activity(pr: dict, events: list[dict], items: list[gr.Post], marker: str) -> datetime:
-    author = (pr.get("user") or {}).get("login", "")
+    author = (pr.get("user") or {}).get("login") or ""
     times = [gr.parse_time(pr["created_at"])]
     for event in events:
-        if event.get("event") == "committed" and (event.get("committer") or {}).get("date"):
-            times.append(gr.parse_time(event["committer"]["date"]))
-        elif (event.get("event") in AUTHOR_EVENTS and event.get("created_at")
+        if event.get("event") == "committed":
+            when = _parse_event_time((event.get("committer") or {}).get("date"))
+            if when is not None:
+                times.append(when)
+        elif (event.get("event") in AUTHOR_EVENTS and author
               and (event.get("actor") or {}).get("login") == author):
-            times.append(gr.parse_time(event["created_at"]))
-    times += [p.when for p in items if p.kind != "body" and p.author == author
-              and not is_notice(p, marker) and not is_record(p)]
+            when = _parse_event_time(event.get("created_at"))
+            if when is not None:
+                times.append(when)
+    if author:
+        times += [p.when for p in items if p.kind != "body" and p.author == author
+                  and not is_notice(p, marker) and not is_record(p)]
     return max(times)
 
 
@@ -118,7 +133,7 @@ def change_request(pr: dict, events: list[dict], items: list[gr.Post],
     PRs with an open author-posted `RELEASED` line are excluded so they are taken over rather
     than noticed or converted to draft.
     """
-    author = (pr.get("user") or {}).get("login", "")
+    author = (pr.get("user") or {}).get("login") or ""
     if gr.open_release(items, author=author):
         return None
     found = gr.verdicts(items)
@@ -133,19 +148,19 @@ def change_request(pr: dict, events: list[dict], items: list[gr.Post],
 def request_unanswered(pr: dict, events: list[dict], items: list[gr.Post],
                        request: gr.Verdict, marker: str = MARKER) -> bool:
     """Whether a change request has had no subsequent push or author response."""
-    author = (pr.get("user") or {}).get("login", "")
+    author = (pr.get("user") or {}).get("login") or ""
     after = request.post.when
     for event in events:
         if event.get("event") == "committed":
-            date = (event.get("committer") or {}).get("date")
-            if date and gr.parse_time(date) > after:
+            when = _parse_event_time((event.get("committer") or {}).get("date"))
+            if when is not None and when > after:
                 return False
         elif event.get("event") in PUSH_EVENTS:
-            created_at = event.get("created_at")
-            if created_at and gr.parse_time(created_at) > after:
+            when = _parse_event_time(event.get("created_at"))
+            if when is not None and when > after:
                 return False
-    return not any(p.seq > request.post.seq and p.author == author and not is_notice(p, marker)
-                   and not is_record(p) for p in items)
+    return not any(bool(author) and p.seq > request.post.seq and p.author == author
+                   and not is_notice(p, marker) and not is_record(p) for p in items)
 
 
 def claimants(rest: str, keyword: str) -> list[str] | None:
@@ -259,7 +274,7 @@ def scan(gh: gr.GitHub, kinds: set[str], now: datetime, args) -> list[dict]:
             items = gr.posts(pr, events, gh.can_write)
             notice = last_notice(items, marker)
             if pr.get("draft"):
-                author = (pr.get("user") or {}).get("login", "")
+                author = (pr.get("user") or {}).get("login") or ""
                 if gr.open_release(items, author=author):
                     continue
                 activity = author_activity(pr, events, items, marker)

@@ -213,7 +213,7 @@ class Atlas(ev.Renderer):
     def draw(self, t, state, smooth=0.08, recent=None, caption=True, comets=None):
         P = self.positions(t)
         vis = np.array([self.mid[m] for m in state.graph if m in self.mid], dtype=int)
-        vis = vis[~np.isnan(P[vis, 0])] if len(vis) else vis
+        vis = vis[np.isfinite(P[vis]).all(axis=1)] if len(vis) else vis
         cx, cy, span = self.camera(P[vis], smooth)
         ox, oy = self.W * 0.56, self.Hh * 0.53
 
@@ -256,7 +256,7 @@ class Atlas(ev.Renderer):
         if edge_pairs:
             ea = np.array([a for a, _ in edge_pairs], dtype=int)
             eb = np.array([b for _, b in edge_pairs], dtype=int)
-            ok = ~(np.isnan(P[ea, 0]) | np.isnan(P[eb, 0]))
+            ok = np.isfinite(P[ea]).all(axis=1) & np.isfinite(P[eb]).all(axis=1)
             ea, eb = ea[ok], eb[ok]
             if len(ea):
                 same = self.sub[ea] == self.sub[eb]
@@ -500,6 +500,7 @@ def video(H: h.History, out: Path, seconds: float = 60, fps: int = 30, width: in
 def poster(H: h.History, out: Path, width: int = 3840, height: int = 2160):
     if not H.commits:
         raise ValueError("cannot render atlas poster for empty history")
+    out.mkdir(parents=True, exist_ok=True)
     R = Atlas(H, width, height)
     st = ev.State(H)
     for c in H.commits:

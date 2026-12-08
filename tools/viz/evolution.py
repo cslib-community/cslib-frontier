@@ -20,7 +20,6 @@ import os
 import shutil
 import subprocess
 import tempfile
-from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -231,7 +230,7 @@ class Renderer:
              caption: bool = True) -> Image.Image:
         P = self.positions(t)
         vis = np.array([self.mid[m] for m in state.graph if m in self.mid], dtype=int)
-        vis = vis[~np.isnan(P[vis, 0])] if len(vis) else vis
+        vis = vis[np.isfinite(P[vis]).all(axis=1)] if len(vis) else vis
         cx, cy, span = self.camera(P[vis], smooth)
         ox = self.W * 0.56
         oy = self.Hh * 0.53
@@ -249,7 +248,7 @@ class Renderer:
         if edge_pairs:
             ea = np.array([a for a, _ in edge_pairs], dtype=int)
             eb = np.array([b for _, b in edge_pairs], dtype=int)
-            ok = ~(np.isnan(P[ea, 0]) | np.isnan(P[eb, 0]))
+            ok = np.isfinite(P[ea]).all(axis=1) & np.isfinite(P[eb]).all(axis=1)
             ea, eb = ea[ok], eb[ok]
             if len(ea):
                 sa, sb = screen(ea), screen(eb)

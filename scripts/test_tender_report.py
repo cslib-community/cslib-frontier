@@ -685,11 +685,14 @@ class ImprovementShareTests(unittest.TestCase):
         self.assertIn("--days", err.getvalue())
 
     def test_stalled_change_request_handles_force_push_without_created_at(self):
-        root = pr(10)
+        root = {**pr(10), "user": None}
         events = [
             comment(f"**REQUEST_CHANGES** at {sha(10)} by `rev`", 1),
+            {"event": "commented", "created_at": stamp(10), "user": None, "body": "Ghost reply."},
             {"event": "head_ref_force_pushed"},
             {"event": "head_ref_force_pushed", "created_at": None},
+            {"event": "head_ref_force_pushed", "created_at": "not-a-date"},
+            {"event": "committed", "sha": "c" * 40, "committer": {"date": "bad"}},
         ]
         analysis = tr.analyze(root, events, lambda _u: True)
         self.assertTrue(tr.has_stalled_change_request(analysis, events, T0 + timedelta(hours=60)))

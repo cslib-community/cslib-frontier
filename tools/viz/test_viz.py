@@ -1352,6 +1352,8 @@ class Squarify(unittest.TestCase):
             self.assertLessEqual(y + hh, 4 + 1e-9)
 
     def test_nonpositive_values_and_degenerate_bounds_do_not_divide_by_zero(self):
+        import math
+
         rects = squarify([50, 0, -5, 10], 1.0, 2.0, 6.0, 4.0)
         self.assertEqual(rects[1], (1.0, 2.0, 0.0, 0.0))
         self.assertEqual(rects[2], (1.0, 2.0, 0.0, 0.0))
@@ -1361,6 +1363,36 @@ class Squarify(unittest.TestCase):
         self.assertEqual(squarify([10, 20], 0.0, 0.0, 0.0, 4.0), [(0.0, 0.0, 0.0, 0.0)] * 2)
         self.assertEqual(squarify([10, 20], 0.0, 0.0, 6.0, -1.0), [(0.0, 0.0, 0.0, 0.0)] * 2)
         self.assertEqual(squarify([], 0.0, 0.0, 6.0, 4.0), [])
+
+        # IEEE-754 special values, underflowing squares, and overflowing box areas stay finite.
+        edge_cases = (
+            ([10.0, float("nan"), 5.0], 0.0, 0.0, 10.0, 10.0),
+            ([float("inf"), 1.0, float("-inf")], 0.0, 0.0, 10.0, 10.0),
+            ([10.0, 5.0], 0.0, 0.0, 10.0, float("nan")),
+            ([10.0, 5.0], 0.0, 0.0, float("inf"), 10.0),
+            ([10.0, 5.0], float("nan"), float("inf"), 10.0, 10.0),
+            ([1.0, 2.0, 3.0], 0.0, 0.0, 1e-160, 1.0),
+            ([1.0, 2.0, 3.0], 0.0, 0.0, 1e-160, 1e-100),
+            ([1e100, 1e-100, 1e-100], 0.0, 0.0, 1e-100, 1.0),
+            ([1.0, 2.0, 3.0], 0.0, 0.0, 1e200, 1e200),
+            ([1e308, 1e308], 0.0, 0.0, 10.0, 10.0),
+            ([1e-308, 1e-308], 0.0, 0.0, 10.0, 10.0),
+        )
+        for vals, x, y, w, hh in edge_cases:
+            with self.subTest(vals=vals, w=w, h=hh):
+                out = squarify(vals, x, y, w, hh)
+                self.assertEqual(len(out), len(vals))
+                for rx, ry, rw, rh in out:
+                    self.assertTrue(
+                        all(math.isfinite(c) for c in (rx, ry, rw, rh)),
+                        f"non-finite rect {(rx, ry, rw, rh)}",
+                    )
+                    self.assertGreaterEqual(rw, 0.0)
+                    self.assertGreaterEqual(rh, 0.0)
+        # Mixed NaN keeps valid positive values proportional while NaN gets zero area.
+        mixed = squarify([10.0, float("nan"), 5.0], 0.0, 0.0, 10.0, 10.0)
+        self.assertEqual(mixed[1], (0.0, 0.0, 0.0, 0.0))
+        self.assertAlmostEqual(mixed[0][2] * mixed[0][3] + mixed[2][2] * mixed[2][3], 100.0, places=6)
 
     def test_large_input_runs_without_quadratic_pop_blowup(self):
         vals = [(i % 97) + 1 for i in range(4096)]
@@ -1507,6 +1539,23 @@ class PlotAndVizHardening(unittest.TestCase):
         with mock.patch.object(atlas, "nested_layout", return_value=pos):
             R_at = atlas.Atlas(H, 160, 90)
         self.assertEqual(R_at.draw(1795000000, st, smooth=1).size, (160, 90))
+
+        # Non-finite y-coordinates (NaN/inf) must be filtered out before cKDTree and edge rendering.
+        for bad_y in (float("nan"), float("inf")):
+            bad_pos = {"CslibFrontier.Crypto.A": (0.0, bad_y), "CslibFrontier.Logics.B": (1.0, 1.0)}
+            with self.subTest(bad_y=bad_y):
+                R_ev_bad = ev.Renderer(H, 160, 90, pos=bad_pos)
+                self.assertEqual(R_ev_bad.draw(1795000000, st, smooth=1).size, (160, 90))
+                with mock.patch.object(atlas, "nested_layout", return_value=bad_pos):
+                    R_at_bad = atlas.Atlas(H, 160, 90)
+                self.assertEqual(R_at_bad.draw(1795000000, st, smooth=1).size, (160, 90))
+
+        # atlas.poster creates missing output directories cleanly.
+        with tempfile.TemporaryDirectory() as tmpdir, \
+             mock.patch.object(atlas, "nested_layout", return_value=pos):
+            nested_out = Path(tmpdir) / "nested" / "out"
+            [poster_path] = atlas.poster(H, nested_out, width=160, height=90)
+            self.assertTrue(poster_path.is_file())
 
         # Missing binary checks fail cleanly before launching subprocesses.
         with tempfile.TemporaryDirectory() as tmpdir:

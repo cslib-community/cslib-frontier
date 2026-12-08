@@ -240,16 +240,28 @@ class CommandLineTests(unittest.TestCase):
                     sn.main(argv)
 
     def test_ghost_draft_user_and_missing_force_push_created_at(self):
+        from test_gh_records import stamp
+
         ghost_draft = {**pr(50, draft=True), "user": None}
-        pr_missing_ts = {**pr(51), "user": {"login": AUTHOR}}
+        # Another deleted account commenting or triggering an author event must NOT count as PR author activity.
+        ghost_draft_events = [
+            {"event": "commented", "created_at": stamp(ago(1)), "user": None, "body": "Other ghost."},
+            {"event": "ready_for_review", "created_at": stamp(ago(1)), "actor": None},
+            {"event": "committed", "sha": "c" * 40, "committer": {"date": "bad-date"}},
+        ]
+        pr_missing_ts = {**pr(51), "user": None}
         events_51 = [
             comment(f"**REQUEST_CHANGES** at {sha(51)} by `rev`", ago(72)),
+            {"event": "commented", "created_at": stamp(ago(1)), "user": None, "body": "Unrelated ghost."},
             {"event": "head_ref_force_pushed"},
             {"event": "head_ref_force_pushed", "created_at": None},
+            {"event": "head_ref_force_pushed", "created_at": "not-a-date"},
+            {"event": "head_ref_force_pushed", "created_at": "2026-11-28"},
+            {"event": "committed", "sha": "c" * 40, "committer": {"date": "bad"}},
         ]
         gh = fake_github({
             f"repos/{REPO}/pulls?state=open&per_page=100": [ghost_draft, pr_missing_ts],
-            **timeline_routes({50: [], 51: events_51}),
+            **timeline_routes({50: ghost_draft_events, 51: events_51}),
         })
         found = sn.scan(gh, {"drafts", "changes"}, NOW, args())
         by_num = {e["number"]: e for e in found}
