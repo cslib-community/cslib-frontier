@@ -103,19 +103,22 @@ SECTIONS = ("docstrings", "locators", "headlines")
 NOVEL = "novel to this library"
 UNVERIFIED = "locator not verified"
 UNVERIFIED_LOCATOR_RE = re.compile(
-    r"\b(?:"
-    r"(?P<explicit>locators?\s+(?:(?:is|are)\s+)?(?:still\s+)?(?:not\s+(?:yet\s+)?verified|unverified)"
+    r"(?<![A-Za-z0-9])(?:"
+    r"(?P<explicit>locators?(?:\s*:\s*|\s+(?:(?:is|are)\s+)?)(?:still\s+)?(?:not\s+(?:yet\s+)?verified|unverified)"
     r"|unverified\s+locators?)"
-    r"|(?P<bare>unverified|not\s+(?:yet\s+)?verified)"
-    r")\b",
+    r"|(?P<bare>(?:still\s+)?(?:unverified|not\s+(?:yet\s+)?verified))"
+    r")(?![A-Za-z0-9])",
     re.I,
 )
+_QUOTED_TITLE_RE = re.compile(r'"[^"\n]*"|“[^”\n]*”')
 _UNVERIFIED_PAST_OR_NEG_RE = re.compile(
-    r"(?:\b(?:previously|formerly|no\s+longer|not(?:\s+an?)?)\s+)$",
+    r"\b(?:previously|formerly|no\s+longer|was|were|not)(?:\s+an?)?\s+[*_`]*$",
     re.I,
 )
-_UNVERIFIED_BARE_LEFT_RE = re.compile(r"(?:^|[(,;—–]|\s-)\s*$")
-_UNVERIFIED_BARE_RIGHT_RE = re.compile(r"^\s*(?:[),;—–]|\.(?!\w)|-\s|$)")
+_IDENT_UNDERSCORE_LEFT_RE = re.compile(r"[A-Za-z0-9]_+$")
+_IDENT_UNDERSCORE_RIGHT_RE = re.compile(r"^_+[A-Za-z0-9]")
+_UNVERIFIED_BARE_LEFT_RE = re.compile(r"(?:(?:^|[(\[,;:—–]|\s-)\s*|\.\s+)[*_`]*$")
+_UNVERIFIED_BARE_RIGHT_RE = re.compile(r"^[*_`]*\s*(?:[)\],;—–]|\.(?!\w)|-\s|$)")
 UPDATE = "python3 scripts/check_hardness_assumptions.py --update-baseline"
 CODE = re.compile(r"`([^`]+)`")
 SOURCES_TARGET_RE = re.compile(
@@ -199,18 +202,22 @@ def bibliography_keys(text: str) -> set[str]:
 def unverified_locator_match(source: str) -> re.Match[str] | None:
     """Return the unverified-locator marker match in `source`, if any.
 
-    Matches explicit locator-unverified phrases (`locator(s) not [yet] verified`,
-    `locator(s) unverified`, `unverified locator(s)`) unless negated or past-tense, and
-    standalone/delimited status markers (`(unverified)`, `(not verified)`, `(not yet verified)`,
-    `; unverified`, etc.) without false-firing on verified-row provenance prose or quoted titles.
+    Matches explicit locator-unverified phrases (`locator(s) [:] [is/are] [still] not [yet]
+    verified`, `locator(s) [:] [still] unverified`, `unverified locator(s)`) unless negated or
+    past-tense, and standalone/delimited status markers (`(unverified)`, `(not verified)`,
+    `(not yet verified)`, `(still unverified)`, `(status: unverified)`, `(*unverified*)`,
+    `[unverified]`, etc.) without false-firing on verified-row provenance prose or quoted titles.
     """
-    for m in UNVERIFIED_LOCATOR_RE.finditer(source):
-        prefix = source[:m.start()]
+    unquoted = _QUOTED_TITLE_RE.sub(lambda m: " " * len(m.group(0)), source)
+    for m in UNVERIFIED_LOCATOR_RE.finditer(unquoted):
+        prefix = unquoted[:m.start()]
+        suffix = unquoted[m.end():]
         if m.group("explicit") is not None:
-            if not _UNVERIFIED_PAST_OR_NEG_RE.search(prefix):
+            if (not _IDENT_UNDERSCORE_LEFT_RE.search(prefix)
+                    and not _IDENT_UNDERSCORE_RIGHT_RE.match(suffix)
+                    and not _UNVERIFIED_PAST_OR_NEG_RE.search(prefix)):
                 return m
             continue
-        suffix = source[m.end():]
         if _UNVERIFIED_BARE_LEFT_RE.search(prefix) and _UNVERIFIED_BARE_RIGHT_RE.search(suffix):
             return m
     return None
@@ -330,27 +337,6 @@ def _code_span_ends(text: str, para: list[int]) -> dict[int, int]:
     i = 0
     while i < n:
         if text[i] == "\\" and i + 1 < n and text[i + 1] not in ("\n", "\r"):
-            if text[i + 1] == "`":
-                i += 2
-                if i < n and text[i] == "`":
-                    j = i
-                    while j < n and text[j] == "`":
-                        j += 1
-                    length = j - i
-                    key = (para[i], length)
-                    positions = by_key.get(key)
-                    if positions is not None:
-                        c = cursors[key]
-                        while c < len(positions) and positions[c] < j:
-                            c += 1
-                        cursors[key] = c
-                        if c < len(positions):
-                            end = positions[c] + length
-                            spans[i] = end
-                            i = end
-                            continue
-                    i = j
-                continue
             i += 2
             continue
         if text[i] == "`":
@@ -496,6 +482,8 @@ def _mask_escapes_and_links(masked: str, chars: list[str]) -> None:
     para = _paragraph_ids(masked)
     spans = _code_span_ends(masked, para)
     open_brackets: list[tuple[int, bool]] = []
+    mask_delta = [0] * (n + 1)
+    min_active_link_pos = -1
     prev_para = para[0]
     i = 0
     while i < n:
@@ -513,7 +501,8 @@ def _mask_escapes_and_links(masked: str, chars: list[str]) -> None:
             continue
         ch = masked[i]
         if ch == "\\" and i + 1 < n and masked[i + 1] not in ("\n", "\r"):
-            _mask_span(chars, i, i + 2)
+            mask_delta[i] += 1
+            mask_delta[i + 2] -= 1
             i += 2
             continue
         if ch == "!" and i + 1 < n and masked[i + 1] == "[":
@@ -526,21 +515,32 @@ def _mask_escapes_and_links(masked: str, chars: list[str]) -> None:
             continue
         if ch == "]" and open_brackets:
             start, is_image = open_brackets.pop()
-            if i + 1 < n and masked[i + 1] == "(":
+            if (is_image or start > min_active_link_pos) and i + 1 < n and masked[i + 1] == "(":
                 parsed = _parse_inline_link_tail(masked, i + 1)
                 if parsed is not None:
                     dest, link_end = parsed
+                    if not is_image:
+                        # CommonMark §6.3: links may not contain other links; deactivate
+                        # enclosing non-image `[` openers in O(1) while keeping `![` active.
+                        min_active_link_pos = i
                     if not is_image and SOURCES_TARGET_RE.match(dest):
                         # Keep `[Key]` citation labels linking to relative `sources.md`, while
                         # masking `(dest ...)` so brackets inside targets/titles never match.
-                        _mask_span(chars, i + 1, link_end)
+                        mask_delta[i + 1] += 1
+                        mask_delta[link_end] -= 1
                     else:
-                        _mask_span(chars, start, link_end)
+                        mask_delta[start] += 1
+                        mask_delta[link_end] -= 1
                     i = link_end
                     continue
             i += 1
             continue
         i += 1
+    depth = 0
+    for idx in range(n):
+        depth += mask_delta[idx]
+        if depth > 0 and chars[idx] != "\n":
+            chars[idx] = " "
 
 
 def cited_keys(text: str, keys: set[str]) -> list[str]:

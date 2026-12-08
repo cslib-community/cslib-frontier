@@ -156,6 +156,22 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(
             c.cited_keys('[notes](../sources.md#bs23 "[BonehShoup2023]")', KEYS), [],
         )
+        # CommonMark §6.3: links cannot contain other links (inner link deactivates enclosing
+        # non-image `[` openers), whereas images may contain links and links may contain images.
+        self.assertEqual(
+            c.cited_keys("[a [b](https://a.com) [BonehShoup2023] ](https://b.com)", KEYS),
+            ["BonehShoup2023"],
+        )
+        self.assertEqual(
+            c.cited_keys("[a [b](../sources.md#x) [BonehShoup2023] ](https://b.com)", KEYS),
+            ["BonehShoup2023"],
+        )
+        self.assertEqual(
+            c.cited_keys("![a [b](https://a.com) [BonehShoup2023]](https://b.com)", KEYS), [],
+        )
+        self.assertEqual(
+            c.cited_keys("[a ![img](x.png) [BonehShoup2023]](https://b.com)", KEYS), [],
+        )
         # Unclosed `[` in an earlier paragraph must not swallow citations in later paragraphs.
         self.assertEqual(
             c.cited_keys("Unclosed [ in p1.\n\nReal [BonehShoup2023] and x](https://a.com)", KEYS),
@@ -163,13 +179,18 @@ class ParseTests(unittest.TestCase):
         )
 
     def test_cited_keys_linear_time_on_backtick_and_bracket_stress(self) -> None:
-        # Guard against exponential/quadratic backtracking on pathological backtick or link runs.
+        # Guard against exponential/quadratic blowup on pathological backtick, bracket, or
+        # deeply nested link/image inputs.
         for payload in (
             "[" + "`" * 250 + "]",
             "[" + "`a`" * 500 + "]",
             "[" * 1000,
             "[a](" * 500,
             "[a](<" * 500,
+            "[" * 2000 + "](x)" * 2000,
+            "![" * 2000 + "](x)" * 2000,
+            "[" * 2000 + "]((" + ")](" * 2000,
+            "![" * 2000 + "[a](x)" * 2000,
         ):
             with self.subTest(prefix=payload[:12], length=len(payload)):
                 start = time.perf_counter()
@@ -232,19 +253,33 @@ class CheckTests(unittest.TestCase):
             "(locator not yet verified)",
             "(locator unverified)",
             "(locators unverified)",
+            "(locator: unverified)",
+            "(locator: not verified)",
             "(unverified locator)",
             "(unverified locators)",
+            "(status: unverified)",
+            "(status: not verified)",
+            "(still unverified)",
+            "(still not verified)",
             "(unverified)",
             "(Unverified)",
+            "(*unverified*)",
+            "(**not verified**)",
+            "(`unverified`)",
+            "(_not yet verified_)",
+            "[unverified]",
             "(not verified)",
             "(not yet verified)",
             "(Locator   Not Verified)",
             "; unverified",
             ", not yet verified",
+            ". Unverified.",
             "(previously unverified; locator not verified)",
+            '("Unverified locator protocol", p. 12) (locator not verified)',
         ):
             with self.subTest(marker=marker):
-                text = INVENTORY.replace("Definition 10.8 |", f"Definition 10.8 {marker} |")
+                sep = "" if marker.startswith(".") else " "
+                text = INVENTORY.replace("Definition 10.8 |", f"Definition 10.8{sep}{marker} |")
                 rows, errs = c.parse_inventory(text)
                 self.assertEqual(errs, [])
                 r = reading({})
@@ -258,12 +293,19 @@ class CheckTests(unittest.TestCase):
             "Definition 10.8 (verified at primary source)",
             "Definition 10.8 (reverified in v0.6)",
             "Definition 10.8 (previously unverified; verified in #123)",
+            "Definition 10.8 (previously *unverified*; verified in #123)",
             "Definition 10.8 (verified; not verified by automation)",
+            "Definition 10.8 (verified; still not verified by automation)",
             "Definition 10.8 (verified, not unverified)",
             'Definition 10.8 ("Unverified key registration")',
+            'Section 3 ("Unverified locator protocol", p. 12)',
+            "Definition 10.8 (no longer an unverified locator)",
+            "Definition 10.8 (was an unverified locator; verified in #123)",
+            "Definition 10.8 (was unverified locator; verified in #123)",
             "Definition 10.8 (previously unverified locator; verified in #123)",
             "Definition 10.8 (verified; not an unverified locator)",
             "Definition 10.8 (semi-unverified)",
+            "Definition 10.8 (see `Foo.unverified`)",
         ):
             with self.subTest(verified=verified):
                 text = INVENTORY.replace("Definition 10.8 |", f"{verified} |")
@@ -756,6 +798,14 @@ class LocatorRatchetTests(unittest.TestCase):
             "(locator not verified)",
             "(locators not verified)",
             "(locator unverified)",
+            "(locator: unverified)",
+            "(locator: not verified)",
+            "(status: unverified)",
+            "(still unverified)",
+            "(*unverified*)",
+            "(**not verified**)",
+            "(`unverified`)",
+            "[unverified]",
             "(unverified locator)",
             "(unverified)",
             "(not yet verified)",
@@ -775,6 +825,10 @@ class LocatorRatchetTests(unittest.TestCase):
             "Definition 10.8 (verified; not verified by automation)",
             "Definition 10.8 (verified, not unverified)",
             'Definition 10.8 ("Unverified key registration")',
+            'Section 3 ("Unverified locator protocol", p. 12)',
+            "Definition 10.8 (no longer an unverified locator)",
+            "Definition 10.8 (was an unverified locator; verified in #123)",
+            "Definition 10.8 (was unverified locator; verified in #123)",
         ):
             with self.subTest(verified_note=verified_note):
                 self.write(
