@@ -218,13 +218,6 @@ value of its push-forward, in which the leg `j` is held by `π j`. -/
 
 @[simp] theorem pull_apply (π : J → I) (t : PartyTensor K J) : F.pull π t = F (push π t) := rfl
 
-private theorem entry_eq_zero_of_coveredBy {κ : Type} [Fintype κ] {s : PartyTensor K I}
-    {b : κ → PartyTensor K I} (h : s.CoveredBy b) (hb : ∀ k y, (b k).entry y = 0) (x) :
-    s.entry x = 0 := by
-  obtain ⟨L, hL⟩ := h
-  rw [hL x]
-  exact Finset.sum_eq_zero fun k _ => Finset.sum_eq_zero fun y _ => by simp [hb k y]
-
 open Classical in
 /-- The *support point*: `1` at every tensor with a nonzero entry and `0` at the zero tensor (the
 first example after Definition A.1). -/
@@ -248,7 +241,7 @@ noncomputable def support (K : Type) [Field K] (I : Type) [Fintype I] [Decidable
     split_ifs with hs
     · by_contra hlt
       obtain ⟨x, hx⟩ := hs
-      refine hx (entry_eq_zero_of_coveredBy h (fun k y => ?_) x)
+      refine hx (h.entry_eq_zero (fun k y => ?_) x)
       by_contra hy
       have := Finset.single_le_sum (fun k _ => h0 k) (Finset.mem_univ k)
       rw [ite_eq_left ⟨y, hy⟩] at this

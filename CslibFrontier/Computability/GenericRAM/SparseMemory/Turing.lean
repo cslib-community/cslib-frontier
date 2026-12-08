@@ -71,13 +71,15 @@ def queryEncoding : (Address × SparseMemory Address Value) ↪ List Bool :=
 
 /-- The cost expression of the certified address comparison, including argument extraction. -/
 def compareTime (q : Address × (Address × Value)) : ℕ :=
+  let (target, (addr, _)) := q
   2 * (encProd encA (encProd encA encV) q).length +
-    ((encA q.1).length + 1) * ((encA q.1).length + (encA q.2.1).length + 1)
+    ((encA target).length + 1) * ((encA target).length + (encA addr).length + 1)
 
 /-- Workspace for the certified address comparison, including argument extraction. -/
 def compareSpace (q : Address × (Address × Value)) : ℕ :=
+  let (target, (addr, _)) := q
   2 * (encProd encA (encProd encA encV) q).length +
-    (encProd encA encA (q.1, q.2.1)).length
+    (encProd encA encA (target, addr)).length
 
 /-- First-match search time: encoded input overhead plus one bounded scan round per binding. -/
 def scanTime (q : Address × SparseMemory Address Value) : ℕ :=
@@ -250,11 +252,13 @@ def writeEncoding : ((Address × Value) × SparseMemory Address Value) ↪ List 
 
 /-- Charged write time, including preparing the scan and the new binding. -/
 def writeTime (q : (Address × Value) × SparseMemory Address Value) : ℕ :=
-  3 * (writeEncoding encA encV q).length + scanTime encA encV (q.1.1, q.2)
+  let ((addr, _), mem) := q
+  3 * (writeEncoding encA encV q).length + scanTime encA encV (addr, mem)
 
 /-- Charged write workspace. -/
 def writeSpace (q : (Address × Value) × SparseMemory Address Value) : ℕ :=
-  3 * (writeEncoding encA encV q).length + scanSpace encA encV (q.1.1, q.2)
+  let ((addr, _), mem) := q
+  3 * (writeEncoding encA encV q).length + scanSpace encA encV (addr, mem)
 
 /-- Native TM implementation of insertion/replacement, including all argument preparation. -/
 theorem insert_inO :
@@ -271,7 +275,7 @@ theorem insert_inO :
     (encC := encoding encA encV) (fun q => by
       simp only [encoding_apply, entries_insert, Function.comp_def])
   convert hout using 1 <;> first | rfl |
-    (funext q; simp only [writeTime, writeSpace, writeEncoding]; omega)
+    (funext ⟨⟨a, v⟩, s⟩; simp only [writeTime, writeSpace, writeEncoding]; omega)
 
 omit [DecidableEq Address] in
 private theorem readResult_inO :
@@ -331,7 +335,8 @@ omit [DecidableEq Address] in
 /-- The charged write workspace is linear in the encoded write input. -/
 theorem writeSpace_le_linear (q : (Address × Value) × SparseMemory Address Value) :
     writeSpace encA encV q ≤ 33 * ((writeEncoding encA encV q).length + 1) := by
-  have hs := scanSpace_le_linear encA encV (q.1.1, q.2)
+  rcases q with ⟨⟨a, v⟩, s⟩
+  have hs := scanSpace_le_linear encA encV (a, s)
   enc_len [writeSpace, queryEncoding, writeEncoding] at hs ⊢
 
 omit [DecidableEq Address] in

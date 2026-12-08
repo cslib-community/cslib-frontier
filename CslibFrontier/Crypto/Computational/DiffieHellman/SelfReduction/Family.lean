@@ -77,8 +77,6 @@ rejects every word that encodes no group element
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.encDiscreteLogInput`: the input encoding of a word-level
-  discrete-logarithm adversary, as in `DiscreteLog`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dlSelfReduceAdversary`: one masked call of a word-level
   discrete-logarithm adversary.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dlSelfReduceRetryAdversary`: at most `k n` checked attempts.
@@ -138,12 +136,6 @@ open scoped ENNReal NNReal
 variable (F : PrimeOrderGroupFamily)
 
 /-! ### The programs -/
-
-/-- The input `(n, d, w)` of a word-level discrete-logarithm adversary: the security parameter in
-unary and the group parameters, each framed, then the instance word. It is the input encoding in
-`DiscreteLog`. -/
-abbrev encDiscreteLogInput : ℕ × F.Desc × List Bool ↪ List Bool :=
-  encProd encUnary (encProd F.encDesc encBits)
 
 /-- One masked call of a word-level discrete-logarithm adversary on the input word `x.2`: draw
 `σ` with `sampleExp`, run the adversary on `x.2 + σ • g` computed with `F.add` and `F.smul`, and
@@ -506,7 +498,7 @@ private theorem toOuterMeasure_eval_dlSelfReduceAttempt_not_le
     simp [F.smul_encode, (F.encode_injective d).eq_iff, (F.smul_generator_injective d).eq_iff]
   rw [hpass]
   have h := F.advantage_dlSelfReduceAdversary_le adversary n d α
-  rw [Experiment.advantage, Game.advantage, NNReal.nndist_eq] at h
+  rw [Experiment.advantage, Game.advantage, NNReal.nnDist_eq] at h
   have h' := tsub_le_iff_right.mpr (tsub_le_iff_left.mp ((le_max_right _ _).trans h))
   exact (ENNReal.coe_le_coe.mpr h').trans_eq (Game.coe_succProbability_ennreal _)
 

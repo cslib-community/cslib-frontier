@@ -9,16 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.FeistelPerm
-public import CslibFrontier.Probability.StatisticalDistance.Event
 public import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Probability.KWiseIndependent.Coupling
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Coupling
+import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

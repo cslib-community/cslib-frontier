@@ -18,10 +18,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Pol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListToBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
@@ -30,6 +27,7 @@ import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Contracting a network with described tensors by direct summation
@@ -480,89 +478,52 @@ abbrev encVertex : List ℕ × T ↪ List Bool := encProd (encList encNat) encT
 variable {encQ encY encT}
 
 /-- The number of edges of a described network, in unary. -/
-theorem numEdges_polyTime :
+@[fun_prop] theorem numEdges_polyTime :
     ComputableInPolyTime (fun d : DescribedNetwork T => d.numEdges) (encDescribed encT)
       encUnary :=
   (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.of_eq (f := equivProd) fun _ => rfl)
 
 /-- The vertices of a described network. -/
-theorem vertices_polyTime :
+@[fun_prop] theorem vertices_polyTime :
     ComputableInPolyTime (fun d : DescribedNetwork T => d.vertices) (encDescribed encT)
       (encList (encVertex encT)) :=
   (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.of_eq (f := equivProd) fun _ => rfl)
 
 /-- The kind of a node. -/
 theorem kind_polyTime : ComputableInPolyTime (fun x : Node Q T => x.1) (encNode encQ encT)
-    encUnary := ComputableInPolyTime.fst _ _
+    encUnary := by polytime
 
 /-- The input `(q, d)` of a node. -/
 theorem input_polyTime : ComputableInPolyTime (fun x : Node Q T => x.2.1) (encNode encQ encT)
-    (encInput encQ encT) := (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)
+    (encInput encQ encT) := by polytime
 
 /-- The precision of a node. -/
 theorem precision_polyTime : ComputableInPolyTime (fun x : Node Q T => x.2.1.1)
-    (encNode encQ encT) encQ := (ComputableInPolyTime.fst _ _).comp input_polyTime
+    (encNode encQ encT) encQ := by polytime
 
 /-- The network of a node. -/
 theorem network_polyTime : ComputableInPolyTime (fun x : Node Q T => x.2.1.2)
-    (encNode encQ encT) (encDescribed encT) := (ComputableInPolyTime.snd _ _).comp input_polyTime
+    (encNode encQ encT) (encDescribed encT) := by polytime
 
 /-- The word of a node. -/
 theorem word_polyTime : ComputableInPolyTime (fun x : Node Q T => x.2.2.1)
-    (encNode encQ encT) encBits :=
-  (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _).snd'
+    (encNode encQ encT) encBits := by polytime
 
 /-- The vertex index of a node. -/
 theorem index_polyTime : ComputableInPolyTime (fun x : Node Q T => x.2.2.2)
-    (encNode encQ encT) encUnary :=
-  (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _).snd'
-
-attribute [local fun_prop] numEdges_polyTime vertices_polyTime kind_polyTime input_polyTime
-  precision_polyTime network_polyTime word_polyTime index_polyTime
+    (encNode encQ encT) encUnary := by polytime
 
 /-- **The polynomial-time components of direct summation**, from polynomial-time operations. -/
 theorem sumScheme_polyTime (hops : ops.PolyTime encQ encY) :
     (sumScheme ops eval).PolyTime (encNode encQ encT) (encAcc encY) encY where
-  isLeaf := by dsimp only [sumScheme]; fun_prop
-  start := by
-    have := hops.zero
-    have := hops.one
-    dsimp only [sumScheme]
-    fun_prop
+  isLeaf := by dsimp only [sumScheme]; polytime
+  start := by dsimp only [sumScheme]; polytime
   next := by
-    have hlow : ComputableInPolyTime
-        (fun p : Node Q T × (ℕ × Y) => lowBits p.1.network.numEdges p.2.1)
-        (encProd (encNode encQ encT) (encAcc encY)) encBits :=
-      BooleanFold.decoder_polyTime.comp
-        (g := fun p : Node Q T × (ℕ × Y) => (p.1.network.numEdges, p.2.1)) (by fun_prop)
-    have h1 : ComputableInPolyTime
-        (fun p : Node Q T × (ℕ × Y) =>
-          some ((1, (p.1.input, (lowBits p.1.network.numEdges p.2.1, 0))) : Node Q T))
-        (encProd (encNode encQ encT) (encAcc encY)) (encSilentOption (encNode encQ encT)) := by
-      refine (ComputableInPolyTime.optionSome (encNode encQ encT)).comp ?_
-      fun_prop
-    have h2 : ComputableInPolyTime
-        (fun p : Node Q T × (ℕ × Y) =>
-          some ((2, (p.1.input, (p.1.word, min p.1.network.vertices.length p.2.1))) : Node Q T))
-        (encProd (encNode encQ encT) (encAcc encY)) (encSilentOption (encNode encQ encT)) := by
-      refine (ComputableInPolyTime.optionSome (encNode encQ encT)).comp ?_
-      fun_prop
+    have := BooleanFold.decoder_polyTime
     dsimp only [sumScheme]
-    fun_prop
-  absorb := by
-    have hadd : ComputableInPolyTime
-        (fun p : (Node Q T × (ℕ × Y)) × Y => ops.add p.1.1.precision p.1.2.2 p.2)
-        (encProd (encProd (encNode encQ encT) (encAcc encY)) encY) encY :=
-      hops.add.comp (g := fun p : (Node Q T × (ℕ × Y)) × Y => (p.1.1.precision, p.1.2.2, p.2))
-        (by fun_prop)
-    have hmul : ComputableInPolyTime
-        (fun p : (Node Q T × (ℕ × Y)) × Y => ops.mul p.1.1.precision p.1.2.2 p.2)
-        (encProd (encProd (encNode encQ encT) (encAcc encY)) encY) encY :=
-      hops.mul.comp (g := fun p : (Node Q T × (ℕ × Y)) × Y => (p.1.1.precision, p.1.2.2, p.2))
-        (by fun_prop)
-    dsimp only [sumScheme]
-    fun_prop
-  finish := by dsimp only [sumScheme]; fun_prop
+    polytime
+  absorb := by dsimp only [sumScheme]; polytime
+  finish := by dsimp only [sumScheme]; polytime
 
 /-- The descriptor of a vertex and the bits of the node's word on its ports. -/
 theorem query_polyTime :
@@ -572,18 +533,17 @@ theorem query_polyTime :
       z.1.1.2.2.1.getD z.2 false)
       (encProd (encProd (encNode encQ encT) (encVertex encT)) encNat) encBool :=
     ComputableInPolyTime.listGetD_binary (encA := encBool) (encL := encBits) false
-      (by fun_prop) (by fun_prop)
+      (by polytime) (by polytime)
   have hbits : ComputableInPolyTime (fun p : Node Q T × (List ℕ × T) => wordBits p.1.2.2.1 p.2.1)
       (encProd (encNode encQ encT) (encVertex encT)) encBits :=
-    ComputableInPolyTime.listToBits.comp (ComputableInPolyTime.mapWithInput (by fun_prop) hbit)
-  fun_prop
+    ComputableInPolyTime.listToBits.comp (ComputableInPolyTime.mapWithInput (by polytime) hbit)
+  polytime
 
 /-- The vertex of a node, if its index is in range. -/
 noncomputable def vertexCertificate :
     NativeCertificate (fun x : Node Q T => x.network.vertices[x.index]?) (encNode encQ encT)
       (encSilentOption (encVertex encT)) :=
-  NativeCertificate.ofPolyTime (ComputableInPolyTime.getElem?
-    (vertices_polyTime.comp network_polyTime) index_polyTime)
+  NativeCertificate.ofPolyTime (by polytime)
 
 /-- The query to the evaluator: the descriptor and the bits on the ports. -/
 noncomputable def queryCertificate :
@@ -595,7 +555,7 @@ noncomputable def queryCertificate :
 /-- The zero at the precision of a node. -/
 noncomputable def zeroCertificate (hops : ops.PolyTime encQ encY) :
     NativeCertificate (fun x : Node Q T => ops.zero x.precision) (encNode encQ encT) encY :=
-  NativeCertificate.ofPolyTime (hops.zero.comp precision_polyTime)
+  NativeCertificate.ofPolyTime (by polytime)
 
 variable (eval) in
 /-- **The leaf step**: the evaluator at the descriptor of the node's vertex and its bits, from a
@@ -637,13 +597,16 @@ def fuel (q : Q × DescribedNetwork T) : ℕ :=
 theorem fuel_polyTime : ComputableInPolyTime (fuel (Q := Q) (T := T)) (encInput encQ encT)
     encNat := by
   unfold fuel
-  fun_prop
+  exact ComputableInPolyTime.binary_add'
+    (ComputableInPolyTime.binary_mul' (by polytime)
+      (ComputableInPolyTime.binary_mul' (by polytime)
+        (ComputableInPolyTime.unary_to_binary.comp (by polytime))))
+    (by polytime)
 
 /-- The root in polynomial time. -/
 theorem sumRoot_polyTime : ComputableInPolyTime (sumRoot (Q := Q) (T := T)) (encInput encQ encT)
     (encNode encQ encT) := by
-  unfold sumRoot
-  fun_prop
+  polytime [sumRoot]
 
 variable (eval) in
 /-- **One native machine for direct summation over described networks**, from polynomial-time
@@ -869,19 +832,19 @@ theorem contractionCertificate_le [Inhabited Y] (hops : ops.PolyTime encQ encY)
 /-- Natural numbers modulo `2 ^ P` are polynomial-time, with `P` in unary. -/
 theorem _root_.Cslib.Circuits.Frontier.SumOps.mod_polyTime :
     SumOps.mod.PolyTime encUnary encNat where
-  zero := by dsimp only [SumOps.mod]; fun_prop
-  one := by dsimp only [SumOps.mod]; fun_prop
-  add := by dsimp only [SumOps.mod]; fun_prop
-  mul := by dsimp only [SumOps.mod]; fun_prop
+  zero := by dsimp only [SumOps.mod]; polytime
+  one := by dsimp only [SumOps.mod]; polytime
+  add := by dsimp only [SumOps.mod]; polytime
+  mul := by dsimp only [SumOps.mod]; polytime
 
 /-- Coefficient lists are polynomial-time, with `p` in unary and the coefficients of `f` in
 binary. -/
 theorem _root_.Cslib.Circuits.Frontier.SumOps.galois_polyTime :
     SumOps.galois.PolyTime (encProd encUnary (encList encNat)) (encList encNat) where
-  zero := by dsimp only [SumOps.galois, GaloisRingArith.zero]; fun_prop
-  one := by dsimp only [SumOps.galois]; fun_prop
-  add := by dsimp only [SumOps.galois]; fun_prop
-  mul := by dsimp only [SumOps.galois]; fun_prop
+  zero := by dsimp only [SumOps.galois, GaloisRingArith.zero]; polytime
+  one := by dsimp only [SumOps.galois]; polytime
+  add := by dsimp only [SumOps.galois]; polytime
+  mul := by dsimp only [SumOps.galois]; polytime
 
 /-- **Direct summation modulo `2 ^ P`**: one native machine for `d.contraction eval % 2 ^ P` on
 every input `(P, d)`, with `P` in unary, from a native certificate of a natural-number

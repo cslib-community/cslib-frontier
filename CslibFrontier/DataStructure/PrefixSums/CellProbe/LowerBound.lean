@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.CellProbe.Chronogram
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import Mathlib.Data.ZMod.Basic
 
 /-!
@@ -281,33 +280,6 @@ private theorem sum_Ioo_pow_sub_le' {β L j : ℕ} (hβ : 2 ≤ β) (hj : j < L)
   have he : j + 1 + M - j - 1 = M := by omega
   rw [he]
   exact sum_Ioo_pow_sub_le hβ j M
-
-/-- `2 V N ≤ 2 ^ K` when `V = Σ_{i ≤ K / 16} (K choose i)`, `N ^ 4 ≤ 2 ^ K` and `K ≥ 4`. -/
-private theorem two_mul_sum_choose_mul_le {K N : ℕ} (hK : 4 ≤ K) (hN : N ^ 4 ≤ 2 ^ K) :
-    2 * ((∑ i ∈ range (K / 16 + 1), K.choose i) * N) ≤ 2 ^ K := by
-  set e := K / 16 with he
-  set V := ∑ i ∈ range (e + 1), K.choose i
-  have hV : V * 16 ^ K ≤ 17 ^ K * 16 ^ e := by
-    simpa [mul_comm] using sum_range_choose_mul_pow_le 16 K e
-  have he4 : (16 ^ e) ^ 4 ≤ 2 ^ K := by
-    rw [← pow_mul, show (16 : ℕ) = 2 ^ 4 by norm_num, ← pow_mul]
-    exact Nat.pow_le_pow_right (by norm_num) (by omega)
-  have h17 : (17 ^ K) ^ 4 ≤ (2 ^ K) ^ 17 := by
-    rw [← pow_mul, ← pow_mul, mul_comm K 4, mul_comm K 17, pow_mul, pow_mul]
-    exact Nat.pow_le_pow_left (by norm_num) K
-  have h16 : 16 ≤ 2 ^ K :=
-    (show (16 : ℕ) = 2 ^ 4 by norm_num) ▸ Nat.pow_le_pow_right (by norm_num) hK
-  have h4 : (2 * (V * N)) ^ 4 * (2 ^ K) ^ 16 ≤ (2 ^ K) ^ 4 * (2 ^ K) ^ 16 := by
-    have h16K : (16 : ℕ) ^ K = (2 ^ K) ^ 4 := by
-      rw [← pow_mul, show (16 : ℕ) = 2 ^ 4 by norm_num, ← pow_mul, mul_comm]
-    calc (2 * (V * N)) ^ 4 * (2 ^ K) ^ 16 = 16 * (V * 16 ^ K) ^ 4 * N ^ 4 := by
-          rw [h16K]; ring
-      _ ≤ 16 * (17 ^ K * 16 ^ e) ^ 4 * 2 ^ K := by gcongr
-      _ = 16 * (17 ^ K) ^ 4 * (16 ^ e) ^ 4 * 2 ^ K := by ring
-      _ ≤ 2 ^ K * (2 ^ K) ^ 17 * 2 ^ K * 2 ^ K := by gcongr
-      _ = (2 ^ K) ^ 4 * (2 ^ K) ^ 16 := by ring
-  have h4' := Nat.le_of_mul_le_mul_right h4 (by positivity)
-  exact (Nat.pow_le_pow_iff_left (by norm_num)).mp h4'
 
 /-- Updating coordinate `j` with every value and summing over all inputs counts each input
 `Fintype.card (α j)` times. -/
@@ -685,7 +657,8 @@ private theorem two_mul_card_good_le (hD : AnswersQueries D) (hβ : 4 ≤ β) (h
           (by rw [mul_comm]))
     _ ≤ 2 * ((∑ i ∈ range (β ^ (L - (j : ℕ)) / 16 + 1), (β ^ (L - (j : ℕ))).choose i) *
         (S * 2 ^ w + 1) ^ R) := by gcongr
-    _ ≤ 2 ^ β ^ (L - (j : ℕ)) := two_mul_sum_choose_mul_le hK4 hN
+    _ ≤ 2 ^ β ^ (L - (j : ℕ)) :=
+        Code.c_mul_sum_choose_mul_le (Nat.pow_le_pow_right (by norm_num) hK4) hN
 
 /-- **Averaging over epoch `j`**: on average over the values `x` of epoch `j`, at least
 `β ^ L / 64` queries are bad. -/

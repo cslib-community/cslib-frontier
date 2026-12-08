@@ -273,7 +273,7 @@ noncomputable def searchCertificate {encC : C ↪ List Bool}
   let h := exists_computableInO_search hM ht
   { time := fun p => (2 ^ p.2 + 1) * h.choose p
     space := h.choose_spec.choose
-    computes := h.choose_spec.choose_spec.2.2 }
+    computes := let ⟨_, _, hcomp⟩ := h.choose_spec.choose_spec; hcomp }
 
 /-- The exported certificate's actual charged workspace is polynomial in the full input. -/
 theorem polyBounded_searchCertificate_space {encC : C ↪ List Bool}

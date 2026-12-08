@@ -24,8 +24,9 @@ leading `**`:
 
 A verdict, hold, claim or their release counts only in a post from a GitHub account with write
 access to the repository: an id in a line is a label that anyone can type. `posts` marks each post
-with `GitHub.can_write`'s answer for its account (one REST call per account, which GitHub answers
-only for a caller with write access), and `ignored_records` lists the lines that did not count.
+with `GitHub.can_write`'s answer for its account (one REST call per non-bot account, which GitHub
+answers only for a caller with write access; GitHub Bot accounts with `type == "Bot"` are marked
+without write access directly), and `ignored_records` lists the lines that did not count.
 
 A hold is released by a later `HOLD-RELEASED` line from its owner (`maintainer` and the
 maintainer's login name each other, in a post from the maintainer's own account), by a later one
@@ -285,34 +286,55 @@ class Post:
         return unfenced_lines(self.body)
 
 
+def _post_author(user: object) -> tuple[str, bool]:
+    """`(login, is_bot)` from a GitHub user object; Bot accounts carry `type == "Bot"`."""
+    if not isinstance(user, dict):
+        return "", False
+    login = user.get("login")
+    return (login if isinstance(login, str) else ""), user.get("type") == "Bot"
+
+
 def posts(item: dict, events: list[dict],
           can_write: Callable[[str], bool] | None = None) -> list[Post]:
     """The body, comments and submitted reviews of a PR or issue, oldest first.
 
     `can_write` says whether an account has write access (`GitHub.can_write`), and each post is
-    marked with its answer. Without it no post is marked, so no verdict or record in them counts.
+    marked with its answer. GitHub Bot accounts (`user["type"] == "Bot"`) are marked without write
+    access directly without calling `can_write`, since bots are not repository collaborators and
+    some (such as `Copilot`) answer 404 on `/collaborators/{login}/permission`. Without `can_write`
+    no post is marked, so no verdict or record in them counts.
     """
-    found = [Post(parse_time(item["created_at"]), (item.get("user") or {}).get("login", ""),
-                  item.get("body") or "", item.get("html_url", ""), "body",
-                  author_association=(item.get("author_association") or "").upper())]
+    author, is_bot = _post_author(item.get("user"))
+    found: list[tuple[Post, bool]] = [(
+        Post(parse_time(item["created_at"]), author,
+             item.get("body") or "", item.get("html_url", ""), "body",
+             author_association=(item.get("author_association") or "").upper()),
+        is_bot,
+    )]
     for event in events:
         kind = event.get("event")
         assoc = (event.get("author_association") or "").upper()
         if kind == "commented":
-            found.append(Post(parse_time(event["created_at"]),
-                              (event.get("user") or event.get("actor") or {}).get("login", ""),
-                              event.get("body") or "", event.get("html_url", ""), "comment",
-                              author_association=assoc))
+            author, is_bot = _post_author(event.get("user") or event.get("actor"))
+            found.append((
+                Post(parse_time(event["created_at"]), author,
+                     event.get("body") or "", event.get("html_url", ""), "comment",
+                     author_association=assoc),
+                is_bot,
+            ))
         elif kind == "reviewed" and event.get("submitted_at") and event.get("state") != "pending":
-            found.append(Post(parse_time(event["submitted_at"]),
-                              (event.get("user") or {}).get("login", ""), event.get("body") or "",
-                              event.get("html_url", ""), "review", state=event.get("state", ""),
-                              commit=event.get("commit_id") or "", author_association=assoc))
-    found.sort(key=lambda post: post.when)
+            author, is_bot = _post_author(event.get("user"))
+            found.append((
+                Post(parse_time(event["submitted_at"]), author, event.get("body") or "",
+                     event.get("html_url", ""), "review", state=event.get("state", ""),
+                     commit=event.get("commit_id") or "", author_association=assoc),
+                is_bot,
+            ))
+    found.sort(key=lambda pair: pair[0].when)
     return [Post(p.when, p.author, p.body, p.url, p.kind, i, p.state, p.commit,
                  p.author_association,
-                 bool(p.author) and can_write is not None and can_write(p.author))
-            for i, p in enumerate(found)]
+                 bool(p.author) and not is_bot and can_write is not None and can_write(p.author))
+            for i, (p, is_bot) in enumerate(found)]
 
 
 # The line formats. `PREFIX` tolerates leading whitespace and a leading `**`.

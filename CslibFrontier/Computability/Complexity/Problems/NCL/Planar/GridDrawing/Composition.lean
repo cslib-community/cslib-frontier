@@ -54,10 +54,9 @@ private def source (P : DiagramDrawing I D₁) (Q : DiagramDrawing I D₂) :
   | .inr (.inr e) => shift P.height (Q.source (.inr e))
 
 /-- An upper edge continues below exactly when it exits through the shared interface. -/
-private noncomputable def targetLeft (P : DiagramDrawing I D₁) (Q : DiagramDrawing I D₂)
-    (e : D₁.Edge) : Point := by
-  classical
-  exact if h : ∃ j, D₁.bottom j = e then shift P.height (Q.target (.inl h.choose)) else P.target e
+private noncomputable def targetLeft (P : DiagramDrawing I D₁) (Q : DiagramDrawing I D₂) :
+    D₁.Edge → Point :=
+  Function.extend D₁.bottom (fun j => shift P.height (Q.target (.inl j))) P.target
 
 /-- The final endpoints after extending each shared edge through the lower drawing. -/
 private noncomputable def target (P : DiagramDrawing I D₁) (Q : DiagramDrawing I D₂) :
@@ -76,13 +75,8 @@ private noncomputable def target (P : DiagramDrawing I D₁) (Q : DiagramDrawing
 
 /-- Extending a named output wire selects that same input wire below. -/
 private theorem targetLeft_bottom (P : DiagramDrawing I D₁) (Q : DiagramDrawing I D₂)
-    (j : Fin b.length) : targetLeft P Q (D₁.bottom j) = shift P.height (Q.target (.inl j)) := by
-  classical
-  unfold targetLeft
-  split_ifs with h
-  · exact congrArg (fun j => shift P.height (Q.target (.inl j)))
-      ((bottom_injective D₁) h.choose_spec)
-  · exact (h ⟨j, rfl⟩).elim
+    (j : Fin b.length) : targetLeft P Q (D₁.bottom j) = shift P.height (Q.target (.inl j)) :=
+  (bottom_injective D₁).extend_apply _ _ j
 
 @[simp] private theorem target_right (P : DiagramDrawing I D₁) (Q : DiagramDrawing I D₂)
     (e : D₂.Edge) :
@@ -143,7 +137,7 @@ private theorem edge_rows_left (P : DiagramDrawing I D₁) (Q : DiagramDrawing I
     have hq := Q.edge_rows (.inl j)
     simp only [targetLeft_bottom, P.target_bottom, Q.source_top, shift] at hp hq ⊢
     omega
-  · simpa only [targetLeft, dite_eq_right h] using P.edge_rows e
+  · simpa only [targetLeft, Function.extend_apply' _ _ _ h] using P.edge_rows e
 
 /-- Stacking preserves the empty integer row between distinct vertex rows. -/
 private theorem vertex_separation (P : DiagramDrawing I D₁) (Q : DiagramDrawing I D₂)
@@ -174,7 +168,7 @@ private theorem path_left (P : DiagramDrawing I D₁) (Q : DiagramDrawing I D₂
     rw [targetLeft_bottom]
     exact (he ▸ (P.path (D₁.bottom j)).mono (fun _ => trace_left P Q _)).comp
       (((Q.path (.inl j)).shift P.height).mono fun _ => trace_right P Q (.inl j))
-  · simpa only [targetLeft, dite_eq_right h] using
+  · simpa only [targetLeft, Function.extend_apply' _ _ _ h] using
       (P.path e).mono (fun _ hp => trace_left P Q e hp)
 
 /-- Newly created lower edges retain their translated path. -/
@@ -220,11 +214,10 @@ private theorem bottom_iff (P : DiagramDrawing I D₁) (Q : DiagramDrawing I D�
 private theorem target_port_left (P : DiagramDrawing I D₁) (Q : DiagramDrawing I D₂)
     {v : D₁.Vtx I} {e : D₁.Edge} (hp : HasPort (D₁.graph I) v e true) :
     target P Q (compLeft D₁ D₂ e) = vertex P Q (.inl v) := by
-  classical
   have hn : ¬∃ j, D₁.bottom j = e := fun ⟨j, hj⟩ =>
     (P.vertex_rows v).2.ne
       (congrArg Prod.snd ((P.target_port v _ (hj ▸ hp)).symm.trans (P.target_bottom j)))
-  rw [target_left, targetLeft, dite_eq_right hn]
+  rw [target_left, targetLeft, Function.extend_apply' _ _ _ hn]
   exact P.target_port v e hp
 
 /-- A lower false-direction port is created inside the lower drawing. -/

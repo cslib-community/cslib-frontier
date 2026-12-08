@@ -33,10 +33,16 @@ def setUpModule() -> None:
     # `main` reads review records over REST on every run; tests that do not exercise them see a
     # PR without any, and never reach the network. ReviewRecordTests patch their own.
     # Likewise for the changed files, which `main` reads once review records are required.
-    for target, value in (("fetch_review_posts", []), ("changes_library", False)):
+    # Nor do they see a queue freeze, which `main` reads from labelled issues.
+    for target, value in (("fetch_review_posts", []), ("changes_library", False),
+                          ("freeze_check", (None, False))):
         patcher = patch.object(queue_pr, target, return_value=value)
         patcher.start()
         unittest.addModuleCleanup(patcher.stop)
+    # Nor do they see `Depends-on:` lines in the description (scripts/test_queue_depends.py).
+    depends = patch.object(queue_pr, "dependency_refusal", return_value=None)
+    depends.start()
+    unittest.addModuleCleanup(depends.stop)
 
 
 def check_run(name: str = "ci-checks", status: str = "COMPLETED",
@@ -1282,6 +1288,44 @@ class FetchReviewPostsTests(unittest.TestCase):
             ["gh", "api", "repos/o/r/collaborators/reader/permission"],
             ["gh", "api", "repos/o/r/collaborators/writer/permission"]])
 
+    def test_github_bot_accounts_skip_permission_lookup_while_non_bots_fail_closed(self) -> None:
+        comments = [
+            {"id": 1, "html_url": "u1", "created_at": "2026-11-25T04:10:00Z", "body": "ok",
+             "user": {"login": "writer", "type": "User"}},
+            {"id": 2, "html_url": "u2", "created_at": "2026-11-25T04:15:00Z", "body": "bot note",
+             "user": {"login": "Copilot", "type": "Bot"}},
+        ]
+        reviews = [
+            {"id": 3, "html_url": "u3", "submitted_at": "2026-11-25T04:05:00Z",
+             "state": "COMMENTED", "body": "review",
+             "user": {"login": "Copilot", "type": "Bot"}},
+            {"id": 4, "html_url": "u4", "submitted_at": "2026-11-25T04:20:00Z",
+             "state": "COMMENTED", "body": "legacy", "user": {"login": "app[bot]"}},
+        ]
+        with patch.object(queue_pr.subprocess, "run", side_effect=[
+                subprocess.CompletedProcess([], 0, json.dumps(comments), ""),
+                subprocess.CompletedProcess([], 0, json.dumps(reviews), ""),
+                permission("none"), permission("write")]) as run:
+            posts = REAL_FETCH_REVIEW_POSTS("o", "r", 12)
+        self.assertEqual(posts, [
+            queue_pr.ReviewPost("u3", "2026-11-25T04:05:00Z", "review", "Copilot", False),
+            queue_pr.ReviewPost("u1", "2026-11-25T04:10:00Z", "ok", "writer", True),
+            queue_pr.ReviewPost("u2", "2026-11-25T04:15:00Z", "bot note", "Copilot", False),
+            queue_pr.ReviewPost("u4", "2026-11-25T04:20:00Z", "legacy", "app[bot]", False)])
+        self.assertEqual([c.args[0] for c in run.call_args_list], [
+            ["gh", "api", "--paginate", "repos/o/r/issues/12/comments?per_page=100"],
+            ["gh", "api", "--paginate", "repos/o/r/pulls/12/reviews?per_page=100"],
+            ["gh", "api", "repos/o/r/collaborators/app%5Bbot%5D/permission"],
+            ["gh", "api", "repos/o/r/collaborators/writer/permission"]])
+        # Without type == "Bot", a 404 still fails closed.
+        for user in ({"login": "Copilot", "type": "User"}, {"login": "Copilot"}):
+            with self.subTest(user=user), patch.object(queue_pr.subprocess, "run", side_effect=[
+                    subprocess.CompletedProcess([], 0, "[]", ""),
+                    subprocess.CompletedProcess([], 0, json.dumps([
+                        {**reviews[0], "user": user}]), ""),
+                    NOT_A_USER]), self.assertRaises(queue_pr.GhError):
+                REAL_FETCH_REVIEW_POSTS("o", "r", 12)
+
     def test_an_unreadable_permission_is_an_error_not_a_refusal_to_count(self) -> None:
         # A 404 is no exception: it does not show that the account is gone, so its records must
         # not be dropped.
@@ -1589,6 +1633,7 @@ class QueuePrefixTests(unittest.TestCase):
         out = io.StringIO()
         err = io.StringIO()
         with patch.object(cli_mod, "fetch_pr", return_value=ready_pr), \
+             patch.object(cli_mod, "freeze_check", return_value=(None, False)), \
              patch.object(queue_status, "prefix",
                           side_effect=queue_pr.GhError("prefix API failed")), \
              patch.object(cli_mod, "gh_graphql") as api, \
@@ -1612,6 +1657,9 @@ class QueuePrefixTests(unittest.TestCase):
                 "    fh.write(joined + '\\n')\n"
                 "if 'enqueuePullRequest' in joined:\n"
                 "    sys.exit(99)\n"
+                "if 'labels=queue-freeze' in joined:\n"
+                "    sys.stdout.write('[]')\n"
+                "    sys.exit(0)\n"
                 "if 'mergeQueue { entries' in joined:\n"
                 "    sys.stderr.write('HTTP 502 from GitHub\\n')\n"
                 "    sys.exit(1)\n"

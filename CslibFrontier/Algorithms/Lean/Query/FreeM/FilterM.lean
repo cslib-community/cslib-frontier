@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Algorithms.Lean.Query.FreeM
-public import Mathlib.Algebra.BigOperators.Group.List.Basic
 import all Init.Data.List.Control
 
 /-!
