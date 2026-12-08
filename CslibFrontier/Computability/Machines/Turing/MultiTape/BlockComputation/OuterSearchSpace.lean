@@ -53,37 +53,37 @@ theorem candidate_space_le (k : ℕ) (A : ℕ → ℕ → ℕ → ℕ) (P : Para
 
 /-- Binary caller storage is uniform through the largest permitted time guess. -/
 theorem caller_encoding_le (N G guess : ℕ) (result : Option Bool) (hguess : guess ≤ G) :
-    (encCaller (N, guess, result)).length ≤ callerSpace N G := by
+    (encCaller ⟨N, guess, result⟩).length ≤ callerSpace N G := by
   have hg := length_encNat_mono hguess
   have hr : (encSilentOption encBool result).length ≤ 2 := by
     cases result <;> simp only [encSilentOption_none, encSilentOption_some, List.length_nil,
       List.length_cons, encBool_apply] <;> omega
-  simp only [encCaller, length_encProd, callerSpace]
+  simp only [encCaller_apply, encCallerFields, length_encProd, callerSpace]
   omega
 
 /-- Every physical clock of a bounded candidate call charges its suspended caller and callee. -/
 theorem runFrom_one_encoding_le {k : ℕ} (E : ScheduleSearch.Evaluator) (A : ℕ → ℕ → ℕ → ℕ)
     (P : Parameters) (N guess G : ℕ) (result : Option Bool)
-    (w : List Bool) (T : ℕ) (hpending : pending (N, guess, result) = true)
+    (w : List Bool) (T : ℕ) (hpending : pending ⟨N, guess, result⟩ = true)
     (hguess : guess ≤ G)
     (hpre : ∀ u < T, (ScheduleSearch.machine E k).halted
       ((ScheduleSearch.machine E k).runFrom w (ScheduleSearch.initial E
-        (N, P.blockWidth guess, P.horizon guess)) u) = false)
+        ⟨N, P.blockWidth guess, P.horizon guess⟩) u) = false)
     (hhalt : (ScheduleSearch.machine E k).halted ((ScheduleSearch.machine E k).runFrom w
-      (ScheduleSearch.initial E (N, P.blockWidth guess, P.horizon guess)) T) = true)
+      (ScheduleSearch.initial E ⟨N, P.blockWidth guess, P.horizon guess⟩) T) = true)
     (hsize : ∀ u ≤ T, (ScheduleSearch.encState E ((ScheduleSearch.machine E k).runFrom w
-      (ScheduleSearch.initial E (N, P.blockWidth guess, P.horizon guess)) u)).length ≤
+      (ScheduleSearch.initial E ⟨N, P.blockWidth guess, P.horizon guess⟩) u)).length ≤
           candidateSpace k A P N G)
-    (hnext : (encCaller (resume E (N, guess, result) ((ScheduleSearch.machine E k).runFrom w
-      (ScheduleSearch.initial E (N, P.blockWidth guess, P.horizon guess)) T))).length ≤
+    (hnext : (encCaller (resume E ⟨N, guess, result⟩ ((ScheduleSearch.machine E k).runFrom w
+      (ScheduleSearch.initial E ⟨N, P.blockWidth guess, P.horizon guess⟩) T))).length ≤
           callerSpace N G)
     (t : ℕ) (ht : t ≤ T + 2) :
-    (encState E ((machine E k P).runFrom w (.inl (N, guess, result)) t)).length ≤
+    (encState E ((machine E k P).runFrom w (.inl ⟨N, guess, result⟩) t)).length ≤
       space k A P N G := by
-  have hreq : request E P (N, guess, result) = some (ScheduleSearch.initial E
-      (N, P.blockWidth guess, P.horizon guess)) := by
+  have hreq : request E P ⟨N, guess, result⟩ = some (ScheduleSearch.initial E
+      ⟨N, P.blockWidth guess, P.horizon guess⟩) := by
     simp only [request, hpending, ↓reduceIte, parameters]
-  have hlive : caller.halted (N, guess, result) = false := by
+  have hlive : caller.halted ⟨N, guess, result⟩ = false := by
     simp only [caller, hpending, Bool.not_true]
   exact QueryMachine.withCalls_runFrom_call_encoding_le caller (ScheduleSearch.machine E k)
     (request E P) (resume E) w encCaller (ScheduleSearch.encState E) hlive hreq hpre hhalt
