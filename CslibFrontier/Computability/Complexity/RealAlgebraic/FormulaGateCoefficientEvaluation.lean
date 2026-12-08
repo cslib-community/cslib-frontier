@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.RealArithmetic.FormulaGatePolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateKronecker
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Indexed gate coefficients from modular coordinate values
@@ -43,6 +44,8 @@ every packed gate polynomial. Both coordinate degree bounds are given in binary.
 @[expose] def formulaWordGateCoefficientPrimeCutoff (word : List Bool) (inner outer : ℕ) : ℕ :=
   formulaWordGateKroneckerRadix word inner * (formulaWordGateTermBudget word * outer + 1)
 
+attribute [local fun_prop] formulaWordGateTermBudget_polyTime
+
 /-- The uniform radix is computable in polynomial time from the formula and inner bound. -/
 theorem formulaWordGateKroneckerRadix_polyTime {α : Type} {enc : α ↪ List Bool}
     {word : α → List Bool} {inner : α → ℕ}
@@ -58,9 +61,8 @@ theorem formulaWordGateCoefficientPrimeCutoff_polyTime {α : Type} {enc : α ↪
     (hinner : ComputableInPolyTime inner enc encNat)
     (houter : ComputableInPolyTime outer enc encNat) :
     ComputableInPolyTime
-      (fun w => formulaWordGateCoefficientPrimeCutoff (word w) (inner w) (outer w)) enc encNat :=
-  .binary_mul' (formulaWordGateKroneckerRadix_polyTime hword hinner)
-    (.binary_add' (.binary_mul' (formulaWordGateTermBudget_polyTime hword) houter) (.const 1))
+      (fun w => formulaWordGateCoefficientPrimeCutoff (word w) (inner w) (outer w)) enc encNat := by
+  fun_prop [formulaWordGateCoefficientPrimeCutoff, formulaWordGateKroneckerRadix]
 
 /-- For any gate, the chosen radix and any modulus above the cutoff meet both degree
 hypotheses of prime-field coefficient extraction. -/
@@ -110,22 +112,19 @@ theorem formulaWordGateCoefficientResidue_mem {α : Type} {enc : α ↪ List Boo
     (hpoint : point ∈ CountingFunction a (encProd enc encNat) (encList encNat)) :
     (fun w => formulaWordGateCoefficientResidue (word w) (gate w) (p w) (radix w)
       (i w) (j w) (fun z => point (w, z))) ∈ CountingFunction (a + 1) enc encNat := by
-  let query := encProd enc encNat
-  let coords := encList encNat
-  have hw := (ComputableInPolyTime.fst query coords).fst'
+  have hw := (ComputableInPolyTime.fst (encProd enc encNat) (encList encNat)).fst'
   have hgateValue := formulaWordGateResidue_polyTime (hword.comp hw) (hgate.comp hw) (hp.comp hw)
-    (fun ((w, _), _) => hpos w) (ComputableInPolyTime.snd query coords)
+    (fun ((w, _), _) => hpos w) (ComputableInPolyTime.snd (encProd enc encNat) (encList encNat))
   have hv := CountingFunction.comp_with (CountingFunction.of_polyTime hgateValue) hpoint
-  have hk := ComputableInPolyTime.binary_add' hi (ComputableInPolyTime.binary_mul' hradix hj)
-  have hc := coefficientResidue_mem D hp hk hv
-  have hinner := ComputableInPolyTime.binary_lt' hi hradix
-  have hfield := ComputableInPolyTime.binary_lt' hk
-    (ComputableInPolyTime.binary_sub' hp (.const 1))
-  have hzero := CountingFunction.of_polyTime (a := a + 1) (ComputableInPolyTime.const 0 :
-    ComputableInPolyTime (fun _ : α => (0 : ℕ)) enc encNat)
+  have hc := coefficientResidue_mem D hp (k := fun w => i w + radix w * j w) (by polytime) hv
+  have hzero : (fun _ : α => (0 : ℕ)) ∈ CountingFunction (a + 1) enc encNat :=
+    CountingFunction.of_polyTime (by polytime)
   simpa only [formulaWordGateCoefficientResidue, Function.comp_apply, decide_eq_true_eq] using
-    CountingFunction.ite (CountingFunction.of_polyTime hinner)
-      (CountingFunction.ite (CountingFunction.of_polyTime hfield) hc hzero) hzero
+    CountingFunction.ite
+      (CountingFunction.of_polyTime (f := fun w => decide (i w < radix w)) (by fun_prop))
+      (CountingFunction.ite
+        (CountingFunction.of_polyTime (f := fun w => decide (i w + radix w * j w < p w - 1))
+          (by fun_prop)) hc hzero) hzero
 
 /-- Correctness at a prime field whose size exceeds the degree of the packed gate
 polynomial by at least two. The inner degree bound excludes index collisions.

@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.BoundedHalting
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Compression
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Reduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Probability.PMF.Map
@@ -88,10 +85,9 @@ def codeVerifier (num den : List Bool → ℕ) (q : Polynomial ℕ)
 theorem code_polyTime (hnum : ComputableInPolyTime num encBits encNat)
     (hden : ComputableInPolyTime den encBits encNat) :
     ComputableInPolyTime (code num den) encBits encBits := by
-  have hl := lenWord_polyTime.comp ComputableInPolyTime.length_bits
-  have hc := Compression.compress_polyTime hnum hden
-  unfold code
-  polytime
+  have := lenWord_polyTime
+  have := Compression.compress_polyTime hnum hden
+  polytime [code]
 
 /-- The verifier simulated by the reduction is computable in polynomial time. -/
 theorem codeVerifier_polyTime (hnum : ComputableInPolyTime num encBits encNat)
@@ -99,13 +95,11 @@ theorem codeVerifier_polyTime (hnum : ComputableInPolyTime num encBits encNat)
     {V : List Bool × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd encBits encBits) encBool) :
     ComputableInPolyTime (codeVerifier num den q V) (encProd encBits encBits) encBool := by
-  have hx := ComputableInPolyTime.undelimit.comp (.snd encBits encBits)
-  have hw := ComputableInPolyTime.dropDelimited.comp (.snd encBits encBits)
+  have := code_polyTime hnum hden
+  unfold codeVerifier
   exact ComputableInPolyTime.bool_and'
-    (.bool_and' (.decide_eq' (.fst encBits encBits) ((code_polyTime hnum hden).comp hx))
-      (.decide_eq' (ComputableInPolyTime.length_bits.comp hw)
-        ((ComputableInPolyTime.unary_eval q).comp (ComputableInPolyTime.length_bits.comp hx))))
-    (hV.comp (hx.prod hw))
+    (.bool_and' (.decide_eq' (encB := encBits) (by polytime) (by polytime))
+      (.decide_eq' (encB := encUnary) (by polytime) (by polytime))) (by polytime)
 
 section Spec
 
@@ -223,11 +217,8 @@ theorem distHard_problem : DistHard DistNP problem := by
   have hfinj : Function.Injective f := fun x x' h =>
     code_injective hcdf hden0 (encode_injective h).2.1
   have hfpoly : ComputableInPolyTime f encBits encBits := by
-    have hcode := code_polyTime hnum hden
-    exact encode_polyTime (.const c) hcode (.unary_sub'
-      ((ComputableInPolyTime.unary_eval N).comp .length_bits)
-      (ComputableInPolyTime.length_bits.comp
-        (header_polyTime.comp ((ComputableInPolyTime.const c).prod hcode))))
+    have := code_polyTime hnum hden
+    exact encode_polyTime (.const c) (by polytime) (by polytime)
   refine ⟨⟨f, fun n => N.eval n, P, hfpoly, fun n x _ => ?_, fun n y => ?_⟩⟩
   · -- correctness
     rw [problem_lang, encode_mem_BH_iff, accepts_iff]

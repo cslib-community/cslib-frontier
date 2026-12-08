@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Extension
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ExtensionValue
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.PSPACE
 public import CslibFrontier.Computability.Complexity.Classes.Space
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Accumulate
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
@@ -27,7 +28,7 @@ import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Any proof of `P ≠ NP` needs non-algebrizing techniques
+# Any proof of `P ≠ NP`, or of `P ≠ PSPACE`, needs non-algebrizing techniques
 
 [Aaronson and Wigderson][AaronsonWigderson2009], Theorem 5.1: there are an oracle `A` and an
 extension `Ã` of it with `NP^Ã ⊆ P^A`. In the sense of their Definition 2.3, the separation `NP ⊄ P`
@@ -46,6 +47,16 @@ The language of an extension oracle answers one bit of a value. The source's mac
 whole value, and the inclusion holds for them too, since whole values are obtained from the
 language in polynomial time
 (`CslibFrontier.Computability.Complexity.Classes.Oracle.ExtensionValue`).
+
+## Polynomial space
+
+Theorem 5.2 of the source is `PSPACE^{Ã[poly]} = P^A`, so the separation `PSPACE ⊄ P` does not
+algebrize either. For the same `A` and `Ã`, the language of `Ã` is in `PSPACE`, and an oracle in
+`PSPACE` adds nothing to `PSPACE` (`Cslib.Complexity.PSPACEWithOracle_eq_PSPACE`). The `[poly]`
+of the source lets a machine ask about polynomially many variables over fields of order
+`2 ^ O(m)`. `Cslib.Complexity.PSPACEWithOracle` charges the request being written to the space
+bound, so here every request has polynomial length, which covers those. Requests are for one bit
+of a value; polynomial space with whole values is not treated.
 
 ## Deciding the extension in polynomial space
 
@@ -74,11 +85,14 @@ polynomial time by arithmetic modulo `p` and `f`
 * `Cslib.Complexity.exists_NPWithOracle_extension_subset_PWithOracle`: Theorem 5.1.
 * `Cslib.Complexity.exists_NPWithWordOracle_valueOracle_subset_PWithOracle`: the same when each
   request receives the whole value at a point.
+* `Cslib.Complexity.PSPACEWithOracle_language_multilinear_eq_PWithOracle`: for `A` complete for
+  `PSPACE` and `Ã` its multilinear extension, `PSPACE^Ã = P^A`.
+* `Cslib.Complexity.exists_PSPACEWithOracle_extension_eq_PWithOracle`: Theorem 5.2.
 
 ## References
 
 * [S. Aaronson and A. Wigderson, *Algebrization: a new barrier in complexity theory*]
-  [AaronsonWigderson2009], Theorem 5.1.
+  [AaronsonWigderson2009], Theorems 5.1 and 5.2.
 * [L. Babai, L. Fortnow, C. Lund, *Non-deterministic exponential time has two-prover interactive
   protocols*][BabaiFortnowLund1991]
 -/
@@ -585,5 +599,28 @@ theorem exists_NPWithWordOracle_valueOracle_subset_PWithOracle :
       NPWithWordOracle (E.valueOracle ν) encBits ⊆ PWithOracle A encBits := by
   obtain ⟨A, E, h⟩ := exists_NPWithOracle_extension_subset_PWithOracle
   exact ⟨A, E, fun ν => (E.NPWithWordOracle_valueOracle_subset ν encBits).trans (h ν)⟩
+
+/-! ### Theorem 5.2 -/
+
+/-- **For `A` complete for `PSPACE` and `Ã` its multilinear extension, `PSPACE^Ã = P^A`**
+([Aaronson and Wigderson][AaronsonWigderson2009], Theorem 5.2), under every naming of the finite
+fields and for every encoding of instances. A machine for `PSPACE^Ã` asks for one bit of a value
+with a request of polynomial length. -/
+theorem PSPACEWithOracle_language_multilinear_eq_PWithOracle {α : Type} {A : Set (List Bool)}
+    (hA : PSPACEComplete encBits A) (ν : FieldNaming) (enc : α ↪ List Bool) :
+    PSPACEWithOracle ((ExtensionOracle.multilinear A).language ν) enc = PWithOracle A enc := by
+  rw [PSPACEWithOracle_eq_PSPACE (ExtensionOracle.language_multilinear_mem_PSPACE hA.1 ν),
+    PWithOracle_eq_PSPACE hA]
+
+/-- **Aaronson–Wigderson, Theorem 5.2** [AaronsonWigderson2009]: there are an oracle language `A`
+and an extension oracle `Ã` of it, of degree at most one in each variable, such that under every
+naming of the finite fields `PSPACE` relative to `Ã` equals `P` relative to `A`. -/
+theorem exists_PSPACEWithOracle_extension_eq_PWithOracle :
+    ∃ (A : Set (List Bool)) (E : ExtensionOracle A 1), ∀ ν : FieldNaming,
+      PSPACEWithOracle (E.language ν) encBits = PWithOracle A encBits := by
+  obtain ⟨A, hA⟩ : ∃ A : Set (List Bool), PSPACEComplete encBits A :=
+    ⟨_, image_TQBF_pspaceComplete⟩
+  exact ⟨A, ExtensionOracle.multilinear A, fun ν =>
+    PSPACEWithOracle_language_multilinear_eq_PWithOracle hA ν encBits⟩
 
 end Cslib.Complexity

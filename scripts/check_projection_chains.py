@@ -69,9 +69,11 @@ the sources: it needs no build outputs.
 from __future__ import annotations
 
 import argparse
+import bisect
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+import heapq
 import json
 import os
 from pathlib import Path
@@ -103,11 +105,20 @@ HEAD_KEYWORDS = frozenset({
     "if", "then", "else", "match", "with", "where", "do", "return", "let", "have",
     "show", "from", "fun", "λ", "in", "by", "forall", "exists",
 })
-PREV_WORD = re.compile(r"[\w'][\w'!?]*$")
 ATOM_TOP_STOP = frozenset("+-*/=<>∧∨↔→←↦,;:|&^%$~@∘!¬?")
 # A chain whose head is only digits is a numeric literal such as `1.5.2`, not a projection.
 NUMERIC_HEAD = re.compile(r"(?<![\w'!?.])\d+$")
-ATTRIBUTES = re.compile(r"@\[([^\]]*)\]")
+_RHS_STOP_KW = re.compile(
+    r"(?:in|then|else|where|with|by|decreasing_by|termination_by)(?![\w'!?])"
+)
+_PIPE_PROD = re.compile(r"\|>\s*((?:_root_\.)?Prod\.(fst|snd))(?![\w'!?])")
+_PIPE_PROD_CONT = re.compile(r"\s*\|>\s*((?:_root_\.)?Prod\.(fst|snd))(?![\w'!?])")
+_PIPE_PROD_END = re.compile(r"\|>\s*((?:_root_\.)?Prod\.(fst|snd))\s*$")
+_PAREN_DOT_RUN = re.compile(r"\)(?=(?:\." + COMPONENT + r"(?![\w'!?]))+)")
+_FIELD_MOD = re.compile(r"(?:private|protected|noncomputable)\s+")
+_FIELD_NAME = re.compile(r"([^\W\d][\w'!?]*)(?![\w'!?.])")
+_FIELD_INNER_KW = re.compile(r"([^\W\d][\w'!?]*)(?![\w'!?])")
+_FIELD_BINDER = re.compile(r"(?:_|[^\W\d][\w'!?]*)(?![\w'!?.])")
 CERTIFICATE_ATTRIBUTES = {"program_certificate", "fun_prop"}
 BODY_KEYWORDS = {"def", "abbrev", "instance", "opaque"}
 TACTIC = re.compile(r"(?<![\w'.!?])(by|decreasing_by|termination_by)(?![\w'!?])")
@@ -125,8 +136,7 @@ _NON_FIELD_STARTS = frozenset({
 _LET_HAVE_AT = re.compile(r"(?<![\w'.!?])(?:let|have)(?![\w'!?])")
 _FUN_AT = re.compile(r"(?<![\w'.!?])(?:fun|λ)(?![\w'!?])")
 # The body of a named accessor: `:= c.1.2` or `:= fun c => c.1.2`, optionally parenthesized.
-ACCESSOR = re.compile(r"\s*:=\s*(?:fun\s+\w+\s*=>\s*)?\(?\s*[\w'.]+?(?:\." + COMPONENT
-                      + r"){2,}\s*\)?\s*")
+_ACCESSOR_BODY = re.compile(r":=\s*(?:fun\s+\w+\s*=>\s*)?(?:\(\s*([\w'.]+)\s*\)|([\w'.]+))")
 OPEN, CLOSE = "([{⟨⦃", ")]}⟩⦄"
 
 
@@ -135,6 +145,85 @@ class Chain:
     declaration: str
     line: int
     chain: str  # such as `.1.2`, `Prod.fst (Prod.snd …)`, or `rest.1 (via let rest := … .2)`
+
+
+def _is_accessor_body(body: str) -> bool:
+    """Whether `body` is a single dotted projection chain on a term (`:= c.1.2`,
+    `:= fun c => (c.1.2)`), checked in linear time without regex backtracking."""
+    m = _ACCESSOR_BODY.fullmatch(body.strip())
+    if not m:
+        return False
+    expr = m[1] or m[2]
+    dot = _trailing_dot_start(expr, 0, len(expr))
+    return dot is not None and dot > 0 and expr.count(".", dot) >= 2
+
+
+def _bracket_map(text: str) -> dict[int, int]:
+    """Map every matched opening bracket index to its closing bracket index and vice versa."""
+    bmap: dict[int, int] = {}
+    stack: list[int] = []
+    for i, ch in enumerate(text):
+        if ch in OPEN:
+            stack.append(i)
+        elif ch in CLOSE and stack:
+            o = stack.pop()
+            bmap[o] = i
+            bmap[i] = o
+    return bmap
+
+
+def _next_delim_map(text: str, bmap: dict[int, int]) -> list[int]:
+    """For each offset `i`, the nearest `,`, `;`, or enclosing closing bracket at or after `i`
+    outside any matched bracket pair starting at or after `i` (or `len(text)`)."""
+    n = len(text)
+    next_delim = [n] * (n + 1)
+    stack = [n]
+    for i in range(n - 1, -1, -1):
+        ch = text[i]
+        if ch in CLOSE and i in bmap:
+            next_delim[i] = stack[-1]
+            stack.append(i)
+        elif ch in OPEN and i in bmap:
+            stack.pop()
+            next_delim[i] = stack[-1]
+        elif ch in CLOSE or ch in ",;":
+            stack[-1] = i
+            next_delim[i] = i
+        else:
+            next_delim[i] = stack[-1]
+    return next_delim
+
+
+class _LineLayout:
+    """O(log L) column and line-indentation lookup for a source slice."""
+
+    __slots__ = ("starts", "indents", "first_line_col")
+
+    def __init__(self, text: str, first_line_col: int = 0) -> None:
+        starts = [0]
+        pos = text.find("\n")
+        while pos >= 0:
+            starts.append(pos + 1)
+            pos = text.find("\n", pos + 1)
+        indents: list[int] = []
+        n = len(text)
+        for s in starts:
+            i = s
+            while i < n and text[i] in " \t":
+                i += 1
+            indents.append((i - s) + (first_line_col if s == 0 else 0))
+        self.starts = starts
+        self.indents = indents
+        self.first_line_col = first_line_col
+
+    def col(self, pos: int) -> int:
+        idx = bisect.bisect_right(self.starts, pos) - 1
+        s = self.starts[idx]
+        return (pos - s) + (self.first_line_col if idx == 0 else 0)
+
+    def indent(self, pos: int) -> int:
+        idx = bisect.bisect_right(self.starts, pos) - 1
+        return self.indents[idx]
 
 
 def _group_end(text: str, pos: int) -> int:
@@ -157,23 +246,40 @@ def _skip_ws(text: str, pos: int, limit: int | None = None) -> int:
     return pos
 
 
-def _strip_parens(text: str, start: int, end: int) -> tuple[int, int]:
+def _strip_parens(text: str, start: int, end: int,
+                  bmap: dict[int, int] | None = None) -> tuple[int, int]:
     """Trim outer whitespace and matching enclosing `(...)` pairs covering `[start, end)`."""
     while True:
         while start < end and text[start].isspace():
             start += 1
         while end > start and text[end - 1].isspace():
             end -= 1
-        if start + 1 < end and text[start] == "(" and text[end - 1] == ")" \
-                and _group_end(text, start + 1) == end - 1:
-            start += 1
-            end -= 1
-            continue
+        if start + 1 < end and text[start] == "(" and text[end - 1] == ")":
+            close = bmap.get(start, -1) if bmap is not None else _group_end(text, start + 1)
+            if close == end - 1:
+                start += 1
+                end -= 1
+                continue
         return start, end
 
 
-def _has_top_level(text: str, start: int, end: int, chars: str) -> bool:
+def _has_top_level(text: str, start: int, end: int, chars: str,
+                   bmap: dict[int, int] | None = None) -> bool:
     """Whether any character in `chars` occurs at bracket depth 0 inside `text[start:end]`."""
+    if bmap is not None:
+        i = start
+        while i < end:
+            ch = text[i]
+            if ch in OPEN:
+                close = bmap.get(i)
+                if close is None or close >= end:
+                    return False
+                i = close + 1
+                continue
+            if ch not in CLOSE and ch in chars:
+                return True
+            i += 1
+        return False
     depth = 0
     for i in range(start, end):
         ch = text[i]
@@ -197,11 +303,16 @@ def _is_head_pos(text: str, start: int) -> bool:
     ch = text[j]
     if ch in CLOSE or ch == "·":
         return False
-    word = PREV_WORD.search(text[:j + 1])
-    if word:
-        if word.start() > 0 and text[word.start() - 1] == ".":
+    k = j
+    while k >= 0 and (text[k].isalnum() or text[k] in "_'!?"):
+        k -= 1
+    word_start = k + 1
+    while word_start <= j and text[word_start] in "!?":
+        word_start += 1
+    if word_start <= j:
+        if word_start > 0 and text[word_start - 1] == ".":
             return False
-        return word[0] in HEAD_KEYWORDS
+        return text[word_start:j + 1] in HEAD_KEYWORDS
     return True
 
 
@@ -209,11 +320,26 @@ def _is_numeric_proj(text: str, dot_offset: int) -> bool:
     return NUMERIC_HEAD.search(text[max(0, dot_offset - 40):dot_offset]) is not None
 
 
-def _is_atomic_span(text: str, start: int, end: int) -> bool:
+def _is_atomic_span(text: str, start: int, end: int,
+                    bmap: dict[int, int] | None = None) -> bool:
     """Whether `text[start:end]` is one unspaced atomic/postfix expression (no top-level spaces or
     infix operators)."""
     if start >= end:
         return False
+    if bmap is not None:
+        i = start
+        while i < end:
+            ch = text[i]
+            if ch in OPEN:
+                close = bmap.get(i)
+                if close is None or close >= end:
+                    return False
+                i = close + 1
+                continue
+            if ch in CLOSE or ch.isspace() or ch in ATOM_TOP_STOP:
+                return False
+            i += 1
+        return True
     depth = 0
     for i in range(start, end):
         ch = text[i]
@@ -228,45 +354,79 @@ def _is_atomic_span(text: str, start: int, end: int) -> bool:
     return depth == 0
 
 
-def _trailing_dot_run(text: str, start: int, end: int) -> tuple[int, str] | None:
+def _trailing_dot_start(text: str, start: int, end: int) -> int | None:
+    """Start offset of the maximal trailing `.1`/`.2`/`.fst`/`.snd` run ending at `end` within
+    `text[start:end]`, or `None` if none."""
+    pos = end
+    found = None
+    while pos > start:
+        if pos >= start + 4 and text[pos - 4:pos] in (".fst", ".snd"):
+            pos -= 4
+            found = pos
+            continue
+        k = pos
+        while k > start and text[k - 1].isdigit():
+            k -= 1
+        if k < pos and k > start and text[k - 1] == ".":
+            pos = k - 1
+            found = pos
+            continue
+        break
+    return found
+
+
+def _trailing_dot_run(text: str, start: int, end: int,
+                      bmap: dict[int, int] | None = None) -> tuple[int, str] | None:
     """If `text[start:end]` is a single atomic expression ending in `.1`/`.2`/`.fst`/`.snd` (one or
     more components), return `(dot_offset, dot_text)`."""
-    start, end = _strip_parens(text, start, end)
-    if not _is_atomic_span(text, start, end):
+    start, end = _strip_parens(text, start, end, bmap)
+    if not _is_atomic_span(text, start, end, bmap):
         return None
-    span = text[start:end]
     # Bare `Prod.fst` / `Prod.snd` is a function name, not a projection applied to a value.
-    if PROD_PROJ.fullmatch(span):
+    if PROD_PROJ.fullmatch(text, start, end):
         return None
-    match = re.search(r"((?:\." + COMPONENT + r")+)$", span)
-    if not match or match.start() == 0:
+    dot_offset = _trailing_dot_start(text, start, end)
+    if dot_offset is None or dot_offset == start:
         return None
-    dot_offset = start + match.start()
     # Ignore Lean checked indexing `xs[i]'h.2`, where `.2` belongs to the bounds proof `h.2`.
-    depth = 0
-    for i in range(start, dot_offset):
-        if text[i] in OPEN:
-            depth += 1
-        elif text[i] in CLOSE:
-            depth -= 1
-            if depth == 0 and text[i] == "]" and i + 1 < dot_offset and text[i + 1] == "'":
-                return None
+    if bmap is not None:
+        i = start
+        while i < dot_offset:
+            if text[i] in OPEN:
+                close = bmap.get(i)
+                if close is None or close >= dot_offset:
+                    break
+                if text[close] == "]" and close + 1 < dot_offset and text[close + 1] == "'":
+                    return None
+                i = close + 1
+                continue
+            i += 1
+    else:
+        depth = 0
+        for i in range(start, dot_offset):
+            if text[i] in OPEN:
+                depth += 1
+            elif text[i] in CLOSE:
+                depth -= 1
+                if depth == 0 and text[i] == "]" and i + 1 < dot_offset and text[i + 1] == "'":
+                    return None
     prev = text[dot_offset - 1]
-    if not (prev in CLOSE or prev == "·" or re.match(r"[\w'!?]", prev)):
+    if not (prev in CLOSE or prev == "·" or prev.isalnum() or prev in "_'!?"):
         return None
     if _is_numeric_proj(text, dot_offset):
         return None
-    return dot_offset, match[1]
+    return dot_offset, text[dot_offset:end]
 
 
-def _single_postfix_end(text: str, pos: int, limit: int) -> int:
+def _single_postfix_end(text: str, pos: int, limit: int,
+                        bmap: dict[int, int] | None = None) -> int:
     """Starting at `pos`, read one unspaced postfix expression (brackets, subscript or dotted path)
     and return its end offset."""
     i = pos
     while i < limit:
         ch = text[i]
         if ch in OPEN:
-            end = _group_end(text, i + 1)
+            end = bmap.get(i, limit) if bmap is not None else _group_end(text, i + 1)
             if end >= limit:
                 return limit
             i = end + 1
@@ -277,13 +437,14 @@ def _single_postfix_end(text: str, pos: int, limit: int) -> int:
     return i
 
 
-def _proj_rhs_label(text: str, start: int, end: int) -> str | None:
+def _proj_rhs_label(text: str, start: int, end: int,
+                    bmap: dict[int, int] | None = None) -> str | None:
     """If `text[start:end]` is a pure positional projection expression (`e.2`, `(f x).1`,
     `Prod.snd e`, `e |> Prod.snd`), return a display snippet (`….2`, `Prod.snd …`), else None."""
-    start, end = _strip_parens(text, start, end)
+    start, end = _strip_parens(text, start, end, bmap)
     if start >= end:
         return None
-    dot = _trailing_dot_run(text, start, end)
+    dot = _trailing_dot_run(text, start, end, bmap)
     if dot is not None:
         return "…." + dot[1].rsplit(".", 1)[-1]
     pm = PROD_PROJ.match(text, start, end)
@@ -293,50 +454,179 @@ def _proj_rhs_label(text: str, start: int, end: int) -> str | None:
             return None
         if text.startswith("<|", nxt) or text[nxt] == "$":
             arg_start = _skip_ws(text, nxt + (2 if text.startswith("<|", nxt) else 1), end)
-            if arg_start < end and not _has_top_level(text, arg_start, end, ","):
+            if arg_start < end and not _has_top_level(text, arg_start, end, ",", bmap):
                 return f"Prod.{pm[1]} …"
         else:
-            arg_end = _single_postfix_end(text, nxt, end)
+            arg_end = _single_postfix_end(text, nxt, end, bmap)
             if arg_end > nxt and _skip_ws(text, arg_end, end) == end:
                 return f"Prod.{pm[1]} …"
         return None
-    tail = re.search(r"\|>\s*(?:_root_\.)?Prod\.(fst|snd)$", text[start:end].rstrip())
-    if tail and not _has_top_level(text, start, start + tail.start(), ",;"):
-        return f"Prod.{tail[1]} …"
+    tail = _PIPE_PROD_END.search(text, start, end)
+    if tail and not _has_top_level(text, start, tail.start(), ",;", bmap):
+        return f"Prod.{tail[2]} …"
     return None
 
 
-def _wrap_prod(step: str, inner: str) -> str:
-    return f"{step} {inner}" if inner == "…" or inner.startswith("….") else f"{step} ({inner})"
+def _peel_prod_app(text: str, prod_start: int, limit: int, first_line_col: int = 0,
+                   bmap: dict[int, int] | None = None,
+                   next_delim: list[int] | None = None,
+                   layout: _LineLayout | None = None
+                   ) -> tuple[int, str, set[int], set[int], int] | None:
+    """Iteratively unwrap nested `Prod.fst`/`Prod.snd` projection steps starting at `prod_start`
+    in O(N) time with no recursion limit, returning
+    `(depth, label, prod_offsets, dot_offsets, consumed_end)`."""
+    if bmap is None:
+        bmap = _bracket_map(text)
+    if next_delim is None:
+        next_delim = _next_delim_map(text, bmap)
+    # Result while unwinding is `(depth, prefixes, leaf, suffixes, is_bare, prods, dots, consumed_end)`
+    # for `"prod"`, or `(depth, prefixes, leaf, suffixes, is_bare, prods, dots)` for `"atom"`, or `None`.
+    stack: list[tuple] = []
+    task: tuple | None = ("prod", prod_start, limit)
+    res: tuple | None = None
 
+    while True:
+        if task is not None:
+            kind = task[0]
+            if kind == "prod":
+                _, p_start, p_limit = task
+                m = PROD_PROJ.match(text, p_start, p_limit)
+                if not m:
+                    task, res = None, None
+                    continue
+                nxt = _skip_ws(text, m.end(), p_limit)
+                if nxt >= p_limit or text[nxt] == "∘":
+                    task, res = None, None
+                    continue
+                step = f"Prod.{m[1]}"
+                if text.startswith("<|", nxt) or text[nxt] == "$":
+                    arg_start = _skip_ws(text, nxt + (2 if text.startswith("<|", nxt) else 1), p_limit)
+                    if arg_start >= p_limit:
+                        task, res = None, None
+                        continue
+                    if PROD_PROJ.match(text, arg_start, p_limit):
+                        stack.append(("prod_pipe_lt", step, m.start(), arg_start, p_limit))
+                        task = ("prod", arg_start, p_limit)
+                        continue
+                    arg_end = _single_postfix_end(text, arg_start, p_limit, bmap)
+                    if not _rhs_ends(text, arg_end, p_limit, m.start(), first_line_col,
+                                     is_pipe_forward=False, layout=layout):
+                        c_end = min(p_limit, next_delim[arg_start])
+                        task = None
+                        res = (1, [f"{step} "], "…", [], False, {m.start()}, set(), c_end)
+                        continue
+                    stack.append(("prod_arg", step, m.start(), arg_end))
+                    task = ("atom", arg_start, arg_end)
+                    continue
+                arg_end = _single_postfix_end(text, nxt, p_limit, bmap)
+                if arg_end == nxt:
+                    task, res = None, None
+                    continue
+                stack.append(("prod_arg", step, m.start(), arg_end))
+                task = ("atom", nxt, arg_end)
+                continue
+            else:  # kind == "atom"
+                _, a_start, a_end = task
+                s, e = _strip_parens(text, a_start, a_end, bmap)
+                if s >= e or _has_top_level(text, s, e, ",∘", bmap):
+                    task, res = None, None
+                    continue
+                if pm := PROD_PROJ.match(text, s, e):
+                    nxt = _skip_ws(text, pm.end(), e)
+                    if nxt >= e or text[nxt] == "∘":
+                        task, res = None, None
+                        continue
+                    if not (text.startswith("<|", nxt) or text[nxt] == "$"):
+                        arg_end = _single_postfix_end(text, nxt, e, bmap)
+                        if arg_end == nxt or _skip_ws(text, arg_end, e) != e:
+                            task, res = None, None
+                            continue
+                    stack.append(("atom_prod", e))
+                    task = ("prod", s, e)
+                    continue
+                dot = _trailing_dot_run(text, s, e, bmap)
+                if dot is not None:
+                    dot_off, dot_txt = dot
+                    dot_depth = dot_txt.count(".")
+                    if dot_off > s and text[s] == "(" and text[dot_off - 1] == ")":
+                        close = bmap.get(s, -1)
+                        if close == dot_off - 1:
+                            stack.append(("atom_dot", dot_depth, dot_off, dot_txt))
+                            task = ("atom", s + 1, dot_off - 1)
+                            continue
+                    task = None
+                    res = (dot_depth, [], f"…{dot_txt}", [], True, set(), {dot_off})
+                    continue
+                task, res = None, None
+                continue
 
-def _peel_atom(text: str, start: int, end: int
-               ) -> tuple[int, str, set[int], set[int]] | None:
-    """Peel nested `Prod.fst`/`Prod.snd` and trailing dot projections from `[start, end)`.
-    Returns `(depth, label, prod_offsets, dot_offsets)`."""
-    start, end = _strip_parens(text, start, end)
-    if start >= end or _has_top_level(text, start, end, ",∘"):
-        return None
-    if PROD_PROJ.match(text, start, end):
-        peel = _peel_prod_app(text, start, end)
-        return peel[:4] if peel is not None and _skip_ws(text, peel[4], end) == end else None
-    dot = _trailing_dot_run(text, start, end)
-    if dot is not None:
-        dot_off, dot_txt = dot
-        dot_depth = dot_txt.count(".")
-        if dot_off > start and text[start] == "(" and text[dot_off - 1] == ")" \
-                and _group_end(text, start + 1) == dot_off - 1:
-            inner = _peel_atom(text, start + 1, dot_off - 1)
-            if inner is not None:
-                i_depth, i_label, i_prods, i_dots = inner
-                return (i_depth + dot_depth, f"({i_label}){dot_txt}", i_prods,
-                        {dot_off, *i_dots})
-        return dot_depth, f"…{dot_txt}", set(), {dot_off}
-    return None
+        if not stack:
+            if res is None:
+                return None
+            d, pfxs, leaf, sfxs, _, prods, dots, c_end = res
+            return d, "".join(reversed(pfxs)) + leaf + "".join(sfxs), prods, dots, c_end
+
+        frame = stack.pop()
+        fkind = frame[0]
+        if fkind == "prod_pipe_lt":
+            _, step, m_start, arg_start, p_limit = frame
+            if res is not None and _rhs_ends(
+                    text, res[7], p_limit, m_start, first_line_col,
+                    is_pipe_forward=False, layout=layout):
+                d, pfxs, leaf, sfxs, is_bare, prods, dots, c_end = res
+                if is_bare:
+                    pfxs.append(f"{step} ")
+                else:
+                    pfxs.append(f"{step} (")
+                    sfxs.append(")")
+                prods.add(m_start)
+                res = (d + 1, pfxs, leaf, sfxs, False, prods, dots, c_end)
+                continue
+            arg_end = _single_postfix_end(text, arg_start, p_limit, bmap)
+            if not _rhs_ends(text, arg_end, p_limit, m_start, first_line_col,
+                             is_pipe_forward=False, layout=layout):
+                c_end = min(p_limit, next_delim[arg_start])
+                res = (1, [f"{step} "], "…", [], False, {m_start}, set(), c_end)
+                continue
+            stack.append(("prod_arg", step, m_start, arg_end))
+            task = ("atom", arg_start, arg_end)
+            continue
+        if fkind == "prod_arg":
+            _, step, m_start, arg_end = frame
+            if res is not None:
+                d, pfxs, leaf, sfxs, is_bare, prods, dots = res
+                if is_bare:
+                    pfxs.append(f"{step} ")
+                else:
+                    pfxs.append(f"{step} (")
+                    sfxs.append(")")
+                prods.add(m_start)
+                res = (d + 1, pfxs, leaf, sfxs, False, prods, dots, arg_end)
+            else:
+                res = (1, [f"{step} "], "…", [], False, {m_start}, set(), arg_end)
+            continue
+        if fkind == "atom_prod":
+            _, a_end = frame
+            if res is not None and _skip_ws(text, res[7], a_end) == a_end:
+                res = res[:7]
+            else:
+                res = None
+            continue
+        if fkind == "atom_dot":
+            _, dot_depth, dot_off, dot_txt = frame
+            if res is not None:
+                d, pfxs, leaf, sfxs, _, prods, dots = res
+                pfxs.append("(")
+                sfxs.append(f"){dot_txt}")
+                dots.add(dot_off)
+                res = (d + dot_depth, pfxs, leaf, sfxs, False, prods, dots)
+            else:
+                res = (dot_depth, [], f"…{dot_txt}", [], True, set(), {dot_off})
+            continue
 
 
 def _rhs_ends(text: str, pos: int, limit: int, anchor_pos: int, first_line_col: int,
-              *, is_pipe_forward: bool) -> bool:
+              *, is_pipe_forward: bool, layout: _LineLayout | None = None) -> bool:
     """Whether a `<|`/`$` (`is_pipe_forward=False`) or `|>` (`is_pipe_forward=True`) right operand
     ending at `pos` terminates before any further argument or operator."""
     after = _skip_ws(text, pos, limit)
@@ -352,15 +642,16 @@ def _rhs_ends(text: str, pos: int, limit: int, anchor_pos: int, first_line_col: 
         return True
     if ch == "|" and not text.startswith("|>", after) and not text.startswith("||", after):
         return True
-    if re.match(r"(?:in|then|else|where|with|by|decreasing_by|termination_by)(?![\w'!?])",
-                text[after:]):
+    if _RHS_STOP_KW.match(text, after, limit):
         return True
-    if "\n" in text[pos:after] \
-            and _line_col(text, after, first_line_col) <= _line_indent(
-                text, anchor_pos, first_line_col) \
-            and ch not in ATOM_TOP_STOP and ch != "." \
-            and not text.startswith(":=", after) and not text.startswith("::", after):
-        return True
+    if "\n" in text[pos:after]:
+        after_col = layout.col(after) if layout is not None else _line_col(text, after, first_line_col)
+        anchor_ind = (layout.indent(anchor_pos) if layout is not None
+                      else _line_indent(text, anchor_pos, first_line_col))
+        if after_col <= anchor_ind \
+                and ch not in ATOM_TOP_STOP and ch != "." \
+                and not text.startswith(":=", after) and not text.startswith("::", after):
+            return True
     return False
 
 
@@ -383,101 +674,113 @@ def _unwrap_ident_parens(tokens: list[re.Match[str]], match: dict[int, int],
     return None
 
 
-def _peel_prod_app(text: str, prod_start: int, limit: int, first_line_col: int = 0
-                   ) -> tuple[int, str, set[int], set[int], int] | None:
-    """Unwrap nested `Prod.fst`/`Prod.snd` projection steps starting at `prod_start`, returning
-    `(depth, label, prod_offsets, dot_offsets, consumed_end)`."""
-    m = PROD_PROJ.match(text, prod_start, limit)
-    if not m:
+def _trailing_pipe_prod(text: str, start: int, end: int) -> tuple[int, str] | None:
+    """If `text[start:end]` ends with `|> Prod.fst` / `|> _root_.Prod.snd` (ignoring trailing
+    whitespace), return `(prod_offset, 'fst'|'snd')` in O(whitespace) time."""
+    t_end = end
+    while t_end > start and text[t_end - 1].isspace():
+        t_end -= 1
+    if t_end - start < 8:
         return None
-    nxt = _skip_ws(text, m.end(), limit)
-    if nxt >= limit or text[nxt] == "∘":
+    if text.endswith("Prod.fst", start, t_end):
+        which = "fst"
+    elif text.endswith("Prod.snd", start, t_end):
+        which = "snd"
+    else:
         return None
-    step = f"Prod.{m[1]}"
-    if text.startswith("<|", nxt) or text[nxt] == "$":
-        arg_start = _skip_ws(text, nxt + (2 if text.startswith("<|", nxt) else 1), limit)
-        if arg_start >= limit:
-            return None
-        if PROD_PROJ.match(text, arg_start, limit):
-            sub = _peel_prod_app(text, arg_start, limit, first_line_col)
-            if sub is not None and _rhs_ends(
-                    text, sub[4], limit, m.start(), first_line_col, is_pipe_forward=False):
-                return sub[0] + 1, _wrap_prod(step, sub[1]), {m.start(), *sub[2]}, sub[3], sub[4]
-        arg_end = _single_postfix_end(text, arg_start, limit)
-        # Only consume `<| e` if `e` is the entire operand of `<|` / `$` (not `e + q`,
-        # `e x`, or `e |> f`). Within a comma/semicolon-free span `<|` still wraps the whole tail.
-        if not _rhs_ends(text, arg_end, limit, m.start(), first_line_col, is_pipe_forward=False):
-            consumed_end = arg_end if _has_top_level(text, arg_start, limit, ",;") else limit
-            return 1, f"{step} …", {m.start()}, set(), consumed_end
-        sub = _peel_atom(text, arg_start, arg_end)
-        if sub is not None:
-            return sub[0] + 1, _wrap_prod(step, sub[1]), {m.start(), *sub[2]}, sub[3], arg_end
-        return 1, f"{step} …", {m.start()}, set(), arg_end
-    arg_end = _single_postfix_end(text, nxt, limit)
-    if arg_end == nxt:
+    poff = t_end - 8
+    if poff >= start + 7 and text[poff - 7:poff] == "_root_.":
+        poff -= 7
+    if poff > start and (text[poff - 1].isalnum() or text[poff - 1] in "_'."):
         return None
-    sub = _peel_atom(text, nxt, arg_end)
-    if sub is not None:
-        return sub[0] + 1, _wrap_prod(step, sub[1]), {m.start(), *sub[2]}, sub[3], arg_end
-    return 1, f"{step} …", {m.start()}, set(), arg_end
+    j = poff - 1
+    while j >= start and text[j].isspace():
+        j -= 1
+    if j >= start + 1 and text[j - 1:j + 1] == "|>":
+        return poff, which
+    return None
 
 
-def _matching_open(text: str, close_pos: int) -> int:
-    depth = 0
-    for j in range(close_pos, -1, -1):
-        if text[j] in CLOSE:
-            depth += 1
-        elif text[j] in OPEN:
-            depth -= 1
-            if depth == 0:
-                return j
-    return -1
+def _merge_exempt(exempt: list[tuple[int, int]]) -> tuple[list[int], list[int]]:
+    """Merge overlapping exemption intervals into sorted disjoint `(starts, ends)` lists."""
+    if not exempt:
+        return [], []
+    ordered = sorted(exempt)
+    starts, ends = [ordered[0][0]], [ordered[0][1]]
+    for s, e in ordered[1:]:
+        if s <= ends[-1]:
+            if e > ends[-1]:
+                ends[-1] = e
+        else:
+            starts.append(s)
+            ends.append(e)
+    return starts, ends
 
 
-def _prod_chains(text: str, exempt: list[tuple[int, int]], first_line_col: int = 0
+def _in_exempt(starts: list[int], ends: list[int], off: int) -> bool:
+    idx = bisect.bisect_right(starts, off) - 1
+    return idx >= 0 and off < ends[idx]
+
+
+def _prod_chains(text: str, exempt: list[tuple[int, int]], first_line_col: int = 0,
+                 bmap: dict[int, int] | None = None,
+                 layout: _LineLayout | None = None
                  ) -> tuple[list[tuple[int, str]], set[int], set[int]]:
     """Detect nested/mixed `Prod.fst`/`Prod.snd` projection chains and return
     `(hits, consumed_prod_offsets, consumed_dot_offsets)`."""
+    if not PROD_PROJ.search(text):
+        return [], set(), set()
+    if bmap is None:
+        bmap = _bracket_map(text)
+    if layout is None:
+        layout = _LineLayout(text, first_line_col)
+    next_delim = _next_delim_map(text, bmap)
+    ex_starts, ex_ends = _merge_exempt(exempt)
     hits: list[tuple[int, str]] = []
+    hit_index: dict[int, int] = {}
     consumed_prods: set[int] = set()
     consumed_dots: set[int] = set()
 
     def is_exempt(off: int) -> bool:
-        return any(s <= off < e for s, e in exempt)
+        return _in_exempt(ex_starts, ex_ends, off)
+
+    def add_hit(off: int, label: str) -> None:
+        hit_index[off] = len(hits)
+        hits.append((off, label))
 
     def extend_hit(target_off: int, new_off: int, suffix: str) -> None:
-        for idx, (hoff, hlbl) in enumerate(hits):
-            if hoff == target_off:
-                hits[idx] = (new_off, f"({hlbl}){suffix}")
-                return
+        idx = hit_index.pop(target_off, None)
+        if idx is not None:
+            _, hlbl = hits[idx]
+            hits[idx] = (new_off, f"({hlbl}){suffix}")
+            hit_index[new_off] = idx
 
     # 1. Prefix `Prod.fst`/`Prod.snd` (`Prod.fst (Prod.snd p)`, `Prod.fst p.2`, `Prod.fst <| ...`)
     for m in PROD_PROJ.finditer(text):
         off = m.start()
         if off in consumed_prods or not _is_head_pos(text, off):
             continue
-        peel = _peel_prod_app(text, off, len(text), first_line_col)
+        peel = _peel_prod_app(text, off, len(text), first_line_col, bmap, next_delim, layout)
         if peel is not None and peel[0] >= 2:
             if not is_exempt(off):
-                hits.append((off, peel[1]))
+                add_hit(off, peel[1])
             consumed_prods |= peel[2]
             consumed_dots |= peel[3]
 
     # 2. Postfix `(Prod.snd p).1`, `(p |> Prod.snd).1`, `(Prod.fst (Prod.snd p)).1`
-    for i, ch in enumerate(text):
-        if ch != "(":
-            continue
-        close = _group_end(text, i + 1)
-        if close >= len(text) or text[close] != ")":
+    for pm_close in _PAREN_DOT_RUN.finditer(text):
+        close = pm_close.start()
+        i = bmap.get(close, -1)
+        if i < 0 or text[i] != "(":
             continue
         dm = DOT_RUN.match(text, close + 1)
         if not dm or dm.start() in consumed_dots:
             continue
-        istart, iend = _strip_parens(text, i + 1, close)
-        if _has_top_level(text, istart, iend, ",∘"):
-            continue
+        istart, iend = _strip_parens(text, i + 1, close, bmap)
         if PROD_PROJ.match(text, istart, iend):
-            peel = _peel_prod_app(text, istart, iend, first_line_col)
+            if _has_top_level(text, istart, iend, ",∘", bmap):
+                continue
+            peel = _peel_prod_app(text, istart, iend, first_line_col, bmap, next_delim, layout)
             if peel is not None and _skip_ws(text, peel[4], iend) == iend:
                 if istart in consumed_prods:
                     # Extend the existing hit label for `(Prod.fst (Prod.snd p)).1`.
@@ -485,33 +788,36 @@ def _prod_chains(text: str, exempt: list[tuple[int, int]], first_line_col: int =
                     consumed_dots.add(dm.start())
                     continue
                 if not is_exempt(i):
-                    hits.append((i, f"({peel[1]}){dm[0]}"))
+                    add_hit(i, f"({peel[1]}){dm[0]}")
                 consumed_prods |= peel[2]
                 consumed_dots |= peel[3] | {dm.start()}
-        elif pm := re.search(r"\|>\s*((?:_root_\.)?Prod\.(fst|snd))$", text[istart:iend].rstrip()):
-            poff = istart + pm.start(1)
+        elif (tail := _trailing_pipe_prod(text, istart, iend)) is not None:
+            if _has_top_level(text, istart, iend, ",∘", bmap):
+                continue
+            poff, which = tail
             if poff not in consumed_prods:
                 if not is_exempt(i):
-                    hits.append((i, f"(… |> Prod.{pm[2]}){dm[0]}"))
+                    add_hit(i, f"(… |> Prod.{which}){dm[0]}")
                 consumed_prods.add(poff)
             consumed_dots.add(dm.start())
 
     # 3. Pipe-forward `p |> Prod.snd |> Prod.fst`, `p.2 |> Prod.fst`, `(Prod.snd p) |> Prod.fst`
-    for m in re.finditer(r"\|>\s*((?:_root_\.)?Prod\.(fst|snd))(?![\w'!?])", text):
+    for m in _PIPE_PROD.finditer(text):
         prod_off = m.start(1)
         if prod_off in consumed_prods:
             continue
-        if not _rhs_ends(text, m.end(), len(text), prod_off, first_line_col, is_pipe_forward=True):
+        if not _rhs_ends(text, m.end(), len(text), prod_off, first_line_col,
+                         is_pipe_forward=True, layout=layout):
             continue
         steps, p_offs, cur = [f"Prod.{m[2]}"], {prod_off}, m.end()
-        while nm := re.match(r"\s*\|>\s*((?:_root_\.)?Prod\.(fst|snd))(?![\w'!?])", text[cur:]):
-            next_off = cur + nm.start(1)
-            if not _rhs_ends(text, cur + nm.end(), len(text), next_off, first_line_col,
-                             is_pipe_forward=True):
+        while nm := _PIPE_PROD_CONT.match(text, cur):
+            next_off = nm.start(1)
+            if not _rhs_ends(text, nm.end(), len(text), next_off, first_line_col,
+                             is_pipe_forward=True, layout=layout):
                 break
             steps.append(f"Prod.{nm[2]}")
             p_offs.add(next_off)
-            cur += nm.end()
+            cur = nm.end()
         lhs_end = m.start()
         while lhs_end > 0 and text[lhs_end - 1].isspace():
             lhs_end -= 1
@@ -519,13 +825,13 @@ def _prod_chains(text: str, exempt: list[tuple[int, int]], first_line_col: int =
         lhs_label = ""
         extended = False
         if lhs_end > 0:
-            lm = re.search(r"((?:\." + COMPONENT + r")+)$", text[:lhs_end])
-            if lm and lm.start() > 0:
-                atom_start = lm.start()
+            dot_start = _trailing_dot_start(text, 0, lhs_end)
+            if dot_start is not None and dot_start > 0:
+                atom_start = dot_start
                 while atom_start > 0:
                     prev_ch = text[atom_start - 1]
                     if prev_ch in CLOSE:
-                        matched = _matching_open(text, atom_start - 1)
+                        matched = bmap.get(atom_start - 1, -1)
                         if matched < 0:
                             break
                         atom_start = matched
@@ -533,17 +839,18 @@ def _prod_chains(text: str, exempt: list[tuple[int, int]], first_line_col: int =
                         break
                     else:
                         atom_start -= 1
-                dot = _trailing_dot_run(text, atom_start, lhs_end)
+                dot = _trailing_dot_run(text, atom_start, lhs_end, bmap)
                 if dot is not None and _is_head_pos(text, atom_start):
                     lhs_label = f"…{dot[1]}"
                     d_offs.add(dot[0])
             elif text[lhs_end - 1] == ")":
-                open_i = _matching_open(text, lhs_end - 1)
+                open_i = bmap.get(lhs_end - 1, -1)
                 if open_i >= 0 and text[open_i] == "(" and _is_head_pos(text, open_i):
-                    istart, iend = _strip_parens(text, open_i + 1, lhs_end - 1)
+                    istart, iend = _strip_parens(text, open_i + 1, lhs_end - 1, bmap)
                     if PROD_PROJ.match(text, istart, iend) \
-                            and not _has_top_level(text, istart, iend, ",∘"):
-                        peel = _peel_prod_app(text, istart, iend, first_line_col)
+                            and not _has_top_level(text, istart, iend, ",∘", bmap):
+                        peel = _peel_prod_app(
+                            text, istart, iend, first_line_col, bmap, next_delim, layout)
                         if peel is not None and _skip_ws(text, peel[4], iend) == iend:
                             if istart in consumed_prods:
                                 extend_hit(istart, open_i, " |> " + " |> ".join(steps))
@@ -554,7 +861,7 @@ def _prod_chains(text: str, exempt: list[tuple[int, int]], first_line_col: int =
                                 d_offs |= peel[3]
         if extended or len(steps) >= 2 or lhs_label:
             if not extended and not is_exempt(prod_off):
-                hits.append((prod_off, " |> ".join([lhs_label or "…", *steps])))
+                add_hit(prod_off, " |> ".join([lhs_label or "…", *steps]))
             consumed_prods |= p_offs
             consumed_dots |= d_offs
 
@@ -576,18 +883,22 @@ def _line_indent(text: str, pos: int, first_line_col: int = 0) -> int:
 
 
 def _let_rhs_end(text: str, tokens: list[re.Match[str]], match: dict[int, int],
-                 let_idx: int, op_end_tok: int, stop: int, first_line_col: int) -> tuple[int, int]:
+                 let_idx: int, op_end_tok: int, stop: int, first_line_col: int,
+                 layout: _LineLayout | None = None) -> tuple[int, int]:
     """Return `(rhs_end_char, body_tok_idx)` for `let` at `let_idx` whose `:=`/`←` ends at
     `op_end_tok`."""
-    let_col = _line_col(text, tokens[let_idx].start(), first_line_col)
+    let_col = (layout.col(tokens[let_idx].start()) if layout is not None
+               else _line_col(text, tokens[let_idx].start(), first_line_col))
     k = op_end_tok + 1
     while k < stop:
         tok = tokens[k]
         if tok[0] == ";":
             return tok.start(), k + 1
-        if k > op_end_tok + 1 and "\n" in text[tokens[k - 1].end():tok.start()] \
-                and _line_col(text, tok.start(), first_line_col) <= let_col:
-            return tokens[k - 1].end(), k
+        if k > op_end_tok + 1 and "\n" in text[tokens[k - 1].end():tok.start()]:
+            tok_col = (layout.col(tok.start()) if layout is not None
+                       else _line_col(text, tok.start(), first_line_col))
+            if tok_col <= let_col:
+                return tokens[k - 1].end(), k
         if tok.lastgroup == "open":
             k = match[k] + 1
             continue
@@ -600,20 +911,33 @@ def _let_rhs_end(text: str, tokens: list[re.Match[str]], match: dict[int, int],
 
 def _let_alias_chains(text: str, exempt: list[tuple[int, int]],
                       consumed_prods: set[int], consumed_dots: set[int],
-                      first_line_col: int = 0) -> list[tuple[int, str]]:
+                      first_line_col: int = 0,
+                      bmap: dict[int, int] | None = None,
+                      layout: _LineLayout | None = None) -> list[tuple[int, str]]:
     """Find projections applied to a `let`-bound projection alias (`let rest := p.2; rest.1`,
     `let rest := Prod.snd p; Prod.fst rest`), respecting layout, `if`/`match` branches, and
     binder shadowing."""
-    if not LET_KW.search(text):
+    if not LET_KW.search(text) or (not SINGLE_PROJ.search(text) and not PROD_PROJ.search(text)):
         return []
     tokens = cer._tokens(text)
     if not tokens:
         return []
+    if bmap is None:
+        bmap = _bracket_map(text)
+    if layout is None:
+        layout = _LineLayout(text, first_line_col)
     match = cer._matching(tokens)
+    ex_starts, ex_ends = _merge_exempt(exempt)
     hits: list[tuple[int, str]] = []
-    # Active bindings: (end_tok, origin_tok, depth, anchor_indent, name, label_or_None)
-    scopes: list[tuple[int, int, int, int, str, str | None]] = []
-    pending: list[tuple[int, int, int, int, int, str, str | None]] = []
+    # Active bindings stored as mutable `[end_tok, orig, bdepth, anchor, name, label, alive]`,
+    # indexed by activation token, expiration token, depth (max-heaps on orig/anchor), and name
+    # for O(log N) amortized scope updates instead of per-token list rebuilds.
+    pending_by_vis: dict[int, list[tuple[int, int, int, int, str, str | None]]] = defaultdict(list)
+    by_end: dict[int, list[list]] = defaultdict(list)
+    by_name: dict[str, list[list]] = defaultdict(list)
+    by_depth_orig: dict[int, list[tuple[int, int, list]]] = defaultdict(list)
+    by_depth_anchor: dict[int, list[tuple[int, int, list]]] = defaultdict(list)
+    seq = 0
     closes: list[int] = []
     rhs_stops: list[int] = []
     if_stack: list[tuple[int, int, int]] = []   # (depth, indent, if_tok)
@@ -629,26 +953,59 @@ def _let_alias_chains(text: str, exempt: list[tuple[int, int]],
         return tokens[j].lastgroup == "ident" and tokens[j][0] == w
 
     def is_exempt(off: int) -> bool:
-        return any(s <= off < e for s, e in exempt)
+        return _in_exempt(ex_starts, ex_ends, off)
+
+    def schedule(cur_k: int, vis: int, end_tok: int, orig: int, bdepth: int,
+                 anchor: int, nm: str, lbl: str | None) -> None:
+        act = vis if vis > cur_k else cur_k + 1
+        if act < end_tok:
+            pending_by_vis[act].append((end_tok, orig, bdepth, anchor, nm, lbl))
+
+    def activate(end_tok: int, orig: int, bdepth: int, anchor: int,
+                 nm: str, lbl: str | None) -> None:
+        nonlocal seq
+        entry = [end_tok, orig, bdepth, anchor, nm, lbl, True]
+        by_end[end_tok].append(entry)
+        by_name[nm].append(entry)
+        heapq.heappush(by_depth_orig[bdepth], (-orig, seq, entry))
+        if anchor >= 0:
+            heapq.heappush(by_depth_anchor[bdepth], (-anchor, seq, entry))
+        seq += 1
+
+    def expire_depth_orig(bdepth: int, min_orig: int, *, inclusive: bool) -> None:
+        heap = by_depth_orig.get(bdepth)
+        if not heap:
+            return
+        if inclusive:
+            while heap and (not heap[0][2][6] or -heap[0][0] >= min_orig):
+                heapq.heappop(heap)[2][6] = False
+        else:
+            while heap and (not heap[0][2][6] or -heap[0][0] > min_orig):
+                heapq.heappop(heap)[2][6] = False
 
     def lookup(name: str) -> str | None:
-        for entry in reversed(scopes):
-            if entry[4] == name:
-                return entry[5]
-        return None
+        stack = by_name.get(name)
+        if not stack:
+            return None
+        while stack and not stack[-1][6]:
+            stack.pop()
+        return stack[-1][5] if stack else None
 
     for k, tok in enumerate(tokens):
         depth = len(closes)
         new_line = k > 0 and "\n" in text[prev_end:tok.start()]
-        tok_col = _line_col(text, tok.start(), first_line_col) if new_line else -1
+        tok_col = layout.col(tok.start()) if new_line else -1
         prev_end = tok.end()
 
         while rhs_stops and rhs_stops[-1] <= k:
             rhs_stops.pop()
-        scopes = [s for s in scopes if s[0] > k]
+        for entry in by_end.pop(k, ()):
+            entry[6] = False
         if new_line:
-            scopes = [s for s in scopes
-                      if not (s[2] == depth and s[3] >= 0 and tok_col < s[3])]
+            aheap = by_depth_anchor.get(depth)
+            if aheap:
+                while aheap and (not aheap[0][2][6] or -aheap[0][0] > tok_col):
+                    heapq.heappop(aheap)[2][6] = False
             if not is_word(k, "else"):
                 while if_stack and if_stack[-1][0] == depth and tok_col <= if_stack[-1][1] \
                         and not is_word(k, "then"):
@@ -657,12 +1014,9 @@ def _let_alias_chains(text: str, exempt: list[tuple[int, int]],
                 while arm_stack and arm_stack[-1][0] == depth and tok_col < arm_stack[-1][1]:
                     _, _, arm_tok = arm_stack.pop()
                     if arm_tok is not None:
-                        scopes = [s for s in scopes
-                                  if not (s[2] == depth and s[1] >= arm_tok)]
-        activated = [p for p in pending if p[0] <= k < p[1]]
-        pending = [p for p in pending if p[0] > k]
-        for _, end_tok, orig, bdepth, anchor, nm, lbl in activated:
-            scopes.append((end_tok, orig, bdepth, anchor, nm, lbl))
+                        expire_depth_orig(depth, arm_tok, inclusive=True)
+        for end_tok, orig, bdepth, anchor, nm, lbl in pending_by_vis.pop(k, ()):
+            activate(end_tok, orig, bdepth, anchor, nm, lbl)
 
         end = min(closes[-1] if closes else len(tokens),
                   rhs_stops[-1] if rhs_stops else len(tokens))
@@ -671,36 +1025,39 @@ def _let_alias_chains(text: str, exempt: list[tuple[int, int]],
         if tok.lastgroup == "open":
             close = match[k]
             if close + 1 < len(tokens) and tokens[close + 1][0] == "→" and word in "({⦃[" \
-                    and any(cer._is_colon(tokens, j) for j in range(k + 1, close)):
+                    and cer._has_top_level_colon(tokens, match, k + 1, close):
                 for j in cer._group_names(tokens, match, k):
-                    pending.append((close + 1, end, k, depth, -1, tokens[j][0], None))
+                    schedule(k, close + 1, end, k, depth, -1, tokens[j][0], None)
             elif word == "{":
-                bar = next((j for j in range(k + 1, close) if tokens[j][0] == "|"), None)
+                bar = cer._find_top_level_token(tokens, match, k + 1, close, "|")
                 if bar is not None:
                     for j, _ in cer._binders(tokens, match, k + 1, bar):
-                        pending.append((bar, close, k, depth + 1, -1, tokens[j][0], None))
+                        schedule(k, bar, close, k, depth + 1, -1, tokens[j][0], None)
             closes.append(close)
             continue
         if tok.lastgroup == "close":
             if closes:
                 closes.pop()
-            if_stack = [e for e in if_stack if e[0] <= len(closes)]
-            arm_stack = [e for e in arm_stack if e[0] <= len(closes)]
+            while if_stack and if_stack[-1][0] > len(closes):
+                if_stack.pop()
+            while arm_stack and arm_stack[-1][0] > len(closes):
+                arm_stack.pop()
             continue
 
         if word == "," and closes and k not in quant_commas:
-            scopes = [s for s in scopes if s[2] < depth]
+            for _, _, entry in by_depth_orig.pop(depth, ()):
+                entry[6] = False
             continue
         if is_word(k, "if"):
-            if_stack.append((depth, _line_indent(text, tok.start(), first_line_col), k))
+            if_stack.append((depth, layout.indent(tok.start()), k))
             continue
         if is_word(k, "else"):
             if if_stack and if_stack[-1][0] == depth:
                 _, _, if_tok = if_stack.pop()
-                scopes = [s for s in scopes if not (s[2] == depth and s[1] > if_tok)]
+                expire_depth_orig(depth, if_tok, inclusive=False)
             continue
         if is_word(k, "match"):
-            arm_stack.append((depth, _line_indent(text, tok.start(), first_line_col), None))
+            arm_stack.append((depth, layout.indent(tok.start()), None))
             continue
         if word == "|" and (k == 0 or tokens[k - 1][0] not in "<|") \
                 and not adj(k, "|", ">") and not adj(k, "|", "|"):
@@ -710,18 +1067,17 @@ def _let_alias_chains(text: str, exempt: list[tuple[int, int]],
                     j = match[j] + 1
                     continue
                 if adj(j, "=", ">"):
-                    col = _line_indent(text, tok.start(), first_line_col)
+                    col = layout.indent(tok.start())
                     if arm_stack and arm_stack[-1][0] == depth:
                         prev_col, prev_arm = arm_stack[-1][1], arm_stack[-1][2]
                         if prev_arm is not None:
-                            scopes = [s for s in scopes
-                                      if not (s[2] == depth and s[1] >= prev_arm)]
+                            expire_depth_orig(depth, prev_arm, inclusive=True)
                         arm_stack[-1] = (depth, min(prev_col, col), k)
                     else:
                         arm_stack.append((depth, col, k))
                     for p in range(k + 1, j):
                         if cer._is_name(tokens[p]):
-                            pending.append((j + 2, end, k, depth, -1, tokens[p][0], None))
+                            schedule(k, j + 2, end, k, depth, -1, tokens[p][0], None)
                     break
                 j += 1
             continue
@@ -731,7 +1087,7 @@ def _let_alias_chains(text: str, exempt: list[tuple[int, int]],
             if not is_lam and stop < end and tokens[stop][0] == ",":
                 quant_commas.add(stop)
             for idx, vis in cer._binders(tokens, match, k + 1, stop):
-                pending.append((vis, end, k, depth, -1, tokens[idx][0], None))
+                schedule(k, vis, end, k, depth, -1, tokens[idx][0], None)
             continue
         if tok.lastgroup == "ident" and word in ("let", "have") and k + 1 < end:
             is_rec = is_word(k + 1, "rec")
@@ -761,10 +1117,11 @@ def _let_alias_chains(text: str, exempt: list[tuple[int, int]],
                     scan += 1
                 if simple and op_tok >= 0:
                     rhs_end, body_tok = _let_rhs_end(
-                        text, tokens, match, k, op_tok, end, first_line_col)
-                    lbl = None if monadic else _proj_rhs_label(text, tokens[op_tok].end(), rhs_end)
-                    anchor = _line_indent(text, tok.start(), first_line_col)
-                    pending.append((body_tok, end, k, depth, anchor, lhs, lbl))
+                        text, tokens, match, k, op_tok, end, first_line_col, layout)
+                    lbl = (None if monadic
+                           else _proj_rhs_label(text, tokens[op_tok].end(), rhs_end, bmap))
+                    anchor = layout.indent(tok.start())
+                    schedule(k, body_tok, end, k, depth, anchor, lhs, lbl)
                     rhs_stops.append(body_tok)
                     continue
             names = ([tokens[p][0] for p in cer._group_names(tokens, match, j)]
@@ -786,12 +1143,12 @@ def _let_alias_chains(text: str, exempt: list[tuple[int, int]],
                         op_tok = s_i
                         break
                     s_i += 1
-                vis = (_let_rhs_end(text, tokens, match, k, op_tok, end, first_line_col)[1]
+                vis = (_let_rhs_end(text, tokens, match, k, op_tok, end, first_line_col, layout)[1]
                        if op_tok >= 0 else cer._let_body(text, tokens, match, k, end))
                 if op_tok >= 0:
                     rhs_stops.append(vis)
             for nm in names:
-                pending.append((vis, end, k, depth, -1, nm, None))
+                schedule(k, vis, end, k, depth, -1, nm, None)
             continue
 
         # Active alias uses: `x.1` / `x.2` / `x.fst` / `x.snd`, `Prod.fst x`, `x |> Prod.fst`
@@ -812,7 +1169,7 @@ def _let_alias_chains(text: str, exempt: list[tuple[int, int]],
                     target, after_tok = unwrapped
                     if (not has_app_op or _rhs_ends(
                             text, tokens[after_tok - 1].end(), limit_char, poff, first_line_col,
-                            is_pipe_forward=False)) \
+                            is_pipe_forward=False, layout=layout)) \
                             and (lbl := lookup(target)) is not None and not is_exempt(poff):
                         which = word.rsplit(".", 1)[-1]
                         hits.append((poff, f"Prod.{which} {target} (via let {target} := {lbl})"))
@@ -831,7 +1188,7 @@ def _let_alias_chains(text: str, exempt: list[tuple[int, int]],
                 if rhs_tok.lastgroup == "ident" and PROD_PROJ.fullmatch(rhs_tok[0]) \
                         and rhs_tok.start() not in consumed_prods and not is_exempt(tok.start()) \
                         and _rhs_ends(text, rhs_tok.end(), limit_char, rhs_tok.start(),
-                                      first_line_col, is_pipe_forward=True):
+                                      first_line_col, is_pipe_forward=True, layout=layout):
                     which = rhs_tok[0].rsplit(".", 1)[-1]
                     hits.append((tok.start(),
                                  f"{word} |> Prod.{which} (via let {word} := {lbl})"))
@@ -866,88 +1223,133 @@ def _efficiency_scan_start(text: str) -> int:
     return after_name
 
 
-def _is_constructor_arm(text: str, bar_pos: int) -> bool:
-    """Whether a depth-0 `|` at `bar_pos` begins an `inductive` constructor arm rather than a
-    `match` / `fun` pattern arm (including stacked alternatives `| p1\n| p2 => ...`)."""
-    depth = 0
+def _scan_constructor_arm(text: str, bar_pos: int,
+                          bmap: dict[int, int] | None = None) -> tuple[bool, int]:
+    """Return `(is_ctor_arm, stop_pos)` for a depth-0 `|` at `bar_pos`: `False` when `=>` or an
+    enclosing closing bracket is reached before `:`, `True` otherwise."""
     n = len(text)
     i = bar_pos + 1
+    if bmap is not None:
+        while i < n:
+            ch = text[i]
+            if ch in OPEN:
+                close = bmap.get(i)
+                if close is None:
+                    return True, n
+                i = close + 1
+                continue
+            if ch in CLOSE:
+                return False, i
+            if ch == "=" and i + 1 < n and text[i + 1] == ">":
+                return False, i
+            if ch == ":" and not text.startswith((":=", "::"), i):
+                return True, i
+            i += 1
+        return True, n
+    depth = 0
     while i < n:
         ch = text[i]
         if ch in OPEN:
             depth += 1
         elif ch in CLOSE:
             if depth == 0:
-                return False
+                return False, i
             depth -= 1
         elif depth == 0:
             if ch == "=" and i + 1 < n and text[i + 1] == ">":
-                return False
+                return False, i
             if ch == ":" and not text.startswith((":=", "::"), i):
-                return True
+                return True, i
         i += 1
-    return True
+    return True, n
 
 
-def _starts_field_decl(text: str, pos: int, at_field_indent: bool) -> bool:
-    """Whether `text[pos:]` (at the first non-space char of a line) begins a structure/class
-    field (`name ... : Type`, including multi-line signatures) or a `where` field
-    (`name ... := ...` at `<=` the efficiency line's indent)."""
+def _scan_field_decl(text: str, pos: int, at_field_indent: bool,
+                     bmap: dict[int, int] | None = None
+                     ) -> tuple[bool, int, tuple[int, int] | None]:
+    """Scan a candidate field declaration starting at `pos` without slicing `text`.
+
+    Returns `(matched, no_field_until, assign_info)` where:
+    - `no_field_until`: when rejected before any `:`/`:=`, no depth-0 line start in `(pos, until)`
+      can start a field declaration either (same terminal token/EOF);
+    - `assign_info`: `(assign_pos, last_non_binder_pos)` when rejected at `:=` due to indent or an
+      earlier non-binder group, enabling O(1) resolution for intermediate lines before `assign_pos`.
+    """
     n = len(text)
-    while m := re.match(r"(?:private|protected|noncomputable)\s+", text[pos:]):
-        pos += m.end()
-    name = re.match(r"([^\W\d][\w'!?]*)(?![\w'!?.])", text[pos:])
+    cur = pos
+    while m := _FIELD_MOD.match(text, cur):
+        cur = m.end()
+    name = _FIELD_NAME.match(text, cur)
     if not name or name[1] in _NON_FIELD_STARTS:
-        return False
-    pos += name.end()
-    only_binders = True
-    while pos < n:
-        pos = _skip_ws(text, pos, n)
-        if pos >= n:
-            return False
-        ch = text[pos]
+        return False, pos, None
+    cur = name.end()
+    last_non_binder = -1
+    while cur < n:
+        cur = _skip_ws(text, cur, n)
+        if cur >= n:
+            return False, n, None
+        ch = text[cur]
         if ch in OPEN:
-            close = _group_end(text, pos + 1)
+            close = bmap.get(cur, n) if bmap is not None else _group_end(text, cur + 1)
             if close >= n:
-                return False
-            inner = _skip_ws(text, pos + 1, close)
-            if inner < close and (
-                kw := re.match(r"([^\W\d][\w'!?]*)(?![\w'!?])", text[inner:close])
-            ):
+                return False, n, None
+            inner = _skip_ws(text, cur + 1, close)
+            if inner < close and (kw := _FIELD_INNER_KW.match(text, inner, close)):
                 if kw[1] in _NON_FIELD_STARTS:
-                    only_binders = False
-            pos = close + 1
+                    last_non_binder = cur
+            cur = close + 1
             continue
-        if ch == ":" and not text.startswith((":=", "::"), pos):
+        if ch == ":" and not text.startswith((":=", "::"), cur):
             # Reject lambda binder lines (`x : T => ...`) where `=>`/`↦` occurs at depth 0 on
             # the same line before any `fun`/`λ` keyword (allowing `b : (fun x => ...) = g`).
-            eol = text.find("\n", pos)
-            tail = text[pos + 1:] if eol < 0 else text[pos + 1:eol]
+            eol = text.find("\n", cur)
+            if eol < 0:
+                eol = n
+            k = cur + 1
             depth = 0
-            for k, tch in enumerate(tail):
+            while k < eol:
+                tch = text[k]
                 if tch in OPEN:
+                    if bmap is not None and depth == 0:
+                        close = bmap.get(k)
+                        if close is not None and close < eol:
+                            k = close + 1
+                            continue
                     depth += 1
                 elif tch in CLOSE:
                     if depth == 0:
                         break
                     depth -= 1
                 elif depth == 0:
-                    if tch in "fλ" and _FUN_AT.match(tail, k):
-                        return True
-                    if tch == "↦" or (tch == "=" and k + 1 < len(tail) and tail[k + 1] == ">"):
-                        return False
-            return True
-        if text.startswith(":=", pos):
-            return at_field_indent and only_binders
-        bm = re.match(r"(?:_|[^\W\d][\w'!?]*)(?![\w'!?.])", text[pos:])
+                    if tch in "fλ" and _FUN_AT.match(text, k, eol):
+                        return True, cur, None
+                    if tch == "↦" or (tch == "=" and k + 1 < eol and text[k + 1] == ">"):
+                        return False, cur, None
+                k += 1
+            return True, cur, None
+        if text.startswith(":=", cur):
+            if at_field_indent and last_non_binder < 0:
+                return True, cur, None
+            return False, pos, (cur, last_non_binder)
+        bm = _FIELD_BINDER.match(text, cur)
         if bm and bm[0] not in _NON_FIELD_STARTS:
-            pos += bm.end()
+            cur = bm.end()
             continue
-        return False
-    return False
+        return False, cur, None
+    return False, n, None
 
 
-def _efficiency_end(text: str, pos: int, first_line_col: int = 0) -> int:
+def _has_field_head(text: str, pos: int) -> bool:
+    """O(1) check whether `pos` starts with optional field modifiers + a valid field name."""
+    cur = pos
+    while m := _FIELD_MOD.match(text, cur):
+        cur = m.end()
+    name = _FIELD_NAME.match(text, cur)
+    return name is not None and name[1] not in _NON_FIELD_STARTS
+
+
+def _efficiency_end(text: str, pos: int, first_line_col: int = 0,
+                    bmap: dict[int, int] | None = None) -> int:
     """Bound an efficiency-predicate exemption starting at `pos`: stop at the closing bracket of
     an enclosing group, or at depth 0 on `:=` (outside `let`/`have`), `∧`, `∨`, `↔`, `→`
     (outside unparenthesized `fun`/`let` binders), a new structure/`where` field declaration,
@@ -957,6 +1359,9 @@ def _efficiency_end(text: str, pos: int, first_line_col: int = 0) -> int:
     pending_fun = 0
     eff_indent = _line_indent(text, pos, first_line_col)
     n = len(text)
+    no_field_before = -1
+    no_ctor_before = -1
+    assign_cache: tuple[int, int] | None = None  # (assign_pos, last_non_binder_pos)
     for i in range(pos, n):
         ch = text[i]
         if ch in OPEN:
@@ -993,31 +1398,82 @@ def _efficiency_end(text: str, pos: int, first_line_col: int = 0) -> int:
                     j += 1
                 if j < n:
                     if text[j] == "|" and not text.startswith(("|>", "||"), j):
-                        if _is_constructor_arm(text, j):
-                            return i
+                        if j >= no_ctor_before:
+                            is_ctor, stop_pos = _scan_constructor_arm(text, j, bmap)
+                            if is_ctor:
+                                return i
+                            no_ctor_before = max(no_ctor_before, stop_pos)
                     elif text[j] != "\n":
                         col = _line_col(text, j, first_line_col)
-                        if _starts_field_decl(text, j, col <= eff_indent):
+                        if assign_cache is not None and j < assign_cache[0]:
+                            if col <= eff_indent and j > assign_cache[1] and _has_field_head(text, j):
+                                return i
+                            continue
+                        if j < no_field_before:
+                            continue
+                        matched, skip_until, assign_info = _scan_field_decl(
+                            text, j, col <= eff_indent, bmap)
+                        if matched:
                             return i
+                        if skip_until > no_field_before:
+                            no_field_before = skip_until
+                        if assign_info is not None:
+                            assign_cache = assign_info
     return n
 
 
 def chains(text: str, first_line_col: int = 0) -> list[tuple[int, str]]:
     """The chains of masked source, as `(offset, chain)`, outside efficiency predicates."""
     eff_start = _efficiency_scan_start(text)
-    exempt = []
-    for m in EFFICIENCY.finditer(text, eff_start):
-        nxt = _skip_ws(text, m.end())
-        # A binder or field named like an efficiency predicate (`IsPPT : ...`) is not an application.
-        if nxt < len(text) and text[nxt] == ":" and not text.startswith((":=", "::"), nxt):
-            continue
-        exempt.append((m.start(), _efficiency_end(text, m.end(), first_line_col)))
-    prod_hits, consumed_prods, consumed_dots = _prod_chains(text, exempt, first_line_col)
+    has_eff = EFFICIENCY.search(text, eff_start) is not None
+    has_prod = PROD_PROJ.search(text) is not None
+    has_let = LET_KW.search(text) is not None and (has_prod or SINGLE_PROJ.search(text) is not None)
+    bmap = _bracket_map(text) if (has_eff or has_prod or has_let) else None
+    layout = _LineLayout(text, first_line_col) if (has_prod or has_let) else None
+    exempt: list[tuple[int, int]] = []
+    if has_eff:
+        covered_end = -1
+        covered_indent = -1
+        prev_pos = 0
+        # Compute indent of line 0 once; update incrementally whenever a newline is crossed.
+        i0 = 0
+        while i0 < len(text) and text[i0] in " \t":
+            i0 += 1
+        cur_indent = i0 + first_line_col
+        for m in EFFICIENCY.finditer(text, eff_start):
+            nxt = _skip_ws(text, m.end())
+            # A binder or field named like an efficiency predicate (`IsPPT : ...`) is not an application.
+            if nxt < len(text) and text[nxt] == ":" and not text.startswith((":=", "::"), nxt):
+                continue
+            m_start = m.start()
+            nl = text.rfind("\n", prev_pos, m_start)
+            if nl >= 0:
+                j = nl + 1
+                while j < len(text) and text[j] in " \t":
+                    j += 1
+                cur_indent = j - (nl + 1)
+            prev_pos = m_start
+            m_indent = cur_indent
+            if m_start < covered_end and m_indent >= covered_indent:
+                continue
+            end = _efficiency_end(text, m.end(), first_line_col, bmap)
+            exempt.append((m_start, end))
+            if end > covered_end or (end == covered_end and m_indent < covered_indent):
+                covered_end = end
+                covered_indent = m_indent
+    ex_starts, ex_ends = _merge_exempt(exempt)
+    prod_hits, consumed_prods, consumed_dots = (
+        _prod_chains(text, exempt, first_line_col, bmap, layout) if has_prod
+        else ([], set(), set())
+    )
     dot_hits = [(m.start(), m[1]) for m in CHAIN.finditer(text)
                 if m.start() not in consumed_dots
                 and not _is_numeric_proj(text, m.start())
-                and not any(start <= m.start() < end for start, end in exempt)]
-    let_hits = _let_alias_chains(text, exempt, consumed_prods, consumed_dots, first_line_col)
+                and not _in_exempt(ex_starts, ex_ends, m.start())]
+    let_hits = (
+        _let_alias_chains(text, exempt, consumed_prods, consumed_dots, first_line_col, bmap, layout)
+        if has_let else []
+    )
     return sorted(dot_hits + prod_hits + let_hits, key=lambda item: item[0])
 
 
@@ -1028,6 +1484,33 @@ def _may_have_chain(text: str) -> bool:
             or (LET_KW.search(text) is not None and SINGLE_PROJ.search(text) is not None))
 
 
+def _header_attributes(prefix: str) -> set[str]:
+    """Top-level attribute names inside `@[...]` blocks of `prefix`, handling nested brackets."""
+    attrs: set[str] = set()
+    i = 0
+    while (idx := prefix.find("@[", i)) != -1:
+        end = cer._skip_brackets(prefix, idx + 1)
+        body_end = end - 1 if end > idx + 2 and prefix[end - 1] == "]" else end
+        body = prefix[idx + 2:body_end]
+        depth = 0
+        start = 0
+        for k, ch in enumerate(body):
+            if ch in OPEN:
+                depth += 1
+            elif ch in CLOSE:
+                depth = max(0, depth - 1)
+            elif ch == "," and depth == 0:
+                part = body[start:k].strip()
+                if part:
+                    attrs.add(part.split()[0])
+                start = k + 1
+        part = body[start:].strip()
+        if part:
+            attrs.add(part.split()[0])
+        i = end
+    return attrs
+
+
 def module_chains(text: str) -> list[Chain]:
     """The counted chains of a Lean source file, in order."""
     found = []
@@ -1035,8 +1518,7 @@ def module_chains(text: str) -> list[Chain]:
         keyword = command.keyword
         if keyword not in cer.DECLARATIONS or not command.public:
             continue
-        attributes = {item.split()[0] for group in ATTRIBUTES.finditer(
-            command.text[:command.keyword_start]) for item in group[1].split(",") if item.split()}
+        attributes = _header_attributes(command.text[:command.keyword_start])
         if attributes & CERTIFICATE_ATTRIBUTES:
             continue
         name, pos, split = command.parts()
@@ -1044,18 +1526,26 @@ def module_chains(text: str) -> list[Chain]:
         if keyword in cer.TYPE_DECLARATIONS:
             parts = [(pos, len(source))]  # fields and constructors are the statement
         elif keyword in BODY_KEYWORDS:
-            if keyword in ("def", "abbrev") and ACCESSOR.fullmatch(mask_tactics(source[split:])):
-                continue
-            parts = [(pos, split), (split, len(source))]
+            if keyword in ("def", "abbrev") and _is_accessor_body(mask_tactics(source[split:])):
+                parts = [(pos, split)]
+            else:
+                parts = [(pos, split), (split, len(source))]
         else:
             parts = [(pos, split)]
         name = name or f"{keyword}@{command.line}"
+        cur_pos = command.start + command.keyword_start
+        cur_line = command.line
         for start, end in parts:
             line_start = command.syntax.rfind("\n", 0, command.start + start) + 1
             first_col = command.start + start - line_start
             for offset, chain in chains(mask_tactics(source[start:end]), first_col):
-                line = command.syntax.count("\n", 0, command.start + start + offset) + 1
-                found.append(Chain(name, line, chain))
+                abs_pos = command.start + start + offset
+                if abs_pos >= cur_pos:
+                    cur_line += command.syntax.count("\n", cur_pos, abs_pos)
+                else:
+                    cur_line -= command.syntax.count("\n", abs_pos, cur_pos)
+                cur_pos = abs_pos
+                found.append(Chain(name, cur_line, chain))
     return found
 
 

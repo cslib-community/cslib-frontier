@@ -36,7 +36,11 @@ before `post` names its parts, so that it speaks of `v`, `m` and the caller's da
 
 * `Cslib.WordRAM.Data.havoc`: the data after a run of a program, with the registers it does not
   write kept.
-* `wram_call … framed with v m post`: continue from a contract, keeping those registers.
+* `wram_call … framed with v m post`: continue from a contract, keeping those registers, and
+  peeling leading `Code.seq` layers automatically.
+* `wram_loop_count`, `wram_loop_invariant`, `wram_loop_potential`: loop tactics for
+  `WP.loop_count`, `WP.loop_invariant`, and `WP.loop_potential` that normalize entry/havoc reads
+  and `Cond.Holds` automatically.
 
 ## Main results
 
@@ -205,8 +209,9 @@ theorem WP.of_loop_potential_state {w : ℕ} {σ : Type*}
 /-- Apply a routine contract and keep the registers the routine does not write: the data reached
 is the caller's data `x` with the registers the routine writes replaced by `v` and memory by `m`
 (`x.havoc c v m`), so `wram_exec` and `wram_simp` reduce later reads of the other registers to
-their values in `x`. Hypotheses the contract leaves out, as in `(routine_spec a b ..)`, are
-simplified with `wram_simp` and the given lemmas and proved by a hypothesis, up to reducible
+their values in `x`. Leading `Code.seq` layers are peeled automatically via `WP.seq` when the
+contract matches the first step. Hypotheses the contract leaves out, as in `(routine_spec a b ..)`,
+are simplified with `wram_simp` and the given lemmas and proved by a hypothesis, up to reducible
 unfolding, or by `fits` or `omega`; those that remain follow the continuation. The contract's
 conclusion is simplified in the same way before the patterns after `v` and `m` name its parts. -/
 tactic_extension wramCall
@@ -219,16 +224,23 @@ syntax (name := wramCallFramed) "wram_call " term:max &" framed"
 open Lean Meta Elab Tactic in
 elab_rules : tactic
   | `(tactic| wram_call $h framed $[[$args,*]]? with $pats*) => do
+    let g0 ← getMainGoal
     let tail := (← getGoals).tail
-    try
+    setGoals [g0]
+    let applyHavoc : TacticM Unit :=
       withoutRecover <| refineCore (← `(Cslib.WordRAM.WP.of_spec_havoc $h ?cont)) `wram_call
         (allowNaturalHoles := true)
-    catch ex =>
-      throwError "wram_call: the contract does not apply to the goal{indentExpr (← getMainTarget)}\
-        \nFor the goal `WP w c x Q`, the framed form takes a contract of type \
-        `∃ y, ExecWithin w c x y T ∧ P y`, possibly with hypotheses left out by `..`.\n\
-        {ex.toMessageData}"
-    let goals := (← getGoals).take ((← getGoals).length - tail.length)
+    let ok ← WramCall.withSeqPeel do
+      let s ← saveState
+      try applyHavoc; return true catch _ => s.restore; return false
+    unless ok do
+      try applyHavoc
+      catch ex =>
+        throwError "wram_call: the contract does not apply to the goal\
+          {indentExpr (← getMainTarget)}\nFor the goal `WP w c x Q`, the framed form takes a \
+          contract of type `∃ y, ExecWithin w c x y T ∧ P y`, possibly with hypotheses left out \
+          by `..`.\n{ex.toMessageData}"
+    let goals ← getGoals
     let some cont ← goals.findM? fun g => return (← g.getTag).eraseMacroScopes == `cont
       | throwError "wram_call: no continuation"
     let simpArgs := args.map (·.getElems.map (·.raw)) |>.getD #[]
@@ -252,6 +264,96 @@ elab_rules : tactic
     | none => evalTactic (← `(tactic| try wram_simp))
     evalTactic (← `(tactic| rintro $pats*))
     setGoals ((← getGoals) ++ (← sideGoals.get).toList ++ tail)
+
+namespace WP.Havoc
+
+open Lean Meta Elab Tactic
+
+/-- Shared engine for `wram_loop_count`, `wram_loop_invariant`, and `wram_loop_potential`. -/
+private meta def runLoop (invTerm : Term) (refineTac : TSyntax `tactic)
+    (args : Option (Array (TSyntax `Lean.Parser.Tactic.simpLemma))) : TacticM Unit :=
+    withMainContext do
+  let g0 ← getMainGoal
+  let tail := (← getGoals).tail
+  let (gWp, _, _) ← WP.Exec.toWP g0
+  setGoals [gWp]
+  let ok ← WramCall.withSeqPeel do
+    let s ← saveState
+    try withoutRecover (evalTactic refineTac); return true
+    catch _ => s.restore; return false
+  unless ok do evalTactic refineTac
+  let userArgs := args.getD #[]
+  let withInv ← if invTerm.raw.isIdent then
+    let s ← saveState
+    let isLet ← try
+      match ← Tactic.elabTerm invTerm none false with
+      | .fvar fid => fid.isLetVar | _ => pure false
+    catch _ => pure false
+    s.restore
+    if isLet then pure (userArgs.push (← `(Lean.Parser.Tactic.simpLemma| $invTerm:term)))
+    else pure userArgs
+  else pure userArgs
+  let stepSimp ← `(tactic| wram_simp [Cslib.WordRAM.Cond.holds_lt,
+    Cslib.WordRAM.Cond.holds_eq, $withInv,*])
+  let initSimp ← `(tactic| wram_simp [false_implies, forall_true_iff,
+    and_true, true_and, true_or, or_true, $withInv,*])
+  let sideSimp ← `(tactic| wram_simp [$userArgs,*])
+  let presTac ← `(tactic| solve
+    | decide | assumption
+    | (constructor <;> first | decide | assumption))
+  let limTac ← `(tactic| solve | assumption | regs_frame | ($sideSimp; try omega))
+  let leTac ← `(tactic| solve | assumption | omega | ($sideSimp; try omega))
+  let tryClose (tac : TSyntax `tactic) (g : MVarId) : TacticM Bool := do
+    let s ← saveState
+    try discard <| evalTacticAt tac g; return true catch _ => s.restore; return false
+  let mut rem : Array MVarId := #[]
+  for g in ← getGoals do
+    match (← g.getTag).eraseMacroScopes with
+    | `pres => unless ← tryClose presTac g do rem := rem.push g
+    | `lim => unless ← tryClose limTac g do rem := rem.push g
+    | `le => unless ← tryClose leTac g do rem := rem.push g
+    | `init =>
+      unless ← tryClose (← `(tactic| assumption)) g do
+        let gs ← evalTacticAt (← `(tactic| try $initSimp:tactic)) g
+        for g' in gs do
+          unless ← tryClose (← `(tactic| solve | assumption | omega)) g' do
+            rem := rem.push g'
+    | `step | `post =>
+      rem := rem ++ (← evalTacticAt (← `(tactic| try $stepSimp:tactic)) g).toArray
+    | _ => rem := rem.push g
+  setGoals (rem.toList ++ tail)
+
+end WP.Havoc
+
+/-- Apply `WP.loop_count` with upper bound `N` and per-iteration budget `T`, peeling `ExecWithin`
+and leading `Code.seq`, auto-discharging `pres`/`lim`/`le`, and simplifying `step`/`post`. -/
+syntax (name := wramLoopCount) "wram_loop_count " term:max &" limit " term:max &" cost " term:max
+  (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
+
+/-- Apply `WP.loop_invariant` with decreasing measure `μ` and per-iteration budget `T`, peeling
+`ExecWithin` and leading `Code.seq`, and simplifying `step`/`post` havoc reads and `Cond.Holds`. -/
+syntax (name := wramLoopInvariant) "wram_loop_invariant " term:max &" measure " term:max
+  &" cost " term:max (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
+
+/-- Apply `WP.loop_potential` with potential `Φ`, peeling `ExecWithin` and leading `Code.seq`,
+and simplifying `step`/`post` havoc reads and `Cond.Holds`. -/
+syntax (name := wramLoopPotential) "wram_loop_potential " term:max &" potential " term:max
+  (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
+
+open Lean Elab Tactic in
+elab_rules : tactic
+  | `(tactic| wram_loop_count $I limit $N cost $T $[[$args,*]]?) => do
+    let tac ← `(tactic|
+      refine Cslib.WordRAM.WP.loop_count (N := $N) (T := $T) $I ?pres ?lim ?le ?init ?step ?post)
+    WP.Havoc.runLoop I tac (args.map (·.getElems))
+  | `(tactic| wram_loop_invariant $I measure $μ cost $T $[[$args,*]]?) => do
+    let tac ← `(tactic|
+      refine Cslib.WordRAM.WP.loop_invariant (T := $T) $I $μ ?init ?step ?post)
+    WP.Havoc.runLoop I tac (args.map (·.getElems))
+  | `(tactic| wram_loop_potential $I potential $Φ $[[$args,*]]?) => do
+    let tac ← `(tactic|
+      refine Cslib.WordRAM.WP.loop_potential $I $Φ ?init ?step ?post)
+    WP.Havoc.runLoop I tac (args.map (·.getElems))
 
 end Cslib.WordRAM
 

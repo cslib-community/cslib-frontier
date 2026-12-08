@@ -11,14 +11,9 @@ public import CslibFrontier.Algorithms.Reachability.BreadthFirst
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Configurations
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Breadth-first search through the views of a nondeterministic machine
@@ -139,26 +134,19 @@ variable {α : Type} [DecidableEq α] {enc : α ↪ List Bool}
 theorem insertNew : ComputableInPolyTime
     (fun p : List α × α => Cslib.Reachability.insertNew p.1 p.2) (encProd (encList enc) enc)
     (encList enc) := by
-  have hmem (l : List α) (a : α) : decide (a ∈ l) = l.any fun b => decide (b = a) := by grind
-  have hfst := fst (encList enc) enc
-  have hsnd := snd (encList enc) enc
-  unfold Cslib.Reachability.insertNew
-  refine ite_decide ?_ hfst (listAppend' hfst (cons' hsnd (const [])))
-  simp only [hmem]
-  exact anyWithInput hfst (decide_eq' (snd _ _) (hsnd.comp (fst _ _)))
+  polytime [Cslib.Reachability.insertNew]
 
 /-- **A round of breadth-first search is polynomial-time** when the successors are: the found
 elements and their successors are at most polynomially many and long. -/
 theorem expand {succ : α → List α} (hsucc : ComputableInPolyTime succ enc (encList enc)) :
     ComputableInPolyTime (Cslib.Reachability.expand succ) (encList enc) (encList enc) := by
   have hlist : ComputableInPolyTime (fun found : List α => found.flatMap succ)
-      (encList enc) (encList enc) := flatMapWithInput id' (hsucc.comp (snd _ _))
+      (encList enc) (encList enc) := by polytime
   refine foldlWithInput_of_bounded_growth
     (step := fun _ acc a => Cslib.Reachability.insertNew acc a) id'
-    ⟨hlist, insertNew.comp (((snd _ _).comp (fst _ _)).prod (snd _ _)),
-      inferInstance, inferInstance⟩
+    ⟨hlist, by polytime [Cslib.Reachability.insertNew], inferInstance, inferInstance⟩
     (growth := fun found => 2 * (encList enc (found.flatMap succ)).length + 1)
-    ⟨((PolyBounded.const 2).mul hlist.polyBounded_length).add (.const 1), fun _ _ a ha => ?_⟩
+    ⟨by growth_poly [hlist], fun _ _ a ha => ?_⟩
   unfold Cslib.Reachability.insertNew
   split_ifs
   · omega
@@ -187,24 +175,18 @@ theorem computableInPolyTime_viewSucc :
     (fun finite => branch (finite.state, finite.inputSymbol, finite.workTapeSymbols) finite)
     encFiniteCfg (encList encFiniteCfg)
   refine ComputableInPolyTime.finite_cases
-    (tagEncoding := encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _)))
-    (ComputableInPolyTime.finiteCfg_state.prod
-      (ComputableInPolyTime.finiteCfg_inputSymbol.prod
-        ComputableInPolyTime.finiteCfg_workTapeSymbols)) ?_
+    (tagEncoding := encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _))) (by polytime) ?_
   rintro ⟨_ | state, symbol, work⟩
   · exact ComputableInPolyTime.const []
-  · exact ComputableInPolyTime.mapConst _ fun action _ =>
-      ComputableInPolyTime.finiteCfg_summarizeOutput.comp
-        (ComputableInPolyTime.finiteCfg_step action)
+  · exact ComputableInPolyTime.mapConst _ fun action _ => by polytime
 
 /-- **The accepting test is polynomial-time.** -/
 theorem computableInPolyTime_acceptingView :
     ComputableInPolyTime (acceptingView (k := k) (State := State)) encFiniteCfg encBool :=
-  ComputableInPolyTime.bool_and.comp
-    (((ComputableInPolyTime.of_finite fun state : Option State =>
-        decide (state = none)).comp ComputableInPolyTime.finiteCfg_state).prod
-    (ComputableInPolyTime.decide_eq' ComputableInPolyTime.finiteCfg_output
-      (ComputableInPolyTime.const [true])))
+  .bool_and'
+    ((ComputableInPolyTime.of_finite fun s : Option State => decide (s = none)).comp
+      (g := FiniteCfg.state) (by polytime))
+    (.decide_eq' (encB := encBits) (by polytime) (by polytime))
 
 /-- The initial view of an encoded instance is polynomial-time. -/
 theorem computableInPolyTime_initView {α : Type} (enc : α ↪ List Bool) :
@@ -245,9 +227,7 @@ theorem exists_computableInPolyTime_search {α : Type} {enc : α ↪ List Bool} 
   set rounds : α → ℕ := fun a => polyClock (logSpaceClockExponent k State c) (enc a).length
   refine ⟨rounds, fun _ => viewCountBound_log_le_polyClock k State c _, ?_⟩
   -- the number of rounds in unary
-  have hcount : ComputableInPolyTime rounds enc encUnary := by
-    simp only [rounds, polyClock]
-    fun_prop
+  have hcount : ComputableInPolyTime rounds enc encUnary := by polytime [rounds, polyClock]
   -- the found views are polynomially many, each of linear length
   set bound : α → ℕ := fun a => rounds a *
     (2 * viewLengthBound k State (enc a).length (c * (Nat.log2 (enc a).length + 1)) + 1)

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Runtime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -43,11 +42,10 @@ open MultiTapeTM ComputableInSpace
 /-- The declared width uses space linear in the encoded data, without allocating the word. -/
 theorem width_data_inSpace : ComputableInSpace width encData encNat
     (fun d => (encData d).length) := by
-  have hid := budget_id (enc := encData) (.refl _)
-  have hl : ComputableInSpace List.length encBits encNat (fun w => w.length) :=
-    (of_inO ComputableInO.lengthNat).weaken (.of_le_linear 1 1 fun _ => by omega)
-  exact budget_natAdd (encData_cut_budget hid)
-    (budget_comp_linear hl (encData_suffix_budget hid))
+  have := budget_comp_linear
+    ((of_inO ComputableInO.lengthNat).weaken (.of_le_linear 1 1 fun _ => by simp [encBits_apply]))
+    (by space : ComputableInSpace Data.suffix encData encBits fun d => (encData d).length)
+  space [width]
 
 @[expose] section
 

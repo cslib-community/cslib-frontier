@@ -10,8 +10,8 @@ of the base that either side deleted without conflict, refusing duplicate module
 conflicting modifiers (`import M` vs `public import M`), and edit-vs-delete conflicts, then writes
 the header and the lines in that order. The header (the lines before the first import) must be the
 same in all three versions and every later line an import (`import M` or `public import M`).
-Otherwise the driver leaves `git merge-file`'s text merge, with conflict markers where it finds
-them, and exits nonzero, so git reports a conflict.
+Otherwise the driver falls back to `git merge-file`'s text merge, returning zero when that merge
+is clean and nonzero when it leaves conflicts or fails.
 
 `.gitattributes` names the driver `leanagg` for the aggregates; enable it once per clone with
 
@@ -122,12 +122,19 @@ def main(argv: list[str] | None = None) -> int:
             pathlib.Path(tmp).unlink(missing_ok=True)
             raise
         return 0
-    except Exception as err:  # noqa: BLE001 - every failure leaves a conflict
-        print(f"resolve_aggregate_conflict: {err}; leaving a text merge as a conflict",
+    except Exception as err:  # noqa: BLE001 - every failure falls back to a text merge
+        print(f"resolve_aggregate_conflict: {err}; falling back to a text merge",
               file=sys.stderr)
-    subprocess.run(["git", "merge-file", "-L", "ours", "-L", "base", "-L", "theirs",
-                    "--", args.ours, args.base, args.theirs])
-    return 1
+    try:
+        status = subprocess.run(
+            ["git", "merge-file", "-L", "ours", "-L", "base", "-L", "theirs",
+             "--", args.ours, args.base, args.theirs],
+            timeout=60,
+        ).returncode
+    except subprocess.TimeoutExpired:
+        print("resolve_aggregate_conflict: git merge-file timed out", file=sys.stderr)
+        return 1
+    return 0 if status == 0 else 1
 
 
 if __name__ == "__main__":

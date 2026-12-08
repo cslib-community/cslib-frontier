@@ -53,6 +53,24 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(hits[HELPER].premises["hε"],
                          (("advantage", "member"), ("Cslib.Crypto.Garbling.reduction",)))
 
+    def test_parse_ignores_lean_warning_lines_and_scan_fails_without_summary(self) -> None:
+        noisy = "\n".join([
+            "SecurityPremises.lean:1:0: warning: unused variable",
+            "{α : Type} (x : α)",
+            "{corrupt json",
+            "[1, 2]",
+            OUTPUT,
+        ])
+        hits, summary = c.parse(noisy)
+        self.assertEqual(summary, {"theorems": 2, "modules": 2, "missing": []})
+        self.assertEqual(set(hits), {SCHNORR, HELPER})
+        empty = subprocess.CompletedProcess([], 0, stdout="warning: no json\n{bad\n", stderr="")
+        with mock.patch.object(c.subprocess, "run", return_value=empty), \
+                mock.patch.object(c, "library_modules", return_value=[]):
+            with self.assertRaises(SystemExit) as raised:
+                c.scan(c.ROOT, c.ROOT)
+        self.assertIn("no summary row", str(raised.exception.code))
+
 
 class CompareTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -116,6 +134,30 @@ class CompareTests(unittest.TestCase):
             ["no recorded premises", "no recorded premises"],
         )
 
+    def test_outside_matches_exact_value_equality_and_order(self) -> None:
+        h1 = self.hits[SCHNORR]
+        h2 = self.hits[HELPER]
+        h1_diff = c.Hit(SCHNORR, SCHNORR_PATH, 11, h1.premises)
+        e1 = entry(SCHNORR_PATH, ["hDL"])
+        e2 = entry(HELPER_PATH, ["hε"])
+        e1_diff = entry(SCHNORR_PATH, ["hDL"], why="other")
+        everywhere = c.Problems(
+            new=[(h1, ["hDL"]), (h2, ["hε"]), (h1_diff, ["hDL"]), (h1, ["hOther"])],
+            stale=[(SCHNORR, e1, ["hDL"]), (HELPER, e2, ["hε"]), (SCHNORR, e1_diff, ["hDL"])],
+            unjustified=[SCHNORR, HELPER, "Cslib.Crypto.Third"],
+        )
+        here = c.Problems(
+            new=[(h1, ["hDL"]), (h1_diff, ["hDL"])],
+            stale=[(SCHNORR, dict(e1), ["hDL"]), (SCHNORR, dict(e1_diff), ["hDL"])],
+            unjustified=[HELPER],
+        )
+        expected = c.Problems(
+            [p for p in everywhere.new if p not in here.new],
+            [p for p in everywhere.stale if p not in here.stale],
+            [p for p in everywhere.unjustified if p not in here.unjustified],
+        )
+        self.assertEqual(c.outside(everywhere, here), expected)
+
 
 class BaselineTests(unittest.TestCase):
     def test_text_round_trips_one_entry_per_line(self) -> None:
@@ -155,6 +197,11 @@ class CheckerChangedTests(unittest.TestCase):
     def test_only_the_checker_and_its_baseline_count(self) -> None:
         for changed, expected in ((["scripts/security_premises_baseline.json"], True),
                                   (["scripts/SecurityPremises.lean"], True),
+                                  (["scripts/check_security_premises.py"], True),
+                                  (["scripts/check_encoding_readability.py"], True),
+                                  (["scripts/check_changed_files.py"], True),
+                                  (["scripts/lean_outputs.py"], True),
+                                  (["scripts/reduction_witnesses_baseline.json"], False),
                                   (["CslibFrontier/Crypto/Schnorr.lean", "AGENTS.md"], False)):
             with mock.patch.object(c.cer.ccf, "changed_files", return_value=(changed, [])):
                 self.assertEqual(c.checker_changed(c.ROOT, "origin/main"), expected, changed)

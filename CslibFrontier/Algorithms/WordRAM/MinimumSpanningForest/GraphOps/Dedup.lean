@@ -88,7 +88,6 @@ private theorem realizes_copyIndexedEdge : Realizes .exact copyIndexedEdge
   realize [realizes_copy]
   all_goals
     rcases h with ⟨h16, hsrc, hdst⟩
-    have hfront := hmem.frontier_fits
     first | exact hsrc | exact hdst | fits
 
 /-- Framed specification of `copyIndexedEdge`: copies one stride-4 edge from
@@ -445,7 +444,6 @@ private theorem realizes_dedupPrepStep : Realizes .exact
   realize
   all_goals
     rcases h with ⟨h16, h1, h2, h3, h4⟩
-    have hfront := hmem.frontier_fits
     fits
 
 private theorem dedupPrep_write_ft {w normBase m idx a b : ℕ}
@@ -617,7 +615,6 @@ private theorem realizes_dedupScanStep : Realizes .exact
   realize [realizes_copyIndexedEdge]
   all_goals
     rcases h with ⟨h16, h1, h2, h3, h4, h5, h6⟩
-    have hfront := hmem.frontier_fits
     first | exact h16 | exact h4 | exact h5 | fits
 
 private structure DedupSortedArgs where
@@ -672,7 +669,6 @@ private theorem realizes_dedupSortedProg : Realizes .exact
     rcases h with ⟨h16, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩
     repeat rw [Memory.clientState_allocBlockDirty] at *
     try simp only [Memory.clientResult_allocBlockDirty] at h9 h7 h8 ⊢
-    have hfront := hmem.frontier_fits
     first
     | exact h10 | exact iterationSafe_imp h9 (fun _ => rfl) (fun _ _ hs => hs)
     | exact h16 | exact h7 | exact h8 | fits [h1, h2, h3, h6]
@@ -1390,7 +1386,6 @@ theorem realizes_dedupSimpleEdgesProg : Realizes .exact
     all_goals
       try simp only [Memory.clientResult_allocBlockDirty] at *
       rcases h with ⟨h16, h3m, hnm, hsafe_p, hnz⟩
-      have hfront := hmem.frontier_fits
       first
       | decide | exact h3m | exact iterationSafe_imp hsafe_p (fun _ => rfl) (fun _ _ hs => hs)
       | exact (hnz hc).1.1 | exact (hnz hc).1.2.1 | exact (hnz hc).1.2.2

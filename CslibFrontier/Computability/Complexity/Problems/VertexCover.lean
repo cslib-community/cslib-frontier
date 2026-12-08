@@ -10,14 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Combinatorics.SimpleGraph.VertexCover
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Vertex covers
@@ -202,29 +197,9 @@ the binary target is compared with it by saturating decoding. -/
 theorem computableInPolyTime_toVertexCover :
     ComputableInPolyTime toVertexCover encIndependentSetInstance
       encVertexCoverInstance := by
-  have hn : ComputableInPolyTime (fun x : IndependentSetInstance => x.graph.vertices.toFinset.card)
-      encIndependentSetInstance encUnary := by
-    simp_rw [← Graph.length_distinctVertices]
-    fun_prop
-  -- `min n m`, decoded from the binary target under the unary cap `n`.
-  have hmin : ComputableInPolyTime
-      (fun x : IndependentSetInstance => Cslib.BitString.boundedBinaryValue
-        x.graph.vertices.toFinset.card (encNat x.m).reverse) encIndependentSetInstance encUnary :=
-    bitsBoundedBinaryValueWithInput hn (bitsReverse.comp (encoding_comp (by fun_prop)))
-  have hfn : toVertexCover = fun x : IndependentSetInstance =>
-      ⟨x.graph, if decide (Cslib.BitString.boundedBinaryValue x.graph.vertices.toFinset.card
-          (encNat x.m).reverse = x.m)
-        then x.graph.vertices.toFinset.card -
-          Cslib.BitString.boundedBinaryValue x.graph.vertices.toFinset.card (encNat x.m).reverse
-        else x.graph.vertices.toFinset.card + 1⟩ := funext fun x => by
-    simp only [toVertexCover, Bool.decide_iff, encNat_apply, Cslib.BitString.boundedBinaryValue_eq,
-      Cslib.BitString.binaryValue_reverse_bits, min_eq_right_iff]
-    split_ifs with h <;> simp [h]
-  rw [hfn]
-  exact encVertexCoverInstance_mk_polyTime (by fun_prop)
-    (ite ((unary_to_binary.comp hmin).decide_eq' (by fun_prop))
-      (unary_to_binary.comp (unary_sub.comp (hn.prod hmin)))
-      (unary_to_binary.comp (unary_add.comp (hn.prod (const 1)))))
+  unfold toVertexCover
+  simp_rw [← Graph.length_distinctVertices]
+  polytime
 
 end IndependentSet
 
