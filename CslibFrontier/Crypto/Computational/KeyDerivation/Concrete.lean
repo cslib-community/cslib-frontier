@@ -25,8 +25,8 @@ import CslibFrontier.Tactic.EncLen
 
 Instantiates `CslibFrontier.Crypto.Game.Concrete` for plain key derivation, Leftover Hash Lemma
 extractors, singleton guessing sources, and `WordRODistinguisher` query-schedule extraction
-(`#4088`). Query-bounded random-oracle KDF distinguishing predicates and reductions are kept in
-`CslibFrontier/Crypto/Computational/KeyDerivation/RandomOracle/Concrete.lean` to avoid overlap.
+(`#4088`). Query-bounded random-oracle KDF distinguishing predicates and reductions are omitted
+here so they stay solely in `#11218`'s random-oracle concrete module without overlap.
 
 1. **Plain key derivation conditional transfer steps (`Cslib.Crypto.KeyDerivation`)**:
    `indistinguishableWithin_realEnsemble_of_reduction` and
