@@ -160,13 +160,13 @@ register_result "nested-mac-word-prf" where
   ]
   theorems := [
     Cslib.Crypto.PseudorandomFunctionOver.nmac_indistinguishable,
-    Cslib.Crypto.PRF.advantage_nmac_le
+    Cslib.Crypto.PRF.advantage_nmac_le_of_freshBlockRoom
   ]
   scope := "Uniform strict oracle-PPT word tests. The base PRF has n-bit keys and outputs and \
     a block width at least n. The real game uses two independent uniform keys, with zeros \
     appended to the cascade digest before outer evaluation. The ideal game uses a lazy random \
     function on the same bounded whole-block domain, including the empty message. Both \
-    return empty replies for malformed words. The concrete inequality retains the exact pair \
+    return empty replies for malformed words. The conditional companion to (6.20) retains the exact pair \
     count and requires room for a fresh block at positive width. At width zero only the empty \
     word is valid, so there is no collision between distinct valid messages. \
     The certified inner wrapper may vary with n."

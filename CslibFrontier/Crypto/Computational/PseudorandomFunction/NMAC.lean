@@ -31,8 +31,8 @@ whole blocks. Both games answer malformed words with the empty word.
 
 * `Cslib.Crypto.PseudorandomFunctionOver.nmac_indistinguishable`: the zero-padding word model
   of Theorem 6.7 against uniform strict oracle-PPT tests.
-* `Cslib.Crypto.PRF.advantage_nmac_le`: (6.20) in the alphabet regime of the pointwise cascade
-  collision bound, with the exact digest-collision pair count.
+* `Cslib.Crypto.PRF.advantage_nmac_le_of_freshBlockRoom`: the conditional pointwise bound
+  toward (6.20) with the exact digest-collision pair count.
 -/
 
 public section
@@ -77,17 +77,15 @@ private theorem multiQueryGame_nmacDigest {width : ℕ → ℕ}
       (PRF.hashThenPRFWordHash id width (PRF.nmacDigest width F)) guess n =
     UHF.multiQueryGame pure (fun _ d => PRF.boundedBlockWordValid width ℓ d)
       (fun _ d (key : BitString d) => cascadeFamily width F (List.ofFn key)) guess n := by
-  simp only [UHF.multiQueryGame, Game.withSetup_pure, ProbComp.eval_bind, ProbComp.eval_pure]
-  congr 1
-  funext messages
-  congr 1
-  funext key
-  refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
-  have hk : (List.ofFn key).length ≤ width n := List.length_ofFn.trans_le hFits
-  have hEq (left right : List Bool) :
-      PRF.hashThenPRFWordHash id width (PRF.nmacDigest width F) n n key left =
-        PRF.hashThenPRFWordHash id width (PRF.nmacDigest width F) n n key right ↔
-      cascadeFamily width F (List.ofFn key) left = cascadeFamily width F (List.ofFn key) right := by
+  refine UHF.multiQueryGame_congr ?_ ?_
+  · intro d hd
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
+    subst d
+    rfl
+  · intro d hd key left right
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
+    subst d
+    have hk : (List.ofFn key).length ≤ width n := List.length_ofFn.trans_le hFits
     constructor
     · intro h
       have hwords : PRF.nmacDigest width F n (List.ofFn key) left =
@@ -98,7 +96,6 @@ private theorem multiQueryGame_nmacDigest {width : ℕ → ℕ}
       exact List.append_cancel_right hwords
     · intro h
       simp only [PRF.hashThenPRFWordHash, PRF.nmacDigest, h]
-  simp only [hEq]
 
 /-- Theorem 6.7 of [BonehShoup2023], v0.6, §6.5.1.2, printed p. 234, for word NMAC with the
 zero-padding embedding. A PRF from `width n` bits to `n` bits with `n`-bit keys yields a PRF on
@@ -135,13 +132,14 @@ theorem PseudorandomFunctionOver.nmac_indistinguishable
       (fun key msg hk _ => PRF.length_nmacDigest hF.length_eq (hk.trans_le (hFits n)) msg)
       hF.length_eq A
 
-/-- Equation (6.20) of [BonehShoup2023], v0.6, §6.5.1.2, printed p. 234, with the exact
-digest-collision pair count. At positive block width this uses the fresh-block regime of
-(7.11). At width zero only the empty word is valid, so no digest collision contributes.
+/-- Conditional pointwise bound toward (6.20) of [BonehShoup2023], v0.6, §6.5.1.2,
+printed p. 234, under the fresh-block room premise of (7.11) at positive width.
+The bound uses the exact digest-collision pair count. At width zero only the empty word is
+valid, so no digest collision contributes.
 Both wrappers are strict oracle PPT and make at most `Q` queries at level `n`. The outer
 wrapper forwards padded digests under a sampled cascade key. The inner wrapper uses the
 ideal query collector, and the choice of its program may depend on `n`. -/
-theorem PRF.advantage_nmac_le
+theorem PRF.advantage_nmac_le_of_freshBlockRoom
     {width ℓ : ℕ → ℕ} {F : List Bool → List Bool → List Bool}
     (hWidth : ComputableInPolyTime width encUnary encUnary)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)

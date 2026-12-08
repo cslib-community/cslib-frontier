@@ -452,7 +452,7 @@ example :
 /-- The zero-width bound accepts a positive cap and budget and certifies the inner wrapper. -/
 example : ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧
     (inner 0 []).IsQueryBounded 2 := by
-  obtain ⟨_, _, inner, hPPT, hQ, _⟩ := PRF.advantage_nmac_le
+  obtain ⟨_, _, inner, hPPT, hQ, _⟩ := PRF.advantage_nmac_le_of_freshBlockRoom
     (width := fun _ => 0) (ℓ := fun _ => 2) (F := fun key _ => key)
     (.const 0) (.const 2) (fun _ _ _ => rfl) (ComputableInPolyTime.fst encBits encBits)
     (A := fun _ _ => pure true) (ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn 0 2
