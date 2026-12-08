@@ -4,7 +4,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Matthew Doty
 -/
 
-import CslibFrontier.Crypto.Primitives.PRG.LeakageHybrid
+module
+-- upstream: local-only (tests)
+
+public import CslibFrontier.Crypto.Primitives.PRG.LeakageHybrid
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Probability.PMF
 
@@ -19,6 +22,8 @@ bounds the success with generator noise by `1/2 + Adv_G(t') + δ`, with `t' = m 
 gates for the leakage map and one for the success check (`succProbability_maskedBit_le`), and
 the XOR combiner keeps it with `m` more gates (`succProbability_maskedBit_add_le`).
 -/
+
+@[expose] public section
 
 namespace CslibFrontierTests.PRGLeakageHybrid
 
