@@ -20,7 +20,6 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -364,7 +363,8 @@ private theorem amp_randomCollisionGame_succProbability_le
     B n hs_le (fun u _ => length_repEvalWord (F.length_evalWord n) u) A_max K_min
   have hrep_esc := repEscape_le_dyadicSize_mul_escape (ampReps F) F.inLen F.outLen F.evalWord
     accSet (shrunkHashEscapeInverter n₁True m₁True ampShrinkLen B) n (F.length_evalWord n)
-  have hΔ_pos : (0 : ℝ) < Δ := by cast_linarith only [le_ampSlack F n]
+  have hΔ_ge : (3 * (n + 2) : ℝ) ≤ (Δ : ℝ) := by exact_mod_cast le_ampSlack F n
+  have hΔ_pos : (0 : ℝ) < Δ := by linarith
   have hgap_scaled : 6 * (Δ : ℝ) ≤ (t : ℝ) * k₀ - (t : ℝ) * a₀ := by
     rw [← mul_sub]
     calc 6 * (Δ : ℝ) = (t : ℝ) * (1 / (F.denom n : ℝ)) := by
@@ -388,11 +388,9 @@ private theorem amp_randomCollisionGame_succProbability_le
   have htail_ent := (repEvalWord_realSampleEntropy_le_prob (F.length_evalWord n) hΔ_pos.le).trans
     (Real.exp_le_half_pow n hhoeff_exp)
   have hpow_in : (2 : ℝ) ^ (A_max - (min j₀ (n₁True n) : ℝ)) ≤ (1 / 2 : ℝ) ^ n :=
-    Real.two_rpow_le_half_pow n (by
-      rw [hmin_eq]; cast_linarith only [le_ampSlack F n, hlt_floor_succ, hj₀_real])
+    Real.two_rpow_le_half_pow n (by rw [hmin_eq]; dsimp only [A_max]; linarith)
   have hpow_out : (2 : ℝ) ^ ((min j₀ (n₁True n) : ℝ) - K_min) ≤ (1 / 2 : ℝ) ^ n :=
-    Real.two_rpow_le_half_pow n (by
-      rw [hmin_eq]; cast_linarith only [le_ampSlack F n, hgap_scaled, hfloor_le, hj₀_real])
+    Real.two_rpow_le_half_pow n (by rw [hmin_eq]; dsimp only [K_min]; linarith)
   have hout_term := (mul_le_mul
     (mod_cast two_pow_ampShrinkLen_le n : (2 : ℝ) ^ ampShrinkLen n ≤ 2 * (n + 1))
     (add_le_add htail_ent hpow_out) (by positivity) (by positivity)).trans_eq

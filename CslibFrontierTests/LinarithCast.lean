@@ -113,17 +113,19 @@ example (a b : ℚ) (h : a < b) : (a : ℝ) < b := by
   fail_if_success have : (a : ℝ) + 1 ≤ b := by cast_linarith only [h]
   cast_linarith only [h]
 
--- `ℚ≥0 → ℝ` (and `ℚ≥0` goal discharged from `ℝ` hypotheses).
-example (a b : ℚ≥0) (h : a ≤ b) (x : ℝ) (hx : x ≤ a) : x ≤ b := by
+-- `ℚ≥0 → ℝ` (and `ℚ≥0` goal discharged from `ℝ` hypotheses; dense `<` is not strengthened).
+example (a b : ℚ≥0) (h : a < b) (x : ℝ) (hx : x ≤ a) : x < b := by
   fail_if_success linarith
+  fail_if_success have : (a : ℝ) + 1 ≤ b := by cast_linarith only [h]
   cast_linarith only [h, hx]
 
 example (a b : ℚ≥0) (h : (a : ℝ) + 1 ≤ b) : a + 1 ≤ b := by
   cast_linarith only [h]
 
--- `ℝ≥0 → ℝ` (without `NNRealPreprocessor`): `≤`, `<`, `=`, `only`, and `cast_nlinarith`.
+-- `ℝ≥0 → ℝ` (without `NNRealPreprocessor`): `≤`, `<`, `=`, `only`, `cast_nlinarith`, dense `<`.
 example (a b : ℝ≥0) (h : a < b) (x : ℝ) (hx : x ≤ a) : x < b := by
   fail_if_success linarith
+  fail_if_success have : (a : ℝ) + 1 ≤ b := by cast_linarith only [h]
   cast_linarith only [h, hx]
 
 example (a b : ℝ≥0) (h : a + b = 1) : (a : ℝ) + b = 1 := by cast_linarith only [h]

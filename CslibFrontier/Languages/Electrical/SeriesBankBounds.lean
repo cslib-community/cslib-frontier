@@ -113,15 +113,14 @@ theorem quadNonnegOn_spec {A B C : ℚ} {a b : Option ℚ} (h : quadNonnegOn A B
     · cast_nlinarith only [hA, hv, ha y hy, hqa' y hy, sq_nonneg (x - y)]
     · cast_nlinarith only [hA, hv, hb y hy, hqb' y hy, sq_nonneg (x - y)]
     · cast_nlinarith only [hA, hd, sq_nonneg (2 * (A : ℝ) * x + B)]
-  · have hA0 : (A : ℝ) < 0 := by exact_mod_cast hA'
-    simp only [Bool.and_eq_true, Option.isSome_iff_exists] at h
+  · simp only [Bool.and_eq_true, Option.isSome_iff_exists] at h
     obtain ⟨⟨y, rfl⟩, ⟨z, rfl⟩⟩ := h
     have h1 := ha y rfl
     have h2 := hb z rfl
     -- `(z - y) q(x) = (z - x) q(y) + (x - y) q(z) - A (x - y) (z - x) (z - y)`
     rcases (h1.trans h2).lt_or_eq with hyz | hyz
     · have : 0 ≤ ((z : ℝ) - y) * ((A : ℝ) * x ^ 2 + B * x + C) := by
-        nlinarith [mul_nonneg (sub_nonneg.2 h2) (hqa' y rfl),
+        cast_nlinarith [mul_nonneg (sub_nonneg.2 h2) (hqa' y rfl),
           mul_nonneg (sub_nonneg.2 h1) (hqb' z rfl),
           mul_nonneg (mul_nonneg (sub_nonneg.2 h1) (sub_nonneg.2 h2)) (sub_nonneg.2 (h1.trans h2))]
       exact (mul_nonneg_iff_of_pos_left (sub_pos.2 hyz)).1 this

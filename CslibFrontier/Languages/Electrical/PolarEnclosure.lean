@@ -166,24 +166,9 @@ private theorem norm_sub_roundGauss_le {d : ℕ} (hd : 0 < d) (z : ℚi) :
   have h4 := sub_roundDown_le hd z.im
   simp only [toComplex_apply, roundGauss, sub_re, sub_im, add_re, add_im, mul_re, mul_im,
     ofReal_re, ofReal_im, I_re, I_im, mul_zero, mul_one, sub_zero, add_zero, zero_add]
-  have h1' : (0 : ℝ) ≤ (z.re : ℝ) - (Rat.roundDown d z.re : ℝ) := by
-    have := (Rat.cast_le (K := ℝ)).2 h1
-    linarith
-  have h3' : (0 : ℝ) ≤ (z.im : ℝ) - (Rat.roundDown d z.im : ℝ) := by
-    have := (Rat.cast_le (K := ℝ)).2 h3
-    linarith
-  have h2' : (z.re : ℝ) - (Rat.roundDown d z.re : ℝ) ≤ 1 / d := by
-    have := (Rat.cast_le (K := ℝ)).2 h2
-    push_cast at this
-    exact this
-  have h4' : (z.im : ℝ) - (Rat.roundDown d z.im : ℝ) ≤ 1 / d := by
-    have := (Rat.cast_le (K := ℝ)).2 h4
-    push_cast at this
-    exact this
-  rw [abs_of_nonneg h1', abs_of_nonneg h3']
+  rw [abs_of_nonneg (by cast_linarith only [h1]), abs_of_nonneg (by cast_linarith only [h3])]
   have e : ((2 / d : ℚ) : ℝ) = 1 / d + 1 / d := by push_cast; ring
-  rw [e]
-  linarith
+  cast_linarith only [h2, h4, e]
 
 /-! ### Exponential partial sums -/
 
