@@ -35,6 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.path.insert(0, str(ROOT / 'manual/data'))
 from build_latex import FROZEN, frozen
+import proof_lengths
 import sources_format
 from visuals import check_markup
 
@@ -57,10 +58,12 @@ STALE_SOURCE_ANCHOR = "source line anchor does not start a declaration"
 # module, a declaration that moved to another file) is not checked.
 MISNAMED_SOURCE_ANCHOR = "source line anchor does not start the declaration its link text names"
 DECLARED_NAME = re.compile(
-    r"(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|public|noncomputable|partial|unsafe|nonrec|meta"
+    r"(?:(?:private|protected|public|noncomputable|partial|unsafe|nonrec|meta"
     r"|scoped|local)\s+)*(?:class\s+(?:inductive|abbrev)|theorem|lemma|def|abbrev|structure|class"
     r"|inductive|opaque|instance(?:\s+\(priority\s*:=[^)]*\))?)\s+([^\s:({\[]+)")
-CODE_SPAN = re.compile(r"(`+).*?\1")
+_OUTSIDE_COMMENT = re.compile(r"--|/-")
+EXCERPT_MARKER = re.compile(r"^[ \t]*<!-- excerpt: ([\w-]+) -->[ \t]*$")
+COMMONMARK_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 # Anchors, as (Lean file, start line), that are stale or that queued pull requests will make
 # stale; the check tolerates them until they can be repointed without conflicting with or
 # ejecting those pull requests. Repoint the manual link and delete the entry (#3991). An entry
@@ -123,7 +126,47 @@ SOURCES_LINE_FORMAT = "not one sentence per line (run `python3 scripts/sources_f
 # A label may wrap over a line break, but not over a blank line.
 WRAPPED_LABEL = r"\[((?:[^\[\]\n]|\n(?![ \t]*\n))+)\]"
 WRAPPED_INLINE_LINK = re.compile(WRAPPED_LABEL + r"\(\s*(?:<([^>\n]+)>|([^\s)]+))")
-REFERENCE_LINK = re.compile(WRAPPED_LABEL + r"\[([^\]\n]*)\]")
+REFERENCE_LINK = re.compile(WRAPPED_LABEL + r"\[([^\[\]\n]*)\]")
+LINK_DEF = re.compile(r"^[ \t]{0,3}\[([^\]\n]+)\]:\s*<?([^\s>]+)>?", re.M)
+INLINE_TARGET = re.compile(r"\]\(\s*(?:<([^>\n]+)>|([^\s)]+))")
+
+
+def _blank_code_spans(line: str) -> str:
+    """Replace CommonMark inline code spans on a single line with spaces in linear time."""
+    if "`" not in line:
+        return line
+    runs: list[tuple[int, int]] = []
+    pos_by_len: dict[int, list[int]] = {}
+    i, n = 0, len(line)
+    while i < n:
+        if line[i] == "`":
+            j = i + 1
+            while j < n and line[j] == "`":
+                j += 1
+            idx = len(runs)
+            runs.append((i, j))
+            pos_by_len.setdefault(j - i, []).append(idx)
+            i = j
+        else:
+            i += 1
+    out = list(line)
+    cursor = {length: 0 for length in pos_by_len}
+    r = 0
+    while r < len(runs):
+        start, end = runs[r]
+        length = end - start
+        indices = pos_by_len[length]
+        c = cursor[length]
+        while c < len(indices) and indices[c] <= r:
+            c += 1
+        cursor[length] = c
+        if c < len(indices):
+            close_end = runs[indices[c]][1]
+            out[start:close_end] = [" "] * (close_end - start)
+            r = indices[c] + 1
+        else:
+            r += 1
+    return "".join(out)
 
 
 def _mask_non_prose(text: str) -> str:
@@ -142,7 +185,7 @@ def _mask_non_prose(text: str) -> str:
             fence = match[1]
             out.append(" " * len(body) + ending)
         else:
-            out.append(CODE_SPAN.sub(lambda span: " " * len(span[0]), body) + ending)
+            out.append(_blank_code_spans(body) + ending)
     return "".join(out)
 
 
@@ -150,15 +193,19 @@ def labelled_links(text: str) -> list[tuple[int, str, str]]:
     """`(line number, label, URL)` of each inline and full or collapsed reference link outside
     code, with the label's whitespace collapsed; a wrapped label reports its first line. Code
     spans are blanked, so code showing a locator is not reported."""
-    definitions = {key.casefold(): url for key, url in re.findall(
-        r"^\s{0,3}\[([^\]]+)\]:\s*<?([^\s>]+)>?", prose(text), re.M)}
     masked = _mask_non_prose(text)
+    definitions = {
+        " ".join(text[m.start(1):m.end(1)].split()).casefold(): m[2]
+        for m in LINK_DEF.finditer(masked)
+    }
     found = []
     for link in WRAPPED_INLINE_LINK.finditer(masked):
         found.append((link.start(), " ".join(link[1].split()), link[2] or link[3]))
     for link in REFERENCE_LINK.finditer(masked):
         label = " ".join(link[1].split())
-        url = definitions.get((link[2] or label).casefold())
+        raw_label = " ".join(text[link.start(1):link.end(1)].split())
+        ref = " ".join(text[link.start(2):link.end(2)].split())
+        url = definitions.get((ref or raw_label).casefold())
         if url is not None:
             found.append((link.start(), label, url))
     return [(masked.count("\n", 0, start) + 1, label, url) for start, label, url in sorted(found)]
@@ -205,14 +252,17 @@ def anchors(text: str) -> set[str]:
 
 
 def links(text: str) -> tuple[list[str], list[str]]:
-    active = prose(text)
-    definitions = {k.casefold(): v for k, v in re.findall(
-        r"^\s{0,3}\[([^\]]+)\]:\s*<?([^\s>]+)>?", active, re.M)}
-    targets = re.findall(r"\]\(\s*(?:<([^>]+)>|([^\s)]+))", active)
-    urls = [a or b for a, b in targets] + list(definitions.values())
+    masked = _mask_non_prose(text)
+    definitions = {
+        " ".join(text[m.start(1):m.end(1)].split()).casefold(): m[2]
+        for m in LINK_DEF.finditer(masked)
+    }
+    urls = [m[1] or m[2] for m in INLINE_TARGET.finditer(masked)] + list(definitions.values())
     missing = []
-    for display, key in re.findall(r"\[([^\]\n]+)\]\[([^\]\n]*)\]", active):
-        key = (key or display).casefold()
+    for match in REFERENCE_LINK.finditer(masked):
+        display = " ".join(text[match.start(1):match.end(1)].split())
+        ref = " ".join(text[match.start(2):match.end(2)].split())
+        key = (ref or display).casefold()
         if key not in definitions:
             missing.append(key)
         else:
@@ -231,33 +281,42 @@ def within(path: Path, root: Path) -> bool:
 def comment_depths(lines: list[str]) -> list[int]:
     """Nesting depth of Lean block comments (`/- … -/`, docstrings included) at each line start.
 
-    Line comments and string literals are skipped so that `--`, `"/-"` or `"-/"` do not count.
+    Delegates lexing to `proof_lengths.masks()` so multi-line strings, raw strings (`r#"..."#`),
+    character literals and line comments (`--`) are skipped accurately.
     """
-    depths, depth = [], 0
+    if not lines:
+        return []
+    code, _ = proof_lengths.masks("\n".join(lines))
+    depths: list[int] = []
+    depth, offset = 0, 0
     for line in lines:
         depths.append(depth)
-        i, in_string = 0, False
-        while i < len(line):
-            pair = line[i:i + 2]
+        pos = 0
+        while pos < len(line):
             if depth:
-                depth += (pair == "/-") - (pair == "-/")
-                i += 2 if pair in ("/-", "-/") else 1
-            elif in_string:
-                in_string = line[i] != '"'
-                i += 2 if line[i] == "\\" else 1
-            elif pair == "--":
-                break
-            elif pair == "/-":
-                depth, i = 1, i + 2
-            elif line[i:i + 3] == "'\"'":
-                i += 3
+                match = proof_lengths.COMMENT_SPECIAL.search(line, pos)
+                if not match:
+                    break
+                depth += 1 if match[0] == "/-" else -1
+                pos = match.end()
             else:
-                in_string = line[i] == '"'
-                i += 1
+                match = _OUTSIDE_COMMENT.search(line, pos)
+                if not match:
+                    break
+                start = match.start()
+                if code[offset + start:offset + start + 2] == "  ":
+                    if match[0] == "--":
+                        break
+                    depth = 1
+                    pos = match.end()
+                else:
+                    pos = match.end()
+        offset += len(line) + 1
     return depths
 
 
-def source_anchor_error(fragment: str, lines: list[str]) -> str | None:
+def source_anchor_error(fragment: str, lines: list[str],
+                        depths: list[int] | None = None) -> str | None:
     """Problem with a `L<a>[-L<b>]` fragment into a Lean file with these lines, or `None`."""
     bounds = [int(n) for n in re.findall(r"\d+", fragment)]
     if min(bounds) < 1 or max(bounds) > len(lines):
@@ -266,13 +325,62 @@ def source_anchor_error(fragment: str, lines: list[str]) -> str | None:
     if start == 1:
         return None
     line = lines[start - 1]
-    if comment_depths(lines[:start])[-1] == 0 and (
+    line_depths = comment_depths(lines) if depths is None else depths
+    if line_depths[start - 1] == 0 and (
             DECLARATION_START.match(line) or len(bounds) > 1 and SECTION_START.match(line)):
         return None
     return STALE_SOURCE_ANCHOR
 
 
-def declarations(lines: list[str]) -> dict[str, list[tuple[int, int]]]:
+def _skip_leading_attrs(line: str) -> int:
+    """Return the index after zero or more leading `@[...]` blocks (with nested `[...]`) and
+    whitespace in linear time."""
+    pos, n = 0, len(line)
+    while line.startswith("@[", pos):
+        i, depth = pos + 2, 1
+        while i < n and depth > 0:
+            ch = line[i]
+            if ch == '"':
+                i += 1
+                while i < n:
+                    if line[i] == "\\" and i + 1 < n:
+                        i += 2
+                    elif line[i] == '"':
+                        i += 1
+                        break
+                    else:
+                        i += 1
+            elif ch == "'" and (char_lit := proof_lengths.CHAR_LITERAL.match(line, i)):
+                i = char_lit.end()
+            elif line.startswith("/-", i):
+                cdepth, i = 1, i + 2
+                while i < n and cdepth > 0:
+                    if line.startswith("/-", i):
+                        cdepth, i = cdepth + 1, i + 2
+                    elif line.startswith("-/", i):
+                        cdepth, i = cdepth - 1, i + 2
+                    else:
+                        i += 1
+            elif line.startswith("--", i):
+                return pos
+            elif ch == "[":
+                depth += 1
+                i += 1
+            elif ch == "]":
+                depth -= 1
+                i += 1
+            else:
+                i += 1
+        if depth != 0:
+            return pos
+        pos = i
+        while pos < n and line[pos].isspace():
+            pos += 1
+    return pos
+
+
+def declarations(lines: list[str],
+                 depths: list[int] | None = None) -> dict[str, list[tuple[int, int]]]:
     """Header lines `(first, last)`, 1-based, of each named unindented declaration by name.
 
     A header runs from the declaration's docstring opener or first attribute to the line naming
@@ -281,10 +389,11 @@ def declarations(lines: list[str]) -> dict[str, list[tuple[int, int]]]:
     """
     found: dict[str, list[tuple[int, int]]] = {}
     lead = None
-    for number, (line, depth) in enumerate(zip(lines, comment_depths(lines)), 1):
+    line_depths = comment_depths(lines) if depths is None else depths
+    for number, (line, depth) in enumerate(zip(lines, line_depths), 1):
         if depth:
             continue
-        if match := DECLARED_NAME.match(line):
+        if match := DECLARED_NAME.match(line, _skip_leading_attrs(line)):
             found.setdefault(match[1].rstrip("."), []).append((lead or number, number))
             lead = None
         elif line.startswith(("/--", "@[")):
@@ -385,6 +494,54 @@ def book_input_errors(repo: Path, manual: Path) -> list[str]:
     return []
 
 
+def _extract_lean_excerpts(text: str) -> tuple[list[tuple[str, str]], int]:
+    """Return `(registered_blocks, lean_block_count)` from a workflow document in linear time.
+
+    Uses CommonMark fenced-code rules: optional trailing spaces/tabs after `lean` and closing
+    fences are accepted, empty Lean fences yield `""` without swallowing following prose, and
+    nested ```` ```lean ```` examples inside wider outer fences are ignored.
+    """
+    blocks: list[tuple[str, str]] = []
+    lean_count = 0
+    pending_key: str | None = None
+    fence: tuple[str, int] | None = None
+    in_lean = False
+    active_key: str | None = None
+    body_lines: list[str] = []
+    for line in text.splitlines():
+        match = COMMONMARK_FENCE.match(line)
+        if fence is not None:
+            if (match and match[1][0] == fence[0] and len(match[1]) >= fence[1]
+                    and not match[2].strip(" \t")):
+                if in_lean and active_key is not None:
+                    blocks.append((active_key, "\n".join(body_lines)))
+                fence = None
+                in_lean = False
+                active_key = None
+                body_lines = []
+            elif in_lean:
+                body_lines.append(line)
+            continue
+        if marker := EXCERPT_MARKER.match(line):
+            pending_key = marker[1]
+            continue
+        if not line.strip():
+            continue
+        if match and (match[1][0] == "~" or "`" not in match[2]):
+            fence = (match[1][0], len(match[1]))
+            info = match[2].strip(" \t")
+            lang = info.split(None, 1)[0] if info else ""
+            if lang == "lean":
+                lean_count += 1
+                in_lean = True
+                active_key = pending_key
+                body_lines = []
+            pending_key = None
+            continue
+        pending_key = None
+    return blocks, lean_count
+
+
 def check(repo: Path, manual: Path | None = None) -> dict:
     repo = repo.resolve()
     manual = (manual or repo / "manual").resolve()
@@ -395,9 +552,18 @@ def check(repo: Path, manual: Path | None = None) -> dict:
     edges = {p: set() for p in documents}
     link_count = 0
     allowed_stale: set[tuple[str, int]] = set()
+    file_lines: dict[Path, list[str]] = {}
+    file_depths: dict[Path, list[int]] = {}
     sources: dict[Path, dict[str, list[tuple[int, int]]]] = {}
     unnamed: set[tuple[Path, str]] = set()
     visual_counts = {'diagrams': 0, 'worked_examples': 0}
+
+    def lean_file_data(target: Path) -> tuple[list[str], list[int]]:
+        if target not in file_lines:
+            lines = target.read_text().splitlines()
+            file_lines[target] = lines
+            file_depths[target] = comment_depths(lines)
+        return file_lines[target], file_depths[target]
 
     def is_frozen(path: Path) -> bool:
         return within(path, manual) and frozen(path.relative_to(manual).as_posix())
@@ -448,7 +614,8 @@ def check(repo: Path, manual: Path | None = None) -> dict:
             if fragment and target.suffix == ".md" and fragment not in anchors(target.read_text()):
                 errors.append(f"{doc.relative_to(manual)}: missing Markdown anchor: {url}")
             elif fragment and target.suffix == ".lean" and re.fullmatch(r"L\d+(?:-L\d+)?", fragment):
-                problem = source_anchor_error(fragment, target.read_text().splitlines())
+                target_lines, target_depths = lean_file_data(target)
+                problem = source_anchor_error(fragment, target_lines, target_depths)
                 known = (target.relative_to(repo).as_posix(), int(re.match(r"L(\d+)", fragment)[1]))
                 if problem == STALE_SOURCE_ANCHOR and known in STALE_SOURCE_ANCHORS:
                     allowed_stale.add(known)
@@ -468,7 +635,8 @@ def check(repo: Path, manual: Path | None = None) -> dict:
             if (target, fragment) in unnamed or not within(target, repo) or not target.is_file():
                 continue
             if target not in sources:
-                sources[target] = declarations(target.read_text().splitlines())
+                target_lines, target_depths = lean_file_data(target)
+                sources[target] = declarations(target_lines, target_depths)
             module = target.relative_to(repo).with_suffix("").as_posix().replace("/", ".")
             starts = misnamed_anchor(display, module, fragment, sources[target])
             known = (target.relative_to(repo).as_posix(), int(re.match(r"L(\d+)", fragment)[1]))
@@ -509,10 +677,8 @@ def check(repo: Path, manual: Path | None = None) -> dict:
             errors.append(f"{manifest.relative_to(manual)}: {exc}")
     ids, observed, excerpt_results = set(), {}, []
     for doc in (manual / "workflows").glob("*.md"):
-        text = doc.read_text()
-        blocks = re.findall(r"<!-- excerpt: ([\w-]+) -->\s*```lean\n(.*?)\n```", text, re.S)
-        lean_blocks = re.findall(r"^```lean\s*\n", text, re.M)
-        if len(blocks) != len(lean_blocks):
+        blocks, lean_count = _extract_lean_excerpts(doc.read_text())
+        if len(blocks) != lean_count:
             errors.append(f"{doc.relative_to(manual)}: unregistered Lean block")
         for key, body in blocks:
             if key in observed:
@@ -540,8 +706,9 @@ def check(repo: Path, manual: Path | None = None) -> dict:
             continue
         body = observed[key][1]
         excerpt_lines, source_lines = body.splitlines(), source.read_text().splitlines()
-        positions = [i for i in range(len(source_lines) - len(excerpt_lines) + 1)
-                     if source_lines[i:i + len(excerpt_lines)] == excerpt_lines]
+        positions = ([i for i in range(len(source_lines) - len(excerpt_lines) + 1)
+                      if source_lines[i:i + len(excerpt_lines)] == excerpt_lines]
+                     if excerpt_lines else [])
         if len(positions) != 1:
             errors.append(f"{key}: expected one exact source match, found {len(positions)} in {row['source_path']}")
             continue
