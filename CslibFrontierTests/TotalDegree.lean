@@ -41,10 +41,8 @@ example [CommRing R] (f : σ → τ) (v : σ) (c : R) (u : ℤˣ) (a b : MvPolyn
 
 example [CommSemiring R] (p q : MvPolynomial σ R) (k d : ℕ) (hp : p.totalDegree ≤ d)
     (_ : q.totalDegree ≤ (p + p).totalDegree) :
-    (p ^ k).totalDegree ≤ k * d ∧ (p + p).totalDegree ≤ d := by
-  refine ⟨?_, by total_degree⟩
-  total_degree
-  exact Nat.mul_le_mul_left k hp
+    (p ^ k).totalDegree ≤ k * d ∧ (p + p).totalDegree ≤ d :=
+  ⟨by total_degree, by total_degree⟩
 
 example [CommSemiring R] (p q : MvPolynomial σ R) (s : Finset σ) (c : σ → R) (e : σ → ℕ)
     (n : ℕ) :
@@ -57,7 +55,7 @@ example [CommSemiring R] (p q : MvPolynomial σ R) (s : Finset σ) (c : σ → R
   · fail_if_success total_degree
     trivial
 
-example [CommSemiring R] (i j : σ) :
+example [CommSemiring R] (i j : σ) (_ : ∀ q : MvPolynomial σ R, q.totalDegree ≤ 5) :
     ∃ (p : MvPolynomial σ R),
       (p.totalDegree ≤ 5 → (X i * X j : MvPolynomial σ R).totalDegree ≤ 2) ∧ p = X j := by
   apply Exists.intro
@@ -73,7 +71,21 @@ example (n : ℕ) (p : MvPolynomial (Fin 2) ℕ) :
 
 example [CommSemiring R] (p : MvPolynomial σ R) (h : ∀ q : MvPolynomial σ R, q.totalDegree ≤ 0) :
     p.totalDegree ≤ 0 := by
-  fail_if_success total_degree
-  exact h p
+  total_degree
+
+example [CommRing R] {n d k : ℕ} (i : σ) (s : Finset σ) (f : σ → MvPolynomial τ R)
+    (hf : ∀ a ∈ s, (f a).totalDegree ≤ k) (g : ℕ → MvPolynomial σ R)
+    (hg : ∀ r, (g r).totalDegree ≤ r) (p : MvPolynomial σ R) (hp : p.totalDegree ≤ d) :
+    let q := p - C (0 : R)
+    let pair := (C (1 : R), p)
+    q.totalDegree ≤ d ∧ (pair.1 * pair.2).totalDegree ≤ d ∧
+      (∏ a ∈ s, f a).totalDegree ≤ s.card * k ∧
+      (∏ j : Fin n, (X j : MvPolynomial (Fin n) R)).totalDegree ≤ n ∧
+      (X i : MvPolynomial σ R).totalDegree ≤ (i :: ([] : List σ)).length ∧
+      (∑ j ∈ Finset.range (k + 1), (X (0 : Fin 1) : MvPolynomial (Fin 1) R) ^ j).totalDegree ≤ k ∧
+      (∑ ab ∈ Finset.antidiagonal n, g ab.1 * g ab.2).totalDegree ≤ n ∧
+      (p ^ k).totalDegree ≤ k * p.totalDegree :=
+  ⟨by total_degree, by total_degree, by total_degree, by total_degree, by total_degree,
+    by total_degree, by total_degree, by total_degree⟩
 
 end CslibFrontierTests.TotalDegree

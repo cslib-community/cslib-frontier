@@ -1022,10 +1022,8 @@ private theorem totalDegree_litNegPoly_le (l : Literal σ) :
 
 private theorem totalDegree_prod_litNegPoly_le (T : Finset (Literal σ)) :
     (∏ l ∈ T, litNegPoly (R := R) l).totalDegree ≤ #T := by
-  refine (totalDegree_finsetProd _ _).trans ?_
-  calc ∑ l ∈ T, (litNegPoly (R := R) l).totalDegree
-      ≤ ∑ _ ∈ T, 1 := sum_le_sum fun l _ => totalDegree_litNegPoly_le l
-    _ = #T := by simp
+  have := totalDegree_litNegPoly_le (σ := σ) (R := R)
+  total_degree
 
 private theorem exists_junta_of_nonTaut (S : Finset (Literal σ))
     (htaut : ¬ ∃ v : σ, (v, true) ∈ S ∧ (v, false) ∈ S) :
@@ -1931,7 +1929,6 @@ private theorem php_decomp_hole_cancel [LinearOrder R] [IsStrictOrderedRing R] {
   have hcard : #(phpPos hm hk f) ≤ k := card_image_le.trans (by simp)
   have hQ_deg : Q.totalDegree ≤ k - 1 := by
     have h2 : #S_rem = #(phpPos hm hk f) - 1 := card_erase_of_mem hmem_pair
-    dsimp only [Q]
     total_degree
   have heq_deg : (Q * (X (phpPair hm hk i f) ^ 2 - X (phpPair hm hk i f))).totalDegree ≤ n + 1 := by
     total_degree

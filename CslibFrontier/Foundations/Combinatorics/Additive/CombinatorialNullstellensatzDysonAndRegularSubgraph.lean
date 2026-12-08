@@ -421,7 +421,6 @@ private theorem totalDegree_prod_affine_le {K : Type u} [CommRing K] {n m : ℕ}
       ((∑ i : Fin n, MvPolynomial.C (ℓ r i) * MvPolynomial.X i) +
         MvPolynomial.C (c r))).totalDegree ≤ m := by
   total_degree
-  simp
 
 /-- N. Alon and Z. Füredi's (1993) punctured finite-grid affine hyperplane-covering lower bound
 [AlonFuredi1993]. -/
@@ -1424,12 +1423,10 @@ private theorem dysonForbiddenPoly_top_degree_and_coeff {R : Type u} [CommRing R
     (MvPolynomial.X j - MvPolynomial.X i) ^ a i
   have hF_deg : ∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (F i j).totalDegree ≤ a i :=
     fun i j hj => by
-      dsimp only [F]
       total_degree
       rw [hB i j (Finset.ne_of_mem_erase hj).symm]
-  have hG_deg : ∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (G i j).totalDegree ≤ a i := fun i j _ => by
-    dsimp only [G]
-    total_degree
+  have hG_deg : ∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (G i j).totalDegree ≤ a i :=
+    fun i j _ => by total_degree
   have hinner_deg : ∀ (H : Fin n → Fin n → MvPolynomial (Fin n) R),
       (∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (H i j).totalDegree ≤ a i) →
       ∀ i : Fin n, (∏ j ∈ Finset.univ.erase i, H i j).totalDegree ≤ (n - 1) * a i :=

@@ -179,11 +179,8 @@ private theorem exists_aeval_update_one_eq (x : σ) (p : MvPolynomial σ R) :
       rw [map_add, Finsupp.degree_single]
     have h2 : (∑ i ∈ range (m x), (X x : MvPolynomial σ R) ^ i).totalDegree ≤ m x - 1 := by
       total_degree
-      exact Nat.le_sub_one_of_lt (mem_range.1 ‹_›)
     have h3 : m.degree ≤ p.totalDegree := le_totalDegree hm
     total_degree
-    simp only [Finsupp.sum, id_eq, ← Finsupp.degree_apply]
-    omega
 
 private theorem one_sub_X_mul_aeval_update_zero_mem {x : σ} (hx : boolAxiom x ∈ F)
     {g : MvPolynomial σ R} (hg : g ∈ F) (hgd : g.totalDegree ≤ d) :
@@ -392,9 +389,8 @@ private theorem monomial_sub_mapRange_mem {m : σ →₀ ℕ} (hbool : ∀ x ∈
     have hstep : X x * (monomial n (1 : R) - monomial (cap n) 1) ∈ derivable F d := by
       refine X_mul_mem_derivable ih (by
         have := (degree_mapRange_min_one n).trans_le (card_support_le_degree n)
-        total_degree
-        simp only [Finsupp.sum, id_eq, ← Finsupp.degree_apply, hcap]
-        omega)
+        rw [← hcap] at this
+        total_degree)
     by_cases hx : n x = 0
     · have : cap (Finsupp.single x 1 + n) = Finsupp.single x 1 + cap n := by
         ext i

@@ -651,8 +651,7 @@ private theorem pmCube_sq_sub_pow_two (F : List (MvPolynomial E R))
   induction S using Finset.induction_on with
   | empty => simpa using eqIdealDeg_zero F 0
   | insert x t hx ih =>
-    have hPt : (∏ i ∈ t, g i).totalDegree ≤ #t :=
-      (totalDegree_finsetProd_le_card_mul (d := 1) fun i _ => hg_deg i).trans_eq (mul_one _)
+    have hPt : (∏ i ∈ t, g i).totalDegree ≤ #t := by total_degree
     have hid : (∏ i ∈ insert x t, g i) ^ 2 - C ((2 : R) ^ #(insert x t)) * ∏ i ∈ insert x t, g i =
         (g x ^ 2 - C (2 : R) * g x) * (∏ i ∈ t, g i) ^ 2 +
           (C (2 : R) * g x) * ((∏ i ∈ t, g i) ^ 2 - C ((2 : R) ^ #t) * ∏ i ∈ t, g i) := by
