@@ -2868,8 +2868,8 @@ theorem DDH.multiUserAdaptiveProb_indcpa {d : ℕ → F.Desc} {users challenges 
 
 /-- Uniform `IsOraclePPT` IND-CPA security for executable `ProbComp` uncapped adaptive LR-oracle
 multi-user, multi-challenge group-element ElGamal (`multiUserAdaptiveUncappedProbGame`, using
-`F.sampleExp` and `F.elGamalEncryptProb`) for any polynomial-time group description schedule `d`
-under `F.DDH (PMF.pure ∘ d)`. -/
+`F.sampleExp` and `F.elGamalEncryptProb`) for any group description schedule `d` whose
+encodings have polynomially bounded length, under `F.DDH (PMF.pure ∘ d)`. -/
 theorem DDH.multiUserAdaptiveUncappedProb_indcpa {d : ℕ → F.Desc} {users : ℕ → ℕ}
     (hd : PolynomiallyBounded fun n => (F.encDesc (d n)).length)
     (hDDH : F.DDH (PMF.pure ∘ d))
