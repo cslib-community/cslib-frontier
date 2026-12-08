@@ -7,15 +7,20 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Private `enc_structure` word-preservation tests require access to private definitions.
+-- Narrow `import all` solely to verify that the private `enc_structure` encodings
+-- `encPICallerParam`, `encPICaller`, `encPIOracleReq`, `encCCAHandlerInput`, and
+-- `encRandEncForgeInput` (on private structures `PICallerParam`, `PICaller`, `PIOracleReq`,
+-- `CCAHandlerInput`, and `RandEncForgeInput`) in `Encryption.PlaintextIntegrity` match their
+-- former nested `encProd` layouts bit-for-bit.
 import all CslibFrontier.Crypto.Computational.Encryption.PlaintextIntegrity
 
 /-!
 # Encoding word-preservation tests for `Encryption.PlaintextIntegrity`
 
-Checks that the `enc_structure` encodings introduced for the CCA and plaintext-integrity reduction
-caller, state, resource, and handler input records produce bit-for-bit identical words to their
-former nested `encProd` tuple encodings.
+Checks that the private `enc_structure` encodings `encPICallerParam`, `encPICaller`,
+`encPIOracleReq`, `encCCAHandlerInput`, and `encRandEncForgeInput` (for `PICallerParam`,
+`PICaller`, `PIOracleReq`, `CCAHandlerInput`, and `RandEncForgeInput`) produce bit-for-bit
+identical words to their former nested `encProd` tuple encodings.
 -/
 
 namespace Cslib.Crypto.SymmetricCipher
@@ -32,32 +37,15 @@ example (n : ℕ) (aux rawBits : List Bool) :
 example (tag : Unit) (msg : List Bool) :
     encPIOracleReq ⟨tag, msg⟩ = encProd (encFinEnum Unit) encBits (tag, msg) := rfl
 
-example (idx : ℕ) (usedMsgs : List (List Bool)) :
-    encCCAState ⟨idx, usedMsgs⟩ = encProd encUnary (encList encBits) (idx, usedMsgs) := rfl
-
-example (tag : Unit) (msg : List Bool) (idx : ℕ) (usedMsgs : List (List Bool)) :
-    encCCAHandlerArgs ⟨⟨tag, msg⟩, ⟨idx, usedMsgs⟩⟩ =
-      encProd (encProd (encFinEnum Unit) encBits) (encProd encUnary (encList encBits))
-        ((tag, msg), (idx, usedMsgs)) := rfl
-
 example (n : ℕ) (aux rawBits : List Bool) (tag : Unit) (msg : List Bool)
     (idx : ℕ) (usedMsgs : List (List Bool)) :
-    encCCAHandlerInput ⟨⟨⟨n, aux⟩, rawBits⟩, ⟨⟨tag, msg⟩, ⟨idx, usedMsgs⟩⟩⟩ =
+    encCCAHandlerInput ⟨⟨⟨n, aux⟩, rawBits⟩, ⟨tag, msg⟩, idx, usedMsgs⟩ =
       encProd (encProd (encProd encUnary encBits) encBits)
         (encProd (encProd (encFinEnum Unit) encBits) (encProd encUnary (encList encBits)))
         (((n, aux), rawBits), ((tag, msg), (idx, usedMsgs))) := rfl
 
-example (n : ℕ) (aux rawBits query : List Bool) :
-    encPIResourceInput ⟨⟨⟨n, aux⟩, rawBits⟩, query⟩ =
-      encProd (encProd (encProd encUnary encBits) encBits) encBits
-        (((n, aux), rawBits), query) := rfl
-
-example (tag : Unit) (msg : List Bool) (idx : ℕ) :
-    encRandEncForgeArgs ⟨⟨tag, msg⟩, idx⟩ =
-      encProd (encProd (encFinEnum Unit) encBits) encUnary ((tag, msg), idx) := rfl
-
 example (n : ℕ) (aux rawBits : List Bool) (tag : Unit) (msg : List Bool) (idx : ℕ) :
-    encRandEncForgeInput ⟨⟨⟨n, aux⟩, rawBits⟩, ⟨⟨tag, msg⟩, idx⟩⟩ =
+    encRandEncForgeInput ⟨⟨⟨n, aux⟩, rawBits⟩, ⟨tag, msg⟩, idx⟩ =
       encProd (encProd (encProd encUnary encBits) encBits)
         (encProd (encProd (encFinEnum Unit) encBits) encUnary)
         (((n, aux), rawBits), ((tag, msg), idx)) := rfl

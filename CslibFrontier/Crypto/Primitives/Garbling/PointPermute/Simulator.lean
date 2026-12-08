@@ -389,27 +389,19 @@ theorem simLabel_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k v : γ → �
 
 attribute [local fun_prop] simLabel_polyTime
 
-/-- Simulated output word paired with its valid circuit topology. -/
-private structure SimTarget where
+/-- Input query to the point-and-permute simulator: security parameter, output, and topology. -/
+private structure SimQuery where
+  /-- Unary security parameter. -/
+  secParam : ℕ
   /-- Target output bits. -/
   output : List Bool
   /-- Validated circuit topology. -/
   topo : ValidTopo
 
-private enc_structure encSimTarget : SimTarget where
-  output : encBits,
-  topo : encValidTopo
-
-/-- Input query to the point-and-permute simulator: security parameter, output, and topology. -/
-private structure SimQuery where
-  /-- Unary security parameter. -/
-  secParam : ℕ
-  /-- Output word and valid topology. -/
-  target : SimTarget
-
 private enc_structure encSimQuery : SimQuery where
   secParam : encUnary,
-  target : encSimTarget
+  output : encBits,
+  topo : encValidTopo
 
 /-- Simulator query paired with sampled coin bits for `simViewWord`. -/
 private structure SimViewInput where
@@ -422,99 +414,71 @@ private enc_structure encSimViewInput : SimViewInput where
   query : encSimQuery,
   coins : encBits
 
-/-- Second input wire index paired with the row index inside a simulated gate table. -/
-private structure SimRowTail where
+/-- Full input to `simRowData`: view input paired with gate and row coordinates. -/
+private structure SimRowInput where
+  /-- Simulator query and coins. -/
+  view : SimViewInput
+  /-- Gate index in the circuit topology. -/
+  gateIdx : ℕ
+  /-- Zero-indexed first input wire. -/
+  wireA : ℕ
   /-- Zero-indexed second input wire. -/
   wireB : ℕ
   /-- Row index in `{0, 1, 2, 3}`. -/
   rowIdx : ℕ
 
-private enc_structure encSimRowTail : SimRowTail where
-  wireB : encUnary,
-  rowIdx : encUnary
-
-/-- Both argument wire indices and row index for a simulated gate-table row. -/
-private structure SimRowWires where
-  /-- Zero-indexed first input wire. -/
-  wireA : ℕ
-  /-- Second input wire and row index. -/
-  tail : SimRowTail
-
-private enc_structure encSimRowWires : SimRowWires where
-  wireA : encUnary,
-  tail : encSimRowTail
-
-/-- Gate index, argument wires, and row index for `simRowData`. -/
-private structure SimRowCoord where
-  /-- Gate index in the circuit topology. -/
-  gateIdx : ℕ
-  /-- Argument wires and row index. -/
-  wires : SimRowWires
-
-private enc_structure encSimRowCoord : SimRowCoord where
-  gateIdx : encUnary,
-  wires : encSimRowWires
-
-/-- Full input to `simRowData`: view input paired with gate and row coordinates. -/
-private structure SimRowInput where
-  /-- Simulator query and coins. -/
-  view : SimViewInput
-  /-- Gate index, argument wires, and row index. -/
-  coord : SimRowCoord
-
 private enc_structure encSimRowInput : SimRowInput where
   view : encSimViewInput,
-  coord : encSimRowCoord
+  gateIdx : encUnary,
+  wireA : encUnary,
+  wireB : encUnary,
+  rowIdx : encUnary
 
 include hf in
 private theorem simViewWord_polyTime :
     ComputableInPolyTime (fun p : SimViewInput =>
-      simViewWord family p.query.secParam p.query.target.output p.query.target.topo.val p.coins)
+      simViewWord family p.query.secParam p.query.output p.query.topo.val p.coins)
       encSimViewInput encPrvView := by
   simp only [simViewWord_eq_data]
   have hgate : ComputableInPolyTime
-      (fun p : SimViewInput × ℕ =>
-        p.1.query.target.topo.val.gateList.getD p.2 (0, 0))
+      (fun p : SimViewInput × ℕ => p.1.query.topo.val.gateList.getD p.2 (0, 0))
       (encProd encSimViewInput encUnary) (encProd encNat encNat) :=
     ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) _
   have hrowStruct : ComputableInPolyTime
       (fun p : SimRowInput =>
-        simRowData (family := family) p.view.query.secParam p.view.query.target.topo.val.n
-          p.view.query.target.topo.val.gateList.length p.view.coins p.coord.wires.wireA
-          p.coord.wires.tail.wireB p.coord.gateIdx p.coord.wires.tail.rowIdx)
+        simRowData (family := family) p.view.query.secParam p.view.query.topo.val.n
+          p.view.query.topo.val.gateList.length p.view.coins p.wireA p.wireB p.gateIdx p.rowIdx)
       encSimRowInput encBits := by
     polytime [simRowData]
   have hrow : ComputableInPolyTime
       (fun (v, (g, (a, (b, i)))) =>
-        simRowData (family := family) v.query.secParam v.query.target.topo.val.n
-          v.query.target.topo.val.gateList.length v.coins a b g i)
+        simRowData (family := family) v.query.secParam v.query.topo.val.n
+          v.query.topo.val.gateList.length v.coins a b g i)
       (encProd encSimViewInput
         (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))) encBits :=
     hrowStruct.comp (.of_eq
-      (f := fun (v, (g, (a, (b, i)))) => SimRowInput.mk v ⟨g, ⟨a, ⟨b, i⟩⟩⟩)
+      (f := fun (v, (g, (a, (b, i)))) => SimRowInput.mk v g a b i)
       fun (v, (g, (a, (b, i)))) => by
-        simp only [encSimRowInput_apply, encSimRowInputFields, encSimRowCoord_apply,
-          encSimRowCoordFields, encSimRowWires_apply, encSimRowWiresFields, encSimRowTail_apply,
-          encSimRowTailFields, encProd_apply])
+        simp only [encSimRowInput_apply, encSimRowInputFields, encProd_apply])
   have hbody := bodyWith_polyTime
     (encIn := encSimViewInput)
-    (n := fun p : SimViewInput => p.query.target.topo.val.n)
-    (q := fun p => p.query.target.topo.val.gateList.length)
+    (n := fun p : SimViewInput => p.query.topo.val.n)
+    (q := fun p => p.query.topo.val.gateList.length)
     (cap := fun p => p.coins.length + 1)
-    (A := fun p g => (p.query.target.topo.val.gateList.getD g (0, 0)).1)
-    (B := fun p g => (p.query.target.topo.val.gateList.getD g (0, 0)).2)
+    (A := fun p g => (p.query.topo.val.gateList.getD g (0, 0)).1)
+    (B := fun p g => (p.query.topo.val.gateList.getD g (0, 0)).2)
     (row := fun p g a b i => simRowData (family := family) p.query.secParam
-      p.query.target.topo.val.n p.query.target.topo.val.gateList.length p.coins a b g i)
+      p.query.topo.val.n p.query.topo.val.gateList.length p.coins a b g i)
     (by fun_prop) (by fun_prop) (by fun_prop) hgate.fst' hgate.snd' hrow
   polytime
 
 include hf in
 private theorem isPPTOn_simWord_struct :
     IsPPTOn encSimQuery encPrvView
-      (fun q : SimQuery => simWord family q.secParam q.target.output q.target.topo) := by
+      (fun q : SimQuery => simWord family q.secParam q.output q.topo) := by
   have _ : ComputableInPolyTime
       (fun p : SimQuery × List Bool =>
-        simViewWord family p.1.secParam p.1.target.output p.1.target.topo.val p.2)
+        simViewWord family p.1.secParam p.1.output p.1.topo.val p.2)
       (encProd encSimQuery encBits) encPrvView :=
     (simViewWord_polyTime hf).comp (.of_eq
       (f := fun p : SimQuery × List Bool => SimViewInput.mk p.1 p.2)
@@ -527,15 +491,11 @@ uniform strict probabilistic polynomial time on the parameter in unary, the outp
 topology. -/
 theorem isPPTOn_simWord :
     IsPPTOn (encProd encUnary (encProd encBits encValidTopo)) encPrvView
-      (fun (k, y, t) => simWord family k y t) := by
-  have hprep : ComputableInPolyTime
-      (fun p : ℕ × List Bool × ValidTopo => SimQuery.mk p.1 ⟨p.2.1, p.2.2⟩)
-      (encProd encUnary (encProd encBits encValidTopo)) encSimQuery :=
-    .of_eq fun ⟨_, _, _⟩ => by
-      simp only [encSimQuery_apply, encSimQueryFields, encSimTarget_apply, encSimTargetFields,
-        encProd_apply]
-  have h := IsPPTOn.preprocess (isPPTOn_simWord_struct hf) hprep
-  exact h
+      (fun (k, y, t) => simWord family k y t) :=
+  ((isPPTOn_simWord_struct hf).preprocess (.of_eq
+    (f := fun (k, y, t) => SimQuery.mk k y t)
+    fun (_, _, _) => by simp only [encSimQuery_apply, encSimQueryFields, encProd_apply])).congr
+    fun (_, _, _) => rfl
 
 end Efficiency
 

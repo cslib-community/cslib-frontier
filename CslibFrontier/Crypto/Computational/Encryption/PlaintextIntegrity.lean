@@ -177,76 +177,36 @@ private enc_structure encPIOracleReq : PIOracleReq where
   tag : (encFinEnum Unit),
   msg : encBits
 
-/-- Handler state for `ciToCCAHandler`: query index and replacement messages used so far. -/
-private structure CCAState where
+/-- Full input to the `ciToCCAHandler` oracle-PPT certificate. -/
+private structure CCAHandlerInput where
+  /-- Caller parameters and sampled message pool. -/
+  caller : PICaller
+  /-- Encryption oracle query. -/
+  req : PIOracleReq
   /-- Number of valid encryption queries answered so far. -/
   idx : ℕ
   /-- Replacement random messages encrypted so far. -/
   usedMsgs : List (List Bool)
 
-private enc_structure encCCAState : CCAState where
-  idx : encUnary,
-  usedMsgs : (encList encBits)
-
-/-- Request and state passed to `ciToCCAHandler`. -/
-private structure CCAHandlerArgs where
-  /-- Encryption oracle query. -/
-  req : PIOracleReq
-  /-- Current handler state. -/
-  state : CCAState
-
-private enc_structure encCCAHandlerArgs : CCAHandlerArgs where
-  req : encPIOracleReq,
-  state : encCCAState
-
-/-- Full input to the `ciToCCAHandler` oracle-PPT certificate. -/
-private structure CCAHandlerInput where
-  /-- Caller parameters and sampled message pool. -/
-  caller : PICaller
-  /-- Oracle query and handler state. -/
-  args : CCAHandlerArgs
-
 private enc_structure encCCAHandlerInput : CCAHandlerInput where
   caller : encPICaller,
-  args : encCCAHandlerArgs
-
-/-- Input to the resource-bound function for the reduction handlers. -/
-private structure PIResourceInput where
-  /-- Caller parameters and sampled message pool. -/
-  caller : PICaller
-  /-- Queried message bits. -/
-  query : List Bool
-
-private enc_structure encPIResourceInput : PIResourceInput where
-  caller : encPICaller,
-  query : encBits
-
-/-- Request and counter state passed to `ciToRandEncForgeHandler`. -/
-private structure RandEncForgeArgs where
-  /-- Encryption oracle query. -/
-  req : PIOracleReq
-  /-- Number of valid encryption queries answered so far. -/
-  idx : ℕ
-
-private enc_structure encRandEncForgeArgs : RandEncForgeArgs where
   req : encPIOracleReq,
-  idx : encUnary
+  idx : encUnary,
+  usedMsgs : (encList encBits)
 
 /-- Full input to the `ciToRandEncForgeHandler` oracle-PPT certificate. -/
 private structure RandEncForgeInput where
   /-- Caller parameters and sampled message pool. -/
   caller : PICaller
-  /-- Oracle query and counter state. -/
-  args : RandEncForgeArgs
+  /-- Encryption oracle query. -/
+  req : PIOracleReq
+  /-- Number of valid encryption queries answered so far. -/
+  idx : ℕ
 
 private enc_structure encRandEncForgeInput : RandEncForgeInput where
   caller : encPICaller,
-  args : encRandEncForgeArgs
-
-private theorem piResourceInput_of_prod :
-    ComputableInPolyTime (fun p : PICaller × List Bool => PIResourceInput.mk p.1 p.2)
-      (encProd encPICaller encBits) encPIResourceInput :=
-  .of_eq fun ⟨_, _⟩ => by simp only [encPIResourceInput_apply, encPIResourceInputFields]
+  req : encPIOracleReq,
+  idx : encUnary
 
 private theorem piCaller_of_prod :
     ComputableInPolyTime (fun p : PICallerParam × List Bool => PICaller.mk p.1 p.2)
@@ -271,14 +231,14 @@ private theorem isOraclePPTOn_ciToCCAInterpret {ctBound : ℕ → ℕ}
           (adversary caller.param.secParam [])).run (0, [])) := by
   have hchunk : ComputableInPolyTime
       (fun p : CCAHandlerInput =>
-        BitString.listRow p.caller.param.secParam p.args.state.idx p.caller.rawBits)
+        BitString.listRow p.caller.param.secParam p.idx p.caller.rawBits)
       encCCAHandlerInput encBits :=
     ComputableInPolyTime.bitsRowWithInput (by fun_prop) (by fun_prop) (by fun_prop)
   have hhandlerStruct : IsOraclePPTOn encCCAHandlerInput
       (encProd encBits (encProd encUnary (encList encBits)))
       (fun p : CCAHandlerInput =>
         ciToCCAHandler p.caller.param.secParam (ctBound p.caller.param.secParam) p.caller.rawBits
-          (p.args.req.tag, p.args.req.msg) (p.args.state.idx, p.args.state.usedMsgs)) := by
+          (p.req.tag, p.req.msg) (p.idx, p.usedMsgs)) := by
     ppt [ciToCCAHandler]
   have hhandler : IsOraclePPTOn
       (encProd encPICaller
@@ -289,15 +249,10 @@ private theorem isOraclePPTOn_ciToCCAInterpret {ctBound : ℕ → ℕ}
           p.2.1 p.2.2) :=
     hhandlerStruct.preprocess (.of_eq
       (f := fun (caller, ((tag, msg), (idx, rs))) =>
-        CCAHandlerInput.mk caller ⟨⟨tag, msg⟩, ⟨idx, rs⟩⟩)
+        CCAHandlerInput.mk caller ⟨tag, msg⟩ idx rs)
       fun (caller, ((tag, msg), (idx, rs))) => by
-        simp only [encCCAHandlerInput_apply, encCCAHandlerInputFields, encCCAHandlerArgs_apply,
-          encCCAHandlerArgsFields, encPIOracleReq_apply, encPIOracleReqFields, encCCAState_apply,
-          encCCAStateFields, encProd_apply])
-  have hresStruct : ComputableInPolyTime
-      (fun p : PIResourceInput => ctBound p.caller.param.secParam + 2 * p.query.length + 4)
-      encPIResourceInput encUnary := by
-    fun_prop
+        simp only [encCCAHandlerInput_apply, encCCAHandlerInputFields, encPIOracleReq_apply,
+          encPIOracleReqFields, encProd_apply])
   apply hadversary.run_interpret_preprocess_open (input := encPICaller)
     (handler := fun caller =>
       ciToCCAHandler caller.param.secParam (ctBound caller.param.secParam) caller.rawBits)
@@ -305,7 +260,7 @@ private theorem isOraclePPTOn_ciToCCAInterpret {ctBound : ℕ → ℕ}
     (initial := fun _ => (0, ([] : List (List Bool))))
     (resources := fun caller query => ctBound caller.param.secParam + 2 * query.length + 4)
     (by fun_prop) hhandler (ComputableInPolyTime.const (0, ([] : List (List Bool))))
-    (fun _ _ => True) (fun _ => trivial) (hresStruct.comp piResourceInput_of_prod)
+    (fun _ _ => True) (fun _ => trivial) (by fun_prop)
   intro caller request state _ result hresult
   unfold ciToCCAHandler at hresult
   split_ifs at hresult with hlenEq
@@ -353,13 +308,13 @@ private theorem isOraclePPTOn_ciToRandEncForgeInterpret {ctBound : ℕ → ℕ}
           (adversary caller.param.secParam [])).run 0) := by
   have hchunk : ComputableInPolyTime
       (fun p : RandEncForgeInput =>
-        BitString.listRow p.caller.param.secParam p.args.idx p.caller.rawBits)
+        BitString.listRow p.caller.param.secParam p.idx p.caller.rawBits)
       encRandEncForgeInput encBits :=
     ComputableInPolyTime.bitsRowWithInput (by fun_prop) (by fun_prop) (by fun_prop)
   have hhandlerStruct : IsOraclePPTOn encRandEncForgeInput (encProd encBits encUnary)
       (fun p : RandEncForgeInput =>
         ciToRandEncForgeHandler p.caller.param.secParam (ctBound p.caller.param.secParam)
-          p.caller.rawBits (p.args.req.tag, p.args.req.msg) p.args.idx) := by
+          p.caller.rawBits (p.req.tag, p.req.msg) p.idx) := by
     ppt [ciToRandEncForgeHandler]
   have hhandler : IsOraclePPTOn
       (encProd encPICaller (encProd (encProd (encFinEnum Unit) encBits) encUnary))
@@ -368,15 +323,10 @@ private theorem isOraclePPTOn_ciToRandEncForgeInterpret {ctBound : ℕ → ℕ}
         ciToRandEncForgeHandler p.1.param.secParam (ctBound p.1.param.secParam)
           p.1.rawBits p.2.1 p.2.2) :=
     hhandlerStruct.preprocess (.of_eq
-      (f := fun (caller, ((tag, msg), idx)) => RandEncForgeInput.mk caller ⟨⟨tag, msg⟩, idx⟩)
+      (f := fun (caller, ((tag, msg), idx)) => RandEncForgeInput.mk caller ⟨tag, msg⟩ idx)
       fun (caller, ((tag, msg), idx)) => by
-        simp only [encRandEncForgeInput_apply, encRandEncForgeInputFields,
-          encRandEncForgeArgs_apply, encRandEncForgeArgsFields, encPIOracleReq_apply,
+        simp only [encRandEncForgeInput_apply, encRandEncForgeInputFields, encPIOracleReq_apply,
           encPIOracleReqFields, encProd_apply])
-  have hresStruct : ComputableInPolyTime
-      (fun p : PIResourceInput => ctBound p.caller.param.secParam + 1)
-      encPIResourceInput encUnary := by
-    fun_prop
   apply hadversary.run_interpret_preprocess_open (input := encPICaller)
     (handler := fun caller =>
       ciToRandEncForgeHandler caller.param.secParam (ctBound caller.param.secParam) caller.rawBits)
@@ -384,7 +334,7 @@ private theorem isOraclePPTOn_ciToRandEncForgeInterpret {ctBound : ℕ → ℕ}
     (initial := fun _ => (0 : ℕ))
     (resources := fun caller _ => ctBound caller.param.secParam + 1)
     (by fun_prop) hhandler (ComputableInPolyTime.const (0 : ℕ))
-    (fun _ _ => True) (fun _ => trivial) (hresStruct.comp piResourceInput_of_prod)
+    (fun _ _ => True) (fun _ => trivial) (by fun_prop)
   intro caller request state _ result hresult
   unfold ciToRandEncForgeHandler at hresult
   split_ifs at hresult

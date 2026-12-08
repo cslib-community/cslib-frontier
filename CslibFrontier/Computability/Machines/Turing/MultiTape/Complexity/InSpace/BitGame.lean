@@ -124,25 +124,6 @@ private enc_structure encGameReg : GameReg logspace where
   stack : encGameStack,
   unit : encUnit
 
-/-- Three-boolean decision record used to test whether to try the second move. -/
-private structure GameDecision where
-  /-- Current move bit. -/
-  move : Bool
-  /-- Value returned by the first child call. -/
-  ret : Bool
-  /-- Whether the existential player moves next. -/
-  player : Bool
-
-private enc_structure encGameDecision : GameDecision where
-  move : encBool,
-  ret : encBool,
-  player : encBool
-
-private instance : Finite GameDecision :=
-  Finite.of_injective (fun q => (q.move, q.ret, q.player)) fun ⟨_, _, _⟩ ⟨_, _, _⟩ h => by
-    cases h
-    rfl
-
 private def gameRegOfTuple : (((Bool × Option Bool) × List Bool) × Unit) → GameReg
   | (((m, r), u), v) => ⟨⟨⟨m, r⟩, u⟩, v⟩
 
@@ -212,8 +193,8 @@ private theorem gameBodyStruct_inSpace {L V P : α × List Bool → Bool} {SL SV
   have hret := encGameFrame_ret_budget hframe
   have hget := budget_optionGetD false hret
   have hc := budget_finite (encC := encBool)
-    (fun q : GameDecision => (q.move == false) && (q.ret != q.player))
-    (encGameDecision_mk_budget hmove hget hPx)
+    (fun (move, ret, player) => (move == false) && (ret != player))
+    (budget_prod hmove (budget_prod hget hPx))
   have hunit : ComputableInSpace (fun _ => ()) (encProd encGameReg encIn) encUnit Bs :=
     budget_const ()
   have hcall (b : Bool) : ComputableInSpace (fun _ => (.inl (b, false) : (Bool × Bool) ⊕ Bool))

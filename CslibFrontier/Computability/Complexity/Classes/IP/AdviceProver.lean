@@ -169,27 +169,19 @@ theorem acceptProb_ofHistoryFun {V : WordOracleComp Unit Bool} {t : ℕ} {x : Li
 
 /-! ### The replay is polynomial-time -/
 
-/-- Advice word and per-reply truncation bound for deterministic prover replay. -/
-private structure AdviceParams where
+/-- Fixed parameters carried across a deterministic replay fold. -/
+private structure DirectParams where
+  /-- Unary step count (equal to coin length). -/
+  steps : ℕ
   /-- Advice bit string supplied to the prover. -/
   advice : List Bool
   /-- Unary truncation length for prover replies. -/
   replyBound : ℕ
 
-private enc_structure encAdviceParams : AdviceParams where
-  advice : encBits,
-  replyBound : encUnary
-
-/-- Fixed parameters carried across a deterministic replay fold. -/
-private structure DirectParams where
-  /-- Unary step count (equal to coin length). -/
-  steps : ℕ
-  /-- Advice word and reply length bound. -/
-  adviceParams : AdviceParams
-
 private enc_structure encDirectParams : DirectParams where
   steps : encUnary,
-  adviceParams : encAdviceParams
+  advice : encBits,
+  replyBound : encUnary
 
 /-- Step context pairing fixed replay parameters with the current machine state and history. -/
 private structure DirectStepCtx (k : ℕ) (Control : Type) where
@@ -205,27 +197,19 @@ private structure DirectStepInput (k : ℕ) (Control : Type) where
   /-- Next coin bit. -/
   coin : Bool
 
-/-- Coins and advice word paired as the tail of a replay input. -/
-private structure ReplayTail where
+/-- Full input to the deterministic replay: verifier input, coins, and advice word. -/
+private structure ReplayInput where
+  /-- Verifier input word. -/
+  input : List Bool
   /-- Random coin string. -/
   coins : List Bool
   /-- Advice bit string. -/
   advice : List Bool
 
-private enc_structure encReplayTail : ReplayTail where
-  coins : encBits,
-  advice : encBits
-
-/-- Full input to the deterministic replay: verifier input, coins, and advice word. -/
-private structure ReplayInput where
-  /-- Verifier input word. -/
-  input : List Bool
-  /-- Coin string and advice word. -/
-  tail : ReplayTail
-
 private enc_structure encReplayInput : ReplayInput where
   input : encBits,
-  tail : encReplayTail
+  coins : encBits,
+  advice : encBits
 
 section PolyTime
 
@@ -296,16 +280,14 @@ private theorem computableInPolyTime_directStep :
     ComputableInPolyTime
       (fun p : DirectStepInput k Control =>
         directStep M
-          (fun h q => (G (p.ctx.params.adviceParams.advice, (h, q))).take
-            p.ctx.params.adviceParams.replyBound)
+          (fun h q => (G (p.ctx.params.advice, (h, q))).take p.ctx.params.replyBound)
           p.ctx.params.steps p.ctx.state p.coin)
       encDirectStepInput (encProd encFiniteConfig encHistory) := by
   unfold directStep
   refine ComputableInPolyTime.finite_cases
     (tag := fun p : DirectStepInput k Control => instruction M p.ctx.state.1 p.coin)
     (branch := fun tag p => directBranch
-      (fun h q => (G (p.ctx.params.adviceParams.advice, (h, q))).take
-        p.ctx.params.adviceParams.replyBound)
+      (fun h q => (G (p.ctx.params.advice, (h, q))).take p.ctx.params.replyBound)
       p.ctx.params.steps tag p.ctx.state)
     (tagEncoding := encFinite (Option (MultiTapeMachine.Action k Bool Control Unit))) ?_ ?_
   · have _ := computableInPolyTime_instruction M
@@ -316,7 +298,7 @@ private theorem computableInPolyTime_directStep_foldl :
     ComputableInPolyTime
       (fun ((par, s), b) =>
         directStep M
-          (fun h q => (G (par.adviceParams.advice, (h, q))).take par.adviceParams.replyBound)
+          (fun h q => (G (par.advice, (h, q))).take par.replyBound)
           par.steps s b)
       (encProd (encProd encDirectParams (encProd encFiniteConfig encHistory)) encBool)
       (encProd encFiniteConfig encHistory) :=
@@ -329,8 +311,8 @@ private theorem computableInPolyTime_directStep_foldl :
 private theorem computableInPolyTime_directRunState_struct (ρ : Polynomial ℕ) :
     ComputableInPolyTime (fun p : ReplayInput =>
       directRunState M
-        (fun h q => (G (p.tail.advice, (h, q))).take (ρ.eval p.input.length))
-        p.input p.tail.coins)
+        (fun h q => (G (p.advice, (h, q))).take (ρ.eval p.input.length))
+        p.input p.coins)
       encReplayInput (encProd encFiniteConfig encHistory) := by
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Unit)
   have _ : ComputableInPolyTime (fun p : ReplayInput => ρ.eval p.input.length)
@@ -338,16 +320,16 @@ private theorem computableInPolyTime_directRunState_struct (ρ : Polynomial ℕ)
   unfold directRunState
   refine (ComputableInPolyTime.foldlWith_spec
     (par := fun p : ReplayInput =>
-      DirectParams.mk p.tail.coins.length ⟨p.tail.advice, ρ.eval p.input.length⟩)
-    (list := fun p => p.tail.coins)
+      DirectParams.mk p.coins.length p.advice (ρ.eval p.input.length))
+    (list := fun p => p.coins)
     (init := fun p => (MultiTapeMachine.FiniteConfig.init M.initial p.input, ([] : History)))
     (step := fun par s b =>
       directStep M
-        (fun h q => (G (par.adviceParams.advice, (h, q))).take par.adviceParams.replyBound)
+        (fun h q => (G (par.advice, (h, q))).take par.replyBound)
         par.steps s b)
     (encP := encDirectParams) (encA := encBool) (encL := encBits)
     (by fun_prop) (by fun_prop) (by fun_prop) (computableInPolyTime_directStep_foldl M hG)
-    (fun p consumed s => DirectInv p.input.length consumed.length p.tail.coins.length
+    (fun p consumed s => DirectInv p.input.length consumed.length p.coins.length
       (ρ.eval p.input.length) s)
     (fun p => directInv_init _ _ _ _)
     (fun p consumed s b _ hs => by
@@ -361,16 +343,15 @@ private theorem computableInPolyTime_directRunState_struct (ρ : Polynomial ℕ)
     (fun p consumed s hprefix hs => ?_)).1
   obtain ⟨hspace, hlen, hent⟩ := hs
   have hcfg := hcf _ _ _ _ hspace
-  have hcons : consumed.length ≤ p.tail.coins.length := hprefix.length_le
+  have hcons : consumed.length ≤ p.coins.length := hprefix.length_le
   have hhist := length_encList_le (encProd encBits encBits) s.2
     (b := 2 * consumed.length + 2 * ρ.eval p.input.length + 2) (fun e he => by
       simp only [length_encProd, encBits_apply]
       have := hent e he
       lia)
   have hL : (encReplayInput p).length =
-      2 * p.input.length + 1 + (2 * p.tail.coins.length + 1 + p.tail.advice.length) := by
-    simp only [encReplayInput_apply, encReplayInputFields, encReplayTail_apply,
-      encReplayTailFields, length_encProd, encBits_apply]
+      2 * p.input.length + 1 + (2 * p.coins.length + 1 + p.advice.length) := by
+    simp only [encReplayInput_apply, encReplayInputFields, length_encProd, encBits_apply]
   have hs : (encProd encFiniteConfig encHistory s).length =
       2 * (encFiniteConfig s.1).length + 1 + (encHistory s.2).length := by
     simp
@@ -389,16 +370,15 @@ theorem computableInPolyTime_directRunState (ρ : Polynomial ℕ) :
       directRunState M (fun h q => (G (p.2.2, (h, q))).take (ρ.eval p.1.length)) p.1 p.2.1)
       (encProd encBits (encProd encBits encBits)) (encProd encFiniteConfig encHistory) :=
   (computableInPolyTime_directRunState_struct M hG ρ).comp (.of_eq
-    (f := fun (x, r, w) => ReplayInput.mk x ⟨r, w⟩)
+    (f := fun (x, r, w) => ReplayInput.mk x r w)
     fun (x, r, w) => by
-      simp only [encReplayInput_apply, encReplayInputFields, encReplayTail_apply,
-        encReplayTailFields, encProd_apply])
+      simp only [encReplayInput_apply, encReplayInputFields, encProd_apply])
 
 private theorem computableInPolyTime_directRun_accept (ρ : Polynomial ℕ) :
     ComputableInPolyTime (fun p : ReplayInput =>
       decide ((directRun M
-        (fun h q => (G (p.tail.advice, (h, q))).take (ρ.eval p.input.length))
-        p.input p.tail.coins).tapes.output = [true]))
+        (fun h q => (G (p.advice, (h, q))).take (ρ.eval p.input.length))
+        p.input p.coins).tapes.output = [true]))
       encReplayInput encBool := by
   have _ := computableInPolyTime_directRunState_struct M hG ρ
   polytime [directRun]
@@ -466,16 +446,9 @@ theorem mem_MA_of_adviceProver {verifier : α → WordOracleComp Unit Bool}
   · have hAcc := Interaction.computableInPolyTime_directRun_accept M hG ρ
     have _ : ComputableInPolyTime (fun z : α × List Bool => enc z.1) (encProd enc encBits)
         encBits := (ComputableInPolyTime.fst enc encBits).encoding_comp
-    have hprep : ComputableInPolyTime
-        (fun z : α × List Bool =>
-          Interaction.ReplayInput.mk (enc z.1)
-            ⟨z.2.drop (N.eval (enc z.1).length),
-              undelimit (z.2.take (N.eval (enc z.1).length))⟩)
-        (encProd enc encBits) Interaction.encReplayInput :=
-      Interaction.encReplayInput_mk_polyTime (by polytime)
-        (Interaction.encReplayTail_mk_polyTime (by polytime) (by polytime))
     rw [hVdef]
-    exact hAcc.comp hprep
+    exact hAcc.comp
+      (Interaction.encReplayInput_mk_polyTime (by polytime) (by polytime) (by polytime))
   · obtain ⟨w, hw, hρw, hacc⟩ := hcomplete a ha
     have hlen : (BitString.padWord (ℓ.eval (enc a).length) w).length = N.eval (enc a).length := by
       rw [BitString.length_padWord hw, hN]

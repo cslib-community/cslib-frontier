@@ -7,15 +7,18 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Private `enc_structure` word-preservation tests require access to private definitions.
+-- Narrow `import all` solely to verify that the private `enc_structure` encodings
+-- `encGameFrame`, `encGameStack`, and `encGameReg` (on private structures `GameFrame`,
+-- `GameStack`, and `GameReg`) in `InSpace.BitGame` match their former nested `encProd` layouts
+-- bit-for-bit.
 import all CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitGame
 
 /-!
 # Encoding word-preservation tests for `InSpace.BitGame`
 
-Checks that the `enc_structure` encodings introduced for the bit-game recursion frame, stack,
-register, and decision records produce bit-for-bit identical words to their former nested `encProd`
-tuple encodings.
+Checks that the private `enc_structure` encodings `encGameFrame`, `encGameStack`, and `encGameReg`
+(for `GameFrame`, `GameStack`, and `GameReg`) produce bit-for-bit identical words to their former
+nested `encProd` tuple encodings.
 -/
 
 namespace Turing.MultiTapeTM.ComputableInSpace
@@ -32,9 +35,5 @@ example (move : Bool) (ret : Option Bool) (moves : List Bool) (u : Unit) :
     encGameReg ⟨⟨⟨move, ret⟩, moves⟩, u⟩ =
       encProd (encProd (encProd encBool (encSilentOption encBool)) (encList encBool)) encUnit
         (((move, ret), moves), u) := rfl
-
-example (move ret player : Bool) :
-    encGameDecision ⟨move, ret, player⟩ =
-      encProd encBool (encProd encBool encBool) (move, (ret, player)) := rfl
 
 end Turing.MultiTapeTM.ComputableInSpace

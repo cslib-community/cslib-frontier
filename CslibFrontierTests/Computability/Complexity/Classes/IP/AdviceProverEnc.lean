@@ -7,47 +7,45 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Private `enc_structure` word-preservation tests require access to private definitions.
+-- Narrow `import all` solely to verify that the private `enc_structure` encodings
+-- `encDirectParams`, `encDirectStepCtx`, `encDirectStepInput`, and `encReplayInput` (on private
+-- structures `DirectParams`, `DirectStepCtx`, `DirectStepInput`, and `ReplayInput`) in
+-- `Classes.IP.AdviceProver` match their former nested `encProd` layouts bit-for-bit.
 import all CslibFrontier.Computability.Complexity.Classes.IP.AdviceProver
 
 /-!
 # Encoding word-preservation tests for `Classes.IP.AdviceProver`
 
-Checks that the `enc_structure` encodings introduced for the advice-prover replay parameters,
-step context, step input, and replay input records produce bit-for-bit identical words to their
-former nested `encProd` tuple encodings.
+Checks that the private `enc_structure` encodings `encDirectParams`, `encDirectStepCtx`,
+`encDirectStepInput`, and `encReplayInput` (for `DirectParams`, `DirectStepCtx`, `DirectStepInput`,
+and `ReplayInput`) produce bit-for-bit identical words to their former nested `encProd` tuple
+encodings.
 -/
 
 namespace Cslib.Complexity.Interaction
 
 open _root_.Turing _root_.Turing.MultiTapeTM
 
-example (advice : List Bool) (replyBound : ℕ) :
-    encAdviceParams ⟨advice, replyBound⟩ = encProd encBits encUnary (advice, replyBound) := rfl
-
 example (steps : ℕ) (advice : List Bool) (replyBound : ℕ) :
-    encDirectParams ⟨steps, ⟨advice, replyBound⟩⟩ =
+    encDirectParams ⟨steps, advice, replyBound⟩ =
       encProd encUnary (encProd encBits encUnary) (steps, (advice, replyBound)) := rfl
 
 example {k : ℕ} {Control : Type} [Finite Control]
     (steps : ℕ) (advice : List Bool) (replyBound : ℕ) (s : AdviceState k Control) :
-    encDirectStepCtx ⟨⟨steps, ⟨advice, replyBound⟩⟩, s⟩ =
+    encDirectStepCtx ⟨⟨steps, advice, replyBound⟩, s⟩ =
       encProd (encProd encUnary (encProd encBits encUnary))
         (encProd encFiniteConfig encHistory)
         ((steps, (advice, replyBound)), s) := rfl
 
 example {k : ℕ} {Control : Type} [Finite Control]
     (steps : ℕ) (advice : List Bool) (replyBound : ℕ) (s : AdviceState k Control) (coin : Bool) :
-    encDirectStepInput ⟨⟨⟨steps, ⟨advice, replyBound⟩⟩, s⟩, coin⟩ =
+    encDirectStepInput ⟨⟨⟨steps, advice, replyBound⟩, s⟩, coin⟩ =
       encProd (encProd (encProd encUnary (encProd encBits encUnary))
         (encProd encFiniteConfig encHistory)) encBool
         (((steps, (advice, replyBound)), s), coin) := rfl
 
-example (coins advice : List Bool) :
-    encReplayTail ⟨coins, advice⟩ = encProd encBits encBits (coins, advice) := rfl
-
 example (input coins advice : List Bool) :
-    encReplayInput ⟨input, ⟨coins, advice⟩⟩ =
+    encReplayInput ⟨input, coins, advice⟩ =
       encProd encBits (encProd encBits encBits) (input, (coins, advice)) := rfl
 
 end Cslib.Complexity.Interaction

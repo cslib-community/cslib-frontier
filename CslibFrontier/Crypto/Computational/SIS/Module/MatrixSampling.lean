@@ -130,49 +130,26 @@ private enc_structure encCellStep : CellStep where
   step : encRowStep,
   col : encUnary
 
-/-- Ring degree and binary modulus for a negacyclic rotation residue lookup. -/
-private structure RotMod where
+/-- Full input to `rotationResidue`: ring degree, modulus, polynomial coefficients, and
+within-block row and column indices. -/
+private structure RotInput where
   /-- Unary ring degree. -/
   deg : ℕ
   /-- Binary modulus. -/
   modulus : ℕ
-
-private enc_structure encRotMod : RotMod where
-  deg : encUnary,
-  modulus : encNat
-
-/-- Within-block row and column indices for a negacyclic rotation residue lookup. -/
-private structure RotIdx where
+  /-- Binary polynomial coefficients. -/
+  coeffs : List ℕ
   /-- Row index modulo the ring degree. -/
   row : ℕ
   /-- Column index modulo the ring degree. -/
   col : ℕ
 
-private enc_structure encRotIdx : RotIdx where
+private enc_structure encRotInput : RotInput where
+  deg : encUnary,
+  modulus : encNat,
+  coeffs : (encList encNat),
   row : encUnary,
   col : encUnary
-
-/-- Polynomial coefficients paired with within-block row and column indices. -/
-private structure RotQuery where
-  /-- Binary polynomial coefficients. -/
-  coeffs : List ℕ
-  /-- Within-block coordinates. -/
-  idx : RotIdx
-
-private enc_structure encRotQuery : RotQuery where
-  coeffs : (encList encNat),
-  idx : encRotIdx
-
-/-- Full input to `rotationResidue`. -/
-private structure RotInput where
-  /-- Ring degree and binary modulus. -/
-  mod : RotMod
-  /-- Polynomial coefficients and within-block coordinates. -/
-  query : RotQuery
-
-private enc_structure encRotInput : RotInput where
-  mod : encRotMod,
-  query : encRotQuery
 
 private def rotationResidue (n q : ℕ) (a : List ℕ) (r s : ℕ) : ℕ :=
   let value : ℤ := (a.getD (if s ≤ r then r - s else n + r - s) 0 : ℕ)
@@ -180,8 +157,7 @@ private def rotationResidue (n q : ℕ) (a : List ℕ) (r s : ℕ) : ℕ :=
 
 private theorem rotationResidue_polyTime :
     ComputableInPolyTime
-      (fun a : RotInput =>
-        rotationResidue a.mod.deg a.mod.modulus a.query.coeffs a.query.idx.row a.query.idx.col)
+      (fun a : RotInput => rotationResidue a.deg a.modulus a.coeffs a.row a.col)
       encRotInput encNat := by
   fun_prop [rotationResidue]
 
@@ -197,11 +173,11 @@ private theorem expandedRows_polyTime :
       encExpandInput (encList (encList encNat)) := by
   have hpre : ComputableInPolyTime
       (fun p : CellStep =>
-        RotInput.mk ⟨p.step.input.params.shape.deg, p.step.input.params.modulus⟩
-          ⟨(p.step.input.coeffs.getD (p.step.row / p.step.input.params.shape.deg) []).getD
-              (p.col / p.step.input.params.shape.deg) [],
-            ⟨p.step.row % p.step.input.params.shape.deg,
-              p.col % p.step.input.params.shape.deg⟩⟩)
+        RotInput.mk p.step.input.params.shape.deg p.step.input.params.modulus
+          ((p.step.input.coeffs.getD (p.step.row / p.step.input.params.shape.deg) []).getD
+            (p.col / p.step.input.params.shape.deg) [])
+          (p.step.row % p.step.input.params.shape.deg)
+          (p.col % p.step.input.params.shape.deg))
       encCellStep encRotInput := by
     fun_prop
   have hpack : ComputableInPolyTime

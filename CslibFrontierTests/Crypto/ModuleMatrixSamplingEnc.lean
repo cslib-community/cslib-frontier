@@ -7,15 +7,21 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Private `enc_structure` word-preservation tests require access to private definitions.
+-- Narrow `import all` solely to verify that the private `enc_structure` encodings
+-- `encBlockGrid`, `encModuleShape`, `encMatrixParams`, `encSamplerParams`, `encExpandInput`,
+-- `encRowStep`, `encCellStep`, and `encRotInput` (on private structures `BlockGrid`,
+-- `ModuleShape`, `MatrixParams`, `SamplerParams`, `ExpandInput`, `RowStep`, `CellStep`, and
+-- `RotInput`) in `SIS.Module.MatrixSampling` match their `encProd` layouts bit-for-bit.
 import all CslibFrontier.Crypto.Computational.SIS.Module.MatrixSampling
 
 /-!
 # Encoding word-preservation tests for `SIS.Module.MatrixSampling`
 
-Checks that the `enc_structure` encodings introduced for the structured module-matrix expansion
-and sampling helper records produce bit-for-bit identical words to their former nested `encProd`
-tuple encodings.
+Checks that the private `enc_structure` encodings `encBlockGrid`, `encModuleShape`,
+`encMatrixParams`, `encSamplerParams`, `encExpandInput`, `encRowStep`, `encCellStep`, and
+`encRotInput` (for `BlockGrid`, `ModuleShape`, `MatrixParams`, `SamplerParams`, `ExpandInput`,
+`RowStep`, `CellStep`, and `RotInput`) produce bit-for-bit identical words to their `encProd`
+tuple layouts.
 -/
 
 namespace Cslib.Crypto
@@ -52,20 +58,9 @@ example (inp : ExpandInput) (row col : ℕ) :
     encCellStep ⟨⟨inp, row⟩, col⟩ =
       encProd (encProd encExpandInput encUnary) encUnary ((inp, row), col) := rfl
 
-example (deg modulus : ℕ) :
-    encRotMod ⟨deg, modulus⟩ = encProd encUnary encNat (deg, modulus) := rfl
-
-example (row col : ℕ) :
-    encRotIdx ⟨row, col⟩ = encProd encUnary encUnary (row, col) := rfl
-
-example (coeffs : List ℕ) (row col : ℕ) :
-    encRotQuery ⟨coeffs, ⟨row, col⟩⟩ =
-      encProd (encList encNat) (encProd encUnary encUnary) (coeffs, (row, col)) := rfl
-
 example (deg modulus : ℕ) (coeffs : List ℕ) (row col : ℕ) :
-    encRotInput ⟨⟨deg, modulus⟩, ⟨coeffs, ⟨row, col⟩⟩⟩ =
-      encProd (encProd encUnary encNat)
-        (encProd (encList encNat) (encProd encUnary encUnary))
-        ((deg, modulus), (coeffs, (row, col))) := rfl
+    encRotInput ⟨deg, modulus, coeffs, row, col⟩ =
+      encProd encUnary (encProd encNat (encProd (encList encNat) (encProd encUnary encUnary)))
+        (deg, (modulus, (coeffs, (row, col)))) := rfl
 
 end Cslib.Crypto
