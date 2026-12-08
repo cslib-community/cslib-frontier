@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Estimates
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.RowFunctionMoment
 
 /-!
 # The shape of the tables

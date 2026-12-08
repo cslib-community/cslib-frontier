@@ -57,12 +57,15 @@ slice at `[10, 16)` (`packedWords 16 4 16 = 6`), and scratch slice at `[18, 22)`
 @[expose] noncomputable def tabInitState : Memory.State :=
   (Memory.spec 0).clientState ⟨baseMem, 26⟩ (initClmulTabGenProg ((⟨10, 2, 16⟩, 0), 2 ^ 4))
 
-private theorem baseMem_wellFormed : Memory.WellFormed 16 ⟨baseMem, 26⟩ :=
+/-- `baseMem` on `[0, 26)` satisfies `Memory.WellFormed 16`. -/
+theorem baseMem_wellFormed : Memory.WellFormed 16 ⟨baseMem, 26⟩ :=
   ⟨by decide, fun a => by
     dsimp only [Fits, baseMem]
     split_ifs <;> decide⟩
 
-private theorem tabInitState_spec :
+/-- Initial `ClmulTabRep 10 2 16`, frontier, well-formedness, and untouched-cell specification
+for `tabInitState`. -/
+theorem tabInitState_spec :
     ClmulTabRep 10 2 16 tabInitState.mem ∧ tabInitState.frontier = 26 ∧
     Memory.WellFormed 16 tabInitState ∧
     (∀ a < 26, ¬(10 ≤ a ∧ a < 16) → tabInitState.mem a = baseMem a) := by
@@ -76,7 +79,9 @@ private theorem tabInitState_spec :
   simp only [Set.mem_Ico, hpk]
   omega
 
-private theorem trinomial_witness_valid {kDeg sOut : ℕ} (hk : kDeg ≤ 2) (hs : sOut < 16) :
+/-- Concrete `TrinomialParamsValid 16 77 1` witness on `tabInitState` for `kDeg ≤ 2` and
+`sOut < 16`. -/
+theorem trinomial_witness_valid {kDeg sOut : ℕ} (hk : kDeg ≤ 2) (hs : sOut < 16) :
     let tp : TrinomialEvalParams := ⟨16, 1, 13, 10, 2, 18, 1, 3, kDeg, sOut⟩
     TrinomialParamsValid 16 77 1 tp tabInitState := by
   intro tp
@@ -113,7 +118,8 @@ private theorem trinomial_witness_valid {kDeg sOut : ℕ} (hk : kDeg ≤ 2) (hs 
     rw [hpk18]
     decide
 
-private theorem trinomialPolyHash_deg2_val {U sOut : ℕ} (θ : Fin 2 → Fin (2 ^ 6)) (z : Fin U)
+/-- Explicit degree-2 evaluation formula for `trinomialPolyHash 1 2 U sOut θ z`. -/
+theorem trinomialPolyHash_deg2_val {U sOut : ℕ} (θ : Fin 2 → Fin (2 ^ 6)) (z : Fin U)
     (hz : z.val < 2 ^ 6) :
     (trinomialPolyHash 1 2 U sOut θ z).val =
       (reduceTrinomialCode 1 (clmul (θ 1).val z.val) ^^^ (θ 0).val) &&& (2 ^ sOut - 1) := by
@@ -128,7 +134,8 @@ private theorem trinomialPolyHash_deg2_val {U sOut : ℕ} (θ : Fin 2 → Fin (2
     add_comm, TrinomialField.val_equivFin_add, TrinomialField.val_equivFin_mul]
   simp only [Equiv.apply_symm_apply, TrinomialField.val_equivFin_mk_polyOfCode 1 hz]
 
-private theorem extractSeed_k2_val :
+/-- Ground-term values `(29, 4)` of the degree-2 seed extracted from `tabInitState`. -/
+theorem extractSeed_k2_val :
     let hdeg : 2 * 3 * 1 = 2 * 3 ^ 1 := rfl
     let θ := extractTrinomialSeed 1 13 1 3 2 1 16 hdeg tabInitState.mem
     (θ 0).val = 29 ∧ (θ 1).val = 4 := by
@@ -145,6 +152,14 @@ private theorem extractSeed_k2_val :
   dsimp only [θ]
   rw [hcon]
   constructor <;> decide
+
+/-- Concrete degree-2 polynomial evaluation at `z = 5` yielding `9`. -/
+theorem eval_poly_5_eq_9 :
+    (reduceTrinomialCode 1 (clmul 4 5) ^^^ 29) &&& (2 ^ 4 - 1) = 9 := by
+  change (reduceTrinomialCode 1 (clmul 4 5) ^^^ 29) &&& 15 = 9
+  rw [clmul_step, show (5 >>> 1) = 2 from rfl, clmul_step, show (2 >>> 1) = 1 from rfl,
+    clmul_step, show (1 >>> 1) = 0 from rfl, clmul_zero_right]
+  decide
 
 private theorem extractSeed_k1_0 :
     let hdeg : 2 * 3 * 1 = 2 * 3 ^ 1 := rfl
@@ -244,10 +259,7 @@ theorem test_trinomial_eval_boundaries_and_nonzero :
     simp only [clmul_zero_right]
     decide
   · rw [cz5.2.2.2.2.2, trinomialPolyHash_deg2_val _ _ (by decide), hθ0, hθ1]
-    change (reduceTrinomialCode 1 (clmul 4 5) ^^^ 29) &&& 15 = 9
-    rw [clmul_step, show (5 >>> 1) = 2 from rfl, clmul_step, show (2 >>> 1) = 1 from rfl,
-      clmul_step, show (1 >>> 1) = 0 from rfl, clmul_zero_right]
-    decide
+    exact eval_poly_5_eq_9
 
 /-- Native `ExecWithin 16` (`¬ReadsWidth`, `y ≠ x`) certification via
 `realizes_evalTrinomialGen` on `(tpK2, 5)`. -/

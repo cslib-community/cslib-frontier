@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # Amplifying lower bounds by means of self-reducibility

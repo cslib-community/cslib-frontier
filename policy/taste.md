@@ -113,15 +113,18 @@ rule 4).
 
 ## Check Lean junk values at boundaries
 
-Lean totalizes partial operations with conventional values—`x / 0 = 0`, `sSup ∅ = 0`, off-support
-`0`, truncated `ℕ` subtraction (`a - b = 0` for `a ≤ b`), `Real.log 0 = 0`—and allows degenerate
-parameter ranges such as `α ≤ 0`, `ρ < 1`, `δ ≤ 0` or `k < 2`. Check every new definition and
-statement at these boundaries: a theorem that compiles only because a junk value makes an
-inequality or equality hold trivially (or masks a missing positivity or nonemptiness hypothesis)
-misstates the mathematics. Prefer a stronger codomain (`ℝ≥0∞`, `ℕ∞`, `Option`), a division-free
-predicate or an explicit domain hypothesis over arbitrary default outputs, or verify that the
-boundary case matches the intended mathematical meaning (#7841, #9816, #9826, #9829, #9882, #9883,
-#9884, #10328).
+Lean totalizes partial operations with conventional values—`x / 0 = 0`, `sSup ∅ = 0`, `sInf ∅ = 0`
+on `ℕ`, off-support `0`, truncated `ℕ` subtraction (`a - b = 0` for `a ≤ b`),
+`Real.log 0 = 0`—and allows degenerate parameter ranges such as `α ≤ 0`, `ρ < 1`, `δ ≤ 0` or
+`k < 2`. Check every new definition and statement at these boundaries: a theorem that compiles
+only because a junk value makes an inequality or equality hold trivially (or masks a missing
+positivity or nonemptiness hypothesis) misstates the mathematics. Prefer a stronger codomain
+(`ℝ≥0∞`, `ℕ∞`, `Option`), a division-free predicate or an explicit domain hypothesis over
+arbitrary default outputs, or verify that the boundary case matches the intended mathematical
+meaning (#7841, #9816, #9826, #9829, #9882, #9883, #9884, #10328). In particular, for an infimum
+over `ℕ` (`sInf {k : ℕ | ...}`), return `ℕ∞` (`⨅`) unless nonemptiness is proved for every
+admitted input (including dual or transposed uses)—otherwise infeasible instances silently return
+`0`, indistinguishable from cost `0` (#12134).
 
 ## Words match what is proved
 

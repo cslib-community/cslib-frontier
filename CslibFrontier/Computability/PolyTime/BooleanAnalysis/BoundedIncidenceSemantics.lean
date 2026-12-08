@@ -107,11 +107,11 @@ Given `inp : BranchEvalInput` with `(n', k')`, `(b, w, M', β)`, `(r, Q, R, A₀
   Proposition 5.3, and Appendix B.2–B.3.
 -/
 
-@[expose] public section
-
 namespace Cslib.Complexity.SubexponentialSAT.SparsePolyCounter
 
 open Finset Cslib Cslib.BitString Cslib.Complexity Cslib.GenericRAM Cslib.LinearAlgebra
+
+@[expose] public section
 
 /-! ### 1. Entry Guard, Clamped Parameters, and Stage-1/Stage-2 Helpers -/
 
@@ -403,6 +403,10 @@ theorem evalBoundedIncidenceBranch_le_two_pow (inp : BranchEvalInput) :
   · exact Nat.zero_le _
   · exact Nat.min_le_left _ _
 
+end
+
+public section
+
 /-! ### 3. Stage-1 Parameter Unclamping and `ReplacementDesignData` Refinement -/
 
 section Stage1
@@ -460,7 +464,8 @@ theorem validBranchEvalParams_prepare_of_feasible {N₀_branch n' : ℕ}
   exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hF.one_le_n, hF.two_le_numGroups⟩, hF.one_le_rowBound⟩,
     hF.rowBound_lt_numNodes⟩, hQn⟩, hrn⟩, hIR⟩, haux⟩, hchk.1.1.2⟩, hchk.1.2⟩, le_rfl⟩
 
-private theorem listScopeFamily_map_equationVars (n' : ℕ) (eqs' : List (List (List ℕ)))
+/-- The list scope of the `f`-th mapped equation equals the `Finset` equation scope of `eqs'[f]`. -/
+theorem listScopeFamily_map_equationVars (n' : ℕ) (eqs' : List (List (List ℕ)))
     (f : Fin eqs'.length) :
     listScopeFamily n' (eqs'.map equationVars)
         ⟨f.val, by simp only [List.length_map]; exact f.isLt⟩ =
@@ -743,67 +748,6 @@ theorem exists_refines_prepare_of_feasible {N₀_branch n' : ℕ} {eqs' : List (
     Nat.min_eq_right hA₀n, Nat.min_eq_right haux]
   exact ⟨hQn, hRn, hrn, hA₀n, haux, hshape, D, href, hmeas_len, hrmeas_le⟩
 
-private theorem groupMeasurementMatrices_spec {n' D_cap Q r A₀ R : ℕ}
-    (augScopes sv ss : List (List ℕ)) (hr : 1 ≤ r) (hD_cap : r ^ (2 * Q) ≤ D_cap)
-    (t : Fin Q) (g : Fin r) :
-    let data := buildReplacementDesignData n' D_cap Q r A₀ R augScopes sv ss
-    let Vg := (data.varGroups.getD t.val []).getD g.val []
-    let Ctg := (data.groupMeasurementMatrices.getD t.val []).getD g.val []
-    (∀ w ∈ Vg, w < n') ∧ Ctg.length = data.measurementMatrix.length ∧
-      ∀ row ∈ Ctg, row.length = Vg.length ∧ (row.map Int.natAbs).sum ≤ r ^ (2 * Q) := by
-  intro data Vg Ctg
-  let varScheds := normalizeVarSchedules n' Q r sv
-  have hVg_eq : Vg = CopyPlacement.varGroupList varScheds t.val g.val := by
-    dsimp only [Vg, data, buildReplacementDesignData, varScheds]
-    rw [List.getD_map_range _ [] t.isLt, List.getD_map_range _ [] g.isLt]
-  have hVg_lt : ∀ w ∈ Vg, w < n' := fun w hw => by
-    rw [hVg_eq, CopyPlacement.mem_varGroupList] at hw
-    simpa only [varScheds, length_normalizeVarSchedules] using hw.1
-  have hVg_nodup : Vg.Nodup := by
-    rw [hVg_eq]
-    exact CopyPlacement.nodup_varGroupList varScheds t.val g.val
-  have hCtg_eq : Ctg = CopyPlacement.restrictGroupColumns Vg data.measurementMatrix := by
-    dsimp only [Ctg, data, buildReplacementDesignData]
-    rw [List.map_map, List.getD_map_range _ [] t.isLt, Function.comp_apply, List.map_map,
-      List.getD_map_range _ [] g.isLt, Function.comp_apply, ← hVg_eq]
-  refine ⟨hVg_lt, ?_, fun row hrow => ?_⟩
-  · rw [hCtg_eq, CopyPlacement.restrictGroupColumns, List.length_map]
-  · rw [hCtg_eq, CopyPlacement.restrictGroupColumns, List.mem_map] at hrow
-    obtain ⟨fullRow, hfull, rfl⟩ := hrow
-    refine ⟨List.length_map _,
-      (CopyPlacement.sum_natAbs_restrictGroupRow_le hVg_nodup fullRow).trans ?_⟩
-    dsimp only [data, buildReplacementDesignData] at hfull
-    rw [CopyPlacement.pullbackMeasurementMatrix, List.mem_flatMap] at hfull
-    obtain ⟨c, _, hfull_map⟩ := hfull
-    obtain ⟨auxRow, haux, rfl⟩ := List.mem_map.mp hfull_map
-    have haux_abs : ∀ z ∈ auxRow, |z| ≤ 1 := fun z hz =>
-      abs_mem_auxMeasurementRowsBounded_le_one haux hz
-    rw [auxMeasurementRowsBounded_eq_auxMeasurementRows hD_cap] at haux
-    have haux_len : auxRow.length = r ^ (2 * Q) :=
-      (isTableShape_auxMeasurementRows Q r A₀ R).2 auxRow haux
-    let labels := incidenceLabelsList n' Q r augScopes sv ss
-    have hpls_nodup : ((CopyPlacement.fiberRanks labels).zip labels).Nodup :=
-      CopyPlacement.nodup_zip_fiberRanks labels
-    have hpls_lt : ∀ p ∈ (CopyPlacement.fiberRanks labels).zip labels, p.2 < auxRow.length := by
-      intro p hp
-      obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem hp
-      have hl : idx < labels.length := by
-        simpa only [List.length_zip, CopyPlacement.length_fiberRanks, Nat.min_self] using hidx
-      let l := labels[idx]
-      have hmem : l ∈ incidenceLabelsList n' Q r augScopes sv ss := List.getElem_mem hl
-      rw [haux_len, List.getElem_zip]
-      rw [incidenceLabelsList_eq_ofFn hr] at hmem
-      obtain ⟨i, hi_eq⟩ := List.mem_ofFn.mp hmem
-      change l < r ^ (2 * Q)
-      rw [← hi_eq]
-      exact encodeAuxLabel_lt _
-    have haux_sum := List.sum_le_length_nsmul (auxRow.map Int.natAbs) 1 fun _ hz => by
-      obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hz
-      exact Int.ofNat_le.mp (Int.natCast_natAbs y ▸ haux_abs y hy)
-    rw [List.length_map, smul_eq_mul, mul_one] at haux_sum
-    exact (CopyPlacement.sum_natAbs_pullbackMeasurementRow_le hpls_nodup hpls_lt c).trans
-      (haux_sum.trans_eq haux_len)
-
 end Stage1
 
 /-! ### 4. Stage-2 Local Group Overrides, Measurement Fibers, and Jet Fold Equivalence -/
@@ -841,44 +785,48 @@ private theorem getD_applyGroupBits_not_mem {n' v : ℕ} {Vg : List ℕ} (hv_lt 
   refine foldl_applyGroupBits_of_ne Vg ug (fun j hj => ?_) _
   exact fun heq => hnot (heq ▸ List.getD_mem n' (List.mem_range.mp hj))
 
-private noncomputable def groupIdxEquiv {n' r : ℕ} {vGroups_t : List (List ℕ)}
-    {varAssign : Fin n' → Fin r}
-    (hVG : ∀ g : Fin r, (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
-      ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ varAssign v = g)
-    (g : Fin r) :
-    Fin (vGroups_t.getD g.val []).length ≃ {v : Fin n' // varAssign v = g} :=
+/-- Bijection between list positions in a variable-group list `Vg` and the fiber
+`{v : Fin n' // varAssign v = g}` it enumerates. -/
+noncomputable def groupIdxEquiv {n' r : ℕ} {Vg : List ℕ}
+    {varAssign : Fin n' → Fin r} {g : Fin r}
+    (hVg : Vg.Nodup ∧ (∀ w ∈ Vg, w < n') ∧ ∀ v : Fin n', v.val ∈ Vg ↔ varAssign v = g) :
+    Fin Vg.length ≃ {v : Fin n' // varAssign v = g} :=
+  let ⟨hnodup, hlt, hmem⟩ := hVg
   Equiv.ofBijective
-    (fun j => ⟨⟨(vGroups_t.getD g.val [])[j], (hVG g).2.1 _ (List.getElem_mem j.isLt)⟩,
-      ((hVG g).2.2 _).mp (List.getElem_mem j.isLt)⟩)
-    ⟨fun j₁ j₂ heq => Fin.ext (((hVG g).1.getElem_inj_iff (hi := j₁.isLt) (hj := j₂.isLt)).mp
+    (fun j => ⟨⟨Vg[j], hlt _ (List.getElem_mem j.isLt)⟩, (hmem _).mp (List.getElem_mem j.isLt)⟩)
+    ⟨fun j₁ j₂ heq => Fin.ext ((hnodup.getElem_inj_iff (hi := j₁.isLt) (hj := j₂.isLt)).mp
         (congrArg (fun x => x.val.val) heq)),
      fun ⟨v, hv⟩ => by
-       obtain ⟨j, hj, hj_eq⟩ := List.getElem_of_mem (((hVG g).2.2 v).mpr hv)
+       obtain ⟨j, hj, hj_eq⟩ := List.getElem_of_mem ((hmem v).mpr hv)
        exact ⟨⟨j, hj⟩, Subtype.ext (Fin.ext hj_eq)⟩⟩
 
-private theorem val_groupIdxEquiv {n' r : ℕ} {vGroups_t : List (List ℕ)}
-    {varAssign : Fin n' → Fin r}
-    (hVG : ∀ g : Fin r, (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
-      ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ varAssign v = g)
-    (g : Fin r) (j : Fin (vGroups_t.getD g.val []).length) :
-    ((groupIdxEquiv hVG g j).val : ℕ) = (vGroups_t.getD g.val [])[j] :=
+/-- The underlying variable index of `groupIdxEquiv hVg j` is `⟨Vg[j], _⟩ : Fin n'`. -/
+theorem val_groupIdxEquiv {n' r : ℕ} {Vg : List ℕ}
+    {varAssign : Fin n' → Fin r} {g : Fin r}
+    (hVg : Vg.Nodup ∧ (∀ w ∈ Vg, w < n') ∧ ∀ v : Fin n', v.val ∈ Vg ↔ varAssign v = g)
+    (j : Fin Vg.length) :
+    (groupIdxEquiv hVg j).val = ⟨Vg[j], hVg.right.left _ (List.getElem_mem j.isLt)⟩ := by
+  rw [groupIdxEquiv]
   rfl
 
-private noncomputable def localBitsEquiv {n' r : ℕ} {vGroups_t : List (List ℕ)}
+/-- Equivalence between per-group local bitstrings indexed by `vGroups_t` and global assignments
+`Fin n' → Bool`. -/
+noncomputable def localBitsEquiv {n' r : ℕ} {vGroups_t : List (List ℕ)}
     {varAssign : Fin n' → Fin r}
     (hVG : ∀ g : Fin r, (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
       ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ varAssign v = g) :
     (∀ g : Fin r, BitString (vGroups_t.getD g.val []).length) ≃ (Fin n' → Bool) :=
-  (Equiv.piCongrRight fun g => Equiv.arrowCongr (groupIdxEquiv hVG g) (Equiv.refl Bool)).trans
+  (Equiv.piCongrRight fun g => Equiv.arrowCongr (groupIdxEquiv (hVG g)) (Equiv.refl Bool)).trans
     (Cslib.ReplacementCounting.piGroupEquiv varAssign)
 
-private theorem localBitsEquiv_apply {n' r : ℕ} {vGroups_t : List (List ℕ)}
+/-- Coordinate evaluation of `localBitsEquiv hVG u` at a variable `v : Fin n'`. -/
+theorem localBitsEquiv_apply {n' r : ℕ} {vGroups_t : List (List ℕ)}
     {varAssign : Fin n' → Fin r}
     (hVG : ∀ g : Fin r, (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
       ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ varAssign v = g)
     (u : ∀ g : Fin r, BitString (vGroups_t.getD g.val []).length) (v : Fin n') :
     localBitsEquiv hVG u v =
-      u (varAssign v) ((groupIdxEquiv hVG (varAssign v)).symm ⟨v, rfl⟩) :=
+      u (varAssign v) ((groupIdxEquiv (hVG (varAssign v))).symm ⟨v, rfl⟩) :=
   Cslib.ReplacementCounting.piGroupEquiv_apply_of_eq varAssign _ rfl
 
 private theorem getD_buildBaseAssignment {n' r : ℕ} {vGroups_t : List (List ℕ)}
@@ -889,9 +837,9 @@ private theorem getD_buildBaseAssignment {n' r : ℕ} {vGroups_t : List (List �
     (hreps : ∀ g : Fin r, reps.getD g.val [] = List.ofFn (rep g)) (v : Fin n') :
     (buildBaseAssignment n' r vGroups_t reps).getD v.val false = localBitsEquiv hVG rep v := by
   let g₀ := varAssign v
-  let j₀ := (groupIdxEquiv hVG g₀).symm ⟨v, rfl⟩
+  let j₀ := (groupIdxEquiv (hVG g₀)).symm ⟨v, rfl⟩
   have hj₀_val : (vGroups_t.getD g₀.val [])[j₀] = v.val :=
-    congrArg (fun x => (x.val : ℕ)) ((groupIdxEquiv hVG g₀).apply_symm_apply ⟨v, rfl⟩)
+    congrArg (fun x => (x.val : ℕ)) ((groupIdxEquiv (hVG g₀)).apply_symm_apply ⟨v, rfl⟩)
   rw [localBitsEquiv_apply hVG rep v, buildBaseAssignment]
   suffices ∀ k ≤ r,
       ((List.range k).foldl
@@ -920,7 +868,9 @@ private theorem getD_buildBaseAssignment {n' r : ℕ} {vGroups_t : List (List �
       have hiff : (g₀.val < k + 1) ↔ (g₀.val < k) := by omega
       simp only [hiff]
 
-private theorem getD_applyGroupBits_buildBaseAssignment {n' r : ℕ} {vGroups_t : List (List ℕ)}
+/-- Overriding group `g` of `buildBaseAssignment` with local bits `ug` matches
+`localBitsEquiv hVG (Function.update rep g ug)` at every coordinate `v : Fin n'`. -/
+theorem getD_applyGroupBits_buildBaseAssignment {n' r : ℕ} {vGroups_t : List (List ℕ)}
     {varAssign : Fin n' → Fin r}
     (hVG : ∀ g : Fin r, (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
       ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ varAssign v = g)
@@ -933,9 +883,10 @@ private theorem getD_applyGroupBits_buildBaseAssignment {n' r : ℕ} {vGroups_t 
   rw [localBitsEquiv_apply hVG]
   by_cases hvg : varAssign v = g
   · subst hvg
-    let j₀ := (groupIdxEquiv hVG (varAssign v)).symm ⟨v, rfl⟩
+    let j₀ := (groupIdxEquiv (hVG (varAssign v))).symm ⟨v, rfl⟩
     have hj₀_val : (vGroups_t.getD (varAssign v).val [])[j₀] = v.val :=
-      congrArg (fun x => (x.val : ℕ)) ((groupIdxEquiv hVG (varAssign v)).apply_symm_apply ⟨v, rfl⟩)
+      congrArg (fun x => (x.val : ℕ))
+        ((groupIdxEquiv (hVG (varAssign v))).apply_symm_apply ⟨v, rfl⟩)
     rw [← hj₀_val, getD_applyGroupBits_mem (hVG _).1 (hVG _).2.1, Function.update_self,
       List.getD_eq_getElem _ false (by simp only [List.length_ofFn]; exact j₀.isLt),
       List.getElem_ofFn]
@@ -943,7 +894,9 @@ private theorem getD_applyGroupBits_buildBaseAssignment {n' r : ℕ} {vGroups_t 
     rw [getD_applyGroupBits_not_mem v.isLt hnot, getD_buildBaseAssignment hVG rep hreps v,
       localBitsEquiv_apply hVG, Function.update_of_ne hvg]
 
-private theorem checkRestrictedGroup_ofFn_iff {n' : ℕ} (indE : List Bool) {Vg : List ℕ}
+/-- `checkRestrictedGroup` accepts `List.ofFn ug` iff every position `j` whose variable lies in
+`supportOfList n' indE` has `ug j = true`. -/
+theorem checkRestrictedGroup_ofFn_iff {n' : ℕ} (indE : List Bool) {Vg : List ℕ}
     (hlt : ∀ w ∈ Vg, w < n') (ug : BitString Vg.length) :
     checkRestrictedGroup n' indE Vg (List.ofFn ug) = true ↔
       ∀ j : Fin Vg.length,
@@ -966,5 +919,7 @@ private theorem checkRestrictedGroup_ofFn_iff {n' : ℕ} (indE : List Bool) {Vg 
     · exact Or.inl (Bool.eq_false_iff.mpr he)
 
 end Stage2Local
+
+end
 
 end Cslib.Complexity.SubexponentialSAT.SparsePolyCounter
