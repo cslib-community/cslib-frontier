@@ -45,11 +45,9 @@ Formalizes the word-level collision distinguisher of Boneh–Shoup (§4.4.3, p. 
   polynomial-time computable `blockLen` and `Q`.
 * `Cslib.Crypto.coe_advantage_wordBirthdayDistinguisher`,
   `Cslib.Crypto.min_le_advantage_wordBirthdayDistinguisher`,
-  `Cslib.Crypto.half_le_advantage_wordBirthdayDistinguisher`,
-  `Cslib.Crypto.not_indistinguishableWithin_prpRealGame_prfIdealGame_of_birthday`: concrete
-  advantage formula, lower bounds, and `Game.WithinQueries` refutation relating `E.prpRealGame` vs
-  `prfIdealGame` to `PRP.birthdayDistinguisher`, together with their `prfRealGame` counterparts
-  `BlockCipher.coe_prfAdvantage_wordBirthdayDistinguisher`,
+  `Cslib.Crypto.half_le_advantage_wordBirthdayDistinguisher`: concrete advantage formula and lower
+  bounds relating `E.prpRealGame` vs `prfIdealGame` to `PRP.birthdayDistinguisher`, together with
+  their `prfRealGame` counterparts `BlockCipher.coe_prfAdvantage_wordBirthdayDistinguisher`,
   `BlockCipher.min_le_prfAdvantage_wordBirthdayDistinguisher`, and
   `BlockCipher.half_le_prfAdvantage_wordBirthdayDistinguisher` when `E.keyLen = id`.
 * `Cslib.Crypto.BlockCipher.not_indistinguishable_prpRealGame_prfIdealGame` and
@@ -345,25 +343,6 @@ theorem half_le_advantage_wordBirthdayDistinguisher (E : BlockCipher) (Q : ℕ �
   exact_mod_cast PRP.half_le_advantage_birthdayDistinguisher_of_bijective
     (fun k : BitString (E.keyLen n) => E.permEquiv n (List.ofFn k) List.length_ofFn)
     (min_eq_right hQ ▸ bijective_birthdayQueries) hcard
-
-/-- Concrete `Game.WithinQueries` birthday refutation of `E.prpRealGame` vs `prfIdealGame`: for any
-block cipher `E`, query schedule `Q : ℕ → ℕ`, and parameter `n`,
-`wordBirthdayDistinguisher E.blockLen Q` makes at most `Q n` queries and refutes any
-`Game.WithinQueries` indistinguishability bound strictly below
-`min (q * (q - 1) / (4 * 2 ^ E.blockLen n)) 0.63` where `q = min (Q n) (2 ^ E.blockLen n)`. -/
-theorem not_indistinguishableWithin_prpRealGame_prfIdealGame_of_birthday
-    (E : BlockCipher) (Q : ℕ → ℕ) (n : ℕ) {ε : ℕ → ℕ → ℝ≥0}
-    (hlt : (ε n (Q n) : ℝ) <
-      let q := min (Q n) (2 ^ E.blockLen n)
-      min ((q : ℝ) * (q - 1) / (4 * (2 : ℝ) ^ E.blockLen n)) 0.63) :
-    ¬ Game.IndistinguishableWithin
-        (fun A m => ProbComp.eval (E.prpRealGame A m))
-        (fun A m => ProbComp.eval (prfIdealGame E.blockLen E.blockLen A m))
-        Game.WithinQueries ε :=
-  Game.IndistinguishableWithin.not_of_lt n (Q n)
-    (wordBirthdayDistinguisher E.blockLen Q)
-    ((isQueryBounded_wordBirthdayDistinguisher E.blockLen Q n []).mono (Nat.min_le_left _ _))
-    (NNReal.coe_lt_coe.mp (lt_of_lt_of_le hlt (min_le_advantage_wordBirthdayDistinguisher E Q n)))
 
 /-- Exact real-valued PRF advantage of `wordBirthdayDistinguisher` for a `BlockCipher` with
 `E.keyLen = id`. -/

@@ -8,16 +8,14 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.PseudorandomGenerator.LFSR
-import CslibFrontier.Crypto.Computational.PseudorandomPermutation.BirthdayAttack
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.PRG.LFSR
 import CslibFrontier.Crypto.Primitives.PRG.LinearCongruential.Concrete
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
-import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.NormNum
 
 /-!
-# Checked tests for concrete PRG/PRP bounds, LFSR/LCG attacks, and birthday refutations
+# Checked tests for concrete PRG bounds and LFSR/LCG attacks
 
 Standalone private tests exercising the concrete declarations added or updated by PR #11211:
 
@@ -25,19 +23,16 @@ Standalone private tests exercising the concrete declarations added or updated b
    `Generator.guessingAdvantage_predictionExperiment_eq` on `LFSR.generator [true, false, true] 3 5`
    (`1 / 2`) and on the 2-bit identity generator (`0`).
 2. **LFSR word-level concrete attack (`Computational/PseudorandomGenerator/LFSR.lean`):**
-   exact `1 / 2` advantage of `rerunDistinguisher` (`advantage_prg_rerunDistinguisher`) and
-   `Game.WithinTimeUpTo encBool lenPlus1` refutations (`not_indistinguishableWithin_wordGenerator`)
-   against both constant `1 / 4` and realistic `t / 2 ^ n` error surfaces.
+   exact `1 / 2` advantage of `rerunDistinguisher` (`advantage_prg_rerunDistinguisher`),
+   `LFSR.WithinControlTimeUpTo lenPlus1` refutations (`not_indistinguishableWithin_wordGenerator`)
+   against both constant `1 / 4` and realistic `(tapes + states + steps) / 2 ^ n` error
+   surfaces, and `states = 0` non-vacuity.
 3. **LCG seed-recovery games (`Primitives/PRG/LinearCongruential/Concrete.lean`):**
    `seedSearch_eq` via `succProbability_seedRecoveryGame_seedSearch` on `⟨16, 5, 3, 2⟩`, direct
    instantiation of `succProbability_seedRecoveryGame_of_forall` and
    `not_succWithin_seedRecoveryGame` on `LinearCongruential.java8` (`1 / 2 < 1`), and the
    degenerate `w = q` (`P.q ≤ P.w`) upper bound `≤ 1 / 16` via
    `succProbability_seedRecoveryGame_le_inv_of_le`.
-4. **Word-level PRP/PRF switching and birthday attack (`PseudorandomPermutation*.lean`):**
-   `indistinguishableWithin_prpIdealGame_prfIdealGame` at `(n = 4, q = 8)` (`≤ 7 / 64`) and
-   `not_indistinguishableWithin_prpRealGame_prfIdealGame_of_birthday` refuting `ε = 1 / 3` on a
-   growing-block cipher at `blockLen 1 = 3, Q = 4` (`min (12 / 32) 0.63 = 3 / 8`).
 -/
 
 set_option linter.privateModule false
@@ -68,7 +63,7 @@ example (i : Fin 2) (pred : PRG.Adversary (Fin i → Bool)) :
     Generator.advantage, Generator.realExperiment, idBitGen2_outputDist,
     Generator.idealExperiment, sub_self, abs_zero]
 
-/-! ### 2. Word-level LFSR `WithinTimeUpTo` concrete refutations -/
+/-! ### 2. Word-level LFSR `WithinControlTimeUpTo` concrete refutations -/
 
 private def tapsConst (_ : ℕ) : List Bool := [true, false, true]
 
@@ -94,23 +89,35 @@ example :
   LFSR.advantage_prg_rerunDistinguisher tapsConst (n := 2) (by decide)
 
 example :
+    ¬ LFSR.WithinControlTimeUpTo lenPlus1 0 ⟨1, 0, 10⟩
+      (LFSR.rerunDistinguisher tapsConst lenPlus1) := by
+  rintro ⟨_, _, hcomp⟩
+  exact not_computesInControlTimeOn_zero_states hcomp
+
+example :
     ¬ Game.IndistinguishableWithin
         (fun A m => ProbComp.eval (prgRealGame (LFSR.wordGenerator tapsConst lenPlus1) A m))
         (fun A m => ProbComp.eval (prgIdealGame lenPlus1 A m))
-        (Game.WithinTimeUpTo encBool lenPlus1) (fun _ _ => 1 / 4) :=
-  LFSR.not_indistinguishableWithin_wordGenerator hg_tapsConst fun _ _ =>
+        (LFSR.WithinControlTimeUpTo lenPlus1) (fun _ _ => 1 / 4) :=
+  LFSR.not_indistinguishableWithin_wordGenerator hg_tapsConst fun _ _ _ _ =>
     ⟨0, by decide, by norm_num⟩
 
 example :
     ¬ Game.IndistinguishableWithin
         (fun A m => ProbComp.eval (prgRealGame (LFSR.wordGenerator tapsConst lenPlus1) A m))
         (fun A m => ProbComp.eval (prgIdealGame lenPlus1 A m))
-        (Game.WithinTimeUpTo encBool lenPlus1) (fun n t => (t : ℝ≥0) / 2 ^ n) := by
-  refine LFSR.not_indistinguishableWithin_wordGenerator hg_tapsConst fun T hT => ?_
-  have hneg : Filter.Tendsto (fun n => ((T n : ℝ≥0) / 2 ^ n : ℝ)) Filter.atTop (nhds 0) := by
+        (LFSR.WithinControlTimeUpTo lenPlus1)
+        (fun n b => ((b.tapes + b.states + b.steps : ℕ) : ℝ≥0) / 2 ^ n) := by
+  refine LFSR.not_indistinguishableWithin_wordGenerator hg_tapsConst
+    fun tapes states T hT => ?_
+  have hbound : PolynomiallyBounded (fun n => tapes + states + T n) :=
+    ((PolynomiallyBounded.const tapes).add (.const states)).add hT
+  have hneg :
+      Filter.Tendsto (fun n => (((tapes + states + T n : ℕ) : ℝ≥0) / 2 ^ n : ℝ))
+        Filter.atTop (nhds 0) := by
     simpa only [pow_zero, one_mul, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow,
       NNReal.coe_ofNat, zero_mul] using
-      (negligible_iff_coe.mp hT.negligible_div_two_pow 0)
+      (negligible_iff_coe.mp hbound.negligible_div_two_pow 0)
   obtain ⟨n, hn⟩ := (hneg.eventually_lt_const (by norm_num : (0 : ℝ) < 1 / 2)).exists
   refine ⟨n, Nat.lt_succ_self n, ?_⟩
   exact_mod_cast hn
@@ -174,40 +181,5 @@ example (A : ℕ × ℕ × ℕ → ℕ) :
 example (A : ℕ × ℕ × ℕ → ℕ) :
     Game.succProbability (LinearCongruential.seedRecoveryGame p1ZeroW A) = 0 := by
   simp [LinearCongruential.seedRecoveryGame, p1ZeroW, Game.succProbability]
-
-/-! ### 4. Word-level PRP/PRF switching and birthday attack -/
-
-example (adversary : OracleDistinguisher) (hq : Game.WithinQueries 4 8 adversary) :
-    Game.advantage
-      (ProbComp.eval (prpIdealGame (fun n => n + 4) adversary 4))
-      (ProbComp.eval (prfIdealGame (fun n => n + 4) (fun n => n + 4) adversary 4)) ≤
-      7 / 64 := by
-  have h := indistinguishableWithin_prpIdealGame_prfIdealGame (fun n => n + 4) 4 8 adversary hq
-  norm_num [Nat.choose] at h
-  exact h
-
-private def idPlus2Cipher : BlockCipher where
-  keyLen := id
-  blockLen := fun n => n + 2
-  keyLen_polyTime := ComputableInPolyTime.id'
-  blockLen_polyTime := by polytime
-  encrypt _ _ block := block
-  decrypt _ _ block := block
-  encrypt_polyTime := ComputableInPolyTime.snd' (.snd _ _)
-  decrypt_polyTime := ComputableInPolyTime.snd' (.snd _ _)
-  length_encrypt _ _ _ _ hblock := hblock
-  length_decrypt _ _ _ _ hblock := hblock
-  decrypt_encrypt _ _ _ _ _ := rfl
-  encrypt_decrypt _ _ _ _ _ := rfl
-
-example :
-    ¬ Game.IndistinguishableWithin
-        (fun A m => ProbComp.eval (idPlus2Cipher.prpRealGame A m))
-        (fun A m => ProbComp.eval (prfIdealGame idPlus2Cipher.blockLen idPlus2Cipher.blockLen A m))
-        Game.WithinQueries (fun _ _ => (1 / 3 : ℝ≥0)) := by
-  refine not_indistinguishableWithin_prpRealGame_prfIdealGame_of_birthday
-    idPlus2Cipher (fun _ => 4) 1 ?_
-  simp only [idPlus2Cipher]
-  norm_num
 
 end CslibFrontierTests.Crypto.ConcretePrgPrpAttacks
