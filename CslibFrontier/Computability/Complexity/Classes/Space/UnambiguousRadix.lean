@@ -1369,19 +1369,15 @@ private theorem length_radix_setup_of_lp {k : ℕ} {State : Type} [Fintype State
       linarith only [hLP, hchain, hSP, hb]
     simpa only [cEP, Nat.mul_assoc] using h1.trans (Nat.mul_le_mul_left coeffEndpointIDs h2)
   have hfst : (encNat (radixEndpointIDs (lp, sp.search.subdivision.chainBound)).fst).length ≤
-      cEP k State * b := by rw [length_encProd] at hEP; omega
+      cEP k State * b := by enc_len at hEP
   have hsnd : (encNat (radixEndpointIDs (lp, sp.search.subdivision.chainBound)).snd).length ≤
-      cEP k State * b := by rw [length_encProd] at hEP; omega
+      cEP k State * b := by enc_len at hEP
   have h1 : (STCON.encSeedSearchSetup (radixSeedSearchSetup ntm w.length B)).length ≤
       2 * (STCON.encSeedSearchParameters sp).length +
         2 * (encNat (radixEndpointIDs (lp, sp.search.subdivision.chainBound)).fst).length +
         (encNat (radixEndpointIDs (lp, sp.search.subdivision.chainBound)).snd).length + 4 := by
-    simp only [STCON.encSeedSearchSetup_apply, STCON.encSeedSearchSetupFields,
-      radixSeedSearchSetup, radixSetupOfParameters, length_encProd]
-    change 2 * (STCON.encSeedSearchParameters sp).length + 1 +
-      (2 * (encNat (radixEndpointIDs (lp, sp.search.subdivision.chainBound)).fst).length + 1 +
-        (encNat (radixEndpointIDs (lp, sp.search.subdivision.chainBound)).snd).length) ≤ _
-    omega
+    enc_len [STCON.encSeedSearchSetup_apply, STCON.encSeedSearchSetupFields,
+      radixSeedSearchSetup, radixSetupOfParameters, sp, lp, STCON.seedSearchParameters]
   change (STCON.encSeedSearchSetup (radixSeedSearchSetup ntm w.length B)).length ≤
     cSetup k State * b
   dsimp only [cSetup]
@@ -1420,9 +1416,8 @@ private theorem length_radix_components {k : ℕ} {State : Type} [Fintype State]
     have h1 : (STCON.encLayeredParameters lp).length ≤
         2 * (encNat w.length).length + 2 * (encNat B).length + 2 * (encNat (N + 1)).length +
           (encNat (startID ntm B)).length + 6 := by
-      simp only [STCON.encLayeredParameters_apply, STCON.encLayeredParametersFields, lp,
-        radixLayeredParameters, length_encProd, N]
-      omega
+      enc_len [STCON.encLayeredParameters_apply, STCON.encLayeredParametersFields, lp,
+        radixLayeredParameters, N]
     dsimp only [cLP]
     linarith only [h1, hwlen, hBlen, hWlen, hsLen, hb]
   have hField : (encFieldContext field).length ≤ cField k State * b := by
@@ -1500,8 +1495,7 @@ private theorem length_decodeFlatQuery_radix_le {k : ℕ} {State : Type} [Fintyp
         2 * (STCON.encJustesenSubdivisionContext ctx).length +
         2 * (encNat size.chainBound).length + 2 * (encNat u.val).length +
         (encNat v.val).length + 6 := by
-      simp only [encFlatQuery_apply, encFlatQueryFields, flat, length_encProd]
-      omega
+      enc_len [encFlatQuery_apply, encFlatQueryFields, flat]
     linarith only [h1, hctx, hcbLen, huLen, hvLen, hb]
   have hdecSpec := Classical.choose_spec
     (QueryMachine.Subdivision.decodeFlatQuery_inSpace
@@ -1552,9 +1546,8 @@ private theorem modeSubdivisionEdge_states_le {k : ℕ} {State : Type} [Fintype 
           2 * (encNat B).length + 2 * (encNat w.length).length +
           2 * (encNat au.val.layer).length + 2 * (encNat au.val.vertex.val).length +
           2 * (encNat bu.val.layer).length + 2 * (encNat bu.val.vertex.val).length + 14 := by
-        simp only [STCON.encLayeredQuery_apply, STCON.encLayeredQueryFields, req,
-          modeLayeredQueryRequest, length_encProd, encOption_none, List.length_nil]
-        omega
+        enc_len [STCON.encLayeredQuery_apply, STCON.encLayeredQueryFields, req,
+          modeLayeredQueryRequest, encOption_none]
       have := hL _ au.property
       have := hL _ (Nat.le_of_lt_succ au.val.vertex.isLt)
       have := hL _ bu.property
@@ -2279,9 +2272,8 @@ private theorem modeSourceLoop_env_bounds {k : ℕ} {State : Type} [Fintype Stat
     nlinarith
   · let roundCtx : SourceRound.Context := ⟨n, source.val, n, ⟨1 + n * n, n * n * n⟩⟩
     have hroundCtx : (SourceRound.encContext roundCtx).length ≤ 13 * (encNat n).length + 8 := by
-      simp only [roundCtx, SourceRound.encContext_apply, SourceRound.encContextFields,
-        encTally_apply, encTallyFields, length_encProd]
-      omega
+      enc_len [roundCtx, SourceRound.encContext_apply, SourceRound.encContextFields,
+        encTally_apply, encTallyFields]
     let count := 1 + n * n + n
     let total := n * n * n + n * (n + 1)
     let V := max count total
@@ -2914,9 +2906,8 @@ private theorem encUnambiguousRadixState_length_le_of_round {k : ℕ} {State : T
         2 * (encFieldContext (radixFieldContext k B)).length +
         2 * (STCON.SeedSchedulerMachine.encState STCON.encJustesenSourceLoopState s).length +
         24 := by
-    simp only [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields, wrapRadixRound,
-      length_encProd, hmodeLen, encBool_apply, List.length_cons, List.length_nil]
-    omega
+    enc_len [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields, wrapRadixRound,
+      hmodeLen]
   change (encUnambiguousRadixState (wrapRadixRound k w.length B mode s)).length ≤
     radixStateCoeff k State * b
   dsimp only [radixStateCoeff]
@@ -3239,11 +3230,8 @@ private theorem unambiguousRadixScheduler_length_run_le {k : ℕ} {State : Type}
       exact (length_encNat_mono hi).trans (hw.trans (Nat.mul_le_mul_left _ hle))
     have h1 : (encUnambiguousRadixState (bootRadixState i)).length ≤
         2 * (encNat i).length + 2 * cNone + 32 := by
-      simp only [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields, bootRadixState,
-        length_encProd, h0, hmOv, hf0, encBool_apply, List.length_cons, List.length_nil]
-      change 2 * (encNat i).length + 1 + (2 * 0 + 1 + (2 * 1 + 1 + (2 * 2 + 1 +
-        (2 * cNone + 1 + (2 * 1 + 1 + (2 * 1 + 1 + 1)))))) ≤ _
-      omega
+      enc_len [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields, bootRadixState,
+        h0, hmOv, hf0, cNone]
     change (encUnambiguousRadixState (bootRadixState i)).length ≤ radixStateCoeff k State * b
     dsimp only [radixStateCoeff, cNone] at h1 ⊢
     nlinarith only [h1, hilen, hb]
@@ -3253,20 +3241,12 @@ private theorem unambiguousRadixScheduler_length_run_le {k : ℕ} {State : Type}
     exact encUnambiguousRadixState_length_le_of_round ntm w le_rfl .accept cs
   · rw [heq]
     refine hterm ?_
-    simp only [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields,
-      rejectRadixState, length_encProd, h0, hmOv, hf0, encBool_apply, List.length_cons,
-      List.length_nil]
-    change 2 * 0 + 1 + (2 * 0 + 1 + (2 * 1 + 1 + (2 * 2 + 1 +
-      (2 * cNone + 1 + (2 * 1 + 1 + (2 * 1 + 1 + 1)))))) ≤ _
-    omega
+    enc_len [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields,
+      rejectRadixState, h0, hmOv, hf0, cNone]
   · rw [heq]
     refine hterm ?_
-    simp only [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields,
-      acceptRadixState, length_encProd, h0, hmAc, hf0, encBool_apply, List.length_cons,
-      List.length_nil]
-    change 2 * 0 + 1 + (2 * 0 + 1 + (2 * 1 + 1 + (2 * 2 + 1 +
-      (2 * cNone + 1 + (2 * 1 + 1 + (2 * 1 + 1 + 1)))))) ≤ _
-    omega
+    enc_len [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields,
+      acceptRadixState, h0, hmAc, hf0, cNone]
 
 private theorem unambiguousRadixScheduler_wrap_call_iff {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode)

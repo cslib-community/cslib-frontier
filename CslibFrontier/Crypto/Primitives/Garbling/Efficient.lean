@@ -385,13 +385,10 @@ theorem exists_length_fn_le_of_isPPT {Fn σ : Type} {encFn : Fn ↪ List Bool}
   refine ⟨c, d, fun k query state hmem => ?_⟩
   have h₁ := hlen (k, ()) (query, state) hmem
   have h₂ : (encProd encUnary encUnit (k, ())).length + 1 ≤ 4 * (k + 1) := by
-    simp only [length_encProd, encUnary_apply, List.length_replicate,
-      show (encUnit ()).length = 0 from rfl]
-    omega
+    enc_len [encUnit_apply]
   have h₃ : (encFn query.fn).length ≤
       (encProd (encQuery Fn encFn) encσ (query, state)).length := by
-    simp only [length_encProd, encQuery_apply]
-    omega
+    enc_len [encQuery_apply]
   exact h₃.trans (h₁.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left h₂ d)))
 
 /-- Library infrastructure (no cited result): uniform strict PPT combinator for a two-stage

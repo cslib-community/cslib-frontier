@@ -38,6 +38,7 @@ import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Probability.BitString.ToeplitzHash
 import CslibFrontier.Probability.PairwiseIndependentHash.Mixing
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Nat.Dist
@@ -165,7 +166,7 @@ private theorem queryMachine_passNext_inO {σ : Type} {encS : σ ↪ List Bool}
     simp only [encIn, encP, length_encProd, encBool_apply, List.length_singleton]
   have hpos_le (p : QueryMachine.Simulation.PassState σ × Bool) :
       (encNat p.1.2.1).length ≤ (QueryMachine.Simulation.encPass encS p.1).length := by
-    simp only [QueryMachine.Simulation.encPass, length_encProd]; omega
+    enc_len [QueryMachine.Simulation.encPass]
   refine hall.mono 20 (fun p => ?_) (fun p => ?_)
   · have hsq1 : ((encNat p.1.2.1).length + 1) ^ 2 ≤
         ((QueryMachine.Simulation.encPass encS p.1).length + 1) ^ 2 :=
@@ -571,7 +572,7 @@ private theorem queryMachine_multiPass_unpacked {α β σ : Type}
       (hQ a i (hle a hi)).2.1 (hQ a (i + 1) (hlt a hi)).2.1 ((hQ a i (hle a hi)).2.2 (hlt a hi)))
     (fun a _ hi _ hj => hlenQ a (hle a hi) hj)
     (fun a => hlenP a (Nat.sub_add_cancel (htime_pos a)).le)
-    (fun a _ _ => by simp only [encBool_apply, List.length_singleton]; have := hL1 a; omega)
+    (fun a _ _ => by have := hL1 a; enc_len)
   exact queryMachine_multiPass_finish M time R Q L cm cI cF K hkey htime_pos hlog hsize hTf hSf
     hLout
 
@@ -2907,8 +2908,7 @@ private theorem foldCoinStep_take_len (p : List ℕ × CoinArgs) (i : ℕ) :
   have hrL := encCoinArgs_r_length_le p.2
   have hlvlL := encCoinArgs_lvl_length_le p.2
   have hxL := encCoinArgs_x_length_le p.2
-  simp only [encFoldCoinState_apply, encFoldCoinStateFields, length_encProd, hb, hr]
-  omega
+  enc_len [encFoldCoinState_apply, encFoldCoinStateFields, hb, hr]
 
 private theorem mul_add_two_pow_le {a M E : ℕ} (ha : 1 ≤ a) :
     (a * M + 2) * 2 ^ E ≤ a * ((M + 2) * 2 ^ E) := by
@@ -2942,8 +2942,7 @@ private theorem coinBit_time_bound (p : List ℕ × CoinArgs) (K0 K1 Kb : ℕ) :
     calc Kb * _ ≤ Kb * (8 * Mfn) := Nat.mul_le_mul_left Kb (by omega)
       _ = (Kb * 8) * Mfn := (Nat.mul_assoc ..).symm
       _ ≤ K * Mfn := Nat.mul_le_mul_right _ hKb
-  have hlen_p1 : (encList encNat p.1).length ≤ (encP p).length := by
-    simp only [encP, length_encProd]; omega
+  have hlen_p1 : (encList encNat p.1).length ≤ (encP p).length := by enc_len [encP]
   have h8m : 8 * ((encCoinArgs p.2).length + p.2.b + 1) ≤ 8 * ((Mfn + 2) * 2 ^ (K * Mfn)) :=
     Nat.mul_le_mul_left 8 ((by omega : _ ≤ Mfn + 2).trans (Nat.le_mul_of_pos_right _
       Nat.one_le_two_pow))
@@ -2992,7 +2991,7 @@ private theorem coinBit_exists_inO :
     have h1 := foldCoinStep_take_len p i
     have h2 : (encNat p.1[i]).length ≤ listMax (fun h => (encNat h).length) p.1 :=
       le_listMax (f := fun h => (encNat h).length) (List.getElem_mem hi)
-    simp only [length_encProd, Mfn]; omega
+    enc_len [Mfn]
   have hfold := ComputableInO.foldl (encA := encNat) (encL := encList encNat)
     (step := fun st h => foldCoinStep (st, h))
     (ComputableInO.fst (encList encNat) encCoinArgs)
@@ -3017,10 +3016,8 @@ private theorem coinBit_exists_inO :
     have hfin_len := by simpa only [List.take_length] using foldCoinStep_take_len p p.1.length
     have hmax_le : listMax (fun h => (encNat h).length) p.1 ≤ (encList encNat p.1).length :=
       listMax_le fun h hh => length_le_encList_of_mem encNat hh
-    have hlen_p1 : (encList encNat p.1).length ≤ (encP p).length := by
-      simp only [encP, length_encProd]; omega
-    have hlen_p2 : (encCoinArgs p.2).length ≤ (encP p).length := by
-      simp only [encP, length_encProd]; omega
+    have hlen_p1 : (encList encNat p.1).length ≤ (encP p).length := by enc_len [encP]
+    have hlen_p2 : (encCoinArgs p.2).length ≤ (encP p).length := by enc_len [encP]
     dsimp only [Mfn, encP, coinBitInit] at hlen_p1 hlen_p2 hfin_len hmax_le ⊢
     omega
 
@@ -3102,8 +3099,7 @@ private theorem length_encNisanParams_le (P : NisanParams) :
         (encNat P.dLvl).length + (encNat P.twoPowDLvl).length + (encNat P.b).length +
         (encNat P.twoPowB).length + (encNat P.twoPow2B).length +
         (encNat P.twoPow3B1).length) + 10 := by
-  simp only [encNisanParams_apply, encNisanParamsFields, length_encProd]
-  omega
+  enc_len [encNisanParams_apply, encNisanParamsFields]
 
 private theorem length_encNisanScalars_le (sc : NisanScalars) :
     (encNisanScalars sc).length ≤
@@ -3112,8 +3108,7 @@ private theorem length_encNisanScalars_le (sc : NisanScalars) :
         (encNat sc.q2).length + (encNat sc.totalErr).length + (encNat sc.sumProd).length +
         (encNat sc.cnt1).length + (encNat sc.phase).length + (encNat sc.x).length +
         (encNat sc.accCnt).length + (encNat sc.r).length + (encNat sc.cur).length) + 16 := by
-  simp only [encNisanScalars_apply, encNisanScalarsFields, length_encProd]
-  omega
+  enc_len [encNisanScalars_apply, encNisanScalarsFields]
 
 private theorem length_encNat_two_pow_le {e C : ℕ} (h : e ≤ C) :
     (encNat (2 ^ e)).length ≤ C + 1 :=
@@ -3311,8 +3306,7 @@ private theorem validScalars_coin_length_le {k : ℕ} {State : Type} [Fintype St
   have hK0_expand : K0 * (ℓ + 1) = E_N * (ℓ + 1) + D * (ℓ + 1) + C_b * (ℓ + 1) +
       C_d * (ℓ + 1) + 10 * (ℓ + 1) := by dsimp only [K0]; ring
   rw [hvs.p_eq, show 2000 * K0 * (ℓ + 1) = 2000 * (K0 * (ℓ + 1)) by ring]
-  simp only [encCoinArgs_apply, encCoinArgsFields, length_encProd]
-  omega
+  enc_len [encCoinArgs_apply, encCoinArgsFields]
 
 /-- Size bounds on `encNisanScalars` and `encNisanState` under `ValidState`. -/
 private theorem validState_lengths_le {k : ℕ} {State : Type} [Fintype State]
@@ -3381,7 +3375,7 @@ private theorem nisanQM_finish_inO {k : ℕ} {State : Type} [Fintype State]
   · have ha : (encNat s.sc.accCnt).length ≤ (encNisanState s).length :=
       (encNisanScalars_accCnt_length_le s.sc).trans (encNisanState_sc_length_le s)
     have hpair : (encProd encNat encNat (s.sc.accCnt, s.sc.accCnt)).length ≤
-        3 * (encNisanState s).length + 1 := by simp only [length_encProd]; omega
+        3 * (encNisanState s).length + 1 := by enc_len
     have hsq : ((encProd encNat encNat (s.sc.accCnt, s.sc.accCnt)).length + 1) ^ 2 ≤
         16 * ((encNisanState s).length + 1) ^ 2 := by
       calc _ ≤ (4 * ((encNisanState s).length + 1)) ^ 2 := Nat.pow_le_pow_left (by omega) 2
@@ -3391,7 +3385,7 @@ private theorem nisanQM_finish_inO {k : ℕ} {State : Type} [Fintype State]
     dsimp only [Function.comp_apply]; omega
   · have ha : (encNat s.sc.accCnt).length ≤ (encNisanState s).length :=
       (encNisanScalars_accCnt_length_le s.sc).trans (encNisanState_sc_length_le s)
-    dsimp only [Function.comp_apply]; simp only [length_encProd]; omega
+    enc_len [Function.comp_apply]
 
 /-- Shared length bounds for intermediate encodings inside `(nisanQM M).next`. -/
 private theorem nisanStateRead_aux_lengths_le (p : NisanState × Option Bool) :
@@ -3409,8 +3403,7 @@ private theorem nisanStateRead_aux_lengths_le (p : NisanState × Option Bool) :
   have hopt : (encOption encBool p.2).length ≤ 2 := by cases p.2 <;> simp
   have hp_len : (QueryMachine.encStateRead encNisanState p).length ≤
       2 * (encNisanState p.1).length + 3 := by
-    simp only [QueryMachine.encStateRead, length_encProd]
-    omega
+    enc_len [QueryMachine.encStateRead]
   have hhs_le := encNisanState_hs_length_le p.1
   have hsc_le := encNisanState_sc_length_le p.1
   have hca_le : (encCoinArgs ⟨p.1.sc.p.b, p.1.sc.lvl, p.1.sc.hCand, p.1.sc.phase,
@@ -3421,23 +3414,18 @@ private theorem nisanStateRead_aux_lengths_le (p : NisanState × Option Bool) :
     have h4 := encNisanScalars_phase_length_le p.1.sc
     have h5 := encNisanScalars_x_length_le p.1.sc
     have h6 := encNisanScalars_r_length_le p.1.sc
-    simp only [encCoinArgs_apply, encCoinArgsFields, length_encProd]
-    omega
+    enc_len [encCoinArgs_apply, encCoinArgsFields]
   have hcp_le : (encProd (encList encNat) encCoinArgs (p.1.hs,
       ⟨p.1.sc.p.b, p.1.sc.lvl, p.1.sc.hCand, p.1.sc.phase, p.1.sc.x, p.1.sc.r⟩)).length ≤
       15 * (encNisanState p.1).length + 17 := by
-    simp only [length_encProd]
-    omega
+    enc_len
   have hscal_len : (encScalarIn ⟨p.1.sc, p.2, coinBit p.1.hs ⟨p.1.sc.p.b, p.1.sc.lvl, p.1.sc.hCand,
       p.1.sc.phase, p.1.sc.x, p.1.sc.r⟩⟩).length ≤ 2 * (encNisanScalars p.1.sc).length + 7 := by
-    simp only [encScalarIn_apply, encScalarInFields, length_encProd, encBool_apply,
-      List.length_singleton]
-    omega
+    enc_len [encScalarIn_apply, encScalarInFields]
   have hcons_le : (encProd encNat (encList encNat) (p.1.sc.hCand, p.1.hs)).length ≤
       3 * (encNisanState p.1).length + 1 := by
     have hh := (encNisanScalars_hCand_length_le p.1.sc).trans hsc_le
-    simp only [length_encProd]
-    omega
+    enc_len
   exact ⟨hp_len, hhs_le, hsc_le, hcp_le, hscal_len, hcons_le⟩
 
 private theorem nisanQM_next_exp_bounds (p : NisanState × Option Bool) {Kc Ks K : ℕ}
