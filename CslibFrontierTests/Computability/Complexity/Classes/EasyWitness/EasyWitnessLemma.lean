@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Olivia Daniels. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Olivia Daniels
+Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
 module
@@ -15,9 +15,8 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Test for the easy-witness lemma
 
-The lemma applies to a verifier whose witnesses are longer than any `NE` verifier allows,
-`2 ^ ((|x| + 1) ^ 2)` bits, and which accepts them all. Under `NEXP ⊆ P/poly`, every instance then
-has an accepted witness given by a polynomial-size circuit.
+The hypotheses of the lemma are satisfiable by a verifier whose witnesses are longer than any `NE`
+verifier allows: `2 ^ ((|x| + 1) ^ 2)` bits.
 -/
 
 set_option linter.privateModule false

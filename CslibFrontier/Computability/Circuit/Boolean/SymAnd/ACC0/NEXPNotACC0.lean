@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Padding
-public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPNotACC0
-public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.EasyWitnessLemma
+public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
+public import CslibFrontier.Computability.Complexity.Classes.EXP
+import CslibFrontier.Computability.Circuit.Boolean.ACC0.Padding
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.Simulation
+import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPNotACC0
+import CslibFrontier.Computability.Complexity.Classes.EasyWitness.EasyWitnessLemma
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 
 /-!

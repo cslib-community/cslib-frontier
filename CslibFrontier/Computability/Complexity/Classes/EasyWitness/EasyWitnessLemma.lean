@@ -7,10 +7,13 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.Derandomization
+public import CslibFrontier.Computability.Circuit.Boolean.PPoly
+public import CslibFrontier.Computability.Complexity.Classes.EXP
+public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.ExactLengthVerifier
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.FormulaVerifier
-public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.HardPSPACE
-public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.PSPACEinMA
+import CslibFrontier.Computability.Complexity.Classes.EasyWitness.Derandomization
+import CslibFrontier.Computability.Complexity.Classes.EasyWitness.HardPSPACE
+import CslibFrontier.Computability.Complexity.Classes.EasyWitness.PSPACEinMA
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
