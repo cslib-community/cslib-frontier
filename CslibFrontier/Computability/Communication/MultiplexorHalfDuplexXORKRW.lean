@@ -33,6 +33,7 @@ import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
 
 /-!
 # Multiplexor Relation, Half-Duplex KW Games, and XOR-KRW Reductions to `P ⊄ NC¹`
@@ -819,7 +820,7 @@ theorem muxIterLang_mem_P : (muxIterLang : Set (List Bool)) ∈ P encBits := by
         (fun p : (ℕ × ℕ) × List Bool =>
           BitString.listRows ((p.2.drop p.1.2).length / p.1.1) p.1.1 (p.2.drop p.1.2))
         encStepIn (encList encBits) :=
-      ComputableInPolyTime.bitsRowsWithInput (by polytime) (by polytime) (by polytime)
+      ComputableInPolyTime.bitsCompleteRowsWithInput (by polytime) (by polytime)
     have hlookup : ComputableInPolyTime
         (fun q : ((ℕ × ℕ) × List Bool) × List Bool =>
           ((q.1.2.take q.1.1.2)[boundedBinaryValue (q.1.2.take q.1.1.2).length q.2]?).getD false)
@@ -2376,7 +2377,7 @@ theorem iterXorKrwLang_mem_P : (iterXorKrwLang : Set (List Bool)) ∈ P encBits 
           BitString.listRows ((p.2.2.drop (p.2.2.length / 2)).length / p.1.1) p.1.1
             (p.2.2.drop (p.2.2.length / 2)))
         encStepIn (encList encBits) :=
-      ComputableInPolyTime.bitsRowsWithInput (by polytime) (by polytime) (by polytime)
+      ComputableInPolyTime.bitsCompleteRowsWithInput (by polytime) (by polytime)
     have hlookup : ComputableInPolyTime
         (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × List Bool =>
           ((q.1.2.1.take (q.1.1.2 * q.1.1.1)).drop

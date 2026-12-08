@@ -94,7 +94,7 @@ theorem copyRange_realizes :
   change Realizes .exact (fun d : (ℕ × ℕ) × ℕ => do let _ ← iterate copyStep d.1 d.2 0; pure ())
     _ _ _ _
   realize [copyStep_realizes]
-  refine iterationSafe_of_stepInv _ _ w d
+  refine iterationSafe_of_stepInv _ _ w _
     (fun rem (idx : ℕ) _ => idx + rem = d.2 ∧ Fits w (d.1.1 + d.2) ∧ Fits w (d.1.2 + d.2))
     ?_ ⟨Nat.zero_add _, h.1, h.2⟩
   intro rem idx t ⟨hsum, hf1, hf2⟩

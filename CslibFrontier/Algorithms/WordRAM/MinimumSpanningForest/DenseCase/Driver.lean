@@ -1288,21 +1288,6 @@ private theorem densePhaseLoop_safe_and_work {w n₁ edge₁ mRef : ℕ}
       omega
   exact ⟨hbw.1, hwork_le.trans hpot_le⟩
 
-private theorem whileWork_dense_eq (mRef sb se : ℕ) :
-    ∀ (fuel : ℕ) (st : DenseLoopState) (t : Memory.State),
-      whileWork (fun (_ : DensePhaseEnv) (st : DenseLoopState) => 0 < st.numVertices)
-        densePhaseStepProg (fun x _ => (2 * mRef) / x.2.numVertices + 2)
-        ⟨mRef, sb, se⟩ fuel st t =
-      whileWork (fun (_ : DensePhaseEnv) (st : DenseLoopState) => 0 < st.numVertices)
-        densePhaseStepProg (fun x _ => (2 * x.1.mRef) / x.2.numVertices + 2)
-        ⟨mRef, sb, se⟩ fuel st t
-  | 0, _, _ => rfl
-  | fuel + 1, st, t => by
-    simp only [whileWork]
-    split_ifs
-    · rw [whileWork_dense_eq mRef sb se fuel]
-    · rfl
-
 private theorem realizes_densePhaseLoopProg_work : Realizes .exact
     densePhaseLoopProg WordEncoding.encode WordEncoding.encode
     (fun w d s =>
@@ -1320,20 +1305,10 @@ private theorem realizes_densePhaseLoopProg_work : Realizes .exact
         ⟨d.mRef, selBase, selBase + d.numVertices⟩ d.numVertices
         ⟨d.numVertices, d.numEdges, d.edgeBase, 0⟩ s₁) := by
   unfold densePhaseLoopProg
+  set_option realize.stageLoopEnv true in
   realize [realizes_allocBlockDirty, realizes_densePhaseStepProg]
-  · intro _
-    exact whileSafe_imp _ _ (safe := densePhaseStepProgSafe)
-      (safe' := fun w x s' =>
-        Fits w (((Memory.spec 0).clientResult s (Memory.allocBlockDirty d.numVertices)).base +
-          d.numVertices) ∧
-        densePhaseStepProgSafe w
-          (⟨d.mRef, ((Memory.spec 0).clientResult s (Memory.allocBlockDirty d.numVertices)).base,
-            ((Memory.spec 0).clientResult s (Memory.allocBlockDirty d.numVertices)).base +
-              d.numVertices⟩, x.2) s')
-      (fun _ => Iff.rfl) (fun _ => rfl) (fun _ _ _ hs => ⟨h.2.1, hs⟩) h.2.2
-  · exact (whileWork_dense_eq d.mRef s.frontier (s.frontier + d.numVertices) d.numVertices
-      ⟨d.numVertices, d.numEdges, d.edgeBase, 0⟩
-      ((Memory.spec 0).clientState s (Memory.allocBlockDirty d.numVertices))).le
+  · exact h.2.1
+  · exact fun _ => h.2.2
 
 /-! ## Top-Level Fredman–Tarjan MSF Driver (`denseCaseProg`) -/
 
