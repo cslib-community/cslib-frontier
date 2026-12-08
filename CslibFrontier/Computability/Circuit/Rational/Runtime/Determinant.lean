@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Rational.Determinant
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 public import CslibFrontier.Computability.PolyTime.Int.Table
 public import Mathlib.Data.Nat.Size
+import CslibFrontier.Computability.Circuit.Bird
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.Int.Order
@@ -246,7 +247,7 @@ private lemma birdDet_eq_of_eq_succ {n k : ℕ} (M : Matrix (Fin n) (Fin n) ℤ)
 /-- On any list of rows, `detRows` is the determinant of the square matrix it denotes, of
 dimension the number of rows. -/
 theorem detRows_eq_det_ofRows (A : List (List ℤ)) : detRows A = (ofRows A).det := by
-  rw [← DeterminantAlgorithm.spec_eq_det]
+  rw [← Bird.spec_eq_det]
   unfold detRows
   split
   · next h => exact (birdDet_eq_of_eq_zero _ h).symm

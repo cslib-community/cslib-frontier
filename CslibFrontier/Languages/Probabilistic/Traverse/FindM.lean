@@ -16,9 +16,11 @@ import Cslib.Foundations.Control.Monad.IsMonadHom.List
 
 Running an oracle test `List.findM?` on a list evaluates against a deterministic oracle as
 `List.find?` (`Cslib.OracleComp.evalPure_findM?`), satisfies a cost bound `xs.length * n` when each
-test costs at most `n` (`Cslib.OracleComp.IsCostBounded.findM?`), and preserves query predicates
-(`Cslib.OracleComp.QueriesSatisfy.findM?`). For steps returning an `Option` via
-`List.findSomeM?`, `Cslib.OracleComp.evalPure_findSomeM?` and
+test costs at most `n` (`Cslib.OracleComp.IsCostBounded.findM?`), preserves query predicates
+(`Cslib.OracleComp.QueriesSatisfy.findM?`), and only returns elements of the searched list
+(`Cslib.OracleComp.mem_of_some_mem_supportWith_findM?`). For `List.anyM`,
+`Cslib.OracleComp.IsCostBounded.anyM` gives the corresponding `xs.length * n` cost bound. For steps
+returning an `Option` via `List.findSomeM?`, `Cslib.OracleComp.evalPure_findSomeM?` and
 `Cslib.OracleComp.IsCostBounded.findSomeM?` give the corresponding deterministic evaluation and
 `xs.length * n` cost bound. These are the search counterparts of
 `Cslib.OracleComp.IsCostBounded.mapM` and `Cslib.OracleComp.QueriesSatisfy.mapM` in
@@ -33,7 +35,11 @@ test costs at most `n` (`Cslib.OracleComp.IsCostBounded.findM?`), and preserves 
   cost at most `n` costs at most `xs.length * n`.
 * `Cslib.OracleComp.IsCostBounded.findM?`: a search over `xs` whose tests each cost at most `n`
   costs at most `xs.length * n`.
+* `Cslib.OracleComp.IsCostBounded.anyM`: an `anyM` search over `xs` whose tests each cost at most
+  `n` costs at most `xs.length * n`.
 * `Cslib.OracleComp.QueriesSatisfy.findM?`: a search makes only calls that its tests make.
+* `Cslib.OracleComp.mem_of_some_mem_supportWith_findM?`: any element returned as `some a` by
+  `findM?` belongs to the searched list.
 -/
 
 public section
@@ -96,5 +102,41 @@ theorem QueriesSatisfy.findM? {p : ι → Prop} {test : α → OracleComp spec B
   have h' := IsCostBounded.findM? h
   rw [Nat.mul_zero] at h'
   exact h'
+
+/-- An `anyM` search whose tests each cost at most `n` costs at most `xs.length * n` on every
+path. The bound can be attained when no test accepts; it does not use that the search stops at the
+first accepted element. -/
+theorem IsCostBounded.anyM {cost : ι → ℕ} {test : α → OracleComp spec Bool} {n : ℕ}
+    {xs : List α} (h : ∀ a ∈ xs, IsCostBounded cost (test a) n) :
+    IsCostBounded cost (xs.anyM test) (xs.length * n) := by
+  induction xs with
+  | nil => rw [List.anyM_nil]; exact .pure false _
+  | cons a xs ih =>
+    rw [List.anyM_cons, List.length_cons, Nat.add_mul, one_mul, Nat.add_comm]
+    refine (h a List.mem_cons_self).bind fun b => ?_
+    cases b
+    · exact ih fun a' ha' => h a' (List.mem_cons_of_mem a ha')
+    · exact .pure true _
+
+/-- Any element returned as `some a` by `List.findM?` is a member of the searched list. -/
+theorem mem_of_some_mem_supportWith_findM? {possible : (q : ι) → Set (spec q)}
+    {test : α → OracleComp spec Bool} {xs : List α} {a : α}
+    (h : some a ∈ supportWith possible (xs.findM? test)) : a ∈ xs := by
+  rw [List.findM?_eq_findSomeM?] at h
+  induction xs with
+  | nil =>
+    rw [List.findSomeM?_nil] at h
+    cases eq_of_mem_supportWith_pure h
+  | cons x xs ih =>
+    rw [List.findSomeM?_cons, mem_supportWith_bind_iff] at h
+    obtain ⟨opt, hopt, hb⟩ := h
+    rw [mem_supportWith_bind_iff] at hopt
+    obtain ⟨b, -, hopt⟩ := hopt
+    obtain rfl := eq_of_mem_supportWith_pure hopt
+    cases b with
+    | false => exact List.mem_cons_of_mem x (ih hb)
+    | true =>
+      have hax := Option.some.inj (eq_of_mem_supportWith_pure hb)
+      exact hax ▸ List.mem_cons_self
 
 end Cslib.OracleComp

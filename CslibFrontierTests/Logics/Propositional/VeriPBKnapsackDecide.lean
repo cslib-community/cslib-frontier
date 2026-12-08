@@ -7,13 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
--- `import all`: the kernel evaluates `stepTop` and `runTop`, the dynamic program `certify` with its
--- private `optSteps` and `optInst`, and the emitter's `Inst.forward`, `Inst.fwd`, `Inst.mkLayer`,
--- `Inst.trans`, …, whose bodies are not exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Knapsack
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
-import CslibFrontier.Algorithms.Lean.Knapsack.ProfitDP
+import CslibFrontier.Logics.Propositional.PseudoBoolean.Knapsack
 import Mathlib.Data.Fin.VecNotation
 
 /-! A kernel-checked client of certified knapsack: the kernel runs the dynamic program and the

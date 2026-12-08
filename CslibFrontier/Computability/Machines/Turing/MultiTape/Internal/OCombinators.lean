@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Deg
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelAppend
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 
 /-!
 # Direct charged resource combinators

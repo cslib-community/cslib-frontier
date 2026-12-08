@@ -21,6 +21,8 @@ that rejects malformed bit strings (`length ≠ 1`), proving:
 3. Explicit adversarial decoding rejection when a cheating word prover sends a malformed bit string
    whose length exceeds 1, even when `c.default = true`.
 4. Full `IP` membership (`Reduction.mem_IP`).
+5. Exact transcript transfer when a prover codec round-trips only the message the honest prover
+   sends.
 -/
 
 namespace CslibFrontierTests.PublicCoinToIP
@@ -114,6 +116,33 @@ theorem bitCoinReduction_isInteractiveProof :
       (language bitRel) 1 0 := by
   simpa using bitCoinReduction.isInteractiveProof_wordVerifier
     bitCoinReduction_complete bitCoinReduction_sound bitCoinCodecs_lawful
+
+-- A codec that fails on `false` preserves the honest transcript when the prover sends `true`.
+example :
+    ∃ codecs : RoundCodecs bitCoinSpec, ¬ codecs.Lawful ∧
+      let P := bitCoinReduction.prover true true
+      (ProbOracleComp.runWith (HonestWordState.respond bitCoinSpec codecs)
+        (runWordRounds bitCoinSpec codecs bitCoinReduction.verifier.samplers)
+        (HonestWordState.init bitCoinSpec P)).map Prod.fst =
+        (plainLaw (P >>= runStrategy bitCoinSpec bitCoinReduction.verifier.samplers)).map
+          (fun r => (true, r.1)) := by
+  let codec : ProverCodec Bool :=
+    { strictBoolProverCodec with encode := fun b => if b then [true] else [] }
+  let codecs : RoundCodecs bitCoinSpec := (codec, (ChallengeCodec.bool, ()))
+  have hNotLawful : ¬ codecs.Lawful := by
+    intro h
+    have hfalse : (none : Option Bool) = some false := h.1 false
+    cases hfalse
+  refine ⟨codecs, hNotLawful, ?_⟩
+  refine runWith_honestWordState_runWordRounds_embed_of_valid (Q := fun _ => True)
+    bitCoinSpec codecs ⟨ChallengeCodec.lawful_bool, trivial⟩ _ _ _ id
+    (fun _ _ => by simp [Prod.map_id, PMF.map_id]) ?_
+  intro st hst
+  dsimp only [bitCoinReduction] at hst
+  obtain rfl := OracleComp.eq_of_mem_supportWith_pure hst
+  intro m next hm
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hm)
+  exact ⟨rfl, fun _ _ _ => trivial⟩
 
 /-- A cheating word-level prover that always replies with a malformed 2-bit message `[true, true]`
 is rejected with acceptance probability `0` even on a true statement `x = true` and even though

@@ -84,7 +84,7 @@ private noncomputable def thirdsSim : CRSTranscriptSimulator encBool where
     exact ComputableInPolyTime.ite (by fun_prop)
       (ComputableInPolyTime.const (none : Option CRSTranscript))
       (((OptionEncoding.some (enc₁ := encCRSTranscript)
-        (enc := encOption encCRSTranscript)).computableInPolyTime).comp hmk)
+        (enc := encSilentOption encCRSTranscript)).computableInPolyTime).comp hmk)
 
 private def fin2Equiv : (Bool × Bool) ≃ (Fin 2 → Bool) where
   toFun p := ![p.1, p.2]

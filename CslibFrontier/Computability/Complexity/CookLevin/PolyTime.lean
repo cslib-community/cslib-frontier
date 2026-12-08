@@ -68,7 +68,8 @@ theorem computableInPolyTime_tableau (tm : MultiTapeTM k Bool State) :
 theorem computableInPolyTime_reduce (tm : MultiTapeTM k Bool State) (p : Polynomial ℕ)
     (c d : ℕ) {α : Type} (enc : α ↪ List Bool) :
     ComputableInPolyTime (reduce tm p c d enc) enc encCNF :=
-  computableInPolyTime_relabel.comp
-    ((computableInPolyTime_tableau tm).comp (computableInPolyTime_parameters p c d enc))
+  (computableInPolyTime_relabel.comp
+    ((computableInPolyTime_tableau tm).comp (computableInPolyTime_parameters p c d enc))).of_enc_eq
+    fun _ => congrArg encCNF (by simp only [Function.comp_apply, reduce])
 
 end Cslib.Complexity.CookLevin

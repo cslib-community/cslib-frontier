@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 public import Cslib.Foundations.Semantics.LTS.Basic
+import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Nat.Log
 
@@ -479,12 +480,8 @@ inductive FragAction (V : Type*) where
 /-- Executable multi-step trace runner for `fragStep?`. -/
 @[expose] def runFragTrace? {V W : Type*} [Fintype V] [DecidableEq V] (G : SimpleGraph V)
     [DecidableRel G.Adj] [LinearOrder W] (w : Sym2 V → W) :
-    FragState V → List (FragAction V) → Option (FragState V)
-  | s, [] => some s
-  | s, a :: as =>
-    match fragStep? G w s a with
-    | none => none
-    | some s' => runFragTrace? G w s' as
+    FragState V → List (FragAction V) → Option (FragState V) :=
+  fun s as => as.foldlM (fragStep? G w) s
 
 /-- Labelled transition system of the event-driven fragment-phase GHS protocol. -/
 @[expose] def fragLTS {V W : Type*} [Fintype V] [DecidableEq V] (G : SimpleGraph V)
@@ -501,25 +498,8 @@ instance deterministic_fragLTS {V W : Type*} [Fintype V] [DecidableEq V] (G : Si
 theorem runFragTrace?_eq_some_iff_mTr {V W : Type*} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] [LinearOrder W] (w : Sym2 V → W)
     (s : FragState V) (as : List (FragAction V)) (s' : FragState V) :
-    runFragTrace? G w s as = some s' ↔ (fragLTS G w).MTr s as s' := by
-  induction as generalizing s with
-  | nil =>
-    simp only [runFragTrace?, Option.some.injEq, Cslib.LTS.MTr.nil_iff]
-  | cons a as ih =>
-    simp only [runFragTrace?, Cslib.LTS.MTr.cons_iff]
-    cases h : fragStep? G w s a with
-    | none =>
-      simp only [reduceCtorEq, false_iff]
-      rintro ⟨s₁, htr, _⟩
-      cases h.symm.trans htr
-    | some s₁ =>
-      rw [ih s₁]
-      constructor
-      · intro hmtr
-        exact ⟨s₁, h, hmtr⟩
-      · rintro ⟨s₂, htr, hmtr⟩
-        have heq : s₁ = s₂ := Option.some.inj (h.symm.trans htr)
-        exact heq ▸ hmtr
+    runFragTrace? G w s as = some s' ↔ (fragLTS G w).MTr s as s' :=
+  Cslib.LTS.foldlM_eq_some_iff_mTr (fragStep? G w) s s' as
 
 /-- Reachability from `initFragState V` in `fragLTS G w`. -/
 @[expose] def FragReachable {V W : Type*} [Fintype V] [DecidableEq V] (G : SimpleGraph V)

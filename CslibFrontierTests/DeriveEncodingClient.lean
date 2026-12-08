@@ -55,12 +55,12 @@ example (n : ℕ) {x y : DeriveEncoding.Formula n}
 
 example (n : ℕ) :
     ComputableInDegree (DeriveEncoding.encFormula_ltZero_field0? n)
-      (DeriveEncoding.encFormula n) (encOption (DeriveEncoding.encTerm n)) 1 1 := by
+      (DeriveEncoding.encFormula n) (encSilentOption (DeriveEncoding.encTerm n)) 1 1 := by
   fun_prop
 
 example (n : ℕ) :
     ComputableInPolyTime (DeriveEncoding.encFormula_or_field1? n)
-      (DeriveEncoding.encFormula n) (encOption (DeriveEncoding.encFormula n)) := by
+      (DeriveEncoding.encFormula n) (encSilentOption (DeriveEncoding.encFormula n)) := by
   fun_prop
 
 example {γ : Type} {input : γ ↪ List Bool} (n : ℕ)
@@ -80,7 +80,7 @@ example (word : List Bool) : DeriveEncoding.formulaCodec.decode word = none ↔
   DeriveEncoding.formulaCodec.decode_eq_none_iff word
 
 example : ComputableInPolyTime DeriveEncoding.formulaCodec.decode encBits
-    (encOption (DeriveEncoding.encFormula 0)) := DeriveEncoding.formulaCodec.computable
+    (encSilentOption (DeriveEncoding.encFormula 0)) := DeriveEncoding.formulaCodec.computable
 
 -- Audit generated imported declarations rather than only this client's proof terms.
 open Lean Elab Command in

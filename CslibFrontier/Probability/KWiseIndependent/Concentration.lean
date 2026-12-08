@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Finset.Expect
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.KWiseIndependent
 import CslibFrontier.Foundations.Data.Nat.Factorial
+import CslibFrontier.Probability.KWiseIndependent.Restriction
 import Mathlib.Algebra.BigOperators.Balance
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -428,17 +429,8 @@ theorem dens_abs_sum_restrict_sub_expect_le {ι α β Y : Type*} [Fintype ι] [F
     · exact Sum.inr.inj heq
   have hFlat_ind := (hSum_ind.comp hemb).mono hk
   let H (s : ι') (z : X') (j : Fin K) : Y := hSum s (emb (z, j))
-  have hH_ind : IsKWiseIndependentHash (2 * m) H := ⟨fun {T} hT w => by
-    let Tp : Finset (X' × Fin K) := T ×ˢ Finset.univ
-    let wp : Tp → Y := fun ⟨p, hp⟩ => w ⟨p.1, (Finset.mem_product.mp hp).1⟩ p.2
-    have hset : ({s : ι' | T.restrict (H s) = w} : Finset ι') =
-        ({s : ι' | Tp.restrict (fun p => hSum s (emb p)) = wp} : Finset ι') := by
-      ext s; simp only [Finset.mem_filter, Finset.mem_univ, true_and, funext_iff, Finset.restrict]
-      exact ⟨fun hs ⟨⟨z, j⟩, hp⟩ => hs ⟨z, (Finset.mem_product.mp hp).1⟩ j,
-        fun hs ⟨z, hz⟩ j => hs ⟨(z, j), Finset.mem_product.mpr ⟨hz, Finset.mem_univ j⟩⟩⟩
-    have hc : #Tp = #T * K := by simp [Tp]
-    rw [hset, hFlat_ind.dens_filter_restrict_eq (hc ▸ Nat.mul_le_mul_right K hT) wp, hc,
-      mul_comm #T K, pow_mul, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]⟩
+  have hH_ind : IsKWiseIndependentHash (2 * m) H :=
+    (hFlat_ind.mono (by simp)).curry
   let g' (z : X') (v : Y') : ℝ :=
     score z.val (fun x => v ⟨(e z x).val, (e z x).isLt.trans_le (hB z.val z.property)⟩)
   have hg'_H (s : ι') (z : X') : g' z (H s z) = score z.val ((B z.val).restrict (h s.1)) := by

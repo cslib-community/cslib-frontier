@@ -94,8 +94,8 @@ example :
     ComputableInPolyTime (fun p : ((Bool × ℕ) × Option (List ℕ)) ×
         (List (Option (List ℕ)) × List (Option (List ℕ))) =>
         readSlotSchedule p.1.1 (updateSlotSchedules p.1.1 p.1.2 p.2))
-      (encProd (encProd (encProd encBool encUnary) (encOption (encList encNat)))
-        encPartialSchedules) (encOption (encList encNat)) ∧
+      (encProd (encProd (encProd encBool encUnary) (encSilentOption (encList encNat)))
+        encPartialSchedules) (encSilentOption (encList encNat)) ∧
     ComputableInPolySpace (fun p : StreamSlotIn × ℕ =>
         streamBestSlotLabel p.1.1.1.1 p.1.1.1.2 p.1.1.2.1.1 p.1.1.2.1.2 p.1.1.2.2 p.1.2.2 p.1.2.1)
       (encProd encStreamSlotIn encNat) (encList encNat) :=

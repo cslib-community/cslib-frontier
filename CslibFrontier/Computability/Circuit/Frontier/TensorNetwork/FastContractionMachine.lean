@@ -108,7 +108,7 @@ abbrev encCall (encT : T ↪ List Bool) : Call T ↪ List Bool :=
 
 /-- The encoding of a frame: the cursor state and the accumulator, in binary. -/
 abbrev encFrame : Frame ↪ List Bool :=
-  encProd (encOption ChildCursor.encState)
+  encProd (encSilentOption ChildCursor.encState)
     (encProd (encList encNat) (encProd (encList encNat) (encList (encList encNat))))
 
 /-- The encoding of a tagged value: the depth in unary and the coefficient list in binary. -/
@@ -224,14 +224,16 @@ tables. -/
 /-- **The root call** of a capped input `(p, r, G)`: scale `m`, depth `0`, edge bound `m + 1`,
 precision `p`, the modulus and the tables of `G`. -/
 @[expose] def root (q : ℕ × ℕ × ExplicitTensorNetwork ℕ) : Call (List ℕ) :=
-  ((q.2.2.numEdges, 0, q.2.2.numEdges + 1, q.1, modulus q.2.2.numEdges, q.2.1), rootNet q.2.2)
+  let (p, r, G) := q
+  ((G.numEdges, 0, G.numEdges + 1, p, modulus G.numEdges, r), rootNet G)
 
 /-- The constant of the clock. -/
 @[expose] def fuelConst : ℕ := 2 ^ 22
 
 /-- **The clock** of a capped input `(p, r, G)`: `2 ^ (K₀ (m + p) / √⌊log₂ (m + p)⌋)`. -/
 @[expose] def fuel (q : ℕ × ℕ × ExplicitTensorNetwork ℕ) : ℕ :=
-  2 ^ (fuelConst * (q.2.2.numEdges + q.1) / Nat.sqrt (Nat.log 2 (q.2.2.numEdges + q.1)))
+  let (p, _, G) := q
+  2 ^ (fuelConst * (G.numEdges + p) / Nat.sqrt (Nat.log 2 (G.numEdges + p)))
 
 /-- **The root computes the contraction of `G`**: in `A_p`, the contraction of the tables read as
 constants is the image of the contraction of `G`. -/
@@ -357,10 +359,12 @@ variable (mk : Call (List ℕ) → State → ℕ × DescribedNetwork (VertexDesc
 constant coordinate of a returned root value modulo `2 ^ p` if the run returns a value tagged
 `0`, and direct summation otherwise. -/
 @[expose] noncomputable def fastValue (q : ℕ × ℕ × ExplicitTensorNetwork ℕ) : ℕ :=
+  let (P, _, G) := q
   ((scheme tableEntry mk).run fuel root (ExplicitTensorNetwork.capPrecision q)).elim
-    (q.2.2.contraction % 2 ^ q.1)
-    fun v => if v.1 = 0 then v.2.getD 0 0 % 2 ^ (ExplicitTensorNetwork.capPrecision q).1
-      else q.2.2.contraction % 2 ^ q.1
+    (G.contraction % 2 ^ P)
+    fun (depth, coeffs) =>
+      if depth = 0 then coeffs.getD 0 0 % 2 ^ (ExplicitTensorNetwork.capPrecision q).1
+      else G.contraction % 2 ^ P
 
 /-- **The machine is correct on well-formed inputs**, whether or not the clock `fuel` suffices. If
 the step of an active call is correct and well-formedness passes to the children, then on every
@@ -369,25 +373,28 @@ theorem fastValue_eq {WF : Call (List ℕ) → Prop} (hstep : StepCorrect tableE
     (hwf : WFChildren mk WF)
     (q : ℕ × ℕ × ExplicitTensorNetwork ℕ)
     (hroot : WF (root (ExplicitTensorNetwork.capPrecision q))) :
-    fastValue mk q = q.2.2.contraction % 2 ^ q.1 := by
+    fastValue mk q = let (P, _, G) := q; G.contraction % 2 ^ P := by
+  rcases q with ⟨P, r, G⟩
   unfold fastValue
-  rcases hrun : (scheme tableEntry mk).run fuel root (ExplicitTensorNetwork.capPrecision q) with
+  rcases hrun :
+      (scheme tableEntry mk).run fuel root (ExplicitTensorNetwork.capPrecision (P, r, G)) with
     _ | ⟨t, y⟩
   · rfl
   · simp only [Option.elim_some]
     split_ifs with ht
     · subst ht
       have hy := eq_value_of_run tableEntry mk (fuel := fuel) (root := root) rfl hrun
-      have hval : val (ExplicitTensorNetwork.capPrecision q).1
-          (modulus (ExplicitTensorNetwork.capPrecision q).2.2.numEdges) y =
-          (rootNet (ExplicitTensorNetwork.capPrecision q).2.2).contraction fun t bs =>
-            val (ExplicitTensorNetwork.capPrecision q).1
-              (modulus (ExplicitTensorNetwork.capPrecision q).2.2.numEdges)
+      have hval : val (ExplicitTensorNetwork.capPrecision (P, r, G)).1
+          (modulus (ExplicitTensorNetwork.capPrecision (P, r, G)).2.2.numEdges) y =
+          (rootNet (ExplicitTensorNetwork.capPrecision (P, r, G)).2.2).contraction fun t bs =>
+            val (ExplicitTensorNetwork.capPrecision (P, r, G)).1
+              (modulus (ExplicitTensorNetwork.capPrecision (P, r, G)).2.2.numEdges)
               (VertexDesc.entry tableEntry t bs) :=
-        hy ▸ val_value tableEntry mk hstep hwf (root (ExplicitTensorNetwork.capPrecision q)) hroot
+        hy ▸ val_value tableEntry mk hstep hwf
+          (root (ExplicitTensorNetwork.capPrecision (P, r, G))) hroot
       rw [val_rootNet] at hval
       rw [getD_mod_of_val_eq (modulus_ne_nil _) hval]
-      exact ExplicitTensorNetwork.contraction_mod_two_pow_min q.1 q.2.2
+      exact ExplicitTensorNetwork.contraction_mod_two_pow_min P G
     · rfl
 
 /-! ### The machine -/
@@ -405,7 +412,7 @@ components of the scheme. -/
     (hpoly : (scheme tableEntry mk).PolyTime (encCall (encList encNat)) encFrame encValue) :
     NativeCertificate ((scheme tableEntry mk).run fuel root)
       ExplicitTensorNetwork.encContractionInput
-      (encOption encValue) :=
+      (encSilentOption encValue) :=
   Scheme.certificate hpoly (leafCertificate tableEntryCertificate mk)
     (NativeCertificate.ofPolyTime fuel_polyTime)
     (NativeCertificate.ofPolyTime root_polyTime)

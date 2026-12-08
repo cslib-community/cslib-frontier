@@ -16,7 +16,39 @@ This module defines the `n`-party synchronous authenticated-round and ideal-PKI 
 functionality `fsyncSig` (`Cslib.Crypto.Protocols.UC.fsyncSig`) for the call-bounded
 static-corruption UC execution model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`).
 
-## Model, scope, and relation to other modules
+## Functionality box (textbook style)
+
+```text
++--------------------------------------------------------------------------------+
+| Ideal Functionality fsyncSig (n : N) (sender : Fin n) (rounds : N) (M : Type)  |
+| Parties: i : Fin n. Captures corrupt := C at init; honest i not in C use       |
+|          sendRound/readInbox, while corrupt i in C inject via backdoor.        |
+| State:   corrupt := C, currentRound := 0, (pointwise) signed := [],            |
+|          ready := false, outbox := [], injected := [], delivered := [].        |
++--------------------------------------------------------------------------------+
+| Party i -- SyncSigIn.readInbox / sendRound r chains:                           |
+|   readInbox:          return some (.inbox currentRound prev) where prev is     |
+|     [] if currentRound = 0, else delivered (currentRound - 1) i. (Non-consum.) |
+|   sendRound r chains: if i not in corrupt && r = currentRound &&               |
+|     currentRound < rounds && !ready i: prepend chains.map msg to signed i,     |
+|     filter chains by isValid sender corrupt signed' currentRound into          |
+|     outbox i, and set ready i := true. Always return some .ack (else no-op).   |
++--------------------------------------------------------------------------------+
+| Backdoor -- SyncSigBackQ.inspectParty i / inject recipient ch / advanceRound:  |
+|   inspectParty i:      return .partyView currentRound (ready i) (outbox i).    |
+|   inject recipient ch: if currentRound < rounds && ch.isValid sender corrupt   |
+|     signed currentRound = true, prepend ch to injected recipient and return    |
+|     .injected true; else return .injected false.                               |
+|   advanceRound:        if currentRound < rounds && (forall i not in corrupt,   |
+|     ready i = true), set delivered currentRound j := honestOutboxChains        |
+|     corrupt outbox ++ injected j, increment currentRound, reset ready/outbox/  |
+|     injected, return .advanced true; else return .advanced false.              |
++--------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
 
 `fsyncSig n sender rounds M` is **novel to this library**: it jointly idealizes both an
 unforgeable multi-signer PKI and synchronous point-to-point round delivery in one pull-based
@@ -24,30 +56,44 @@ unforgeable multi-signer PKI and synchronous point-to-point round delivery in on
 (`CslibFrontier/Crypto/Protocols/UC/Functionality/Signature.lean`) or to any standard synchronous
 certification functionality is not established here.
 
-* **Value-level ideal-PKI unforgeability (`SyncSigChain.isValid`):** the functionality maintains a
+* *Queried backdoor and non-consuming inbox reads.* Parties pull their previous-round inbox via
+  `SyncSigIn.readInbox` (non-consuming, returning `inbox 0 []` in round `0`), and the adversary
+  pulls party status/outboxes via `SyncSigBackQ.inspectParty i`.
+* *Value-level ideal-PKI unforgeability (`SyncSigChain.isValid`).* The functionality maintains a
   per-party authentic signature ledger `signed : Fin n → List M`. A chain `(msg, signers)` is valid
   for 0-indexed round `r` (chain length `r + 1`) iff `signers.head? = some sender`,
   `signers.Nodup`, `signers.length = r + 1`, and every honest signer `p ∈ signers` (`p ∉ C`) has
   authentically signed `msg` (`msg ∈ signed p`). Corrupted parties `p ∈ C` may freely sign and
   inject arbitrary chains whose only honest signers already signed `msg`. Because signatures are
-  value-level rather than syntactically nested as in `[DolevStrong1983]` (§4, pp. 661–662), the
+  value-level rather than syntactically nested as in [DolevStrong1983] (§4, pp. 661–662), the
   adversary has strictly more freedom (it may splice honest signatures on `msg` into any valid
   chain).
-* **Synchronous round barrier with a rushing adversary:** during round `currentRound < rounds`,
-  each honest party `i ∉ C` submits its round batch via `SyncSigIn.sendRound` (recording its
-  authentic signatures, populating `outbox i`, and setting `ready i := true`; `sendRound` from a
-  corrupted party `i ∈ C` is a no-op, since corrupted parties communicate via `inject`). The
-  adversary may inspect any party's outbox (`inspectParty`) and inject valid chains targeted to
-  individual recipients (`inject`, modeling rushing and equivocation). Calling `advanceRound`
-  succeeds only once `∀ i, i ∉ s.corrupt → s.ready i = true`, and atomically delivers every honest
-  party's `outbox` together with recipient-specific adversary injections into
-  `delivered currentRound`, advancing `currentRound` by `1` and resetting `ready`.
-* **Relation to `Cslib.Distributed.Byzantine.SignedChain`:**
+* *Synchronous round barrier with a rushing adversary.* During round `currentRound < rounds`, each
+  honest party `i ∉ C` submits its round batch via `SyncSigIn.sendRound` (recording its authentic
+  signatures first so self-signed chains in that batch pass `isValid`, populating `outbox i`, and
+  setting `ready i := true`; `sendRound` from a corrupted party `i ∈ C` is a no-op returning
+  `some .ack`, since corrupted parties communicate via `inject`). The adversary may inspect any
+  party's outbox (`inspectParty`) and inject valid chains targeted to individual recipients
+  (`inject`, modeling rushing and equivocation). Calling `advanceRound` succeeds only once
+  `∀ i, i ∉ s.corrupt → s.ready i = true` (and `currentRound < rounds`), and atomically delivers
+  every honest party's `outbox` together with recipient-specific adversary injections into
+  `delivered currentRound`, advancing `currentRound` by `1` and resetting `ready`, `outbox`, and
+  `injected`. Delivery is adversary-scheduled (no built-in liveness guarantee).
+* *Relation to `Cslib.Distributed.Byzantine.SignedChain` & call-bounded model.*
   `CslibFrontier/Computability/Distributed/Byzantine/DolevStrong.lean` defines a similar two-field
   chain record `SignedChain P V` ordered outermost-first (`getLast? = some dealer`). Here
   `SyncSigChain n M` is kept standalone to avoid pulling that lockstep distributed-systems
   development into `UC/Functionality/`, uses `head?`-rooted tail-appended signer order, and derives
-  `Repr`.
+  `Repr`. `fsyncSig_polyBounded` proves zero oracle calls per activation (counting oracle/coin
+  draws only, not PPT ITM runtime).
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
+theorem mentioning `fsyncSig` depends on `SyncSigChain`, `SyncSigChain.isValid`, `SyncSigIn`,
+`SyncSigOut`, `SyncSigBackQ`, `SyncSigBackR`, `SyncSigState`, `honestOutboxChains`,
+`SyncSigState.onInput`, `SyncSigState.onBackdoor`, `SyncSigState.stepRouted`, and `fsyncSig` below,
+together with any realizing theorem's `Profile` and companion completeness guarantee.
 
 ## Main definitions
 

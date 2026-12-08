@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Jiahao Zhang
 -/
 
 module
@@ -9,25 +9,34 @@ module
 
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.ManinTwist
 public import Mathlib.Analysis.Real.Sqrt
-import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.HasseCharTwoOrdinary
+import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.VariableChange
 
 /-!
 # Hasse's bound via Manin's proof
 
-Let `F` be a finite field of odd characteristic with `q` elements, let
-`g = X³ + α X² + β X + γ` over `F` with `Δ ≠ 0`, and let `S = ∑ₓ χ(g(x))`
-(`WeierstrassCurve.cubicCharSum`). On the twist of `Y² = g(X)` over `F(T)`
+An elliptic curve over a finite field `F` with `q` elements has `(#E(F) - (q + 1))² ≤ 4 q`. This
+file proves the bound in odd characteristic and combines it with the two cases of characteristic
+two (`HasseCharTwoSupersingular` and `HasseCharTwoOrdinary`).
+
+Let `F` have odd characteristic, let `g = X³ + α X² + β X + γ` over `F` with `Δ ≠ 0`, and let
+`S = ∑ₓ χ(g(x))` (`WeierstrassCurve.cubicCharSum`). On the twist of `Y² = g(X)` over `F(T)`
 (`WeierstrassCurve.Manin.twist`), the Frobenius point `P₁ = (D T^q, D^((q+3)/2))` has height `q`
-and `P₁ - P₀` has height `q + 1 + S`, where `D = g(T)`. The parallelogram law and `d P₀ = 1` then
-force `d (P₁ - n • P₀) = n² + S n + q` for every integer `n`. Heights are nonnegative and `q` is
-odd, so `S² ≤ 4 q`. Together with the point count `#E(F) = q + 1 + S`
-(`WeierstrassCurve.natCard_point_eq`) this is Hasse's bound. The argument is Manin's elementary
-proof [Manin1956]; the implementation notes of `ManinHeight` map its steps to this development.
+and `P₁ - P₀` has height `q + 1 + S`, where `D = g(T)`. Since `d P₀ = 1`, Manin's discriminant
+bound `WeierstrassCurve.Manin.sq_le_of_d_eq_one` gives `S² ≤ 4 q`. Together with the point count
+`#E(F) = q + 1 + S` (`WeierstrassCurve.natCard_point_eq`) this is Hasse's bound. The argument is
+Manin's elementary proof [Manin1956]; the implementation notes of `ManinHeight` map its steps to
+this development.
 
 The height of `P₁ - P₀` comes from the group law: `x(P₁ - P₀) / D = N / (T^q - T)²` with
-`N = D (D^m + 1)² - (α + T^q + T) (T^q - T)²` and `m = q / 2`. Since `T^q - T = ∏_c (T - c)`,
-the reduced denominator is `∏_c (T - c)^(1 + χ(g(c)))`; the exponent of each factor is read off
-from Euler's criterion `g(c)^m = χ(g(c))` and from the simple roots of `g`.
+`N = D (D^m + 1)² - (α + T^q + T) (T^q - T)²` and `m = q / 2`. The exponent `1 + χ(g(c))` of
+`T - c` in the reduced denominator is read off from Euler's criterion `g(c)^m = χ(g(c))` and from
+the simple roots of `g`.
+
+In characteristic two a change of variables brings every curve to one of the normal forms
+`WeierstrassCurve.IsCharTwoJNeZeroNF` and `WeierstrassCurve.IsCharTwoJEqZeroNF`, and Manin's
+argument on an Artin–Schreier twist bounds both (Chahal, Soomro and Top
+[ChahalSoomroTop2014] extend Manin's proof to characteristic two).
 
 ## Main definitions
 
@@ -36,10 +45,9 @@ from Euler's criterion `g(c)^m = χ(g(c))` and from the simple roots of `g`.
 ## Main results
 
 * `WeierstrassCurve.Manin.d_P₁_sub_P₀`: `d (P₁ - P₀) = q + 1 + S`.
-* `WeierstrassCurve.Manin.d_P₁_sub_zsmul_P₀`: `d (P₁ - n • P₀) = n² + S n + q`.
 * `WeierstrassCurve.cubicCharSum_sq_le`: `S² ≤ 4 q`.
 * `WeierstrassCurve.hasse_bound`: `(#E(F) - (q + 1))² ≤ 4 q` for every elliptic curve over a
-  finite field of odd characteristic.
+  finite field.
 * `WeierstrassCurve.abs_natCard_point_sub_le`: `|#E(F) - (q + 1)| ≤ 2 √q`.
 * `WeierstrassCurve.hasse_bound_zmod`: `p + 1 - 2 √p ≤ #E(ZMod p) ≤ p + 1 + 2 √p` for every
   prime `p`.
@@ -48,6 +56,8 @@ from Euler's criterion `g(c)^m = χ(g(c))` and from the simple roots of `g`.
 
 * [Ju. I. Manin, *On cubic congruences to a prime modulus*][Manin1956], §2 (pp. 675–676) and
   Lemma 2 (p. 676).
+* [J. S. Chahal, A. Soomro, J. Top, *A supplement to Manin's proof of the Hasse
+  inequality*][ChahalSoomroTop2014], for characteristic two.
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Theorem 9.72
   (p. 351), which states the bound over `ZMod p` without proof.
 -/
@@ -60,37 +70,7 @@ open Polynomial
 
 namespace WeierstrassCurve.Manin
 
-/-! ### Two facts about integer sequences -/
-
-/-- Two functions `ℤ → ℤ` that satisfy `f (m + 1) + f (m - 1) = 2 f m + 2` and agree at `0` and
-`1` agree everywhere. -/
-private lemma eq_of_rec {f g : ℤ → ℤ} (h0 : f 0 = g 0) (h1 : f 1 = g 1)
-    (hf : ∀ m, f (m + 1) + f (m - 1) = 2 * f m + 2)
-    (hg : ∀ m, g (m + 1) + g (m - 1) = 2 * g m + 2) (n : ℤ) : f n = g n := by
-  suffices h : f n = g n ∧ f (n + 1) = g (n + 1) from h.1
-  induction n using Int.induction_on with
-  | zero => exact ⟨h0, by rwa [zero_add]⟩
-  | succ i ih =>
-    have a := hf ((i : ℤ) + 1)
-    have b := hg ((i : ℤ) + 1)
-    rw [add_sub_cancel_right] at a b
-    exact ⟨ih.2, by omega⟩
-  | pred i ih =>
-    rw [sub_add_cancel]
-    exact ⟨by linarith [hf (-(i : ℤ)), hg (-(i : ℤ)), ih.1], ih.1⟩
-
-/-- An integer quadratic `n² + S n + q` with `q` odd that is nonnegative on `ℤ` has `S² ≤ 4 q`.
-For `S = 2 k` evaluate at `-k`; for `S = 2 k + 1` evaluate at `-(k + 1)`, which gives
-`k (k + 1) ≤ q`, and `k (k + 1)` is even while `q` is odd. -/
-private lemma sq_le_of_forall_nonneg {q S : ℤ} (hq : Odd q)
-    (h : ∀ n : ℤ, 0 ≤ n ^ 2 + S * n + q) : S ^ 2 ≤ 4 * q := by
-  obtain ⟨k, rfl | rfl⟩ := Int.even_or_odd' S
-  · nlinarith [h (-k)]
-  · have hlt : k * (k + 1) < q := lt_of_le_of_ne (by nlinarith [h (-(k + 1))]) fun he ↦
-      Int.not_even_iff_odd.2 hq (he ▸ Int.even_mul_succ_self k)
-    nlinarith
-
-/-! ### Simple roots of the cubic and reduced fractions -/
+/-! ### Simple roots of the cubic -/
 
 section SimpleRoots
 
@@ -117,26 +97,6 @@ lemma rootMultiplicity_cubicPoly_le_one (hΔ : (ofCubic α β γ).Δ ≠ 0) (c :
   rw [not_le, one_lt_rootMultiplicity_iff_isRoot (cubicPoly_ne_zero α β γ)] at h
   exact derivative_cubicPoly_eval_ne_zero hΔ h.1 h.2
 
-/-- If `x = M / H` with `M` and `H` nonzero and coprime, then the reduced numerator and
-denominator of `x` have the degrees of `M` and `H`. -/
-private lemma natDegree_num_denom_of_eq_div {x : RatFunc k} {M H : k[X]} (hM : M ≠ 0)
-    (hH : H ≠ 0) (hMH : IsCoprime M H)
-    (hx : x = algebraMap k[X] (RatFunc k) M / algebraMap k[X] (RatFunc k) H) :
-    x.num.natDegree = M.natDegree ∧ x.denom.natDegree = H.natDegree := by
-  have e : x.num * H = M * x.denom := (RatFunc.num_mul_eq_mul_denom_iff hH).2 hx
-  have h1 : x.denom ∣ H :=
-    (RatFunc.isCoprime_num_denom x).symm.dvd_of_dvd_mul_left ⟨M, by rw [e, mul_comm]⟩
-  have h2 : H ∣ x.denom := hMH.symm.dvd_of_dvd_mul_left ⟨x.num, by rw [← e, mul_comm]⟩
-  have hdeg : x.denom.natDegree = H.natDegree :=
-    natDegree_eq_of_degree_eq (degree_eq_degree_of_associated (associated_of_dvd_dvd h1 h2))
-  refine ⟨?_, hdeg⟩
-  have hx0 : x ≠ 0 := hx ▸ div_ne_zero ((map_ne_zero_iff _ (RatFunc.algebraMap_injective k)).2 hM)
-    ((map_ne_zero_iff _ (RatFunc.algebraMap_injective k)).2 hH)
-  have := congrArg natDegree e
-  rw [natDegree_mul (RatFunc.num_ne_zero hx0) hH, natDegree_mul hM (RatFunc.denom_ne_zero x),
-    hdeg] at this
-  omega
-
 end SimpleRoots
 
 /-! ### The Frobenius point `P₁` -/
@@ -144,13 +104,6 @@ end SimpleRoots
 section Frobenius
 
 variable {F : Type*} [Field F] [Fintype F]
-
-/-- `D^q = g(T^q)` over `F`, where `q = |F|`. -/
-private lemma cubicPoly_pow_card (α β γ : F) :
-    cubicPoly α β γ ^ Fintype.card F = (X ^ Fintype.card F) ^ 3 +
-      C α * (X ^ Fintype.card F) ^ 2 + C β * X ^ Fintype.card F + C γ := by
-  rw [← FiniteField.Polynomial.expand_card]
-  simp [cubicPoly]
 
 /-- `P₁ = (D T^q, D^((q+3)/2))` lies on the twist over `F[T]`, since `D^q = g(T^q)`. -/
 lemma equation_P₁ (hF : ringChar F ≠ 2) (α β γ : F) :
@@ -182,28 +135,11 @@ lemma P₁_eq (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠ 0) :
 
 /-- `d P₁ = q`. -/
 theorem d_P₁ (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠ 0) :
-    d (P₁ α β γ) = Fintype.card F := by
-  rw [P₁_eq hF hΔ, d_some_of_x_eq _ (X ^ Fintype.card F) rfl, natDegree_X_pow]
+    d (cubicPoly α β γ) (P₁ α β γ) = Fintype.card F := by
+  rw [P₁_eq hF hΔ, d_some_of_x_eq (cubicPoly_ne_zero α β γ) _ (X ^ Fintype.card F) rfl,
+    natDegree_X_pow]
 
 /-! ### The height of `P₁ - P₀` -/
-
-/-- `X ^ q - X = ∏ c, (X - C c)` over `F`. -/
-private lemma X_pow_card_sub_X_eq_prod :
-    (X ^ Fintype.card F - X : F[X]) = ∏ c : F, (X - C c) := by
-  have h1 : 1 < Fintype.card F := Fintype.one_lt_card
-  have hroots := FiniteField.roots_X_pow_card_sub_X F
-  have hprod := prod_multiset_X_sub_C_of_monic_of_roots_card_eq
-    (monic_X_pow_sub (R := F) <| by
-      rw [degree_X]
-      exact_mod_cast h1)
-    (by rw [hroots, natDegree_X_pow_sub_X h1, Finset.card_val, Finset.card_univ])
-  rw [← hprod, hroots]
-  rfl
-
-/-- Every `X - C c` divides `X ^ q - X`. -/
-private lemma X_sub_C_dvd_X_pow_card_sub_X (c : F) :
-    X - C c ∣ (X ^ Fintype.card F - X : F[X]) := by
-  rw [dvd_iff_isRoot, IsRoot.def, eval_sub, eval_pow, eval_X, FiniteField.pow_card, sub_self]
 
 variable (α β γ) in
 /-- The numerator `N = D (D^m + 1)² - (α + T^q + T) (T^q - T)²` of `x(P₁ - P₀) / D`, where
@@ -265,35 +201,6 @@ private lemma not_sq_dvd_of_eval_eq_zero (hF : ringChar F ≠ 2) (hΔ : (ofCubic
   rw [← not_lt, ← Nat.succ_le_iff, le_rootMultiplicity_iff (cubicPoly_ne_zero α β γ)] at this
   exact this ((hcop.pow (m := 2) (n := 2)).dvd_of_dvd_mul_right hDm)
 
-open scoped Classical in
-/-- The group law on the twist: `x(P₁ - P₀) / D = N / (T^q - T)²`, so `d (P₁ - P₀)` is the
-height of `N / (T^q - T)²`. -/
-private lemma d_P₁_sub_P₀_eq (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠ 0) :
-    d (P₁ α β γ - P₀ α β γ) = max
-      (algebraMap F[X] (RatFunc F) (d1Num α β γ) /
-        algebraMap F[X] (RatFunc F) ((X ^ Fintype.card F - X) ^ 2)).num.natDegree
-      (algebraMap F[X] (RatFunc F) (d1Num α β γ) /
-        algebraMap F[X] (RatFunc F) ((X ^ Fintype.card F - X) ^ 2)).denom.natDegree := by
-  have hodd : (Fintype.card F + 3) / 2 = Fintype.card F / 2 + 2 := by
-    have := FiniteField.odd_card_of_char_ne_two hF
-    omega
-  have hQ : (X ^ Fintype.card F - X : F[X]) ≠ 0 := X_pow_sub_X_ne_zero Fintype.one_lt_card
-  have hQι : algebraMap F[X] (RatFunc F) (X ^ Fintype.card F - X) ≠ 0 :=
-    (map_ne_zero_iff _ (RatFunc.algebraMap_injective _)).2 hQ
-  have hDι := algebraMap_cubicPoly_ne_zero α β γ
-  have hx : algebraMap F[X] (RatFunc F) (cubicPoly α β γ * X ^ Fintype.card F) ≠
-      algebraMap F[X] (RatFunc F) (cubicPoly α β γ * X) := fun h =>
-    hQ (sub_eq_zero.2 (mul_left_cancel₀ (cubicPoly_ne_zero α β γ)
-      (RatFunc.algebraMap_injective _ h)))
-  rw [P₁_eq hF hΔ, P₀_eq hΔ, sub_eq_add_neg, Affine.Point.neg_some,
-    Affine.Point.add_of_X_ne hx]
-  refine d_some_eq_of_div _ ?_
-  rw [Affine.slope_of_X_ne hx]
-  simp only [Affine.addX, Affine.negY, twist, map_a₁, map_a₂, map_a₃,
-    twistPoly_a₁, twistPoly_a₂, twistPoly_a₃, map_zero, zero_mul, sub_zero, add_zero,
-    d1Num, hodd, map_mul, map_pow, map_sub, map_add, map_one] at hQι ⊢
-  field_simp; ring
-
 variable [DecidableEq F]
 
 variable (α β γ) in
@@ -301,32 +208,10 @@ variable (α β γ) in
 `N / (T^q - T)²`. -/
 private def d1Exp (c : F) : ℕ := (1 + quadraticChar F ((cubicPoly α β γ).eval c)).toNat
 
-variable (α β γ) in
-/-- The reduced denominator `H = ∏_c (T - c)^(1 + χ(g(c)))` of `N / (T^q - T)²`. -/
-private def d1Den : F[X] := ∏ c, (X - C c) ^ d1Exp α β γ c
-
-variable (α β γ) in
-/-- The common factor `G = ∏_c (T - c)^(1 - χ(g(c)))` of `N` and `(T^q - T)²`. -/
-private def d1Gcd : F[X] := ∏ c, (X - C c) ^ (2 - d1Exp α β γ c)
-
 private lemma d1Exp_le_two (c : F) : d1Exp α β γ c ≤ 2 := by
   rw [d1Exp]
   rcases quadraticChar_isQuadratic F ((cubicPoly α β γ).eval c) with h | h | h <;> rw [h] <;>
     decide
-
-private lemma d1Gcd_mul_d1Den : d1Gcd α β γ * d1Den α β γ = (X ^ Fintype.card F - X) ^ 2 := by
-  rw [X_pow_card_sub_X_eq_prod, ← Finset.prod_pow, d1Gcd, d1Den, ← Finset.prod_mul_distrib]
-  exact Finset.prod_congr rfl fun c _ ↦ by rw [← pow_add, Nat.sub_add_cancel (d1Exp_le_two c)]
-
-private lemma d1Gcd_ne_zero : d1Gcd α β γ ≠ 0 :=
-  Finset.prod_ne_zero_iff.2 fun c _ ↦ pow_ne_zero _ (X_sub_C_ne_zero c)
-
-private lemma d1Den_ne_zero : d1Den α β γ ≠ 0 :=
-  Finset.prod_ne_zero_iff.2 fun c _ ↦ pow_ne_zero _ (X_sub_C_ne_zero c)
-
-private lemma natDegree_d1Den : (d1Den α β γ).natDegree = ∑ c, d1Exp α β γ c := by
-  rw [d1Den, natDegree_prod_of_monic _ _ fun c _ ↦ (monic_X_sub_C c).pow _]
-  simp
 
 /-- `∑_c (1 + χ(g(c))) = q + S`. -/
 private lemma sum_d1Exp :
@@ -352,12 +237,10 @@ private lemma d1Exp_cases (hF : ringChar F ≠ 2) (c : F) :
   · exact Or.inr (Or.inl ⟨ha, by simp [← hpow, h], congrArg (fun x => (1 + x).toNat) h⟩)
   · exact Or.inr (Or.inr ⟨by simp [← hpow, h], congrArg (fun x => (1 + x).toNat) h⟩)
 
-/-- `G` divides `N`: `T - c` divides both summands of `N` when `g(c) = 0`, and `(T - c)²` does
-when `χ(g(c)) = -1`. -/
-private lemma d1Gcd_dvd_d1Num (hF : ringChar F ≠ 2) : d1Gcd α β γ ∣ d1Num α β γ := by
-  refine Finset.prod_dvd_of_coprime
-    (fun a _ b _ hab ↦ (pairwise_coprime_X_sub_C (K := F) (s := id) Function.injective_id hab).pow)
-    fun c _ ↦ ?_
+/-- `(T - c)^(1 - χ(g(c)))` divides `N`: `T - c` divides both summands of `N` when `g(c) = 0`,
+and `(T - c)²` does when `χ(g(c)) = -1`. -/
+private lemma pow_dvd_d1Num (hF : ringChar F ≠ 2) (c : F) :
+    (X - C c) ^ (2 - d1Exp α β γ c) ∣ d1Num α β γ := by
   have hQ := X_sub_C_dvd_X_pow_card_sub_X c
   rcases d1Exp_cases (α := α) (β := β) (γ := γ) hF c with ⟨h0, he⟩ | ⟨_, _, he⟩ | ⟨hm, he⟩
   · simp only [he, Nat.reduceSub, pow_one]
@@ -370,79 +253,54 @@ private lemma d1Gcd_dvd_d1Num (hF : ringChar F ≠ 2) : d1Gcd α β γ ∣ d1Num
     exact dvd_sub (dvd_mul_of_dvd_right (pow_dvd_pow_of_dvd hD 2) _)
       (dvd_mul_of_dvd_right (pow_dvd_pow_of_dvd hQ 2) _)
 
-/-- If `N = G M`, then `M` and `H` are coprime: no `T - c` with `1 + χ(g(c)) > 0` divides `M`.
-For `χ(g(c)) = 1` this is `N(c) = 4 g(c) ≠ 0`; for `g(c) = 0` it is
-`not_sq_dvd_of_eval_eq_zero`. -/
-private lemma isCoprime_d1Den (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠ 0) {M : F[X]}
-    (hM : d1Num α β γ = d1Gcd α β γ * M) : IsCoprime M (d1Den α β γ) := by
-  refine IsCoprime.prod_right fun c _ ↦ ?_
+/-- `(T - c)^(2 - χ(g(c)))` does not divide `N` when `1 + χ(g(c)) > 0`. For `χ(g(c)) = 1` this is
+`N(c) = 4 g(c) ≠ 0`; for `g(c) = 0` it is `not_sq_dvd_of_eval_eq_zero`. -/
+private lemma not_pow_dvd_d1Num (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠ 0) (c : F)
+    (hc : d1Exp α β γ c ≠ 0) : ¬ (X - C c) ^ (3 - d1Exp α β γ c) ∣ d1Num α β γ := by
   have hQ := X_sub_C_dvd_X_pow_card_sub_X c
-  rcases Nat.eq_zero_or_pos (d1Exp α β γ c) with h0e | hpos
-  · simp only [h0e, pow_zero, isCoprime_one_right]
-  refine IsCoprime.pow_right ((irreducible_X_sub_C c).coprime_iff_not_dvd.2 fun hdvd ↦ ?_).symm
-  have hN : X - C c ∣ d1Num α β γ := hM ▸ dvd_mul_of_dvd_right hdvd _
-  rcases d1Exp_cases (α := α) (β := β) (γ := γ) hF c with ⟨h0, he⟩ | ⟨h0, h1, _⟩ | ⟨_, he⟩
-  · have hG : X - C c ∣ d1Gcd α β γ := by
-      have h1 : (X - C c) ^ (2 - d1Exp α β γ c) = X - C c := by
-        simp only [he, Nat.reduceSub, pow_one]
-      exact h1 ▸ Finset.dvd_prod_of_mem
-        (fun c ↦ (X - C c) ^ (2 - d1Exp α β γ c)) (Finset.mem_univ c)
-    have hN2 : (X - C c) ^ 2 ∣ d1Num α β γ := hM ▸ pow_two (X - C c) ▸ mul_dvd_mul hG hdvd
+  rcases d1Exp_cases (α := α) (β := β) (γ := γ) hF c with ⟨h0, he⟩ | ⟨h0, h1, he⟩ | ⟨_, he⟩
+  · rw [he, show 3 - 1 = 2 from rfl]
+    intro hN2
     refine not_sq_dvd_of_eval_eq_zero hF hΔ h0 ?_
     have hd := dvd_add hN2
       (dvd_mul_of_dvd_right (pow_dvd_pow_of_dvd hQ 2) (C α + X ^ Fintype.card F + X))
     rwa [d1Num, sub_add_cancel] at hd
-  · rw [dvd_iff_isRoot, IsRoot.def, d1Num] at hN
+  · rw [he, show 3 - 2 = 1 from rfl, pow_one, dvd_iff_isRoot, IsRoot.def, d1Num]
+    intro hN
     simp only [eval_sub, eval_mul, eval_pow, eval_add, eval_one, eval_X, eval_C,
       FiniteField.pow_card, sub_self, h1] at hN
     exact mul_ne_zero h0 (pow_ne_zero 2 (Ring.two_ne_zero hF)) (by rw [← hN]; ring)
-  · omega
+  · exact absurd he hc
 
 open scoped Classical in
-/-- Manin's value `d (P₁ - P₀) = q + 1 + S`, where `S = ∑ₓ χ(g(x))`. -/
+/-- Manin's value `d (P₁ - P₀) = q + 1 + S`, where `S = ∑ₓ χ(g(x))`. The group law gives
+`x(P₁ - P₀) / D = N / (T^q - T)²`, and `T - c` occurs in the reduced denominator with exponent
+`1 + χ(g(c))`. -/
 theorem d_P₁_sub_P₀ (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠ 0) :
-    (d (P₁ α β γ - P₀ α β γ) : ℤ) = Fintype.card F + 1 + cubicCharSum α β γ := by
-  obtain ⟨M, hM⟩ := d1Gcd_dvd_d1Num (α := α) (β := β) (γ := γ) hF
-  have hN0 : d1Num α β γ ≠ 0 :=
-    ne_zero_of_natDegree_gt (n := 0) (by rw [natDegree_d1Num α β γ hF]; omega)
-  have hM0 : M ≠ 0 := fun h ↦ hN0 (by rwa [h, mul_zero] at hM)
-  have hGι : algebraMap F[X] (RatFunc F) (d1Gcd α β γ) ≠ 0 :=
-    (map_ne_zero_iff _ (RatFunc.algebraMap_injective _)).2 d1Gcd_ne_zero
-  have hx : algebraMap F[X] (RatFunc F) (d1Num α β γ) /
-      algebraMap F[X] (RatFunc F) ((X ^ Fintype.card F - X) ^ 2) =
-      algebraMap F[X] (RatFunc F) M / algebraMap F[X] (RatFunc F) (d1Den α β γ) := by
-    rw [hM, ← d1Gcd_mul_d1Den, map_mul, map_mul, mul_div_mul_left _ _ hGι]
-  obtain ⟨h1, h2⟩ := natDegree_num_denom_of_eq_div hM0 d1Den_ne_zero
-    (isCoprime_d1Den hF hΔ hM) hx
-  rw [d_P₁_sub_P₀_eq hF hΔ, h1, h2]
-  have hdegN := natDegree_d1Num α β γ hF
-  rw [hM, natDegree_mul d1Gcd_ne_zero hM0] at hdegN
-  have hdegQ := congrArg natDegree (d1Gcd_mul_d1Den (α := α) (β := β) (γ := γ))
-  rw [natDegree_mul d1Gcd_ne_zero d1Den_ne_zero, natDegree_pow,
-    natDegree_X_pow_sub_X Fintype.one_lt_card] at hdegQ
-  have hMdeg : M.natDegree = (d1Den α β γ).natDegree + 1 := by omega
-  rw [max_eq_left (by omega), hMdeg, natDegree_d1Den, Nat.cast_add, Nat.cast_sum, sum_d1Exp,
-    Nat.cast_one]
-  ring
-
-open scoped Classical in
-/-- Manin's closed form: `d (P₁ - n • P₀) = n² + S n + q` for every `n : ℤ`. This is a two-sided
-induction from the parallelogram law with `P = P₁ - n • P₀` and `Q = P₀`, starting from
-`d P₁ = q` and `d (P₁ - P₀) = q + 1 + S`. -/
-theorem d_P₁_sub_zsmul_P₀ (hF : ringChar F ≠ 2) (hΔ : (ofCubic α β γ).Δ ≠ 0) (n : ℤ) :
-    (d (P₁ α β γ - n • P₀ α β γ) : ℤ) = n ^ 2 + cubicCharSum α β γ * n + Fintype.card F := by
-  refine eq_of_rec (f := fun n ↦ (d (P₁ α β γ - n • P₀ α β γ) : ℤ))
-    (g := fun n ↦ n ^ 2 + cubicCharSum α β γ * n + Fintype.card F)
-    (by simp only [zero_zsmul, sub_zero, d_P₁ hF hΔ]; ring)
-    (by simp only [one_zsmul, d_P₁_sub_P₀ hF hΔ]; ring)
-    (fun m ↦ ?_) (fun _ ↦ by ring) n
-  have h := parallelogram hΔ (P₁ α β γ - m • P₀ α β γ) (P₀ α β γ)
-  have e1 : P₁ α β γ - m • P₀ α β γ + P₀ α β γ = P₁ α β γ - (m - 1) • P₀ α β γ := by
-    rw [sub_zsmul, one_zsmul]; abel
-  have e2 : P₁ α β γ - m • P₀ α β γ - P₀ α β γ = P₁ α β γ - (m + 1) • P₀ α β γ := by
-    rw [add_zsmul, one_zsmul]; abel
-  rw [d_P₀ hΔ, e1, e2] at h
-  omega
+    (d (cubicPoly α β γ) (P₁ α β γ - P₀ α β γ) : ℤ) =
+      Fintype.card F + 1 + cubicCharSum α β γ := by
+  have hodd : (Fintype.card F + 3) / 2 = Fintype.card F / 2 + 2 := by
+    have := FiniteField.odd_card_of_char_ne_two hF
+    omega
+  have hQ : (X ^ Fintype.card F - X : F[X]) ≠ 0 := X_pow_sub_X_ne_zero Fintype.one_lt_card
+  have hQι : algebraMap F[X] (RatFunc F) (X ^ Fintype.card F - X) ≠ 0 :=
+    (map_ne_zero_iff _ (RatFunc.algebraMap_injective _)).2 hQ
+  have hDι := algebraMap_cubicPoly_ne_zero α β γ
+  have hx : algebraMap F[X] (RatFunc F) (cubicPoly α β γ * X ^ Fintype.card F) ≠
+      algebraMap F[X] (RatFunc F) (cubicPoly α β γ * X) := fun h =>
+    hQ (sub_eq_zero.2 (mul_left_cancel₀ (cubicPoly_ne_zero α β γ)
+      (RatFunc.algebraMap_injective _ h)))
+  rw [P₁_eq hF hΔ, P₀_eq hΔ, sub_eq_add_neg, Affine.Point.neg_some,
+    Affine.Point.add_of_X_ne hx, d_some_eq_sum_add_one _ (d1Exp α β γ) d1Exp_le_two
+      (natDegree_d1Num α β γ hF) (pow_dvd_d1Num hF) (not_pow_dvd_d1Num hF hΔ) ?_]
+  · push_cast
+    rw [sum_d1Exp]
+    ring
+  rw [Affine.slope_of_X_ne hx]
+  simp only [Affine.addX, Affine.negY, twist, map_a₁, map_a₂, map_a₃,
+    twistPoly_a₁, twistPoly_a₂, twistPoly_a₃, map_zero, zero_mul, sub_zero, add_zero,
+    d1Num, hodd, map_mul, map_pow, map_sub, map_add, map_one] at hQι ⊢
+  field_simp; ring
 
 end Frobenius
 
@@ -455,27 +313,34 @@ field of odd characteristic with `q` elements. -/
 theorem cubicCharSum_sq_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     (hF : ringChar F ≠ 2) {α β γ : F} (hΔ : (ofCubic α β γ).Δ ≠ 0) :
     cubicCharSum α β γ ^ 2 ≤ 4 * (Fintype.card F : ℤ) := by
-  have hodd : Odd (Fintype.card F : ℤ) :=
-    mod_cast Nat.odd_iff.2 (FiniteField.odd_card_of_char_ne_two hF)
-  exact Manin.sq_le_of_forall_nonneg hodd fun n ↦
-    Manin.d_P₁_sub_zsmul_P₀ hF hΔ n ▸ Nat.cast_nonneg _
+  have h := Manin.sq_le_of_d_eq_one (Manin.hasScaledBInvariants_twist α β γ) hΔ
+    (P := Manin.P₁ α β γ) (Manin.d_P₀ hΔ)
+  rw [Manin.d_P₁_sub_P₀ hF hΔ, Manin.d_P₁ hF hΔ, show (Fintype.card F + 1 + cubicCharSum α β γ -
+    Fintype.card F - 1 : ℤ) = cubicCharSum α β γ by ring] at h
+  exact h
 
-/-- **Hasse's bound**: an elliptic curve `E` over a finite field `F` of odd characteristic with
-`q` elements has `(#E(F) - (q + 1))² ≤ 4 q`. -/
-theorem hasse_bound {F : Type*} [Field F] [Fintype F] (hF : ringChar F ≠ 2)
-    (W : WeierstrassCurve F) [W.IsElliptic] :
+/-- **Hasse's bound**: an elliptic curve `E` over a finite field `F` with `q` elements has
+`(#E(F) - (q + 1))² ≤ 4 q`. -/
+theorem hasse_bound {F : Type*} [Field F] [Fintype F] (W : WeierstrassCurve F) [W.IsElliptic] :
     ((Nat.card W.toAffine.Point : ℤ) - (Fintype.card F + 1)) ^ 2 ≤ 4 * Fintype.card F := by
   classical
-  rw [natCard_point_eq hF W, add_sub_cancel_left]
-  exact cubicCharSum_sq_le hF (Δ_ofCubic W (Ring.two_ne_zero hF) ▸ W.isUnit_Δ.ne_zero)
+  by_cases hF : ringChar F = 2
+  · have : CharP F 2 := ringChar.of_eq hF
+    obtain ⟨V, hV⟩ := W.exists_variableChange_isCharTwoNF
+    rw [← Nat.card_congr (variableChangePointEquiv V W).toEquiv]
+    rcases hV with _ | _
+    · exact hasse_bound_of_isCharTwoJNeZeroNF (V • W)
+    · exact hasse_bound_of_isCharTwoJEqZeroNF (V • W)
+  · rw [natCard_point_eq hF W, add_sub_cancel_left]
+    exact cubicCharSum_sq_le hF (Δ_ofCubic W (Ring.two_ne_zero hF) ▸ W.isUnit_Δ.ne_zero)
 
 /-- **Hasse's bound**, real form: `|#E(F) - (q + 1)| ≤ 2 √q`. -/
-theorem abs_natCard_point_sub_le {F : Type*} [Field F] [Fintype F] (hF : ringChar F ≠ 2)
-    (W : WeierstrassCurve F) [W.IsElliptic] :
+theorem abs_natCard_point_sub_le {F : Type*} [Field F] [Fintype F] (W : WeierstrassCurve F)
+    [W.IsElliptic] :
     |(Nat.card W.toAffine.Point : ℝ) - (Fintype.card F + 1)| ≤
       2 * Real.sqrt (Fintype.card F) := by
   have h : ((Nat.card W.toAffine.Point : ℝ) - (Fintype.card F + 1)) ^ 2 ≤
-      4 * Fintype.card F := mod_cast hasse_bound hF W
+      4 * Fintype.card F := mod_cast hasse_bound W
   calc |(Nat.card W.toAffine.Point : ℝ) - (Fintype.card F + 1)|
       ≤ Real.sqrt (4 * Fintype.card F) := Real.abs_le_sqrt h
     _ = 2 * Real.sqrt (Fintype.card F) := by
@@ -488,12 +353,7 @@ theorem hasse_bound_zmod {p : ℕ} [Fact p.Prime] (W : WeierstrassCurve (ZMod p)
     [W.IsElliptic] :
     (p : ℝ) + 1 - 2 * Real.sqrt p ≤ Nat.card W.toAffine.Point ∧
       (Nat.card W.toAffine.Point : ℝ) ≤ p + 1 + 2 * Real.sqrt p := by
-  rcases eq_or_ne p 2 with rfl | hp
-  · obtain ⟨h1, h5⟩ := natCard_point_zmod_two W
-    simp only [Nat.cast_ofNat]
-    constructor <;> cast_linarith [Real.one_le_sqrt.2 one_le_two]
-  · obtain ⟨h1, h2⟩ := abs_le.1
-      (ZMod.card p ▸ abs_natCard_point_sub_le (ZMod.ringChar_zmod_n p ▸ hp) W)
-    exact ⟨by linarith, by linarith⟩
+  obtain ⟨h1, h2⟩ := abs_le.1 (ZMod.card p ▸ abs_natCard_point_sub_le W)
+  exact ⟨by linarith, by linarith⟩
 
 end WeierstrassCurve

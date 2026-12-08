@@ -48,7 +48,7 @@ example :
     f.workTapes 1 (-2) = none ∧ f.workTapes 1 (-1) = none ∧ f.workTapes 1 0 = some true ∧
       f.inputPos = writer.inputPos ∧ f.output = writer.output := by
   have h := write_run writer (w := 2) (by decide) logical (-1) none (WidthAt.unary 2)
-    rfl rfl rfl rfl
+    (fun j _ _ => by change tapeOfList [] (0 + j) = _; rw [zero_add]; rfl) rfl rfl
   dsimp only
   rw [h.reaches]
   change (Function.update writer.workTapes 1 _) 1 (-2) = _ ∧ _

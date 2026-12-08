@@ -414,9 +414,6 @@ theorem exists_good_matching_sample_of_vec_mean [Fintype E] (hloop : G.Loopless)
     deviation (unmatchedVecStraddleEvent G M vec (grid i)) c ∪
       deviation (pairAnyVecEvent G M vec (grid i)) c ∪
       deviation (pairBothVecEvent G M vec (grid i)) c
-  let badWin (i : ℕ) : Set (V → ℝ) := deviation (winEv i) c
-  let badLo : Set (V → ℝ) := deviation (vecScoreEvent vec (· < -T)) c
-  let badHi : Set (V → ℝ) := deviation (vecScoreEvent vec (T ≤ ·)) c
   have hCost_le (i : ℕ) (_ : i < K) : P.real (badCost i) ≤ 4 * h * D / c ^ 2 := by
     have hS := measureReal_deviation_unmatchedVecStraddleEvent_le hdeg M hsupp (grid i) hcpos
     have hA := measureReal_deviation_closedBall_src_le hloop h3 R
@@ -428,29 +425,13 @@ theorem exists_good_matching_sample_of_vec_mean [Fintype E] (hloop : G.Loopless)
     refine ((measureReal_union_le _ _).trans
       (add_le_add ((measureReal_union_le _ _).trans (add_le_add hS hA)) hB)).trans_eq ?_
     ring
-  have hWin_le (i : ℕ) (_ : i < K) : P.real (badWin i) ≤ 3 / 2 * h * D / c ^ 2 :=
-    measureReal_deviation_vecScoreEvent_le hloop h3 hsupp
-      (measurableSet_Ico : MeasurableSet (Ico (grid i) (grid i + δ))) hcpos
-  have hLo_le : P.real badLo ≤ 3 / 2 * h * D / c ^ 2 :=
-    measureReal_deviation_vecScoreEvent_le hloop h3 hsupp
-      (measurableSet_Iio : MeasurableSet (Iio (-T))) hcpos
-  have hHi_le : P.real badHi ≤ 3 / 2 * h * D / c ^ 2 :=
-    measureReal_deviation_vecScoreEvent_le hloop h3 hsupp
-      (measurableSet_Ici : MeasurableSet (Ici T)) hcpos
-  have hsmall : K * (4 * h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2) +
-      3 / 2 * h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2 < 1 := by
-    have hlt : (6 * (K : ℝ) + 3) * D < ε ^ 2 * h := by
-      have := (div_lt_iff₀ (by positivity : 0 < ε ^ 2)).mp large
-      linarith
-    have hnum : (K : ℝ) * (4 + 3 / 2) + 3 / 2 + 3 / 2 ≤ 6 * K + 3 := by linarith
-    have heq : (K : ℝ) * (4 * h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2) +
-        3 / 2 * h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2 =
-        ((K : ℝ) * (4 + 3 / 2) + 3 / 2 + 3 / 2) * D / (ε ^ 2 * h) := by
-      dsimp [c]
-      field_simp
-    rw [heq, div_lt_one (by positivity)]
-    exact (mul_le_mul_of_nonneg_right hnum (by positivity)).trans_lt hlt
-  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_sample_of_grid_bounds hCost_le hWin_le hLo_le hHi_le hsmall
+  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_sample_of_gaussian_grid_bounds
+    (T := T) (ε := ε) (K := K) (D := D) (C := 4) (costDev := badCost)
+    (edgeDev := fun s => deviation (vecScoreEvent vec (· ∈ s)) c)
+    (by norm_num) (by positivity) hε (lt_of_le_of_lt (by
+      gcongr
+      linarith) large) hCost_le
+    (fun hs => measureReal_deviation_vecScoreEvent_le hloop h3 hsupp hs hcpos)
   set B : ℝ := h * matchingBoundOfMean μ T ε K
   have hB1 : h * (18 / T ^ 2 + 12 * ε) ≤ B :=
     mul_le_mul_of_nonneg_left (le_max_left _ _) hhpos.le

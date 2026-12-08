@@ -198,15 +198,6 @@ theorem clmul_eq_bit_mul_xor (u v : ℕ) :
   rw [clmul_step u v, Nat.and_one_is_mod]
   rcases Nat.mod_two_eq_zero_or_one v with h | h <;> simp [h]
 
-/-- Splitting a natural number `a` into its low `c` bits (`a &&& (2 ^ c - 1)`) and shifted high
-bits (`(a >>> c) <<< c`) via bitwise XOR. -/
-theorem and_xor_shiftRight_shiftLeft (a c : ℕ) :
-    (a &&& (2 ^ c - 1)) ^^^ ((a >>> c) <<< c) = a := by
-  refine Nat.eq_of_testBit_eq fun i => ?_
-  rw [Nat.testBit_xor, Nat.testBit_and, Nat.testBit_two_pow_sub_one,
-    Nat.testBit_shiftLeft, Nat.testBit_shiftRight]
-  by_cases h : c ≤ i <;> simp [← not_le, h]
-
 /-- Bitwise decomposition of `idx < 2 ^ (2 * c)` into high `c`-bit chunk `u = idx >>> c` and low
 `c`-bit chunk `v = idx &&& (2 ^ c - 1)`, together with properties of
 `prevIdx = (u <<< c) + (v >>> 1)`. -/
@@ -395,7 +386,7 @@ theorem basis_apply (t : ℕ) (i : Fin (2 * 3 ^ t)) :
 /-- **The encoding by bits**: the `2 * 3 ^ t` coordinates in the power basis as an additive
 equivalence `TrinomialField t ≃+ BitString (2 * 3 ^ t)`. -/
 noncomputable def equivBits (t : ℕ) : TrinomialField t ≃+ BitString (2 * 3 ^ t) :=
-  (basis t).equivFun.toAddEquiv.trans (AddEquiv.piCongrRight fun _ => bitEquiv.toAddEquiv)
+  BinaryField.basisEquivBits (basis t)
 
 /-- Bit `j` of an element is its coordinate `j` in the power basis. -/
 theorem equivBits_apply (t : ℕ) (x : TrinomialField t) (j : Fin (2 * 3 ^ t)) :
@@ -404,8 +395,8 @@ theorem equivBits_apply (t : ℕ) (x : TrinomialField t) (j : Fin (2 * 3 ^ t)) :
 
 /-- The element with given bits is the combination of the basis vectors selected by the bits. -/
 theorem equivBits_symm_apply (t : ℕ) (v : BitString (2 * 3 ^ t)) :
-    (equivBits t).symm v = ∑ j, bitEquiv.symm (v j) • basis t j := by
-  simp [equivBits, Module.Basis.equivFun_symm_apply]
+    (equivBits t).symm v = ∑ j, bitEquiv.symm (v j) • basis t j :=
+  BinaryField.basisEquivBits_symm_apply (basis t) v
 
 /-- **`TrinomialField t` has `2 ^ (2 * 3 ^ t)` elements.** -/
 theorem card (t : ℕ) : Fintype.card (TrinomialField t) = 2 ^ (2 * 3 ^ t) := by

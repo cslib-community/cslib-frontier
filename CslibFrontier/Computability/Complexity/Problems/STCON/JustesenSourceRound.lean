@@ -100,7 +100,7 @@ theorem justesenRetainedSourceRound_parts_inSpace {k : ℕ} {State : Type} [Fint
     ComputableInSpace M.query E encNat (fun q => (E q).length) ∧
       ComputableInSpace M.next encStep E (fun p => (encStep p).length) ∧
       ComputableInSpace M.halted E encBool (fun q => (E q).length) ∧
-      ComputableInSpace justesenRetainedSourceRoundReply E (encOption encRoundUpdate)
+      ComputableInSpace justesenRetainedSourceRoundReply E (encSilentOption encRoundUpdate)
         (fun q => (E q).length) := by
   intro M E encStep
   let C := encJustesenRoundCallbackState

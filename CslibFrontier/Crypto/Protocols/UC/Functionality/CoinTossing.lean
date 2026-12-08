@@ -25,6 +25,88 @@ coin before deciding whether to deliver to receiver `1` or abort, modeling selec
 this protocol (for context on quitting bias when an honest party substitutes a prescribed default
 output, see [Cleve1986], §2.2; this file does not prove Cleve's default-output lower bound). See
 also [CanettiFischlin2001] and [Goldreich2004].
+
+## Functionality box (textbook style)
+
+```text
++--------------------------------------------------------------------------------+
+| Ideal Functionality fcoin                                                      |
+| Parties: 0 (committer), 1 (receiver). Static C; captures corrupt0, corrupt1.   |
+| State:   corrupt0, corrupt1, started0 := false, started1 := false,             |
+|          coin := none, deliv0 := false, deliv1 := false,                       |
+|          aborted0 := false, aborted1 := false.                                 |
++--------------------------------------------------------------------------------+
+| Party 0 -- CoinTossInput.toss / query  (Party 1 symmetric with *1):            |
+|   toss:  if started0, no-op; else if started1 && coin = none, sample           |
+|          c <- unifBool and set started0 := true, coin := some c;               |
+|          else set started0 := true.  Return none.                              |
+|   query: if !started0 -> none; else if aborted0 -> some .abort;                |
+|          else if deliv0 -> coin.map .coin; else none.  (Non-consuming poll.)   |
+| Backdoor -- CoinTossBackdoor.query / deliver0 / deliver1 / abort0 / abort1:    |
+|   query:    return some { started0, started1,                                  |
+|             coin := if corrupt0 || deliv0 then coin else none }.               |
+|   deliver0: if started0 && started1 && !aborted0, deliv0 := true; ret none.    |
+|   deliver1: if !aborted1 && ((corrupt0 && started0) || (!corrupt0 && deliv0)), |
+|             set deliv1 := true; return none.                                   |
+|   abort0:   if corrupt1 && !deliv0, set aborted0 := true; return none.         |
+|   abort1:   if corrupt0 && !deliv1, set aborted1 := true; return none.         |
++--------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
+* *Queried backdoor and non-consuming polling.* Both parties submit `CoinTossInput.toss` once and
+  poll non-consumingly with `CoinTossInput.query` (returning `none` until `started0` / `started1`
+  holds and the output is either delivered or aborted). The adversary pulls status via
+  `CoinTossBackdoor.query`.
+* *Asymmetric leakage and delivery order.* Captured at `init` (`corrupt0 := decide (0 ∈ C)`,
+  `corrupt1 := decide (1 ∈ C)`). `CoinTossBackdoor.query` returns `coin` iff `corrupt0 || deliv0`:
+  when `0` is honest, the coin stays hidden until `deliver0` and `deliver1` requires `deliv0`; when
+  `0` is corrupted, `0` learns the sampled bit early and `deliver1` requires only `corrupt0 &&
+  started0` (mirroring Blum's commit-and-reveal protocol, though party `1` still sees `none` on
+  `query` until `started1 = true`, at which point `coin` has been sampled).
+* *Counterparty-gated backdoor abort.* Aborts are issued only on the backdoor by the adversary:
+  `abort0` succeeds only if `corrupt1 && !deliv0`, and `abort1` succeeds only if
+  `corrupt0 && !deliv1` (so with `C = ∅` no abort is possible, and already-delivered parties cannot
+  be aborted). In `query`, `aborted*` is checked before `deliv*`, though from the initial state
+  `deliv*` and `aborted*` are mutually exclusive.
+* *Single private coin draw & no built-in liveness.* The second party's first `toss` calls
+  `unifBool` (`ProbComp.unifFin 1`), giving `fcoin_polyBounded : fcoin.toProtocol.PolyBounded 1`
+  (counting oracle/coin draws only, not PPT ITM runtime). Delivery is adversary-scheduled.
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
+theorem mentioning `fcoin` depends on `unifBool`, `CoinTossInput`, `CoinTossOutput`,
+`CoinTossBackdoor`, `CoinTossStatus`, `CoinTossState`, and `fcoin` below, together with any
+realizing theorem's `Profile` and companion completeness guarantee.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.unifBool`: uniform fair Boolean sampler via `ProbComp.unifFin 1`.
+* `Cslib.Crypto.Protocols.UC.CoinTossInput`, `Cslib.Crypto.Protocols.UC.CoinTossOutput`,
+  `Cslib.Crypto.Protocols.UC.CoinTossBackdoor`, `Cslib.Crypto.Protocols.UC.CoinTossStatus`,
+  `Cslib.Crypto.Protocols.UC.CoinTossState`: party and backdoor ports and state for `fcoin`.
+* `Cslib.Crypto.Protocols.UC.fcoin`, `Cslib.Crypto.Protocols.UC.FcoinAdversary`: two-party ideal
+  coin-tossing functionality and adversary type abbreviation.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.eval_unifBool`, `Cslib.Crypto.Protocols.UC.eval_unifBool_apply`,
+  `Cslib.Crypto.Protocols.UC.eval_unifBool_bind_xor`: uniformity and XOR invariance of `unifBool`.
+* `Cslib.Crypto.Protocols.UC.fcoin_isBounded`, `Cslib.Crypto.Protocols.UC.fcoin_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.corruptRouter_fcoin_isBounded`: call budget `1` per activation.
+
+## References
+
+* [M. Blum, *Coin Flipping by Telephone*][Blum1983]: commit, guess, and optional reveal protocol.
+* [R. Cleve, *Limits on the Security of Coin Flips When Half the Processors Are Faulty*][Cleve1986],
+  §2.2: quitting bias in two-party coin tossing with default output on abort.
+* [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001];
+  [O. Goldreich, *Foundations of Cryptography*, Vol. 2][Goldreich2004];
+  [R. Canetti, *Universally Composable Security*][Canetti2020].
 -/
 
 @[expose] public section

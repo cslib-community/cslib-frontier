@@ -307,14 +307,14 @@ example :
         some (testN + vertexID testB vF,
           (coinInSources splitCoinMachine testB [] (vertexID testB vF)).idxOf
             (vertexID testB v₀)) := by
-      dsimp only [clockedOutPort, List.length_nil]
+      dsimp only [clockedOutPort, clockedOutPortWithSources, List.length_nil]
       rw [ite_eq_left hc0]
       simp [hdiv, hmod, ht]
     have hp1 : clockedOutPort splitCoinMachine 2 0 [] (startID splitCoinMachine.toNTM testB) 1 =
         some (testN + vertexID testB vT,
           (coinInSources splitCoinMachine testB [] (vertexID testB vT)).idxOf
             (vertexID testB v₀)) := by
-      dsimp only [clockedOutPort, List.length_nil]
+      dsimp only [clockedOutPort, clockedOutPortWithSources, List.length_nil]
       rw [ite_eq_left hc1]
       simp [hdiv, hmod, ht]
     refine ⟨_, _, _, _, by omega, hp0, hp1,
@@ -332,14 +332,14 @@ example :
         some (testN + vertexID testB vT,
           (coinInSources splitCoinMachine testB [] (vertexID testB vT)).idxOf
             (vertexID testB v₀)) := by
-      dsimp only [clockedOutPort, List.length_nil]
+      dsimp only [clockedOutPort, clockedOutPortWithSources, List.length_nil]
       rw [ite_eq_left hc0]
       simp [hdiv, hmod, ht]
     have hp1 : clockedOutPort splitCoinMachine 2 0 [] (startID splitCoinMachine.toNTM testB) 1 =
         some (testN + vertexID testB vF,
           (coinInSources splitCoinMachine testB [] (vertexID testB vF)).idxOf
             (vertexID testB v₀)) := by
-      dsimp only [clockedOutPort, List.length_nil]
+      dsimp only [clockedOutPort, clockedOutPortWithSources, List.length_nil]
       rw [ite_eq_left hc1]
       simp [hdiv, hmod, ht]
     refine ⟨_, _, _, _, by omega, hp0, hp1,
@@ -466,12 +466,12 @@ example :
     ⟨hlt₁, by decide, by simp [hdiv₁, polyClock]⟩
   have hp₀_1 : clockedOutPort mergedCoinMachine 2 0 [] (startID mergedCoinMachine.toNTM testB) 1 =
       none := by
-    dsimp only [clockedOutPort, List.length_nil]
+    dsimp only [clockedOutPort, clockedOutPortWithSources, List.length_nil]
     rw [ite_eq_left hc0_1]
     simp [hmod₀, ht₀]
   have hp₂_0 : clockedOutPort mergedCoinMachine 2 0 []
       (2 * testN + vertexID testB mergedAcceptView) 0 = none := by
-    dsimp only [clockedOutPort, List.length_nil]
+    dsimp only [clockedOutPort, clockedOutPortWithSources, List.length_nil]
     have hc : ¬ (2 * testN + vertexID testB mergedAcceptView < clockedVertexBound (k := 0) 2 0 0 ∧
         0 < 2 ∧
         (2 * testN + vertexID testB mergedAcceptView) / testN < polyClock 0 0) := by
@@ -483,7 +483,7 @@ example :
     clockedOutCount_eq_zero_of_outPort_eq_none mergedCoinMachine hp₂_0, ?_⟩
   · refine ⟨(coinInSources mergedCoinMachine testB [] (vertexID testB mergedAcceptView)).idxOf
       (vertexID testB v₀), ?_⟩
-    dsimp only [clockedOutPort, List.length_nil]
+    dsimp only [clockedOutPort, clockedOutPortWithSources, List.length_nil]
     rw [ite_eq_left hc0_0]
     simp [hdiv₀, hmod₀, ht₀]
   · dsimp only [clockedOutCount, clockedOutCountWithSymbol, List.length_nil]
@@ -491,12 +491,12 @@ example :
     simp [hmod₀, ht₀, hc₀]
   · refine ⟨(coinInSources mergedCoinMachine testB [] (vertexID testB mergedAcceptView)).idxOf
       (vertexID testB mergedAcceptView), ?_⟩
-    dsimp only [clockedOutPort, List.length_nil]
+    dsimp only [clockedOutPort, clockedOutPortWithSources, List.length_nil]
     rw [ite_eq_left hc1_0]
     have hmul : (1 + 1) * testN + vertexID testB mergedAcceptView =
         2 * testN + vertexID testB mergedAcceptView := by ring
     simp [hdiv₁, hmod₁, htT, hmul]
-  · dsimp only [clockedOutPort, List.length_nil]
+  · dsimp only [clockedOutPort, clockedOutPortWithSources, List.length_nil]
     rw [ite_eq_left hc1_1]
     simp [hmod₁, htT]
   · dsimp only [clockedOutCount, clockedOutCountWithSymbol, List.length_nil]
@@ -566,9 +566,9 @@ example :
       ComputableInLogSpace (fun (b, u, p) => F.outCount b u p)
         (encProd encBool (encProd encNat encNat)) encNat ∧
       ComputableInLogSpace (fun (b, u, p) => F.outPortNat b u p)
-        (encProd encBool (encProd encNat encNat)) (encOption (encProd encNat encNat)) ∧
+        (encProd encBool (encProd encNat encNat)) (encSilentOption (encProd encNat encNat)) ∧
       ComputableInLogSpace (fun (b, v, q) => F.inPortNat b v q)
-        (encProd encBool (encProd encNat encNat)) (encOption (encProd encNat encNat)) := by
+        (encProd encBool (encProd encNat encNat)) (encSilentOption (encProd encNat encNat)) := by
   obtain ⟨F, hF⟩ := exists_pairedTimeLayerFamily_of_mem_RL trueSet_mem_RL
   refine ⟨F, F.dIn_pos, F.dim_pos true, (hF true).1 rfl,
     (hF false).2 (by simp [trueSet]),

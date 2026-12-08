@@ -287,26 +287,21 @@ theorem haltsWithin_acceptCount_compile (M : MultiTapePTM k Bool State)
   set cfg := first.initialConfig input with hcfg_def
   have hready : prepare.runFrom cfg.tapes time = wordsCfg input none
       (Function.update (fun _ => []) (Fin.last (k + r)) (List.replicate τ true)) [] := hprepare
-  have hfirst : first.HaltsWithin time cfg.tapes := by
-    rw [haltsWithin_ofDeterministic_iff, hready]
-    rfl
-  have hrun : first.runList time cfg.tapes = [wordsCfg input none
-      (Function.update (fun _ => []) (Fin.last (k + r)) (List.replicate τ true)) []] := by
-    rw [runList_ofDeterministic, hready]
   have hclock := haltsWithin_acceptCount_machine M r τ (Cfg.init M.initial input)
     (tapeOfList (List.replicate τ true)) 0 (fun i hi => by simp [hi]) (by simp)
-  have hsecond : ∀ result ∈ first.runList time cfg.tapes,
-      (machine M r).HaltsWithin (τ + 1) (result.withState (some (machine M r).initial)) := by
-    intro result hresult
-    rw [List.mem_singleton.mp ((congrArg (result ∈ ·) hrun).mp hresult), start_eq]
+  have hsecond : (machine M r).HaltsWithin (τ + 1)
+      ((wordsCfg input (none : Option P)
+        (Function.update (fun _ => []) (Fin.last (k + r)) (List.replicate τ true)) []).withState
+          (some (machine M r).initial)) := by
+    rw [start_eq]
     exact hclock.1
+  have hseq := haltsWithin_runList_ofDeterministic_seq prepare (machine M r) cfg
+    (nonblocking_machine M r) hready rfl hsecond
   have hstart : Cfg.init (compile M prepare).initial input =
       (Sequential.left (machine M r) cfg).tapes := rfl
-  refine ⟨hstart ▸ HaltsWithin.seq (nonblocking_ofDeterministic prepare) (nonblocking_machine M r)
-    cfg time (τ + 1) hfirst hsecond, ?_⟩
+  refine ⟨hstart ▸ hseq.1, ?_⟩
   rw [hstart, acceptCount, ← countP_runList,
-    show compile M prepare = first.seq (machine M r) from rfl,
-    runList_seq first (machine M r) cfg time (τ + 1) hfirst hsecond, hrun, List.flatMap_singleton,
+    show compile M prepare = first.seq (machine M r) from rfl, hseq.2,
     List.countP_map, start_eq]
   have hcount := hclock.2
   rw [acceptCount, ← countP_runList] at hcount
