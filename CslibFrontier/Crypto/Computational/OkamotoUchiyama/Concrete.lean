@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
@@ -40,7 +41,7 @@ This module wraps the algebraic Okamoto–Uchiyama scheme of
 `CslibFrontier/Crypto/Computational/OkamotoUchiyama.lean` into a polynomial-time word-level
 public-key encryption scheme `(keyGen gen, encrypt, decrypt)` over balanced modulus-and-base
 descriptions `Desc` (reusing `BalancedModulus.Desc` and `OkamotoUchiyama.ValidKey`), and proves
-two unconditional chosen-ciphertext breaks:
+two unconditional chosen-ciphertext breaks in the library's word-level CCA games:
 
 1. **1CCA / CCA malleability break (`Encryption.not_indcca2On_of_maulAdversary`):** multiplying a
    ciphertext by the public generator `g` modulo `n = p ^ 2 * q` adds `1 mod p` to the plaintext
@@ -49,19 +50,23 @@ two unconditional chosen-ciphertext breaks:
    `INDCCA2On` (`not_indcca2On_okamotoUchiyama`) and `INDCCA2InterleavedOn`
    (`not_indcca2InterleavedOn_okamotoUchiyama`).
 2. **Key-generating `1`-query CCA factoring attack (`ccaFactorGame`, `ccaFactorAdversary`):**
-   using only the public key `⟨n, ⟨g, h⟩⟩` and a single decryption query on `g ^ (2 ^ k) mod n`
-   where `k = (n.size + 2) / 3 = p.size`, `ccaFactorAdversary` invokes `OkamotoUchiyama.ccaFactor`
-   to recover a nontrivial factorization `(p, p * q)` of `n` with exact probability `1`
-   (`succProbability_ccaFactorGame_ccaFactorAdversary_eq_one`).
+   using only the public key `⟨n, ⟨g, h⟩⟩` and a single Phase-1 decryption query on `g ^ (2 ^ k)
+   mod n` where `k = (n.size + 2) / 3 = p.size`, `ccaFactorAdversary` invokes
+   `OkamotoUchiyama.ccaFactor` to recover a nontrivial factorization `(p, p * q)` of `n` with exact
+   probability `1` (`succProbability_ccaFactorGame_ccaFactorAdversary_eq_one`), refuting
+   factoring-under-1CCA-decryption (`not_ccaFactorHard_okamotoUchiyama`).
 
 ## Main definitions
 
-* `Cslib.Crypto.OkamotoUchiyama.Desc`, `Cslib.Crypto.OkamotoUchiyama.encDesc`: valid
-  balanced-modulus parameter triples `(bp, gVal)` and their binary word encoding.
+* `Cslib.Crypto.OkamotoUchiyama.RawDesc`, `Cslib.Crypto.OkamotoUchiyama.encRawDesc`,
+  `Cslib.Crypto.OkamotoUchiyama.Valid`, `Cslib.Crypto.OkamotoUchiyama.Desc`,
+  `Cslib.Crypto.OkamotoUchiyama.encDesc`: data record, `enc_structure` word encoding
+  `((p, q), g)` reusing `BalancedModulus.encDesc`, validity predicate, and valid balanced-modulus
+  description subtype.
 * `Cslib.Crypto.OkamotoUchiyama.keyGen`, `Cslib.Crypto.OkamotoUchiyama.encrypt`,
   `Cslib.Crypto.OkamotoUchiyama.decryptNat`, `Cslib.Crypto.OkamotoUchiyama.decrypt`,
   `Cslib.Crypto.OkamotoUchiyama.decryptOpt`, `Cslib.Crypto.OkamotoUchiyama.validMessages`: the
-  word-level Okamoto–Uchiyama public-key encryption scheme and publicly checkable message guard.
+  adapted word-level Okamoto–Uchiyama public-key encryption scheme and plaintext guard.
 * `Cslib.Crypto.OkamotoUchiyama.maulCiphertext`,
   `Cslib.Crypto.OkamotoUchiyama.incrementAdversary`: ciphertext increment map and `1`-query 1CCA
   malleability adversary (`Encryption.maulAdversary`).
@@ -75,27 +80,53 @@ two unconditional chosen-ciphertext breaks:
   `Cslib.Crypto.OkamotoUchiyama.computableInPolyTime_decrypt`,
   `Cslib.Crypto.OkamotoUchiyama.computableInPolyTime_maulCiphertext`,
   `Cslib.Crypto.OkamotoUchiyama.isPPT_incrementAdversary`: uniform PPT and polynomial-time
-  certificates for the scheme, malleability map, and 1CCA adversary.
+  certificates for the scheme (parameterized by `gen`'s PPT certificate), malleability map, and
+  1CCA adversary.
 * `Cslib.Crypto.OkamotoUchiyama.decrypt_encrypt`,
   `Cslib.Crypto.OkamotoUchiyama.decrypt_maulCiphertext`: decryption correctness for all
   `2 * m ^ 3 < n` and exact `+ 1 mod p` plaintext increment.
 * `Cslib.Crypto.OkamotoUchiyama.advantage_cca2GameOn_incrementAdversary`,
   `Cslib.Crypto.OkamotoUchiyama.not_indcca2On_okamotoUchiyama`,
-  `Cslib.Crypto.OkamotoUchiyama.not_indcca2InterleavedOn_okamotoUchiyama`: Okamoto–Uchiyama has
-  1CCA advantage `1` and is neither 1CCA nor interleaved CCA secure.
+  `Cslib.Crypto.OkamotoUchiyama.not_indcca2InterleavedOn_okamotoUchiyama`: adapted word-level
+  Okamoto–Uchiyama achieves 1CCA advantage `1` and fails `INDCCA2On` and `INDCCA2InterleavedOn`.
 * `Cslib.Crypto.OkamotoUchiyama.isOraclePPT_ccaFactorAdversary`,
   `Cslib.Crypto.OkamotoUchiyama.isQueryBounded_ccaFactorAdversary`,
   `Cslib.Crypto.OkamotoUchiyama.succProbability_ccaFactorGame_ccaFactorAdversary_eq_one`,
   `Cslib.Crypto.OkamotoUchiyama.not_ccaFactorHard_okamotoUchiyama`: the `1`-query strict oracle
   PPT factoring adversary succeeds with probability `1` in `ccaFactorGame`.
 
+## Scope
+
+* **Model vs. Okamoto–Uchiyama §2.2:** The paper draws balanced primes `(p, q)` together with a
+  unit `g ∈ (ℤ/nℤ)ˣ`, encrypts with uniform `r ∈ {0, …, n - 1}`, and uses a fixed-width plaintext
+  domain. Here `gen : ℕ → ProbComp Desc` is caller-supplied (and `isPPTOn_keyGen` assumes a PPT
+  certificate for `gen`), `OkamotoUchiyama.ValidKey` only excludes divisibility by `p` (and ensures
+  `L(g ^ (p - 1)) ≠ 0`) without requiring `Nat.Coprime g n` (for instance, `p = 5, q = 7, g = 14`
+  satisfies `ValidKey` while `14` is not a unit modulo `175`), and `encrypt` reduces `n + |n|` fair
+  coins modulo `n` via `ProbComp.sampleModNat` (within statistical distance `2 ^ (-n)` of uniform,
+  though every supported randomness value satisfies `decrypt_encrypt` and both attacks).
+* **Message domain and decryption oracle vs. [BonehShoup2023], §§12.1–12.2.1:** `validMessages`
+  accepts variable-length minimal `encNat` words satisfying `2 * m ^ 3 < n` (admitting `(0, 1)` of
+  lengths `0` and `1`), and `decryptOpt` always returns `some (decrypt sk ct)` without rejecting
+  out-of-range ciphertexts. Attack Game 12.1 and Definitions 12.1–12.2 require equal-length
+  challenge plaintexts, and Section 12.2.1 illustrates CCA malleability for a different scheme;
+  `not_indcca2On_okamotoUchiyama` and `not_indcca2InterleavedOn_okamotoUchiyama` adapt the CCA
+  malleability break to the library's `INDCCA2On` / `INDCCA2InterleavedOn` word games, crediting
+  [BonehShoup2023] only as background for the security notion.
+* **Decryption-oracle factoring vs. Okamoto–Uchiyama §3 (Theorem 6):** Theorem 6 of the paper
+  equates inverting the encryption function to integer factoring. `ccaFactorGame` proves a distinct
+  nontrivial separation in a custom generated-key `1`-query Phase-1 decryption-oracle experiment;
+  the paper's key generation, uniform randomness sampler, and inversion-to-factoring equivalence are
+  credited as background and left distinct under `#4088`.
+
 ## References
 
 * Tatsuaki Okamoto and Shigenori Uchiyama, *A new public-key cryptosystem as secure as
-  factoring*, EUROCRYPT 1998 (textbook presentation; section and page numbers not consulted).
+  factoring*, EUROCRYPT 1998 (Sections 2.2 and 3, Theorem 6 cited only as background for key/domain
+  differences and inversion vs. factoring).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 12.1 (Attack Game 12.1, Definitions 12.1–12.2,
-  pp. 467–468) and Section 12.2.1 (pp. 469–470).
+  pp. 467–468) and Section 12.2.1 (pp. 469–470) (background for the adapted word-level CCA games).
 -/
 
 public section
@@ -106,17 +137,44 @@ open Probability Turing.MultiTapeTM Encryption BalancedModulus
 
 /-! ### Valid balanced-modulus key descriptions -/
 
-/-- Valid Okamoto–Uchiyama key descriptions: a balanced modulus pair `bp` together with a base
-`gVal < bp.p ^ 2 * bp.q` satisfying `ValidKey bp.p bp.q gVal`. -/
-structure Desc where
+/-- Unvalidated Okamoto–Uchiyama data record: balanced modulus pair `bp` and base
+representative `gVal`. -/
+structure RawDesc where
   /-- Balanced prime pair `(p, q)`. -/
   bp : BalancedModulus.Desc
   /-- Generator representative in `[0, p ^ 2 * q)`. -/
   gVal : ℕ
+
+/-- Binary encoding of `RawDesc` reusing `BalancedModulus.encDesc`, laying out `((p, q), g)`. -/
+enc_structure encRawDesc : RawDesc where
+  bp : BalancedModulus.encDesc,
+  gVal : encNat
+
+/-- Validity predicates for a `RawDesc`: `gVal < p ^ 2 * q` and `ValidKey bp.p bp.q gVal`. Note
+that `ValidKey` requires only `¬ p ∣ gVal` and `L(g ^ (p - 1)) ≠ 0`, not `Nat.Coprime gVal n`. -/
+structure Valid (r : RawDesc) : Prop where
   /-- `gVal` lies strictly below the modulus `p ^ 2 * q`. -/
-  g_lt : gVal < modulus bp.p bp.q
+  g_lt : r.gVal < modulus r.bp.p r.bp.q
   /-- `ValidKey bp.p bp.q gVal` holds for decryption validity. -/
-  validKey : ValidKey bp.p bp.q (gVal : ZMod (modulus bp.p bp.q))
+  validKey : ValidKey r.bp.p r.bp.q (r.gVal : ZMod (modulus r.bp.p r.bp.q))
+
+/-- Valid Okamoto–Uchiyama key descriptions: a `RawDesc` paired with its `Valid` proof via a
+subtype. -/
+abbrev Desc : Type := { r : RawDesc // Valid r }
+
+/-- Balanced prime pair `(p, q)` of a description. -/
+abbrev Desc.bp (d : Desc) : BalancedModulus.Desc := d.val.bp
+
+/-- Generator representative `g` of a description. -/
+abbrev Desc.gVal (d : Desc) : ℕ := d.val.gVal
+
+/-- `d.gVal` lies strictly below `d.modulus`. -/
+theorem Desc.g_lt (d : Desc) : d.gVal < modulus d.bp.p d.bp.q := d.property.g_lt
+
+/-- `ValidKey` holds for `d.gVal` modulo `d.modulus`. -/
+theorem Desc.validKey (d : Desc) :
+    ValidKey d.bp.p d.bp.q (d.gVal : ZMod (modulus d.bp.p d.bp.q)) :=
+  d.property.validKey
 
 /-- The first prime factor `p`. -/
 abbrev Desc.p (d : Desc) : ℕ := d.bp.p
@@ -130,18 +188,9 @@ abbrev Desc.modulus (d : Desc) : ℕ := OkamotoUchiyama.modulus d.p d.q
 /-- The public key element `h = g ^ n mod n`. -/
 @[expose] def Desc.publicH (d : Desc) : ℕ := powMod d.modulus d.gVal d.modulus
 
-theorem Desc.toTuple_injective :
-    Function.Injective (fun d : Desc => (d.bp.val, d.gVal)) := by
-  rintro ⟨bp₁, g₁, _, _⟩ ⟨bp₂, g₂, _, _⟩ h
-  have hbp : bp₁ = bp₂ := Subtype.ext (congrArg Prod.fst h)
-  have hg : g₁ = g₂ := congrArg Prod.snd h
-  subst hbp hg
-  rfl
-
-/-- Binary encoding of a valid description as `((p, q), g)`. -/
+/-- Binary encoding of a valid description as `((p, q), g)` via `encRawDesc`. -/
 abbrev encDesc : Desc ↪ List Bool :=
-  ⟨fun d => encProd (encProd encNat encNat) encNat (d.bp.val, d.gVal),
-    (encProd (encProd encNat encNat) encNat).injective.comp Desc.toTuple_injective⟩
+  (Function.Embedding.subtype _).trans encRawDesc
 
 private theorem Desc.p_prime (d : Desc) : d.p.Prime := d.bp.prop.prime_fst
 
@@ -185,6 +234,19 @@ private theorem Desc.lt_p_of_two_mul_cube_lt (d : Desc) {m : ℕ} (hm : 2 * m ^ 
   have hle : d.p ≤ m := Nat.le_of_not_lt hnot
   exact absurd (Nat.pow_le_pow_left hle 3) (Nat.not_le_of_lt hcube)
 
+private theorem two_pow_size_sub_one_lt {r : ℕ} (hr : r.Prime) (hr2 : 2 < r) :
+    2 ^ (r.size - 1) < r := by
+  have hr0 : 0 < r.size := Nat.size_pos.mpr hr.pos
+  have hk2 : 2 ≤ r.size := by
+    have hlt := Nat.lt_size.mpr (show 2 ^ 1 ≤ r by omega)
+    omega
+  have hle : 2 ^ (r.size - 1) ≤ r := Nat.lt_size.mp (by omega)
+  rcases lt_or_eq_of_le hle with hlt | heq
+  · exact hlt
+  · exfalso
+    have heven : 2 ∣ 2 ^ (r.size - 1) := dvd_pow_self 2 (by omega)
+    exact absurd ((hr.dvd_iff_eq (by omega)).mp (heq ▸ heven)) (by omega)
+
 private theorem Desc.size_div_three (d : Desc) : (d.modulus.size + 2) / 3 = d.p.size := by
   set k := d.p.size
   have hk2 : 2 ≤ k := by
@@ -192,16 +254,9 @@ private theorem Desc.size_div_three (d : Desc) : (d.modulus.size + 2) / 3 = d.p.
     have h4 : 2 ^ 1 ≤ d.p := by omega
     have hlt := Nat.lt_size.mpr h4
     omega
-  have two_pow_lt {r : ℕ} (hr : r.Prime) (hr2 : 2 < r) (hrsize : r.size = k) :
-      2 ^ (k - 1) < r := by
-    have hle : 2 ^ (k - 1) ≤ r := Nat.lt_size.mp (by rw [hrsize]; omega)
-    rcases lt_or_eq_of_le hle with hlt | heq
-    · exact hlt
-    · exfalso
-      have heven : 2 ∣ 2 ^ (k - 1) := dvd_pow_self 2 (by omega)
-      exact absurd ((hr.dvd_iff_eq (by omega)).mp (heq ▸ heven)) (by omega)
-  have hplow : 2 ^ (k - 1) < d.p := two_pow_lt d.p_prime d.two_lt_p rfl
-  have hqlow : 2 ^ (k - 1) < d.q := two_pow_lt d.q_prime d.two_lt_q d.size_eq.symm
+  have hplow : 2 ^ (k - 1) < d.p := two_pow_size_sub_one_lt d.p_prime d.two_lt_p
+  have hqlow : 2 ^ (k - 1) < d.q := by
+    simpa only [k, d.size_eq] using two_pow_size_sub_one_lt d.q_prime d.two_lt_q
   have hphigh : d.p < 2 ^ k := Nat.lt_size_self d.p
   have hqhigh : d.q < 2 ^ k := by simpa only [k, d.size_eq] using Nat.lt_size_self d.q
   have hpp_low : 2 ^ (k - 1) * 2 ^ (k - 1) < d.p * d.p :=
@@ -228,33 +283,28 @@ private theorem Desc.size_div_three (d : Desc) : (d.modulus.size + 2) / 3 = d.p.
 private theorem Desc.two_pow_size_bounds (d : Desc) :
     d.p < 2 ^ d.p.size ∧ 2 ^ d.p.size < 2 * d.p := by
   have hkpos : 0 < d.p.size := Nat.size_pos.mpr d.p_prime.pos
-  have hlow : 2 ^ (d.p.size - 1) ≤ d.p := Nat.lt_size.mp (by omega)
+  have hlow := two_pow_size_sub_one_lt d.p_prime d.two_lt_p
   have h2pow : 2 ^ d.p.size = 2 * 2 ^ (d.p.size - 1) := by
     rw [← pow_succ']
     exact congrArg (2 ^ ·) (by omega)
-  rcases lt_or_eq_of_le hlow with hlt | heq
-  · exact ⟨Nat.lt_size_self d.p, by omega⟩
-  · exfalso
-    have hk2 : 2 ≤ d.p.size := by
-      have hp : 3 ≤ d.p := d.two_lt_p
-      have hlt := Nat.lt_size.mpr (show 2 ^ 1 ≤ d.p by omega)
-      omega
-    have heven : 2 ∣ 2 ^ (d.p.size - 1) := dvd_pow_self 2 (by omega)
-    exact absurd ((d.p_prime.dvd_iff_eq (by omega)).mp (heq ▸ heven))
-      (by have := d.two_lt_p; omega)
+  exact ⟨Nat.lt_size_self d.p, by omega⟩
 
 /-! ### The scheme on binary words -/
 
-/-- **Okamoto–Uchiyama key generation** over a modulus-and-base generator `gen`: draw
-`d ← gen n` and output public key `⟨n, ⟨g, h⟩⟩` (`h = g ^ n mod n`) and secret key `⟨p, g⟩`. -/
+/-- **Okamoto–Uchiyama key generation** over a caller-supplied modulus-and-base generator `gen`:
+draw `d ← gen n` and output public key `⟨n, ⟨g, h⟩⟩` (`h = g ^ n mod n`) and secret key
+`⟨p, g⟩`. Unlike Okamoto–Uchiyama §2.2, `ValidKey` does not require `g` to be a unit modulo `n`,
+and `isPPTOn_keyGen` inherits polynomial-time sampling from `gen`'s PPT certificate. -/
 @[expose] noncomputable def keyGen (gen : ℕ → ProbComp Desc) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let d ← gen n
   return (encProd encNat (encProd encNat encNat) (d.modulus, d.gVal, d.publicH),
     encProd encNat encNat (d.p, d.gVal))
 
-/-- **Okamoto–Uchiyama encryption** of `m : ℕ` under public key `pk = ⟨n, ⟨g, h⟩⟩`: draw
-`r < n` from `n + |n|` fair coins via `ProbComp.sampleModNat` and output `g ^ m * h ^ r mod n`. -/
+/-- **Adapted Okamoto–Uchiyama encryption** of `m : ℕ` under public key `pk = ⟨n, ⟨g, h⟩⟩`:
+draw `r < n` by reducing `n + |n|` fair coins modulo `n` via `ProbComp.sampleModNat` (within
+statistical distance `2 ^ (-n)` of uniform mod `n`, unlike §2.2's uniform draw) and output
+`g ^ m * h ^ r mod n`. -/
 @[expose] noncomputable def encrypt (n : ℕ) (pk : List Bool) (m : ℕ) : ProbComp (List Bool) := do
   let N := ofBits (undelimit pk)
   let gh := dropDelimited pk
@@ -273,13 +323,16 @@ private theorem Desc.two_pow_size_bounds (d : Desc) :
 @[expose] def decrypt (sk ct : List Bool) : List Bool :=
   encNat (decryptNat (ofBits (undelimit sk)) (ofBits (dropDelimited sk)) (ofBits ct))
 
-/-- Okamoto–Uchiyama decryption as the `Option`-valued decryptor of the CCA games: it never
-rejects and returns `some (decrypt sk ct)`. -/
+/-- Total word-level decryption oracle wrapper used by the CCA games: always returns
+`some (decrypt sk ct)` without rejecting invalid ciphertexts. -/
 @[expose] def decryptOpt (_n : ℕ) (sk ct : List Bool) : Option (List Bool) :=
   some (decrypt sk ct)
 
-/-- Publicly checkable challenge-pair admissibility: both messages satisfy `2 * m ^ 3 < n`, which
-for balanced moduli `n = p ^ 2 * q < 2 * p ^ 3` guarantees `m < p`. -/
+/-- Publicly checkable plaintext-pair guard for the adapted word-level CCA games: accepts pairs
+`m₀, m₁` of variable-length minimal `encNat` words satisfying `2 * m ^ 3 < n` (in particular
+`(0, 1)` of lengths `0` and `1`), guaranteeing `m < p` for balanced moduli `n = p ^ 2 * q`. Unlike
+[BonehShoup2023], §12.1 and Okamoto–Uchiyama §2.2, equal encoded length and a fixed plaintext width
+are not enforced. -/
 @[expose] def validMessages (_n : ℕ) (pk : List Bool) (m₀ m₁ : ℕ) : Bool :=
   let N := ofBits (undelimit pk)
   decide (2 * m₀ ^ 3 < N ∧ 2 * m₁ ^ 3 < N)
@@ -291,36 +344,34 @@ which adds `1 mod p` to the encrypted plaintext. -/
   let gVal := ofBits (undelimit (dropDelimited pk))
   encNat (ofBits ct * gVal % N)
 
-/-- **The 1CCA increment adversary against Okamoto–Uchiyama**: chooses `(0, 1)`, queries the
-decryption oracle once on `maulCiphertext pk ct`, and tests whether the reply is
-`some (encNat 2)`. -/
+/-- **The 1CCA increment adversary against the adapted scheme**: chooses `(0, 1)`, queries
+`decryptOpt` once on `maulCiphertext pk ct`, and tests whether the reply is `some (encNat 2)`. -/
 @[expose] def incrementAdversary : CCA2AdversaryOf ℕ :=
   maulAdversary (fun _ _ => 0) (fun _ _ => 1) (fun _ pk ct => maulCiphertext pk ct)
     (fun _ _ => encSilentOption encBits (some (encNat 2)))
 
 /-! ### Efficiency certificates -/
 
-private theorem computableInPolyTime_toTuple :
-    ComputableInPolyTime (fun d : Desc => (d.bp.val, d.gVal))
-      encDesc (encProd (encProd encNat encNat) encNat) :=
-  ComputableInPolyTime.of_eq fun _ => rfl
-
-private theorem computableInPolyTime_sq {α : Type} {input : α ↪ List Bool} {N : α → ℕ}
-    (hN : ComputableInPolyTime N input encNat) :
-    ComputableInPolyTime (fun a => N a ^ 2) input encNat := by
-  simpa only [sq] using ComputableInPolyTime.binary_mul' hN hN
-
 /-- `keyGen gen` is uniformly strict PPT whenever `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp Desc} (hgen : IsPPTOn encUnary encDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
   unfold keyGen
-  have hd := computableInPolyTime_toTuple.comp (ComputableInPolyTime.snd encUnary encDesc)
-  have hp := hd.fst'.fst'
-  have hq := hd.fst'.snd'
-  have hg := hd.snd'
+  have hr : ComputableInPolyTime (fun x : ℕ × Desc => x.2.val)
+      (encProd encUnary encDesc) encRawDesc :=
+    (ComputableInPolyTime.snd encUnary encDesc).of_enc_eq fun _ => rfl
+  have hbp := encRawDesc_bp_polyTime hr
+  have hpq : ComputableInPolyTime (fun x : ℕ × Desc => x.2.bp.val)
+      (encProd encUnary encDesc) (encProd encNat encNat) :=
+    hbp.of_enc_eq fun _ => rfl
+  have hp := hpq.fst'
+  have hq := hpq.snd'
+  have hg := encRawDesc_gVal_polyTime hr
+  have hp2 : ComputableInPolyTime (fun x : ℕ × Desc => x.2.p ^ 2)
+      (encProd encUnary encDesc) encNat :=
+    (ComputableInPolyTime.binary_mul' hp hp).of_enc_eq fun _ => by rw [sq]
   have hN : ComputableInPolyTime (fun x : ℕ × Desc => x.2.modulus)
       (encProd encUnary encDesc) encNat :=
-    ComputableInPolyTime.binary_mul' (computableInPolyTime_sq hp) hq
+    ComputableInPolyTime.binary_mul' hp2 hq
   have hh : ComputableInPolyTime (fun x : ℕ × Desc => x.2.publicH)
       (encProd encUnary encDesc) encNat :=
     computableInPolyTime_powMod hN hg hN
@@ -373,7 +424,8 @@ private theorem computableInPolyTime_decryptNat {α : Type} {input : α ↪ List
     (hc : ComputableInPolyTime c input encNat) :
     ComputableInPolyTime (fun a => decryptNat (p a) (gVal a) (c a)) input encNat := by
   unfold decryptNat
-  have hp2 := computableInPolyTime_sq hp
+  have hp2 : ComputableInPolyTime (fun a => p a ^ 2) input encNat :=
+    (ComputableInPolyTime.binary_mul' hp hp).of_enc_eq fun _ => by rw [sq]
   have hp1 := ComputableInPolyTime.binary_sub' hp (.const 1)
   have hp2sub := ComputableInPolyTime.binary_sub' hp (.const 2)
   have hlg := ComputableInPolyTime.binary_div'
@@ -439,10 +491,6 @@ theorem exists_of_mem_support_encrypt {n N gVal hVal m : ℕ} {ct : List Bool}
   obtain ⟨r, _, rfl⟩ := hct
   exact ⟨r, rfl⟩
 
-private theorem cast_powMod {M : ℕ} (hM : M ≠ 0) (x e : ℕ) :
-    (powMod M x e : ZMod M) = (x : ZMod M) ^ e := by
-  rw [powMod_of_ne_zero hM, ZMod.natCast_mod, Nat.cast_pow]
-
 private theorem powMod_sub_one_eq_val {p q : ℕ} (hp : p.Prime) (hq0 : 0 < q) (x : ℕ) :
     powMod (p ^ 2) x (p - 1) =
       (reducePSq p q (x : ZMod (OkamotoUchiyama.modulus p q)) ^ (p - 1)).val := by
@@ -466,25 +514,19 @@ private theorem decryptNat_eq {p q : ℕ} (hp : p.Prime) (hq0 : 0 < q) {gVal : �
     let lg : ZMod p := Paillier.logOneAdd p
       (reducePSq p q (gVal : ZMod (OkamotoUchiyama.modulus p q)) ^ (p - 1))
     have hlg_ne : lg ≠ 0 := hvalid.right
-    have hinv : lg ^ (p - 2) = lg⁻¹ := by
-      rcases eq_or_lt_of_le hp.two_le with hp2 | hpgt
-      · subst hp2
-        have hlg1 : lg = 1 := by
-          have := ZMod.val_lt lg
-          have hnz : lg.val ≠ 0 := fun hz => hlg_ne ((ZMod.val_eq_zero lg).mp hz)
-          have hval1 : lg.val = 1 := by omega
-          simpa only [hval1, Nat.cast_one] using (ZMod.natCast_zmod_val lg).symm
-        simp [hlg1]
-      · have hpow1 : lg ^ (p - 1) = 1 := by
-          simpa only [ZMod.card] using ZMod.pow_card_sub_one_eq_one hlg_ne
-        have hmul : lg ^ (p - 2) * lg = 1 := by
-          rw [← pow_succ, show p - 2 + 1 = p - 1 by omega, hpow1]
-        exact eq_inv_of_mul_eq_one_left hmul
-    rw [decryptNat, ZMod.natCast_mod, Nat.cast_mul, powMod_sub_one_eq_val hp hq0 gVal,
-      powMod_sub_one_eq_val hp hq0 c, cast_powMod hp.ne_zero]
-    change Paillier.logOneAdd p (reducePSq p q (c : ZMod _) ^ (p - 1)) * lg ^ (p - 2) =
-      Paillier.logOneAdd p (reducePSq p q (c : ZMod _) ^ (p - 1)) * lg⁻¹
-    rw [hinv]
+    have hlg_lt : (powMod (p ^ 2) gVal (p - 1) - 1) / p < p := by
+      have hp2 : p ^ 2 ≠ 0 := pow_ne_zero 2 hp.ne_zero
+      refine Nat.div_lt_of_lt_mul ?_
+      rw [← sq, powMod_of_ne_zero hp2]
+      exact (Nat.sub_le _ _).trans_lt (Nat.mod_lt _ (pow_pos hp.pos 2))
+    have hlg_val : (powMod (p ^ 2) gVal (p - 1) - 1) / p = lg.val := by
+      have hcast : (((powMod (p ^ 2) gVal (p - 1) - 1) / p : ℕ) : ZMod p) = lg := by
+        rw [powMod_sub_one_eq_val hp hq0 gVal]
+        rfl
+      rw [← hcast, ZMod.val_natCast_of_lt hlg_lt]
+    rw [decryptNat, ZMod.natCast_mod, Nat.cast_mul, hlg_val, powMod_sub_two_zmod lg hlg_ne,
+      powMod_sub_one_eq_val hp hq0 c]
+    rfl
   have hlt : decryptNat p gVal c < p := Nat.mod_lt _ hp.pos
   rw [← hcast_eq, ZMod.val_natCast_of_lt hlt]
 
@@ -494,8 +536,8 @@ private theorem eval_enc_nat_of_Desc (d : Desc) (m r : ℕ) :
       enc d.p d.q (d.gVal : ZMod d.modulus) (publicH d.p d.q (d.gVal : ZMod d.modulus)) m r := by
   have hN : d.modulus ≠ 0 := d.modulus_ne_zero
   have hpub : (d.publicH : ZMod d.modulus) = publicH d.p d.q (d.gVal : ZMod d.modulus) := by
-    rw [Desc.publicH, cast_powMod hN, publicH]
-  rw [ZMod.natCast_mod, Nat.cast_mul, cast_powMod hN, cast_powMod hN, hpub, enc]
+    rw [Desc.publicH, natCast_powMod hN, publicH]
+  rw [ZMod.natCast_mod, Nat.cast_mul, natCast_powMod hN, natCast_powMod hN, hpub, enc]
 
 private theorem decrypt_encProd (d : Desc) (c : ℕ) :
     decrypt (encProd encNat encNat (d.p, d.gVal)) (encNat c) =
@@ -569,18 +611,12 @@ private theorem increment_conditions {gen : ℕ → ProbComp Desc} {n : ℕ} (bi
       (encSilentOption encBits (decryptOpt n keys.2 (maulCiphertext keys.1 ct)) =
         encSilentOption encBits (some (encNat 2)) ↔ bit = true) := by
   obtain ⟨d, hk⟩ := exists_of_mem_support_keyGen hkeys
-  have hm₀ : 2 * 0 ^ 3 < d.modulus := by simpa using d.modulus_pos
-  have hm₁ : 2 * 1 ^ 3 < d.modulus := by
-    have hp := d.two_lt_p
-    have hq := d.two_lt_q
-    calc 2 * 1 ^ 3 = 2 := by norm_num
-      _ < 3 ^ 2 * 3 := by norm_num
-      _ ≤ d.p ^ 2 * d.q := Nat.mul_le_mul (Nat.pow_le_pow_left hp 2) hq
+  have hval := validMessages_keyGen hkeys
+  simp only [validMessages, decide_eq_true_eq] at hval
   have hm : 2 * (if bit then 1 else 0) ^ 3 < ofBits (undelimit keys.1) := by
-    rw [hk, undelimit_encProd, ofBits_encNat]
-    cases bit
-    · exact hm₀
-    · exact hm₁
+    cases bit with
+    | false => exact hval.1
+    | true => exact hval.2
   have hdec0 := decrypt_encrypt hkeys hm hct
   have hdec1 := decrypt_maulCiphertext hkeys hct
   rw [hk] at hdec0 hdec1 ⊢
@@ -606,8 +642,8 @@ private theorem increment_conditions {gen : ℕ → ProbComp Desc} {n : ℕ} (bi
     · simp [Nat.mod_eq_of_lt (by omega : 1 < d.p)]
     · simp [Nat.mod_eq_of_lt hp2]
 
-/-- `incrementAdversary` has 1CCA advantage exactly `1` against Okamoto–Uchiyama under
-`validMessages`. -/
+/-- `incrementAdversary` has 1CCA advantage exactly `1` against the adapted word-level scheme
+`(keyGen gen, encrypt, decryptOpt)` under `validMessages`. -/
 theorem advantage_cca2GameOn_incrementAdversary (gen : ℕ → ProbComp Desc) (n : ℕ) :
     Game.advantage
       (ProbComp.eval (cca2GameOn validMessages encBits (keyGen gen) encrypt decryptOpt
@@ -618,9 +654,10 @@ theorem advantage_cca2GameOn_incrementAdversary (gen : ℕ → ProbComp Desc) (n
   exact advantage_cca2GameOn_maulAdversary (fun _ hkeys => validMessages_keyGen hkeys)
     fun bit _ hkeys _ hct => increment_conditions bit hkeys hct
 
-/-- **Okamoto–Uchiyama is not 1CCA secure** ([BonehShoup2023], Section 12.2.1, pp. 469–470): for
-every balanced-modulus generator `gen`, the word-level scheme `(keyGen gen, encrypt, decryptOpt)`
-fails `Encryption.INDCCA2On validMessages encNat encBits` with zero assumptions. -/
+/-- **The adapted word-level Okamoto–Uchiyama scheme is not 1CCA secure**: for every generator
+`gen`, `(keyGen gen, encrypt, decryptOpt)` fails `Encryption.INDCCA2On validMessages encNat encBits`
+with zero hardness assumptions (adapted to `validMessages` and `decryptOpt` rather than the
+equal-length challenge game of [BonehShoup2023], §12.1 / §12.2.1). -/
 theorem not_indcca2On_okamotoUchiyama (gen : ℕ → ProbComp Desc) :
     ¬ INDCCA2On validMessages encNat encBits (keyGen gen) encrypt decryptOpt :=
   not_indcca2On_of_maulAdversary (msg₀ := fun _ _ => 0) (msg₁ := fun _ _ => 1)
@@ -632,17 +669,18 @@ theorem not_indcca2On_okamotoUchiyama (gen : ℕ → ProbComp Desc) :
     (ComputableInPolyTime.const _) (fun _ _ hkeys => validMessages_keyGen hkeys)
     fun _ bit _ hkeys _ hct => increment_conditions bit hkeys hct
 
-/-- **Okamoto–Uchiyama is not CCA secure** in the interleaved multi-challenge sense of
-[BonehShoup2023], Attack Game 12.1 and Definition 12.1 (pp. 467–468). -/
+/-- **The adapted word-level Okamoto–Uchiyama scheme is not interleaved CCA secure** under
+`Encryption.INDCCA2InterleavedOn validMessages encNat encBits`. -/
 theorem not_indcca2InterleavedOn_okamotoUchiyama (gen : ℕ → ProbComp Desc) :
     ¬ INDCCA2InterleavedOn validMessages encNat encBits (keyGen gen) encrypt decryptOpt :=
   fun h => not_indcca2On_okamotoUchiyama gen h.indcca2On
 
 /-! ### Key-generating 1-query CCA factoring attack -/
 
-/-- Key-generating chosen-ciphertext factoring experiment: sample `(pk, sk) ← keyGen gen n`, run
-`A n pk` with oracle access to `cca2Phase1Oracle encBits decryptOpt n sk`, and accept when `A`
-outputs a nontrivial factorization `1 < a`, `1 < b`, `a * b = ofBits (undelimit pk)`. -/
+/-- Key-generating Phase-1 chosen-ciphertext factoring experiment: sample `(pk, sk) ← keyGen gen n`,
+run `A n pk` with oracle access to `cca2Phase1Oracle encBits decryptOpt n sk`, and accept when `A`
+outputs a nontrivial factorization `1 < a`, `1 < b`, `a * b = ofBits (undelimit pk)`. Distinct
+from the ciphertext-inversion-to-factoring equivalence of Okamoto–Uchiyama §3 / Theorem 6. -/
 @[expose] noncomputable def ccaFactorGame (gen : ℕ → ProbComp Desc)
     (A : ℕ → List Bool → WordOracleComp Unit (ℕ × ℕ)) (n : ℕ) : Game :=
   ProbComp.eval do
@@ -654,8 +692,9 @@ outputs a nontrivial factorization `1 < a`, `1 < b`, `a * b = ofBits (undelimit 
     return decide (1 < a ∧ 1 < b ∧ a * b = ofBits (undelimit pk))
 
 /-- **1-query CCA factoring adversary** around `OkamotoUchiyama.ccaFactor`: from `pk = ⟨n, ⟨g, h⟩⟩`,
-choose `k = (n.size + 2) / 3` and `m = 2 ^ k`, query the decryption oracle once on `g ^ m mod n`
-to obtain `m' = m mod p`, recover `p = Nat.gcd (m - m') n`, and return `(p, n / p)`. -/
+choose `k = (n.size + 2) / 3` and `m = 2 ^ k`, query `cca2Phase1Oracle` once on `g ^ m mod n`
+(taking at most `pk.length + 1` reply bits) to obtain `m' = m mod p`, recover
+`p = Nat.gcd (m - m') n`, and return `(p, n / p)`. -/
 @[expose] def ccaFactorAdversary : ℕ → List Bool → WordOracleComp Unit (ℕ × ℕ) :=
   fun _ pk => do
     let N := ofBits (undelimit pk)
@@ -719,7 +758,7 @@ private theorem decryptNat_challenge_eq (d : Desc) [Fact d.p.Prime] :
         ((d.gVal : ZMod d.modulus) ^ (2 ^ d.p.size))).val := by
   have : NeZero d.modulus := ⟨d.modulus_ne_zero⟩
   have : NeZero d.p := ⟨d.p_prime.ne_zero⟩
-  rw [decryptNat_eq Fact.out d.q_pos d.validKey, cast_powMod d.modulus_ne_zero]
+  rw [decryptNat_eq Fact.out d.q_pos d.validKey, natCast_powMod d.modulus_ne_zero]
 
 private theorem ccaFactorAdversary_reply_length_le (d : Desc) (n : ℕ) :
     (encSilentOption encBits
@@ -791,8 +830,8 @@ private theorem ccaFactorAdversary_step_eval (d : Desc) (n : ℕ) :
     List.tail_cons, hdec, hgcd, hdivN, hp1, hq1, hmul, and_self, decide_true]
 
 /-- **Exact probability-`1` key-generating 1-query CCA factoring attack**: for every generator `gen`
-and security parameter `n`, `ccaFactorAdversary` factors `n = p * (p * q)` in `ccaFactorGame`
-with probability `1`. -/
+and parameter `n`, `ccaFactorAdversary` factors `n = p * (p * q)` in the custom library
+experiment `ccaFactorGame` with probability `1`. -/
 theorem succProbability_ccaFactorGame_ccaFactorAdversary_eq_one (gen : ℕ → ProbComp Desc)
     (n : ℕ) :
     Game.succProbability (ccaFactorGame gen ccaFactorAdversary n) = 1 := by
@@ -805,8 +844,9 @@ theorem succProbability_ccaFactorGame_ccaFactorAdversary_eq_one (gen : ℕ → P
   rw [hworld]
   simp [Game.succProbability]
 
-/-- **Okamoto–Uchiyama is not factoring-secure under 1-query chosen-ciphertext queries**: no
-assumption is needed for `ccaFactorAdversary` to break factoring with non-negligible success. -/
+/-- **The adapted scheme is not factoring-secure in `ccaFactorGame`**: no assumption is needed for
+`ccaFactorAdversary` to break factoring with non-negligible success in this Phase-1
+decryption-oracle game. -/
 theorem not_ccaFactorHard_okamotoUchiyama (gen : ℕ → ProbComp Desc) :
     ¬ ∀ A : ℕ → List Bool → WordOracleComp Unit (ℕ × ℕ),
       IsOraclePPT (Operation := Unit) (encProd encNat encNat) A →
