@@ -71,14 +71,13 @@ theorem scans_le {n p : ℕ} {κ : ℝ} (hf : 0 < blocks n) (hκ : 1 ≤ κ)
   have hg1 := one_le_groups n
   have hg : (groups n : ℝ) ≤ Real.sqrt (window n) :=
     (le_self_pow₀ (by exact_mod_cast hg1) (by decide : 2 ≠ 0)).trans (groups_sq_le_sqrt n)
-  have hpiece : (1 : ℝ) ≤ pieceSize (window n) (groups n) := by
-    exact_mod_cast pieceSize_pos hD hg1
   have hb := falsePositiveCount_add_one_mul_pieceSize_le wAB wBC wAC hD (window_le hn)
     hg1 hg hκ hv hp
   push_cast
   calc
     _ ≤ (70 * (pieceSize (window n) (groups n) : ℝ)) *
-        ((falsePositiveCount wAB wBC wAC p : ℝ) + 1) := by gcongr; linarith
+        ((falsePositiveCount wAB wBC wAC p : ℝ) + 1) := by
+      gcongr; cast_linarith only [pieceSize_pos hD hg1]
     _ = 70 * (((falsePositiveCount wAB wBC wAC p : ℝ) + 1) *
         pieceSize (window n) (groups n)) := by ring
     _ ≤ 70 * ((2 * falsePositiveConst + 2) *

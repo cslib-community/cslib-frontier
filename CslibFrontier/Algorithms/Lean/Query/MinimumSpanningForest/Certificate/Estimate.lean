@@ -311,9 +311,7 @@ theorem countQueries_estimator_le_real (w : E → W) (γ : ℕ) (inst : Instance
       _ ≤ 3 * √(#I * n) := by
         refine le_of_sq_le_sq ?_ (by positivity)
         rw [mul_pow, mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)]
-        push_cast
-        have : (0 : ℝ) ≤ (#I : ℝ) * n := by positivity
-        linarith
+        cast_nlinarith only []
     have hceil := Nat.ceil_lt_add_one
       (show 0 ≤ 2 * (t : ℝ) * Real.log #(prefFamily st I) by positivity)
     have hmn : (1 : ℝ) ≤ √(#I * n) := Real.one_le_sqrt.2 (by cast_nlinarith [hm, hn])

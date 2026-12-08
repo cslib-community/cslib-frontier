@@ -60,10 +60,9 @@ private theorem recover_sample_eq_of_sharp_events {n : ℕ} (S : Finset (Fin n))
       ((S.filter ((sample S ω).Adj v)).card : ℝ) ≤ 129 / 256 * S.card) :
     vertexSet n (recoverApproximateEigenvectorInput
       (RecoveryInput.ofGraph (sample S ω) S.card)) = S := by
-  have hn40000 : (40000 : ℝ) ≤ n := by
-    exact_mod_cast ((by norm_num : 40000 ≤ 2 ^ 64).trans hnlarge)
   have hroot : 200 ≤ Real.sqrt (n : ℝ) := by
-    nlinarith [Real.sq_sqrt (Nat.cast_nonneg n), Real.sqrt_nonneg (n : ℝ)]
+    cast_nlinarith only [(by norm_num : 40000 ≤ 2 ^ 64).trans hnlarge,
+      Real.sq_sqrt (Nat.cast_nonneg n), Real.sqrt_nonneg (n : ℝ)]
   have hk : 200 ≤ S.card := by
     have h : (200 : ℝ) ≤ S.card := by linarith
     exact_mod_cast h

@@ -116,14 +116,12 @@ theorem timeBound_le_dyadicTime {n F p : ℕ} (hf : 0 < blocks n) (values : List
       setupLog n F := by
     have := rawTotal_le values hlen hv
     exact_mod_cast Nat.clog_mono_right 2 (by omega)
-  have hparam := (Nat.cast_le (α := ℝ)).mpr (DyadicParameters.timeBound_le n)
   have hceil : upperTime n F ≤ (⌈upperTime n F⌉₊ : ℝ) := Nat.le_ceil _
   rw [← Nat.cast_le (α := ℝ)]
   unfold timeBound dyadicTime
   dsimp only [D, window] at hlog hc ⊢
-  push_cast at hparam hc ⊢
   unfold upperTime at hceil ⊢
-  nlinarith only [hlog, hparam, hc, hceil]
+  cast_nlinarith only [hlog, DyadicParameters.timeBound_le n, hc, hceil]
 
 private theorem setupLog_le_log {n F κ : ℕ} (hF : F ≤ (n + 2) ^ κ) :
     setupLog n F ≤ (κ + 7) * Nat.clog 2 (n + 2) := by
@@ -205,12 +203,10 @@ theorem exists_dyadicTime_subcubic_bound {κ : ℕ} (hκ : 1 ≤ κ) :
     have hpow : (n : ℝ) ^ 2 ≤ (n : ℝ) ^ (3 - 33 / 20000 : ℝ) := by
       rw [← Real.rpow_natCast]
       exact Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn1) (by norm_num)
-    have h1n : (1 : ℝ) ≤ (n : ℝ) ^ 2 := by exact_mod_cast (by nlinarith : 1 ≤ n ^ 2)
     have hceil := (Nat.ceil_lt_add_one (upperTime_nonneg hn2 F)).le
     unfold dyadicTime C
-    push_cast at hsetup ⊢
     unfold upperTime at hceil ⊢
-    nlinarith only [hmain, hsetup, hpow, h1n, hceil, Nat.cast_nonneg (α := ℝ) κ]
+    cast_nlinarith only [hmain, hsetup, hpow, hn1, hceil]
   obtain ⟨N, hN⟩ := eventually_atTop.mp hfinal
   exact ⟨C, by dsimp only [C]; positivity, max N (2 ^ 2394), le_max_right _ _,
     fun n hn => hN n ((le_max_left _ _).trans hn)⟩
