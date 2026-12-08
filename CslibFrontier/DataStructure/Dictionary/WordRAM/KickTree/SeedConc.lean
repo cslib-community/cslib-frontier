@@ -1119,9 +1119,7 @@ theorem toOuterMeasure_not_facConc_le {c U n_max : ℕ}
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
   have hm_ge := log_ge_of_kickThreshold hth
-  have hb_ge : 16 ≤ SuccinctWhp.bCharWhp n_max := by
-    unfold SuccinctWhp.bCharWhp
-    omega
+  have hb_ge : 16 ≤ SuccinctWhp.bCharWhp n_max := by stride_omega
   have hb_pos : 0 < SuccinctWhp.bCharWhp n_max := by omega
   have hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max :=
     (by decide : 5 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right two_pos (by omega))
@@ -1838,9 +1836,7 @@ theorem toOuterMeasure_facConc_and_not_cubbyConc_le {c U n_max : ℕ}
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
   have hm_ge := log_ge_of_kickThreshold hth
-  have hb_ge : 16 ≤ SuccinctWhp.bCharWhp n_max := by
-    unfold SuccinctWhp.bCharWhp
-    omega
+  have hb_ge : 16 ≤ SuccinctWhp.bCharWhp n_max := by stride_omega
   have hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max :=
     (by decide : 5 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right two_pos (by omega))
   by_cases hb : SuccinctWhp.bWhp n_max ≤ SuccinctWhp.w0Whp U

@@ -102,11 +102,7 @@ theorem instance_adjacency {n D g p : ℕ} (values : ℕ → ℤ)
     obtain ⟨hvertex, hv⟩ := piece_coordinate hD hg c hc
     let v : Fin A.length := ⟨c.val % B, hv⟩
     have hm : v.val * p + label.val < D := by
-      have hstep := Nat.mul_le_mul_right p v.isLt
-      have hl := label.isLt
-      change (v.val + 1) * p ≤ min B (n - idx.piece * B) * p at hstep
-      rw [Nat.add_mul, Nat.one_mul] at hstep
-      omega
+      stride_omega [show v.val < min B (n - idx.piece * B) from v.isLt, label.isLt]
     have hleft := hL ⟨_, hli a hm⟩
     have hright := hR ⟨_, hri b hm⟩
     change y.mem (A.dst + (a.val * D + (v.val * p + label.val))) = _ at hleft

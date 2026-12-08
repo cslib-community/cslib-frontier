@@ -665,7 +665,7 @@ private theorem butterflyProg_spec {w n : ℕ}
       (List.ofFn ((List.finRange n).foldl (tablePass opWord) t₀))[k.val]
     rw [show 1 + 1 + k.val = 2 + k.val by omega, List.getElem_ofFn, h.2 ⟨k.val, hk_lt⟩]
   · rw [List.length_ofFn]
-    exact hfit_addr.of_le (by omega)
+    fits
 
 /-! ## Pure Yates intermediate-value bounds -/
 

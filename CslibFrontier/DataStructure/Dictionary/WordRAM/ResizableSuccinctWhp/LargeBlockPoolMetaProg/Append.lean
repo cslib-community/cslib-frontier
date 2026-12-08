@@ -629,14 +629,12 @@ private theorem rawPostAppend_else_loc {bp : BlockPoolState} (hv : bp.CoreValid)
     RawPostAppendElse bp (bp.rawPostAppend b) ∧
       (∀ P ≤ bp.bFull, (bp.blkTag P = 0 ∨ bp.blkTag P = 2) →
         (bp.rawPostAppend b).tbPhysBlk (bp.blkMeta2 P) = P) := by
-  have hbf : (bp.nSide + 1) / bp.K = bp.bFull + 1 := by
-    stride_omega [bp.nSide_eq, hv.K_pos, Nat.add_one_mul bp.bFull bp.K,
-      Nat.mul_comm bp.K ((bp.nSide + 1) / bp.K),
-      show bp.rem < bp.K from Nat.mod_lt bp.nSide hv.K_pos]
-  have hrm : (bp.nSide + 1) % bp.K = 0 := by
-    stride_omega [bp.nSide_eq, hv.K_pos, Nat.add_one_mul bp.bFull bp.K,
-      Nat.mul_comm bp.K ((bp.nSide + 1) / bp.K),
-      show bp.rem < bp.K from Nat.mod_lt bp.nSide hv.K_pos]
+  have hK := hv.K_pos
+  have hns1 : bp.nSide + 1 = (bp.bFull + 1) * bp.K := by
+    have := bp.nSide_eq; have : bp.rem < bp.K := Nat.mod_lt bp.nSide hK
+    rw [Nat.add_one_mul]; omega
+  have hbf : (bp.nSide + 1) / bp.K = bp.bFull + 1 := by rw [hns1, Nat.mul_div_cancel _ hK]
+  have hrm : (bp.nSide + 1) % bp.K = 0 := by rw [hns1, Nat.mul_mod_left]
   have h_bf : (bp.rawPostAppend b).bFull = bp.bFull + 1 := by
     unfold BlockPoolState.rawPostAppend
     rw [ite_eq_right hmid]
