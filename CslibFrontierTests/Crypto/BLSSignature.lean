@@ -263,7 +263,7 @@ example
 
 /-- **Co-CDH fails for every fixed group and companion**, since `CoCDH` implies `DiscreteLog` and
 guessing `0` succeeds with constant probability `1 / q`. -/
-theorem not_coCdh_const (F : PrimeOrderGroupFamily) (C : F.Companion) (d : F.Desc) :
+public theorem not_coCdh_const (F : PrimeOrderGroupFamily) (C : F.Companion) (d : F.Desc) :
     ¬ F.CoCDH C fun _ => PMF.pure d := by
   intro hCoCDH
   have hneg := hCoCDH.discreteLog (guessZero F) (guessZero_isPPT F)
@@ -338,7 +338,7 @@ public theorem not_decisionBDH_const (P : PairingGroupFamily) (d : P.G₀.Desc) 
   simp only [Game.advantage, succProbability_dbdhRealGame_dbdhIdentityTest,
     succProbability_dbdhRandomGame_dbdhIdentityTest] at hneg
   refine not_negligible_const ?_ hneg
-  rw [ne_eq, nndist_eq_zero]
+  rw [ne_eq, nnDist_eq_zero]
   intro heq
   have hq : (2 : ℝ) ≤ P.G₀.order d := by exact_mod_cast (P.G₀.prime_order d).two_le
   have hr : ((P.G₀.order d : ℝ))⁻¹ = ((P.G₀.order d : ℝ))⁻¹ ^ 2 := by

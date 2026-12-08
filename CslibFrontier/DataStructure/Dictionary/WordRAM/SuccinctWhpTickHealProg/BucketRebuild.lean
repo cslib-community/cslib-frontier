@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
 
@@ -152,7 +153,7 @@ private theorem readHealSlotQuotProg_spec {c U V w n_max base b loc : ℕ} {s : 
     have hp_lt : b * capFrontWhp n_max + loc < n_max :=
       (mul_add_lt_mul_bound hb hcf).trans_le hMcf_le
     have hst := StepSpec.readPackedGen (s := s) hw hp_lt hq_b
-    exact ⟨hst.1, hst.2.1.symm ▸ readPacked_lt _ _ _ _ _, hst.2.2⟩
+    exact ⟨hst.state_eq, hst.result_eq.symm ▸ readPacked_lt _ _ _ _ _, hst.valid⟩
   · simp only [hcf, ↓reduceIte]
     by_cases hk : loc - capFrontWhp n_max < capBackWhp n_max
     · simp only [hk, ↓reduceIte]
@@ -171,7 +172,7 @@ private theorem readHealSlotQuotProg_spec {c U V w n_max base b loc : ℕ} {s : 
                  numBucketsWhp n_max * capFrontWhp n_max + v)
             else pure 0)
           (by simp only [hbp, ↓reduceIte]; exact StepSpec.readPackedGen hw hp_lt hq_b)
-        exact ⟨hcomb.1, hcomb.2.1.symm ▸ readPacked_lt _ _ _ _ _, hcomb.2.2⟩
+        exact ⟨hcomb.state_eq, hcomb.result_eq.symm ▸ readPacked_lt _ _ _ _ _, hcomb.valid⟩
       · have hcomb := hbp_step.bind (g := fun v =>
             if v < poolSizeWhp n_max then
               readPackedGenProg
@@ -179,7 +180,7 @@ private theorem readHealSlotQuotProg_spec {c U V w n_max base b loc : ℕ} {s : 
                  numBucketsWhp n_max * capFrontWhp n_max + v)
             else pure 0)
           (by simp only [hbp, ↓reduceIte]; exact StepSpec.pure _ _)
-        exact ⟨hcomb.1, hcomb.2.1.symm ▸ Nat.two_pow_pos _, hcomb.2.2⟩
+        exact ⟨hcomb.state_eq, hcomb.result_eq.symm ▸ Nat.two_pow_pos _, hcomb.valid⟩
     · simp only [hk, ↓reduceIte]
       exact ⟨rfl, Nat.two_pow_pos _, validProg_pure _⟩
 
@@ -382,8 +383,8 @@ private theorem buildBktSliceStep_transition {c U V w n_max base b salt l : ℕ}
     refine StepSpec.bind ⟨hfp_st, rfl, hfp_vp⟩ ?_
     exact StepSpec.bind ⟨rfl, rfl, hbi_vp⟩ (StepSpec.pure _ _)
   dsimp only
-  rw [hstep.1, hstep.2.1]
-  exact ⟨rfl, hstep.2.2,
+  rw [hstep.state_eq, hstep.result_eq]
+  exact ⟨rfl, hstep.valid,
     SeedWhpMemRep.congr_hash hw (fun a _ ha2 => (hout' a (Or.inl (by omega))).symm) hseed,
     ⟨_, _, hr', hv'⟩, hoth'⟩
 
@@ -551,8 +552,8 @@ private theorem buildBktSliceLoop_spec {c U V w n_max base b salt cnt : ℕ}
         refine StepSpec.bind ⟨hrq_st, hrq_eq, hrq_vp⟩ ?_
         refine StepSpec.bind ⟨hfp_st, hfp_res, hfp_vp⟩ ?_
         exact StepSpec.bind ⟨rfl, rfl, hvp_bi⟩ (StepSpec.pure _ _)
-      refine ⟨trivial, hs1.2.2, ?_⟩
-      rw [hs1.1, hs1.2.1]
+      refine ⟨trivial, hs1.valid, ?_⟩
+      rw [hs1.state_eq, hs1.result_eq]
       exact ⟨by omega, hrep_bi, ⟨_, hv_bi⟩,
         fun sIdx' hsIdx' hne sl₂ hr₂ =>
           hoth_bi sIdx' hsIdx' hne sl₂ (hoth sIdx' hsIdx' hne sl₂ hr₂),
@@ -843,8 +844,8 @@ theorem buildAllBucketsOuterLoop_spec {c U V w n_max base : ℕ}
         simp only [hlo_hi,
           show fbStart (j + 1) - fbStart j ≤ totalLocalCoordsWhp n_max from hcnt_le, ↓reduceIte]
         exact hin_step.bind (StepSpec.pure _ _)
-      refine ⟨trivial, hs1.2.2, ?_⟩
-      rw [hs1.1, hs1.2.1]
+      refine ⟨trivial, hs1.valid, ?_⟩
+      rw [hs1.state_eq, hs1.result_eq]
       refine ⟨by omega, fun sIdx hsIdx => ?_, fun b hb =>
         (hin_bm (16 * b + 1) (by omega) (by omega) (by omega)).trans (hsalt_s b hb),
         hin_out, hin_fr.trans hfr⟩

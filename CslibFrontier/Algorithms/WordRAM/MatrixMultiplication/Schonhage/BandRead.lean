@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandParameters
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandMemory
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandSplit
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!

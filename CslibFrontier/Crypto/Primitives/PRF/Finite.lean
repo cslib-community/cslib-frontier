@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.Product
 
@@ -42,6 +44,8 @@ reductions of `Cslib.Crypto.PRF.multiKeyReduction`, which the finite Luby–Rack
   two experiments, with the key or the random function sampled at the `PMF` level.
 * `Cslib.Crypto.PRF.eval_idealExperiment_eq_runWith_memoize`: the ideal experiment with the random
   function sampled lazily, one uniform value per new query, by a `memoize` list cache.
+* `Cslib.Crypto.PRF.advantage_eq_zero_of_isQueryBounded_zero`: a test that makes no external
+  queries has zero advantage.
 
 ## References
 
@@ -109,5 +113,21 @@ theorem eval_idealExperiment_eq_runWith_memoize [Fintype D] [DecidableEq D] [Fin
   rw [eval_idealExperiment]
   simpa only [PMF.pi_uniformOfFintype, Probability.PMF.monad_bind_eq_bind] using
     RandomOracle.interpret_prob_eq_memoize (fun _ : D => PMF.uniformOfFintype R) A
+
+/-- With zero external queries, the keyed and random-function experiments have the same output
+law, even when the adversary uses private coins. -/
+theorem advantage_eq_zero_of_isQueryBounded_zero [Fintype Key] [Nonempty Key]
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] (F : Key → D → R)
+    {A : Adversary D R} (hA : ProbOracleComp.IsQueryBounded A 0) :
+    advantage F A = 0 := by
+  have hnone : A.QueriesSatisfy fun _ => False := by
+    unfold ProbOracleComp.QueriesSatisfy OracleComp.QueriesSatisfy
+    refine hA.of_le ?_
+    rintro (_ | _) <;> simp
+  let oracle : D → ProbComp R := fun _ => pure (Classical.choice inferInstance)
+  have hrun (f : D → ProbComp R) : ProbComp.eval (A.run f) = ProbComp.eval (A.run oracle) :=
+    hnone.eval_run_congr fun _ h => h.elim
+  simp only [advantage, realExperiment, idealExperiment, ProbComp.eval_bind,
+    ProbComp.eval_uniform, hrun, PMF.bind_const, Game.advantage_self]
 
 end Cslib.Crypto.PRF

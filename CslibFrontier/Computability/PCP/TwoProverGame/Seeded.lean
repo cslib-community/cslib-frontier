@@ -65,7 +65,7 @@ section Commuting
 
 variable {𝒜 : Type*} [Fintype A] [Fintype B] [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜]
   [StarOrderedRing 𝒜] [Algebra ℂ 𝒜] [TopologicalSpace 𝒜]
-  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
+  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
 
 /-- The probability that the commuting-operator strategy `S` wins `G`. -/
 noncomputable def commutingWinProb (S : CommutingStrategy X Y A B 𝒜) : ℝ :=

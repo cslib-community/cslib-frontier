@@ -91,8 +91,10 @@ output-order assumption.
 * `Cslib.BranchingPrograms.MultiOutputBranchingProgram.eval`,
   `Cslib.BranchingPrograms.MultiOutputBranchingProgram.evalTime`,
   `Cslib.BranchingPrograms.MultiOutputBranchingProgram.RunsInTime`,
-  `Cslib.BranchingPrograms.MultiOutputBranchingProgram.ofBranchingProgram`: output stream, query
-  time, and embedding of single-bit `BranchingProgram`.
+  `Cslib.BranchingPrograms.MultiOutputBranchingProgram.ofBranchingProgram`,
+  `Cslib.BranchingPrograms.MultiOutputBranchingProgram.iterState`,
+  `Cslib.BranchingPrograms.MultiOutputBranchingProgram.emitFromState`: output stream, query
+  time, single-bit `BranchingProgram` embedding, and step-indexed phase-stepping semantics.
 * `Cslib.BranchingPrograms.MultiOutputBranchingProgram.Graph`: ranked graph representation.
 * `Cslib.BranchingPrograms.sortedList`, `Cslib.BranchingPrograms.encodeWordVec`,
   `Cslib.BranchingPrograms.encodeSortedList`: canonical sorting output and `b`-bit binary word
@@ -491,12 +493,12 @@ private def oneStepState (P : MultiOutputBranchingProgram ι α Out) (x : ι →
     | .branch i _ next => (next (x i), false)
 
 /-- Iterated execution state after `t` steps. -/
-private def iterState (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) (t : ℕ)
+def iterState (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) (t : ℕ)
     (st : Fin P.size × Bool) : Fin P.size × Bool :=
   (P.oneStepState x)^[t] st
 
 /-- Output symbols emitted during `t` steps starting from state `st`. -/
-private def emitFromState (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) :
+def emitFromState (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) :
     Fin P.size × Bool → ℕ → List Out
   | _, 0 => []
   | (_, true), _ + 1 => []
@@ -513,18 +515,35 @@ private theorem iterState_true (P : MultiOutputBranchingProgram ι α Out) (x : 
     rw [iterState, Function.iterate_succ_apply, oneStepState]
     exact ih
 
-private theorem emitFromState_true (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
+/-- Zero steps emit nothing from any execution state. -/
+@[simp]
+theorem emitFromState_zero (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
+    (st : Fin P.size × Bool) : P.emitFromState x st 0 = [] := by
+  unfold emitFromState
+  rfl
+
+/-- Once a sink has been emitted (`done = true`), no further symbols are emitted. -/
+theorem emitFromState_true (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
     (v : Fin P.size) (t : ℕ) : P.emitFromState x (v, true) t = [] := by
   cases t <;> rfl
 
-private theorem emitFromState_branch (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
+/-- Executing one or more steps from an active sink node emits its sink output once. -/
+theorem emitFromState_sink (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
+    {v : Fin P.size} {out : List Out} (q : ℕ) (h : P.nodes.stepOf v = .sink out) :
+    P.emitFromState x (v, false) (q + 1) = out := by
+  simp only [emitFromState, stepOf, h]
+
+/-- Executing `q + 1` steps from an active branch node emits `em (x i)` and continues for `q`
+steps from the chosen successor. -/
+theorem emitFromState_branch (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
     {v : Fin P.size} {i : ι} {em : α → List Out} {next : α → Fin P.size} (q : ℕ)
-    (h : P.stepOf v = .branch i em next) :
+    (h : P.nodes.stepOf v = .branch i em next) :
     P.emitFromState x (v, false) (q + 1) =
       em (x i) ++ P.emitFromState x (next (x i), false) q := by
-  simp only [emitFromState, h]
+  simp only [emitFromState, stepOf, h]
 
-private theorem emitFromState_add (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) :
+/-- Output emitted over `t₁ + t₂` steps splits at the state reached after `t₁` steps. -/
+theorem emitFromState_add (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) :
     ∀ (t₁ t₂ : ℕ) (st : Fin P.size × Bool),
       P.emitFromState x st (t₁ + t₂) =
         P.emitFromState x st t₁ ++ P.emitFromState x (P.iterState x t₁ st) t₂
@@ -559,7 +578,9 @@ private theorem emitFromState_add (P : MultiOutputBranchingProgram ι α Out) (x
       rw [hst, List.append_assoc]
       exact congrArg (em (x i) ++ ·) (emitFromState_add P x t₁ t₂ (next (x i), false))
 
-private theorem emitFromState_eq_eval_of_evalTime_lt (P : MultiOutputBranchingProgram ι α Out)
+/-- Running for strictly more than `P.nodes.evalTime x v` steps produces the full output
+`P.nodes.eval x v`. -/
+theorem emitFromState_eq_eval_of_evalTime_lt (P : MultiOutputBranchingProgram ι α Out)
     (x : ι → α) :
     ∀ (t : ℕ) (v : Fin P.size), P.nodes.evalTime x v < t →
       P.emitFromState x (v, false) t = P.nodes.eval x v
@@ -579,7 +600,9 @@ private theorem emitFromState_eq_eval_of_evalTime_lt (P : MultiOutputBranchingPr
       exact congrArg (em (x i) ++ ·)
         (emitFromState_eq_eval_of_evalTime_lt P x t (next (x i)) (by omega))
 
-private theorem emitFromState_mul_eq_flatMap (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
+/-- Output emitted across `r` consecutive phases of `q` steps equals the concatenation of each
+phase's emitted slice. -/
+theorem emitFromState_mul_eq_flatMap (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
     (q : ℕ) :
     ∀ (r : ℕ) (st : Fin P.size × Bool),
       P.emitFromState x st (r * q) =

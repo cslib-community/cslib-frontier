@@ -49,6 +49,7 @@ certificates (`realizesBounded_readPackedGen`, `realizesBounded_writePackedGen`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.clientState_writePackedProg`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.memoryCost_writePackedProg`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.validHistory_writePackedProg`,
+  `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.wellFormed_writePacked`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.wellFormed_clientState_writePackedProg`:
   `Memory.spec` characterization, admissibility, and well-formedness preservation of
   `writePackedProg`.
@@ -156,6 +157,12 @@ theorem validHistory_writePackedProg {w base offset N k idx val : ℕ} {s : Memo
   valid_prog
   all_goals first | ((try dsimp only); omega) | fits
 
+/-- `writePacked` preserves `Memory.WellFormed w` whenever `k ≤ w`. -/
+theorem wellFormed_writePacked {w base k idx val : ℕ} {s : Memory.State}
+    (hkw : k ≤ w) (hwf : Memory.WellFormed w s) :
+    Memory.WellFormed w ⟨writePacked base k w s.mem idx val, s.frontier⟩ :=
+  ⟨hwf.frontier_fits, writePacked_lt_two_pow hkw hwf.mem_fits idx val⟩
+
 /-- `writePackedProg` preserves `Memory.WellFormed w` at every interpreter width `w'` whenever
 `k ≤ w`. -/
 theorem wellFormed_clientState_writePackedProg {w w' base offset k idx val : ℕ}
@@ -163,7 +170,7 @@ theorem wellFormed_clientState_writePackedProg {w w' base offset k idx val : ℕ
     Memory.WellFormed w
       ((Memory.spec w').clientState s (writePackedProg base offset k w idx val)) := by
   rw [clientState_width, clientState_writePackedProg]
-  exact ⟨hwf.frontier_fits, writePacked_lt_two_pow hkw hwf.mem_fits idx val⟩
+  exact wellFormed_writePacked hkw hwf
 
 /-- `readPackedCode` does not invoke `Op.width`. -/
 theorem readPackedCode_not_readsWidth :

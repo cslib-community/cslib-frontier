@@ -21,8 +21,14 @@ open Cslib.Complexity.BranchedSparseCNFCounter Turing.MultiTapeTM
 example : ReplacementParams.auxDim 2 < 2 := auxDim_lt_self_of_two_le (by decide)
 example : ReplacementParams.auxDim 16384 < 16384 := auxDim_lt_self_of_two_le (by decide)
 
-private def malformedBranchInput : BranchEvalInput := ((0, 1), (0, 0, 0, 0), (1, 1, 2, 0), [])
-private def validEmptySysBranchInput : BranchEvalInput := ((1, 1), (1, 1, 1, 1), (1, 1, 2, 0), [])
+private def malformedBranchInput : BranchEvalInput :=
+  { numVars := 0, maxDegree := 1, factorIncidence := 0, factorWidth := 0, augmentedIncidence := 0,
+    incidenceExponent := 0, numGroups := 1, numNodes := 1, rowBound := 2, intervalStart := 0,
+    equations := [] }
+private def validEmptySysBranchInput : BranchEvalInput :=
+  { numVars := 1, maxDegree := 1, factorIncidence := 1, factorWidth := 1, augmentedIncidence := 1,
+    incidenceExponent := 1, numGroups := 1, numNodes := 1, rowBound := 2, intervalStart := 0,
+    equations := [] }
 
 example : validBranchEvalParams malformedBranchInput = false := by decide +kernel
 example : evalBoundedIncidenceBranch malformedBranchInput = 0 := by decide +kernel

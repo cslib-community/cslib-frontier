@@ -121,14 +121,6 @@ private theorem treeBound (k : ℕ) (p : Context) :
       ((by decide : 1 ≤ 2).trans (two_le_width k)) :=
   countingTreeBound_countingThresholdBase _ (one_le_divisor p)
 
-private theorem declaredSize_le_inputSize (x : Input) : x.1 ≤ inputSize x := by
-  enc_len [inputSize, encInput]
-
-private theorem polyBounded_depthCoeff (k : ℕ) :
-    PolyBounded inputSize (fun x => depthCoeff k ((), x.1)) :=
-  polyBounded_countingDepthCoeff_numGroups (two_le_width k)
-    (PolyBounded.self.mono declaredSize_le_inputSize)
-
 private theorem polyBounded_depthCoeff_full (k : ℕ) :
     PolyBounded (fun x : FullInput => (encFullInput x).length)
       (fun x => depthCoeff k (x.1, x.2.1)) :=
@@ -137,23 +129,6 @@ private theorem polyBounded_depthCoeff_full (k : ℕ) :
 private theorem computableInPolyTime_prepare :
     ComputableInPolyTime prepare encInput encFullInput := by
   polytime [prepare]
-
-private theorem length_prepare (x : Input) :
-    (encFullInput (prepare x)).length = inputSize x + 1 := by
-  simp [encFullInput, prepare, inputSize, encUnit_apply]
-
-private theorem length_leaf_input (N : ℕ) (ψ : CNF ℕ) :
-    (encProd encContext encCNF (((), N), ψ)).length = 2 * N + 3 + (encCNF ψ).length := by
-  enc_len [encContext, encUnit_apply]
-
-private theorem divisor_eq_numGroups {p : Context} (h : 1 ≤ numGroups p.2) :
-    divisor p = numGroups p.2 := max_eq_right h
-
-private theorem finite_clamped_sizes : {N : ℕ | divisor ((), N) ≠ numGroups N}.Finite :=
-  (finite_numGroups_lt 1).subset fun N h => by
-    change numGroups N < 1
-    by_contra hn
-    exact h (divisor_eq_numGroups (p := ((), N)) (Nat.le_of_not_gt hn))
 
 private theorem numVars_le_of_valid {k : ℕ} {x : Input}
     (hx : validDeclaredInput k x.1 x.2 = true) : x.2.numVars ≤ x.1 := by
@@ -321,23 +296,6 @@ private theorem KSAT_of_declared_contract {k : ℕ} {count : Input → ℕ} {T S
   obtain ⟨t, C, E, hc, ht⟩ := exists_common_dense_resources hcount hT hS
   exact DecidableInSubexpTime.KSAT_of_dense_modelCount_interpolationScale hc
     (fun _ hw hdense => dense_spec hspec hw hdense) ht
-
-/-- The complete accepted contract is still a premise here. These downstream consequences become
-unconditional only when the native construction supplies that contract for every fixed width. -/
-private theorem consequences_of_declared_contract
-    (h : ∀ k : ℕ, ∃ count : Input → ℕ, ∃ T S : Input → ℕ, ∃ A c e a b : ℕ,
-      ComputableInO count encInput encNat T S ∧
-      (∀ x, count x = if validDeclaredInput k x.1 x.2 then
-        x.2.modelCountOn (Finset.range x.1) else 0) ∧
-      (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.1) *
-        (((encInput x).length : ℝ) + 1) ^ e) + c) ∧
-      (∀ x, S x ≤ a * ((encInput x).length + 1) ^ b)) :
-    (∀ k, satExponent k = 0) ∧ ¬ETH ∧ ¬SETH := by
-  have hSAT (k : ℕ) : DecidableInSubexpTime (KSAT k) encCNF CNF.numVars := by
-    obtain ⟨count, T, S, A, c, e, a, b, hc, hspec, hT, hS⟩ := h k
-    exact KSAT_of_declared_contract hc hspec hT hS
-  exact ⟨fun k => satExponent_eq_zero_of_decidableInSubexpTime (hSAT k),
-    not_not_intro (hSAT 3), not_SETH_of_forall_decidableInSubexpTime hSAT⟩
 
 end Cslib.Complexity.CountingNativeEndpointConsequencesPrep
 
@@ -569,19 +527,6 @@ private theorem exists_declared_contract (k N₀_branch : ℕ) {branchEval : Bra
     (branchedSparseCNFLeafCounter_le_two_pow_numVars k N₀_leaf N₀_top N₀_branch branchEval)
     (polyBounded_branchedSparseCNFLeafCertificate_space k N₀_leaf N₀_top N₀_branch
       cBranch hbound hs_br) Cₜ dₜ Aₜ (fun x hx => (ht x hx).2)
-
-/-- Reuse the existing dense-relabeling bridge; arbitrary raw variable labels are never assumed
-already dense. The same remaining concrete branch premises stay explicit and private. -/
-private theorem consequences_of_branch_contract (N₀_branch : ℕ)
-    {branchEval : BranchEvalInput → ℕ}
-    (cBranch : NativeCertificate branchEval encBranchEvalInput encNat)
-    (hbranch : ∀ n' eqs', checkBranchFeasible N₀_branch (n', eqs') = true →
-      branchEval (prepareBranchEvalInput (n', eqs')) = HeavyBranchFold.rootCount n' eqs')
-    (hs_br : PolyBounded (fun x => (encBranchEvalInput x).length) cBranch.space)
-    (hbr_time : BranchPolylogTimeBound N₀_branch cBranch) :
-    (∀ k, satExponent k = 0) ∧ ¬ETH ∧ ¬SETH :=
-  CountingNativeEndpointConsequencesPrep.consequences_of_declared_contract
-    (fun k => exists_declared_contract k N₀_branch cBranch hbranch hs_br hbr_time)
 
 end Cslib.Complexity.CountingNativeEndpointPrep
 

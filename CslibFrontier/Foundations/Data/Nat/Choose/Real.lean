@@ -150,6 +150,16 @@ theorem choose_le_exp_mul_div_pow (n k : ℕ) :
   · rw [choose_eq_zero_of_lt (by omega), cast_zero]
     positivity
 
+/-- Elementary binomial upper bound `(n.choose k : ℝ) ≤ (3 * n / k) ^ k`, including `k = 0`,
+derived from `Nat.choose_le_exp_mul_div_pow` and `Real.exp_one_lt_three`. -/
+theorem choose_le_three_mul_div_pow (n k : ℕ) :
+    (n.choose k : ℝ) ≤ (3 * (n : ℝ) / (k : ℝ)) ^ k := by
+  refine (choose_le_exp_mul_div_pow n k).trans ?_
+  exact pow_le_pow_left₀ (by positivity)
+    (div_le_div_of_nonneg_right
+      (mul_le_mul_of_nonneg_right Real.exp_one_lt_three.le (Nat.cast_nonneg n))
+      (Nat.cast_nonneg k)) k
+
 end Nat
 
 namespace Cslib

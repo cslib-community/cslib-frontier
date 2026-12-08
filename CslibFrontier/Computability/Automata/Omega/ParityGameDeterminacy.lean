@@ -960,65 +960,53 @@ private theorem zielonka_step_empty {V : Type*} [DecidableEq V] (G : ParityGame 
     exact ⟨disjoint_empty_right U, union_empty U, ⟨σ, hwin_U⟩, ⟨id, G.subWin_empty U false⟩⟩
 
 private theorem zielonkaOn_spec {V : Type*} [DecidableEq V] (G : ParityGame V)
-    [DecidableRel G.adj] :
-    ∀ U : Finset V, G.IsSubarena U →
-      Disjoint (G.zielonkaOn U).1 (G.zielonkaOn U).2 ∧
-      (G.zielonkaOn U).1 ∪ (G.zielonkaOn U).2 = U ∧
-      (∃ σ : PosStrategy V, G.SubWin U true σ (G.zielonkaOn U).1) ∧
-      (∃ τ : PosStrategy V, G.SubWin U false τ (G.zielonkaOn U).2) := by
-  intro U
-  induction hcard : U.card using Nat.strong_induction_on generalizing U with
-  | _ n ih =>
-    intro hU_sub
-    by_cases hU_ne : U.Nonempty
-    · set d := U.sup G.prio
-      set plr := decide (d % 2 = 0)
-      set Pd := U.filter fun u => G.prio u = d
-      set A := G.finAttractor U plr Pd
-      have hPd_sub : Pd ⊆ U := filter_subset _ U
-      have hA_card : (U \ A).card < n := by
-        rw [← hcard]
-        obtain ⟨v, hv, hvd⟩ := exists_mem_eq_sup U hU_ne G.prio
-        exact G.card_sdiff_finAttractor_lt plr hPd_sub ⟨v, mem_filter.mpr ⟨hv, hvd.symm⟩⟩
-      obtain ⟨hUA_sub, hUA_trap⟩ := G.sdiff_finAttractor_subarena hU_sub hPd_sub plr
-      obtain ⟨_, hunion₁, ⟨σ₁E, hwin₁E⟩, ⟨σ₁O, hwin₁O⟩⟩ :=
-        ih (U \ A).card hA_card (U \ A) rfl hUA_sub
-      set res₁ := G.zielonkaOn (U \ A)
-      set W₁opp := (if plr = true then res₁.2 else res₁.1) ∩ U
-      have hW₁opp_eq : W₁opp = if plr = true then res₁.2 else res₁.1 := by
-        refine inter_eq_left.mpr ?_
-        cases plr
-        · exact Subset.trans hwin₁E.subset sdiff_subset
-        · exact Subset.trans hwin₁O.subset sdiff_subset
-      have hW₁opp_sub : W₁opp ⊆ U \ A := by
-        rw [hW₁opp_eq]
-        cases plr
-        · exact hwin₁E.subset
-        · exact hwin₁O.subset
-      have hW₁opp_win : ∃ τ₁ : PosStrategy V, G.SubWin (U \ A) (!plr) τ₁ W₁opp := by
-        rw [hW₁opp_eq]
-        cases plr
-        · exact ⟨σ₁E, hwin₁E⟩
-        · exact ⟨σ₁O, hwin₁O⟩
-      by_cases hW_ne : W₁opp.Nonempty
-      · set B := G.finAttractor U (!plr) W₁opp
-        have hB_card : (U \ B).card < n := by
-          rw [← hcard]
-          exact G.card_sdiff_finAttractor_lt (!plr) (Subset.trans hW₁opp_sub sdiff_subset) hW_ne
-        obtain ⟨hUB_sub, hUB_trap⟩ := G.sdiff_finAttractor_subarena hU_sub
-          (Subset.trans hW₁opp_sub sdiff_subset) (!plr)
-        obtain ⟨hdisj₂, hunion₂, hwin₂E, hwin₂O⟩ := ih (U \ B).card hB_card (U \ B) rfl hUB_sub
-        rw [zielonkaOn, ite_eq_left hU_ne, ite_eq_left hW_ne]
-        exact G.zielonka_step_nonempty hW₁opp_sub rfl hUA_trap hUB_trap hW₁opp_win
-          hdisj₂ hunion₂ hwin₂E hwin₂O
-      · rw [zielonkaOn, ite_eq_left hU_ne, ite_eq_right hW_ne]
-        exact G.zielonka_step_empty hU_sub hunion₁ hwin₁E hwin₁O
-          (hW₁opp_eq ▸ not_nonempty_iff_eq_empty.mp hW_ne)
-    · rw [zielonkaOn, ite_eq_right hU_ne]
-      have hU_empty : U = ∅ := not_nonempty_iff_eq_empty.mp hU_ne
-      subst hU_empty
-      exact ⟨disjoint_empty_left ∅, empty_union ∅,
-        ⟨id, G.subWin_empty ∅ true⟩, ⟨id, G.subWin_empty ∅ false⟩⟩
+    [DecidableRel G.adj] (U : Finset V) (hU_sub : G.IsSubarena U) :
+    Disjoint (G.zielonkaOn U).1 (G.zielonkaOn U).2 ∧
+    (G.zielonkaOn U).1 ∪ (G.zielonkaOn U).2 = U ∧
+    (∃ σ : PosStrategy V, G.SubWin U true σ (G.zielonkaOn U).1) ∧
+    (∃ τ : PosStrategy V, G.SubWin U false τ (G.zielonkaOn U).2) := by
+  have hopp {U A : Finset V} {plr : Bool} {res₁ : Finset V × Finset V}
+      {σ₁E σ₁O : PosStrategy V}
+      (hwin₁E : G.SubWin (U \ A) true σ₁E res₁.1)
+      (hwin₁O : G.SubWin (U \ A) false σ₁O res₁.2) :
+      let W := (if plr = true then res₁.2 else res₁.1) ∩ U
+      W = (if plr = true then res₁.2 else res₁.1) ∧ W ⊆ U \ A ∧
+        ∃ τ₁ : PosStrategy V, G.SubWin (U \ A) (!plr) τ₁ W := by
+    cases plr
+    · have heq : res₁.1 ∩ U = res₁.1 :=
+        inter_eq_left.mpr (Subset.trans hwin₁E.subset sdiff_subset)
+      exact ⟨heq, heq.symm ▸ hwin₁E.subset, σ₁E, heq.symm ▸ hwin₁E⟩
+    · have heq : res₁.2 ∩ U = res₁.2 :=
+        inter_eq_left.mpr (Subset.trans hwin₁O.subset sdiff_subset)
+      exact ⟨heq, heq.symm ▸ hwin₁O.subset, σ₁O, heq.symm ▸ hwin₁O⟩
+  fun_induction G.zielonkaOn U with
+  | case1 U hU_ne d plr Pd A res₁ W₁opp hW_ne B res₂ hplr ih₁ _ _ _ ih₂
+  | case2 U hU_ne d plr Pd A res₁ W₁opp hW_ne B res₂ hplr ih₁ _ _ _ ih₂ =>
+    obtain ⟨hUA_sub, hUA_trap⟩ :=
+      G.sdiff_finAttractor_subarena hU_sub (filter_subset (fun u => G.prio u = d) U) plr
+    obtain ⟨_, _, ⟨_, hwin₁E⟩, ⟨_, hwin₁O⟩⟩ := ih₁ hUA_sub
+    obtain ⟨_, (hW₁opp_sub : W₁opp ⊆ U \ A),
+      (hW₁opp_win : ∃ τ₁, G.SubWin (U \ A) (!plr) τ₁ W₁opp)⟩ := hopp hwin₁E hwin₁O
+    obtain ⟨hUB_sub, hUB_trap⟩ := G.sdiff_finAttractor_subarena hU_sub
+      (Subset.trans hW₁opp_sub sdiff_subset) (!plr)
+    obtain ⟨hdisj₂, hunion₂, hwin₂E, hwin₂O⟩ := ih₂ hUB_sub
+    simpa only [hplr, Bool.false_eq_true, ↓reduceIte, B, res₂] using
+      G.zielonka_step_nonempty hW₁opp_sub rfl hUA_trap hUB_trap hW₁opp_win
+        hdisj₂ hunion₂ hwin₂E hwin₂O
+  | case3 U hU_ne d plr Pd A res₁ W₁opp hW_ne hplr ih₁
+  | case4 U hU_ne d plr Pd A res₁ W₁opp hW_ne hplr ih₁ =>
+    obtain ⟨hUA_sub, _⟩ :=
+      G.sdiff_finAttractor_subarena hU_sub (filter_subset (fun u => G.prio u = d) U) plr
+    obtain ⟨_, hunion₁, ⟨_, hwin₁E⟩, ⟨_, hwin₁O⟩⟩ := ih₁ hUA_sub
+    dsimp only [plr, d] at hplr
+    simpa only [hplr, Bool.false_eq_true, ↓reduceIte] using
+      G.zielonka_step_empty hU_sub hunion₁ hwin₁E hwin₁O
+        ((hopp hwin₁E hwin₁O).1 ▸ not_nonempty_iff_eq_empty.mp hW_ne)
+  | case5 U hU_ne =>
+    have hU_empty : U = ∅ := not_nonempty_iff_eq_empty.mp hU_ne
+    subst hU_empty
+    exact ⟨disjoint_empty_left ∅, empty_union ∅,
+      ⟨id, G.subWin_empty ∅ true⟩, ⟨id, G.subWin_empty ∅ false⟩⟩
 
 private theorem playOf_posEven_succ {V : Type*} (G : ParityGame V) (σ : PosStrategy V)
     (τ : HistStrategy V) (v₀ : V) (k : ℕ)
@@ -1212,28 +1200,17 @@ end ParityGame
 /-- Exact equivalence between `progStepBool` and `ProgStep`. -/
 @[simp] theorem progStepBool_eq_true_iff {h : ℕ} (p : ℕ) (a b : Option (Fin h → ℕ)) :
     progStepBool p a b = true ↔ ProgStep p a b := by
-  cases a with
-  | none => simp only [progStepBool, ProgStep]
-  | some x =>
-    cases b with
-    | none => simp only [progStepBool, ProgStep, Bool.false_eq_true]
-    | some y =>
-      have hlt_iff :
-          ((List.finRange h).any fun i =>
-            decide (p ≤ 2 * i.val + 1 ∧ y i < x i) &&
-              (List.finRange h).all fun j => decide (i < j → y j = x j)) = true ↔
-          tupleLtAbove p y x := by
-        simp only [List.any_eq_true, List.mem_finRange, true_and, Bool.and_eq_true,
-          decide_eq_true_eq, List.all_eq_true, true_implies, tupleLtAbove, and_assoc]
-      have heq_iff :
-          ((List.finRange h).all fun i => decide (p ≤ 2 * i.val + 1 → y i = x i)) = true ↔
-          tupleEqAbove p y x := by
-        simp only [List.all_eq_true, List.mem_finRange, true_implies, decide_eq_true_eq,
-          tupleEqAbove]
-      simp only [progStepBool, ProgStep]
-      split_ifs
-      · simp only [Bool.or_eq_true, hlt_iff, heq_iff, tupleLeAbove, or_comm]
-      · exact hlt_iff
+  fun_cases progStepBool p a b with
+  | case1 => simp [ProgStep]
+  | case2 => simp [ProgStep]
+  | case3 x y lt hp =>
+    simp only [ProgStep, hp, lt, ↓reduceIte, tupleLeAbove, tupleLtAbove, tupleEqAbove,
+      Bool.or_eq_true, List.any_eq_true, List.mem_finRange, true_and, true_imp_iff,
+      Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, and_assoc]
+    exact or_comm
+  | case4 x y lt hp =>
+    simp only [ProgStep, hp, lt, ↓reduceIte, tupleLtAbove, List.any_eq_true, List.mem_finRange,
+      true_and, true_imp_iff, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, and_assoc]
 
 /-- Jurdziński small progress measure assigning each vertex `none` or `Fin h → Fin (|V| + 1)`. -/
 abbrev SmallMeasure (V : Type*) [Fintype V] (h : ℕ) : Type _ :=
@@ -1377,20 +1354,19 @@ private theorem tupleLeAbove_of_progStep_le {h : ℕ} {p i₀ : ℕ} (hpi : p �
 private theorem no_inf_strict_descent {R : ℕ → ℕ} {N : ℕ}
     (hmono : ∀ k ≥ N, R (k + 1) ≤ R k)
     (hstrict : ∀ M ≥ N, ∃ k ≥ M, R (k + 1) < R k) : False := by
-  have hmono_ge : ∀ a b : ℕ, N ≤ a → a ≤ b → R b ≤ R a := by
-    intro a b ha hab
-    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hab
+  obtain ⟨j, hNj, hjlt⟩ := hstrict N le_rfl
+  have hmono' : ∀ d, R (N + d) ≤ R N := fun d => by
     induction d with
     | zero => exact le_rfl
-    | succ d ih => exact le_trans (hmono (a + d) (by omega)) (ih (by omega))
-  suffices ∀ m : ℕ, ∀ k ≥ N, R k = m → False from this (R N) N le_rfl rfl
-  intro m
-  induction m using Nat.strong_induction_on with
-  | _ m ih =>
-    intro k hkN hRm
-    obtain ⟨j, hjk, hjlt⟩ := hstrict k hkN
-    have hle : R j ≤ R k := hmono_ge k j hkN hjk
-    exact ih (R (j + 1)) (by omega) (j + 1) (by omega) rfl
+    | succ d ih => exact le_trans (hmono (N + d) (by omega)) ih
+  have hlt : R (j + 1) < R N := by
+    have := hmono' (j - N)
+    rw [Nat.add_sub_cancel' hNj] at this
+    exact lt_of_lt_of_le hjlt this
+  exact no_inf_strict_descent (N := j + 1) (fun k hk => hmono k (by omega))
+    (fun M hM => hstrict M (by omega))
+termination_by R N
+decreasing_by exact hlt
 
 namespace ParityGame
 

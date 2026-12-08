@@ -587,6 +587,28 @@ theorem computableInPolyTime_inputIndex (k S : ℕ) (D : MachineData) :
       Turing.MultiTapeTM.encNat :=
   poly_inputIndex D (poly_layout k S (fst _ _)) (snd _ _)
 
+/-- **The bound on the gates of a constraint is polynomial-time** in unary in the number of bits of
+a time. -/
+theorem computableInPolyTime_G (k S R : ℕ) :
+    Turing.MultiTapeTM.ComputableInPolyTime (fun κ => (Layout.mk k S κ).G R)
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by
+  have := poly_A (poly_layout k S (γ := ℕ) id') (const R)
+  unfold Layout.G
+  fun_prop
+
+/-- **The first clause that reads the input is polynomial-time** in the number of bits of a time. -/
+theorem computableInPolyTime_inSymStart (k S R : ℕ) :
+    Turing.MultiTapeTM.ComputableInPolyTime (fun κ => (Layout.mk k S κ).inSymStart R)
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encNat := by
+  have hΛ := poly_layout k S (γ := ℕ) id'
+  have hC := poly_countAt hΛ (n := fun _ => Family.switch.index) (const _)
+  simp only [Layout.countAt_index] at hC
+  have hG : Turing.MultiTapeTM.ComputableInPolyTime (fun κ => (Layout.mk k S κ).G R)
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encNat := poly_G hΛ (const R)
+  have hM := poly_MAXI.comp hΛ
+  unfold Layout.inSymStart
+  fun_prop
+
 /-- **The number of bits of a clause index is polynomial-time in the input**, in unary. -/
 theorem computableInPolyTime_addressBits (k S R : ℕ) {κ : γ → ℕ}
     (hκ : Turing.MultiTapeTM.ComputableInPolyTime κ encIn Turing.MultiTapeTM.encUnary) :

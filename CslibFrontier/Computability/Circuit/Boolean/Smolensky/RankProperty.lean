@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Approximation
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Nat.Sqrt
 
 /-!
@@ -396,27 +397,41 @@ theorem rankMod_mul_two_pow_le_size {p : ℕ} [Fact p.Prime] {f : BooleanFunctio
   simp only [E, mem_filter, mem_univ, true_and, not_not] at hx
   rw [Pi.sub_apply, hx, sub_self]
 
+/-- Arithmetic core of the Smolensky rank–size tradeoff at level `⌈n / 2⌉ - s`: from
+`100 * s ^ 2 ≤ n + 1`, `C(n, ⌈n / 2⌉ - s) ≤ 2 * rk`, and `rk * 2 ^ ℓ ≤ M * 2 ^ n`, deduces
+`2 * 2 ^ ℓ ≤ 5 * (n + 1) * M`. -/
+theorem two_mul_two_pow_le_of_rank_bound {n s rk ℓ M : ℕ} (h : 100 * s ^ 2 ≤ n + 1)
+    (hchoose : n.choose ((n + 1) / 2 - s) ≤ 2 * rk) (hrk : rk * 2 ^ ℓ ≤ M * 2 ^ n) :
+    2 * 2 ^ ℓ ≤ 5 * (n + 1) * M := by
+  have hb : 4 * 2 ^ n ≤ 5 * (n + 1) * n.choose ((n + 1) / 2 - s) := by
+    rcases Nat.eq_zero_or_pos s with rfl | hs
+    · have hsum : 2 ^ n ≤ (n + 1) * n.choose (n / 2) := calc
+        2 ^ n = ∑ k ∈ range (n + 1), n.choose k := (Nat.sum_range_choose n).symm
+        _ ≤ ∑ _k ∈ range (n + 1), n.choose (n / 2) :=
+          sum_le_sum fun k _ => Nat.choose_le_middle k n
+        _ = (n + 1) * n.choose (n / 2) := by rw [sum_const, card_range, smul_eq_mul]
+      rw [Nat.sub_zero, Nat.choose_symm_of_eq_add (show n = (n + 1) / 2 + n / 2 by omega),
+        Nat.mul_assoc]
+      omega
+    · exact four_mul_two_pow_le_mul_choose_sub hs h
+  have key : 2 * 2 ^ n * (2 * 2 ^ ℓ) ≤ 2 * 2 ^ n * (5 * (n + 1) * M) := by
+    calc 2 * 2 ^ n * (2 * 2 ^ ℓ) = 4 * 2 ^ n * 2 ^ ℓ := by ring
+      _ ≤ 5 * (n + 1) * n.choose ((n + 1) / 2 - s) * 2 ^ ℓ := Nat.mul_le_mul_right _ hb
+      _ ≤ 5 * (n + 1) * (2 * rk) * 2 ^ ℓ := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hchoose)
+      _ = 2 * (5 * (n + 1)) * (rk * 2 ^ ℓ) := by ring
+      _ ≤ 2 * (5 * (n + 1)) * (M * 2 ^ n) := Nat.mul_le_mul_left _ hrk
+      _ = 2 * 2 ^ n * (5 * (n + 1) * M) := by ring
+  exact Nat.le_of_mul_le_mul_left key (by positivity)
+
 /-- Size–depth tradeoff for `rankTestMod p` at level `⌈n/2⌉ - s`. -/
 theorem two_mul_two_pow_le_size_of_mem_rankTestMod {p : ℕ} [Fact p.Prime] {f : BooleanFunction n}
-    {s : ℕ} (hs : 1 ≤ s) (h : 100 * s ^ 2 ≤ n + 1) (hf : f ∈ rankTestMod p n ((n + 1) / 2 - s))
+    {s : ℕ} (_hs : 1 ≤ s) (h : 100 * s ^ 2 ≤ n + 1) (hf : f ∈ rankTestMod p n ((n + 1) / 2 - s))
     {C : Circuit Unbounded.extSignature n 1}
     (hC : C.Computes (Unbounded.extInterpretation (modGate p)) (single f)) {ℓ : ℕ} (hℓ : 1 ≤ ℓ)
     (hd : ((p - 1) * ℓ) ^ C.depth + 2 ≤ 2 * s) : 2 * 2 ^ ℓ ≤ 5 * (n + 1) * C.size := by
-  set a := (n + 1) / 2 - s with ha_def
   have hs2 : s ≤ s ^ 2 := Nat.le_self_pow two_ne_zero s
-  set r := (zeroSumMatrixMod p a fun x => bitVal (ZMod p) (f x)).rank
-  have hr : r * 2 ^ ℓ ≤ C.size * 2 ^ n := rankMod_mul_two_pow_le_size hC hℓ (by omega)
-  have hb := four_mul_two_pow_le_mul_choose_sub hs h
-  rw [← ha_def] at hb
-  have hf' : n.choose a ≤ 2 * r := mem_rankTestMod.mp hf
-  have key : 2 * 2 ^ n * (2 * 2 ^ ℓ) ≤ 2 * 2 ^ n * (5 * (n + 1) * C.size) := by
-    calc 2 * 2 ^ n * (2 * 2 ^ ℓ) = 4 * 2 ^ n * 2 ^ ℓ := by ring
-      _ ≤ 5 * (n + 1) * n.choose a * 2 ^ ℓ := Nat.mul_le_mul_right _ hb
-      _ ≤ 5 * (n + 1) * (2 * r) * 2 ^ ℓ := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hf')
-      _ = 2 * (5 * (n + 1)) * (r * 2 ^ ℓ) := by ring
-      _ ≤ 2 * (5 * (n + 1)) * (C.size * 2 ^ n) := Nat.mul_le_mul_left _ hr
-      _ = 2 * 2 ^ n * (5 * (n + 1) * C.size) := by ring
-  exact Nat.le_of_mul_le_mul_left key (by positivity)
+  exact two_mul_two_pow_le_of_rank_bound h (mem_rankTestMod.mp hf)
+    (rankMod_mul_two_pow_le_size hC hℓ (by omega))
 
 /-! ### The $\mathbb{F}_p$-rank property along the middle-slice level -/
 
@@ -429,6 +444,22 @@ def rankPropertyMod (p : ℕ) [Fact p.Prime] (n : ℕ) : Set (BooleanFunction n)
     rankPropertyMod p n = rankTestMod p n ((n + 1) / 2 - Nat.sqrt (n + 1) / 10) := by
   rfl
 
+/-- Middle-slice gap bounds for `g = ⌊√n⌋ / 10`: `100 * g ^ 2 ≤ n`, and `100 * k ^ 2 ≤ n`
+implies `k ≤ g`. -/
+theorem middleSliceGap_bounds {n k : ℕ} (h : 100 * k ^ 2 ≤ n) :
+    100 * (Nat.sqrt n / 10) ^ 2 ≤ n ∧ k ≤ Nat.sqrt n / 10 := by
+  set g := Nat.sqrt n / 10
+  have h10 : 10 * g ≤ Nat.sqrt n := by rw [mul_comm]; exact Nat.div_mul_le_self _ 10
+  have hsq : 100 * g ^ 2 ≤ n :=
+    calc 100 * g ^ 2 = (10 * g) ^ 2 := by ring
+      _ ≤ Nat.sqrt n ^ 2 := Nat.pow_le_pow_left h10 2
+      _ ≤ n := Nat.sqrt_le' n
+  have hgap : k ≤ g := by
+    have h1 : 10 * k ≤ Nat.sqrt n :=
+      Nat.le_sqrt'.mpr (by rw [show (10 * k) ^ 2 = 100 * k ^ 2 by ring]; exact h)
+    exact (Nat.le_div_iff_mul_le (by norm_num)).mpr (by omega)
+  exact ⟨hsq, hgap⟩
+
 /-- Size–depth tradeoff for `rankPropertyMod p` at level `⌈m / 2⌉ - ⌊√(m + 1)⌋ / 10`. -/
 theorem two_mul_two_pow_le_size_of_mem_rankPropertyMod {p : ℕ} [Fact p.Prime] {m d ℓ : ℕ}
     (hℓ : 1 ≤ ℓ) (hm : 100 * (((p - 1) * ℓ) ^ d + 1) ^ 2 ≤ m + 1) {f : BooleanFunction m}
@@ -436,22 +467,11 @@ theorem two_mul_two_pow_le_size_of_mem_rankPropertyMod {p : ℕ} [Fact p.Prime] 
     (hC : C.Computes (Unbounded.extInterpretation (modGate p)) (single f)) (hCd : C.depth ≤ d) :
     2 * 2 ^ ℓ ≤ 5 * (m + 1) * C.size := by
   have hp := (Fact.out : p.Prime).two_le
-  set g := Nat.sqrt (m + 1) / 10
-  have h10 : 10 * g ≤ Nat.sqrt (m + 1) := by
-    rw [mul_comm]; exact Nat.div_mul_le_self _ 10
-  have hsq : 100 * g ^ 2 ≤ m + 1 :=
-    calc 100 * g ^ 2 = (10 * g) ^ 2 := by ring
-      _ ≤ Nat.sqrt (m + 1) ^ 2 := Nat.pow_le_pow_left h10 2
-      _ ≤ m + 1 := Nat.sqrt_le' (m + 1)
-  have hgap : ((p - 1) * ℓ) ^ d + 1 ≤ g := by
-    have h1 : 10 * (((p - 1) * ℓ) ^ d + 1) ≤ Nat.sqrt (m + 1) :=
-      Nat.le_sqrt'.mpr (by rw [show (10 * (((p - 1) * ℓ) ^ d + 1)) ^ 2 =
-        100 * (((p - 1) * ℓ) ^ d + 1) ^ 2 by ring]; exact hm)
-    exact (Nat.le_div_iff_mul_le (by norm_num)).mpr (by omega)
-  have hbase : 1 ≤ (p - 1) * ℓ := Nat.mul_pos (by omega) hℓ
-  have hdepth : ((p - 1) * ℓ) ^ C.depth ≤ ((p - 1) * ℓ) ^ d := Nat.pow_le_pow_right hbase hCd
-  rw [rankPropertyMod_apply] at hf
-  exact two_mul_two_pow_le_size_of_mem_rankTestMod (by omega) hsq hf hC hℓ (by omega)
+  obtain ⟨hsq, hgap⟩ := middleSliceGap_bounds hm
+  have hdepth : ((p - 1) * ℓ) ^ C.depth ≤ ((p - 1) * ℓ) ^ d :=
+    Nat.pow_le_pow_right (Nat.mul_pos (by omega) hℓ) hCd
+  exact two_mul_two_pow_le_size_of_mem_rankTestMod (by omega) hsq
+    (rankPropertyMod_apply p m ▸ hf) hC hℓ (by omega)
 
 /-- Exponent parameter for `rankLengthMod`. -/
 private def rankExponentMod (p d x : ℕ) : ℕ :=
