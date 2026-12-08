@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.SplitOps
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Top-Down Proactive-Splitting Descent (`descendSplitLoopLayoutProg`)
@@ -326,37 +327,9 @@ private theorem descendSplitStep_leaf {isRoot : Bool}
     simp [pure_bind, hmod1, StateTransitionSpec.clientState_pure (D := Memory.spec 0)]
   · rw [clientResult_bind, hcs, hres]
     simp [pure_bind, hmod1, StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
-  · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hcs, hres, memoryCost_readBTreeNodeLayout]
-    simp [pure_bind, hmod1, memoryCost_pure]
+  · prog_cost [hcs, hres, hmod1, memoryCost_readBTreeNodeLayout]
   · rw [hcs, hres]
     simp [pure_bind, hmod1, Memory.RWConfined.pure]
-
-private theorem descendSplitStep_branch_rw {r : BTreeSliceRef} {B : BTreePoolBounds}
-    {w q cur c0 rk childIdx : ℕ} {sl : BTreeSlice} {s : Memory.State}
-    (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
-    (hcur_lt : cur < sl.alloc) (hchild_lt : childIdx < sl.alloc)
-    (halloc1 : sl.alloc + 1 ≤ B.nSlice)
-    (hmod0 : (sl.nodes cur).metaWord % 2 ≠ 1) (hcnt : (sl.nodes cur).metaWord / 2 = c0)
-    (hrk : swarRank r.fpBits (2 * r.tMin) c0 q (sl.nodes cur).keysWord = rk)
-    (hval : laneGet r.wValLane (sl.nodes cur).valsWord rk = childIdx) :
-    Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s
-      (descendSplitStepLayoutProg ((r, q), (sl.alloc, cur))) := by
-  have subN : r.nodeOwnedSet B ⊆ r.ownedSet B := Set.subset_union_right
-  have hrwN := (rwConfined_readBTreeNodeLayout (s := s) hv.w_pos (hcur_lt.trans_le hrep.1)
-    hv.hnodeRange).mono subN (Set.empty_subset (r.ownedSet B))
-  have hrwC := (rwConfined_readBTreeNodeLayout (s := s) hv.w_pos (hchild_lt.trans_le hrep.1)
-    hv.hnodeRange).mono subN (Set.empty_subset (r.ownedSet B))
-  unfold descendSplitStepLayoutProg
-  dsimp only
-  simp only [swarRankScalarProg_eq_pure, laneGetGenProg_eq_pure, pure_bind]
-  refine Memory.RWConfined.bind_same hrwN ?_
-  rw [clientState_readBTreeNodeLayout, clientResult_readBTreeNodeLayout hcur_lt hrep,
-    ite_eq_right hmod0, hcnt, hrk, hval]
-  refine Memory.RWConfined.bind_same hrwC ?_
-  rw [clientState_readBTreeNodeLayout, clientResult_readBTreeNodeLayout hchild_lt hrep]
-  exact Memory.RWConfined.ite
-    (fun _ => rwConfined_splitFullChildLayoutOp hv halloc1 hcur_lt hchild_lt)
-    (fun _ => Memory.RWConfined.pure _)
 
 private theorem descendSplitStep_nonfull {r : BTreeSliceRef} {B : BTreePoolBounds}
     {w q cur c0 rk childIdx : ℕ} {sl : BTreeSlice} {s : Memory.State}
@@ -389,11 +362,8 @@ private theorem descendSplitStep_nonfull {r : BTreeSliceRef} {B : BTreePoolBound
   · rw [clientResult_bind, hcsN, hresN, ite_eq_right hmod0, hcnt, hrk, hval,
       clientResult_bind, hcsC, hresC, ite_eq_right hnf]
     rfl
-  · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readBTreeNodeLayout,
-      hcsN, hresN, ite_eq_right hmod0, hcnt, hrk, hval,
-      memoryCost_bind, memoryCost_readBTreeNodeLayout,
-      hcsC, hresC, ite_eq_right hnf, memoryCost_pure]
-    omega
+  · prog_cost [hcsN, hresN, ite_eq_right hmod0, hcnt, hrk, hval,
+      hcsC, hresC, ite_eq_right hnf, memoryCost_readBTreeNodeLayout]
   · refine Memory.RWConfined.bind_same hrwN ?_
     rw [hcsN, hresN, ite_eq_right hmod0, hcnt, hrk, hval]
     refine Memory.RWConfined.bind_same hrwC ?_
@@ -469,9 +439,10 @@ private theorem descendSplitStep_full_parent_lt {r : BTreeSliceRef} {B : BTreePo
       (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
 
 private theorem descendSplitStep_full_eval {r : BTreeSliceRef} {B : BTreePoolBounds}
-    {q cur c0 rk childIdx : ℕ} {sl : BTreeSlice} {s : Memory.State}
-    (hrep : r.MemRep B.nSlice sl s.mem)
+    {w q cur c0 rk childIdx : ℕ} {sl : BTreeSlice} {s : Memory.State}
+    (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
     (hcur_lt : cur < sl.alloc) (hchild_lt : childIdx < sl.alloc)
+    (halloc1 : sl.alloc + 1 ≤ B.nSlice)
     (hmod0 : (sl.nodes cur).metaWord % 2 ≠ 1) (hcnt : (sl.nodes cur).metaWord / 2 = c0)
     (hrk : swarRank r.fpBits (2 * r.tMin) c0 q (sl.nodes cur).keysWord = rk)
     (hval : laneGet r.wValLane (sl.nodes cur).valsWord rk = childIdx)
@@ -484,10 +455,16 @@ private theorem descendSplitStep_full_eval {r : BTreeSliceRef} {B : BTreePoolBou
     let prog := descendSplitStepLayoutProg ((r, q), (sl.alloc, cur))
     let w4 := writeSplitFourLayoutProg (r,
       (((childIdx, sp.left), (sl.alloc, sp.right)), ((cur, parentNd'), sl.alloc + 1)))
+    Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s prog ∧
     (Memory.spec 0).clientState s prog = (Memory.spec 0).clientState s w4 ∧
     (Memory.spec 0).clientResult s prog =
       (sl.alloc + 1, if sp.sep < q then sl.alloc else childIdx) ∧
     memoryCost prog s ≤ 12 + memoryCost w4 s := by
+  have subN : r.nodeOwnedSet B ⊆ r.ownedSet B := Set.subset_union_right
+  have hrwN := (rwConfined_readBTreeNodeLayout (s := s) hv.w_pos (hcur_lt.trans_le hrep.1)
+    hv.hnodeRange).mono subN (Set.empty_subset (r.ownedSet B))
+  have hrwC := (rwConfined_readBTreeNodeLayout (s := s) hv.w_pos (hchild_lt.trans_le hrep.1)
+    hv.hnodeRange).mono subN (Set.empty_subset (r.ownedSet B))
   have hcsN := clientState_readBTreeNodeLayout (r, cur) s
   have hresN := clientResult_readBTreeNodeLayout hcur_lt hrep
   have hcsC := clientState_readBTreeNodeLayout (r, childIdx) s
@@ -498,12 +475,23 @@ private theorem descendSplitStep_full_eval {r : BTreeSliceRef} {B : BTreePoolBou
       wordInsertAt (r.fpBits + 2) rk sp.sep (sl.nodes cur).keysWord,
       wordInsertAt r.wValLane (rk + 1) sl.alloc (sl.nodes cur).valsWord⟩
   have hmk : 2 * (c0 + 1) = mkNodeMeta false (c0 + 1) := by simp [mkNodeMeta]
-  unfold descendSplitStepLayoutProg
-  dsimp only
-  simp only [swarRankScalarProg_eq_pure, laneGetGenProg_eq_pure,
-    splitFullChildLayoutOpProg_eq, splitNodeLayoutOpProg, splitFullNodeScalarProg_eq_pure,
-    wordInsertOpProg, wordInsertAtGenProg_eq_pure, pure_bind]
-  refine ⟨?_, ?_, ?_⟩
+  have hrw : Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s
+      (descendSplitStepLayoutProg ((r, q), (sl.alloc, cur))) := by
+    unfold descendSplitStepLayoutProg
+    dsimp only
+    simp only [swarRankScalarProg_eq_pure, laneGetGenProg_eq_pure, pure_bind]
+    refine Memory.RWConfined.bind_same hrwN ?_
+    rw [hcsN, hresN, ite_eq_right hmod0, hcnt, hrk, hval]
+    refine Memory.RWConfined.bind_same hrwC ?_
+    rw [hcsC, hresC, ite_eq_left hfull]
+    exact rwConfined_splitFullChildLayoutOp hv halloc1 hcur_lt hchild_lt
+  refine ⟨hrw, ?_, ?_, ?_⟩
+  all_goals
+    unfold descendSplitStepLayoutProg
+    dsimp only
+    simp only [swarRankScalarProg_eq_pure, laneGetGenProg_eq_pure,
+      splitFullChildLayoutOpProg_eq, splitNodeLayoutOpProg, splitFullNodeScalarProg_eq_pure,
+      wordInsertOpProg, wordInsertAtGenProg_eq_pure, pure_bind]
   · rw [clientState_bind, hcsN, hresN, ite_eq_right hmod0, hcnt, hrk, hval,
       clientState_bind, hcsC, hresC, ite_eq_left hfull, clientState_bind,
       prog_clientState_ite, hmk]
@@ -514,13 +502,9 @@ private theorem descendSplitStep_full_eval {r : BTreeSliceRef} {B : BTreePoolBou
       prog_clientResult_ite]
     simp only [StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
     split_ifs <;> rfl
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [memoryCost_readBTreeNodeLayout, hcsN, hresN, ite_eq_right hmod0, hcnt, hrk, hval]
-    simp only [memoryCost_bind]
-    rw [memoryCost_readBTreeNodeLayout, hcsC, hresC, ite_eq_left hfull]
-    simp only [memoryCost_bind, memoryCost_ite, memoryCost_pure, ite_self, hmk]
-    dsimp only [sp, parentNd']
-    omega
+  · dsimp only [sp, parentNd']
+    prog_cost [hcsN, hresN, ite_eq_right hmod0, hcnt, hrk, hval,
+      hcsC, hresC, ite_eq_left hfull, memoryCost_readBTreeNodeLayout, hmk]
 
 private theorem descendSplitStep_full_spec {r : BTreeSliceRef} {B : BTreePoolBounds}
     {w q cur c0 rk childIdx : ℕ} {sl : BTreeSlice} {s : Memory.State}
@@ -570,79 +554,13 @@ private theorem descendSplitStep_full_spec {r : BTreeSliceRef} {B : BTreePoolBou
     (hchild_lt.trans (Nat.lt_succ_self _))
     (Nat.lt_succ_self _) (hcur_lt.trans (Nat.lt_succ_self _)) (fun v hv_lt => by omega)
     hlM hlK hlV hrM hrK hrV hmP hkP hvP (s := s)
-  have hrw := descendSplitStep_branch_rw (q := q) (rk := rk) hv hrep hcur_lt hchild_lt halloc1
-    hmod0 hcnt hrk hval
-  obtain ⟨h_cs, h_res, h_mc⟩ := descendSplitStep_full_eval hrep hcur_lt hchild_lt hmod0 hcnt
-    hrk hval hfull (s := s)
+  obtain ⟨hrw, h_cs, h_res, h_mc⟩ := descendSplitStep_full_eval hv hrep hcur_lt hchild_lt halloc1
+    hmod0 hcnt hrk hval hfull (s := s)
   rw [writeSplitFourLayoutProg_eq] at h_cs h_mc
   rw [hmc4] at h_mc
   dsimp only
   rw [h_cs]
   exact ⟨hfr4, h_res, by omega, hrw, hrep4, hnf4, hhef4, hout4⟩
-
-private theorem descendSplitStep_one_branch {isRoot : Bool}
-    {r : BTreeSliceRef} {B : BTreePoolBounds} {w q cur c0 fuel lo hi : ℕ}
-    {cs : Fin (c0 + 1) → BTreeTree} {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
-    (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
-    (halloc_fuel : sl.alloc + (fuel + 1) ≤ B.nSlice)
-    (hnf : metaCount (sl.nodes cur).metaWord < 2 * r.tMin - 1)
-    (hht_le : (BTreeTree.branch cur c0 cs).height ≤ fuel + 1)
-    (hqlo : lo ≤ q) (hqhi : q ≤ hi) (hhi : hi < 2 ^ r.fpBits)
-    (hT : ValidSubtree isRoot r.fpBits r.wValLane r.tMin sl.alloc sl.nodes lo hi mf
-      (.branch cur c0 cs)) :
-    let prog := descendSplitStepLayoutProg ((r, q), (sl.alloc, cur))
-    let s1 := (Memory.spec 0).clientState s prog
-    ∃ isR' sl' cur' lo' hi' T',
-      s1.frontier = s.frontier ∧
-      (Memory.spec 0).clientResult s prog = (sl'.alloc, cur') ∧
-      memoryCost prog s ≤ 52 ∧
-      Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s prog ∧
-      r.MemRep B.nSlice sl' s1.mem ∧
-      sl'.alloc + fuel ≤ B.nSlice ∧
-      T'.rootIdx = cur' ∧ metaCount (sl'.nodes cur').metaWord < 2 * r.tMin - 1 ∧
-      T'.height ≤ fuel ∧ lo' ≤ q ∧ q ≤ hi' ∧ hi' < 2 ^ r.fpBits ∧
-      ValidSubtree isR' r.fpBits r.wValLane r.tMin sl'.alloc sl'.nodes lo' hi' mf T' ∧
-      descendSplitToLeaf r.fpBits r.wValLane r.tMin (fuel + 1) sl cur q =
-        descendSplitToLeaf r.fpBits r.wValLane r.tMin fuel sl' cur' q ∧
-      r.NodeEntryFrame B sl'.alloc s.mem s1.mem ∧
-      r.HdrEntryFrame B false s.mem s1.mem ∧
-      ∀ a, a ∉ r.ownedSet B → s1.mem a = s.mem a := by
-  obtain ⟨hr_le, hclo_q, hq_chi, _⟩ :=
-    branch_child_routing hv.two_le_tMin hv.hkeyCap hT hhi hqlo hqhi
-  obtain ⟨hcur_lt, hc0_lt, hmod0, hcnt_div, hval_r, hchi_le, hchild_lt,
-      hk_c', hv_c'⟩ := descendSplitStep_branch_child hv hnf hqlo hqhi hhi hT
-  have ⟨_, hmeta, _, _, hkw_cur, hvw_cur, _, _, _, _, _, _, hcs_sub⟩ := hT
-  let r_fin : Fin (c0 + 1) := ⟨swarRank r.fpBits (2 * r.tMin) c0 q (sl.nodes cur).keysWord,
-    Nat.lt_succ_of_le hr_le⟩
-  have hchild_ht : (cs r_fin).height ≤ fuel := by
-    have := Finset.le_sup (f := fun i => (cs i).height) (mem_univ r_fin)
-    simp only [BTreeTree.height] at hht_le
-    omega
-  set childIdx := (cs r_fin).rootIdx
-  have hcnt_c_le : metaCount (sl.nodes childIdx).metaWord ≤ 2 * r.tMin - 1 :=
-    (validSubtree_root_bounds_gen (Nat.le_trans (by decide) hv.two_le_tMin) hv.hmetaCap
-      (hchi_le.trans_lt hhi) (hcs_sub r_fin).2).2.1
-  by_cases hfull_c : metaCount (sl.nodes childIdx).metaWord = 2 * r.tMin - 1
-  · obtain ⟨hfr4, hres4, hmc4, hrw4, hrep4, hnf4, hhef4, hout4⟩ := descendSplitStep_full_spec
-      hv hrep hcur_lt hchild_lt (by omega) hc0_lt hr_le hkw_cur hvw_cur hk_c' hv_c'
-      hmod0 hcnt_div rfl hval_r hfull_c (s := s)
-    obtain ⟨isR, Tn, lon, hin, hrtn, hnfn, hhtn, hlon, hhin, hhin_lt, hvn⟩ :=
-      descendSplitStep_full_tree hv hT hqlo hqhi hhi hfull_c
-    have halloc_next : sl.alloc + 1 + fuel ≤ B.nSlice := by omega
-    refine ⟨isR, ⟨sl.alloc + 1, sl.root, _⟩, _, lon, hin, Tn, hfr4, hres4, hmc4, hrw4, hrep4,
-      halloc_next, hrtn, hnfn, hhtn.trans hchild_ht, hlon, hhin, hhin_lt, hvn, ?_,
-      hnf4, hhef4, hout4⟩
-    simp only [descendSplitToLeaf, hmeta, metaIsLeaf_mkNodeMeta, metaCount_mkNodeMeta,
-      Bool.false_eq_true, ↓reduceIte, beq_iff_eq, hval_r, ite_eq_left hfull_c]
-  · obtain ⟨hst, hres, hmc, hrw⟩ := descendSplitStep_nonfull (q := q) (rk := r_fin.val)
-      hv hrep hcur_lt hchild_lt hmod0 hcnt_div rfl hval_r hfull_c
-    refine ⟨false, sl, childIdx, _, _, cs r_fin, by rw [hst], hres, hmc,
-      hrw.mono Set.subset_union_right (Set.empty_subset _), by rwa [hst],
-      by omega, rfl, lt_of_le_of_ne hcnt_c_le hfull_c, hchild_ht, hclo_q, hq_chi,
-      hchi_le.trans_lt hhi, (hcs_sub r_fin).2, ?_,
-      fun _ _ _ => by rw [hst], fun _ _ _ _ => by rw [hst], fun _ _ => by rw [hst]⟩
-    simp only [descendSplitToLeaf, hmeta, metaIsLeaf_mkNodeMeta, metaCount_mkNodeMeta,
-      Bool.false_eq_true, ↓reduceIte, beq_iff_eq, hval_r, ite_eq_right hfull_c]
 
 private theorem descendSplitStep_one {isRoot : Bool}
     {r : BTreeSliceRef} {B : BTreePoolBounds} {w q cur fuel lo hi : ℕ}
@@ -650,7 +568,7 @@ private theorem descendSplitStep_one {isRoot : Bool}
     (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
     (halloc_fuel : sl.alloc + (fuel + 1) ≤ B.nSlice)
     (hrt : T.rootIdx = cur) (hnf : metaCount (sl.nodes cur).metaWord < 2 * r.tMin - 1)
-    (hht_le : T.height ≤ fuel + 1) (hqlo : lo ≤ q) (hqhi : q ≤ hi) (hhi : hi < 2 ^ r.fpBits)
+    (hqlo : lo ≤ q) (hqhi : q ≤ hi) (hhi : hi < 2 ^ r.fpBits)
     (hT : ValidSubtree isRoot r.fpBits r.wValLane r.tMin sl.alloc sl.nodes lo hi mf T) :
     let prog := descendSplitStepLayoutProg ((r, q), (sl.alloc, cur))
     let s1 := (Memory.spec 0).clientState s prog
@@ -662,7 +580,7 @@ private theorem descendSplitStep_one {isRoot : Bool}
       r.MemRep B.nSlice sl' s1.mem ∧
       sl'.alloc + fuel ≤ B.nSlice ∧
       T'.rootIdx = cur' ∧ metaCount (sl'.nodes cur').metaWord < 2 * r.tMin - 1 ∧
-      T'.height ≤ fuel ∧ lo' ≤ q ∧ q ≤ hi' ∧ hi' < 2 ^ r.fpBits ∧
+      T'.height ≤ T.height - 1 ∧ lo' ≤ q ∧ q ≤ hi' ∧ hi' < 2 ^ r.fpBits ∧
       ValidSubtree isR' r.fpBits r.wValLane r.tMin sl'.alloc sl'.nodes lo' hi' mf T' ∧
       descendSplitToLeaf r.fpBits r.wValLane r.tMin (fuel + 1) sl cur q =
         descendSplitToLeaf r.fpBits r.wValLane r.tMin fuel sl' cur' q ∧
@@ -680,7 +598,42 @@ private theorem descendSplitStep_one {isRoot : Bool}
       fun _ _ _ => by rw [hst], fun _ _ _ _ => by rw [hst], fun _ _ => by rw [hst]⟩
   | branch idx c0 cs =>
     obtain rfl : cur = idx := hrt.symm
-    exact descendSplitStep_one_branch hv hrep halloc_fuel hnf hht_le hqlo hqhi hhi hT
+    obtain ⟨hr_le, hclo_q, hq_chi, _⟩ :=
+      branch_child_routing hv.two_le_tMin hv.hkeyCap hT hhi hqlo hqhi
+    obtain ⟨hcur_lt, hc0_lt, hmod0, hcnt_div, hval_r, hchi_le, hchild_lt,
+        hk_c', hv_c'⟩ := descendSplitStep_branch_child hv hnf hqlo hqhi hhi hT
+    have ⟨_, hmeta, _, _, hkw_cur, hvw_cur, _, _, _, _, _, _, hcs_sub⟩ := hT
+    let r_fin : Fin (c0 + 1) := ⟨swarRank r.fpBits (2 * r.tMin) c0 q (sl.nodes cur).keysWord,
+      Nat.lt_succ_of_le hr_le⟩
+    have hchild_ht : (cs r_fin).height ≤ (BTreeTree.branch cur c0 cs).height - 1 := by
+      have := Finset.le_sup (f := fun i => (cs i).height) (mem_univ r_fin)
+      simp only [BTreeTree.height]
+      omega
+    set childIdx := (cs r_fin).rootIdx
+    have hcnt_c_le : metaCount (sl.nodes childIdx).metaWord ≤ 2 * r.tMin - 1 :=
+      (validSubtree_root_bounds_gen (Nat.le_trans (by decide) hv.two_le_tMin) hv.hmetaCap
+        (hchi_le.trans_lt hhi) (hcs_sub r_fin).2).2.1
+    by_cases hfull_c : metaCount (sl.nodes childIdx).metaWord = 2 * r.tMin - 1
+    · obtain ⟨hfr4, hres4, hmc4, hrw4, hrep4, hnf4, hhef4, hout4⟩ := descendSplitStep_full_spec
+        hv hrep hcur_lt hchild_lt (by omega) hc0_lt hr_le hkw_cur hvw_cur hk_c' hv_c'
+        hmod0 hcnt_div rfl hval_r hfull_c (s := s)
+      obtain ⟨isR, Tn, lon, hin, hrtn, hnfn, hhtn, hlon, hhin, hhin_lt, hvn⟩ :=
+        descendSplitStep_full_tree hv hT hqlo hqhi hhi hfull_c
+      have halloc_next : sl.alloc + 1 + fuel ≤ B.nSlice := by omega
+      refine ⟨isR, ⟨sl.alloc + 1, sl.root, _⟩, _, lon, hin, Tn, hfr4, hres4, hmc4, hrw4, hrep4,
+        halloc_next, hrtn, hnfn, hhtn.trans hchild_ht, hlon, hhin, hhin_lt, hvn, ?_,
+        hnf4, hhef4, hout4⟩
+      simp only [descendSplitToLeaf, hmeta, metaIsLeaf_mkNodeMeta, metaCount_mkNodeMeta,
+        Bool.false_eq_true, ↓reduceIte, beq_iff_eq, hval_r, ite_eq_left hfull_c]
+    · obtain ⟨hst, hres, hmc, hrw⟩ := descendSplitStep_nonfull (q := q) (rk := r_fin.val)
+        hv hrep hcur_lt hchild_lt hmod0 hcnt_div rfl hval_r hfull_c
+      refine ⟨false, sl, childIdx, _, _, cs r_fin, by rw [hst], hres, hmc,
+        hrw.mono Set.subset_union_right (Set.empty_subset _), by rwa [hst],
+        by omega, rfl, lt_of_le_of_ne hcnt_c_le hfull_c, hchild_ht, hclo_q, hq_chi,
+        hchi_le.trans_lt hhi, (hcs_sub r_fin).2, ?_,
+        fun _ _ _ => by rw [hst], fun _ _ _ _ => by rw [hst], fun _ _ => by rw [hst]⟩
+      simp only [descendSplitToLeaf, hmeta, metaIsLeaf_mkNodeMeta, metaCount_mkNodeMeta,
+        Bool.false_eq_true, ↓reduceIte, beq_iff_eq, hval_r, ite_eq_right hfull_c]
 
 theorem descendSplitLoopLayoutProg_spec {isRoot : Bool}
     {r : BTreeSliceRef} {B : BTreePoolBounds} {w q cur fuel lo hi : ℕ}
@@ -726,9 +679,9 @@ theorem descendSplitLoopLayoutProg_spec {isRoot : Bool}
       ⟨B, sl, isRoot, lo, hi, mf, T, hv, hrep, rfl, by omega, hrt, hnf, hqlo, hqhi, hhi, hT⟩
     obtain ⟨isR', sl', cur', lo', hi', T', hfr1, hres1, hmc1, hrw1, hrep1, ha_fuel',
       hrt', hnf', hht', hlo', hhi', hhi_lt', hT', hdesc, hnf_step, hhef_step, hout_step⟩ :=
-      descendSplitStep_one hv hrep halloc_fuel hrt hnf hht_le hqlo hqhi hhi hT (s := s)
+      descendSplitStep_one hv hrep halloc_fuel hrt hnf hqlo hqhi hhi hT (s := s)
     obtain ⟨ih_fr, ih_res, ih_mc, ih_rw, ih_safe, ih_rep, ih_lf, ih_nf, ih_hef, ih_out⟩ :=
-      ih hrep1 ha_fuel' hrt' hnf' hht' hlo' hhi' hhi_lt' hT'
+      ih hrep1 ha_fuel' hrt' hnf' (by omega) hlo' hhi' hhi_lt' hT'
     have hloop : iterate descendSplitStepLayoutProg (r, q) f (sl'.alloc, cur') =
         descendSplitLoopLayoutProg (((r, q), (sl'.alloc, cur')), f) := by
       unfold descendSplitLoopLayoutProg
@@ -838,7 +791,7 @@ theorem descendSplitLoopLayout_validHistory {isRoot : Bool}
     (hv : r.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r.inFrontier B s.frontier)
     (hrep : r.MemRep B.nSlice sl s.mem) (halloc_fuel : sl.alloc + fuel ≤ B.nSlice)
     (hrt : T.rootIdx = cur) (hnf : metaCount (sl.nodes cur).metaWord < 2 * r.tMin - 1)
-    (hht_le : T.height ≤ fuel) (hqlo : lo ≤ q) (hqhi : q ≤ hi) (hhi : hi < 2 ^ r.fpBits)
+    (hqlo : lo ≤ q) (hqhi : q ≤ hi) (hhi : hi < 2 ^ r.fpBits)
     (hT : ValidSubtree isRoot r.fpBits r.wValLane r.tMin sl.alloc sl.nodes lo hi mf T) :
     let prog := descendSplitLoopLayoutProg (((r, q), (sl.alloc, cur)), fuel)
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
@@ -850,17 +803,16 @@ theorem descendSplitLoopLayout_validHistory {isRoot : Bool}
       sl'.alloc + (fuel - k) ≤ B.nSlice ∧
       T'.rootIdx = a.2 ∧
       metaCount (sl'.nodes a.2).metaWord < 2 * r.tMin - 1 ∧
-      T'.height ≤ fuel - k ∧
       lo' ≤ q ∧ q ≤ hi' ∧ hi' < 2 ^ r.fpBits ∧
       ValidSubtree isR' r.fpBits r.wValLane r.tMin sl'.alloc sl'.nodes lo' hi' mf T' ∧
       Memory.WellFormed w t
   have h₀ : inv 0 (sl.alloc, cur) s :=
-    ⟨isRoot, sl, lo, hi, T, hrep, rfl, halloc_fuel, hrt, hnf, hht_le, hqlo, hqhi, hhi, hT, hwf⟩
+    ⟨isRoot, sl, lo, hi, T, hrep, rfl, halloc_fuel, hrt, hnf, hqlo, hqhi, hhi, hT, hwf⟩
   have hstep : ∀ k < fuel, ∀ a t, inv k a t → Memory.Modifies (r.ownedSet B) s t →
       True ∧ Memory.FramedTriple w t (descendSplitStepLayoutProg ((r, q), a)) 52
         (r.ownedSet B) (inv (k + 1)) := by
     intro k hk a t hi_k hm
-    obtain ⟨isR', sl', lo', hi', T', hrep', hal', ha_fuel', hrt', hnf', hht', hlo', hhi',
+    obtain ⟨isR', sl', lo', hi', T', hrep', hal', ha_fuel', hrt', hnf', hlo', hhi',
       hhi_lt', hT', hwf'⟩ := hi_k
     rcases a with ⟨al, c⟩
     dsimp only at hal' hrt' hnf'
@@ -868,14 +820,14 @@ theorem descendSplitLoopLayout_validHistory {isRoot : Bool}
     obtain ⟨hvh1, hwf1⟩ := descendSplitStep_validHistory hv hwf'
       (hfr.trans hm.1) hrep' (by omega) hrt' hnf' hlo' hhi' hhi_lt' hT'
     obtain ⟨isR2, sl2, c2, lo2, hi2, T2, _, hres1, hmc1, hrw1, hrep2, ha_fuel2, hrt2, hnf2,
-      hht2, hlo2, hhi2, hhi_lt2, hT2, _, _, _, _⟩ := descendSplitStep_one (fuel := fuel - k - 1)
-      hv hrep' (by omega) hrt' hnf' (by omega) hlo' hhi' hhi_lt' hT' (s := t)
+      _, hlo2, hhi2, hhi_lt2, hT2, _, _, _, _⟩ := descendSplitStep_one (fuel := fuel - k - 1)
+      hv hrep' (by omega) hrt' hnf' hlo' hhi' hhi_lt' hT' (s := t)
     refine ⟨trivial, framedTriple_iff_realization.mpr ⟨hvh1, hmc1, hrw1.modifies, ?_⟩⟩
     rw [hres1]
-    exact ⟨isR2, sl2, lo2, hi2, T2, hrep2, rfl, by omega, hrt2, hnf2, by omega, hlo2, hhi2,
+    exact ⟨isR2, sl2, lo2, hi2, T2, hrep2, rfl, by omega, hrt2, hnf2, hlo2, hhi2,
       hhi_lt2, hT2, hwf1⟩
   obtain ⟨_, hft⟩ := Memory.FramedTriple.iterate (safe := fun _ _ _ => True) inv h₀ hstep
-    fun _ _ ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hwf'⟩ _ => hwf'
+    fun _ _ ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hwf'⟩ _ => hwf'
   obtain ⟨hvh, _, _, hwf'⟩ := framedTriple_iff_realization.mp hft
   unfold descendSplitLoopLayoutProg
   exact ⟨hvh, hwf'⟩
@@ -980,7 +932,7 @@ theorem descendSplitLoopGenProg_spec {isRoot : Bool}
   rw [whpBTreeSliceRefProg_eq_pure, pure_bind]
   rw [hfp_r, hwv_r, htm_r] at hres hrep' hlf hnf_s
   refine ⟨hfr, hres, hmc, fun ⟨hwf, hf⟩ => (descendSplitLoopLayout_validHistory hr_val hwf
-    ((whp_endAddr_le hth).trans hf) hr_rep halloc_b hrt (htm_r ▸ hnf) hht_le hqlo hqhi
+    ((whp_endAddr_le hth).trans hf) hr_rep halloc_b hrt (htm_r ▸ hnf) hqlo hqhi
     (hfp_r ▸ hhi) (hfp_r ▸ hwv_r ▸ htm_r ▸ hv)).1,
     ⟨⟨c, U, V, w, n_max, henv, rfl⟩, by simpa only [wp_large_M hth] using hsIdx, hpre⟩,
     (whpBTreeSliceRef_memRep_iff (base := base) (U := U) (V := V) (w := w)

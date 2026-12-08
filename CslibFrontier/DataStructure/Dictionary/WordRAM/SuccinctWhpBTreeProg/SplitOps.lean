@@ -30,11 +30,8 @@ open Cslib.WordRAM Cslib.WordRAM.Realization
 open WordEncoding (encode)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
-open Cslib.DataStructure.Dictionary.FeistelQuotient
-open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
-open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 private theorem splitFullNode_bits_lt_scalar {fp wV t wM : ℕ} {nd : BTreeNode}
     (ht3 : 3 ≤ t) (hmeta_cap : 4 * t ≤ 2 ^ wM)
