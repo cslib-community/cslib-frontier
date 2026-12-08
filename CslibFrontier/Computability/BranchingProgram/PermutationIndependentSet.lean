@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.BranchingProgram.NondeterministicSubstitution
 public import CslibFrontier.Computability.Complexity.FineGrained.PermutationIndependentSet
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.Fintype.Prod
@@ -444,9 +445,7 @@ private theorem factorial_le_of_decidesClique (hn : 1 ≤ n) (hP : P.IsReadOnce)
       cases b
       · exact Prod.ext hother e
       · exact Prod.ext e hother
-    calc F.card ≤ (U true ∪ U false).card := Finset.card_le_card hsub
-      _ ≤ (U true).card + (U false).card := Finset.card_union_le _ _
-      _ ≤ 2 * n.factorial := by have := hcard true; have := hcard false; omega
+    finset_card [hcard true, hcard false]
   -- and there are at most as many of them as contacts
   have himg : (Finset.univ.image key).card ≤ P.size := by
     have : Finset.univ.image key ⊆ P.contacts.toFinset.image fun c => (c.1, c.2.1) := by
