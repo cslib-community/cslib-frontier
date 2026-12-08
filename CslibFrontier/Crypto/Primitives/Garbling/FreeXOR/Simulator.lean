@@ -240,26 +240,8 @@ private theorem uniformList_map_simCoins (k : ℕ) (f : ValidCircuit) :
         (fun coins => ((simBaseLabels k coins : Wire f.val.n (toCircuit f).size → _),
           simFillerRows k f coins)) =
       PMF.uniformOfFintype ((Wire f.val.n (toCircuit f).size → BitString (k + 1) × Bool) ×
-        (GarbledRow (toCircuit f).topology (freeCircuit f) → BitString (k + 1) × Bool)) := by
-  let e := Equiv.ofBijective _ (simIndex_bijective f)
-  let E : (Wire f.val.n (toCircuit f).size ⊕
-        GarbledRow (toCircuit f).topology (freeCircuit f) → BitString (k + 2)) ≃
-      (Wire f.val.n (toCircuit f).size → BitString (k + 1) × Bool) ×
-        (GarbledRow (toCircuit f).topology (freeCircuit f) → BitString (k + 1) × Bool) :=
-    (Equiv.sumArrowEquivProdArrow _ _ _).trans (Equiv.prodCongr
-      (Equiv.arrowCongr (Equiv.refl _) (labelEquiv k))
-      (Equiv.arrowCongr (Equiv.refl _) (labelEquiv k)))
-  have h : (fun coins => ((simBaseLabels k coins : Wire f.val.n (toCircuit f).size → _),
-        simFillerRows k f coins)) =
-      (E : _ → _) ∘ fun coins i =>
-        BitString.ofList (k + 2) (BitString.listRow (k + 2) (e i) coins) := by
-    funext coins
-    rfl
-  dsimp only [simCoinLen]
-  rw [show (phiXor.phi f).topo.val.n = f.val.n from rfl,
-    show (phiXor.phi f).topo.val.q = f.val.q from rfl,
-    h, ← PMF.map_comp, BitString.uniformList_map_listRow_equiv e (k + 2)]
-  exact PMF.uniformOfFintype_map_equiv E
+        (GarbledRow (toCircuit f).topology (freeCircuit f) → BitString (k + 1) × Bool)) :=
+  uniformList_map_labelOfWord_prod (Equiv.ofBijective _ (simIndex_bijective f)) k
 
 /-! ### The simulated view is the typed simulator's -/
 

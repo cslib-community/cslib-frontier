@@ -29,6 +29,8 @@ says that it stores `n`, `s` and `t` in the registers `0`, `1` and `2`, emitting
   `0`, `1` and `2`.
 * `Cslib.Complexity.STCONInstance.regs_le`: the registers `[n, s, t, r, c]` of such a writer are
   bounded once `n`, the row and the column are.
+* `Cslib.Complexity.reachesOut_nestedForCode`: nested `forCode` loops running over an `N × N` grid
+  emit the row-by-row concatenation of their body outputs.
 -/
 
 @[expose] public section
@@ -94,5 +96,51 @@ theorem reachesOut_headerCode {b : ℕ} (hP : P.CodeAt b (headerCode b)) {rest :
   exact (hn.trans (hs'.trans ht')).of_eq rfl
 
 end STCONInstance
+
+open _root_.Turing _root_.Turing.CounterProgram in
+/-- **Nested `forCode` loops over an `N × N` grid**: an outer loop at `b₁` over register `u₁`
+running an inner loop at `b₂` over register `u₂` whose body at `body` returns to `b₂ + 2` while
+preserving `mkRegs r c` and emitting `o r c`, emits
+`(List.range N).flatMap fun r => (List.range N).flatMap (o r)` and exits at `exit`. -/
+theorem reachesOut_nestedForCode {P : CounterProgram} {w : List Bool}
+    {B b₁ b₂ u₁ u₂ body exit N : ℕ} {bound : Expr} (mkRegs : ℕ → ℕ → List ℕ)
+    (o : ℕ → ℕ → List Bool)
+    (hcode₁ : P.CodeAt b₁ (forCode b₁ u₁ bound b₂ exit))
+    (hcode₂ : P.CodeAt b₂ (forCode b₂ u₂ bound body (b₁ + 2)))
+    (hNB : N ≤ B)
+    (hget₁ : ∀ r c, (mkRegs r c).getD u₁ 0 = r)
+    (hset₁ : ∀ r c r', (mkRegs r c).set u₁ r' = mkRegs r' c)
+    (hget₂ : ∀ r c, (mkRegs r c).getD u₂ 0 = c)
+    (hset₂ : ∀ r c c', (mkRegs r c).set u₂ c' = mkRegs r c')
+    (hlen₁ : ∀ r c, u₁ < (mkRegs r c).length)
+    (hlen₂ : ∀ r c, u₂ < (mkRegs r c).length)
+    (hN : ∀ r c, bound.eval (mkRegs r c) = N)
+    (hreg : ∀ {r c}, r ≤ N → c ≤ N → ∀ z ∈ mkRegs r c, z ≤ B)
+    (hbody : ∀ r < N, ∀ c < N,
+      P.ReachesOut w (P.Active B) (body, mkRegs r c) (b₂ + 2, mkRegs r c) (o r c))
+    {r₀ : ℕ} (hr₀ : ∀ z ∈ mkRegs r₀ 0, z ≤ B) :
+    ∃ regs, P.ReachesOut w (P.Active B) (b₁, mkRegs r₀ 0) (exit, regs)
+      ((List.range N).flatMap fun r => (List.range N).flatMap (o r)) ∧
+      ∀ x ∈ regs, x ≤ B := by
+  obtain ⟨regs, hreach, x, rfl, -, hx⟩ := reachesOut_forCode (w := w) (B := B) (N := N)
+    (o := fun r => (List.range N).flatMap (o r)) hcode₁
+    (fun r regs => ∃ x, regs = mkRegs r x ∧ r ≤ N ∧ x ≤ N) hNB
+    (by
+      rintro r _ ⟨x, rfl, hr, hx⟩
+      exact ⟨hget₁ r x, hN r x, hlen₁ r x, hreg hr hx⟩)
+    (by
+      rintro r hr _ ⟨x, rfl, -, hx⟩
+      obtain ⟨_, hreach, rfl, -⟩ := reachesOut_forCode (w := w) (B := B) (N := N) (o := o r) hcode₂
+        (fun c regs => regs = mkRegs r c ∧ c ≤ N) hNB
+        (by
+          rintro c _ ⟨rfl, hc⟩
+          exact ⟨hget₂ r c, hN r c, hlen₂ r c, hreg hr.le hc⟩)
+        (by
+          rintro c hc _ ⟨rfl, -⟩
+          exact ⟨_, hbody r hr c hc, hget₂ r c, hreg hr.le hc.le, hset₂ r c (c + 1), by omega⟩)
+        (mkRegs r x) (hreg hr.le hx) ⟨hset₂ r x 0, Nat.zero_le _⟩
+      exact ⟨_, hreach, hget₁ r N, hreg hr.le le_rfl, N, hset₁ r N (r + 1), by omega, le_rfl⟩)
+    (mkRegs r₀ 0) hr₀ ⟨0, hset₁ r₀ 0 0, Nat.zero_le _, Nat.zero_le _⟩
+  exact ⟨_, hreach, hreg le_rfl hx⟩
 
 end Cslib.Complexity

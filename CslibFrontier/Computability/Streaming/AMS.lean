@@ -149,6 +149,44 @@ theorem run_amsSketch [DecidableEq α] (ω : Fin (2 * r) → Fin k → ι) (s : 
   rw [Algorithm.run, state_amsSketch]
   simp only [amsSketch, medianOfMeans, hsum]
 
+/-- If `g : ι → ℝ` has variance at most `2 B`, then with `6 ≤ k η²` (`0 < η`),
+the median-of-means estimate over `2 r` groups of `k` samples misses `𝔼 g` by more than
+`η √B` for at most an `(8 / 9) ^ r` fraction of seeds. -/
+theorem dens_abs_medianOfMeans_sub_gt_le_of_var_le [Fintype ι] [Nonempty ι] {r k : ℕ}
+    (g : ι → ℝ) {B η : ℝ} (hη : 0 < η) (hk : 6 ≤ k * η ^ 2)
+    (hvar : 𝔼 θ, (g θ - 𝔼 θ', g θ') ^ 2 ≤ 2 * B) :
+    (dens {ω : Fin (2 * r) → Fin k → ι |
+      η * √B < |medianOfMeans g ω - 𝔼 θ, g θ|} : ℝ) ≤ (8 / 9) ^ r := by
+  classical
+  have hB : 0 ≤ B := by
+    have hnn : 0 ≤ 𝔼 θ, (g θ - 𝔼 θ', g θ') ^ 2 := Finset.expect_nonneg fun _ _ => sq_nonneg _
+    linarith
+  rcases Nat.eq_zero_or_pos r with rfl | hr
+  · rw [pow_zero]
+    exact_mod_cast dens_le_one
+  have hk0 : NeZero k := ⟨by rintro rfl; norm_num at hk⟩
+  rcases hB.eq_or_lt with rfl | hBpos
+  · set μ := 𝔼 θ, g θ
+    have hconst (θ : ι) : g θ = μ := by
+      have h0 : 𝔼 θ, (g θ - μ) ^ 2 = 0 :=
+        le_antisymm (by simpa only [mul_zero] using hvar)
+          (Finset.expect_nonneg fun _ _ => sq_nonneg _)
+      exact sub_eq_zero.1 <| (pow_eq_zero_iff two_ne_zero).1 <|
+        (Finset.expect_eq_zero_iff_of_nonneg (fun _ _ => sq_nonneg _)).1 h0 θ (mem_univ θ)
+    have hempty : ({ω : Fin (2 * r) → Fin k → ι |
+        η * √0 < |medianOfMeans g ω - μ|} : Finset _) = ∅ := by
+      have : Nonempty (Fin (2 * r)) := ⟨⟨0, by omega⟩⟩
+      refine filter_false_of_mem fun ω _ => ?_
+      simp only [medianOfMeans, hconst, Fintype.expect_const, median_const, sub_self, abs_zero,
+        not_lt]
+      positivity
+    rw [hempty, dens_empty, NNRat.cast_zero]
+    positivity
+  · have hvar3 : 3 * 𝔼 θ, (g θ - 𝔼 θ', g θ') ^ 2 ≤ k * (η * √B) ^ 2 := by
+      rw [mul_pow, Real.sq_sqrt hBpos.le]
+      nlinarith
+    exact dens_abs_medianOfMeans_sub_gt_le g (mul_pos hη (Real.sqrt_pos.2 hBpos)) hvar3
+
 /-- **The AMS sketch estimates `F₂`** [AlonMatiasSzegedy1999, Theorem 2.2]: with a four-wise
 independent family of signs of mean zero, and `6 ≤ k η²`, the AMS sketch with `2 r` groups of `k`
 counters misses `F₂` by more than `η F₂` for at most an `(8 / 9) ^ r` fraction of the seeds. -/
@@ -159,9 +197,6 @@ theorem dens_amsSketch_error_le [Fintype ι] [DecidableEq α] [Fintype Y] [Decid
       η * freqMoment 2 s < |(amsSketch h sgn r k ω).run s - freqMoment 2 s|} : ℝ) ≤
       (8 / 9) ^ r := by
   classical
-  rcases Nat.eq_zero_or_pos r with rfl | hr
-  · rw [pow_zero]
-    exact_mod_cast dens_le_one
   have hι := hh.nonempty
   have hε : ∀ y, ((sgn y : ℝ)) ^ 2 = 1 := fun y => by exact_mod_cast hsq y
   have hε₀ : 𝔼 y, (sgn y : ℝ) = 0 := by
@@ -171,29 +206,14 @@ theorem dens_amsSketch_error_le [Fintype ι] [DecidableEq α] [Fintype Y] [Decid
   set g : ι → ℝ := fun θ => (∑ a ∈ s.toFinset, (s.count a : ℝ) * sgn (h θ a)) ^ 2
   have hmean : 𝔼 θ, g θ = ∑ a ∈ s.toFinset, ((s.count a : ℝ)) ^ 2 :=
     (hh.mono (by norm_num)).expect_sq_sum_mul_sign hε hε₀ _ _
-  simp only [run_amsSketch, hF]
-  rcases eq_or_ne s [] with rfl | hs
-  · have : Nonempty (Fin (2 * r)) := ⟨⟨0, by omega⟩⟩
-    simp only [List.toFinset_nil, sum_empty, mul_zero, sub_zero, medianOfMeans, ne_eq,
-      OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, expect_const_zero, median_const,
-      abs_zero, lt_self_iff_false, filter_false, dens_empty, NNRat.cast_zero]
-    positivity
-  · have hpos : 0 < ∑ a ∈ s.toFinset, ((s.count a : ℝ)) ^ 2 := by
-      obtain ⟨a, ha⟩ := List.exists_mem_of_ne_nil s hs
-      refine sum_pos' (fun _ _ => by positivity) ⟨a, List.mem_toFinset.2 ha, ?_⟩
-      exact pow_pos (Nat.cast_pos.2 (List.count_pos_iff.2 ha)) 2
-    have hk0 : NeZero k := ⟨by rintro rfl; norm_num at hk⟩
-    have hvar : 3 * 𝔼 θ, (g θ - 𝔼 θ', g θ') ^ 2 ≤
-        k * (η * ∑ a ∈ s.toFinset, ((s.count a : ℝ)) ^ 2) ^ 2 := by
-      rw [hmean]
-      have := hh.expect_sq_sum_mul_sign_sub_sq_le hε hε₀ s.toFinset fun a => (s.count a : ℝ)
-      have hF2 : 0 ≤ (∑ a ∈ s.toFinset, ((s.count a : ℝ)) ^ 2) ^ 2 := sq_nonneg _
-      calc 3 * 𝔼 θ, (g θ - ∑ a ∈ s.toFinset, ((s.count a : ℝ)) ^ 2) ^ 2
-          ≤ 3 * (2 * (∑ a ∈ s.toFinset, ((s.count a : ℝ)) ^ 2) ^ 2) := by gcongr
-        _ = 6 * (∑ a ∈ s.toFinset, ((s.count a : ℝ)) ^ 2) ^ 2 := by ring
-        _ ≤ k * η ^ 2 * (∑ a ∈ s.toFinset, ((s.count a : ℝ)) ^ 2) ^ 2 := by gcongr
-        _ = _ := by ring
-    simpa only [hmean] using dens_abs_medianOfMeans_sub_gt_le (r := r) g (by positivity) hvar
+  have hvar : 𝔼 θ, (g θ - 𝔼 θ', g θ') ^ 2 ≤ 2 * (∑ a ∈ s.toFinset, ((s.count a : ℝ)) ^ 2) ^ 2 := by
+    rw [hmean]
+    exact hh.expect_sq_sum_mul_sign_sub_sq_le hε hε₀ s.toFinset fun a => (s.count a : ℝ)
+  have hF0 : 0 ≤ ∑ a ∈ s.toFinset, ((s.count a : ℝ)) ^ 2 :=
+    Finset.sum_nonneg fun _ _ => sq_nonneg _
+  have h := dens_abs_medianOfMeans_sub_gt_le_of_var_le (r := r) (k := k) g hη hk hvar
+  rw [Real.sqrt_sq hF0, hmean] at h
+  simpa only [run_amsSketch, hF] using h
 
 /-- The error of the randomized AMS sketch is the fraction of bad seeds. -/
 theorem errorProb_ams [Fintype ι] [Nonempty ι] (R : List α → ℝ → Prop) (s : List α)
