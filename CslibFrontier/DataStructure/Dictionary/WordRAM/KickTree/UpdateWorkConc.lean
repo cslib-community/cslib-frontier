@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -1064,14 +1065,12 @@ private theorem sPrefUpdateWork_inv {c U n_max : ℕ}
   intro BOf Cond
   have hB : ∀ θ sd, BOf (Function.update θ 25 sd) = BOf θ := fun θ sd => by
     ext u
-    simp only [BOf, Finset.mem_filter, Finset.mem_insert,
-      Function.update_of_ne (by decide : (0 : Fin 32) ≠ 25),
-      Function.update_of_ne (by decide : (1 : Fin 32) ≠ 25),
+    update_simp [BOf]
+    simp only [Finset.mem_filter, Finset.mem_insert,
       encodeKey_update_eq (j := 25) (by decide) θ sd]
   refine ⟨hB, fun θ sd => ?_⟩
-  simp only [Cond, hB θ sd, Function.update_of_ne (by decide : (0 : Fin 32) ≠ 25),
-    Function.update_of_ne (by decide : (1 : Fin 32) ≠ 25),
-    encodeKey_update_eq (j := 25) (by decide) θ sd]
+  update_simp [Cond]
+  simp only [encodeKey_update_eq (j := 25) (by decide) θ sd]
 
 /-- **Expected Zone-1 bucket-rebuild subset work (`z2CapKick` capacity, all `U`)**:
 conditioned on `cubbyLoad ≤ 6 * cubbySize n_max` and `#B ≤ z2CapKick c n_max`, the expected
@@ -1115,8 +1114,7 @@ theorem expect_sPrefUpdateWork_z2Cap_le {c U n_max : ℕ} (hth : kickThreshold c
         intro s2 ⟨hc_le, _⟩
         apply hcub
         refine (le_of_eq (congrArg Finset.card (Finset.filter_congr fun u _ => ?_))).trans hc_le
-        simp only [Function.update_of_ne (by decide : (0 : Fin 32) ≠ 2),
-          Function.update_of_ne (by decide : (1 : Fin 32) ≠ 2)]
+        update_simp
         rw [encodeKey_fac_eq_facOfSeed0 hs5, encodeKey_fac_eq_facOfSeed0 hs5,
           encodeKey_cLocal_eq_cLoc01Seed hth hs5, encodeKey_cLocal_eq_cLoc01Seed hth hs5]
         rfl

@@ -28,6 +28,7 @@ import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -1769,9 +1770,7 @@ private theorem f2FmtInnerBody_spec {r w k i base q j : ℕ}
   · intro reg hnotmem
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnotmem
     obtain ⟨hnj, hnlo, hnhi, hna, hnb⟩ := hnotmem
-    simp only [Data.set_regs, Data.write_regs, Function.update_of_ne hnj,
-      Function.update_of_ne hnlo, Function.update_of_ne hnhi, Function.update_of_ne hna,
-      Function.update_of_ne hnb]
+    update_simp
 
 private theorem f2FmtInner_spec {r w k i base q : ℕ}
     {zero one baseReg powNReg stepReg blkReg jReg loAddr hiAddr aVal bVal : Fin r}
@@ -2529,18 +2528,13 @@ private theorem popcountLoop_spec {w n₁ xMask : ℕ} (s0 : Data 38)
         refine WP.exists_execWithin (w := w) (c := popcountBody) ?_
         wram_exec (disch := first | assumption | fits | omega) [popcountBody, hj_eq, h1, hsc, hsl]
         refine ⟨⟨hsm, ?_, ?_, ?_⟩, ?_⟩
-        · simp only [Data.set_regs,
-            Function.update_of_ne (by decide : LptwyReg.lCnt ≠ LptwyReg.iReg),
-            Function.update_of_ne (by decide : LptwyReg.lCnt ≠ LptwyReg.lLim),
-            Function.update_self]
+        · wram_simp
           exact (card_maskSet_succ xMask j).symm
-        · simp only [Data.set_regs,
-            Function.update_of_ne (by decide : LptwyReg.lLim ≠ LptwyReg.iReg),
-            Function.update_self, Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← pow_succ]
+        · wram_simp [Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← pow_succ]
         · intro i hi
-          simp only [Data.set_regs, Function.update_apply]
-          split_ifs <;> first | (subst_vars; exact absurd hi (by decide)) | exact hsregs i hi
-        · simp only [Data.set_regs, Function.update_self])
+          update_simp [LptwyReg.iReg, LptwyReg.lLim, LptwyReg.lCnt, LptwyReg.vVal]
+          exact hsregs i hi
+        · wram_simp)
       (by rw [hi0]; exact Nat.zero_le _) hP0
   refine ⟨y, hy.mono (by rw [hi0]; omega), hym, ?_, hyregs⟩
   rw [hyc]
@@ -2556,27 +2550,11 @@ private theorem popcountCode_spec {w n₁ xMask : ℕ} (x : Data 38)
       ∀ i : Fin 38, i.val < 29 → y.regs i = x.regs i := by
   refine WP.exists_execWithin (w := w) (c := popcountCode) ?_
   wram_exec (disch := first | assumption | fits | omega) [popcountCode, hz, hx]
-  refine WP.of_spec (popcountLoop_spec _ (by simp only [Data.set_regs,
-      Function.update_of_ne (by decide : LptwyReg.one ≠ LptwyReg.iReg),
-      Function.update_of_ne (by decide : LptwyReg.one ≠ LptwyReg.lLim),
-      Function.update_of_ne (by decide : LptwyReg.one ≠ LptwyReg.lCnt), ho])
-    (by simp only [Data.set_regs,
-      Function.update_of_ne (by decide : LptwyReg.n1Reg ≠ LptwyReg.iReg),
-      Function.update_of_ne (by decide : LptwyReg.n1Reg ≠ LptwyReg.lLim),
-      Function.update_of_ne (by decide : LptwyReg.n1Reg ≠ LptwyReg.lCnt), hn1])
-    (by simp only [Data.set_regs, Function.update_self])
-    (by simp only [Data.set_regs,
-      Function.update_of_ne (by decide : LptwyReg.lCnt ≠ LptwyReg.iReg),
-      Function.update_of_ne (by decide : LptwyReg.lCnt ≠ LptwyReg.lLim),
-      Function.update_self])
-    (by simp only [Data.set_regs,
-      Function.update_of_ne (by decide : LptwyReg.lLim ≠ LptwyReg.iReg),
-      Function.update_self])
-    hfit_n1 hfit_x) ?_
+  refine WP.of_spec (popcountLoop_spec _ (by wram_simp [ho]) (by wram_simp [hn1])
+    (by wram_simp) (by wram_simp) (by wram_simp) hfit_n1 hfit_x) ?_
   intro y ⟨hym, hyc, hyregs⟩
   refine ⟨by omega, hym, hyc, fun i hi => (hyregs i hi).trans ?_⟩
-  simp only [Data.set_regs, Function.update_apply]
-  split_ifs <;> first | (subst_vars; exact absurd hi (by decide)) | rfl
+  update_simp [LptwyReg.iReg, LptwyReg.lLim, LptwyReg.lCnt]
 
 /-! ##### Subroutine 2: `evalSysCode` (evaluates all `m` polynomials at `(xReg, yReg)`) -/
 
@@ -3160,8 +3138,8 @@ private theorem evalFRColLoop_spec {w m p₀ vBase : ℕ}
           dsimp only [partDot]
           rw [Finset.filter_fin_lt_succ hklt, Finset.sum_insert (notMem_fin_filter_lt hklt),
             add_comm]
-        · simp only [Data.set_regs, Function.update_apply]
-          split_ifs <;> first | (subst_vars; exact absurd hi (by decide)) | exact hsregs i hi)
+        · update_simp [LptwyReg.lCnt, LptwyReg.polyVal, LptwyReg.vVal, LptwyReg.lLim, LptwyReg.addr]
+          exact hsregs i hi)
       (by rw [hlCnt]; exact Nat.zero_le _) hP0
   refine ⟨y, hy_exec.mono (by rw [hlCnt]; omega), hym, ?_, hyregs⟩
   simpa only [partDot, fin_filter_lt_full] using hypoly
@@ -3423,8 +3401,8 @@ private theorem zeroVotesCode_spec {w n m d reps : ℕ} (sys : F2PolySystem n m)
       · simp only [Data.set_mem, Data.write_mem,
           Function.update_of_ne (by omega : a ≠ lptwyVotesBase d sys + k)]
         exact hout a (by omega)
-      · simp only [Data.set_regs, Data.write_regs, Function.update_apply]
-        split_ifs <;> first | (subst_vars; exact absurd hi (by decide)) | exact hsregs i hi)
+      · update_simp [LptwyReg.xReg, LptwyReg.addr]
+        exact hsregs i hi)
 
 private theorem maskLowDegCode_spec {w n m d reps : ℕ} (sys : F2PolySystem n m)
     (t : Vector (ZMod 2) (2 ^ (n - lptwyBlock n d))) (x : Data 38)
@@ -3586,8 +3564,8 @@ private theorem accVotesCode_spec {w n m d reps : ℕ} (sys : F2PolySystem n m)
       · simp only [Data.set_mem, Data.write_mem,
           Function.update_of_ne (by omega : a ≠ lptwyVotesBase d sys + k)]
         exact hsout a ha
-      · simp only [Data.set_regs, Data.write_regs, Function.update_apply]
-        split_ifs <;> first | (subst_vars; exact absurd hi (by decide)) | exact hsregs i hi)
+      · update_simp [LptwyReg.xReg, LptwyReg.lLim, LptwyReg.vVal, LptwyReg.addr]
+        exact hsregs i hi)
   exact ⟨y, hy, fun idx => by simpa only [idx.isLt, ↓reduceIte] using hyv idx,
     hyout, hyregs⟩
 
