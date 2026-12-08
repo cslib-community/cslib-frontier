@@ -319,15 +319,13 @@ private theorem buildPrefixNonempty_spec {w : ℕ} (pat : List ℕ) (hpos : 0 < 
       (∀ a, (a < pib ∨ pib + pat.length ≤ a) → s.mem a = x.mem a)
   refine WP.exists_execWithin ?_
   wram_exec * [buildPrefixNonempty]
-  refine WP.loop_potential I (prefixPotential pat.length) ?_ ?_ ?_
-  · wram_simp [I, Data.set_mem, Data.write_mem]
+  wram_loop_potential I potential (prefixPotential pat.length) [hlen]
+  · wram_simp [Data.set_mem, Data.write_mem]
     refine ⟨hpos, (borderLen_one pat).symm, fun j hj => ?_, fun a ha =>
       Function.update_of_ne (by omega) _ _⟩
     obtain rfl : j = 0 := by omega
     simp only [pib, Nat.add_zero, Function.update_self, Nat.zero_add, borderLen_one]
-  · intro v m hinv hc
-    wram_simp [I, Cond.holds_lt, hlen, Data.havoc_mem] at hinv hc
-    obtain ⟨hq_pos, _, sk, spi_holds, smem_fr⟩ := hinv
+  · intro v m ⟨hq_pos, _, sk, spi_holds, smem_fr⟩ hc
     set q := v regidx
     have hk_lt_q : v regk < q := sk ▸ borderLen_lt (by omega) (List.ne_nil_of_length_pos hpos)
     have hs_pat : Block.HoldsList (x.regs patBase) pat m := by ram_keep hpat using smem_fr
@@ -360,9 +358,7 @@ private theorem buildPrefixNonempty_spec {w : ℕ} (pat : List ℕ) (hpos : 0 < 
         exact spi_holds j (by omega)
     · rw [Function.update_of_ne (by omega)]
       exact smem_fr a ha
-  · intro v m hinv hstop
-    wram_simp [I, Cond.holds_lt, hlen, Data.havoc_mem] at hinv hstop ⊢
-    obtain ⟨_, hq_le, _, hy_pi_holds, hy_mem_fr⟩ := hinv
+  · intro v m ⟨_, hq_le, _, hy_pi_holds, hy_mem_fr⟩ hstop
     have hpot₀ : prefixPotential pat.length
         (((x.write pib 0).set regidx 1).set regk 0) = 31 * (pat.length - 1) := by
       unfold prefixPotential
@@ -437,13 +433,9 @@ private theorem emptyPatCode_spec {w : ℕ} (txt : List ℕ) (hw : Fits w (2 * t
       Block.HoldsList 3 txt s.mem
   refine WP.exists_execWithin ?_
   wram_exec * [emptyPatCode]
-  refine WP.loop_count (N := txt.length + 1) (T := 4) P (by decide) (by wram_simp)
-    (by wram_simp) ?_ ?_ ?_
-  · wram_simp [P, Data.set_mem, Data.write_mem]
-    exact ⟨Function.update_self _ _ _, fun _ h => h.elim, by ram_keep htxt⟩
-  · intro j hj v m hidx hinv
-    wram_simp [P, Data.havoc_mem] at hidx hinv
-    obtain ⟨shdr, svals, stxt⟩ := hinv
+  wram_loop_count P limit (txt.length + 1) cost 4
+  · ram_keep htxt
+  · intro j hj v m hidx ⟨shdr, svals, stxt⟩
     wram_exec * [emptyPatBody, hidx]
     wram_simp [P, Data.set_mem, Data.write_mem]
     refine ⟨by rw [Function.update_of_ne (by omega)]; exact shdr, fun i hi => ?_, by ram_keep stxt⟩
@@ -452,9 +444,7 @@ private theorem emptyPatCode_spec {w : ℕ} (txt : List ℕ) (hw : Fits w (2 * t
       rw [show 3 + txt.length + 1 + i = 4 + txt.length + i by omega, Function.update_self]
     · rw [Function.update_of_ne (by omega)]
       exact svals i (by omega)
-  · intro v m _ hinv
-    wram_simp [P, Data.havoc_mem] at hinv
-    obtain ⟨hy_hdr, hy_vals, hy_txt⟩ := hinv
+  · intro v m _ ⟨hy_hdr, hy_vals, hy_txt⟩
     have hmatches_nil : kmpMatchesList ([] : List ℕ) txt = List.range (txt.length + 1) := by
       refine (pairwise_lt_kmpMatchesList [] txt).eq_of_mem_iff List.pairwise_lt_range fun s => ?_
       rw [mem_kmpMatchesList_iff, List.mem_range]
@@ -499,10 +489,9 @@ private theorem searchBody_spec {w : ℕ} (I : PatternTextInput) (hp : 0 < I.pat
     (pi : Array ℕ) (hpi_sz : pi.size = I.pat.length)
     (hpi_tab : IsPrefixTableFor I.pat.toArray pi) (hpi_dec : IsDecreasingTable pi)
     (s : Data 15) (hrs : SearchRegs I s) (hs : SearchInv I pi s)
-    (hc : (Cond.lt regidx txtLen).Holds s) :
+    (hi_lt : s.regs regidx < I.txt.length) :
     WP w searchBody s fun z T => SearchInv I pi z ∧
       T + 2 + searchPotential I.txt.length z ≤ searchPotential I.txt.length s := by
-  have hi_lt : s.regs regidx < I.txt.length := by simpa only [Cond.holds_lt, hrs.tn_eq] using hc
   have hi_arr : s.regs regidx < I.txt.toArray.size := by rw [List.size_toArray]; exact hi_lt
   have hk_lt_m : s.regs regk < I.pat.length :=
     hs.k_eq ▸ (maxPrefixSuffixUpTo_le_bound _ _ _).trans_lt (by omega)
@@ -605,7 +594,6 @@ private theorem nonemptyPatCode_spec {w : ℕ} (I : PatternTextInput) (hp : 0 < 
       Block.HoldsList (3 + I.pat.length) I.txt y.mem := by
   refine WP.exists_execWithin ?_
   unfold nonemptyPatCode
-  refine WP.seq ?_
   wram_call (buildPrefixNonempty_spec I.pat hp x ..)
     framed [hrx.zero_eq, hrx.one_eq, hrx.pm_eq, hrx.pb_eq, hrx.pib_eq, hpat]
     with v₁ m₁ ⟨hpi_holds₁, hmem_fr₁⟩
@@ -616,9 +604,7 @@ private theorem nonemptyPatCode_spec {w : ℕ} (I : PatternTextInput) (hp : 0 < 
   have hpi_tab : IsPrefixTableFor I.pat.toArray pi :=
     hpi_def ▸ (isPrefixTableFor_computePrefix _).2
   have hpi_dec : IsDecreasingTable pi := hpi_def ▸ isDecreasingTable_computePrefix _
-  refine WP.loop_potential (SearchInv I pi) (searchPotential I.txt.length) ?_
-    (fun _ _ hinv hc => searchBody_spec I hp hw pi hpi_sz hpi_tab hpi_dec _
-      (by struct_frame hrx) hinv hc) ?_
+  wram_loop_potential (SearchInv I pi) potential (searchPotential I.txt.length) [hrx.tn_eq]
   · have hnil : matchesUpTo I 0 = [] :=
       List.filter_eq_nil_iff.mpr fun _ _ => by simp only [decide_eq_true_eq]; omega
     have hk0 : 0 = maxPrefixSuffixUpTo I.pat (I.txt.take 0) (I.pat.length - 1) := by
@@ -631,10 +617,11 @@ private theorem nonemptyPatCode_spec {w : ℕ} (I : PatternTextInput) (hp : 0 < 
     · exact hk0
     · ram_keep hpat using hmem_fr₁
     · ram_keep htxt using hmem_fr₁
-  · intro v₂ m₂ hy_inv hstop
-    obtain ⟨hy_i_le, hy_oc_le, -, hy_pat, hy_txt, -, hy_oc_eq, hy_ms⟩ := hy_inv
-    wram_simp [Cond.holds_lt, hrx.tn_eq, Data.havoc_mem] at hstop hy_i_le hy_oc_le hy_pat hy_txt
-    wram_simp [Data.havoc_mem] at hy_oc_eq hy_ms
+  · intro _ _ hinv hc
+    exact searchBody_spec I hp hw pi hpi_sz hpi_tab hpi_dec _
+      (by struct_frame hrx) hinv (by wram_simp [hc])
+  · intro v₂ m₂ ⟨hy_i_le, hy_oc_le, _, hy_pat, hy_txt, _, hy_oc_eq, hy_ms⟩ hstop
+    wram_simp at hy_i_le hy_oc_le hy_pat hy_txt hy_oc_eq hy_ms
     have hy_i_eq : v₂ regidx = I.txt.length := by omega
     have hms_all : matchesUpTo I I.txt.length = kmpMatchesList I.pat I.txt :=
       List.filter_eq_self.mpr fun sh hsh => by

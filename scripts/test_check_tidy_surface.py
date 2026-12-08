@@ -157,6 +157,19 @@ class CountingTests(unittest.TestCase):
         self.assertNotIn("A.opaqueBody._proof_1", names)
         self.assertNotIn("A.Cert.casesOn", names)
 
+    def test_root_module_path_is_top_level_file(self) -> None:
+        self.assertEqual(c._module_path("CslibFrontier"), "CslibFrontier.lean")
+        self.assertEqual(c._module_path("CslibFrontier.Classes.A"),
+                         "CslibFrontier/Classes/A.lean")
+        self.lib.constants["Root.tidyExtra"] = {
+            "n": "Root.tidyExtra", "m": "CslibFrontier", "k": "axiom", "e": "axiom",
+            "doc": False, "tidy": [TIDY], "tb": [], "u": [],
+            "r": [5, 0, 5, 10, 5, 0, 5, 10],
+        }
+        found = c.tidy_statements(self.lib, set())
+        self.assertIn("CslibFrontier.lean", found)
+        self.assertNotIn("CslibFrontier/CslibFrontier.lean", found)
+
 
 class RatchetTests(unittest.TestCase):
     def test_compare(self) -> None:

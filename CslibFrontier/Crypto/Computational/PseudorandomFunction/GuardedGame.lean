@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle
@@ -17,11 +18,10 @@ import CslibFrontier.Probability.PMF.Bind
 /-!
 # Guarded PRF games
 
-A word guard restricts the queries sent to the external oracle. In the ideal PRF game, applying
-this guard to the adversary has the same output law as restricting the oracle's domain directly.
-The guard answers rejected requests locally, and the ideal cache supplies consistent replies
-of the declared width to accepted requests. An injective encoding on the accepted domain
-corresponds to rekeying this cache.
+A word guard restricts the queries sent to the external oracle. When accepted replies fit the
+cap, the real game has the same output law as the game on the smaller domain. In the ideal game
+the cache supplies consistent replies of the declared width. An injective encoding on the
+accepted domain corresponds to rekeying this cache.
 
 ## Main definitions
 
@@ -29,6 +29,8 @@ corresponds to rekeying this cache.
 
 ## Main results
 
+* `Cslib.Crypto.eval_prfRealGameOn_simulate_guard`: tightening the domain preserves the real
+  game when accepted replies fit the guard cap.
 * `Cslib.Crypto.eval_prfIdealGameOn_injective_precomposition`: rekey the ideal cache through an
   injection on the accepted domain.
 * `Cslib.Crypto.eval_prfIdealGameOn_simulate_guard`: tightening the domain by query substitution
@@ -165,6 +167,51 @@ theorem eval_prfIdealGameOn_injective_precomposition
     (BitString.uniformList (outLen n)) (outLen n)
     (fun _ h => BitString.length_of_mem_support_uniformList h) hi ht (adversary n [])
 
+private theorem precomposeWordOracleQuery_id (valid : List Bool → Bool) (width : ℕ) :
+    precomposeWordOracleQuery valid id width = guardWordOracleQuery valid (List.take width) := by
+  funext request
+  obtain ⟨⟨⟩, word⟩ := request
+  rfl
+
+/-- Encoding valid requests gives the precomposed real game when the target admits their encodings
+and the replies fit the forwarding cap. -/
+theorem eval_prfRealGameOn_precomposition
+    {valid targetValid : ℕ → List Bool → Bool} {encode : ℕ → List Bool → List Bool}
+    {family : List Bool → List Bool → List Bool} {cap : ℕ → ℕ} {n : ℕ}
+    (ht : ∀ word, valid n word = true → targetValid n (encode n word) = true)
+    (hlen : ∀ key word, key.length = n → valid n word = true →
+      (family key (encode n word)).length ≤ cap n)
+    (adversary : OracleDistinguisher) :
+    ProbComp.eval (prfRealGameOn valid (fun key word => family key (encode key.length word))
+      adversary n) =
+      ProbComp.eval (prfRealGameOn targetValid family (fun m aux => ProbOracleComp.simulate
+        (precomposeWordOracleQuery (valid m) (encode m) (cap m)) (adversary m aux)) n) := by
+  simp only [prfRealGameOn, ProbComp.eval_bind, BitString.eval_sampleList,
+    ProbOracleComp.run_simulate]
+  refine PMF.bind_congr_on_support _ _ _ fun key hkey => ?_
+  have hk : key.length = n := BitString.length_of_mem_support_uniformList hkey
+  refine congrArg (fun oracle => ProbComp.eval ((adversary n []).run oracle)) (funext fun req => ?_)
+  by_cases hq : valid n req.2 = true
+  · simp [precomposeWordOracleQuery, prfOracleOn, hq, ht req.2 hq, hk,
+      ProbOracleComp.run_map, ProbOracleComp.run_query,
+      List.take_of_length_le (hlen key req.2 hk hq)]
+  · simp [precomposeWordOracleQuery, prfOracleOn, hq]
+
+/-- Guarding a distinguisher's queries to a smaller domain gives the real game on that domain
+when the replies to accepted queries fit the guard's cap at the evaluated security level. -/
+theorem eval_prfRealGameOn_simulate_guard
+    {valid guard : ℕ → List Bool → Bool} {cap : ℕ → ℕ}
+    {family : List Bool → List Bool → List Bool} {n : ℕ}
+    (hsub : ∀ word, guard n word = true → valid n word = true)
+    (hlen : ∀ key word, key.length = n → guard n word = true → (family key word).length ≤ cap n)
+    (adversary : OracleDistinguisher) :
+    ProbComp.eval (prfRealGameOn valid family (fun m aux => ProbOracleComp.simulate
+      (guardWordOracleQuery (guard m) (List.take (cap m))) (adversary m aux)) n) =
+    ProbComp.eval (prfRealGameOn guard family adversary n) := by
+  simpa only [precomposeWordOracleQuery_id, id_eq] using
+    (eval_prfRealGameOn_precomposition (valid := guard) (targetValid := valid)
+      (encode := fun _ => id) (family := family) (cap := cap) (n := n) hsub hlen adversary).symm
+
 /-- Guarding a distinguisher's queries to a smaller domain gives the ideal game on that domain.
 The guard reads at most the ideal reply width and answers other requests with the empty word. -/
 theorem eval_prfIdealGameOn_simulate_guard
@@ -174,12 +221,7 @@ theorem eval_prfIdealGameOn_simulate_guard
     ProbComp.eval (prfIdealGameOn valid outLen (fun m aux => ProbOracleComp.simulate
       (guardWordOracleQuery (guard m) (List.take (outLen m))) (adversary m aux)) n) =
     ProbComp.eval (prfIdealGameOn guard outLen adversary n) := by
-  have hquery (m : ℕ) : precomposeWordOracleQuery (guard m) id (outLen m) =
-      guardWordOracleQuery (guard m) (List.take (outLen m)) := by
-    funext request
-    obtain ⟨⟨⟩, word⟩ := request
-    rfl
-  simpa only [hquery] using
+  simpa only [precomposeWordOracleQuery_id] using
     (eval_prfIdealGameOn_injective_precomposition (valid := guard) (targetValid := valid)
       (encode := fun _ => id) (outLen := outLen) (n := n)
       (fun _ _ _ _ h => h) hsub adversary).symm

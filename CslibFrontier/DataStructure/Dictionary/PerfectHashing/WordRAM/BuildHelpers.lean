@@ -268,19 +268,9 @@ theorem clog2CapCode_execWithin {w w₀ target : ℕ} (hw₀ : 0 < w₀) (hw : 2
   obtain ⟨y, t, hy, ht_le, hM, hW⟩ : WP w clog2CapCode d fun y t =>
       t ≤ 8 * M + 13 ∧ y.regs bSecBits = M ∧ y.regs bWidth = 2 ^ M := by
     wram_exec * [clog2CapCode]
-    refine WP.loop_invariant (T := 6) I
-      (fun u => (M - u.regs bSecBits) + if u.regs bOk = 0 then 1 else 0) ?_ ?_ ?_
-    · refine ⟨?_, ?_, Or.inl (by wram_simp)⟩
-      · wram_simp
-        exact Nat.zero_le _
-      · wram_simp
-        rfl
-    · intro v m ⟨hle, hpow, _⟩ hc
-      wram_simp at hle hpow
-      have hok0 : v bOk = 0 := by
-        simp only [Cond.holds_eq] at hc
-        wram_simp [h0] at hc
-        exact hc
+    wram_loop_invariant I measure
+      (fun u => (M - u.regs bSecBits) + if u.regs bOk = 0 then 1 else 0) cost 6 [h0]
+    · intro v m ⟨hle, hpow, _⟩ hok0
       have hfit_dbl : 2 ^ v bSecBits < target → Fits w (2 ^ v bSecBits + 2 ^ v bSecBits) :=
         fun hlt => htarg.elim (by omega) fun hf => by fits
       wram_exec * [hpow]
@@ -304,17 +294,10 @@ theorem clog2CapCode_execWithin {w w₀ target : ℕ} (hw₀ : 0 < w₀) (hw : 2
           by wram_simp [hok0, heqM]⟩
         wram_simp [heqM]
         exact le_rfl
-    · intro v m ⟨_, hpow, hok⟩ hnotc
-      wram_simp at hpow hok
-      have hok_ne : v bOk ≠ 0 := by
-        simp only [Cond.holds_eq] at hnotc
-        wram_simp [h0] at hnotc
-        exact hnotc
+    · intro v m ⟨_, hpow, hok⟩ hok_ne
       rcases hok with h | ⟨_, hMeq⟩
       · exact absurd h hok_ne
-      · refine ⟨?_, by wram_simp [hMeq], by wram_simp [hMeq, hpow]⟩
-        wram_simp
-        omega
+      · refine ⟨by omega, by wram_simp [hMeq], by wram_simp [hMeq, hpow]⟩
   exact ⟨y, hy.mono ht_le, hM, hW, hy.mem_eq (by decide), fun r h1' h2' h3' =>
     hy.regs_eq (by simp [clog2CapCode, Code.Preserves, Op.dest, Op.exactBin,
       h1'.symm, h2'.symm, h3'.symm])⟩
