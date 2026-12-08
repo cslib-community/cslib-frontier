@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.FewValues
+import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.OneWay
 
 /-! # Fenner, Fortnow, Naik and Rogers: Propositions Q and Q′ -/
 
@@ -98,3 +99,18 @@ register_result "ffnr-one-bit-many-bits" where
     which is the case of an oracle in P. The source states the equivalence for all k ≥ 0; it is \
     stated here for k ≥ 2, and for every k only the implication from Q′, because a total NPbV \
     function may have two values."
+
+register_result "ffnr-q-prime-no-one-way-permutations" where
+  title := "Under Q′ there are no one-way permutations"
+  topic := "structural complexity"
+  sources := [
+    { paper := FennerFortnowNaikRogers2003, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    Cslib.Complexity.PropositionQ'.not_oneWayPermutation
+  ]
+  review := .recorded
+  scope := "Proposition 9 (ii) of the 6 Nov 1995 version of the paper, for Q′ relative to an \
+    oracle in P (which includes the unrelativized statement) and the library's one-way \
+    permutations (negligible inversion against uniform PPT inverters); the source does not fix \
+    the notion, and the proof gives a deterministic polynomial-time inverse."
