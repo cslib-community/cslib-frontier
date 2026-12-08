@@ -22,13 +22,11 @@ of ones to the word of zeros. Counting from the word of `m` zeros enumerates the
 `m` in order of value (`Cslib.BitString.iterate_increment`), each reached at its value
 (`Cslib.BitString.iterate_increment_lsbValue`). Exhaustive searches in polynomial space enumerate
 their candidates in this way, storing only the current one.
-The same digit order drives a square-and-multiply fold with supplied multiplication.
 
 ## Main definitions
 
 * `Cslib.BitString.increment`: binary increment, least significant bit first.
 * `Cslib.BitString.lsbValue`: the value of a word, least significant bit first.
-* `Cslib.BitString.powStep`: a square-and-multiply step on the running power and accumulator.
 
 ## Main results
 
@@ -41,8 +39,6 @@ The same digit order drives a square-and-multiply fold with supplied multiplicat
   digits `Nat.bits n` of a number.
 * `Cslib.BitString.lsbValue_eq_foldr_bit`: `lsbValue` is a right fold of `Nat.bit`.
 * `Cslib.BitString.testBit_lsbValue`: binary digit `i` of `lsbValue w` is the bit `w[i]`.
-* `Cslib.BitString.map_foldl_powStep_snd`: folding the square-and-multiply step implements
-  exponentiation for any encoding whose multiplication decodes correctly.
 -/
 
 @[expose] public section
@@ -186,26 +182,5 @@ theorem lsbValue_eq_foldr_bit (w : List Bool) : lsbValue w = w.foldr Nat.bit 0 :
     cases i with
     | zero => simp
     | succ i => simp [Nat.testBit_bit_succ, testBit_lsbValue w i]
-
-/-- Square the running power and multiply the accumulator by that power when the bit is set.
-The first component is the power and the second is the accumulator. -/
-def powStep {α : Type*} (mul : α → α → α) (state : α × α) (bit : Bool) : α × α :=
-  (mul state.1 state.1, if bit then mul state.2 state.1 else state.2)
-
-/-- After reading little-endian bits, the decoded accumulator is multiplied by the decoded
-base raised to the value of those bits. The encoded multiplication need only be correct
-after decoding. -/
-theorem map_foldl_powStep_snd {α M : Type*} [Monoid M] {mul : α → α → α} (decode : α → M)
-    (hmul : ∀ a b, decode (mul a b) = decode a * decode b)
-    (word : List Bool) (power acc : α) :
-    decode (word.foldl (powStep mul) (power, acc)).2 =
-      decode acc * decode power ^ lsbValue word := by
-  induction word generalizing power acc with
-  | nil => simp [lsbValue]
-  | cons bit word ih =>
-    rw [List.foldl_cons, ih]
-    cases bit
-    · simp [powStep, hmul, lsbValue, pow_mul, pow_two]
-    · simp [powStep, hmul, lsbValue, pow_add, pow_mul, pow_two, mul_assoc]
 
 end Cslib.BitString

@@ -11698,6 +11698,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Probe
 public import CslibFrontier.Computability.WangTile.OfTM0
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.SegmentDecomposition
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.GeneralK
+public import CslibFrontier.Foundations.Data.BitString.Power
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Uhlig
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Incidence
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Relabel

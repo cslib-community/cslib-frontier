@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.Counter
+public import CslibFrontier.Foundations.Data.BitString.Power
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 public import Mathlib.GroupTheory.OrderOfElement
