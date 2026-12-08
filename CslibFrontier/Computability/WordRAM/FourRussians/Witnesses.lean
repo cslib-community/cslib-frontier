@@ -601,50 +601,37 @@ theorem popcountBitOp_nonAdaptiveFriendly : NonAdaptiveFriendly popcountBitOp :=
     hregS, hnwS, hregC, hnwC, fun L w x d hw _ hL hX => ?_⟩
   have hw' : max L (max r 2) ≤ w := by simpa [one_mul] using hw
   obtain ⟨y₁, hy₁, hyL, hyX, hyK, hyXchunks⟩ := pcSplitCode_exec hr hw' hL hX
+  have hchunk : ∀ (j : Fin r) (hx : y₁.regs (qX j) < 2 ^ y₁.regs (qK j)),
+      popcountBitOp (y₁.regs (qK j)) ⟨y₁.regs (qX j), hx⟩ = pcChunk L r x j := fun j _ => by
+    simp only [popcountBitOp]
+    rw [hyXchunks j, pcChunk]
+    split_ifs
+    · rfl
+    · rw [Nat.mod_eq_of_lt (pcLastChunk_lt hr x.isLt)]
   have hqueries : ∀ j : Fin r, ∃ _ : y₁.regs (qK j) ≤ L / r + (r - 1),
       ∃ hx : y₁.regs (qX j) < 2 ^ y₁.regs (qK j),
         Fits w (popcountBitOp (y₁.regs (qK j)) ⟨y₁.regs (qX j), hx⟩) := fun j => by
     have hcap : y₁.regs (qK j) ≤ L / r + (r - 1) := by
+      have := Nat.mod_lt L hr
       rw [hyK j]
-      split_ifs <;> have := Nat.mod_lt L hr
-      · omega
-      · omega
+      split_ifs <;> omega
     have hlt : y₁.regs (qX j) < 2 ^ y₁.regs (qK j) := by
       rw [hyK j, hyXchunks j]
       split_ifs
       · exact Nat.mod_lt _ (Nat.two_pow_pos _)
       · exact pcLastChunk_lt hr x.isLt
-    have hfit : popcountBitOp (y₁.regs (qK j)) ⟨y₁.regs (qX j), hlt⟩ ≤ L := by
-      have hmod_le : (y₁.regs (qX j) % 2 ^ y₁.regs (qK j)).bitIndices.length ≤ L := by
-        rw [hyK j, hyXchunks j]
-        have := pcChunk_le L r hr x j
-        dsimp only [pcChunk] at this
-        split_ifs
-        · rw [Nat.mod_mod]
-          simpa [*] using this
-        · simpa [*] using this
-      simpa [popcountBitOp, Nat.mod_eq_of_lt hlt] using hmod_le
-    exact ⟨hcap, hlt, hfit.trans_lt (Nat.lt_two_pow_self.trans_le
-      (Nat.pow_le_pow_right two_pos (by omega)))⟩
+    exact ⟨hcap, hlt, (hchunk j hlt ▸ pcChunk_le L r hr x j).trans_lt
+      (Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega)))⟩
   refine ⟨y₁, hy₁, hyL, hyX, hqueries, fun d₂ _ _ hd2 => ?_⟩
   have hsum_eq : (Finset.range r).sum (fun j =>
       if h : j < r then pcChunk L r x ⟨j, h⟩ else 0) = popcountBitOp L x := by
     rw [← popcount_chunks_eq x hr]
-    refine Finset.sum_congr rfl fun j hj => ?_
-    simp only [Finset.mem_range.mp hj, ↓reduceDIte, pcChunk]
-  have hd2_ans : ∀ j : Fin r, d₂.regs (qAns j) = pcChunk L r x j := fun j => by
-    obtain ⟨_, hxj, _⟩ := hqueries j
-    rw [hd2 j hxj]
-    simp only [Matrix.cons_val_zero, popcountBitOp]
-    rw [hyXchunks j, pcChunk]
-    split_ifs
-    · rfl
-    · rw [Nat.mod_eq_of_lt (pcLastChunk_lt hr x.isLt)]
+    exact Finset.sum_congr rfl fun j hj => by simp [Finset.mem_range.mp hj, pcChunk]
   have hpop_le : popcountBitOp L x ≤ L := by
     rw [popcountBitOp, ← Nat.mod_eq_of_lt x.isLt]
     exact popcount_mod_le L x.val
-  obtain ⟨y₂, hy₂, hy2_dst, _⟩ := pcCombineAux_exec hw' (pcChunk L r x)
-    d₂ hd2_ans r le_rfl (hsum_eq ▸ hpop_le)
+  obtain ⟨y₂, hy₂, hy2_dst, _⟩ := pcCombineAux_exec hw' (pcChunk L r x) d₂
+    (fun j => (hd2 j (hqueries j).2.1).trans (hchunk j _)) r le_rfl (hsum_eq ▸ hpop_le)
   exact ⟨y₂, hy₂, hy2_dst.trans hsum_eq⟩
 
 /-- `popcountBitOp` is lookup-table friendly, deduced directly from
