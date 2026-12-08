@@ -3744,6 +3744,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.ElementaryMove
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 public import CslibFrontier.Computability.Circuit.Fusion.DeMorgan
 public import CslibFrontier.Crypto.Computational.MLDSA.AmbientVerification
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.FewValues
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Infinitary
 public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot

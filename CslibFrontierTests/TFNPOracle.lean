@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.Refinement
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.FewValues
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-! Concrete clients for the search classes relative to an oracle. -/
@@ -60,6 +60,12 @@ example (A : Set (List Bool)) :
 example (A : Set (List Bool)) : answerRel A ∈ NPSVWithOracle A encBits :=
   ⟨FNPWithOracle_subset_NPMVWithOracle (answerRel_mem_FNPWithOracle A),
     fun _ _ _ h h' => h.trans h'.symm⟩
+
+open Classical in
+/-- The answer relation has one value at every instance, so it is in `NPkV` for every `k ≥ 1`. -/
+example (A : Set (List Bool)) : answerRel A ∈ NPkVWithOracle A encBits 1 :=
+  ⟨FNPWithOracle_subset_NPMVWithOracle (answerRel_mem_FNPWithOracle A),
+    fun x => ⟨{[decide (x ∈ A)]}, by simp, fun _ h => by simp [answerRel] at h; simp [h]⟩⟩
 
 end CslibFrontierTests.TFNPOracle
 

@@ -6,7 +6,7 @@ Authors: Christian Reitwiessner
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.Refinement
+import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.FewValues
 
 /-! # Fenner, Fortnow, Naik and Rogers: Propositions Q and Q′ -/
 
@@ -81,3 +81,20 @@ register_result "ffnr-npmv-tfnp-refinements" where
     journal version's numbering is not yet checked), stated relative to every oracle language; \
     the source is unrelativized, which is the case of an oracle in P. A refinement in TFNP is a \
     total relation in TFNP contained in the given one."
+
+register_result "ffnr-one-bit-many-bits" where
+  title := "Under Q′, total NP functions with a bounded number of values have refinements in PF"
+  topic := "structural complexity"
+  sources := [
+    { paper := FennerFortnowNaikRogers2003, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    Cslib.Complexity.PropositionQ'.polyTimeSelectable_of_NPkV,
+    Cslib.Complexity.propositionQ'_iff_NPkV
+  ]
+  review := .recorded
+  scope := "Theorem 7 of the 6 Nov 1995 version of the paper (the journal version's numbering is \
+    not yet checked), stated relative to every oracle language; the source is unrelativized, \
+    which is the case of an oracle in P. The source states the equivalence for all k ≥ 0; it is \
+    stated here for k ≥ 2, and for every k only the implication from Q′, because a total NPbV \
+    function may have two values."
