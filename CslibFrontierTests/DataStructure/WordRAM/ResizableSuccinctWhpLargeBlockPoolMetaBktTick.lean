@@ -156,23 +156,7 @@ theorem realizesBounded_bktTickThenCount :
     | exact ⟨bp, t, hval, hfr, hrep, hsi, hb_lt⟩
     | exact ⟨bp', hval, ft.symm ▸ hfr, hrep', hbt.1.core, hb_lt⟩
 
-private theorem ico_disj_list :
-    ∀ {rs : List (ℕ × ℕ)},
-      rs.Pairwise (fun x y => x.2 ≤ y.1) →
-      List.Pairwise Disjoint (rs.map fun x => Set.Ico x.1 x.2)
-  | [], _ => List.Pairwise.nil
-  | _ :: _, .cons h₀ hrest =>
-    List.Pairwise.cons
-      (fun _ hm => by
-        obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hm
-        exact Set.disjoint_left.mpr fun _ hx₁ hx₂ => by
-          have := h₀ y hy
-          simp only [Set.mem_Ico] at hx₁ hx₂
-          omega)
-      (ico_disj_list hrest)
-
-/-- Concrete `w = 12`, `bktStride = 16` layout exercising a demotion start boundary. -/
-@[expose] def demoteStartLayout : BlockPoolLayout :=
+private def demoteStartLayout : BlockPoolLayout :=
   { M := 2, K := 64, bktStride := 16, maxSlabs := 5, maxBlks := 6, ptrBits := 12, w := 12
     hdrBase := 0, bktMetaBase := 8, slabOfBase := 42, tailRingBase := 54, blkBase := 856,
     tailOwnerBase := 882 }
@@ -184,8 +168,11 @@ private theorem demoteStartLayout_valid : demoteStartLayout.Valid 12 := by
       BlockPoolLayout.slabOfReg, BlockPoolLayout.tailRingReg, BlockPoolLayout.blkReg,
       BlockPoolLayout.tailOwnerReg, BlockPoolLayout.reg, BlockPoolLayout.endOf,
       BlockPoolLayout.tailRingCap, packedWords]
-    exact ico_disj_list
-      (rs := [(0, 8), (8, 42), (42, 54), (54, 856), (856, 882), (882, 2932)]) (by decide)
+    change List.Pairwise Disjoint ([(0, 8), (8, 42), (42, 54), (54, 856), (856, 882),
+      (882, 2932)].map fun x : ℕ × ℕ => Set.Ico x.1 x.2)
+    rw [List.pairwise_map]
+    simp only [Set.Ico_disjoint_Ico]
+    decide
   · dsimp only [demoteStartLayout, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
     exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
 
@@ -203,9 +190,7 @@ private theorem demoteStartLayout_inFrontier {fr : ℕ} (hfr : 2932 ≤ fr) :
   · exact hlt ha (by decide)
   · exact hlt ha (by decide)
 
-/-- Abstract `BlockPoolState` at a demotion start boundary on bucket `1` (`q 1 = 1`, `r 1 = 224`,
-`actCode 1 = 0`, `unresLen = 3`). -/
-def demoteStartBP : BlockPoolState where
+private def demoteStartBP : BlockPoolState where
   M := 2
   K := 64
   maxSlabs := 5
@@ -417,9 +402,7 @@ private def demoteStartMem (a : ℕ) : ℕ :=
   else if a < 1330 then if (a - 882) % 2 = 0 then 1 else (a - 882) / 2
   else 0
 
-/-- Concrete WordRAM machine state encoding `demoteStartBP` plus caller sentinel `21 ↦ 13`
-under `demoteStartLayout`. -/
-def demoteStartState : Memory.State :=
+private def demoteStartState : Memory.State :=
   { mem := demoteStartMem, frontier := 3000 }
 
 private theorem demoteStartMem_lt (a : ℕ) : demoteStartMem a < 2 ^ 12 := by
@@ -613,29 +596,30 @@ private theorem demoteStart_bktTickOne_spec :
       Function.update]
     decide
 
-/-- Exercise `bktTickOneMetaProg` and `bktTickThenCountProg` at a concrete demotion start boundary
-(`demoteStartLayout`, `w = 12`) satisfying `BktTickOneMetaPre`, verifying job start and first
-step advance via resulting bucket metadata (`actCode`: `0 → 128 → 127`, `q`: `1 → 0`,
-`r`: `224 → 288`, `head`: `0 → 320`, `actBlk`: `0`, `bktCount`: `288`), `BlockPoolRep`,
-`BktMetaOtherFrame` caller-sentinel preservation (`21 ↦ 13`), and `1 ≤ memoryCost`. -/
+/-- Existence of a concrete demotion start-boundary fixture `(L, bp, s₀)` at `w = 12`,
+`bktStride = 16` satisfying `BktTickOneMetaPre 12 (L, 1) s₀`, verifying that
+`bktTickOneMetaProg` starts and advances the demotion job (`actCode`: `0 → 128 → 127`,
+`q`: `1 → 0`, `r`: `224 → 288`, `head`: `0 → 320`, `actBlk`: `0`, `bktCount`: `288`) while
+preserving `BlockPoolRep`, `BktMetaOtherFrame` caller sentinels (`21 ↦ 13`), `1 ≤ memoryCost`,
+and `bktTickThenCountProg` composition. -/
 theorem tick_demote_start_facts :
-    let s₁ := (Memory.spec 12).clientState demoteStartState
-      (bktTickOneMetaProg (demoteStartLayout, 1))
-    BktTickOneMetaPre 12 (demoteStartLayout, 1) demoteStartState ∧
-    Memory.WellFormed 12 s₁ ∧ s₁.frontier = 3000 ∧
-    BlockPoolRep demoteStartLayout (demoteStartBP.bktTickOne 1).1 s₁.mem ∧
-    (Memory.spec 12).clientResult demoteStartState (bktTickOneMetaProg (demoteStartLayout, 1)) =
-      (0, (0, 0)) ∧
-    demoteStartLayout.rdBktMeta s₁.mem 16 = 0 ∧
-    demoteStartLayout.rdBktMeta s₁.mem 17 = 288 ∧
-    demoteStartLayout.rdBktMeta s₁.mem 18 = 320 ∧
-    demoteStartLayout.rdBktMeta s₁.mem 19 = 127 ∧
-    demoteStartLayout.rdBktMeta s₁.mem 20 = 0 ∧
-    demoteStartLayout.BktMetaOtherFrame demoteStartState.mem s₁.mem ∧
-    demoteStartLayout.rdBktMeta s₁.mem 21 = 13 ∧
-    1 ≤ memoryCost (bktTickOneMetaProg (demoteStartLayout, 1)) demoteStartState ∧
-    (Memory.spec 12).clientResult demoteStartState
-      (bktTickThenCountProg (demoteStartLayout, 1)) = ((0, (0, 0)), 288) := by
+    ∃ (L : BlockPoolLayout) (bp : BlockPoolState) (s₀ : Memory.State),
+      L.M = 2 ∧ L.K = 64 ∧ L.bktStride = 16 ∧
+      bp.actCode 1 = 0 ∧ bp.q 1 = 1 ∧ bp.r 1 = 224 ∧
+      BktTickOneMetaPre 12 (L, 1) s₀ ∧
+      let s₁ := (Memory.spec 12).clientState s₀ (bktTickOneMetaProg (L, 1))
+      Memory.WellFormed 12 s₁ ∧ s₁.frontier = 3000 ∧
+      BlockPoolRep L (bp.bktTickOne 1).1 s₁.mem ∧
+      (Memory.spec 12).clientResult s₀ (bktTickOneMetaProg (L, 1)) = (0, (0, 0)) ∧
+      L.rdBktMeta s₁.mem 16 = 0 ∧
+      L.rdBktMeta s₁.mem 17 = 288 ∧
+      L.rdBktMeta s₁.mem 18 = 320 ∧
+      L.rdBktMeta s₁.mem 19 = 127 ∧
+      L.rdBktMeta s₁.mem 20 = 0 ∧
+      L.BktMetaOtherFrame s₀.mem s₁.mem ∧
+      L.rdBktMeta s₁.mem 21 = 13 ∧
+      1 ≤ memoryCost (bktTickOneMetaProg (L, 1)) s₀ ∧
+      (Memory.spec 12).clientResult s₀ (bktTickThenCountProg (L, 1)) = ((0, (0, 0)), 288) := by
   have hpre : BktTickOneMetaPre 12 (demoteStartLayout, 1) demoteStartState :=
     ⟨demoteStartBP, 16, demoteStartLayout_valid,
       demoteStartLayout_inFrontier (by decide : 2932 ≤ demoteStartState.frontier),
@@ -649,10 +633,12 @@ theorem tick_demote_start_facts :
   have hrc := (framedTriple_iff_realization.mp (readBktCountProg_framedTriple
     demoteStartLayout_valid (demoteStartLayout_inFrontier (ft ▸ by decide : 2932 ≤ _))
     hrep₁ (by decide : 1 < demoteStartLayout.M))).2.2.2
+  refine ⟨demoteStartLayout, demoteStartBP, demoteStartState,
+    rfl, rfl, rfl, rfl, rfl, rfl, hpre, ?_⟩
   rw [clientResult_width 12 (bktTickOneMetaProg (demoteStartLayout, 1)),
     clientState_width 12 (bktTickOneMetaProg (demoteStartLayout, 1)),
     clientResult_width 12 (bktTickThenCountProg (demoteStartLayout, 1))]
-  refine ⟨hpre, hw₁, ft, hrep₁, ?_, ?_, ?_, ?_, ?_, ?_, hbo, ?_,
+  refine ⟨hw₁, ft, hrep₁, ?_, ?_, ?_, ?_, ?_, ?_, hbo, ?_,
     memoryCost_bktTickOneMetaProg .., ?_⟩
   · simpa [hsw, encOptSwap] using hr
   · exact hq ▸ hrep₁.bkt_q 1 (by decide)
