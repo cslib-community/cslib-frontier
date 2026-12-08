@@ -265,6 +265,35 @@ class RestoredFileTests(Fixture):
         self.assertIsNone(c.trace_path("Elsewhere/Tool.lean", lib_dir, dirs))
         self.assertEqual(c.restored_files(self.root), ["src/tools/Tool.lean"])
 
+    def test_symlink_and_prefix_escapes_outside_root_are_rejected(self) -> None:
+        sibling = Path(str(self.root) + "-outside")
+        sibling.mkdir()
+        self.addCleanup(shutil.rmtree, sibling, True)
+        outside_file = sibling / "Secret.lean"
+        outside_file.write_text("def secret := 1\n", encoding="utf-8")
+
+        file_link = self.root / "Demo/Escape.lean"
+        file_link.symlink_to(outside_file)
+        with self.assertRaisesRegex(ValueError, "checkout-relative Lean source"):
+            c.restored_files(self.root, ["Demo/Escape.lean"])
+
+        dir_link = self.root / "Demo/OutsideDir"
+        dir_link.symlink_to(sibling)
+        with self.assertRaisesRegex(ValueError, "checkout-relative Lean source"):
+            c.restored_files(self.root, ["Demo/OutsideDir/Secret.lean"])
+
+        dangling = self.root / "Demo/Dangling.lean"
+        dangling.symlink_to(self.root / "Demo/DoesNotExist.lean")
+        with self.assertRaisesRegex(ValueError, "checkout-relative Lean source"):
+            c.restored_files(self.root, ["Demo/Dangling.lean"])
+
+        loop_a = self.root / "Demo/LoopA.lean"
+        loop_b = self.root / "Demo/LoopB.lean"
+        loop_a.symlink_to(loop_b)
+        loop_b.symlink_to(loop_a)
+        with self.assertRaisesRegex(ValueError, "checkout-relative Lean source"):
+            c.restored_files(self.root, ["Demo/LoopA.lean"])
+
 
 class MainTests(Fixture):
     def setUp(self) -> None:
@@ -453,7 +482,8 @@ class MainTests(Fixture):
         seen_lock = threading.Lock()
 
         class FakePopen:
-            def __init__(self_proc, cmd, *, cwd, env, text, stdout, stderr):
+            def __init__(self_proc, cmd, *, cwd, env, text, encoding, errors, stdout, stderr):
+                self.assertEqual((text, encoding, errors), (True, "utf-8", "replace"))
                 tmpdir = Path(env["TMPDIR"])
                 self.assertTrue(tmpdir.is_dir())
                 self.assertEqual(tmpdir.parent, Path(parent_tmp.name))
@@ -506,6 +536,28 @@ class MainTests(Fixture):
              redirect_stdout(io.StringIO()):
             self.assertEqual(c.main(["--files-from", str(scope)], self.root), 0)
         self.assertEqual(run.call_args.args, (self.root, "DemoTests/Client.lean"))
+
+    def test_elaborate_decodes_unicode_and_invalid_utf8_under_c_locale(self) -> None:
+        fake_bin = self.root / "fake-bin"
+        fake_bin.mkdir()
+        fake_lake = fake_bin / "lake"
+        fake_lake.write_text(
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            "sys.stdout.buffer.write('warning: ∀ x : ℕ, x → ⊢ ok\\n'.encode('utf-8') + b'bad:\\xff\\n')\n",
+            encoding="utf-8",
+        )
+        fake_lake.chmod(0o755)
+        env = {
+            **os.environ,
+            "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}",
+            "LC_ALL": "C",
+            "LANG": "C",
+        }
+        result = c.elaborate(self.root, "Demo/Base.lean", env=env)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("∀ x : ℕ, x → ⊢ ok", result.stdout)
+        self.assertIn("bad:\ufffd", result.stdout)
 
 
 class InterruptReadinessTests(ProcessAssertions, Fixture):
