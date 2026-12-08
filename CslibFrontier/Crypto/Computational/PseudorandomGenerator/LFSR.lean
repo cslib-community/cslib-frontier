@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
+public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Primitives.PRG.LFSR
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
@@ -47,6 +48,11 @@ is allowed, including the all-zero seed that [BonehShoup2023] excludes.
 * `Cslib.Crypto.PRG.LFSR.computableInPolyTime_wordGenerator`: the LFSR family is computable in
   polynomial time when its tap masks and output length are, so for a stretching `ℓ` security is
   the only condition of a pseudorandom generator that fails.
+* `Cslib.Crypto.PRG.LFSR.advantage_prg_rerunDistinguisher`: `rerunDistinguisher taps ℓ` achieves
+  exact advantage `1 / 2` in `prgRealGame` / `prgIdealGame` whenever `n < ℓ n`.
+* `Cslib.Crypto.PRG.LFSR.not_indistinguishableWithin_wordGenerator`: concrete
+  `Game.WithinTimeUpTo encBool ℓ` refutation against any bound whose polynomial-time slices fall
+  below `1 / 2` at some stretching parameter.
 
 ## References
 
@@ -185,5 +191,70 @@ theorem computableInPolyTime_wordGenerator {taps : ℕ → List Bool} {ℓ : ℕ
     simp only [wordGenerator, iterate_clock, List.nil_append]
   rw [h]
   exact hloop.fst'
+
+section Concrete
+
+open scoped NNReal
+
+/-- At every parameter `n` with `n < ℓ n`, `rerunDistinguisher taps ℓ` distinguishes `wordGenerator`
+from uniform words in `prgRealGame` / `prgIdealGame` with advantage `1 / 2`. -/
+theorem advantage_prg_rerunDistinguisher (taps : ℕ → List Bool) {ℓ : ℕ → ℕ} {n : ℕ}
+    (hℓ : n < ℓ n) :
+    Game.advantage
+      (ProbComp.eval (prgRealGame (wordGenerator taps ℓ) (rerunDistinguisher taps ℓ) n))
+      (ProbComp.eval (prgIdealGame ℓ (rerunDistinguisher taps ℓ) n)) = 1 / 2 := by
+  have hadv : (wordFamily (wordGenerator taps ℓ) ℓ n).advantage
+      (predictionTest ⟨n, hℓ⟩ (predictor (taps n) n n)) = 1 / 2 := by
+    rw [wordFamily_wordGenerator, advantage_predictionTest_predictor _ ⟨n, hℓ⟩ le_rfl]
+  have hfun : (fun bits : BitString (ℓ n) =>
+        ProbComp.eval (rerunDistinguisher taps ℓ n (List.ofFn bits))) =
+      predictionTest ⟨n, hℓ⟩ (predictor (taps n) n n) :=
+    funext (eval_rerunDistinguisher_ofFn taps hℓ)
+  rw [eval_prgRealGame, eval_prgIdealGame,
+    ← PRG.wordFamily_realExperiment (length_wordGenerator taps ℓ),
+    ← PRG.wordFamily_idealExperiment, hfun]
+  apply NNReal.coe_injective
+  rw [← Generator.advantage_eq_game, hadv]
+  norm_num
+
+private theorem exists_withinTimeUpTo_rerunDistinguisher {taps : ℕ → List Bool} {ℓ : ℕ → ℕ}
+    (hg : ComputableInPolyTime (wordGenerator taps ℓ) encBits encBits) :
+    ∃ T : ℕ → ℕ, PolynomiallyBounded T ∧
+      ∀ n, Game.WithinTimeUpTo encBool ℓ n (T n) (rerunDistinguisher taps ℓ) := by
+  obtain ⟨T₀, hT₀, hcomp⟩ := isPPT_iff_exists_polyBounded_computesInTime.mp
+    (isPPT_rerunDistinguisher hg)
+  obtain ⟨c, d, hle⟩ := hT₀.exists_le
+  have hℓpoly : PolynomiallyBounded ℓ :=
+    (PRG.polyTime_length hg (length_wordGenerator taps ℓ)).polynomiallyBounded
+  let T : ℕ → ℕ := fun n => c * (n + ℓ n + 1) ^ d
+  have hT : PolynomiallyBounded T :=
+    (PolynomiallyBounded.const c).mul
+      (((PolynomiallyBounded.id.add hℓpoly).add (.const 1)).pow d)
+  refine ⟨T, hT, fun n => ⟨T₀, fun m hm => ?_, hcomp⟩⟩
+  exact (hle (n, m)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
+
+/-- **Concrete `Game.WithinTimeUpTo` refutation for any polynomial-time LFSR family**: whenever
+`wordGenerator taps ℓ` is computable in polynomial time and every polynomially bounded time
+schedule `T` hits some stretching parameter `n` (`n < ℓ n`) with `ε n (T n) < 1 / 2` (in
+particular, any bound such as `t / 2 ^ n` when `n < ℓ n` eventually), `rerunDistinguisher taps ℓ`
+refutes `Game.IndistinguishableWithin _ _ (Game.WithinTimeUpTo encBool ℓ) ε`.
+
+Per `#5285` and `#11120`, `Game.WithinTimeUpTo` bounds halting step count on inputs of length at
+most `ℓ n` while leaving finite control and machine description size unbounded; here
+`rerunDistinguisher taps ℓ` is a single uniform `IsPPT` machine (`isPPT_rerunDistinguisher`). -/
+theorem not_indistinguishableWithin_wordGenerator {taps : ℕ → List Bool} {ℓ : ℕ → ℕ}
+    (hg : ComputableInPolyTime (wordGenerator taps ℓ) encBits encBits) {ε : ℕ → ℕ → ℝ≥0}
+    (hsmall : ∀ T : ℕ → ℕ, PolynomiallyBounded T → ∃ n, n < ℓ n ∧ ε n (T n) < 1 / 2) :
+    ¬ Game.IndistinguishableWithin
+        (fun A m => ProbComp.eval (prgRealGame (wordGenerator taps ℓ) A m))
+        (fun A m => ProbComp.eval (prgIdealGame ℓ A m))
+        (Game.WithinTimeUpTo encBool ℓ) ε := by
+  intro h
+  obtain ⟨T, hT, hw⟩ := exists_withinTimeUpTo_rerunDistinguisher hg
+  obtain ⟨n, hn, hlt⟩ := hsmall T hT
+  exact Game.IndistinguishableWithin.not_of_lt n (T n) (rerunDistinguisher taps ℓ) (hw n)
+    (by simpa only [advantage_prg_rerunDistinguisher taps hn] using hlt) h
+
+end Concrete
 
 end Cslib.Crypto.PRG.LFSR

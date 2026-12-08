@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Crypto.Primitives.PRG.Defs
 public import Mathlib.Data.Fin.Tuple.Take
+public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Game.Inversion
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
@@ -76,6 +77,8 @@ between tests and predictors are `Cslib.Crypto.PRG.nextBitPredictor` and
   advantage `ε` yields a predictor for some position with success probability `1 / 2 + ε / m`.
 * `Cslib.Crypto.PRG.Generator.advantage_predictionTest`: the test built from a predictor has the
   advantage of the predictor.
+* `Cslib.Crypto.PRG.Generator.guessingAdvantage_predictionExperiment_eq`: Attack Game 3.2's
+  real-valued `predictionAdvantage` equals `Game.guessingAdvantage`.
 
 The uniform next-bit theorem for strict-PPT adversaries is
 `Cslib.Crypto.pseudorandomGenerator_iff_nextBitUnpredictable`, with the random-position form
@@ -265,6 +268,16 @@ probability of guessing bit `i` correctly from `1 / 2`. -/
 noncomputable def Generator.predictionAdvantage (G : Generator Seed (Fin m → Bool))
     (i : Fin m) (predictor : Adversary (Fin i → Bool)) : ℝ :=
   |(G.predictionExperiment i predictor true).toReal - 1 / 2|
+
+/-- Attack Game 3.2's real-valued `predictionAdvantage` equals `Game.guessingAdvantage` on
+`G.predictionExperiment i predictor`. -/
+theorem Generator.guessingAdvantage_predictionExperiment_eq (G : Generator Seed (Fin m → Bool))
+    (i : Fin m) (predictor : Adversary (Fin i → Bool)) :
+    (Game.guessingAdvantage (G.predictionExperiment i predictor) : ℝ) =
+      G.predictionAdvantage i predictor := by
+  rw [Game.coe_guessingAdvantage]
+  dsimp only [Game.succProbability]
+  rw [ENNReal.coe_toNNReal_eq_toReal, Generator.predictionAdvantage]
 
 /-- Concrete unpredictability against admissible predictors
 [Boneh and Shoup, Definition 3.3 with an explicit error][BonehShoup2023]: every admissible predictor

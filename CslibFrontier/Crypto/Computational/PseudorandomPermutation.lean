@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
+public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
@@ -15,7 +16,6 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Finite
-import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.PRP.Finite
@@ -82,6 +82,7 @@ Every `StrongPRP` is also a `PRP` (`BlockCipher.StrongPRP.prp`).
 * `Cslib.Crypto.isOraclePPT_liftForwardDistinguisher`, `Cslib.Crypto.BlockCipher.StrongPRP.prp`:
   strong PRP security implies PRP security.
 * `Cslib.Crypto.advantage_prpIdealGame_prfIdealGame_le`,
+  `Cslib.Crypto.indistinguishableWithin_prpIdealGame_prfIdealGame`,
   `Cslib.Crypto.indistinguishable_prpIdealGame_prfIdealGame`: the ideal-experiment PRP/PRF switching
   lemma for randomized word-oracle adversaries ([BonehShoup2023], Attack Game 4.3 and Theorem 4.6).
 * `Cslib.Crypto.BlockCipher.prp_iff_indistinguishable_prpRealGame_prfIdealGame`: a block cipher
@@ -540,6 +541,21 @@ theorem advantage_prpIdealGame_prfIdealGame_le (blockLen : ℕ → ℕ)
     PRP.advantage_idealExperiment_prfIdealExperiment_le
       ((OracleCodec.bitString (blockLen n)).isQueryBounded_adapt hQ)
 
+/-- **Concrete `Game.WithinQueries` PRP/PRF switching bound** ([BonehShoup2023], Attack Game 4.3
+and Theorem 4.6): any word-oracle distinguisher making at most `q` queries on `[]` distinguishes a
+uniform permutation of `blockLen n`-bit blocks from a uniform random function on them with
+advantage at most `q.choose 2 / 2 ^ blockLen n`. This bound is information-theoretic in `q`. -/
+theorem indistinguishableWithin_prpIdealGame_prfIdealGame (blockLen : ℕ → ℕ) :
+    Game.IndistinguishableWithin
+      (fun adversary n => ProbComp.eval (prpIdealGame blockLen adversary n))
+      (fun adversary n => ProbComp.eval (prfIdealGame blockLen blockLen adversary n))
+      Game.WithinQueries
+      (fun n q => (q.choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ blockLen n)⁻¹) := by
+  intro n q adversary hq
+  rw [← NNReal.coe_le_coe]
+  simpa only [NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_inv, NNReal.coe_pow,
+    NNReal.coe_ofNat] using advantage_prpIdealGame_prfIdealGame_le blockLen adversary n q hq
+
 /-- Asymptotic PRP/PRF switching: when `(2 ^ blockLen n)⁻¹` is negligible, no oracle-PPT
 distinguisher tells a uniform permutation from a uniform random function on `blockLen n`-bit
 blocks. -/
@@ -548,11 +564,10 @@ theorem indistinguishable_prpIdealGame_prfIdealGame {blockLen : ℕ → ℕ}
     Game.Indistinguishable
       (fun adversary n => ProbComp.eval (prpIdealGame blockLen adversary n))
       (fun adversary n => ProbComp.eval (prfIdealGame blockLen blockLen adversary n))
-      (IsOraclePPT encBool) := by
-  refine Game.Indistinguishable.of_birthday_queryBounded_real 1 hneg fun n Q adversary hQ => ?_
-  simpa only [Nat.cast_one, one_mul, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_inv,
-    NNReal.coe_pow, NNReal.coe_ofNat] using
-    advantage_prpIdealGame_prfIdealGame_le blockLen adversary n Q hQ
+      (IsOraclePPT encBool) :=
+  Game.Indistinguishable.of_queryBounded _
+    (indistinguishableWithin_prpIdealGame_prfIdealGame blockLen)
+    fun _ hQ => hneg.polynomiallyBounded_mul hQ.choose_two
 
 /-- When `E.keyLen = id`, `E.prpRealGame` agrees in distribution with the PRF real game of `E`. -/
 theorem eval_prpRealGame_eq_eval_prfRealGame {E : BlockCipher} (hkey : E.keyLen = id)
