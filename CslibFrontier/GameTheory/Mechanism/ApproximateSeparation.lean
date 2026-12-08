@@ -333,13 +333,9 @@ theorem exists_additive_payment_iff (k : ℕ) (hk : 1 ≤ k) {c δ : ℝ} (hc : 
       linarith
     · intro t
       have ha := firstPayment_bounds k hk hc t.1
-      have hj : (t.2.val : ℝ) ≤ k := by
-        exact_mod_cast Nat.le_of_lt_succ t.2.isLt
-      have hb0 : 0 ≤ (t.2.val : ℝ) * c := mul_nonneg (Nat.cast_nonneg _) hc
-      have hb1 := mul_le_mul_of_nonneg_right hj hc
       apply (abs_le.mpr ?_).trans hδ
       dsimp only [D]
-      constructor <;> nlinarith
+      constructor <;> cast_nlinarith [Nat.le_of_lt_succ t.2.isLt]
 
 /-- No constant below two bounds the additive-payment repair radius by the joint-payment
 radius uniformly, even for finite type spaces and exactly implementable component allocations.

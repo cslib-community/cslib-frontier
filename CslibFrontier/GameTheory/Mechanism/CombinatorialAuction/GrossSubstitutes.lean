@@ -622,9 +622,8 @@ theorem IsEpsWalrasianEquilibrium.welfare_le {N M : Type*} [Fintype N] [Fintype 
     welfare v b - (Fintype.card M : ℝ) * ε ≤ welfare v a := by
   have hdisj_b : Set.PairwiseDisjoint (univ : Finset N) b.bundle :=
     fun i₁ _ i₂ _ hne => b.disjoint hne
-  have hcard_le : (∑ i : N, ((b.bundle i).card : ℝ)) ≤ (Fintype.card M : ℝ) := by
-    exact_mod_cast (card_biUnion hdisj_b).symm.le.trans (card_le_univ (univ.biUnion b.bundle))
-  linarith [heq.welfare_sub_sum_card_le hε b, mul_le_mul_of_nonneg_right hcard_le hε]
+  cast_nlinarith [heq.welfare_sub_sum_card_le hε b,
+    (card_biUnion hdisj_b).symm.le.trans (card_le_univ (univ.biUnion b.bundle))]
 
 /-- When comparing against an allocation `b` that assigns each bidder at most one item
 (`∀ i, (b.bundle i).card ≤ 1`, as in unit-demand environments), the `|N| * ε` bound printed in

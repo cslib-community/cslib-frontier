@@ -1103,24 +1103,14 @@ private theorem sum_price_le_eligible_rev_add {N M : Type*} [Fintype N] [Decidab
           have hih := ih ℬ'.card hℬ'_lt ℬ' rfl hℬ'_disj hℬ'_pos
           have hsum' : ∑ R ∈ ℬ', st.price R = st.price (S₁ ∪ S₂) + ∑ R ∈ ℬ₀, st.price R :=
             sum_insert hu_notMem
-          have hcast : ((ℬ'.card - 1 : ℕ) : ℝ) + 1 = ((ℬ.card - 1 : ℕ) : ℝ) := by
-            have : (ℬ'.card - 1) + 1 = ℬ.card - 1 := by omega
-            exact_mod_cast this
-          have herr_eq :
-              2 * ((ℬ'.card - 1 : ℕ) : ℝ) * ε + 2 * ε = 2 * ((ℬ.card - 1 : ℕ) : ℝ) * ε := by
-            rw [← hcast]
-            ring
-          linarith
+          have hcard : (ℬ'.card - 1) + 1 = ℬ.card - 1 := by omega
+          cast_nlinarith
         · -- Subcase: `p(S₁ ∪ S₂) = 0`; drop both `S₁` and `S₂` (`card` drops by `2`).
           have hpu0 : st.price (S₁ ∪ S₂) = 0 := le_antisymm (not_lt.1 hpu) (hst.price_nonneg _)
           have hℬ₀_lt : ℬ₀.card < n := by omega
           have hih := ih ℬ₀.card hℬ₀_lt ℬ₀ rfl hℬ₀_disj hℬ₀_pos
-          have hcast : ((ℬ₀.card - 1 : ℕ) : ℝ) + 1 ≤ ((ℬ.card - 1 : ℕ) : ℝ) := by
-            have : (ℬ₀.card - 1) + 1 ≤ ℬ.card - 1 := by omega
-            exact_mod_cast this
-          have herr : 2 * (((ℬ₀.card - 1 : ℕ) : ℝ) + 1) * ε ≤ 2 * ((ℬ.card - 1 : ℕ) : ℝ) * ε :=
-            mul_le_mul_of_nonneg_right (by linarith) hε
-          linarith
+          have hcard : (ℬ₀.card - 1) + 1 ≤ ℬ.card - 1 := by omega
+          cast_nlinarith
 
 /-- **Exercise 11.7 (`ε`-welfare bound)** ([BlumrosenNisan2007], p. 299): for superadditive
 valuations (`∀ i, IsSuperadditive (v i)`) with `∀ i, 0 ≤ v i ∅` and bid increment `0 < ε`, the

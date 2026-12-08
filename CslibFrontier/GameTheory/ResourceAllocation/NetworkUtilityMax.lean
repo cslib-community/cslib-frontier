@@ -210,14 +210,13 @@ theorem uniform_modulus_of_strictAntiOn {f : ℝ → ℝ} (hf : StrictAntiOn f (
           Nat.floor_le (div_nonneg (mul_nonneg ha.1 hNr.le) hX_pos.le)
         have hcalc : grid (k + 1) ≤ a + 2 * X / (N : ℝ) := by
           dsimp only [grid, k]
-          push_cast
           have h1 : ((Nat.floor (a * (N : ℝ) / X) : ℝ) + 1 + 1) * X / (N : ℝ) ≤
               (a * (N : ℝ) / X + 2) * X / (N : ℝ) := by
             apply div_le_div_of_nonneg_right _ hNr.le
             nlinarith
           have h2 : (a * (N : ℝ) / X + 2) * X / (N : ℝ) = a + 2 * X / (N : ℝ) := by
             field_simp [hX_pos.ne', hNr.ne']
-          linarith
+          cast_linarith
         linarith
       have hk_lt_N : k < N := by
         have hlt : grid (k + 1) < grid N := by

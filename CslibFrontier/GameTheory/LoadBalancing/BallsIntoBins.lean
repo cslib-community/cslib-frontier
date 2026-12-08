@@ -655,8 +655,7 @@ theorem ballsIntoBins_tail_ge_half_of_one_le {n B d : ℕ} [NeZero B]
       _ = (∑ A ∈ good, w) * ((B : ℝ) * p + (B : ℝ) * ((B : ℝ) - 1) * q) := by rw [hEY2]
   have hq_le : q ≤ p ^ 2 := pair_prob_le_sq_single_prob hB hd h2d
   have hEY2_le : (B : ℝ) * p + (B : ℝ) * ((B : ℝ) - 1) * q ≤ 2 * ((B : ℝ) * p) ^ 2 := by
-    have hB1_nn : 0 ≤ (B : ℝ) - 1 := by
-      linarith [(Nat.one_le_cast.mpr (NeZero.pos B) : (1 : ℝ) ≤ B)]
+    have hB1_nn : 0 ≤ (B : ℝ) - 1 := by cast_linarith [NeZero.pos B]
     have hq_term : (B : ℝ) * ((B : ℝ) - 1) * q ≤ ((B : ℝ) * p) ^ 2 := by
       linarith [mul_le_mul_of_nonneg_left hq_le (mul_nonneg hB_pos.le hB1_nn),
         mul_nonneg hB_pos.le (sq_nonneg p)]

@@ -342,11 +342,10 @@ private theorem young_nat_pow {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (d : ℕ
     have hmon := pow_sub_mul_sub_nonneg ha hb (k + 1)
     have hdiff : 0 ≤ b * (a ^ (k + 1) + (k : ℝ) * b ^ (k + 1) - ((k : ℝ) + 1) * a * b ^ k) :=
       mul_nonneg hb (by linarith)
-    push_cast
     have hid : a ^ (k + 2) + ((k : ℝ) + 1) * b ^ (k + 2) - ((k : ℝ) + 2) * a * b ^ (k + 1) =
         b * (a ^ (k + 1) + (k : ℝ) * b ^ (k + 1) - ((k : ℝ) + 1) * a * b ^ k) +
         (a ^ (k + 1) - b ^ (k + 1)) * (a - b) := by ring
-    linarith
+    cast_linarith
 
 private theorem add_pow_weighted_bound {x z φ : ℝ} (hx : 0 ≤ x) (hz : 0 ≤ z) (hφ : 0 ≤ φ) :
     ∀ m : ℕ, φ ^ m * (x + z) ^ (m + 1) ≤
@@ -521,15 +520,14 @@ theorem mul_add_one_sq_le_quadraticSmooth (y z : ℕ) :
   rcases eq_or_ne y 0 with rfl | hy0
   · simp only [Nat.cast_zero, zero_mul]; positivity
   rcases eq_or_ne y 1 with rfl | hy1
-  · push_cast
-    have hfac : 0 ≤ ((z : ℝ) - 2) * ((z : ℝ) - 3) := by
+  · have hfac : 0 ≤ ((z : ℝ) - 2) * ((z : ℝ) - 3) := by
       rcases (by omega : z ≤ 2 ∨ 3 ≤ z) with hz2 | hz3
       · cast_nlinarith only [hz2]
       · cast_nlinarith only [hz3]
     have hpos : (0 : ℝ) ≤ 7 * (z : ℝ) + 16 := by positivity
     have hid : 19 * (115 / 19 * (1 : ℝ) ^ 3 + 7 / 19 * (z : ℝ) ^ 3 - 1 * ((z : ℝ) + 1) ^ 2) =
         ((z : ℝ) - 2) * ((z : ℝ) - 3) * (7 * (z : ℝ) + 16) := by ring
-    nlinarith [mul_nonneg hfac hpos]
+    cast_nlinarith [mul_nonneg hfac hpos]
   have hstep : 4 * ((y : ℝ) * ((z : ℝ) + 1) ^ 2) ≤ (y : ℝ) * (2 * (z : ℝ) + y) ^ 2 := by
     have hle : 2 * ((z : ℝ) + 1) ≤ 2 * (z : ℝ) + y := by cast_linarith only [show 2 ≤ y by omega]
     have := pow_le_pow_left₀ (by positivity) hle 2
@@ -556,15 +554,12 @@ theorem isSmooth_quadratic (h : C.HasPolynomialLatencies 2) :
   obtain ⟨c, hc, hl⟩ := h
   rw [hl, hl, hl]
   simp only [sum_range_succ, sum_range_zero, zero_add, pow_zero, pow_one]
-  push_cast
   have hlin : (y : ℝ) * ((z : ℝ) + 1) ≤ 115 / 19 * (y : ℝ) ^ 2 + 7 / 19 * (z : ℝ) ^ 2 := by
     rcases eq_or_ne y 0 with rfl | hy0
     · simp only [Nat.cast_zero, zero_mul]; positivity
     · cast_nlinarith only [Nat.one_le_iff_ne_zero.2 hy0, sq_nonneg (7 * (z : ℝ) - (19 / 2) * y)]
-  nlinarith [mul_le_mul_of_nonneg_left hlin (hc e 1),
-    mul_le_mul_of_nonneg_left (mul_add_one_sq_le_quadraticSmooth y z) (hc e 2),
-    mul_nonneg (hc e 0) (Nat.cast_nonneg (α := ℝ) y),
-    mul_nonneg (hc e 0) (Nat.cast_nonneg (α := ℝ) z)]
+  cast_nlinarith [mul_le_mul_of_nonneg_left hlin (hc e 1),
+    mul_le_mul_of_nonneg_left (mul_add_one_sq_le_quadraticSmooth y z) (hc e 2), hc e 0]
 
 /-- **Exact robust price of anarchy `115 / 12` for quadratic congestion games**
 ([AlandDumraufGairingMonienSchoppmann2006], extended to coarse correlated equilibria via

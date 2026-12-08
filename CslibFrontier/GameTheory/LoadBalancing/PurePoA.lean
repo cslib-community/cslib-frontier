@@ -130,7 +130,7 @@ theorem IsIdentical.makespan_le_of_isPureNash {G : LoadBalancingGame ι M} (hId 
   set S : Finset ι := univ.filter fun i => A i = jstar
   have hload_S : G.load A jstar = ∑ i ∈ S, G.weight i := by
     rw [G.load_eq_sum_div, hId jstar, div_one]
-  by_cases hcard : #S ≤ 1
+  rcases le_or_gt #S 1 with hcard | hcard
   · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hcard with h0 | h1
     · rw [← hjstar, hload_S, card_eq_zero.mp h0, sum_empty]
       exact mul_nonneg (by positivity) G.optMakespan_nonneg
@@ -142,9 +142,8 @@ theorem IsIdentical.makespan_le_of_isPureNash {G : LoadBalancingGame ι M} (hId 
   · obtain ⟨i₀, hi₀S, hi₀min⟩ := exists_min_image S G.weight (card_pos.mp (by omega))
     -- Since `#S ≥ 2` and `i₀` has minimum weight on `jstar`, `2 * weight i₀ ≤ load A jstar`.
     have h2w : 2 * G.weight i₀ ≤ G.load A jstar := by
-      have h2S : (2 : ℝ) ≤ #S := Nat.ofNat_le_cast.mpr (by omega)
       rw [hload_S]
-      calc 2 * G.weight i₀ ≤ (#S : ℝ) * G.weight i₀ := by nlinarith [G.weight_nonneg i₀]
+      calc 2 * G.weight i₀ ≤ (#S : ℝ) * G.weight i₀ := by cast_nlinarith [G.weight_nonneg i₀]
         _ = ∑ _i ∈ S, G.weight i₀ := by simp
         _ ≤ ∑ i ∈ S, G.weight i := sum_le_sum fun i hi => hi₀min i hi
     have hbound := hId.card_mul_load_sub_le_card_mul_optMakespan hA (mem_filter.mp hi₀S).2
@@ -407,7 +406,7 @@ theorem makespan_le_goldenRatio_mul_optMakespan (G : LoadBalancingGame ι (Fin 2
   have hload_S : s * G.load A jstar = ∑ i ∈ S, G.weight i := G.speed_mul_load A jstar
   have hopt_nn : 0 ≤ G.optMakespan := G.optMakespan_nonneg
   rw [← hjstar]
-  by_cases hcard : #S ≤ 1
+  rcases le_or_gt #S 1 with hcard | hcard
   · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hcard with h0 | h1
     · have hl0 : G.load A jstar = 0 :=
         (mul_eq_zero.mp (by rw [hload_S, card_eq_zero.mp h0, sum_empty])).resolve_left hs.ne'
@@ -442,9 +441,8 @@ theorem makespan_le_goldenRatio_mul_optMakespan (G : LoadBalancingGame ι (Fin 2
     obtain ⟨i₀, hi₀S, hi₀min⟩ := exists_min_image S G.weight (card_pos.mp (by omega))
     have hAi₀ : A i₀ = jstar := (mem_filter.mp hi₀S).2
     have h2w : 2 * G.weight i₀ ≤ s * G.load A jstar := by
-      have h2S : (2 : ℝ) ≤ #S := Nat.ofNat_le_cast.mpr (by omega)
       rw [hload_S]
-      calc 2 * G.weight i₀ ≤ (#S : ℝ) * G.weight i₀ := by nlinarith [G.weight_nonneg i₀]
+      calc 2 * G.weight i₀ ≤ (#S : ℝ) * G.weight i₀ := by cast_nlinarith [G.weight_nonneg i₀]
         _ = ∑ _i ∈ S, G.weight i₀ := by simp
         _ ≤ ∑ i ∈ S, G.weight i := sum_le_sum fun i hi => hi₀min i hi
     have hNE := (G.isPureNash_iff A).mp hA i₀ jother (hAi₀ ▸ hjne)

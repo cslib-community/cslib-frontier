@@ -388,9 +388,7 @@ theorem isPairwiseStable_top {α : ℝ} (hα₀ : 0 ≤ α) (hα : α ≤ 1) :
       have hv1 : (⊤ : SimpleGraph V).dist u v = 1 := dist_eq_one_iff_adj.mpr hadj
       have hv2 : 2 ≤ G'.dist u v :=
         (hr' v).one_lt_dist_of_ne_of_not_adj hadj.ne (by simp [G', deleteEdges_adj])
-      have hvR : (((⊤ : SimpleGraph V).dist u v : ℝ)) + 1 ≤ (G'.dist u v : ℝ) := by
-        rw [hv1]; exact_mod_cast hv2
-      linarith
+      cast_linarith
     nlinarith
 
 /-- **Bilateral price of stability is `1` for all `α ≥ 0`** ([TardosWexler2007], Section 19.5.1,
@@ -556,9 +554,7 @@ theorem IsPairwiseStable.socialCost_le_three_mul_diam_mul {α : ℝ} (hα₀ : 0
     simp only [hdeg_split, sum_add_distrib, Nat.cast_add, mul_add]
     have hbrR : α * ((∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
         2 * α * (Fintype.card V - 1 : ℕ) := by
-      have hcast : ((∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
-          2 * ((Fintype.card V - 1 : ℕ) : ℝ) := by exact_mod_cast hbr_sum
-      nlinarith
+      cast_nlinarith
     have hnbR : α * ((∑ u : V, #{ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
         (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
       rw [Nat.cast_sum, mul_sum]
@@ -619,12 +615,7 @@ private theorem sum_dist_sub_addEdge_ge {G : SimpleGraph V} (hc : G.Connected)
       ∑ w : V, (addEdge G x y).dist x w = ∑ w : V, G.dist x w := by
     rw [← sum_add_distrib]
     exact sum_congr rfl fun w _ => Nat.sub_add_cancel ((hc x w).dist_anti hle)
-  have hsubR : (((G.dist x y / 2) * (G.dist x y - G.dist x y / 2) : ℕ) : ℝ) ≤
-      ((∑ w : V, (G.dist x w - (addEdge G x y).dist x w) : ℕ) : ℝ) := by exact_mod_cast hnat
-  have hsumR : ((∑ w : V, (G.dist x w - (addEdge G x y).dist x w) : ℕ) : ℝ) +
-      ∑ w : V, ((addEdge G x y).dist x w : ℝ) = ∑ w : V, (G.dist x w : ℝ) := by
-    exact_mod_cast hsum_eq
-  linarith
+  cast_linarith
 
 /-- **Bilateral Theorem 19.5 (sharp diameter bound `√(4α + 1)`)** ([TardosWexler2007],
 Exercise 19.8, p. 513): every connected pairwise stable network (`α ≥ 0`) has diameter at most

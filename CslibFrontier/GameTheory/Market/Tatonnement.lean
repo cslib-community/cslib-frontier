@@ -754,9 +754,8 @@ noncomputable def tatonnementMu (n : ℕ) (η δ : ℝ) : ℝ :=
 private theorem pow_one_add_div_six_lt {n : ℕ} (hn : 1 ≤ n) {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) :
     (1 + ε / (6 * (n : ℝ))) ^ (n - 1) < 1 + ε / 3 := by
   have hn_pos : (0 : ℝ) < n := Nat.cast_pos.2 hn
-  have hn1 : (1 : ℝ) ≤ n := Nat.one_le_cast.2 hn
   set x := ε / (6 * (n : ℝ))
-  have hx_le : x ≤ 1 / 6 := (div_le_div_iff₀ (by positivity) (by positivity)).2 (by linarith)
+  have hx_le : x ≤ 1 / 6 := (div_le_div_iff₀ (by positivity) (by positivity)).2 (by cast_linarith)
   have hnx : ((n - 1 : ℕ) : ℝ) * x < ε / 6 :=
     (mul_lt_mul_of_pos_right (Nat.cast_lt.2 (Nat.sub_lt hn one_pos)) (by positivity)).trans_eq
       (by dsimp only [x]; field_simp [hn_pos.ne'])

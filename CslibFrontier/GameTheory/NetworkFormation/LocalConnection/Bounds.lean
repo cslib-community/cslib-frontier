@@ -425,13 +425,11 @@ theorem IsPureNash.socialCost_le_four_thirds_mul_of_lt_two {α : ℝ} (hα₀ : 
       have hc := hs.connected
       have heq := (networkCost_eq_iff_diam_le_two (α := α) hc.preconnected).mpr
         (hs.dist_le_two_of_lt_two hα₀ hα)
-      have hm_ge : ((Fintype.card V - 1 : ℕ) : ℝ) ≤ ((formedGraph s).edgeSet.ncard : ℝ) :=
-        Nat.cast_le.mpr hc.card_sub_one_le_ncard_edgeSet
       have hle_star : socialCost α s ≤ socialCost α (starCenterProfile r) := by
         rw [hs.socialCost_eq_networkCost hα₀, heq,
           (noDoubleEdges_starCenterProfile r).socialCost_eq_networkCost,
           formedGraph_starCenterProfile, networkCost_starGraph_eq_diam_form]
-        nlinarith
+        cast_nlinarith [hc.card_sub_one_le_ncard_edgeSet]
       exact hle_star.trans (socialCost_starCenterProfile_lt_four_thirds_mul hα1 hα.le hV r hc').le
 
 /-- **`PoA ≤ 4 / 3` for `0 ≤ α < 2`** (extended, for all strategy profiles `s'`). -/
@@ -567,10 +565,8 @@ theorem IsPureNash.socialCost_le_five_mul_of_isTree [DecidableEq V] {α : ℝ} (
                   sum_le_sum hpt
           have hmul : (S.card : ℝ) * (((formedGraph s).dist u c : ℝ) - 1) ≤ α :=
             hsum_ge.trans (sum_dist_sub_addLink_le hα₀ hs u c S)
-          have huc_pos : (1 : ℝ) ≤ (formedGraph s).dist u c :=
-            Nat.one_le_cast.mpr (hT.connected.pos_dist_of_ne huc)
           rw [← sub_le_iff_le_add', le_div_iff₀ hn_pos]
-          nlinarith
+          cast_nlinarith [hT.connected.pos_dist_of_ne huc]
       have hsum_uc : ∑ u : V, ((formedGraph s).dist u c : ℝ) ≤
           ((Fintype.card V - 1 : ℕ) : ℝ) * (1 + 2 * α / (Fintype.card V : ℝ)) :=
         sum_le_card_sub_one_mul (by simp) hdist_c
@@ -795,14 +791,12 @@ theorem IsPureNash.socialCost_le_three_mul_sub_one_of_dist_le {α : ℝ} (hα₀
           · exact absurd h2.2.1 (hnd h1.2.1)
       have hsum_dev := sum_le_sum fun u (_ : u ∈ univ) => hdev_bound u
       simp only [← mul_sum, sum_sub_distrib, sum_const, card_univ, nsmul_eq_mul] at hsum_dev
-      have hkeepR : ∑ u : V, ((keep u).neighbors.card : ℝ) ≤ (Fintype.card V - 1 : ℕ) := by
-        exact_mod_cast hsum_keep
       have hprod_nn : 0 ≤ α * ((Fintype.card V - 1 : ℕ) : ℝ) := by positivity
       have hmul_low := mul_le_mul_of_nonneg_left hlow_s' h3d
       rw [socialCost_def]
       simp_rw [playerCost_def, sum_add_distrib, ← mul_sum]
       dsimp only [H] at hdist_total
-      nlinarith
+      cast_nlinarith
 
 /-- **Tightened Lemma 19.4 (real-valued, diameter `d ≥ 1`)** ([TardosWexler2007], Lemma 19.4,
 pp. 491–492): strengthens `LocalConnection`'s `3d` realization of Lemma 19.4's `O(d)` bound to
