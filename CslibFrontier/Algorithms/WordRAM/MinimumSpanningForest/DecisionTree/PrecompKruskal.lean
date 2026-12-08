@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Data.Nat.Choose.Basic
 
@@ -578,29 +579,15 @@ private theorem dtFillAllPairsProg_core {w arrA arrB numV : ℕ} {s : Memory.Sta
         refine Memory.FramedTriple.write_bind_of_mem (by dsimp only; omega) (by fits)
           (Set.mem_union_right _ ⟨by omega, by omega⟩) ?_
         refine Memory.FramedTriple.pure ⟨rfl, hitfr, fun k hk1 hk2 => ?_⟩
-        dsimp only
         by_cases hki : k < b.choose 2 + i
-        · have hne1 : arrA + k ≠ arrB + iacc := by rcases hdisj with h | h <;> omega
-          have hne2 : arrA + k ≠ arrA + iacc := by omega
-          have hne3 : arrB + k ≠ arrB + iacc := by omega
-          have hne4 : arrB + k ≠ arrA + iacc := by rcases hdisj with h | h <;> omega
-          rw [Function.update_of_ne hne1, Function.update_of_ne hne2,
-            Function.update_of_ne hne3, Function.update_of_ne hne4]
+        · update_simp
           exact hiprev k hki hk2
         · have hkeq : k = b.choose 2 + i := by omega
           have hget := getElem_allPairs_pairIdx (r := numV)
             (a := ⟨i, by omega⟩) (b := ⟨b, hb⟩) hi
           have hpidx : pairIdx i b = b.choose 2 + i := by
             rw [pairIdx, Nat.choose_two_right, Nat.mul_comm]
-          have hne_ab : arrA + k ≠ arrB + iacc := by rcases hdisj with h | h <;> omega
-          have heqA : (Function.update (Function.update it.mem (arrA + iacc) i)
-              (arrB + iacc) b) (arrA + k) = i := by
-            rw [hkeq, ← hiacc, Function.update_of_ne (by rcases hdisj with h | h <;> omega),
-              Function.update_self]
-          have heqB : (Function.update (Function.update it.mem (arrA + iacc) i)
-              (arrB + iacc) b) (arrB + k) = b := by
-            rw [hkeq, ← hiacc]; exact Function.update_self _ _ _
-          rw [heqA, heqB]
+          update_simp
           have hc1 := congrArg (fun p : Fin numV × Fin numV => p.1.val) hget
           have hc2 := congrArg (fun p : Fin numV × Fin numV => p.2.val) hget
           dsimp only at hc1 hc2
@@ -943,43 +930,18 @@ private theorem dtDecodeMaskProg_core {w r0 r0PairA r0PairB edgeU edgeV edgePair
           (hmax.of_le (by omega)) (Set.mem_union_right _ ⟨by omega, by omega⟩) ?_
         refine Memory.FramedTriple.pure ⟨rfl, ?_, htfr, fun j hj => ?_⟩
         · rw [hpref_step]; simp [htb, hacc]
-        · dsimp only
-          simp only [hpref_step, htb, ↓reduceIte] at hj ⊢
+        · simp only [hpref_step, htb, ↓reduceIte] at hj ⊢
           by_cases hjk : j < (maskPrefixPairs r0 mask k).length
           · rw [List.getElem_append_left hjk]
-            have hne1 : edgeU + j ≠ edgePair + sacc := by rcases hdup with h | h <;> omega
-            have hne2 : edgeU + j ≠ edgeV + sacc := by rcases hduv with h | h <;> omega
-            have hne3 : edgeU + j ≠ edgeU + sacc := by omega
-            have hne4 : edgeV + j ≠ edgePair + sacc := by rcases hdvp with h | h <;> omega
-            have hne5 : edgeV + j ≠ edgeV + sacc := by omega
-            have hne6 : edgeV + j ≠ edgeU + sacc := by rcases hduv with h | h <;> omega
-            have hne7 : edgePair + j ≠ edgePair + sacc := by omega
-            have hne8 : edgePair + j ≠ edgeV + sacc := by rcases hdvp with h | h <;> omega
-            have hne9 : edgePair + j ≠ edgeU + sacc := by rcases hdup with h | h <;> omega
-            rw [Function.update_of_ne hne1, Function.update_of_ne hne2,
-              Function.update_of_ne hne3, Function.update_of_ne hne4,
-              Function.update_of_ne hne5, Function.update_of_ne hne6,
-              Function.update_of_ne hne7, Function.update_of_ne hne8,
-              Function.update_of_ne hne9]
+            update_simp
             exact hprev j hjk
           · have hje : j = (maskPrefixPairs r0 mask k).length := by
               rw [List.length_append, List.length_singleton] at hj; omega
             subst hje
             rw [List.getElem_append_right le_rfl]
             simp only [Nat.sub_self, List.getElem_singleton, ← hacc]
-            have hu_eq : (Function.update (Function.update (Function.update t.mem
-                (edgeU + sacc) (t.mem (r0PairA + k))) (edgeV + sacc) (t.mem (r0PairB + k)))
-                (edgePair + sacc) k) (edgeU + sacc) = t.mem (r0PairA + k) := by
-              rw [Function.update_of_ne (by rcases hdup with h | h <;> omega),
-                Function.update_of_ne (by rcases hduv with h | h <;> omega),
-                Function.update_self]
-            have hv_eq : (Function.update (Function.update (Function.update t.mem
-                (edgeU + sacc) (t.mem (r0PairA + k))) (edgeV + sacc) (t.mem (r0PairB + k)))
-                (edgePair + sacc) k) (edgeV + sacc) = t.mem (r0PairB + k) := by
-              rw [Function.update_of_ne (by rcases hdvp with h | h <;> omega),
-                Function.update_self]
-            rw [hu_eq, hv_eq, Function.update_self, hpa, hpb,
-              pairIdx_getElem_allPairs (by rw [length_allPairs]; exact hk)]
+            update_simp
+            rw [hpa, hpb, pairIdx_getElem_allPairs (by rw [length_allPairs]; exact hk)]
             exact ⟨rfl, rfl, rfl⟩
       · intro hbit
         have htb : mask.testBit k = false :=

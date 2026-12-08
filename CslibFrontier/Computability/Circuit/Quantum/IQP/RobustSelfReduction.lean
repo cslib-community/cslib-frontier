@@ -25,6 +25,7 @@ import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Pi
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -552,17 +553,6 @@ theorem berlekampWelch_permanent_selfReduction_two_thirds {p n : ℕ} [Fact p.Pr
 
 /-! ### 3. Quadratic and Cubic Ising Partition Function Self-Reduction over `ZMod p` -/
 
-/-- Helper: every linear polynomial `C a + X * C b` has degree at most `1`. -/
-private theorem degree_C_add_X_mul_C_le_one {R : Type*} [CommRing R] (a b : R) :
-    (Polynomial.C a + Polynomial.X * Polynomial.C b).degree ≤ (1 : WithBot ℕ) := by
-  refine (Polynomial.degree_add_le _ _).trans (max_le ?_ ?_)
-  · exact Polynomial.degree_C_le.trans (WithBot.coe_le_coe.2 (Nat.zero_le 1))
-  · calc (Polynomial.X * Polynomial.C b).degree
-        ≤ Polynomial.X.degree + (Polynomial.C b).degree := Polynomial.degree_mul_le _ _
-      _ ≤ (1 : WithBot ℕ) + (0 : WithBot ℕ) :=
-          add_le_add Polynomial.degree_X_le Polynomial.degree_C_le
-      _ = (1 : WithBot ℕ) := rfl
-
 /-- An ordered pair of spin indices for a quadratic Ising interaction. -/
 @[ext]
 structure IsingEdge (n : ℕ) where
@@ -822,19 +812,7 @@ theorem isingPartitionLinePoly_eval {R : Type*} [CommRing R] {n m₂ m₃ : ℕ}
 private theorem degree_ising_factor_le_one {R : Type*} [CommRing R] (a b : R) (k : ℕ) :
     (1 + (Polynomial.C a + Polynomial.X * Polynomial.C b) * (-1 : R[X]) ^ k).degree ≤
       (1 : WithBot ℕ) := by
-  have hsign : ((-1 : R[X]) ^ k).degree ≤ (0 : WithBot ℕ) := by
-    have hC : (-1 : R[X]) ^ k = Polynomial.C ((-1 : R) ^ k) := by
-      simp only [map_pow, map_neg, map_one]
-    rw [hC]
-    exact Polynomial.degree_C_le
-  refine (Polynomial.degree_add_le _ _).trans (max_le ?_ ?_)
-  · exact Polynomial.degree_one_le.trans (WithBot.coe_le_coe.2 (Nat.zero_le 1))
-  · calc ((Polynomial.C a + Polynomial.X * Polynomial.C b) * (-1 : R[X]) ^ k).degree
-        ≤ (Polynomial.C a + Polynomial.X * Polynomial.C b).degree + ((-1 : R[X]) ^ k).degree :=
-          Polynomial.degree_mul_le _ _
-      _ ≤ (1 : WithBot ℕ) + (0 : WithBot ℕ) :=
-          add_le_add (degree_C_add_X_mul_C_le_one a b) hsign
-      _ = (1 : WithBot ℕ) := rfl
+  compute_degree!
 
 /-- Helper: a product of `m` polynomials each of degree `≤ 1` has degree `≤ m`. -/
 private theorem degree_fin_prod_le {R : Type*} [CommRing R] {m : ℕ} (f : Fin m → R[X])
@@ -855,36 +833,29 @@ theorem isingPartitionLinePoly_degree_lt {R : Type*} [CommRing R] {n m₂ m₃ :
     c.map Polynomial.C + (Polynomial.X : R[X]) • r.map Polynomial.C
   refine lt_of_le_of_lt (Polynomial.degree_sum_le Finset.univ _) ?_
   refine (Finset.sup_lt_iff (WithBot.bot_lt_coe ((n + m₂ + m₃) + 1))).2 fun z _ => ?_
-  have h1 : (∏ i : Fin n, (1 + L.field i * (-1 : R[X]) ^ (z i).toNat)).degree ≤
-      (n : WithBot ℕ) :=
+  set p1 := ∏ i : Fin n, (1 + L.field i * (-1 : R[X]) ^ (z i).toNat)
+  set p2 := ∏ e : Fin m₂, (1 + L.edge e *
+    (-1 : R[X]) ^ ((z (G.edges e).v₁) ^^ (z (G.edges e).v₂)).toNat)
+  set p3 := ∏ t : Fin m₃, (1 + L.triple t *
+    (-1 : R[X]) ^ ((z (G.triples t).v₁) ^^ (z (G.triples t).v₂) ^^ (z (G.triples t).v₃)).toNat)
+  have h1 : p1.degree ≤ (n : WithBot ℕ) :=
     degree_fin_prod_le _ fun i => by
       simp only [L, IsingCouplings.add_field, IsingCouplings.smul_field, IsingCouplings.map_field,
         Pi.add_apply, Pi.smul_apply, smul_eq_mul]
       exact degree_ising_factor_le_one (c.field i) (r.field i) _
-  have h2 : (∏ e : Fin m₂, (1 + L.edge e *
-      (-1 : R[X]) ^ ((z (G.edges e).v₁) ^^ (z (G.edges e).v₂)).toNat)).degree ≤
-      (m₂ : WithBot ℕ) :=
+  have h2 : p2.degree ≤ (m₂ : WithBot ℕ) :=
     degree_fin_prod_le _ fun e => by
       simp only [L, IsingCouplings.add_edge, IsingCouplings.smul_edge, IsingCouplings.map_edge,
         Pi.add_apply, Pi.smul_apply, smul_eq_mul]
       exact degree_ising_factor_le_one (c.edge e) (r.edge e) _
-  have h3 : (∏ t : Fin m₃, (1 + L.triple t *
-      (-1 : R[X]) ^ ((z (G.triples t).v₁) ^^ (z (G.triples t).v₂) ^^
-        (z (G.triples t).v₃)).toNat)).degree ≤ (m₃ : WithBot ℕ) :=
+  have h3 : p3.degree ≤ (m₃ : WithBot ℕ) :=
     degree_fin_prod_le _ fun t => by
       simp only [L, IsingCouplings.add_triple, IsingCouplings.smul_triple,
         IsingCouplings.map_triple, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
       exact degree_ising_factor_le_one (c.triple t) (r.triple t) _
-  have hterm : ((∏ i : Fin n, (1 + L.field i * (-1 : R[X]) ^ (z i).toNat)) *
-      (∏ e : Fin m₂, (1 + L.edge e *
-        (-1 : R[X]) ^ ((z (G.edges e).v₁) ^^ (z (G.edges e).v₂)).toNat)) *
-      (∏ t : Fin m₃, (1 + L.triple t *
-        (-1 : R[X]) ^ ((z (G.triples t).v₁) ^^ (z (G.triples t).v₂) ^^
-          (z (G.triples t).v₃)).toNat))).degree ≤ ((n + m₂ + m₃ : ℕ) : WithBot ℕ) := by
-    refine (Polynomial.degree_mul_le _ _).trans ?_
-    refine (add_le_add (Polynomial.degree_mul_le _ _) h3).trans ?_
-    exact (add_le_add (add_le_add h1 h2) le_rfl).trans_eq rfl
-  exact lt_of_le_of_lt hterm (WithBot.coe_lt_coe.2 (Nat.lt_succ_self (n + m₂ + m₃)))
+  refine lt_of_le_of_lt ?_ (WithBot.coe_lt_coe.2 (Nat.lt_succ_self (n + m₂ + m₃)))
+  compute_degree
+  exact (add_le_add (add_le_add h1 h2) h3).trans_eq rfl
 
 /-- The quadratic and cubic Ising partition function over any field `F` has affine-line degree at
 most `n + m₂ + m₃`. -/

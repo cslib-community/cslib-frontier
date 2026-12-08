@@ -30,7 +30,6 @@ specifications (preserving `BktMetaOtherFrame`) and parameter-free `RealizesBoun
 
 ## Main definitions & results
 
-- `encOptSwap`: encodes `Option PhysSwap` as `ℕ × (ℕ × ℕ)`.
 - `swapTailCoordsProg`, `swapTailCoordsProg_framedTriple`, `realizesBounded_swapTailCoords`:
   swap two live tail coordinates in `tailRingReg` / `tailOwnerReg` (`cost ≤ 44`).
 - `freeTbProg`, `freeTbProg_framedTriple`, `realizesBounded_freeTb`: push a tail-block ID
@@ -55,11 +54,6 @@ open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
-
-/-- Encodes `Option PhysSwap` into `ℕ × (ℕ × ℕ)` (`0` for `none`, `(1, (p₁, p₂))` for `some`). -/
-@[expose] def encOptSwap : Option PhysSwap → ℕ × (ℕ × ℕ)
-  | none => (0, (0, 0))
-  | some sw => (1, (sw.p₁, sw.p₂))
 
 private def swapTailReadProg :
     BlockPoolLayout × (ℕ × ℕ) → Memory.Prog (ℕ × (ℕ × (ℕ × (ℕ × (ℕ × ℕ)))))

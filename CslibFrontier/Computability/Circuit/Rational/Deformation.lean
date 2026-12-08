@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.BlockDivision
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Polynomial deformation of the quantum lift
@@ -203,9 +204,8 @@ private lemma uni_totalDegree_le (p : K[X]) : (uni p).totalDegree ≤ p.natDegre
   conv_lhs => rw [p.as_sum_range_C_mul_X_pow]
   simp only [map_sum, map_mul, map_pow, uni, Polynomial.coe_eval₂RingHom, Polynomial.eval₂_C,
     Polynomial.eval₂_X]
-  refine totalDegree_finsetSum_le fun j hj => (totalDegree_mul _ _).trans ?_
-  exact (Nat.add_le_add (totalDegree_C _).le (totalDegree_pow _ _)).trans
-    (by simp [Nat.le_of_lt_succ (Finset.mem_range.mp hj)])
+  total_degree
+  exact Nat.le_of_lt_succ (Finset.mem_range.mp ‹_›)
 
 private lemma coeffP_natDegree_le (R : Matrix (ZMod d) (ZMod d) K[X]) (D : ℕ)
     (hR : ∀ i j, (R i j).natDegree ≤ D) (a b : ZMod d) :
@@ -217,11 +217,9 @@ private lemma coeffP_natDegree_le (R : Matrix (ZMod d) (ZMod d) K[X]) (D : ℕ)
 private lemma lift_totalDegree_le (R : Matrix (ZMod d) (ZMod d) K[X]) (D : ℕ)
     (hR : ∀ i j, (R i j).natDegree ≤ D) (i j : ZMod d) :
     (lift χ R i j).totalDegree ≤ D + 2 * (d - 1) := by
-  refine totalDegree_finsetSum_le fun a _ => totalDegree_finsetSum_le fun b _ => ?_
-  apply (totalDegree_mul _ _).trans
-  apply (Nat.add_le_add (totalDegree_mul _ _) (totalDegree_pow _ _)).trans
-  apply (Nat.add_le_add (Nat.add_le_add (totalDegree_mul _ _) (totalDegree_pow _ _)) le_rfl).trans
-  simp only [totalDegree_C, totalDegree_X, Nat.mul_one, Nat.add_zero]
+  unfold lift
+  total_degree
+  rename_i a _ b _
   have := (uni_totalDegree_le (coeffP χ R a b)).trans (coeffP_natDegree_le χ R D hR a b)
   have := ZMod.val_lt a
   have := ZMod.val_lt b

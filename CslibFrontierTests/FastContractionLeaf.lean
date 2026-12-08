@@ -54,7 +54,7 @@ def ctx : PacketCtx where
 
 /-- A packet vertex with a row port in slot `0` and a column port in slot `1`. -/
 def packetVertex : List ℕ × VertexDesc (List ℕ) :=
-  ([0, 1], .inr (ctx, [(true, 0), (false, 1)], [0, 0]))
+  ([0, 1], .inr ⟨ctx, [(true, 0), (false, 1)], [0, 0]⟩)
 
 /-- A call at scale `4` and precision `1` whose network is the packet vertex alone. -/
 def packetCall : Call (List ℕ) := ((4, 1, 3, 1, [1], 0), ⟨2, [packetVertex]⟩)

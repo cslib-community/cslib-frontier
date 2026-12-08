@@ -13,6 +13,8 @@ public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
@@ -22,7 +24,6 @@ import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
@@ -496,16 +497,16 @@ queries), drawing group parameters from `setup n` and running `dyVrfIdealExperim
     (setup : ℕ → PMF P.G₀.Desc) (A : VRFAdversary P) (n : ℕ) : Game :=
   Game.withSetup (setup n) (dyVrfIdealExperiment P (B n) n A)
 
-private def dyVrfSimReply (P : PairingGroupFamily) (B : ℕ) (d : P.G₀.Desc)
+private noncomputable def dyVrfSimReply (P : PairingGroupFamily) (B : ℕ) (d : P.G₀.Desc)
     (xGuess r : ℕ) (powersWords : List (List Bool)) (xq : ℕ) : List Bool :=
   let q := P.G₀.order d
   let xqUnary := min B xq
   let qCoeffs := shiftedLinearPoly q B xGuess (some xqUnary)
-  let piWord := P.G₀.smul (d, r, evalPowers₀ P d qCoeffs powersWords)
+  let piWord := P.G₀.smul (d, r, P.G₀.evalPowers (P.G₀.elemLenBound d) d qCoeffs powersWords)
   let yWord := P.pairEncoded (d, piWord, P.G₁.encode d (P.G₁.generator d))
   encWordEvalOutput ⟨yWord, piWord⟩
 
-private def dyVrfSimOracle (P : PairingGroupFamily) (B : ℕ) (d : P.G₀.Desc)
+private noncomputable def dyVrfSimOracle (P : PairingGroupFamily) (B : ℕ) (d : P.G₀.Desc)
     (xGuess r : ℕ) (powersWords : List (List Bool)) :
     Unit × List Bool → StateT Bool ProbComp (List Bool)
   | (_, reqBits), aborted =>
@@ -518,48 +519,50 @@ private def dyVrfSimOracle (P : PairingGroupFamily) (B : ℕ) (d : P.G₀.Desc)
     else
       pure ([], aborted)
 
-private def dyVrfSimBad (P : PairingGroupFamily) (B : ℕ → ℕ) (x : QDBDHIInput P)
+private noncomputable def dyVrfSimBad (P : PairingGroupFamily) (B : ℕ → ℕ) (x : QDBDHIInput P)
     (xGuess : ℕ) : Bool :=
   let d := x.groupParameters
   let powersWords := x.powers₀.map (P.G₀.encode d)
   let fCoeffs := shiftedLinearPoly (P.G₀.order d) (B x.secParam) xGuess none
-  evalPowers₀ P d fCoeffs powersWords == P.G₀.encode d 0 ||
+  P.G₀.evalPowers (P.G₀.elemLenBound d) d fCoeffs powersWords == P.G₀.encode d 0 ||
     P.G₁.encode d x.leftOne == P.G₁.encode d 0
 
-private def dyVrfSimPublicKey (P : PairingGroupFamily) (B : ℕ → ℕ) (x : QDBDHIInput P)
-    (xGuess r : ℕ) : WordPublicKey :=
+private noncomputable def dyVrfSimPublicKey (P : PairingGroupFamily) (B : ℕ → ℕ)
+    (x : QDBDHIInput P) (xGuess r : ℕ) : WordPublicKey :=
   let d := x.groupParameters
   let q := P.G₀.order d
   let powersWords := x.powers₀.map (P.G₀.encode d)
   let fCoeffs := shiftedLinearPoly q (B x.secParam) xGuess none
-  let g₀Raw := evalPowers₀ P d fCoeffs powersWords
+  let g₀Raw := P.G₀.evalPowers (P.G₀.elemLenBound d) d fCoeffs powersWords
   let g₁Word := P.G₁.encode d (P.G₁.generator d)
   let baseWord := P.G₀.smul (d, r, g₀Raw)
   let pkWord := P.G₁.add (d, P.G₁.encode d x.leftOne,
     P.G₁.smul (d, (q - xGuess % q) % q, g₁Word))
   ⟨baseWord, pkWord⟩
 
-private def dyVrfSimChallengeWord (P : PairingGroupFamily) (B : ℕ → ℕ) (x : QDBDHIInput P)
-    (xGuess r : ℕ) : List Bool :=
+private noncomputable def dyVrfSimChallengeWord (P : PairingGroupFamily) (B : ℕ → ℕ)
+    (x : QDBDHIInput P) (xGuess r : ℕ) : List Bool :=
   let d := x.groupParameters
   let q := P.G₀.order d
   let powersWords := x.powers₀.map (P.G₀.encode d)
   let fCoeffs := shiftedLinearPoly q (B x.secParam) xGuess none
   let g₁Word := P.G₁.encode d (P.G₁.generator d)
-  let pairGWord := P.pairEncoded (d, evalPowers₀ P d fCoeffs.tail powersWords, g₁Word)
+  let pairGWord := P.pairEncoded
+    (d, P.G₀.evalPowers (P.G₀.elemLenBound d) d fCoeffs.tail powersWords, g₁Word)
   let zWord := P.GT.encode d x.targetChallenge
   P.GT.add (d, P.GT.smul (d, (r * fCoeffs.headD 0) % q, zWord),
     P.GT.smul (d, r, pairGWord))
 
-private def dyVrfSimAfterChoose (P : PairingGroupFamily) (B : ℕ → ℕ) (A : VRFAdversary P)
-    (x : QDBDHIInput P) (xGuess r : ℕ) (res : WordChoice × Bool) : ProbComp Bool :=
+private noncomputable def dyVrfSimAfterChoose (P : PairingGroupFamily) (B : ℕ → ℕ)
+    (A : VRFAdversary P) (x : QDBDHIInput P) (xGuess r : ℕ) (res : WordChoice × Bool) :
+    ProbComp Bool :=
   let (choice, aborted) := res
   if aborted || !(choice.xStar < B x.secParam) || !(choice.xStar == xGuess) then
     return false
   else
     A.guess x.secParam (dyVrfSimChallengeWord P B x xGuess r) choice.stateWord
 
-private def dyVrfSimRunWithR (P : PairingGroupFamily) (B : ℕ → ℕ) (A : VRFAdversary P)
+private noncomputable def dyVrfSimRunWithR (P : PairingGroupFamily) (B : ℕ → ℕ) (A : VRFAdversary P)
     (x : QDBDHIInput P) (xGuess r : ℕ) : ProbComp Bool :=
   if dyVrfSimBad P B x xGuess then
     return false
@@ -611,15 +614,15 @@ private lemma computableInPolyTime_simShiftedPoly (P : PairingGroupFamily) {B : 
     (fun c : SimCaller P => (P.G₀.prime_order c.input.groupParameters).pos)
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
-private lemma computableInPolyTime_simEvalPowers₀ (P : PairingGroupFamily) :
+private lemma computableInPolyTime_simEvalPowers (P : PairingGroupFamily) :
     ComputableInPolyTime
       (fun p : QDBDHIInput P × List ℕ =>
-        evalPowers₀ P p.1.groupParameters p.2
+        P.G₀.evalPowers (P.G₀.elemLenBound p.1.groupParameters) p.1.groupParameters p.2
           (p.1.powers₀.map (P.G₀.encode p.1.groupParameters)))
       (encProd P.encQDBDHIInput (encList encNat)) encBits :=
-  computableInPolyTime_evalPowers₀ P (by realize_ppt) (by realize_ppt)
+  P.G₀.computableInPolyTime_evalPowers
+    (P.G₀.computableInPolyTime_elemLenBound (by realize_ppt)) (by realize_ppt) (by realize_ppt)
     ((encQDBDHIInput_powers₀_bits P).comp (by realize_ppt))
-    (fun _ pw hpw => by obtain ⟨u, _, rfl⟩ := List.mem_map.mp hpw; exact ⟨u, rfl⟩)
 
 private lemma computableInPolyTime_dyVrfSimReply (P : PairingGroupFamily) {B : ℕ → ℕ}
     (hB : ComputableInPolyTime B encUnary encUnary) :
@@ -629,7 +632,7 @@ private lemma computableInPolyTime_dyVrfSimReply (P : PairingGroupFamily) {B : �
           (p.1.input.powers₀.map (P.G₀.encode p.1.input.groupParameters)) (ofBits p.2))
       (encProd (simCallerEnc P) encBits) encBits := by
   have _ := P.computableInPolyTime_pairEncoded
-  have _ := computableInPolyTime_simEvalPowers₀ P
+  have _ := computableInPolyTime_simEvalPowers P
   have _ : ComputableInPolyTime
       (fun p : SimCaller P × List Bool =>
         shiftedLinearPoly (P.G₀.order p.1.input.groupParameters) (B p.1.input.secParam)
@@ -653,7 +656,7 @@ private lemma computableInPolyTime_dyVrfPrep (P : PairingGroupFamily) {B : ℕ �
   have _ := P.G₁.computableInPolyTime_smul
   have _ := ComputableInPolyTime.binary_mod
   have _ := computableInPolyTime_simShiftedPoly P hB
-  have _ := computableInPolyTime_simEvalPowers₀ P
+  have _ := computableInPolyTime_simEvalPowers P
   dsimp only [dyVrfSimPublicKey]
   realize_ppt
 
@@ -728,7 +731,7 @@ private lemma computableInPolyTime_dyVrfSimChallengeWord (P : PairingGroupFamily
   have _ := P.GT.computableInPolyTime_smul
   have _ := ComputableInPolyTime.binary_mod
   have _ := computableInPolyTime_simShiftedPoly P hB
-  have _ := computableInPolyTime_simEvalPowers₀ P
+  have _ := computableInPolyTime_simEvalPowers P
   have _ := ComputableInPolyTime.listTail encNat
   have _ := ComputableInPolyTime.headD (encA := encNat) (encL := encList encNat) 0
   dsimp only [dyVrfSimChallengeWord]
@@ -753,7 +756,7 @@ private lemma computableInPolyTime_dyVrfSimGuard (P : PairingGroupFamily) {B : �
       (fun c : SimCaller P => dyVrfSimBad P B c.input c.xGuess)
       (simCallerEnc P) encBool := by
   have _ := computableInPolyTime_simShiftedPoly P hB
-  have _ := computableInPolyTime_simEvalPowers₀ P
+  have _ := computableInPolyTime_simEvalPowers P
   dsimp only [dyVrfSimBad]
   realize_ppt
 
@@ -925,10 +928,9 @@ private lemma eval_dyVrfExperimentAt_eq_sampleExp_mid (P : PairingGroupFamily) (
   simp only [dyVrfExperimentAt, dyVrfRealExperiment, dyVrfIdealExperiment, dyWordKeyGen,
     apply_ite ProbComp.eval, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
     ite_bind]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun δRaw hδ =>
-    Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun sRaw hs => ?_
-  have hδlt := P.G₀.lt_order_of_mem_support_sampleExp hδ
-  have hslt := P.G₀.lt_order_of_mem_support_sampleExp hs
+  peel_binds δRaw sRaw
+  have hδlt := P.G₀.lt_order_of_mem_support_sampleExp δRaw_mem
+  have hslt := P.G₀.lt_order_of_mem_support_sampleExp sRaw_mem
   have hδz : ((if δRaw = 0 then 1 else δRaw : ℕ) : ZMod (P.G₀.order d)) =
       if (δRaw : ZMod (P.G₀.order d)) = 0 then 1 else (δRaw : ZMod (P.G₀.order d)) := by
     by_cases h0 : δRaw = 0
@@ -1014,12 +1016,8 @@ private lemma dyVrfInner_core_advantage_le (P : PairingGroupFamily) (B : ℕ →
           dyVrfCoreGame P B A n d isReal δ₀ s) ≤
       2 / 2 ^ n + (B n : ℝ≥0) / P.G₀.order d := by
   rw [eval_dyVrfExperimentAt_eq_sampleExp_mid]
-  game_trans
-    [((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun δ₀ =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s =>
-        dyVrfCoreMid P B A n d isReal δ₀ s)]
-    using [P.G₀.advantage_bind_sampleExp_pair_le n d (dyVrfCoreMid P B A n d isReal),
-      dyVrfMid_core_advantage_le P B A n d isReal]
+  game_trans using [P.G₀.advantage_bind_sampleExp_pair_le n d (dyVrfCoreMid P B A n d isReal),
+    dyVrfMid_core_advantage_le P B A n d isReal]
 
 private lemma shiftedLinearPoly_const_ne_zero {q : ℕ} [Fact q.Prime] {bound xGuess : ℕ}
     (hbound : bound ≤ q) (hx : xGuess < bound) :
@@ -1157,12 +1155,13 @@ private lemma dyVrfSimReply_eq_wordEval (P : PairingGroupFamily) {B degree : ℕ
   have hlen : (shiftedLinearPoly q (B n) xGuess (some (min (B n) xq))).length ≤ degree n + 1 :=
     (length_shiftedLinearPoly_le q (B n) xGuess _).trans (Nat.succ_le_succ hdeg)
   have hmin : min (B n) xq = xq := Nat.min_eq_right hxq.le
-  have hevalP : evalPowers₀ P d (shiftedLinearPoly q (B n) xGuess (some (min (B n) xq)))
-      powersWords =
+  have hevalP : P.G₀.evalPowers (P.G₀.elemLenBound d) d
+      (shiftedLinearPoly q (B n) xGuess (some (min (B n) xq))) powersWords =
       P.G₀.encode d ((Polynomial.evalCoeffList α
         ((shiftedLinearPoly q (B n) xGuess (some xq)).map Nat.cast)) • P.G₀.generator d) := by
     rw [hmin]
-    exact evalPowers₀_ofFn P d α (degree n + 1) _ (hmin ▸ hlen)
+    exact P.G₀.evalPowers_ofFn (P.G₀.elemLenBound d) d
+      (P.G₀.length_encode_le_elemLenBound d) α (P.G₀.generator d) (degree n + 1) _ (hmin ▸ hlen)
   have hqα : (s + (xq : ZMod q)) *
       Polynomial.evalCoeffList α ((shiftedLinearPoly q (B n) xGuess (some xq)).map Nat.cast) =
       fα := by
@@ -1170,7 +1169,7 @@ private lemma dyVrfSimReply_eq_wordEval (P : PairingGroupFamily) {B degree : ℕ
   have hinv : Polynomial.evalCoeffList α
       ((shiftedLinearPoly q (B n) xGuess (some xq)).map Nat.cast) = fα * (s + (xq : ZMod q))⁻¹ :=
     eq_mul_inv_iff_mul_eq₀ hne0 |>.mpr (by rw [mul_comm, hqα])
-  have hpi : P.G₀.smul (d, r, evalPowers₀ P d
+  have hpi : P.G₀.smul (d, r, P.G₀.evalPowers (P.G₀.elemLenBound d) d
       (shiftedLinearPoly q (B n) xGuess (some (min (B n) xq))) powersWords) =
       P.G₀.encode d ((s + (xq : ZMod q))⁻¹ • (δ • P.G₀.generator d)) := by
     rw [hevalP, P.G₀.smul_encode, smul_smul, smul_smul, hinv]
@@ -1192,7 +1191,7 @@ private lemma pairGWord_shiftedLinearPoly_tail (P : PairingGroupFamily) {B degre
     let powers₀ := List.ofFn fun i : Fin (degree n + 1) => (α ^ i.val) • P.G₀.generator d
     let powersWords := powers₀.map (P.G₀.encode d)
     let fCoeffs := shiftedLinearPoly q (B n) xGuess none
-    P.pairEncoded (d, evalPowers₀ P d fCoeffs.tail powersWords,
+    P.pairEncoded (d, P.G₀.evalPowers (P.G₀.elemLenBound d) d fCoeffs.tail powersWords,
       P.G₁.encode d (P.G₁.generator d)) =
       P.GT.encode d ((Polynomial.evalCoeffList α (fCoeffs.tail.map Nat.cast)) •
         P.GT.generator d) := by
@@ -1201,7 +1200,8 @@ private lemma pairGWord_shiftedLinearPoly_tail (P : PairingGroupFamily) {B degre
     rw [List.length_tail]
     exact (Nat.sub_le _ 1).trans ((length_shiftedLinearPoly_le q (B n) xGuess none).trans
       (Nat.succ_le_succ hdeg))
-  rw [evalPowers₀_ofFn P d α (degree n + 1) fCoeffs.tail hlen, P.pairEncoded_encode,
+  rw [P.G₀.evalPowers_ofFn (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
+      α (P.G₀.generator d) (degree n + 1) fCoeffs.tail hlen, P.pairEncoded_encode,
     LinearMap.map_smul, LinearMap.smul_apply, P.pair_generator]
 
 private lemma qDbdhiCore_challenge_real (P : PairingGroupFamily) {B degree : ℕ → ℕ}
@@ -1345,7 +1345,8 @@ private lemma qDbdhiCore_guard_eq (P : PairingGroupFamily) {B degree : ℕ → �
   have hflen : (shiftedLinearPoly q (B n) xGuess none).length ≤ degree n + 1 :=
     (length_shiftedLinearPoly_le q (B n) xGuess none).trans (Nat.succ_le_succ hdeg)
   dsimp only [dyVrfSimBad]
-  rw [evalPowers₀_ofFn P d α (degree n + 1) _ hflen, Bool.eq_iff_iff]
+  rw [P.G₀.evalPowers_ofFn (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
+    α (P.G₀.generator d) (degree n + 1) _ hflen, Bool.eq_iff_iff]
   simp only [Bool.or_eq_true, beq_iff_eq, (P.G₀.encode_injective d).eq_iff,
     (P.G₁.encode_injective d).eq_iff, smul_eq_zero, P.G₀.generator_ne_zero d,
     P.G₁.generator_ne_zero d, or_false, decide_eq_true_eq]
@@ -1379,9 +1380,11 @@ private lemma qDbdhiCore_bind_beta_swap (P : PairingGroupFamily) {B degree : ℕ
   intro q α fα δ powers₀ powersWords pk
   have hflen : (shiftedLinearPoly q (B n) xGuess none).length ≤ degree n + 1 :=
     (length_shiftedLinearPoly_le q (B n) xGuess none).trans (Nat.succ_le_succ hdeg)
-  have hg₀' : P.G₀.smul (d, r, evalPowers₀ P d (shiftedLinearPoly q (B n) xGuess none)
-      powersWords) = P.G₀.encode d (δ • P.G₀.generator d) := by
-    rw [evalPowers₀_ofFn P d α (degree n + 1) _ hflen, P.G₀.smul_encode, smul_smul]
+  have hg₀' : P.G₀.smul (d, r, P.G₀.evalPowers (P.G₀.elemLenBound d) d
+      (shiftedLinearPoly q (B n) xGuess none) powersWords) =
+      P.G₀.encode d (δ • P.G₀.generator d) := by
+    rw [P.G₀.evalPowers_ofFn (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
+      α (P.G₀.generator d) (degree n + 1) _ hflen, P.G₀.smul_encode, smul_smul]
   have hpk₁ : P.G₁.add (d, P.G₁.encode d (α • P.G₁.generator d),
       P.G₁.smul (d, (q - xGuess % q) % q, P.G₁.encode d (P.G₁.generator d))) =
       P.G₁.encode d (s • P.G₁.generator d) := by
@@ -1411,7 +1414,8 @@ private lemma qDbdhiCore_bind_beta_swap (P : PairingGroupFamily) {B degree : ℕ
       ProbComp.eval_bind]
     have hpkEq :
         WordPublicKey.mk
-          (P.G₀.smul (d, r, evalPowers₀ P d (shiftedLinearPoly q (B n) xGuess none) powersWords))
+          (P.G₀.smul (d, r, P.G₀.evalPowers (P.G₀.elemLenBound d) d
+            (shiftedLinearPoly q (B n) xGuess none) powersWords))
           (P.G₁.add (d, P.G₁.encode d (α • P.G₁.generator d),
             P.G₁.smul (d, (q - xGuess % q) % q, P.G₁.encode d (P.G₁.generator d)))) = pk := by
       dsimp only [q, α, fα, δ, powersWords] at hg₀' hpk₁
@@ -1618,8 +1622,8 @@ private lemma qDbdhiAtDesc_sampleExp_slice (P : PairingGroupFamily) (degree B : 
       (ProbComp.eval (P.G₀.sampleExp n d)).bind fun rRaw =>
         qDbdhiCore P degree B A n d isReal xGuess
           (if (rRaw : ZMod q).val = 0 then 1 else (rRaw : ZMod q).val) α β := by
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rRaw hr => ?_
-    rw [ZMod.val_natCast, Nat.mod_eq_of_lt (P.G₀.lt_order_of_mem_support_sampleExp hr)]
+    peel_binds rRaw
+    rw [ZMod.val_natCast, Nat.mod_eq_of_lt (P.G₀.lt_order_of_mem_support_sampleExp rRaw_mem)]
   rw [heqL]
   exact P.G₀.advantage_bind_sampleExp_le n d fun r₀ =>
     qDbdhiCore P degree B A n d isReal xGuess (if r₀.val = 0 then 1 else r₀.val) α β
@@ -1692,8 +1696,7 @@ private lemma dyVrfGuessDesc_qDbdhiAtDesc_advantage_le (P : PairingGroupFamily) 
     · have hcf : (0 < B n && B n ≤ P.G₀.order d) = false := by
         rw [Bool.and_eq_false_iff]; simpa [decide_eq_false_iff_not] using not_and_or.mp hcond
       simp [hcf]
-  game_trans [qDbdhiAtDescUnifR P degree B A n d isReal]
-    using [h1, qDbdhiAtDesc_sampleExp_advantage_le P degree B A n d isReal]
+  game_trans using [h1, qDbdhiAtDesc_sampleExp_advantage_le P degree B A n d isReal]
 
 private noncomputable def dyVrfCoreUnifDesc (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (isReal : Bool) : Game :=
@@ -1892,15 +1895,10 @@ private lemma dyVrfInner_coreUnif_per_desc (P : PairingGroupFamily) (B : ℕ →
       (ProbComp.eval (dyVrfExperimentAt P (B n) n A isReal d))
       (dyVrfCoreUnifDesc P B A n d isReal) ≤
       2 / 2 ^ n + 2 * (B n : ℝ≥0) * (P.G₀.order d : ℝ≥0)⁻¹ := by
-  refine (Game.advantage_triangle _
-    ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun δ₀ =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s =>
-        dyVrfCoreGame P B A n d isReal δ₀ s) _).trans ?_
-  calc _ ≤ (2 / 2 ^ n + (B n : ℝ≥0) / P.G₀.order d) + (B n : ℝ≥0) / P.G₀.order d :=
-        add_le_add (dyVrfInner_core_advantage_le P B A n d isReal)
-          (dyVrfCore_unif_advantage_le P B A n d isReal hpos)
-    _ = 2 / 2 ^ n + 2 * (B n : ℝ≥0) * (P.G₀.order d : ℝ≥0)⁻¹ := by
-        rw [div_eq_mul_inv]; ring
+  unfold dyVrfCoreUnifDesc
+  rw [← div_eq_mul_inv]
+  game_trans using [dyVrfInner_core_advantage_le P B A n d isReal,
+    dyVrfCore_unif_advantage_le P B A n d isReal hpos]
 
 private lemma advantage_bind_le_add_mul_expected_inv_order (P : PairingGroupFamily)
     (setup : PMF P.G₀.Desc) (f g : P.G₀.Desc → Game) (a b : ℝ≥0)
@@ -1975,10 +1973,7 @@ private lemma dyVrfGuess_advantage_le (P : PairingGroupFamily) {B degree : ℕ �
   have hI := qDbdhiGame_eq_bind_qDbdhiAtDesc P degree B setup A n false
   simp only [↓reduceIte, Bool.false_eq_true] at hR hI
   rw [hR, hI]
-  game_trans
-    [((setup n).bind fun d => qDbdhiAtDesc P degree B A n d true),
-     ((setup n).bind fun d => qDbdhiAtDesc P degree B A n d false)]
-    using [hG true, le_rfl, hG false]
+  game_trans using [hG true, le_rfl, hG false]
 
 /-- Explicit single-parameter security bound reducing the distinguishing advantage between
 `dyVrfRealGame` and `dyVrfIdealGame` (no post-challenge oracle queries) to the `q`-DBDHI
@@ -2025,10 +2020,7 @@ theorem dyVrf_advantage_le (P : PairingGroupFamily) {B degree : ℕ → ℕ}
               (P.qDbdhiRandomGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n)) := by
       rw [dyVrfCoreUnif_advantage_le_scaled]
       exact mul_le_mul_of_nonneg_left (dyVrfGuess_advantage_le P setup A n hdeg) zero_le
-    game_trans
-      [((setup n).bind fun d => dyVrfCoreUnifDesc P B A n d true),
-       ((setup n).bind fun d => dyVrfCoreUnifDesc P B A n d false)]
-      using [hRle, hMid, hIle]
+    game_trans using [hRle, hMid, hIle]
 
 end Cslib.Crypto.DodisYampolskiyVRF
 

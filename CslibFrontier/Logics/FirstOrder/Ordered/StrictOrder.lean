@@ -56,24 +56,22 @@ def strictOrderInterpretation (L : Language.{u, v}) :
 def strictOrderEquiv {L : Language.{u, v}} [L.IsRelational] (M : Ordered.Structure L) :
     letI := ESO.varLanguage.structure (arity := fun _ : Unit => 2)
       (ESO.orderRelOfEquiv (Equiv.refl M));
-    (strictOrderInterpretation L).Model M ≃[L.sum ESO.orderLanguage] M := by
+    (strictOrderInterpretation L).Model M ≃[L.sum ESO.orderLanguage] M :=
   letI := ESO.varLanguage.structure (arity := fun _ : Unit => 2)
     (ESO.orderRelOfEquiv (Equiv.refl M))
-  refine
-    { toFun := fun x => x.val ()
-      invFun := fun x => ⟨fun _ => x, Formula.realize_top.2 trivial⟩
-      left_inv := fun _ => FO.Interpretation.Model.ext rfl
-      right_inv := fun _ => rfl
-      map_fun' := fun f => isEmptyElim f
-      map_rel' := ?_ }
-  intro n r x
-  cases r with
-  | inl R => exact Iff.rfl
-  | inr r =>
-    rcases r with ⟨⟨⟩, h⟩
-    subst n
-    change (x 0).val () < (x 1).val () ↔ ¬ (x 1).val () ≤ (x 0).val ()
-    exact not_le.symm
+  { toFun := fun x => x.val ()
+    invFun := fun x => ⟨fun _ => x, Formula.realize_top.2 trivial⟩
+    left_inv := fun _ => FO.Interpretation.Model.ext rfl
+    right_inv := fun _ => rfl
+    map_fun' := fun f => isEmptyElim f
+    map_rel' := fun {n} r x => by
+      cases r with
+      | inl R => exact Iff.rfl
+      | inr r =>
+        rcases r with ⟨⟨⟩, h⟩
+        subst n
+        change (x 0).val () < (x 1).val () ↔ ¬ (x 1).val () ≤ (x 0).val ()
+        exact not_le.symm }
 
 /-- Pulling a relational strict-order formula back to the canonical ordered vocabulary preserves
 its truth for every free-variable assignment. -/

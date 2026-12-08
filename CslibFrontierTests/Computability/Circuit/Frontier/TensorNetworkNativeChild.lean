@@ -47,7 +47,7 @@ example : child.vertices.map Prod.fst = [[1, 0], [2], [0, 1, 2]] := by decide
 
 /-- The packet tags its ports as row ports, row ports and a column port, with the slots of their
 parent edges. -/
-example : (child.vertices.getD 2 ([], .inl [])).2.getRight?.map (fun d => d.2.1) =
+example : (child.vertices.getD 2 ([], .inl [])).2.getRight?.map (fun d => d.ports) =
     some [(true, 0), (true, 1), (false, 0)] := by decide
 
 example : childRows 1 0 path (([[0]], [[0], [1]]), 1, [(0, 0), (0, 1)]) 0 = 2 := by decide

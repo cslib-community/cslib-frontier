@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -282,10 +283,9 @@ private theorem eval_sufCmaGame_counterForger {bound : ℕ → ℕ → ℕ} {n :
     ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
         (jointOracle M n sk bound)) (adversary n [])).run (0, [])).map (nonceWin M n sk)
-  · simp only [sufCmaGame, counterForger, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, OracleComp.interpret_pure,
-      StateT.run_bind, StateT.run_pure, ProbOracleComp.run_interpret_run_interpret, PMF.bind_map,
-      PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  · simp only [sufCmaGame, counterForger, ProbOracleComp.eval_run_interpret,
+      OracleComp.interpret_bind, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure,
+      ProbOracleComp.run_interpret_run_interpret, pmf_norm]
     rfl
   · exact PMF.bind_congr_on_support _ _ _ fun sk hsk => by rw [jointOracle_eq (hbound sk hsk)]
 

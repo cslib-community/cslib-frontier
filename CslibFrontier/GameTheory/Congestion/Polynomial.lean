@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.GameTheory.Congestion.Basic
 public import CslibFrontier.GameTheory.Strategic.SmoothHierarchy
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -102,8 +102,7 @@ private theorem add_two_pow_lt_add_one_pow_succ {d : ℕ} (hd : 1 ≤ d) :
   rcases eq_or_lt_of_le (Nat.succ_le_of_lt hd2) with rfl | hd3
   · norm_num
   set u : ℝ := (d : ℝ) + 1
-  have hd3' : (3 : ℝ) ≤ d := mod_cast hd3
-  have hu4 : 4 ≤ u := by linarith
+  have hu4 : 4 ≤ u := by cast_linarith only [hd3]
   have hu_pos : 0 < u := by linarith
   have hpow : (1 + 1 / u) ^ d ≤ Real.exp (d * (1 / u)) := by
     rw [Real.exp_natCast_mul]
@@ -280,9 +279,8 @@ theorem polynomialSmoothMu_mono {j d : ℕ} (hjd : j ≤ d) :
   have hφj := polynomialRoot_pos j
   have hφd := polynomialRoot_pos d
   simp only [polynomialSmoothMu, hj.ne', (hj.trans hlt).ne', ↓reduceIte]
-  have hjd' : (j : ℝ) ≤ d := Nat.cast_le.2 hjd
   have hf1 : (j : ℝ) / ((j : ℝ) + 1) ≤ (d : ℝ) / ((d : ℝ) + 1) :=
-    (div_le_div_iff₀ (by positivity) (by positivity)).2 (by linarith)
+    (div_le_div_iff₀ (by positivity) (by positivity)).2 (by cast_linarith only [hjd])
   have hf2 : polynomialRoot j / (1 + polynomialRoot j) ≤
       polynomialRoot d / (1 + polynomialRoot d) :=
     (div_le_div_iff₀ (by positivity) (by positivity)).2 (by linarith)
@@ -344,11 +342,10 @@ private theorem young_nat_pow {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (d : ℕ
     have hmon := pow_sub_mul_sub_nonneg ha hb (k + 1)
     have hdiff : 0 ≤ b * (a ^ (k + 1) + (k : ℝ) * b ^ (k + 1) - ((k : ℝ) + 1) * a * b ^ k) :=
       mul_nonneg hb (by linarith)
-    push_cast
     have hid : a ^ (k + 2) + ((k : ℝ) + 1) * b ^ (k + 2) - ((k : ℝ) + 2) * a * b ^ (k + 1) =
         b * (a ^ (k + 1) + (k : ℝ) * b ^ (k + 1) - ((k : ℝ) + 1) * a * b ^ k) +
         (a ^ (k + 1) - b ^ (k + 1)) * (a - b) := by ring
-    linarith
+    cast_linarith
 
 private theorem add_pow_weighted_bound {x z φ : ℝ} (hx : 0 ≤ x) (hz : 0 ≤ z) (hφ : 0 ≤ φ) :
     ∀ m : ℕ, φ ^ m * (x + z) ^ (m + 1) ≤
@@ -407,9 +404,8 @@ theorem nat_mul_add_one_pow_le_polynomialSmooth {j d : ℕ} (hjd : j ≤ d) (y z
   rcases Nat.eq_zero_or_pos j with rfl | hj
   · simp only [pow_zero, zero_add, pow_one, mul_one]
     nlinarith [one_le_polynomialSmoothLam d, polynomialSmoothMu_nonneg d]
-  have hy1 : (1 : ℝ) ≤ y := by exact_mod_cast hy
   refine ((mul_le_mul_of_nonneg_left
-      (pow_le_pow_left₀ (by positivity) (by linarith) j) (by positivity)).trans
+      (pow_le_pow_left₀ (by positivity) (by cast_linarith only [hy]) j) (by positivity)).trans
     (mul_add_pow_le_polynomialSmooth hj (by positivity) (by positivity))).trans
     (add_le_add (mul_le_mul_of_nonneg_right (polynomialSmoothLam_mono hjd) (by positivity))
       (mul_le_mul_of_nonneg_right (polynomialSmoothMu_mono hjd) (by positivity)))
@@ -524,22 +520,18 @@ theorem mul_add_one_sq_le_quadraticSmooth (y z : ℕ) :
   rcases eq_or_ne y 0 with rfl | hy0
   · simp only [Nat.cast_zero, zero_mul]; positivity
   rcases eq_or_ne y 1 with rfl | hy1
-  · push_cast
-    have hfac : 0 ≤ ((z : ℝ) - 2) * ((z : ℝ) - 3) := by
+  · have hfac : 0 ≤ ((z : ℝ) - 2) * ((z : ℝ) - 3) := by
       rcases (by omega : z ≤ 2 ∨ 3 ≤ z) with hz2 | hz3
-      · have : (z : ℝ) ≤ 2 := Nat.cast_le.2 hz2
-        exact mul_nonneg_of_nonpos_of_nonpos (by linarith) (by linarith)
-      · have : (3 : ℝ) ≤ z := Nat.cast_le.2 hz3
-        exact mul_nonneg (by linarith) (by linarith)
+      · cast_nlinarith only [hz2]
+      · cast_nlinarith only [hz3]
     have hpos : (0 : ℝ) ≤ 7 * (z : ℝ) + 16 := by positivity
     have hid : 19 * (115 / 19 * (1 : ℝ) ^ 3 + 7 / 19 * (z : ℝ) ^ 3 - 1 * ((z : ℝ) + 1) ^ 2) =
         ((z : ℝ) - 2) * ((z : ℝ) - 3) * (7 * (z : ℝ) + 16) := by ring
-    nlinarith [mul_nonneg hfac hpos]
-  have hy2 : (2 : ℝ) ≤ y := Nat.ofNat_le_cast.2 (by omega)
+    cast_nlinarith [mul_nonneg hfac hpos]
   have hstep : 4 * ((y : ℝ) * ((z : ℝ) + 1) ^ 2) ≤ (y : ℝ) * (2 * (z : ℝ) + y) ^ 2 := by
-    have hle : 2 * ((z : ℝ) + 1) ≤ 2 * (z : ℝ) + y := by linarith
+    have hle : 2 * ((z : ℝ) + 1) ≤ 2 * (z : ℝ) + y := by cast_linarith only [show 2 ≤ y by omega]
     have := pow_le_pow_left₀ (by positivity) hle 2
-    nlinarith [Nat.cast_nonneg (α := ℝ) y]
+    cast_nlinarith only [this]
   have hsos : 0 ≤ 36 * (115 * (y : ℝ) ^ 3 + 7 * (z : ℝ) ^ 3) -
       171 * (y : ℝ) * (2 * (z : ℝ) + y) ^ 2 := by
     have hid : 36 * (115 * (y : ℝ) ^ 3 + 7 * (z : ℝ) ^ 3) -
@@ -562,16 +554,12 @@ theorem isSmooth_quadratic (h : C.HasPolynomialLatencies 2) :
   obtain ⟨c, hc, hl⟩ := h
   rw [hl, hl, hl]
   simp only [sum_range_succ, sum_range_zero, zero_add, pow_zero, pow_one]
-  push_cast
   have hlin : (y : ℝ) * ((z : ℝ) + 1) ≤ 115 / 19 * (y : ℝ) ^ 2 + 7 / 19 * (z : ℝ) ^ 2 := by
     rcases eq_or_ne y 0 with rfl | hy0
     · simp only [Nat.cast_zero, zero_mul]; positivity
-    · have : (1 : ℝ) ≤ y := Nat.one_le_cast.2 (Nat.one_le_iff_ne_zero.2 hy0)
-      nlinarith [sq_nonneg (7 * (z : ℝ) - (19 / 2) * y), Nat.cast_nonneg (α := ℝ) z]
-  nlinarith [mul_le_mul_of_nonneg_left hlin (hc e 1),
-    mul_le_mul_of_nonneg_left (mul_add_one_sq_le_quadraticSmooth y z) (hc e 2),
-    mul_nonneg (hc e 0) (Nat.cast_nonneg (α := ℝ) y),
-    mul_nonneg (hc e 0) (Nat.cast_nonneg (α := ℝ) z)]
+    · cast_nlinarith only [Nat.one_le_iff_ne_zero.2 hy0, sq_nonneg (7 * (z : ℝ) - (19 / 2) * y)]
+  cast_nlinarith [mul_le_mul_of_nonneg_left hlin (hc e 1),
+    mul_le_mul_of_nonneg_left (mul_add_one_sq_le_quadraticSmooth y z) (hc e 2), hc e 0]
 
 /-- **Exact robust price of anarchy `115 / 12` for quadratic congestion games**
 ([AlandDumraufGairingMonienSchoppmann2006], extended to coarse correlated equilibria via

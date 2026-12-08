@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: local-only (test suite)
 
-import CslibFrontier.Crypto.Primitives.PRF.PMAC0.MaskReduction
+import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerBound
 
 set_option linter.privateModule false
 
@@ -17,6 +17,8 @@ set_option linter.privateModule false
 The second block is masked by twice the key. The resulting residue wraps modulo five.
 A malformed prefix with the same count aliases the canonical prefix in the raw evaluator.
 The fair-bit sampler uses five bits at modulus five and security parameter two.
+The domain test rejects malformed tags, out-of-range residues and short words.
+The three-query batch charges a single key-sampling error.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -41,5 +43,33 @@ example :
         fun key => (BitString.binaryValue key : ZMod 5))
       (1 / (2 : ℝ≥0∞) ^ 2) := by
   simpa only [show pmac0MaskKeyWidth 5 2 = 5 by decide] using closeTo_uniform_pmac0MaskKey 5 2
+
+example : pmac0TaggedWordValid 5 2 3 [true, false, true, false, false] = true := by decide
+
+-- The prefix [false, true] has the right number of true bits but is out of order.
+example : pmac0TaggedWordValid 5 2 3 [false, true, true, false, false] = false := by decide
+
+example : pmac0TaggedWordValid 5 2 3 [true, true, true, false, false] = false := by decide
+
+example : pmac0TaggedWordValid 5 2 3 [true, false, true, false, true] = false := by decide
+
+example : pmac0TaggedWordValid 5 2 3 [true, false, true, false] = false := by decide
+
+example :
+    let batch := [UHF.xorHashTaggedWord 2 [false, false, false] 0,
+      UHF.xorHashTaggedWord 2 [false, false, true] 0,
+      UHF.xorHashTaggedWord 2 [false, false, true] 1]
+    UHF.multiQueryGame pure (fun _ _ => pmac0TaggedWordValid 5 2 3)
+      (hashThenPRFWordHash (pmac0MaskKeyWidth 5) (fun _ => 3)
+        (pmac0MaskWordHash (fun _ => 5) (fun _ => 2) (fun _ => 3)))
+      (fun _ => pure batch) 3 true ≤ 3 / (5 : ℝ≥0∞) + 1 / 2 ^ 3 := by
+  intro batch
+  let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
+  have h := pmac0Mask_multiQueryGame_le (fun _ => 5) (fun _ => 2) (fun _ => 3)
+    3 3 (by decide) (by decide) (pure batch) (by
+      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff]
+      rintro _ rfl
+      exact le_rfl)
+  simpa only [show Nat.choose 3 2 = 3 by decide, Nat.cast_ofNat] using h
 
 end Cslib.Crypto.PRF.Tests

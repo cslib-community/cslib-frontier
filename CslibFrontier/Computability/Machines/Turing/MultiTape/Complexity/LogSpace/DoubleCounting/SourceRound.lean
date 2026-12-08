@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.BranchReplay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -158,12 +159,11 @@ theorem length_encMachineState_le {τ : Type} (encT : τ ↪ List Bool)
     (q : MachineState τ) (C D : ℕ) (hc : (encState q.controller).length ≤ C)
     (ht : ∀ t ∈ q.callee, (encT t).length ≤ D) :
     (encMachineState τ encT q).length ≤ 2 * C + D + 2 := by
-  simp only [encMachineState_apply, encMachineStateFields, length_encProd]
   cases hcall : q.callee with
-  | none => simp only [encSilentOption_none, List.length_nil]; omega
+  | none => enc_len [encMachineState_apply, encMachineStateFields, hcall]
   | some t =>
     have hlen := ht t (by simp [hcall])
-    simp only [encSilentOption_some, List.length_cons]; omega
+    enc_len [encMachineState_apply, encMachineStateFields, hcall]
 
 /-- Enter the fixed round transition machine with the supplied radius and tally. -/
 @[expose] def entry {τ : Type} (ctx : Context) : MachineState τ :=
@@ -907,16 +907,13 @@ theorem length_encState_run_le {τ : Type} (ctx : Context)
       obtain ⟨hctx, hb, _⟩ := hp p (by simp only [hq, Option.mem_some_iff])
       have hctxLen : (Predecessor.encContext p.context).length ≤
           (encContext ctx).length + 2 * B + 1 := by
-        simp only [hctx, predecessorContext, hc, Predecessor.encContext_apply,
-          Predecessor.encContextFields, encContext_apply, encContextFields, length_encProd]
-        omega
+        enc_len [hctx, predecessorContext, hc, Predecessor.encContext_apply,
+          Predecessor.encContextFields, encContext_apply, encContextFields]
       have h := Predecessor.length_encState_le hb
       have hsize : p.context.size = ctx.size := by simp [hctx, predecessorContext, hc]
       rw [hsize] at h
-      rw [encSilentOption_some, List.length_cons]; omega
-  simp only [encState_apply, encStateFields, length_encProd, encBool_apply,
-    List.length_singleton, hc]
-  omega
+      enc_len
+  enc_len [encState_apply, encStateFields, hc]
 
 private theorem request_inRange {q : State} (hlive : halted q = false)
     (hp : PredecessorBounded q) : (request q).InRange q.context.size := by

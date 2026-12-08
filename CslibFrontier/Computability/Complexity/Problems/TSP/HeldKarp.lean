@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -1148,8 +1149,7 @@ private theorem hkIterBound (x : TSPInstance) {k : ℕ}
                 Nat.mul_lt_mul_of_lt_of_lt hL_lt hmax_lt
               _ = 2 ^ (2 * (encTSP x).length) := by rw [← pow_add, two_mul]
           have hnat := length_encNat_le_of_lt_two_pow hlt2
-          simp only [encSilentOption_some, List.length_cons]
-          omega
+          enc_len
       calc (encRow (G S)).length
           ≤ (G S).length * (2 * (2 * (encTSP x).length + 1) + 1) :=
             length_encList_le (encSilentOption encNat) (G S) hopt_le
@@ -1164,13 +1164,10 @@ private theorem hkIterBound (x : TSPInstance) {k : ℕ}
     have hmod_le := mod_le_encTSP_length hx hk
     refine ⟨by rw [hx, Nat.add_sub_cancel]; exact hlen_st2.le, hrow_len,
       by rw [h1]; exact hdist_le,
-      by rw [h1, encUnary_apply, List.length_replicate]; exact hmod_le, ?_⟩
+      by enc_len [st, h1], ?_⟩
     have hst_len : (encHKState st).length ≤
         2 ^ n * (8 * ((encTSP x).length + 1) ^ 2 + 2) + 6 * ((encTSP x).length + 1) := by
-      change (encProd (encProd (encList (encList encNat)) encUnary) (encList encRow) st).length ≤ _
-      rw [length_encProd, h1, length_encProd, encUnary_apply, List.length_replicate]
-      dsimp only
-      omega
+      enc_len [encHKState, st, h1] at htab_len ⊢
     simp only [expPoly, hx, Nat.add_sub_cancel]
     have hL := Nat.le_self_pow two_ne_zero ((encTSP x).length + 1)
     nlinarith only [hst_len, hL, Nat.one_le_pow 2 ((encTSP x).length + 1) (Nat.succ_pos _),
@@ -1209,9 +1206,7 @@ private theorem computableInO_hkInit :
       (by
         unfold doubleStep
         fun_prop)
-      ⟨4, fun p => by
-        simp only [length_encProd]
-        omega⟩
+      ⟨4, fun p => by enc_len⟩
   let B : TSPInstance → ℕ := fun x => 64 * expPoly 2 x
   have hB : ∀ x k, k ≤ x.dist.length - 1 →
       (encProd (encList encRow) (encList encRow)
@@ -1223,8 +1218,7 @@ private theorem computableInO_hkInit :
         obtain ⟨t, -, rfl⟩ := List.mem_map.1 ho
         have hnat := length_encNat_le_of_lt_two_pow
           ((dist_le_maxDist x.dist 0 t).trans_lt (maxDist_lt_two_pow x))
-        simp only [encSilentOption_some, List.length_cons]
-        omega
+        enc_len
       have h1 := length_encList_le (encSilentOption encNat) (row0 x.dist) hopt
       simp only [row0, List.length_map, List.length_range] at h1
       change (encRow (row0 x.dist)).length ≤ _ at h1
@@ -1333,10 +1327,9 @@ private theorem computableInO_hkStep :
       | some row =>
         exact (length_le_encList_of_mem (encList encNat) (List.mem_of_getElem? hget)).trans
           (Nat.le_succ _)
-    simp only [encOddParams, length_encProd, M]
-    omega
+    enc_len [encOddParams, M]
   have hpar (e : ℕ) (he : e ≤ d) : (fun st : HKState => ((encHKParam st.1).length + 1) ^ e) ≼ Q :=
-    hpow' he fun st => by simp only [encHKParam, length_encProd, M]; omega
+    hpow' he fun st => by enc_len [encHKParam, M]
   have h1 := hpar d₁ (by omega)
   have h2 := hpar d₂ (by omega)
   have hev' : (fun st : HKState =>
@@ -1453,10 +1446,7 @@ private theorem length_encNat_tmOptCost_le (x : TSPInstance) :
   · simp [encNat_apply]
   · simp [encNat_apply]
   · rw [hlast] at hlast_max
-    simp only [encRow, encList_cons, encSilentOption_some, List.length_append, length_delimit,
-      List.length_cons] at hlast_max
-    simp only [List.headD_cons, Option.getD_some]
-    omega
+    enc_len [encRow, List.headD_cons, Option.getD_some] at hlast_max ⊢
 
 private theorem computableInO_tmDecide :
     ∃ e, ComputableInO tmDecide encTSP encBool (expPoly e) (expPoly e) := by
@@ -1485,8 +1475,7 @@ private theorem computableInO_tmDecide :
         have h2 := encTSP_bound_length_le x
         have h3 := Nat.le_self_pow two_ne_zero ((encTSP x).length + 1)
         have h4 := Nat.one_le_pow 2 ((encTSP x).length + 1) (Nat.succ_pos _)
-        simp only [length_encProd]
-        omega) (by omega)
+        enc_len) (by omega)
   exact ⟨e, computableInO_weaken_symm hif (by bigO)⟩
 
 end TuringRealization

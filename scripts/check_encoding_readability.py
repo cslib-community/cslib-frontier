@@ -84,6 +84,7 @@ The check reads only the sources: it needs no build outputs.
 from __future__ import annotations
 
 import argparse
+import bisect
 from concurrent.futures import ProcessPoolExecutor
 import json
 import os
@@ -101,10 +102,22 @@ from proof_lengths import command_starts, masks, signature_end  # noqa: E402
 
 BASELINE = ROOT / "scripts/encoding_readability_baseline.json"
 UPDATE = "python3 scripts/check_encoding_readability.py --update-baseline"
-# The generic encoding combinators (`CslibFrontier/Computability/Machines/Turing/MultiTape/
-# Encodings/`) and their explicit arities.
-COMBINATORS = {"encProd": 2, "encList": 1, "encOption": 1, "encSilentOption": 1, "encSum": 2,
-               "encSigma": 2, "encDelimited": 1, "encPi": 1, "encDPi": 1}
+# The generic encoding combinators (`Cslib/Computability/Encoding/Basic.lean` and
+# `CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/`):
+# name -> (implicit_arity, explicit_param_names, implicit_param_names).
+# Every combinator places its implicit/instance parameters before its explicit encoding parameters.
+COMBINATOR_SPECS: dict[str, tuple[int, tuple[str, ...], frozenset[str]]] = {
+    "encProd": (2, ("enc₁", "enc₂"), frozenset({"α", "β"})),
+    "encList": (1, ("enc",), frozenset({"α"})),
+    "encOption": (1, ("enc",), frozenset({"α"})),
+    "encSilentOption": (1, ("enc",), frozenset({"α"})),
+    "encSum": (2, ("enc₁", "enc₂"), frozenset({"α", "β"})),
+    "encSigma": (2, ("enc₁", "enc₂"), frozenset({"α", "β"})),
+    "encDelimited": (1, ("enc",), frozenset({"α"})),
+    "encPi": (3, ("enc",), frozenset({"Index", "Value"})),
+    "encDPi": (3, ("enc",), frozenset({"Index", "Value"})),
+}
+COMBINATORS = {name: len(explicit) for name, (_, explicit, _) in COMBINATOR_SPECS.items()}
 # A compound term is repeated when at least this many public declarations of a module spell it out.
 MIN_DECLARATIONS = 3
 
@@ -207,23 +220,77 @@ def _name(command: str, pos: int, keyword: str) -> tuple[str | None, int]:
     return None, pos
 
 
+_EXTENDS_KW = re.compile(r"extends(?![\w'!?])")
+
+
+def _binder_group_names(open_ch: str, group: str) -> set[str]:
+    """The variable names bound by a single bracketed binder group `(x y : T)`, `{e}`,
+    `(x := v)`, `⦃a b⦄` or `[h : C α]`, excluding anonymous typeclass instances `[C]`/`[C α]`."""
+    if open_ch == "{":
+        stripped = group.strip()
+        if stripped.startswith("{") and stripped.endswith("}") and \
+                _skip_brackets(stripped, 0) == len(stripped):
+            group = stripped[1:-1]
+    tokens = _tokens(group)
+    if not tokens:
+        return set()
+    depth = 0
+    colon = assign = None
+    for k, tok in enumerate(tokens):
+        if tok.lastgroup == "open":
+            depth += 1
+        elif tok.lastgroup == "close":
+            depth = max(0, depth - 1)
+        elif depth:
+            continue
+        elif _is_colon(tokens, k):
+            colon = k
+            break
+        elif (tok[0] == ":" and k + 1 < len(tokens) and tokens[k + 1][0] == "="
+              and tok.end() == tokens[k + 1].start()):
+            assign = k
+            break
+    if colon is not None:
+        head = tokens[:colon]
+        if all(_is_name(t) or t[0] == "_" for t in head):
+            return {t[0] for t in head if _is_name(t)}
+        return set()
+    if assign is not None:
+        head = tokens[:assign]
+        if head and all(_is_name(t) or t[0] == "_" for t in head):
+            return {t[0] for t in head if _is_name(t)}
+        return set()
+    # Untyped binder group without `:` or `:=`: `{e}`, `{a b}`, `(e)`, `⦃e⦄`.
+    # Square-bracket groups `[C]` / `[C α]` without `:` are anonymous typeclass instances.
+    if open_ch == "[":
+        return set()
+    if all(_is_name(t) or t[0] == "_" for t in tokens):
+        return {t[0] for t in tokens if _is_name(t)}
+    return set()
+
+
 def binder_names(text: str, stop_at_colon: bool) -> set[str]:
-    """The names bound by the top-level binder groups `(x y : T)`, `{x : T}`, `⦃x : T⦄` and
-    `[x : T]` of `text`, up to its first top-level `:` when `stop_at_colon`."""
+    """The names bound by the top-level binder groups `(x y : T)`, `{x : T}`, `⦃x : T⦄`,
+    `[x : T]` and untyped `{x y}`, `(x)`, `⦃x⦄`, `(x := v)` of `text`, up to its first
+    top-level `:` or `extends` when `stop_at_colon`."""
     names, pos = set(), 0
     while pos < len(text):
         pos = _skip_space(text, pos)
         if pos >= len(text):
             break
+        if text[pos] == "@" and pos + 1 < len(text) and text[pos + 1] == "[":
+            pos = _skip_brackets(text, pos + 1)
+            continue
         if text[pos] in "({⦃[":
             end = _skip_brackets(text, pos)
-            group = text[pos + 1:end - 1].lstrip("{").rstrip("}")
-            colon = re.search(r"(?<![:=]):(?![=:])", group)
-            if colon and "(" not in group[:colon.start()]:
-                names |= {name for name in group[:colon.start()].split()
-                          if name != "_" and re.fullmatch(IDENT, name)}
+            inner_end = end - 1 if end > pos + 1 and text[end - 1] in ")}⦄]" else end
+            names |= _binder_group_names(text[pos], text[pos + 1:inner_end])
             pos = end
-        elif stop_at_colon and text[pos] == ":":
+        elif stop_at_colon and (
+            text[pos] == ":"
+            or (_EXTENDS_KW.match(text, pos)
+                and (pos == 0 or not (text[pos - 1].isalnum() or text[pos - 1] in "_'!?.")))
+        ):
             break
         else:
             pos += 1
@@ -380,7 +447,10 @@ def commands(text: str) -> Iterator[Command]:
             del scopes[max(1, len(scopes) - count):]
         else:
             if keyword == "variable":
-                scope.variables = scope.variables | binder_names(command[pos:],
+                end_var = _skip_space(command, pos)
+                while end_var < len(command) and command[end_var] in "({⦃[":
+                    end_var = _skip_space(command, _skip_brackets(command, end_var))
+                scope.variables = scope.variables | binder_names(command[pos:end_var],
                                                                  stop_at_colon=False)
             yield Command(syntax, start, end, modifiers, keyword, keyword_start, pos,
                           syntax.count("\n", 0, start + keyword_start) + 1, scope)
@@ -586,47 +656,120 @@ def canonical(signature: str, start: int, end: int, bound: dict[int, object]) ->
     return _normalize("".join(out))
 
 
+def _is_named_arg(tokens: list[re.Match[str]], match: dict[int, int], j: int) -> bool:
+    """Whether `tokens[j]` opens a named argument `(Name := value)`."""
+    if j >= len(tokens) or tokens[j][0] != "(":
+        return False
+    close = match[j]
+    return (close < len(tokens) and j + 4 < close and _is_name(tokens[j + 1])
+            and tokens[j + 2][0] == ":" and tokens[j + 3][0] == "="
+            and tokens[j + 2].end() == tokens[j + 3].start())
+
+
+def _has_combinator_head(tokens: list[re.Match[str]], match: dict[int, int], j: int,
+                         comb_heads: set[int]) -> bool:
+    """Whether the parenthesized argument at `tokens[j]` (or named-arg value starting at `j`)
+    is headed by an encoding combinator (including `@enc…`)."""
+    if j >= len(tokens):
+        return False
+    if tokens[j][0] == "(":
+        close = match[j]
+        if j + 1 < close and j + 1 in comb_heads:
+            return True
+        return j + 2 < close and tokens[j + 1][0] == "@" and j + 2 in comb_heads
+    if j in comb_heads:
+        return True
+    return j + 1 < len(tokens) and tokens[j][0] == "@" and j + 1 in comb_heads
+
+
 def encoding_terms(signature: str) -> list[tuple[int, int, int, bool]]:
     """Every application of an encoding combinator in `signature`, as `(start, end, number of
     combinator applications it contains, whether it is compound)`."""
     tokens = _tokens(signature)
-    heads = []
+    match = _matching(tokens)
+    heads: list[tuple[int, bool]] = []
     for i, token in enumerate(tokens):
         if token.lastgroup != "ident" or token[0].rsplit(".", 1)[-1] not in COMBINATORS:
             continue
-        if i and tokens[i - 1][0] == "@":
-            continue  # explicit implicit arguments: the arity differs
         if i + 1 < len(tokens) and tokens[i + 1][0] == ":" and (
                 i + 2 >= len(tokens) or tokens[i + 2][0] != "="):
             continue  # a binder named like a combinator
-        heads.append(i)
-    starts, head_set = [tokens[i].start() for i in heads], set(heads)
+        explicit = bool(i and tokens[i - 1][0] == "@")
+        heads.append((i, explicit))
+    starts = [tokens[i - 1].start() if explicit else tokens[i].start() for i, explicit in heads]
+    comb_heads = {i for i, _ in heads}
+
+    def consume_arg(j: int) -> tuple[int, int, bool] | None:
+        if j >= len(tokens):
+            return None
+        arg = tokens[j]
+        is_compound = False
+        if arg.lastgroup in ("ident", "num") and arg[0] not in KEYWORDS:
+            j += 1
+        elif arg.lastgroup == "open":
+            is_compound = arg[0] == "(" and _has_combinator_head(tokens, match, j, comb_heads)
+            j = min(match[j] + 1, len(tokens))
+        else:
+            return None
+        end = tokens[j - 1].end()
+        # A projection of the argument, as in `(f x).enc`.
+        while j + 1 < len(tokens) and tokens[j][0] == "." and tokens[j].start() == end and \
+                tokens[j + 1].lastgroup == "ident" and tokens[j + 1].start() == end + 1:
+            end, j = tokens[j + 1].end(), j + 2
+        return j, end, is_compound
+
     spans = []
-    for i in heads:
+    for i, explicit in heads:
+        comb_name = tokens[i][0].rsplit(".", 1)[-1]
+        implicit_arity, explicit_params, implicit_names = COMBINATOR_SPECS[comb_name]
+        explicit_set = frozenset(explicit_params)
+        start = tokens[i - 1].start() if explicit else tokens[i].start()
         end, j, compound = tokens[i].end(), i + 1, False
-        for _ in range(COMBINATORS[tokens[i][0].rsplit(".", 1)[-1]]):
-            if j >= len(tokens):
-                break
-            arg = tokens[j]
-            if arg.lastgroup in ("ident", "num") and arg[0] not in KEYWORDS:
-                j += 1
-            elif arg.lastgroup == "open":
-                compound |= arg[0] == "(" and j + 1 in head_set
-                depth = 0
-                while j < len(tokens):
-                    depth += (tokens[j].lastgroup == "open") - (tokens[j].lastgroup == "close")
-                    j += 1
-                    if not depth:
-                        break
-            else:
-                break
-            end = tokens[j - 1].end()
-            # A projection of the argument, as in `(f x).enc`.
-            while j + 1 < len(tokens) and tokens[j][0] == "." and tokens[j].start() == end and \
-                    tokens[j + 1].lastgroup == "ident" and tokens[j + 1].start() == end + 1:
-                end, j = tokens[j + 1].end(), j + 2
-        start = tokens[i].start()
-        spans.append((start, end, sum(start <= s < end for s in starts), compound))
+        if explicit:
+            # Explicit `@enc…` supplies implicit/instance arguments first, then explicit encoding
+            # arguments; stop at exact full arity so trailing encoded values are never swallowed.
+            for slot in range(implicit_arity + len(explicit_params)):
+                step = consume_arg(j)
+                if step is None:
+                    break
+                j, end, arg_compound = step
+                if slot >= implicit_arity:
+                    compound |= arg_compound
+        else:
+            remaining_explicit = len(explicit_params)
+            seen_named: set[str] = set()
+            while remaining_explicit > 0 and j < len(tokens):
+                if _is_named_arg(tokens, match, j):
+                    param = tokens[j + 1][0]
+                    if param in explicit_set and param not in seen_named:
+                        compound |= _has_combinator_head(tokens, match, j + 4, comb_heads)
+                        remaining_explicit -= 1
+                        seen_named.add(param)
+                        j = match[j] + 1
+                        end = tokens[j - 1].end()
+                        continue
+                    if param in implicit_names and param not in seen_named:
+                        seen_named.add(param)
+                        j = match[j] + 1
+                        end = tokens[j - 1].end()
+                        continue
+                    break
+                step = consume_arg(j)
+                if step is None:
+                    break
+                j, end, arg_compound = step
+                compound |= arg_compound
+                remaining_explicit -= 1
+            # Trailing named implicit arguments, e.g. `encPi (encOption encBool) (Index := Fin 3)`.
+            while _is_named_arg(tokens, match, j):
+                param = tokens[j + 1][0]
+                if param not in implicit_names or param in seen_named:
+                    break
+                seen_named.add(param)
+                j = match[j] + 1
+                end = tokens[j - 1].end()
+        count = bisect.bisect_left(starts, end) - bisect.bisect_left(starts, start)
+        spans.append((start, end, count, compound))
     return spans
 
 

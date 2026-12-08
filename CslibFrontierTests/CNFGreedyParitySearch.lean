@@ -15,6 +15,14 @@ open Finset Cslib.BitString Cslib.GenericRAM Cslib.Logic.PL Cslib.Logic.PL.CNF T
 
 namespace CslibFrontierTests.CNFGreedyParitySearch
 
+-- `encSelectBestAcc` preserves the exact encoded words of the former tuple encoding.
+example (acc : SelectBestAcc) :
+    encSelectBestAcc acc =
+      encProd (encProd encUnary encUnary)
+        (encProd (encList encBits) (encSilentOption (encProd encBits encNat)))
+        (acc.dims, acc.rows, acc.best) :=
+  rfl
+
 -- Boundary regimes: P = 0 yields 1 empty candidate and an all-false row; m = 0 and n = 0 are total.
 theorem boundary_empty_tuple :
     candidateTupleCount 5 0 = 1 ∧

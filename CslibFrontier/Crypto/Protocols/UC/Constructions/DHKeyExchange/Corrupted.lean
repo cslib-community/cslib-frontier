@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Defs
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Handler reductions and exact simulation under corruption for UC Diffie–Hellman
@@ -290,16 +291,9 @@ theorem mem_support_dhResolveExps {F : DecodablePrimeOrderGroupFamily} {κ : ℕ
     {ox : Option DhExps} {e : DhExps} (he : e ∈ (dhResolveExps F κ d ox).eval.support) :
     e.exp0 < F.order d ∧ e.exp1 < F.order d := by
   have hpos : 0 < F.order d := (F.prime_order d).pos
-  cases ox with
-  | some prev =>
-    simp only [dhResolveExps, ProbComp.eval_pure, PMF.mem_support_pure_iff] at he
-    subst he
-    exact ⟨Nat.mod_lt _ hpos, Nat.mod_lt _ hpos⟩
-  | none =>
-    simp only [dhResolveExps, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at he
-    rcases he with ⟨x0, -, x1, -, rfl⟩
-    exact ⟨Nat.mod_lt _ hpos, Nat.mod_lt _ hpos⟩
+  cases ox <;>
+    · supp_cases he [dhResolveExps]
+      exact ⟨Nat.mod_lt _ hpos, Nat.mod_lt _ hpos⟩
 
 /-- On already-reduced exponents, `dhResolveExps` returns them unchanged without sampling. -/
 theorem dhResolveExps_some_eq {F : DecodablePrimeOrderGroupFamily} {κ : ℕ} {d : F.Desc}
@@ -312,8 +306,7 @@ theorem dhResolveExps_some_eq {F : DecodablePrimeOrderGroupFamily} {κ : ℕ} {d
 private theorem eq_of_mem_support_dhResolveExps_some {F : DecodablePrimeOrderGroupFamily} {κ : ℕ}
     {d : F.Desc} {prev e : DhExps} (hlt : prev.exp0 < F.order d ∧ prev.exp1 < F.order d)
     (he : e ∈ (dhResolveExps F κ d (some prev)).eval.support) : e = prev := by
-  rw [dhResolveExps_some_eq hlt.1 hlt.2, ProbComp.eval_pure, PMF.mem_support_pure_iff] at he
-  exact he
+  simpa only [dhResolveExps_some_eq hlt.1 hlt.2, supp_norm] using he
 
 /-- Monotonicity and write-once invariants of `DuplexState.routed` under the universal domain:
 `released → msg.isSome` is preserved, honest-slot messages never change, recorded messages persist,
@@ -468,8 +461,8 @@ theorem dhIdealMachine_keep_of_cases {F : DecodablePrimeOrderGroupFamily}
       {z : α × (DhSimState × KeGroupState F)},
       z ∈ (Machine.closeEval (pure (a, t) : ProbOracleComp OracleSpec.empty _)).support →
       P t.1 t.2 → P z.2.1 z.2.2 := fun hz ht => by
-    rw [Machine.closeEval_pure, PMF.mem_support_pure_iff] at hz
-    subst hz; exact ht
+    supp_cases hz [Machine.closeEval_pure]
+    exact ht
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨⟨⟩ | a⟩⟩
   · by_cases hi : i ∈ C
     · rw [execMachine_handle_inl_of_mem _ _ _ _ hi] at hy

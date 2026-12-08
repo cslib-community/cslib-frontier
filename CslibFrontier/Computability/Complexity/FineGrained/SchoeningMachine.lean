@@ -22,6 +22,7 @@ import CslibFrontier.Languages.Probabilistic.UniformNat.LowerBound
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -30,7 +31,6 @@ import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -220,14 +220,12 @@ private theorem half_le_bernoulli_factor (n k : ℕ) :
     exact_mod_cast (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by decide) (by omega)))
   have hδ1 : δ ≤ 1 := (div_le_one (by positivity)).mpr hk_le
   have hprod_half : (3 * n : ℝ) * δ ≤ 1 / 2 := by
-    have hR : (3 * n : ℝ) * k ≤ (2 : ℝ) ^ (2 * n + k + 2) := by exact_mod_cast hprod_le
     dsimp only [δ]
     rw [show (2 : ℝ) ^ (2 * n + k + 3) = 2 * (2 : ℝ) ^ (2 * n + k + 2) by ring, mul_div_assoc',
       div_le_iff₀ (by positivity)]
-    linarith
+    cast_linarith [hprod_le]
   have hbern := one_add_mul_le_pow (a := -δ) (by linarith) (3 * n)
-  push_cast at hbern
-  linarith [show (1 - δ) ^ (3 * n) = (1 + -δ) ^ (3 * n) by ring]
+  cast_linarith [hbern, show (1 - δ) ^ (3 * n) = (1 + -δ) ^ (3 * n) by ring]
 
 /-- **Fair-coin Schöning trial domination.** If every clause has length at most `k`, using
 `w = 2 |V| + k + 3` fair bits per step preserves at least half of the ideal single-trial success
@@ -681,17 +679,15 @@ private theorem schoening_clock_le {k : ℕ} (hk : 3 ≤ k) (c C₀ E₀ : ℕ) 
   set n := φ.numVars
   set L := (encCNF φ).length
   set base := (2 * ((k : ℝ) - 1)) / k
-  have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  have hr1 : 1 ≤ base := (le_div_iff₀ (by linarith)).mpr (by linarith)
+  have hr1 : 1 ≤ base := (le_div_iff₀ (by cast_linarith [hk])).mpr (by cast_linarith [hk])
   have h1_le : (1 : ℝ) ≤ base ^ n * (L + 1) := by
     have : 1 ≤ base ^ n := one_le_pow₀ hr1
     have : (1 : ℝ) ≤ (L : ℝ) + 1 := by linarith [Nat.cast_nonneg (α := ℝ) L]
     nlinarith
   have h9 : (9 * (n : ℝ) + 4) * base ^ n * c ≤ 9 * ((L : ℝ) + 1) * base ^ n * c := by
-    have : (n : ℝ) ≤ L := by exact_mod_cast numVars_le_length_encCNF φ
     have : (0 : ℝ) ≤ base ^ n := by positivity
     have : (0 : ℝ) ≤ c := Nat.cast_nonneg c
-    gcongr; linarith
+    gcongr; cast_linarith [numVars_le_length_encCNF φ]
   have htrials_R :
       (2 * (schoeningTrials k n c : ℝ) + 1) ≤ (18 * (c : ℝ) + 1) * base ^ n * (L + 1) := by
     linarith [schoeningTrials_le hk n c]
@@ -716,10 +712,8 @@ private theorem schoening_soundness_le {k c : ℕ} (hk : 3 ≤ k) {φ : CNF ℕ}
   set p := (ProbComp.eval (schoeningTrialProg k φ) true).toReal
   set n := φ.numVars
   set P₀ := (((k : ℝ) - 1) / k) ^ (k - 3) * ((k : ℝ) / (2 * ((k : ℝ) - 1))) ^ n / (3 * n + 1)
-  have hk0 : (0 : ℝ) < k := by exact_mod_cast (by omega : 0 < k)
-  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by
-    have : (3 : ℝ) ≤ k := by exact_mod_cast hk
-    linarith
+  have hk0 : (0 : ℝ) < k := by cast_linarith
+  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by cast_linarith
   have hP₀pos : 0 < P₀ := by positivity
   have hinv : (3 * n + 1 : ℝ) * (2 * ((k : ℝ) - 1) / k) ^ n *
       ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) = P₀⁻¹ := by

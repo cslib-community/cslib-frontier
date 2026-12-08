@@ -571,8 +571,7 @@ theorem advantage_eagerIndCcaBotGame_simBotGame_le [Fintype M] [Nonempty M] [Fin
     (S.eagerCoupledBotGame_eq_eagerIndCcaBotGame A b ▸
       S.closeTo_cachedCoupledBotGame_eagerCoupledBotGame A hq hγ b).symm
   ennreal_to_real at h₁
-  game_trans [ProbComp.eval (S.cachedCoupledBotGame A b)] using
-    [h₁, S.advantage_cachedCoupledBotGame_simBotGame_le A hq.1 hδ b]
+  game_trans using [h₁, S.advantage_cachedCoupledBotGame_simBotGame_le A hq.1 hδ b]
 
 /-- The concrete ROM IND-CCA bound for `FO^⊥ = U^⊥ ∘ T` over one fixed scheme, the step at each
 parameter of `WordPKE.INDCPA.romINDCCABot`; it is not the bound of

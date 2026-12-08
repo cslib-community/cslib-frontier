@@ -222,9 +222,8 @@ private theorem realizes_descendSplitStepGen :
   · rw [hcnt_div]
     have hr_le : swarRank (fpBitsWhp n_max) (2 * tMinWhp n_max)
         (metaCount (sl.nodes cur).metaWord) q (sl.nodes cur).keysWord ≤
-        metaCount (sl.nodes cur).metaWord := by
-      rw [swarRank_eq_count_lt (by omega) hkey_lt (hqhi.trans_lt hhi) hkw_cnt hlanes]
-      exact (card_filter_le _ _).trans_eq (card_range _)
+        metaCount (sl.nodes cur).metaWord :=
+      swarRank_le_cnt _ _ _ _ _
     exact ((Nat.mul_le_mul_right _ (hr_le.trans (by omega))).trans_lt hvw_lt).trans
       Nat.lt_two_pow_self
   all_goals

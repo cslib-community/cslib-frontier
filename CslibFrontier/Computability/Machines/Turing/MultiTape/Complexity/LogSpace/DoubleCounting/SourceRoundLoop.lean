@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Su
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -657,13 +657,11 @@ theorem length_run_le (encContext : κ ↪ List Bool) (encRound : ρ ↪ List Bo
   · obtain ⟨hr, _, _, bits, rfl⟩ := h
     have hc := hround r hr bits
     have hg := hreg r hr
-    simp only [encState, encSum_inl, List.length_cons, length_encProd]
-    omega
+    enc_len [encState]
   · obtain ⟨hr, bits, rfl⟩ := h
     have hc := hmember r hr bits
     have hg := hreg r hr
-    simp only [encState, encSum_inl, encSum_inr, List.length_cons, length_encProd]
-    omega
+    enc_len [encState]
   · simp [encState, encSilentOption]
   · cases verdict with
     | bad k =>

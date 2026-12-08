@@ -27,6 +27,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -854,14 +855,15 @@ theorem wordDetScheme_correct (sys : WordTrapdoorPreimageSystem)
   obtain ⟨tbl, htbl, rfl⟩ := htable
   simp only [wordDetScheme, interp_norm, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsigned hverified
-  obtain ⟨y₁, hy, rfl⟩ := hsigned
+  obtain ⟨⟨y, cache₁⟩, hy, rfl⟩ := hsigned
   obtain ⟨y₂, hy', rfl⟩ := hverified
-  have hlookup := ROMSignature.lookup_of_mem_support_oracle hy
+  dsimp only [ROMSignature.oracle, StateT.run] at hy
+  have hlookup :=
+    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hy).1
   have hor := ROMSignature.run_oracle_of_lookup_eq_some hlookup
-  change y₂ ∈ ((ROMSignature.oracle (BitString (sys.targetLen n)) m).run y₁.2).support at hy'
+  change y₂ ∈ ((ROMSignature.oracle (BitString (sys.targetLen n)) m).run cache₁).support at hy'
   rw [hor, PMF.mem_support_pure_iff] at hy'
   rw [hy']
-  rcases y₁ with ⟨y, cache₁⟩
   have hmem := htbl y
   obtain ⟨opt, hopt, hclip⟩ := hmem
   have hopt' : opt ∈ (ProbComp.eval ((sys.toTyped n).invert sk y)).support := hopt
@@ -898,7 +900,9 @@ theorem wordSaltedScheme_correct (sys : WordTrapdoorPreimageSystem) (saltLen : �
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsigned hverified
   obtain ⟨⟨y, cache₁⟩, hy, rfl⟩ := hsigned
   obtain ⟨y₂, hy', rfl⟩ := hverified
-  have hlookup := ROMSignature.lookup_of_mem_support_oracle hy
+  dsimp only [ROMSignature.oracle, StateT.run] at hy
+  have hlookup :=
+    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hy).1
   have hdec_eq :
       decodeSaltedSig (saltLen n) (encProd encBits (encSilentOption encBits)
         (encBitString (saltLen n) r, (tbl y).map Subtype.val)) =
@@ -1167,22 +1171,6 @@ private theorem length_encOption_decodePreimageWord_le (w : List Bool) :
   | nil => simp [decodePreimageWord, encSilentOption_none]
   | cons b tl =>
     cases b <;> simp [decodePreimageWord, encSilentOption_none, encSilentOption_some, encBits_apply]
-
-private theorem list_lookup_map_snd_inst {K V₁ V₂ : Type} (inst : BEq K) (f : V₁ → V₂)
-    (l : List (K × V₁)) (k : K) :
-    @List.lookup K V₂ inst k (l.map fun (a, v) => (a, f v)) =
-      (@List.lookup K V₁ inst k l).map f := by
-  induction l with
-  | nil => rfl
-  | cons hd tl ih =>
-    cases h : (@BEq.beq K inst k hd.1) <;> simp [List.lookup, h, ih]
-
-private theorem list_mem_of_lookup_eq_some {K V : Type} [BEq K] [LawfulBEq K]
-    {k : K} {v : V} {l : List (K × V)} (h : l.lookup k = some v) :
-    (k, v) ∈ l := by
-  obtain ⟨before, after, hlist, -⟩ := List.lookup_eq_some_iff.mp h
-  rw [hlist]
-  simp
 
 private theorem oracleRunWith_liftBind {Query : Type} {spec : OracleSpec Query} {S α : Type}
     (step : (q : Query) → StateT S PMF (spec q)) (q : Query)

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -107,22 +109,61 @@ Mentions `Ignored.name` in prose.
 ## Main results
 
 * `Foo.bar_spec`
+* ``double_backtick``, `` padded_double ``, ``.dot_double``: multi-backtick spans.
+* ``colon:inside``, ``a `b` c``: colon and inner backtick stay inside the span.
 
 ## References
 * `Not.a.result`: references are not listed.
 """
         self.assertEqual(c.listed_names(doc), [
-            "Foo.bar", "Foo.baz", "Long.first", "Long.second", "relative", "Foo.bar_spec"])
+            "Foo.bar", "Foo.baz", "Long.first", "Long.second", "relative", "Foo.bar_spec",
+            "double_backtick", "padded_double", "dot_double"])
+
+    def test_listed_names_is_linear_on_adversarial_backticks(self) -> None:
+        doc = "## Main results\n\n* " + ("` " * 1000) + "``real_name``: ok\n"
+        t0 = time.monotonic()
+        self.assertEqual(c.listed_names(doc), ["real_name"])
+        self.assertLess(time.monotonic() - t0, 0.5)
+
+    def test_unresolved_doc_names_reports_exact_line_for_dot_and_double_backticks(self) -> None:
+        text = (
+            "module\n-- upstream: candidate\n\n"
+            "/-!\n# Demo\n\n## Main results\n\n"
+            "* `.missing_rel`: dot-prefixed name.\n"
+            "* ``missing_dbl``: double-backticked name.\n"
+            "* `` .missing_pad ``: padded dot-prefixed double-backticked name.\n"
+            "-/\n"
+        )
+        errors = self.check(text)
+        self.assertEqual(errors, [
+            "CslibFrontier/Demo.lean:9: `missing_rel` is listed in a \"Main …\" section of the "
+            "module docstring but names no declaration",
+            "CslibFrontier/Demo.lean:10: `missing_dbl` is listed in a \"Main …\" section of the "
+            "module docstring but names no declaration",
+            "CslibFrontier/Demo.lean:11: `missing_pad` is listed in a \"Main …\" section of the "
+            "module docstring but names no declaration",
+        ])
 
     def test_syntax_names(self) -> None:
         text = ('syntax (name := foSimp) "fo_simp" (simpArgs)? : tactic\n'
                 'scoped macro "ppt " : tactic => `(tactic| rfl)\n'
                 '@[inherit_doc] local elab "x_y" : term => pure default\n'
-                'declare_aesop_rule_sets [PolyTime, PPT]\n'
-                'register_simp_attr fo_realize\n'
-                '  syntax "indented" : tactic\n')
+                'public syntax "pub_syn" : tactic\n'
+                'public scoped macro "pub_mac" : tactic => `(tactic| rfl)\n'
+                'public meta elab "pub_elab" : tactic => pure ()\n'
+                'syntax (name := multiLine)\n  "multi_line_tac" : tactic\n'
+                'public declare_aesop_rule_sets [PolyTime, PPT]\n'
+                'public register_simp_attr fo_realize\n'
+                '  syntax "indented" : tactic\n'
+                '-- syntax "line_comment_tac" : tactic\n'
+                '/- macro "block_comment_tac" : tactic => `(tactic| rfl)\n'
+                'declare_aesop_rule_sets [CommentRule]\n'
+                'register_simp_attr comment_attr -/\n'
+                'def rawExample := r#"\nsyntax "raw_str_tac" : tactic\n'
+                'register_simp_attr raw_str_attr\n"#\n')
         self.assertEqual(c.syntax_names(text),
-                         {"fo_simp", "ppt", "x_y", "PolyTime", "PPT", "fo_realize"})
+                         {"fo_simp", "ppt", "x_y", "pub_syn", "pub_mac", "pub_elab",
+                          "multi_line_tac", "PolyTime", "PPT", "fo_realize"})
 
     def test_identifiers(self) -> None:
         for name in ("a.b", "α_1'", "ℓ₂", "Nat.«term_+_»", "x!?"):
@@ -179,24 +220,130 @@ class ExposeSectionTests(unittest.TestCase):
                        "@[expose] section Inner", "  @[expose] public meta section"):
             with self.subTest(header=header):
                 text = self.HEADER + header + "\n\ntheorem t : True := trivial\n"
-                expected = [] if "meta" in header else [6]
-                self.assertEqual(c.noop_expose_sections(text), expected)
+                self.assertEqual(c.noop_expose_sections(text), [6])
 
     def test_every_header_is_reported(self) -> None:
         text = (self.HEADER + "@[expose] public section\n\ntheorem t : True := trivial\n\nend\n\n"
                 "@[expose] public section\n\nlemma u : True := trivial\n")
         self.assertEqual(c.noop_expose_sections(text), [6, 12])
 
-    def test_a_definition_anywhere_keeps_the_header(self) -> None:
-        for decl in ("def f := 1", "private noncomputable def f := 1", "abbrev T := Nat",
+    def test_a_public_definition_inside_the_section_keeps_the_header(self) -> None:
+        for decl in ("def f := 1", "noncomputable def f := 1", "partial def f : Nat := f",
+                     "protected def f := 1", "abbrev T := Nat",
                      "instance : Inhabited Nat := ⟨0⟩", "structure S where\n  x : Nat",
-                     "inductive I | a", "irreducible_def f := 1", "alias g := Nat.succ",
-                     "@[simps] theorem t : True := trivial", "notation \"ω\" => 1",
-                     "theorem t : True := h where h := trivial", "deriving instance Repr for S",
-                     "macro \"go\" : tactic => `(tactic| rfl)", "#eval 1"):
+                     "class C where\n  x : Nat", "inductive I | a", "opaque o : Nat",
+                     "irreducible_def f := 1", "alias g := Nat.succ",
+                     "notation \"ω\" => 1", "deriving instance Repr for S",
+                     "macro \"go\" : tactic => `(tactic| rfl)",
+                     "syntax \"my_tac\" : tactic", "elab \"my_elab\" : tactic => pure ()",
+                     "register_simp_attr my_simps", "declare_aesop_rule_sets [MyRule]",
+                     "enc_structure encS : S where\n  x : encUnary",
+                     "@[simp [a]] noncomputable def f := 1",
+                     "open Classical in noncomputable def f := 1",
+                     "mutual\n  private def a := 1\n  def b := a\nend",
+                     "namespace Inner\ndef f := 1\nend Inner",
+                     "#eval 1"):
             with self.subTest(decl=decl):
-                text = self.HEADER + decl + "\n\n@[expose] public section\n\nend\n"
+                text = self.HEADER + "@[expose] public section\n\n" + decl + "\n\nend\n"
                 self.assertEqual(c.noop_expose_sections(text), [])
+
+    def test_definitions_outside_private_and_non_defining_tokens_still_fail(self) -> None:
+        cases = (
+            ("def before section", "def before := 1\n\n@[expose] public section\n\ntheorem t : True := trivial\nend\n", [8]),
+            ("def after section", "@[expose] public section\n\ntheorem t : True := trivial\nend\n\ndef after := 1\n", [6]),
+            ("private def inside", "@[expose] public section\n\nprivate noncomputable def f := 1\ntheorem t : True := trivial\n", [6]),
+            ("private mutual inside", "@[expose] public section\n\nmutual\n  private def a := 1\n  private def b := a\nend\n", [6]),
+            ("meta import", "public meta import Lean\n\n@[expose] public section\n\ntheorem t : True := trivial\n", [8]),
+            ("meta binder", "@[expose] public section\n\ntheorem t (meta : Nat) : meta = meta := rfl\n", [6]),
+            ("partial binder", "@[expose] public section\n\ntheorem t (partial : Nat) : partial = partial := rfl\n", [6]),
+            ("export command", "@[expose] public section\n\nexport Nat (succ)\ntheorem t : True := trivial\n", [6]),
+            ("attribute local instance", "@[expose] public section\n\nattribute [local instance] foo\ntheorem t : True := trivial\n", [6]),
+            ("theorem with where", "@[expose] public section\n\ntheorem t : True := h\nwhere\n  h : True := trivial\n", [6]),
+            ("theorem with termination_by", "@[expose] public section\n\ntheorem t : ∀ n : Nat, n = n\n  | n => rfl\ntermination_by n => n\n", [6]),
+        )
+        for label, body, expected in cases:
+            with self.subTest(label=label):
+                self.assertEqual(c.noop_expose_sections(self.HEADER + body), expected)
+
+    def test_section_and_namespace_nesting_scopes_expose_accurately(self) -> None:
+        text = (
+            self.HEADER
+            + "@[expose] public section\n"      # line 6: has def f -> ok
+            + "def f := 1\n"
+            + "end\n"
+            + "@[expose] public section\n"      # line 9: only theorem inside nested namespace -> noop
+            + "namespace A.B\n"
+            + "theorem t : True := trivial\n"
+            + "end B\n"
+            + "lemma u : True := trivial\n"
+            + "end A\n"
+            + "end\n"
+            + "public section\n"
+            + "def g := 2\n"
+            + "end\n"
+            + "@[expose] public section\n"      # line 19: only private def -> noop
+            + "private def h := 3\n"
+            + "end\n"
+        )
+        self.assertEqual(c.noop_expose_sections(text), [9, 19])
+
+    def test_prefix_commands_indented_decls_and_multiline_headers_in_expose_sections(self) -> None:
+        valid_cases = (
+            ("open in mutual before def",
+             "@[expose] public section\nopen Nat in mutual\n  theorem t : True := trivial\nend\n"
+             "def f : Nat := 1\nend\n"),
+            ("set_option in section before def",
+             "@[expose] public section\nset_option pp.all true in section\n"
+             "  theorem t : True := trivial\nend\ndef f : Nat := 1\nend\n"),
+            ("indented namespace after theorem",
+             "@[expose] public section\ntheorem t : True := trivial\n  namespace Inner\n"
+             "    def f : Nat := 1\n  end Inner\nend\n"),
+            ("indented def after theorem",
+             "@[expose] public section\ntheorem t : True := trivial\n  def f : Nat := 1\nend\n"),
+            ("indented mutual after theorem",
+             "@[expose] public section\ntheorem t : True := trivial\n  mutual\n"
+             "    def f : Nat := 1\n  end\nend\n"),
+            ("multiline attr with def on closing line",
+             "@[expose] public section\n@[simp,\n  inline] def f : Nat := 1\nend\n"),
+            ("multiline open in with def on in line",
+             "@[expose] public section\nopen Nat\n  List in def f : Nat := 1\nend\n"),
+            ("indented multiline open in after theorem",
+             "@[expose] public section\ntheorem t : True := trivial\n  open Nat\n"
+             "    List in def f : Nat := 1\nend\n"),
+            ("guillemet section name",
+             "@[expose] public section\nsection «Foo.»\ntheorem t : True := trivial\n"
+             "end «Foo.»\ndef f : Nat := 1\nend\n"),
+        )
+        for label, body in valid_cases:
+            with self.subTest(label=label):
+                self.assertEqual(c.noop_expose_sections(self.HEADER + body), [])
+
+        # Symmetrically, `open ... in @[expose] public section` and multiline `@[expose]` without
+        # definitions must still be caught, and proof continuations like `prefix` must not hide it.
+        noop_cases = (
+            ("open in expose section",
+             "open Nat in @[expose] public section\ntheorem t : True := trivial\nend\n", [6]),
+            ("multiline expose attr",
+             "@[simp,\n  expose] public section\ntheorem t : True := trivial\nend\n", [7]),
+            ("theorem continuation starting with prefix",
+             "@[expose] public section\ntheorem t (prefix : List Nat) :\n"
+             "    prefix ++ [] = prefix := by\n  simp\nend\n", [6]),
+        )
+        for label, body, expected in noop_cases:
+            with self.subTest(label=label):
+                self.assertEqual(c.noop_expose_sections(self.HEADER + body), expected)
+
+        # Linear-time safety on adversarial multiline attributes, prefixes, and guillemets.
+        adversarial = (
+            "@[expose] public section\n"
+            + "@[" + "[" * 2000 + "\n"
+            + "open " + "Nat " * 1000 + "\n"
+            + "section " + "«" * 2000 + "\n"
+            + "theorem t : True := trivial\nend\n"
+        )
+        t0 = time.monotonic()
+        c.noop_expose_sections(adversarial)
+        self.assertLess(time.monotonic() - t0, 0.5)
 
     def test_comments_strings_and_identifiers_are_not_definitions(self) -> None:
         body = ("/-- See `def f`, an `instance`. -/\ntheorem foo_def : True := trivial\n"
@@ -226,7 +373,14 @@ class ChangedFileTests(unittest.TestCase):
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
 
     def git(self, *args: str) -> str:
-        return subprocess.check_output(["git", *args], cwd=self.root, text=True)
+        env = {
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
+        if args and args[0] == "commit":
+            args = ("-c", "commit.gpgsign=false", *args)
+        return subprocess.check_output(["git", *args], cwd=self.root, text=True, env=env)
 
     def write(self, rel: str, text: str) -> None:
         path = self.root / rel

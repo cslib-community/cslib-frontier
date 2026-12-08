@@ -10,12 +10,10 @@ module
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Verifier
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimStep
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Strict-PPT Certificates for UC Sigma Zero-Knowledge
@@ -201,34 +199,26 @@ private noncomputable def sigmaZKSimCertificate (cfg : SigmaZKParams W X T E Z)
       ((computable_decodeToRaw B.padK B.ds decX decT decE decZ).comp
         (ComputableInPolyTime.snd (encPPTParam 2) encBits))
     handle := by
-      let eH := encHandlerCall (encPPTParam 2) (encFinite Unit) encBits
-      have h1 : ComputableInPolyTime (fun x : PPTParam 2 × (Unit × List Bool) × List Bool => x.1)
-          eH (encPPTParam 2) := by unfold eH encHandlerCall; fun_prop
-      have h2 := realP.queryDecoder.computableInPolyTime.comp
-        (by unfold eH encHandlerCall; fun_prop :
-          ComputableInPolyTime (fun x : PPTParam 2 × (Unit × List Bool) × List Bool => x.2.1.2)
-            eH encBits)
-      have h3 := (computable_decodeToRaw B.padK B.ds decX decT decE decZ).comp
-        (by unfold eH encHandlerCall; fun_prop :
-          ComputableInPolyTime (fun x : PPTParam 2 × (Unit × List Bool) × List Bool => x.2.2)
-            eH encBits)
-      have hpost : ComputableInPolyTime
-          (fun y : SigmaZKRealR X T E Z × SigmaZKSimState X T E Z => (realP.reply y.1, wc.enc y.2))
-          (encProd realP.reply (encRawState encX encT encE encZ)) (encProd encBits encBits) :=
-        (ComputableInPolyTime.fst _ _).encoding_comp.prod
-          ((computable_rawToPadded B.padK B.ds).comp (ComputableInPolyTime.snd _ _))
+      have _ := realP.queryDecoder.computableInPolyTime
+      have _ := computable_decodeToRaw B.padK B.ds decX decT decE decZ
+      have _ := computable_rawToPadded (encX := encX) (encT := encT) (encE := encE) (encZ := encZ)
+        B.padK B.ds
       exact (((isOraclePPTOn_sigmaZKSim_step decX decW decT decE decZ cfg
           (computable_verify h.verify) h.sampleChallenge (isPPTOn_simComp h.sim)).preprocess
-          (h1.prod (h2.prod h3))).map
-        hpost).congr fun _ _ _ _ => rfl
+          (input := encHandlerCall (encPPTParam 2) (encFinite Unit) encBits)
+          (prepare := fun x : PPTParam 2 × (Unit × List Bool) × List Bool =>
+            (x.1, realP.queryDecoder.decode x.2.1.2, wc.decode x.2.2))
+          (by polytime [wc, encHandlerCall])).map
+        (f := fun y : SigmaZKRealR X T E Z × SigmaZKSimState X T E Z =>
+          (realP.reply y.1, wc.enc y.2))
+        ((ComputableInPolyTime.fst _ _).encoding_comp.prod
+          (by polytime [wc]))).congr fun _ _ _ _ => rfl
     growth p req := B.growth p (cq * (req.length + 1) ^ dq)
     growth_poly := by
-      have hmw : ComputableInPolyTime
-          (fun x : PPTParam 2 × List Bool => cq * (x.2.length + 1) ^ dq)
-          (encProd (encPPTParam 2) encBits) encUnary := by fun_prop
-      have hg :=
-        (computable_simBounds_growth B (ComputableInPolyTime.fst _ _) hmw).polyBounded_length
-      simpa only [encUnary_apply, List.length_replicate] using hg
+      have hg := computable_simBounds_growth B (enc := encProd (encPPTParam 2) encBits)
+        (fp := Prod.fst) (fmw := fun x : PPTParam 2 × List Bool => cq * (x.2.length + 1) ^ dq)
+        (by polytime) (by polytime)
+      simpa only [encUnary_apply, List.length_replicate] using hg.polyBounded_length
     preserve p req s res hres := by
       unfold wordHandle at hres; dsimp only at hres
       obtain ⟨y, hy0, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
@@ -322,7 +312,7 @@ theorem sigmaZKAdversaryAdmissible_dummy (decX : Decoder encX) (decW : Decoder e
     obtain ⟨cq, dq, hq⟩ :=
       (sigmaZKRealNetPort decX decW decT decE decZ).queryDecoder.computableInPolyTime
         |>.polyBounded_length.exists_le
-    refine ⟨fun _ req => cq * (req.length + 1) ^ dq, by fun_prop, fun _ _ req _ => ?_⟩
+    refine ⟨fun _ req => cq * (req.length + 1) ^ dq, by polytime, fun _ _ req _ => ?_⟩
     exact OracleComp.QueriesSatisfy.bind
       (OracleComp.QueriesSatisfy.query
         (queryPayloadPred_decode decX decW decT decE decZ cq dq hq req))
@@ -347,13 +337,9 @@ theorem isPPT_compSim_sigmaZKSim {AdvQ AdvR : Type}
   obtain ⟨sendCap, hsendPoly, hsend⟩ := hA.sends
   let d := sigmaZKSimCertificate cfg simComp decX decW decT decE decZ h
   let B := mkSimBounds decX decW h
-  have hsc : ComputableInPolyTime
-      (fun x : PPTParam 2 × List Bool => sendCap x.1.secParam x.2)
-      (encProd (encPPTParam 2) encBits) encUnary :=
-    hsendPoly.comp ((by fun_prop :
-      ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.1.secParam)
-        (encProd (encPPTParam 2) encBits) encUnary).prod (ComputableInPolyTime.snd _ _))
-  have hbg := computable_simBounds_growth B (ComputableInPolyTime.fst _ _) hsc
+  have hbg := computable_simBounds_growth B (enc := encProd (encPPTParam 2) encBits)
+    (fp := Prod.fst) (fmw := fun x : PPTParam 2 × List Bool => sendCap x.1.secParam x.2)
+    (by polytime) (by polytime)
   have hbgPoly : PolyBounded
       (fun x : PPTParam 2 × List Bool => (encProd (encPPTParam 2) encBits x).length)
       (fun x => B.growth x.1 (sendCap x.1.secParam x.2)) := by

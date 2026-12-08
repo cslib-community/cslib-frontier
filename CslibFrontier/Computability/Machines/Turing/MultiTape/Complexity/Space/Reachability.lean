@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Midpoint
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Savitch's midpoint recursion in polynomial space
@@ -68,24 +69,6 @@ theorem reach {edge : α → List Bool → List Bool → Bool} {w d : α → ℕ
     (hw'.mono_le fun a => by dsimp only [S]; omega) (hd'.mono_le fun a => by dsimp only [S]; omega)
     (hu'.mono_le fun a => by dsimp only [S]; omega) (hv'.mono_le fun a => by dsimp only [S]; omega)
     hedge' hTE hlen
-  refine of_inSpace ?_ h
-  -- the width and the depth are bounded by the lengths of their unary codes
-  have hwl : PolyBounded (fun a => (encA a).length) w :=
-    hw.polyBounded_length.mono fun a => by simp
-  have hdl : PolyBounded (fun a => (encA a).length) d :=
-    hd.polyBounded_length.mono fun a => by simp
-  have hE : PolyBounded (fun a => (encA a).length) E :=
-    (PolyBounded.const cT).mul
-      ((((PolyBounded.const 8).mul hwl).add ((PolyBounded.const 2).mul .self)).add (.const 8)
-        |>.pow dT)
-  refine (((((hSw.add hSd).add hSu).add hSv).add
-    ((hdl.add (.const 1)).mul ((hwl.add hdl).add (.const 1)))).add (hE.add .self)).mono
-    fun a => ?_
-  have h₁ := Nat.log2_le_self (d a)
-  have h₂ := Nat.log2_le_self (encA a).length
-  have h₃ := Nat.mul_le_mul_left (d a + 1)
-    (show w a + Nat.log2 (d a) + 1 ≤ w a + d a + 1 by omega)
-  dsimp only [S, E] at h₃ ⊢
-  omega
+  exact of_inSpace (by growth_poly) h
 
 end Turing.MultiTapeTM.ComputableInPolySpace

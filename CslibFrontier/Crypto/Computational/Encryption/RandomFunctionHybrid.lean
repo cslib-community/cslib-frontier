@@ -17,9 +17,8 @@ import CslibFrontier.Crypto.Game.UntilBad
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Lazy-vs-Fresh Random Function Hybrid and Shared Block-Mode CPA Utilities
@@ -199,19 +198,14 @@ theorem advantage_idealExperiment_freshStep_le
 /-- Two-hop triangle inequality for real-valued `Game.advantage`. -/
 theorem advantage_le_two (g₀ g₁ g₂ : Game) :
     (Game.advantage g₀ g₂ : ℝ) ≤ Game.advantage g₀ g₁ + Game.advantage g₂ g₁ := by
-  rw [Game.advantage_comm g₂ g₁]
-  exact_mod_cast Game.advantage_triangle g₀ g₁ g₂
+  game_trans [g₁] using [le_rfl, le_rfl]
 
 /-- Four-hop symmetric triangle inequality for real-valued `Game.advantage`. -/
 theorem advantage_le_four (g₀ g₁ g₂ g₃ g₄ : Game) :
     (Game.advantage g₀ g₄ : ℝ) ≤
       Game.advantage g₀ g₁ + Game.advantage g₁ g₂ + Game.advantage g₃ g₂ +
         Game.advantage g₄ g₃ := by
-  have h₁ : (Game.advantage g₀ g₄ : ℝ) ≤ Game.advantage g₀ g₁ + Game.advantage g₁ g₄ := by
-    exact_mod_cast Game.advantage_triangle g₀ g₁ g₄
-  have h₂ : (Game.advantage g₁ g₄ : ℝ) ≤ Game.advantage g₁ g₂ + Game.advantage g₂ g₄ := by
-    exact_mod_cast Game.advantage_triangle g₁ g₂ g₄
-  linarith [(advantage_le_two g₂ g₃ g₄).trans_eq (by rw [Game.advantage_comm g₂ g₃, add_comm])]
+  game_trans [g₁, g₂, g₃] using [le_rfl, le_rfl, le_rfl, le_rfl]
 
 /-! ### Shared Left-or-Right Block-Mode CPA Experiment -/
 
@@ -392,7 +386,7 @@ private theorem map_unit_runWith_freshStep_blockModeQueryProgram
   rw [eval_blockModeIdealOracle, ← hpad]
   simp only [blockModeQueryProgram, ProbComp.eval_uniform, length_blockModeSelect,
     runWith_norm, pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun iv _ => ?_
+  peel_binds iv
   rw [← hks iv s]
   simp only [pmf_norm]
   rfl

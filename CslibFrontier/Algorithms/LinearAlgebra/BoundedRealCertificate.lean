@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.SmallGainCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.BoundedReal
 public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.LinearAlgebra.Matrix.Integer
 
 /-!
@@ -387,14 +388,8 @@ theorem lt_sq_norm_transferFunction_mulVec {γsq : ℚ} (h : w.check G γsq = tr
   simp only [check_eq, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨hU, he⟩ := sq_norm_transferFunction_mulVec h.1
   refine ⟨hU, ?_⟩
-  have hQ : (0 : ℝ) < (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) : ℚ) := by
-    exact_mod_cast (G.pointOk_sound h.1).2.2.2.1
-  have h2 : ((γsq * (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) *
-      ∑ j : Fin m, QuadraticAlgebra.norm (w.entry j)) : ℚ) : ℝ) < (w.outNormSq G : ℝ) := by
-    exact_mod_cast h.2
-  rw [he, sq_norm_vec, lt_div_iff₀ hQ]
-  push_cast at h2 ⊢
-  linarith
+  rw [he, sq_norm_vec, lt_div_iff₀ (by cast_linarith only [(G.pointOk_sound h.1).2.2.2.1])]
+  cast_linarith only [h.2]
 
 open scoped Matrix.Norms.L2Operator in
 /-- **An accepted witness refutes the operator-norm bound**: `γ² < ‖H(i ω)‖²` in the `ℓ²`

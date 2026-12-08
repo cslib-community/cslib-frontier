@@ -322,7 +322,7 @@ structure SubsetStepCtx extends StageDims, MeasFoldBounds, JetDims, NodeScale, N
 `(indE, indU, oddSign)` via `MeasurementFold.run`. -/
 def subsetPairStepBody (inp : SubsetPairFold.DecodedPair × (SubsetStepCtx × JetRows)) :
     SubsetStepCtx × JetRows :=
-  let ((indE, indU, oddSign), (ctx, acc)) := inp
+  let (⟨indE, indU, oddSign⟩, (ctx, acc)) := inp
   let measCtx : MeasStepCtx :=
     { toStageDims := ctx.toStageDims, toJetDims := ctx.toJetDims,
       toNodeScale := ctx.toNodeScale, toNodeGroupTables := ctx.toNodeGroupTables,

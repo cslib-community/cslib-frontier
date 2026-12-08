@@ -133,7 +133,6 @@ private theorem mulInto_exec {w : ℕ} (X : Data 21) {x y d : Fin 21} (hx : x.va
   have hxa : x ≠ pa := fun h => by subst h; simp at hx
   have hya : y ≠ pa := fun h => by subst h; simp at hy
   have hda : d ≠ pa := fun h => by subst h; simp at hd
-  have h1 : Fits w 1 := hfn.of_le (by nlinarith)
   wram_exec [mulInto, ha, hb, ht, hxa, hya]
   refine WP.name fun X₁ hX₁ => ?_
   have hX₁j (j : Fin 21) (hj : j.val < 9) : X₁.regs j = X.regs j := by
@@ -167,7 +166,7 @@ private theorem mulInto_exec {w : ℕ} (X : Data 21) {x y d : Fin 21} (hx : x.va
   have hdst : X₂.regs pb = dd := by subst hX₂; wram_simp
   have hlen : X₂.regs rr = r := (hX₂j rr (by decide)).trans hr
   have hX₂m : X₂.mem = Y₁.mem := by subst hX₂; rfl
-  wram_call (ArrayCopy.exec_of_separated_or_eq (X₂.comap copyMap) h1
+  wram_call (ArrayCopy.exec_of_separated_or_eq (X₂.comap copyMap) (by fits)
     (by change Fits w (X₂.regs pa + X₂.regs rr); rw [hsrc, hlen]; exact hft)
     (by change Fits w (X₂.regs pb + X₂.regs rr); rw [hdst, hlen]; exact hfd)
     (by change X₂.regs pa + X₂.regs rr ≤ X₂.regs pb ∨ X₂.regs pb + X₂.regs rr ≤ X₂.regs pa ∨
@@ -213,10 +212,9 @@ private theorem body_step {w a b t r n e₀ : ℕ} (H : Hyp w a b t r n e₀)
   obtain ⟨E, hE⟩ : ∃ E, y.regs e = E := ⟨_, rfl⟩
   have hEpos : 0 < E := by simpa only [Cond.holds_lt, hyz, hE] using hlt
   rw [hE] at hye hq
-  have h2 : Fits w 2 := H.hfn.of_le (by have := H.hn0; nlinarith)
-  have hfE : Fits w E := H.hfe.of_le hye
-  have hmod2 : E % 2 < 2 := Nat.mod_lt E (by norm_num)
-  have hdiv2 : E / 2 ≤ E := Nat.div_le_self E 2
+  have _ := H.hn0
+  have _ := H.hfn
+  have _ := H.hfe
   wram_exec -split [body, hE, hy2]
   refine WP.cut (fun y₂ T₂ => T₂ ≤ mulTime r + 2 ∧
       (∀ j : Fin 21, j.val < 9 → j ≠ par → y₂.regs j = y.regs j) ∧
@@ -270,7 +268,7 @@ private theorem body_step {w a b t r n e₀ : ℕ} (H : Hyp w a b t r n e₀)
       hy₃j T (by decide) (by decide), hyT, hy₃j rr (by decide) (by decide), hyr,
       hy₃j nn (by decide) (by decide), hyn, hy₃2, hy₃j z (by decide) (by decide), hyz, hE,
       Data.set_mem]
-    refine ⟨⟨hdiv2.trans hye, fun i hi => (hy₃R i hi).trans_lt (hy₂Rred i hi),
+    refine ⟨⟨(Nat.div_le_self E 2).trans hye, fun i hi => (hy₃R i hi).trans_lt (hy₂Rred i hi),
       fun i hi => (hprod₃ i hi).trans_lt (mulCoeff_lt H.hn0 _ _ _), ?_⟩, size_div_two_lt hEpos⟩
     rw [toQuot_congr hy₃R, toQuot_congr hprod₃, toQuot_mulCoeff, toQuot_congr hy₂B, hy₂R, ← hq,
       ← sq, ← pow_mul, mul_assoc, ← pow_add, Nat.mod_add_div]
@@ -292,7 +290,6 @@ theorem exec {w : ℕ} (x : Data 21) {a b t r n : ℕ} (ha : x.regs R = a) (hb :
       (∀ i < r, y.mem (a + i) < n) ∧ y.regs R = a ∧ y.regs B = b ∧ y.regs T = t ∧
       y.regs rr = r ∧ y.regs nn = n := by
   have H : Hyp w a b t r n (x.regs e) := ⟨hn0, hab, hta, htb, hfa, hfb, hft, hf2, hfn, hfe⟩
-  have h2 : Fits w 2 := hfn.of_le (by nlinarith)
   wram_exec [program]
   refine WP.name fun x₀ hx₀ => ?_
   have hx₀e : x₀.regs e = x.regs e := by subst hx₀; wram_simp

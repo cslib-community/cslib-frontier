@@ -284,13 +284,7 @@ theorem isPPTOn_lyubashevskySignBoundedNative
       encCommitResponseOrAbort (lyubashevskySignBoundedNative hash) := by
   have hattempt := (isPPTOn_lyubashevskySignAttemptNative hhash).preprocess
     (ComputableInPolyTime.fst encLyubashevskySignInput encUnary)
-  apply (hattempt.replicate (ComputableInPolyTime.snd _ _)).map
-  have hfind : ComputableInPolyTime
-      (fun attempts : List (Option (List Bool × List Bool)) => attempts.find? Option.isSome)
-      (encList (encSilentOption (encProd encBits encBits)))
-      (encSilentOption (encSilentOption (encProd encBits encBits))) := by
-    fun_prop
-  exact hfind.optionGetDWithInput (ComputableInPolyTime.const none)
+  exact (hattempt.replicate (ComputableInPolyTime.snd _ _)).map (by polytime)
 
 /-- `K` native attempts differ from the exact bounded signing law by at most `K` times the
 one-attempt box-sampling error. No signature or abort outcome is conditioned away. -/

@@ -20,6 +20,7 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
@@ -425,16 +426,8 @@ private lemma totalDegree_multilinFromCoeffs_le {F : Type*} [Field F]
   refine MvPolynomial.totalDegree_finsetSum_le fun U _ => ?_
   by_cases hcU : c U = 0
   · simp [hcU]
-  · calc (MvPolynomial.C (c U) * ∏ i ∈ U, MvPolynomial.X i).totalDegree
-        ≤ (MvPolynomial.C (c U)).totalDegree +
-            (∏ i ∈ U, (MvPolynomial.X i : MvPolynomial ι F)).totalDegree :=
-          MvPolynomial.totalDegree_mul _ _
-      _ = (∏ i ∈ U, (MvPolynomial.X i : MvPolynomial ι F)).totalDegree := by
-          rw [MvPolynomial.totalDegree_C, zero_add]
-      _ ≤ ∑ i ∈ U, (MvPolynomial.X i : MvPolynomial ι F).totalDegree :=
-          MvPolynomial.totalDegree_finsetProd U _
-      _ = U.card := by simp [MvPolynomial.totalDegree_X]
-      _ ≤ d := hdeg U hcU
+  · have := hdeg U hcU
+    total_degree
 
 private lemma reduce_step {F : Type*} [Field F] (ord : GradedMultOrder ι)
     (S : Finset (ι → Bool)) (bound : ℕ) (c₀ : Finset ι → F)

@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Prepare
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Exec
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Original
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Failures
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Original
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
 import CslibFrontier.Computability.WordRAM.Sequence
 
 /-!

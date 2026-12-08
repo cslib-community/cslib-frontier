@@ -9,7 +9,7 @@ module
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.Controlled
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.MultivariateCoefficients
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ResidueSign
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Indexed coefficients of controlled integer families
@@ -133,20 +133,18 @@ theorem coefficientAccess_mem (C : Controlled P enc a) (E : Decoder enc)
     (hβ : ComputableInPolyTime β enc (encList encNat))
     (he : ∀ w (i : Fin (n w)), (β w)[i.val]?.getD 0 = e w i) :
     (C.coefficientAccess e β he).InCountingFunction (a + 1) enc := by
+  have _ := C.arity_computable
+  have _ := C.degree_computable
   have hvalue := CountingFunction.preprocess
     (input := encProd (encProd enc encNat) (encList encNat)) C.evaluate_mem
-    (g := fun ((w, modulus), coordinates) => (w, modulus, coordinates)) (by fun_prop)
-  have htotal := ComputableInPolyTime.binary_sum.comp
-    (ComputableInPolyTime.listTakeWithInput hβ C.arity_computable)
-  have hguard := (ComputableInPolyTime.binary_lt.comp
-    (C.degree_computable.prod htotal)).comp (ComputableInPolyTime.fst enc encNat)
+    (g := fun ((w, modulus), coordinates) => (w, modulus, coordinates)) (by polytime)
   have hgrid := multivariateCoefficientResidue_mem (Decoder.pair E Decoder.nat)
-    (ComputableInPolyTime.snd enc encNat)
-    (C.arity_computable.comp (ComputableInPolyTime.fst enc encNat))
-    (hβ.comp (ComputableInPolyTime.fst enc encNat)) hvalue
+    (p := Prod.snd) (n := fun q : α × ℕ => n q.1) (β := fun q : α × ℕ => β q.1)
+    (by polytime) (by polytime) (by polytime) hvalue
   refine ⟨C.mass_computable, ?_⟩
   simpa only [coefficientAccess, decide_eq_true_eq, Function.comp_apply] using
-    CountingFunction.ite (CountingFunction.of_polyTime hguard)
+    CountingFunction.ite (CountingFunction.of_polyTime (ComputableInPolyTime.binary_lt'
+      (by polytime) (ComputableInPolyTime.binary_sum.comp (by polytime))))
       (CountingFunction.of_polyTime (ComputableInPolyTime.const 0)) hgrid
 
 /-- Signs of arbitrary addressed coefficients have a fixed CH bound. -/

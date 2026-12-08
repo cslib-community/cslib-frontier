@@ -187,10 +187,8 @@ theorem SamplablePair.HasGapWithAdvice.extract_indexed_word_labels {pair : Sampl
   have hpublic : ProbComp.eval ((fun value => pair.encode n value.1) <$>
       pair.latentSample n) = ProbComp.eval (Prod.fst <$> pair.sample n) := by
     simp only [pmf_norm, pair.eval_latentSample, pair.eval_sample]
-  simp only [count, ProbComp.eval_bind, eval_extractWordLabels, eval_extractWordLabelsIdeal,
-    PMF.bind_map, PMF.bind_bind, Function.comp_def, extractLabelsIdeal,
-    ProbComp.eval_replicate_congr hpublic
-      (realization.sampleCount inverseSlack n)]
+  simp only [count, eval_extractWordLabels, eval_extractWordLabelsIdeal, extractLabelsIdeal,
+    pmf_norm, ProbComp.eval_replicate_congr hpublic (realization.sampleCount inverseSlack n)]
 
 open Filter in
 /-- Computational label extraction relative to fixed advice as two ordinary word programs. The

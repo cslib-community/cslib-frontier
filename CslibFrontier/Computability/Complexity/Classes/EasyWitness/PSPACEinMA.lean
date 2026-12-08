@@ -11,12 +11,9 @@ public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.AdviceE
 public import CslibFrontier.Computability.Complexity.Classes.IP.AdviceProver
 public import CslibFrontier.Computability.Complexity.Classes.IP.BestReply
 public import CslibFrontier.Computability.Complexity.Classes.IP.Shamir
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # `PSPACE ⊆ MA` if `PSPACE ⊆ P/poly`
@@ -191,28 +188,14 @@ theorem PSPACE_subset_MA_of_PSPACE_subset_PPoly
       (G (dropDelimited w, encReplyInput encBits (undelimit w, (h, q)))).take
         (c * ((undelimit w).length + 1) ^ d) := by rw [hG'def]
   have hG' : ComputableInPolyTime G' (encProd encBits (encProd encHistory encBits)) encBits := by
-    have hu : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => undelimit z.1)
-        (encProd encBits (encProd encHistory encBits)) encBits :=
-      ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.fst _ _)
-    have hd : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => dropDelimited z.1)
-        (encProd encBits (encProd encHistory encBits)) encBits :=
-      ComputableInPolyTime.dropDelimited.comp (ComputableInPolyTime.fst _ _)
-    have hr : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => z.2)
-        (encProd encBits (encProd encHistory encBits)) (encProd encHistory encBits) :=
-      ComputableInPolyTime.snd _ _
-    have henc : ComputableInPolyTime
+    have _ : ComputableInPolyTime
         (fun z : List Bool × (History × List Bool) =>
           encReplyInput encBits (undelimit z.1, z.2))
         (encProd encBits (encProd encHistory encBits)) encBits :=
       (ComputableInPolyTime.of_eq (f := encReplyInput encBits) (encOut := encBits)
-        fun _ => rfl).comp (hu.prod hr)
-    have hcount : ComputableInPolyTime
-        (fun z : List Bool × (History × List Bool) => c * ((undelimit z.1).length + 1) ^ d)
-        (encProd encBits (encProd encHistory encBits)) encUnary :=
-      ((ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp
-        (ComputableInPolyTime.length_bits_comp hu)).of_enc_eq fun z => by simp
+        fun _ => rfl).comp (by polytime)
     rw [hG'def]
-    exact ComputableInPolyTime.bitsTakeWithInput (hG.comp (hd.prod henc)) hcount
+    polytime
   refine mem_MA_of_adviceProver hppt (fun a ha P => hproof.sound a ha P) hG' ℓ ρ fun a ha => ?_
   -- the advice of a member
   obtain ⟨w₀, hw₀, hw₀G⟩ := hℓ₀ (Np.eval (encBits a).length)

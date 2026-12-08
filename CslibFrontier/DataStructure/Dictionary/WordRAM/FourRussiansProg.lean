@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -335,22 +336,10 @@ theorem FRTablesRep.congr {p : FRTablesParams} {m₁ m₂ : ℕ → ℕ}
   · rw [← h.pop_eq x hx]
     exact readPacked_congr hp (fun a ha => (heq a (Or.inl (Or.inl ha))).symm) hx
   · rw [← h.sel_eq x hx k hk]
-    have hidx : x * p.b + k < p.powB * p.b := by
-      have h1 : (x + 1) * p.b ≤ p.powB * p.b := Nat.mul_le_mul_right _ hx
-      rw [Nat.succ_mul] at h1
-      omega
-    exact readPacked_congr hp (fun a ha => (heq a (Or.inl (Or.inr ha))).symm) hidx
+    exact readPacked_congr hp (fun a ha => (heq a (Or.inl (Or.inr ha))).symm) (by stride_omega)
   · rw [← h.kick_eq word hw bS hbS thr hthr]
-    have h1 : word * p.b + bS < p.powBHalf * p.b := by
-      have h0 : (word + 1) * p.b ≤ p.powBHalf * p.b := Nat.mul_le_mul_right _ hw
-      rw [Nat.succ_mul] at h0
-      omega
-    have hidx : (word * p.b + bS) * p.b + thr < p.powBHalf * p.b * p.b := by
-      have h0 : (word * p.b + bS + 1) * p.b ≤ p.powBHalf * p.b * p.b :=
-        Nat.mul_le_mul_right _ h1
-      rw [Nat.succ_mul] at h0
-      omega
-    exact readPacked_congr hp (fun a ha => (heq a (Or.inr ha)).symm) hidx
+    have h1 : word * p.b + bS < p.powBHalf * p.b := by stride_omega
+    exact readPacked_congr hp (fun a ha => (heq a (Or.inr ha)).symm) (by stride_omega)
 
 private theorem valid_arith {p : FRTablesParams} {frontier : ℕ}
     (hv : p.Valid frontier) :
@@ -387,10 +376,7 @@ private theorem valid_arith {p : FRTablesParams} {frontier : ℕ}
   exact ⟨hb, hw, hbw, hbase_lt, hpB_lt, hpK_lt⟩
 
 private theorem idx_mul_add_lt {a b c d : ℕ} (ha : a < c) (hb : b < d) :
-    a * d + b < c * d := by
-  have h1 : (a + 1) * d ≤ c * d := Nat.mul_le_mul_right _ ha
-  rw [Nat.succ_mul] at h1
-  omega
+    a * d + b < c * d := by stride_omega
 
 /-! ## Section 3: Table Initialization (`initFRTablesGenProg`) -/
 
@@ -679,19 +665,9 @@ private theorem findKick_step_bounds {p : FRTablesParams} {step frontier : ℕ}
       ((step / p.b) / p.b) / p.b < p.powBHalf ∧
       ((step / p.b) / p.b) % p.b < p.b := by
   have hb := hv.two_le_b
-  have hq0 : step / p.b < p.powBHalf * p.b * p.b :=
-    Nat.div_lt_of_lt_mul (by
-      rw [mul_comm]
-      exact hstep)
-  have hq1 : (step / p.b) / p.b < p.powBHalf * p.b :=
-    Nat.div_lt_of_lt_mul (by
-      rw [mul_comm]
-      exact hq0)
-  have hwd : ((step / p.b) / p.b) / p.b < p.powBHalf :=
-    Nat.div_lt_of_lt_mul (by
-      rw [mul_comm]
-      exact hq1)
-  exact ⟨hq0, hwd, Nat.mod_lt _ (by omega)⟩
+  have hq0 : step / p.b < p.powBHalf * p.b * p.b := by stride_omega
+  have hq1 : (step / p.b) / p.b < p.powBHalf * p.b := by stride_omega
+  exact ⟨hq0, by stride_omega, by stride_omega⟩
 
 private theorem realizesBounded_initFindKickStep :
     RealizesBounded .exact initFindKickStepGenProg
@@ -811,27 +787,15 @@ private theorem seenBits_full {b x k : ℕ} (hk : x * b + b ≤ k) : seenBits b 
 
 private theorem seenBits_succ_self {b k : ℕ} (hb : 0 < b) :
     seenBits b (k / b) k = k % b ∧ seenBits b (k / b) (k + 1) = k % b + 1 := by
-  have hdiv : (k / b) * b + k % b = k := by
-    rw [Nat.mul_comm, Nat.div_add_mod]
-  have hmod : k % b < b := Nat.mod_lt _ hb
   unfold seenBits
-  refine ⟨?_, ?_⟩ <;> split_ifs <;> omega
+  refine ⟨?_, ?_⟩ <;> split_ifs <;> stride_omega [Nat.mul_comm (k / b) b]
 
 private theorem seenBits_succ_ne {b k x : ℕ} (hb : 0 < b) (hne : x ≠ k / b) :
     seenBits b x (k + 1) = seenBits b x k := by
-  have hdiv : (k / b) * b + k % b = k := by
-    rw [Nat.mul_comm, Nat.div_add_mod]
-  have hmod : k % b < b := Nat.mod_lt _ hb
   rcases lt_or_gt_of_ne hne with hlt | hgt
-  · have h1 : x * b + b ≤ k := by
-      calc x * b + b = (x + 1) * b := by ring
-        _ ≤ (k / b) * b := Nat.mul_le_mul_right _ hlt
-        _ ≤ k := by omega
+  · have h1 : x * b + b ≤ k := by stride_omega
     rw [seenBits_full h1, seenBits_full (by omega)]
-  · have h2 : k + 1 ≤ x * b := by
-      calc k + 1 ≤ (k / b) * b + b := by omega
-        _ = (k / b + 1) * b := by ring
-        _ ≤ x * b := Nat.mul_le_mul_right _ hgt
+  · have h2 : k + 1 ≤ x * b := by stride_omega
     unfold seenBits
     split_ifs <;> omega
 
@@ -881,7 +845,7 @@ private theorem popSelInv_mem1_step {p : FRTablesParams} {s₀ t : Memory.State}
       selTableOk p hv (k + 1) mem1 := by
   intro x0 bit cnt0 mem1
   have ⟨hb, hw, _⟩ := valid_arith hv
-  have hx0 : x0 < p.powB := Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
+  have hx0 : x0 < p.powB := by stride_omega
   have hbit : bit < p.b := Nat.mod_lt _ hb
   have hx0_pow : x0 < 2 ^ p.b := hv.powB_eq ▸ hx0
   have hcnt0_eq : cnt0 =
@@ -944,7 +908,7 @@ private theorem popSelInv_sel_step {p : FRTablesParams} {s₀ t : Memory.State} 
       selTableOk p hv (k + 1) mem2 := by
   intro x0 bit cnt0 cnt1 mem1 mem2
   have ⟨hb, hw, _⟩ := valid_arith hv
-  have hx0 : x0 < p.powB := Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
+  have hx0 : x0 < p.powB := by stride_omega
   have hx0_pow : x0 < 2 ^ p.b := hv.powB_eq ▸ hx0
   have hbit : bit < p.b := Nat.mod_lt _ hb
   obtain ⟨hpop1, hsel1⟩ := popSelInv_mem1_step hv hk hsel hpop
@@ -1017,8 +981,7 @@ private theorem initPopSel_step_post {p : FRTablesParams} {s₀ t : Memory.State
       rw [← Nat.mod_add_mod, Nat.mod_eq_of_lt (Nat.lt_of_le_of_ne (Nat.mod_lt _ hb) hmod)]
     have hdiv_eq : (k + 1) / p.b = x0 := by
       simp [Nat.succ_div, mt Nat.dvd_iff_mod_eq_zero.mp hm, x0]
-    have hx0_pow : x0 < 2 ^ p.b :=
-      hv.powB_eq ▸ Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
+    have hx0_pow : x0 < 2 ^ p.b := hv.powB_eq ▸ by stride_omega
     have hbit : bit < p.b := Nat.mod_lt _ hb
     have hsucc := FourRussians.rank1_succ_of_testBit p.b ⟨x0, hx0_pow⟩ hbit
     have hfin : (⟨x0 % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩ : Fin (2 ^ p.b)) =
@@ -1051,7 +1014,7 @@ private theorem initPopSel_afterCnt_ft {p : FRTablesParams} {s₀ t : Memory.Sta
       4 (p.popRegion ∪ p.selRegion) (popSelInv p s₀ hv (k + 1)) := by
   subst cnt1
   have ha := valid_arith hv
-  have hx0 : k / p.b < p.powB := Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
+  have hx0 : k / p.b < p.powB := by stride_omega
   have hpost := initPopSel_step_post hv hk htfr htwf hpop hsel
   by_cases hbm : k % p.b + 1 = p.b
   · simp only [hbm, ↓reduceIte]
@@ -1085,7 +1048,7 @@ private theorem initPopSel_step_iter_ft {p : FRTablesParams} {s₀ : Memory.Stat
   subst s1
   set x0 := k / p.b
   set bit := k % p.b
-  have hx0 : x0 < p.powB := Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
+  have hx0 : x0 < p.powB := by stride_omega
   have hbit : bit < p.b := Nat.mod_lt _ hb
   have hx0_pow : x0 < 2 ^ p.b := hv.powB_eq ▸ hx0
   have hfin : (⟨x0 % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩ : Fin (2 ^ p.b)) =
@@ -1146,7 +1109,7 @@ private theorem initPopSel_framedTriple (p : FRTablesParams) (s₀ : Memory.Stat
   refine ⟨htfr, htwf, hpop, fun x hx k hk => ?_⟩
   have hfull : (⟨seenBits p.b x (p.powB * p.b), Nat.lt_succ_of_le (seenBits_le _ _ _)⟩ :
       Fin (p.b + 1)) = ⟨p.b, Nat.lt_succ_self _⟩ :=
-    Fin.ext (seenBits_full (Nat.succ_mul x p.b ▸ Nat.mul_le_mul_right _ hx))
+    Fin.ext (seenBits_full (by stride_omega))
   have hrk_eq : FourRussians.rank1 p.b ⟨x, hv.powB_eq ▸ hx⟩
       ⟨seenBits p.b x (p.powB * p.b), Nat.lt_succ_of_le (seenBits_le _ _ _)⟩ =
       popcountEntry p.b x := by
@@ -1329,10 +1292,7 @@ private theorem initFindKick_done {p : FRTablesParams} {t : Memory.State}
   intro word hwd bS hbS thr hthr
   rw [hkick _ (idx_mul_add_lt (idx_mul_add_lt hwd hbS) hthr)]
   have hm1 : ∀ x y, y < p.b → (x * p.b + y) / p.b = x ∧ (x * p.b + y) % p.b = y :=
-    fun x y hy => ⟨by
-      rw [Nat.mul_comm _ p.b, Nat.mul_add_div hb, Nat.div_eq_of_lt hy, Nat.add_zero],
-      by
-        rw [Nat.mul_comm _ p.b, Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt hy]⟩
+    fun x y hy => ⟨by stride_omega, by stride_omega⟩
   rw [(hm1 (word * p.b + bS) thr hthr).1, (hm1 (word * p.b + bS) thr hthr).2,
     (hm1 word bS hbS).1, (hm1 word bS hbS).2]
 

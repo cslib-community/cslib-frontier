@@ -9,15 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Family
 public import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Stand-alone semi-honest security of fair-coin DDH oblivious transfer with PPT simulators
@@ -218,28 +214,23 @@ private theorem isPPTOn_sampleExpBits_six {I : Finset (Fin 2)}
           (fun i => F.ddhOTEncoding.view.rep x.secParam x.desc i
             (tail x s₁ s₂ s₃ s₄ s₅ s₆ i))) :
     S.IsPPT F.ddhOTEncoding := by
-  let E := F.ddhOTEncoding
-  have hsample {γ : Type} {encγ : γ ↪ List Bool} {x : γ → SimInput F.ddhOTProbFamily I}
-      (hx : ComputableInPolyTime x encγ (encSimInput E)) :
-      IsPPTOn encγ encBits fun c => F.sampleExpBits (x c).secParam (x c).desc :=
-    F.isPPTOn_sampleExpBits (encSimInput_secParam_polyTime E hx) (encSimInput_desc_polyTime E hx)
-  have hprog : IsPPTOn (encSimInput E) encBits (fun x => do
-      let s₁ ← F.sampleExpBits x.secParam x.desc
-      let s₂ ← F.sampleExpBits x.secParam x.desc
-      let s₃ ← F.sampleExpBits x.secParam x.desc
-      let s₄ ← F.sampleExpBits x.secParam x.desc
-      let s₅ ← F.sampleExpBits x.secParam x.desc
-      let s₆ ← F.sampleExpBits x.secParam x.desc
-      pure (W x s₁ s₂ s₃ s₄ s₅ s₆)) := by
-    refine (hsample .id').bind_with <| (hsample (by fun_prop)).bind_with <|
-      (hsample (by fun_prop)).bind_with <| (hsample (by fun_prop)).bind_with <|
-        (hsample (by fun_prop)).bind_with <| (hsample (by fun_prop)).bind_with <|
-          ComputableInPolyTime.isPPTOn ?_
-    refine hW (by fun_prop) (encSimInput_desc_polyTime E (by fun_prop))
-      (computableInPolyTime_encode_generator (encSimInput_desc_polyTime E (by fun_prop)))
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  refine isPPTOn_iff_encoded.mpr (hprog.congr fun x => ?_)
-  simp only [hS x, pmf_norm, ← hW_eq]
+  let eI := encSimInput (I := I) F.ddhOTEncoding
+  have _ := F.isPPTOn_sampleExpBits (encSimInput_secParam_polyTime _ (.id' (encIn := eI)))
+    (encSimInput_desc_polyTime _ (.id' (encIn := eI)))
+  have hget (k : ℕ) : ComputableInPolyTime
+      (fun q : SimInput F.ddhOTProbFamily I × List (List Bool) => q.2.getD k [])
+      (encProd eI (encList encBits)) encBits := by
+    realize_ppt
+  have hd := encSimInput_desc_polyTime _ (.fst eI (encList encBits))
+  have _ := hW (.fst eI (encList encBits)) hd (computableInPolyTime_encode_generator hd)
+    (hget 0) (hget 1) (hget 2) (hget 3) (hget 4) (hget 5)
+  refine isPPTOn_iff_encoded.mpr ((by realize_ppt : IsPPTOn eI encBits
+    (fun x : SimInput F.ddhOTProbFamily I => do
+      let ss ← OracleComp.replicate 6 (F.sampleExpBits x.secParam x.desc)
+      pure (W x (ss.getD 0 []) (ss.getD 1 []) (ss.getD 2 []) (ss.getD 3 [])
+        (ss.getD 4 []) (ss.getD 5 [])))).congr fun x => by
+    simp only [hS x, OracleComp.replicate_succ, OracleComp.replicate_zero, pmf_norm,
+      List.getD_cons_zero, List.getD_cons_succ, ← hW_eq])
 
 /-- The view words that `ddhOTSenderSimProb` writes at group parameters `d` on the sender's
 messages `m = (m₀, m₁)` and six raw bit strings `aBits, r₀Bits, s₀Bits, r₁Bits, s₁Bits, bBits`. -/

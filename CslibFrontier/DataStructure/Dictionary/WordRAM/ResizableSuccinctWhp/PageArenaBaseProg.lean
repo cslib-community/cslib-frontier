@@ -196,11 +196,17 @@ theorem Valid.pow_ptrB_le {L : PageArenaLayout} {w : ℕ} (hv : L.Valid w) :
     2 ^ L.ptrB ≤ 2 ^ w :=
   Nat.pow_le_pow_right (by decide) hv.hptrB
 
-private theorem Valid.dirBounds {L : PageArenaLayout} {w : ℕ} (hv : L.Valid w) :
+/-- Under `L.Valid w`, `L.pgB` is positive (`32 ≤ L.pgB`). -/
+theorem Valid.pgB_pos {L : PageArenaLayout} {w : ℕ} (hv : L.Valid w) : 0 < L.pgB :=
+  Nat.lt_of_lt_of_le (by decide) hv.hpgB
+
+/-- Directory word-width, bit-width, and page-count bounds implied by `L.Valid w`. -/
+theorem Valid.dirBounds {L : PageArenaLayout} {w : ℕ} (hv : L.Valid w) :
     0 < w ∧ 4 * L.maxPages < 2 ^ w ∧ L.ptrB ≤ w ∧ 4 ≤ L.maxPages :=
   ⟨hv.hw_pos, lt_of_lt_of_le hv.hmaxPagesCap hv.pow_ptrB_le, hv.hptrB, hv.hmaxPages⟩
 
-private theorem Valid.tailBounds {L : PageArenaLayout} {w : ℕ} (hv : L.Valid w) :
+/-- Tail-table word-width, bit-width, and page-size bounds implied by `L.Valid w`. -/
+theorem Valid.tailBounds {L : PageArenaLayout} {w : ℕ} (hv : L.Valid w) :
     0 < w ∧ 16 * L.pgB < 2 ^ w ∧ L.ptrB ≤ w ∧ 32 ≤ L.pgB :=
   ⟨hv.hw_pos, lt_of_lt_of_le hv.hpgTail hv.pow_ptrB_le, hv.hptrB, hv.hpgB⟩
 
@@ -324,34 +330,16 @@ end PageArenaLayout
   (pairQuotAt L.itemBase L.qBits L.vBits L.w mem p,
    pairValAt L.itemBase L.qBits L.vBits L.w mem p)
 
-private theorem extractPagePair_congr {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ} (hw : 0 < L.w)
-    (heq : ∀ a ∈ L.metaSet, m₁ a = m₂ a) :
-    extractPagePair L m₁ = extractPagePair L m₂ := by
-  have hs : ∀ k < 14, m₁ (L.hdrBase + k) = m₂ (L.hdrBase + k) := fun k hk =>
-    heq _ (Or.inl (Or.inl ⟨Nat.le_add_right _ _, by omega⟩))
-  have hd : ∀ d < 4 * L.maxPages,
+private theorem extractPagePair_dir_eq_of {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ}
+    (hd : ∀ d < 4 * L.maxPages,
       readPacked (L.metaBase + L.offDir) L.ptrB L.w m₁ d =
-      readPacked (L.metaBase + L.offDir) L.ptrB L.w m₂ d := fun d hlt =>
-    readPacked_congr hw (fun a ha => heq a (Or.inl (Or.inr ha))) hlt
-  have ht : ∀ t < 16 * L.pgB,
-      readPacked (L.metaBase + L.offTail) L.ptrB L.w m₁ t =
-      readPacked (L.metaBase + L.offTail) L.ptrB L.w m₂ t := fun t hlt =>
-    readPacked_congr hw (fun a ha => heq a (Or.inr ha)) hlt
+        readPacked (L.metaBase + L.offDir) L.ptrB L.w m₂ d) :
+    (extractPagePair L m₁).pageOf = (extractPagePair L m₂).pageOf ∧
+    (extractPagePair L m₁).ownerSide = (extractPagePair L m₂).ownerSide ∧
+    (extractPagePair L m₁).ownerVp = (extractPagePair L m₂).ownerVp := by
   unfold extractPagePair
-  congr 1
-  · exact hs 2 (by decide)
-  · ext side
-    cases side
-    · exact hs 3 (by decide)
-    · exact hs 4 (by decide)
-  · ext side
-    cases side
-    · exact hs 5 (by decide)
-    · exact hs 6 (by decide)
-  · ext side
-    cases side
-    · exact hs 7 (by decide)
-    · exact hs 8 (by decide)
+  dsimp only
+  refine ⟨?_, ?_, ?_⟩
   · ext side vp
     split_ifs with hvp
     · cases side <;> exact hd _ (by
@@ -366,6 +354,17 @@ private theorem extractPagePair_congr {L : PageArenaLayout} {m₁ m₂ : ℕ →
     split_ifs with hP
     · exact hd _ (by omega)
     · rfl
+
+private theorem extractPagePair_tail_eq_of {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ}
+    (ht : ∀ t < 16 * L.pgB,
+      readPacked (L.metaBase + L.offTail) L.ptrB L.w m₁ t =
+        readPacked (L.metaBase + L.offTail) L.ptrB L.w m₂ t) :
+    (extractPagePair L m₁).tailRes = (extractPagePair L m₂).tailRes ∧
+    (extractPagePair L m₁).tailOwnerSide = (extractPagePair L m₂).tailOwnerSide ∧
+    (extractPagePair L m₁).tailOwnerRing = (extractPagePair L m₂).tailOwnerRing := by
+  unfold extractPagePair
+  dsimp only
+  refine ⟨?_, ?_, ?_⟩
   · ext side k
     split_ifs with hk
     · cases side <;> exact ht _ (by
@@ -380,7 +379,27 @@ private theorem extractPagePair_congr {L : PageArenaLayout} {m₁ m₂ : ℕ →
     split_ifs with hr
     · exact congrArg (· / 2) (ht _ (by omega))
     · rfl
-  · rw [hs 9 (by decide), hs 10 (by decide), hs 11 (by decide)]
+
+private theorem extractPagePair_congr {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ} (hw : 0 < L.w)
+    (heq : ∀ a ∈ L.metaSet, m₁ a = m₂ a) :
+    extractPagePair L m₁ = extractPagePair L m₂ := by
+  have hs : ∀ k < 14, m₁ (L.hdrBase + k) = m₂ (L.hdrBase + k) := fun k hk =>
+    heq _ (Or.inl (Or.inl ⟨Nat.le_add_right _ _, by omega⟩))
+  obtain ⟨hpo, hos, hov⟩ := extractPagePair_dir_eq_of (L := L) fun d hlt =>
+    readPacked_congr hw (fun a ha => heq a (Or.inl (Or.inr ha))) hlt
+  obtain ⟨htr, htos, htor⟩ := extractPagePair_tail_eq_of (L := L) fun t hlt =>
+    readPacked_congr hw (fun a ha => heq a (Or.inr ha)) hlt
+  unfold extractPagePair at hpo hos hov htr htos htor ⊢
+  dsimp only at hpo hos hov htr htos htor
+  rw [PagePairState.mk.injEq]
+  refine ⟨hs 2 (by decide), ?_, ?_, ?_, hpo, hos, hov, htr, htos, htor,
+    by rw [hs 9 (by decide), hs 10 (by decide), hs 11 (by decide)]⟩
+  · ext side
+    cases side <;> exact hs _ (by decide)
+  · ext side
+    cases side <;> exact hs _ (by decide)
+  · ext side
+    cases side <;> exact hs _ (by decide)
 
 /-- Congruence: `extractPageUnperm L` depends only on memory inside `L.metaSet`. -/
 theorem extractPageUnperm_congr {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ} (hw : 0 < L.w)
@@ -1133,7 +1152,8 @@ def pageTailPhysBoundedProg : PageArenaLayout × (ℕ × ℕ) → Memory.Prog �
       else pure 0
     else pure 0
 
-private theorem hdr_mem_of_meta_sub {L : PageArenaLayout} {R : Set ℕ} (hR : L.metaSet ⊆ R)
+/-- Any header slot `L.hdrBase + k` (`k < 14`) belongs to any set containing `L.metaSet`. -/
+theorem hdr_mem_of_meta_sub {L : PageArenaLayout} {R : Set ℕ} (hR : L.metaSet ⊆ R)
     {k : ℕ} (hk : k < 14) : L.hdrBase + k ∈ R :=
   hR (Or.inl (Or.inl ⟨Nat.le_add_right _ _, by omega⟩))
 

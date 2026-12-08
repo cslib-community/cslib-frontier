@@ -13,6 +13,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelR
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelMoveLast
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelShrink
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Fast-Mode Deletion (`fastDeleteGenProg`)
@@ -282,18 +283,16 @@ private theorem fastDeleteHitGenProg_fastStep {c U V w n_max base loc_del : ℕ}
         hdm_step.2.1 hdm_step.2.2.1 (s := s2)
     obtain ⟨hc_rel, _, hom_rel, _⟩ := fastDelete_afterDel_reloc_spec hv u hld hq_del hlt_ll
     rw [clientState_bind, memoryCost_bind']
-    refine ⟨?_, validProg_bind hdr_vp (validProg_bind hdm_vp hds_vp),
+    exact ⟨by wram_omega, validProg_bind hdr_vp (validProg_bind hdm_vp hds_vp),
       (hdr_step.trans hdm_step).trans hds_step,
       OvermarsBucketStepBounds.of_core_and_pre hc_rel hb hom_rel⟩
-    dsimp only [s1, s2, loc_last, rebAct, rebActiveB, b] at hp_mc hdr_mc hdm_mc hds_mc ⊢; omega
   · simp only [hlt_ll, ↓reduceIte, pure_bind]
     obtain ⟨hds_mc, hds_vp, hds_step⟩ :=
       fastDeleteShrinkGenProg_fastStep (fs2 := fs1) henv hb hll_tl hback
         hdr_step.2.1 hdr_step.2.2.1 (s := s1)
     obtain ⟨hc_last, _, hom_last, _⟩ := fastDelete_afterDel_last_spec hv u hld hq_del hlt_ll
-    refine ⟨?_, validProg_bind hdr_vp hds_vp, hdr_step.trans hds_step,
+    exact ⟨by wram_omega, validProg_bind hdr_vp hds_vp, hdr_step.trans hds_step,
       OvermarsBucketStepBounds.of_core_and_pre hc_last hb hom_last⟩
-    dsimp only [s1, loc_last, b] at hp_mc hdr_mc hds_mc ⊢; omega
 
 /-- Foreground body of `fastDelete` prior to `overmarsStep`
 (`d = (((wp, base), bq), u_val)`). -/
@@ -404,8 +403,7 @@ private theorem fastDeleteBodyGenProg_fastStep {c U V w n_max base : ℕ}
     obtain ⟨hhit_mc, hhit_vp, hhit_step, hhit_bnds⟩ :=
       fastDeleteHitGenProg_fastStep u henv hseed hrep hv hspec.1 hspec.2 (s := s)
     simp only [↓reduceIte]
-    refine ⟨?_, hhit_vp, hhit_step, hhit_bnds⟩
-    dsimp only [b, q_val] at hfl_mc hhit_mc ⊢; omega
+    exact ⟨by wram_omega, hhit_vp, hhit_step, hhit_bnds⟩
 
 /-- Fast-mode deletion `fastDeleteGenProg` (`d = ((wp, base), u_val)`), refining `fastDelete` in
 `O_c(1)` worst-case memory operations. -/
@@ -480,8 +478,7 @@ theorem fastDeleteGenProg_fastStep {c U V w n_max base : ℕ}
   dsimp only
   rw [fastDeleteGenProg.eq_1, fastDelete, (hM _ _).1, (hM _ _).2.2.1, (hM _ _).2.2.2, hmh_mc,
     (hS _ _).1, (hS _ _).2.2.1, (hS _ _).2.2.2, clientState_bind, memoryCost_bind']
-  refine ⟨?_, validProg_bind hdb_vp hom_vp, hdb_step.trans hom_step⟩
-  dsimp only [s1, bq] at hfs_mc hdb_mc hom_mc ⊢; omega
+  exact ⟨by wram_omega, validProg_bind hdb_vp hom_vp, hdb_step.trans hom_step⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

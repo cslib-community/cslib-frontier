@@ -16,12 +16,9 @@ public import Mathlib.LinearAlgebra.Lagrange
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.PolyTime.BinaryField
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Algebra.CharP.Two
 
 /-!
@@ -136,14 +133,7 @@ of each reply is read, even when the oracle returns a longer word. -/
 private theorem isOraclePPTOn_readSymbols {Op : Type} [DecidableEq Op] [Finite Op]
     (wordChannel quotientChannel : Op) :
     IsOraclePPTOn enc (encProd encBits encBits) (readSymbols wordChannel quotientChannel) := by
-  have haddress := computableInPolyTime_address
-  have hlimit : ComputableInPolyTime
-      (fun p : BinaryEvaluationInput => p.modulusTail.length) enc encUnary := by fun_prop
-  unfold readSymbols
-  refine IsOraclePPTOn.bind_with (middle := encBits)
-    (IsOraclePPTOn.query_take wordChannel haddress hlimit) ?_
-  exact ((IsOraclePPTOn.query_take quotientChannel haddress hlimit).preprocess
-    (.fst _ _)).pair' (.snd _ _)
+  realize_ppt [readSymbols]
 
 private def productStep (p : BinaryEvaluationInput) (acc root : List Bool) : List Bool :=
   modMulBits (p.modulusTail ++ [true]) acc (p.address.zipWith xor (p.residue root))
@@ -187,13 +177,8 @@ including address computation and all field arithmetic. -/
 theorem isOraclePPTOn_productCheck {Op : Type} [DecidableEq Op] [Finite Op]
     (wordChannel quotientChannel : Op) :
     IsOraclePPTOn enc encBool (productCheck wordChannel quotientChannel) := by
-  let compare := fun (p : BinaryEvaluationInput) (words : List Bool × List Bool) =>
-    p.residue words.1 == product p words.2
-  have hcompare : ComputableInPolyTime (fun p => compare p.1 p.2)
-      (encProd enc (encProd encBits encBits)) encBool := by
-    dsimp only [compare]
-    fun_prop
-  exact (isOraclePPTOn_readSymbols wordChannel quotientChannel).map_with hcompare
+  have _ := isOraclePPTOn_readSymbols wordChannel quotientChannel
+  realize_ppt [productCheck]
 
 /-- With fixed replies, the encoded check tests the nodal-product equation in the quotient
 by the supplied monic modulus. For an irreducible modulus this is the field equation of the
@@ -288,11 +273,8 @@ theorem BinaryEvaluationInput.isOraclePPTOn_checkVanishing {Op α : Type}
     (hquotient : IsOraclePPTOn encIn encBool quotient) :
     IsOraclePPTOn encIn encBool
       (fun a => (input a).checkVanishing wordChannel quotientChannel (quotient a)) := by
-  have hproduct := (BinaryEvaluationInput.isOraclePPTOn_productCheck
-    wordChannel quotientChannel).preprocess hinput
-  unfold BinaryEvaluationInput.checkVanishing
-  exact IsOraclePPTOn.bind_with hquotient
-    (IsOraclePPTOn.cond (snd _ _) (hproduct.preprocess (fst _ _)) (by fun_prop))
+  have _ := BinaryEvaluationInput.isOraclePPTOn_productCheck wordChannel quotientChannel
+  realize_ppt [BinaryEvaluationInput.checkVanishing]
 
 /-- For fixed replies the quotient verifier gates the decoded nodal-product equation. -/
 theorem BinaryEvaluationInput.run_checkVanishing {Op : Type}
@@ -348,19 +330,8 @@ theorem isOraclePPTOn_binaryVanishingRandomCheck [DecidableEq Op] [Finite Op]
     IsOraclePPTOn enc encBool
       (binaryVanishingRandomCheck wordChannel quotientChannel modulusTail roots quotientWidth
         pointWidth checkQuotient) := by
-  have hwidth : ComputableInPolyTime (fun a => max (quotientWidth a) (pointWidth a))
-      enc encUnary := unary_max.comp (hquotientWidth.prod hpointWidth)
-  have hsample : IsOraclePPTOn (Operation := Op) enc encBits
-      (fun a => ProbOracleComp.sample
-        (BitString.sampleList (max (quotientWidth a) (pointWidth a)))) :=
-    (hwidth.sampleList).isOraclePPTOn
-  have hprepare : ComputableInPolyTime
-      (fun p : α × List Bool => (p.1, p.2.take (quotientWidth p.1)))
-      (encProd enc encBits) (encProd enc encBits) := by fun_prop
-  unfold binaryVanishingRandomCheck
-  exact IsOraclePPTOn.bind_with hsample
-    (BinaryEvaluationInput.isOraclePPTOn_checkVanishing wordChannel quotientChannel
-      (by fun_prop) (hquotient.preprocess hprepare))
+  have _ := BinaryEvaluationInput.isOraclePPTOn_productCheck wordChannel quotientChannel
+  realize_ppt [binaryVanishingRandomCheck, BinaryEvaluationInput.checkVanishing]
 
 /-- For fixed oracle replies, the run samples the shared tape, then uses the quotient
 verifier's result to gate the quotient-ring equation at the decoded point. -/

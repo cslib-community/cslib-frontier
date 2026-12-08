@@ -44,12 +44,12 @@ def positiveFormulaDrawing (φ : CNF ℕ) (d : Graph.OrthogonalDrawing) :
   variablePoint := positiveVariablePoint φ d
   clausePoints := (positivePlacedClauses φ d).map fun pc => pc.point
   incidenceRoute := fun o =>
-    ((positivePlacedClauses φ d).getD o.clause ([], (0, 0), [])).routes.getD o.pos []
+    ((positivePlacedClauses φ d).getD o.clause ⟨[], (0, 0), []⟩).routes.getD o.pos []
 
 private theorem placed_occurrence_routes (pcs : List PositivePlacedClause)
     (hc : ∀ pc ∈ pcs, pc.routes.length = pc.clause.length) :
-    ((Cslib.Logic.PL.occurrences (pcs.map Prod.fst)).map fun o =>
-      (pcs.getD o.clause ([], (0, 0), [])).routes.getD o.pos []) =
+    ((Cslib.Logic.PL.occurrences (pcs.map PositivePlacedClause.clause)).map fun o =>
+      (pcs.getD o.clause ⟨[], (0, 0), []⟩).routes.getD o.pos []) =
         pcs.flatMap fun pc => pc.routes := by
   have hflat : pcs.flatMap (fun pc => pc.routes) = pcs.zipIdx.flatMap (fun pc => pc.1.routes) := by
     simpa only [List.flatMap_map, Function.comp_def] using
@@ -60,16 +60,16 @@ private theorem placed_occurrence_routes (pcs : List PositivePlacedClause)
   apply congrArg List.flatten
   refine List.map_congr_left fun ⟨pc, i⟩ hi => ?_
   obtain ⟨hi', hpc⟩ := List.mem_zipIdx' hi
-  change pc.1.zipIdx.map (fun x => (pcs.getD i ([], (0, 0), [])).routes.getD x.2 []) = _
+  change pc.clause.zipIdx.map (fun x => (pcs.getD i ⟨[], (0, 0), []⟩).routes.getD x.2 []) = _
   rw [(List.getD_eq_getElem _ _ hi').trans hpc.symm]
-  exact List.map_getD_zipIdx pc.1 pc.2.2 [] (hc pc (List.fst_mem_of_mem_zipIdx hi))
+  exact List.map_getD_zipIdx pc.clause pc.routes [] (hc pc (List.fst_mem_of_mem_zipIdx hi))
 
 /-- The occurrence-indexed view has exactly the compiler's actual position and route lists. -/
 theorem positiveFormulaDrawing_drawing (φ : CNF ℕ) (d : Graph.OrthogonalDrawing) :
     (positiveFormulaDrawing φ d).drawing = positiveDrawing φ d := by
   refine Prod.ext rfl ?_
   change ((Cslib.Logic.PL.occurrences (CNF.PositiveExactOneCompile.rawFormula φ)).map fun o =>
-    ((positivePlacedClauses φ d).getD o.clause ([], (0, 0), [])).routes.getD o.pos []) = _
+    ((positivePlacedClauses φ d).getD o.clause ⟨[], (0, 0), []⟩).routes.getD o.pos []) = _
   rw [← positivePlacedClauses_formula φ d]
   exact placed_occurrence_routes _ fun _ => positivePlacedClauses_route_count φ d
 
@@ -90,14 +90,14 @@ theorem positiveFormulaDrawing_occurrence (φ : CNF ℕ) (d : Graph.OrthogonalDr
   have hec : pc.clause = (CNF.PositiveExactOneCompile.rawFormula φ)[o.clause] := by
     have h := congrArg (fun cs => cs.getD o.clause []) (positivePlacedClauses_formula φ d)
     simpa only [List.getD_eq_getElem _ _ (show o.clause <
-      ((positivePlacedClauses φ d).map Prod.fst).length by simpa using hip), List.getElem_map,
-      List.getD_eq_getElem _ _ hi] using h
+      ((positivePlacedClauses φ d).map PositivePlacedClause.clause).length by simpa using hip),
+      List.getElem_map, List.getD_eq_getElem _ _ hi] using h
   have hjp : o.pos < pc.clause.length := hec ▸ hj
   have hjr : o.pos < pc.routes.length := (positivePlacedClauses_route_count φ d hpc).symm ▸ hjp
   refine ⟨pc, hpc, ?_, ?_⟩
   · change pc.point = ((positivePlacedClauses φ d).map (·.point)).getD o.clause (0, 0)
     rw [List.getD_eq_getElem _ _ (by simpa using hip), List.getElem_map]
-  · change (o.lit, ((positivePlacedClauses φ d).getD o.clause ([], (0, 0), [])).routes.getD
+  · change (o.lit, ((positivePlacedClauses φ d).getD o.clause ⟨[], (0, 0), []⟩).routes.getD
         o.pos []) ∈ pc.clause.zip pc.routes
     rw [List.getD_eq_getElem _ _ hip, List.getD_eq_getElem _ _ hjr,
       show o.lit = pc.clause[o.pos] by grind, ← List.getElem_zip]

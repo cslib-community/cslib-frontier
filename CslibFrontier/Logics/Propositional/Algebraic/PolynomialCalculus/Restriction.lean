@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MonoidAlgebra.Module
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Tactic.LinearCombination
@@ -176,15 +177,13 @@ private theorem exists_aeval_update_one_eq (x : σ) (p : MvPolynomial σ R) :
     have hdeg : (m.erase x).degree + m x = m.degree := by
       conv_rhs => rw [← Finsupp.erase_add_single x m]
       rw [map_add, Finsupp.degree_single]
-    have h1 : (monomial (m.erase x) (p.coeff m)).totalDegree ≤ (m.erase x).degree :=
-      totalDegree_monomial_le _ _
-    have h2 : (∑ i ∈ range (m x), (X x : MvPolynomial σ R) ^ i).totalDegree ≤ m x - 1 :=
-      totalDegree_finsetSum_le fun i hi => by
-        rw [X_pow_eq_monomial]
-        refine (totalDegree_monomial_le _ _).trans ?_
-        simpa using Nat.le_sub_one_of_lt (mem_range.1 hi)
+    have h2 : (∑ i ∈ range (m x), (X x : MvPolynomial σ R) ^ i).totalDegree ≤ m x - 1 := by
+      total_degree
+      exact Nat.le_sub_one_of_lt (mem_range.1 ‹_›)
     have h3 : m.degree ≤ p.totalDegree := le_totalDegree hm
-    exact (totalDegree_mul _ _).trans (by omega)
+    total_degree
+    simp only [Finsupp.sum, id_eq, ← Finsupp.degree_apply]
+    omega
 
 private theorem one_sub_X_mul_aeval_update_zero_mem {x : σ} (hx : boolAxiom x ∈ F)
     {g : MvPolynomial σ R} (hg : g ∈ F) (hgd : g.totalDegree ≤ d) :
@@ -293,10 +292,9 @@ theorem RefutableInDegree.of_aeval_update_one {x : σ} (hx : boolAxiom x ∈ F)
     (fun g hg => X_mul_aeval_update_one_mem hx (hF _ hx) hg (hF g hg)) (fun g hg => ?_) h₁ h₀
   refine ⟨-∑ m ∈ g.support with m x ≠ 0, monomial (m - Finsupp.single x 1) (g.coeff m), ?_, ?_⟩
   · linear_combination -exists_aeval_update_zero_add x g
-  rw [totalDegree_neg]
-  refine totalDegree_finsetSum_le fun m hm => (totalDegree_monomial_le _ _).trans ?_
-  refine le_trans ?_ ((le_totalDegree (mem_filter.1 hm).1).trans (hF g hg))
-  exact Finsupp.degree_mono tsub_le_self
+  total_degree
+  exact (Finsupp.degree_mono tsub_le_self).trans
+    ((le_totalDegree (mem_filter.1 ‹_›).1).trans (hF g hg))
 
 end Restriction
 
@@ -392,13 +390,11 @@ private theorem monomial_sub_mapRange_mem {m : σ →₀ ℕ} (hbool : ∀ x ∈
     have hX : monomial (Finsupp.single x 1 + n) (1 : R) = X x * monomial n 1 := by
       rw [monomial_single_add, pow_one]
     have hstep : X x * (monomial n (1 : R) - monomial (cap n) 1) ∈ derivable F d := by
-      refine X_mul_mem_derivable ih ((totalDegree_mul _ _).trans ?_)
-      have h1 := totalDegree_X_le (R := R) x
-      have h2 : (monomial n (1 : R) - monomial (cap n) 1).totalDegree ≤ n.degree :=
-        (totalDegree_sub _ _).trans (max_le (totalDegree_monomial_le _ _)
-          ((totalDegree_monomial_le _ _).trans ((degree_mapRange_min_one n).trans_le
-            (card_support_le_degree n))))
-      omega
+      refine X_mul_mem_derivable ih (by
+        have := (degree_mapRange_min_one n).trans_le (card_support_le_degree n)
+        total_degree
+        simp only [Finsupp.sum, id_eq, ← Finsupp.degree_apply, hcap]
+        omega)
     by_cases hx : n x = 0
     · have : cap (Finsupp.single x 1 + n) = Finsupp.single x 1 + cap n := by
         ext i

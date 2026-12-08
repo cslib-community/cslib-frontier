@@ -8,12 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Step
+import CslibFrontier.Computability.WordRAM.GhostLoop
 
 /-!
 # Complete charged native sparse-query loop
 
-The loop repeatedly executes the actual proved pop/expand/consume block. A finite
-measure decoded from occupied native stack words decreases at every iteration.
+The loop repeatedly executes the actual proved pop/expand/consume block. Each iteration
+decreases the work of the pending prefixes represented by the occupied native stack words.
 The initialized frontier accounts for the complete original allowed-leaf sum, and
 all original arrays and retained table words remain protected throughout execution.
 -/
@@ -40,23 +41,18 @@ theorem exec_loop {w L m t AA BB D V K F A B : ℕ} (x : Data registers)
       y.regs Reg.top = 0 ∧ y.regs Reg.answer = Signed.encode (queryValue m t η a b) ∧
       Readback m t D V AA BB a b y.mem ∧
       (∀ q, ¬(F ≤ q ∧ q < F + 5 * stackCapacity L) → y.mem q = x.mem q) := by
-  let I (y : Data registers) : Prop :=
-    ∃ finished tasks, Ready η m t AA BB D V K F a b finished tasks y ∧
+  let I (tasks : List (List Term)) (y : Data registers) : Prop :=
+    ∃ finished, Ready η m t AA BB D V K F a b finished tasks y ∧
       ∀ q, ¬(F ≤ q ∧ q < F + 5 * stackCapacity L) → y.mem q = x.mem q
-  have hbody (y : Data registers) (hy : I y)
-      (hc : (Cond.lt BoxTable.Reg.nil Reg.top).Holds y) :
-      ∃ z, ExecWithin (w + 2) body y z 256 ∧ I z ∧
-        workMeasure η t F z < workMeasure η t F y := by
-    obtain ⟨finished, tasks, hready, hframe⟩ := hy
-    cases tasks with
-    | nil => simp [Cond.holds_lt, hready.parameters.nil, hready.top] at hc
-    | cons xs tasks =>
-      obtain ⟨z, finished', tasks', hz, hzready, hzwork, hzframe⟩ :=
-        exec_step y η hη a b ha hb finished xs tasks hready hK hF hAA hBB hD hfit hmag
-      exact ⟨z, hz, ⟨finished', tasks', hzready,
-        fun q hq => (hzframe q hq).trans (hframe q hq)⟩, hzwork⟩
-  obtain ⟨y, hy, ⟨finished, tasks, hready, hframe⟩, hstop⟩ :=
-    ExecWithin.loop_invariant I (workMeasure η t F) hbody ⟨[], [[]], hx, fun _ _ => rfl⟩
+  obtain ⟨tasks, y, hy, ⟨finished, hready, hframe⟩, hstop⟩ :=
+    ExecWithin.loop_invariant_state (cond := .lt BoxTable.Reg.nil Reg.top) (body := body)
+      (w := w + 2) (T := 256) I (frontierWork η t) (by
+        rintro (_ | ⟨xs, tasks⟩) y ⟨finished, ready, frame⟩ hc
+        · simp [Cond.holds_lt, ready.parameters.nil, ready.top] at hc
+        obtain ⟨z, fs, ts, hz, hr, ht, hf⟩ :=
+          exec_step y η hη a b ha hb finished xs tasks ready hK hF hAA hBB hD hfit hmag
+        exact ⟨ts, z, hz, ⟨fs, hr, fun q hq => (hf q hq).trans (frame q hq)⟩, ht⟩)
+      (s := [[]]) (x := x) ⟨[], hx, fun _ _ => rfl⟩
   have htop : y.regs Reg.top = 0 := by
     simp only [Cond.holds_lt, hready.parameters.nil, not_lt] at hstop
     omega
@@ -66,8 +62,7 @@ theorem exec_loop {w L m t AA BB D V K F A B : ℕ} (x : Data registers)
     rwa [possibleLeaves_root_eq_queryLeaves η hη] at hv
   refine ⟨y, ?_, hready.parameters, htop, hready.answer.trans
     (congrArg Signed.encode hvalue), hready.table, hframe⟩
-  have hwork : workMeasure η t F x = (L + 1) * (queryLeaves m t η).card := by
-    rw [hx.work_eq, frontierWork_root, possibleLeaves_root_eq_queryLeaves η hη]
-  simpa only [hwork, Nat.reduceAdd, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm] using hy
+  simpa only [frontierWork_root, possibleLeaves_root_eq_queryLeaves η hη,
+    Nat.reduceAdd, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm] using hy
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery

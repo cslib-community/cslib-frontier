@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaSelecto
 public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaBounds
 import CslibFrontier.Tactic.CircuitBound
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Ring
 
 /-!
 # Finite local coding for De Morgan formulas
@@ -50,9 +48,9 @@ private theorem mem_rowSet (T : Finset (BitString c)) (pattern : T → Bool) (z 
   card_image_le.trans ((card_filter_le _ _).trans_eq T.card_attach)
 
 private noncomputable def blockFormula (f : BooleanFunction (c + d)) (center : BitString d)
-    (T : Finset (BitString c)) : Formula signature (c + d) := by
-  classical
-  exact orList ((univ : Finset (T → Bool)).toList.map fun pattern =>
+    (T : Finset (BitString c)) : Formula signature (c + d) :=
+  open scoped Classical in
+  orList ((univ : Finset (T → Bool)).toList.map fun pattern =>
     ((indicator (rowSet T pattern)).rename (Fin.castAdd d)).and
       ((neighborSelector center (univ.filter fun i => columnPattern f center T i = pattern)).rename
         (Fin.natAdd c)))

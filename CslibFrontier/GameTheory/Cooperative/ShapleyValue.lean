@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Topology.Compactness.Compact
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -22,7 +23,6 @@ import Mathlib.Data.Fintype.Prod
 import Mathlib.Topology.ContinuousOn
 import Mathlib.Topology.Order.Compact
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -239,11 +239,7 @@ private theorem card_filter_orderPredecessors_eq (i : A) {S : Finset A}
   set n := Fintype.card A
   set s := S.card
   have hiS : i ∉ S := fun hi => (Finset.mem_erase.1 (hS hi)).1 rfl
-  have hn_pos : 1 ≤ n := Fintype.card_pos_iff.2 ⟨i⟩
-  have herase_card : (Finset.univ.erase i).card = n - 1 := by
-    rw [Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ]
-  have hs_le : s ≤ n - 1 := herase_card ▸ Finset.card_le_card hS
-  have hs_lt : s < n := by omega
+  have hs_lt : s < n := by dsimp only [n, s]; finset_card
   let iPos : Fin n := ⟨s, hs_lt⟩
   set R : Finset A := (Finset.univ.erase i) \ S
   let LIdx := {k : Fin n // k < iPos}
@@ -340,7 +336,7 @@ private theorem card_filter_orderPredecessors_eq (i : A) {S : Finset A}
   have hcard_GIdx : Fintype.card GIdx = n - 1 - s :=
     (Fintype.card_subtype _).trans (card_fin_gt iPos)
   have hcard_GVal : Fintype.card GVal = n - 1 - s := by
-    rw [Fintype.card_coe, Finset.card_sdiff, Finset.inter_eq_left.2 hS, herase_card]
+    rw [Fintype.card_coe]; dsimp only [R, n, s]; finset_card
   have hequivL : LIdx ≃ LVal := Fintype.equivOfCardEq (hcard_LIdx.trans hcard_LVal.symm)
   have hequivG : GIdx ≃ GVal := Fintype.equivOfCardEq (hcard_GIdx.trans hcard_GVal.symm)
   rw [← Fintype.card_subtype, Fintype.card_congr bij, Fintype.card_prod,

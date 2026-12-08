@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Computable
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Bounded existential search with independent resources
@@ -61,7 +62,6 @@ theorem ComputableInO.exists_bits {C : Type} {encC : C ↪ List Bool}
   let ct : NativeCertificate test (encProd encC (encList encBool)) encBool :=
     ⟨fun p => Tc p + Tf p, fun p => Sc p + Sf p,
       by simpa only [Function.comp_def] using hf.comp hc⟩
-  let size := fun p : C × ℕ => (encProd encC encUnary p).length
   let B := fun p : C × ℕ => 2 * (encC p.1).length + 3 * p.2 + 1
   have hlen (p : C × ℕ) (w : List Bool) (hw : w.length = p.2) :
       (encProd encC (encList encBool) (p.1, w)).length ≤ B p := by
@@ -80,18 +80,13 @@ theorem ComputableInO.exists_bits {C : Type} {encC : C ↪ List Bool}
       (Nat.pow_le_pow_left (Nat.add_le_add_right (hlen p w hw) 1) e))) (hg p w hw)
   obtain ⟨overhead, ho, h⟩ := BooleanSearch.exists_computableInO_of_bounds ct
     (T := fun p => PT p + T p) (S := fun p => PS p + S p) (hmono ht hT) (hmono hs hS)
-  have hB : PolyBounded size B := (PolyBounded.self.mul (.const 3)).mono fun p => by
-    simp only [size, B, length_encProd, encUnary_apply, List.length_replicate]
-    omega
   have hpost := (ComputableInDegree.isSome (encList encBool)).inO_one.comp_linear h
   have heq (p : C × ℕ) : (BooleanSearch.run test p).isSome =
       (Cslib.BitString.enumList p.2).any (fun w => test (p.1, w)) := by
     apply Bool.eq_iff_iff.mpr
     simp only [Option.isSome_iff_ne_none, BooleanSearch.run_ne_none_iff,
       List.any_eq_true, Cslib.BitString.mem_enumList]
-  refine ⟨fun p => overhead p + PT p + PS p,
-    (ho.add (NativeCertificate.polyBounded_pow_of_polyBounded hB a b)).add
-      (NativeCertificate.polyBounded_pow_of_polyBounded hB c d),
+  refine ⟨fun p => overhead p + PT p + PS p, by growth_poly,
     (hpost.of_enc_eq fun p => congrArg encBool (heq p).symm).mono_le ?_ ?_⟩
   · intro p; dsimp only [Function.comp_apply]; exact Nat.mul_le_mul_left _ (by omega)
   · intro p; dsimp only [Function.comp_apply]; omega

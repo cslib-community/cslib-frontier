@@ -18,7 +18,7 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time and PPT certificates for the 3-copy GMW protocol
@@ -128,16 +128,11 @@ theorem computableInPolyTime_clauseTableRow {α : Type} {input : α ↪ List Boo
     (hφ : ComputableInPolyTime φ input encCNF) (hm : ComputableInPolyTime m input encBits)
     (hc : ComputableInPolyTime c input (encClause encNat)) :
     ComputableInPolyTime (fun a => clauseTableRow (φ a) (m a) (c a)) input encBits := by
-  have hf := hφ.comp (.fst input encUnary)
-  have hm1 := hm.comp (.fst input encUnary)
-  have hc1 := hc.comp (.fst input encUnary)
-  have hv0 := computableInPolyTime_varBit hf hm1 (computableInPolyTime_clauseLitVar 0 hc1)
-  have hv1 := computableInPolyTime_varBit hf hm1 (computableInPolyTime_clauseLitVar 1 hc1)
-  have hv2 := computableInPolyTime_varBit hf hm1 (computableInPolyTime_clauseLitVar 2 hc1)
-  dsimp only [Function.comp_def] at hv0 hv1 hv2
-  dsimp only [clauseTableRow]
-  apply (ComputableInPolyTime.const (List.range 8)).mapToBitsWithInput (enc := encUnary)
-  polytime
+  have _ := computableInPolyTime_clauseLitVar 0 (hc.comp (.fst input encUnary))
+  have _ := computableInPolyTime_clauseLitVar 1 (hc.comp (.fst input encUnary))
+  have _ := computableInPolyTime_clauseLitVar 2 (hc.comp (.fst input encUnary))
+  dsimp only [Function.comp_def] at *
+  realize_ppt [clauseTableRow]
 
 @[fun_prop]
 theorem computableInPolyTime_clauseActiveRow {α : Type} {input : α ↪ List Bool}
@@ -145,17 +140,11 @@ theorem computableInPolyTime_clauseActiveRow {α : Type} {input : α ↪ List Bo
     (hφ : ComputableInPolyTime φ input encCNF) (hv : ComputableInPolyTime v input encBits)
     (hc : ComputableInPolyTime c input (encClause encNat)) :
     ComputableInPolyTime (fun a => clauseActiveRow (φ a) (v a) (c a)) input encBits := by
-  have hf := hφ.comp (.fst input encUnary)
-  have hv1' := hv.comp (.fst input encUnary)
-  have hc1 := hc.comp (.fst input encUnary)
-  have hidx := computableInPolyTime_gmwActiveIdx
-    (computableInPolyTime_varBit hf hv1' (computableInPolyTime_clauseLitVar 0 hc1))
-    (computableInPolyTime_varBit hf hv1' (computableInPolyTime_clauseLitVar 1 hc1))
-    (computableInPolyTime_varBit hf hv1' (computableInPolyTime_clauseLitVar 2 hc1))
-  dsimp only [Function.comp_def] at hidx
-  dsimp only [clauseActiveRow]
-  apply (ComputableInPolyTime.const (List.range 8)).mapToBitsWithInput (enc := encUnary)
-  polytime
+  have _ := computableInPolyTime_clauseLitVar 0 (hc.comp (.fst input encUnary))
+  have _ := computableInPolyTime_clauseLitVar 1 (hc.comp (.fst input encUnary))
+  have _ := computableInPolyTime_clauseLitVar 2 (hc.comp (.fst input encUnary))
+  dsimp only [Function.comp_def] at *
+  realize_ppt [clauseActiveRow]
 
 @[fun_prop]
 theorem computableInPolyTime_tableBits {α : Type} {input : α ↪ List Bool}
@@ -348,8 +337,8 @@ theorem isOraclePPTOn_gmwVerifier {α : Type} {enc : α ↪ List Bool}
     (hf : ComputableInPolyTime f enc encCNF) :
     IsOraclePPTOn (encProd encUnary enc) encBool
       (fun p : ℕ × α => gmwVerifier generator length f p.1 p.2) := by
-  have hlength := PRG.polyTime_length hg hlen
-  ppt [gmwVerifier]
+  have _ := PRG.polyTime_length hg hlen
+  realize_ppt [gmwVerifier]
 
 /-! ### PPT certificates for `runTwoRound` and honest interaction -/
 
@@ -443,11 +432,8 @@ theorem computableInPolyTime_firstSuccess {α β : Type} {input : α ↪ List Bo
     {enc : β ↪ List Bool} {d : α → β} {attempts : α → List (Option β)}
     (hd : ComputableInPolyTime d input enc)
     (ha : ComputableInPolyTime attempts input (encList (encSilentOption enc))) :
-    ComputableInPolyTime (fun a => firstSuccess (d a) (attempts a)) input enc :=
-  let hfilt := (ComputableInPolyTime.headD (encA := encSilentOption enc) none).comp'
-    (ha.filterWithInput
-      (ComputableInPolyTime.snd input (encSilentOption enc)).optionIsSome)
-  (hfilt.optionGetDWithInput hd)
+    ComputableInPolyTime (fun a => firstSuccess (d a) (attempts a)) input enc := by
+  realize_ppt [firstSuccess]
 
 @[fun_prop]
 theorem computableInPolyTime_acceptGuess {α β : Type} {input : α ↪ List Bool}
@@ -474,7 +460,7 @@ theorem isPPTOn_gmwSampleSimCoins {α : Type} {input : α ↪ List Bool}
     (hs : ComputableInPolyTime s input encUnary) (hφ : ComputableInPolyTime φ input encCNF)
     (hch : ComputableInPolyTime ch_guess input encBits) :
     IsPPTOn input encProverCoins (fun a => gmwSampleSimCoins (s a) (φ a) (ch_guess a)) := by
-  ppt [gmwSampleSimCoins]
+  realize_ppt [gmwSampleSimCoins]
 
 /-- Run one simulated GMW attempt on `prog` with pre-sampled unopened pads `pads`, without any
 witness: guess the challenge, commit to `simBits` for that guess, and return the verifier's output
@@ -514,8 +500,8 @@ theorem isPPTOn_gmwSimWithPads {α β : Type} {enc : α ↪ List Bool} {encB : �
       (fun p : (ℕ × α × List Bool) × List (List Bool) =>
         gmwSimWithPads generator (p.1.1 + 7) (length (p.1.1 + 7))
           (f p.1.2.1) (Vstar p.1.1 p.1.2.1 p.1.2.2) p.2) := by
-  have hlength := PRG.polyTime_length hg hlen
-  ppt [gmwSimWithPads]
+  have _ := PRG.polyTime_length hg hlen
+  realize_ppt [gmwSimWithPads]
 
 theorem isPPTOn_gmwSimAttempt {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
@@ -527,9 +513,9 @@ theorem isPPTOn_gmwSimAttempt {α β : Type} {enc : α ↪ List Bool} {encB : β
       (fun p : ℕ × α × List Bool =>
         gmwSimAttempt generator (p.1 + 7) (length (p.1 + 7))
           (f p.2.1) (Vstar p.1 p.2.1 p.2.2)) := by
-  have hlength := PRG.polyTime_length hg hlen
-  have hPads := isPPTOn_gmwSimWithPads hg hlen hf hV
-  ppt [gmwSimAttempt]
+  have _ := PRG.polyTime_length hg hlen
+  have _ := isPPTOn_gmwSimWithPads hg hlen hf hV
+  realize_ppt [gmwSimAttempt]
 
 theorem isPPTOn_gmwSimulator {α : Type} {enc : α ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
@@ -539,10 +525,8 @@ theorem isPPTOn_gmwSimulator {α : Type} {enc : α ↪ List Bool}
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun (n, a, z) => Vstar n a z)) :
     IsPPTOn (encInstanceAuxInput enc) encBits
       (fun (n, a, z) => gmwSimulator generator length f Vstar n a z) := by
-  change IsPPTOn (encInstanceAuxInput enc) encBits
-    (fun p => gmwSimulator generator length f Vstar p.1 p.2.1 p.2.2)
-  have hAtt := isPPTOn_gmwSimAttempt hg hlen hf hV
-  ppt [gmwSimulator]
+  have _ := isPPTOn_gmwSimAttempt hg hlen hf hV
+  realize_ppt [gmwSimulator]
 
 @[fun_prop]
 theorem computableInPolyTime_honestReply1 {α : Type} {input : α ↪ List Bool}
@@ -594,7 +578,7 @@ theorem isPPTOn_sampleHonestCoins {α : Type} {input : α ↪ List Bool}
     (hs : ComputableInPolyTime s input encUnary) (hφ : ComputableInPolyTime φ input encCNF)
     (hw : ComputableInPolyTime w input encBits) :
     IsPPTOn input encProverCoins (fun a => sampleHonestCoins (s a) (φ a) (w a)) := by
-  ppt [sampleHonestCoins]
+  realize_ppt [sampleHonestCoins]
 
 theorem isPPTOn_gmwInteract {α : Type} {enc : α ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
@@ -608,7 +592,9 @@ theorem isPPTOn_gmwInteract {α : Type} {enc : α ↪ List Bool}
   change IsPPTOn (encInstanceWitnessAuxInput enc) encBits
     (fun p => gmwInteract generator (p.1 + 7) (length (p.1 + 7)) (f p.2.1) p.2.2.1
       (Vstar p.1 p.2.1 p.2.2.2))
-  have hlength := PRG.polyTime_length hg hlen
-  ppt [gmwInteract]
+  have _ := PRG.polyTime_length hg hlen
+  refine (isPPTOn_sampleHonestCoins (by realize_ppt) (by realize_ppt) (by realize_ppt)).bind_with ?_
+  exact (isPPTOn_runTwoRound_honest hV hg (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)).bind_with (by realize_ppt)
 
 end Cslib.Crypto.GMW

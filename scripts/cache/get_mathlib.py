@@ -52,7 +52,11 @@ def main():
     root = Path(os.environ.get("COMPLEXITYLIB_CACHE_CHECKOUT") or ROOT)
     try:
         with interruptible():
-            restore(root, os.environ, args.lean_action)
+            restored = restore(root, os.environ, args.lean_action)
+        # Lean CI saves `.lake/packages` only after a complete download (#12389).
+        if restored and os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                output.write("restored=true\n")
     except UnsafeShutdown as error:
         try:
             note_unsafe(os.environ)

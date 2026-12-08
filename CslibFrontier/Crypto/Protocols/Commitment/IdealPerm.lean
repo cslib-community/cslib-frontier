@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Card
 
@@ -148,12 +149,12 @@ private theorem permComHidingWorld_eq_swap
               (A (spec.stateEquiv yStar).1)) := by
   simp only [permComHidingWorld, Probability.PMF.monad_bind_eq_bind]
   rw [PMF.bind_comm]
-  refine congrArg _ (funext fun r => ?_)
+  peel_binds r
   conv_lhs =>
     rw [← uniformPerm_swap_eq_uniform (α := State) (spec.encode m r), PMF.bind_bind]
-  refine congrArg _ (funext fun π => ?_)
+  peel_binds π
   simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-  refine congrArg _ (funext fun yStar => ?_)
+  peel_binds yStar
   simp only [Equiv.Perm.mul_apply, Equiv.swap_apply_left]
 
 private abbrev PermTraceM (State : Type) := StateM (List (PermQuery State))
@@ -318,11 +319,9 @@ private theorem permComHidingWorld_closeTo_ideal
                   (ProbOracleComp.fixCoins (A cStar) ω)) := by
     simp only [permComHidingIdeal, Probability.PMF.monad_bind_eq_bind, hy_split,
       ← Probability.PMF.uniformOfFintype_prod, PMF.map_bind, PMF.bind_bind]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun cStar => ?_)
+    peel_binds π cStar
     simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind,
       Equiv.apply_symm_apply, PMF.bind_const]
-    refine congrArg _ (funext fun π => ?_)
     rw [← ProbOracleComp.bind_interpret_fixCoins (A cStar) (evalPerm π)]
   have hreal_eq :
       permComHidingWorld spec m A =
@@ -338,30 +337,17 @@ private theorem permComHidingWorld_closeTo_ideal
     conv_lhs =>
       enter [2, r, 2, π]
       rw [hy_split, ← Probability.PMF.uniformOfFintype_prod, PMF.map_bind, PMF.bind_bind]
-    rw [PMF.bind_comm]
-    conv_lhs =>
-      enter [2, π]
-      rw [PMF.bind_comm]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun cStar => ?_)
-    refine congrArg _ (funext fun π => ?_)
+    peel_binds cStar π
     simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind,
       Equiv.apply_symm_apply]
     conv_lhs =>
       enter [2, r, 2, z]
       rw [← ProbOracleComp.bind_interpret_fixCoins (A cStar)]
-    rw [PMF.bind_comm]
-    conv_lhs =>
-      enter [2, r]
-      rw [PMF.bind_comm]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun ω => ?_)
-    rw [PMF.bind_comm, ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
+    peel_binds ω
+    rw [← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
     simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
   rw [hreal_eq, hideal_eq]
-  refine Probability.CloseTo.bind_right _ fun cStar _ => ?_
-  refine Probability.CloseTo.bind_right _ fun π _ => ?_
-  refine Probability.CloseTo.bind_right _ fun ω _ => ?_
+  peel_binds cStar π ω
   let p := ProbOracleComp.fixCoins (A cStar) ω
   let qs := (detPermRun π p []).2
   let bad : Set (Opening × Tail) :=
@@ -627,22 +613,13 @@ theorem permComTargetPreimage_succProbability_le
           (PMF.uniformOfFintype (Equiv.Perm State)).bind fun π =>
             OracleComp.interpret (fun q => PMF.pure (evalPerm π q))
               (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω)) := by
-    have hinner (π : Equiv.Perm State) :
-        (OracleComp.interpret
-          (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q))) A).bind
-          (fun x => PMF.pure (decide (x ∈ Valid ∧ (stateEquiv (π x)).1 = cStar))) =
-        (ProbOracleComp.coinLaw A).bind fun ω =>
-          OracleComp.interpret (fun q => PMF.pure (evalPerm π q))
-            (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω)) := by
-      rw [← ProbOracleComp.bind_interpret_fixCoins A (evalPerm π), PMF.bind_bind]
-      refine congrArg _ (funext fun ω => ?_)
-      simp only [checkTargetProg, OracleComp.interpret_bind, OracleComp.interpret_query,
-        OracleComp.interpret_pure, evalPerm_forward, Probability.PMF.monad_bind_eq_bind,
-        Probability.PMF.monad_pure_eq_pure, PMF.pure_bind]
-    rw [PMF.bind_comm (ProbOracleComp.coinLaw A)]
-    simp only [permComTargetPreimageGame, Probability.PMF.monad_bind_eq_bind,
-      Probability.PMF.monad_pure_eq_pure]
-    exact congrArg _ (funext hinner)
+    unfold permComTargetPreimageGame
+    peel_binds π
+    rw [← ProbOracleComp.bind_interpret_fixCoins A (evalPerm π)]
+    peel_binds ω
+    simp only [checkTargetProg, OracleComp.interpret_bind, OracleComp.interpret_query,
+      OracleComp.interpret_pure, evalPerm_forward, Probability.PMF.monad_bind_eq_bind,
+      Probability.PMF.monad_pure_eq_pure, PMF.pure_bind]
   rw [Game.coe_succProbability_ennreal, hgame_eq, ← PMF.toOuterMeasure_apply_singleton]
   refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun ω => ?_
   have hlazy := uniform_interpret_eq_lazy

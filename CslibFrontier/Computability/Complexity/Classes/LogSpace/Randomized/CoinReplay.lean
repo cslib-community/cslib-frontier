@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Replaying a fair-coin machine on computed coins, in space
@@ -219,14 +220,12 @@ private theorem replayStep_inSpace [Fintype State] (machine : MultiTapePTM k Boo
       (encProd encReplayRegs encB) (encSilentOption encBool)
       fun q => (encReplayRegs q.1).length + S q.2 :=
     hbit.comp_logSpace_context (f := fun q : ReplayRegs × β => (q.1.query, q.2)) (by fun_prop)
-      (.of_le fun q => by
-        simp only [encReplayRegs_apply, encReplayRegsFields, length_encProd]; omega)
+      (.of_le fun q => by enc_len [encReplayRegs_apply, encReplayRegsFields])
       hlog
   have hc : ComputableInSpace (fun q : ReplayRegs × β => coin (q.1.idx, q.2))
       (encProd encReplayRegs encB) encBool fun q => (encReplayRegs q.1).length + S q.2 :=
     hcoin.comp_logSpace_context (f := fun q : ReplayRegs × β => (q.1.idx, q.2)) (by fun_prop)
-      (.of_le fun q => by
-        simp only [encReplayRegs_apply, encReplayRegsFields, length_encProd]; omega)
+      (.of_le fun q => by enc_len [encReplayRegs_apply, encReplayRegsFields])
       hlog
   have hbound := encReplayRegs_bound_budget hreg
   have hlen := encReplayRegs_len_budget hreg
@@ -332,7 +331,7 @@ theorem replayCoins_inSpace [Finite State] (machine : MultiTapePTM k Bool State)
       simp only [queryIndex, readRegisters_vertexID (hfit b j), registers, pow_one]; omega
     have h₆ : _ ≤ K * (S b + 2) := (length_encNat_le_of_le_pow_add_two hq).trans
       (Nat.mul_le_mul (by omega) (Nat.add_le_add_right hℓ 2))
-    simp only [replayRegsAt, encReplayRegs_apply, encReplayRegsFields, length_encProd]; omega
+    enc_len [replayRegsAt, encReplayRegs_apply, encReplayRegsFields]
   have hloop := ComputableInSpace.loopWith (step := replayStep machine w coin)
     (T := fun q => (encReplayRegs q.1).length + S q.2)
     (B := fun b => 11 * (K * (S b + 2)) + 5 + S b)

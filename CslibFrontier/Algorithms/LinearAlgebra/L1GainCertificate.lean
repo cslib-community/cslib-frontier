@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.StepBandCertificate
 import CslibFrontier.Foundations.Analysis.ODE.PositiveReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 
@@ -443,7 +444,6 @@ private theorem step_bounds {t₀ H : ℝ} (hH : 0 < H) (K : ℕ) {cq : Fin n �
 private theorem tail_bound {tN R : ℝ} (hR : energyNorm F (zf G j tN) ≤ R) {T : ℝ} (hT : tN ≤ T) :
     ∫ t in tN..T, |hk G o j t| ≤ c.g * R / c.decay.α := by
   have hα : (0 : ℝ) < c.decay.α := by exact_mod_cast hI.α_pos
-  have hg' : (0 : ℝ) ≤ c.g := by exact_mod_cast hg
   have hR0 : 0 ≤ R := (norm_nonneg _).trans hR
   have hpt : ∀ s ∈ Icc 0 (T - tN), |hk G o j (tN + s)| ≤
       c.g * R * Real.exp (-(c.decay.α : ℝ) * s) := fun s hs => by
@@ -451,7 +451,7 @@ private theorem tail_bound {tN R : ℝ} (hR : energyNorm F (zf G j tN) ≤ R) {T
     refine (abs_output_le_nrm hF hI hγ hg _).trans ?_
     have := (nrm_exp_le_exp hF hI (zf G j tN) hs.1).trans
       (mul_le_mul_of_nonneg_left hR (Real.exp_pos _).le)
-    nlinarith
+    cast_nlinarith only [hg, this]
   have hshift : ∫ t in tN..T, |hk G o j t| = ∫ s in 0..T - tN, |hk G o j (tN + s)| := by
     rw [intervalIntegral.integral_comp_add_left (fun t => |hk G o j t|) tN, add_zero,
       add_sub_cancel]
@@ -705,17 +705,13 @@ private theorem tailOk_sound {q : L1Point} (hok : c.tailOk n q = true)
     ∫ t in (q.t : ℝ)..T, |hk G o j t| ≤ c.tail := by
   simp only [tailOk, Bool.and_eq_true, decide_eq_true_eq] at hok
   obtain ⟨he, hsq⟩ := hok
-  have hα : (0 : ℝ) < c.decay.α := by exact_mod_cast hI.α_pos
-  have hg' : (0 : ℝ) ≤ c.g := by exact_mod_cast hg
   have hR : energyNorm F (zf G j q.t) ≤ energyNorm F (cen q) + q.r := by
     calc energyNorm F (zf G j q.t) = energyNorm F ((zf G j q.t - cen q) + cen q) := by
           rw [sub_add_cancel]
       _ ≤ _ := (energyNorm_add_le F _ _).trans (by linarith)
-  have hgc : (c.g : ℝ) * energyNorm F (cen q) ≤ c.decay.α * c.tail - c.g * q.r := by
-    exact_mod_cast mul_energyNorm_le_of_quadForm hF hg he hsq
   refine (tail_bound hF hI hγ hg hR hT).trans ?_
-  rw [div_le_iff₀ hα]
-  nlinarith
+  rw [div_le_iff₀ (by cast_linarith only [hI.α_pos])]
+  cast_nlinarith only [hg, hR, mul_energyNorm_le_of_quadForm hF hg he hsq]
 
 /-- **An accepted step**: the next time is later, the enclosure carries over to the next grid
 point, and the step's `up` and `low` bound the integral of `|h|` over the step. -/
@@ -766,11 +762,9 @@ private theorem rows_sound (hc : c.intOk G o = true) : ∀ (qs : List L1Point) (
       fun a b => continuous_hk.abs.intervalIntegrable a b
     refine ⟨tN, by linarith, fun T hTN => ?_, ?_⟩
     · rw [← intervalIntegral.integral_add_adjacent_intervals (hint _ q'.t) (hint _ T), rows_cons]
-      push_cast
-      linarith [hT T hTN]
+      cast_linarith only [hupS, hT T hTN]
     · rw [← intervalIntegral.integral_add_adjacent_intervals (hint _ q'.t) (hint _ tN), rows_cons]
-      push_cast
-      linarith [hlowS]
+      cast_linarith only [hlowS, hL]
 
 end Rows
 

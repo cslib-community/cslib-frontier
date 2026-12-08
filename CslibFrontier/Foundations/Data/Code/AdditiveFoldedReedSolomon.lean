@@ -1128,13 +1128,8 @@ private theorem fwdDiff_degree_lt {F : Type*} [Field F] (β : F) {f : F[X]} {n :
   refine (Polynomial.degree_sum_le _ _).trans_lt
     ((Finset.sup_lt_iff (WithBot.bot_lt_coe n)).mpr fun i hi => ?_)
   have hid : i < d := mem_range.mp hi
-  have hterm : X ^ i * C β ^ (d - i) * ((d.choose i : ℕ) : F[X]) =
-      (β ^ (d - i) * (d.choose i : F)) • X ^ i := by
-    rw [Polynomial.smul_eq_C_mul, ← map_pow, ← Polynomial.C_eq_natCast, map_mul]
-    ring
-  rw [hterm]
-  exact (Polynomial.degree_smul_le _ _).trans_lt
-    ((Polynomial.degree_X_pow_le i).trans_lt (WithBot.coe_lt_coe.mpr (by omega : i < n)))
+  compute_degree
+  exact WithBot.coe_lt_coe.mpr (by omega)
 
 private theorem fwdDiff_iter_degree_lt {F : Type*} [Field F] (β : F) {f : F[X]} {k : ℕ}
     (hf : f.degree < (k : WithBot ℕ)) :

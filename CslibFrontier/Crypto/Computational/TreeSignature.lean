@@ -12,17 +12,15 @@ public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Stateless tree signatures from an indexed signature scheme
@@ -301,10 +299,9 @@ theorem computableInPolyTime_nodeKey :
     ComputableInPolyTime
       (fun (((n, k), path) : (ℕ × List Bool) × List Bool) => nodeKey S T coins n k path)
       (encProd (encProd encUnary encBits) encBits) (encProd encBits encBits) := by
-  have hp1 := ComputableInPolyTime.fst (encProd encUnary encBits) encBits
-  exact (hp1.fst'.prod ((hp1.snd'.prod
-    (((ComputableInPolyTime.const false).prod (.snd _ _)).encoding_comp.prod
-      (hp1.fst'.trans T.keyGenBudget_polyTime))).trans hcoins)).trans T.keyGenWith_polyTime
+  have _ := T.keyGenBudget_polyTime
+  have _ := T.keyGenWith_polyTime
+  polytime [nodeKey, keyInput]
 
 include hcoins in
 /-- Node signatures are computable in polynomial time. -/
@@ -313,14 +310,9 @@ theorem computableInPolyTime_signAt :
       (fun (((k, path, sk), u, msg) : (List Bool × List Bool × List Bool) × ℕ × List Bool) =>
         signAt S T coins k path sk u msg)
       (encProd (encProd encBits (encProd encBits encBits)) (encProd encUnary encBits)) encBits := by
-  have hp1 := ComputableInPolyTime.fst (encProd encBits (encProd encBits encBits))
-    (encProd encUnary encBits)
-  have hp2 := ComputableInPolyTime.snd (encProd encBits (encProd encBits encBits))
-    (encProd encUnary encBits)
-  have h2 := hp1.snd'.snd'.prod hp2
-  exact (h2.prod ((hp1.fst'.prod
-    (((ComputableInPolyTime.const true).prod (hp1.snd'.fst'.prod hp2.fst')).encoding_comp.prod
-      (h2.trans T.signBudget_polyTime))).trans hcoins)).trans T.signWith_polyTime
+  have _ := T.signBudget_polyTime
+  have _ := T.signWith_polyTime
+  polytime [signAt, signInput]
 
 include hcoins in
 /-- One chain step is computable in polynomial time. -/
@@ -329,21 +321,19 @@ theorem computableInPolyTime_certifyStep :
       (fun ((((n, k), state), a) : ((ℕ × List Bool) × CertState) × Bool) =>
         certifyStep S T coins n k state a)
       (encProd (encProd (encProd encUnary encBits) encCertState) encBool) encCertState := by
-  have hp1 := ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encCertState) encBool
-  have hnk := hp1.fst'
-  have hstate := hp1.snd'
-  have hstateNode := encCertState_node_polyTime hstate
-  have hstateKey := encCertState_keyPair_polyTime hstate
-  have hstateCerts := encCertState_certificates_polyTime hstate
-  have hnode := hstateNode.bitsAppend
-    ((ComputableInPolyTime.snd _ _).trans (.of_finite fun a : Bool => [a]))
-  have hchild := (hnk.prod hnode).trans (computableInPolyTime_nodeKey (T := T) hcoins)
-  exact encCertState_mk_polyTime hnode hchild (hstateCerts.listAppend'
-    (.cons' (hchild.fst'.prod
-      (((hnk.snd'.prod (hstateNode.prod hstateKey.snd')).prod
-        (((ComputableInPolyTime.snd _ _).trans (.of_finite Bool.toNat)).prod hchild.fst')).trans
-        (computableInPolyTime_signAt (T := T) hcoins)))
-      (.const [])))
+  have _ := computableInPolyTime_nodeKey (T := T) hcoins
+  have _ := computableInPolyTime_signAt (T := T) hcoins
+  let E := encProd (encProd (encProd encUnary encBits) encCertState) encBool
+  have hchild : ComputableInPolyTime
+      (fun p : ((ℕ × List Bool) × CertState) × Bool =>
+        nodeKey S T coins p.1.1.1 p.1.1.2 (p.1.2.node ++ [p.2]))
+      E (encProd encBits encBits) := by polytime
+  have hsig : ComputableInPolyTime
+      (fun p : ((ℕ × List Bool) × CertState) × Bool =>
+        signAt S T coins p.1.1.2 p.1.2.node p.1.2.keyPair.2 p.2.toNat
+          (nodeKey S T coins p.1.1.1 p.1.1.2 (p.1.2.node ++ [p.2])).1)
+      E encBits := by polytime
+  exact encCertState_mk_polyTime (by polytime) hchild (by polytime)
 
 /-- Parameter and secret key bundled as the left input of `certify`. -/
 private structure KeyParam where
@@ -408,17 +398,14 @@ theorem computableInPolyTime_certify :
   have hmain : ComputableInPolyTime
       (fun x : ChainInput => certify S T coins x.key.parameter x.key.secret x.bits)
       encChainInput encCertState := by
+    have _ := computableInPolyTime_nodeKey (T := T) hcoins
     refine (ComputableInPolyTime.foldlWith_spec
       (encP := encProd encUnary encBits) (encA := encBool) (encL := encBits)
       (par := fun x : ChainInput => (x.key.parameter, x.key.secret)) (list := ChainInput.bits)
       (init := fun x => (⟨[], nodeKey S T coins x.key.parameter x.key.secret [], []⟩ : CertState))
       (step := fun par state a => certifyStep S T coins par.1 par.2 state a)
-      (by fun_prop) (by fun_prop)
-      (encCertState_mk_polyTime (.const [])
-        ((((by fun_prop : ComputableInPolyTime (fun x : ChainInput =>
-            (x.key.parameter, x.key.secret)) encChainInput (encProd encUnary encBits)).prod
-          (.const [])).trans (computableInPolyTime_nodeKey (T := T) hcoins)))
-        (.const []))
+      (by polytime) (by polytime)
+      (encCertState_mk_polyTime (.const []) (by polytime) (.const []))
       (computableInPolyTime_certifyStep (T := T) hcoins)
       (fun x consumed state => state.node = consumed ∧
         state.keyPair = nodeKey S T coins x.key.parameter x.key.secret consumed ∧
@@ -465,20 +452,19 @@ theorem computableInPolyTime_signWithLeaf :
       (fun (((n, k), leaf, msg) : (ℕ × List Bool) × List Bool × List Bool) =>
         signWithLeaf S T coins n k leaf msg)
       (encProd (encProd encUnary encBits) (encProd encBits encBits)) encBits := by
-  have hp1 := ComputableInPolyTime.fst (encProd encUnary encBits) (encProd encBits encBits)
-  have hp2 := ComputableInPolyTime.snd (encProd encUnary encBits) (encProd encBits encBits)
-  have hlen1 := hp2.fst'.length_bits_comp.unary_sub' (.const 1)
-  have hc := (hp1.prod (hp2.fst'.bitsTakeWithInput hlen1)).trans
-    (computableInPolyTime_certify (T := T) hcoins)
-  have hcNode := encCertState_node_polyTime hc
-  have hcKey := encCertState_keyPair_polyTime hc
-  have hcCerts := encCertState_certificates_polyTime hc
-  have hsig := ((hp1.snd'.prod (hcNode.prod hcKey.snd')).prod
-    (((hp2.fst'.bitsGetDWithInput hlen1 false).trans (.of_finite Bool.toNat)).prod hp2.snd')).trans
-    (computableInPolyTime_signAt (T := T) hcoins)
-  simpa only [signWithLeaf, encodeSignature, List.dropLast_eq_take, List.getLastD_eq_getLast?,
-    List.getLast?_eq_getElem?, ← List.getD_eq_getElem?_getD] using
-    (hp2.fst'.prod (hcCerts.prod hsig)).encoding_comp
+  have _ := computableInPolyTime_certify (T := T) hcoins
+  have _ := computableInPolyTime_signAt (T := T) hcoins
+  let E := encProd (encProd encUnary encBits) (encProd encBits encBits)
+  have hc : ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × List Bool × List Bool =>
+        certify S T coins p.1.1 p.1.2 p.2.1.dropLast) E encCertState := by
+    simp only [List.dropLast_eq_take]; polytime
+  have hlast : ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × List Bool × List Bool => p.2.1.getLastD false) E encBool := by
+    simp only [List.getLastD_eq_getLast?, List.getLast?_eq_getElem?, ← List.getD_eq_getElem?_getD]
+    polytime
+  simp only [signWithLeaf, encodeSignature]
+  exact ComputableInPolyTime.encoding_comp (by polytime)
 
 variable (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
   (hdepth : ComputableInPolyTime depth encUnary encUnary)
@@ -487,28 +473,22 @@ include hcoins hkeyLen in
 /-- Key generation is uniformly strict PPT. -/
 theorem isPPTOn_keyGen :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen S T coins keyLen) := by
-  have hp1 := ComputableInPolyTime.fst encUnary encBits
-  have hp2 := ComputableInPolyTime.snd encUnary encBits
+  have _ := computableInPolyTime_nodeKey (T := T) hcoins
+  unfold keyGen
   exact IsPPTOn.bind_with (left := encBits) (ComputableInPolyTime.sampleList hkeyLen)
-    (((hp1.prod (((hp1.prod hp2).prod (.const [])).trans
-      (computableInPolyTime_nodeKey (T := T) hcoins)).fst').encoding_comp.prod
-      (hp1.prod hp2).encoding_comp).isPPTOn)
+    (ComputableInPolyTime.isPPTOn (by polytime))
 
 include hcoins hdepth in
 /-- Signing is uniformly strict PPT. -/
 theorem isPPTOn_sign :
     IsPPTOn (encProd encBits encBits) encBits
       (fun p => sign S T coins depth p.1 p.2) := by
-  have hk := (ComputableInPolyTime.fst encBits encBits).trans keyDecoder.computableInPolyTime
-  have hp1 := ComputableInPolyTime.fst (encProd encBits encBits) encBits
-  exact IsPPTOn.ite
-    ((ComputableInPolyTime.snd encBits encBits).length_bits_comp.unary_decide_eq hk.fst')
-    (IsPPTOn.bind_with (left := encBits)
-      (ComputableInPolyTime.sampleList (hk.fst'.trans hdepth))
-      (((hp1.trans hk).prod
-        ((ComputableInPolyTime.snd (encProd encBits encBits) encBits).prod hp1.snd')).trans
-        (computableInPolyTime_signWithLeaf (T := T) hcoins)).isPPTOn)
-    (ComputableInPolyTime.const []).isPPTOn
+  have _ := keyDecoder.computableInPolyTime
+  have _ := computableInPolyTime_signWithLeaf (T := T) hcoins
+  unfold sign
+  refine IsPPTOn.ite (by polytime) ?_ (ComputableInPolyTime.const []).isPPTOn
+  exact IsPPTOn.bind_with (left := encBits) (ComputableInPolyTime.sampleList (by polytime))
+    (ComputableInPolyTime.isPPTOn (by polytime))
 
 /-- Input bundle for `chainCheck`. -/
 private structure ChainCheckInput where
@@ -532,28 +512,20 @@ private theorem computableInPolyTime_chainCheck :
     ComputableInPolyTime
       (fun q : ChainCheckInput => chainCheck S q.root q.leaf q.certificates)
       encChainCheckInput (encProd encBool encBits) := by
+  have _ := S.verify_polyTime
   have hzip : ComputableInPolyTime
       (fun q : ChainCheckInput =>
         (q.leaf.take (q.leaf.length - 1)).zip q.certificates)
       encChainCheckInput (encList (encProd encBool (encProd encBits encBits))) :=
     (ComputableInPolyTime.zip encBool (encProd encBits encBits)).comp
-      ((ComputableInPolyTime.bitsToList.comp (by fun_prop)).prod (by fun_prop))
+      ((ComputableInPolyTime.bitsToList.comp (by polytime)).prod (by polytime))
   have hstep' : ComputableInPolyTime
       (fun p : (Bool × (Bool × List Bool)) × (Bool × (List Bool × List Bool)) =>
         verifyStep S p.1.2 p.2)
       (encProd (encProd encBool (encProd encBool encBits))
         (encProd encBool (encProd encBits encBits)))
       (encProd encBool encBits) := by
-    have hp := ComputableInPolyTime.id'
-      (encIn := encProd (encProd encBool (encProd encBool encBits))
-        (encProd encBool (encProd encBits encBits)))
-    have hst := hp.fst'.snd'
-    have he := hp.snd'
-    exact ((hst.fst'.bool_and'
-      (S.verify_polyTime.comp
-        (hst.snd'.prod
-          (((ComputableInPolyTime.of_finite Bool.toNat).comp he.fst').prod
-            he.snd')))).prod he.snd'.fst').of_enc_eq fun ⟨⟨_, _, _⟩, _, _, _⟩ => rfl
+    polytime [verifyStep]
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
     (encP := encBool) (encA := encProd encBool (encProd encBits encBits))
     (encL := encList (encProd encBool (encProd encBits encBits)))
@@ -562,7 +534,7 @@ private theorem computableInPolyTime_chainCheck :
       (q.leaf.take (q.leaf.length - 1)).zip q.certificates)
     (init := fun q => (true, q.root))
     (step := fun _ state e => verifyStep S state e)
-    (.const false) hzip (by fun_prop) hstep'
+    (.const false) hzip (by polytime) hstep'
     (growth := fun q => (encChainCheckInput q).length + 3)
     (PolyBounded.self.add (.const 3)) ?_
   rintro ⟨root, leaf, certs⟩ ⟨ok, curPk⟩ ⟨bit, childPk, sig⟩ he
@@ -581,23 +553,23 @@ theorem computableInPolyTime_verify :
     ComputableInPolyTime
       (fun ((pk, msg, sig) : List Bool × List Bool × List Bool) => verify S depth pk msg sig)
       (encProd encBits (encProd encBits encBits)) encBool := by
-  have hp1 := ComputableInPolyTime.fst encBits (encProd encBits encBits)
-  have hp2 := ComputableInPolyTime.snd encBits (encProd encBits encBits)
-  have hk := hp1.trans keyDecoder.computableInPolyTime
-  have hdp := hk.fst'.trans hdepth
-  have hs := hp2.snd'.trans signatureDecoder.computableInPolyTime
-  have hleaf := hs.fst'
-  have hcerts := hs.snd'.fst'
-  have hr := (encChainCheckInput_mk_polyTime hk.snd' hleaf hcerts).trans
-    (computableInPolyTime_chainCheck (S := S))
-  have hlast := hleaf.bitsGetDWithInput (hleaf.length_bits_comp.unary_sub' (.const 1)) false
-  simpa only [verify, chainCheck, List.dropLast_eq_take, List.getLastD_eq_getLast?,
-    List.getLast?_eq_getElem?, ← List.getD_eq_getElem?_getD] using
-    (((hleaf.length_bits_comp.unary_beq hdp).bool_and'
-      (((hcerts.trans (.length_list _)).unary_add' (.const 1)).unary_beq hdp)).bool_and'
-      hr.fst').bool_and'
-      ((hr.snd'.prod ((hlast.trans (.of_finite Bool.toNat)).prod
-        (hp2.fst'.prod hs.snd'.snd'))).trans S.verify_polyTime)
+  have _ := keyDecoder.computableInPolyTime
+  have _ := signatureDecoder.computableInPolyTime
+  have _ := S.verify_polyTime
+  let E := encProd encBits (encProd encBits encBits)
+  have hr : ComputableInPolyTime
+      (fun p : List Bool × List Bool × List Bool =>
+        chainCheck S (keyDecoder.decode p.1).2 (signatureDecoder.decode p.2.2).1
+          (signatureDecoder.decode p.2.2).2.1) E (encProd encBool encBits) :=
+    (computableInPolyTime_chainCheck (S := S)).comp
+      (encChainCheckInput_mk_polyTime (by polytime) (by polytime) (by polytime))
+  have hlast : ComputableInPolyTime
+      (fun p : List Bool × List Bool × List Bool =>
+        (signatureDecoder.decode p.2.2).1.getLastD false) E encBool := by
+    simp only [List.getLastD_eq_getLast?, List.getLast?_eq_getElem?, ← List.getD_eq_getElem?_getD]
+    polytime
+  simp only [verify, List.dropLast_eq_take, ← chainCheck.eq_def]
+  polytime
 
 end Efficiency
 

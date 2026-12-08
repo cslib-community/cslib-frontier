@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Crypto.Primitives.Garbling.Efficient
 public import CslibFrontier.Crypto.Primitives.Garbling.Rerandomizable
 public import CslibFrontier.Foundations.Data.BitString.List
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Probabilistic.PPT.Cases
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -489,9 +491,8 @@ private theorem bitString_bijective_of_inj {n : ℕ} (g : List Bool → List Boo
     (hinj : ∀ w₁ w₂, w₁.length = n → w₂.length = n → g w₁ = g w₂ → w₁ = w₂) :
     Function.Bijective (fun r : BitString n => BitString.ofList n (g (List.ofFn r))) := by
   refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨fun r₁ r₂ h => ?_, rfl⟩
-  have hof := congrArg List.ofFn h
-  rw [BitString.ofFn_ofList (hlen _ List.length_ofFn),
-    BitString.ofFn_ofList (hlen _ List.length_ofFn)] at hof
+  have hof := BitString.ofList_injOn n (hlen (List.ofFn r₁) List.length_ofFn)
+    (hlen (List.ofFn r₂) List.length_ofFn) h
   exact List.ofFn_injective (hinj _ _ List.length_ofFn List.length_ofFn hof)
 
 /-- Project word-level inverse data `hinv` onto the finite slice `W.toFinite k f`. -/
@@ -1312,35 +1313,14 @@ theorem explainRerandSecure_of_rerandPrivacy
   have hR := hRerand (encRerandReductionState Fn σ encFn encσ)
     (W.explainRerandReductionRightWord D)
     (W.isPPT_explainRerandReductionRightWord heff hD)
-  refine negligible_of_le (hL.add hR) fun k => ?_
-  have h1 :
-      Game.advantage (ProbComp.eval (W.explainRerandWordExperiment rc k (D k) true))
-        (ProbComp.eval (W.rerandWordExperiment k
-          (W.explainRerandReductionLeftWord hinv.unexplainGb D k) false)) =
-      Game.advantage
-        (ProbComp.eval (W.rerandWordExperiment k
-          (W.explainRerandReductionLeftWord hinv.unexplainGb D k) true))
-        (ProbComp.eval (W.rerandWordExperiment k
-          (W.explainRerandReductionLeftWord hinv.unexplainGb D k) false)) := by
-    rw [W.eval_explainRerandWordExperiment_true_eq_left rc hinv hcomp k D]
-  have h2 :
-      Game.advantage
-        (ProbComp.eval (W.rerandWordExperiment k
-          (W.explainRerandReductionLeftWord hinv.unexplainGb D k) false))
-        (ProbComp.eval (W.explainRerandWordExperiment rc k (D k) false)) =
-      Game.advantage
-        (ProbComp.eval (W.rerandWordExperiment k (W.explainRerandReductionRightWord D k) true))
-        (ProbComp.eval
-          (W.rerandWordExperiment k (W.explainRerandReductionRightWord D k) false)) := by
-    rw [← W.eval_rerandWordExperiment_right_false_eq_left_false rc hinv k D,
-      ← W.eval_explainRerandWordExperiment_false_eq_right rc k D,
-      Game.advantage_comm]
-  calc Game.advantage (ProbComp.eval (W.explainRerandWordExperiment rc k (D k) true))
-        (ProbComp.eval (W.explainRerandWordExperiment rc k (D k) false))
-      ≤ _ := Game.advantage_triangle _
-          (ProbComp.eval (W.rerandWordExperiment k
-            (W.explainRerandReductionLeftWord hinv.unexplainGb D k) false)) _
-    _ = _ := congrArg₂ (· + ·) h1 h2
+  negligible using fun k => by
+    dsimp only
+    rewrite [W.eval_explainRerandWordExperiment_true_eq_left rc hinv hcomp k D,
+      ← W.eval_explainRerandWordExperiment_false_eq_right rc k D]
+    exact (Game.advantage_triangle _ (ProbComp.eval (W.rerandWordExperiment k
+      (W.explainRerandReductionLeftWord hinv.unexplainGb D k) false)) _).trans
+      (add_le_add le_rfl ((Game.advantage_comm _ _).trans (congrArg (Game.advantage _)
+        (W.eval_rerandWordExperiment_right_false_eq_left_false rc hinv k D).symm)).le)
 
 end WordRerandomizableGarbling
 

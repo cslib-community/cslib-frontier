@@ -41,7 +41,7 @@ namespace Cslib.PartyTensor
 
 open Finset Covering
 
-variable {K : Type} [Field K] {I : Type} [Fintype I] [DecidableEq I]
+variable {K : Type*} [Field K] {I : Type} [Fintype I] [DecidableEq I]
 
 /-- **Paper: Proposition A.5 (prop:gauge).** Every upper functional `P` dominates a spectral point
 that respects every triple which `P` respects. `P` respects `(x, y, c)` if

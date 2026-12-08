@@ -78,14 +78,13 @@ private def rowSlots : Fin 3 ↪ Fin 18 := ⟨![13, 11, 17], by decide⟩
 
 /-- Allocate distinct scratch blocks for lookup, arity checking and row encoding. The fixed
 slots connect the input observation, guessed reads, lookup response and tagged writer. -/
-public def LookupAppendTapes.standard (s f r : ℕ) : LookupAppendTapes (s + f + r + 18) s f r := by
+public def LookupAppendTapes.standard (s f r : ℕ) : LookupAppendTapes (s + f + r + 18) s f r :=
   let n := s + f + r
   let fixed := Fin.natAddEmb (m := 18) n
   let L : Fin s ↪ Fin n := Fin.castAddEmb f |>.trans (Fin.castAddEmb r)
   let F : Fin f ↪ Fin n := Fin.natAddEmb s |>.trans (Fin.castAddEmb r)
   let R : Fin r ↪ Fin n := Fin.natAddEmb (s + f)
-  refine {
-    sample := sampleSlots.trans fixed
+  { sample := sampleSlots.trans fixed
     key := keySlots.trans fixed
     lookup := onWordsTapes L lookupSlots
     request := requestSlots.trans fixed
@@ -94,45 +93,40 @@ public def LookupAppendTapes.standard (s f r : ℕ) : LookupAppendTapes (s + f +
     writer := writerSlots.trans fixed
     sampleTarget := rfl
     lookupSource := (onWordsTapes_source L lookupSlots).trans rfl
-    sampleKeyFrame := ?_
-    sampleLookupFrame := ?_
+    sampleKeyFrame := fun i hi ⟨j, hj⟩ => by
+      have he := fixed.injective hj
+      fin_cases i <;> fin_cases j <;> first | exact hi rfl | exact (by decide : _ ≠ _) he
+    sampleLookupFrame := fun i ⟨j, hj⟩ =>
+      onWordsTapes_avoids L lookupSlots (sampleSlots j) (by fin_cases j <;> decide) i hj.symm
     readsShared := rfl
     responseShared := (onWordsTapes_target L lookupSlots).symm.trans rfl
     flagSource := (onWordsTapes_source F flagSlots).trans rfl
     rowSource := (onWordsTapes_source R rowSlots).trans rfl
-    rowFlagFrame := ?_
+    rowFlagFrame := by
+      rw [onWordsTapes_target]
+      exact onWordsTapes_avoids R rowSlots 12 (by decide)
     writerSource := (onWordsTapes_target R rowSlots).symm.trans rfl
-    writerPackedFrame := ?_
-    writerFlagFrame := ?_
-    lookupFrame := ?_ }
-  · rintro i hi ⟨j, hj⟩
-    have he := fixed.injective hj
-    fin_cases i <;> fin_cases j <;> first | exact hi rfl | exact (by decide : _ ≠ _) he
-  · rintro i ⟨j, hj⟩
-    exact onWordsTapes_avoids L lookupSlots (sampleSlots j)
-      (by fin_cases j <;> decide) i hj.symm
-  · rw [onWordsTapes_target]
-    exact onWordsTapes_avoids R rowSlots 12 (by decide)
-  · exact fun h => (by decide : writerSlots 1 ≠ requestSlots 4) (fixed.injective h)
-  · rw [onWordsTapes_target]
-    exact fun h => (by decide : writerSlots 1 ≠ flagSlots 0) (fixed.injective h)
-  · intro i hi hmem
-    rw [onWordsTapes_target] at hmem
-    change i ∈ ([2, 6, 5, 8] : List (Fin 18)).map fixed at hmem
-    obtain ⟨j, hj, hj'⟩ := List.mem_map.mp hmem
-    rcases hi with ⟨q, hq, rfl⟩ | ⟨q, rfl⟩ | ⟨q, rfl⟩ | rfl
-    · have he := fixed.injective hj'
-      subst j
-      fin_cases q <;> first | exact hq rfl | exact (by decide : requestSlots _ ∉ _) hj
-    · exact onWordsTapes_avoids F flagSlots j
-        (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hj
-            rcases hj with rfl | rfl | rfl | rfl <;> decide) q hj'.symm
-    · exact onWordsTapes_avoids R rowSlots j
-        (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hj
-            rcases hj with rfl | rfl | rfl | rfl <;> decide) q hj'.symm
-    · have he := fixed.injective hj'
-      subst j
-      exact (by decide : writerSlots 1 ∉ ([2, 6, 5, 8] : List (Fin 18))) hj
+    writerPackedFrame := fun h => (by decide : writerSlots 1 ≠ requestSlots 4) (fixed.injective h)
+    writerFlagFrame := by
+      rw [onWordsTapes_target]
+      exact fun h => (by decide : writerSlots 1 ≠ flagSlots 0) (fixed.injective h)
+    lookupFrame := fun i hi hmem => by
+      rw [onWordsTapes_target] at hmem
+      change i ∈ ([2, 6, 5, 8] : List (Fin 18)).map fixed at hmem
+      obtain ⟨j, hj, hj'⟩ := List.mem_map.mp hmem
+      rcases hi with ⟨q, hq, rfl⟩ | ⟨q, rfl⟩ | ⟨q, rfl⟩ | rfl
+      · have he := fixed.injective hj'
+        subst j
+        fin_cases q <;> first | exact hq rfl | exact (by decide : requestSlots _ ∉ _) hj
+      · exact onWordsTapes_avoids F flagSlots j
+          (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hj
+              rcases hj with rfl | rfl | rfl | rfl <;> decide) q hj'.symm
+      · exact onWordsTapes_avoids R rowSlots j
+          (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hj
+              rcases hj with rfl | rfl | rfl | rfl <;> decide) q hj'.symm
+      · have he := fixed.injective hj'
+        subst j
+        exact (by decide : writerSlots 1 ∉ ([2, 6, 5, 8] : List (Fin 18))) hj }
 
 /-- The read phase may overwrite the read field without changing the other live registers. -/
 @[expose] public def LookupAppendTapes.ReadFrame {K s f r : ℕ}
@@ -158,33 +152,27 @@ public theorem LookupAppendTapes.standard_readFrame (s f r : ℕ) :
 
 /-- Place the lookup-and-append layout in a larger machine without changing its shared slots. -/
 @[expose] public def LookupAppendTapes.extendTapes {K K' s f r : ℕ}
-    (layout : LookupAppendTapes K s f r) (e : Fin K ↪ Fin K') : LookupAppendTapes K' s f r := by
-  refine {
-    sample := layout.sample.trans e
-    key := layout.key.trans e
-    lookup := layout.lookup.trans e
-    request := layout.request.trans e
-    flag := layout.flag.trans e
-    row := layout.row.trans e
-    writer := layout.writer.trans e
-    sampleTarget := congrArg e layout.sampleTarget
-    lookupSource := congrArg e layout.lookupSource
-    sampleKeyFrame := ?_
-    sampleLookupFrame := ?_
-    readsShared := congrArg e layout.readsShared
-    responseShared := congrArg e layout.responseShared
-    flagSource := congrArg e layout.flagSource
-    rowSource := congrArg e layout.rowSource
-    rowFlagFrame := fun i h => layout.rowFlagFrame i (e.injective h)
-    writerSource := congrArg e layout.writerSource
-    writerPackedFrame := fun h => layout.writerPackedFrame (e.injective h)
-    writerFlagFrame := fun h => layout.writerFlagFrame (e.injective h)
-    lookupFrame := ?_ }
-  · rintro i hi ⟨j, hj⟩
-    exact layout.sampleKeyFrame i hi ⟨j, e.injective hj⟩
-  · rintro i ⟨j, hj⟩
-    exact layout.sampleLookupFrame i ⟨j, e.injective hj⟩
-  · intro i hi hmem
+    (layout : LookupAppendTapes K s f r) (e : Fin K ↪ Fin K') : LookupAppendTapes K' s f r where
+  sample := layout.sample.trans e
+  key := layout.key.trans e
+  lookup := layout.lookup.trans e
+  request := layout.request.trans e
+  flag := layout.flag.trans e
+  row := layout.row.trans e
+  writer := layout.writer.trans e
+  sampleTarget := congrArg e layout.sampleTarget
+  lookupSource := congrArg e layout.lookupSource
+  sampleKeyFrame := fun i hi ⟨j, hj⟩ => layout.sampleKeyFrame i hi ⟨j, e.injective hj⟩
+  sampleLookupFrame := fun i ⟨j, hj⟩ => layout.sampleLookupFrame i ⟨j, e.injective hj⟩
+  readsShared := congrArg e layout.readsShared
+  responseShared := congrArg e layout.responseShared
+  flagSource := congrArg e layout.flagSource
+  rowSource := congrArg e layout.rowSource
+  rowFlagFrame := fun i h => layout.rowFlagFrame i (e.injective h)
+  writerSource := congrArg e layout.writerSource
+  writerPackedFrame := fun h => layout.writerPackedFrame (e.injective h)
+  writerFlagFrame := fun h => layout.writerFlagFrame (e.injective h)
+  lookupFrame := fun i hi hmem => by
     change i ∈ ([layout.sample 0, layout.sample 1, layout.key 5,
       layout.lookup ((Fin.last s).castAdd 2)].map e) at hmem
     obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hmem

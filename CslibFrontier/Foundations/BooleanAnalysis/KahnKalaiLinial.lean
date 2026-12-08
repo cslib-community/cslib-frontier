@@ -15,6 +15,7 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.StableInfluenceBound
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The Kahn–Kalai–Linial theorem and Talagrand's inequality
@@ -311,12 +312,10 @@ private theorem exp_neg_five_mul_le_nine_div_sq_mul {t : ℝ} (ht : 0 < t) :
     have h3 := log_three_lt_d9
     norm_num at h3
     rw [show (9 : ℝ) = 3 ^ 2 by norm_num, log_pow]
-    push_cast
-    linarith
+    cast_linarith
   have h90 : 0 < log 9 := log_pos (by norm_num)
   have := log_le_sub_one_of_pos ht
-  push_cast
-  nlinarith
+  cast_nlinarith
 
 /-- **A monotone function has a large degree-one coefficient** [O'Donnell][ODonnell2014],
 Exercise 9.33: a nonconstant monotone Boolean function read as signs `F` has a coordinate `i`

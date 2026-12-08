@@ -106,15 +106,8 @@ theorem succProbability_multiQueryGame_cbcMac_le
       (ProbComp.eval (prfIdealGame id id (cbcMacMultiQueryReduction ℓ Q guessBatch) n)) +
       (Q n : ℝ≥0) ^ 2 * (ℓ n + 1 : ℝ≥0) ^ 2 / (2 * 2 ^ n) + (Q n).choose 2 / (2 : ℝ≥0) ^ n := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · have hEmpty {word : List Bool} (hw : lpBlockValid ℓ 0 word = true) : word = [] := by
-      simpa using (lpBlockValid_spec hw).2
-    have hNoCollision (guesses : List (List Bool)) (key : BitString 0) :
-        ¬ ∃ u ∈ guesses, ∃ v ∈ guesses, u ≠ v ∧ lpBlockValid ℓ 0 u = true ∧
-          lpBlockValid ℓ 0 v = true ∧
-          cbcMacFamily family (List.ofFn key) u = cbcMacFamily family (List.ofFn key) v :=
-      fun ⟨_, _, _, _, hne, hu, hv, _⟩ => hne ((hEmpty hu).trans (hEmpty hv).symm)
-    simp only [multiQueryGame, Game.withSetup_pure, ProbComp.eval_pure, ProbComp.eval_bind,
-      hNoCollision, decide_false, PMF.bind_const]
+  · rw [multiQueryGame_eq_pure_false_of_zero_width (valid := fun _ d => lpBlockValid ℓ d)
+      (fun _ hw => (lpBlockValid_spec hw).1)]
     simp [Game.succProbability]
   by_cases hSmallAlphabet : 2 ^ n ≤ ℓ n * Q n
   · have hNat : 2 ^ n ≤ Q n * (ℓ n + 1) := hSmallAlphabet.trans

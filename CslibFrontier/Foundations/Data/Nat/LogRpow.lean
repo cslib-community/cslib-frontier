@@ -12,9 +12,9 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Size
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 
 /-!
 # Fixed powers of shifted natural logarithms are subpolynomial
@@ -53,9 +53,8 @@ theorem eventually_mul_log_add_pow_le_rpow {b : ℕ} (hb : 1 < b) (s c d : ℕ)
     eventually_ge_atTop (max 16 (s + 2))] with n he hn
   have hn16 : 16 ≤ n := (le_max_left _ _).trans hn
   have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
-  have hnR : (16 : ℝ) ≤ n := by exact_mod_cast hn16
   have hlog1 : 1 ≤ Real.log (n : ℝ) :=
-    (Real.le_log_iff_exp_le hn0).mpr (Real.exp_one_lt_three.le.trans (by linarith))
+    (Real.le_log_iff_exp_le hn0).mpr (Real.exp_one_lt_three.le.trans (by cast_linarith))
   have hshiftN : n + s ≤ n ^ 2 := by
     have := (le_max_right _ _).trans hn
     rw [sq]; exact (by omega : n + s ≤ 2 * n).trans (Nat.mul_le_mul_right n (by omega))
@@ -87,14 +86,12 @@ theorem exists_size_add_one_pow_le_mul_rpow (d : ℕ) {ε : ℝ} (hε : 0 < ε) 
   obtain ⟨M, hM⟩ := Filter.eventually_atTop.mp
     (eventually_mul_log_add_pow_le_rpow (b := 2) one_lt_two 0 2 d one_pos hε)
   set B : ℕ := (Finset.range M).sup fun n => (Nat.size n + 1) ^ d
-  have hB : (0 : ℝ) ≤ B := Nat.cast_nonneg _
-  refine ⟨B + 1, by linarith, fun n => ?_⟩
+  refine ⟨B + 1, by cast_linarith, fun n => ?_⟩
   have h1 : (1 : ℝ) ≤ ((n : ℝ) + 1) ^ ε :=
-    Real.one_le_rpow (by linarith [(Nat.cast_nonneg n : (0 : ℝ) ≤ n)]) hε.le
+    Real.one_le_rpow (by cast_linarith) hε.le
   by_cases hn : n < M
-  · have hle : ((Nat.size n + 1 : ℕ) : ℝ) ^ d ≤ B := by
-      exact_mod_cast Finset.le_sup (f := fun n => (Nat.size n + 1) ^ d) (Finset.mem_range.mpr hn)
-    calc ((Nat.size n + 1 : ℕ) : ℝ) ^ d ≤ B + 1 := by linarith
+  · calc ((Nat.size n + 1 : ℕ) : ℝ) ^ d ≤ B + 1 := by
+          cast_linarith [Finset.le_sup (f := fun k => (k.size + 1) ^ d) (Finset.mem_range.2 hn)]
       _ ≤ (B + 1) * ((n : ℝ) + 1) ^ ε := le_mul_of_one_le_right (by positivity) h1
   · have h := hM n (not_lt.mp hn)
     simp only [Nat.add_zero, one_mul, Nat.cast_ofNat] at h
@@ -104,6 +101,6 @@ theorem exists_size_add_one_pow_le_mul_rpow (d : ℕ) {ε : ℝ} (hε : 0 < ε) 
         ≤ ((Nat.log 2 n : ℝ) + 2) ^ d := by gcongr
       _ ≤ (n : ℝ) ^ ε := h
       _ ≤ ((n : ℝ) + 1) ^ ε := Real.rpow_le_rpow (Nat.cast_nonneg n) (by linarith) hε.le
-      _ ≤ (B + 1) * ((n : ℝ) + 1) ^ ε := le_mul_of_one_le_left (by positivity) (by linarith)
+      _ ≤ (B + 1) * ((n : ℝ) + 1) ^ ε := le_mul_of_one_le_left (by positivity) (by cast_linarith)
 
 end Nat

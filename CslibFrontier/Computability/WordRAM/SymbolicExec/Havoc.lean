@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.GhostLoop
 
 /-!
 # Calls that keep the registers a routine does not write
@@ -42,8 +43,8 @@ before `post` names its parts, so that it speaks of `v`, `m` and the caller's da
 * `Cslib.WordRAM.ExecWithin.eq_havoc`: a run of `c` from `x` ends in `x.havoc c v m`.
 * `Cslib.WordRAM.WP.of_spec_havoc`: the rule of the framed call.
 * `Cslib.WordRAM.WP.loop_invariant`, `Cslib.WordRAM.WP.loop_potential`,
-  `Cslib.WordRAM.WP.loop_count`: invariant/measure, potential-amortized, and counting loop rules
-  in `WP` whose iterations and continuations keep unwritten registers via `Data.havoc`.
+  `Cslib.WordRAM.WP.loop_count`, `Cslib.WordRAM.WP.of_loop_potential_state`: invariant/measure,
+  potential-amortized, counting, and ghost-state potential loop rules in `WP`.
 -/
 
 public section
@@ -187,6 +188,19 @@ theorem WP.loop_count {w N T : ℕ} {index limit : Fin r} {body : Code B r} {x :
         simp only [Cond.holds_lt, Data.havoc_regs_of_preserves hpres, hlim] at hstop
         omega
       exact post v m hend (hend ▸ hIy))
+
+/-- **Potential-amortized loop rule with explicit ghost proof state in `WP`.** Lifts
+`ExecWithin.loop_potential_state` directly into `WP`. -/
+theorem WP.of_loop_potential_state {w : ℕ} {σ : Type*}
+    {cond : Cond r} {body : Code B r} {x : Data r} {Q : Data r → ℕ → Prop}
+    (I : σ → Data r → Prop) (μ : σ → ℕ)
+    (hbody : ∀ s y, I s y → cond.Holds y →
+      ∃ s' z t, ExecWithin w body y z t ∧ I s' z ∧ t + 2 + μ s' ≤ μ s)
+    {s : σ} (hx : I s x)
+    (hQ : ∀ s' y, I s' y → ¬cond.Holds y → Q y (μ s + 2)) :
+    WP w (.loop cond body) x Q := by
+  obtain ⟨s', y, he, hI, hstop⟩ := ExecWithin.loop_potential_state I μ hbody hx
+  exact WP.of_execWithin he (hQ s' y hI hstop)
 
 /-- Apply a routine contract and keep the registers the routine does not write: the data reached
 is the caller's data `x` with the registers the routine writes replaced by `v` and memory by `m`

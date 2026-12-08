@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
-import Mathlib.Data.Fintype.Card
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
@@ -86,13 +86,7 @@ theorem notMem_blocks_append {B B' : List V} (hB : B ∈ c.blocks) (hB' : B' ∈
 theorem card_insert_append_erase_add_one [DecidableEq V] {B B' : List V}
     (hB : B ∈ c.blocks) (hB' : B' ∈ c.blocks) (hne : B ≠ B') :
     (insert (B ++ B') ((c.blocks.erase B).erase B')).card + 1 = c.blocks.card := by
-  have hnot : B ++ B' ∉ (c.blocks.erase B).erase B' := fun h =>
-    c.notMem_blocks_append hB hB' (Finset.mem_erase.mp (Finset.mem_erase.mp h).2).2
-  rw [Finset.card_insert_of_notMem hnot,
-    Finset.card_erase_of_mem (Finset.mem_erase.2 ⟨hne.symm, hB'⟩),
-    Finset.card_erase_of_mem hB]
-  have := Finset.one_lt_card.2 ⟨B, hB, B', hB', hne⟩
-  omega
+  finset_card [c.notMem_blocks_append hB hB']
 
 /-- Each old block is contained in a block after concatenating two blocks. -/
 theorem exists_mergedBlock_superset [DecidableEq V] {B B' C : List V}

@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.HardCore
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # No universal hard-core predicate
@@ -70,8 +69,7 @@ theorem computableInPolyTime_appendPredicate {f : List Bool → List Bool}
     {b : List Bool → Bool} (hf : ComputableInPolyTime f encBits encBits)
     (hb : ComputableInPolyTime b encBits encBool) :
     ComputableInPolyTime (appendPredicate f b) encBits encBits := by
-  unfold appendPredicate
-  polytime
+  realize_ppt [appendPredicate]
 
 /-- An inverter for `f` from an inverter for `appendPredicate f b`: guess the appended bit
 uniformly and run the given inverter on the extended image. -/
@@ -83,12 +81,8 @@ noncomputable def guessBitInverter (adversary : Inverter) : Inverter :=
 @[program_certificate]
 theorem isPPT_guessBitInverter {adversary : Inverter} (ha : IsPPT encBits adversary) :
     IsPPT encBits (guessBitInverter adversary) := by
-  apply IsPPTOn.isPPT
-  have hp := ComputableInPolyTime.id' (encIn := encProd (encProd encUnary encBits) encBool)
-  simpa only [guessBitInverter] using
-    (isPPTOn_uniform_bool (encProd encUnary encBits)).bind_with
-      (ha.preprocess hp.fst'.fst' (hp.fst'.snd'.bitsAppend
-        (hp.snd'.bitsCons (ComputableInPolyTime.const []))))
+  have _ := ha.on
+  realize_ppt [guessBitInverter]
 
 /-- **Inversion reduction.** Guessing the appended bit loses at most a factor two: the guess is
 right with probability one half, and then the extended image is distributed exactly as in the game

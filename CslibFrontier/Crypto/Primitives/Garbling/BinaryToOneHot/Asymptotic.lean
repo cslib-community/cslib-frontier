@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHotObliviousness
 public import CslibFrontier.Crypto.Primitives.Garbling.LabelWord
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -25,6 +26,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SuppCases
@@ -122,9 +124,8 @@ ciphertexts, each encoded as `k + 2` bits via `labelBits`. -/
 theorem stepTweak_injective {k n : ℕ} (hn : n ≤ 2 ^ k) {t t' : ℕ}
     {j : Fin (t + 1) → Bool} {j' : Fin (t' + 1) → Bool}
     (ht : t < n) (ht' : t' < n) (heq : stepTweak k t j = stepTweak k t' j') : t = t' := by
-  have hfn := congrArg List.ofFn heq
-  have hbits : BitString.lowBits k t = BitString.lowBits k t' := by
-    simpa only [stepTweak, BitString.ofFn_ofList (BitString.length_lowBits k _)] using hfn
+  have hbits := BitString.ofList_injOn k (BitString.length_lowBits k t)
+    (BitString.length_lowBits k t') heq
   exact BitString.lowBits_injective_of_lt (ht.trans_le hn) (ht'.trans_le hn) hbits
 
 /-- The oblivious simulator: sample `(2 * n + 1) * (k + 2)` uniform bits directly on words. -/
@@ -1087,16 +1088,8 @@ theorem CircularCorrelationRobust.negligible_oneHotObvAdvantage
     Negligible fun k => oneHotObvAdvantage hash width B k := by
   have hCCR := hccr.negligible_advantage (isOraclePPT_oneHotReduction hccr.polyTime hw hpow hB)
     (isTweakUnique_oneHotReduction hash width B)
-  have hev : ∀ᶠ k in Filter.atTop, oneHotObvAdvantage hash width B k =
-      CCR.advantage (CCR.atLevel hash k) CCR.offset CCR.offset
-        ((CCR.codec k).adapt (oneHotReduction hash width B k [])) := by
-    filter_upwards [hpow.eventually_lt_two_pow.mono fun _ hk => Nat.lt_two_pow_self.le.trans hk.le]
-      with k hk
-    exact oneHotObvAdvantage_eq hash width B hk
-  intro d
-  refine (hCCR d).congr' ?_
-  filter_upwards [hev] with k hk
-  simp [hk]
+  negligible eventually (hpow.eventually_lt_two_pow.mono fun k hk =>
+    (oneHotObvAdvantage_eq hash width B (Nat.lt_two_pow_self.le.trans hk.le)).le)
 
 /-- This is this library's own asymptotic gadget-obliviousness theorem—in the standard model,
 single-challenge, against uniform strict PPT two-stage adversaries and the fixed uniform word

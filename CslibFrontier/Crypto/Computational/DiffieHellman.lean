@@ -25,7 +25,6 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Concentration
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF
@@ -33,6 +32,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime.Init
 import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Probability.PMF.EventBind
@@ -444,11 +444,8 @@ theorem succProbability_cdhGame_le_advantage_ddh_add (setup : ℕ → PMF F.Desc
     Game.succProbability (F.cdhGame setup adversary n) ≤
       Game.advantage (F.ddhRealGame setup (F.cdhToDDHDistinguisher adversary) n)
         (F.ddhRandomGame setup (F.cdhToDDHDistinguisher adversary) n) + 1 / m := by
-  game_trans
-    [F.ddhRealGame setup (F.cdhToDDHDistinguisher adversary) n,
-     F.ddhRandomGame setup (F.cdhToDDHDistinguisher adversary) n]
-    using [F.ddhRealGame_cdhToDDHDistinguisher setup adversary n, le_rfl,
-      F.succProbability_ddhRandomGame_cdhToDDHDistinguisher_le setup adversary n m hm0 hm]
+  game_trans using [F.ddhRealGame_cdhToDDHDistinguisher setup adversary n, le_rfl,
+    F.succProbability_ddhRandomGame_cdhToDDHDistinguisher_le setup adversary n m hm0 hm]
 
 /-- The CDH-to-DDH reduction is uniform strict PPT when the CDH adversary is. -/
 theorem isPPT_cdhToDDHDistinguisher {adversary : F.CDHAdversary} (hA : adversary.IsPPT) :
@@ -544,8 +541,7 @@ theorem ddhRerandomizeLaw_real (d : F.Desc) (α β : ZMod (F.order d)) :
 theorem ddhRerandomizeLaw_random (d : F.Desc) {α β γ : ZMod (F.order d)} (hγ : γ ≠ α * β) :
     F.ddhRerandomizeLaw d (α • F.generator d) (β • F.generator d) (γ • F.generator d) =
       F.ddhRandomTupleLaw d := by
-  simp only [ddhRerandomizeLaw, ddhRandomTupleLaw, ddhRerandomize_smul_generator,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  simp only [ddhRerandomizeLaw, ddhRandomTupleLaw, ddhRerandomize_smul_generator, pmf_norm]
   have hs₂ (r α' : ZMod (F.order d)) := PMF.uniformOfFintype_bind_add_left β
     (fun β' => PMF.pure (α' • F.generator d, β' • F.generator d,
       (α' * β' + r * (γ - α * β)) • F.generator d))
@@ -554,13 +550,12 @@ theorem ddhRerandomizeLaw_random (d : F.Desc) {α β γ : ZMod (F.order d)} (hγ
       PMF.pure (α' • F.generator d, β' • F.generator d,
         (α' * β' + r * (γ - α * β)) • F.generator d))
   simp_rw [hs₂, hs₁]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun α' => ?_)
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun β' => ?_)
-  exact PMF.uniformOfFintype_bind_equiv
-    ((Equiv.mulRight₀ (γ - α * β) (sub_ne_zero.mpr hγ)).trans (Equiv.addLeft (α' * β')))
-    (fun γ' => PMF.pure (α' • F.generator d, β' • F.generator d, γ' • F.generator d))
+  conv_rhs =>
+    enter [2, α', 2, β']
+    rw [← PMF.uniformOfFintype_bind_equiv
+      ((Equiv.mulRight₀ (γ - α * β) (sub_ne_zero.mpr hγ)).trans (Equiv.addLeft (α' * β')))]
+    simp only [Equiv.trans_apply, Equiv.mulRight₀_apply, Equiv.coe_addLeft]
+  pmf_swap
 
 /-! ### Approximately uniform exponents -/
 
@@ -717,10 +712,7 @@ theorem advantage_ddhRerandomizeLaw_ddhSelfReduceDistinguisher_le
   have h₃ := Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _ fun r =>
     Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _ fun s₁ =>
       F.advantage_bind_sampleExp_le n d (k r s₁)
-  calc _ ≤ _ := Game.advantage_triangle _ _ _
-    _ ≤ (1 : ℝ≥0) / 2 ^ n + (1 / 2 ^ n + 1 / 2 ^ n) :=
-      add_le_add h₁ ((Game.advantage_triangle _ _ _).trans (add_le_add h₂ h₃))
-    _ = 3 / 2 ^ n := by ring
+  game_trans using [h₁, h₂, h₃]
 
 /-- Running a distinguisher on the uniform real DDH tuple is the real DDH experiment. -/
 theorem ddhRealTupleLaw_bind_eq (distinguisher : F.DDHDistinguisher) (n : ℕ) (d : F.Desc) :
@@ -855,18 +847,13 @@ theorem advantage_ddhRealGame_le_ddhWorstCaseGame (setup : ℕ → PMF F.Desc)
           (fun d => γ' d • F.generator d) (F.ddhSelfReduceDistinguisher distinguisher) n) +
       6 / 2 ^ n := by
   rw [← F.advantage_ddhRerandomizeGame_eq setup α β α' β' γ' distinguisher n hγ']
-  have hhops {r₁ w₁ w₂ r₂ : Game} (h₁ : Game.advantage r₁ w₁ ≤ 3 / 2 ^ n)
-      (h₂ : Game.advantage r₂ w₂ ≤ 3 / 2 ^ n) :
-      Game.advantage r₁ r₂ ≤ Game.advantage w₁ w₂ + 6 / 2 ^ n :=
-    calc Game.advantage r₁ r₂
-        ≤ Game.advantage r₁ w₁ + (Game.advantage w₁ w₂ + Game.advantage w₂ r₂) :=
-          (Game.advantage_triangle r₁ w₁ r₂).trans
-            (add_le_add le_rfl (Game.advantage_triangle w₁ w₂ r₂))
-      _ ≤ 3 / 2 ^ n + (Game.advantage w₁ w₂ + 3 / 2 ^ n) :=
-          add_le_add h₁ (add_le_add le_rfl ((Game.advantage_comm w₂ r₂).trans_le h₂))
-      _ = Game.advantage w₁ w₂ + 6 / 2 ^ n := by ring
-  exact hhops (F.advantage_ddhRerandomizeGame_ddhWorstCaseGame_le setup _ _ _ distinguisher n)
-    (F.advantage_ddhRerandomizeGame_ddhWorstCaseGame_le setup _ _ _ distinguisher n)
+  let g := F.generator
+  game_trans using
+    [F.advantage_ddhRerandomizeGame_ddhWorstCaseGame_le setup (fun d => α d • g d)
+        (fun d => β d • g d) (fun d => (α d * β d) • g d) distinguisher n,
+      le_rfl,
+      F.advantage_ddhRerandomizeGame_ddhWorstCaseGame_le setup (fun d => α' d • g d)
+        (fun d => β' d • g d) (fun d => γ' d • g d) distinguisher n]
 
 /-- **Average-case DDH from worst-case DDH**: if for every PPT distinguisher there are a real
 triple family `(α d • g, β d • g, (α d * β d) • g)` and a non-DDH triple family

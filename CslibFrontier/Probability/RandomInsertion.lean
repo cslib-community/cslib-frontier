@@ -12,6 +12,7 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.InnerProductSpace.Basic
 public import Mathlib.GroupTheory.Perm.Fin
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -330,7 +331,7 @@ theorem expect_norm_insertionSum_sq_le (hX : ∀ i g, dist (X i g) S.base ≤ 1)
       rw [Real.sqrt_le_left (by positivity)]
       exact ih hmd.le
     have hA0 : 0 ≤ A := expect_nonneg fun π _ => expect_nonneg fun ξ _ => sq_nonneg _
-    have hu : √(5 * (m : ℝ)) ≤ √(5 * (m + 1 : ℕ)) := Real.sqrt_le_sqrt (by push_cast; linarith)
+    have hu : √(5 * (m : ℝ)) ≤ √(5 * (m + 1 : ℕ)) := Real.sqrt_le_sqrt (by cast_linarith)
     have hu2 : √(5 * (m : ℝ)) ^ 2 = 5 * m := Real.sq_sqrt (by positivity)
     have hv2 : √(5 * ((m + 1 : ℕ) : ℝ)) ^ 2 = 5 * m + 5 := by
       rw [Real.sq_sqrt (by positivity)]; push_cast; ring
@@ -351,8 +352,7 @@ theorem expect_norm_insertionSum_sq_le (hX : ∀ i g, dist (X i g) S.base ≤ 1)
       _ ≤ (√(5 * m) + ε * m) ^ 2 + 5 + 2 * ε * (√(5 * m) + ε * m) := by gcongr
       _ ≤ (√(5 * (m + 1 : ℕ)) + ε * (m + 1 : ℕ)) ^ 2 := by
           have := mul_le_mul_of_nonneg_left hu (by positivity : 0 ≤ ε * (m + 1))
-          push_cast at this hv2 ⊢
-          nlinarith
+          cast_nlinarith
 
 end InsertionSpace
 

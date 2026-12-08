@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Probability.Uniform
 public import Cslib.Crypto.Protocols.SecretSharing.Shamir
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Shamir Secret-Sharing Algebraic Homomorphisms, Multiplicative Property, and Marginal Uniformity
@@ -384,31 +384,17 @@ theorem degree_mulTailPolynomial_lt {t : ℕ} (a : F) {t₁ : _root_.Polynomial 
       _root_.Polynomial.degree_eq_bot.mp (WithBot.lt_coe_bot.mp (by simpa using hp))
     simp [mulTailPolynomial, h0 ht₁, h0 ht₂]
   · have hle {p : _root_.Polynomial F} (hp : p.degree < ((k + 1 : ℕ) : WithBot ℕ)) :
-        p.degree ≤ (k : WithBot ℕ) := by
-      cases h : p.degree with
-      | bot => exact bot_le
-      | coe d =>
-        exact WithBot.coe_le_coe.mpr (Nat.lt_succ_iff.mp (WithBot.coe_lt_coe.mp (h ▸ hp)))
-    have hlt : ((k + 1 : ℕ) : WithBot ℕ) ≤ (2 * (k + 1 : ℕ) : WithBot ℕ) := by
-      exact_mod_cast (by omega : k + 1 ≤ 2 * (k + 1))
-    have hC (c : F) (p : _root_.Polynomial F) : (_root_.Polynomial.C c * p).degree ≤ p.degree :=
-      _root_.Polynomial.smul_eq_C_mul c ▸ _root_.Polynomial.degree_smul_le c p
-    have h1 : (_root_.Polynomial.C a * t₂).degree < (2 * (k + 1 : ℕ) : WithBot ℕ) :=
-      (hC a t₂).trans_lt (ht₂.trans_le hlt)
-    have h2 : (_root_.Polynomial.C b * t₁).degree < (2 * (k + 1 : ℕ) : WithBot ℕ) :=
-      (hC b t₁).trans_lt (ht₁.trans_le hlt)
-    have h3 : (_root_.Polynomial.X * (t₁ * t₂)).degree < (2 * (k + 1 : ℕ) : WithBot ℕ) := calc
-      (_root_.Polynomial.X * (t₁ * t₂)).degree
-          ≤ _root_.Polynomial.X.degree + (t₁ * t₂).degree := _root_.Polynomial.degree_mul_le _ _
-      _ ≤ 1 + (t₁.degree + t₂.degree) := by
-          rw [_root_.Polynomial.degree_X]
-          exact add_le_add_right (_root_.Polynomial.degree_mul_le t₁ t₂) _
-      _ ≤ (1 : WithBot ℕ) + ((k : WithBot ℕ) + (k : WithBot ℕ)) :=
-          add_le_add_right (add_le_add (hle ht₁) (hle ht₂)) _
-      _ < (2 * (k + 1 : ℕ) : WithBot ℕ) := by
-          exact_mod_cast (by omega : 1 + (k + k) < 2 * (k + 1))
-    exact (_root_.Polynomial.degree_add_le _ _).trans_lt
-      (max_lt ((_root_.Polynomial.degree_add_le _ _).trans_lt (max_lt h1 h2)) h3)
+        p.natDegree ≤ k := by
+      rcases eq_or_ne p 0 with rfl | hp0
+      · simp
+      · exact Nat.lt_succ_iff.mp ((_root_.Polynomial.natDegree_lt_iff_degree_lt hp0).mpr hp)
+    have h₁ := hle ht₁
+    have h₂ := hle ht₂
+    refine _root_.Polynomial.degree_le_natDegree.trans_lt ?_
+    norm_cast
+    dsimp only [mulTailPolynomial]
+    compute_degree
+    omega
 
 /-- Coefficient vector in `Fin (2 * t) → F` of the degree-`< 2 * t` tail polynomial of the product
 of two degree-$\le t$ Shamir sharing polynomials. -/

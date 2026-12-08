@@ -65,11 +65,13 @@ not alter `view` for `.nonErasing` protocols).
 
 * `Cslib.Crypto.Protocols.UC.composeAdaptive_polyBounded`,
   `Cslib.Crypto.Protocols.UC.absorbAdaptiveHybrid_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.adaptiveHybridSim_isBounded_at`,
   `Cslib.Crypto.Protocols.UC.adaptiveHybridSim_polyBounded`: call-budget preservation.
 * `Cslib.Crypto.Protocols.UC.adaptiveExec_compose_dummy`,
   `Cslib.Crypto.Protocols.UC.eval_adaptiveExec_compose_sim_of_corruptSync`,
-  `Cslib.Crypto.Protocols.UC.adaptiveAdvantage_compose_of_corruptSync`: execution regrouping
-  identities.
+  `Cslib.Crypto.Protocols.UC.adaptiveAdvantage_compose_of_corruptSync`,
+  `Cslib.Crypto.Protocols.UC.adaptiveAdvantage_compose_dummy_le_at`: execution regrouping
+  identities and pointwise advantage reduction.
 * `Cslib.Crypto.Protocols.UC.AdaptiveEmulatesDummyWithin.compose`,
   `Cslib.Crypto.Protocols.UC.AdaptiveEmulatesWithin.compose`,
   `Cslib.Crypto.Protocols.UC.AdaptiveEmulates.compose`: quantitative and asymptotic adaptive
@@ -636,6 +638,25 @@ theorem absorbAdaptiveHybrid_polyBounded (mode : CorruptionMode) (C₀ : ℕ →
     · exact ((OracleComp.isCostBounded_map_iff ..).mpr (.query _)).mono (by omega)
   exact (Machine.isQueryBounded_link hM (hZ κ z)).mono (eval_absorbPoly pZ pρ κ).ge
 
+/-- Pointwise-at-`κ` call budget for `adaptiveHybridSim`: a subroutine dummy simulator bounded
+by `qS` at `κ` gives composed simulator budget `qS + 1` at `κ`. -/
+theorem adaptiveHybridSim_isBounded_at (mode : CorruptionMode) (C₀ : ℕ → Finset (Fin n))
+    {S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
+      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁)} {κ qS : ℕ}
+    (hS : (S_D.machine κ).IsBounded qS) :
+    ((adaptiveHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+      (Viewρ := Viewρ) mode C₀ S_D).machine κ).IsBounded (qS + 1) := by
+  refine ⟨(hS.1.bind fun _ => .pure _ 0).mono (Nat.le_succ _), fun q ⟨sS, expectedC⟩ => ?_⟩
+  rcases q with ⟨i, x⟩ | i | (q | q)
+  · exact ((OracleComp.isCostBounded_map_iff ..).mpr (.query _)).mono (by omega)
+  · erw [adaptiveHybridSimMachine_handle_corrupt]; split_ifs
+    · exact .pure _ _
+    · exact ((isQueryBounded_liftSimSubNet _ (hS.2 (.corrupt i) sS)).bind fun _ =>
+        (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono le_rfl
+  · exact ((OracleComp.isCostBounded_map_iff ..).mpr (.query _)).mono (by omega)
+  · exact ((isQueryBounded_liftSimSubNet _ (hS.2 (routedToAdaptiveNetQ q) sS)).bind
+      fun _ => .pure _ 0).mono (Nat.le_succ _)
+
 /-- The composed simulator of a subroutine simulator with budget `pS` has budget `pS + 1`. -/
 theorem adaptiveHybridSim_polyBounded (mode : CorruptionMode) (C₀ : ℕ → Finset (Fin n))
     {S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
@@ -644,16 +665,7 @@ theorem adaptiveHybridSim_polyBounded (mode : CorruptionMode) (C₀ : ℕ → Fi
     (adaptiveHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
       (Viewρ := Viewρ) mode C₀ S_D).PolyBounded (pS + 1) := fun κ => by
   rw [Polynomial.eval_add, Polynomial.eval_one]
-  refine ⟨((hS κ).1.bind fun _ => .pure _ 0).mono (Nat.le_succ _), fun q ⟨sS, expectedC⟩ => ?_⟩
-  rcases q with ⟨i, x⟩ | i | (q | q)
-  · exact ((OracleComp.isCostBounded_map_iff ..).mpr (.query _)).mono (by omega)
-  · erw [adaptiveHybridSimMachine_handle_corrupt]; split_ifs
-    · exact .pure _ _
-    · exact ((isQueryBounded_liftSimSubNet _ ((hS κ).2 (.corrupt i) sS)).bind fun _ =>
-        (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono le_rfl
-  · exact ((OracleComp.isCostBounded_map_iff ..).mpr (.query _)).mono (by omega)
-  · exact ((isQueryBounded_liftSimSubNet _ ((hS κ).2 (routedToAdaptiveNetQ q) sS)).bind
-      fun _ => .pure _ 0).mono (Nat.le_succ _)
+  exact adaptiveHybridSim_isBounded_at mode C₀ (hS κ)
 
 /-! ### Execution regrouping: dummy adversary -/
 
@@ -1276,6 +1288,32 @@ private theorem isBounded_absorbAdaptiveCheckMachine (mode : CorruptionMode) (C�
   · exact hcheck (routedToAdaptiveNetQ q) _ _
 
 open Classical in
+private theorem absorbAdaptiveHybridCheck_isQueryBounded_at (mode : CorruptionMode)
+    (C₀ : ℕ → Finset (Fin n))
+    {ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ}
+    {Z : AdaptiveEnvironment n In Out
+      (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
+      (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR) (AdaptiveHybridView Viewρ View₁))}
+    {qρ qZ κ : ℕ} {z : List Bool}
+    (hρ : (ρ.machine κ).IsBounded qρ) (hZ : OracleComp.IsQueryBounded (Z κ z) qZ)
+    (target : Bool) :
+    OracleComp.IsQueryBounded (absorbAdaptiveHybridCheck mode C₀ ρ Z target κ z)
+      (qρ + 1 + qZ * (qρ + 3)) := by
+  have hM := isBounded_absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁)
+    mode (C₀ κ) ρ hρ
+  have hInit : (absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode (C₀ κ)
+      ρ κ).init.IsQueryBounded qρ := hρ.1.bind fun _ => .pure _ 0
+  dsimp only [absorbAdaptiveHybridCheck, ProbOracleComp.query]
+  refine ((OracleComp.IsCostBounded.query _).bind
+    (m := qρ + qZ * (qρ + 3)) fun st₀ => ?_).mono (by omega)
+  split_ifs
+  · exact (OracleComp.IsCostBounded.pure false 0).mono (by omega)
+  · exact ((Machine.isQueryBounded_sample hInit).bind fun sInit =>
+      (Machine.isQueryBounded_runFrom hM hZ sInit).bind fun res =>
+        .pure (!res.2.desynced && (res.1 == target)) 0).mono
+      (by simp only [add_assoc, Nat.reduceAdd]; omega)
+
+open Classical in
 private theorem absorbAdaptiveHybridCheck_polyBounded (mode : CorruptionMode)
     (C₀ : ℕ → Finset (Fin n))
     {ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ}
@@ -1285,20 +1323,8 @@ private theorem absorbAdaptiveHybridCheck_polyBounded (mode : CorruptionMode)
     {pρ pZ : Polynomial ℕ} (hρ : ρ.PolyBounded pρ) (hZ : Z.PolyBounded pZ) (target : Bool) :
     (absorbAdaptiveHybridCheck mode C₀ ρ Z target).PolyBounded
       (absorbAdaptiveCheckPoly pZ pρ) := fun κ z => by
-  have hM := isBounded_absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁)
-    mode (C₀ κ) ρ (hρ κ)
-  have hInit : (absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode (C₀ κ)
-      ρ κ).init.IsQueryBounded (pρ.eval κ) := (hρ κ).1.bind fun _ => .pure _ 0
-  dsimp only [absorbAdaptiveHybridCheck, ProbOracleComp.query]
   rw [eval_absorbAdaptiveCheckPoly]
-  refine ((OracleComp.IsCostBounded.query _).bind
-    (m := pρ.eval κ + pZ.eval κ * (pρ.eval κ + 3)) fun st₀ => ?_).mono (by omega)
-  split_ifs
-  · exact (OracleComp.IsCostBounded.pure false 0).mono (by omega)
-  · exact ((Machine.isQueryBounded_sample hInit).bind fun sInit =>
-      (Machine.isQueryBounded_runFrom hM (hZ κ z) sInit).bind fun res =>
-        .pure (!res.2.desynced && (res.1 == target)) 0).mono
-      (by simp only [add_assoc, Nat.reduceAdd]; omega)
+  exact absorbAdaptiveHybridCheck_isQueryBounded_at mode C₀ (hρ κ) (hZ κ z) target
 
 open Classical in
 private theorem query_status_polyBounded (pZ pρ : Polynomial ℕ) {AdvQ AdvR : Type}
@@ -2245,6 +2271,111 @@ private theorem eval_exec_initCheckEnv {View : Type} (mode : CorruptionMode)
     (congrArg closeEval (hstep _ _)).trans (closeEval_pure _))).trans (PMF.bind_const _ _)
 
 open Classical in
+private theorem adaptiveAdvantage_compose_dummy_bound_check (mode : CorruptionMode)
+    (C₀ : ℕ → Finset (Fin n))
+    {ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ}
+    {π : AdaptiveProtocol n SubIn SubOut NQ₁ NR₁ View₁}
+    {φ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂}
+    (hρ_view : ρ.ViewStableOnCorrupt) (hπ_view : π.ViewStableOnCorrupt)
+    (hφ_view : φ.ViewStableOnCorrupt)
+    (S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
+      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁))
+    (Z : AdaptiveEnvironment n In Out
+      (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₁))
+      (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) (AdaptiveHybridView Viewρ View₁)))
+    (κ : ℕ) (z : List Bool) (hinit : S_D.initial κ = C₀ κ) :
+    ∃ target : Bool,
+      adaptiveAdvantage mode (composeAdaptive ρ π) (composeAdaptive ρ φ)
+        (adaptiveDummyAdversary C₀ _ _) (adaptiveHybridSim mode C₀ S_D) Z κ z ≤
+        adaptiveAdvantage mode π φ (adaptiveDummyAdversary C₀ _ _) S_D
+          (absorbAdaptiveHybridCheck mode C₀ ρ Z target) κ z := by
+  let Zchk (target : Bool) := absorbAdaptiveHybridCheck mode C₀ ρ Z target
+  let g₁ := (adaptiveExec mode (composeAdaptive ρ π) (adaptiveDummyAdversary C₀ _ _) Z κ z).eval
+  let g₂ := (adaptiveExec mode (composeAdaptive ρ φ) (adaptiveHybridSim mode C₀ S_D) Z κ z).eval
+  let adv (target : Bool) :=
+    adaptiveAdvantage mode π φ (adaptiveDummyAdversary C₀ _ _) S_D (Zchk target) κ z
+  have hbound (target : Bool) : (g₁ target).toReal - (g₂ target).toReal ≤ (adv target : ℝ) := by
+    have h1 := eval_absorbAdaptiveHybridCheck_dummy mode C₀ ρ π hρ_view hπ_view Z target κ z
+    have h2r := ENNReal.toReal_mono (PMF.apply_ne_top _ _)
+      (closeEval_absorbAdaptiveHybridCheck_le mode C₀ ρ φ hρ_view hφ_view S_D Z target κ z hinit)
+    have hadv : (adv target : ℝ) =
+        |(g₁ target).toReal -
+          ((adaptiveExec mode φ S_D (Zchk target) κ z).eval true).toReal| := by
+      dsimp only [adv, g₁]
+      rw [adaptiveAdvantage, Game.coe_advantage, Game.coe_succProbability,
+        Game.coe_succProbability, h1]
+    linarith [(abs_sub_le_iff.mp hadv.symm.le).1]
+  have hmax : Game.advantage g₁ g₂ ≤ max (adv true) (adv false) := by
+    rw [← NNReal.coe_le_coe, Game.coe_advantage, Game.coe_succProbability,
+      Game.coe_succProbability, NNReal.coe_max]
+    refine abs_sub_le_iff.mpr ⟨(hbound true).trans (le_max_left _ _), ?_⟩
+    linarith [hbound false, le_max_right (adv true : ℝ) (adv false : ℝ),
+      Probability.PMF.toReal_true_add_toReal_false g₁,
+      Probability.PMF.toReal_true_add_toReal_false g₂]
+  rcases le_total (adv true) (adv false) with hTF | hFT
+  · exact ⟨false, hmax.trans (max_le hTF le_rfl)⟩
+  · exact ⟨true, hmax.trans (max_le le_rfl hFT)⟩
+
+open Classical in
+private theorem adaptiveAdvantage_compose_dummy_bound_mismatch (mode : CorruptionMode)
+    (C₀ : ℕ → Finset (Fin n))
+    {ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ}
+    {π : AdaptiveProtocol n SubIn SubOut NQ₁ NR₁ View₁}
+    {φ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂}
+    (S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
+      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁))
+    (Z : AdaptiveEnvironment n In Out
+      (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₁))
+      (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) (AdaptiveHybridView Viewρ View₁)))
+    (κ : ℕ) (z : List Bool) (hinit : S_D.initial κ ≠ C₀ κ) :
+    adaptiveAdvantage mode (composeAdaptive ρ π) (composeAdaptive ρ φ)
+      (adaptiveDummyAdversary C₀ _ _) (adaptiveHybridSim mode C₀ S_D) Z κ z ≤
+      adaptiveAdvantage mode π φ (adaptiveDummyAdversary C₀ _ _) S_D (initCheckEnv C₀) κ z := by
+  have hadv1 : adaptiveAdvantage mode π φ (adaptiveDummyAdversary C₀ _ _) S_D
+      (initCheckEnv C₀) κ z = 1 := by
+    rw [adaptiveAdvantage, eval_exec_initCheckEnv, eval_exec_initCheckEnv]
+    simp only [adaptiveDummyAdversary, decide_true, hinit, decide_false]
+    rw [Game.advantage_pure_true_left]
+    simp [Game.failProbability]
+  rw [hadv1]
+  exact Game.advantage_le_one _ _
+
+open Classical in
+/-- Pointwise-at-`(κ, z)` adaptive composition advantage reduction against the dummy adversary:
+without `CorruptSync`, distinguishing `composeAdaptive ρ π` (dummy adversary `C₀`) from
+`composeAdaptive ρ φ` (`adaptiveHybridSim mode C₀ S_D`) by a `qZ`-bounded environment reduces
+at `(κ, z)` to distinguishing `π` from `φ` (`S_D`) by an environment `Z'` with total-call bound
+`qρ + 1 + qZ * (qρ + 3)`. -/
+theorem adaptiveAdvantage_compose_dummy_le_at (mode : CorruptionMode)
+    (C₀ : ℕ → Finset (Fin n))
+    {ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ}
+    {π : AdaptiveProtocol n SubIn SubOut NQ₁ NR₁ View₁}
+    {φ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂}
+    (hρ_view : ρ.ViewStableOnCorrupt) (hπ_view : π.ViewStableOnCorrupt)
+    (hφ_view : φ.ViewStableOnCorrupt)
+    (S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
+      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁))
+    (Z : AdaptiveEnvironment n In Out
+      (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₁))
+      (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) (AdaptiveHybridView Viewρ View₁)))
+    (κ : ℕ) (z : List Bool) {qρ qZ : ℕ}
+    (hρ : (ρ.machine κ).IsBounded qρ) (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
+    ∃ Z' : AdaptiveEnvironment n SubIn SubOut (AdaptiveNetQ n SubIn NQ₁)
+        (AdaptiveNetR SubOut NR₁ View₁),
+      OracleComp.IsQueryBounded (Z' κ z) (qρ + 1 + qZ * (qρ + 3)) ∧
+      adaptiveAdvantage mode (composeAdaptive ρ π) (composeAdaptive ρ φ)
+        (adaptiveDummyAdversary C₀ _ _) (adaptiveHybridSim mode C₀ S_D) Z κ z ≤
+        adaptiveAdvantage mode π φ (adaptiveDummyAdversary C₀ _ _) S_D Z' κ z := by
+  by_cases hinit : S_D.initial κ = C₀ κ
+  · obtain ⟨target, hle⟩ := adaptiveAdvantage_compose_dummy_bound_check mode C₀ hρ_view hπ_view
+      hφ_view S_D Z κ z hinit
+    exact ⟨absorbAdaptiveHybridCheck mode C₀ ρ Z target,
+      absorbAdaptiveHybridCheck_isQueryBounded_at mode C₀ hρ hZ target, hle⟩
+  · exact ⟨initCheckEnv C₀,
+      ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by omega),
+      adaptiveAdvantage_compose_dummy_bound_mismatch mode C₀ S_D Z κ z hinit⟩
+
+open Classical in
 private theorem adaptiveAdvantage_compose_dummy_le (mode : CorruptionMode)
     (C₀ : ℕ → Finset (Fin n))
     {ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ}
@@ -2266,44 +2397,12 @@ private theorem adaptiveAdvantage_compose_dummy_le (mode : CorruptionMode)
         (adaptiveDummyAdversary C₀ _ _) (adaptiveHybridSim mode C₀ S_D) Z κ z ≤
         adaptiveAdvantage mode π φ (adaptiveDummyAdversary C₀ _ _) S_D Z' κ z := by
   by_cases hinit : S_D.initial κ = C₀ κ
-  · let Zchk (target : Bool) := absorbAdaptiveHybridCheck mode C₀ ρ Z target
-    let g₁ := (adaptiveExec mode (composeAdaptive ρ π) (adaptiveDummyAdversary C₀ _ _) Z κ z).eval
-    let g₂ := (adaptiveExec mode (composeAdaptive ρ φ) (adaptiveHybridSim mode C₀ S_D) Z κ z).eval
-    let adv (target : Bool) :=
-      adaptiveAdvantage mode π φ (adaptiveDummyAdversary C₀ _ _) S_D (Zchk target) κ z
-    have hbound (target : Bool) :
-        (g₁ target).toReal - (g₂ target).toReal ≤ (adv target : ℝ) := by
-      have h1 := eval_absorbAdaptiveHybridCheck_dummy mode C₀ ρ π hρ_view hπ_view Z target κ z
-      have h2r := ENNReal.toReal_mono (PMF.apply_ne_top _ _)
-        (closeEval_absorbAdaptiveHybridCheck_le mode C₀ ρ φ hρ_view hφ_view S_D Z target κ z hinit)
-      have hadv : (adv target : ℝ) =
-          |(g₁ target).toReal -
-            ((adaptiveExec mode φ S_D (Zchk target) κ z).eval true).toReal| := by
-        dsimp only [adv, g₁]
-        rw [adaptiveAdvantage, Game.coe_advantage, Game.coe_succProbability,
-          Game.coe_succProbability, h1]
-      linarith [(abs_sub_le_iff.mp hadv.symm.le).1]
-    have hmax : Game.advantage g₁ g₂ ≤ max (adv true) (adv false) := by
-      rw [← NNReal.coe_le_coe, Game.coe_advantage, Game.coe_succProbability,
-        Game.coe_succProbability, NNReal.coe_max]
-      refine abs_sub_le_iff.mpr ⟨(hbound true).trans (le_max_left _ _), ?_⟩
-      linarith [hbound false, le_max_right (adv true : ℝ) (adv false : ℝ),
-        Probability.PMF.toReal_true_add_toReal_false g₁,
-        Probability.PMF.toReal_true_add_toReal_false g₂]
-    rcases le_total (adv true) (adv false) with hTF | hFT
-    · exact ⟨Zchk false, absorbAdaptiveHybridCheck_polyBounded mode C₀ hρ hZ false,
-        hmax.trans (max_le hTF le_rfl)⟩
-    · exact ⟨Zchk true, absorbAdaptiveHybridCheck_polyBounded mode C₀ hρ hZ true,
-        hmax.trans (max_le le_rfl hFT)⟩
-  · refine ⟨initCheckEnv C₀, query_status_polyBounded pZ pρ C₀, ?_⟩
-    have hadv1 : adaptiveAdvantage mode π φ (adaptiveDummyAdversary C₀ _ _) S_D
-        (initCheckEnv C₀) κ z = 1 := by
-      rw [adaptiveAdvantage, eval_exec_initCheckEnv, eval_exec_initCheckEnv]
-      simp only [adaptiveDummyAdversary, decide_true, hinit, decide_false]
-      rw [Game.advantage_pure_true_left]
-      simp [Game.failProbability]
-    rw [hadv1]
-    exact Game.advantage_le_one _ _
+  · obtain ⟨target, hle⟩ := adaptiveAdvantage_compose_dummy_bound_check mode C₀ hρ_view hπ_view
+      hφ_view S_D Z κ z hinit
+    exact ⟨absorbAdaptiveHybridCheck mode C₀ ρ Z target,
+      absorbAdaptiveHybridCheck_polyBounded mode C₀ hρ hZ target, hle⟩
+  · exact ⟨initCheckEnv C₀, query_status_polyBounded pZ pρ C₀,
+      adaptiveAdvantage_compose_dummy_bound_mismatch mode C₀ S_D Z κ z hinit⟩
 
 /-! ### Exact composition regrouping under `CorruptSync` -/
 

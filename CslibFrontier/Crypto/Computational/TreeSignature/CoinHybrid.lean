@@ -572,21 +572,20 @@ theorem isOraclePPTOn_coinRequest {γ : Type} {enc : γ ↪ List Bool} {x : γ �
 theorem isOraclePPTOn_nodeKeyO {γ : Type} {enc : γ ↪ List Bool} {n : γ → ℕ}
     {path : γ → List Bool} (hn : ComputableInPolyTime n enc encUnary)
     (hpath : ComputableInPolyTime path enc encBits) :
-    IsOraclePPTOn enc (encProd encBits encBits) (fun a => nodeKeyO S T (n a) (path a)) :=
-  (isOraclePPTOn_coinRequest (((ComputableInPolyTime.const false).prod hpath).encoding_comp)
-    (T.keyGenBudget_polyTime.comp' hn)).map_with
-    (T.keyGenWith_polyTime.comp' ((hn.comp' (.fst _ _)).prod (.snd _ _)))
+    IsOraclePPTOn enc (encProd encBits encBits) (fun a => nodeKeyO S T (n a) (path a)) := by
+  have _ := T.keyGenBudget_polyTime
+  have _ := T.keyGenWith_polyTime
+  realize_ppt [nodeKeyO, coinRequest, keyInput]
 
 /-- Deriving a node signature is strict oracle PPT. -/
 theorem isOraclePPTOn_signAtO {γ : Type} {enc : γ ↪ List Bool} {path sk msg : γ → List Bool}
     {u : γ → ℕ} (hpath : ComputableInPolyTime path enc encBits)
     (hsk : ComputableInPolyTime sk enc encBits) (hu : ComputableInPolyTime u enc encUnary)
     (hmsg : ComputableInPolyTime msg enc encBits) :
-    IsOraclePPTOn enc encBits (fun a => signAtO S T (path a) (sk a) (u a) (msg a)) :=
-  (isOraclePPTOn_coinRequest
-    (((ComputableInPolyTime.const true).prod (hpath.prod hu)).encoding_comp)
-    (T.signBudget_polyTime.comp' (hsk.prod (hu.prod hmsg)))).map_with
-    (T.signWith_polyTime.comp' (((hsk.prod (hu.prod hmsg)).comp' (.fst _ _)).prod (.snd _ _)))
+    IsOraclePPTOn enc encBits (fun a => signAtO S T (path a) (sk a) (u a) (msg a)) := by
+  have _ := T.signBudget_polyTime
+  have _ := T.signWith_polyTime
+  realize_ppt [signAtO, coinRequest, signInput]
 
 attribute [local fun_prop] isOraclePPTOn_coinRequest isOraclePPTOn_nodeKeyO isOraclePPTOn_signAtO
 
@@ -879,10 +878,7 @@ private theorem isOraclePPTOn_simulateTreeGame_aux {adversary : Forger}
       change (encList encBits (request.2 :: queried)).length ≤ _
       simp only [encList_cons, List.length_append, length_delimit, encBits_apply]; omega
   have := computableInPolyTime_verify (S := S) (depth := depth) hdepth
-  unfold simulateTreeGame
-  dsimp only
-  exact (isOraclePPTOn_nodeKeyO ComputableInPolyTime.id' (.const [])).bind_with
-    (hrun.bind_with (by realize_ppt))
+  realize_ppt [simulateTreeGame]
 
 end Bounds
 
@@ -933,11 +929,8 @@ theorem isOraclePPT_treeCoinAdversary (hdepth : ComputableInPolyTime depth encUn
     (hinvPoly : ComputableInPolyTime inv encUnary encUnary) {adversary : Forger}
     (hA : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT encBool (treeCoinAdversary S T depth N inv adversary) := by
-  have hsim := isOraclePPTOn_simulateTreeGame (S := S) (T := T) hdepth hA
-  refine IsOraclePPTOn.isOraclePPT ?_
-  unfold treeCoinAdversary
-  exact IsOraclePPTOn.ite (by fun_prop) (by realize_ppt)
-    ((ComputableInPolyTime.const false).isOraclePPTOn)
+  have _ := isOraclePPTOn_simulateTreeGame (S := S) (T := T) hdepth hA
+  exact IsOraclePPTOn.isOraclePPT (by realize_ppt [treeCoinAdversary])
 
 end Efficiency
 

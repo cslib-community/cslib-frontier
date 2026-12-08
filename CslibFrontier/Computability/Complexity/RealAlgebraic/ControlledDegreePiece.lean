@@ -65,7 +65,7 @@ private noncomputable def degreePieceWithCutoff (C : Controlled P enc a) (E : De
     (hn : ComputableInPolyTime n enc encUnary) (N k : α → ℕ)
     (hN : ComputableInPolyTime N enc encNat) (hk : ComputableInPolyTime k enc encNat) :
     {L : Controlled (fun w => degreePiecePolynomial (P w) (N w) (k w)) enc (a + 2) //
-      ∀ w, L.cutoff w ≤ max (C.cutoff w) (max (C.degreeBound w) (max (N w) (k w))) + 1} := by
+      ∀ w, L.cutoff w ≤ max (C.cutoff w) (max (C.degreeBound w) (max (N w) (k w))) + 1} :=
   let A (w : α) (j : ℕ) :=
     MvPolynomial.rename Fin.succ ((finSuccEquiv ℤ (n w) (P w)).coeff j)
   let term (w : α) (j : ℕ) := if decide (k w < j) then A w j else MvPolynomial.C 0
@@ -112,13 +112,12 @@ private noncomputable def degreePieceWithCutoff (C : Controlled P enc a) (E : De
     funext w
     rw [degreePiecePolynomial_eq_sum_range]
     simp only [A, term, decide_eq_true_eq, sub_eq_add_neg, map_neg, map_one, MvPolynomial.C_0]
-  rw [hshape]
-  refine ⟨combined, fun w => ?_⟩
-  simp only [combined, add, mono, base, pow, mul, X₀, minusOne, constant, coordinate,
-    selected, cutoff_liftedFirstCoefficient, squares, cutoff_sumSquares, U, Nat.max_zero]
-  exact max_le
-    (Nat.add_le_add_right (max_le_max le_rfl (max_le_max le_rfl (le_max_right _ _))) 1)
-    (Nat.add_le_add_right (max_le_max le_rfl (max_le_max le_rfl (le_max_left _ _))) 1)
+  hshape.symm ▸ ⟨combined, fun w => by
+    simp only [combined, add, mono, base, pow, mul, X₀, minusOne, constant, coordinate,
+      selected, cutoff_liftedFirstCoefficient, squares, cutoff_sumSquares, U, Nat.max_zero]
+    exact max_le
+      (Nat.add_le_add_right (max_le_max le_rfl (max_le_max le_rfl (le_max_right _ _))) 1)
+      (Nat.add_le_add_right (max_le_max le_rfl (max_le_max le_rfl (le_max_left _ _))) 1)⟩
 
 /-- The degree-piece lift is controlled at two additional counting levels.
 The inverse equation uses coefficient `k` and the sum uses the higher coefficients

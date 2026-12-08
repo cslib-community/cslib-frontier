@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctDispatch
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -147,19 +147,9 @@ theorem span_exec_succinct {U V w n_max base : ℕ}
       x₁.regs baseReg = base ∧
       x₁.regs frontierReg = base + space U V w n_max ∧
       (∀ j : Fin 0, x₁.regs ((subroutineCode U V w n_max).initParams j) = Fin.elim0 j) := by
-  let s₁ := x.set baseReg (x.regs frontierReg)
-  let s₂ := s₁.set curReg (space U V w n_max)
-  let s₃ := s₂.set frontierReg (base + space U V w n_max)
-  have e₃ : ExecWithin (B := .exact) w
-      (.op (.exactBin .add frontierReg frontierReg curReg)) s₂ s₃ 1 := by
-    apply ExecWithin.op
-    have hfr₂ : s₂.regs frontierReg = base := by simp [s₂, s₁, hfr]
-    rw [Op.eval_exactBin, hfr₂]
-    exact Data.put_of_fits hfit
-  refine ⟨s₃, ExecWithin.copy.seq ((ExecWithin.const (by fits)).seq e₃), rfl, ?_, ?_,
-    fun j => Fin.elim0 j⟩
-  · simp only [s₃, s₂, s₁, Data.set_regs, update_sReg, Fin.reduceEq, ↓reduceIte, hfr]
-  · simp only [s₃, Data.set_regs, update_sReg, ↓reduceIte]
+  dsimp only [subroutineCode]
+  wram_exec * [update_sReg]
+  exact ⟨rfl, by wram_simp [update_sReg], by wram_simp [update_sReg], fun j => Fin.elim0 j⟩
 
 theorem setup_exec_succinct {U V w n_max base : ℕ}
     (hwf : DictParamsWf U V w n_max)
@@ -181,7 +171,7 @@ theorem setup_exec_succinct {U V w n_max base : ℕ}
         potential U V w n_max base p.1 p.2 ≤ 0 ∧
         Modifies (Block.mk base (space U V w n_max)).footprint x₁.mem p.2.mem := by
   have hhs : base + hashSpace U w n_max ≤ base + space U V w n_max := by wram_omega
-  have hfit_hash : Fits w (base + hashSpace U w n_max) := hfit.of_le hhs
+  have hfit_hash : Fits w (base + hashSpace U w n_max) := by wram_omega
   have hc_le : 2 * reducedChunkBits
       (reducedTrinomialStep (qBits U n_max) (hashB n_max) (totalMicroBits n_max)) ≤ w :=
     le_of_lt (two_mul_reducedChunkBits_hash_lt hwf.2.1 (le_of_lt hwf.2.2.1) hfit)
@@ -351,21 +341,16 @@ noncomputable def impl {U V w n_max base : ℕ}
     (bounded := fun h => h.1)
     (arguments_fit := by
       intro s o hval i hi
-      have hfit0 : Fits w 0 := Nat.two_pow_pos w
       have hfit2 : Fits w 2 :=
         lt_of_lt_of_le (by decide : 2 < 2 ^ 2) (Nat.pow_le_pow_right two_pos hw2)
-      have hfit1 : Fits w 1 := hfit2.of_le (by decide)
       rcases of_decide_eq_true hi with rfl | rfl | rfl <;> cases o with
-      | query u =>
-        dsimp only [encode]
-        split_ifs <;> first | exact hfit0 | exact u.isLt.trans hU
       | insert u v =>
+        have := hval.2
         dsimp only [encode]
-        split_ifs <;>
-          first | exact hfit1 | exact u.isLt.trans hU | exact hval.2.trans hV | exact hfit0
-      | delete u =>
+        split_ifs <;> fits
+      | _ =>
         dsimp only [encode]
-        split_ifs <;> first | exact hfit2 | exact u.isLt.trans hU | exact hfit0)
+        split_ifs <;> fits)
     (encode_matches := by
       intro o regs
       cases o with

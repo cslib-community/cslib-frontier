@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Amplification for randomized logarithmic space with one-sided error
@@ -126,11 +127,9 @@ theorem acceptCoins_orElse (h₁ : first.toNTM.RunsInTime input t₁)
       (ht : M.toNTM.RunsInTime input t) :
       (M.acceptCoins input t : ℝ) =
         2 ^ t * (ProbComp.eval (M.runClosed t input) [true]).toReal := by
-    simpa [ENNReal.toReal_mul] using congrArg ENNReal.toReal (M.acceptCoins_eq_mul_eval ht)
-  have hpN := congrArg ENNReal.toReal (eval_runClosed_orElse_apply first second h₁ h₂)
-  rw [ENNReal.toReal_add (by simp [PMF.apply_ne_top]) (ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-    (by simp)), ENNReal.toReal_mul, ENNReal.toReal_sub_of_le (PMF.coe_le_one _ _) (by simp),
-    ENNReal.toReal_one] at hpN
+    ennreal_to_real using M.acceptCoins_eq_mul_eval ht
+  have hpN := eval_runClosed_orElse_apply first second h₁ h₂
+  ennreal_to_real at hpN
   apply Nat.cast_injective (R := ℝ)
   push_cast [Nat.cast_sub (acceptCoins_le _ _ _)]
   rw [hreal _ (runsInTime_toNTM_orElse first second h₁ h₂), hreal _ h₁, hreal _ h₂, hpN]; ring

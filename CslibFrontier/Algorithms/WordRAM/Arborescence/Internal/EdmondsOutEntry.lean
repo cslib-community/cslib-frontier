@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.EdmondsEntr
 import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBridges
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Out-arborescence transpose loader and `edmondsOutProg` entry (internal)
@@ -173,35 +174,26 @@ private theorem fillTransposeRowProg_spec {w n ws : ℕ} (uFin : Fin n)
       · simp [transposeRowStep, ra, client_simps, hfr_r]
       · intro addr haddr
         simp only [transposeRowStep, ra, client_simps]
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+        update_simp
       · unfold transposeRowStep
         dsimp only [ra]
         simp only [client_simps]
         refine ⟨trivial, hfr_r, ?_, ?_, ?_⟩
         · intro x y
           have := List.mul_add_lt_sq x.isLt y.isLt
-          rw [Function.update_of_ne (by dsimp only [curCostBase]; omega),
-            Function.update_of_ne (by dsimp only [curAdjBase]; omega)]
+          update_simp [curAdjBase, curCostBase]
           exact ha_r x y
         · intro x y
           have := List.mul_add_lt_sq x.isLt y.isLt
-          rw [Function.update_of_ne (by dsimp only [curCostBase]; omega),
-            Function.update_of_ne (by dsimp only [curAdjBase]; omega)]
+          update_simp [curAdjBase, curCostBase]
           exact hc_r x y
         · intro c0 hc0
           by_cases heq : c0.val = col
-          · have hc0_eq : c0 = colFin := Fin.ext heq
-            subst hc0_eq
-            simp only [Function.update_self, colFin]
-            rw [Function.update_of_ne (by dsimp only [curAdjBase, curCostBase]; omega),
-              Function.update_self]
-            simp only [ha_cu, hc_cu]
-            exact ⟨rfl, rfl⟩
+          · obtain rfl : c0 = colFin := Fin.ext heq
+            update_simp [curAdjBase, curCostBase]
+            exact ⟨ha_cu, hc_cu⟩
           · have := List.mul_add_lt_sq uFin.isLt c0.isLt
-            rw [Function.update_of_ne (by dsimp only [curAdjBase, curCostBase]; omega),
-              Function.update_of_ne (by omega),
-              Function.update_of_ne (by omega),
-              Function.update_of_ne (by dsimp only [curAdjBase, curCostBase]; omega)]
+            update_simp [curAdjBase, curCostBase]
             exact hdone_r c0 (by omega))
     0 s ⟨rfl, rfl, hadj_in, hcost_in, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   obtain ⟨hsafe, hvh, hmc, hfr_end, hmod_end, _, _, _, _, hdone_end⟩ := hrow

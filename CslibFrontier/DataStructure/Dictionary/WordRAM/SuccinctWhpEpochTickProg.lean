@@ -16,6 +16,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.I
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.CheckOk
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Global Epoch Ticks and Fast-Mode Step `Memory.Prog` Subroutines
@@ -351,12 +352,10 @@ theorem fastStepPureGenProg_spec {c U V w n_max base : ℕ}
         hfq_res.trans (by cases fastQuery c U n_max θ fs u <;> rfl)
       have hQuery := bind_of_readOnly hfq_st hres_eq hfq_vp
       rw [(hQuery _ _).1, (hQuery _ _).2.1, (hQuery _ _).2.2.1, (hQuery _ _).2.2.2]
-      refine ⟨?_, validProg_bind het_vp (validProg_pure _), ?_, ?_⟩
-      · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pure]
-        omega
-      · simp only [clientResult_bind, clientResult_pure_whp]
-      · rw [clientState_bind, clientState_pure_whp]
-        exact het_step
+      refine ⟨by prog_cost, validProg_bind het_vp (validProg_pure _),
+        by simp only [clientResult_bind, clientResult_pure_whp], ?_⟩
+      rw [clientState_bind, clientState_pure_whp]
+      exact het_step
     · have hnot : epochTickWillSucceed n_max fs = false := Bool.eq_false_iff.mpr hok
       rw [epochTick_eq_none_of_false hv.rebStage_le hnot]
       exact fastStepPure_notOk_tail hnot hck_st hck_res hck_mc hck_vp
@@ -389,15 +388,14 @@ theorem fastStepPureGenProg_spec {c U V w n_max base : ℕ}
           epochTickGenProg_fastStep henv hcore1 hst1.toPreTick hok1
             hfi_m.2.2.1 hfi_m.2.2.2.1 (s := s1)
         rw [het_eq]
-        refine ⟨?_, ?_, ?_, ?_⟩
+        refine ⟨?_,
+          by valid_prog [validProg_pure, validProg_bind, hfi_vp, het_vp]
+            with [hfi_m.1, ite_eq_left rfl],
+          by simp only [clientResult_bind, hfi_m.1, ↓reduceIte, encodeOptRes,
+            clientResult_pure_whp],
+          ?_⟩
         · dsimp only [s1] at het_mc
-          simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
-            hfi_m.1, ↓reduceIte, memoryCost_pure]
-          omega
-        · refine validProg_bind hfi_vp ?_
-          rw [hfi_m.1]
-          exact validProg_bind het_vp (validProg_pure _)
-        · simp only [clientResult_bind, hfi_m.1, ↓reduceIte, encodeOptRes, clientResult_pure_whp]
+          prog_cost [hfi_m.1]
         · rw [clientState_bind, hfi_m.1, ite_eq_left rfl, clientState_bind, clientState_pure_whp]
           exact hfi_m.2.trans het_step
     · have hnot : epochTickWillSucceed n_max fs = false := Bool.eq_false_iff.mpr hok
@@ -434,12 +432,12 @@ theorem fastStepPureGenProg_spec {c U V w n_max base : ℕ}
       obtain ⟨fs', het_eq, het_mc, het_vp, het_step⟩ :=
         epochTickGenProg_fastStep henv hcore1 hpre1 hok1 hfd_step.2.1 hfd_step.2.2.1 (s := s1)
       rw [het_eq]
-      refine ⟨?_, ?_, ?_, ?_⟩
+      refine ⟨?_,
+        by valid_prog [validProg_pure, validProg_bind, hfd_vp, het_vp],
+        by simp only [clientResult_bind, encodeOptRes, clientResult_pure_whp],
+        ?_⟩
       · dsimp only [s1] at hfd_mc het_mc ⊢
-        simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pure]
-        omega
-      · exact validProg_bind hfd_vp (validProg_bind het_vp (validProg_pure _))
-      · simp only [clientResult_bind, encodeOptRes, clientResult_pure_whp]
+        prog_cost
       · rw [clientState_bind, clientState_bind, clientState_pure_whp]
         exact hfd_step.trans het_step
     · have hnot : epochTickWillSucceed n_max fs = false := Bool.eq_false_iff.mpr hok

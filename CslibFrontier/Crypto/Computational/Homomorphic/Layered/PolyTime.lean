@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Efficiency
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import Mathlib.Data.List.GetD
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
@@ -74,11 +74,7 @@ theorem isPPTOn_evaluateNode
     (hnode : ComputableInPolyTime node input Boolean.Layered.encNode) :
     IsPPTOn input encBits
       (fun a => evaluateNode D (n a) (pk a) (encryptedKey a) (inputs a) (node a)) := by
-  have hfirst := ComputableInPolyTime.listGetD_binary (encA := encBits)
-    (i := fun a => (node a).code.2.1) [] hinputs (by fun_prop)
-  have hsecond := ComputableInPolyTime.listGetD_binary (encA := encBits)
-    (i := fun a => (node a).code.2.2) [] hinputs (by fun_prop)
-  have hcap := (computableInPolyTime_decryptionArity D hD).comp hn
+  have _ := computableInPolyTime_decryptionArity D hD
   have hraw : IsPPTOn input encBits (fun a =>
       if (node a).code.1.1 then
         if (node a).code.1.2 then
@@ -86,13 +82,14 @@ theorem isPPTOn_evaluateNode
             ((inputs a).getD (node a).code.2.1 []) ((inputs a).getD (node a).code.2.2 [])
         else refresh D (n a) (pk a) (encryptedKey a) ((inputs a).getD (node a).code.2.1 [])
       else E.encrypt (n a) (pk a) (node a).code.1.2) := by
-    apply IsPPTOn.cond (by polytime)
-    · exact IsPPTOn.cond (by polytime)
-        (isPPTOn_refreshNand hencrypt hevaluate D hD hn hpk hek hfirst hsecond)
-        (isPPTOn_refresh hencrypt hevaluate D hD hn hpk hek hfirst)
-    · ppt
-  refine (hraw.map_with (ComputableInPolyTime.bitsTakeWithInput (.snd _ _)
-    (hcap.comp (.fst _ _)))).congr fun a => by cases node a <;> rfl
+    have _ := ComputableInPolyTime.listGetD_binary (encA := encBits)
+      (i := fun a => (node a).code.2.1) [] hinputs (by fun_prop)
+    have _ := ComputableInPolyTime.listGetD_binary (encA := encBits)
+      (i := fun a => (node a).code.2.2) [] hinputs (by fun_prop)
+    realize_ppt
+  refine (hraw.map_with
+    (f := fun a x => x.take (secretWidth (n a) + ciphertextWidth (n a)))
+    (by realize_ppt)).congr fun a => by cases node a <;> rfl
 
 include hencrypt hevaluate hD in
 /-- Evaluate every node of a computed layer, charging the entire input and output lists. -/
@@ -104,8 +101,8 @@ theorem isPPTOn_evaluateLayer
     (hinputs : ComputableInPolyTime inputs input (encList encBits))
     (hlayer : ComputableInPolyTime layer input (encList Boolean.Layered.encNode)) :
     IsPPTOn input (encList encBits)
-      (fun a => evaluateLayer D (n a) (pk a) (encryptedKey a) (inputs a) (layer a)) := by
-  ppt [evaluateLayer]
+      (fun a => evaluateLayer D (n a) (pk a) (encryptedKey a) (inputs a) (layer a)) :=
+  IsPPTOn.mapMWith (element := Boolean.Layered.encNode) (by realize_ppt) hlayer
 
 variable {publicKeys : α → List (List Bool)} {encryptedKeys : α → List (List (List Bool))}
   {layers : α → List (List Boolean.Layered.Node)} {state : α → ℕ × List (List Bool)}
@@ -123,7 +120,7 @@ theorem isPPTOn_evaluateLayerStep
     IsPPTOn input (encProd encUnary (encList encBits))
       (fun a =>
         evaluateLayerStep D (n a) (publicKeys a) (encryptedKeys a) (layers a) (state a)) := by
-  ppt [evaluateLayerStep]
+  realize_ppt [evaluateLayerStep]
 
 include hencrypt hevaluate hD in
 /-- Evaluate all layers with a strict polynomial clock in their full public encoding. The state
@@ -153,8 +150,8 @@ theorem isPPTOn_evaluateLayers
         input encUnary).polyBounded_length
   refine (IsPPTOn.iterateWith_of_bounded_growth
     (stateEncoding := encProd encUnary (encList encBits))
-    (by polytime) (by polytime) (by ppt) hgrowth_poly
-    fun a state next hnext => ?_).map (by polytime)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) hgrowth_poly
+    fun a state next hnext => ?_).map (by realize_ppt)
   supp_cases hnext [evaluateLayerStep] with ⟨outputs, houtputs, rfl⟩
   have hbounds := evaluateLayer_bounds D (n a) ((publicKeys a).getD state.1 [])
     ((encryptedKeys a).getD state.1 []) state.2 ((layers a).getD state.1 []) outputs houtputs

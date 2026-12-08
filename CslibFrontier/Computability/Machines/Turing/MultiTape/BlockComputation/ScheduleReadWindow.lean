@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadCorrect
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
 /-!
 # Streamed schedule window membership
@@ -25,14 +26,24 @@ namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 open MultiTapeTM MultiTapeTM.ComputableInSpace
 
 /-- Schedule, target interval, target port and candidate preceding interval. -/
-abbrev WindowArgs := ℕ × ℕ × ℕ × ℕ
+structure WindowArgs where
+  /-- Binary schedule number. -/
+  schedule : ℕ
+  /-- Target interval index. -/
+  target : ℕ
+  /-- Target port index. -/
+  port : ℕ
+  /-- Candidate preceding interval index. -/
+  candidate : ℕ
+  deriving @[expose] DecidableEq
 
-/-- Binary encoding of all window-membership inputs. -/
-@[expose] noncomputable def encWindowArgs : WindowArgs ↪ List Bool :=
-  encProd encNat (encProd encNat (encProd encNat encNat))
+/-- Binary encoding of `(schedule, (target, (port, candidate)))` as framed binary naturals
+(`encNat`). -/
+enc_structure encWindowArgs : WindowArgs where
+  schedule : encNat, target : encNat, port : encNat, candidate : encNat
 
 /-- Compare the positive/negative counts defining two windows, using streamed readers. -/
-@[expose] def inWindow (k c : ℕ) : WindowArgs → Bool := fun (σ, i, δ, j) =>
+@[expose] def inWindow (k c : ℕ) : WindowArgs → Bool := fun ⟨σ, i, δ, j⟩ =>
   let pi := read k c 2 (σ, i)
   let ni := read k c 0 (σ, i)
   let pj := read k c 2 (σ, j)
@@ -41,19 +52,18 @@ abbrev WindowArgs := ℕ × ℕ × ℕ × ℕ
 
 /-- The streamed comparison has exactly the existing numeric schedule semantics. -/
 theorem inWindow_eq (k c σ i δ j : ℕ) :
-    inWindow k c (σ, i, δ, j) = inWindowNum k σ c i δ j := by
+    inWindow k c ⟨σ, i, δ, j⟩ = inWindowNum k σ c i δ j := by
   simp only [inWindow, read_eq_digitCount, inWindowNum]
 
 /-- Native window membership uses space linear in actual binary input storage. -/
 theorem inWindow_inSpace (k c : ℕ) :
     ComputableInSpace (inWindow k c) encWindowArgs encBool
       (fun a => (encWindowArgs a).length) := by
-  have hs := fst encNat (encProd encNat (encProd encNat encNat))
-  have ht := snd encNat (encProd encNat (encProd encNat encNat))
-  have hi := budget_comp_linear (fst encNat (encProd encNat encNat)) ht
-  have hdj := budget_comp_linear (snd encNat (encProd encNat encNat)) ht
-  have hd := budget_comp_linear (fst encNat encNat) hdj
-  have hj := budget_comp_linear (snd encNat encNat) hdj
+  have hid := budget_id (enc := encWindowArgs) (.refl _)
+  have hs := encWindowArgs_schedule_budget hid
+  have hi := encWindowArgs_target_budget hid
+  have hd := encWindowArgs_port_budget hid
+  have hj := encWindowArgs_candidate_budget hid
   have hpi := budget_comp_linear (read_inSpace k c 2) (budget_prod hs hi)
   have hni := budget_comp_linear (read_inSpace k c 0) (budget_prod hs hi)
   have hpj := budget_comp_linear (read_inSpace k c 2) (budget_prod hs hj)

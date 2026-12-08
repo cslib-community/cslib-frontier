@@ -8,9 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Kilian.MicaliSoundness
--- Unfold `micaliSoundnessGame` and `micaliSoundnessProg` (`MicaliSoundness.lean`) inside
--- `micaliRawSoundness_bound`.
-import all CslibFrontier.Crypto.Computational.Kilian.MicaliSoundness
 public import CslibFrontier.Crypto.Computational.Kilian.RawVerifier
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
@@ -26,9 +23,7 @@ import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
-import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.PolyTime
 
 /-!

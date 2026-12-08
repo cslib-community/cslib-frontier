@@ -15,6 +15,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 /-!
@@ -263,7 +264,7 @@ private theorem toOuterMeasure_agreeCount_dev_le (f h : (ι → Bool) → Bool) 
     (fun _ a _ => by split_ifs <;> norm_num) hθ
   simp only [Fintype.card_fin, sum_agree_eq, sum_uniform_agree, Finset.sum_const,
     Finset.card_univ, nsmul_eq_mul] at hH
-  exact (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by positivity)).2 hH
+  ennreal_to_real using hH
 
 /-- **Confidence of best-of-`k` selection.** If `A` has error above `ε` with probability at most
 `δ`, then `bestOf A k t` has error above `ε + 2θ` with probability at most
@@ -309,24 +310,15 @@ theorem learns_bestOf [NeZero k] {A : QueryLearner ι Ω} {μ : PMF Ω}
         linarith
       linarith [lt_of_mul_lt_mul_left h4 ht]
     rw [PMF.toOuterMeasure_map_apply]
-    calc _ ≤ (PMF.uniformOfFintype (Fin t → ι → Bool)).toOuterMeasure (⋃ j, E j) :=
-          measure_mono hsub
-      _ ≤ ∑ j, (PMF.uniformOfFintype (Fin t → ι → Bool)).toOuterMeasure (E j) :=
-          measure_iUnion_fintype_le _ _
-      _ ≤ k • ENNReal.ofReal (2 * Real.exp (-2 * t * θ ^ 2)) :=
-          (Finset.sum_le_card_nsmul _ _ _ fun j _ =>
-            toOuterMeasure_agreeCount_dev_le f (hs j) hθ).trans_eq (by rw [Finset.card_univ,
-              Fintype.card_fin])
-      _ = _ := by
-        rw [nsmul_eq_mul, ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg k)]
-        congr 1
-        ring
-  calc _ ≤ (PMF.iid μ k).toOuterMeasure preᶜ +
-        ENNReal.ofReal (2 * k * Real.exp (-2 * t * θ ^ 2)) :=
-        PMF.toOuterMeasure_bind_failure_le _ _ pre _ _ hstep
-    _ ≤ ENNReal.ofReal (δ ^ k) + ENNReal.ofReal (2 * k * Real.exp (-2 * t * θ ^ 2)) := by
-        gcongr
-    _ = _ := (ENNReal.ofReal_add (by positivity) (by positivity)).symm
+    have hle := (measure_mono hsub).trans ((measure_iUnion_fintype_le _ _).trans
+      (Finset.sum_le_sum fun j _ => toOuterMeasure_agreeCount_dev_le f (hs j) hθ))
+    ennreal_to_real at hle ⊢
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at hle
+    linarith
+  have hfail := PMF.toOuterMeasure_bind_failure_le _ _ pre _ _ hstep
+  dsimp only [bestOfSeed]
+  ennreal_to_real at hpre hfail ⊢
+  linarith
 
 /-- **Boosting the confidence.** If `A` has error at most `ε` with probability at least `p`, then
 `bestOf A k t` with `k ≥ log (2/η) / p` runs and `t ≥ log (4k/η) / (2θ²)` sample points has error at

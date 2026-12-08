@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -215,14 +216,8 @@ theorem prefix_source (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated) (k a :
     obtain ⟨_, hp, _, ht, _, _, _⟩ := prefix_regs k (initial L m)
     change (afterUses k (initial L m)).regs pairs = L.pairBase + 4 * k at hp
     change (afterUses k (initial L m)).regs table = L.tableBase at ht
-    let x := afterUses k (initial L m)
-    have hs : a ≠ L.tableBase + x.mem (x.regs uses) := by omega
-    dsimp only [x] at hs
-    simp only [afterUses, step_mem, hp, ht, Function.update_of_ne hs,
-      Function.update_of_ne (show a ≠ L.pairBase + 4 * k + 3 by omega),
-      Function.update_of_ne (show a ≠ L.pairBase + 4 * k + 2 by omega),
-      Function.update_of_ne (show a ≠ L.pairBase + 4 * k + 1 by omega),
-      Function.update_of_ne (show a ≠ L.pairBase + 4 * k by omega), ih]
+    update_simp [afterUses, step_mem]
+    exact ih
 
 /-- The single fixed sweep terminates in exactly 21 ticks per consumer and two ticks to stop.
 The source pointer always reads the original record and the per-wire table index fits. -/
@@ -295,12 +290,7 @@ theorem prefix_upstream (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
     · rename_i h
       rw [h, Function.update_self]
     · rename_i h
-      have he' : L.tableBase + wire ≠ L.tableBase + m (L.useBase + 2 * k) := by omega
-      rw [Function.update_of_ne he',
-        Function.update_of_ne (show L.tableBase + wire ≠ L.pairBase + 4 * k + 3 by omega),
-        Function.update_of_ne (show L.tableBase + wire ≠ L.pairBase + 4 * k + 2 by omega),
-        Function.update_of_ne (show L.tableBase + wire ≠ L.pairBase + 4 * k + 1 by omega),
-        Function.update_of_ne (show L.tableBase + wire ≠ L.pairBase + 4 * k by omega)]
+      update_simp
       exact ih (by omega)
 
 /-- The two pairs of the new junction, serialized in feed-then-deliver order. -/
@@ -323,15 +313,7 @@ private theorem emits_at (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
   have howner := prefix_source L m hsep k (L.useBase + 2 * k + 1) (by omega)
   have hprev := prefix_upstream L m hsep hinit _ hw k (by omega)
   simp only [afterUses, step_mem, hu, hp, hj, hz, hsource, howner, hprev]
-  rw [Function.update_of_ne (show
-    L.pairBase + 4 * k + j.val ≠ L.tableBase + m (L.useBase + 2 * k) by omega)]
-  fin_cases j <;> simp only [pairWords, Nat.add_zero, Function.update_self,
-    Function.update_of_ne (by omega : L.pairBase + 4 * k + 2 ≠ L.pairBase + 4 * k + 3),
-    Function.update_of_ne (by omega : L.pairBase + 4 * k + 1 ≠ L.pairBase + 4 * k + 3),
-    Function.update_of_ne (by omega : L.pairBase + 4 * k + 1 ≠ L.pairBase + 4 * k + 2),
-    Function.update_of_ne (by omega : L.pairBase + 4 * k ≠ L.pairBase + 4 * k + 3),
-    Function.update_of_ne (by omega : L.pairBase + 4 * k ≠ L.pairBase + 4 * k + 2),
-    Function.update_of_ne (by omega : L.pairBase + 4 * k ≠ L.pairBase + 4 * k + 1)] <;> rfl
+  fin_cases j <;> update_simp
 
 private theorem earlier_output (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
     (hwires : ∀ k < L.count, m (L.useBase + 2 * k) < L.wireCount)
@@ -343,12 +325,8 @@ private theorem earlier_output (L : Layout) (m : ℕ → ℕ) (hsep : L.Separate
   have hw := hwires k hk
   obtain ⟨hu, hp, _, hz⟩ := prefix_fields L m k
   have hsource := prefix_source L m hsep k (L.useBase + 2 * k) (by omega)
-  simp only [afterUses, step_mem, hu, hp, hz, hsource,
-    Function.update_of_ne (show a ≠ L.tableBase + m (L.useBase + 2 * k) by omega),
-    Function.update_of_ne (show a ≠ L.pairBase + 4 * k + 3 by omega),
-    Function.update_of_ne (show a ≠ L.pairBase + 4 * k + 2 by omega),
-    Function.update_of_ne (show a ≠ L.pairBase + 4 * k + 1 by omega),
-    Function.update_of_ne (show a ≠ L.pairBase + 4 * k by omega)]
+  simp only [afterUses, step_mem, hu, hp, hz, hsource]
+  update_simp
 
 /-- Every original consumer emits exactly its graph's feed and deliver pairs into the final
 contiguous output, even when several consumers read the same original wire. -/

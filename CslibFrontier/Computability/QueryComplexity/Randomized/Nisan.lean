@@ -13,7 +13,7 @@ public import Cslib.Computability.QueryComplexity.Measures
 public import CslibFrontier.Computability.DecisionTree.Cost
 import CslibFrontier.Computability.QueryComplexity.Relations
 import CslibFrontier.Computability.QueryComplexity.Threshold
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Lower bounds on randomized decision tree complexity
@@ -142,11 +142,7 @@ theorem Computes.exists_one_sub_two_mul_mul_blockSensitivity_le_cost (h : μ.Com
       split_ifs with hBQ
       · exact one_le_err_add_err (hF.1 B hB) hBQ
       · exact add_nonneg (he t x) (he t _)
-    have hsplit : (#F : ℝ) = #(F.filter fun B => Disjoint B Q) +
-        #(F.filter fun B => ¬Disjoint B Q) := by
-      exact_mod_cast (card_filter_add_card_filter_not (s := F) fun B => Disjoint B Q).symm
-    have hhit' : (#(F.filter fun B => ¬Disjoint B Q) : ℝ) ≤ t.cost x := by exact_mod_cast hhit
-    linarith
+    cast_linarith [(card_filter_add_card_filter_not (s := F) fun B => Disjoint B Q).symm, hhit]
   -- average over the tree drawn from `μ`
   have htot : ∑ t ∈ μ.weights.support, μ.weights t = 1 := by simpa [Finsupp.sum] using μ.total
   have havg := Finset.sum_le_sum fun t (_ : t ∈ μ.weights.support) =>
@@ -197,10 +193,9 @@ theorem Computes.exists_div_two_add_one_le_three_mul_cost_majority (hn : 1 ≤ n
     (h : μ.Computes (1 / 3) (majority n)) :
     ∃ x, ∃ t ∈ μ.weights.support, n / 2 + 1 ≤ 3 * t.cost x := by
   obtain ⟨x, t, ht, hle⟩ := h.exists_one_sub_two_mul_mul_blockSensitivity_le_cost
-  have hbs : ((n / 2 + 1 : ℕ) : ℝ) ≤ blockSensitivity (majority n) := by
-    exact_mod_cast (BitString.sensitivity_majority hn).symm.trans_le
-      (sensitivity_le_blockSensitivity _)
-  exact ⟨x, t, ht, by exact_mod_cast (by linarith : ((n / 2 + 1 : ℕ) : ℝ) ≤ 3 * (t.cost x : ℝ))⟩
+  exact ⟨x, t, ht, Nat.cast_le (α := ℝ).mp (by
+    cast_linarith [(BitString.sensitivity_majority hn).symm.trans_le
+      (sensitivity_le_blockSensitivity _)])⟩
 
 /-- A randomized decision tree computing `f` with error `ε` gives a real function of degree at most
 its depth within `ε` of `f`: the probability that the tree drawn outputs `1`. -/

@@ -109,6 +109,13 @@ def randomFunctionOracle (n : ℕ) {w : ℕ} (table : BitString n → BitString 
     (query : List Bool) : List Bool :=
   if query.length = n then List.ofFn (table (BitString.ofList n query)) else []
 
+/-- Looking up an encoded query in a fixed table returns its full output word
+after the reply cap at the output width. -/
+theorem take_randomFunctionOracle_ofFn {n w : ℕ} (table : BitString n → BitString w)
+    (query : BitString n) :
+    (randomFunctionOracle n table (List.ofFn query)).take w = List.ofFn (table query) := by
+  simp [randomFunctionOracle]
+
 /-- The finite table of a keyed family presents the keyed word oracle when the family has
 the declared reply width on valid inputs. Both presentations reject malformed queries. -/
 theorem randomFunctionOracle_keyed {family : List Bool → List Bool → List Bool}

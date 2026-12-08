@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BitBounds
 import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.GetD
 import Mathlib.LinearAlgebra.Dimension.Finrank
 
@@ -801,8 +802,7 @@ private theorem card_rootsInIntervals_ge (P : ℝ[X]) :
       intro r hr1 hr2
       simp only [Sp, Finset.mem_filter] at hr1
       obtain ⟨_, q, hq, hqr⟩ := mem_rootsInIntervals hr2
-      have hpq : (p.2 : ℝ) ≤ (q.1 : ℝ) := by exact_mod_cast hhead q hq
-      linarith [hr1.2.2, hqr.1]
+      cast_linarith [hhead q hq, hr1.2.2, hqr.1]
     simp only [rootsInIntervals, List.length_cons]
     change 2 * (ps.length + 1) ≤ (Sp ∪ rootsInIntervals P ps).card
     rw [Finset.card_union_of_disjoint hdisj]
@@ -853,9 +853,7 @@ theorem card_active_sturm_intervals_le (cs : List ℚ) (L : List (ℚ × ℚ))
     have hL_snd_lt : L.Pairwise (fun p q => (p.2 : ℝ) < (q.2 : ℝ)) := by
       refine List.Pairwise.imp_of_mem ?_ hpair
       intro p q hp hq hpq
-      have hq_lt : (q.1 : ℝ) < (q.2 : ℝ) := Rat.cast_lt.mpr (hmem q hq).1
-      have hpq_r : (p.2 : ℝ) ≤ (q.1 : ℝ) := Rat.cast_le.mpr hpq
-      linarith
+      cast_linarith [(hmem q hq).1, hpq]
     have hL1_nodup : (L₁.map (fun p : ℚ × ℚ => (p.2 : ℝ))).Nodup :=
       ((List.Pairwise.sublist List.filter_sublist hL_snd_lt).map
         (fun p : ℚ × ℚ => (p.2 : ℝ)) (fun _ _ h => h)).imp ne_of_lt

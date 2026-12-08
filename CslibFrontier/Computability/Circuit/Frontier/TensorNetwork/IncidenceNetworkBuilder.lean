@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Computing the incidence network of one degree array
@@ -165,17 +166,16 @@ theorem indexedNetwork_polyTime {K n i : α → ℕ} {sys : α → List (List (L
     simpa only [Function.comp_def, List.map_id_fun', id_eq] using
       (map unary_to_binary).comp (residueClass_pt (hJ.comp hx) (hn.comp hx) hg)
   have hP := unary_add' hn (const 1)
-  let ec := encSum encColDesc (encList encNat)
+  have hPx := hP.comp hx
   let ev := DescribedNetwork.encVertex encDesc
-  have hr := hrows.prod ((sumInl encRowDesc ec).comp
-    ((hP.comp hx).prod ((hP.comp hx).prod (htests.prod hblockR))))
-  have hc := hcols.prod ((sumInr encRowDesc ec).comp ((sumInl encColDesc (encList encNat)).comp
-    ((hP.comp hx).prod (hvars.prod hblockC))))
-  have hrange := range.comp hJ
-  have hrlist := mapWithInput (f := fun (x : α) g =>
-    rowVertex (n x + 1) (n x + 1) (J x) (sys x) (d x) g) hrange hr
-  have hclist := mapWithInput (f := fun (x : α) g =>
-    colVertex (n x + 1) (J x) (n x) (sys x) (d x) g) hrange hc
+  have hrlist : ComputableInPolyTime (fun x =>
+      (List.range (J x)).map (rowVertex (n x + 1) (n x + 1) (J x) (sys x) (d x)))
+      input (encList ev) :=
+    mapWithInput (range.comp hJ) (by polytime [rowVertex, rowBlocks])
+  have hclist : ComputableInPolyTime (fun x =>
+      (List.range (J x)).map (colVertex (n x + 1) (J x) (n x) (sys x) (d x)))
+      input (encList ev) :=
+    mapWithInput (range.comp hJ) (by polytime [colVertex, colBlocks])
   -- A dead array has its isolated zero row and padding, and no group columns.
   have hJJ := unary_mul' hJ hJ
   have hsel := mapWithInput (f := fun (x : α) j => (d x).getD j 0) (range.comp hJJ)

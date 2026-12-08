@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Logic.Function.Iterate
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -219,9 +220,7 @@ private theorem arctanStep_powTerm_error (d M : ℕ) (hd : 5 ≤ d) (i : ℕ) :
     let p := ((arctanStep (d * d))^[i] (0, (2 ^ M / d, 0))).2.1
     (p : ℝ) ≤ (2 : ℝ) ^ M / (d : ℝ) ^ (2 * i + 1) ∧
       (2 : ℝ) ^ M / (d : ℝ) ^ (2 * i + 1) - (p : ℝ) ≤ 2 := by
-  have hd2 : (25 : ℝ) ≤ (d : ℝ) ^ 2 := by
-    have : (5 : ℝ) ≤ (d : ℝ) := by exact_mod_cast hd
-    nlinarith
+  have hd2 : (25 : ℝ) ≤ (d : ℝ) ^ 2 := by cast_nlinarith
   induction i with
   | zero =>
     simp only [Function.iterate_zero, id_eq, mul_zero, zero_add, pow_one]
@@ -322,14 +321,13 @@ theorem abs_piApprox_div_sub_pi_le (qBits : ℕ) :
   set M := qBits + g
   set L := qBits + 4
   have hg10 : 10 ≤ g := by dsimp only [g, piGuard]; omega
-  have h2g : (1024 : ℝ) * ((qBits : ℝ) + 8) ≤ (2 : ℝ) ^ g := by
+  have h2g : 1024 * (qBits + 8) ≤ 2 ^ g := by
     have hclog : qBits + 8 ≤ 2 ^ Nat.clog 2 (qBits + 8) := Nat.le_pow_clog (by omega) _
     have hpow : (2 : ℕ) ^ g = 2 ^ Nat.clog 2 (qBits + 8) * 1024 := by
       dsimp only [g, piGuard]
       rw [pow_add]
       norm_num
-    have hmul : 1024 * (qBits + 8) ≤ 2 ^ g := by rw [hpow]; omega
-    exact_mod_cast hmul
+    rw [hpow]; omega
   have h2M : (2 : ℝ) ^ M = (2 : ℝ) ^ qBits * (2 : ℝ) ^ g := by
     dsimp only [M]; rw [pow_add]
   have hterm_full (d : ℕ) (hd : 5 ≤ d) :
@@ -368,8 +366,8 @@ theorem abs_piApprox_div_sub_pi_le (qBits : ℕ) :
     rw [h2M, zpow_neg, zpow_natCast, ← one_div, div_mul_eq_div_div, mul_one_div]
     have h1 : 120 * (L : ℝ) / (2 : ℝ) ^ g ≤ 1 / 4 := by
       rw [div_le_iff₀ (by positivity)]
-      have hL : (L : ℝ) = (qBits : ℝ) + 4 := by dsimp only [L]; push_cast; ring
-      linarith
+      dsimp only [L]
+      cast_linarith
     have h2 : 120 * (L : ℝ) / (2 : ℝ) ^ qBits / (2 : ℝ) ^ g =
         (120 * (L : ℝ) / (2 : ℝ) ^ g) / (2 : ℝ) ^ qBits := by ring
     rw [h2]
@@ -715,9 +713,8 @@ private theorem expNegStep_term_error (qBits zFp : ℕ) (hz : zFp ≤ 2 ^ qBits)
         _ ≤ 1 := by
           split_ifs with hj
           · norm_num
-          · have : (1 : ℝ) ≤ j := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr hj
-            rw [mul_one_div, div_le_one (by positivity)]
-            linarith
+          · rw [mul_one_div, div_le_one (by positivity)]
+            cast_linarith [Nat.one_le_iff_ne_zero.mpr hj]
     have hsplit :
         ((S : ℝ) * z ^ j / (Nat.factorial j : ℝ)) * z / (j + 1 : ℝ) -
             (((term * zFp) / ((j + 1) * S) : ℕ) : ℝ) =
@@ -796,10 +793,8 @@ theorem abs_expNegSeries_div_sub_exp_le (qBits zFp : ℕ) (hz : zFp ≤ 2 ^ qBit
     have hfac' : 2 * (S : ℝ) ≤ (Nat.factorial N : ℝ) := by exact_mod_cast hfac
     have hratio :
         ((N.succ : ℝ) / ((Nat.factorial N : ℝ) * (N : ℝ))) ≤ 2 / (Nat.factorial N : ℝ) := by
-      have hN_r : (1 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN_pos
-      rw [div_le_div_iff₀ (by positivity) (by positivity)]
-      have hNs : (N.succ : ℝ) ≤ 2 * (N : ℝ) := by push_cast; linarith
-      nlinarith [show (0 : ℝ) < (Nat.factorial N : ℝ) by positivity]
+      rw [div_le_div_iff₀ (mul_pos (by positivity) (by cast_linarith)) (by positivity)]
+      cast_nlinarith [show (0 : ℝ) < (Nat.factorial N : ℝ) by positivity]
     calc
       |Real.exp (-z) - ∑ k ∈ Finset.range N, (-z) ^ k / (Nat.factorial k : ℝ)|
           ≤ |-z| ^ N * ((N.succ : ℝ) / ((Nat.factorial N : ℝ) * (N : ℝ))) := h1

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -680,9 +681,8 @@ private theorem length_registers_le (r : Registers) (h : r.Bounded) :
   have hcursor := length_encNat_le_log2 hi
   have hcount := length_encNat_le_log2 (hc.trans hi)
   have hsum := length_encNat_le_log2 (hs.trans (Nat.mul_le_mul_right _ hi))
-  simp only [encRegisters_apply, encRegistersFields, encResult_apply, encResultFields,
-    encTally_apply, encTallyFields, encBool_apply, List.length_singleton, length_encProd]
-  omega
+  enc_len [encRegisters_apply, encRegistersFields, encResult_apply, encResultFields,
+    encTally_apply, encTallyFields]
 
 /-- Bound the phase, retained tally registers, and a suspended walk of at most `walkBound` bits. -/
 @[expose] def stateBound (ctx : Context) (walkBound : ℕ) : ℕ :=
@@ -704,13 +704,11 @@ theorem length_replay_le {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
   rcases s with r | (⟨r, t⟩ | b)
   · obtain ⟨hr, h⟩ := hb
     have hreg := hr ▸ length_registers_le r h
-    simp only [encState, encSum_inl, List.length_cons]
-    omega
+    enc_len [encState]
   · obtain ⟨hr, h, hlive, bits, rfl⟩ := hb
     have hreg := hr ▸ length_registers_le r h
     have ht := hwalk r hr h hlive bits
-    simp only [encState, encSum_inr, encSum_inl, List.length_cons, length_encProd]
-    omega
+    enc_len [encState]
   · cases b <;> simp [encState, encSum_inr, encSilentOption, encBool_apply]
 
 /-- A common walk clock gives a stopping clock for every branch of the tally, including

@@ -48,10 +48,11 @@ class ProofLengthsTests(unittest.TestCase):
         def proof(name: str, lines: int) -> str:
             return f"theorem {name} : True := by\n" + f"  {name}_step\n" * lines + "\n"
 
-        old = {"A.lean": proof("grown", 61) + proof("touched", 61) + proof("moved", 80)}
+        old = {"A.lean": proof("grown", 61) + proof("touched", 61)
+               + proof("moved", 80) + proof("orig_rename", 80)}
         new = {"A.lean": proof("grown", 72) + proof("touched", 71) + proof("short", 60),
                "B.lean": proof("moved", 80) + proof("new", 61)
-               + proof("moved", 80).replace("theorem moved", "theorem renamed")}
+               + proof("orig_rename", 80).replace("theorem orig_rename", "theorem renamed")}
         self.assertEqual([row["name"] for row in pl.long_proofs(old, new)], ["grown", "new"])
         # Only the same declaration supplies an old length, also when it moves with a changed body.
         shared = "public section\nnamespace {0}\n" + proof("shared", 90) + "end {0}\nend\n"
@@ -139,6 +140,42 @@ class ProofLengthsTests(unittest.TestCase):
         self.assertIn("natCast_mul_ofNat_eq", by_name)
         self.assertEqual(by_name["natCast_mul_ofNat_eq"]["body_lines"], 1)
         self.assertEqual(by_name["natCast_mul_ofNat_eq"]["group"], "Tactics")
+
+    def test_single_line_open_in_prefix_declarations_and_examples(self) -> None:
+        # Regression (PR #12412): `open Classical in private theorem foo ...` on one line was
+        # previously invisible to `DECL` and `EXAMPLE_DECL`.
+        source = (
+            "module\n"
+            "-- upstream: candidate\n\n"
+            "namespace Demo\n"
+            "open Classical in private theorem inline_open (n : Nat) : n = n := by\n"
+            "  rfl\n\n"
+            "open scoped BigOperators in theorem inline_scoped : True := by\n"
+            "  trivial\n\n"
+            "open Classical in open scoped BigOperators in @[simp] private lemma chained_open : True := by\n"
+            "  trivial\n\n"
+            "open Classical in\n"
+            "private theorem multiline_open : True := by\n"
+            "  trivial\n\n"
+            "open Classical in example : True := by\n"
+            "  trivial\n"
+            "end Demo\n"
+        )
+        rows = pl.scan(source, "CslibFrontier/Crypto/Demo.lean")
+        self.assertEqual(
+            [(r["full_name"], r["kind"], r["line"], r["body_lines"]) for r in rows],
+            [
+                ("Demo.inline_open", "theorem", 5, 1),
+                ("Demo.inline_scoped", "theorem", 8, 1),
+                ("Demo.chained_open", "lemma", 11, 1),
+                ("Demo.multiline_open", "theorem", 15, 1),
+            ],
+        )
+        ex_rows = [r for r, _ in pl.scan_example_bodies(source, "CslibFrontier/Crypto/Demo.lean")]
+        self.assertEqual(
+            [(r["full_name"], r["line"], r["body_lines"]) for r in ex_rows],
+            [("Demo.example (line 18)", 18, 1)],
+        )
 
     def test_groups_are_unshadowed_and_preserve_existing_names(self) -> None:
         prefixes = [prefix for _, prefix in pl.GROUPS]
@@ -894,6 +931,48 @@ class ProofLengthsTests(unittest.TestCase):
             ("simp followed by ring_nf", "  simp [a]; ring_nf\n", 1),
             ("simp_custom identifier", "  simp_custom; omega\n", 1),
             ("qualified simp identifier", "  Foo.simp; omega\n", 1),
+            # Local goal-closing tactics & `wram_simp` head (PR #12495 regression).
+            ("idiomatic simp only fits", "  have h := by simp only [List.length_append]; fits\n", 0),
+            ("idiomatic simp only at hw fits", "  have h := by simp only [ppzCounterLen] at hw; fits\n", 0),
+            ("idiomatic wram_simp fits", "  refine ⟨?_, by wram_simp [hlen]; fits⟩\n", 0),
+            ("idiomatic wram_simp omega", "  have h := by wram_simp [a]; omega\n", 0),
+            ("idiomatic wram_simp disch fits", "  have h := by wram_simp (disch := omega) [a]; fits\n", 0),
+            ("wram_simp with packed disch counts inner only",
+             "  have h := by wram_simp (disch := rw [h]; omega) [a]; fits\n", 1),
+            ("idiomatic dsimp wram_omega", "  have h := by dsimp only [termBase]; wram_omega\n", 0),
+            ("idiomatic dsimp stride_omega", "  have h := by dsimp only [s]; stride_omega\n", 0),
+            ("idiomatic dsimp cast_linarith and bang",
+             "  exact ⟨by dsimp only [σ]; cast_linarith, by simp only [a]; cast_linarith! [h]⟩\n", 0),
+            ("idiomatic dsimp cast_nlinarith and linarith bang",
+             "  exact ⟨by dsimp only [t]; cast_nlinarith!, by simp only [a]; nlinarith!⟩\n", 0),
+            ("idiomatic dsimp finset_card", "  have h := by dsimp only [n]; finset_card [hdisj]\n", 0),
+            ("idiomatic dsimp enc_len", "  have h := by dsimp only [M]; enc_len\n", 0),
+            ("idiomatic simp only fin_index and circuit_bound",
+             "  exact ⟨by simp only [r]; fin_index, by dsimp only [c]; circuit_bound⟩\n", 0),
+            ("idiomatic simp only negligible and lrat_tauto",
+             "  exact ⟨by simp only [f]; negligible using hle, by simp only [p]; lrat_tauto⟩\n", 0),
+            ("idiomatic simp only decide_parse and decide_step_band",
+             "  exact ⟨by simp only [x]; decide_parse, by simp only [y]; decide_step_band⟩\n", 0),
+            ("idiomatic dsimp complexity/ppt closers",
+             "  exact ⟨by dsimp only [f]; polytime, by dsimp only [g]; logspace,\n"
+             "    by dsimp only [h]; space [enc], by dsimp only [k]; degree,\n"
+             "    by dsimp only [p]; ppt, by simp only [Fin.cons_zero]; realize_ppt⟩\n", 0),
+            # Non-terminal / partial project tactics remain counted as packed `;`.
+            ("partial update_simp still counted", "  wram_simp at ha ⊢; update_simp\n", 1),
+            ("partial ennreal_to_real still counted", "  simp only [a]; ennreal_to_real\n", 1),
+            ("partial supp_cases still counted", "  simp only [hrel] at hm; supp_cases hm\n", 1),
+            ("partial pmf_swap still counted", "  simp only [← PMF.bind_pure_comp]; pmf_swap\n", 1),
+            ("partial game_trans and peel_binds still counted",
+             "  exact ⟨by dsimp only [g]; game_trans [m], by dsimp only [c]; peel_binds α⟩\n", 2),
+            ("chained wram_simp still counts first", "  wram_simp [a]; wram_simp [b]; omega\n", 1),
+            ("unfold before wram_simp omega still counts unfold", "  unfold Fits; wram_simp; omega\n", 1),
+            ("non-simp head before fits still counted", "  rw [h]; fits\n", 1),
+            ("non-terminal closer chain still counted", "  simp only [a]; fits; exact h\n", 2),
+            ("query lrat_tauto? not treated as closer", "  simp only [a]; lrat_tauto?\n", 1),
+            ("internal wram_omega_silent not treated as closer", "  simp only [a]; wram_omega_silent\n", 1),
+            ("double bang linarith!! not treated as closer", "  simp only [a]; linarith!!\n", 1),
+            ("prefixed wram_simp_custom not treated as head", "  wram_simp_custom; omega\n", 1),
+            ("qualified wram_simp not treated as head", "  Foo.wram_simp; omega\n", 1),
         )
         for label, body, expected in cases:
             with self.subTest(case=label):
@@ -927,11 +1006,20 @@ class ProofLengthsTests(unittest.TestCase):
             "CslibFrontier/A.lean": (
                 mk_proof("cross_100", 105, 4, "old")
                 + mk_proof("cross_60_mod", 62, 1, "old")
+                + mk_proof("grow_packed_cross_60", 32, 12, "old")
+                + mk_proof("grow_already_over_60", 37, 12, "old")
+                + mk_proof("newly_cross_60_one_semi", 58, 1, "old")
+                + mk_proof("duck_60_two_semis", 61, 0, "old")
+                + mk_proof("unpack_same_total", 45, 10, "old")
+                + mk_proof("unpack_shorter", 45, 10, "old")
+                + mk_proof("cosmetic_packed", 39, 12, "old")
                 + mk_proof("noise_plus_one", 94, 4, "old")
+                + mk_proof("shorter_plus_one", 99, 4, "old")
                 + mk_proof("no_new_pack", 100, 10, "old")
                 + mk_proof("fewer_semis", 105, 15, "old")
                 + mk_proof("jump_only", 88, 2, "old")
                 + mk_proof("tiny_jump", 14, 0, "old")
+                + mk_proof("tiny_jump_shorter", 18, 0, "old")
                 + mk_proof("moved_verbatim", 40, 12, "same")
                 + mk_proof("moved_packed", 50, 2, "old")
             ),
@@ -942,22 +1030,44 @@ class ProofLengthsTests(unittest.TestCase):
                 mk_proof("cross_100", 85, 10, "new")
                 # Crosses >60 (59L, packed 1->3, +2, unpacked 62): flagged.
                 + mk_proof("cross_60_mod", 56, 3, "new")
-                # Only +1 semicolon while crossing >100 (98L, packed 4->5): ignored.
+                # PR #11048 regression: grew raw 44->51 with 12->12 (+0) packed `;`, newly crossing >60 (56->63 unpacked): flagged.
+                + mk_proof("grow_packed_cross_60", 39, 12, "new")
+                # Already >60 unpacked (49L+12=61), grew raw & unpacked (55L+12=67, +0 `;`) while <=60 raw: flagged.
+                + mk_proof("grow_already_over_60", 43, 12, "new")
+                # Newly crosses >60 unpacked via +1 `;` (59L+1=60 -> 59L+2=61): flagged.
+                + mk_proof("newly_cross_60_one_semi", 57, 2, "new")
+                # Ducks under 60L raw by adding 2 `;` (61L+0=61 -> 59L+2=61): flagged.
+                + mk_proof("duck_60_two_semis", 57, 2, "new")
+                # Unpacking semicolons onto separate lines (55L+10=65 -> 58L+7=65): ignored.
+                + mk_proof("unpack_same_total", 51, 7, "new")
+                # Unpacking & shortening (55L+10=65 -> 56L+8=64): ignored.
+                + mk_proof("unpack_shorter", 48, 8, "new")
+                # Cosmetic edit leaving raw and unpacked unchanged (51L+12=63 -> 51L+12=63): ignored.
+                + mk_proof("cosmetic_packed", 39, 12, "new")
+                # +1 semicolon while raw unchanged and unpacked grows (98L+4=102 -> 98L+5=103): flagged.
                 + mk_proof("noise_plus_one", 93, 5, "new")
+                # +1 semicolon while genuinely shortening raw & unpacked (103L+4=107 -> 98L+5=103): ignored.
+                + mk_proof("shorter_plus_one", 93, 5, "new")
                 # Shrunk below 100 without adding semicolons (95L, packed 10->10): ignored.
                 + mk_proof("no_new_pack", 85, 10, "new")
                 # Decreased semicolons (95L, packed 15->10): ignored.
                 + mk_proof("fewer_semis", 85, 10, "new")
                 # +4 jump without crossing 60/100 (80L, packed 2->6, unpacked 86): flagged.
                 + mk_proof("jump_only", 74, 6, "new")
-                # Tiny proof <20 lines jumping +4 (12L, packed 0->4): ignored.
+                # Tiny proof <20 lines jumping +4 without shrinking unpacked (14->12 raw, 14->16 unpacked): flagged.
                 + mk_proof("tiny_jump", 8, 4, "new")
+                # Tiny proof <20 lines jumping +4 while shrinking unpacked (18->12 raw, 18->16 unpacked): ignored.
+                + mk_proof("tiny_jump_shorter", 8, 4, "new")
                 # New proof crossing >60 with 5 packed (58L, unpacked 63): flagged.
                 + mk_proof("new_cross_60", 53, 5, "new")
-                # New proof crossing >60 at exact min 3 packed (59L, unpacked 62): flagged.
+                # New proof crossing >60 with 3 packed (59L, unpacked 62): flagged.
                 + mk_proof("new_cross_60_min", 56, 3, "new")
-                # New proof crossing >60 with only 2 packed (59L, unpacked 61): ignored.
-                + mk_proof("new_below_min", 57, 2, "new")
+                # PR #11048 regression: new proof crossing >60 with 2 packed (59L, unpacked 61): flagged.
+                + mk_proof("new_cross_60_two", 57, 2, "new")
+                # New proof crossing >60 with 1 packed (60L, unpacked 61): flagged.
+                + mk_proof("new_cross_60_one", 59, 1, "new")
+                # New proof at exact 60 unpacked (59L + 1 `;` = 60): ignored.
+                + mk_proof("new_at_60", 58, 1, "new")
                 # New heavy proof >=20L with 8 packed (25L, unpacked 33): flagged.
                 + mk_proof("new_heavy", 17, 8, "new")
                 # Tiny new proof <20L with 8 packed (10L): ignored.
@@ -983,12 +1093,20 @@ class ProofLengthsTests(unittest.TestCase):
             [
                 ("new_cross_200", 195, None, 8, None, (200,)),
                 ("cross_100", 95, 4, 10, 6, (100,)),
+                ("noise_plus_one", 98, 4, 5, 1, (100,)),
+                ("grow_already_over_60", 55, 12, 12, 0, (60,)),
                 ("new_cross_60", 58, None, 5, None, (60,)),
+                ("grow_packed_cross_60", 51, 12, 12, 0, (60,)),
                 ("new_cross_60_min", 59, None, 3, None, (60,)),
                 ("cross_60_mod", 59, 1, 3, 2, (60,)),
+                ("duck_60_two_semis", 59, 0, 2, 2, (60,)),
+                ("new_cross_60_two", 59, None, 2, None, (60,)),
+                ("newly_cross_60_one_semi", 59, 1, 2, 1, (60,)),
+                ("new_cross_60_one", 60, None, 1, None, (60,)),
                 ("jump_only", 80, 2, 6, 4, ()),
                 ("moved_packed", 50, 2, 6, 4, ()),
                 ("new_heavy", 25, None, 8, None, ()),
+                ("tiny_jump", 12, 0, 4, 4, ()),
             ],
         )
 
@@ -1003,6 +1121,159 @@ class ProofLengthsTests(unittest.TestCase):
             [r["name"] for r in pl.long_proofs(old, new)],
             ["new_cross_200"],
         )
+
+    def test_semicolon_packing_regression_without_unpacked_reduction(self) -> None:
+        # Regression (PR #12445): modified proofs adding net-new `;`-packing without reducing
+        # unpacked lines must be flagged even when raw lines shrink below all review thresholds.
+        old = {
+            "CslibFrontier/Refactor.lean": (
+                # Short proof (4 raw, 0 packed, 4 unpacked) -> 3 raw, 1 packed, 4 unpacked.
+                "theorem short_packed : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  have h3 := trivial\n"
+                "  exact h3\n\n"
+                # Flat raw lines with net-new `;` (3 -> 3 raw, 3 -> 4 unpacked).
+                "theorem flat_raw_packed : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  exact h2\n\n"
+                # PR #12445 LowerBound.lean:807 pattern (4 -> 2 raw, 0 -> 2 packed, 4 -> 4 unpacked).
+                "theorem lower_bound_cc : True := by\n"
+                "  rw [himg, Finset.card_insert_of_notMem hnotmem,\n"
+                "    Finset.card_erase_of_mem hCy,\n"
+                "    Finset.card_erase_of_mem hCx]\n"
+                "  omega\n\n"
+                # PR #12445 TotalSpace.lean:703 pattern (3 -> 2 raw, 0 -> 1 packed, 3 -> 3 unpacked).
+                "theorem total_space_rest : True := by\n"
+                "  have h1 : a = b := hcard\n"
+                "    rfl\n"
+                "  exact h1\n\n"
+                # Negative 1: legitimately shortens BOTH raw and unpacked (6 -> 3 raw, 6 -> 4 unpacked, 0 -> 1 packed).
+                "theorem genuine_shrink_with_one_semi : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  have h3 := trivial\n"
+                "  have h4 := trivial\n"
+                "  have h5 := trivial\n"
+                "  exact h5\n\n"
+                # Negative 2: keeps packed_semicolons unchanged (4 -> 4 raw, 1 -> 1 packed, 5 -> 5 unpacked).
+                "theorem unchanged_semi_count : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  have h3 := trivial\n"
+                "  rw [h1]; exact h3\n\n"
+                # Negative 3: idiomatic `simp only [...]; omega` does not count as packed `;`.
+                "theorem idiomatic_simp_closer : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  simp only [h1]\n"
+                "  omega\n\n"
+                # Negative 4 (PR #12495 regression): upgrading `simp only [...]; omega` to
+                # `simp only [...]; fits` or `wram_simp [...]; fits` must not add packed `;`.
+                "theorem upgrade_omega_to_fits : True := by\n"
+                "  have h1 := hfit.of_le (by simp only [List.length_append]; omega)\n"
+                "  have h2 := hfit.of_le (by simp only [ppzCounterLen]; omega)\n"
+                "  exact ⟨h1, h2⟩\n"
+            ),
+        }
+        new = {
+            "CslibFrontier/Refactor.lean": (
+                "theorem short_packed : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  clear h1; exact h2\n\n"
+                "theorem flat_raw_packed : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  clear h1; exact h2\n\n"
+                "theorem lower_bound_cc : True := by\n"
+                "  rw [himg]\n"
+                "  clear himg; clear_value Cs; finset_card [Finset.disjoint_singleton.2 hne]\n\n"
+                "theorem total_space_rest : True := by\n"
+                "  have : v ∈ clauseVars a₂ := fst_mem_clauseVars hav₂\n"
+                "  clear hd_eq hsub₂ hvd₁; finset_card [card_clauseVars_le_width a₂]\n\n"
+                "theorem genuine_shrink_with_one_semi : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  rw [h1]; finset_card\n\n"
+                "theorem unchanged_semi_count : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  have h4 := trivial\n"
+                "  rw [h2]; exact h4\n\n"
+                "theorem idiomatic_simp_closer : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  simp only [h1]; omega\n\n"
+                "theorem upgrade_omega_to_fits : True := by\n"
+                "  have h1 := by simp only [List.length_append]; fits\n"
+                "  have h2 := by wram_simp [ppzCounterLen] at hw; fits\n"
+                "  exact ⟨h1, h2⟩\n"
+            ),
+        }
+
+        flagged = pl.semicolon_packed_proofs(old, new)
+        self.assertEqual(
+            [
+                (r["name"], r["old_body_lines"], r["body_lines"],
+                 r["old_packed_semicolons"], r["packed_semicolons"],
+                 r["old_unpacked_lines"], r["unpacked_lines"], r["packing_regression"])
+                for r in flagged
+            ],
+            [
+                ("lower_bound_cc", 4, 2, 0, 2, 4, 4, True),
+                ("short_packed", 4, 3, 0, 1, 4, 4, True),
+                ("flat_raw_packed", 3, 3, 0, 1, 3, 4, True),
+                ("total_space_rest", 3, 2, 0, 1, 3, 3, True),
+            ],
+        )
+
+        # Verify report and `--github` notice formatting include the clear regression explanation.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            target = repo / "CslibFrontier" / "Refactor.lean"
+            target.write_text(old["CslibFrontier/Refactor.lean"], encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            target.write_text(new["CslibFrontier/Refactor.lean"], encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "pack")
+            c2 = git("rev-parse", "HEAD")
+
+            old_root = pl.ROOT
+            try:
+                pl.ROOT = repo
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    pl.main(["--base", c1, "--ref", c2, "--github"])
+                out = buf.getvalue()
+                self.assertIn("### Semicolon-packing notice (advisory)", out)
+                self.assertIn(
+                    "- 3 lines (~4 unpacked, packed `;`: 0 -> 1, +1; unpacked 4 -> 4, "
+                    "net-new `;`-packing without reducing unpacked lines): `short_packed`",
+                    out,
+                )
+                self.assertIn(
+                    "- 2 lines (~4 unpacked, packed `;`: 0 -> 2, +2; unpacked 4 -> 4, "
+                    "net-new `;`-packing without reducing unpacked lines): `lower_bound_cc`",
+                    out,
+                )
+                self.assertNotIn("genuine_shrink_with_one_semi", out)
+                self.assertNotIn("unchanged_semi_count", out)
+                self.assertNotIn("idiomatic_simp_closer", out)
+                self.assertNotIn("upgrade_omega_to_fits", out)
+                notices = [ln for ln in out.splitlines() if ln.startswith("::notice ")]
+                self.assertEqual(len(notices), 4)
+                self.assertTrue(any(
+                    "`short_packed`" in n
+                    and "unpacked 4 -> 4, net-new `;`-packing without reducing unpacked lines" in n
+                    for n in notices
+                ))
+            finally:
+                pl.ROOT = old_root
 
     def test_report_changes_semicolon_packing_notice_and_github_annotations(self) -> None:
         def mk_proof(name: str, plain_lines: int, packed_lines: int, tag: str = "step") -> str:
@@ -1212,10 +1483,12 @@ class ProofLengthsTests(unittest.TestCase):
                 mk_example(70, 0, "existing_test")
                 # New >60 example -> flagged.
                 + mk_example(64, 0, "new_long_test")
-                # New example crossing >60 at exact min 3 packed (59L, unpacked 62) -> flagged.
+                # New example crossing >60 with 3 packed (59L, unpacked 62) -> flagged.
                 + mk_example(56, 3, "new_packed_test")
-                # New example crossing >60 with only 2 packed (59L, unpacked 61) -> ignored.
-                + mk_example(57, 2, "new_below_min_test")
+                # New example crossing >60 with 2 packed (59L, unpacked 61) -> flagged.
+                + mk_example(57, 2, "new_two_packed_test")
+                # New example at exact 60 unpacked (59L + 1 `;` = 60) -> ignored.
+                + mk_example(58, 1, "new_at_60_test")
             ),
         }
 
@@ -1242,6 +1515,7 @@ class ProofLengthsTests(unittest.TestCase):
             [
                 ("CslibFrontierTests/ExTest.lean", 59, None, 3, None, (60,)),
                 ("CslibFrontier/Ex.lean", 59, 1, 3, 2, (60,)),
+                ("CslibFrontierTests/ExTest.lean", 59, None, 2, None, (60,)),
             ],
         )
 
@@ -1363,6 +1637,285 @@ class ProofLengthsTests(unittest.TestCase):
                     os.environ.pop("GITHUB_STEP_SUMMARY", None)
                 else:
                     os.environ["GITHUB_STEP_SUMMARY"] = old_summary
+
+    def test_inline_command_prefixes_and_multiline_or_nested_attributes(self) -> None:
+        body70 = "  have h := True.intro\n" * 70 + "  exact trivial\n"
+        source = (
+            "module\n"
+            "-- upstream: candidate\n\n"
+            "namespace Demo\n"
+            f"set_option maxHeartbeats 200000 in theorem t_inline_set_opt : True := by\n{body70}\n"
+            f"attribute [local simp] Nat.add_zero in theorem t_inline_attr : True := by\n{body70}\n"
+            "include h in theorem t_inline_include : True := by\n  exact trivial\n\n"
+            "omit [DecidableEq α] in lemma t_inline_omit : True := by\n  exact trivial\n\n"
+            "variable (x : Nat) in theorem t_inline_var : x = x := by\n  rfl\n\n"
+            "unseal f in theorem t_inline_unseal : True := by\n  exact trivial\n\n"
+            "#guard_msgs in theorem t_inline_guard : True := by\n  exact trivial\n\n"
+            "set_option pp.all true in attribute [local simp] Nat.add_zero in "
+            "open Classical in @[\n  simp,\n  ext] private theorem t_chained (a b : Unit) : a = b := by\n"
+            "  cases a; cases b; rfl\n\n"
+            f"@[simp,\n  ext] theorem t_ml_attr_same (a b : Unit) : a = b := by\n{body70}\n"
+            "@[to_additive /-- doc line 1\n  doc line 2 -/]\n"
+            "theorem t_to_add : True := by\n  exact trivial\n\n"
+            "@[aesop safe [constructors]] theorem t_nested_attr : True := by\n  exact trivial\n\n"
+            "@[fun_prop, aesop safe -30 apply (rule_sets := [PolyTime])]\n"
+            "theorem t_nested_attr_nl : True := by\n  exact trivial\n\n"
+            "set_option maxHeartbeats 200000 in\n"
+            f"theorem t_two_line_set_opt : True := by\n{body70}\n"
+            "@[simp]\ndef non_thm_attr : Nat := 1\n\n"
+            "open Classical in def non_thm_open : Nat := 2\n\n"
+            "attribute [local simp,\n  ext] Nat.add_zero\n\n"
+            "theorem t_after_non_thm : True := by\n  exact trivial\n\n"
+            "set_option maxHeartbeats 200000 in example : True := by\n  exact trivial\n\n"
+            "attribute [local simp] Nat.add_zero in example : True := by\n  exact trivial\n\n"
+            "#guard_msgs in example : True := by\n  exact trivial\n\n"
+            "@[simp,\n  ext] example (a b : Unit) : a = b := by\n  cases a; cases b; rfl\n"
+            "end Demo\n"
+        )
+        rows = pl.scan(source, "CslibFrontier/Crypto/Demo.lean")
+        self.assertEqual(
+            [(r["name"], r["body_lines"]) for r in rows],
+            [
+                ("t_inline_set_opt", 71),
+                ("t_inline_attr", 71),
+                ("t_inline_include", 1),
+                ("t_inline_omit", 1),
+                ("t_inline_var", 1),
+                ("t_inline_unseal", 1),
+                ("t_inline_guard", 1),
+                ("t_chained", 1),
+                ("t_ml_attr_same", 71),
+                ("t_to_add", 1),
+                ("t_nested_attr", 1),
+                ("t_nested_attr_nl", 1),
+                ("t_two_line_set_opt", 71),
+                ("t_after_non_thm", 1),
+            ],
+        )
+        by_name = {r["name"]: r for r in rows}
+        lines = source.splitlines()
+        self.assertIn("theorem t_two_line_set_opt", lines[by_name["t_two_line_set_opt"]["line"] - 1])
+        # Direct `DECL.match(...)` compatibility (used by `check_tactic_adoption.py`).
+        cmd = "@[fun_prop, aesop safe -30 apply (rule_sets := [PolyTime])]\ntheorem foo : True := trivial\n"
+        matched = pl.DECL.match(cmd)
+        self.assertIsNotNone(matched)
+        self.assertEqual(matched[1], "theorem")
+        self.assertEqual(matched[2], "foo")
+        ex_rows = [r for r, _ in pl.scan_example_bodies(source, "CslibFrontier/Crypto/Demo.lean")]
+        self.assertEqual([r["body_lines"] for r in ex_rows], [1, 1, 1, 1])
+
+    def test_verbatim_copy_paste_of_long_proof_is_flagged(self) -> None:
+        body65 = "\n".join(f"  have h{i} : {i} = {i} := rfl" for i in range(65)) + "\n  exact trivial\n"
+        body66 = body65 + "  have extra : True := trivial\n"
+        orig = f"theorem orig : True := by\n{body65}"
+        orig_grown = f"theorem orig : True := by\n{body66}"
+        copy_pasted = f"theorem copy_pasted : True := by\n{body65}"
+
+        # Pasting verbatim copy below OR above `orig` flags `copy_pasted`.
+        for after_text in (orig + "\n" + copy_pasted, copy_pasted + "\n" + orig):
+            with self.subTest(order="below" if after_text.startswith("theorem orig") else "above"):
+                self.assertEqual(
+                    [(r["name"], r["body_lines"]) for r in pl.long_proofs({"T.lean": orig}, {"T.lean": after_text})],
+                    [("copy_pasted", 66)],
+                )
+
+        # Growing `orig` by +1 line (<= LONG_GROWTH) while copy-pasting `orig`'s old body must not
+        # double-count `orig`'s old body to excuse `copy_pasted`.
+        self.assertEqual(
+            [(r["name"], r["body_lines"]) for r in pl.long_proofs(
+                {"A.lean": orig},
+                {"A.lean": orig_grown + "\n" + copy_pasted},
+            )],
+            [("copy_pasted", 66)],
+        )
+
+        # Moving `orig` to another file AND pasting a duplicate above it flags the duplicate only.
+        self.assertEqual(
+            [r["name"] for r in pl.long_proofs({"A.lean": orig}, {"B.lean": copy_pasted + "\n" + orig})],
+            ["copy_pasted"],
+        )
+
+        # Moving `f` + `g` with identical bodies while duplicating `f` into a third file (2 -> 3
+        # copies) must flag the extra copy whether `g` is unchanged or edited (+1 line).
+        f65 = f"theorem f : True := by\n{body65}"
+        g65 = f"theorem g : True := by\n{body65}"
+        g66 = f"theorem g : True := by\n{body66}"
+        self.assertEqual(
+            [(r["file"], r["name"]) for r in pl.long_proofs(
+                {"A.lean": f65 + "\n" + g65},
+                {"B.lean": f65, "C.lean": f65, "D.lean": g65},
+            )],
+            [("C.lean", "f")],
+        )
+        self.assertEqual(
+            [(r["file"], r["name"]) for r in pl.long_proofs(
+                {"A.lean": f65 + "\n" + g65},
+                {"B.lean": f65, "C.lean": f65, "D.lean": g66},
+            )],
+            [("C.lean", "f")],
+        )
+
+        # Keeping `orig` unchanged and replacing a short theorem with `orig`'s 66L body flags `short`.
+        short = "theorem short : True := by\n  exact trivial\n"
+        self.assertEqual(
+            [r["name"] for r in pl.long_proofs(
+                {"T.lean": orig + "\n" + short},
+                {"T.lean": orig + f"\ntheorem short : True := by\n{body65}"},
+            )],
+            ["short"],
+        )
+
+        # Pure rename is skipped; renaming into two copies flags the extra copy.
+        renamed1 = f"theorem renamed1 : True := by\n{body65}"
+        renamed2 = f"theorem renamed2 : True := by\n{body65}"
+        self.assertEqual(pl.long_proofs({"T.lean": orig}, {"T.lean": renamed1}), [])
+        self.assertEqual(
+            [r["name"] for r in pl.long_proofs({"T.lean": orig}, {"T.lean": renamed1 + "\n" + renamed2})],
+            ["renamed2"],
+        )
+
+        # Two pre-existing copies allow keeping both, while adding a 3rd flags the 3rd.
+        orig2 = f"theorem orig2 : True := by\n{body65}"
+        self.assertEqual(
+            [r["name"] for r in pl.long_proofs(
+                {"T.lean": orig + "\n" + orig2},
+                {"T.lean": orig + "\n" + orig2 + "\n" + copy_pasted},
+            )],
+            ["copy_pasted"],
+        )
+
+        # Unnamed `example` copy-paste is also flagged (both unpaired 1->2 and paired edit+copy).
+        ex65 = f"example : True := by\n{body65}"
+        ex66 = f"example : True := by\n{body66}"
+        ex1 = "example : True := by\n  exact trivial\n"
+        self.assertEqual(len(pl.long_examples({"T.lean": ex65}, {"T.lean": ex65 + "\n" + ex65})), 1)
+        self.assertEqual(
+            [r["body_lines"] for r in pl.long_examples(
+                {"T.lean": ex65 + "\n" + ex1},
+                {"T.lean": ex66 + "\n" + ex65},
+            )],
+            [66],
+        )
+
+        # Semicolon-packed proof copy-paste is also flagged (59 raw lines, 6 packed `;` -> crosses >60).
+        packed = "theorem p : True := by\n" + "  have h := trivial\n" * 53 + "  rw [h]; exact h\n" * 6
+        packed_dup = packed.replace("theorem p ", "theorem p_copy ")
+        self.assertEqual(
+            [r["name"] for r in pl.semicolon_packed_proofs({"T.lean": packed}, {"T.lean": packed + "\n" + packed_dup})],
+            ["p_copy"],
+        )
+
+    def test_signature_end_have_show_from_and_multiline_or_eq_typed_do_let(self) -> None:
+        cases = (
+            (
+                "valid Lean 4 have with show ... from ... in type",
+                "theorem t_have_show_from :\n"
+                "    have h : show Prop from True := trivial\n"
+                "    True := by\n"
+                + "  have h1 : 1 = 1 := rfl\n" * 65
+                + "  exact trivial\n",
+                ("t_have_show_from", 3, 66),
+            ),
+            (
+                "multiline let <- in do statement",
+                "theorem t_do_ml : some 1 = do\n"
+                "  let x : Nat\n"
+                "    ← some 1\n"
+                "  return x := by\n"
+                + "  have h1 : 1 = 1 := rfl\n" * 70
+                + "  rfl\n",
+                ("t_do_ml", 4, 71),
+            ),
+            (
+                "let with = inside subtype annotation before <-",
+                "theorem t_do_eq : some 1 = do\n"
+                "  let x : {k : Nat // k = 1} ← some ⟨1, rfl⟩\n"
+                "  return x.1 := by\n"
+                + "  have h1 : 1 = 1 := rfl\n" * 70
+                + "  rfl\n",
+                ("t_do_eq", 3, 71),
+            ),
+            (
+                "multiline subtype-annotated let <- in do statement",
+                "theorem t_do_ml_eq : some 1 = do\n"
+                "  let x : {k : Nat // k = 1}\n"
+                "    ← some ⟨1, rfl⟩\n"
+                "  return x.1 := by\n"
+                "  rfl\n",
+                ("t_do_ml_eq", 4, 1),
+            ),
+            (
+                "nested do let <- inside have type",
+                "theorem t_nested_have_do :\n"
+                "    have h : some 1 = do\n"
+                "      let x ← some 1\n"
+                "      return x := rfl\n"
+                "    True := by\n"
+                "  exact trivial\n",
+                ("t_nested_have_do", 5, 1),
+            ),
+        )
+        for label, src, expected in cases:
+            with self.subTest(case=label):
+                rows = pl.scan(src, "CslibFrontier/T.lean")
+                self.assertEqual(
+                    [(r["name"], r["statement_lines"], r["body_lines"]) for r in rows],
+                    [expected],
+                )
+
+    def test_multiline_terminal_simp_continuations(self) -> None:
+        cases = (
+            ("multiline simp only then at h; omega",
+             "  simp only [Nat.add_zero]\n    at h; omega\n", 0),
+            ("multiline simp list then at h turnstile; nlinarith",
+             "  simp only [a,\n    b]\n    at h ⊢; nlinarith\n", 0),
+            ("multiline simp at wrapping location list",
+             "  simp only [a] at h1\n    h2 ⊢; omega\n", 0),
+            ("multiline simp only then bracket list",
+             "  simp only\n    [a, b]; omega\n", 0),
+            ("multiline simp disch then only list",
+             "  simp (disch := omega)\n    only [a]; omega\n", 0),
+            ("multiline simp then line-leading ; closer",
+             "  simp only [a]\n    ; omega\n", 0),
+            # Negative controls: separate tactics after `simp` must still count!
+            ("separate rw line after simp",
+             "  simp only [a]\n  rw [b]; omega\n", 1),
+            ("parenthesized tactic block after simp (live repo pattern)",
+             "  simp only [a, b]\n    (cases bs[j] <;> simp); omega\n", 1),
+            ("separate rw at same column after simp at",
+             "  simp only [a] at h1\n  rw [b]; omega\n", 1),
+            ("separate rw indented after simp at",
+             "  simp only [a] at h1\n    rw [b]; omega\n", 1),
+            ("multiline simp at with non-terminal chain",
+             "  simp only [a]\n    at h; norm_num; omega\n", 2),
+            ("multiline simp at with non-closer tactic",
+             "  simp only [a]\n    at h; rw [b]\n", 1),
+        )
+        for label, body, expected in cases:
+            with self.subTest(case=label):
+                self.assertEqual(pl.count_packed_semicolons(body), expected)
+
+    def test_adversarial_linear_time_inputs(self) -> None:
+        import time
+
+        cases = (
+            ("4000x @[simp] + def", lambda: pl.scan("@[simp]\n" * 4000 + "def f := 1\n", "T.lean"), []),
+            ("4000x unclosed @[", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("@[\n" * 4000 + "]\ntheorem t : True := trivial\n", "T.lean")], [("t", 1)]),
+            ("2000x balanced nested open (\\n", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("open (\n" * 2000 + ")\n" * 2000 + "theorem t : True := trivial\n", "T.lean")], [("t", 1)]),
+            ("2000x balanced nested open (\\n + same-line )", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("open (\n" * 2000 + ")" * 2000 + "\ntheorem t : True := trivial\n", "T.lean")], [("t", 1)]),
+            ("2000x balanced nested attribute [\\n", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("attribute [\n" * 2000 + "]\n" * 2000 + "theorem t : True := trivial\n", "T.lean")], [("t", 1)]),
+            ("1000x chained open in + theorem", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("open A in " * 1000 + "theorem t : True := trivial\n", "T.lean")], [("t", 1)]),
+            ("1000x chained set_option in + def", lambda: pl.scan("set_option a b in " * 1000 + "def f := 1\n", "T.lean"), []),
+            ("4000x flat simp + ; omega", lambda: pl.count_packed_semicolons("  " + "simp " * 4000 + "; omega\n"), 0),
+            ("2000x nested simp (", lambda: pl.count_packed_semicolons("  simp (" * 2000 + ")" * 2000 + "; omega\n"), 0),
+        )
+        for label, fn, expected in cases:
+            with self.subTest(case=label):
+                t0 = time.perf_counter()
+                result = fn()
+                elapsed = time.perf_counter() - t0
+                self.assertEqual(result, expected)
+                self.assertLess(elapsed, 0.5, f"{label} took {elapsed:.3f}s")
 
 
 if __name__ == "__main__":

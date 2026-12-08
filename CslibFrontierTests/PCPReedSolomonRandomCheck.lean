@@ -305,24 +305,31 @@ example :
   rw [ReedSolomonEncodedPath.advance, ite_eq_right (by decide), OracleComp.interpret_pure]
   rfl
 
+private def rankSevenWord (i : Fin 7) : List Bool := List.ofFn fun j : Fin 7 => decide (j = i)
+
+private def rankSevenTable : List (List (List Bool)) :=
+  BinaryField.powerMulTable [true, true, false, false, false, false, false, true]
+
+private def rankSevenMask : List Bool := [false, true, false, false, false]
+
+private def rankSevenProofAddress : List Bool :=
+  [false, false] ++ rankSevenWord 1 ++ [true, true, false, false, true, true, false]
+
 -- At rank seven, choose the column labelled by x over the table for x^7 + x + 1.
 -- Both paths read the graph input and an off-graph proof cell, leaving the last bit untouched.
 example :
-    let word := fun i : Fin 7 => List.ofFn fun j : Fin 7 => decide (j = i)
-    let table := BinaryField.powerMulTable [true, true, false, false, false, false, false, true]
     let logRequest (q : Bool × List Bool) :
         StateT (List (Bool × List Bool)) (StateM (List Bool)) (List Bool) :=
       fun log => pure ([], q :: log)
     let replay := OracleComp.sumHandler (fun n => StateT.lift (tapeOracle n)) logRequest
-    let mask := [false, true, false, false, false]
-    let randomized := reedSolomonEncodedOracleCheck 7 table (List.ofFn word)
-    let fixed := reedSolomonEncodedOracleCheckOnTape 7 table (List.ofFn word) (false :: mask)
-    let height := [true, true, false, false, true, true, false]
+    let randomized := reedSolomonEncodedOracleCheck 7 rankSevenTable (List.ofFn rankSevenWord)
+    let fixed := reedSolomonEncodedOracleCheckOnTape 7 rankSevenTable (List.ofFn rankSevenWord)
+      (false :: rankSevenMask)
     let seesRequests (result : (Bool × List (Bool × List Bool)) × List Bool) :=
-      (false, word 1) ∈ result.1.2 ∧
-        (true, [false, false] ++ word 1 ++ height) ∈ result.1.2 ∧ result.2 = [true]
+      (false, rankSevenWord 1) ∈ result.1.2 ∧
+        (true, rankSevenProofAddress) ∈ result.1.2 ∧ result.2 = [true]
     seesRequests (((OracleComp.interpret replay randomized).run []).run
-        (false :: (mask ++ [true]))) ∧
+        (false :: (rankSevenMask ++ [true]))) ∧
       seesRequests (((OracleComp.interpret replay fixed).run []).run [true]) := by
   dsimp only
   constructor
@@ -334,11 +341,45 @@ example :
     rw [show Nat.clog 2 (7 - 5) = 0 + 1 by decide,
       OracleComp.iterate_succ, OracleComp.iterate_zero, pure_bind, ReedSolomonEncodedPath.advance,
       ite_eq_left (by decide), OracleComp.interpret_map, StateT.run_map,
-      interpret_sampleReedSolomonPathStep _ _ _ false [false, true, false, false, false] [true]
+      interpret_sampleReedSolomonPathStep _ _ _ false rankSevenMask [true]
         (by decide)]
     dsimp only [Bind.bind, Pure.pure, Id.instMonad, ReedSolomonEncodedPath.extend]
     decide +kernel
   · decide +kernel
+
+private noncomputable def pairedRankSevenTrace (corrupt : Bool) :=
+  let check := reedSolomonEncodedOracleCheckOnTapePaired (0 : Fin 3) 1 2 7 rankSevenTable
+    (List.ofFn rankSevenWord) (false :: rankSevenMask) 1
+  let logRequest (q : Fin 3 × List Bool) : StateM (List (Fin 3 × List Bool)) (List Bool) :=
+    fun log => pure (if corrupt && q == (1, rankSevenProofAddress) then [true] else [], q :: log)
+  let oracle := OracleComp.sumHandler (fun n => pure (⟨0, Nat.zero_lt_succ n⟩ : Fin (n + 1)))
+    logRequest
+  (OracleComp.interpret oracle check).run []
+
+-- The off-graph address is read on both proof channels for the zero word. Corrupting the
+-- original proof's reply at that address causes rejection before any read on the shifted channel.
+example :
+    (pairedRankSevenTrace false).1 = true ∧
+    (1, rankSevenProofAddress) ∈ (pairedRankSevenTrace false).2 ∧
+    (2, rankSevenProofAddress) ∈ (pairedRankSevenTrace false).2 ∧
+    (pairedRankSevenTrace true).1 = false ∧
+    (1, rankSevenProofAddress) ∈ (pairedRankSevenTrace true).2 ∧
+    ((pairedRankSevenTrace true).2.any fun q => q.1 == 2) = false := by
+  decide +kernel
+
+-- Over GF(8) the terminal code has cutoff one. The data channel gives a constant word with
+-- an excess reply bit. The pair accepts at exponent zero and rejects at exponent one because
+-- the second check then sees X.
+example :
+    let table := BinaryField.powerMulTable [true, true, false, true]
+    let basis := [[true, false, false], [false, true, false], [false, false, true]]
+    let oracle := OracleComp.sumHandler (m := Id) (spec₁ := unifSpec)
+      (spec₂ := fun _ : Fin 3 × List Bool => List Bool) (fun n => ⟨0, Nat.zero_lt_succ n⟩)
+      (fun q : Fin 3 × List Bool => if q.1 = 0 then [true, false, false, true] else [])
+    let run : ℕ → Bool := fun exponent => OracleComp.interpret (m := Id) oracle
+      (reedSolomonEncodedOracleCheckOnTapePaired 0 1 2 3 table basis [] exponent)
+    run 0 = true ∧ run 1 = false := by
+  decide +kernel
 
 -- With a three-vector basis, the router uses only the first vector for the vertical map.
 -- At the second basis vector, the vertical coordinate is nonzero.
@@ -382,6 +423,43 @@ example :
     reedSolomonPathRequest table frames point =
       (true, [false, true] ++ rootLabel ++ [false, false] ++ childColumn ++ point) := by
   decide +kernel
+
+private def gf16Tail : List Bool := [true, true, false, false]
+
+private def gf16OneReply (overlong : Bool) : List Bool :=
+  if overlong then [true, false, false, false, true] else [true]
+
+-- Cutoff one over GF(16) tests the nonzero constant one and its shift X. Both an
+-- overlong data reply and a one-bit data reply extend to an accepting oracle.
+example (overlong : Bool) :
+    let B := BinaryField.modulusBasis gf16Tail
+    let parent := List.ofFn (BinaryField.fieldBits B ∘ B)
+    ∃ reply : Fin 3 × List Bool → List Bool,
+      (∀ addr, reply (0, addr) = gf16OneReply overlong) ∧
+      ∀ tape : List Bool, tape.length = 4 →
+        ProbComp.eval ((reedSolomonEncodedOracleCheckOnTapePaired 0 1 2 4
+          (BinaryField.powerMulTable (gf16Tail ++ [true])) parent tape 1).run
+          (fun q => pure (reply q))) = PMF.pure true := by
+  intro B parent
+  let F := AdjoinRoot (polyOfBits (gf16Tail ++ [true]))
+  have hcard : Nat.card F = 16 := by
+    rw [Nat.card_congr B.equivFun.toEquiv, Nat.card_fun, Nat.card_fin,
+      Nat.card_eq_fintype_card, ZMod.card]
+    rfl
+  have hmod : gf16Tail ++ [true] = BinaryField.modulusBits gf16Tail.length := by decide +kernel
+  have hp : (1 : Polynomial F).degree < (1 : WithBot ℕ) := Polynomial.degree_one_le.trans_lt
+    (by decide)
+  have hdecode (x : F) : BinaryField.fieldOfBits B (gf16OneReply overlong) =
+      (1 : Polynomial F).eval x := by
+    rw [Polynomial.eval_one, BinaryField.fieldOfBits_modulusBasis]
+    cases overlong <;>
+      simpa [gf16OneReply, gf16Tail] using map_one (AdjoinRoot.mk (polyOfBits (gf16Tail ++ [true])))
+  obtain ⟨reply, hdata, haccept⟩ := exists_proofs_canonicalPairedCheck_of_degree_lt
+    (tail := gf16Tail) (by decide) hmod (0 : Fin 3) 1 2 (by decide) (by decide) (by decide)
+    (cutoff := 1) (by rw [hcard]; decide) 1 hp (fun _ => gf16OneReply overlong) hdecode
+  refine ⟨reply, hdata, fun tape htape => ?_⟩
+  have h := haccept reply (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) tape htape
+  rwa [hcard] at h
 
 -- A row followed by a column keeps the branch tags and labels in root-to-cell order.
 example {w : ℕ} (B : Basis (Fin w) (ZMod 2) (BinaryField w))

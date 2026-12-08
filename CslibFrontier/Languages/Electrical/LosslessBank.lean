@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.SeriesBranchBounds
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Foster's reactance property for a parallel bank of lossless branches
@@ -150,17 +151,13 @@ private theorem denom_sign {L C : ℚ} {uLo : ℚ} {uHi : Option ℚ}
   simp only [gapOk, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, Option.any_eq_true]
     at h
   obtain ⟨⟨hL, hC⟩, h⟩ := h
-  have hLC : (0 : ℝ) < L * C := by exact_mod_cast mul_pos hL hC
   rcases h with ⟨u, hu, hu1⟩ | h1
   · left
     intro ω ⟨_, _, hω⟩
-    have := hω u hu
-    have hu1' : (u : ℝ) * (L * C) ≤ 1 := by exact_mod_cast hu1
-    nlinarith
+    cast_nlinarith only [mul_pos hL hC, hu1, hω u hu]
   · right
     intro ω ⟨_, hω, _⟩
-    have h1' : (1 : ℝ) ≤ uLo * (L * C) := by exact_mod_cast h1
-    nlinarith
+    cast_nlinarith only [mul_pos hL hC, h1, hω]
 
 /-- **Foster's monotonicity for one branch**: on a gap without its pole, the susceptance strictly
 increases. -/
@@ -227,12 +224,9 @@ theorem susceptance_neg {b : LosslessBranch} {uLo : ℚ} (h : b.gapOk uLo none =
   | seriesLC L C =>
     simp only [gapOk, Bool.and_eq_true, decide_eq_true_eq, Option.any_none, Bool.false_or] at h
     obtain ⟨⟨hL, hC⟩, h1⟩ := h
-    have hLC : (0 : ℝ) < L * C := by exact_mod_cast mul_pos hL hC
-    have hC' : (0 : ℝ) < C := by exact_mod_cast hC
-    have h1' : (1 : ℝ) ≤ uLo * (L * C) := by exact_mod_cast h1
     obtain ⟨hω0, hωu, -⟩ := hω
-    have hneg : 1 - (L : ℝ) * C * ω ^ 2 < 0 := by nlinarith
-    exact div_neg_of_pos_of_neg (mul_pos hC' hω0) hneg
+    exact div_neg_of_pos_of_neg (mul_pos (by exact_mod_cast hC) hω0)
+      (by cast_nlinarith only [mul_pos hL hC, h1, hωu])
 
 end LosslessBranch
 
@@ -299,12 +293,8 @@ theorem exists_antiresonance {bs : List LosslessBranch} {uLo : ℚ} {uHi : Optio
   have hab' : (a : ℝ) ≤ b := by exact_mod_cast hab
   have hmem : ∀ x : ℝ, (a : ℝ) ≤ x → x ≤ b → x ∈ gapSet uLo uHi := by
     intro x hax hxb
-    have ha0' : (0 : ℝ) < a := by exact_mod_cast ha0
-    have haLo' : (uLo : ℝ) < a * a := by exact_mod_cast haLo
-    refine ⟨ha0'.trans_le hax, by nlinarith, fun u hu => ?_⟩
-    have := hbHi u hu
-    have hbHi' : (b : ℝ) * b < u := by exact_mod_cast this
-    nlinarith
+    refine ⟨by cast_linarith only [ha0, hax], by cast_nlinarith only [ha0, haLo, hax],
+      fun u hu => by cast_nlinarith only [ha0, hax, hxb, hbHi u hu]⟩
   have hfa' : bankSusceptance bs a < 0 := by rw [bankSusceptance_ratCast]; exact_mod_cast hfa
   have hfb' : 0 < bankSusceptance bs b := by rw [bankSusceptance_ratCast]; exact_mod_cast hfb
   obtain ⟨ν, ⟨haν, hνb⟩, hν⟩ := intermediate_value_Icc hab'

@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -629,20 +630,16 @@ private theorem g2Relate_ro_comm {β : Type} (saltBits outBits : ℕ → ℕ) (�
       cases hsc : s.sim.simCommit with
       | none =>
         simp only [g2Relate, honestROEval, hf, hsc, hlook, Bool.false_and, Bool.false_eq_true,
-          ↓reduceIte, PMF.map, PMF.bind_bind, PMF.pure_bind, PMF.monad_bind_eq_bind,
-          PMF.monad_pure_eq_pure, Function.comp_apply]
-        rw [PMF.bind_comm]
-        exact congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _)
+          ↓reduceIte, PMF.map, pmf_norm]
+        pmf_swap
       | some h =>
         cases hso : s.sim.simOpen with
         | none =>
           simp only [g2Relate, honestROEval, hf, hsc, hso, hlook, Bool.false_and,
-            Bool.false_eq_true, ↓reduceIte, PMF.map, PMF.bind_bind, PMF.pure_bind,
-            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Function.comp_apply]
-          exact PMF.bind_comm _ _ _
+            Bool.false_eq_true, ↓reduceIte, PMF.map, pmf_norm]
+          pmf_swap
         | some o =>
-          simp only [g2Relate, honestROEval, hf, hsc, hso, hlook, PMF.map, PMF.bind_bind,
-            PMF.pure_bind, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Function.comp_apply]
+          simp only [g2Relate, honestROEval, hf, hsc, hso, hlook, PMF.map, pmf_norm]
 
 /-- A step that changes nothing in `G₂` preserves `g2Relate` when `G₁` gives the same answer
 and changes nothing in every state that `g2Relate` can give. -/
@@ -702,9 +699,8 @@ theorem g2_simulates_g1 {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) 
       case readCommit =>
         cases hsc : s.sim.simCommit <;>
           [have hso := hinv.simOpen_none_of_simCommit_none hf hsc; cases hso : s.sim.simOpen] <;>
-          simp only [g2Step, g2Relate, honestStep, hf, hsc, hso, PMF.map, PMF.bind_bind,
-            PMF.pure_bind, Function.comp_apply]
-        exact PMF.bind_comm _ _ _
+          simp only [g2Step, g2Relate, honestStep, hf, hsc, hso, PMF.map, pmf_norm]
+        pmf_swap
       case' readOpen => cases hop : ph.opened
       case' deliverCommit c | deliverOpen o =>
         cases hrec : s.sim.recState <;> rcases Decidable.em ((1 : Fin 2) ∈ C) with h1c | h1c
@@ -713,25 +709,22 @@ theorem g2_simulates_g1 {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) 
         rcases hso : s.sim.simOpen with _ | ⟨b', r⟩
         · cases hsc : s.sim.simCommit <;>
             simp only [g2Step, g2Relate, honestStep, hf, hop, hso, hsc, ↓reduceIte, PMF.map,
-              PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-          exact PMF.bind_comm _ _ _
+              pmf_norm]
+          pmf_swap
         · obtain ⟨rfl, h, hsc⟩ := hinv.simOpen_some hf hso
-          simp only [g2Step, g2Relate, honestStep, hf, hop, hso, hsc, ↓reduceIte,
-            PMF.pure_bind, PMF.pure_map]
+          simp only [g2Step, g2Relate, honestStep, hf, hop, hso, hsc, ↓reduceIte, pmf_norm]
       case deliverCommit.waiting.inr =>
         cases hsc : s.sim.simCommit with
         | some h =>
           by_cases hch : c = h <;> cases hso : s.sim.simOpen <;>
             simp only [g2Step, g2Relate, honestStep, h1c, hrec, hsc, hso, hch, hf, simRecToRO,
-              ↓reduceIte, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
+              ↓reduceIte, PMF.map, pmf_norm]
         | none =>
           simp only [g2Step, g2Relate, honestStep, h1c, hrec, hsc, hf, simRecToRO, ↓reduceIte,
-            PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-          rw [PMF.bind_comm]
-          refine congrArg (PMF.bind _) (funext fun h => ?_)
+            PMF.map, pmf_norm]
+          pmf_swap with h
           by_cases hch : c = h <;>
-            simp only [hch, ↓reduceIte, hinv.simOpen_none_of_simCommit_none hf hsc, PMF.bind_bind,
-              PMF.pure_bind, Function.comp_apply]
+            simp only [hch, ↓reduceIte, hinv.simOpen_none_of_simCommit_none hf hsc, pmf_norm]
       case deliverOpen.committed.inr.true hRec =>
         obtain ⟨hsc, hrd, -⟩ := hinv.committed hf hrec
         rcases hso : s.sim.simOpen with _ | ⟨b', r'⟩

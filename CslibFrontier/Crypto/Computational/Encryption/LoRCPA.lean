@@ -11,13 +11,11 @@ public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Languages.Probabilistic.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Adaptive multi-challenge left-or-right chosen-plaintext security
@@ -420,33 +418,10 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
     IsPPTOn input encLoRLoopState
       (fun a => lorRunOn valid encrypt adversary (security a) (pk a) (bit a)
         (count a) (initial a)) := by
-  let stepMidEnc := encProd (encProd input encLoRLoopState) (encChoiceOut encMsg)
-  have hfst := fst input encLoRLoopState
-  have hq1 := hfst.comp (fst (encProd input encLoRLoopState) (encChoiceOut encMsg))
-  have hquery : IsPPTOn (encProd input encLoRLoopState) (encChoiceOut encMsg)
-      (fun p => adversary.query (security p.1) p.2.1 p.2.2) :=
-    hadversary.query.preprocess ((hsecurity.comp hfst).prod (snd input encLoRLoopState))
   have hstep : IsPPTOn (encProd input encLoRLoopState) encLoRLoopState
       (fun p => lorStepOn valid encrypt adversary (security p.1) (pk p.1) (bit p.1) p.2) := by
-    have henc : IsPPTOn stepMidEnc encBits
-        (fun q => if valid (security q.1.1) (pk q.1.1)
-            (ChoiceOut.msg₀ q.2) (ChoiceOut.msg₁ q.2) then
-          encrypt (security q.1.1) (pk q.1.1)
-            (if bit q.1.1 then ChoiceOut.msg₁ q.2 else ChoiceOut.msg₀ q.2)
-        else pure []) :=
-      IsPPTOn.cond
-        (hvalid.comp (g := fun q : (α × (List Bool × List (List Bool))) × ChoiceOut Msg =>
-            (security q.1.1, pk q.1.1, ChoiceOut.msg₀ q.2, ChoiceOut.msg₁ q.2))
-          ((hsecurity.comp hq1).prod <| (hpk.comp hq1).prod <|
-            (fst _ encBits).comp (snd _ (encChoiceOut encMsg))))
-        (hencrypt.preprocess <| (hsecurity.comp hq1).prod <| (hpk.comp hq1).prod <|
-          ComputableInPolyTime.ite (hbit.comp hq1)
-            ((snd encMsg encMsg).comp ((fst _ encBits).comp (snd _ (encChoiceOut encMsg))))
-            ((fst encMsg encMsg).comp ((fst _ encBits).comp (snd _ (encChoiceOut encMsg)))))
-        (const []).isPPTOn
-    simpa only [lorStepOn, bind_pure_comp] using hquery.bind_with <|
-      henc.map_with (f := fun q c => (ChoiceOut.state q.2, c :: q.1.2.2)) <| by
-        dsimp only [stepMidEnc, encLoRLoopState, encChoiceOut]; fun_prop
+    have := hadversary.query
+    realize_ppt [lorStepOn, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, encLoRLoopState]
   obtain ⟨stBound, hstBound, hstLen⟩ := hadversary.state_growth
   obtain ⟨cm, dm, hmsgLen⟩ := hadversary.msg_length_le
   obtain ⟨ce, de, hencLen⟩ := hencrypt.length_le
@@ -539,14 +514,13 @@ theorem isPPTOn_lorDistinguisherOn {α : Type} {input : α ↪ List Bool}
     (hbit : ComputableInPolyTime bit input encBool) :
     IsPPTOn input encBool
       (fun a => lorDistinguisherOn valid encrypt Q adversary (bit a) (security a) (pk a)) := by
-  have hfst := fst input encBits
-  have hrun := isPPTOn_lorRunOn hvalid hencrypt hadversary (hsecurity.comp hfst)
-    (hpk.comp hfst) (hbit.comp hfst) (hQ.comp (hsecurity.comp hfst))
-    ((snd input encBits).prod (const []))
-  simpa only [lorDistinguisherOn] using
-    (hadversary.start.on.preprocess (hsecurity.prod hpk)).bind_with
-      (hrun.bind_with <| hadversary.guess.preprocess
-        (((hsecurity.comp hfst).comp (fst _ encLoRLoopState)).prod (snd _ encLoRLoopState)))
+  have := hadversary.start.on
+  have := hadversary.guess
+  have hrun := isPPTOn_lorRunOn hvalid hencrypt hadversary (input := encProd input encBits)
+    (security := fun p => security p.1) (pk := fun p => pk p.1) (bit := fun p => bit p.1)
+    (count := fun p => Q (security p.1)) (initial := fun p => (p.2, []))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [lorDistinguisherOn]
 
 /-- Parameterized uniform strict PPT certificate for the unrestricted `lorDistinguisher`. -/
 theorem isPPTOn_lorDistinguisher {α : Type} {input : α ↪ List Bool}
@@ -613,14 +587,8 @@ theorem isPPT_lorKeyDistinguisherOn {encMsg : Msg ↪ List Bool}
   have hdist : IsPPTOn (encProd (encProd encUnary encBits) encBool) encBool
       (fun p => lorDistinguisherOn valid encrypt Q adversary p.2 p.1.1 p.1.2) :=
     isPPTOn_lorDistinguisherOn hvalid hencrypt hQ hadversary
-      ((fst encUnary encBits).comp (fst _ encBool))
-      ((snd encUnary encBits).comp (fst _ encBool)) (snd _ encBool)
-  simpa only [IsPPT, lorKeyDistinguisherOn, bind_pure_comp] using
-    (isPPTOn_uniform_bool _).bind_with <|
-      hdist.map_with (f := fun p guess => guess ^^ p.2) <|
-        (of_finite (encIn := encProd encBool encBool) (encOut := encBool)
-          fun p : Bool × Bool => p.1 ^^ p.2).comp
-          ((snd _ encBool).prod ((snd _ encBool).comp (fst _ encBool)))
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [lorKeyDistinguisherOn]
 
 /-- The unrestricted hidden-bit reduction `lorKeyDistinguisher` is one uniform strict PPT
 distinguisher when encryption is strict PPT, `Q` is computable in polynomial time, and the adversary

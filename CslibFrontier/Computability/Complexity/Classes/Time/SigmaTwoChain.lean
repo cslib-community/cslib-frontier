@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwo
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
@@ -136,6 +136,12 @@ theorem leadingTrues_inO :
     ComputableInO leadingTrues encBits encUnary (fun v => (encBits v).length)
       (fun v => (encBits v).length) :=
   (ComputableInDegree.of_transducer leadingTruesT fun v => (leadingTruesT_run v).symm).inO_one
+
+/-- A run of `L` `true`s has `L` leading `true`s. -/
+theorem leadingTrues_replicate_true (L : ℕ) : leadingTrues (List.replicate L true) = L := by
+  induction L with
+  | zero => rfl
+  | succ L ih => simpa [List.replicate_succ, leadingTrues] using ih
 
 /-- A run of `i` `true`s followed by `false` has `i` leading `true`s. -/
 theorem leadingTrues_replicate_append (i : ℕ) (v : List Bool) :
@@ -338,12 +344,12 @@ private theorem add_two_mul_length_le_of_drop_frames {E : List Bool} {i : ℕ} {
     omega
 
 /-- At most as many words are framed in `E` as `E` has bits. -/
-private theorem length_frames_le (E : List Bool) : (frames E).length ≤ E.length := by
+theorem length_frames_le (E : List Bool) : (frames E).length ≤ E.length := by
   fun_induction frames E with
   | case1 => simp -- []
   | case2 E hE ih => -- undelimit E :: frames (dropDelimited E)
     have := length_dropDelimited_lt hE
-    rw [frames_of_ne_nil hE, List.length_cons]
+    rw [List.length_cons]
     omega
 
 /-! ### The cost of the verifiers -/
@@ -727,8 +733,7 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
         ((rF (u, delimit (eP (P a)) ++ (delimit (eS (f^[k] s₀)) ++ undelimit u))).drop j).take 1 =
           ((delimit w' ++ [true]).drop j).take 1 := by
       intro j hj
-      simp only [List.length_append, length_delimit, List.length_singleton] at hj
-      have hfit : k + j + 2 ≤ u.length := by omega
+      have hfit : k + j + 2 ≤ u.length := by enc_len at hj ⊢
       have hR : cvRest (eS s₀) u (pick k j u.length) = eS (f^[k] s₀) :: w' :: r := by
         rwa [cvRest, pick, leadingTrues_pickCert]
       have h := hall (pick k j u.length) (length_pick hfit) (leadingTrues_pickCert _ _ _)
@@ -843,8 +848,7 @@ theorem mem_SigmaTwoTIME_of_chain_of_mem_NTIME {π σ : Type} {eP : π ↪ List 
             simp [List.length_flatten]
           rw [hclock, Nat.mul_comm 16, Nat.mul_assoc]
           refine Nat.mul_le_mul_left _ ?_
-          simp only [length_encProd, encBits_apply]
-          omega)
+          enc_len)
         simpa only [encProd_apply, encBits_apply, hVy, encBool_apply] using h
       refine Bool.false_ne_true ((refuteTest_eq_false_iff.mpr ?_).symm.trans htest)
       dsimp only
@@ -858,8 +862,7 @@ theorem mem_SigmaTwoTIME_of_chain_of_mem_NTIME {π σ : Type} {eP : π ↪ List 
       fun u v hu _ _ _ ⟨r, hR⟩ => ?_⟩
     · have : D * t (enc a).length + D + 2 ≤ (C + D + 2) * t (enc a).length + (C + D + 2) := by
         nlinarith
-      simp only [length_encProd, encBits_apply, List.length_nil]
-      omega
+      enc_len
     obtain ⟨h8, h4⟩ := hthreshold ((threshold_mono (by omega)).trans hu)
     dsimp only at hR ⊢
     set f := fun s => next (P a, s) with hf

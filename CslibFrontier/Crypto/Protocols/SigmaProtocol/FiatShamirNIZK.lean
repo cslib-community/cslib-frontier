@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrSignature
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.Forking
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Presample
@@ -233,14 +234,15 @@ theorem fiatShamirNIZK_verify_of_prove [DecidableEq Y] [DecidableEq T] [Fintype 
     verified.1 = true := by
   simp only [fiatShamirNIZKProve, fiatShamirNIZKVerify, interpret_map, interpret_query,
     StateT.run_map, PMF.monad_map_eq_map, PMF.mem_support_map_iff] at hproved hverified
-  obtain ⟨r, hr, rfl⟩ := hproved
+  obtain ⟨⟨c, cache₁⟩, hr, rfl⟩ := hproved
   obtain ⟨r', hr', rfl⟩ := hverified
-  have hlookup := lookup_of_mem_support_oracle hr
-  change r' ∈ (oracle C (y, coins.1) r.2).support at hr'
+  dsimp only [oracle, StateT.run] at hr
+  have hlookup := (RandomOracle.mem_support_memoize_lookup _ _ hr).1
+  change r' ∈ (oracle C (y, coins.1) cache₁).support at hr'
   rw [oracle, memoize_of_some _ _ _ _ hlookup, PMF.monad_pure_eq_pure,
     PMF.mem_support_pure_iff] at hr'
   subst hr'
-  exact hP.accepts_of_mem_support_commit hxy hcoins r.1
+  exact hP.accepts_of_mem_support_commit hxy hcoins c
 
 /-- **Perfect completeness** of Fiat–Shamir NIZK proofs in the lazy random-oracle model
 ([BonehShoup2023], Section 20.3.3): for any `(x, y)` satisfying `R x y` and any initial cache

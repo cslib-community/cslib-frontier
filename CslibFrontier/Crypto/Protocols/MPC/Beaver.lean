@@ -14,6 +14,7 @@ public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -520,20 +521,8 @@ theorem one_le_add_advantage_tamperedOpening {p : ℕ} [NeZero p] (hp : 2 ≤ p)
   have h1 : Game.advantage (PMF.pure false) (PMF.pure true) = 1 := by
     rw [Game.advantage_pure_false_left]
     simp [Game.succProbability]
-  calc (1 : ℝ≥0)
-      = Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 0))
-          (tamperedOpeningTestOne p (tamperedOpeningReal p 1)) := by
-          rw [hreal0, hreal1, h1]
-    _ ≤ Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 0))
-          (tamperedOpeningTestOne p blindGuess) +
-        Game.advantage (tamperedOpeningTestOne p blindGuess)
-          (tamperedOpeningTestOne p (tamperedOpeningReal p 1)) :=
-          Game.advantage_triangle _ _ _
-    _ = Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 0))
-          (tamperedOpeningTestOne p blindGuess) +
-        Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 1))
-          (tamperedOpeningTestOne p blindGuess) := by
-          rw [Game.advantage_comm (tamperedOpeningTestOne p blindGuess)]
+  rw [← h1, ← hreal0, ← hreal1]
+  game_trans [tamperedOpeningTestOne p blindGuess] using [le_rfl, le_rfl]
 
 /-- Standalone hidden-bit game for `tamperedOpeningReal`: samples a uniform secret bit `b` for
 party `0`'s input `x ∈ {0, 1}`, runs `tamperedOpeningReal p x`, and tests whether the extracted
