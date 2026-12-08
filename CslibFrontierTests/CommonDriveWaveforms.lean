@@ -927,12 +927,39 @@ theorem esr_sampled_sub_le {T : ℝ} {w : ℕ → Fin 1 → ℝ} {x x' : ℝ →
   simp only [Fin.sum_univ_one, Fin.isValue, esr_abs_D_sub]
   nlinarith
 
-/-- The hypotheses of `esr_sampled_sub_le` hold together: with all drive words `0`, both circuits
-stay at rest. -/
-example (T : ℝ) : lcG.toSystem.IsSolutionOffCountable (LTISystem.zeroOrderHold T fun _ => 0)
-    (fun _ => 0) :=
-  ⟨continuousOn_const, ∅, countable_empty, fun t _ => by
-    simpa [LTISystem.zeroOrderHold] using hasDerivAt_const t (0 : Fin 2 → ℝ)⟩
+/-- A switching drive: no load current during the first clock period, then `1 mA`. -/
+noncomputable def stepDrive : ℕ → Fin 1 → ℝ := fun k _ => if k = 0 then 0 else 1 / 1000
+
+/-- The state from rest of a realization `G` under the held `stepDrive` with clock period `1`:
+the variation-of-constants curve. -/
+noncomputable def stepState (G : LTISystem (Fin 2) (Fin 1) (Fin 1)) (t : ℝ) : Fin 2 → ℝ :=
+  NormedSpace.exp (t • G.A) *ᵥ 0 + ∫ s in 0..t,
+    NormedSpace.exp ((t - s) • G.A) *ᵥ (G.B *ᵥ LTISystem.zeroOrderHold 1 stepDrive s)
+
+/-- The held `stepDrive` switches at the clock edge `1`: it is `0` on `[0, 1)` and already
+`1 mA` at `1`. -/
+example : LTISystem.zeroOrderHold 1 stepDrive (1 / 2) 0 = 0 ∧
+    LTISystem.zeroOrderHold 1 stepDrive 1 0 = 1 / 1000 := by
+  rw [LTISystem.zeroOrderHold_eq_of_mem_Ico one_pos _ (k := 0) ⟨by norm_num, by norm_num⟩,
+    LTISystem.zeroOrderHold_eq_of_mem_Ico one_pos _ (k := 1) ⟨by norm_num, by norm_num⟩]
+  simp [stepDrive]
+
+/-- **The hypotheses of `esr_sampled_sub_le` hold together** for a drive that switches: under the
+held `stepDrive` (clock period `1`, a `1 mA` step at the clock edge `1`), the
+variation-of-constants curves of both circuits from rest solve their state equations away from
+the clock edges (`LTISystem.isSolutionOffCountable_zeroOrderHold`), and the sampled bound applies
+to them. -/
+example {fs : ℝ} (hfs : 0 < fs) {t₀ : ℝ} (ht₀ : 0 ≤ t₀) (d : ℕ) :
+    ∑ k : Fin d, ((lcG.toSystem.C *ᵥ stepState lcG.toSystem (t₀ + k / fs) +
+          lcG.toSystem.D *ᵥ LTISystem.zeroOrderHold 1 stepDrive (t₀ + k / fs)) 0 -
+        (esrG.toSystem.C *ᵥ stepState esrG.toSystem (t₀ + k / fs) +
+          esrG.toSystem.D *ᵥ LTISystem.zeroOrderHold 1 stepDrive (t₀ + k / fs)) 0) ^ 2 ≤
+      d * ((1/1000 + 11607/524288) * (1 / 1000)) ^ 2 :=
+  esr_sampled_sub_le (x := stepState lcG.toSystem) (x' := stepState esrG.toSystem)
+    (lcG.toSystem.isSolutionOffCountable_zeroOrderHold 0 1 stepDrive)
+    (esrG.toSystem.isSolutionOffCountable_zeroOrderHold 0 1 stepDrive)
+    (by simp [stepState]) (by simp [stepState])
+    (fun k => by unfold stepDrive; split_ifs <;> norm_num) hfs ht₀ d
 
 /-- **The trace count for telling the board from its reference.** In `N` traces of one sample each,
 with the drive bounded by `W = 1 mA` and Gaussian noise of variance `v ≥ 10⁻⁶ V²` (`1 mV` rms) on

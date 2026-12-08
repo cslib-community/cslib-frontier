@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Analysis.ODE.Interconnection
 public import CslibFrontier.Foundations.Analysis.ODE.StateSpace
 import CslibFrontier.Foundations.Analysis.ODE.LinearFlow
+import CslibFrontier.Foundations.Analysis.ODE.PeakGain
 import Mathlib.Analysis.Calculus.FDeriv.WithLp
 import Mathlib.MeasureTheory.Function.Floor
 import Mathlib.MeasureTheory.Integral.DivergenceTheorem
@@ -33,16 +34,20 @@ sum of the two gains: the bound sees only what differs between the systems.
 ## Held inputs
 
 A digital drive is a **zero-order hold**: a DAC holds the word `w k` during the `k`-th clock
-period, `u s = w ⌊s / T⌋₊` (`LTISystem.zeroOrderHold`). Such an input jumps at the clock edges, so
-no state curve has a derivative there and the classical solutions of
+period `[k T, (k + 1) T)`, `T > 0`, so `u s = w ⌊s / T⌋₊` (`LTISystem.zeroOrderHold`,
+`LTISystem.zeroOrderHold_eq_of_mem_Ico`). Such an input jumps at the clock edges. Where `B` does
+not map the jump `w k - w (k - 1)` to `0`, the right-hand side `A x + B u` of the state equation
+jumps too, so no state curve has a derivative there and the classical solutions of
 `LTISystem.IsSolutionOn` do not exist. A solution is then a continuous state curve that solves
 the state equation away from a countable set of times, the clock edges
-(`LTISystem.IsSolutionOffCountable`). Its output has the same formula as for a continuous input
-(`LTISystem.IsSolutionOffCountable.output_eq`): the variation-of-constants formula holds for every
-input whose entries are interval integrable
-(`ContinuousLinearMap.eq_exp_smul_apply_add_integral_of_countable`), by the fundamental theorem of
+(`LTISystem.IsSolutionOffCountable`). For every initial state, the variation-of-constants curve
+is one (`LTISystem.isSolutionOffCountable_zeroOrderHold`). Conversely, every such solution is the
+variation-of-constants curve of its initial state on `[0, ∞)` when the entries of the input are
+interval integrable (`LTISystem.IsSolutionOffCountable.eq`,
+`ContinuousLinearMap.eq_exp_smul_apply_add_integral_of_countable`), by the fundamental theorem of
 calculus with a countable exceptional set
-(`MeasureTheory.integral_eq_of_hasDerivAt_off_countable_of_le`).
+(`MeasureTheory.integral_eq_of_hasDerivAt_off_countable_of_le`). Its output therefore has the
+same formula as for a continuous input (`LTISystem.IsSolutionOffCountable.output_eq`).
 
 ## Sampled traces
 
@@ -73,6 +78,9 @@ the bound applies to them with the kernel of the filtered difference.
 * `ContinuousLinearMap.eq_exp_smul_apply_add_integral_of_countable`: variation of constants for
   solutions away from a countable set, with an interval-integrable forcing.
 * `LTISystem.responseKernel_sub`: the kernel of the difference system is `h₁ - h₂`.
+* `LTISystem.isSolutionOffCountable_of_continuousAt`,
+  `LTISystem.isSolutionOffCountable_zeroOrderHold`: existence, for an input that is continuous
+  away from a countable set and for a held drive.
 * `LTISystem.IsSolutionOffCountable.output_eq`: the output formula.
 * `LTISystem.IsSolutionOffCountable.abs_output_sub_apply_le`: the pointwise bound.
 * `LTISystem.IsSolutionOffCountable.sum_sq_sampled_output_sub_le`: the sampled-trace bound for a
@@ -88,13 +96,6 @@ open Set Matrix MeasureTheory NormedSpace
 namespace ContinuousLinearMap
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [CompleteSpace E]
-
-private theorem exp_add_smul' (A : E →L[ℝ] E) (t s : ℝ) :
-    exp ((t + s) • A) = exp (t • A) * exp (s • A) := by
-  rw [add_smul]
-  exact exp_add_of_commute_of_mem_ball (𝕂 := ℝ) (((Commute.refl A).smul_left t).smul_right s)
-    ((expSeries_radius_eq_top ℝ (E →L[ℝ] E)).symm ▸ edist_lt_top _ _)
-    ((expSeries_radius_eq_top ℝ (E →L[ℝ] E)).symm ▸ edist_lt_top _ _)
 
 /-- **Variation of constants away from a countable set.** Let `x` be continuous on `[0, t]` and
 satisfy `ẋ s = A (x s) + f s` at every `s ∈ (0, t)` outside a countable set `C`, and let
@@ -121,15 +122,8 @@ theorem eq_exp_smul_apply_add_integral_of_countable (A : E →L[ℝ] E) {x f : �
   have hF := integral_eq_of_hasDerivAt_off_countable_of_le
     (fun τ => exp ((-τ) • A) (x τ)) _ ht hC
     (((hc.comp continuous_neg).continuousOn).clm_apply hx) hD hf
-  have key : exp (t • A) (∫ s in 0..t, exp ((-s) • A) (f s)) =
-      ∫ s in 0..t, exp ((t - s) • A) (f s) := by
-    rw [← (exp (t • A)).intervalIntegral_comp_comm hf]
-    simp only [sub_eq_add_neg, exp_add_smul' A t, mul_apply_eq_comp]
-  have hinv : exp (t • A) (exp ((-t) • A) (x t)) = x t := by
-    rw [← mul_apply_eq_comp, ← exp_add_smul', add_neg_cancel, zero_smul, exp_zero,
-      one_apply_eq_self]
-  rw [← key, hF, map_sub, hinv, neg_zero, zero_smul, exp_zero, one_apply_eq_self,
-    add_sub_cancel]
+  rw [exp_smul_apply_add_integral_eq A (x 0) hf, hF, neg_zero, zero_smul, exp_zero,
+    one_apply_eq_self, add_sub_cancel, exp_smul_apply_exp_neg_smul_apply]
 
 end ContinuousLinearMap
 
@@ -219,6 +213,27 @@ private theorem intervalIntegral_mulVec_apply {k : Type*} [Fintype k] {M : ℝ �
   exact intervalIntegral.integral_finsetSum fun j _ => (hu j).continuousOn_mul
     ((continuous_apply j).comp ((continuous_apply i).comp hM)).continuousOn
 
+omit [Fintype m] in
+/-- The flow times the input matrix, `s ↦ exp (g s • A) * B`, is continuous for continuous `g`. -/
+private theorem continuous_exp_smul_mul {g : ℝ → ℝ} (hg : Continuous g) :
+    Continuous fun s => exp (g s • S.A) * S.B :=
+  ((continuous_pi fun a => continuous_pi fun b => S.A.continuous_exp_smul_apply a b).comp
+    hg).matrix_mul continuous_const
+
+/-- In Euclidean coordinates, the forcing `s ↦ exp (-s • A) (B *ᵥ u s)` is interval integrable
+when the entries of `u` are. -/
+private theorem intervalIntegrable_exp_neg_smul_toLp {a b : ℝ}
+    (hu : ∀ j, IntervalIntegrable (fun s => u s j) volume a b) :
+    IntervalIntegrable (fun s => exp ((-s) • toEuclideanCLM (𝕜 := ℝ) S.A)
+      (WithLp.toLp 2 (S.B *ᵥ u s))) volume a b := by
+  have hexp : ∀ (τ : ℝ) (v : n → ℝ), exp (τ • toEuclideanCLM (𝕜 := ℝ) S.A) (WithLp.toLp 2 v) =
+      WithLp.toLp 2 (exp (τ • S.A) *ᵥ v) := fun τ v => by
+    rw [← ofLp_exp_smul_toEuclideanCLM_apply, WithLp.toLp_ofLp]
+  simp only [hexp, mulVec_mulVec]
+  have hi := intervalIntegrable_mulVec (continuous_exp_smul_mul (S := S) continuous_neg) hu
+  exact ⟨(EuclideanSpace.equiv n ℝ).symm.toContinuousLinearMap.integrable_comp hi.1,
+    (EuclideanSpace.equiv n ℝ).symm.toContinuousLinearMap.integrable_comp hi.2⟩
+
 /-- **The state formula.** If `x` solves the state equation of `S` away from a countable set and
 the entries of `u` are interval integrable on `[0, t]`, `t ≥ 0`, then
 `x t = exp (t • A) *ᵥ x 0 + ∫ s in 0..t, exp ((t - s) • A) *ᵥ (B *ᵥ u s)`. -/
@@ -226,44 +241,39 @@ theorem IsSolutionOffCountable.eq (hx : S.IsSolutionOffCountable u x) {t : ℝ} 
     (hu : ∀ j, IntervalIntegrable (fun s => u s j) volume 0 t) :
     x t = exp (t • S.A) *ᵥ x 0 + ∫ s in 0..t, exp ((t - s) • S.A) *ᵥ (S.B *ᵥ u s) := by
   obtain ⟨hc, C, hC, hd⟩ := hx
+  have h := congrArg WithLp.ofLp <|
+    (toEuclideanCLM (𝕜 := ℝ) S.A).eq_exp_smul_apply_add_integral_of_countable
+      (x := fun s => WithLp.toLp 2 (x s)) (f := fun s => WithLp.toLp 2 (S.B *ᵥ u s)) hC ht
+      ((PiLp.continuous_toLp 2 _).comp_continuousOn (hc.mono Icc_subset_Ici_self))
+      (fun s hs => by
+        rw [toEuclideanCLM_toLp, ← WithLp.toLp_add]
+        exact (PiLp.hasFDerivAt_toLp (𝕜 := ℝ) 2 (E := fun _ : n => ℝ) _).comp_hasDerivAt s
+          (hd s ⟨hs.1.1, hs.2⟩))
+      (intervalIntegrable_exp_neg_smul_toLp hu)
+  rwa [ofLp_variationOfConstants, WithLp.ofLp_toLp] at h
+
+variable (S) in
+/-- **Existence away from a countable set.** If the entries of `u` are interval integrable on
+every interval and `u` is continuous at every `t > 0` outside a countable set `C`, then for every
+initial state `x₀` the variation-of-constants curve
+`t ↦ exp (t • A) *ᵥ x₀ + ∫ s in 0..t, exp ((t - s) • A) *ᵥ (B *ᵥ u s)` solves the state equation
+of `S` away from `C`. -/
+theorem isSolutionOffCountable_of_continuousAt (x₀ : n → ℝ)
+    (hu : ∀ j a b, IntervalIntegrable (fun s => u s j) volume a b) {C : Set ℝ}
+    (hC : C.Countable) (hc : ∀ t ∈ Ioi 0 \ C, ContinuousAt u t) :
+    S.IsSolutionOffCountable u
+      (fun t => exp (t • S.A) *ᵥ x₀ + ∫ s in 0..t, exp ((t - s) • S.A) *ᵥ (S.B *ᵥ u s)) := by
   set L := toEuclideanCLM (𝕜 := ℝ) S.A
-  have hexp : ∀ (τ : ℝ) (v : n → ℝ),
-      exp (τ • L) (WithLp.toLp 2 v) = WithLp.toLp 2 (exp (τ • S.A) *ᵥ v) := fun τ v => by
-    rw [← ofLp_exp_smul_toEuclideanCLM_apply, WithLp.toLp_ofLp]
-  have hM : Continuous fun s : ℝ => exp ((-s) • S.A) * S.B := by
-    refine continuous_pi fun a => continuous_pi fun b => ?_
-    simp only [Matrix.mul_apply]
-    exact continuous_finsetSum _ fun l _ =>
-      ((Matrix.continuous_exp_smul_apply S.A a l).comp continuous_neg).mul continuous_const
-  have h := L.eq_exp_smul_apply_add_integral_of_countable (x := fun s => WithLp.toLp 2 (x s))
-    (f := fun s => WithLp.toLp 2 (S.B *ᵥ u s)) hC ht
-    ((PiLp.continuous_toLp 2 _).comp_continuousOn (hc.mono Icc_subset_Ici_self))
-    (fun s hs => by
-      have hd' := hd s ⟨hs.1.1, hs.2⟩
-      rw [show L (WithLp.toLp 2 (x s)) = WithLp.toLp 2 (S.A *ᵥ x s) from toEuclideanCLM_toLp _ _,
-        ← WithLp.toLp_add]
-      exact (PiLp.hasFDerivAt_toLp (𝕜 := ℝ) 2 (E := fun _ : n => ℝ) _).comp_hasDerivAt s hd')
-    (by
-      simp only [hexp, mulVec_mulVec]
-      have hi := intervalIntegrable_mulVec hM hu
-      exact ⟨(EuclideanSpace.equiv n ℝ).symm.toContinuousLinearMap.integrable_comp hi.1,
-        (EuclideanSpace.equiv n ℝ).symm.toContinuousLinearMap.integrable_comp hi.2⟩)
-  have h' := congrArg WithLp.ofLp h
-  simp only [hexp, WithLp.ofLp_add] at h'
-  rw [h']
-  congr 1
-  have hi : IntervalIntegrable (fun s => WithLp.toLp 2 (exp ((t - s) • S.A) *ᵥ (S.B *ᵥ u s)))
-      volume 0 t := by
-    have hN : Continuous fun s : ℝ => exp ((t - s) • S.A) * S.B := by
-      refine continuous_pi fun a => continuous_pi fun b => ?_
-      simp only [Matrix.mul_apply]
-      exact continuous_finsetSum _ fun l _ => ((Matrix.continuous_exp_smul_apply S.A a l).comp
-        (continuous_const.sub continuous_id)).mul continuous_const
-    simp only [mulVec_mulVec]
-    have hi := intervalIntegrable_mulVec hN hu
-    exact ⟨(EuclideanSpace.equiv n ℝ).symm.toContinuousLinearMap.integrable_comp hi.1,
-      (EuclideanSpace.equiv n ℝ).symm.toContinuousLinearMap.integrable_comp hi.2⟩
-  exact ((EuclideanSpace.equiv n ℝ).toContinuousLinearMap.intervalIntegral_comp_comm hi).symm
+  have hk : ∀ a b, IntervalIntegrable (fun s => exp ((-s) • L) (WithLp.toLp 2 (S.B *ᵥ u s)))
+      volume a b := fun a b => intervalIntegrable_exp_neg_smul_toLp fun j => hu j a b
+  simp only [← ofLp_variationOfConstants]
+  refine ⟨((PiLp.continuous_ofLp 2 _).comp
+    (L.continuous_exp_smul_apply_add_integral _ hk)).continuousOn, C, hC, fun t ht => ?_⟩
+  have h := (PiLp.hasFDerivAt_ofLp (𝕜 := ℝ) 2 (E := fun _ : n => ℝ) _).comp_hasDerivAt t
+    (L.hasDerivAt_exp_smul_apply_add_integral_of_continuousAt (WithLp.toLp 2 x₀) hk
+      ((PiLp.continuous_toLp 2 _).continuousAt.comp
+        ((continuous_const.matrix_mulVec continuous_id).continuousAt.comp (hc t ht))))
+  exact h
 
 variable [Fintype p]
 
@@ -275,12 +285,8 @@ theorem IsSolutionOffCountable.output_eq (hx : S.IsSolutionOffCountable u x) {t 
     (ht : 0 ≤ t) (hu : ∀ j, IntervalIntegrable (fun s => u s j) volume 0 t) :
     S.C *ᵥ x t + S.D *ᵥ u t = S.C *ᵥ (exp (t • S.A) *ᵥ x 0) + S.D *ᵥ u t +
       ∫ s in 0..t, S.responseKernel (t - s) *ᵥ u s := by
-  have hN : Continuous fun s : ℝ => exp ((t - s) • S.A) * S.B := by
-    refine continuous_pi fun a => continuous_pi fun b => ?_
-    simp only [Matrix.mul_apply]
-    exact continuous_finsetSum _ fun l _ => ((Matrix.continuous_exp_smul_apply S.A a l).comp
-      (continuous_const.sub continuous_id)).mul continuous_const
-  have hint := intervalIntegrable_mulVec hN hu
+  have hint := intervalIntegrable_mulVec
+    (continuous_exp_smul_mul (S := S) (g := fun s => t - s) (by fun_prop)) hu
   simp only [← mulVec_mulVec] at hint
   rw [hx.eq ht hu, mulVec_add, add_right_comm]
   congr 1
@@ -290,41 +296,22 @@ theorem IsSolutionOffCountable.output_eq (hx : S.IsSolutionOffCountable u x) {t 
 
 /-! ### The bound under a common input -/
 
-/-- **The convolution with a bounded integrable input.** If `g` is continuous with `|g|`
-integrable on `(0, ∞)`, and `u` is interval integrable on `[0, t]` with `|u s| ≤ U` there, then
-`|∫₀ᵗ g (t - s) u s ds| ≤ (∫₀^∞ |g τ| dτ) U`. -/
-private theorem abs_intervalIntegral_mul_le' {g v : ℝ → ℝ} {t U : ℝ} (ht : 0 ≤ t)
-    (hg : Continuous g) (hv : IntervalIntegrable v volume 0 t) (hU : ∀ s ∈ Icc 0 t, |v s| ≤ U)
-    (hi : IntegrableOn (fun τ => |g τ|) (Ioi 0)) :
-    |∫ s in 0..t, g (t - s) * v s| ≤ (∫ τ in Ioi 0, |g τ|) * U := by
-  have hU0 : 0 ≤ U := (abs_nonneg _).trans (hU 0 ⟨le_rfl, ht⟩)
-  have hc : Continuous fun s => g (t - s) := hg.comp (continuous_const.sub continuous_id)
-  calc |∫ s in 0..t, g (t - s) * v s| ≤ ∫ s in 0..t, |g (t - s) * v s| :=
-        intervalIntegral.abs_integral_le_integral_abs ht
-    _ ≤ ∫ s in 0..t, |g (t - s)| * U := by
-        refine intervalIntegral.integral_mono_on ht ?_ ?_ fun s hs => ?_
-        · exact (hv.continuousOn_mul hc.continuousOn).abs
-        · exact (hc.abs.mul continuous_const).intervalIntegrable _ _
-        · rw [abs_mul]
-          exact mul_le_mul_of_nonneg_left (hU s hs) (abs_nonneg _)
-    _ = (∫ τ in 0..t, |g τ|) * U := by
-        rw [intervalIntegral.integral_mul_const,
-          intervalIntegral.integral_comp_sub_left (fun τ => |g τ|), sub_self, sub_zero]
-    _ ≤ (∫ τ in Ioi 0, |g τ|) * U := by
-        refine mul_le_mul_of_nonneg_right ?_ hU0
-        rw [intervalIntegral.integral_of_le ht]
-        exact setIntegral_mono_set hi (Filter.Eventually.of_forall fun _ => abs_nonneg _)
-          Ioc_subset_Ioi_self.eventuallySubset
-
 variable {n₂ : Type*} [Fintype n₂] [DecidableEq n₂] {S₂ : LTISystem n₂ m p} {x₂ : ℝ → n₂ → ℝ}
 
 omit [Fintype p] in
-/-- **Waveform distance under a common input.** Let `x` and `x₂` solve the state equations of `S`
-and `S₂` from rest, away from countable sets, driven by the same input `u`, whose entries are
-interval integrable on `[0, t]` with `|u s j| ≤ U j` there. If every kernel difference
-`h τ i j - h₂ τ i j` is integrable on `(0, ∞)`, then the outputs at `i` and time `t ≥ 0` differ
-by at most `∑ⱼ (|D i j - D₂ i j| + ∫₀^∞ |h τ i j - h₂ τ i j| dτ) U j`. -/
-theorem IsSolutionOffCountable.abs_output_sub_apply_le [Finite p]
+/-- The system `S` with only its output `i`. -/
+private abbrev restrictOutput (S : LTISystem n m p) (i : p) : LTISystem n m Unit :=
+  { S with C := of fun _ => S.C i, D := of fun _ => S.D i }
+
+omit [Fintype m] [Fintype p] in
+private theorem responseKernel_restrictOutput (S : LTISystem n m p) (i : p) (τ : ℝ) (j : m) :
+    (S.restrictOutput i).responseKernel τ () j = S.responseKernel τ i j := by
+  simp [responseKernel_eq, Matrix.mul_apply]
+
+omit [Fintype p] in
+/-- **Waveform distance under a common input**, for finitely many outputs; see
+`LTISystem.IsSolutionOffCountable.abs_output_sub_apply_le`. -/
+private theorem IsSolutionOffCountable.abs_output_sub_apply_le_of_finite [Finite p]
     (hx : S.IsSolutionOffCountable u x) (hx₂ : S₂.IsSolutionOffCountable u x₂) (h₀ : x 0 = 0)
     (h₂₀ : x₂ 0 = 0) {t : ℝ} (ht : 0 ≤ t)
     (hu : ∀ j, IntervalIntegrable (fun s => u s j) volume 0 t) {U : m → ℝ}
@@ -359,26 +346,97 @@ theorem IsSolutionOffCountable.abs_output_sub_apply_le [Finite p]
   refine (abs_add_le _ _).trans ?_
   rw [add_mul, abs_mul]
   exact add_le_add (mul_le_mul_of_nonneg_left (hU t ⟨ht, le_rfl⟩ j) (abs_nonneg _))
-    (abs_intervalIntegral_mul_le' (g := fun τ => S.responseKernel τ i j - S₂.responseKernel τ i j)
-      ht ((S.continuous_responseKernel_apply i j).sub (S₂.continuous_responseKernel_apply i j))
+    (abs_intervalIntegral_mul_le (h := fun τ => S.responseKernel τ i j - S₂.responseKernel τ i j)
+      ht ((S.continuous_responseKernel_apply i j).sub
+        (S₂.continuous_responseKernel_apply i j)).continuousOn
       (hu j) (fun s hs => hU s hs j) (hi j).abs)
+
+omit [Fintype p] in
+/-- **Waveform distance under a common input.** Let `x` and `x₂` solve the state equations of `S`
+and `S₂` from rest, away from countable sets, driven by the same input `u`, whose entries are
+interval integrable on `[0, t]` with `|u s j| ≤ U j` there. If every kernel difference
+`h τ i j - h₂ τ i j` is integrable on `(0, ∞)`, then the outputs at `i` and time `t ≥ 0` differ
+by at most `∑ⱼ (|D i j - D₂ i j| + ∫₀^∞ |h τ i j - h₂ τ i j| dτ) U j`. -/
+theorem IsSolutionOffCountable.abs_output_sub_apply_le
+    (hx : S.IsSolutionOffCountable u x) (hx₂ : S₂.IsSolutionOffCountable u x₂) (h₀ : x 0 = 0)
+    (h₂₀ : x₂ 0 = 0) {t : ℝ} (ht : 0 ≤ t)
+    (hu : ∀ j, IntervalIntegrable (fun s => u s j) volume 0 t) {U : m → ℝ}
+    (hU : ∀ s ∈ Icc 0 t, ∀ j, |u s j| ≤ U j) (i : p)
+    (hi : ∀ j, IntegrableOn (fun τ => S.responseKernel τ i j - S₂.responseKernel τ i j)
+      (Ioi 0)) :
+    |(S.C *ᵥ x t + S.D *ᵥ u t) i - (S₂.C *ᵥ x₂ t + S₂.D *ᵥ u t) i| ≤
+      ∑ j, (|S.D i j - S₂.D i j| +
+        ∫ τ in Ioi 0, |S.responseKernel τ i j - S₂.responseKernel τ i j|) * U j := by
+  have h := abs_output_sub_apply_le_of_finite (S := S.restrictOutput i)
+    (S₂ := S₂.restrictOutput i) hx hx₂ h₀ h₂₀ ht hu hU ()
+    (by simpa only [responseKernel_restrictOutput] using hi)
+  simpa only [responseKernel_restrictOutput, of_apply, Pi.add_apply, mulVec] using h
 
 /-! ### Held drives and sampled traces -/
 
-/-- The **zero-order hold** of the drive words `w k : m → ℝ` with clock period `T`: during the
-`k`-th period `[k T, (k + 1) T)` the input is `w k`. -/
+/-- The **zero-order hold** of the drive words `w k : m → ℝ` with clock period `T`, the input
+`s ↦ w ⌊s / T⌋₊`. For `T > 0` it is `w k` during the `k`-th period `[k T, (k + 1) T)`
+(`LTISystem.zeroOrderHold_eq_of_mem_Ico`). For `T ≤ 0` it is `w 0` at every `s ≥ 0`, by the
+conventions `⌊r⌋₊ = 0` for `r ≤ 0` and `s / 0 = 0`. -/
 @[expose] noncomputable def zeroOrderHold (T : ℝ) (w : ℕ → m → ℝ) (s : ℝ) : m → ℝ := w ⌊s / T⌋₊
 
-omit [Fintype m] in
-/-- Every entry of a held drive with bounded words is interval integrable. -/
-private theorem intervalIntegrable_zeroOrderHold {T : ℝ} {w : ℕ → m → ℝ} {j : m} {W : ℝ}
-    (hW : ∀ k, |w k j| ≤ W) (a b : ℝ) :
+omit [Fintype m] [Fintype p] in
+/-- **The held word.** For `T > 0`, during the `k`-th clock period `[k T, (k + 1) T)` the held
+drive is `w k`; at the clock edge `k T` it already holds the new word. -/
+theorem zeroOrderHold_eq_of_mem_Ico {T : ℝ} (hT : 0 < T) (w : ℕ → m → ℝ) {k : ℕ} {s : ℝ}
+    (hs : s ∈ Ico (k * T) ((k + 1) * T)) : zeroOrderHold T w s = w k := by
+  have h0 : 0 ≤ s / T := div_nonneg ((by positivity : (0 : ℝ) ≤ k * T).trans hs.1) hT.le
+  rw [zeroOrderHold, (Nat.floor_eq_iff h0).2 ⟨(le_div_iff₀ hT).2 hs.1, (div_lt_iff₀ hT).2 hs.2⟩]
+
+omit [Fintype m] [Fintype p] in
+/-- Every entry of a held drive is interval integrable: on `[a, b]` it takes only the finitely
+many values `w k j` with `k ≤ ⌊(|a| + |b|) / |T|⌋₊`. -/
+theorem intervalIntegrable_zeroOrderHold (T : ℝ) (w : ℕ → m → ℝ) (j : m) (a b : ℝ) :
     IntervalIntegrable (fun s => zeroOrderHold T w s j) volume a b := by
-  refine IntervalIntegrable.mono_fun' (g := fun _ => W) intervalIntegrable_const ?_
-    (Filter.Eventually.of_forall fun s => ?_)
+  set K := ⌊(|a| + |b|) / |T|⌋₊
+  refine IntervalIntegrable.mono_fun' (g := fun _ => ∑ k ∈ Finset.range (K + 1), |w k j|)
+    intervalIntegrable_const ?_ ((ae_restrict_mem measurableSet_uIoc).mono fun s hs => ?_)
   · exact ((measurable_from_nat (f := fun k => w k j)).comp
       (Nat.measurable_floor.comp (measurable_id.div_const T))).aestronglyMeasurable
-  · exact (Real.norm_eq_abs _).trans_le (hW _)
+  have hs' : |s| ≤ |a| + |b| := by
+    rcases le_total a b with h | h
+    · rw [uIoc_of_le h] at hs
+      exact abs_le.2 ⟨by linarith [neg_abs_le a, abs_nonneg b, hs.1],
+        by linarith [le_abs_self b, abs_nonneg a, hs.2]⟩
+    · rw [uIoc_of_ge h] at hs
+      exact abs_le.2 ⟨by linarith [neg_abs_le b, abs_nonneg a, hs.1],
+        by linarith [le_abs_self a, abs_nonneg b, hs.2]⟩
+  have hk : ⌊s / T⌋₊ < K + 1 := Nat.lt_succ_of_le <| Nat.floor_le_floor <|
+    (le_abs_self _).trans (by rw [abs_div]; exact div_le_div_of_nonneg_right hs' (abs_nonneg T))
+  exact (Real.norm_eq_abs _).trans_le (Finset.single_le_sum (f := fun k => |w k j|)
+    (fun _ _ => abs_nonneg _) (Finset.mem_range.2 hk))
+
+omit [Fintype m] [Fintype p] in
+/-- Away from the clock edges `k T`, a held drive is locally constant, hence continuous. -/
+private theorem continuousAt_zeroOrderHold {T : ℝ} (w : ℕ → m → ℝ) {t : ℝ}
+    (ht : t ∈ Ioi 0 \ range fun k : ℕ => (k : ℝ) * T) : ContinuousAt (zeroOrderHold T w) t := by
+  rcases le_or_gt T 0 with hT | hT
+  · refine continuousAt_const.congr (f := fun _ => w 0) ?_
+    filter_upwards [Ioi_mem_nhds ht.1] with s hs
+    rw [zeroOrderHold, Nat.floor_of_nonpos (div_nonpos_iff.2 (Or.inl ⟨le_of_lt hs, hT⟩))]
+  · set k := ⌊t / T⌋₊
+    have hk : t ∈ Ico (k * T) ((k + 1) * T) :=
+      ⟨(le_div_iff₀ hT).1 (Nat.floor_le (div_nonneg (le_of_lt ht.1) hT.le)),
+        (div_lt_iff₀ hT).1 (Nat.lt_floor_add_one _)⟩
+    refine continuousAt_const.congr (f := fun _ => w k) ?_
+    filter_upwards [Ioo_mem_nhds (hk.1.lt_of_ne fun h => ht.2 ⟨k, h⟩) hk.2] with s hs
+    exact (zeroOrderHold_eq_of_mem_Ico hT w (Ioo_subset_Ico_self hs)).symm
+
+omit [Fintype p] in
+variable (S) in
+/-- **Existence for a held drive.** For every clock period `T`, drive words `w` and initial state
+`x₀`, the variation-of-constants curve solves the state equation of `S` for the held drive
+`zeroOrderHold T w` away from the clock edges `k T`, with value `x₀` at `0`. -/
+theorem isSolutionOffCountable_zeroOrderHold (x₀ : n → ℝ) (T : ℝ) (w : ℕ → m → ℝ) :
+    S.IsSolutionOffCountable (zeroOrderHold T w) (fun t => exp (t • S.A) *ᵥ x₀ +
+      ∫ s in 0..t, exp ((t - s) • S.A) *ᵥ (S.B *ᵥ zeroOrderHold T w s)) :=
+  isSolutionOffCountable_of_continuousAt S x₀ (intervalIntegrable_zeroOrderHold T w)
+    (countable_range _) fun _ => continuousAt_zeroOrderHold w
 
 omit [Fintype p] in
 /-- **Sampled waveform distance under a common held drive.** Two systems `S`, `S₂` start from rest
@@ -389,7 +447,7 @@ edges). If the kernel differences at `i` are integrable on `(0, ∞)` and
 at rate `fs > 0` at the `d` times `t₀ + k / fs` from `t₀ ≥ 0`, differ by at most `d ε²` in
 squared Euclidean norm. This is the hypothesis of
 `Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le` with `a = √d ε`. -/
-theorem IsSolutionOffCountable.sum_sq_sampled_output_sub_le [Finite p] {T : ℝ} {w : ℕ → m → ℝ}
+theorem IsSolutionOffCountable.sum_sq_sampled_output_sub_le {T : ℝ} {w : ℕ → m → ℝ}
     (hx : S.IsSolutionOffCountable (zeroOrderHold T w) x)
     (hx₂ : S₂.IsSolutionOffCountable (zeroOrderHold T w) x₂) (h₀ : x 0 = 0) (h₂₀ : x₂ 0 = 0)
     {W : m → ℝ} (hW : ∀ k j, |w k j| ≤ W j) (i : p)
@@ -404,7 +462,7 @@ theorem IsSolutionOffCountable.sum_sq_sampled_output_sub_le [Finite p] {T : ℝ}
   have hk : ∀ k : Fin d, |(S.C *ᵥ x (t₀ + k / fs) + S.D *ᵥ zeroOrderHold T w (t₀ + k / fs)) i -
       (S₂.C *ᵥ x₂ (t₀ + k / fs) + S₂.D *ᵥ zeroOrderHold T w (t₀ + k / fs)) i| ≤ ε := fun k =>
     (hx.abs_output_sub_apply_le hx₂ h₀ h₂₀ (by positivity)
-      (fun j => intervalIntegrable_zeroOrderHold (fun k => hW k j) _ _)
+      (fun j => intervalIntegrable_zeroOrderHold T w j _ _)
       (fun s _ j => hW _ j) i hi).trans hε
   calc _ ≤ ∑ _k : Fin d, ε ^ 2 := Finset.sum_le_sum fun k _ => sq_le_sq' (abs_le.1 (hk k)).1
         (abs_le.1 (hk k)).2
