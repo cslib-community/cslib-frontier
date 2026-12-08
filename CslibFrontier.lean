@@ -6989,6 +6989,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters.Ex
 public import CslibFrontier.DataStructure.AVLTree.Erase
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.UniformProbing
 public import CslibFrontier.Probability.MarkovChain.PathCoupling
+public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Evaluation
 public import CslibFrontier.GameTheory.Mechanism.BulowKlemperer
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet.Exact

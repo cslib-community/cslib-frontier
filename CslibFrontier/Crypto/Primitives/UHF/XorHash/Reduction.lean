@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.PRF
+public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -78,6 +79,36 @@ position as in the word-oracle evaluator. On valid messages no truncation or pad
     (fun (block, i) => table (xorHashTaggedWord ℓ (List.ofFn block) i.val))
     ⟨(m.take ℓ).map (BitString.ofList blockWidth), by
       simpa only [List.length_map] using List.length_take_le ℓ m⟩
+
+/-- On complete blocks, the table digest is the word XOR of the position-tagged replies.
+The list XOR reads every reply at the declared width. -/
+theorem ofFn_xorHashWordFromTable_eq_listXor {ℓ blockWidth width : ℕ}
+    {blocks : List (List Bool)}
+    (hblocks : ∀ block ∈ blocks.take ℓ, block.length = blockWidth)
+    (reply : List Bool → List Bool) :
+    List.ofFn (xorHashWordFromTable ℓ blockWidth
+      (fun q => BitString.ofList width (reply q)) blocks) =
+      BitString.listXor width ((blocks.take ℓ).zipIdx.map
+        fun (block, i) => reply (xorHashTaggedWord ℓ block i)) := by
+  let capped := blocks.take ℓ
+  let packed : {xs : List (BitString blockWidth) // xs.length ≤ ℓ} :=
+    ⟨capped.map (BitString.ofList blockWidth), by
+      simpa only [List.length_map] using List.length_take_le ℓ blocks⟩
+  let replies := capped.zipIdx.map fun (block, i) => reply (xorHashTaggedWord ℓ block i)
+  change List.ofFn (xorHash (fun (block, i) =>
+    BitString.ofList width (reply (xorHashTaggedWord ℓ (List.ofFn block) i.val))) packed) =
+      BitString.listXor width replies
+  rw [← List.ofFn_getElem (xs := replies), BitString.listXor_eq_ofFn_sum]
+  apply congrArg List.ofFn
+  unfold xorHash
+  have hlen : packed.val.length = replies.length := by simp [packed, replies]
+  refine Fintype.sum_equiv (finCongr hlen) _ _ fun i => ?_
+  have hi : i.val < capped.length := by simpa [packed] using i.isLt
+  have hwidth := hblocks (capped[i.val]'hi) (List.getElem_mem hi)
+  change BitString.ofList width
+    (reply (xorHashTaggedWord ℓ (List.ofFn packed.val[i.val]) i.val)) = _
+  simp only [packed, List.getElem_map, BitString.ofFn_ofList hwidth, replies, List.getElem_zipIdx,
+    Nat.zero_add, finCongr_apply, Fin.val_cast]
 
 /-- Instantiate XOR-hash with a word PRF whose input width is the block cap plus the block
 width. The security parameter fixes the private key width and all other dimensions. -/
