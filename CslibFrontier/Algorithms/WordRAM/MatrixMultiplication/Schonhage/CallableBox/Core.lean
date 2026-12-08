@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Program
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.ThinWidth
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Actual translated box-product execution
@@ -92,21 +93,17 @@ theorem exec_core {W b m t N : ℕ}
   rw [htwo] at hp
   obtain ⟨y, hy, ymatch, yframe⟩ := MemoryWindow.execWithin hp
     (BoxProduct.not_readsWidth true) sbound smatch (setup_fits hfit).1
-    (hfit.of_le (by
-      change b + windowSize N qs.length ≤ _
-      omega))
-  have hI : Fits W (QueriedProduct.inputEnd m N qs.length + 1) := by
-    have hlen := hi'.2 0
-    change (Data.init (BoxProduct.input true (21 * m) t X Y qs) : Data 160).mem 0 < _ at hlen
-    rw [Data.init_mem_zero, BoxProduct.input_length] at hlen
-    exact hfit.of_le (by change _ ≤ b + 4 * (2 ^ sourceWidth N qs.length) + 1024; omega)
+    (by dsimp only [windowSize] at hfit; fits)
+  have hlen : QueriedProduct.inputEnd m N qs.length < windowSize N qs.length := by
+    simpa only [Fits, windowSize, State.init, Data.init_mem_zero, BoxProduct.input_length] using
+      hi'.2 0
   have yI : y.regs Reg.inputSize = QueriedProduct.inputEnd m N qs.length :=
     (ymatch.regs _).trans pp.inputSize
   refine WP.exists_execWithin ?_
   unfold core includeThreshold
   wram_call hs
   wram_call hy
-  wram_exec [yI, hI]
+  wram_exec (disch := first | fits | omega) [yI]
   wram_simp [(ymatch.regs QueriedProduct.Reg.queryCount).trans pp.queryCount,
     (ymatch.regs QueriedProduct.Reg.output).trans pp.output]
   refine ⟨by unfold coreTime; omega, ymatch.base_eq, ymatch.modulus_eq,

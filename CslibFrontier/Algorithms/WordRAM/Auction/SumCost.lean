@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.ListOutput
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import Mathlib.Algebra.BigOperators.Fin
 
@@ -172,12 +173,10 @@ theorem sumScaledCostProg_spec {w : ℕ} (inst : Instance) (ws : AuctionWS)
       have hacc_next_le : st.acc + C_unsc (i₀, j₀) ≤ (st.idx + 1) * (2 * ws.M) := by
         rw [Nat.add_mul, one_mul]
         exact Nat.add_le_add hacc_le (hC_unsc_le (i₀, j₀))
-      have hacc_fit : Fits w (st.acc + C_unsc (i₀, j₀)) := by
-        have hle_max : st.acc + C_unsc (i₀, j₀) ≤ 2 * (inst.n * inst.maxMag) :=
-          hacc_next_le.trans ((Nat.mul_le_mul hk' (Nat.mul_le_mul_left 2 hM_le)).trans_eq (by ring))
-        exact hw.of_le (by omega)
       refine ⟨⟨by region_omega, by region_omega, by region_omega, by rw [hj_mem]; region_omega,
-        by region_omega, by simpa only [hc_mem, hdiv] using hacc_fit⟩, ?_⟩
+        by region_omega, by
+          rw [hc_mem, hdiv]
+          fits [Nat.mul_le_mul hk' (Nat.mul_le_mul_left 2 hM_le)]⟩, ?_⟩
       unfold sumScaledStep
       framed_walk
       dsimp only
@@ -200,12 +199,11 @@ theorem sumScaledCostProg_spec {w : ℕ} (inst : Instance) (ws : AuctionWS)
     push_cast
     ring
   have hnM : ws.n * ws.M ≤ inst.n * inst.maxMag := hn ▸ Nat.mul_le_mul_left _ hM_le
-  have hf2 : Fits w 2 := hw.of_le (by dsimp [Instance.wordBound]; omega)
   have hsafe_prog : SumScaledCostSafe w ws s₀ := by
     rw [SumScaledCostSafe, ← hres]
-    exact ⟨hsafe_it, hf2.of_le (by decide), hf2, hw.of_le (by omega),
-      fun hlt => ⟨hlt.le, hw.of_le (by omega), hw.of_le (by omega)⟩,
-      fun hlt => ⟨le_of_not_gt hlt, hw.of_le (by omega)⟩⟩
+    unfold Instance.wordBound at hw
+    exact ⟨hsafe_it, by fits, by fits, by fits,
+      fun hlt => ⟨hlt.le, by fits, by fits⟩, fun hlt => ⟨le_of_not_gt hlt, by fits⟩⟩
   have hft : Memory.FramedTriple w s₀ (sumScaledCostProg ws) (2 * inst.n) ∅
       fun r _ => r = inst.encodedMinCost := by
     unfold sumScaledCostProg
