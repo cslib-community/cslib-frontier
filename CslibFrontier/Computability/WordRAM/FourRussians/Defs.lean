@@ -11,9 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.Time
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Computability.WordRAM.Width
-import CslibFrontier.Foundations.Data.Nat.PowClog
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.Positivity
@@ -34,9 +31,8 @@ predicates or implicit `w = O(log n)` assumptions.
   `Cslib.WordRAM.FourRussians.cappedSimulatesExtend`,
   `Cslib.WordRAM.FourRussians.cappedSimulatesCapped`: fixed-family `BitOp` basis extension and
   runtime input-width cap morphisms/simulations.
-* `Cslib.WordRAM.FourRussians.CompatibleAt`, `Cslib.WordRAM.FourRussians.LookupTableCompatible`,
-  `Cslib.WordRAM.FourRussians.packSmallConfig`: `n`-free single-exponent compatibility predicate
-  and small-configuration packing adapter.
+* `Cslib.WordRAM.FourRussians.CompatibleAt`, `Cslib.WordRAM.FourRussians.LookupTableCompatible`:
+  `n`-free single-exponent compatibility predicate.
 * `Cslib.WordRAM.FourRussians.LookupTableFriendly`,
   `Cslib.WordRAM.FourRussians.NonAdaptiveFriendly`: adaptive and 1-round parallel fixed-family
   sub-table reducibility predicates.
@@ -47,9 +43,8 @@ predicates or implicit `w = O(log n)` assumptions.
   `Cslib.WordRAM.FourRussians.prefixIndex_injective`: bounds and injectivity of `prefixIndex`.
 * `Cslib.WordRAM.FourRussians.lookupTableCompatible_iff_bounds`,
   `Cslib.WordRAM.FourRussians.LookupTableCompatible.of_exact`,
-  `Cslib.WordRAM.FourRussians.LookupTableCompatible.of_polyTime`,
-  `Cslib.WordRAM.FourRussians.LookupTableCompatible.of_smallConfig`: equivalence and
-  constructors for `LookupTableCompatible`.
+  `Cslib.WordRAM.FourRussians.LookupTableCompatible.of_polyTime`: equivalence and constructors for
+  `LookupTableCompatible`.
 * `Cslib.WordRAM.FourRussians.NonAdaptiveFriendly.toLookupTableFriendly`: sequential lowering of
   1-round parallel queries into `LookupTableFriendly`.
 * `Cslib.WordRAM.FourRussians.LookupTableCompatible.atCap`,
@@ -338,32 +333,39 @@ theorem LookupTableCompatible.output_lt {f : BitOp} (hf : LookupTableCompatible 
 -/
 theorem lookupTableCompatible_iff_bounds {f : BitOp} :
     LookupTableCompatible f ↔
-      ∃ (a c d r : ℕ) (p : Program .standard r), 2 ≤ d ∧ ¬p.ReadsWidth ∧
+      ∃ (a c d r : ℕ) (p : Program .standard r), ¬p.ReadsWidth ∧
         ∀ k (x : Fin (2 ^ k)), f k x < 2 ^ (a * (k + 1)) ∧
           ∃ t ≤ 2 ^ (c * (k + 1)),
             Executes (d * (k + 1)) p (.init [k, x.val]) (f k x) t := by
   constructor
   · rintro ⟨c, hc, r, p, hnw, hrun⟩
-    exact ⟨c, c, c, r, p, hc, hnw, fun k x =>
+    exact ⟨c, c, c, r, p, hnw, fun k x =>
       ⟨CompatibleAt.output_lt ⟨hc, r, p, hnw, hrun⟩ k x, hrun k x⟩⟩
-  · rintro ⟨_, c₀, d, r, p, hd, hnw, hrun⟩
-    refine ⟨max c₀ d, le_trans hd (le_max_right _ _), r, p, hnw, fun k x => ?_⟩
+  · rintro ⟨_, c₀, d, r, p, hnw, hrun⟩
+    refine ⟨max 2 (max c₀ d), le_max_left _ _, r, p, hnw, fun k x => ?_⟩
     obtain ⟨_, t, ht, hex⟩ := hrun k x
-    exact ⟨t, ht.trans (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ (le_max_left _ _))),
-      hex.mono_width hnw (Nat.mul_le_mul_right _ (le_max_right _ _))⟩
+    exact ⟨t, ht.trans (Nat.pow_le_pow_right two_pos
+        (Nat.mul_le_mul_right _ (le_max_of_le_right (le_max_left _ _)))),
+      hex.mono_width hnw
+        (Nat.mul_le_mul_right _ (le_max_of_le_right (le_max_right _ _)))⟩
 
 /-- Build `LookupTableCompatible` from a structured `Code .exact` program running in at most
 `2 ^ (c * (k + 1)) - 1` steps. -/
 theorem LookupTableCompatible.of_exact {f : BitOp} {c r : ℕ} (p : Code .exact r)
-    (out : Fin r) (hc : 2 ≤ c) (hnw : ¬p.ReadsWidth)
+    (out : Fin r) (hnw : ¬p.ReadsWidth)
     (he : ∀ k (x : Fin (2 ^ k)),
       ∃ y, ExecWithin (c * (k + 1)) p (.init [k, x.val]) y (2 ^ (c * (k + 1)) - 1) ∧
         y.regs out = f k x) : LookupTableCompatible f := by
   let p' : Code .standard r := p.mapSimulates .exactStandard
   have hnw' : ¬p'.ReadsWidth := fun h => hnw (Code.readsWidth_of_mapSimulates .exactStandard h)
-  refine ⟨c, hc, r, p'.program out, Code.not_readsWidth_program hnw' out, fun k x => ?_⟩
+  have hnwP : ¬(p'.program out).ReadsWidth := Code.not_readsWidth_program hnw' out
+  refine ⟨max c 2, le_max_right _ _, r, p'.program out, hnwP, fun k x => ?_⟩
   obtain ⟨y, ⟨n, hn, hex⟩, hreg⟩ := he k x
-  refine ⟨n + 1, ?_, hreg ▸ (hex.mapSimulates .exactStandard).executes out⟩
+  have hex' := ((hex.mapSimulates .exactStandard).executes out).mono_width hnwP
+    (Nat.mul_le_mul_right _ (le_max_left c 2))
+  refine ⟨n + 1, ?_, hreg ▸ hex'⟩
+  have hpow : 2 ^ (c * (k + 1)) ≤ 2 ^ (max c 2 * (k + 1)) :=
+    Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ (le_max_left _ _))
   have hpos : 0 < 2 ^ (c * (k + 1)) := Nat.two_pow_pos _
   omega
 
@@ -371,13 +373,13 @@ theorem LookupTableCompatible.of_exact {f : BitOp} {c r : ℕ} (p : Code .exact 
 program. -/
 theorem LookupTableCompatible.of_polyTime {f : BitOp} {T : ℕ → ℕ}
     (hT : PolynomiallyBounded T) {d r : ℕ} (p : Program .standard r)
-    (hd : 2 ≤ d) (hnw : ¬p.ReadsWidth)
+    (hnw : ¬p.ReadsWidth)
     (he : ∀ k (x : Fin (2 ^ k)),
       ∃ t ≤ T k, Executes (d * (k + 1)) p (.init [k, x.val]) (f k x) t) :
     LookupTableCompatible f := by
   obtain ⟨c₀, deg, hpoly⟩ := polynomiallyBounded_iff_le.mp hT
-  let c := max d (c₀ + deg)
-  refine ⟨c, hd.trans (le_max_left _ _), r, p, hnw, fun k x => ?_⟩
+  let c := max 2 (max d (c₀ + deg))
+  refine ⟨c, le_max_left _ _, r, p, hnw, fun k x => ?_⟩
   obtain ⟨t, ht, hex⟩ := he k x
   have hc0 : c₀ ≤ 2 ^ c₀ := Nat.lt_two_pow_self.le
   have hk1 : k + 1 ≤ 2 ^ (k + 1) := Nat.lt_two_pow_self.le
@@ -387,404 +389,10 @@ theorem LookupTableCompatible.of_polyTime {f : BitOp} {T : ℕ → ℕ}
     _ = 2 ^ (c₀ + deg * (k + 1)) := by rw [← pow_mul, ← pow_add, Nat.mul_comm]
     _ ≤ 2 ^ (c * (k + 1)) := Nat.pow_le_pow_right two_pos (by
       have h1 : c₀ ≤ c₀ * (k + 1) := Nat.le_mul_of_pos_right c₀ (Nat.succ_pos k)
-      have h2 : c₀ + deg ≤ c := le_max_right _ _
+      have h2 : c₀ + deg ≤ c := le_max_of_le_right (le_max_right _ _)
       nlinarith)
-  exact ⟨t, ht.trans hpow, hex.mono_width hnw (Nat.mul_le_mul_right _ (le_max_left _ _))⟩
-
-/-! ## Small-configuration packing (`packSmallConfig`) -/
-
-/-- Pack `(b, cfg, x)` into a single `BitOp` input using `l = Nat.clog 2 (k' + 1)` low bits to
-encode `b`, the next `b` bits for `cfg : Fin (2 ^ b)`, and the upper `k' - l - b` bits for
-`x : Fin (2 ^ (k' - l - b))`. Out-of-range encodings return `0`. -/
-@[expose] def packSmallConfig (f : (b k : ℕ) → Fin (2 ^ b) → Fin (2 ^ k) → ℕ) : BitOp :=
-  fun k' z =>
-    let l := Nat.clog 2 (k' + 1)
-    let b := z.val % 2 ^ l
-    if h : l + b ≤ k' then
-      f b (k' - l - b)
-        ⟨(z.val / 2 ^ l) % 2 ^ b, Nat.mod_lt _ (Nat.two_pow_pos b)⟩
-        ⟨z.val / 2 ^ (l + b), (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)).mpr (by
-          rw [← pow_add, show k' - l - b + (l + b) = k' by omega]
-          exact z.isLt)⟩
-    else 0
-
-private def scSetupCode (r : ℕ) : Code .standard (r + 13) :=
-  let rK : Fin (r + 13) := Fin.natAdd r 0
-  let rZ : Fin (r + 13) := Fin.natAdd r 1
-  let rL : Fin (r + 13) := Fin.natAdd r 2
-  let rPow : Fin (r + 13) := Fin.natAdd r 3
-  let rB : Fin (r + 13) := Fin.natAdd r 4
-  let rLB : Fin (r + 13) := Fin.natAdd r 5
-  let rTmp : Fin (r + 13) := Fin.natAdd r 11
-  let loadInputs :=
-    Code.seq (.op (.const rTmp 1))
-      (.seq (.op (.load rK rTmp))
-        (.seq (.op (.const rTmp 2)) (.op (.load rZ rTmp))))
-  let computeL :=
-    Code.seq (.op (.const rL 0))
-      (.seq (.op (.const rPow 1))
-        (.seq (.op (Op.bin .add rTmp rK rPow))
-          (.loop (.lt rPow rTmp)
-            (.seq (.op (Op.bin .add rPow rPow rPow))
-              (.seq (.op (.const rLB 1))
-                (.op (Op.bin .add rL rL rLB)))))))
-  let computeBLB :=
-    Code.seq (.op (Op.bin .mod rB rZ rPow))
-      (.op (Op.bin .add rLB rL rB))
-  Code.seq loadInputs (Code.seq computeL computeBLB)
-
-private def scStoreInitCode (r : ℕ) : Code .standard (r + 13) :=
-  let rB : Fin (r + 13) := Fin.natAdd r 4
-  let rKrem : Fin (r + 13) := Fin.natAdd r 6
-  let rCfg : Fin (r + 13) := Fin.natAdd r 9
-  let rX : Fin (r + 13) := Fin.natAdd r 10
-  let rTmp : Fin (r + 13) := Fin.natAdd r 11
-  let rOut : Fin (r + 13) := Fin.natAdd r 12
-  .seq (.op (.const rTmp 0))
-    (.seq (.op (.const rOut 4))
-      (.seq (.op (.store rTmp rOut))
-        (.seq (.op (.const rTmp 1))
-          (.seq (.op (.store rTmp rB))
-            (.seq (.op (.const rTmp 2))
-              (.seq (.op (.store rTmp rKrem))
-                (.seq (.op (.const rTmp 3))
-                  (.seq (.op (.store rTmp rCfg))
-                    (.seq (.op (.const rTmp 4))
-                      (.op (.store rTmp rX)))))))))))
-
-private def scActiveCode {r : ℕ} (p : Code .standard r) (out : Fin r) :
-    Code .standard (r + 13) :=
-  let rK : Fin (r + 13) := Fin.natAdd r 0
-  let rZ : Fin (r + 13) := Fin.natAdd r 1
-  let rL : Fin (r + 13) := Fin.natAdd r 2
-  let rB : Fin (r + 13) := Fin.natAdd r 4
-  let rLB : Fin (r + 13) := Fin.natAdd r 5
-  let rKrem : Fin (r + 13) := Fin.natAdd r 6
-  let rPowB : Fin (r + 13) := Fin.natAdd r 7
-  let rCfg : Fin (r + 13) := Fin.natAdd r 9
-  let rX : Fin (r + 13) := Fin.natAdd r 10
-  let rTmp : Fin (r + 13) := Fin.natAdd r 11
-  let rOut : Fin (r + 13) := Fin.natAdd r 12
-  let prepArgs :=
-    Code.seq (.op (Op.bin .sub rKrem rK rLB))
-      (.seq (.op (.const rTmp 1))
-        (.seq (.op (Op.bin .shiftLeft rPowB rTmp rB))
-          (.seq (.op (Op.bin .shiftRight rCfg rZ rL))
-            (.seq (.op (Op.bin .mod rCfg rCfg rPowB))
-              (.op (Op.bin .shiftRight rX rZ rLB))))))
-  .seq prepArgs (.seq (scStoreInitCode r)
-    (.seq (p.rename (Fin.castAdd 13)) (.op (.copy rOut (Fin.castAdd 13 out)))))
-
-private def smallConfigCode {r : ℕ} (p : Code .standard r) (out : Fin r) :
-    Code .standard (r + 13) :=
-  let rK : Fin (r + 13) := Fin.natAdd r 0
-  let rLB : Fin (r + 13) := Fin.natAdd r 5
-  let rOut : Fin (r + 13) := Fin.natAdd r 12
-  .seq (scSetupCode r) (.branch (.lt rK rLB) (.op (.const rOut 0)) (scActiveCode p out))
-
-private theorem smallConfigCode_not_readsWidth {r : ℕ} {p : Code .standard r} {out : Fin r}
-    (hp : ¬p.ReadsWidth) : ¬(smallConfigCode p out).ReadsWidth := by
-  have h1 : ¬(scSetupCode r).ReadsWidth := by
-    simp [scSetupCode, Code.ReadsWidth, Op.ReadsWidth, Op.bin]
-  have h2 : ¬(scStoreInitCode r).ReadsWidth := by
-    simp [scStoreInitCode, Code.ReadsWidth, Op.ReadsWidth]
-  have h3 : ¬(p.rename (Fin.castAdd 13)).ReadsWidth := by
-    simpa [Code.readsWidth_rename] using hp
-  have h4 : ¬(scActiveCode p out).ReadsWidth := by
-    simp [scActiveCode, h2, h3, Code.ReadsWidth, Op.ReadsWidth, Op.bin]
-  simp [smallConfigCode, h1, h4, Code.ReadsWidth, Op.ReadsWidth]
-
-private theorem sc_clog_loop_exec {r k' W : ℕ} (hw : 2 * (k' + 1) < 2 ^ W) :
-    ∀ m ≤ Nat.clog 2 (k' + 1), ∀ x : Data (r + 13),
-      x.regs (Fin.natAdd r 3) = 2 ^ (Nat.clog 2 (k' + 1) - m) →
-      x.regs (Fin.natAdd r 2) = Nat.clog 2 (k' + 1) - m →
-      x.regs (Fin.natAdd r 11) = k' + 1 →
-      ∃ y, ExecWithin W (.loop (.lt (Fin.natAdd r 3) (Fin.natAdd r 11))
-        (.seq (.op (Op.bin .add (Fin.natAdd r 3) (Fin.natAdd r 3) (Fin.natAdd r 3)))
-          (.seq (.op (.const (Fin.natAdd r 5) 1))
-            (.op (Op.bin .add (Fin.natAdd r 2) (Fin.natAdd r 2) (Fin.natAdd r 5))))))
-        x y (5 * m + 2) ∧
-        y.regs (Fin.natAdd r 2) = Nat.clog 2 (k' + 1) ∧
-        y.regs (Fin.natAdd r 3) = 2 ^ Nat.clog 2 (k' + 1) ∧
-        y.mem = x.mem ∧
-        (∀ i : Fin (r + 13), i ≠ Fin.natAdd r 2 → i ≠ Fin.natAdd r 3 →
-          i ≠ Fin.natAdd r 5 → y.regs i = x.regs i) := by
-  intro m hm x hpow hl htmp
-  induction m generalizing x with
-  | zero =>
-    have hnot : ¬Cond.Holds (.lt (Fin.natAdd r 3) (Fin.natAdd r 11)) x := by
-      simp only [Cond.Holds, not_lt, hpow, htmp, Nat.sub_zero]
-      exact Nat.le_pow_clog Nat.one_lt_two (k' + 1)
-    exact ⟨x, ExecWithin.loop_exit hnot, by simpa using hl, by simpa using hpow, rfl,
-      fun _ _ _ _ => rfl⟩
-  | succ m ih =>
-    set j := Nat.clog 2 (k' + 1) - (m + 1)
-    have hlt_j : j < Nat.clog 2 (k' + 1) := by omega
-    have hpow_lt : 2 ^ j < k' + 1 := by
-      by_contra hle
-      simp only [not_lt, ← Nat.clog_le_iff_le_pow Nat.one_lt_two] at hle
-      omega
-    have hcond : Cond.Holds (.lt (Fin.natAdd r 3) (Fin.natAdd r 11)) x := by
-      simpa [Cond.Holds, hpow, htmp] using hpow_lt
-    have h2j : 2 ^ j + 2 ^ j = 2 ^ (j + 1) := by
-      rw [pow_succ']
-      omega
-    have h2j_le : 2 ^ (j + 1) ≤ 2 * (k' + 1) := by
-      rw [← h2j]
-      omega
-    have hfit2 : Fits W (2 ^ j + 2 ^ j) := by
-      rw [h2j]
-      exact h2j_le.trans_lt hw
-    have hfit1 : Fits W (1 : ℕ) := (by omega : 1 < 2 * (k' + 1)).trans hw
-    have hfitL : Fits W (j + 1) := (Nat.lt_two_pow_self.le.trans h2j_le).trans_lt hw
-    refine WP.exists_execWithin (WP.loop_iter hcond ?_)
-    wram_exec [hpow, hl]
-    let x3 := ((x.set (Fin.natAdd r 3) (2 ^ j + 2 ^ j)).set (Fin.natAdd r 5) 1).set
-      (Fin.natAdd r 2) (j + 1)
-    have hpow3 : x3.regs (Fin.natAdd r 3) = 2 ^ (Nat.clog 2 (k' + 1) - m) := by
-      rw [show Nat.clog 2 (k' + 1) - m = j + 1 by omega, ← h2j]
-      wram_simp [x3]
-    have hl3 : x3.regs (Fin.natAdd r 2) = Nat.clog 2 (k' + 1) - m := by
-      rw [show Nat.clog 2 (k' + 1) - m = j + 1 by omega]
-      wram_simp [x3]
-    have htmp3 : x3.regs (Fin.natAdd r 11) = k' + 1 := by
-      wram_simp [x3, htmp]
-    obtain ⟨y, hy, hy2, hy3, hym, hyr⟩ := ih (by omega) x3 hpow3 hl3 htmp3
-    refine WP.of_execWithin hy ?_
-    refine ⟨by omega, hy2, hy3, hym, fun i hi2 hi3 hi5 => ?_⟩
-    rw [hyr i hi2 hi3 hi5]
-    wram_simp [x3, hi2, hi3, hi5]
-
-private theorem scSetup_exec {r k' W : ℕ} {z : Fin (2 ^ k')}
-    (hw6 : 6 ≤ W) (hk' : 2 * (k' + 1) < 2 ^ W) (_hz : z.val < 2 ^ W) :
-    let l := Nat.clog 2 (k' + 1)
-    let b := z.val % 2 ^ l
-    ∃ y, ExecWithin W (scSetupCode r) (.init [k', z.val]) y (5 * l + 12) ∧
-      y.regs (Fin.natAdd r 0) = k' ∧ y.regs (Fin.natAdd r 1) = z.val ∧
-      y.regs (Fin.natAdd r 2) = l ∧ y.regs (Fin.natAdd r 3) = 2 ^ l ∧
-      y.regs (Fin.natAdd r 4) = b ∧ y.regs (Fin.natAdd r 5) = l + b ∧
-      y.mem = (Data.init [k', z.val] : Data (r + 13)).mem ∧
-      ∀ j : Fin r, y.regs (Fin.castAdd 13 j) = 0 := by
-  intro l b
-  have hk_fit : Fits W k' := (by omega : k' < 2 * (k' + 1)).trans hk'
-  have h1_fit : Fits W (1 : ℕ) := (by omega : 1 < 2 ^ W)
-  have h2_fit : Fits W (2 : ℕ) := (by omega : 2 < 2 ^ W)
-  have hk1_fit : Fits W (k' + 1) := (by omega : k' + 1 < 2 * (k' + 1)).trans hk'
-  have hb_fit : Fits W b :=
-    (Nat.mod_lt _ (Nat.two_pow_pos l)).trans
-      ((Nat.pow_clog_lt_mul Nat.one_lt_two (Nat.succ_ne_zero k')).trans hk')
-  have hlb_fit : Fits W (l + b) := by
-    have hl_lt_W : l < W := (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
-      ((Nat.pow_clog_lt_mul Nat.one_lt_two (Nat.succ_ne_zero k')).trans hk')
-    have hw_pow : W ≤ 2 ^ (W - 1) := by
-      have hm : ∀ m, m + 6 ≤ 2 ^ (m + 5) := fun m => by
-        induction m with
-        | zero => decide
-        | succ m ih =>
-          rw [show m + 1 + 5 = (m + 5) + 1 by omega, pow_succ']
-          omega
-      have hm' := hm (W - 6)
-      rw [show W - 6 + 5 = W - 1 by omega] at hm'
-      omega
-    have h2l : 2 ^ l ≤ 2 ^ (W - 1) := Nat.pow_le_pow_right two_pos (by omega)
-    have h2W : 2 ^ W = 2 * 2 ^ (W - 1) := by
-      conv_lhs => rw [show W = (W - 1) + 1 by omega, pow_succ']
-    have hb2 : b < 2 ^ l := Nat.mod_lt _ (Nat.two_pow_pos l)
-    change l + b < 2 ^ W
-    omega
-  have hm1 : (Data.init [k', z.val] : Data (r + 13)).mem 1 = k' := rfl
-  have hm2 : (Data.init [k', z.val] : Data (r + 13)).mem 2 = z.val := rfl
-  wram_exec [scSetupCode, hm1, hm2, Data.init_regs, Nat.add_zero]
-  refine WP.name fun x₂ hx₂ => ?_
-  obtain ⟨yL, hyL, hy2, hy3, hym, hyr⟩ := sc_clog_loop_exec hk' l le_rfl x₂
-    (by simp [hx₂, Data.set, Fin.ext_iff, l]) (by simp [hx₂, Data.set, Fin.ext_iff, l])
-    (by simp [hx₂, Data.set])
-  refine WP.of_execWithin hyL ?_
-  have h0L : yL.regs (Fin.natAdd r 0) = k' :=
-    (hyr _ (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff])).trans
-      (by simp [hx₂, Data.set, Fin.ext_iff])
-  have h1L : yL.regs (Fin.natAdd r 1) = z.val :=
-    (hyr _ (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff])).trans
-      (by simp [hx₂, Data.set, Fin.ext_iff])
-  wram_exec [h1L, hy3, hy2]
-  refine ⟨by simp [Data.set, Fin.ext_iff, h0L], by simp [Data.set, Fin.ext_iff, h1L],
-    by simp [Data.set, Fin.ext_iff, hy2, l], by simp [Data.set, Fin.ext_iff, hy3, l],
-    by simp [Data.set, Fin.ext_iff, b, l], by simp [Data.set, b, l], by simp [hx₂, Data.set, hym],
-    fun j => ?_⟩
-  have hne : ∀ a : Fin 13, Fin.castAdd 13 j ≠ Fin.natAdd r a := fun a h => by
-    have hv := congrArg Fin.val h
-    simp at hv
-    omega
-  simp only [Data.set, Function.update_of_ne (hne 5), Function.update_of_ne (hne 4)]
-  refine (hyr _ (hne 2) (hne 3) (hne 5)).trans ?_
-  simp [hx₂, Data.set, Function.update_of_ne (hne 11), Function.update_of_ne (hne 3),
-    Function.update_of_ne (hne 2), Function.update_of_ne (hne 1),
-    Function.update_of_ne (hne 0), Data.init_regs]
-
-private theorem scStoreInit_exec {r b k cfg xval W : ℕ} (hw6 : 6 ≤ W)
-    (_hb : b < 2 ^ W) (_hk : k < 2 ^ W) (_hcfg : cfg < 2 ^ W) (_hx : xval < 2 ^ W)
-    {d : Data (r + 13)} (hd0 : ∀ a : ℕ, 5 ≤ a → d.mem a = 0)
-    (hB : d.regs (Fin.natAdd r 4) = b) (hK : d.regs (Fin.natAdd r 6) = k)
-    (hC : d.regs (Fin.natAdd r 9) = cfg) (hX : d.regs (Fin.natAdd r 10) = xval)
-    (hr : ∀ j : Fin r, d.regs (Fin.castAdd 13 j) = 0) :
-    ∃ y, ExecWithin W (scStoreInitCode r) d y 11 ∧
-      y.comap (Fin.castAdd 13) = (Data.init [b, k, cfg, xval] : Data r) := by
-  have hf (m : ℕ) (hm : m ≤ 4) : Fits W m :=
-    (by omega : m < 2 ^ 6).trans_le (Nat.pow_le_pow_right two_pos hw6)
-  wram_exec [scStoreInitCode, hB, hK, hC, hX, hf 0 (by omega), hf 1 (by omega),
-    hf 2 (by omega), hf 3 (by omega), hf 4 (by omega)]
-  ext i
-  · simp [Data.comap, Data.write, Data.set, Fin.ext_iff, hr i,
-      show ∀ m : ℕ, i.val ≠ r + m by omega]
-  · rcases i with _ | _ | _ | _ | _ | i
-    · simp [Data.comap, Data.write, Data.set]
-    · simp [Data.comap, Data.write, Data.set]
-    · simp [Data.comap, Data.write, Data.set]
-    · simp [Data.comap, Data.write, Data.set]
-    · simp [Data.comap, Data.write, Data.set]
-    · simp only [Data.comap_mem, Data.write_mem, Data.set_mem, ne_eq, Nat.reduceEqDiff,
-        not_false_eq_true, Function.update_of_ne, Nat.add_eq_right, Nat.add_eq_zero_iff,
-        one_ne_zero, and_false, and_self, Data.init_mem_succ, List.getD_eq_getElem?_getD,
-        List.length_cons, List.length_nil, zero_add, Nat.reduceAdd, add_lt_iff_neg_right,
-        not_lt_zero, getElem?_neg, Option.getD_none]
-      exact hd0 _ (by omega)
-
-private theorem scActive_exec {f : (b k : ℕ) → Fin (2 ^ b) → Fin (2 ^ k) → ℕ}
-    {c r k' W : ℕ} {z : Fin (2 ^ k')} {p : Code .standard r} {out : Fin r}
-    (hc : 2 ≤ c) (hnw : ¬p.ReadsWidth) (hw : max (c * (k' + 1)) 6 ≤ W)
-    (he : ∀ b k (cfg : Fin (2 ^ b)) (x : Fin (2 ^ k)),
-      ∃ y, ExecWithin (c * (b + k + 1)) p (.init [b, k, cfg.val, x.val]) y
-        (2 ^ (c * (b + k + 1)) - 1) ∧ y.regs out = f b k cfg x)
-    (hlb : Nat.clog 2 (k' + 1) + z.val % 2 ^ Nat.clog 2 (k' + 1) ≤ k')
-    {d : Data (r + 13)} (hK : d.regs (Fin.natAdd r 0) = k')
-    (hZ : d.regs (Fin.natAdd r 1) = z.val) (hL : d.regs (Fin.natAdd r 2) = Nat.clog 2 (k' + 1))
-    (hB : d.regs (Fin.natAdd r 4) = z.val % 2 ^ Nat.clog 2 (k' + 1))
-    (hLB : d.regs (Fin.natAdd r 5) = Nat.clog 2 (k' + 1) + z.val % 2 ^ Nat.clog 2 (k' + 1))
-    (hd0 : ∀ a : ℕ, 5 ≤ a → d.mem a = 0) (hr : ∀ j : Fin r, d.regs (Fin.castAdd 13 j) = 0) :
-    ∃ y, ExecWithin W (scActiveCode p out) d y (2 ^ (c * (k' + 1)) + 17) ∧
-      y.regs (Fin.natAdd r 12) = packSmallConfig f k' z := by
-  set l := Nat.clog 2 (k' + 1)
-  set b := z.val % 2 ^ l
-  set k := k' - l - b
-  set cfgVal := (z.val / 2 ^ l) % 2 ^ b
-  set xVal := z.val / 2 ^ (l + b)
-  change l + b ≤ k' at hlb
-  have h2k' : 2 ^ k' < 2 ^ W := Nat.pow_lt_pow_right Nat.one_lt_two
-    ((by nlinarith : k' < c * (k' + 1)).trans_le (hw.trans' (le_max_left _ _)))
-  have hpowB_fit : Fits W (2 ^ b) :=
-    (Nat.pow_le_pow_right two_pos (by omega : b ≤ k')).trans_lt h2k'
-  have hkrem_fit : Fits W k :=
-    (by omega : k ≤ k').trans_lt (Nat.lt_two_pow_self.trans h2k')
-  have h1_fit : Fits W (1 : ℕ) := (by omega : 1 < 2 ^ W)
-  have hcfg_fit : Fits W cfgVal := (Nat.mod_lt _ (Nat.two_pow_pos b)).trans
-    ((Nat.pow_le_pow_right two_pos (by omega : b ≤ k')).trans_lt h2k')
-  have hx_fit : Fits W xVal := (Nat.div_le_self _ _).trans_lt (z.isLt.trans h2k')
-  wram_exec [scActiveCode, hK, hZ, hL, hB, hLB, Nat.one_shiftLeft, Nat.shiftRight_eq_div_pow,
-    show k' - (l + b) = k by omega, cfgVal, xVal]
-  refine WP.name fun d₁ hd₁ => ?_
-  obtain ⟨d₂, hst, hcomap⟩ := scStoreInit_exec (d := d₁) (hw.trans' (le_max_right _ _))
-    (Nat.lt_two_pow_self.trans ((Nat.pow_le_pow_right two_pos (by omega : b ≤ k')).trans_lt h2k'))
-    hkrem_fit hcfg_fit hx_fit (fun a ha => by simpa [hd₁, Data.set] using hd0 a ha)
-    (by simp [hd₁, Data.set, Fin.ext_iff, hB]) (by simp [hd₁, Data.set, Fin.ext_iff])
-    (by simp [hd₁, Data.set, Fin.ext_iff, cfgVal]) (by simp [hd₁, Data.set, xVal])
-    (fun j => by simp [hd₁, Data.set, Fin.ext_iff, hr j, show ∀ m : ℕ, j.val ≠ r + m by omega])
-  refine WP.of_execWithin hst ?_
-  have hp_cfg : cfgVal < 2 ^ b := Nat.mod_lt _ (Nat.two_pow_pos b)
-  have hp_x : xVal < 2 ^ k := (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)).mpr (by
-    rw [← pow_add, show k + (l + b) = k' by omega]
-    exact z.isLt)
-  obtain ⟨yp, hyp, hyreg⟩ := he b k ⟨cfgVal, hp_cfg⟩ ⟨xVal, hp_x⟩
-  have hbk_le : c * (b + k + 1) ≤ W :=
-    (Nat.mul_le_mul_left c (by omega : b + k + 1 ≤ k' + 1)).trans (hw.trans' (le_max_left _ _))
-  have hyp' : ExecWithin W p (d₂.comap (Fin.castAdd 13)) yp (2 ^ (c * (k' + 1)) - 1) :=
-    hcomap ▸ (hyp.mono_width hnw hbk_le).mono (Nat.sub_le_sub_right
-      (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left c (by omega : b + k + 1 ≤ k' + 1))) 1)
-  have hinj : Function.Injective (Fin.castAdd 13 : Fin r → Fin (r + 13)) := fun i j h =>
-    Fin.ext (by simpa [Fin.ext_iff] using h)
-  refine WP.seq (WP.of_execWithin (hyp'.rename hinj) ?_)
-  wram_exec [Data.extend, hinj.extend_apply]
-  have hpow_pos : 1 ≤ 2 ^ (c * (k' + 1)) := Nat.two_pow_pos _
-  refine ⟨by omega, ?_⟩
-  wram_simp
-  simp [packSmallConfig, l, b, hlb, k, cfgVal, xVal, ← hyreg]
-
-private theorem sc_time_pow6_le (k' : ℕ) : 5 * (k' + 1) + 31 ≤ 2 ^ (6 * (k' + 1)) := by
-  have h6 : ∀ m, 64 * (m + 1) ≤ 2 ^ (6 * (m + 1)) := fun m => by
-    induction m with
-    | zero => decide
-    | succ m ih =>
-      rw [show 6 * (m + 1 + 1) = 6 * (m + 1) + 6 by omega, pow_add, show 2 ^ 6 = 64 by decide]
-      exact (by omega : 64 * (m + 1 + 1) ≤ 64 * (64 * (m + 1))).trans
-        ((Nat.mul_le_mul_left 64 ih).trans_eq (by ring))
-  exact (by omega : 5 * (k' + 1) + 31 ≤ 64 * (k' + 1)).trans (h6 k')
-
-/-- Lift a program operating on unpacked `(b, k, cfg, x)` in `c * (b + k + 1)` bits and
-`2 ^ (c * (b + k + 1)) - 1` steps to `LookupTableCompatible (packSmallConfig f)`. -/
-theorem LookupTableCompatible.of_smallConfig
-    {f : (b k : ℕ) → Fin (2 ^ b) → Fin (2 ^ k) → ℕ} {c r : ℕ} (p : Code .standard r)
-    (out : Fin r) (hc : 2 ≤ c) (hnw : ¬p.ReadsWidth)
-    (he : ∀ b k (cfg : Fin (2 ^ b)) (x : Fin (2 ^ k)),
-      ∃ y, ExecWithin (c * (b + k + 1)) p (.init [b, k, cfg.val, x.val]) y
-        (2 ^ (c * (b + k + 1)) - 1) ∧ y.regs out = f b k cfg x) :
-    LookupTableCompatible (packSmallConfig f) := by
-  let c' := max c 6 + 1
-  have hc' : 2 ≤ c' := by omega
-  have hc7 : 7 ≤ c' := by omega
-  refine ⟨c', hc', r + 13, (smallConfigCode p out).program (Fin.natAdd r 12),
-    Code.not_readsWidth_program (smallConfigCode_not_readsWidth hnw) _, fun k' z => ?_⟩
-  have hW_ge : max (c * (k' + 1)) 6 ≤ c' * (k' + 1) :=
-    max_le (Nat.mul_le_mul_right _ (by omega)) (by nlinarith)
-  have hk'_2 : 2 * (k' + 1) < 2 ^ (c' * (k' + 1)) := by
-    have h1 : 2 * (k' + 1) ≤ 2 ^ (k' + 2) := by
-      rw [pow_succ']
-      exact Nat.mul_le_mul_left 2 Nat.lt_two_pow_self.le
-    exact h1.trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two (by nlinarith))
-  have hzW : z.val < 2 ^ (c' * (k' + 1)) :=
-    z.isLt.trans (Nat.pow_lt_pow_right Nat.one_lt_two (by nlinarith))
-  obtain ⟨yS, hyS, h0, h1, h2, _, h4, h5, hmem, hr⟩ :=
-    scSetup_exec (r := r) (hW_ge.trans' (le_max_right _ _)) hk'_2 hzW
-  have hd0 : ∀ a : ℕ, 5 ≤ a → yS.mem a = 0 := fun a ha => by
-    rw [hmem, show a = (a - 1) + 1 by omega, Data.init_mem_succ, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_none (by
-        simp
-        omega)]
-    rfl
-  have hlog_le : Nat.clog 2 (k' + 1) ≤ k' + 1 :=
-    (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr Nat.lt_two_pow_self.le
-  have h6_le : 2 ^ (6 * (k' + 1)) ≤ 2 ^ (c' * (k' + 1)) :=
-    Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ (by omega))
-  by_cases hlb : Nat.clog 2 (k' + 1) + z.val % 2 ^ Nat.clog 2 (k' + 1) ≤ k'
-  · have hnot : ¬Cond.Holds (.lt (Fin.natAdd r 0) (Fin.natAdd r 5)) yS := by
-      simpa [Cond.Holds, h0, h5] using hlb
-    obtain ⟨yf, hyf, hyreg⟩ := scActive_exec hc hnw hW_ge he hlb h0 h1 h2 h4 h5 hd0 hr
-    obtain ⟨n, hn, hex⟩ := hyS.seq (ExecWithin.branch_neg hnot hyf)
-    have hpowc : 2 ^ (c * (k' + 1)) + 2 ^ (6 * (k' + 1)) ≤ 2 ^ (c' * (k' + 1)) := by
-      have h1 : 2 ^ (c * (k' + 1)) ≤ 2 ^ (max c 6 * (k' + 1)) :=
-        Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ (le_max_left _ _))
-      have h2 : 2 ^ (6 * (k' + 1)) ≤ 2 ^ (max c 6 * (k' + 1)) :=
-        Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ (le_max_right _ _))
-      have h3 : 2 ≤ 2 ^ (k' + 1) := Nat.one_lt_two_pow (by omega)
-      have h2X : 2 * 2 ^ (max c 6 * (k' + 1)) ≤
-          2 ^ (max c 6 * (k' + 1)) * 2 ^ (k' + 1) := by
-        calc 2 * 2 ^ (max c 6 * (k' + 1))
-            = 2 ^ (max c 6 * (k' + 1)) * 2 := by ring
-          _ ≤ 2 ^ (max c 6 * (k' + 1)) * 2 ^ (k' + 1) := Nat.mul_le_mul_left _ h3
-      rw [show c' * (k' + 1) = max c 6 * (k' + 1) + (k' + 1) by simp [c', add_mul], pow_add]
-      omega
-    have hpow6 := sc_time_pow6_le k'
-    refine ⟨n + 1, by nlinarith, hyreg ▸ hex.executes (Fin.natAdd r 12)⟩
-  · have hlt : Cond.Holds (.lt (Fin.natAdd r 0) (Fin.natAdd r 5)) yS := by
-      simpa [Cond.Holds, h0, h5] using Nat.lt_of_not_ge hlb
-    let yf := yS.set (Fin.natAdd r 12) 0
-    have hbr : ExecWithin (c' * (k' + 1))
-        (.branch (.lt (Fin.natAdd r 0) (Fin.natAdd r 5)) (.op (.const (Fin.natAdd r 12) 0))
-          (scActiveCode p out)) yS yf 2 :=
-      ExecWithin.branch_pos hlt (ExecWithin.const (fits_zero _))
-    obtain ⟨n, hn, hex⟩ := hyS.seq hbr
-    have hpack0 : packSmallConfig f k' z = 0 := by simp [packSmallConfig, hlb]
-    have hy0 : yf.regs (Fin.natAdd r 12) = 0 := by simp [yf, Data.set]
-    have hpow6 := (sc_time_pow6_le k').trans h6_le
-    refine ⟨n + 1, by omega, hpack0 ▸ hy0 ▸ hex.executes (Fin.natAdd r 12)⟩
+  exact ⟨t, ht.trans hpow,
+    hex.mono_width hnw (Nat.mul_le_mul_right _ (le_max_of_le_right (le_max_left _ _)))⟩
 
 /-! ## Adaptive and non-adaptive lookup-table friendliness -/
 
@@ -1195,9 +803,9 @@ theorem LookupTableCompatible.atSize_nat {f : BitOp} (hf : LookupTableCompatible
   exact ⟨hlogw, h1.trans (Nat.mul_le_mul_left C hpow2_n), h2.trans (Nat.mul_le_mul_left C hpow_n)⟩
 
 /-- Thin `n`-indexed corollary of `LookupTableFriendly.atCap` at `L = M * Nat.log 2 n` and
-`ε = δ / M`. -/
+`ε = δ / max M 1`. -/
 theorem LookupTableFriendly.atSize {g : BitOp} (hg : LookupTableFriendly g)
-    (M : ℕ) (hM : 1 ≤ M) {δ : ℝ} (hδ : 0 < δ) :
+    (M : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     ∃ (a q cMax r s T w₀ nReg C : ℕ) (ops : Fin q → BitOp)
       (srcL srcX dst : Fin nReg) (code : Code (extendBitOps .standard ops none) nReg),
       1 ≤ a ∧ 1 ≤ r ∧ srcL ≠ srcX ∧ IsRegOnlyCode code ∧ ¬code.ReadsWidth ∧
@@ -1210,25 +818,30 @@ theorem LookupTableFriendly.atSize {g : BitOp} (hg : LookupTableFriendly g)
         ((q * 2 ^ (kMax + 1) * (cMax * (kMax + 1)) : ℕ) : ℝ) ≤ (C : ℝ) * (n : ℝ) ^ δ ∧
         ((q * 2 ^ (kMax + 1) * 2 ^ (cMax * (kMax + 1)) : ℕ) : ℝ) ≤ (C : ℝ) * (n : ℝ) ^ δ ∧
         ∃ y, ExecWithin w (capBitOps kMax code) d y T ∧ y.regs dst = g k x := by
-  have hε : 0 < δ / M := div_pos hδ (by exact_mod_cast hM)
+  let M' := max M 1
+  have hM'_pos : 0 < (M' : ℝ) := by exact_mod_cast (by omega : 0 < M')
+  have hε : 0 < δ / M' := div_pos hδ hM'_pos
   obtain ⟨a, q, cMax, r, s, T, w₀, nReg, C, ops, srcL, srcX, dst, code,
     ha, hr1, hsrc, hreg, hnw, hcMax, hcap⟩ := hg.atCap hε
   refine ⟨a, q, cMax, r, s, T, w₀, nReg, C, ops, srcL, srcX, dst, code,
     ha, hr1, hsrc, hreg, hnw, hcMax, fun n w k x d hn hk hw hb hL hX => ?_⟩
   obtain ⟨hwlt, h1, h2, y, hy, hgy⟩ := hcap (M * Nat.log 2 n) w k x d hk hw hb hL hX
-  have hMpos : (M : ℝ) ≠ 0 := by exact_mod_cast (by omega : M ≠ 0)
-  have heq : (δ / M) * ((M * Nat.log 2 n : ℕ) : ℝ) = δ * Nat.log 2 n := by
+  have hM_le_real : ((M * Nat.log 2 n : ℕ) : ℝ) ≤ (M' : ℝ) * Nat.log 2 n := by
     push_cast
-    field_simp [hMpos]
-  have hrpow := heq ▸ two_rpow_mul_log_le hn hδ.le
+    exact mul_le_mul_of_nonneg_right (by exact_mod_cast le_max_left M 1) (Nat.cast_nonneg _)
+  have hexp_le : (δ / M') * ((M * Nat.log 2 n : ℕ) : ℝ) ≤ δ * Nat.log 2 n :=
+    (mul_le_mul_of_nonneg_left hM_le_real (by positivity)).trans_eq (by
+      field_simp [hM'_pos.ne'])
+  have hrpow : (2 : ℝ) ^ ((δ / M') * ((M * Nat.log 2 n : ℕ) : ℝ)) ≤ (n : ℝ) ^ δ :=
+    (Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp_le).trans (two_rpow_mul_log_le hn hδ.le)
   exact ⟨hwlt, h1.trans (mul_le_mul_of_nonneg_left hrpow (Nat.cast_nonneg C)),
     h2.trans (mul_le_mul_of_nonneg_left hrpow (Nat.cast_nonneg C)), y, hy, hgy⟩
 
 /-- Thin word-width corollary of `LookupTableFriendly.atCap` for `L ≤ logWidth C_w M` and
-`ε = δ / C_w`, giving `O_δ(M ^ δ)` table space and build work with an existential multiplier
+`ε = δ / max C_w 1`, giving `O_δ(M ^ δ)` table space and build work with an existential multiplier
 `1 ≤ a` (`max (a * L) w₀ ≤ w`). -/
 theorem LookupTableFriendly.atWordWidth {g : BitOp} (hg : LookupTableFriendly g)
-    (C_w : ℕ) (hCw : 1 ≤ C_w) {δ : ℝ} (hδ : 0 < δ) :
+    (C_w : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     ∃ (a q cMax r s T w₀ nReg C : ℕ) (ops : Fin q → BitOp)
       (srcL srcX dst : Fin nReg) (code : Code (extendBitOps .standard ops none) nReg),
       1 ≤ a ∧ 1 ≤ r ∧ srcL ≠ srcX ∧ IsRegOnlyCode code ∧ ¬code.ReadsWidth ∧
@@ -1241,24 +854,26 @@ theorem LookupTableFriendly.atWordWidth {g : BitOp} (hg : LookupTableFriendly g)
         ((q * 2 ^ (kMax + 1) * (cMax * (kMax + 1)) : ℕ) : ℝ) ≤ (C : ℝ) * (M : ℝ) ^ δ ∧
         ((q * 2 ^ (kMax + 1) * 2 ^ (cMax * (kMax + 1)) : ℕ) : ℝ) ≤ (C : ℝ) * (M : ℝ) ^ δ ∧
         ∃ y, ExecWithin w (capBitOps kMax code) d y T ∧ y.regs dst = g k x := by
+  let C_w' := max C_w 1
+  have hCw'_pos : 0 < (C_w' : ℝ) := by exact_mod_cast (by omega : 0 < C_w')
   obtain ⟨a, q, cMax, r, s, T, w₀, nReg, C₀, ops, srcL, srcX, dst, code,
-    ha, hr1, hsrc, hreg, hnw, hcMax, hcap⟩ :=
-      hg.atCap (div_pos hδ (Nat.cast_pos.mpr (by omega : 0 < C_w)))
+    ha, hr1, hsrc, hreg, hnw, hcMax, hcap⟩ := hg.atCap (div_pos hδ hCw'_pos)
   let C := C₀ * ⌈(2 : ℝ) ^ δ⌉₊
   refine ⟨a, q, cMax, r, s, T, w₀, nReg, C, ops, srcL, srcX, dst, code,
     ha, hr1, hsrc, hreg, hnw, hcMax, fun M L w k x d hM hL hk hw hb hLreg hXreg => ?_⟩
   obtain ⟨hwlt, h1, h2, y, hy, hgy⟩ := hcap L w k x d hk hw hb hLreg hXreg
-  have hCw_pos : (C_w : ℝ) ≠ 0 := by exact_mod_cast (by omega : C_w ≠ 0)
-  have h1' : (δ / C_w) * L ≤ δ * (Nat.log 2 M + 1) :=
-    (mul_le_mul_of_nonneg_left (by exact_mod_cast hL : (L : ℝ) ≤ C_w * (Nat.log 2 M + 1))
-      (by positivity)).trans_eq (by field_simp [hCw_pos])
+  have hL_le : L ≤ C_w' * (Nat.log 2 M + 1) :=
+    Nat.le_trans hL (Nat.mul_le_mul_right _ (le_max_left C_w 1))
+  have h1' : (δ / C_w') * L ≤ δ * (Nat.log 2 M + 1) :=
+    (mul_le_mul_of_nonneg_left (by exact_mod_cast hL_le : (L : ℝ) ≤ C_w' * (Nat.log 2 M + 1))
+      (by positivity)).trans_eq (by field_simp [hCw'_pos.ne'])
   have h2' : (2 : ℝ) ^ (δ * (Nat.log 2 M + 1)) = (2 : ℝ) ^ δ * (2 : ℝ) ^ (δ * Nat.log 2 M) := by
     rw [mul_add, mul_one, Real.rpow_add (by norm_num), mul_comm]
-  have hL_le : (2 : ℝ) ^ ((δ / C_w) * L) ≤ (2 : ℝ) ^ δ * (M : ℝ) ^ δ :=
+  have hL_le_rpow : (2 : ℝ) ^ ((δ / C_w') * L) ≤ (2 : ℝ) ^ δ * (M : ℝ) ^ δ :=
     (Real.rpow_le_rpow_of_exponent_le (by norm_num) h1').trans <|
       h2'.trans_le (mul_le_mul_of_nonneg_left (two_rpow_mul_log_le hM hδ.le) (by positivity))
-  have hC_bound : (C₀ : ℝ) * (2 : ℝ) ^ ((δ / C_w) * L) ≤ (C : ℝ) * (M : ℝ) ^ δ :=
-    (mul_le_mul_of_nonneg_left hL_le (Nat.cast_nonneg C₀)).trans <|
+  have hC_bound : (C₀ : ℝ) * (2 : ℝ) ^ ((δ / C_w') * L) ≤ (C : ℝ) * (M : ℝ) ^ δ :=
+    (mul_le_mul_of_nonneg_left hL_le_rpow (Nat.cast_nonneg C₀)).trans <|
       (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right (Nat.le_ceil _) (by positivity))
         (Nat.cast_nonneg C₀)).trans_eq (by
           simp only [C]

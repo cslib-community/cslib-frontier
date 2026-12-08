@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.FourRussians.Defs
+public import Mathlib.Data.Nat.BitIndices
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
 
 /-!
 # Concrete Four-Russians BitOp Witnesses and Non-Vacuity Separations
@@ -46,56 +48,51 @@ open Cslib.WordRAM
 
 /-! ## Pure `BitOp` definitions and arithmetic decompositions -/
 
-private def popSum (k x : ℕ) : ℕ :=
-  (Finset.range k).sum fun j => if x.testBit j then 1 else 0
-
 /-- Number of `1`-bits among the low `k` bits of `x : Fin (2 ^ k)`. -/
 @[expose] def popcountBitOp : BitOp :=
-  fun k x => (Finset.range k).sum fun j => if x.val.testBit j then 1 else 0
+  fun _ x => x.val.bitIndices.length
 
 /-- Number of `0`-bits among the low `k` bits of `x : Fin (2 ^ k)`. -/
 @[expose] def countZerosBitOp : BitOp :=
-  fun k x => (Finset.range k).sum fun j => if x.val.testBit j then 0 else 1
+  fun k x => k - x.val.bitIndices.length
 
-private theorem popSum_le (k x : ℕ) : popSum k x ≤ k := by
-  calc popSum k x ≤ (Finset.range k).sum (fun _ => 1) :=
-        Finset.sum_le_sum fun j _ => by split_ifs <;> omega
+private theorem popcount_mod_eq_sum (k x : ℕ) :
+    (x % 2 ^ k).bitIndices.length = (Finset.range k).sum fun j => (x.testBit j).toNat := by
+  rw [← Nat.sum_testBit_eq_length_bitIndices (Nat.mod_lt x (Nat.two_pow_pos k))]
+  refine Finset.sum_congr rfl fun j hj => ?_
+  rw [Nat.testBit_mod_two_pow, decide_eq_true (Finset.mem_range.mp hj), Bool.true_and]
+
+private theorem popcount_mod_le (k x : ℕ) : (x % 2 ^ k).bitIndices.length ≤ k := by
+  rw [popcount_mod_eq_sum]
+  calc (Finset.range k).sum (fun j => (x.testBit j).toNat)
+      ≤ (Finset.range k).sum (fun _ => 1) :=
+        Finset.sum_le_sum fun j _ => by cases x.testBit j <;> decide
     _ = k := by simp
 
-private theorem popSum_succ (k x : ℕ) :
-    popSum (k + 1) x = (x &&& 1) + popSum k (x >>> 1) := by
-  unfold popSum
-  rw [Finset.sum_range_succ']
-  have h0 : (if x.testBit 0 then 1 else 0) = x &&& 1 := by
+private theorem popcount_mod_succ (k x : ℕ) :
+    (x % 2 ^ (k + 1)).bitIndices.length =
+      (x &&& 1) + ((x >>> 1) % 2 ^ k).bitIndices.length := by
+  rw [popcount_mod_eq_sum, popcount_mod_eq_sum, Finset.sum_range_succ']
+  have h0 : (x.testBit 0).toNat = x &&& 1 := by
     rw [Nat.and_one_is_mod, Nat.testBit_zero]
     cases Nat.mod_two_eq_zero_or_one x with
     | inl h => simp [h]
     | inr h => simp [h]
-  have htail : (Finset.range k).sum (fun j => if x.testBit (j + 1) then 1 else 0) =
-      (Finset.range k).sum (fun j => if (x >>> 1).testBit j then 1 else 0) := by
+  have htail : (Finset.range k).sum (fun j => (x.testBit (j + 1)).toNat) =
+      (Finset.range k).sum (fun j => ((x >>> 1).testBit j).toNat) := by
     refine Finset.sum_congr rfl fun j _ => ?_
     rw [Nat.testBit_shiftRight, Nat.add_comm 1 j]
   rw [h0, htail, Nat.add_comm]
 
-private theorem popSum_add (a b x : ℕ) :
-    popSum (a + b) x = popSum a (x % 2 ^ a) + popSum b (x / 2 ^ a) := by
-  unfold popSum
-  rw [Finset.sum_range_add]
+private theorem popcount_mod_add (a b x : ℕ) :
+    (x % 2 ^ (a + b)).bitIndices.length =
+      (x % 2 ^ a).bitIndices.length + ((x / 2 ^ a) % 2 ^ b).bitIndices.length := by
+  rw [popcount_mod_eq_sum, popcount_mod_eq_sum, popcount_mod_eq_sum, Finset.sum_range_add]
   congr 1
-  · refine Finset.sum_congr rfl fun j hj => ?_
-    rw [Nat.testBit_mod_two_pow, decide_eq_true (Finset.mem_range.mp hj), Bool.true_and]
-  · refine Finset.sum_congr rfl fun j _ => ?_
-    rw [← Nat.shiftRight_eq_div_pow, Nat.testBit_shiftRight]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [← Nat.shiftRight_eq_div_pow, Nat.testBit_shiftRight]
 
-private theorem popSum_add_countZeros (k : ℕ) (x : Fin (2 ^ k)) :
-    popcountBitOp k x + countZerosBitOp k x = k := by
-  dsimp only [popcountBitOp, countZerosBitOp]
-  rw [← Finset.sum_add_distrib]
-  have h1 : ∀ j, (if x.val.testBit j then 1 else 0) +
-      (if x.val.testBit j then 0 else 1) = 1 := fun j => by split_ifs <;> omega
-  simp [h1]
-
-/-! ## `LookupTableCompatible` certificates for `popcountBitOp`, `countZerosBitOp`, `constOne` -/
+/-! ## `LookupTableCompatible` certificates for `popcountBitOp` and `countZerosBitOp` -/
 
 private def popcountBodyCode : Code .exact 7 :=
   .seq (.op (Op.exactBin .and 3 1 4))
@@ -126,16 +123,16 @@ private theorem execWithin_exactBin {w r : ℕ} {f : BinOp} {d i j : Fin r} {x :
 private theorem popcountLoop_exec {w : ℕ} (hw : 4 ≤ w) :
     ∀ k x acc (d : Data 7), d.regs 0 = k → d.regs 1 = x → d.regs 2 = acc →
       d.regs 4 = 1 → d.regs 5 = 0 →
-      x < 2 ^ w → acc + popSum k x < 2 ^ w → k < 2 ^ w →
+      x < 2 ^ w → acc + (x % 2 ^ k).bitIndices.length < 2 ^ w → k < 2 ^ w →
       ∃ y, ExecWithin w (.loop (.lt 5 0) popcountBodyCode) d y (6 * k + 2) ∧
-        y.regs 2 = acc + popSum k x ∧ y.regs 6 = d.regs 6 := by
+        y.regs 2 = acc + (x % 2 ^ k).bitIndices.length ∧ y.regs 6 = d.regs 6 := by
   intro k
   induction k with
   | zero =>
     intro x acc d h0 _ h2 _ h5 _ _ _
     have hn : ¬Cond.Holds (.lt 5 0) d := by simp [Cond.Holds, h0, h5]
     refine ⟨d, ExecWithin.loop_exit hn, ?_, rfl⟩
-    simp [h2, popSum]
+    simp [h2, Nat.mod_one]
   | succ m ih =>
     intro x acc d h0 h1 h2 h4 h5 hx hacc hk
     have hc : Cond.Holds (.lt 5 0) d := by simp [Cond.Holds, h0, h5]
@@ -145,7 +142,7 @@ private theorem popcountLoop_exec {w : ℕ} (hw : 4 ≤ w) :
       rw [Nat.and_one_is_mod]
       omega
     have hbit_fit : Fits w (x &&& 1) := hf _ hbit_lt
-    have hsucc := popSum_succ m x
+    have hsucc := popcount_mod_succ m x
     have hacc1_lt : acc + (x &&& 1) < 2 ^ w := by
       rw [hsucc] at hacc
       omega
@@ -211,16 +208,15 @@ private theorem popcountCode_exec (k : ℕ) (x : Fin (2 ^ k)) :
     ExecWithin.const (B := .exact) h0_fit
   have hl7 : ExecWithin (B := .exact) w (.op (.const 5 0)) d₆ d₇ 1 :=
     ExecWithin.const (B := .exact) h0_fit
-  have hsum_lt : 0 + popSum k x.val < 2 ^ w :=
-    (Nat.zero_add _).symm ▸ (popSum_le k x.val).trans_lt hk_lt
+  have hsum_lt : 0 + (x.val % 2 ^ k).bitIndices.length < 2 ^ w :=
+    (Nat.zero_add _).symm ▸ (popcount_mod_le k x.val).trans_lt hk_lt
   obtain ⟨y, hy, hy2, hy6⟩ := popcountLoop_exec hw4 k x.val 0 d₇
     (by simp [d₇, d₆, d₅, d₄, d₃, d₂, Data.set]) (by simp [d₇, d₆, d₅, d₄, Data.set])
     (by simp [d₇, d₆, Data.set]) (by simp [d₇, d₆, d₅, d₄, d₃, d₂, d₁, Data.set])
     (by simp [d₇, Data.set]) hx_lt hsum_lt hk_lt
   have hrun := hl1.seq (hl2.seq (hl3.seq (hl4.seq (hl5.seq (hl6.seq (hl7.seq hy))))))
   refine ⟨y, hrun.mono (by omega), ?_, ?_⟩
-  · change y.regs 2 = popSum k x.val
-    simpa [Nat.zero_add] using hy2
+  · simpa [popcountBitOp, Nat.mod_eq_of_lt x.isLt, Nat.zero_add] using hy2
   · simpa [d₇, d₆, d₅, Data.set] using hy6
 
 private theorem six_mul_add_ten_le_pow (k : ℕ) :
@@ -233,8 +229,7 @@ private theorem six_mul_add_ten_le_pow (k : ℕ) :
 
 /-- `popcountBitOp` is lookup-table compatible. -/
 theorem popcountBitOp_lookupTableCompatible : LookupTableCompatible popcountBitOp := by
-  refine LookupTableCompatible.of_exact (c := 4) popcountCode 2 (by decide)
-    popcountCode_not_readsWidth ?_
+  refine LookupTableCompatible.of_exact (c := 4) popcountCode 2 popcountCode_not_readsWidth ?_
   intro k x
   obtain ⟨y, hy, hy2, _⟩ := popcountCode_exec k x
   exact ⟨y, hy.mono (le_trans (by omega) (six_mul_add_ten_le_pow k)), hy2⟩
@@ -244,10 +239,12 @@ theorem countZerosBitOp_lookupTableCompatible : LookupTableCompatible countZeros
   let code : Code .exact 7 := .seq popcountCode (.op (Op.exactBin .sub 2 6 2))
   have hnw : ¬code.ReadsWidth := fun h => h.elim popcountCode_not_readsWidth fun h => by
     simp [Code.ReadsWidth, Op.ReadsWidth, Op.exactBin] at h
-  refine LookupTableCompatible.of_exact (c := 4) code 2 (by decide) hnw ?_
+  refine LookupTableCompatible.of_exact (c := 4) code 2 hnw ?_
   intro k x
   obtain ⟨y, hy, hy2, hy6⟩ := popcountCode_exec k x
-  have hle : popcountBitOp k x ≤ k := popSum_le k x.val
+  have hle : popcountBitOp k x ≤ k := by
+    rw [popcountBitOp, ← Nat.mod_eq_of_lt x.isLt]
+    exact popcount_mod_le k x.val
   have hsub : k - popcountBitOp k x < 2 ^ (4 * (k + 1)) := by
     have hk_lt : k < 2 ^ (4 * (k + 1)) :=
       Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega))
@@ -255,11 +252,8 @@ theorem countZerosBitOp_lookupTableCompatible : LookupTableCompatible countZeros
   have hop : ExecWithin (4 * (k + 1)) (.op (Op.exactBin .sub 2 6 2)) y
       (y.set 2 (k - popcountBitOp k x)) 1 :=
     execWithin_exactBin (by simp [BinOp.evalExact, hy6, hy2, hle]) hsub
-  refine ⟨y.set 2 (k - popcountBitOp k x),
-    (hy.seq hop).mono (six_mul_add_ten_le_pow k), ?_⟩
-  have hadd := popSum_add_countZeros k x
-  simp only [Data.set, Function.update_self]
-  omega
+  refine ⟨y.set 2 (k - popcountBitOp k x), (hy.seq hop).mono (six_mul_add_ten_le_pow k), ?_⟩
+  simp [Data.set, countZerosBitOp, popcountBitOp]
 
 /-! ## `NonAdaptiveFriendly` and `LookupTableFriendly` for `popcountBitOp` -/
 
@@ -494,13 +488,17 @@ private theorem pcSplitCode_exec {r L w : ℕ} {x : Fin (2 ^ L)} (hr : 1 ≤ r)
     · have hj_eq : j.val = r - 1 := by omega
       wram_simp [Fin.ext_iff, hj, hj_eq]
 
-private theorem popSum_chunks_eq {r L : ℕ} (x : Fin (2 ^ L)) (hr : 1 ≤ r) :
+private theorem popcount_chunks_eq {r L : ℕ} (x : Fin (2 ^ L)) (hr : 1 ≤ r) :
     (Finset.range r).sum (fun j =>
-      if j < r - 1 then popSum (L / r) ((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r))
-      else popSum (L / r + L % r) (x.val / 2 ^ ((r - 1) * (L / r)))) = popcountBitOp L x := by
+      if j < r - 1 then
+        (((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)) % 2 ^ (L / r)).bitIndices.length
+      else ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L / r + L % r)).bitIndices.length) =
+        popcountBitOp L x := by
   have hprefix : ∀ t ≤ r - 1,
-      (Finset.range t).sum (fun j => popSum (L / r) ((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r))) +
-        popSum (L - t * (L / r)) (x.val / 2 ^ (t * (L / r))) = popSum L x.val := by
+      (Finset.range t).sum (fun j =>
+          (((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)) % 2 ^ (L / r)).bitIndices.length) +
+        ((x.val / 2 ^ (t * (L / r))) % 2 ^ (L - t * (L / r))).bitIndices.length =
+        (x.val % 2 ^ L).bitIndices.length := by
     intro t
     induction t with
     | zero =>
@@ -519,12 +517,14 @@ private theorem popSum_chunks_eq {r L : ℕ} (x : Fin (2 ^ L)) (hr : 1 ≤ r) :
         generalize m * (L / r) = A at hle' ⊢
         generalize L / r = B at hle' ⊢
         omega
-      have hadd := popSum_add (L / r) (L - (m + 1) * (L / r)) (x.val / 2 ^ (m * (L / r)))
+      have hadd := popcount_mod_add (L / r) (L - (m + 1) * (L / r)) (x.val / 2 ^ (m * (L / r)))
       rw [← hsplit] at hadd
       have hdiv : (x.val / 2 ^ (m * (L / r))) / 2 ^ (L / r) = x.val / 2 ^ ((m + 1) * (L / r)) := by
         rw [Nat.div_div_eq_div_mul, ← pow_add, show m * (L / r) + L / r = (m + 1) * (L / r) by ring]
       rw [hdiv] at hadd
-      rw [Finset.sum_range_succ, Nat.add_assoc, ← hadd]
+      have hmod2 : ((x.val / 2 ^ (m * (L / r))) % 2 ^ (L / r)) % 2 ^ (L / r) =
+          (x.val / 2 ^ (m * (L / r))) % 2 ^ (L / r) := Nat.mod_mod _ _
+      rw [Finset.sum_range_succ, Nat.add_assoc, hmod2, ← hadd]
       exact ih (Nat.le_of_lt hm)
   have hlast : L - (r - 1) * (L / r) = L / r + L % r := by
     refine Nat.sub_eq_of_eq_add ?_
@@ -534,26 +534,27 @@ private theorem popSum_chunks_eq {r L : ℕ} (x : Fin (2 ^ L)) (hr : 1 ≤ r) :
   nth_rw 1 [← Nat.sub_add_cancel hr]
   rw [Finset.sum_range_succ, ← hlast]
   have hpre_sum : (Finset.range (r - 1)).sum (fun j =>
-      if j < r - 1 then popSum (L / r) ((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r))
-      else popSum (L - (r - 1) * (L / r)) (x.val / 2 ^ ((r - 1) * (L / r)))) =
+      if j < r - 1 then
+        (((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)) % 2 ^ (L / r)).bitIndices.length
+      else ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L - (r - 1) * (L / r))).bitIndices.length) =
       (Finset.range (r - 1)).sum (fun j =>
-        popSum (L / r) ((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r))) :=
+        (((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)) % 2 ^ (L / r)).bitIndices.length) :=
     Finset.sum_congr rfl fun j hj => by
       split_ifs with hlt
       · rfl
       · exact absurd (Finset.mem_range.mp hj) hlt
   have htail_ite : (if r - 1 < r - 1
-      then popSum (L / r) ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L / r))
-      else popSum (L - (r - 1) * (L / r)) (x.val / 2 ^ ((r - 1) * (L / r)))) =
-      popSum (L - (r - 1) * (L / r)) (x.val / 2 ^ ((r - 1) * (L / r))) := by
+      then (((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L / r)) % 2 ^ (L / r)).bitIndices.length
+      else ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L - (r - 1) * (L / r))).bitIndices.length) =
+      ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L - (r - 1) * (L / r))).bitIndices.length := by
     split_ifs with hlt
     · exact absurd hlt (lt_irrefl _)
     · rfl
   rw [hpre_sum, htail_ite]
-  exact hprefix (r - 1) le_rfl
+  exact (hprefix (r - 1) le_rfl).trans (by simp [popcountBitOp, Nat.mod_eq_of_lt x.isLt])
 
 private theorem pcCombineAux_exec {r L w : ℕ} (hw : max L (max r 2) ≤ w) (f : Fin r → ℕ)
-    (_hf : ∀ j, f j ≤ L) (d : Data (8 + 3 * r))
+    (d : Data (8 + 3 * r))
     (hans : ∀ j : Fin r, d.regs ⟨8 + 2 * r + j.val, by omega⟩ = f j) :
     ∀ t (ht : t ≤ r),
       (Finset.range t).sum (fun j => if h : j < r then f ⟨j, h⟩ else 0) ≤ L →
@@ -617,8 +618,9 @@ private theorem pcLastChunk_lt {r L x : ℕ} (hr : 1 ≤ r) (hx : x < 2 ^ L) :
   rwa [heq]
 
 private def pcChunk (L r : ℕ) (x : Fin (2 ^ L)) (j : Fin r) : ℕ :=
-  if j.val < r - 1 then popSum (L / r) ((x.val / 2 ^ (j.val * (L / r))) % 2 ^ (L / r))
-  else popSum (L / r + L % r) (x.val / 2 ^ ((r - 1) * (L / r)))
+  if j.val < r - 1 then
+    (((x.val / 2 ^ (j.val * (L / r))) % 2 ^ (L / r)) % 2 ^ (L / r)).bitIndices.length
+  else ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L / r + L % r)).bitIndices.length
 
 private theorem pcChunk_le (L r : ℕ) (hr : 1 ≤ r) (x : Fin (2 ^ L)) (j : Fin r) :
     pcChunk L r x j ≤ L := by
@@ -628,8 +630,8 @@ private theorem pcChunk_le (L r : ℕ) (hr : 1 ≤ r) (x : Fin (2 ^ L)) (j : Fin
     omega
   dsimp only [pcChunk]
   split_ifs
-  · exact (popSum_le _ _).trans (Nat.div_le_self L r)
-  · exact (popSum_le _ _).trans hlast
+  · exact (popcount_mod_le _ _).trans (Nat.div_le_self L r)
+  · exact (popcount_mod_le _ _).trans hlast
 
 /-- `popcountBitOp` is 1-round `NonAdaptiveFriendly`. -/
 theorem popcountBitOp_nonAdaptiveFriendly : NonAdaptiveFriendly popcountBitOp := by
@@ -665,28 +667,33 @@ theorem popcountBitOp_nonAdaptiveFriendly : NonAdaptiveFriendly popcountBitOp :=
       · exact Nat.mod_lt _ (Nat.two_pow_pos _)
       · exact pcLastChunk_lt hr x.isLt
     have hfit : popcountBitOp (y₁.regs (qK j)) ⟨y₁.regs (qX j), hlt⟩ ≤ L := by
-      change popSum (y₁.regs (qK j)) (y₁.regs (qX j)) ≤ L
-      rw [hyK j, hyXchunks j]
-      have := pcChunk_le L r hr x j
-      dsimp only [pcChunk] at this
-      split_ifs at this ⊢ <;> exact this
+      have hmod_le : (y₁.regs (qX j) % 2 ^ y₁.regs (qK j)).bitIndices.length ≤ L := by
+        rw [hyK j, hyXchunks j]
+        have := pcChunk_le L r hr x j
+        dsimp only [pcChunk] at this
+        split_ifs at this ⊢ <;> exact this
+      simpa [popcountBitOp, Nat.mod_eq_of_lt hlt] using hmod_le
     exact ⟨hcap, hlt, hfit.trans_lt (Nat.lt_two_pow_self.trans_le
       (Nat.pow_le_pow_right two_pos (by omega)))⟩
   refine ⟨y₁, hy₁, hyL, hyX, hqueries, fun d₂ _ _ hd2 => ?_⟩
   have hsum_eq : (Finset.range r).sum (fun j =>
       if h : j < r then pcChunk L r x ⟨j, h⟩ else 0) = popcountBitOp L x := by
-    rw [← popSum_chunks_eq x hr]
+    rw [← popcount_chunks_eq x hr]
     refine Finset.sum_congr rfl fun j hj => ?_
     simp only [Finset.mem_range.mp hj, ↓reduceDIte, pcChunk]
   have hd2_ans : ∀ j : Fin r, d₂.regs (qAns j) = pcChunk L r x j := fun j => by
     obtain ⟨_, hxj, _⟩ := hqueries j
     rw [hd2 j hxj]
-    simp only [Matrix.cons_val_zero]
-    change popSum (y₁.regs (qK j)) (y₁.regs (qX j)) = pcChunk L r x j
-    rw [hyK j, hyXchunks j, pcChunk]
-    split_ifs <;> rfl
+    simp only [Matrix.cons_val_zero, popcountBitOp]
+    rw [hyXchunks j, pcChunk]
+    split_ifs
+    · rw [Nat.mod_mod]
+    · rw [Nat.mod_eq_of_lt (pcLastChunk_lt hr x.isLt)]
+  have hpop_le : popcountBitOp L x ≤ L := by
+    rw [popcountBitOp, ← Nat.mod_eq_of_lt x.isLt]
+    exact popcount_mod_le L x.val
   obtain ⟨y₂, hy₂, hy2_dst, _⟩ := pcCombineAux_exec hw' (pcChunk L r x)
-    (pcChunk_le L r hr x) d₂ hd2_ans r le_rfl (hsum_eq ▸ popSum_le L x.val)
+    d₂ hd2_ans r le_rfl (hsum_eq ▸ hpop_le)
   exact ⟨y₂, hy₂, hy2_dst.trans hsum_eq⟩
 
 /-- `popcountBitOp` is lookup-table friendly, deduced directly from

@@ -15,8 +15,8 @@ public import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
 # Four-Russians BitOp Predicates and Concrete Witness Tests
 
 Covers prefix-sentinel arithmetic (`prefixIndex`), runtime input-width capping and
-out-of-domain faults in `extendBitOps` / `capBitOps`, `packSmallConfig` round-trips, and
-concrete non-trivial `BitOp` witnesses (`popcountBitOp`, `countZerosBitOp`, `superexp`).
+out-of-domain faults in `extendBitOps` / `capBitOps`, and concrete non-trivial `BitOp`
+witnesses (`popcountBitOp`, `countZerosBitOp`, `superexp`).
 -/
 
 set_option linter.privateModule false
@@ -52,14 +52,6 @@ example (kMax q : ℕ) (ops : Fin q → BitOp) (nReg : ℕ)
     (hreg : IsRegOnlyCode c) (hnw : ¬c.ReadsWidth) :
     IsRegOnlyCode (capBitOps kMax c) ∧ ¬(capBitOps kMax c).ReadsWidth :=
   ⟨(capBitOps_isRegOnly kMax c).mpr hreg, (capBitOps_not_readsWidth kMax c).mpr hnw⟩
-
-/-! ## `packSmallConfig` round-trip and boundary behavior -/
-
-private def taggedPair (b k : ℕ) (cfg : Fin (2 ^ b)) (x : Fin (2 ^ k)) : ℕ :=
-  100 * k + 10 * cfg.val + x.val
-
-example : packSmallConfig taggedPair 4 ⟨8, by decide⟩ = 101 := by decide
-example : packSmallConfig taggedPair 4 ⟨2, by decide⟩ = 0 := by decide
 
 /-! ## Concrete `BitOp` witnesses (`popcountBitOp`, `countZerosBitOp`, `superexp`) -/
 
