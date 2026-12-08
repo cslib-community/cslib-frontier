@@ -14,8 +14,8 @@ example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f g : α → ℕ}
     ComputableInSpace (fun a => f a + g a + 1) enc encNat S := by space
 
 example : ComputableInSpace (fun p : ℕ × Option ℕ => p.1 + p.2.getD 0)
-    (encProd encNat (encOption encNat)) encNat
-    (fun p => (encProd encNat (encOption encNat) p).length) := by space
+    (encProd encNat (encSilentOption encNat)) encNat
+    (fun p => (encProd encNat (encSilentOption encNat) p).length) := by space
 
 -- A constant needs no allowance for the length of the input.
 example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} :
@@ -72,7 +72,7 @@ structure State where
   index : ℕ
   answer : Option Bool
 
-enc_structure encState : State where index : encNat, answer : (encOption encBool)
+enc_structure encState : State where index : encNat, answer : (encSilentOption encBool)
 
 example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {st : α → State}
     (h : ComputableInSpace st enc encState S) :

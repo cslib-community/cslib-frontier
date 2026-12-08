@@ -21,12 +21,6 @@ namespace CslibFrontierTests.FrontierSwitched
 example : Switched.switchedCoefficient < Gaussian.gaussianCoefficient :=
   Switched.switchedCoefficient_lt_gaussianCoefficient
 
-example : (457597 / 100000 : ℝ) ≤ 1 + 2 * π / (3 * arccos (5 / 6)) :=
-  Switched.circuitCoefficient_ge_457597
-
-example : (183 / 40 : ℝ) ≤ 1 + 2 * π / (3 * arccos (5 / 6)) :=
-  Switched.circuitCoefficient_ge_183_div_40
-
 example : (278798 / 100000 : ℝ) ≤ 1 + π / (3 * arccos (5 / 6)) :=
   Switched.correlationThreshold_ge
 

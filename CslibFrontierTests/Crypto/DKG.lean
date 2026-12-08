@@ -28,6 +28,10 @@ Concrete verified boundary tests and malicious-dealer refutations exercising
   refutations of `PerfectlySecure` under unchecked Phase-2 tampering
   (`not_perfectlySecure_uncheckedTamper`) and dealer equivocation
   (`not_perfectlySecure_equivocating`).
+* **Complaint-based disqualification:** a dealer that tampers with its Phase-2 constant
+  commitment is not qualified (`tamperPhase2Zero_notMem_qualified`), and the non-rushing,
+  disqualify-on-complaint 2-of-3 `Π_sdkg` step over `ZMod 7` satisfies `PerfectlySecure` via
+  `sdkgNonRushingDisqual_perfectlySecure`.
 -/
 
 namespace CslibFrontierTests.DKG
@@ -495,5 +499,35 @@ theorem sdkg_zmod7_distinguisher_witnesses :
   · simp only [disagreementDistinguisher, ne_eq, not_true_eq_false, or_self, decide_false]
   · simp only [disagreementDistinguisher, ne_eq, ↓reduceIte]
     congr 1
+
+/-! ### Complaint-based disqualification -/
+
+section Complaints
+
+variable {F Party G : Type*} [Field F] [Fintype Party] [AddCommGroup G] [Module F G]
+
+/-- A dealer that sends honest shares but shifts its Phase-2 constant commitment by `shift ≠ 0` is
+disqualified as soon as there is one honest party. -/
+theorem tamperPhase2Zero_notMem_qualified (params : Params F Party) (g h : G) (C : Finset Party)
+    (msgs : Party → DealerMessages params G) (coins : DealerCoins params) {shift : G}
+    (hshift : shift ≠ 0) {i j : Party} (hi : i ∉ C)
+    (hj : msgs j = { coins.messages params g h with
+      broadcast := tamperPhase2Zero (coins.broadcast params g h) shift }) :
+    j ∉ qualified params g h C msgs := by
+  intro hmem
+  simp only [qualified, Finset.mem_filter, Finset.mem_univ, true_and] at hmem
+  have hchk := (hmem i hi).right
+  rw [hj] at hchk
+  exact tamperPhase2Zero_not_phase2Holds params g h coins hshift i hchk
+
+end Complaints
+
+/-- The non-rushing, disqualify-on-complaint 2-of-3 `Π_sdkg` step over `ZMod 7` (`g = 1`, `h = 3`)
+satisfies `PerfectlySecure` against every static coalition of at most one party, whatever
+non-rushing messages its corrupt dealers send. -/
+example :
+    PerfectlySecure params3.threshold (dlKeyGen params3 (1 : ZMod 7))
+      (sdkgNonRushingDisqualRealExec params3 (1 : ZMod 7) 3) :=
+  sdkgNonRushingDisqual_perfectlySecure params3 one_ne_zero 3 (by decide)
 
 end CslibFrontierTests.DKG

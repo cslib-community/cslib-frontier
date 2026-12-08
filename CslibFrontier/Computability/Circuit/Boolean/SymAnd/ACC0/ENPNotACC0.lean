@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CheckedDecoders
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Reduction
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.WitnessLanguage
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth

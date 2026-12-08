@@ -248,16 +248,18 @@ theorem wireExponent_triangle (p q r : I) :
 
 /-- The unit exponent of the legs of a connected graph is at most the sum of the wire exponents
 along its edges. -/
-theorem unitExponent_le_sum_wireExponent [Nonempty I] {E : Type} [Fintype E] [Nonempty A]
+theorem unitExponent_le_sum_wireExponent [Nonempty I] {E : Type*} [Fintype E] [Nonempty A]
     (π : A → I) (a b : E → A)
     (hconn : ∀ f : A → Fin 2, (∀ e, f (a e) = f (b e)) → ∀ p p', f p = f p') :
     F.unitExponent π ≤ ∑ e, F.wireExponent (π (a e)) (π (b e)) := by
   classical
+  let eE := Fintype.equivFin E
   rw [unitExponent, Real.logb_le_iff_le_rpow (by norm_num)
     (zero_lt_one.trans_le (F.one_le_unit π (by norm_num)))]
-  refine (F.le_prod (push_unit_le_prod_wire 2 π a b hconn)).trans_eq ?_
+  refine (F.le_prod (push_unit_le_prod_wire 2 π (a ∘ eE.symm) (b ∘ eE.symm) fun f hf =>
+    hconn f fun e => by simpa using hf (eE e))).trans_eq ?_
   rw [Real.rpow_sum_of_pos (by norm_num : (0 : ℝ) < 2)]
-  exact Finset.prod_congr rfl fun _ _ => F.apply_wire_two _ _
+  exact (Fintype.prod_equiv eE _ _ fun e => by simp [F.apply_wire_two]).symm
 
 /-- **Paper: Lemma A.2**, the tree bound: the unit exponent of a set `P` of parties is at most the
 sum of the wire exponents along the edges of any tree on `P`. -/

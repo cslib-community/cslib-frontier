@@ -179,7 +179,7 @@ theorem compileAuxPDA_orChild_inSpace {α ρ : Type} {encA : α ↪ List Bool}
   have hread {i : ρ × α → ℕ}
       (hi : ComputableInSpace i (encProd encR encA) encNat budget) :
       ComputableInSpace (fun p => read p (i p)) (encProd encR encA)
-        (encOption encBool) budget :=
+        (encSilentOption encBool) budget :=
     boundedSurfaceInputSymbol_inSpace mStack (mState + 1) k hContext hi hs hRadius
   refine (@balancedCircuitFin_orChild_inSpace (α := ρ × α)
     (enc := encProd encR encA) (budget := budget)

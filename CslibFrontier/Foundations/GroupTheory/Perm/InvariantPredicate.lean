@@ -23,7 +23,7 @@ public section
 
 namespace Equiv
 
-variable {α : Type}
+variable {α : Type*}
 
 /-- A transposition preserves any predicate agreeing on its two interchanged points. -/
 theorem predicate_swap [DecidableEq α] (p : α → Prop) (a b : α)

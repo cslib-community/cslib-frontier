@@ -73,7 +73,7 @@ abbrev State (σ : Type) :=
 /-- Frame the active scheduler and callback state, or encode the terminal payload. -/
 def encState {σ : Type} (encScan : σ ↪ List Bool) : State σ ↪ List Bool :=
   encSum (encSum encSeedSchedulerFrame (encProd encSeedSchedulerFrame encScan))
-    (encOption (encOption encAnswer))
+    (encSilentOption (encSilentOption encAnswer))
 
 /-- Start the requested scan if needed, or enter the deterministic skip phase. -/
 @[expose] def enter {σ : Type} (start : SeedScanRequest → σ) (frame : SeedSchedulerFrame) :
@@ -152,7 +152,7 @@ theorem enter_budget {α σ : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     ComputableInSpace (fun a => enter (start a) (current a)) enc (encState encScan) S := by
   let scanState := encProd encSeedSchedulerFrame encScan
   let live := encSum encSeedSchedulerFrame scanState
-  let terminal := encOption (encOption encAnswer)
+  let terminal := encSilentOption (encSilentOption encAnswer)
   have hscan := budget_comp_linear (of_inO (ComputableInO.inr encSeedSchedulerFrame scanState))
     (budget_prod hframe hentry)
   have hskip := budget_comp_linear
@@ -223,7 +223,7 @@ private theorem resume_withContext_inSpace {κ σ : Type}
     (start : SeedScanRequest × κ → σ)
     (hstart : ComputableInSpace start (encProd encSeedScanRequest encContext) encScan
       (fun p => (encProd encSeedScanRequest encContext p).length)) :
-    let V := encOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict
+    let V := encSilentOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict
     let E := encProd encContext (encProd encSeedSchedulerFrame V)
     ComputableInSpace (fun p => resume (fun r => start (r, p.1)) p.2.1 p.2.2)
       E (encState encScan) (fun p => (E p).length) := by
@@ -231,7 +231,7 @@ private theorem resume_withContext_inSpace {κ σ : Type}
   let F := encSeedSchedulerFrame
   let R := encState encScan
   let live := encSum F (encProd F encScan)
-  let terminal := encOption (encOption encAnswer)
+  let terminal := encSilentOption (encSilentOption encAnswer)
   let saved := encProd encContext F
   have hcontinueInput := fst saved F
   have hcontinueFrame := snd saved F
@@ -243,7 +243,8 @@ private theorem resume_withContext_inSpace {κ σ : Type}
   have hrank := encSeedScanRequest_seed_budget (encSeedSchedulerFrame_request_budget hframeWithBit)
   have hresult := encAnswer_mk_budget hrank (snd saved encBool)
   have hnoAnswer :=
-    budget_const (Bs := fun a => (saved a).length) (encIn := saved) (encB := encOption encAnswer)
+    budget_const (Bs := fun a => (saved a).length) (encIn := saved)
+      (encB := encSilentOption encAnswer)
       none
   have hanswer := optionElimSnd hnoAnswer (budget_optionSome hresult)
   have hfinish := budget_comp_linear (of_inO (ComputableInO.inr live terminal))
@@ -270,7 +271,7 @@ theorem resume_inSpace {σ : Type} (encScan : σ ↪ List Bool) (start : SeedSca
     (hstart : ComputableInSpace start encSeedScanRequest encScan
       (fun r => (encSeedScanRequest r).length)) :
     let E := encProd encSeedSchedulerFrame
-      (encOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict)
+      (encSilentOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict)
     ComputableInSpace (fun p => resume start p.1 p.2) E (encState encScan)
       (fun p => (E p).length) := by
   intro E
@@ -289,7 +290,8 @@ theorem observations_inSpace {σ : Type} (encScan : σ ↪ List Bool) (setup : S
     let M := machine setup scan start verdict
     ComputableInSpace M.query E encNat (fun s => (E s).length) ∧
       ComputableInSpace M.halted E encBool (fun s => (E s).length) ∧
-      ComputableInSpace reply E (encOption (encOption encAnswer)) (fun s => (E s).length) ∧
+      ComputableInSpace reply E (encSilentOption (encSilentOption encAnswer))
+        (fun s => (E s).length) ∧
       ComputableInSpace M.accept E encBool (fun s => (E s).length) := by
   intro E M
   have hqueryMachine : ComputableInSpace M.query E encNat (fun s => (E s).length) :=
@@ -298,7 +300,7 @@ theorem observations_inSpace {σ : Type} (encScan : σ ↪ List Bool) (setup : S
       (budget_const 0)).of_enc_eq fun | .inl (.inl _) | .inl (.inr _) | .inr _ => rfl
   have hhalt : ComputableInSpace M.halted E encBool (fun s => (E s).length) :=
     (sumElim (budget_const false) (budget_const true)).of_enc_eq fun | .inl _ | .inr _ => rfl
-  have hreply : ComputableInSpace reply E (encOption (encOption encAnswer))
+  have hreply : ComputableInSpace reply E (encSilentOption (encSilentOption encAnswer))
       (fun s => (E s).length) :=
     (sumElim (budget_const none) (budget_id (.refl _))).of_enc_eq fun | .inl _ | .inr _ => rfl
   have hanswer := encAnswer_reachable_budget (budget_id (enc := encAnswer) (.refl _))
@@ -316,7 +318,7 @@ theorem next_withContext_inSpace {κ σ : Type} (encContext : κ ↪ List Bool)
       (fun p => (encProd encSeedScanRequest encContext p).length))
     (hhalt : ComputableInSpace scan.halted encScan encBool (fun s => (encScan s).length))
     (hverdict : ComputableInSpace verdict encScan
-      (encOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict)
+      (encSilentOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict)
       (fun s => (encScan s).length))
     (hnext : ComputableInSpace scan.next (encProd encScan encReadChoice) encScan
       (fun p => (encProd encScan encReadChoice p).length)) :
@@ -328,9 +330,9 @@ theorem next_withContext_inSpace {κ σ : Type} (encContext : κ ↪ List Bool)
   let F := encSeedSchedulerFrame
   let A := encProd F encScan
   let L := encSum F A
-  let T := encOption (encOption encAnswer)
+  let T := encSilentOption (encSilentOption encAnswer)
   let E := encState encScan
-  let V := encOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict
+  let V := encSilentOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict
   let C := encProd encContext encReadChoice
   have hresume := resume_withContext_inSpace encContext encScan start hstart
   have hskipFrame := fst F C
@@ -375,7 +377,7 @@ theorem next_inSpace {σ : Type} (encScan : σ ↪ List Bool) (setup : SeedSearc
       (fun r => (encSeedScanRequest r).length))
     (hhalt : ComputableInSpace scan.halted encScan encBool (fun s => (encScan s).length))
     (hverdict : ComputableInSpace verdict encScan
-      (encOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict)
+      (encSilentOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict)
       (fun s => (encScan s).length))
     (hnext : ComputableInSpace scan.next (encProd encScan encReadChoice) encScan
       (fun p => (encProd encScan encReadChoice p).length)) :
@@ -705,7 +707,7 @@ theorem length_run_le {σ : Type} (setup : SeedSearchSetup)
         ((encSeedSearchSize_seedLimit_length_le setup.parameters.search).trans
           ((encSeedSearchParameters_search_length_le setup.parameters).trans
             (encSeedSearchSetup_parameters_length_le setup)))
-      simp only [encState, encSum_inr, encOption_some, encAnswer_apply, length_encProd,
+      simp only [encState, encSum_inr, encSilentOption_some, encAnswer_apply, length_encProd,
         encBool_apply, List.length_cons, List.length_nil]
       omega
 

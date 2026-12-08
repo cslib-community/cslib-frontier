@@ -44,9 +44,9 @@ variable {α : Type*} [Fintype α] {r : α → α → Prop} {s v : α} {k : ℕ}
   {w : Transcript α}
 
 /-- The vertices outside the current round that have a predecessor selected in its scan. -/
-noncomputable def frontier (r : α → α → Prop) (w : Transcript α) : Finset α := by
-  classical
-  exact univ.filter fun v => ¬(w v).isSome ∧ ∃ u, (w u).isSome ∧ r u v
+noncomputable def frontier (r : α → α → Prop) (w : Transcript α) : Finset α :=
+  open Classical in
+  univ.filter fun v => ¬(w v).isSome ∧ ∃ u, (w u).isSome ∧ r u v
 
 /-- A valid scan identifies exactly the vertices added by the next round. -/
 theorem mem_frontier_iff (hw : Passes r s k w) :

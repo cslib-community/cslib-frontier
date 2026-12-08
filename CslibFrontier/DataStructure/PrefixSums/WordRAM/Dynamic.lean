@@ -222,12 +222,12 @@ final array, and at most `13 (h + 1) + 12` instructions for each selected operat
 controller itself is mathematical; this counts its calls into the fixed machine program. -/
 theorem client_spec (ha : Fits w (b + 2 * 2 ^ h)) {α : Type}
     (p : (spec h w).Client α) {s : List ℕ} (hx : Rep h b w s x)
-    (hv : (spec h w).ValidHistory s ((spec h w).runClient s p).2.2) :
+    (hv : (spec h w).ValidHistory s ((spec h w).clientHistory s p)) :
     ∃ y traces, DataStructure.Executes ((program h w).ExecOp w) p x
-        ((spec h w).runClient s p).1 y traces ∧
-      Rep h b w ((spec h w).runClient s p).2.1 y ∧
+        ((spec h w).clientResult s p) y traces ∧
+      Rep h b w ((spec h w).clientState s p) y ∧
       DataStructure.total DynamicProgram.OperationTrace.instructions traces ≤
-        ((spec h w).runClient s p).2.2.length * (13 * (h + 1) + 12) :=
+        ((spec h w).clientHistory s p).length * (13 * (h + 1) + 12) :=
   (certificate ha).run_client_const (instruction_bound ha) p hx hv
 
 /-- Concrete zero memory and persistent metadata. Supplying this state is not a charged

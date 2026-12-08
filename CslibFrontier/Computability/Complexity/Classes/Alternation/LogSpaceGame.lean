@@ -76,7 +76,7 @@ private theorem start_inSpace {k : ℕ} {State : Type} [Fintype State] {T S : α
   exact budget_prod
     (encLocalClaim_mk_budget hn hT (outWire_inSpace (k := k) (State := State) hT hn)
       (budget_const true))
-    (budget_const (encB := encOption encBool) none)
+    (budget_const (encB := encSilentOption encBool) none)
 
 /-- **A run is decided in alternating space `O(S)`** when its step count `T` is computable within
 space `S ≥ log₂ n + 1` and has `O(S)` bits: if the instance `a` is in `A` exactly when `tm`, run for

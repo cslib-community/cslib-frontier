@@ -2502,45 +2502,45 @@ private theorem gmLimIntegral_rat_bracket {c e_lo e_hi : ℝ} (hc : 0 < c) (he0 
   exact ⟨by linarith [hfin.1, hfeq, he1.1, he9.2, hmul_lo, htail_bd.1, htail_lo'],
     by linarith [hfin.2, hfeq, he1.2, he9.1, hmul_hi, htail_bd.2, htail_hi']⟩
 
-private theorem exp_bounds_of_range {x lo hi : ℝ} {N : ℕ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1)
-    (hN : 0 < N)
-    (hlo : lo ≤ ∑ m ∈ Finset.range N, x ^ m / (m.factorial : ℝ))
-    (hhi : (∑ m ∈ Finset.range N, x ^ m / (m.factorial : ℝ)) +
-      x ^ N * ((N + 1 : ℕ) : ℝ) / ((N.factorial : ℝ) * (N : ℝ)) ≤ hi) :
-    lo ≤ Real.exp x ∧ Real.exp x ≤ hi :=
-  ⟨hlo.trans (Real.sum_le_exp_of_nonneg hx0 N),
-    le_trans (by simpa [Nat.cast_succ] using Real.exp_bound' hx0 hx1 hN) hhi⟩
+private theorem gmLimIntegral_anti {c₁ c₂ : ℝ} (hc₁ : 0 ≤ c₁) (h12 : c₁ ≤ c₂)
+    (hdiff : c₂ - c₁ ≤ 1) : gmLimIntegral c₂ ≤ gmLimIntegral c₁ :=
+  sub_nonneg.mp (gmLimIntegral_sub_le hc₁ h12 hdiff).1
+
+private theorem exp_bounds_taylor6 {x lo hi : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1)
+    (hlo : lo ≤ 1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120)
+    (hhi : 1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 +
+      x ^ 6 * 7 / 4320 ≤ hi) :
+    lo ≤ Real.exp x ∧ Real.exp x ≤ hi := by
+  have hsum : ∑ m ∈ Finset.range 6, x ^ m / (m.factorial : ℝ) =
+      1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 := by
+    simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial]
+    norm_num
+  have hbound := Real.exp_bound' hx0 hx1 (by omega : 0 < 6)
+  rw [hsum] at hbound
+  have hrem : x ^ 6 * (((6 : ℕ) : ℝ) + 1) / ((Nat.factorial 6 : ℝ) * ((6 : ℕ) : ℝ)) =
+      x ^ 6 * 7 / 4320 := by
+    norm_num [Nat.factorial]
+  rw [hrem] at hbound
+  exact ⟨(hlo.trans_eq hsum.symm).trans (Real.sum_le_exp_of_nonneg hx0 6), hbound.trans hhi⟩
 
 /-- **Rigorous lower bound on the Gilbert–Mosteller constant**:
 `58 / 100 < gilbertMostellerConst`. -/
-theorem gilbertMostellerConst_gt_58_div_100 : (58 / 100 : ℝ) < gilbertMostellerConst := by
-  have hanti : gmLimIntegral (8044 / 10000) ≤ gilbertMostellerConst := by
-    have h := (gmLimIntegral_sub_le gmC_pos.le gmC_mem_Ioo.2.le (by linarith [gmC_mem_Ioo.1])).1
-    unfold gilbertMostellerConst; linarith
-  have hexp := exp_bounds_of_range (x := (8044 / 10000 : ℝ) / 2) (lo := 149510 / 100000)
-    (hi := 149514 / 100000) (N := 6) (by norm_num) (by norm_num) (by omega)
-    (by simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial]; norm_num)
-    (by simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial]; norm_num)
-  have hbr := (gmLimIntegral_rat_bracket (c := 8044 / 10000) (by norm_num) (by norm_num)
-    hexp.1 hexp.2 (by norm_num)).1
-  refine lt_of_lt_of_le ?_ (hbr.trans hanti)
-  dsimp only [invTaylorAnti]; norm_num
+theorem gilbertMostellerConst_gt_58_div_100 : (58 / 100 : ℝ) < gilbertMostellerConst :=
+  have hexp := exp_bounds_taylor6 (x := (8044 / 10000 : ℝ) / 2) (lo := 149510 / 100000)
+    (hi := 149514 / 100000) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  lt_of_lt_of_le (by dsimp only [invTaylorAnti]; norm_num)
+    ((gmLimIntegral_rat_bracket (by norm_num) (by norm_num) hexp.1 hexp.2 (by norm_num)).1.trans
+      (gmLimIntegral_anti gmC_pos.le gmC_mem_Ioo.2.le (by linarith [gmC_mem_Ioo.1])))
 
 /-- **Rigorous upper bound on the Gilbert–Mosteller constant**:
 `gilbertMostellerConst < 581 / 1000`. -/
-theorem gilbertMostellerConst_lt_581_div_1000 : gilbertMostellerConst < (581 / 1000 : ℝ) := by
-  have hanti : gilbertMostellerConst ≤ gmLimIntegral (8043 / 10000) := by
-    have h := (gmLimIntegral_sub_le (by norm_num : (0 : ℝ) ≤ 8043 / 10000) gmC_mem_Ioo.1.le
-      (by linarith [gmC_mem_Ioo.2])).1
-    unfold gilbertMostellerConst; linarith
-  have hexp := exp_bounds_of_range (x := (8043 / 10000 : ℝ) / 2) (lo := 149502 / 100000)
-    (hi := 149506 / 100000) (N := 6) (by norm_num) (by norm_num) (by omega)
-    (by simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial]; norm_num)
-    (by simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial]; norm_num)
-  have hbr := (gmLimIntegral_rat_bracket (c := 8043 / 10000) (by norm_num) (by norm_num)
-    hexp.1 hexp.2 (by norm_num)).2
-  refine lt_of_le_of_lt (hanti.trans hbr) ?_
-  dsimp only [invTaylorAnti]; norm_num
+theorem gilbertMostellerConst_lt_581_div_1000 : gilbertMostellerConst < (581 / 1000 : ℝ) :=
+  have hexp := exp_bounds_taylor6 (x := (8043 / 10000 : ℝ) / 2) (lo := 149502 / 100000)
+    (hi := 149506 / 100000) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  lt_of_le_of_lt
+    ((gmLimIntegral_anti (by norm_num) gmC_mem_Ioo.1.le (by linarith [gmC_mem_Ioo.2])).trans
+      (gmLimIntegral_rat_bracket (by norm_num) (by norm_num) hexp.1 hexp.2 (by norm_num)).2)
+    (by dsimp only [invTaylorAnti]; norm_num)
 
 /-- For every `n ≥ 1`, the Gilbert–Mosteller full-information rule wins with probability strictly
 exceeding `58 / 100` (and in fact at least `gilbertMostellerConst > 0.58`). -/

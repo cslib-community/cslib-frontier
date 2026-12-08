@@ -154,36 +154,58 @@ theorem listSingles_eq_ofFn (dimension : ℕ) :
   simpa [listSingles] using
     listSingle_eq_ofFn_single (⟨index, by simpa using hright⟩ : Fin dimension)
 
+/-- Consume one selector bit, XORing the row into the current word if selected.
+The state consists of the remaining selector and the current XOR. -/
+def listXorSelectedStep (state : List Bool × List Bool) (row : List Bool) :
+    List Bool × List Bool :=
+  (state.1.tail, if state.1.headD false then state.2.zipWith Bool.xor row else state.2)
+
+/-- One selector step never increases the accumulator width. -/
+theorem length_listXorSelectedStep_le (state : List Bool × List Bool) (row : List Bool) :
+    (listXorSelectedStep state row).2.length ≤ state.2.length := by
+  dsimp only [listXorSelectedStep]
+  split
+  · rw [List.length_zipWith]
+    exact Nat.min_le_left _ _
+  · exact le_rfl
+
 /-- XOR the rows selected by a word of bits. Missing selector bits are false. The accumulator
 starts at the requested dimension; rows of that dimension preserve its length. -/
 def listXorSelected (dimension : ℕ) (selector : List Bool) (rows : List (List Bool)) : List Bool :=
-  (rows.foldl (fun state row =>
-    (state.1.tail, if state.1.headD false then state.2.zipWith Bool.xor row else state.2))
-    (selector, List.replicate dimension false)).2
+  (rows.foldl listXorSelectedStep (selector, List.replicate dimension false)).2
+
+/-- The selector fold can only shorten the accumulator, including on uneven rows. -/
+theorem length_listXorSelected_le (dimension : ℕ) (selector : List Bool)
+    (rows : List (List Bool)) : (listXorSelected dimension selector rows).length ≤ dimension := by
+  have h (state : List Bool × List Bool) (hstate : state.2.length ≤ dimension) :
+      (rows.foldl listXorSelectedStep state).2.length ≤ dimension := by
+    induction rows generalizing state with
+    | nil => exact hstate
+    | cons row rows ih => exact ih _ ((length_listXorSelectedStep_le state row).trans hstate)
+  exact h _ (List.length_replicate ..).le
 
 /-- On finite masks, the selector fold is exactly the sum of the selected rows. -/
 theorem listXorSelected_eq_ofFn_sum {n k : ℕ} (selector : BitString k)
     (masks : Fin k → BitString n) :
     listXorSelected n (List.ofFn selector) (List.ofFn (fun i => List.ofFn (masks i))) =
       List.ofFn (∑ i, if selector i then masks i else 0) := by
-  let advance (state : List Bool × List Bool) (row : List Bool) :=
-    (state.1.tail, if state.1.headD false then state.2.zipWith Bool.xor row else state.2)
   have hfold (count : ℕ) (selector : BitString count) (masks : Fin count → BitString n)
       (value : BitString n) :
-      (List.ofFn (fun i => List.ofFn (masks i))).foldl advance
+      (List.ofFn (fun i => List.ofFn (masks i))).foldl listXorSelectedStep
           (List.ofFn selector, List.ofFn value) =
         ([], List.ofFn (value + ∑ i, if selector i then masks i else 0)) := by
     induction count generalizing value with
     | zero => simp
     | succ count ih =>
       cases h : selector 0 <;>
-        simpa [List.ofFn_succ, advance, h, ← ofFn_add, Fin.sum_univ_succ, add_assoc] using
+        simpa [List.ofFn_succ, listXorSelectedStep, h, ← ofFn_add, Fin.sum_univ_succ, add_assoc]
+          using
           ih (fun i => selector i.succ) (fun i => masks i.succ)
             (value + if selector 0 then masks 0 else 0)
   have hzero : List.ofFn (0 : BitString n) = List.replicate n false := by
     change List.ofFn (fun _ : Fin n => false) = _
     simp
-  simpa [listXorSelected, advance, hzero] using
+  simpa [listXorSelected, hzero] using
     congrArg Prod.snd (hfold k selector masks 0)
 
 /-- Selecting the characteristic word of a finite subset computes its mask sum. -/

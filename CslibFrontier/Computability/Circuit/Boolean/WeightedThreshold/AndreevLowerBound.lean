@@ -546,17 +546,15 @@ theorem card_eval_eq_andreev_le_of_depth_le_two_size {b m : ℕ} (hm : 0 < m)
         (α * Real.sqrt (4 * (1 / (m : ℝ)) * (c.size : ℝ) * Real.sqrt ((2 ^ b + b * m : ℕ) : ℝ))
           + β) / (2 : ℝ) ^ b + andreevWeightTail b (c.size + 1) α β) := by
   classical
-  refine card_eval_eq_andreev_le_of_unforced_mean_le hm hα hβ (by positivity)
-    (fun w => c.eval interpretation w o)
-    (fun σ => circuitLiveWeights c o (andreevLiveVar b m σ))
-    (M := c.size + 1)
-    (fun σ => (min_le_left _ _).trans (Nat.add_le_add_right
-      (card_circuitLiveWeights_le_size c o _) 1))
-    (fun σ w => circuitUnforcedConstCount c o (blockLiveSet (andreevBlockVar b m) σ) w)
-    (fun σ w => by rw [← univ_image_andreevLiveVar_eq_blockLiveSet]; exact
-      isDepthTwoOverWeights_eval_embedUpdate_const c hd o (andreevLiveVar_injective b m σ) w) ?_
-  simpa only [Fintype.card_fin] using sum_circuitUnforcedConstCount_blockLiveSet_le c o
-    (andreevBlockVar b m) (andreevBlockVar_joint_injective b m)
+  exact card_eval_eq_andreev_le_of_unforced_mean_le hm hα hβ (by positivity) _ _
+    (fun _ => (min_le_left _ _).trans
+      (Nat.add_le_add_right (card_circuitLiveWeights_le_size c o _) 1)) _
+    (fun σ => isDepthTwoOverWeights_eval_embedUpdate_const c hd o
+      (andreevLiveVar_injective b m σ))
+    (by
+      simpa only [Fintype.card_fin, univ_image_andreevLiveVar_eq_blockLiveSet] using
+        sum_circuitUnforcedConstCount_blockLiveSet_le c o _
+          (andreevBlockVar_joint_injective b m))
 
 /-- Explicit gate lower bound with separate slope and offset. -/
 theorem size_ge_of_card_eval_eq_andreev_ge {b m : ℕ} (hm : 0 < m)
@@ -620,17 +618,15 @@ theorem card_eval_eq_andreev_le_of_depth_le_two_wireCount {b m : ℕ} (hm : 0 < 
         (α * Real.sqrt (4 * (c.wireCount : ℝ) * (1 / (m : ℝ)) * Real.sqrt (1 / (m : ℝ))) + β) /
           (2 : ℝ) ^ b + andreevWeightTail b (c.wireCount + 1) α β) := by
   classical
-  refine card_eval_eq_andreev_le_of_unforced_mean_le hm hα hβ (by positivity)
-    (fun w => c.eval interpretation w o)
-    (fun σ => circuitLiveWeights c o (andreevLiveVar b m σ))
-    (M := c.wireCount + 1)
-    (fun σ => (min_le_left _ _).trans (Nat.add_le_add_right
-      (card_circuitLiveWeights_le_wireCount c o _) 1))
-    (fun σ w => circuitUnforcedAtMostOneCount c o (blockLiveSet (andreevBlockVar b m) σ) w)
-    (fun σ w => by rw [← univ_image_andreevLiveVar_eq_blockLiveSet]; exact
-      isDepthTwoOverWeights_eval_embedUpdate c hd o (andreevLiveVar_injective b m σ) w) ?_
-  simpa only [Fintype.card_fin] using sum_circuitUnforcedAtMostOneCount_blockLiveSet_le c o
-    (andreevBlockVar b m) (andreevBlockVar_joint_injective b m)
+  exact card_eval_eq_andreev_le_of_unforced_mean_le hm hα hβ (by positivity) _ _
+    (fun _ => (min_le_left _ _).trans
+      (Nat.add_le_add_right (card_circuitLiveWeights_le_wireCount c o _) 1)) _
+    (fun σ => isDepthTwoOverWeights_eval_embedUpdate c hd o
+      (andreevLiveVar_injective b m σ))
+    (by
+      simpa only [Fintype.card_fin, univ_image_andreevLiveVar_eq_blockLiveSet] using
+        sum_circuitUnforcedAtMostOneCount_blockLiveSet_le c o _
+          (andreevBlockVar_joint_injective b m))
 
 /-- Explicit wire lower bound with separate slope and offset. -/
 theorem wireCount_ge_of_card_eval_eq_andreev_ge {b m : ℕ} (hm : 0 < m)

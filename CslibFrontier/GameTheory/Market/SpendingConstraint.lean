@@ -297,26 +297,6 @@ theorem IsThresholdSpending.isOptimalSpending {M : SpendingConstraintMarket I G}
     Finset.sum_nonneg fun seg _ => hterm_nn seg
   linarith
 
-private theorem list_sum_nonneg {α : Type*} (l : List α) (f : α → ℝ)
-    (hf : ∀ x ∈ l, 0 ≤ f x) : 0 ≤ (l.map f).sum := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.map_cons, List.sum_cons]
-    exact add_nonneg (hf a (List.mem_cons_self ..))
-      (ih fun x hx => hf x (List.mem_cons_of_mem _ hx))
-
-private theorem list_mem_le_sum {α : Type*} (l : List α) (f : α → ℝ)
-    (hf : ∀ x ∈ l, 0 ≤ f x) {a : α} (ha : a ∈ l) : f a ≤ (l.map f).sum := by
-  induction l with
-  | nil => simp at ha
-  | cons x xs ih =>
-    simp only [List.map_cons, List.sum_cons]
-    rcases List.mem_cons.1 ha with rfl | hxs
-    · linarith [list_sum_nonneg xs f fun y hy => hf y (List.mem_cons_of_mem _ hy)]
-    · linarith [hf x (List.mem_cons_self ..),
-        ih (fun y hy => hf y (List.mem_cons_of_mem _ hy)) hxs]
-
 /-- Greedy allocation along a list of segments `l` with remaining budget `rem`. -/
 private noncomputable def greedyList (i : I) :
     List (M.Seg i) → ℝ → (M.Seg i → ℝ)
@@ -328,14 +308,66 @@ private noncomputable def greedyList (i : I) :
       fun seg' => if seg' = seg then alloc else tail seg'
 
 omit [Fintype G] in
+private theorem greedyList_bounds (i : I) :
+    ∀ (l : List (M.Seg i)) (rem : ℝ),
+      let s := M.greedyList i l rem
+      (∀ seg, 0 ≤ s seg ∧ s seg ≤ M.segCap i seg) ∧ (∀ seg, seg ∉ l → s seg = 0)
+  | [], _ => ⟨fun _ => ⟨le_rfl, M.segCap_nonneg i _⟩, fun _ _ => rfl⟩
+  | seg :: rest, rem => by
+    classical
+    let alloc := min (M.segCap i seg) (max 0 rem)
+    have halloc : 0 ≤ alloc ∧ alloc ≤ M.segCap i seg :=
+      ⟨le_min (M.segCap_nonneg i seg) (le_max_left _ _), min_le_left _ _⟩
+    obtain ⟨hbnd, hout⟩ := greedyList_bounds i rest (rem - alloc)
+    refine ⟨fun seg' => ?_, fun seg' hmem => ?_⟩
+    · by_cases h : seg' = seg
+      · subst h
+        simp only [greedyList, ↓reduceIte]
+        exact halloc
+      · simp only [greedyList, h, ↓reduceIte]
+        exact hbnd seg'
+    · have hne : seg' ≠ seg := fun h => hmem (h ▸ List.mem_cons_self ..)
+      have hnr : seg' ∉ rest := fun h => hmem (List.mem_cons_of_mem _ h)
+      simp only [greedyList, hne, ↓reduceIte]
+      exact hout seg' hnr
+
+omit [Fintype G] in
+private theorem greedyList_sum_eq (i : I) :
+    ∀ (l : List (M.Seg i)) (_hnodup : l.Nodup) (rem : ℝ) (_hrem : 0 ≤ rem),
+      (l.map (M.greedyList i l rem)).sum = min rem (l.map (M.segCap i)).sum
+  | [], _, rem, hrem => by simp [greedyList, min_eq_right hrem]
+  | seg :: rest, hnodup, rem, hrem => by
+    classical
+    rw [List.nodup_cons] at hnodup
+    let alloc := min (M.segCap i seg) (max 0 rem)
+    have halloc_eq : alloc = min (M.segCap i seg) rem := by simp [alloc, max_eq_right hrem]
+    have halloc_rem : alloc ≤ rem := halloc_eq ▸ min_le_right _ _
+    have hmap_rest : rest.map (M.greedyList i (seg :: rest) rem) =
+        rest.map (M.greedyList i rest (rem - alloc)) :=
+      List.map_congr_left fun a ha => by
+        have hne : a ≠ seg := fun h => hnodup.1 (h ▸ ha)
+        simp only [greedyList, hne, ↓reduceIte]
+        rfl
+    have hcap_nn : 0 ≤ (rest.map (M.segCap i)).sum :=
+      List.sum_nonneg (by simp only [List.mem_map]; rintro _ ⟨x, _, rfl⟩; exact M.segCap_nonneg i x)
+    rw [List.map_cons, List.sum_cons, hmap_rest,
+      greedyList_sum_eq i rest hnodup.2 (rem - alloc) (sub_nonneg.2 halloc_rem),
+      List.map_cons, List.sum_cons,
+      show M.greedyList i (seg :: rest) rem seg = alloc by simp [greedyList, alloc]]
+    rw [halloc_eq]
+    rcases le_total (M.segCap i seg) rem with hle | hle
+    · rw [min_eq_left hle]
+      rcases le_total (rem - M.segCap i seg) (rest.map (M.segCap i)).sum with h2 | h2
+      · rw [min_eq_left h2, min_eq_left (by linarith)]; ring
+      · rw [min_eq_right h2, min_eq_right (by linarith)]
+    · rw [min_eq_right hle, sub_self, min_eq_left hcap_nn, add_zero, min_eq_left (by linarith)]
+
+omit [Fintype G] in
 private theorem greedyList_spec (p : G → ℝ) (hp : ∀ g, 0 < p g) (i : I) :
     ∀ (l : List (M.Seg i)) (_hnodup : l.Nodup)
       (_hsorted : l.Pairwise (fun a b => M.segBpb p i b ≤ M.segBpb p i a))
       (rem : ℝ) (_hrem : 0 ≤ rem),
       let s := M.greedyList i l rem
-      (∀ seg, 0 ≤ s seg ∧ s seg ≤ M.segCap i seg) ∧
-      (∀ seg, seg ∉ l → s seg = 0) ∧
-      ((l.map s).sum = min rem (l.map (M.segCap i)).sum) ∧
       ∃ α : ℝ, 0 ≤ α ∧
         (α = 0 ∨ ∃ b ∈ l, α = M.segBpb p i b) ∧
         (∀ seg ∈ l, α < M.segBpb p i seg → s seg = M.segCap i seg) ∧
@@ -345,10 +377,9 @@ private theorem greedyList_spec (p : G → ℝ) (hp : ∀ g, 0 < p g) (i : I) :
   intro l
   induction l with
   | nil =>
-    intro _ _ rem hrem
-    refine ⟨fun _ => ⟨le_rfl, M.segCap_nonneg i _⟩, fun _ _ => rfl, ?_, 0, le_rfl, Or.inl rfl,
-      fun _ h => by simp at h, fun _ h => by simp at h, fun h => absurd h (lt_irrefl 0)⟩
-    simp [greedyList, min_eq_right hrem]
+    intro _ _ _ _
+    exact ⟨0, le_rfl, Or.inl rfl, fun _ h => by simp at h, fun _ h => by simp at h,
+      fun h => absurd h (lt_irrefl 0)⟩
   | cons seg rest ih =>
     intro hnodup hsorted rem hrem
     rw [List.nodup_cons] at hnodup
@@ -356,95 +387,67 @@ private theorem greedyList_spec (p : G → ℝ) (hp : ∀ g, 0 < p g) (i : I) :
     obtain ⟨hseg_not_mem, hrest_nodup⟩ := hnodup
     obtain ⟨hseg_ge, hrest_sorted⟩ := hsorted
     set alloc := min (M.segCap i seg) (max 0 rem)
-    have hmax : max 0 rem = rem := max_eq_right hrem
-    have halloc_eq : alloc = min (M.segCap i seg) rem := by rw [← hmax]
-    have halloc_nn : 0 ≤ alloc := by rw [halloc_eq]; exact le_min (M.segCap_nonneg i seg) hrem
-    have halloc_cap : alloc ≤ M.segCap i seg := by rw [halloc_eq]; exact min_le_left _ _
-    have halloc_rem : alloc ≤ rem := by rw [halloc_eq]; exact min_le_right _ _
-    have hrem' : 0 ≤ rem - alloc := sub_nonneg.2 halloc_rem
-    obtain ⟨hbnd_t, hout_t, hsum_t, α_t, hαt_nn, hαt_mem, hgt_t, hlt_t, hpos_t⟩ :=
-      ih hrest_nodup hrest_sorted (rem - alloc) hrem'
+    have halloc_eq : alloc = min (M.segCap i seg) rem := by simp [alloc, max_eq_right hrem]
+    have halloc_rem : alloc ≤ rem := halloc_eq ▸ min_le_right _ _
     set tail := M.greedyList i rest (rem - alloc)
     have hs_apply : ∀ seg', M.greedyList i (seg :: rest) rem seg' =
         if seg' = seg then alloc else tail seg' := fun _ => rfl
-    have hcap_nn : 0 ≤ (rest.map (M.segCap i)).sum :=
-      list_sum_nonneg rest (M.segCap i) fun x _ => M.segCap_nonneg i x
-    have hmap_rest : rest.map (M.greedyList i (seg :: rest) rem) = rest.map tail := by
-      refine List.map_congr_left fun a ha => ?_
-      have hne : a ≠ seg := fun h => hseg_not_mem (h ▸ ha)
-      simp only [hs_apply a, hne, ↓reduceIte]
-    have hsum_eq : ((seg :: rest).map (M.greedyList i (seg :: rest) rem)).sum =
-        min rem ((seg :: rest).map (M.segCap i)).sum := by
-      rw [List.map_cons, List.sum_cons, hmap_rest, List.map_cons, List.sum_cons]
-      have hhd : M.greedyList i (seg :: rest) rem seg = alloc := by simp only [hs_apply, ↓reduceIte]
-      rw [hhd, hsum_t]
-      rcases le_total (M.segCap i seg) rem with hle | hle
-      · have ha : alloc = M.segCap i seg := by rw [halloc_eq, min_eq_left hle]
-        rw [ha]
-        rcases le_total (rem - M.segCap i seg) (rest.map (M.segCap i)).sum with h2 | h2
-        · rw [min_eq_left h2, min_eq_left (by linarith)]; ring
-        · rw [min_eq_right h2, min_eq_right (by linarith)]
-      · have ha : alloc = rem := by rw [halloc_eq, min_eq_right hle]
-        rw [ha, sub_self, min_eq_left hcap_nn, add_zero, min_eq_left (by linarith)]
-    refine ⟨fun seg' => ?_, fun seg' hmem => ?_, hsum_eq, ?_⟩
-    · rw [hs_apply seg']
-      by_cases h : seg' = seg
-      · subst h; simp only [↓reduceIte]; exact ⟨halloc_nn, halloc_cap⟩
-      · simp only [h, ↓reduceIte]; exact hbnd_t seg'
-    · rw [hs_apply seg']
-      have hne : seg' ≠ seg := fun h => hmem (h ▸ List.mem_cons_self ..)
-      have hnr : seg' ∉ rest := fun h => hmem (List.mem_cons_of_mem _ h)
-      simp [hne, hout_t seg' hnr]
-    · by_cases hfull : M.segCap i seg ≤ rem
-      · have ha : alloc = M.segCap i seg := by rw [halloc_eq, min_eq_left hfull]
-        have hαt_le_seg : α_t ≤ M.segBpb p i seg := by
-          rcases hαt_mem with rfl | ⟨b, hb, rfl⟩
-          · exact M.segBpb_nonneg (fun g => (hp g).le) i seg
-          · exact hseg_ge b hb
-        have hαt_mem' : α_t = 0 ∨ ∃ b ∈ seg :: rest, α_t = M.segBpb p i b := by
-          rcases hαt_mem with h0 | ⟨b, hb, hbeq⟩
-          · exact Or.inl h0
-          · exact Or.inr ⟨b, List.mem_cons_of_mem _ hb, hbeq⟩
-        refine ⟨α_t, hαt_nn, hαt_mem', fun seg' hmem hgt => ?_, fun seg' hmem hlt => ?_,
-          fun hpos => ?_⟩
-        · rcases List.mem_cons.1 hmem with rfl | hmr
-          · simp only [hs_apply, ↓reduceIte, ha]
-          · have hne : seg' ≠ seg := fun h => hseg_not_mem (h ▸ hmr)
-            simp only [hs_apply, hne, ↓reduceIte]
-            exact hgt_t seg' hmr hgt
-        · rcases List.mem_cons.1 hmem with rfl | hmr
-          · exact absurd hlt (not_lt_of_ge hαt_le_seg)
-          · have hne : seg' ≠ seg := fun h => hseg_not_mem (h ▸ hmr)
-            simp only [hs_apply, hne, ↓reduceIte]
-            exact hlt_t seg' hmr hlt
-        · have h := hpos_t hpos
-          rw [ha] at h
-          simp only [List.map_cons, List.sum_cons]; linarith
-      · push Not at hfull
-        have ha : alloc = rem := by rw [halloc_eq, min_eq_right hfull.le]
-        have hrem0 : rem - alloc = 0 := by linarith
-        have htail0 : ∀ seg', tail seg' = 0 := by
-          intro seg'
-          by_cases hm : seg' ∈ rest
-          · have hsum0 : (rest.map tail).sum = 0 := by
-              rw [hsum_t, hrem0, min_eq_left hcap_nn]
-            have hle : tail seg' ≤ (rest.map tail).sum :=
-              list_mem_le_sum rest tail (fun y _ => (hbnd_t y).1) hm
-            exact le_antisymm (hle.trans hsum0.le) (hbnd_t seg').1
-          · exact hout_t seg' hm
-        refine ⟨M.segBpb p i seg, M.segBpb_nonneg (fun g => (hp g).le) i seg,
-          Or.inr ⟨seg, List.mem_cons_self .., rfl⟩,
-          fun seg' hmem hgt => ?_, fun seg' hmem hlt => ?_, fun _ => ?_⟩
-        · exfalso
-          rcases List.mem_cons.1 hmem with rfl | hmr
-          · exact lt_irrefl _ hgt
-          · exact not_lt_of_ge (hseg_ge seg' hmr) hgt
-        · rcases List.mem_cons.1 hmem with rfl | hmr
-          · exact absurd hlt (lt_irrefl _)
-          · have hne : seg' ≠ seg := fun h => hseg_not_mem (h ▸ hmr)
-            simp only [hs_apply, hne, ↓reduceIte, htail0 seg']
-        · simp only [List.map_cons, List.sum_cons]
-          linarith
+    by_cases hfull : M.segCap i seg ≤ rem
+    · have ha : alloc = M.segCap i seg := halloc_eq.trans (min_eq_left hfull)
+      obtain ⟨α_t, hαt_nn, hαt_mem, hgt_t, hlt_t, hpos_t⟩ :=
+        ih hrest_nodup hrest_sorted (rem - alloc) (sub_nonneg.2 halloc_rem)
+      have hαt_le_seg : α_t ≤ M.segBpb p i seg := by
+        rcases hαt_mem with rfl | ⟨b, hb, rfl⟩
+        · exact M.segBpb_nonneg (fun g => (hp g).le) i seg
+        · exact hseg_ge b hb
+      have hαt_mem' : α_t = 0 ∨ ∃ b ∈ seg :: rest, α_t = M.segBpb p i b :=
+        hαt_mem.imp id fun ⟨b, hb, hbeq⟩ => ⟨b, List.mem_cons_of_mem _ hb, hbeq⟩
+      refine ⟨α_t, hαt_nn, hαt_mem', fun seg' hmem hgt => ?_, fun seg' hmem hlt => ?_,
+        fun hpos => ?_⟩
+      · rcases List.mem_cons.1 hmem with rfl | hmr
+        · simp only [hs_apply, ↓reduceIte, ha]
+        · have hne : seg' ≠ seg := fun h => hseg_not_mem (h ▸ hmr)
+          simp only [hs_apply, hne, ↓reduceIte]
+          exact hgt_t seg' hmr hgt
+      · rcases List.mem_cons.1 hmem with rfl | hmr
+        · exact absurd hlt (not_lt_of_ge hαt_le_seg)
+        · have hne : seg' ≠ seg := fun h => hseg_not_mem (h ▸ hmr)
+          simp only [hs_apply, hne, ↓reduceIte]
+          exact hlt_t seg' hmr hlt
+      · have h := hpos_t hpos
+        rw [ha] at h
+        simp only [List.map_cons, List.sum_cons]; linarith
+    · push Not at hfull
+      have ha : alloc = rem := halloc_eq.trans (min_eq_right hfull.le)
+      have hrem0 : rem - alloc = 0 := by linarith
+      have hcap_nn : 0 ≤ (rest.map (M.segCap i)).sum := List.sum_nonneg
+        (by simp only [List.mem_map]; rintro _ ⟨x, _, rfl⟩; exact M.segCap_nonneg i x)
+      have htail0 : ∀ seg' ∈ rest, tail seg' = 0 := by
+        have hbounds := (M.greedyList_bounds i rest 0).1
+        have hsum0 : (rest.map tail).sum = 0 := by
+          dsimp only [tail]
+          rw [hrem0, M.greedyList_sum_eq i rest hrest_nodup 0 le_rfl, min_eq_left hcap_nn]
+        intro seg' hm
+        have hnn : ∀ y ∈ rest.map tail, (0 : ℝ) ≤ y := by
+          simp only [List.mem_map]
+          rintro _ ⟨x, _, rfl⟩
+          dsimp only [tail]
+          rw [hrem0]
+          exact (hbounds x).1
+        exact List.all_zero_of_le_zero_le_of_sum_eq_zero hnn hsum0 (List.mem_map_of_mem hm)
+      refine ⟨M.segBpb p i seg, M.segBpb_nonneg (fun g => (hp g).le) i seg,
+        Or.inr ⟨seg, List.mem_cons_self .., rfl⟩,
+        fun seg' hmem hgt => ?_, fun seg' hmem hlt => ?_, fun _ => ?_⟩
+      · exfalso
+        rcases List.mem_cons.1 hmem with rfl | hmr
+        · exact lt_irrefl _ hgt
+        · exact not_lt_of_ge (hseg_ge seg' hmr) hgt
+      · rcases List.mem_cons.1 hmem with rfl | hmr
+        · exact absurd hlt (lt_irrefl _)
+        · have hne : seg' ≠ seg := fun h => hseg_not_mem (h ▸ hmr)
+          simp only [hs_apply, hne, ↓reduceIte, htail0 seg' hmr]
+      · simp only [List.map_cons, List.sum_cons]
+        linarith
 
 /-- List of all segments of buyer `i` sorted in nonincreasing order of bang-per-buck at prices
 `p`. -/
@@ -484,7 +487,10 @@ theorem optimalSpending_spec {p : G → ℝ} (hp : ∀ g, 0 < p g) (i : I) :
           exact le_total _ _) l₀
     rw [hsorted_def]
     exact hp'.imp fun {a b} h => by simpa only [r, decide_eq_true_eq] using h
-  obtain ⟨hbnd, _, hsum_list, α, hα_nn, _, hgt, hlt, hpos⟩ :=
+  have hbnd := (M.greedyList_bounds i (M.sortedSegments p i) (M.budget i)).1
+  have hsum_list :=
+    M.greedyList_sum_eq i (M.sortedSegments p i) hnodup (M.budget i) (M.budget_nonneg i)
+  obtain ⟨α, hα_nn, _, hgt, hlt, hpos⟩ :=
     M.greedyList_spec p hp i (M.sortedSegments p i) hnodup hsorted (M.budget i) (M.budget_nonneg i)
   have hsum_eq : ∀ f : M.Seg i → ℝ,
       ((M.sortedSegments p i).map f).sum = ∑ seg : M.Seg i, f seg := by
@@ -684,6 +690,12 @@ noncomputable def allocationOfFlow (p : G → ℝ)
     else (f (.good seg.fst, .buyer i) / M.equalityCap p i seg.fst) * M.segCap i seg
   else 0
 
+private theorem sum_remGoodRevenue_eq [Fintype I] {M : SpendingConstraintMarket I G}
+    (p : G → ℝ) (hbal : ∑ g : G, p g * M.supply g = ∑ i : I, M.budget i) :
+    ∑ g : G, M.remGoodRevenue p g = ∑ i : I, M.remBudget p i := by
+  simp only [remGoodRevenue, remBudget, Finset.sum_sub_distrib]
+  rw [hbal, Finset.sum_comm]
+
 /-- **Exercise 5.3(c) allocation soundness** ([Vazirani2007], p. 133): if `p > 0`, forced spending
 does not exceed any good's revenue, total market value equals total budget, and `f` is a feasible
 flow in `spendingFlowNetwork p` of value `∑ i, remBudget p i`, then `allocationOfFlow p f` is an
@@ -695,147 +707,80 @@ theorem allocationOfFlow_isEquilibrium [Fintype I] {p : G → ℝ} (hp : ∀ g, 
     (hval : realNetOut f .source = ∑ i : I, M.remBudget p i) :
     M.IsEquilibrium (M.allocationOfFlow p f) p := by
   classical
-  have hsum_rem : ∑ g : G, M.remGoodRevenue p g = ∑ i : I, M.remBudget p i := by
-    simp only [remGoodRevenue, remBudget, Finset.sum_sub_distrib]
-    rw [hbal, Finset.sum_comm]
-  have hf_zero_in_source : ∀ u, f (u, .source) = 0 := fun u => by
-    have h1 := hf.1 u .source
-    have h2 := hf.2.1 u .source
-    have hcap : M.spendingFlowNetwork p u .source = 0 := by cases u <;> rfl
-    linarith
-  have hf_zero_out_sink : ∀ v, f (.sink, v) = 0 := fun v => by
-    have h1 := hf.1 .sink v
-    have h2 := hf.2.1 .sink v
-    have hcap : M.spendingFlowNetwork p .sink v = 0 := by cases v <;> rfl
-    linarith
-  have hf_src_sat : ∀ g : G, f (.source, .good g) = M.remGoodRevenue p g := by
-    have hsrc : realNetOut f .source = ∑ g : G, f (.source, .good g) := by
-      rw [realNetOut, sum_spendingFlowVertex, sum_spendingFlowVertex]
-      have h0 : f (.source, .source) = 0 := hf_zero_in_source .source
-      have h1 : ∀ i : I, f (.source, .buyer i) = 0 := fun i =>
-        le_antisymm (hf.2.1 .source (.buyer i)) (hf.1 .source (.buyer i))
-      have h2 : f (.source, .sink) = 0 :=
-        le_antisymm (hf.2.1 .source .sink) (hf.1 .source .sink)
-      simp [h0, h1, h2, hf_zero_in_source]
-    have hsum_eq : ∑ g : G, f (.source, .good g) = ∑ g : G, M.remGoodRevenue p g := by
-      rw [← hsrc, hval, hsum_rem]
-    have hdiff0 : ∑ g : G, (M.remGoodRevenue p g - f (.source, .good g)) = 0 := by
-      rw [Finset.sum_sub_distrib, hsum_eq, sub_self]
-    intro g
-    have h0 := (Finset.sum_eq_zero_iff_of_nonneg fun g' _ =>
-      sub_nonneg.2 (show f (.source, .good g') ≤ M.remGoodRevenue p g' from
-        hf.2.1 .source (.good g'))).1 hdiff0 g (Finset.mem_univ g)
-    linarith
+  have hsum_rem : ∑ g : G, M.remGoodRevenue p g = ∑ i : I, M.remBudget p i :=
+    M.sum_remGoodRevenue_eq p hbal
+  have hz : ∀ u v, M.spendingFlowNetwork p u v = 0 → f (u, v) = 0 :=
+    fun _ _ h => le_antisymm (h ▸ hf.2.1 _ _) (hf.1 _ _)
+  have hsrc : realNetOut f .source = ∑ g : G, f (.source, .good g) := by
+    rw [realNetOut, sum_spendingFlowVertex, sum_spendingFlowVertex]
+    simp [hz .source .source rfl, hz .source (.buyer _) rfl, hz .source .sink rfl,
+      hz (.good _) .source rfl, hz (.buyer _) .source rfl, hz .sink .source rfl]
+  have hf_src_sat : ∀ g : G, f (.source, .good g) = M.remGoodRevenue p g := fun g =>
+    (Finset.sum_eq_sum_iff_of_le fun g' _ =>
+      show f (.source, .good g') ≤ M.remGoodRevenue p g' from hf.2.1 .source (.good g')).1
+      (by rw [← hsrc, hval, hsum_rem]) g (Finset.mem_univ g)
   have hf_good_bal : ∀ g : G, ∑ i : I, f (.good g, .buyer i) = M.remGoodRevenue p g := by
     intro g
     have hcons := hf.2.2 (.good g) (by simp) (by simp)
     rw [sum_spendingFlowVertex, sum_spendingFlowVertex] at hcons
-    have hin_g : ∀ g' : G, f (.good g', .good g) = 0 := fun g' =>
-      le_antisymm (hf.2.1 (.good g') (.good g)) (hf.1 (.good g') (.good g))
-    have hin_b : ∀ i : I, f (.buyer i, .good g) = 0 := fun i =>
-      le_antisymm (hf.2.1 (.buyer i) (.good g)) (hf.1 (.buyer i) (.good g))
-    have hout_g : ∀ g' : G, f (.good g, .good g') = 0 := fun g' =>
-      le_antisymm (hf.2.1 (.good g) (.good g')) (hf.1 (.good g) (.good g'))
-    have hout_t : f (.good g, .sink) = 0 :=
-      le_antisymm (hf.2.1 (.good g) .sink) (hf.1 (.good g) .sink)
-    simp only [hin_g, hin_b, hf_zero_out_sink, hout_g, hout_t, hf_zero_in_source,
+    simp only [hz (.good g) .source rfl, hz (.good g) (.good _) rfl, hz (.good g) .sink rfl,
+      hz (.good _) (.good g) rfl, hz (.buyer _) (.good g) rfl, hz .sink (.good g) rfl,
       Finset.sum_const_zero, add_zero, zero_add] at hcons
     rw [← hcons, hf_src_sat g]
   have hf_buyer_bal : ∀ i : I, ∑ g : G, f (.good g, .buyer i) = f (.buyer i, .sink) := by
     intro i
     have hcons := hf.2.2 (.buyer i) (by simp) (by simp)
     rw [sum_spendingFlowVertex, sum_spendingFlowVertex] at hcons
-    have hin_s : f (.source, .buyer i) = 0 :=
-      le_antisymm (hf.2.1 .source (.buyer i)) (hf.1 .source (.buyer i))
-    have hin_b : ∀ i' : I, f (.buyer i', .buyer i) = 0 := fun i' =>
-      le_antisymm (hf.2.1 (.buyer i') (.buyer i)) (hf.1 (.buyer i') (.buyer i))
-    have hout_g : ∀ g : G, f (.buyer i, .good g) = 0 := fun g =>
-      le_antisymm (hf.2.1 (.buyer i) (.good g)) (hf.1 (.buyer i) (.good g))
-    have hout_b : ∀ i' : I, f (.buyer i, .buyer i') = 0 := fun i' =>
-      le_antisymm (hf.2.1 (.buyer i) (.buyer i')) (hf.1 (.buyer i) (.buyer i'))
-    simp only [hin_s, hin_b, hf_zero_out_sink, hout_g, hout_b, hf_zero_in_source,
+    simp only [hz (.buyer i) .source rfl, hz (.buyer i) (.good _) rfl,
+      hz (.buyer i) (.buyer _) rfl, hz .source (.buyer i) rfl,
+      hz (.buyer _) (.buyer i) rfl, hz .sink (.buyer i) rfl,
       Finset.sum_const_zero, add_zero, zero_add] at hcons
     exact hcons
   have hf_sink_sat : ∀ i : I, f (.buyer i, .sink) = M.remBudget p i := by
     have hsum_eq : ∑ i : I, f (.buyer i, .sink) = ∑ i : I, M.remBudget p i := by
-      calc ∑ i : I, f (.buyer i, .sink)
-          = ∑ i : I, ∑ g : G, f (.good g, .buyer i) :=
-              Finset.sum_congr rfl fun i _ => (hf_buyer_bal i).symm
-        _ = ∑ g : G, ∑ i : I, f (.good g, .buyer i) := Finset.sum_comm
-        _ = ∑ g : G, M.remGoodRevenue p g :=
-              Finset.sum_congr rfl fun g _ => hf_good_bal g
-        _ = ∑ i : I, M.remBudget p i := hsum_rem
-    have hdiff0 : ∑ i : I, (M.remBudget p i - f (.buyer i, .sink)) = 0 := by
-      rw [Finset.sum_sub_distrib, hsum_eq, sub_self]
-    intro i
-    have h0 := (Finset.sum_eq_zero_iff_of_nonneg fun i' _ =>
-      sub_nonneg.2 (show f (.buyer i', .sink) ≤ M.remBudget p i' from
-        hf.2.1 (.buyer i') .sink)).1 hdiff0 i (Finset.mem_univ i)
-    linarith
+      simp_rw [← hf_buyer_bal]
+      rw [Finset.sum_comm]
+      simp_rw [hf_good_bal]
+      exact hsum_rem
+    exact fun i => (Finset.sum_eq_sum_iff_of_le fun i' _ => hf.2.1 (.buyer i') .sink).1
+      hsum_eq i (Finset.mem_univ i)
   have hgood_spend : ∀ i g,
       M.goodSpend i (M.allocationOfFlow p f i) g = M.forcedSpend p i g + f (.good g, .buyer i) := by
     intro i g
-    rw [goodSpend, forcedSpend]
-    have hsplit : ∀ k : Fin (M.segments i g).length,
-        M.allocationOfFlow p f i ⟨g, k⟩ =
-        (if M.marginalBangPerBuck p i < M.segBpb p i ⟨g, k⟩ then M.segCap i ⟨g, k⟩ else 0) +
-        (if M.segBpb p i ⟨g, k⟩ = M.marginalBangPerBuck p i then
-          if M.equalityCap p i g = 0 then 0
-          else (f (.good g, .buyer i) / M.equalityCap p i g) * M.segCap i ⟨g, k⟩
-        else 0) := by
-      intro k
-      simp only [allocationOfFlow]
-      by_cases h1 : M.marginalBangPerBuck p i < M.segBpb p i ⟨g, k⟩
-      · have hne : M.segBpb p i ⟨g, k⟩ ≠ M.marginalBangPerBuck p i := ne_of_gt h1
-        simp [h1, hne]
-      · simp [h1]
-    simp_rw [hsplit, Finset.sum_add_distrib]
-    congr 1
     by_cases hcap0 : M.equalityCap p i g = 0
-    · have hf0 : f (.good g, .buyer i) = 0 := by
-        have h1 := hf.1 (.good g) (.buyer i)
-        have h2 : f (.good g, .buyer i) ≤ M.equalityCap p i g := hf.2.1 (.good g) (.buyer i)
-        linarith
-      simp [hcap0, hf0]
-    · simp only [hcap0, ↓reduceIte]
-      have hpull : ∑ k : Fin (M.segments i g).length,
-          (if M.segBpb p i ⟨g, k⟩ = M.marginalBangPerBuck p i then
-            (f (.good g, .buyer i) / M.equalityCap p i g) * M.segCap i ⟨g, k⟩
-          else 0) =
-          (f (.good g, .buyer i) / M.equalityCap p i g) * M.equalityCap p i g := by
-        rw [equalityCap, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun k _ => by split_ifs <;> simp
-      rw [hpull, div_mul_cancel₀ _ hcap0]
-  have hbud : ∀ i, ∑ seg : M.Seg i, M.allocationOfFlow p f i seg = M.budget i := by
-    intro i
+    · simp only [goodSpend, forcedSpend, allocationOfFlow, hcap0, ↓reduceIte, ite_self,
+        hz (.good g) (.buyer i) hcap0, add_zero]
+    · rw [goodSpend, forcedSpend, ← div_mul_cancel₀ (f (.good g, .buyer i)) hcap0]
+      let q := f (.good g, .buyer i) / M.equalityCap p i g
+      change (∑ k, M.allocationOfFlow p f i ⟨g, k⟩) = _ + q * M.equalityCap p i g
+      rw [equalityCap, Finset.mul_sum, ← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun k _ => ?_
+      simp only [allocationOfFlow, hcap0, ↓reduceIte, q]
+      by_cases h1 : M.marginalBangPerBuck p i < M.segBpb p i ⟨g, k⟩
+      · simp [h1, ne_of_gt h1]
+      · split_ifs <;> ring
+  have hbud : ∀ i, ∑ seg : M.Seg i, M.allocationOfFlow p f i seg = M.budget i := fun i => by
     rw [← M.sum_goodSpend_eq_sum]
     simp_rw [hgood_spend i, Finset.sum_add_distrib, hf_buyer_bal i, hf_sink_sat i, remBudget]
     ring
   refine ⟨hp, fun i => ?_, hbud, fun g => ?_⟩
   · rw [M.isOptimalSpending_iff_isThresholdSpending_marginal hp]
-    have hα_nn := (M.isThresholdSpending_marginalBangPerBuck hp i).2.1
-    refine ⟨⟨fun seg => ?_, (hbud i).le⟩, hα_nn, fun seg hgt => ?_, fun seg hlt => ?_,
+    refine ⟨⟨fun seg => ?_, (hbud i).le⟩,
+      (M.isThresholdSpending_marginalBangPerBuck hp i).2.1,
+      fun seg hgt => by simp [allocationOfFlow, hgt],
+      fun seg hlt => by simp [allocationOfFlow, not_lt.2 hlt.le, ne_of_lt hlt],
       fun _ => hbud i⟩
-    · simp only [allocationOfFlow]
-      split_ifs with h1 h2 h3
-      · exact ⟨M.segCap_nonneg i seg, le_rfl⟩
-      · exact ⟨le_rfl, M.segCap_nonneg i seg⟩
-      · have hcap_pos : 0 < M.equalityCap p i seg.fst :=
-          lt_of_le_of_ne (M.equalityCap_nonneg p i seg.fst) (Ne.symm h3)
-        have hf_nn : 0 ≤ f (.good seg.fst, .buyer i) := hf.1 (.good seg.fst) (.buyer i)
-        have hf_le : f (.good seg.fst, .buyer i) ≤ M.equalityCap p i seg.fst :=
-          hf.2.1 (.good seg.fst) (.buyer i)
-        have hratio_nn : 0 ≤ f (.good seg.fst, .buyer i) / M.equalityCap p i seg.fst :=
-          div_nonneg hf_nn hcap_pos.le
-        have hratio_le : f (.good seg.fst, .buyer i) / M.equalityCap p i seg.fst ≤ 1 :=
-          (div_le_one hcap_pos).2 hf_le
-        exact ⟨mul_nonneg hratio_nn (M.segCap_nonneg i seg),
-          by nlinarith [M.segCap_nonneg i seg]⟩
-      · exact ⟨le_rfl, M.segCap_nonneg i seg⟩
-    · simp [allocationOfFlow, hgt]
-    · have h1 : ¬ M.marginalBangPerBuck p i < M.segBpb p i seg := not_lt.2 hlt.le
-      have h2 : M.segBpb p i seg ≠ M.marginalBangPerBuck p i := ne_of_lt hlt
-      simp [allocationOfFlow, h1, h2]
+    simp only [allocationOfFlow]
+    split_ifs with _ _ h3
+    · exact ⟨M.segCap_nonneg i seg, le_rfl⟩
+    · exact ⟨le_rfl, M.segCap_nonneg i seg⟩
+    · have hcap_pos : 0 < M.equalityCap p i seg.fst :=
+        lt_of_le_of_ne (M.equalityCap_nonneg p i seg.fst) (Ne.symm h3)
+      exact ⟨mul_nonneg (div_nonneg (hf.1 (.good seg.fst) (.buyer i)) hcap_pos.le)
+          (M.segCap_nonneg i seg),
+        mul_le_of_le_one_left (M.segCap_nonneg i seg)
+          ((div_le_one hcap_pos).2 (hf.2.1 (.good seg.fst) (.buyer i)))⟩
+    · exact ⟨le_rfl, M.segCap_nonneg i seg⟩
   · simp_rw [hgood_spend _ g, Finset.sum_add_distrib, hf_good_bal g, remGoodRevenue]
     ring
 
@@ -854,40 +799,30 @@ theorem exists_isEquilibrium_iff_isMaxRealFlow [Fintype I] {p : G → ℝ} (hp :
   · rintro ⟨s, heq⟩
     have hthresh : ∀ i, M.IsThresholdSpending p i (M.marginalBangPerBuck p i) (s i) :=
       fun i => (M.isOptimalSpending_iff_isThresholdSpending_marginal hp).1 (heq.2.1 i)
-    have hflex_split : ∀ i g,
-        M.goodSpend i (s i) g = M.forcedSpend p i g +
-          ∑ k : Fin (M.segments i g).length,
-            if M.segBpb p i ⟨g, k⟩ = M.marginalBangPerBuck p i then s i ⟨g, k⟩ else 0 := by
+    let flex : G → I → ℝ := fun g i =>
+      ∑ k : Fin (M.segments i g).length,
+        if M.segBpb p i ⟨g, k⟩ = M.marginalBangPerBuck p i then s i ⟨g, k⟩ else 0
+    have hflex_split : ∀ i g, M.goodSpend i (s i) g = M.forcedSpend p i g + flex g i := by
       intro i g
       rw [goodSpend, forcedSpend, ← Finset.sum_add_distrib]
       refine Finset.sum_congr rfl fun k _ => ?_
       rcases lt_trichotomy (M.segBpb p i ⟨g, k⟩) (M.marginalBangPerBuck p i) with hlt | heq' | hgt
-      · have h1 : ¬ M.marginalBangPerBuck p i < M.segBpb p i ⟨g, k⟩ := not_lt.2 hlt.le
-        have h2 : M.segBpb p i ⟨g, k⟩ ≠ M.marginalBangPerBuck p i := ne_of_lt hlt
-        simp [h1, h2, (hthresh i).2.2.2.1 ⟨g, k⟩ hlt]
+      · simp [not_lt.2 hlt.le, ne_of_lt hlt, (hthresh i).2.2.2.1 ⟨g, k⟩ hlt]
       · simp [heq']
-      · have h2 : M.segBpb p i ⟨g, k⟩ ≠ M.marginalBangPerBuck p i := ne_of_gt hgt
-        simp only [hgt, h2, ↓reduceIte, add_zero, (hthresh i).2.2.1 ⟨g, k⟩ hgt]
-    let flex : G → I → ℝ := fun g i =>
-      ∑ k : Fin (M.segments i g).length,
-        if M.segBpb p i ⟨g, k⟩ = M.marginalBangPerBuck p i then s i ⟨g, k⟩ else 0
+      · simp [hgt, ne_of_gt hgt, (hthresh i).2.2.1 ⟨g, k⟩ hgt]
     have hflex_nn : ∀ g i, 0 ≤ flex g i := fun g i =>
       Finset.sum_nonneg fun k _ => by split_ifs <;> [exact ((hthresh i).1.1 _).1; exact le_rfl]
     have hflex_le : ∀ g i, flex g i ≤ M.equalityCap p i g := fun g i =>
       Finset.sum_le_sum fun k _ => by split_ifs <;> [exact ((hthresh i).1.1 _).2; exact le_rfl]
-    have hflex_good : ∀ g, ∑ i : I, flex g i = M.remGoodRevenue p g := by
-      intro g
+    have hflex_good : ∀ g, ∑ i : I, flex g i = M.remGoodRevenue p g := fun g => by
       have hclear := heq.2.2.2 g
       simp_rw [hflex_split _ g, Finset.sum_add_distrib] at hclear
-      rw [remGoodRevenue]
-      linarith
-    have hflex_buyer : ∀ i, ∑ g : G, flex g i = M.remBudget p i := by
-      intro i
+      rw [remGoodRevenue]; linarith
+    have hflex_buyer : ∀ i, ∑ g : G, flex g i = M.remBudget p i := fun i => by
       have hbud := heq.2.2.1 i
       rw [← M.sum_goodSpend_eq_sum] at hbud
       simp_rw [hflex_split i, Finset.sum_add_distrib] at hbud
-      rw [remBudget]
-      linarith
+      rw [remBudget]; linarith
     have hrem_nn : ∀ g, 0 ≤ M.remGoodRevenue p g := fun g =>
       hflex_good g ▸ Finset.sum_nonneg fun i _ => hflex_nn g i
     let f : SpendingFlowVertex I G × SpendingFlowVertex I G → ℝ := fun e =>
@@ -897,57 +832,57 @@ theorem exists_isEquilibrium_iff_isMaxRealFlow [Fintype I] {p : G → ℝ} (hp :
       | .buyer i, .sink => M.remBudget p i
       | _, _ => 0
     have hf_feas : IsFeasibleRealFlow (M.spendingFlowNetwork p) .source .sink f := by
-      refine ⟨?_, ?_, ?_⟩
-      · rintro u v
-        cases u <;> cases v <;> simp only [f, le_refl]
-        · exact hrem_nn _
-        · exact hflex_nn _ _
-        · exact M.remBudget_nonneg hp _
-      · rintro u v
-        cases u <;> cases v <;> simp only [f, spendingFlowNetwork, le_refl]
+      refine ⟨fun u v => ?_, fun u v => ?_, fun v hs ht => ?_⟩
+      · cases u <;> cases v <;> simp only [f, le_refl]
+        exacts [hrem_nn _, hflex_nn _ _, M.remBudget_nonneg hp _]
+      · cases u <;> cases v <;> simp only [f, spendingFlowNetwork, le_refl]
         exact hflex_le _ _
-      · rintro (_ | g | i | _) hs ht
+      · rcases v with _ | g | i | _
         · exact absurd rfl hs
-        · rw [sum_spendingFlowVertex, sum_spendingFlowVertex]
-          simp [f, hflex_good g]
-        · rw [sum_spendingFlowVertex, sum_spendingFlowVertex]
-          simp [f, hflex_buyer i]
+        · rw [sum_spendingFlowVertex, sum_spendingFlowVertex]; simp [f, hflex_good g]
+        · rw [sum_spendingFlowVertex, sum_spendingFlowVertex]; simp [f, hflex_buyer i]
         · exact absurd rfl ht
     have hbal := heq.sum_price_mul_supply
-    have hsum_rem : ∑ g : G, M.remGoodRevenue p g = ∑ i : I, M.remBudget p i := by
-      simp only [remGoodRevenue, remBudget, Finset.sum_sub_distrib]
-      rw [hbal, Finset.sum_comm]
     have hf_val : realNetOut f .source = ∑ i : I, M.remBudget p i := by
       rw [realNetOut, sum_spendingFlowVertex, sum_spendingFlowVertex]
-      simp [f, hsum_rem]
-    have hcut_ub : ∀ f', IsFeasibleRealFlow (M.spendingFlowNetwork p) .source .sink f' →
-        realNetOut f' .source ≤ ∑ i : I, M.remBudget p i := by
-      intro f' hf'
-      let X : Finset (SpendingFlowVertex I G) := Finset.univ.erase .sink
-      have hle := hf'.realNetOut_le_cutWeight (X := X) (by simp [X]) (by simp [X])
-      have hcut : cutWeight (M.spendingFlowNetwork p) X = ∑ i : I, M.remBudget p i := by
-        have hdef : cutWeight (M.spendingFlowNetwork p) X =
-            ∑ u ∈ X, ∑ v ∈ Finset.univ \ X, M.spendingFlowNetwork p u v := rfl
-        rw [hdef]
-        have hsdiff : (Finset.univ : Finset (SpendingFlowVertex I G)) \ X = {.sink} := by
-          ext v; simp [X]
-        rw [hsdiff]
-        simp only [Finset.sum_singleton]
-        have hsum_all : ∑ u ∈ X, M.spendingFlowNetwork p u .sink =
-            ∑ u : SpendingFlowVertex I G, M.spendingFlowNetwork p u .sink := by
-          rw [← Finset.add_sum_erase _ _ (Finset.mem_univ .sink)]
-          simp [X, spendingFlowNetwork]
-        rw [hsum_all, sum_spendingFlowVertex]
-        simp [spendingFlowNetwork]
-      exact hle.trans hcut.le
+      simp [f, M.sum_remGoodRevenue_eq p hbal]
     refine ⟨hrem_nn, hbal, ⟨⟨f, hf_feas, hf_val⟩, ?_⟩⟩
     rintro _ ⟨f', hf', rfl⟩
-    exact hcut_ub f' hf'
+    let X : Finset (SpendingFlowVertex I G) := Finset.univ.erase .sink
+    have hle := hf'.realNetOut_le_cutWeight (X := X) (by simp [X]) (by simp [X])
+    have hsdiff : (Finset.univ : Finset (SpendingFlowVertex I G)) \ X = {.sink} := by
+      ext v; simp [X]
+    have hcut : cutWeight (M.spendingFlowNetwork p) X = ∑ i : I, M.remBudget p i := by
+      rw [cutWeight, hsdiff]
+      simp only [Finset.sum_singleton]
+      have hsum_all : ∑ u ∈ X, M.spendingFlowNetwork p u .sink =
+          ∑ u : SpendingFlowVertex I G, M.spendingFlowNetwork p u .sink := by
+        rw [← Finset.add_sum_erase _ _ (Finset.mem_univ .sink)]
+        simp [X, spendingFlowNetwork]
+      rw [hsum_all, sum_spendingFlowVertex]
+      simp [spendingFlowNetwork]
+    exact hle.trans hcut.le
   · rintro ⟨_, hbal, hmax⟩
     obtain ⟨f, hf, hval⟩ := hmax.1
     exact ⟨M.allocationOfFlow p f, M.allocationOfFlow_isEquilibrium hp hbal hf hval⟩
 
 /-! ### Exercise 5.4: Uniqueness of equilibrium prices for spending-constraint markets -/
+
+private theorem spending_eq_posRateCap_of_threshold_zero {M : SpendingConstraintMarket I G}
+    {p : G → ℝ} (hp : ∀ g, 0 < p g) {i : I} {s : M.Seg i → ℝ}
+    (ht : M.IsThresholdSpending p i 0 s) (hbud : ∑ seg : M.Seg i, s seg = M.budget i)
+    (hcap : M.budget i ≤ M.posRateCapSum i) (seg : M.Seg i) :
+    open scoped Classical in
+    s seg = if 0 < M.segRate i seg then M.segCap i seg else 0 := by
+  classical
+  have hle : ∀ x : M.Seg i, (if 0 < M.segRate i x then M.segCap i x else 0) ≤ s x := fun x => by
+    split_ifs with hr
+    · rw [ht.2.2.1 x (by simp only [segBpb]; exact div_pos hr (hp x.fst))]
+    · exact (ht.1.1 x).1
+  have hsum : ∑ x : M.Seg i, (if 0 < M.segRate i x then M.segCap i x else 0) =
+      ∑ x : M.Seg i, s x :=
+    le_antisymm (Finset.sum_le_sum fun x _ => hle x) (by rw [hbud, ← posRateCapSum]; exact hcap)
+  exact ((Finset.sum_eq_sum_iff_of_le fun x _ => hle x).1 hsum seg (Finset.mem_univ seg)).symm
 
 /-- **Exercise 5.4** ([Vazirani2007], Chapter 5, p. 133): in a spending-constraint Fisher market
 where every good has positive supply (`0 < M.supply g`) and every buyer has enough positive-rate
@@ -962,42 +897,29 @@ theorem price_eq_of_isEquilibrium [Fintype I] {M : SpendingConstraintMarket I G}
   by_contra hne
   have hsum_eq : ∑ g : G, p₁ g * M.supply g = ∑ g : G, p₂ g * M.supply g := by
     rw [heq₁.sum_price_mul_supply, heq₂.sum_price_mul_supply]
-  have hG_ne : (Finset.univ : Finset G).Nonempty := by
-    by_contra hempty
-    rw [Finset.not_nonempty_iff_eq_empty] at hempty
-    apply hne
-    funext g
-    exact absurd (Finset.mem_univ g) (hempty ▸ Finset.notMem_empty g)
+  have hG_ne : (Finset.univ : Finset G).Nonempty := Finset.ne_empty_iff_nonempty.1 fun h =>
+    hne (funext fun g => absurd (Finset.mem_univ g) (h ▸ Finset.notMem_empty g))
   set rmax := Finset.univ.sup' hG_ne fun g => p₂ g / p₁ g
   have hrmax_gt_one : 1 < rmax := by
     by_contra hle
     push Not at hle
-    have hp_le : ∀ g : G, p₂ g ≤ p₁ g := by
-      intro g
-      have hr : p₂ g / p₁ g ≤ rmax := Finset.le_sup' (fun g' => p₂ g' / p₁ g') (Finset.mem_univ g)
-      exact (div_le_one (heq₁.1 g)).1 (hr.trans hle)
-    have hdiff0 : ∑ g : G, (p₁ g - p₂ g) * M.supply g = 0 := by
-      simp only [sub_mul, Finset.sum_sub_distrib, hsum_eq, sub_self]
-    have hterm_eq : ∀ g : G, (p₁ g - p₂ g) * M.supply g = 0 := fun g =>
-      (Finset.sum_eq_zero_iff_of_nonneg fun g' _ =>
-        mul_nonneg (sub_nonneg.2 (hp_le g')) (hsup g').le).1 hdiff0 g (Finset.mem_univ g)
-    apply hne
-    funext g
-    have hsub := (mul_eq_zero.1 (hterm_eq g)).resolve_right (hsup g).ne'
-    linarith
+    have hp_le : ∀ g : G, p₂ g ≤ p₁ g := fun g =>
+      (div_le_one (heq₁.1 g)).1
+        ((Finset.le_sup' (fun g' => p₂ g' / p₁ g') (Finset.mem_univ g)).trans hle)
+    have hmul_eq : ∀ g : G, p₂ g * M.supply g = p₁ g * M.supply g := fun g =>
+      (Finset.sum_eq_sum_iff_of_le fun g' _ =>
+        mul_le_mul_of_nonneg_right (hp_le g') (hsup g').le).1 hsum_eq.symm g (Finset.mem_univ g)
+    exact hne (funext fun g => (mul_right_cancel₀ (hsup g).ne' (hmul_eq g)).symm)
   let S : Finset G := Finset.univ.filter fun g => p₂ g / p₁ g = rmax
   have hS_ne : S.Nonempty := by
     obtain ⟨g, _, hg⟩ := Finset.exists_mem_eq_sup' hG_ne fun g => p₂ g / p₁ g
     exact ⟨g, Finset.mem_filter.2 ⟨Finset.mem_univ g, hg.symm⟩⟩
-  have hp2_on_S : ∀ g ∈ S, p₂ g = rmax * p₁ g := by
-    intro g hg
-    have hr : p₂ g / p₁ g = rmax := (Finset.mem_filter.1 hg).2
-    exact (div_eq_iff (heq₁.1 g).ne').1 hr
-  have hp2_off_S : ∀ g ∉ S, p₂ g < rmax * p₁ g := by
-    intro g hg
-    have hle : p₂ g / p₁ g ≤ rmax := Finset.le_sup' (fun g' => p₂ g' / p₁ g') (Finset.mem_univ g)
-    have hne' : p₂ g / p₁ g ≠ rmax := fun h => hg (Finset.mem_filter.2 ⟨Finset.mem_univ g, h⟩)
-    exact (div_lt_iff₀ (heq₁.1 g)).1 (lt_of_le_of_ne hle hne')
+  have hp2_on_S : ∀ g ∈ S, p₂ g = rmax * p₁ g := fun g hg =>
+    (div_eq_iff (heq₁.1 g).ne').1 (Finset.mem_filter.1 hg).2
+  have hp2_off_S : ∀ g ∉ S, p₂ g < rmax * p₁ g := fun g hg =>
+    (div_lt_iff₀ (heq₁.1 g)).1 <| lt_of_le_of_ne
+      (Finset.le_sup' (fun g' => p₂ g' / p₁ g') (Finset.mem_univ g))
+      fun h => hg (Finset.mem_filter.2 ⟨Finset.mem_univ g, h⟩)
   have hbuyer_le : ∀ i : I, ∑ g ∈ S, M.goodSpend i (s₂ i) g ≤ ∑ g ∈ S, M.goodSpend i (s₁ i) g := by
     intro i
     have ht₁ := (M.isOptimalSpending_iff_isThresholdSpending_marginal heq₁.1).1 (heq₁.2.1 i)
@@ -1005,120 +927,55 @@ theorem price_eq_of_isEquilibrium [Fintype I] {M : SpendingConstraintMarket I G}
     set α₁ := M.marginalBangPerBuck p₁ i
     set α₂ := M.marginalBangPerBuck p₂ i
     by_cases hcase : α₁ / rmax < α₂
-    · refine Finset.sum_le_sum fun g hg => ?_
-      refine Finset.sum_le_sum fun k _ => ?_
+    · refine Finset.sum_le_sum fun g hg => Finset.sum_le_sum fun k _ => ?_
       by_cases hgt : α₁ < M.segBpb p₁ i ⟨g, k⟩
       · rw [ht₁.2.2.1 ⟨g, k⟩ hgt]
         exact (ht₂.1.1 ⟨g, k⟩).2
       · push Not at hgt
         have hlt₂ : M.segBpb p₂ i ⟨g, k⟩ < α₂ := by
-          have heq_bpb : M.segBpb p₂ i ⟨g, k⟩ = M.segBpb p₁ i ⟨g, k⟩ / rmax := by
-            simp only [segBpb, hp2_on_S g hg]
-            field_simp [(heq₁.1 g).ne', (show (0 : ℝ) < rmax by linarith).ne']
-          rw [heq_bpb]
+          rw [segBpb, hp2_on_S g hg, mul_comm, ← div_div, ← segBpb]
           exact (div_le_div_of_nonneg_right hgt (by linarith)).trans_lt hcase
         rw [ht₂.2.2.2.1 ⟨g, k⟩ hlt₂]
         exact (ht₁.1.1 ⟨g, k⟩).1
     · push Not at hcase
       rcases ht₁.2.1.eq_or_lt with hα₁0 | hα₁_pos
-      · have hpos_forced₁ : ∀ seg : M.Seg i, 0 < M.segRate i seg → s₁ i seg = M.segCap i seg := by
-          intro seg hrate
-          have hbpb_pos : α₁ < M.segBpb p₁ i seg := by
-            rw [← hα₁0, segBpb]
-            exact div_pos hrate (heq₁.1 seg.fst)
-          exact ht₁.2.2.1 seg hbpb_pos
-        have hcap_eq : M.posRateCapSum i = M.budget i := by
-          refine le_antisymm ?_ (hcap i)
-          calc M.posRateCapSum i
-              = ∑ seg : M.Seg i, if 0 < M.segRate i seg then M.segCap i seg else 0 := rfl
-            _ ≤ ∑ seg : M.Seg i, s₁ i seg := Finset.sum_le_sum fun seg _ => by
-                  split_ifs with hrate
-                  · rw [hpos_forced₁ seg hrate]
-                  · exact (ht₁.1.1 seg).1
-            _ = M.budget i := heq₁.2.2.1 i
-        have hα₂0 : α₂ = 0 := by
-          have hle0 : α₂ ≤ 0 := by
-            calc α₂ ≤ α₁ / rmax := hcase
-              _ = 0 := by rw [← hα₁0, zero_div]
-          exact le_antisymm hle0 ht₂.2.1
-        have hpos_forced₂ : ∀ seg : M.Seg i, 0 < M.segRate i seg → s₂ i seg = M.segCap i seg := by
-          intro seg hrate
-          have hbpb_pos : α₂ < M.segBpb p₂ i seg := by
-            rw [hα₂0, segBpb]
-            exact div_pos hrate (heq₂.1 seg.fst)
-          exact ht₂.2.2.1 seg hbpb_pos
-        have hzero_s₂ : ∀ seg : M.Seg i, ¬ 0 < M.segRate i seg → s₂ i seg = 0 := by
-          have hsum_zero : ∑ seg : M.Seg i,
-              (if 0 < M.segRate i seg then 0 else s₂ i seg) = 0 := by
-            have hsplit : ∑ seg : M.Seg i, s₂ i seg =
-                M.posRateCapSum i + ∑ seg : M.Seg i,
-                  if 0 < M.segRate i seg then 0 else s₂ i seg := by
-              rw [posRateCapSum, ← Finset.sum_add_distrib]
-              refine Finset.sum_congr rfl fun seg _ => ?_
-              split_ifs with hrate
-              · rw [hpos_forced₂ seg hrate, add_zero]
-              · rw [zero_add]
-            linarith [heq₂.2.2.1 i]
-          intro seg hnot
-          have h0 := (Finset.sum_eq_zero_iff_of_nonneg fun x _ => by
-            split_ifs <;> [exact le_rfl; exact (ht₂.1.1 x).1]).1 hsum_zero seg (Finset.mem_univ seg)
-          simpa [hnot] using h0
-        refine Finset.sum_le_sum fun g _ => ?_
-        refine Finset.sum_le_sum fun k _ => ?_
-        by_cases hrate : 0 < M.segRate i ⟨g, k⟩
-        · rw [hpos_forced₁ ⟨g, k⟩ hrate, hpos_forced₂ ⟨g, k⟩ hrate]
-        · rw [hzero_s₂ ⟨g, k⟩ hrate]
-          exact (ht₁.1.1 ⟨g, k⟩).1
+      · have hα₂0 : α₂ = 0 := le_antisymm (by simpa [← hα₁0] using hcase) ht₂.2.1
+        refine Finset.sum_le_sum fun g _ => Finset.sum_le_sum fun k _ => ?_
+        rw [M.spending_eq_posRateCap_of_threshold_zero
+            heq₁.1 (hα₁0 ▸ ht₁) (heq₁.2.2.1 i) (hcap i),
+          M.spending_eq_posRateCap_of_threshold_zero
+            heq₂.1 (hα₂0 ▸ ht₂) (heq₂.2.2.1 i) (hcap i)]
       · have hoff_le : ∑ g ∈ Finset.univ \ S, M.goodSpend i (s₁ i) g ≤
             ∑ g ∈ Finset.univ \ S, M.goodSpend i (s₂ i) g := by
-          refine Finset.sum_le_sum fun g hg => ?_
-          have hgS : g ∉ S := (Finset.mem_sdiff.1 hg).2
-          refine Finset.sum_le_sum fun k _ => ?_
+          refine Finset.sum_le_sum fun g hg => Finset.sum_le_sum fun k _ => ?_
           by_cases hlt : M.segBpb p₁ i ⟨g, k⟩ < α₁
           · rw [ht₁.2.2.2.1 ⟨g, k⟩ hlt]
             exact (ht₂.1.1 ⟨g, k⟩).1
           · push Not at hlt
-            have hrate_pos : 0 < M.segRate i ⟨g, k⟩ := by
-              have hpos : 0 < M.segRate i ⟨g, k⟩ / p₁ g := hα₁_pos.trans_le hlt
-              exact pos_of_mul_pos_left (by rwa [div_eq_mul_inv] at hpos)
-                (inv_pos.2 (heq₁.1 g)).le
             have hgt₂ : α₂ < M.segBpb p₂ i ⟨g, k⟩ := by
-              have hlt_p : p₂ g < rmax * p₁ g := hp2_off_S g hgS
-              have h1 : M.segRate i ⟨g, k⟩ / (rmax * p₁ g) < M.segRate i ⟨g, k⟩ / p₂ g :=
-                div_lt_div_of_pos_left hrate_pos (heq₂.1 g) hlt_p
-              have h2 : M.segRate i ⟨g, k⟩ / (rmax * p₁ g) = M.segBpb p₁ i ⟨g, k⟩ / rmax := by
-                simp only [segBpb]
-                field_simp [(heq₁.1 g).ne', (show (0 : ℝ) < rmax by linarith).ne']
-              have h3 : α₁ / rmax ≤ M.segBpb p₁ i ⟨g, k⟩ / rmax :=
-                div_le_div_of_nonneg_right hlt (by linarith)
-              exact hcase.trans_lt (h3.trans_lt (h2 ▸ h1))
+              have hrate_pos : 0 < M.segRate i ⟨g, k⟩ :=
+                (div_pos_iff_of_pos_right (heq₁.1 g)).1 (hα₁_pos.trans_le hlt)
+              have h1 : M.segBpb p₁ i ⟨g, k⟩ / rmax < M.segBpb p₂ i ⟨g, k⟩ := by
+                rw [segBpb, segBpb, div_div, mul_comm (p₁ g)]
+                exact div_lt_div_of_pos_left hrate_pos (heq₂.1 g)
+                  (hp2_off_S g (Finset.mem_sdiff.1 hg).2)
+              exact hcase.trans_lt ((div_le_div_of_nonneg_right hlt (by linarith)).trans_lt h1)
             rw [ht₂.2.2.1 ⟨g, k⟩ hgt₂]
             exact (ht₁.1.1 ⟨g, k⟩).2
-        have htot₁ : ∑ g ∈ Finset.univ \ S, M.goodSpend i (s₁ i) g +
-            ∑ g ∈ S, M.goodSpend i (s₁ i) g = M.budget i := by
-          rw [Finset.sum_sdiff (Finset.subset_univ S), M.sum_goodSpend_eq_sum, heq₁.2.2.1 i]
-        have htot₂ : ∑ g ∈ Finset.univ \ S, M.goodSpend i (s₂ i) g +
-            ∑ g ∈ S, M.goodSpend i (s₂ i) g = M.budget i := by
-          rw [Finset.sum_sdiff (Finset.subset_univ S), M.sum_goodSpend_eq_sum, heq₂.2.2.1 i]
-        linarith
+        linarith [Finset.sum_sdiff (Finset.subset_univ S) (f := fun g => M.goodSpend i (s₁ i) g),
+          Finset.sum_sdiff (Finset.subset_univ S) (f := fun g => M.goodSpend i (s₂ i) g),
+          M.sum_goodSpend_eq_sum i (s₁ i), M.sum_goodSpend_eq_sum i (s₂ i),
+          heq₁.2.2.1 i, heq₂.2.2.1 i]
   have hS_le : ∑ g ∈ S, p₂ g * M.supply g ≤ ∑ g ∈ S, p₁ g * M.supply g := by
-    calc ∑ g ∈ S, p₂ g * M.supply g
-        = ∑ g ∈ S, ∑ i : I, M.goodSpend i (s₂ i) g :=
-            Finset.sum_congr rfl fun g _ => (heq₂.2.2.2 g).symm
-      _ = ∑ i : I, ∑ g ∈ S, M.goodSpend i (s₂ i) g := Finset.sum_comm
-      _ ≤ ∑ i : I, ∑ g ∈ S, M.goodSpend i (s₁ i) g :=
-            Finset.sum_le_sum fun i _ => hbuyer_le i
-      _ = ∑ g ∈ S, ∑ i : I, M.goodSpend i (s₁ i) g := Finset.sum_comm
-      _ = ∑ g ∈ S, p₁ g * M.supply g :=
-            Finset.sum_congr rfl fun g _ => heq₁.2.2.2 g
-  have hS_pos : 0 < ∑ g ∈ S, p₁ g * M.supply g := by
-    obtain ⟨g₀, hg₀⟩ := hS_ne
-    exact lt_of_lt_of_le (mul_pos (heq₁.1 g₀) (hsup g₀))
+    simp_rw [← heq₂.2.2.2, ← heq₁.2.2.2]
+    rw [Finset.sum_comm (f := fun g i => M.goodSpend i (s₂ i) g)]
+    exact (Finset.sum_le_sum fun i _ => hbuyer_le i).trans_eq Finset.sum_comm
+  have hS_pos : 0 < ∑ g ∈ S, p₁ g * M.supply g :=
+    hS_ne.elim fun g₀ hg₀ => lt_of_lt_of_le (mul_pos (heq₁.1 g₀) (hsup g₀))
       (Finset.single_le_sum (fun g _ => mul_nonneg (heq₁.1 g).le (hsup g).le) hg₀)
   have hS_eq : ∑ g ∈ S, p₂ g * M.supply g = rmax * ∑ g ∈ S, p₁ g * M.supply g := by
     rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun g hg => ?_
-    rw [hp2_on_S g hg, mul_assoc]
+    exact Finset.sum_congr rfl fun g hg => by rw [hp2_on_S g hg, mul_assoc]
   nlinarith
 
 end Basic
@@ -1257,20 +1114,18 @@ omit [Fintype G] in
 private theorem toSpendingConstraint_segRate (p : G → ℝ) (i : I) (seg : M.Seg i) :
     (M.toSpendingConstraint p).segRate i (M.segEquiv p i seg) = M.segRate i seg := by
   rcases seg with ⟨g, k⟩
-  have h : (((M.toSpendingConstraint p).segments i g)[k.val]'(by
-      simp [toSpendingConstraint, k.isLt])).rate = (M.segments i g)[k.val].rate := by
-    simp [toSpendingConstraint]
-  exact h
+  change (((M.toSpendingConstraint p).segments i g)[k.val]'(by
+      simp [toSpendingConstraint, k.isLt])).rate = (M.segments i g)[k.val].rate
+  simp [toSpendingConstraint]
 
 omit [Fintype G] in
 private theorem toSpendingConstraint_segCap {p : G → ℝ} (hp : ∀ g, 0 ≤ p g) (i : I)
     (seg : M.Seg i) :
     (M.toSpendingConstraint p).segCap i (M.segEquiv p i seg) = p seg.fst * M.segQtyCap i seg := by
   rcases seg with ⟨g, k⟩
-  have h : (((M.toSpendingConstraint p).segments i g)[k.val]'(by
-      simp [toSpendingConstraint, k.isLt])).cap = p g * (M.segments i g)[k.val].qtyCap := by
-    simp [toSpendingConstraint, max_eq_right (hp g)]
-  exact h
+  change (((M.toSpendingConstraint p).segments i g)[k.val]'(by
+      simp [toSpendingConstraint, k.isLt])).cap = p g * (M.segments i g)[k.val].qtyCap
+  simp [toSpendingConstraint, max_eq_right (hp g)]
 
 /-- **Exercise 5.5 (fixed-point equivalence)** ([Vazirani2007], Chapter 5, pp. 133–134):
 positive prices `p` are equilibrium prices of the piecewise-linear concave Fisher market `M` if
@@ -1278,121 +1133,75 @@ and only if `p` are equilibrium prices of the induced spending-constraint market
 `M.toSpendingConstraint p`. -/
 theorem isEquilibriumPrice_iff_spendingFixedPoint [Fintype I] {p : G → ℝ} (hp : ∀ g, 0 < p g) :
     (∃ x, M.IsEquilibrium x p) ↔ (∃ s, (M.toSpendingConstraint p).IsEquilibrium s p) := by
-  have hp_nn : ∀ g, 0 ≤ p g := fun g => (hp g).le
+  let toSpend : ∀ i, (M.Seg i → ℝ) → (M.toSpendingConstraint p).Seg i → ℝ :=
+    fun i x seg' => p seg'.fst * x ((M.segEquiv p i).symm seg')
+  have hsum_spend : ∀ i x,
+      ∑ seg' : (M.toSpendingConstraint p).Seg i, toSpend i x seg' =
+        ∑ seg : M.Seg i, p seg.fst * x seg := fun i x =>
+    Fintype.sum_equiv (M.segEquiv p i).symm _ _ fun _ => rfl
+  have hcancel : ∀ i s, toSpend i (fun seg => s (M.segEquiv p i seg) / p seg.fst) = s := by
+    intro i s; funext seg'
+    simp [toSpend, segEquiv, mul_div_cancel₀ _ (hp seg'.fst).ne']
+  have hgood : ∀ i x g,
+      (M.toSpendingConstraint p).goodSpend i (toSpend i x) g = p g * M.goodQty i x g := by
+    intro i x g
+    rw [SpendingConstraintMarket.goodSpend, goodQty, Finset.mul_sum]
+    exact Fintype.sum_equiv (finCongr (by simp [toSpendingConstraint])) _ _ fun _ => rfl
   have hfeas_iff : ∀ (i : I) (x : M.Seg i → ℝ),
-      M.IsFeasibleBundle p i x ↔
-        (M.toSpendingConstraint p).IsFeasibleSpending i
-          (fun seg' => p seg'.fst * x ((M.segEquiv p i).symm seg')) := by
+      M.IsFeasibleBundle p i x ↔ (M.toSpendingConstraint p).IsFeasibleSpending i (toSpend i x) := by
     intro i x
     constructor
     · rintro ⟨hbnd, hsum⟩
       refine ⟨fun seg' => ?_, ?_⟩
       · set seg := (M.segEquiv p i).symm seg'
-        have hcap' : (M.toSpendingConstraint p).segCap i seg' = p seg.fst * M.segQtyCap i seg := by
-          have h := M.toSpendingConstraint_segCap hp_nn i seg
-          simpa only [seg, Equiv.apply_symm_apply] using h
+        have hcap' := M.toSpendingConstraint_segCap (fun g => (hp g).le) i seg
+        rw [Equiv.apply_symm_apply] at hcap'
         rw [hcap']
-        dsimp only
-        have h1 : seg'.fst = seg.fst := rfl
-        rw [h1]
         exact ⟨mul_nonneg (hp seg.fst).le (hbnd seg).1,
           mul_le_mul_of_nonneg_left (hbnd seg).2 (hp seg.fst).le⟩
-      · have hsum_eq : ∑ seg' : (M.toSpendingConstraint p).Seg i,
-            p seg'.fst * x ((M.segEquiv p i).symm seg') =
-            ∑ seg : M.Seg i, p seg.fst * x seg :=
-          Fintype.sum_equiv (M.segEquiv p i).symm _ _ fun _ => rfl
-        rw [hsum_eq, toSpendingConstraint_budget]
-        exact hsum
+      · rw [hsum_spend, toSpendingConstraint_budget]; exact hsum
     · rintro ⟨hbnd, hsum⟩
       refine ⟨fun seg => ?_, ?_⟩
       · have h := hbnd (M.segEquiv p i seg)
-        rw [M.toSpendingConstraint_segCap hp_nn i seg] at h
-        have h1 : (M.segEquiv p i seg).fst = seg.fst := rfl
-        have h2 : (M.segEquiv p i).symm (M.segEquiv p i seg) = seg := Equiv.symm_apply_apply _ _
-        simp only [h1, h2] at h
-        exact ⟨nonneg_of_mul_nonneg_right h.1 (hp seg.fst),
-          le_of_mul_le_mul_left h.2 (hp seg.fst)⟩
-      · have hsum_eq : ∑ seg' : (M.toSpendingConstraint p).Seg i,
-            p seg'.fst * x ((M.segEquiv p i).symm seg') =
-            ∑ seg : M.Seg i, p seg.fst * x seg :=
-          Fintype.sum_equiv (M.segEquiv p i).symm _ _ fun _ => rfl
-        rw [← hsum_eq]
-        simpa only [toSpendingConstraint_budget] using hsum
+        rw [M.toSpendingConstraint_segCap (fun g => (hp g).le) i seg] at h
+        simp only [toSpend, segEquiv, Equiv.symm_apply_apply] at h
+        exact ⟨nonneg_of_mul_nonneg_right h.1 (hp seg.fst), le_of_mul_le_mul_left h.2 (hp seg.fst)⟩
+      · rw [← hsum_spend]; simpa only [toSpendingConstraint_budget] using hsum
   have hutil_eq : ∀ (i : I) (x : M.Seg i → ℝ),
-      (M.toSpendingConstraint p).spendingUtility p i
-        (fun seg' => p seg'.fst * x ((M.segEquiv p i).symm seg')) = M.bundleUtility i x := by
+      (M.toSpendingConstraint p).spendingUtility p i (toSpend i x) = M.bundleUtility i x := by
     intro i x
     rw [SpendingConstraintMarket.spendingUtility, bundleUtility]
     refine Fintype.sum_equiv (M.segEquiv p i).symm _ _ fun seg' => ?_
     set seg := (M.segEquiv p i).symm seg'
-    have hr : (M.toSpendingConstraint p).segRate i seg' = M.segRate i seg := by
-      have h := M.toSpendingConstraint_segRate p i seg
-      simpa only [seg, Equiv.apply_symm_apply] using h
+    have hr := M.toSpendingConstraint_segRate p i seg
+    rw [Equiv.apply_symm_apply] at hr
+    simp only [SpendingConstraintMarket.segBpb, hr, toSpend, seg]
+    change (M.segRate i seg / p seg'.fst) * (p seg'.fst * x seg) = M.segRate i seg * x seg
     have h1 : seg'.fst = seg.fst := rfl
-    simp only [SpendingConstraintMarket.segBpb, hr, h1]
-    field_simp [(hp seg.fst).ne']
+    rw [h1]; field_simp [(hp seg.fst).ne']
+  have hopt_iff : ∀ (i : I) (x : M.Seg i → ℝ),
+      M.IsOptimalBundle p i x ↔
+        (M.toSpendingConstraint p).IsOptimalSpending p i (toSpend i x) := by
+    intro i x
+    refine ⟨fun ⟨hf, ho⟩ => ⟨(hfeas_iff i x).1 hf, fun s' hs' => ?_⟩,
+      fun ⟨hf, ho⟩ => ⟨(hfeas_iff i x).2 hf, fun x' hx' => ?_⟩⟩
+    · let x' : M.Seg i → ℝ := fun seg => s' (M.segEquiv p i seg) / p seg.fst
+      have hle := ho x' ((hfeas_iff i x').2 (by rw [hcancel]; exact hs'))
+      rwa [← hutil_eq i x, ← hutil_eq i x', hcancel] at hle
+    · have hle := ho (toSpend i x') ((hfeas_iff i x').1 hx')
+      rwa [hutil_eq i x', hutil_eq i x] at hle
   constructor
   · rintro ⟨x, -, hopt, hbud, hclear⟩
-    refine ⟨fun i seg' => p seg'.fst * x i ((M.segEquiv p i).symm seg'), hp, fun i => ?_,
-      fun i => ?_, fun g => ?_⟩
-    · refine ⟨(hfeas_iff i (x i)).1 (hopt i).1, fun s' hs' => ?_⟩
-      let x' : M.Seg i → ℝ := fun seg => s' (M.segEquiv p i seg) / p seg.fst
-      have hs'_eq : (fun seg' => p seg'.fst * x' ((M.segEquiv p i).symm seg')) = s' := by
-        funext seg'
-        have h1 : ((M.segEquiv p i).symm seg').fst = seg'.fst := rfl
-        simp [x', h1, mul_div_cancel₀ _ (hp seg'.fst).ne']
-      have hx'_feas : M.IsFeasibleBundle p i x' := (hfeas_iff i x').2 (hs'_eq.symm ▸ hs')
-      have hle := (hopt i).2 x' hx'_feas
-      rw [← hutil_eq i (x i), ← hutil_eq i x', hs'_eq] at hle
-      exact hle
-    · have hsum_eq : ∑ seg' : (M.toSpendingConstraint p).Seg i,
-          p seg'.fst * x i ((M.segEquiv p i).symm seg') =
-          ∑ seg : M.Seg i, p seg.fst * x i seg :=
-        Fintype.sum_equiv (M.segEquiv p i).symm _ _ fun _ => rfl
-      rw [hsum_eq, toSpendingConstraint_budget]
-      exact hbud i
-    · have hgs : ∀ i : I,
-          (M.toSpendingConstraint p).goodSpend i
-            (fun seg' => p seg'.fst * x i ((M.segEquiv p i).symm seg')) g =
-          p g * M.goodQty i (x i) g := by
-        intro i
-        rw [SpendingConstraintMarket.goodSpend, goodQty, Finset.mul_sum]
-        refine Fintype.sum_equiv (finCongr (by simp [toSpendingConstraint])) _ _ fun k => ?_
-        rfl
-      simp_rw [hgs, ← Finset.mul_sum, hclear g, toSpendingConstraint_supply]
+    exact ⟨fun i => toSpend i (x i), hp, fun i => (hopt_iff i (x i)).1 (hopt i),
+      fun i => by rw [hsum_spend, toSpendingConstraint_budget]; exact hbud i,
+      fun g => by simp_rw [hgood, ← Finset.mul_sum, hclear g, toSpendingConstraint_supply]⟩
   · rintro ⟨s, -, hopt, hbud, hclear⟩
-    let x : ∀ i : I, M.Seg i → ℝ := fun i seg => s i (M.segEquiv p i seg) / p seg.fst
-    have hs_eq : ∀ i, (fun seg' => p seg'.fst * x i ((M.segEquiv p i).symm seg')) = s i := by
-      intro i; funext seg'
-      have h1 : ((M.segEquiv p i).symm seg').fst = seg'.fst := rfl
-      simp [x, h1, mul_div_cancel₀ _ (hp seg'.fst).ne']
-    refine ⟨x, hp, fun i => ?_, fun i => ?_, fun g => ?_⟩
-    · refine ⟨(hfeas_iff i (x i)).2 (by rw [hs_eq i]; exact (hopt i).1), fun x' hx' => ?_⟩
-      have hs'_feas := (hfeas_iff i x').1 hx'
-      have hle := (hopt i).2 _ hs'_feas
-      have hu1 := hutil_eq i x'
-      have hu2 := hutil_eq i (x i)
-      rw [hs_eq i] at hu2
-      rw [← hu1, ← hu2]
-      exact hle
-    · have hsum_eq : ∑ seg : M.Seg i, p seg.fst * x i seg =
-          ∑ seg' : (M.toSpendingConstraint p).Seg i, s i seg' := by
-        rw [← hs_eq i]
-        exact (Fintype.sum_equiv (M.segEquiv p i).symm _ _ fun _ => rfl).symm
-      rw [hsum_eq]
-      simpa only [toSpendingConstraint_budget] using hbud i
-    · have hgs : ∀ i : I,
-          p g * M.goodQty i (x i) g = (M.toSpendingConstraint p).goodSpend i (s i) g := by
-        intro i
-        rw [SpendingConstraintMarket.goodSpend, goodQty, Finset.mul_sum]
-        refine Fintype.sum_equiv (finCongr (by simp [toSpendingConstraint])) _ _ fun k => ?_
-        have hcast : M.segEquiv p i ⟨g, k⟩ = ⟨g, finCongr (by simp [toSpendingConstraint]) k⟩ := rfl
-        simp only [x, hcast, mul_div_cancel₀ _ (hp g).ne']
-      have hmul : p g * ∑ i : I, M.goodQty i (x i) g = p g * M.supply g := by
-        rw [Finset.mul_sum]
-        simp_rw [hgs]
-        simpa only [toSpendingConstraint_supply] using hclear g
-      exact mul_left_cancel₀ (hp g).ne' hmul
+    refine ⟨fun i seg => s i (M.segEquiv p i seg) / p seg.fst, hp,
+      fun i => (hopt_iff i _).2 (by rw [hcancel]; exact hopt i),
+      fun i => by rw [← hsum_spend, hcancel]; exact hbud i,
+      fun g => mul_left_cancel₀ (hp g).ne' ?_⟩
+    rw [Finset.mul_sum]
+    simp_rw [← hgood, hcancel, hclear g, toSpendingConstraint_supply]
 
 /-- **Exercise 5.5 combined with Exercise 5.4** ([Vazirani2007], Chapter 5, pp. 133–134):
 if `p'` is an equilibrium price vector of the spending-constraint market

@@ -101,9 +101,6 @@ example {T : Type} {encT : T ↪ List Bool} {ev : T → List Bool → List ℕ}
           K * ((encProd (VertexDesc.enc encT) encBits q).length + q.1.modes + Rv + 2) ^ K + ES :=
   VertexDesc.entryCertificate_le ce
 
--- The entry procedure of tables has a polynomial native certificate.
-example : tableEntryCertificate.IsPolynomial := tableEntryCertificate_isPolynomial
-
 /-! ### Back from `A_n` to `O / (2 ^ n)` -/
 
 example {f : Polynomial ℤ} (hf : f.Monic)

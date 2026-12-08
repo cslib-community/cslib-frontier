@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanEvent
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.MomentSchedule
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.MomentSchedule
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 
 /-!
 # Summable actual mean tails at arbitrary capacities

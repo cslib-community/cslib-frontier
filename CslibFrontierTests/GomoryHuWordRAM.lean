@@ -103,7 +103,7 @@ private theorem ne_self_of_isTree {n : ℕ} {p : Fin n → Fin n} {r : Fin n}
   have hsub : (parentGraph p).edgeFinset ⊆ S.image fun z => s(z, p z) := by
     intro e he
     induction e using Sym2.ind with
-    | h x y =>
+    | mk x y =>
       rw [SimpleGraph.mem_edgeFinset, SimpleGraph.mem_edgeSet, parentGraph_adj] at he
       obtain ⟨hxy, h | h⟩ := he
       · exact Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ x, h ▸ hxy.symm⟩,

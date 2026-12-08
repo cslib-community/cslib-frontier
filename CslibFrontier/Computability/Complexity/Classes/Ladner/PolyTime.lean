@@ -207,7 +207,7 @@ theorem computableInPolyTime_unpad :
 /-- Reading the formula padded with a given exponent is polynomial-time. -/
 private theorem computableInPolyTime_padCheckAt :
     ComputableInPolyTime (fun p : List Bool × ℕ => padCheckAt p.1 p.2)
-      (encProd encBits encUnary) (encOption encCNF) := by
+      (encProd encBits encUnary) (encSilentOption encCNF) := by
   have henc : ComputableInPolyTime (fun φ => encCNF φ) encCNF encBits := .of_eq fun _ => rfl
   have hdec := computableInPolyTime_decodeCNF
   unfold padCheckAt
@@ -221,7 +221,7 @@ theorem computableInPolyTime_padCheck {α : Type} {input : α ↪ List Bool}
     (he : ComputableInPolyTime (fun p : α × ℕ => e p.1 p.2) (encProd input encUnary)
       encUnary)
     (hy : ComputableInPolyTime y input encBits) :
-    ComputableInPolyTime (fun x => padCheck (e x) (y x)) input (encOption encCNF) := by
+    ComputableInPolyTime (fun x => padCheck (e x) (y x)) input (encSilentOption encCNF) := by
   have h := computableInPolyTime_padCheckAt
   unfold padCheck
   fun_prop

@@ -127,7 +127,7 @@ theorem one_le_size {d : ℕ} (f : AltFormula n (d + 1)) : 1 ≤ size f := by
   simp [size]
 
 /-- A gate with root `op` that has the witness value has an argument with the witness value. -/
-private theorem exists_child_eq_witness {d : ℕ} (op : AltOp) (fs : List (AltFormula n d))
+theorem exists_child_eq_witness {d : ℕ} (op : AltOp) (fs : List (AltFormula n d))
     {z : BitString n} (hz : eval (d := d + 1) op fs z = witness op) :
     ∃ j : Fin fs.length, eval op.dual (fs.get j) z = witness op := by
   have ⟨g, hg, hgz⟩ : ∃ g ∈ fs, eval op.dual g z = witness op := by
@@ -138,12 +138,27 @@ private theorem exists_child_eq_witness {d : ℕ} (op : AltOp) (fs : List (AltFo
   exact ⟨j, hgz⟩
 
 /-- A gate with root `op` without the witness value has no argument with it. -/
-private theorem eval_child_eq_not_witness {d : ℕ} (op : AltOp) (fs : List (AltFormula n d))
+theorem eval_child_eq_not_witness {d : ℕ} (op : AltOp) (fs : List (AltFormula n d))
     {z : BitString n} (hz : eval (d := d + 1) op fs z = !witness op) :
     ∀ g ∈ fs, eval op.dual g z = !witness op := by
   cases op <;>
     simpa only [eval, witness, AltOp.dual, Bool.not_false, Bool.not_true, List.all_eq_true,
       List.any_eq_false, Bool.not_eq_true] using hz
+
+/-- In a depth-`(d + 2)` alternating formula of size at most `S`, the fan-in and every child's size
+are bounded by `S`. -/
+theorem length_le_and_size_get_le {d S : ℕ} (fs : AltFormula n (d + 2)) (hS : size fs ≤ S) :
+    fs.length ≤ S ∧ ∀ j : Fin fs.length, size (fs.get j) ≤ S := by
+  have hsize : 1 + (fs.map size).sum = size (d := d + 2) fs := rfl
+  refine ⟨?_, fun j => ?_⟩
+  · have h1 : fs.length ≤ (fs.map size).sum := by
+      simpa using List.length_le_sum_of_one_le (fs.map size) fun a ha => by
+        obtain ⟨g, -, rfl⟩ := List.mem_map.1 ha
+        exact one_le_size g
+    omega
+  · have h1 : size (fs.get j) ≤ (fs.map size).sum :=
+      List.le_sum_of_mem (List.mem_map_of_mem (List.get_mem fs j))
+    omega
 
 /-- The speaker's input has the witness value, the other input its negation. -/
 private theorem witness_of_speaker {op : AltOp} {s : Bool} :
@@ -190,17 +205,7 @@ theorem kwProtocol_solves (S : ℕ) (i₀ : Fin n) : ∀ {d : ℕ} (op : AltOp) 
       obtain ⟨j, hj, hju⟩ := childIndex_spec (exists_child_eq_witness op fs hu)
       exact ⟨j, hj, hju, eval_child_eq_not_witness op fs hv _ (List.get_mem fs j)⟩
     -- the index fits below `S`, and so do the children
-    have hsize : 1 + (fs.map size).sum = size (d := d + 2) fs := rfl
-    have hlen : fs.length ≤ S := by
-      have h1 : fs.length ≤ (fs.map size).sum := by
-        simpa using List.length_le_sum_of_one_le (fs.map size) fun a ha => by
-          obtain ⟨g, -, rfl⟩ := List.mem_map.1 ha
-          exact one_le_size g
-      omega
-    have hchild (j : Fin fs.length) : size (fs.get j) ≤ S := by
-      have h1 : size (fs.get j) ≤ (fs.map size).sum :=
-        List.le_sum_of_mem (List.mem_map_of_mem (List.get_mem fs j))
-      omega
+    obtain ⟨hlen, hchild⟩ := length_le_and_size_get_le fs hS
     have hmin {j : Fin fs.length} {m : ℕ} (hm : m = j) : min m S = j := by
       rw [hm]
       exact min_eq_left (by omega)
