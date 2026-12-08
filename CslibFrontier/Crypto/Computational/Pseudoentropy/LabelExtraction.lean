@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Crypto.Computational.Pseudoentropy.DenseMask
 import CslibFrontier.Crypto.Computational.Pseudoentropy.MaskedExtraction
 import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Computational extraction of a pseudoentropy pair's labels
@@ -213,12 +214,10 @@ theorem HasGapWithAdvice.extract_indexed_labels_of_isPPTOn {pair : SamplablePair
     hnumerator hdensity hchoose hvalid hhash
     (slack := fun n => realization.sampleSlack inverseSlack n)
     (fun _ => Nat.cast_nonneg _)
-  apply negligible_of_eventually_le ExtractionSchedule.error_negligible
-  filter_upwards [hbudget] with n hn
-  apply NNReal.coe_le_coe.mp
-  rw [Real.coe_toNNReal _ (by positivity)]
-  simpa only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-    Nat.cast_ofNat] using ExtractionSchedule.error_le n (realization.length n) (inverseSlack n)
-      (outputBits n (choose n)) ((numerator n (choose n) : ℝ) / dyadicSize (densityBound n)) hn
+  have := ExtractionSchedule.error_negligible
+  negligible eventually (hbudget.mono fun n hn => Real.toNNReal_le_iff_le_coe.mpr <| by
+    simpa only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
+      Nat.cast_ofNat] using ExtractionSchedule.error_le n (realization.length n) (inverseSlack n)
+        (outputBits n (choose n)) ((numerator n (choose n) : ℝ) / dyadicSize (densityBound n)) hn)
 
 end Cslib.Crypto.Pseudoentropy.SamplablePair

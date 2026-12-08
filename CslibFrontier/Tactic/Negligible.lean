@@ -65,6 +65,12 @@ theorem toNNReal_sqrt_le_of_le {a : ℝ} {u : ℝ≥0} (h : Real.toNNReal a ≤ 
   rw [Real.sqrt, Real.toNNReal_coe, NNReal.sqrt_le_sqrt]
   exact h
 
+/-- Pointwise maxima of negligible functions are negligible. -/
+@[fun_prop]
+theorem negligible_max {ε δ : ℕ → ℝ≥0} (hε : Negligible ε) (hδ : Negligible δ) :
+    Negligible (fun n => max (ε n) (δ n)) :=
+  negligible_of_le (hε.add hδ) fun _ => max_le (le_add_right le_rfl) (le_add_left le_rfl)
+
 /-- Pull `Nat.cast` out across `+ 1` in `ℝ≥0`. -/
 theorem natCast_add_one_eq (m : ℕ) : (m : ℝ≥0) + 1 = ((m + 1 : ℕ) : ℝ≥0) :=
   (Nat.cast_add_one m).symm
@@ -497,15 +503,20 @@ private meta partial def replaceNatAtInstances (pat replacement e : Expr) :
       return (replacement, true)
   let c := e.cleanupAnnotations
   if let some res ←
-      walkBinaryAndPow #[``HAdd.hAdd, ``HMul.hMul] (replaceNatAtInstances pat replacement) c e then
+      walkBinaryAndPow #[``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul]
+        (replaceNatAtInstances pat replacement) c e then
     return res
+  if c.isAppOfArity ``Nat.choose 2 then
+    let (a', ma) ← replaceNatAtInstances pat replacement (c.getArg! 0)
+    if ma then return (mkApp2 c.getAppFn a' (c.getArg! 1), true)
+    return (e, false)
   if c.isApp && c.getAppNumArgs == 1 then
     if (← inferType c.appArg!).isConstOf ``Nat then
       let (a', ma) ← replaceNatAtInstances pat replacement c.appArg!
       if ma then return (mkApp c.appFn! a', true)
   return (e, false)
 
-/-- Walk `NNReal` arithmetic combinators (`+`, `*`, `/`, `^`, `Inv.inv`, `NNReal.sqrt`,
+/-- Walk `NNReal` arithmetic combinators (`+`, `*`, `/`, `max`, `^`, `Inv.inv`, `NNReal.sqrt`,
 `Finset.sum`), replacing any subterm where `onSubterm` returns `some replacement`. -/
 private meta partial def walkNNRealCombinators (onSubterm : Expr → MetaM (Option Expr))
     (e : Expr) : MetaM (Expr × Bool) := do
@@ -515,6 +526,14 @@ private meta partial def walkNNRealCombinators (onSubterm : Expr → MetaM (Opti
   if let some res ← walkBinaryAndPow #[``HAdd.hAdd, ``HMul.hMul, ``HDiv.hDiv]
       (walkNNRealCombinators onSubterm) c e then
     return res
+  if c.isAppOfArity ``Max.max 4 then
+    let args := c.getAppArgs
+    let (l', ml) ← walkNNRealCombinators onSubterm args[2]!
+    let (r', mr) ← walkNNRealCombinators onSubterm args[3]!
+    if ml || mr then
+      return (mkApp2 (mkApp2 c.getAppFn args[0]! args[1]!) l' r', true)
+    else
+      return (e, false)
   if c.isAppOfArity ``Inv.inv 3 then
     let args := c.getAppArgs
     let (a', ma) ← walkNNRealCombinators onSubterm args[2]!
@@ -584,11 +603,14 @@ private meta def abstractHypothesisAt (gGoal : MVarId) (fvarId : FVarId) (predNa
     try gNext.clear fvarId catch _ => pure gNext
 
 /-- Collect non-trivial local hypothesis IDs with head `predName` (skipping plain `cdecl` fvar
-arguments unless `includeLetFVars` holds and the argument is a local `let`). -/
+arguments unless `includeLetFVars` holds and the argument is a local `let`). Composite expressions
+are ordered before bare local `let` fvars so outer composite bounds match before inner `let`s are
+abstracted. -/
 private meta def collectAbstractableHypIds (gGoal : MVarId) (predName : Name)
     (includeLetFVars : Bool) : MetaM (Array FVarId) :=
   gGoal.withContext do
-    let mut ids : Array FVarId := #[]
+    let mut compositeIds : Array FVarId := #[]
+    let mut letIds : Array FVarId := #[]
     for decl in ← getLCtx do
       if decl.isImplementationDetail || decl.isLet then continue
       let ty ← whnfR (← instantiateMVars decl.type)
@@ -597,11 +619,11 @@ private meta def collectAbstractableHypIds (gGoal : MVarId) (predName : Name)
       if arg.isFVar then
         if includeLetFVars then
           if let some argDecl := (← getLCtx).find? arg.fvarId! then
-            if !argDecl.isLet then continue
-        else
-          continue
-      ids := ids.push decl.fvarId
-    return ids
+            if argDecl.isLet then
+              letIds := letIds.push decl.fvarId
+      else
+        compositeIds := compositeIds.push decl.fvarId
+    return compositeIds ++ letIds
 
 /-- Abstract local `Negligible g` and composite/`let`-backed `PolynomiallyBounded p` hypotheses
 whose pointwise values appear in the goal (up to `.instances` transparency) into fresh local `cdecl`
@@ -675,8 +697,8 @@ syntax negligibleUsingClause := " using " term
 syntax negligibleEventuallyClause := ppSpace &"eventually" ppSpace term
 
 /-- `negligible` proves `Cslib.Crypto.Negligible f` using `fun_prop` closure rules for polynomial
-losses, dyadic reciprocals `((2 : ℝ≥0) ^ n)⁻¹` and `1 / 2 ^ n`, birthday bounds, square roots,
-geometric decay, parameter shifts/scalings, and finite range sums.
+losses, dyadic reciprocals `((2 : ℝ≥0) ^ n)⁻¹` and `1 / 2 ^ n`, birthday bounds, pointwise maxima,
+square roots, geometric decay, parameter shifts/scalings, and finite range sums.
 
 * `negligible [f, g]` unfolds named wrapper definitions in the `Negligible` goal before
   normalization (combinable with `using hle` or `eventually hle`).

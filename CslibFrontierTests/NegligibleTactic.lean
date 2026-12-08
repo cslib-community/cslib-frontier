@@ -82,6 +82,30 @@ example {f g : ℕ → ℕ} (_hp : PolynomiallyBounded (fun n => f n + g n))
     Negligible fun n => 3 * ((f n + g n : ℕ) : ℝ≥0)⁻¹ := by
   negligible
 
+/-- Pointwise maxima of negligible bounds (including composite game leaves) close directly and
+through `negligible using`. -/
+example {g₁ g₂ : ℕ → Game} {f : ℕ → ℝ≥0}
+    (hadv : Negligible fun n => Game.advantage (g₁ n) (g₂ n)) (hδ : Negligible δ)
+    (hle : ∀ n, f n ≤ max (Game.advantage (g₁ n) (g₂ n)) (δ n)) :
+    Negligible (fun n => max (Game.advantage (g₁ n) (g₂ n)) (δ n)) ∧ Negligible f :=
+  ⟨by negligible, by negligible using hle⟩
+
+/-- Composite polynomial hypotheses over a local `let` match inside `-` and `Nat.choose`. -/
+example {base wrap : ℕ → ℕ} {f : ℕ → ℝ≥0} (hε : Negligible ε)
+    (hQ : ComputableInPolyTime base encUnary encUnary)
+    (hwrap : ComputableInPolyTime (fun n => wrap (base n)) encUnary encUnary)
+    (hle : ∀ n, f n ≤
+      ((wrap (base n) : ℕ) : ℝ≥0) * ε n +
+        (((base n + (wrap (base n) - 1)).choose 2 : ℕ) : ℝ≥0) * ε n) :
+    Negligible f := by
+  let budget := base
+  have _ : ComputableInPolyTime budget encUnary encUnary := hQ
+  have _ : ComputableInPolyTime (fun n => wrap (budget n)) encUnary encUnary := hwrap
+  have hle' : ∀ n, f n ≤
+      ((wrap (budget n) : ℕ) : ℝ≥0) * ε n +
+        (((budget n + (wrap (budget n) - 1)).choose 2 : ℕ) : ℝ≥0) * ε n := hle
+  negligible using hle'
+
 /-! ### Local `let` definitions and unary `ComputableInPolyTime` certificates -/
 
 example (c d : ℕ) (hε : Negligible ε) :

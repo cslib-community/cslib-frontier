@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledge
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.CorruptProver
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.HonestProver
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Steps
@@ -22,6 +21,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Language-Membership UC Zero-Knowledge from Sigma Protocols
@@ -207,8 +207,7 @@ theorem realizes_sigmaZK [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
     (hSim : ∀ κ x e, (simComp κ x e).IsQueryBounded (pSim.eval κ))
     (hδ : Negligible δ) (hα : Negligible α) :
     Realizes (sigmaZKProtocol cfg) (fzkMembership cfg.rel) :=
-  (realizesWithin_sigmaZK cfg hsec hCh hSim).emulates fun _ _ =>
-    negligible_of_le (hδ.add hα) fun _κ => max_le (le_add_right le_rfl) (le_add_left le_rfl)
+  (realizesWithin_sigmaZK cfg hsec hCh hSim).emulates fun _ _ => by negligible
 
 /-! ### Honest-Run Completeness -/
 
