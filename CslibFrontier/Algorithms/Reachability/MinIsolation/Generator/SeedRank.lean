@@ -99,7 +99,7 @@ private theorem step_inSpace (encContext : κ ↪ List Bool) (code : κ → ℕ 
   have hi := encRegisters_cursor_budget encContext hid
   have ha := encRegisters_accumulator_budget encContext hid
   have hc' := budget_comp_linear hc (budget_prod hctx hi)
-  have hb := budget_comp_lin natTestBit (linear_mul 32) (budget_prod hrank hi)
+  have hb := budget_natTestBit hrank hi
   have hd := budget_finite (encC := encNat) Bool.toNat (budget_boolAnd hc' hb)
   have hnew := budget_natAdd (budget_natMul (budget_const 6) ha) hd
   exact (encRegisters_mk_budget encContext hctx hrank (budget_natSucc hi) hnew).of_enc_eq

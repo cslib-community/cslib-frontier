@@ -15,7 +15,6 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatingPairOrder
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.SeparatorJoin
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Transport
-import Mathlib.Tactic.FinCases
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 
 /-!
@@ -160,8 +159,8 @@ theorem HasRegularContacts.exists_smaller_separatorSide {G : Graph} {D : Polygon
   rw [Finset.card_insert_of_notMem hcab, Finset.card_insert_of_notMem hcb,
     Fintype.card_fin] at hcount
   have hsmall : J.edges.length < G.edges.length := by
-    change (List.ofFn (fun i : Fin keep.card => G.edges[keep.orderEmbOfFin rfl i])).length + 1 < _
-    rw [List.length_ofFn]
+    simp only [J, Graph.separatorSide, List.length_cons, List.length_ofFn]
+    change keep.card + 1 < G.edges.length
     omega
   obtain ⟨n, path, inner, hstart, hfinish, hfrom, hto, heInj, hiInj, hin⟩ :=
     Dart.exists_path_of_induced_reachable a b hT.1 hT.2
@@ -170,50 +169,29 @@ theorem HasRegularContacts.exists_smaller_separatorSide {G : Graph} {D : Polygon
   let site : Fin (n + 1 + 1) → ℕ := Fin.cons u (Fin.snoc inner v)
   have hu : site 0 = u := rfl
   have hv : site (Fin.last (n + 1)) = v := by simp [site]
-  have hfull_inj : Function.Injective site := by
-    apply Fin.cons_injective_of_injective
-    · rintro ⟨i, he⟩
-      revert he
-      refine Fin.lastCases ?_ (fun k he => ?_) i
-      · rw [Fin.snoc_last]
-        exact hab.symm
-      · rw [Fin.snoc_castSucc] at he
-        apply hT.1
-        change u ∈ T
-        rw [← he]
-        exact hinT k
-    · apply Fin.snoc_injective_of_injective hiInj
-      rintro ⟨i, he⟩
-      apply hT.2
-      change v ∈ T
-      rw [← he]
-      exact hinT i
+  have hT' : u ∉ T ∧ v ∉ T := hT
+  have hfull_inj : Function.Injective site :=
+    Fin.cons_injective_of_injective
+      (fun ⟨i, he⟩ => Fin.lastCases (fun h => hab (by simpa using h.symm))
+        (fun k h =>
+          hT'.1 ((by simpa only [Fin.snoc_castSucc] using h : inner k = u) ▸ hinT k)) i he)
+      (Fin.snoc_injective_of_injective hiInj fun ⟨i, he⟩ => hT'.2 (he ▸ hinT i))
   have fromSite (i : Fin (n + 1)) : (path i).vertex = site i.castSucc := by
     rw [hfrom i]
-    refine Fin.cases ?_ (fun k => ?_) i
-    · rfl
-    · simp only [site, Fin.castSucc_succ, Fin.cons_succ, Fin.snoc_castSucc, Fin.cases_succ]
+    exact Fin.cases rfl (fun k => by
+      simp only [site, Fin.castSucc_succ, Fin.cons_succ, Fin.snoc_castSucc, Fin.cases_succ]) i
   have toSite (i : Fin (n + 1)) : (path i).reverse.vertex = site i.succ := by
     rw [hto i]
-    change Fin.lastCases (motive := fun _ => ℕ) v inner i =
-      Fin.snoc (α := fun _ => ℕ) inner v i
-    refine Fin.lastCases ?_ (fun k => ?_) i
-    · rw [Fin.lastCases_last, Fin.snoc_last]
-    · rw [Fin.lastCases_castSucc, Fin.snoc_castSucc]
+    exact Fin.lastCases (by simp [site, v]) (fun k => by simp [site]) i
   have hAway (i : Fin (n + 1 + 1)) (hi : site i ∈ H.vertices) :
       i = 0 ∨ i = Fin.last (n + 1) := by
     have hw := ((G.mem_separatorSide_vertices u v S _).mp hi).2
-    revert hw
-    refine Fin.cases (fun _ => .inl rfl) (fun j => ?_) i
-    refine Fin.lastCases (fun _ => .inr (Fin.succ_last _)) (fun k hk => ?_) j
-    exact (hnot _ (hinT k) (by simpa only [site, Fin.cons_succ, Fin.snoc_castSucc] using hk)).elim
-  have hpathOut (i : Fin (n + 1)) : (path i).1 ∉ keep := by
-    refine Fin.cases ?_ (fun k => ?_) i
-    · rw [hstart]
-      exact hca
-    · apply heOut (path k.succ)
-      rw [hfrom]
-      exact hinT k
+    refine Fin.cases (fun _ => .inl rfl) (fun j =>
+      Fin.lastCases (fun _ => .inr (Fin.succ_last _)) (fun k hk =>
+        (hnot _ (hinT k) (by simpa only [site, Fin.cons_succ, Fin.snoc_castSucc] using hk)).elim) j)
+      i hw
+  have hpathOut (i : Fin (n + 1)) : (path i).1 ∉ keep :=
+    Fin.cases (hstart.symm ▸ hca) (fun k => heOut (path k.succ) (by rw [hfrom]; exact hinT k)) i
   have hNo (e : Fin H.edges.length) (h : ∃ tag, Dart.vertex (G := H) (e, tag) = site 0)
       (tag : Bool) : Dart.vertex (G := H) (e, tag) ≠ site (Fin.last (n + 1)) := by
     obtain ⟨t, he⟩ := h
@@ -221,12 +199,10 @@ theorem HasRegularContacts.exists_smaller_separatorSide {G : Graph} {D : Polygon
     rw [← hEnd, hu] at he
     rw [← hEnd, hv] at hd
     have heS := ((G.mem_separatorSideEdges u v S (edges e)).mp (index e).property).1
-    have hNu (z : ℕ) (hz : z = u) : z ∉ S := hz.symm ▸ hS.1
-    have hNv (z : ℕ) (hz : z = v) : z ∉ S := hz.symm ▸ hS.2
     cases t <;> cases tag
     · exact hab (he.symm.trans hd)
-    · exact heS.elim (hNu _ he) (hNv _ hd)
-    · exact heS.elim (hNv _ hd) (hNu _ he)
+    · exact heS.elim (he.symm ▸ hS.1) (hd.symm ▸ hS.2)
+    · exact heS.elim (hd.symm ▸ hS.2) (he.symm ▸ hS.1)
     · exact hab (he.symm.trans hd)
   have hU : site 0 ∈ H.vertices := (G.mem_separatorSide_vertices u v S _).mpr
     ⟨RotationSystem.vertex_mem hG a, .inr (.inl rfl)⟩
@@ -236,10 +212,9 @@ theorem HasRegularContacts.exists_smaller_separatorSide {G : Graph} {D : Polygon
   have hdraw := hD.exists_even_path_marker heven edges hEnd
     (G.separatorSide_endpoints_declared u v S hG)
     (fun w hw => ((G.mem_separatorSide_vertices u v S w).mp hw).1)
-    path heInj site hfull_inj fromSite toSite hU hV hAway (fun i e he => hpathOut i (by
-      rw [he]
-      exact (index e).property)) hNo
-  rw [hu, hv] at hdraw
+    path heInj site hfull_inj fromSite toSite hU hV hAway
+    (fun i e he => hpathOut i (he.symm ▸ (index e).property)) hNo
+  rw [hu, hv] at hdraw hNo
   obtain ⟨A, hdecl, hvertex, hroute, hsim, hreg, hgerm, hEven⟩ := hdraw
   have hsimpleA : ∀ e, (A.route e).IsSimple :=
     Fin.cases hsim (fun e => hroute e ▸ hsimple (edges e))
@@ -251,30 +226,21 @@ theorem HasRegularContacts.exists_smaller_separatorSide {G : Graph} {D : Polygon
   let liftDart (d : Dart J) : Dart G :=
     Fin.cases (fun tag => if tag then b else a) (fun e tag => (edges e, tag)) d.1 d.2
   have hOut (tag : Bool) (e : Fin H.edges.length) : (liftDart (0, tag)).1 ≠ edges e := by
-    cases tag
-    · intro he
-      apply hca
-      rw [show a.1 = edges e from he]
-      exact (index e).property
-    · intro he
-      apply hcb
-      rw [show b.1 = edges e from he]
-      exact (index e).property
+    cases tag <;> intro he
+    · exact hca (he.symm ▸ (index e).property)
+    · exact hcb (he.symm ▸ (index e).property)
   have hLift : Function.Injective liftDart := by
     rintro ⟨i, x⟩ ⟨j, y⟩ h
     rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨e, rfl⟩ <;>
       rcases Fin.eq_zero_or_eq_succ j with rfl | ⟨f, rfl⟩
-    · cases x <;> cases y
-      · rfl
-      · exact (hne (congrArg Prod.fst h)).elim
-      · exact (hne (congrArg Prod.fst h.symm)).elim
-      · rfl
+    · cases x <;> cases y <;> first | rfl | exact (hne (congrArg Prod.fst h)).elim |
+        exact (hne (congrArg Prod.fst h.symm)).elim
     · exact (hOut x f (congrArg Prod.fst h)).elim
     · exact (hOut y e (congrArg Prod.fst h.symm)).elim
     · change ((edges e, x) : Dart G) = (edges f, y) at h
-      have htag : x = y := congrArg Prod.snd h
-      exact Prod.ext (congrArg Fin.succ (edges.injective (congrArg Prod.fst h))) htag
-  rw [hu, hv] at hNo
+      exact Prod.ext
+        (congrArg Fin.succ (edges.injective (congrArg Prod.fst h)))
+        (congrArg (Prod.snd : Dart G → Bool) h)
   have hMixed (e : Fin H.edges.length) (x y : Bool)
       (h : Dart.vertex (G := J) (0, x) = Dart.vertex (G := J) (e.succ, y))
       (hr : Dart.vertex (G := J) (0, !x) = Dart.vertex (G := J) (e.succ, !y)) : False := by
@@ -287,11 +253,7 @@ theorem HasRegularContacts.exists_smaller_separatorSide {G : Graph} {D : Polygon
     rcases f with ⟨j, y⟩
     rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨e, rfl⟩ <;>
       rcases Fin.eq_zero_or_eq_succ j with rfl | ⟨f, rfl⟩
-    · cases x <;> cases y
-      · rfl
-      · exact (hab h).elim
-      · exact (hab h.symm).elim
-      · rfl
+    · cases x <;> cases y <;> first | rfl | exact (hab h).elim | exact (hab h.symm).elim
     · exact (hMixed f x y h hr).elim
     · exact (hMixed e y x h.symm hr.symm).elim
     · have h' := (hret e x).symm.trans (h.trans (hret f y))
@@ -299,8 +261,6 @@ theorem HasRegularContacts.exists_smaller_separatorSide {G : Graph} {D : Polygon
       exact hLift (congrArg Subtype.val (hopposite _ (a₁ := ⟨(edges e, x), rfl⟩)
         (a₂ := ⟨(edges f, y), h'.symm⟩) hr'))
   let r := A.rotationOfDirections (hreg.directions_injective hsimpleA)
-  have hReal : A.Realizes r := A.realizes_rotationOfDirections
-    (fun d => (hsimpleA d.1).germ_ne_zero d.2) (hreg.directions_injective hsimpleA)
   refine ⟨{
     fewerEdges := hsmall
     endpointsDeclared := hdecl
@@ -312,29 +272,26 @@ theorem HasRegularContacts.exists_smaller_separatorSide {G : Graph} {D : Polygon
     simple := hsimpleA
     regular := hreg
     even := hEven
-    verticesInjective := ?_
+    verticesInjective := fun w hw z hz he =>
+      hvertices ((G.mem_separatorSide_vertices u v S w).mp hw).1
+        ((G.mem_separatorSide_vertices u v S z).mp hz).1 (hvertex ▸ he)
     oppositeInjective := fun _ d f he =>
       Subtype.ext (hOpp d.val f.val (d.property.trans f.property.symm) he)
-    realizes := hReal
+    realizes := A.realizes_rotationOfDirections
+      (fun d => (hsimpleA d.1).germ_ne_zero d.2) (hreg.directions_injective hsimpleA)
     lift_marker := fun _ => rfl
     lift_retained := fun _ _ => rfl
-    lift_vertex_direction := ?_ }⟩
-  · intro w hw z hz he
-    rw [hvertex] at he
-    exact hvertices ((G.mem_separatorSide_vertices u v S w).mp hw).1
-      ((G.mem_separatorSide_vertices u v S z).mp hz).1 he
-  · rintro ⟨i, tag⟩
-    rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨e, rfl⟩
-    · refine ⟨(hmark tag).symm, ?_⟩
-      obtain ⟨c, hc, he⟩ := hgerm tag
-      change (↑((A.route 0).germ tag).arg : Real.Angle) =
-        ↑(D.germ (if tag then b else a)).arg
-      simp only [he, hstart, hfinish, apply_ite D.germ, Complex.real_smul,
-        Complex.arg_ofReal_mul hc]
-    · refine ⟨(hret e tag).symm, ?_⟩
-      change (↑((A.route e.succ).germ tag).arg : Real.Angle) =
-        ↑((D.route (edges e)).germ tag).arg
-      rw [hroute]
+    lift_vertex_direction := fun ⟨i, tag⟩ => by
+      rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨e, rfl⟩
+      · refine ⟨(hmark tag).symm, ?_⟩
+        obtain ⟨c, hc, he⟩ := hgerm tag
+        change (↑((A.route 0).germ tag).arg : Real.Angle) = ↑(D.germ (if tag then b else a)).arg
+        simp only [he, hstart, hfinish, apply_ite D.germ, Complex.real_smul,
+          Complex.arg_ofReal_mul hc]
+      · refine ⟨(hret e tag).symm, ?_⟩
+        change (↑((A.route e.succ).germ tag).arg : Real.Angle) =
+          ↑((D.route (edges e)).germ tag).arg
+        rw [hroute] }⟩
 
 /-- Construct the smaller drawing for one actual component, using a path through a
 different component containing a declared vertex to supply the marker. -/
@@ -452,53 +409,47 @@ private theorem HasRegularContacts.exists_separatorComponent_payload {G : Graph}
     (Dart.eq_or_eq_reverse_of_edge_eq (d := d) (e := ((0, tag) : Dart J)) h).elim hd
       (fun he => side.regular.reverse_vertex_ne (0, tag)
         ((congrArg Dart.vertex he).symm.trans hm))
-  refine ⟨payload, fun d => (hlift d.val).1, ?_, ?_, ?_⟩
-  · rintro ⟨⟨i, b⟩, hi⟩
-    rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨e, rfl⟩
-    · exact (hi rfl).elim
-    · change lift (e.succ, !b) = (lift (e.succ, b)).reverse
-      rw [hret, hret]; rfl
-  · intro tag o ho hout hmarked
+  have htail (tag : Bool) (o : Dart G) (ho : o.vertex = Dart.vertex (G := J) (0, tag))
+      (hout : o.1 ∉ edges) (hmarked : marked o.vertex) :
+      ((t.sourceTail (0, tag)).filterMap fun d =>
+        if h : d.1 ≠ 0 then some (payload ⟨d, h⟩).val else none) =
+        (r.sourceTail o).filter (fun d => decide (d.1 ∈ edges)) := by
     let m : Dart J := (0, tag)
     have hlocal (d : Dart J) (hd : d.vertex = m.vertex) : s.rotate d = t.rotate d :=
       (hrot d ((hd.trans ho.symm) ▸ hmarked)).symm
-    have htail : t.sourceTail m = s.sourceTail m := by
-      have h := s.sourceTail_eq_map_of_semiconj t (Function.Embedding.refl _) m hlocal
-      change t.sourceTail m = (s.sourceTail m).map id at h
-      simpa only [List.map_id] using h
+    have ht : t.sourceTail m = s.sourceTail m :=
+      (s.sourceTail_eq_map_of_semiconj t (Function.Embedding.refl _) m hlocal).trans (List.map_id _)
     have hmap : ((t.sourceTail m).filterMap fun d =>
         if h : d.1 ≠ 0 then some (payload ⟨d, h⟩).val else none) =
-        (t.sourceTail m).map lift := by
-      apply List.filterMap_eq_map_iff_forall_eq_some.mpr
-      intro d hd
-      obtain ⟨hv, hn⟩ := (t.mem_sourceTail_iff m d).mp hd
-      exact dite_eq_left (marker_free d tag hv hn)
-    have hz : m.vertex = u ∨ m.vertex = v.val := by
-      cases tag
-      · exact Or.inl ha
-      · exact Or.inr hb
+        (t.sourceTail m).map lift :=
+      List.filterMap_eq_map_iff_forall_eq_some.mpr fun d hd => by
+        obtain ⟨hv, hn⟩ := (t.mem_sourceTail_iff m d).mp hd
+        exact dite_eq_left (marker_free d tag hv hn)
+    have hz : m.vertex = u ∨ m.vertex = v.val := by cases tag <;> [exact .inl ha; exact .inr hb]
     change ((t.sourceTail m).filterMap _) = _
-    rw [hmap, htail]
+    rw [hmap, ht]
     exact hD.separatorSide_tail_eq hsimple hR hvertices hG heven hconn
       v hu hv C hA lift hlift m o hz (ho ▸ hmarked) ho hout (hcover tag)
-  · intro d hm hdu hdv
-    have hfiber (e : Dart J) : e.vertex = d.val.vertex ↔
+  refine ⟨payload, fun d => (hlift d.val).1, fun ⟨⟨i, b⟩, hi⟩ => ?_, htail, fun d hm hdu hdv => ?_⟩
+  · rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨e, rfl⟩
+    · exact (hi rfl).elim
+    · change lift (e.succ, !b) = (lift (e.succ, b)).reverse
+      rw [hret, hret]
+      rfl
+  · have hfiber (e : Dart J) : e.vertex = d.val.vertex ↔
         (lift e).vertex = (lift d.val).vertex := by rw [(hlift e).1, (hlift d.val).1]
     have cover (e : Dart G) (he : e.vertex = (lift d.val).vertex) : e ∈ Set.range lift := by
       have hv := ((G.mem_separatorSideEdges u v.val S _).mp (pack d).property).2 (lift d.val).2
       rw [(hlift d.val).1] at hv
-      have hmem : e.vertex ∈ S := ((he.trans (hlift d.val).1).symm ▸ hv.resolve_right
-        (fun h => h.elim hdu hdv))
+      have hmem : e.vertex ∈ S :=
+        (he.trans (hlift d.val).1).symm ▸ hv.resolve_right (fun h => h.elim hdu hdv)
       have he' : e.1 ∈ edges := (mem_separatorSideEdges_component C hG e.1).mpr (by
-        rcases e with ⟨_, _ | _⟩
-        · exact Or.inl hmem
-        · exact Or.inr hmem)
-      obtain ⟨a, ha⟩ := pack_surj ⟨e, he'⟩
-      exact ⟨a.val, congrArg Subtype.val ha⟩
-    have ha : (t.rotate d.val).1 ≠ 0 := by
-      intro h
-      have he : t.rotate d.val = (0, (t.rotate d.val).2) := Prod.ext h rfl
-      have hv' := (congrArg Dart.vertex he).symm.trans (t.vertex_rotate d.val)
+        rcases e with ⟨_, _ | _⟩ <;> [exact .inl hmem; exact .inr hmem])
+      obtain ⟨x, hx⟩ := pack_surj ⟨e, he'⟩
+      exact ⟨x.val, congrArg Subtype.val hx⟩
+    have ha : (t.rotate d.val).1 ≠ 0 := fun h => by
+      have hv' := (congrArg Dart.vertex (Prod.ext h rfl : t.rotate d.val = (0, _))).symm.trans
+        (t.vertex_rotate d.val)
       rw [marker_vertex] at hv'
       split at hv'
       · exact hdv hv'.symm
@@ -534,8 +485,10 @@ private abbrev separatorBigon (u v : ℕ) : Graph := ⟨[u, v], [(u, v), (u, v)]
 private theorem separatorBigon_vertex (u v : ℕ) (d : Dart (separatorBigon u v)) :
     d.vertex = if d.2 then v else u := by
   rcases d with ⟨i, b⟩
-  change Fin 2 at i
-  fin_cases i <;> cases b <;> rfl
+  rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨j, rfl⟩
+  · cases b <;> rfl
+  · obtain rfl := Fin.eq_zero j
+    cases b <;> rfl
 
 private theorem separatorBigon_declared (u v : ℕ) :
     ∀ w ∈ (separatorBigon u v).incidenceVertices, w ∈ (separatorBigon u v).vertices := by
@@ -577,44 +530,28 @@ private theorem exists_direct_separatorPiece {G : Graph} (r : RotationSystem G)
       (if d.2 then 1 else 0) = (if f.2 then 1 else 0)
     cases d.2 <;> cases f.2 <;> simp [v.property, v.property.symm]
   let t := rb.transport e labels
-  have hz : t.NumericalGenusZero := rb.numericalGenusZero_transport e labels (fun _ => rfl)
-    (separatorBigon_declared 0 1) (separatorBigon_declared u v.val)
-    ((RotationCertificate.verifyEuler_eq_true_iff (by decide :
-      RotationCertificate.verifyRotation B c = true)).mp (by decide))
+  have hrb := (RotationCertificate.verifyEuler_eq_true_iff (by decide :
+    RotationCertificate.verifyRotation B c = true)).mp (by decide)
+  have hz := rb.numericalGenusZero_transport e labels (fun _ => rfl)
+    (separatorBigon_declared 0 1) (separatorBigon_declared u v.val) (by assumption)
   let m : Dart H := (0, false)
-  let readPayload (d : {d : Dart H // d.1 ≠ m.1}) : {d : Dart G // d.1 ∈ ({a.1} : Finset _)} :=
-    ⟨if d.val.2 then a.reverse else a, by split <;> exact Finset.mem_singleton_self _⟩
-  have kept (d : {d : Dart H // d.1 ≠ m.1}) : d.val.1 = 1 :=
-    Fin.eq_one_of_ne_zero d.val.1 d.property
-  have ane : a ≠ a.reverse := a.reverse_ne.symm
-  have tinj : Function.Injective readPayload := by
-    intro d f he
-    apply Subtype.ext
-    refine Prod.ext ((kept d).trans (kept f).symm) ?_
-    have hh := congrArg Subtype.val he
-    change (if d.val.2 then a.reverse else a) = (if f.val.2 then a.reverse else a) at hh
-    cases hd : d.val.2 <;> cases hf : f.val.2 <;>
-      simp [hd, hf, ane, Ne.symm ane] at hh ⊢
-  have tsurj : Function.Surjective readPayload := by
-    rintro ⟨d, hd⟩
-    rcases Dart.eq_or_eq_reverse_of_edge_eq (Finset.mem_singleton.mp hd) with h | h
-    · exact ⟨⟨(1, false), by change (1 : Fin 2) ≠ 0; decide⟩, Subtype.ext h.symm⟩
-    · exact ⟨⟨(1, true), by change (1 : Fin 2) ≠ 0; decide⟩, Subtype.ext h.symm⟩
-  let payload := Equiv.ofBijective readPayload ⟨tinj, tsurj⟩
-  refine ⟨⟨H, t, m, separatorBigon_declared u v.val, hz, rfl, rfl, payload, ?_, ?_, ?_, ?_⟩⟩
+  have hrevne : a.reverse ≠ a :=
+    fun h => v.property (hb.symm.trans ((congrArg Dart.vertex h).trans ha))
+  let payload : {d : Dart H // d.1 ≠ m.1} ≃ {d : Dart G // d.1 ∈ ({a.1} : Finset _)} := {
+    toFun := fun d =>
+      ⟨if d.val.2 then a.reverse else a, by split <;> exact Finset.mem_singleton_self _⟩
+    invFun := fun d => ⟨(1, decide (d.val = a.reverse)), show (1 : Fin 2) ≠ 0 from by decide⟩
+    left_inv := fun ⟨⟨i, b⟩, hi⟩ => Subtype.ext <| Prod.ext (Fin.eq_one_of_ne_zero i hi).symm <| by
+      cases b <;> simp [hrevne.symm]
+    right_inv := fun ⟨d, hd⟩ => Subtype.ext <| by
+      rcases Dart.eq_or_eq_reverse_of_edge_eq (Finset.mem_singleton.mp hd) with rfl | rfl <;>
+        simp [hrevne.symm] }
+  refine ⟨⟨H, t, m, separatorBigon_declared u v.val, (by assumption),
+    rfl, rfl, payload, ?_, ?_, ?_, ?_⟩⟩
   · intro d
-    change (readPayload d).val.vertex = d.val.vertex
     rw [separatorBigon_vertex]
-    change (if d.val.2 then a.reverse else a).vertex = _
-    cases hd : d.val.2
-    · exact ha
-    · exact hb
-  · intro d
-    change (if !d.val.2 then a.reverse else a) =
-      Dart.reverse (if d.val.2 then a.reverse else a)
-    cases d.val.2
-    · rfl
-    · exact (Dart.reverse_reverse a).symm
+    cases hd : d.val.2 <;> simp [payload, hd, ha, hb]
+  · rintro ⟨⟨i, _ | _⟩, hi⟩ <;> simp [payload, Dart.reverse]
   · intro tag o ho hout _
     let root : Dart H := if tag then m.reverse else m
     let d : Dart H := (1, tag)
@@ -622,40 +559,37 @@ private theorem exists_direct_separatorPiece {G : Graph} (r : RotationSystem G)
     have htail : t.sourceTail root = [d] := by
       apply List.perm_singleton.mp
       apply (List.perm_ext_iff_of_nodup (t.nodup_sourceTail root) (List.nodup_singleton _)).mpr
-      intro x
-      rw [t.mem_sourceTail_iff, List.mem_singleton, hr, separatorBigon_vertex,
-        separatorBigon_vertex]
-      rcases x with ⟨i, b⟩
-      change Fin 2 at i
-      fin_cases i <;> cases b <;> cases tag <;>
-        simp [d, v.property, v.property.symm]
+      rintro ⟨i, b⟩
+      rw [t.mem_sourceTail_iff, List.mem_singleton, hr,
+        separatorBigon_vertex, separatorBigon_vertex]
+      by_cases hbt : b = tag
+      · subst hbt
+        have hi : i ≠ 0 ↔ i = 1 :=
+          ⟨Fin.eq_one_of_ne_zero i, fun h h0 => (by decide : (1 : Fin 2) ≠ 0) (h.symm.trans h0)⟩
+        simpa only [true_and, ne_eq, Prod.mk.injEq, and_true, d] using hi
+      · have hvne : (if b then v.val else u) ≠ (if tag then v.val else u) := by
+          cases b <;> cases tag <;>
+            first | exact (hbt rfl).elim | exact v.property.symm | exact v.property
+        exact iff_of_false (fun h => hvne h.1) (fun h => hbt (congrArg Prod.snd h))
+    have hnonloop : a.reverse.vertex ≠ a.vertex := hb.symm ▸ ha.symm ▸ v.property
     let old : Dart G := if tag then a.reverse else a
     have old_edge : old.1 = a.1 := by cases tag <;> rfl
-    have old_vertex : old.vertex = o.vertex := by
-      cases tag
-      · exact ha.trans ho.symm
-      · exact hb.trans ho.symm
-    have old_nonloop : old.reverse.vertex ≠ old.vertex := by
-      have hn : a.reverse.vertex ≠ a.vertex := by rw [hb, ha]; exact v.property
-      cases tag
-      · exact hn
-      · change a.reverse.reverse.vertex ≠ a.reverse.vertex
-        simpa only [Dart.reverse_reverse] using hn.symm
-    have hs := sourceTail_filter_singleEdge r o old old_vertex old_nonloop
+    have hs := sourceTail_filter_singleEdge r o old
+      (by cases tag <;> [exact ha.trans ho.symm; exact hb.trans ho.symm])
+      (by
+        cases tag
+        · exact hnonloop
+        · simpa only [old, ite_true, Dart.reverse_reverse] using hnonloop.symm)
       (fun h => hout (Finset.mem_singleton.mpr (h.symm.trans old_edge)))
     rw [old_edge] at hs
     change (t.sourceTail root).filterMap _ = _
     rw [htail, hs]
-    have hd : d.1 ≠ m.1 := by change (1 : Fin 2) ≠ 0; decide
+    have hd : d.1 ≠ m.1 := show (1 : Fin 2) ≠ 0 from by decide
     simp only [List.filterMap_cons, dite_eq_left hd, List.filterMap_nil]
     rfl
-  · intro d _ hu hv
-    rw [separatorBigon_vertex] at hu hv
-    cases hd : d.val.2
-    · rw [hd] at hu
-      exact (hu rfl).elim
-    · rw [hd] at hv
-      exact (hv rfl).elim
+  · rintro ⟨⟨i, _ | _⟩, _⟩ _ hu hv
+    · exact (hu (separatorBigon_vertex u v.val (i, false))).elim
+    · exact (hv (separatorBigon_vertex u v.val (i, true))).elim
 
 /-- The two-vertex separator step for an even-crossing drawing. Two distinct declared
 components after deletion supply exterior paths for all component markers. Applying
@@ -684,7 +618,6 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_separatingPair {G : Grap
           ∀ d, m d.vertex → t.rotate d = s.rotate d) :
     ∃ t : RotationSystem G, t.NumericalGenusZero ∧
       ∀ d, marked d.vertex → t.rotate d = r.rotate d := by
-  classical
   let I := ↥(G.separatorPieces u v)
   let edges (i : I) := G.separatorPieceEdges u v i.val
   let root : I := ⟨.inl C, (G.mem_separatorPieces_component u v C).mpr hC⟩
@@ -704,18 +637,18 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_separatingPair {G : Grap
       obtain ⟨p, hvertex, hrev, htail, hint⟩ :=
         hD.exists_separatorComponent_payload hsimple hR hvertices hG heven hconn
           v hu hv F ha hb side hmark
-      refine ⟨⟨_, t, (0, false), side.endpointsDeclared, ht, ha, hb, p, hvertex, hrev, ?_, hint⟩⟩
-      intro tag o ho hout hm
-      cases tag
-      · exact htail false o (ho.trans ha.symm) hout hm
-      · exact htail true o (ho.trans hb.symm) hout hm
+      refine ⟨⟨G.separatorSideWithMarker a.vertex b.vertex (G.separatorComponentVertices u v.val F),
+        t, (0, false), side.endpointsDeclared, (by assumption), ha, hb, p, hvertex, hrev,
+        fun tag o ho hout hm => by
+          cases tag
+          · exact htail false o (ho.trans ha.symm) hout hm
+          · exact htail true o (ho.trans hb.symm) hout hm, hint⟩⟩
     · obtain ⟨a, b, ha, hb, haMem, _, hrev⟩ :=
         exists_darts_separatorPiece v hG hconn hD.reverse_vertex_ne hu hv (.inr j) hi
       change b = a.reverse at hrev
       subst b
-      change a.1 ∈ ({j} : Finset (Fin G.edges.length)) at haMem
       change Nonempty (MarkedSeparatorPiece r marked v {j})
-      rw [← Finset.mem_singleton.mp haMem]
+      rw [← Finset.mem_singleton.mp (haMem : a.1 ∈ ({j} : Finset _))]
       exact exists_direct_separatorPiece r marked v a ha hb
   let piece (i : I) := Classical.choice (localPiece i)
   obtain ⟨a, b, order, ports, hn, hm, forward, backward⟩ :=
@@ -739,44 +672,39 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_separatingPair {G : Grap
       (fun i => ⟨(piece i).front, (piece i).back⟩) (fun i => (piece i).payload)
       (fun i => (piece i).vertex) (fun i => (piece i).reverse) root order nodup all
   let block (o : Dart G) (i : I) := (r.sourceTail o).filter fun d => decide (d.1 ∈ edges i)
-  have hF (i : I) (o : Dart G) (ho : o.vertex = u) (hout : o.1 ∉ edges i) (h : marked u) :
-      frontPiece i = block o i := (piece i).tail false o ho hout (ho.symm ▸ h)
-  have hB (i : I) (o : Dart G) (ho : o.vertex = v.val) (hout : o.1 ∉ edges i) (h : marked v.val) :
-      backPiece i = block o i := (piece i).tail true o ho hout (ho.symm ▸ h)
-  have otherF : (a other).1 ∉ edges root := notMem other root hother (ports other).2.2.1
-  have otherB : (b other).1 ∉ edges root := notMem other root hother (ports other).2.2.2
+  obtain ⟨hru, hrv, hra, hrb⟩ := ports root
+  obtain ⟨hou, hov, hoa, hob⟩ := ports other
+  have otherF : (a other).1 ∉ edges root := notMem other root hother hoa
+  have otherB : (b other).1 ∉ edges root := notMem other root hother hob
   refine ⟨t, ht, fun d hd => ?_⟩
   by_cases hdu : d.vertex = u
   · have hmarked := hdu ▸ hd
-    have htail : order.flatMap frontPiece = order.flatMap (block (a root)) := by
-      apply List.flatMap_congr
-      intro i hi
-      exact hF i (a root) (ports root).1
-        (notMem root i ((hm i).mp hi).symm (ports root).2.2.1) hmarked
+    have htail : order.flatMap frontPiece = order.flatMap (block (a root)) :=
+      List.flatMap_congr fun i hi => (piece i).tail false (a root) hru
+        (notMem root i ((hm i).mp hi).symm hra) (hru.symm ▸ hmarked)
+    have hroot : frontPiece root = block (a other) root :=
+      (piece root).tail false (a other) hou otherF (hou.symm ▸ hmarked)
     have h := hfront d hdu
     change ((root :: order).flatMap frontPiece).formPerm d = _ at h
-    rw [List.flatMap_cons, hF root (a other) (ports other).1 otherF hmarked, htail] at h
-    exact h.symm.trans ((forward hmarked (a other) (ports other).1 otherF).2 d hdu)
+    rw [List.flatMap_cons, hroot, htail] at h
+    exact h.symm.trans ((forward hmarked (a other) hou otherF).2 d hdu)
   by_cases hdv : d.vertex = v.val
   · have hmarked := hdv ▸ hd
-    have htail : order.reverse.flatMap backPiece = order.reverse.flatMap (block (b root)) := by
-      apply List.flatMap_congr
-      intro i hi
-      exact hB i (b root) (ports root).2.1
-        (notMem root i ((hm i).mp (List.mem_reverse.mp hi)).symm (ports root).2.2.2) hmarked
+    have htail : order.reverse.flatMap backPiece = order.reverse.flatMap (block (b root)) :=
+      List.flatMap_congr fun i hi => (piece i).tail true (b root) hrv
+        (notMem root i ((hm i).mp (List.mem_reverse.mp hi)).symm hrb) (hrv.symm ▸ hmarked)
+    have hroot : backPiece root = block (b other) root :=
+      (piece root).tail true (b other) hov otherB (hov.symm ▸ hmarked)
     have h := hback d hdv
     change ((root :: order).reverse.flatMap backPiece).formPerm d = _ at h
-    rw [List.reverse_cons, List.flatMap_append, List.flatMap_singleton,
-      hB root (b other) (ports other).2.1 otherB hmarked, htail] at h
-    exact h.symm.trans ((backward hmarked (b other) (ports other).2.1 otherB).2 d hdv)
+    rw [List.reverse_cons, List.flatMap_append, List.flatMap_singleton, hroot, htail] at h
+    exact h.symm.trans ((backward hmarked (b other) hov otherB).2 d hdv)
   · obtain ⟨p, ⟨hp, hpd⟩, _⟩ := existsUnique_separatorPiece_of_edge v hG d.1
     let i : I := ⟨p, hp⟩
     let x := (piece i).payload.symm ⟨d, hpd⟩
     have hx : ((piece i).payload x).val = d :=
       congrArg Subtype.val ((piece i).payload.apply_symm_apply _)
-    have hvertex : d.vertex = x.val.vertex := by
-      rw [← hx]
-      exact (piece i).vertex x
+    have hvertex : d.vertex = x.val.vertex := hx ▸ (piece i).vertex x
     obtain ⟨_, h₁⟩ := hinterior i x (hvertex.symm.trans_ne hdu) (hvertex.symm.trans_ne hdv)
     obtain ⟨_, h₂⟩ := (piece i).interior x (hvertex ▸ hd)
       (hvertex.symm.trans_ne hdu) (hvertex.symm.trans_ne hdv)

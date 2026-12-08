@@ -549,6 +549,13 @@ theorem computableInLogSpace_clockedOutCount (machine : MultiTapePTM k Bool Stat
   exact computableInLogSpace_of_portGuard 0 (fun _ _ p ha => clockedOutCount_eq_zero_of_ge_bound
     machine ha p) (fun _ a _ hp => clockedOutCount_eq_zero_of_port_ge machine a hp) htrue
 
+/-- The packed symbol list has one entry per predecessor recipe. -/
+private theorem ofFn_getD_predRecipeSymbols (machine : MultiTapePTM k Bool State)
+    (f : PredRecipe k State → Option Bool) :
+    (List.ofFn fun i : Fin (inPortBound machine) => ((predRecipes machine).map f).getD i.val none) =
+      (predRecipes machine).map f :=
+  List.ofFn_getD_eq_of_length none (List.length_map _)
+
 /-- Outgoing paired-port lookup `clockedOutPort machine D d w a p` is computable in deterministic
 logarithmic space. -/
 theorem computableInLogSpace_clockedOutPort (machine : MultiTapePTM k Bool State) (D d : ℕ) :
@@ -588,22 +595,11 @@ theorem computableInLogSpace_clockedOutPort (machine : MultiTapePTM k Bool State
       fun ⟨⟨w, a, p⟩, _⟩ => ?_
     dsimp only [Function.comp_apply, f, outQueryPack, napOfSub, napLen, napId, napPort, wordSub,
       lenSub, idSub, portSub]
-    dsimp only [clockedOutPortWithSymbols, clockedOutPort, coinInSources]
-    split_ifs with hcond
-    · cases hget : (coinOutTargetsWithSymbol machine (radix D w.length) w.length
-          (a % vertexBound (k := k) (radix D w.length))
-          w[queryIndex (k := k) (radix D w.length)
-            (a % vertexBound (k := k) (radix D w.length))]?)[p]? with
-      | none => rfl
-      | some v =>
-        have hlen_map :
-            (List.map
-              (fun rec =>
-                w[queryIndex (k := k) (radix D w.length)
-                  (evalPredRecipe rec (radix D w.length) v)]?)
-              (predRecipes machine)).length = inPortBound machine := List.length_map _
-        dsimp only [Option.getD]
-        rw [List.ofFn_getD_eq_of_length none hlen_map]
+    dsimp only [clockedOutPortWithSymbols, clockedOutPort, clockedOutPortWithSources,
+      coinInSources]
+    rw [ofFn_getD_predRecipeSymbols]
+    split_ifs
+    · split <;> rename_i htarget <;> simp only [htarget, Option.getD]
     · rfl
   exact computableInLogSpace_of_portGuard none (fun _ _ p ha => clockedOutPort_eq_none_of_ge_bound
     machine ha p) (fun _ a _ hp => clockedOutPort_eq_none_of_port_ge machine a hp) htrue
@@ -665,24 +661,11 @@ theorem computableInLogSpace_clockedInPort (machine : MultiTapePTM k Bool State)
       fun ⟨⟨w, b, q⟩, _⟩ => ?_
     dsimp only [Function.comp_apply, f, napOfSub, napLen, napId, napPort, wordSub, lenSub, idSub,
       portSub]
-    dsimp only [clockedInPortWithSymbols, clockedInPort, coinInSources]
-    split_ifs with hcond
-    · have hlen_map :
-          (List.map
-            (fun rec =>
-              w[queryIndex (k := k) (radix D w.length)
-                (evalPredRecipe rec (radix D w.length)
-                  (b % vertexBound (k := k) (radix D w.length)))]?)
-            (predRecipes machine)).length = P := List.length_map _
-      rw [List.ofFn_getD_eq_of_length none hlen_map]
-      cases hget : (coinInSourcesWithSymbols machine (radix D w.length) w.length
-          (b % vertexBound (k := k) (radix D w.length))
-          ((predRecipes machine).map fun rec =>
-            w[queryIndex (k := k) (radix D w.length)
-              (evalPredRecipe rec (radix D w.length)
-                (b % vertexBound (k := k) (radix D w.length)))]?))[q]? with
-      | none => rfl
-      | some u => simp
+    dsimp only [clockedInPortWithSymbols, clockedInPort, clockedInPortWithSources,
+      coinInSources]
+    rw [ofFn_getD_predRecipeSymbols]
+    split_ifs
+    · split <;> rename_i htarget <;> simp only [htarget, Option.getD]
     · rfl
   exact computableInLogSpace_of_portGuard none (fun _ _ q hb => clockedInPort_eq_none_of_ge_bound
     machine hb q) (fun _ b _ hq => clockedInPort_eq_none_of_port_ge machine b hq) htrue

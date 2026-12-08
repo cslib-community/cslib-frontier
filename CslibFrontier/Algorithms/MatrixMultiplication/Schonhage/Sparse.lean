@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Orders
-public import CslibFrontier.Foundations.Algebra.GeometricTail
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Algebra.GeometricTail
 
 /-!
 # Sparse query bounds

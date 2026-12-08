@@ -108,7 +108,7 @@ theorem weight_comp_expandIndex {N : ℕ} (r : Fin N → ℕ) (x : Fin N → Boo
   rw [BitString.weight_eq_sum_toNat, multWeight]
   simp only [Function.comp_apply, expandIndex]
   rw [Equiv.sum_comp finSigmaFinEquiv.symm (fun p => (x p.1).toNat), Fintype.sum_sigma]
-  simp [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+  simp [Finset.sum_const, Finset.card_univ, Fintype.card_fin]
 
 /-- A circuit with majority gates for each operation of the basis with `MOD_q` gates and
 multiplicities: an operation of the unbounded fan-in basis is one gate, and a `MOD_q` gate is

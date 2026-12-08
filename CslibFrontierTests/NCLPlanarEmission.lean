@@ -7,10 +7,8 @@ Authors: Xuyang Peng
 module
 
 import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Serialization
-import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Bundles
-import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.RoutingCorrectness
-import all CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Routing
-import all CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Emit
+import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Routing
+import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Emit
 
 /-! Actual crossing order, retained bits, and emission on unrestricted graph records. -/
 

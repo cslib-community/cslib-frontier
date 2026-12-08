@@ -9,15 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Basic
-public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.AffineSubspace
 public import CslibFrontier.Foundations.Data.BitString.AffineSubspace
 public import CslibFrontier.Foundations.Data.BitString.LinearEquiv
 public import CslibFrontier.Probability.MinEntropy
 public import CslibFrontier.Probability.Product
-public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Combinatorics.AffineDisperser.AffineSubspace
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dimension.Finrank
@@ -354,7 +354,7 @@ theorem affineConditioning {n m k : ℕ} {X : PMF (BitString n)} (hX : IsAffineS
       simp only [fU, LinearMap.domRestrict_apply, linearMapZModEquiv_toZModSpace]
     rw [hyZ, show TZ (fU ⟨toZModSpace _ (a -ᵥ x₀), toZModSpace_mem_submoduleZModIso.mpr haU⟩) =
       toZModSpace _ (a -ᵥ x₀)
-      by simp only [TZ, LinearMap.comp_apply, LinearEquiv.coe_coe, hproj,
+      by simp only [TZ, LinearMap.comp_apply, LinearEquiv.coe_toLinearMap, hproj,
         LinearEquiv.symm_apply_apply, Submodule.coe_subtype],
       (toZModSpace _).symm_apply_apply, vsub_eq_sub]; abel
   · intro ℓ hℓ

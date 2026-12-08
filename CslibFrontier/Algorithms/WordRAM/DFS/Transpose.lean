@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.CSR
--- Uses `CSRAt.of_eqOn`, `csrOffset_add_lt`, and `csrOffset_transposeAdj_eq`.
-import all CslibFrontier.Algorithms.WordRAM.DFS.CSR
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
@@ -61,6 +59,18 @@ def transposeCSRCode : Code .standard 28 :=
               ((forEachArc finCnt uReg backfillStepCode).seq
                 (ram[ offB ← revOffB ])))))))
 
+/-- `transposeCSRCode` does not read the word width. -/
+theorem not_readsWidth_transposeCSRCode : ¬ transposeCSRCode.ReadsWidth := by
+  simp [transposeCSRCode, forEachArc, forEachArcInner, Code.ReadsWidth, Op.ReadsWidth, Op.bin,
+    not_readsWidth_zeroBlockCode, not_readsWidth_incCurCode, not_readsWidth_prefixSumCode,
+    not_readsWidth_backfillStepCode]
+
+/-- `transposeCSRCode` is `rand`-free. -/
+theorem isRandFree_transposeCSRCode : transposeCSRCode.IsRandFree := by
+  simp [transposeCSRCode, forEachArc, forEachArcInner, Code.IsRandFree,
+    isRandFree_zeroBlockCode, isRandFree_incCurCode, isRandFree_prefixSumCode,
+    isRandFree_backfillStepCode]
+
 private theorem length_foldl_rev_le {N : ℕ} (u : Fin N) :
     ∀ (es : List (Fin N)) (rev : Fin N → List (Fin N)) (w : Fin N),
       (rev w).length ≤
@@ -77,10 +87,6 @@ private theorem length_foldl_vs_rev_le {N : ℕ} (adj : Fin N → List (Fin N)) 
           rev w).length := fun us rev w =>
   us.foldlRecOn (motive := fun r : Fin N → List (Fin N) => (rev w).length ≤ (r w).length)
     _ le_rfl fun r hr u _ => hr.trans (length_foldl_rev_le u (adj u) r w)
-
-private abbrev revGraph {N : ℕ} (adj : Fin N → List (Fin N)) : Fin N → List (Fin N) :=
-  transposeAdj adj (List.finRange N)
-
 
 /-- A CSR graph survives a run that writes only addresses `MemWrite` outside it. -/
 private theorem CSRAt.of_unwritten {N : ℕ} {adj : Fin N → List (Fin N)} {wb : ℕ}
@@ -351,7 +357,7 @@ theorem transposeCSRCode_spec {N w : ℕ} (adj : Fin N → List (Fin N))
       (by wram_simp [x₄, hx₃_fr0, hcur]) (by wram_simp [x₄])
       (by wram_simp [x₄, hx₃_fr0, hNv]) hx₃_deg
   have hx₅_comp : x₅.regs compIdxReg = kOffAddr wb :=
-    (hx₅_ex.regs_eq (by decide)).trans (by wram_simp [x₄])
+    (hx₅_ex.regs_eq (preserves_prefixSumCode compIdxReg (by decide))).trans (by wram_simp [x₄])
   have hx₅_fr0 : ∀ r : Fin 28, r.val < 18 → r ≠ offB → x₅.regs r = x.regs r := fun r hr hno =>
     (hx₅_fr r hr).trans (by wram_simp [x₄, hx₃_fr0 r hr])
   let x₆ := (((x₅.set offB (kOffAddr wb)).set finCnt (kEdgeAddr wb N)).set

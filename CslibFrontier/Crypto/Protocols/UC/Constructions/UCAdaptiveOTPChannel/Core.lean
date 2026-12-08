@@ -438,7 +438,8 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Probability
 open Machine (closeEval closeEval_pure closeEval_bind closeEval_map closeEval_sample)
 
-private abbrev BHDummySpec :=
+/-- Execution port signature for `bhOTPChannel` with the adaptive dummy adversary. -/
+abbrev BHDummySpec :=
   adaptiveProtocolSpec 2 SmtInput (List Bool) BHNetQ BHNetR BHView
 
 /-- Canonical honest-execution environment for `bhOTPChannel`: sends `m κ`, relays `A`, `B`, `c`

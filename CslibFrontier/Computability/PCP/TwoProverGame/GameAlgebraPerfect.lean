@@ -55,7 +55,7 @@ theorem IsPerfectCommuting.isSynchronous {S : CommutingStrategy X X A A B}
   fun x a b hab => h x x a b (hG x a b hab)
 
 variable [StarRing B] [StarOrderedRing B] [TopologicalSpace B]
-  [ContinuousFunctionalCalculus ℝ B IsSelfAdjoint] [NonnegSpectrumClass ℝ B]
+  [ContinuousFunctionalCalculus ℝ B IsSelfAdjoint]
 
 private theorem sampled_perfect_iff (S : CommutingStrategy X X A A B) :
     G.commutingWinProb S = 1 ↔

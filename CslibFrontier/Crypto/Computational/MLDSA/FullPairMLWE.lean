@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.SecretExpansionLaw
 public import CslibFrontier.Crypto.Computational.MLDSA.PublicPairSigning
--- Reads private `vectors`, `uniform_vector_pair`, and `uniformPrefixes_secretRows`.
-import all CslibFrontier.Crypto.Computational.MLDSA.SecretExpansionLaw
 import CslibFrontier.Crypto.Computational.MLDSA.RandomXofMatrix
-import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -35,7 +33,7 @@ Caution: this splitter routes solely by bit length (`x.length = 528`). It is saf
 generation (`fullPairExperiment`); do not apply it to signing or verification, where pure-mode
 `representativeInput tr (formatMessage [] [])` (for 64-byte `tr`) and Algorithm 34's
 `Xofs.expandMask` (`ExpandMask`) queries are also 66 bytes (528 bits). -/
-def Xofs.withExpandSStream (H secret : Xofs) : Xofs :=
+@[expose] def Xofs.withExpandSStream (H secret : Xofs) : Xofs :=
   {H with h256 := {
     read x n := if x.length = 528 then secret.h256.read x n else H.h256.read x n
     length_read x n := by split <;> exact ExtendableOutput.length_read _ _ _
@@ -44,11 +42,14 @@ def Xofs.withExpandSStream (H secret : Xofs) : Xofs :=
       · exact secret.h256.take_read x h
       · exact H.h256.take_read x h }}
 
-private theorem seed_keep (H G : Xofs) (s : Level) (seed : FixedBytes 32) :
+/-- Routing 528-bit SHAKE256 inputs to `G` leaves the 272-bit key-seed expansion unchanged. -/
+theorem Xofs.expandKeySeed_withExpandSStream (H G : Xofs) (s : Level) (seed : FixedBytes 32) :
     (H.withExpandSStream G).expandKeySeed s seed = H.expandKeySeed s seed := by
   simp [Xofs.expandKeySeed, Xofs.withExpandSStream, length_keySeedInput]
 
-private theorem separate_secret (H G : Xofs) (s : Level) (rho : List Byte) (hr : rho.length = 64) :
+/-- Routing 528-bit SHAKE256 inputs to `G` makes `expandS` read entirely from `G`. -/
+theorem Xofs.expandS_withExpandSStream (H G : Xofs) (s : Level) (rho : List Byte)
+    (hr : rho.length = 64) :
     (H.withExpandSStream G).expandS s rho = G.expandS s rho := by
   obtain ⟨r, rfl⟩ := FixedBytes.exists_toList hr
   have agree (i : ℕ) :
@@ -57,9 +58,12 @@ private theorem separate_secret (H G : Xofs) (s : Level) (rho : List Byte) (hr :
       length_nonceInput_bits, ↓reduceIte]
   simp only [Xofs.expandS, agree]
 
-private abbrev PostKey (s : Level) := Xofs → FixedBytes 32 → MLDSA.PublicKey s.params → Game
+/-- Post-key-generation game continuation taking the raw XOFs, public seed, and unrounded pair. -/
+abbrev PostKey (s : Level) := Xofs → FixedBytes 32 → MLDSA.PublicKey s.params → Game
 
-private noncomputable def observePair {s : Level} (matrix : Option (PublicMatrix s))
+/-- Run `run` on the full public pair `(A, A s₁ + s₂)` when both matrix and secret expansion
+succeed, returning `false` on either setup failure. -/
+@[expose] noncomputable def observePair {s : Level} (matrix : Option (PublicMatrix s))
     (vectors : Option ((Fin s.params.ℓ → Poly) × (Fin s.params.k → Poly)))
     (run : MLDSA.PublicKey s.params → Game) : Game :=
   ((do let A ← matrix
@@ -77,7 +81,7 @@ vectors. This reproduces secret expansion's finite rejection cap in the pair tes
 noncomputable def withSecretExpansionSuccess (s : Level) (g : Game) : Game :=
   (PMF.uniformOfFintype (Fin s.params.ℓ → FixedBytes 481)).bind fun x =>
     (PMF.uniformOfFintype (Fin s.params.k → FixedBytes 481)).bind fun y =>
-      if (vectors s (x, y)).isSome then g else PMF.pure false
+      if (secretVectors s (x, y)).isSome then g else PMF.pure false
 
 /-- Dropping an independent secret-expansion failure can only increase a game's success. -/
 theorem withSecretExpansionSuccess_le (s : Level) (g : Game) :
@@ -107,7 +111,7 @@ private theorem expandS_observe_eq (s : Level) (base : Xofs) (rho : List Byte)
   unfold withSecretExpansionSuccess
   congr 1 with x : 1
   congr 1 with y : 1
-  dsimp only [vectors]
+  dsimp only [secretVectors]
   split_ifs with h
   · simp only [h, ↓reduceIte, pmf_norm, idealShortPair, use]
   · simp only [h, pmf_norm, use]
@@ -136,14 +140,14 @@ private theorem source_eq_matrixGame (C : QuantumSigningForger) {s : Level} (bas
   unfold QuantumSigningForger.independentExpandSGame
   rw [← bind_secretSuccess]
   congr 1 with H : 1
-  simp_rw [Xofs.fullPairExperiment_eq_expand, seed_keep]
+  simp_rw [Xofs.fullPairExperiment_eq_expand, Xofs.expandKeySeed_withExpandSStream]
   rw [PMF.bind_comm, ← bind_secretSuccess]
   congr 1 with seed : 1
   have hr : (((H.expandKeySeed s seed).drop 32).take 64).length = 64 := by
     simp [show (H.expandKeySeed s seed).length = 128 from H.h256.length_read ..]
   have he : ∀ G, (H.withExpandSStream G).expandA s ((H.expandKeySeed s seed).take 32) =
       H.expandA s ((H.expandKeySeed s seed).take 32) := fun _ => rfl
-  simpa only [matrixGame, observePair, he, separate_secret H _ s _ hr] using
+  simpa only [matrixGame, observePair, he, Xofs.expandS_withExpandSStream H _ s _ hr] using
     expandS_observe_eq s base _ hr ha hb (H.expandA s ((H.expandKeySeed s seed).take 32))
       (run H (fun j => ((H.expandKeySeed s seed).take 32)[j.val]!))
 
