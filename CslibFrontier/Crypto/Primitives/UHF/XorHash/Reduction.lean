@@ -260,7 +260,9 @@ private theorem eq_of_decodeWordMessage_eq {ℓ blockWidth : ℕ} {m m' : List (
       congrArg (fun x => x.val.map List.ofFn) heq
     _ = m' := decode_encode_xorHashWord hm'
 
-private theorem run_xorHashWordQueries_of_valid {ℓ blockWidth width : ℕ}
+/-- On valid block lists, running the XOR-digest program with fixed-width table replies
+returns the encoding of the table digest. Only replies at tagged blocks matter. -/
+theorem run_xorHashWordQueries_of_valid {ℓ blockWidth width : ℕ}
     {m : List (List Bool)} (hm : xorHashWordValid ℓ blockWidth m = true)
     (table : List Bool → BitString width) (oracle : List Bool → List Bool)
     (h : ∀ (b : BitString blockWidth) (i : Fin ℓ),
@@ -529,6 +531,19 @@ private theorem isUniversalHash_taggedRequest (ℓ blockWidth width : ℕ) :
   exact IsUniversalHash.precompose_seed _ _ <| by
     simpa only [Probability.PMF.uniformOfFintype_pi_map_comp_embedding] using
       isDeltaUniversalHash_xorHash.isUniversalHash
+
+/-- A uniform table on fixed-width tagged requests gives the XOR digest its pairwise
+collision bound on valid block lists. -/
+theorem isUniversalHash_xorHashWordFromTable (ℓ blockWidth width : ℕ) :
+    IsUniversalHash (PMF.uniformOfFintype (BitString (ℓ + blockWidth) → BitString width))
+      (fun table (m : {m : List (List Bool) // xorHashWordValid ℓ blockWidth m = true}) =>
+        xorHashWordFromTable ℓ blockWidth (fun q => table (BitString.ofList (ℓ + blockWidth) q))
+          m.val)
+      (Fintype.card (BitString width) : ℝ≥0∞)⁻¹ := by
+  intro m m' hne
+  exact isUniversalHash_taggedRequest ℓ blockWidth width
+    (decodeWordMessage ℓ blockWidth m.val) (decodeWordMessage ℓ blockWidth m'.val)
+    (fun h => hne (Subtype.ext (eq_of_decodeWordMessage_eq m.property m'.property h)))
 
 private theorem eval_prfIdealGame_xorHashWordCollisionReduction_le
     (ℓ blockWidth width : ℕ → ℕ)

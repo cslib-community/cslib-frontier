@@ -4056,6 +4056,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.CountingPowerSe
 public import CslibFrontier.Computability.Communication.Lifting.UnsafeWitness
 public import CslibFrontier.Logics.FirstOrder.Operator.Relabel
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Kadin
+public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.IdealDigest
 public import CslibFrontier.Computability.PolyTime.GaloisRingInterpolation
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Blocks
 public import CslibFrontier.Computability.Automata.DPDA.Basic

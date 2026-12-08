@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: local-only (test suite)
 
-import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Message
+import CslibFrontier.Crypto.Primitives.PRF.PMAC0.IdealDigest
 
 set_option linter.privateModule false
 
@@ -16,12 +16,14 @@ set_option linter.privateModule false
 
 Check the empty message and a full two-block message modulo five. A partial block,
 an out-of-range block and a message exceeding the cap are rejected. For two blocks,
-the digest XORs distinct replies from the two positions.
+the digest XORs distinct replies from the two positions. A batch with the empty message
+and a full message has collision probability at most one quarter for two-bit table replies.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
 
 open Cslib.Probability
+open scoped NNReal
 
 example : pmac0MessageWordValid 5 2 3 [] = true := by decide
 
@@ -38,5 +40,26 @@ example :
     (pmac0DigestQueries 2 3 1 [true, false, false, false, false, true]).run
       (fun query => pure [query.2.headD false]) = pure [true] := by
   rfl
+
+example (table : BitString 5 → BitString 1) :
+    (pmac0DigestQueries 2 3 1 [true, false, false, false, false, true]).run
+        (fun q => pure (randomFunctionOracle 5 table q.2)) =
+      pure (List.ofFn (pmac0DigestFromTable 2 3 table
+        [true, false, false, false, false, true])) := by
+  apply run_pmac0DigestQueries_randomFunctionOracle (p := 5)
+  decide
+
+example :
+    Game.succProbability (UHF.multiQueryGame (fun _ => pure ())
+      (fun _ _ => pmac0MessageWordValid 5 2 3)
+      (fun _ _ => pmac0DigestFromTable (digestWidth := 2) 2 3)
+      (fun _ => pure [[], [true, false, false, false, false, true]]) 0) ≤ (1 / 4 : ℝ≥0) := by
+  convert succProbability_multiQueryGame_pmac0DigestFromTable_le 5 2 3 2
+    (pure [[], [true, false, false, false, false, true]]) (Q := 2) (by
+      intro words hwords
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hwords
+      subst words
+      decide) using 1
+  norm_num
 
 end Cslib.Crypto.PRF.Tests
