@@ -63,7 +63,7 @@ theorem valid_iff {b : ℕ} [NeZero b] (positive negative : ℕ)
     (J : Option (Fin k) → ℤ) (hwidth : q.width = b)
     (hinput : J none = (positive : ℤ) - negative)
     (hrep : Represents q c (fun h => b * (J (some h) - 1))) :
-    valid (positive, negative, expected, q) = true ↔
+    valid ⟨positive, negative, expected, q⟩ = true ↔
       ∀ head, c.blockIndex b head = J head + (expected head : ℤ) := by
   have hb : 0 < b := Nat.pos_of_neZero b
   simp only [valid, hwidth, hb, decide_true, Bool.true_and, Bool.and_eq_true,

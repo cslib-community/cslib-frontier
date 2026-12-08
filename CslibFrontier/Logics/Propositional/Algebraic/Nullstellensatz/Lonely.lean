@@ -12,8 +12,8 @@ public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 public import Mathlib.Data.Sym.Card
 
 import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Algebraic `Lonely` principle on $K_{2m+1}$ and its tight Nullstellensatz degree
@@ -176,9 +176,9 @@ private theorem mem_lonelyPolys {p : MvPolynomial (LonelyVar m) R} :
 
 /-- Every vertex axiom of `lonelyPolys m R` has total degree at most `1`. -/
 theorem totalDegree_lonelyVertexPoly_le (u : Fin (2 * m + 1)) :
-    (lonelyVertexPoly u : MvPolynomial (LonelyVar m) R).totalDegree ≤ 1 :=
-  (totalDegree_sub _ _).trans <|
-    max_le (by simp) (totalDegree_finsetSum_le fun e _ => MvPolynomial.totalDegree_X_le e)
+    (lonelyVertexPoly u : MvPolynomial (LonelyVar m) R).totalDegree ≤ 1 := by
+  unfold lonelyVertexPoly
+  total_degree
 
 /-- Over any nontrivial commutative ring, when `1 ≤ m` every vertex axiom has total degree `1`. -/
 private theorem totalDegree_lonelyVertexPoly_eq_one [Nontrivial R] (hm : 1 ≤ m)
@@ -658,10 +658,7 @@ private theorem exists_ns_proof_matching_prod :
         (s := ({()} : Finset Unit)) (f := fun _ => lonelyVertexPoly u) (g := fun _ => Mprod)
         (fun _ _ => lonelyVertexPoly_mem_lonelyPolys u) (d := m + 1) fun _ _ _ => by
           have hd1 := totalDegree_lonelyVertexPoly_le (m := m) (R := R) u
-          have hd2 : Mprod.totalDegree ≤ M.card := by
-            simpa only [mul_one] using MvPolynomial.totalDegree_finsetProd_le_card_mul (s := M)
-              (f := fun e => (X e : MvPolynomial (LonelyVar m) R)) (d := 1)
-              fun e _ => MvPolynomial.totalDegree_X_le e
+          have hd2 : Mprod.totalDegree ≤ M.card := by dsimp only [Mprod]; total_degree
           have hle := card_le_of_isMatching hM
           omega
       exact ⟨P, by simpa using hP, hPd⟩
@@ -692,18 +689,13 @@ private theorem exists_ns_proof_matching_prod :
           (g := fun _ => ∏ e' ∈ M.erase e₀, X e')
           (fun _ _ => lonelyConflict_mem_lonelyPolys hne (other_mem_of_mem heu) hv₀) (d := m + 1)
           fun _ _ _ => by
-            have hd1 : (X e * X e₀ : MvPolynomial (LonelyVar m) R).totalDegree ≤ 2 :=
-              (MvPolynomial.totalDegree_mul _ _).trans
-                (Nat.add_le_add (MvPolynomial.totalDegree_X_le e)
-                  (MvPolynomial.totalDegree_X_le e₀))
-            have hd2 : (∏ e' ∈ M.erase e₀, (X e' : MvPolynomial (LonelyVar m) R)).totalDegree ≤
-                (M.erase e₀).card := by
-              simpa only [mul_one] using MvPolynomial.totalDegree_finsetProd_le_card_mul
-                (s := M.erase e₀) (f := fun e' => (X e' : MvPolynomial (LonelyVar m) R)) (d := 1)
-                fun e' _ => MvPolynomial.totalDegree_X_le e'
             have hce : (M.erase e₀).card = M.card - 1 := Finset.card_erase_of_mem he₀
             have hpos : 1 ≤ M.card := Finset.card_pos.mpr ⟨e₀, he₀⟩
             have hle := card_le_of_isMatching hM
+            have hd1 : (X e * X e₀ : MvPolynomial (LonelyVar m) R).totalDegree ≤ 2 := by
+              total_degree
+            have hd2 : (∏ e' ∈ M.erase e₀, (X e' : MvPolynomial (LonelyVar m) R)).totalDegree ≤
+                (M.erase e₀).card := by total_degree
             omega
         exact ⟨P, by simpa [hfac] using hP, hPd⟩
     choose P₂ hP₂ hPd₂ using h2_each

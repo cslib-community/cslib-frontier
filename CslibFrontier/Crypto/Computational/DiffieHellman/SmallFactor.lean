@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # The small-prime-factor test for Decisional Diffie–Hellman
@@ -174,20 +174,10 @@ theorem probability_ddhRandomExperiment_ddhSmallFactorDistinguisher {G : Type} [
       1 - ((3 * (l : ℝ) - 2) * ((l : ℝ) - 1)) / (l : ℝ) ^ 3 := by
   have hl0 : 0 < l := Nat.pos_of_dvd_of_pos hlq (NeZero.pos q)
   have hle : (l : ℝ≥0∞)⁻¹ ≤ 1 := ENNReal.inv_le_one.mpr (by exact_mod_cast hl0)
-  have hlt : (l : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hl0.ne')
-  have h1 : 1 - (l : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.sub_ne_top ENNReal.one_ne_top
   change ((ProbComp.eval (ddhRandomExperiment q g (ddhSmallFactorDistinguisher q l))) true).toReal =
     _
-  rw [eval_ddhRandomExperiment_ddhSmallFactorDistinguisher_apply_true q l g hlq hg,
-    ENNReal.toReal_add (ENNReal.mul_ne_top hlt (ENNReal.add_ne_top.mpr
-      ⟨ENNReal.mul_ne_top hlt hlt, ENNReal.mul_ne_top h1 hlt⟩))
-      (ENNReal.mul_ne_top h1 (ENNReal.add_ne_top.mpr
-      ⟨ENNReal.mul_ne_top hlt hlt, ENNReal.mul_ne_top h1 h1⟩))]
-  simp only [ENNReal.toReal_mul, ENNReal.toReal_add (ENNReal.mul_ne_top hlt hlt)
-      (ENNReal.mul_ne_top h1 hlt),
-    ENNReal.toReal_add (ENNReal.mul_ne_top hlt hlt) (ENNReal.mul_ne_top h1 h1),
-    ENNReal.toReal_sub_of_le hle ENNReal.one_ne_top, ENNReal.toReal_one, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast]
+  rw [eval_ddhRandomExperiment_ddhSmallFactorDistinguisher_apply_true q l g hlq hg]
+  ennreal_to_real
   have hlne : (l : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hl0.ne'
   field_simp; ring
 

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 
 /-!
@@ -278,8 +279,7 @@ theorem entryCertificate_le
   · -- A root: the input of the entry procedure, then the entry procedure.
     obtain ⟨hEt, hEs⟩ : ce.time (t, bs) ≤ E ∧ ce.space (t, bs) ≤ ES := hE t rfl
     have hlenI : (encProd (encProd (enc encT) encBits) encT ((.inl t, bs), t)).length + 1 ≤
-        3 * Z := by
-      simp only [hZ, hn, length_encProd, encSum_inl, List.length_cons]; omega
+        3 * Z := by enc_len [hZ, hn]
     have hpow3 {c e : ℕ} (he : e ≤ D) : c * (3 * Z) ^ e ≤ c * 3 ^ e * Z ^ D := by
       rw [Nat.mul_pow, ← Nat.mul_assoc]
       exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) he)
@@ -302,8 +302,7 @@ theorem entryCertificate_le
       (hpt _).trans (hn ▸ mul_pow_le_mul_pow hnZ (by omega))
     have hps' : packetInput.space (.inr d, bs) ≤ cp' * Z ^ D :=
       (hps _).trans (hn ▸ mul_pow_le_mul_pow hnZ (by omega))
-    have hlen : (encProd encPacketDesc encBits (d, bs)).length ≤ n := by
-      simp only [hn, length_encProd, encSum_inr, List.length_cons]; omega
+    have hlen : (encProd encPacketDesc encBits (d, bs)).length ≤ n := by enc_len [hn]
     obtain ⟨hvt, hvs⟩ := hK₀ (d, bs) Rv hRv
     have hZ' : (encProd encPacketDesc encBits (d, bs)).length + (targetModes d.1).length + Rv + 2
         ≤ Z := by rw [hZ]; simp only [modes]; omega

@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Prover-estimator debate: the game
@@ -574,16 +575,13 @@ private theorem le_roundsFrom_honestProver [NeZero q] (hρ : 1 ≤ G.stability)
     have hstep : |(P.map F true).toReal - (if F zs then 1 else 0)| ≤ G.stability * ε := by
       have hclose : QueryComplexity.IsMarginallyClose zs (ENNReal.ofReal ε) P := by
         intro i
-        rw [← ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top P _)]
-        refine ENNReal.ofReal_le_ofReal ?_
+        ennreal_to_real
         rw [Probability.PMF.toReal_toOuterMeasure_setOf_ne P (fun z => z i) zs]
         exact hj i
       have hs := hstab k v hv (ENNReal.ofReal ε) P hclose
-      have hs' := ENNReal.toReal_mono (ENNReal.mul_ne_top ENNReal.coe_ne_top
-        ENNReal.ofReal_ne_top) hs
-      rw [ENNReal.toReal_mul, ENNReal.coe_toReal, ENNReal.toReal_ofReal hε0] at hs'
-      have hs'' : (P.toOuterMeasure {a | F a ≠ F zs}).toReal ≤ G.stability * ε := hs'
-      rwa [Probability.PMF.toReal_toOuterMeasure_setOf_ne P F zs] at hs''
+      ennreal_to_real at hs
+      rw [← Probability.PMF.toReal_toOuterMeasure_setOf_ne P F zs]
+      exact hs
     have hC : F zs = g (k + 1) x v := hprov.node k v hv
     rw [hC] at hstep
     -- the rounds below the selected subquery pay at least `r ^ k ε`

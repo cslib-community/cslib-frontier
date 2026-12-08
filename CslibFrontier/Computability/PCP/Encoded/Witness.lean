@@ -219,14 +219,13 @@ theorem isPolyTime_ofCompactCNFLabels :
     (CNF.computableInPolyTime_vars encVar).comp hψ
   have := computableInPolyTime_to3CNFAssignment
   unfold ofCompactCNFLabels
-  refine mapWithInput (by polytime) (ite_decide (by polytime) (pi fun _ => ?_) (pi fun i => ?_))
-  · exact optionElimWithInput (encB := encVar) (by polytime) (const false) (by polytime)
-  · have hclause : ComputableInPolyTime
-        (fun q : (CNF ℕ × List Bool) × ℕ => q.1.1.to3CNF.getD (q.2 / 2) [])
-        (encProd (encProd encCNF encBits) encUnary) (encList (encProd encVar encBool)) := by
-      polytime
-    exact optionElimWithInput (encB := encProd encVar encBool) (by polytime) (const false)
-      (by polytime)
+  refine mapWithInput (by polytime)
+    (ite_decide (by polytime) (pi fun _ => by polytime) (pi fun _ => ?_))
+  have hclause : ComputableInPolyTime
+      (fun q : (CNF ℕ × List Bool) × ℕ => q.1.1.to3CNF.getD (q.2 / 2) [])
+      (encProd (encProd encCNF encBits) encUnary) (encList (encProd encVar encBool)) := by
+    polytime
+  polytime
 
 end Encoded
 

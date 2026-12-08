@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SturmBitBounds
 import CslibFrontier.Foundations.Data.Rat.Basic
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 
 /-!
@@ -591,9 +592,8 @@ private theorem divMod_polyTime :
   have henc1 := henc h1_len h1_bit
   have henc2 := henc h2_len h2_bit
   have := Nat.one_le_pow 4 (L + 1) (by omega)
-  rw [length_encProd]
-  change 2 * _ + 1 + _ ≤ 94 * (L + 1) ^ 4
-  omega
+  change _ ≤ 94 * (L + 1) ^ 4
+  enc_len
 
 @[local fun_prop]
 private theorem negMod_polyTime {α : Type} {encIn : α ↪ List Bool} {a b : α → List ℚ}
@@ -727,11 +727,9 @@ theorem sturmSeqList_computableInPolyTime :
       by_cases he : (CoeffList.trim cs).isEmpty = true
       · simp only [he, ↓reduceIte, Nat.le_zero] at hi ⊢
         subst hi
-        simp only [Function.iterate_zero, id_eq, encSturmIterState_apply,
-          encSturmIterStateFields, length_encProd, encList_nil, List.length_nil]
-        change 2 * 0 + 1 + (2 * 0 + 1 + 0) ≤ 431 * (L + 1) ^ 6
         have := Nat.one_le_pow 6 (L + 1) (by omega)
-        omega
+        enc_len [Function.iterate_zero, id_eq, encSturmIterState_apply, encSturmIterStateFields,
+          encSturmSeq, encRatPoly]
       · simp only [he, Bool.false_eq_true, ↓reduceIte] at hi ⊢
         set p := CoeffList.trim cs
         have hp_ne : p ≠ [] := fun h => he (List.isEmpty_iff.mpr h)
@@ -771,8 +769,7 @@ theorem sturmSeqList_computableInPolyTime :
           henc _ (List.mem_append_right _ (head_mem_sturmSeqAux _ _ _))
         have henc_next : (encRatPoly sti.next).length ≤ 61 * (L + 1) ^ 5 := by
           rcases eq_or_ne sti.next [] with h0 | hne
-          · simp only [h0, encRatPoly, encList_nil, List.length_nil]
-            exact Nat.zero_le _
+          · enc_len [h0, encRatPoly]
           · have hlt : i < dp.length := by
               have := List.length_pos_of_ne_nil hne
               omega
@@ -780,12 +777,8 @@ theorem sturmSeqList_computableInPolyTime :
             rw [show dp.length - i = (dp.length - i - 1) + 1 by omega]
             exact snd_mem_sturmSeqAux _ _ _ hne
         have h56 : (L + 1) ^ 5 ≤ (L + 1) ^ 6 := Nat.pow_le_pow_right (by omega) (by omega)
-        rw [encSturmIterState_apply]
-        dsimp only [encSturmIterStateFields]
-        rw [length_encProd, length_encProd]
-        dsimp only
         change _ ≤ 431 * (L + 1) ^ 6
-        omega
+        enc_len [encSturmIterState_apply, encSturmIterStateFields]
   have hfin : ComputableInPolyTime
       (fun p : List ℚ × SturmIterState =>
         if (CoeffList.trim p.1).isEmpty then [] else (p.2.cur :: p.2.revPrefix).reverse)
@@ -1238,11 +1231,7 @@ private theorem bisect_iterateWith_polyTime {α π : Type} {encIn : α ↪ List 
     exact Nat.pow_le_pow_right zero_lt_two (by omega)
   have hu_enc := (htrace i).1.length_encRat_le hD1 hD hM
   have hv_enc := (htrace i).2.length_encRat_le hD1 hD hM
-  rw [encBisectState_apply]
-  dsimp only [encBisectStateFields]
-  rw [length_encProd, length_encProd, encBool_apply, List.length_singleton]
-  dsimp only
-  omega
+  enc_len [encBisectState_apply, encBisectStateFields]
 
 private def refineIterStep (par : List ℚ × (List (List ℚ) × ℕ)) (st : BisectState) :
     BisectState :=
@@ -1706,8 +1695,7 @@ theorem isolateRoots_computableInPolyTime :
       by_cases he : (CoeffList.trim cs).isEmpty = true
       · simp only [he, ↓reduceIte, Nat.le_zero] at hk ⊢
         subst hk
-        simp only [Function.iterate_zero, id_eq, encList_nil, List.length_nil]
-        exact Nat.zero_le _
+        enc_len [Function.iterate_zero, id_eq]
       · simp only [he, Bool.false_eq_true, ↓reduceIte] at hk ⊢
         obtain ⟨hlen_k, hinv_k, _, _⟩ := stepFrontier_iterate_invariant cs k hk
         set items_k := (stepFrontier (CoeffList.trim cs) (sturmSeqList cs)
@@ -1752,11 +1740,7 @@ theorem isolateRoots_computableInPolyTime :
                 hinv.2.2.1 ▸ Nat.zero_le _, hinv.2.2.2 ▸ Nat.zero_le _⟩
           have hl_enc := length_encRat_le_of_dyadicBounded hl hbmul (by omega)
           have hu_enc := length_encRat_le_of_dyadicBounded hu hbmul (by omega)
-          rw [encFrontierItem_apply]
-          dsimp only [encFrontierItemFields]
-          rw [length_encProd, length_encProd, length_encProd, length_encProd]
-          simp only [encBool_apply, List.length_singleton, encUnary_apply, List.length_replicate]
-          omega
+          enc_len [encFrontierItem_apply, encFrontierItemFields]
         have hitems_N4 : items_k.length ≤ 17 * N ^ 4 := by
           have hN4 : 1 ≤ N ^ 4 := Nat.pow_pos hN1
           calc items_k.length ≤ 1 + 2 * N * (8 * N ^ 3) := hlen_k.trans

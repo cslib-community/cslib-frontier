@@ -67,6 +67,10 @@ Pure mathematical building block toward the STOC 2022 `k`-kick tree dynamic dict
   `FeistelQuotient.keyBits U`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.expect_cubbySnapshotProbeBound_bot_le`:
   single-cubby `≤ 164 * max (Nat.iterLog (k' + 1) (2 ^ (6 * ell))) 1` probe expectation bound.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.nrPrefix_lt_two_pow_sh`:
+  packed cubby prefix bound
+  `(f.val ||| (cl.val <<< SuccinctWhp.bWhp n_max)) <`
+  `2 ^ (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)`.
 
 ## References
 
@@ -158,11 +162,8 @@ private theorem nrBlock_dist_le {Bot T : Type*} [Fintype Bot] [Fintype T] {ell :
       (PMF.uniformOfFintype (T ↪ Fin (2 ^ (6 * ell)))) ≤ 9 / (2 ^ (3 * ell) : ℝ) := by
   have : Nonempty Bot := hh₀.nonempty
   have : Nonempty (T ↪ Fin (2 ^ (6 * ell))) := ⟨y⟩
-  have hlow : nrHalfLow (6 * ell) = 3 * ell := by
-    unfold nrHalfLow
-    omega
   refine (dist_permTupleKernel_nrBlock_le hh₀ hh₁ hh₂ hT y).trans ?_
-  rw [hlow]
+  rw [nrHalfLow_six_mul ell]
   have hc6 : Fintype.card T * (Fintype.card T - 1) ≤ 6 := by
     rcases (by omega : Fintype.card T = 0 ∨ Fintype.card T = 1 ∨
       Fintype.card T = 2 ∨ Fintype.card T = 3) with h | h | h | h <;> simp [h]
@@ -299,6 +300,17 @@ NR blocks, and `Seed 24` depth-cap evaluation into `standardParams (6 * ell) k'`
   (BallsToSlots.KickTree.standardParams (6 * ell) k').hashEquiv.symm
     (sPref, hCap b24 (capArgOf a))
 
+/-- Packed cubby prefix `f ||| (cl <<< bWhp n_max)` fits strictly in
+`SuccinctWhp.bWhp n_max + cubbyExp n_max + 1` bits. -/
+theorem nrPrefix_lt_two_pow_sh {n_max : ℕ}
+    (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max)) :
+    (f.val ||| (cl.val <<< SuccinctWhp.bWhp n_max)) <
+      2 ^ (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1) :=
+  Nat.or_lt_two_pow
+    (f.isLt.trans_le (Nat.pow_le_pow_right two_pos (by omega)))
+    ((Nat.shiftLeft_lt (cl.isLt.trans (cubbiesPerFac_lt n_max))).trans_eq
+      (congrArg (2 ^ ·) (by omega)))
+
 /-- Bounds the packed `Seed 3..23` evaluation input word below `2 ^ SuccinctWhp.w0Whp U` when
 `SuccinctWhp.bWhp n_max + cubbyExp n_max + 3 * Dynamic.logLogFactor n_max + 1 ≤
 FeistelQuotient.keyBits U`. -/
@@ -311,33 +323,14 @@ theorem nr_word_lt_w0Whp {U n_max : ℕ}
         (v <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1))) <
       2 ^ SuccinctWhp.w0Whp U := by
   let sh := SuccinctWhp.bWhp n_max + cubbyExp n_max + 1
-  have hcl_lt : cl.val < 2 ^ (cubbyExp n_max + 1) := cl.isLt.trans (cubbiesPerFac_lt n_max)
-  have hsh_cl : cl.val <<< SuccinctWhp.bWhp n_max < 2 ^ sh := by
-    rw [Nat.shiftLeft_eq]
-    calc cl.val * 2 ^ SuccinctWhp.bWhp n_max
-        < 2 ^ (cubbyExp n_max + 1) * 2 ^ SuccinctWhp.bWhp n_max :=
-          Nat.mul_lt_mul_of_pos_right hcl_lt (Nat.two_pow_pos _)
-      _ = 2 ^ sh := by
-        rw [← Nat.pow_add]
-        congr 1
-        dsimp only [sh]
-        omega
-  have hpfx : (f.val ||| (cl.val <<< SuccinctWhp.bWhp n_max)) < 2 ^ sh :=
-    Nat.or_lt_two_pow
-      (f.isLt.trans_le (Nat.pow_le_pow_right two_pos (by
-        dsimp [sh]
-        omega))) hsh_cl
-  have hv_sh : v <<< sh < 2 ^ (sh + 3 * Dynamic.logLogFactor n_max) := by
-    rw [Nat.shiftLeft_eq]
-    calc v * 2 ^ sh < 2 ^ (3 * Dynamic.logLogFactor n_max) * 2 ^ sh :=
-          Nat.mul_lt_mul_of_pos_right hv (Nat.two_pow_pos sh)
-      _ = 2 ^ (sh + 3 * Dynamic.logLogFactor n_max) := by rw [← Nat.pow_add, Nat.add_comm]
-  have hadd_le : sh + 3 * Dynamic.logLogFactor n_max ≤ FeistelQuotient.keyBits U := by
+  have hv_sh : v <<< sh < 2 ^ (sh + 3 * Dynamic.logLogFactor n_max) :=
+    (Nat.shiftLeft_lt hv).trans_eq (congrArg (2 ^ ·) (Nat.add_comm _ _))
+  have hcut : sh + 3 * Dynamic.logLogFactor n_max ≤ FeistelQuotient.keyBits U := by
     dsimp only [sh]
     omega
   exact (Nat.or_lt_two_pow
-    (hpfx.trans_le (Nat.pow_le_pow_right two_pos (by omega))) hv_sh).trans_le
-    (Nat.pow_le_pow_right two_pos (hadd_le.trans (le_max_right 1 _)))
+    ((nrPrefix_lt_two_pow_sh f cl).trans_le (Nat.pow_le_pow_right two_pos (by omega)))
+    hv_sh).trans_le (Nat.pow_le_pow_right two_pos (hcut.trans (le_max_right 1 _)))
 
 /-- Salted `7`-block `NRBlockFuncs` evaluated at fixed cubby prefix `(f, cl)` across `Seeds 3..23`.
 -/
@@ -351,12 +344,8 @@ theorem nr_word_lt_w0Whp {U n_max : ℕ}
   let pfx := f.val ||| (cl.val <<< SuccinctWhp.bWhp n_max)
   let sh := SuccinctWhp.bWhp n_max + cubbyExp n_max + 1
   let jr (d : Fin 3) : Fin 32 := ⟨3 + 3 * r.val + d.val, by omega⟩
-  have hlow : nrHalfLow (6 * ell) = 3 * ell := by
-    unfold nrHalfLow
-    omega
-  have hhigh : nrHalfHigh (6 * ell) = 3 * ell := by
-    unfold nrHalfHigh
-    omega
+  have hlow := nrHalfLow_six_mul ell
+  have hhigh := nrHalfHigh_six_mul ell
   { f₀ := fun lo =>
       ⟨(BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
           (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
@@ -389,12 +378,8 @@ private theorem intraNREquiv_eq_salted {c U n_max : ℕ}
   let ell := Dynamic.logLogFactor n_max
   let pfx := f.val ||| (cl.val <<< SuccinctWhp.bWhp n_max)
   let sh := SuccinctWhp.bWhp n_max + cubbyExp n_max + 1
-  have hlow : nrHalfLow (6 * ell) = 3 * ell := by
-    unfold nrHalfLow
-    omega
-  have hhigh : nrHalfHigh (6 * ell) = 3 * ell := by
-    unfold nrHalfHigh
-    omega
+  have hlow := nrHalfLow_six_mul ell
+  have hhigh := nrHalfHigh_six_mul ell
   unfold intraNREquiv
   refine congrArg (nrComposedEquiv (6 * ell) 7) (funext fun r => ?_)
   unfold intraNRBlocks nrBlocksSalted cubbyExp

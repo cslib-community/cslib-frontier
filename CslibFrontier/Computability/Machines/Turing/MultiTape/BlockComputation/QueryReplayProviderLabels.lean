@@ -11,10 +11,10 @@ public import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayProviders
 public import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeChecked
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 
 /-!
 # Checked labels for native provider-window assembly
@@ -34,32 +34,48 @@ namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Providers.Labels
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace
 
-variable {k s : ℕ} {Q : Type}
-
 /-- Actual provider label words, indexed by fixed work tape and neighboring block. -/
 abbrev ProviderWords (k : ℕ) := Fin k → Fin 3 → List Bool
 
 /-- Binary block width, port choices, previous label and every provider label. -/
-abbrev Args (k : ℕ) := ℕ × PortMap k × List Bool × ProviderWords k
+structure Args (k : ℕ) where
+  /-- Runtime block width in cells. -/
+  width : ℕ
+  /-- Selected provider block for each work tape and destination block. -/
+  ports : PortMap k
+  /-- Encoded label word of the preceding control child. -/
+  previousWord : List Bool
+  /-- Encoded label words of all provider children. -/
+  providerWords : ProviderWords k
+
+noncomputable section
+
+variable {k : ℕ}
 
 /-- Each actual label word is charged in the fixed finite family encoding. -/
-@[expose] noncomputable def encProviderWords : ProviderWords k ↪ List Bool :=
+@[expose] def encProviderWords : ProviderWords k ↪ List Bool :=
   encPi (encPi encBits)
 
-/-- Runtime width and all actual gate-assignment data, with no implicit label table. -/
-@[expose] noncomputable def encArgs : Args k ↪ List Bool :=
-  encProd encNat (encProd encPortMap (encProd encBits encProviderWords))
+/-- Binary width, provider-port map, previous label word and provider label words, in that order;
+the first three fields are framed. -/
+enc_structure encArgs : Args k where
+  width : encNat, ports : (encPortMap (k := k)),
+  previousWord : encBits, providerWords : (encProviderWords (k := k))
+
+end
+
+variable {k s : ℕ} {Q : Type}
 
 /-- Reject unless the previous label and every provider label are accepted, even when a port
 is unused. Default values are extracted only under this complete acceptance guard. -/
 @[expose] noncomputable def combine (e : Q ≃ Fin s) : Args k → Option (RawResult k Q) :=
-  fun (b, ports, previousWord, providerWords) =>
+  fun { width := b, ports, previousWord, providerWords } =>
     let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
     let previous := Encoding.NativeChecked.parse e (b, previousWord)
     let providers := fun h d => Encoding.NativeChecked.parse e (b, providerWords h d)
     if previous.isSome && decide (∀ h d, (providers h d).isSome = true) then
-      some (Providers.combine (b, ports, previous.getD empty,
-        fun h d => (providers h d).getD empty))
+      some (Providers.combine ⟨b, ports, previous.getD empty,
+        fun h d => (providers h d).getD empty⟩)
     else none
 
 variable [Finite Q]
@@ -71,13 +87,10 @@ theorem combine_inSpace (e : Q ≃ Fin s) :
       (encSilentOption (encRawResult (k := k) (Q := Q))) (fun a => (encArgs a).length) := by
   classical
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
-  have hb := fst encNat (encProd (encPortMap (k := k))
-    (encProd encBits (encProviderWords (k := k))))
-  have hrest := snd encNat (encProd (encPortMap (k := k))
-    (encProd encBits (encProviderWords (k := k))))
-  have hports := hrest.fst'
-  have hpreviousWord := hrest.snd'.fst'
-  have hproviderWords := hrest.snd'.snd'
+  have hb := of_inO (encArgs_width_inO (k := k))
+  have hports := of_inO (encArgs_ports_inO (k := k))
+  have hpreviousWord := of_inO (encArgs_previousWord_inO (k := k))
+  have hproviderWords := of_inO (encArgs_providerWords_inO (k := k))
   have hprevious := budget_comp_linear (Encoding.NativeChecked.parse_inSpace (k := k) e)
     (budget_prod hb hpreviousWord)
   have hprovider (h : Fin k) (d : Fin 3) :=
@@ -94,15 +107,14 @@ theorem combine_inSpace (e : Q ≃ Fin s) :
     (fun flags : Fin k → Fin 3 → Bool => decide (∀ h d, flags h d = true)) hflags
   have hguard := budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && p.2)
     (budget_prod (budget_optionIsSome hprevious) hall)
-  have hargs := budget_prod hb (budget_prod hports (budget_prod hpreviousRaw hproviderRaw))
+  have hargs := Providers.encArgs_mk_budget hb hports hpreviousRaw hproviderRaw
   have hcombined := budget_comp_linear (Providers.combine_inSpace (k := k) (Q := Q)) hargs
   have hsome := budget_comp_linear
     (of_inO (ComputableInDegree.optionSome (enc₁ := encRawResult (k := k) (Q := Q))
       (enc := encSilentOption (encRawResult (k := k) (Q := Q)))).inO_one) hcombined
   refine (budget_ite hguard hsome
     (budget_const (encB := encSilentOption (encRawResult (k := k) (Q := Q))) none)).of_enc_eq ?_
-  intro a
-  rcases a with ⟨b, ports, previousWord, providerWords⟩
+  rintro ⟨b, ports, previousWord, providerWords⟩
   simp only [combine, empty]
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay.Providers.Labels

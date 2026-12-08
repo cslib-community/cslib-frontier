@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -694,8 +693,7 @@ theorem length_seedSchedulerCall_le {σ : Type} (enc : σ ↪ List Bool) (s : Se
   have hf : (encSeedSchedulerFrame f).length ≤ 12 * (encSeedSearchSetup s).length + 9 :=
     length_encSeedSchedulerFrame_le s i.val f.cursor u.val f.answer hi.le hc hu.le
   change (encProd encSeedSchedulerFrame enc (f, state)).length ≤ _
-  simp only [length_encProd]
-  omega
+  enc_len
 
 /-- A scanner charged at a common cost per call yields the product clock, including on
 branches that fail before exhausting the candidate seeds. -/

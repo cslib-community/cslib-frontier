@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.RandomWalk
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Data.List.Perm.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -335,12 +336,7 @@ private theorem laplacian_hittingTime_toReal (hG : G.Connected) (v x : V) :
         omega
       simp [hemp, hd0, hedge0]
     · have hdeg_eq := degree_add_sum_hittingTime_randomWalk hG hdpos
-      have hsum_ne : ∑ u ∈ G.neighborFinset x, hittingTime (randomWalk G) x u ≠ ⊤ :=
-        (ENNReal.sum_lt_top.mpr fun u _ => (hne_top u).lt_top).ne
-      have hreal := congrArg ENNReal.toReal hdeg_eq
-      rw [ENNReal.toReal_add (ENNReal.natCast_ne_top _) hsum_ne, ENNReal.toReal_natCast,
-        ENNReal.toReal_sum (fun u _ => hne_top u), ENNReal.toReal_mul, ENNReal.toReal_ofNat,
-        ENNReal.toReal_natCast] at hreal
+      ennreal_to_real at hdeg_eq
       linarith
   · simp only [hxv, ↓reduceIte, sub_zero]
     have hdpos : 0 < G.degree x := by
@@ -362,12 +358,7 @@ private theorem laplacian_hittingTime_toReal (hG : G.Connected) (v x : V) :
       refine sum_congr rfl fun y hy => ?_
       rw [randomWalk_apply_of_adj ((mem_neighborFinset G x y).1 hy), ← mul_assoc,
         ENNReal.mul_inv_cancel hdeg_ne hdeg_top, one_mul]
-    have hsum_ne : ∑ y ∈ G.neighborFinset x, hittingTime (randomWalk G) v y ≠ ⊤ :=
-      (ENNReal.sum_lt_top.mpr fun y _ => (hne_top y).lt_top).ne
-    have hreal := congrArg ENNReal.toReal hmul
-    rw [ENNReal.toReal_mul, ENNReal.toReal_natCast,
-      ENNReal.toReal_add hdeg_top hsum_ne, ENNReal.toReal_natCast,
-      ENNReal.toReal_sum (fun y _ => hne_top y)] at hreal
+    ennreal_to_real at hmul
     linarith
 
 omit [DecidableEq V] in
@@ -483,12 +474,8 @@ theorem commuteTime_randomWalk_le_of_adj (hG : G.Connected) {u v : V} (huv : G.A
   rw [hdiff_eq, div_le_one hm_pos] at hdiff_le_one
   have hfin1 : hittingTime (randomWalk G) v u ≠ ⊤ := hittingTime_randomWalk_ne_top hG v u
   have hfin2 : hittingTime (randomWalk G) u v ≠ ⊤ := hittingTime_randomWalk_ne_top hG u v
-  have hfin_comm : commuteTime (randomWalk G) u v ≠ ⊤ := ENNReal.add_ne_top.mpr ⟨hfin1, hfin2⟩
-  rw [← ENNReal.ofReal_toReal hfin_comm,
-    show (2 : ℝ≥0∞) * #G.edgeFinset = ENNReal.ofReal M by
-      simp [M, ENNReal.ofReal_mul]]
-  refine ENNReal.ofReal_le_ofReal ?_
-  rw [commuteTime, ENNReal.toReal_add hfin1 hfin2]
+  rw [commuteTime]
+  ennreal_to_real
   exact hdiff_le_one
 
 end CommuteTime

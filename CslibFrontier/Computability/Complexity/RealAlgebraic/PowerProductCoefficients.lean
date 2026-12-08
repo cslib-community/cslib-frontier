@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.IndexedPowerProduct
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.MultivariateCoefficients
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Coefficients of indexed polynomial power products
@@ -59,15 +60,13 @@ theorem powerProductCoefficient_mem {α : Type} {enc : α ↪ List Bool} {a : �
         CountingFunction (a + 4) enc encNat := by
   have hr' : (fun q : (α × List ℕ) × ℕ => r (q.1.1, q.2, q.1.2)) ∈
       CountingFunction a (encProd (encProd enc (encList encNat)) encNat) encNat :=
-    CountingFunction.preprocess hr (by fun_prop)
-  have hp' := hp.comp (ComputableInPolyTime.fst enc (encList encNat))
-  have hn' := (ComputableInPolyTime.unary_to_binary.comp hn).comp
-    (ComputableInPolyTime.fst enc (encList encNat))
-  have hj' := hj.comp (ComputableInPolyTime.fst enc (encList encNat))
-  have hprod := indexedPowerProduct_mem (Decoder.pair E (Decoder.list Decoder.nat)) hp' hn' hj' hr'
+    CountingFunction.preprocess hr (by polytime)
+  have hprod := indexedPowerProduct_mem (Decoder.pair E (Decoder.list Decoder.nat))
+    (p := fun q : α × List ℕ => p q.1) (n := fun q => n q.1) (j := fun q => j q.1)
+    (by polytime) (ComputableInPolyTime.unary_to_binary.comp (by polytime)) (by polytime) hr'
   have hval := CountingFunction.nat_mod
     (CountingFunction.nat_mul (CountingFunction.mono (by omega : a ≤ a + 3) hv) hprod)
-    (CountingFunction.of_polyTime hp')
+    (CountingFunction.of_polyTime (f := fun q : α × List ℕ => p q.1) (by polytime))
   exact multivariateCoefficientResidue_mem E hp hn hβ hval
 
 /-- The evaluator computes the coefficient of the actual polynomial product.

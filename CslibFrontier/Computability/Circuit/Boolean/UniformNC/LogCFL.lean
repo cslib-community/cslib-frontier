@@ -29,6 +29,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceL
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Tape
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -1607,21 +1608,16 @@ section Space
 
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
+@[local fun_prop]
 private theorem oneBitGate_inSpace {n q : α → ℕ} {f0 f1 : α → Bool}
     (hn : ComputableInSpace n encIn encNat Bs)
     (hq : ComputableInSpace q encIn encNat Bs)
     (hf0 : ComputableInSpace f0 encIn encBool Bs)
     (hf1 : ComputableInSpace f1 encIn encBool Bs) :
     ComputableInSpace (fun x => oneBitGate (n x) (q x) (f0 x) (f1 x)) encIn encGate Bs := by
-  have hlt := budget_natLt hq hn
-  have hT : ComputableInSpace (fun _ : α => (Op.const true, ([] : List ℕ))) encIn encGate Bs :=
-    budget_const _
-  have hF : ComputableInSpace (fun _ : α => (Op.const false, ([] : List ℕ))) encIn encGate Bs :=
-    budget_const _
-  simpa only [oneBitGate, decide_eq_true_eq] using
-    budget_ite hf0 (budget_ite hf1 hT (budget_ite hlt (unaryGate_inSpace .not hq) hT))
-      (budget_ite hf1 (budget_ite hlt (binaryGate_inSpace .or hq hq) hF) hF)
+  space [oneBitGate]
 
+@[local fun_prop]
 private theorem twoBitGate_inSpace {n base q1 q2 off : α → ℕ} {f00 f01 f10 f11 : α → Bool}
     (hn : ComputableInSpace n encIn encNat Bs)
     (hbase : ComputableInSpace base encIn encNat Bs)
@@ -1635,88 +1631,67 @@ private theorem twoBitGate_inSpace {n base q1 q2 off : α → ℕ} {f00 f01 f10 
     ComputableInSpace
       (fun x => twoBitGate (n x) (base x) (q1 x) (q2 x) (f00 x) (f01 x) (f10 x) (f11 x) (off x))
       encIn encGate Bs := by
-  have hnb := budget_natAdd hn hbase
-  have hlt := budget_natLt hq1 hn
-  simpa only [twoBitGate, decide_eq_true_eq] using
-    budget_ite (budget_natEq hoff (budget_const 0)) (oneBitGate_inSpace hn hq2 hf00 hf01)
-      (budget_ite (budget_natEq hoff (budget_const 1)) (oneBitGate_inSpace hn hq2 hf10 hf11)
-        (budget_ite (budget_natEq hoff (budget_const 2))
-          (budget_ite hlt (unaryGate_inSpace .not hq1)
-            (budget_const (encB := encGate) (Op.const true, [])))
-          (budget_ite (budget_natEq hoff (budget_const 3))
-            (binaryGate_inSpace .and
-              (budget_natAdd hnb (budget_const 2)) (budget_natAdd hnb (budget_const 0)))
-            (budget_ite (budget_natEq hoff (budget_const 4))
-              (budget_ite hlt (binaryGate_inSpace .and hq1 (budget_natAdd hnb (budget_const 1)))
-                (budget_const (encB := encGate) (Op.const false, [])))
-              (binaryGate_inSpace .or
-                (budget_natAdd hnb (budget_const 3)) (budget_natAdd hnb (budget_const 4)))))))
+  space [twoBitGate]
 
+@[local fun_prop]
 private theorem treeHeight_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
     ComputableInSpace (fun x => treeHeight (S x)) encIn encNat Bs := by
-  unfold treeHeight maxFanIn
-  exact budget_comp_linear natSize
-    (budget_natAdd (budget_natMul hS hS) (budget_natMul (budget_const 2) hS))
+  space [treeHeight, maxFanIn]
 
+@[local fun_prop]
 private theorem treeLeaves_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
     ComputableInSpace (fun x => treeLeaves (S x)) encIn encNat Bs := by
   obtain ⟨c, hc⟩ :=
-    (budget_natAdd (budget_natMul hS hS) (budget_natMul (budget_const 2) hS)).length_le
+    (by space : ComputableInSpace (fun x => S x * S x + 2 * S x) encIn encNat Bs).length_le
   refine budget_natPow_variable (budget_const 2) (treeHeight_inSpace hS) ⟨3 * c + 4, fun x => ?_⟩
   have hle : treeHeight (S x) ≤ c * (Bs x + 1) := by
     simpa only [treeHeight, maxFanIn, length_encNat_eq_size] using hc x
-  have hsize_le : (encNat (treeHeight (S x))).length ≤ treeHeight (S x) := by
-    rw [length_encNat_eq_size]; exact Nat.size_le_self _
+  have hsize_le : (encNat (treeHeight (S x))).length ≤ treeHeight (S x) :=
+    length_encNat_eq_size _ ▸ Nat.size_le_self _
   rw [show (encNat 2).length = 2 by decide]
   nlinarith
 
+@[local fun_prop]
 private theorem treeSize_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => treeSize (S x)) encIn encNat Bs :=
-  budget_natSub (budget_natMul (budget_const 2) (treeLeaves_inSpace hS)) (budget_const 1)
+    ComputableInSpace (fun x => treeSize (S x)) encIn encNat Bs := by space [treeSize]
 
+@[local fun_prop]
 private theorem baseSize_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => baseSize (S x)) encIn encNat Bs :=
-  have hS2 := budget_natMul hS hS
-  budget_natAdd hS2 (budget_natMul (budget_const 6) (budget_natMul hS2 hS2))
+    ComputableInSpace (fun x => baseSize (S x)) encIn encNat Bs := by space [baseSize]
 
+@[local fun_prop]
 private theorem roundPSize_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => roundPSize (S x)) encIn encNat Bs :=
-  budget_natMul (budget_natMul hS hS) (treeSize_inSpace hS)
+    ComputableInSpace (fun x => roundPSize (S x)) encIn encNat Bs := by space [roundPSize]
 
+@[local fun_prop]
 private theorem roundQSize_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => roundQSize (S x)) encIn encNat Bs :=
-  have hS2 := budget_natMul hS hS
-  budget_natMul (budget_natMul hS2 hS2) (treeSize_inSpace hS)
+    ComputableInSpace (fun x => roundQSize (S x)) encIn encNat Bs := by space [roundQSize]
 
+@[local fun_prop]
 private theorem roundSize_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => roundSize (S x)) encIn encNat Bs :=
-  budget_natAdd (roundPSize_inSpace hS) (roundQSize_inSpace hS)
+    ComputableInSpace (fun x => roundSize (S x)) encIn encNat Bs := by space [roundSize]
 
+@[local fun_prop]
 private theorem outOffset_inSpace {S R : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => outOffset (S x) (R x)) encIn encNat Bs :=
-  budget_natAdd (baseSize_inSpace hS) (budget_natMul hR (roundSize_inSpace hS))
+    ComputableInSpace (fun x => outOffset (S x) (R x)) encIn encNat Bs := by space [outOffset]
 
 private theorem numGates_inSpace {S R : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => numGates (S x) (R x)) encIn encNat Bs :=
-  budget_natAdd (outOffset_inSpace hS hR) (treeSize_inSpace hS)
+    ComputableInSpace (fun x => numGates (S x) (R x)) encIn encNat Bs := by space [numGates]
 
 private theorem outWire_inSpace {n S R : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
     (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => outWire (n x) (S x) (R x)) encIn encNat Bs :=
-  budget_natAdd (budget_natAdd hn (outOffset_inSpace hS hR))
-    (budget_natSub (treeSize_inSpace hS) (budget_const 1))
+    ComputableInSpace (fun x => outWire (n x) (S x) (R x)) encIn encNat Bs := by space [outWire]
 
+@[local fun_prop]
 private theorem quadIdx_inSpace {S u v x y : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
     (hv : ComputableInSpace v encIn encNat Bs) (hx : ComputableInSpace x encIn encNat Bs)
     (hy : ComputableInSpace y encIn encNat Bs) :
-    ComputableInSpace (fun a => quadIdx (S a) (u a) (v a) (x a) (y a)) encIn encNat Bs :=
-  budget_natAdd
-    (budget_natMul
-      (budget_natAdd (budget_natMul (budget_natAdd (budget_natMul hu hS) hv) hS) hx) hS) hy
+    ComputableInSpace (fun a => quadIdx (S a) (u a) (v a) (x a) (y a)) encIn encNat Bs := by
+  space [quadIdx]
 
 private theorem quadDecode_inSpace {S q : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs) (hq : ComputableInSpace q encIn encNat Bs) :
@@ -1724,37 +1699,17 @@ private theorem quadDecode_inSpace {S q : α → ℕ}
     ComputableInSpace (fun x => ((q x / S x) / S x) % S x) encIn encNat Bs ∧
     ComputableInSpace (fun x => (q x / S x) % S x) encIn encNat Bs ∧
     ComputableInSpace (fun x => q x % S x) encIn encNat Bs :=
-  let hq1 := budget_natDiv hq hS
-  let hq2 := budget_natDiv hq1 hS
-  ⟨budget_natDiv hq2 hS, budget_natMod hq2 hS, budget_natMod hq1 hS, budget_natMod hq hS⟩
+  ⟨by space, by space, by space, by space⟩
 
-private theorem rheapOrGate_inSpace {base j tl : α → ℕ}
-    (hbase : ComputableInSpace base encIn encNat Bs) (hj : ComputableInSpace j encIn encNat Bs)
-    (htl : ComputableInSpace tl encIn encNat Bs) :
-    ComputableInSpace
-      (fun a => (Op.or, [base a + 2 * (j a - tl a), base a + 2 * (j a - tl a) + 1]))
-      encIn encGate Bs :=
-  have hw := budget_natAdd hbase (budget_natMul (budget_const 2) (budget_natSub hj htl))
-  binaryGate_inSpace .or hw (budget_natAdd hw (budget_const 1))
-
+@[local fun_prop]
 private theorem pWire_inSpace {n S r u v : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
     (hr : ComputableInSpace r encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
     (hv : ComputableInSpace v encIn encNat Bs) :
     ComputableInSpace (fun x => pWire (n x) (S x) (r x) (u x) (v x)) encIn encNat Bs := by
-  have huv := budget_natAdd (budget_natMul hu hS) hv
-  have hts := treeSize_inSpace hS
-  have hsucc := budget_natAdd
-    (budget_natAdd
-      (budget_natAdd (baseSize_inSpace hS)
-        (budget_natMul (budget_natSub hr (budget_const 1)) (roundSize_inSpace hS)))
-      (budget_natMul huv hts))
-    (budget_natSub hts (budget_const 1))
-  have hidx : ComputableInSpace (fun x => pGateIdx (S x) (r x) (u x) (v x)) encIn encNat Bs := by
-    simpa only [pGateIdx, decide_eq_true_eq] using
-      budget_ite (budget_natEq hr (budget_const 0)) huv hsucc
-  exact budget_natAdd hn hidx
+  space [pWire, pGateIdx]
 
+@[local fun_prop]
 private theorem qWire_inSpace {n S r u v x y : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
     (hr : ComputableInSpace r encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
@@ -1762,23 +1717,7 @@ private theorem qWire_inSpace {n S r u v x y : α → ℕ}
     (hy : ComputableInSpace y encIn encNat Bs) :
     ComputableInSpace (fun a => qWire (n a) (S a) (r a) (u a) (v a) (x a) (y a))
       encIn encNat Bs := by
-  have hq := quadIdx_inSpace hS hu hv hx hy
-  have h0 := budget_natAdd
-    (budget_natAdd (budget_natMul hS hS) (budget_natMul hq (budget_const 6))) (budget_const 5)
-  have hts := treeSize_inSpace hS
-  have hsucc := budget_natAdd
-    (budget_natAdd
-      (budget_natAdd
-        (budget_natAdd (baseSize_inSpace hS)
-          (budget_natMul (budget_natSub hr (budget_const 1)) (roundSize_inSpace hS)))
-        (roundPSize_inSpace hS))
-      (budget_natMul hq hts))
-    (budget_natSub hts (budget_const 1))
-  have hidx : ComputableInSpace (fun a => qGateIdx (S a) (r a) (u a) (v a) (x a) (y a))
-      encIn encNat Bs := by
-    simpa only [qGateIdx, decide_eq_true_eq] using
-      budget_ite (budget_natEq hr (budget_const 0)) h0 hsucc
-  exact budget_natAdd hn hidx
+  space [qWire, qGateIdx]
 
 private theorem gateCode_inSpace {n S R i : α → ℕ} {sp : ℕ → Spec}
     (hn : ComputableInSpace n encIn encNat Bs)
@@ -1808,76 +1747,21 @@ private theorem gateCode_inSpace {n S R i : α → ℕ} {sp : ℕ → Spec}
       ComputableInSpace (fun a => (sp (n a)).qTruth (u a) (v a) (x a) (y a) b1 b2)
         encIn encBool Bs) :
     ComputableInSpace (fun a => gateCode (n a) (S a) (R a) (sp (n a)) (i a)) encIn encGate Bs := by
-  have hSS := budget_natMul hS hS
-  have hBS := baseSize_inSpace hS
-  have hOO := outOffset_inSpace hS hR
-  have hRS := roundSize_inSpace hS
-  have hRP := roundPSize_inSpace hS
-  have hTS := treeSize_inSpace hS
-  have hTL := treeLeaves_inSpace hS
-  have hF : ComputableInSpace (fun _ : α => (Op.const false, ([] : List ℕ))) encIn encGate Bs :=
-    budget_const _
-  -- Branch 1: base P
-  have hu1 := budget_natDiv hi hS
-  have hv1 := budget_natMod hi hS
-  have hb1 := oneBitGate_inSpace hn (hpQ hu1 hv1) (hpT false hu1 hv1) (hpT true hu1 hv1)
-  -- Branch 2: base Q
-  have hi'2 := budget_natSub hi hSS
-  have hqIdx2 := budget_natDiv hi'2 (budget_const 6)
-  obtain ⟨hu2, hv2, hx2, hy2⟩ := quadDecode_inSpace hS hqIdx2
-  have hb2 := twoBitGate_inSpace hn (budget_natAdd hSS (budget_natMul hqIdx2 (budget_const 6)))
-    (hqQ1 hu2 hv2 hx2 hy2) (hqQ2 hu2 hv2 hx2 hy2)
-    (hqT false false hu2 hv2 hx2 hy2) (hqT false true hu2 hv2 hx2 hy2)
-    (hqT true false hu2 hv2 hx2 hy2) (hqT true true hu2 hv2 hx2 hy2)
-    (budget_natMod hi'2 (budget_const 6))
-  -- Branch 3: rounds
-  have hi'3 := budget_natSub hi hBS
-  have hr3 := budget_natDiv hi'3 hRS
-  have hrem3 := budget_natMod hi'3 hRS
-  have hbase3 := budget_natAdd (budget_natAdd hn hBS) (budget_natMul hr3 hRS)
-  -- Branch 3a: round P
-  have hpair3 := budget_natDiv hrem3 hTS
-  have hj3a := budget_natMod hrem3 hTS
-  have hja := budget_natDiv hj3a hS
-  have hjb := budget_natMod hj3a hS
-  have hb3a := budget_ite (budget_natLt hj3a hTL)
-    (budget_ite (budget_natLt hj3a hSS)
-      (binaryGate_inSpace .and
-        (qWire_inSpace hn hS hr3 (budget_natDiv hpair3 hS) (budget_natMod hpair3 hS) hja hjb)
-        (pWire_inSpace hn hS hr3 hja hjb)) hF)
-    (rheapOrGate_inSpace (budget_natAdd hbase3 (budget_natMul hpair3 hTS)) hj3a hTL)
-  -- Branch 3b: round Q
-  have hremQ := budget_natSub hrem3 hRP
-  have hqIdx3 := budget_natDiv hremQ hTS
-  have hj3b := budget_natMod hremQ hTS
-  obtain ⟨hu3, hv3, hx3, hy3⟩ := quadDecode_inSpace hS hqIdx3
-  have hwL := budget_natSub hj3b hSS
-  have hSSS := budget_natAdd hSS hS
-  have hwR := budget_natSub hj3b hSSS
-  have hb3b := budget_ite (budget_natLt hj3b hTL)
-    (budget_ite (budget_natLt hj3b hSS)
-      (binaryGate_inSpace .and
-        (qWire_inSpace hn hS hr3 hu3 hv3 (budget_natDiv hj3b hS) (budget_natMod hj3b hS))
-        (qWire_inSpace hn hS hr3 (budget_natDiv hj3b hS) (budget_natMod hj3b hS) hx3 hy3))
-      (budget_ite (budget_natLt hj3b hSSS)
-        (binaryGate_inSpace .and (pWire_inSpace hn hS hr3 hu3 hwL)
-          (qWire_inSpace hn hS hr3 hwL hv3 hx3 hy3))
-        (budget_ite (budget_natLt hj3b (budget_natAdd hSS (budget_natMul (budget_const 2) hS)))
-          (binaryGate_inSpace .and (qWire_inSpace hn hS hr3 hu3 hwR hx3 hy3)
-            (pWire_inSpace hn hS hr3 hwR hv3)) hF)))
-    (rheapOrGate_inSpace
-      (budget_natAdd (budget_natAdd hbase3 hRP) (budget_natMul hqIdx3 hTS)) hj3b hTL)
-  -- Branch 4: output tree
-  have hj4 := budget_natSub hi hOO
-  have hp4 := pWire_inSpace hn hS hR hstart hj4
-  have hb4 := budget_ite (budget_natLt hj4 hTL)
-    (budget_ite (budget_natLt hj4 hS)
-      (budget_ite (haccept hj4) (binaryGate_inSpace .or hp4 hp4) hF) hF)
-    (rheapOrGate_inSpace (budget_natAdd hn hOO) hj4 hTL)
-  simpa only [gateCode, decide_eq_true_eq] using
-    budget_ite (budget_natLt hi hSS) hb1
-      (budget_ite (budget_natLt hi hBS) hb2
-        (budget_ite (budget_natLt hi hOO) (budget_ite (budget_natLt hrem3 hRP) hb3a hb3b) hb4))
+  have hu1 : ComputableInSpace (fun a => i a / S a) encIn encNat Bs := by space
+  have hv1 : ComputableInSpace (fun a => i a % S a) encIn encNat Bs := by space
+  have := hpQ hu1 hv1
+  have := hpT false hu1 hv1
+  have := hpT true hu1 hv1
+  obtain ⟨hu2, hv2, hx2, hy2⟩ := quadDecode_inSpace hS
+    (by space : ComputableInSpace (fun a => (i a - S a * S a) / 6) encIn encNat Bs)
+  have := hqQ1 hu2 hv2 hx2 hy2
+  have := hqQ2 hu2 hv2 hx2 hy2
+  have := hqT false false hu2 hv2 hx2 hy2
+  have := hqT false true hu2 hv2 hx2 hy2
+  have := hqT true false hu2 hv2 hx2 hy2
+  have := hqT true true hu2 hv2 hx2 hy2
+  have := haccept (v := fun a => i a - outOffset (S a) (R a)) (by space)
+  space [gateCode]
 
 end Space
 
@@ -3082,55 +2966,38 @@ section UnboundedSpace
 
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
-private theorem acRoundSize_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => acRoundSize (S x)) encIn encNat Bs := by
-  have hS2 := budget_natMul hS hS
-  have hS4 := budget_natMul hS2 hS2
-  have hS4S := budget_natMul hS4 hS
-  exact budget_natAdd
-    (budget_natAdd
-      (budget_natAdd
-        (budget_natAdd (budget_natAdd hS4 hS2) (budget_natMul hS4 hS2)) hS4S) hS4S) hS4
+attribute [local fun_prop] BalancedContraction.baseSize_inSpace BalancedContraction.quadIdx_inSpace
 
+@[local fun_prop]
+private theorem acRoundSize_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
+    ComputableInSpace (fun x => acRoundSize (S x)) encIn encNat Bs := by space [acRoundSize]
+
+@[local fun_prop]
 private theorem acOutOffset_inSpace {S R : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => acOutOffset (S x) (R x)) encIn encNat Bs :=
-  budget_natAdd (BalancedContraction.baseSize_inSpace hS)
-    (budget_natMul hR (acRoundSize_inSpace hS))
+    ComputableInSpace (fun x => acOutOffset (S x) (R x)) encIn encNat Bs := by space [acOutOffset]
 
 private theorem acNumGates_inSpace {S R : α → ℕ}
     (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => acNumGates (S x) (R x)) encIn encNat Bs :=
-  budget_natAdd (budget_natAdd (acOutOffset_inSpace hS hR) hS) (budget_const 1)
+    ComputableInSpace (fun x => acNumGates (S x) (R x)) encIn encNat Bs := by space [acNumGates]
 
 private theorem acMaxSlot_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => acMaxSlot (S x)) encIn encNat Bs :=
-  budget_natAdd
-    (budget_natMul (budget_const 3)
-      (budget_natAdd (budget_natMul hS hS) (budget_natMul (budget_const 2) hS)))
-    (budget_const 12)
+    ComputableInSpace (fun x => acMaxSlot (S x)) encIn encNat Bs := by space [acMaxSlot]
 
 private theorem acOutWire_inSpace {n S R : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
     (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => acOutWire (n x) (S x) (R x)) encIn encNat Bs :=
-  budget_natAdd (budget_natAdd hn (acOutOffset_inSpace hS hR)) hS
+    ComputableInSpace (fun x => acOutWire (n x) (S x) (R x)) encIn encNat Bs := by space [acOutWire]
 
+@[local fun_prop]
 private theorem acPWire_inSpace {n S r u v : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
     (hr : ComputableInSpace r encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
     (hv : ComputableInSpace v encIn encNat Bs) :
     ComputableInSpace (fun x => acPWire (n x) (S x) (r x) (u x) (v x)) encIn encNat Bs := by
-  have hS2 := budget_natMul hS hS
-  have hS4 := budget_natMul hS2 hS2
-  have huv := budget_natAdd (budget_natMul hu hS) hv
-  have hpos := budget_natAdd
-    (budget_natAdd
-      (budget_natAdd (BalancedContraction.baseSize_inSpace hS)
-        (budget_natMul (budget_natPred hr) (acRoundSize_inSpace hS))) hS4) huv
-  have hidx := budget_ite (budget_natIsZero hr) huv hpos
-  simpa only [acPWire, acPGateIdx, decide_eq_true_eq] using budget_natAdd hn hidx
+  space [acPWire, acPGateIdx]
 
+@[local fun_prop]
 private theorem acQWire_inSpace {n S r u v x y : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
     (hr : ComputableInSpace r encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
@@ -3138,33 +3005,17 @@ private theorem acQWire_inSpace {n S r u v x y : α → ℕ}
     (hy : ComputableInSpace y encIn encNat Bs) :
     ComputableInSpace (fun a => acQWire (n a) (S a) (r a) (u a) (v a) (x a) (y a))
       encIn encNat Bs := by
-  have hS2 := budget_natMul hS hS
-  have hS4 := budget_natMul hS2 hS2
-  have hS4S := budget_natMul hS4 hS
-  have hq := BalancedContraction.quadIdx_inSpace hS hu hv hx hy
-  have h0 := budget_natAdd (budget_natAdd hS2 (budget_natMul hq (budget_const 6))) (budget_const 5)
-  have hoff := budget_natAdd
-    (budget_natAdd (budget_natAdd (budget_natAdd hS4 hS2) (budget_natMul hS4 hS2)) hS4S) hS4S
-  have hpos := budget_natAdd
-    (budget_natAdd
-      (budget_natAdd (BalancedContraction.baseSize_inSpace hS)
-        (budget_natMul (budget_natPred hr) (acRoundSize_inSpace hS))) hoff) hq
-  have hidx := budget_ite (budget_natIsZero hr) h0 hpos
-  simpa only [acQWire, acQGateIdx, decide_eq_true_eq] using budget_natAdd hn hidx
+  space [acQWire, acQGateIdx]
 
+@[local fun_prop]
 private theorem oneBitOpTagArity_inSpace {n q : α → ℕ} {f0 f1 : α → Bool}
     (hn : ComputableInSpace n encIn encNat Bs) (hq : ComputableInSpace q encIn encNat Bs)
     (hf0 : ComputableInSpace f0 encIn encBool Bs) (hf1 : ComputableInSpace f1 encIn encBool Bs) :
     ComputableInSpace (fun x => oneBitOpTagArity (n x) (q x) (f0 x) (f1 x))
       encIn (encProd encNat encNat) Bs := by
-  simpa only [oneBitOpTagArity, decide_eq_true_eq] using
-    budget_ite hf0
-      (budget_ite hf1 (budget_const (1, 0))
-        (budget_ite (budget_natLt hq hn) (budget_const (0, 1)) (budget_const (1, 0))))
-      (budget_ite hf1
-        (budget_ite (budget_natLt hq hn) (budget_const (2, 2)) (budget_const (2, 0)))
-        (budget_const (2, 0)))
+  space [oneBitOpTagArity]
 
+@[local fun_prop]
 private theorem twoBitOpTagArity_inSpace {n q1 q2 off : α → ℕ} {f00 f01 f10 f11 : α → Bool}
     (hn : ComputableInSpace n encIn encNat Bs) (hq1 : ComputableInSpace q1 encIn encNat Bs)
     (hq2 : ComputableInSpace q2 encIn encNat Bs)
@@ -3174,36 +3025,16 @@ private theorem twoBitOpTagArity_inSpace {n q1 q2 off : α → ℕ} {f00 f01 f10
     ComputableInSpace
       (fun x => twoBitOpTagArity (n x) (q1 x) (q2 x) (f00 x) (f01 x) (f10 x) (f11 x) (off x))
       encIn (encProd encNat encNat) Bs := by
-  simpa only [twoBitOpTagArity, decide_eq_true_eq] using
-    budget_ite (budget_natIsZero hoff)
-      (oneBitOpTagArity_inSpace hn hq2 hf00 hf01)
-      (budget_ite (budget_natEq hoff (budget_const 1))
-        (oneBitOpTagArity_inSpace hn hq2 hf10 hf11)
-        (budget_ite (budget_natEq hoff (budget_const 2))
-          (budget_ite (budget_natLt hq1 hn) (budget_const (0, 1)) (budget_const (1, 0)))
-          (budget_ite (budget_natEq hoff (budget_const 3)) (budget_const (1, 2))
-            (budget_ite (budget_natEq hoff (budget_const 4))
-              (budget_ite (budget_natLt hq1 hn) (budget_const (1, 2)) (budget_const (2, 0)))
-              (budget_const (2, 2))))))
+  space [twoBitOpTagArity]
 
+@[local fun_prop]
 private theorem twoBitWireAt_inSpace {n base q1 q2 off wIdx : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) (hbase : ComputableInSpace base encIn encNat Bs)
     (hq1 : ComputableInSpace q1 encIn encNat Bs) (hq2 : ComputableInSpace q2 encIn encNat Bs)
     (hoff : ComputableInSpace off encIn encNat Bs) (hw : ComputableInSpace wIdx encIn encNat Bs) :
     ComputableInSpace
       (fun x => twoBitWireAt (n x) (base x) (q1 x) (q2 x) (off x) (wIdx x)) encIn encNat Bs := by
-  have hnb := budget_natAdd hn hbase
-  have hw0 := budget_natIsZero hw
-  simpa only [twoBitWireAt, decide_eq_true_eq] using
-    budget_ite (budget_natIsZero hoff) hq2
-      (budget_ite (budget_natEq hoff (budget_const 1)) hq2
-        (budget_ite (budget_natEq hoff (budget_const 2)) hq1
-          (budget_ite (budget_natEq hoff (budget_const 3))
-            (budget_ite hw0 (budget_natAdd hnb (budget_const 2)) hnb)
-            (budget_ite (budget_natEq hoff (budget_const 4))
-              (budget_ite hw0 hq1 (budget_natAdd hnb (budget_const 1)))
-              (budget_ite hw0 (budget_natAdd hnb (budget_const 3))
-                (budget_natAdd hnb (budget_const 4)))))))
+  space [twoBitWireAt]
 
 private theorem acOpTagArity_inSpace {n S R i : α → ℕ} {sp : ℕ → BalancedContraction.Spec}
     (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
@@ -3231,43 +3062,21 @@ private theorem acOpTagArity_inSpace {n S R i : α → ℕ} {sp : ℕ → Balanc
         encIn encBool Bs) :
     ComputableInSpace (fun x => acOpTagArity (n x) (S x) (R x) (sp (n x)) (i x))
       encIn (encProd encNat encNat) Bs := by
-  have hS2 := budget_natMul hS hS
-  have hS4 := budget_natMul hS2 hS2
-  have hS4S := budget_natMul hS4 hS
-  have hBS := BalancedContraction.baseSize_inSpace hS
-  have hOO := acOutOffset_inSpace hS hR
-  have hRS := acRoundSize_inSpace hS
-  have hu1 := budget_natDiv hi hS
-  have hv1 := budget_natMod hi hS
-  have hb1 := oneBitOpTagArity_inSpace hn (hpQ hu1 hv1) (hpT false hu1 hv1) (hpT true hu1 hv1)
-  have hi2 := budget_natSub hi hS2
-  have hqIdx2 := budget_natDiv hi2 (budget_const 6)
-  obtain ⟨hu2, hv2, hx2, hy2⟩ := BalancedContraction.quadDecode_inSpace hS hqIdx2
-  have hb2 := twoBitOpTagArity_inSpace hn (hqQ1 hu2 hv2 hx2 hy2) (hqQ2 hu2 hv2 hx2 hy2)
-    (hqT false false hu2 hv2 hx2 hy2) (hqT false true hu2 hv2 hx2 hy2)
-    (hqT true false hu2 hv2 hx2 hy2) (hqT true true hu2 hv2 hx2 hy2)
-    (budget_natMod hi2 (budget_const 6))
-  have hrem := budget_natMod (budget_natSub hi hBS) hRS
-  have hT1 := budget_natAdd hS4 hS2
-  have hT2 := budget_natAdd hT1 (budget_natMul hS4 hS2)
-  have hT3 := budget_natAdd hT2 hS4S
-  have hT4 := budget_natAdd hT3 hS4S
-  let encNN := encProd encNat encNat
-  have h12 : ComputableInSpace (fun _ : α => (1, 2)) encIn encNN Bs := budget_const (1, 2)
-  have h20 : ComputableInSpace (fun _ : α => (2, 0)) encIn encNN Bs := budget_const (2, 0)
-  have hb3 := budget_ite (budget_natLt hrem hS4) h12
-    (budget_ite (budget_natLt hrem hT1) (budget_prod (budget_const 2) hS2)
-      (budget_ite (budget_natLt hrem hT2) h12
-        (budget_ite (budget_natLt hrem hT3) h12
-          (budget_ite (budget_natLt hrem hT4) h12
-            (budget_prod (budget_const 2) (budget_natAdd (budget_natAdd hS2 hS) hS))))))
-  have hj4 := budget_natSub hi hOO
-  have hb4 := budget_ite (budget_natLt hj4 hS)
-    (budget_ite (haccept hj4) h12 h20)
-    (budget_prod (budget_const 2) hS)
-  simpa only [acOpTagArity, decide_eq_true_eq] using
-    budget_ite (budget_natLt hi hS2) hb1
-      (budget_ite (budget_natLt hi hBS) hb2 (budget_ite (budget_natLt hi hOO) hb3 hb4))
+  have hu1 : ComputableInSpace (fun x => i x / S x) encIn encNat Bs := by space
+  have hv1 : ComputableInSpace (fun x => i x % S x) encIn encNat Bs := by space
+  have := hpQ hu1 hv1
+  have := hpT false hu1 hv1
+  have := hpT true hu1 hv1
+  obtain ⟨hu2, hv2, hx2, hy2⟩ := BalancedContraction.quadDecode_inSpace hS
+    (by space : ComputableInSpace (fun x => (i x - S x * S x) / 6) encIn encNat Bs)
+  have := hqQ1 hu2 hv2 hx2 hy2
+  have := hqQ2 hu2 hv2 hx2 hy2
+  have := hqT false false hu2 hv2 hx2 hy2
+  have := hqT false true hu2 hv2 hx2 hy2
+  have := hqT true false hu2 hv2 hx2 hy2
+  have := hqT true true hu2 hv2 hx2 hy2
+  have := haccept (v := fun x => i x - acOutOffset (S x) (R x)) (by space)
+  space [acOpTagArity]
 
 private theorem acWireAt_inSpace {n S R i wIdx : α → ℕ} {sp : ℕ → BalancedContraction.Spec}
     (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
@@ -3287,74 +3096,12 @@ private theorem acWireAt_inSpace {n S R i wIdx : α → ℕ} {sp : ℕ → Balan
       ComputableInSpace (fun x => (sp (n x)).qQuery2 (u x) (v x) (a x) (b x)) encIn encNat Bs) :
     ComputableInSpace (fun x => acWireAt (n x) (S x) (R x) (sp (n x)) (i x) (wIdx x))
       encIn encNat Bs := by
-  have hS2 := budget_natMul hS hS
-  have hS4 := budget_natMul hS2 hS2
-  have hS4S := budget_natMul hS4 hS
-  have hBS := BalancedContraction.baseSize_inSpace hS
-  have hOO := acOutOffset_inSpace hS hR
-  have hRS := acRoundSize_inSpace hS
-  have hb1 := hpQ (budget_natDiv hi hS) (budget_natMod hi hS)
-  have hi2 := budget_natSub hi hS2
-  have hqIdx2 := budget_natDiv hi2 (budget_const 6)
-  obtain ⟨hu2, hv2, hx2, hy2⟩ := BalancedContraction.quadDecode_inSpace hS hqIdx2
-  have hw0 := budget_natIsZero hw
-  have hb2 := twoBitWireAt_inSpace hn (budget_natAdd hS2 (budget_natMul hqIdx2 (budget_const 6)))
-    (hqQ1 hu2 hv2 hx2 hy2) (hqQ2 hu2 hv2 hx2 hy2) (budget_natMod hi2 (budget_const 6)) hw
-  have hi3 := budget_natSub hi hBS
-  have hr3 := budget_natDiv hi3 hRS
-  have hrem := budget_natMod hi3 hRS
-  have hrBase := budget_natAdd (budget_natAdd hn hBS) (budget_natMul hr3 hRS)
-  have hT1 := budget_natAdd hS4 hS2
-  have hT2 := budget_natAdd hT1 (budget_natMul hS4 hS2)
-  have hT3 := budget_natAdd hT2 hS4S
-  have hT4 := budget_natAdd hT3 hS4S
-  obtain ⟨hu3a, hv3a, hx3a, hy3a⟩ := BalancedContraction.quadDecode_inSpace hS hrem
-  have hb3a := budget_ite hw0
-    (acQWire_inSpace hn hS hr3 hu3a hv3a hx3a hy3a) (acPWire_inSpace hn hS hr3 hx3a hy3a)
-  have hb3b := budget_natAdd (budget_natAdd hrBase (budget_natMul (budget_natSub hrem hS4) hS2)) hw
-  have hidx3c := budget_natSub hrem hT1
-  obtain ⟨hu3c, hv3c, hx3c, hy3c⟩ :=
-    BalancedContraction.quadDecode_inSpace hS (budget_natDiv hidx3c hS2)
-  have hab3c := budget_natMod hidx3c hS2
-  have ha3c := budget_natDiv hab3c hS
-  have hb3c_ := budget_natMod hab3c hS
-  have hb3c := budget_ite hw0
-    (acQWire_inSpace hn hS hr3 hu3c hv3c ha3c hb3c_)
-    (acQWire_inSpace hn hS hr3 ha3c hb3c_ hx3c hy3c)
-  have hidx3d := budget_natSub hrem hT2
-  obtain ⟨hu3d, hv3d, hx3d, hy3d⟩ :=
-    BalancedContraction.quadDecode_inSpace hS (budget_natDiv hidx3d hS)
-  have hw3d := budget_natMod hidx3d hS
-  have hb3d := budget_ite hw0
-    (acPWire_inSpace hn hS hr3 hu3d hw3d) (acQWire_inSpace hn hS hr3 hw3d hv3d hx3d hy3d)
-  have hidx3e := budget_natSub hrem hT3
-  obtain ⟨hu3e, hv3e, hx3e, hy3e⟩ :=
-    BalancedContraction.quadDecode_inSpace hS (budget_natDiv hidx3e hS)
-  have hw3e := budget_natMod hidx3e hS
-  have hb3e := budget_ite hw0
-    (acQWire_inSpace hn hS hr3 hu3e hw3e hx3e hy3e) (acPWire_inSpace hn hS hr3 hw3e hv3e)
-  have hqIdx3f := budget_natSub hrem hT4
-  have hrB1 := budget_natAdd (budget_natAdd hrBase hS4) hS2
-  have hrB2 := budget_natAdd hrB1 (budget_natMul hS4 hS2)
-  have hrB3 := budget_natAdd hrB2 hS4S
-  have hoC := budget_natAdd hrB1 (budget_natMul hqIdx3f hS2)
-  have hoL := budget_natAdd hrB2 (budget_natMul hqIdx3f hS)
-  have hoR := budget_natAdd hrB3 (budget_natMul hqIdx3f hS)
-  have hS2S := budget_natAdd hS2 hS
-  have hb3f := budget_ite (budget_natLt hw hS2) (budget_natAdd hoC hw)
-    (budget_ite (budget_natLt hw hS2S) (budget_natAdd hoL (budget_natSub hw hS2))
-      (budget_natAdd hoR (budget_natSub hw hS2S)))
-  have hb3 := budget_ite (budget_natLt hrem hS4) hb3a
-    (budget_ite (budget_natLt hrem hT1) hb3b
-      (budget_ite (budget_natLt hrem hT2) hb3c
-        (budget_ite (budget_natLt hrem hT3) hb3d
-          (budget_ite (budget_natLt hrem hT4) hb3e hb3f))))
-  have hj4 := budget_natSub hi hOO
-  have hb4 := budget_ite (budget_natLt hj4 hS)
-    (acPWire_inSpace hn hS hR hstart hj4) (budget_natAdd (budget_natAdd hn hOO) hw)
-  simpa only [acWireAt, decide_eq_true_eq] using
-    budget_ite (budget_natLt hi hS2) hb1
-      (budget_ite (budget_natLt hi hBS) hb2 (budget_ite (budget_natLt hi hOO) hb3 hb4))
+  have := hpQ (u := fun x => i x / S x) (v := fun x => i x % S x) (by space) (by space)
+  obtain ⟨hu2, hv2, hx2, hy2⟩ := BalancedContraction.quadDecode_inSpace hS
+    (by space : ComputableInSpace (fun x => (i x - S x * S x) / 6) encIn encNat Bs)
+  have := hqQ1 hu2 hv2 hx2 hy2
+  have := hqQ2 hu2 hv2 hx2 hy2
+  space [acWireAt]
 
 end UnboundedSpace
 
@@ -3522,13 +3269,12 @@ private theorem mem_LogCFL_contraction_spec {A : Language Bool}
       simp only [length_encProd, encBool_apply, wBudget]
       enc_len [encNat_apply, zero_add, add_zero, Order.add_one_le_iff])
   have hn := fst' (snd' hs)
-  have ht_sp := budget_natMul (budget_const At)
-    (budget_natPow (budget_natAdd hn (budget_const 1)) Dt)
   have hR_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => R p.1.2.1)
-      WriterSpec.encStepIn encNat fun p => wBudget p.1 :=
-    (budget_natMul (budget_const 6)
-      (log2_add_one_inSpace (budget_natAdd (budget_natMul (budget_const 4) ht_sp)
-        (budget_const 3)))).of_enc_eq fun _ => rfl
+      WriterSpec.encStepIn encNat fun p => wBudget p.1 := by
+    have := log2_add_one_inSpace
+      (by space : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
+        4 * (At * (p.1.2.1 + 1) ^ Dt) + 3) WriterSpec.encStepIn encNat fun p => wBudget p.1)
+    space [R, tFn, roundsForSize]
   refine ⟨S, R, sp, Kr, fun n => surfBound_pos k _ _ n (sFn n),
     fun n => startSurfID_lt M' n (sFn n), hS_poly, hR_poly, hKr, fun n x => ?_,
     hn, snd' (snd' hs),
@@ -3609,8 +3355,8 @@ theorem BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL
   have hSlot_poly : PolynomiallyBounded fun n => acMaxSlot (S n) := by
     unfold acMaxSlot; fun_prop
   have hMS_sp := acMaxSlot_inSpace hS_sp
-  have hgi := budget_natDiv hidx hMS_sp
-  have hslot := budget_natMod hidx hMS_sp
+  have hgi : ComputableInSpace (fun p => p.1.2.2 / acMaxSlot (S p.1.2.1))
+      WriterSpec.encStepIn encNat fun p => wBudget p.1 := by space
   have hopAr_sp := acOpTagArity_inSpace (sp := sp) hn hS_sp hR_sp hgi hacc hpQ hpT hqQ1 hqQ2 hqT
   have hopTag_sp : ComputableInSpace (fun p => acOpTag p.1.2.1 (S p.1.2.1) (R p.1.2.1)
       (sp p.1.2.1) (p.1.2.2 / acMaxSlot (S p.1.2.1)))
@@ -3618,12 +3364,6 @@ theorem BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL
   have harity_sp : ComputableInSpace (fun p => acArity p.1.2.1 (S p.1.2.1) (R p.1.2.1)
       (sp p.1.2.1) (p.1.2.2 / acMaxSlot (S p.1.2.1)))
       WriterSpec.encStepIn encNat fun p => wBudget p.1 := hopAr_sp.snd'
-  have hoN_sp := budget_ite (budget_natIsZero hopTag_sp) (budget_const 0)
-    (budget_ite (budget_natEq hopTag_sp (budget_const 1))
-      (budget_natAdd (budget_natMul (budget_const 2) harity_sp) (budget_const 1))
-      (budget_natAdd (budget_natMul (budget_const 2) harity_sp) (budget_const 2)))
-  have hwIdx_sp := budget_natSub hslot (budget_natAdd hoN_sp (budget_const 1))
-  have hwire_sp := acWireAt_inSpace (sp := sp) hn hS_sp hR_sp hgi hwIdx_sp hst hpQ hqQ1 hqQ2
   refine ⟨fun n => acCircuit n (S n) (R n) (sp n) (hS n) (hstart n),
     2 * Kr + 5, fun n => acNumGates (S n) (R n), fun n => acMaxSlot (S n),
     fun n => acOutWire n (S n) (R n),
@@ -3649,7 +3389,7 @@ theorem BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL
       dsimp only; nlinarith
     · rw [code_acCircuit n (S n) (R n) (sp n) (hS n) (hstart n)]
       exact Prod.ext (List.map_congr_left fun i _ => acGateCode_eq_spec n (S n) (R n) (sp n) i) rfl
-  · exact hwire_sp.of_enc_eq fun _ => by simp only [decide_eq_true_eq]
+  · exact acWireAt_inSpace (sp := sp) hn hS_sp hR_sp hgi (by space) hst hpQ hqQ1 hqQ2
 
 /-- **Non-uniform `LogCFL ⊆ AC¹`** (after [Venkateswaran][Venkateswaran1991]): every language
 decided by a logarithmic-space, polynomial-time `AuxPDA` (`Cslib.Complexity.LogCFL`

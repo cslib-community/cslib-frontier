@@ -16,6 +16,7 @@ import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 
@@ -419,15 +420,8 @@ private theorem ghStep_spec {n r B k t : ℕ} {st : Memory.State} (hk : k < n) (
     · rw [ite_eq_right hX, ite_eq_right hX, clientState_bind_write,
         StateTransitionSpec.clientState_pure]
   refine ⟨fun a ha => ?_, fun z hz => ?_, fun z hz => ?_⟩
-  · have hne : ∀ b, a ≠ parBase n + b := fun b => by omega
-    have hne' : ∀ b, a ≠ wtBase n + b := fun b => by wram_omega
-    rw [key]
-    split_ifs
-    · dsimp only
-      rw [Function.update_of_ne (hne' _), Function.update_of_ne (hne' _),
-        Function.update_of_ne (hne _), Function.update_of_ne (hne _), hlow2 a ha]
-    · dsimp only
-      rw [Function.update_of_ne (hne' _), hlow2 a ha]
+  · update_simp [key]
+    exact hlow2 a ha
   · by_cases hX : st1.mem (distBase n + st.mem (parBase n + t)) < n
     · rw [key, ite_eq_left hX]
       simp only [Function.update_apply, hX, ↓reduceIte]

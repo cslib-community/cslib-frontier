@@ -1609,51 +1609,32 @@ private lemma isBitSym_map_eBit (b : Option Bool) : isBitSym (b.map eBit) = true
 private lemma optNatToBit_map_eBit_left (b : Option Bool) : optNatToBit (b.map eBit) = b := by
   rcases b with _ | (_ | _) <;> rfl
 
-private lemma computableInPolyTime_isBitSym : ComputableInPolyTime isBitSym eSym encBool := by
-  have h : ComputableInPolyTime
-      (fun o : Option ℕ => o.elim true (fun n => decide (n ≤ 1))) eSym encBool := by
-    refine ComputableInPolyTime.optionElimWithInput ComputableInPolyTime.id'
-      (ComputableInPolyTime.const true)
-      (ComputableInPolyTime.unary_le' (ComputableInPolyTime.snd eSym encUnary)
-        (ComputableInPolyTime.const 1))
-  exact h.of_enc_eq fun o => by
-    rcases o with _ | (_ | (_ | n)) <;> simp [isBitSym]
+private lemma computableInPolyTime_isBitSym : ComputableInPolyTime isBitSym eSym encBool :=
+  (by polytime : ComputableInPolyTime
+      (fun o : Option ℕ => o.elim true (fun n => decide (n ≤ 1))) eSym encBool).of_enc_eq
+    fun o => by rcases o with _ | (_ | (_ | n)) <;> simp [isBitSym]
 
 private lemma computableInPolyTime_optNatToBit :
-    ComputableInPolyTime optNatToBit eSym (encOption encBool) := by
-  have h : ComputableInPolyTime
+    ComputableInPolyTime optNatToBit eSym (encOption encBool) :=
+  (by polytime : ComputableInPolyTime
       (fun o : Option ℕ => o.elim (none : Option Bool) (fun n => some (!decide (n ≤ 0))))
-      eSym (encOption encBool) := by
-    refine ComputableInPolyTime.optionElimWithInput ComputableInPolyTime.id'
-      (ComputableInPolyTime.const none)
-      ((ComputableInPolyTime.optionSome encBool).comp
-        (ComputableInPolyTime.bool_not.comp
-          (ComputableInPolyTime.unary_le' (ComputableInPolyTime.snd eSym encUnary)
-            (ComputableInPolyTime.const 0))))
-  exact h.of_enc_eq fun o => by
+      eSym (encOption encBool)).of_enc_eq fun o => by
     rcases o with _ | (_ | n) <;> simp [optNatToBit]
 
 private lemma computableInPolyTime_isBitTapeAct :
     ComputableInPolyTime isBitTapeAct eTA encBool := by
-  have h : ComputableInPolyTime
-      (fun a : Option (Option ℕ) × SignType => a.1.elim true isBitSym) eTA encBool :=
-    ComputableInPolyTime.optionElimWithInput (ComputableInPolyTime.fst (encOption eSym) encSign)
-      (ComputableInPolyTime.const true)
-      (computableInPolyTime_isBitSym.comp (ComputableInPolyTime.snd eTA eSym))
-  exact h.of_enc_eq fun a => by
-    cases ha : a.1 <;> simp [isBitTapeAct, ha]
+  have _ := computableInPolyTime_isBitSym
+  exact (by polytime : ComputableInPolyTime
+      (fun a : Option (Option ℕ) × SignType => a.1.elim true isBitSym) eTA encBool).of_enc_eq
+    fun a => by cases ha : a.1 <;> simp [isBitTapeAct, ha]
 
 private lemma computableInPolyTime_optOptNatToBit :
     ComputableInPolyTime optOptNatToBit (encOption eSym) (encOption (encOption encBool)) := by
-  have h : ComputableInPolyTime
+  have _ := computableInPolyTime_optNatToBit
+  exact (by polytime : ComputableInPolyTime
       (fun w : Option (Option ℕ) => w.elim (none : Option (Option Bool))
-        (fun o => some (optNatToBit o))) (encOption eSym) (encOption (encOption encBool)) :=
-    ComputableInPolyTime.optionElimWithInput ComputableInPolyTime.id'
-      (ComputableInPolyTime.const none)
-      ((ComputableInPolyTime.optionSome (encOption encBool)).comp
-        (computableInPolyTime_optNatToBit.comp
-          (ComputableInPolyTime.snd (encOption eSym) eSym)))
-  exact h.of_enc_eq fun w => by cases w <;> rfl
+        (fun o => some (optNatToBit o))) (encOption eSym) (encOption (encOption encBool))).of_enc_eq
+    fun w => by cases w <;> rfl
 
 /-- Control/table/output state threaded through `ComputableInO.streamFold_pair_final`. -/
 private structure CtrlState where
@@ -2410,51 +2391,15 @@ private lemma length_encProd_eSym_le_eDesc (d : Desc) (st : Option ℕ)
 private lemma computableInPolyTime_ctrlMatchFirst :
     ComputableInPolyTime (fun q : Desc × (Key × Act) => ctrlMatchFirst q.1 q.2)
       (encProd eDesc (encProd eKey eAct)) encBool := by
-  let eQ := encProd eDesc (encProd eKey eAct)
-  have htbl : ComputableInPolyTime (fun q : Desc × (Key × Act) => q.1.table)
-      eQ (encList (encProd eKey eAct)) := by
-    have : ComputableInPolyTime Desc.table eDesc (encList (encProd eKey eAct)) := by fun_prop
-    exact this.comp (ComputableInPolyTime.fst eDesc (encProd eKey eAct))
-  have hkey : ComputableInPolyTime (fun q : Desc × (Key × Act) => q.2.1) eQ eKey :=
-    (ComputableInPolyTime.snd eDesc (encProd eKey eAct)).fst'
-  have hact : ComputableInPolyTime (fun q : Desc × (Key × Act) => q.2.2) eQ eAct :=
-    (ComputableInPolyTime.snd eDesc (encProd eKey eAct)).snd'
-  have hfind : ComputableInPolyTime
-      (fun q : Desc × (Key × Act) => q.1.table.find? fun e => decide (e.1 = q.2.1))
-      eQ (encOption (encProd eKey eAct)) :=
-    ComputableInPolyTime.findWithInput htbl (by
-      have h1 : ComputableInPolyTime (fun p : (Desc × (Key × Act)) × (Key × Act) => p.2.1)
-          (encProd eQ (encProd eKey eAct)) eKey := by fun_prop
-      have h2 := hkey.comp (ComputableInPolyTime.fst eQ (encProd eKey eAct))
-      exact ComputableInPolyTime.decide_eq' h1 h2)
-  have hbody : ComputableInPolyTime
-      (fun r : (Desc × (Key × Act)) × (Key × Act) =>
-        decide (r.2.1 = r.1.2.1) &&
-        decide (r.2.2.inputTape = r.1.2.2.inputTape) &&
-        decide (r.2.2.workTapes = r.1.2.2.workTapes) &&
-        decide (r.2.2.output = r.1.2.2.output) &&
-        decide (r.2.2.state = r.1.2.2.state))
-      (encProd eQ (encProd eKey eAct)) encBool := by
-    have hq1 := ComputableInPolyTime.fst eQ (encProd eKey eAct)
-    have hq2 := ComputableInPolyTime.snd eQ (encProd eKey eAct)
-    have hai : ComputableInPolyTime Act.inputTape eAct encSign := by fun_prop
-    have haw : ComputableInPolyTime Act.workTapes eAct (encList eTA) := by fun_prop
-    have hao : ComputableInPolyTime Act.output eAct eSym := by fun_prop
-    have has : ComputableInPolyTime Act.state eAct eSym := by fun_prop
-    have h1 := ComputableInPolyTime.decide_eq' hq2.fst' (hkey.comp hq1)
-    have h2 := ComputableInPolyTime.decide_eq' (hai.comp hq2.snd') (hai.comp (hact.comp hq1))
-    have h3 := ComputableInPolyTime.decide_eq' (haw.comp hq2.snd') (haw.comp (hact.comp hq1))
-    have h4 := ComputableInPolyTime.decide_eq' (hao.comp hq2.snd') (hao.comp (hact.comp hq1))
-    have h5 := ComputableInPolyTime.decide_eq' (has.comp hq2.snd') (has.comp (hact.comp hq1))
-    exact (((h1.bool_and' h2).bool_and' h3).bool_and' h4).bool_and' h5
-  refine (ComputableInPolyTime.optionElimWithInput
-    (body := fun (q : Desc × (Key × Act)) (e : Key × Act) =>
-      decide (e.1 = q.2.1) &&
-      decide (e.2.inputTape = q.2.2.inputTape) &&
-      decide (e.2.workTapes = q.2.2.workTapes) &&
-      decide (e.2.output = q.2.2.output) &&
-      decide (e.2.state = q.2.2.state))
-    hfind (ComputableInPolyTime.const false) hbody).of_enc_eq fun q => ?_
+  refine (by polytime : ComputableInPolyTime
+      (fun q : Desc × (Key × Act) =>
+        (q.1.table.find? fun e => decide (e.1 = q.2.1)).elim false fun e =>
+          decide (e.1 = q.2.1) &&
+          decide (e.2.inputTape = q.2.2.inputTape) &&
+          decide (e.2.workTapes = q.2.2.workTapes) &&
+          decide (e.2.output = q.2.2.output) &&
+          decide (e.2.state = q.2.2.state))
+      (encProd eDesc (encProd eKey eAct)) encBool).of_enc_eq fun q => ?_
   dsimp only [ctrlMatchFirst]
   cases q.1.table.find? (fun e => decide (e.1 = q.2.1)) with
   | none => rfl

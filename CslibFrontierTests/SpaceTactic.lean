@@ -5,6 +5,7 @@ Authors: Christian Reitwiessner
 -/
 
 import CslibFrontier.Tactic.Space
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
 open Turing.MultiTapeTM
@@ -25,6 +26,15 @@ example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {g : α → ℕ} {
     (hg : ComputableInSpace g enc encNat S)
     (hf : ComputableInSpace f encNat encNat (fun n => (encNat n).length)) :
     ComputableInSpace (fun a => f (g a + 1)) enc encNat S := by space
+
+-- `Nat.size` (`natSize`) and `Option.isNone` (`budget_optionIsNone`) compose under bare `space`.
+example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → ℕ}
+    (hf : ComputableInSpace f enc encNat S) :
+    ComputableInSpace (fun a => Nat.size (f a + 1)) enc encNat S := by space
+
+example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {o : α → Option ℕ}
+    (ho : ComputableInSpace o enc (encOption encNat) S) :
+    ComputableInSpace (fun a => (o a).isNone) enc encBool S := by space
 
 -- The same certificate preparation as `polytime` exposes fields and encoding `let`s.
 example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f g : α → ℕ}

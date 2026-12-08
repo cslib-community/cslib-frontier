@@ -11,12 +11,11 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Computability.PolyTime.CSP.BoundaryFusion
 public import CslibFrontier.Computability.PolyTime.CSP.BoundaryHiding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Tactic.Linarith
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Plain native cost of closing one metadata run
@@ -111,24 +110,24 @@ private def scale (encRel : Rel ↪ List Bool) (p : State Rel × List ℕ) : ℕ
 
 private theorem scale_poly (encRel : Rel ↪ List Bool) :
     PolyBounded (fun p => (encStateMetadata encRel p).length) (scale encRel) := by
-  have hi := ComputableInPolyTime.fst (encState encRel) (encList encNat)
-  have hb := encState_body_polyTime encRel hi
-  have hp := encState_ports_polyTime encRel hi
-  have hv := (computableInPolyTime_vars encRel encNat).comp hb
-  have hn := ComputableInPolyTime.listAppend' hv hp
+  have _ := computableInPolyTime_vars encRel encNat
+  have hn : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.body.vars ++ p.1.ports)
+      (encStateMetadata encRel) (encList encNat) := by polytime
   have hQ : PolyBounded (fun p => (encStateMetadata encRel p).length)
       (fun p => p.1.body.length) := by
-    simpa only [Function.comp_apply,encUnary_apply,List.length_replicate] using
-      ((ComputableInPolyTime.length_list (encConstraint encRel encNat)).comp hb).polyBounded_length
+    simpa only [encUnary_apply, List.length_replicate] using
+      (by polytime : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.body.length)
+        (encStateMetadata encRel) encUnary).polyBounded_length
   have hM : PolyBounded (fun p => (encStateMetadata encRel p).length)
       (fun p => p.1.body.occurrences.length) := by
-    simpa only [Function.comp_apply,encUnary_apply,List.length_replicate,
-      CSP.vars_length_eq_occurrences] using
-        ((computableInPolyTime_length_vars encRel encNat).comp hb).polyBounded_length
+    simpa only [Function.comp_apply, encUnary_apply, List.length_replicate,
+      CSP.vars_length_eq_occurrences] using ((computableInPolyTime_length_vars encRel encNat).comp
+        (encState_body_polyTime encRel (.fst _ _))).polyBounded_length
   have hP : PolyBounded (fun p => (encStateMetadata encRel p).length)
       (fun p => p.1.ports.length) := by
-    simpa only [Function.comp_apply,encUnary_apply,List.length_replicate] using
-      ((ComputableInPolyTime.length_list encNat).comp hp).polyBounded_length
+    simpa only [encUnary_apply, List.length_replicate] using
+      (by polytime : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.ports.length)
+        (encStateMetadata encRel) encUnary).polyBounded_length
   exact ((((PolyBounded.self.add hn.polyBounded_length).add hQ).add hM).add hP).add (.const 1)
 
 private theorem prefix_size (encRel : Rel ↪ List Bool) (p : State Rel × List ℕ)
@@ -198,34 +197,29 @@ initial entries remain data. No validity, arity, name/table bound or runtime pro
 theorem computableInPolyTime_closeFirstMetadataRun (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : State Rel × List ℕ => closeFirstMetadataRun p.1 p.2)
       (encStateMetadata encRel) (encState encRel) := by
-  have hi := ComputableInPolyTime.fst (encState encRel) (encList encNat)
-  have hk := ComputableInPolyTime.snd (encState encRel) (encList encNat)
-  have hl : ComputableInPolyTime
-      (fun p : State Rel × List ℕ => decide (p.2.length=p.1.ports.length))
-      (encStateMetadata encRel) encBool := by fun_prop
-  have hbad : ComputableInPolyTime
-      (fun p : State Rel × List ℕ => decide (p.2.length≠p.1.ports.length))
-      (encStateMetadata encRel) encBool := by fun_prop
-  have hhead := (ComputableInPolyTime.headD (encA := encNat) 0).comp hk
-  have hrun := ComputableInPolyTime.takeWhileWithInput
-    (pred := fun p b => decide (b=p.2.headD 0)) hk
-    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.snd _ _)
-      (hhead.comp (ComputableInPolyTime.fst _ _)))
-  have ht : ComputableInPolyTime tasks (encStateMetadata encRel) (encList encNat) :=
-    ComputableInPolyTime.ite_decide hl
-      ((ComputableInPolyTime.tail (encA := encNat)).comp hrun) (ComputableInPolyTime.const [])
-  have hstep := (computableInPolyTime_fuseHead encRel).comp
-    (ComputableInPolyTime.fst (encState encRel) encNat)
-  have hfold := (ComputableInPolyTime.foldl_spec (step := fun J (_ : ℕ) => fuseHead J) ht hi hstep
-    (fun p consumed J => J=consumed.foldl (fun J _ => fuseHead J) p.1)
+  have _ := ComputableInPolyTime.takeWhileWithInput
+    (pred := fun (p : State Rel × List ℕ) (b : ℕ) => decide (b = p.2.headD 0))
+    (ComputableInPolyTime.snd (encState encRel) (encList encNat)) (by polytime)
+  have ht : ComputableInPolyTime tasks (encStateMetadata encRel) (encList encNat) := by
+    unfold tasks
+    exact ComputableInPolyTime.ite_decide (by polytime [encStateMetadata]) (by polytime) (.const [])
+  have hfold := (ComputableInPolyTime.foldl_spec (step := fun J (_ : ℕ) => fuseHead J)
+    ht (ComputableInPolyTime.fst _ _)
+    ((computableInPolyTime_fuseHead encRel).comp (.fst (encState encRel) encNat))
+    (fun p consumed J => J = consumed.foldl (fun J _ => fuseHead J) p.1)
     (fun _ => rfl)
     (fun _ c J _ _ hJ => by simp only [hJ, List.foldl_append, List.foldl_cons, List.foldl_nil])
     ((PolyBounded.const 512).mul ((scale_poly encRel).pow 3))
     (fun p c J hp hJ => hJ ▸ prefix_size encRel p c hp)).1
   have hclosed := (computableInPolyTime_hideHead encRel).comp hfold
-  have hempty := (ComputableInPolyTime.listIsEmpty (encA := encNat)).comp hk
-  refine (ComputableInPolyTime.ite_decide hbad hi (hempty.ite hi hclosed)).of_enc_eq
-    fun ⟨I,keys⟩ => congrArg (encState encRel) ?_
+  refine (ComputableInPolyTime.ite_decide
+    (condition := fun p : State Rel × List ℕ => p.2.length ≠ p.1.ports.length)
+    (by polytime) (ComputableInPolyTime.fst _ _)
+    (ComputableInPolyTime.ite
+      (by polytime [encStateMetadata] : ComputableInPolyTime
+        (fun p : State Rel × List ℕ => p.2.isEmpty) (encStateMetadata encRel) encBool)
+      (ComputableInPolyTime.fst _ _) hclosed)).of_enc_eq
+    fun ⟨I, keys⟩ => congrArg (encState encRel) ?_
   by_cases h : keys.length=I.ports.length
   · cases keys <;> simp [closeFirstMetadataRun,tasks,h]
     rfl

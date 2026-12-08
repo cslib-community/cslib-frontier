@@ -14,18 +14,10 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Computational.SIS.Module.ApproximateSampling
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The word-level K-PKE family
@@ -183,32 +175,21 @@ section PolyTime
 
 variable {α : Type} {input : α ↪ List Bool}
 
+attribute [local fun_prop]
+  ComputableInPolyTime.cbdVecResidues
+  ComputableInPolyTime.cbdResidues
+  ComputableInPolyTime.encryptResidues
+
 /-- Deterministic encryption on words, with computed parameters and inputs. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.encDetWord {P : α → Params}
     {pk m coins : α → List Bool} (hP : ComputableInPolyTime P input encParams)
     (hpk : ComputableInPolyTime pk input encBits) (hm : ComputableInPolyTime m input encBits)
     (hcoins : ComputableInPolyTime coins input encBits) :
     ComputableInPolyTime (fun x => encDetWord (P x) (pk x) (m x) (coins x)) input encBits := by
-  unfold Cslib.Crypto.MLKEM.encDetWord
-  dsimp only
-  have hn : ComputableInPolyTime (fun x => (P x).n) input encUnary := by fun_prop
-  have hq : ComputableInPolyTime (fun x => (P x).q) input encNat := by fun_prop
-  have hk : ComputableInPolyTime (fun x => (P x).k) input encUnary := by fun_prop
-  have hη₁ : ComputableInPolyTime (fun x => (P x).η₁) input encUnary := by fun_prop
-  have hη₂ : ComputableInPolyTime (fun x => (P x).η₂) input encUnary := by fun_prop
-  have hL₁ : ComputableInPolyTime (fun x => (P x).k * ((P x).n * (2 * (P x).η₁))) input
-      encUnary := by fun_prop
-  have hL₂ : ComputableInPolyTime (fun x => (P x).k * ((P x).n * (2 * (P x).η₂))) input
-      encUnary := by fun_prop
-  have hkey := publicKeyDecoder.computableInPolyTime.comp hpk
-  have hr := ComputableInPolyTime.cbdVecResidues hk hn hq hη₁
-    (ComputableInPolyTime.bitsTakeWithInput hcoins hL₁)
-  have he₁ := ComputableInPolyTime.cbdVecResidues hk hn hq hη₂
-    (ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.bitsDropWithInput hcoins hL₁)
-      hL₂)
-  have he₂ := ComputableInPolyTime.cbdResidues hn hq hη₂
-    (ComputableInPolyTime.bitsDropWithInput hcoins (ComputableInPolyTime.unary_add' hL₁ hL₂))
-  exact (ComputableInPolyTime.encryptResidues hP hkey.fst' hkey.snd' hm hr he₁ he₂).encoding_comp
+  have _ := publicKeyDecoder.computableInPolyTime
+  have _ : ComputableInPolyTime encCiphertextResidues encCiphertextResidues encBits :=
+    ComputableInPolyTime.id'.encoding_comp
+  realize_ppt [Cslib.Crypto.MLKEM.encDetWord]
 
 /-- Decryption on words, with computed parameters and inputs. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.decWord {P : α → Params}
@@ -227,14 +208,10 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.decWord {P : α → Param
 theorem isPPTOn_sampleMatrixResidues :
     IsPPTOn (encProd encParams encUnary) encMatrixResidues
       (fun x => sampleMatrixResidues x.1 x.2) := by
-  unfold sampleMatrixResidues
-  let E := encProd encParams encUnary
-  have hn : ComputableInPolyTime (fun x : Params × ℕ => x.1.n) E encUnary := by fun_prop
-  have hq : ComputableInPolyTime (fun x : Params × ℕ => x.1.q) E encNat := by fun_prop
-  have hk : ComputableInPolyTime (fun x : Params × ℕ => x.1.k) E encUnary := by fun_prop
-  have hw : ComputableInPolyTime (fun x : Params × ℕ => x.1.q.size + x.2) E encUnary := by
-    fun_prop
-  exact ((isPPTOn_sampleModNat hw hq).replicate hn |>.replicate hk).replicate hk
+  have _ : IsPPTOn (encProd encUnary encNat) encNat
+      (fun p : ℕ × ℕ => ProbComp.sampleModNat p.1 p.2) :=
+    isPPTOn_sampleModNat (.fst _ _) (.snd _ _)
+  realize_ppt [sampleMatrixResidues]
 
 /-- The key words, with computed parameters, matrix rows and bits. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keyWords {P : α → Params}
@@ -255,22 +232,14 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keyWords {P : α → Para
   exact ((hA.prod (ComputableInPolyTime.publicKeyResidues hP hA hsv hev)).encoding_comp
     (output := encPublicKeyResidues)).prod (hsv.encoding_comp (output := encPolyVecResidues))
 
+attribute [local fun_prop] ComputableInPolyTime.keyWords
+
 /-- Word key generation is uniform strict PPT in the parameters and the unary precision. -/
 theorem isPPTOn_keyGenWord :
     IsPPTOn (encProd encParams encUnary) (encProd encBits encBits)
       (fun x => keyGenWord x.1 x.2) := by
-  unfold keyGenWord
-  let E := encProd encParams encUnary
-  have hL : ComputableInPolyTime (fun x : Params × ℕ => x.1.k * (x.1.n * (2 * x.1.η₁))) E
-      encUnary := by fun_prop
-  have hs := isPPTOn_sampleList.preprocess
-    (hL.comp (ComputableInPolyTime.fst E encMatrixResidues))
-  have he := isPPTOn_sampleList.preprocess
-    ((hL.comp (ComputableInPolyTime.fst E encMatrixResidues)).comp
-      (ComputableInPolyTime.fst (encProd E encMatrixResidues) encBits))
-  refine isPPTOn_sampleMatrixResidues.bind_with (hs.bind_with (he.bind_with ?_))
-  exact ComputableInPolyTime.isPPTOn
-    (ComputableInPolyTime.keyWords (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
+  have _ := isPPTOn_sampleMatrixResidues
+  realize_ppt [keyGenWord]
 
 end PolyTime
 

@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.TaggedDomain
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.List.Rows
-import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 
 /-!
 # The PMAC0 ideal inner game
@@ -75,20 +74,12 @@ theorem eval_pmac0DigestReduction_idealRun
       ProbComp.eval (prfIdealGame (fun k => ℓ k + width k) digestWidth B n) := by
   intro B
   rw [← eval_prfIdealGameOn_length_eq]
-  simp only [hashThenPRFWordIdealRun, prfIdealGameOn, ProbOracleComp.runState, ProbComp.eval_map]
+  simp only [hashThenPRFWordIdealRun, prfIdealGameOn, ProbComp.eval_map]
   apply congrArg (fun run : StateT (List (List Bool × List Bool)) ProbComp Bool =>
     (ProbComp.eval (run.run [])).map Prod.fst)
-  refine OracleComp.QueriesSatisfy.interpret_congr
-    (queriesSatisfy_pmac0DigestReduction_tagged p ℓ width digestWidth outWidth outer A n [])
-    fun q hq => ?_
-  cases q with
-  | inl _ => rfl
-  | inr request =>
-    obtain ⟨hvalid, hlen⟩ := hq
-    change pmac0TaggedWordValid (p n) (ℓ n) (width n) request.2 = true at hvalid
-    change request.2.length = ℓ n + width n at hlen
-    simp only [cachedRandomFunctionOracle]
-    funext cache
-    simp [cachedSamplerOracle, hvalid, hlen]
+  refine runState_cachedSamplerOracle_congr (BitString.sampleList (digestWidth n)) ?_
+  refine (queriesSatisfy_pmac0DigestReduction_tagged p ℓ width digestWidth outWidth outer A n
+    []).mono fun q ⟨hvalid, hlen⟩ => ?_
+  simp [hvalid, hlen]
 
 end Cslib.Crypto.PRF

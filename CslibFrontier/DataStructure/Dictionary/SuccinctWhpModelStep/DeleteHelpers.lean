@@ -447,16 +447,8 @@ theorem fastDeleteRemove_slices {c U n_max b loc_del : ℕ} {θ : SeedWhp c U n_
   obtain ⟨hl_om, hl_r, hom_r⟩ := sliceIdx_disjoint_of_roles hroles
   dsimp only [fs1, fastDeleteRemove, fastDeleteRebuildSlice, fastDeleteOvermarsSlice,
     fastDeleteLiveSlice]
-  refine ⟨?_, ?_, ?_⟩
-  · rw [UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hl_r,
-      UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hl_om,
-      UpdateSimp.ite_update_then_of_eq _ _ _ _ _ fun _ => rfl, hfp]
-  · rw [UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hom_r,
-      UpdateSimp.ite_update_then_of_eq _ _ _ _ _ fun _ => rfl,
-      UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hl_om.symm, hfp]
-  · rw [UpdateSimp.ite_update_then_of_eq _ _ _ _ _ fun _ => rfl,
-      UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hom_r.symm,
-      UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hl_r.symm, hfp]
+  update_simp
+  exact ⟨by rw [hfp], by rw [hfp], by rw [hfp]⟩
 
 private theorem fastDeleteRemove_slices_other {c U n_max b loc_del b' r : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {u : Fin U}
