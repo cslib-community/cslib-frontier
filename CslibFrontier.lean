@@ -6665,6 +6665,7 @@ public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.Streng
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Step
 public import CslibFrontier.Algorithms.LinearAlgebra.RatLTIInterconnection
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Numbered
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SnapshotProbeConc
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Triangle
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteRead
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.UnaryModularList
@@ -14034,4 +14035,3 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Polar
 public import CslibFrontier.Foundations.Data.List.Filter
 public import CslibFrontier.Algorithms.ShortestPaths.Walk
 public import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SnapshotProbeConc
