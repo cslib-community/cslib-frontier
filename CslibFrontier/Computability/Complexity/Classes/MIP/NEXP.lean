@@ -272,7 +272,7 @@ theorem computableInPolyTime_accepts [Finite Control] :
 
 /-! ### Correspondence between `accepts` and `coinProgram` against deterministic provers -/
 
-/-- **Soundness of a single `aliveStep`**: if `aliveStep M t (cfg, th, true) b` remains live and
+/-- **Soundness of a single `aliveStep`**: if `aliveStep M t ⟨cfg, th, true⟩ b` remains live and
 every prover channel's projection of `th` is valid for `D i` from `s i`, then `coinStep M t cfg b`
 against `Prover.independent (fun i => (D i).toProver)` transitions deterministically to the same
 configuration and an updated state vector `s'` for which the remaining tagged history is valid. -/
@@ -280,13 +280,13 @@ theorem aliveStep_sound (t : ℕ) (D : Fin p → DetProver)
     (cfg : MultiTapeMachine.FiniteConfig k Bool Control (Fin p)) (th : TaggedHistory)
     (s : ∀ i : Fin p, (D i).State) (b : Bool)
     (hvalid : ∀ i : Fin p, (D i).ValidFrom (s i) (projHistory i.val th))
-    (hlive : (let ⟨_, _, live⟩ := aliveStep M t (cfg, th, true) b; live) = true) :
+    (hlive : (aliveStep M t ⟨cfg, th, true⟩ b).live = true) :
     ∃ s' : ∀ i : Fin p, (D i).State,
       (∀ i : Fin p, (D i).ValidFrom (s' i)
-        (projHistory i.val (let ⟨_, th', _⟩ := aliveStep M t (cfg, th, true) b; th'))) ∧
+        (projHistory i.val (aliveStep M t ⟨cfg, th, true⟩ b).rest)) ∧
       ((OracleComp.interpret (Prover.independent fun i => (D i).toProver).respond
         (coinStep M t cfg b)).run s) =
-        PMF.pure ((aliveStep M t (cfg, th, true) b).1, s') := by
+        PMF.pure ((aliveStep M t ⟨cfg, th, true⟩ b).config, s') := by
   simp only [aliveStep, Interaction.aliveStep, instruction, coinStep,
     MultiTapeMachine.finiteStep] at hlive ⊢
   rcases hs : cfg.tapes.state with _ | c
@@ -334,35 +334,26 @@ theorem foldl_aliveStep_sound (t : ℕ) (D : Fin p → DetProver) (l : List Bool
     (cfg : MultiTapeMachine.FiniteConfig k Bool Control (Fin p)) (th : TaggedHistory)
     (s : ∀ i : Fin p, (D i).State)
     (hvalid : ∀ i : Fin p, (D i).ValidFrom (s i) (projHistory i.val th))
-    (hlive : (let ⟨_, _, live⟩ := l.foldl (aliveStep M t) (cfg, th, true); live) = true) :
+    (hlive : (l.foldl (aliveStep M t) ⟨cfg, th, true⟩).live = true) :
     ∃ s' : ∀ i : Fin p, (D i).State,
       (∀ i : Fin p, (D i).ValidFrom (s' i)
-        (projHistory i.val (let ⟨_, th', _⟩ := l.foldl (aliveStep M t) (cfg, th, true); th'))) ∧
+        (projHistory i.val (l.foldl (aliveStep M t) ⟨cfg, th, true⟩).rest)) ∧
       ((OracleComp.interpret (Prover.independent fun i => (D i).toProver).respond
         (l.foldlM (coinStep M t) cfg)).run s) =
-        PMF.pure ((l.foldl (aliveStep M t) (cfg, th, true)).1, s') := by
+        PMF.pure ((l.foldl (aliveStep M t) ⟨cfg, th, true⟩).config, s') := by
   induction l generalizing cfg th s with
   | nil =>
     exact ⟨s, hvalid, by simp [Probability.PMF.monad_pure_eq_pure]⟩
   | cons b l ih =>
     simp only [List.foldl_cons] at hlive ⊢
-    have hstep_live : (aliveStep M t (cfg, th, true) b).2.2 = true := by
-      rcases hst : aliveStep M t (cfg, th, true) b with ⟨cfg₁, th₁, _ | _⟩
-      · rw [hst, foldl_aliveStep_false] at hlive
-        cases hlive
-      · rfl
-    obtain ⟨s₁, hvalid₁, hrun₁⟩ := aliveStep_sound M t D cfg th s b hvalid hstep_live
-    have hst_eq : aliveStep M t (cfg, th, true) b =
-        ((aliveStep M t (cfg, th, true) b).1, (aliveStep M t (cfg, th, true) b).2.1, true) := by
-      rcases hst : aliveStep M t (cfg, th, true) b with ⟨cfg₁, th₁, live₁⟩
-      simp only [hst] at hstep_live ⊢
-      subst hstep_live
-      rfl
-    rw [hst_eq] at hlive ⊢
-    obtain ⟨s₂, hvalid₂, hrun₂⟩ := ih (aliveStep M t (cfg, th, true) b).1
-      (aliveStep M t (cfg, th, true) b).2.1 s₁ hvalid₁ hlive
-    refine ⟨s₂, hvalid₂, ?_⟩
-    simp only [List.foldlM_cons, interp_norm, pmf_norm, hrun₁, hrun₂]
+    rcases hst : aliveStep M t ⟨cfg, th, true⟩ b with ⟨cfg₁, th₁, _ | _⟩
+    · rw [hst, foldl_aliveStep_false] at hlive
+      cases hlive
+    · obtain ⟨s₁, hvalid₁, hrun₁⟩ := aliveStep_sound M t D cfg th s b hvalid (by simp [hst])
+      rw [hst] at hvalid₁ hrun₁ hlive
+      obtain ⟨s₂, hvalid₂, hrun₂⟩ := ih cfg₁ th₁ s₁ hvalid₁ hlive
+      refine ⟨s₂, hvalid₂, ?_⟩
+      simp only [List.foldlM_cons, interp_norm, pmf_norm, hrun₁, hrun₂]
 
 /-- **Soundness of `accepts`**: if `r.length = t`, `accepts M x r th = true`, and every prover's
 projection of `th` is valid for `D i` from `s i`, then `coinProgram M t x r` accepts with
@@ -440,7 +431,7 @@ theorem foldl_aliveStep_canonicalTrace (t : ℕ) (D : Fin p → DetProver)
     (s : ∀ i : Fin p, (D i).State) (l : List Bool) :
     ∃ (cfg' : MultiTapeMachine.FiniteConfig k Bool Control (Fin p))
       (s' : ∀ i : Fin p, (D i).State),
-      l.foldl (aliveStep M t) (cfg, canonicalTrace M t D cfg s l, true) = (cfg', [], true) ∧
+      l.foldl (aliveStep M t) ⟨cfg, canonicalTrace M t D cfg s l, true⟩ = ⟨cfg', [], true⟩ ∧
       ((OracleComp.interpret (Prover.independent fun i => (D i).toProver).respond
         (l.foldlM (coinStep M t) cfg)).run s) = PMF.pure (cfg', s') := by
   induction l generalizing cfg s with
@@ -469,11 +460,11 @@ theorem foldl_aliveStep_canonicalTrace (t : ℕ) (D : Fin p → DetProver)
         let y := res.1.take t
         have hstep :
             taggedStep matchTaggedOp (fun e => (e.query, e.reply)) t (true, some (.query op next))
-            (cfg, ⟨op.val, m, y⟩ :: canonicalTrace M t D (cfg.receive op next y)
-              (Function.update s op res.2) l, true) =
-            (cfg.receive op next y,
+            ⟨cfg, ⟨op.val, m, y⟩ :: canonicalTrace M t D (cfg.receive op next y)
+              (Function.update s op res.2) l, true⟩ =
+            ⟨cfg.receive op next y,
               canonicalTrace M t D (cfg.receive op next y) (Function.update s op res.2) l,
-              true) := by
+              true⟩ := by
           simp [taggedStep, answerFromHistory, matchTaggedOp, m, res, y, List.take_take]
         rw [hstep]
         obtain ⟨cfg', s', hfold, hrun⟩ :=

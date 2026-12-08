@@ -249,15 +249,7 @@ private theorem poly_extend (L : ℕ) :
   have hcomp : ComputableInPolyTime
       (fun r : (Fin L → Fin L) × (Fin L → Fin L) => r.1 ∘ r.2)
       (encProd (encUGFn L) (encUGFn L)) (encUGFn L) := of_finite _
-  refine optionElimWithInput (by polytime)
-    (optionElimWithInput (by polytime) (by polytime) (poly_push (by polytime) (by polytime) ?_))
-    (optionElimWithInput (by polytime) (poly_push (by polytime) (by polytime) ?_) (by polytime))
-  · exact hpre.comp (by polytime : ComputableInPolyTime
-      (fun p : (State (Fin L) × Edge (Fin L → Fin L)) × (Fin L → Fin L) => (p.1.2.constraint, p.2))
-      (encProd (encProd (encUGState L) (encUGEdge L)) (encUGFn L)) _)
-  · exact hcomp.comp (by polytime : ComputableInPolyTime
-      (fun p : (State (Fin L) × Edge (Fin L → Fin L)) × (Fin L → Fin L) => (p.1.2.constraint, p.2))
-      (encProd (encProd (encUGState L) (encUGEdge L)) (encUGFn L)) _)
+  polytime
 
 @[local fun_prop]
 private theorem poly_prune (L : ℕ) :

@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Complexity.Classes.S2P
 
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Function
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
@@ -23,22 +22,18 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Substitution
 import CslibFrontier.Computability.Complexity.Classes.PH.Oracle
 import CslibFrontier.Computability.Complexity.Classes.S2P.Cai
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.AffineHash
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Probability.BitString.AffineHash
 import CslibFrontier.Probability.BitString.AffineHash.Word
 import CslibFrontier.Probability.PairwiseIndependentHash
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
@@ -193,8 +188,7 @@ theorem PolyTimeReducible.mem_ZPPWithOracle {O : Set (List Bool)}
   let coinLen (a : α) : ℕ := p.eval (encB (f a)).length
   let prepare (x : α × List Bool) : β × List Bool := (f x.1, x.2.take (coinLen x.1))
   have hprep : ComputableInPolyTime prepare (encProd encA encBits) (encProd encB encBits) := by
-    dsimp only [prepare, coinLen]
-    polytime
+    realize_ppt [prepare, coinLen]
   refine ⟨P₁, fun x => V (prepare x), hV.preprocess hprep, fun a => ?_⟩
   constructor
   · intro r b hb
@@ -508,19 +502,6 @@ private def caiBadWord (ctx : CaiSideCtx) (u : List Bool) : List Bool :=
   [ctx.isZ] ++
     encProd encBits encBits (ctx.instWord, if ctx.isZ then u ++ ctx.cand else ctx.cand ++ u)
 
-private theorem computableInPolyTime_caiBadWord :
-    ComputableInPolyTime (fun p : CaiSideCtx × List Bool => caiBadWord p.1 p.2)
-      (encProd encCaiSideCtx encBits) encBits :=
-  let hisZ := encCaiSideCtx_isZ_polyTime (ComputableInPolyTime.fst encCaiSideCtx encBits)
-  let hinst := encCaiSideCtx_instWord_polyTime (ComputableInPolyTime.fst encCaiSideCtx encBits)
-  let hcand := encCaiSideCtx_cand_polyTime (ComputableInPolyTime.fst encCaiSideCtx encBits)
-  let hu := ComputableInPolyTime.snd encCaiSideCtx encBits
-  ComputableInPolyTime.bitsAppend
-    (hisZ.encoding_comp.of_enc_eq fun p => encBool_apply p.1.isZ)
-    (hinst.prod (ComputableInPolyTime.ite hisZ
-      (ComputableInPolyTime.bitsAppend hu hcand)
-      (ComputableInPolyTime.bitsAppend hcand hu))).encoding_comp
-
 private def caiOracleLocalOk (x : List Bool × List Bool) : Bool :=
   let q := caiQueryDecoder.decode x.1
   let cand := x.2.take (if q.isZ then q.lenZ else q.lenY)
@@ -541,36 +522,22 @@ private noncomputable def caiOracleRawVer (signedG : Set (List Bool))
 private theorem computableInPolyTimeWithOracle_caiOracleRawVer (signedG : Set (List Bool)) :
     ComputableInPolyTimeWithOracle signedG (caiOracleRawVer signedG)
       (encProd encBits encBits) encBool := by
-  let decQ (x : List Bool × List Bool) : CaiOracleQuery := caiQueryDecoder.decode x.1
-  have hdecQ : ComputableInPolyTime decQ (encProd encBits encBits) encCaiOracleQuery :=
-    caiQueryDecoder.computableInPolyTime.comp (.fst _ _)
-  have hisZ := encCaiOracleQuery_isZ_polyTime hdecQ
-  have hlenY := encCaiOracleQuery_lenY_polyTime hdecQ
-  have hcand : ComputableInPolyTime
-      (fun x : List Bool × List Bool =>
-        x.2.take (if (decQ x).isZ then (decQ x).lenZ else (decQ x).lenY))
-      (encProd encBits encBits) encBits :=
-    ComputableInPolyTime.bitsTakeWithInput (.snd _ _)
-      (ComputableInPolyTime.ite' hisZ (encCaiOracleQuery_lenZ_polyTime hdecQ) hlenY)
-  have hpref := encCaiOracleQuery_prefixBits_polyTime hdecQ
-  have hprefLen := ComputableInPolyTime.length_bits_comp hpref
-  have hlocal : ComputableInPolyTime caiOracleLocalOk (encProd encBits encBits) encBool :=
-    ((ComputableInPolyTime.beq hdecQ.encoding_comp (.fst _ _)).bool_and'
-      (ComputableInPolyTime.unary_le' hprefLen
-        (ComputableInPolyTime.length_bits_comp hcand))).bool_and'
-      (ComputableInPolyTime.beq (ComputableInPolyTime.bitsTakeWithInput hcand hprefLen) hpref)
-    |>.bool_and' (hisZ.bool_or'
-      (computableInPolyTime_hashZero (encCaiOracleQuery_hashDim_polyTime hdecQ) hlenY
-        (encCaiOracleQuery_hashSeed_polyTime hdecQ) hcand))
+  have _ := caiQueryDecoder.computableInPolyTime
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × List Bool =>
+      hashZero p.1 p.2.1 p.2.2.1 p.2.2.2)
+      (encProd encUnary (encProd encUnary (encProd encBits encBits))) encBool :=
+    computableInPolyTime_hashZero (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt)
+  have _ : ComputableInPolyTime (fun q : CaiOracleQuery => encCaiOracleQuery q)
+      encCaiOracleQuery encBits :=
+    ComputableInPolyTime.id'.encoding_comp
+  have hlocal : ComputableInPolyTime caiOracleLocalOk (encProd encBits encBits) encBool := by
+    realize_ppt [caiOracleLocalOk]
   have hbadList : ComputableInPolyTime caiOracleBadWords
-      (encProd encBits encBits) (encList encBits) :=
-    ComputableInPolyTime.mapWithInput (encCaiOracleQuery_sideList_polyTime hdecQ)
-      (computableInPolyTime_caiBadWord.comp
-        (((encCaiSideCtx_mk_polyTime hisZ (encCaiOracleQuery_instWord_polyTime hdecQ) hcand).comp
-          (.fst _ _)).prod (.snd _ _)))
+      (encProd encBits encBits) (encList encBits) := by
+    realize_ppt [caiOracleBadWords, caiBadWord]
   have hany := (computableInPolyTimeWithOracle_any_mem signedG).preprocess hbadList
-  have hmapped := hany.map_with (g := fun x b => caiOracleLocalOk x && !b)
-    ((hlocal.comp (.fst _ _)).bool_and' (ComputableInPolyTime.bool_not.comp (.snd _ _)))
+  have hmapped := hany.map_with (g := fun x b => caiOracleLocalOk x && !b) (by realize_ppt)
   have hfn_eq : (fun a => caiOracleLocalOk a && !((caiOracleBadWords a).any fun word =>
       @decide (word ∈ signedG) (Classical.propDecidable _))) = caiOracleRawVer signedG := by
     funext x
@@ -666,7 +633,7 @@ private theorem caiOracle_mem_NPWithOracle {O : Set (List Bool)} {g : List Bool 
     {w | (!w.isEmpty && (g w.tail == w.headD false)) = true}
   have hsignedG : signedG ∈ PWithOracle O encBits :=
     ⟨_, (hg.preprocess (ComputableInPolyTime.tail (encA := encBool) (encL := encBits))).map_with
-      (g := fun w b => !w.isEmpty && (b == w.headD false)) (by polytime),
+      (g := fun w b => !w.isEmpty && (b == w.headD false)) (by realize_ppt),
       fun _ => Iff.rfl⟩
   have hcons_signedG : ∀ (b : Bool) (u : List Bool), ([b] ++ u) ∈ signedG ↔ g u = b := by
     intro b u
@@ -693,33 +660,11 @@ private theorem isOraclePPTOn_extractStepProgram :
     IsOraclePPTOn (encProd encCaiOracleQuery encBits) encBits
       (fun pair : CaiOracleQuery × List Bool =>
         OracleComp.interpret ProbOracleComp.query (extractStepProgram pair.1 pair.2)) := by
-  have hnextPref : ComputableInPolyTime (fun pair : CaiOracleQuery × List Bool =>
-      pair.2 ++ [true]) (encProd encCaiOracleQuery encBits) encBits :=
-    ComputableInPolyTime.bitsAppend (ComputableInPolyTime.snd _ _)
-      (ComputableInPolyTime.const [true])
-  have hq : ComputableInPolyTime (fun pair : CaiOracleQuery × List Bool =>
-      encCaiOracleQuery { pair.1 with prefixBits := pair.2 ++ [true] })
-      (encProd encCaiOracleQuery encBits) encBits := by
-    have hmk : ComputableInPolyTime (fun pair : CaiOracleQuery × List Bool =>
-        CaiOracleQuery.mk pair.1.isZ pair.1.instWord pair.1.lenY pair.1.lenZ
-          pair.1.hashDim pair.1.hashSeed pair.1.sideList (pair.2 ++ [true]))
-        (encProd encCaiOracleQuery encBits) encCaiOracleQuery :=
-      encCaiOracleQuery_mk_polyTime (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-        (by fun_prop) (by fun_prop) (by fun_prop) hnextPref
-    exact hmk.of_enc_eq fun _ => rfl
-  have hpost : ComputableInPolyTime (fun p : (CaiOracleQuery × List Bool) × Bool =>
-      p.1.2 ++ [p.2]) (encProd (encProd encCaiOracleQuery encBits) encBool) encBits := by
-    have hb : ComputableInPolyTime (fun p : (CaiOracleQuery × List Bool) × Bool => [p.2])
-        (encProd (encProd encCaiOracleQuery encBits) encBool) encBits :=
-      ComputableInPolyTime.of_enc_eq
-        ((ComputableInPolyTime.snd (encProd encCaiOracleQuery encBits) encBool).encoding_comp)
-        fun p => encBool_apply p.2
-    exact ComputableInPolyTime.bitsAppend
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)) hb
-  have hres := (isOraclePPTOn_queryBit hq).map_with
-    (f := fun pair b => pair.2 ++ [b]) hpost
-  refine hres.congr fun pair _ _ _ => ?_
+  have _ : IsOraclePPTOn encBits encBool
+      (fun w => OracleComp.interpret ProbOracleComp.query (queryBit w)) :=
+    isOraclePPTOn_queryBit .id'
   simp only [extractStepProgram, OracleComp.interpret_map]
+  realize_ppt
 
 private theorem isOraclePPTOn_extractBitsProgram :
     IsOraclePPTOn encCaiOracleQuery encBits
@@ -891,30 +836,6 @@ private def trialSeedQuery (inp : CaiTrialInput) (i : ℕ) : CaiOracleQuery :=
     (inp.hashDim * inp.lenY + inp.hashDim)
   ⟨false, inp.instWord, inp.lenY, inp.lenZ, inp.hashDim, seedSlice, inp.sideList, []⟩
 
-private theorem computableInPolyTime_trialSeedQuery :
-    ComputableInPolyTime (fun p : CaiTrialInput × ℕ => trialSeedQuery p.1 p.2)
-      (encProd encCaiTrialInput encUnary) encCaiOracleQuery := by
-  have hdrop : ComputableInPolyTime (fun p : CaiTrialInput × ℕ =>
-      p.1.roundCoins.drop (p.2 * p.1.seedStride))
-      (encProd encCaiTrialInput encUnary) encBits := by
-    have hmul : ComputableInPolyTime (fun p : CaiTrialInput × ℕ => p.2 * p.1.seedStride)
-        (encProd encCaiTrialInput encUnary) encUnary := by fun_prop
-    exact ComputableInPolyTime.bitsDropWithInput (by fun_prop) hmul
-  have hblock : ComputableInPolyTime (fun p : CaiTrialInput × ℕ =>
-      BitString.listBlock p.1.seedStride p.1.roundCoins p.2)
-      (encProd encCaiTrialInput encUnary) encBits :=
-    ComputableInPolyTime.bitsTakeWithInput hdrop (by fun_prop)
-  have hseedLen : ComputableInPolyTime (fun p : CaiTrialInput × ℕ =>
-      p.1.hashDim * p.1.lenY + p.1.hashDim)
-      (encProd encCaiTrialInput encUnary) encUnary := by fun_prop
-  have hseed : ComputableInPolyTime (fun p : CaiTrialInput × ℕ =>
-      (BitString.listBlock p.1.seedStride p.1.roundCoins p.2).take
-        (p.1.hashDim * p.1.lenY + p.1.hashDim))
-      (encProd encCaiTrialInput encUnary) encBits :=
-    ComputableInPolyTime.bitsTakeWithInput hblock hseedLen
-  exact encCaiOracleQuery_mk_polyTime (.const false) (by fun_prop) (by fun_prop) (by fun_prop)
-    (by fun_prop) hseed (by fun_prop) (.const [])
-
 private def caiTrialStepProgram (inp : CaiTrialInput) (st : CaiTrialState) :
     WordQueryComp Unit CaiTrialState := do
   let q := trialSeedQuery inp st.trialIdx
@@ -931,71 +852,24 @@ private theorem isOraclePPTOn_caiTrialStepProgram :
     IsOraclePPTOn (encProd encCaiTrialInput encCaiTrialState) encCaiTrialState
       (fun pair : CaiTrialInput × CaiTrialState =>
         OracleComp.interpret ProbOracleComp.query (caiTrialStepProgram pair.1 pair.2)) := by
-  have hq : ComputableInPolyTime (fun pair : CaiTrialInput × CaiTrialState =>
-      trialSeedQuery pair.1 pair.2.trialIdx)
-      (encProd encCaiTrialInput encCaiTrialState) encCaiOracleQuery :=
-    computableInPolyTime_trialSeedQuery.comp
-      ((ComputableInPolyTime.fst _ _).prod (by fun_prop))
-  have hreq : ComputableInPolyTime (fun pair : CaiTrialInput × CaiTrialState =>
-      encCaiOracleQuery (trialSeedQuery pair.1 pair.2.trialIdx))
-      (encProd encCaiTrialInput encCaiTrialState) encBits :=
-    hq.of_enc_eq fun _ => rfl
-  let secondFn (p : CaiTrialInput × CaiTrialState) (hit : Bool) :
-      WordOracleComp Unit CaiTrialState :=
-    if hit then
-      (fun y => ⟨p.2.trialIdx + 1, p.2.found ++ [y]⟩) <$>
-        OracleComp.interpret ProbOracleComp.query
-          (extractBitsProgram (trialSeedQuery p.1 p.2.trialIdx))
-    else
-      pure ⟨p.2.trialIdx + 1, p.2.found⟩
-  have hextract : IsOraclePPTOn (encProd (encProd encCaiTrialInput encCaiTrialState) encBool)
-      encCaiTrialState (fun pair => secondFn pair.1 pair.2) := by
-    have hq' : ComputableInPolyTime (fun p : (CaiTrialInput × CaiTrialState) × Bool =>
-        trialSeedQuery p.1.1 p.1.2.trialIdx)
-        (encProd (encProd encCaiTrialInput encCaiTrialState) encBool) encCaiOracleQuery :=
-      hq.comp (ComputableInPolyTime.fst _ _)
-    have hbranchY : IsOraclePPTOn (encProd (encProd encCaiTrialInput encCaiTrialState) encBool)
-        encCaiTrialState (fun p : (CaiTrialInput × CaiTrialState) × Bool =>
-          (fun y => ⟨p.1.2.trialIdx + 1, p.1.2.found ++ [y]⟩) <$>
-            OracleComp.interpret ProbOracleComp.query
-              (extractBitsProgram (trialSeedQuery p.1.1 p.1.2.trialIdx))) := by
-      have hpost : ComputableInPolyTime
-          (fun q : ((CaiTrialInput × CaiTrialState) × Bool) × List Bool =>
-            CaiTrialState.mk (q.1.1.2.trialIdx + 1) (q.1.1.2.found ++ [q.2]))
-          (encProd (encProd (encProd encCaiTrialInput encCaiTrialState) encBool) encBits)
-          encCaiTrialState := by
-        have hidx : ComputableInPolyTime
-            (fun q : ((CaiTrialInput × CaiTrialState) × Bool) × List Bool =>
-              q.1.1.2.trialIdx + 1)
-            (encProd (encProd (encProd encCaiTrialInput encCaiTrialState) encBool) encBits)
-            encUnary := by fun_prop
-        have hs : ComputableInPolyTime
-            (fun q : ((CaiTrialInput × CaiTrialState) × Bool) × List Bool => [q.2])
-            (encProd (encProd (encProd encCaiTrialInput encCaiTrialState) encBool) encBits)
-            (encList encBits) :=
-          ComputableInPolyTime.cons' (ComputableInPolyTime.snd _ _) (.const [])
-        have hfound : ComputableInPolyTime
-            (fun q : ((CaiTrialInput × CaiTrialState) × Bool) × List Bool =>
-              q.1.1.2.found ++ [q.2])
-            (encProd (encProd (encProd encCaiTrialInput encCaiTrialState) encBool) encBits)
-            (encList encBits) :=
-          ComputableInPolyTime.listAppend' (by fun_prop) hs
-        exact encCaiTrialState_mk_polyTime hidx hfound
-      exact (isOraclePPTOn_extractBitsProgram.1.preprocess hq').map_with
-        (f := fun p y => CaiTrialState.mk (p.1.2.trialIdx + 1) (p.1.2.found ++ [y])) hpost
-    have hbranchN : ComputableInPolyTime
-        (fun p : (CaiTrialInput × CaiTrialState) × Bool =>
-          CaiTrialState.mk (p.1.2.trialIdx + 1) p.1.2.found)
-        (encProd (encProd encCaiTrialInput encCaiTrialState) encBool) encCaiTrialState := by
-      fun_prop
-    exact IsOraclePPTOn.cond (ComputableInPolyTime.snd _ _) hbranchY hbranchN.isOraclePPTOn
-  have hbind := (isOraclePPTOn_queryBit hreq).bind_with (second := secondFn) hextract
-  refine hbind.congr fun pair _ _ _ => ?_
-  refine congrArg (fun prog => ProbOracleComp.runWith _ prog _) ?_
+  have _ : IsOraclePPTOn encBits encBool
+      (fun w => OracleComp.interpret ProbOracleComp.query (queryBit w)) :=
+    isOraclePPTOn_queryBit .id'
+  have _ := isOraclePPTOn_extractBitsProgram.1
+  have hprog : IsOraclePPTOn (encProd encCaiTrialInput encCaiTrialState) encCaiTrialState
+      (fun pair : CaiTrialInput × CaiTrialState => do
+        let q := trialSeedQuery pair.1 pair.2.trialIdx
+        let hit ← OracleComp.interpret ProbOracleComp.query (queryBit (encCaiOracleQuery q))
+        if hit then
+          (fun y => CaiTrialState.mk (pair.2.trialIdx + 1) (pair.2.found ++ [y])) <$>
+            OracleComp.interpret ProbOracleComp.query (extractBitsProgram q)
+        else
+          pure ⟨pair.2.trialIdx + 1, pair.2.found⟩) := by
+    realize_ppt [trialSeedQuery, BitString.listBlock]
+  refine hprog.congr fun pair _ _ _ => congrArg (fun prog => ProbOracleComp.runWith _ prog _) ?_
   simp only [caiTrialStepProgram, OracleComp.interpret_bind]
   congr 1
   funext b
-  dsimp only [secondFn]
   split_ifs <;> simp only [OracleComp.interpret_map, OracleComp.interpret_pure]
 
 private theorem isOraclePPTOn_buildTrialListProgram :
@@ -1113,117 +987,50 @@ private def caiRoundStepProgram (inp : CaiRoundInput) (st : CaiRoundState) :
       else
         (fun z => ⟨st.roundIdx + 1, none, st.sideZ ++ [z]⟩) <$> extractBitsProgram qZ
 
-private def caiRoundAfterZ (q : ((CaiRoundInput × CaiRoundState) × Bool) × CaiTrialState)
-    (hasZ : Bool) : WordOracleComp Unit CaiRoundState :=
-  if !hasZ then
-    pure ⟨q.1.1.2.roundIdx + 1, some true, q.1.1.2.sideZ⟩
-  else
-    (fun z => ⟨q.1.1.2.roundIdx + 1, none, q.1.1.2.sideZ ++ [z]⟩) <$>
-      OracleComp.interpret ProbOracleComp.query (extractBitsProgram (caiQueryZ q.1.1.1 q.2.found))
-
-private theorem isOraclePPTOn_caiRoundAfterZ :
-    IsOraclePPTOn (encProd (encProd (encProd (encProd encCaiRoundInput
-        encCaiRoundState) encBool) encCaiTrialState) encBool) encCaiRoundState
-      (fun pair => caiRoundAfterZ pair.1 pair.2) := by
-  have hnoZ : ComputableInPolyTime
-      (fun r : (((CaiRoundInput × CaiRoundState) × Bool) × CaiTrialState) × Bool =>
-        CaiRoundState.mk (r.1.1.1.2.roundIdx + 1) (some true) r.1.1.1.2.sideZ)
-      (encProd (encProd (encProd (encProd encCaiRoundInput encCaiRoundState) encBool)
-        encCaiTrialState) encBool) encCaiRoundState := by fun_prop
-  have hqZ' : ComputableInPolyTime
-      (fun r : (((CaiRoundInput × CaiRoundState) × Bool) × CaiTrialState) × Bool =>
-        caiQueryZ r.1.1.1.1 r.1.2.found)
-      (encProd (encProd (encProd (encProd encCaiRoundInput encCaiRoundState) encBool)
-        encCaiTrialState) encBool) encCaiOracleQuery :=
-    encCaiOracleQuery_mk_polyTime (.const true) (by fun_prop) (by fun_prop) (by fun_prop)
-      (.const 0) (.const []) (by fun_prop) (.const [])
-  have hpost : ComputableInPolyTime
-      (fun w : ((((CaiRoundInput × CaiRoundState) × Bool) × CaiTrialState) × Bool) × List Bool =>
-        CaiRoundState.mk (w.1.1.1.1.2.roundIdx + 1) none (w.1.1.1.1.2.sideZ ++ [w.2]))
-      (encProd (encProd (encProd (encProd (encProd encCaiRoundInput encCaiRoundState) encBool)
-        encCaiTrialState) encBool) encBits) encCaiRoundState :=
-    encCaiRoundState_mk_polyTime (by fun_prop) (.const none)
-      (ComputableInPolyTime.listAppend' (by fun_prop)
-        (ComputableInPolyTime.cons' (.snd _ _) (.const [])))
-  have hyesZ := (isOraclePPTOn_extractBitsProgram.1.preprocess hqZ').map_with
-    (f := fun r z => CaiRoundState.mk (r.1.1.1.2.roundIdx + 1) none (r.1.1.1.2.sideZ ++ [z])) hpost
-  exact IsOraclePPTOn.cond (by fun_prop) hnoZ.isOraclePPTOn hyesZ
-
 private theorem isOraclePPTOn_caiRoundStepProgram :
     IsOraclePPTOn (encProd encCaiRoundInput encCaiRoundState) encCaiRoundState
       (fun pair : CaiRoundInput × CaiRoundState =>
         OracleComp.interpret ProbOracleComp.query (caiRoundStepProgram pair.1 pair.2)) := by
-  have hqY : ComputableInPolyTime (fun p : CaiRoundInput × CaiRoundState =>
-      encCaiOracleQuery (caiQueryY p.1 p.2.sideZ))
-      (encProd encCaiRoundInput encCaiRoundState) encBits :=
-    (encCaiOracleQuery_mk_polyTime (.const false) (by fun_prop) (by fun_prop) (by fun_prop)
-      (.const 0) (.const []) (by fun_prop) (.const [])).of_enc_eq fun _ => rfl
-  have htrialInp : ComputableInPolyTime (fun p : (CaiRoundInput × CaiRoundState) × Bool =>
-      caiRoundTrialInput p.1.1 p.1.2)
-      (encProd (encProd encCaiRoundInput encCaiRoundState) encBool) encCaiTrialInput := by
-    have hblock : ComputableInPolyTime (fun p : (CaiRoundInput × CaiRoundState) × Bool =>
-        BitString.listBlock (p.1.1.numTrials * p.1.1.seedStride) p.1.1.coins p.1.2.roundIdx)
-        (encProd (encProd encCaiRoundInput encCaiRoundState) encBool) encBits :=
-      ComputableInPolyTime.bitsTakeWithInput
-        (ComputableInPolyTime.bitsDropWithInput (by fun_prop) (by fun_prop)) (by fun_prop)
-    exact encCaiTrialInput_mk_polyTime (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-      (by fun_prop) (by fun_prop) (by fun_prop) hblock
-  have hqZ : ComputableInPolyTime (fun q : ((CaiRoundInput × CaiRoundState) × Bool) ×
-      CaiTrialState => encCaiOracleQuery (caiQueryZ q.1.1.1 q.2.found))
-      (encProd (encProd (encProd encCaiRoundInput encCaiRoundState) encBool) encCaiTrialState)
-      encBits :=
-    (encCaiOracleQuery_mk_polyTime (.const true) (by fun_prop) (by fun_prop) (by fun_prop)
-      (.const 0) (.const []) (by fun_prop) (.const [])).of_enc_eq fun _ => rfl
-  let midFn (p : CaiRoundInput × CaiRoundState) (hasY : Bool) :
-      WordOracleComp Unit CaiRoundState :=
-    if !hasY then
-      pure ⟨p.2.roundIdx + 1, some false, p.2.sideZ⟩
-    else do
-      let trialSt ← OracleComp.interpret ProbOracleComp.query
-        (buildTrialListProgram (caiRoundTrialInput p.1 p.2))
-      let hasZ ← OracleComp.interpret ProbOracleComp.query
-        (queryBit (encCaiOracleQuery (caiQueryZ p.1 trialSt.found)))
-      caiRoundAfterZ ((p, hasY), trialSt) hasZ
-  have hmid : IsOraclePPTOn (encProd (encProd encCaiRoundInput encCaiRoundState) encBool)
-      encCaiRoundState (fun pair => midFn pair.1 pair.2) := by
-    let stepZFn (pair : ((CaiRoundInput × CaiRoundState) × Bool) × CaiTrialState) :
-        WordOracleComp Unit CaiRoundState := do
-      let hasZ ← OracleComp.interpret ProbOracleComp.query
-        (queryBit (encCaiOracleQuery (caiQueryZ pair.1.1.1 pair.2.found)))
-      caiRoundAfterZ pair hasZ
-    have hstepZ : IsOraclePPTOn (encProd (encProd (encProd encCaiRoundInput encCaiRoundState)
-        encBool) encCaiTrialState) encCaiRoundState stepZFn :=
-      (isOraclePPTOn_queryBit hqZ).bind_with (second := caiRoundAfterZ)
-        isOraclePPTOn_caiRoundAfterZ
-    have hqZstep := (isOraclePPTOn_buildTrialListProgram.1.preprocess htrialInp).bind_with
-      (second := fun q trialSt => stepZFn (q, trialSt)) hstepZ
-    have hnoY : ComputableInPolyTime (fun p : (CaiRoundInput × CaiRoundState) × Bool =>
-        CaiRoundState.mk (p.1.2.roundIdx + 1) (some false) p.1.2.sideZ)
-        (encProd (encProd encCaiRoundInput encCaiRoundState) encBool) encCaiRoundState := by
-      fun_prop
-    have hnotP : ComputableInPolyTime (fun p : (CaiRoundInput × CaiRoundState) × Bool => !p.2)
-        (encProd (encProd encCaiRoundInput encCaiRoundState) encBool) encBool := by fun_prop
-    exact IsOraclePPTOn.cond hnotP hnoY.isOraclePPTOn hqZstep
-  have hactive := (isOraclePPTOn_queryBit hqY).bind_with (second := midFn) hmid
-  have hcondDone : ComputableInPolyTime (fun p : CaiRoundInput × CaiRoundState =>
-      p.2.result.isSome) (encProd encCaiRoundInput encCaiRoundState) encBool := by fun_prop
-  refine (IsOraclePPTOn.cond hcondDone
-    (show ComputableInPolyTime (fun p : CaiRoundInput × CaiRoundState =>
-        CaiRoundState.mk (p.2.roundIdx + 1) p.2.result p.2.sideZ)
-      (encProd encCaiRoundInput encCaiRoundState) encCaiRoundState by fun_prop).isOraclePPTOn
-    hactive).congr fun pair _ _ _ => ?_
-  refine congrArg (fun prog => ProbOracleComp.runWith _ prog _) ?_
+  have _ : IsOraclePPTOn encBits encBool
+      (fun w => OracleComp.interpret ProbOracleComp.query (queryBit w)) :=
+    isOraclePPTOn_queryBit .id'
+  have _ := isOraclePPTOn_extractBitsProgram.1
+  have _ := isOraclePPTOn_buildTrialListProgram.1
+  have hprog : IsOraclePPTOn (encProd encCaiRoundInput encCaiRoundState) encCaiRoundState
+      (fun pair : CaiRoundInput × CaiRoundState =>
+        if pair.2.result.isSome then
+          pure ⟨pair.2.roundIdx + 1, pair.2.result, pair.2.sideZ⟩
+        else do
+          let hasY ← OracleComp.interpret ProbOracleComp.query
+            (queryBit (encCaiOracleQuery (caiQueryY pair.1 pair.2.sideZ)))
+          if !hasY then
+            pure ⟨pair.2.roundIdx + 1, some false, pair.2.sideZ⟩
+          else do
+            let trialSt ← OracleComp.interpret ProbOracleComp.query
+              (buildTrialListProgram (caiRoundTrialInput pair.1 pair.2))
+            let hasZ ← OracleComp.interpret ProbOracleComp.query
+              (queryBit (encCaiOracleQuery (caiQueryZ pair.1 trialSt.found)))
+            if !hasZ then
+              pure ⟨pair.2.roundIdx + 1, some true, pair.2.sideZ⟩
+            else
+              (fun z => CaiRoundState.mk (pair.2.roundIdx + 1) none (pair.2.sideZ ++ [z])) <$>
+                OracleComp.interpret ProbOracleComp.query
+                  (extractBitsProgram (caiQueryZ pair.1 trialSt.found))) := by
+    realize_ppt [caiQueryY, caiQueryZ, caiRoundTrialInput, BitString.listBlock]
+  refine hprog.congr fun pair _ _ _ => congrArg (fun prog => ProbOracleComp.runWith _ prog _) ?_
   dsimp only [caiRoundStepProgram]
   split_ifs with h1
   · simp only [OracleComp.interpret_pure]
   · simp only [OracleComp.interpret_bind]
-    congr 1; funext hasY
-    dsimp only [midFn]
+    congr 1
+    funext hasY
     split_ifs with h2
     · simp only [OracleComp.interpret_pure]
     · simp only [OracleComp.interpret_bind]
-      congr 1; funext trialSt; congr 1; funext hasZ
-      dsimp only [caiRoundAfterZ]
+      congr 1
+      funext trialSt
+      congr 1
+      funext hasZ
       split_ifs <;> simp only [OracleComp.interpret_pure, OracleComp.interpret_map]
 
 private theorem isOraclePPTOn_caiRoundLoop :
@@ -1333,77 +1140,33 @@ private def caiProgram (enc : α ↪ List Bool) (p q : Polynomial ℕ)
     (fun hasY => if !hasY then some false else none) <$>
       queryBit (encCaiOracleQuery (caiQueryY inp finalSt.sideZ))
 
-private theorem computableInPolyTime_caiRoundInputOf (enc : α ↪ List Bool) (p q : Polynomial ℕ) :
-    ComputableInPolyTime (caiRoundInputOf enc p q) (encProd enc encBits) encCaiRoundInput := by
-  have hinst : ComputableInPolyTime (fun x : α × List Bool => enc x.1)
-      (encProd enc encBits) encBits :=
-    (ComputableInPolyTime.fst enc encBits).encoding_comp
-  have hlen : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encProd enc encBits) encUnary :=
-    (ComputableInPolyTime.encoding_length enc).comp (ComputableInPolyTime.fst enc encBits)
-  have hm : ComputableInPolyTime (fun x : α × List Bool => p.eval (enc x.1).length)
-      (encProd enc encBits) encUnary :=
-    (ComputableInPolyTime.unary_eval p).comp hlen
-  have hmZ : ComputableInPolyTime (fun x : α × List Bool => q.eval (enc x.1).length)
-      (encProd enc encBits) encUnary :=
-    (ComputableInPolyTime.unary_eval q).comp hlen
-  have htrials : ComputableInPolyTime (fun x : α × List Bool =>
-      16 * (p.eval (enc x.1).length + q.eval (enc x.1).length + 4))
-      (encProd enc encBits) encUnary := by fun_prop
-  have hstride : ComputableInPolyTime (fun x : α × List Bool =>
-      (p.eval (enc x.1).length + 1) * p.eval (enc x.1).length + (p.eval (enc x.1).length + 1))
-      (encProd enc encBits) encUnary := by fun_prop
-  exact encCaiRoundInput_mk_polyTime hinst hm hmZ htrials hstride
-    (ComputableInPolyTime.snd enc encBits)
-
 private theorem isOraclePPTOn_caiProgram (enc : α ↪ List Bool) (p q : Polynomial ℕ) :
     IsOraclePPTOn (encProd enc encBits) (encOption encBool)
       (fun x => OracleComp.interpret ProbOracleComp.query (caiProgram enc p q x)) := by
-  have hinp := computableInPolyTime_caiRoundInputOf enc p q
-  have hloop := isOraclePPTOn_caiRoundLoop.1.preprocess hinp
-  have hcond : ComputableInPolyTime (fun pair : (α × List Bool) × CaiRoundState =>
-      pair.2.result.isSome) (encProd (encProd enc encBits) encCaiRoundState) encBool := by fun_prop
-  have hdone : ComputableInPolyTime (fun pair : (α × List Bool) × CaiRoundState =>
-      pair.2.result)
-      (encProd (encProd enc encBits) encCaiRoundState) (encOption encBool) := by fun_prop
-  have hqY : ComputableInPolyTime (fun pair : (α × List Bool) × CaiRoundState =>
-      encCaiOracleQuery (caiQueryY (caiRoundInputOf enc p q pair.1) pair.2.sideZ))
-      (encProd (encProd enc encBits) encCaiRoundState) encBits := by
-    have hinp' := hinp.comp (ComputableInPolyTime.fst (encProd enc encBits) encCaiRoundState)
-    have hq : ComputableInPolyTime (fun pair : (α × List Bool) × CaiRoundState =>
-        CaiOracleQuery.mk false (caiRoundInputOf enc p q pair.1).instWord
-          (caiRoundInputOf enc p q pair.1).lenY (caiRoundInputOf enc p q pair.1).lenZ
-          0 [] pair.2.sideZ [])
-        (encProd (encProd enc encBits) encCaiRoundState) encCaiOracleQuery :=
-      encCaiOracleQuery_mk_polyTime (.const false) (by fun_prop) (by fun_prop) (by fun_prop)
-        (.const 0) (.const []) (by fun_prop) (.const [])
-    exact hq.of_enc_eq fun _ => rfl
-  have hstep4Post : ComputableInPolyTime (fun b : Bool => if !b then some false else none)
-      encBool (encOption encBool) := by fun_prop
-  have hstep4 : IsOraclePPTOn (encProd (encProd enc encBits) encCaiRoundState) (encOption encBool)
-      (fun pair => (fun b => if !b then some false else none) <$>
-        OracleComp.interpret ProbOracleComp.query
-          (queryBit (encCaiOracleQuery (caiQueryY (caiRoundInputOf enc p q pair.1)
-            pair.2.sideZ)))) :=
-    (isOraclePPTOn_queryBit hqY).map hstep4Post
-  let step4Fn (x : α × List Bool) (st : CaiRoundState) :
-      WordOracleComp Unit (Option Bool) :=
-    if st.result.isSome then
-      pure st.result
-    else
-      (fun b => if !b then some false else none) <$>
-        OracleComp.interpret ProbOracleComp.query
-          (queryBit (encCaiOracleQuery (caiQueryY (caiRoundInputOf enc p q x) st.sideZ)))
-  have hbranch : IsOraclePPTOn (encProd (encProd enc encBits) encCaiRoundState)
-      (encOption encBool) (fun pair => step4Fn pair.1 pair.2) :=
-    IsOraclePPTOn.cond hcond hdone.isOraclePPTOn hstep4
-  refine (hloop.bind_with (second := step4Fn) hbranch).congr fun x _ _ _ => ?_
-  refine congrArg (fun prog => ProbOracleComp.runWith _ prog _) ?_
+  have _ : IsOraclePPTOn encBits encBool
+      (fun w => OracleComp.interpret ProbOracleComp.query (queryBit w)) :=
+    isOraclePPTOn_queryBit .id'
+  have _ := isOraclePPTOn_caiRoundLoop.1
+  have _ : ComputableInPolyTime (caiRoundInputOf enc p q) (encProd enc encBits)
+      encCaiRoundInput := by
+    realize_ppt [caiRoundInputOf]
+  have hprog : IsOraclePPTOn (encProd enc encBits) (encOption encBool)
+      (fun x : α × List Bool => do
+        let inp := caiRoundInputOf enc p q x
+        let finalSt ← OracleComp.interpret ProbOracleComp.query
+          (OracleComp.iterate (inp.lenY + 1) (caiRoundStepProgram inp) ⟨0, none, []⟩)
+        if finalSt.result.isSome then
+          pure finalSt.result
+        else
+          (fun hasY => if !hasY then some false else none) <$>
+            OracleComp.interpret ProbOracleComp.query
+              (queryBit (encCaiOracleQuery (caiQueryY inp finalSt.sideZ)))) := by
+    realize_ppt [caiQueryY]
+  refine hprog.congr fun x _ _ _ => congrArg (fun prog => ProbOracleComp.runWith _ prog _) ?_
   dsimp only [caiProgram]
   rw [OracleComp.interpret_bind]
   congr 1
   funext st
-  dsimp only [step4Fn]
   split_ifs <;> simp only [OracleComp.interpret_pure, OracleComp.interpret_map]
 
 private noncomputable def caiCoinPoly (p q : Polynomial ℕ) : Polynomial ℕ :=

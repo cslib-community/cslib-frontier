@@ -22,6 +22,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Concrete query-bounded RO-KDF bounds and candidate-scan sharpness attacks
@@ -345,11 +346,8 @@ private theorem candScan_idealHit_toReal_le {S T : Type}
     rw [hset]
     simpa [List.length_map] using
       Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le (cands.map table)
-  have htop : (cands.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / (Fintype.card T : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.div_ne_top ENNReal.one_ne_top (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-  have hmono := ENNReal.toReal_mono htop hle_enn
-  simpa [ENNReal.toReal_mul, ENNReal.toReal_inv, div_eq_mul_inv] using hmono
+  ennreal_to_real at hle_enn
+  simpa [div_eq_mul_inv] using hle_enn
 
 private theorem roRealOutput_candScan_apply_true {X S T : Type}
     [Fintype S] [DecidableEq S] [Fintype T] [Nonempty T] [DecidableEq T]
@@ -435,15 +433,14 @@ private theorem roAdvantage_candScan_eq_sum {X S T : Type}
     split_ifs
     · exact PMF.coe_le_one _ _
     · exact le_rfl
+  ennreal_to_real at hge
   rw [roAdvantage, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    abs_of_nonneg (sub_nonneg.mpr (ENNReal.toReal_mono (PMF.apply_ne_top _ _) hge)),
-    hreal, hideal, ENNReal.toReal_sum (fun _ _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-      (by split_ifs <;> [exact ENNReal.one_ne_top; exact PMF.apply_ne_top _ _])),
-    ENNReal.toReal_sum (fun _ _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-      (PMF.apply_ne_top _ _)), ← Finset.sum_sub_distrib]
+    abs_of_nonneg (sub_nonneg.mpr hge), hreal, hideal]
+  ennreal_to_real
+  rw [← Finset.sum_sub_distrib]
   refine Finset.sum_congr rfl fun s _ => ?_
   by_cases hs : s ∈ cands (info s)
-  · simp [hs, ENNReal.toReal_mul, mul_sub]
+  · simp [hs, mul_sub]
   · simp [hs]
 
 /-- **Sharpness lower bound for `candScanWordDistinguisher`**: if `candWords n (encX n x)` encodes

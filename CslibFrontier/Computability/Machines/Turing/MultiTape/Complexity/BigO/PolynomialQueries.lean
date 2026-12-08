@@ -13,6 +13,7 @@ import CslibFrontier.Computability.GenericRAM.Native.Certificate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Polynomially many queries with a common running-time factor
@@ -100,8 +101,7 @@ theorem exists_map_queries_bound {queries : α → List β}
     intro q hq
     have := length_le_encList_of_mem eq hq
     have := h x q hq
-    simp only [length_encProd, size, bytes]
-    omega
+    enc_len [size, bytes]
   have hout (x : α) : (encList eo ((queries x).map answer)).length ≤
       (queries x).length * (2 * L x + 1) := by
     simpa only [List.length_map] using length_encList_le eo ((queries x).map answer)
@@ -148,8 +148,7 @@ theorem exists_mapRange {ι γ δ : Type} {encIn : ι ↪ List Bool}
   have hSf_mem (x : ι) (q : γ × ℕ) (hqm : q ∈ queries x) : Sf q ≤ Q x := by
     obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hqm
     have hi_lt := List.mem_range.mp hi
-    have hlen : (encProd encC encUnary (ctx x, i)).length ≤ L_el x := by
-      simp only [length_encProd, encUnary_apply, List.length_replicate, L_el]; omega
+    have hlen : (encProd encC encUnary (ctx x, i)).length ≤ L_el x := by enc_len [L_el]
     exact (hSf_le (ctx x, i)).trans
       (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) ds))
   have hcomp := hbound f Tf Sf hcf R Q L
@@ -193,9 +192,7 @@ theorem polynomial_queries {answer : α × β → γ} {queries : α → List β}
   have hquery (x : α) (q : β) (h : q ∈ queries x) :
       (encProd ei eq (x, q)).length + 1 ≤ B x := by
     have := length_le_encList_of_mem eq h
-    simp only [length_encProd]
-    dsimp [B, L, Q]
-    omega
+    enc_len [B, L, Q]
   obtain ⟨c, hc⟩ := ha.length_le
   have hO : PolyBounded L O := by
     refine (by growth_poly : PolyBounded L

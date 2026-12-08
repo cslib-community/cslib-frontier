@@ -101,10 +101,7 @@ theorem IsPPTOn.selectFrom {α β : Type} {input : α ↪ List Bool} {output : �
   have hget : ComputableInPolyTime
       (fun p : α × ℕ => ((values p.1)[p.2]?).getD fallback)
       (encProd input encUnary) output := by
-    simpa only [List.getD_eq_getElem?_getD, Function.comp_def] using
-      (ComputableInPolyTime.listGetD (encA := output) fallback).comp
-        ((hvalues.comp (ComputableInPolyTime.fst input encUnary)).prod
-          (ComputableInPolyTime.snd input encUnary))
+    polytime
   simpa only [OracleComp.selectFrom, bind_pure_comp, Function.comp_def] using
     (IsPPTOn.selectBest (htest.preprocess ((ComputableInPolyTime.fst input encUnary).prod hget))
       ((ComputableInPolyTime.length_list output).comp hvalues) htrials).map_with hget

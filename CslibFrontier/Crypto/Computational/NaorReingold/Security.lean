@@ -14,10 +14,8 @@ public import CslibFrontier.Crypto.Computational.ElGamal.KDF
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.Memoize
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Hybrid
@@ -524,11 +522,6 @@ theorem isPPT_naorReingoldDescToDDHDistinguisher
       subst result
       exact ⟨hcache, Nat.zero_le _, Nat.le_add_right _ _⟩
   dsimp only [ddhCallerEncoding, runFrontier] at hrun
-  have hrep := IsPPTOn.replicate
-    (count := fun p : F.DDHInput × ℕ => inLen p.1.secParam - (p.2 + 1))
-    (program := fun p : F.DDHInput × ℕ =>
-      F.sampleNaorReingoldExp p.1.secParam p.1.groupParameters)
-    (by realize_ppt) (by realize_ppt)
   realize_ppt [DDHDistinguisher.IsPPT, naorReingoldDescToDDHDistinguisher]
 
 private theorem isOraclePPTOn_adversary_encDesc {F : PrimeOrderGroupFamily}

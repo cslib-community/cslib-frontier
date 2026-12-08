@@ -20,6 +20,7 @@ public import Mathlib.NumberTheory.Harmonic.Defs
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
@@ -1130,13 +1131,8 @@ private theorem tsum_toReal_map_mul {α β : Type*} [Fintype α] (p : PMF α) (g
     (∑' b, ((p.map g) b).toReal * score b) = ∑ a, (p a).toReal * score (g a) := by
   have htsum := PMF.tsum_map_mul p g (fun b => ENNReal.ofReal (score b))
   conv_rhs at htsum => rw [tsum_fintype]
-  have h1 := ENNReal.tsum_toReal_eq (f := fun b => (p.map g) b * ENNReal.ofReal (score b))
-    fun b => ENNReal.mul_ne_top (PMF.apply_ne_top _ b) ENNReal.ofReal_ne_top
-  have h2 := ENNReal.toReal_sum (s := Finset.univ)
-    (f := fun a => p a * ENNReal.ofReal (score (g a)))
-    fun a _ => ENNReal.mul_ne_top (PMF.apply_ne_top p a) ENNReal.ofReal_ne_top
-  simp only [ENNReal.toReal_mul, ENNReal.toReal_ofReal (hscore _)] at h1 h2
-  exact h1.symm.trans ((congrArg ENNReal.toReal htsum).trans h2)
+  ennreal_to_real at htsum
+  exact htsum
 
 private noncomputable def bnXSeq {m : ℕ} (d : ℕ) (c : Fin m → ℝ) :
     (Fin m → ℝ) → List (Finset (Fin m)) → List (Fin m → ℝ)

@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Polynomial.Roots
 
@@ -195,21 +196,13 @@ private theorem curveMergerDist_sum_finset {F : Type*} [Field F] [Fintype F] [De
       ∑ x : Fin Λ → Fin n → F, (μ x).toReal *
         ((#{t : F | lagrangeCurveMerger nodes x t = y} : ℝ) / Fintype.card F) := fun y => by
     dsimp only [curveMergerDist]
-    rw [PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum (fun x _ =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))]
+    rw [bind_apply_toReal]
     refine sum_congr rfl fun x _ => ?_
-    rw [ENNReal.toReal_mul]
     congr 1
-    rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum (fun t _ => by
-      split_ifs <;> simp only [PMF.apply_ne_top, ENNReal.zero_ne_top, ne_eq, not_false_eq_true])]
-    calc _ = ∑ t : F, if lagrangeCurveMerger nodes x t = y then (Fintype.card F : ℝ)⁻¹ else 0 := by
-          refine sum_congr rfl fun t _ => ?_
-          by_cases ht : lagrangeCurveMerger nodes x t = y
-          · rw [ite_eq_left ht.symm, ite_eq_left ht, PMF.uniformOfFintype_apply,
-              ENNReal.toReal_inv, ENNReal.toReal_natCast]
-          · rw [ite_eq_right (Ne.symm ht), ite_eq_right ht, ENNReal.toReal_zero]
-      _ = (#{t : F | lagrangeCurveMerger nodes x t = y} : ℝ) / Fintype.card F := by
-          rw [← sum_filter, sum_const, nsmul_eq_mul, div_eq_mul_inv]
+    rw [PMF.map_apply, tsum_fintype]
+    simp only [← Finset.sum_filter, PMF.uniformOfFintype_apply]
+    ennreal_to_real
+    simp only [sum_const, nsmul_eq_mul, div_eq_mul_inv, eq_comm]
   rw [sum_congr rfl fun y _ => hout_y y, Finset.sum_comm]
   refine sum_congr rfl fun x _ => ?_
   rw [← mul_sum, ← sum_div]
@@ -228,14 +221,9 @@ private theorem sum_filter_map_toReal {α β : Type*} [Fintype α] [DecidableEq 
   classical
   have hmap : ∀ z : β, ((μ.map f) z).toReal =
       ∑ x ∈ univ.filter (fun x => f x = z), (μ x).toReal := fun z => by
-    rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum (fun x _ => by
-      split_ifs <;> simp only [PMF.apply_ne_top, ENNReal.zero_ne_top, ne_eq, not_false_eq_true])]
-    calc _ = ∑ x : α, if f x = z then (μ x).toReal else 0 := by
-          refine sum_congr rfl fun x _ => ?_
-          by_cases hx : f x = z
-          · rw [ite_eq_left hx.symm, ite_eq_left hx]
-          · rw [ite_eq_right (Ne.symm hx), ite_eq_right hx, ENNReal.toReal_zero]
-      _ = ∑ x ∈ univ.filter (fun x => f x = z), (μ x).toReal := (sum_filter _ _).symm
+    rw [PMF.map_apply, tsum_fintype]
+    simp only [eq_comm (a := z), ← Finset.sum_filter]
+    ennreal_to_real
   rw [sum_congr rfl fun z _ => hmap z, ← Finset.sum_biUnion (fun z₁ _ z₂ _ hne =>
     Finset.disjoint_left.mpr fun x h1 h2 =>
       hne ((mem_filter.mp h1).2.symm.trans (mem_filter.mp h2).2))]
@@ -385,29 +373,16 @@ private theorem curveMergerExtractor_expect_bool
         ((#{p : F × Seed | ext (lagrangeCurveMerger nodes x p.1) p.2 = y} : ℝ) /
           Fintype.card (F × Seed)) := fun y => by
     dsimp only [D, curveMergerDist]
-    rw [PMF.bind_bind, PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum (fun x _ =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))]
+    rw [PMF.bind_bind, bind_apply_toReal]
     refine sum_congr rfl fun x _ => ?_
-    rw [ENNReal.toReal_mul]
     congr 1
-    rw [PMF.bind_map, PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum (fun t _ =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))]
-    simp only [Function.comp_apply]
-    calc _ = ∑ t : F, ∑ s : Seed, if ext (lagrangeCurveMerger nodes x t) s = y then
-            (Fintype.card (F × Seed) : ℝ)⁻¹ else 0 := by
-          refine sum_congr rfl fun t _ => ?_
-          rw [ENNReal.toReal_mul, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-            ENNReal.toReal_natCast, PMF.map_apply, tsum_fintype, ENNReal.toReal_sum (fun s _ => by
-              split_ifs <;> simp only [PMF.apply_ne_top, ENNReal.zero_ne_top, ne_eq,
-                not_false_eq_true]), mul_sum]
-          refine sum_congr rfl fun s _ => ?_
-          by_cases hs : ext (lagrangeCurveMerger nodes x t) s = y
-          · rw [ite_eq_left hs.symm, ite_eq_left hs, PMF.uniformOfFintype_apply,
-              ENNReal.toReal_inv, ENNReal.toReal_natCast, Fintype.card_prod, Nat.cast_mul, mul_inv]
-          · rw [ite_eq_right (Ne.symm hs), ite_eq_right hs, ENNReal.toReal_zero, mul_zero]
-      _ = (#{p : F × Seed | ext (lagrangeCurveMerger nodes x p.1) p.2 = y} : ℝ) /
-            Fintype.card (F × Seed) := by
-          rw [← Fintype.sum_prod_type', ← sum_filter, sum_const, nsmul_eq_mul, div_eq_mul_inv]
+    rw [PMF.bind_map, PMF.bind_apply, tsum_fintype]
+    simp only [Function.comp_apply, PMF.uniformOfFintype_apply, PMF.map_apply, tsum_fintype,
+      ← Finset.sum_filter]
+    ennreal_to_real
+    simp only [mul_sum, Fintype.card_prod, Nat.cast_mul, sum_filter, mul_ite, mul_zero,
+      ← mul_inv, eq_comm]
+    rw [← Fintype.sum_prod_type', ← sum_filter, sum_const, nsmul_eq_mul, div_eq_mul_inv]
   rw [sum_congr rfl fun y _ => by rw [hD_eq y, sum_mul], Finset.sum_comm]
   refine sum_congr rfl fun x _ => ?_
   simp only [mul_assoc, ← mul_sum]

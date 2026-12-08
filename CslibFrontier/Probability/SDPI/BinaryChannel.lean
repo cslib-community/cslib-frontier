@@ -179,10 +179,7 @@ lemma noisyBitChannel_apply_toReal (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1)
 private lemma bind_noisyBitChannel_true_toReal (p : PMF Bool)
     (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) :
     (p.bind (noisyBitChannel ρ hρ) true).toReal = (1 - ρ) / 2 + ρ * (p true).toReal := by
-  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool,
-    ENNReal.toReal_add (ENNReal.mul_ne_top (p.apply_ne_top _) (PMF.apply_ne_top _ _))
-      (ENNReal.mul_ne_top (p.apply_ne_top _) (PMF.apply_ne_top _ _)),
-    ENNReal.toReal_mul, ENNReal.toReal_mul, noisyBitChannel_apply_toReal,
+  rw [bind_apply_toReal, Fintype.sum_bool, noisyBitChannel_apply_toReal,
     noisyBitChannel_apply_toReal, toReal_false_eq_one_sub]
   simp only [↓reduceIte, Bool.true_eq_false]
   ring
@@ -213,10 +210,7 @@ private lemma map_snd_true_toReal_eq_sum [Fintype υ] (ν : PMF (υ × Bool)) :
       ∑ u : υ, (ν.map Prod.fst u).toReal * (conditionalSnd ν u true).toReal := by
   conv_lhs => rw [← bind_conditionalSnd ν, PMF.map_bind]
   simp only [PMF.map_comp, Function.comp_def, show (fun x : Bool => x) = id from rfl, PMF.map_id,
-    PMF.bind_apply, tsum_fintype]
-  rw [ENNReal.toReal_sum fun u _ =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  exact Finset.sum_congr rfl fun _ _ => ENNReal.toReal_mul
+    bind_apply_toReal]
 
 /-- When the `Bool` marginal takes value `0` or `1`, every supported conditional equals it. -/
 private lemma conditionalSnd_true_eq_of_boundary [Finite υ] (ν : PMF (υ × Bool))

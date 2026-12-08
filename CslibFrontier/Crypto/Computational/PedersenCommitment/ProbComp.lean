@@ -76,6 +76,7 @@ continuation by at most `1 / 2 ^ n`. Combining this with the exact hiding and bi
   `Cslib.Crypto.PrimeOrderGroupFamily.length_opening_pedersenCommitProb_le`: support correctness
   and opening-length bound.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_pedersenHidingProbForKey_le_of_ne_zero`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_pedersenHidingProbGame_hidingGame_le`,
   `Cslib.Crypto.PrimeOrderGroupFamily.advantage_pedersenHidingProbGame_le`,
   `Cslib.Crypto.PrimeOrderGroupFamily.negligible_advantage_pedersenHidingProbGame`: concrete and
   asymptotic hiding for `pedersenHidingProbForKey` and `pedersenHidingProbGame`.
@@ -247,7 +248,7 @@ theorem advantage_bind_pedersenKeyDistProb_le (setup : ℕ → PMF F.Desc) (n : 
 
 /-- Chosen-message hiding at a fixed Pedersen key `key` when the challenger samples the challenge
 commitment using `F.pedersenCommitProb n key msg` instead of the ideal `commitDist`. -/
-noncomputable def pedersenHidingProbForKey (key : F.PedersenKey)
+@[expose] noncomputable def pedersenHidingProbForKey (key : F.PedersenKey)
     (adversary : Encryption.WordAdversary) (bit : Bool) (n : ℕ) : Game := do
   let ⟨⟨m₀, m₁⟩, state⟩ ← ProbComp.eval (adversary.choose n (F.pedersenScheme.encodeKey key))
   let msg :=
@@ -299,7 +300,9 @@ noncomputable def pedersenHidingProbGame (setup : ℕ → PMF F.Desc)
   let key ← F.pedersenKeyDistProb setup n
   F.pedersenHidingProbForKey key adversary bit n
 
-private theorem advantage_pedersenHidingProbGame_hidingGame_le (setup : ℕ → PMF F.Desc)
+/-- Bounded fair-coin key and commitment sampling places `pedersenHidingProbGame` within
+`2 / 2 ^ n` of ideal `pedersenScheme.hidingGame (F.pedersenKeyDist setup)`. -/
+theorem advantage_pedersenHidingProbGame_hidingGame_le (setup : ℕ → PMF F.Desc)
     (adversary : Encryption.WordAdversary) (bit : Bool) (n : ℕ) :
     Game.advantage (F.pedersenHidingProbGame setup adversary bit n)
       (F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) adversary bit n) ≤ 2 / 2 ^ n := by

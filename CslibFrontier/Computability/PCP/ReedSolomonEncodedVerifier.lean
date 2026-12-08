@@ -13,8 +13,6 @@ public import CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.PolyTime.BinaryField
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Foundations.Data.Hamming
@@ -22,6 +20,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The assembled encoded additive Reed–Solomon verifier
@@ -380,7 +379,6 @@ private theorem eval_run_reedSolomonEncodedOracleCheck_of_split
   cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true,
     uniformLabel, PMF.bind_map] <;> rfl
 
-open ComputableInPolyTime in
 private theorem isOraclePPTOn_checkEncodedPath {γ : Type} {input : γ ↪ List Bool}
     {width : γ → ℕ} {table : γ → List (List (List Bool))} {path : γ → ReedSolomonEncodedPath}
     (hwidth : ComputableInPolyTime width input encUnary)
@@ -401,12 +399,11 @@ theorem isOraclePPTOn_reedSolomonEncodedOracleCheck {γ : Type} {input : γ ↪ 
     (hparent : ComputableInPolyTime parent input (encList encBits)) :
     IsOraclePPTOn input encBool
       (fun x => reedSolomonEncodedOracleCheck (width x) (table x) (parent x)) := by
-  unfold reedSolomonEncodedOracleCheck
-  refine IsOraclePPTOn.bind_with
-    (isPPTOn_sampleReedSolomonEncodedPath hwidth htable hparent).isOraclePPTOn ?_
-  have hinput := ComputableInPolyTime.fst input ReedSolomonEncodedPath.enc
-  exact isOraclePPTOn_checkEncodedPath (hwidth.comp hinput) (htable.comp hinput)
-    (ComputableInPolyTime.snd input ReedSolomonEncodedPath.enc)
+  have _ := isPPTOn_sampleReedSolomonEncodedPath hwidth htable hparent
+  have _ : IsOraclePPTOn (encProd input ReedSolomonEncodedPath.enc) encBool
+      (fun p => checkEncodedPath (width p.1) (table p.1) p.2) :=
+    isOraclePPTOn_checkEncodedPath (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [reedSolomonEncodedOracleCheck]
 
 /-- The fixed-tape verifier is strict oracle PPT in the prepared unary width, table, framed
 root basis and tape. The certificate permits arbitrary encodings and tape lengths. -/
@@ -422,7 +419,6 @@ theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTape {γ : Type} {input : �
   isOraclePPTOn_checkEncodedPath hwidth htable
     (computableInPolyTime_replayReedSolomonEncodedPath hwidth htable hparent htape).fst'
 
-open ComputableInPolyTime in
 private theorem isOraclePPTOn_checkEncodedOnTapeWithTransform {Op γ : Type}
     [DecidableEq Op] [Finite Op] {input : γ ↪ List Bool} (inputChannel proofChannel : Op)
     {width : γ → ℕ} {table : γ → List (List (List Bool))} {parent : γ → List (List Bool)}
@@ -437,26 +433,13 @@ private theorem isOraclePPTOn_checkEncodedOnTapeWithTransform {Op γ : Type}
       (transform x address value).length ≤ width x) :
     IsOraclePPTOn input encBool (fun x => checkEncodedOnTapeWithTransform
       inputChannel proofChannel (width x) (table x) (parent x) (tape x) (transform x)) := by
-  let request := encProd encBool encBits
-  let call := encProd input request
-  have hquery := snd input request
-  have hlimit := hwidth.comp (fst input request)
-  have hpayload := hquery.snd'
-  have hargs := (((fst input request).prod hpayload).comp (fst call encBits)).prod
-    (snd call encBits)
-  have hread := IsOraclePPTOn.cond hquery.fst'
-    (IsOraclePPTOn.query_take proofChannel hpayload hlimit)
-    ((IsOraclePPTOn.query_take inputChannel hpayload hlimit).map_with
-      (f := fun (p : γ × (Bool × List Bool)) value => transform p.1 p.2.2 value)
-      (htransform.comp hargs))
-  have hread' : IsOraclePPTOn call encBits (fun p =>
-      routedReedSolomonReply inputChannel proofChannel (width p.1) (transform p.1) p.2) :=
-    hread.of_eq (fun ⟨x, tag, payload⟩ => by cases tag <;> rfl)
+  have hread' : IsOraclePPTOn (encProd input (encProd encBool encBits)) encBits (fun p =>
+      routedReedSolomonReply inputChannel proofChannel (width p.1) (transform p.1) p.2) := by
+    realize_ppt [routedReedSolomonReply]
   have hprogram := isOraclePPTOn_reedSolomonEncodedOracleCheckOnTape hwidth htable hparent htape
   refine (hprogram.interpret_preprocess_open' (operationEncoding := encBool)
     (handler := fun x => routedReedSolomonReply inputChannel proofChannel (width x) (transform x))
-    (prepare := id) (resources := fun x _ => width x) id' hread'
-    (hwidth.comp (fst input encBits)) ?_).of_eq ?_
+    (prepare := id) (resources := fun x _ => width x) .id' hread' (by realize_ppt) ?_).of_eq ?_
   · rintro x ⟨tag, address⟩ value hvalue
     cases tag
     · simp only [routedReedSolomonReply, Bool.false_eq_true, ite_false] at hvalue
@@ -484,7 +467,6 @@ theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeWithChannels {Op γ : T
   isOraclePPTOn_checkEncodedOnTapeWithTransform inputChannel proofChannel
     hwidth htable hparent htape (.snd _ _) (fun _ _ _ h => h)
 
-open ComputableInPolyTime in
 /-- The shifted checker is strict oracle PPT in the unary width, table, framed basis, tape and
 binary exponent. The bound holds for arbitrary supplied tables and replies. -/
 theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeShifted {Op γ : Type}
@@ -498,17 +480,18 @@ theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeShifted {Op γ : Type}
     (hexponent : ComputableInPolyTime exponent input encNat) :
     IsOraclePPTOn input encBool (fun x => reedSolomonEncodedOracleCheckOnTapeShifted
       inputChannel proofChannel (width x) (table x) (parent x) (tape x) (exponent x)) := by
-  let payload := encProd input encBits
-  have hinput := (fst input encBits).comp (fst payload encBits)
-  have htable' := htable.comp hinput
-  have hpower := BinaryField.powerWordBinary_polyTime htable' (fst payload encBits).snd'
-    (hexponent.comp hinput)
-  have hmul := BinaryField.computableInPolyTime_fieldMul' htable' hpower (snd payload encBits)
+  have _ : ComputableInPolyTime (fun p : List (List (List Bool)) × List Bool × ℕ =>
+      BinaryField.powerWordBinary p.1 p.2.1 p.2.2)
+      (encProd BinaryField.encTable (encProd encBits encNat)) encBits :=
+    BinaryField.powerWordBinary_polyTime (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have _ : ComputableInPolyTime (fun p : List (List (List Bool)) × List Bool × List Bool =>
+      BinaryField.fieldMul p.1 p.2.1 p.2.2)
+      (encProd BinaryField.encTable (encProd encBits encBits)) encBits :=
+    BinaryField.computableInPolyTime_fieldMul' (by realize_ppt) (by realize_ppt) (by realize_ppt)
   exact isOraclePPTOn_checkEncodedOnTapeWithTransform inputChannel proofChannel
-    hwidth htable hparent htape (hmul.bitsTakeWithInput (hwidth.comp hinput))
+    hwidth htable hparent htape (by realize_ppt [powerShiftWord])
     (fun _ _ _ _ => List.length_take_le _ _)
 
-open ComputableInPolyTime in
 /-- The paired checker is strict oracle PPT in the same prepared inputs as the shifted check. -/
 theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapePaired {Op γ : Type}
     [DecidableEq Op] [Finite Op] {input : γ ↪ List Bool}
@@ -522,13 +505,11 @@ theorem isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapePaired {Op γ : Type}
     (hexponent : ComputableInPolyTime exponent input encNat) :
     IsOraclePPTOn input encBool (fun x => reedSolomonEncodedOracleCheckOnTapePaired inputChannel
       proofChannel shiftedProofChannel (width x) (table x) (parent x) (tape x) (exponent x)) := by
-  unfold reedSolomonEncodedOracleCheckOnTapePaired
-  refine IsOraclePPTOn.bind_with
-    (isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeWithChannels inputChannel proofChannel
-      hwidth htable hparent htape) ?_
-  exact IsOraclePPTOn.cond (snd input encBool)
-    ((isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeShifted inputChannel shiftedProofChannel
-      hwidth htable hparent htape hexponent).preprocess (fst input encBool)) (by fun_prop)
+  have _ := isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeWithChannels inputChannel proofChannel
+    hwidth htable hparent htape
+  have _ := isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapeShifted inputChannel
+    shiftedProofChannel hwidth htable hparent htape hexponent
+  realize_ppt [reedSolomonEncodedOracleCheckOnTapePaired]
 
 /-- Explicit binary modulus coefficients and ordered evaluation-domain basis words. -/
 structure ReedSolomonModulusInput where
@@ -558,13 +539,9 @@ theorem verify_modulusBits {w : ℕ} (hw : w ≠ 0) (basisWords : List (List Boo
 /-- The verifier is strict oracle PPT on binary modulus and basis words. The
 machine computes the power-basis table directly from the explicit coefficients. -/
 theorem isOraclePPTOn_verify : IsOraclePPTOn enc encBool verify := by
-  unfold verify
-  have hmodulus : ComputableInPolyTime modulus enc encBits := by fun_prop
-  have hbasis : ComputableInPolyTime basisWords enc (encList encBits) := by fun_prop
-  exact isOraclePPTOn_reedSolomonEncodedOracleCheck
-    (ComputableInPolyTime.unary_sub' (ComputableInPolyTime.length_bits.comp hmodulus)
-      (ComputableInPolyTime.const 1))
-    (BinaryField.computableInPolyTime_powerMulTable.comp hmodulus) hbasis
+  have _ := BinaryField.computableInPolyTime_powerMulTable
+  exact isOraclePPTOn_reedSolomonEncodedOracleCheck (by realize_ppt) (by realize_ppt)
+    (by realize_ppt)
 
 end ReedSolomonModulusInput
 

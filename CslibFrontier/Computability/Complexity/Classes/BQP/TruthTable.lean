@@ -109,9 +109,9 @@ are padding. On arbitrary basis strings the same total decoder defines the oracl
 address into the appended register. -/
 noncomputable def queryLayer (D : TruthTableCircuitDescription)
     (h : D.queryCount * D.queryWidth ≤ D.width) (A : Set (List Bool)) :
-    PlacedGate (D.width + D.queryCount) := by
-  classical
-  exact xorQuery (fun z i => decide (D.queryWord h z i ∈ A))
+    PlacedGate (D.width + D.queryCount) :=
+  open scoped Classical in
+  xorQuery (fun z i => decide (D.queryWord h z i ∈ A))
     (Function.Embedding.refl _)
 
 /-- On every basis state the layer preserves the original wires and XORs the oracle's

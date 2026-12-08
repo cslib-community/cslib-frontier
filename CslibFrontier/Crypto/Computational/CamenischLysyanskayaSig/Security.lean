@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
@@ -625,11 +626,9 @@ theorem sq_succProbability_discreteLogGame_le_lrsw (P : DecodablePairingGroupFam
     (κ := 0) fun d _ => by
       have hsq := sq_dlog_fixed_le_lrsw_fixed P n d dlogAdv
       dsimp only at hsq
-      rw [← sq] at hsq
-      have hcoe := ENNReal.toReal_mono (PMF.apply_ne_top _ true) hsq
-      simp only [ENNReal.toReal_pow, Game.succProbability, zero_mul, sub_zero,
-        ENNReal.coe_toNNReal_eq_toReal] at hcoe ⊢
-      exact hcoe
+      ennreal_to_real at hsq
+      simpa only [sq, Game.succProbability, zero_mul, sub_zero,
+        ENNReal.coe_toNNReal_eq_toReal] using hsq
   rw [← NNReal.coe_le_coe, NNReal.coe_pow]
   simpa only [zero_mul, sub_zero, PrimeOrderGroupFamily.discreteLogGame, lrswGame,
     pmf_norm, dlogFixed] using hbind

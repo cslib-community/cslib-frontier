@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.NotCost
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.Inversion.Markov
-import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Parallel
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Replication
@@ -162,21 +161,6 @@ private theorem depth_andGate : andGate.depth = 1 := rfl
 private theorem depth_orGate : orGate.depth = 1 := rfl
 private theorem depth_maxMin : maxMin.depth = 1 := rfl
 
-private theorem depth_parallel_le {n m p q : ℕ}
-    (c : Circuit signature n m) (d : Circuit signature p q) :
-    (c.parallel d).depth ≤ max c.depth d.depth := by
-  refine (Circuit.depth_append_le _ _).trans (max_le_max ?_ ?_)
-  · exact (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, Nat.add_zero])
-  · exact (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, Nat.add_zero])
-
-private theorem depth_comp_wiring_le {n m p : ℕ} (c : Circuit signature m p)
-    (s : Fin m → Fin n) : (c.comp (Circuit.wiring signature s)).depth ≤ c.depth :=
-  (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, Nat.add_zero])
-
-private theorem depth_wiring_comp_le {n m p : ℕ} (s : Fin p → Fin m)
-    (c : Circuit signature n m) : ((Circuit.wiring signature s).comp c).depth ≤ c.depth :=
-  (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, Nat.zero_add])
-
 private theorem cost_wiring_replicate_wiring {n m r a b : ℕ}
     (sOut : Fin b → Fin (r * m)) (c : Circuit signature n m) (sIn : Fin (r * n) → Fin a)
     (f : Op → ℕ) :
@@ -190,9 +174,8 @@ private theorem cost_wiring_replicate_wiring {n m r a b : ℕ}
 private theorem depth_wiring_replicate_wiring_le {n m r a b : ℕ}
     (sOut : Fin b → Fin (r * m)) (c : Circuit signature n m) (sIn : Fin (r * n) → Fin a) :
     ((Circuit.wiring signature sOut).comp
-      ((c.replicate r).comp (Circuit.wiring signature sIn))).depth ≤ c.depth :=
-  (depth_wiring_comp_le _ _).trans
-    ((depth_comp_wiring_le _ _).trans (Circuit.depth_replicate_le _ _))
+      ((c.replicate r).comp (Circuit.wiring signature sIn))).depth ≤ c.depth := by
+  circuit_bound
 
 private def constPair (n : ℕ) : Circuit signature n (n + 2) :=
   (Circuit.id signature n).append
@@ -208,12 +191,7 @@ private theorem cost_constPair (n : ℕ) (cost : Op → ℕ) :
     Circuit.cost_program_wiring, cost_constGate, Nat.zero_add]
 
 private theorem depth_constPair_le (n : ℕ) : (constPair n).depth ≤ 1 := by
-  unfold constPair
-  refine (Circuit.depth_append_le _ _).trans (max_le ?_ ?_)
-  · simp [Circuit.id]
-  · refine (Circuit.depth_append_le _ _).trans (max_le ?_ ?_)
-    · exact (depth_comp_wiring_le _ _).trans (by rw [depth_constGate])
-    · exact (depth_comp_wiring_le _ _).trans (by rw [depth_constGate])
+  circuit_bound [constPair, Circuit.id, depth_constGate]
 
 private theorem eval_constPair_left (n : ℕ) (x : BitString n) (i : Fin n) :
     (constPair n).eval interpretation x (Fin.castAdd 2 i) = x i := by
@@ -300,21 +278,14 @@ private theorem orTree_spec (m : ℕ) :
         omega
       · erw [Circuit.cost_program_comp, Circuit.cost_program_append, Circuit.cost_program_comp,
           Circuit.cost_program_comp, Circuit.cost_program_wiring, hnL, hnR]
-      · refine (Circuit.depth_comp_le _ _).trans ?_
-        rw [depth_orGate]
-        have hstep := (Circuit.depth_append_le _ _).trans (max_le
-          ((depth_comp_wiring_le (orTree (left - 1))
-            (fun i : Fin (left - 1 + 1) =>
-              (⟨i.val, by have := i.isLt; omega⟩ : Fin (m + 2)))).trans
-            (hdL.trans (Nat.clog_mono_right 2 (show left - 1 + 1 ≤ (m + 2 + 1) / 2 by
-              dsimp only [left] at hleft_ge ⊢; omega))))
-          ((depth_comp_wiring_le (orTree (right - 1))
-            (fun i : Fin (right - 1 + 1) =>
-              (⟨left + i.val, by have := i.isLt; omega⟩ : Fin (m + 2)))).trans
-            (hdR.trans (Nat.clog_mono_right 2 (show right - 1 + 1 ≤ (m + 2 + 1) / 2 by
-              dsimp only [right, left] at hright_ge ⊢; omega)))))
+      · have hL : (orTree (left - 1)).depth ≤ Nat.clog 2 ((m + 2 + 1) / 2) :=
+          hdL.trans (Nat.clog_mono_right 2 (show left - 1 + 1 ≤ (m + 2 + 1) / 2 by
+            dsimp only [left] at hleft_ge ⊢; omega))
+        have hR : (orTree (right - 1)).depth ≤ Nat.clog 2 ((m + 2 + 1) / 2) :=
+          hdR.trans (Nat.clog_mono_right 2 (show right - 1 + 1 ≤ (m + 2 + 1) / 2 by
+            dsimp only [right, left] at hright_ge ⊢; omega))
         have hc := clog_half_le (m := m + 2) (by omega)
-        exact (Nat.add_le_add_left hstep 1).trans (by rw [Nat.add_comm]; exact hc)
+        circuit_bound [depth_orGate, hlr_eq, hrr_eq]
       · intro x
         simp only [Circuit.eval_comp, eval_orGate, Circuit.eval_append]
         have hf0 : (0 : Fin (1 + 1)) = Fin.castAdd 1 (0 : Fin 1) := rfl
@@ -392,10 +363,7 @@ private theorem ksStep_spec (m d : ℕ) :
       · erw [Circuit.cost_program_comp, Circuit.cost_program_wiring]
         rfl
       · exact Circuit.cost_program_wiring _ _
-  · refine Circuit.depth_pi_le _ fun i => ?_
-    split_ifs
-    · exact (depth_comp_wiring_le _ _).trans (by rw [depth_orGate])
-    · simp only [Circuit.depth_wiring, Nat.zero_le]
+  · circuit_bound [ksStep, depth_orGate]
   · intro x i
     rw [ksStep, Circuit.eval_pi]
     by_cases h : d ≤ i.val
@@ -438,7 +406,7 @@ private theorem ksLoop_spec (m r : ℕ) :
     · rw [Circuit.cost_program_comp, Nat.mul_succ]
       omega
     · rw [Circuit.cost_program_comp, hn, hnS]
-    · exact (Circuit.depth_comp_le _ _).trans (by omega)
+    · circuit_bound
     · intro x i
       rw [Circuit.eval_comp, heS]
       apply Bool.eq_iff_iff.2
@@ -514,11 +482,7 @@ private theorem oeMergeLayer_spec (m : ℕ) (hm : 2 ≤ m) :
       Circuit.cost_program_wiring, Circuit.cost_program_comp, Circuit.cost_program_replicate,
       Circuit.cost_program_wiring]
     simp
-  · unfold oeMergeLayer
-    refine (depth_wiring_comp_le _ _).trans ((Circuit.depth_append_le _ _).trans (max_le ?_ ?_))
-    · simp only [Circuit.depth_wiring, Nat.zero_le]
-    · exact (depth_comp_wiring_le _ _).trans
-        ((Circuit.depth_replicate_le _ _).trans (by rw [depth_maxMin]))
+  · circuit_bound [oeMergeLayer, depth_maxMin]
   · intro ev od E O hE hO hEm hOE hEO j
     have hL (k : Fin m) : Fin.append ev od ⟨k.val, by omega⟩ = ev k :=
       Fin.append_left ev od k
@@ -713,11 +677,7 @@ private theorem oeMerge_spec (q : ℕ) :
       change _ = 2 * ((q + 1) * m + 1)
       linarith
     · rw [hcost, hnL, hn]
-    · unfold oeMerge
-      refine (depth_wiring_comp_le _ _).trans ((Circuit.depth_comp_le _ _).trans ?_)
-      exact (Nat.add_le_add hdL
-        ((depth_comp_wiring_le _ _).trans ((depth_parallel_le _ _).trans (max_le hd hd)))).trans
-        (by omega)
+    · circuit_bound [oeMerge, Circuit.parallel]
     · intro a b u v hu hv ha hb j
       simp only [oeMerge, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_parallel,
         Function.comp_apply]
@@ -922,13 +882,8 @@ private theorem sortLevels_spec (q m : ℕ) (hm : m ≤ q) :
         Nat.zero_add, Nat.add_zero]
     · simp only [sortLevels, Circuit.cost_program_comp, Circuit.cost_program_wiring,
         Circuit.cost_program_append, Circuit.id, hn, hnS, Nat.zero_add]
-    · unfold sortLevels
-      refine (depth_wiring_comp_le _ _).trans ((Circuit.depth_comp_le _ _).trans ?_)
-      rw [Finset.sum_range_succ]
-      exact (Nat.add_le_add
-        ((Circuit.depth_append_le _ _).trans
-          (max_le (by simp [Circuit.id]) ((depth_comp_wiring_le _ _).trans hdS))) hd).trans
-        (by omega)
+    · rw [Finset.sum_range_succ]
+      circuit_bound [sortLevels, Circuit.id]
     · intro x ℓ hℓ
       by_cases hlt : ℓ ≤ m
       · have hprev := he x ℓ hlt
@@ -1015,10 +970,7 @@ private theorem downStepCell_spec (ℓ : ℕ) :
     omega
   · simp only [downStepCell, Circuit.cost_program_append, Circuit.cost_program_comp,
       Circuit.cost_program_wiring, hn, Nat.zero_add]
-  · unfold downStepCell
-    exact (Circuit.depth_append_le _ _).trans (max_le
-      ((depth_wiring_comp_le _ _).trans ((depth_comp_wiring_le _ _).trans hd))
-      ((depth_wiring_comp_le _ _).trans ((depth_comp_wiring_le _ _).trans hd)))
+  · circuit_bound [downStepCell]
   · intro inp a b hz ha hb hL hR hZ
     have h2 : 2 ^ (ℓ + 1) = 2 ^ ℓ + 2 ^ ℓ := by rw [pow_succ, Nat.mul_two]
     have hbranch (isRight : Bool) (w : ℕ) (hw : w ≤ 2 ^ ℓ)
@@ -1312,12 +1264,8 @@ private theorem topDownInvert_spec (q m : ℕ) (hm : m ≤ q) :
       omega
     · simp only [topDownInvert, Circuit.cost_program_comp, Circuit.cost_program_append,
         Circuit.cost_program_wiring, hn, hnS, Nat.zero_add]
-    · unfold topDownInvert
-      rw [Finset.sum_range_succ]
-      refine (Circuit.depth_comp_le _ _).trans (Nat.add_le_add hd ?_)
-      exact (Circuit.depth_append_le _ _).trans
-        (max_le (by simp only [Circuit.depth_wiring, Nat.zero_le])
-          ((depth_comp_wiring_le _ _).trans hdS))
+    · rw [Finset.sum_range_succ]
+      circuit_bound [topDownInvert]
     · intro x inp hz hlvls hzm
       simp only [topDownInvert, Circuit.eval_comp]
       apply he x
@@ -1610,13 +1558,9 @@ private theorem stage2Bit_spec {w j : ℕ} (hj : j < Nat.clog 2 w) :
         Nat.zero_add, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
       omega, ?_, ?_⟩
   · have htc := clog_tLen_le hj
-    unfold stage2Bit
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    refine (Nat.add_le_add ((depth_comp_wiring_le _ _).trans
-      (by simpa only [Nat.sub_add_cancel ht] using hdO))
-      (Circuit.depth_pi_le _ fun _ =>
-        (depth_comp_wiring_le _ _).trans (by rw [depth_andGate]))).trans ?_
-    omega
+    have hdO' : (orTree (tLen w j - 1)).depth ≤ Nat.clog 2 (tLen w j) := by
+      simpa only [Nat.sub_add_cancel ht] using hdO
+    circuit_bound [stage2Bit, depth_andGate]
   · intro g a u hu hg ha
     simp only [stage2Bit, Circuit.eval_comp, Circuit.eval_wiring, heO]
     apply Bool.eq_iff_iff.2
@@ -1751,19 +1695,7 @@ private theorem stage2Round_spec {w j : ℕ} (hj : j < Nat.clog 2 w) :
       rw [hsz, hcost, ← hszB, hsB]
       dsimp only [aLen]
       omega, ?_, ?_⟩
-  · unfold stage2Round
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    refine (Nat.add_le_add
-      (Circuit.depth_pi_le _ fun i => by
-        dsimp only
-        split_ifs
-        · exact (depth_comp_wiring_le _ _).trans (by rw [depth_andGate])
-        · simp only [Circuit.depth_wiring, Nat.zero_le])
-      ((Circuit.depth_append_le _ _).trans (max_le
-        (by simp only [Circuit.depth_wiring, Nat.zero_le])
-        ((Circuit.depth_comp_le _ _).trans
-          (show _ ≤ 1 + (Nat.clog 2 w - j) by rw [depth_notGate]; omega))))).trans ?_
-    omega
+  · circuit_bound [stage2Round, depth_andGate, depth_notGate]
   · intro g a u hu hg ha i
     simp only [stage2Round, Circuit.eval_comp, Circuit.eval_pi]
     have hi : i.val / 2 < aLen w (j + 1) := by
@@ -1838,11 +1770,8 @@ private theorem stage2Loop_spec (w r : ℕ) (hr : r ≤ Nat.clog 2 w) :
     · simp only [stage2Loop, Circuit.size_comp, Circuit.size_append, Circuit.size_wiring,
         hs, hsR, Finset.sum_range_succ, Nat.zero_add]
       omega
-    · unfold stage2Loop
-      rw [Finset.sum_range_succ]
-      refine (Circuit.depth_comp_le _ _).trans (Nat.add_le_add hd ?_)
-      exact (Circuit.depth_append_le _ _).trans
-        (max_le (by simp only [Circuit.depth_wiring, Nat.zero_le]) hdR)
+    · rw [Finset.sum_range_succ]
+      circuit_bound [stage2Loop]
     · intro g a u hu hg ha i
       simp only [stage2Loop, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_wiring]
       have hg' : Fin.append g a ∘ Fin.castAdd (aLen w (j + 1)) = g := Fin.append_comp_castAdd g a
@@ -1931,21 +1860,8 @@ private theorem binaryWeightInverter_spec (w : ℕ) (hw : 1 ≤ w) :
         Nat.zero_add, Nat.add_zero]
       rfl
     exact hszL.trans ((congrArg₂ (· + ·) hs2 hks_eq).trans (by rw [hcost, hb2]; omega))
-  · unfold binaryWeightInverter
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    have hdout : (((Circuit.wiring signature fun _ : Fin 1 =>
-        (⟨0, by dsimp [aLen]; omega⟩ : Fin (aLen w 0))).append
-        ((Circuit.wiring signature fun i : Fin (w - 1) =>
-          ⟨w - 1 - 1 - i.val, by omega⟩).comp
-          ((prefixOrKS (w - 1)).comp (Circuit.wiring signature fun i : Fin (w - 1) =>
-            ⟨i.val, by dsimp [aLen]; omega⟩))))).depth ≤ k :=
-      (Circuit.depth_append_le _ _).trans
-        (max_le (by simp only [Circuit.depth_wiring, Nat.zero_le])
-          ((depth_wiring_comp_le _ _).trans ((depth_comp_wiring_le _ _).trans (hdP.trans hclogP))))
-    have hds2 := (depth_comp_wiring_le (stage2Loop w k le_rfl)
-      (Fin.addCases (fun i : Fin (w - 1) => Fin.natAdd 1 i)
-        (fun _ : Fin (aLen w k) => (0 : Fin (1 + (w - 1)))))).trans hd2
-    exact (Nat.add_le_add hdout hds2).trans (by rw [Nat.add_comm]; exact sum_stage2_depth_le k)
+  · have := sum_stage2_depth_le k
+    circuit_bound [binaryWeightInverter]
   · intro g u hu hg
     have hinit : Fin.append (fun _ : Fin 1 => true) g ∘
         Fin.addCases (fun i : Fin (w - 1) => Fin.natAdd 1 i)
@@ -2404,23 +2320,9 @@ theorem windowedInverterBundle_spec {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (h
       rw [cost_bundle binaryCost, binaryCost_const, binaryCost_const, hbS, hbD, hsS, hsD]
       linarith [hsB])
   · rw [windowedInverterBundle, hw_eq]
-    unfold bundleWithWidth
-    refine (depth_wiring_comp_le _ _).trans <| (Circuit.depth_comp_le _ _).trans <|
-      (Nat.add_le_add
-        ((Circuit.depth_append_le _ _).trans
-          (max_le ((depth_comp_wiring_le _ _).trans hdD)
-            (by simp only [Circuit.depth_wiring, Nat.zero_le])))
-        ((Circuit.depth_comp_le _ _).trans <|
-          Nat.add_le_add
-            ((Circuit.depth_append_le _ _).trans
-              (max_le (by simp [Circuit.id]) ((depth_comp_wiring_le _ _).trans hdB)))
-            ((Circuit.depth_comp_le _ _).trans <|
-              Nat.add_le_add
-                ((depth_parallel_le _ _).trans (max_le (by simp [Circuit.id]) hdS))
-                ((depth_wiring_comp_le _ _).trans (depth_constPair_le n))))).trans ?_
-    have hsum := batcher_depth_sum_le p
-    change _ ≤ p ^ 2 + 2 * p + k * (k + 7) / 2 + 1
-    linarith
+    have := depth_constPair_le n
+    have := batcher_depth_sum_le p
+    circuit_bound [bundleWithWidth, Circuit.parallel, Circuit.id]
   · intro x i
     obtain ⟨hPadEval, hS1, _, _, hsRoot⟩ := bundle_stage1_eval ht₁ ht₂ x
     rw [windowedInverterBundle, hw_eq]
@@ -2482,8 +2384,7 @@ theorem windowedInverter_spec {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂ :
   · rcases h0 with ⟨hw, rfl⟩
     refine ⟨by simp [hw, cost_constGate], by simp [cost_constGate],
       by simp [constGate],
-      (depth_wiring_comp_le _ _).trans ((depth_comp_wiring_le _ _).trans
-        (by rw [depth_constGate]; omega)),
+      by circuit_bound [depth_constGate],
       fun x _ hhi i => ?_⟩
     have hx0 : weight x = 0 := by omega
     have hxi : x i = false := by
@@ -2495,8 +2396,7 @@ theorem windowedInverter_spec {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂ :
   · rcases h1 with ⟨hw, rfl⟩
     refine ⟨by simp [hw, cost_constGate], by simp [cost_constGate],
       by simp [constGate],
-      (depth_wiring_comp_le _ _).trans ((depth_comp_wiring_le _ _).trans
-        (by rw [depth_constGate]; omega)),
+      by circuit_bound [depth_constGate],
       fun x hlo _ i => ?_⟩
     have hxn : weight x = t₁ := le_antisymm (weight_le_length x) hlo
     have hxi : x i = true := by

@@ -652,10 +652,8 @@ theorem computableInPolyTime_extractMerkleCollision
       (fun p => merkleInputs H p.1 p.2.1.1 p.2.2.1 p.2.2.2.1) E (encList encBits) := by polytime
   have hinputs₂ : ComputableInPolyTime
       (fun p => merkleInputs H p.1 p.2.1.2 p.2.2.1 p.2.2.2.2) E (encList encBits) := by polytime
-  have hzip := (ComputableInPolyTime.zip encBits encBits).comp (hinputs₁.prod hinputs₂)
-  exact ComputableInPolyTime.optionGetDWithInput
-    (ComputableInPolyTime.findWithInput (test := fun _ p => p.1 != p.2) hzip (by polytime))
-    (.const ([], []))
+  have _ := (ComputableInPolyTime.zip encBits encBits).comp (hinputs₁.prod hinputs₂)
+  polytime [extractMerkleCollision]
 
 end PolyTime
 

@@ -207,7 +207,8 @@ theorem hashThenPRFWord_multiQuery_indistinguishableWithin_of_reduction_within
       (fun n r => ε_prf n (mapPrf n r) + ε_uhf n (mapUhf n r)) := by
   intro n r A hw
   refine (advantage_hashThenPRFWord_le_add_multiQuery valid H F n (hH n)
-    (fun key query hk hq => hk ▸ (hF key query (hk.symm ▸ hq)).le) A).trans ?_
+    (fun key hashKey msg hk hh hv =>
+      hk ▸ (hF key _ (hk.symm ▸ hH n hashKey msg hh hv)).le) A).trans ?_
   exact add_le_add (hPRF n (mapPrf n r) _ (hwithinPrf n r A hw))
     (hUHF n (mapUhf n r) _ (hwithinUhf n r A hw))
 
@@ -253,7 +254,8 @@ theorem hashThenPRFWord_collision_indistinguishableWithin_of_reduction_within
       (fun n r => ε_prf n (mapPrf n r) + ((q n r : ℝ≥0) ^ 2 / 2) * ε_uhf n (mapUhf n r)) := by
   intro n r A hw
   refine (advantage_hashThenPRFWord_le_add_collision valid H F n (hH n)
-    (fun key query hk hq => hk ▸ (hF key query (hk.symm ▸ hq)).le) A (q n r)
+    (fun key hashKey msg hk hh hv =>
+      hk ▸ (hF key _ (hk.symm ▸ hH n hashKey msg hh hv)).le) A (q n r)
     (hq n r A hw)).trans ?_
   refine add_le_add (hPRF n (mapPrf n r) _ (hwithinPrf n r A hw)) ?_
   exact mul_le_mul_of_nonneg_left (hUHF n (mapUhf n r) _ (hwithinUhf n r A hw)) (by positivity)
@@ -308,7 +310,8 @@ theorem hashThenPRFWord_universalHash_indistinguishableWithin_of_reduction_withi
       exact hUHF n)
     (fun _ _ ms hms => length_le_of_mem_support_hashThenPRFWordIdealQueries (hq n r A hw) hms)
   refine (advantage_hashThenPRFWord_le_add_multiQuery valid H F n (hH n)
-    (fun key query hk hq => hk ▸ (hF key query (hk.symm ▸ hq)).le) A).trans ?_
+    (fun key hashKey msg hk hh hv =>
+      hk ▸ (hF key _ (hk.symm ▸ hH n hashKey msg hh hv)).le) A).trans ?_
   exact add_le_add (hPRF n (mapPrf n r) _ (hwithinPrf n r A hw)) hcoll
 
 end PRF

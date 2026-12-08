@@ -426,8 +426,7 @@ theorem directCoreCertificate_le (entry : T → List Bool → List ℕ)
         (encList encNat (entry v.2 bs)).length + 1 ≤ Af Z := by
       have hports := length_le_length_encList encNat v.1
       have hcE' : cE * (ES + 1) ≤ cE * (Z + 1) := Nat.mul_le_mul_left _ (by omega)
-      simp only [length_encProd, encBits_apply, Af] at hvl ⊢
-      omega
+      enc_len [Af] at hvl ⊢
     have hpow : K₃ * ((encProd (encSpecDesc encT) encBits ((v.2, P, ℓ, fl, ζ), bs)).length +
         (encList encNat (entry v.2 bs)).length + 1) ^ K₃ ≤ Uf Z :=
       Nat.mul_le_mul_left K₃ (Nat.pow_le_pow_left hq K₃)

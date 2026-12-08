@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Expect
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Real expectation on closed probabilistic programs
@@ -63,9 +64,8 @@ theorem expectReal_eq_finset_sum {α : Type} (p : ProbComp α) (s : Finset α)
     p.expectReal f = ∑ a ∈ s, (p.eval a).toReal * f a := by
   unfold expectReal
   rw [expect_eq_finset_sum p s hs, expect_eq_finset_sum p s hs]
-  simp only [ENNReal.toReal_sum (fun a _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ a)
-    ENNReal.ofReal_ne_top), ENNReal.toReal_mul, ← Finset.sum_sub_distrib, ← mul_sub,
-    ofReal_sub_ofReal_neg]
+  ennreal_to_real
+  simp only [← Finset.sum_sub_distrib, ← mul_sub, ofReal_sub_ofReal_neg]
 
 /-- Real expectation is the mass-weighted sum of the signed scores. -/
 theorem expectReal_eq_tsum {α : Type} (p : ProbComp α) (f : α → ℝ) :

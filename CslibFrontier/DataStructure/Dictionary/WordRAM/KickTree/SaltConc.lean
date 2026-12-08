@@ -485,11 +485,7 @@ private theorem six_mul_mConc_mul_ell_le_nMax {c n_max : ℕ} (hth : kickThresho
   have hD_le : 4 * Dynamic.logLogFactor n_max ≤ slabScale n_max :=
     (four_mul_le_two_pow_pred (Dynamic.logLogFactor n_max) (by omega)).trans
       (Nat.pow_le_pow_right two_pos (by omega))
-  have hn_L12 : (slabScale n_max) ^ 12 ≤ n_max := by
-    have hF : 1 ≤ SuccinctWhp.numBucketsWhp n_max := Nat.two_pow_pos _
-    calc (slabScale n_max) ^ 12 = 1 * (slabScale n_max) ^ 12 := (Nat.one_mul _).symm
-      _ ≤ SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 := Nat.mul_le_mul_right _ hF
-      _ ≤ n_max := numFac_mul_scale_pow12_le hth
+  have hn_L12 : (slabScale n_max) ^ 12 ≤ n_max := slabScale_pow12_le_nMax hth
   have hpow_le : 6 * (slabScale n_max) ^ 3 ≤ 4 * (slabScale n_max) ^ 12 := by
     have hL_ge : 2 ≤ slabScale n_max := by
       unfold slabScale

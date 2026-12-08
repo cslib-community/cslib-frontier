@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Degrees
+public import Mathlib.Algebra.MvPolynomial.Equiv
 public import Mathlib.Data.Finsupp.Multiset
 import Mathlib.Algebra.MvPolynomial.CommRing
+import Mathlib.Algebra.Polynomial.Degree.Support
 
 /-!
 # Total-degree bounds without nontriviality assumptions, and the degree vector
@@ -33,6 +35,26 @@ monomials of `F` lie in the degree box `Iic (degreeVec F)`.
 public section
 
 namespace MvPolynomial
+
+/-- A univariate polynomial placed in the variable `i` has degree at most its degree in `i`
+and degree zero in every other variable. -/
+theorem degreeOf_toMvPolynomial_le {σ R : Type*} [DecidableEq σ] [CommSemiring R]
+    (p : Polynomial R) (i j : σ) :
+    (p.toMvPolynomial i).degreeOf j ≤ if j = i then p.natDegree else 0 := by
+  rcases subsingleton_or_nontrivial R with hR | hR
+  · let _ := hR
+    rw [Subsingleton.elim (p.toMvPolynomial i) 0, degreeOf_zero]
+    exact Nat.zero_le _
+  let _ := hR
+  conv_lhs => rw [p.as_sum_range_C_mul_X_pow]
+  rw [map_sum]
+  refine (degreeOf_sum_le j _ _).trans <| Finset.sup_le fun k hk => ?_
+  rw [map_mul, map_pow, Polynomial.toMvPolynomial_C, Polynomial.toMvPolynomial_X]
+  refine (degreeOf_C_mul_le _ j _).trans <| (degreeOf_pow_le j _ k).trans ?_
+  rw [degreeOf_X]
+  split_ifs
+  · simpa using Nat.lt_succ_iff.1 (Finset.mem_range.1 hk)
+  · simp
 
 /-- Every formal variable `X i` has total degree at most `1`, without requiring `Nontrivial R`. -/
 theorem totalDegree_X_le {ι R : Type*} [CommSemiring R] (i : ι) :

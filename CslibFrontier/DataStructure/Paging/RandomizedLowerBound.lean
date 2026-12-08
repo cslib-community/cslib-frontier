@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Online.Randomized
 public import CslibFrontier.DataStructure.Paging.Marking
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -511,10 +512,7 @@ private theorem one_le_sum_toReal_tsum {β : Type*} (π : PMF β) (S : Finset α
       _ ≤ ∑' b, π b * ∑ x ∈ S, step b x :=
         Cslib.Probability.PMF.tsum_mul_mono_support π hsum
       _ = _ := by simp only [Finset.mul_sum]
-  have hsum_ne_top : (∑ x ∈ S, ∑' b, π b * step b x) ≠ ⊤ :=
-    ENNReal.sum_ne_top.mpr fun x _ => hterm_ne_top x
-  have hreal := ENNReal.toReal_mono hsum_ne_top hsum_enn
-  rwa [ENNReal.toReal_one, ENNReal.toReal_sum (fun x _ => hterm_ne_top x)] at hreal
+  ennreal_to_real using hsum_enn
 
 /-- Every `BehavioralStrategy (problem α k)` satisfies `ObliviousPagingCost` on any `(k + 1)`-page
 subset `S` from any admissible initial cache `s₀`. -/
@@ -660,13 +658,7 @@ private theorem not_competitive_of_oblivious_cost {k : ℕ} (hk : 0 < k) {s₀ S
   have hbase_nonneg : 0 ≤ (costE reqs₀).toReal := ENNReal.toReal_nonneg
   have honline_ge : (m : ℝ) * (harmonic k : ℝ) ≤ (costE (reqs₀ ++ reqs_p)).toReal := by linarith
   have hbound := hcomp (reqs₀ ++ reqs_p) (ss₀ ++ ss_p) hsched
-  have hrhs_ne_top :
-      c * ((problem α k).scheduleCost s₀ (reqs₀ ++ reqs_p) (ss₀ ++ ss_p) : ℝ≥0∞) + b ≠ ⊤ :=
-    ENNReal.add_ne_top.mpr
-      ⟨ENNReal.mul_ne_top hc_ne_top (ENNReal.natCast_ne_top _), hb⟩
-  have hreal_bound := ENNReal.toReal_mono hrhs_ne_top hbound
-  rw [ENNReal.toReal_add (ENNReal.mul_ne_top hc_ne_top (ENNReal.natCast_ne_top _)) hb,
-    ENNReal.toReal_mul, ENNReal.toReal_natCast] at hreal_bound
+  ennreal_to_real at hbound
   have hexpand : (m : ℝ) * gap = (m : ℝ) * (harmonic k : ℝ) - c.toReal * (m : ℝ) := by
     simp only [gap]; ring
   cast_nlinarith [ENNReal.toReal_nonneg (a := c)]
@@ -1106,10 +1098,7 @@ theorem markingStrategy_not_isCompetitive_lt_two_fin_four {c b : ℝ≥0∞}
     ¬ (markingStrategy (α := Fin 4) 2 (by omega)).IsCompetitiveFrom ({0, 1} : Finset (Fin 4))
         c b := by
   have hc_ne_top : c ≠ ⊤ := ne_top_of_lt hc
-  have hc_real : c.toReal < 2 := by
-    have h2 : (2 : ℝ≥0∞) = ENNReal.ofReal 2 := by norm_num
-    rw [h2] at hc
-    exact (ENNReal.lt_ofReal_iff_toReal_lt hc_ne_top).mp hc
+  have hc_real : c.toReal < 2 := by ennreal_to_real using hc
   set gap : ℝ := 8 - 4 * c.toReal
   have hgap_pos : 0 < gap := by simp only [gap]; linarith
   obtain ⟨m, hm⟩ := exists_nat_gt ((5 * c.toReal + b.toReal) / gap)
@@ -1140,12 +1129,7 @@ theorem markingStrategy_not_isCompetitive_lt_two_fin_four {c b : ℝ≥0∞}
   intro hcomp
   have hbound := hcomp reqs offStates hv
   rw [hmark, hoff_cost] at hbound
-  have hrhs_ne_top : c * ((4 * m + 5 : ℕ) : ℝ≥0∞) + b ≠ ⊤ :=
-    ENNReal.add_ne_top.mpr ⟨ENNReal.mul_ne_top hc_ne_top (ENNReal.natCast_ne_top _), hb⟩
-  have hreal := ENNReal.toReal_mono hrhs_ne_top hbound
-  rw [ENNReal.toReal_ofReal (by positivity),
-    ENNReal.toReal_add (ENNReal.mul_ne_top hc_ne_top (ENNReal.natCast_ne_top _)) hb,
-    ENNReal.toReal_mul, ENNReal.toReal_natCast] at hreal
+  ennreal_to_real at hbound
   simp only [gap] at hm_ineq
   have hc_nonneg : 0 ≤ c.toReal := ENNReal.toReal_nonneg
   have hexpand : ((m : ℝ) + 1) * (8 - 4 * c.toReal) =
