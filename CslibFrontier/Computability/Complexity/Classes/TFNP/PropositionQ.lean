@@ -57,6 +57,8 @@ without oracles; all the proofs below relativize.
 
 ## Main results
 
+* `Cslib.Complexity.NPMVWithOracle.exists_FNPWithOracle`: an `NPMV` function as an `FNP` relation of
+  values with certificates.
 * `Cslib.Complexity.propositionQ_iff_TFNP_subset_FPSearch`: Q holds exactly when
   `TFNP ⊆ FPSearch`, the form of Q used by Egidy, Glaßer and Pleyer [EgidyGlasserPleyer2026].
 * `Cslib.Complexity.propositionQ_iff_NPMV`: Q holds exactly when total `NPMV` functions have
@@ -172,6 +174,47 @@ private theorem computableInPolyTimeWithOracle_ite_nil {d : α → Bool} {f : α
     ComputableInPolyTimeWithOracle A (fun a => if d a then [] else f a) enc encBits :=
   (hd.prod hf).map (g := fun bw : Bool × List Bool => if bw.1 then [] else bw.2) (by fun_prop)
 
+/-- **An `NPMV` function as an `FNP` relation**, relative to every oracle: a value `w` of `R` at
+`x`, framed and followed by a certificate for the membership of `(x, w)` in the graph, is a
+solution of a relation in `FNP`, and every value arises in this way. -/
+theorem NPMVWithOracle.exists_FNPWithOracle {R : List Bool → List Bool → Prop}
+    (hR : R ∈ NPMVWithOracle A encBits) :
+    ∃ T ∈ FNPWithOracle A encBits, (∀ x z, T x z → R x (undelimit z)) ∧
+      ∀ x w, R x w → ∃ z, T x z ∧ undelimit z = w := by
+  obtain ⟨⟨p, hp⟩, hG⟩ := hR
+  obtain ⟨H, ⟨⟨q, hq⟩, VH, hVH, hHV⟩, hHG⟩ := mem_NPWithOracle_iff_exists_FNPWithOracle.1 hG
+  -- The length bound `B` keeps the relation balanced.
+  let B : Polynomial ℕ := 2 * p + 1 + q.comp (2 * Polynomial.X + 1 + p)
+  refine ⟨fun x z => z.length ≤ B.eval x.length ∧ (undelimit z).length ≤ p.eval x.length ∧
+      H (x, undelimit z) (dropDelimited z), ⟨⟨B, fun x z hz => hz.1⟩,
+      fun xz => decide (xz.2.length ≤ B.eval xz.1.length) &&
+        decide ((undelimit xz.2).length ≤ p.eval xz.1.length) &&
+          VH ((xz.1, undelimit xz.2), dropDelimited xz.2), ?_, fun x z => ?_⟩, ?_, ?_⟩
+  · exact (hVH.preprocess (input := encProd encBits encBits)
+      (g := fun xz : List Bool × List Bool => ((xz.1, undelimit xz.2), dropDelimited xz.2))
+      (by fun_prop)).map_with (output := encBool)
+      (g := fun xz b => decide (xz.2.length ≤ B.eval xz.1.length) &&
+        decide ((undelimit xz.2).length ≤ p.eval xz.1.length) && b) (by fun_prop)
+  · simp only [hHV, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+  · intro x z hz
+    have : (x, undelimit z) ∈ searchDomain H := ⟨_, hz.2.2⟩
+    rw [hHG] at this
+    exact this
+  · intro x w hw
+    have : (x, w) ∈ searchDomain H := by rw [hHG]; exact hw
+    obtain ⟨c, hc⟩ := this
+    have hw' := hp x w hw
+    have hc' := hq _ _ hc
+    simp only [encBits, Function.Embedding.refl_apply, length_encProd] at hc' hw'
+    have hmono := q.eval_mono (show 2 * x.length + 1 + w.length ≤
+      2 * x.length + 1 + p.eval x.length by omega)
+    refine ⟨delimit w ++ c, ⟨?_, by simpa [undelimit_delimit_append] using hw',
+      by simpa [undelimit_delimit_append, dropDelimited_delimit_append] using hc⟩,
+      undelimit_delimit_append w c⟩
+    simp only [B, List.length_append, length_delimit, Polynomial.eval_add, Polynomial.eval_mul,
+      Polynomial.eval_ofNat, Polynomial.eval_one, Polynomial.eval_comp, Polynomial.eval_X]
+    omega
+
 /-! ### Certificates that start with the first bit of a solution -/
 
 /-- A certificate for the solution `w`: the first bit of `w` (or `false` for the empty word),
@@ -273,47 +316,14 @@ theorem propositionQ_iff_NPMV :
     PropositionQ A ↔ ∀ R ∈ NPMVWithOracle A encBits, IsTotalSearch R →
       PolyTimeSelectableWithOracle A encBits R := by
   constructor
-  · rintro hQ R ⟨⟨p, hp⟩, hG⟩ htot
-    obtain ⟨H, ⟨⟨q, hq⟩, VH, hVH, hHV⟩, hHG⟩ :=
-      mem_NPWithOracle_iff_exists_FNPWithOracle.1 hG
-    -- A solution `delimit w ++ c` pairs a value `w` with a certificate `c` for `(x, w)`; the
-    -- length bound `B` keeps the relation balanced.
-    let B : Polynomial ℕ := 2 * p + 1 + q.comp (2 * Polynomial.X + 1 + p)
-    let T : List Bool → List Bool → Prop := fun x z =>
-      z.length ≤ B.eval x.length ∧ (undelimit z).length ≤ p.eval x.length ∧
-        H (x, undelimit z) (dropDelimited z)
-    have hHR : ∀ x w c, H (x, w) c → R x w := fun x w c h => by
-      have : (x, w) ∈ searchDomain H := ⟨c, h⟩
-      rw [hHG] at this
-      exact this
-    have hT : T ∈ FNPWithOracle A encBits := by
-      refine ⟨⟨B, fun x z hz => hz.1⟩,
-        fun xz => decide (xz.2.length ≤ B.eval xz.1.length) &&
-          decide ((undelimit xz.2).length ≤ p.eval xz.1.length) &&
-            VH ((xz.1, undelimit xz.2), dropDelimited xz.2), ?_, fun x z => ?_⟩
-      · exact (hVH.preprocess (input := encProd encBits encBits)
-          (g := fun xz : List Bool × List Bool => ((xz.1, undelimit xz.2), dropDelimited xz.2))
-          (by fun_prop)).map_with (output := encBool)
-          (g := fun xz b => decide (xz.2.length ≤ B.eval xz.1.length) &&
-            decide ((undelimit xz.2).length ≤ p.eval xz.1.length) && b) (by fun_prop)
-      · simp only [T, hHV, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
-    have htotT : IsTotalSearch T := fun x => by
+  · rintro hQ R hR htot
+    obtain ⟨T, hT, hTR, hRT⟩ := NPMVWithOracle.exists_FNPWithOracle hR
+    obtain ⟨f, hf, hfT⟩ := hQ.polyTimeSelectable hT fun x => by
       obtain ⟨w, hw⟩ := htot x
-      have : (x, w) ∈ searchDomain H := by rw [hHG]; exact hw
-      obtain ⟨c, hc⟩ := this
-      have hw' := hp x w hw
-      have hc' := hq _ _ hc
-      simp only [encBits, Function.Embedding.refl_apply, length_encProd] at hc' hw'
-      have hmono := q.eval_mono (show 2 * x.length + 1 + w.length ≤
-        2 * x.length + 1 + p.eval x.length by omega)
-      refine ⟨delimit w ++ c, ?_, by simpa [undelimit_delimit_append] using hw',
-        by simpa [undelimit_delimit_append, dropDelimited_delimit_append] using hc⟩
-      simp only [B, List.length_append, length_delimit, Polynomial.eval_add, Polynomial.eval_mul,
-        Polynomial.eval_ofNat, Polynomial.eval_one, Polynomial.eval_comp, Polynomial.eval_X]
-      omega
-    obtain ⟨f, hf, hfT⟩ := hQ.polyTimeSelectable hT htotT
+      obtain ⟨z, hz, -⟩ := hRT x w hw
+      exact ⟨z, hz⟩
     exact ⟨fun x => undelimit (f x), hf.map (g := undelimit) (by fun_prop),
-      fun x => hHR _ _ _ (hfT x).2.2⟩
+      fun x => hTR x _ (hfT x)⟩
   · intro h p V hV hVu
     exact h _ (FNPWithOracle_subset_NPMVWithOracle (verifierSearch_mem_FNPWithOracle hV))
       hVu.isTotalSearch
