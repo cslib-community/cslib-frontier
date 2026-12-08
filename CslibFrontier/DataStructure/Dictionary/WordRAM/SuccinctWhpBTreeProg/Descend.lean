@@ -119,9 +119,8 @@ private theorem realizesBounded_descendStepLayout :
     | exact (by nlinarith : r.wValLane < r.w)
     | (rw [swarRankScalarProg_eq_pure, StateTransitionSpec.clientResult_pure]
        have hrank_le : swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes cur).metaWord) q
-           (sl.nodes cur).keysWord ≤ metaCount (sl.nodes cur).metaWord := by
-         rw [swarRank_eq_count_lt (by omega) hk_cap (hqhi.trans_lt hhi) hkw_cnt hlanes]
-         exact (card_filter_le _ _).trans_eq (card_range _)
+           (sl.nodes cur).keysWord ≤ metaCount (sl.nodes cur).metaWord :=
+         swarRank_le_cnt (by omega) hk_cap (hqhi.trans_lt hhi) hkw_cnt hlanes
        have hprod : swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes cur).metaWord) q
            (sl.nodes cur).keysWord * r.wValLane < r.w := by
          have hle : swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes cur).metaWord) q
