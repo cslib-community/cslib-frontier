@@ -125,9 +125,6 @@ theorem shiftRight_lt_pow_sub {m h a : ℕ} (hle : h ≤ m) (ha : a < 2 ^ m) :
   rw [Nat.shiftRight_eq_div_pow]
   exact Nat.div_lt_of_lt_mul (by rwa [← pow_add, Nat.add_sub_of_le hle])
 
-private theorem fits_mask_of_le {w n : ℕ} (h : n ≤ w) : Fits w (2 ^ n - 1) :=
-  (Nat.sub_lt (Nat.two_pow_pos n) one_pos).trans_le (Nat.pow_le_pow_right two_pos h)
-
 /-- Bit offset `(idx &&& (2 ^ reducedPackShift t w - 1)) * (2 * reducedChunkBits t)` of a packed
 carryless-multiplication table slot fits below the word width `w`. -/
 theorem packSlot_sh_lt {t w idx : ℕ} (h2c : 2 * reducedChunkBits t ≤ w) :
@@ -636,20 +633,6 @@ theorem clmulTabLoop_exec {w tBase t : ℕ}
           (hmasked_lt.trans_le (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ hsub_lt.le)))
           hword hprevWIdx_le)).trans_le hpow_pack
 
-private theorem tableSetup_fits {w base w₀ b b' k : ℕ}
-    (hc_lt : 2 * reducedChunkBits (reducedTrinomialStep w₀ b b') < w)
-    (hfit_space : Fits w (base + space w w₀ b b' k)) :
-    let t := reducedTrinomialStep w₀ b b'
-    let c := reducedChunkBits t
-    let p := reducedPackShift t w
-    Fits w (2 ^ (2 * c)) ∧ Fits w (seedWords w₀ b b' k) ∧
-      Fits w (tabBase base w₀ b b' k) ∧ Fits w c ∧ Fits w (2 ^ c - 1) ∧
-      Fits w p ∧ Fits w (2 ^ p - 1) ∧ Fits w (2 * c) := by
-  intro t c p
-  have hp_le : p ≤ 2 * c := reducedPackShift_le t w
-  exact ⟨by stride_omega, by wram_omega, by wram_omega, by stride_omega, by stride_omega,
-    by stride_omega, by stride_omega, by stride_omega⟩
-
 /-- **Deterministic execution of `initTableCode w w₀ b b' k`**: establishes `TableRep`, preserves
 `reg 0 = base`, and modifies only `[tabBase base w₀ b b' k, base + space w w₀ b b' k)`. -/
 theorem initTableCode_exec {w base w₀ b b' k : ℕ} {x : Data 240}
@@ -666,12 +649,10 @@ theorem initTableCode_exec {w base w₀ b b' k : ℕ} {x : Data 240}
   set p := reducedPackShift t w with hp_def
   set s := seedWords w₀ b b' k with hs
   have hc_lt : 2 * c < w := two_mul_reducedChunkBits_lt_of_fits_space hc hfit_space
-  obtain ⟨hfit_2c, hfit_s, hfit_tBase, hfit_c, hfit_mask_c, hfit_p, hfit_mask_p, hfit_2c_val⟩ :=
-    tableSetup_fits hc_lt hfit_space
-  change Fits w (base + s) at hfit_tBase
-  have hfit_2c_sub : Fits w (2 ^ (2 * c) - 1) := hfit_2c.of_le (Nat.sub_le _ _)
+  have hp_le : p ≤ 2 * c := reducedPackShift_le t w
   have hfit_end : Fits w (tabBase base w₀ b b' k + reducedTableWords t w) := by wram_omega
-  wram_exec [initTableCode, initTableSetupCode, hbase, ← ht, ← hc_def, ← hp_def, ← hs]
+  wram_exec (disch := first | assumption | fits | stride_omega | wram_omega)
+    [initTableCode, initTableSetupCode, hbase, ← ht, ← hc_def, ← hp_def, ← hs]
   wram_call (clmulTabLoop_exec (tBase := tabBase base w₀ b b' k) (t := t) hc_lt hfit_end
     (2 ^ (2 * c)) 0 _ (Nat.zero_add _) rfl (by wram_simp [tabBase, s]) (by wram_simp)
     (by wram_simp [c, t]) (by wram_simp [c, t]) (by wram_simp [c, t]) (by wram_simp)
@@ -786,15 +767,12 @@ theorem resampleCode_execRand {w base w₀ b b' k : ℕ} {x : Data 240}
   set c := reducedChunkBits t
   set L := reducedLimbCount t
   have hfit_end : Fits w (base + 1 + k * L) := by wram_omega
-  have hfit_top : Fits w (base + 1) := by fits
-  have hfit_mtop : Fits w (2 ^ (w₀ - 1) - 1) := fits_mask_of_le (by omega)
-  have hfit_mc : Fits w (2 ^ c - 1) := fits_mask_of_le (by omega)
-  have h1 := resampleSetup1Code_exec hbase hfit_top hfit_mtop
+  have h1 := resampleSetup1Code_exec (w := w) (w₀ := w₀) hbase (by fits) (by fits)
   have hloop1 := randFill_rename_execRand (w := w) (bits := w₀ - 1) (arrBase := base) (len := 1)
     (x := resampleSetup1Data base w₀ x)
     (by wram_simp [resampleSetup1Data]) (by wram_simp [resampleSetup1Data])
     (by wram_simp [resampleSetup1Data]) (by wram_simp [resampleSetup1Data])
-    hfit_top hfit_mtop
+    (by fits) (by fits)
   have hseq12 := ExecRand.seq
     (m₂ := fun z : Data 240 => (fun z2 : Data 6 × ℕ =>
       (z2.1.extend fillMap240 (resampleSetup2Data base w₀ b b' k z), 4 + z2.2)) <$>
@@ -810,10 +788,11 @@ theorem resampleCode_execRand {w base w₀ b b' k : ℕ} {x : Data 240}
         rw [Data.extend_regs_of_eq injective_fillMap240 _ _ Tabulation.regOne 6 rfl, hone1]
         change (resampleSetup1Data base w₀ x).regs 6 = 1; wram_simp [resampleSetup1Data]
       simpa only [bind_assoc, pure_bind, map_eq_bind_pure_comp, Function.comp_def] using
-        (resampleSetup2Code_exec hy4 hfit_end hfit_mc).seqRand <|
+        (resampleSetup2Code_exec hy4 hfit_end
+          (by fits [show reducedChunkBits (reducedTrinomialStep w₀ b b') = c from rfl])).seqRand <|
           randFill_rename_execRand (by wram_simp [resampleSetup2Data])
             (by wram_simp [resampleSetup2Data, L, t]) (by wram_simp [resampleSetup2Data, c, t])
-            (by wram_simp [resampleSetup2Data, hy6]) hfit_end hfit_mc
+            (by wram_simp [resampleSetup2Data, hy6]) hfit_end (by fits)
   simpa only [resampleCode, resampleComp, bind_assoc, pure_bind, map_eq_bind_pure_comp,
     Function.comp_def] using h1.seqRand hseq12
 
@@ -1087,10 +1066,10 @@ private theorem hornerSetupCode_exec {w base w₀ b b' k : ℕ}
       (∀ r : Fin 240, 20 ≤ r.val → y.regs r = x.regs r) ∧
       y.mem = x.mem := by
   intro t c p
-  obtain ⟨hfit_2c, hfit_s, hfit_tBase, hfit_c, hfit_mask_c, hfit_p, hfit_mask_p, hfit_2c_val⟩ :=
-    tableSetup_fits hc_lt hfit_space
   simp only [t, c, p] at *
-  wram_exec [hornerSetupCode, h0, show base + seedWords w₀ b b' k = tabBase base w₀ b b' k from rfl]
+  wram_exec (disch := first | assumption |
+      fits [reducedPackShift_le (reducedTrinomialStep w₀ b b') w] | wram_omega)
+    [hornerSetupCode, h0, show base + seedWords w₀ b b' k = tabBase base w₀ b b' k from rfl]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun r hr => ?_, rfl⟩ <;> wram_simp [h0, t, c, p]
 
 /-- Register invariant preserved across all Stage 3 Horner operations. -/
@@ -1261,14 +1240,13 @@ private theorem innerClmulStep_exec {base w w₀ b b' k r_val acc_val i m : ℕ}
     Nat.xor_lt_two_pow (hprod_lt (i + m) (by omega)) hlo_lt
   have hnew1_lt : x.regs (prodReg (i + m + 1)) ^^^ hi_part < 2 ^ c :=
     Nat.xor_lt_two_pow (hprod_lt (i + m + 1) him1_lt) hhi_lt
-  have hfit_sh : Fits w sh := (packSlot_sh_lt hc_lt.le).trans Nat.lt_two_pow_self
-  have _ : Fits w subIdx := hfit_sh.of_le (Nat.le_mul_of_pos_right _ (by omega))
-  have _ : Fits w (x.mem (tBase + wIdx) >>> sh) :=
-    ((Nat.shiftRight_le _ _).trans_lt (htab.1 wIdx hwIdx_lt)).trans_le hpow_pack_le
-  have _ : Fits w wIdx := hfit_end.of_le (by omega)
+  have hsh_lt : sh < w := packSlot_sh_lt hc_lt.le
+  have hsub_le : subIdx ≤ sh := Nat.le_mul_of_pos_right _ (by omega)
+  have hword_lt : x.mem (tBase + wIdx) < 2 ^ (2 ^ p * (2 * c)) := htab.1 wIdx hwIdx_lt
   have hu_reg : x.regs (accReg i) = u := haccReg i hi
   have hv_reg : x.regs (xReg m) = v := hxReg m hm
-  wram_exec [innerClmulStep, show x.regs 4 = tBase from h4, show x.regs 5 = c from h5,
+  wram_exec (disch := first | assumption | fits | omega)
+    [innerClmulStep, show x.regs 4 = tBase from h4, show x.regs 5 = c from h5,
     show x.regs 6 = 2 ^ c - 1 from h6, show x.regs 7 = p from h7,
     show x.regs 8 = 2 ^ p - 1 from h8, show x.regs 9 = 2 * c from h9,
     show x.regs 18 = 2 ^ (2 * c) - 1 from h18, hu_reg, hv_reg,

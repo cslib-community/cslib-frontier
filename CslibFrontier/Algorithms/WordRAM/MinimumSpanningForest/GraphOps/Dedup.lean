@@ -504,10 +504,9 @@ private theorem dedupPrep_framed {w n edgeBase normBase : ℕ} {es : List (Index
   have hplen := prepRows_length_le es i; obtain ⟨hu, hv, _, _⟩ := hin_t i hi
   have hfu : Fits w es[i].u.val := hu ▸ hwt.mem_fits _
   have hfv : Fits w es[i].v.val := hv ▸ hwt.mem_fits _
-  have hfi : Fits w i := hfit_m1.of_le (by omega)
+  have hm : m = es.length := rfl
   have hsafe : dedupPrepStepSafe w (⟨edgeBase, normBase⟩, ⟨i, (prepRows es i).length⟩) t :=
-    ⟨h16, hfit_m1.of_le (by dsimp only [m] at *; omega),
-      hfit_m1.of_le (by dsimp only [m] at *; omega),
+    ⟨h16, show Fits w (i + 1) by fits, show Fits w ((prepRows es i).length + 1) by fits,
       by rw [htfr]; dsimp only [m] at *; omega, by rw [htfr]; dsimp only [m] at *; omega⟩
   have hft_step : Memory.FramedTriple w t
       (dedupPrepStep (⟨edgeBase, normBase⟩, ⟨i, (prepRows es i).length⟩)) 5 S fun res t' =>
@@ -537,7 +536,7 @@ private theorem dedupPrep_framed {w n edgeBase normBase : ℕ} {es : List (Index
               Memory.WellFormed w t' ∧ HoldsRecords 3 normBase (prepRows es (i + 1)) t'.mem :=
         fun a b hfa hfb hrows_eq =>
           ((dedupPrep_write_ft hwt hlt_m (by rw [htfr]; exact hnorm_lt)
-            hfa hfb hfi hrows).wellFormed hwt).mono le_rfl
+            hfa hfb (by fits) hrows).wellFormed hwt).mono le_rfl
             fun res t' ⟨⟨hres, ht'fr, ht'rows⟩, ht'wf⟩ => by
               rw [hrows_eq]
               exact ⟨by simpa [hrows_eq] using hres, ht'fr.trans htfr, ht'wf, ht'rows⟩
@@ -1319,14 +1318,10 @@ private theorem dedupSimpleEdgesProg_word_spec {w n edgeBase : ℕ} {es : List (
   let m := es.length; let normBase := s.frontier; let s₀ : Memory.State := ⟨s.mem, normBase + 3 * m⟩
   let rows₀ := prepRows es m; let k := rows₀.length
   have hk_le : k ≤ m := prepRows_length_le es m
-  have hfit_m1 : Fits w (m + 1) := by
-    rcases Nat.eq_zero_or_pos m with hm0 | _
-    · exact hm0 ▸ h16.of_le (by decide)
-    · exact hfit.of_le (by omega)
-  have hfit_3m : Fits w (s.frontier + 3 * m) := hfit.of_le (by omega)
+  have hfit_3m : Fits w (s.frontier + 3 * m) := by fits [show m = es.length from rfl]
   have hwf₀ : Memory.WellFormed w s₀ := ⟨hfit_3m, fun a => hwf.mem_fits a⟩
   obtain ⟨hsafe_p, hft_p⟩ := dedupPrep_framed h16 hwf₀ hin (by wram_omega)
-    (le_refl (normBase + 3 * m)) hin_lt hfit_m1
+    (le_refl (normBase + 3 * m)) hin_lt (by fits)
   let itPrep := iterate dedupPrepStep ⟨edgeBase, normBase⟩ m ⟨0, 0⟩
   obtain ⟨_, _, hmod_p, hres_p, hfr_p, hwf_p, hrows_p⟩ := framedTriple_iff_realization.mp hft_p
   set stPrep := (Memory.spec 0).clientResult s₀ itPrep
