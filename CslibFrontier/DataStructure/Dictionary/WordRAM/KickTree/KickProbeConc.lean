@@ -255,28 +255,17 @@ private theorem mem_sigmaFiber_iff {J : Type*} {W : J → Type*}
 private theorem sum_card_sigmaFiber {J : Type*} [Fintype J] {W : J → Type*}
     (T : Finset (Σ j : J, W j)) : ∑ j : J, #(sigmaFiber T j) = #T := by
   classical
-  have hdisj : ((Finset.univ : Finset J) : Set J).PairwiseDisjoint fun j =>
-      (sigmaFiber T j).map ⟨Sigma.mk j, fun _ _ h => eq_of_heq (Sigma.mk.inj h).2⟩ := by
-    intro j₁ _ j₂ _ hne
-    refine Finset.disjoint_left.mpr fun p hp₁ hp₂ => hne ?_
-    obtain ⟨_, _, rfl⟩ := Finset.mem_map.mp hp₁
-    obtain ⟨_, _, heq⟩ := Finset.mem_map.mp hp₂
-    exact (Sigma.mk.inj heq).1.symm
-  have hunion : (Finset.univ : Finset J).biUnion (fun j =>
-      (sigmaFiber T j).map ⟨Sigma.mk j, fun _ _ h => eq_of_heq (Sigma.mk.inj h).2⟩) = T := by
-    ext ⟨j, w⟩
-    simp only [Finset.mem_biUnion, Finset.mem_univ, Finset.mem_map, true_and, mem_sigmaFiber_iff]
-    refine ⟨fun ⟨_, _, hw, heq⟩ => ?_, fun hmem => ⟨j, w, hmem, rfl⟩⟩
-    obtain ⟨rfl, hweq⟩ := Sigma.mk.inj heq
-    cases hweq
-    exact hw
-  calc ∑ j : J, #(sigmaFiber T j)
-      = ∑ j : J, #((sigmaFiber T j).map ⟨Sigma.mk j, fun _ _ h => eq_of_heq (Sigma.mk.inj h).2⟩) :=
-        Finset.sum_congr rfl fun j _ => (Finset.card_map _).symm
-    _ = #((Finset.univ : Finset J).biUnion fun j =>
-          (sigmaFiber T j).map ⟨Sigma.mk j, fun _ _ h => eq_of_heq (Sigma.mk.inj h).2⟩) :=
-        (Finset.card_biUnion hdisj).symm
-    _ = #T := congrArg Finset.card hunion
+  have hfib : ∀ j : J, #(sigmaFiber T j) = #{p ∈ T | p.1 = j} := fun j =>
+    Finset.card_bij (fun w _ => (⟨j, w⟩ : Σ j : J, W j))
+      (fun w hw => Finset.mem_filter.mpr ⟨mem_sigmaFiber_iff.mp hw, rfl⟩)
+      (fun _ _ _ _ h => eq_of_heq (Sigma.mk.inj h).2)
+      fun p hp => by
+        rcases p with ⟨j', w'⟩
+        rcases Finset.mem_filter.mp hp with ⟨hmem, rfl : j' = j⟩
+        exact ⟨w', mem_sigmaFiber_iff.mpr hmem, rfl⟩
+  rw [Finset.sum_congr rfl fun j _ => hfib j]
+  exact (Finset.card_eq_sum_card_fiberwise (f := fun p : Σ j : J, W j => p.1)
+    fun _ _ => Finset.mem_univ _).symm
 
 private theorem isKWiseIndependentHash_pi_sigma {J : Type*} [Fintype J] [DecidableEq J]
     {Bot : Type*} [Fintype Bot] {W : J → Type*}
@@ -395,6 +384,24 @@ private theorem inj_nrArg {c U n_max : ℕ}
 
 /-! ### Section 3: Single-cubby `ProbeBots` expectation via `NRProbeBound` -/
 
+private noncomputable def evalMaskNR {c U n_max : ℕ}
+    {s0 s1 : SingleKickSeed c U n_max}
+    {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
+    (wg : ProbeWGlob c U n_max s0 s1 U_fc)
+    (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
+    (r : Fin 7) (d : Fin 3) {m_in m_out : ℕ}
+    (hm_in : m_in = 3 * Dynamic.logLogFactor n_max)
+    (ev : wg.W_glob ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩ →
+      Fin (2 ^ SuccinctWhp.bCharWhp n_max))
+    (half : Fin (2 ^ m_in)) : Fin (2 ^ m_out) :=
+  maskLowBits m_out
+    (ev ⟨⟨(fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
+          (half.val <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)),
+        wg.hnr_arg_lt fc half.val (hm_in ▸ half.isLt)⟩,
+       wg.hmem_wnr fc ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩
+         (by dsimp only; omega) (by have := r.isLt; have := d.isLt; dsimp only; omega)
+         half.val (hm_in ▸ half.isLt)⟩)
+
 private noncomputable def nrBotMaskFn {c U n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
     {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
@@ -402,17 +409,10 @@ private noncomputable def nrBotMaskFn {c U n_max : ℕ}
     (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
     (tops : ProbeTops c U n_max) (r : Fin 7) (d : Fin 3) {m_in m_out : ℕ}
     (hm_in : m_in = 3 * Dynamic.logLogFactor n_max)
-    (b : DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max))
-    (half : Fin (2 ^ m_in)) : Fin (2 ^ m_out) :=
-  maskLowBits m_out
-    (saltedBotEval wg.W_glob tops
-      ⟨1 + (3 * r.val + d.val), by have := r.isLt; have := d.isLt; omega⟩ b
-      ⟨⟨(fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
-          (half.val <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)),
-        wg.hnr_arg_lt fc half.val (hm_in ▸ half.isLt)⟩,
-       wg.hmem_wnr fc ⟨1 + (3 * r.val + d.val), by have := r.isLt; have := d.isLt; omega⟩
-         (by dsimp only; omega) (by have := r.isLt; have := d.isLt; dsimp only; omega)
-         half.val (hm_in ▸ half.isLt)⟩)
+    (b : DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)) :
+    Fin (2 ^ m_in) → Fin (2 ^ m_out) :=
+  evalMaskNR wg fc r d hm_in
+    (saltedBotEval wg.W_glob tops ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩ b)
 
 private theorem isKWise_nrBotMaskFn {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     {s0 s1 : SingleKickSeed c U n_max}
@@ -431,8 +431,8 @@ private theorem isKWise_nrBotMaskFn {c U n_max : ℕ} (hth : kickThreshold c ≤
   have hr := r.isLt
   have hd := d.isLt
   have h1 := ((isKWise_saltedBotEval hth wg.W_glob tops hg
-    ⟨1 + (3 * r.val + d.val), by omega⟩).mono (hk3_indep n_max)).comp
-    (inj_nrArg wg fc ⟨1 + (3 * r.val + d.val), by omega⟩
+    ⟨1 + 3 * r.val + d.val, by omega⟩).mono (hk3_indep n_max)).comp
+    (inj_nrArg wg fc ⟨1 + 3 * r.val + d.val, by omega⟩
       (by dsimp only; omega) (by dsimp only; omega) hm_in)
   exact h1.maskLowBits hm_out
 
@@ -441,9 +441,9 @@ private theorem overSeeds01_nrIdx {c U n_max : ℕ}
     (r : Fin 7) (d : Fin 3) :
     overSeeds01 c U n_max s0 s1 τ
         ⟨3 + 3 * r.val + d.val, by have := r.isLt; have := d.isLt; omega⟩ =
-      τ ⟨1 + (3 * r.val + d.val), by have := r.isLt; have := d.isLt; omega⟩ := by
+      τ ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩ := by
   rw [show (⟨3 + 3 * r.val + d.val, by have := r.isLt; have := d.isLt; omega⟩ : Fin 32) =
-      probeIdxOf ⟨1 + (3 * r.val + d.val), by have := r.isLt; have := d.isLt; omega⟩ from
+      probeIdxOf ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩ from
     Fin.ext (by dsimp only [probeIdxOf]; omega)]
   exact overSeeds01_probeIdxOf s0 s1 τ _
 
@@ -471,25 +471,43 @@ private noncomputable def botCapArg {c U n_max : ℕ}
   open scoped Classical in
   if hu : u ∈ U_fc fc then ⟨toW0 u, wg.hmem_w22 fc u hu⟩ else x22
 
+private noncomputable def evalMask2 {c U n_max : ℕ}
+    {s0 s1 : SingleKickSeed c U n_max}
+    {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
+    (wg : ProbeWGlob c U n_max s0 s1 U_fc)
+    (ev : wg.W_glob 0 → Fin (2 ^ SuccinctWhp.bCharWhp n_max))
+    (z : wg.W_glob 0) : Fin (2 ^ (6 * Dynamic.logLogFactor n_max)) :=
+  maskLowBits (6 * Dynamic.logLogFactor n_max) (ev z)
+
+private noncomputable def evalMaskCap {c U k n_max : ℕ}
+    {s0 s1 : SingleKickSeed c U n_max}
+    {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
+    (wg : ProbeWGlob c U n_max s0 s1 U_fc)
+    (ev : wg.W_glob j22Fin → Fin (2 ^ SuccinctWhp.bCharWhp n_max))
+    (z : wg.W_glob j22Fin) :
+    Fin (2 ^ (BallsToSlots.KickTree.standardParams (6 * Dynamic.logLogFactor n_max)
+      (cubbyKickDepth k)).capBits) :=
+  maskLowBits (BallsToSlots.KickTree.standardParams (6 * Dynamic.logLogFactor n_max)
+      (cubbyKickDepth k)).capBits (ev z)
+
 private noncomputable def botH2 {c U n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
     {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
     (wg : ProbeWGlob c U n_max s0 s1 U_fc) (tops : ProbeTops c U n_max)
-    (b2 : DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max))
-    (z : wg.W_glob 0) : Fin (2 ^ (6 * Dynamic.logLogFactor n_max)) :=
-  maskLowBits (6 * Dynamic.logLogFactor n_max) (saltedBotEval wg.W_glob tops 0 b2 z)
+    (b2 : DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)) :
+    wg.W_glob 0 → Fin (2 ^ (6 * Dynamic.logLogFactor n_max)) :=
+  evalMask2 wg (saltedBotEval wg.W_glob tops 0 b2)
 
 private noncomputable def botHCap {c U k n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
     {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
     (wg : ProbeWGlob c U n_max s0 s1 U_fc) (tops : ProbeTops c U n_max)
-    (b24 : DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max))
-    (z : wg.W_glob j22Fin) :
-    Fin (2 ^ (BallsToSlots.KickTree.standardParams (6 * Dynamic.logLogFactor n_max)
-      (cubbyKickDepth k)).capBits) :=
-  maskLowBits (BallsToSlots.KickTree.standardParams (6 * Dynamic.logLogFactor n_max)
-      (cubbyKickDepth k)).capBits
-    (saltedBotEval wg.W_glob tops j22Fin b24 z)
+    (b24 : DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max)
+      (SuccinctWhp.bCharWhp n_max)) :
+    wg.W_glob j22Fin →
+      Fin (2 ^ (BallsToSlots.KickTree.standardParams (6 * Dynamic.logLogFactor n_max)
+        (cubbyKickDepth k)).capBits) :=
+  evalMaskCap wg (saltedBotEval wg.W_glob tops j22Fin b24)
 
 private theorem nrBotHalfLow_eq (n_max : ℕ) :
     nrHalfLow (6 * Dynamic.logLogFactor n_max) = 3 * Dynamic.logLogFactor n_max := by
@@ -532,19 +550,36 @@ private noncomputable def botH₂ {c U n_max : ℕ}
       Fin (2 ^ nrHalfHigh (6 * Dynamic.logLogFactor n_max)) :=
   nrBotMaskFn wg fc tops r 2 (nrBotHalfLow_eq n_max)
 
+private noncomputable def cubbyHashFromEval {c U k n_max : ℕ}
+    {s0 s1 : SingleKickSeed c U n_max}
+    {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
+    (wg : ProbeWGlob c U n_max s0 s1 U_fc)
+    (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
+    (x0 : wg.W_glob 0) (x22 : wg.W_glob j22Fin)
+    (ev : ∀ j : Fin 23, wg.W_glob j → Fin (2 ^ SuccinctWhp.bCharWhp n_max)) :
+    Fin U →
+      Fin (2 ^ (BallsToSlots.KickTree.standardParams (6 * Dynamic.logLogFactor n_max)
+        (cubbyKickDepth k)).hashBits) :=
+  botCubbyHash (Dynamic.logLogFactor n_max) (cubbyKickDepth k)
+    (botInPre wg fc x0) (botUSlot (n_max := n_max)) (botCapArg wg fc x22)
+    (fun _ => evalMask2 wg (ev 0))
+    (fun r _ => evalMaskNR wg fc r 0 (nrBotHalfLow_eq n_max) (ev _))
+    (fun r _ => evalMaskNR wg fc r 1 (nrBotHalfHigh_eq n_max) (ev _))
+    (fun r _ => evalMaskNR wg fc r 2 (nrBotHalfLow_eq n_max) (ev _))
+    (fun _ => evalMaskCap wg (ev j22Fin))
+    (fun _ => Unit.unit)
+
 private noncomputable def botHashFromWg {c U k n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
     {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
     (wg : ProbeWGlob c U n_max s0 s1 U_fc)
     (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
-    (tops : ProbeTops c U n_max) (x0 : wg.W_glob 0) (x22 : wg.W_glob j22Fin) :
-    ProbeBots c n_max → Fin U →
+    (tops : ProbeTops c U n_max) (x0 : wg.W_glob 0) (x22 : wg.W_glob j22Fin)
+    (bots : ProbeBots c n_max) :
+    Fin U →
       Fin (2 ^ (BallsToSlots.KickTree.standardParams (6 * Dynamic.logLogFactor n_max)
         (cubbyKickDepth k)).hashBits) :=
-  botCubbyHash (Dynamic.logLogFactor n_max) (cubbyKickDepth k)
-    (botInPre wg fc x0) (botUSlot (n_max := n_max)) (botCapArg wg fc x22)
-    (botH2 wg tops) (botH₀ wg fc tops) (botH₁ wg fc tops) (botH₂ wg fc tops)
-    (botHCap wg tops)
+  cubbyHashFromEval wg fc x0 x22 (fun j z => saltedBotEval wg.W_glob tops j (bots j) z)
 
 private theorem botInPre_of_mem {c U n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
@@ -570,6 +605,56 @@ private theorem botCapArg_of_mem {c U n_max : ℕ}
   split_ifs
   rfl
 
+private theorem cubbyHashFromEval_congr {c U k n_max : ℕ}
+    {s0 s1 : SingleKickSeed c U n_max}
+    {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
+    (wg : ProbeWGlob c U n_max s0 s1 U_fc)
+    (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
+    (x0₁ x0₂ : wg.W_glob 0) (x22₁ x22₂ : wg.W_glob j22Fin)
+    {ev₁ ev₂ : ∀ j : Fin 23, wg.W_glob j → Fin (2 ^ SuccinctWhp.bCharWhp n_max)}
+    {u : Fin U} (hu : u ∈ U_fc fc)
+    (h0 : ev₁ 0 ⟨⟨inPre01Seed wg.hs5 s0 s1 u,
+        inPre01Seed_lt wg.hth wg.hkey01 wg.hs5 s0 s1 u⟩, wg.hmem_w0 fc u hu⟩ =
+      ev₂ 0 ⟨⟨inPre01Seed wg.hs5 s0 s1 u,
+        inPre01Seed_lt wg.hth wg.hkey01 wg.hs5 s0 s1 u⟩, wg.hmem_w0 fc u hu⟩)
+    (hNR : ∀ (r : Fin 7) (d : Fin 3) (v : ℕ) (hv : v < 2 ^ (3 * Dynamic.logLogFactor n_max)),
+      ev₁ ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩
+        ⟨⟨(fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
+            (v <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)),
+          wg.hnr_arg_lt fc v hv⟩,
+         wg.hmem_wnr fc ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩
+           (Nat.ne_of_gt (by linarith)) (by linarith [r.isLt, d.isLt]) v hv⟩ =
+      ev₂ ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩
+        ⟨⟨(fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
+            (v <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)),
+          wg.hnr_arg_lt fc v hv⟩,
+         wg.hmem_wnr fc ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩
+           (Nat.ne_of_gt (by linarith)) (by linarith [r.isLt, d.isLt]) v hv⟩)
+    (h22 : ev₁ j22Fin ⟨toW0 u, wg.hmem_w22 fc u hu⟩ =
+      ev₂ j22Fin ⟨toW0 u, wg.hmem_w22 fc u hu⟩) :
+    cubbyHashFromEval (k := k) wg fc x0₁ x22₁ ev₁ u =
+      cubbyHashFromEval (k := k) wg fc x0₂ x22₂ ev₂ u := by
+  have hevNR (r : Fin 7) (d : Fin 3) {m_in m_out : ℕ}
+      (hm_in : m_in = 3 * Dynamic.logLogFactor n_max) :
+      evalMaskNR wg fc r d hm_in (m_out := m_out)
+          (ev₁ ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩) =
+        evalMaskNR wg fc r d hm_in (m_out := m_out)
+          (ev₂ ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩) := by
+    funext half
+    exact congrArg (maskLowBits m_out) (hNR r d half.val (hm_in ▸ half.isLt))
+  have h2 : evalMask2 wg (ev₁ 0) ⟨⟨inPre01Seed wg.hs5 s0 s1 u,
+        inPre01Seed_lt wg.hth wg.hkey01 wg.hs5 s0 s1 u⟩, wg.hmem_w0 fc u hu⟩ =
+      evalMask2 wg (ev₂ 0) ⟨⟨inPre01Seed wg.hs5 s0 s1 u,
+        inPre01Seed_lt wg.hth wg.hkey01 wg.hs5 s0 s1 u⟩, wg.hmem_w0 fc u hu⟩ :=
+    congrArg (maskLowBits _) h0
+  have hcap : evalMaskCap (k := k) wg (ev₁ j22Fin) ⟨toW0 u, wg.hmem_w22 fc u hu⟩ =
+      evalMaskCap (k := k) wg (ev₂ j22Fin) ⟨toW0 u, wg.hmem_w22 fc u hu⟩ :=
+    congrArg (maskLowBits _) h22
+  dsimp only [cubbyHashFromEval, botCubbyHash]
+  simp only [botInPre_of_mem wg fc x0₁ hu, botInPre_of_mem wg fc x0₂ hu,
+    botCapArg_of_mem wg fc x22₁ hu, botCapArg_of_mem wg fc x22₂ hu]
+  simp only [h2, hcap, hevNR]
+
 private theorem cubbyKickHash_overSeeds01_eq_botCubbyHash {c U k n_max : ℕ}
     (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 3 * Dynamic.logLogFactor n_max + 1 ≤
@@ -594,11 +679,11 @@ private theorem cubbyKickHash_overSeeds01_eq_botCubbyHash {c U k n_max : ℕ}
       dsimp only [θ_cur]; rw [overSeeds01_zero, overSeeds01_one]
       exact (hcubby_fc u hu_fc).2)
   rw [hcomp]
-  dsimp only [botHashFromWg, botCubbyHash, botUSlot, botH2,
-    botH₀, botH₁, botH₂, botHCap]
+  dsimp only [botHashFromWg, cubbyHashFromEval, botCubbyHash, botUSlot, evalMask2,
+    evalMaskNR, evalMaskCap]
   refine congrArg (cubbyKickParams k n_max).hashEquiv.symm (Prod.ext ?_ ?_)
   · refine congr_arg₂ (fun b x => nrComposedEquiv (6 * ell) 7 b x) (funext fun r => ?_) ?_
-    · dsimp only [nrBlocksSalted, nrBotMaskFn, saltedBotEval, maskLowBits, bot23Equiv, θ_cur]
+    · dsimp only [nrBlocksSalted, saltedBotEval, maskLowBits, bot23Equiv, θ_cur]
       rw [NRBlockFuncs.mk.injEq]
       refine ⟨funext fun lo => Fin.ext ?_, funext fun hi => Fin.ext ?_,
         funext fun lo => Fin.ext ?_⟩
@@ -667,7 +752,15 @@ private theorem expect_botHashFromWg_le {c U k n_max : ℕ}
   have hhl := nrBotHalfLow_eq n_max
   have hhh := nrBotHalfHigh_eq n_max
   obtain ⟨_, hinj_u01⟩ := inPre01Seed_disj_and_inj hth wg.hkey01 wg.hs5 s0 s1
-  unfold botHashFromWg
+  change 𝔼 bots : ProbeBots c n_max,
+      ((BallsToSlots.KickTree.standardParams (6 * Dynamic.logLogFactor n_max)
+          (cubbyKickDepth k)).snapshotProbeBound
+        (botCubbyHash (Dynamic.logLogFactor n_max) (cubbyKickDepth k)
+          (botInPre wg fc x0) (botUSlot (n_max := n_max)) (botCapArg wg fc x22)
+          (botH2 wg tops) (botH₀ wg fc tops) (botH₁ wg fc tops) (botH₂ wg fc tops)
+          (botHCap wg tops) bots) Sx x : ℝ) ≤
+      164 * ((max (Nat.iterLog (cubbyKickDepth k + 1)
+        (2 ^ (6 * Dynamic.logLogFactor n_max))) 1 : ℕ) : ℝ)
   refine (expect_cubbySnapshotProbeBound_bot_le hell10 (cubbyKickDepth k)
     (S := Sx) hlt_pre.le (x := x) hx_pre
     (botInPre wg fc x0) (botUSlot (n_max := n_max))
@@ -1035,6 +1128,18 @@ private theorem pairwise_disjoint_probeDomainFc {c U n_max : ℕ} (hth : kickThr
         (hU_disj (Finset.mem_univ _) (Finset.mem_univ _) hne) u₁.property
         (hu_eq ▸ u₂.property))
 
+private noncomputable def restrEval {c U n_max : ℕ}
+    {s0 s1 : SingleKickSeed c U n_max}
+    {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
+    (wg : ProbeWGlob c U n_max s0 s1 U_fc)
+    (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
+    (ρ : probeDomainFc wg fc → Fin (2 ^ SuccinctWhp.bCharWhp n_max))
+    (j : Fin 23) (z : wg.W_glob j) : Fin (2 ^ SuccinctWhp.bCharWhp n_max) :=
+  open scoped Classical in
+  if h : (⟨j, z⟩ : Σ j : Fin 23, wg.W_glob j) ∈ probeDomainFc wg fc then
+    ρ ⟨⟨j, z⟩, h⟩
+  else ⟨0, Nat.two_pow_pos _⟩
+
 private noncomputable def hashFromRestr {c U k n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
     {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
@@ -1044,50 +1149,22 @@ private noncomputable def hashFromRestr {c U k n_max : ℕ}
     (u : Fin U) : Fin (2 ^ (cubbyKickParams k n_max).hashBits) :=
   open scoped Classical in
   if hu : u ∈ U_fc fc then
-    let ell := Dynamic.logLogFactor n_max
-    let p0 : Σ j : Fin 23, wg.W_glob j :=
-      ⟨0, ⟨⟨inPre01Seed wg.hs5 s0 s1 u, inPre01Seed_lt wg.hth wg.hkey01 wg.hs5 s0 s1 u⟩,
-        wg.hmem_w0 fc u hu⟩⟩
-    have hp0 : p0 ∈ probeDomainFc wg fc := by
-      unfold probeDomainFc
-      exact Finset.mem_union_left _ (Finset.mem_union_left _
-        (Finset.mem_image.mpr ⟨⟨u, hu⟩, Finset.mem_attach _ _, rfl⟩))
-    let maskPre := (ρ ⟨p0, hp0⟩).val &&& (2 ^ (6 * ell) - 1)
-    let uSlot := ((u.val >>> SuccinctWhp.bWhp n_max) >>> cubbyExp n_max) &&& (cubbySize n_max - 1)
-    let s1v : Fin (2 ^ (6 * ell)) := ⟨uSlot ^^^ maskPre,
-      Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ (6 * ell))
-        (Nat.and_two_pow_sub_one_lt _ (6 * ell))⟩
-    let pnr (r : Fin 7) (d : Fin 3) (v : ℕ) (hv : v < 2 ^ (3 * ell)) :
-        {p : Σ j : Fin 23, wg.W_glob j // p ∈ probeDomainFc wg fc} :=
-      ⟨⟨⟨1 + (3 * r.val + d.val), by have := r.isLt; have := d.isLt; omega⟩,
-        ⟨⟨(fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
-            (v <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)), wg.hnr_arg_lt fc v hv⟩,
-          wg.hmem_wnr fc ⟨1 + (3 * r.val + d.val), by have := r.isLt; have := d.isLt; omega⟩
-            (by dsimp only; omega) (by have := r.isLt; have := d.isLt; dsimp only; omega) v hv⟩⟩,
-        by
-        unfold probeDomainFc
-        exact Finset.mem_union_left _ (Finset.mem_union_right _
-          (Finset.mem_image.mpr ⟨(⟨3 * r.val + d.val, by have := r.isLt; have := d.isLt; omega⟩,
-            ⟨v, hv⟩), Finset.mem_univ _, rfl⟩))⟩
-    have hlow : nrHalfLow (6 * ell) = 3 * ell := by unfold nrHalfLow; omega
-    have hhigh : nrHalfHigh (6 * ell) = 3 * ell := by unfold nrHalfHigh; omega
-    let blks : Fin 7 → NRBlockFuncs (6 * ell) := fun r =>
-      { f₀ := fun lo => ⟨(ρ (pnr r 0 lo.val (hlow ▸ lo.isLt))).val &&&
-          (2 ^ nrHalfHigh (6 * ell) - 1), Nat.and_two_pow_sub_one_lt _ _⟩
-        f₁ := fun hi => ⟨(ρ (pnr r 1 hi.val (hhigh ▸ hi.isLt))).val &&&
-          (2 ^ nrHalfLow (6 * ell) - 1), Nat.and_two_pow_sub_one_lt _ _⟩
-        f₂ := fun lo => ⟨(ρ (pnr r 2 lo.val (hlow ▸ lo.isLt))).val &&&
-          (2 ^ nrHalfHigh (6 * ell) - 1), Nat.and_two_pow_sub_one_lt _ _⟩ }
-    let p22 : Σ j : Fin 23, wg.W_glob j :=
-      ⟨j22Fin, ⟨toW0 u, wg.hmem_w22 fc u hu⟩⟩
-    have hp22 : p22 ∈ probeDomainFc wg fc := by
-      unfold probeDomainFc
-      exact Finset.mem_union_right _ (Finset.mem_image.mpr ⟨⟨u, hu⟩, Finset.mem_attach _ _, rfl⟩)
-    (cubbyKickParams k n_max).hashEquiv.symm
-      (nrComposedEquiv (6 * ell) 7 blks s1v,
-       ⟨(ρ ⟨p22, hp22⟩).val &&& (2 ^ (cubbyKickParams k n_max).capBits - 1),
-        Nat.and_two_pow_sub_one_lt _ _⟩)
+    cubbyHashFromEval wg fc
+      ⟨⟨inPre01Seed wg.hs5 s0 s1 u, inPre01Seed_lt wg.hth wg.hkey01 wg.hs5 s0 s1 u⟩,
+        wg.hmem_w0 fc u hu⟩
+      ⟨toW0 u, wg.hmem_w22 fc u hu⟩
+      (restrEval wg fc ρ) u
   else ⟨0, Nat.two_pow_pos _⟩
+
+private theorem sigma_wg_ext {c U n_max : ℕ}
+    {s0 s1 : SingleKickSeed c U n_max}
+    {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
+    {wg : ProbeWGlob c U n_max s0 s1 U_fc}
+    {j₁ j₂ : Fin 23} (hj : j₁ = j₂)
+    {w₁ : wg.W_glob j₁} {w₂ : wg.W_glob j₂} (hw : w₁.val = w₂.val) :
+    (⟨j₁, w₁⟩ : Σ j : Fin 23, wg.W_glob j) = ⟨j₂, w₂⟩ := by
+  subst hj
+  exact congrArg (Sigma.mk j₁) (Subtype.ext hw)
 
 private theorem hashFromRestr_restrict_eq {c U k n_max : ℕ}
     (hth : kickThreshold c ≤ n_max)
@@ -1106,46 +1183,45 @@ private theorem hashFromRestr_restrict_eq {c U k n_max : ℕ}
       cubbyKickHash c U k n_max (overSeeds01 c U n_max s0 s1
         ((probeEquiv23 c U n_max).symm (tops, bots))) u := by
   intro H_pi
-  let ell := Dynamic.logLogFactor n_max
-  let τ := (probeEquiv23 c U n_max).symm (tops, bots)
-  let θ_cur := overSeeds01 c U n_max s0 s1 τ
-  have hcomp := cubbyKickHash_eq_composed (k := k) hth hkey wg.hs5 θ_cur (f := fc.1) (cl := fc.2)
-    (u := u) (by dsimp only [θ_cur]; rw [overSeeds01_zero]; exact (hcubby_fc u hu).1)
-    (by dsimp only [θ_cur]; rw [overSeeds01_zero, overSeeds01_one]; exact (hcubby_fc u hu).2)
-  rw [hcomp]
+  let x0 : wg.W_glob 0 :=
+    ⟨⟨inPre01Seed wg.hs5 s0 s1 u, inPre01Seed_lt wg.hth wg.hkey01 wg.hs5 s0 s1 u⟩,
+      wg.hmem_w0 fc u hu⟩
+  let x22 : wg.W_glob j22Fin := ⟨toW0 u, wg.hmem_w22 fc u hu⟩
+  have hagree {j : Fin 23} {z : wg.W_glob j}
+      (hp : (⟨j, z⟩ : Σ j : Fin 23, wg.W_glob j) ∈ probeDomainFc wg fc) :
+      restrEval wg fc ((probeDomainFc wg fc).restrict (H_pi bots)) j z =
+        saltedBotEval wg.W_glob tops j (bots j) z := by
+    dsimp only [restrEval]
+    split_ifs
+    rfl
+  have hp0 : (⟨0, x0⟩ : Σ j : Fin 23, wg.W_glob j) ∈ probeDomainFc wg fc := by
+    unfold probeDomainFc
+    exact Finset.mem_union_left _ (Finset.mem_union_left _
+      (Finset.mem_image.mpr ⟨⟨u, hu⟩, Finset.mem_attach _ _, rfl⟩))
+  have hpnr (r : Fin 7) (d : Fin 3) (v : ℕ) (hv : v < 2 ^ (3 * Dynamic.logLogFactor n_max)) :
+      (⟨⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩,
+        ⟨⟨(fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
+            (v <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)),
+          wg.hnr_arg_lt fc v hv⟩,
+         wg.hmem_wnr fc ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩
+           (Nat.ne_of_gt (by linarith)) (by linarith [r.isLt, d.isLt]) v hv⟩⟩ :
+        Σ j : Fin 23, wg.W_glob j) ∈ probeDomainFc wg fc := by
+    unfold probeDomainFc
+    exact Finset.mem_union_left _ (Finset.mem_union_right _
+      (Finset.mem_image.mpr ⟨(⟨3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩,
+        ⟨v, hv⟩), Finset.mem_univ _, sigma_wg_ext (Fin.ext (by dsimp only; omega)) rfl⟩))
+  have hp22 : (⟨j22Fin, x22⟩ : Σ j : Fin 23, wg.W_glob j) ∈ probeDomainFc wg fc := by
+    unfold probeDomainFc
+    exact Finset.mem_union_right _ (Finset.mem_image.mpr ⟨⟨u, hu⟩, Finset.mem_attach _ _, rfl⟩)
   dsimp only [hashFromRestr]
   simp only [hu, ↓reduceDIte]
-  refine congrArg (cubbyKickParams k n_max).hashEquiv.symm (Prod.ext ?_ ?_)
-  · refine congr_arg₂ (fun b x => nrComposedEquiv (6 * ell) 7 b x) (funext fun r => ?_) ?_
-    · dsimp only [nrBlocksSalted, Finset.restrict, H_pi, saltedBotEval, θ_cur]
-      rw [NRBlockFuncs.mk.injEq]
-      refine ⟨funext fun lo => Fin.ext ?_, funext fun hi => Fin.ext ?_,
-        funext fun lo => Fin.ext ?_⟩
-      · dsimp only
-        rw [overSeeds01_nrIdx s0 s1 τ r 0]
-        rfl
-      · dsimp only
-        rw [overSeeds01_nrIdx s0 s1 τ r 1]
-        rfl
-      · dsimp only
-        rw [overSeeds01_nrIdx s0 s1 τ r 2]
-        rfl
-    · apply Fin.ext
-      dsimp only [Finset.restrict, H_pi, saltedBotEval, θ_cur]
-      have hin : (⟨inPre01Seed wg.hs5 (θ_cur 0) (θ_cur 1) u,
-          inPre01Seed_lt hth wg.hkey01 wg.hs5 (θ_cur 0) (θ_cur 1) u⟩ :
-          Fin (2 ^ SuccinctWhp.w0Whp U)) =
-          ⟨inPre01Seed wg.hs5 s0 s1 u, inPre01Seed_lt hth wg.hkey01 wg.hs5 s0 s1 u⟩ := by
-        simp only [θ_cur, overSeeds01_zero, overSeeds01_one]
-      rw [hin, show overSeeds01 c U n_max s0 s1 τ 2 = τ 0 from
-        overSeeds01_probeIdxOf s0 s1 τ 0]
-      rfl
-  · apply Fin.ext
-    dsimp only [Finset.restrict, H_pi, saltedBotEval, cubbyCapBits, cubbyKickParams, cubbyExp,
-      θ_cur]
-    rw [show overSeeds01 c U n_max s0 s1 τ 24 = τ j22Fin from
-      overSeeds01_probeIdxOf s0 s1 τ j22Fin]
-    rfl
+  refine (cubbyHashFromEval_congr
+    (ev₁ := restrEval wg fc ((probeDomainFc wg fc).restrict (H_pi bots)))
+    (ev₂ := fun j z => saltedBotEval wg.W_glob tops j (bots j) z)
+    wg fc _ x0 _ x22 hu (hagree hp0) (fun r d v hv => hagree (hpnr r d v hv))
+    (hagree hp22)).trans ?_
+  exact (cubbyKickHash_overSeeds01_eq_botCubbyHash hth hkey wg fc hcubby_fc tops bots x0 x22
+    hu).symm
 
 private structure SnapOpsCtx (c U n_max : ℕ) (s0 s1 : SingleKickSeed c U n_max) where
   /-- Per-cubby primary operation sequence witnessing the active set. -/
@@ -1177,6 +1253,22 @@ private noncomputable def snapCubbyScore {c U k n_max : ℕ}
   ∑ x ∈ (BallsToSlots.activeSet (ctx.opsFc fc)).attach,
     (cubbyKickParams k n_max).snapshotProbeBound h (BallsToSlots.activeSet (ctx.preOf fc x)) x.val
 
+private theorem snapCubbyScore_hashFromRestr_eq {c U k n_max : ℕ}
+    (hth : kickThreshold c ≤ n_max)
+    (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 3 * Dynamic.logLogFactor n_max + 1 ≤
+      FeistelQuotient.keyBits U)
+    {s0 s1 : SingleKickSeed c U n_max} (ctx : SnapOpsCtx c U n_max s0 s1)
+    (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
+    (tops : ProbeTops c U n_max) (bots : ProbeBots c n_max) :
+    snapCubbyScore (k := k) ctx fc (hashFromRestr ctx.wg fc
+        ((probeDomainFc ctx.wg fc).restrict
+          (fun p => saltedBotEval ctx.wg.W_glob tops p.1 (bots p.1) p.2))) =
+      snapCubbyScore ctx fc (cubbyKickHash c U k n_max (overSeeds01 c U n_max s0 s1
+        ((probeEquiv23 c U n_max).symm (tops, bots)))) :=
+  Finset.sum_congr rfl fun x _ => (cubbyKickParams k n_max).snapshotProbeBound_congr fun _ hu =>
+    hashFromRestr_restrict_eq hth hkey ctx.wg fc (ctx.hcubby_fc fc) tops bots
+      (ctx.hU_sub_x fc x hu)
+
 private theorem snapCubby_score_mean_le {c U k n_max : ℕ}
     (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 3 * Dynamic.logLogFactor n_max + 1 ≤
@@ -1204,14 +1296,8 @@ private theorem snapCubby_score_mean_le {c U k n_max : ℕ}
         1148 * (#(BallsToSlots.activeSet (ctx.opsFc fc)) : ℝ) *
           ((max (Nat.iterLog (k + 1) n_max) 1 : ℕ) : ℝ) := by
     rw [← Finset.expect_div, div_mul_cancel₀ _ hM_cap_pos.ne']
-    have hrestr bots : snapCubbyScore (k := k) ctx fc
-          (hashFromRestr ctx.wg fc ((probeDomainFc ctx.wg fc).restrict (H_pi bots))) =
-        snapCubbyScore ctx fc (cubbyKickHash c U k n_max (overSeeds01 c U n_max s0 s1
-          ((probeEquiv23 c U n_max).symm (tops, bots)))) :=
-      Finset.sum_congr rfl fun x _ => (cubbyKickParams k n_max).snapshotProbeBound_congr fun _ hu =>
-        hashFromRestr_restrict_eq hth hkey ctx.wg fc (ctx.hcubby_fc fc) tops bots
-          (ctx.hU_sub_x fc x hu)
-    simp_rw [hrestr, snapCubbyScore, Nat.cast_sum]
+    dsimp only [H_pi]
+    simp_rw [snapCubbyScore_hashFromRestr_eq hth hkey ctx fc tops, snapCubbyScore, Nat.cast_sum]
     rw [Finset.expect_sum_comm Finset.univ (BallsToSlots.activeSet (ctx.opsFc fc)).attach]
     refine (Finset.sum_le_sum fun x _ => expect_snapCubby_bot_le hth hkey ctx.wg fc
       (ctx.hcubby_fc fc) tops hg (BallsToSlots.activeSet (ctx.preOf fc x)) x.val
@@ -1318,19 +1404,12 @@ private theorem toOuterMeasure_evSnap_fiber_ofReal {c U k n_max : ℕ}
   have hdens_le : (F.dens : ℝ) ≤ 1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4)) := by
     refine (NNRat.cast_le.mpr (Finset.dens_le_dens fun bots hlt => ?_)).trans habs
     simp only [F, Finset.mem_filter, Finset.mem_univ, true_and] at hlt ⊢
-    have hrestr fc : snapCubbyScore (k := k) ctx fc (hashFromRestr ctx.wg fc
-          ((probeDomainFc ctx.wg fc).restrict (fun p => saltedBotEval ctx.wg.W_glob tops p.1
-            (bots p.1) p.2))) =
-        snapCubbyScore ctx fc (cubbyKickHash c U k n_max (overSeeds01 c U n_max s0 s1
-          ((probeEquiv23 c U n_max).symm (tops, bots)))) :=
-      Finset.sum_congr rfl fun x _ => (cubbyKickParams k n_max).snapshotProbeBound_congr fun _ hu =>
-        hashFromRestr_restrict_eq hth hkey ctx.wg fc (ctx.hcubby_fc fc) tops bots
-          (ctx.hU_sub_x fc x hu)
     have hgt : 1300 * (n_max : ℝ) * (M_n : ℝ) <
         ∑ fc, (snapCubbyScore (k := k) ctx fc (hashFromRestr ctx.wg fc
           ((probeDomainFc ctx.wg fc).restrict (fun p => saltedBotEval ctx.wg.W_glob tops p.1
             (bots p.1) p.2))) : ℝ) := by
-      simp_rw [hrestr]; exact_mod_cast hlt
+      simp_rw [snapCubbyScore_hashFromRestr_eq hth hkey ctx _ tops bots]
+      exact_mod_cast hlt
     have hsum_sc : 1148 * (n_max : ℝ) * (M_n : ℝ) / M_cap +
         152 * (n_max : ℝ) * (M_n : ℝ) / M_cap <
         ∑ fc, (snapCubbyScore (k := k) ctx fc (hashFromRestr ctx.wg fc
