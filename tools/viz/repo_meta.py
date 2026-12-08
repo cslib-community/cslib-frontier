@@ -28,7 +28,6 @@ _TOOLS_DIR = str(Path(__file__).resolve().parent.parent)
 if _TOOLS_DIR not in sys.path:
     sys.path.append(_TOOLS_DIR)
 
-from _md_links import iter_md_links as _iter_md_links_base  # noqa: E402
 from _md_links import search_md_link as _search_md_link_base  # noqa: E402
 from _md_links import strip_md_links as _strip_md_links_base  # noqa: E402
 
@@ -780,7 +779,6 @@ def _find_bracket_keys(text: str) -> list[str]:
     return [k for k in _BRACKET_CAND_RE.findall(text) if _TWO_DIGITS_RE.search(k)]
 
 
-_iter_md_links = partial(_iter_md_links_base, allow_ws=False)
 _strip_md_links = partial(_strip_md_links_base, allow_ws=False)
 _search_md_link = partial(_search_md_link_base, allow_ws=False)
 

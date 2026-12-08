@@ -809,7 +809,6 @@ class SharedMdLinksAndTimeoutTests(unittest.TestCase):
                 ("c", "d"),
             ],
         )
-        self.assertEqual(list(repo_meta._iter_md_links(sample)), links_nows)
         stripped_nows = _md_links.strip_md_links(sample, allow_ws=False)
         self.assertEqual(repo_meta._strip_md_links(sample), stripped_nows)
         self.assertEqual(

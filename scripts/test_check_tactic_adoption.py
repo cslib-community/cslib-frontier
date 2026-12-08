@@ -2701,7 +2701,8 @@ class RuleTests(unittest.TestCase):
             "theorem t : True := by\n  simp only [m', Function.update_apply]; split_ifs <;> omega\n",
             "theorem t : True := by\n  rw [Function.update_apply]; rw [if_neg (by omega)]\n",
             # Hypothesis-arg >= 3 in one bracket, show ... by decide/contradiction, fun ... by omega,
-            # >= 3 same-target `;`-chain, and >= 2 consecutive same-target `rw`/`simp` lines.
+            # >= 3 same-target `;`-chain, and >= 3 cumulative consecutive same-target lines (or >= 2
+            # consecutive lines when at least one has an inline tactic proof).
             "theorem t : True := by\n  simp only [Data.set_regs, Function.update_of_ne h1, Function.update_of_ne h2, Function.update_of_ne h3]\n",
             "theorem t : True := by\n  simp only [Function.update_of_ne hne.1, Function.update_of_ne hne.2.1, Function.update_of_ne hne.2.2]\n",
             "theorem t : True := by\n  simp only [Function.update_of_ne (ne_of_lt_26_le hr (by decide : 26 ≤ z0.val)), Function.update_of_ne (ne_of_lt_26_le hr (by decide : 26 ≤ z1.val)), Function.update_of_ne (ne_of_lt_26_le hr (by decide : 26 ≤ z2.val))]\n",
@@ -2709,9 +2710,10 @@ class RuleTests(unittest.TestCase):
             "theorem t : True := by\n  simp only [Function.update_self, Function.update_of_ne (show (0 : Fin 3) ≠ 2 by decide)]\n",
             "theorem t : True := by\n  rw [Function.update_of_ne (fun h => hxv (Fin.ext (by omega))), Function.update_of_ne hxv]\n",
             "theorem t : True := by\n  rw [Function.update_of_ne h1]; rw [Function.update_of_ne h2]; rw [Function.update_of_ne h3]\n",
-            "theorem t : True := by\n  rw [Data.set_regs, Function.update_of_ne hne]\n  simp only [z, Data.set_regs, Function.update_of_ne (hbank _).symm]\n",
-            "theorem t : True := by\n  · rw [Function.update_of_ne hj]\n    simp only [t, Function.update_of_ne hj, ht₀ j]\n",
-            "theorem t : True := by\n  rw [Function.update_of_ne h1] at h\n  rw [Function.update_of_ne h2] at h\n",
+            "theorem t : True := by\n  rw [Function.update_of_ne h1]\n  rw [Function.update_of_ne h2]\n  rw [Function.update_of_ne h3]\n",
+            "theorem t : True := by\n  rw [Function.update_of_ne h1, Function.update_of_ne h2]\n  simp only [Function.update_of_ne h3]\n",
+            "theorem t : True := by\n  rw [Function.update_of_ne h1] at h\n  rw [Function.update_of_ne h2] at h\n  rw [Function.update_of_ne h3] at h\n",
+            "theorem t : True := by\n  rw [Function.update_of_ne (by omega)]\n  simp only [Function.update_of_ne h2]\n",
         ):
             with self.subTest(snippet=snippet.splitlines()[-1]):
                 self.assertEqual(
@@ -2719,13 +2721,34 @@ class RuleTests(unittest.TestCase):
                     ["update-simp-bypass"],
                 )
 
+        # Verify `;`-chain messages report exact cumulative lemma counts (`(3 lemmas)`, `(4 lemmas)`).
+        for chain_src, expected_count in (
+            (
+                "theorem t : True := by\n  rw [Function.update_of_ne h1]; rw [Function.update_of_ne h2]; rw [Function.update_of_ne h3]\n",
+                "(3 lemmas)",
+            ),
+            (
+                "theorem t : True := by\n  rw [Function.update_self, Function.update_of_ne h1]; rw [Function.update_of_ne h2]; rw [Function.update_of_ne h3]\n",
+                "(4 lemmas)",
+            ),
+            (
+                "theorem t : True := by\n  rw [Function.update_of_ne h1, Function.update_of_ne h2]; rw [Function.update_of_ne h3, Function.update_of_ne h4]\n",
+                "(4 lemmas)",
+            ),
+        ):
+            with self.subTest(expected_count=expected_count, chain_src=chain_src.splitlines()[-1]):
+                hits = cta.scan_file("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + chain_src)
+                self.assertEqual([h.rule for h in hits], ["update-simp-bypass"])
+                self.assertIn(expected_count, hits[0].message)
+
         # Negative controls: single `update_of_ne`, `update_self`-only, explicit non-omega hyps,
         # domain lemma taking `(by omega)` sub-arg, separate branches, comma-separated tuple args,
         # nested `(by rw [Function.update_of_ne ...])` inside an outer `rw [...]` (Bug U1),
         # `split_ifs <;>` without inline `omega` (Bug U2), `funext`-preceded `update_apply`,
-        # genuine multi-branch `split_ifs` case split (`exacts [by omega, ...]`), different `at`
-        # targets on consecutive lines, non-arithmetic `fun`/`▸`/`.injective`/multi-arg tree lemmas,
-        # and exemptions.
+        # genuine multi-branch `split_ifs` case split (`exacts [by omega, ...]`), 2-line 1+1 bare
+        # hyp rewrites, nested/trailing-`;` consecutive lines, trailing `.injective` after `)`,
+        # multiline multi-arg calls, different `at` targets, non-arithmetic `fun`/`▸`/multi-arg
+        # tree lemmas, and exemptions.
         for clean in (
             "theorem t : True := by\n  rw [Function.update_of_ne (by omega)]\n  trivial\n",
             "theorem t : True := by\n  rw [Function.update_self, Function.update_self]\n  trivial\n",
@@ -2733,8 +2756,36 @@ class RuleTests(unittest.TestCase):
             "theorem t : True := by\n  rw [Function.update_of_ne (h13 i k (by omega) hk), Function.update_of_ne h2]\n",
             "theorem t : True := by\n  · rw [Function.update_of_ne (by omega)]\n  · rw [Function.update_of_ne (by omega)]\n",
             "theorem t : True := by\n  rw [Function.update_of_ne h1]; rw [Function.update_of_ne h2]\n",
-            "theorem t : True := by\n  rw [Function.update_of_ne h1] at hk\n  rw [Function.update_of_ne h2]\n",
-            "theorem t : True := by\n  rw [Function.update_of_ne h1] at h1\n  rw [Function.update_of_ne h2] at h2\n",
+            # 2-line 1+1 hypothesis-arg rewrites stay below the >= 3 non-tactic threshold.
+            "theorem t : True := by\n  rw [Data.set_regs, Function.update_of_ne hne]\n  simp only [z, Data.set_regs, Function.update_of_ne (hbank _).symm]\n",
+            "theorem t : True := by\n  · rw [Function.update_of_ne hj]\n    simp only [t, Function.update_of_ne hj, ht₀ j]\n",
+            "theorem t : True := by\n  rw [Function.update_of_ne h1] at h\n  rw [Function.update_of_ne h2] at h\n",
+            # Nested `by rw [...]` or `;`-separated tactics must not form a consecutive-line chain.
+            "theorem t : True := by\n  rw [bar (by rw [Function.update_of_ne h1])]\n  rw [Function.update_of_ne h2]\n  rw [Function.update_of_ne h3]\n",
+            "theorem t : True := by\n  rw [foo]; rw [Function.update_of_ne h1]\n  rw [Function.update_of_ne h2]\n  rw [Function.update_of_ne h3]\n",
+            "theorem t : True := by\n  rw [Function.update_of_ne h1]; intro x\n  rw [Function.update_of_ne h2]\n  rw [Function.update_of_ne h3]\n",
+            "theorem t : True := by\n  rw [Function.update_of_ne h1] at h; rw [foo] at g\n  rw [Function.update_of_ne h2] at h\n  rw [Function.update_of_ne h3] at h\n",
+            # Different `at` targets across consecutive lines.
+            "theorem t : True := by\n  rw [Function.update_of_ne h1] at hk\n  rw [Function.update_of_ne h2]\n  rw [Function.update_of_ne h3]\n",
+            "theorem t : True := by\n  rw [Function.update_of_ne h1] at h1\n  rw [Function.update_of_ne h2] at h2\n  rw [Function.update_of_ne h3] at h3\n",
+            # Trailing `.injective` after `)` and multiline multi-arg calls must be excluded.
+            "theorem t : True := by\n  simp only [Function.update_of_ne (f x).injective, Function.update_of_ne (g x).injective.ne h, Function.update_of_ne h.injective]\n",
+            (
+                "theorem t : True := by\n"
+                "  simp only [\n"
+                "    Function.update_of_ne hdesc\n"
+                "      a b c,\n"
+                "    Function.update_of_ne h1,\n"
+                "    Function.update_of_ne h2]\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  simp only [\n"
+                "    Function.update_of_ne (f x)\n"
+                "      a b,\n"
+                "    Function.update_of_ne h1,\n"
+                "    Function.update_of_ne h2]\n"
+            ),
             "theorem t : True := by\n  simp only [Function.update_of_ne (show i ≠ f 0 from fun h => hf ⟨0, h⟩), Function.update_of_ne (show i ≠ f 1 from fun h => hf ⟨1, h⟩), Function.update_of_ne (show i ≠ f 2 from fun h => hf ⟨2, h⟩)]\n",
             "theorem t : True := by\n  simp [Function.update_of_ne (hdesc T hT x hx T_u hmem), Function.update_of_ne (heq ▸ hdesc T hT x hx Rm hRm), Function.update_of_ne (heq2 ▸ hdesc T hT x hx Rr hRr)]\n",
             "theorem t : True := by\n  simp only [Function.update_of_ne hn, Function.update_of_ne (ports.injective.ne (by decide : (2 : Fin 3) ≠ 1)), Function.update_self]\n",
@@ -5302,12 +5353,20 @@ class RuleTests(unittest.TestCase):
             "  obtain ⟨hv, hc, hm, hp⟩ := framedTriple_iff_realization.mp h₁\n"
             "  exact ⟨hsafe, framedTriple_iff_realization.mpr ⟨hv, hc, hm, hp⟩, hiff⟩\n"
         )
+        arrow_premise_then_ft = (
+            "theorem t :\n"
+            "    a < b → Memory.FramedTriple w s p c S fun r t => r = 1 → P t := by\n"
+            "  intro _\n"
+            "  obtain ⟨hv, hc, hm, hp⟩ := framedTriple_iff_realization.mp h₁\n"
+            "  exact framedTriple_iff_realization.mpr ⟨hv, hc, hm, hp⟩\n"
+        )
         for label, src, want_repack in (
             ("unpack_repack", unpack_repack, True),
             ("paren_multiline", paren_multiline, True),
             ("unpack_only", unpack_only, False),
             ("rw_at_hyp", rw_at_hyp, False),
             ("post_iff", post_iff, True),
+            ("arrow_premise_then_ft", arrow_premise_then_ft, True),
         ):
             with self.subTest(label=label):
                 hits = cta.scan_file("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + src)
@@ -5318,8 +5377,9 @@ class RuleTests(unittest.TestCase):
                     self.assertNotIn("unpack+repack", hits[0].message)
 
         # Negative controls: one-way `.mpr` bridge from raw specs, goal-only `rw [framedTriple_iff]`,
-        # top-level `↔` equivalence lemmas, non-`FramedTriple`-returning consumer bridges, overlap
-        # with Rule 32 `wram-framed-bypass` (emits ONLY `wram-framed-bypass`), exemptions & ranges.
+        # top-level `↔` equivalence lemmas, named and unnamed-`→` non-`FramedTriple`-returning
+        # consumer bridges, nested `.mpr` inside `rw [...] at h`, overlap with Rule 32
+        # `wram-framed-bypass` (emits ONLY `wram-framed-bypass`), exemptions & ranges.
         for label, clean in (
             (
                 "mpr_only_bridge",
@@ -5351,6 +5411,41 @@ class RuleTests(unittest.TestCase):
                 "    RealizesBounded .exact p enc enc Pre Cost := by\n"
                 "  obtain ⟨hv, hc, hm, hq⟩ := framedTriple_iff_realization.mp hft\n"
                 "  exact ⟨hv, hc, hq⟩\n",
+            ),
+            (
+                "unnamed_arrow_consumer",
+                "theorem realizes_bar :\n"
+                "    Memory.WellFormed w s → Memory.FramedTriple w s p c S Q →\n"
+                "    RealizesBounded .exact p enc enc Pre Cost := by\n"
+                "  intro _ hft\n"
+                "  obtain ⟨hv, hc, hm, hq⟩ := framedTriple_iff_realization.mp hft\n"
+                "  exact ⟨hv, hc, hq⟩\n",
+            ),
+            (
+                "forall_unnamed_arrow_consumer",
+                "theorem realizes_baz :\n"
+                "    ∀ s, Memory.FramedTriple w s p c S Q → RealizesBounded .exact p enc enc Pre Cost := by\n"
+                "  intro s hft\n"
+                "  obtain ⟨hv, hc, hm, hq⟩ := framedTriple_iff_realization.mp hft\n"
+                "  exact ⟨hv, hc, hq⟩\n",
+            ),
+            (
+                "nested_mpr_in_rw_at_hyp",
+                "theorem bridge_with_rw_at : Memory.FramedTriple w s p c S Q := by\n"
+                "  rw [helper (framedTriple_iff_realization.mpr hraw)] at h2\n"
+                "  exact framedTriple_iff_realization.mpr ⟨hv, hc, hmod, h2⟩\n",
+            ),
+            (
+                "bare_mpr_in_rw_at_hyp",
+                "theorem bridge_with_mpr_rw_at : Memory.FramedTriple w s p c S Q := by\n"
+                "  rw [framedTriple_iff_realization.mpr hraw] at h2\n"
+                "  exact framedTriple_iff_realization.mpr ⟨hv, hc, hmod, h2⟩\n",
+            ),
+            (
+                "helper_arg_iff_in_rw_at_hyp",
+                "theorem bridge_with_helper_iff : Memory.FramedTriple w s p c S Q := by\n"
+                "  rw [helper framedTriple_iff_realization] at h2\n"
+                "  exact framedTriple_iff_realization.mpr ⟨hv, hc, hmod, h2⟩\n",
             ),
         ):
             with self.subTest(label=label):
