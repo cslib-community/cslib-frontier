@@ -26,6 +26,13 @@ or noise hypothesis. Arithmetic circuits preserve residues modulo the word modul
 ## Main definitions
 
 * `Cslib.Crypto.Homomorphic.GSW.DecryptionCircuit.inputWidth`: the complete raw input length.
+* `Cslib.Crypto.Homomorphic.GSW.DecryptionCircuit.selectedRow`,
+  `Cslib.Crypto.Homomorphic.GSW.DecryptionCircuit.rowInputs`,
+  `Cslib.Crypto.Homomorphic.GSW.DecryptionCircuit.productInputs`,
+  `Cslib.Crypto.Homomorphic.GSW.DecryptionCircuit.productSum`,
+  `Cslib.Crypto.Homomorphic.GSW.DecryptionCircuit.phase`,
+  `Cslib.Crypto.Homomorphic.GSW.DecryptionCircuit.decodeWord`: exposed wire-selection, modular
+  phase, and scalar-decoder stages of the circuit construction.
 * `Cslib.Crypto.Homomorphic.GSW.DecryptionCircuit.circuit`: the actual total raw-input decryptor.
 
 ## Main results
@@ -86,11 +93,11 @@ private theorem inputCiphertext_apply (x : BitString (inputWidth n w))
   rw [hp, List.getD_ofFn, sndBits_apply]
 
 /-- The selected row is the last binary digit of the leading expanded-secret coordinate. -/
-private def selectedRow (n w : ℕ) (hw : 0 < w) : Fin (n + 1) × Fin w :=
+@[expose] def selectedRow (n w : ℕ) (hw : 0 < w) : Fin (n + 1) × Fin w :=
   (0, ⟨w - 1, by omega⟩)
 
 /-- Wire one selected-row word directly out of the complete ciphertext input. -/
-private def rowInputs (n w : ℕ) (hw : 0 < w) (j : Fin (n + 1)) :
+@[expose] def rowInputs (n w : ℕ) (hw : 0 < w) (j : Fin (n + 1)) :
     Fin w → Fin (inputWidth n w) :=
   fun l => Fin.natAdd (n * w)
     (finProdFinEquiv (finProdFinEquiv (selectedRow n w hw), finProdFinEquiv (j, l)))
@@ -113,7 +120,7 @@ private theorem block_rowTail (x : BitString (inputWidth n w)) (hw : 0 < w) (j :
   simp only [rowTail, block, Equiv.symm_apply_apply]
 
 /-- Feed the complete secret and the non-leading selected-row words to the inner product. -/
-private def productInputs (n w : ℕ) (hw : 0 < w) : Fin (n * w + n * w) → Fin (inputWidth n w) :=
+@[expose] def productInputs (n w : ℕ) (hw : 0 < w) : Fin (n * w + n * w) → Fin (inputWidth n w) :=
   Fin.append (m := n * w) (n := n * w)
     (Fin.castAdd (((n + 1) * w) * ((n + 1) * w)))
     (fun i => rowInputs n w hw (finProdFinEquiv.symm i).1.succ (finProdFinEquiv.symm i).2)
@@ -128,7 +135,7 @@ private theorem append_comp_productInputs (x : BitString (inputWidth n w)) (hw :
       ⟨w - 1, by omega⟩ (finProdFinEquiv.symm j).2).symm
 
 /-- The actual selected-row modular inner product, reading directly from raw inputs. -/
-private def productSum (n w : ℕ) (hw : 0 < w) : Circuit signature (inputWidth n w) w :=
+@[expose] def productSum (n w : ℕ) (hw : 0 < w) : Circuit signature (inputWidth n w) w :=
   (Modular.innerProduct n w).comp (Circuit.wiring signature (productInputs n w hw))
 
 private theorem productSum_cast (x : BitString (inputWidth n w)) (hw : 0 < w) :
@@ -141,7 +148,7 @@ private theorem productSum_cast (x : BitString (inputWidth n w)) (hw : 0 < w) :
     rw [Nat.cast_mul, ← inputSecret_apply, block_rowTail, rowWord_cast, mul_comm]
 
 /-- Subtract the selected row's inner product from its leading word, modulo `2 ^ w`. -/
-private def phase (n w : ℕ) (hw : 0 < w) : Circuit signature (inputWidth n w) w :=
+@[expose] def phase (n w : ℕ) (hw : 0 < w) : Circuit signature (inputWidth n w) w :=
   (Modular.subtract w).comp
     ((Circuit.wiring signature (rowInputs n w hw 0)).append (productSum n w hw))
 
@@ -160,7 +167,7 @@ private theorem phase_cast (x : BitString (inputWidth n w)) (hw : 0 < w) :
     sub_eq_add_neg, add_comm, zero_add]
 
 /-- Implement the actual width-zero, width-one and top-two-bit decoder cases. -/
-private def decodeWord (w : ℕ) : Circuit signature w 1 :=
+@[expose] def decodeWord (w : ℕ) : Circuit signature w 1 :=
   if h₀ : w = 0 then Circuit.oneGate (.const false) Fin.elim0
   else if h₁ : w = 1 then Circuit.wiring signature (fun _ => ⟨0, by omega⟩)
   else ((Formula.input ⟨w - 1, by omega⟩).xor (.input ⟨w - 2, by omega⟩)).toCircuit
@@ -188,7 +195,7 @@ private theorem size_decodeWord_le (w : ℕ) : (decodeWord w).size ≤ 5 := by
   split_ifs <;> simp
 
 /-- The actual total GSW decryptor, with all raw secret and ciphertext bits as inputs. -/
-def circuit (n w : ℕ) : Circuit signature (inputWidth n w) 1 :=
+@[expose] def circuit (n w : ℕ) : Circuit signature (inputWidth n w) 1 :=
   if hw : 0 < w then (decodeWord w).comp (phase n w hw)
   else Circuit.oneGate (.const false) Fin.elim0
 
