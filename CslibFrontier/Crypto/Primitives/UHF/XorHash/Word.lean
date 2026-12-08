@@ -41,6 +41,7 @@ This is an evaluation step toward Theorem 7.6 (#5790).
 * `Cslib.Crypto.UHF.run_xorHashWordQueries`: agreement with the finite XOR hash.
 * `Cslib.Crypto.UHF.isQueryBounded_xorHashWordQueries`: the evaluator uses at most one call per
   retained block.
+* `Cslib.Crypto.UHF.queriesSatisfy_xorHashWordQueries`: only the retained tagged pairs are sent.
 * `Cslib.Crypto.UHF.length_le_of_mem_support_xorHashWordQueries`: the digest width bounds every
   supported result, including for arbitrary oracle replies.
 -/
@@ -87,20 +88,17 @@ theorem isQueryBounded_xorHashWordQueries (ℓ width : ℕ) (blocks : List (List
       (ProbOracleComp.IsQueryBounded.query ((), req))) _ _).mono ?_
   simpa only [List.length_map, List.length_zipIdx, Nat.mul_one] using List.length_take_le ℓ blocks
 
-/-- Every query of the digest is a position-tagged block from its input list, with
-position below the cap. This holds for arbitrary replies. -/
+/-- A property of the retained block and position pairs holds for every digest query,
+independently of the oracle's replies. -/
 theorem queriesSatisfy_xorHashWordQueries {ℓ width : ℕ} {blocks : List (List Bool)}
     {valid : List Bool → Prop}
-    (hvalid : ∀ block ∈ blocks, ∀ i < ℓ, valid (xorHashTaggedWord ℓ block i)) :
+    (hvalid : ∀ pair ∈ (blocks.take ℓ).zipIdx, valid (xorHashTaggedWord ℓ pair.1 pair.2)) :
     (xorHashWordQueries ℓ width blocks).QueriesSatisfy (fun q => valid q.2) := by
   let requests := (blocks.take ℓ).zipIdx.map fun (block, i) => xorHashTaggedWord ℓ block i
   have hrequests : ∀ q ∈ requests, valid q := by
     intro q hq
     obtain ⟨⟨block, i⟩, hi, rfl⟩ := List.mem_map.mp hq
-    have hlt : i < (blocks.take ℓ).length := by
-      simpa only [Nat.zero_add] using List.snd_lt_add_of_mem_zipIdx hi
-    exact hvalid block (List.mem_of_mem_take (List.fst_mem_of_mem_zipIdx hi)) i
-      (hlt.trans_le (List.length_take_le ℓ blocks))
+    exact hvalid (block, i) hi
   let step (acc q : List Bool) : WordOracleComp Unit (List Bool) :=
     (fun reply => List.zipWith Bool.xor acc (reply.take acc.length)) <$>
       ProbOracleComp.query ((), q)
