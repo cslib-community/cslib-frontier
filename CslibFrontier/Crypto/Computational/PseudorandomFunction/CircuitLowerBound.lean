@@ -1175,10 +1175,8 @@ theorem exists_mem_support_two_mul_sub_two_le_complexity_of_lt_one
   by_contra! hall
   have hmap : ((D n).map (fun f =>
       decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))) =
-      PMF.pure true := by
-    rw [PMF.map]
-    exact PMF.bind_eq_pure_of_forall_mem_support fun f hf => by
-      simp only [Function.comp_apply, decide_eq_true (hall f hf)]
+      PMF.pure true :=
+    Probability.PMF.map_eq_pure_iff.mpr fun f hf => decide_eq_true (hall f hf)
   rw [hmap, PMF.pure_apply_self, ENNReal.toNNReal_one] at hlt
   exact lt_irrefl 1 hlt
 

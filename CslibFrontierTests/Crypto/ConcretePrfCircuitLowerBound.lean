@@ -21,11 +21,12 @@ Substantive finite instantiations of concrete `Game.WithinQueries` bounds and at
   `(Game.WithinQueries, fun _ _ => 1 / 4)` for the all-`false` ensemble;
 * refuting `(Game.WithinQueries, fun _ _ => 1 / 4)` at `n = 2` (`q = 2 * 2 ^ 2`) against the
   projection ensemble via `isolatedVarDistinguisher`;
-* exercising `exists_mem_support_two_mul_sub_two_le_complexity_withinQueries` at the non-trivial
-  `n = 62` threshold (both unconditionally for the uniform Boolean ensemble and with `ε = 1 / 100`),
-  showing a `62`-bit Boolean function requires at least `2 * 62 - 2 = 122` `B₂` gates, and
-  verifying `indistinguishableWithin_booleanPRF_withinQueries_of_prf` against a concrete `0`-query
-  PRF instance at `n = 2`.
+* exercising `exists_mem_support_two_mul_sub_two_le_complexity_withinQueries` and
+  `prob_complexity_lt_two_mul_sub_two_le_withinQueries` at the non-trivial `n = 62` threshold
+  (both unconditionally for the uniform Boolean ensemble and with `ε = 1 / 100`), showing a
+  `62`-bit Boolean function requires at least `2 * 62 - 2 = 122` `B₂` gates, and verifying
+  `indistinguishableWithin_booleanPRF_withinQueries_of_prf` against a concrete `0`-query PRF
+  instance at `n = 2`.
 
 All declarations in this test module are `private` (`0` exported declarations).
 -/
@@ -151,16 +152,17 @@ private theorem interpret_sumHandler_zero {α : Type}
   exact aux h rfl
 
 /-- Concrete `0`-query `indistinguishableWithin_booleanPRF_withinQueries_of_prf` instantiation on
-`fun key _ => key` at `n = 2`, giving `0` distinguishing advantage against `0`-query distinguishers
-and non-trivial `n = 62` `prob_complexity_lt_two_mul_sub_two_le_withinQueries` slack check
-(`< 1` with `ε = 1 / 100`). -/
+`fun key _ => key` at `n = 2` (giving `0` advantage against `0`-query distinguishers), paired
+with `prob_complexity_lt_two_mul_sub_two_le_withinQueries` on the uniform `62`-bit Boolean
+ensemble at `ε = 1 / 100` (`total < 1`). -/
 private theorem test_withinQueries_firstBit_and_n62_slack :
     (∀ adv, Game.WithinQueries 2 0 adv →
       Game.advantage (booleanPRFRealGame (prfFirstBitEnsemble fun key _ => key) adv 2)
         (booleanPRFIdealGame adv 2) ≤ 0) ∧
-      ((1 / 100 : ℝ≥0) + (1 / 100 : ℝ≥0) +
-        ((62 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 62 +
-          (62 : ℝ≥0) ^ 2 * ((1 / 2 : ℝ≥0) ^ 62 + (7 / 8 : ℝ≥0) ^ 62)) < 1) := by
+      ((PMF.map
+          (fun f : BooleanFunction 62 =>
+            decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * 62 - 2))
+          (PMF.uniformOfFintype (BooleanFunction 62))) true).toNNReal < 1 := by
   have hprf : Game.IndistinguishableWithin
       (fun adv n => ProbComp.eval (prfRealGame id (fun key _ => key) adv n))
       (fun adv n => ProbComp.eval (prfIdealGame id id adv n))
@@ -187,7 +189,12 @@ private theorem test_withinQueries_firstBit_and_n62_slack :
     · simp only [hqp.ne', ↓reduceIte, Game.advantage_le_one]
   have hbool := indistinguishableWithin_booleanPRF_withinQueries_of_prf
     (family := fun key _ => key) (fun _ _ _ => rfl) hprf
-  refine ⟨fun adv hq => ?_, by norm_num⟩
+  have hunif : Game.IndistinguishableWithin
+      (booleanPRFRealGame fun n => PMF.uniformOfFintype (BooleanFunction n))
+      booleanPRFIdealGame Game.WithinQueries (fun _ _ => (1 / 100 : ℝ≥0)) := fun _ _ _ _ => by
+    simp only [booleanPRFRealGame, booleanPRFIdealGame, Game.advantage_self, zero_le]
+  refine ⟨fun adv hq => ?_,
+    (prob_complexity_lt_two_mul_sub_two_le_withinQueries hunif (by decide)).trans_lt (by norm_num)⟩
   simpa only [OfNat.ofNat_ne_zero, ↓reduceIte] using hbool 2 0 adv hq
 
 end CslibFrontierTests.Crypto.ConcretePrfCircuitLowerBound
