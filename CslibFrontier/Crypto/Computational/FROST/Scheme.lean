@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
+public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
-public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Crypto.Protocols.FROST
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
@@ -183,7 +184,7 @@ def frostBindPayload (d : F.Desc) (pk : List Bool) (i : ℕ) (msg : List Bool)
     (B : List (ℕ × FROSTCommitWord)) : List Bool :=
   false :: encProd F.encDesc
     (encProd encBits (encProd encNat
-      (encProd encBits (encList (encProd encNat encFROSTCommitWord)))))
+      (encProd encBits encFROSTCommitMap)))
     (d, pk, i, msg, B)
 
 /-- Domain-separated input to `H_sig(R, pk, msg)` with prefix tag `true`. -/
@@ -202,7 +203,7 @@ theorem frostBindPayload_injective {d₁ d₂ : F.Desc} {pk₁ pk₂ msg₁ msg�
     d₁ = d₂ ∧ pk₁ = pk₂ ∧ i₁ = i₂ ∧ msg₁ = msg₂ ∧ B₁ = B₂ := by
   simp only [frostBindPayload, List.cons.injEq, true_and] at h
   have hinj := (encProd F.encDesc (encProd encBits (encProd encNat
-    (encProd encBits (encList (encProd encNat encFROSTCommitWord)))))).injective h
+    (encProd encBits encFROSTCommitMap)))).injective h
   simpa [Prod.ext_iff] using hinj
 
 theorem frostSigPayload_injective {d₁ d₂ : F.Desc} {R₁ R₂ pk₁ pk₂ msg₁ msg₂ : List Bool}
@@ -669,7 +670,7 @@ theorem computableInPolyTime_frostGroupCommitWord {α : Type} {enc : α ↪ List
     hd hitems hzero hstep (fun a _ state => state ∈ Set.range (F.encode (d a)))
     (fun a => ⟨0, rfl⟩) ?_
     (size := fun a => c * ((F.encDesc (d a)).length + 1) ^ k)
-    ((PolyBounded.const c).mul ((hd.polyBounded_length.add (.const 1)).pow k)) ?_).1
+    (by growth_poly) ?_).1
   · exact hfold
   · rintro a _ state item _ ⟨g, rfl⟩
     by_cases hvalid : isElem (d a, item.1.D) && isElem (d a, item.1.E)
@@ -951,7 +952,7 @@ theorem computableInPolyTime_frostCorruptCommitsValid {α : Type} {enc : α ↪ 
       enc encBool := by
   simp_rw [frostCorruptCommitsValid_eq_all]
   let encPar :=
-    encProd F.encDesc (encProd (encList encNat) (encList (encProd encNat encFROSTCommitWord)))
+    encProd F.encDesc (encProd (encList encNat) encFROSTCommitMap)
   have his (proj : FROSTCommitWord → List Bool)
       (hp : ComputableInPolyTime proj encFROSTCommitWord encBits) :
       ComputableInPolyTime
@@ -1386,7 +1387,7 @@ theorem isOraclePPTOn_frostSignSession {α : Type} {enc : α ↪ List Bool}
   have hquorum : ComputableInPolyTime (fun a => (decFROSTSignReq.decode (reqWord a)).quorum)
       enc (encList encNat) := by fun_prop
   have hcc : ComputableInPolyTime (fun a => (decFROSTSignReq.decode (reqWord a)).corruptCommits)
-      enc (encList (encProd encNat encFROSTCommitWord)) := by fun_prop
+      enc encFROSTCommitMap := by fun_prop
   have hcor := F.computableInPolyTime_frostCorruptCommitsValid hisElem hd hcorr hquorum hcc
   unfold frostSignSession
   exact IsOraclePPTOn.ite (by fun_prop)

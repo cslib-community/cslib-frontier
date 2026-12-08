@@ -7,7 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.FROST.Scheme
+public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Interactive.Security.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
@@ -20,8 +22,12 @@ import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
+import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SuppCases
@@ -183,10 +189,10 @@ theorem frostEufCmaGame_eq_pure_false_of_threshold_zero (isElem : F.Desc × List
 
 /-! ### 2. Padding static corruptions and Shamir polynomial equivocation -/
 
-/-- Pad statically corrupted party indices to length `threshold - 1` using the lowest uncorrupted
-party indices `< parties`. -/
+/-- Pad statically corrupted party indices to length `threshold - 1` using the lowest
+uncorrupted party indices `< max parties threshold`. -/
 @[expose] def padCorruptIndices (parties threshold : ℕ) (corrupt : List ℕ) : List ℕ :=
-  corrupt ++ ((List.range parties).filter fun i => !corrupt.contains i).take
+  corrupt ++ ((List.range (max parties threshold)).filter fun i => !corrupt.contains i).take
     (threshold - 1 - corrupt.length)
 
 private theorem padCorruptIndices_nodup {parties threshold : ℕ} {corrupt : List ℕ}
@@ -200,22 +206,22 @@ private theorem padCorruptIndices_nodup {parties threshold : ℕ} {corrupt : Lis
 
 private theorem padCorruptIndices_lt {parties threshold : ℕ} {corrupt : List ℕ}
     (hlt : ∀ c ∈ corrupt, c < parties) :
-    ∀ i ∈ padCorruptIndices parties threshold corrupt, i < parties := by
+    ∀ i ∈ padCorruptIndices parties threshold corrupt, i < max parties threshold := by
   intro i hi
   simp only [padCorruptIndices, List.mem_append] at hi
   rcases hi with hi | hi
-  · exact hlt i hi
+  · exact (hlt i hi).trans_le (le_max_left _ _)
   · have hfilt := List.mem_of_mem_take hi
     simp only [List.mem_filter, List.mem_range] at hfilt
     exact hfilt.1
 
 private theorem padCorruptIndices_length {parties threshold : ℕ} (ht : 1 ≤ threshold)
-    (hp : threshold ≤ parties) {corrupt : List ℕ}
+    {corrupt : List ℕ}
     (hv : frostCorruptValid parties threshold corrupt = true) :
     (padCorruptIndices parties threshold corrupt).length = threshold - 1 := by
   obtain ⟨hc, _, hlen⟩ := (frostCorruptValid_iff parties threshold corrupt).mp hv
-  let hit := (List.range parties).filter fun i => corrupt.contains i
-  let miss := (List.range parties).filter fun i => !corrupt.contains i
+  let hit := (List.range (max parties threshold)).filter fun i => corrupt.contains i
+  let miss := (List.range (max parties threshold)).filter fun i => !corrupt.contains i
   have hsplit : ∀ l : List ℕ, (l.filter (fun i => corrupt.contains i)).length +
       (l.filter (fun i => !corrupt.contains i)).length = l.length := by
     intro l
@@ -228,8 +234,8 @@ private theorem padCorruptIndices_length {parties threshold : ℕ} (ht : 1 ≤ t
         omega
       · simp only [↓reduceIte, Bool.not_true, Bool.false_eq_true, List.length_cons]
         omega
-  have hsum : hit.length + miss.length = parties := by
-    simpa [hit, miss] using hsplit (List.range parties)
+  have hsum : hit.length + miss.length = max parties threshold := by
+    simpa [hit, miss] using hsplit (List.range (max parties threshold))
   have hhitLe : hit.length ≤ corrupt.length := by
     have hnod : hit.Nodup := List.nodup_range.filter _
     have hsub : hit ⊆ corrupt := fun x hx => by
@@ -251,8 +257,9 @@ theorem computableInPolyTime_padCorruptIndices {α : Type} {enc : α ↪ List Bo
     ComputableInPolyTime (fun a => padCorruptIndices (parties a) (threshold a) (corrupt a))
       enc (encList encNat) := by
   unfold padCorruptIndices
-  have hrange : ComputableInPolyTime (fun a => List.range (parties a)) enc (encList encNat) :=
-    ComputableInPolyTime.range_binary.comp hp
+  have hrange : ComputableInPolyTime (fun a => List.range (max (parties a) (threshold a)))
+      enc (encList encNat) :=
+    ComputableInPolyTime.range_binary.comp (by polytime)
   have hmem : ComputableInPolyTime (fun p : α × ℕ => !(corrupt p.1).contains p.2)
       (encProd enc encNat) encBool := by
     polytime
@@ -262,8 +269,9 @@ theorem computableInPolyTime_padCorruptIndices {α : Type} {enc : α ↪ List Bo
       enc encUnary := by
     polytime
   have htake : ComputableInPolyTime
-      (fun a => ((List.range (parties a)).filter fun i => !(corrupt a).contains i).take
-        (threshold a - 1 - (corrupt a).length)) enc (encList encNat) := by
+      (fun a => ((List.range (max (parties a) (threshold a))).filter
+        fun i => !(corrupt a).contains i).take (threshold a - 1 - (corrupt a).length))
+      enc (encList encNat) := by
     polytime
   polytime
 
@@ -453,40 +461,10 @@ theorem closeTo_frostKeyGen_uniform (n : ℕ) (d : F.Desc) (parties threshold : 
     (fun c => test (F.frostKeyTupleOfPoly d parties (polyOfFin c)))
   simpa only [Probability.PMF.iid_uniformOfFintype, PMF.bind_map, Function.comp_def] using hadv
 
-theorem uniformOfFintype_fin_succ (α : Type*) [Fintype α] [Nonempty α] (m : ℕ) :
-    PMF.uniformOfFintype (Fin (m + 1) → α) =
-      (PMF.uniformOfFintype α).bind fun x =>
-        (PMF.uniformOfFintype (Fin m → α)).map fun xs => Fin.cons x xs := by
-  classical
-  ext v
-  simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply, Fintype.card_fun,
-    Fintype.card_fin, Nat.cast_pow]
-  have hterm : ∀ x : α, ∑' xs : Fin m → α,
-      (if v = Fin.cons x xs then ((Fintype.card α : ℝ≥0∞) ^ m)⁻¹ else 0) =
-      if x = v 0 then ((Fintype.card α : ℝ≥0∞) ^ m)⁻¹ else 0 := by
-    intro x
-    by_cases hx : x = v 0
-    · subst hx
-      rw [tsum_eq_single (fun i : Fin m => v i.succ)]
-      · have htail : v = Fin.cons (v 0) (fun i : Fin m => v i.succ) := (Fin.cons_self_tail v).symm
-        simp only [← htail, ↓reduceIte]
-      · intro xs hxs
-        have hne : v ≠ Fin.cons (v 0) xs := fun heq => hxs (funext fun i => by
-          simpa using congrFun heq.symm i.succ)
-        simp only [hne, ↓reduceIte]
-    · simp only [hx, ↓reduceIte, tsum_fintype]
-      refine Finset.sum_eq_zero fun xs _ => ?_
-      have hne : v ≠ Fin.cons x xs := fun heq => hx (by simpa using congrFun heq.symm 0)
-      simp only [hne, ↓reduceIte]
-  simp_rw [hterm]
-  rw [tsum_eq_single (v 0) (fun x hx => by simp only [hx, ↓reduceIte, mul_zero])]
-  have hinj : (Fintype.card α : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  simp only [↓reduceIte, pow_succ', ENNReal.mul_inv (Or.inl hinj) (Or.inl (by simp))]
-
 /-- Bijection between degree-`< threshold` coefficient vectors and evaluations at `0` plus the
 padded corruption nodes. -/
 noncomputable def evalAtNodesEquiv (d : F.Desc) {parties threshold : ℕ}
-    (ht : 1 ≤ threshold) (htp : threshold ≤ parties) (hpq : parties < F.order d)
+    (ht : 1 ≤ threshold) (hpq : max parties threshold < F.order d)
     {corrupt : List ℕ} (hv : frostCorruptValid parties threshold corrupt = true) :
     (Fin threshold → ZMod (F.order d)) ≃ (Fin threshold → ZMod (F.order d)) :=
   Equiv.ofBijective
@@ -506,7 +484,7 @@ noncomputable def evalAtNodesEquiv (d : F.Desc) {parties threshold : ℕ}
       rw [Nat.mod_eq_of_lt hj1, Nat.zero_mod] at hj0
       omega
     exact bijective_evalAtNodes
-      (by simp [padCorruptIndices_length ht htp hv]; omega) hnod)
+      (by simp [padCorruptIndices_length ht hv]; omega) hnod)
 
 /-- Evaluation vector placing `x` at `0` and `xs` at the padded corruption nodes. -/
 def equivocatedVec {α : Type*} {t : ℕ} (ht : 1 ≤ t)
@@ -514,18 +492,18 @@ def equivocatedVec {α : Type*} {t : ℕ} (ht : 1 ≤ t)
   (Fin.cons x xs) ∘ (finCongr (Nat.sub_add_cancel ht)).symm
 
 theorem equivocated_frostKeyGen (d : F.Desc) {parties threshold : ℕ}
-    (ht : 1 ≤ threshold) (htp : threshold ≤ parties) (hpq : parties < F.order d)
+    (ht : 1 ≤ threshold) (hpq : max parties threshold < F.order d)
     {corrupt : List ℕ} (hv : frostCorruptValid parties threshold corrupt = true)
     (k : List Bool × List (List Bool) × List ℕ → Game) :
     ((PMF.uniformOfFintype (Fin threshold → ZMod (F.order d))).bind fun c =>
         k (F.frostKeyTupleOfPoly d parties (polyOfFin c))) =
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun sk =>
         (PMF.uniformOfFintype (Fin (threshold - 1) → ZMod (F.order d))).bind fun augShares =>
-          let e := F.evalAtNodesEquiv d ht htp hpq hv
+          let e := F.evalAtNodesEquiv d ht hpq hv
           let c := e.symm (equivocatedVec ht sk augShares)
           k (F.frostKeyTupleOfPoly d parties (polyOfFin c))) := by
   classical
-  let e := F.evalAtNodesEquiv d ht htp hpq hv
+  let e := F.evalAtNodesEquiv d ht hpq hv
   have he : (PMF.uniformOfFintype (Fin threshold → ZMod (F.order d))).map e.symm =
       PMF.uniformOfFintype (Fin threshold → ZMod (F.order d)) := by
     ext y
@@ -537,7 +515,9 @@ theorem equivocated_frostKeyGen (d : F.Desc) {parties threshold : ℕ}
   conv_lhs =>
     rw [← he, PMF.bind_map]
   obtain ⟨m, rfl⟩ : ∃ m, threshold = m + 1 := ⟨threshold - 1, by omega⟩
-  rw [uniformOfFintype_fin_succ (ZMod (F.order d)) m, PMF.bind_bind]
+  rw [← Probability.PMF.iid_uniformOfFintype, Probability.PMF.iid_eq_pi,
+    Probability.PMF.pi_fin_succ, ← Probability.PMF.iid_eq_pi, Probability.PMF.iid_uniformOfFintype,
+    PMF.bind_bind]
   refine congrArg _ (funext fun sk => ?_)
   rw [PMF.bind_map]
   refine congrArg _ (funext fun augShares => ?_)
@@ -548,20 +528,20 @@ theorem equivocated_frostKeyGen (d : F.Desc) {parties threshold : ℕ}
   rfl
 
 private theorem equivocated_vks_eq (d : F.Desc) {parties threshold : ℕ}
-    (ht : 1 ≤ threshold) (htp : threshold ≤ parties) (hpq : parties < F.order d)
+    (ht : 1 ≤ threshold) (hpq : max parties threshold < F.order d)
     {corrupt : List ℕ} (hv : frostCorruptValid parties threshold corrupt = true)
     (sk : ZMod (F.order d)) (augShares : Fin (threshold - 1) → ZMod (F.order d))
-    (hf0 : (polyOfFin ((F.evalAtNodesEquiv d ht htp hpq hv).symm
+    (hf0 : (polyOfFin ((F.evalAtNodesEquiv d ht hpq hv).symm
       (equivocatedVec ht sk augShares))).eval 0 = sk)
     (hfk : ∀ k (hk : k < (padCorruptIndices parties threshold corrupt).length),
       (((List.ofFn fun j => (augShares j).val)[k]'(by
-          rw [List.length_ofFn, ← padCorruptIndices_length ht htp hv]; exact hk) : ℕ) :
+          rw [List.length_ofFn, ← padCorruptIndices_length ht hv]; exact hk) : ℕ) :
         ZMod (F.order d)) =
-        (polyOfFin ((F.evalAtNodesEquiv d ht htp hpq hv).symm
+        (polyOfFin ((F.evalAtNodesEquiv d ht hpq hv).symm
           (equivocatedVec ht sk augShares))).eval
           ((padCorruptIndices parties threshold corrupt)[k] + 1 : ZMod (F.order d))) :
     let augSet := padCorruptIndices parties threshold corrupt
-    let f := polyOfFin ((F.evalAtNodesEquiv d ht htp hpq hv).symm
+    let f := polyOfFin ((F.evalAtNodesEquiv d ht hpq hv).symm
       (equivocatedVec ht sk augShares))
     (F.frostKeyTupleOfPoly d parties f).2.1 =
       (List.range parties).map (fun i =>
@@ -569,14 +549,14 @@ private theorem equivocated_vks_eq (d : F.Desc) {parties threshold : ℕ}
           (List.ofFn fun k => (augShares k).val) i) := by
   have hc := (frostCorruptValid_iff parties threshold corrupt).mp hv
   let augSet := padCorruptIndices parties threshold corrupt
-  have hal : augSet.length = threshold - 1 := padCorruptIndices_length ht htp hv
+  have hal : augSet.length = threshold - 1 := padCorruptIndices_length ht hv
   let y : Fin threshold → ZMod (F.order d) := equivocatedVec ht sk augShares
-  let f := polyOfFin ((F.evalAtNodesEquiv d ht htp hpq hv).symm y)
+  let f := polyOfFin ((F.evalAtNodesEquiv d ht hpq hv).symm y)
   simp only [frostKeyTupleOfPoly, List.map_map, Function.comp_def, ZMod.natCast_zmod_val]
   refine List.map_congr_left fun i _ => ?_
   have hdeg : f.degree < 1 + augSet.length := by
     have h1 : (threshold : WithBot ℕ) = 1 + augSet.length := by norm_cast; omega
-    exact h1 ▸ degree_polyOfFin_lt ((F.evalAtNodesEquiv d ht htp hpq hv).symm y)
+    exact h1 ▸ degree_polyOfFin_lt ((F.evalAtNodesEquiv d ht hpq hv).symm y)
   have hsharesLen : (List.ofFn fun j => (augShares j).val).length = augSet.length := by
     rw [List.length_ofFn, hal]
   have hfk' : F.frostInterpVK d (F.encode d (f.eval 0 • F.generator d)) augSet
@@ -591,23 +571,23 @@ private theorem equivocated_vks_eq (d : F.Desc) {parties threshold : ℕ}
   exact hfk'.symm
 
 private theorem equivocated_corruptShares_eq (d : F.Desc) {parties threshold : ℕ}
-    (ht : 1 ≤ threshold) (htp : threshold ≤ parties) (hpq : parties < F.order d)
+    (ht : 1 ≤ threshold) (hpq : max parties threshold < F.order d)
     {corrupt : List ℕ} (hv : frostCorruptValid parties threshold corrupt = true)
     (sk : ZMod (F.order d)) (augShares : Fin (threshold - 1) → ZMod (F.order d))
     (hfk : ∀ k (hk : k < (padCorruptIndices parties threshold corrupt).length),
       (((List.ofFn fun j => (augShares j).val)[k]'(by
-          rw [List.length_ofFn, ← padCorruptIndices_length ht htp hv]; exact hk) : ℕ) :
+          rw [List.length_ofFn, ← padCorruptIndices_length ht hv]; exact hk) : ℕ) :
         ZMod (F.order d)) =
-        (polyOfFin ((F.evalAtNodesEquiv d ht htp hpq hv).symm
+        (polyOfFin ((F.evalAtNodesEquiv d ht hpq hv).symm
           (equivocatedVec ht sk augShares))).eval
           ((padCorruptIndices parties threshold corrupt)[k] + 1 : ZMod (F.order d))) :
-    let f := polyOfFin ((F.evalAtNodesEquiv d ht htp hpq hv).symm
+    let f := polyOfFin ((F.evalAtNodesEquiv d ht hpq hv).symm
       (equivocatedVec ht sk augShares))
     corrupt.map (fun i => (i, (F.frostKeyTupleOfPoly d parties f).2.2.getD i 0)) =
       corrupt.zip ((List.ofFn fun k => (augShares k).val).take corrupt.length) := by
   have hc := (frostCorruptValid_iff parties threshold corrupt).mp hv
   let augSet := padCorruptIndices parties threshold corrupt
-  let f := polyOfFin ((F.evalAtNodesEquiv d ht htp hpq hv).symm
+  let f := polyOfFin ((F.evalAtNodesEquiv d ht hpq hv).symm
     (equivocatedVec ht sk augShares))
   have hlen_zip : corrupt.length =
       (corrupt.zip ((List.ofFn fun j => (augShares j).val).take corrupt.length)).length := by
@@ -631,11 +611,11 @@ private theorem equivocated_corruptShares_eq (d : F.Desc) {parties threshold : �
   rw [List.getElem_map, List.getElem_zip, hshk, List.getElem_take, List.getElem_ofFn]
 
 theorem equivocated_vks_and_corruptShares (d : F.Desc) {parties threshold : ℕ}
-    (ht : 1 ≤ threshold) (htp : threshold ≤ parties) (hpq : parties < F.order d)
+    (ht : 1 ≤ threshold) (hpq : max parties threshold < F.order d)
     {corrupt : List ℕ} (hv : frostCorruptValid parties threshold corrupt = true)
     (sk : ZMod (F.order d)) (augShares : Fin (threshold - 1) → ZMod (F.order d)) :
     let augSet := padCorruptIndices parties threshold corrupt
-    let e := F.evalAtNodesEquiv d ht htp hpq hv
+    let e := F.evalAtNodesEquiv d ht hpq hv
     let f := polyOfFin (e.symm (equivocatedVec ht sk augShares))
     let (pk, vks, shares) := F.frostKeyTupleOfPoly d parties f
     pk = F.encode d (sk • F.generator d) ∧
@@ -649,7 +629,7 @@ theorem equivocated_vks_and_corruptShares (d : F.Desc) {parties threshold : ℕ}
   classical
   let augSet := padCorruptIndices parties threshold corrupt
   let nodes := 0 :: augSet.map (· + 1)
-  let e := F.evalAtNodesEquiv d ht htp hpq hv
+  let e := F.evalAtNodesEquiv d ht hpq hv
   let y : Fin threshold → ZMod (F.order d) := equivocatedVec ht sk augShares
   let f := polyOfFin (e.symm y)
   have heval : evalAtNodes nodes (e.symm y) = y := e.apply_symm_apply y
@@ -657,10 +637,10 @@ theorem equivocated_vks_and_corruptShares (d : F.Desc) {parties threshold : ℕ}
     simpa [evalAtNodes, nodes, f, y, equivocatedVec, Fin.cast] using congrFun heval ⟨0, ht⟩
   have hfk : ∀ k (hk : k < augSet.length),
       (((List.ofFn fun j => (augShares j).val)[k]'(by
-          rw [List.length_ofFn, ← padCorruptIndices_length ht htp hv]; exact hk) : ℕ) :
+          rw [List.length_ofFn, ← padCorruptIndices_length ht hv]; exact hk) : ℕ) :
         ZMod (F.order d)) = f.eval (augSet[k] + 1 : ZMod (F.order d)) := by
     intro k hk
-    have hal : augSet.length = threshold - 1 := padCorruptIndices_length ht htp hv
+    have hal : augSet.length = threshold - 1 := padCorruptIndices_length ht hv
     have hk' : k + 1 < threshold := by omega
     have hkv := congrFun heval ⟨k + 1, hk'⟩
     simp only [evalAtNodes, nodes, List.getD_eq_getElem?_getD, List.getElem?_cons_succ,
@@ -674,19 +654,14 @@ theorem equivocated_vks_and_corruptShares (d : F.Desc) {parties threshold : ℕ}
   have hpk : (F.frostKeyTupleOfPoly d parties f).1 = F.encode d (sk • F.generator d) := by
     change F.encode d (f.eval 0 • F.generator d) = F.encode d (sk • F.generator d)
     rw [hf0]
-  refine ⟨hpk, F.equivocated_vks_eq d ht htp hpq hv sk augShares hf0 hfk,
-    F.equivocated_corruptShares_eq d ht htp hpq hv sk augShares hfk, fun i hi => ?_⟩
+  refine ⟨hpk, F.equivocated_vks_eq d ht hpq hv sk augShares hf0 hfk,
+    F.equivocated_corruptShares_eq d ht hpq hv sk augShares hfk, fun i hi => ?_⟩
   change (((F.frostKeyTupleOfPoly d parties f).2.2.getD i 0 : ZMod (F.order d)) • F.generator d) = _
   dsimp only [frostKeyTupleOfPoly]
   rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi,
     Option.map_some, Option.getD_some, ZMod.natCast_zmod_val]
 
 /-! ### 3. Simulator, `sampleExp` replacement, and aggregate-commitment collision bound -/
-
-theorem closeTo_sampleExp_zmod (n : ℕ) (d : F.Desc) :
-    CloseTo ((ProbComp.eval (F.sampleExp n d)).map fun k : ℕ => (k : ZMod (F.order d)))
-      (PMF.uniformOfFintype (ZMod (F.order d))) (1 / 2 ^ n : ℝ≥0) :=
-  (F.closeTo_uniform_sampleExp n d).symm
 
 /-- Exact uniform sampling of honest signer `(d, e)` nonce pairs over `ZMod q`. -/
 @[expose] noncomputable def sampleNoncesUnif (q : ℕ) [NeZero q] :
@@ -714,7 +689,7 @@ private theorem closeTo_sampleNonces_unif (n : ℕ) (d : F.Desc) (l : List ℕ) 
       sampleNoncesUnif]
     have h1 : CloseTo ((ProbComp.eval (F.sampleExp n d)).map fun k : ℕ => (k : ZMod (F.order d)))
         (PMF.uniformOfFintype (ZMod (F.order d))) ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) :=
-      closeTo_sampleExp_zmod F n d
+      (F.closeTo_uniform_sampleExp n d).symm
     have hL : ((ProbComp.eval (F.sampleExp n d)).bind fun dN =>
         (ProbComp.eval (F.sampleExp n d)).bind fun eN =>
           (ProbComp.eval (rest.mapM fun j => do
@@ -1302,17 +1277,6 @@ private theorem runWith_frostLazyROM_mapM_fresh (width : ℕ)
       List.zip_cons_cons, List.reverse_cons, List.append_assoc, List.singleton_append,
       List.map_cons]
 
-private theorem toOuterMeasure_filter_le {α : Type*} [Fintype α] [Nonempty α]
-    (p : α → Prop) [DecidablePred p] {M : ℕ} (hM : (Finset.univ.filter p).card ≤ M) :
-    (PMF.uniformOfFintype α).toOuterMeasure {a | p a} ≤ (M : ℝ≥0∞) / Fintype.card α := by
-  rw [PMF.toOuterMeasure_apply, tsum_fintype]
-  have hsum : (∑ a : α, Set.indicator {x | p x} (fun a => PMF.uniformOfFintype α a) a) =
-      ((Finset.univ.filter p).card : ℝ≥0∞) / Fintype.card α := by
-    simp only [Set.indicator_apply, Set.mem_ofPred_eq, PMF.uniformOfFintype_apply,
-      ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
-  rw [hsum]
-  exact ENNReal.div_le_div_right (Nat.cast_le.mpr hM) _
-
 private theorem commitsB_inj_on_head (d : F.Desc) (quorum corrupt : List ℕ)
     (cc : List (ℕ × FROSTCommitWord)) (restN : List (ℕ × ℕ × ℕ)) {hIdx : ℕ}
     (hh : hIdx ∈ quorum) (hnc : corrupt.contains hIdx = false) (e_h : ZMod (F.order d)) :
@@ -1500,19 +1464,6 @@ private theorem groupCommit_eval_of_head {isElem : F.Desc × List Bool → Bool}
   simp only [Function.comp_def]
   rw [← hR d_h]
 
-private theorem toOuterMeasure_bind_le_const {α β : Type*} (μ : PMF α) (f : α → PMF β)
-    (E : Set β) (C : ℝ≥0∞) (h : ∀ a ∈ μ.support, (f a).toOuterMeasure E ≤ C) :
-    (μ.bind f).toOuterMeasure E ≤ C := by
-  rw [PMF.toOuterMeasure_bind_apply]
-  calc ∑' a, μ a * (f a).toOuterMeasure E
-      ≤ ∑' a, μ a * C := by
-        refine tsum_le_tsum fun a => ?_
-        by_cases ha : a ∈ μ.support
-        · exact mul_le_mul_of_nonneg_left (h a ha) zero_le
-        · have h0 : μ a = 0 := (PMF.apply_eq_zero_iff _ _).mpr ha
-          simp [h0]
-    _ = C := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-
 private theorem exists_honest_head {parties threshold : ℕ} {quorum corrupt : List ℕ}
     (hq : frostQuorumValid parties threshold quorum = true)
     (hc : frostCorruptValid parties threshold corrupt = true) :
@@ -1609,8 +1560,13 @@ private theorem sigCollision_outer_le {isElem : F.Desc × List Bool → Bool}
   have hcard : (Finset.univ.filter fun d_h => (ro.lookup (gSig d_h)).isSome).card ≤ ro.length :=
     ((Finset.card_le_card hsub).trans Finset.card_image_le).trans
       ((List.toFinset_card_le _).trans (by simp))
-  have hfilt := toOuterMeasure_filter_le (fun d_h => (ro.lookup (gSig d_h)).isSome) hcard
-  simpa only [ZMod.card, gSig, ← hR] using hfilt
+  have hfilt := Probability.PMF.toOuterMeasure_uniformOfFintype_le_div
+    (α := ZMod (F.order d)) (P := fun d_h => (ro.lookup (gSig d_h)).isSome)
+    (A := ro.length) (B := F.order d) (F.prime_order d).pos
+    (by
+      rw [ZMod.card]
+      exact (Nat.mul_le_mul_left (F.order d) hcard).trans_eq (Nat.mul_comm _ _))
+  simpa only [gSig, ← hR] using hfilt
 
 private theorem realUnifTail_nonHit_bad_eq {isElem : F.Desc × List Bool → Bool}
     (d : F.Desc) (width : ℕ) (pk : List Bool) (corrupt shares : List ℕ)
@@ -1720,8 +1676,14 @@ private theorem realUnifSignStep_tail_avg_le {isElem : F.Desc × List Bool → B
       ((hIdx, d_h.val, e_h.val) :: restN)
   let hitB : ZMod (F.order d) → Prop := fun d_h =>
     ∃ i ∈ req.quorum, (ro.lookup (F.frostBindPayload d pk i req.msg (f d_h))).isSome
-  have hS := toOuterMeasure_filter_le hitB (by convert card_bindHit_le F hh hnc e_h pk req.msg ro)
-  rw [ZMod.card] at hS
+  have hS := Probability.PMF.toOuterMeasure_uniformOfFintype_le_div
+    (α := ZMod (F.order d)) (P := hitB)
+    (A := ro.length) (B := F.order d) (F.prime_order d).pos
+    (by
+      rw [ZMod.card]
+      exact (Nat.mul_le_mul_left (F.order d) (by
+        simpa [f, hitB] using card_bindHit_le F hh hnc e_h pk req.msg ro)).trans_eq
+        (Nat.mul_comm _ _))
   rw [PMF.toOuterMeasure_bind_apply]
   let g := fun (d_h : ZMod (F.order d)) (cs : List (BitString width)) =>
     (ro.lookup (F.frostSigPayload d (F.frostGroupCommitWord isElem d
@@ -1794,8 +1756,10 @@ private theorem realUnifSignStep_bad_le {isElem : F.Desc × List Bool → Bool}
     have hnc : corrupt.contains hIdx = false := by simpa using (List.mem_filter.mp hmem_hon).2
     have hnod := ((frostQuorumValid_iff parties threshold _).mp hqv).1
     rw [hhon, sampleNoncesUnif_cons_comm]
-    refine toOuterMeasure_bind_le_const _ _ _ _ fun restN hrestN => ?_
-    refine toOuterMeasure_bind_le_const _ _ _ _ fun e_h _ => ?_
+    refine le_trans (Probability.PMF.toOuterMeasure_bind_failure_le _ _ Set.univ
+      _ (2 * (ro.length : ℝ≥0∞) / F.order d) fun restN hrestN _ => ?_) (by simp)
+    refine le_trans (Probability.PMF.toOuterMeasure_bind_failure_le _ _ Set.univ
+      _ (2 * (ro.length : ℝ≥0∞) / F.order d) fun e_h _ _ => ?_) (by simp)
     have hrest : ∀ i ∈ (decFROSTSignReq.decode reqWord).quorum,
         corrupt.contains i = false → i ≠ hIdx → ∃ de, restN.lookup i = some de := by
       intro i hi hci hne

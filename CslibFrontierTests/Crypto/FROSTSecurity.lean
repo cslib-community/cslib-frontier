@@ -151,7 +151,6 @@ example (description : ℕ → schnorrDecodableGroups.Desc)
   have hsec := DecodablePrimeOrderGroupFamily.DiscreteLog.frost_singleRound_eufCma hDL hdesc
     (ComputableInPolyTime.const 3) (ComputableInPolyTime.const 2)
     (ComputableInPolyTime.id' (encIn := encUnary))
-    (Filter.Eventually.of_forall fun _ => by norm_num)
     negligible_one_div_two_pow
   exact hsec _ (sampleFROSTForger_isPPT _)
 
@@ -217,7 +216,6 @@ example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
     primeFieldsIsElem_eq_true_iff hDL polynomiallyBounded_bertrandPrime
     (ComputableInPolyTime.const 3) (ComputableInPolyTime.const 2)
     (ComputableInPolyTime.id' (encIn := encUnary))
-    (Filter.Eventually.of_forall fun _ => by norm_num)
     negligible_one_div_two_pow
 
 /-! ### Fixed-group non-vacuity -/
