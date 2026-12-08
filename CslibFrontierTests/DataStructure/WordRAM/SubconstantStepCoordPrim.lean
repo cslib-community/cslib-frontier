@@ -80,7 +80,7 @@ private theorem router_tri_disj_scratch (tp : TrinomialEvalParams) (hsc : tp.scr
 /-- Non-degenerate `PrimZeroToCoordOnePre 16` safety witness (`lvl1NodeSeedBits = 12`,
 `u₁ = 1 ≠ 0`, top router at `[13, 25)` and level-1 compressor at `[37, 49)`). -/
 theorem test_primZeroToCoordOne_pre :
-    let p : PrimZeroOneParams := ⟨witnessRp, 25, 12, 2, ⟨16, 1, 0, 10, 2, 18, 1, 3, 2, 2⟩⟩
+    let p : PrimZeroOneParams := ⟨witnessRp, 25, 12, ⟨16, 1, 0, 10, 2, 18, 1, 3, 2, 2⟩⟩
     let θ₀ := extractTrinomialSeed 1 13 1 3 2 1 16 rfl tabInitState.mem
     let f0 := (trinomialPolyHash 1 2 64 4 θ₀ ⟨10, by decide⟩).val
     let xL := f0 ^^^ 1
@@ -104,7 +104,7 @@ theorem test_primZeroToCoordOne_pre :
     rw [hr_eq]
     dsimp only [routerRoundEval, witnessRp]
     rw [dite_eq_right (by decide)]
-  refine ⟨by decide, hrPre, fun u1 hu1 => ?_⟩
+  refine ⟨hrPre, fun u1 hu1 => ?_⟩
   have hu1_eq : u1 = 1 := by
     dsimp only [p] at hu1
     rw [hu1, hf0_eq]
@@ -115,27 +115,26 @@ theorem test_primZeroToCoordOne_pre :
   have hdisj_c : Disjoint (routerScratchSet 16 witnessRp) (triClmulSet 16 (witnessTp2At 37)) :=
     (router_mem_disj_scratch witnessRp (by decide) rfl).2
   have htab1 := hvp1.clmulTabRep_of_modifies tabInitState_spec.1 hmodR hdisj_c
-  refine ⟨hu1_eq ▸ by decide, hu1_eq ▸ by decide, 77, 1, ?_, htab1, by decide, by decide,
-    by decide⟩
+  refine ⟨77, 1, ?_, htab1, by decide, by decide, by decide⟩
   simpa only [p, hu1_eq] using hvp1.with_frontier hfrR.symm.le
 
 /-- Non-degenerate `CoordOneToPrimZeroPre 16` safety witness (`lvl1NodeSeedBits = 12`,
 `u₁ = 1 ≠ 0`, level-1 compressor at `[37, 49)`, top router at `[13, 25)`). -/
 theorem test_coordOneToPrimZero_pre :
-    let p : PrimZeroOneParams := ⟨witnessRp, 25, 12, 2, ⟨16, 1, 0, 10, 2, 18, 1, 3, 2, 2⟩⟩
+    let p : PrimZeroOneParams := ⟨witnessRp, 25, 12, ⟨16, 1, 0, 10, 2, 18, 1, 3, 2, 2⟩⟩
     CoordOneToPrimZeroPre 16 (p, ⟨1, 3, 2⟩) tabInitState := by
   intro p
   have hvp1 := trinomial_witness_valid_at (seedBitOff := 37) (kDeg := 2) (sOut := 2)
     (by decide) (by decide)
   have hvpR := trinomial_witness_valid (kDeg := 2) (sOut := 4) (by decide) (by decide)
-  refine ⟨by decide, ⟨77, 1, hvp1, tabInitState_spec.1, by decide, by decide, by decide⟩,
+  refine ⟨⟨77, 1, hvp1, tabInitState_spec.1, by decide, by decide, by decide⟩,
     fun primL hpL => ?_⟩
   have hftI := idCompressorGenProg_framedTriple (U := 64) (xL := 3) hvp1
     tabInitState_spec.2.2.1 tabInitState_spec.1 (z := ⟨2, by decide⟩)
     (by decide) (by decide) (by decide)
-  obtain ⟨_, _, hmodI, hrI, hfrI, hwfI⟩ := framedTriple_iff.mp hftI
+  obtain ⟨_, _, hmodI, hrI, hfrI, _⟩ := framedTriple_iff.mp hftI
   rw [clientResult_width] at hrI
-  rw [clientState_width] at hmodI hfrI hwfI
+  rw [clientState_width] at hmodI hfrI
   have hpL' : primL = ((Memory.spec 0).clientResult tabInitState
       (idCompressorGenProg (witnessTp2At 37, (3, 2)))).1 := hpL
   dsimp only [witnessTp2At] at hrI hpL'
@@ -144,7 +143,7 @@ theorem test_coordOneToPrimZero_pre :
     dsimp only at hp
     rw [hp]
     exact Nat.xor_lt_two_pow (n := 2) (by decide) (Fin.isLt _)
-  have h8 : (2 <<< p.idBits1 : ℕ) = 8 := rfl
+  have h8 : (2 <<< p.idTriTemplate.sOut : ℕ) = 8 := rfl
   dsimp only [Fits, p]
   rw [h8]
   have hfit8 : Fits 16 (primL + 8) := by
@@ -159,27 +158,12 @@ theorem test_coordOneToPrimZero_pre :
     dsimp only [RouterRoundPre, EvalTrinomialPre, Fits, witnessRp]
     rw [ite_eq_right (by decide)]
     exact ⟨77, 1, hvpR.with_frontier hfrI.symm.le, htabR, hfit8, hdeg8, by decide⟩
-  have hftR := routerRoundGenProg_framedTriple (w := 16) (totalBits := 77) (t_step := 1)
-    (U := 64) (rp := witnessRp) (z := ⟨primL + 8, by omega⟩)
-    (s₀ := (Memory.spec 0).clientState tabInitState
-      (idCompressorGenProg (witnessTp2At 37, (3, 2))))
-    ⟨fun h1 => by simp at h1, fun h1 => by simp at h1, fun h1 => by simp at h1,
-      fun _ => hvpR.with_frontier hfrI.symm.le, fun _ => htabR, fun _ => by decide⟩
-    (fun _ => hfit8) (fun _ => hdeg8) hwfI
-  obtain ⟨_, _, _, hrR, _⟩ := framedTriple_iff.mp hftR
-  rw [clientResult_width] at hrR
-  have hf0_lt : (Memory.spec 0).clientResult
-      ((Memory.spec 0).clientState tabInitState
-        (idCompressorGenProg (witnessTp2At 37, (3, 2))))
-      (routerRoundGenProg (witnessRp, primL + 8)) < 16 := by
-    rw [hrR]
-    exact Fin.isLt _
-  refine ⟨hfit8, hrPre, (Nat.xor_lt_two_pow (n := 4) (by decide) hf0_lt).trans (by decide)⟩
+  exact ⟨hfit8, hrPre⟩
 
 /-- Ground-term round-trip verification of `primZeroOne_roundtrip_framedTriple` with nonzero
 `lvl1NodeSeedBits = 12` and `u₁ = 1 ≠ 0`. -/
 theorem test_primZeroOne_roundtrip :
-    let p : PrimZeroOneParams := ⟨witnessRp, 25, 12, 2, ⟨16, 1, 0, 10, 2, 18, 1, 3, 2, 2⟩⟩
+    let p : PrimZeroOneParams := ⟨witnessRp, 25, 12, ⟨16, 1, 0, 10, 2, 18, 1, 3, 2, 2⟩⟩
     let θ₀ := extractTrinomialSeed 1 13 1 3 2 1 16 rfl tabInitState.mem
     let f0 := (trinomialPolyHash 1 2 64 4 θ₀ ⟨10, by decide⟩).val
     let xL := f0 ^^^ 1
@@ -689,7 +673,7 @@ ID seeds (`[120, 132)` giving `3` vs `[132, 144)` giving `5` at quotient `2`), n
 and quotient `2`, matching independently computed output `⟨1, 3, 2⟩`. -/
 theorem test_primZeroToCoordOne_refines_witness :
     let rp : RouterEvalParams := ⟨0, witnessDt, ⟨16, 1, 0, 20, 2, 28, 1, 3, 20, 1⟩⟩
-    let p : PrimZeroOneParams := ⟨rp, 120, 12, 3, ⟨16, 1, 0, 20, 2, 28, 1, 3, 2, 3⟩⟩
+    let p : PrimZeroOneParams := ⟨rp, 120, 12, ⟨16, 1, 0, 20, 2, 28, 1, 3, 2, 3⟩⟩
     ∃ s₀ : Memory.State,
       s₀.frontier = 40 ∧ Memory.WellFormed 16 s₀ ∧ ClmulTabRep 20 2 16 s₀.mem ∧
       s₀.mem 1 = 284 ∧ s₀.mem 8 = 2816 ∧ s₀.mem 9 = 4560 ∧ s₀.mem 39 = 777 ∧
@@ -712,7 +696,7 @@ theorem test_primZeroToCoordOne_refines_witness :
     rfl
   have hd := layout_router_disj rp (by decide) rfl rfl rfl p.idTriTemplate rfl rfl rfl
   have href := primZeroToCoordOneGenProg_refines witnessSeeds (p := p) (s₀ := layoutInitState)
-    x0 x22 rfl witnessTree_routerLevelLayout (by decide) rfl h1_seed
+    x0 x22 rfl witnessTree_routerLevelLayout (by decide) h1_seed
     (witnessTree_idLevelLayout c.node.val (by
       rw [hc_eq]
       decide)) layoutInitState_spec.2.2.1
