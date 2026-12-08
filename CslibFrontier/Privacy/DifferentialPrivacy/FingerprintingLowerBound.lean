@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingCodes
 import CslibFrontier.Probability.Azuma
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -368,8 +369,7 @@ private theorem one_half_le_of_oneWayMarginals_dp {ι κ : Type*} [Fintype ι] [
   have hS0 : 1 - β ≤ ((M x₀).toOuterMeasure S₀).toReal := by
     ennreal_to_real using hp x₀ j₀
   have hS1_x0 : ((M x₀).toOuterMeasure S₁).toReal ≤ 1 / 12 := by
-    have hle : ((M x₀).toOuterMeasure S₁).toReal ≤ ((M x₀).toOuterMeasure S₀ᶜ).toReal := by
-      ennreal_to_real using MeasureTheory.measure_mono (μ := (M x₀).toOuterMeasure) hsub
+    have hle := Probability.PMF.toOuterMeasure_toReal_mono (M x₀) hsub
     linarith [Probability.PMF.toOuterMeasure_toReal_add_compl (M x₀) S₀]
   have hS1_x1 : 1 - β ≤ ((M x₁).toOuterMeasure S₁).toReal := by
     ennreal_to_real using hp x₁ j₀

@@ -13,11 +13,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Computability.Probabilistic.Repeat
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Linarith
 
 /-!
 # Asymptotic security of the LWE fuzzy extractor at power-of-two modulus
@@ -443,5 +447,45 @@ theorem computationallySecure_lweFuzzyExtractor_of_decisionLWEWithErrors {m k l 
   have hunif := hLWE source hsource _ (LWEFamily.isPPT_uniformReduction hm hk hl hw hD)
   exact negligible_of_le (hkey.add hunif) fun κ =>
     securityAdvantage_lweFuzzyExtractor_le (decode κ) (source κ) (D κ)
+
+/-- Shared non-negligibility implication for zero-leftover-dimension (`l = 0`) concrete breaks on
+`lweFuzzyExtractor` and `commonMatrixFuzzyExtractor`: when the real game always outputs `true`,
+frequently `1 ≤ w κ ∧ 1 ≤ k κ ∧ 1 ≤ m κ`, and the ideal game succeeds with probability at most
+`((2 ^ w κ) ^ k κ)⁻¹ + ((2 ^ w κ) ^ k κ - 1) * ((2 ^ w κ) ^ k κ)⁻¹ * (2 ^ m κ)⁻¹`, the
+distinguishing advantage is at least `1 / 4` infinitely often and therefore not negligible. -/
+theorem not_negligible_advantage_pure_true_of_ideal_le {real ideal : ℕ → Game} {m k w : ℕ → ℕ}
+    (hfreq : ∃ᶠ κ in Filter.atTop, 1 ≤ w κ ∧ 1 ≤ k κ ∧ 1 ≤ m κ)
+    (hreal : ∀ κ, real κ = PMF.pure true)
+    (hideal : ∀ κ, (ideal κ) true ≤
+      ((2 ^ w κ : ENNReal) ^ k κ)⁻¹ +
+        (((2 ^ w κ) ^ k κ - 1 : ℕ) : ENNReal) * ((2 ^ w κ : ENNReal) ^ k κ)⁻¹ *
+          ((2 : ENNReal) ^ m κ)⁻¹) :
+    ¬ Negligible fun κ => Game.advantage (real κ) (ideal κ) := by
+  refine Cslib.Crypto.not_negligible_of_frequently_ge (by positivity : (1 / 4 : NNReal) ≠ 0) ?_
+  refine hfreq.mono fun κ ⟨hwκ, hkκ, hmκ⟩ => ?_
+  let N : ℕ := (2 ^ w κ) ^ k κ
+  have hN : 2 ≤ N := (Nat.pow_le_pow_right (by decide : 0 < 2) hwκ).trans
+    (Nat.le_self_pow (Nat.ne_of_gt hkκ) _)
+  have hN0 : N ≠ 0 := by omega
+  have hcoe : (ideal κ) true ≤
+      (N : ENNReal)⁻¹ + ((N - 1 : ℕ) : ENNReal) * (N : ENNReal)⁻¹ * ((2 : ENNReal) ^ m κ)⁻¹ := by
+    simpa [N] using hideal κ
+  ennreal_to_real at hcoe
+  have hN0R : (N : ℝ) ≠ 0 := by positivity
+  have h1p : ((N - 1 : ℕ) : ℝ) * (N : ℝ)⁻¹ = 1 - (N : ℝ)⁻¹ := by
+    rw [Nat.cast_sub (by omega : 1 ≤ N), Nat.cast_one]
+    field_simp
+  rw [h1p] at hcoe
+  have hN2R : (2 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
+  have hp : (N : ℝ)⁻¹ ≤ 1 / 2 := (inv_anti₀ (by positivity) hN2R).trans_eq (by norm_num)
+  have hm2 : (2 : ℝ) ≤ (2 : ℝ) ^ m κ := by
+    exact_mod_cast ((by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right (by decide : 0 < 2) hmκ)
+  have hε : ((2 : ℝ) ^ m κ)⁻¹ ≤ 1 / 2 := (inv_anti₀ (by positivity) hm2).trans_eq (by norm_num)
+  have hp0 : 0 ≤ (N : ℝ)⁻¹ := by positivity
+  have hε0 : 0 ≤ ((2 : ℝ) ^ m κ)⁻¹ := by positivity
+  rw [← NNReal.coe_le_coe, hreal κ, Game.coe_advantage_pure_true_left]
+  have hquarter : ((1 / 4 : NNReal) : ℝ) = 1 / 4 := by norm_num
+  rw [hquarter]
+  nlinarith
 
 end Cslib.Crypto.FuzzyExtractor

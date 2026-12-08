@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformExtend
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
@@ -431,9 +432,9 @@ private theorem setup_advantage_le {a b n : ℕ} [Nonempty (Fin n ↪ FixedBytes
   have close := Interactive.CloseTo.bind_of_eq_on tapes _ _ (hit short ∪ hit tr)
     fun t _ h => maskScore_eq C s base ha hb hn t T₁ T₂ rows seed
       ⟨fun hs => h (Or.inl hs), fun ht => h (Or.inr ht)⟩
-  have union := MeasureTheory.measure_union_le (μ := tapes.toOuterMeasure) (hit short) (hit tr)
+  have union := PMF.toOuterMeasure_toReal_le_add tapes (E := hit short ∪ hit tr) (fun _ h => h)
   have hcl := Game.closeTo_iff_coe_advantage_le.mp close
-  ennreal_to_real at union hcl
+  ennreal_to_real at hcl
   rw [prob_maskSeed_mem short, prob_maskSeed_mem tr] at union
   exact hcl.trans (union.trans_eq (by rw [← add_div, two_mul]))
 

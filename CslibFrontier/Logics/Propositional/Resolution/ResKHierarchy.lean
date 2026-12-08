@@ -23,8 +23,8 @@ import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrincipleWidth
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Event
-import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Sum
@@ -1266,10 +1266,9 @@ private lemma blockProb_and_of_disjoint {V : Type*} [Fintype V] [DecidableEq V] 
 private lemma blockProb_exists_le {V ι : Type*} [Fintype V] [DecidableEq V] [Fintype ι] {k : ℕ}
     (P : ι → (V → BlockSample k) → Prop) :
     blockProb (fun ω => ∃ a, P a ω) ≤ ∑ a : ι, blockProb (P a) := by
-  simp only [blockProb]
-  rw [show {ω | ∃ a, P a ω} = ⋃ a, {ω | P a ω} from Set.ofPred_exists P]
-  ennreal_to_real using MeasureTheory.measure_iUnion_fintype_le
-    (μ := (Probability.PMF.uniformOfFintype _).toOuterMeasure) fun a => {ω | P a ω}
+  simpa only [blockProb, Finset.mem_univ, Set.iUnion_true, ← Set.ofPred_exists] using
+    Probability.PMF.toOuterMeasure_toReal_biUnion_finset_le
+      (Probability.PMF.uniformOfFintype _) Finset.univ fun a => {ω | P a ω}
 
 private lemma card_blockSample (k : ℕ) :
     Fintype.card (BlockSample k) = (k + 1) * 2 ^ (k + 1) := by
