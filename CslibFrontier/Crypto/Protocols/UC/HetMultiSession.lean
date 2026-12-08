@@ -464,7 +464,7 @@ heterogeneous subroutine interface. -/
   pkgAbsorbHetMultiHybrid (hetReplyPkg m SubOut NR) C ρ Z κ z
 
 /-- Packaged single-hop reduction environment for session `j₀` over reply packaging `P`. -/
-def pkgSessionHopEnv {m n : ℕ} {In Out NetQ NetR : Type}
+private def pkgSessionHopEnv {m n : ℕ} {In Out NetQ NetR : Type}
     {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type} {OuterR₁ : Type}
     (P₁ : MultiReplyPkg m SubOut NR₁ OuterR₁)
     (C : Finset (Fin n))
@@ -921,8 +921,7 @@ theorem eval_exec_composeHetFamily_hetMultiHybridSim {m n : ℕ} {In Out NetQ Ne
 
 /-! ### Hybrid telescoping advantage bound and polynomial call budgets -/
 
-/-- Packaged hybrid telescoping bound over reply packaging `P₁`, `P₂`. -/
-theorem advantage_pkgComposeHetFamily_le_sum {m n : ℕ} {In Out NetQ NetR : Type}
+private theorem advantage_pkgComposeHetFamily_le_sum {m n : ℕ} {In Out NetQ NetR : Type}
     {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type} {OuterR₁ OuterR₂ : Type}
     (P₁ : MultiReplyPkg m SubOut NR₁ OuterR₁) (P₂ : MultiReplyPkg m SubOut NR₂ OuterR₂)
     (ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut)
@@ -1133,8 +1132,7 @@ theorem hetMultiHybridSim_polyBounded {m n : ℕ} {In Out NetQ NetR : Type}
       (Polynomial.C m * pS + 1) :=
   pkgMultiHybridSim_polyBounded (hetReplyPkg m SubOut NR₁) (hetReplyPkg m SubOut NR₂) hS
 
-/-- Pointwise-at-`(κ, C)` call budget of `pkgSessionHopEnv`. -/
-theorem pkgSessionHopEnv_isQueryBounded_at {m n : ℕ} {In Out NetQ NetR : Type}
+private theorem pkgSessionHopEnv_isQueryBounded_at {m n : ℕ} {In Out NetQ NetR : Type}
     {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type} {OuterR₁ : Type}
     (P₁ : MultiReplyPkg m SubOut NR₁ OuterR₁) (C : Finset (Fin n))
     {ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
@@ -1166,6 +1164,40 @@ theorem pkgSessionHopEnv_isQueryBounded_at {m n : ℕ} {In Out NetQ NetR : Type}
   exact SSP.isQueryBounded_hybridDistinguisherDep
     (fun j => corruptRouter C (π j κ C)) (fun j => execMachine (φ j) (S j) κ C)
     j₀ hreal hideal (pkgAbsorbHetMultiHybrid_isQueryBounded_at P₁ C hρ hZ)
+
+/-- Packaged hybrid telescoping bound from pointwise call-bounded single-session advantages. -/
+theorem advantage_pkgComposeHetFamily_le_sum_of_bound {m n : ℕ} {In Out NetQ NetR : Type}
+    {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type} {OuterR₁ OuterR₂ : Type}
+    (P₁ : MultiReplyPkg m SubOut NR₁ OuterR₁) (P₂ : MultiReplyPkg m SubOut NR₂ OuterR₂)
+    {ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
+    {π : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ₁ j) (NR₁ j)}
+    {φ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ₂ j) (NR₂ j)}
+    {S : (j : Fin m) →
+      Adversary n (RoutedNetQ n (SubIn j) (NQ₁ j)) (RoutedNetR (SubOut j) (NR₁ j))
+        (RoutedNetQ n (SubIn j) (NQ₂ j)) (RoutedNetR (SubOut j) (NR₂ j))}
+    (C : Finset (Fin n))
+    {Z : Environment n In Out
+      (RoutedNetQ n In (HetMultiNetQ m NetQ fun i => RoutedNetQ n (SubIn i) (NQ₁ i)))
+      (RoutedNetR Out (NetR ⊕ OuterR₁))}
+    {κ qZ qρ qπ qφ qD : ℕ} {z : List Bool} {ε : Fin m → ℝ≥0}
+    (hρ : (ρ κ C).IsBounded qρ)
+    (hπ : ∀ j, (π j κ C).IsBounded qπ)
+    (hφ : ∀ j, (φ j κ C).IsBounded qφ)
+    (hS : ∀ j, (S j κ C).IsBounded qD)
+    (hZ : OracleComp.IsQueryBounded (Z κ z) qZ)
+    (h : ∀ (j : Fin m)
+      (Z' : Environment n (SubIn j) (SubOut j)
+        (RoutedNetQ n (SubIn j) (NQ₁ j)) (RoutedNetR (SubOut j) (NR₁ j))),
+      OracleComp.IsQueryBounded (Z' κ z)
+        (m * (qπ + ((qD + 1) * (qφ + 1) + qφ)) + 1 +
+          (qρ + 1 + qZ * (qρ + 2)) * (m * (qπ + ((qD + 1) * (qφ + 1) + qφ)) + 2)) →
+      advantage (π j) (φ j) (dummyAdversary n _ _) (S j) C Z' κ z ≤ ε j) :
+    advantage (pkgComposeHetFamily P₁ ρ π) (pkgComposeHetFamily P₂ ρ φ)
+        (dummyAdversary n _ _) (pkgMultiHybridSim P₁ P₂ S) C Z κ z ≤ ∑ j : Fin m, ε j :=
+  (advantage_pkgComposeHetFamily_le_sum P₁ P₂ ρ π φ S C Z κ z).trans
+    (Finset.sum_le_sum fun j _ =>
+      h j (pkgSessionHopEnv P₁ C ρ π φ S Z j)
+        (pkgSessionHopEnv_isQueryBounded_at P₁ C hρ hπ hφ hS hZ j))
 
 private theorem pkgSessionHopEnv_polyBounded {m n : ℕ} {In Out NetQ NetR : Type}
     {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type} {OuterR₁ : Type}

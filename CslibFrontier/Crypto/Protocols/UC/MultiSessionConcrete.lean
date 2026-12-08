@@ -144,15 +144,13 @@ private theorem pkgComposeHetFamily_dummy_indistinguishableWithin {m n : ℕ}
         ucWithinCalls
         (fun κ qZ => ∑ j : Fin m, ε j κ (ucSessionHopBound m qZ (qρ κ) (qπ κ) (qφ κ) (qD κ))) :=
   ⟨fun κ C => pkgMultiHybridSim_isBounded_at P₁ P₂ (fun j => hS j κ C), fun κ qZ test hZ =>
-    (advantage_pkgComposeHetFamily_le_sum P₁ P₂ ρ π φ S test.corrupted test.env κ test.aux).trans
-      (Finset.sum_le_sum fun j _ =>
-        h j κ (ucSessionHopBound m qZ (qρ κ) (qπ κ) (qφ κ) (qD κ))
-          ⟨test.corrupted, pkgSessionHopEnv P₁ test.corrupted ρ π φ S test.env j, test.aux⟩
-          (by
-            simpa only [ucWithinCalls, ucSessionHopBound, ucSessionUnitBound, ucAbsorbBound] using
-              pkgSessionHopEnv_isQueryBounded_at P₁ test.corrupted (hρ κ test.corrupted)
-                (fun i => hπ i κ test.corrupted) (fun i => hφ i κ test.corrupted)
-                (fun i => hS i κ test.corrupted) hZ j))⟩
+    advantage_pkgComposeHetFamily_le_sum_of_bound P₁ P₂ test.corrupted (hρ κ test.corrupted)
+      (fun i => hπ i κ test.corrupted) (fun i => hφ i κ test.corrupted)
+      (fun i => hS i κ test.corrupted) hZ fun j Z' hZ' =>
+      h j κ (ucSessionHopBound m qZ (qρ κ) (qπ κ) (qφ κ) (qD κ)) ⟨test.corrupted, Z', test.aux⟩
+        (by
+          simpa only [ucWithinCalls, ucSessionHopBound, ucSessionUnitBound, ucAbsorbBound] using
+            hZ')⟩
 
 /-- **Concrete heterogeneous multi-session dummy-adversary composition**: in the statistical,
 call-bounded, fixed-`n`-party, fixed-`Fin m`-session, static-corruption, pull-only UC model
