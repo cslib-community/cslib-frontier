@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.BitString.Enumeration
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Automatability, Weak Automatability, and Pudlák's Equivalence
@@ -120,9 +121,7 @@ theorem IsAutomatable.exists_poly_length_le {S : ProofSystem encCNF UNSAT} (hS :
   refine ⟨A, hA, p, fun x hx => ⟨hAyes x hx, (hlen x).trans ?_⟩⟩
   have henc : (encCanonicalPairUnary x).length + 1 ≤
       2 * ((encCNF x.formula).length + x.bound) + 2 := by
-    simp only [encCanonicalPairUnary_apply, encCanonicalPairUnaryFields, length_encProd,
-      encUnary_apply, List.length_replicate]
-    omega
+    enc_len [encCanonicalPairUnary_apply, encCanonicalPairUnaryFields]
   simp only [p, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_add,
     Polynomial.eval_X, Polynomial.eval_ofNat]
   exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left henc d)

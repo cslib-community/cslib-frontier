@@ -1437,9 +1437,7 @@ private theorem exists_wordPreimageOptBound (sys : WordTrapdoorPreimageSystem) :
   have hin :
       (encProd encUnary (encProd encBits encBits)
         (n, keys.2, encBitString (sys.targetLen n) y)).length ≤ inBound n := by
-    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
-      encBitString_apply, List.length_ofFn, inBound]
-    omega
+    enc_len [encBitString_apply, List.length_ofFn, inBound]
   exact (hinvLen (n, keys.2, encBitString (sys.targetLen n) y) xOpt hxOpt).trans
     (Nat.mul_le_mul_left ci (Nat.pow_le_pow_left (Nat.add_le_add_right hin 1) di))
 
@@ -1566,9 +1564,7 @@ private theorem exists_wordSaltedScheme_sigBound (sys : WordTrapdoorPreimageSyst
     exact hoptLe n (pk, sk) hkeys y xOpt hxOptSupp
   dsimp only [coins'] at hyLen
   rw [hsigEq]
-  simp only [encWordOptPair, length_encProd, encBits_apply, encBitString_apply, List.length_ofFn,
-    sigBound]
-  omega
+  enc_len [encWordOptPair, encBitString_apply, List.length_ofFn, sigBound]
 
 /-- Concrete word-level extracted + ROM credit conservation bound for any ROM signature scheme
 satisfying the verification/output-length interface (`verifyQuery`, `verifyCheck`, `sigBound`,
