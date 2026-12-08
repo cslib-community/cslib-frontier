@@ -13,10 +13,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.QueriesWith
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import CslibFrontier.Probability.PMF.Union
-import all CslibFrontier.Crypto.Computational.MLDSA.SigningROM
-import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204Signing
-import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204
-import all CslibFrontier.Crypto.Computational.MLDSA.QuantumCommitmentRegister
 
 /-!
 # Commitment-table queries of a complete FIPS 204 signing request
@@ -44,17 +40,22 @@ private theorem read_off (H : Xofs) (s : Level) (D) (x : List Bool) (n : ℕ)
   simp [Xofs.withDigestRegister, Xofs.withPrefixRegister, Xofs.withPrefixLists,
     ExtendableOutput.withPrefixes, h]
 
-private theorem challenge_off (H : Xofs) (s : Level) (D) (v : FixedBytes (digestBytes s)) :
+/-- Installing a commitment-length digest register leaves `sampleInBall` unchanged on every
+fixed-width digest input. -/
+theorem challenge_off (H : Xofs) (s : Level) (D) (v : FixedBytes (digestBytes s)) :
     (H.withDigestRegister s D).sampleInBall s v.toList = H.sampleInBall s v.toList := by
   unfold Xofs.sampleInBall ExtendableOutput.readBytes
   rw [read_off H s D _ _ (by
     rw [Keccak.length_bytesToBitsLE, FixedBytes.length_toList]
     cases s <;> decide)]
 
-private def digestBytesAt (s : Level) (v : BitString (8 * digestBytes s)) :=
+/-- Unpack a little-endian digest-register word into `digestBytes s` raw bytes. -/
+@[expose] def digestBytesAt (s : Level) (v : BitString (8 * digestBytes s)) :=
   (Keccak.fixedBytesEquivBitsLE _).symm v
 
-private theorem digest_at (H : Xofs) (s : Level) (D) (w : Fin s.params.k → Fin 256 → ℤ)
+/-- Reading `commitmentDigest` from `H.withDigestRegister s D` returns the unpacked register
+word at `commitmentInput s w μ`. -/
+theorem digest_at (H : Xofs) (s : Level) (D) (w : Fin s.params.k → Fin 256 → ℤ)
     {μ : List Bool} (hμ : μ.length = 512) :
     (H.withDigestRegister s D).commitmentDigest s w μ =
       (digestBytesAt s (D (BitString.ofList _ (commitmentInput s w μ)))).toList := by
@@ -62,7 +63,9 @@ private theorem digest_at (H : Xofs) (s : Level) (D) (w : Fin s.params.k → Fin
   rw [H.commitmentDigest_withDigestRegister s D w hμ, ← Keccak.ofFn_fixedBytesEquivBitsLE]
   simp [digestBytesAt]
 
-private def attemptQuery (H : Xofs) (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
+/-- Single-query digest-register program implementing one Algorithm 7 signing attempt
+for mask `y`. -/
+@[expose] def attemptQuery (H : Xofs) (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
     (μ : List Bool) (y : Fin s.params.ℓ → Poly) : DigestReads s (Option (Option (List Byte))) := do
   let prep := AttemptCommitment.ofMask s A y
   let point := commitmentInput s (highBitsVec s.params prep.product) μ
@@ -70,15 +73,16 @@ private def attemptQuery (H : Xofs) (s : Level) (sk : PrivateKey s) (A : PublicM
   let d := (digestBytesAt s v).toList
   return terminalReply (finishSigningAttempt s sk prep.mask prep.product d (H.sampleInBall s d))
 
--- Preserve the distinction between running out of attempts and a terminal challenge failure
--- when a caller pauses the signer partway through its retry loop.
-private def terminalDigestQueries (H : Xofs) (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
+/-- Run up to `fuel` digest-register signing attempts from `nonce`, preserving the distinction
+between running out of attempts (`none`) and a terminal challenge failure (`some none`). -/
+def terminalDigestQueries (H : Xofs) (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
     (μ : List.Vector Bool 512) (mask : ℕ → Vector (Vector (ZMod 8380417) 256) s.params.ℓ)
     (fuel nonce : ℕ) : DigestReads s (Option (Option (List Byte))) :=
   (List.finRange fuel).findSomeM? fun i =>
     attemptQuery H s sk A μ.toList (ringVectorCoeffs (mask (nonce + i.val * s.params.ℓ)))
 
-private theorem terminalDigestQueries_bounded (H : Xofs) (s : Level)
+/-- `terminalDigestQueries` makes at most `fuel` digest-register queries. -/
+theorem terminalDigestQueries_bounded (H : Xofs) (s : Level)
     (sk A μ mask) (fuel nonce : ℕ) :
     (terminalDigestQueries H s sk A μ mask fuel nonce).IsQueryBounded fuel := by
   simpa only [terminalDigestQueries, List.length_finRange, Nat.mul_one] using
@@ -102,14 +106,18 @@ theorem Xofs.retryDigestQueries_bounded (H : Xofs) (s : Level) (sk A μ mask) (f
   exact OracleComp.IsCostBounded.bind (n := fuel) (m := 0)
     (terminalDigestQueries_bounded ..) (fun _ => .pure _ _)
 
-private theorem eval_attemptQuery (H : Xofs) (s : Level) (D) (sk A) (m : List Bool)
+/-- Pure evaluation of `attemptQuery` under digest register `D` agrees with `terminalReply`
+of `Xofs.attemptWithMask` under `H.withDigestRegister s D`. -/
+theorem eval_attemptQuery (H : Xofs) (s : Level) (D) (sk A) (m : List Bool)
     (len : m.length = 512) (y) :
     OracleComp.evalPure D (attemptQuery H s sk A m y) =
       terminalReply ((H.withDigestRegister s D).attemptWithMask s sk A m y) := by
   simp only [attemptQuery, OracleComp.evalPure_bind, OracleComp.evalPure_query,
     OracleComp.evalPure_pure, Xofs.attemptWithMask, digest_at H s D _ len, challenge_off]
 
-private theorem eval_terminalDigestQueries (H : Xofs) (s : Level) (D) (sk A)
+/-- Pure evaluation of `terminalDigestQueries` under `D` returns the first terminal attempt reply
+under `H.withDigestRegister s D`. -/
+theorem eval_terminalDigestQueries (H : Xofs) (s : Level) (D) (sk A)
     (μ : List.Vector Bool 512) (mask) (fuel nonce : ℕ) :
     OracleComp.evalPure D (terminalDigestQueries H s sk A μ mask fuel nonce) =
       (List.finRange fuel).findSome? fun i => terminalReply
@@ -134,7 +142,9 @@ theorem Xofs.evalPure_retryDigestQueries (H : Xofs) (s : Level) (D) (sk A)
       (H.withDigestRegister s D).signingRetries s sk A μ.toList mask :=
   eval_retries H s D sk A μ mask 814 0
 
-private def representativeQuery (H : Xofs) (s : Level) (tr : List Byte) (fmt : List Bool) :
+/-- Compute the 512-bit message representative by querying the digest register if and only if
+the raw representative input has commitment length. -/
+def representativeQuery (H : Xofs) (s : Level) (tr : List Byte) (fmt : List Bool) :
     DigestReads s (List.Vector Bool 512) :=
   let x := representativeInput tr fmt
   if x.length = s.commitmentInputBits then do
@@ -146,7 +156,9 @@ private def representativeQuery (H : Xofs) (s : Level) (tr : List Byte) (fmt : L
   else pure ⟨H.representativeFromTr tr fmt, by
     simp [Xofs.representativeFromTr, Keccak.length_bytesToBitsLE, H.h256.length_read]⟩
 
-private theorem eval_rep (H : Xofs) (s : Level) (D) (tr fmt) :
+/-- Pure evaluation of `representativeQuery` under `D` returns `representativeFromTr` under
+`H.withDigestRegister s D`. -/
+theorem eval_rep (H : Xofs) (s : Level) (D) (tr fmt) :
     (OracleComp.evalPure D (representativeQuery H s tr fmt)).toList =
       (H.withDigestRegister s D).representativeFromTr tr fmt := by
   by_cases hx : (representativeInput tr fmt).length = s.commitmentInputBits <;>
@@ -180,7 +192,8 @@ def Xofs.signDigestQueries (H : Xofs) (s : Level) (key : List Byte) (q : Signing
   H.signDigestQueriesWithMask s key q
     (fun sk μ => H.h256.read (maskSeedInput sk.key rnd μ) 64) (H.expandMask s)
 
-private theorem rep_bounded (H : Xofs) (s : Level) (tr fmt) :
+/-- `representativeQuery` makes at most one digest-register query. -/
+theorem rep_bounded (H : Xofs) (s : Level) (tr fmt) :
     (representativeQuery H s tr fmt).IsQueryBounded 1 := by
   by_cases hx : (representativeInput tr fmt).length = s.commitmentInputBits <;>
     simp only [representativeQuery, hx, ↓reduceIte]
@@ -250,8 +263,7 @@ theorem Xofs.evalPure_signDigestQueries (H : Xofs) (s : Level) (D) (key : List B
       (H.withDigestRegister s D).sign s key q.message q.context rnd := by
   let G := H.withDigestRegister s D
   simp only [Xofs.signDigestQueries, Xofs.evalPure_signDigestQueriesWithMask, Xofs.sign,
-    Xofs.signInternal, Xofs.runSigning, Xofs.startSigning, Xofs.startSigningWithSeed,
-    Xofs.startDecodedSigning, bind_assoc, pure_bind]
+    Xofs.signInternal_eq]
   refine Option.bind_congr fun _ _ => Option.bind_congr fun sk hd =>
     Option.bind_congr fun A _ => ?_
   let μ := G.representativeFromTr sk.tr (formatMessage q.message q.context)
@@ -274,7 +286,7 @@ theorem Xofs.signingOracle_eq_digestQueries (H : Xofs) (s : Level) (D) (key : Li
         let reply := OracleComp.evalPure D (H.signDigestQueries s key q rnd)
         (reply, q.logReply reply log) := by
   simp only [Xofs.evalPure_signDigestQueries]
-  rfl
+  exact Xofs.signingOracle_eq ..
 
 /-- Run the full FIPS verifier on the digest register. Only the representative and the
 recomputed commitment can consult an installed row. Invalid encodings reject and exhausted
@@ -292,7 +304,8 @@ def Xofs.verifyDigestQueries (H : Xofs) (s : Level) (pk : List Byte) (f : Forger
       let pair := publicKey s pk A
       let x := commitmentInput s (hintedCommitment s pair σ c) μ.toList
       let v ← OracleComp.query (BitString.ofList _ x)
-      return some (σ.acceptDigest fun _ => (digestBytesAt s v).toList)
+      return some (decide (ResponseShort s.params σ.z) &&
+        decide ((digestBytesAt s v).toList = σ.digest))
     | _, _ => pure none
 
 /-- Two classical digest-table queries suffice to evaluate a candidate forgery, including
@@ -315,8 +328,8 @@ theorem Xofs.evalPure_verifyDigestQueries (H : Xofs) (s : Level) (D) (pk : List 
   let G := H.withDigestRegister s D
   by_cases hc : f.context.length ≤ 255
   · simp only [Xofs.verifyDigestQueries, not_lt_of_ge hc, ↓reduceIte, Xofs.verify,
-      Xofs.verifyWithExpansion, guard, hc, Option.pure_def, Option.bind_eq_bind, Option.bind_some,
-      Xofs.verifyInternalWith]
+      Xofs.verifyWithExpansion_eq, guard, hc, Option.pure_def, Option.bind_eq_bind,
+      Option.bind_some]
     by_cases hk : pk.length = 32 + 320 * s.params.k
     · simp only [hk, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
       cases hd : sigDecode s f.signature with
@@ -351,16 +364,16 @@ theorem Xofs.evalPure_verifyDigestQueries (H : Xofs) (s : Level) (D) (pk : List 
                 (representativeInput (H.h256.readBytes pk 64) (formatMessage f.message f.context))
                 64) from rfl, Keccak.length_bytesToBitsLE, ExtendableOutput.length_read]
             let w := hintedCommitment s (publicKey s pk A) σ c
-            exact congrArg (fun bytes => some (σ.acceptDigest fun _ => bytes))
-              (digest_at H s D w hμ).symm
+            exact congrArg (fun bytes => some (decide (ResponseShort s.params σ.z) &&
+              decide (bytes = σ.digest))) (digest_at H s D w hμ).symm
     · simp [hk, bne_iff_ne]
-  · simp [Xofs.verifyDigestQueries, Xofs.verify, Xofs.verifyWithExpansion, hc, guard,
+  · simp [Xofs.verifyDigestQueries, Xofs.verify, Xofs.verifyWithExpansion_eq, hc, guard,
       Nat.lt_of_not_ge hc]
 
 open scoped ENNReal
 
 /-- Raw SHAKE256 address chosen by an ML-DSA mask after the representative has been fixed. -/
-def maskCommitmentAddress (s : Level) (A : PublicMatrix s) (m : BitString 512)
+@[expose] def maskCommitmentAddress (s : Level) (A : PublicMatrix s) (m : BitString 512)
     (y : Fin s.params.ℓ → Poly) : BitString s.commitmentInputBits :=
   BitString.ofList _ (commitmentInput s (highBitsVec s.params (moduleSISMap A y)) (List.ofFn m))
 
@@ -392,7 +405,9 @@ theorem maskCommitmentAddress_mass_le (s : Level) (A : PublicMatrix s) (m : BitS
     exact eq_of_commitmentInput_eq (range z) (range y) bits
   · simp [(PMF.apply_eq_zero_iff ..).mpr hi]
 
-private theorem maskCommitmentAddress_singleton_le (s : Level) (A : PublicMatrix s)
+/-- Any fixed digest-register address is hit by a fresh mask commitment with probability at most
+`commitmentGuessProbability`. -/
+theorem maskCommitmentAddress_singleton_le (s : Level) (A : PublicMatrix s)
     (m : BitString 512) (i : BitString s.commitmentInputBits) :
     (signingMaskLaw s.params (by cases s <;> decide)).toOuterMeasure
       {y | maskCommitmentAddress s A m y = i} ≤
@@ -401,10 +416,10 @@ private theorem maskCommitmentAddress_singleton_le (s : Level) (A : PublicMatrix
   rw [← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton]
   exact maskCommitmentAddress_mass_le s A m i
 
--- Only a raw address in the original execution trace can expose a change confined to one
--- block. Single-cell writes use identity blocks. Refreshing a packed commitment drops the
--- representative prefix before comparing block addresses.
-private theorem prob_mask_trace_changes {R V : Type} (s : Level) (A : PublicMatrix s)
+/-- Modifying a digest register only on addresses in a `block`-equivalence class matching a fresh
+mask commitment changes a `K`-query `DigestReads` program with probability at most `K` times
+`commitmentGuessProbability`. -/
+theorem prob_mask_trace_changes {R V : Type} (s : Level) (A : PublicMatrix s)
     (m : BitString 512) (D) (run : DigestReads s R) {K : ℕ} (bound : run.IsQueryBounded K)
     (block : BitString s.commitmentInputBits → BitString s.commitmentInputBits)
     (changed : (Fin s.params.ℓ → Poly) → V →
@@ -434,7 +449,9 @@ private theorem prob_mask_trace_changes {R V : Type} (s : Level) (A : PublicMatr
     gcongr
     exact_mod_cast bound.length_queriesWith_le D
 
-private theorem prob_response_changes {R : Type} (s : Level) (A : PublicMatrix s)
+/-- Updating the digest register at a fresh mask commitment changes the output of a
+`K`-query `DigestReads` program with probability at most `K` times the largest commitment atom. -/
+theorem prob_response_changes {R : Type} (s : Level) (A : PublicMatrix s)
     (m : BitString 512) (D) (run : DigestReads s R) {K : ℕ} (bound : run.IsQueryBounded K) :
     (signingMaskLaw s.params (by cases s <;> decide)).toOuterMeasure
       {y | ∃ v, OracleComp.evalPure (Function.update D (maskCommitmentAddress s A m y) v) run ≠

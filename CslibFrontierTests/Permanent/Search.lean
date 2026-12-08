@@ -44,7 +44,7 @@ example : searchCount searchRel [[true, true], [true, true]] = 2 := by
 
 -- A caller obtains a certified searcher without reconstructing the edge-list/matrix bridge.
 example : ∃ f : List (List Bool) → Option (List Bool),
-    ComputableInPolyTime f encBoolTable (encOption encBits) ∧
+    ComputableInPolyTime f encBoolTable (encSilentOption encBits) ∧
       (∃ w, f [[true], [false, true]] = some w ∧
         searchRel [[true], [false, true]] w) ∧ f [[false]] = none := by
   obtain ⟨_, f, hf, hsolve⟩ := searchRel_mem_FPSearch

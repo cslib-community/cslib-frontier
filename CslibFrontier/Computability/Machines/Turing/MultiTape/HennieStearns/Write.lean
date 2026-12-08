@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Scan
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Gather
-import Mathlib.Tactic.Ring
 
 /-!
 # Writing back
@@ -297,12 +296,6 @@ private lemma move_layout_other (Y : ZTrack Symbol) {J : ℕ} (hV : Y.Valid J) (
       ZTrack.zone_move_other_of_le (by have := List.mem_range.1 hm; omega),
     ZTrack.flatMap_fill _ _ (by rw [hlen]; omega)]
 
-private lemma length_move_zone_le (Y : ZTrack Symbol) {J : ℕ} (hV : Y.Valid J) (s s' : Side) :
-    ((Y.move J s).zone s' (Y.trig J s)).length ≤ 2 ^ (Y.trig J s + 1) := by
-  have := (hV.move s).length s' (Y.trig J s)
-  rw [pow_succ] at this ⊢
-  omega
-
 private lemma flatMap_item_eq {α : Type*} (c U : List α) (L : ℕ → List α) {j : ℕ}
     (hlt : ∀ m < j, (L m).length = 2 ^ m) (hj : (L j).length ≤ 2 ^ (j + 1))
     (hU : c ++ (List.range (j + 1)).flatMap L = U) :
@@ -422,7 +415,7 @@ lemma runFrom_writeS (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z i).Valid J
   have hU : [M.center] ++ (List.range (j + 1)).flatMap (M.zone s) = S := move_layout _ hV s
   have hlt : ∀ m < j, (M.zone s m).length = 2 ^ m := fun m hm =>
     ZTrack.length_zone_move_of_lt hV s hm
-  have hjl : (M.zone s j).length ≤ 2 ^ (j + 1) := length_move_zone_le _ hV s s
+  have hjl : (M.zone s j).length ≤ 2 ^ (j + 1) := (hV.move s).zone_length_le s j
   have hY : ((Z i).withSide M s).zone s.other = (Z i).zone s.other := by simp
   have hpass := runFrom_write_pass tm q mv i p out Z Z₁ (some j) [M.center] S (M.zone s) hlt hjl hU
     .writeS .writeD (fun n => encBX n 0 S D) (fun t ht => by
@@ -487,7 +480,7 @@ lemma runFrom_writeD (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z i).Valid J
   have hU : [] ++ (List.range (j + 1)).flatMap (M.zone o) = D := move_layout_other _ hV s
   have hlt : ∀ m < j, (M.zone o m).length = 2 ^ m := fun m hm =>
     ZTrack.length_zone_move_of_lt hV o hm
-  have hjl : (M.zone o j).length ≤ 2 ^ (j + 1) := length_move_zone_le _ hV s o
+  have hjl : (M.zone o j).length ≤ 2 ^ (j + 1) := (hV.move s).zone_length_le o j
   have hZ₂ : Z₂ = Function.update Z₁ i M := by simp [Z₂, Z₁]
   have hY : M.zone o.other = (Z₁ i).zone o.other := by simp [o, Z₁]
   have hpass := runFrom_write_pass tm q mv i p out Z₁ Z₂ none [] D (M.zone o) hlt hjl hU

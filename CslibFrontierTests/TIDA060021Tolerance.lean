@@ -7,9 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
-import CslibFrontier.Languages.Electrical.NetlistCertificate
-import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
+import CslibFrontier.Tactic.DecideParse
+public import CslibFrontier.Languages.Electrical.NetlistCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 import CslibFrontierTests.TIDA060021
 import CslibFrontierTests.TIDA060021Board
 
@@ -139,11 +139,9 @@ def opTol : List (List Char × ℚ × ℚ) :=
 /-- The gain at DC of a rational model with an accepted DC check and DC gain `g ≥ 0` is `g`. -/
 theorem norm_hzGain_zero {n : ℕ} {G : RatLTI n 1 1} {g : ℚ} (hc : G.dcCheck = true)
     (hg : G.dcGain = [[g]]) (h0 : 0 ≤ g) : ‖hzGain G.toSystem 0 0‖ = (g : ℝ) := by
-  have h : hzGain G.toSystem 0 0 = (g : ℂ) := by
-    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-    rw [G.transferFunction_zero_eq hc, hg]
-    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
-  rw [h, Complex.norm_ratCast, abs_of_nonneg (by exact_mod_cast h0)]
+  simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
+  rw [G.transferFunction_zero_eq_of_dcGain_eq hc hg, Complex.norm_ratCast,
+    abs_of_nonneg (by exact_mod_cast h0)]
 
 /-! ### The slow corner of the BOM box, 50 Ω generator -/
 
@@ -237,8 +235,8 @@ abbrev slowBoardParsed : ParsedNetlist where
     "EXB".toList, "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList,
     "RLB".toList, "R9".toList, "RLOAD".toList]
 /-- The reading of `slowBoardText`. -/
-theorem slowBoardText_parse : parse slowBoardText = .ok slowBoardParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem slowBoardText_parse : parse slowBoardText = .ok slowBoardParsed := by
+  decide_parse
 
 /-- **`slowBoardText` lies in the BOM box**: it is `boardText` with the values listed in
 `bomTol` moved within their ranges, and everything else unchanged. -/
@@ -845,7 +843,7 @@ RLOAD out 0 50
 "
 
 /-- The netlist that `fastBoardText` describes (nodes numbered in order of appearance). -/
-abbrev fastBoardParsed : ParsedNetlist where
+public abbrev fastBoardParsed : ParsedNetlist where
   netlist := { nodes := 19, inputs := 1
                branches := [
                  ⟨1, 0, .voltageSource 0 (some 0)⟩,
@@ -893,15 +891,15 @@ abbrev fastBoardParsed : ParsedNetlist where
     "EXB".toList, "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList,
     "RLB".toList, "R9".toList, "RLOAD".toList]
 /-- The reading of `fastBoardText`. -/
-theorem fastBoardText_parse : parse fastBoardText = .ok fastBoardParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem fastBoardText_parse : parse fastBoardText = .ok fastBoardParsed := by
+  decide_parse
 
 /-- **`fastBoardText` lies in the BOM box**: it is `boardText` with the values listed in
 `bomTol` moved within their ranges, and everything else unchanged. -/
 theorem fastBoard_mem : withinBox bomTol boardParsed fastBoardParsed = true := by decide +kernel
 
 /-- The certificate of `fastBoardText`. -/
-def fastBoardCert : NetlistCert where
+@[expose] public def fastBoardCert : NetlistCert where
   dec := {
     k := 10
     r := 43
@@ -1362,7 +1360,7 @@ theorem fastBoard_guarantee : fastBoardCert.Guarantee fastBoardParsed :=
   guarantee_of_checkText_of_parse fastBoardText_parse fastBoardText_check
 
 /-- The checked realization of `fastBoardText` as a rational model. -/
-def fastBoardLTI : RatLTI 10 1 1 where
+@[expose] public def fastBoardLTI : RatLTI 10 1 1 where
   A := fastBoardCert.dec.A
   B := [[0], [0], [(50000000000000/5977989 : ℚ)], [0], [0], [0], [0], [0], [0], [0]]
   C := [[0, 0, 0, (44702855548/1186169503573 : ℚ), 0, (20634387510165/1186169503573 : ℚ), 0,
@@ -1381,7 +1379,7 @@ theorem fastBoard_rows :
   decide +kernel
 
 /-- The checked realization of `fastBoardText` is the rational model `fastBoardLTI`. -/
-theorem fastBoard_realization :
+public theorem fastBoard_realization :
     fastBoardParsed.netlist.sparseRealization fastBoardCert.dec fastBoardCert.real
       fastBoardParsed.probes = fastBoardLTI.toSystem := by
   simp only [Netlist.sparseRealization, RatLTI.toSystem,
@@ -1539,8 +1537,8 @@ abbrev slowIdealParsed : ParsedNetlist where
     "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList,
     "R9".toList, "RLOAD".toList]
 /-- The reading of `slowIdealText`. -/
-theorem slowIdealText_parse : parse slowIdealText = .ok slowIdealParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem slowIdealText_parse : parse slowIdealText = .ok slowIdealParsed := by
+  decide_parse
 
 /-- **`slowIdealText` lies in the BOM box**: it is `idealText` with the values listed in
 `bomTol` moved within their ranges, and everything else unchanged. -/
@@ -2189,8 +2187,8 @@ abbrev fastIdealParsed : ParsedNetlist where
     "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList,
     "R9".toList, "RLOAD".toList]
 /-- The reading of `fastIdealText`. -/
-theorem fastIdealText_parse : parse fastIdealText = .ok fastIdealParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem fastIdealText_parse : parse fastIdealText = .ok fastIdealParsed := by
+  decide_parse
 
 /-- **`fastIdealText` lies in the BOM box**: it is `idealText` with the values listed in
 `bomTol` moved within their ranges, and everything else unchanged. -/
@@ -2833,8 +2831,8 @@ abbrev slowOpBoardParsed : ParsedNetlist where
     "EXB".toList, "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList,
     "RLB".toList, "R9".toList, "RLOAD".toList]
 /-- The reading of `slowOpBoardText`. -/
-theorem slowOpBoardText_parse : parse slowOpBoardText = .ok slowOpBoardParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem slowOpBoardText_parse : parse slowOpBoardText = .ok slowOpBoardParsed := by
+  decide_parse
 
 /-- **`slowOpBoardText` lies in the BOM box and the declared op-amp box**: it is `boardText` with
 the values listed in `bomTol` and `opTol` moved within their ranges, and everything else
@@ -3499,8 +3497,8 @@ abbrev fastOpBoardParsed : ParsedNetlist where
     "EXB".toList, "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList,
     "RLB".toList, "R9".toList, "RLOAD".toList]
 /-- The reading of `fastOpBoardText`. -/
-theorem fastOpBoardText_parse : parse fastOpBoardText = .ok fastOpBoardParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem fastOpBoardText_parse : parse fastOpBoardText = .ok fastOpBoardParsed := by
+  decide_parse
 
 /-- **`fastOpBoardText` lies in the BOM box and the declared op-amp box**: it is `boardText` with
 the values listed in `bomTol` and `opTol` moved within their ranges, and everything else
@@ -4156,8 +4154,8 @@ abbrev slowOpIdealParsed : ParsedNetlist where
     "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList,
     "R9".toList, "RLOAD".toList]
 /-- The reading of `slowOpIdealText`. -/
-theorem slowOpIdealText_parse : parse slowOpIdealText = .ok slowOpIdealParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem slowOpIdealText_parse : parse slowOpIdealText = .ok slowOpIdealParsed := by
+  decide_parse
 
 /-- **`slowOpIdealText` lies in the BOM box and the declared op-amp box**: it is `idealText` with
 the values listed in `bomTol` and `opTol` moved within their ranges, and everything else
@@ -4814,8 +4812,8 @@ abbrev fastOpIdealParsed : ParsedNetlist where
     "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList,
     "R9".toList, "RLOAD".toList]
 /-- The reading of `fastOpIdealText`. -/
-theorem fastOpIdealText_parse : parse fastOpIdealText = .ok fastOpIdealParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem fastOpIdealText_parse : parse fastOpIdealText = .ok fastOpIdealParsed := by
+  decide_parse
 
 /-- **`fastOpIdealText` lies in the BOM box and the declared op-amp box**: it is `idealText` with
 the values listed in `bomTol` and `opTol` moved within their ranges, and everything else

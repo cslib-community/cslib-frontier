@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Script
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.RawProc
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 
@@ -21,7 +22,7 @@ is that of one of its parts.
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.Proc`: procedures.
+* `Turing.MultiTapeTM.Proc`: procedures, with an underlying `RawProc` (`Proc.raw`).
 * `Turing.MultiTapeTM.Proc.ask`, `Turing.MultiTapeTM.Proc.seq`, `Turing.MultiTapeTM.Proc.loop`,
   `Turing.MultiTapeTM.Proc.forRange`, `Turing.MultiTapeTM.Proc.forDown`: a request, sequence and
   loops.
@@ -45,25 +46,11 @@ open ComputableInSpace
 
 /-- A procedure with parameters `Par`, requests `Q`, answers `β` and results `R`. -/
 structure Proc {Par Q β R : Type} (encP : Par ↪ List Bool) (encQ : Q ↪ List Bool)
-    (encB : β ↪ List Bool) (encR : R ↪ List Bool) where
-  /-- The frames. -/
-  Z : Type
-  /-- The encoding of the frames. -/
-  enc : Z ↪ List Bool
-  /-- The first frame. -/
-  start : Par → Z
-  /-- The answer on a frame and a returned value. -/
-  view : Par × (Z × Option β) → (Z × Q) ⊕ R
+    (encB : β ↪ List Bool) (encR : R ↪ List Bool) extends raw : RawProc encP encQ encB encR where
   /-- The script. -/
   script : Par → Script Q β R
-  /-- The frames that are saved at a request. -/
-  Saves : Par → Z → Q → Prop
   /-- The results that are possible, for any answers. -/
   Res : Par → R → Prop
-  start_space : ComputableInSpace start encP enc fun p => (encP p).length
-  view_space : ComputableInSpace view (encProd encP (encProd enc (encSilentOption encB)))
-    (encSum (encProd enc encQ) encR)
-    fun p => (encProd encP (encProd enc (encSilentOption encB)) p).length
   follows : ∀ p, Script.Follows (fun c => view (p, c)) (Saves p) (script p) (start p, none)
   all : ∀ p, (script p).All (Res p)
 
@@ -72,6 +59,26 @@ an item. -/
 abbrev encRound {Par R ι : Type} (encP : Par ↪ List Bool) (encR : R ↪ List Bool)
     (encI : ι ↪ List Bool) : Par × R × ι ↪ List Bool :=
   encProd encP (encProd encR encI)
+
+section Raw
+
+variable {Par Q β R σ : Type} {encP : Par ↪ List Bool} {encQ : Q ↪ List Bool}
+  {encB : β ↪ List Bool} {encR : R ↪ List Bool}
+
+/-- **The run of a procedure** is that of its script. -/
+theorem Proc.runsTo_raw (p : Proc encP encQ encB encR) (x : Par) (oracle : Q → σ → β × σ) (s : σ) :
+    p.raw.RunsTo x oracle (p.start x, none) s ((p.script x).run oracle s) := by
+  have h {q : Script Q β R} {c : p.Z × Option β}
+      (hf : Script.Follows (fun c => p.view (x, c)) (p.Saves x) q c) (s : σ) :
+      p.raw.RunsTo x oracle c s (q.run oracle s) := by
+    induction q generalizing c s with
+    | pure r => exact .ret hf
+    | liftBind q next ih =>
+      obtain ⟨z, hz, hok, hnext⟩ := hf
+      exact .ask hz hok (ih _ (hnext _) _)
+  exact h (p.follows x) s
+
+end Raw
 
 namespace Proc
 
@@ -100,29 +107,6 @@ variable {Par Q β R R' ι : Type} {encP : Par ↪ List Bool} {encQ : Q ↪ List
   follows p := ⟨(), rfl, rfl, fun _ => rfl⟩
   all _ b := ⟨b, rfl⟩
 
-/-- The answer of a procedure that may not have started. -/
-@[expose] def again (k : Proc encP encQ encB encR) (x : Par) (z : Option k.Z) (o : Option β) :
-    (k.Z × Q) ⊕ R :=
-  z.elim (k.view (x, (k.start x, none))) fun z => k.view (x, (z, o))
-
-theorem again_eq (k : Proc encP encQ encB encR) (x : Par) (z : Option k.Z) (o : Option β) :
-    again k x z o = k.view (x, z.elim (k.start x, none) fun z => (z, o)) := by
-  cases z <;> rfl
-
-theorem again_space (k : Proc encP encQ encB encR) :
-    ComputableInSpace (fun p : (Par × Option β) × Option k.Z => again k p.1.1 p.2 p.1.2)
-      (encProd (encProd encP (encSilentOption encB)) (encSilentOption k.enc))
-        (encSum (encProd k.enc encQ) encR)
-      fun p =>
-        (encProd (encProd encP (encSilentOption encB)) (encSilentOption k.enc) p).length := by
-  have hx := fst encP (encSilentOption encB)
-  have h₁ := budget_comp_linear k.view_space (budget_prod hx
-    (budget_prod (budget_comp_linear k.start_space hx) (budget_const none)))
-  have hp := fst (encProd encP (encSilentOption encB)) k.enc
-  have h₂ := budget_comp_linear k.view_space (budget_prod hp.fst'
-    (budget_prod (snd (encProd encP (encSilentOption encB)) k.enc) hp.snd'))
-  exact optionElimSnd h₁ h₂
-
 /-- The script of two procedures in sequence. -/
 @[expose] def seqScript (noop : Q) (p : Script Q β R) (k : R → Script Q β R') : Script Q β R' :=
   p.bind fun r => Script.ask noop fun _ => k r
@@ -144,7 +128,7 @@ variable (p : Proc encP encQ encB encR) (k : Proc (encProd encP encR) encQ encB 
 @[expose] def seqView : Par × ((p.Z ⊕ R × Option k.Z) × Option β) →
     ((p.Z ⊕ R × Option k.Z) × Q) ⊕ R' :=
   fun (x, z, o) => z.elim (fun z => seqFst p k noop (p.view (x, (z, o)))) fun y =>
-    seqSnd p k (y.1, again k (x, y.1) y.2 o)
+    seqSnd p k (y.1, k.raw.again (x, y.1) y.2 o)
 
 /-- The frames that a sequence saves. -/
 @[expose] def SeqSaves (p : Proc encP encQ encB encR) (k : Proc (encProd encP encR) encQ encB encR')
@@ -181,7 +165,7 @@ variable (p : Proc encP encQ encB encR) (k : Proc (encProd encP encR) encQ encB 
       (budget_prod (snd (encProd encP (encSilentOption encB)) p.enc) hc.snd')))
     have hd := fst (encProd encP (encSilentOption encB)) (encProd encR (encSilentOption k.enc))
     have hy := snd (encProd encP (encSilentOption encB)) (encProd encR (encSilentOption k.enc))
-    have hb₂ := budget_comp_linear h₂ (budget_prod hy.fst' (budget_comp_linear k.again_space
+    have hb₂ := budget_comp_linear h₂ (budget_prod hy.fst' (budget_comp_linear k.raw.again_space
       (budget_prod (budget_prod (budget_prod hd.fst' hy.fst') hd.snd') hy.snd')))
     have hx := fst encP (encProd (encSum p.enc (encProd encR (encSilentOption k.enc)))
       (encSilentOption encB))
@@ -199,10 +183,10 @@ variable (p : Proc encP encQ encB encR) (k : Proc (encProd encP encR) encQ encB 
         ⟨none, some b, rfl, rfl⟩ (k.follows (x, r))
       · rintro _ _ z q ⟨o, b, rfl, rfl⟩ hz hS
         refine ⟨.inr (r, some z), ?_, ⟨hr, .inr ⟨z, rfl, hS⟩⟩, fun b => ⟨some z, some b, rfl, rfl⟩⟩
-        simp only [seqView, Sum.elim_inr, seqSnd, again_eq, hz, Sum.elim_inl]
+        simp only [seqView, Sum.elim_inr, seqSnd, RawProc.again_eq, hz, Sum.elim_inl]
       · rintro _ _ v ⟨o, b, rfl, rfl⟩ - hv
         change seqView p k noop (x, .inr (r, o), b) = .inr v
-        simp only [seqView, Sum.elim_inr, seqSnd, again_eq, hv]
+        simp only [seqView, Sum.elim_inr, seqSnd, RawProc.again_eq, hv]
     refine Script.Follows.bind (fun c c' => c' = (.inl c.1, c.2)) ?_ ?_ (p.all x) rfl (p.follows x)
     · rintro c _ z q rfl hz hS
       refine ⟨.inl z, ?_, hS, fun b => rfl⟩
@@ -341,7 +325,7 @@ private theorem loopAns_space
 @[expose] def loopView (init : Par → R) :
     Par × (Option ((R × ι) × Option p.Z) × Option β) → (Option ((R × ι) × Option p.Z) × Q) ⊕ R :=
   fun (x, z, o) => z.elim (.inr (init x)) fun (ri, z) =>
-    loopAns p noop next ((x, ri), again p (x, ri) z o)
+    loopAns p noop next ((x, ri), p.raw.again (x, ri) z o)
 
 /-- The frames that a loop saves. -/
 @[expose] def LoopSaves (p : Proc (encRound encP encR encI) encQ encB encR) (noop : Q)
@@ -389,7 +373,7 @@ private theorem loopAns_space
     have hy := snd (encProd encP (encSilentOption encB)) (encProd (encProd encR encI)
       (encSilentOption p.enc))
     have hxi := budget_prod hc.fst' hy.fst'
-    have h₁ := budget_comp_linear hl (budget_prod hxi (budget_comp_linear p.again_space
+    have h₁ := budget_comp_linear hl (budget_prod hxi (budget_comp_linear p.raw.again_space
       (budget_prod (budget_prod hxi hc.snd') hy.snd')))
     have hx' := fst encP (encProd (encSilentOption (encProd (encProd encR encI)
       (encSilentOption p.enc)))
@@ -414,7 +398,7 @@ private theorem loopAns_space
             (p.start (x, r, i), none) fun z => (z, c.2)) = v) :
             loopView p noop next init (x, some ((r, i), c.1), c.2) =
               loopAns p noop next ((x, r, i), v) := by
-          rw [← hv, ← again_eq]
+          rw [← hv, ← RawProc.again_eq]
           rfl
         -- the round, and then the rest of the script
         have hround {k : R → Script Q β R} (hk : ∀ c v, p.Res (x, r, i) v →

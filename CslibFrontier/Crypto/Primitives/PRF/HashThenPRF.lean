@@ -18,8 +18,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Through
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
@@ -41,7 +41,8 @@ These finite-type bounds give query-count and output-length guarantees through
 `Cslib.Crypto.PRF.length_le_of_mem_support_idealQueries`. `IsUniversalHash` supplies a collision
 bound at one instance. The computational form of Theorem 7.7, with strict PPT certificates and
 negligible advantage, is `Cslib.Crypto.PRF.hashThenPRFWord_indistinguishable` in
-`CslibFrontier/Crypto/Computational/PseudorandomFunction/HashThenPRF.lean`.
+`CslibFrontier/Crypto/Computational/PseudorandomFunction/HashThenPRF.lean`. The word-to-finite
+law equivalence is `Cslib.Crypto.PRF.interpret_hashThenPRFWordReduction_eq_hashReduction`.
 
 Conversely, `Cslib.Crypto.PRF.toOuterMeasure_collision_le_advantage_collisionDistinguisher`
 formalizes the observation of Section 7.3 (p. 263) that two distinct messages colliding with
@@ -59,6 +60,7 @@ advantage at least `δ - 1 / |Z|` against `hashThenPRF H F`.
 
 * `Cslib.Crypto.PRF.isQueryBounded_hashReduction`: `B_F` preserves query budgets.
 * `Cslib.Crypto.PRF.length_le_of_mem_support_idealQueries`: `B'_H` outputs at most `Q` messages.
+* `Cslib.Crypto.PRF.eval_run_hashReduction`: run-level law of `B_F` for an arbitrary oracle.
 * `Cslib.Crypto.PRF.eval_realExperiment_hashThenPRF`: Game 0 is the real experiment of `B_F`, a
   step toward `(7.21)`.
 * `Cslib.Crypto.PRF.advantage_idealExperiment_hashReduction_le`: Game 1 to Game 2, `(7.22)`.
@@ -156,6 +158,16 @@ theorem eval_realExperiment_hashThenPRF [Fintype K₁] [Nonempty K₁] [Fintype 
   refine congrArg ((PMF.uniformOfFintype K₂).bind) (funext fun k₂ => ?_)
   simp only [interp_norm, pmf_norm, ProbComp.eval_uniform, ProbOracleComp.interpret_simulate,
     hashThenPRF]
+
+/-- Evaluating a run of `hashReduction H A` samples a uniform hash key and answers `A` with the
+hashed queries forwarded to the underlying oracle `O`. -/
+theorem eval_run_hashReduction [Fintype K₁] [Nonempty K₁] (H : K₁ → M → Y) (A : Adversary M Z)
+    (O : Y → ProbComp Z) :
+    ProbComp.eval ((hashReduction H A).run O) =
+      (PMF.uniformOfFintype K₁).bind fun k => ProbComp.eval (A.run fun m => O (H k m)) := by
+  simp only [hashReduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    ProbOracleComp.run_simulate, ProbOracleComp.run_query, ProbComp.eval_bind,
+    ProbComp.eval_uniform]
 
 /-- The ideal experiment of `B_F` evaluated via `RandomOracle.answer` on the simulated program. -/
 private theorem eval_idealExperiment_hashReduction [Fintype K₁] [Nonempty K₁] [Fintype Y]
@@ -281,23 +293,8 @@ theorem toOuterMeasure_collision_le_advantage_collisionDistinguisher [Fintype K�
   have hideal :
       ProbComp.eval (idealExperiment (collisionDistinguisher (Z := Z) m₀ m₁)) true =
         (Fintype.card Z : ℝ≥0∞)⁻¹ := by
-    let e : Bool ↪ M := ⟨fun b => bif b then m₀ else m₁, fun a b hab => by
-      cases a <;> cases b <;> first | rfl | exact absurd hab hm | exact absurd hab hm.symm⟩
-    have hmap : ((PMF.uniformOfFintype (M → Z)).bind fun f => PMF.pure (decide (f m₀ = f m₁))) =
-        (PMF.uniformOfFintype (Bool → Z)).bind fun g => PMF.pure (decide (g true = g false)) := by
-      rw [← Probability.PMF.uniformOfFintype_pi_map_comp_embedding e, PMF.bind_map]
-      rfl
-    have hpair : ((PMF.uniformOfFintype (Bool → Z)).bind fun g =>
-        PMF.pure (decide (g true = g false))) =
-        (PMF.uniformOfFintype (Z × Z)).bind fun p => PMF.pure (decide (p.1 = p.2)) := by
-      rw [← Probability.PMF.uniformOfFintype_map_equiv
-        ((Equiv.boolArrowEquivProd Z).trans (Equiv.prodComm Z Z)), PMF.bind_map]
-      rfl
-    rw [eval_idealExperiment_collisionDistinguisher, hmap, hpair,
-      ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-    refine Probability.PMF.bind_apply_of_forall _ fun z₀ => ?_
-    simpa only [PMF.bind_map, Function.comp_def] using
-      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true z₀
+    rw [eval_idealExperiment_collisionDistinguisher]
+    exact Probability.PMF.eval_uniformOfFintype_pi_eq_pair hm
   have hreal : (PMF.uniformOfFintype K₁).toOuterMeasure {k | H k m₀ = H k m₁} ≤
       ProbComp.eval (realExperiment (hashThenPRF H F) (collisionDistinguisher m₀ m₁)) true := by
     rw [eval_realExperiment_collisionDistinguisher, Probability.PMF.bind_pure_decide_apply_true,

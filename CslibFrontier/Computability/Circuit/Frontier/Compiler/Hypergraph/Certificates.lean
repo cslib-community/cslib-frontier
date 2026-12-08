@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Bounds
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
@@ -97,13 +98,10 @@ private theorem cos_le_qCosUpper {θ : ℚ} (hθ0 : 0 ≤ θ) (hθ2 : θ ≤ 2)
     have hh1 : θ / 2 ≤ 1 := by linarith
     obtain ⟨hlo, hhi⟩ := cos_bounds_of_rat hh0 hh1
     have hcos_nn : 0 ≤ cos ((θ / 2 : ℚ) : ℝ) := (Rat.cast_nonneg.mpr hpos).trans hlo
-    have hsq : cos ((θ / 2 : ℚ) : ℝ) ^ 2 ≤
-        ((qCosPoly (θ / 2) + qCosErr (θ / 2) : ℚ) : ℝ) ^ 2 :=
-      pow_le_pow_left₀ hcos_nn hhi 2
     have h2mul : cos (θ : ℝ) = 2 * cos ((θ / 2 : ℚ) : ℝ) ^ 2 - 1 := by
       rw [show (θ : ℝ) = 2 * ((θ / 2 : ℚ) : ℝ) by push_cast; ring, Real.cos_two_mul]
-    push_cast at h2mul hsq ⊢
-    linarith
+    rw [h2mul, Rat.cast_sub, Rat.cast_mul, Rat.cast_ofNat, Rat.cast_pow, Rat.cast_one]
+    gcongr
 
 private theorem arccos_div_pi_le_of_qCosUpper {θ ρ_lo : ℚ} {ρ : ℝ}
     (hθ0 : 0 ≤ θ) (hθ2 : θ ≤ 2)
@@ -188,8 +186,7 @@ private theorem cosBounds_of_check {θn rn : ℤ} {θd rd : ℕ} (hθd : 0 < θd
       have h' : (10 : ℚ) * θn ≤ 7 * θd := by linarith
       exact_mod_cast h'
     · intro h
-      have h' : (10 : ℚ) * θn ≤ 7 * θd := by exact_mod_cast h
-      linarith
+      cast_linarith only [h]
   by_cases h7 : 10 * θn ≤ 7 * (θd : ℤ)
   · rw [ite_eq_left (hiff.mpr h7)]
     rw [ite_eq_left h7] at hc2
@@ -711,11 +708,9 @@ private theorem le_twoStepCorr_and_lt_one {r k : ℕ} (hr : 2 ≤ r) (hk : 2 ≤
     rw [← sq_le_sq₀ (Rat.cast_nonneg.mpr hs0) (sqrt_nonneg _), sq_sqrt (Nat.cast_nonneg m)]
     exact_mod_cast hsq
   refine ⟨?_, ?_⟩
-  · push_cast
-    exact div_le_div_of_nonneg_right (by linarith) (by positivity)
+  · push_cast; gcongr
   · rw [div_lt_one (by positivity)]
-    have hmR : (2 : ℝ) ≤ m := Nat.ofNat_le_cast.mpr hm2
-    have h1 : 1 < √(m : ℝ) := (lt_sqrt zero_le_one).mpr (by linarith)
+    have h1 : 1 < √(m : ℝ) := (lt_sqrt zero_le_one).mpr (by cast_linarith only [hm2])
     nlinarith [sq_pos_of_pos (sub_pos.mpr h1), sq_sqrt (Nat.cast_nonneg (α := ℝ) m)]
 
 private theorem coneMeanSq_and_coneCorr_eq {r k : ℕ} (hr : 2 ≤ r) (hk : 3 ≤ k) :
@@ -731,9 +726,7 @@ private theorem coneMeanSq_and_coneCorr_eq {r k : ℕ} (hr : 2 ≤ r) (hk : 3 �
   have hsq_ne : √(m : ℝ) ≠ 0 := (sqrt_pos.mpr hm_pos).ne'
   have hr_ne : (r : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   have hk_ne : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have hk1_ne : ((k : ℝ) - 1) ≠ 0 := by
-    have : (3 : ℝ) ≤ k := Nat.ofNat_le_cast.mpr hk
-    linarith
+  have hk1_ne : ((k : ℝ) - 1) ≠ 0 := ne_of_gt (by cast_linarith only [hk])
   refine ⟨?_, ?_⟩
   · unfold coneMeanSq
     rw [hm_eq, div_pow, one_pow, sq_sqrt hm_pos.le, ← hm_eq]
@@ -851,20 +844,15 @@ private theorem hyperEdgeBound_starCone_of_rat {r k : ℕ} (hr : 2 ≤ r) (hk : 
       rw [← sq_le_sq₀ (Rat.cast_nonneg.mpr hs0) (sqrt_nonneg _), sq_sqrt hm_pos.le]
       exact_mod_cast hsq_lo
     have hρ_lo : (((2 * s_lo + ((k : ℚ) - 2)) / ((m : ℚ) + k - 1) : ℚ) : ℝ) ≤ coneCorr r k := by
-      rw [hC_eq]
-      push_cast
-      exact div_le_div_of_nonneg_right (by linarith) (by
-        have : (3 : ℝ) ≤ k := Nat.ofNat_le_cast.mpr hk
-        linarith)
+      rw [hC_eq]; push_cast
+      gcongr
+      cast_linarith only [hk]
     have hρ_le1 : coneCorr r k ≤ 1 := by
-      rw [hC_eq, div_le_one (by
-        have : (3 : ℝ) ≤ k := Nat.ofNat_le_cast.mpr hk
-        linarith)]
+      rw [hC_eq, div_le_one (by cast_linarith only [hk])]
       nlinarith [sq_nonneg (√(m : ℝ) - 1), sq_sqrt hm_pos.le]
-    have hρ_m1 : (-1 : ℚ) ≤ (2 * s_lo + ((k : ℚ) - 2)) / ((m : ℚ) + k - 1) := by
-      have : (3 : ℚ) ≤ k := Nat.ofNat_le_cast.mpr hk
-      have : (0 : ℚ) ≤ m := Nat.cast_nonneg m
-      exact le_trans (by norm_num) (div_nonneg (by linarith) (by linarith))
+    have hρ_m1 : (-1 : ℚ) ≤ (2 * s_lo + ((k : ℚ) - 2)) / ((m : ℚ) + k - 1) :=
+      le_trans (by norm_num)
+        (div_nonneg (by cast_linarith only [hs0, hk]) (by cast_linarith only [hk]))
     exact mul_arccos_le_of_qCosUpper hθ0 hθ2 hcos hρ_m1 hρ_lo hρ_le1 hp
 
 private theorem hyperEdgeBound_cap_of_rat {r k : ℕ} (hr : 2 ≤ r) (hk : 3 ≤ k)
@@ -880,9 +868,7 @@ private theorem hyperEdgeBound_cap_of_rat {r k : ℕ} (hr : 2 ≤ r) (hk : 3 ≤
   have hm2 : 2 ≤ m :=
     le_trans (by decide : 2 ≤ 2 * 1) (Nat.mul_le_mul hr (by omega))
   have hm1 : (1 : ℝ) ≤ √(m : ℝ) :=
-    (le_sqrt zero_le_one (Nat.cast_nonneg m)).mpr (by
-      have : (2 : ℝ) ≤ m := Nat.ofNat_le_cast.mpr hm2
-      linarith)
+    (le_sqrt zero_le_one (Nat.cast_nonneg m)).mpr (by cast_linarith only [hm2])
   have hshiR1 : 1 ≤ (s_hi : ℝ) := by exact_mod_cast hshi1
   have hsm_le : √(m : ℝ) ≤ (s_hi : ℝ) := by
     rw [← sq_le_sq₀ (sqrt_nonneg _) (by linarith), sq_sqrt (Nat.cast_nonneg m)]
@@ -909,19 +895,19 @@ private theorem hyperEdgeBound_cap_of_rat {r k : ℕ} (hr : 2 ≤ r) (hk : 3 ≤
       exact hq
     exact h12.trans_le hcap_ge
   refine HyperEdgeBound.cap hcap_half ?_
-  have hk3R : (3 : ℝ) ≤ k := Nat.ofNat_le_cast.mpr hk
   have hρ_lo : ((((k : ℚ) * (4 * s_hi / (s_hi + 1) ^ 2) - 1) / ((k : ℚ) - 1) : ℚ) : ℝ) ≤
       capCorr r k := by
     unfold capCorr
-    push_cast at hcap_ge ⊢
-    exact div_le_div_of_nonneg_right (by nlinarith) (by linarith)
+    rw [Rat.cast_div, Rat.cast_sub, Rat.cast_mul, Rat.cast_natCast, Rat.cast_one,
+      Rat.cast_sub, Rat.cast_natCast, Rat.cast_one]
+    exact div_le_div_of_nonneg_right (by gcongr) (by cast_linarith only [hk])
   have hρ_le1 : capCorr r k ≤ 1 := by
     unfold capCorr
-    rw [div_le_one (by linarith)]
-    nlinarith
-  have hρ_m1 : (-1 : ℚ) ≤ ((k : ℚ) * (4 * s_hi / (s_hi + 1) ^ 2) - 1) / ((k : ℚ) - 1) := by
-    have hk3Q : (3 : ℚ) ≤ k := Nat.ofNat_le_cast.mpr hk
-    exact le_trans (by norm_num) (div_nonneg (by nlinarith) (by linarith))
+    rw [div_le_one (by cast_linarith only [hk])]
+    cast_nlinarith only [hk, hcap_le1]
+  have hρ_m1 : (-1 : ℚ) ≤ ((k : ℚ) * (4 * s_hi / (s_hi + 1) ^ 2) - 1) / ((k : ℚ) - 1) :=
+    le_trans (by norm_num)
+      (div_nonneg (by cast_nlinarith only [hk, hcap_gt]) (by cast_linarith only [hk]))
   exact mul_arccos_le_of_qCosUpper hθ0 hθ2 hcos hρ_m1 hρ_lo hρ_le1 hp
 
 private theorem hyperEdgeBound_slepian_three_of_rat {r : ℕ} (hr : 2 ≤ r)
@@ -974,10 +960,11 @@ private theorem hyperEdgeBound_slepian_of_rat {r k m_in m_out S_out : ℕ}
   have hρ_pos : 0 < twoStepCorr r k := hρ_lo_pos.trans_le hρ_lo
   have hρ_m1 : (-1 : ℚ) ≤ ρ_lo_q := le_trans (by norm_num) (Rat.cast_nonneg.mp hρ_lo_pos.le)
   have harc := arccos_div_pi_le_of_qCosUpper hθ0 hθ2 hcos.1 hcos.2 hρ_m1 hρ_lo hρ_lt.le
-  have hγR : (γ_lo : ℝ) ^ 2 * (1 - twoStepCorr r k) ≤ twoStepCorr r k := by
-    have hγ_q : (γ_lo : ℝ) ^ 2 * (1 - (ρ_lo_q : ℝ)) ≤ (ρ_lo_q : ℝ) := by exact_mod_cast hγ
-    have hsq_nn : 0 ≤ (γ_lo : ℝ) ^ 2 := sq_nonneg _
-    nlinarith
+  have hγR : (γ_lo : ℝ) ^ 2 * (1 - twoStepCorr r k) ≤ twoStepCorr r k :=
+    calc (γ_lo : ℝ) ^ 2 * (1 - twoStepCorr r k)
+        ≤ (γ_lo : ℝ) ^ 2 * (1 - (ρ_lo_q : ℝ)) := by gcongr
+      _ ≤ (ρ_lo_q : ℝ) := by exact_mod_cast hγ
+      _ ≤ twoStepCorr r k := hρ_lo
   have hsl := equicorrStraddle_le_of_poly hk4 hk7 hS hρ_pos hρ_lt harc hγ0 hγR hB
     (by norm_num [sqrtTwoPiHi]) two_mul_pi_le_sq_sqrtTwoPiHi hin_pos hout_pos
   have hcert_le :

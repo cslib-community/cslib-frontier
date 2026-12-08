@@ -1004,7 +1004,7 @@ private theorem spider_addEdge_playerCost_lt {m L : ℕ} {α : ℝ} (hα : 2 * (
             intro e he
             have hmem' := q_tail.edges_subset_edgeSet he
             induction e using Sym2.ind with
-            | h a b =>
+            | mk a b =>
               rcases addEdge_adj.mp ((mem_edgeSet _).mp hmem') with hG | ⟨_, hsym⟩
               · exact hG
               · exact absurd (hsym ▸ he) hnot_tail
@@ -1031,7 +1031,7 @@ private theorem spider_addEdge_playerCost_lt {m L : ℕ} {α : ℝ} (hα : 2 * (
           intro e he
           have hmem' := q.edges_subset_edgeSet he
           induction e using Sym2.ind with
-          | h a b =>
+          | mk a b =>
             rcases addEdge_adj.mp ((mem_edgeSet _).mp hmem') with hG | ⟨_, hsym⟩
             · exact hG
             · exact absurd (hsym ▸ he) hmem

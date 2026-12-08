@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 public import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Logic.Equiv.Bool
 
 /-!

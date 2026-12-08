@@ -273,7 +273,7 @@ example :
           (fin2Codec.queryWord (fun _ => 1) (fun _ r => r.headD false)
             (w.headD false))).run 0) := by
   have hdec : ComputableInPolyTime fin2Codec.decodeQuery
-      (encProd (encFinEnum Unit) encBits) (encOption encBool) := by
+      (encProd (encFinEnum Unit) encBits) (encSilentOption encBool) := by
     rw [funext decode_fin2Codec_eq]
     polytime
   have hencReply : ComputableInPolyTime (fun p : Bool × Bool => fin2Codec.encodeReply p.1 p.2)

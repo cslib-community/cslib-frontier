@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Lookup
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Foundations.Data.List.Perm
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Deterministic Word-RAM building blocks for FKS perfect hashing construction
@@ -76,7 +78,7 @@ open scoped Cslib.WordRAM
 /-- Total contiguous words at `[outBase, outBase + buildSpace n)` used during FKS construction:
 `spaceBound n = 28 * n + 6` for the final table plus `13 * n + 3` words of scratch workspace
 (`counts`, `starts`, `cursor`, `scattered`). -/
-@[expose] def buildSpace (n : ℕ) : ℕ :=
+@[expose, wram_arith] def buildSpace (n : ℕ) : ℕ :=
   41 * n + 9
 
 /-- Number of registers used by the fixed FKS Word-RAM builder (`0..14` match `Lookup.Reg`). -/
@@ -172,11 +174,18 @@ private theorem mulShiftBuild_exec {w₀ M w : ℕ} (hw₀ : 0 < w₀) (hw : 2 *
     (h1 : d.regs bOne = 1) (h2 : d.regs bTwo = 2)
     (hb : d.regs bSeed = b.val) (hx : d.regs bKey = x.val)
     (hmask : d.regs bMask = 2 ^ w₀ - 1) (hshift : d.regs bShift = w₀ - M) :
-    Exec w mulShiftBuild d (d.set bTmp (multiplyShift w₀ M b x)) 5 := by
+    ExecWithin w mulShiftBuild d (d.set bTmp (multiplyShift w₀ M b x)) 5 := by
   have hf : Function.Injective (Fin.castLE (by decide : rLookup ≤ rBuild)) := Fin.castLE_injective _
   have he := (mulShiftInline_exec (M := M) (d := d.comap (Fin.castLE (by decide))) hw₀ hw b x
     h1 h2 hb hx hmask hshift).rename hf
-  rwa [Data.extend_set hf, Data.extend_comap hf] at he
+  rw [Data.extend_set hf, Data.extend_comap hf] at he
+  exact he.within
+
+private theorem mulShiftBuild_preserves {r : Fin rBuild} (h : r ≠ bTmp) :
+    mulShiftBuild.Preserves r :=
+  Code.preserves_rename_of_forall fun j hj => by
+    have hne : j ≠ Reg.regTmp := fun h' => h (by subst h'; exact hj.symm)
+    simp [mulShiftInline, Code.Preserves, Op.dest, Op.exactBin, hne.symm]
 
 /-! ### Contiguous zero-fill (`zeroRangeCode`) -/
 
@@ -192,48 +201,33 @@ private def zeroRangeCode : Code .exact rBuild :=
     ]
   ]
 
-/-- Exact execution and frame preservation of `zeroRangeCode` (`≤ 5 * len + 3` instructions). -/
+/-- Exact execution and memory-frame preservation of `zeroRangeCode` (`≤ 5 * len + 3` instructions).
+Unwritten registers (`r ≠ bI, bAddr`) are preserved via `ExecWithin.regs_eq`. -/
 private theorem zeroRangeCode_execWithin {w dst len : ℕ} (hfit : Fits w (dst + len))
     {d : Data rBuild} (hdst : d.regs bKey = dst) (hlen : d.regs bTmp = len)
     (h0 : d.regs bZero = 0) (h1 : d.regs bOne = 1) :
     ∃ y, ExecWithin w zeroRangeCode d y (5 * len + 3) ∧
-      (∀ r, r ≠ bI → r ≠ bAddr → y.regs r = d.regs r) ∧
       (∀ a, dst ≤ a → a < dst + len → y.mem a = 0) ∧
       (∀ a, a < dst ∨ dst + len ≤ a → y.mem a = d.mem a) := by
-  let I : Data rBuild → Prop := fun u =>
-    u.regs bI ≤ len ∧
-    (∀ r, r ≠ bI → r ≠ bAddr → u.regs r = d.regs r) ∧
-    (∀ a, dst ≤ a → a < dst + u.regs bI → u.mem a = 0) ∧
-    (∀ a, a < dst ∨ dst + u.regs bI ≤ a → u.mem a = d.mem a)
-  have hinit : ExecWithin w (ram_exact[bI ← #0] : Code .exact rBuild) d (d.set bI 0) 1 :=
-    (Exec.const (fits_zero w)).within
-  have hI0 : I (d.set bI 0) :=
-    ⟨Nat.zero_le _, fun r hr _ => by simp [hr], fun _ _ h => by simp at h; omega, fun _ _ => rfl⟩
-  have hloop := ExecWithin.loop_invariant (w := w) (cond := .lt bI bTmp)
-    (body := (ram_exact[bAddr ← bKey + bI; *bAddr ← bZero; bI ← bI + bOne] : Code .exact rBuild))
-    I (fun u => len - u.regs bI) (T := 3) (fun u hu hc => by
-      obtain ⟨hle, hregs, hzero, hframe⟩ := hu
-      have hkey := (hregs bKey (by decide) (by decide)).trans hdst
-      have htmp := (hregs bTmp (by decide) (by decide)).trans hlen
-      have hu0 := (hregs bZero (by decide) (by decide)).trans h0
-      have hu1 := (hregs bOne (by decide) (by decide)).trans h1
-      have hlt : u.regs bI < len := by simpa [Cond.Holds, htmp] using hc
-      refine WP.exists_execWithin ?_
-      wram_exec [hkey, hu0, hu1]
-      refine ⟨⟨by wram_simp; omega, fun r h1' h2' => by wram_simp [h1', h2', hregs r h1' h2'],
-        fun a ha1 ha2 => ?_, fun a ha => ?_⟩, by wram_simp; omega⟩
-      · by_cases hcur : a = dst + u.regs bI
-        · subst hcur; wram_simp
-        · wram_simp [hcur]; exact hzero a ha1 (by wram_simp at ha2; omega)
-      · have hne : a ≠ dst + u.regs bI := by wram_simp at ha; omega
-        wram_simp [hne]; exact hframe a (by wram_simp at ha; omega)) hI0
-  obtain ⟨y, hy, ⟨_, hregs, hzero, hframe⟩, hnotc⟩ := hloop
-  have hi_eq : y.regs bI = len := by
-    have htmp := (hregs bTmp (by decide) (by decide)).trans hlen
-    have : ¬(y.regs bI < len) := by simpa [Cond.Holds, htmp] using hnotc
-    omega
-  refine ⟨y, (hinit.seq hy).mono (by simp [Data.set_regs]; omega), hregs,
-    fun a ha1 ha2 => hzero a ha1 (hi_eq ▸ ha2), fun a ha => hframe a (hi_eq ▸ ha)⟩
+  let I (k : ℕ) (u : Data rBuild) : Prop :=
+    (∀ a, dst ≤ a → a < dst + k → u.mem a = 0) ∧
+    (∀ a, a < dst ∨ dst + k ≤ a → u.mem a = d.mem a)
+  refine WP.exists_execWithin ?_
+  wram_exec [zeroRangeCode]
+  refine WP.loop_count (N := len) (T := 3) I (by decide) (by wram_simp [hlen])
+    (by wram_simp [Nat.zero_le])
+    ⟨fun _ _ h => by wram_simp at h; omega, fun _ _ => rfl⟩ ?_ ?_
+  · intro k hk v m hidx ⟨hzero, hframe⟩
+    wram_simp [I, Data.havoc_mem] at hidx hzero hframe
+    wram_exec [hidx, hdst, h0, h1]
+    refine ⟨by wram_simp, fun a ha1 ha2 => ?_, fun a ha => ?_⟩
+    · by_cases hcur : a = dst + k
+      · subst hcur; wram_simp
+      · wram_simp [hcur]; exact hzero a ha1 (by omega)
+    · wram_simp [show a ≠ dst + k by omega]; exact hframe a (by omega)
+  · intro v m _ hI
+    wram_simp [I, Data.havoc_mem] at hI ⊢
+    exact ⟨by omega, hI⟩
 
 /-! ### Capped base-2 ceiling logarithm (`clog2CapCode`) -/
 
@@ -252,56 +246,6 @@ def clog2CapCode : Code .exact rBuild :=
       ]
     ])
 
-private theorem clog2CapBody_step {w w₀ target : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
-    (htarg : target = 0 ∨ Fits w (2 * target)) {d u : Data rBuild}
-    (hw0 : d.regs bW0 = w₀) (ht : d.regs bTmp = target) (h1 : d.regs bOne = 1)
-    (hle : u.regs bSecBits ≤ min w₀ (Nat.clog 2 target))
-    (hpow : u.regs bWidth = 2 ^ u.regs bSecBits) (hok0 : u.regs bOk = 0) (humem : u.mem = d.mem)
-    (huregs : ∀ r, r ≠ bSecBits → r ≠ bWidth → r ≠ bOk → u.regs r = d.regs r) :
-    let M := min w₀ (Nat.clog 2 target)
-    ∃ v, ExecWithin w
-        (ram_exact[
-          if bSecBits < bW0 then [
-            if bWidth < bTmp then [
-              bWidth ← bWidth + bWidth; bSecBits ← bSecBits + bOne
-            ] else [ bOk ← #1 ]
-          ] else [ bOk ← #1 ]] : Code .exact rBuild) u v 6 ∧
-      v.regs bSecBits ≤ M ∧ v.regs bWidth = 2 ^ v.regs bSecBits ∧
-      (v.regs bOk = 0 ∨ (v.regs bOk = 1 ∧ v.regs bSecBits = M)) ∧ v.mem = d.mem ∧
-      (∀ r, r ≠ bSecBits → r ≠ bWidth → r ≠ bOk → v.regs r = d.regs r) ∧
-      ((M - v.regs bSecBits) + if v.regs bOk = 0 then 1 else 0) <
-        ((M - u.regs bSecBits) + if u.regs bOk = 0 then 1 else 0) := by
-  intro M
-  have hlt_iff : ∀ k, k < M ↔ k < w₀ ∧ 2 ^ k < target := fun k => by
-    simp only [M, lt_min_iff, Nat.lt_clog_iff_pow_lt Nat.one_lt_two]
-  have huw0 := (huregs bW0 (by decide) (by decide) (by decide)).trans hw0
-  have hut := (huregs bTmp (by decide) (by decide) (by decide)).trans ht
-  have hu1 := (huregs bOne (by decide) (by decide) (by decide)).trans h1
-  have hfit_dbl : 2 ^ u.regs bSecBits < target →
-      Fits w (2 ^ u.regs bSecBits + 2 ^ u.regs bSecBits) := fun hlt => by
-    rcases htarg with rfl | hf
-    · omega
-    · exact hf.of_le (by omega)
-  refine WP.exists_execWithin ?_
-  wram_exec [huw0, hut, hu1, hpow]
-  · have hltM : u.regs bSecBits < M := (hlt_iff _).mpr ⟨by assumption, by assumption⟩
-    refine ⟨by wram_simp; omega, by wram_simp [pow_succ]; omega,
-      Or.inl (by wram_simp [hok0]), humem,
-      fun r h1' h2' h3' => by wram_simp [h1', h2', h3', huregs r h1' h2' h3'],
-      by wram_simp [hok0]; omega⟩
-  · have heqM : u.regs bSecBits = M :=
-      le_antisymm hle (not_lt.mp fun h => absurd ((hlt_iff _).mp h).2 ‹_›)
-    refine ⟨by wram_simp [heqM]; exact le_rfl, by wram_simp [hpow],
-      Or.inr ⟨by wram_simp, by wram_simp [heqM]⟩, humem,
-      fun r h1' h2' h3' => by wram_simp [h1', h2', h3', huregs r h1' h2' h3'],
-      by wram_simp [hok0, heqM]⟩
-  · have heqM : u.regs bSecBits = M :=
-      le_antisymm hle (not_lt.mp fun h => absurd ((hlt_iff _).mp h).1 ‹_›)
-    refine ⟨by wram_simp [heqM]; exact le_rfl, by wram_simp [hpow],
-      Or.inr ⟨by wram_simp, by wram_simp [heqM]⟩, humem,
-      fun r h1' h2' h3' => by wram_simp [h1', h2', h3', huregs r h1' h2' h3'],
-      by wram_simp [hok0, heqM]⟩
-
 /-- Exact execution of `clog2CapCode`, returning `M = min w₀ (Nat.clog 2 target)` in `bSecBits`
 and `2 ^ M` in `bWidth` in `≤ 8 * M + 13` instructions. -/
 theorem clog2CapCode_execWithin {w w₀ target : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
@@ -315,40 +259,64 @@ theorem clog2CapCode_execWithin {w w₀ target : ℕ} (hw₀ : 0 < w₀) (hw : 2
       y.mem = d.mem ∧
       (∀ r, r ≠ bSecBits → r ≠ bWidth → r ≠ bOk → y.regs r = d.regs r) := by
   intro M
-  have hinit : ∃ u₀, ExecWithin w
-      (ram_exact[bSecBits ← #0; bWidth ← #1; bOk ← #0] : Code .exact rBuild) d u₀ 3 ∧
-      u₀.regs bSecBits = 0 ∧ u₀.regs bWidth = 1 ∧ u₀.regs bOk = 0 ∧ u₀.mem = d.mem ∧
-      (∀ r, r ≠ bSecBits → r ≠ bWidth → r ≠ bOk → u₀.regs r = d.regs r) := by
-    refine WP.exists_execWithin ?_
-    wram_exec []
-    exact ⟨by wram_simp, by wram_simp, by wram_simp, rfl,
-      fun r h1' h2' h3' => by wram_simp [h1', h2', h3']⟩
-  obtain ⟨u₀, hu₀, hM0, hW0, hOk0, hmem0, hregs0⟩ := hinit
-  let I : Data rBuild → Prop := fun u =>
+  have hlt_iff : ∀ k, k < M ↔ k < w₀ ∧ 2 ^ k < target := fun k => by
+    simp only [M, lt_min_iff, Nat.lt_clog_iff_pow_lt Nat.one_lt_two]
+  let I (u : Data rBuild) : Prop :=
     u.regs bSecBits ≤ M ∧ u.regs bWidth = 2 ^ u.regs bSecBits ∧
-    (u.regs bOk = 0 ∨ (u.regs bOk = 1 ∧ u.regs bSecBits = M)) ∧
-    u.mem = d.mem ∧ (∀ r, r ≠ bSecBits → r ≠ bWidth → r ≠ bOk → u.regs r = d.regs r)
-  have hloop := ExecWithin.loop_invariant (w := w) (cond := .eq bOk bZero)
-    (body := (ram_exact[
-      if bSecBits < bW0 then [
-        if bWidth < bTmp then [
-          bWidth ← bWidth + bWidth; bSecBits ← bSecBits + bOne
-        ] else [ bOk ← #1 ]
-      ] else [ bOk ← #1 ]] : Code .exact rBuild))
-    I (fun u => (M - u.regs bSecBits) + if u.regs bOk = 0 then 1 else 0) (T := 6) (fun u hu hc => by
-      obtain ⟨hle, hpow, _, humem, huregs⟩ := hu
-      have hu0 := (huregs bZero (by decide) (by decide) (by decide)).trans h0
-      have hok0 : u.regs bOk = 0 := by simpa [Cond.Holds, hu0] using hc
-      obtain ⟨v, hv, h1', h2', h3', h4', h5', h6'⟩ :=
-        clog2CapBody_step hw₀ hw htarg hw0 ht h1 hle hpow hok0 humem huregs
-      exact ⟨v, hv, ⟨h1', h2', h3', h4', h5'⟩, h6'⟩)
-    ⟨by omega, by simp [hM0, hW0], Or.inl hOk0, hmem0, hregs0⟩
-  obtain ⟨y, hy, ⟨_, hpow, hok, hymem, hyregs⟩, hnotc⟩ := hloop
-  have hy0 := (hyregs bZero (by decide) (by decide) (by decide)).trans h0
-  have hyok : y.regs bOk ≠ 0 := by simpa [Cond.Holds, hy0] using hnotc
-  rcases hok with h | ⟨_, hMeq⟩
-  · exact absurd h hyok
-  · exact ⟨y, (hu₀.seq hy).mono (by simp [hM0, hOk0]; omega), hMeq, hMeq ▸ hpow, hymem, hyregs⟩
+    (u.regs bOk = 0 ∨ (u.regs bOk = 1 ∧ u.regs bSecBits = M))
+  obtain ⟨y, t, hy, ht_le, hM, hW⟩ : WP w clog2CapCode d fun y t =>
+      t ≤ 8 * M + 13 ∧ y.regs bSecBits = M ∧ y.regs bWidth = 2 ^ M := by
+    wram_exec [clog2CapCode]
+    refine WP.loop_invariant (T := 6) I
+      (fun u => (M - u.regs bSecBits) + if u.regs bOk = 0 then 1 else 0) ?_ ?_ ?_
+    · refine ⟨?_, ?_, Or.inl (by wram_simp)⟩
+      · wram_simp
+        exact Nat.zero_le _
+      · wram_simp
+        rfl
+    · intro v m ⟨hle, hpow, _⟩ hc
+      wram_simp at hle hpow
+      have hok0 : v bOk = 0 := by
+        simp only [Cond.holds_eq] at hc
+        wram_simp [h0] at hc
+        exact hc
+      have hfit_dbl : 2 ^ v bSecBits < target → Fits w (2 ^ v bSecBits + 2 ^ v bSecBits) :=
+        fun hlt => htarg.elim (by omega) fun hf => by fits
+      wram_exec [hw0, ht, h1, hpow]
+      · have hltM : v bSecBits < M := (hlt_iff _).mpr ⟨‹_›, ‹_›⟩
+        refine ⟨⟨?_, ?_, Or.inl (by wram_simp [hok0])⟩, ?_⟩
+        · wram_simp
+          omega
+        · wram_simp [pow_succ]
+          omega
+        · wram_simp [hok0]
+          omega
+      · have heqM : v bSecBits = M :=
+          le_antisymm hle (not_lt.mp fun h => absurd ((hlt_iff _).mp h).2 ‹_›)
+        refine ⟨⟨?_, by wram_simp [hpow], Or.inr ⟨by wram_simp, by wram_simp [heqM]⟩⟩,
+          by wram_simp [hok0, heqM]⟩
+        wram_simp [heqM]
+        exact le_rfl
+      · have heqM : v bSecBits = M :=
+          le_antisymm hle (not_lt.mp fun h => absurd ((hlt_iff _).mp h).1 ‹_›)
+        refine ⟨⟨?_, by wram_simp [hpow], Or.inr ⟨by wram_simp, by wram_simp [heqM]⟩⟩,
+          by wram_simp [hok0, heqM]⟩
+        wram_simp [heqM]
+        exact le_rfl
+    · intro v m ⟨_, hpow, hok⟩ hnotc
+      wram_simp at hpow hok
+      have hok_ne : v bOk ≠ 0 := by
+        simp only [Cond.holds_eq] at hnotc
+        wram_simp [h0] at hnotc
+        exact hnotc
+      rcases hok with h | ⟨_, hMeq⟩
+      · exact absurd h hok_ne
+      · refine ⟨?_, by wram_simp [hMeq], by wram_simp [hMeq, hpow]⟩
+        wram_simp
+        omega
+  exact ⟨y, hy.mono ht_le, hM, hW, hy.mem_eq (by decide), fun r h1' h2' h3' =>
+    hy.regs_eq (by simp [clog2CapCode, Code.Preserves, Op.dest, Op.exactBin,
+      h1'.symm, h2'.symm, h3'.symm])⟩
 
 /-! ### Bucket counting and overflow-safe `∑ b_j² ≤ 4 n` check -/
 
@@ -366,68 +334,6 @@ private def countBucketsCode : Code .exact rBuild :=
           ]
         ])))
 
-private theorem countBucketsBody_step {w w₀ M₀ inBase workBase : ℕ}
-    (hw₀ : 0 < w₀) (hM₀ : M₀ ≤ w₀) (hw : 2 * w₀ ≤ w)
-    (seed : Fin (2 ^ (w₀ - 1))) (keys : List (Fin (2 ^ w₀)))
-    (hfit_in : Fits w (inBase + keys.length)) (hfit_work : Fits w (workBase + 2 ^ M₀))
-    (hdisj : inBase + keys.length ≤ workBase ∨ workBase + 2 ^ M₀ ≤ inBase)
-    {d u : Data rBuild}
-    (hkeys : ∀ i (hi : i < keys.length), d.mem (inBase + i) = keys[i].val)
-    (hin : d.regs bIn = inBase) (hwork : d.regs bWork = workBase)
-    (h1 : d.regs bOne = 1) (h2 : d.regs bTwo = 2)
-    (hmask : d.regs bMask = 2 ^ w₀ - 1) (hshift : d.regs bShift = w₀ - M₀)
-    (hseed : d.regs bSeed = seed.val)
-    (hlt : u.regs bI < keys.length)
-    (hregs : ∀ r, r ≠ bI → r ≠ bAddr → r ≠ bKey → r ≠ bTmp → u.regs r = d.regs r)
-    (hcnt : ∀ j < 2 ^ M₀, u.mem (workBase + j) =
-      ((keys.take (u.regs bI)).filter
-        (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length)
-    (hframe : ∀ a, a < workBase ∨ workBase + 2 ^ M₀ ≤ a → u.mem a = d.mem a) :
-    ∃ v, ExecWithin w
-        (ram_exact[
-          bAddr ← bIn + bI; bKey ← *bAddr; ⟪mulShiftBuild⟫;
-          bAddr ← bWork + bTmp; bTmp ← *bAddr; bTmp ← bTmp + bOne; *bAddr ← bTmp;
-          bI ← bI + bOne] : Code .exact rBuild) u v 12 ∧
-      v.regs bI = u.regs bI + 1 ∧
-      (∀ r, r ≠ bI → r ≠ bAddr → r ≠ bKey → r ≠ bTmp → v.regs r = d.regs r) ∧
-      (∀ j < 2 ^ M₀, v.mem (workBase + j) =
-        ((keys.take (v.regs bI)).filter
-          (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length) ∧
-      (∀ a, a < workBase ∨ workBase + 2 ^ M₀ ≤ a → v.mem a = d.mem a) := by
-  let x := keys[u.regs bI]'hlt
-  have hmem_x : u.mem (inBase + u.regs bI) = x.val := (hframe _ (by omega)).trans (hkeys _ hlt)
-  have hhj : multiplyShift w₀ M₀ seed x < 2 ^ M₀ := multiplyShift_lt hM₀ seed x
-  have hcnt_lt : u.mem (workBase + multiplyShift w₀ M₀ seed x) < keys.length := by
-    rw [hcnt _ hhj]
-    have hfl := List.length_filter_le (fun y => decide (multiplyShift w₀ M₀ seed y =
-      multiplyShift w₀ M₀ seed x)) (keys.take (u.regs bI))
-    rw [List.length_take] at hfl; omega
-  have hfit_cnt1 : Fits w (u.mem (workBase + multiplyShift w₀ M₀ seed x) + 1) :=
-    hfit_in.of_le (by omega)
-  have hrIn := (hregs bIn (by decide) (by decide) (by decide) (by decide)).trans hin
-  refine WP.exists_execWithin ?_
-  wram_exec [hrIn, hmem_x]
-  refine WP.of_execWithin (mulShiftBuild_exec (M := M₀) hw₀ hw seed x
-    (by wram_simp [hregs bOne (by decide) (by decide) (by decide) (by decide), h1])
-    (by wram_simp [hregs bTwo (by decide) (by decide) (by decide) (by decide), h2])
-    (by wram_simp [hregs bSeed (by decide) (by decide) (by decide) (by decide), hseed])
-    (by wram_simp)
-    (by wram_simp [hregs bMask (by decide) (by decide) (by decide) (by decide), hmask])
-    (by wram_simp [hregs bShift (by decide) (by decide) (by decide) (by decide), hshift])).within ?_
-  wram_exec [hregs bWork (by decide) (by decide) (by decide) (by decide), hwork,
-    hregs bOne (by decide) (by decide) (by decide) (by decide), h1]
-  refine ⟨by wram_simp,
-    fun r h1' h2' h3' h4' => by wram_simp [h1', h2', h3', h4', hregs r h1' h2' h3' h4'],
-    fun j hj => ?_, fun a ha => ?_⟩
-  · wram_simp
-    rw [take_succ_filter_eq keys _ hlt, List.length_append, ← hcnt j hj]
-    by_cases hjeq : multiplyShift w₀ M₀ seed x = j
-    · simp [x, hjeq]
-    · have hne : workBase + j ≠ workBase + multiplyShift w₀ M₀ seed x := by omega
-      simp [x, hjeq, Function.update_of_ne hne]
-  · have hne : a ≠ workBase + multiplyShift w₀ M₀ seed x := by omega
-    wram_simp [hne, hframe a ha]
-
 /-- Exact execution of `countBucketsCode`: `y.mem (workBase + j)` equals the number of entries of
 `keys` hashing to bucket `j`, leaving memory outside `[workBase, workBase + 2 ^ M₀)` unchanged. -/
 private theorem countBucketsCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
@@ -443,52 +349,48 @@ private theorem countBucketsCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
     (hmask : d.regs bMask = 2 ^ w₀ - 1) (hshift : d.regs bShift = w₀ - M₀)
     (hseed : d.regs bSeed = seed.val) :
     ∃ y, ExecWithin w countBucketsCode d y (5 * 2 ^ M₀ + 14 * keys.length + 8) ∧
-      (∀ r, r ≠ bI → r ≠ bAddr → r ≠ bKey → r ≠ bTmp → y.regs r = d.regs r) ∧
       (∀ j < 2 ^ M₀, y.mem (workBase + j) =
         (keys.filter (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length) ∧
       (∀ a, a < workBase ∨ workBase + 2 ^ M₀ ≤ a → y.mem a = d.mem a) := by
-  have hsetup : ∃ u₁,
-      ExecWithin w (ram_exact[bKey ← bWork; bTmp ← bM0] : Code .exact rBuild) d u₁ 2 ∧
-      u₁.regs bKey = workBase ∧ u₁.regs bTmp = 2 ^ M₀ ∧ u₁.mem = d.mem ∧
-      (∀ r, r ≠ bKey → r ≠ bTmp → u₁.regs r = d.regs r) := by
-    refine WP.exists_execWithin ?_; wram_exec [hwork, hm0]
-    exact ⟨by wram_simp, by wram_simp, rfl, fun r h1' h2' => by wram_simp [h1', h2']⟩
-  obtain ⟨u₁, hu₁, hu1k, hu1t, hu1m, hu1r⟩ := hsetup
-  obtain ⟨u₂, hu₂, hu2r, hu2z, hu2f⟩ := zeroRangeCode_execWithin hfit_work hu1k hu1t
-    ((hu1r bZero (by decide) (by decide)).trans h0) ((hu1r bOne (by decide) (by decide)).trans h1)
-  have hu₃ : ExecWithin w (ram_exact[bI ← #0] : Code .exact rBuild) u₂ (u₂.set bI 0) 1 :=
-    (Exec.const (fits_zero w)).within
-  let I : Data rBuild → Prop := fun u =>
-    u.regs bI ≤ keys.length ∧
-    (∀ r, r ≠ bI → r ≠ bAddr → r ≠ bKey → r ≠ bTmp → u.regs r = d.regs r) ∧
+  let I (k : ℕ) (u : Data rBuild) : Prop :=
     (∀ j < 2 ^ M₀, u.mem (workBase + j) =
-      ((keys.take (u.regs bI)).filter
-        (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length) ∧
+      ((keys.take k).filter (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length) ∧
     (∀ a, a < workBase ∨ workBase + 2 ^ M₀ ≤ a → u.mem a = d.mem a)
-  have hI0 : I (u₂.set bI 0) :=
-    ⟨by simp, fun r h1' h2' h3' h4' => by
-      simp only [Data.set_regs, Function.update_of_ne h1']
-      exact (hu2r r h1' h2').trans (hu1r r h3' h4'),
-      fun j hj => by simpa [Data.set_regs] using hu2z (workBase + j) (by omega) (by omega),
-      fun a ha => by simpa [hu1m] using hu2f a ha⟩
-  have hloop := ExecWithin.loop_invariant (w := w) (cond := .lt bI bN)
-    (body := (ram_exact[
-      bAddr ← bIn + bI; bKey ← *bAddr; ⟪mulShiftBuild⟫;
-      bAddr ← bWork + bTmp; bTmp ← *bAddr; bTmp ← bTmp + bOne; *bAddr ← bTmp;
-      bI ← bI + bOne] : Code .exact rBuild))
-    I (fun u => keys.length - u.regs bI) (T := 12) (fun u ⟨_, hregs, hcnt, hframe⟩ hc => by
-      have hlt : u.regs bI < keys.length := by
-        have := (hregs bN (by decide) (by decide) (by decide) (by decide)).trans hn
-        simpa [Cond.Holds, this] using hc
-      obtain ⟨v, hv, hvi, hvr, hvc, hvf⟩ := countBucketsBody_step hw₀ hM₀ hw seed keys hfit_in
-        hfit_work hdisj hkeys hin hwork h1 h2 hmask hshift hseed hlt hregs hcnt hframe
-      exact ⟨v, hv, ⟨by omega, hvr, hvc, hvf⟩, by omega⟩) hI0
-  obtain ⟨y, hy, ⟨hle, hregs, hcnt, hframe⟩, hnotc⟩ := hloop
-  have hi_eq : y.regs bI = keys.length := by
-    simp only [Cond.Holds, hregs bN (by decide) (by decide) (by decide) (by decide), hn] at hnotc
-    omega
-  refine ⟨y, (hu₁.seq (hu₂.seq (hu₃.seq hy))).mono (by simp [Data.set_regs]; omega),
-    hregs, fun j hj => by simpa [hi_eq] using hcnt j hj, hframe⟩
+  refine WP.exists_execWithin ?_
+  wram_exec [countBucketsCode, hwork, hm0]
+  wram_call (zeroRangeCode_execWithin hfit_work ..) framed [h0, h1] with v₀ m₀ ⟨hzero, hfr0⟩
+  wram_exec []
+  refine WP.loop_count (N := keys.length) (T := 12) I (by decide) (by wram_simp [hn])
+    (by wram_simp [Nat.zero_le])
+    ⟨fun j hj => by wram_simp; exact hzero (workBase + j) (by omega) (by omega),
+      fun a ha => by wram_simp [hfr0 a ha]⟩
+    ?_ ?_
+  · intro k hk v m hidx ⟨hcnt, hframe⟩
+    wram_simp [I, Data.havoc_mem] at hidx hcnt hframe
+    let x := keys[k]'hk
+    have hmem_x : m (inBase + k) = x.val := (hframe _ (by omega)).trans (hkeys _ hk)
+    have hhj : multiplyShift w₀ M₀ seed x < 2 ^ M₀ := multiplyShift_lt hM₀ seed x
+    have hcnt_lt : m (workBase + multiplyShift w₀ M₀ seed x) < keys.length := by
+      rw [hcnt _ hhj]
+      have hfl := List.length_filter_le (fun y => decide (multiplyShift w₀ M₀ seed y =
+        multiplyShift w₀ M₀ seed x)) (keys.take k)
+      rw [List.length_take] at hfl
+      omega
+    have hfit_cnt1 : Fits w (m (workBase + multiplyShift w₀ M₀ seed x) + 1) := by fits
+    wram_exec [hidx, hin, hmem_x]
+    wram_call (mulShiftBuild_exec (M := M₀) hw₀ hw seed x) [h1, h2, hseed, hmask, hshift]
+    wram_exec [hidx, hwork, h1]
+    refine ⟨by wram_simp, fun j hj => ?_, fun a ha => ?_⟩
+    · wram_simp
+      rw [take_succ_filter_eq keys _ hk, List.length_append, ← hcnt j hj]
+      by_cases hjeq : multiplyShift w₀ M₀ seed x = j
+      · simp [x, hjeq]
+      · have hne : workBase + j ≠ workBase + multiplyShift w₀ M₀ seed x := by omega
+        simp [x, hjeq, Function.update_of_ne hne, Data.havoc_mem]
+    · wram_simp [show a ≠ workBase + multiplyShift w₀ M₀ seed x by omega, hframe a ha]
+  · intro v m _ hI
+    wram_simp [I, Data.havoc_mem] at hI ⊢
+    exact ⟨by omega, by simpa using hI.1, hI.2⟩
 
 /-- Check whether `∑_{j < m₀} counts[j]^2 ≤ 4 * n` without overflowing `w` bits on large buckets
 (guarding `b_j² ≤ rem` via exact division `b_j ≤ rem / b_j`), setting `bOk = 1` iff the bound
@@ -508,81 +410,9 @@ private def checkSumSqCode : Code .exact rBuild :=
       ]
     ])
 
-private theorem checkSumSqBody_step {w n m₀ workBase : ℕ}
-    (hfit_4n : Fits w (4 * n)) (hfit_work : Fits w (workBase + m₀))
-    (cnt : ℕ → ℕ) {d u : Data rBuild}
-    (hcnt : ∀ j < m₀, d.mem (workBase + j) = cnt j)
-    (hwork : d.regs bWork = workBase) (h0 : d.regs bZero = 0) (h1 : d.regs bOne = 1)
-    (hlt : u.regs bJ < m₀) (humem : u.mem = d.mem)
-    (hregs : ∀ r, r ≠ bTarget → r ≠ bOk → r ≠ bJ → r ≠ bAddr → r ≠ bKey → r ≠ bTmp →
-      u.regs r = d.regs r)
-    (hst : (u.regs bOk = 1 ∧ (∑ k ∈ Finset.range (u.regs bJ), cnt k ^ 2) ≤ 4 * n ∧
-        u.regs bTarget = 4 * n - ∑ k ∈ Finset.range (u.regs bJ), cnt k ^ 2) ∨
-      (u.regs bOk = 0 ∧ 4 * n < ∑ k ∈ Finset.range (u.regs bJ), cnt k ^ 2)) :
-    ∃ v, ExecWithin w
-        (ram_exact[
-          if bOk = bOne then [
-            bAddr ← bWork + bJ; bKey ← *bAddr;
-            if bZero < bKey then [
-              bTmp ← bTarget / bKey;
-              if bTmp < bKey then [ bOk ← #0 ]
-              else [ bTmp ← bKey * bKey; bTarget ← bTarget - bTmp ]
-            ] else [ bTmp ← bZero ]
-          ] else [ bTmp ← bZero ];
-          bJ ← bJ + bOne] : Code .exact rBuild) u v 10 ∧
-      v.regs bJ = u.regs bJ + 1 ∧ v.mem = d.mem ∧
-      (∀ r, r ≠ bTarget → r ≠ bOk → r ≠ bJ → r ≠ bAddr → r ≠ bKey → r ≠ bTmp →
-        v.regs r = d.regs r) ∧
-      ((v.regs bOk = 1 ∧ (∑ k ∈ Finset.range (v.regs bJ), cnt k ^ 2) ≤ 4 * n ∧
-          v.regs bTarget = 4 * n - ∑ k ∈ Finset.range (v.regs bJ), cnt k ^ 2) ∨
-        (v.regs bOk = 0 ∧ 4 * n < ∑ k ∈ Finset.range (v.regs bJ), cnt k ^ 2)) := by
-  have hworku := (hregs bWork (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide)).trans hwork
-  have hu0' :=
-    (hregs bZero (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h0
-  have hu1' :=
-    (hregs bOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h1
-  have hmemj : u.mem (workBase + u.regs bJ) = cnt (u.regs bJ) := humem ▸ hcnt _ hlt
-  have hSsucc : ∑ k ∈ Finset.range (u.regs bJ + 1), cnt k ^ 2 =
-      (∑ k ∈ Finset.range (u.regs bJ), cnt k ^ 2) + cnt (u.regs bJ) * cnt (u.regs bJ) := by
-    rw [Finset.sum_range_succ, sq]
-  have hrem_le : u.regs bOk = 1 → u.regs bTarget ≤ 4 * n := fun h => by
-    rcases hst with ⟨_, _, ht⟩ | ⟨h0', _⟩ <;> omega
-  have hsq_le : u.regs bOk = 1 → 0 < cnt (u.regs bJ) →
-      ¬(u.regs bTarget / cnt (u.regs bJ) < cnt (u.regs bJ)) →
-      cnt (u.regs bJ) * cnt (u.regs bJ) ≤ u.regs bTarget := fun _ hpos hge =>
-    (Nat.le_div_iff_mul_le hpos).mp (not_lt.mp hge)
-  refine WP.exists_execWithin ?_
-  wram_exec [hworku, hu0', hu1', hmemj]
-  · rcases hst with ⟨_, hSle, ht⟩ | ⟨h0', _⟩
-    · have hgt : u.regs bTarget < cnt (u.regs bJ) * cnt (u.regs bJ) :=
-        lt_of_not_ge fun h => not_le.mpr ‹_› ((Nat.le_div_iff_mul_le ‹_›).mpr h)
-      refine ⟨by wram_simp, humem, fun r h1' h2' h3' h4' h5' h6' => by
-        wram_simp [h1', h2', h3', h4', h5', h6', hregs r h1' h2' h3' h4' h5' h6'],
-        Or.inr ⟨by wram_simp, by wram_simp [hSsucc]; omega⟩⟩
-    · omega
-  · rcases hst with ⟨_, hSle, ht⟩ | ⟨h0', _⟩
-    · have hle_sq := hsq_le ‹_› ‹_› ‹_›
-      refine ⟨by wram_simp, humem, fun r h1' h2' h3' h4' h5' h6' => by
-        wram_simp [h1', h2', h3', h4', h5', h6', hregs r h1' h2' h3' h4' h5' h6'],
-        Or.inl ⟨by wram_simp [‹u.regs bOk = 1›], by wram_simp [hSsucc]; omega,
-          by wram_simp [hSsucc]; omega⟩⟩
-    · omega
-  · have h0c : cnt (u.regs bJ) = 0 := by omega
-    rcases hst with ⟨_, hSle, ht⟩ | ⟨h0', _⟩
-    · refine ⟨by wram_simp, humem, fun r h1' h2' h3' h4' h5' h6' => by
-        wram_simp [h1', h2', h3', h4', h5', h6', hregs r h1' h2' h3' h4' h5' h6'],
-        Or.inl ⟨by wram_simp [‹u.regs bOk = 1›], by wram_simp [hSsucc, h0c]; omega,
-          by wram_simp [hSsucc, h0c]; omega⟩⟩
-    · omega
-  · rcases hst with ⟨h1', _, _⟩ | ⟨h0', hSgt⟩
-    · exact absurd h1' ‹_›
-    · refine ⟨by wram_simp, humem, fun r h1' h2' h3' h4' h5' h6' => by
-        wram_simp [h1', h2', h3', h4', h5', h6', hregs r h1' h2' h3' h4' h5' h6'],
-        Or.inr ⟨by wram_simp [h0'], by wram_simp [hSsucc]; omega⟩⟩
-
 /-- Exact execution of `checkSumSqCode`: `y.regs bOk = 1 ↔ ∑ j < m₀, cnt j ^ 2 ≤ 4 * n`, running
-in `≤ 12 * m₀ + 6` instructions without `w`-bit overflow and preserving all memory. -/
+in `≤ 12 * m₀ + 6` instructions without `w`-bit overflow. Memory and unwritten registers are
+preserved via `ExecWithin.mem_eq` and `ExecWithin.regs_eq`. -/
 private theorem checkSumSqCode_execWithin {w n m₀ workBase : ℕ} (hw : 2 ≤ w)
     (hfit_4n : Fits w (4 * n)) (hfit_work : Fits w (workBase + m₀))
     (cnt : ℕ → ℕ) {d : Data rBuild}
@@ -590,60 +420,57 @@ private theorem checkSumSqCode_execWithin {w n m₀ workBase : ℕ} (hw : 2 ≤ 
     (hn : d.regs bN = n) (hwork : d.regs bWork = workBase) (hm0 : d.regs bM0 = m₀)
     (h0 : d.regs bZero = 0) (h1 : d.regs bOne = 1) :
     ∃ y, ExecWithin w checkSumSqCode d y (12 * m₀ + 6) ∧
-      y.mem = d.mem ∧
-      (∀ r, r ≠ bTarget → r ≠ bOk → r ≠ bJ → r ≠ bAddr → r ≠ bKey → r ≠ bTmp →
-        y.regs r = d.regs r) ∧
       (y.regs bOk = 1 ↔ ∑ j ∈ Finset.range m₀, cnt j ^ 2 ≤ 4 * n) ∧
       (y.regs bOk = 0 ∨ y.regs bOk = 1) := by
-  have hinit : ∃ u₀, ExecWithin w
-      (ram_exact[bTarget ← bN + bN; bTarget ← bTarget + bTarget; bOk ← #1; bJ ← #0] :
-        Code .exact rBuild) d u₀ 4 ∧
-      u₀.regs bTarget = 4 * n ∧ u₀.regs bOk = 1 ∧ u₀.regs bJ = 0 ∧ u₀.mem = d.mem ∧
-      (∀ r, r ≠ bTarget → r ≠ bOk → r ≠ bJ → u₀.regs r = d.regs r) := by
-    refine WP.exists_execWithin ?_; wram_exec [hn]
-    exact ⟨by wram_simp; omega, by wram_simp, by wram_simp, rfl,
-      fun r h1' h2' h3' => by wram_simp [h1', h2', h3']⟩
-  obtain ⟨u₀, hu₀, hu0t, hu0ok, hu0j, hu0m, hu0r⟩ := hinit
-  let I : Data rBuild → Prop := fun u =>
-    u.regs bJ ≤ m₀ ∧ u.mem = d.mem ∧
-    (∀ r, r ≠ bTarget → r ≠ bOk → r ≠ bJ → r ≠ bAddr → r ≠ bKey → r ≠ bTmp →
-      u.regs r = d.regs r) ∧
-    ((u.regs bOk = 1 ∧ (∑ k ∈ Finset.range (u.regs bJ), cnt k ^ 2) ≤ 4 * n ∧
-        u.regs bTarget = 4 * n - ∑ k ∈ Finset.range (u.regs bJ), cnt k ^ 2) ∨
-      (u.regs bOk = 0 ∧ 4 * n < ∑ k ∈ Finset.range (u.regs bJ), cnt k ^ 2))
-  have hloop := ExecWithin.loop_invariant (w := w) (cond := .lt bJ bM0)
-    (body := (ram_exact[
-      if bOk = bOne then [
-        bAddr ← bWork + bJ; bKey ← *bAddr;
-        if bZero < bKey then [
-          bTmp ← bTarget / bKey;
-          if bTmp < bKey then [ bOk ← #0 ]
-          else [ bTmp ← bKey * bKey; bTarget ← bTarget - bTmp ]
-        ] else [ bTmp ← bZero ]
-      ] else [ bTmp ← bZero ];
-      bJ ← bJ + bOne] : Code .exact rBuild))
-    I (fun u => m₀ - u.regs bJ) (T := 10) (fun u ⟨_, humem, hregs, hst⟩ hc => by
-      have hm0u := (hregs bM0 (by decide) (by decide) (by decide) (by decide) (by decide)
-        (by decide)).trans hm0
-      have hlt : u.regs bJ < m₀ := by simpa [Cond.Holds, hm0u] using hc
-      obtain ⟨v, hv, hvj, hvm, hvr, hvst⟩ :=
-        checkSumSqBody_step hfit_4n hfit_work cnt hcnt hwork h0 h1 hlt humem hregs hst
-      exact ⟨v, hv, ⟨by omega, hvm, hvr, hvst⟩, by omega⟩)
-    ⟨by omega, hu0m, fun r _ _ _ _ _ _ => hu0r r ‹_› ‹_› ‹_›,
-      Or.inl ⟨hu0ok, by simp [hu0j], by simp [hu0j, hu0t]⟩⟩
-  obtain ⟨y, hy, ⟨_, hymem, hyregs, hyst⟩, hnotc⟩ := hloop
-  have hj_eq : y.regs bJ = m₀ := by
-    have :=
-      (hyregs bM0 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hm0
-    have : ¬(y.regs bJ < m₀) := by simpa [Cond.Holds, this] using hnotc
-    omega
-  refine ⟨y, (hu₀.seq hy).mono (by simp [hu0j]; omega), hymem, hyregs, ?_, ?_⟩
-  · rcases hyst with ⟨h1', hle', _⟩ | ⟨h0', hgt'⟩
-    · rw [hj_eq] at hle'; simp [h1', hle']
-    · rw [hj_eq] at hgt'; simp [h0', not_le.mpr hgt']
-  · rcases hyst with ⟨h1', _, _⟩ | ⟨h0', _⟩
-    · exact Or.inr h1'
-    · exact Or.inl h0'
+  let I (k : ℕ) (u : Data rBuild) : Prop :=
+    u.mem = d.mem ∧
+    ((u.regs bOk = 1 ∧ (∑ j ∈ Finset.range k, cnt j ^ 2) ≤ 4 * n ∧
+        u.regs bTarget = 4 * n - ∑ j ∈ Finset.range k, cnt j ^ 2) ∨
+      (u.regs bOk = 0 ∧ 4 * n < ∑ j ∈ Finset.range k, cnt j ^ 2))
+  refine WP.exists_execWithin ?_
+  wram_exec [checkSumSqCode, hn]
+  refine WP.loop_count (N := m₀) (T := 10) I (by decide) (by wram_simp [hm0])
+    (by wram_simp [Nat.zero_le])
+    ⟨rfl, Or.inl ⟨by wram_simp, by simp, by
+      wram_simp [Finset.sum_range_zero]
+      omega⟩⟩ ?_ ?_
+  · intro k hk v m hidx ⟨hm, hst⟩
+    wram_simp [I, Data.havoc_mem] at hidx hm hst
+    subst hm
+    have hmemj : d.mem (workBase + k) = cnt k := hcnt _ hk
+    have hSsucc : ∑ j ∈ Finset.range (k + 1), cnt j ^ 2 =
+        (∑ j ∈ Finset.range k, cnt j ^ 2) + cnt k * cnt k := by
+      rw [Finset.sum_range_succ, sq]
+    have hrem_le : v bOk = 1 → v bTarget ≤ 4 * n := fun h => by
+      rcases hst with ⟨_, _, ht⟩ | ⟨h0', _⟩ <;> omega
+    have hsq_le : v bOk = 1 → 0 < cnt k → ¬(v bTarget / cnt k < cnt k) →
+        cnt k * cnt k ≤ v bTarget := fun _ hpos hge =>
+      (Nat.le_div_iff_mul_le hpos).mp (not_lt.mp hge)
+    wram_exec [hidx, hwork, h0, h1, hmemj]
+    · rcases hst with ⟨_, hSle, ht⟩ | ⟨h0', _⟩
+      · have hgt : v bTarget < cnt k * cnt k :=
+          lt_of_not_ge fun h => not_le.mpr ‹_› ((Nat.le_div_iff_mul_le ‹_›).mpr h)
+        exact ⟨by wram_simp, by wram_simp, Or.inr ⟨by wram_simp, by wram_simp [hSsucc]; omega⟩⟩
+      · omega
+    · rcases hst with ⟨_, hSle, ht⟩ | ⟨h0', _⟩
+      · have hle_sq := hsq_le ‹_› ‹_› ‹_›
+        exact ⟨by wram_simp, by wram_simp, Or.inl ⟨by wram_simp [‹v bOk = 1›],
+          by wram_simp [hSsucc]; omega, by wram_simp [hSsucc]; omega⟩⟩
+      · omega
+    · have h0c : cnt k = 0 := by omega
+      rcases hst with ⟨_, hSle, ht⟩ | ⟨h0', _⟩
+      · exact ⟨by wram_simp, by wram_simp, Or.inl ⟨by wram_simp [‹v bOk = 1›],
+          by wram_simp [hSsucc, h0c]; omega, by wram_simp [hSsucc, h0c]; omega⟩⟩
+      · omega
+    · rcases hst with ⟨h1', _, _⟩ | ⟨h0', hSgt⟩
+      · exact absurd h1' ‹_›
+      · exact ⟨by wram_simp, by wram_simp,
+          Or.inr ⟨by wram_simp [h0'], by wram_simp [hSsucc]; omega⟩⟩
+  · intro v m _ ⟨_, hyst⟩
+    wram_simp [I, Data.havoc_mem] at hyst ⊢
+    rcases hyst with ⟨h1', hle', _⟩ | ⟨h0', hgt'⟩
+    · exact ⟨by omega, by simp [h1', hle'], Or.inr h1'⟩
+    · exact ⟨by omega, by simp [h0', not_le.mpr hgt'], Or.inl h0'⟩
 
 /-- Internal boundary witness for `checkSumSqCode`: at `w = 4` (`2 ^ 4 = 16`), `n = 3`
 (`4 * n = 12 < 16`), a bucket of size `4` has `4 ^ 2 = 16` which overflows `4` bits, yet
@@ -661,15 +488,12 @@ private example :
     ∃ y, ExecWithin 4 checkSumSqCode d y 54 ∧ y.regs bOk = 0 ∧ y.mem = d.mem := by
   intro d
   let cnt (j : ℕ) : ℕ := if j = 0 then 4 else 0
-  obtain ⟨y, hy, hym, _, hok, hbit⟩ := checkSumSqCode_execWithin (w := 4) (n := 3) (m₀ := 4)
+  obtain ⟨y, hy, hok, hbit⟩ := checkSumSqCode_execWithin (w := 4) (n := 3) (m₀ := 4)
     (workBase := 0) (d := d) (by decide) (by decide) (by decide) cnt
     (fun j _ => by simp [d, cnt]) (by decide) (by decide) (by decide) (by decide) (by decide)
   have hgt : ¬(∑ j ∈ Finset.range 4, cnt j ^ 2 ≤ 4 * 3) := by decide
-  have h0 : y.regs bOk = 0 := by
-    rcases hbit with h0 | h1
-    · exact h0
-    · exact absurd (hok.mp h1) hgt
-  exact ⟨y, hy, h0, hym⟩
+  have h0 : y.regs bOk = 0 := hbit.resolve_right fun h1 => hgt (hok.mp h1)
+  exact ⟨y, hy, h0, hy.mem_eq (by decide)⟩
 
 /-- Combined Phase-1 deterministic trial: counts top-level bucket sizes and checks `∑ b_j² ≤ 4 n`.
 Runs in `≤ 17 * m₀ + 14 * n + 14` instructions. -/
@@ -703,30 +527,39 @@ theorem countAndCheckCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
           (keys.toFinset.filter fun x => multiplyShift w₀ M₀ seed x = j).card ^ 2 ≤
             4 * keys.length) ∧
       (y.regs bOk = 0 ∨ y.regs bOk = 1) := by
-  obtain ⟨u, hu, huregs, hucnt, huframe⟩ :=
-    countBucketsCode_execWithin hw₀ hM₀ hw seed keys hfit_in hfit_work hdisj hkeys
-      hin hn hwork hm0 h0 h1 h2 hmask hshift hseed
-  let cnt (j : ℕ) : ℕ :=
-    (keys.filter (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length
-  obtain ⟨y, hy, hymem, hyregs, hyok, hybit⟩ :=
-    checkSumSqCode_execWithin (by omega) hfit_4n hfit_work cnt hucnt
-      ((huregs bN (by decide) (by decide) (by decide) (by decide)).trans hn)
-      ((huregs bWork (by decide) (by decide) (by decide) (by decide)).trans hwork)
-      ((huregs bM0 (by decide) (by decide) (by decide) (by decide)).trans hm0)
-      ((huregs bZero (by decide) (by decide) (by decide) (by decide)).trans h0)
-      ((huregs bOne (by decide) (by decide) (by decide) (by decide)).trans h1)
-  have hsum : ∑ j ∈ Finset.range (2 ^ M₀), cnt j ^ 2 =
-      ∑ j ∈ Finset.range (2 ^ M₀),
-        (keys.toFinset.filter fun x => multiplyShift w₀ M₀ seed x = j).card ^ 2 := by
-    refine Finset.sum_congr rfl fun j _ => congrArg (· ^ 2) ?_
-    dsimp only [cnt]
-    rw [nodup_length_filter_eq_card hnd]
-    simp only [decide_eq_true_eq]
-  refine ⟨y, (hu.seq hy).mono (by omega),
-    fun r h1' h2' h3' h4' h5' h6' h7' =>
-      (hyregs r h6' h7' h2' h3' h4' h5').trans (huregs r h1' h3' h4' h5'),
-    fun j hj => hymem ▸ hucnt j hj, fun a ha => hymem ▸ huframe a ha,
-    hsum ▸ hyok, hybit⟩
+  obtain ⟨y, t, hy, ht, hcnt, hfr, hok, hbit⟩ : WP w countAndCheckCode d fun y t =>
+      t ≤ 17 * 2 ^ M₀ + 14 * keys.length + 14 ∧
+      (∀ j < 2 ^ M₀, y.mem (workBase + j) =
+        (keys.filter (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length) ∧
+      (∀ a, a < workBase ∨ workBase + 2 ^ M₀ ≤ a → y.mem a = d.mem a) ∧
+      (y.regs bOk = 1 ↔
+        ∑ j ∈ Finset.range (2 ^ M₀),
+          (keys.toFinset.filter fun x => multiplyShift w₀ M₀ seed x = j).card ^ 2 ≤
+            4 * keys.length) ∧
+      (y.regs bOk = 0 ∨ y.regs bOk = 1) := by
+    unfold countAndCheckCode
+    wram_call (countBucketsCode_execWithin hw₀ hM₀ hw seed keys hfit_in hfit_work hdisj hkeys)
+      with u ⟨hucnt, huframe⟩
+    let cnt (j : ℕ) : ℕ :=
+      (keys.filter (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length
+    have hw2 : 2 ≤ w := by omega
+    wram_call (checkSumSqCode_execWithin hw2 hfit_4n hfit_work cnt hucnt)
+      with y ⟨hyok, hybit⟩
+    have hymem : y.mem = u.mem := by mem_frame
+    have hsum : ∑ j ∈ Finset.range (2 ^ M₀), cnt j ^ 2 =
+        ∑ j ∈ Finset.range (2 ^ M₀),
+          (keys.toFinset.filter fun x => multiplyShift w₀ M₀ seed x = j).card ^ 2 := by
+      refine Finset.sum_congr rfl fun j _ => congrArg (· ^ 2) ?_
+      dsimp only [cnt]
+      rw [nodup_length_filter_eq_card hnd]
+      simp only [decide_eq_true_eq]
+    exact ⟨by omega, fun j hj => hymem ▸ hucnt j hj, fun a ha => hymem ▸ huframe a ha,
+      hsum ▸ hyok, hybit⟩
+  exact ⟨y, hy.mono ht, fun r h1' h2' h3' h4' h5' h6' h7' =>
+    hy.regs_eq (by simp [countAndCheckCode, countBucketsCode, checkSumSqCode, zeroRangeCode,
+      mulShiftBuild_preserves h5', Code.Preserves, Op.dest, Op.exactBin,
+      h1'.symm, h2'.symm, h3'.symm, h4'.symm, h5'.symm, h6'.symm, h7'.symm]),
+    hcnt, hfr, hok, hbit⟩
 
 /-! ### Prefix sums and key scattering (`prefixSumsCode`, `scatterKeysCode`) -/
 
@@ -743,62 +576,6 @@ def prefixSumsCode : Code .exact rBuild :=
       ]
     ])
 
-private theorem prefixSumsBody_step {w m₀ workBase n : ℕ}
-    (hfit_work : Fits w (workBase + 3 * m₀)) (hfit_n : Fits w n)
-    (cnt : ℕ → ℕ) (hsum_le : ∑ j ∈ Finset.range m₀, cnt j ≤ n)
-    {d u : Data rBuild}
-    (hcnt : ∀ j < m₀, d.mem (workBase + j) = cnt j)
-    (hwork : d.regs bWork = workBase) (hm0 : d.regs bM0 = m₀) (h1 : d.regs bOne = 1)
-    (hlt : u.regs bJ < m₀) (hst : u.regs bStart = ∑ k ∈ Finset.range (u.regs bJ), cnt k)
-    (hregs : ∀ r, r ≠ bStart → r ≠ bJ → r ≠ bAddr → r ≠ bTmp → u.regs r = d.regs r)
-    (hstarts : ∀ j < u.regs bJ, u.mem (workBase + m₀ + j) = ∑ k ∈ Finset.range j, cnt k)
-    (hcurs : ∀ j < u.regs bJ, u.mem (workBase + 2 * m₀ + j) = ∑ k ∈ Finset.range j, cnt k)
-    (hframe : ∀ a, a < workBase + m₀ ∨ workBase + 3 * m₀ ≤ a → u.mem a = d.mem a) :
-    ∃ v, ExecWithin w
-        (ram_exact[
-          bAddr ← bWork + bM0; bAddr ← bAddr + bJ; *bAddr ← bStart;
-          bAddr ← bAddr + bM0; *bAddr ← bStart;
-          bAddr ← bWork + bJ; bTmp ← *bAddr; bStart ← bStart + bTmp; bJ ← bJ + bOne] :
-          Code .exact rBuild) u v 9 ∧
-      v.regs bJ = u.regs bJ + 1 ∧ v.regs bStart = ∑ k ∈ Finset.range (v.regs bJ), cnt k ∧
-      (∀ r, r ≠ bStart → r ≠ bJ → r ≠ bAddr → r ≠ bTmp → v.regs r = d.regs r) ∧
-      (∀ j < v.regs bJ, v.mem (workBase + m₀ + j) = ∑ k ∈ Finset.range j, cnt k) ∧
-      (∀ j < v.regs bJ, v.mem (workBase + 2 * m₀ + j) = ∑ k ∈ Finset.range j, cnt k) ∧
-      (∀ a, a < workBase + m₀ ∨ workBase + 3 * m₀ ≤ a → v.mem a = d.mem a) := by
-  have hworku := (hregs bWork (by decide) (by decide) (by decide) (by decide)).trans hwork
-  have hm0u := (hregs bM0 (by decide) (by decide) (by decide) (by decide)).trans hm0
-  have h1u := (hregs bOne (by decide) (by decide) (by decide) (by decide)).trans h1
-  have hmemj : u.mem (workBase + u.regs bJ) = cnt (u.regs bJ) :=
-    (hframe _ (by omega)).trans (hcnt _ hlt)
-  have hsum_succ : ∑ k ∈ Finset.range (u.regs bJ + 1), cnt k ≤ n :=
-    (Finset.sum_le_sum_of_subset (Finset.range_mono (by omega))).trans hsum_le
-  have hfit_s : Fits w (∑ k ∈ Finset.range (u.regs bJ), cnt k + cnt (u.regs bJ)) :=
-    hfit_n.of_le (by rw [← Finset.sum_range_succ]; exact hsum_succ)
-  refine WP.exists_execWithin ?_
-  wram_exec [hworku, hm0u, h1u, hst,
-    show workBase + m₀ + u.regs bJ + m₀ = workBase + 2 * m₀ + u.regs bJ by omega]
-  refine ⟨by wram_simp,
-    by wram_simp [Finset.sum_range_succ,
-      show workBase + u.regs bJ ≠ workBase + 2 * m₀ + u.regs bJ by omega,
-      show workBase + u.regs bJ ≠ workBase + m₀ + u.regs bJ by omega, hmemj],
-    fun r h1' h2' h3' h4' => by wram_simp [h1', h2', h3', h4', hregs r h1' h2' h3' h4'],
-    fun j hj => ?_, fun j hj => ?_, fun a ha => ?_⟩
-  · wram_simp at hj
-    have hne2 : workBase + m₀ + j ≠ workBase + 2 * m₀ + u.regs bJ := by omega
-    by_cases hjeq : j = u.regs bJ
-    · subst hjeq; wram_simp [hne2]
-    · have hne1 : workBase + m₀ + j ≠ workBase + m₀ + u.regs bJ := by omega
-      wram_simp [hne1, hne2, hstarts j (by omega)]
-  · wram_simp at hj
-    by_cases hjeq : j = u.regs bJ
-    · subst hjeq; wram_simp
-    · have hne2 : workBase + 2 * m₀ + j ≠ workBase + 2 * m₀ + u.regs bJ := by omega
-      have hne1 : workBase + 2 * m₀ + j ≠ workBase + m₀ + u.regs bJ := by omega
-      wram_simp [hne1, hne2, hcurs j (by omega)]
-  · have hne1 : a ≠ workBase + m₀ + u.regs bJ := by omega
-    have hne2 : a ≠ workBase + 2 * m₀ + u.regs bJ := by omega
-    wram_simp [hne1, hne2, hframe a ha]
-
 /-- Exact execution of `prefixSumsCode`: writes `starts[j]` and `cursor[j]` equal to
 `∑_{k < j} cnt k` for all `j < m₀`, leaving memory outside `[workBase + m₀, workBase + 3 * m₀)`
 unchanged. -/
@@ -813,38 +590,55 @@ theorem prefixSumsCode_execWithin {w m₀ workBase n : ℕ}
       (∀ j < m₀, y.mem (workBase + m₀ + j) = ∑ k ∈ Finset.range j, cnt k) ∧
       (∀ j < m₀, y.mem (workBase + 2 * m₀ + j) = ∑ k ∈ Finset.range j, cnt k) ∧
       (∀ a, a < workBase + m₀ ∨ workBase + 3 * m₀ ≤ a → y.mem a = d.mem a) := by
-  have hinit : ∃ u₀, ExecWithin w (ram_exact[bStart ← #0; bJ ← #0] : Code .exact rBuild) d u₀ 2 ∧
-      u₀.regs bStart = 0 ∧ u₀.regs bJ = 0 ∧ u₀.mem = d.mem ∧
-      (∀ r, r ≠ bStart → r ≠ bJ → u₀.regs r = d.regs r) := by
-    refine WP.exists_execWithin ?_; wram_exec []
-    exact ⟨by wram_simp, by wram_simp, rfl, fun r h1' h2' => by wram_simp [h1', h2']⟩
-  obtain ⟨u₀, hu₀, hu0s, hu0j, hu0m, hu0r⟩ := hinit
-  let I : Data rBuild → Prop := fun u =>
-    u.regs bJ ≤ m₀ ∧ u.regs bStart = ∑ k ∈ Finset.range (u.regs bJ), cnt k ∧
-    (∀ r, r ≠ bStart → r ≠ bJ → r ≠ bAddr → r ≠ bTmp → u.regs r = d.regs r) ∧
-    (∀ j < u.regs bJ, u.mem (workBase + m₀ + j) = ∑ k ∈ Finset.range j, cnt k) ∧
-    (∀ j < u.regs bJ, u.mem (workBase + 2 * m₀ + j) = ∑ k ∈ Finset.range j, cnt k) ∧
+  let I (k : ℕ) (u : Data rBuild) : Prop :=
+    u.regs bStart = ∑ t ∈ Finset.range k, cnt t ∧
+    (∀ j < k, u.mem (workBase + m₀ + j) = ∑ t ∈ Finset.range j, cnt t) ∧
+    (∀ j < k, u.mem (workBase + 2 * m₀ + j) = ∑ t ∈ Finset.range j, cnt t) ∧
     (∀ a, a < workBase + m₀ ∨ workBase + 3 * m₀ ≤ a → u.mem a = d.mem a)
-  have hloop := ExecWithin.loop_invariant (w := w) (cond := .lt bJ bM0)
-    (body := (ram_exact[
-      bAddr ← bWork + bM0; bAddr ← bAddr + bJ; *bAddr ← bStart;
-      bAddr ← bAddr + bM0; *bAddr ← bStart;
-      bAddr ← bWork + bJ; bTmp ← *bAddr; bStart ← bStart + bTmp; bJ ← bJ + bOne] :
-      Code .exact rBuild))
-    I (fun u => m₀ - u.regs bJ) (T := 9) (fun u ⟨_, hst, hregs, hstarts, hcurs, hframe⟩ hc => by
-      have hm0u := (hregs bM0 (by decide) (by decide) (by decide) (by decide)).trans hm0
-      have hlt : u.regs bJ < m₀ := by simpa [Cond.Holds, hm0u] using hc
-      obtain ⟨v, hv, hvj, hvs, hvr, hvst, hvc, hvf⟩ := prefixSumsBody_step hfit_work hfit_n cnt
-        hsum_le hcnt hwork hm0 h1 hlt hst hregs hstarts hcurs hframe
-      exact ⟨v, hv, ⟨by omega, hvs, hvr, hvst, hvc, hvf⟩, by omega⟩)
-    ⟨by omega, by simp [hu0s, hu0j], fun r h1' h2' _ _ => hu0r r h1' h2',
-      fun _ h => by omega, fun _ h => by omega, fun _ _ => hu0m ▸ rfl⟩
-  obtain ⟨y, hy, ⟨hle, _, hregs, hstarts, hcurs, hframe⟩, hnotc⟩ := hloop
-  have hj_eq : y.regs bJ = m₀ := by
-    simp only [Cond.Holds, hregs bM0 (by decide) (by decide) (by decide) (by decide), hm0] at hnotc
-    omega
-  exact ⟨y, (hu₀.seq hy).mono (by simp [hu0j]; omega), hregs,
-    fun j hj => hstarts j (hj_eq ▸ hj), fun j hj => hcurs j (hj_eq ▸ hj), hframe⟩
+  obtain ⟨y, t, hy, ht, hst, hcu, hfr⟩ : WP w prefixSumsCode d fun y t =>
+      t ≤ 11 * m₀ + 4 ∧
+      (∀ j < m₀, y.mem (workBase + m₀ + j) = ∑ k ∈ Finset.range j, cnt k) ∧
+      (∀ j < m₀, y.mem (workBase + 2 * m₀ + j) = ∑ k ∈ Finset.range j, cnt k) ∧
+      (∀ a, a < workBase + m₀ ∨ workBase + 3 * m₀ ≤ a → y.mem a = d.mem a) := by
+    wram_exec [prefixSumsCode]
+    refine WP.loop_count (N := m₀) (T := 9) I (by decide) (by wram_simp [hm0])
+      (by wram_simp [Nat.zero_le])
+      ⟨by wram_simp [Finset.sum_range_zero], fun _ h => by wram_simp at h,
+        fun _ h => by wram_simp at h, fun _ _ => rfl⟩ ?_ ?_
+    · intro k hk v m hidx ⟨hst, hstarts, hcurs, hframe⟩
+      wram_simp [I, Data.havoc_mem] at hidx hst hstarts hcurs hframe
+      have hmemj : m (workBase + k) = cnt k := (hframe _ (by omega)).trans (hcnt _ hk)
+      have hsum_succ : ∑ t ∈ Finset.range (k + 1), cnt t ≤ n :=
+        (Finset.sum_le_sum_of_subset (Finset.range_mono (by omega))).trans hsum_le
+      have hfit_s : Fits w (∑ t ∈ Finset.range k, cnt t + cnt k) :=
+        hfit_n.of_le (by rw [← Finset.sum_range_succ]; exact hsum_succ)
+      wram_exec [hidx, hwork, hm0, h1, hst,
+        show workBase + m₀ + k + m₀ = workBase + 2 * m₀ + k by omega]
+      refine ⟨by wram_simp,
+        by wram_simp [Finset.sum_range_succ,
+          show workBase + k ≠ workBase + 2 * m₀ + k by omega,
+          show workBase + k ≠ workBase + m₀ + k by omega, hmemj],
+        fun j hj => ?_, fun j hj => ?_, fun a ha => ?_⟩
+      · have hne2 : workBase + m₀ + j ≠ workBase + 2 * m₀ + k := by omega
+        by_cases hjeq : j = k
+        · subst hjeq
+          wram_simp [hne2]
+        · wram_simp [show workBase + m₀ + j ≠ workBase + m₀ + k by omega, hne2,
+            hstarts j (by omega)]
+      · by_cases hjeq : j = k
+        · subst hjeq
+          wram_simp
+        · wram_simp [show workBase + 2 * m₀ + j ≠ workBase + 2 * m₀ + k by omega,
+            show workBase + 2 * m₀ + j ≠ workBase + m₀ + k by omega, hcurs j (by omega)]
+      · wram_simp [show a ≠ workBase + m₀ + k by omega,
+          show a ≠ workBase + 2 * m₀ + k by omega, hframe a ha]
+    · intro v m _ ⟨_, hstarts, hcurs, hframe⟩
+      wram_simp [I, Data.havoc_mem] at hstarts hcurs hframe ⊢
+      exact ⟨by omega, hstarts, hcurs, hframe⟩
+  exact ⟨y, hy.mono ht, fun r h1' h2' h3' h4' =>
+    hy.regs_eq (by simp [prefixSumsCode, Code.Preserves, Op.dest, Op.exactBin,
+      h1'.symm, h2'.symm, h3'.symm, h4'.symm]),
+    hst, hcu, hfr⟩
 
 /-- Scatter `keys[0..n-1]` into contiguous bucket slices at `workBase + 3 * m₀` using the running
 cursors at `workBase + 2 * m₀` in `≤ 16 * n + 6` instructions. -/
@@ -917,120 +711,6 @@ private theorem scatterKeys_update_slots {w₀ M₀ workBase i : ℕ}
     dsimp only [mem']; rw [Function.update_of_ne hne_sc, Function.update_of_ne hne_c]
     simp only [hstep, List.getElem_append_left hklt]; exact hscat j hj k hklt
 
-private theorem scatterKeysBody_step {w w₀ M₀ inBase workBase : ℕ}
-    (hw₀ : 0 < w₀) (hM₀ : M₀ ≤ w₀) (hw : 2 * w₀ ≤ w)
-    (seed : Fin (2 ^ (w₀ - 1))) (keys : List (Fin (2 ^ w₀)))
-    (hfit_in : Fits w (inBase + keys.length))
-    (hfit_work : Fits w (workBase + 3 * 2 ^ M₀ + keys.length))
-    (hdisj : inBase + keys.length ≤ workBase + 2 * 2 ^ M₀ ∨
-      workBase + 3 * 2 ^ M₀ + keys.length ≤ inBase)
-    {d u : Data rBuild}
-    (hkeys : ∀ i (hi : i < keys.length), d.mem (inBase + i) = keys[i].val)
-    (hin : d.regs bIn = inBase) (h1 : d.regs bOne = 1) (h2 : d.regs bTwo = 2)
-    (hmask : d.regs bMask = 2 ^ w₀ - 1) (hshift : d.regs bShift = w₀ - M₀)
-    (hseed : d.regs bSeed = seed.val)
-    (hlt : u.regs bI < keys.length)
-    (hcb : u.regs bSecBits = workBase + 2 * 2 ^ M₀)
-    (hsb : u.regs bWidth = workBase + 3 * 2 ^ M₀)
-    (hregs : ∀ r, r ≠ bSecBits → r ≠ bWidth → r ≠ bI → r ≠ bAddr → r ≠ bKey → r ≠ bTmp →
-      r ≠ bStart → u.regs r = d.regs r)
-    (hcurs : ∀ j < 2 ^ M₀, u.mem (workBase + 2 * 2 ^ M₀ + j) =
-      (∑ t ∈ Finset.range j,
-        (keys.filter (fun x => decide (multiplyShift w₀ M₀ seed x = t))).length) +
-        ((keys.take (u.regs bI)).filter
-          (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length)
-    (hscat : ∀ j < 2 ^ M₀, ∀ k (hk : k <
-        ((keys.take (u.regs bI)).filter
-          (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length),
-      u.mem (workBase + 3 * 2 ^ M₀ +
-        (∑ t ∈ Finset.range j,
-          (keys.filter (fun x => decide (multiplyShift w₀ M₀ seed x = t))).length) + k) =
-        (((keys.take (u.regs bI)).filter
-          (fun x => decide (multiplyShift w₀ M₀ seed x = j)))[k]'hk).val)
-    (hframe : ∀ a, a < workBase + 2 * 2 ^ M₀ ∨ workBase + 3 * 2 ^ M₀ + keys.length ≤ a →
-      u.mem a = d.mem a) :
-    let starts (j : ℕ) := ∑ t ∈ Finset.range j,
-      (keys.filter (fun x => decide (multiplyShift w₀ M₀ seed x = t))).length
-    ∃ v, ExecWithin w
-        (ram_exact[
-          bAddr ← bIn + bI; bKey ← *bAddr; ⟪mulShiftBuild⟫;
-          bAddr ← bSecBits + bTmp; bStart ← *bAddr; bTmp ← bStart + bOne; *bAddr ← bTmp;
-          bAddr ← bWidth + bStart; *bAddr ← bKey; bI ← bI + bOne] : Code .exact rBuild) u v 14 ∧
-      v.regs bI = u.regs bI + 1 ∧ v.regs bSecBits = workBase + 2 * 2 ^ M₀ ∧
-      v.regs bWidth = workBase + 3 * 2 ^ M₀ ∧
-      (∀ r, r ≠ bSecBits → r ≠ bWidth → r ≠ bI → r ≠ bAddr → r ≠ bKey → r ≠ bTmp →
-        r ≠ bStart → v.regs r = d.regs r) ∧
-      (∀ j < 2 ^ M₀, v.mem (workBase + 2 * 2 ^ M₀ + j) = starts j +
-        ((keys.take (v.regs bI)).filter
-          (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length) ∧
-      (∀ j < 2 ^ M₀, ∀ k (hk : k <
-          ((keys.take (v.regs bI)).filter
-            (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length),
-        v.mem (workBase + 3 * 2 ^ M₀ + starts j + k) =
-          (((keys.take (v.regs bI)).filter
-            (fun x => decide (multiplyShift w₀ M₀ seed x = j)))[k]'hk).val) ∧
-      (∀ a, a < workBase + 2 * 2 ^ M₀ ∨ workBase + 3 * 2 ^ M₀ + keys.length ≤ a →
-        v.mem a = d.mem a) := by
-  intro starts
-  let cnt (j : ℕ) := (keys.filter (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length
-  let pref (i j : ℕ) :=
-    ((keys.take i).filter (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length
-  let x := keys[u.regs bI]'hlt
-  have hjx : multiplyShift w₀ M₀ seed x < 2 ^ M₀ := multiplyShift_lt hM₀ seed x
-  have hmem_x : u.mem (inBase + u.regs bI) = x.val := (hframe _ (by omega)).trans (hkeys _ hlt)
-  have hpos_lt :
-      starts (multiplyShift w₀ M₀ seed x) + pref (u.regs bI) (multiplyShift w₀ M₀ seed x) <
-      keys.length := by
-    have hsum : ∑ j ∈ Finset.range (2 ^ M₀), cnt j = keys.length := by
-      have hlen := (List.flatMap_filter_key_perm (keys := List.range (2 ^ M₀)) (xs := keys)
-        (multiplyShift w₀ M₀ seed) List.nodup_range fun y _ =>
-        List.mem_range.mpr (multiplyShift_lt hM₀ seed y)).length_eq
-      rwa [List.length_flatMap, ← List.sum_toFinset _ List.nodup_range, List.toFinset_range] at hlen
-    have hbound : starts (multiplyShift w₀ M₀ seed x) + cnt (multiplyShift w₀ M₀ seed x) ≤
-        keys.length := hsum ▸ (Finset.sum_range_succ cnt _).symm ▸
-      Finset.sum_le_sum_of_subset (Finset.range_mono hjx)
-    have hsucc : pref (u.regs bI + 1) (multiplyShift w₀ M₀ seed x) =
-        pref (u.regs bI) (multiplyShift w₀ M₀ seed x) + 1 := by
-      dsimp only [pref]; rw [take_succ_filter_eq keys _ hlt]; simp [x]
-    have hle := (List.Sublist.filter (fun y => decide (multiplyShift w₀ M₀ seed y =
-      multiplyShift w₀ M₀ seed x)) (List.take_sublist (u.regs bI + 1) keys)).length_le
-    change pref (u.regs bI + 1) (multiplyShift w₀ M₀ seed x) ≤ cnt _ at hle; omega
-  have hrIn : u.regs bIn = inBase := by rw [hregs] <;> first | exact hin | decide
-  have hr1 : u.regs bOne = 1 := by rw [hregs] <;> first | exact h1 | decide
-  have hr2 : u.regs bTwo = 2 := by rw [hregs] <;> first | exact h2 | decide
-  have hrSeed : u.regs bSeed = seed.val := by rw [hregs] <;> first | exact hseed | decide
-  have hrMask : u.regs bMask = 2 ^ w₀ - 1 := by rw [hregs] <;> first | exact hmask | decide
-  have hrShift : u.regs bShift = w₀ - M₀ := by rw [hregs] <;> first | exact hshift | decide
-  refine WP.exists_execWithin ?_
-  wram_exec [hrIn, hmem_x]
-  refine WP.of_execWithin (mulShiftBuild_exec (M := M₀) hw₀ hw seed x
-    (by wram_simp [hr1]) (by wram_simp [hr2]) (by wram_simp [hrSeed]) (by wram_simp)
-    (by wram_simp [hrMask]) (by wram_simp [hrShift])).within ?_
-  wram_exec [hcb, hsb, hcurs _ hjx, hr1]
-  refine ⟨by wram_simp, by wram_simp [hcb], by wram_simp [hsb],
-    fun r h1' h2' h3' h4' h5' h6' h7' => by
-      wram_simp [h1', h2', h3', h4', h5', h6', h7', hregs r h1' h2' h3' h4' h5' h6' h7'],
-    fun j hj => ?_, fun j hj k hk => ?_, fun a ha => ?_⟩
-  · have hne_sc : workBase + 2 * 2 ^ M₀ + j ≠ workBase + 3 * 2 ^ M₀ +
-        (starts (multiplyShift w₀ M₀ seed x) + pref (u.regs bI) (multiplyShift w₀ M₀ seed x)) := by
-      omega
-    dsimp only [starts, pref] at hne_sc
-    wram_simp [hne_sc]
-    rw [take_succ_filter_eq keys _ hlt, List.length_append]
-    by_cases hjeq : multiplyShift w₀ M₀ seed x = j
-    · wram_simp [hjeq]; simp [x, hjeq, Nat.add_assoc, starts]
-    · have hne_c : workBase + 2 * 2 ^ M₀ + j ≠
-          workBase + 2 * 2 ^ M₀ + multiplyShift w₀ M₀ seed x := by omega
-      wram_simp [hne_c, hcurs j hj]; simp [x, hjeq, starts]
-  · wram_simp at hk ⊢
-    exact scatterKeys_update_slots hM₀ seed keys hlt hscat j hj k hk
-  · have hne1 : a ≠ workBase + 3 * 2 ^ M₀ +
-        (starts (multiplyShift w₀ M₀ seed x) + pref (u.regs bI) (multiplyShift w₀ M₀ seed x)) := by
-      omega
-    dsimp only [starts, pref] at hne1
-    have hne2 : a ≠ workBase + 2 * 2 ^ M₀ + multiplyShift w₀ M₀ seed x := by omega
-    wram_simp [hne1, hne2, hframe a ha]
-
 /-- Exact execution of `scatterKeysCode`: for every bucket `j < 2 ^ M₀` and `k < counts[j]`,
 `y.mem (workBase + 3 * 2 ^ M₀ + starts[j] + k)` equals `(keys.filter (· ∈ bucket j))[k].val`. -/
 theorem scatterKeysCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
@@ -1062,54 +742,64 @@ theorem scatterKeysCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
       (∀ a, a < workBase + 2 * 2 ^ M₀ ∨ workBase + 3 * 2 ^ M₀ + keys.length ≤ a →
         y.mem a = d.mem a) := by
   intro starts
-  have hinit : ∃ u₀, ExecWithin w
-      (ram_exact[bSecBits ← bWork + bM0; bSecBits ← bSecBits + bM0;
-        bWidth ← bSecBits + bM0; bI ← #0] : Code .exact rBuild) d u₀ 4 ∧
-      u₀.regs bSecBits = workBase + 2 * 2 ^ M₀ ∧ u₀.regs bWidth = workBase + 3 * 2 ^ M₀ ∧
-      u₀.regs bI = 0 ∧ u₀.mem = d.mem ∧
-      (∀ r, r ≠ bSecBits → r ≠ bWidth → r ≠ bI → u₀.regs r = d.regs r) := by
-    refine WP.exists_execWithin ?_; wram_exec [hwork, hm0]
-    exact ⟨by wram_simp; omega, by wram_simp; omega, by wram_simp, rfl,
-      fun r h1' h2' h3' => by wram_simp [h1', h2', h3']⟩
-  obtain ⟨u₀, hu₀, hu0cb, hu0sb, hu0i, hu0m, hu0r⟩ := hinit
-  let I : Data rBuild → Prop := fun u =>
-    u.regs bI ≤ keys.length ∧ u.regs bSecBits = workBase + 2 * 2 ^ M₀ ∧
-    u.regs bWidth = workBase + 3 * 2 ^ M₀ ∧
-    (∀ r, r ≠ bSecBits → r ≠ bWidth → r ≠ bI → r ≠ bAddr → r ≠ bKey → r ≠ bTmp → r ≠ bStart →
-      u.regs r = d.regs r) ∧
-    (∀ j < 2 ^ M₀, u.mem (workBase + 2 * 2 ^ M₀ + j) = starts j +
-      ((keys.take (u.regs bI)).filter (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length) ∧
-    (∀ j < 2 ^ M₀, ∀ k (hk : k <
-        ((keys.take (u.regs bI)).filter (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length),
-      u.mem (workBase + 3 * 2 ^ M₀ + starts j + k) =
-        (((keys.take (u.regs bI)).filter
-          (fun x => decide (multiplyShift w₀ M₀ seed x = j)))[k]'hk).val) ∧
+  let cnt (j : ℕ) := (keys.filter (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length
+  let pref (i j : ℕ) :=
+    ((keys.take i).filter (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length
+  have hsum : ∑ j ∈ Finset.range (2 ^ M₀), cnt j = keys.length := by
+    have hlen := (List.flatMap_filter_key_perm (keys := List.range (2 ^ M₀)) (xs := keys)
+      (multiplyShift w₀ M₀ seed) List.nodup_range fun y _ =>
+      List.mem_range.mpr (multiplyShift_lt hM₀ seed y)).length_eq
+    rwa [List.length_flatMap, ← List.sum_toFinset _ List.nodup_range, List.toFinset_range] at hlen
+  let I (i : ℕ) (u : Data rBuild) : Prop :=
+    (∀ j < 2 ^ M₀, u.mem (workBase + 2 * 2 ^ M₀ + j) = starts j + pref i j) ∧
+    (∀ j < 2 ^ M₀, ∀ k (hk : k < pref i j), u.mem (workBase + 3 * 2 ^ M₀ + starts j + k) =
+      (((keys.take i).filter (fun x => decide (multiplyShift w₀ M₀ seed x = j)))[k]'hk).val) ∧
     (∀ a, a < workBase + 2 * 2 ^ M₀ ∨ workBase + 3 * 2 ^ M₀ + keys.length ≤ a → u.mem a = d.mem a)
-  have hloop := ExecWithin.loop_invariant (w := w) (cond := .lt bI bN)
-    (body := (ram_exact[
-      bAddr ← bIn + bI; bKey ← *bAddr; ⟪mulShiftBuild⟫;
-      bAddr ← bSecBits + bTmp; bStart ← *bAddr; bTmp ← bStart + bOne; *bAddr ← bTmp;
-      bAddr ← bWidth + bStart; *bAddr ← bKey; bI ← bI + bOne] : Code .exact rBuild))
-    I (fun u => keys.length - u.regs bI) (T := 14)
-    (fun u ⟨_, hcb, hsb, hregs, hcurs, hscat, hframe⟩ hc => by
-      have hnu := (hregs bN (by decide) (by decide) (by decide) (by decide) (by decide)
-        (by decide) (by decide)).trans hn
-      have hlt : u.regs bI < keys.length := by simpa [Cond.Holds, hnu] using hc
-      obtain ⟨v, hv, hvi, hvcb, hvsb, hvr, hvc, hvs, hvf⟩ := scatterKeysBody_step hw₀ hM₀ hw seed
-        keys hfit_in hfit_work hdisj hkeys hin h1 h2 hmask hshift hseed hlt hcb hsb hregs hcurs
-        hscat hframe
-      exact ⟨v, hv, ⟨by omega, hvcb, hvsb, hvr, hvc, hvs, hvf⟩, by omega⟩)
-    ⟨by omega, hu0cb, hu0sb, fun r h1' h2' h3' _ _ _ _ => hu0r r h1' h2' h3',
-      fun j hj => by simpa [hu0i, hu0m] using hcurs0 j hj,
-      fun _ _ _ hk => by simp [hu0i] at hk, fun _ _ => hu0m ▸ rfl⟩
-  obtain ⟨y, hy, ⟨_, _, _, hregs, _, hscat, hframe⟩, hnotc⟩ := hloop
-  have hi_eq : y.regs bI = keys.length := by
-    have := (hregs bN (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide)).trans hn
-    have : ¬(y.regs bI < keys.length) := by simpa [Cond.Holds, this] using hnotc
-    omega
-  exact ⟨y, (hu₀.seq hy).mono (by simp [hu0i]; omega), hregs,
-    fun j hj k hk => by simpa [hi_eq] using hscat j hj k (by simpa [hi_eq] using hk), hframe⟩
+  obtain ⟨y, t, hy, ht, _, hsc, hfr⟩ : WP w scatterKeysCode d fun y t =>
+      t ≤ 16 * keys.length + 6 ∧ I keys.length y := by
+    wram_exec [scatterKeysCode, hwork, hm0,
+      show workBase + 2 ^ M₀ + 2 ^ M₀ = workBase + 2 * 2 ^ M₀ by omega,
+      show workBase + 2 * 2 ^ M₀ + 2 ^ M₀ = workBase + 3 * 2 ^ M₀ by omega]
+    refine WP.loop_count (N := keys.length) (T := 14) I (by decide) (by wram_simp [hn])
+      (by wram_simp [Nat.zero_le])
+      ⟨fun j hj => by simpa [pref] using hcurs0 j hj,
+        fun _ _ _ hk => by simp [pref] at hk, fun _ _ => rfl⟩ ?_
+      (fun _ _ _ hI => ⟨by wram_simp; omega, hI⟩)
+    intro i hi v m hidx ⟨hcurs, hscat, hframe⟩
+    wram_simp [I, Data.havoc_mem] at hidx hcurs hscat hframe
+    let x := keys[i]'hi
+    let jx := multiplyShift w₀ M₀ seed x
+    have hjx : jx < 2 ^ M₀ := multiplyShift_lt hM₀ seed x
+    have hmem_x : m (inBase + i) = x.val := (hframe _ (by omega)).trans (hkeys _ hi)
+    have hbound : starts jx + cnt jx ≤ keys.length := hsum ▸ (Finset.sum_range_succ cnt _).symm ▸
+      Finset.sum_le_sum_of_subset (Finset.range_mono hjx)
+    have hle : pref i jx + 1 ≤ cnt jx := by
+      have h := (List.Sublist.filter (fun y => decide (multiplyShift w₀ M₀ seed y = jx))
+        (List.take_sublist (i + 1) keys)).length_le
+      rw [take_succ_filter_eq keys _ hi, List.length_append] at h
+      simpa [x, jx, pref, cnt] using h
+    wram_exec [hidx, hin, hmem_x]
+    wram_call (mulShiftBuild_exec (M := M₀) hw₀ hw seed x) [h1, h2, hseed, hmask, hshift]
+    wram_exec [hidx, hcurs _ hjx, h1, show multiplyShift w₀ M₀ seed x = jx from rfl]
+    refine ⟨by wram_simp, fun j hj => ?_, fun j hj k hk => ?_, fun a ha => ?_⟩
+    · wram_simp [show workBase + 2 * 2 ^ M₀ + j ≠
+        workBase + 3 * 2 ^ M₀ + (starts jx + pref i jx) by omega]
+      dsimp only [pref]
+      rw [take_succ_filter_eq keys _ hi, List.length_append]
+      by_cases hjeq : jx = j
+      · wram_simp [hjeq]
+        simp [x, jx, hjeq, Nat.add_assoc, starts]
+      · wram_simp [show workBase + 2 * 2 ^ M₀ + j ≠ workBase + 2 * 2 ^ M₀ + jx by omega,
+          hcurs j hj]
+        simp [x, jx, hjeq, starts, pref]
+    · wram_simp [Data.write_mem, Data.set_mem]
+      exact scatterKeys_update_slots hM₀ seed keys hi hscat j hj k hk
+    · wram_simp [show a ≠ workBase + 3 * 2 ^ M₀ + (starts jx + pref i jx) by omega,
+        show a ≠ workBase + 2 * 2 ^ M₀ + jx by omega, hframe a ha]
+  exact ⟨y, hy.mono ht, fun r h1' h2' h3' h4' h5' h6' h7' =>
+    hy.regs_eq (by simp [scatterKeysCode, mulShiftBuild_preserves h6', Code.Preserves, Op.dest,
+      Op.exactBin, h1'.symm, h2'.symm, h3'.symm, h4'.symm, h5'.symm, h6'.symm, h7'.symm]),
+    fun j hj k hk => by simpa [pref] using hsc j hj k (by simpa [pref] using hk), hfr⟩
 
 /-! ### Secondary block trial insertion (`secTryInsertCode`) -/
 
@@ -1189,84 +879,6 @@ private theorem secTryInsert_update_slots {w₀ M outBase relOff i : ℕ}
       · exact (hslots s hs).2 z hz' hzs
       · exact absurd hzs.symm hseq
 
-private theorem secTryInsertBody_step {w w₀ M outBase relOff sliceBase : ℕ}
-    (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w)
-    (seed : Fin (2 ^ (w₀ - 1))) {L : List (Fin (2 ^ w₀))} (hnd : L.Nodup)
-    (hfit_blk : Fits w (outBase + relOff + 2 ^ M)) (hfit_slice : Fits w (sliceBase + L.length))
-    (hdisj : sliceBase + L.length ≤ outBase + relOff ∨ outBase + relOff + 2 ^ M ≤ sliceBase)
-    {d u : Data rBuild}
-    (hslice : ∀ k (hk : k < L.length), d.mem (sliceBase + k) = L[k].val)
-    (hbase : d.regs bBase = outBase) (hrel : d.regs bRelOff = relOff)
-    (hstart : d.regs bStart = sliceBase)
-    (h0 : d.regs bZero = 0) (h1 : d.regs bOne = 1) (h2 : d.regs bTwo = 2)
-    (hmask : d.regs bMask = 2 ^ w₀ - 1) (hshift : d.regs bShift = w₀ - M)
-    (hseed : d.regs bSeed = seed.val)
-    (hlt : u.regs bI < L.length) (hbit : u.regs bOk = 0 ∨ u.regs bOk = 1)
-    (hregs : ∀ r, r ≠ bKey → r ≠ bTmp → r ≠ bI → r ≠ bAddr → r ≠ bOk → u.regs r = d.regs r)
-    (hok_iff : u.regs bOk = 1 ↔
-      Set.InjOn (multiplyShift w₀ M seed) ((L.take (u.regs bI)).toFinset : Set (Fin (2 ^ w₀))))
-    (hslots : u.regs bOk = 1 → ∀ s < 2 ^ M,
-      (u.mem (outBase + relOff + s) = 0 ↔
-        ∀ x ∈ L.take (u.regs bI), multiplyShift w₀ M seed x ≠ s) ∧
-      (∀ x ∈ L.take (u.regs bI), multiplyShift w₀ M seed x = s →
-        u.mem (outBase + relOff + s) = x.val + 1))
-    (hframe : ∀ a, a < outBase + relOff ∨ outBase + relOff + 2 ^ M ≤ a → u.mem a = d.mem a) :
-    ∃ v, ExecWithin w
-        (ram_exact[
-          bAddr ← bStart + bI; bKey ← *bAddr; ⟪mulShiftBuild⟫;
-          bAddr ← bBase + bRelOff; bAddr ← bAddr + bTmp; bTmp ← *bAddr;
-          if bTmp = bZero then [ bTmp ← bKey + bOne; *bAddr ← bTmp ] else [ bOk ← #0 ];
-          bI ← bI + bOne] : Code .exact rBuild) u v 14 ∧
-      v.regs bI = u.regs bI + 1 ∧ (v.regs bOk = 0 ∨ v.regs bOk = 1) ∧
-      (∀ r, r ≠ bKey → r ≠ bTmp → r ≠ bI → r ≠ bAddr → r ≠ bOk → v.regs r = d.regs r) ∧
-      (v.regs bOk = 1 ↔
-        Set.InjOn (multiplyShift w₀ M seed) ((L.take (v.regs bI)).toFinset : Set (Fin (2 ^ w₀)))) ∧
-      (v.regs bOk = 1 → ∀ s < 2 ^ M,
-        (v.mem (outBase + relOff + s) = 0 ↔
-          ∀ x ∈ L.take (v.regs bI), multiplyShift w₀ M seed x ≠ s) ∧
-        (∀ x ∈ L.take (v.regs bI), multiplyShift w₀ M seed x = s →
-          v.mem (outBase + relOff + s) = x.val + 1)) ∧
-      (∀ a, a < outBase + relOff ∨ outBase + relOff + 2 ^ M ≤ a → v.mem a = d.mem a) := by
-  let x := L[u.regs bI]'hlt
-  have hmem_x : u.mem (sliceBase + u.regs bI) = x.val := (hframe _ (by omega)).trans (hslice _ hlt)
-  have hs_lt : multiplyShift w₀ M seed x < 2 ^ M := multiplyShift_lt hM seed x
-  have hx_lt : x.val < 2 ^ w₀ := x.isLt
-  have h1' : u.regs bOne = 1 := by rw [hregs] <;> first | exact h1 | decide
-  have hinj_succ := injOn_take_succ_iff (f := multiplyShift w₀ M seed) hnd hlt
-  have hr : ∀ r, r ≠ bKey → r ≠ bTmp → r ≠ bI → r ≠ bAddr → r ≠ bOk → u.regs r = d.regs r := hregs
-  refine WP.exists_execWithin ?_
-  wram_exec [(hr bStart (by decide) (by decide) (by decide) (by decide) (by decide)).trans hstart,
-    hmem_x]
-  refine WP.of_execWithin (mulShiftBuild_exec (M := M) hw₀ hw seed x (by wram_simp [h1'])
-    (by wram_simp [hr bTwo (by decide) (by decide) (by decide) (by decide) (by decide), h2])
-    (by wram_simp [hr bSeed (by decide) (by decide) (by decide) (by decide) (by decide), hseed])
-    (by wram_simp)
-    (by wram_simp [hr bMask (by decide) (by decide) (by decide) (by decide) (by decide), hmask])
-    (by wram_simp [hr bShift (by decide) (by decide) (by decide) (by decide) (by decide), hshift])
-    ).within ?_
-  wram_exec [(hr bBase (by decide) (by decide) (by decide) (by decide) (by decide)).trans hbase,
-    (hr bRelOff (by decide) (by decide) (by decide) (by decide) (by decide)).trans hrel,
-    (hr bZero (by decide) (by decide) (by decide) (by decide) (by decide)).trans h0, h1']
-  · refine ⟨by wram_simp, by wram_simp; exact hbit,
-      fun r h1' h2' h3' h4' h5' => by
-        wram_simp [h1', h2', h3', h4', h5', hregs r h1' h2' h3' h4' h5'],
-      by wram_simp [hinj_succ, ← hok_iff]
-         exact ⟨fun hok1 => ⟨hok1, (hslots hok1 (multiplyShift w₀ M seed x) hs_lt).1.mp ‹_›⟩,
-           fun h => h.1⟩,
-      fun hok1 s hs => by
-        wram_simp at hok1 ⊢
-        exact secTryInsert_update_slots seed hlt hs_lt ‹_› (hslots hok1) s hs,
-      fun a ha => by
-        have hne : a ≠ outBase + relOff + multiplyShift w₀ M seed x := by omega
-        wram_simp [hne, hframe a ha]⟩
-  · refine ⟨by wram_simp, Or.inl (by wram_simp),
-      fun r h1' h2' h3' h4' h5' => by
-        wram_simp [h1', h2', h3', h4', h5', hregs r h1' h2' h3' h4' h5'],
-      by wram_simp [hinj_succ, ← hok_iff]
-         exact ⟨False.elim, fun ⟨hok1, hno⟩ =>
-           hc ((hslots hok1 (multiplyShift w₀ M seed x) hs_lt).1.mpr hno)⟩,
-      fun h => by wram_simp at h, hframe⟩
-
 /-- Exact execution of `secTryInsertCode` on a duplicate-free bucket slice
 `L : List (Fin (2 ^ w₀))`: `y.regs bOk = 1 ↔ Set.InjOn (multiplyShift w₀ M seed) (L.toFinset)`,
 and when `bOk = 1` every slot `s < 2 ^ M` holds `x.val + 1` for the unique `x ∈ L` hashing to `s`
@@ -1293,61 +905,62 @@ theorem secTryInsertCode_execWithin {w w₀ M outBase relOff sliceBase : ℕ}
         (y.mem (outBase + relOff + s) = 0 ↔ ∀ x ∈ L, multiplyShift w₀ M seed x ≠ s) ∧
         (∀ x ∈ L, multiplyShift w₀ M seed x = s → y.mem (outBase + relOff + s) = x.val + 1)) ∧
       (∀ a, a < outBase + relOff ∨ outBase + relOff + 2 ^ M ≤ a → y.mem a = d.mem a) := by
-  have hsetup : ∃ u₁, ExecWithin w
-      (ram_exact[bKey ← bBase + bRelOff; bTmp ← bWidth] : Code .exact rBuild) d u₁ 2 ∧
-      u₁.regs bKey = outBase + relOff ∧ u₁.regs bTmp = 2 ^ M ∧ u₁.mem = d.mem ∧
-      (∀ r, r ≠ bKey → r ≠ bTmp → u₁.regs r = d.regs r) := by
-    refine WP.exists_execWithin ?_; wram_exec [hbase, hrel, hwidth]
-    exact ⟨by wram_simp, by wram_simp, rfl, fun r h1' h2' => by wram_simp [h1', h2']⟩
-  obtain ⟨u₁, hu₁, hu1k, hu1t, hu1m, hu1r⟩ := hsetup
-  obtain ⟨u₂, hu₂, hu2r, hu2z, hu2f⟩ := zeroRangeCode_execWithin hfit_blk hu1k hu1t
-    ((hu1r bZero (by decide) (by decide)).trans h0) ((hu1r bOne (by decide) (by decide)).trans h1)
-  have hinit2 : ∃ u₃, ExecWithin w (ram_exact[bOk ← #1; bI ← #0] : Code .exact rBuild) u₂ u₃ 2 ∧
-      u₃.regs bOk = 1 ∧ u₃.regs bI = 0 ∧ u₃.mem = u₂.mem ∧
-      (∀ r, r ≠ bOk → r ≠ bI → u₃.regs r = u₂.regs r) := by
-    refine WP.exists_execWithin ?_; wram_exec []
-    exact ⟨by wram_simp, by wram_simp, rfl, fun r h1' h2' => by wram_simp [h1', h2']⟩
-  obtain ⟨u₃, hu₃, hu3ok, hu3i, hu3m, hu3r⟩ := hinit2
-  let I : Data rBuild → Prop := fun u =>
-    u.regs bI ≤ L.length ∧ (u.regs bOk = 0 ∨ u.regs bOk = 1) ∧
-    (∀ r, r ≠ bKey → r ≠ bTmp → r ≠ bI → r ≠ bAddr → r ≠ bOk → u.regs r = d.regs r) ∧
+  let I (i : ℕ) (u : Data rBuild) : Prop :=
+    (u.regs bOk = 0 ∨ u.regs bOk = 1) ∧
     (u.regs bOk = 1 ↔
-      Set.InjOn (multiplyShift w₀ M seed) ((L.take (u.regs bI)).toFinset : Set (Fin (2 ^ w₀)))) ∧
+      Set.InjOn (multiplyShift w₀ M seed) ((L.take i).toFinset : Set (Fin (2 ^ w₀)))) ∧
     (u.regs bOk = 1 → ∀ s < 2 ^ M,
       (u.mem (outBase + relOff + s) = 0 ↔
-        ∀ x ∈ L.take (u.regs bI), multiplyShift w₀ M seed x ≠ s) ∧
-      (∀ x ∈ L.take (u.regs bI), multiplyShift w₀ M seed x = s →
+        ∀ x ∈ L.take i, multiplyShift w₀ M seed x ≠ s) ∧
+      (∀ x ∈ L.take i, multiplyShift w₀ M seed x = s →
         u.mem (outBase + relOff + s) = x.val + 1)) ∧
     (∀ a, a < outBase + relOff ∨ outBase + relOff + 2 ^ M ≤ a → u.mem a = d.mem a)
-  have hloop := ExecWithin.loop_invariant (w := w) (cond := .lt bI bTarget)
-    (body := (ram_exact[
-      bAddr ← bStart + bI; bKey ← *bAddr; ⟪mulShiftBuild⟫;
-      bAddr ← bBase + bRelOff; bAddr ← bAddr + bTmp; bTmp ← *bAddr;
-      if bTmp = bZero then [ bTmp ← bKey + bOne; *bAddr ← bTmp ] else [ bOk ← #0 ];
-      bI ← bI + bOne] : Code .exact rBuild))
-    I (fun u => L.length - u.regs bI) (T := 14)
-    (fun u ⟨_, hbit, hregs, hok_iff, hslots, hframe⟩ hc => by
-      have hlt : u.regs bI < L.length := by
-        have :=
-          (hregs bTarget (by decide) (by decide) (by decide) (by decide) (by decide)).trans htarg
-        simpa [Cond.Holds, this] using hc
-      obtain ⟨v, hv, hvi, hvb, hvr, hvok, hvsl, hvf⟩ := secTryInsertBody_step hw₀ hM hw seed hnd
-        hfit_blk hfit_slice hdisj hslice hbase hrel hstart h0 h1 h2 hmask hshift hseed hlt hbit
-        hregs hok_iff hslots hframe
-      exact ⟨v, hv, ⟨by omega, hvb, hvr, hvok, hvsl, hvf⟩, by omega⟩)
-    ⟨by omega, Or.inr hu3ok,
-      fun r h1' h2' h3' h4' h5' =>
-        ((hu3r r h5' h3').trans (hu2r r h3' h4')).trans (hu1r r h1' h2'),
-      by simp [hu3ok, hu3i],
-      fun _ s hs => by simp [hu3i, hu3m, hu2z (outBase + relOff + s) (by omega) (by omega)],
-      fun a ha => by rw [hu3m, hu2f a ha, hu1m]⟩
-  obtain ⟨y, hy, ⟨_, hbit, hregs, hok_iff, hslots, hframe⟩, hnotc⟩ := hloop
-  have hi_eq : y.regs bI = L.length := by
-    have := (hregs bTarget (by decide) (by decide) (by decide) (by decide) (by decide)).trans htarg
-    have : ¬(y.regs bI < L.length) := by simpa [Cond.Holds, this] using hnotc
-    omega
-  exact ⟨y, (hu₁.seq (hu₂.seq (hu₃.seq hy))).mono (by simp [hu3i]; omega), hregs,
-    by simpa [hi_eq] using hok_iff, hbit,
-    fun h1' s hs => by simpa [hi_eq] using hslots h1' s hs, hframe⟩
+  obtain ⟨y, t, hy, ht, hbit, hok, hsl, hfr⟩ : WP w secTryInsertCode d fun y t =>
+      t ≤ 5 * 2 ^ M + 16 * L.length + 9 ∧ I L.length y := by
+    wram_exec [secTryInsertCode, hbase, hrel, hwidth]
+    wram_call (zeroRangeCode_execWithin hfit_blk ..) framed [h0, h1] with v₀ m₀ ⟨hzero, hfr0⟩
+    wram_exec []
+    refine WP.loop_count (N := L.length) (T := 14) I (by decide) (by wram_simp [htarg])
+      (by wram_simp [Nat.zero_le])
+      ⟨Or.inr (by wram_simp),
+        by
+          wram_simp
+          simp,
+        fun _ s hs => by
+          wram_simp
+          simp [hzero (outBase + relOff + s) (by omega) (by omega)],
+        fun a ha => by wram_simp [hfr0 a ha]⟩ ?_ (fun _ _ _ hI => ⟨by
+          wram_simp
+          omega, hI⟩)
+    intro i hi v m hidx ⟨hbit, hok_iff, hslots, hframe⟩
+    wram_simp [I, Data.havoc_mem] at hidx hbit hok_iff hslots hframe
+    let x := L[i]'hi
+    have hmem_x : m (sliceBase + i) = x.val := (hframe _ (by omega)).trans (hslice _ hi)
+    have hs_lt : multiplyShift w₀ M seed x < 2 ^ M := multiplyShift_lt hM seed x
+    have hx_lt : x.val < 2 ^ w₀ := x.isLt
+    have hinj_succ := injOn_take_succ_iff (f := multiplyShift w₀ M seed) hnd hi
+    wram_exec [hidx, hstart, hmem_x]
+    wram_call (mulShiftBuild_exec (M := M) hw₀ hw seed x) [h1, h2, hseed, hmask, hshift]
+    wram_exec [hidx, hbase, hrel, h0, h1]
+    · refine ⟨by wram_simp, by wram_simp; exact hbit,
+        by wram_simp [hinj_succ, ← hok_iff]
+           exact ⟨fun hok1 => ⟨hok1, (hslots hok1 (multiplyShift w₀ M seed x) hs_lt).1.mp ‹_›⟩,
+             fun h => h.1⟩,
+        fun hok1 s hs => by
+          wram_simp at hok1
+          wram_simp [Data.write_mem, Data.set_mem]
+          exact secTryInsert_update_slots seed hi hs_lt ‹_› (hslots hok1) s hs,
+        fun a ha => by
+          wram_simp [show a ≠ outBase + relOff + multiplyShift w₀ M seed x by omega, hframe a ha]⟩
+    · have hne0 : m (outBase + relOff + multiplyShift w₀ M seed x) ≠ 0 := ‹_›
+      refine ⟨by wram_simp, Or.inl (by wram_simp),
+        by wram_simp [hinj_succ, ← hok_iff]
+           exact ⟨False.elim, fun ⟨hok1, hno⟩ =>
+             hne0 ((hslots hok1 (multiplyShift w₀ M seed x) hs_lt).1.mpr hno)⟩,
+        fun h => by wram_simp at h, fun a ha => by wram_simp [hframe a ha]⟩
+  exact ⟨y, hy.mono ht, fun r h1' h2' h3' h4' h5' =>
+    hy.regs_eq (by simp [secTryInsertCode, zeroRangeCode, mulShiftBuild_preserves h2',
+      Code.Preserves, Op.dest, Op.exactBin, h1'.symm, h2'.symm, h3'.symm, h4'.symm, h5'.symm]),
+    by simpa using hok, hbit, fun h1' s hs => by simpa using hsl h1' s hs, hfr⟩
 
 end Cslib.DataStructure.Dictionary.PerfectHashing.WordRAM

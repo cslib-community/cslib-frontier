@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Combinatorics.Expander.MetricPoincare
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
 public import CslibFrontier.Probability.MarkovChain.PortObstruction
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Curvature

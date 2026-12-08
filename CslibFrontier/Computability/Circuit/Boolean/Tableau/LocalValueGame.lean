@@ -341,14 +341,14 @@ theorem LocalClaim.next_inSpace (b : Bool) :
 /-- The local position of a local claim, given the read input bit, is computed within linear
 space in the encoded local claim and read. -/
 theorem localPosition_inSpace :
-    ComputableInSpace (localPosition tm) (encProd encLocalClaim (encOption encBool)) encBits
-      fun p => (encProd encLocalClaim (encOption encBool) p).length := by
-  have hlc := fst encLocalClaim (encOption encBool)
+    ComputableInSpace (localPosition tm) (encProd encLocalClaim (encSilentOption encBool)) encBits
+      fun p => (encProd encLocalClaim (encSilentOption encBool) p).length := by
+  have hlc := fst encLocalClaim (encSilentOption encBool)
   have hop := fst' (gate_budget (tm := tm) hlc)
   have hw := encLocalClaim_wire_budget hlc
   have hn := encLocalClaim_length_budget hlc
   have hv := encLocalClaim_value_budget hlc
-  have hbit := budget_optionGetD false (snd encLocalClaim (encOption encBool))
+  have hbit := budget_optionGetD false (snd encLocalClaim (encSilentOption encBool))
   have hq := budget_prod (budget_natLt hw hn) (budget_prod hbit (budget_prod hop hv))
   have hsome := budget_finite (encC := encBool) (fun q => (outcomeOf q).isSome) hq
   have hres := budget_finite (encC := encBits)
@@ -373,7 +373,7 @@ open ComputableInSpace
 
 /-- The encoding of the states of the local machine: the framed local claim (`encLocalClaim`),
 then its decided value, if any, as a framed option bit. -/
-abbrev encLocalState := encProd encLocalClaim (encOption encBool)
+abbrev encLocalState := encProd encLocalClaim (encSilentOption encBool)
 
 variable (tm) in
 /-- The outcome of a local claim given the read `r` of the input at its wire
@@ -577,8 +577,8 @@ theorem exists_length_le_of_replay_localMachine :
   have := (Nat.size_le_size hw'.le).trans (hc x.length T)
   have hlen (n : ℕ) : (encNat n).length = Nat.size n := by
     simp [encNat_apply, Nat.size_eq_bits_len]
-  have ho : (encOption encBool o').length ≤ 2 := by
-    cases o' <;> simp [encOption_none, encOption_some, encBool_apply]
+  have ho : (encSilentOption encBool o').length ≤ 2 := by
+    cases o' <;> simp [encSilentOption_none, encSilentOption_some, encBool_apply]
   enc_len [hlen x.length, hlen T, hlen w', encLocalClaim_apply, List.length_singleton]
 
 /-! #### The callbacks within linear space -/
@@ -587,25 +587,25 @@ theorem exists_length_le_of_replay_localMachine :
 theorem localQuery_inSpace {lc₀ : LocalClaim} :
     ComputableInSpace (localMachine tm lc₀).query encLocalState encNat
       fun s => (encLocalState s).length :=
-  encLocalClaim_wire_budget (fst encLocalClaim (encOption encBool))
+  encLocalClaim_wire_budget (fst encLocalClaim (encSilentOption encBool))
 
 /-- Whether a state of the local machine has halted, within linear space in the state. -/
 theorem localHalted_inSpace {lc₀ : LocalClaim} :
     ComputableInSpace (localMachine tm lc₀).halted encLocalState encBool
       fun s => (encLocalState s).length :=
-  budget_optionIsSome (snd encLocalClaim (encOption encBool))
+  budget_optionIsSome (snd encLocalClaim (encSilentOption encBool))
 
 /-- Whether a state of the local machine accepts, within linear space in the state. -/
 theorem localAccept_inSpace {lc₀ : LocalClaim} :
     ComputableInSpace (localMachine tm lc₀).accept encLocalState encBool
       fun s => (encLocalState s).length :=
-  budget_optionGetD false (snd encLocalClaim (encOption encBool))
+  budget_optionGetD false (snd encLocalClaim (encSilentOption encBool))
 
 /-- The player at a state of the local machine, within linear space in the state. -/
 theorem localUniversal_inSpace {lc₀ : LocalClaim} :
     ComputableInSpace (localMachine tm lc₀).universal encLocalState encBool
       fun s => (encLocalState s).length := by
-  have hlc := fst encLocalClaim (encOption encBool)
+  have hlc := fst encLocalClaim (encSilentOption encBool)
   exact budget_finite (fun q : Op × Bool => playerOf q)
     (budget_prod (fst' (gate_budget (tm := tm) hlc)) (encLocalClaim_value_budget hlc))
 
@@ -614,10 +614,10 @@ encoded state, read and move. The read and move are encoded as in
 `Turing.NondeterministicQueryMachine.encReadChoice`. -/
 theorem localNext_inSpace {lc₀ : LocalClaim} :
     ComputableInSpace (localMachine tm lc₀).next
-      (encProd encLocalState (encProd (encOption encBool) encBool)) encLocalState
-      fun p => (encProd encLocalState (encProd (encOption encBool) encBool) p).length := by
-  have hs := fst encLocalState (encProd (encOption encBool) encBool)
-  have hrc := snd encLocalState (encProd (encOption encBool) encBool)
+      (encProd encLocalState (encProd (encSilentOption encBool) encBool)) encLocalState
+      fun p => (encProd encLocalState (encProd (encSilentOption encBool) encBool) p).length := by
+  have hs := fst encLocalState (encProd (encSilentOption encBool) encBool)
+  have hrc := snd encLocalState (encProd (encSilentOption encBool) encBool)
   have hlc := fst' hs
   have hr := fst' hrc
   have hb := snd' hrc
@@ -627,12 +627,12 @@ theorem localNext_inSpace {lc₀ : LocalClaim} :
   have hv := encLocalClaim_value_budget hlc
   have hq := budget_prod (budget_natLt hw hn)
     (budget_prod (budget_optionGetD false hr) (budget_prod hop hv))
-  have hout := budget_finite (encC := encOption encBool) outcomeOf hq
+  have hout := budget_finite (encC := encSilentOption encBool) outcomeOf hq
   have hnext := budget_ite hb
     (budget_comp_linear (LocalClaim.next_inSpace (tm := tm) true) hlc)
     (budget_comp_linear (LocalClaim.next_inSpace (tm := tm) false) hlc)
   exact (budget_ite (budget_optionIsSome hout) (budget_prod hlc hout)
-    (budget_prod hnext (budget_const (encB := encOption encBool) none))).of_enc_eq
+    (budget_prod hnext (budget_const (encB := encSilentOption encBool) none))).of_enc_eq
       fun ⟨⟨lc, _⟩, r, b⟩ => by
         cases b <;> cases h : LocalClaim.outcome tm lc r <;>
           simp [localMachine, localNext, LocalClaim.outcome] at h ⊢ <;> simp [h]

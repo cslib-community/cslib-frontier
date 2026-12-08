@@ -279,7 +279,7 @@ theorem step_inSpace : ComputableInSpace step (encProd encContext encBool) encCo
     fun (⟨k, _⟩, _) => by cases k <;> simp [step]
 
 /-- Native completion checks account for truncated IDs and retained reader context. -/
-theorem finish_inSpace : ComputableInSpace finish encContext (encOption encNat)
+theorem finish_inSpace : ComputableInSpace finish encContext (encSilentOption encNat)
     (fun s => (encContext s).length) := by
   have hid := of_inO
     (ComputableInO.of_eq (encIn := encContext) (encMid := encContext) fun _ => rfl)
@@ -293,7 +293,7 @@ theorem finish_inSpace : ComputableInSpace finish encContext (encOption encNat)
 /-- One actual native machine performs prefix dispatch, parameter preparation and streaming
 ID decoding. Its workspace is uniform in runtime parameters and independent of suffix length.
 This deterministic supplied-word interface makes no nondeterministic occurrence claim. -/
-theorem native_run : ∃ time c, ComputableInTimeAndSpace run encInput (encOption encNat) time
+theorem native_run : ∃ time c, ComputableInTimeAndSpace run encInput (encSilentOption encNat) time
     (fun x => c * ((encParameters x.parameters).length + 1)) := by
   obtain ⟨TI, cI, hI, _⟩ := start_inSpace.exists_inO
   obtain ⟨TN, cN, hN, _⟩ := step_inSpace.exists_inO
@@ -306,7 +306,7 @@ theorem native_run : ∃ time c, ComputableInTimeAndSpace run encInput (encOptio
       cE + 2 * B x + 2
   let reader : InputReader Bool Unit := ⟨(), fun _ b => (none, some b)⟩
   obtain ⟨c, h⟩ := ComputableInTimeAndSpace.streamFold_sum
-    (encIn := encInput) (encOut := encOption encNat)
+    (encIn := encInput) (encOut := encSilentOption encNat)
     reader (fun b : Bool => [b]) (fun _ => List.cons_ne_nil _ _)
     (fun a rest => by simp [reader, InputReader.read])
     (fun x => encInput x) (fun x => by simp)

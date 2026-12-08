@@ -212,7 +212,7 @@ theorem matroidIntersection_upperBound [DecidableEq α] :
   refine UpperBound.of_pointwise
     (fun a b hab => Nat.mul_le_mul (Nat.mul_le_mul_left 2 hab) (Nat.pow_le_pow_left (by omega) 2))
     fun oracle es => ?_
-  have hle : es.eraseDups.length ≤ es.length := (List.eraseDups_sublist es).length_le
+  have hle : es.eraseDups.length ≤ es.length := (List.eraseDups_sublist (l := es)).length_le
   calc (matroidIntersection es).countQueries oracle
       ≤ (es.eraseDups.length + 1) * (2 * es.eraseDups.length * (1 + es.eraseDups.length)) :=
         countQueries_maxCommonIndepLoopM_le oracle _ _ _
@@ -267,7 +267,7 @@ theorem countQueries_matroidIntersection [DecidableEq α] {M₁ M₂ : Matroid �
     (matroidIntersection es).countQueries oracle =
       ∑ r ∈ Finset.range (((matroidIntersection es).eval oracle).1.card + 1),
         2 * (es.toFinset.card - r) * (1 + r) := by
-  have h := (countQueries_maxCommonIndepLoopM_eq h₁ h₂ (List.nodup_eraseDups es)
+  have h := (countQueries_maxCommonIndepLoopM_eq h₁ h₂ (List.nodup_eraseDups (l := es))
     (es.eraseDups.length + 1) ∅ (Finset.empty_subset _) (isCommonIndep_empty M₁ M₂)
     (by rw [List.length_eraseDups, List.toFinset_eraseDups]; omega)).2
   simpa [matroidIntersection, maxCommonIndepM, List.length_eraseDups] using h

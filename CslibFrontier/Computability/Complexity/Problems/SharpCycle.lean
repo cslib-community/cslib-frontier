@@ -133,7 +133,7 @@ private theorem length_nodupLists_le (l : List ℕ) :
 /-- Every simple cycle of `G` is a list of distinct declared vertices up to rotation. -/
 private theorem exists_eq_coe_of_isSimpleCycle {G : Graph} {c : Cycle ℕ} (hc : G.IsSimpleCycle c) :
     ∃ p ∈ nodupLists G.distinctVertices, c = (p : Cycle ℕ) := by
-  induction c using Quotient.inductionOn' with
+  induction c using Quotient.inductionOn with
   | h p =>
     obtain ⟨-, hnd, hv, -⟩ := Graph.isSimpleCycle_coe.1 hc
     exact ⟨p, mem_nodupLists hnd fun v h => Graph.mem_distinctVertices.2 (hv v h), rfl⟩
@@ -699,7 +699,7 @@ private theorem exists_eq_cycleWalk (hm : 0 < m) {c : Cycle ℕ}
     (hc : (gadgetGraph m G).IsSimpleCycle c) :
     ∃ (r : List ℕ) (γ : ℕ → ℕ → Bool), G.IsSimpleCycle (r : Cycle ℕ) ∧
       c = (cycleWalk m r γ : Cycle ℕ) := by
-  induction c using Quotient.inductionOn' with
+  induction c using Quotient.inductionOn with
   | h p =>
   change (gadgetGraph m G).IsSimpleCycle (p : Cycle ℕ) at hc
   change ∃ (r : List ℕ) (γ : ℕ → ℕ → Bool), G.IsSimpleCycle (r : Cycle ℕ) ∧

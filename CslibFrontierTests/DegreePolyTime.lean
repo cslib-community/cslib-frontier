@@ -36,12 +36,12 @@ open Turing.MultiTapeTM
 @[irreducible] private def flag (_d : ℕ) (value : Option (List Bool)) : Bool := value.isSome
 
 private theorem pack_deg (d e : ℕ) :
-    ComputableInDegree (pack d e) encBits (encOption encBits) (d + 1) (e + 1) := by
+    ComputableInDegree (pack d e) encBits (encSilentOption encBits) (d + 1) (e + 1) := by
   unfold pack
   exact ComputableInDegree.optionSome.mono (by omega) (by omega)
 
 private theorem flag_deg (d : ℕ) :
-    ComputableInDegree (flag d) (encOption encBits) encBool (d + 1) 0 := by
+    ComputableInDegree (flag d) (encSilentOption encBits) encBool (d + 1) 0 := by
   unfold flag
   exact (ComputableInDegree.isSome encBits).mono (by omega) (by omega)
 
@@ -49,25 +49,25 @@ attribute [local fun_prop] pack_deg flag_deg
 
 -- First check discovery at degree level, without any polynomial transition.
 example (d e : ℕ) :
-    ComputableInDegree (pack d e) encBits (encOption encBits) (d + 1) (e + 1) := by
+    ComputableInDegree (pack d e) encBits (encSilentOption encBits) (d + 1) (e + 1) := by
   fun_prop
 
 example (d : ℕ) :
-    ComputableInDegree (flag d) (encOption encBits) encBool (d + 1) 0 := by
+    ComputableInDegree (flag d) (encSilentOption encBits) encBool (d + 1) 0 := by
   fun_prop
 
 -- The negative control must fail before local transition registration. If another search path
 -- makes this succeed, investigate that path instead of interpreting it as transition evidence.
-example (d e : ℕ) : ComputableInPolyTime (pack d e) encBits (encOption encBits) := by
+example (d e : ℕ) : ComputableInPolyTime (pack d e) encBits (encSilentOption encBits) := by
   fail_if_success fun_prop
   exact (pack_deg d e).computableInPolyTime
 
 private theorem explicitPack (d e : ℕ) :
-    ComputableInPolyTime (pack d e) encBits (encOption encBits) :=
+    ComputableInPolyTime (pack d e) encBits (encSilentOption encBits) :=
   (pack_deg d e).computableInPolyTime
 
 private theorem explicitFlag (d : ℕ) :
-    ComputableInPolyTime (flag d) (encOption encBits) encBool :=
+    ComputableInPolyTime (flag d) (encSilentOption encBits) encBool :=
   (flag_deg d).computableInPolyTime
 
 private theorem explicitComposition (d e k : ℕ) :
@@ -79,11 +79,11 @@ section LocalTransition
 attribute [local fun_prop] ComputableInDegree.computableInPolyTime
 
 private theorem transitionPack (d e : ℕ) :
-    ComputableInPolyTime (pack d e) encBits (encOption encBits) := by
+    ComputableInPolyTime (pack d e) encBits (encSilentOption encBits) := by
   fun_prop
 
 private theorem transitionFlag (d : ℕ) :
-    ComputableInPolyTime (flag d) (encOption encBits) encBool := by
+    ComputableInPolyTime (flag d) (encSilentOption encBits) encBool := by
   fun_prop
 
 private theorem transitionComposition (d e k : ℕ) :
@@ -100,7 +100,7 @@ example (d e k : ℕ) :
 end LocalTransition
 
 -- Local transition registration must not escape its section.
-example : ComputableInPolyTime (pack 2 0) encBits (encOption encBits) := by
+example : ComputableInPolyTime (pack 2 0) encBits (encSilentOption encBits) := by
   fail_if_success fun_prop
   exact (pack_deg 2 0).computableInPolyTime
 

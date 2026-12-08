@@ -7,6 +7,7 @@ Authors: Edward Lockhart, Samuel Schlesinger
 module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg
+import CslibFrontier.Computability.PolyTime.BinaryField
 import Mathlib.Data.Nat.Prime.Defs
 
 /-! # Clients of polynomial-time linear algebra over `ZMod p` -/
@@ -166,3 +167,11 @@ example :
     ComputableInPolyTime (fun pr : PivotRow => (pr.index, pr.row))
       encPivotRow (encProd encUnary encZModVec) := by
   fun_prop
+
+-- Reduction keeps two independent rows and preserves their coordinate span.
+example :
+    let pivots := Cslib.BinaryField.pivotBasisOfWords
+      [[false, true, false], [true, true, false], [true, false, false]]
+    pivots.length = 2 ∧ inSpanBool 2 pivots [1, 0, 0] = true ∧
+      inSpanBool 2 pivots [0, 0, 1] = false := by
+  decide +kernel

@@ -9,20 +9,26 @@ module
 
 import CslibFrontier.Foundations.Control.Except
 import CslibFrontier.Languages.Electrical.NetlistCertificate
+import CslibFrontier.Languages.Electrical.PencilTransferFunction
+import CslibFrontier.Tactic.DecideParse
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 
 /-! # Tests for netlist text and the end-to-end circuit checker
 
 Every certificate below was produced by an untrusted exact generator and is checked by the
-kernel (`decide +kernel`), together with the reading of the text.
+kernel (`decide +kernel`), together with the reading of the text. A reading is checked with
+`decide_parse`, which reports the reader's message if the text is rejected
+(`CslibFrontierTests.DecideParse`).
 
 * **RC low-pass filter** (`rcText`): the text, with node names of the form a schematic editor
   writes, is read as the explicit netlist `rcParsed`; the certificate is accepted end to end, so
   for zero input every trajectory of the circuit described by the text converges exponentially
   to its operating point, and its zero-state response at the probe `v(/out)` to the input port
   of `V1` is `∫₀ᵗ 1000 e^{-1000 (t - s)} u s ds`: the impulse response `h t = 1000 e^{-1000 t}` of
-  `R = 1 kΩ`, `C = 1 µF`, with no direct feedthrough.
+  `R = 1 kΩ`, `C = 1 µF`, with no direct feedthrough. On the closed right half-plane its
+  transfer function is `H (s E - F)⁻¹ G` of the modified nodal equations, so every accepted
+  certificate gives the same one (`Cslib.Electrical.Text.NetlistCert.transferFunction_eq`).
 * **RLC low-pass filter** (`lpText`): `R = 1 kΩ`, `L = 10 mH`, `C = 100 nF`, with node names of
   that form and two probes (the capacitor voltage and the inductor current),
   accepted end to end.
@@ -70,8 +76,8 @@ abbrev rcParsed : ParsedNetlist where
   branchNames := ["V1".toList, "R1".toList, "C1".toList]
 
 /-- **The reading of the text.** -/
-theorem rcText_parse : parse rcText = .ok rcParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem rcText_parse : parse rcText = .ok rcParsed := by
+  decide_parse
 
 /-- The certificate of `rcText`. -/
 def rcCert : NetlistCert where
@@ -99,6 +105,15 @@ theorem rcText_check : checkText rcText rcCert = true := by decide +kernel
 
 /-- The end-to-end guarantee for the circuit described by `rcText`. -/
 example := exists_parse_of_checkText rcText_check
+
+/-- The certificate is accepted for the netlist that `rcText` describes. -/
+theorem rcCert_check : rcCert.check rcParsed.netlist = true := by
+  simpa only [checkText, rcText_parse] using rcText_check
+
+/-- **The transfer function from the pencil.** On the closed right half-plane, the pencil
+`s E - F` of the circuit described by `rcText` is invertible and the checked realization has the
+transfer function `H (s E - F)⁻¹ G` of the modified nodal equations. -/
+example {s : ℂ} (hs : 0 ≤ s.re) := NetlistCert.transferFunction_eq rcCert_check rcParsed.probes hs
 
 /-! ### The impulse response of the RC filter described by the text -/
 

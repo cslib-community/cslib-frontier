@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.ModP.Time
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonal
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript
 public import Mathlib.Analysis.Asymptotics.Defs
-import Mathlib.Analysis.Asymptotics.Basic
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import Mathlib.Tactic.Ring
 
 /-!
@@ -28,17 +29,20 @@ diagonal requires the count-preserving verifier simulator.
 namespace Cslib.Complexity.Diagonal
 
 open Filter _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
+open WorkTranscriptRow (AcceptsBinaryTranscript acceptsBinaryTranscript_desc_iff)
 open Encoding (delimit undelimit undelimit_delimit_append length_delimit)
 
 /-- Count accepted certificates on the input itself. The first framed word is the
 description envelope, which starts with a framed machine code and may contain padding.
-A failed short-description test contributes zero certificates. -/
-@[expose] public def parityDiagonalCount (certificate budget : ℕ → ℕ → ℕ)
+A failed short-description test contributes zero certificates. A certificate counts
+when its verifier has a complete accepting transcript with binary work-tape reads. -/
+@[expose] public noncomputable def parityDiagonalCount (certificate budget : ℕ → ℕ → ℕ)
     (x : List Bool) : ℕ :=
   let envelope := undelimit x
   if shortDesc envelope then
     (BitString.enumList (certificate envelope.length x.length)).countP
-      (lazyAccepts (fun y _ => budget envelope.length y.length) (undelimit envelope) x)
+      (fun v => @decide (AcceptsBinaryTranscript (decodeDesc (undelimit envelope))
+        (delimit x ++ v) (budget envelope.length x.length)) (Classical.propDecidable _))
   else 0
 
 /-- Complement the parity of the verifier count on the same input. -/
@@ -55,6 +59,7 @@ public theorem parityDiagonal_notMem_ParityTIME {f : ℕ → ℕ}
     (hbudget : ∀ C, ∀ᶠ envelopeLength in atTop, ∀ᶠ n in atTop,
       C * (2 * n + certificate envelopeLength n + 2) ≤ budget envelopeLength n) :
     parityDiagonal certificate budget ∉ ParityTIME encBits f := by
+  classical
   rintro ⟨count, hcount, hparity⟩
   obtain ⟨V, c, hV, hcounts⟩ := exists_verifier_of_mem_SharpTIME hcount
   obtain ⟨C, ⟨k, State, hfinite, tm, htm⟩, _⟩ := hV
@@ -85,7 +90,8 @@ public theorem parityDiagonal_notMem_ParityTIME {f : ℕ → ℕ}
   have hc : c * f (encBits x).length + c ≤ L := by
     simpa only [encBits_apply, hlen] using hcert
   have hsim (v : List Bool) (hv : v ∈ BitString.enumList L) :
-      lazyAccepts (fun y _ => budget envelope.length y.length) code x v = V (x, v) := by
+      @decide (AcceptsBinaryTranscript (decodeDesc code) (delimit x ++ v) J)
+        (Classical.propDecidable _) = V (x, v) := by
     have hl := BitString.length_of_mem_enumList hv
     have hlength : (encProd encBits encBits (x, v)).length + 1 = 2 * n + L + 2 := by
       simp only [encProd_apply, encBits_apply, List.length_append, length_delimit, hlen, hl]
@@ -95,9 +101,18 @@ public theorem parityDiagonal_notMem_ParityTIME {f : ℕ → ℕ}
       exact hticks
     obtain ⟨hhalt, hout⟩ := (htm (x, v)).runFrom_of_le htime
     simp only [encProd_apply, encBits_apply, encBool_apply] at hhalt hout
-    apply lazyAccepts_desc eS tm _ x v (V (x, v))
-    · rwa [hlen]
-    · rwa [hlen]
+    have acceptIff : AcceptsBinaryTranscript (decodeDesc code) (delimit x ++ v) J ↔
+        (tm.runFrom (tm.initCfg (delimit x ++ v)) J).Halted ∧
+        (tm.runFrom (tm.initCfg (delimit x ++ v)) J).output = [true] := by
+      rw [show decodeDesc code = desc eS eBit tm from decodeDesc_eDesc _]
+      exact acceptsBinaryTranscript_desc_iff eS tm (delimit x ++ v) J
+    cases hval : V (x, v)
+    · apply decide_eq_false
+      intro haccept
+      have h := (acceptIff.mp haccept).2
+      rw [hout, hval] at h
+      cases h
+    · exact decide_eq_true (acceptIff.mpr ⟨hhalt, hout.trans (by rw [hval])⟩)
   have he : parityDiagonalCount certificate budget x = count x := by
     simp only [parityDiagonalCount, hx, hshort, ↓reduceIte, henv, hlen]
     change (BitString.enumList L).countP _ = count x
@@ -105,19 +120,13 @@ public theorem parityDiagonal_notMem_ParityTIME {f : ℕ → ℕ}
     calc
       (BitString.enumList L).countP _ =
           (BitString.enumList L).countP (fun v => V (x, v)) :=
-        List.countP_congr (fun v hv => by rw [hsim v hv])
+        List.countP_congr (fun v hv => by rw [← hsim v hv])
       _ = acceptCount V x L := BitString.countP_enumList L _
   have contradiction : ¬Odd (count x) ↔ Odd (count x) := by
     simpa only [parityDiagonal, Set.mem_ofPred_eq, he] using hparity x
   by_cases h : Odd (count x)
   · exact (contradiction.mpr h) h
   · exact h (contradiction.mp h)
-
-private theorem eventually_mul_add_le {f g : ℕ → ℕ}
-    (h : (fun n => ((n + f n : ℕ) : ℝ)) =o[atTop] (fun n => (g n : ℝ))) (C : ℕ) :
-    ∀ᶠ n in atTop, C * (n + f n) ≤ g n := by
-  filter_upwards [Asymptotics.isLittleO_iff_nat_mul_le.mp h C] with n hn
-  simpa only [Real.norm_natCast, ← Nat.cast_mul, Nat.cast_le] using hn
 
 /-- The diagonal's lower bound under the same-input little-o gap. Its simulation clock
 divides the upper budget by a factor depending on the fixed envelope. Dividing the
@@ -130,30 +139,30 @@ public theorem parityDiagonal_div_notMem_ParityTIME_of_isLittleO {f g : ℕ → 
   apply parityDiagonal_notMem_ParityTIME
   · intro e c
     let A := overhead e + 1
-    filter_upwards [eventually_mul_add_le h (c * (e + 1) * A), eventually_ge_atTop 1] with n hn hn1
+    filter_upwards [h.eventually_nat_mul_le_div (c * (e + 1)) A
+      (Nat.succ_pos _), eventually_ge_atTop 1] with n hn hn1
     change c * f n + c ≤ g n / A / (e + 1)
-    rw [Nat.le_div_iff_mul_le (Nat.succ_pos e), Nat.le_div_iff_mul_le (Nat.succ_pos _)]
+    rw [Nat.le_div_iff_mul_le (Nat.succ_pos e)]
     calc
-      (c * f n + c) * (e + 1) * A ≤ c * (n + f n) * (e + 1) * A := by
+      (c * f n + c) * (e + 1) ≤ c * (n + f n) * (e + 1) := by
         have hc := Nat.mul_le_mul_left c (show f n + 1 ≤ n + f n by omega)
         rw [Nat.mul_add, Nat.mul_one] at hc
-        exact Nat.mul_le_mul_right A (Nat.mul_le_mul_right (e + 1) hc)
-      _ = c * (e + 1) * A * (n + f n) := by ring
-      _ ≤ g n := hn
+        exact Nat.mul_le_mul_right (e + 1) hc
+      _ = c * (e + 1) * (n + f n) := Nat.mul_right_comm ..
+      _ ≤ g n / A := hn
   · intro C
     filter_upwards [eventually_ge_atTop (2 * C)] with e he
     let A := overhead e + 1
-    filter_upwards [eventually_mul_add_le h (8 * C * A), eventually_ge_atTop 1] with n hn hn1
+    filter_upwards [h.eventually_nat_mul_le_div (8 * C) A
+      (Nat.succ_pos _), eventually_ge_atTop 1] with n hn hn1
     let J := g n / A
     let L := J / (e + 1)
     have hinput : 2 * C * (2 * n + 2) ≤ J := by
-      change 2 * C * (2 * n + 2) ≤ g n / A
-      rw [Nat.le_div_iff_mul_le (Nat.succ_pos _)]
       calc
-        2 * C * (2 * n + 2) * A ≤ 2 * C * (4 * (n + f n)) * A :=
-          Nat.mul_le_mul_right A (Nat.mul_le_mul_left _ (by omega))
-        _ = 8 * C * A * (n + f n) := by ring
-        _ ≤ g n := hn
+        2 * C * (2 * n + 2) ≤ 2 * C * (4 * (n + f n)) :=
+          Nat.mul_le_mul_left _ (by omega)
+        _ = 8 * C * (n + f n) := by ring
+        _ ≤ J := hn
     have hcert : 2 * C * L ≤ J := by
       calc
         2 * C * L ≤ (e + 1) * L := Nat.mul_le_mul_right _ (he.trans (Nat.le_succ _))

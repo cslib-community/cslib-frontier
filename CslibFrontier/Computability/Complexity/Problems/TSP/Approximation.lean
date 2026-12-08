@@ -434,7 +434,7 @@ private theorem computableInPolyTime_flatGrowOnce :
   unfold flatGrowOnce
   have hfind : ComputableInPolyTime
       (fun p : List FlatEdge × List ℕ => p.1.find? (flatCrosses p.2))
-      (encProd (encList encFlatEdge) (encList encUnary)) (encOption encFlatEdge) := by
+      (encProd (encList encFlatEdge) (encList encUnary)) (encSilentOption encFlatEdge) := by
     refine findWithInput (by fun_prop) ?_
     unfold flatCrosses
     fun_prop

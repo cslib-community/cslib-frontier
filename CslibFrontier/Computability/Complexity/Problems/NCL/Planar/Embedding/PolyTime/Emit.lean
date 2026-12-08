@@ -58,15 +58,12 @@ open Diagram _root_.Turing.MultiTapeTM
   (List.range x.initial.length).flatMap fun e =>
     [wire x.graph bits ⟨e, false⟩, wire x.graph bits ⟨e, true⟩]
 
-private def firstPort (v : Vertex ℕ) (i : ℕ) : Port ℕ :=
-  (v.ports.getD i ⟨⟨0, false⟩, 0⟩).port
-
 /-- Source instructions, with three consecutive output stubs at each vertex. -/
-def sources (x : AndOrNCL.Instance) (bits : List Bool) : Program :=
+@[expose] def sources (x : AndOrNCL.Instance) (bits : List Bool) : Program :=
   x.graph.vertices.zipIdx.map fun p =>
-    let a := wire x.graph bits (firstPort p.1 0)
-    let b := wire x.graph bits (firstPort p.1 1)
-    let c := wire x.graph bits (firstPort p.1 2)
+    let a := wire x.graph bits (p.1.ports.getD 0 ⟨⟨0, false⟩, 0⟩).port
+    let b := wire x.graph bits (p.1.ports.getD 1 ⟨⟨0, false⟩, 0⟩).port
+    let c := wire x.graph bits (p.1.ports.getD 2 ⟨⟨0, false⟩, 0⟩).port
     (3 * p.2, Opcode.source a.color b.color c.color a.bit b.bit c.bit)
 
 /-- Cap one consecutive pair at a time at the leftmost remaining position. -/
@@ -107,15 +104,6 @@ private theorem computableInPolyTime_wire {α : Type} {input : α ↪ List Bool}
   have hread := ComputableInPolyTime.listGetD_binary (encA := encBool) false hb
     (by fun_prop : ComputableInPolyTime (fun a => (p a).edge) input encNat)
   unfold wire
-  fun_prop
-
-@[fun_prop]
-private theorem computableInPolyTime_firstPort {α : Type} {input : α ↪ List Bool}
-    {v : α → Vertex ℕ} {i : α → ℕ}
-    (hv : ComputableInPolyTime v input (encVertex encNat))
-    (hi : ComputableInPolyTime i input encUnary) :
-    ComputableInPolyTime (fun a => firstPort (v a) (i a)) input (encPort encNat) := by
-  unfold firstPort
   fun_prop
 
 @[fun_prop]

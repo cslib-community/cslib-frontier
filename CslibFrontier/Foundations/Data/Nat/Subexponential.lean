@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Cslib.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 
 /-!
 # Subexponential bounds on natural-valued functions
@@ -52,16 +53,15 @@ input after casting to the reals. -/
 theorem subexponentiallyBounded_iff_isLittleO {f : ℕ → ℕ} :
     SubexponentiallyBounded f ↔
       (fun n => (Nat.clog 2 (f n + 1) : ℝ)) =o[atTop] (fun n => (n : ℝ)) := by
-  rw [Asymptotics.isLittleO_iff_nat_mul_le]
   constructor
-  · intro hf c
+  · intro hf
+    apply Asymptotics.isLittleO_iff_nat_mul_le.mpr
+    intro c
     filter_upwards [hf c] with n hn
     simpa only [Real.norm_natCast] using
       (show (c : ℝ) * Nat.clog 2 (f n + 1) ≤ (n : ℝ) by exact_mod_cast hn)
   · intro hf c
-    filter_upwards [hf c] with n hn
-    simp only [Real.norm_natCast] at hn
-    exact_mod_cast hn
+    simpa only [Nat.div_one] using hf.eventually_nat_mul_le_div c 1 Nat.one_pos
 
 namespace SubexponentiallyBounded
 
