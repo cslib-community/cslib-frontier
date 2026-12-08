@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.FieldTheory.Finite.Basic
@@ -1617,10 +1618,7 @@ private theorem monic_X_pow_sub_sum {R : Type*} [CommRing R] [Nontrivial R] {k :
   have hdeg_sum : (∑ j : Fin k, Polynomial.C (u j) * Polynomial.X ^ (j : ℕ)).degree <
       (Polynomial.X ^ k : Polynomial R).degree := by
     rw [Polynomial.degree_X_pow]
-    refine (Polynomial.degree_sum_le _ _).trans_lt
-      ((Finset.sup_lt_iff (WithBot.bot_lt_coe _)).2 fun j _ => ?_)
-    compute_degree
-    exact WithBot.coe_lt_coe.mpr j.isLt
+    nat_degree
   refine ⟨(Polynomial.monic_X_pow k).sub_of_left hdeg_sum, ?_⟩
   apply Polynomial.natDegree_eq_of_degree_eq_some
   rw [Polynomial.degree_sub_eq_left_of_degree_lt hdeg_sum, Polynomial.degree_X_pow]
@@ -1638,8 +1636,7 @@ private theorem lagrange_interp_quad_spec (K : Type u) [Field K] [Fintype K]
     H.natDegree ≤ Fintype.card K - 1 ∧ ∀ a : K, H.eval (quadEmbed K a) = v a := by
   classical
   have hq : 2 ≤ Fintype.card K := Fintype.one_lt_card
-  refine ⟨Polynomial.natDegree_sum_le_of_forall_le _ _ fun a₀ _ => ?_, fun a => ?_⟩
-  · compute_degree!
+  refine ⟨by nat_degree, fun a => ?_⟩
   · rw [eval_finset_sum_poly]
     simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_sub, Polynomial.eval_one,
       Polynomial.eval_pow, Polynomial.eval_X]
@@ -1878,10 +1875,8 @@ private theorem evalTail_eq_zero_of_tensor_sum_eq_zero (K : Type u) [Field K] [F
       ∏ i : Fin m, (dualBasisB K (d' i)).eval (quadEmbed K (yTail i))
   let P : Polynomial (QuadExt K) := ∑ j : Fin q, evalTail j • dualBasisB K j
   have hP_deg : P.natDegree ≤ q - 1 := by
-    refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun j _ =>
-      (Polynomial.natDegree_smul_le _ _).trans ?_
-    rw [(dualBasisB_monic_natDegree K j).2]
-    omega
+    have _ (j : Fin q) := (dualBasisB_monic_natDegree K j).2
+    nat_degree
   have hP_roots : ∀ y₀ : K, P.eval (quadEmbed K y₀) = 0 := by
     intro y₀
     let y : Fin (m + 1) → K := Fin.cons y₀ yTail

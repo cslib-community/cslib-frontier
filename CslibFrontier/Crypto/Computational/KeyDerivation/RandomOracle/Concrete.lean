@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
@@ -23,6 +21,7 @@ import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete query-bounded RO-KDF bounds and candidate-scan sharpness attacks
@@ -268,29 +267,17 @@ theorem isPPT_candScanWordDistinguisher {X : ℕ → Type}
       (fun w => (acc.1, acc.2 || (w == acc.1))) <$>
         (List.take (acc.1.length + 1) <$>
           ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), qWord))
-  have hquery : IsOraclePPTOn (encProd (encProd encBits encBool) encBits) encBits
-      (fun p : (List Bool × Bool) × List Bool =>
-        List.take (p.1.1.length + 1) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), p.2)) :=
-    IsOraclePPTOn.query_take () (by fun_prop)
-      (ComputableInPolyTime.unary_add.comp
-        ((ComputableInPolyTime.length_bits.comp (by fun_prop)).prod
-          (ComputableInPolyTime.const 1)))
   have hstep : IsOraclePPTOn (encProd (encProd encBits encBool) encBits) (encProd encBits encBool)
-      (Function.uncurry step) :=
-    hquery.map_with (f := fun (p : (List Bool × Bool) × List Bool) (w : List Bool) =>
-        (p.1.1, p.1.2 || (w == p.1.1)))
-      (by fun_prop)
+      (Function.uncurry step) := by
+    realize_ppt [Function.uncurry, step]
   have hgrowth : ∀ acc item next, next ∈ OracleComp.support (step acc item) →
       (encProd encBits encBool next).length ≤ (encProd encBits encBool acc).length + 0 := by
     intro acc item next hnext
     obtain ⟨w, _, rfl⟩ := (OracleComp.mem_supportWith_map_iff.mp hnext)
     simp only [length_encProd, Nat.add_zero]
     cases acc.2 <;> cases w == acc.1 <;> simp
-  refine (IsOraclePPTOn.foldlM_of_bounded_growth [] ?_ ?_ hstep hgrowth).map
-    (ComputableInPolyTime.snd encBits encBool)
-  · exact hcand.comp (ComputableInPolyTime.prod (by fun_prop) (by fun_prop))
-  · fun_prop
+  exact (IsOraclePPTOn.foldlM_of_bounded_growth [] (by realize_ppt) (by realize_ppt)
+    hstep hgrowth).map (by realize_ppt)
 
 private theorem eval_toRODistinguisher_candScan_foldlM {S T : Type}
     [DecidableEq T] (encS : S ↪ List Bool) (encT : T ↪ List Bool)
@@ -543,20 +530,7 @@ private theorem computableInPolyTime_bitStringSuffixWordCandidates {m q : ℕ �
     ComputableInPolyTime
       (fun p : ℕ × List Bool => bitStringSuffixWordCandidates m q p.1 p.2)
       (encProd encUnary encBits) (encList encBits) := by
-  unfold bitStringSuffixWordCandidates
-  have hm1 : ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ => m p.1.1)
-      (encProd (encProd encUnary encBits) encUnary) encUnary :=
-    hm.comp (by fun_prop)
-  have hlow : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × ℕ => Cslib.BitString.lowBits (m p.1.1) p.2)
-      (encProd (encProd encUnary encBits) encUnary) encBits :=
-    ComputableInPolyTime.bitsLow hm1 (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-  have happ : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × ℕ => p.1.2 ++ Cslib.BitString.lowBits (m p.1.1) p.2)
-      (encProd (encProd encUnary encBits) encUnary) encBits :=
-    ComputableInPolyTime.bitsAppend (by fun_prop) hlow
-  exact ComputableInPolyTime.mapWithInput
-    (ComputableInPolyTime.range.comp (hqPoly.comp (by fun_prop))) happ
+  realize_ppt [bitStringSuffixWordCandidates]
 
 private theorem toOuterMeasure_bitStringSuffixCandidates {k m q : ℕ → ℕ} {n : ℕ}
     (hq : q n ≤ 2 ^ m n) :

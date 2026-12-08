@@ -14,6 +14,7 @@ public import Mathlib.Analysis.Fourier.ZMod
 public import Mathlib.Data.Nat.Prime.Basic
 import CslibFrontier.Foundations.Algebra.Group.AddChar
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -271,24 +272,8 @@ theorem exists_poly_eval_eq_of_le_minFac {m p : ℕ} [NeZero p]
   let L (a : ZMod p) : Polynomial (ZMod m) :=
     ∏ b ∈ univ.erase a, Polynomial.C (invDiff a b) * (Polynomial.X - Polynomial.C (b.val : ZMod m))
   have hdegL (a : ZMod p) : (L a).natDegree ≤ p - 1 := by
-    refine (Polynomial.natDegree_prod_le _ _).trans ?_
-    have hterm (b : ZMod p) :
-        (Polynomial.C (invDiff a b) * (Polynomial.X - Polynomial.C (b.val : ZMod m))).natDegree ≤
-          1 := by
-      refine Polynomial.natDegree_mul_le.trans ?_
-      rw [Polynomial.natDegree_C, zero_add]
-      refine (Polynomial.natDegree_sub_le _ _).trans (max_le Polynomial.natDegree_X_le ?_)
-      simp
-    have hsum_le :
-        ∑ b ∈ univ.erase a,
-            (Polynomial.C (invDiff a b) * (Polynomial.X - Polynomial.C (b.val : ZMod m))).natDegree
-          ≤ ∑ _b ∈ univ.erase a, (1 : ℕ) :=
-      sum_le_sum fun b _ => hterm b
-    calc ∑ b ∈ univ.erase a,
-          (Polynomial.C (invDiff a b) * (Polynomial.X - Polynomial.C (b.val : ZMod m))).natDegree
-        ≤ ∑ _b ∈ univ.erase a, (1 : ℕ) := hsum_le
-      _ = #(univ.erase a) := by simp
-      _ = p - 1 := by rw [card_erase_of_mem (mem_univ a), card_univ, ZMod.card]
+    nat_degree
+    simp [ZMod.card]
   have hevalL_self (a : ZMod p) : (L a).eval (a.val : ZMod m) = 1 := by
     simp only [L, Polynomial.eval_prod, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_sub,
       Polynomial.eval_X]
@@ -298,10 +283,7 @@ theorem exists_poly_eval_eq_of_le_minFac {m p : ℕ} [NeZero p]
       Polynomial.eval_X]
     exact prod_eq_zero (mem_erase.2 ⟨hca, mem_univ c⟩) (by simp)
   refine ⟨∑ a : ZMod p, Polynomial.C (φ a) * L a, ?_, fun c => ?_⟩
-  · refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun a _ => ?_
-    refine Polynomial.natDegree_mul_le.trans ?_
-    rw [Polynomial.natDegree_C, zero_add]
-    exact hdegL a
+  · nat_degree
   · simp only [Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C]
     rw [Finset.sum_eq_single c]
     · rw [hevalL_self, mul_one]

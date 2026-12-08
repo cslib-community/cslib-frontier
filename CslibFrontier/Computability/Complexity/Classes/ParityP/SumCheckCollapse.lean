@@ -45,6 +45,7 @@ import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Field.ZMod
@@ -1934,10 +1935,8 @@ private theorem foldl_extSumCheckStep_complete {p : ℕ} [Fact p.Prime] {g : Lis
     rw [mkElem_extLagrangeEval hg hD]
     have hdeg : (SumCheck.partialSumPoly φ (r.map (mkElem p g))).degree <
         (Finset.range (D + 1)).card := by
-      rw [Finset.card_range]
-      exact (Polynomial.degree_le_natDegree.trans
-        (WithBot.coe_le_coe.2 (SumCheck.natDegree_partialSumPoly_le φ _))).trans_lt
-        (WithBot.coe_lt_coe.2 (Nat.lt_succ_self D))
+      have _ := SumCheck.natDegree_partialSumPoly_le φ (r.map (mkElem p g))
+      nat_degree
     have hinterp := Lagrange.eq_interpolate (node_injOn_range (p := p) (g := g) hD) hdeg
     have hcongr : Lagrange.interpolate (Finset.range (D + 1))
           (fun v : ℕ => mkElem p g (basePDigits p w v))
@@ -2094,17 +2093,12 @@ private theorem extSumCheck_sound_badSet {p W : ℕ} [Fact p.Prime] {g : List �
     rw [hsum, ← hQ0, ← hQ1, sub_eq_zero.1 h0,
       SumCheck.eval_zero_add_eval_one_partialSumPoly φ (by simpa using hrm)]
   have hQdeg : Q.natDegree ≤ D := by
-    have hlt := Lagrange.degree_interpolate_lt (fun u => mkElem p g (ys.getD u []))
+    have _ := Lagrange.degree_interpolate_lt (fun u => mkElem p g (ys.getD u []))
       (node_injOn_range (p := p) (g := g) hD)
-    rw [Finset.card_range] at hlt
-    by_cases hQ0' : Q = 0
-    · simp [hQ0']
-    · rw [Polynomial.degree_eq_natDegree hQ0'] at hlt
-      exact Nat.lt_succ_iff.1 (WithBot.coe_lt_coe.1 hlt)
-  have hBad_card : (Q - S).roots.toFinset.card ≤ D :=
-    (Multiset.toFinset_card_le _).trans ((Polynomial.card_roots' _).trans
-      ((Polynomial.natDegree_sub_le Q S).trans
-        (max_le hQdeg (SumCheck.natDegree_partialSumPoly_le φ _))))
+    nat_degree
+  have hBad_card : (Q - S).roots.toFinset.card ≤ D := by
+    have _ := SumCheck.natDegree_partialSumPoly_le φ (r.map (mkElem p g))
+    exact (Multiset.toFinset_card_le _).trans ((Polynomial.card_roots' _).trans (by nat_degree))
   refine ⟨(Q - S).roots.toFinset, ?_, fun u₀ hnot => ?_⟩
   · have hsub : Finset.univ.filter (fun u₀ : Fin W → Bool =>
         mkElem p g (basePDigits p w (BitString.binaryValue (List.ofFn u₀) % q)) ∈

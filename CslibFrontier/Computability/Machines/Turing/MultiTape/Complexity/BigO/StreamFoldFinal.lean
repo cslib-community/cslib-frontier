@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -60,15 +61,13 @@ theorem streamFold_pair_final {α σ ω : Type}
     (encIn := encProd encS encA) (encOut := encUnit) ()
   let d := max dn df + 1
   let K := 3 ^ d * (cn + 2 * ce + 1) + 6
-  have hstep_pow : ∀ p j (hj : j < p.2.length),
+  have hstep_pow (p : σ × List α) (j : ℕ) (hj : j < p.2.length) :
       cn * ((encProd encS encA (streamState p.1 next p.2 j, p.2[j])).length + 1) ^ dn ≤
         cn * (3 ^ d * (lMax p + 1) ^ d) := by
-    intro p j hj
     have hs0 := hS p j hj.le
     have ha := hA p j hj
     have hlen_p : (encProd encS encA (streamState p.1 next p.2 j, p.2[j])).length + 1 ≤
-        3 * (lMax p + 1) := by
-      simp only [length_encProd]; omega
+        3 * (lMax p + 1) := by enc_len
     exact Nat.mul_le_mul_left _
       ((Nat.pow_le_pow_left hlen_p dn).trans
         ((Nat.pow_le_pow_right (by omega) (by omega)).trans_eq (Nat.mul_pow _ _ _)))

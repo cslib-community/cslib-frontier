@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Foundations.Data.List.Counting
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # A reduction of linear size to independent sets
@@ -447,45 +445,16 @@ computed in unary from clause, position and variable indices, then converted to 
 @[fun_prop]
 theorem computableInPolyTime_toSparseIndependentSet :
     ComputableInPolyTime toSparseIndependentSet encCNF encIndependentSetInstance := by
-  have hdv : ComputableInPolyTime CNF.distinctVars
-      (encList (encList (encProd encNat encBool))) (encList encNat) :=
-    CNF.computableInPolyTime_distinctVars encNat
   have hlit : ComputableInPolyTime (fun p : CNF ℕ × Literal ℕ => literalVertex p.1 p.2)
-      (encProd (encList (encList (encProd encNat encBool))) (encProd encNat encBool)) encNat := by
-    unfold literalVertex
-    exact unary_to_binary.comp (by fun_prop)
+      (encProd (encList (encList (encProd encNat encBool))) (encProd encNat encBool)) encNat :=
+    unary_to_binary.comp (by polytime)
   have hocc : ComputableInPolyTime (fun p : ℕ × ℕ => occurrenceVertex p.1 p.2)
-      (encProd encUnary encUnary) encNat := by
-    unfold occurrenceVertex
-    exact unary_to_binary.comp (by fun_prop)
-  have hk : ComputableInPolyTime
-      (fun φ : CNF ℕ => φ.distinctVars.length + φ.length)
-      (encList (encList (encProd encNat encBool))) encNat :=
-    unary_to_binary.comp (unary_add.comp (((length_list encNat).comp hdv).prod (length_list _)))
-  have hV : ComputableInPolyTime vertices (encList (encList (encProd encNat encBool)))
-      (encList encNat) := by
-    unfold vertices
-    fun_prop
-  have hE₁ : ComputableInPolyTime literalEdges (encList (encList (encProd encNat encBool)))
-      (encList (encProd encNat encNat)) := by
-    unfold literalEdges
-    fun_prop
-  have hE₂ : ComputableInPolyTime cliqueEdges (encList (encList (encProd encNat encBool)))
-      (encList (encProd encNat encNat)) := by
-    unfold cliqueEdges
-    fun_prop
-  have hE₃ : ComputableInPolyTime conflictEdges (encList (encList (encProd encNat encBool)))
-      (encList (encProd encNat encNat)) := by
-    unfold conflictEdges
-    fun_prop
-  have hE : ComputableInPolyTime edges (encList (encList (encProd encNat encBool)))
-      (encList (encProd encNat encNat)) := by
-    unfold edges
-    fun_prop
-  have hG : ComputableInPolyTime (fun φ => (⟨vertices φ, edges φ⟩ : Graph))
-      (encList (encList (encProd encNat encBool))) encGraph := by
-    fun_prop
-  exact encIndependentSetInstance_mk_polyTime hG hk
+      (encProd encUnary encUnary) encNat :=
+    unary_to_binary.comp (by polytime)
+  exact encIndependentSetInstance_mk_polyTime
+    (encGraph_mk_polyTime (by polytime [vertices])
+      (by polytime [edges, literalEdges, cliqueEdges, conflictEdges]))
+    (unary_to_binary.comp (by polytime))
 
 end SAT
 

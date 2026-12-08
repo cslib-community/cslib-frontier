@@ -13,6 +13,7 @@ import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.IndepSc
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.WeightScan
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -198,7 +199,6 @@ theorem rootPassProg_realizes :
     hadjL_len, hwtL_len, hnv, hadj_h, hwt_h,
     hL0_h, hL0_len, hL0_lt, htbl0_h, htbl0_len, hcap_bound,
     hfit_adj, hfit_wt, hfit_bag0, hfit_tbl0, hfit_cap⟩ := h
-  have h1 : Fits w 1 := h2.of_le (by decide)
   refine iterationSafe_of_stepInv _ _ w _
     (fun (j : ℕ) (st : RootState) (t : Memory.State) =>
       j ≤ d.tbl0Len ∧ st.curC + j = d.tbl0Len ∧ st.best ≤ cap ∧
@@ -217,19 +217,16 @@ theorem rootPassProg_realizes :
   have hcand_le : (Memory.spec 0).clientResult t
       (forgetWeightProg ⟨d.wtPtr, d.bag0Ptr, 0, d.bag0Ptr, d.bag0Len, st.curC⟩) +
       t.mem (d.tbl0Ptr + st.curC) ≤ cap := by dsimp only at hfw_le; omega
-  have hfit_tbl_addr : Fits w (d.tbl0Ptr + st.curC) := hfit_tbl0.of_le (by omega)
-  have hfit_cand := hfit_cap.of_le hcand_le
-  have hfit_cur1 : Fits w (st.curC + 1) := hfit_tbl0.of_le (by omega)
   obtain ⟨hst_ev, hres_ev⟩ := rootPassStep_eval d st t
   refine ⟨?_, Nat.le_of_succ_le hj_le, ?_, ?_,
     by rwa [hst_ev], by rwa [hst_ev], by rwa [hst_ev], by rwa [hst_ev]⟩
   · dsimp only [rootPassStep]
     rw [indepBagProg_state]
-    refine ⟨hfit_tbl_addr,
+    refine ⟨by fits,
       ⟨h2, m, adjL, L0, hadjL_len, hnv, hadj_t, hL0_t, hL0_len, hL0_lt, hfit_adj, hfit_bag0⟩,
       ⟨h2, wtL, L0, hwt_t, hL0_t, hL0_len, hL0_lt_wt, hwtL_len ▸ hfit_wt,
-        hfit_bag0.of_le (by omega), hfit_bag0, hfit_cap.of_le (by omega)⟩, ?_⟩
-    repeat (first | split | assumption | refine And.intro ?_ ?_)
+        by fits, hfit_bag0, by fits⟩, ?_⟩
+    repeat (first | split | fits)
   · simp only [hres_ev]; omega
   · simp only [hres_ev]
     split_ifs <;> omega

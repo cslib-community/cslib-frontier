@@ -453,9 +453,8 @@ theorem idealROT_eq_map (k : ℕ) :
           Fin.cases senderBits (fun _ j => (choices j, otSelect (senderBits j) (choices j))) := by
   let e := (Equiv.piCongrRight fun _ : Fin k => Equiv.boolArrowEquivProd Bool).prodCongr
     (Equiv.refl (Fin k → Bool))
-  rw [idealROT, randomOTDist, ← PMF.uniformOfFintype_map_equiv e.symm, PMF.map_comp,
-    PMF.map_comp]
-  congr 1 with ⟨sb, ch⟩
+  rw [idealROT, randomOTDist]
+  relabel_uniform e.symm
 
 /-- The input-free functionality of `k` independent random 1-out-of-2 bit oblivious transfers: it
 samples from the shared `randomOTWorld k Bool` sampler and packs outputs to bit pairs. -/
@@ -692,13 +691,9 @@ theorem idealROT_eq_reparam (k : ℕ) :
           Fin.cases (fun j => if (rb j).1 then (ub j, (rb j).2) else ((rb j).2, ub j))
             (fun _ => rb) := by
   let e := Equiv.arrowProdEquivProdArrow (Fin k) (fun _ => Bool) (fun _ => Bool)
-  rw [idealROT, randomOTDist_eq_reparam k Bool, PMF.map_bind,
-    ← PMF.uniformOfFintype_map_equiv e.symm, PMF.bind_map]
-  apply congrArg (PMF.bind (PMF.uniformOfFintype ((Fin k → Bool) × (Fin k → Bool))))
-  funext x
+  rw [idealROT, randomOTDist_eq_reparam k Bool]
+  relabel_uniform e.symm with x
   rcases x with ⟨b, rb⟩
-  dsimp only [Function.comp_def]
-  rw [PMF.map_comp]
   apply congrArg (fun f => PMF.map f (PMF.uniformOfFintype (Fin k → Bool)))
   funext rnot i
   fin_cases i

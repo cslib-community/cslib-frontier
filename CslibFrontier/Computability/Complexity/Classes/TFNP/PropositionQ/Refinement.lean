@@ -24,17 +24,21 @@ Consequences of Propositions Q and Q′ (`Cslib.Complexity.PropositionQ`,
 Fortnow, Naik and Rogers [FennerFortnowNaikRogers2003], relative to every oracle language `A`.
 
 * Under Q′ every total single-valued `NPSV` function is computable in polynomial time
-  (`Cslib.Complexity.PropositionQ'.polyTimeSelectable_of_NPSV`, [FennerFortnowNaikRogers2003],
-  Lemma 8). The `i`-th bit of the framed value is a total single-bit `NPbV` function of `x`
+  (`Cslib.Complexity.PropositionQ'.polyTimeSelectable_of_NPSV`, [FennerFortnowNaikRogers2003], 1995
+  version, Lemma 8). The `i`-th bit of the framed value is a total single-bit `NPbV` function of `x`
   and `i`, so Q′ computes it, and polynomially many such bits give the value
   (`Cslib.Complexity.ComputableInPolyTimeWithOracle.map_range`).
 * Whether total `NPMV` functions have refinements in `TFNP`, i.e. with graph in `P`, lies between Q
-  and Q′ ([FennerFortnowNaikRogers2003], Theorem 5): Q implies it
+  and Q′ ([FennerFortnowNaikRogers2003], 1995 version, Theorem 5): Q implies it
   (`Cslib.Complexity.PropositionQ.exists_TFNP_refinement`), and it implies Q′
   (`Cslib.Complexity.propositionQ'_of_exists_TFNP_refinement`).
 * If every total `NPMV` function has its graph in `P`, then `P = NP`
   (`Cslib.Complexity.PWithOracle_eq_NPWithOracle_of_graph_mem_PWithOracle`,
-  [FennerFortnowNaikRogers2003], Proposition 4).
+  [FennerFortnowNaikRogers2003], 1995 version, Proposition 4).
+
+Theorem, lemma and proposition numbers cited here are those of the 6 Nov 1995 preliminary version of
+[FennerFortnowNaikRogers2003], *On Inverting Onto Functions*; in the 2003 journal version, Theorems
+1 and 3 are Theorems 2 and 4.
 
 ## Main definitions
 
@@ -77,9 +81,9 @@ private theorem map_range_getD (l : List Bool) {N : ℕ} (h : l.length ≤ N) :
   · simp [List.getElem?_eq_none (show l.length ≤ i by omega)]
 
 /-- **Under Q′, total `NPSV` functions are computable in polynomial time**, relative to every
-oracle ([FennerFortnowNaikRogers2003], Lemma 8). At the instance `delimit x ++ 1ⁱ`, the bit `i` of
-the framed value of `x` is a total single-bit `NPMV` function, so Q′ computes it; reading the
-first `2 p + 1` bits recovers the framed value. -/
+oracle ([FennerFortnowNaikRogers2003], 1995 version, Lemma 8). At the instance `delimit x ++ 1ⁱ`,
+the bit `i` of the framed value of `x` is a total single-bit `NPMV` function, so Q′ computes it;
+reading the first `2 p + 1` bits recovers the framed value. -/
 theorem PropositionQ'.polyTimeSelectable_of_NPSV (hQ : PropositionQ' A)
     {R : List Bool → List Bool → Prop} (hR : R ∈ NPSVWithOracle A encBits)
     (htot : IsTotalSearch R) : PolyTimeSelectableWithOracle A encBits R := by
@@ -148,8 +152,8 @@ theorem PropositionQ'.polyTimeSelectable_of_NPSV (hQ : PropositionQ' A)
   exact hw
 
 /-- **Under Q, total `NPMV` functions have refinements in `TFNP`**, relative to every oracle
-([FennerFortnowNaikRogers2003], Theorem 5 (i)): the graph of a polynomial-time selector is in
-`P`. -/
+([FennerFortnowNaikRogers2003], 1995 version, Theorem 5 (i)): the graph of a polynomial-time
+selector is in `P`. -/
 theorem PropositionQ.exists_TFNP_refinement (hQ : PropositionQ A)
     {R : List Bool → List Bool → Prop} (hR : R ∈ NPMVWithOracle A encBits)
     (htot : IsTotalSearch R) :
@@ -164,8 +168,8 @@ theorem PropositionQ.exists_TFNP_refinement (hQ : PropositionQ A)
     (g := fun xw v => decide (xw.2 = v)) (by fun_prop)
 
 /-- **If total `NPMV` functions have refinements in `TFNP`, then Q′ holds**, relative to every
-oracle ([FennerFortnowNaikRogers2003], Theorem 5 (ii)): for a total `NPbV` function, test whether
-the refinement's graph contains `(x, [false])`. -/
+oracle ([FennerFortnowNaikRogers2003], 1995 version, Theorem 5 (ii)): for a total `NPbV` function,
+test whether the refinement's graph contains `(x, [false])`. -/
 theorem propositionQ'_of_exists_TFNP_refinement
     (h : ∀ R ∈ NPMVWithOracle A encBits, IsTotalSearch R →
       ∃ R' ∈ TFNPWithOracle A encBits, ∀ x w, R' x w → R x w) :
@@ -186,9 +190,9 @@ theorem propositionQ'_of_exists_TFNP_refinement
     · exact hR'R x _ hw
 
 /-- **If every total `NPMV` function has its graph in `P`, then `P = NP`**, relative to every
-oracle ([FennerFortnowNaikRogers2003], Proposition 4). For `L ∈ NP`, the total function with the
-value `[false]` everywhere and also `[true]` on `L` has `x ∈ L` exactly when `(x, [true])` is in
-its graph. -/
+oracle ([FennerFortnowNaikRogers2003], 1995 version, Proposition 4). For `L ∈ NP`, the total
+function with the value `[false]` everywhere and also `[true]` on `L` has `x ∈ L` exactly when `(x,
+[true])` is in its graph. -/
 theorem PWithOracle_eq_NPWithOracle_of_graph_mem_PWithOracle
     (h : ∀ R ∈ NPMVWithOracle A encBits, IsTotalSearch R →
       {xw : List Bool × List Bool | R xw.1 xw.2} ∈ PWithOracle A (encProd encBits encBits)) :

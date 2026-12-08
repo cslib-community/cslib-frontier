@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # IND-CPA security of Blum–Goldwasser encryption
@@ -320,15 +321,13 @@ private theorem hybridGame_succ_eq_uniform_stepMaskGame (k i : ℕ)
     rw [PMF.bind_comm (BitString.uniformList i)]
     let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
     let p := listDot mask (s : ZMod d.modulus).val.bits
-    let e : Bool ≃ Bool :=
-      { toFun := fun flipped => m.getD i false ^^ (if flipped then !p else p)
-        invFun := fun b => (b ^^ m.getD i false) != p
-        left_inv := fun fl => by cases fl <;> cases m.getD i false <;> cases p <;> rfl
-        right_inv := fun b => by cases b <;> cases m.getD i false <;> cases p <;> rfl }
-    conv_lhs => rw [← Probability.PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
-    congr 1 with flipped : 1
-    simp only [Function.comp_def, List.append_assoc, List.singleton_append, e, Equiv.coe_fn_mk]
-    rfl
+    symm
+    relabel_uniform (fun flipped : Bool => m.getD i false ^^ (if flipped then !p else p))
+      with flipped
+    · intro x y h
+      cases x <;> cases y <;> cases m.getD i false <;> cases p <;> simp_all
+    · simp only [Function.comp_def, List.append_assoc, List.singleton_append]
+      rfl
   · simp only [hval, Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
 
 /-- `rabinParityGame` on `bgStepPredictor` equals the hidden-bit game on `stepMaskGame`. -/
@@ -341,14 +340,9 @@ private theorem rabinParityGame_bgStepPredictor_eq (k i : ℕ)
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, PMF.map_bind]
   peel_binds d s mask choice
   let p := listDot mask (s : ZMod d.modulus).val.bits
-  let e : Bool ≃ Bool :=
-    { toFun := fun eq => if !eq then !p else p
-      invFun := fun trial => trial == p
-      left_inv := fun eq => by cases eq <;> cases p <;> rfl
-      right_inv := fun tr => by cases tr <;> cases p <;> rfl }
-  conv_lhs => rw [← Probability.PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
-  congr 1 with eq : 1
-  simp only [Function.comp_def, e, Equiv.coe_fn_mk]
+  symm
+  relabel_uniform (fun eq : Bool => if !eq then !p else p) with eq
+  symm
   by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
       (ChoiceOut.msg₁ choice) = true
   · simp only [hval, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,

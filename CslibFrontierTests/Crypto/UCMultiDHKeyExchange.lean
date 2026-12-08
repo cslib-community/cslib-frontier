@@ -37,9 +37,6 @@ private noncomputable abbrev pPort :=
 private noncomputable abbrev rPort :=
   dhMultiRealNetPort twoSchnorrGroups twoDescDecoder (SID := Bool) Decoder.bool
 
-private noncomputable abbrev iPort :=
-  dhMultiIdealNetPort twoSchnorrGroups twoDescDecoder (SID := Bool) Decoder.bool
-
 private noncomputable abbrev bPort :=
   keMultiBackdoorPort twoSchnorrGroups twoDescDecoder (SID := Bool) Decoder.bool
 

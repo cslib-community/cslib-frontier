@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.CircularCorrelationRobust
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -107,8 +108,7 @@ private theorem succProbability_uniformOfFintype_pair_bool_xor_eq {α β : Type}
     simp_rw [Function.comp_def, hxor]
     simpa only [Fintype.card_bool, Nat.cast_ofNat] using
       Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (xor (e a₀).2 target)
-  rw [Game.succProbability, hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
-  norm_num
+  ennreal_to_nnreal [Game.succProbability, hprob, one_div]
 
 namespace Garbling.CCR
 
@@ -172,8 +172,7 @@ theorem advantage_smallKeyAttack_ge {Key L T M : Type} [AddCommGroup L] [AddComm
       rw [PMF.map, Function.comp_def, Probability.PMF.bind_pure_decide_apply_true,
         Probability.PMF.toOuterMeasure_uniformOfFintype]
       simp only [Set.mem_ofPred_eq, Finset.mem_coe]
-    rw [Game.succProbability, hideal, hprob, ENNReal.toNNReal_mul, ENNReal.toNNReal_natCast,
-      ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast, ← div_eq_mul_inv]
+    ennreal_to_nnreal [Game.succProbability, hideal, hprob, ← div_eq_mul_inv]
     refine div_le_div_of_nonneg_right ((Nat.cast_le (α := ℝ≥0)).mpr ?_) zero_le
     have hfilt : Finset.univ.filter (· ∈ (S : Set M)) = S := by
       ext a
@@ -257,7 +256,7 @@ theorem advantage_sepAttack_eq {Key L T M : Type} [AddCommGroup L] [AddCommGroup
         idealFreshGame, sepAttack]
       simp only [ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure,
         ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-    rw [Game.succProbability, heval, hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast, one_div]
+    ennreal_to_nnreal [Game.succProbability, heval, hprob, one_div]
   rw [advantage, PRF.advantage, hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
     hideal]
 

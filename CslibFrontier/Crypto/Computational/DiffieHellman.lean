@@ -33,7 +33,7 @@ import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Probability.PMF.EventBind
 
@@ -638,54 +638,18 @@ noncomputable def ddhSelfReduceDistinguisher (distinguisher : F.DDHDistinguisher
   let (u', v', w') := F.ddhRerandomize d u v w r s₁ s₂
   distinguisher n d u' v' w'
 
-variable {F} in
-/-- The encoded components of `ddhRerandomize` with natural-number exponents are computable. -/
-private theorem computableInPolyTime_encode_ddhRerandomize {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.Desc} {u v w : (a : α) → F.Carrier (d a)} {r s₁ s₂ : α → ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hu : ComputableInPolyTime (fun a => F.encode (d a) (u a)) enc encBits)
-    (hv : ComputableInPolyTime (fun a => F.encode (d a) (v a)) enc encBits)
-    (hw : ComputableInPolyTime (fun a => F.encode (d a) (w a)) enc encBits)
-    (hr : ComputableInPolyTime r enc encNat) (hs₁ : ComputableInPolyTime s₁ enc encNat)
-    (hs₂ : ComputableInPolyTime s₂ enc encNat) :
-    ComputableInPolyTime (fun a => F.encode (d a)
-        (F.ddhRerandomize (d a) (u a) (v a) (w a) (r a) (s₁ a) (s₂ a)).1) enc encBits ∧
-      ComputableInPolyTime (fun a => F.encode (d a)
-        (F.ddhRerandomize (d a) (u a) (v a) (w a) (r a) (s₁ a) (s₂ a)).2.1) enc encBits ∧
-      ComputableInPolyTime (fun a => F.encode (d a)
-        (F.ddhRerandomize (d a) (u a) (v a) (w a) (r a) (s₁ a) (s₂ a)).2.2) enc encBits := by
-  have hg := computableInPolyTime_encode_generator hd
-  refine ⟨.of_enc_eq (computableInPolyTime_encode_add hd
-      (computableInPolyTime_encode_natCast_smul hd hr hu)
-      (computableInPolyTime_encode_natCast_smul hd hs₁ hg)) fun _ => rfl,
-    .of_enc_eq (computableInPolyTime_encode_add hd hv
-      (computableInPolyTime_encode_natCast_smul hd hs₂ hg)) fun _ => rfl,
-    .of_enc_eq (computableInPolyTime_encode_add hd (computableInPolyTime_encode_add hd
-      (computableInPolyTime_encode_add hd (computableInPolyTime_encode_natCast_smul hd hr hw)
-        (computableInPolyTime_encode_natCast_smul hd (hr.binary_mul' hs₂) hu))
-      (computableInPolyTime_encode_natCast_smul hd hs₁ hv))
-      (computableInPolyTime_encode_natCast_smul hd (hs₁.binary_mul' hs₂) hg)) fun _ => ?_⟩
-  simp only [ddhRerandomize, Nat.cast_mul]
-
 /-- `ddhSelfReduceDistinguisher` is uniform strict PPT whenever `distinguisher` is. -/
 theorem isPPT_ddhSelfReduceDistinguisher {distinguisher : F.DDHDistinguisher}
     (hD : distinguisher.IsPPT) : (F.ddhSelfReduceDistinguisher distinguisher).IsPPT := by
-  have hs {α : Type} {enc : α ↪ List Bool} {x : α → F.DDHInput}
-      (hx : ComputableInPolyTime x enc F.encDDHInput) :
-      IsPPTOn enc encNat fun a => F.sampleExp (x a).secParam (x a).groupParameters :=
-    F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-  refine IsPPTOn.bind_with (hs .id') <| IsPPTOn.bind_with (hs (by fun_prop)) <|
-    IsPPTOn.bind_with (hs (by fun_prop)) ?_
-  let E := encProd (encProd (encProd F.encDDHInput encNat) encNat) encNat
-  have hx : ComputableInPolyTime (fun p : ((F.DDHInput × ℕ) × ℕ) × ℕ => p.1.1.1) E
-      F.encDDHInput := by fun_prop
-  have hd := F.encDDHInput_groupParameters_polyTime hx
-  have h := computableInPolyTime_encode_ddhRerandomize
-    (r := fun p => p.1.1.2) (s₁ := fun p => p.1.2) (s₂ := fun p => p.2) hd
-    (F.encDDHInput_leftPublic_polyTime hx) (F.encDDHInput_rightPublic_polyTime hx)
-    (F.encDDHInput_candidateShared_polyTime hx) (by fun_prop) (by fun_prop) (by fun_prop)
-  exact (hD.comp (F.encDDHInput_secParam_polyTime hx) hd h.1 h.2.1 h.2.2).congr
-    fun _ => rfl
+  have hbody : IsPPTOn (encProd (encProd (encProd F.encDDHInput encNat) encNat) encNat) encBool
+      (fun p =>
+        let r := F.ddhRerandomize p.1.1.1.groupParameters p.1.1.1.leftPublic p.1.1.1.rightPublic
+          p.1.1.1.candidateShared p.1.1.2 p.1.2 p.2
+        distinguisher p.1.1.1.secParam p.1.1.1.groupParameters r.1 r.2.1 r.2.2) := by
+    simp only [ddhRerandomize, ← Nat.cast_mul]
+    exact hD.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  dsimp only at hbody
+  realize_ppt [DDHDistinguisher.IsPPT, ddhSelfReduceDistinguisher]
 
 /-- **Sampling loss of the DDH self-reduction**: on any fixed triple, replacing the three exact
 uniform exponents of `ddhRerandomizeLaw` by the `sampleExp` draws of
@@ -897,21 +861,14 @@ theorem isPPT_ddhAmplifiedDecider {distinguisher : F.DDHDistinguisher} (hD : dis
     {invEps : ℕ → ℕ} (hinvEps : ComputableInPolyTime invEps encUnary encUnary) :
     (F.ddhAmplifiedDecider distinguisher invEps).IsPPT := by
   have hself := F.isPPT_ddhSelfReduceDistinguisher hD
-  have hN {α : Type} {enc : α ↪ List Bool} {n : α → ℕ}
-      (hn : ComputableInPolyTime n enc encUnary) :
-      ComputableInPolyTime (fun a => (n a + 3) * (7 * invEps (n a)) ^ 2) enc encUnary :=
-    (hn.unary_add' (.const 3)).unary_mul'
-      ((ComputableInPolyTime.unary_pow 2).comp ((ComputableInPolyTime.const 7).unary_mul'
-        (hinvEps.comp hn)))
-  refine IsPPTOn.bind_with
-    ((hself.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)).countTrue
-      (hN (by fun_prop))) ?_
-  refine IsPPTOn.bind_with
-    ((hself.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)).countTrue
-      (hN (by fun_prop))) ?_
-  refine IsPPTOn.bind_with
-    ((hself.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)).countTrue
-      (hN (by fun_prop))) (ComputableInPolyTime.isPPTOn (by fun_prop))
+  have hreal : IsPPTOn (encProd encUnary F.encDesc) encBool
+      (fun p => F.ddhSelfReduceDistinguisher distinguisher p.1 p.2 0 0 0) :=
+    hself.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  have hrand : IsPPTOn (encProd encUnary F.encDesc) encBool
+      (fun p => F.ddhSelfReduceDistinguisher distinguisher p.1 p.2 0 0 (F.generator p.2)) :=
+    hself.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  dsimp only [DDHDistinguisher.IsPPT] at hself ⊢
+  realize_ppt [ddhAmplifiedDecider]
 
 private theorem cast_sub_add_sub_eq_abs (a b : ℕ) :
     (((a - b) + (b - a) : ℕ) : ℝ) = |(a : ℝ) - (b : ℝ)| := by

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Cipher.Perfect
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -299,11 +300,8 @@ private theorem exists_mem_inv_le_pmf_of_card_le {α : Type}
     (p : PMF α) (s : Finset α) (K : ℕ) (hK : 0 < K)
     (hs : ∀ a, a ∉ s → p a = 0) (hcard : s.card ≤ K) :
     ∃ c ∈ s, (K : ℝ≥0)⁻¹ ≤ (p c).toNNReal := by
-  have hsumE : ∑ c ∈ s, p c = 1 := by
-    rw [← p.tsum_coe]
-    exact (tsum_eq_sum hs).symm
   have hsum : ∑ c ∈ s, (p c).toNNReal = 1 := by
-    rw [← ENNReal.toNNReal_sum (fun c _ => p.apply_ne_top c), hsumE, ENNReal.toNNReal_one]
+    ennreal_to_nnreal using (tsum_eq_sum hs).symm.trans p.tsum_coe
   have hsne : s.Nonempty := by
     by_contra hsemp
     rw [Finset.not_nonempty_iff_eq_empty.mp hsemp, Finset.sum_empty] at hsum

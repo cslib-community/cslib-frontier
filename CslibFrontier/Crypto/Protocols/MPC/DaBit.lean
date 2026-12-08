@@ -15,7 +15,6 @@ public import CslibFrontier.Languages.Probabilistic.Sharing
 public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -657,9 +656,8 @@ private theorem uniformOfFintype_map_embedding {α β : Type*} [Fintype α] [Non
         have h := Finset.mem_image.mp (Finset.mem_image_of_mem e (Finset.mem_univ a))
         exact e.injective h.choose_spec.right
       right_inv := fun b => Subtype.ext (Finset.mem_image.mp b.property).choose_spec.right }
-  rw [← Cslib.Probability.PMF.uniformOfFintype_finset_map_val S,
-    ← Cslib.Probability.PMF.uniformOfFintype_map_equiv e', PMF.map_comp]
-  rfl
+  rw [← Cslib.Probability.PMF.uniformOfFintype_finset_map_val S]
+  relabel_uniform e'
 
 /-- **Statistical Flooding Privacy of `c = x + r` over `ZMod q`:** masking any secret `x : ℕ`
 with a uniform `(k + s)`-bit `edaBit` shifts the distribution of `c = x + r : ZMod q` from
@@ -681,16 +679,13 @@ theorem dist_add_bitsToZMod_le {q k s x : ℕ} [NeZero q] :
   have hcastA : (PMF.uniformOfFinset A (Finset.univ_nonempty.image eA)).map castZ =
       (PMF.uniformOfFintype (BitString (k + s))).map
         (fun r => (x : ZMod q) + bitsToZMod q r) := by
-    rw [← uniformOfFintype_map_embedding eA, PMF.map_comp,
-      ← Cslib.Probability.PMF.uniformOfFintype_map_equiv (equivFin (k + s)), PMF.map_comp]
-    refine congrArg (PMF.map · _) (funext fun r => ?_)
+    rw [← uniformOfFintype_map_embedding eA]
+    relabel_uniform (equivFin (k + s)) with r
     simp [castZ, eA, bitsToZMod, Nat.cast_add]
   have hcastB : (PMF.uniformOfFinset B (Finset.univ_nonempty.image eB)).map castZ =
       (PMF.uniformOfFintype (BitString (k + s))).map (fun r => bitsToZMod q r) := by
-    rw [← uniformOfFintype_map_embedding eB, PMF.map_comp,
-      ← Cslib.Probability.PMF.uniformOfFintype_map_equiv (equivFin (k + s)), PMF.map_comp]
-    refine congrArg (PMF.map · _) (funext fun r => ?_)
-    simp [castZ, eB, bitsToZMod]
+    rw [← uniformOfFintype_map_embedding eB]
+    relabel_uniform (equivFin (k + s))
   have hAcard : A.card = 2 ^ (k + s) := by
     simp [A, Finset.card_image_of_injective _ eA.injective]
   have hBcard : B.card = 2 ^ (k + s) := by

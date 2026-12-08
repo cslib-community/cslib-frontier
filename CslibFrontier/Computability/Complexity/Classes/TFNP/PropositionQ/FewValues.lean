@@ -24,7 +24,7 @@ Fenner, Fortnow, Naik and Rogers [FennerFortnowNaikRogers2003] show that Q′ al
 polynomial-time refinements of every total multivalued function in `NP` with a bounded number of
 values: if every total `NPbV` function has a refinement in `PF`, then so does every total `NPkV`
 function (`Cslib.Complexity.PropositionQ'.polyTimeSelectable_of_NPkV`,
-[FennerFortnowNaikRogers2003], Theorem 7), relative to every oracle language `A`.
+[FennerFortnowNaikRogers2003], 1995 version, Theorem 7), relative to every oracle language `A`.
 
 The proof removes one value at a time. The values of `x` are compared by the lexicographic order
 of fixed-length codes, and a *binary search with a multivalued oracle* finds a word `c x` between
@@ -35,6 +35,10 @@ below some value above `c x` gives a total refinement with at most `k - 1` value
 greatest value unless `c x` is the only value left. After `k - 1` rounds of this, the function is
 single-valued, and Lemma 8 (`Cslib.Complexity.PropositionQ'.polyTimeSelectable_of_NPSV`) applies.
 
+Theorem, lemma and proposition numbers cited here are those of the 6 Nov 1995 preliminary version of
+[FennerFortnowNaikRogers2003], *On Inverting Onto Functions*; in the 2003 journal version, Theorems
+1 and 3 are Theorems 2 and 4.
+
 ## Main definitions
 
 * `Cslib.Complexity.NPkVWithOracle`: the functions in `NPMV` relative to `A` with at most `k`
@@ -44,8 +48,8 @@ single-valued, and Lemma 8 (`Cslib.Complexity.PropositionQ'.polyTimeSelectable_o
 
 * `Cslib.Complexity.PropositionQ'.polyTimeSelectable_of_NPkV`.
 * `Cslib.Complexity.propositionQ'_iff_NPkV`: for `k ≥ 2`, Q′ holds exactly when total `NPkV`
-  functions have refinements in `PF` ([FennerFortnowNaikRogers2003], Theorem 7). The source states
-  this for all `k ≥ 0`; for `k ≤ 1` only the implication from Q′ is known.
+  functions have refinements in `PF` ([FennerFortnowNaikRogers2003], 1995 version, Theorem 7). The
+  source states this for all `k ≥ 0`; for `k ≤ 1` only the implication from Q′ is known.
 
 ## References
 
@@ -160,7 +164,7 @@ private theorem ComputableInPolyTime.lex_le' {β : Type} {encβ : β ↪ List Bo
 /-- **Threshold questions.** Under Q′, for a total `NPMV` function whose values have length at
 most `p`, some function computable in polynomial time answers at `delimit x ++ t` with
 `[true]` only if some value of `x` has a code above `t`, and with `[false]` only if some value has
-a code at or below `t` ([FennerFortnowNaikRogers2003], proof of Theorem 7). -/
+a code at or below `t` ([FennerFortnowNaikRogers2003], 1995 version, proof of Theorem 7). -/
 private theorem PropositionQ'.exists_threshold (hQ : PropositionQ' A)
     {R : List Bool → List Bool → Prop} (hRM : R ∈ NPMVWithOracle A encBits) {p : Polynomial ℕ}
     (htot : IsTotalSearch R) :
@@ -208,7 +212,8 @@ private theorem PropositionQ'.exists_threshold (hQ : PropositionQ' A)
 
 /-- **Binary search with a multivalued oracle.** Under Q′, for a total `NPMV` function whose
 values have length at most `p`, some function computable in polynomial time returns a word between
-the least and the greatest code of a value ([FennerFortnowNaikRogers2003], proof of Theorem 7). -/
+the least and the greatest code of a value ([FennerFortnowNaikRogers2003], 1995 version, proof of
+Theorem 7). -/
 private theorem PropositionQ'.exists_between (hQ : PropositionQ' A)
     {R : List Bool → List Bool → Prop} (hRM : R ∈ NPMVWithOracle A encBits) {p : Polynomial ℕ}
     (hp : ∀ x w, R x w → w.length ≤ p.eval (encBits x).length) (htot : IsTotalSearch R) :
@@ -417,8 +422,8 @@ private theorem PropositionQ'.exists_refinement_succ (hQ : PropositionQ' A) {k :
       exact ⟨v, hv, .inl (le_antisymm (habove v hv) hcv)⟩
 
 /-- **Under Q′, total functions with a bounded number of values have refinements in `PF`**,
-relative to every oracle ([FennerFortnowNaikRogers2003], Theorem 7, the implication from
-`NPbV_t ⊆c PF`, which is Q′ by `Cslib.Complexity.propositionQ'_iff_NPbV`). -/
+relative to every oracle ([FennerFortnowNaikRogers2003], 1995 version, Theorem 7, the implication
+from `NPbV_t ⊆c PF`, which is Q′ by `Cslib.Complexity.propositionQ'_iff_NPbV`). -/
 theorem PropositionQ'.polyTimeSelectable_of_NPkV (hQ : PropositionQ' A) (k : ℕ)
     {R : List Bool → List Bool → Prop} (hR : R ∈ NPkVWithOracle A encBits k)
     (htot : IsTotalSearch R) : PolyTimeSelectableWithOracle A encBits R := by
@@ -439,9 +444,9 @@ theorem PropositionQ'.polyTimeSelectable_of_NPkV (hQ : PropositionQ' A) (k : ℕ
       exact ⟨f, hf, fun x => hR'R x _ (hfR' x)⟩
 
 /-- **For `k ≥ 2`, Q′ holds exactly when total `NPkV` functions have refinements in `PF`**,
-relative to every oracle ([FennerFortnowNaikRogers2003], Theorem 7, with Theorem 3, (1) ⇔ (3)).
-The source states the equivalence for all `k ≥ 0`; for `k ≤ 1` only the implication from Q′
-(`Cslib.Complexity.PropositionQ'.polyTimeSelectable_of_NPkV`) is known, since a total `NPbV`
+relative to every oracle ([FennerFortnowNaikRogers2003], 1995 version, Theorem 7, with Theorem 3,
+(1) ⇔ (3)). The source states the equivalence for all `k ≥ 0`; for `k ≤ 1` only the implication from
+Q′ (`Cslib.Complexity.PropositionQ'.polyTimeSelectable_of_NPkV`) is known, since a total `NPbV`
 function may have two values. -/
 theorem propositionQ'_iff_NPkV {k : ℕ} (hk : 2 ≤ k) :
     PropositionQ' A ↔ ∀ R ∈ NPkVWithOracle A encBits k, IsTotalSearch R →

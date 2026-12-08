@@ -13,8 +13,8 @@ public import CslibFrontier.Foundations.Data.Code.BerlekampWelch
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Conditional Reconstruction for Shamir Shares under a Dispute and Accusation Interface (`n > 3t`)
@@ -449,10 +449,7 @@ theorem matchesCoeffs_iff_matchesPolyOn (params : Params F Party) (acc : Finset 
     let p : _root_.Polynomial F :=
       ∑ k : Fin (params.threshold + 1), _root_.Polynomial.C (coeffs k) * _root_.Polynomial.X ^ k.val
     refine ⟨p, ⟨?_, ?_⟩, ?_⟩
-    · refine (_root_.Polynomial.degree_sum_le _ _).trans_lt
-        ((Finset.sup_lt_iff (WithBot.bot_lt_coe (params.threshold + 1 : ℕ))).mpr fun k _ => ?_)
-      compute_degree
-      exact WithBot.coe_lt_coe.mpr k.isLt
+    · nat_degree
     · intro i hi
       simp only [p, _root_.Polynomial.eval_finsetSum, _root_.Polynomial.eval_mul,
         _root_.Polynomial.eval_C, _root_.Polynomial.eval_pow, _root_.Polynomial.eval_X]

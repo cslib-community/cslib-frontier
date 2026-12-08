@@ -17,7 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Q′ and one-way permutations
 
-If Q′ holds, then there are no one-way permutations ([FennerFortnowNaikRogers2003],
+If Q′ holds, then there are no one-way permutations ([FennerFortnowNaikRogers2003], 1995 version,
 Proposition 9 (ii)): the inverse of a length-preserving permutation `f` computable in polynomial
 time is a total single-valued `NPSV` function, so Lemma 8
 (`Cslib.Complexity.PropositionQ'.polyTimeSelectable_of_NPSV`) computes it in polynomial time, and an
@@ -28,6 +28,10 @@ negligible success against uniform probabilistic polynomial-time inverters. The 
 fix a notion; under Q′ the inverse is even computed deterministically on every input, which
 refutes any notion of one-wayness that a polynomial-time inverse breaks. Since these notions are
 unrelativized, Q′ is assumed relative to an oracle in `P`, which includes the unrelativized case.
+
+Theorem, lemma and proposition numbers cited here are those of the 6 Nov 1995 preliminary version of
+[FennerFortnowNaikRogers2003], *On Inverting Onto Functions*; in the 2003 journal version, Theorems
+1 and 3 are Theorems 2 and 4.
 
 ## Main results
 
@@ -47,7 +51,7 @@ open Turing.MultiTapeTM ComputableInPolyTime
 
 variable {A : Set (List Bool)}
 
-/-- **Under Q′ there are no one-way permutations** ([FennerFortnowNaikRogers2003],
+/-- **Under Q′ there are no one-way permutations** ([FennerFortnowNaikRogers2003], 1995 version,
 Proposition 9 (ii)), for Q′ relative to an oracle in `P`, in particular without an oracle. -/
 theorem PropositionQ'.not_oneWayPermutation (hQ : PropositionQ' A) (hA : A ∈ P encBits)
     (f : List Bool → List Bool) : ¬ Crypto.OneWayPermutation f := by
