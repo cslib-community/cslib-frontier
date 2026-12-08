@@ -13,12 +13,12 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -232,8 +232,7 @@ private theorem advantage_hidingGame_zeroKey_ge_inv (setup : ℕ → PMF F.Desc)
       ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] at he
     simpa [Game.succProbability] using he
   have hge : H1.succProbability ≤ Game.advantage H0 H1 + H0.succProbability := by
-    simpa [Game.advantage_comm, add_comm] using
-      Game.succProbability_le_add_of_advantage_le (g₀ := H1) (g₁ := H0) le_rfl
+    game_trans using le_rfl
   exact le_of_add_le_add_right (hcoeff.trans hge)
 
 /-- **`1 / m` hiding tightness**: whenever every group in `(setup n).support` has order at most
@@ -249,27 +248,10 @@ theorem inv_sub_le_advantage_pedersenHidingProbGame (setup : ℕ → PMF F.Desc)
         (F.pedersenHidingProbGame setup pedersenZeroKeyHidingAdversary true n) := by
   rw [tsub_le_iff_right]
   refine (F.advantage_hidingGame_zeroKey_ge_inv setup hM).trans ?_
-  calc Game.advantage
-        (F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) pedersenZeroKeyHidingAdversary
-          false n)
-        (F.pedersenScheme.hidingGame (F.pedersenKeyDist setup) pedersenZeroKeyHidingAdversary
-          true n)
-      ≤ 2 / 2 ^ n +
-          Game.advantage
-            (F.pedersenHidingProbGame setup pedersenZeroKeyHidingAdversary false n)
-            (F.pedersenHidingProbGame setup pedersenZeroKeyHidingAdversary true n) +
-          2 / 2 ^ n :=
-        Game.advantage_four_hop_le
-          ((Game.advantage_comm _ _).trans_le
-            (F.advantage_pedersenHidingProbGame_hidingGame_le setup pedersenZeroKeyHidingAdversary
-              false n))
-          ((Game.advantage_comm _ _).trans_le
-            (F.advantage_pedersenHidingProbGame_hidingGame_le setup pedersenZeroKeyHidingAdversary
-              true n))
-    _ = Game.advantage
-          (F.pedersenHidingProbGame setup pedersenZeroKeyHidingAdversary false n)
-          (F.pedersenHidingProbGame setup pedersenZeroKeyHidingAdversary true n) + 4 / 2 ^ n := by
-        ring
+  game_trans using
+    [F.advantage_pedersenHidingProbGame_hidingGame_le setup pedersenZeroKeyHidingAdversary false n,
+      le_rfl,
+      F.advantage_pedersenHidingProbGame_hidingGame_le setup pedersenZeroKeyHidingAdversary true n]
 
 /-! ### Converse word-level binding reduction from discrete logarithms -/
 

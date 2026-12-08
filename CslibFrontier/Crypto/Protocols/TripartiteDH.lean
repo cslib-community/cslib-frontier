@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Crypto.Computational.KeyExchange
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -422,10 +421,8 @@ theorem advantage_eavGame_jouxKeyExchangeProb_le (setup : ℕ → PMF P.G₀.Des
       advantage_bind_jouxKeyExchangeProb_le P setup n
         (fun o => (jouxIdealKey P o.transcript).bind
           fun key => ProbComp.eval (adversary n ⟨o.transcript, key⟩))
-  have h4 := Game.advantage_four_hop_le hreal hideal
-  rw [realGame_jouxKeyExchange, idealGame_jouxKeyExchange] at h4
-  refine h4.trans_eq (NNReal.eq ?_)
-  push_cast; ring
+  rw [← realGame_jouxKeyExchange, ← idealGame_jouxKeyExchange]
+  game_trans using [hreal, le_rfl, hideal]
 
 /-- **Under Decision BDH, Joux tripartite Diffie–Hellman is passive-eavesdropper secure**: the
 fair-coin protocol `jouxKeyExchangeProb setup` satisfies `KeyExchange.EavSecure` against

@@ -13,7 +13,6 @@ public import CslibFrontier.Probability.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -535,10 +534,8 @@ theorem advantage_eavGame_dhKeyExchangeProb_le (setup : ℕ → PMF F.Desc)
       F.advantage_bind_dhKeyExchangeProb_le setup n
         (fun outcome => (F.dhIdealKey outcome.transcript).bind
           fun key => ProbComp.eval (adversary n ⟨outcome.transcript, key⟩))
-  have h4 := Game.advantage_four_hop_le hreal hideal
-  rw [F.realGame_dhKeyExchange, F.idealGame_dhKeyExchange] at h4
-  refine h4.trans_eq (NNReal.eq ?_)
-  push_cast; ring
+  rw [← F.realGame_dhKeyExchange, ← F.idealGame_dhKeyExchange]
+  game_trans using [hreal, le_rfl, hideal]
 
 /-- **Under DDH, Diffie–Hellman key exchange is secure against passive eavesdroppers**
 ([KatzLindell2020], Section 11.3, Theorem 11.3, p. 394, locator not verified; registration pending
