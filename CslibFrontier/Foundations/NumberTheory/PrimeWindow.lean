@@ -41,7 +41,7 @@ coefficient is `Nat.centralBinom_le_pow_card_primes_Ioc`, in
 `CslibFrontier/Foundations/NumberTheory/CentralBinomPrimes.lean`.
 -/
 
-@[expose] public section
+public section
 
 open Finset
 
