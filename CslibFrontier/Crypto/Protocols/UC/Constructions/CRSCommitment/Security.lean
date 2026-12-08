@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.HidingSteps
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Probability.PMF.Bind
@@ -666,7 +667,8 @@ private theorem eval_H4_eq_H3 (F : PrimeOrderGroupFamily) (desc : F.Desc)
       (∀ a' s', (a', s') ∈ (f₁ q p).support → HonestInv F desc x s C s'.1 s'.2) ∧
       (f₁ q p).bind (fun (p₁, p₂) => (honestRelate F desc x s p₂).map (p₁, ·)) =
         (honestRelate F desc x s p).bind (f₂ q) by
-    have hsim := runWith_map_fst_simulation_of_invariant f₁ f₂ (honestRelate F desc x s)
+    have hsim := ProbOracleComp.runWith_map_fst_simulation_of_invariant f₁ f₂
+      (honestRelate F desc x s)
       (fun p => HonestInv F desc x s C p.1 p.2)
       (fun q p hp => (hstep q p hp).1) (fun q p hp => (hstep q p hp).2)
       prog (simInitHonest F desc x s, .idle) hinit

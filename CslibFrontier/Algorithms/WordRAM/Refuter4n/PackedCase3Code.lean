@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedPairCode
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Computability.WordRAM.Notation
+import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 
@@ -86,6 +87,23 @@ private theorem pairCand_lt {N p q : ℕ} (hp : p < N) (hq : q < 8 * N) :
   unfold pairCand pairCandidate
   split <;> exact ⟨by dsimp only; omega, by dsimp only; omega⟩
 
+/-- Right-shifting a packed `(member, bias)` word recovers the member. -/
+private theorem encodeBias_shiftRight_one (x : ℕ) (b : Bool) : (2 * x + b.toNat) >>> 1 = x := by
+  rw [← Nat.bit_val, Nat.bit_shiftRight_one]
+
+/-- Masking a packed `(member, bias)` word with `1` recovers the bias bit. -/
+private theorem encodeBias_and_one (x : ℕ) (b : Bool) : (2 * x + b.toNat) &&& 1 = b.toNat := by
+  rw [← Nat.bit_val, Nat.and_one_is_mod, Nat.bit_mod_two]
+
+/-- Complemented XOR of two bias bits, matching `!(a ^^ b)` in `pPartnersShareChildStep`. -/
+private theorem xor_bias_toNat (a b : Bool) : (a.toNat ^^^ b.toNat) ^^^ 1 = (!(a ^^ b)).toNat := by
+  cases a <;> cases b <;> rfl
+
+/-- Shared word-width and bit-bound hypotheses for the bias-XOR step in `c3Eqn` and `c3Br3`. -/
+private theorem c3BiasBounds (fb sb : Bool) {w N : ℕ} (hw : N + 2 ≤ w) :
+    Fits w (N + 2) ∧ fb.toNat ≤ 1 ∧ sb.toNat ≤ 1 ∧ (!(fb ^^ sb)).toNat ≤ 1 :=
+  ⟨(fits_self w).of_le hw, Bool.toNat_le _, Bool.toNat_le _, Bool.toNat_le _⟩
+
 open Reg in
 /-- `rowPhi` of the row `Reg.argD`, with the indicators `kLa`, `kRa` of the arguments equal to
 the first member, at the values `a`, `b`, into `o`. -/
@@ -135,23 +153,24 @@ private theorem exec_c3Prep {w N f s : ℕ} {fb sb : Bool} {r : GateRow} (z : Da
       z'.regs kRa = (decide (r.right = f + 2)).toNat ∧
       ∀ i : Fin 32, 14 ≤ i.val → z'.regs i = z.regs i := by
   have hNw : Fits w (N + 2) := (fits_self w).of_le hw
-  have hfb := Bool.toNat_le fb; have hsb := Bool.toNat_le sb; have hns := Bool.toNat_le (!sb)
-  have hd₁ : (2 * f + fb.toNat) >>> 1 = f := by rw [← Nat.bit_val, Nat.bit_shiftRight_one]
-  have hd₂ : (2 * s + sb.toNat) >>> 1 = s := by rw [← Nat.bit_val, Nat.bit_shiftRight_one]
-  have hm₁ : (2 * f + fb.toNat) &&& 1 = fb.toNat := by
-    rw [← Nat.bit_val, Nat.and_one_is_mod, Nat.bit_mod_two]
-  have hm₂ : (2 * s + sb.toNat) &&& 1 = sb.toNat := by
-    rw [← Nat.bit_val, Nat.and_one_is_mod, Nat.bit_mod_two]
-  have hn : sb.toNat ^^^ 1 = (!sb).toNat := Bool.toNat_xor_one sb
-  by_cases el : r.left = f + 2 <;> by_cases er : r.right = f + 2 <;>
-    simp only [el, er, eq_self, decide_true, decide_false, Bool.toNat_true,
-      Bool.toNat_false] <;>
-    refine WP.exists_execWithin ?_ <;>
-    unfold c3Prep <;>
-    wram_exec [h₁, h₂, hl, hr, hd₁, hd₂, hm₁, hm₂, hn, el, er] <;>
-    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-      by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-      fun i hi => by fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+  have hfb := Bool.toNat_le fb
+  have hsb := Bool.toNat_le sb
+  have hns := Bool.toNat_le (!sb)
+  obtain ⟨z', he, h0, h1', hF, hFB, hS, hSB, hNS, hLa, hRa⟩ :
+      ∃ z', ExecWithin w c3Prep z z' 15 ∧ z'.regs kZ = 0 ∧ z'.regs kO = 1 ∧
+        z'.regs kF = f ∧ z'.regs kFB = fb.toNat ∧ z'.regs kS = s ∧ z'.regs kSB = sb.toNat ∧
+        z'.regs kNS = (!sb).toNat ∧ z'.regs kLa = (decide (r.left = f + 2)).toNat ∧
+        z'.regs kRa = (decide (r.right = f + 2)).toNat := by
+    by_cases el : r.left = f + 2 <;> by_cases er : r.right = f + 2 <;>
+      simp only [el, er, eq_self, decide_true, decide_false, Bool.toNat_true, Bool.toNat_false] <;>
+      refine WP.exists_execWithin ?_ <;>
+      unfold c3Prep <;>
+      wram_exec [h₁, h₂, hl, hr, encodeBias_shiftRight_one, encodeBias_and_one,
+        Bool.toNat_xor_one, el, er] <;>
+      exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
+        by wram_simp, by wram_simp, by wram_simp⟩
+  exact ⟨z', he, he.mem_eq (by decide), h0, h1', hF, hFB, hS, hSB, hNS, hLa, hRa,
+    fun i hi => he.regs_eq (Code.preserves_of_writeEnd (by decide) hi)⟩
 
 open Reg in
 /-- Fix `Reg.passVar` to the literal `Reg.argB`, `Reg.argC` (`restrictCode`), then delete the gate
@@ -197,21 +216,47 @@ open Reg in
 private def c3Fix (m mb : Fin 32) : Code .standard 32 :=
   ram[ tmp₂ ← kV1; passVar ← m; argB ← mb; argC ← kZ ]
 
-private theorem exec_c3Fix {w V M B : ℕ} (m mb : Fin 32)
-    (hmb : m = kF ∧ mb = kFB ∨ m = kS ∧ mb = kSB) (z : Data 32) (hv : z.regs kV1 = V)
-    (hm : z.regs m = M) (hb : z.regs mb = B) (hz : z.regs kZ = 0) :
-    ∃ y, ExecWithin w (c3Fix m mb) z y 4 ∧ y.mem = z.mem ∧ y.regs Reg.tmp₂ = V ∧
-      y.regs Reg.passVar = M ∧ y.regs Reg.argB = B ∧ y.regs Reg.argC = 0 ∧
-      ∀ i : Fin 32, i ≠ Reg.tmp₂ → i ≠ Reg.passVar → i ≠ Reg.argB → i ≠ Reg.argC →
-        y.regs i = z.regs i := by
-  rcases hmb with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
-    refine WP.exists_execWithin ?_ <;>
-    unfold c3Fix <;>
-    wram_exec [hv, hm, hb, hz] <;>
-    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-      fun i h₁ h₂ h₃ h₄ => by
-        fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ |
-          exact absurd rfl h₃ | exact absurd rfl h₄ | wram_simp⟩
+/-- Postcondition shared by the Case 3 branch specifications: `Stored` image, preserved layout
+registers, and memory frame outside `[L.base, L.pairAddr k 0)`. -/
+private abbrev C3Post (L : Layout) (P' : PackedState) (k : ℕ) (mem₀ : ℕ → ℕ) (y : Data 32) : Prop :=
+  Stored L P' y.mem ∧ y.regs Reg.base = L.base ∧ y.regs Reg.argN = L.N ∧ y.regs Reg.numE = L.E ∧
+    y.regs Reg.numIn = L.n ∧ ∀ c, (c < L.base ∨ L.pairAddr k 0 ≤ c) → y.mem c = mem₀ c
+
+/-- Shared execution of `c3Br1` (`kF, kFB`) and `c3Br2` (`kS, kSB`): evaluate `rowPhi r f fb sb`,
+fix member `m` to its bias `mb`, and run `c3Tail`. -/
+private theorem exec_c3FixBranch {w b N E n G f M : ℕ} {fb sb MB : Bool} {r : GateRow}
+    {P : PackedState} {mem₀ : ℕ → ℕ} (m mb : Fin 32)
+    (hmb : m = kF ∧ mb = kFB ∨ m = kS ∧ mb = kSB) (z : Data 32)
+    (hmem : z.mem = mem₀) (hb : z.regs Reg.base = b) (hN : z.regs Reg.argN = N)
+    (hE : z.regs Reg.numE = E) (hn : z.regs Reg.numIn = n) (hG : z.regs Reg.argQ = G)
+    (hD : z.regs Reg.argD = r.tt) (hZ : z.regs kZ = 0) (hO : z.regs kO = 1)
+    (hFB : z.regs kFB = fb.toNat) (hSB : z.regs kSB = sb.toNat)
+    (hLa : z.regs kLa = (decide (r.left = f + 2)).toNat)
+    (hRa : z.regs kRa = (decide (r.right = f + 2)).toNat)
+    (hm : z.regs m = M) (hmb_r : z.regs mb = MB.toNat)
+    (hMN : M < N) (hGN : G < N) (hft : Fits w r.tt) (h4 : 4 ≤ w) (hw : N + 2 ≤ w)
+    (haddr : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length))
+    (hI : Stored ⟨b, N, E, n⟩ P mem₀) (hP : CodeOK N E n P) :
+    ∃ y, ExecWithin w (.seq (phiCode kFB kSB kV1) (.seq (c3Fix m mb) c3Tail)) z y
+        (74 * N + 28 * E + 14 * n + 20 * P.pairs.length + 169) ∧
+      C3Post ⟨b, N, E, n⟩
+        ((P.restrictAvoid N M MB.toNat 0).deleteGate N G (rowPhi r f fb sb).toNat 0)
+        P.pairs.length mem₀ y := by
+  subst hmem
+  have hMB : MB.toNat < N + 2 := (Bool.toNat_le _).trans_lt (by omega)
+  have hrc : (rowPhi r f fb sb).toNat ≤ 1 := Bool.toNat_le _
+  refine WP.exists_execWithin ?_
+  wram_call (exec_phiCode (t := f) (r := r) (A := fb) (B := sb) kFB kSB kV1) [hft]
+    with z₁ ⟨m₁, v₁, r₁⟩
+  rcases hmb with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> (
+    wram_exec * [c3Fix]
+    wram_call (exec_c3Tail (b := b) (N := N) (E := E) (n := n) (P := P) (xv := M)
+        (la := MB.toNat) (ln := 0)) [hMN, hMB, hrc, haddr, hI, hP]
+      with y ⟨Iy, ry, my⟩
+    exact ⟨by omega, Iy, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
+      fun c hc => by
+        dsimp only [Layout.pairAddr, Nat.add_zero] at hc
+        mem_frame⟩)
 
 /-- The three outcomes of `pPartnersShareChildStep` for the gate `Reg.argQ`: the constant into
 `Reg.tmp₂` and the literal of the fixed member into `Reg.passVar`, `Reg.argB`, `Reg.argC`. -/
@@ -261,6 +306,105 @@ records. -/
 @[expose] def partnersShareChildTime (N E n k : ℕ) : ℕ :=
   8 * N * (12 * k + 32) + 61 * (N + E) + 102 * N + 28 * E + 14 * n + 20 * k + 320
 
+private theorem exec_c3Eqn {w b N E n p e : ℕ} {pr : ZeroPair} {P : PackedState} {mem₀ : ℕ → ℕ}
+    (z : Data 32) (hmem : z.mem = mem₀) (hb : z.regs Reg.base = b) (hN : z.regs Reg.argN = N)
+    (hE : z.regs Reg.numE = E) (hn : z.regs Reg.numIn = n) (hC : z.regs Reg.argC = N + e)
+    (hpf : z.regs Reg.pairFst = (pairCode pr).1) (hps : z.regs Reg.pairSnd = (pairCode pr).2)
+    (hfN : pr.fst < N) (hsN : pr.snd < N) (hmH : (.inr e : ℕ ⊕ ℕ) ∈ pGetChildren N E p P)
+    (h4 : 4 ≤ w) (hw : N + 2 ≤ w)
+    (haddrR : Fits w (Layout.pairAddr ⟨b, N, E, n⟩ P.pairs.length 0))
+    (haddrL : Fits w (Layout.phiAddr ⟨b, N, E, n⟩ 0))
+    (hI : Stored ⟨b, N, E, n⟩ P mem₀) (hP : CodeOK N E n P) :
+    ∃ y, ExecWithin w c3Eqn z y
+        (deleteConstraintTime N E + 37 * N + 14 * E + 14 * n + 20 * P.pairs.length + 103) ∧
+      C3Post ⟨b, N, E, n⟩ (pPartnersShareChildStep N pr P (.inr e)) P.pairs.length mem₀ y := by
+  subst hmem
+  obtain ⟨hNw, hfb, hsb, hnx⟩ := c3BiasBounds pr.fstBias pr.sndBias hw
+  have haddrR' : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length) := by
+    simpa only [Layout.pairAddr, Nat.add_zero] using haddrR
+  refine WP.exists_execWithin ?_
+  wram_exec * [c3Eqn, pairCode, encodeBias_shiftRight_one, encodeBias_and_one, xor_bias_toNat]
+  wram_call (exec_restrictCode_of_codeOK (L := ⟨b, N, E, n⟩)) [haddrR, hI, hP, hnx]
+    with x₇ ⟨I₇, r₇, f₇⟩
+  dsimp only [Set.EqOn, Layout.pairAddr, Nat.add_zero] at r₇ f₇
+  have hP₇ := hP.restrictAvoid hfN (by omega : pr.snd + 2 < N + 2) hnx
+  wram_call (exec_deleteConstraintCode_of_mem (L := ⟨b, N, E, n⟩) (hm := hmH))
+      [haddrL, I₇, hP₇, show childCode N (.inr e) = N + e from rfl]
+    with y ⟨Iy, _, ry, my⟩
+  dsimp only [Layout.phiAddr, Nat.add_zero] at my
+  exact ⟨by omega, Iy, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
+    fun c hc => by
+      dsimp only [Layout.pairAddr, Nat.add_zero] at hc
+      mem_frame⟩
+
+private theorem exec_c3Gate {w b N E n G : ℕ} {pr : ZeroPair} {P : PackedState} {mem₀ : ℕ → ℕ}
+    (z : Data 32) (hmem : z.mem = mem₀) (hb : z.regs Reg.base = b) (hN : z.regs Reg.argN = N)
+    (hE : z.regs Reg.numE = E) (hn : z.regs Reg.numIn = n) (hC : z.regs Reg.argC = G)
+    (hpf : z.regs Reg.pairFst = (pairCode pr).1) (hps : z.regs Reg.pairSnd = (pairCode pr).2)
+    (hfN : pr.fst < N) (hsN : pr.snd < N) (hGN : G < N) (h4 : 4 ≤ w) (hw : N + 2 ≤ w)
+    (haddrG : Fits w (Layout.eqnAddr ⟨b, N, E, n⟩ 0))
+    (haddrT : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length))
+    (hI : Stored ⟨b, N, E, n⟩ P mem₀) (hP : CodeOK N E n P) :
+    ∃ y, ExecWithin w c3Gate z y (74 * N + 28 * E + 14 * n + 20 * P.pairs.length + 240) ∧
+      C3Post ⟨b, N, E, n⟩ (pPartnersShareChildStep N pr P (.inl G)) P.pairs.length mem₀ y := by
+  subst hmem
+  rcases pr with ⟨f, fb, s, sb⟩
+  obtain ⟨r, hr⟩ : ∃ r, P.gateRows.getD G ⟨0, 0, 0⟩ = r := ⟨_, rfl⟩
+  have hrow : RowLt N r := hr ▸ hP.rowLt_getD G
+  have hft : Fits w r.tt := Fits.mono (w := 4) hrow.1 h4
+  refine WP.exists_execWithin ?_
+  wram_exec * [c3Gate]
+  wram_call (exec_gateRowLoadCode (L := ⟨b, N, E, n⟩) (r := r))
+      [haddrG, hI, hP.gateRows_length, hr, hrow]
+    with x₇ ⟨m₇, t₇, l₇, r₇', -, k₇⟩
+  wram_call (exec_c3Prep (N := N) (r := r) (f := f) (s := s) (fb := fb) (sb := sb))
+      [show pairCode ⟨f, fb, s, sb⟩ = (2 * f + fb.toNat, 2 * s + sb.toNat) from rfl, hfN, hsN]
+    with x₈ ⟨m₈, z₈, o₈, f₈, fb₈, s₈, sb₈, ns₈, la₈, ra₈, k₈⟩
+  wram_call (exec_phiCode (t := f) (r := r) (A := fb) (B := false) kFB kZ kV1) [hft]
+    with x₉ ⟨m₉, v₉, r₉⟩
+  wram_call (exec_phiCode (t := f) (r := r) (A := fb) (B := true) kFB kO kV2) [hft]
+    with x₁₀ ⟨m₁₀, v₁₀, r₁₀⟩
+  by_cases hd₁ : rowPhi r f fb false = rowPhi r f fb true
+  · wram_exec * [hd₁]
+    unfold c3Br1
+    wram_call (exec_c3FixBranch (b := b) (N := N) (E := E) (n := n) (G := G) (f := f) (M := f)
+        (fb := fb) (sb := sb) (MB := fb) (r := r) (P := P) (mem₀ := z.mem) kF kFB (.inl ⟨rfl, rfl⟩))
+        [show x₁₀.mem = z.mem by mem_frame, hfN, hGN, hft, haddrT, hI, hP] with y hy
+    simp only [pPartnersShareChildStep, hr, hd₁, ↓reduceIte]
+    exact ⟨by omega, hy⟩
+  · have hne₁ : (rowPhi r f fb false).toNat ≠ (rowPhi r f fb true).toNat :=
+      fun h => hd₁ (Bool.toNat_inj.1 h)
+    wram_exec * [hne₁]
+    wram_call (exec_phiCode (t := f) (r := r) (A := false) (B := sb) kZ kSB kV1) [hft]
+      with x₁₁ ⟨m₁₁, v₁₁, r₁₁⟩
+    wram_call (exec_phiCode (t := f) (r := r) (A := true) (B := sb) kO kSB kV2) [hft]
+      with x₁₂ ⟨m₁₂, v₁₂, r₁₂⟩
+    by_cases hd₂ : rowPhi r f false sb = rowPhi r f true sb
+    · wram_exec * [hd₂]
+      unfold c3Br2
+      wram_call (exec_c3FixBranch (b := b) (N := N) (E := E) (n := n) (G := G) (f := f) (M := s)
+          (fb := fb) (sb := sb) (MB := sb) (r := r) (P := P) (mem₀ := z.mem) kS kSB
+          (.inr ⟨rfl, rfl⟩))
+          [show x₁₂.mem = z.mem by mem_frame, hsN, hGN, hft, haddrT, hI, hP] with y hy
+      simp only [pPartnersShareChildStep, hr, hd₁, hd₂, ↓reduceIte]
+      exact ⟨by omega, hy⟩
+    · have hne₂ : (rowPhi r f false sb).toNat ≠ (rowPhi r f true sb).toNat :=
+        fun h => hd₂ (Bool.toNat_inj.1 h)
+      wram_exec * [c3Br3, hne₂]
+      wram_call (exec_phiCode (t := f) (r := r) (A := fb) (B := !sb) kFB kNS kV1) [hft]
+        with x₁₃ ⟨m₁₃, v₁₃, r₁₃⟩
+      obtain ⟨hNw, hfb1, hsb1, hnx⟩ := c3BiasBounds fb sb hw
+      have hrc := Bool.toNat_le (rowPhi r f fb (!sb))
+      wram_exec * [xor_bias_toNat]
+      wram_call (exec_c3Tail (b := b) (N := N) (E := E) (n := n) (P := P))
+          [hfN, hnx, hrc, haddrT, hI, hP]
+        with y ⟨Iy, ry, my⟩
+      simp only [pPartnersShareChildStep, hr, hd₁, hd₂, ↓reduceIte]
+      exact ⟨by omega, Iy, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
+        fun c hc => by
+          dsimp only [Layout.pairAddr, Nat.add_zero] at hc
+          mem_frame⟩
+
 /-- **The step `.partnersShareChild p` on the memory image.** With the base address `L.base`, the
 name bound `L.N`, the numbers `L.E` and `L.n` of equation words and parameter rows and a parameter
 `p < L.N` in `Reg.base`, `Reg.argN`, `Reg.numE`, `Reg.numIn` and `Reg.passVar`, for the image of `P`
@@ -309,153 +453,33 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
         by regs_frame, by regs_frame, by regs_frame, by regs_frame, by mem_frame⟩
     have hmH : H ∈ pGetChildren N E p P := by rw [hLp]; simp
     have hlH := childCode_lt hmH
+    have hpd : pApplyStep N E P (.partnersShareChild p) =
+        pPartnersShareChildStep N (pairCand p Q) P H := by
+      simp only [pApplyStep, pPartnersShareChild, hpf, hLp]
     cases H with
     | inr e =>
-      have heE : e < E := by change N + e < N + E at hlH; omega
-      have hNw : Fits w (N + 2) := (fits_self w).of_le hw
-      have hfb := Bool.toNat_le (pairCand p Q).fstBias
-      have hsb := Bool.toNat_le (pairCand p Q).sndBias
-      have hln : ((pairCand p Q).fstBias.toNat ^^^ (pairCand p Q).sndBias.toNat) ^^^ 1 =
-          (!((pairCand p Q).fstBias ^^ (pairCand p Q).sndBias)).toNat := by
-        rw [Bool.toNat_xor_toNat_xor_one]
-        cases (pairCand p Q).fstBias <;> cases (pairCand p Q).sndBias <;> rfl
-      have hnx := Bool.toNat_le (!((pairCand p Q).fstBias ^^ (pairCand p Q).sndBias))
-      have hd₁ : (pairCode (pairCand p Q)).1 >>> 1 = (pairCand p Q).fst := by
-        simp only [pairCode]; rw [← Nat.bit_val, Nat.bit_shiftRight_one]
-      have hd₂ : (pairCode (pairCand p Q)).2 >>> 1 = (pairCand p Q).snd := by
-        simp only [pairCode]; rw [← Nat.bit_val, Nat.bit_shiftRight_one]
-      have hm₁ : (pairCode (pairCand p Q)).1 &&& 1 = (pairCand p Q).fstBias.toNat := by
-        simp only [pairCode]; rw [← Nat.bit_val, Nat.and_one_is_mod, Nat.bit_mod_two]
-      have hm₂ : (pairCode (pairCand p Q)).2 &&& 1 = (pairCand p Q).sndBias.toNat := by
-        simp only [pairCode]; rw [← Nat.bit_val, Nat.and_one_is_mod, Nat.bit_mod_two]
-      wram_exec * [c3Eqn, hLp, List.map_cons, List.head?_cons, Option.getD_some,
-        show childCode N (.inr e) = N + e from rfl,
-        hd₁, hd₂, hm₁, hm₂, hln, show N + e ≠ N + E by omega, show ¬ N + e < N by omega]
-      wram_call (exec_restrictCode_of_codeOK (L := ⟨b, N, E, n⟩)) [haddrR, hI, hP, hnx]
-        with x₇ ⟨I₇, r₇, f₇⟩
-      dsimp only [Set.EqOn, Layout.pairAddr, Nat.add_zero] at r₇ f₇
-      have hP₇ := hP.restrictAvoid hfN (by omega : (pairCand p Q).snd + 2 < N + 2) hnx
-      wram_call (exec_deleteConstraintCode_of_mem (L := ⟨b, N, E, n⟩) (hm := hmH))
-          [haddrL, I₇, hP₇, show childCode N (.inr e) = N + e from rfl]
-        with y ⟨Iy, _, ry, my⟩
-      dsimp only [Layout.phiAddr, Nat.add_zero] at my
-      have hpd : pApplyStep N E P (.partnersShareChild p) = pDeleteConstraint N
-          (P.restrictAvoid N (pairCand p Q).fst ((pairCand p Q).snd + 2)
-            (!((pairCand p Q).fstBias ^^ (pairCand p Q).sndBias)).toNat) (.inr e) := by
-        simp only [pApplyStep, pPartnersShareChild, hpf, hLp, pPartnersShareChildStep]
+      have hc₄ : x₄.regs Reg.argC = N + e := by
+        simp only [c₄, hLp, List.map_cons, List.head?_cons, Option.getD_some]; rfl
+      wram_exec * [hc₄, show N + e ≠ N + E by change N + e < N + E at hlH; omega,
+        show ¬ N + e < N by omega]
+      wram_call (exec_c3Eqn (b := b) (N := N) (E := E) (n := n) (p := p) (e := e)
+          (pr := pairCand p Q) (P := P) (mem₀ := x.mem))
+          [show x₄.mem = x.mem by mem_frame, hc₄, hfN, hsN, hmH, haddrR, haddrL, hI, hP]
+        with y hy
+      rw [hpd]
       exact ⟨by dsimp only [partnersShareChildTime, deleteConstraintTime, pDeleteEqnTime]; omega,
-        by rw [hpd]; exact Iy,
-        by regs_frame, by regs_frame, by regs_frame, by regs_frame, by mem_frame⟩
+        hy⟩
     | inl G =>
       have hGN : G < N := lt_of_child_inl hmH
-      obtain ⟨r, hr⟩ : ∃ r, P.gateRows.getD G ⟨0, 0, 0⟩ = r := ⟨_, rfl⟩
-      have hrow : RowLt N r := hr ▸ hP.rowLt_getD G
-      have hft : Fits w r.tt := Fits.mono (w := 4) hrow.1 h4
-      set f := (pairCand p Q).fst; set s := (pairCand p Q).snd
-      set fb := (pairCand p Q).fstBias; set sb := (pairCand p Q).sndBias
-      have hpc : pairCode (pairCand p Q) = (2 * f + fb.toNat, 2 * s + sb.toNat) := rfl
-      wram_exec * [c3Gate, hLp, List.map_cons, List.head?_cons, Option.getD_some,
-        show childCode N (.inl G) = G from rfl, show G ≠ N + E by omega]
-      wram_call (exec_gateRowLoadCode (L := ⟨b, N, E, n⟩) (r := r))
-          [haddrG, hI, hP.gateRows_length, hr, hrow]
-        with x₇ ⟨m₇, t₇, l₇, r₇', -, k₇⟩
-      wram_call (exec_c3Prep (N := N) (r := r) (f := f) (s := s) (fb := fb) (sb := sb))
-          [hpc, hfN, hsN]
-        with x₈ ⟨m₈, z₈, o₈, f₈, fb₈, s₈, sb₈, ns₈, la₈, ra₈, k₈⟩
-      wram_call (exec_phiCode (t := f) (r := r) (A := fb) (B := false) kFB kZ kV1) [hft]
-        with x₉ ⟨m₉, v₉, r₉⟩
-      wram_call (exec_phiCode (t := f) (r := r) (A := fb) (B := true) kFB kO kV2) [hft]
-        with x₁₀ ⟨m₁₀, v₁₀, r₁₀⟩
-      have hpd₀ : pApplyStep N E P (.partnersShareChild p) =
-          pPartnersShareChildStep N (pairCand p Q) P (.inl G) := by
-        simp only [pApplyStep, pPartnersShareChild, hpf, hLp]
+      have hc₄ : x₄.regs Reg.argC = G := by
+        simp only [c₄, hLp, List.map_cons, List.head?_cons, Option.getD_some]; rfl
       have haddrT : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length) := haddr.of_le (by omega)
-      -- Shared `c3Br1` / `c3Br2` execution: fix member `m` (`kF` or `kS`) to its bias `mb`
-      have hfix : ∀ (m mb : Fin 32) (M : ℕ) (MB : Bool),
-          (m = kF ∧ mb = kFB ∧ M = f ∧ MB = fb ∨ m = kS ∧ mb = kSB ∧ M = s ∧ MB = sb) →
-          ∀ (z : Data 32), z.mem = x.mem → z.regs Reg.base = b → z.regs Reg.argN = N →
-          z.regs Reg.numE = E → z.regs Reg.numIn = n → z.regs Reg.argQ = G →
-          z.regs Reg.argD = r.tt → z.regs kZ = 0 → z.regs kO = 1 → z.regs kFB = fb.toNat →
-          z.regs kSB = sb.toNat → z.regs kLa = (decide (r.left = f + 2)).toNat →
-          z.regs kRa = (decide (r.right = f + 2)).toNat →
-          z.regs m = M → z.regs mb = MB.toNat →
-          WP w (.seq (phiCode kFB kSB kV1) (.seq (c3Fix m mb) c3Tail)) z fun y T =>
-            T ≤ 74 * N + 28 * E + 14 * n + 20 * P.pairs.length + 169 ∧
-            Stored ⟨b, N, E, n⟩
-              ((P.restrictAvoid N M MB.toNat 0).deleteGate N G (rowPhi r f fb sb).toNat 0) y.mem ∧
-            y.regs Reg.base = b ∧ y.regs Reg.argN = N ∧ y.regs Reg.numE = E ∧
-            y.regs Reg.numIn = n ∧
-            ∀ c', (c' < b ∨ b + 5 + 3 * N + E + n + 2 * P.pairs.length ≤ c') →
-              y.mem c' = x.mem c' := by
-        intro m mb M MB hm z hm_mem hbz hNz hEz hnz hGz hDz hZz hOz hFBz hSBz hLaz hRaz hmz hmbz
-        wram_call (exec_phiCode (t := f) (r := r) (A := fb) (B := sb) kFB kSB kV1) [hft]
-          with z₁ ⟨m₁, v₁, r₁⟩
-        wram_call (exec_c3Fix (w := w) (M := M) (B := MB.toNat) m mb
-            (hm.imp (fun h => ⟨h.1, h.2.1⟩) (fun h => ⟨h.1, h.2.1⟩)) z₁ v₁
-            (by rcases hm with ⟨rfl, -, rfl, -⟩ | ⟨rfl, -, rfl, -⟩ <;> regs_frame)
-            (by rcases hm with ⟨-, rfl, -, rfl⟩ | ⟨-, rfl, -, rfl⟩ <;> regs_frame) (by regs_frame))
-          with z₂ ⟨m₂, c₂, p₂, b₂, a₂, r₂⟩
-        have hMN : M < N := by rcases hm with ⟨-, -, rfl, -⟩ | ⟨-, -, rfl, -⟩; exacts [hfN, hsN]
-        have hMB : MB.toNat < N + 2 := (Bool.toNat_le _).trans_lt (by omega)
-        have hrc : (rowPhi r f fb sb).toNat ≤ 1 := Bool.toNat_le _
-        wram_call (exec_c3Tail (b := b) (N := N) (E := E) (n := n) (P := P) (xv := M)
-            (la := MB.toNat) (ln := 0)) [hMN, hMB, hrc, haddrT, hI, hP]
-          with y ⟨Iy, ry, my⟩
-        exact ⟨by omega, Iy, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-          by mem_frame⟩
-      by_cases hd₁ : rowPhi r f fb false = rowPhi r f fb true
-      · wram_exec * [hd₁]
-        unfold c3Br1
-        wram_call (hfix kF kFB f fb (.inl ⟨rfl, rfl, rfl, rfl⟩))
-            [show x₁₀.mem = x.mem by mem_frame] with y T ⟨hT, Iy, hy⟩
-        have hpd : pApplyStep N E P (.partnersShareChild p) =
-            (P.restrictAvoid N f fb.toNat 0).deleteGate N G (rowPhi r f fb sb).toNat 0 := by
-          rw [hpd₀]; dsimp only [pPartnersShareChildStep]; rw [hr]; change
-            (if rowPhi r f fb false = rowPhi r f fb true then _ else _) = _
-          simp only [hd₁, ↓reduceIte]; rfl
-        exact ⟨by dsimp only [partnersShareChildTime]; omega, by rw [hpd]; exact Iy, hy⟩
-      · have hne₁ : (rowPhi r f fb false).toNat ≠ (rowPhi r f fb true).toNat :=
-          fun h => hd₁ (Bool.toNat_inj.1 h)
-        wram_exec * [hne₁]
-        wram_call (exec_phiCode (t := f) (r := r) (A := false) (B := sb) kZ kSB kV1) [hft]
-          with x₁₁ ⟨m₁₁, v₁₁, r₁₁⟩
-        wram_call (exec_phiCode (t := f) (r := r) (A := true) (B := sb) kO kSB kV2) [hft]
-          with x₁₂ ⟨m₁₂, v₁₂, r₁₂⟩
-        by_cases hd₂ : rowPhi r f false sb = rowPhi r f true sb
-        · wram_exec * [hd₂]
-          unfold c3Br2
-          wram_call (hfix kS kSB s sb (.inr ⟨rfl, rfl, rfl, rfl⟩))
-              [show x₁₂.mem = x.mem by mem_frame] with y T ⟨hT, Iy, hy⟩
-          have hpd : pApplyStep N E P (.partnersShareChild p) =
-              (P.restrictAvoid N s sb.toNat 0).deleteGate N G (rowPhi r f fb sb).toNat 0 := by
-            rw [hpd₀]; dsimp only [pPartnersShareChildStep]; rw [hr]; change
-              (if rowPhi r f fb false = rowPhi r f fb true then _ else
-                if rowPhi r f false sb = rowPhi r f true sb then _ else _) = _
-            simp only [hd₁, hd₂, ↓reduceIte]; rfl
-          exact ⟨by dsimp only [partnersShareChildTime]; omega, by rw [hpd]; exact Iy, hy⟩
-        · have hne₂ : (rowPhi r f false sb).toNat ≠ (rowPhi r f true sb).toNat :=
-            fun h => hd₂ (Bool.toNat_inj.1 h)
-          wram_exec * [c3Br3, hne₂]
-          wram_call (exec_phiCode (t := f) (r := r) (A := fb) (B := !sb) kFB kNS kV1) [hft]
-            with x₁₃ ⟨m₁₃, v₁₃, r₁₃⟩
-          have hNw : Fits w (N + 2) := (fits_self w).of_le hw
-          have hfb1 := Bool.toNat_le fb; have hsb1 := Bool.toNat_le sb
-          have hnx := Bool.toNat_le (!(fb ^^ sb))
-          have hrc := Bool.toNat_le (rowPhi r f fb (!sb))
-          have hln : (fb.toNat ^^^ sb.toNat) ^^^ 1 = (!(fb ^^ sb)).toNat := by
-            rw [Bool.toNat_xor_toNat_xor_one]; cases fb <;> cases sb <;> rfl
-          wram_exec * [hln]
-          wram_call (exec_c3Tail (b := b) (N := N) (E := E) (n := n) (P := P))
-              [hfN, hnx, hrc, haddrT, hI, hP]
-            with y ⟨Iy, ry, my⟩
-          have hpd : pApplyStep N E P (.partnersShareChild p) =
-              (P.restrictAvoid N f (s + 2) (!(fb ^^ sb)).toNat).deleteGate N G
-                (rowPhi r f fb (!sb)).toNat 0 := by
-            rw [hpd₀]; dsimp only [pPartnersShareChildStep]; rw [hr]; change
-              (if rowPhi r f fb false = rowPhi r f fb true then _ else
-                if rowPhi r f false sb = rowPhi r f true sb then _ else _) = _
-            simp only [hd₁, hd₂, ↓reduceIte]; rfl
-          exact ⟨by dsimp only [partnersShareChildTime]; omega, by rw [hpd]; exact Iy,
-            by regs_frame, by regs_frame, by regs_frame, by regs_frame, by mem_frame⟩
+      wram_exec * [hc₄, show G ≠ N + E by omega]
+      wram_call (exec_c3Gate (b := b) (N := N) (E := E) (n := n) (G := G)
+          (pr := pairCand p Q) (P := P) (mem₀ := x.mem))
+          [show x₄.mem = x.mem by mem_frame, hc₄, hfN, hsN, hGN, haddrG, haddrT, hI, hP]
+        with y hy
+      rw [hpd]
+      exact ⟨by dsimp only [partnersShareChildTime]; omega, hy⟩
 
 end Cslib.Algorithms.WordRAM.Refuter4n

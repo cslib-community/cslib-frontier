@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Probabilistic.Parameter
+public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Computational.Encryption.SymmetricCPA
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Game.HiddenBit
@@ -18,6 +19,7 @@ public import CslibFrontier.Languages.Probabilistic.UntilBad.PlantedQuery
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
@@ -142,6 +144,10 @@ Section 5.4.1, Example 5.2 and Theorem 5.2, printed pp. 183–187) are formalize
   chosen-ciphertext adversaries.
 * `Cslib.Crypto.SymmetricCipher`: uniform symmetric cipher on `n`-bit messages, with a ciphertext
   space outside which decryption rejects.
+* `Cslib.Crypto.SymmetricCipher.decryptChecked`,
+  `Cslib.Crypto.SymmetricCipher.decryptChecked_filter_length`,
+  `Cslib.Crypto.SymmetricCipher.decryptChecked_length_eq`: length-checked decryption accepting
+  only `κ`-bit plaintexts, together with its filter idempotence and output-length invariant.
 * `Cslib.Crypto.SymmetricCipher.CiphertextLength`, `CiphertextLengthLE`: exact and bounded
   ciphertext length on `n`-bit messages under keys supported by `keyGen n`.
 * `Cslib.Crypto.SymmetricCipher.cpaGame`, `INDCPA`, `cpaOneTimeGame`, `OneTimeINDCPA`,
@@ -165,6 +171,8 @@ Section 5.4.1, Example 5.2 and Theorem 5.2, printed pp. 183–187) are formalize
 
 ## Main results
 
+* `Cslib.Crypto.SymmetricCipher.computable_decryptChecked`: polynomial-time computability of
+  length-checked decryption `SymmetricCipher.decryptChecked`.
 * `Cslib.Crypto.SymmetricCipher.exists_ciphertext_length_bound`,
   `Cslib.Crypto.SymmetricCipher.exists_ciphertext_length_bound_of_length_eq`: a native cap indexed
   by the security parameter and actual message length (including messages outside the security
@@ -301,6 +309,42 @@ theorem computableInPolyTime_decrypt_comp (E : SymmetricCipher)
     (hct : ComputableInPolyTime ct encIn encBits) :
     ComputableInPolyTime (fun a => E.decrypt (n a) (k a) (ct a)) encIn (encSilentOption encBits) :=
   E.decrypt_polyTime.comp (hn.prod (hk.prod hct))
+
+/-- Decrypt `c` under `(κ, k)` and accept only plaintexts of exact bit length `κ`. -/
+def decryptChecked (E : SymmetricCipher) (κ : ℕ) (k c : List Bool) : Option (List Bool) :=
+  (E.decrypt κ k c).filter (fun m => m.length == κ)
+
+/-- Applying the exact-length filter `(fun m => m.length == κ)` to `E.decryptChecked κ k c` is
+idempotent. -/
+theorem decryptChecked_filter_length (E : SymmetricCipher) (κ : ℕ) (k c : List Bool) :
+    (E.decryptChecked κ k c).filter (fun m => m.length == κ) = E.decryptChecked κ k c := by
+  unfold decryptChecked
+  cases E.decrypt κ k c with
+  | none => rfl
+  | some m => by_cases h : (m.length == κ) = true <;> simp [Option.filter, h]
+
+/-- Any plaintext accepted by `E.decryptChecked κ k c` has exact bit length `κ`. -/
+theorem decryptChecked_length_eq (E : SymmetricCipher) (κ : ℕ) (k c m : List Bool)
+    (hm : E.decryptChecked κ k c = some m) : m.length = κ :=
+  beq_iff_eq.mp (Option.filter_eq_some_iff.mp hm).2
+
+/-- Length-checked decryption `E.decryptChecked` is computable in polynomial time. -/
+theorem computable_decryptChecked (E : SymmetricCipher) :
+    ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => E.decryptChecked x.1 x.2.1 x.2.2)
+      (encKeyedInput encBits) (encSilentOption encBits) := by
+  have hbody : ComputableInPolyTime
+      (fun p : (ℕ × List Bool × List Bool) × List Bool =>
+        if p.2.length == p.1.1 then some p.2 else none)
+      (encProd (encProd encUnary (encProd encBits encBits)) encBits) (encSilentOption encBits) :=
+    ComputableInPolyTime.ite (by polytime)
+      ((ComputableInPolyTime.optionSome encBits).comp (by fun_prop))
+      (ComputableInPolyTime.const none)
+  exact (ComputableInPolyTime.optionElimWithInput
+    (body := fun (x : ℕ × List Bool × List Bool) (m : List Bool) =>
+      if m.length == x.1 then some m else none)
+    E.decrypt_polyTime (ComputableInPolyTime.const (none : Option (List Bool))) hbody).of_enc_eq
+    fun ⟨κ, k, c⟩ => by
+      unfold decryptChecked; cases h : E.decrypt κ k c <;> simp [h, Option.filter_some]
 
 /-! ### Adaptive Chosen-Plaintext Security (`cpaGame`, `INDCPA`) -/
 

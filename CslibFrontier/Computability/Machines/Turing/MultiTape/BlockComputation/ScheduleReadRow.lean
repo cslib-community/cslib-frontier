@@ -25,7 +25,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace MultiTapeNTM.ChoiceTable
+open MultiTapeTM MultiTapeTM.ComputableInSpace
 
 /-- Discard a binary-counted number of schedule rows using fixed-radix division. -/
 @[expose] def suffix (k : ℕ) (a : ℕ × ℕ) : ℕ :=

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
-import all CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation
 import CslibFrontier.Computability.WordRAM.CountingLoop
 
 /-!
@@ -165,7 +164,7 @@ theorem startCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin
       fun a ha hrow hvis => by
         rw [hym, Function.update_of_ne (by wram_omega), Function.update_of_ne hvis]
         exact hfr2 a hrow (by omega),
-    potential_start hT.len_table (hT.len_table ▸ hs),
+    hT.len_table ▸ potential_start (hT.len_table ▸ hs),
     fun a ha => by
       rw [hym, Function.update_of_ne (by wram_omega),
         Function.update_of_ne (by wram_omega)]
@@ -239,7 +238,7 @@ theorem pruneCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin
         { S with cand := fun a => S.cand a && decide (e.constraint (f a) = h a) } := by
       simp only [prune, hgs, hgd]
     refine ⟨by omega, hpr ▸ ⟨hS.toTableStateAt.frame (by wram_simp [hC]) rfl (candBase g)
-        (by wram_omega) fun a _ => ?_, hpr ▸ (step_prune S e).potential_le.trans hS.pot_le,
+        (by wram_omega) fun a _ => ?_, hpr ▸ (potential_prune S e).le.trans hS.pot_le,
       fun a ha => by wram_simp; exact hcand a ha, by wram_simp [hS.stack_len], hS.stack_lt,
       hS.stack_mem.frame fun a _ _ => ?_, by wram_simp [hS.comp_len], hS.comp_le, hS.comp_lt,
       hS.comp_mem.frame fun a _ _ => ?_⟩, fun a _ => hfr a (by wram_omega)⟩ <;>

@@ -34,8 +34,9 @@ example :
     let bob := chosenBobView 9 (true, false) true
     alice.forward = aliceView 9 ∧ bob.forward = bobView 9 ∧
       alice.offset = false ∧ bob.offset = false ∧
-      alice.masks = (true, true) ∧ bob.masks = (true, true) :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      alice.masks = (true, true) ∧ bob.masks = (true, true) ∧
+      recoverChosenOutput bob = false :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, recoverChosenOutput_chosenBobView 9 (true, false) true⟩
 
 -- The finite table enumerates the same ordered deal as the library's PMF API.
 example :

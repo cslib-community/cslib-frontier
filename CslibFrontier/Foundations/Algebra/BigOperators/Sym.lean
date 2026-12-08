@@ -41,7 +41,7 @@ theorem Fintype.sum_sum_ite_eq_two_nsmul_sum_sym2 {α M : Type*} [Fintype α] [D
   rw [← Fintype.sum_prod_type' (f := fun a b => if a = b then 0 else f s(a, b)),
     ← Finset.sum_fiberwise (s := univ) (g := fun p : α × α => s(p.1, p.2)), ← sum_nsmul]
   refine Finset.sum_congr rfl fun q _ => ?_
-  induction q with | h a b => ?_
+  induction q with | mk a b => ?_
   by_cases hab : a = b
   · subst hab
     rw [ite_eq_left (Sym2.mk_isDiag_iff.2 rfl), nsmul_zero]

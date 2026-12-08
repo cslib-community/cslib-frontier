@@ -18,7 +18,7 @@ import Mathlib.Tactic.NormNum.Prime
 
 The affine-plane base, recursive tower numbering, and bounded-fiber contraction give a computable
 rotation on exactly `Fin n` for every `n`. An explicit numbering of a field of size `q ≥ 256`
-gives degree `2*q^12` and spectral expansion at most `1 - 9/(400*q^16)`.
+gives degree `2*q^12` and spectral expansion at most `1 - 3/(10*q^8)`.
 
 `arithmeticExpander` instantiates the construction at `ZMod 257`, using its arithmetic equivalence
 with `Fin 257`. It performs no finite graph search or nonconstructive enumeration. The constants
@@ -81,7 +81,7 @@ theorem card_affinePlaneFamilyLabel [Fintype K] (numbering : K ≃ Fin q) :
 theorem spectralExpansion_affinePlaneFamily_le [Field K] [Fintype K]
     (numbering : K ≃ Fin q) (hq : 256 ≤ q) (n : ℕ) :
     (affinePlaneFamily numbering (by lia) n).spectralExpansion ≤
-      1 - 9 / (400 * q ^ 16) := by
+      1 - 3 / (10 * q ^ 8) := by
   have hcard : Fintype.card K = q :=
     (Fintype.card_congr numbering).trans (Fintype.card_fin q)
   have hH := spectralExpansion_affinePlaneTowerBase_le_one_div_five K (by lia)
@@ -90,7 +90,7 @@ theorem spectralExpansion_affinePlaneFamily_le [Field K] [Fintype K]
       (affinePlaneTowerBase K).spectralExpansion ^ 2 ≤ 2 / 5 := by nlinarith
   have h := spectralExpansion_zigzagTowerFamily_le (affinePlaneTowerBase K)
     (affinePlaneTowerBaseEquiv K) (affinePlaneTowerBaseNumbering numbering)
-    (Nat.one_lt_pow (by decide) (by lia)) hc (by norm_num) n
+    (Nat.one_lt_pow (by decide) (by lia)) hc n
   convert h using 1
   · rfl
   · push_cast
@@ -103,7 +103,7 @@ def arithmeticExpander (n : ℕ) : RotationMap (Fin n) (AffinePlaneFamilyLabel (
 
 /-- The concrete family has a positive spectral gap independent of `n`. -/
 theorem spectralExpansion_arithmeticExpander_le (n : ℕ) :
-    (arithmeticExpander n).spectralExpansion ≤ 1 - 9 / (400 * (257 : ℝ) ^ 16) := by
+    (arithmeticExpander n).spectralExpansion ≤ 1 - 3 / (10 * (257 : ℝ) ^ 8) := by
   have : Fact (Nat.Prime 257) := ⟨by norm_num⟩
   exact spectralExpansion_affinePlaneFamily_le (ZMod.finEquiv 257).toEquiv.symm (by decide) n
 
@@ -116,7 +116,7 @@ theorem spectralExpansion_arithmeticExpander_lt_one (n : ℕ) :
 The numbering chosen by this wrapper is noncomputable; `arithmeticExpander` itself is executable
 on `Fin n`, and an explicit equivalence allows executable transport to other representations. -/
 noncomputable def arithmeticExpanderFamily :
-    ExpanderFamily (AffinePlaneFamilyLabel (ZMod 257) 257) (1 - 9 / (400 * (257 : ℝ) ^ 16)) :=
+    ExpanderFamily (AffinePlaneFamilyLabel (ZMod 257) 257) (1 - 3 / (10 * (257 : ℝ) ^ 8)) :=
   .ofFin arithmeticExpander spectralExpansion_arithmeticExpander_le
 
 end Cslib.RotationMap

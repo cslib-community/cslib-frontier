@@ -31,10 +31,9 @@ variable {A α β : Type*} [Fintype α] [Fintype β] [Ring A] [StarRing A] [Part
   [StarOrderedRing A] [Algebra ℂ A] [StarModule ℂ A] [SelfAdjointDecompose A]
   [TopologicalSpace A] [T2Space A] [IsSemitopologicalRing A]
   [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ A]
 
 omit [Fintype α] [Fintype β] [TopologicalSpace A] [T2Space A] [IsSemitopologicalRing A]
-  [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] [NonnegSpectrumClass ℝ A] in
+  [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] in
 private theorem sum_abs_re_apply_star_mul_le {γ : Type*} [Fintype γ] (φ : AlgState A)
     (u v : γ → A) :
     (∑ i, |(φ (star (u i) * v i)).re|) ≤

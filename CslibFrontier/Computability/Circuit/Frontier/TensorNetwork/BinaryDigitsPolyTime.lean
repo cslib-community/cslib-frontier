@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryDigits
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DescribedContraction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.BigOperators.Group.List
 
 /-!
@@ -39,13 +40,10 @@ open Turing.MultiTapeTM
 theorem binaryEntry_polyTime :
     ComputableInPolyTime (fun q : List ℕ × List Bool => binaryEntry q.1 q.2)
       (encProd (encList encNat) encBits) (encList encNat) := by
-  have hindex := ComputableInPolyTime.bitsBinaryValue.comp
-    (ComputableInPolyTime.bitsReverse.comp (ComputableInPolyTime.snd (encList encNat) encBits))
-  have hentry := ComputableInPolyTime.listGetD_binary (encA := encNat)
-    (encL := encList encNat) 0 (ComputableInPolyTime.fst (encList encNat) encBits) hindex
   simpa only [binaryEntry, entry, BitString.lsbValue_eq_binaryValue_reverse,
     Function.comp_def] using
-    ComputableInPolyTime.binary_digitCoeffs.comp hentry
+    ComputableInPolyTime.binary_digitCoeffs.comp
+      (ComputableInPolyTime.listGetD_binary 0 (by polytime) (by polytime))
 
 /-- One more than the encoded length of all table entries. It is a positive uniform bound on
 every entry's bit length, and can be computed from the explicit input. -/
@@ -86,14 +84,7 @@ theorem binaryTableBound_le {G : ExplicitTensorNetwork ℕ} {M W : ℕ}
 theorem binaryTableBound_polyTime :
     ComputableInPolyTime binaryTableBound (DescribedNetwork.encDescribed (encList encNat))
       encUnary := by
-  have htables : ComputableInPolyTime
-      (fun G : ExplicitTensorNetwork ℕ => G.vertices.flatMap Prod.snd)
-      (DescribedNetwork.encDescribed (encList encNat)) (encList encNat) :=
-    ComputableInPolyTime.flatMapWithInput DescribedNetwork.vertices_polyTime
-      ((ComputableInPolyTime.snd (encList encNat) (encList encNat)).comp
-        (ComputableInPolyTime.snd _ _))
-  exact ComputableInPolyTime.unary_succ.comp
-    ((ComputableInPolyTime.encoding_length (encList encNat)).comp htables)
+  polytime [binaryTableBound]
 
 /-- Using the automatic bit bound makes the exact recovery statement unconditional. -/
 theorem evalCoeffList_truncContraction_binaryTableBound (G : ExplicitTensorNetwork ℕ) :

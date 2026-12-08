@@ -234,7 +234,7 @@ private noncomputable def installReplyCompiler (r : ℕ)
     (encHandlerState : HandlerState ↪ List Bool) :
     ClassifiedCompiler
       (fun input : PostInput r HandlerState => installReply input.1 input.2)
-      (ePostInput r encHandlerState) (eQueryResult encHandlerState) := by
+      (ePostInput r encHandlerState) (eQueryResult encHandlerState) :=
   let query := ClassifiedCompiler.inPhase .marshalling
     (NativeCompiler.first (eQueryInput r encHandlerState) (eHandlerResult encHandlerState))
   let source := (ClassifiedCompiler.inPhase .controller
@@ -269,7 +269,7 @@ private noncomputable def installReplyCompiler (r : ℕ)
       (postResultCompiler r encHandlerState))
   let present := (ClassifiedCompiler.inPhase .controller
     (NativeCompiler.optionSome (encProd eLoopState encHandlerState))).comp (advanced.pair state)
-  exact classifiedOfOutputEq present fun _ => rfl
+  classifiedOfOutputEq present fun _ => rfl
 
 /-- The deterministic retained continuation after a local handler returns. -/
 noncomputable def installReplyArtifact (external r : ℕ)
@@ -938,7 +938,7 @@ end ClosedLoop
 noncomputable def initialHandlerStateCompiler (r : ℕ)
     (encHandlerState : HandlerState ↪ List Bool) :
     NativeCompiler (initialHandlerState r)
-      (eHandlerRunInput encHandlerState) (eQueryResult encHandlerState) := by
+      (eHandlerRunInput encHandlerState) (eQueryResult encHandlerState) :=
   let runFields (i : HandlerRunInput HandlerState) := (i.source, i.handlerState)
   let sourceInput := (NativeCompiler.first eRunInput encHandlerState).ofInputEq
     (encIn := eHandlerRunInput encHandlerState) runFields fun _ => rfl
@@ -952,7 +952,7 @@ noncomputable def initialHandlerStateCompiler (r : ℕ)
           RetainedState HandlerState))
       (eHandlerRunInput encHandlerState) (eRetainedState encHandlerState) :=
     (retainedSource.pair state).ofOutputEq fun _ => rfl
-  exact ((NativeCompiler.optionSome (eRetainedState encHandlerState)).comp retained).ofOutputEq
+  ((NativeCompiler.optionSome (eRetainedState encHandlerState)).comp retained).ofOutputEq
     fun input => by
       cases hsource : initialState r input.source <;>
         simp [initialHandlerState, hsource]
@@ -961,7 +961,7 @@ noncomputable def initialHandlerStateCompiler (r : ℕ)
 noncomputable def handlerOutputCompiler [Inhabited HandlerState]
     (encHandlerState : HandlerState ↪ List Bool) :
     NativeCompiler handlerOutput (eQueryResult encHandlerState)
-      (eHandlerRunOutput encHandlerState) := by
+      (eHandlerRunOutput encHandlerState) :=
   let condition := NativeCompiler.optionIsSomeTest (eRetainedState encHandlerState)
   let retained := NativeCompiler.optionGetD default (eRetainedState encHandlerState)
   let output := ICfg.outputCompiler.comp
@@ -976,7 +976,7 @@ noncomputable def handlerOutputCompiler [Inhabited HandlerState]
   let absent := NativeCompiler.const (eQueryResult encHandlerState)
     (eHandlerRunOutput encHandlerState)
     ({ output := [], handlerState := default } : HandlerRunOutput HandlerState)
-  exact (NativeCompiler.ite condition result absent).ofOutputEq fun input => by
+  (NativeCompiler.ite condition result absent).ofOutputEq fun input => by
     cases input <;> rfl
 
 /-- Semantics after retained runtime initialization, before final-output projection. -/

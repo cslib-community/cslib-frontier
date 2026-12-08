@@ -83,8 +83,9 @@ in `P/poly` (`truthTableLanguage_setOf_lt_complexity_notMem_PPoly`) [KabanetsCai
   Razborov–Rudich distinguisher is the density of the property.
 * `Cslib.Circuits.Boolean.not_secure_truthTableGenerator`: the barrier for one input length,
   with explicit sizes and advantage.
-* `Cslib.Circuits.Boolean.not_isUseful_PPoly_of_isNatural`: the keyed-family step in the
-  natural proofs barrier for `P/poly`.
+* `Cslib.Circuits.Boolean.not_isUseful_of_isNatural`,
+  `Cslib.Circuits.Boolean.not_isUseful_PPoly_of_isNatural`: the keyed-family step in the
+  natural proofs barrier for an arbitrary class `Λ` and for `P/poly`.
 * `Cslib.Circuits.Boolean.isLarge_setOf_lt_complexity`,
   `Cslib.Circuits.Boolean.isUseful_PPoly_setOf_lt_complexity`: the functions needing more than
   `2 ^ n / (5 n)` gates form a large property useful against `P/poly`.
@@ -329,6 +330,46 @@ section Family
 
 variable {Key : ℕ → Type*} [∀ n, Fintype (Key n)] [∀ n, Nonempty (Key n)]
 
+/-- The keyed-family distinguisher step in the proof of [RazborovRudich1997], generalized to an
+arbitrary language class `Λ : Set (Language Bool)`: if an exponentially secure keyed family `F`
+(`Cslib.Crypto.PRG.IsExponentiallySecure`) has every slice selection
+`Language.ofSlices (fun n => F n (k n))` in `Λ`, then no `P/poly`-natural property is useful
+against `Λ`. -/
+theorem not_isUseful_of_isNatural {Λ : Set (Language Bool)}
+    {F : ∀ n, Key n → BooleanFunction n}
+    (hF : ∀ k : ∀ n, Key n, Language.ofSlices (fun n => F n (k n)) ∈ Λ)
+    (hsecure : IsExponentiallySecure F)
+    (hC : IsNatural PPoly C) : ¬ IsUseful Λ C := by
+  intro huseful
+  classical
+  obtain ⟨D, hDC, ⟨a, ha⟩, hD⟩ := hC
+  have husefulD : IsUseful Λ D := huseful.anti le_rfl hDC
+  let k (n : ℕ) : Key n :=
+    if h : ∃ key, F n key ∈ D n then h.choose
+    else Classical.choice (inferInstance : Nonempty (Key n))
+  have hdisj : ∀ᶠ n in atTop, ∀ key, F n key ∉ D n := by
+    filter_upwards [husefulD _ (hF k)] with n hn key hmem
+    have hex : ∃ key, F n key ∈ D n := ⟨key, hmem⟩
+    rw [Language.slice_ofSlices] at hn
+    exact hn (by simpa only [k, dite_eq_left hex] using hex.choose_spec)
+  obtain ⟨b, hb⟩ := exists_complexity_truthTableTest_le hD
+  obtain ⟨n, hno, hlarge, hn1, hsec⟩ :=
+    (hdisj.and (ha.and ((eventually_ge_atTop 1).and (hsecure (a + b + 1))))).exists
+  have htest : IsCircuitTest (2 ^ ((a + b + 1) * n))
+      (fun T => PMF.pure (truthTableTest (D n) T)) :=
+    ⟨truthTableTest (D n), (hb n hn1).trans (Nat.pow_le_pow_right two_pos (by nlinarith)), rfl⟩
+  have hadv := hsec _ htest
+  rw [advantage_truthTableGenerator_truthTableTest (F n) hno] at hadv
+  have hdensity : ((2 : ℝ) ^ (a * n))⁻¹ ≤ (D n).ncard / 2 ^ 2 ^ n := by
+    rw [le_div_iff₀ (by positivity), inv_mul_le_iff₀ (by positivity)]
+    exact_mod_cast hlarge
+  have hlt : (((2 ^ ((a + b + 1) * n))⁻¹ : ℝ≥0) : ℝ) < (D n).ncard / 2 ^ 2 ^ n := by
+    refine lt_of_lt_of_le ?_ hdensity
+    rw [NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat]
+    exact (inv_lt_inv₀ (by positivity) (by positivity)).2
+      (pow_lt_pow_right₀ one_lt_two (by nlinarith))
+  exact hadv.not_gt hlt
+
 /-- The keyed-family step in the proof of [RazborovRudich1997, Theorem 4.1, equation (3),
 p. 31]. Suppose each member of the keyed family `F n` has at most `s n` gates, for a polynomially
 bounded `s`, and that the family is exponentially secure. For every `c`, eventually no
@@ -341,22 +382,10 @@ size `2 ^ (k ^ ε)` by the construction of Goldreich, Goldwasser and Micali with
 polynomial in `n`: `Cslib.Circuits.Boolean.not_isUseful_PPoly_of_isNatural_of_generator`. -/
 theorem not_isUseful_PPoly_of_isNatural {F : ∀ n, Key n → BooleanFunction n} {s : ℕ → ℕ}
     (hs : PolynomiallyBounded s) (hF : ∀ n key, complexity interpretation (single (F n key)) ≤ s n)
-    (hsecure : IsExponentiallySecure F) (hC : IsNatural PPoly C) : ¬ IsUseful PPoly C := by
-  intro huseful
-  obtain ⟨D, hDC, ⟨a, ha⟩, hD⟩ := hC
-  obtain ⟨b, hb⟩ := exists_complexity_truthTableTest_le hD
-  obtain ⟨n, hn, hlarge, hn1, hsec⟩ := ((isUseful_PPoly_iff.1 (huseful.anti le_rfl hDC) s hs).and
-    (ha.and ((eventually_ge_atTop 1).and (hsecure (a + b + 1))))).exists
-  refine not_secure_truthTableGenerator
-    ((hb n hn1).trans (Nat.pow_le_pow_right two_pos (by nlinarith))) hn (hF n) ?_ hsec
-  -- the density of `D n` is at least `2 ^ (-a n)`, more than `2 ^ (-(a + b + 1) n)`
-  have hdensity : ((2 : ℝ) ^ (a * n))⁻¹ ≤ (D n).ncard / 2 ^ 2 ^ n := by
-    rw [le_div_iff₀ (by positivity), inv_mul_le_iff₀ (by positivity)]
-    exact_mod_cast hlarge
-  refine lt_of_lt_of_le ?_ hdensity
-  rw [NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat]
-  exact (inv_lt_inv₀ (by positivity) (by positivity)).2
-    (pow_lt_pow_right₀ one_lt_two (by nlinarith))
+    (hsecure : IsExponentiallySecure F) (hC : IsNatural PPoly C) : ¬ IsUseful PPoly C :=
+  not_isUseful_of_isNatural
+    (fun k => hs.mono_of_le fun n => by rw [Language.slice_ofSlices]; exact hF n (k n))
+    hsecure hC
 
 /-! ### Hard functions -/
 

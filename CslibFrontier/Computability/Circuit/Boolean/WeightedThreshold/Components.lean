@@ -183,7 +183,7 @@ private theorem exists_gate_of_edge (h2 : ∀ j, (inputSupport p j).card ≤ 2)
     ∃ j ∈ componentGates p c, ∀ u, u ∈ inputSupport p j ↔ u ∈ e.map Subtype.val := by
   classical
   induction e using Sym2.ind with
-  | h a b =>
+  | mk a b =>
     rw [SimpleGraph.mem_edgeSet] at he
     obtain ⟨hne, j, ha, hb⟩ : (supportGraph p).Adj a.val b.val := he
     have hab : ({a.val, b.val} : Finset (Fin n)) = inputSupport p j := by
