@@ -294,7 +294,7 @@ private def searchBody : Code .standard 14 := ram[
 private theorem exec_searchBody {w : ℕ} (y : Data 14) (v : ℕ)
     (hone : y.regs rOne = 1) (hzero : y.regs rZero = 0)
     (ha : Fits w (y.regs rBase + y.regs rK)) (hk : Fits w (y.regs rK + 1))
-    (hv : y.mem (y.regs rBase + y.regs rK) = v) (hvf : Fits w v) (h1 : Fits w 1) :
+    (hv : y.mem (y.regs rBase + y.regs rK) = v) (hvf : Fits w v) :
     ∃ z, ExecWithin w searchBody y z 12 ∧ z.mem = y.mem ∧
       (∀ i : Fin 14, i.val < 6 → z.regs i = y.regs i) ∧
       z.regs rK = y.regs rK + 1 ∧
@@ -302,8 +302,6 @@ private theorem exec_searchBody {w : ℕ} (y : Data 14) (v : ℕ)
         else y.regs rPiv) ∧
       z.regs rFound = (if v.testBit (y.regs rC) = true ∧ y.regs rFound = 0 then 1
         else y.regs rFound) := by
-  have := Bool.toNat_le (v.testBit (y.regs rC))
-  have := Nat.shiftRight_le v (y.regs rC)
   refine WP.exists_execWithin ?_
   wram_exec * [searchBody, Nat.shiftRight_and_one]
   all_goals
@@ -396,8 +394,6 @@ private theorem exec_elimBody {w : ℕ} (y : Data 14) (v : ℕ)
         (elimWord (y.regs rC) (y.regs rPiv) v) ∧
       (∀ i : Fin 14, (i.val < 6 ∨ i = rPiv) → z.regs i = y.regs i) ∧
       z.regs rK = y.regs rK + 1 := by
-  have := Bool.toNat_le (v.testBit (y.regs rC))
-  have := Nat.shiftRight_le v (y.regs rC)
   refine WP.exists_execWithin ?_
   wram_exec * [elimBody, Nat.shiftRight_and_one]
   all_goals
@@ -520,13 +516,11 @@ private def checkBody : Code .standard 14 := ram[
 private theorem exec_checkBody {w : ℕ} (y : Data 14) (v : ℕ)
     (hone : y.regs rOne = 1) (hzero : y.regs rZero = 0)
     (ha : Fits w (y.regs rBase + y.regs rK)) (hk : Fits w (y.regs rK + 1))
-    (hv : y.mem (y.regs rBase + y.regs rK) = v) (hvf : Fits w v) (h1 : Fits w 1) :
+    (hv : y.mem (y.regs rBase + y.regs rK) = v) (hvf : Fits w v) :
     ∃ z, ExecWithin w checkBody y z 12 ∧ z.mem = y.mem ∧
       (∀ i : Fin 14, i.val < 6 → z.regs i = y.regs i) ∧
       z.regs rK = y.regs rK + 1 ∧
       z.regs rOk = (if v.testBit (y.regs rN) = true then 0 else y.regs rOk) := by
-  have := Bool.toNat_le (v.testBit (y.regs rN))
-  have := Nat.shiftRight_le v (y.regs rN)
   refine WP.exists_execWithin ?_
   wram_exec * [checkBody, Nat.shiftRight_and_one]
   all_goals
@@ -557,7 +551,7 @@ private theorem exec_check {w b : ℕ} (W : List ℕ) (y : Data 14)
     (by wram_simp; exact Nat.zero_le _) ⟨by wram_simp, by wram_simp; simp⟩ ?_ ?_
   · intro k hlt v m hk ⟨hzm, hok⟩
     wram_call (exec_checkBody _ (W.getD k 0) ..)
-      [hone, hzero, hbase, hk, hmfit, hzm, hmem _ hlt, hWfit _ (List.getD_mem 0 hlt), h1]
+      [hone, hzero, hbase, hk, hmfit, hzm, hmem _ hlt, hWfit _ (List.getD_mem 0 hlt)]
       with z' ⟨hm', -, hk', hok'⟩
     refine ⟨le_rfl, by wram_simp [hk', hk], hm'.trans hzm, ?_⟩
     wram_simp [hok', hok, take_succ_eq hlt, List.all_append, ← hn]

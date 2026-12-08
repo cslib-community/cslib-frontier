@@ -14,14 +14,12 @@ import CslibFrontier.Computability.MCSP.NP
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # MCSP in nondeterministic quasi-linear time
@@ -215,21 +213,13 @@ variable {s₁ : ℕ → ℕ}
 private theorem polyTime_init (hs₁ : ComputableInPolyTime s₁ encUnary encUnary) :
     ComputableInPolyTime (fun q : ℕ × List Bool => init s₁ q.1 q.2) (encProd encNat encBits)
       encState := by
-  unfold init
-  fun_prop
+  polytime [init]
 
 /-- The certificate length from the length of the table (in binary). -/
 private theorem polyTime_certLength (hs₁ : ComputableInPolyTime s₁ encUnary encUnary) :
     ComputableInPolyTime (fun n : ℕ => certLength (Nat.log 2 n) (s₁ (Nat.log 2 n))) encNat
       encUnary := by
-  have hlog := ComputableInPolyTime.binary_log_two
-  have hs := hs₁.comp hlog
-  unfold certLength
-  exact ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_add' hs
-    (ComputableInPolyTime.unary_add' hlog hs)) (ComputableInPolyTime.unary_mul' hs
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.const 3)
-        (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2)
-          (ComputableInPolyTime.unary_add' hlog hs))))
+  polytime [certLength]
 
 /-- The bound on the states of the stream of the verifier. -/
 private def stateBound (q : State × List Bool) : ℕ :=

@@ -675,9 +675,7 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
     | none => simp
     | some e =>
       have hmem := length_le_encList_of_mem (encProd encBits encBits) (List.mem_of_getElem? hget)
-      simp only [encProd_apply, encBits_apply, List.length_append, length_delimit] at hmem
-      simp only [Option.getD_some]
-      constructor <;> omega
+      constructor <;> enc_len [Option.getD_some] at hmem ⊢
   have hvks : (keys.map Prod.fst).length ≤ L := by
     rw [List.length_map]
     exact (length_le_length_encList _ keys).trans hkeysL
@@ -700,9 +698,8 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
     have hvk := (hkeyLen u).1
     have hp := hpath u
     refine ⟨?_, ?_⟩
-    · simp only [encodeSignature, encProd_apply, encBits_apply, List.length_append, length_delimit]
-      omega
-    · enc_len [hdecode, encProd_apply]
+    · enc_len [encodeSignature]
+    · enc_len [hdecode]
   unfold plantedHandler at hres
   dsimp only at hres
   split_ifs at hres with hguard hi

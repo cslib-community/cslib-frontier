@@ -12,6 +12,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # A two-stage IND-CPA bound for K-PKE from Module-LWE
@@ -165,10 +166,9 @@ theorem randomGame_mlweKeyReduction [NeZero P.q] (A : CpaAdversary P σ) (b : Bo
     ModuleLWE.randomGame (mlweKeyReduction P A b) =
       ModuleLWE.realGame (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁))
         (ProbComp.eval (sampleVecCBD (P.k + 1) P.n P.q P.η₂)) (mlweReduction P A b) := by
-  rw [ModuleLWE.randomGame_eq, ModuleLWE.realGame_eq_uniform_bind,
-    ← PMF.uniformOfFintype_map_equiv (extendPublicKeyEquiv P.k P.n P.q), PMF.bind_map]
-  refine congrArg _ (funext fun pk => ?_)
-  simp only [Function.comp_apply, extendPublicKeyEquiv, Equiv.coe_fn_mk, mlweKeyReduction,
+  rw [ModuleLWE.randomGame_eq, ModuleLWE.realGame_eq_uniform_bind]
+  relabel_uniform (extendPublicKeyEquiv P.k P.n P.q) with pk
+  simp only [extendPublicKeyEquiv, Equiv.coe_fn_mk, mlweKeyReduction,
     mlweReduction, unextendPublicKeyMatrix_extendPublicKeyMatrix, Prod.mk.eta, sampleCoins,
     sampleVecCBD, OracleComp.replicateFin_succ, pmf_norm]
   pmf_hoist (ProbComp.eval (A.choose pk))
@@ -180,17 +180,14 @@ theorem randomGame_mlweKeyReduction [NeZero P.q] (A : CpaAdversary P σ) (b : Bo
 theorem randomGame_mlweReduction [NeZero P.q] (A : CpaAdversary P σ) (b : Bool) :
     ModuleLWE.randomGame (mlweReduction P A b) =
       ProbComp.eval (uniformCiphertextGame P A) := by
-  rw [ModuleLWE.randomGame, ModuleLWE.eval_randomExperiment,
-    ← PMF.uniformOfFintype_map_equiv (extendPublicKeyEquiv P.k P.n P.q), PMF.bind_map]
-  simp only [uniformCiphertextGame, mlweReduction, pmf_norm, ProbComp.eval_uniform,
-    extendPublicKeyEquiv, Equiv.coe_fn_mk, unextendPublicKeyMatrix_extendPublicKeyMatrix]
-  peel_binds pk
+  rw [ModuleLWE.randomGame, ModuleLWE.eval_randomExperiment]
+  simp only [uniformCiphertextGame, mlweReduction, pmf_norm, ProbComp.eval_uniform]
+  relabel_uniform (extendPublicKeyEquiv P.k P.n P.q) with pk
+  simp only [extendPublicKeyEquiv, Equiv.coe_fn_mk, unextendPublicKeyMatrix_extendPublicKeyMatrix]
   pmf_hoist (ProbComp.eval (A.choose pk))
   peel_binds ps
-  rw [← PMF.uniformOfFintype_map_equiv ((extendCiphertextEquiv P.k P.n P.q).symm.trans
-    (Equiv.addRight ((0, messagePoly P (ps.1.select b)) : ModuleLWECiphertext P.k P.n P.q))),
-    PMF.bind_map]
-  rfl
+  relabel_uniform ((extendCiphertextEquiv P.k P.n P.q).symm.trans
+    (Equiv.addRight ((0, messagePoly P (ps.1.select b)) : ModuleLWECiphertext P.k P.n P.q)))
 
 /-! ### The IND-CPA bound -/
 

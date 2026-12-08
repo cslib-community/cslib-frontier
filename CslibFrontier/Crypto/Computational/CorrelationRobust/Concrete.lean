@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -60,13 +61,9 @@ private theorem realGame_bruteForceAdversary {m : ℕ} {K L : Type} [Fintype K] 
     realGame H (bruteForceAdversary H) = PMF.pure true := by
   simp only [realGame, bruteForceAdversary, ProbComp.eval_bind, ProbComp.eval_uniform,
     ProbComp.eval_pure]
-  refine (congrArg (PMF.bind _) (funext fun s => ?_)).trans (PMF.bind_const _ _)
-  have hinner (t : Fin m → K) :
-      PMF.pure (decide (∃ s' : K, (fun j => H j (t j + s')) = fun j => H j (t j + s))) =
-        PMF.pure true := by
-    rw [decide_eq_true ⟨s, rfl⟩]
-  simp only [hinner]
-  exact PMF.bind_const _ _
+  drop_uniform with s
+  drop_uniform with t
+  rw [decide_eq_true ⟨s, rfl⟩]
 
 /-- In `idealGame`, for each fixed `t`, at most `|K|` outputs of `H (t + ·)` lie in `Fin m → L`,
 so `bruteForceAdversary H` accepts with probability at most `|K| / |L| ^ m`. -/
@@ -201,9 +198,7 @@ private theorem realGame_eq_pure_true_of_all {hash : List Bool → Bool} {m : �
     (hD : ∀ s (t : Fin (m k) → BitString k),
       ProbComp.eval (D k (t, fun j => atLevel hash k (m k) j (t j + s))) = PMF.pure true) :
     realGame (atLevel hash k (m k)) (D k) = PMF.pure true := by
-  simp only [realGame, ProbComp.eval_bind, ProbComp.eval_uniform]
-  refine (congrArg (PMF.bind _) (funext fun s => ?_)).trans (PMF.bind_const _ _)
-  simp only [hD s, PMF.bind_const]
+  simp only [realGame, ProbComp.eval_bind, ProbComp.eval_uniform, hD, PMF.bind_const]
 
 /-- Distinguisher checking whether `u` equals either `(hash (t j))_j` or its bitwise complement. -/
 noncomputable def shiftCoherentDistinguisher (hash : List Bool → Bool) (m : ℕ → ℕ) :

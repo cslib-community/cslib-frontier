@@ -115,10 +115,7 @@ theorem classPages_succ {cnt spp : ℕ} (hspp : 0 < spp) :
     have hdiv_pred : (cnt - 1) / spp = if cnt % spp = 0 then cnt / spp - 1 else cnt / spp := by
       split_ifs with hm
       · exact div_pred_of_mod_eq_zero hspp h0 hm
-      · have hsub : cnt - 1 = spp * (cnt / spp) + (cnt % spp - 1) := by stride_omega
-        rw [hsub, Nat.mul_add_div hspp,
-          Nat.div_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ 1) (Nat.mod_lt cnt hspp)),
-          Nat.add_zero]
+      · stride_omega
     rw [hdiv_pred]
     split_ifs with hm
     · have hpos : 0 < cnt / spp :=
@@ -1047,10 +1044,9 @@ private theorem slab_cell_indices {c : SlabPoolConfig} {g : ℕ → ℕ × ℕ}
       k % spp * sc + j < c.maxPages * c.pageCells := by
   obtain ⟨hspp_pos, _, hmul_le⟩ := hgeom cl hcl
   have hj_sc : j < sc := hsc ▸ (hrep.2.2.2 cl hcl k hk).2.1 ▸ hj
-  have hsc_div : sc ≤ c.pageCells / spp :=
-    (Nat.le_div_iff_mul_le (hspp ▸ hspp_pos)).mpr (by
-      rw [hspp, hsc, Nat.mul_comm]
-      exact hmul_le)
+  have hsc_div : sc ≤ c.pageCells / spp := by
+    rw [hspp, hsc]
+    stride_omega
   obtain ⟨hp_lt, hcp_idx, hpg_lt⟩ := hrep.pg_lt hgeom hcl hk
   rw [← hspp] at hp_lt hcp_idx hpg_lt
   have har_idx : readPacked (c.base + c.clsPageOff) c.ptrBits c.w m
@@ -1125,8 +1121,7 @@ private theorem slab_owner_slot_ne {c : SlabPoolConfig} {g : ℕ → ℕ × ℕ}
   obtain ⟨hcl_eq, hp_eq⟩ := hinj cl₁ hcl₁ cl₂ hcl₂ (k₁ / (g cl₁).1)
     (div_lt_classPages hspp₁ hk₁) (k₂ / (g cl₂).1) (div_lt_classPages hspp₂ hk₂) hq
   subst hcl_eq
-  have hk_eq : k₁ = k₂ := by
-    rw [← Nat.div_add_mod k₁ (g cl₁).1, ← Nat.div_add_mod k₂ (g cl₁).1, hp_eq, hm]
+  have hk_eq : k₁ = k₂ := by stride_omega
   rcases hne with h | h
   · exact h rfl
   · exact h hk_eq
@@ -1156,8 +1151,7 @@ private theorem slab_arena_slot_ne {c : SlabPoolConfig} {g : ℕ → ℕ × ℕ}
   subst hcl_eq
   obtain ⟨hj_eq, hm⟩ := Nat.eq_of_add_mul_eq hj₁ hj₂
     ((Nat.add_comm _ _).trans (hoff.trans (Nat.add_comm _ _)))
-  have hk_eq : k₁ = k₂ := by
-    rw [← Nat.div_add_mod k₁ (g cl₁).1, ← Nat.div_add_mod k₂ (g cl₁).1, hp_eq, hm]
+  have hk_eq : k₁ = k₂ := by stride_omega
   rcases hne with (h | h) | h
   · exact h rfl
   · exact h hk_eq
@@ -1373,11 +1367,8 @@ private theorem classPages_lt_of_mod_ne_zero {cnt spp : ℕ} (hspp : 0 < spp)
     intro h
     subst h
     exact hmod (Nat.zero_mod spp)
-  have hsub : cnt - 1 = spp * (cnt / spp) + (cnt % spp - 1) := by stride_omega
   simp only [classPages, ite_eq_right h0]
-  rw [hsub, Nat.mul_add_div hspp,
-    Nat.div_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ 1) (Nat.mod_lt cnt hspp)), Nat.add_zero]
-  exact Nat.lt_succ_self _
+  stride_omega
 
 private theorem slab_alloc_activePages_eq {c : SlabPoolConfig} {g : ℕ → ℕ × ℕ}
     {sl : ℕ → List SlabEntry} {m : ℕ → ℕ} {v₁ v₂ : SlabView} {cl spp pg : ℕ}
@@ -2711,10 +2702,9 @@ theorem framedTriple_swapRemoveSlabProg {w : ℕ} {a : SlabRemoveArgs} {g : ℕ 
   let v := SlabView.ofMem c s.mem
   have hv : SlabView.Matches c v s.mem := SlabView.ofMem_matches c s.mem
   obtain ⟨hspp_pos, hspp_le, hmul_le⟩ := hgeom a.cl hcl
-  have hsc_div : a.sc ≤ c.pageCells / a.spp :=
-    (Nat.le_div_iff_mul_le (hspp ▸ hspp_pos)).mpr (by
-      rw [hspp, hsc, Nat.mul_comm]
-      exact hmul_le)
+  have hsc_div : a.sc ≤ c.pageCells / a.spp := by
+    rw [hspp, hsc]
+    stride_omega
   let kLast := (sl a.cl).length - 1
   have hkLast_lt : kLast < (sl a.cl).length := Nat.sub_lt (Nat.zero_lt_of_lt hk) Nat.one_pos
   have hpLast_lt : kLast / a.spp < c.maxPages :=

@@ -14,13 +14,22 @@ from __future__ import annotations
 
 from collections import defaultdict
 from contextlib import closing
+from functools import partial
 import json
 from pathlib import Path
 import re
 import sqlite3
+import sys
 import unicodedata
 
 import history as h
+
+_TOOLS_DIR = str(Path(__file__).resolve().parent.parent)
+if _TOOLS_DIR not in sys.path:
+    sys.path.append(_TOOLS_DIR)
+
+from _md_links import search_md_link as _search_md_link_base  # noqa: E402
+from _md_links import strip_md_links as _strip_md_links_base  # noqa: E402
 
 # --------------------------------------------------------------------------------------------
 # BibTeX parser (`references.bib`)
@@ -763,7 +772,6 @@ def scan_registry_sources(repo: Path) -> dict[str, dict]:
 _CODE_SPAN_RE = re.compile(r"`([^`]+)`")
 _BRACKET_CAND_RE = re.compile(r"\[([A-Za-z][A-Za-z0-9_:-]*)\]")
 _TWO_DIGITS_RE = re.compile(r"\d{2}")
-_WS_RE = re.compile(r"\s")
 
 
 def _find_bracket_keys(text: str) -> list[str]:
@@ -771,62 +779,8 @@ def _find_bracket_keys(text: str) -> list[str]:
     return [k for k in _BRACKET_CAND_RE.findall(text) if _TWO_DIGITS_RE.search(k)]
 
 
-def _iter_md_links(text: str):
-    """Yield `(start, end, label, target)` for `[label](target)` with no whitespace in `target`, in O(n) time."""
-    n = len(text)
-    i = 0
-    cached_rparen = -1
-    cached_ws = -1
-    while i < n:
-        open_b = text.find("[", i)
-        if open_b < 0:
-            return
-        close_b = text.find("]", open_b + 1)
-        if close_b < 0:
-            return
-        if close_b == open_b + 1 or close_b + 1 >= n or text[close_b + 1] != "(":
-            i = close_b + 1
-            continue
-        url_start = close_b + 2
-        if cached_rparen < url_start:
-            cached_rparen = text.find(")", url_start)
-            if cached_rparen < 0:
-                return
-        close_p = cached_rparen
-        if close_p == url_start:
-            i = close_p + 1
-            continue
-        if cached_ws < url_start:
-            wm = _WS_RE.search(text, url_start)
-            cached_ws = wm.start() if wm else n
-        if cached_ws < close_p:
-            i = url_start
-            continue
-        yield open_b, close_p + 1, text[open_b + 1 : close_b], text[url_start:close_p]
-        i = close_p + 1
-
-
-def _strip_md_links(text: str) -> str:
-    """Replace every `[label](target)` link (no whitespace in `target`) with `label` in O(n) time."""
-    if "[" not in text:
-        return text
-    out: list[str] = []
-    pos = 0
-    for start, end, label, _ in _iter_md_links(text):
-        out.append(text[pos:start])
-        out.append(label)
-        pos = end
-    if pos == 0:
-        return text
-    out.append(text[pos:])
-    return "".join(out)
-
-
-def _search_md_link(text: str) -> tuple[str, str] | None:
-    """Return `(label, target)` for the first `[label](target)` link in `text`, or `None`."""
-    for _, _, label, target in _iter_md_links(text):
-        return label, target
-    return None
+_strip_md_links = partial(_strip_md_links_base, allow_ws=False)
+_search_md_link = partial(_search_md_link_base, allow_ws=False)
 
 
 def _md_cells(line: str) -> list[str]:

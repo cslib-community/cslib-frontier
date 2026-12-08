@@ -35,6 +35,7 @@ import CslibFrontier.Foundations.Data.List.ZipSum
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.List.GetD
 import Mathlib.FieldTheory.Finite.Basic
@@ -680,12 +681,9 @@ theorem coeffWeight_eq_pow_charTwo {w : ℕ} (hw : w ≠ 0) {k : ℕ} (hk1 : 1 �
     C (1 + s ^ (q - 1)) + ∑ j ∈ Finset.Ico 1 q, C (s ^ (q - 1 - j)) * X ^ j
   have hP_deg : P.degree < #(univ : Finset (BinaryField w)) := by
     rw [Finset.card_univ, hcard]
-    refine (degree_add_le _ _).trans_lt (max_lt
-      (degree_C_le.trans_lt (by exact_mod_cast (by omega : 0 < q)))
-      ((degree_sum_le _ _).trans_lt
-        ((Finset.sup_lt_iff (WithBot.bot_lt_coe q)).2 fun j hj =>
-          (degree_C_mul_X_pow_le j _).trans_lt
-            (WithBot.coe_lt_coe.2 (Nat.cast_lt.2 (Finset.mem_Ico.1 hj).2)))))
+    have _ : 0 < q := Nat.two_pow_pos w
+    nat_degree
+    exact Nat.le_sub_one_of_lt (Finset.mem_Ico.1 ‹_›).2
   have hP_eq : P = Lagrange.basis (univ : Finset (BinaryField w)) id s := by
     rw [Lagrange.eq_interpolate (s := univ) (v := id) (Set.injOn_id _) hP_deg,
       Lagrange.interpolate_apply, Finset.sum_eq_single s]

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.UniqueResponses
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.GroupTheory.OrderOfElement
 
 /-!
@@ -190,10 +191,10 @@ theorem gq_specialHVZK :
     rw [gq_accepts_iff, div_mul_cancel]
   transcript_eq x y hxy c := by
     rw [gq_transcript, gqSimulate]
-    conv_lhs => rw [← PMF.uniformOfFintype_map_equiv (Equiv.mulRight (x ^ ι c)), PMF.map_comp]
-    congr 1 with r : 1
-    simp only [Function.comp_apply, Equiv.coe_mulRight, ← hxy, mul_pow, ← pow_mul,
-      mul_comm e (ι c), mul_div_cancel_right]
+    symm
+    relabel_uniform (Equiv.mulRight (x ^ ι c)) with r
+    simp only [Equiv.coe_mulRight, ← hxy, mul_pow, ← pow_mul, mul_comm e (ι c),
+      mul_div_cancel_right]
 
 /-- **Unique responses**: with at least one challenge, Guillou–Quisquater responses are unique
 exactly when `x ↦ x ^ e` is injective. -/
@@ -300,12 +301,10 @@ theorem feigeFiatShamir_specialHVZK :
     rw [feigeFiatShamir_accepts_iff, div_mul_cancel]
   transcript_eq x y hxy c := by
     rw [feigeFiatShamir_transcript, ffsSimulate]
-    conv_lhs =>
-      rw [← PMF.uniformOfFintype_map_equiv (Equiv.mulRight (∏ i with c i, x i)), PMF.map_comp]
-    congr 1 with r : 1
+    symm
+    relabel_uniform (Equiv.mulRight (∏ i with c i, x i)) with r
     have hy : y = fun i => x i ^ 2 := funext fun i => (hxy i).symm
-    simp only [Function.comp_apply, Equiv.coe_mulRight, hy, mul_pow, Finset.prod_pow,
-      mul_div_cancel_right]
+    simp only [Equiv.coe_mulRight, hy, mul_pow, Finset.prod_pow, mul_div_cancel_right]
 
 /-- **Special soundness** of the Feige–Fiat–Shamir protocol, as an exact statement in a fixed
 group: from two accepting conversations with a common commitment and distinct challenge vectors,

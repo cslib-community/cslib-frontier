@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Savitch's midpoint recursion in polynomial space
@@ -61,10 +62,8 @@ theorem reach {edge : α → List Bool → List Bool → Bool} {w d : α → ℕ
   -- the cost of the edge test on two words of width `w a`
   set E := fun a => cT * (8 * w a + 2 * (encA a).length + 8) ^ dT
   have hTE (a : α) (x y : List Bool) (hx : x.length = w a) (hy : y.length = w a) :
-      T ((x, y), a) ≤ E a := by
-    refine (hcT _).trans (Nat.mul_le_mul_left cT (Nat.pow_le_pow_left ?_ dT))
-    simp only [length_encProd, encBits_apply, hx, hy]
-    omega
+      T ((x, y), a) ≤ E a :=
+    (hcT _).trans (Nat.mul_le_mul_left cT (Nat.pow_le_pow_left (by enc_len [hx, hy]) dT))
   have h := ComputableInSpace.reach (S := S) (E := E)
     (hw'.mono_le fun a => by dsimp only [S]; omega) (hd'.mono_le fun a => by dsimp only [S]; omega)
     (hu'.mono_le fun a => by dsimp only [S]; omega) (hv'.mono_le fun a => by dsimp only [S]; omega)

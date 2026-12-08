@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Encoded.Preprocess
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -147,26 +145,19 @@ private theorem polytime_preprocessRotation [Finite D] (fallback : C)
       (encProd (encoding enc) (encProd (encProd encUnary encBool) dartEncoding))
       (encProd (encProd encUnary encBool) dartEncoding) := by
     rcases d with ((_ | d) | d) | _
-    · simp only [preprocessRotation]; fun_prop
-    · have hcloud : ComputableInPolyTime
-          (fun p : Graph C × ((ℕ × Bool) × PreprocessLabel D) =>
-            p.1.cloudRotation fallback rotate (p.2.1, d))
-          (encProd (encoding enc) (encProd (encProd encUnary encBool) dartEncoding))
-          (encProd (encProd encUnary encBool) labelEncoding) :=
-        isPolyTime_cloudRotation (.fst _ _)
-          (((ComputableInPolyTime.snd _ _).fst').prod (.const d)) hrotate fallback
-      exact hcloud.fst'.prod
-        ((ComputableInPolyTime.of_finite (encIn := labelEncoding) (encOut := dartEncoding)
-          fun d : D => Sum.inl (Sum.inl (Sum.inr d))).comp hcloud.snd')
-    · have hnext : ComputableInPolyTime
-          (fun p : Graph C × ((ℕ × Bool) × PreprocessLabel D) =>
-            rotate (2 * p.1.edges.length, halfEdgeNumber p.2.1, d))
-          (encProd (encoding enc) (encProd (encProd encUnary encBool) dartEncoding))
-          (encProd encUnary labelEncoding) := by fun_prop
-      exact (isPolyTime_halfEdgeOfNumber.comp hnext.fst').prod
-        ((ComputableInPolyTime.of_finite (encIn := labelEncoding) (encOut := dartEncoding)
-          fun d : D => Sum.inl (Sum.inr d)).comp hnext.snd')
-    · simp only [preprocessRotation]; fun_prop
+    · simp only [preprocessRotation]
+      polytime
+    · simp only [preprocessRotation]
+      have := @isPolyTime_cloudRotation
+      have : ComputableInPolyTime (fun d : D => (Sum.inl (Sum.inl (Sum.inr d)) : PreprocessLabel D))
+          labelEncoding dartEncoding := .of_finite _
+      polytime
+    · simp only [preprocessRotation]
+      have : ComputableInPolyTime (fun d : D => (Sum.inl (Sum.inr d) : PreprocessLabel D))
+          labelEncoding dartEncoding := .of_finite _
+      polytime
+    · simp only [preprocessRotation]
+      polytime
   exact ((ComputableInPolyTime.snd _ _).snd').finite_cases hbranch
 
 /-- Constraint evaluation charges the original descriptor and both endpoint labels. -/
@@ -186,7 +177,7 @@ private theorem polytime_preprocessRelation [Finite D] [DecidableEq α]
       (encProd (encoding enc)
         (encProd (encProd (encProd encUnary encBool) dartEncoding) (encProd alphabet alphabet)))
       encBool := by
-    rcases d with ((_ | _) | _) | _ <;> simp only [preprocessRelation] <;> fun_prop
+    rcases d with ((_ | _) | _) | _ <;> polytime [preprocessRelation]
   exact ((ComputableInPolyTime.snd _ _).fst'.snd').finite_cases hbranch
 
 /-- Computed graph and dart arguments determine their encodings before composition. -/

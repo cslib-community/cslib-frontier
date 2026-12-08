@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
 public import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Succinct witness verification from bounded circuit certificates
@@ -216,18 +215,13 @@ theorem computableInPolyTime_badClauseCode {α : Type} {enc : α ↪ List Bool}
     (hwitness : ComputableInPolyTime witness enc encCode) :
     ComputableInPolyTime (fun a => badClauseCode (q a) (r a) (decoder a) (witness a))
       enc encCode := by
-  have hrb := unary_to_binary.comp hr
-  have hwidth : ComputableInPolyTime (fun a => 3 * (r a + 1)) enc encNat := by fun_prop
-  refine computableInPolyTime_compCode hq
+  have hwidth : ComputableInPolyTime (fun a => 3 * (r a + 1)) enc encNat := by polytime
+  exact computableInPolyTime_compCode hq
     (computableInPolyTime_compCode hwidth (const violationTest.toCircuit.code)
       (computableInPolyTime_appendCode hwidth
         (computableInPolyTime_appendCodes hwidth (ofFn fun j =>
-          computableInPolyTime_compCode hwidth hwitness ((const []).prod
-            (mapWithInput (range.comp hr) ?_))))
-        ((const []).prod (ofFn fun _ => by fun_prop)))) hdecoder
-  have := hrb.comp (fst enc encUnary)
-  have := unary_to_binary.comp (snd enc encUnary)
-  fun_prop
+          computableInPolyTime_compCode hwidth hwitness (by polytime)))
+        (by polytime))) hdecoder
 
 /-- The raw certificate compiler is polynomial-time in the decoder code, certificate, and the
 unary widths and gate budget, including checking all malformed descriptions. -/
@@ -241,15 +235,11 @@ theorem computableInPolyTime_certificateCircuitCode {α : Type} {enc : α ↪ Li
     ComputableInPolyTime
       (fun a => certificateCircuitCode (q a) (r a) (s a) (decoder a) (w a)) enc encCode := by
   have hread := computableInPolyTime_readCertificate hr hs hw
-  have hrb := unary_to_binary.comp hr
-  have hlen := (length_list_binary encGate).comp hread.fst'
-  have hc := computableInPolyTime_codeCheck hr hread.fst'
-  exact ComputableInPolyTime.ite (c := fun a => codeCheck signature (r a)
-      (readCertificate (r a) (s a) (w a)).1 && decide ((readCertificate (r a) (s a) (w a)).2 <
-        r a + (readCertificate (r a) (s a) (w a)).1.length)) (by fun_prop)
-    (computableInPolyTime_badClauseCode hq hr hdecoder
-      (hread.fst'.prod (hread.snd'.cons' (const []))))
-    ((const [((.const true : Op), [])]).prod (hq.cons' (const [])))
+  have hbad := computableInPolyTime_badClauseCode hq hr hdecoder
+    (witness := fun a =>
+      ((readCertificate (r a) (s a) (w a)).1, [(readCertificate (r a) (s a) (w a)).2]))
+    (by polytime)
+  polytime [certificateCircuitCode]
 
 /-- **Uniform native construction of the checker.** Supply polynomial-time computations of the
 input count, variable-address width, gate budget, decoder code and guessed certificate. The

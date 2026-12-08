@@ -41,7 +41,7 @@ Priorities live in this list and in the tiers of [#897](https://github.com/cslib
 
 1. [Completeness of oblivious transfer](roadmap/cryptography.md#cryptographic-landmarks) ([#1212](https://github.com/cslib-community/cslib-frontier/issues/1212))
 2. [Håstad's optimal MAX-E3SAT hardness](roadmap/complexity.md#approximation-and-pcp) ([#8364](https://github.com/cslib-community/cslib-frontier/issues/8364))
-3. [Williams's NEXP ⊄ ACC⁰](roadmap/circuits.md) ([#889](https://github.com/cslib-community/cslib-frontier/issues/889))
+3. [Murray–Williams's NQP ⊄ ACC⁰](roadmap/circuits.md) ([#889](https://github.com/cslib-community/cslib-frontier/issues/889))
 4. [Valiant's VNP-completeness of the permanent](roadmap/circuits.md) ([#321](https://github.com/cslib-community/cslib-frontier/issues/321))
 5. [The Kabanets–Impagliazzo theorem](roadmap/circuits.md) ([#891](https://github.com/cslib-community/cslib-frontier/issues/891))
 6. [MIP = NEXP](roadmap/complexity.md#interactive-proofs) ([#892](https://github.com/cslib-community/cslib-frontier/issues/892))

@@ -356,15 +356,13 @@ private theorem realizes_sieveStep :
   all_goals
     dsimp only [sieveStepSafe] at h
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact h4
     | exact h5
     | exact Nat.ne_of_gt h3
-    | exact hfront.of_le h1.le
-    | exact hfront.of_le h2.le
     | exact h6 ‹_›
     | exact h7 ‹_›
+    | fits
 
 /-! ## Specification -/
 

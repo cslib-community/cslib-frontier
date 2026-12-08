@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.BFSCorrect
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase1Setup
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Phase 3a: `BFSMem` Invariant and Depth-1 Root Loop (`exec_bfsRootLoop`)
@@ -140,8 +141,8 @@ theorem bfsMem_of_set_delta {inp : Input} {T : PTrie} {B : PBFS} {mem : ℕ → 
   have hlo := layout_order inp
   have hrm₀ := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu₀ ha
   have hfr (a' : ℕ) (ha' : a' < inp.deltaBase ∨ inp.failBase ≤ a') :
-      Function.update mem (inp.deltaBase + (u₀ * inp.alphabetSize + a)) dval a' = mem a' :=
-    Function.update_of_ne (by lia) _ _
+      Function.update mem (inp.deltaBase + (u₀ * inp.alphabetSize + a)) dval a' = mem a' := by
+    update_simp
   obtain ⟨htxt, htrie, hdepth, hterm⟩ := hM.frame_trie (fun a' ha' => hfr a' (.inl ha'))
     (fun a' ha' _ => hfr a' (.inr (by lia)))
   exact
@@ -168,21 +169,23 @@ private theorem bfsMem_of_set_fail_queue {inp : Input} {T : PTrie} {B : PBFS} {m
   have hfr (a : ℕ) (h : a < inp.failBase ∨ inp.depthBase ≤ a ∧ a < inp.queueBase) :
       Function.update (Function.update mem (inp.failBase + s) fval)
         (inp.queueBase + B.qTail) s a = mem a := by
-    simp (disch := omega) only [Function.update_of_ne]
+    update_simp
   obtain ⟨htxt, htrie, hdepth, hterm⟩ :=
     hM.frame_trie (fun a ha => hfr a (.inl (by lia))) (fun a ha₁ ha₂ => hfr a (.inr ⟨ha₁, by lia⟩))
   exact
     { txt := htxt
       trie_cell := htrie
       delta_cell := frame_matrix_cells hM.delta_cell (fun a ha => hfr a (.inl (by lia)))
-      fail_cell := fun u hu =>
-        (Function.update_of_ne (by lia) _ _).trans (read_update_array_cell (hM.fail_cell u hu))
+      fail_cell := fun u hu => by
+        update_simp
+        exact read_update_array_cell (hM.fail_cell u hu)
       depth_cell := hdepth
       term_cell := hterm
       outHead_cell := fun _ hu => (hfr _ (by lia)).trans (hM.outHead_cell _ hu)
       outNext_cell := fun _ hu => (hfr _ (by lia)).trans (hM.outNext_cell _ hu)
-      queue_cell := fun i hi => read_update_array_cell
-        ((Function.update_of_ne (by lia) _ _).trans (hM.queue_cell i hi)) }
+      queue_cell := fun i hi => read_update_array_cell <| by
+        update_simp
+        exact hM.queue_cell i hi }
 
 private theorem bfsMem_of_set_out {inp : Input} {T : PTrie} {B : PBFS} {mem : ℕ → ℕ}
     {s onval ohval : ℕ} (hs : s < inp.maxS) (hM : BFSMem inp T B mem) :
@@ -196,7 +199,7 @@ private theorem bfsMem_of_set_out {inp : Input} {T : PTrie} {B : PBFS} {mem : �
   have hfr (a : ℕ) (h : a < inp.outHeadBase ∨ inp.queueBase ≤ a) :
       Function.update (Function.update mem (inp.outNextBase + s) onval)
         (inp.outHeadBase + s) ohval a = mem a := by
-    simp (disch := omega) only [Function.update_of_ne]
+    update_simp
   obtain ⟨htxt, htrie, hdepth, hterm⟩ :=
     hM.frame_trie (fun a ha => hfr a (.inl (by lia))) (fun a _ ha => hfr a (.inl ha))
   exact
@@ -206,10 +209,12 @@ private theorem bfsMem_of_set_out {inp : Input} {T : PTrie} {B : PBFS} {mem : �
       fail_cell := fun _ hu => (hfr _ (.inl (by lia))).trans (hM.fail_cell _ hu)
       depth_cell := hdepth
       term_cell := hterm
-      outHead_cell := fun u hu => read_update_array_cell
-        ((Function.update_of_ne (by lia) _ _).trans (hM.outHead_cell u hu))
-      outNext_cell := fun u hu =>
-        (Function.update_of_ne (by lia) _ _).trans (read_update_array_cell (hM.outNext_cell u hu))
+      outHead_cell := fun u hu => read_update_array_cell <| by
+        update_simp
+        exact hM.outHead_cell u hu
+      outNext_cell := fun u hu => by
+        update_simp
+        exact read_update_array_cell (hM.outNext_cell u hu)
       queue_cell := fun _ hi => (hfr _ (.inr (Nat.le_add_right _ _))).trans (hM.queue_cell _ hi) }
 
 /-- Combined five-write update preserving `BFSMem` when enqueuing child state `s`. -/
@@ -265,7 +270,7 @@ theorem exec_bfsRootLoop (inp : Input) (w : ℕ) (hvalid : inp.Valid)
     have h0_maxS : 0 < inp.maxS := by omega
     have ha_rm : a < inp.maxS * inp.alphabetSize :=
       Nat.lt_of_lt_of_le ha (Nat.le_mul_of_pos_left _ h0_maxS)
-    have hfit (n : ℕ) (hn : n ≤ inp.outBase := by omega) : Fits w n := fits_of_le_outBase hw hn
+    have htop : Fits w inp.outBase := fits_of_le_outBase hw le_rfl
     have ht_read : x.mem (inp.trieBase + a) = inp.trie.trie 0 a := by
       simpa only [Nat.zero_mul, Nat.add_zero] using hM.trie_cell 0 h0_maxS a ha
     obtain ⟨x₁, he_st, hM₁, hx₁_r1, hx₁_r2, hx₁_r5⟩ : ∃ x₁, ExecWithin w bfsRootStepCode x x₁ 19 ∧
@@ -281,17 +286,11 @@ theorem exec_bfsRootLoop (inp : Input) (w : ℕ) (hvalid : inp.Valid)
         have hM' := bfsMem_of_enqueue (fval := 0) (onval := 0)
           (ohval := if 0 < inp.trie.isTerm s then s else 0) h0_maxS ha hs_maxS hM
         simp only [Nat.zero_mul, Nat.zero_add] at hM'
-        wram_exec [hL.h_trieBase, hL.h_deltaBase, hL.h_failBase, hL.h_queueBase,
-          hL.h_outNextBase, hL.h_termBase, hL.h_outHeadBase, hL.h_zero, hL.h_one, hr1, hr2, hr5,
-          ht_read, hs_pos, hM.term_cell s hs_maxS, hfit (inp.trieBase + a),
-          hfit (inp.deltaBase + a), hfit (inp.failBase + s), hfit (inp.queueBase + B.qTail),
-          hfit (B.qTail + 1), hfit (inp.outNextBase + s), hfit (inp.termBase + s),
-          hfit (inp.outHeadBase + s), hfit (a + 1)]
+        wram_exec * [hs_pos, hM.term_cell s hs_maxS]
         all_goals
           simp only [PBFS.rootStep, ← hs, hs_pos, hc, ↓reduceIte] at hM' ⊢
           exact ⟨by wram_simp [hM'], by wram_simp [hr1], by wram_simp [hr2], by wram_simp⟩
-      · wram_exec [hL.h_trieBase, hL.h_deltaBase, hL.h_zero, hL.h_one, hr1, hr2, hr5, ht_read,
-          hs_pos, hfit (inp.trieBase + a), hfit (inp.deltaBase + a), hfit (a + 1)]
+      · wram_exec * [hs_pos]
         simp only [PBFS.rootStep, ← hs, hs_pos, ↓reduceIte]
         have hM' := bfsMem_of_set_delta (dval := 0) h0_maxS ha hM
         simp only [Nat.zero_mul, Nat.zero_add] at hM'

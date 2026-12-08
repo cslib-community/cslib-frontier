@@ -76,8 +76,8 @@ private theorem fits_epoch_mkHashParams {w U N dstMetaBase : ℕ}
   obtain ⟨_, hw0_le, hb'_le, _, hc_lt, _, _, _, _, _, _⟩ :=
     computeHashCore_arith hw hN hNU hU hfit_dst
   have hfit_hash := fits_hash_of_fits_offCompItems hfit_dst
-  have hfit_scr : Fits w (dstMetaBase + offScratch + scratchWords) :=
-    (fits_add_of_fits_offCompItems hfit_dst le_rfl).of_le (by unfold offScratch scratchWords; omega)
+  have hfit_scr : Fits w (dstMetaBase + offScratch + scratchWords) := by
+    unfold offScratch scratchWords; fits [fits_add_of_fits_offCompItems hfit_dst le_rfl]
   exact fits_mkHashParams (k := 3) (qBits_pos U N) hw0_le hb'_le hc_lt hfit_hash hfit_scr
 
 private theorem writeHashParamsLoProg_spec {w U N dstMetaBase : ℕ} {s : Memory.State}
@@ -162,7 +162,6 @@ private theorem realizesBounded_writeHashParamsLo :
     obtain ⟨U, N, dstMetaBase, hw, hN, hNU, hU, rfl, rfl, rfl, rfl, rfl, rfl, h27, hfit_dst⟩ := h
     try dsimp only at *
     have h225 : Fits w 225 := fits_const_of_offCompItems hfit_dst le_rfl
-    have hw_fit : Fits w w := Nat.lt_two_pow_self
     obtain ⟨_, hw0_le, _, _, hc_lt, _, _, _, _, _, _⟩ :=
       computeHashCore_arith hw hN hNU hU hfit_dst
     have hfit_hash := fits_hash_of_fits_offCompItems hfit_dst
@@ -275,7 +274,6 @@ private theorem realizesBounded_writeHashParamsHi :
     obtain ⟨U, N, dstMetaBase, hw, hN, hNU, hU, rfl, rfl, rfl, rfl, rfl, h27, hfit_dst⟩ := h
     try dsimp only at *
     have h225 : Fits w 225 := fits_const_of_offCompItems hfit_dst le_rfl
-    have hw_fit : Fits w w := Nat.lt_two_pow_self
     obtain ⟨_, _, _, _, hc_lt, _, _, _, _, _, _⟩ :=
       computeHashCore_arith hw hN hNU hU hfit_dst
     have hfit27 : Fits w (dstMetaBase + 27) := fits_add_of_fits_offCompItems hfit_dst (by decide))
@@ -370,10 +368,9 @@ theorem realizesBounded_writeHashParamsSub :
     obtain ⟨U, N, hw, hN, hNU, hU, hwVal, rfl, rfl, hhdr, h27, hfit_dst⟩ := h
     subst wVal
     dsimp only at *
-    have hfit27 : Fits w (dstMetaBase + 27) := fits_add_of_fits_offCompItems hfit_dst (by decide)
     obtain ⟨_, hst_core, hres_core, _⟩ :=
       computeHashCoreProg_exec (s := s) hw hN hNU hU hhdr hfit_dst)
-  all_goals try exact hfit27.of_le (by omega)
+  all_goals try fits [fits_add_of_fits_offCompItems hfit_dst (by decide : 27 ≤ 225)]
   · exact ⟨U, N, dstMetaBase, hw, hN, hNU, hU, rfl, rfl, rfl, hhdr, hfit_dst⟩
   · rw [hst_core, hres_core]
     exact ⟨U, N, dstMetaBase, hw, hN, hNU, hU, rfl, rfl, rfl, rfl, rfl, rfl, h27, hfit_dst⟩

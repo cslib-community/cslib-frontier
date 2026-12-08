@@ -65,6 +65,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
   (memoryCost_bind_of_clientState_eq lt_two_pow_globalPtrBits_of_le_n_max)
 open Cslib.DataStructure.HashFamily.WordRAM
+open Cslib.BitString (swarOnes swarOnes_lt)
 
 /-! ## Section 1: Header slots and segment word offsets -/
 

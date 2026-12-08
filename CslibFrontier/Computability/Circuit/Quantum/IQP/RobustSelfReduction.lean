@@ -20,12 +20,12 @@ public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Foundations.Data.Code.SelfCorrection
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Pi
-import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -807,55 +807,16 @@ theorem isingPartitionLinePoly_eval {R : Type*} [CommRing R] {n m₂ m₃ : ℕ}
       Pi.add_apply, Pi.smul_apply, smul_eq_mul, Polynomial.coe_evalRingHom,
       Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
 
-/-- Helper: each affine-line Ising factor `1 + (C a + X * C b) * (-1) ^ k` has degree at most `1`.
--/
-private theorem degree_ising_factor_le_one {R : Type*} [CommRing R] (a b : R) (k : ℕ) :
-    (1 + (Polynomial.C a + Polynomial.X * Polynomial.C b) * (-1 : R[X]) ^ k).degree ≤
-      (1 : WithBot ℕ) := by
-  compute_degree!
-
-/-- Helper: a product of `m` polynomials each of degree `≤ 1` has degree `≤ m`. -/
-private theorem degree_fin_prod_le {R : Type*} [CommRing R] {m : ℕ} (f : Fin m → R[X])
-    (hf : ∀ i : Fin m, (f i).degree ≤ (1 : WithBot ℕ)) :
-    (∏ i : Fin m, f i).degree ≤ (m : WithBot ℕ) := by
-  calc (∏ i : Fin m, f i).degree
-      ≤ ∑ i : Fin m, (f i).degree := Polynomial.degree_prod_le _ _
-    _ ≤ ∑ _i : Fin m, (1 : WithBot ℕ) := Finset.sum_le_sum fun i _ => hf i
-    _ = (m : WithBot ℕ) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
-
 /-- `isingPartitionLinePoly G c r` has degree strictly less than `n + m₂ + m₃ + 1`. -/
 theorem isingPartitionLinePoly_degree_lt {R : Type*} [CommRing R] {n m₂ m₃ : ℕ}
     (G : IsingHypergraph n m₂ m₃) (c r : IsingCouplings R n m₂ m₃) :
     (isingPartitionLinePoly G c r).degree < ((n + m₂ + m₃) + 1 : ℕ) := by
   unfold isingPartitionLinePoly isingPartition
-  set L : IsingCouplings R[X] n m₂ m₃ :=
-    c.map Polynomial.C + (Polynomial.X : R[X]) • r.map Polynomial.C
-  refine lt_of_le_of_lt (Polynomial.degree_sum_le Finset.univ _) ?_
-  refine (Finset.sup_lt_iff (WithBot.bot_lt_coe ((n + m₂ + m₃) + 1))).2 fun z _ => ?_
-  set p1 := ∏ i : Fin n, (1 + L.field i * (-1 : R[X]) ^ (z i).toNat)
-  set p2 := ∏ e : Fin m₂, (1 + L.edge e *
-    (-1 : R[X]) ^ ((z (G.edges e).v₁) ^^ (z (G.edges e).v₂)).toNat)
-  set p3 := ∏ t : Fin m₃, (1 + L.triple t *
-    (-1 : R[X]) ^ ((z (G.triples t).v₁) ^^ (z (G.triples t).v₂) ^^ (z (G.triples t).v₃)).toNat)
-  have h1 : p1.degree ≤ (n : WithBot ℕ) :=
-    degree_fin_prod_le _ fun i => by
-      simp only [L, IsingCouplings.add_field, IsingCouplings.smul_field, IsingCouplings.map_field,
-        Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-      exact degree_ising_factor_le_one (c.field i) (r.field i) _
-  have h2 : p2.degree ≤ (m₂ : WithBot ℕ) :=
-    degree_fin_prod_le _ fun e => by
-      simp only [L, IsingCouplings.add_edge, IsingCouplings.smul_edge, IsingCouplings.map_edge,
-        Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-      exact degree_ising_factor_le_one (c.edge e) (r.edge e) _
-  have h3 : p3.degree ≤ (m₃ : WithBot ℕ) :=
-    degree_fin_prod_le _ fun t => by
-      simp only [L, IsingCouplings.add_triple, IsingCouplings.smul_triple,
-        IsingCouplings.map_triple, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-      exact degree_ising_factor_le_one (c.triple t) (r.triple t) _
-  refine lt_of_le_of_lt ?_ (WithBot.coe_lt_coe.2 (Nat.lt_succ_self (n + m₂ + m₃)))
-  compute_degree
-  exact (add_le_add (add_le_add h1 h2) h3).trans_eq rfl
+  simp only [IsingCouplings.add_field, IsingCouplings.add_edge, IsingCouplings.add_triple,
+    IsingCouplings.smul_field, IsingCouplings.smul_edge, IsingCouplings.smul_triple,
+    IsingCouplings.map_field, IsingCouplings.map_edge, IsingCouplings.map_triple,
+    Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+  nat_degree
 
 /-- The quadratic and cubic Ising partition function over any field `F` has affine-line degree at
 most `n + m₂ + m₃`. -/

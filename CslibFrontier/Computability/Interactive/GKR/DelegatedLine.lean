@@ -15,9 +15,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -140,6 +139,7 @@ theorem LineEquation.correct_ofSumcheckEnd_iff {I : Type} (C : I → LayeredCirc
 
 variable {I : Type} {C : I → LayeredCircuit} {encI : I ↪ List Bool}
 
+attribute [local fun_prop] ComputableInPolyTime.binary_mod' in
 private theorem lineEquation_mem_PSPACE_of_evaluator {wiring : WiringQuery I → Bool}
     {encLayer : ℕ ↪ List Bool}
     (hs : ComputableInPolySpace (evalWiringByEnumeration C wiring)
@@ -152,30 +152,29 @@ private theorem lineEquation_mem_PSPACE_of_evaluator {wiring : WiringQuery I →
       (encLineEquation I encI) encLayer) :
     {q : LineEquation I | q.Correct C} ∈ PSPACE (encLineEquation I encI) := by
   open ComputableInPolyTime in
-  have hi := encLineEquation_layer_polyTime I encI id'
-  have hidx := encLineEquation_index_polyTime I encI id'
+  let enc := encLineEquation I encI
   have hmod := encLineEquation_modulus_polyTime I encI id'
-  have hzero := encLineEquation_atZero_polyTime I encI id'
-  have hone := encLineEquation_atOne_polyTime I encI id'
-  have hsum := ComputableInPolySpace.of_polyTime (binary_add' hzero hone)
-  have hprod := ComputableInPolySpace.of_polyTime (binary_mul' hzero hone)
+  have _ : ComputableInPolyTime (fun q : LineEquation I => (C q.index).depth) enc encNat :=
+    hdepth.comp (encLineEquation_index_polyTime I encI id')
   have hW (g : Gate) : ComputableInPolySpace (fun q => evalWiringByEnumeration C wiring
-      (q.wiring g (min (C q.index).depth q.layer))) (encLineEquation I encI) encNat :=
-    hs.comp (.of_polyTime (encWiringMLEQuery_mk_polyTime I encI encLayer hidx (const g) hclamp hmod
-      (encLineEquation_point_polyTime I encI id') (encLineEquation_left_polyTime I encI id')
-      (encLineEquation_right_polyTime I encI id')))
+      (q.wiring g (min (C q.index).depth q.layer))) enc encNat :=
+    hs.comp (.of_polyTime (by polytime [LineEquation.wiring]))
   have hmul := ComputableInPolySpace.of_polyTime binary_mul
   have hadd := ComputableInPolySpace.of_polyTime binary_add
   have hrem := ComputableInPolySpace.of_polyTime binary_mod
-  have hrhs := hrem.comp ((hadd.comp ((hmul.comp ((hW .add).prod hsum)).prod
-    (hmul.comp ((hW .mul).prod hprod)))).prod (.of_polyTime hmod))
-  have hlhs := binary_mod' (encLineEquation_claim_polyTime I encI id') hmod
-  have heq := (ComputableInPolySpace.of_polyTime (decide_eq' (fst encNat encNat)
-    (snd encNat encNat))).comp ((ComputableInPolySpace.of_polyTime hlhs).prod hrhs)
-  have hvalid := bool_and.comp ((binary_lt' hi (hdepth.comp hidx)).prod
-    (binary_lt' (const 0) hmod))
+  have hrhs := hrem.comp ((hadd.comp
+    ((hmul.comp ((hW .add).prod (.of_polyTime (by polytime : ComputableInPolyTime
+        (fun q : LineEquation I => q.atZero + q.atOne) enc encNat)))).prod
+      (hmul.comp ((hW .mul).prod (.of_polyTime (by polytime : ComputableInPolyTime
+        (fun q : LineEquation I => q.atZero * q.atOne) enc encNat)))))).prod (.of_polyTime hmod))
+  have heq := (ComputableInPolySpace.of_polyTime (by polytime : ComputableInPolyTime
+    (fun p : ℕ × ℕ => decide (p.1 = p.2)) (encProd encNat encNat) encBool)).comp
+    ((ComputableInPolySpace.of_polyTime (by polytime : ComputableInPolyTime
+      (fun q : LineEquation I => q.claim % q.modulus) enc encNat)).prod hrhs)
   refine ⟨_, (ComputableInPolySpace.of_polyTime bool_and).comp
-    ((ComputableInPolySpace.of_polyTime hvalid).prod heq), ?_⟩
+    ((ComputableInPolySpace.of_polyTime (by polytime : ComputableInPolyTime
+      (fun q : LineEquation I => decide (q.layer < (C q.index).depth) && decide (0 < q.modulus))
+      enc encBool)).prod heq), ?_⟩
   intro q
   let layer := min (C q.index).depth q.layer
   let rhs := evalWiringByEnumeration C wiring (q.wiring .add layer) * (q.atZero + q.atOne) +
@@ -201,12 +200,10 @@ private theorem lineEquation_mem_PSPACE_of_evaluator {wiring : WiringQuery I →
 /-- The line predicate of a family with unary depth and log-space wiring is in PSPACE. -/
 theorem lineEquation_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
     {q : LineEquation I | q.Correct C} ∈ PSPACE (encLineEquation I encI) := by
-  open ComputableInPolyTime in
   obtain ⟨wiring, hw, hc⟩ := hu.wiring
+  have _ := hu.depth_polyTime.comp (encLineEquation_index_polyTime I encI ComputableInPolyTime.id')
   exact lineEquation_mem_PSPACE_of_evaluator (computableInPolySpace_evalWiringByEnumeration hu hw)
-    hc (unary_to_binary.comp hu.depth_polyTime)
-    (binary_min_unary' (hu.depth_polyTime.comp (encLineEquation_index_polyTime I encI id'))
-      (encLineEquation_layer_polyTime I encI id'))
+    hc (ComputableInPolyTime.unary_to_binary.comp hu.depth_polyTime) (by polytime)
 
 /-- For a circuit family indexed by the input length, a Boolean wiring decider on the unary
 length and binary layer suffices to decide each delegated line equation in polynomial space
@@ -256,12 +253,11 @@ theorem exists_statelessLineVerifier
       (∀ q, q.Correct C → acceptProb (V q) (Prover.stateless fun r => answer q r.2) = 1) ∧
       ∀ q, ¬ q.Correct C → ∀ P, acceptProb (V q) P ≤
         (100 * max 1 ((C q.index).depth) : ℝ≥0∞)⁻¹ := by
-  open ComputableInPolyTime in
-  have hdepth := hd.comp (encLineEquation_index_polyTime I encI id')
-  have hk := unary_add' (const 5) (binary_size.comp hdepth)
+  have _ := hd.comp (encLineEquation_index_polyTime I encI ComputableInPolyTime.id')
   obtain ⟨V, answer, lim, hV, hl, hb, hcomplete, hsound⟩ :=
-    exists_statelessInteractiveProof_one_pow_of_mem_PSPACE _
-    hline hk
+    exists_statelessInteractiveProof_one_pow_of_mem_PSPACE _ hline
+      (by polytime : ComputableInPolyTime (fun q : LineEquation I => 5 + ((C q.index).depth).size)
+        (encLineEquation I encI) encUnary)
   refine ⟨V, answer, lim, hV, hl, hb, hcomplete, fun q hq P => (hsound q hq P).trans ?_⟩
   let d := (C q.index).depth
   have hmax : max 1 d ≤ 2 ^ d.size := max_le Nat.one_le_two_pow (Nat.lt_size_self d).le

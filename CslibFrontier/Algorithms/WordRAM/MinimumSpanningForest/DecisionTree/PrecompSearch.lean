@@ -346,7 +346,6 @@ private theorem realizes_dtSearchSkelStep : Realizes .exact
   realize [realizes_dtTestSkelProg, realizes_dtWriteFoundEntry]
   all_goals
     obtain ⟨h2, hsc, htb, htest, hwr⟩ := h
-    have hfront := hmem.frontier_fits
     first | exact htest | exact hwr hc | omega | fits
 
 private theorem dtSearchSkel_spec {w baseFront mask e d permAns : ℕ}
@@ -505,7 +504,6 @@ private theorem realizes_dtDecodePermStep : Realizes .exact
   realize
   all_goals
     obtain ⟨h2, he, hidx, hnz, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtDecodePermStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.step_write,
@@ -650,7 +648,6 @@ private theorem realizes_dtPermAnsStep : Realizes .exact
   realize [realizes_fillConstProg, realizes_dtDecodePermStep, realizes_dtKruskalMaskProg]
   all_goals
     obtain ⟨h2, hidx, hpa, hpe, hsa, hps2, hdec, hbr⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact hsa | exact iterationSafe_imp hdec (fun _ => rfl) (fun _ _ hs => hs)
     | exact (hbr hc).1 | exact (hbr hc).2.1 | fits
@@ -859,7 +856,6 @@ private theorem realizes_dtTryDepthStep : Realizes .exact
   realize [realizes_dtFillPowProg, realizes_dtSearchSkelStep]
   all_goals
     obtain ⟨h2, hp2, h1p, hd1, hps, hpow, hlt, hw⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact h1p | exact hpow
     | exact fun _ => hw
@@ -1094,7 +1090,6 @@ private theorem realizes_dtBuildAndSearchProg : Realizes .exact
     repeat rw [Memory.clientState_allocBlockDirty] at *
     try simp only [Memory.clientResult_allocBlockDirty] at *
     obtain ⟨h2, hpe, hs1, he1, hmul, hit, hap, hw⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact whileSafe_imp (fun (_ : DTDepthEnv) (st : DTDepthState) => st.found = 0)
         (fun d' st => st.found = d'.2)
@@ -1245,7 +1240,7 @@ private theorem realizes_dtProcessMaskStep : Realizes .exact
   unfold dtProcessMaskStep; realize [realizes_dtDecodeMaskProg, realizes_dtWriteTrivialEntry,
     realizes_dtFillPowProg, realizes_dtBuildAndSearchProg]
   all_goals
-    obtain ⟨h2, hidx, htb, hdec, htriv, hbig⟩ := h; have hfront := hmem.frontier_fits
+    obtain ⟨h2, hidx, htb, hdec, htriv, hbig⟩ := h
     first
     | exact hdec | exact htriv (by omega)
     | exact (hbig (by omega)).1 | exact (hbig (by omega)).2 | fits
@@ -1390,7 +1385,7 @@ private theorem realizes_dtPrecompTrivial : Realizes .exact
   all_goals
     repeat rw [Memory.clientState_allocBlockDirty] at *
     try simp only [Memory.clientResult_allocBlockDirty] at *
-    obtain ⟨h2, hfit⟩ := h; have hfront := hmem.frontier_fits; fits
+    obtain ⟨h2, hfit⟩ := h; fits
 
 private theorem dtPrecompTrivial_spec {w r0 : ℕ} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (hr1 : r0 ≤ 1)
@@ -1477,7 +1472,6 @@ private theorem realizes_dtPrecompMain : Realizes .exact
     repeat rw [Memory.clientState_allocBlockDirty] at *
     try simp only [Memory.clientResult_allocBlockDirty] at *
     obtain ⟨h2, hr2, hmul1, hnm, hmul2, hml, halloc, hap, hit⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact hit | exact hap | exact halloc.of_le (Nat.le_add_left _ _)
     | exact h2 | exact hmul1 | exact hnm | exact hmul2 | exact hml | omega

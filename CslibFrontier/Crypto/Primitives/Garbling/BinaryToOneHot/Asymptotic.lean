@@ -13,12 +13,9 @@ public import CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHotObliviousne
 public import CslibFrontier.Crypto.Primitives.Garbling.LabelWord
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
@@ -28,8 +25,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -470,16 +466,7 @@ private theorem length_encStepState_le (width : ℕ → ℕ) (p : StepInput) (i 
 private theorem stepReq_polyTime :
     ComputableInPolyTime (fun pair : StepInput × StepState => stepReq pair.1 pair.2)
       (encProd encStepInput encStepState) encBits := by
-  unfold stepReq
-  have hk : ComputableInPolyTime (fun pair : StepInput × StepState => pair.1.params.secParam)
-      (encProd encStepInput encStepState) encUnary := by polytime
-  have ht : ComputableInPolyTime (fun pair : StepInput × StepState => pair.2.pos.step)
-      (encProd encStepInput encStepState) encUnary := by polytime
-  have htw : ComputableInPolyTime
-      (fun pair : StepInput × StepState => BitString.lowBits pair.1.params.secParam pair.2.pos.step)
-      (encProd encStepInput encStepState) encBits :=
-    ComputableInPolyTime.bitsLow hk (ComputableInPolyTime.unary_to_binary.comp ht)
-  polytime
+  realize_ppt [stepReq]
 
 include hh in
 @[local fun_prop]
@@ -490,18 +477,7 @@ private theorem stepYsMasked_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hev : ComputableInPolyTime evalLabels encIn (encList encBits)) :
     ComputableInPolyTime (fun x => stepYsMasked hash (k x) (t x) (hot x) (evalLabels x))
       encIn (encList encBits) := by
-  have htw : ComputableInPolyTime (fun x => BitString.lowBits (k x) (t x)) encIn encBits :=
-    ComputableInPolyTime.bitsLow hk (ComputableInPolyTime.unary_to_binary.comp ht)
-  have hhash : ComputableInPolyTime
-      (fun q : γ × ℕ => hash ((evalLabels q.1).getD q.2 []) (BitString.lowBits (k q.1) (t q.1)))
-      (encProd encIn encUnary) encBits :=
-    hh.comp ((by polytime : ComputableInPolyTime
-      (fun q : γ × ℕ => (evalLabels q.1).getD q.2 []) _ _).prod (htw.comp (by polytime)))
-  unfold stepYsMasked
-  exact ComputableInPolyTime.mapWithInput (by polytime)
-    (ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq' (encB := encUnary) (by polytime) (hhot.comp (by polytime)))
-      (by polytime) (by polytime))
+  realize_ppt [stepYsMasked]
 
 @[local fun_prop]
 private theorem stepYs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -511,11 +487,7 @@ private theorem stepYs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hysM : ComputableInPolyTime ysMasked encIn (encList encBits)) :
     ComputableInPolyTime (fun x => stepYs (r x) (hot x) (evalLabels x) (ysMasked x))
       encIn (encList encBits) := by
-  unfold stepYs
-  exact ComputableInPolyTime.mapWithInput (by polytime)
-    (ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq' (encB := encUnary) (by polytime) (hhot.comp (by polytime)))
-      (hr.comp (by polytime)) (by polytime))
+  realize_ppt [stepYs]
 
 @[local fun_prop]
 private theorem stepNextEval_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -525,8 +497,7 @@ private theorem stepNextEval_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hys : ComputableInPolyTime ys encIn (encList encBits)) :
     ComputableInPolyTime (fun x => stepNextEval (k x) (evalLabels x) (ys x))
       encIn (encList encBits) := by
-  unfold stepNextEval
-  exact ComputableInPolyTime.flatMapWithInput (by polytime) (by polytime)
+  realize_ppt [stepNextEval]
 
 include hh in
 private theorem stepCont_polyTime :
@@ -577,55 +548,11 @@ theorem isOraclePPT_oneHotReduction {σ : Type} {encσ : σ ↪ List Bool}
     {B : ℕ → OneHotAdversary σ}
     (hB : TwoStage.IsPPT encUnit encBits (encSilentOption encBits) encBool encσ B) :
     IsOraclePPT encBool (oneHotReduction hash width B) := by
-  have hchoose : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) (encProd encBits encσ)
-      (fun p => ProbOracleComp.sample ((B p.1).choose ())) :=
-    (hB.choose.preprocess (by polytime : ComputableInPolyTime
-      (fun p : ℕ × List Bool => (p.1, ())) (encProd encUnary encBits)
-      (encProd encUnary encUnit))).isOraclePPTOn
-  have hk : ComputableInPolyTime (fun p : (ℕ × List Bool) × (List Bool × σ) => p.1.1)
-      (encProd (encProd encUnary encBits) (encProd encBits encσ)) encUnary := by polytime
-  have hw_k : ComputableInPolyTime (fun p : (ℕ × List Bool) × (List Bool × σ) => width p.1.1)
-      (encProd (encProd encUnary encBits) (encProd encBits encσ)) encUnary := hw.comp hk
-  have hguard : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (List Bool × σ) =>
-        decide (p.2.1.length = width p.1.1 + 1 ∧ width p.1.1 ≤ 2 ^ p.1.1))
-      (encProd (encProd encUnary encBits) (encProd encBits encσ)) encBool :=
-    ComputableInPolyTime.decide_and
-      (ComputableInPolyTime.decide_eq' (encB := encUnary) (by polytime) (by polytime))
-      (ComputableInPolyTime.binary_le'
-        (ComputableInPolyTime.unary_to_binary.comp hw_k)
-        (ComputableInPolyTime.binary_two_pow.comp hk))
-  have hsample : IsPPTOn encUnary encBits BitString.sampleList := by ppt
-  have hcoins : IsOraclePPTOn (Operation := Unit)
-      (encProd (encProd encUnary encBits) (encProd encBits encσ)) encBits
-      (fun p => ProbOracleComp.sample (BitString.sampleList ((width p.1.1 + 1) * (p.1.1 + 2)))) :=
-    (hsample.preprocess (by polytime : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (List Bool × σ) => (width p.1.1 + 1) * (p.1.1 + 2))
-      (encProd (encProd encUnary encBits) (encProd encBits encσ)) encUnary)).isOraclePPTOn
-  have hloop : IsOraclePPTOn (Operation := Unit)
-      (encProd (encProd (encProd encUnary encBits) (encProd encBits encσ)) encBits) encStepState
-      (fun q => OracleComp.iterate (width q.1.1.1) (wordStep hash ⟨⟨q.1.1.1, q.1.2.1⟩, q.2⟩)
-        (wordInit ⟨⟨q.1.1.1, q.1.2.1⟩, q.2⟩)) :=
-    (isOraclePPTOn_iterateWordStep hh hw hpow).preprocess (by polytime :
-      ComputableInPolyTime (fun q : ((ℕ × List Bool) × (List Bool × σ)) × List Bool =>
-        ⟨⟨q.1.1.1, q.1.2.1⟩, q.2⟩) _ encStepInput)
-  have hguessSome : IsOraclePPTOn (Operation := Unit)
-      (encProd (encProd (encProd (encProd encUnary encBits) (encProd encBits encσ)) encBits)
-        encStepState) encBool
-      (fun r => ProbOracleComp.sample
-        ((B r.1.1.1.1).guess r.1.1.2.2 (some (r.1.2 ++ r.2.ciphertexts.flatten)))) :=
-    (hB.guess.preprocess (by polytime : ComputableInPolyTime
-      (fun r : (((ℕ × List Bool) × (List Bool × σ)) × List Bool) × StepState =>
-        (r.1.1.1.1, (r.1.1.2.2, some (r.1.2 ++ r.2.ciphertexts.flatten))))
-      _ (encProd encUnary (encProd encσ (encSilentOption encBits))))).isOraclePPTOn
-  have hguessNone : IsOraclePPTOn (Operation := Unit)
-      (encProd (encProd encUnary encBits) (encProd encBits encσ))
-      encBool (fun p => ProbOracleComp.sample ((B p.1.1).guess p.2.2 none)) :=
-    (hB.guess.preprocess (by polytime : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (List Bool × σ) => (p.1.1, (p.2.2, none)))
-      _ (encProd encUnary (encProd encσ (encSilentOption encBits))))).isOraclePPTOn
-  exact hchoose.bind_with (IsOraclePPTOn.ite hguard
-    (hcoins.bind_with (hloop.bind_with hguessSome)) hguessNone)
+  have _ := (isOraclePPTOn_iterateWordStep hh hw hpow).preprocess
+    (input := encProd (encProd (encProd encUnary encBits) (encProd encBits encσ)) encBits)
+    (prepare := fun q : ((ℕ × List Bool) × (List Bool × σ)) × List Bool =>
+      (⟨⟨q.1.1.1, q.1.2.1⟩, q.2⟩ : StepInput)) (by realize_ppt)
+  exact IsOraclePPTOn.isOraclePPT (by realize_ppt [oneHotReduction])
 
 end Efficiency
 

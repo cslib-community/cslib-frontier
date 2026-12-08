@@ -11,8 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalPolynomialEvaluation
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ModularMatrixDeterminant
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Jacobian
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native evaluation of the actual critical Jacobian
@@ -57,15 +56,13 @@ theorem criticalJacobianEntryValue_mem (E : Decoder enc) {p n ell u i j : α →
     (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => criticalJacobianEntryValue (p w) (n w) (ell w) (u w) (i w) (j w) (z w)
       (fun y => value (w, y))) ∈ CountingFunction (a + 1) enc encNat := by
-  have htest := ComputableInPolyTime.decide_eq' hi hj
   have hx : ComputableInPolyTime (fun w => (z w)[i w]?.getD 0) enc encNat := by
     simpa only [List.getD_eq_getElem?_getD] using ComputableInPolyTime.listGetD_binary 0 hz hi
-  have hdiagval := ComputableInPolyTime.binary_mul' hell
-    (computableInPolyTime_powMod hp hx (ComputableInPolyTime.binary_sub' hell (.const 1)))
+  have := computableInPolyTime_powMod hp hx (e := fun w => ell w - 1) (by polytime)
   have hdiag : ComputableInPolyTime
       (fun w => if i w = j w then ell w * powMod (p w) ((z w)[i w]?.getD 0) (ell w - 1) else 0)
       enc encNat := by
-    simpa only [decide_eq_true_eq] using ComputableInPolyTime.ite' htest hdiagval (.const 0)
+    polytime
   have hsecond := secondPartialResidue_mem E hp hn hi hj hz hv
   have hsum := CountingFunction.map
     (CountingFunction.prod (CountingFunction.of_polyTime hdiag)
@@ -82,17 +79,17 @@ theorem criticalJacobianValue_mem (E : Decoder enc) {p n ell u : α → ℕ}
     (fun w => criticalJacobianValue (p w) (n w) (ell w) (u w) (z w) (fun y => value (w, y))) ∈
       CountingFunction (a + 1) enc encNat := by
   have hf := ComputableInPolyTime.fst enc encNat
-  have hk := ComputableInPolyTime.snd enc encNat
-  have hnb := (ComputableInPolyTime.unary_to_binary.comp hn).comp hf
-  have hi := ComputableInPolyTime.binary_div' hk hnb
-  have hj := ComputableInPolyTime.binary_mod.comp (hk.prod hnb)
+  have hnb : ComputableInPolyTime (fun q : α × ℕ => n q.1) (encProd enc encNat) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  have hi := ComputableInPolyTime.binary_div' (ComputableInPolyTime.snd enc encNat) hnb
+  have hj := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.snd enc encNat) hnb
   have hv' := CountingFunction.preprocess
     (input := encProd (encProd enc encNat) (encList encNat)) hv
-    (g := fun q : (α × ℕ) × List ℕ => (q.1.1, q.2)) (by fun_prop)
-  have hentry := criticalJacobianEntryValue_mem (Decoder.pair E Decoder.nat)
-    (hp.comp hf) (hn.comp hf) (hell.comp hf) (hu.comp hf) hi hj (hz.comp hf) hv'
+    (g := fun q : (α × ℕ) × List ℕ => (q.1.1, q.2)) (by polytime)
   simpa only [criticalJacobianValue, Function.comp_apply] using
-    modularMatrixDeterminant_mem hp hn hentry
+    modularMatrixDeterminant_mem hp hn
+      (criticalJacobianEntryValue_mem (Decoder.pair E Decoder.nat)
+        (hp.comp hf) (hn.comp hf) (hell.comp hf) (hu.comp hf) hi hj (hz.comp hf) hv')
 
 /-- A Jacobian entry is independent of the centers because their contribution is constant. -/
 theorem criticalJacobianEntryValue_cast {p n : ℕ} [Fact p.Prime]

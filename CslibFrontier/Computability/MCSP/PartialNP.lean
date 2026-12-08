@@ -13,12 +13,8 @@ public import CslibFrontier.Computability.MCSP.Partial
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 public import CslibFrontier.Foundations.Data.Option
 import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -222,31 +218,17 @@ theorem computableInPolyTime_tableEntry :
     ComputableInPolyTime
       (fun p : List (Option Bool) × List Bool => tableEntry p.1 p.2)
       (encProd encTable encBits) (encSilentOption encBool) := by
-  unfold tableEntry
-  exact listGetDWithInput (fst _ _)
-    (bitsBoundedBinaryValueWithInput
-      ((length_list (encSilentOption encBool)).comp (fst _ _))
-      ((show ComputableInPolyTime List.reverse encBits encBits by fun_prop).comp (snd _ _)))
-    none
+  polytime [tableEntry]
 
 /-- The verifier on raw data is computable in polynomial time. -/
 theorem computableInPolyTime_tableVerifier :
     ComputableInPolyTime tableVerifier
-      (encProd (encProd encTable encNat) encBits) encBool := by
-  let encP := encProd encTable encBits
-  have haccept : ComputableInPolyTime
-      (fun p : (List (Option Bool) × List Bool) × Bool =>
-        (tableEntry p.1.1 p.1.2).getD p.2 == p.2)
-      (encProd encP encBool) encBool := by
-    have hentry := computableInPolyTime_tableEntry.comp
-      (((fst encP encBool).fst').prod ((fst encP encBool).snd'))
-    have hval := optionGetDWithInput hentry (snd encP encBool)
-    exact ComputableInPolyTime.beq hval (snd encP encBool)
-  exact MCSP.computableInPolyTime_checkCertificate_table
+      (encProd (encProd encTable encNat) encBits) encBool :=
+  MCSP.computableInPolyTime_checkCertificate_table
     (accept := fun T y out => (tableEntry T y).getD out == out)
     (length_list (encSilentOption encBool))
     (fun T => SizedListEncoding.length_le (encA := encSilentOption encBool) T)
-    haccept
+    (by polytime)
 
 /-- The `PartialMCSP` verifier is computable in polynomial time under `encBinary`. -/
 theorem computableInPolyTime_verifier_encBinary :
@@ -263,15 +245,10 @@ theorem computableInPolyTime_verifier_encBinary :
 encoding (`encBinary`) is computable in polynomial time. -/
 theorem computableInPolyTime_id_enc_encBinary :
     ComputableInPolyTime id enc encBinary := by
-  have hraw : ComputableInPolyTime
-      (fun x : Instance => (List.ofFn x.table, x.threshold))
-      enc (encProd encTable encUnary) :=
-    .of_eq fun _ => rfl
-  have hconv : ComputableInPolyTime
-      (fun r : List (Option Bool) × ℕ => (r.1, r.2))
-      (encProd encTable encUnary)
-      (encProd encTable encNat) :=
-    (fst _ _).prod (unary_to_binary.comp (snd _ _))
+  have hraw : ComputableInPolyTime (fun x : Instance => (List.ofFn x.table, x.threshold))
+      enc (encProd encTable encUnary) := .of_eq fun _ => rfl
+  have hconv : ComputableInPolyTime (fun r : List (Option Bool) × ℕ => (r.1, r.2))
+      (encProd encTable encUnary) (encProd encTable encNat) := by polytime
   exact (hconv.comp hraw).of_enc_eq fun _ => rfl
 
 /-- The `PartialMCSP` verifier is computable in polynomial time under `enc` (unary threshold). -/
@@ -296,15 +273,10 @@ theorem mem_NP_encBinary : PartialMCSP ∈ NP encBinary :=
 in polynomial time. -/
 theorem computableInPolyTime_ofTotal_encBinary :
     ComputableInPolyTime Instance.ofTotal MCSP.encInstance encBinary := by
-  have hraw : ComputableInPolyTime
-      (fun x : MCSP.Instance => (List.ofFn x.table, x.threshold))
-      MCSP.encInstance (encProd encBits encNat) :=
-    .of_eq fun _ => rfl
-  have hmap : ComputableInPolyTime
-      (fun p : List Bool × ℕ => (p.1.map some, p.2))
-      (encProd encBits encNat) (encProd encTable encNat) :=
-    (((map (optionSome encBool)).comp bitsToList).comp (fst encBits encNat)).prod
-      (snd encBits encNat)
+  have hraw : ComputableInPolyTime (fun x : MCSP.Instance => (List.ofFn x.table, x.threshold))
+      MCSP.encInstance (encProd encBits encNat) := .of_eq fun _ => rfl
+  have hmap : ComputableInPolyTime (fun p : List Bool × ℕ => (p.1.map some, p.2))
+      (encProd encBits encNat) (encProd encTable encNat) := by polytime
   refine (hmap.comp hraw).of_enc_eq fun x => ?_
   have hofFn : (List.ofFn x.table).map some = List.ofFn (Instance.ofTotal x).table := by
     ext i b

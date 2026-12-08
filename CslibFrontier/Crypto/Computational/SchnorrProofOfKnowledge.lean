@@ -9,10 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
@@ -20,6 +16,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Rewinding
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -308,20 +305,8 @@ def schnorrSubChallengeWord : (ℕ × F.Desc) × List Bool × List Bool → List
 theorem computableInPolyTime_schnorrSubChallengeWord :
     ComputableInPolyTime F.schnorrSubChallengeWord
       (encSubChallengeWordInput F.schnorrEncoding.index) encBits := by
-  let encIn := encProd (encProd encUnary F.encDesc) (encProd encBits encBits)
-  have hd : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool × List Bool => p.1.2) encIn F.encDesc := by fun_prop
-  have hc : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool × List Bool => ofBits p.2.1) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hc₀ : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool × List Bool => ofBits p.2.2) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hq := F.computableInPolyTime_order.comp hd
-  exact ComputableInPolyTime.natBits.comp
-    (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hc
-      (ComputableInPolyTime.binary_sub' hq (ComputableInPolyTime.binary_mod' hc₀ hq)))
-      hq)
+  unfold encSubChallengeWordInput schnorrEncoding
+  realize_ppt [schnorrSubChallengeWord]
 
 /-- `schnorrSubChallengeWord` computes `c - c₀` on encoded Schnorr challenges. -/
 theorem schnorrSubChallengeWord_eq (i : ℕ × F.Desc) (c c₀ : ZMod (F.order i.2)) :

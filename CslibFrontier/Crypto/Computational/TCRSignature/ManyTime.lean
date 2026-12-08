@@ -11,15 +11,11 @@ public import CslibFrontier.Crypto.Computational.TCRSignature
 public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Adaptive
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Iteration.Add
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -128,22 +124,11 @@ noncomputable def wordScheme (S : SignatureScheme) (H : KeyedHashFamily) :
   sign sk msg := sign S H sk 0 msg
   verify pk msg sig := verify S H pk 0 msg sig
   keyGen_ppt := (scheme S H).keyGen_ppt
-  sign_ppt := by
-    have hprep : ComputableInPolyTime
-        (fun p : List Bool × List Bool => (p.1, 0, p.2))
-        (encProd encBits encBits)
-        (encProd encBits (encProd encUnary encBits)) :=
-      (ComputableInPolyTime.fst _ _).prod
-        ((ComputableInPolyTime.const 0).prod (ComputableInPolyTime.snd _ _))
-    exact (scheme S H).sign_ppt.preprocess hprep
-  verify_polyTime := by
-    have hprep : ComputableInPolyTime
-        (fun p : List Bool × List Bool × List Bool => (p.1, 0, p.2.1, p.2.2))
-        (encProd encBits (encProd encBits encBits))
-        (encProd encBits (encProd encUnary (encProd encBits encBits))) :=
-      (ComputableInPolyTime.fst _ _).prod
-        ((ComputableInPolyTime.const 0).prod (ComputableInPolyTime.snd _ _))
-    exact hprep.trans (scheme S H).verify_polyTime
+  sign_ppt := (scheme S H).sign_ppt.preprocess
+    (prepare := fun p : List Bool × List Bool => (p.1, 0, p.2)) (by realize_ppt)
+  verify_polyTime := (by realize_ppt : ComputableInPolyTime
+    (fun p : List Bool × List Bool × List Bool => (p.1, 0, p.2.1, p.2.2)) _ _).trans
+    (scheme S H).verify_polyTime
   verify_sign n pk sk hkeys msg sig hsig :=
     (scheme S H).verify_sign n (pk, sk) hkeys 0 Nat.zero_lt_one msg sig hsig
 
@@ -189,6 +174,9 @@ noncomputable def manyTimeForger (H : KeyedHashFamily) (sigBound : ℕ → ℕ)
     else
       pure ([], [])
 
+attribute [local fun_prop] computableInPolyTime_otsMsg_eval_comp
+  computableInPolyTime_otsForgeryOf_comp
+
 private theorem isOraclePPTOn_manyTimeHandler (H : KeyedHashFamily) {sigBound : ℕ → ℕ}
     (hsigBound : ComputableInPolyTime sigBound encUnary encUnary) :
     IsOraclePPTOn (Operation := Unit)
@@ -196,12 +184,6 @@ private theorem isOraclePPTOn_manyTimeHandler (H : KeyedHashFamily) {sigBound : 
         (encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit)))
       (encProd encBits (encFinEnum Unit))
       (fun ⟨caller, request, state⟩ => manyTimeHandler H sigBound caller.1 request state) := by
-  have := H.keyLen_polyTime
-  have : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
-      otsMsg H p.1.1 p.1.2 (H.eval p.1.1 p.1.2 p.2))
-      (encProd (encProd encUnary encBits) encBits) encBits :=
-    computableInPolyTime_otsMsg_eval_comp H (ComputableInPolyTime.fst _ _).fst'
-      (ComputableInPolyTime.fst _ _).snd' (ComputableInPolyTime.snd _ _)
   realize_ppt [manyTimeHandler]
 
 private theorem isOraclePPTOn_run_manyTimeHandler (H : KeyedHashFamily) {sigBound : ℕ → ℕ}
@@ -215,23 +197,14 @@ private theorem isOraclePPTOn_run_manyTimeHandler (H : KeyedHashFamily) {sigBoun
             (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
             (manyTimeHandler H sigBound caller.1))
           (adversary caller.1 (encProd encUnary encBits (caller.1, caller.2)))).run ()) := by
-  have hprepare : ComputableInPolyTime
-      (fun caller : ℕ × List Bool => (caller.1, encProd encUnary encBits (caller.1, caller.2)))
-      (encProd encUnary encBits) (encProd encUnary encBits) :=
-    (ComputableInPolyTime.fst _ _).prod (.of_eq fun _ => rfl)
-  have hresources : ComputableInPolyTime
-      (fun pair : (ℕ × List Bool) × List Bool => 2 * H.keyLen pair.1.1 + sigBound pair.1.1 + 2)
-      (encProd (encProd encUnary encBits) encBits) encUnary := by
-    have := H.keyLen_polyTime
-    fun_prop
   refine hadversary.run_interpret_preprocess_open
     (handler := fun (caller : ℕ × List Bool) req st =>
       manyTimeHandler H sigBound caller.1 req st)
     (prepare := fun caller => (caller.1, encProd encUnary encBits (caller.1, caller.2)))
     (initial := fun _ => ())
     (resources := fun caller _ => 2 * H.keyLen caller.1 + sigBound caller.1 + 2)
-    hprepare (isOraclePPTOn_manyTimeHandler H hsigBound) (.const ())
-    (fun _ _ => True) (fun _ => trivial) hresources ?_
+    (by realize_ppt) (isOraclePPTOn_manyTimeHandler H hsigBound) (.const ())
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt) ?_
   intro caller _ state _ _ hres
   cases state
   supp_cases hres [manyTimeHandler, bind_map_left] with ⟨k, hk, raw, _, rfl⟩
@@ -251,11 +224,6 @@ theorem isOraclePPT_manyTimeForger (H : KeyedHashFamily) {sigBound : ℕ → ℕ
   have := computableInPolyTime_otsParamInv H
   have := computableInPolyTime_otsParam H
   have := isOraclePPTOn_run_manyTimeHandler H hsigBound hadversary
-  have : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
-      otsForgeryOf H p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encBits) encBits) (encProd encBits encBits) :=
-    computableInPolyTime_otsForgeryOf_comp H (ComputableInPolyTime.fst _ _).fst'
-      (ComputableInPolyTime.fst _ _).snd' (ComputableInPolyTime.snd _ _)
   realize_ppt [manyTimeForger, simPkOf]
 
 /-! ### Deterministic step replay and bounded-growth trace sampling (`tcrMultiAdversary`) -/
@@ -333,20 +301,15 @@ private theorem computableInPolyTime_replayStep {k : ℕ} {Control : Type} [Fini
         replayStep machine q.1.1 q.1.2 q.2)
       (encProd (encProd encUnary encFiniteConfig) encTraceStep)
       encFiniteConfig := by
-  let encQ := encProd (encProd encUnary (encFiniteConfig (k := k) (State := Control)
-    (Oracle := Unit))) encTraceStep
-  have hcfg : ComputableInPolyTime (fun q => q.1.2) encQ encFiniteConfig :=
-    (ComputableInPolyTime.fst _ _).snd'
-  have hstep : ComputableInPolyTime (fun q => q.2) encQ encTraceStep := .snd _ _
-  have hreply := ComputableInPolyTime.bitsTakeWithInput
-    ((encTraceStep_hashKey_polyTime hstep).prod (encTraceStep_ots_polyTime hstep)).encoding_comp
-    (ComputableInPolyTime.fst _ _).fst'
-  exact (computableInPolyTime_finiteConfig_cases machine hcfg
-    (encTraceStep_coin_polyTime hstep) hcfg
+  have hcfg : ComputableInPolyTime
+      (fun q : (ℕ × FiniteConfig k Bool Control Unit) × TraceStep => q.1.2)
+      (encProd (encProd encUnary encFiniteConfig) encTraceStep) encFiniteConfig := by realize_ppt
+  exact (computableInPolyTime_finiteConfig_cases machine hcfg (by realize_ppt) hcfg
     (fun action symbol move =>
       (ComputableInPolyTime.finiteConfig_step action symbol move).comp hcfg)
     (fun next =>
-      ComputableInPolyTime.finiteConfig_receive hcfg hreply () next)).of_enc_eq fun _ => rfl
+      ComputableInPolyTime.finiteConfig_receive hcfg (by realize_ppt) () next)).of_enc_eq
+    fun _ => rfl
 
 private theorem computableInPolyTime_replayCfg_raw {k : ℕ} {Control : Type} [Finite Control]
     (machine : MultiTapePTM k Bool Control Unit) :
@@ -360,9 +323,9 @@ private theorem computableInPolyTime_replayCfg_raw {k : ℕ} {Control : Type} [F
     (encA := encTraceStep) (encL := encList encTraceStep) (encB := encFiniteConfig)
     (par := fun p : ℕ × List Bool × List TraceStep => p.1) (list := fun p => p.2.2)
     (init := fun p => FiniteConfig.init machine.initial p.2.1) (step := replayStep machine)
-    (.fst _ _) ((ComputableInPolyTime.snd _ _).snd')
+    (by realize_ppt) (by realize_ppt)
     (ComputableInPolyTime.finiteConfig_init (k := k) (Oracle := Unit)
-      ((ComputableInPolyTime.snd _ _).fst') machine.initial)
+      (by realize_ppt) machine.initial)
     (computableInPolyTime_replayStep machine)
     (fun p consumed cfg => FiniteConfig.SpaceBound p.2.1.length consumed.length p.1 cfg)
     (fun p => FiniteConfig.spaceBound_init machine.initial p.2.1 p.1)
@@ -460,14 +423,8 @@ private theorem isPPTOn_appendTraceStep {k : ℕ} {Control α : Type} [Finite Co
     IsPPTOn input (encList encTraceStep)
       (fun a => appendTraceStep S H machine (n a) (otsk a) (limit a) (word a)
         (trace a) (b a) (hashKey a)) := by
-  have := S.sign_ppt
   have := computableInPolyTime_queryOf_comp machine
     (computableInPolyTime_replayCfg_comp machine hlimit hword htrace) hb
-  have : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
-      otsMsg H p.1.1 p.1.2 (H.eval p.1.1 p.1.2 p.2))
-      (encProd (encProd encUnary encBits) encBits) encBits :=
-    computableInPolyTime_otsMsg_eval_comp H (ComputableInPolyTime.fst _ _).fst'
-      (ComputableInPolyTime.fst _ _).snd' (ComputableInPolyTime.snd _ _)
   realize_ppt [appendTraceStep]
 
 private theorem exists_ots_of_mem_support_appendTraceStep {k : ℕ} {Control : Type}
@@ -626,26 +583,18 @@ noncomputable def tcrMultiAdversary {k : ℕ} {Control : Type}
     else
       pure []
 
+attribute [local fun_prop] computableInPolyTime_wordOf computableInPolyTime_fuelOf
+
 private theorem isPPTOn_tcrMultiAdversary_choose {k : ℕ} {Control : Type} [Finite Control]
     (S : SignatureScheme) (H : KeyedHashFamily)
     (machine : MultiTapePTM k Bool Control Unit) (ckg dkg c d : ℕ) :
     IsPPTOn encUnary (encProd encBits encBits)
       (tcrMultiAdversary S H machine ckg dkg c d).choose := by
-  have := S.keyGen_ppt
   have := computableInPolyTime_otsParam H
   have := computableInPolyTime_fuelUpper H ckg dkg c d
-  have hdy : IsPPTOn encUnary encUnary sampleDyadicIndex :=
-    isPPTOn_sampleDyadicIndex .id'
-  have hword : ComputableInPolyTime (fun p : ℕ × List Bool => simWordOf p.1 p.2)
-      (encProd encUnary encBits) encBits :=
-    computableInPolyTime_wordOf (.fst _ _) (.snd _ _)
-  have hfuel : ComputableInPolyTime (fun p : ℕ × List Bool => simFuelOf c d p.1 p.2)
-      (encProd encUnary encBits) encUnary :=
-    computableInPolyTime_fuelOf c d (.fst _ _) (.snd _ _)
-  have hrep := computableInPolyTime_replayCfg_raw machine
-  have hq : ComputableInPolyTime (fun p : FiniteConfig k Bool Control Unit × Bool =>
-      queryOf machine p.1 p.2) (encProd encFiniteConfig encBool) (encSilentOption encBits) :=
-    computableInPolyTime_queryOf_comp machine (.fst _ _) (.snd _ _)
+  have := computableInPolyTime_replayCfg_raw machine
+  have := computableInPolyTime_queryOf_comp machine (input := encProd encFiniteConfig encBool)
+    (cfg := Prod.fst) (coin := Prod.snd) (by realize_ppt) (by realize_ppt)
   realize_ppt [tcrMultiAdversary]
 
 private theorem isPPTOn_tcrMultiAdversary_find {k : ℕ} {Control : Type} [Finite Control]
@@ -654,15 +603,7 @@ private theorem isPPTOn_tcrMultiAdversary_find {k : ℕ} {Control : Type} [Finit
     IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun ⟨n, stateWord, hashKey⟩ =>
         (tcrMultiAdversary S H machine ckg dkg c d).find n stateWord hashKey) := by
-  have hword : ComputableInPolyTime (fun p : ℕ × List Bool => simWordOf p.1 p.2)
-      (encProd encUnary encBits) encBits :=
-    computableInPolyTime_wordOf (.fst _ _) (.snd _ _)
-  have hfuel : ComputableInPolyTime (fun p : ℕ × List Bool => simFuelOf c d p.1 p.2)
-      (encProd encUnary encBits) encUnary :=
-    computableInPolyTime_fuelOf c d (.fst _ _) (.snd _ _)
-  have hrep := computableInPolyTime_replayCfg_raw machine
-  have htap := ComputableInPolyTime.finiteConfig_tapes (k := k) (State := Control) (Oracle := Unit)
-  have hout := ComputableInPolyTime.finiteCfg_output (k := k) (State := Control)
+  have := computableInPolyTime_replayCfg_raw machine
   realize_ppt [tcrMultiAdversary]
 
 /-- Both stages of `tcrMultiAdversary` are uniformly strict PPT. -/

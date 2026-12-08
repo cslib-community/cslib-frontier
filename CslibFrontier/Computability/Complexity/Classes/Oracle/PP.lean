@@ -177,9 +177,8 @@ private theorem interpret_id_bitQuery {β : Type} {encβ : β ↪ List Bool} {f 
       = [(f b).testBit i] := by
   set N := r.eval (encProd encβ encNat (b, i)).length + 1
   have hfN : f b < 2 ^ N := (hr b).trans_lt <| Nat.pow_lt_pow_right one_lt_two <|
-    Nat.lt_succ_of_le (Polynomial.eval_mono _ (by simp only [length_encProd]; omega))
-  unfold bitQuery
-  rw [OracleComp.interpret_map]
+    Nat.lt_succ_of_le (Polynomial.eval_mono _ (by enc_len))
+  rw [bitQuery, OracleComp.interpret_map]
   change [(OracleComp.interpret (m := Id) (languageOracle A)
     (search (undelimit (encProd encβ encNat (b, i))) N)).testBit
       (min (ofBits (dropDelimited (encProd encβ encNat (b, i)))) N)] = _
