@@ -321,14 +321,13 @@ theorem abs_piApprox_div_sub_pi_le (qBits : ℕ) :
   set M := qBits + g
   set L := qBits + 4
   have hg10 : 10 ≤ g := by dsimp only [g, piGuard]; omega
-  have h2g : (1024 : ℝ) * ((qBits : ℝ) + 8) ≤ (2 : ℝ) ^ g := by
+  have h2g : 1024 * (qBits + 8) ≤ 2 ^ g := by
     have hclog : qBits + 8 ≤ 2 ^ Nat.clog 2 (qBits + 8) := Nat.le_pow_clog (by omega) _
     have hpow : (2 : ℕ) ^ g = 2 ^ Nat.clog 2 (qBits + 8) * 1024 := by
       dsimp only [g, piGuard]
       rw [pow_add]
       norm_num
-    have hmul : 1024 * (qBits + 8) ≤ 2 ^ g := by rw [hpow]; omega
-    exact_mod_cast hmul
+    rw [hpow]; omega
   have h2M : (2 : ℝ) ^ M = (2 : ℝ) ^ qBits * (2 : ℝ) ^ g := by
     dsimp only [M]; rw [pow_add]
   have hterm_full (d : ℕ) (hd : 5 ≤ d) :

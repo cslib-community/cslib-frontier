@@ -61,7 +61,6 @@ variable {k d : ℕ}
 theorem pi_sq_div_six_mul_le_mu_div (hk : 2 ≤ k) :
     Real.pi ^ 2 / (6 * k) ≤ mu k / ((k : ℝ) - 1) := by
   rw [mu_div_eq_tsum hk]
-  have hk2 : (2 : ℝ) ≤ k := by exact_mod_cast hk
   have hzeta : HasSum (fun j : ℕ => (1 : ℝ) / ((j : ℝ) + 1) ^ 2) (Real.pi ^ 2 / 6) := by
     simpa using (hasSum_nat_add_iff' 1).mpr hasSum_zeta_two
   have hscaled : HasSum (fun j : ℕ => (1 : ℝ) / (k * ((j : ℝ) + 1) ^ 2))
@@ -70,14 +69,14 @@ theorem pi_sq_div_six_mul_le_mu_div (hk : 2 ≤ k) :
   have hsum_rhs : Summable fun j : ℕ =>
       1 / (((j : ℝ) + 1) * (((k : ℝ) - 1) * ((j : ℝ) + 1) + 1)) := by
     refine ((summable_mu hk).div_const ((k : ℝ) - 1)).congr fun j => ?_
-    have hk1 : (k : ℝ) - 1 ≠ 0 := by linarith
+    have hk1 : (k : ℝ) - 1 ≠ 0 := by cast_linarith
     rw [div_div]
     congr 1
     field_simp
   rw [← hscaled.tsum_eq]
   refine hscaled.summable.tsum_le_tsum (fun j => one_div_le_one_div_of_le ?_ ?_) hsum_rhs
-  · exact mul_pos (by positivity) (by nlinarith [j.cast_nonneg (α := ℝ)])
-  · nlinarith [j.cast_nonneg (α := ℝ)]
+  · exact mul_pos (by positivity) (by cast_nlinarith [j.cast_nonneg (α := ℝ)])
+  · cast_nlinarith [j.cast_nonneg (α := ℝ)]
 
 /-- Elementary sum-of-powers inequality `m ^ 2 * a ^ (m - 1) ≤ (∑ j < m, a ^ j) ^ 2` for `a ≥ 0`
 and `m ≥ 1`. -/

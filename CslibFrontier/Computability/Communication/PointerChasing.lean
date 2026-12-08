@@ -438,8 +438,6 @@ private theorem exists_alice_round_step {n k : ℕ} [Nonempty (Fin n)]
       (2 : ℝ) ^ ((q.secondNeed : ℝ) - (n : ℝ) / 4 + F_B'.card) ≤ unfixedDensity B' F_B' ∧
       (F_B'.card : ℝ) ≤ (n : ℝ) / 4 := by
   obtain ⟨d, q, B₀, hleaf, hB₀_sub, heval, hcardB₀⟩ := msg.exists_leaf_subset_card_ge B
-  have hd_le : (d : ℝ) + q.secondNeed ≤ msg.maxDepthAdd AlternatingProtocol.secondNeed := by
-    exact_mod_cast hleaf.add_le_maxDepthAdd AlternatingProtocol.secondNeed
   have hB₀_dens :
       (2 : ℝ) ^ ((q.secondNeed : ℝ) - (n : ℝ) / 4 + F_B.card) ≤ unfixedDensity B₀ F_B := by
     have hB_le : unfixedDensity B F_B ≤ (2 : ℝ) ^ d * unfixedDensity B₀ F_B := by
@@ -449,7 +447,8 @@ private theorem exists_alice_round_step {n k : ℕ} [Nonempty (Fin n)]
         (2 : ℝ) ^ ((msg.maxDepthAdd AlternatingProtocol.secondNeed : ℝ) -
           (n : ℝ) / 4 + F_B.card) := by
       rw [← Real.rpow_natCast (2 : ℝ) d, ← Real.rpow_add two_pos]
-      exact two_rpow_le_of_le (by linarith)
+      exact two_rpow_le_of_le
+        (by cast_linarith [hleaf.add_le_maxDepthAdd AlternatingProtocol.secondNeed])
     exact le_of_mul_le_mul_left (hexp.trans (hdensB.trans hB_le)) (by positivity)
   have hB₀_ne : B₀.Nonempty :=
     nonempty_of_unfixedDensity_pos (lt_of_lt_of_le (Real.rpow_pos_of_pos two_pos _) hB₀_dens)

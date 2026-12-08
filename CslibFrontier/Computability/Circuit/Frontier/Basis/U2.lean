@@ -137,16 +137,11 @@ private theorem exists_u2PairData_of_u2CubicPairBound {p B_pair : ℝ} (_hp : 0 
         _ ≤ 3 * Nat.card Q.blocks := Nat.mul_le_mul_left 3 (ncard_le_card P)
         _ ≤ 3 * max 1 N₀ := Nat.mul_le_mul_left 3 hsmall
     rw [hact0, ncard_empty, Nat.cast_zero, mul_zero, sub_zero]
-    have hcutR : ((Q.quotient.edgeCut P).ncard : ℝ) ≤ 3 * (max 1 N₀ : ℝ) := by
-      exact_mod_cast hcut_le
-    have hRR : (R : ℝ) ≤ c.innerSize + 1 := by exact_mod_cast hR_le
-    have hs0 : (0 : ℝ) ≤ c.innerSize := Nat.cast_nonneg _
     have hxi0 : 0 ≤ ξ * Nat.card (Vertex c) := by positivity
     have hlow : -A ≤ A * c.innerSize - (A - δ_dirty) * R := by
-      have hm := mul_le_mul_of_nonneg_left hRR hA_sub
-      nlinarith
+      cast_nlinarith [Nat.cast_nonneg (α := ℝ) c.innerSize]
     dsimp only [C₀]
-    linarith [le_abs_self A]
+    cast_linarith [le_abs_self A]
   · have htwo : 1 < Nat.card Q.blocks := (le_max_left 1 N₀).trans_lt hlarge
     have hN_lt : N₀ < Nat.card Q.blocks := (le_max_right 1 N₀).trans_lt hlarge
     obtain ⟨hclean3, hread_cnt, hdirty_cnt⟩ := hgt1 htwo
@@ -198,23 +193,19 @@ private theorem exists_u2PairData_of_u2CubicPairBound {p B_pair : ℝ} (_hp : 0 
       fun s_idx => ?_⟩
     dsimp only
     refine (hσ s_idx).trans ?_
-    have hcovR : 7 * (Nat.card Q.blocks : ℝ) ≤ 16 * (M_full.ncard : ℝ) := by exact_mod_cast hcov_nat
-    have hdropR : (M_full.ncard : ℝ) ≤ (M_clean.ncard : ℝ) + (dirty.card : ℝ) := by
-      exact_mod_cast hdrop_le
-    have hreadR : (Nat.card Q.blocks : ℝ) + 2 * R ≤ 2 * c.innerSize := by exact_mod_cast hread_cnt
     have hdirtyR : (Nat.card Q.blocks : ℝ) + 2 * (dirty.card : ℝ) ≤ 2 * c.innerSize + 2 := by
       exact_mod_cast hdirty_cnt
     have hblkR : (Nat.card Q.blocks : ℝ) ≤ Nat.card (Vertex c) := by exact_mod_cast hblk_le_V
     set h : ℝ := (Nat.card Q.blocks : ℝ)
     set m : ℝ := (M_clean.ncard : ℝ)
     set d : ℝ := (dirty.card : ℝ)
-    have hm_lo : (7 / 16) * h - d ≤ m := by linarith
+    have hm_lo : (7 / 16) * h - d ≤ m := by cast_linarith
     have hcost_eq : (h - 2 * m) * p + m * B_pair = h * p - m * δ_dirty := by
       dsimp only [δ_dirty]; ring
     have hm_mul := mul_le_mul_of_nonneg_right hm_lo hδ0
     have hp_id : p - (7 / 16) * δ_dirty = A / 2 := by
       dsimp only [A, δ_dirty]; ring
-    have hterm1 := mul_le_mul_of_nonneg_left (show h ≤ 2 * c.innerSize - 2 * R by linarith)
+    have hterm1 := mul_le_mul_of_nonneg_left (show h ≤ 2 * c.innerSize - 2 * R by cast_linarith)
       (by linarith : 0 ≤ (A - δ_dirty) / 2)
     have hterm2 := mul_le_mul_of_nonneg_left hdirtyR (by linarith : 0 ≤ δ_dirty / 2)
     have hxi_le : ξ * h ≤ ξ * Nat.card (Vertex c) := mul_le_mul_of_nonneg_left hblkR hξ.le
@@ -298,7 +289,7 @@ private lemma u2_exp_le {n k : ℕ} {σ : Signature.{v}} {I : Interpretation σ 
     rw [← Nat.cast_add, ncard_add_ncard_compl, Nat.card_eq_fintype_card, Fintype.card_fin]
   have hunread_log : (Rᶜ.ncard : ℝ) ≤ Real.logb 2 K := by
     rw [Real.le_logb_iff_rpow_le (by norm_num) (by exact_mod_cast hK_pos), Real.rpow_natCast]
-    cast_linarith
+    exact_mod_cast hu
   have hR_lo : (n : ℝ) - Real.logb 2 K ≤ R.ncard := by linarith
   have hlogK0 : 0 ≤ Real.logb 2 K := Real.logb_nonneg (by norm_num) (by exact_mod_cast hK_pos)
   have hmax_le : max 0 B_sup ≤

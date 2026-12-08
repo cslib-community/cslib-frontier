@@ -278,10 +278,9 @@ theorem maxPolyBSMDeg_le_twelve_mul_div_logb (R : Type*) [CommRing R]
         exists_polyBSMProtocol_block (R := R) (t := 1) le_rfl hm1 f
       simpa using this
     have hlog_lt2 : Real.logb 2 ((m : ℝ) / (n : ℝ)) < 2 := by
-      rw [Real.logb_lt_iff_lt_rpow (by norm_num) (by linarith)]
-      have : (m : ℝ) / (n : ℝ) < 4 := (div_lt_iff₀ hn_pos).mpr (by cast_linarith)
+      rw [Real.logb_lt_iff_lt_rpow (by norm_num) (by linarith), div_lt_iff₀ hn_pos]
       norm_num
-      linarith
+      exact_mod_cast h4
     rw [le_div_iff₀ hlog_pos]
     cast_nlinarith
   · push Not at h4
@@ -319,13 +318,11 @@ theorem maxPolyBSMDeg_le_twelve_mul_div_logb (R : Type*) [CommRing R]
       Nat.div_le_div_right (by omega)
     have hdegR : (maxPolyBSMDeg R n m : ℝ) ≤ 4 * (n : ℝ) / (t : ℝ) := by
       have ht_pos : (0 : ℝ) < (t : ℝ) := by exact_mod_cast (show 0 < t by omega)
-      have h1 : (maxPolyBSMDeg R n m : ℝ) ≤ 2 * ((2 * n / t : ℕ) : ℝ) := by
-        exact_mod_cast hdeg_nat.trans (Nat.mul_le_mul_left 2 hq_bound)
       have h2 : ((2 * n / t : ℕ) : ℝ) ≤ (2 * (n : ℝ)) / (t : ℝ) := by
         rw [le_div_iff₀ ht_pos]
         exact_mod_cast Nat.div_mul_le_self (2 * n) t
       have h3 : 2 * (2 * (n : ℝ) / (t : ℝ)) = 4 * (n : ℝ) / (t : ℝ) := by ring
-      linarith
+      cast_linarith
     have hlt_pow : m / (2 * n) < 2 ^ (t + 1) := Nat.lt_pow_succ_log_self (by omega) _
     have ht_ge : Real.logb 2 ((m : ℝ) / (n : ℝ)) / 3 < (t : ℝ) := by
       have h2n_pos : 0 < 2 * n := by omega

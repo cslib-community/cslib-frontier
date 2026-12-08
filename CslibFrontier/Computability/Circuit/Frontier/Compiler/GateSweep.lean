@@ -389,8 +389,7 @@ private theorem eventually_signalWidth_err_le {U : Type u} [Finite U] [Nontrivia
   refine ⟨hn1, hnK, hnC, fun c hs_L₀ => ?_⟩
   have hn0 : (0 : ℝ) ≤ n := Nat.cast_nonneg n
   let V := Nat.card (Compiler.Node c)
-  have hnode_le : (V : ℝ) ≤ L₀ * n + 1 :=
-    le_trans (b := (c.innerSize : ℝ) + 1) (by exact_mod_cast Compiler.card_node_le c) (by linarith)
+  have hnode_le : (V : ℝ) ≤ L₀ * n + 1 := by cast_linarith [Compiler.card_node_le c]
   have hnode_mul : (V : ℝ) ≤ (L₀ + 1) * n := by cast_linarith
   refine ⟨?_, ?_, ?_⟩
   · rw [div_le_iff₀ (by positivity : (0 : ℝ) < M)]
@@ -763,7 +762,6 @@ private theorem eventually_exists_layout_signalWidth_le_multiFanoutSize {U : Typ
   have := Fintype.ofFinite (Compiler.ActiveSignal c)
   obtain ⟨π, hπ⟩ := Compiler.exists_layout_signalWidth_reuse_le c hfan B hM1
   refine ⟨π, ?_⟩
-  have hn1' : (1 : ℝ) ≤ n := by exact_mod_cast hn1
   have hn0 : (0 : ℝ) ≤ n := by positivity
   have hs_le : (c.innerSize : ℝ) ≤ (k₀ + 2 : ℝ) * n := by
     have hr0 : (0 : ℝ) ≤ (2 : ℝ) ^ k₀ - k₀ := by

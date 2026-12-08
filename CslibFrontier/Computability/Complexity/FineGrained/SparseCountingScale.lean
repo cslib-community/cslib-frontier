@@ -497,8 +497,7 @@ theorem eventually_poly_mul_two_pow_div_numGroups_le (d : ℕ) :
     eventually_mul_log_pow_le_interpolationScale (2 * d) 1 (Real.log_pos one_lt_two)]
     with n hdiv hlog
   have hbase_le : (n : ℝ) + (numGroups n : ℝ) + 1 ≤ ((n : ℝ) + 16) ^ 2 := by
-    have hs_le : (numGroups n : ℝ) ≤ n := Nat.cast_le.mpr (numGroups_le_self n)
-    linarith [sq_nonneg (n : ℝ), (Nat.cast_nonneg n : (0 : ℝ) ≤ n)]
+    cast_linarith [numGroups_le_self n, sq_nonneg (n : ℝ), (Nat.cast_nonneg n : (0 : ℝ) ≤ n)]
   have hpoly_le : ((n : ℝ) + (numGroups n : ℝ) + 1) ^ d ≤ (2 : ℝ) ^ interpolationScale n := by
     have hpow : ((n : ℝ) + (numGroups n : ℝ) + 1) ^ d ≤ ((n : ℝ) + 16) ^ (2 * d) := by
       rw [pow_mul]; exact pow_le_pow_left₀ (by positivity) hbase_le d

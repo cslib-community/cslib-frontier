@@ -677,13 +677,11 @@ private theorem length_powerGroupingInput_le {d : ℕ} (hd : 2 ≤ d) (φ : CNF 
   have hr : (powerBlockCount d φ.length : ℝ) ≤ 2 * (φ.length + 1 : ℝ) :=
     (powerBlockCount_bounds hd φ.length).2.trans (mul_le_mul_of_nonneg_left
       ((Real.rpow_le_rpow_of_exponent_le hx hδ).trans_eq (Real.rpow_one _)) (by norm_num))
-  have hcnf : ((encCNF (prepareCliqueCNF φ)).length : ℝ) + 1 ≤
-      128 * (φ.length + 1 : ℝ) ^ 2 := by exact_mod_cast length_enc_prepareCliqueCNF_le φ
   have hlen : (encProd encUnary encCNF (powerGroupingInput d φ)).length =
       2 * powerBlockCount d φ.length + 1 + (encCNF (prepareCliqueCNF φ)).length := by
     enc_len [powerGroupingInput]
   rw [hlen]
-  cast_nlinarith
+  cast_nlinarith [length_enc_prepareCliqueCNF_le φ]
 
 /-- A polynomial in the clause count can be absorbed into any positive power in the exponent. -/
 private theorem logb_poly_le {x q : ℝ} (hx : 1 ≤ x) (hq : 0 < q) :

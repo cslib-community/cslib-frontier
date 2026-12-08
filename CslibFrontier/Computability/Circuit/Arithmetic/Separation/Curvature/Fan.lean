@@ -615,12 +615,11 @@ theorem thm_cn_ii (hd : ∀ n, IsFan K w x m z D T (max n 1) (d n)) (hT : 2 ≤ 
     meanNorm (fanW d T) (1, -1) ^ 2 ≤ D ^ 2 * (1 - 1 / T + (1 / T : ℝ) ^ 2) := by
   have hT0 : 0 < T := by omega
   have hT' : (0 : ℝ) < T := by exact_mod_cast hT0
-  have hT2 : (2 : ℝ) ≤ T := by exact_mod_cast hT
   have hD0 := fan_D_nonneg hd
   have H := fanWs_lip hd hT0
   set θ : ℝ := 1 / T with hθ
   have hθ0 : 0 < θ := by positivity
-  have hθ1 : θ ≤ 1 := by rw [hθ, div_le_one hT']; linarith
+  have hθ1 : θ ≤ 1 := by rw [hθ, div_le_one hT']; cast_linarith
   have hpos (n b i k) : 0 ≤ 1 - θ * windowPlace n b i k := by
     nlinarith [windowPlace_nonneg n b i k, windowPlace_le_one n b i k]
   have hg : WindowFn.Bounded fun n b i k => D * (1 - θ * windowPlace n b i k) :=
@@ -755,7 +754,7 @@ theorem thm_cn_iv_square (hd : ∀ n, IsFan K w x m z D T (max n 1) (d n)) (hT :
   have hn0 : (0 : ℝ) < n := by linarith
   have hD0 := fan_D_nonneg hd
   have hB0 := fan_w_nonneg hd z m
-  have k0 : ((A * S : ℕ) : ℤ) ≤ (i : ℤ) + k + n := by cast_linarith
+  have k0 : ((A * S : ℕ) : ℤ) ≤ (i : ℤ) + k + n := by exact_mod_cast (by omega : A * S ≤ i + k + n)
   have k1 : (i : ℤ) + k + n ≤ n ^ 2 * T := by exact_mod_cast (by omega : i + k + n ≤ n ^ 2 * T)
   have g : _ → _ → |((max n 1 : ℕ) : ℝ) ^ 2 * (_ * (fanL d z n b (i + S) - fanL d z n b i))
       + A * S * (1 / T) * fanL d z n b (i + S)| ≤ fanWs d T n b (i, k)

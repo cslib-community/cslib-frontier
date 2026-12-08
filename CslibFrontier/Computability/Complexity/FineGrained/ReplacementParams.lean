@@ -288,10 +288,9 @@ private theorem intervalStart_bounds {β n : ℕ} (hr : 2 ≤ numGroups n) (hR :
     rw [hnum_cast]
     field_simp
   rw [hmean_eq]
-  have h1 : num < 2 * r * (q + 1) := Nat.lt_mul_div_succ num (by omega)
-  have h2 : 2 * r * q ≤ num := Nat.mul_div_le num (2 * r)
-  exact ⟨sub_lt_iff_lt_add.mpr ((div_lt_iff₀ h2r_rpos).mpr (by cast_linarith)),
-    (le_div_iff₀ h2r_rpos).mpr (by cast_linarith)⟩
+  exact ⟨sub_lt_iff_lt_add.mpr ((div_lt_iff₀ h2r_rpos).mpr
+      (by cast_linarith [Nat.lt_mul_div_succ num (by omega : 0 < 2 * r)])),
+    (le_div_iff₀ h2r_rpos).mpr (by cast_linarith [Nat.mul_div_le num (2 * r)])⟩
 
 /-- `intervalStart β n` equals the `ℕ`-floor `⌊μ - (R - 1) / 2⌋₊` once `2 ≤ r`, `1 ≤ R`, and
 `2 R ≤ Q`. -/

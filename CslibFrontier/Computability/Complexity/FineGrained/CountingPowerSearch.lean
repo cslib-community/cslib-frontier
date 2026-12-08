@@ -1227,8 +1227,6 @@ private theorem exists_declaredPowerBudgetLeafResources {k : ℕ} (hk : 2 ≤ k)
       (htv (leaf, seed.take (width leaf))).trans (add_le_add_left (mul_le_mul_of_nonneg_left
         (mul_le_mul (hrate Cv (le_max_right _ _)) (hpoly _ _ hlenQuery (le_max_right _ _))
           (by positivity) (zero_le_one.trans (hX a))) (Nat.cast_nonneg cv)) _)
-    have hseedReal : ((encSeeded (leaf, seed)).length : ℝ) ≤ B (a, seed) :=
-      Nat.cast_le.mpr hlenSeed
     dsimp only [P]
     cast_nlinarith [mul_le_mul_of_nonneg_right (hX a)
       (show 0 ≤ 20 * (B (a, seed) : ℝ) + cw + cv + 1 by positivity)]
