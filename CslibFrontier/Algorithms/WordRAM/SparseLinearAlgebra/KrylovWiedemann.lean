@@ -2453,7 +2453,7 @@ private theorem bmUpdateNonJump_exec {w M p cBase bBase degB shift : ℕ} [Fact 
 private theorem bmUpdateJump_exec {w M p N L degB shift cBase bBase tBase : ℕ} [Fact p.Prime]
     {C B : Polynomial (ZMod p)} {Δ negCoef : ZMod p}
     (hΔ_ne : Δ ≠ 0) (hC_deg : C.natDegree ≤ L) (hB_deg : B.natDegree ≤ degB)
-    (hL_le_M : L ≤ M) (_hL_le_N : L ≤ N) (hLnew_le_M : N + 1 - L ≤ M) (hsh_deg : shift + degB ≤ M)
+    (hL_le_M : L ≤ M) (hLnew_le_M : N + 1 - L ≤ M) (hsh_deg : shift + degB ≤ M)
     (hmod : Fits w (p * p + p + 4)) (hseq_fit : Fits w (N + 2))
     (hc_fit : Fits w (cBase + M + 2)) (hb_fit : Fits w (bBase + M + 2))
     (ht_fit : Fits w (tBase + M + 2)) (hdisj_cb : cBase + M + 1 ≤ bBase ∨ bBase + M + 1 ≤ cBase)
@@ -2628,7 +2628,7 @@ private theorem bmOuterBody_exec {w M p seqBase cBase bBase tBase N : ℕ} [Fact
           ↓reduceIte] using hinv'
       wram_exec * [hu14, h14_ne, hdim_eq, hneg_val, show ¬ N < st.L + st.L by omega]
       wram_call (bmUpdateJump_exec (shift := st.shift) (negCoef := -coef) hΔ0 hinv.gen.deg_le
-        hinv.B_deg hstL_le_M hstL_le_N hLnext_le (by omega) hmod (hseq_fit.of_le (by omega))
+        hinv.B_deg hstL_le_M hLnext_le (by omega) hmod (hseq_fit.of_le (by omega))
         hc_fit hbt_fit.1 hbt_fit.2 hbt_disj.1 hbt_disj.2.1 hbt_disj.2.2 (hu1m.symm ▸ hC)
         (hu1m.symm ▸ hB) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
         (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
@@ -4064,7 +4064,7 @@ private theorem wiedemannPostBMVerify_exec {w : ℕ} (S : SparseModPSystem) [Fac
       (y.regs rStatus = 2 → decodeVec S y ≠ 0 ∧ S.toMatrix *ᵥ decodeVec S y = 0) ∧
       (S.toMatrix *ᵥ xSol = S.toRhs → y.regs rStatus = 1) := by
   set dbase := CSR.dbase S.dim S.rows
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
+  have hfit_1 : Fits w 1 := by fits
   wram_exec * [wiedemannPostBMVerify]
   wram_call (callSpmv S (outBase := dbase + 3 * S.dim) hmod (hspace.of_le (by omega))
     (hspace.of_le (by omega)) (hspace.of_le (by omega)) (by omega) (Or.inr (by omega)) hcsr hx
@@ -4102,7 +4102,7 @@ private theorem wiedemannPostBMKernelVerify_exec {w : ℕ} (S : SparseModPSystem
       HoldsVec (CSR.dbase S.dim S.rows + 2 * S.dim) S.dim S.modulus y.mem zVec ∧
       y.regs rStatus = (if zVec ≠ 0 ∧ S.toMatrix *ᵥ zVec = 0 then 2 else 0) := by
   set dbase := CSR.dbase S.dim S.rows
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
+  have hfit_1 : Fits w 1 := by fits
   have hx_f : Fits w (dbase + 2 * S.dim + S.dim) := hspace.of_le (by omega)
   have hv_f : Fits w (dbase + 3 * S.dim + S.dim) := hspace.of_le (by omega)
   wram_exec * [wiedemannPostBMKernelVerify]
@@ -4211,7 +4211,7 @@ private theorem wiedemannPostBM_exec {w : ℕ} (S : SparseModPSystem) [Fact S.mo
         y.regs rStatus = 1) := by
   set dbase := CSR.dbase S.dim S.rows
   let F := (Block.mk (dbase + 2 * S.dim) (2 * S.dim)).footprint
-  have hfit_1 : Fits w 1 := hmod.of_le (by nlinarith)
+  have hfit_1 : Fits w 1 := by fits
   have hb_f : Fits w (dbase + S.dim) := hspace.of_le (by omega)
   have hx_f : Fits w (dbase + 2 * S.dim + S.dim) := hspace.of_le (by omega)
   have hsep_eq := eq_minpolyVec_of_isKrylovSeparating hmon hmin
