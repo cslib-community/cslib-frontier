@@ -227,9 +227,7 @@ theorem exists_computableInPolyTime_search {α : Type} {enc : α ↪ List Bool} 
   set rounds : α → ℕ := fun a => polyClock (logSpaceClockExponent k State c) (enc a).length
   refine ⟨rounds, fun _ => viewCountBound_log_le_polyClock k State c _, ?_⟩
   -- the number of rounds in unary
-  have hcount : ComputableInPolyTime rounds enc encUnary := by
-    simp only [rounds, polyClock]
-    fun_prop
+  have hcount : ComputableInPolyTime rounds enc encUnary := by polytime [rounds, polyClock]
   -- the found views are polynomially many, each of linear length
   set bound : α → ℕ := fun a => rounds a *
     (2 * viewLengthBound k State (enc a).length (c * (Nat.log2 (enc a).length + 1)) + 1)

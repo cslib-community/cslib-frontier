@@ -490,9 +490,7 @@ theorem monotoneHierarchyLang_mem_P (i : ℕ) :
   have hh_r : ComputableInPolyTime (fun r : ℕ => hierHeight i r) encUnary encUnary := by
     polytime [hierHeight]
   have hb_r : ComputableInPolyTime (fun r : ℕ => hierBits i r) encUnary encUnary := by
-    unfold hierBits
-    have hclog := ComputableInPolyTime.unary_clog_const 2
-    polytime
+    polytime [hierBits]
   refine pyramidScheduleLang_mem_P (hFn := hierHeight i) (bFn := hierBits i)
     (boundFn := Nat.log 2) (hierInputLen_strictMono i) le_log_of_hierInputLen_eq hh_r hb_r
     (ComputableInPolyTime.unary_log_two.comp ComputableInPolyTime.length_bits) fun w => ?_

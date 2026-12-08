@@ -128,8 +128,6 @@ private theorem computableInPolyTime_guardFormula :
 theorem computableInPolyTime_toExactIndependentSet :
     ComputableInPolyTime toExactIndependentSet (encProd encCNF encCNF)
       encIndependentSetInstance := by
-  have : ComputableInPolyTime (fun p : CNF ℕ × CNF ℕ => (guardFormula p).length - 1)
-      (encProd encCNF encCNF) encNat := ComputableInPolyTime.unary_to_binary.comp (by polytime)
   polytime [toExactIndependentSet]
 
 end SATUNSAT

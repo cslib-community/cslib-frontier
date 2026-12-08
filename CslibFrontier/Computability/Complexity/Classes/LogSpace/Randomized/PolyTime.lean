@@ -285,9 +285,7 @@ strings. -/
 theorem BPL_subset_P : BPL enc ⊆ P enc := fun A h => by
   obtain ⟨k, State, hfin, M, c, d, hM, herr⟩ := exists_polyClock_of_mem_BPL h
   set T : α → ℕ := fun a => polyClock d (enc a).length
-  have hT : ComputableInPolyTime T enc encUnary := by
-    simp only [T, polyClock]
-    fun_prop
+  have hT : ComputableInPolyTime T enc encUnary := by polytime [T, polyClock]
   have := M.computableInPolyTime_acceptCoins hM.runsInSpace hT
   refine ⟨fun a => decide (2 * 2 ^ T a ≤ 3 * M.acceptCoins (enc a) (T a)), by polytime,
     fun a => ?_⟩

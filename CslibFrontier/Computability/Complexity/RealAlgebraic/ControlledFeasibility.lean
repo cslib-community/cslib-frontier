@@ -83,7 +83,7 @@ theorem feasibilityFunction_mem (C : Controlled P enc a) (E : Decoder enc) :
     dsimp only [ell, d]
     omega
   have := Q.degree_computable
-  have hd : ComputableInPolyTime d enc encNat := binary_mul' (.const 2) (by polytime)
+  have hd : ComputableInPolyTime d enc encNat := by polytime [d]
   have hw := criticalFeasibilityWitnessWidth_polyTime (enc := enc)
     (D := fun w => (d w + 1) ^ n w) (N := fun w => n w * (d w + 1).size)
     (by polytime) (unary_mul' Q.arity_computable (binary_size.comp (by polytime)))

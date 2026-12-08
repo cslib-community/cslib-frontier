@@ -99,8 +99,6 @@ theorem computableInPolyTime_sampleDyadicIntBoxCoins :
 theorem isPPTOn_sampleDyadicIntBox {α : Type} {input : α ↪ List Bool} {width : α → ℕ}
     (hwidth : ComputableInPolyTime width input encUnary) :
     IsPPTOn input encIntBin (fun a => sampleDyadicIntBox (width a)) :=
-  (ComputableInPolyTime.sampleBinaryNat hwidth).map_with
-    (show ComputableInPolyTime (fun p : α × ℕ => (p.2 : ℤ) - (2 : ℤ) ^ (width p.1 - 1))
-      (encProd input encNat) encIntBin by fun_prop)
+  (ComputableInPolyTime.sampleBinaryNat hwidth).map_with (by polytime)
 
 end Cslib.Probability

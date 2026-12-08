@@ -599,10 +599,7 @@ private theorem computableInPolyTime_nthRoot_estimate {β : Type} {encB : β ↪
       encB encNat := by
   have hfind := ComputableInPolyTime.findGreatest (predicate := fun b j => D (b, j) = true) hM
     (hD.of_enc_eq fun _ => by simp only [Bool.decide_eq_true])
-  have hest : ComputableInPolyTime (fun b =>
-      Probability.ApproximateCounting.estimate (M b) fun j => D (b, j) = true) encB encNat := by
-    polytime [Probability.ApproximateCounting.estimate]
-  exact ComputableInPolyTime.binary_nthRoot' hk (ComputableInPolyTime.binary_mul' (.const 16) hest)
+  polytime [Probability.ApproximateCounting.estimate]
 
 /-- The estimate from the answers is computable in polynomial time. -/
 private theorem computableInPolyTime_estimateOf :

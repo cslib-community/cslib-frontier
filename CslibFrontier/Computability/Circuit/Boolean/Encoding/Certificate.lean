@@ -271,10 +271,7 @@ private theorem computableInPolyTime_readRow :
     [((p.2.drop 3).take p.1).count true, ((p.2.drop (3 + p.1)).take p.1).count true].take
       (signature.Arity op)))
     ((of_finite (encIn := encProd encBool (encProd encBool encBool)) Op.ofBits).comp (by polytime))
-    fun op => (const op).prod <| match op with
-      | .const _ => by polytime
-      | .not => by polytime
-      | .and | .or => by polytime
+    fun op => by cases op <;> polytime
 
 /-- Checking that a list of gates is a code is polynomial-time, with the number of inputs in
 unary. -/
