@@ -581,23 +581,6 @@ private theorem deferred_to_ideal_party_step (E : WordPKEScheme) (κ : ℕ) (C :
     | poll | keyGen | decrypt _ =>
       simp [deferredPkeMachine, IdealFunctionality.toProtocol, fpke, deferredToIdeal, StateT.run]
 
-private theorem deferred_to_ideal_inr_bridge (E : WordPKEScheme) (κ : ℕ) (C : Finset (Fin 2))
-    (q : RoutedNetQ 2 PKEInput PKENetQ) (d : DeferredPKEState)
-    {μ : PMF (RoutedNetR PKEOutput Unit × DeferredPKEState)}
-    (hL : Machine.closeEval (((corruptRouter C (deferredPkeMachine E κ)).handle (.inr q)).run d) =
-      μ)
-    (hEq : μ.map (fun p => (p.1, deferredToIdeal E κ p.2)) =
-      (ProbOracleComp.runWith (idealNetOracle (fpke E.validMsg E.dummy) C)
-        (((pkeSim E κ C).handle q).run (deferredToIdeal E κ d).1) (deferredToIdeal E κ d).2).map
-        fun ((r, sS'), sF') => (r, (sS', sF'))) :
-    (Machine.closeEval (((corruptRouter C (deferredPkeMachine E κ)).handle (.inr q)).run d)).map
-      (fun p => (p.1, deferredToIdeal E κ p.2)) =
-      Machine.closeEval (((execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C).handle
-        (.inr q)).run (deferredToIdeal E κ d)) :=
-  (congrArg (PMF.map _) hL).trans
-    (hEq.trans (closeEval_execMachine_ideal_inr (fpke E.validMsg E.dummy) (pkeSim E) κ C q
-      (deferredToIdeal E κ d).1 (deferredToIdeal E κ d).2).symm)
-
 private theorem deferred_to_ideal_step (E : WordPKEScheme) (κ : ℕ) {C : Finset (Fin 2)}
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) (d : DeferredPKEState)
     (hd : deferredInv d) :
@@ -605,38 +588,39 @@ private theorem deferred_to_ideal_step (E : WordPKEScheme) (κ : ℕ) {C : Finse
       (fun p => (p.1, deferredToIdeal E κ p.2)) =
       Machine.closeEval (((execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C).handle
         q).run (deferredToIdeal E κ d)) := by
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩
+  rcases q with ⟨i, x⟩ | q
   · by_cases hi : i ∈ C
     · rw [corruptRouter_handle_inl_of_mem C _ hi, execMachine_handle_inl_of_mem _ _ _ _ hi]
-      change (Machine.closeEval (pure (none, d))).map (fun p => (p.1, deferredToIdeal E κ p.2)) =
-        Machine.closeEval (pure (none, deferredToIdeal E κ d))
-      simp
-    · have hR := execMachine_handle_inl_of_notMem (fpke E.validMsg E.dummy).toProtocol (pkeSim E)
-        κ C hi x (deferredToIdeal E κ d)
-      have hL : ((corruptRouter C (deferredPkeMachine E κ)).handle (.inl (i, x))).run d =
-          ((deferredPkeMachine E κ).handle (.inl (i, x))).run d :=
-        congrFun (corruptRouter_handle_inl_of_notMem C (deferredPkeMachine E κ) hi x) d
-      rw [hL, hR, Machine.closeEval_map]
+      exact (congrArg (PMF.map _) (Machine.closeEval_pure (none, d))).trans
+        ((PMF.pure_map _ _).trans (Machine.closeEval_pure _).symm)
+    · erw [corruptRouter_handle_inl_of_notMem C (deferredPkeMachine E κ) hi,
+        execMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_map]
       exact deferred_to_ideal_party_step E κ C i x d
+  let f : RoutedNetR PKEOutput Unit × DeferredPKEState →
+      RoutedNetR PKEOutput Unit × (Option (List Bool × List Bool) × PKEState) :=
+    fun p => (p.1, deferredToIdeal E κ p.2)
+  refine Eq.trans ?_ (closeEval_execMachine_ideal_inr (fpke E.validMsg E.dummy) (pkeSim E) κ C q
+    (deferredToIdeal E κ d).1 (deferredToIdeal E κ d).2).symm
+  rcases q with ⟨i, x⟩ | q
   · by_cases hi : i ∈ C
-    · refine deferred_to_ideal_inr_bridge E κ C (.inl (i, x)) d
-        (closeEval_corruptRouter_inr_inl_mem C (deferredPkeMachine E κ) hi x d) ?_
+    · refine (congrArg (PMF.map f)
+        (closeEval_corruptRouter_inr_inl_mem C (deferredPkeMachine E κ) hi x d)).trans ?_
       have hStep := (PMF.map_comp _ _ _).symm.trans <|
         (congrArg (PMF.map fun p => (Sum.inl (β := Unit) p.1, p.2))
           ((deferred_to_ideal_party_step E κ C i x d).trans
             (congrArg (PMF.map _) (closeEval_toProtocol_inl _ _ _ _ _ _)))).trans
         (PMF.map_comp _ _ _)
-      simp only [pkeSim, queryNet, StateT.run, fpke, ProbOracleComp.runWith_bind,
+      simp only [f, pkeSim, queryNet, StateT.run, fpke, ProbOracleComp.runWith_bind,
         ProbOracleComp.runWith_query, idealNetOracle_inl, hi, ↓reduceIte, PMF.map_bind,
         PMF.bind_map, ProbOracleComp.runWith_pure, PMF.pure_map, PMF.map_comp, Function.comp_def]
       simpa only [fpke, StateT.run, PMF.map, Function.comp_def] using hStep
-    · refine deferred_to_ideal_inr_bridge E κ C (.inl (i, x)) d
-        (closeEval_corruptRouter_inr_inl_notMem C (deferredPkeMachine E κ) hi x d) ?_
-      simp only [pkeSim, queryNet, StateT.run, fpke, ProbOracleComp.runWith_bind,
+    · refine (congrArg (PMF.map f)
+        (closeEval_corruptRouter_inr_inl_notMem C (deferredPkeMachine E κ) hi x d)).trans ?_
+      simp only [f, pkeSim, queryNet, StateT.run, fpke, ProbOracleComp.runWith_bind,
         ProbOracleComp.runWith_query, idealNetOracle_inl, hi, ↓reduceIte, PMF.pure_bind,
         ProbOracleComp.runWith_pure, PMF.pure_map]
-  · refine deferred_to_ideal_inr_bridge E κ C (.inr q) d
-      (closeEval_corruptRouter_inr_inr C (deferredPkeMachine E κ) q d) ?_
+  · refine (congrArg (PMF.map f)
+      (closeEval_corruptRouter_inr_inr C (deferredPkeMachine E κ) q d)).trans ?_
     rcases d with ⟨keys, p0, r0, p1, r1⟩
     cases q
     on_goal 1 => rcases p0 with _ | (_ | c)
@@ -644,7 +628,7 @@ private theorem deferred_to_ideal_step (E : WordPKEScheme) (κ : ℕ) {C : Finse
     on_goal 3 => obtain ⟨⟨pk, sk⟩, rfl⟩ := Option.isSome_iff_exists.mp (hd.2 c rfl)
     on_goal 4 => cases p1
     all_goals
-      dsimp only [deferredPkeMachine, deferredToIdeal, deferredReady0ToIdeal, StateT.run]
+      dsimp only [f, deferredPkeMachine, deferredToIdeal, deferredReady0ToIdeal, StateT.run]
       simp only [pkeSim, queryNet, idealNetOracle_inr, fpke, StateT.run, Option.isNone_none,
         beq_self_eq_true, Bool.and_self, Bool.not_true, Bool.false_and, Bool.false_eq_true,
         ↓reduceIte, Option.map_none, Option.map_some, ProbComp.eval_pure, PMF.pure_map,

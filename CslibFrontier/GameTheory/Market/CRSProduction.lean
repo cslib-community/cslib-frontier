@@ -710,12 +710,6 @@ p. 154) characterizing equilibria of the CRS production economy `M` (equivalentl
   -- `(6.14)`: market clearing for consumer goods `n + 1, …, n + m`.
   (∀ i : I, x i ≤ q (Sum.inr i))
 
-private theorem sum_mul_sum_eq_sum_expenditure {α G : Type*} [Fintype α] [Fintype G]
-    (p : G → ℝ) (f : α → G → ℝ) :
-    ∑ g : G, p g * ∑ a : α, f a g = ∑ a : α, expenditure p (f a) := by
-  simp only [mul_sum, expenditure_eq_sum]
-  exact sum_comm
-
 /-- **Every feasible solution of System `G` yields a competitive equilibrium of `M`**
 ([CodenottiVaradarajan2007], Section 6.6.1, pp. 154–155): the dual sum-of-inequalities argument
 forces exact zero-profit production, exact budget exhaustion, Marshallian demand optimality for
@@ -761,9 +755,13 @@ theorem isEquilibrium_of_isSystemGFeasible [DecidableEq G]
       (∑ i : I, (expenditure p (z (Sum.inr i)) - expenditure p (M.endowment i))) +
       (∑ k : K, (expenditure p (z (Sum.inl k)) - p (M.outputGood k) * q (Sum.inl k))) +
       (∑ g : G, -(p g * ex g)) = 0 := by
-    simp only [ex, excessDemand, totalEndowment, mul_sub, mul_add, sum_sub_distrib, sum_add_distrib,
-      sum_neg_distrib, sum_mul_sum_eq_sum_expenditure, hsum_out]
-    ring
+    rw [sum_sub_distrib, sum_sub_distrib, sum_neg_distrib, ← hsum_out, ← expenditure_eq_sum,
+      ← expenditure_eq_sum, ← expenditure_sum, ← expenditure_sum, ← expenditure_sum]
+    have hlin : ∀ a b c d : ℝ, (a - b) + (c - d) + -((a + c) - (b + d)) = 0 := fun _ _ _ _ => by
+      ring
+    convert hlin _ _ _ _ using 2
+    rw [← expenditure_add, ← expenditure_add, ← expenditure_sub]
+    rfl
   have hI_sum_nn := sum_nonneg (s := univ) fun i _ => hI_nn i
   have hK_sum_nn := sum_nonneg (s := univ) fun k _ => hK_nn k
   have hG_sum_nn := sum_nonneg (s := univ) fun g _ => hG_nn g
