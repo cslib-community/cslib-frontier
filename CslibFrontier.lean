@@ -9259,6 +9259,7 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Immune
 public import CslibFrontier.Foundations.Data.Nat.OfDigits
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash
+public import CslibFrontier.Tactic.NatLog
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseIntegerRootLabel
 public import CslibFrontier.Computability.Circuit.Boolean.ModGates
 public import CslibFrontier.Probability.MutualInformation.KLBridge

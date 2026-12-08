@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -1026,11 +1027,8 @@ private theorem boppana_bootstrap_pow_bound {d G : ℕ} (hd2 : 2 ≤ d) :
     68 * G * (16 * s + 1) ^ (d - 2) ≤ 2 ^ s := by
   intro W s
   have hG : 68 * G ≤ 2 ^ (Nat.clog 2 (G + 4) + 7) := by
-    have hc : G + 4 ≤ 2 ^ Nat.clog 2 (G + 4) := Nat.le_pow_clog one_lt_two _
-    rw [pow_add]
-    calc 68 * G ≤ 128 * (G + 4) := by omega
-      _ ≤ 128 * 2 ^ Nat.clog 2 (G + 4) := Nat.mul_le_mul_left 128 hc
-      _ = 2 ^ Nat.clog 2 (G + 4) * 2 ^ 7 := by ring
+    have : G ≤ G + 4 := by omega
+    nat_log
   have hbase : 16 * s + 1 ≤ (32 * d) * 2 ^ ((16 * s + 1) / (32 * d)) :=
     nat_le_mul_two_pow_div (16 * s + 1) (32 * d) (by omega)
   have hdiv : (d - 2) * ((16 * s + 1) / (32 * d)) ≤ W := by
@@ -1042,25 +1040,12 @@ private theorem boppana_bootstrap_pow_bound {d G : ℕ} (hd2 : 2 ≤ d) :
         _ ≤ 16 * s + 1 := Nat.mul_div_le (16 * s + 1) (32 * d)
         _ = 32 * W + 1 := by dsimp only [s]; ring
     omega
-  have hpow2 : (16 * s + 1) ^ (d - 2) ≤ 2 ^ ((d - 2) * Nat.clog 2 (32 * d) + W) := by
-    calc (16 * s + 1) ^ (d - 2)
-        ≤ ((32 * d) * 2 ^ ((16 * s + 1) / (32 * d))) ^ (d - 2) :=
-          Nat.pow_le_pow_left hbase (d - 2)
-      _ = (32 * d) ^ (d - 2) * 2 ^ ((d - 2) * ((16 * s + 1) / (32 * d))) := by
-          rw [mul_pow, ← pow_mul, mul_comm _ (d - 2)]
-      _ ≤ (2 ^ Nat.clog 2 (32 * d)) ^ (d - 2) * 2 ^ W :=
-          Nat.mul_le_mul (Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two _) _)
-            (Nat.pow_le_pow_right (by decide) hdiv)
-      _ = 2 ^ ((d - 2) * Nat.clog 2 (32 * d) + W) := by
-          rw [← pow_mul, ← pow_add, mul_comm _ (d - 2)]
-  calc 68 * G * (16 * s + 1) ^ (d - 2)
-      ≤ 2 ^ (Nat.clog 2 (G + 4) + 7) * 2 ^ ((d - 2) * Nat.clog 2 (32 * d) + W) :=
-        Nat.mul_le_mul hG hpow2
-    _ = 2 ^ s := by
-        rw [← pow_add]
-        congr 1
-        dsimp only [s, W]
-        ring
+  have hexp : (Nat.clog 2 (32 * d) + (16 * s + 1) / (32 * d)) * (d - 2) ≤
+      (d - 2) * Nat.clog 2 (32 * d) + W := by
+    rw [Nat.add_mul, Nat.mul_comm _ (d - 2), Nat.mul_comm _ (d - 2)]
+    omega
+  have hpow2 : (16 * s + 1) ^ (d - 2) ≤ 2 ^ ((d - 2) * Nat.clog 2 (32 * d) + W) := by nat_log
+  nat_log
 
 private theorem totalInfluence_signVal_le_n {n : ℕ} (f : BooleanFunction n) :
     totalInfluence (fun x => signVal (f x)) ≤ n := by
