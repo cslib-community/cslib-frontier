@@ -21,7 +21,6 @@ import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Rat.Lemmas
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -270,8 +269,7 @@ private theorem zipPhi_ge_five (rt : ℕ) (cur : SHTree) (ctx : List ZipFrame) :
     5 ≤ zipPhi rt cur ctx := by
   unfold zipPhi
   have h1 := (zipRebuild cur ctx).phi_nonneg rt
-  have h2 : (0 : ℚ) ≤ (ctx.length : ℚ) := Nat.cast_nonneg _
-  linarith
+  cast_linarith
 
 private theorem defillPickChild_spec {rt w itemBase nodeBase : ℕ} {s : Memory.State} {t : SHTree}
     (hmem : Memory.WellFormed w s)
@@ -1091,8 +1089,7 @@ private theorem defillStep_leaf_spec {rt w itemBase nodeBase : ℕ} {t₀ cur c 
         (0 : ℚ) ≤ (citems.length : ℚ) * (itemPhi rt crk - itemPhi rt (crk + 1)) := by
       rw [itemPhi_sub_succ]
       exact mul_nonneg (Nat.cast_nonneg _) (div_nonneg zero_le_one hpos_ts.le)
-    push_cast
-    linarith
+    cast_linarith
   refine defillStep_post_of_replace (X := X) hinv hps rfl hres rfl rfl hps.c_val.2.lb_le
     ?_ ?_ ?_ (fun k => ?_) ?_ hX_mem
     (fun lb hlb hfr => ⟨lb, ⟨hps.cap_sum, hlb.trans hps.c_val.2.lb_le, hps.le_cur', hps.k8_cur',
@@ -1119,9 +1116,7 @@ private theorem defillStep_leaf_spec {rt w itemBase nodeBase : ℕ} {t₀ cur c 
     · exact Or.inr ⟨hit, hps.c_val.2.lb_le⟩
     · exact Or.inl (hps.swap_entries.subset (by simp [SHTree.allEntries_node, hit]))
     · exact Or.inl (hps.swap_entries.subset (by simp [SHTree.allEntries_node, hp]))
-  · have hm_q : (memoryCost (defillStep ![itemBase, nodeBase, cur.rootId]) s : ℚ) ≤ 26 := by
-      exact_mod_cast hm_step
-    linarith
+  · cast_linarith
 
 private theorem defillStep_descend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur c : SHTree}
     {sib : Option SHTree} {ctx : List ZipFrame} {s s₃ : Memory.State}
@@ -1143,8 +1138,7 @@ private theorem defillStep_descend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur
     have hts_pos : (0 : ℚ) < (targetSize rt crk : ℚ) := by exact_mod_cast targetSize_pos rt crk
     have hhalf_q : (1 : ℚ) / 2 ≤ (citems.length : ℚ) / (targetSize rt crk : ℚ) := by
       rw [div_le_div_iff₀ (by decide) hts_pos]
-      have : (targetSize rt crk : ℚ) ≤ 2 * (citems.length : ℚ) := by exact_mod_cast hc_half
-      linarith
+      cast_linarith
     simp only [zipPlug, f, c', SHTree.phi, SHTree.itemPhiSum_node, SHTree.nodeCount_node,
       Option.elim_some, List.length_append, List.length_nil, Nat.cast_zero, zero_mul, zero_add,
       hc_rank1]
@@ -1152,8 +1146,7 @@ private theorem defillStep_descend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur
         (60 : ℚ) ≤ 120 * ((citems.length : ℚ) * (itemPhi rt crk - itemPhi rt (crk + 1))) := by
       rw [itemPhi_sub_succ, ← mul_div_assoc, mul_one]
       linarith
-    push_cast at h120 ⊢
-    linarith
+    cast_linarith
   have hc'_val : ZipCurValid rt cck c' :=
     ⟨by simp [c', SHTree.items], le_rfl, by simp [c', SHTree.items], by simp [c', SHTree.items],
       fun _ => hc_nonleaf, hps.c_val.2.left_valid, hps.c_val.2.right_valid⟩
@@ -1179,11 +1172,8 @@ private theorem defillStep_descend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur
     exact ⟨cck, hc'_val, h3_8, fun hnil => hps.c_val.2.items_ne (List.append_eq_nil_iff.mp hnil).2,
       hps.cap_sum, hps.le_cur', hps.k8_cur', hps.c_val.1, hps.sib_val,
       ⟨hid, h0, h1, h2, h3, h45, h6, h7, hr⟩, rfl, lb, hlb.trans hps.c_val.2.lb_le, hfr⟩
-  · have hm_q : (memoryCost (defillStep ![itemBase, nodeBase, cur.rootId]) s : ℚ) ≤ 24 := by
-      exact_mod_cast hm_step
-    simp only [List.length_cons]
-    push_cast
-    linarith
+  · simp only [List.length_cons]
+    cast_linarith
 
 private theorem defillStep_ascend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SHTree}
     {ctx : List ZipFrame} {s : Memory.State}
@@ -1236,8 +1226,7 @@ private theorem defillStep_ascend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur 
           fun _ hc => by cases hc; exact ⟨hf_rk, hcur_valid_full⟩, hf_sib⟩, hrest⟩ }
     · unfold zipPhi
       simp only [zipRebuild, List.length_cons]
-      push_cast
-      linarith
+      cast_linarith
 
 private theorem defillStep_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SHTree}
     {ctx : List ZipFrame} {s : Memory.State}
@@ -1300,13 +1289,11 @@ private theorem defill_while_spec {rt w itemBase nodeBase : ℕ} {t₀ : SHTree}
               by dsimp only; have := hfl_pos c cs; omega⟩
           | some c' =>
             obtain ⟨hinv₂, hphi₁⟩ := hmatch
-            have h5 : (5 : ℚ) ≤
-                (memoryCost (defillStep ![itemBase, nodeBase, c.rootId]) t : ℚ) := by
-              exact_mod_cast memoryCost_defillStep_ge_five ![itemBase, nodeBase, c.rootId] t
             have hfl_le : (⌊zipPhi rt c' ctx' / 5⌋₊ : ℚ) ≤ zipPhi rt c' ctx' / 5 :=
               Nat.floor_le (div_nonneg (by have := zipPhi_ge_five rt c' ctx'; linarith) (by decide))
             have hlt : ⌊zipPhi rt c' ctx' / 5⌋₊ < ⌊zipPhi rt c cs / 5⌋₊ :=
-              Nat.le_floor (by push_cast; linarith)
+              Nat.le_floor
+                (by cast_linarith [memoryCost_defillStep_ge_five ![itemBase, nodeBase, c.rootId] t])
             exact ⟨.inl (c', ctx'), ⟨hfr₁.trans hfr, hres, hinv₂⟩, by linarith, hmod₁, hlt⟩
         · exact absurd hwt.1 hg)
       fuel (.inl (cur, ctx)) cur.rootId s ⟨rfl, rfl, hinv⟩ hfuel
@@ -1441,8 +1428,7 @@ private theorem defill_forest_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase 
     have := hids.itemIds_range id ((itemIds_sub_mid pre t₀ suf).mem hid); omega
   have hfuel₀ : t₀.phi rt + 5 ≤ 5 * (fuel : ℚ) := by
     have := tree_phi_le_fuel (rt := rt) hid₀ hid_rng hnd₀ hnd_rng
-    have : ((shFuelBound rt maxItems : ℕ) : ℚ) ≤ fuel := by exact_mod_cast hfuel
-    linarith
+    cast_linarith
   obtain ⟨hv, hsafe, hfr, hmem, t', hrt, hrk, hval, hpop, -, hnd', hsub', hdead', hcrk, hperm,
     hck, hmem', hphi⟩ := defill_spec h16 hwf hval₀ hnd₀ hid₀ hmem₀
     (fun id hid => by have := (hnd_rng id hid).2; omega)

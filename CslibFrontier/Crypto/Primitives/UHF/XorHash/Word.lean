@@ -39,6 +39,7 @@ This is an evaluation step toward Theorem 7.6 (#5790).
 * `Cslib.Crypto.UHF.computableInPolyTime_xorHashTaggedWord`: the tag encoder is polynomial time.
 * `Cslib.Crypto.UHF.isOraclePPTOn_xorHashWordQueries`: the uniform evaluation certificate.
 * `Cslib.Crypto.UHF.run_xorHashWordQueries`: agreement with the finite XOR hash.
+* `Cslib.Crypto.UHF.run_xorHashWordQueries_take_reply`: equality after truncating replies.
 * `Cslib.Crypto.UHF.isQueryBounded_xorHashWordQueries`: the evaluator uses at most one call per
   retained block.
 * `Cslib.Crypto.UHF.queriesSatisfy_xorHashWordQueries`: only the retained tagged pairs are sent.
@@ -110,6 +111,27 @@ theorem queriesSatisfy_xorHashWordQueries {ℓ width : ℕ} {blocks : List (List
   have hfold := OracleComp.IsCostBounded.foldlM hstep (List.replicate width false) requests.attach
   rw [← List.attach_map_subtype_val requests, List.foldlM_map]
   simpa only [ProbOracleComp.QueriesSatisfy, OracleComp.QueriesSatisfy, Nat.mul_zero] using hfold
+
+/-- Truncating deterministic oracle replies to the digest width preserves the evaluator's run. -/
+theorem run_xorHashWordQueries_take_reply (ℓ width : ℕ) (blocks : List (List Bool))
+    (table : List Bool → List Bool) :
+    (xorHashWordQueries ℓ width blocks).run (fun q => pure ((table q.2).take width)) =
+      (xorHashWordQueries ℓ width blocks).run (fun q => pure (table q.2)) := by
+  let step (acc request : List Bool) : WordOracleComp Unit (List Bool) :=
+    (fun reply => List.zipWith Bool.xor acc (reply.take acc.length)) <$>
+      ProbOracleComp.query ((), request)
+  have hfold (requests : List (List Bool)) (acc : List Bool) (hacc : acc.length ≤ width) :
+      (requests.foldlM step acc).run (fun q => pure ((table q.2).take width)) =
+        (requests.foldlM step acc).run (fun q => pure (table q.2)) := by
+    induction requests generalizing acc with
+    | nil => rfl
+    | cons request requests ih =>
+      simp only [List.foldlM_cons, step, ProbOracleComp.run_bind, ProbOracleComp.run_map,
+        ProbOracleComp.run_query, map_pure, pure_bind, List.take_take, Nat.min_eq_left hacc]
+      apply ih
+      rw [List.length_zipWith]
+      exact (Nat.min_le_left _ _).trans hacc
+  exact hfold _ _ (by simp)
 
 /-- The accumulator can only shrink, so even a malformed oracle cannot expand the digest. -/
 theorem length_le_of_mem_support_xorHashWordQueries {ℓ width : ℕ}

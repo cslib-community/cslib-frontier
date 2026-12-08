@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Negligible.Dyadic
 public import CslibFrontier.Crypto.Primitives.HQC.SupportDensity
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Ring.Pow
 
 /-!
@@ -96,11 +97,8 @@ theorem one_sub_supportLowerDensity_le {width n count : ℕ} (h : count ≤ n) :
       (by linarith : -1 ≤ 1 - (n : ℝ) / 2 ^ width) count
     rw [mul_div_assoc]
     nlinarith
-  · have hbig : (2 : ℝ) ^ width ≤ (count : ℝ) * n := by
-      exact_mod_cast (one_mul (2 ^ width)).symm.trans_le
-        (Nat.mul_le_mul (Nat.one_le_iff_ne_zero.mpr hc) (Nat.le_of_not_ge hn))
-    have h1 : (1 : ℝ) ≤ (count : ℝ) * n / 2 ^ width :=
-      (le_div_iff₀ hM).mpr (by linarith)
+  · have h1 : (1 : ℝ) ≤ (count : ℝ) * n / 2 ^ width :=
+      (le_div_iff₀ hM).mpr (by cast_nlinarith [Nat.one_le_iff_ne_zero.mpr hc, Nat.le_of_not_ge hn])
     linarith [ENNReal.toReal_nonneg (a := supportLowerDensity width n 0 count)]
 
 /-- Polynomially bounded support parameters and at least one word bit per security-parameter

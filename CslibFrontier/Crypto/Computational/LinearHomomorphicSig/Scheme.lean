@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Foundations.Data.List.ZipSum
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -411,9 +410,6 @@ theorem isPPTOn_lhsWordKeyGen (P : DecodablePairingGroupFamily) {dataDim : ℕ �
       (fun p => lhsWordKeyGen P dataDim p.1 p.2) := by
   have hsk : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat (fun p => P.G₀.sampleExp p.1 p.2) :=
     P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)
-  have hrs : IsPPTOn (encProd encUnary P.G₀.encDesc) (encList encNat)
-      (fun p => OracleComp.replicate (dataDim p.1) (P.G₀.sampleExp p.1 p.2)) :=
-    IsPPTOn.replicate hsk (by realize_ppt)
   have := P.G₀.computableInPolyTime_smul
   have := P.G₁.toFamily.computableInPolyTime_smul
   have := P.G₀.computableInPolyTime_encode_generator

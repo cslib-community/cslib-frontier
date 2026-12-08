@@ -29,8 +29,8 @@ input `[]` while leaving machine runtime and description size unbounded. For any
 once `q ≥ 2`, an unbounded-runtime distinguisher can query two distinct `n`-bit inputs `x₀ ≠ x₁` and
 accept iff the reply pair matches `family key` for some `n`-bit `key`, forcing distinguishing
 advantage at least `1 - 2 ^ (-n)` (compare `CslibFrontier/Crypto/Computational/MAC/Concrete.lean`
-and `wordMultiReal_ideal_indistinguishableWithin` in
-`CslibFrontier/Crypto/Protocols/Cipher/FeistelNetworks/Concrete.lean` for generic `{Within}`).
+and `lubyRackoffCipher_prp_indistinguishableWithin_of_reduction_within` in
+`CslibFrontier/Crypto/Computational/LubyRackoff/Concrete.lean` for generic `{Within}`).
 
 ## Main results
 

@@ -235,12 +235,9 @@ theorem initLoop_spec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ → ℕ} (hw : 
     exact ⟨x, (ExecWithin.loop_exit hc).mono (by omega), hx, fun v hv' => hv v (by omega)⟩
   | d + 1, x, hx, hd, hv => by
     set i := x.regs iReg with hi
-    have : Fits w (Tb + i) := hw.of_le (by omega)
-    have : Fits w (Tb + n + i) := hw.of_le (by omega)
-    have : Fits w (i + 1) := hw.of_le (by omega)
     refine WP.exists_execWithin
       (WP.loop_iter (by simp [Cond.holds_lt, hx.nReg_eq, ← hi]; omega) ?_)
-    wram_exec [initBody, hx.tBase_eq, hx.pBase_eq, hx.two_eq, hx.one_eq, ← hi]
+    wram_exec * [initBody, hx.tBase_eq, hx.pBase_eq, hx.two_eq, hx.one_eq, ← hi]
     wram_call (initLoop_spec hw d _ (by struct_frame hx) (by wram_simp; omega)
       (fun v hv' => by
         wram_simp at hv'
@@ -366,7 +363,7 @@ theorem forcedCode_isOracleCode {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ → �
   exec τ v y hf hv hs :=
     forcedCode_spec φ τ v y (hf.scanFrame hv hs hw hT)
       (by rw [hf.cBeg_eq]; exact hf.clauses) (by rw [hf.cBeg_eq, hf.cEnd_eq]; exact hf.span)
-      (by rw [hf.cEnd_eq]; exact hw.of_le (by omega))
+      (by rw [hf.cEnd_eq]; fits)
 
 /-- The postcondition of the step from step `i`:for the drawn position `p` and the value `b` set,
 `jReg = i + p`, `res = b`, and the loop state at step `i + 1` after processing `g p`. -/
@@ -389,13 +386,11 @@ theorem roundBodyWith_law {φ : CNF (Fin n)} {C Tb w T : ℕ} {M : ℕ → ℕ}
       ((Probability.PMF.uniformOfFintype (Fin (m + 1))).bind fun p =>
         (stepWith O τ (g p)).map fun b => (p.val, b)) := by
   have hf := hx.frame
-  have : Fits w (n - i) := hw.of_le (by omega)
-  have : Fits w (n - i - 1) := hw.of_le (by omega)
   let x₂ := (x.set jReg (n - i)).set jReg (n - i - 1)
   have h₁ : ExecWithin w (ram[ jReg ← nReg - iReg ] : Code .standard 32) x (x.set jReg (n - i))
-      1 := WP.execWithin (by wram_exec [hf.nReg_eq, hx.i_eq]; rfl)
+      1 := WP.execWithin (by wram_exec * [hf.nReg_eq, hx.i_eq]; rfl)
   have h₂ : ExecWithin w (ram[ jReg ← jReg - one ] : Code .standard 32) (x.set jReg (n - i)) x₂
-      1 := WP.execWithin (by wram_exec [hf.one_eq]; rfl)
+      1 := WP.execWithin (by wram_exec * [hf.one_eq]; rfl)
   have hx₂j : x₂.regs jReg = m := by wram_simp [x₂]; omega
   let F : Data 32 → ℕ × Bool := fun y => (y.regs jReg - i, decide (y.regs res = 1))
   let κ : ℕ → PMF (ℕ × Bool) := fun v =>
@@ -412,16 +407,12 @@ theorem roundBodyWith_law {φ : CNF (Fin n)} {C Tb w T : ℕ} {M : ℕ → ℕ}
     -- the swap
     have hm0 : x.mem (Tb + n + i) = (g 0 : ℕ) := by simpa using hx.order 0
     have hmk : x.mem (Tb + n + (k'.val + i)) = (g k : ℕ) := by
-      rw [show Tb + n + (k'.val + i) = Tb + n + i + (k : ℕ) by omega]
-      exact hx.order k
-    have : Fits w (k'.val + i) := hw.of_le (by omega)
-    have : Fits w (Tb + n + i) := hw.of_le (by omega)
-    have : Fits w (Tb + n + (k'.val + i)) := hw.of_le (by omega)
+      simpa [Nat.add_comm k'.val i, Nat.add_assoc] using hx.order k
     let y₁ := ((((((((x₂.set jReg k'.val).set jReg (k'.val + i)).set aI (Tb + n + i)).set aJ
       (Tb + n + (k'.val + i))).set val (g 0 : ℕ)).set xReg (g k : ℕ)).write (Tb + n + i)
       (g k : ℕ)).write (Tb + n + (k'.val + i)) (g 0 : ℕ))
     have hswap : ExecWithin w swapCode (x₂.set jReg k'.val) y₁ 7 :=
-      WP.execWithin (by unfold swapCode y₁ x₂; wram_exec [hx.i_eq, hf.pBase_eq, hm0, hmk]; rfl)
+      WP.execWithin (by unfold swapCode y₁ x₂; wram_exec * [hx.i_eq, hf.pBase_eq, hmk]; rfl)
     have hy₁m : y₁.mem = Function.update (Function.update x.mem (Tb + n + i) (g k : ℕ))
         (Tb + n + i + (k : ℕ)) (g 0 : ℕ) := by
       simp only [y₁, Data.write_mem, Data.set_mem, x₂]
@@ -437,19 +428,16 @@ theorem roundBodyWith_law {φ : CNF (Fin n)} {C Tb w T : ℕ} {M : ℕ → ℕ}
       (hz.regs_eq hoc.preserves_i).trans (by wram_simp [y₁, x₂, hx.i_eq])
     have hxz : z.regs xReg = (g k : ℕ) := (hz.regs_eq hoc.preserves_x).trans (by wram_simp [y₁])
     -- the value set, and the store
-    have : Fits w (Tb + (g k : ℕ)) := hw.of_le (by omega)
-    have : Fits w (i + 1) := hw.of_le (by omega)
     have hstore : ∀ b : Bool, ∃ Y, ExecWithin w storeCode (z.set res b.toNat) Y 3 ∧
         StepPost φ C Tb M i τ g Y ∧ F Y = F (z.set res b.toNat) := fun b => by
       refine WP.exists_execWithin ?_
-      wram_exec [storeCode, hfz.tBase_eq, hxz, hiz, hfz.one_eq]
+      wram_exec * [storeCode, hfz.tBase_eq, hfz.one_eq]
       refine ⟨⟨k, b, by wram_simp [hjz]; omega, by wram_simp, ?_⟩, by wram_simp [F]⟩
       refine ⟨by struct_frame hfz, by wram_simp, ?_, ?_, cover_succ hx.cover k b⟩
       · intro v
         simp only [Data.set_mem, Data.write_mem, hzm]
-        by_cases hv : v = g k
-        · subst hv
-          simp [optCode]
+        rcases eq_or_ne v (g k) with rfl | hv
+        · simp [optCode]
         · rw [Function.update_of_ne (by intro h; exact hv (Fin.ext (by omega))),
             Function.update_of_ne hv, hy₁far _ (by omega)]
           exact hx.stored v
@@ -466,7 +454,7 @@ theorem roundBodyWith_law {φ : CNF (Fin n)} {C Tb w T : ℕ} {M : ℕ → ℕ}
         have hc : (Cond.eq res two).Holds z := by simp [Cond.holds_eq, hzr, hfz.two_eq, optCode]
         have hr := ExecRandLaw.rand (w := w) (B := .standard) (dst := res) (src := one) (x := z)
           (f := F) (P := fun z' => ∃ b : Bool, z' = z.set res b.toNat)
-          (by rw [hfz.one_eq]; exact hw.of_le (by omega)) (fun k₂ => ⟨decide (k₂.val = 1), by
+          (by rw [hfz.one_eq]; fits) (fun k₂ => ⟨decide (k₂.val = 1), by
             have h2 : k₂.val < 2 := by have := k₂.isLt; have h1 := hfz.one_eq; omega
             congr 1
             rcases (show k₂.val = 0 ∨ k₂.val = 1 by omega) with h | h <;> simp [h]⟩)
@@ -495,7 +483,7 @@ theorem roundBodyWith_law {φ : CNF (Fin n)} {C Tb w T : ℕ} {M : ℕ → ℕ}
   -- the draw
   have hrand := ExecRandLaw.rand (w := w) (B := .standard) (dst := jReg) (src := jReg) (x := x₂)
     (f := fun y => y.regs jReg) (P := fun y => ∃ k : Fin (x₂.regs jReg + 1), y = x₂.set jReg k.val)
-    (by rw [hx₂j]; exact hw.of_le (by omega)) fun k => ⟨k, rfl⟩
+    (by rw [hx₂j]; fits) fun k => ⟨k, rfl⟩
   have hall := ExecRandLaw.seq_det h₁ (ExecRandLaw.seq_det h₂ (ExecRandLaw.seq hrand hrest))
   refine (hall.congr_law ?_).mono (fun _ h => h) (by omega) le_rfl
   simp only [Data.set_regs, Function.update_self]
@@ -674,9 +662,8 @@ theorem roundCheck_exec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ → ℕ} (hw 
   replace hm₀ : y₁.mem = x.mem := hm₀
   have hfnd : y₁.regs sFound = if φ.eval σ then 0 else 1 := hr₀.found_eq
   have hf₁ : RoundFrame φ C Tb M y₁ := hx.of_execWithin (by decide) hrun fun a _ => congrFun hm₀ a
-  have : Fits w (1 - y₁.regs sFound) := hw.of_le (by omega)
   refine WP.exists_execWithin (WP.seq (WP.of_execWithin hrun ?_))
-  wram_exec [hf₁.one_eq, hfnd]
+  wram_exec * [hf₁.one_eq]
   exact ⟨hm₀, hf₁.set (by decide) _, by wram_simp; split_ifs <;> rfl⟩
 
 /-! ### The program -/
@@ -711,13 +698,11 @@ def roundSetupData (φ : CNF (Fin n)) : Data 32 :=
 theorem roundSetup_exec (φ : CNF (Fin n)) {w : ℕ} (hw : Fits w ((encode φ).length + 2 * n + 1)) :
     ExecWithin w roundSetup (Data.init (encode φ)) (roundSetupData φ) 8 ∧
       RoundFrame φ 2 ((encode φ).length + 1) (roundSetupData φ).mem (roundSetupData φ) := by
-  have : Fits w 1 := hw.of_le (by omega)
-  have : Fits w 2 := hw.of_le (by simp [encode]; omega)
-  have : Fits w ((encode φ).length + 1 + n) := hw.of_le (by omega)
+  have hlen : 1 ≤ (encode φ).length := by simp [encode]
   have hm0 : (Data.init (encode φ) : Data 32).mem 0 = (encode φ).length := rfl
   have hm1 : (Data.init (encode φ) : Data 32).mem 1 = n := rfl
   refine ⟨WP.execWithin (by
-      unfold roundSetup roundSetupData; wram_exec [Data.init_regs, hm0, hm1]; rfl),
+      unfold roundSetup roundSetupData; wram_exec * [Data.init_regs, hm0, hm1]; rfl),
     ⟨by wram_simp [roundSetupData, Data.init_regs], by wram_simp [roundSetupData],
       by wram_simp [roundSetupData], by wram_simp [roundSetupData], by wram_simp [roundSetupData],
       by wram_simp [roundSetupData], by wram_simp [roundSetupData], by wram_simp [roundSetupData],
@@ -745,7 +730,7 @@ theorem roundProgram_spec (φ : CNF (Fin n)) {w : ℕ}
   set Tb := (encode φ).length + 1
   obtain ⟨hy, hfr⟩ := roundSetup_exec φ hw
   have hT : 1 ≤ Tb := by omega
-  have hw' : Fits w (Tb + 2 * n) := hw.of_le (by omega)
+  have hw' : Fits w (Tb + 2 * n) := by fits
   have hcore := ExecRandLaw.seq_det hy (ExecRandLaw.seq_det_right (roundCore_law hw' hT hfr)
     (Q := fun y => (RoundFrame φ 2 Tb (roundSetupData φ).mem y ∧ ∀ v < n, y.mem (Tb + v) ≤ 1) ∧
       y.regs out = if φ.eval (assignmentAt y.mem Tb n) then 1 else 0)

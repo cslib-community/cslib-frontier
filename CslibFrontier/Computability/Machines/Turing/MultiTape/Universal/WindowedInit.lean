@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Wi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Reverse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
 import CslibFrontier.Tactic.Degree
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -104,7 +105,7 @@ private lemma toUnary_inO : ComputableInO (fun t : ℕ => t) encNat encUnary
       (fun t => (encNat t).length) fun t => (encNat t).length :=
     ComputableInO.of_bounds (computableInTimeAndSpace_reverse fun _ => rfl) 4
       (fun _ => by omega) (fun _ => Nat.zero_le _)
-      (fun _ => by simp only [encBits_apply, List.length_reverse]; omega)
+      (fun _ => by enc_len [List.length_reverse])
   refine ((foldl (encA := encBool) (encL := encBits) (list := fun t : ℕ => (encNat t).reverse)
     (init := fun _ => 0) (step := dbl) hrev (const 0) dbl_deg.inO_one
     (R := fun t => 2 * t + 2) (Q := fun t => 2 * t + 2) (B := fun t => t)
@@ -112,12 +113,9 @@ private lemma toUnary_inO : ComputableInO (fun t : ℕ => t) encNat encUnary
       congrArg encUnary (foldl_dbl_bits t).symm
   · intro t i _
     have := foldl_dbl_take_le t i
-    simp only [length_encProd, encUnary_apply, encBool_apply, List.length_replicate,
-      List.length_singleton]
-    omega
+    enc_len
   · have := foldl_dbl_take_le t i
-    simp only [encUnary_apply, List.length_replicate]
-    omega
+    enc_len
   · have := length_encNat_le_self t
     simp only [encBits_apply, List.length_reverse]
     nlinarith
@@ -214,8 +212,7 @@ private lemma mid_inO : ComputableInO
     (fun i => ?_) fun i => ?_
   all_goals
     have h := length_le_encProd_left (encList encUnary) encNat i.2
-    simp only [length_encProd] at *
-    omega
+    enc_len at *
 
 /-- The first problem from the intermediate value, in time linear in its encoding plus cubic in the
 length of the description. -/
@@ -258,8 +255,7 @@ private lemma fin_inO : ComputableInO (fun m : Desc × ℕ × List (Option ℕ) 
     fun ⟨_, t, _⟩ => by cases t <;> simp [eProb_apply, eProbFields])
   all_goals
     have htapes : m.1.tapes ≤ descLen m.1 := by
-      simp only [descLen, eDesc_apply, length_encProd, encUnary_apply, List.length_replicate]
-      omega
+      enc_len [descLen, eDesc_apply]
     have hcube : ((encProd encUnary eTape (m.1.tapes, (⟨0, [], []⟩ : Tape))).length + 1) ^ 3 ≤
         216 * (descLen m.1 + 1) ^ 3 := by
       have hk : (eTape (⟨0, [], []⟩ : Tape)).length = 4 := rfl
@@ -286,7 +282,6 @@ theorem initProb_inO :
     have h₁ := length_encList_recode i.2.1
     have h₂ := length_le_length_encList encUnary i.2.1
     have h₃ : i.2.2 ≤ (i.2.2 + 1) * ((encNat i.2.2).length + 1) := by nlinarith
-    simp only [length_encProd, encUnary_apply, List.length_replicate] at *
-    omega
+    enc_len at *
 
 end Turing.MultiTapeTM.Universal.Windowed

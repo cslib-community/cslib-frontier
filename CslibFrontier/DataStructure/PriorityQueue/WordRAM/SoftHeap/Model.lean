@@ -23,7 +23,6 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Rat.Lemmas
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -305,8 +304,7 @@ private theorem SHTree.itemPhiSum_le (rt : ℕ) (t : SHTree) :
       cases r' with
       | none => simp
       | some c => exact ihR c rfl
-    push_cast
-    linarith
+    cast_linarith
 
 /-- Lower bound preserved throughout a valid tree: every entry has `lb ≤ ckey`. -/
 private theorem SHTree.Valid.lb_le_allEntries {rt lb : ℕ} {t : SHTree} (ht : t.Valid rt lb) :
@@ -1108,15 +1106,8 @@ private theorem tree_phi_le_fuel {rt ic₀ nc₀ maxItems : ℕ} {t : SHTree}
     rw [t.nodeIds_length] at this; omega
   have hphi_it : t.itemPhiSum rt ≤ (2 * (rt : ℚ) + 3) * (t.allItems.length : ℚ) := by
     simpa [SHTree.allItems] using t.itemPhiSum_le rt
-  have hall_q : (t.allItems.length : ℚ) ≤ (maxItems : ℚ) := by exact_mod_cast hall_len
-  have hnc_q : (t.nodeCount : ℚ) ≤ 2 * (maxItems : ℚ) := by exact_mod_cast hnc_len
-  have hmul : (2 * (rt : ℚ) + 3) * (t.allItems.length : ℚ) ≤
-      (2 * (rt : ℚ) + 3) * (maxItems : ℚ) :=
-    mul_le_mul_of_nonneg_left hall_q (by positivity)
-  have hrtm : (0 : ℚ) ≤ (rt : ℚ) * (maxItems : ℚ) := by positivity
   unfold SHTree.phi shFuelBound
-  push_cast
-  linarith
+  cast_nlinarith
 
 /-- Empty initial Soft Heap invariant at handle
 `⟨itemBase, nodeBase, 0, ic₀, nc₀, rankThreshold⟩`. -/

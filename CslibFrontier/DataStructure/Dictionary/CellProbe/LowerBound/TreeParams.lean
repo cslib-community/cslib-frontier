@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.OuterGame
 import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.Base
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Multi-Level Tree Parameter Helpers and Yao Wrappers
@@ -56,7 +57,7 @@ theorem logb_le_real_of_le_two_pow {x : ℝ} {k : ℕ} (hx : 0 < x) (h : x ≤ (
 theorem probeThresh_le_gamma_logb {γ U : ℝ} {H : ℕ} (hγ : 0 ≤ γ)
     (hH : ((H - 1 : ℕ) : ℝ) ≤ Real.logb 2 U) :
     6 * (((H - 1 : ℕ) : ℝ) * (4 * γ / 25)) ≤ γ * Real.logb 2 U := by
-  linarith [mul_le_mul_of_nonneg_left hH hγ, mul_nonneg hγ (Nat.cast_nonneg (H - 1))]
+  cast_nlinarith [hH, hγ]
 
 /-- Single-node `OuterLemma` hypothesis shared by the `iterLog` and geometric meta-tree bounds. -/
 @[expose] def NodeOuterHyp (withQueries : Bool) {U V n cells w : ℕ}
@@ -96,7 +97,7 @@ theorem logb_le_rpow_of_ge_pow {γ : ℝ} (hγ : 0 < γ) {n : ℕ}
   generalize hM_def : Nat.ceil (4 / γ) + 1 = M at hn_big
   have hM_pos : 1 ≤ M := by rw [← hM_def]; exact Nat.le_add_left 1 _
   have hc : 4 / γ ≤ (M : ℝ) := by
-    rw [← hM_def]; exact (Nat.le_ceil (4 / γ)).trans (by push_cast; linarith)
+    rw [← hM_def]; exact (Nat.le_ceil (4 / γ)).trans (by cast_linarith)
   clear hM_def
   have hn1 : 1 ≤ n := (Nat.one_le_pow _ _ Nat.two_pos).trans hn_big
   set L := Nat.log 2 n
@@ -161,9 +162,8 @@ private theorem quarter_iterLog_le_logb_fanout_iterLogMetaTree {n k' c_tree ℓ 
     rw [iterLogMetaTree_fanout, hidx]
     simp only [iterLogFanout, hd1, ← hidx]
     exact (hdiv_ge.trans (_root_.le_max_right _ _)).trans (Nat.le_mul_of_pos_left _ Nat.two_pos)
-  have hx_r : (x : ℝ) ≤ 4 * (q : ℝ) := by
-    exact_mod_cast (show x ≤ 4 * q by clear h8q; dsimp [q]; omega)
-  linarith only [hx_r, real_le_logb_of_two_pow_le hpow_le_F]
+  cast_linarith only [show x ≤ 4 * q by clear h8q; dsimp [q]; omega,
+    real_le_logb_of_two_pow_le hpow_le_F]
 
 /-- Shared `iterLogMetaTree` structural bounds across Theorems 1.1 and 1.3(1). -/
 theorem iterLog_tree_bounds {γ c_R : ℝ} (hγ : 0 < γ) (hγ1 : γ ≤ 1) (hcR : 0 ≤ c_R)
@@ -190,8 +190,7 @@ theorem iterLog_tree_bounds {γ c_R : ℝ} (hγ : 0 < γ) (hγ1 : γ ≤ 1) (hcR
   have hM_le_tw : max 71 (4 * c_tree * (4 * c_tree + 71)) ≤ Nat.twoTower (s + 1) :=
     (Nat.logStar_le_iff.mp hs_def.le).trans (Nat.twoTower_lt_twoTower_succ s).le
   have hct_808 : 808 * (c_R + 1) ≤ (c_tree : ℝ) := by
-    linarith only [(div_le_iff₀ hγ).mp hct_ceil,
-      mul_le_mul_of_nonneg_left hγ1 (Nat.cast_nonneg (α := ℝ) c_tree)]
+    cast_nlinarith only [(div_le_iff₀ hγ).mp hct_ceil, hγ1]
   have := Nat.logStar_le_floorLogStar_add_one n
   have hH_ge : 2 ≤ k' - s_off := by omega
   have hiter_k'_gt1 : 1 < Nat.iterLog k' n := Nat.lt_floorLogStar_iff.mp (by omega)

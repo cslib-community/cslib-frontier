@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ChoiceTime
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ZeroChoiceTime
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Supported resource bounds for the original modular choice
@@ -31,9 +32,8 @@ open Turing.MultiTapeTM
 /-- Bound the entire native primitive metadata without any adversary tape or saved state. -/
 theorem ModLeveledPrimitiveParameters.length_le_resourceSize (m : ModLeveledPrimitiveParameters)
     (K L : ℕ) : (encModLeveledPrimitiveParameters m).length ≤ 8 * m.resourceSize K L := by
-  simp only [resourceSize, encModLeveledPrimitiveParameters_apply,
-    encModLeveledPrimitiveParametersFields, length_encProd, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [resourceSize, encModLeveledPrimitiveParameters_apply,
+    encModLeveledPrimitiveParametersFields]
 
 namespace ModLeveledGameParameters
 
@@ -42,10 +42,8 @@ theorem length_selectorInput_le (x : ChoiceInput) (K L : ℕ) :
     (encModLeveledSelectorInput (selectorInput x)).length ≤
       32 * x.parameters.primitive.resourceSize K L := by
   have h := x.parameters.primitive.length_le_resourceSize K L
-  simp only [selectorInput, encModLeveledSelectorInput_apply, encModLeveledSelectorInputFields,
-    length_encProd, encBits_apply, List.length_take, List.length_drop]
-  dsimp only [ModLeveledPrimitiveParameters.resourceSize] at *
-  omega
+  enc_len [selectorInput, encModLeveledSelectorInput_apply, encModLeveledSelectorInputFields,
+    List.length_take, List.length_drop, ModLeveledPrimitiveParameters.resourceSize] at *
 
 /-- The linear raw-game overhead includes the paid unary allocations as well as the tape. -/
 theorem length_replay_le (m : ModLeveledPrimitiveParameters) (qCh qGu K L : ℕ)
@@ -54,13 +52,10 @@ theorem length_replay_le (m : ModLeveledPrimitiveParameters) (qCh qGu K L : ℕ)
     (encModLeveledReplay (prepare m qCh qGu, tape)).length ≤
       64 * (m.resourceSize K L + tape.length) := by
   have hm := m.length_le_resourceSize K L
-  simp only [encModLeveledReplay, length_encProd, encModLeveledGameParameters_apply,
-    encModLeveledGameParametersFields, prepare, encUnary_apply, encBits_apply,
-    List.length_replicate]
   unfold modLeveledGameCoinBudget leveledGuessCoinBudget modLeveledChooseCoinBudget at htape
-  unfold modLeveledChooseCoinBudget
-  dsimp only [ModLeveledPrimitiveParameters.resourceSize] at hm ⊢
-  omega
+  enc_len [encModLeveledReplay, encModLeveledGameParameters_apply,
+    encModLeveledGameParametersFields, prepare, modLeveledChooseCoinBudget,
+    ModLeveledPrimitiveParameters.resourceSize] at hm ⊢
 
 /-- A supported positive-depth link receives a full seed for every native key callback.
 The size presented to the polynomial overhead depends only on the displayed primitive sizes. -/
@@ -97,8 +92,7 @@ theorem linkJob_bounds_of_allocated
     apply listMax_le
     intro w h
     obtain ⟨h₁,h₂,_⟩ := hf w h
-    simp only [length_encProd, encBits_apply, m]
-    omega
+    enc_len [m]
   have hm := m.length_le_resourceSize K L
   have hmul : m.depth*m.keyCoins ≤ (s+1)*(s+1) := by
     apply Nat.mul_le_mul <;> dsimp only [s, ModLeveledPrimitiveParameters.resourceSize] <;> omega
@@ -109,9 +103,7 @@ theorem linkJob_bounds_of_allocated
     (2*x.targetKey.length + 1 + j.seed.length) + _ ≤ _
   rw [hseed, pow_two]
   have hs : s+1 ≤ (s+1)*(s+1) := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-  simp only [length_encProd, encBits_apply] at hK
-  dsimp only [j, m, s, ModLeveledPrimitiveParameters.resourceSize] at *
-  omega
+  enc_len [j, m, s, ModLeveledPrimitiveParameters.resourceSize] at *
 
 /-- Branchwise native costs of the original choice. With `time = false` each key or encryption
 routine contributes its peak workspace, independently of the number of rows. -/

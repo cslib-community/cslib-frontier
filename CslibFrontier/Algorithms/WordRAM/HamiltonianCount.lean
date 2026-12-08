@@ -16,6 +16,7 @@ import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.DataStructure.StateTransition
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.Realize
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -265,11 +266,7 @@ private theorem card_maskSet_succ_prefix_mod {n k t : ℕ}
           have hnot : ¬ u < tFin := fun h => by
             have := Fin.lt_def.1 h; dsimp [tFin] at this; omega
           simp [hne, hnot, show ¬ u.val ≤ t by omega]
-      have ht_not_diff : tFin ∉ maskSet n k \ S1 := fun h => ht_not (Finset.mem_sdiff.1 h).1
-      rw [hset_eq, Finset.card_insert_of_notMem ht_not_diff, Finset.card_sdiff_of_subset hS1_sub,
-        hS1_card]
-      have hle : t ≤ (maskSet n k).card := hS1_card ▸ Finset.card_le_card hS1_sub
-      omega
+      finset_card
     have hif : (if t = n then n else t + 1) = t + 1 := ite_eq_right htn.ne
     rw [hif]
     have h2 : (maskSet n (k + 1)).card + 2 * t = (maskSet n k).card + (t + 1) := by omega

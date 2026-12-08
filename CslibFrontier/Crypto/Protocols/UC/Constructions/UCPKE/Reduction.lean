@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Adversary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.CoreBound
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF.Bind
@@ -268,8 +269,8 @@ private theorem eval_cca2GameOn_at_eq_split (E : WordPKEScheme) (C : Finset (Fin
     rw [ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_sample, PMF.bind_map, PMF.bind_bind]
     exact congrArg _ (funext fun aux => by
-      simp only [Function.comp_def, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        BitString.eval_sampleList, PMF.bind_map, PMF.bind_bind]
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+        BitString.eval_sampleList, pmf_norm]
       exact congrArg _ (funext fun coins => by
         rw [hlift _ _ (splitP1Oracle (pkeExecWire.encodeOracle (coreHybridOracle E split κ C keys))
             (coreTrigger keys.1 split)) coins _ _ (fun q ⟨ch, _, core⟩ => by
@@ -302,8 +303,7 @@ private theorem eval_cca2GameOn_at_eq_split (E : WordPKEScheme) (C : Finset (Fin
                 · cases coreTriggerNoSplit keys.1 q core <;>
                     simp [ProbOracleComp.runWith_map, PMF.map_comp, Function.comp_def]
                 · simp [ProbOracleComp.runWith_map, PMF.map_comp, Function.comp_def]), PMF.bind_map]
-            simp only [Function.comp_def, ProbOracleComp.runWith_pure, PMF.bind_bind, PMF.pure_bind,
-              PMF.map, ProbComp.eval_pure]
+            simp only [ProbOracleComp.runWith_pure, pmf_norm, PMF.map]
           · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]))
 
 private theorem encodeOracle_coreHybridOracle_eq_splitFull (E : WordPKEScheme) (C : Finset (Fin 2))

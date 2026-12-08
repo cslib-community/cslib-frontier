@@ -799,35 +799,10 @@ private theorem idealU_step_inl_serverEval (F : DecodablePrimeOrderGroupFamily) 
   simp only [idealUKernel, pendingDist, unifiedUnflagged, unifiedStep, idealGhostHandler,
     idealFnHandler, stepH1Fn, hi, ↓reduceIte, not_false_eq_true, true_and, Prod.map, id_eq,
     pmf_norm]
-  rw [PMF.bind_comm (stepTableFn outBits κ (none, inp) g.st.table)]
-  congr 1
-  funext p
-  have hstep : ∀ x,
-      ((RandomOracle.answer (fun _ => PMF.uniformOfFintype (ZMod (F.order d))ˣ) inp x).bind
-        fun a₁ => (stepTableFn outBits κ (none, inp) g.st.table).map fun y =>
-          ((some (.value y.1) : Option (OPRFOutput F.Desc)), ({
-            allowed := g.st.allowed, used := if (1 : Fin 2) ∈ C then g.st.used else 0,
-            serverUsed := g.st.serverUsed, pending := p, resp := g.st.simResp, ready := g.st.ready,
-            h1 := a₁.2, h1Other := g.st.h1Other, h2 := g.st.h2, table := y.2 } :
-              UnifiedState F d))) =
-      (stepTableFn outBits κ (none, inp) g.st.table).bind fun y =>
-        (RandomOracle.answer (fun _ => PMF.uniformOfFintype (ZMod (F.order d))ˣ) inp x).bind
-          fun a₁ => PMF.pure ((some (.value y.1) : Option (OPRFOutput F.Desc)), ({
-            allowed := g.st.allowed, used := if (1 : Fin 2) ∈ C then g.st.used else 0,
-            serverUsed := g.st.serverUsed, pending := p, resp := g.st.simResp, ready := g.st.ready,
-            h1 := a₁.2, h1Other := g.st.h1Other, h2 := g.st.h2, table := y.2 } :
-              UnifiedState F d)) :=
-    fun _ => by simp only [← PMF.bind_pure_comp]; pmf_swap
-  simp_rw [hstep]
-  rw [PMF.bind_comm (preH1 F d g.evalXs g.st.h1)]
-  congr 1
-  funext y
+  pmf_swap with y p
   rw [← PMF.bind_bind, RandomOracle.answerList_bind_answer, PMF.bind_bind]
   simp only [RandomOracle.answerList_cons, PMF.map_bind]
-  congr 1
-  funext ⟨v, cache₁⟩
-  simp only [pmf_norm]
-  exact PMF.bind_pure_comp _ _
+  pmf_swap
 
 private theorem idealU_step_inl_client (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (x : OPRFInput)
@@ -856,10 +831,6 @@ private theorem idealU_step_inl_client (F : DecodablePrimeOrderGroupFamily) (out
         stepH1Fn, hi, Option.isNone_none, not_false_eq_true, and_self, ↓reduceIte,
         idealUKernel, pendingDist, RandomOracle.answerList_cons, pmf_norm]
       rw [← PMF.bind_bind, RandomOracle.answerList_bind_answer, PMF.bind_bind]
-      conv_rhs => rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d))ˣ)]
-      congr 1
-      funext ⟨v, cache₁⟩
-      simp only [pmf_norm]
       pmf_swap
 
 private theorem idealU_step_inl (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)

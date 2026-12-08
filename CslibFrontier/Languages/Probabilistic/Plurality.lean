@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Plurality amplification for probabilistic computations
@@ -141,8 +142,7 @@ theorem toOuterMeasure_plurality_replicate_ne_toReal_le {α : Type} [DecidableEq
     rw [← hlen]
     by_contra hlt
     exact hxs (plurality_eq_of_length_lt_two_mul_count default (not_le.mp hlt))
-  have hle_real : (2 : ℝ) * xs.count a ≤ k := by exact_mod_cast hle_len
-  linarith [mul_le_mul_of_nonneg_left hp (Nat.cast_nonneg k)]
+  cast_nlinarith [hp]
 
 /-- **Plurality success probability for `k` independent trials.** If `program` outputs `a` with
 probability at least `1 / 2 + γ` (`0 ≤ γ`), then the plurality of `k` independent runs outputs `a`

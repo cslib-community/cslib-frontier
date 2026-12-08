@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.MeasureTheory.Measure.Haar.NormedSpace
 import CslibFrontier.Foundations.Analysis.Normed.CoveringNumber
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.MeasureTheory.Integral.Lebesgue.Add
 import Mathlib.Tactic.FieldSimp
@@ -269,10 +270,7 @@ theorem card_subsets_near_threshold_le {d₀ s : ℕ} (T : Finset (Fin d₀)) :
   · obtain ⟨S₀, hS₀⟩ := h𝒜
     have hS₀_mem := Finset.mem_filter.mp hS₀
     have hS₀_card : #S₀ = s := (Finset.mem_powersetCard.mp hS₀_mem.1).2
-    have hT_card : #T ≤ s + s / 4 := by
-      have hsplit : #T = #(T ∩ S₀) + #(T \ S₀) := (Finset.card_inter_add_card_sdiff T S₀).symm
-      have hinter : #(T ∩ S₀) ≤ #S₀ := Finset.card_le_card Finset.inter_subset_right
-      omega
+    have hT_card : #T ≤ s + s / 4 := by finset_card [hS₀_mem.2.2]
     set ℬ := (Finset.univ : Finset (Fin d₀)).powerset.filter fun A => #A ≤ s / 4
     have hℬ_card : #ℬ = ∑ j ∈ Finset.range (s / 4 + 1), d₀.choose j := by
       have hbi : ℬ = (Finset.range (s / 4 + 1)).biUnion

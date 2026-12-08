@@ -160,12 +160,18 @@ class RuleTests(unittest.TestCase):
             "  obtain ⟨d, _, hmul⟩ := (binary_mul' (fst encNat encNat) (snd encNat encNat)).exists_degree\n"
             "  exact ⟨d, d, hmul.inO⟩\n"
         )
+        indented_by_open_same_indent = (
+            "theorem indented_by_open : ComputableInPolyTime f encNat encNat :=\n"
+            "  by open ComputableInPolyTime in\n"
+            "  exact binary_mul' (fst encNat encNat) (snd encNat encNat)\n"
+        )
         for label, src in (
             ("dot_primed_no_open", dot_primed_no_open),
             ("dot_primed_binary_bool", dot_primed_binary_bool),
             ("dot_primed_extra", dot_primed_extra),
             ("inline_by_open", inline_by_open),
             ("local_open_in_computable_in_o", local_open_in_computable_in_o),
+            ("indented_by_open_same_indent", indented_by_open_same_indent),
         ):
             with self.subTest(label=label):
                 self.assertEqual(
@@ -1406,19 +1412,58 @@ class RuleTests(unittest.TestCase):
         # Only the unrelated `{X : Type}` binder on `bad_unrelated` is flagged (not `{I : Type}`).
         self.assertIn("{X : Type}", hits_pinned[2].message)
 
-        # Pinned field (e.g. `HadamardClass.Mem` / `Covering.CoveredBy`) suppresses declarations
-        # passing the bound `Type` variable through that field.
+        # Pinned field (e.g. `HadamardClass.Mem` / `Covering.CoveredBy`), `variable` receivers,
+        # bracket-aware instance binders, family binders `b : κ → PinnedTensor`, and `-- mono-type:`
+        # above `/-- ... -/` docstrings.
         pinned_field_file = (
             "structure MyClass where\n"
+            "  V : Type\n"
+            "  pi : (Y : Type) → Prop\n"
             "  Mem : (Y : Type) → Prop\n"
-            "theorem mem_ok (M : MyClass) {Y : Type} (hY : M.Mem Y) : True := trivial\n"
-            "theorem mem_bad (M : MyClass) {Y : Type} : True := trivial\n"
+            "def one : MyClass where\n  V := Unit\n  pi _ := True\n  Mem _ := True\n"
+            "def restrict (c : MyClass) : MyClass := c\n"
+            "def prod {κ : Type} (b : κ → MyClass) : MyClass where\n"
+            "  V := κ\n  pi _ := True\n  Mem _ := True\n"
+            "def mkClass (n : Nat) : MyClass := one\n"
+            "variable (M : MyClass)\n"
+            "theorem mem_ok {Y : Type} (hY : M.Mem Y) : True := trivial\n"
+            "theorem producer_ok {Y : Type} : (mkClass 0).Mem Y := trivial\n"
+            "theorem inst_ok {I : Type} [Cls (MyClass) (a : Nat)] (b : I → MyClass) : True := trivial\n"
+            "theorem inst_bracket_ok {I : Type} [Cls (PinnedArg I) (a : Nat)] : True := trivial\n"
+            "-- mono-type: pinned by external API\n"
+            "/-- Documented theorem.\n"
+            "Second line. -/\n"
+            "@[simp]\n"
+            "theorem ok_doc_annotated {α : Type} : True := trivial\n"
+            "theorem mem_bad {Y : Type} : True := trivial\n"
+            # Adversarial negative controls: generic leaf/field names must NEVER suppress
+            # unrelated monomorphic `{X : Type}` declarations!
+            "theorem bad_pi {X : Type} (x : X) : Real.pi = Real.pi → x = x := fun _ => rfl\n"
+            "theorem bad_restrict {X : Type} (s : Set X) (f : X → Nat) : s.restrict f = s.restrict f := rfl\n"
+            "theorem bad_one {X : Type} [One X] (x : X) : (one : X) = x → True := fun _ => trivial\n"
+            "theorem bad_prod {X : Type} (s : Finset X) (f : X → Nat) : s.prod f = s.prod f := rfl\n"
+            "theorem bad_paren_prod {X : Type} (s : Finset X) (p : X → Bool) (f : X → Nat) :\n"
+            "    (s.filter p).prod f = (s.filter p).prod f := rfl\n"
+            "theorem bad_V {X : Type} (s : S X) : s.V = s.V := rfl\n"
+            "theorem bad_bracket_inst {I : Type} [Cls (PinnedArg Nat) (a : I)] : True := trivial\n"
+            "structure PinnedArg (I : Type) where\n  F : I → Type\n"
         )
         hits_field = cta.scan_file(
             "CslibFrontier/Foundations/Geometry/Demo.lean", HEADER + pinned_field_file
         )
-        self.assertEqual(len(hits_field), 1)
-        self.assertIn("mem_bad", hits_field[0].message)
+        self.assertEqual(
+            [h.message.split("`")[1] for h in hits_field],
+            [
+                "theorem mem_bad",
+                "theorem bad_pi",
+                "theorem bad_restrict",
+                "theorem bad_one",
+                "theorem bad_prod",
+                "theorem bad_paren_prod",
+                "theorem bad_V",
+                "theorem bad_bracket_inst",
+            ],
+        )
 
     def test_long_inline_def_by(self) -> None:
         tactics_15 = "".join(f"    have h{i} : True := trivial\n" for i in range(14)) + "    trivial\n"
@@ -1628,6 +1673,37 @@ class RuleTests(unittest.TestCase):
             ["long-inline-def-by"],
         )
 
+        # `mutual ... end` (and `open ... in mutual ... end`) inside a namespace must not pop the
+        # enclosing namespace in `_namespace_checkpoints` when matching base vs head keys.
+        ns_mutual_base = (
+            HEADER
+            + "namespace Outer\n"
+            + "mutual\n  def helperA : Nat := 0\nend\n"
+            + "open Classical in mutual\n  def helperB : Nat := 1\nend\n"
+            + "def preExisting : MyStruct where\n  proof := by\n"
+            + "".join(f"    have h{i} : True := trivial\n" for i in range(34))
+            + "    trivial\n"
+            + "end Outer\n"
+        )
+        ns_mutual_shrunk = (
+            HEADER
+            + "namespace Outer\n"
+            + "def preExisting : MyStruct where\n  proof := by\n"
+            + "".join(f"    have h{i} : True := trivial\n" for i in range(31))
+            + "    trivial\n"
+            + "end Outer\n"
+        )
+        ln_ns = next(i for i, ln in enumerate(ns_mutual_shrunk.splitlines(), 1) if "have h5" in ln)
+        self.assertEqual(
+            cta.scan_file(
+                "CslibFrontier/Area/A.lean",
+                ns_mutual_shrunk,
+                [(ln_ns, ln_ns)],
+                base_text=ns_mutual_base,
+            ),
+            [],
+        )
+
     def test_junk_boundary_lemma(self) -> None:
         log_real = (
             "theorem pac_bound (n : Nat) (h : Real.log n ≤ 1) : True := by\n"
@@ -1732,6 +1808,11 @@ class RuleTests(unittest.TestCase):
                 "polytime_hyp_plus_real_div",
                 "theorem hyp_pt (h : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 / p.2) e1 e2)\n"
                 "    (a d : ℝ) : a / d ≤ 1 := by rw [div_zero]; norm_num\n",
+            ),
+            (
+                "at_intro_hyp",
+                "theorem intro_div : ∀ a d : ℝ, a / d = 0 → a / d ≤ 1 := by\n"
+                "  intro a d h\n  rw [div_zero] at h\n  norm_num\n",
             ),
         ]
         for label, src in extra_pos_cases:
@@ -2019,10 +2100,12 @@ class RuleTests(unittest.TestCase):
         )
         self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + consec), ["update-simp-bypass"])
 
-        # Same-line `;`-chained `Function.update_of_ne` rewrites trigger as well.
+        # Same-line `;`-chained `Function.update_of_ne` rewrites trigger as well (even when the
+        # first `rw [...]` contains a nested `(by rw [bar])` proof argument).
         for same_line_chain in (
             "theorem t : True := by\n  rw [Function.update_of_ne (by omega)]; rw [Function.update_of_ne (by omega)]\n",
             "theorem t : True := by\n  rw [Function.update_of_ne (by omega)] at h; rw [Function.update_self] at h\n",
+            "theorem t : True := by\n  rw [Function.update_of_ne (by omega), foo (by rw [bar])]; rw [Function.update_of_ne (by omega)]\n",
         ):
             with self.subTest(same_line_chain=same_line_chain.splitlines()[-1]):
                 self.assertEqual(
@@ -2091,6 +2174,7 @@ class RuleTests(unittest.TestCase):
             "theorem t : True := by\n  simp only [encBits_apply, List.length_replicate]\n  omega\n",
             "theorem t : True := by\n  simp only [encSum_inl, encSilentOption_some, encList_cons]; omega\n",
             "theorem t : True := by\n  rw [h0]; simp only [length_encProd]\n  omega\n",
+            "theorem t : True := by\n  rw [h (by omega)]; simp only [length_encProd]\n  omega\n",
             "theorem t : True := by\n  · simp only [length_encProd]\n    omega\n",
             "theorem t : True := by\n  exact ⟨hp, by simp only [length_encProd]; omega⟩\n",
         ):
@@ -2283,17 +2367,22 @@ class RuleTests(unittest.TestCase):
             ["wram-omega-bypass", "wram-omega-bypass", "wram-omega-bypass"],
         )
 
-        # 3. >= 2 non-stdlib, non-local-`let`/`set` definitions unfolded in a `WordRAM/` file
-        #    immediately before `omega` (including `<;> omega`).
+        # 3. >= 2 non-stdlib, non-local-`let`/`set`/`intro` definitions unfolded in a `WordRAM/`
+        #    file immediately before `omega` (including `<;> omega`, function call `set baseAddr (val)`
+        #    not treated as a `set` binding, later-branch `let` not retroactively suppressing an
+        #    earlier branch, and type annotation in `intro (h : off1)` not suppressing `off1`).
         multi_unfold = (
             "theorem t1 : True := by\n  unfold baseA baseB at *; omega\n"
             "theorem t2 : True := by\n  dsimp only [off1, off2]\n  omega\n"
             "theorem t3 : True := by\n  unfold baseA baseB <;> omega\n"
             "theorem t4 : True := by\n  let ep := 0\n  dsimp only [ep, off1, off2]; omega\n"
+            "theorem t5 : True := by\n  have _ := set baseAddr (val)\n  dsimp only [baseAddr, off2]; omega\n"
+            "theorem t6 : True := by\n  · dsimp only [offA, offB]; omega\n  · let offA := 0; omega\n"
+            "theorem t7 : True := by\n  intro (h : off1)\n  dsimp only [off1, off2]; omega\n"
         )
         self.assertEqual(
             rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + multi_unfold),
-            ["wram-omega-bypass", "wram-omega-bypass", "wram-omega-bypass", "wram-omega-bypass"],
+            ["wram-omega-bypass"] * 7,
         )
 
         # Negative controls: `try dsimp only [Fits]`, intervening tactic before `omega`, sibling
@@ -2336,6 +2425,16 @@ class RuleTests(unittest.TestCase):
                 "CslibFrontier/Algorithms/WordRAM/A.lean",
                 "theorem t : True := by\n  set base : Nat := s.frontier\n"
                 "  dsimp only [base, layoutOff]; omega\n",
+            ),
+            (
+                "CslibFrontier/Algorithms/WordRAM/A.lean",
+                "theorem t : True := by\n  intro vlo vhi\n"
+                "  dsimp only [vlo, vhi]; omega\n",
+            ),
+            (
+                "CslibFrontier/Algorithms/WordRAM/A.lean",
+                "theorem t : True := by\n  rintro ⟨a, b⟩\n"
+                "  dsimp only [a, b]; omega\n",
             ),
             (
                 "CslibFrontier/DataStructure/Heap.lean",
@@ -2476,6 +2575,393 @@ class RuleTests(unittest.TestCase):
         # `changed_ranges` covering only 1 of the 2 calls in one declaration must not trigger.
         self.assertEqual(
             rules("CslibFrontier/Crypto/A.lean", HEADER + one_cmd_two, [(8, 8)]), []
+        )
+
+    def test_negligible_bypass(self) -> None:
+        # Upper-bound + closure combinator (`negligible_of_le`, `negligible_of_eventually_le`,
+        # local `have hsum := ...` above `negligible_of_le`, or `>= 2` explicit combinators).
+        for snippet in (
+            "theorem t : Negligible f := by\n  exact negligible_of_le (h1.add h2) hle\n",
+            "theorem t : Negligible f := by\n  refine negligible_of_eventually_le (h1.polynomiallyBounded_mul hQ) ?_\n  trivial\n",
+            "theorem t : Negligible f := by\n  have hsum := (h1.add h2).const_mul 2\n  exact negligible_of_le hsum hle\n",
+            "theorem t : Negligible f := by\n  have h1 := hA.polynomiallyBounded_mul hQ\n  exact h1.const_mul 2\n",
+        ):
+            with self.subTest(snippet=snippet.splitlines()[1]):
+                self.assertEqual(
+                    rules("CslibFrontier/Crypto/A.lean", HEADER + snippet),
+                    ["negligible-bypass"],
+                )
+
+        # Bare import of `CslibFrontier.Tactic.Negligible` without invoking `negligible` still flags.
+        sample = "theorem t : Negligible f := by\n  exact negligible_of_le (h1.add h2) hle\n"
+        imp_unused = HEADER + "import CslibFrontier.Tactic.Negligible\n\n" + sample
+        hits_imp = cta.scan_file("CslibFrontier/Crypto/A.lean", imp_unused)
+        self.assertEqual([h.rule for h in hits_imp], ["negligible-bypass"])
+        self.assertIn("never invoked", hits_imp[0].message)
+
+        # Invoking `negligible` in tactic position suppresses; non-tactic mention does NOT.
+        self.assertEqual(
+            rules("CslibFrontier/Crypto/A.lean", imp_unused + "theorem ok : True := by negligible\n"),
+            [],
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Crypto/A.lean", HEADER + "def negligible : Nat := 0\n" + sample),
+            ["negligible-bypass"],
+        )
+
+        # Negative controls:
+        # 1. `not_negligible_` contradiction proof (`Pairing/Assumptions.lean:511`).
+        # 2. Bare `negligible_of_le hneg hle` with `PolynomiallyBounded.id.add` either before
+        #    (`Crypto/Game/Concrete.lean:624`) or after (`GeneratorReindex.lean:188`,
+        #    `OneWay/Weak.lean:508`), and non-`@[fun_prop]` `comp_of_polynomial_bound`.
+        # 3. `Crypto/Negligible*` prefix, `Negligible` closure, `Tactic/`, and `changed_ranges`.
+        for clean in (
+            (
+                "theorem t : ¬ Negligible f := by\n"
+                "  exact not_negligible_const (c := 1 / 2) (by norm_num) (negligible_of_le (h1.add h2) hle)\n"
+            ),
+            (
+                "theorem t : Negligible f := by\n"
+                "  have hQ : PolynomiallyBounded Q := hQ0.comp (PolynomiallyBounded.id.add haux)\n"
+                "  exact negligible_of_le (hneg Q hQ) hle\n"
+            ),
+            (
+                "theorem t : Negligible f := by\n"
+                "  refine negligible_of_eventually_le (hε.comp_of_polynomial_bound hT\n"
+                "    (hlength.polynomiallyBounded.comp (PolynomiallyBounded.id.add (.const 1))) hle) ?_\n"
+                "  trivial\n"
+            ),
+            (
+                "theorem t : Negligible f := by\n"
+                "  have h1 := Negligible.comp_of_polynomial_bound hε hT hp hle\n"
+                "  exact Negligible.comp_of_polynomial_bound h1 hT hp hle\n"
+            ),
+        ):
+            with self.subTest(clean=clean.splitlines()[1]):
+                self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + clean), [])
+
+        # `changed_ranges` for upper-bound + combinator: editing only an unrelated trailing line
+        # after `negligible_of_le` must NOT flag, while editing only the `pre_win` combinator line
+        # above `negligible_of_le` MUST flag.
+        scoped_neg = HEADER + (
+            "theorem t : Negligible f := by\n"
+            "  have hsum := h1.add h2\n"
+            "  refine negligible_of_le hsum ?_\n"
+            "  intro n\n"
+            "  exact hle n\n"
+        )
+        comb_ln = next(i for i, ln in enumerate(scoped_neg.splitlines(), 1) if "h1.add h2" in ln)
+        bound_ln = next(i for i, ln in enumerate(scoped_neg.splitlines(), 1) if "negligible_of_le" in ln)
+        tail_ln = next(i for i, ln in enumerate(scoped_neg.splitlines(), 1) if "exact hle n" in ln)
+        self.assertEqual(rules("CslibFrontier/Crypto/A.lean", scoped_neg, [(tail_ln, tail_ln)]), [])
+        self.assertEqual(
+            rules("CslibFrontier/Crypto/A.lean", scoped_neg, [(comb_ln, comb_ln)]),
+            ["negligible-bypass"],
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Crypto/A.lean", scoped_neg, [(bound_ln, bound_ln)]),
+            ["negligible-bypass"],
+        )
+
+        self.assertEqual(rules("CslibFrontier/Crypto/Negligible/Extra.lean", HEADER + sample), [])
+        ex_neg = cta.ClosureExemptions(
+            polytime=frozenset(), pmf_swap=frozenset(), pmf_norm=frozenset(),
+            finset_card=frozenset(), cast_linarith=frozenset(),
+            negligible=frozenset({"CslibFrontier/Crypto/A.lean"}),
+        )
+        self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + sample, exemptions=ex_neg), [])
+        self.assertEqual(rules("CslibFrontier/Tactic/Other.lean", HEADER + sample), [])
+        self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + sample, [(1, 1)]), [])
+
+    def test_ennreal_to_real_bypass(self) -> None:
+        # Case A: >= 3 distinct push-throughs OR >= 2 including a side-condition-bearing lemma.
+        for snippet in (
+            "theorem t : True := by\n  rw [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast]\n",
+            "theorem t : True := by\n  rw [ENNReal.toReal_add h1 h2, ENNReal.toReal_mul]\n",
+            "theorem t : True := by\n  simp only [ENNReal.toReal_sum hfin, ENNReal.toReal_ofReal hnn]\n",
+        ):
+            with self.subTest(snippet=snippet.splitlines()[1]):
+                self.assertEqual(
+                    rules("CslibFrontier/Probability/A.lean", HEADER + snippet),
+                    ["ennreal-to-real-bypass"],
+                )
+
+        # Case B: bridge lemma paired within 8 lines in the same branch with push-through or compound ne_top.
+        bridge_and_push = (
+            "theorem t : True := by\n"
+            "  have hreal := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨h1, h2⟩) h\n"
+            "  rw [ENNReal.toReal_add h1 h2, ENNReal.toReal_mul] at hreal\n"
+        )
+        # Adjacent bridge + push should NOT double-report (deduplicated within 3 lines).
+        hits_bp = cta.scan_file("CslibFrontier/Probability/A.lean", HEADER + bridge_and_push)
+        self.assertEqual([h.rule for h in hits_bp], ["ennreal-to-real-bypass"])
+
+        bridge_only_netop = (
+            "theorem t : True := by\n"
+            "  exact ENNReal.toReal_mono (ENNReal.mul_ne_top h1 h2) h\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Probability/A.lean", HEADER + bridge_only_netop),
+            ["ennreal-to-real-bypass"],
+        )
+
+        # Positive scope preservation:
+        # 1. Legitimate term-mode `have hreal : ... :=\n  ENNReal.toReal_mono ...\n` followed by
+        #    `simpa [ENNReal.toReal_sum] using hreal` (`ChaitinOmega.lean:1549`).
+        # 2. Multi-line `· rw [← ENNReal.toReal_le_toReal ...,\n    ENNReal.toReal_ofReal ...]`
+        #    inside a bullet branch (`FacilityLocation/Basic.lean:201`).
+        for pos_scope in (
+            (
+                "theorem t : True := by\n"
+                "  have hreal : a.toReal ≤ b.toReal :=\n"
+                "    ENNReal.toReal_mono (by simp) hmeas\n"
+                "  simpa [ENNReal.toReal_sum] using hreal\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  · rw [← ENNReal.toReal_le_toReal h1 h2,\n"
+                "      ENNReal.toReal_ofReal hnn]\n"
+            ),
+        ):
+            with self.subTest(pos_scope=pos_scope.splitlines()[1]):
+                self.assertEqual(
+                    rules("CslibFrontier/Probability/A.lean", HEADER + pos_scope),
+                    ["ennreal-to-real-bypass"],
+                )
+
+        # Negative controls:
+        # 1. Only 2 side-condition-free lemmas (`ENNReal.toReal_inv`, `ENNReal.toReal_natCast` — `EvenMansour.lean`).
+        # 2. `ENNReal.toReal_mono (PMF.apply_ne_top _ _) h` separated from `toReal` by a `calc` step (`SchoeningMachine.lean`).
+        # 3. Cross-dedent sibling `have ... := by` blocks (`DirectSum.lean:287`, `AdaptiveSigningSimulation.lean:358`),
+        #    `calc` final step exiting to a dedented `have` (`FractionalBlockSensitivity.lean:328`),
+        #    and entering a nested `have ... := by` block (`MinEntropy/Flat.lean:201`).
+        # 4. Proof already using `ennreal_to_real`, `ENNRealToReal` closure, `Tactic/`, and `changed_ranges`.
+        for clean in (
+            "theorem t : True := by\n  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]\n",
+            (
+                "theorem t : True := by\n"
+                "  calc a = b := by rw [ENNReal.toReal_mul]\n"
+                "    _ ≤ c := by exact ENNReal.toReal_mono (PMF.apply_ne_top _ _) h\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  have h1 : True := by\n"
+                "    simp [ENNReal.toReal_inv]\n"
+                "  have h2 : True :=\n"
+                "    (ENNReal.ofReal_le_iff_le_toReal hfin).mp h\n"
+                "  trivial\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  have hvi : True := by\n"
+                "    calc a ≤ b := h1\n"
+                "      _ ≤ c := ENNReal.toReal_mono hε h2\n"
+                "  have hfin : x ≠ ⊤ := ENNReal.sum_ne_top.2 fun _ _ => h3\n"
+                "  trivial\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  rw [← ENNReal.toReal_eq_toReal_iff' h1 h2]\n"
+                "  have hterm : True := by\n"
+                "    rw [ENNReal.toReal_ofReal hnn]\n"
+                "  trivial\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  ennreal_to_real\n"
+                "  rw [ENNReal.toReal_add h1 h2, ENNReal.toReal_mul]\n"
+            ),
+        ):
+            with self.subTest(clean=clean.splitlines()[1]):
+                self.assertEqual(rules("CslibFrontier/Probability/A.lean", HEADER + clean), [])
+
+        ex_enn = cta.ClosureExemptions(
+            polytime=frozenset(), pmf_swap=frozenset(), pmf_norm=frozenset(),
+            finset_card=frozenset(), cast_linarith=frozenset(),
+            ennreal_to_real=frozenset({"CslibFrontier/Probability/A.lean"}),
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Probability/A.lean", HEADER + bridge_only_netop, exemptions=ex_enn),
+            [],
+        )
+        self.assertEqual(rules("CslibFrontier/Tactic/Other.lean", HEADER + bridge_only_netop), [])
+        self.assertEqual(
+            rules("CslibFrontier/Probability/A.lean", HEADER + bridge_only_netop, [(1, 1)]), []
+        )
+
+    def test_game_hop_bypass(self) -> None:
+        # Chained triangle steps -> `game_trans`.
+        tri_chain = (
+            "theorem t : True := by\n"
+            "  refine (Game.advantage_triangle _ _ _).trans (add_le_add le_rfl ?_)\n"
+            "  exact Game.advantage_triangle _ _ _\n"
+        )
+        hits_tri = cta.scan_file("CslibFrontier/Crypto/A.lean", HEADER + tri_chain)
+        self.assertEqual([h.rule for h in hits_tri], ["game-hop-bypass"])
+        self.assertIn("`game_trans`", hits_tri[0].message)
+
+        # Single triangle step paired with `Game.advantage_comm` / `NNReal.coe_le_coe` within 6 lines
+        # (including wrapped continuation line inside `rw [...]` — `DecodeThenExtract.lean:498`).
+        for tri_sup in (
+            (
+                "theorem t : True := by\n"
+                "  have h := NNReal.coe_le_coe.mpr (Game.advantage_triangle g1 g2 g3)\n"
+                "  trivial\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  rw [h1,\n"
+                "    Game.advantage_comm g2]\n"
+                "  exact Game.advantage_triangle _ _ _\n"
+            ),
+        ):
+            with self.subTest(tri_sup=tri_sup.splitlines()[1]):
+                self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + tri_sup), ["game-hop-bypass"])
+
+        # Chained bind-peeling steps -> `peel_binds`.
+        peel_chain = (
+            "theorem t : True := by\n"
+            "  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_\n"
+            "  refine Game.advantage_bind_le_nnreal (law d) _ _ fun x => ?_\n"
+            "  trivial\n"
+        )
+        hits_peel = cta.scan_file("CslibFrontier/Crypto/A.lean", HEADER + peel_chain)
+        self.assertEqual([h.rule for h in hits_peel], ["game-hop-bypass"])
+        self.assertIn("`peel_binds`", hits_peel[0].message)
+
+        # Negative controls:
+        # 1. Single `Game.advantage_triangle` without same-scope coercion/comm plumbing (including
+        #    `Game.advantage_comm` inside a preceding `have ... := by` subproof — `RerandomizableAsymptotic.lean:1340`).
+        # 2. Two single bind-peeling steps in DIFFERENT `have` subproofs (dedent between them — `DDHProb.lean:209`).
+        # 3. Proof already invoking `game_trans` / `peel_binds`, `GameHop` closure, `Tactic/`, `changed_ranges`.
+        for clean in (
+            "theorem t : True := by\n  exact Game.advantage_triangle g1 g2 g3\n",
+            (
+                "theorem t : True := by\n"
+                "  have h01 : True := by\n"
+                "    rw [Game.advantage_comm]\n"
+                "    trivial\n"
+                "  exact Game.advantage_triangle _ _ _\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  have h1 : True := by\n"
+                "    exact Game.advantage_bind_le_nnreal _ _ _ fun y => hy\n"
+                "  have h2 : True := by\n"
+                "    exact Game.advantage_bind_le_nnreal _ _ _ fun z => hz\n"
+                "  trivial\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  game_trans [g2]\n"
+                "  exact Game.advantage_triangle _ _ _\n"
+            ),
+        ):
+            with self.subTest(clean=clean.splitlines()[1]):
+                self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + clean), [])
+
+        ex_gh = cta.ClosureExemptions(
+            polytime=frozenset(), pmf_swap=frozenset(), pmf_norm=frozenset(),
+            finset_card=frozenset(), cast_linarith=frozenset(),
+            game_hop=frozenset({"CslibFrontier/Crypto/A.lean"}),
+        )
+        self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + tri_chain, exemptions=ex_gh), [])
+        self.assertEqual(rules("CslibFrontier/Tactic/Other.lean", HEADER + tri_chain), [])
+        self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + tri_chain, [(1, 1)]), [])
+
+    def test_logspace_bypass(self) -> None:
+        # 1. `ComputableInLogSpace` manual combinators -> suggests `logspace`.
+        ls_body = (
+            "theorem t : ComputableInLogSpace f e1 e2 := by\n"
+            "  exact ComputableInLogSpace.pair (ComputableInLogSpace.fst _ _) (ComputableInLogSpace.snd _ _)\n"
+        )
+        hits_ls = cta.scan_file("CslibFrontier/Computability/Circuit/A.lean", HEADER + ls_body)
+        self.assertEqual([h.rule for h in hits_ls], ["logspace-bypass"])
+        self.assertIn("`logspace`", hits_ls[0].message)
+
+        # Bare import of `LogSpace` without invoking `logspace` still flags ("never invoked").
+        ls_imp = HEADER + "import CslibFrontier.Tactic.LogSpace\n\n" + ls_body
+        hits_ls_imp = cta.scan_file("CslibFrontier/Computability/Circuit/A.lean", ls_imp)
+        self.assertEqual([h.rule for h in hits_ls_imp], ["logspace-bypass"])
+        self.assertIn("never invoked", hits_ls_imp[0].message)
+        self.assertEqual(
+            rules("CslibFrontier/Computability/Circuit/A.lean", ls_imp + "theorem ok : True := by logspace\n"),
+            [],
+        )
+
+        # `ComputableInSpace` theorem merely coercing `ComputableInLogSpace.*` via `.inSpace_context`
+        # must NOT trigger the `logspace` sub-check (`InSpace/Context.lean`).
+        ls_in_space_goal = (
+            "theorem t : ComputableInSpace f e1 e2 S := by\n"
+            "  have h1 := (ComputableInLogSpace.fst e1 e2).inSpace_context\n"
+            "  have h2 := (ComputableInLogSpace.snd e1 e2).inSpace_context\n"
+            "  have h3 := (ComputableInLogSpace.id (encIn := e1)).inSpace_context\n"
+            "  trivial\n"
+        )
+        self.assertEqual(rules("CslibFrontier/Computability/Circuit/A.lean", HEADER + ls_in_space_goal), [])
+
+        # 2. `ComputableInSpace` manual `budget_*` combinators -> suggests `space`.
+        sp_body = (
+            "theorem t : ComputableInSpace f e1 e2 S := by\n"
+            "  have h1 := budget_const 0\n"
+            "  have h2 := budget_prod h1 (budget_id (.refl _))\n"
+            "  exact budget_comp_linear g h2\n"
+        )
+        hits_sp = cta.scan_file("CslibFrontier/Computability/Circuit/A.lean", HEADER + sp_body)
+        self.assertEqual([h.rule for h in hits_sp], ["logspace-bypass"])
+        self.assertIn("`space`", hits_sp[0].message)
+
+        # Invoking `space` in tactic position suppresses (including `⟨by space, by space⟩` in
+        # conjunction theorems), while a local variable `space` in equations or tuple/list literals
+        # (`AuxPDA/PrefixQuery.lean:413`) must NOT suppress!
+        sp_var = (
+            "theorem var_eq : True := by\n"
+            "  let space := 1\n"
+            "  have h : space = 1 := rfl\n"
+            "  have h2 :\n"
+            "      space = 1 := by\n"
+            "    dsimp only [space]\n"
+            "  have h3 := [space, 2]\n"
+            "  have h4 := ⟨1,\n"
+            "    space,\n"
+            "    2⟩\n"
+            "  trivial\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Computability/Circuit/A.lean", HEADER + sp_var + sp_body),
+            ["logspace-bypass"],
+        )
+        for sp_call in (
+            "theorem ok : True := by space [foo]\n",
+            "theorem ok_and : True ∧ True := ⟨by space, by space⟩\n",
+            "theorem ok_seq : True ∧ True := ⟨by intro x; space, by try space⟩\n",
+        ):
+            with self.subTest(sp_call=sp_call.strip()):
+                self.assertEqual(
+                    rules("CslibFrontier/Computability/Circuit/A.lean", HEADER + sp_body + sp_call),
+                    [],
+                )
+
+        # Closure, prefix, and `changed_ranges` exemptions.
+        ex_ls_sp = cta.ClosureExemptions(
+            polytime=frozenset(), pmf_swap=frozenset(), pmf_norm=frozenset(),
+            finset_card=frozenset(), cast_linarith=frozenset(),
+            logspace=frozenset({"CslibFrontier/Computability/Circuit/A.lean"}),
+            space=frozenset({"CslibFrontier/Computability/Circuit/A.lean"}),
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Computability/Circuit/A.lean", HEADER + ls_body + sp_body, exemptions=ex_ls_sp),
+            [],
+        )
+        self.assertEqual(
+            rules(
+                "CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/InSpace/Foo.lean",
+                HEADER + ls_body + sp_body,
+            ),
+            [],
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Computability/Circuit/A.lean", HEADER + sp_body, [(1, 1)]), []
         )
 
     def test_comments_and_strings_are_masked(self) -> None:
@@ -2811,6 +3297,75 @@ class GitAndCLITests(unittest.TestCase):
                 self.assertIn("FitsHelper.lean", out)
                 self.assertNotIn("consider `fits`", out)
 
+    def test_dynamic_wave_b_closure_exemptions_in_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_repo(tmp)
+            tactic_dir = repo / "CslibFrontier" / "Tactic"
+            internal_dir = repo / "CslibFrontier" / "Internal"
+            tactic_dir.mkdir(parents=True)
+            internal_dir.mkdir(parents=True)
+            tactic_stubs = {
+                "Negligible.lean": "CslibFrontier.Internal.NegHelper",
+                "ENNRealToReal.lean": "CslibFrontier.Internal.EnnHelper",
+                "GameHop.lean": "CslibFrontier.Internal.GhHelper",
+                "LogSpace.lean": "CslibFrontier.Internal.LsHelper",
+                "Space.lean": "CslibFrontier.Internal.SpHelper",
+            }
+            for fname, dep_mod in tactic_stubs.items():
+                (tactic_dir / fname).write_text(
+                    f"module\npublic import {dep_mod}\n", encoding="utf-8"
+                )
+            helper_bodies = {
+                "NegHelper.lean": (
+                    "theorem t : Negligible f := by\n"
+                    "  exact negligible_of_le (h1.add h2) hle\n"
+                ),
+                "EnnHelper.lean": (
+                    "theorem t : True := by\n"
+                    "  rw [ENNReal.toReal_add h1 h2, ENNReal.toReal_mul]\n"
+                ),
+                "GhHelper.lean": (
+                    "theorem t : True := by\n"
+                    "  refine (Game.advantage_triangle _ _ _).trans (add_le_add le_rfl ?_)\n"
+                    "  exact Game.advantage_triangle _ _ _\n"
+                ),
+                "LsHelper.lean": (
+                    "theorem t : ComputableInLogSpace f e1 e2 := by\n"
+                    "  exact ComputableInLogSpace.pair (ComputableInLogSpace.fst _ _) (ComputableInLogSpace.snd _ _)\n"
+                ),
+                "SpHelper.lean": (
+                    "theorem t : ComputableInSpace f e1 e2 S := by\n"
+                    "  have h1 := budget_const 0\n"
+                    "  have h2 := budget_prod h1 (budget_id (.refl _))\n"
+                    "  exact budget_comp_linear g h2\n"
+                ),
+            }
+            for hname in helper_bodies:
+                (internal_dir / hname).write_text(HEADER, encoding="utf-8")
+            git("add", ".")
+            git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            for hname, body in helper_bodies.items():
+                (internal_dir / hname).write_text(HEADER + body, encoding="utf-8")
+            git("add", ".")
+            git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "add wave b helpers")
+            c2 = git("rev-parse", "HEAD")
+
+            for extra_args in ([], ["--ref", c2]):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = cta.main(["--base", c1, "--root", str(repo), *extra_args])
+                self.assertEqual(rc, 0)
+                out = buf.getvalue()
+                for rule in (
+                    "negligible-bypass",
+                    "ennreal-to-real-bypass",
+                    "game-hop-bypass",
+                    "logspace-bypass",
+                ):
+                    self.assertNotIn(rule, out)
+
     def test_incomplete_coverage_on_unparsed_hunks_and_masks_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo, git = self._init_repo(tmp)
@@ -3005,6 +3560,12 @@ class GitAndCLITests(unittest.TestCase):
                 + "  Mem : (Y : Type) → Prop\n",
                 encoding="utf-8",
             )
+            # Producer-only file lacking literal `"Type"`, `"structure"`, or `"class"` tests
+            # behavioral parity between `--report` (`preloaded`), `--ref`, and working-tree modes.
+            (area_dir / "Mk.lean").write_text(
+                HEADER + "def mkGeo : PinnedGeo Nat := sorry\n",
+                encoding="utf-8",
+            )
             (area_dir / "Sibling.lean").write_text(HEADER, encoding="utf-8")
             (sub_dir / "Child.lean").write_text(HEADER, encoding="utf-8")
             git("add", ".")
@@ -3016,6 +3577,7 @@ class GitAndCLITests(unittest.TestCase):
                 HEADER
                 + "theorem ok_sib {I : Type} (g : PinnedGeo I) : True := trivial\n"
                 + "theorem ok_field {Y : Type} (g : PinnedGeo Nat) (h : g.Mem Y) : True := trivial\n"
+                + "theorem ok_producer {Y : Type} (h : (mkGeo).Mem Y) : True := trivial\n"
                 + "theorem bad_sib {X : Type} (xs : List X) : xs.length = xs.length := rfl\n",
                 encoding="utf-8",
             )
@@ -3037,22 +3599,29 @@ class GitAndCLITests(unittest.TestCase):
             self.assertIn("bad_child", out_wt)
             self.assertNotIn("ok_sib", out_wt)
             self.assertNotIn("ok_field", out_wt)
+            self.assertNotIn("ok_producer", out_wt)
             self.assertNotIn("ok_child", out_wt)
 
-            # Committed `--ref` `--base` diff mode matches working-tree behavior.
+            # Committed `--ref` `--base` diff mode and `--report` mode match identically.
             git("add", ".")
             git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "clients")
             c2 = git("rev-parse", "HEAD")
-            buf_ref = io.StringIO()
-            with contextlib.redirect_stdout(buf_ref):
-                rc_ref = cta.main(["--base", c1, "--ref", c2, "--root", str(repo)])
-            self.assertEqual(rc_ref, 0)
-            out_ref = buf_ref.getvalue()
-            self.assertIn("2 advisory finding(s)", out_ref)
-            self.assertIn("bad_sib", out_ref)
-            self.assertIn("bad_child", out_ref)
-            self.assertNotIn("ok_sib", out_ref)
-            self.assertNotIn("ok_child", out_ref)
+            for cli_args in (
+                ["--base", c1, "--ref", c2, "--root", str(repo)],
+                ["--report", "--ref", c2, "--root", str(repo)],
+            ):
+                with self.subTest(cli_args=cli_args[0]):
+                    buf_m = io.StringIO()
+                    with contextlib.redirect_stdout(buf_m):
+                        rc_m = cta.main(cli_args)
+                    self.assertEqual(rc_m, 0)
+                    out_m = buf_m.getvalue()
+                    self.assertIn("2 advisory finding(s)", out_m)
+                    self.assertIn("bad_sib", out_m)
+                    self.assertIn("bad_child", out_m)
+                    self.assertNotIn("ok_sib", out_m)
+                    self.assertNotIn("ok_producer", out_m)
+                    self.assertNotIn("ok_child", out_m)
 
     def test_advisory_exits_zero_on_bad_base(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

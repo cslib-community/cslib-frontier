@@ -245,20 +245,29 @@ theorem forall_legal_iff {G : Graph} {vis : List ℕ} {v : ℕ} {R : ℕ → Pro
 
 /-- A play: its outcome once it is over (`some true` when the first player has won), whether the
 first player is to move, the visited vertices and the vertex of the token. -/
-abbrev Play : Type := Option Bool × Bool × List ℕ × ℕ
+structure Play where
+  /-- The outcome once the play is over (`some true` when the first player has won). -/
+  outcome : Option Bool
+  /-- Whether the first player is to move. -/
+  first : Bool
+  /-- The visited vertices. -/
+  visited : List ℕ
+  /-- The vertex of the token. -/
+  current : ℕ
+  deriving DecidableEq
 
 /-- The play after a move by the bits `bits` of the player to move: the token moves along the arc
 they name if it is legal, and otherwise the player to move loses. -/
 def next (G : Graph) (first : Bool) (vis : List ℕ) (v : ℕ) (bits : List Bool) : Play :=
   if legal G vis v (choice bits) then
-    (none, !first, (arc G (choice bits)).2 :: vis, (arc G (choice bits)).2)
-  else (some !first, first, vis, v)
+    ⟨none, !first, (arc G (choice bits)).2 :: vis, (arc G (choice bits)).2⟩
+  else ⟨some !first, first, vis, v⟩
 
 /-- **One block of single-bit moves**: a play that is over stays over, and otherwise the player to
 move moves by its bits in the block. -/
 def step (G : Graph) (B : ℕ) (st : Play) (block : List Bool) : Play :=
-  let ⟨outcome, first, vis, v⟩ := st
-  if outcome.isSome then st else next G first vis v (moverBits B first block)
+  if st.outcome.isSome then st
+  else next G st.first st.visited st.current (moverBits B st.first block)
 
 /-- The first `R` blocks of `2 * B` single-bit moves. -/
 def blocks (B R : ℕ) (z : List Bool) : List (List Bool) :=
@@ -287,12 +296,14 @@ private theorem blocks_take (B R : ℕ) (z : List Bool) :
   omega
 
 /-- A play that is over stays over. -/
-private theorem foldl_step_some (G : Graph) (B : ℕ) (b : Bool) (rest : Bool × List ℕ × ℕ) :
-    ∀ bs : List (List Bool), bs.foldl (step G B) (some b, rest) = (some b, rest)
+private theorem foldl_step_some (G : Graph) (B : ℕ) (b : Bool) (first : Bool) (vis : List ℕ)
+    (v : ℕ) :
+    ∀ bs : List (List Bool),
+      bs.foldl (step G B) ⟨some b, first, vis, v⟩ = ⟨some b, first, vis, v⟩
   | [] => rfl
   | _ :: bs => by
     rw [List.foldl_cons, step, ite_eq_left (show (some b).isSome = true from rfl)]
-    exact foldl_step_some G B b rest bs
+    exact foldl_step_some G B b first vis v bs
 
 /-- **The game of single-bit moves is Generalized Geography**: from a play in progress with fewer
 than `r` unvisited declared vertices, the existential player wins the game of `r` blocks of
@@ -304,44 +315,39 @@ theorem alternation_foldl_step (G : Graph) :
       (G.vertices.toFinset \ vis.toFinset).card < r →
       (Alternation true (List.replicate (2 * G.edges.length * r) 1) (fun z =>
           ((blocks G.edges.length r z).foldl (step G G.edges.length)
-            (none, first, vis, v)).1.getD false = true) ↔
+            ⟨none, first, vis, v⟩).outcome.getD false = true) ↔
         (first = true ↔ G.GeographyWins vis v))
   | 0, _, _, _, h => absurd h (Nat.not_lt_zero _)
   | r + 1, first, vis, v, hr => by
     set B := G.edges.length
+    let wins (first : Bool) (bits rest : List Bool) : Prop :=
+      ((blocks B r rest).foldl (step G B) (next G first vis v bits)).outcome.getD false = true
     -- the outcome after the first block
     have hP (z : List Bool) :
-        ((blocks B (r + 1) z).foldl (step G B) (none, first, vis, v)).1.getD false = true ↔
-          ((blocks B r (z.drop (2 * B))).foldl (step G B)
-            (next G first vis v (moverBits B first z))).1.getD false = true := by
+        ((blocks B (r + 1) z).foldl (step G B) ⟨none, first, vis, v⟩).outcome.getD false = true ↔
+          wins first (moverBits B first z) (z.drop (2 * B)) := by
       rw [blocks_succ, List.foldl_cons, step, ite_eq_right (by simp), moverBits_take]
     -- the outcome of the rest of the game after a legal or an illegal move
     have hlegal (bits : List Bool) (hl : legal G vis v (choice bits) = true) :
-        Alternation true (List.replicate (2 * B * r) 1) (fun rest =>
-            ((blocks B r rest).foldl (step G B) (next G first vis v bits)).1.getD false = true) ↔
+        Alternation true (List.replicate (2 * B * r) 1) (wins first bits) ↔
           ((!first) = true ↔ G.GeographyWins ((arc G (choice bits)).2 :: vis)
             (arc G (choice bits)).2) := by
       obtain ⟨hi, h₁, h₂, h₃⟩ := legal_eq_true_iff.1 hl
       have hw : (arc G (choice bits)).2 ∈ G.vertices := by rwa [arc_eq hi]
       have hwvis : (arc G (choice bits)).2 ∉ vis := by rwa [arc_eq hi]
-      rw [next, ite_eq_left hl]
+      simp only [wins, next, ite_eq_left hl]
       exact alternation_foldl_step G r _ _ _ (by have := Graph.card_sdiff_cons_lt hw hwvis; omega)
     have hillegal (bits : List Bool) (hl : ¬legal G vis v (choice bits) = true) :
-        Alternation true (List.replicate (2 * B * r) 1) (fun rest =>
-            ((blocks B r rest).foldl (step G B) (next G first vis v bits)).1.getD false = true) ↔
-          (!first) = true := by
-      rw [next, ite_eq_right hl]
-      simp only [foldl_step_some, Option.getD_some]
+        Alternation true (List.replicate (2 * B * r) 1) (wins first bits) ↔ (!first) = true := by
+      simp only [wins, next, ite_eq_right hl, foldl_step_some, Option.getD_some]
       exact alternation_const
     rw [show 2 * B * (r + 1) = 2 * B + 2 * B * r by ring, List.replicate_add,
       alternation_congr hP]
     cases first
-    · rw [alternation_moverBits_false (F := fun bits rest => ((blocks B r rest).foldl (step G B)
-        (next G false vis v bits)).1.getD false = true)]
-      have hy (y : List Bool) : Alternation true (List.replicate (2 * B * r) 1) (fun rest =>
-          ((blocks B r rest).foldl (step G B) (next G false vis v y)).1.getD false = true) ↔
-            (legal G vis v (choice y) = true →
-              G.GeographyWins ((arc G (choice y)).2 :: vis) (arc G (choice y)).2) := by
+    · rw [alternation_moverBits_false (F := wins false)]
+      have hy (y : List Bool) : Alternation true (List.replicate (2 * B * r) 1) (wins false y) ↔
+          (legal G vis v (choice y) = true →
+            G.GeographyWins ((arc G (choice y)).2 :: vis) (arc G (choice y)).2) := by
         by_cases hl : legal G vis v (choice y) = true
         · rw [hlegal y hl]
           simp [hl]
@@ -351,12 +357,10 @@ theorem alternation_foldl_step (G : Graph) :
       rw [forall_legal_iff (R := fun w => G.GeographyWins (w :: vis) w),
         ← Graph.not_geographyWins_iff]
       simp
-    · rw [alternation_moverBits_true (F := fun bits rest => ((blocks B r rest).foldl (step G B)
-        (next G true vis v bits)).1.getD false = true)]
-      have hx (x : List Bool) : Alternation true (List.replicate (2 * B * r) 1) (fun rest =>
-          ((blocks B r rest).foldl (step G B) (next G true vis v x)).1.getD false = true) ↔
-            (legal G vis v (choice x) = true ∧
-              ¬G.GeographyWins ((arc G (choice x)).2 :: vis) (arc G (choice x)).2) := by
+    · rw [alternation_moverBits_true (F := wins true)]
+      have hx (x : List Bool) : Alternation true (List.replicate (2 * B * r) 1) (wins true x) ↔
+          (legal G vis v (choice x) = true ∧
+            ¬G.GeographyWins ((arc G (choice x)).2 :: vis) (arc G (choice x)).2) := by
         by_cases hl : legal G vis v (choice x) = true
         · rw [hlegal x hl]
           simp [hl]
@@ -375,7 +379,7 @@ from the start vertex, the first player to move; the existential player wins whe
 does. -/
 def verifier (x : GeneralizedGeographyInstance × List Bool) : Bool :=
   ((blocks x.1.graph.edges.length (x.1.graph.vertices.length + 1) x.2).foldl
-    (step x.1.graph x.1.graph.edges.length) (none, true, [x.1.start], x.1.start)).1.getD false
+    (step x.1.graph x.1.graph.edges.length) ⟨none, true, [x.1.start], x.1.start⟩).outcome.getD false
 
 /-- The arcs and the declared vertex entries of a graph are no more than the length of the encoded
 instance. -/
@@ -415,10 +419,12 @@ section PolyTime
 
 open ComputableInPolyTime
 
-/-- Plays encoded as framed tuples: the outcome as an option, the player to move, the visited
-vertices in binary, and the vertex of the token in binary. -/
-abbrev encPlay : Play ↪ List Bool :=
-  encProd (encSilentOption encBool) (encProd encBool (encProd (encList encNat) encNat))
+/-- Plays encoded as framed tuples `(outcome, (first, (visited, current)))`: the outcome as a
+silent option (`encSilentOption encBool`), the player to move (`encBool`), the visited vertices in
+binary (`encList encNat`), and the vertex of the token in binary (`encNat`). -/
+enc_structure encPlay : Play where
+  outcome : (encSilentOption encBool), first : encBool, visited : (encList encNat),
+  current : encNat
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
@@ -436,7 +442,8 @@ theorem computableInPolyTime_moverBits {B : γ → ℕ} {first : γ → Bool}
 /-- A move is polynomial-time. -/
 private theorem computableInPolyTime_next :
     ComputableInPolyTime
-      (fun p : (Graph × Play) × List Bool => next p.1.1 p.1.2.2.1 p.1.2.2.2.1 p.1.2.2.2.2 p.2)
+      (fun p : (Graph × Play) × List Bool =>
+        next p.1.1 p.1.2.first p.1.2.visited p.1.2.current p.2)
       (encProd (encProd encGraph encPlay) (encList encBool)) encPlay := by
   set encQ := encProd (encProd encGraph encPlay) (encList encBool)
   have hG : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => p.1.1) encQ
@@ -445,11 +452,9 @@ private theorem computableInPolyTime_next :
       (encList encNat) := encGraph_vertices_polyTime hG
   have hE : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => p.1.1.edges) encQ
       (encList (encProd encNat encNat)) := encGraph_edges_polyTime hG
-  have hfirst : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => p.1.2.2.1)
-      encQ encBool := by fun_prop
-  have hvis : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => p.1.2.2.2.1)
+  have hvis : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => p.1.2.visited)
       encQ (encList encNat) := by fun_prop
-  have hv : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => p.1.2.2.2.2)
+  have hv : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => p.1.2.current)
       encQ encNat := by fun_prop
   have hi : ComputableInPolyTime (fun p : (Graph × Play) × List Bool => choice p.2)
       encQ encUnary := idxOfWithInput (snd _ _) (const true)
@@ -468,7 +473,8 @@ private theorem computableInPolyTime_next :
     simp only [List.decide_mem_eq_any]
     exact anyWithInput hl (decide_eq' (snd _ _) (hw.comp (fst _ _)))
   have hlegal : ComputableInPolyTime
-      (fun p : (Graph × Play) × List Bool => legal p.1.1 p.1.2.2.2.1 p.1.2.2.2.2 (choice p.2))
+      (fun p : (Graph × Play) × List Bool =>
+        legal p.1.1 p.1.2.visited p.1.2.current (choice p.2))
       encQ encBool := by
     unfold legal
     have hv' := decide_eq' ((fst _ _).comp harc) hv
@@ -476,9 +482,7 @@ private theorem computableInPolyTime_next :
     have hvis' := hmem hvis
     fun_prop
   unfold next
-  exact ite' hlegal (((const none).prod ((bool_not.comp hfirst).prod
-    ((cons' hw hvis).prod hw))))
-    (((optionSome encBool).comp (bool_not.comp hfirst)).prod (hfirst.prod (hvis.prod hv)))
+  exact ite' hlegal (by fun_prop) (by fun_prop)
 
 /-- A target of an arc is no longer in binary than the encoded graph. -/
 private theorem length_encNat_le_of_mem {G : Graph} {e : ℕ × ℕ} (he : e ∈ G.edges) :
@@ -504,8 +508,8 @@ theorem length_encPlay_step_le (G : Graph) (B : ℕ) (st : Play) (block : List B
       have hw := length_encNat_le_of_mem (G := G)
         (List.getElem_mem (l := G.edges) (n := choice (moverBits B first block)) hi)
       rw [← arc_eq hi] at hw
-      enc_len [encList_cons] at hw ⊢
-    · enc_len
+      enc_len [encPlay_apply, encList_cons] at hw ⊢
+    · enc_len [encPlay_apply]
 
 /-- The inputs of the verifier: a graph with a start vertex, and the moves. -/
 private abbrev encInput : GeneralizedGeographyInstance × List Bool ↪ List Bool :=
@@ -543,7 +547,7 @@ theorem computableInPolyTime_verifier :
       ((snd _ _).comp (fst _ _)) (unary_mul.comp (h2B.prod (snd _ _)))) h2B)
   have hinit : ComputableInPolyTime
       (fun x : GeneralizedGeographyInstance × List Bool =>
-        ((none, true, [x.1.start], x.1.start) : Play))
+        (⟨none, true, [x.1.start], x.1.start⟩ : Play))
       encInput encPlay := by
     fun_prop
   have hstep : ComputableInPolyTime
@@ -558,27 +562,27 @@ theorem computableInPolyTime_verifier :
         encStep encInput := by fun_prop
     have hbits : ComputableInPolyTime
         (fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) =>
-          moverBits p.1.1.1.graph.edges.length p.1.2.2.1 p.2)
+          moverBits p.1.1.1.graph.edges.length p.1.2.first p.2)
         encStep (encList encBool) :=
       computableInPolyTime_moverBits (hB.comp hX) (by fun_prop) (snd _ _)
     have hpair : ComputableInPolyTime
         (fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) =>
-          ((p.1.1.1.graph, p.1.2), moverBits p.1.1.1.graph.edges.length p.1.2.2.1 p.2))
+          ((p.1.1.1.graph, p.1.2), moverBits p.1.1.1.graph.edges.length p.1.2.first p.2))
         encStep
         (encProd (encProd encGraph encPlay) (encList encBool)) :=
       ((hG.comp hX).prod hst).prod hbits
     have hnext : ComputableInPolyTime
         (fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) =>
-          next p.1.1.1.graph p.1.2.2.1 p.1.2.2.2.1 p.1.2.2.2.2
-            (moverBits p.1.1.1.graph.edges.length p.1.2.2.1 p.2))
+          next p.1.1.1.graph p.1.2.first p.1.2.visited p.1.2.current
+            (moverBits p.1.1.1.graph.edges.length p.1.2.first p.2))
         encStep encPlay := by
       have h := computableInPolyTime_next.comp hpair
       simp only [Function.comp_def] at h
       exact h
     have hsome : ComputableInPolyTime
         (fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) =>
-          p.1.2.1.isSome)
-        encStep encBool := optionIsSome ((fst _ _).comp hst)
+          p.1.2.outcome.isSome)
+        encStep encBool := by fun_prop
     unfold step
     exact ite' hsome hst hnext
   have hfold := foldlWithInput_of_bounded_growth (encA := encBits) (encL := encList encBits)
@@ -595,7 +599,7 @@ theorem computableInPolyTime_verifier :
         dsimp only at this
         omega)⟩
   unfold verifier
-  exact optionGetDWithInput ((fst _ _).comp hfold) (const false)
+  exact optionGetDWithInput (encPlay_outcome_polyTime hfold) (const false)
 
 end PolyTime
 

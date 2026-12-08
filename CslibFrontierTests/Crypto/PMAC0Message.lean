@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test suite)
 
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerSwitch
+import CslibFrontier.Crypto.Primitives.PRF.PMAC0.RealGame
 
 set_option linter.privateModule false
 
@@ -20,7 +21,8 @@ the digest XORs distinct replies from the two positions. The digest itself disre
 excess and partial blocks, which the fixed-table fixtures exercise.
 The reduction caps a two-bit outer reply at one bit after a valid query.
 The trace fixture checks two retained block-position pairs, and the ideal-game fixture
-uses the uniform table law for a repeat-query adversary.
+uses the uniform table law for a repeat-query adversary. The real-game fixtures cover capped
+outer replies, longer inner replies on residues and congruence at modulus zero.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -93,5 +95,49 @@ example :
       (fun _ => pmac0TaggedWordValid 5 2 3) B (3, []))).map Prod.fst =
       ProbComp.eval (prfIdealGame (fun _ => 5) (fun _ => 1) B 3) :=
   eval_pmac0DigestReduction_idealRun _ _ _ _ _ _ _ _
+
+private def digestProbe (word : List Bool) : OracleDistinguisher := fun _ _ =>
+  (fun reply => reply.length == 1) <$> ProbOracleComp.query ((), word)
+
+example (word : List Bool) :
+    ProbComp.eval (pmac0RealWordGame (fun _ => 5) (fun _ => 2) (fun _ => 3)
+      (fun _ => 1) (fun _ => 1) (fun _ _ => [true]) (fun _ x => false :: x)
+      (digestProbe word) 3) = PMF.pure (pmac0MessageWordValid 5 2 3 word) := by
+  have hconstant (b : Bool) : (BitString.uniformList 3).map (fun _ => b) = PMF.pure b :=
+    PMF.map_const _ b
+  cases h : pmac0MessageWordValid 5 2 3 word <;>
+    simp [pmac0RealWordGame, pmac0WordEval_eq_table, digestProbe, h, hconstant]
+
+example (A : OracleDistinguisher) :
+    let inner : List Bool → List Bool → List Bool := fun _ word =>
+      if BitString.binaryValue word < 5 then [true, false] else []
+    let outer : List Bool → List Bool → List Bool := fun _ digest => digest
+    ProbComp.eval (hashThenPRFWordRealGame (pmac0MaskKeyWidth 5)
+      (fun _ => pmac0TaggedWordValid 5 2 3)
+      (pmac0MaskWordHash (fun _ => 5) (fun _ => 2) (fun _ => 3))
+      inner (pmac0DigestReduction (fun _ => 5) (fun _ => 2) (fun _ => 3) (fun _ => 1)
+        (fun _ => 1) outer A) 3) =
+    ProbComp.eval (pmac0RealWordGame (fun _ => 5) (fun _ => 2) (fun _ => 3)
+      (fun _ => 1) (fun _ => 1) inner outer A 3) := by
+  intro inner outer
+  refine eval_hashThenPRFWordRealGame_pmac0DigestReduction inner outer A 3 (by decide) ?_
+  intro _ _ _ _ hresidue
+  simp [inner, hresidue]
+
+example (A : OracleDistinguisher) :
+    ProbComp.eval (pmac0RealWordGame (fun _ => 0) (fun _ => 2) (fun _ => 3)
+      (fun _ => 1) (fun _ => 1) (fun _ _ => [true]) (fun _ digest => digest) A 3) =
+    ProbComp.eval (pmac0RealWordGame (fun _ => 0) (fun _ => 2) (fun _ => 3)
+      (fun _ => 1) (fun _ => 1) (fun _ _ => []) (fun _ digest => digest) A 3) := by
+  apply eval_pmac0RealWordGame_congr_inner _ _ _ (by decide)
+  intro _ query _ _ hresidue
+  exact ((Nat.not_lt_zero (BitString.binaryValue query)) hresidue).elim
+
+example (A : OracleDistinguisher) :
+    ProbComp.eval (pmac0RealWordGame (fun _ => 5) (fun _ => 2) (fun _ => 3)
+      (fun _ => 1) (fun _ => 1) (fun _ _ => [true, false]) (fun _ digest => digest) A 3) =
+    ProbComp.eval (pmac0RealWordGame (fun _ => 5) (fun _ => 2) (fun _ => 3)
+      (fun _ => 1) (fun _ => 1) (fun _ _ => [true, true]) (fun _ digest => digest) A 3) := by
+  exact eval_pmac0RealWordGame_congr_inner _ _ _ (by decide) (fun _ _ _ _ _ => rfl)
 
 end Cslib.Crypto.PRF.Tests

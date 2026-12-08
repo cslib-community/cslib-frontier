@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Hybrid
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
@@ -220,7 +221,7 @@ theorem map_fst_run_interpret_splitFullOracle (chal : M → PMF (List Bool))
   induction t using OracleComp.induction generalizing s with
   | pure a =>
     change (PMF.pure (a, s)).map Prod.fst = (PMF.pure (a, SplitP1State.mk none [] s)).bind _
-    simp only [PMF.pure_map, PMF.pure_bind]
+    simp only [pmf_norm]
   | query_bind q cont ih =>
     unfold runSplit
     change (((splitFullOracle chal step trig inject q s).bind fun p =>
@@ -232,7 +233,7 @@ theorem map_fst_run_interpret_splitFullOracle (chal : M → PMF (List Bool))
     cases htr : trig q s with
     | some m =>
       obtain ⟨a, ha⟩ := runP1_frozen step trig (cont [])
-      simp only [PMF.bind_map, PMF.map_bind, PMF.pure_bind, ha, List.reverse_nil, Function.comp_def]
+      simp only [pmf_norm, ha, List.reverse_nil]
       refine congrArg _ (funext fun ct => ?_)
       change ((OracleComp.interpret (splitFullOracle chal step trig inject)
           (cont (inject q s m ct).1)).run (inject q s m ct).2).map Prod.fst =
@@ -243,7 +244,7 @@ theorem map_fst_run_interpret_splitFullOracle (chal : M → PMF (List Bool))
       exact (runP2_injected chal step step2 trig trig2 inject Inv htrig_none hstep_eq hstep_inv ct
         (cont (inject q s m ct).1) (inject q s m ct).2 (hinj q s m ct htr)).symm
     | none =>
-      simp only [PMF.bind_map, PMF.map_bind, PMF.bind_bind, Function.comp_def]
+      simp only [pmf_norm]
       refine congrArg _ (funext fun ⟨r, s'⟩ => ?_)
       have hsh := runP1_shift step trig (cont r) s' [] [r]
       simp only [List.nil_append] at hsh
@@ -531,14 +532,14 @@ theorem eval_runWith_hybridOracle_eq_preKey (E : WordPKEScheme) (split κ : ℕ)
         (congrArg (PMF.bind _) (funext fun ⟨ks, cs⟩ => ?_))
       rcases pkeExecWire.decodeQuery ch w with ⟨i, x⟩ | ⟨⟨i, x⟩ | nq⟩ <;>
         dsimp only [routeOracle, coreHybridOracle, oP] <;> (try split_ifs) <;>
-        simp only [PMF.pure_map, PMF.map_comp, Function.comp_def]
+        simp only [pmf_norm]
   have hsim := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_simulation_of_invariant
     (pkeExecWire.encodeOracle (hybridOracle E split κ C)) oR (relatePreKey E κ) hybridKeyGenInv
     hpres hstep prog {} (fun h => by cases h))
   rw [show relatePreKey E κ {} = (E.keyGen κ).eval.map (·, ({} : CorePKEState)) from rfl,
     PMF.bind_map] at hsim
-  refine (by simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, PMF.bind_const,
-    Function.comp_def] using hsim : _ = (E.keyGen κ).eval.bind fun ks =>
+  refine (by simpa only [PMF.map, pmf_norm, PMF.bind_const] using hsim :
+      _ = (E.keyGen κ).eval.bind fun ks =>
       (ProbOracleComp.runWith oR prog (ks, {})).map Prod.fst).trans
     (congrArg (PMF.bind _) (funext fun ks => ?_))
   have hfix := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_map_state_of_invariant oR

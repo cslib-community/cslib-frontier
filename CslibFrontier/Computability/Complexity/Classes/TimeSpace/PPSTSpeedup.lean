@@ -394,9 +394,9 @@ private theorem localIntervalStepData_shift_iff {k : ℕ} {State : Type}
     (cIn : ControlData k State) (wIn : Fin k → List (Option Bool))
     (cOut : ControlData k State) (wOut : Fin k → List (Option Bool))
     {coins : List Bool} (hcoins : coins.length ≤ b)
-    (hoff : cIn.2.1 none < b)
-    (hin_lo : -1 ≤ (b : ℤ) * J none + cIn.2.1 none)
-    (hin_hi : (b : ℤ) * J none + cIn.2.1 none ≤ x.length) :
+    (hoff : cIn.offsets none < b)
+    (hin_lo : -1 ≤ (b : ℤ) * J none + cIn.offsets none)
+    (hin_hi : (b : ℤ) * J none + cIn.offsets none ≤ x.length) :
     let base : ℕ := ((b : ℤ) * (J none - 1)).toNat
     let x_win : List Bool := (x.drop base).take (3 * b)
     let J_shift : Option (Fin k) → ℤ := Function.update J none (min (J none) 1)
@@ -409,18 +409,18 @@ private theorem localIntervalStepData_shift_iff {k : ℕ} {State : Type}
   have hbase_add : (b : ℤ) * J_shift none + (base : ℤ) = (b : ℤ) * J none := hJs_none ▸ hbase_add'
   have hwin_len : x_win.length = min (3 * b) (x.length - base) := by
     simp only [x_win, List.length_take, List.length_drop]
-  have hcoordW_lo : -1 ≤ (b : ℤ) * J_shift none + cIn.2.1 none := hJs_none ▸ hcoordW_lo'
-  have hcoordW_hi : (b : ℤ) * J_shift none + cIn.2.1 none ≤ x_win.length :=
+  have hcoordW_lo : -1 ≤ (b : ℤ) * J_shift none + cIn.offsets none := hJs_none ▸ hcoordW_lo'
+  have hcoordW_hi : (b : ℤ) * J_shift none + cIn.offsets none ≤ x_win.length :=
     hwin_len.symm ▸ hJs_none ▸ hcoordW_hi'
-  have hcoordW_le : (b : ℤ) * J_shift none + cIn.2.1 none ≤ 2 * b - 1 := by
+  have hcoordW_le : (b : ℤ) * J_shift none + cIn.offsets none ≤ 2 * b - 1 := by
     have : J_shift none ≤ 1 := hJs_none ▸ min_le_right _ _
     nlinarith
   set lW := localStartData b x_win J_shift cIn wIn
   set lO := localStartData b x J cIn wIn
-  have hlW_pos : lW.inputPos = ((b : ℤ) * J_shift none + cIn.2.1 none + 1).toNat := by
+  have hlW_pos : lW.inputPos = ((b : ℤ) * J_shift none + cIn.offsets none + 1).toNat := by
     simp only [lW, localStartData, inputPosOfCoord]
     rw [dite_eq_left (by omega)]
-  have hlO_pos : lO.inputPos = ((b : ℤ) * J none + cIn.2.1 none + 1).toNat := by
+  have hlO_pos : lO.inputPos = ((b : ℤ) * J none + cIn.offsets none + 1).toNat := by
     simp only [lO, localStartData, inputPosOfCoord]
     rw [dite_eq_left (by omega)]
   have hpos_eq : lW.inputPos + base = lO.inputPos := by
@@ -436,8 +436,8 @@ private theorem localIntervalStepData_shift_iff {k : ℕ} {State : Type}
   set rW := machine.localRun x_win coins lW
   set rO := machine.localRun x coins lO
   have hcoord_eq (head : Option (Fin k)) :
-      (rW.headCoord head = (b : ℤ) * (J_shift head + δ head) + cOut.2.1 head) ↔
-        (rO.headCoord head = (b : ℤ) * (J head + δ head) + cOut.2.1 head) := by
+      (rW.headCoord head = (b : ℤ) * (J_shift head + δ head) + cOut.offsets head) ↔
+        (rO.headCoord head = (b : ℤ) * (J head + δ head) + cOut.offsets head) := by
     cases head with
     | none =>
       simp only [LocalCfg.headCoord]
@@ -452,13 +452,13 @@ private theorem localIntervalStepData_shift_iff {k : ℕ} {State : Type}
     simp only [LocalCfg.windowCellsAt, hwt', hwp', J_shift,
       Function.update_of_ne (Option.some_ne_none h)]
   simp only [LocalIntervalStepData]
-  change (rW.state = cOut.1 ∧ rW.track = cOut.2.2 ∧
-      (∀ head, cOut.2.1 head < b ∧
-        rW.headCoord head = (b : ℤ) * (J_shift head + δ head) + cOut.2.1 head) ∧
+  change (rW.state = cOut.state ∧ rW.track = cOut.track ∧
+      (∀ head, cOut.offsets head < b ∧
+        rW.headCoord head = (b : ℤ) * (J_shift head + δ head) + cOut.offsets head) ∧
       ∀ h, rW.windowCellsAt b (J_shift (some h)) h = wOut h) ↔
-    (rO.state = cOut.1 ∧ rO.track = cOut.2.2 ∧
-      (∀ head, cOut.2.1 head < b ∧
-        rO.headCoord head = (b : ℤ) * (J head + δ head) + cOut.2.1 head) ∧
+    (rO.state = cOut.state ∧ rO.track = cOut.track ∧
+      (∀ head, cOut.offsets head < b ∧
+        rO.headCoord head = (b : ℤ) * (J head + δ head) + cOut.offsets head) ∧
       ∀ h, rO.windowCellsAt b (J (some h)) h = wOut h)
   rw [hst, htr]
   exact and_congr_right fun _ => and_congr_right fun _ =>

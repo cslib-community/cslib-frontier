@@ -37,14 +37,20 @@ example (P : Fin 2 → Prover Unit) (word : List Bool) (s s' : ∀ i : Fin 2, (P
   Prover.independent_state_eq_of_ne P ((0 : Fin 2), word) s s' reply (by decide : (1 : Fin 2) ≠ 0)
     hout
 
+-- `encTaggedEntry` preserves the exact encoded words of the former tuple encoding.
+example (e : MIP.TaggedEntry) :
+    MIP.encTaggedEntry e =
+      encProd encUnary (encProd encBits encBits) (e.channel, e.query, e.reply) :=
+  rfl
+
 -- `projHistory` filters and extracts the `(query, reply)` pairs of a single prover channel, and
 -- `consistentHist` checks whether two histories give identical replies on their common queries.
 example :
     MIP.projHistory 0
-      [(0, ([true], [false])), (1, ([false], [true])), (0, ([true, false], [true]))] =
+      [⟨0, [true], [false]⟩, ⟨1, [false], [true]⟩, ⟨0, [true, false], [true]⟩] =
       [([true], [false]), ([true, false], [true])] ∧
     MIP.projHistory 1
-      [(0, ([true], [false])), (1, ([false], [true])), (0, ([true, false], [true]))] =
+      [⟨0, [true], [false]⟩, ⟨1, [false], [true]⟩, ⟨0, [true, false], [true]⟩] =
       [([false], [true])] ∧
     MIP.consistentHist
       [([true], [false]), ([false], [true])]

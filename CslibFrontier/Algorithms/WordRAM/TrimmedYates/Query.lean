@@ -15,6 +15,7 @@ public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Triple
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Enumeration
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Trie
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Per-query dispatch for trimmed Yates on the word RAM
@@ -243,10 +244,9 @@ private theorem exec_qLongBranch {w d s baseFree outBase qWorkStart rootF rootG 
       Finset.sdiff_sdiff_eq_self (hys_sub Y₂ h₂)]
   have hhigh_mem (X : Finset (Fin d)) : X ∈ ys.map (C \ ·) ↔ X ⊆ C ∧ s ≤ #X := by
     simp only [List.mem_map, hys_spec.2]
-    refine ⟨fun ⟨Y, ⟨hY, _⟩, hYX⟩ => hYX ▸
-      ⟨sdiff_subset, by rw [Finset.card_sdiff_of_subset (hcList_tf ▸ hY)]; omega⟩,
-      fun ⟨hXC, _⟩ => ⟨C \ X, ⟨hcList_tf ▸ sdiff_subset,
-        by rw [Finset.card_sdiff_of_subset hXC]; omega⟩, Finset.sdiff_sdiff_eq_self hXC⟩⟩
+    refine ⟨fun ⟨Y, ⟨hY, _⟩, hYX⟩ => hYX ▸ ⟨sdiff_subset, by finset_card [hcList_tf]⟩,
+      fun ⟨hXC, _⟩ => ⟨C \ X, ⟨hcList_tf ▸ sdiff_subset, by finset_card⟩,
+        Finset.sdiff_sdiff_eq_self hXC⟩⟩
   -- Run the three high-domain Yates transforms with the precomputed low stages as fallback.
   obtain ⟨w₃, he_w3, hw₃_dp, hw₃_dl, hw₃_fr, hw₃_cut, hw₃_mem⟩ :
       ∃ w₃, ExecWithin w qHighPrepCode w₂ w₃ 5 ∧ w₃.regs Reg.entryPtr = qWorkStart + d ∧

@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
@@ -1140,11 +1141,8 @@ theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw
     rw [ENNReal.div_lt_iff (Or.inl hne) (Or.inl hfinite), ENNReal.div_mul_cancel hne hfinite] at h
     exact Nat.le_of_lt_succ (by exact_mod_cast h)
   refine ⟨u, ?_, le_of_relative huError⟩
-  have hamming (x y : L → BinaryField w) :
-      Nat.card {z : L | x z ≠ y z} = hammingDist x y := by
-    simp only [Nat.card_eq_fintype_card, Fintype.card_subtype, Set.mem_ofPred_eq, hammingDist]
   have he := add_le_add (le_of_relative huError) (le_of_relative hvError)
-  rw [hamming, hamming] at he
+  rw [natCard_ne_eq_hammingDist word u, natCard_ne_eq_hammingDist shiftedWord v] at he
   rw [← Polynomial.natDegree_X_pow (R := BinaryField w) (n := exponent)]
   apply Code.mem_reedSolomon_of_close_mul_eval Subtype.val_injective
     (w := word) hu hv

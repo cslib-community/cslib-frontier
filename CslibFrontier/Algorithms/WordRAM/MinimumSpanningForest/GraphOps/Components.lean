@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contract
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Basic
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.CSR
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
@@ -1912,11 +1913,7 @@ theorem card_le_two_mul_of_noIsolated {n : ℕ} {es : List (IndexedEdge n)}
     | nil => simp
     | cons a rest ih =>
       simp only [List.foldr_cons, List.length_cons]
-      have h1 := Finset.card_insert_le a.u (insert a.v (rest.foldr
-        (fun e acc => insert e.u (insert e.v acc)) ∅))
-      have h2 := Finset.card_insert_le a.v (rest.foldr
-        (fun e acc => insert e.u (insert e.v acc)) ∅)
-      omega
-  simpa [Fintype.card_fin] using (Finset.card_le_card hsub).trans (hcard es)
+      finset_card
+  finset_card [hcard es]
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

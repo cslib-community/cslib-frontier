@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Unique
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # PPSZ `d`-isolated solution bounds and `Σ₃^k` lower bounds for codes
@@ -223,10 +224,8 @@ private theorem IsSigmaThree.two_rpow_le_length_of_code (hk : 3 ≤ k) (hn : 2 �
   have hcor := hFs.card_isIsolated_mul_two_rpow_neg_le hk hd1
   rw [hiso_eq] at hcor
   have heps : 3 / (((d : ℝ) - 1) * ((k : ℝ) - 2) + 2) ≤ 3 / Real.logb 2 n := by
-    have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
-    have hdR : (1 : ℝ) ≤ d := by exact_mod_cast hd1
     have hlt : Real.logb 2 (n : ℝ) < (d : ℝ) + 1 := Nat.lt_floor_add_one _
-    exact div_le_div_of_nonneg_left (by norm_num) hlog_pos (by nlinarith)
+    exact div_le_div_of_nonneg_left (by norm_num) hlog_pos (by cast_nlinarith)
   refine le_trans ?_ ((mul_le_mul_of_nonneg_right hcard (by positivity)).trans hcor)
   rw [← Real.rpow_add two_pos]
   refine Real.rpow_le_rpow_of_exponent_le one_le_two ?_
