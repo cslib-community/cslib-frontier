@@ -113,9 +113,16 @@ BODY_KEYWORDS = {"def", "abbrev", "instance", "opaque"}
 TACTIC = re.compile(r"(?<![\w'.!?])(by|decreasing_by|termination_by)(?![\w'!?])")
 # An efficiency predicate head, bare or qualified (`Turing.MultiTapeTM.ComputableInPolyTime`,
 # `_root_.IsPPT`): automation looks it up by its last component, however it is spelled.
+# Exclude dotted member lookups (`IsPPTOn.map`, `IsPPT.dropAdvice`, `ComputableInPolyTime.of_eq`).
 EFFICIENCY = re.compile(
     r"(?<![\w'.])(?:[\w']+\.)*"
-    r"(?:Computable\w*In\w*|IsPPT\w*|IsOraclePPT\w*|PolyTimeComputable\w*|Refines)(?![\w'!?])")
+    r"(?:Computable\w*In\w*|IsPPT\w*|IsOraclePPT\w*|PolyTimeComputable\w*|Refines)"
+    r"(?![\w'!?]|\.(?=[\w'!?]))")
+_NON_FIELD_STARTS = frozenset({
+    "fun", "λ", "let", "have", "if", "then", "else", "match", "with", "where",
+    "by", "do", "in", "forall", "exists", "show", "from", "return", "suffices",
+})
+_LET_HAVE_AT = re.compile(r"(?<![\w'.!?])(?:let|have)(?![\w'!?])")
 # The body of a named accessor: `:= c.1.2` or `:= fun c => c.1.2`, optionally parenthesized.
 ACCESSOR = re.compile(r"\s*:=\s*(?:fun\s+\w+\s*=>\s*)?\(?\s*[\w'.]+?(?:\." + COMPONENT
                       + r"){2,}\s*\)?\s*")
@@ -844,9 +851,100 @@ def mask_tactics(text: str) -> str:
     return "".join(out)
 
 
+def _efficiency_scan_start(text: str) -> int:
+    """If `text` starts with a declaration header (optional attributes/`… in` prefixes, modifiers,
+    declaration keyword and name), return the offset after the declaration name so `EFFICIENCY`
+    only matches in the type signature or body, never in prefixes or the declaration name."""
+    header = cer._header(text)
+    if header is None:
+        return 0
+    _, keyword, _, pos = header
+    if keyword not in cer.DECLARATIONS:
+        return 0
+    _, after_name = cer._name(text, pos, keyword)
+    return after_name
+
+
+def _is_field_decl_line(line: str) -> bool:
+    """Whether `line` (stripped of leading indentation) begins a structure/class field
+    declaration (`name ... : Type`, excluding `let`/`fun`/`=>`/`↦` expressions)."""
+    pos = 0
+    while m := re.match(r"(?:private|protected|noncomputable)\s+", line[pos:]):
+        pos += m.end()
+    name = re.match(r"([A-Za-z_][\w'!?]*)(?![\w'!?.])", line[pos:])
+    if not name or name[1] in _NON_FIELD_STARTS:
+        return False
+    pos += name.end()
+    depth = 0
+    while pos < len(line):
+        ch = line[pos]
+        if ch in OPEN:
+            depth += 1
+        elif ch in CLOSE:
+            if depth == 0:
+                return False
+            depth -= 1
+        elif depth == 0:
+            if ch == ":" and not line.startswith((":=", "::"), pos):
+                return "=>" not in line[pos:] and "↦" not in line[pos:]
+            if line.startswith((":=", "=>", "∧", "↔", "→"), pos) or ch in "↦,;=|":
+                return False
+        pos += 1
+    return False
+
+
+def _efficiency_end(text: str, pos: int) -> int:
+    """Bound an efficiency-predicate exemption starting at `pos`: stop at the closing bracket of
+    an enclosing group, or at depth 0 on `:=` (outside `let`/`have`), `∧`, `↔`, a new structure
+    field declaration, or a new constructor arm `|`."""
+    depth = 0
+    pending_let = 0
+    n = len(text)
+    for i in range(pos, n):
+        ch = text[i]
+        if ch in OPEN:
+            depth += 1
+        elif ch in CLOSE:
+            if depth == 0:
+                return i
+            depth -= 1
+        elif depth == 0:
+            if ch in "∧↔":
+                return i
+            if ch == "←" and pending_let > 0:
+                pending_let -= 1
+            elif ch == ":" and i + 1 < n and text[i + 1] == "=":
+                if pending_let > 0:
+                    pending_let -= 1
+                else:
+                    return i
+            elif ch in "lh" and _LET_HAVE_AT.match(text, i):
+                pending_let += 1
+            elif ch == "\n":
+                j = i + 1
+                while j < n and text[j] in " \t":
+                    j += 1
+                if j < n:
+                    if text[j] == "|" and not text.startswith(("|>", "||"), j):
+                        return i
+                    if text[j] != "\n":
+                        eol = text.find("\n", j)
+                        line = text[j:] if eol < 0 else text[j:eol]
+                        if _is_field_decl_line(line):
+                            return i
+    return n
+
+
 def chains(text: str, first_line_col: int = 0) -> list[tuple[int, str]]:
     """The chains of masked source, as `(offset, chain)`, outside efficiency predicates."""
-    exempt = [(m.start(), _group_end(text, m.end())) for m in EFFICIENCY.finditer(text)]
+    eff_start = _efficiency_scan_start(text)
+    exempt = []
+    for m in EFFICIENCY.finditer(text, eff_start):
+        nxt = _skip_ws(text, m.end())
+        # A binder or field named like an efficiency predicate (`IsPPT : ...`) is not an application.
+        if nxt < len(text) and text[nxt] == ":" and not text.startswith((":=", "::"), nxt):
+            continue
+        exempt.append((m.start(), _efficiency_end(text, m.end())))
     prod_hits, consumed_prods, consumed_dots = _prod_chains(text, exempt, first_line_col)
     dot_hits = [(m.start(), m[1]) for m in CHAIN.finditer(text)
                 if m.start() not in consumed_dots
@@ -1040,11 +1138,11 @@ def listing(found: dict[str, list[Chain]]) -> str:
     out = [f"{total} counted projection chain(s) in {len(found)} module(s)."]
     for path, rows in sorted(found.items(), key=lambda item: (-len(item[1]), item[0])):
         out += ["", f"{path}: {len(rows)}"]
-        by_declaration: dict[str, list[Chain]] = defaultdict(list)
+        by_loc: dict[tuple[str, int], list[Chain]] = defaultdict(list)
         for row in rows:
-            by_declaration[row.declaration].append(row)
-        for name, chain_rows in by_declaration.items():
-            out.append(f"  {path}:{chain_rows[0].line}: {name}: "
+            by_loc[(row.declaration, row.line)].append(row)
+        for (name, line), chain_rows in by_loc.items():
+            out.append(f"  {path}:{line}: {name}: "
                        + " ".join(f"`{row.chain}`" for row in chain_rows))
     return "\n".join(out)
 

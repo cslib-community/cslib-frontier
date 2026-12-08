@@ -10,9 +10,10 @@ Recognized PR template grammar (linear `O(n)` scan; general Markdown is out of s
   `Quality pass:` (or wrapped in `**` / `` ` ``; `:` required outside headings unless the next
   non-blank line is a `Q1`–`Q5` list item), or ATX heading (`#`–`######` + space/tab) with
   optional trailing `:`. The last recognized header wins.
-- Items: column-0 `-` or `*` list lines for `Q1`–`Q5` (case-insensitive, optional `**` / `` ` ``),
-  skipping range lines (`- Q1–Q5: ...`). Optional template labels (`Reuse (...):`, `Proofs —`,
-  `(Reuse):`) are stripped. If a tag repeats, the last occurrence wins.
+- Items: column-0 `-` or `*` list lines (with optional task-list checkbox `[ ]`/`[x]`/`[X]`) for
+  `Q1`–`Q5` (case-insensitive, optional `**` / `` ` ``), skipping range lines (`- Q1–Q5: ...`).
+  Optional template labels (`Reuse (...):`, `Proofs —`, `(Reuse):`) are stripped. If a tag
+  repeats, the last occurrence wins.
 - Wrapped answers: indented non-blank lines (`  ` / `\\t`) attach across blank lines (including
   sub-bullets and indented headings like `  #### Details`); unindented non-bullet lines attach
   without a blank line. Blocks end at a column-0 ATX heading, thematic break (`---`/`***`/`___`),
@@ -55,7 +56,10 @@ _COLONLESS_PLAIN_HDRS = frozenset({"quality pass", "**quality pass**", "`quality
 _ATX_HDRS = _PLAIN_HDRS | _COLONLESS_PLAIN_HDRS
 _ATX_RE = re.compile(r"#{1,6}(?:[ \t]+|$)")
 _BULLET_RE = re.compile(r"[-*][ \t]+")
-_ITEM_RE = re.compile(r"[-*][ \t]+(?:\*\*|`)?(?P<tag>Q[1-5])\b(?:\*\*|`)?(?P<rest>.*)", re.I)
+_ITEM_RE = re.compile(
+    r"[-*][ \t]+(?:\[[ xX]\][ \t]+)?(?:\*\*|`)?(?P<tag>Q[1-5])\b(?:\*\*|`)?(?P<rest>.*)",
+    re.I,
+)
 _RANGE_RE = re.compile(r"[ \t]*[–—\-][ \t]*(?:\*\*|`)?Q[2-5]\b", re.I)
 _DELIM_RE = re.compile(
     r"[()\n]|:(?!=|//)(?:[*_`]+(?=[ \t\n]|\Z))?"
@@ -68,10 +72,11 @@ _BOUND = r"(?:(?=\s|[/.,:;!?—–\-)\]}>\"'`*]|_+(?!\w))|\Z)"
 _STATUS_RE = re.compile(rf"(?:changed|checked|declined|n/a){_BOUND}", re.I)
 _INFORMAL_RE = re.compile(rf"(?:pass|passed|cleaned|clean|done|skipped|ok){_BOUND}", re.I)
 _JOIN_RE = re.compile(r"[ \t*_`\])}>\"']*(?:/|,|&|\band\b)[ \t*_`\[(<\"']*", re.I)
-_TAIL_RE = re.compile(r"[\s*_`\])}>\"'.,:;!?—–\-/]*")
+_TAIL_RE = re.compile(r"[\s*_`\])}>\"'.,:;!?—–\-/]*(?:\[[ xX]\][ \t]+)?")
 _LEAD_BULLET_RE = re.compile(r"(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?")
 _LEAD_PUNCT_RE = re.compile(r"[:—–\-.](?:[*_`]+(?=[ \t\n]|\Z))?")
 _ANGLE_RE = re.compile(r"<(?!https?://)[^<>\n]+>\Z", re.I)
+_PLACEHOLDER_PREFIX_RE = re.compile(rf"(?:todo|tbd|tba|fixme|xxx){_BOUND}", re.I)
 _DECOR = " \t\r\n*_`[]()<>\"'.,:;!?~—–-…/"
 _STATUS_LEAD = " \t\r\n*_`[(<\"'…."
 _PLACEHOLDERS = frozenset({
@@ -131,10 +136,55 @@ def changed_library_files(root: Path, base: str) -> list[str]:
     return sorted(p for p in diff.stdout.split("\0") if is_library_path(p))
 
 
+def _fence_marker(line: str) -> tuple[str, int, str] | None:
+    """If `line` starts with a CommonMark fence marker (0–3 leading spaces, >=3 `` ` `` or `~`),
+    return `(char, width, tail)`, else `None`."""
+    marker = line.lstrip(" ")
+    if len(line) - len(marker) <= 3 and marker[:1] in ("`", "~"):
+        ch = marker[0]
+        tail = marker.lstrip(ch)
+        width = len(marker) - len(tail)
+        if width >= 3:
+            return ch, width, tail
+    return None
+
+
+def _unfenced_comment_closes(text: str) -> list[int]:
+    """Offsets of `-->` outside closed fenced code blocks, in ascending order, in linear time."""
+    closed_fences: list[tuple[int, int]] = []
+    fence: tuple[str, int, int] | None = None
+    pos, n = 0, len(text)
+    while pos < n:
+        line_end = text.find("\n", pos)
+        if line_end == -1:
+            line_end = n
+        if (fm := _fence_marker(text[pos:line_end])) is not None:
+            ch, width, tail = fm
+            if fence is None:
+                if ch == "~" or "`" not in tail:
+                    fence = (ch, width, pos)
+            elif ch == fence[0] and width >= fence[1] and not tail.strip(" \t"):
+                closed_fences.append((fence[2], line_end))
+                fence = None
+        pos = line_end + 1
+    closes: list[int] = []
+    fi, search = 0, 0
+    while (idx := text.find("-->", search)) != -1:
+        while fi < len(closed_fences) and closed_fences[fi][1] <= idx:
+            fi += 1
+        if fi < len(closed_fences) and closed_fences[fi][0] <= idx:
+            search = closed_fences[fi][1]
+            continue
+        closes.append(idx)
+        search = idx + 3
+    return closes
+
+
 def strip_fences_and_comments(text: str) -> str:
     """Strip fenced code blocks and closed HTML comments in linear time."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    last_close = text.rfind("-->")
+    closes = _unfenced_comment_closes(text)
+    ci = 0
     out: list[str] = []
     fence: tuple[str, int] | None = None
     pos = 0
@@ -147,14 +197,10 @@ def strip_fences_and_comments(text: str) -> str:
                 line_end = len(text)
         in_fence = fence is not None
         if pos == 0 or text[pos - 1] == "\n":
-            line = text[pos:line_end]
-            marker = line.lstrip(" ")
-            if len(line) - len(marker) <= 3 and marker[:1] in ("`", "~"):
-                ch = marker[0]
-                tail = marker.lstrip(ch)
-                width = len(marker) - len(tail)
+            if (fm := _fence_marker(text[pos:line_end])) is not None:
+                ch, width, tail = fm
                 if fence is None:
-                    if width >= 3 and (ch == "~" or "`" not in tail):
+                    if ch == "~" or "`" not in tail:
                         fence = (ch, width)
                 elif ch == fence[0] and width >= fence[1] and not tail.strip(" \t"):
                     fence = None
@@ -162,13 +208,16 @@ def strip_fences_and_comments(text: str) -> str:
             out.append(text[line_end:line_end + 1])
         else:
             start = text.find("<!--", pos, line_end)
-            if start != -1 and start + 4 <= last_close:
-                end = text.find("-->", start + 4)
-                out.append(text[pos:start])
-                if text.find("\n", start, end) != -1:
-                    out.append("\n")
-                pos = end + 3
-                continue
+            if start != -1:
+                while ci < len(closes) and closes[ci] < start + 4:
+                    ci += 1
+                if ci < len(closes):
+                    end = closes[ci]
+                    out.append(text[pos:start])
+                    if text.find("\n", start, end) != -1:
+                        out.append("\n")
+                    pos = end + 3
+                    continue
             out.append(text[pos:line_end + 1])
         pos = line_end + 1
     return "".join(out)
@@ -262,33 +311,56 @@ def _combine_answer(rest: str, continuation: list[str]) -> str:
     return _strip_label(full, allow_paren_colon=lead is None)
 
 
-def _strip_status(answer: str, pattern: re.Pattern[str]) -> str | None:
-    text = _LEAD_BULLET_RE.sub("", answer.lstrip(), count=1).lstrip(_STATUS_LEAD)
-    if (m := pattern.match(text, 0)) is None:
+def _strip_status_from(text: str, pos: int, pattern: re.Pattern[str]) -> int | None:
+    n = len(text)
+    while pos < n and text[pos].isspace():
+        pos += 1
+    if (bul := _LEAD_BULLET_RE.match(text, pos)) is not None:
+        pos = bul.end()
+    while pos < n and text[pos] in _STATUS_LEAD:
+        pos += 1
+    if (m := pattern.match(text, pos)) is None:
         return None
     pos = m.end()
     while (j := _JOIN_RE.match(text, pos)) and (nxt := pattern.match(text, j.end())):
         pos = nxt.end()
     sep = _TAIL_RE.match(text, pos)
-    return text[sep.end():] if sep else text[pos:]
+    return sep.end() if sep else pos
+
+
+def _strip_status(answer: str, pattern: re.Pattern[str]) -> str | None:
+    end = _strip_status_from(answer, 0, pattern)
+    return None if end is None else answer[end:]
 
 
 def _is_bare_placeholder(text: str) -> bool:
-    trimmed = _LEAD_BULLET_RE.sub("", text.strip(), count=1).strip().strip("*_`")
+    stripped = text.strip()
+    if (bul := _LEAD_BULLET_RE.match(stripped)) is not None:
+        stripped = stripped[bul.end():]
+    trimmed = stripped.strip().strip("*_`")
     if _ANGLE_RE.match(trimmed.strip("().,:;!?")):
         return True
     s = trimmed.strip(_DECOR)
-    return not s or (len(s) <= 32 and " ".join(s.split()).lower() in _PLACEHOLDERS)
+    if not s or _PLACEHOLDER_PREFIX_RE.match(s) is not None:
+        return True
+    return len(s) <= 32 and " ".join(s.split()).lower() in _PLACEHOLDERS
 
 
 def is_placeholder(answer: str) -> bool:
-    """True when `answer` (or payload after a leading status tag) is empty or placeholder."""
+    """True when `answer` (or payload after leading status/informal tags) is empty or placeholder."""
     if _is_bare_placeholder(answer):
         return True
-    for pat in (_STATUS_RE, _INFORMAL_RE):
-        if (payload := _strip_status(answer, pat)) is not None:
-            return _is_bare_placeholder(payload)
-    return False
+    pos, matched = 0, False
+    while True:
+        nxt = None
+        for pat in (_STATUS_RE, _INFORMAL_RE):
+            if (end := _strip_status_from(answer, pos, pat)) is not None and end > pos:
+                nxt = end
+                break
+        if nxt is None:
+            break
+        pos, matched = nxt, True
+    return _is_bare_placeholder(answer[pos:]) if matched else False
 
 
 def has_status_tag(answer: str) -> bool:

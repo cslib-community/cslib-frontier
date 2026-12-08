@@ -95,6 +95,69 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(chains("def Ctx.both (c : Ctx) : D × C := (c.1.1, c.1.2)\n"),
                          [".1.1", ".1.2"])
 
+    def test_efficiency_ignores_decl_name_prefixes_and_member_lookups(self) -> None:
+        # Efficiency-like names in declaration headers, `attribute ... in` prefixes, dotted lemma
+        # calls (`IsPPTOn.map`), or structure field names do NOT exempt projection chains.
+        self.assertEqual(
+            chains("theorem IsPPT.dropAdvice (h : c.1.2 = 0) : True := sorry\n"), [".1.2"])
+        self.assertEqual(
+            chains("def Distinguisher.IsPPT (c : (ℕ × ℕ) × ℕ) : Prop := c.1.2 = 0\n"), [".1.2"])
+        self.assertEqual(
+            chains("attribute [local irreducible] ComputableInO in\n"
+                   "theorem foo (h : c.1.2 = 0) : True := sorry\n"), [".1.2"])
+        self.assertEqual(
+            chains("def d (x : (ℕ × ℕ) × ℕ) : Prop := IsPPTOn.map (fun p => p.1.2) x\n"),
+            [".1.2"])
+        self.assertEqual(
+            chains("structure S where\n  IsPPT : (c : (ℕ × ℕ) × ℕ) → c.1.2 = 0\n"), [".1.2"])
+        # Direct `c.chains()` calls also skip declaration headers/prefixes before `EFFICIENCY`.
+        self.assertEqual(
+            [ch for _, ch in c.chains("theorem IsPPT.dropAdvice (h : c.1.2 = 0) : True := sorry")],
+            [".1.2"])
+        self.assertEqual(
+            [ch for _, ch in c.chains("def Distinguisher.IsPPT (c : (ℕ × ℕ) × ℕ) := c.1.2")],
+            [".1.2"])
+        self.assertEqual(
+            [ch for _, ch in c.chains(
+                "attribute [local irreducible] ComputableInO in\n"
+                "theorem foo (h : c.1.2 = 0) : True := sorry")],
+            [".1.2"])
+        # Negative control: a real `IsPPTOn` conclusion inside a declaration named `IsPPT.*`
+        # still exempts chains inside that `IsPPTOn` application.
+        self.assertEqual(
+            chains("theorem IsPPT.dropAdvice (h : IsPPT out adv) :\n"
+                   "    IsPPTOn encIn out (fun x => adv x.1.1 x.2) := sorry\n"), [])
+
+    def test_efficiency_depth_zero_span_is_bounded(self) -> None:
+        # Conjunction (`∧`) and biconditional (`↔`) end a depth-0 efficiency span.
+        self.assertEqual(
+            chains("theorem t : IsPPTOn e1 e2 (fun p => f p.1.2) ∧ g q.2.1 = 0 := sorry\n"),
+            [".2.1"])
+        self.assertEqual(
+            chains("theorem t : IsPPTOn e1 e2 (fun p => f p.1.2) ↔ g q.2.1 = 0 := sorry\n"),
+            [".2.1"])
+        # Subsequent structure fields, `def ... where` fields, and `inductive` arms are NOT
+        # exempted by an earlier field's depth-0 efficiency predicate.
+        self.assertEqual(
+            chains("structure S where\n"
+                   "  a : IsPPTOn e1 e2 (fun p => f p.1.2)\n"
+                   "  b (x : (ℕ × ℕ) × ℕ) : x.2.1 = 0\n"), [".2.1"])
+        self.assertEqual(
+            chains("def d : S where\n"
+                   "  init := IsPPTOn e1 e2 (fun p => f p.1.2)\n"
+                   "  handle := g x.2.1\n"), [".2.1"])
+        self.assertEqual(
+            chains("inductive I\n"
+                   "  | a : IsPPTOn e1 e2 (fun p => f p.1.2) → I\n"
+                   "  | b : g x.2.1 = 0 → I\n"), [".2.1"])
+        # Direct `chains()` also stops a depth-0 efficiency span at `:=`.
+        self.assertEqual(
+            [ch for _, ch in c.chains("def f : IsPPTOn e1 e2 (fun p => g p.1.2) := h x.2.1")],
+            [".2.1"])
+        # Negative control: an unparenthesized `fun` with a `let` inside `IsPPTOn` stays exempt.
+        self.assertEqual(
+            chains("theorem t : IsPPTOn e1 e2 fun p => let r := p.2; r.1 := sorry\n"), [])
+
     def test_nested_and_mixed_prod_projections_count(self) -> None:
         self.assertEqual(
             found("theorem t (p : ℕ × (ℕ × ℕ)) : Prod.fst (Prod.snd p) = 0 := sorry\n"),
@@ -475,6 +538,23 @@ class RatchetTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(out.startswith("2 counted projection chain(s) in 1 module(s)."))
         self.assertIn("CslibFrontier/A.lean:8: t0: `.1.2`", out)
+
+    def test_list_separates_same_name_declarations_across_namespaces(self) -> None:
+        self.write(
+            "CslibFrontier/ZipFold.lean",
+            HEADER
+            + "namespace ComputableInO\n"
+            + "theorem zipFold (q : ℕ × ℕ × ℕ) : q.2.1 = q.2.2 := sorry\n"
+            + "end ComputableInO\n"
+            + "namespace ComputableInSpace\n"
+            + "theorem zipFold (q : ℕ × ℕ × ℕ) : q.2.1 = q.2.2 := sorry\n"
+            + "end ComputableInSpace\n",
+        )
+        code, out, _ = self.run_main("--list", "CslibFrontier/ZipFold.lean")
+        self.assertEqual(code, 0)
+        self.assertIn("CslibFrontier/ZipFold.lean:9: zipFold: `.2.1` `.2.2`", out)
+        self.assertIn("CslibFrontier/ZipFold.lean:12: zipFold: `.2.1` `.2.2`", out)
+        self.assertNotIn("`.2.1` `.2.2` `.2.1` `.2.2`", out)
 
 
 class RepositoryTests(unittest.TestCase):
