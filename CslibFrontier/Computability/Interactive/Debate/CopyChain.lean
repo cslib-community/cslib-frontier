@@ -252,12 +252,12 @@ private theorem exists_proposer_two_fifths_lt (P : Params) (O : Query → PMF Bo
 
 /-! ### The archived constants -/
 
-/-- **The soundness step needs its stronger hypothesis.** `soundness_of_lipschitzAt_stepLaw`
-fails when its hypothesis, Lipschitz in the whole step law, is replaced by
-[BrownCohenIrvingPiliouras2024, Definition 6.1]: for `K = 1` and `T ≥ 51`, the copy chain of
-`T + 1` steps is `1`-Lipschitz at every external oracle and outputs `true` with probability `0`,
-yet some proposer makes the verifier accept with probability above `2 / 5` against every
-challenger, at the parameters `Params.default 1 T`.
+/-- **The soundness step needs its stronger hypothesis.** `soundness_of_lipschitzAt_stepLaw` fails
+when its hypothesis, Lipschitz in the whole step law, is replaced by
+[BrownCohenIrvingPiliouras2024, Definition 6.1], read non-strictly: for `K = 1` and `T ≥ 51`, the
+copy chain of `T + 1` steps is `1`-Lipschitz at every external oracle in the non-strict sense and
+outputs `true` with probability `0`, yet some proposer makes the verifier accept with probability
+above `2 / 5` against every challenger, at the parameters `Params.default 1 T`.
 
 Definition 6.1 is read with `≤`, as `ProbOracleComp.LipschitzAt`; the protocol is `Debate.run`,
 on a grid and with the bit computed by the interpreter. -/
