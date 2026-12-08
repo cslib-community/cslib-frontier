@@ -115,7 +115,7 @@ theorem polyContraction_network_of_lt_degree {P ℓ J K s n g h : ℕ}
           List.mem_map_of_mem (f := rowVertex P ℓ J sys d) (List.mem_range.mpr hg)))
     · let blocks := rowBlocks J sys d g
       let bs := DescribedNetwork.wordBits (List.ofFn x) (rowPorts J sys d g)
-      change Polynomial.ofCoeffList (rowEntry (_, _, _, blocks) bs) = 0
+      change Polynomial.ofCoeffList (rowEntry ⟨_, _, _, blocks⟩ bs) = 0
       rw [rowEntry_of_not_valid, Polynomial.ofCoeffList_nil]
       by_contra! hv
       have hv' : validIndices blocks (blockIndices blocks bs) = true := by simpa using hv

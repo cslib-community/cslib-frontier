@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOp
 import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The polynomial-time steps of the entries of the incidence network
@@ -178,37 +179,36 @@ theorem validIndices_polyTime :
   have htest := binary_lt' hι (binary_choose' hN hd)
   exact (allWithInput hzip htest).of_enc_eq fun q => rfl
 
-/-- The encoding of the context of a row: `P` and `ℓ` in unary, then the tests and the selected
-incidences. -/
-abbrev encRowCtx : RowCtx ↪ List Bool :=
-  encProd encUnary (encProd encUnary (encProd (encList (encList (encList encNat))) encIncidences))
+/-- Unary precision `P`, unary truncation order `ℓ`, sparse tests and selected incidences, in that
+order; the first three fields are framed. -/
+enc_structure encRowCtx : RowCtx where
+  P : encUnary, ℓ : encUnary,
+  tests : (encList (encList (encList encNat))),
+  sel : encIncidences
 
 /-- **The context of a row is polynomial-time.** -/
 theorem rowContext_polyTime :
     ComputableInPolyTime (fun q : RowDesc × List Bool => rowContext q.1 q.2)
       (encProd encRowDesc encBits) encRowCtx := by
-  have hrow := fst encRowDesc encBits
-  have hbs := snd encRowDesc encBits
-  have hP := (fst _ _).comp hrow
-  have hr1 := (snd _ _).comp hrow
-  have hℓ := (fst _ _).comp hr1
-  have hr2 := (snd _ _).comp hr1
-  have htests := (fst _ _).comp hr2
-  have hblocks := (snd (encList (encList (encList encNat))) (encList encBlock)).comp hr2
-  have hsel := selected_polyTime.comp (hblocks.prod (blockIndices_polyTime.comp (hblocks.prod hbs)))
-  exact (hP.prod (hℓ.prod (htests.prod hsel))).of_enc_eq fun ((_, _, _, _), _) => rfl
+  have := selected_polyTime
+  have := blockIndices_polyTime
+  have h : ComputableInPolyTime (fun q : RowDesc × List Bool =>
+      RowCtx.mk q.1.P q.1.ℓ q.1.tests (selected q.1.blocks (blockIndices q.1.blocks q.2)))
+      (encProd encRowDesc encBits) encRowCtx := by polytime
+  exact h.of_enc_eq fun ⟨⟨_, _, _, _⟩, _⟩ => rfl
 
 /-- **The validity test of a row is polynomial-time.** -/
 theorem rowValid_polyTime :
     ComputableInPolyTime
-      (fun (((_, _, _, blocks), bs) : RowDesc × List Bool) =>
+      (fun (⟨⟨_, _, _, blocks⟩, bs⟩ : RowDesc × List Bool) =>
         validIndices blocks (blockIndices blocks bs))
       (encProd encRowDesc encBits) encBool := by
-  have hblocks := (snd (encList (encList (encList encNat))) (encList encBlock)).comp
-    ((snd _ _).comp ((snd _ _).comp (fst encRowDesc encBits)))
-  exact (validIndices_polyTime.comp
-    (hblocks.prod (blockIndices_polyTime.comp (hblocks.prod (snd encRowDesc encBits))))).of_enc_eq
-      fun ((_, _, _, _), _) => rfl
+  have := validIndices_polyTime
+  have := blockIndices_polyTime
+  have h : ComputableInPolyTime (fun q : RowDesc × List Bool =>
+      validIndices q.1.blocks (blockIndices q.1.blocks q.2))
+      (encProd encRowDesc encBits) encBool := by polytime
+  exact h.of_enc_eq fun ⟨⟨_, _, _, _⟩, _⟩ => rfl
 
 /-! ### One term of a row -/
 
@@ -346,13 +346,10 @@ theorem rowBody_polyTime :
   have hst := snd (encProd encUnary encBits) encRowState
   have hctx := (fst encRowCtx (encList encNat)).comp hst
   have hacc := (snd encRowCtx (encList encNat)).comp hst
-  have hP := (fst _ _).comp hctx
-  have hr1 := (snd _ _).comp hctx
-  have hℓ := (fst _ _).comp hr1
-  have hr2 := (snd _ _).comp hr1
-  have htests := (fst _ _).comp hr2
-  have hsel := (snd (encList (encList (encList encNat))) (encList (encProd encNat encNat))).comp
-    hr2
+  have hP := encRowCtx_P_polyTime hctx
+  have hℓ := encRowCtx_ℓ_polyTime hctx
+  have htests := encRowCtx_tests_polyTime hctx
+  have hsel := encRowCtx_sel_polyTime hctx
   have hchosen := chosenBy_polyTime.comp (hsel.prod hw)
   have hterm := rowTerm_polyTime.comp ((hP.prod (hℓ.prod htests)).prod hchosen)
   have hfl := truncFl_polyTime.comp hℓ
@@ -361,7 +358,7 @@ theorem rowBody_polyTime :
   have hdiff := unary_to_binary.comp (unary_sub.comp
     (((length_list (encProd encNat encNat)).comp hsel).prod (bitsCountWithInput hw (const true))))
   have hcond := (binary_mod.comp (hdiff.prod (const 2))).beq (const 0)
-  exact (hctx.prod (ite hcond hadd hsub)).of_enc_eq fun ((_, _), (_, _, _, _), _) => by
+  exact (hctx.prod (ite hcond hadd hsub)).of_enc_eq fun ⟨⟨_, _⟩, ⟨_, _, _, _⟩, _⟩ => by
     simp only [rowBody, Function.comp_apply, beq_iff_eq]
 
 /-- **The entries of columns are polynomial-time.** -/
@@ -370,19 +367,18 @@ theorem colEntry_polyTime :
       (encProd encColDesc encBits) (encList encNat) := by
   have hcol := fst encColDesc encBits
   have hbs := snd encColDesc encBits
-  have hP := (fst _ _).comp hcol
-  have hr := (snd _ _).comp hcol
-  have hvars := (fst (encList encNat) (encList encBlock)).comp hr
-  have hblocks := (snd (encList encNat) (encList encBlock)).comp hr
+  have hP := encColDesc_P_polyTime hcol
+  have hvars := encColDesc_vars_polyTime hcol
+  have hblocks := encColDesc_blocks_polyTime hcol
   have hsel := selected_polyTime.comp (hblocks.prod (blockIndices_polyTime.comp (hblocks.prod hbs)))
   have hsnd := (map (snd encNat encNat)).comp
     (hsel.comp (fst (encProd encColDesc encBits) encNat))
   have hmem := decide_not (decide_mem (encA := encNat) hsnd
     (snd (encProd encColDesc encBits) encNat))
   have hu := countPWithInput (test := fun (q : ColDesc × List Bool) (v : ℕ) =>
-    decide (v ∉ (selected q.1.2.2 (blockIndices q.1.2.2 q.2)).map Prod.snd)) hvars hmem
+    decide (v ∉ (selected q.1.blocks (blockIndices q.1.blocks q.2)).map Prod.snd)) hvars hmem
   have hval := computableInPolyTime_mod_two_pow (binary_two_pow.comp hu) hP
-  exact (cons' hval (const [])).of_enc_eq fun ((_, _, _), _) => rfl
+  exact (cons' hval (const [])).of_enc_eq fun ⟨⟨_, _, _⟩, _⟩ => rfl
 
 end PolyTime
 
