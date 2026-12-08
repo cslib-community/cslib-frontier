@@ -559,11 +559,10 @@ private theorem vesToBls_step_sim (P : DecodablePairingGroupFamily) (n : ℕ) (d
     simp only [vesToBlsHandler, vesUnforgeOracle, vesCreateWord, blsLoggedWordHandler,
       forgerWorldImpl, DecodablePairingGroupFamily.blsNativeROMScheme, runWith_norm, interp_norm,
       pmf_norm, ProbComp.eval_bind]
-    dsimp only [StateT.run]; peel_binds hc
+    dsimp only [StateT.run]
+    peel_binds hc
     dsimp only [caller]
-    have hσ : P.G₀.smul (d, ofBits skS, P.G₀.encode d hc.1) = P.G₀.encode d (α • hc.1) := by
-      rw [P.G₀.smul_encode, hsk]
-    simp only [hσ, List.take_of_length_le (hlen (α • hc.1)), List.map_cons]
+    simp only [P.G₀.smul_encode, hsk, List.take_of_length_le (hlen (α • hc.1)), List.map_cons]
   | adjudicate =>
     simp only [vesToBlsHandler, vesUnforgeOracle, blsLoggedWordHandler, runWith_norm, pmf_norm]
     peel_binds hc
@@ -1264,9 +1263,8 @@ private theorem vesOpacityKeyGen_closeTo (P : PairingGroupFamily) (n : ℕ) (d :
         return (P.G₁.encode d (a • P.G₁.generator d), P.G₁.toFamily.encScalar d a,
           P.G₀.encode d (skA • P.G₀.generator d), P.G₁.encode d (skA • P.G₁.generator d))) := by
     simp only [PrimeOrderGroupFamily.schnorrIdealKeyGen, vesAdjIdealKeyGen,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map,
-      PrimeOrderGroupFamily.Companion.toFamily, PMF.map_comp, Function.comp_def]
-    peel_binds a; exact (PMF.bind_pure_comp _ _).symm
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PrimeOrderGroupFamily.Companion.toFamily,
+      ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
   have hEqL :
       (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)).bind (fun ks =>
         (ProbComp.eval (vesAdjKeyGenWord P n d)).map fun adj =>
@@ -1275,8 +1273,8 @@ private theorem vesOpacityKeyGen_closeTo (P : PairingGroupFamily) (n : ℕ) (d :
         let (pkS, skS) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
         let ((pkA₁, pkA₂), _) ← ProbComp.eval (vesAdjKeyGenWord P n d)
         return (pkS, skS, pkA₁, pkA₂)) := by
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    peel_binds ks; exact (PMF.bind_pure_comp _ _).symm
+    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ← PMF.bind_pure_comp,
+      Function.comp_def]
   rw [← hEqL, ← hEqR]
   refine hbind.mono ?_
   rw [← ENNReal.coe_add, ENNReal.coe_le_coe, ← add_div, one_add_one_eq_two]

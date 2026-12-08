@@ -191,9 +191,10 @@ theorem advantage_bind_sampleCramerShoupTripleExponents_le (n : ℕ) (d : F.Desc
     (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun bc =>
       k α (bc.1 : ZMod (F.order d)) (bc.2 : ZMod (F.order d))
   game_trans [(PMF.uniformOfFintype (ZMod (F.order d))).bind midCont]
-    using [F.advantage_bind_sampleExp_le n d midCont,
-      by dsimp only [midCont]; peel_binds α
-         exact F.advantage_bind_sampleCramerShoupPair_le n d (k α)]
+    using [F.advantage_bind_sampleExp_le n d midCont, by
+      dsimp only [midCont]
+      peel_binds α
+      exact F.advantage_bind_sampleCramerShoupPair_le n d (k α)]
 
 /-- Replacing `sampleCramerShoupSK n d` by six independent uniform draws on `ZMod (F.order d)`
 changes `Game.advantage` by at most `6 / 2 ^ n`. -/
@@ -239,11 +240,13 @@ theorem advantage_bind_sampleCramerShoupSK_le (n : ℕ) (d : F.Desc)
       kZMod σ τ σ₁ τ₁ (p₂.1 : ZMod (F.order d)) (p₂.2 : ZMod (F.order d))
   game_trans [u.bind fun σ => u.bind fun τ => mid1Cont σ τ,
       u.bind fun σ => u.bind fun τ => u.bind fun σ₁ => u.bind fun τ₁ => mid2Cont σ τ σ₁ τ₁]
-    using [F.advantage_bind_sampleCramerShoupPair_le n d mid1Cont,
-      by dsimp only [u, mid1Cont, mid2Cont]; peel_binds σ τ
-         exact F.advantage_bind_sampleCramerShoupPair_le n d (mid2Cont σ τ),
-      by dsimp only [u, mid2Cont]; peel_binds σ τ σ₁ τ₁
-         exact F.advantage_bind_sampleCramerShoupPair_le n d (kZMod σ τ σ₁ τ₁)]
+    using [F.advantage_bind_sampleCramerShoupPair_le n d mid1Cont, by
+      dsimp only [u, mid1Cont, mid2Cont]
+      peel_binds σ τ
+      exact F.advantage_bind_sampleCramerShoupPair_le n d (mid2Cont σ τ), by
+      dsimp only [u, mid2Cont]
+      peel_binds σ τ σ₁ τ₁
+      exact F.advantage_bind_sampleCramerShoupPair_le n d (kZMod σ τ σ₁ τ₁)]
 
 
 @[local fun_prop]
