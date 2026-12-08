@@ -81,6 +81,49 @@ theorem prog_cost_nested (base v : ℕ) (s : Memory.State) :
         else pure 2) s ≤ 3 := by
   prog_cost
 
+-- `prog_cost` rewrites `clientState_read`, `clientResult_read`, `↓reduceIte`, and user
+-- `clientState`/`clientResult` equalities while keeping opaque `clientState` terms for `omega`.
+example (p₁ p₂ : Memory.Prog ℕ) (s : Memory.State)
+    (h1_st : (Memory.spec 0).clientState s p₁ = s) (h1_res : (Memory.spec 0).clientResult s p₁ = 1)
+    (h1_mc : memoryCost p₁ s ≤ 3) (h2_mc : memoryCost p₂ s ≤ 4)
+    (h3_mc : memoryCost p₂ ((Memory.spec 0).clientState s p₂) ≤ 5) :
+    memoryCost (do
+      let _ ← Memory.read 0
+      let r ← p₁
+      if r = 1 then do
+        let _ ← p₂
+        p₂
+      else pure 0) s ≤ 13 := by
+  prog_cost [h1_st, h1_res]
+
+/-- error: unsolved goals -/
+#guard_msgs (substring := true) in
+example (s : Memory.State) :
+    memoryCost (do let _ ← Memory.read 0; let _ ← Memory.read 1; pure 0) s ≤ 1 := by
+  prog_cost
+
+-- `valid_prog` matches sibling certificates for the same program head (including `let`-bound defeq
+-- arguments) without unfolding an opaque/expensive definition on mismatched arguments.
+private def opaqueTagStep (tag : ℕ) : Memory.Prog Unit := Memory.write tag 0
+
+example (w : ℕ) (s : Memory.State)
+    (h0 : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (opaqueTagStep 0)))
+    (h1 : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (opaqueTagStep 1)))
+    (hst : (Memory.spec 0).clientState s (opaqueTagStep 1) = s) :
+    let t := 1
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (do
+      opaqueTagStep t
+      opaqueTagStep 0)) := by
+  intro t
+  valid_prog [h0, h1] with [hst]
+
+/-- error: unsolved goals -/
+#guard_msgs (substring := true) in
+example (w : ℕ) (s : Memory.State)
+    (h0 : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (opaqueTagStep 0))) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (opaqueTagStep 1)) := by
+  valid_prog [h0]
+
 @[expose] def wideCallee (d : (ℕ × ℕ) × (ℕ × ℕ)) : Memory.Prog ℕ := do
   let x ← Memory.read (d.1.1 + d.2.1)
   pure (x + d.1.2 + d.2.2)

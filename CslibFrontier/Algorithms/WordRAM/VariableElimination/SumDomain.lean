@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.BucketProd
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.List
 
@@ -131,10 +132,7 @@ theorem sumDomainValues_cost {args : SumDomainArgs} {bucket : List (FactorTable 
   refine memoryCost_iterate_le_of_state_eq sumDomainStep
     (1 + args.bucketLen * (5 + maxScope * (args.outLen + 1))) args s
     (fun st => sumDomainStep_state args st s) (fun st => ?_) args.dom ⟨0, 0⟩
-  unfold sumDomainStep
-  have hr : (Memory.spec 0).clientState s (Memory.read 0) = s := rfl
-  rw [memoryCost_bind', memoryCost_read, hr, memoryCost_bind', evalBucketProd_state,
-    memoryCost_pure, Nat.add_zero]
+  prog_cost [sumDomainStep, evalBucketProd_state]
   exact Nat.add_le_add_left (evalBucketProd_cost hb hlen hmax) 1
 
 theorem sumDomainValues_valid {w : ℕ} {args : SumDomainArgs}
@@ -152,17 +150,10 @@ theorem sumDomainValues_valid {w : ℕ} {args : SumDomainArgs}
   | zero => intro _; exact validHistory_pure w s _
   | succ n ih =>
     intro st
-    have hstep : (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (sumDomainStep (args, st))) := by
-      unfold sumDomainStep
-      exact validHistory_read_bind hs0
-        (validHistory_bind_step (evalBucketProd_valid hout hb hlen) (validHistory_pure w _ _))
-    change (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s
-        (sumDomainStep (args, st) >>= iterate sumDomainStep args n))
-    refine validHistory_bind_step hstep ?_
-    rw [sumDomainStep_state]
-    exact ih _
+    rw [iterate]
+    unfold sumDomainStep
+    valid_prog [ih _] with [evalBucketProd_state]
+    exact evalBucketProd_valid hout hb hlen
 
 theorem sumDomainValues_le_cap {args : SumDomainArgs} {bucket : List (FactorTable ℕ ℕ)}
     {s : Memory.State} (hb : HoldsFactorList args.bucketPtr bucket s)

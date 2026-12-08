@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.I
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Env
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Internal
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -41,6 +42,8 @@ attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResul
 attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 /-- Write the new top slab pointer `bel_del` and decremented count `q_b - 1` for bucket `b`. -/
 @[expose] def compGmUnlinkWriteProg :
@@ -97,9 +100,8 @@ theorem memoryCost_compGmRelinkMovedSlabGenProg_le
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compGmRelinkMovedSlabGenProg d) s ≤ 14 := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, p_del⟩, p_last⟩
-  dsimp only [compGmRelinkMovedSlabGenProg, compGmRelinkWriteProg]
-  simp only [Realization.memoryCost_bind', memoryCost_readCompGMGenProg]
-  split_ifs <;> simp
+  prog_cost [compGmRelinkMovedSlabGenProg, compGmRelinkWriteProg,
+    memoryCost_readCompGMGenProg, memoryCost_writeCompGMGenProg]
 
 theorem compGmUnlinkTopSlabGenProg_effect {metaBase itemBase U V w N m_items b : ℕ}
     (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)
@@ -348,22 +350,18 @@ theorem validProg_compGmRelinkMovedSlab {w : ℕ} {d : ((CompParams × ℕ) × �
     fun s' hs' => ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hs' ▸ hfr⟩
   obtain ⟨hownB_lt, hownS_lt, hpl4, hq_lt, hq_eq⟩ :=
     compGmRelinkRead_idx hb_pos hp_last_cap hb_last
-  have htop_lt : gmSlabTopIdx (compGmAt metaBase U w N s.mem (gmSlabOwnerBIdx N p_last)) <
-      globalMetaLen N := gmSlabTopIdx_lt hb_pos hb_last
-  have htop_eq : gmQIdx (compGmAt metaBase U w N s.mem (gmSlabOwnerBIdx N p_last)) + 2 =
-      gmSlabTopIdx (compGmAt metaBase U w N s.mem (gmSlabOwnerBIdx N p_last)) := rfl
-  dsimp only [compGmRelinkMovedSlabGenProg, compGmRelinkWriteProg, succinct_param_simps]
+  have rd {i : ℕ} (hi : i < globalMetaLen N) :=
+    validProg_readCompGMGen (d := ((mkCompParams U V w N, metaBase), i)) ⟨mkEnv s rfl, hi⟩
+  dsimp only [compGmRelinkMovedSlabGenProg, succinct_param_simps]
   rw [hpl4]
-  refine validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, hownB_lt⟩) ?_
-  rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hownB_lt]
-  refine validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, hownS_lt⟩) ?_
-  rw [clientState_readCompGMGenProg, hq_eq]
-  refine validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, hq_lt⟩) ?_
-  rw [clientState_readCompGMGenProg, htop_eq]
+  valid_prog [rd hownB_lt, rd hownS_lt, rd hq_lt]
+    with [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hownB_lt, hq_eq]
+  dsimp only [compGmRelinkWriteProg, succinct_param_simps]
+  rw [hq_eq]
   exact validProg_writeCompGM_ite_bind _
     (fun hdir => ⟨mkEnv s rfl, gmSlabDirIdx_lt hb_pos hb_last hdir⟩)
     fun s1 hs1 => validProg_ite
-      (fun _ => validProg_writeCompGMGen ⟨mkEnv s1 hs1, htop_lt⟩)
+      (fun _ => validProg_writeCompGMGen ⟨mkEnv s1 hs1, gmSlabTopIdx_lt hb_pos hb_last⟩)
       (fun _ => validProg_pure ())
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

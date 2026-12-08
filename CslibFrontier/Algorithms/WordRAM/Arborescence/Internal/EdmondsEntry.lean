@@ -12,6 +12,7 @@ import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicSpec
 import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBridges
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -146,25 +147,14 @@ public theorem finishArbProg_spec {w n ws M₀ : ℕ} (root : Fin n)
         exact hfit_top.of_le (by have := (pTab[i]).isLt; omega))
     unfold finishArbProg
     refine ⟨⟨rfl, hfit_top, hcore.1.2.1, hcore.1.2.2, fun _ => hcpOut.1⟩, ?_, ?_, ?_, ?_, ?_⟩
-    · refine validHistory_bind_step hcore.2.1 ?_
-      change (Memory.spec w).ValidHistory s₄
-        ((Memory.spec w).clientHistory s₄
-          (if (Memory.spec 0).clientResult s₃ (edmondsCoreProg ca) = 1 then
-            Memory.write outAddr n >>= fun _ => copyWordsProg cpOut >>= fun _ => pure outAddr
-          else Memory.write outAddr 0 >>= fun _ => pure outAddr))
-      rw [hcore_res.1]
-      simp only [↓reduceIte]
-      exact validHistory_write_bind (by wram_omega [hs₄_fr])
-        (hfit_top.of_le (by omega))
-        (validHistory_bind_step hcpOut.2.1 (validHistory_pure w _ _))
-    · rw [memoryCost_bind']
-      have hcore_r := hcore_res.1
+    · dsimp only [fa, ca, outAddr, s₄] at hs₄_fr ⊢
+      valid_prog [hcore.2.1, hcpOut.2.1] with [hcore_res.1]
+      all_goals wram_omega [hs₄_fr]
+    · have hcore_r := hcore_res.1
       have cCore := hcore.2.2.1
       have cOut := hcpOut.2.2.1
       dsimp only [fa, ca, cpOut, s₄w, s₄, outAddr] at hcore_r cCore cOut ⊢
-      rw [hcore_r]
-      simp only [↓reduceIte, memoryCost_bind', memoryCost_write, client_simps]
-      linarith only [cCore, cOut]
+      prog_cost [hcore_r, clientState_write]
     · have hcore_r := hcore_res.1
       dsimp only [fa, ca, outAddr] at hcore_r ⊢
       simp [client_simps, hcore_r]
@@ -196,22 +186,13 @@ public theorem finishArbProg_spec {w n ws M₀ : ℕ} (root : Fin n)
     unfold finishArbProg
     refine ⟨⟨rfl, hfit_top, hcore.1.2.1, hcore.1.2.2,
         fun h1' => by rw [hcore_res] at h1'; cases h1'⟩, ?_, ?_, ?_, ?_, ?_⟩
-    · refine validHistory_bind_step hcore.2.1 ?_
-      change (Memory.spec w).ValidHistory s₄
-        ((Memory.spec w).clientHistory s₄
-          (if (Memory.spec 0).clientResult s₃ (edmondsCoreProg ca) = 1 then _
-          else Memory.write outAddr 0 >>= fun _ => pure outAddr))
-      rw [hcore_res]
-      simp only [Nat.zero_ne_one, ↓reduceIte]
-      exact validHistory_write_bind (by wram_omega [hs₄_fr])
-        (fits_zero w) (validHistory_pure w _ _)
-    · rw [memoryCost_bind']
-      have hcore_r := hcore_res
+    · dsimp only [fa, ca, outAddr, s₄] at hs₄_fr ⊢
+      valid_prog [hcore.2.1] with [hcore_res]
+      all_goals wram_omega [hs₄_fr]
+    · have hcore_r := hcore_res
       have cCore := hcore.2.2.1
       dsimp only [fa, ca, outAddr] at hcore_r cCore ⊢
-      rw [hcore_r]
-      simp only [Nat.zero_ne_one, ↓reduceIte, memoryCost_bind', memoryCost_write, client_simps]
-      linarith only [cCore]
+      prog_cost [hcore_r, Nat.zero_ne_one]
     · have hcore_r := hcore_res
       dsimp only [fa, ca, outAddr] at hcore_r ⊢
       simp [client_simps, hcore_r]
@@ -332,11 +313,9 @@ public theorem finishArbEntry_spec {w M₀ : ℕ} (I : ArborescenceInput)
   · exact validHistory_allocDirty_bind (hfit_top.of_le (by wram_omega))
       (validHistory_allocDirty_bind (hfit_top.of_le (by wram_omega))
         (validHistory_bind_step hvhL hfin.2.1))
-  · rw [memoryCost_bind', memoryCost_allocDirty]
-    simp only [client_simps]
-    have cFin := hfin.2.2.1
+  · have cFin := hfin.2.2.1
     dsimp only [s3, s1, outAddr, ws] at hmcL cFin ⊢
-    linarith only [hmcL, cFin, hcost_eq]
+    prog_cost [clientState_allocDirty]
   · simp only [client_simps]; rw [hfin.2.2.2.1]; exact hfin.2.2.2.2.1
   · simp only [client_simps]; rw [hfin.2.2.2.1]; exact hfin.2.2.2.2.2
 

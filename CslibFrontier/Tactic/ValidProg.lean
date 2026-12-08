@@ -353,7 +353,7 @@ private def applyProgRewrites (g : MVarId) (rwExprs : Array Expr) (hints : Array
     MetaM MVarId := do
   if rwExprs.isEmpty then return g
   let mut cur := g
-  for _ in [0:4] do
+  for _ in [0:12] do
     let mut changed := false
     for rw in rwExprs do
       if let some next ← tryRewriteTargetWith cur rw hints then
@@ -503,10 +503,32 @@ private def tryApplyRule (g : MVarId) (rule : Expr) (hints : Array Expr) :
     saved.restore
     return none
 
+/-- Check whether `g`'s target and `rule`'s conclusion have defeq program arguments when their
+program head constants match, avoiding default-transparency unfolding of opaque `Memory.Prog`
+definitions on mismatched sibling certificates. -/
+private def ruleArgsDefEq (g : MVarId) (rule : Expr) : MetaM Bool :=
+  g.withContext do
+    withNewMCtxDepth do
+      let tgt ← instantiateMVars (← g.getType)
+      let some gShape ← classifyGoal tgt | return true
+      let gProg := match gShape with | .validHistory _ _ _ p | .wrapper _ p => p.consumeMData
+      let some gHead := gProg.getAppFn.constName? | return true
+      let (_, _, rBody) ← forallMetaTelescopeReducing (← instantiateMVars (← inferType rule))
+      let some rShape ← classifyGoal rBody | return true
+      let rProg := match rShape with | .validHistory _ _ _ p | .wrapper _ p => p.consumeMData
+      if rProg.getAppFn.constName? != some gHead then return true
+      let gArgs := gProg.getAppArgs
+      let rArgs := rProg.getAppArgs
+      if gArgs.size != rArgs.size then return false
+      for i in [0:gArgs.size] do
+        if !(← isDefEq gArgs[i]! rArgs[i]!) then return false
+      return true
+
 /-- Try applying `rule` with default transparency fallback when the head constant matches. -/
 private def tryApplyRuleFlex (g : MVarId) (rule : Expr) (hints : Array Expr) :
     MetaM (Option (List MVarId)) := do
   if let some rem ← tryApplyRule g rule hints then return some rem
+  if !(← ruleArgsDefEq g rule) then return none
   let saved ← saveState
   try
     let sub ← g.apply rule
@@ -901,24 +923,85 @@ elab_rules : tactic
 
 /-! ## `prog_cost` tactic -/
 
+/-- Alternate `simpStep` and `applyProgRewrites` (needed for `StateTransitionSpec.clientState` and
+`StateTransitionSpec.clientResult`, which are `@[reducible]` and can miss `simp` discrimination
+trees) until fixpoint. -/
+private def runProgCostStep (simpStep : TSyntax `tactic) (csRws : Array Expr) :
+    TacticM Unit := do
+  for _ in [0:6] do
+    if (← getGoals).isEmpty then break
+    let before ← (← getMainGoal).getType
+    evalTactic simpStep
+    if (← getGoals).isEmpty then break
+    let g1 ← getMainGoal
+    let g2 ← applyProgRewrites g1 csRws #[]
+    replaceMainGoal (g2 :: (← getGoals).tail!)
+    if (← g2.getType) == before then break
+
+/-- Partition `prog_cost` arguments into `simp` arguments and forward `clientState`/`clientResult`-
+headed equality lemmas to be applied via `applyProgRewrites`. -/
+private def partitionProgCostArgs
+    (args : Array (TSyntax ``Lean.Parser.Tactic.simpLemma)) :
+    TacticM (Array (TSyntax ``Lean.Parser.Tactic.simpLemma) × Array Expr) :=
+  withMainContext do
+    let mut simpArgs : Array (TSyntax ``Lean.Parser.Tactic.simpLemma) := #[]
+    let mut csRws : Array Expr := #[mkConst ``clientState_read []]
+    for arg in args do
+      let routed ← match arg with
+        | `(Lean.Parser.Tactic.simpLemma| $t:term) =>
+          let saved ← saveState
+          try
+            let e ← instantiateMVars (← elabTerm t none)
+            let isCS ← withNewMCtxDepth do
+              forallTelescopeReducing (← inferType e) fun _ body =>
+                pure (match body.eq? with
+                  | some (_, lhs, _) =>
+                    let h := lhs.consumeMData
+                    h.isAppOf ``StateTransitionSpec.clientState ||
+                      h.isAppOf ``StateTransitionSpec.clientResult
+                  | none => false)
+            if isCS then
+              let e ← if e.hasExprMVar then pure (← abstractMVars e (levels := false)).expr
+                else pure e
+              csRws := csRws.push e
+              pure true
+            else
+              saved.restore
+              pure false
+          catch _ =>
+            saved.restore
+            pure false
+        | _ => pure false
+      if !routed then
+        simpArgs := simpArgs.push arg
+    return (simpArgs, csRws)
+
 /-- Simplify and close `memoryCost` equality or upper-bound goals across monadic binds,
-conditionals (including nested `if`-branches), and optional user-supplied rewrite lemmas. -/
+conditionals (including nested `if`-branches), primitive `read`/`write`/`allocDirty` reductions,
+and user-supplied rewrite lemmas (including `StateTransitionSpec.clientState` and
+`StateTransitionSpec.clientResult` equalities). -/
 syntax (name := progCost) "prog_cost" ("[" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
 
 elab_rules : tactic
   | `(tactic| prog_cost $[[$extra,*]]?) => do
-    let simpStep ← match extra with
-      | none => `(tactic|
+    let rawArgs := extra.map (·.getElems) |>.getD #[]
+    let (simpArgs, csRws) ← partitionProgCostArgs rawArgs
+    let simpStep ←
+      if simpArgs.isEmpty then
+        `(tactic|
           try simp only [pure_bind, memoryCost_pure, memoryCost_bind, memoryCost_bind',
             memoryCost_ite, memoryCost_read, memoryCost_write, memoryCost_alloc,
             memoryCost_allocDirty, StateTransitionSpec.clientState_pure,
-            StateTransitionSpec.clientResult_pure, PFunctor.FreeM.bind_eq_bind])
-      | some ex => `(tactic|
-          try simp only [$ex,*, pure_bind, memoryCost_pure, memoryCost_bind, memoryCost_bind',
+            StateTransitionSpec.clientResult_pure, clientResult_read, clientResult_write,
+            clientResult_allocDirty, ↓reduceIte, PFunctor.FreeM.bind_eq_bind])
+      else
+        `(tactic|
+          try simp only [$simpArgs,*, pure_bind, memoryCost_pure, memoryCost_bind, memoryCost_bind',
             memoryCost_ite, memoryCost_read, memoryCost_write, memoryCost_alloc,
             memoryCost_allocDirty, StateTransitionSpec.clientState_pure,
-            StateTransitionSpec.clientResult_pure, PFunctor.FreeM.bind_eq_bind])
-    evalTactic simpStep
+            StateTransitionSpec.clientResult_pure, clientResult_read, clientResult_write,
+            clientResult_allocDirty, ↓reduceIte, PFunctor.FreeM.bind_eq_bind])
+    runProgCostStep simpStep csRws
     for _ in [0:8] do
       if (← getGoals).isEmpty then break
       let closedByOmega ← try
@@ -928,7 +1011,8 @@ elab_rules : tactic
       if !closedByOmega then
         let before ← getGoals
         let splitOk ← try
-          evalTactic (← `(tactic| (split_ifs <;> $simpStep)))
+          evalTactic (← `(tactic| split_ifs))
+          allGoals (runProgCostStep simpStep csRws)
           pure true
         catch _ => pure false
         if !splitOk || (← getGoals) == before then break

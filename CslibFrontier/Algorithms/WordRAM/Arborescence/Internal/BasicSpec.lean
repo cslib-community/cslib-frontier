@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Correctness and memory-cost specifications for basic subroutines (internal)
@@ -69,12 +70,11 @@ public theorem copyWordsProg_spec {w : ℕ} (a : CopyArgs) (s₀ : Memory.State)
         ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · unfold copyStep
         dsimp only
-        exact validHistory_read_bind (by omega)
-          (validHistory_write_bind (by omega) (hsrc_eq ▸ hval k hk) (validHistory_pure w _ _))
-      · unfold copyStep
-        dsimp only
-        rw [memoryCost_bind', memoryCost_read, memoryCost_bind', memoryCost_write]
-        simp [client_simps]
+        valid_prog
+        · omega
+        · omega
+        · exact hsrc_eq ▸ hval k hk
+      · prog_cost [copyStep]
       · simp [copyStep, client_simps]
       · intro x hx
         simp only [copyStep, client_simps]
@@ -118,10 +118,7 @@ private theorem zeroWordsProg_spec {w : ℕ} (a : ZeroArgs) (s₀ : Memory.State
         dsimp only
         exact validHistory_write_bind
           (by rw [hfr]; omega) (fits_zero w) (validHistory_pure w _ _)
-      · unfold zeroStep
-        dsimp only
-        rw [memoryCost_bind', memoryCost_write]
-        simp [client_simps]
+      · prog_cost [zeroStep]
       · simp [zeroStep, client_simps]
       · intro x hx
         simp only [zeroStep, client_simps]
@@ -181,14 +178,9 @@ public theorem argMinArrayProg_spec {w n : ℕ} (predBase costBase : ℕ)
           hfit_c.of_le (by omega), hfit_n.of_le (by omega)⟩,
         ?_, ?_, by rw [hst], fun _ _ => by rw [hst], ?_⟩
       · unfold argMinStep
-        exact validHistory_read_bind (by dsimp only [a]; omega)
-          (validHistory_read_bind (by dsimp only [a]; omega)
-            (by dsimp only; split_ifs <;> trivial))
-      · unfold argMinStep
         dsimp only [a]
-        rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-          memoryCost_bind', memoryCost_read, clientResult_read, clientState_read]
-        split_ifs <;> simp [client_simps]
+        valid_prog <;> omega
+      · prog_cost [argMinStep, a]
       · rw [foldl_take_finRange_succ hk stepFn none]
         generalize hacc : ((List.finRange n).take k).foldl stepFn none = acc at hbi hbc ⊢
         dsimp only [stepFn]
@@ -389,32 +381,12 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
         ?_, ?_, ?_, ?_, ?_⟩
       · unfold selectOuterStep
         dsimp only [sa]
-        refine validHistory_read_bind (by omega) ?_
-        by_cases hmr : m = r.val
-        · simp only [hmr, ↓reduceIte]
-          exact validHistory_write_bind
-            (by dsimp only [wsSize, frameParentBase, frameBase] at hf hfr ⊢; omega)
-            (hws.of_le (by dsimp only [wsSize]; omega))
-            (validHistory_pure w _ _)
-        · simp only [hmr, ↓reduceIte]
-          refine validHistory_bind_step hrow_vh ?_
-          refine validHistory_bind_step harg_vh ?_
-          rw [harg_s]
-          split_ifs <;> exact validHistory_write_bind
-            (by dsimp only [wsSize, frameParentBase, frameBase] at hf hfr ⊢;
-                rw [hrow_fr]; omega)
-            (hws.of_le (by dsimp only [wsSize]; omega))
-            (validHistory_pure w _ _)
-      · unfold selectOuterStep
-        dsimp only [sa]
-        rw [memoryCost_bind', memoryCost_read, clientState_read]
-        by_cases hmr : m = r.val
-        · simp only [hmr, ↓reduceIte, memoryCost_bind', memoryCost_write, client_simps]
-          omega
-        · simp only [hmr, ↓reduceIte]
-          rw [memoryCost_bind', memoryCost_bind', harg_s]
-          split_ifs <;>
-            simp only [memoryCost_bind', memoryCost_write, memoryCost_pure] <;> omega
+        valid_prog [hrow_vh, harg_vh] with [harg_s]
+        all_goals first
+          | exact hws.of_le (by simp only [wsSize]; omega)
+          | (simp only [wsSize, frameParentBase, frameBase] at hf hfr ⊢; rw [hrow_fr]; omega)
+          | (simp only [wsSize, frameParentBase, frameBase] at hf hfr ⊢; omega)
+      · prog_cost [selectOuterStep, sa, harg_s]
       · unfold selectOuterStep
         dsimp only [sa]
         by_cases hmr : m = r.val
@@ -540,10 +512,7 @@ private theorem hasCycleFromProg_spec {w n parentBase : ℕ} (x : Fin n) (f : Pa
       · unfold hasCycleStep
         dsimp only
         exact validHistory_read_bind (by omega) (by split_ifs <;> trivial)
-      · unfold hasCycleStep
-        dsimp only
-        rw [memoryCost_bind', memoryCost_read]
-        split_ifs <;> simp [client_simps]
+      · prog_cost [hasCycleStep]
       · unfold hasCycleStep
         dsimp only
         simp only [client_simps, hmem_cur, List.range_succ, List.any_append, List.any_cons,
@@ -606,23 +575,9 @@ public theorem findCycleProg_spec {w n parentBase : ℕ} (r : Fin n) (f : Parent
       refine ⟨by dsimp only [FindCycleOuterStepSafe]; exact ⟨h1, hfit_n.of_le (by omega), hcyc.1⟩,
         ?_, ?_, by rw [hst], fun _ _ => by rw [hst], ?_⟩
       · unfold findCycleOuterStep
-        refine validHistory_read_bind hf0 ?_
-        dsimp only
-        split_ifs
-        · exact validHistory_pure w _ _
-        · exact validHistory_pure w _ _
-        · refine validHistory_bind_step hcyc.2.1 ?_
-          rw [hcyc.2.2.2.1]
-          split_ifs <;> exact validHistory_pure w _ _
-      · unfold findCycleOuterStep
-        dsimp only
-        rw [memoryCost_bind', memoryCost_read, clientState_read]
-        split_ifs
-        · simp only [client_simps]; omega
-        · simp only [client_simps]; omega
-        · rw [memoryCost_bind', hcyc.2.2.2.1]
-          have hc_le : memoryCost (hasCycleFromProg ⟨n, parentBase, m⟩) s₀ ≤ n := hcyc.2.2.1
-          split_ifs <;> simp only [client_simps] <;> omega
+        valid_prog [hcyc.2.1] with [hcyc.2.2.2.1]
+      · have hc_le : memoryCost (hasCycleFromProg ⟨n, parentBase, m⟩) s₀ ≤ n := hcyc.2.2.1
+        prog_cost [findCycleOuterStep, hcyc.2.2.2.1]
       · rw [foldl_take_finRange_succ hm stepFn none]
         generalize hacc : ((List.finRange n).take m).foldl stepFn none = acc at hfd ⊢
         dsimp only [stepFn]
@@ -710,10 +665,7 @@ public theorem cycleMaskProg_spec {w n parentBase maskBase : ℕ} (f : ParentTab
         exact validHistory_read_bind (by rw [hfr, hzero.2.2.2.1]; omega)
           (validHistory_write_bind (by rw [hfr, hzero.2.2.2.1]; omega) h1
             (validHistory_pure w _ _))
-      · unfold cycleMaskStep
-        dsimp only [cm]
-        rw [memoryCost_bind', memoryCost_read, memoryCost_bind', memoryCost_write]
-        simp [client_simps]
+      · prog_cost [cycleMaskStep, cm]
       · simp [cycleMaskStep, cm, client_simps]
       · intro addr haddr
         simp only [cycleMaskStep, cm, client_simps]
@@ -744,15 +696,12 @@ public theorem cycleMaskProg_spec {w n parentBase maskBase : ℕ} (f : ParentTab
       simp [hzero.2.2.2.2.2 y.val y.isLt]⟩
   unfold cycleMaskProg cycleMaskLoopProg
   refine ⟨⟨hzero.1, hloop.1⟩,
-    validHistory_bind_step hzero.2.1
-      (validHistory_bind_step hloop.2.1 (validHistory_pure w _ _)),
+    by valid_prog [hzero.2.1, hloop.2.1],
     by
-      rw [memoryCost_bind', memoryCost_bind']
       have hz_c := hzero.2.2.1
       have hl_c := hloop.2.2.1
-      dsimp only [cm, s0z] at hz_c hl_c ⊢
-      simp only [client_simps] at hz_c hl_c ⊢
-      omega,
+      dsimp only [cm, s0z] at hz_c hl_c
+      prog_cost [cm, s0z],
     by
       rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind]
       simp only [client_simps]
