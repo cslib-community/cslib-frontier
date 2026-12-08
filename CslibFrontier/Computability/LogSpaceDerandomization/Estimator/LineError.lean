@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Rel
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanTail
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -92,13 +91,11 @@ theorem lineScale_le (H : Horizon P) {a k : ℕ} (ha : a ≤ H.maxExponent) :
   rcases le_total k a with h | h
   · have hd := (gridMass_pos (P := P) a).ne'
     rw [lineScale, max_eq_left h, div_self hd, mul_one, rate_div_eq, max_eq_left (by
-      simp only [lineOffset]; push_cast; have : (k : ℝ) ≤ a := by exact_mod_cast h
-      linarith)]
+      simp only [lineOffset]; cast_linarith)]
     have : (0 : ℝ) < 2 ^ ((lineOffset a k : ℤ) : ℝ) := by positivity
     linarith
   · rw [lineScale, max_eq_right h, max_eq_right (by
-      simp only [lineOffset]; push_cast; have : (a : ℝ) ≤ k := by exact_mod_cast h
-      linarith), Real.rpow_zero, mul_one]
+      simp only [lineOffset]; cast_linarith), Real.rpow_zero, mul_one]
     have h₁ := gridMass_le H ha
     have h₂ := rate_le_gridMass (P := P) k
     have ha0 := rate_pos a
@@ -147,9 +144,7 @@ theorem rowNormPow_line_mean_le (Hz : Horizon P) {s t : Fin J} (hst : s ≠ t) {
   simp_rw [hab (lineScale P a k * conditionalTableMean (retainedMask s Ls D ss)
     (retainedMask t (side P a) D st) H' _ _)]
   rcases le_or_gt k a with h | h
-  · have hoff : (0 : ℝ) ≤ ((lineOffset a k : ℤ) : ℝ) := by
-      simp only [lineOffset]; push_cast; have : (k : ℝ) ≤ a := by exact_mod_cast h
-      linarith
+  · have hoff : (0 : ℝ) ≤ ((lineOffset a k : ℤ) : ℝ) := by simp only [lineOffset]; cast_linarith
     rw [ite_eq_left hoff]
     rw [max_eq_left h] at hD0 hH0 hH0' ⊢
     have hscale : lineScale P a k = rate k / rate a := by
@@ -163,9 +158,7 @@ theorem rowNormPow_line_mean_le (Hz : Horizon P) {s t : Fin J} (hst : s ≠ t) {
     push_cast
     norm_num
     positivity
-  · have hoff : ¬(0 : ℝ) ≤ ((lineOffset a k : ℤ) : ℝ) := by
-      simp only [lineOffset]; push_cast; have : (a : ℝ) < k := by exact_mod_cast h
-      linarith
+  · have hoff : ¬(0 : ℝ) ≤ ((lineOffset a k : ℤ) : ℝ) := by simp only [lineOffset]; cast_linarith
     rw [ite_eq_right hoff]
     rw [max_eq_right h.le] at hD0 hH0 hH0' ⊢
     let e := (terminalSplit (P := P) t).symm
@@ -355,8 +348,7 @@ theorem Pays.mean_le {M : ℕ} {h : ℤ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays
     have h₂ : M ≤ lastBudget M d 2 h + (d + 2 * (1 + h.natAbs)) := by
       simp only [scaleCutoff] at h₁
       omega
-    have h₃ : (M : ℝ) ≤ lastBudget M d 2 h + (d + 2 * (1 + h.natAbs)) := by exact_mod_cast h₂
-    linarith
+    cast_linarith
   have habs : |(h : ℝ)| = h.natAbs := by rw [← Int.cast_abs, Int.abs_eq_natAbs]; rfl
   have hn : (0 : ℝ) ≤ h.natAbs := Nat.cast_nonneg _
   have hexp : ((M : ℝ) - lastBudget M d 2 h) / 16 - |(h : ℝ)| / 4 ≤
@@ -420,7 +412,7 @@ theorem Pays.sub_le {M : ℕ} {h : ℤ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays 
       _ = _ := by
           rw [Real.rpow_add (by norm_num), Real.rpow_one, Real.rpow_natCast]; ring
   have h₁ := hone m (.inr (by omega)) (by rw [hM]; linarith)
-  have h₂ := hone (m + 1) (.inr hm) (by rw [hM]; push_cast; linarith)
+  have h₂ := hone (m + 1) (.inr hm) (by rw [hM]; cast_linarith)
   linarith
 
 end Matrix.HierarchyParams.H4RankEnvironment

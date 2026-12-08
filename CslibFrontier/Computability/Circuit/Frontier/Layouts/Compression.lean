@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.CompressionBlocks
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Fintype.Card
 import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.SetTheory.Cardinal.NatCard
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import CslibFrontier.Tactic.LRATTauto
 
@@ -320,14 +320,10 @@ theorem LayoutBound.of_saturated {d : ℕ} {A : ℝ} (hA : 0 ≤ A)
       have : Q.quotient.width (Classical.arbitrary _) ≤ d * (N₀ + 1) := by
         rw [Nat.mul_comm d]
         omega
-      have : (Q.quotient.width (Classical.arbitrary _) : ℝ) ≤ d * (N₀ + 1) := by
-        exact_mod_cast this
-      linarith
+      cast_linarith
   -- Expand it.
   obtain ⟨τ, hτ⟩ := Q.exists_width_le σ
   refine ⟨τ, ?_⟩
-  have : (G.width τ : ℝ) ≤ Q.quotient.width σ + d * Nat.log 2 (Nat.card V) := by
-    exact_mod_cast hτ
-  linarith
+  cast_linarith
 
 end Cslib.Circuits.Frontier

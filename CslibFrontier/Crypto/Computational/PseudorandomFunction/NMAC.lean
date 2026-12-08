@@ -122,12 +122,15 @@ theorem PseudorandomFunctionOver.nmac_indistinguishable
     (fun _ _ h => (PRF.boundedBlockWordValid_spec h).2)
     (negligible_inv_two_pow_comp_of_le hFits)
   refine negligible_of_le (hOuter.add (hCascade.negligible_succProbability _ hCollect)) fun n => ?_
+  have hDigestWidth (key msg : List Bool) (hk : key.length = n) :=
+    PRF.length_nmacDigest hF.length_eq (hk.trans_le (hFits n)) msg
   simpa only [Pi.add_apply, multiQueryGame_nmacDigest hF.length_eq ℓ _ n (hFits n)] using
     PRF.advantage_hashThenPRFWord_le_add_multiQuery (keyLen := id)
       (PRF.boundedBlockWordValid width ℓ)
       (PRF.nmacDigest width F) F n
-      (fun key msg hk _ => PRF.length_nmacDigest hF.length_eq (hk.trans_le (hFits n)) msg)
-      (fun key block hk hb => hk ▸ (hF.length_eq key block (hk.symm ▸ hb)).le) A
+      (fun key msg hk _ => hDigestWidth key msg hk)
+      (fun key hashKey msg hk hh _ =>
+        hk ▸ (hF.length_eq key _ (hk.symm ▸ hDigestWidth hashKey msg hh)).le) A
 
 /-- Conditional pointwise bound toward (6.20) of [BonehShoup2023], v0.6, §6.5.1.2,
 printed p. 234, under the fresh-block room premise of (7.11) at positive width.
@@ -175,10 +178,13 @@ theorem PRF.advantage_nmac_le_of_freshBlockRoom
     (fun _ => PRF.length_le_of_mem_support_hashThenPRFWordIdealQueries hQ)
   obtain ⟨inner, hppt, hQuery, hCollision⟩ := hBound
   refine ⟨inner, hppt, hQuery, ?_⟩
+  have hDigestWidth (key msg : List Bool) (hk : key.length = n) :=
+    PRF.length_nmacDigest hLen (hk.trans_le hFits) msg
   refine (PRF.advantage_hashThenPRFWord_le_add_multiQuery (keyLen := id) valid
     (PRF.nmacDigest width F) F n
-    (fun key msg hk _ => PRF.length_nmacDigest hLen (hk.trans_le hFits) msg)
-    (fun key block hk hb => hk ▸ (hLen key block (hk.symm ▸ hb)).le) A).trans ?_
+    (fun key msg hk _ => hDigestWidth key msg hk)
+    (fun key hashKey msg hk hh _ =>
+      hk ▸ (hLen key _ (hk.symm ▸ hDigestWidth hashKey msg hh)).le) A).trans ?_
   rw [multiQueryGame_nmacDigest hLen ℓ guess n hFits]
   exact add_le_add le_rfl hCollision
 

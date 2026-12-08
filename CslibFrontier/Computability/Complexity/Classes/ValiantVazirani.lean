@@ -11,11 +11,11 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.RP
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Reduction
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The Valiant–Vazirani theorem
@@ -161,9 +161,7 @@ private theorem isOraclePPTOn_queryAny :
     (stateEncoding := encProd (encList encBits) encBool) (by fun_prop) (by fun_prop) ?_
     (growth := 0) ?_) (by fun_prop)
   · simp only [interpret_queryAnyStep]
-    exact IsOraclePPTOn.cond (by fun_prop) ComputableInPolyTime.id'.isOraclePPTOn
-      (IsOraclePPTOn.map_with (IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop))
-        (by fun_prop))
+    realize_ppt
   · rintro ⟨words, acc⟩ next hnext
     rw [interpret_queryAnyStep] at hnext
     cases words with

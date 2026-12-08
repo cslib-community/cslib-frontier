@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Mathlib.Data.List.GetD
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -495,8 +496,7 @@ private theorem computableInPolyTime_basisMod {m D j : γ → ℕ} (hm0 : ∀ x,
     (fun x consumed state => state.length ≤ consumed.length + 1 ∧ ∀ a ∈ state, a < m x)
     (fun x => ⟨by simp, by simpa using Nat.mod_lt 1 (hm0 x)⟩) ?_
     (size := fun x => (D x + 2) * (2 * m x + 1))
-    (((hD.polyBounded).add (.const 2)).mul
-      (((PolyBounded.const 2).mul hm.polyBounded).add (.const 1))) ?_).1
+    (by growth_poly) ?_).1
   · intro x consumed state value hpre ⟨h1, h2⟩
     simp only [List.length_append, List.length_singleton]
     by_cases hk : (value == j x) = true
@@ -605,8 +605,7 @@ private theorem computableInPolyTime_interpModAux {m D : γ → ℕ} {vals : γ 
       (scaleMod (m x) (weightMod (m x) (D x) (vals x) j) (basisMod (m x) (D x) j)))
     (by fun_prop) ⟨by fun_prop, hstep, inferInstance, inferInstance⟩
     (growth := fun x => (D x + 1) * (2 * m x + 1))
-    ⟨(hD.polyBounded.add (.const 1)).mul (((PolyBounded.const 2).mul hm.polyBounded).add
-      (.const 1)), fun x acc j hj => ?_⟩
+    ⟨by growth_poly, fun x acc j hj => ?_⟩
   have hjD : j ≤ D x := Nat.lt_succ_iff.1 (List.mem_range.1 hj)
   have : NeZero (m x) := ⟨(hm0 x).ne'⟩
   refine (length_encList_le encUnary _ (b := m x)

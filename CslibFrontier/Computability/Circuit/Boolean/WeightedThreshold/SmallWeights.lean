@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 public import Mathlib.Data.Nat.Factorial.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Vertex
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.LinearAlgebra.Matrix.Adjugate
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
@@ -214,10 +215,9 @@ private theorem exists_int_point (R : ι → Fin m → ℤ) (hR : ∀ j i, |R j 
         smul_eq_mul, ← Int.sign_mul_self_eq_abs]
       push_cast
       ring
-    have hpos : (1 : ℝ) ≤ ((|A.det| : ℤ) : ℝ) := by exact_mod_cast Int.one_le_abs hdet
     have : (1 : ℝ) ≤ ((R j ⬝ᵥ (A.det.sign • w) : ℤ) : ℝ) := by
       rw [hreal]
-      nlinarith [hv j]
+      cast_nlinarith [Int.one_le_abs hdet, hv j]
     exact_mod_cast this
   · have hcoord : |w i| ≤ m.factorial := by
       simpa only [Fintype.card_fin, one_pow, mul_one] using Matrix.abs_cramer_le
@@ -309,13 +309,8 @@ theorem exists_small_threshold {N : ℕ} (c : Fin N → ℕ) (t : ℕ) :
     rw [hdot]
     simp only [sgn]
     split_ifs with h
-    · have : (t : ℝ) ≤ ((∑ i, c i * (x i).toNat : ℕ) : ℝ) := by exact_mod_cast h
-      push_cast at this ⊢
-      linarith
-    · have : ((∑ i, c i * (x i).toNat : ℕ) : ℝ) + 1 ≤ t := by
-        exact_mod_cast Nat.lt_of_not_le h
-      push_cast at this ⊢
-      linarith
+    · cast_linarith [h]
+    · cast_linarith [Nat.lt_of_not_le h]
   obtain ⟨σ, v, hv, htight, hli⟩ := exists_tight_basis _ hspan hfeas
   obtain ⟨u, hu, hub⟩ := exists_int_point R hR σ v hv htight hli
   refine ⟨fun i => u i.castSucc, u (Fin.last N), fun i => by simpa [weightBound] using hub _,

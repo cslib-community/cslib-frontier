@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.LinearAlgebra.ImpulseCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.DescriptorCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.StepResponse
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import Mathlib.Data.List.GetD
 
@@ -284,10 +285,8 @@ theorem Encloses.le_of_maxLe {b : StepBand} (h : b.Encloses y) {M : ℚ} (hM : b
 private theorem abs_sub_le_of_row {r : BandRow} {yf ε : ℚ} {x : ℝ}
     (h1 : yf - ε ≤ r.lo) (h2 : r.hi ≤ yf + ε) (hx : (r.lo : ℝ) ≤ x ∧ x ≤ r.hi) :
     |x - yf| ≤ ε := by
-  have h1 : ((yf - ε : ℚ) : ℝ) ≤ r.lo := by exact_mod_cast h1
-  have h2 : (r.hi : ℝ) ≤ ((yf + ε : ℚ) : ℝ) := by exact_mod_cast h2
-  push_cast at h1 h2
-  rw [abs_le]; constructor <;> linarith [hx.1, hx.2]
+  rw [abs_le]
+  constructor <;> cast_linarith only [h1, h2, hx.1, hx.2]
 
 /-- **Settling, from the band.** If `b` encloses `y` and `b.settles yf ε Ts`, then
 `|y t - yf| ≤ ε` for every `t ≥ Ts`. -/
@@ -841,8 +840,7 @@ private theorem row_encl {b b' : BandRow} {q q' : GridPoint} (hb : 0 ≤ (b.t : 
   have hz' : energyNorm F (zc c G b'.t - realOfList n q'.c) ≤ q'.r := by
     have := taylorStep_nrm_le hF hI c.order hh.le hz hδ hchk
     rw [← zc_add, htt] at this
-    push_cast at this
-    linarith
+    cast_linarith only [this]
   have hlt : (b.t : ℝ) ≤ b'.t := by exact_mod_cast (show b.t ≤ b'.t by linarith)
   refine ⟨hlt, fun t ht => ?_, hz'⟩
   have e₁ := abs_Yc_sub_le hF hI hγ hg (o := o) hz
@@ -864,22 +862,12 @@ private theorem row_encl {b b' : BandRow} {q q' : GridPoint} (hb : 0 ≤ (b.t : 
     abs_of_nonneg (sub_nonneg.2 ht.1 : (0 : ℝ) ≤ t - b.t)] at m₁
   rw [Real.norm_eq_abs, Real.norm_eq_abs,
     abs_of_nonneg (sub_nonneg.2 ht.2 : (0 : ℝ) ≤ b'.t - t)] at m₂
-  have hl₁ : ((b.lo + q.s * (b'.t - b.t) / 2 : ℚ) : ℝ) ≤
-      ((c.yinf G o + outDev G o q.c - c.g * q.r : ℚ) : ℝ) := by exact_mod_cast hl₁
-  have hl₂ : ((b.lo + q.s * (b'.t - b.t) / 2 : ℚ) : ℝ) ≤
-      ((c.yinf G o + outDev G o q'.c - c.g * q'.r : ℚ) : ℝ) := by exact_mod_cast hl₂
-  have hu₁ : ((c.yinf G o + outDev G o q.c + c.g * q.r : ℚ) : ℝ) ≤
-      ((b.hi - q.s * (b'.t - b.t) / 2 : ℚ) : ℝ) := by exact_mod_cast hu₁
-  have hu₂ : ((c.yinf G o + outDev G o q'.c + c.g * q'.r : ℚ) : ℝ) ≤
-      ((b.hi - q.s * (b'.t - b.t) / 2 : ℚ) : ℝ) := by exact_mod_cast hu₂
-  push_cast at hl₁ hl₂ hu₁ hu₂ e₁ e₂
   rw [abs_le] at e₁ e₂ m₁ m₂
-  have hs' : (0 : ℝ) ≤ q.s := by exact_mod_cast hs
   rcases le_total (t - b.t) ((b'.t - b.t) / 2) with hc | hc
-  · have : (q.s : ℝ) * (t - b.t) ≤ q.s * (b'.t - b.t) / 2 := by nlinarith
-    constructor <;> linarith [e₁.1, e₁.2, m₁.1, m₁.2]
-  · have : (q.s : ℝ) * (b'.t - t) ≤ q.s * (b'.t - b.t) / 2 := by nlinarith
-    constructor <;> linarith [e₂.1, e₂.2, m₂.1, m₂.2]
+  · have : (q.s : ℝ) * (t - b.t) ≤ q.s * (b'.t - b.t) / 2 := by cast_nlinarith only [hs, hc]
+    constructor <;> cast_linarith only [hl₁, hu₁, e₁.1, e₁.2, m₁.1, m₁.2, this]
+  · have : (q.s : ℝ) * (b'.t - t) ≤ q.s * (b'.t - b.t) / 2 := by cast_nlinarith only [hs, hc]
+    constructor <;> cast_linarith only [hl₂, hu₂, e₂.1, e₂.2, m₂.1, m₂.2, this]
 
 omit hX in
 /-- An accepted last row bounds the response from its time on. -/
@@ -905,10 +893,9 @@ private theorem tail_encl {b : BandRow} {q : GridPoint}
     (mul_le_mul_of_nonneg_left hn hg')
   have e₁ := hgc _ h₁ h₃
   have e₂ := hgc _ h₂ h₄
-  push_cast at e₁ e₂
   rw [abs_le] at hout
   simp only [Yc]
-  constructor <;> nlinarith [hout.1, hout.2]
+  constructor <;> cast_nlinarith only [e₁, e₂, hout.1, hout.2]
 
 /-- The induction along the rows. -/
 private theorem rows_encl : ∀ {rows : List BandRow} {pts : List GridPoint} {b : BandRow}

@@ -15,7 +15,6 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
@@ -26,6 +25,7 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -354,9 +354,8 @@ theorem succProbability_collisionGame_le_prefixFreeCollisionReduction
       ENNReal.coe_pow, ENNReal.coe_ofNat]
     exact eval_prfIdealGameOn_prefixFreeCollisionReduction_le guessPair n hDomain
   refine (succProbability_collisionGame_le_real_prefixFreeCollisionReduction
-    (outLen := outLen) family guessPair n hDomain hExtend).trans
-    ((Game.succProbability_le_add_of_advantage_le (g₁ := I) le_rfl).trans ?_)
-  simpa only [add_comm I.succProbability] using add_le_add_right hIdeal _
+    (outLen := outLen) family guessPair n hDomain hExtend).trans ?_
+  game_trans using [le_rfl, hIdeal]
 
 /-- Boneh–Shoup v0.6, Theorem 7.3 (printed pp. 258–259), in the word model. An extendable
 prefix-free PRF with negligible reciprocal reply-space size is a computational UHF on the
@@ -778,9 +777,8 @@ theorem succProbability_multiQueryGame_le_prefixFreeBatchReduction
       exact eval_prfIdealGameOn_prefixFreeBatchReduction_le guessBatch n hDomain
   refine (succProbability_multiQueryGame_le_real_prefixFreeBatchReduction
     (outLen := outLen) family guessBatch n maxBlocks hBudget hBlocks hAlphabet
-      hDomain hExtend).trans
-    ((Game.succProbability_le_add_of_advantage_le (g₁ := ideal) le_rfl).trans ?_)
-  simpa only [add_comm ideal.succProbability] using add_le_add_right hIdeal _
+      hDomain hExtend).trans ?_
+  game_trans using [le_rfl, hIdeal]
 
 /-- A strict PPT batch guesser on the duplicated unary parameter has a unary polynomial-time
 cap on the length of every supported list of guesses. -/

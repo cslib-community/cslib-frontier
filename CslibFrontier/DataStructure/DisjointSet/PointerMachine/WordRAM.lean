@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.DisjointSet.PointerMachine.Tarjan
 public import CslibFrontier.Computability.PointerMachine.WordRAM.NaturalSimulation
 import CslibFrontier.Computability.PointerMachine.SymbolicExec
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -427,8 +428,7 @@ private theorem fits_val_of_lt_len {w len v : ℕ}
     (hfree : Cslib.WordRAM.Fits w (nodeAddr (layout extra regs) len)) (hv : v < len) :
     Cslib.WordRAM.Fits w v := by
   have hstr : 1 ≤ stride (layout extra regs) := le_max_left _ _
-  exact hfree.of_le (by
-    unfold nodeAddr; have := Nat.mul_le_mul_right len hstr; omega)
+  exact hfree.of_le (by unfold nodeAddr; stride_omega)
 
 private theorem fits_one_of_free {w len : ℕ}
     (hfree : Cslib.WordRAM.Fits w (nodeAddr (layout extra regs) len)) :
@@ -1010,10 +1010,8 @@ private theorem makeSetSeq_wordRAM_aux {w : ℕ} (k : ℕ) :
     exact ⟨s, y, 0, .zero y, by simp, hr, hv, hf, hrep, hlen, fun _ _ => rfl, fun _ => rfl⟩
   | succ k ih =>
     intro m s base y hv hr hf hfinal hlen hrep
-    have hnext : Cslib.WordRAM.Fits w (nodeAddr (layout extra regs) (s.heap.length + 1)) := by
-      refine hfinal.of_le ?_
-      unfold nodeAddr
-      exact Nat.add_le_add_left (Nat.mul_le_mul_left _ (by omega)) 1
+    have hnext : Cslib.WordRAM.Fits w (nodeAddr (layout extra regs) (s.heap.length + 1)) :=
+      hfinal.of_le (by unfold nodeAddr; stride_omega)
     obtain ⟨s₁, z₁, k₁, hk₁, hrun₁, hhalt₁, hzr₁, hval₁, hfit₁, hrep₁, _, hlen₁, hprior₁, hdata₁⟩ :=
       makeSet_wordRAM_correct { s with pc := 0 } (fun i : Fin m => base + i.val)
         (UnionFind.ofSize m) y hv (hr.with_pc 0) (fits_withPc hf) hnext hrep rfl

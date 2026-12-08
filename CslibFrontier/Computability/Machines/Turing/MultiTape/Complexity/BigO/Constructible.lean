@@ -211,7 +211,7 @@ theorem unaryToNat : ComputableInO (fun n : ℕ => n) encUnary encNat (fun n => 
       computableTidilyInTimeAndSpace_halfBit) 12
       (fun n => by rw [hlen]; omega) (fun _ => Nat.zero_le _) fun n => by
         unfold Nat.halfBit
-        split_ifs <;> simp only [encBits_apply, List.length_nil, List.length_singleton] <;> omega
+        split_ifs <;> enc_len
   have hnil : ComputableInO (fun _ : ℕ => ([] : List Bool)) encUnary encBits (fun v => v)
       fun v => v :=
     (constZero _).mono 1 (fun n => by rw [hlen]; omega) fun _ => Nat.zero_le _
@@ -260,9 +260,7 @@ theorem unaryLe : ComputableInO (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
   all_goals
     intro p i hi
     rw [List.take_replicate, hrep]
-    simp only [length_encProd, encUnary_apply, List.length_replicate,
-      encBool_apply, List.length_singleton]
-    omega
+    enc_len
 
 end ComputableInO
 

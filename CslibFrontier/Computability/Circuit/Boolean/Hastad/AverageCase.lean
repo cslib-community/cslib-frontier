@@ -638,23 +638,13 @@ theorem nw_unbounded_advantage_le {L q a M s d : ℕ} (D : Design L q a M) (hM :
         (μ.bind (fun y => _root_.PMF.pure (G'.eval Unbounded.interpretation y 0)) true).toReal =
         1 - (μ.bind (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0))
           true).toReal := by
-      have hsum :
-          (μ.bind (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) true).toReal +
-          (μ.bind (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) false).toReal =
-            1 := by
-        have h' := congrArg ENNReal.toReal
-          (apply_true_add_apply_false
-            (μ.bind fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)))
-        rw [ENNReal.toReal_add (_root_.PMF.apply_ne_top _ _) (_root_.PMF.apply_ne_top _ _),
-          ENNReal.toReal_one] at h'
-        exact h'
       have hflip :
           (μ.bind (fun y => _root_.PMF.pure (G'.eval Unbounded.interpretation y 0)) true) =
           (μ.bind (fun y => _root_.PMF.pure (G.eval Unbounded.interpretation y 0)) false) := by
         simp only [_root_.PMF.bind_apply, _root_.PMF.pure_apply, G', eval_notCircuit]
         refine tsum_congr fun y => ?_
         cases G.eval Unbounded.interpretation y 0 <;> simp
-      rw [hflip]; linarith
+      rw [hflip, toReal_false_eq_one_sub]
     have hneg_real := hneg (generator D (parity q)).outputDist
     have hneg_ideal := hneg (uniformOfFintype (BitString M))
     change ((generator D (parity q)).outputDist.bind _ true).toReal -

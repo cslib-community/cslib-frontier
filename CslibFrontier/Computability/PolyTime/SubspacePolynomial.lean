@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PolyTime.BinaryField
 public import CslibFrontier.Foundations.FieldTheory.Finite.LinearizedPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Mathlib.Data.List.OfFn
 
 /-!
@@ -114,15 +115,11 @@ theorem computableInPolyTime_subspaceEvalWords {α : Type} {encIn : α ↪ List 
     listAppend' hvectors hpoints
   let size := fun x => (encList encBits (initial x)).length +
     (initial x).length * (2 * (table x).length + 1)
-  have hwidth := ((length_list (encList encBits)).comp htable).polyBounded
-  have hrows := ((length_list encBits).comp hinitial).polyBounded
-  have hsize : PolyBounded (fun x => (encIn x).length) size :=
-    hinitial.polyBounded_length.add
-      (hrows.mul ((PolyBounded.const 2).mul hwidth |>.add (PolyBounded.const 1)))
   refine (iterateWith_spec htable ((length_list encBits).comp hvectors) hinitial
     computableInPolyTime_subspaceEvalStep (fun x _ state =>
       state.length ≤ (initial x).length ∧ (encList encBits state).length ≤ size x)
-    (fun x => ⟨le_rfl, Nat.le_add_right _ _⟩) ?_ hsize (fun _ _ _ _ h => h.2)).1
+    (fun x => ⟨le_rfl, Nat.le_add_right _ _⟩) ?_ (size := size) (by growth_poly)
+    (fun _ _ _ _ h => h.2)).1
   intro x _ state _ hstate
   have hrows' : (subspaceEvalStep (table x) state).length ≤ (initial x).length := by
     simpa only [length_subspaceEvalStep] using

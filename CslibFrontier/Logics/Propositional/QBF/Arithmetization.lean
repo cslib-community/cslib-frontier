@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.QBF
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
-import Mathlib.Algebra.Polynomial.Degree.Operations
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Arithmetization of quantified Boolean formulas with linearization
@@ -250,46 +250,23 @@ def degBound (x : V) : ArithQBF V → ℕ
   | .bin _ e₁ e₂ => degBound x e₁ + degBound x e₂
   | .op o v e => if v = x then 1 else o.degMul * degBound x e
 
-private theorem natDegree_one_sub_le (p : R[X]) : (1 - p).natDegree ≤ p.natDegree :=
-  (natDegree_sub_le 1 p).trans (by rw [natDegree_one, Nat.zero_max])
-
 /-- Applying a binary connective to polynomials `p` and `q` has degree at most the sum of their
 degrees. -/
 theorem Connective.natDegree_apply_le (o : Connective) (p q : R[X]) :
     (o.apply p q).natDegree ≤ p.natDegree + q.natDegree := by
-  cases o
-  · exact natDegree_mul_le
-  · exact (natDegree_one_sub_le _).trans (natDegree_mul_le.trans
-      (Nat.add_le_add (natDegree_one_sub_le p) (natDegree_one_sub_le q)))
+  cases o <;> dsimp only [Connective.apply] <;> compute_degree
 
 /-- Applying an operator at a constant `C t` to polynomials of degree at most `d` has degree at
 most `o.degMul * d`. -/
 theorem Operator.natDegree_apply_le (o : Operator) (t : R) {p q : R[X]} {d : ℕ}
     (hp : p.natDegree ≤ d) (hq : q.natDegree ≤ d) :
     (o.apply (C t) p q).natDegree ≤ o.degMul * d := by
-  cases o
-  · have := natDegree_one_sub_le p
-    have := natDegree_one_sub_le q
-    exact (natDegree_one_sub_le _).trans (natDegree_mul_le.trans (by simp only [degMul]; omega))
-  · exact natDegree_mul_le.trans (by simp only [degMul]; omega)
-  · refine (natDegree_add_le _ _).trans (max_le (natDegree_mul_le.trans ?_)
-      (natDegree_mul_le.trans ?_))
-    · rw [← C_1, ← C_sub]
-      simpa only [natDegree_C, degMul, one_mul, zero_add] using hp
-    · simpa only [natDegree_C, degMul, one_mul, zero_add] using hq
+  cases o <;> dsimp only [Operator.apply, degMul] <;> compute_degree <;> omega
 
 /-- Applying an operator at `X` to constant polynomials `C a` and `C b` has degree at most `1`. -/
 theorem Operator.natDegree_apply_X_le (o : Operator) (a b : R) :
     (o.apply X (C a) (C b)).natDegree ≤ 1 := by
-  cases o
-  · have h₁ := (natDegree_one_sub_le (C a)).trans_eq (natDegree_C a)
-    have h₂ := (natDegree_one_sub_le (C b)).trans_eq (natDegree_C b)
-    exact (natDegree_one_sub_le _).trans (natDegree_mul_le.trans (by omega))
-  · exact natDegree_mul_le.trans (by simp only [natDegree_C]; omega)
-  · exact (natDegree_add_le _ _).trans (max_le
-      (natDegree_mul_le.trans (by
-        simpa only [natDegree_C, add_zero] using (natDegree_one_sub_le X).trans natDegree_X_le))
-      (natDegree_mul_le.trans (by simpa only [natDegree_C, add_zero] using natDegree_X_le)))
+  cases o <;> dsimp only [Operator.apply] <;> compute_degree!
 
 /-- The restriction of a formula to `x` has degree at most `degBound x`. -/
 theorem natDegree_restrict_le (x : V) : (e.restrict r x).natDegree ≤ e.degBound x := by
@@ -298,7 +275,10 @@ theorem natDegree_restrict_le (x : V) : (e.restrict r x).natDegree ≤ e.degBoun
   | case2 r v hvx => simp only [degBound, hvx, ↓reduceIte, natDegree_C, le_refl] -- var v, v ≠ x
   | case3 => simp only [degBound, natDegree_one, le_refl] -- top
   | case4 => simp only [degBound, natDegree_zero, le_refl] -- bot
-  | case5 r e ih => exact (natDegree_one_sub_le _).trans ih -- not
+  | case5 r e ih => -- not
+    dsimp only [degBound]
+    compute_degree
+    omega
   | case6 r o e₁ e₂ ih₁ ih₂ => -- bin
     exact (Connective.natDegree_apply_le o _ _).trans (Nat.add_le_add ih₁ ih₂)
   | case7 r o => simpa [degBound] using Operator.natDegree_apply_X_le o _ _ -- op binding x

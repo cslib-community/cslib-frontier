@@ -1366,16 +1366,11 @@ private theorem vesOpacityReal_closeTo_ideal (P : DecodablePairingGroupFamily) (
     simp only [vesOpacityNoAdjExperiment, eval_blsVerify_fst, cont, PMF.monad_bind_eq_bind,
       PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
   rw [hEqLeft]
-  game_trans [(do
-      let a ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-      let skA ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-      return (P.G₁.encode d (a • P.G₁.generator d), P.G₁.toFamily.encScalar d a,
-        P.G₀.encode d (skA • P.G₀.generator d), P.G₁.encode d (skA • P.G₁.generator d))).bind cont]
-    using [(vesOpacityKeyGen_closeTo P.toPairingGroupFamily n d).bind_left cont,
-      by simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-         peel_binds a skA
-         exact (vesOpacityReal_inner_closeTo P.toPairingGroupFamily n d A a skA
-           (hQ a skA)).bind_left _]
+  game_trans using [(vesOpacityKeyGen_closeTo P.toPairingGroupFamily n d).bind_left cont,
+    by simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
+       peel_binds a skA
+       exact (vesOpacityReal_inner_closeTo P.toPairingGroupFamily n d A a skA
+         (hQ a skA)).bind_left _]
   rw [← ENNReal.coe_add, ENNReal.coe_le_coe, ← add_div, Nat.cast_add, add_comm]
   norm_cast
 

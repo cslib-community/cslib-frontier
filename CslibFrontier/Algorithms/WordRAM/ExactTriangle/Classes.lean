@@ -130,18 +130,15 @@ theorem exec {w : ℕ} (x : Data 20) (R : ℕ → ℕ) (h1 : Fits w 1)
   case exit => rintro v m ⟨hk, -⟩; omega
   case step =>
     rintro _ as v m ⟨hk, hcounts, hpairs, hframe⟩
-    have hmul : s * (v cursor + 1) ≤ s * p := Nat.mul_le_mul_left s (by omega)
     have hstep : s * (v cursor + 1) = s * v cursor + s := Nat.mul_succ s (v cursor)
     have hdst_eq : v cursor * s + x.regs queries = d + s * v cursor := by
       rw [Nat.mul_comm, Nat.add_comm]
-    have hfit_mul : Fits w (v cursor * s) := hquery'.of_le (by rw [Nat.mul_comm (v cursor)]; omega)
-    have hfit_dst : Fits w (d + s * v cursor + s) := hquery'.of_le (by omega)
     have hread : ∀ q < n * n, m (x.regs src + q) = R q := fun q hq =>
       (hframe _ (by omega) (by omega)).trans (hinput q hq)
     refine ⟨by omega, ?_⟩
     wram_exec [body, scan, hdst_eq]
     wram_call (QueryScan.exec _ R h1 (by wram_simp [hsz, hsr]; exact hread) ..) canonical
-      [hsz, hsr, s, hfit_dst] with u ⟨-, huc, -, hupairs, huframe⟩
+      [hsz, hsr, s] with u ⟨-, huc, -, hupairs, huframe⟩
     wram_simp [hsz] at huc hupairs huframe
     change u.regs QueryScan.count = C (v cursor) (n * n) at huc
     rw [huc] at huframe

@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Subdivision.HozaSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Same-input seed scheduler
@@ -689,15 +689,13 @@ theorem length_run_le {σ : Type} (setup : SeedSearchSetup)
     | inl f =>
       obtain ⟨hf, hs⟩ := hrun
       have hframe := frameLength hf hs
-      simp only [encState, encSum_inl, List.length_cons]
-      omega
+      enc_len [encState]
     | inr active =>
       obtain ⟨f, s⟩ := active
       obtain ⟨hf, hs, hneeds, choices, rfl⟩ := hrun
       have hframe := frameLength hf hs
       have hcallback := hscan f hs hf hneeds choices
-      simp only [encState, encSum_inl, encSum_inr, List.length_cons, length_encProd]
-      omega
+      enc_len [encState]
   | inr result =>
     rcases result with _ | (_ | answer)
     · simp [encState]
@@ -707,9 +705,7 @@ theorem length_run_le {σ : Type} (setup : SeedSearchSetup)
         ((encSeedSearchSize_seedLimit_length_le setup.parameters.search).trans
           ((encSeedSearchParameters_search_length_le setup.parameters).trans
             (encSeedSearchSetup_parameters_length_le setup)))
-      simp only [encState, encSum_inr, encSilentOption_some, encAnswer_apply, length_encProd,
-        encBool_apply, List.length_cons, List.length_nil]
-      omega
+      enc_len [encState, encAnswer_apply]
 
 /-- If each requested scan from a valid frame has a first-halting replay with a verdict,
 the initialized scheduler has a first-halting replay with a result. The result can be a

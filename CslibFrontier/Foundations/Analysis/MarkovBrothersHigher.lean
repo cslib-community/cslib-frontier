@@ -16,6 +16,7 @@ import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.LocalExtr.Rolle
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
 import Mathlib.LinearAlgebra.Lagrange
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Topology.Algebra.Polynomial
 import Mathlib.Topology.Order.IntermediateValue
 
@@ -783,14 +784,11 @@ private theorem natDegree_shadrin_poly {d k : ℕ} (hk1 : 1 ≤ k) (hkd : k < d)
   obtain ⟨hTk_deg, hTk_lc⟩ := natDegree_and_leadingCoeff_iterate_derivative_T d (by omega : k ≤ d)
   obtain ⟨hTk1_deg, -⟩ :=
     natDegree_and_leadingCoeff_iterate_derivative_T d (by omega : k + 1 ≤ d)
-  have hx2_deg : (X ^ 2 - 1 : ℝ[X]).natDegree ≤ 2 :=
-    (natDegree_sub_le _ _).trans (by rw [natDegree_X_pow (R := ℝ), natDegree_one]; simp)
   have hle : (C ((k : ℝ)⁻¹) * (X ^ 2 - 1) * derivative^[k + 1] (Chebyshev.T ℝ d) +
       X * derivative^[k] (Chebyshev.T ℝ d)).natDegree ≤ m + 1 := by
-    refine natDegree_add_le_of_degree_le ?_ ?_
-    · exact (natDegree_mul_le.trans (add_le_add
-        ((natDegree_C_mul_le _ _).trans hx2_deg) (le_of_eq hTk1_deg))).trans (by omega)
-    · exact (natDegree_mul_le.trans (by rw [natDegree_X, hTk_deg])).trans (by omega)
+    compute_degree
+    rw [Function.iterate_succ_apply] at hTk1_deg
+    omega
   have hcoeff_pos : 0 < (C ((k : ℝ)⁻¹) * (X ^ 2 - 1) * derivative^[k + 1] (Chebyshev.T ℝ d) +
       X * derivative^[k] (Chebyshev.T ℝ d)).coeff (m + 1) := by
     have h1 : (C ((k : ℝ)⁻¹) * (X ^ 2 - 1) * derivative^[k + 1] (Chebyshev.T ℝ d)).coeff (m + 1) =

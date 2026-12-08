@@ -17,6 +17,7 @@ import Mathlib.Algebra.MvPolynomial.Monad
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.RingTheory.MvPolynomial.Tower
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # An explicit set of concentrating shifts for any individual degree
@@ -193,11 +194,9 @@ private theorem natDegree_seedPoint_le (δ : ℕ) (P : Finset (Fin n → Fin k))
     (seedPoint F δ P j).natDegree ≤ P.card := by
   classical
   refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun e _ => ?_
-  refine Polynomial.natDegree_mul_le.trans ?_
-  rw [Polynomial.natDegree_C, add_zero]
-  refine Polynomial.natDegree_map_le.trans ?_
   have hinj : Function.Injective fun e : Fin P.card => ((e : ℕ) : F) :=
     Nat.cast_injective.comp Fin.val_injective
+  compute_degree
   rw [Lagrange.natDegree_basis hinj.injOn (mem_univ _), card_univ, Fintype.card_fin]
   exact Nat.sub_le _ _
 

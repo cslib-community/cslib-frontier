@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Seed initialization (`startCode`) and candidate pruning (`pruneCode`)
@@ -125,22 +126,19 @@ theorem startCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin
         refine ⟨⟨by wram_simp [hzC], by wram_simp [hzS], by wram_simp [hzT2],
           by wram_simp [hzIdx], ?_, ?_, ?_⟩, by wram_simp⟩
         · intro a ha
-          simp only [Data.write_mem, Data.set_mem,
-            Function.update_of_ne (by omega : tabBase g + s * L + a ≠ candBase g + k)]
           by_cases hak : a = k
-          · subst hak; exact Function.update_self _ _ _
-          · rw [Function.update_of_ne (by omega)]
+          · subst hak
+            update_simp
+          · update_simp
             exact hzTab a (by omega)
         · intro a ha
-          simp only [Data.write_mem, Data.set_mem]
           by_cases hak : a = k
-          · subst hak; exact Function.update_self _ _ _
-          · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+          · subst hak
+            update_simp
+          · update_simp
             exact hzCand a (by omega)
         · intro addr h1 h2
-          simp only [Data.write_mem, Data.set_mem,
-            Function.update_of_ne (by omega : addr ≠ candBase g + k),
-            Function.update_of_ne (by omega : addr ≠ tabBase g + s * L + k)]
+          update_simp
           exact hzFr addr (by omega) (by omega))
       (hlab1.symm ▸ Nat.zero_le L)
       (hlab1.symm ▸ ⟨hc1, hs1, htmp1, hidx1, fun _ h => absurd h (Nat.not_lt_zero _),
@@ -157,17 +155,15 @@ theorem startCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin
   refine ⟨y, (hx1.seq (hx2.seq hx3)).mono (by omega), ?_, hidx3⟩
   refine ⟨hT.set_slot hs hc3 rfl nofun (fun _ h => by
       cases h
-      refine ⟨by rw [hym, Function.update_of_ne (by wram_omega), Function.update_self],
-        fun a ha => ?_⟩
-      rw [hym, Function.update_of_ne (by wram_omega), Function.update_of_ne (by wram_omega)]
+      refine ⟨by update_simp [hym], fun a ha => ?_⟩
+      update_simp [hym]
       exact htab2 a ha)
-      fun a ha hrow hvis => by
-        rw [hym, Function.update_of_ne (by wram_omega), Function.update_of_ne hvis]
-        exact hfr2 a hrow (by omega),
+      (fun a ha hrow hvis => by
+        update_simp [hym]
+        exact hfr2 a hrow (by omega)),
     hT.len_table ▸ potential_start (hT.len_table ▸ hs),
     fun a ha => by
-      rw [hym, Function.update_of_ne (by wram_omega),
-        Function.update_of_ne (by wram_omega)]
+      update_simp [hym]
       exact hcand2 a ha,
     hstk3, fun u hu => (List.mem_singleton.mp hu) ▸ hs,
     by simp only [start, List.reverse_singleton, holdsList_cons_iff, holdsList_nil, and_true, hym,

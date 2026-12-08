@@ -10,9 +10,10 @@ Recognized PR template grammar (linear `O(n)` scan; general Markdown is out of s
   `Quality pass:` (or wrapped in `**` / `` ` ``; `:` required outside headings unless the next
   non-blank line is a `Q1`–`Q5` list item), or ATX heading (`#`–`######` + space/tab) with
   optional trailing `:`. The last recognized header wins.
-- Items: column-0 `-` or `*` list lines for `Q1`–`Q5` (case-insensitive, optional `**` / `` ` ``),
-  skipping range lines (`- Q1–Q5: ...`). Optional template labels (`Reuse (...):`, `Proofs —`,
-  `(Reuse):`) are stripped. If a tag repeats, the last occurrence wins.
+- Items: column-0 `-` or `*` list lines (with optional task-list checkbox `[ ]`/`[x]`/`[X]`) for
+  `Q1`–`Q5` (case-insensitive, optional `**` / `` ` ``), skipping range lines (`- Q1–Q5: ...`).
+  Optional template labels (`Reuse (...):`, `Proofs —`, `(Reuse):`) are stripped. If a tag
+  repeats, the last occurrence wins.
 - Wrapped answers: indented non-blank lines (`  ` / `\\t`) attach across blank lines (including
   sub-bullets and indented headings like `  #### Details`); unindented non-bullet lines attach
   without a blank line. Blocks end at a column-0 ATX heading, thematic break (`---`/`***`/`___`),
@@ -55,7 +56,10 @@ _COLONLESS_PLAIN_HDRS = frozenset({"quality pass", "**quality pass**", "`quality
 _ATX_HDRS = _PLAIN_HDRS | _COLONLESS_PLAIN_HDRS
 _ATX_RE = re.compile(r"#{1,6}(?:[ \t]+|$)")
 _BULLET_RE = re.compile(r"[-*][ \t]+")
-_ITEM_RE = re.compile(r"[-*][ \t]+(?:\*\*|`)?(?P<tag>Q[1-5])\b(?:\*\*|`)?(?P<rest>.*)", re.I)
+_ITEM_RE = re.compile(
+    r"[-*][ \t]+(?:\[[ xX]\][ \t]+)?(?:\*\*|`)?(?P<tag>Q[1-5])\b(?:\*\*|`)?(?P<rest>.*)",
+    re.I,
+)
 _RANGE_RE = re.compile(r"[ \t]*[–—\-][ \t]*(?:\*\*|`)?Q[2-5]\b", re.I)
 _DELIM_RE = re.compile(
     r"[()\n]|:(?!=|//)(?:[*_`]+(?=[ \t\n]|\Z))?"
@@ -68,10 +72,13 @@ _BOUND = r"(?:(?=\s|[/.,:;!?—–\-)\]}>\"'`*]|_+(?!\w))|\Z)"
 _STATUS_RE = re.compile(rf"(?:changed|checked|declined|n/a){_BOUND}", re.I)
 _INFORMAL_RE = re.compile(rf"(?:pass|passed|cleaned|clean|done|skipped|ok){_BOUND}", re.I)
 _JOIN_RE = re.compile(r"[ \t*_`\])}>\"']*(?:/|,|&|\band\b)[ \t*_`\[(<\"']*", re.I)
-_TAIL_RE = re.compile(r"[\s*_`\])}>\"'.,:;!?—–\-/]*")
+_TAIL_RE = re.compile(r"[\s*_`\])}>\"'.,:;!?—–\-/]*(?:\[[ xX]\][ \t]+)?")
 _LEAD_BULLET_RE = re.compile(r"(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?")
 _LEAD_PUNCT_RE = re.compile(r"[:—–\-.](?:[*_`]+(?=[ \t\n]|\Z))?")
 _ANGLE_RE = re.compile(r"<(?!https?://)[^<>\n]+>\Z", re.I)
+_PLACEHOLDER_PREFIX_RE = re.compile(
+    r"(?:todo|tbd|tba|fixme|xxx)[*_]*(?:(?=\s|[:,.;!?—–)\]}])|\Z)", re.I
+)
 _DECOR = " \t\r\n*_`[]()<>\"'.,:;!?~—–-…/"
 _STATUS_LEAD = " \t\r\n*_`[(<\"'…."
 _PLACEHOLDERS = frozenset({
@@ -262,38 +269,58 @@ def _combine_answer(rest: str, continuation: list[str]) -> str:
     return _strip_label(full, allow_paren_colon=lead is None)
 
 
-def _strip_status(answer: str, pattern: re.Pattern[str]) -> str | None:
-    text = _LEAD_BULLET_RE.sub("", answer.lstrip(), count=1).lstrip(_STATUS_LEAD)
-    if (m := pattern.match(text, 0)) is None:
+def _strip_status_from(text: str, pos: int, pattern: re.Pattern[str]) -> int | None:
+    n = len(text)
+    while pos < n and text[pos].isspace():
+        pos += 1
+    if (bul := _LEAD_BULLET_RE.match(text, pos)) is not None:
+        pos = bul.end()
+    while pos < n and text[pos] in _STATUS_LEAD:
+        pos += 1
+    if (m := pattern.match(text, pos)) is None:
         return None
     pos = m.end()
     while (j := _JOIN_RE.match(text, pos)) and (nxt := pattern.match(text, j.end())):
         pos = nxt.end()
     sep = _TAIL_RE.match(text, pos)
-    return text[sep.end():] if sep else text[pos:]
+    return sep.end() if sep else pos
 
 
 def _is_bare_placeholder(text: str) -> bool:
-    trimmed = _LEAD_BULLET_RE.sub("", text.strip(), count=1).strip().strip("*_`")
+    stripped = text.strip()
+    if (bul := _LEAD_BULLET_RE.match(stripped)) is not None:
+        stripped = stripped[bul.end():].strip()
+    trimmed = stripped.strip("*_`")
     if _ANGLE_RE.match(trimmed.strip("().,:;!?")):
         return True
     s = trimmed.strip(_DECOR)
-    return not s or (len(s) <= 32 and " ".join(s.split()).lower() in _PLACEHOLDERS)
+    if not s or (len(s) <= 32 and " ".join(s.split()).lower() in _PLACEHOLDERS):
+        return True
+    # Check placeholder prefixes without unwrapping inline backtick code spans (e.g. `` `TODO` ``).
+    pref = stripped.lstrip(" \t\r\n*_([\"'")
+    return _PLACEHOLDER_PREFIX_RE.match(pref) is not None
 
 
 def is_placeholder(answer: str) -> bool:
-    """True when `answer` (or payload after a leading status tag) is empty or placeholder."""
+    """True when `answer` (or payload after leading status/informal tags) is empty or placeholder."""
     if _is_bare_placeholder(answer):
         return True
-    for pat in (_STATUS_RE, _INFORMAL_RE):
-        if (payload := _strip_status(answer, pat)) is not None:
-            return _is_bare_placeholder(payload)
-    return False
+    pos, matched = 0, False
+    while True:
+        nxt = None
+        for pat in (_STATUS_RE, _INFORMAL_RE):
+            if (end := _strip_status_from(answer, pos, pat)) is not None and end > pos:
+                nxt = end
+                break
+        if nxt is None:
+            break
+        pos, matched = nxt, True
+    return _is_bare_placeholder(answer[pos:]) if matched else False
 
 
 def has_status_tag(answer: str) -> bool:
     """True when `answer` starts with a template status word (`STATUS_TAGS`)."""
-    return _strip_status(answer, _STATUS_RE) is not None
+    return _strip_status_from(answer, 0, _STATUS_RE) is not None
 
 
 def _extract_items(lines: list[str], start: int) -> tuple[dict[str, tuple[str, list[str]]], bool]:

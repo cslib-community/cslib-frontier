@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -197,46 +198,54 @@ theorem signedOffset :
   simp only [signedOffset_eq_length]
   polytime
 
-private abbrev BlockInput := (CNF ℕ × Graph.OrthogonalDrawing) × (ℕ × Clause ℕ)
+private structure BlockInput where
+  input : CNF ℕ × Graph.OrthogonalDrawing
+  index : ℕ
+  clause : Clause ℕ
 
-private abbrev encBlockInput : BlockInput ↪ List Bool :=
-  encProd encInput (encProd encUnary DrawingFinitePolyTime.encClause)
+/-- Source formula-drawing pair, unary clause index and clause, in that order; the first two fields
+are framed. -/
+private enc_structure encBlockInput : BlockInput where
+  input : encInput, index : encUnary, clause : DrawingFinitePolyTime.encClause
 
 private abbrev encRawVariable := DrawingFinitePolyTime.encRawVariable
 
-private abbrev encPlacedClause : PositivePlacedClause ↪ List Bool :=
-  encProd (encList (encProd encRawVariable encBool)) (encProd encPoint (encList encRoute))
+/-- Output clause, clause-vertex position and literal routes, in that order; the first two fields
+are framed. -/
+private enc_structure encPlacedClause : PositivePlacedClause where
+  clause : (encList (encProd encRawVariable encBool)),
+  point : encPoint,
+  routes : (encList encRoute)
 
 private theorem blockIndex :
-    ComputableInPolyTime (fun p : BlockInput => (p.1, p.2.1))
+    ComputableInPolyTime (fun p : BlockInput => (p.input, p.index))
       encBlockInput (encProd encInput encUnary) := by
-  unfold encBlockInput
   fun_prop
 
 private theorem blockOrigin :
     ComputableInPolyTime
-      (fun p : BlockInput => ExactOne.positiveBoxOrigin p.1.1 p.1.2 p.2.1)
+      (fun p : BlockInput => ExactOne.positiveBoxOrigin p.input.1 p.input.2 p.index)
       encBlockInput encPoint := by
   simpa only [Function.comp_def] using positiveBoxOrigin.comp blockIndex
 
 private theorem blockSignedOffset :
     ComputableInPolyTime
-      (fun p : BlockInput => CNF.PositiveExactOneCompile.signedOffset p.1.1 p.2.1)
+      (fun p : BlockInput => CNF.PositiveExactOneCompile.signedOffset p.input.1 p.index)
       encBlockInput encUnary := by
-  have hp : ComputableInPolyTime (fun p : BlockInput => (p.1.1, p.2.1))
+  have hp : ComputableInPolyTime (fun p : BlockInput => (p.input.1, p.index))
       encBlockInput (encProd encCNF encUnary) := by fun_prop
   simpa only [Function.comp_def] using signedOffset.comp hp
 
 private theorem blockVariable (v : CNF.PositiveExactOneCompile.Variable ℕ) :
     ComputableInPolyTime (fun p : BlockInput =>
-      profileVariableMap p.2.1 (CNF.PositiveExactOneCompile.signedOffset p.1.1 p.2.1) p.2.2 v)
+      profileVariableMap p.index (CNF.PositiveExactOneCompile.signedOffset p.input.1 p.index)
+        p.clause v)
       encBlockInput encRawVariable := by
   rcases v with (n | ⟨i, k⟩) | ⟨⟨i, j⟩, k⟩
-  · have hc : ComputableInPolyTime (fun p : BlockInput => p.2.2)
+  · have hc : ComputableInPolyTime (fun p : BlockInput => p.clause)
         encBlockInput DrawingFinitePolyTime.encClause := by
-      unfold encBlockInput
       fun_prop
-    have hn : ComputableInPolyTime (fun p : BlockInput => (p.2.2.getD n (0, true)).1)
+    have hn : ComputableInPolyTime (fun p : BlockInput => (p.clause.getD n (0, true)).1)
         encBlockInput encNat := by fun_prop
     unfold profileVariableMap encRawVariable DrawingFinitePolyTime.encRawVariable
       CNF.PositiveExactOneCompile.encVariable CNF.PositiveExactOne.encVariable
@@ -244,20 +253,20 @@ private theorem blockVariable (v : CNF.PositiveExactOneCompile.Variable ℕ) :
     fun_prop
   · unfold profileVariableMap encRawVariable DrawingFinitePolyTime.encRawVariable
       CNF.PositiveExactOneCompile.encVariable CNF.PositiveExactOne.encVariable
-      CNF.FromSAT.encVariable encBlockInput
+      CNF.FromSAT.encVariable
     fun_prop
   · have ho := blockSignedOffset
     have hoffset : ComputableInPolyTime (fun p : BlockInput =>
-        CNF.PositiveExactOneCompile.signedOffset p.1.1 p.2.1 + i)
+        CNF.PositiveExactOneCompile.signedOffset p.input.1 p.index + i)
         encBlockInput encUnary := by fun_prop
-    exact (ComputableInPolyTime.sumInr
-      (CNF.FromSAT.encVariable encNat) (encProd (encProd encUnary encUnary) encUnary)).comp
-        ((hoffset.prod (ComputableInPolyTime.const j)).prod (ComputableInPolyTime.const k))
+    unfold profileVariableMap encRawVariable DrawingFinitePolyTime.encRawVariable
+      CNF.PositiveExactOneCompile.encVariable CNF.PositiveExactOne.encVariable
+    fun_prop
 
 private def incidenceFor (profile : ClauseProfile) (e : LocalIncidence) (p : BlockInput) : Route :=
-  let stem := translate (ExactOne.positiveBoxOrigin p.1.1 p.1.2 p.2.1) e.2.2
+  let stem := translate (ExactOne.positiveBoxOrigin p.input.1 p.input.2 p.index) e.2.2
   match (profileVariables profile).getD e.2.1 (.inl (.inl 0)) with
-  | .inl (.inl j) => stem ++ (ExactOne.positiveExterior p.1.1 p.1.2 p.2.1 j).tail
+  | .inl (.inl j) => stem ++ (ExactOne.positiveExterior p.input.1 p.input.2 p.index j).tail
   | _ => stem
 
 private theorem incidenceFor_poly (profile : ClauseProfile) (e : LocalIncidence) :
@@ -272,11 +281,11 @@ private theorem incidenceFor_poly (profile : ClauseProfile) (e : LocalIncidence)
 
 private theorem blockTag :
     ComputableInPolyTime (fun p : BlockInput =>
-      (clauseProfile p.2.2, ExactOne.clausePorts p.1.1 p.1.2 p.2.1))
+      (clauseProfile p.clause, ExactOne.clausePorts p.input.1 p.input.2 p.index))
       encBlockInput DrawingFinitePolyTime.encProfilePorts := by
-  have hc : ComputableInPolyTime (fun p : BlockInput => p.2.2)
+  have hc : ComputableInPolyTime (fun p : BlockInput => p.clause)
       encBlockInput DrawingFinitePolyTime.encClause := by fun_prop
-  have hp : ComputableInPolyTime (fun p : BlockInput => clauseProfile p.2.2)
+  have hp : ComputableInPolyTime (fun p : BlockInput => clauseProfile p.clause)
       encBlockInput (encFinite ClauseProfile) := by fun_prop
   exact hp.prod (by simpa only [Function.comp_def] using clausePorts.comp blockIndex)
 
@@ -284,10 +293,11 @@ private def placedBlockFor (tag : ClauseProfile × PortAssignment) (p : BlockInp
     List PositivePlacedClause :=
   let g := collaredPrefixGeometry (profilePrefixGeometry tag.1) tag.2
   (profileFormula tag.1).zipIdx.map fun a =>
-    (a.1.relabel (profileVariableMap p.2.1
-      (CNF.PositiveExactOneCompile.signedOffset p.1.1 p.2.1) p.2.2),
-      ExactOne.positiveBoxOrigin p.1.1 p.1.2 p.2.1 + g.clausePosition a.2,
-      (g.incidenceRoutes.filter fun e => e.1 == a.2).map fun e => incidenceFor tag.1 e p)
+    { clause := a.1.relabel (profileVariableMap p.index
+        (CNF.PositiveExactOneCompile.signedOffset p.input.1 p.index) p.clause)
+      point := ExactOne.positiveBoxOrigin p.input.1 p.input.2 p.index + g.clausePosition a.2
+      routes := (g.incidenceRoutes.filter fun e => e.1 == a.2).map fun e =>
+        incidenceFor tag.1 e p }
 
 private theorem placedBlockFor_poly (tag : ClauseProfile × PortAssignment) :
     ComputableInPolyTime (placedBlockFor tag) encBlockInput (encList encPlacedClause) := by
@@ -295,7 +305,8 @@ private theorem placedBlockFor_poly (tag : ClauseProfile × PortAssignment) :
   apply ComputableInPolyTime.mapConst
   intro a _
   have hc : ComputableInPolyTime (fun p : BlockInput => a.1.relabel
-      (profileVariableMap p.2.1 (CNF.PositiveExactOneCompile.signedOffset p.1.1 p.2.1) p.2.2))
+      (profileVariableMap p.index
+        (CNF.PositiveExactOneCompile.signedOffset p.input.1 p.index) p.clause))
       encBlockInput (encList (encProd encRawVariable encBool)) := by
     unfold Clause.relabel
     apply ComputableInPolyTime.mapConst
@@ -307,11 +318,11 @@ private theorem placedBlockFor_poly (tag : ClauseProfile × PortAssignment) :
   have hr := ComputableInPolyTime.mapConst
     ((collaredPrefixGeometry (profilePrefixGeometry tag.1) tag.2).incidenceRoutes.filter
       fun e => e.1 == a.2) (fun e _ => incidenceFor_poly tag.1 e)
-  exact hc.prod (hp.prod hr)
+  fun_prop
 
 private theorem positiveClauseBlock :
     ComputableInPolyTime (fun p : BlockInput =>
-      ExactOne.positiveClauseBlock p.1.1 p.1.2 p.2.1 p.2.2)
+      ExactOne.positiveClauseBlock p.input.1 p.input.2 p.index p.clause)
       encBlockInput (encList encPlacedClause) := by
   convert ComputableInPolyTime.finite_cases blockTag placedBlockFor_poly using 1
   funext p
@@ -322,9 +333,9 @@ private def auxiliaryBlockFor (tag : ClauseProfile × PortAssignment) (p : Block
   (profileVariables tag.1).zipIdx.filterMap fun v =>
     match v.1 with
     | .inl (.inl _) => none
-    | _ => some (profileVariableMap p.2.1
-        (CNF.PositiveExactOneCompile.signedOffset p.1.1 p.2.1) p.2.2 v.1,
-        ExactOne.positiveBoxOrigin p.1.1 p.1.2 p.2.1 +
+    | _ => some (profileVariableMap p.index
+        (CNF.PositiveExactOneCompile.signedOffset p.input.1 p.index) p.clause v.1,
+        ExactOne.positiveBoxOrigin p.input.1 p.input.2 p.index +
           (collaredPrefixGeometry (profilePrefixGeometry tag.1) tag.2).variablePosition v.2)
 
 private theorem auxiliaryBlockFor_poly (tag : ClauseProfile × PortAssignment) :
@@ -334,9 +345,9 @@ private theorem auxiliaryBlockFor_poly (tag : ClauseProfile × PortAssignment) :
       ComputableInPolyTime (fun p : BlockInput => xs.filterMap fun v =>
         match v.1 with
         | .inl (.inl _) => none
-        | _ => some (profileVariableMap p.2.1
-            (CNF.PositiveExactOneCompile.signedOffset p.1.1 p.2.1) p.2.2 v.1,
-            ExactOne.positiveBoxOrigin p.1.1 p.1.2 p.2.1 +
+        | _ => some (profileVariableMap p.index
+            (CNF.PositiveExactOneCompile.signedOffset p.input.1 p.index) p.clause v.1,
+            ExactOne.positiveBoxOrigin p.input.1 p.input.2 p.index +
               (collaredPrefixGeometry (profilePrefixGeometry tag.1) tag.2).variablePosition v.2))
         encBlockInput (encList (encProd encRawVariable encPoint)) := by
     induction xs with
@@ -352,7 +363,7 @@ private theorem auxiliaryBlockFor_poly (tag : ClauseProfile × PortAssignment) :
 
 private theorem positiveAuxiliaryBlock :
     ComputableInPolyTime (fun p : BlockInput =>
-      ExactOne.positiveAuxiliaryBlock p.1.1 p.1.2 p.2.1 p.2.2)
+      ExactOne.positiveAuxiliaryBlock p.input.1 p.input.2 p.index p.clause)
       encBlockInput (encList (encProd encRawVariable encPoint)) := by
   convert ComputableInPolyTime.finite_cases blockTag auxiliaryBlockFor_poly using 1
   funext p
@@ -367,9 +378,8 @@ private theorem sourceClauses :
 private theorem clauseFrame :
     ComputableInPolyTime
       (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × (Clause ℕ × ℕ) =>
-        (p.1, (p.2.2, p.2.1)))
+        (⟨p.1, p.2.2, p.2.1⟩ : BlockInput))
       (encProd encInput (encProd DrawingFinitePolyTime.encClause encUnary)) encBlockInput := by
-  unfold encBlockInput
   fun_prop
 
 private theorem positivePlacedClauses :
@@ -468,7 +478,7 @@ private theorem outputVariables :
 private theorem outputClauses :
     ComputableInPolyTime
       (fun p : CNF ℕ × Graph.OrthogonalDrawing =>
-        (ExactOne.positivePlacedClauses p.1 p.2).map fun c => c.2.1)
+        (ExactOne.positivePlacedClauses p.1 p.2).map fun c => c.point)
       encInput (encList encPoint) := by
   have := positivePlacedClauses
   polytime
@@ -476,7 +486,7 @@ private theorem outputClauses :
 private theorem outputRoutes :
     ComputableInPolyTime
       (fun p : CNF ℕ × Graph.OrthogonalDrawing =>
-        (ExactOne.positivePlacedClauses p.1 p.2).flatMap fun c => c.2.2)
+        (ExactOne.positivePlacedClauses p.1 p.2).flatMap fun c => c.routes)
       encInput (encList encRoute) := by
   have := positivePlacedClauses
   polytime

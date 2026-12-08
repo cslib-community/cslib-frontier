@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.SIS.Polynomial.Coefficients
 public import CslibFrontier.Computability.PolyTime.Int.Negacyclic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native coefficient arithmetic for the existing Module-SIS ring
@@ -150,10 +150,7 @@ theorem addResidues {q : α → ℕ} {a b : α → List ℕ} (hq : ComputableInP
     (hb : ComputableInPolyTime b input (encList encNat)) :
     ComputableInPolyTime (fun x => Cslib.Crypto.addResidues (q x) (a x) (b x)) input
       (encList encNat) := by
-  unfold Cslib.Crypto.addResidues
-  apply mapWithInput ((zip encNat encNat).comp (ha.prod hb))
-  exact binary_mod' (binary_add' ((fst encNat encNat).comp (snd input _))
-    ((snd encNat encNat).comp (snd input _))) (hq.comp (fst input _))
+  realize_ppt [Cslib.Crypto.addResidues]
 
 /-- Coefficientwise subtraction of computed residue lists modulo a computed binary modulus. -/
 @[fun_prop]
@@ -172,22 +169,7 @@ theorem negacyclicInnerResidues {n q : α → ℕ} {a r : α → List (List ℕ)
     (hr : ComputableInPolyTime r input Cslib.Crypto.encPolyVecResidues) :
     ComputableInPolyTime (fun x => Cslib.Crypto.negacyclicInnerResidues (n x) (q x) (a x) (r x))
       input (encList encNat) := by
-  unfold Cslib.Crypto.negacyclicInnerResidues
-  have hzip := (zip (encList encNat) (encList encNat)).comp (ha.prod hr)
-  have hmul := Cslib.computableInPolyTime_negacyclicMulResidues.comp
-    (((hn.comp (fst input _)).prod (hq.comp (fst input _))).prod
-      (snd input (encProd (encList encNat) (encList encNat))))
-  simp only [Function.comp_def] at hmul hzip
-  have hproducts := mapWithInput
-    (f := fun (x : α) (y : List ℕ × List ℕ) => Cslib.negacyclicMulResidues (n x) (q x) y.1 y.2)
-    hzip hmul
-  have hcolumn := mapWithInput (f := fun (y : α × ℕ) (p : List ℕ) => p.getD y.2 0)
-    (hproducts.comp (fst input encUnary))
-    ((listGetD (encA := encNat) 0).comp ((snd (encProd input encUnary) (encList encNat)).prod
-      ((snd input encUnary).comp (fst (encProd input encUnary) (encList encNat)))))
-  have hsum := binary_mod' (binary_sum.comp hcolumn) (hq.comp (fst input encUnary))
-  have hrange := range.comp hn
-  simp only [Function.comp_def] at hsum hrange
-  exact mapWithInput hrange hsum
+  have _ := Cslib.computableInPolyTime_negacyclicMulResidues
+  realize_ppt [Cslib.Crypto.negacyclicInnerResidues]
 
 end Turing.MultiTapeTM.ComputableInPolyTime

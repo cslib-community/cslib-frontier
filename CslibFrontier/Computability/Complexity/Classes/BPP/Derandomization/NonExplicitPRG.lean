@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Non-explicit pseudorandom generators
@@ -119,7 +120,7 @@ theorem exists_isCircuitTest_le_advantage_one {ε : ℝ} (hε : 0 < ε) (G : Lis
   set m := ⌈(2 : ℝ) ^ (ε * ((1 : ℕ) : ℝ))⌉₊ with hm_def
   have hm2 : 2 ≤ m := by
     have h1 : (1 : ℝ) < 2 ^ (ε * ((1 : ℕ) : ℝ)) :=
-      Real.one_lt_rpow (by norm_num) (by push_cast; linarith)
+      Real.one_lt_rpow (by norm_num) (by cast_linarith)
     have := Nat.lt_ceil.mpr (show ((1 : ℕ) : ℝ) < 2 ^ (ε * ((1 : ℕ) : ℝ)) by exact_mod_cast h1)
     omega
   set g : BitString 1 → BitString m :=
@@ -160,9 +161,8 @@ theorem exists_isCircuitTest_le_advantage_one {ε : ℝ} (hε : 0 < ε) (G : Lis
     rcases hgz z with h | h <;> rw [h]
     exact hTab.symm
   have hcount : (#{y : BitString m | T y = true} : ℝ) / 2 ^ m = 1 / 2 := by
-    have h : (2 : ℝ) * #{y : BitString m | T y = true} = 2 ^ m := by exact_mod_cast hhalf
     field_simp
-    linarith
+    cast_linarith
   change 1 / 10 ≤ |(#{z : BitString 1 | T (g z) = true} : ℝ) / 2 ^ 1 -
     #{y : BitString m | T y = true} / 2 ^ m|
   rw [hcount]
@@ -273,7 +273,6 @@ private theorem exists_forall_complexity_le_abs_sub_lt {ℓ m : ℕ} (hm : 60 �
     have := fifty_mul_le_pow_ten hm
     omega
   have hexp : (2 : ℝ) ^ L * (2 * exp (-(2 ^ ℓ / 50))) < 1 := by
-    have hkeyR : (50 : ℝ) * (L + 1) < 2 ^ ℓ := by exact_mod_cast hkey
     have h2 : (2 : ℝ) ^ (L + 1) ≤ exp (L + 1) := by
       calc (2 : ℝ) ^ (L + 1) ≤ exp 1 ^ (L + 1) := by
             gcongr
@@ -283,7 +282,7 @@ private theorem exists_forall_complexity_le_abs_sub_lt {ℓ m : ℕ} (hm : 60 �
           ring
       _ ≤ exp (L + 1) * exp (-(2 ^ ℓ / 50)) := by gcongr
       _ = exp (L + 1 - 2 ^ ℓ / 50) := by rw [← exp_add]; ring_nf
-      _ < exp 0 := exp_lt_exp.mpr (by linarith)
+      _ < exp 0 := exp_lt_exp.mpr (by cast_linarith)
       _ = 1 := exp_zero
   have hfin := (Boolean.computableFunctions m (m ^ 3)).toFinite
   let bad : Finset (BitString ℓ → BitString m) := hfin.toFinset.biUnion
@@ -332,8 +331,7 @@ private theorem monotone_outputLength : Monotone outputLength := by
       exact Nat.one_le_iff_ne_zero.mpr (by positivity)
   · simp only [outputLength, show ¬ ℓ ≤ 1 by omega, show ¬ ℓ + 1 ≤ 1 by omega, ↓reduceIte]
     refine Nat.ceil_mono (Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_)
-    push_cast
-    linarith
+    cast_linarith
 
 /-- For every seed length there is a good map: truncation when `outputLength ℓ ≤ ℓ`, and the
 random case otherwise. -/

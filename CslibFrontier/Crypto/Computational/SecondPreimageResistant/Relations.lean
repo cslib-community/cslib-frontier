@@ -12,12 +12,12 @@ public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.IntervalCases
@@ -480,11 +480,8 @@ theorem not_oneWayOn_plantEasyBranch (k : ℕ) (H : List Bool → List Bool)
     ¬ OneWayOn (plantEasyBranch k H) valid := by
   intro hf
   have hneg := hf.negligible (plantEasyBranchInverter k) (isPPT_plantEasyBranchInverter k)
-  have hle : ∀ᶠ n in Filter.atTop, ((1 / 2 : ℝ≥0) ^ k : ℝ≥0) ≤
-      Game.succProbability (ProbComp.eval
-        (inversionGameOn (plantEasyBranch k H) valid (plantEasyBranchInverter k) n)) :=
-    Filter.eventually_ge_atTop k |>.mono fun n hn =>
-      le_succProbability_inversionOn_plantEasyBranch k H hn (hvalid n)
-  exact not_negligible_const (pow_ne_zero k (by norm_num)) (negligible_of_eventually_le hneg hle)
+  exact not_negligible_const (c := (1 / 2 : ℝ≥0) ^ k) (pow_ne_zero k (by norm_num)) <| by
+    negligible eventually ((Filter.eventually_ge_atTop k).mono fun n hn =>
+      le_succProbability_inversionOn_plantEasyBranch k H hn (hvalid n))
 
 end Cslib.Crypto

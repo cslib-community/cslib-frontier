@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Enumerative.DoubleCounting
 public import Mathlib.Basic.Real.Basic
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Vertex expansion of bipartite graphs
@@ -162,9 +162,7 @@ theorem IsVertexExpander.le_card_uniqueNeighbors {c k : ℕ} {α : ℝ} (hG : Is
     (hE : IsVertexExpander G k α) {S : Finset ι} (hS : #S ≤ k) :
     (2 * α - c) * #S ≤ #(uniqueNeighbors G S) := by
   have h1 := hE S hS
-  have h2 : (2 * #(neighbors G S) : ℝ) ≤ #(uniqueNeighbors G S) + c * #S := by
-    exact_mod_cast two_mul_card_neighbors_le hG S
-  nlinarith
+  cast_nlinarith [two_mul_card_neighbors_le hG S]
 
 /-- A `(c, d)`-biregular graph with `n` left and `m` right vertices has `n c = m d` edges. -/
 theorem IsBiregular.card_mul_eq [Fintype ι] {c d : ℕ} (hG : IsBiregular G c d) :

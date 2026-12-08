@@ -23,13 +23,12 @@ import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Collapse
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.SAT.Units
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.SpecialFunctions.Exp
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -287,21 +286,9 @@ private theorem RPWithPromiseOracle_inter_coRPWithPromiseOracle_subset_ZPPWithPr
     combine <$> (do
       let b₁ ← prog₁ (pre₁ x)
       (fun b₂ => (b₁, b₂)) <$> prog₂ (pre₂ x))
-  have hpre₁ : ComputableInPolyTime pre₁ (encProd enc encBits) (encProd enc encBits) := by
-    dsimp only [pre₁]; fun_prop
-  have hpre₂ : ComputableInPolyTime pre₂ (encProd enc encBits) (encProd enc encBits) := by
-    dsimp only [pre₂]; fun_prop
-  have hc₁ := hcert₁.preprocess hpre₁
-  have hc₂ := hcert₂.preprocess hpre₂
-  have hpair : IsOraclePPTOn (encProd enc encBits) (encProd encBool encBool)
-      (fun x => OracleComp.interpret ProbOracleComp.query (do
-        let b₁ ← prog₁ (pre₁ x)
-        (fun b₂ => (b₁, b₂)) <$> prog₂ (pre₂ x))) := by
-    simp only [OracleComp.interpret_bind, OracleComp.interpret_map]
-    exact hc₁.bind_with ((hc₂.preprocess (.fst _ encBool)).pair' (.snd _ encBool))
   refine ⟨p₁ + p₂, prog, ?_, fun A hA => ?_⟩
-  · simpa only [prog, OracleComp.interpret_map] using
-      hpair.map (ComputableInPolyTime.of_finite combine)
+  · simp only [prog, OracleComp.interpret_map, OracleComp.interpret_bind]
+    realize_ppt [combine, pre₁, pre₂]
   · convert decidesWithZeroError_combine (hspec₁ A hA) (hspec₂ A hA) using 1
     ext x
     simp only [prog, combine, pre₁, pre₂, OracleComp.interpret_map, OracleComp.interpret_bind]
@@ -456,28 +443,17 @@ private theorem isOraclePPTOn_anyRowProgram {enc : α ↪ List Bool}
   let stEnc : (List (List Bool) × Bool) ↪ List Bool := encProd (encList encBits) encBool
   have hstep : IsOraclePPTOn (encProd inEnc stEnc) stEnc
       (fun z => OracleComp.interpret ProbOracleComp.query (anyRowStep prog z.1.1 z.2)) := by
-    have hpreCall : ComputableInPolyTime
-        (fun z : (α × List (List Bool)) × (List (List Bool) × Bool) => (z.1.1, z.2.1.headD []))
-        (encProd inEnc stEnc) (encProd enc encBits) := by dsimp only [inEnc, stEnc]; fun_prop
-    have hpostCall : ComputableInPolyTime
-        (fun p : ((α × List (List Bool)) × (List (List Bool) × Bool)) × Bool =>
-          (p.1.2.1.tail, p.1.2.2 || p.2))
-        (encProd (encProd inEnc stEnc) encBool) stEnc := by dsimp only [inEnc, stEnc]; fun_prop
-    have hcall : IsOraclePPTOn (encProd inEnc stEnc) stEnc
-        (fun z => (fun b => (z.2.1.tail, z.2.2 || b)) <$>
-          OracleComp.interpret ProbOracleComp.query (prog (z.1.1, z.2.1.headD []))) :=
-      (hprog.preprocess hpreCall).map_with
-        (f := fun (z : (α × List (List Bool)) × (List (List Bool) × Bool)) (b : Bool) =>
-          (z.2.1.tail, z.2.2 || b)) hpostCall
-    refine (IsOraclePPTOn.cond
-        (condition := fun z : (α × List (List Bool)) × (List (List Bool) × Bool) => z.2.1.isEmpty)
-        (by dsimp only [inEnc, stEnc]; fun_prop)
-      (ComputableInPolyTime.snd inEnc stEnc).isOraclePPTOn hcall).congr
-      fun z _ _ _ => by
-        unfold anyRowStep
-        cases z.2.1.isEmpty
-        · simp only [Bool.false_eq_true, ↓reduceIte, OracleComp.interpret_map]
-        · simp only [↓reduceIte, OracleComp.interpret_pure]
+    have hprog' : IsOraclePPTOn (encProd inEnc stEnc) stEnc
+        (fun z : (α × List (List Bool)) × (List (List Bool) × Bool) =>
+          if z.2.1.isEmpty then pure z.2
+          else (fun b => (z.2.1.tail, z.2.2 || b)) <$>
+            OracleComp.interpret ProbOracleComp.query (prog (z.1.1, z.2.1.headD []))) := by
+      realize_ppt [inEnc, stEnc]
+    refine hprog'.congr fun z _ _ _ => by
+      unfold anyRowStep
+      cases z.2.1.isEmpty
+      · simp only [Bool.false_eq_true, ↓reduceIte, OracleComp.interpret_map]
+      · simp only [↓reduceIte, OracleComp.interpret_pure]
   simp only [anyRowProgram, OracleComp.interpret_map, OracleComp.interpret_iterate]
   refine (IsOraclePPTOn.iterateWith_of_bounded_growth (input := inEnc) (stateEncoding := stEnc)
     (count := fun x => x.2.length) (initial := fun x => (x.2, false))
@@ -744,53 +720,27 @@ private theorem isOraclePPTOn_coinSearchVerify (p : Polynomial ℕ)
       (fun x => OracleComp.interpret ProbOracleComp.query (coinSearchVerify p negProg x)) := by
   let inEnc : (CNF ℕ × List Bool) ↪ List Bool := encProd encCNF encBits
   let stEnc : List (Literal ℕ) ↪ List Bool := encList (encProd encNat encBool)
-  have hnext : ComputableInPolyTime
-      (fun z : (CNF ℕ × List Bool) × List (Literal ℕ) => z.1.1.vars.getD z.2.length 0)
-      (encProd inEnc stEnc) encNat :=
-    ComputableInPolyTime.listGetDWithInput (by polytime) (by polytime) 0
-  have hquery : ComputableInPolyTime
-      (fun z : (CNF ℕ × List Bool) × List (Literal ℕ) =>
-        z.1.1 ++ SAT.units z.2 ++ [[(z.1.1.vars.getD z.2.length 0, true)]])
-      (encProd inEnc stEnc) encCNF := by
-    have hq : ComputableInPolyTime
-        (fun w : (CNF ℕ × List (Literal ℕ)) × ℕ => w.1.1 ++ SAT.units w.1.2 ++ [[(w.2, true)]])
-        (encProd (encProd encCNF stEnc) encNat) encCNF := by
-      dsimp only [stEnc]
-      unfold SAT.units encCNF
-      fun_prop
-    have hpair : ComputableInPolyTime
-        (fun z : (CNF ℕ × List Bool) × List (Literal ℕ) => (z.1.1, z.2))
-        (encProd inEnc stEnc) (encProd encCNF stEnc) := by polytime
-    exact hq.comp (hpair.prod hnext)
-  have hreq : ComputableInPolyTime
-      (fun z : (CNF ℕ × List Bool) × List (Literal ℕ) =>
-        let ψ := z.1.1 ++ SAT.units z.2 ++ [[(z.1.1.vars.getD z.2.length 0, true)]]
-        (ψ, z.1.2.take (p.eval (encCNF ψ).length)))
-      (encProd inEnc stEnc) (encProd encCNF encBits) :=
-    hquery.prod (ComputableInPolyTime.bitsTakeWithInput (by polytime)
-      ((ComputableInPolyTime.unary_eval p).comp
-        ((ComputableInPolyTime.encoding_length encCNF).comp hquery)))
-  have hpost : ComputableInPolyTime
-      (fun w : ((CNF ℕ × List Bool) × List (Literal ℕ)) × Bool =>
-        w.1.2 ++ [(w.1.1.1.vars.getD w.1.2.length 0, !w.2)])
-      (encProd (encProd inEnc stEnc) encBool) stEnc :=
-    ComputableInPolyTime.listAppend' (by polytime)
-      (ComputableInPolyTime.cons' ((hnext.comp (.fst _ _)).prod (by polytime)) (.const []))
   have hstep : IsOraclePPTOn (encProd inEnc stEnc) stEnc
       (fun z => OracleComp.interpret ProbOracleComp.query
-        (coinSearchStep p negProg z.1 z.2)) :=
-    (IsOraclePPTOn.ite (condition := fun z : (CNF ℕ × List Bool) × List (Literal ℕ) =>
-        z.2.length < z.1.1.vars.length) (by dsimp only [inEnc, stEnc]; fun_prop)
-      ((hneg.preprocess hreq).map_with
-        (f := fun (z : (CNF ℕ × List Bool) × List (Literal ℕ)) (b : Bool) =>
-          z.2 ++ [(z.1.1.vars.getD z.2.length 0, !b)]) hpost)
-      (ComputableInPolyTime.snd inEnc stEnc).isOraclePPTOn).congr fun z _ _ _ => by
+        (coinSearchStep p negProg z.1 z.2)) := by
+    have hprog : IsOraclePPTOn (encProd inEnc stEnc) stEnc
+        (fun z : (CNF ℕ × List Bool) × List (Literal ℕ) =>
+          if z.2.length < z.1.1.vars.length then
+            let v := z.1.1.vars.getD z.2.length 0
+            let ψ := z.1.1 ++ SAT.units z.2 ++ [[(v, true)]]
+            (fun b => z.2 ++ [(v, !b)]) <$>
+              OracleComp.interpret ProbOracleComp.query
+                (negProg (ψ, z.1.2.take (p.eval (encCNF ψ).length)))
+          else
+            pure z.2) := by
+      realize_ppt [inEnc, stEnc, SAT.units, encCNF]
+    exact hprog.congr fun z _ _ _ => by
       unfold coinSearchStep
       split_ifs <;> simp only [OracleComp.interpret_map, OracleComp.interpret_pure]
   have hcount : ComputableInPolyTime (fun x : CNF ℕ × List Bool => x.1.vars.length)
-      inEnc encUnary := by polytime
+      inEnc encUnary := by realize_ppt [inEnc]
   have hfstLen : ComputableInPolyTime (fun x : CNF ℕ × List Bool => (encCNF x.1).length)
-      inEnc encUnary := by polytime
+      inEnc encUnary := by realize_ppt [inEnc]
   have hsize : PolyBounded (fun x : CNF ℕ × List Bool => (inEnc x).length)
       (fun x => (encUnary x.1.vars.length).length * (4 * (encCNF x.1).length + 5)) := by
     growth_poly [hcount.polyBounded_length, hfstLen.polyBounded_length]
@@ -823,12 +773,8 @@ private theorem isOraclePPTOn_coinSearchVerify (p : Polynomial ℕ)
       (fun z : (CNF ℕ × List Bool) × List (Literal ℕ) =>
         SAT.verifier (z.1.1, z.2.map Prod.snd))
       (encProd inEnc stEnc) encBool := by
-    have hphi : ComputableInPolyTime
-        (fun z : (CNF ℕ × List Bool) × List (Literal ℕ) => z.1.1)
-        (encProd inEnc stEnc) encCNF := by polytime
-    exact SAT.computableInPolyTime_verifier.comp (hphi.prod
-      (ComputableInPolyTime.listToBits.comp
-        ((ComputableInPolyTime.map (ComputableInPolyTime.snd encNat encBool)).comp (.snd _ _))))
+    have _ := SAT.computableInPolyTime_verifier
+    realize_ppt [inEnc, stEnc]
   simpa only [coinSearchVerify, OracleComp.interpret_map, OracleComp.interpret_iterate] using
     hit.1.map_with hfin
 

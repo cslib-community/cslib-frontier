@@ -304,9 +304,9 @@ private noncomputable instance : Fintype (SurfaceInstruction k StackSym State) :
 
 private noncomputable def instructions (M : AuxPDA k Bool StackSym State)
     (op : StackOp StackSym) (top : Option StackSym) :
-    List (SurfaceInstruction k StackSym State) := by
-  classical
-  exact (Finset.univ.filter fun t => t.action.stackOp = op ∧ t.top = top ∧
+    List (SurfaceInstruction k StackSym State) :=
+  letI := Classical.propDecidable
+  (Finset.univ.filter fun t => t.action.stackOp = op ∧ t.top = top ∧
     M.Tr t.state t.input t.work t.top t.action).toList
 
 private theorem mem_instructions {M : AuxPDA k Bool StackSym State}

@@ -73,17 +73,8 @@ theorem advantage_pmac0_finite_le {p ℓ n : ℕ} [Fact p.Prime]
   by_cases hzero : Q = 0
   · rw [advantage_eq_zero_of_isQueryBounded_zero _ (hzero ▸ hQ), ENNReal.coe_zero]
     exact zero_le
-  have hle : p + 1 ≤ Q * ℓ :=
-    (Nat.succ_le_of_lt (Nat.lt_of_not_ge hcap)).trans
-      (Nat.le_mul_of_pos_left ℓ (Nat.pos_of_ne_zero hzero))
-  have hchoose : p ≤ (Q * ℓ).choose 2 := by
-    refine le_trans ?_ (Nat.choose_le_choose 2 hle)
-    rw [Nat.choose_succ_succ' p 1, Nat.choose_one_right]
-    exact Nat.le_add_right _ _
-  have hmask : (1 : ℝ≥0∞) ≤ ((Q * ℓ).choose 2 : ℕ) / p := by
-    rw [ENNReal.le_div_iff_mul_le (Or.inl (by exact_mod_cast (Fact.out : p.Prime).ne_zero))
-      (Or.inl (by simp)), one_mul]
-    exact_mod_cast hchoose
+  have hmask := one_le_pmac0MaskPairTerm_of_modulus_lt_cap
+    (Fact.out : p.Prime).pos (Nat.lt_of_not_ge hcap) (Nat.pos_of_ne_zero hzero)
   have hAdv : (advantage (hashThenPRF digest F₂) A : ℝ≥0∞) ≤ 1 := by
     exact_mod_cast Game.advantage_le_one _ _
   exact hAdv.trans (hmask.trans (le_add_left (le_add_right (le_add_left le_rfl))))

@@ -9,15 +9,21 @@ module
 
 -- The executable example unfolds the evaluator and its term fold.
 import all CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
+import CslibFrontier.Computability.PCP.BinaryAlphabetConstraint
+import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
+import Mathlib.Data.Finset.Card
+import Mathlib.Tactic.FinCases
 
-/-! A checked binary-field constraint evaluation with repeated and absent variables. -/
+/-! A checked binary-field constraint evaluation with repeated and absent variables, and
+interpolation with a missing value and an over-width evaluation point. The alphabet
+membership constraint is also checked at two different answer slots. -/
 
 -- This module only supplies regression tests.
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.PCPBinaryFieldPolynomial
 
-open Cslib.BinaryField
+open Cslib Cslib.BinaryField
 
 -- In GF(4), at variables X and 1, evaluate x₀² + x₁ + 1 + x₃₀₀.
 -- The absent variable contributes zero and X² reduces to X + 1.
@@ -25,5 +31,103 @@ example :
     evalPolynomialWords (powerMulTable [true, true, true])
       [⟨[true], [0, 0]⟩, ⟨[true], [1]⟩, ⟨[true], []⟩, ⟨[true], [300]⟩]
       [[false, true], [true]] = [true, true] := rfl
+
+-- The constant word represents one modulo X² and modulo 1.
+example : fieldOfBits (modulusBasis [false, false]) [true] = 1 ∧
+    fieldOfBits (modulusBasis []) [true] = 1 :=
+  ⟨fieldOfBits_modulusBasis_one _, fieldOfBits_modulusBasis_one _⟩
+
+local instance : Fact (Irreducible (polyOfBits ([true, true] ++ [true]))) := ⟨by
+  change Irreducible (polyOfBits (7 : ℕ).bits)
+  rw [polyOfBits_bits]
+  exact (isIrreducibleCode_iff 7).mp (by decide)⟩
+
+private theorem decode_overWidth_zero :
+    fieldOfBits (modulusBasis [true, true]) [false, false, true] =
+      fieldOfBits (modulusBasis [true, true]) [] := by
+  apply (modulusBasis [true, true]).repr.injective
+  apply DFunLike.ext _ _
+  intro i
+  rw [repr_fieldOfBits, repr_fieldOfBits]
+  fin_cases i <;> rfl
+
+-- Interpolate at zero and the generator of GF(4). Horner returns zero at the node with a
+-- missing value and one at the over-width alias of zero.
+example :
+    let coefficients := interpolateWords [true, true] [[], [false, true]] [[true]]
+    fieldOfBits (modulusBasis [true, true])
+      (evalCoefficientWords [true, true] coefficients [false, true]) = 0 ∧
+    fieldOfBits (modulusBasis [true, true])
+      (evalCoefficientWords [true, true] coefficients [false, false, true]) = 1 := by
+  intro coefficients
+  have hnodes : Function.Injective (fun i : Fin 2 =>
+      fieldOfBits (modulusBasis [true, true]) ([[], [false, true]].getD i [])) := by
+    intro i j hij
+    have hcoord := congrArg (fun x => (modulusBasis [true, true]).repr x (1 : Fin 2)) hij
+    rw [repr_fieldOfBits, repr_fieldOfBits] at hcoord
+    fin_cases i <;> fin_cases j
+    all_goals first | rfl | exact ((by decide : ¬ _) hcoord).elim
+  have heval := eval_interpolateWords [true, true] [[], [false, true]] [[true]] hnodes
+  refine ⟨?_, ?_⟩
+  · have hmissing := heval 1
+    change _ = fieldOfBits (modulusBasis [true, true]) [] at hmissing
+    rw [fieldOfBits_nil] at hmissing
+    rw [fieldOfBits_evalCoefficientWords]
+    exact hmissing
+  · have hsupplied := heval 0
+    change _ = fieldOfBits (modulusBasis [true, true]) [true] at hsupplied
+    rw [fieldOfBits_modulusBasis_one] at hsupplied
+    rw [fieldOfBits_evalCoefficientWords, decode_overWidth_zero]
+    exact hsupplied
+
+-- In GF(4) an over-width X² word in the alphabet is decoded as zero. It accepts zero in
+-- slot 17 and rejects X + 1 in slot 18, the value of the full residue of X².
+private theorem alphabetMembershipTerms_selects_slot :
+    let decode := fieldOfBits (modulusBasis [true, true])
+    let x := fun i : ℕ => decode (if i = 18 then [true, true] else [])
+    let compare := fun i => MvPolynomial.eval x (polynomialOfTerms (modulusBasis [true, true])
+      (PCP.alphabetMembershipTerms [true, true] [[false, false, true]] i))
+    compare 17 = 0 ∧ compare 18 ≠ 0 := by
+  intro decode x compare
+  have hcompare := PCP.eval_polynomialOfTerms_alphabetMembershipTerms
+    [true, true] [[false, false, true]]
+  refine ⟨(hcompare 17 x).mpr ?_, fun h => ?_⟩
+  · exact List.mem_map.mpr ⟨[false, false, true], List.mem_cons_self, decode_overWidth_zero⟩
+  obtain ⟨word, hword, hdec⟩ := List.mem_map.mp ((hcompare 18 x).mp h)
+  have hw := List.mem_singleton.mp hword
+  subst word
+  change decode [false, false, true] = decode [true, true] at hdec
+  have hcoord := congrArg (fun y => (modulusBasis [true, true]).repr y (0 : Fin 2)) hdec
+  dsimp only [decode] at hcoord
+  rw [repr_fieldOfBits, repr_fieldOfBits] at hcoord
+  exact (by decide : ¬ _) hcoord
+
+-- Both words decode to zero, so the compiled polynomial has two factors at zero.
+example :
+    polynomialOfTerms (modulusBasis [true, true])
+      (PCP.alphabetMembershipTerms [true, true] [[], [false, false, true]] 18) =
+      MvPolynomial.X 18 ^ 2 := by
+  rw [PCP.polynomialOfTerms_alphabetMembershipTerms, Lagrange.nodal_eq,
+    show ([[], [false, false, true]] : List (List Bool)).length = 1 + 1 from rfl,
+    Finset.prod_range_succ _ 1, Finset.prod_range_one]
+  change Polynomial.toMvPolynomial 18
+    ((Polynomial.X - Polynomial.C (fieldOfBits (modulusBasis [true, true]) [])) *
+      (Polynomial.X - Polynomial.C (fieldOfBits (modulusBasis [true, true])
+        [false, false, true]))) = _
+  rw [decode_overWidth_zero, fieldOfBits_nil, Polynomial.C_0, sub_zero, map_mul,
+    Polynomial.toMvPolynomial_X, pow_two]
+
+example :
+    let p := polynomialOfTerms (modulusBasis [true, true])
+      (PCP.alphabetMembershipTerms [true, true] [[false, false, true]] 18)
+    p.degreeOf 18 ≤ 1 ∧ p.degreeOf 17 = 0 := by
+  intro p
+  have h := fun j => PCP.degreeOf_alphabetMembershipTerms_of_nodup
+    [true, true] [[false, false, true]] 18 j (by simp)
+  refine ⟨?_, Nat.eq_zero_of_le_zero ?_⟩
+  · have hchosen := h 18
+    simp only [List.map_cons, List.map_nil] at hchosen
+    exact hchosen.trans (@List.toFinset_card_le _ _ _)
+  · simpa [p] using h 17
 
 end CslibFrontierTests.PCPBinaryFieldPolynomial

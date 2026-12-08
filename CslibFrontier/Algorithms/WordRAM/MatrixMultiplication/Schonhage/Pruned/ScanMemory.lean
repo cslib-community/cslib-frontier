@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.ScanSet
 public import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.ArrayAppend
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Memory invariant of a timestamped query list
@@ -98,10 +99,8 @@ theorem ScanMemory.injOn_read {mem : ℕ → ℕ} {out stamps epoch capacity : �
 theorem ScanMemory.card_lt_of_notMem {mem : ℕ → ℕ} {out stamps epoch capacity : ℕ}
     {S : Finset ℕ} (h : ScanMemory mem out stamps epoch capacity S) {q : ℕ}
     (hq : q < capacity) (hnew : q ∉ S) : S.card < capacity := by
-  have hc := Finset.card_le_card (t := Finset.range capacity) fun a ha =>
-    Finset.mem_range.mpr ((Finset.mem_insert.mp ha).elim (· ▸ hq) (h.bounded a))
-  simp only [Finset.card_insert_of_notMem hnew, Finset.card_range] at hc
-  omega
+  have hsub : S ⊆ Finset.range capacity := fun a ha => Finset.mem_range.mpr (h.bounded a ha)
+  finset_card [Finset.mem_range.mpr hq, Finset.card_range capacity]
 
 /-- A fresh epoch establishes the empty directory without clearing its cells. -/
 theorem ScanMemory.empty {mem : ℕ → ℕ} {out stamps epoch capacity : ℕ}

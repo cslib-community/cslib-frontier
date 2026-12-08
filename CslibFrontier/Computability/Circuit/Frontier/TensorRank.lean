@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplicatio
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Indicator
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -302,8 +302,7 @@ private theorem exists_threeTensorHard_eventually (K : Type*) [Field K] {U : Typ
   have hterm1 : 2 * (n : ℝ) < 1 / 2 * (q : ℝ) ^ n := by
     have := (div_lt_iff₀ (pow_pos hq_pos n)).mp hd1; linarith
   have hterm2 : (q : ℝ) * ((n : ℝ) + 2) * (M : ℝ) < 1 / 2 * (q : ℝ) ^ n := by
-    have hn_add2 : (n : ℝ) + 2 ≤ 2 * (n : ℝ) := by
-      have : (4 : ℝ) ≤ n := Nat.cast_le.mpr hn4; linarith
+    have hn_add2 : (n : ℝ) + 2 ≤ 2 * (n : ℝ) := by cast_linarith
     calc (q : ℝ) * ((n : ℝ) + 2) * (M : ℝ)
         ≤ (q : ℝ) * (2 * (n : ℝ)) * (3 * (q : ℝ) ^ 2 * ((q : ℝ) ^ n / b ^ n)) := by gcongr
       _ = 6 * (q : ℝ) ^ 3 * ((n : ℝ) / b ^ n) * (q : ℝ) ^ n := by ring
@@ -690,15 +689,10 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K]
     refine Real.rpow_le_rpow_of_exponent_le hq_gt1.le ?_
     have hdiv3 : ((m / 3 : ℕ) : ℝ) ≤ (m : ℝ) / 3 := by exact_mod_cast Nat.cast_div_le
     have hrem : 0 ≤ τ * (4 * (C₀ : ℝ) + 1) + |Real.log c_mm| / Real.log (q : ℝ) := by positivity
-    push_cast
-    linarith only [hm_low, hdiv3, hn_K, hrem]
+    cast_linarith [hm_low, hdiv3, hn_K, hrem]
   · -- High-read case: `(1 - 3 * δ) * n ≤ m`.
     push Not at hm_low
     set G := Compiler.graph c
-    have hcyc_read : (G.cycleRank : ℝ) + (m : ℝ) ≤ (c.innerSize : ℝ) + 1 := by
-      exact_mod_cast (by simpa [G, m] using
-        Compiler.cycleRank_add_ncard_read_le I Acc hfan (Compiler.connected c) :
-        G.cycleRank + m ≤ c.innerSize + 1)
     -- Balance the sites `A_in` of read inputs by `exists_balanced_threeWayCut`.
     let v_in (i : Fin n) : Compiler.Vertex c := (Compiler.site c i).getD (.output 0)
     let A_in : Set (Compiler.Vertex c) := v_in '' (Compiler.network c I Acc).read
@@ -716,13 +710,13 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K]
     have hdef_part (k : Fin 3) :
         ((n / 3 - {i : Fin n | p₀ i = k}.ncard : ℕ) : ℝ) ≤
           δ * (n : ℝ) + ξ * V_card + (C₀ : ℝ) := by
-      have hpart : ((A_in ∩ {v | col₀ v = k}).ncard : ℝ) ≤ ({i : Fin n | p₀ i = k}.ncard : ℝ) := by
-        exact_mod_cast (ncard_le_ncard (by rintro _ ⟨⟨i, -, rfl⟩, hk⟩; exact ⟨i, hk, rfl⟩)
+      have hpart : (A_in ∩ {v | col₀ v = k}).ncard ≤ {i : Fin n | p₀ i = k}.ncard :=
+        (ncard_le_ncard (by rintro _ ⟨⟨i, -, rfl⟩, hk⟩; exact ⟨i, hk, rfl⟩)
           (toFinite _)).trans ncard_image_le
       have hb_abs := hA_in_card ▸ neg_le_of_abs_le (hbal₀ k)
-      have hdiv3 : ((n / 3 : ℕ) : ℝ) ≤ (n : ℝ) / 3 := by exact_mod_cast Nat.cast_div_le
       by_cases hab : {i : Fin n | p₀ i = k}.ncard ≤ n / 3
-      · rw [Nat.cast_sub hab]; linarith only [hb_abs, hpart, hm_low, hdiv3]
+      · rw [Nat.cast_sub hab]
+        cast_linarith [hb_abs, hpart, hm_low, Nat.div_mul_le_self n 3]
       · rw [Nat.sub_eq_zero_of_le (by omega), Nat.cast_zero]; positivity
     have hfuel_le : (fuel : ℝ) ≤ 3 * δ * (n : ℝ) + 3 * ξ * V_card + 3 * (C₀ : ℝ) := by
       simp only [fuel, Fin.sum_univ_three, Nat.cast_add]
@@ -739,21 +733,20 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K]
     -- Bound `(B : ℝ)` in terms of `n`, multiply by `τ = omega K + δ`, and apply `h_mm (q ^ B)`.
     have h4ξV : 4 * ξ * V_card ≤ δ * (n : ℝ) := by
       have hV_real : V_card ≤ 4 * (L_coef + 1) * (n : ℝ) := by
-        have hv1 : V_card ≤ 2 * 2 * (c.innerSize : ℝ) + 3 * 1 := by
-          dsimp only [V_card]; exact_mod_cast Compiler.card_vertex_le (c := c) hfan
-        have hn3_r : (3 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn3
-        nlinarith only [hv1, hs_le, hn3_r, hε, hn_pos]
+        dsimp only [V_card]
+        cast_nlinarith [Compiler.card_vertex_le (c := c) hfan, hs_le, hε, hn_pos]
       calc 4 * ξ * V_card ≤ 4 * ξ * (4 * (L_coef + 1) * (n : ℝ)) := by gcongr
         _ = δ * (n : ℝ) := by dsimp only [ξ, L_coef]; field_simp; ring
     set α : ℝ := 2 / 3 * threeWayCapCoefficient * (L_coef - 1 - ε)
     have hB_real : (B : ℝ) ≤ (α + 7 * δ) * (n : ℝ) + (4 * (C₀ : ℝ) + 1) := by
       have hcyc : (G.cycleRank : ℝ) ≤ (L_coef - 1 - ε) * (n : ℝ) + (3 * δ * (n : ℝ) + 1) := by
-        linarith only [hcyc_read, hs_le, hm_low]
+        dsimp only [G, m]
+        cast_linarith [Compiler.cycleRank_add_ncard_read_le I Acc hfan (Compiler.connected c),
+          hs_le, hm_low]
       obtain ⟨k, -, hk⟩ := Finset.exists_mem_eq_sup Finset.univ Finset.univ_nonempty c_sz
-      have hstep : (B : ℝ) ≤ ((crossCut G col₀ k).ncard : ℝ) + (fuel : ℝ) := by
-        rw [show B = c_sz k from hk]; exact_mod_cast hcut' k
-      dsimp only [α]
-      linarith only [hstep, hcut₀ k, hfuel_le, h4ξV,
+      rw [show B = c_sz k from hk]
+      dsimp only [α, c_sz]
+      cast_linarith [hcut' k, hcut₀ k, hfuel_le, h4ξV,
         mul_le_of_le_one_left (by positivity : 0 ≤ 3 * δ * (n : ℝ) + 1)
           (by linarith only [threeWayCapCoefficient_le_21773] : 2 / 3 * threeWayCapCoefficient ≤ 1),
         mul_le_mul_of_nonneg_left hcyc (by positivity : 0 ≤ 2 / 3 * threeWayCapCoefficient)]

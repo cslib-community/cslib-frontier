@@ -21,6 +21,7 @@ import CslibFrontier.Probability.PMF.UniformBound
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Fintype.Pi
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -726,8 +727,7 @@ theorem natDegree_evalMaskPoly_le (sys : DeepALISystem F w M c_num q_extra)
       ((P (sys.maskCol u)).comp
         (Polynomial.C (sys.maskShift u) * Polynomial.X)).natDegree ≤ sys.params.dim 0 := by
     refine (natDegree_comp_le).trans ?_
-    have hlin : (Polynomial.C (sys.maskShift u) * Polynomial.X).natDegree ≤ 1 :=
-      (natDegree_C_mul_le _ _).trans (by simp only [natDegree_X, le_rfl])
+    have hlin : (Polynomial.C (sys.maskShift u) * Polynomial.X).natDegree ≤ 1 := by compute_degree!
     have hPu : (P (sys.maskCol u)).natDegree ≤ sys.params.dim 0 := by
       rcases eq_or_ne (P (sys.maskCol u)) 0 with h0 | h0
       · simp only [h0, natDegree_zero, Nat.zero_le]
@@ -1246,12 +1246,10 @@ private lemma natDegree_linkDiff_le {F : Type} [Field F] {w M c_num q_extra : �
         (zerofierProd sys).natDegree := by
       rw [← zerofier_mul_cofactor sys m,
         (sys.hzerofier_monic m).natDegree_mul (monic_zerofierCofactor sys m)]
-    have hA_deg : (Polynomial.C (β m) * sys.evalMaskPoly m P).natDegree ≤
-        constraintDegBound (sys.constraintPoly m) (sys.params.dim 0) :=
-      (natDegree_C_mul_le _ _).trans (sys.natDegree_evalMaskPoly_le m hP)
+    have hA_deg := sys.natDegree_evalMaskPoly_le m hP
     have hlt := sys.hquot_deg m
-    refine (natDegree_mul_le).trans ?_
     rw [DeepALISystem.linkDegBound, ← hZprod_deg]
+    compute_degree
     omega
   · have hQ_sum_deg : (assembleQuotPoly (sys.params.dim 0) Q_poly).natDegree ≤
         (q_extra + 1) * (sys.params.dim 0 + 1) - 1 := by
@@ -1263,18 +1261,12 @@ private lemma natDegree_linkDiff_le {F : Type} [Field F] {w M c_num q_extra : �
         have hj1 : (j.val + 1) * (sys.params.dim 0 + 1) ≤
             (q_extra + 1) * (sys.params.dim 0 + 1) :=
           Nat.mul_le_mul_right _ j.isLt
-        have hlt_j : j.val * (sys.params.dim 0 + 1) + (Q_poly j).natDegree <
-            (q_extra + 1) * (sys.params.dim 0 + 1) := by
-          calc j.val * (sys.params.dim 0 + 1) + (Q_poly j).natDegree
-              < j.val * (sys.params.dim 0 + 1) + (sys.params.dim 0 + 1) :=
-                Nat.add_lt_add_left hQj _
-            _ = (j.val + 1) * (sys.params.dim 0 + 1) := by ring
-            _ ≤ (q_extra + 1) * (sys.params.dim 0 + 1) := hj1
-        refine (natDegree_mul_le).trans ?_
-        rw [natDegree_X_pow]
+        have hj_eq : (j.val + 1) * (sys.params.dim 0 + 1) =
+            j.val * (sys.params.dim 0 + 1) + (sys.params.dim 0 + 1) := by ring
+        compute_degree
         omega
-    refine (natDegree_mul_le).trans ?_
     rw [DeepALISystem.linkDegBound, ← hZprod_deg]
+    compute_degree
     omega
 
 private lemma eval_linkDiff_eq_zero_of_linkCheck {F : Type} [Field F] [DecidableEq F]

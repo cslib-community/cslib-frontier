@@ -2078,11 +2078,10 @@ theorem strongAdvantage_feistel4Cipher_le (F : K → G → G) {A : PRP.StrongAdv
       ∑ j ∈ Finset.range 4, (PRF.advantage F (feistel4StrongReduction F j A) : ℝ) +
         (2 * (Q.choose 2 : ℝ) * (Fintype.card G : ℝ)⁻¹ +
           2 * (Q.choose 2 : ℝ) * ((Fintype.card G : ℝ)⁻¹) ^ 2) := by
-  refine Game.coe_advantage_triangle_add _ _ _ ?_
-    (advantage_feistel4StrongRandomRounds_strongIdealExperiment_le hQ)
-  rw [← multiKeyRealExperiment_feistel4StrongMultiKeyAdversary, ← NNReal.coe_sum,
-    NNReal.coe_le_coe]
-  exact PRF.multiKeyAdvantage_le_sum F (feistel4StrongMultiKeyAdversary A)
+  have h1 := PRF.multiKeyAdvantage_le_sum F (feistel4StrongMultiKeyAdversary A)
+  simp only [PRF.multiKeyAdvantage, multiKeyRealExperiment_feistel4StrongMultiKeyAdversary] at h1
+  rw [PRP.strongAdvantage, ← NNReal.coe_sum]
+  game_trans using [h1, advantage_feistel4StrongRandomRounds_strongIdealExperiment_le hQ]
 
 end Keyed4
 

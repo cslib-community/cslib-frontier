@@ -46,11 +46,11 @@ example {k : ℕ} (a : Supplier.WordArgs k) : Supplier.encWordArgs a =
 @[expose] noncomputable def supplier := CheckedGate.machine QueryReplayGate.reader code
 
 private def active (expected : Option (Fin 1) → SignType) : Gate.State 1 (Fin 1) :=
-  ((0, 0, expected), Load.load (1, 1, (0, 0),
+  (⟨0, 0, expected⟩, Load.load (1, 1, (0, 0),
     (some 0, fun _ => 0, .empty, fun _ => [0, 0, 0])))
 
 private def done (expected : Option (Fin 1) → SignType) : Gate.State 1 (Fin 1) :=
-  ((0, 0, expected), ⟨1, 1, 0, 2, none, fun _ => 0, fun _ => [0, 2, 0], .accept⟩)
+  (⟨0, 0, expected⟩, ⟨1, 1, 0, 2, none, fun _ => 0, fun _ => [0, 2, 0], .accept⟩)
 
 private theorem prepared_eq (σ : ℕ) :
     prepared σ = .inr (active (ScheduleRead.fullrow 1 (σ, 0))) := by

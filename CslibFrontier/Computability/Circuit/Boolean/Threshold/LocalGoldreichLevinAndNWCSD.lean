@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Data.Code.ListDecoding
 public import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Boolean.AC0
 import CslibFrontier.Computability.Circuit.Pi
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Crypto.Computational.GoldreichLevin.ListDecoding
 import CslibFrontier.Crypto.Computational.GoldreichLevin.Nonuniform
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
@@ -612,10 +613,7 @@ private theorem size_constBankExt (φ : extSignature.Hom σ) (m : ℕ) :
 
 private theorem depth_constBankExt_le (φ : extSignature.Hom σ) (m : ℕ) :
     (constBankExt φ m).depth ≤ 1 := by
-  refine (Circuit.depth_append_le _ _).trans (max_le ?_ ?_)
-  · simp [Circuit.id]
-  · refine (Circuit.depth_append_le _ _).trans (max_le ?_ ?_) <;>
-      simp [Unbounded.constCircuit]
+  circuit_bound [constBankExt, Circuit.id, Unbounded.constCircuit]
 
 /-- Single vote circuit evaluating `C` at `(ctx, r)` and XORing with `g` over the constant bank. -/
 private def glVoteCirc (φ : extSignature.Hom σ) {m n : ℕ} (C : Circuit σ (m + n) 1)
@@ -658,16 +656,8 @@ private theorem size_glVoteCirc_le (φ : extSignature.Hom σ) {m n : ℕ} (C : C
 private theorem depth_glVoteCirc_le (φ : extSignature.Hom σ) {m n : ℕ} (C : Circuit σ (m + n) 1)
     (r : BitString n) (g : Bool) :
     (glVoteCirc φ C r g).depth ≤ C.depth + 1 := by
-  dsimp only [glVoteCirc]
-  have h1 := Circuit.depth_comp_le (negIfExt φ g) (C.comp (Circuit.wiring σ
-    (Fin.addCases (fun a => Fin.castAdd (1 + 1) a)
-      (fun b => if r b then Fin.natAdd m (1 : Fin (1 + 1)) else Fin.natAdd m (0 : Fin (1 + 1))))))
-  have h2 := Circuit.depth_comp_le C (Circuit.wiring σ
-    (Fin.addCases (fun a => Fin.castAdd (1 + 1) a)
-      (fun b => if r b then Fin.natAdd m (1 : Fin (1 + 1)) else Fin.natAdd m (0 : Fin (1 + 1)))))
-  have h3 := depth_negIfExt_le φ g
-  rw [Circuit.depth_wiring] at h2
-  omega
+  have := depth_negIfExt_le φ g
+  circuit_bound [glVoteCirc]
 
 /-- **Constant-depth local Goldreich–Levin word circuit** [GoldreichLevin1989]: over any basis
 extending `Unbounded.extSignature` with majority gates, any predictor circuit
@@ -737,17 +727,9 @@ theorem exists_glLocalWordCircuit (φ : extSignature.Hom σ)
     have hsum : ∑ i : Fin n, (coordCore i).size ≤ n * ((2 ^ k - 1) * (C.size + 1) + 1) :=
       (sum_le_sum fun i _ => hsz_coord i).trans_eq (by simp)
     omega
-  · have hd_coord (i : Fin n) : (coordCore i).depth ≤ C.depth + 2 := by
-      have h1 := Circuit.depth_comp_le majGate (Circuit.pi (voteCirc i))
-      have h2 : majGate.depth = 1 := by simp [majGate]
-      have h3 := Circuit.depth_pi_le (voteCirc i) fun j => depth_glVoteCirc_le φ C (rOf i j) (gOf j)
-      dsimp only [coordCore]
-      omega
-    have h1 := Circuit.depth_comp_le (Circuit.pi coordCore) (constBankExt φ m)
-    have h2 := Circuit.depth_pi_le coordCore hd_coord
-    have h3 := depth_constBankExt_le φ m
-    dsimp only [W]
-    omega
+  · have := fun i j => depth_glVoteCirc_le φ C (rOf i j) (gOf j)
+    have := depth_constBankExt_le φ m
+    circuit_bound [W, coordCore, majGate, voteCirc]
 
 /-- Direct reverse-Markov averaging on `[0, 1]`: if the average of `g x ≤ 1` over `BitString d` is
 at least `1 / 2 + η`, then at least an `η` fraction of `x` satisfy `1 / 2 + η / 2 ≤ g x`. -/
@@ -951,8 +933,7 @@ private theorem size_litLayerExt (φ : extSignature.Hom σ) (N : ℕ) :
 
 private theorem depth_litLayerExt_le (φ : extSignature.Hom σ) (N : ℕ) :
     (litLayerExt φ N).depth ≤ 1 := by
-  refine (Circuit.depth_append_le _ _).trans (max_le (by simp [Circuit.id]) ?_)
-  exact Circuit.depth_pi_le _ fun _ => by simp
+  circuit_bound [litLayerExt, Circuit.id]
 
 /-- Depth-`≤ 2` DNF core over the `N + N` positive/negative literal wires computing any Boolean
 function `h : BitString N → Bool` depending only on a subset `S` of size at most `a`, using at
@@ -1031,11 +1012,7 @@ private theorem exists_dnfCoreExt (φ : extSignature.Hom σ)
     have hsz : G.size = #trues + 1 := by
       simp [G, topOr, term, Circuit.size_comp, Circuit.size_pi]
     omega
-  · have h1 := Circuit.depth_comp_le topOr (Circuit.pi term)
-    have h2 : topOr.depth = 1 := by simp [topOr]
-    have h3 : (Circuit.pi term).depth ≤ 1 := Circuit.depth_pi_le term fun _ => by simp [term]
-    dsimp only [G]
-    omega
+  · circuit_bound [G, topOr, term]
 
 open scoped Classical in
 /-- **Constant-depth Nisan–Wigderson plus Goldreich–Levin `CSD` reconstructor**
@@ -1108,15 +1085,10 @@ theorem exists_constDepth_nw_gl_reconstructor {σ : Signature} {I : Interpretati
     simp only [Cnw, S_nw, Circuit.size_comp, Circuit.size_pi, hlit]
     omega
   have hCnw_depth : Cnw.depth ≤ D.depth + 4 := by
-    have h1 := Circuit.depth_comp_le (negIfExt φ (!r))
-      (D.comp ((Circuit.pi inC).comp (litLayerExt φ (n + t))))
-    have h2 := Circuit.depth_comp_le D ((Circuit.pi inC).comp (litLayerExt φ (n + t)))
-    have h3 := Circuit.depth_comp_le (Circuit.pi inC) (litLayerExt φ (n + t))
-    have h4 := depth_negIfExt_le φ (!r)
-    have h5 := Circuit.depth_pi_le inC fun j => (hinC j).2.2
-    have h6 := depth_litLayerExt_le φ (n + t)
-    dsimp only [Cnw]
-    omega
+    have := depth_negIfExt_le φ (!r)
+    have := fun j => (hinC j).2.2
+    have := depth_litLayerExt_le φ (n + t)
+    circuit_bound [Cnw]
   have hM_pos : (0 : ℝ) < (M : ℝ) := by exact_mod_cast (Nat.succ_le_iff.1 hM)
   have hM_ge : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM
   have hη0 : 0 < ε / (M : ℝ) := div_pos hε0 hM_pos

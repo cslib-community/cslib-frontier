@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native extraction of a local replay result
@@ -95,48 +96,25 @@ variable [Finite Q]
   encProd (encFinite (Option Q)) (encProd (encPi encNat)
     (encProd (encFinite OutputSummary) (encPi (encList encNat))))
 
-private theorem workResidue_inSpace : ComputableInSpace
-    (fun p : ℕ × ℕ => workResidue p.1 p.2) (encProd encNat encNat) encNat
-    (fun p => (encProd encNat encNat p).length) := by
-  have hw := fst encNat encNat
-  have hp := snd encNat encNat
-  refine (budget_ite (budget_natIsZero hw) (budget_const 0)
-    (budget_natMod hp hw)).of_enc_eq ?_
-  intro p
-  simp only [workResidue, Bool.decide_iff]
-
-private theorem inputResidue_inSpace : ComputableInSpace
-    (fun p : ℕ × ℕ => inputResidue p.1 p.2) (encProd encNat encNat) encNat
-    (fun p => (encProd encNat encNat p).length) := by
-  have hw := fst encNat encNat
-  have hp := snd encNat encNat
-  refine (budget_ite (budget_natIsZero hw) (budget_const 0)
-    (budget_ite (budget_natIsZero hp) (budget_natPred hw)
-      (budget_natMod (budget_natPred hp) hw))).of_enc_eq ?_
-  intro p
-  simp only [inputResidue, Bool.decide_iff]
-
 /-- Uniform native extraction of the state-returning local replay result. -/
 theorem rawResult_inSpace : ComputableInSpace (rawResult (k := k) (Q := Q)) encConfig
     encRawResult (fun s => (encConfig s).length) := by
   classical
-  have hcontrol := (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.fst'
-  have hheads := (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.snd'.fst'
-  have hcells := (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.snd'.snd'.fst'
-  have htrack := (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.snd'.snd'.snd'
+  have htail := (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'
+  have := width_inSpace (k := k) (Q := Q)
+  have := inputPos_inSpace (k := k) (Q := Q)
   have hres (h : Option (Fin k)) : ComputableInSpace
       (fun s : Config k Q => (rawResult s).2.1 h) encConfig encNat
       (fun s => (encConfig s).length) := by
     cases h with
-    | none =>
-      exact budget_comp_linear inputResidue_inSpace
-        (budget_prod width_inSpace inputPos_inSpace)
+    | none => space [rawResult, inputResidue]
     | some i =>
-      have hhead := budget_comp_linear (of_inO (ComputableInO.pi_apply encNat i)) hheads
-      exact budget_comp_linear workResidue_inSpace (budget_prod width_inSpace hhead)
-  have hr := pi_linear hres
-  exact (budget_prod hcontrol (budget_prod hr (budget_prod htrack hcells))).of_enc_eq
-    fun _ => rfl
+      have : ComputableInSpace (fun s : Config k Q => s.heads i) encConfig encNat
+          (fun s => (encConfig s).length) :=
+        budget_comp_linear (of_inO (ComputableInO.pi_apply encNat i)) htail.snd'.fst'
+      space [rawResult, workResidue]
+  exact (budget_prod htail.fst' (budget_prod (pi_linear hres)
+    (budget_prod htail.snd'.snd'.snd' htail.snd'.snd'.fst'))).of_enc_eq fun _ => rfl
 
 /-- Returned data fits in linear local-window space. Its type and encoding do not contain the
 original input, and all head residues are bounded by the runtime width. -/

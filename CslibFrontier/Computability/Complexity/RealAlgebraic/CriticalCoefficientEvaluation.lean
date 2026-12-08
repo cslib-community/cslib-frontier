@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalJacobianEvaluation
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.QuotientCharacteristicEvaluation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Characteristic coefficients of parameterized critical systems
@@ -45,29 +46,25 @@ theorem criticalEvaluationAccess_mem {α : Type} {enc : α ↪ List Bool} {a : �
       let (w, i, z) := q
       criticalLowerValue (p w) (n w) (ell w) (u w) i z (fun y => value (w, y))) ∈
         CountingFunction (a + 1) (encProd enc (encProd encNat (encList encNat))) encNat) := by
-  have hf := ComputableInPolyTime.fst enc (encList encNat)
-  have hz := ComputableInPolyTime.snd enc (encList encNat)
+  have hfst := ComputableInPolyTime.fst enc (encList encNat)
+  have hfst₂ := ComputableInPolyTime.fst enc (encProd encNat (encList encNat))
   have hv' := CountingFunction.preprocess
     (input := encProd (encProd enc (encList encNat)) (encList encNat)) hv
-    (g := fun q : (α × List ℕ) × List ℕ => (q.1.1, q.2)) (by fun_prop)
-  have hobj := criticalObjectiveValue_mem (hp.comp hf) (hn.comp hf)
-    (hell.comp hf) (hu.comp hf) hz hv'
-  have hJ := criticalJacobianValue_mem (Decoder.pair E (Decoder.list Decoder.nat))
-    (hp.comp hf) (hn.comp hf) (hell.comp hf) (hu.comp hf) hz hv'
+    (g := fun q : (α × List ℕ) × List ℕ => (q.1.1, q.2)) (by polytime)
+  have hv₂ := CountingFunction.preprocess
+    (input := encProd (encProd enc (encProd encNat (encList encNat))) (encList encNat)) hv
+    (g := fun q : (α × (ℕ × List ℕ)) × List ℕ => (q.1.1, q.2)) (by polytime)
   refine ⟨?_, ?_, ?_⟩
-  · simpa only [Function.comp_apply] using hobj
-  · simpa only [Function.comp_apply] using hJ
-  · have hf₂ := ComputableInPolyTime.fst enc (encProd encNat (encList encNat))
-    have hi : ComputableInPolyTime (fun q : α × (ℕ × List ℕ) => q.2.1)
-        (encProd enc (encProd encNat (encList encNat))) encNat := by fun_prop
-    have hz₂ : ComputableInPolyTime (fun q : α × (ℕ × List ℕ) => q.2.2)
-        (encProd enc (encProd encNat (encList encNat))) (encList encNat) := by fun_prop
-    have hv₂ := CountingFunction.preprocess
-      (input := encProd (encProd enc (encProd encNat (encList encNat))) (encList encNat)) hv
-      (g := fun q : (α × (ℕ × List ℕ)) × List ℕ => (q.1.1, q.2)) (by fun_prop)
-    simpa only [Function.comp_apply] using criticalLowerValue_mem
+  · simpa only [Function.comp_apply] using criticalObjectiveValue_mem
+      (hp.comp hfst) (hn.comp hfst) (hell.comp hfst) (hu.comp hfst) (.snd _ _) hv'
+  · simpa only [Function.comp_apply] using criticalJacobianValue_mem
+      (Decoder.pair E (Decoder.list Decoder.nat))
+      (hp.comp hfst) (hn.comp hfst) (hell.comp hfst) (hu.comp hfst) (.snd _ _) hv'
+  · simpa only [Function.comp_apply] using criticalLowerValue_mem
       (Decoder.pair E (Decoder.pair Decoder.nat (Decoder.list Decoder.nat)))
-      (hp.comp hf₂) (hn.comp hf₂) (hell.comp hf₂) (hu.comp hf₂) hi hz₂ hv₂
+      (hp.comp hfst₂) (hn.comp hfst₂) (hell.comp hfst₂) (hu.comp hfst₂)
+      ((ComputableInPolyTime.fst _ _).comp (.snd _ _))
+      ((ComputableInPolyTime.snd _ _).comp (.snd _ _)) hv₂
 
 /-- An addressed characteristic coefficient of the critical system with deformation `u`. -/
 @[expose] noncomputable def criticalCoefficientValue (p n d u m : ℕ)
@@ -89,12 +86,11 @@ theorem criticalCoefficientValue_mem {α : Type} {enc : α ↪ List Bool} {a : �
     (fun w => criticalCoefficientValue (p w) (n w) (d w) (u w) (m w)
       (fun y => value (w, y))) ∈
       CountingFunction (a + 9) enc encNat := by
-  have hell := ComputableInPolyTime.binary_add' hd (.const 1)
+  have hell : ComputableInPolyTime (fun w => d w + 1) enc encNat := by polytime
   have haccess := criticalEvaluationAccess_mem E hp hn hell hu hv
-  have hdim := ComputableInPolyTime.binary_pow' hell hn
-  have hB := ComputableInPolyTime.binary_add'
-    (ComputableInPolyTime.binary_mul' hdim (ComputableInPolyTime.binary_add' hd (.const 2)))
-    (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.unary_to_binary.comp hn) hd)
+  have hB : ComputableInPolyTime (fun w => (d w + 1) ^ n w * (d w + 2) + n w * d w) enc encNat := by
+    have _ := ComputableInPolyTime.unary_to_binary.comp' hn
+    polytime
   have hcoeff := quotientCharacteristicValue_mem E hp hn hell hB hm
     (CountingFunction.mono (by omega : a ≤ a + 1) haccess.1) haccess.2.1 haccess.2.2
   simpa only [criticalCoefficientValue, Nat.add_assoc, Function.comp_apply] using hcoeff

@@ -14,7 +14,7 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # General-Cipher Hashed ElGamal ([BonehShoup2023], Section 11.5, Theorem 11.5)
@@ -518,8 +518,7 @@ theorem isPPT_hashedElGamalCipherToKDFDistinguisher {Msg : Type} {encMsg : Msg �
       (fun ⟨n, k, m⟩ => encryptSym n k m))
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) (bit : Bool) :
     (F.hashedElGamalCipherToKDFDistinguisher encryptSym adversary bit).IsPPT := by
-  unfold KDFDistinguisher.IsPPT
-  ppt [hashedElGamalCipherToKDFDistinguisher]
+  realize_ppt [KDFDistinguisher.IsPPT, hashedElGamalCipherToKDFDistinguisher]
 
 /-- Single hidden-bit KDF distinguisher $\mathcal{B}_{\mathrm{kdf}}$ ([BonehShoup2023],
 Section 11.5.2, proof of Theorem 11.5, Equation `(11.18)`, pp. 450–451): sample a uniform challenge
@@ -554,12 +553,8 @@ theorem isPPT_hashedElGamalCipherToKDFHiddenBitDistinguisher {Msg : Type}
       (fun ⟨n, k, m⟩ => encryptSym n k m))
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) :
     (F.hashedElGamalCipherToKDFHiddenBitDistinguisher encryptSym adversary).IsPPT := by
-  have hbit (b : Bool) := F.isPPT_hashedElGamalCipherToKDFDistinguisher hencryptSym hA b
-  refine (isPPTOn_uniform_bool F.encKDFInput).bind_with
-    (((IsPPTOn.cond (.snd F.encKDFInput encBool)
-        ((hbit true).preprocess (.fst F.encKDFInput encBool))
-        ((hbit false).preprocess (.fst F.encKDFInput encBool))).congr
-      fun ⟨_, bit⟩ => by cases bit <;> rfl).bind_with (ComputableInPolyTime.isPPTOn (by fun_prop)))
+  realize_ppt [KDFDistinguisher.IsPPT, hashedElGamalCipherToKDFHiddenBitDistinguisher,
+    hashedElGamalCipherToKDFDistinguisher]
 
 /-- **Quantitative reduction of general-cipher Hashed ElGamal IND-CPA to DDH, `SecureKDF`, and
 Game 2 via two per-bit distinguishers** ([BonehShoup2023], Section 11.5.2, Theorem 11.5,
@@ -737,12 +732,9 @@ theorem isPPT_hashedElGamalCipherToDEMAdversary {Msg : Type} {encMsg : Msg ↪ L
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) :
     Encryption.AdversaryOf.IsPPT encMsg
       (F.hashedElGamalCipherToDEMAdversary setupProb adversary) := by
-  have := F.computableInPolyTime_encodeElGamalPublicKey
-  exact ⟨by ppt [hashedElGamalCipherToDEMAdversary],
-    hA.guess.preprocess (input := encGuessInput)
-      (prepare := fun x => (x.1, dropDelimited x.2.1, encProd encBits encBits
-        (undelimit x.2.1, x.2.2)))
-      (by fun_prop)⟩
+  have _ := F.computableInPolyTime_encodeElGamalPublicKey
+  exact ⟨by realize_ppt [hashedElGamalCipherToDEMAdversary],
+    by realize_ppt [hashedElGamalCipherToDEMAdversary]⟩
 
 /-- For each bit `bit : Bool` and any key-length function `keyLen : ℕ → ℕ`, the Game 2 distribution
 `hashedElGamalCipherUniformKeyGameOn` over `fun m => ProbComp.eval (setupProb m)` is within
@@ -1143,9 +1135,8 @@ theorem isPPTOn_seededSetupProb {setupProb : ℕ → ProbComp F.Desc}
     (hsetup : IsPPTOn encUnary F.encDesc setupProb)
     (hseed : ComputableInPolyTime (fun p : ℕ × F.Desc => seedLen p.1 p.2)
       (encProd encUnary F.encDesc) encUnary) :
-    IsPPTOn encUnary F.withSeed.encDesc (F.seededSetupProb setupProb seedLen) :=
-  hsetup.bind_with ((ComputableInPolyTime.sampleList hseed).bind_with
-    (ComputableInPolyTime.isPPTOn (by fun_prop)))
+    IsPPTOn encUnary F.withSeed.encDesc (F.seededSetupProb setupProb seedLen) := by
+  realize_ppt [seededSetupProb]
 
 /-- Ideal-sampling step, not the cited result: IND-CPA security of the general-cipher Hashed
 ElGamal game `hashedElGamalCipherCPAGameOn` with `linearHashKDF` at arbitrary key length

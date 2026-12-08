@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 public import CslibFrontier.Languages.Probabilistic.QueryCount
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 
 /-!
@@ -46,8 +47,8 @@ private theorem runJoint_query (dist : (q : Q) → PMF (Coins q))
       (dist q).bind fun r => μ.bind fun x =>
         ((interpret (m := StateT S PMF) (fun q st => (dist q).map fun r => step q r st)
           (cont (step q r (init x)).1)).run (step q r (init x)).2).map (fun p => (x, p.1)) := by
-  simp only [runJoint, interp_norm, PMF.monad_bind_eq_bind, PMF.map_bind]
-  simp only [StateT.run, PMF.bind_map, Function.comp_def]
+  simp only [runJoint, interp_norm, pmf_norm]
+  simp only [StateT.run, pmf_norm]
   rw [PMF.bind_comm μ]
 
 private theorem runJoint_perturb (dist : (q : Q) → PMF (Coins q))
@@ -64,7 +65,7 @@ private theorem runJoint_perturb (dist : (q : Q) → PMF (Coins q))
   classical
   induction h generalizing alt base with
   | pure a n =>
-    simp only [runJoint, interp_norm, PMF.monad_pure_eq_pure, PMF.pure_map]
+    simp only [runJoint, interp_norm, pmf_norm]
     exact (CloseTo.refl _).mono zero_le
   | liftBind q cont n hcont ih =>
     rw [runJoint_query, runJoint_query]
@@ -118,8 +119,8 @@ private theorem output_query (μ : PMF Ω) (step : (q : Q) → Ω → S → spec
     (q : Q) (cont : spec q → OracleComp spec α) (s : S) :
     output μ step (query q >>= cont) s =
       μ.bind fun r => output μ step (cont (step q r s).1) (step q r s).2 := by
-  simp only [output, interp_norm, PMF.monad_bind_eq_bind, PMF.map_bind]
-  simp only [StateT.run, PMF.bind_map, Function.comp_def]
+  simp only [output, interp_norm, pmf_norm]
+  simp only [StateT.run, pmf_norm]
 
 private def off (k : Key) (s t : List (Key × Value)) : Prop :=
   ∀ j, j ≠ k → s.lookup j = t.lookup j
@@ -164,7 +165,7 @@ private theorem erase_here (μ : PMF Ω) (point : Msg → Ω → Key) (digest : 
         μ.bind fun x => if (reply m x).isSome then
           output μ sim (cont (reply m x)) ((point m x, digest x) :: st)
         else output μ sim (cont none) (s x) := by
-    simp only [runJoint, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [runJoint, pmf_norm]
     congr 1 with x : 1
     cases e : reply m x <;> simp [after, e, output, PMF.map, Function.comp_def]
   rw [he, he] at hpost
@@ -193,7 +194,7 @@ theorem closeTo_eraseRejectedTrialWrites (μ : PMF Ω) (point : Msg → Ω → K
   classical
   induction hs generalizing st with
   | pure a n =>
-    simp only [output, interp_norm, PMF.monad_pure_eq_pure, PMF.pure_map]
+    simp only [output, interp_norm, pmf_norm]
     exact (CloseTo.refl _).mono zero_le
   | liftBind q cont n _ ih =>
     have ht (a) := ((IsCostBounded.liftBind_iff.mp hh).2 a).mono (Nat.sub_le _ _)

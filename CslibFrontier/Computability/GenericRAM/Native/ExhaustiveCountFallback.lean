@@ -22,8 +22,8 @@ import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 
@@ -871,16 +871,14 @@ theorem exists_real_exp_bound_of_guarded_fallback {ok : α → Bool} {f_fast f_e
     · simp only [h, Bool.false_eq_true, ↓reduceIte, Nat.cast_zero, zero_add] at hx
       have hCF : (0 : ℝ) ≤ (C_f : ℝ) * ((ei x).length + 1 : ℝ) ^ (d_f + d) * (2 : ℝ) ^ E x := by
         positivity
-      push_cast
-      linarith
+      cast_linarith
     · simp only [h, ↓reduceIte] at hx
       have hf : (c_fast.time x : ℝ) ≤
           (C_f : ℝ) * ((ei x).length + 1 : ℝ) ^ (d_f + d) * (2 : ℝ) ^ E x := by
         refine (ht_fast x h).trans ?_
         exact mul_le_mul_of_nonneg_right
           (mul_le_mul_of_nonneg_left hp1 (Nat.cast_nonneg C_f)) (by positivity)
-      push_cast
-      linarith
+      cast_linarith
   refine ⟨C_f + C, d_f + d, cert.space, hS, hreal,
     cert.computes.mono (C_f + C + 1) (fun x => ?_)
       (fun x => (Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)))⟩

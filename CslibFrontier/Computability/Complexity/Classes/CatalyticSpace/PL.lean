@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.ReadSymbol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Foundations.Data.Nat.PowClog
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -587,9 +588,7 @@ private theorem reachesOut_plMatrix {D d B : ℕ} (w : List Bool)
 
 private theorem plSteps_le_bound (E d : ℕ) (w : List Bool) :
     plSteps d w.length ≤ ((delimit w).length + 1) ^ (E + d + 3) := by
-  have hframe : (delimit w).length + 1 = 2 * (w.length + 1) := by
-    rw [length_delimit]
-    omega
+  have hframe : (delimit w).length + 1 = 2 * (w.length + 1) := by enc_len
   have hclog_lt : plSteps d w.length < 2 * (polyClock d w.length + 1) :=
     Nat.pow_clog_lt_mul Nat.one_lt_two (Nat.succ_ne_zero _)
   set F := 2 * (w.length + 1)
@@ -621,9 +620,7 @@ private theorem computableInLogSpace_plMatPowInstance (c d : ℕ) :
   set B := ((delimit w).length + 1) ^ (E + d + 3)
   have hS : S < VB := startID_lt (card_succ_lt_radix c w.length)
   obtain ⟨hN0, hL0, h20⟩ := configurationCounter_bounds (k := k) D w
-  have hF_ge2 : 2 ≤ (delimit w).length + 1 := by
-    rw [length_delimit]
-    omega
+  have hF_ge2 : 2 ≤ (delimit w).length + 1 := by enc_len
   have hB_mono : ((delimit w).length + 1) ^ (E + 1) ≤ B :=
     Nat.pow_le_pow_right (by omega) (by omega)
   have hN : VB + 1 ≤ B := hN0.trans hB_mono

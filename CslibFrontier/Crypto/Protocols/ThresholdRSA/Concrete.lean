@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.ThresholdRSA
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Concrete security for practical threshold RSA signatures
@@ -204,12 +205,9 @@ private theorem shiftPoly_eval_mem {m n : ℕ} (C : Finset (Fin n)) (inv : Fin n
 
 private theorem shiftPoly_natDegree_le {m n : ℕ} (C : Finset (Fin n)) (inv : Fin n → ZMod m)
     (δ : ZMod m) :
-    (shiftPoly C inv δ).natDegree ≤ C.card := by
-  have hterm : ∀ j ∈ C, (1 - Polynomial.C (inv j) * Polynomial.X).natDegree ≤ 1 := fun j _ =>
-    (Polynomial.natDegree_sub_le _ _).trans (max_le (by simp)
-      ((Polynomial.natDegree_C_mul_le (inv j) Polynomial.X).trans Polynomial.natDegree_X_le))
-  exact (Polynomial.natDegree_C_mul_le δ _).trans
-    ((Polynomial.natDegree_prod_le C _).trans ((Finset.sum_le_sum hterm).trans (by simp)))
+    (shiftPoly C inv δ).natDegree ≤ C.card :=
+  (Polynomial.natDegree_C_mul_le δ _).trans ((Polynomial.natDegree_prod_le C _).trans
+    ((Finset.sum_le_sum fun _ _ => (by compute_degree! : _ ≤ 1)).trans (by simp)))
 
 private theorem shiftPoly_eq_thresholdPoly {m n t : ℕ} (C : Finset (Fin n)) (inv : Fin n → ZMod m)
     (δ : ZMod m) (hC : C.card ≤ t) :

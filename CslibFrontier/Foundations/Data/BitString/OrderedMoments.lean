@@ -12,8 +12,8 @@ public import Cslib.Foundations.Data.BitString
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Basic
 import CslibFrontier.Foundations.LinearAlgebra.ThresholdMoments
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.ComputeDegree
-import Mathlib.Tactic.Linarith
 
 /-!
 # Positional moments determine words with bounded alternation
@@ -91,13 +91,10 @@ private theorem cutoffPolynomial_sign (cuts : List (Fin (n + 1))) (i : Fin n) :
       have hfactor : 0 < signVal (decide (c.val ≤ i.val)) *
           (2 * (c.val : ℝ) - 1 - 2 * (i.val : ℝ)) := by
         by_cases h : c.val ≤ i.val
-        · have h' : (c.val : ℝ) ≤ i.val := by exact_mod_cast h
-          simp only [h, decide_true, signVal_true]
-          linarith
-        · have h' : (i.val : ℝ) + 1 ≤ c.val := by
-            exact_mod_cast (by omega : i.val + 1 ≤ c.val)
-          simp only [h, decide_false, signVal_false, one_mul]
-          linarith
+        · simp only [h, decide_true, signVal_true]
+          cast_linarith
+        · simp only [h, decide_false, signVal_false, one_mul]
+          cast_linarith
       simpa only [cutoffWord, cutoffPolynomial, signVal_xor, eval_mul, eval_sub, eval_C,
         eval_X, mul_mul_mul_comm] using mul_pos hfactor ih
 

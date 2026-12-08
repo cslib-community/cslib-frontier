@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Layered.Subdivision
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
 
@@ -183,20 +184,18 @@ theorem callback_first_halt (N : QueryMachine τ) (baseRequest : Query Context �
   · rw [callback_runFrom _ _ _ _ _ _ _ hpre hhalt]
     rfl
 
+@[local fun_prop]
 private theorem edgeQuery_budget {α : Type} {encA : α ↪ List Bool} {S : α → ℕ}
     {q : α → Query Context} {weight : α → ℕ} {edge : α → Bool}
     (hq : ComputableInSpace q encA (encQuery encContext) S)
     (hw : ComputableInSpace weight encA encNat S)
     (he : ComputableInSpace edge encA encBool S) :
-    ComputableInSpace (fun a => edgeQuery (q a) (weight a) (edge a)) encA encBool S := by
-  have hu := encQuery_fromLabel_budget encContext hq
-  have hv := encQuery_toLabel_budget encContext hq
-  have hi := encQuery_fromOffset_budget encContext hq
-  have hj := encQuery_toOffset_budget encContext hq
-  exact budget_boolOr
-    (budget_boolAnd (budget_boolAnd (budget_natEq hu hv) (budget_natEq hj (budget_natSucc hi)))
-      (budget_natLe hj hw))
-    (budget_boolAnd (budget_boolAnd (budget_natEq hi hw) (budget_natIsZero hj)) he)
+    ComputableInSpace (fun a => edgeQuery (q a) (weight a) (edge a)) encA encBool S :=
+  (by space : ComputableInSpace (fun a =>
+    (decide ((q a).fromLabel = (q a).toLabel) && decide ((q a).toOffset = (q a).fromOffset + 1) &&
+      decide ((q a).toOffset ≤ weight a)) ||
+    (decide ((q a).fromOffset = weight a) && decide ((q a).toOffset = 0) && edge a))
+    encA encBool S).of_enc_eq fun _ => by congr 1
 
 /-- Preparing the original edge request uses only the compact query. -/
 private theorem request_inSpace (baseRequest : Query Context → τ)
@@ -215,13 +214,9 @@ private theorem resume_inSpace (weight : Query Context → ℕ) (answer : τ →
     ComputableInSpace (fun p : (Query Context ⊕ Bool) × τ => resume weight answer p.1 p.2)
       (encProd (encCaller encContext) encT) (encCaller encContext)
       (fun p => (encProd (encCaller encContext) encT p).length) := by
-  have hq := fst (encQuery encContext) encT
-  have ht := snd (encQuery encContext) encT
-  have hleft := edgeQuery_budget encContext hq (budget_comp_linear hw hq)
-    (budget_comp_linear ha ht)
-  have hinr := of_inO (ComputableInO.inr (encQuery encContext) encBool)
-  exact sumElimFst (budget_comp_linear hinr hleft)
-    (budget_comp_linear hinr (fst encBool encT))
+  refine sumElimFst
+    (f := fun p : Query Context × τ => Sum.inr (edgeQuery p.1 (weight p.1) (answer p.2)))
+    (g := fun p : Bool × τ => Sum.inr p.1) ?_ ?_ <;> space
 
 /-- All five components of the same-input subdivision callback use linear compact-state
 workspace, relative to the native weight routine and original-edge callee. The callee's

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Analysis.ExtremalLength.FilterCapacity
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ArithmeticGeometricMean
 import CslibFrontier.Foundations.Analysis.ExtremalLength.BaseBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.AGMAsymptotics
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The capacity of the two-slit ring and the sharp minimum-order bound for filters
@@ -112,8 +113,7 @@ private theorem landenDown_bounds {κ : ℝ≥0} (h0 : 0 < κ) (h1 : κ < 1) :
     rw [hc, Real.coe_sqrt, Real.sq_sqrt (NNReal.coe_nonneg _), NNReal.coe_sub hκ2]
     push_cast; ring
   have hc0 : 0 ≤ c := NNReal.coe_nonneg _
-  have hκ0 : (0 : ℝ) < κ := by exact_mod_cast h0
-  have hc1 : c < 1 := by nlinarith
+  have hc1 : c < 1 := by cast_nlinarith only [hc2, h0]
   have hd : (landenDown κ : ℝ) = (1 - c) / (1 + c) := by
     rw [landenDown, NNReal.coe_div, NNReal.coe_sub (NNReal.sqrt_le_one.mpr tsub_le_self),
       NNReal.coe_add, NNReal.coe_one]
@@ -123,7 +123,7 @@ private theorem landenDown_bounds {κ : ℝ≥0} (h0 : 0 < κ) (h1 : κ < 1) :
     field_simp
   refine ⟨NNReal.coe_pos.mp (by rw [hd]; exact div_pos (by linarith) (by linarith)), ?_, ?_⟩
   · rw [hdsq]
-    exact pow_le_pow_left₀ (by positivity) (div_le_self hκ0.le (by linarith)) 2
+    exact pow_le_pow_left₀ (by positivity) (div_le_self (NNReal.coe_nonneg κ) (by linarith)) 2
   · apply NNReal.eq
     have hsq : √(landenDown κ : ℝ) = κ / (1 + c) := by
       rw [hdsq, Real.sqrt_sq (by positivity)]

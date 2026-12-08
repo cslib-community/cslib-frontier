@@ -28,6 +28,7 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.RingTheory.Polynomial.Chebyshev
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Coppersmith–Rivlin and generalized interior Ehlich–Zeller bounds
@@ -960,8 +961,7 @@ theorem abs_eval_le_exp_coppersmith_rivlin {q d n : ℕ} {p : ℝ[X]} (hp : p.na
     · exact coppersmith_rivlin_Icc_small hp hq hdq hdn hd2 hB hx₀.left hlo
     · by_cases hhi : (n : ℝ) - 16 * (q : ℝ) ≤ x₀
       · set pRev : ℝ[X] := p.comp (C (n : ℝ) - X)
-        have hlin : (C (n : ℝ) - X).natDegree ≤ 1 :=
-          (natDegree_sub_le _ _).trans (max_le (by simp) natDegree_X_le)
+        have hlin : (C (n : ℝ) - X).natDegree ≤ 1 := by compute_degree!
         have hpRev_deg : pRev.natDegree ≤ d := by
           simpa only [mul_one] using le_trans natDegree_comp_le (Nat.mul_le_mul hp hlin)
         have hpRev_B : ∀ j ≤ n, |pRev.eval (j : ℝ)| ≤ B := fun j hj => by
@@ -1277,8 +1277,6 @@ private theorem eval_fejerPowPoly_cos (r p : ℕ) (θ₀ θ : ℝ) :
 private theorem natDegree_fejerPowPair_le {r : ℕ} (hr : 1 ≤ r) (θ₀ : ℝ) (p : ℕ) :
     (fejerPowPair r θ₀ p).fst.natDegree ≤ p * (r - 1) ∧
     ((fejerPowPair r θ₀ p).snd = 0 ∨ (fejerPowPair r θ₀ p).snd.natDegree + 1 ≤ p * (r - 1)) := by
-  have h1mx2 : ((1 : ℝ[X]) - X ^ 2).natDegree ≤ 2 :=
-    (natDegree_sub_le _ _).trans (max_le (by simp) (natDegree_X_pow_le 2))
   have hA := natDegree_fejerCosPoly_le r θ₀
   induction p with
   | zero => simp only [fejerPowPair, natDegree_one, Nat.zero_mul, le_refl, true_or, and_self]
@@ -1294,27 +1292,20 @@ private theorem natDegree_fejerPowPair_le {r : ℕ} (hr : 1 ≤ r) (θ₀ : ℝ)
     · have hB := natDegree_fejerSinPoly_le (by omega : 2 ≤ r) θ₀
       have hsm : (k + 1) * (r - 1) = k * (r - 1) + (r - 1) := Nat.add_one_mul k (r - 1)
       simp only [fejerPowPair]
-      refine ⟨le_trans (natDegree_add_le _ _) (max_le
-          (le_trans natDegree_mul_le (by omega)) ?_), Or.inr ?_⟩
-      · rcases ih2 with h0 | hle
-        · simp only [h0, mul_zero, zero_mul, natDegree_zero, Nat.zero_le]
-        · exact le_trans natDegree_mul_le (le_trans (Nat.add_le_add_right natDegree_mul_le _)
-            (by omega))
-      · have hd1 : ((fejerPowPair r θ₀ k).fst * fejerSinPoly r θ₀).natDegree + 1 ≤
-            (k + 1) * (r - 1) := by
-          have := natDegree_mul_le (p := (fejerPowPair r θ₀ k).fst) (q := fejerSinPoly r θ₀)
+      rcases ih2 with h0 | hle
+      · simp only [h0, mul_zero, zero_mul, add_zero]
+        refine ⟨?_, Or.inr ?_⟩
+        · compute_degree
           omega
-        have hd2 : ((fejerPowPair r θ₀ k).snd * fejerCosPoly r θ₀).natDegree + 1 ≤
-            (k + 1) * (r - 1) := ih2.elim
-          (fun h0 => by
-            simp only [h0, zero_mul, natDegree_zero]
-            exact Nat.mul_pos (Nat.succ_pos k) (by omega))
-          (fun hle => by
-            have := natDegree_mul_le (p := (fejerPowPair r θ₀ k).snd) (q := fejerCosPoly r θ₀)
-            omega)
-        have := natDegree_add_le ((fejerPowPair r θ₀ k).fst * fejerSinPoly r θ₀)
-          ((fejerPowPair r θ₀ k).snd * fejerCosPoly r θ₀)
-        omega
+        · rw [Nat.add_one_le_iff]
+          compute_degree
+          omega
+      · refine ⟨?_, Or.inr ?_⟩
+        · compute_degree
+          omega
+        · rw [Nat.add_one_le_iff]
+          compute_degree
+          omega
 
 private theorem natDegree_fejerPowPoly_le {r : ℕ} (hr : 1 ≤ r) (p : ℕ) (θ₀ : ℝ) :
     (fejerPowPoly r p θ₀).natDegree ≤ p * (r - 1) :=
@@ -1573,9 +1564,9 @@ private theorem fejer_damped_deg_and_bound {n d r pPow : ℕ} {p : ℝ[X]} {B θ
     simp only [aff, eval_sub, eval_mul, eval_C, eval_X]
     ring
   constructor
-  · have haff_deg : aff.natDegree ≤ 1 :=
-      (natDegree_sub_le _ _).trans
-        (max_le (by simp) ((natDegree_C_mul_le _ _).trans natDegree_X_le))
+  · have haff_deg : aff.natDegree ≤ 1 := by
+      dsimp only [aff]
+      compute_degree!
     have hP_deg : P.natDegree ≤ d := le_trans natDegree_comp_le
       (le_trans (Nat.mul_le_mul (natDegree_fejerPowPoly_le hr pPow θ₀) haff_deg)
         (by linarith [Nat.mul_one (pPow * (r - 1))]))

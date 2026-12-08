@@ -19,14 +19,11 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Counti
 import CslibFrontier.Computability.Complexity.FineGrained.CountingScaleBounds
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Heavy-branched sparse `k`-CNF leaf model counter (`BranchedSparseCNFCounter`)
@@ -168,9 +165,8 @@ theorem exists_leafDensityRatio_le_mul_clog_pow (k : ℕ) :
 
 private theorem computableInPolyTime_leafDensityRatio_binary (k : ℕ) :
     ComputableInPolyTime (leafDensityRatio k) encNat encNat := by
-  open ComputableInPolyTime in
   have hmax1 : ComputableInPolyTime (fun x : ℕ => max 1 x) encNat encNat :=
-    ((binary_lt' id' (const 1)).ite (const 1) id').of_enc_eq fun x =>
+    ((ComputableInPolyTime.binary_lt' .id' (.const 1)).ite (.const 1) .id').of_enc_eq fun x =>
       congrArg encNat (by
         split_ifs with hx <;> simp only [decide_eq_true_eq] at hx <;> omega)
   have hM := (computableInPolyTime_countingThresholdBase (max 2 k)).comp'
@@ -178,13 +174,14 @@ private theorem computableInPolyTime_leafDensityRatio_binary (k : ℕ) :
   have hgeom (n : ℕ) :
       ComputableInPolyTime (fun M : ℕ => ∑ j ∈ Finset.range n, M ^ j) encNat encNat := by
     induction n with
-    | zero => simpa only [Finset.range_zero, Finset.sum_empty] using (const (encIn := encNat) 0)
+    | zero => exact (ComputableInPolyTime.const 0).of_enc_eq fun _ => rfl
     | succ n ih =>
-      exact (binary_add.comp' ((binary_mul' id' ih).prod (const 1))).of_enc_eq fun M =>
+      exact (by polytime : ComputableInPolyTime
+        (fun M : ℕ => M * (∑ j ∈ Finset.range n, M ^ j) + 1) encNat encNat).of_enc_eq fun M =>
         congrArg encNat (by
           rw [Finset.sum_range_succ', pow_zero, Finset.mul_sum]; simp only [pow_succ'])
-  exact (binary_add.comp'
-    ((binary_mul' (const 2) ((hgeom (max 2 k)).comp' hM)).prod (const 1))).of_enc_eq
+  exact ((by polytime : ComputableInPolyTime (fun x : ℕ => 2 * x + 1) encNat encNat).comp'
+    ((hgeom (max 2 k)).comp' hM)).of_enc_eq
     fun N => congrArg encNat (congrArg (· + 1) (leafOccBound_eq_sum k N).symm)
 
 private theorem exists_leafDensityRatio_le_poly (k : ℕ) :
@@ -209,13 +206,13 @@ polynomial unary upper bound via `ComputableInPolyTime.binary_min_unary'`. -/
 theorem computableInPolyTime_leafDensityRatio (k : ℕ) :
     ComputableInPolyTime (fun p : Unit × ℕ => leafDensityRatio k p.2)
       (encProd encUnit encUnary) encUnary := by
-  open ComputableInPolyTime in
   obtain ⟨C_u, d_u, hCu⟩ := exists_leafDensityRatio_le_poly k
-  have hN_u := snd encUnit encUnary
-  have hcap_u := unary_mul' (const C_u) ((unary_pow d_u).comp' (unary_add' hN_u (const 1)))
-  have hval_b := (computableInPolyTime_leafDensityRatio_binary k).comp' (unary_to_binary.comp' hN_u)
-  exact (binary_min_unary' hcap_u hval_b).of_enc_eq fun p =>
-    congrArg encUnary (Nat.min_eq_right (hCu p.2)).symm
+  have _ := ComputableInPolyTime.unary_pow d_u
+  have hval := (computableInPolyTime_leafDensityRatio_binary k).comp'
+    (ComputableInPolyTime.unary_to_binary.comp' (.snd encUnit encUnary))
+  exact (ComputableInPolyTime.binary_min_unary'
+    (by polytime : ComputableInPolyTime (fun p : Unit × ℕ => C_u * (p.2 + 1) ^ d_u) _ encUnary)
+    hval).of_enc_eq fun p => congrArg encUnary (Nat.min_eq_right (hCu p.2)).symm
 
 /-! ### 3. Unconditional Output Caps & Semantic Exactness Across All Width-`≤ k` CNFs -/
 
@@ -320,10 +317,10 @@ abbrev encLeafInput : (Unit × ℕ) × CNF ℕ ↪ List Bool :=
 
 private theorem computableInPolyTime_mkPaperInputConst (k : ℕ) :
     ComputableInPolyTime (fun y : ℕ × List (List (List ℕ)) => mkPaperSparseInput y.1 k y.2)
-      (encProd encUnary encSparseSystem) encSparseSystemInput :=
-  (computableInPolyTime_mkPaperSparseInput.comp'
-    (((ComputableInPolyTime.fst encUnary encSparseSystem).prod (ComputableInPolyTime.const k)).prod
-      (ComputableInPolyTime.snd encUnary encSparseSystem))).of_enc_eq fun _ => rfl
+      (encProd encUnary encSparseSystem) encSparseSystemInput := by
+  refine computableInPolyTime_mkPaperSparseInput.comp'
+    (g := fun y : ℕ × List (List (List ℕ)) => ((y.1, k), y.2)) ?_
+  polytime
 
 /-- **Native resource certificate for `branchedPolyCounter` (§5.5).** -/
 noncomputable def branchedPolyCertificate (k N₀_top N₀_branch : ℕ)
@@ -356,20 +353,19 @@ private def denseFallbackGuard (k : ℕ) (x : (Unit × ℕ) × CNF ℕ) : Bool :
 
 private theorem computableInPolyTime_denseFallbackGuard (k : ℕ) :
     ComputableInPolyTime (denseFallbackGuard k) encLeafInput encBool := by
-  open ComputableInPolyTime in
-  have h1 := fst encLeafCtx encCNF
-  have hN_u := (snd encUnit encUnary).comp' h1
-  have hB_u := (computableInPolyTime_leafDensityRatio k).comp' h1
-  have hm_u := SAT.computableInPolyTime_length (snd encLeafCtx encCNF)
-  exact (bool_and' (computableInPolyTime_validDeclaredInput k (snd encUnit encUnary))
-    (binary_lt' (binary_mul' (unary_to_binary.comp' hB_u) (unary_to_binary.comp' hN_u))
-      (unary_to_binary.comp' hm_u))).of_enc_eq fun _ => rfl
+  let u := ComputableInPolyTime.unary_to_binary
+  have _ := u.comp' ((computableInPolyTime_leafDensityRatio k).comp' (.fst encLeafCtx encCNF))
+  have _ := u.comp' ((ComputableInPolyTime.snd encUnit encUnary).comp' (.fst encLeafCtx encCNF))
+  unfold denseFallbackGuard
+  exact ComputableInPolyTime.bool_and'
+    (computableInPolyTime_validDeclaredInput k (ComputableInPolyTime.snd encUnit encUnary))
+    (ComputableInPolyTime.binary_lt' (by polytime)
+      (u.comp' (SAT.computableInPolyTime_length (.snd encLeafCtx encCNF))))
 
 private theorem computableInPolyTime_leafExhProj :
     ComputableInPolyTime (fun x : (Unit × ℕ) × CNF ℕ => (x.1.2, x.2))
       encLeafInput (encProd encUnary encCNF) := by
-  unfold encLeafInput
-  fun_prop
+  polytime [encLeafInput]
 
 /-- **Uniform `NativeCertificate` for `branchedSparseCNFDeclaredCounter`** (§6.3–6.4). -/
 noncomputable def branchedSparseCNFDeclaredCertificate (k N₀_leaf N₀_top N₀_branch : ℕ)

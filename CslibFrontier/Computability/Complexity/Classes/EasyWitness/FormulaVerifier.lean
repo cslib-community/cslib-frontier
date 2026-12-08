@@ -13,12 +13,11 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.MCSP.NP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The formula of a succinct reduction as a verifier
@@ -92,45 +91,35 @@ private theorem computableInPolyTime_tableBits :
   ComputableInPolyTime.unary_max' R.variableBits_polyTime R.addressBits_polyTime
 
 /-- **The table check is polynomial-time.** -/
+@[local fun_prop]
 private theorem computableInPolyTime_satCheck :
     ComputableInPolyTime (fun a : List Bool × List Bool => R.satCheck a.1 a.2)
       (encProd encBits encBits) encBool := by
-  have hw : ComputableInPolyTime (fun a : List Bool × List Bool => a.1) (encProd encBits encBits)
-      encBits := ComputableInPolyTime.fst _ _
-  have hT : ComputableInPolyTime (fun a : List Bool × List Bool => a.2) (encProd encBits encBits)
-      encBits := ComputableInPolyTime.snd _ _
-  have hx : ComputableInPolyTime (fun a : List Bool × List Bool => undelimit a.1)
-      (encProd encBits encBits) encBits := ComputableInPolyTime.undelimit.comp hw
-  have hlist : ComputableInPolyTime (fun a : List Bool × List Bool => List.range a.2.length)
-      (encProd encBits encBits) (encList encUnary) :=
-    ComputableInPolyTime.range.comp (ComputableInPolyTime.length_bits.comp hT)
-  have hpar : ComputableInPolyTime (fun a : List Bool × List Bool => (undelimit a.1, a.2))
-      (encProd encBits encBits) (encProd encBits encBits) := hx.prod hT
-  have hxu : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ => u.1.1)
-      (encProd (encProd encBits encBits) encUnary) encBits :=
-    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)
-  have hTu : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ => u.1.2)
-      (encProd (encProd encBits encBits) encUnary) encBits :=
-    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)
-  have hiu : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ => u.2)
-      (encProd (encProd encBits encBits) encUnary) encUnary := ComputableInPolyTime.snd _ _
-  have hlt : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ =>
+  have _ := R.addressBits_polyTime
+  have _ : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ =>
       decide (u.2 < 2 ^ R.addressBits u.1.1)) (encProd (encProd encBits encBits) encUnary)
-      encBool := ComputableInPolyTime.unary_lt_two_pow' (R.addressBits_polyTime.comp hxu) hiu
+      encBool := ComputableInPolyTime.unary_lt_two_pow' (by polytime) (by polytime)
   have hclause : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ =>
       R.clause (u.1.1, u.2)) (encProd (encProd encBits encBits) encUnary)
       (encList (encProd encNat encBool)) :=
-    R.clause_polyTime.comp (hxu.prod (ComputableInPolyTime.unary_to_binary.comp hiu))
-  have hcl : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ =>
+    R.clause_polyTime.comp
+      ((by polytime : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ => u.1.1)
+          (encProd (encProd encBits encBits) encUnary) encBits).prod
+        (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
+  have _ : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ =>
       (R.clause (u.1.1, u.2)).eval fun v => u.1.2.getD v false)
       (encProd (encProd encBits encBits) encUnary) encBool :=
     Clause.computableInPolyTime_eval (encV := encNat) hclause
       (ComputableInPolyTime.listGetD_binary (encA := encBool) (encL := encBits) false
-        (hTu.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _))
-  have htest := ComputableInPolyTime.bool_or' (ComputableInPolyTime.bool_not.comp hlt) hcl
+        (by polytime) (by polytime))
   exact ComputableInPolyTime.allWith (test := fun u : (List Bool × List Bool) × ℕ =>
-    !decide (u.2 < 2 ^ R.addressBits u.1.1) ||
-      (R.clause (u.1.1, u.2)).eval fun v => u.1.2.getD v false) htest hpar hlist
+      !decide (u.2 < 2 ^ R.addressBits u.1.1) ||
+        (R.clause (u.1.1, u.2)).eval fun v => u.1.2.getD v false)
+    (by polytime)
+    (by polytime : ComputableInPolyTime (fun a : List Bool × List Bool => (undelimit a.1, a.2))
+      (encProd encBits encBits) (encProd encBits encBits))
+    (by polytime : ComputableInPolyTime (fun a : List Bool × List Bool => List.range a.2.length)
+      (encProd encBits encBits) (encList encUnary))
 
 /-- The check of a table accepts exactly the tables that satisfy the formula. -/
 private theorem satCheck_iff {w T : List Bool} (hT : T.length = 2 ^ R.tableBits (undelimit w)) :
@@ -237,18 +226,16 @@ def tableVerifier (a : List Bool × List Bool) : Bool :=
 /-- The witness length is polynomial-time, in binary, when the test is. -/
 theorem computableInPolyTime_tableLen {ok : List Bool → Bool}
     (hok : ComputableInPolyTime ok encBits encBool) :
-    ComputableInPolyTime (R.tableLen ok) encBits encNat :=
-  ComputableInPolyTime.ite' hok
-    (ComputableInPolyTime.binary_two_pow.comp
-      (R.computableInPolyTime_tableBits.comp ComputableInPolyTime.undelimit))
-    (ComputableInPolyTime.const 0)
+    ComputableInPolyTime (R.tableLen ok) encBits encNat := by
+  have _ := ComputableInPolyTime.binary_two_pow.comp
+    (R.computableInPolyTime_tableBits.comp ComputableInPolyTime.undelimit)
+  polytime [tableLen]
 
 /-- **The verifier is polynomial-time** when the test is. -/
 theorem computableInPolyTime_tableVerifier {ok : List Bool → Bool}
     (hok : ComputableInPolyTime ok encBits encBool) :
-    ComputableInPolyTime (R.tableVerifier ok) (encProd encBits encBits) encBool :=
-  ComputableInPolyTime.bool_and' (hok.comp (ComputableInPolyTime.fst _ _))
-    R.computableInPolyTime_satCheck
+    ComputableInPolyTime (R.tableVerifier ok) (encProd encBits encBits) encBool := by
+  polytime [tableVerifier]
 
 /-- **The instances in `H` have accepted tables**, on every padded word that passes the test. -/
 theorem exists_tableVerifier_eq_true {ok : List Bool → Bool} {w : List Bool}

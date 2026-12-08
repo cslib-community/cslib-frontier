@@ -20,12 +20,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -797,7 +797,7 @@ private theorem pow_le_mul_two_rpow_half_rpow (p D : ℕ) (hp : 0 < p) :
     linarith
   | succ k =>
     set r : ℝ := ((k + 1 : ℕ) : ℝ)
-    have hr1 : 1 ≤ r := by dsimp only [r]; exact_mod_cast Nat.succ_le_succ (Nat.zero_le k)
+    have hr1 : 1 ≤ r := by dsimp only [r]; cast_linarith
     have hr0 : 0 ≤ r := by linarith
     set x : ℝ := c * r ^ ((p : ℝ)⁻¹)
     have hx : 0 ≤ x := mul_nonneg hc.le (Real.rpow_nonneg hr0 _)
@@ -892,7 +892,7 @@ private theorem acc0Guard_of_rpow {d q : ℕ} (hq : q ≠ 0)
   have hpow : (2 : ℝ) ^ ((c.1 : ℝ) ^ ((q : ℝ)⁻¹)) ≤
       ((2 ^ (Nat.nthRoot q c.1 + 1) : ℕ) : ℝ) := by
     rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) (by push_cast; linarith)
+    exact Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) (by cast_linarith)
   exact_mod_cast hsize.trans hpow
 
 section GuardPolyTime
@@ -1232,8 +1232,7 @@ private theorem acc0_guarded_real_combine (K p_root C_sat E_sum E_all C_raw P_co
       have hpos : (0 : ℝ) < (p_root : ℝ)⁻¹ * (K : ℝ) := by positivity
       have hle : (p_root : ℝ)⁻¹ * (K : ℝ) ≤ 1 / 2 := by
         rw [inv_mul_eq_div, div_le_div_iff₀ (by positivity) (by norm_num)]
-        have hcast : (2 : ℝ) * (K : ℝ) ≤ (p_root : ℝ) := by exact_mod_cast h2K_le
-        linarith
+        cast_linarith
       exact nat_rpow_le_rpow_add_one n hpos hle
     have hroot_half : (n : ℝ) ^ ((p_root : ℝ)⁻¹) ≤ (n : ℝ) ^ (1 / 2 : ℝ) + 1 := by
       have hp_inv : (p_root : ℝ)⁻¹ ≤ 1 / 2 := by
@@ -1518,9 +1517,7 @@ private theorem computableInO_acc0Decider (d : ℕ) {m : ℕ} (hm : 0 < m) :
     have hge : (1 : ℝ) ≤ (E : ℝ) + 1 := by linarith [Nat.cast_nonneg (α := ℝ) E]
     have h1 : (E : ℝ) + 1 ≤ ((E : ℝ) + 1) ^ (dg + 1) := le_self_pow₀ hge (Nat.succ_ne_zero dg)
     have h2 : ((E : ℝ) + 1) ^ dg ≤ ((E : ℝ) + 1) ^ (dg + 1) := pow_le_pow_right₀ hge dg.le_succ
-    have hM2' : (2 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM2
-    push_cast
-    nlinarith only [h1, h2, hM2', hge]
+    cast_nlinarith [h1, h2, hge]
 
 private abbrev acc0RootP (d m : ℕ) : ℕ := 2 * (5 ^ ((d + 2) * (m + 2)) + 1) + 2
 private abbrev acc0RootQ (d m : ℕ) : ℕ := 4 * (5 ^ ((d + 2) * (m + 2)) + 1) + 4

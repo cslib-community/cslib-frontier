@@ -52,6 +52,7 @@ run without waiting for cache restoration or compilation.
 from __future__ import annotations
 
 import argparse
+import ast
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -153,9 +154,14 @@ DECL = re.compile(
     rf"^\s*{ATTRS}{MODIFIERS}(theorem|lemma|def|abbrev|instance|axiom|opaque|irreducible_def|"
     rf"class\s+inductive|structure|class|inductive|coinductive|alias)\s+(.*)$")
 ENC_STRUCTURE = re.compile(rf"^\s*{ATTRS}{MODIFIERS}enc_structure(?:\s+(.*))?$")
-NAMESPACE = re.compile(r"^\s*namespace\s+(\S+)")
-SECTION = re.compile(rf"^\s*{ATTRS}{MODIFIERS}(?:section|mutual)\b")
-END = re.compile(r"^\s*end\b\s*(\S*)")
+SCOPE_NAME = r"(?:[^ \t«\n]|«[^»\n]*»)+"
+PREFIX_CMD = re.compile(
+    r"^(?:open(?:[ \t]+scoped)?|set_option|attribute|universe|variable|include|omit)(?![\w'!?])")
+IN_OR_BRACKET = re.compile(r"[([{⟨⦃)\]}⟩⦄]|(?<![\w'!?«.`])in(?![\w'!?»])")
+NAMESPACE = re.compile(rf"^\s*namespace(?![\w'!?])\s+({SCOPE_NAME})")
+SECTION = re.compile(
+    rf"^\s*{ATTRS}{MODIFIERS}(?:(section)(?![\w'!?])(?:[ \t]+({SCOPE_NAME}))?|mutual(?![\w'!?]))")
+END = re.compile(rf"^\s*end(?![\w'!?])(?:[ \t]+({SCOPE_NAME}))?")
 TO_ADDITIVE = re.compile(r"to_additive\b((?:\s*\([^)]*\))*)\s+(?:existing\s+)?([^\s\"\]\[,()]+)")
 SYNTAX_KEYWORD = re.compile(r"^\s*" + ATTRS + MODIFIERS +
                             r"(?:syntax|macro|elab|elab_rules|macro_rules)\b.*?\"([\w!?']+)")
@@ -201,11 +207,50 @@ def first_ident(rest: str) -> str | None:
     return match.group(0) if match else None
 
 
+def _split_scope_name(name: str) -> list[str]:
+    """Split a dotted Lean scope name on `.` outside `«…»` guillemet escapes."""
+    parts: list[str] = []
+    start, in_guillemet = 0, False
+    for idx, ch in enumerate(name):
+        if ch == "«":
+            in_guillemet = True
+        elif ch == "»":
+            in_guillemet = False
+        elif ch == "." and not in_guillemet:
+            parts.append(name[start:idx])
+            start = idx + 1
+    parts.append(name[start:])
+    return [p for p in parts if p]
+
+
+def _strip_in_prefixes(line: str) -> str:
+    """Strip same-line `open`/`set_option`/`attribute`/`universe`/`variable`/`include`/`omit ... in`
+    command prefixes from a masked line (ignoring `in` inside brackets)."""
+    rest = line.lstrip()
+    while PREFIX_CMD.match(rest):
+        depth = 0
+        found_end: int | None = None
+        for m in IN_OR_BRACKET.finditer(rest):
+            tok = m.group(0)
+            if tok in "([{⟨⦃":
+                depth += 1
+            elif tok in ")]}⟩⦄":
+                depth = max(0, depth - 1)
+            elif depth == 0:
+                found_end = m.end()
+                break
+        if found_end is None:
+            break
+        rest = rest[found_end:].lstrip()
+    return rest
+
+
 def parse_source(text: str, decls: Declarations) -> None:
     """Add the declarations of one Lean file to `decls`."""
     stack: list[str] = []  # namespace components, "" for a section or mutual block
     member_of: str | None = None  # declaration whose fields, constructors or auxiliaries follow
     member_kind = ""
+    member_base_indent = 0
     member_indent: int | None = None
     awaiting_where = False
     awaiting_encoder = False
@@ -218,24 +263,28 @@ def parse_source(text: str, decls: Declarations) -> None:
             return name
         return f"{prefix()}.{name}" if prefix() else name
 
-    # Keep literals for syntax-keyword extraction; mask only comments here.
+    # `code` masks comments only (needed for syntax keyword literals and `to_additive` docstrings);
+    # `syntax` also masks string/char literals so embedded keywords like `end ...` cannot pop scopes.
     code, syntax = masks(text)
     for raw, masked in zip(code.splitlines(), syntax.splitlines()):
-        line = raw.rstrip()
+        line = masked.rstrip()
         if not line.strip():
             continue
         indent = len(line) - len(line.lstrip())
-        keyword = SYNTAX_KEYWORD.match(line)
-        if keyword:
+        raw_line = raw.rstrip()
+        raw_indent = len(raw_line) - len(raw_line.lstrip())
+        keyword = SYNTAX_KEYWORD.match(raw_line)
+        if keyword and raw_indent < len(masked) and masked[raw_indent] != " ":
             decls.keywords.add(keyword.group(1))
-        for attr in TO_ADDITIVE.finditer(line):
-            name = attr.group(2)
-            if NAME.match(name):
-                decls.add(full(name))
-        if indent == 0 and line == "where" and member_of is not None:
+        for attr in TO_ADDITIVE.finditer(raw_line):
+            if attr.start() < len(masked) and masked[attr.start()] != " ":
+                name = attr.group(2)
+                if NAME.match(name):
+                    decls.add(full(name))
+        if member_of is not None and indent == member_base_indent and line.strip() == "where":
             awaiting_where = False  # `where` auxiliaries after a body
             continue
-        if indent == 0:
+        if member_of is not None and indent <= member_base_indent:
             member_of, member_indent, awaiting_where = None, None, False
         elif member_of is not None:
             if awaiting_where:
@@ -257,11 +306,11 @@ def parse_source(text: str, decls: Declarations) -> None:
                         decls.add(f"{member_of}.{name}")
             continue
         # Respect the member/body context above before recognizing a command. Generated names
-        # need its header, including when only a companion name was searched. Mask literals here;
-        # the unmasked literals above are needed for syntax keywords.
-        encoding = ENC_STRUCTURE.match(masked)
+        # need its header, including when only a companion name was searched.
+        cmd_line = _strip_in_prefixes(line)
+        encoding = ENC_STRUCTURE.match(cmd_line)
         if awaiting_encoder or encoding:
-            rest = masked if awaiting_encoder else encoding.group(1) or ""
+            rest = cmd_line if awaiting_encoder else encoding.group(1) or ""
             name = first_ident(rest)
             awaiting_encoder = name is None
             member_of, member_indent, awaiting_where = None, None, False
@@ -269,17 +318,24 @@ def parse_source(text: str, decls: Declarations) -> None:
                 for suffix in ("", "Fields", "_apply"):
                     decls.add(full(name + suffix))
             continue
-        if m := NAMESPACE.match(line):
-            stack.append(m.group(1))
+        if m := NAMESPACE.match(cmd_line):
+            for part in _split_scope_name(m.group(1)):
+                stack.append(part)
             continue
-        if SECTION.match(line):
-            stack.append("")
+        if m := SECTION.match(cmd_line):
+            if m.group(1) and m.group(2):
+                for _ in _split_scope_name(m.group(2)):
+                    stack.append("")
+            else:
+                stack.append("")
             continue
-        if m := END.match(line):
-            if stack:
-                stack.pop()
+        if m := END.match(cmd_line):
+            count = len(_split_scope_name(m.group(1))) if m.group(1) else 1
+            for _ in range(count):
+                if stack:
+                    stack.pop()
             continue
-        m = DECL.match(line)
+        m = DECL.match(cmd_line)
         if not m:
             continue
         kind, rest = m.group(1), m.group(2)
@@ -296,7 +352,7 @@ def parse_source(text: str, decls: Declarations) -> None:
             continue
         name_full = full(name)
         decls.add(name_full)
-        member_of, member_indent = name_full, None
+        member_of, member_base_indent, member_indent = name_full, indent, None
         if kind in ("structure", "class"):
             member_kind = "structure"
             head = rest.split(" where", 1)[0]
@@ -530,22 +586,77 @@ def module_suffixes(roots: list[Path]) -> set[str]:
     suffixes: set[str] = set()
     for path in paths:
         parts = path.with_suffix("").parts
-        for k in range(1, min(len(parts), 8)):
+        max_k = len(parts) - (1 if path.is_absolute() else 0)
+        for k in range(1, min(max_k, 14) + 1):
             suffixes.add(".".join(parts[-k:]))
     return suffixes
 
 
 def python_names(root: Path) -> set[str]:
-    """Module, function and class names of the repository's Python scripts, which a tooling PR's
-    description may mention (`check_changed_files.comparison_base`)."""
+    """Module, function, class and member names of the repository's Python scripts, scoped per
+    module/class so unrelated cross-file dotted joins (such as `Proof.Line`) do not resolve."""
     names: set[str] = set()
-    for path in (root / "scripts").rglob("*.py"):
-        names.add(path.stem)
+    scripts_dir = root / "scripts"
+    if not scripts_dir.is_dir():
+        return names
+    for path in scripts_dir.rglob("*.py"):
+        rel_parts = ("scripts", *path.relative_to(scripts_dir).with_suffix("").parts)
+        mod_suffixes = [".".join(rel_parts[-k:]) for k in range(1, len(rel_parts) + 1)]
+        names.update(mod_suffixes)
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        names.update(re.findall(r"^\s*(?:async\s+)?(?:def|class)\s+(\w+)", text, re.M))
+        try:
+            tree = ast.parse(text, filename=str(path))
+        except SyntaxError:
+            for sym in re.findall(r"^\s*(?:async\s+)?(?:def|class)\s+(\w+)", text, re.M):
+                names.add(sym)
+                for ms in mod_suffixes:
+                    names.add(f"{ms}.{sym}")
+            continue
+
+        def walk(body: list[ast.stmt], class_prefix: tuple[str, ...] = ()) -> None:
+            def add_attr(attr: str) -> None:
+                if class_prefix:
+                    for k in range(len(class_prefix)):
+                        names.add(".".join((*class_prefix[k:], attr)))
+                    full_cls = ".".join(class_prefix)
+                    for ms in mod_suffixes:
+                        names.add(f"{ms}.{full_cls}.{attr}")
+                else:
+                    for ms in mod_suffixes:
+                        names.add(f"{ms}.{attr}")
+
+            for node in body:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    names.add(node.name)
+                    if class_prefix:
+                        for k in range(len(class_prefix)):
+                            names.add(".".join((*class_prefix[k:], node.name)))
+                        full_cls = ".".join(class_prefix)
+                        for ms in mod_suffixes:
+                            names.add(f"{ms}.{full_cls}.{node.name}")
+                    else:
+                        for ms in mod_suffixes:
+                            names.add(f"{ms}.{node.name}")
+                elif isinstance(node, ast.ClassDef):
+                    names.add(node.name)
+                    new_prefix = (*class_prefix, node.name)
+                    for k in range(len(new_prefix)):
+                        names.add(".".join(new_prefix[k:]))
+                    full_cls = ".".join(new_prefix)
+                    for ms in mod_suffixes:
+                        names.add(f"{ms}.{full_cls}")
+                    walk(node.body, new_prefix)
+                elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                    add_attr(node.target.id)
+                elif isinstance(node, ast.Assign):
+                    for target in node.targets:
+                        if isinstance(target, ast.Name):
+                            add_attr(target.id)
+
+        walk(tree.body)
     return names
 
 
@@ -637,6 +748,21 @@ def base_declarations(root: Path, base: str, words: set[str]) -> Declarations:
     return decls
 
 
+def base_module_suffixes(root: Path, base: str) -> set[str]:
+    """Every dotted suffix of the repository's `.lean` module names at `base`."""
+    listed = git(root, "ls-tree", "-r", "--name-only", "-z", base, "--", *LOCAL_DIRS)
+    if listed.returncode != 0:
+        return set()
+    suffixes: set[str] = set()
+    for entry in listed.stdout.split("\0"):
+        if not entry.endswith(".lean"):
+            continue
+        parts = Path(entry).with_suffix("").parts
+        for k in range(1, len(parts) + 1):
+            suffixes.add(".".join(parts[-k:]))
+    return suffixes
+
+
 def resolve_base(root: Path, base: str | None) -> str | None:
     """The commit to compare with: `base` itself, or the merge base of HEAD with `origin/main`."""
     if base:
@@ -687,7 +813,7 @@ def check(text: str, root: Path = ROOT, core: bool = True, base: str | None = No
     # (`.ext_iff`) need no source files; checking them first avoids reading every file that
     # mentions a word as common as `Lean`.
     modules, python = module_suffixes(roots), python_names(root)
-    unresolved = [t for t in tokens if not all(part in python for part in t.split("."))
+    unresolved = [t for t in tokens if t not in python
                   and not (t.startswith(".") and t[1:] in GENERATED)]
     unresolved = resolve_against(unresolved, roots, modules)
     if unresolved and fetch_deps:
@@ -707,8 +833,9 @@ def check(text: str, root: Path = ROOT, core: bool = True, base: str | None = No
     if findings and base:
         before = base_declarations(root, base, {w for f in findings for w in
                                                 search_words(f.token) | head_words(f.token)})
+        before_modules = base_module_suffixes(root, base)
         for finding in findings:
-            finding.removed = resolves(finding.token, before, set())
+            finding.removed = resolves(finding.token, before, before_modules)
     return Report(tokens, findings, base)
 
 

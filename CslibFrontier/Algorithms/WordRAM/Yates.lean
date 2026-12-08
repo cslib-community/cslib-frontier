@@ -218,32 +218,6 @@ end
 
 /-! ## Butterfly index arithmetic -/
 
-private theorem testBit_even_odd_block {i q j : ℕ} (hj : j < 2 ^ i) (r : ℕ) :
-    (2 ^ i * (2 * q) + j).testBit r =
-        (if r < i then j.testBit r else if r = i then false else q.testBit (r - i - 1)) ∧
-      (2 ^ i * (2 * q + 1) + j).testBit r =
-        (if r < i then j.testBit r else if r = i then true else q.testBit (r - i - 1)) := by
-  rw [Nat.testBit_two_pow_mul_add _ hj, Nat.testBit_two_pow_mul_add _ hj]
-  split_ifs with hlt heq
-  · exact ⟨rfl, rfl⟩
-  · subst heq
-    simp [Nat.testBit_zero]
-  · have hsucc : r - i = (r - i - 1).succ := by omega
-    have hd0 : 2 * q / 2 = q := by omega
-    have hd1 : (2 * q + 1) / 2 = q := by omega
-    rw [hsucc, Nat.testBit_succ, Nat.testBit_succ, hd0, hd1]
-    exact ⟨rfl, rfl⟩
-
-private theorem xor_two_pow_of_block {i q j : ℕ} (hj : j < 2 ^ i) :
-    (2 ^ i * (2 * q + 1) + j) ^^^ 2 ^ i = 2 ^ i * (2 * q) + j := by
-  refine Nat.eq_of_testBit_eq fun r => ?_
-  obtain ⟨heven, hodd⟩ := testBit_even_odd_block hj r
-  rw [Nat.testBit_xor, Nat.testBit_two_pow, hodd, heven]
-  split_ifs with hlt heq
-  · simp [Nat.ne_of_gt hlt]
-  · simp [heq]
-  · simp [Ne.symm heq]
-
 private def loIdx (step p : ℕ) : ℕ :=
   p + (p / step) * step
 

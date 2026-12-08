@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.Exponential
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -42,8 +42,7 @@ theorem exp_neg_one_le_one_sub_inv_pow {a : ℝ} {d : ℕ} (ha : (d : ℝ) + 1 �
   rcases Nat.eq_zero_or_pos d with rfl | hd
   · rw [pow_zero, exp_le_one_iff]
     norm_num
-  have hd1 : (1 : ℝ) ≤ d := by exact_mod_cast hd
-  have ha0 : 0 < a - 1 := by linarith
+  have ha0 : 0 < a - 1 := by cast_linarith
   -- `e^{-1 / (a - 1)} ≤ 1 - a⁻¹`, from `1 + 1 / (a - 1) ≤ e^{1 / (a - 1)}`
   have h1 : exp (-(1 / (a - 1))) ≤ 1 - a⁻¹ := by
     have h := add_one_le_exp (1 / (a - 1))

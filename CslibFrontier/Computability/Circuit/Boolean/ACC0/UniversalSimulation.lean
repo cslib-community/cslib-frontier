@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -199,12 +198,9 @@ theorem size_hardwirePrefix {σ : Signature} (φ : Unbounded.signature.Hom σ) {
 theorem depth_hardwirePrefix_le {σ : Signature} (φ : Unbounded.signature.Hom σ) {n : ℕ}
     (p : List Bool) (U : Circuit σ (p.length + n) 1) :
     (hardwirePrefix φ p U).depth ≤ U.depth + 1 := by
-  have h := Circuit.depth_comp_le U
-    (Unbounded.substituteCircuit φ (prependInputs (n := n) fun i : Fin p.length => p[i]))
-  have h' := Unbounded.depth_substituteCircuit_le (φ := φ)
+  have := Unbounded.depth_substituteCircuit_le (φ := φ)
     (prependInputs (n := n) fun i : Fin p.length => p[i])
-  rw [hardwirePrefix]
-  omega
+  circuit_bound [hardwirePrefix]
 
 /-- Hardwiring the prefix `evalPrefix C` into a circuit for `circuitEvalLanguage` gives a circuit
 computing `C`. -/

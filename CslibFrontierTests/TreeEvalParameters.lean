@@ -24,6 +24,12 @@ namespace CslibFrontierTests.TreeEvalParameters
 open Turing MultiTapeTM ComputableInSpace Cslib.TreeEval.Ary.Packed
 
 example : PrimeSearch.isPrime 0 = false := rfl
+
+-- `PrimeSearch.encTrialState` preserves the exact encoded words of the former tuple encoding.
+example (q : PrimeSearch.TrialState) :
+    PrimeSearch.encTrialState q =
+      encProd encNat (encProd encNat encBool) (q.candidate, q.divisor, q.ok) :=
+  rfl
 example : PrimeSearch.isPrime 1 = false := rfl
 example : PrimeSearch.isPrime 2 = true := rfl
 example : PrimeSearch.isPrime 49 = false := rfl

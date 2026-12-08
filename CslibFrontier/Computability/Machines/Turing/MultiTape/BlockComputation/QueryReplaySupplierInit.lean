@@ -100,11 +100,11 @@ previous interval's label and the labels of the window providers. -/
 @[expose] noncomputable def prepareWords (e : Q ≃ Fin s) : WordArgs k → CheckedGate.State k Q :=
   fun { inputLength := N, blockWidth := b, schedule := σ, interval := i, words } =>
     let ports := ScheduleRead.providerMap k (σ, i)
-    match Providers.Labels.combine e (b, ports, words.previous, words.providers) with
+    match Providers.Labels.combine e ⟨b, ports, words.previous, words.providers⟩ with
     | none => .inl words.previous
     | some raw =>
       let (positive, negative) := ScheduleRead.origin k 0 (σ, i)
-      .inr ((positive, negative, ScheduleRead.fullrow k (σ, i)),
+      .inr (⟨positive, negative, ScheduleRead.fullrow k (σ, i)⟩,
         Load.load (N, b, (positive, negative), raw))
 
 /-- Initialize a total checked supplier from actual assignment and schedule data: the label words
@@ -128,8 +128,8 @@ theorem prepareWords_inSpace (e : Q ≃ Fin s) :
     (of_inO (encWordArgs_interval_inO (k := k)))
   have hports := budget_comp_linear (ScheduleRead.providerMap_inSpace k) haddress
   have hcombined := budget_comp_linear (Providers.Labels.combine_inSpace (k := k) e)
-    (budget_prod hb (budget_prod hports
-      (budget_prod hprevious (Assignments.encWords_providers_budget hwords))))
+    (Providers.Labels.encArgs_mk_budget hb hports hprevious
+      (Assignments.encWords_providers_budget hwords))
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
   have hget : ComputableInSpace (fun o : Option (RawResult k Q) => o.getD empty)
       (encSilentOption encRawResult) encRawResult
@@ -144,14 +144,14 @@ theorem prepareWords_inSpace (e : Q ≃ Fin s) :
       (budget_prod hb (budget_prod horigin (budget_comp_linear hget hcombined))))
   refine (budget_ite (budget_comp_linear hisSome hcombined)
     (budget_comp_linear (of_inO (ComputableInO.inr encBits (Gate.encState (k := k) (Q := Q))))
-      (budget_prod (budget_prod horigin.fst'
-        (budget_prod horigin.snd' (budget_comp_linear (ScheduleRead.fullrow_inSpace k) haddress)))
+      (budget_prod (Gate.encContext_mk_budget horigin.fst' horigin.snd'
+        (budget_comp_linear (ScheduleRead.fullrow_inSpace k) haddress))
         hload))
     (budget_comp_linear (of_inO (ComputableInO.inl encBits (Gate.encState (k := k) (Q := Q))))
       hprevious)).of_enc_eq ?_
   rintro ⟨N, b, σ, i, words⟩
-  cases hc : Providers.Labels.combine e (b, ScheduleRead.providerMap k (σ, i), words.previous,
-      words.providers) <;>
+  cases hc : Providers.Labels.combine e ⟨b, ScheduleRead.providerMap k (σ, i), words.previous,
+      words.providers⟩ <;>
     simp [prepareWords, hc, CheckedGate.encState]
 
 /-- All preparation work uses native space linear in actual binary metadata and assignment

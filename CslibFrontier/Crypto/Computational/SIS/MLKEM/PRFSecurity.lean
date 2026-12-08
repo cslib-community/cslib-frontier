@@ -15,14 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # IND-CPA of K-PKE with the matrix in the public key, from Module-LWE and a PRF
@@ -217,16 +210,10 @@ theorem isOraclePPTOn_queryNoise {P : α → Params} {count : α → ℕ} {width
   let S := encProd encUnary encBits
   have hstep : IsOraclePPTOn (encProd input S) S
       (fun pair : α × (ℕ × List Bool) => queryNoiseStep (P pair.1) (width pair.1) pair.2) := by
-    unfold queryNoiseStep
-    exact (IsOraclePPTOn.query_take ()
-      (ComputableInPolyTime.nonceWord (hP.comp (ComputableInPolyTime.fst input S))
-        (by fun_prop : ComputableInPolyTime (fun pair : α × (ℕ × List Bool) => pair.2.1)
-          (encProd input S) encUnary))
-      (hwidth.comp (g := fun pair : α × (ℕ × List Bool) => (pair.1, pair.2.1))
-        (by fun_prop))).map_with
-      (by fun_prop : ComputableInPolyTime
-        (fun p : (α × (ℕ × List Bool)) × List Bool => (p.1.2.1 + 1, p.1.2.2 ++ p.2))
-        (encProd (encProd input S) encBits) S)
+    have _ : ComputableInPolyTime (fun p : Params × ℕ => nonceWord p.1 p.2)
+        (encProd encParams encUnary) encBits :=
+      ComputableInPolyTime.nonceWord (.fst _ _) (.snd _ _)
+    realize_ppt [queryNoiseStep, S]
   refine (IsOraclePPTOn.iterateWith_of_bounded_growth hcount (.const (0, [])) hstep
     (((PolyBounded.const 2).mul hbound.polyBounded).add (.const 4)) fun a ⟨N, acc⟩ next hnext =>
       ?_).map (ComputableInPolyTime.snd encUnary encBits)
@@ -288,37 +275,22 @@ noncomputable def encPRFReduction (A : Encryption.WordAdversary) (b : Bool) :
 
 variable {P F}
 
+attribute [local fun_prop]
+  ComputableInPolyTime.encDetWord
+  ComputableInPolyTime.keyWords
+
 /-- The continuation `afterKeyPRF` is uniform strict PPT on `(κ, pk)`. -/
 private theorem isPPTOn_afterKeyPRF (hP : ComputableInPolyTime P encUnary encParams)
     (hF : ComputableInPolyTime (fun pair : List Bool × List Bool => F pair.1 pair.2)
       (encProd encBits encBits) encBits)
     {A : Encryption.WordAdversary} (hA : A.IsPPT) (b : Bool) :
     IsPPTOn (encProd encUnary encBits) encBool (fun x => afterKeyPRF P F A b x.1 x.2) := by
-  unfold afterKeyPRF
-  let E := encProd encUnary encBits
-  refine hA.choose.on.bind_with ?_
-  let G := encProd E (Encryption.encChoiceOut encBits)
-  have hκ : ComputableInPolyTime (fun y : (ℕ × List Bool) × ChoiceOut (List Bool) => y.1.1) G
-      encUnary := by fun_prop
-  have hPG := hP.comp hκ
-  have hvalid : ComputableInPolyTime (fun y : (ℕ × List Bool) × ChoiceOut (List Bool) =>
-      (kpke P).IsMessagePair y.1.1 y.1.2 (ChoiceOut.msg₀ y.2) (ChoiceOut.msg₁ y.2)) G encBool := by
-    simp only [WordPKE.IsMessagePair, kpke]
-    fun_prop
-  refine IsPPTOn.cond hvalid ((isPPTOn_sampleList.preprocess hκ).bind_with ?_)
-    (ComputableInPolyTime.const false).isPPTOn
-  let H := encProd G encBits
-  have hκH : ComputableInPolyTime (fun z : ((ℕ × List Bool) × ChoiceOut (List Bool)) × List Bool =>
-      z.1.1.1) H encUnary := by fun_prop
-  have hPH := hP.comp hκH
-  have hm : ComputableInPolyTime (fun z : ((ℕ × List Bool) × ChoiceOut (List Bool)) × List Bool =>
-      if b then ChoiceOut.msg₁ z.1.2 else ChoiceOut.msg₀ z.1.2) H encBits := by
-    cases b <;> fun_prop
-  have hct := ComputableInPolyTime.encDetWord hPH (pk := fun z => z.1.1.2) (by fun_prop) hm
-    (ComputableInPolyTime.encNoise hPH hF (r := fun z => z.2) (by fun_prop))
-  exact hA.guess.preprocess (hκH.prod ((by fun_prop : ComputableInPolyTime
-    (fun z : ((ℕ × List Bool) × ChoiceOut (List Bool)) × List Bool => ChoiceOut.state z.1.2) H
-      encBits).prod hct))
+  have _ : ComputableInPolyTime (fun p : Params × List Bool => encNoise p.1 F p.2)
+      (encProd encParams encBits) encBits :=
+    ComputableInPolyTime.encNoise (by realize_ppt) hF (by realize_ppt)
+  have _ := hA.choose.on
+  have _ := hA.guess
+  cases b <;> realize_ppt [afterKeyPRF, WordPKE.IsMessagePair, kpke]
 
 /-- **The key-generation hop is uniform strict oracle PPT** when the parameters are computable in
 polynomial time, `F` is evaluated in polynomial time and `A` is uniform strict PPT. -/
@@ -327,85 +299,31 @@ theorem isOraclePPT_keyPRFReduction (hP : ComputableInPolyTime P encUnary encPar
       (encProd encBits encBits) encBits)
     {A : Encryption.WordAdversary} (hA : A.IsPPT) (b : Bool) :
     IsOraclePPT encBool (keyPRFReduction P F A b) := by
-  apply IsOraclePPTOn.isOraclePPT
-  unfold keyPRFReduction
-  let E := encProd encUnary encBits
-  have hκ : ComputableInPolyTime (fun x : ℕ × List Bool => x.1) E encUnary := by fun_prop
-  refine ((isPPTOn_sampleMatrixResidues.preprocess ((hP.comp hκ).prod hκ)).isOraclePPTOn
-    (Operation := Unit)).bind_with ?_
-  let E₁ := encProd E encMatrixResidues
-  have hκ₁ : ComputableInPolyTime (fun y : (ℕ × List Bool) × List (List (List ℕ)) => y.1.1) E₁
-      encUnary := by fun_prop
-  have hw₁ : ComputableInPolyTime (fun y : (ℕ × List Bool) × List (List (List ℕ)) =>
-      (P y.1.1).n * (2 * (P y.1.1).η₁)) E₁ encUnary := by fun_prop
-  refine (isOraclePPTOn_queryNoise (P := fun y => P y.1.1)
-    (count := fun y => 2 * (P y.1.1).k) (width := fun y _ => (P y.1.1).n * (2 * (P y.1.1).η₁))
-    (hP.comp (g := fun y : (ℕ × List Bool) × List (List (List ℕ)) => y.1.1) hκ₁) (by fun_prop)
-    (hw₁.comp (g := Prod.fst) (ComputableInPolyTime.fst E₁ encUnary))
-    hw₁ fun _ _ => le_rfl).bind_with ?_
-  let E₂ := encProd E₁ encBits
-  have hκ₂ : ComputableInPolyTime
-      (fun z : ((ℕ × List Bool) × List (List (List ℕ))) × List Bool => z.1.1.1) E₂ encUnary := by
-    fun_prop
-  have hL : ComputableInPolyTime (fun z : ((ℕ × List Bool) × List (List (List ℕ))) × List Bool =>
-      (P z.1.1.1).k * ((P z.1.1.1).n * (2 * (P z.1.1.1).η₁))) E₂ encUnary := by fun_prop
-  have hbits : ComputableInPolyTime
-      (fun z : ((ℕ × List Bool) × List (List (List ℕ))) × List Bool => z.2) E₂ encBits := by
-    fun_prop
-  have hkeys := ComputableInPolyTime.keyWords (hP.comp hκ₂) (A := fun z => z.1.2) (by fun_prop)
-    (ComputableInPolyTime.bitsTakeWithInput hbits hL)
-    (ComputableInPolyTime.bitsDropWithInput hbits hL)
-  exact ((isPPTOn_afterKeyPRF hP hF hA b).preprocess (hκ₂.prod hkeys.fst')).isOraclePPTOn
+  have _ := isPPTOn_sampleMatrixResidues
+  have _ := isPPTOn_afterKeyPRF hP hF hA b
+  have _ : IsOraclePPTOn encParams encBits
+      (fun p : Params => queryNoise p (2 * p.k) fun _ => p.n * (2 * p.η₁)) :=
+    isOraclePPTOn_queryNoise .id' (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      fun _ _ => le_rfl
+  realize_ppt [keyPRFReduction]
 
 /-- **The encryption hop is uniform strict oracle PPT** when the parameters are computable in
 polynomial time and `A` is uniform strict PPT. -/
 theorem isOraclePPT_encPRFReduction (hP : ComputableInPolyTime P encUnary encParams)
     {A : Encryption.WordAdversary} (hA : A.IsPPT) (b : Bool) :
     IsOraclePPT encBool (encPRFReduction P A b) := by
-  apply IsOraclePPTOn.isOraclePPT
-  unfold encPRFReduction
-  let E := encProd encUnary encBits
-  have hκ : ComputableInPolyTime (fun x : ℕ × List Bool => x.1) E encUnary := by fun_prop
-  refine ((isPPTOn_keyGenWord.preprocess ((hP.comp hκ).prod hκ)).isOraclePPTOn
-    (Operation := Unit)).bind_with ?_
-  let E₁ := encProd E (encProd encBits encBits)
-  refine ((hA.choose.on.preprocess
-    (prepare := fun y : (ℕ × List Bool) × (List Bool × List Bool) => (y.1.1, y.2.1))
-    (by fun_prop)).isOraclePPTOn (Operation := Unit)).bind_with ?_
-  let E₂ := encProd E₁ (Encryption.encChoiceOut encBits)
-  have hκ₂ : ComputableInPolyTime
-      (fun z : ((ℕ × List Bool) × (List Bool × List Bool)) × ChoiceOut (List Bool) => z.1.1.1) E₂
-      encUnary := by fun_prop
-  have hP₂ := hP.comp hκ₂
-  have hvalid : ComputableInPolyTime
-      (fun z : ((ℕ × List Bool) × (List Bool × List Bool)) × ChoiceOut (List Bool) =>
-        (kpke P).IsMessagePair z.1.1.1 z.1.2.1 (ChoiceOut.msg₀ z.2) (ChoiceOut.msg₁ z.2)) E₂
-      encBool := by
-        simp only [WordPKE.IsMessagePair, kpke]
-        fun_prop
-  refine IsOraclePPTOn.cond hvalid ?_ (ComputableInPolyTime.const false).isOraclePPTOn
-  refine (isOraclePPTOn_queryNoise (P := fun z => P z.1.1.1)
-    (count := fun z => 2 * (P z.1.1.1).k + 1) (width := fun z => encWidth (P z.1.1.1))
-    hP₂ (by fun_prop) (ComputableInPolyTime.encWidth (hP₂.comp (ComputableInPolyTime.fst E₂ _))
-      (ComputableInPolyTime.snd E₂ encUnary))
-    (bound := fun z => (P z.1.1.1).n * (2 * (P z.1.1.1).η₁) + (P z.1.1.1).n * (2 * (P z.1.1.1).η₂))
-    (by fun_prop)
-    fun _ _ => by
-      unfold encWidth
-      split_ifs <;> omega).bind_with ?_
-  let E₃ := encProd E₂ encBits
-  have hκ₃ : ComputableInPolyTime
-      (fun z : (((ℕ × List Bool) × (List Bool × List Bool)) × ChoiceOut (List Bool)) × List Bool =>
-        z.1.1.1.1) E₃ encUnary := by fun_prop
-  have hm : ComputableInPolyTime
-      (fun z : (((ℕ × List Bool) × (List Bool × List Bool)) × ChoiceOut (List Bool)) × List Bool =>
-        if b then ChoiceOut.msg₁ z.1.2 else ChoiceOut.msg₀ z.1.2) E₃ encBits := by
-    cases b <;> fun_prop
-  have hct := ComputableInPolyTime.encDetWord (hP.comp hκ₃) (pk := fun z => z.1.1.2.1)
-    (by fun_prop) hm (coins := fun z => z.2) (by fun_prop)
-  exact (hA.guess.preprocess (hκ₃.prod ((by fun_prop : ComputableInPolyTime
-    (fun z : (((ℕ × List Bool) × (List Bool × List Bool)) × ChoiceOut (List Bool)) × List Bool =>
-      ChoiceOut.state z.1.2) E₃ encBits).prod hct))).isOraclePPTOn
+  have _ := isPPTOn_keyGenWord
+  have _ := hA.choose.on
+  have _ := hA.guess
+  have _ : IsOraclePPTOn encParams encBits
+      (fun p : Params => queryNoise p (2 * p.k + 1) (encWidth p)) :=
+    isOraclePPTOn_queryNoise .id' (by realize_ppt)
+      (ComputableInPolyTime.encWidth (.fst _ _) (.snd _ _))
+      (bound := fun p => p.n * (2 * p.η₁) + p.n * (2 * p.η₂)) (by realize_ppt)
+      fun _ _ => by
+        unfold encWidth
+        split_ifs <;> omega
+  cases b <;> realize_ppt [encPRFReduction, WordPKE.IsMessagePair, kpke]
 
 end Reductions
 

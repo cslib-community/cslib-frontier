@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.KeyExchange
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -265,11 +264,11 @@ theorem dhKeyExchangeProb_anonKESecure_iff_cdh (setup : ℕ → PMF F.Desc) :
     (F.dhKeyExchangeProb setup).AnonKESecure F.encDHTranscript F.encDHKey ↔ F.CDH setup := by
   refine Iff.trans ⟨fun h A hA => ?_, fun h A hA => ?_⟩
     (F.dhKeyExchange_anonKESecure_iff_cdh_ideal setup)
-  · refine negligible_of_le ((h A hA).add (negligible_const_div_two_pow 2)) fun n => ?_
-    exact Game.succProbability_le_add_of_advantage_le
+  · have _ := h A hA
+    negligible using fun n => Game.succProbability_le_add_of_advantage_le
       ((Game.advantage_comm _ _).trans_le (F.advantage_bind_dhKeyExchangeProb_le setup n _))
-  · refine negligible_of_le ((h A hA).add (negligible_const_div_two_pow 2)) fun n => ?_
-    exact Game.succProbability_le_add_of_advantage_le
+  · have _ := h A hA
+    negligible using fun n => Game.succProbability_le_add_of_advantage_le
       (F.advantage_bind_dhKeyExchangeProb_le setup n _)
 
 end PrimeOrderGroupFamily

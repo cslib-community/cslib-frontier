@@ -1703,14 +1703,10 @@ theorem advantage_cpaGame_prfCipher_le (family : List Bool → List Bool → Lis
       2 * (Q : ℝ) ^ 2 / (2 : ℝ) ^ n := by
   rw [← eval_prfRealGame_cpaToPrfDistinguisher family hpoly hlen adversary false n,
     ← eval_prfRealGame_cpaToPrfDistinguisher family hpoly hlen adversary true n]
-  let pIdeal0 := ProbComp.eval (prfIdealGame id id (cpaToPrfDistinguisher adversary false) n)
-  let pIdeal1 := ProbComp.eval (prfIdealGame id id (cpaToPrfDistinguisher adversary true) n)
-  let pOTP := (ProbOracleComp.runWith (prfCipherOTPOracle n) (adversary n []) ()).map Prod.fst
-  game_trans [pIdeal0, pOTP, pIdeal1] using
-    [le_rfl,
-     advantage_prfIdealGame_prfCipherOTPOracle_le adversary false n Q hq,
-     advantage_prfIdealGame_prfCipherOTPOracle_le adversary true n Q hq,
-     le_rfl]
+  game_trans using [le_rfl,
+    advantage_prfIdealGame_prfCipherOTPOracle_le adversary false n Q hq,
+    advantage_prfIdealGame_prfCipherOTPOracle_le adversary true n Q hq,
+    le_rfl]
 
 /-- **Any secure `PseudorandomFunction` yields an `INDCPA`-secure symmetric cipher `prfCipher`**
 ([BonehShoup2023], Section 5.4.1, Example 5.2 and Theorem 5.2, printed pp. 183–189). -/

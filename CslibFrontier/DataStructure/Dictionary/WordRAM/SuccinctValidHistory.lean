@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctDeleteOps
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
@@ -249,9 +250,7 @@ theorem validProg_readLM {U V w n_max h_space c base idx : ℕ} {s : Memory.Stat
     ValidProg w (dictFrontier U V w n_max h_space base) s
       (readLMProg U V w n_max h_space c (base, idx)) := by
   intro ⟨_, hf⟩
-  have hsub : (c + 1) * lmSubWords n_max w ≤ 9 * lmSubWords n_max w :=
-    Nat.mul_le_mul_right _ hc
-  exact validHistory_readPackedProg hw hidx (by rw [Nat.add_one_mul] at hsub; wram_omega [hsub, hf])
+  exact validHistory_readPackedProg hw hidx (by stride_omega [hf])
 
 theorem validProg_writeLM {U V w n_max h_space c base idx val : ℕ} {s : Memory.State}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hc : c < 9)
@@ -259,10 +258,8 @@ theorem validProg_writeLM {U V w n_max h_space c base idx val : ℕ} {s : Memory
     ValidProg w (dictFrontier U V w n_max h_space base) s
       (writeLMProg U V w n_max h_space c ((base, idx), val)) := by
   intro ⟨hwf, hf⟩
-  have hsub : (c + 1) * lmSubWords n_max w ≤ 9 * lmSubWords n_max w :=
-    Nat.mul_le_mul_right _ hc
   exact validHistory_writePackedProg hw (effBucketPosBits_le_of_lt_pow hnU hU) hidx hwf
-    (by rw [Nat.add_one_mul] at hsub; wram_omega [hsub, hf])
+    (by stride_omega [hf])
 
 theorem validProg_readGM {U V w n_max h_space base idx : ℕ} {s : Memory.State}
     (hw : 0 < w) (hidx : idx < globalMetaLen n_max) :
@@ -334,9 +331,8 @@ theorem validProg_resolveIndexedSlot {U V w n_max h_space : ℕ} {d : (ℕ × �
   · have hb_pos : 0 < bucketBits n_max := Nat.pos_of_ne_zero hb0
     have hq_lt : 4 + 3 * d.1.2 < globalMetaLen n_max := gmQIdx_lt hb_pos hb
     valid_prog with [clientState_readGMProg, clientResult_readGMProg]
-    · have hs_dir : d.2 / slabSize n_max < dirSlabsPerBucket n_max := Nat.div_lt_of_lt_mul
-        (by rw [Nat.mul_comm, ← effBucketCap_eq_dirSlabs_mul_slabSize hb_pos]; exact hj_cap)
-      exact gmSlabDirIdx_lt hb_pos hb hs_dir
+    · exact gmSlabDirIdx_lt hb_pos hb (by
+        stride_omega [effBucketCap_eq_dirSlabs_mul_slabSize hb_pos])
     · exact gmTailPtrIdx_lt hb_pos hb (hinv.tailOffset_lt hb_pos hb hj_bc ‹_›).2
 
 theorem validProg_appendTailItem {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}

@@ -28,6 +28,10 @@ namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Preprocessing
 
 open Cslib.WordRAM
 
+attribute [local wram_arith] Parameters.Math.budget Cslib.Algorithms.ThreeSum.labelBits
+  Cslib.Algorithms.ThreeSum.ChanHe.fuel Frontend.Layout.count Frontend.Layout.splits
+  Frontend.Arrays.budget
+
 private theorem le_pow_succ {P c k x : ℕ} (hc : c ≤ P) (h : x ≤ c * P ^ k) : x ≤ P ^ (k + 1) :=
   h.trans ((Nat.mul_le_mul_right _ hc).trans_eq (pow_succ' P k).symm)
 
@@ -42,14 +46,10 @@ theorem arena_envelope_le (κ n : ℕ) (retained : ℕ → ℕ) :
   let m := Cslib.Algorithms.ThreeSum.ChanHe.mPar n (2 * U)
   let F := Cslib.Algorithms.ThreeSum.ChanHe.fuel n
   let N := 2 * m ^ 2
-  have hP : 64 ≤ P := by dsimp only [P, Parameters.Math.budget]; omega
+  have hP : 64 ≤ P := by wram_omega
   have hP1 : 1 ≤ P := by omega
-  have hsmall : 8 * U + 4 * n + 64 ≤ P := by
-    dsimp only [P, Parameters.Math.budget]
-    omega
-  have hms : 8 * (m + 1) ^ 2 ≤ P := by
-    dsimp only [P, Parameters.Math.budget, m]
-    omega
+  have hsmall : 8 * U + 4 * n + 64 ≤ P := by wram_omega
+  have hms : 8 * (m + 1) ^ 2 ≤ P := by wram_omega
   have hm : m ≤ P := by nlinarith
   have hmp : m + 1 ≤ P := by nlinarith
   have hm2 : m ^ 2 ≤ P := by nlinarith
@@ -59,15 +59,12 @@ theorem arena_envelope_le (κ n : ℕ) (retained : ℕ → ℕ) :
   have hΛ : l.digits ≤ P := by
     have hl := Nat.log_le_self 2 (4 * U)
     change Cslib.Algorithms.ThreeSum.labelBits (2 * U) ≤ P
-    dsimp only [Cslib.Algorithms.ThreeSum.labelBits]
-    rw [show 2 * (2 * U) = 4 * U by omega]
-    omega
+    rw [show 4 * U = 2 * (2 * U) by omega] at hl
+    wram_omega
   have hheight : Cslib.Algorithms.ThreeSum.ChanHe.height n ≤ Nat.log 2 n + 2 :=
     Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le
   have hlog := Nat.log_le_self 2 n
-  have hF : F ≤ P := by
-    dsimp only [F, Cslib.Algorithms.ThreeSum.ChanHe.fuel]
-    omega
+  have hF : F ≤ P := by wram_omega
   have hwork : Traversal.Math.work F ≤ P ^ 6 := by
     have hw := Traversal.work_fuel_le n
     change Traversal.Math.work F ≤ 3 * (2 * Nat.log 2 n + 2) ^ 5 at hw
@@ -80,15 +77,11 @@ theorem arena_envelope_le (κ n : ℕ) (retained : ℕ → ℕ) :
   have hD : l.count ≤ P ^ 3 := by
     have hsq := Nat.pow_le_pow_left hΛ 2
     have hpos : 1 ≤ P ^ 2 := Nat.one_le_pow _ _ hP1
-    refine le_pow_succ (c := 4) (by omega) ?_
-    dsimp only [Frontend.Layout.count, Frontend.Layout.splits]
-    omega
+    exact le_pow_succ (c := 4) (by omega) (by wram_omega)
   have hfront : l.endpoint ≤ P ^ 4 := by
     have hb := Frontend.array_budget_le n U
     change Frontend.Arrays.budget l U ≤ P ^ 4 at hb
-    apply le_trans ?_ hb
-    dsimp only [Frontend.Arrays.budget]
-    omega
+    exact le_trans (by wram_omega) hb
   have hdelta : Traversal.allocationSize (n + 1) m N ≤ P ^ 2 := by
     dsimp only [Traversal.allocationSize]
     nlinarith

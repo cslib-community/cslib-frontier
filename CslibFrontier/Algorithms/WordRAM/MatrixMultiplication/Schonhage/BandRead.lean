@@ -100,9 +100,7 @@ theorem exec_readCell {w L m N : ℕ} (side : Bool) (a : Fin (7 ^ L)) (β : ℕ)
     have hparts : p.outer < N0 L m ∧ p.inner < D m := selected_parts_bounds a hq
     have hbounds := band_position_bounds hβ hb_lt hparts.1
     have h7 : 7 ^ L ≤ 10 ^ L := Nat.pow_le_pow_left (by decide) _
-    have hlocal : Fits w (N + 7 ^ L + 2 ^ L + 4) := (local_fits hfit).of_le (by
-      nlinarith only [h7, Nat.zero_le L, Nat.zero_le N, Nat.zero_le (N * D m),
-        Nat.zero_le (2 ^ L), Nat.zero_le (10 ^ L)])
+    have hlocal : Fits w (N + 7 ^ L + 2 ^ L + 4) := by fits [local_fits hfit]
     have hqbound : q ≤ p.mask + 1 := MaskTable.lookup_le L m p.mask
     by_cases hr : r < N
     · obtain ⟨hleft, hright⟩ := matrix_indices_lt hr hparts.2

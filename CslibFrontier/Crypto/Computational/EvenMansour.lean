@@ -12,13 +12,10 @@ public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 public import CslibFrontier.Crypto.Protocols.Cipher.EvenMansour
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 public import CslibFrontier.Crypto.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -321,8 +318,7 @@ theorem evenMansourDecryptWord_ofFn {n : ℕ} {P_inv : List Bool → List Bool}
 theorem computableInPolyTime_evenMansourPreKeyWord :
     ComputableInPolyTime (fun p : List Bool × List Bool => evenMansourPreKeyWord p.1 p.2)
       (encProd encBits encBits) encBits := by
-  unfold evenMansourPreKeyWord
-  polytime
+  realize_ppt [evenMansourPreKeyWord]
 
 /-- Post-whitening XOR masking is computable in polynomial time. -/
 @[program_certificate]
@@ -336,8 +332,7 @@ theorem computableInPolyTime_evenMansourPostKeyWord :
 theorem computableInPolyTime_splitTwoKeys :
     ComputableInPolyTime (fun p : ℕ × List Bool => splitTwoKeys p.1 p.2)
       (encProd encUnary encBits) (encProd encBits encBits) := by
-  unfold splitTwoKeys keyBlock
-  polytime
+  realize_ppt [splitTwoKeys, keyBlock]
 
 /-- Word-level Even–Mansour encryption is computable in polynomial time whenever `P` is. -/
 @[program_certificate]
@@ -345,12 +340,8 @@ theorem computableInPolyTime_evenMansourEncryptWord {P : List Bool → List Bool
     (hP : ComputableInPolyTime P encBits encBits) :
     ComputableInPolyTime
       (fun t : List Bool × List Bool × List Bool => evenMansourEncryptWord P t.1 t.2.1 t.2.2)
-      (encProd encBits (encProd encBits encBits)) encBits :=
-  computableInPolyTime_evenMansourPostKeyWord.comp
-    (((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)).prod
-      (hP.comp (computableInPolyTime_evenMansourPreKeyWord.comp
-        ((ComputableInPolyTime.fst _ _).prod
-          ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))))))
+      (encProd encBits (encProd encBits encBits)) encBits := by
+  realize_ppt [evenMansourEncryptWord, evenMansourPostKeyWord, evenMansourPreKeyWord]
 
 /-- Word-level Even–Mansour decryption is computable in polynomial time whenever `P_inv` is. -/
 @[program_certificate]
@@ -358,29 +349,8 @@ theorem computableInPolyTime_evenMansourDecryptWord {P_inv : List Bool → List 
     (hP_inv : ComputableInPolyTime P_inv encBits encBits) :
     ComputableInPolyTime
       (fun t : List Bool × List Bool × List Bool => evenMansourDecryptWord P_inv t.1 t.2.1 t.2.2)
-      (encProd encBits (encProd encBits encBits)) encBits :=
-  (computableInPolyTime_evenMansourEncryptWord hP_inv).comp (by polytime :
-    ComputableInPolyTime (fun t : List Bool × List Bool × List Bool => (t.2.1, t.1, t.2.2))
-      (encProd encBits (encProd encBits encBits)) (encProd encBits (encProd encBits encBits)))
-
-private theorem computableInPolyTime_keyedEvenMansourEncryptWord {P : ℕ → List Bool → List Bool}
-    (sub₁ sub₂ : ℕ → List Bool → List Bool)
-    (hP : ComputableInPolyTime (fun p : ℕ × List Bool => P p.1 p.2)
-      (encProd encUnary encBits) encBits)
-    (hsub₁ : ComputableInPolyTime
-      (fun t : ℕ × List Bool × List Bool => sub₁ t.1 t.2.1)
-      (encProd encUnary (encProd encBits encBits)) encBits)
-    (hsub₂ : ComputableInPolyTime
-      (fun t : ℕ × List Bool × List Bool => sub₂ t.1 t.2.1)
-      (encProd encUnary (encProd encBits encBits)) encBits) :
-    ComputableInPolyTime
-      (fun t : ℕ × List Bool × List Bool =>
-        evenMansourEncryptWord (P t.1) (sub₁ t.1 t.2.1) (sub₂ t.1 t.2.1) t.2.2)
-      (encKeyedInput encBits) encBits := by
-  exact computableInPolyTime_evenMansourPostKeyWord.comp
-    (hsub₂.prod (hP.comp ((ComputableInPolyTime.fst _ _).prod
-      (computableInPolyTime_evenMansourPreKeyWord.comp
-        (hsub₁.prod ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)))))))
+      (encProd encBits (encProd encBits encBits)) encBits := by
+  realize_ppt [evenMansourDecryptWord, evenMansourPreKeyWord, evenMansourPostKeyWord]
 
 /-- Parameterized two-key Even–Mansour encryption is computable in polynomial time whenever `P`
 is. -/
@@ -389,11 +359,9 @@ theorem computableInPolyTime_evenMansourEncrypt {P : ℕ → List Bool → List 
     (hP : ComputableInPolyTime (fun p : ℕ × List Bool => P p.1 p.2)
       (encProd encUnary encBits) encBits) :
     ComputableInPolyTime (fun t : ℕ × List Bool × List Bool => evenMansourEncrypt P t.1 t.2.1 t.2.2)
-      (encKeyedInput encBits) encBits :=
-  computableInPolyTime_keyedEvenMansourEncryptWord
-    (fun n key => (splitTwoKeys n key).1) (fun n key => (splitTwoKeys n key).2) hP
-    (by dsimp only [splitTwoKeys, keyBlock]; polytime)
-    (by dsimp only [splitTwoKeys, keyBlock]; polytime)
+      (encKeyedInput encBits) encBits := by
+  realize_ppt [evenMansourEncrypt, splitTwoKeys, keyBlock, evenMansourEncryptWord,
+    evenMansourPostKeyWord, evenMansourPreKeyWord]
 
 /-- Parameterized two-key Even–Mansour decryption is computable in polynomial time whenever `P_inv`
 is. -/
@@ -403,11 +371,9 @@ theorem computableInPolyTime_evenMansourDecrypt {P_inv : ℕ → List Bool → L
       (encProd encUnary encBits) encBits) :
     ComputableInPolyTime
       (fun t : ℕ × List Bool × List Bool => evenMansourDecrypt P_inv t.1 t.2.1 t.2.2)
-      (encKeyedInput encBits) encBits :=
-  computableInPolyTime_keyedEvenMansourEncryptWord
-    (fun n key => (splitTwoKeys n key).2) (fun n key => (splitTwoKeys n key).1) hP_inv
-    (by dsimp only [splitTwoKeys, keyBlock]; polytime)
-    (by dsimp only [splitTwoKeys, keyBlock]; polytime)
+      (encKeyedInput encBits) encBits := by
+  realize_ppt [evenMansourDecrypt, splitTwoKeys, keyBlock, evenMansourDecryptWord,
+    evenMansourPreKeyWord, evenMansourPostKeyWord]
 
 /-- Parameterized single-key Even–Mansour encryption is computable in polynomial time whenever `P`
 is. -/
@@ -417,9 +383,9 @@ theorem computableInPolyTime_singleKeyEvenMansourEncrypt {P : ℕ → List Bool 
       (encProd encUnary encBits) encBits) :
     ComputableInPolyTime
       (fun t : ℕ × List Bool × List Bool => singleKeyEvenMansourEncrypt P t.1 t.2.1 t.2.2)
-      (encKeyedInput encBits) encBits :=
-  computableInPolyTime_keyedEvenMansourEncryptWord
-    (fun _ key => key) (fun _ key => key) hP (by polytime) (by polytime)
+      (encKeyedInput encBits) encBits := by
+  realize_ppt [singleKeyEvenMansourEncrypt, singleKeyEvenMansourEncryptWord, evenMansourEncryptWord,
+    evenMansourPostKeyWord, evenMansourPreKeyWord]
 
 /-- Parameterized single-key Even–Mansour decryption is computable in polynomial time whenever
 `P_inv` is. -/
@@ -468,7 +434,7 @@ from polynomial-time inverse word permutations `P` and `P_inv`
     BlockCipher where
   keyLen n := 2 * n
   blockLen n := n
-  keyLen_polyTime := by polytime
+  keyLen_polyTime := by realize_ppt
   blockLen_polyTime := ComputableInPolyTime.id'
   encrypt := evenMansourEncrypt P
   decrypt := evenMansourDecrypt P_inv
