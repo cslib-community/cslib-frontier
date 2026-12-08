@@ -107,7 +107,7 @@ theorem PropositionQ'.polyTimeSelectable_of_NPSV (hQ : PropositionQ' A)
   have hB : B ∈ NPbVWithOracle A encBits := by
     refine ⟨⟨⟨1, fun y u ⟨z, hz⟩ => by
       rw [show u = [bit y z] from hz.2]
-      simp⟩, ?_⟩, fun y u ⟨z, hz⟩ => by
+      simp only [List.length_singleton, Polynomial.eval_one, le_refl]⟩, ?_⟩, fun y u ⟨z, hz⟩ => by
       rw [show u = [bit y z] from hz.2]
       rfl⟩
     exact searchDomain_mem_NPWithOracle hG
