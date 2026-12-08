@@ -29,6 +29,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Oracularization: `PCPPoly ⊆ MIP₂`
@@ -731,32 +732,19 @@ theorem acceptProb_round_le (V : WordOracleComp Unit Bool) (T : ℕ) (hT : V.IsQ
           rw [ENNReal.tsum_mul_left, tsum_add]
   set S := ∑' y, L y * (ι y * ∑ j : Fin (T + 1), weight (P 1) j y.2.history)
   -- everything is finite; conclude over the reals
-  have hT1 : ((T : ENNReal) + 1) ≠ ⊤ := by simp
   have ha' : a ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (le_self_add.trans hab)
   have hb' : b ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (le_add_self.trans hab)
-  have hab' : a + b ≠ ⊤ := ENNReal.add_ne_top.mpr ⟨ha', hb'⟩
-  have hS' : S ≠ ⊤ := ne_top_of_le_ne_top (ENNReal.mul_ne_top hT1 hab') (le_self_add.trans hS)
-  have hTr : ((T : ENNReal) + 1).toReal = (T : ℝ) + 1 := by
-    rw [ENNReal.toReal_add (by simp) (by simp)]
-    simp
-  have hSr : S.toReal + b.toReal / 2 ≤ ((T : ℝ) + 1) * (a.toReal + b.toReal) := by
-    have := ENNReal.toReal_mono (ENNReal.mul_ne_top hT1 hab') hS
-    rw [ENNReal.toReal_add hS' (ENNReal.mul_ne_top hb' (by simp)), ENNReal.toReal_mul,
-      ENNReal.toReal_mul, ENNReal.toReal_add ha' hb', ENNReal.toReal_inv, hTr] at this
-    simpa [div_eq_mul_inv] using this
-  have har : a.toReal ≤ 1 / 2 := by
-    have := ENNReal.toReal_mono (by simp) ha
-    simpa using this
-  have habr : a.toReal + b.toReal ≤ 1 := by
-    have := ENNReal.toReal_mono ENNReal.one_ne_top hab
-    rwa [ENNReal.toReal_add ha' hb', ENNReal.toReal_one] at this
+  have hS' : S ≠ ⊤ := ne_top_of_le_ne_top (by finiteness) (le_self_add.trans hS)
+  ennreal_to_real at hS ha hab
   have ha0 : 0 ≤ a.toReal := ENNReal.toReal_nonneg
   have hb0 : 0 ≤ b.toReal := ENNReal.toReal_nonneg
   have hpos : (0 : ℝ) < (T : ℝ) + 1 := by positivity
-  rw [hround, ENNReal.le_ofReal_iff_toReal_le (ENNReal.mul_ne_top (by simp) hS') (by
-    rw [sub_nonneg, div_le_one (by positivity)]; linarith), ENNReal.toReal_mul,
-    ENNReal.toReal_inv]
-  rw [hTr, inv_mul_le_iff₀ hpos]
+  have hsub : 0 ≤ 1 - 1 / (4 * ((T : ℝ) + 1)) := by
+    rw [sub_nonneg, div_le_one (by positivity)]
+    linarith
+  rw [hround]
+  ennreal_to_real
+  rw [inv_mul_le_iff₀ hpos]
   have hT0 : (1 : ℝ) ≤ (T : ℝ) + 1 := by linarith [(Nat.cast_nonneg T : (0 : ℝ) ≤ T)]
   rw [mul_sub, mul_one, mul_one_div, div_mul_eq_div_div_swap, div_self hpos.ne']
   nlinarith

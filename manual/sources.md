@@ -9568,3 +9568,28 @@ Maria Luisa Bonet, Toniann Pitassi and Ran Raz.
 "On Interpolation and Automatization for Frege Systems."
 *SIAM Journal on Computing* 29(6):1939–1967, 2000 (bibliography key `BonetPitassiRaz2000`). https://doi.org/10.1137/S0097539798353230 ; author copy https://www.cs.upc.edu/~bonet/revistas/siam3.pdf (SHA-256 `5a8a5c3f`, inspected 2026-12-07 UTC: §2 Definitions 2.1–2.2 pp. 1944–1945 defining a two-sided `TC⁰`-Frege calculus with unordered multiset gate inputs, separate negation and parity connectives, and left/right threshold rules, and Claim 7.41 p. 1964 noting efficient PHP proofs without supplying our explicit construction or constants).
 Credited as inspiration in [ThresholdFrege/Basic.lean](../CslibFrontier/Logics/Propositional/Frege/ThresholdFrege/Basic.lean) for the one-sided Tait-style `TC0Frege` calculus (ordered inputs, pushed-down negation, six one-sided threshold axiom schemata, tree-node-count size treating an indexed threshold gate as one symbol) and its explicit depth-`3` PHP refutation.
+
+<a id="diekertgastin2008"></a>
+## diekertgastin2008
+
+Volker Diekert and Paul Gastin.
+"First-order definable languages."
+In Jörg Flum, Erich Grädel and Thomas Wilke, eds., *Logic and Automata: History and Perspectives*, Texts in Logic and Games 2, 261–306, Amsterdam University Press, 2008 (bibliography key `DiekertGastin2008`).
+Bibliographic metadata checked via catalogue records on 2026-12-07 UTC; the full chapter PDF was not inspected locally, so citations remain paper-level without internal section or theorem locators.
+Cited in [Schutzenberger.lean](../CslibFrontier/Logics/SecondOrder/WordMSO/Schutzenberger.lean) for the equivalence `FO[<] = star-free = aperiodic` and local divisors.
+
+<a id="kufleitner2014"></a>
+## kufleitner2014
+
+Manfred Kufleitner.
+"Star-Free Languages and Local Divisors."
+*Descriptional Complexity of Formal Systems (DCFS 2014)*, Lecture Notes in Computer Science 8614, 23–28, Springer, 2014 (bibliography key `Kufleitner2014`). https://doi.org/10.1007/978-3-319-09704-6_3 ; preprint arXiv:1408.2842 (SHA-256 `3141ccb1`, inspected 2026-12-07 UTC: §2 Lemmas 1–3 pp. 2–3, §3 Proposition 1 pp. 3–4, Lemma 4 p. 5, Theorem 1 (Schützenberger) p. 5, decidability remark p. 6).
+Cited in [Schutzenberger.lean](../CslibFrontier/Logics/SecondOrder/WordMSO/Schutzenberger.lean) for the local-divisor proof that finite aperiodic monoids recognize only star-free languages.
+
+<a id="schutzenberger1965"></a>
+## schutzenberger1965
+
+Marcel-Paul Schützenberger.
+"On finite monoids having only trivial subgroups."
+*Information and Control* 8(2):190–194, 1965 (bibliography key `Schutzenberger1965`). https://doi.org/10.1016/S0019-9958(65)90108-7 . Bibliographic metadata checked via DOI/catalogue records on 2026-12-07 UTC; the full journal PDF was not inspected locally, so citations remain paper-level.
+Cited in [Schutzenberger.lean](../CslibFrontier/Logics/SecondOrder/WordMSO/Schutzenberger.lean) for the characterization of star-free languages by finite aperiodic monoids.

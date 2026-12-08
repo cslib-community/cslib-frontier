@@ -1757,12 +1757,10 @@ private theorem nrIntra_block_framedTriple {c U w k n_max base pfx dir r : ℕ}
         res = ⟨3 * (r + 1), p'.1.val, p'.2.val⟩ ∧ t = s := by
   intro blks p'
   set h := 3 * Dynamic.logLogFactor n_max
-  have hlow : nrHalfLow (cubbyExp n_max) = h := by
-    unfold nrHalfLow cubbyExp
-    omega
-  have hhigh : nrHalfHigh (cubbyExp n_max) = h := by
-    unfold nrHalfHigh cubbyExp
-    omega
+  have hlow : nrHalfLow (cubbyExp n_max) = 3 * Dynamic.logLogFactor n_max :=
+    nrHalfLow_six_mul (Dynamic.logLogFactor n_max)
+  have hhigh : nrHalfHigh (cubbyExp n_max) = 3 * Dynamic.logLogFactor n_max :=
+    nrHalfHigh_six_mul (Dynamic.logLogFactor n_max)
   set blk := blks ⟨r, hr⟩
   set p1 := FeistelPerm.feistelRightEquiv blk.f₀ p
   set p2 := FeistelPerm.feistelPairEquiv blk.f₁ p1
@@ -1861,9 +1859,8 @@ private theorem nrIntraLoop_framedTriple {c U w k n_max base pfx dir : ℕ}
   set blks : Fin 7 → NRBlockFuncs (cubbyExp n_max) :=
     if dir = 0 then intraNRBlocks c U n_max θ pfx
     else fun i => (intraNRBlocks c U n_max θ pfx (Fin.rev i)).rev
-  have hlow : nrHalfLow (cubbyExp n_max) = 3 * Dynamic.logLogFactor n_max := by
-    unfold nrHalfLow cubbyExp
-    omega
+  have hlow : nrHalfLow (cubbyExp n_max) = 3 * Dynamic.logLogFactor n_max :=
+    nrHalfLow_six_mul (Dynamic.logLogFactor n_max)
   have hp0_1 : sIn.val &&& (mkQEnv c U w k n_max base).qp.maskHalf = p0.1.val := by
     rw [mkQEnv_qp]
     dsimp only [mkQuotientParams]

@@ -36,6 +36,8 @@ are Mathlib's `Lagrange.basis` and `Lagrange.interpolate`
 
 * `Lagrange.eval_ringInterpolate_at_node`: the interpolant takes the prescribed values.
 * `Lagrange.degree_ringInterpolate_lt`: it has degree less than the number of nodes.
+* `Lagrange.eval_nodal_eq_zero_iff`: over an integral domain, the nodal polynomial vanishes
+  precisely at the indexed nodes.
 * `Lagrange.nodal_dvd_iff_eval_eq_zero`: divisibility by the nodal polynomial.
 * `Lagrange.eq_zero_of_degree_lt_of_eval_eq_zero`: uniqueness at nodes with unit differences.
 * `Lagrange.eq_ringInterpolate`: a polynomial of degree less than `#s` is the interpolant of its
@@ -116,6 +118,13 @@ theorem eval_ringInterpolate_at_node (hvs : (s : Set ι).Pairwise fun i j => IsU
     eval_ringBasis_self hvs hi, mul_one]
   intro j _ hji
   rw [eval_mul, eval_ringBasis_of_ne hji hi, mul_zero]
+
+omit [DecidableEq ι] in
+/-- Over an integral domain the nodal polynomial vanishes exactly at the indexed nodes. -/
+theorem eval_nodal_eq_zero_iff [IsDomain R] (s : Finset ι) (v : ι → R) (x : R) :
+    (nodal s v).eval x = 0 ↔ ∃ i ∈ s, v i = x := by
+  simp only [eval_nodal, prod_eq_zero_iff, sub_eq_zero]
+  exact exists_congr fun i => and_congr_right fun _ => eq_comm
 
 omit [DecidableEq ι] in
 /-- At nodes with unit differences, vanishing is equivalent to divisibility by the nodal

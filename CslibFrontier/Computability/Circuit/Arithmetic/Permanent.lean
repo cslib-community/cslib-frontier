@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
 import CslibFrontier.Foundations.Data.Matrix.Ryser
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # The permanent belongs to VNP
@@ -74,13 +74,10 @@ noncomputable def ryserPoly (R : Type u) [CommRing R] (n : ℕ) :
 /-- The Ryser inner polynomial has total degree at most `3 * n`. -/
 theorem totalDegree_ryserPoly_le (n : ℕ) : (ryserPoly R n).totalDegree ≤ 3 * n := by
   rw [ryserPoly]
-  grw [totalDegree_mul, totalDegree_finsetProd_le_card_mul (d := 1),
-    totalDegree_finsetProd_le_card_mul (d := 2)]
-  · simp only [card_univ, Fintype.card_fin]; omega
-  · exact fun _ _ => totalDegree_finsetSum_le fun _ _ => totalDegree_X_mul_X_le _ _
-  · exact fun _ _ => totalDegree_sub_le
-      (by rw [two_mul]; exact totalDegree_add_le (totalDegree_X_le _) (totalDegree_X_le _))
-      (by simp)
+  simp_rw [two_mul]
+  total_degree
+  simp only [card_univ, Fintype.card_fin]
+  omega
 
 /-- The polynomial family of Ryser inner polynomials over `R`. -/
 private noncomputable def ryserFamily (R : Type u) [CommRing R] : PolynomialFamily R where

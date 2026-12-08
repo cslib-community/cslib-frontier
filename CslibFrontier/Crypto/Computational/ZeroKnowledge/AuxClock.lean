@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.PPT.AuxClock
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Clock bridge for auxiliary-input zero knowledge with unbounded auxiliary input
@@ -124,9 +124,9 @@ certificate on `encAuxTriple enc₁ enc₂`. -/
 theorem IsOraclePPTWithAux.isOraclePPTOn_triple
     {program : α → β → List Bool → WordOracleComp Operation γ}
     (h : IsOraclePPTWithAux (encProd enc₁ enc₂) output (fun (a, b) z => program a b z)) :
-    IsOraclePPTOn (encAuxTriple enc₁ enc₂) output (fun ⟨a, b, z⟩ => program a b z) :=
-  h.isOraclePPTOn.preprocess
-    (prepare := fun p : α × β × List Bool => ((p.1, p.2.1), p.2.2)) (by fun_prop)
+    IsOraclePPTOn (encAuxTriple enc₁ enc₂) output (fun ⟨a, b, z⟩ => program a b z) := by
+  have _ := h.isOraclePPTOn
+  realize_ppt
 
 /-- Truncating the auxiliary input of a three-argument `IsPPTOn` program to a polynomial in the
 encoded primary pair `encProd enc₁ enc₂ (a, b)` yields an `IsPPTWithAux (encProd enc₁ enc₂)`
@@ -136,11 +136,10 @@ theorem IsPPTOn.isPPTWithAux_take_triple {program : α → β → List Bool → 
     (c d : ℕ) :
     IsPPTWithAux (encProd enc₁ enc₂) output
       (fun (a, b) z =>
-        program a b (z.take (c * ((encProd enc₁ enc₂ (a, b)).length + 1) ^ d))) := by
-  have hpair : IsPPTOn (encProd (encProd enc₁ enc₂) encBits) output
-      (fun (p, z) => (fun p : α × β => program p.1 p.2) p z) :=
-    h.preprocess (prepare := fun p : (α × β) × List Bool => (p.1.1, p.1.2, p.2)) (by fun_prop)
-  exact hpair.isPPTWithAux_take (program := fun p : α × β => program p.1 p.2) c d
+        program a b (z.take (c * ((encProd enc₁ enc₂ (a, b)).length + 1) ^ d))) :=
+  (by realize_ppt : IsPPTOn (encProd (encProd enc₁ enc₂) encBits) output
+    (fun (p, z) => (fun p : α × β => program p.1 p.2) p z)).isPPTWithAux_take
+    (program := fun p : α × β => program p.1 p.2) c d
 
 /-- Truncating the auxiliary input of a three-argument `IsPPTOn` program to a polynomial in the
 encoded primary pair `encProd enc₁ enc₂ (a, b)` preserves `IsPPTOn`. -/
@@ -149,9 +148,9 @@ theorem IsPPTOn.take_aux_triple {program : α → β → List Bool → ProbComp 
     (c d : ℕ) :
     IsPPTOn (encAuxTriple enc₁ enc₂) output
       (fun ⟨a, b, z⟩ =>
-        program a b (z.take (c * ((encProd enc₁ enc₂ (a, b)).length + 1) ^ d))) :=
-  (h.isPPTWithAux_take_triple c d).isPPTOn.preprocess
-    (prepare := fun p : α × β × List Bool => ((p.1, p.2.1), p.2.2)) (by fun_prop)
+        program a b (z.take (c * ((encProd enc₁ enc₂ (a, b)).length + 1) ^ d))) := by
+  have _ := (h.isPPTWithAux_take_triple c d).isPPTOn
+  realize_ppt
 
 end Cslib.Probability
 
@@ -234,16 +233,13 @@ theorem UnboundedAuxiliaryInputZeroKnowledge.computationallyIndistinguishable
           (fun n => ProbComp.eval (S n (a n) (z n))) := by
   obtain ⟨S, c, d, hS_ppt, hS_take, hS_zk⟩ := h Vstar hV
   refine ⟨S, c, d, hS_ppt, hS_take, fun a w z ha hw hw_sat adversary hadversary => ?_⟩
-  have htest_on : IsPPTOn
-      (encProd (encProd (encProd encUnary enc) encBits) encBits) encBool
-      (fun p : ((ℕ × α) × List Bool) × List Bool => adversary p.1.1.1 p.1.2) :=
-    hadversary.preprocess (by fun_prop) (by fun_prop)
-  have htest : IsPPTWithAux (encProd (encProd encUnary enc) encBits) encBool
-      (fun ⟨⟨n, _⟩, view⟩ _ => adversary n view) := by
-    simpa [List.take_nil] using
-      htest_on.isPPTWithAux_take (program := fun p : (ℕ × α) × List Bool =>
-        fun _ => adversary p.1.1 p.2) 0 0
-  exact hS_zk a w z ha hw hw_sat (fun n _ _ view => adversary n view) htest
+  refine hS_zk a w z ha hw hw_sat (fun n _ _ view => adversary n view) ?_
+  have htest_on : IsPPTOn (encProd (encProd (encProd encUnary enc) encBits) encBits) encBool
+      (fun p : ((ℕ × α) × List Bool) × List Bool => adversary p.1.1.1 p.1.2) := by
+    realize_ppt
+  simpa [List.take_nil] using
+    htest_on.isPPTWithAux_take (program := fun (p : (ℕ × α) × List Bool) _ =>
+      adversary p.1.1 p.2) 0 0
 
 /-- Clock bridge for family auxiliary-input zero knowledge.
 Every system satisfying `AuxiliaryInputZeroKnowledge` also satisfies
@@ -291,12 +287,9 @@ theorem AuxiliaryInputZeroKnowledge.unboundedAuxiliaryInputZeroKnowledge
           (c_R * (L_in n + 1) ^ d_R + c_S * (L_in n + 1) ^ d_S)) + 1) ^ d_A)
         (by fun_prop) fun n => ?_
       simpa only [z_A, T_A, L_view, hpair, L_in] using List.length_take_le (T_A n (a n)) (z n)
-    have hadv_on : IsPPTOn (encProd (encProd encUnary (encProd enc encBits)) encBits) encBool
-        (fun ⟨⟨n, x, z'⟩, view⟩ => adversary n x z' view) :=
-      hadversary.isPPTOn.preprocess
-        (prepare := fun p : (ℕ × α × List Bool) × List Bool => (((p.1.1, p.1.2.1), p.2), p.1.2.2))
-        (by fun_prop)
-    have hneg := hS₀_zk a w z_V z_A ha hw hz_V hz_A hw_sat adversary hadv_on
+    have hneg := hS₀_zk a w z_V z_A ha hw hz_V hz_A hw_sat adversary (by
+      have _ := hadversary.isPPTOn
+      realize_ppt [ZKDistinguisher.IsPPT])
     have hm (n : ℕ) (v : List Bool) (hv : v.length ≤ L_view n (a n)) :
         c_A * ((encProd (encProd encUnary enc) encBits ((n, a n), v)).length + 1) ^ d_A ≤
           T_A n (a n) := by

@@ -55,7 +55,7 @@ theorem length_runFrom_prepare_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
       (prepare e ((m, chunk), ⟨w.length, b, σ, i, limit, counter, stride⟩)) t)).length ≤
       2 * (encContext (m, chunk)).length + 1 + (Encoding.width k s b + 1) +
         (2 * (Gate.encContext
-          (positive, negative, ScheduleRead.fullrow k (σ, i))).length + 2 +
+          ⟨positive, negative, ScheduleRead.fullrow k (σ, i)⟩).length + 2 +
           1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
             Nat.card OutputSummary + 1)) := by
   rw [prepare, runFrom_eq]

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Scores
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Grid Control, Local Concentration, and Dual-Certificate Layout Existence
@@ -251,10 +252,7 @@ private theorem dualSupply_nonneg_and_sum_le {c : Circuit σ n 1} {r K₀ : ℕ}
   have hsum_big : (S_big.card : ℝ) ≤ ∑ w ∈ S_big, wt η₀ w := by
     rw [← Nat.smul_one_eq_cast]
     refine Finset.card_nsmul_le_sum _ _ _ fun w hw => le_trans ?_ (hwt_ge w)
-    have hk_gt : (K₀ + 1 : ℝ) ≤ (hyperEdge c w).card := by
-      exact_mod_cast (Finset.mem_filter.mp hw).2
-    have htailR : (1 : ℝ) ≤ (a : ℝ) * (K₀ + 1) + b := by exact_mod_cast hcert.htail
-    nlinarith
+    cast_nlinarith [(Finset.mem_filter.mp hw).2, hcert.htail]
   calc (∑ e : PrunedEdge c K₀, P_cross e) + (S_big.card : ℝ)
       ≤ (∑ w ∈ F_mid, wt η₀ w) + ∑ w ∈ S_big, wt η₀ w := add_le_add hsum_pruned hsum_big
     _ = ∑ w ∈ F_mid ∪ S_big, wt η₀ w := (Finset.sum_union hdisj).symm
@@ -469,8 +467,7 @@ private theorem exists_hyperGrid_parameters (r : ℕ) {ξ : ℝ} (hξ : 0 < ξ) 
   have hM : 0 < M := Nat.succ_pos _
   have hMR : 8 * dr * T / ξ ≤ (M : ℝ) := by
     rw [hM_def]
-    push_cast
-    linarith [Nat.le_ceil (8 * dr * T / ξ)]
+    cast_linarith [Nat.le_ceil (8 * dr * T / ξ)]
   have htail_err : dr / T ^ 2 ≤ ξ / 4 := by
     rw [div_le_iff₀ (sq_pos_of_pos hT)]
     have hsq : 4 * dr / ξ ≤ T ^ 2 := by
@@ -612,11 +609,8 @@ theorem exists_layout_hyperWidth_le {r K₀ : ℕ} {a b : ℚ} (hcert : HyperDua
     have hinp_le := hcast (m := Fintype.card (LiveInput c)) (by omega)
     have hgate_nn : 0 ≤ (dr * a + b) * Fintype.card (LiveGate c) := by
       have hd_pos : (0 : ℝ) < dr * a + b := by
-        have hq := Rat.cast_pos (K := ℝ).mpr hcert.hdenom
-        push_cast at hq
         dsimp only [dr]
-        push_cast
-        linarith [hq]
+        cast_linarith [hcert.hdenom]
       positivity
     have hinp_abs : -(|max (b : ℝ) (-a)| * (dr * (N₀ : ℝ))) ≤
         max (b : ℝ) (-a) * Fintype.card (LiveInput c) := by

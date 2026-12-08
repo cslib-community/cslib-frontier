@@ -1060,10 +1060,6 @@ private theorem eval_table_run_eq_coinLaw_bind {Q : Type} {w : ℕ} {τ : Type*}
     ← fun ω => interpret_pmf_pure_eq (table t) (ProbOracleComp.fixCoins program ω)]
   exact (ProbOracleComp.bind_interpret_fixCoins program (table t)).symm
 
-private theorem take_randomFunctionOracle_ofFn {n : ℕ} (g : BitString n → BitString n)
-    (x : BitString n) : (randomFunctionOracle n g (List.ofFn x)).take n = List.ofFn (g x) := by
-  simp [randomFunctionOracle, List.take_of_length_le (List.length_ofFn (f := g x)).le]
-
 private theorem advantage_le_of_abs_toReal_le (p q : Game) {δ : ℝ≥0}
     (h : |(p true).toReal - (q true).toReal| ≤ (δ : ℝ)) :
     Game.advantage p q ≤ δ := by

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.SymmetricNC1
 public import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
 import CslibFrontier.Computability.Circuit.Boolean.PPolyHard
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 
 /-!
@@ -150,26 +151,17 @@ theorem depth_modMultUnboundedCircuit_le (q : ℕ) (op : MultOp) :
     simp only [modMultUnboundedCircuit, Circuit.depth_oneGate]
     omega
   | gate N mult =>
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    rw [Circuit.depth_wiring, add_zero]
     set K := ∑ i : Fin N, modMult q (mult i)
     have hK : K ≤ max q 1 * N := by
       simpa [K, mul_comm] using Finset.sum_le_card_nsmul (univ : Finset (Fin N))
         (fun i => modMult q (mult i)) (max q 1) fun i _ => modMult_le q _
     have h2K : 2 * K ≤ 2 * max q 1 * N := by linarith
-    have hM : (((majorityDeMorganCircuit (K + (K + 2))).mapOp deMorganToUnbounded).depth) ≤
-        2 + 23 * Nat.clog 2 (2 * max q 1 * N + 3) := by
-      rw [Circuit.depth_mapOp]
-      refine (depth_majorityDeMorganCircuit_le (K + (K + 2))).trans ?_
-      have hclog : Nat.clog 2 (K + (K + 2) + 1) ≤ Nat.clog 2 (2 * max q 1 * N + 3) :=
-        Nat.clog_mono_right 2 (by omega)
-      omega
-    have hd := depth_modCircuitOfMajority_le (φ := Signature.Hom.id _)
+    have hclog : Nat.clog 2 (K + (K + 2) + 1) ≤ Nat.clog 2 (2 * max q 1 * N + 3) :=
+      Nat.clog_mono_right 2 (by omega)
+    have := depth_majorityDeMorganCircuit_le (K + (K + 2))
+    have := depth_modCircuitOfMajority_le (φ := Signature.Hom.id _)
       (M := (majorityDeMorganCircuit (K + (K + 2))).mapOp deMorganToUnbounded) q
-    change (modCircuitOfMajority (Signature.Hom.id _) q
-      ((majorityDeMorganCircuit (K + (K + 2))).mapOp deMorganToUnbounded)).depth ≤
-      6 + 23 * Nat.clog 2 (2 * max q 1 * N + 3)
-    omega
+    circuit_bound [modMultUnboundedCircuit]
 
 /-- **Unbounded fan-in circuits simulate `MOD_q` gates in logarithmic depth**: a circuit with
 `MOD_q` gates of `n` inputs, `s` gates and depth `d` has an equivalent circuit over the unbounded
@@ -247,19 +239,15 @@ theorem depth_modMultDeMorganCircuit_le (q : ℕ) (op : MultOp) :
   have hq : 1 ≤ max q 1 := le_max_right q 1
   cases op with
   | ac op =>
-    refine (Formula.depth_toCircuit_le _).trans ((Op.depth_deMorganFormula_le op).trans ?_)
+    have := Op.depth_deMorganFormula_le op
     have : Nat.clog 2 op.arity ≤ Nat.clog 2 (max q 1 * op.arity + 1) :=
       Nat.clog_mono_right 2 (by nlinarith)
-    change max 1 (Nat.clog 2 op.arity) ≤ 2 + 21 * Nat.clog 2 (max q 1 * op.arity + 1)
-    omega
+    circuit_bound [modMultDeMorganCircuit]
   | gate N mult =>
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    rw [Circuit.depth_wiring, add_zero]
-    refine (depth_symmetricDeMorganCircuit_le _ _).trans ?_
+    have := depth_symmetricDeMorganCircuit_le (∑ i, modMult q (mult i))
+      (modCount q (∑ i, modMult q (mult i)))
     have := Nat.clog_mono_right 2 (Nat.add_le_add_right (sum_modMult_le q mult) 1)
-    change 2 + 21 * Nat.clog 2 (∑ i, modMult q (mult i) + 1) ≤
-      2 + 21 * Nat.clog 2 (max q 1 * N + 1)
-    omega
+    circuit_bound [modMultDeMorganCircuit]
 
 /-- **Fan-in two simulates `MOD_q` gates in logarithmic depth**: a circuit with `MOD_q` gates of
 `n` inputs, `s` gates and depth `d` has an equivalent De Morgan circuit of fan-in two with at most

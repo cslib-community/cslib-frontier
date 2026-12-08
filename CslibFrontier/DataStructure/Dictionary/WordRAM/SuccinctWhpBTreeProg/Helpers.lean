@@ -9,12 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Tactic.Realize
 
 /-!
 # Internal SWAR B+-Tree Slice Parameter Bounds and Frame Helpers
 
 Internal bit-width bounds (`validSubtree_root_bounds_gen`, `validSubtree_root_bounds`,
-`descendToLeaf_leaf`) and tail-node preservation (`btreeInsert_nodes_eq_of_ge_alloc`).
+`descendToLeaf_leaf`), leaf-hit helper (`checkLeafHitGenProg`), and tail-node preservation
+(`btreeInsert_nodes_eq_of_ge_alloc`).
 -/
 
 public section
@@ -24,6 +27,7 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 open Finset
 open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
+open Cslib.WordRAM.Realization.WordEncoding (encode)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
 open Cslib.DataStructure.Dictionary.FeistelQuotient
@@ -144,6 +148,60 @@ private theorem validSubtree_root_lt_full {isRoot : Bool} {fp wV t alloc lo hi :
     have h2 := hv.2.2.2.1
     rw [BTreeTree.rootIdx, h1, metaCount_mkNodeMeta] at hne ⊢
     omega
+
+private def checkLeafHitBody : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ
+  | (((wKey, kw), (rk, cnt)), q) => do
+    let z0 ← pure 0
+    if rk < cnt then do
+      let z1 ← pure 1
+      let k_r ← laneGetGenProg ((wKey, kw), rk)
+      if k_r = q then pure z1 else pure z0
+    else pure z0
+
+private theorem realizesBounded_checkLeafHitBody :
+    RealizesBounded .exact checkLeafHitBody
+      (encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (encode (α := ℕ))
+      (fun w (((wKey, _), (rk, cnt)), _) _ => rk < cnt → wKey < w ∧ Fits w (rk * wKey))
+      (fun _ _ => 0) := by
+  have hlg := realizesBounded_laneGetGen
+  realize
+  all_goals
+    rcases d with ⟨⟨⟨wKey, kw⟩, rk, cnt⟩, q⟩
+    dsimp only at *
+    first
+    | exact Nat.one_lt_two_pow (by omega)
+    | exact (h ‹_›).1
+    | exact (h ‹_›).2
+
+/-- Opaque helper checking `r < cnt ∧ laneGet wKey keysWord r = q`
+(`d = (((wKey, keysWord), (r, cnt)), q)`), returning `1` on hit and `0` on miss without putting an
+`if` on the LHS of `>>=`. -/
+@[irreducible] def checkLeafHitGenProg (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) : Memory.Prog ℕ :=
+  checkLeafHitBody d
+
+/-- `checkLeafHitGenProg` is pure with result `1` on exact key hit and `0` on miss. -/
+theorem checkLeafHitGenProg_eq_pure (W kw r cnt q : ℕ) :
+    checkLeafHitGenProg (((W, kw), (r, cnt)), q) =
+      pure (if r < cnt ∧ laneGet W kw r = q then 1 else 0) := by
+  by_cases hrc : r < cnt <;> by_cases hk : laneGet W kw r = q <;>
+    simp [checkLeafHitGenProg, checkLeafHitBody, hrc, hk, laneGetGenProg_eq_pure]
+
+/-- `checkLeafHitGenProg` is confined to any read/write sets `R W` on any state. -/
+theorem rwConfined_checkLeafHitGenProg (R W : Set ℕ) (s : Memory.State)
+    (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) :
+    Memory.RWConfined R W s (checkLeafHitGenProg d) := by
+  rcases d with ⟨⟨⟨W', kw⟩, r, cnt⟩, q⟩
+  rw [checkLeafHitGenProg_eq_pure]
+  exact Memory.RWConfined.pure _
+
+/-- Bounded `.exact` Word-RAM realization certificate for `checkLeafHitGenProg`. -/
+theorem realizesBounded_checkLeafHitGen :
+    RealizesBounded .exact checkLeafHitGenProg
+      (encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (encode (α := ℕ))
+      (fun w (((wKey, _), (rk, cnt)), _) _ => rk < cnt → wKey < w ∧ Fits w (rk * wKey))
+      (fun _ _ => 0) := by
+  unfold checkLeafHitGenProg
+  exact realizesBounded_checkLeafHitBody
 
 private theorem splitFullChild_next_valid {isRoot : Bool}
     {fp wV t idx c0 lo hi : ℕ} {sl : BTreeSlice} {mf : ℕ → Option ℕ}

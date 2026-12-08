@@ -14,6 +14,7 @@ public import Mathlib.LinearAlgebra.Matrix.Permanent
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 
 import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.FieldTheory.ChevalleyWarning
@@ -154,12 +155,6 @@ universe u
 @[expose] noncomputable def gridVanishingIdeal {R : Type u} [CommRing R] {n : ℕ}
     (S : Fin n → Finset R) : Ideal (MvPolynomial (Fin n) R) :=
   Ideal.span {g | ∃ i : Fin n, g = gridAxisPoly S i}
-
-private theorem totalDegree_C_mul_le {R : Type u} [CommRing R] {n : ℕ}
-    (c : R) (p : MvPolynomial (Fin n) R) :
-    (MvPolynomial.C c * p).totalDegree ≤ p.totalDegree := by
-  refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-  rw [MvPolynomial.totalDegree_C, zero_add]
 
 private theorem finsupp_sum_eq_univ {n : ℕ} (d : Fin n →₀ ℕ) :
     (∑ i ∈ d.support, d i) = ∑ i : Fin n, d i :=
@@ -420,24 +415,13 @@ theorem schauz_lason_grid_coeff {K : Type u} [Field K] [DecidableEq K] {n : ℕ}
     ∀ x : Fin n → K, (∀ i : Fin n, x i ∈ S i) → x ≠ b →
       ∃ r : Fin m, (∑ i : Fin n, ℓ r i * x i) + c r = 0
 
-private theorem totalDegree_prod_affine_le {K : Type u} [CommRing K] [Nontrivial K] {n m : ℕ}
+private theorem totalDegree_prod_affine_le {K : Type u} [CommRing K] {n m : ℕ}
     (ℓ : Fin m → Fin n → K) (c : Fin m → K) :
     (∏ r : Fin m,
       ((∑ i : Fin n, MvPolynomial.C (ℓ r i) * MvPolynomial.X i) +
         MvPolynomial.C (c r))).totalDegree ≤ m := by
-  refine (MvPolynomial.totalDegree_finsetProd _ _).trans ?_
-  calc
-    ∑ r : Fin m,
-        ((∑ i : Fin n, MvPolynomial.C (ℓ r i) * MvPolynomial.X i) +
-          MvPolynomial.C (c r)).totalDegree
-        ≤ ∑ _r : Fin m, 1 := by
-          refine Finset.sum_le_sum fun r _ => ?_
-          refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
-          · refine MvPolynomial.totalDegree_finsetSum_le fun i _ => ?_
-            exact (totalDegree_C_mul_le _ _).trans (MvPolynomial.totalDegree_X i).le
-          · rw [MvPolynomial.totalDegree_C]
-            exact Nat.zero_le 1
-    _ = m := by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+  total_degree
+  simp
 
 /-- N. Alon and Z. Füredi's (1993) punctured finite-grid affine hyperplane-covering lower bound
 [AlonFuredi1993]. -/
@@ -691,7 +675,7 @@ private theorem coeff_prod_linear_eq_ite_bijective {R : Type u} [CommRing R] {n 
 
 /-- Any expanded term of `∏_j (∑_i A_{j,i} X_i - b_j)` choosing the constant `-b_{j₀}` in at least
 one factor has total degree strictly less than `n`, hence zero `[∏ X_i]` coefficient. -/
-private theorem coeff_prod_affine_none_eq_zero {R : Type u} [CommRing R] [Nontrivial R] {n : ℕ}
+private theorem coeff_prod_affine_none_eq_zero {R : Type u} [CommRing R] {n : ℕ}
     (A : Matrix (Fin n) (Fin n) R) (b : Fin n → R)
     (g : Fin n → Option (Fin n)) (hnone : ∃ j : Fin n, g j = none) :
     (∏ j : Fin n, match g j with
@@ -715,11 +699,11 @@ private theorem coeff_prod_affine_none_eq_zero {R : Type u} [CommRing R] [Nontri
     dsimp only [term]
     cases g j with
     | none =>
-      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-        MvPolynomial.totalDegree_neg, MvPolynomial.totalDegree_C, le_refl]
+      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+      total_degree
     | some i =>
       simp only [Option.isSome_some, ↓reduceIte]
-      exact (totalDegree_C_mul_le _ _).trans (MvPolynomial.totalDegree_X i).le
+      total_degree
   calc
     ∑ j : Fin n, (term j).totalDegree
         ≤ ∑ j : Fin n, (if (g j).isSome then 1 else 0) :=
@@ -732,7 +716,7 @@ private theorem coeff_prod_affine_none_eq_zero {R : Type u} [CommRing R] [Nontri
 
 /-- The top multilinear coefficient `[∏_i X_i]` of `∏_j (∑_i A_{j, i} X_i - b_j)` equals
 `A.permanent`. -/
-private theorem coeff_prod_affine_eq_permanent {R : Type u} [CommRing R] [Nontrivial R] {n : ℕ}
+private theorem coeff_prod_affine_eq_permanent {R : Type u} [CommRing R] {n : ℕ}
     (A : Matrix (Fin n) (Fin n) R) (b : Fin n → R) :
     (∏ j : Fin n,
       ((∑ i : Fin n, MvPolynomial.C (A j i) * MvPolynomial.X i) -
@@ -1403,23 +1387,17 @@ private theorem degree_dysonTargetExp {n : ℕ} (a : Fin n → ℕ) :
         m * ∑ i : Fin (m + 1), a i + ∑ i : Fin (m + 1), a i := by ring
     rw [h1, Nat.add_sub_cancel]
 
-private theorem dysonForbiddenFactor_diff_coeff_zero {R : Type u} [CommRing R] [Nontrivial R]
+private theorem dysonForbiddenFactor_diff_coeff_zero {R : Type u} [CommRing R]
     {n : ℕ} (i j : Fin n) (S : Finset R) (a : ℕ) (hS : S.card = a) :
     ∀ m : Fin n →₀ ℕ, a ≤ m.degree →
       ((∏ c ∈ S, (MvPolynomial.X j - MvPolynomial.X i - MvPolynomial.C c)) -
         (MvPolynomial.X j - MvPolynomial.X i) ^ a).coeff m = 0 := by
   intro m hm
-  have hlin_deg :
-      (MvPolynomial.X j - MvPolynomial.X i : MvPolynomial (Fin n) R).totalDegree ≤ 1 :=
-    (MvPolynomial.totalDegree_sub _ _).trans
-      (max_le (MvPolynomial.totalDegree_X j).le (MvPolynomial.totalDegree_X i).le)
   rw [← hS, ← Finset.prod_const]
   refine coeff_prod_sub_prod_eq_zero S
     (fun c => MvPolynomial.X j - MvPolynomial.X i - MvPolynomial.C c)
     (fun _ => MvPolynomial.X j - MvPolynomial.X i) (fun _ => 1)
-    (fun c _ => (MvPolynomial.totalDegree_sub _ _).trans
-      (max_le hlin_deg (by rw [MvPolynomial.totalDegree_C]; exact Nat.zero_le 1)))
-    (fun _ _ => hlin_deg) (fun c _ q hq => ?_) m ?_
+    (fun _ _ => by total_degree) (fun _ _ => by total_degree) (fun c _ q hq => ?_) m ?_
   · have hsub :
         (MvPolynomial.X j - MvPolynomial.X i - MvPolynomial.C c : MvPolynomial (Fin n) R) -
           (MvPolynomial.X j - MvPolynomial.X i) = -MvPolynomial.C c := by ring
@@ -1430,7 +1408,7 @@ private theorem dysonForbiddenFactor_diff_coeff_zero {R : Type u} [CommRing R] [
   · rw [Finset.sum_const, smul_eq_mul, mul_one, hS]
     exact hm
 
-private theorem dysonForbiddenPoly_top_degree_and_coeff {R : Type u} [CommRing R] [Nontrivial R]
+private theorem dysonForbiddenPoly_top_degree_and_coeff {R : Type u} [CommRing R]
     {n : ℕ} (a : Fin n → ℕ) (B : Fin n → Fin n → Finset R)
     (hB : ∀ i j : Fin n, i ≠ j → (B i j).card = a i) :
     let P : MvPolynomial (Fin n) R :=
@@ -1444,18 +1422,14 @@ private theorem dysonForbiddenPoly_top_degree_and_coeff {R : Type u} [CommRing R
     ∏ c ∈ B i j, (MvPolynomial.X j - MvPolynomial.X i - MvPolynomial.C c)
   let G : Fin n → Fin n → MvPolynomial (Fin n) R := fun i j =>
     (MvPolynomial.X j - MvPolynomial.X i) ^ a i
-  have hlin_deg : ∀ i j : Fin n,
-      (MvPolynomial.X j - MvPolynomial.X i : MvPolynomial (Fin n) R).totalDegree ≤ 1 := fun i j =>
-    (MvPolynomial.totalDegree_sub _ _).trans
-      (max_le (MvPolynomial.totalDegree_X j).le (MvPolynomial.totalDegree_X i).le)
-  have hF_deg : ∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (F i j).totalDegree ≤ a i := fun i j hj =>
-    (MvPolynomial.totalDegree_finsetProd _ _).trans <|
-      (Finset.sum_le_sum fun c _ => (MvPolynomial.totalDegree_sub _ _).trans
-        (max_le (hlin_deg i j) (by rw [MvPolynomial.totalDegree_C]; exact Nat.zero_le 1))).trans_eq
-      <| by rw [Finset.sum_const, smul_eq_mul, mul_one, hB i j (Finset.ne_of_mem_erase hj).symm]
-  have hG_deg : ∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (G i j).totalDegree ≤ a i := fun i j _ =>
-    (MvPolynomial.totalDegree_pow _ _).trans
-      ((Nat.mul_le_mul_left (a i) (hlin_deg i j)).trans (by simp only [mul_one, le_refl]))
+  have hF_deg : ∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (F i j).totalDegree ≤ a i :=
+    fun i j hj => by
+      dsimp only [F]
+      total_degree
+      rw [hB i j (Finset.ne_of_mem_erase hj).symm]
+  have hG_deg : ∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (G i j).totalDegree ≤ a i := fun i j _ => by
+    dsimp only [G]
+    total_degree
   have hinner_deg : ∀ (H : Fin n → Fin n → MvPolynomial (Fin n) R),
       (∀ i : Fin n, ∀ j ∈ Finset.univ.erase i, (H i j).totalDegree ≤ a i) →
       ∀ i : Fin n, (∏ j ∈ Finset.univ.erase i, H i j).totalDegree ≤ (n - 1) * a i :=
@@ -1728,22 +1702,12 @@ private noncomputable def afkElemSymPoly {m p : ℕ} (I : Finset (Fin m)) (r : �
     MvPolynomial (Fin m) (ZMod p) :=
   ∑ T ∈ I.powersetCard (p ^ r), ∏ i ∈ T, (MvPolynomial.X i) ^ (p - 1)
 
-private theorem afkElemSymPoly_totalDegree_le {m p : ℕ} (hp : p.Prime)
+private theorem afkElemSymPoly_totalDegree_le {m p : ℕ}
     (I : Finset (Fin m)) (r : ℕ) :
     (afkElemSymPoly (p := p) I r).totalDegree ≤ (p - 1) * p ^ r := by
-  have : Fact p.Prime := ⟨hp⟩
-  refine MvPolynomial.totalDegree_finsetSum_le fun T hT => ?_
-  have hTcard : T.card = p ^ r := (Finset.mem_powersetCard.mp hT).right
-  refine (MvPolynomial.totalDegree_finsetProd _ _).trans ?_
-  calc
-    ∑ i ∈ T, ((MvPolynomial.X i : MvPolynomial (Fin m) (ZMod p)) ^ (p - 1)).totalDegree
-        ≤ ∑ _i ∈ T, (p - 1) := by
-          refine Finset.sum_le_sum fun i _ => ?_
-          exact (MvPolynomial.totalDegree_pow _ _).trans
-            ((Nat.mul_le_mul_left (p - 1) (MvPolynomial.totalDegree_X i).le).trans
-              (by simp only [mul_one, le_refl]))
-    _ = T.card * (p - 1) := by rw [Finset.sum_const, smul_eq_mul]
-    _ = (p - 1) * p ^ r := by rw [hTcard, mul_comm]
+  dsimp only [afkElemSymPoly]
+  total_degree
+  rw [(Finset.mem_powersetCard.mp ‹_›).2, mul_comm]
 
 private theorem afkElemSymPoly_eval_eq_choose {m p : ℕ} (hp : p.Prime)
     (I : Finset (Fin m)) (r : ℕ) (x : Fin m → ZMod p) :
@@ -1785,7 +1749,7 @@ private theorem afkPoly_sum_totalDegree_le {m N p k : ℕ} (hp : p.Prime)
         (afkElemSymPoly (p := p) (I (finProdFinEquiv.symm u).fst)
           (finProdFinEquiv.symm u).snd.val).totalDegree
         ≤ ∑ u : Fin (N * k), (p - 1) * p ^ (finProdFinEquiv.symm u).snd.val :=
-          Finset.sum_le_sum fun u _ => afkElemSymPoly_totalDegree_le hp _ _
+          Finset.sum_le_sum fun u _ => afkElemSymPoly_totalDegree_le _ _
     _ = ∑ pair : Fin N × Fin k, (p - 1) * p ^ pair.snd.val :=
           Fintype.sum_equiv finProdFinEquiv.symm _ _ fun _ => rfl
     _ = ∑ _iv : Fin N, ∑ r : Fin k, (p - 1) * p ^ r.val := Fintype.sum_prod_type _

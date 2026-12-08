@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.Space
 
 /-!
 # Logspace-reduction closure of `CL`, `NL ⊆ CL`, and `coNL ⊆ CL`
@@ -342,11 +343,13 @@ private def reduceStepMachine (dF dB : Desc) (pB : Polynomial ℕ) :
   init := ⟨false, 0, 1, 0, 1, init dB, init dF, 1, 0, 0, none⟩
   step := reduceStep dF dB pB
 
+@[local fun_prop]
 private theorem unaryToNat_inSpace :
     ComputableInSpace (fun n : ℕ => n) encUnary encNat fun n => (encUnary n).length :=
   (ComputableInSpace.of_inO ComputableInO.unaryToNat).mono_le fun n => by
     simp [encUnary_apply]
 
+@[local fun_prop]
 private theorem budget_stepWith {d : Desc}
     {cfg : StepInput ReduceSimState → SCfg} {sym : StepInput ReduceSimState → Option ℕ}
     (hcfg : ComputableInSpace cfg (encStepInput eReduceState) eCfg
@@ -363,6 +366,7 @@ private theorem budget_stepWith {d : Desc}
     (ComputableInSpace.budget_prod
       (ComputableInSpace.budget_prod (ComputableInSpace.budget_const d) hcfg) hsym)
 
+@[local fun_prop]
 private theorem scfg_state_inSpace {f : StepInput ReduceSimState → SCfg}
     (hf : ComputableInSpace f (encStepInput eReduceState) eCfg
       fun x => (encStepInput eReduceState x).length) :
@@ -371,6 +375,7 @@ private theorem scfg_state_inSpace {f : StepInput ReduceSimState → SCfg}
   ComputableInSpace.budget_comp_linear (encB := eCfg) (f := f) (g := SCfg.state)
     (ComputableInSpace.of_inO state_inO) hf
 
+@[local fun_prop]
 private theorem scfg_inputPos_inSpace {f : StepInput ReduceSimState → SCfg}
     (hf : ComputableInSpace f (encStepInput eReduceState) eCfg
       fun x => (encStepInput eReduceState x).length) :
@@ -383,172 +388,35 @@ private theorem scfg_inputPos_inSpace {f : StepInput ReduceSimState → SCfg}
     hf.of_enc_eq fun x => by simp [eCfg_apply]
   exact ComputableInSpace.fst' (ComputableInSpace.snd' h1)
 
+attribute [local fun_prop] budget_polyEval computableInSpace_stepAction_cont_const
+
 private theorem stepPhase0_inSpace (dF : Desc) (pB : Polynomial ℕ) :
     ComputableInSpace (stepPhase0 dF pB) (encStepInput eReduceState)
       (encStepAction eReduceState) fun x => (encStepInput eReduceState x).length := by
   have hst := computableInSpace_stepInput_state eReduceState
   have hin := computableInSpace_stepInput_inSym eReduceState
-  have hph := eReduceState_phase_budget hst
-  have hyLen := eReduceState_yLen_budget hst
-  have hyPos := eReduceState_yPos_budget hst
-  have hcY := eReduceState_cY_budget hst
-  have hcatP1 := eReduceState_catPosP1_budget hst
-  have hcfgB := eReduceState_cfgB_budget hst
-  have hcfgF := eReduceState_cfgF_budget hst
-  have hinOff := eReduceState_inOff_budget hst
-  have hcur := eReduceState_cur_budget hst
-  have hcount := eReduceState_count_budget hst
-  have houtBit := eReduceState_outBit_budget hst
-  have hfPos := scfg_inputPos_inSpace hcfgF
-  have hres := budget_stepWith (d := dF) hcfgF
-    (ComputableInSpace.budget_finite unaryOptMap hin)
-  have hres1 := ComputableInSpace.fst' hres
-  have hres2 := ComputableInSpace.snd' hres
-  have hbr0 := computableInSpace_stepAction_cont_const eReduceState
-    (eReduceState_mk_budget
-      (ComputableInSpace.budget_const true) hyLen (ComputableInSpace.budget_const 1)
-      (budget_polyEval pB hyLen) hcatP1 hcfgB (ComputableInSpace.budget_const (init dF))
-      hinOff (ComputableInSpace.budget_const 0) (ComputableInSpace.budget_const 1) houtBit)
-    .stay false .stay
-  have hbr1 := computableInSpace_stepAction_cont_const eReduceState
-    (eReduceState_mk_budget
-      hph hyLen hyPos hcY hcatP1 hcfgB hcfgF
-      (ComputableInSpace.budget_natSucc hinOff) hcur hcount houtBit)
-    .right false .stay
-  have hbr2 := computableInSpace_stepAction_cont_const eReduceState
-    (eReduceState_mk_budget
-      hph hyLen hyPos hcY hcatP1 hcfgB hcfgF
-      (ComputableInSpace.budget_natPred hinOff) hcur hcount houtBit)
-    .left false .stay
-  have hyLen' := ComputableInSpace.budget_ite (ComputableInSpace.budget_optionIsSome hres2)
-    (ComputableInSpace.budget_natSucc hyLen) hyLen
-  have hbr3 := computableInSpace_stepAction_cont_const eReduceState
-    (eReduceState_mk_budget
-      hph hyLen' hyPos hcY hcatP1 hcfgB hres1 hinOff hcur hcount houtBit)
-    .stay false .stay
-  exact (ComputableInSpace.budget_ite
-    (ComputableInSpace.budget_ite (ComputableInSpace.budget_optionIsSome (scfg_state_inSpace hcfgF))
-      (ComputableInSpace.budget_const false) (ComputableInSpace.budget_const true))
-    hbr0
-    (ComputableInSpace.budget_ite (ComputableInSpace.budget_natLt hinOff hfPos) hbr1
-      (ComputableInSpace.budget_ite (ComputableInSpace.budget_natLt hfPos hinOff)
-        hbr2 hbr3))).of_enc_eq fun x => by
-    simp only [stepPhase0]
-    cases x.state.cfgF.state <;> simp
+  space [stepPhase0]
 
 private theorem stepRecomputeF_inSpace (dF : Desc) :
     ComputableInSpace (stepRecomputeF dF) (encStepInput eReduceState)
       (encStepAction eReduceState) fun x => (encStepInput eReduceState x).length := by
   have hst := computableInSpace_stepInput_state eReduceState
   have hin := computableInSpace_stepInput_inSym eReduceState
-  have hph := eReduceState_phase_budget hst
-  have hyLen := eReduceState_yLen_budget hst
-  have hyPos := eReduceState_yPos_budget hst
-  have hcY := eReduceState_cY_budget hst
-  have hcatP1 := eReduceState_catPosP1_budget hst
-  have hcfgB := eReduceState_cfgB_budget hst
-  have hcfgF := eReduceState_cfgF_budget hst
-  have hinOff := eReduceState_inOff_budget hst
-  have hcur := eReduceState_cur_budget hst
-  have hcount := eReduceState_count_budget hst
-  have houtBit := eReduceState_outBit_budget hst
-  have hfPos := scfg_inputPos_inSpace hcfgF
-  have hres := budget_stepWith (d := dF) hcfgF
-    (ComputableInSpace.budget_finite unaryOptMap hin)
-  have hres1 := ComputableInSpace.fst' hres
-  have hres2 := ComputableInSpace.snd' hres
-  have hEmitSome := ComputableInSpace.budget_optionIsSome hres2
-  have hEmitNat := ComputableInSpace.budget_comp_linear unaryToNat_inSpace
-    (ComputableInSpace.budget_optionGetD 0 hres2)
-  have hcount' := ComputableInSpace.budget_ite hEmitSome
-    (ComputableInSpace.budget_natPred hcount) hcount
-  have hcur' := ComputableInSpace.budget_ite
-    (ComputableInSpace.budget_boolAnd hEmitSome
-      (ComputableInSpace.budget_natEq hcount (ComputableInSpace.budget_const 1)))
-    (ComputableInSpace.budget_natAdd hcur hEmitNat) hcur
-  have hbr1 := computableInSpace_stepAction_cont_const eReduceState
-    (eReduceState_mk_budget
-      hph hyLen hyPos hcY hcatP1 hcfgB hcfgF
-      (ComputableInSpace.budget_natSucc hinOff) hcur hcount houtBit)
-    .right false .stay
-  have hbr2 := computableInSpace_stepAction_cont_const eReduceState
-    (eReduceState_mk_budget
-      hph hyLen hyPos hcY hcatP1 hcfgB hcfgF
-      (ComputableInSpace.budget_natPred hinOff) hcur hcount houtBit)
-    .left false .stay
-  have hbr3 := computableInSpace_stepAction_cont_const eReduceState
-    (eReduceState_mk_budget
-      hph hyLen hyPos hcY hcatP1 hcfgB hres1 hinOff hcur' hcount' houtBit)
-    .stay false .stay
-  exact (ComputableInSpace.budget_ite (ComputableInSpace.budget_natLt hinOff hfPos) hbr1
-    (ComputableInSpace.budget_ite (ComputableInSpace.budget_natLt hfPos hinOff)
-      hbr2 hbr3)).of_enc_eq fun x => by
-    simp only [stepRecomputeF, decide_eq_true_eq]
-
-private theorem stepSimB_inSymB_inSpace :
-    ComputableInSpace
+  have hEmitNat : ComputableInSpace
       (fun x : StepInput ReduceSimState =>
-        if x.state.yPos = 0 || decide (x.state.count ≠ 0) then none
-        else some (decide (x.state.cur ≠ 0)))
-      (encStepInput eReduceState) (encOption encBool)
-      fun x => (encStepInput eReduceState x).length := by
-  have hst := computableInSpace_stepInput_state eReduceState
-  have hyPos := eReduceState_yPos_budget hst
-  have hcur := eReduceState_cur_budget hst
-  have hcount := eReduceState_count_budget hst
-  have hinSymCond := ComputableInSpace.budget_boolOr (ComputableInSpace.budget_natIsZero hyPos)
-    (ComputableInSpace.budget_ite (ComputableInSpace.budget_natIsZero hcount)
-      (ComputableInSpace.budget_const false) (ComputableInSpace.budget_const true))
-  refine (ComputableInSpace.budget_ite (encB := encOption encBool) hinSymCond
-    (ComputableInSpace.budget_const (encB := encOption encBool) (none : Option Bool))
-    (ComputableInSpace.budget_optionSome
-      (ComputableInSpace.budget_ite (encB := encBool) (ComputableInSpace.budget_natIsZero hcur)
-        (ComputableInSpace.budget_const (encB := encBool) false)
-        (ComputableInSpace.budget_const (encB := encBool) true)))).of_enc_eq fun x => ?_
-  congr 1
-  by_cases h1 : x.state.yPos = 0 <;> by_cases h2 : x.state.count = 0 <;>
-    by_cases h3 : x.state.cur = 0 <;> simp [h1, h2, h3]
-
-private theorem stepSimB_inBounds_inSpace :
-    ComputableInSpace
-      (fun x : StepInput ReduceSimState =>
-        decide (1 ≤ x.state.catPosP1) && decide (x.state.catPosP1 ≤ x.state.cY))
-      (encStepInput eReduceState) encBool
-      fun x => (encStepInput eReduceState x).length := by
-  have hst := computableInSpace_stepInput_state eReduceState
-  have hcY := eReduceState_cY_budget hst
-  have hcatP1 := eReduceState_catPosP1_budget hst
-  refine (ComputableInSpace.budget_boolAnd
-    (ComputableInSpace.budget_natLt (ComputableInSpace.budget_const 0) hcatP1)
-    (ComputableInSpace.budget_ite (ComputableInSpace.budget_natLt hcY hcatP1)
-      (ComputableInSpace.budget_const false)
-      (ComputableInSpace.budget_const true))).of_enc_eq fun x => ?_
-  congr 1
-  by_cases h1 : 1 ≤ x.state.catPosP1 <;> by_cases h2 : x.state.catPosP1 ≤ x.state.cY
-  · have h1' : 0 < x.state.catPosP1 := by omega
-    have h2' : ¬ x.state.cY < x.state.catPosP1 := by omega
-    simp [h1, h2, h1', h2']
-  · have h1' : 0 < x.state.catPosP1 := by omega
-    have h2' : x.state.cY < x.state.catPosP1 := by omega
-    simp [h1, h2, h1', h2']
-  · have h1' : ¬ 0 < x.state.catPosP1 := by omega
-    simp [h1, h1']
-  · have h1' : ¬ 0 < x.state.catPosP1 := by omega
-    simp [h1, h1']
+        (stepWith dF x.state.cfgF (unaryOptMap x.inSym)).2.getD 0)
+      (encStepInput eReduceState) encNat fun x => (encStepInput eReduceState x).length :=
+    ComputableInSpace.budget_comp_linear unaryToNat_inSpace (by space)
+  space [stepRecomputeF]
 
 private theorem stepSimB_codeOptBool_inSpace {f : StepInput ReduceSimState → ℕ}
     (hf : ComputableInSpace f (encStepInput eReduceState) encNat
       fun x => (encStepInput eReduceState x).length) :
     ComputableInSpace (fun x => codeOptBool (f x)) (encStepInput eReduceState)
       (encOption encBool) fun x => (encStepInput eReduceState x).length :=
-  (ComputableInSpace.budget_ite (encB := encOption encBool)
-    (ComputableInSpace.budget_natIsZero hf)
-    (ComputableInSpace.budget_const (encB := encOption encBool) (none : Option Bool))
-    (ComputableInSpace.budget_optionSome
-      (ComputableInSpace.budget_ite (encB := encBool)
-        (ComputableInSpace.budget_natEq hf (ComputableInSpace.budget_const 1))
-        (ComputableInSpace.budget_const (encB := encBool) false)
-        (ComputableInSpace.budget_const (encB := encBool) true)))).of_enc_eq fun x => by
+  (by space : ComputableInSpace (fun x => if f x = 0 then (none : Option Bool)
+      else some (if f x = 1 then false else true)) (encStepInput eReduceState)
+      (encOption encBool) _).of_enc_eq fun x => by
     congr 1
     rcases f x with _ | _ | k <;> rfl
 
@@ -557,13 +425,8 @@ private theorem stepSimB_dirBit0_inSpace {f : StepInput ReduceSimState → ℕ}
       fun x => (encStepInput eReduceState x).length) :
     ComputableInSpace (fun x => (codeToStepDir (f x)).bit0) (encStepInput eReduceState) encBool
       fun x => (encStepInput eReduceState x).length :=
-  (ComputableInSpace.budget_ite (encB := encBool)
-    (ComputableInSpace.budget_natIsZero hf)
-    (ComputableInSpace.budget_const (encB := encBool) false)
-    (ComputableInSpace.budget_ite (encB := encBool)
-      (ComputableInSpace.budget_natEq hf (ComputableInSpace.budget_const 1))
-      (ComputableInSpace.budget_const (encB := encBool) false)
-      (ComputableInSpace.budget_const (encB := encBool) true))).of_enc_eq fun x => by
+  (by space : ComputableInSpace (fun x => if f x = 0 then false else if f x = 1 then false
+      else true) (encStepInput eReduceState) encBool _).of_enc_eq fun x => by
     congr 1
     rcases f x with _ | _ | k <;> rfl
 
@@ -579,97 +442,66 @@ private theorem stepSimB_inSpace (dF dB : Desc) :
   let codeFn : StepInput ReduceSimState → ℕ := fun x => (resBFn x).2.getD 0
   have hst := computableInSpace_stepInput_state eReduceState
   have hcat := computableInSpace_stepInput_catSym eReduceState
-  have hph := eReduceState_phase_budget hst
-  have hyLen := eReduceState_yLen_budget hst
-  have hyPos := eReduceState_yPos_budget hst
-  have hcY := eReduceState_cY_budget hst
-  have hcatP1 := eReduceState_catPosP1_budget hst
-  have hcfgB := eReduceState_cfgB_budget hst
-  have hinOff := eReduceState_inOff_budget hst
-  have houtBit := eReduceState_outBit_budget hst
-  have hIn9 := ComputableInSpace.budget_finite (encC := eSym) encodeIn9FinSym
-    (ComputableInSpace.budget_prod stepSimB_inSymB_inSpace
-      (ComputableInSpace.budget_prod hcat stepSimB_inBounds_inSpace))
+  have hinSymB : ComputableInSpace inSymBFn (encStepInput eReduceState) (encOption encBool)
+      fun x => (encStepInput eReduceState x).length := by space [inSymBFn]
+  have hinBounds : ComputableInSpace inBoundsFn (encStepInput eReduceState) encBool
+      fun x => (encStepInput eReduceState x).length := by space [inBoundsFn]
+  have hIn9 : ComputableInSpace (fun x => encodeIn9FinSym (inSymBFn x, x.catSym, inBoundsFn x))
+      (encStepInput eReduceState) eSym fun x => (encStepInput eReduceState x).length :=
+    ComputableInSpace.budget_finite (encC := eSym) encodeIn9FinSym (by space)
   have hresB : ComputableInSpace resBFn (encStepInput eReduceState) (encProd eCfg eSym)
       fun x => (encStepInput eReduceState x).length :=
-    budget_stepWith (d := dB) hcfgB hIn9
-  have hresB1 := ComputableInSpace.fst' hresB
+    budget_stepWith (d := dB) (by space) hIn9
   have hcode : ComputableInSpace codeFn (encStepInput eReduceState) encNat
       fun x => (encStepInput eReduceState x).length :=
     ComputableInSpace.budget_comp_linear unaryToNat_inSpace
       (ComputableInSpace.budget_optionGetD 0 (ComputableInSpace.snd' hresB))
-  have hidCode := ComputableInSpace.budget_natMod hcode (ComputableInSpace.budget_const 3)
-  have hcdCode := ComputableInSpace.budget_natMod
-    (ComputableInSpace.budget_natDiv hcode (ComputableInSpace.budget_const 3))
-    (ComputableInSpace.budget_const 3)
-  have hrawFlip := ComputableInSpace.budget_natEq
-    (ComputableInSpace.budget_natMod
-      (ComputableInSpace.budget_natDiv hcode (ComputableInSpace.budget_const 9))
-      (ComputableInSpace.budget_const 2))
-    (ComputableInSpace.budget_const 1)
-  have hrealFlip := ComputableInSpace.budget_boolAnd hrawFlip stepSimB_inBounds_inSpace
-  have houtB := stepSimB_codeOptBool_inSpace
-    (ComputableInSpace.budget_natDiv hcode (ComputableInSpace.budget_const 18))
-  have houtBit' := ComputableInSpace.budget_ite
-    (ComputableInSpace.budget_optionIsSome houtB) houtB houtBit
+  have hcdCode : ComputableInSpace (fun x => (codeFn x / 3) % 3) (encStepInput eReduceState) encNat
+      fun x => (encStepInput eReduceState x).length := by space
+  have houtB := stepSimB_codeOptBool_inSpace (by space : ComputableInSpace (fun x => codeFn x / 18)
+      (encStepInput eReduceState) encNat fun x => (encStepInput eReduceState x).length)
   have hyPos' : ComputableInSpace
       (fun x => moveInPos x.state.yLen x.state.yPos (codeToStepDir (codeFn x % 3)))
       (encStepInput eReduceState) encNat fun x => (encStepInput eReduceState x).length :=
-    (ComputableInSpace.budget_ite (ComputableInSpace.budget_natIsZero hidCode)
-      (ComputableInSpace.budget_natPred hyPos)
-      (ComputableInSpace.budget_ite
-        (ComputableInSpace.budget_natEq hidCode (ComputableInSpace.budget_const 1))
-        hyPos
-        (ComputableInSpace.budget_natMin (ComputableInSpace.budget_natSucc hyPos)
-          (ComputableInSpace.budget_natSucc hyLen)))).of_enc_eq fun x => by
+    (by space : ComputableInSpace (fun x =>
+      if codeFn x % 3 = 0 then x.state.yPos - 1
+      else if codeFn x % 3 = 1 then x.state.yPos
+      else min (x.state.yPos + 1) (x.state.yLen + 1)) (encStepInput eReduceState) encNat
+      _).of_enc_eq fun x => by
       congr 1
       rcases codeFn x % 3 with _ | _ | k <;> rfl
   have hcatP1' : ComputableInSpace
       (fun x => moveCatPos x.state.catPosP1 (codeToStepDir ((codeFn x / 3) % 3)))
       (encStepInput eReduceState) encNat fun x => (encStepInput eReduceState x).length :=
-    (ComputableInSpace.budget_ite (ComputableInSpace.budget_natIsZero hcdCode)
-      (ComputableInSpace.budget_natPred hcatP1)
-      (ComputableInSpace.budget_ite
-        (ComputableInSpace.budget_natEq hcdCode (ComputableInSpace.budget_const 1))
-        hcatP1 (ComputableInSpace.budget_natSucc hcatP1))).of_enc_eq fun x => by
+    (by space : ComputableInSpace (fun x =>
+      if (codeFn x / 3) % 3 = 0 then x.state.catPosP1 - 1
+      else if (codeFn x / 3) % 3 = 1 then x.state.catPosP1
+      else x.state.catPosP1 + 1) (encStepInput eReduceState) encNat _).of_enc_eq fun x => by
       congr 1
       rcases (codeFn x / 3) % 3 with _ | _ | k <;> rfl
-  have hnextSt := eReduceState_mk_budget
-    hph hyLen hyPos' hcY hcatP1' hresB1 (ComputableInSpace.budget_const (init dF))
-    hinOff (ComputableInSpace.budget_const 0) hyPos' houtBit'
   have hcdBit1 : ComputableInSpace (fun x => (codeToStepDir ((codeFn x / 3) % 3)).bit1)
       (encStepInput eReduceState) encBool fun x => (encStepInput eReduceState x).length :=
     (ComputableInSpace.budget_natIsZero hcdCode).of_enc_eq fun x => by
       congr 1
       rcases (codeFn x / 3) % 3 with _ | _ | k <;> rfl
-  exact (computableInSpace_stepAction_cont eReduceState hnextSt (idir := fun _ => .stay)
-    (ComputableInSpace.budget_const false) (ComputableInSpace.budget_const false)
-    hrealFlip (stepSimB_dirBit0_inSpace hcdCode) hcdBit1).of_enc_eq fun _ => rfl
+  have hrealFlip : ComputableInSpace
+      (fun x : StepInput ReduceSimState => decide ((codeFn x / 9) % 2 = 1) && inBoundsFn x)
+      (encStepInput eReduceState) encBool fun x => (encStepInput eReduceState x).length := by space
+  exact (computableInSpace_stepAction_cont eReduceState (by space) (idir := fun _ => .stay)
+    (ComputableInSpace.budget_const false) (ComputableInSpace.budget_const false) hrealFlip
+    (stepSimB_dirBit0_inSpace hcdCode) hcdBit1).of_enc_eq fun _ => rfl
 
 private theorem reduceStep_inSpace (dF dB : Desc) (pB : Polynomial ℕ) :
     ComputableInSpace (reduceStep dF dB pB) (encStepInput eReduceState)
       (encStepAction eReduceState) fun x => (encStepInput eReduceState x).length := by
   have hst := computableInSpace_stepInput_state eReduceState
-  have hph := eReduceState_phase_budget hst
-  have hcfgB := eReduceState_cfgB_budget hst
-  have hcfgF := eReduceState_cfgF_budget hst
-  have houtBit := eReduceState_outBit_budget hst
-  have hbNone : ComputableInSpace (fun x : StepInput ReduceSimState => x.state.cfgB.state.isNone)
-      (encStepInput eReduceState) encBool fun x => (encStepInput eReduceState x).length :=
-    (ComputableInSpace.budget_ite (ComputableInSpace.budget_optionIsSome (scfg_state_inSpace hcfgB))
-      (ComputableInSpace.budget_const false)
-      (ComputableInSpace.budget_const true)).of_enc_eq fun x => by
-      cases x.state.cfgB.state <;> rfl
-  have hfSome : ComputableInSpace (fun x : StepInput ReduceSimState => x.state.cfgF.state.isSome)
-      (encStepInput eReduceState) encBool fun x => (encStepInput eReduceState x).length :=
-    ComputableInSpace.budget_optionIsSome (scfg_state_inSpace hcfgF)
-  have hhalt := computableInSpace_stepAction_halt eReduceState
-    (ComputableInSpace.budget_optionGetD false houtBit)
-  exact ComputableInSpace.budget_ite hph
-    (ComputableInSpace.budget_ite hbNone hhalt
-      (ComputableInSpace.budget_ite hfSome (stepRecomputeF_inSpace dF)
-        (stepSimB_inSpace dF dB)))
-    (stepPhase0_inSpace dF pB)
+  have := computableInSpace_stepAction_halt eReduceState
+    (by space : ComputableInSpace (fun x : StepInput ReduceSimState => x.state.outBit.getD false)
+      (encStepInput eReduceState) encBool _)
+  have := stepRecomputeF_inSpace dF
+  have := stepSimB_inSpace dF dB
+  have := stepPhase0_inSpace dF pB
+  space [reduceStep]
 
 /-! ### Simulation correctness and space bounds -/
 

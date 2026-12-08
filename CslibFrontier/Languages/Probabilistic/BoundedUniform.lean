@@ -18,6 +18,7 @@ import Mathlib.Data.Fintype.Fin
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinIndex
 
 /-!
@@ -243,9 +244,8 @@ theorem eval_sampleUniformInterval_some_toReal {bound : ℕ} (hbound : 0 < bound
       if value < bound then (1 - (intervalFailure bound : ℝ) ^ attempts) / bound else 0 := by
   rw [eval_sampleUniformInterval_some]
   by_cases hv : value < bound
-  · simp only [hv, ↓reduceIte, ENNReal.toReal_div, ENNReal.toReal_natCast]
-    rw [ENNReal.toReal_sum (fun _ _ => ENNReal.pow_ne_top ENNReal.coe_ne_top)]
-    simp only [ENNReal.toReal_pow, ENNReal.coe_toReal]
+  · simp only [hv, ↓reduceIte]
+    ennreal_to_real
     have hD : (dyadicSize bound : ℝ) ≠ 0 := by exact_mod_cast (dyadicSize_pos bound).ne'
     have hb : (bound : ℝ) ≠ 0 := by exact_mod_cast hbound.ne'
     have hrel : (1 - (intervalFailure bound : ℝ)) * dyadicSize bound = bound := by
@@ -413,10 +413,9 @@ theorem eval_sampleUniformInterval_some_eq (bound attempts value : ℕ) [NeZero 
     ProbComp.eval (sampleUniformInterval bound attempts) (some value) =
       (intervalSuccess bound attempts : ℝ≥0∞) *
         ((PMF.uniformOfFintype (Fin bound)).map Fin.val) value := by
-  apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _)
-    (ENNReal.mul_ne_top ENNReal.coe_ne_top (PMF.apply_ne_top _ _))).mp
+  ennreal_to_real
   rw [eval_sampleUniformInterval_some_toReal (Nat.pos_of_ne_zero (NeZero.ne bound)),
-    ENNReal.toReal_mul, ENNReal.coe_toReal, intervalSuccess_coe, uniformFin_nat_apply]
+    intervalSuccess_coe, uniformFin_nat_apply]
   by_cases hv : value < bound <;> simp [hv, div_eq_mul_inv]
 
 private theorem optional_map_density {α β : Type} (μ : PMF (Option α)) (ν : PMF α)
@@ -545,8 +544,8 @@ theorem eval_sampleIntegerBox_some_toReal (radius dimension attempts : ℕ) (out
     (ProbComp.eval (sampleIntegerBox radius dimension attempts) (some out)).toReal =
       (1 - (intervalFailure (2 * radius + 1) : ℝ) ^ attempts) ^ dimension *
         (integerBoxLaw radius dimension out).toReal := by
-  rw [eval_sampleIntegerBox_some, ENNReal.toReal_mul, ENNReal.toReal_pow,
-    ENNReal.coe_toReal, intervalSuccess_coe]
+  rw [eval_sampleIntegerBox_some, ← intervalSuccess_coe]
+  ennreal_to_real
 
 /-- The exact total box exhaustion probability. Failure is present in the joint law, rather
 than discarded by conditioning. -/
@@ -557,9 +556,8 @@ theorem eval_sampleIntegerBox_none (radius dimension attempts : ℕ) :
   rw [tsum_option_eq] at h
   simp_rw [eval_sampleIntegerBox_some] at h
   rw [ENNReal.tsum_mul_left, (integerBoxLaw radius dimension).tsum_coe, mul_one] at h
-  have hreal := congrArg ENNReal.toReal h
-  rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) (ENNReal.pow_ne_top ENNReal.coe_ne_top),
-    ENNReal.toReal_one, ENNReal.toReal_pow, ENNReal.coe_toReal, intervalSuccess_coe] at hreal
+  ennreal_to_real at h
+  rw [intervalSuccess_coe] at h
   linarith
 
 /-- The unconditional failure error is at most the dimension times the per-coordinate dyadic
@@ -593,9 +591,8 @@ theorem sampleIntegerBox_conditional (radius dimension attempts : ℕ) (hattempt
   have hpositive : 0 < (intervalSuccess (2 * radius + 1) attempts : ℝ) := by
     rw [intervalSuccess_coe]
     linarith
-  rw [option_success_toReal, eval_sampleIntegerBox_none, eval_sampleIntegerBox_some,
-    ENNReal.toReal_mul, ENNReal.toReal_pow, ENNReal.coe_toReal, ← intervalSuccess_coe,
-    sub_sub_cancel]
+  rw [option_success_toReal, eval_sampleIntegerBox_none, eval_sampleIntegerBox_some_toReal,
+    ← intervalSuccess_coe, sub_sub_cancel]
   exact mul_div_cancel_left₀ _ (pow_pos hpositive _).ne'
 
 private theorem optional_test {α : Type} (μ : PMF (Option α)) (ν : PMF α)
@@ -616,12 +613,11 @@ private theorem optional_test_error {α : Type} (μ : PMF (Option α)) (ν : PMF
   simp_rw [h] at htotal
   rw [ENNReal.tsum_mul_left, ν.tsum_coe, mul_one] at htotal
   have hmass : mass.toReal = 1 - (μ none).toReal := by
-    have hr := congrArg ENNReal.toReal htotal
-    rw [ENNReal.toReal_add (μ.apply_ne_top _) hmass_top, ENNReal.toReal_one] at hr
+    ennreal_to_real at htotal
     linarith
-  have hhd := congrArg ENNReal.toReal hd
-  rw [ENNReal.toReal_add (by split_ifs <;> simp [μ.apply_ne_top])
-    (ENNReal.mul_ne_top hmass_top (PMF.apply_ne_top _ _)), ENNReal.toReal_mul, hmass] at hhd
+  have : (if test none = true then μ none else 0) ≠ ⊤ := by split_ifs <;> simp [μ.apply_ne_top]
+  ennreal_to_real at hd
+  rw [hmass] at hd
   have hu0 : 0 ≤ ((ν.map (fun out => test (some out))) true).toReal := ENNReal.toReal_nonneg
   have hu1 : ((ν.map (fun out => test (some out))) true).toReal ≤ 1 :=
     PMF.toReal_apply_le_one _ true
@@ -630,8 +626,7 @@ private theorem optional_test_error {α : Type} (μ : PMF (Option α)) (ν : PMF
   have hpu1 := mul_le_of_le_one_right hf0 hu1
   rw [abs_le]
   cases htest : test none <;>
-    simp only [htest, Bool.false_eq_true, ↓reduceIte, ENNReal.toReal_zero, zero_add,
-      sub_mul, one_mul] at hhd <;>
+    simp only [htest, Bool.false_eq_true, ↓reduceIte, zero_add, sub_mul, one_mul] at hd <;>
     constructor <;> linarith
 
 /-- Any Boolean test changes acceptance probability by at most the explicit failure mass when

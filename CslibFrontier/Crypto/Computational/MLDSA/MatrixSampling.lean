@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.RejectionSampling
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Auxiliary ML-DSA matrix sampling from bounded fair coins
@@ -72,12 +73,10 @@ theorem dist_matrixTapeFair_le (s : Level) (Q attempts : ℕ) :
       (PMF.uniformOfFintype (Fin Q → PublicMatrix s)) ≤
         (Q * s.params.k * s.params.ℓ * 256 : ℕ) * (8191 / 8388608 : ℝ) ^ attempts := by
   let spec := uniformFinRejectionSpec 8380417
-  have ha := congrArg ENNReal.toReal (spec.acceptProb_add_rejectProb)
-  have hfin : spec.acceptProb ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
-  rw [ENNReal.toReal_add hfin spec.rejectProb_ne_top,
-    acceptProb_uniformFinRejectionSpec, show Nat.clog 2 8380417 = 23 by decide,
-    ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
-    ENNReal.toReal_one] at ha
+  have ha := spec.acceptProb_add_rejectProb
+  rw [acceptProb_uniformFinRejectionSpec, show Nat.clog 2 8380417 = 23 by decide] at ha
+  have := spec.rejectProb_ne_top
+  ennreal_to_real at ha
   have hr : spec.rejectProb.toReal = 8191 / 8388608 := by norm_num at ha ⊢; linarith
   have h := BlockRejectionSpec.dist_runCapped_le (singleLaw_uniformFinRejectionSpec_some 8380417)
     0 attempts

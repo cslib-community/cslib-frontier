@@ -55,16 +55,12 @@ private abbrev piLo : ℚ := 314159265358979323846 / 10 ^ 20
 private abbrev sqrtTwoPiHi : ℚ := 25066282747 / 10 ^ 10
 
 private theorem piLo_lt_pi : (piLo : ℝ) < π := by
-  have h := Real.pi_gt_d20
-  push_cast [piLo]
-  norm_num at h ⊢
-  linarith
+  unfold piLo
+  cast_linarith [Real.pi_gt_d20]
 
 private theorem two_mul_pi_le_sq_sqrtTwoPiHi : 2 * π ≤ (sqrtTwoPiHi : ℝ) ^ 2 := by
-  have h := Real.pi_lt_d20
-  push_cast [sqrtTwoPiHi]
-  norm_num at h ⊢
-  linarith
+  unfold sqrtTwoPiHi
+  cast_linarith [Real.pi_lt_d20]
 
 private def qCosPoly (x : ℚ) : ℚ :=
   1 - x ^ 2 / 2 + x ^ 4 / 24 - x ^ 6 / 720 + x ^ 8 / 40320
@@ -806,12 +802,11 @@ private theorem hyperEdgeBound_starCone_of_rat {r k : ℕ} (hr : 2 ≤ r) (hk : 
     positivity
   refine HyperEdgeBound.starCone hk ?_ ?_ ?_
   · rw [hm_eq, hQ_eq]
-    have h1 : 1 < (Q₀ : ℝ) ^ 2 * (m : ℝ) := by exact_mod_cast hcone_lo
     have hsq_pos : 0 < √(m : ℝ) := sqrt_pos.mpr hm_pos
     rw [div_lt_iff₀ hsq_pos]
     have h2 : 1 ^ 2 < ((Q₀ : ℝ) * √(m : ℝ)) ^ 2 := by
       rw [mul_pow, sq_sqrt hm_pos.le]
-      linarith [h1]
+      cast_linarith [hcone_lo]
     nlinarith [mul_pos (Rat.cast_pos.mpr hQ₀_pos) hsq_pos]
   · rw [hm_eq, hQ_eq]
     have hsm_le : √(m : ℝ) ≤ (s_hi : ℝ) := by

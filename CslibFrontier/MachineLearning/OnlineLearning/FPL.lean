@@ -12,8 +12,8 @@ public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -385,11 +385,8 @@ theorem fpl_stability_step (v : α → ι → ℝ) {ε R : ℝ} (hε : 0 ≤ ε)
         rw [sum_volume_inter_fplLeader_toReal v c₀
           (isClosed_Icc.measurableSet.diff isClosed_Icc.measurableSet)
           (ne_top_of_le_ne_top hS_fin (measure_mono Set.sdiff_subset))]
-    _ ≤ (ENNReal.ofReal (∑ i : ι, |δ i|)).toReal * R :=
-        mul_le_mul_of_nonneg_right
-          (ENNReal.toReal_mono ENNReal.ofReal_ne_top (volume_Icc_diff_shift_le δ)) hR
-    _ = (∑ i : ι, |δ i|) * R := by
-        rw [ENNReal.toReal_ofReal (sum_nonneg fun i _ => abs_nonneg _)]
+    _ ≤ (∑ i : ι, |δ i|) * R :=
+        mul_le_mul_of_nonneg_right (by ennreal_to_real using volume_Icc_diff_shift_le δ) hR
     _ = ε * R * ∑ i : ι, |ℓ t i| := by
         have hδ_sum : ∑ i : ι, |δ i| = ε * ∑ i : ι, |ℓ t i| := by
           rw [mul_sum]
