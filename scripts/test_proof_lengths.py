@@ -930,6 +930,48 @@ class ProofLengthsTests(unittest.TestCase):
             ("simp followed by ring_nf", "  simp [a]; ring_nf\n", 1),
             ("simp_custom identifier", "  simp_custom; omega\n", 1),
             ("qualified simp identifier", "  Foo.simp; omega\n", 1),
+            # Local goal-closing tactics & `wram_simp` head (PR #12495 regression).
+            ("idiomatic simp only fits", "  have h := by simp only [List.length_append]; fits\n", 0),
+            ("idiomatic simp only at hw fits", "  have h := by simp only [ppzCounterLen] at hw; fits\n", 0),
+            ("idiomatic wram_simp fits", "  refine ⟨?_, by wram_simp [hlen]; fits⟩\n", 0),
+            ("idiomatic wram_simp omega", "  have h := by wram_simp [a]; omega\n", 0),
+            ("idiomatic wram_simp disch fits", "  have h := by wram_simp (disch := omega) [a]; fits\n", 0),
+            ("wram_simp with packed disch counts inner only",
+             "  have h := by wram_simp (disch := rw [h]; omega) [a]; fits\n", 1),
+            ("idiomatic dsimp wram_omega", "  have h := by dsimp only [termBase]; wram_omega\n", 0),
+            ("idiomatic dsimp stride_omega", "  have h := by dsimp only [s]; stride_omega\n", 0),
+            ("idiomatic dsimp cast_linarith and bang",
+             "  exact ⟨by dsimp only [σ]; cast_linarith, by simp only [a]; cast_linarith! [h]⟩\n", 0),
+            ("idiomatic dsimp cast_nlinarith and linarith bang",
+             "  exact ⟨by dsimp only [t]; cast_nlinarith!, by simp only [a]; nlinarith!⟩\n", 0),
+            ("idiomatic dsimp finset_card", "  have h := by dsimp only [n]; finset_card [hdisj]\n", 0),
+            ("idiomatic dsimp enc_len", "  have h := by dsimp only [M]; enc_len\n", 0),
+            ("idiomatic simp only fin_index and circuit_bound",
+             "  exact ⟨by simp only [r]; fin_index, by dsimp only [c]; circuit_bound⟩\n", 0),
+            ("idiomatic simp only negligible and lrat_tauto",
+             "  exact ⟨by simp only [f]; negligible using hle, by simp only [p]; lrat_tauto⟩\n", 0),
+            ("idiomatic simp only decide_parse and decide_step_band",
+             "  exact ⟨by simp only [x]; decide_parse, by simp only [y]; decide_step_band⟩\n", 0),
+            ("idiomatic dsimp complexity/ppt closers",
+             "  exact ⟨by dsimp only [f]; polytime, by dsimp only [g]; logspace,\n"
+             "    by dsimp only [h]; space [enc], by dsimp only [k]; degree,\n"
+             "    by dsimp only [p]; ppt, by simp only [Fin.cons_zero]; realize_ppt⟩\n", 0),
+            # Non-terminal / partial project tactics remain counted as packed `;`.
+            ("partial update_simp still counted", "  wram_simp at ha ⊢; update_simp\n", 1),
+            ("partial ennreal_to_real still counted", "  simp only [a]; ennreal_to_real\n", 1),
+            ("partial supp_cases still counted", "  simp only [hrel] at hm; supp_cases hm\n", 1),
+            ("partial pmf_swap still counted", "  simp only [← PMF.bind_pure_comp]; pmf_swap\n", 1),
+            ("partial game_trans and peel_binds still counted",
+             "  exact ⟨by dsimp only [g]; game_trans [m], by dsimp only [c]; peel_binds α⟩\n", 2),
+            ("chained wram_simp still counts first", "  wram_simp [a]; wram_simp [b]; omega\n", 1),
+            ("unfold before wram_simp omega still counts unfold", "  unfold Fits; wram_simp; omega\n", 1),
+            ("non-simp head before fits still counted", "  rw [h]; fits\n", 1),
+            ("non-terminal closer chain still counted", "  simp only [a]; fits; exact h\n", 2),
+            ("query lrat_tauto? not treated as closer", "  simp only [a]; lrat_tauto?\n", 1),
+            ("internal wram_omega_silent not treated as closer", "  simp only [a]; wram_omega_silent\n", 1),
+            ("double bang linarith!! not treated as closer", "  simp only [a]; linarith!!\n", 1),
+            ("prefixed wram_simp_custom not treated as head", "  wram_simp_custom; omega\n", 1),
+            ("qualified wram_simp not treated as head", "  Foo.wram_simp; omega\n", 1),
         )
         for label, body, expected in cases:
             with self.subTest(case=label):
@@ -1125,7 +1167,13 @@ class ProofLengthsTests(unittest.TestCase):
                 "  have h1 := trivial\n"
                 "  have h2 := trivial\n"
                 "  simp only [h1]\n"
-                "  omega\n"
+                "  omega\n\n"
+                # Negative 4 (PR #12495 regression): upgrading `simp only [...]; omega` to
+                # `simp only [...]; fits` or `wram_simp [...]; fits` must not add packed `;`.
+                "theorem upgrade_omega_to_fits : True := by\n"
+                "  have h1 := hfit.of_le (by simp only [List.length_append]; omega)\n"
+                "  have h2 := hfit.of_le (by simp only [ppzCounterLen]; omega)\n"
+                "  exact ⟨h1, h2⟩\n"
             ),
         }
         new = {
@@ -1156,7 +1204,11 @@ class ProofLengthsTests(unittest.TestCase):
                 "theorem idiomatic_simp_closer : True := by\n"
                 "  have h1 := trivial\n"
                 "  have h2 := trivial\n"
-                "  simp only [h1]; omega\n"
+                "  simp only [h1]; omega\n\n"
+                "theorem upgrade_omega_to_fits : True := by\n"
+                "  have h1 := by simp only [List.length_append]; fits\n"
+                "  have h2 := by wram_simp [ppzCounterLen] at hw; fits\n"
+                "  exact ⟨h1, h2⟩\n"
             ),
         }
 
@@ -1211,6 +1263,7 @@ class ProofLengthsTests(unittest.TestCase):
                 self.assertNotIn("genuine_shrink_with_one_semi", out)
                 self.assertNotIn("unchanged_semi_count", out)
                 self.assertNotIn("idiomatic_simp_closer", out)
+                self.assertNotIn("upgrade_omega_to_fits", out)
                 notices = [ln for ln in out.splitlines() if ln.startswith("::notice ")]
                 self.assertEqual(len(notices), 4)
                 self.assertTrue(any(
