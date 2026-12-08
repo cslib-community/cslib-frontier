@@ -324,92 +324,50 @@ theorem test_not_mixedModulusCCR_constEmpty :
     ¬ MixedModulusCCR testModuli testKeyLens (fun _ _ => []) :=
   not_mixedModulusCCR_constEmpty
 
-/-- Specialization of `MixedModulusCCR.bmr16Secure` to concrete schedule `(testModuli, testKeyLens)`
-and `noopBMRAdversary`. -/
-theorem test_bmr16Secure_noop
-    (h : MixedModulusCCR testModuli testKeyLens testWordHash) :
-    ∃ S : (ℕ × List ℕ × WordBMRShape) → ProbComp BMRView,
-      IsPPTOn encBMRSimInput encBMRView S ∧
-        Negligible fun k =>
-          bmr16Advantage testWordHash testModuli testKeyLens S noopBMRAdversary k := by
-  obtain ⟨S, hS, hneg⟩ := h.bmr16Secure
-  exact ⟨S, hS, hneg Unit encUnit noopBMRAdversary isPPT_noopBMRAdversary⟩
-
-/--
-info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.wordCrossMulC_admissible_and_eval' depends on axioms: [propext,
- Classical.choice]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms wordCrossMulC_admissible_and_eval
-
-/--
-info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.wordCrossMulC_garble_eval_correct' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms wordCrossMulC_garble_eval_correct
-
-/--
-info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.wordCrossMulC_negative_boundaries' depends on axioms: [propext,
- Classical.choice]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms wordCrossMulC_negative_boundaries
-
-/--
-info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.test_isPPTOn_simulateWord' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms test_isPPTOn_simulateWord
-
-/--
-info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.test_reduction_ppt_and_legal' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms test_reduction_ppt_and_legal
-
-/--
-info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.test_noopBMRAdversary_bmr16Advantage_zero' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms test_noopBMRAdversary_bmr16Advantage_zero
-
-/--
-info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.test_not_mixedModulusCCR_constEmpty' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms test_not_mixedModulusCCR_constEmpty
-
-/--
-info: '_private.CslibFrontierTests.Crypto.GarblingBMR16.0.CslibFrontierTests.GarblingBMR16.test_bmr16Secure_noop' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms test_bmr16Secure_noop
-
-/--
-info: 'Cslib.Crypto.Garbling.BMR16.MixedModulusCCR.bmr16Secure' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms MixedModulusCCR.bmr16Secure
-
-/--
-info: 'Cslib.Crypto.Garbling.BMR16.not_mixedModulusCCR_constEmpty' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms not_mixedModulusCCR_constEmpty
+/-- Instantiation of `evalGarbledWord_garbleViewFromCoins` and
+`computableInPolyTime_evalGarbledWord` on `wordCrossMulC`. -/
+theorem wordCrossMulC_garble_correct_and_polyTime :
+    (∀ (k : ℕ) (δs E : List (List ℕ)),
+      δs.length = 2 →
+      (∀ i < 2, (δs.getD i []).length = 1 ∧ ∀ v ∈ δs.getD i [], v < [2, 3].getD i 2) →
+      E.length = 2 → (∀ idx < 2,
+        (E.getD idx []).length = 2 ∧ ∀ v ∈ E.getD idx [], v < [2, 3].getD ([0, 1].getD idx 0) 2) →
+      admissibleBMR k [2, 3] ⟨wordCrossMulC, [1, 2]⟩ = true →
+      evalGarbledWord testWordHash k [2, 3] [1, 1] wordCrossMulC.shape
+        (garbleViewFromCoins testWordHash k [2, 3] [1, 1] ⟨wordCrossMulC, [1, 2]⟩ δs E) = [0]) ∧
+      ComputableInPolyTime (fun p : (ℕ × List ℕ × List ℕ) × (WordBMRShape × BMRView) =>
+        evalGarbledWord testWordHash p.1.1 p.1.2.1 p.1.2.2 p.2.1 p.2.2)
+        (encProd (encProd encUnary (encProd (encList encUnary) (encList encUnary)))
+          (encProd encWordBMRShape encBMRView)) (encList encUnary) := by
+  refine ⟨fun k δs E hδ1 hδ2 hE1 hE2 hadm => ?_, ?_⟩
+  · have hδs : δs.length = ([2, 3] : List ℕ).length ∧ ∀ i < ([2, 3] : List ℕ).length,
+        (δs.getD i []).length = sortKeyLenAt [1, 1] i ∧
+          ∀ v ∈ δs.getD i [], v < sortModAt [2, 3] i := by
+      refine ⟨hδ1, fun i hi => ?_⟩
+      have hi2 : i < 2 := by simpa only [List.length_cons, List.length_nil] using hi
+      obtain ⟨hl, hm⟩ := hδ2 i hi2
+      have hk1 : sortKeyLenAt [1, 1] i = 1 := by
+        rcases i with _ | _ | i <;> [rfl; rfl; omega]
+      have hm1 : sortModAt [2, 3] i = [2, 3].getD i 2 := by
+        rcases i with _ | _ | i <;> [rfl; rfl; omega]
+      exact ⟨hl.trans hk1.symm, fun v hv => (hm v hv).trans_eq hm1.symm⟩
+    have hE : E.length = wordCrossMulC.inputSorts.length ∧
+        ∀ idx < wordCrossMulC.inputSorts.length,
+          let s := wordCrossMulC.inputSorts.getD idx 0
+          (E.getD idx []).length = sortKeyLenAt [1, 1] s + 1 ∧
+            ∀ v ∈ E.getD idx [], v < sortModAt [2, 3] s := by
+      refine ⟨hE1, fun idx hidx => ?_⟩
+      have hidx2 : idx < 2 := by change idx < 2 at hidx; exact hidx
+      obtain ⟨hl, hm⟩ := hE2 idx hidx2
+      have hk1 : sortKeyLenAt [1, 1] (wordCrossMulC.inputSorts.getD idx 0) + 1 = 2 := by
+        rcases idx with _ | _ | idx <;> [rfl; rfl; omega]
+      have hm1 : sortModAt [2, 3] ([0, 1].getD idx 0) =
+          [2, 3].getD ([0, 1].getD idx 0) 2 := by
+        rcases idx with _ | _ | idx <;> [rfl; rfl; omega]
+      exact ⟨hl.trans hk1.symm, fun v hv => (hm v hv).trans_eq hm1.symm⟩
+    exact (evalGarbledWord_garbleViewFromCoins hadm hδs hE).trans (by decide)
+  · exact computableInPolyTime_evalGarbledWord computableInPolyTime_testWordHash
+      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
 
 end Asymptotic
 

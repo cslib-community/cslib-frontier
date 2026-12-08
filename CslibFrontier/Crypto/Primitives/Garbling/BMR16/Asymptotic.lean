@@ -35,6 +35,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
@@ -43,16 +44,12 @@ import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.List.GetD
 
 /-!
 # Asymptotic mixed-modulus circular correlation robustness and BMR16 privacy
@@ -87,6 +84,8 @@ requires `(Nat.minFac (μ k i)) ^ (-ℓ k i)` to be negligible across active sor
 * `Cslib.Crypto.Garbling.BMR16.hashAt`: typed `MixedModulusHash` backed by a word hash family.
 * `Cslib.Crypto.Garbling.BMR16.bmrCodec`: canonical word codec for mixed-modulus CCR queries.
 * `Cslib.Crypto.Garbling.BMR16.MixedModulusCCR`: novel asymptotic mixed-modulus CCR assumption.
+* `Cslib.Crypto.Garbling.BMR16.garbleWord`, `.evalGarbledWord`: word-level BMR16 garbling and
+  evaluation on `WordBMRShape` / `BMRView`.
 * `Cslib.Crypto.Garbling.BMR16.simulateWord`: strict-PPT uniform word-level BMR16 simulator.
 * `Cslib.Crypto.Garbling.BMR16.bmr16Reduction`: strict oracle-PPT CCR reduction for BMR16.
 
@@ -94,15 +93,20 @@ requires `(Nat.minFac (μ k i)) ^ (-ℓ k i)` to be negligible across active sor
 
 * `Cslib.Crypto.Garbling.BMR16.MixedModulusCCR.negligible_advantage`: helper reading
   `MixedModulusCCR` at `MixedModulus.ccrAdvantage`.
+* `Cslib.Crypto.Garbling.BMR16.computableInPolyTime_evalGarbledWord`: `evalGarbledWord` is
+  computable in polynomial time.
+* `Cslib.Crypto.Garbling.BMR16.evalGarbledWord_garbleViewFromCoins`,
+  `.evalGarbledWord_of_mem_support_garbleWord`: word-level correctness on admissible challenges.
 * `Cslib.Crypto.Garbling.BMR16.isPPTOn_simulateWord`: `simulateWord` is strict-PPT.
 * `Cslib.Crypto.Garbling.BMR16.isOraclePPT_bmr16Reduction`: `bmr16Reduction` is strict oracle-PPT.
 * `Cslib.Crypto.Garbling.BMR16.isLegal_bmr16Reduction`: `bmr16Reduction` makes legal queries under
   `bmrCodec`.
-* `Cslib.Crypto.Garbling.BMR16.MixedModulusCCR.negligible_bmr16Advantage`: negligible simulation
-  advantage under `MixedModulusCCR`.
-* `Cslib.Crypto.Garbling.BMR16.MixedModulusCCR.bmr16Secure`: step toward
-  [BallMalkinRosulek2016] Theorem 1 (simulation security of word-level BMR16 under
-  `MixedModulusCCR`).
+* `Cslib.Crypto.Garbling.BMR16.MixedModulusCCR.negligible_bmr16Advantage`: intermediate
+  simulation-advantage bound under the novel `MixedModulusCCR` assumption (not
+  [BallMalkinRosulek2016] Theorem 1; part of #6068).
+* `Cslib.Crypto.Garbling.BMR16.MixedModulusCCR.bmr16Secure`: intermediate simulation-security
+  result via `simulateWord` under `MixedModulusCCR` (not [BallMalkinRosulek2016] Theorem 1; part
+  of #6068).
 * `Cslib.Crypto.Garbling.BMR16.not_mixedModulusCCR_constEmpty`: non-vacuity witness ruling out the
   constant empty hash under `MixedModulusCCR`.
 
@@ -134,22 +138,22 @@ section Words
 instance instNeZeroSortModuli (ms : List ℕ) (i : Fin ms.length) : NeZero (sortModuli ms i) :=
   ⟨by unfold sortModuli; omega⟩
 
-theorem two_le_sortModAt (ms : List ℕ) (i : ℕ) : 2 ≤ sortModAt ms i :=
+private theorem two_le_sortModAt (ms : List ℕ) (i : ℕ) : 2 ≤ sortModAt ms i :=
   le_max_left _ _
 
-theorem sortModAt_pos (ms : List ℕ) (i : ℕ) : 0 < sortModAt ms i :=
+private theorem sortModAt_pos (ms : List ℕ) (i : ℕ) : 0 < sortModAt ms i :=
   lt_of_lt_of_le (by decide) (two_le_sortModAt ms i)
 
-theorem sortModAt_ne_zero (ms : List ℕ) (i : ℕ) : sortModAt ms i ≠ 0 :=
+private theorem sortModAt_ne_zero (ms : List ℕ) (i : ℕ) : sortModAt ms i ≠ 0 :=
   (sortModAt_pos ms i).ne'
 
-theorem sortModuli_eq (ms : List ℕ) (i : Fin ms.length) :
+private theorem sortModuli_eq (ms : List ℕ) (i : Fin ms.length) :
     sortModuli ms i = sortModAt ms i.val := by
   simp only [sortModuli, sortModAt, List.getD_eq_getElem?_getD,
     List.getElem?_eq_getElem i.isLt, Option.getD_some]
   rfl
 
-theorem two_le_sortModuli (ms : List ℕ) (i : Fin ms.length) : 2 ≤ sortModuli ms i := by
+private theorem two_le_sortModuli (ms : List ℕ) (i : Fin ms.length) : 2 ≤ sortModuli ms i := by
   rw [sortModuli_eq]
   exact two_le_sortModAt ms i.val
 
@@ -160,6 +164,10 @@ theorem two_le_sortModuli (ms : List ℕ) (i : Fin ms.length) : 2 ≤ sortModuli
 /-- The key dimension of typed sort `i`. -/
 @[expose] def sortKeyLens (ks : List ℕ) {n : ℕ} (i : Fin n) : ℕ :=
   sortKeyLenAt ks i.val
+
+private theorem list_getD_mem {α : Type*} (l : List α) {i : ℕ} (hi : i < l.length) (d : α) :
+    l.getD i d ∈ l :=
+  (List.getD_eq_getElem l d hi).symm ▸ List.getElem_mem hi
 
 /-- Encode a typed label as `ℓ i + 1` natural residues `< μ i`, colour last. -/
 @[expose] def labelToWord {ms ks : List ℕ} (i : Fin ms.length)
@@ -172,18 +180,18 @@ theorem two_le_sortModuli (ms : List ℕ) (i : Fin ms.length) : 2 ≤ sortModuli
   (fun r : Fin (sortKeyLens ks i) => (w.getD r.val 0 : ZMod (sortModuli ms i)),
     (w.getD (sortKeyLens ks i) 0 : ZMod (sortModuli ms i)))
 
-theorem length_labelToWord {ms ks : List ℕ} (i : Fin ms.length)
+private theorem length_labelToWord {ms ks : List ℕ} (i : Fin ms.length)
     (L : Label (sortModuli ms) (sortKeyLens ks) i) :
     (labelToWord i L).length = sortKeyLens ks i + 1 := by
   simp [labelToWord]
 
-theorem mem_labelToWord_lt {ms ks : List ℕ} (i : Fin ms.length)
+private theorem mem_labelToWord_lt {ms ks : List ℕ} (i : Fin ms.length)
     (L : Label (sortModuli ms) (sortKeyLens ks) i) {x : ℕ} (hx : x ∈ labelToWord i L) :
     x < sortModuli ms i := by
   simp only [labelToWord, List.mem_append, List.mem_ofFn, List.mem_singleton] at hx
   rcases hx with ⟨r, rfl⟩ | rfl <;> exact ZMod.val_lt _
 
-@[simp] theorem wordToLabel_labelToWord {ms ks : List ℕ} (i : Fin ms.length)
+@[simp] private theorem wordToLabel_labelToWord {ms ks : List ℕ} (i : Fin ms.length)
     (L : Label (sortModuli ms) (sortKeyLens ks) i) :
     wordToLabel ms ks i (labelToWord i L) = L := by
   ext r
@@ -200,7 +208,7 @@ theorem mem_labelToWord_lt {ms ks : List ℕ} (i : Fin ms.length)
         sortKeyLens ks i := by simp
     simp [List.getD_eq_getElem?_getD, hlen]
 
-theorem labelToWord_wordToLabel {ms ks : List ℕ} (i : Fin ms.length) (w : List ℕ)
+private theorem labelToWord_wordToLabel {ms ks : List ℕ} (i : Fin ms.length) (w : List ℕ)
     (hlen : w.length = sortKeyLens ks i + 1)
     (hlt : ∀ x ∈ w, x < sortModuli ms i) :
     labelToWord i (wordToLabel ms ks i w) = w := by
@@ -241,46 +249,41 @@ theorem labelToWord_wordToLabel {ms ks : List ℕ} (i : Fin ms.length) (w : List
 @[expose] def smulModVec (m len c : ℕ) (a : List ℕ) : List ℕ :=
   (List.range (len + 1)).map fun r => (c * a.getD r 0) % m
 
-private theorem natCast_sub_mod {m : ℕ} [NeZero m] (a b : ℕ) :
-    (((a + (m - b % m)) % m : ℕ) : ZMod m) = (a : ZMod m) - (b : ZMod m) := by
-  have hm : b % m < m := Nat.mod_lt b (NeZero.pos m)
-  rw [ZMod.natCast_mod, Nat.cast_add]
-  have hneg : ((m - b % m : ℕ) : ZMod m) = -(b : ZMod m) := by
-    rw [eq_neg_iff_add_eq_zero, ← ZMod.natCast_mod b m, ← Nat.cast_add,
-      Nat.sub_add_cancel hm.le, ZMod.natCast_self]
-  rw [hneg, sub_eq_add_neg]
-
-@[simp] theorem wordToLabel_zeroModVec (ms ks : List ℕ) (i : Fin ms.length) :
+@[simp] private theorem wordToLabel_zeroModVec (ms ks : List ℕ) (i : Fin ms.length) :
     wordToLabel ms ks i (zeroModVec (sortKeyLens ks i)) = 0 := by
   ext r
   · simp [wordToLabel, zeroModVec, List.getD_eq_getElem?_getD]
   · simp [wordToLabel, zeroModVec, List.getD_eq_getElem?_getD]
 
-theorem wordToLabel_addModVec (ms ks : List ℕ) (i : Fin ms.length) (a b : List ℕ) :
+private theorem wordToLabel_addModVec (ms ks : List ℕ) (i : Fin ms.length) (a b : List ℕ) :
     wordToLabel ms ks i (addModVec (sortModuli ms i) (sortKeyLens ks i) a b) =
       wordToLabel ms ks i a + wordToLabel ms ks i b := by
   ext r <;> simp [wordToLabel, addModVec, List.getD_eq_getElem?_getD, ZMod.natCast_mod]
 
-theorem wordToLabel_subModVec (ms ks : List ℕ) (i : Fin ms.length) (a b : List ℕ) :
+private theorem wordToLabel_subModVec (ms ks : List ℕ) (i : Fin ms.length) (a b : List ℕ) :
     wordToLabel ms ks i (subModVec (sortModuli ms i) (sortKeyLens ks i) a b) =
       wordToLabel ms ks i a - wordToLabel ms ks i b := by
   ext r
-  · simpa [wordToLabel, subModVec, List.getD_eq_getElem?_getD, r.isLt] using
-      natCast_sub_mod (m := sortModuli ms i) (a.getD r.val 0) (b.getD r.val 0)
-  · simpa [wordToLabel, subModVec, List.getD_eq_getElem?_getD] using
-      natCast_sub_mod (m := sortModuli ms i) (a.getD (sortKeyLens ks i) 0)
+  · simpa [wordToLabel, subModVec, List.getD_eq_getElem?_getD, r.isLt,
+      Nat.add_sub_assoc (Nat.mod_lt _ (NeZero.pos (sortModuli ms i))).le] using
+      ZMod.natCast_add_sub_mod_eq_sub (sortModuli ms i) (a.getD r.val 0) (b.getD r.val 0)
+  · simpa [wordToLabel, subModVec, List.getD_eq_getElem?_getD,
+      Nat.add_sub_assoc (Nat.mod_lt _ (NeZero.pos (sortModuli ms i))).le] using
+      ZMod.natCast_add_sub_mod_eq_sub (sortModuli ms i) (a.getD (sortKeyLens ks i) 0)
         (b.getD (sortKeyLens ks i) 0)
 
-theorem wordToLabel_negModVec (ms ks : List ℕ) (i : Fin ms.length) (a : List ℕ) :
+private theorem wordToLabel_negModVec (ms ks : List ℕ) (i : Fin ms.length) (a : List ℕ) :
     wordToLabel ms ks i (negModVec (sortModuli ms i) (sortKeyLens ks i) a) =
       -wordToLabel ms ks i a := by
   ext r
   · simpa [wordToLabel, negModVec, List.getD_eq_getElem?_getD, r.isLt] using
-      natCast_sub_mod (m := sortModuli ms i) 0 (a.getD r.val 0)
+      (ZMod.natCast_mod _ (sortModuli ms i)).trans
+        (ZMod.natCast_sub_mod_eq_neg (sortModuli ms i) (a.getD r.val 0))
   · simpa [wordToLabel, negModVec, List.getD_eq_getElem?_getD] using
-      natCast_sub_mod (m := sortModuli ms i) 0 (a.getD (sortKeyLens ks i) 0)
+      (ZMod.natCast_mod _ (sortModuli ms i)).trans
+        (ZMod.natCast_sub_mod_eq_neg (sortModuli ms i) (a.getD (sortKeyLens ks i) 0))
 
-theorem wordToLabel_smulModVec (ms ks : List ℕ) (i : Fin ms.length) (c : ℕ) (a : List ℕ) :
+private theorem wordToLabel_smulModVec (ms ks : List ℕ) (i : Fin ms.length) (c : ℕ) (a : List ℕ) :
     wordToLabel ms ks i (smulModVec (sortModuli ms i) (sortKeyLens ks i) c a) =
       (c : ZMod (sortModuli ms i)) • wordToLabel ms ks i a := by
   ext r <;> simp [wordToLabel, smulModVec, List.getD_eq_getElem?_getD, ZMod.natCast_mod,
@@ -322,7 +325,7 @@ tweaks `BitString k`. -/
   fun t i X j => wordToLabel ms ks j
     (hashWordAt hash k ms ks (List.ofFn t) i.val (labelToWord i X) j.val)
 
-theorem hashAt_const_empty (k : ℕ) (ms ks : List ℕ) (t : BitString k) (i : Fin ms.length)
+private theorem hashAt_const_empty (k : ℕ) (ms ks : List ℕ) (t : BitString k) (i : Fin ms.length)
     (X : Label (sortModuli ms) (sortKeyLens ks) i) (j : Fin ms.length) :
     hashAt (fun _ _ => []) k ms ks t i X j = 0 := by
   have hrow (r : ℕ) :
@@ -436,22 +439,30 @@ private theorem decodeBMRQuery_eq_some_iff (k : ℕ) (ms ks : List ℕ) (req : U
     rw [bmrQueryPartialDecoder.decode_eq_some_iff] at hdec
     split_ifs at hvalid with hv
     have htw : q.tweak.length = k := by
-      simp only [validBMRQueryWord, Bool.and_eq_true, decide_eq_true_eq] at hv; exact hv.1.1.1.1.1.1
+      simp only [validBMRQueryWord, Bool.and_eq_true, decide_eq_true_eq] at hv
+      exact hv.1.1.1.1.1.1
     have hs : q.source < ms.length := by
-      simp only [validBMRQueryWord, Bool.and_eq_true, decide_eq_true_eq] at hv; exact hv.1.1.1.1.1.2
+      simp only [validBMRQueryWord, Bool.and_eq_true, decide_eq_true_eq] at hv
+      exact hv.1.1.1.1.1.2
     have ht : q.target < ms.length := by
-      simp only [validBMRQueryWord, Bool.and_eq_true, decide_eq_true_eq] at hv; exact hv.1.1.1.1.2
+      simp only [validBMRQueryWord, Bool.and_eq_true, decide_eq_true_eq] at hv
+      exact hv.1.1.1.1.2
     have hlen : q.label.length = sortKeyLens ks ⟨q.source, hs⟩ + 1 := by
-      simp only [validBMRQueryWord, Bool.and_eq_true, decide_eq_true_eq] at hv; exact hv.1.1.1.2
+      simp only [validBMRQueryWord, Bool.and_eq_true, decide_eq_true_eq] at hv
+      exact hv.1.1.1.2
     have hltX : ∀ v ∈ q.label, v < sortModuli ms ⟨q.source, hs⟩ := by
       simp only [validBMRQueryWord, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hv
-      intro v hmem; rw [sortModuli_eq]; exact hv.1.1.2 v hmem
+      intro v hmem
+      rw [sortModuli_eq]
+      exact hv.1.1.2 v hmem
     have hlta : q.a < sortModuli ms ⟨q.source, hs⟩ := by
       simp only [validBMRQueryWord, Bool.and_eq_true, decide_eq_true_eq] at hv
-      rw [sortModuli_eq]; exact hv.1.2
+      rw [sortModuli_eq]
+      exact hv.1.2
     have hltb : q.b < sortModuli ms ⟨q.target, ht⟩ := by
       simp only [validBMRQueryWord, Bool.and_eq_true, decide_eq_true_eq] at hv
-      rw [sortModuli_eq]; exact hv.2
+      rw [sortModuli_eq]
+      exact hv.2
     obtain ⟨rfl⟩ := Option.some.inj hvalid
     rw [Prod.mk.injEq]
     refine ⟨rfl, ?_⟩
@@ -762,14 +773,6 @@ private theorem gateOutSort_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   polytime [gateOutSort]
 
 @[local fun_prop]
-private theorem listGetD_polyTime {α γ : Type} {encA : α ↪ List Bool} {encIn : γ ↪ List Bool}
-    {list : γ → List α} {index : γ → ℕ} {fallback : α}
-    (hlist : ComputableInPolyTime list encIn (encList encA))
-    (hindex : ComputableInPolyTime index encIn encUnary) :
-    ComputableInPolyTime (fun x => (list x).getD (index x) fallback) encIn encA :=
-  ComputableInPolyTime.listGetDWithInput hlist hindex fallback
-
-@[local fun_prop]
 private theorem getElem?_getD_polyTime {α γ : Type} {encA : α ↪ List Bool} {encIn : γ ↪ List Bool}
     {list : γ → List α} {index : γ → ℕ} {fallback : α}
     (hlist : ComputableInPolyTime list encIn (encList encA))
@@ -780,11 +783,6 @@ private theorem getElem?_getD_polyTime {α γ : Type} {encA : α ↪ List Bool} 
     funext fun _ => List.getD_eq_getElem?_getD.symm
   rw [hfun]
   exact ComputableInPolyTime.listGetDWithInput hlist hindex fallback
-
-theorem list_getD_mem {α : Type} (l : List α) {i : ℕ} (hi : i < l.length) (d : α) :
-    l.getD i d ∈ l := by
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-  exact List.getElem_mem hi
 
 @[local fun_prop]
 private theorem admissibleGate_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -836,7 +834,8 @@ private theorem sortModAt_le_length_encList (ms : List ℕ) (i : ℕ) :
     sortModAt ms i ≤ 2 + (encList encUnary ms).length := by
   dsimp only [sortModAt]
   by_cases hi : i < ms.length
-  · have hmem := list_getD_mem ms hi 2
+  · have hmem : ms.getD i 2 ∈ ms :=
+      (List.getD_eq_getElem ms 2 hi).symm ▸ List.getElem_mem hi
     have hle := SizedListEncoding.length_elem_le (encA := encUnary) (encL := encList encUnary) ms
       (ms.getD i 2) hmem
     simp only [encUnary_apply, List.length_replicate] at hle
@@ -864,7 +863,7 @@ private theorem admissibleGateStep_preserve {ms inputSorts : List ℕ}
         split_ifs at hadm with hk0
         · omega
         · simp only [Bool.and_eq_true, decide_eq_true_eq] at hadm
-          exact hacc.2 _ (list_getD_mem acc.2 hadm.1 0)
+          exact hacc.2 _ ((List.getD_eq_getElem acc.2 0 hadm.1).symm ▸ List.getElem_mem hadm.1)
       · dsimp only [admissibleGate] at hadm
         split_ifs at hadm
         · simp only [Bool.and_eq_true, decide_eq_true_eq] at hadm
@@ -968,7 +967,8 @@ private theorem sumGateArgs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     have hr : (vals x).getD r 0 ≤ (encList encUnary (vals x)).length := by
       by_cases hlt : r < (vals x).length
       · have hle := SizedListEncoding.length_elem_le (encA := encUnary)
-          (encL := encList encUnary) (vals x) ((vals x).getD r 0) (list_getD_mem (vals x) hlt 0)
+          (encL := encList encUnary) (vals x) ((vals x).getD r 0)
+          ((List.getD_eq_getElem (vals x) 0 hlt).symm ▸ List.getElem_mem hlt)
         simpa only [encUnary_apply, List.length_replicate] using hle
       · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hlt),
           Option.getD_none]
@@ -1076,7 +1076,7 @@ private theorem evalCircuitState_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       · dsimp only [gateOutSort]
         split_ifs
         · by_cases ha : g.arg < st.1.length
-          · exact hms1 _ (list_getD_mem st.1 ha 0)
+          · exact hms1 _ ((List.getD_eq_getElem st.1 0 ha).symm ▸ List.getElem_mem ha)
           · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt ha),
               Option.getD_none]
             exact Nat.zero_le _
@@ -1267,34 +1267,34 @@ and `inputLabels`. -/
     coloursWord ms ks outSorts outZeros⟩
 
 /-- Approximately uniform residue `< m` sampled in `k + m` fair coin bits (`2 ≤ m`). -/
-@[expose] noncomputable def sampleRes (k m : ℕ) : ProbComp ℕ :=
+private noncomputable def sampleRes (k m : ℕ) : ProbComp ℕ :=
   (fun r => min r m) <$> ProbComp.sampleModNat (k + m) m
 
 /-- Sample one word label of modulus `m` and key dimension `len`. -/
-@[expose] noncomputable def sampleLabelWord (k m len : ℕ) : ProbComp (List ℕ) := do
+private noncomputable def sampleLabelWord (k m len : ℕ) : ProbComp (List ℕ) := do
   let key ← OracleComp.replicate len (sampleRes k m)
   let col ← sampleRes k m
   return key ++ [col]
 
 /-- Sample independent label words for all wire sorts in `sorts`. -/
-@[expose] noncomputable def sampleInputLabels (k : ℕ) (ms ks sorts : List ℕ) :
+private noncomputable def sampleInputLabels (k : ℕ) (ms ks sorts : List ℕ) :
     ProbComp (List (List ℕ)) :=
   sorts.mapM fun s => sampleLabelWord k (sortModAt ms s) (sortKeyLenAt ks s)
 
 /-- Sample offset vectors `δs` for all sorts in `ms`. -/
-@[expose] noncomputable def sampleOffsets (k : ℕ) (ms ks : List ℕ) : ProbComp (List (List ℕ)) :=
+private noncomputable def sampleOffsets (k : ℕ) (ms ks : List ℕ) : ProbComp (List (List ℕ)) :=
   (List.range ms.length).mapM fun i =>
     OracleComp.replicate (sortKeyLenAt ks i) (sampleRes k (sortModAt ms i))
 
 /-- Word-level strict-PPT garbling view sampler for challenge `ch`. -/
-@[expose] noncomputable def garbleWord (hash : List Bool → List Bool → List Bool) (k : ℕ)
+noncomputable def garbleWord (hash : List Bool → List Bool → List Bool) (k : ℕ)
     (ms ks : List ℕ) (ch : BMRChallenge) : ProbComp BMRView := do
   let δs ← sampleOffsets k ms ks
   let E ← sampleInputLabels k ms ks ch.circuit.inputSorts
   return garbleViewFromCoins hash k ms ks ch δs E
 
 /-- Sample uniform random projection tables matching a shape's `(sourceSort, targetSort)` list. -/
-@[expose] noncomputable def sampleSimTables (k : ℕ) (ms ks : List ℕ) (pairs : List (ℕ × ℕ)) :
+private noncomputable def sampleSimTables (k : ℕ) (ms ks : List ℕ) (pairs : List (ℕ × ℕ)) :
     ProbComp (List (List (List ℕ))) :=
   pairs.mapM fun p =>
     OracleComp.replicate (sortModAt ms p.1 - 1)
@@ -1302,7 +1302,7 @@ and `inputLabels`. -/
 
 /-- Uniform strict-PPT simulator reading only `(k, outVals, shape)` without projection truth
 tables. -/
-@[expose] noncomputable def simulateWord (hash : List Bool → List Bool → List Bool)
+noncomputable def simulateWord (hash : List Bool → List Bool → List Bool)
     (moduli keyLens : ℕ → List ℕ) (x : ℕ × List ℕ × WordBMRShape) : ProbComp BMRView := do
   let (k, outVals, shape) := x
   let ms := moduli k
@@ -1318,8 +1318,7 @@ end WordGarbling
 
 section WordGarblingPolyTime
 
-attribute [local fun_prop] sortModAt_polyTime sortKeyLenAt_polyTime listGetD_polyTime
-  getElem?_getD_polyTime
+attribute [local fun_prop] sortModAt_polyTime sortKeyLenAt_polyTime getElem?_getD_polyTime
 
 @[local fun_prop]
 private theorem bmrView_mk_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -1469,33 +1468,6 @@ private theorem rowWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     simp [rowWord, h0, hlt, List.getD_eq_getElem?_getD]
 
 @[local fun_prop]
-private theorem offsetWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {ms ks : γ → List ℕ} {i : γ → ℕ} {δs : γ → List (List ℕ)}
-    (hms : ComputableInPolyTime ms encIn (encList encUnary))
-    (hks : ComputableInPolyTime ks encIn (encList encUnary))
-    (hi : ComputableInPolyTime i encIn encUnary)
-    (hδs : ComputableInPolyTime δs encIn (encList (encList encUnary))) :
-    ComputableInPolyTime (fun x => offsetWord (ms x) (ks x) (i x) (δs x)) encIn
-      (encList encUnary) := by
-  dsimp only [offsetWord]
-  have hmap : ComputableInPolyTime (fun x => (List.range (sortKeyLenAt (ks x) (i x))).map
-      (fun r => ((δs x).getD (i x) []).getD r 0 % sortModAt (ms x) (i x)))
-      encIn (encList encUnary) :=
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp (by polytime))
-      (ComputableInPolyTime.unary_mod'
-        (ComputableInPolyTime.listGetDWithInput
-          (ComputableInPolyTime.listGetDWithInput (hδs.comp (ComputableInPolyTime.fst _ _))
-            (hi.comp (ComputableInPolyTime.fst _ _)) [])
-          (ComputableInPolyTime.snd _ _) 0)
-        (sortModAt_polyTime (hms.comp (ComputableInPolyTime.fst _ _))
-          (hi.comp (ComputableInPolyTime.fst _ _))))
-  have htail : ComputableInPolyTime (fun x => [1 % sortModAt (ms x) (i x)])
-      encIn (encList encUnary) :=
-    ComputableInPolyTime.cons' (ComputableInPolyTime.unary_mod' (by polytime) (by polytime))
-      (by polytime)
-  exact ComputableInPolyTime.listAppend' hmap htail
-
-@[local fun_prop]
 private theorem decodeWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {ms ks outSorts d : γ → List ℕ} {outLbls : γ → List (List ℕ)}
     (hms : ComputableInPolyTime ms encIn (encList encUnary))
@@ -1531,44 +1503,6 @@ private theorem decodeWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (sortModAt_polyTime (hms.comp (ComputableInPolyTime.fst _ _))
         (ComputableInPolyTime.listGetDWithInput (hout.comp (ComputableInPolyTime.fst _ _))
           (ComputableInPolyTime.snd _ _) 0)))
-
-@[local fun_prop]
-private theorem coloursWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {ms ks sorts : γ → List ℕ} {lbls : γ → List (List ℕ)}
-    (hms : ComputableInPolyTime ms encIn (encList encUnary))
-    (hks : ComputableInPolyTime ks encIn (encList encUnary))
-    (hsorts : ComputableInPolyTime sorts encIn (encList encUnary))
-    (hlbls : ComputableInPolyTime lbls encIn (encList (encList encUnary))) :
-    ComputableInPolyTime (fun x => coloursWord (ms x) (ks x) (sorts x) (lbls x))
-      encIn (encList encUnary) := by
-  dsimp only [coloursWord]
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp (by polytime))
-    (ComputableInPolyTime.unary_mod'
-      (ComputableInPolyTime.listGetDWithInput
-        (ComputableInPolyTime.listGetDWithInput (hlbls.comp (ComputableInPolyTime.fst _ _))
-          (ComputableInPolyTime.snd _ _) [])
-        (sortKeyLenAt_polyTime (hks.comp (ComputableInPolyTime.fst _ _))
-          (ComputableInPolyTime.listGetDWithInput (hsorts.comp (ComputableInPolyTime.fst _ _))
-            (ComputableInPolyTime.snd _ _) 0)) 0)
-      (sortModAt_polyTime (hms.comp (ComputableInPolyTime.fst _ _))
-        (ComputableInPolyTime.listGetDWithInput (hsorts.comp (ComputableInPolyTime.fst _ _))
-          (ComputableInPolyTime.snd _ _) 0)))
-
-@[local fun_prop]
-private theorem encodeWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {ms ks inputSorts inp : γ → List ℕ} {zeroLbls δs : γ → List (List ℕ)}
-    (hms : ComputableInPolyTime ms encIn (encList encUnary))
-    (hks : ComputableInPolyTime ks encIn (encList encUnary))
-    (hsorts : ComputableInPolyTime inputSorts encIn (encList encUnary))
-    (hE : ComputableInPolyTime zeroLbls encIn (encList (encList encUnary)))
-    (hδs : ComputableInPolyTime δs encIn (encList (encList encUnary)))
-    (hinp : ComputableInPolyTime inp encIn (encList encUnary)) :
-    ComputableInPolyTime
-      (fun x => encodeWord (ms x) (ks x) (inputSorts x) (zeroLbls x) (δs x) (inp x))
-      encIn (encList (encList encUnary)) := by
-  dsimp only [encodeWord]
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp (by polytime))
-    (by polytime)
 
 private theorem digestToWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {k m len : γ → ℕ} {digest : γ → List Bool}
@@ -1620,7 +1554,7 @@ private theorem shapeGateOutSort_le {sorts : List ℕ} {g : WordBMRShapeGate} {B
   dsimp only [shapeGateOutSort]
   split_ifs
   · by_cases ha : g.arg < sorts.length
-    · exact hs _ (list_getD_mem sorts ha 0)
+    · exact hs _ ((List.getD_eq_getElem sorts 0 ha).symm ▸ List.getElem_mem ha)
     · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt ha),
         Option.getD_none]
       exact Nat.zero_le _
@@ -1662,7 +1596,7 @@ private theorem projSortPairs_inv_step {γ : Type}
     · simp only [List.mem_cons] at hp
       rcases hp with rfl | hp
       · by_cases ha : g.arg < st.1.length
-        · exact ⟨h3 _ (list_getD_mem st.1 ha 0), ht⟩
+        · exact ⟨h3 _ ((List.getD_eq_getElem st.1 0 ha).symm ▸ List.getElem_mem ha), ht⟩
         · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt ha),
             Option.getD_none]
           exact ⟨Nat.zero_le _, ht⟩
@@ -1762,7 +1696,7 @@ private theorem sortKeyLenAt_le_length_encList (ks : List ℕ) (idx : ℕ) :
   dsimp only [sortKeyLenAt]
   by_cases hlt : idx < ks.length
   · have hle := SizedListEncoding.length_elem_le (encA := encUnary) (encL := encList encUnary)
-      ks (ks.getD idx 0) (list_getD_mem ks hlt 0)
+      ks (ks.getD idx 0) ((List.getD_eq_getElem ks 0 hlt).symm ▸ List.getElem_mem hlt)
     simpa only [encUnary_apply, List.length_replicate] using hle
   · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hlt),
       Option.getD_none]
@@ -2099,8 +2033,8 @@ private theorem evalShapeState_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (ComputableInPolyTime.listGetDWithInput hfin'.snd'.snd'.snd'
       (ComputableInPolyTime.snd _ _) []))
 
-@[local fun_prop]
-private theorem evalGarbledWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+/-- Word garbled-circuit evaluation `evalGarbledWord` is computable in polynomial time. -/
+theorem computableInPolyTime_evalGarbledWord {γ : Type} {encIn : γ ↪ List Bool}
     {hash : List Bool → List Bool → List Bool}
     (hhash : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -2157,19 +2091,6 @@ private theorem isPPTOn_sampleInputLabels {γ : Type} {encIn : γ ↪ List Bool}
     (sortModAt_polyTime (hms.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _))
     (sortKeyLenAt_polyTime (hks.comp (ComputableInPolyTime.fst _ _))
       (ComputableInPolyTime.snd _ _))).mapMWith hsorts
-
-@[local fun_prop]
-private theorem isPPTOn_sampleOffsets {γ : Type} {encIn : γ ↪ List Bool}
-    {k : γ → ℕ} {ms ks : γ → List ℕ}
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (hms : ComputableInPolyTime ms encIn (encList encUnary))
-    (hks : ComputableInPolyTime ks encIn (encList encUnary)) :
-    IsPPTOn encIn (encList (encList encUnary)) (fun x => sampleOffsets (k x) (ms x) (ks x)) :=
-  ((isPPTOn_sampleRes (hk.comp (ComputableInPolyTime.fst _ _))
-    (sortModAt_polyTime (hms.comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _))).replicate
-    (sortKeyLenAt_polyTime (hks.comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _))).mapMWith (ComputableInPolyTime.range.comp (by polytime))
 
 @[local fun_prop]
 private theorem isPPTOn_sampleSimTables {γ : Type} {encIn : γ ↪ List Bool}
@@ -2243,20 +2164,20 @@ end WordGarblingPolyTime
 section TypedBridge
 
 /-- Tweak schedule mapping gate index `idx` to its `k`-bit binary word. -/
-@[expose] def bmrTweak (k : ℕ) (idx : ℕ) : BitString k :=
+private def bmrTweak (k : ℕ) (idx : ℕ) : BitString k :=
   BitString.ofList k (BitString.lowBits k idx)
 
-@[simp] theorem list_ofFn_bmrTweak (k idx : ℕ) :
+@[simp] private theorem list_ofFn_bmrTweak (k idx : ℕ) :
     List.ofFn (bmrTweak k idx) = BitString.lowBits k idx :=
   BitString.ofFn_ofList (BitString.length_lowBits k idx)
 
-theorem bmrTweak_injOn {k n : ℕ} (hn : n ≤ 2 ^ k) : Set.InjOn (bmrTweak k) (Set.Iio n) :=
+private theorem bmrTweak_injOn {k n : ℕ} (hn : n ≤ 2 ^ k) : Set.InjOn (bmrTweak k) (Set.Iio n) :=
   fun _ ha _ hb h =>
     BitString.lowBits_injective_of_lt (lt_of_lt_of_le ha hn) (lt_of_lt_of_le hb hn)
       (by simpa only [list_ofFn_bmrTweak] using congrArg List.ofFn h)
 
 /-- Recursive admissibility check along a gate list starting at sort context `sorts`. -/
-@[expose] def gatesOk (ms : List ℕ) (sorts : List ℕ) : List WordBMRGate → Bool
+private def gatesOk (ms : List ℕ) (sorts : List ℕ) : List WordBMRGate → Bool
   | [] => true
   | g :: gs => admissibleGate ms sorts g && gatesOk ms (stepGateSorts sorts g) gs
 
@@ -2268,7 +2189,7 @@ private theorem foldl_admissibleGateStep_false (ms sorts : List ℕ) (gates : Li
     simpa only [List.foldl_cons, admissibleGateStep, Bool.false_and, Bool.false_eq_true,
       ↓reduceIte] using ih sorts
 
-theorem foldl_admissibleGateStep_true_iff (ms sorts : List ℕ) (gates : List WordBMRGate) :
+private theorem foldl_admissibleGateStep_true_iff (ms sorts : List ℕ) (gates : List WordBMRGate) :
     (gates.foldl (admissibleGateStep ms) (true, sorts)).1 = true ↔
       gatesOk ms sorts gates = true := by
   induction gates generalizing sorts with
@@ -2279,7 +2200,7 @@ theorem foldl_admissibleGateStep_true_iff (ms sorts : List ℕ) (gates : List Wo
     · simp [foldl_admissibleGateStep_false]
     · simpa only [↓reduceIte, true_and] using ih (stepGateSorts sorts g)
 
-theorem foldl_admissibleGateStep_snd (ms sorts : List ℕ) (gates : List WordBMRGate)
+private theorem foldl_admissibleGateStep_snd (ms sorts : List ℕ) (gates : List WordBMRGate)
     (h : gatesOk ms sorts gates = true) :
     (gates.foldl (admissibleGateStep ms) (true, sorts)).2 = gates.foldl stepGateSorts sorts := by
   induction gates generalizing sorts with
@@ -2289,7 +2210,7 @@ theorem foldl_admissibleGateStep_snd (ms sorts : List ℕ) (gates : List WordBMR
     simp only [List.foldl_cons, admissibleGateStep, h.1, Bool.true_and, ↓reduceIte]
     exact ih (stepGateSorts sorts g) h.2
 
-theorem admissibleGates_spec (ms inputSorts : List ℕ) (gates : List WordBMRGate) :
+private theorem admissibleGates_spec (ms inputSorts : List ℕ) (gates : List WordBMRGate) :
     (admissibleGates ms inputSorts gates).1 = true ↔
       (∀ s ∈ inputSorts, s < ms.length) ∧ gatesOk ms inputSorts gates = true := by
   dsimp only [admissibleGates]
@@ -2303,7 +2224,7 @@ theorem admissibleGates_spec (ms inputSorts : List ℕ) (gates : List WordBMRGat
     rw [foldl_admissibleGateStep_true_iff]
     exact ⟨fun hg => ⟨h, hg⟩, fun ⟨_, hg⟩ => hg⟩
 
-theorem admissibleGates_snd {ms inputSorts : List ℕ} {gates : List WordBMRGate}
+private theorem admissibleGates_snd {ms inputSorts : List ℕ} {gates : List WordBMRGate}
     (h : (admissibleGates ms inputSorts gates).1 = true) :
     (admissibleGates ms inputSorts gates).2 = gates.foldl stepGateSorts inputSorts := by
   have ⟨hs, hg⟩ := (admissibleGates_spec ms inputSorts gates).mp h
@@ -2313,20 +2234,20 @@ theorem admissibleGates_snd {ms inputSorts : List ℕ} {gates : List WordBMRGate
   rw [hall]
   exact foldl_admissibleGateStep_snd ms inputSorts gates hg
 
-theorem admissibleGate_kind0 {ms sorts : List ℕ} {g : WordBMRGate} (h0 : g.kind = 0)
+private theorem admissibleGate_kind0 {ms sorts : List ℕ} {g : WordBMRGate} (h0 : g.kind = 0)
     (hg : admissibleGate ms sorts g = true) :
     g.targetSort < ms.length ∧
       ∀ r ∈ g.args, r < sorts.length ∧ sorts.getD r 0 = g.targetSort := by
   simpa only [admissibleGate, h0, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq,
     List.all_eq_true] using hg
 
-theorem admissibleGate_kind1 {ms sorts : List ℕ} {g : WordBMRGate} (h0 : g.kind ≠ 0)
+private theorem admissibleGate_kind1 {ms sorts : List ℕ} {g : WordBMRGate} (h0 : g.kind ≠ 0)
     (h1 : g.kind = 1) (hg : admissibleGate ms sorts g = true) :
     g.arg < sorts.length ∧ g.coeff < sortModAt ms (sorts.getD g.arg 0) := by
   simp only [admissibleGate, h0, ↓reduceIte] at hg
   simpa only [h1, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq] using hg
 
-theorem admissibleGate_kind2 {ms sorts : List ℕ} {g : WordBMRGate} (h0 : g.kind ≠ 0)
+private theorem admissibleGate_kind2 {ms sorts : List ℕ} {g : WordBMRGate} (h0 : g.kind ≠ 0)
     (h1 : g.kind ≠ 1) (hg : admissibleGate ms sorts g = true) :
     g.kind = 2 ∧ g.arg < sorts.length ∧ g.targetSort < ms.length ∧
       g.projTable.length = sortModAt ms (sorts.getD g.arg 0) ∧
@@ -2336,7 +2257,7 @@ theorem admissibleGate_kind2 {ms sorts : List ℕ} {g : WordBMRGate} (h0 : g.kin
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hg
   exact ⟨h2, hg.1.1.1, hg.1.1.2, hg.1.2, hg.2⟩
 
-theorem admissibleGate_gateOutSort_lt {ms sorts : List ℕ} {g : WordBMRGate}
+private theorem admissibleGate_gateOutSort_lt {ms sorts : List ℕ} {g : WordBMRGate}
     (hs : ∀ s ∈ sorts, s < ms.length) (hg : admissibleGate ms sorts g = true) :
     gateOutSort sorts g < ms.length := by
   by_cases h0 : g.kind = 0
@@ -2345,11 +2266,12 @@ theorem admissibleGate_gateOutSort_lt {ms sorts : List ℕ} {g : WordBMRGate}
     exact (admissibleGate_kind0 h0 hg).1
   · by_cases h1 : g.kind = 1
     · simp only [gateOutSort, h1, ↓reduceIte]
-      exact hs _ (list_getD_mem sorts (admissibleGate_kind1 h0 h1 hg).1 0)
+      have harg := (admissibleGate_kind1 h0 h1 hg).1
+      exact hs _ ((List.getD_eq_getElem sorts 0 harg).symm ▸ List.getElem_mem harg)
     · simp only [gateOutSort, h1, ↓reduceIte]
       exact (admissibleGate_kind2 h0 h1 hg).2.2.1
 
-theorem foldl_stepGateSorts_lt {ms sorts : List ℕ} {gates : List WordBMRGate}
+private theorem foldl_stepGateSorts_lt {ms sorts : List ℕ} {gates : List WordBMRGate}
     (hs : ∀ s ∈ sorts, s < ms.length) (hg : gatesOk ms sorts gates = true) :
     ∀ s ∈ gates.foldl stepGateSorts sorts, s < ms.length := by
   induction gates generalizing sorts with
@@ -2363,42 +2285,44 @@ theorem foldl_stepGateSorts_lt {ms sorts : List ℕ} {gates : List WordBMRGate}
     · exact hs s hs'
 
 /-- Convert a list of bounded sort indices into typed `Fin ms.length` indices. -/
-@[expose] def toTypedSorts (ms : List ℕ) :
+private def toTypedSorts (ms : List ℕ) :
     (sorts : List ℕ) → (∀ s ∈ sorts, s < ms.length) → List (Fin ms.length)
   | [], _ => []
   | s :: ss, hs => ⟨s, hs s (by simp)⟩ :: toTypedSorts ms ss fun t ht => hs t (by simp [ht])
 
-theorem outSorts_lt {ms sorts : List ℕ} {gates : List WordBMRGate} {outs : List ℕ}
+private theorem outSorts_lt {ms sorts : List ℕ} {gates : List WordBMRGate} {outs : List ℕ}
     (hs : ∀ s ∈ sorts, s < ms.length) (hg : gatesOk ms sorts gates = true)
     (ho : ∀ r ∈ outs, r < (gates.foldl stepGateSorts sorts).length) :
     ∀ s ∈ outs.map fun r => (gates.foldl stepGateSorts sorts).getD r 0, s < ms.length := by
   intro s hs'
   rw [List.mem_map] at hs'
   obtain ⟨r, hr, rfl⟩ := hs'
-  exact foldl_stepGateSorts_lt hs hg _ (list_getD_mem _ (ho r hr) 0)
+  exact foldl_stepGateSorts_lt hs hg _
+    ((List.getD_eq_getElem _ 0 (ho r hr)).symm ▸ List.getElem_mem (ho r hr))
 
 /-- Transport a `Ref` across an index equality. -/
-@[expose] def castRef {ms : List ℕ} {Γ : List (Fin ms.length)} {i j : Fin ms.length}
+private def castRef {ms : List ℕ} {Γ : List (Fin ms.length)} {i j : Fin ms.length}
     (h : i = j) (r : Ref Γ i) : Ref Γ j :=
   match h with
   | rfl => r
 
 /-- Construct a typed wire reference from a bounded index `r < sorts.length`. -/
-@[expose] def toTypedRefRaw (ms : List ℕ) :
+private def toTypedRefRaw (ms : List ℕ) :
     (sorts : List ℕ) → (hs : ∀ s ∈ sorts, s < ms.length) → (r : ℕ) → (hr : r < sorts.length) →
-      Ref (toTypedSorts ms sorts hs) ⟨sorts.getD r 0, hs _ (list_getD_mem sorts hr 0)⟩
+      Ref (toTypedSorts ms sorts hs)
+        ⟨sorts.getD r 0, hs _ ((List.getD_eq_getElem sorts 0 hr).symm ▸ List.getElem_mem hr)⟩
   | _ :: _, _, 0, _ => .here
   | _ :: ss, hs, r + 1, hr =>
     .there (toTypedRefRaw ms ss (fun t ht => hs t (by simp [ht])) r (Nat.lt_of_succ_lt_succ hr))
 
 /-- Construct a typed wire reference targeting sort `i` using `sorts.getD r 0 = i.val`. -/
-@[expose] def toTypedRef (ms : List ℕ) (sorts : List ℕ) (hs : ∀ s ∈ sorts, s < ms.length)
+private def toTypedRef (ms : List ℕ) (sorts : List ℕ) (hs : ∀ s ∈ sorts, s < ms.length)
     (r : ℕ) (hr : r < sorts.length) (i : Fin ms.length) (hi : sorts.getD r 0 = i.val) :
     Ref (toTypedSorts ms sorts hs) i :=
   castRef (Fin.ext hi) (toTypedRefRaw ms sorts hs r hr)
 
 /-- Construct output wire references for `outs` in context `sorts`. -/
-@[expose] def toTypedOutRefs (ms sorts : List ℕ) (hs : ∀ s ∈ sorts, s < ms.length) :
+private def toTypedOutRefs (ms sorts : List ℕ) (hs : ∀ s ∈ sorts, s < ms.length) :
     (outs : List ℕ) → (ho : ∀ r ∈ outs, r < sorts.length) →
       Env (Ref (toTypedSorts ms sorts hs))
         (toTypedSorts ms (outs.map fun r => sorts.getD r 0)
@@ -2411,12 +2335,12 @@ theorem outSorts_lt {ms sorts : List ℕ} {gates : List WordBMRGate} {outs : Lis
       toTypedOutRefs ms sorts hs rs fun t ht => ho t (by simp [ht]))
 
 /-- Typed projection function backed by an explicit truth table `tbl`. -/
-@[expose] def toTypedProj (ms : List ℕ) (i j : Fin ms.length) (tbl : List ℕ) :
+private def toTypedProj (ms : List ℕ) (i j : Fin ms.length) (tbl : List ℕ) :
     Projection (sortModuli ms) i j :=
   fun x => (tbl.getD x.val 0 : ZMod (sortModuli ms j))
 
 /-- Construct an addition gate when the step output sort equals the gate target sort. -/
-@[expose] def mkAddCircuit {ms : List ℕ} {Γ Θ : List (Fin ms.length)} {i j : Fin ms.length}
+private def mkAddCircuit {ms : List ℕ} {Γ Θ : List (Fin ms.length)} {i j : Fin ms.length}
     (h : i = j) (args : List (Ref Γ j))
     (next : MixedModulusCircuit (sortModuli ms) (Projection (sortModuli ms)) (i :: Γ) Θ) :
     MixedModulusCircuit (sortModuli ms) (Projection (sortModuli ms)) Γ Θ :=
@@ -2424,7 +2348,7 @@ theorem outSorts_lt {ms sorts : List ℕ} {gates : List WordBMRGate} {outs : Lis
   | rfl => .add args next
 
 /-- Construct a scalar multiplication gate when the step output sort matches the source sort. -/
-@[expose] def mkMulCircuit {ms : List ℕ} {Γ Θ : List (Fin ms.length)} {i j : Fin ms.length}
+private def mkMulCircuit {ms : List ℕ} {Γ Θ : List (Fin ms.length)} {i j : Fin ms.length}
     (h : i = j) (c : ZMod (sortModuli ms j)) (arg : Ref Γ j)
     (next : MixedModulusCircuit (sortModuli ms) (Projection (sortModuli ms)) (i :: Γ) Θ) :
     MixedModulusCircuit (sortModuli ms) (Projection (sortModuli ms)) Γ Θ :=
@@ -2432,7 +2356,7 @@ theorem outSorts_lt {ms sorts : List ℕ} {gates : List WordBMRGate} {outs : Lis
   | rfl => .mul c arg next
 
 /-- Construct a projection gate when the step output sort matches the projection target sort. -/
-@[expose] def mkProjCircuit {ms : List ℕ} {Γ Θ : List (Fin ms.length)} {i i' j : Fin ms.length}
+private def mkProjCircuit {ms : List ℕ} {Γ Θ : List (Fin ms.length)} {i i' j : Fin ms.length}
     (h : i = i') (arg : Ref Γ j) (φ : Projection (sortModuli ms) j i')
     (next : MixedModulusCircuit (sortModuli ms) (Projection (sortModuli ms)) (i :: Γ) Θ) :
     MixedModulusCircuit (sortModuli ms) (Projection (sortModuli ms)) Γ Θ :=
@@ -2440,7 +2364,7 @@ theorem outSorts_lt {ms sorts : List ℕ} {gates : List WordBMRGate} {outs : Lis
   | rfl => .proj arg φ next
 
 /-- Build typed wire references for `add` arguments targeting sort `j`. -/
-@[expose] def toTypedArgs (ms sorts : List ℕ) (hs : ∀ s ∈ sorts, s < ms.length)
+private def toTypedArgs (ms sorts : List ℕ) (hs : ∀ s ∈ sorts, s < ms.length)
     (j : Fin ms.length) :
     (args : List ℕ) → (∀ r ∈ args, r < sorts.length ∧ sorts.getD r 0 = j.val) →
       List (Ref (toTypedSorts ms sorts hs) j)
@@ -2451,7 +2375,7 @@ theorem outSorts_lt {ms sorts : List ℕ} {gates : List WordBMRGate} {outs : Lis
 
 /-- Convert an admissible suffix `gates` and output wires `outs` into a typed
 `MixedModulusCircuit`. -/
-@[expose] def toTypedCircuitFrom (ms sorts : List ℕ) (hs : ∀ s ∈ sorts, s < ms.length) :
+private def toTypedCircuitFrom (ms sorts : List ℕ) (hs : ∀ s ∈ sorts, s < ms.length) :
     (gates : List WordBMRGate) → (hg : gatesOk ms sorts gates = true) → (outs : List ℕ) →
     (ho : ∀ r ∈ outs, r < (gates.foldl stepGateSorts sorts).length) →
       MixedModulusCircuit (sortModuli ms) (Projection (sortModuli ms))
@@ -2477,14 +2401,16 @@ theorem outSorts_lt {ms sorts : List ℕ} {gates : List WordBMRGate} {outs : Lis
       mkAddCircuit heq (toTypedArgs ms sorts hs j g.args hadm.2) next
     else if h1 : g.kind = 1 then
       let hadm := admissibleGate_kind1 h0 h1 hga
-      let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.1 0)⟩
+      let j : Fin ms.length :=
+        ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.1 0)⟩
       have heq : outIdx = j :=
         Fin.ext (by dsimp only [outIdx, j, gateOutSort]; simp [h1])
       mkMulCircuit heq (g.coeff : ZMod (sortModuli ms j))
         (toTypedRefRaw ms sorts hs g.arg hadm.1) next
     else
       let hadm := admissibleGate_kind2 h0 h1 hga
-      let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
+      let j : Fin ms.length :=
+        ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
       let i' : Fin ms.length := ⟨g.targetSort, hadm.2.2.1⟩
       have heq : outIdx = i' :=
         Fin.ext (by dsimp only [outIdx, i', gateOutSort]; simp [h1])
@@ -2509,7 +2435,7 @@ private theorem size_mkProjCircuit {ms : List ℕ} {Γ Θ : List (Fin ms.length)
     (mkProjCircuit h arg φ next).size = next.size + 1 := by
   cases h; rfl
 
-theorem size_toTypedCircuitFrom {ms sorts : List ℕ} {hs : ∀ s ∈ sorts, s < ms.length}
+private theorem size_toTypedCircuitFrom {ms sorts : List ℕ} {hs : ∀ s ∈ sorts, s < ms.length}
     {gates : List WordBMRGate} {hg : gatesOk ms sorts gates = true} {outs : List ℕ}
     {ho : ∀ r ∈ outs, r < (gates.foldl stepGateSorts sorts).length} :
     (toTypedCircuitFrom ms sorts hs gates hg outs ho).size = gates.length := by
@@ -2523,13 +2449,13 @@ theorem size_toTypedCircuitFrom {ms sorts : List ℕ} {hs : ∀ s ∈ sorts, s <
     · exact (size_mkProjCircuit _ _ _ _).trans (congrArg (· + 1) ih)
 
 /-- Convert residue environment to a list of natural numbers `< sortModAt`. -/
-@[expose] def residueEnvToWord {ms : List ℕ} :
+private def residueEnvToWord {ms : List ℕ} :
     {Γ : List (Fin ms.length)} → Env (Residue (sortModuli ms)) Γ → List ℕ
   | [], () => []
   | _ :: _, (x, rest) => x.val :: residueEnvToWord rest
 
 /-- Convert input residue list into a typed `Env (Residue (sortModuli ms))`. -/
-@[expose] def wordToResidueEnv (ms : List ℕ) :
+private def wordToResidueEnv (ms : List ℕ) :
     (sorts : List ℕ) → (hs : ∀ s ∈ sorts, s < ms.length) → List ℕ →
       Env (Residue (sortModuli ms)) (toTypedSorts ms sorts hs)
   | [], _, _ => ()
@@ -2538,34 +2464,20 @@ theorem size_toTypedCircuitFrom {ms sorts : List ℕ} {hs : ∀ s ∈ sorts, s <
       wordToResidueEnv ms ss (fun t ht => hs t (by simp [ht])) xs.tail)
 
 /-- Convert label environment to a list of label words. -/
-@[expose] def labelEnvToWord {ms ks : List ℕ} :
+private def labelEnvToWord {ms ks : List ℕ} :
     {Γ : List (Fin ms.length)} → Env (Label (sortModuli ms) (sortKeyLens ks)) Γ → List (List ℕ)
   | [], () => []
   | i :: _, (W, rest) => labelToWord i W :: labelEnvToWord rest
 
-/-- Convert a list of label words into a typed `Env (Label (sortModuli ms) (sortKeyLens ks))`. -/
-@[expose] def wordToLabelEnv (ms ks : List ℕ) :
-    (sorts : List ℕ) → (hs : ∀ s ∈ sorts, s < ms.length) → List (List ℕ) →
-      Env (Label (sortModuli ms) (sortKeyLens ks)) (toTypedSorts ms sorts hs)
-  | [], _, _ => ()
-  | s :: ss, hs, ws =>
-    (wordToLabel ms ks ⟨s, hs s (by simp)⟩ (ws.headD []),
-      wordToLabelEnv ms ks ss (fun t ht => hs t (by simp [ht])) ws.tail)
-
 /-- Convert typed offsets `δ` into word list representation. -/
-@[expose] def offsetsToWord (ms ks : List ℕ)
+private def offsetsToWord (ms ks : List ℕ)
     (δ : ∀ i : Fin ms.length, Fin (sortKeyLens ks i) → ZMod (sortModuli ms i)) :
     List (List ℕ) :=
   (List.range ms.length).map fun i =>
     (List.range (sortKeyLenAt ks i)).map fun r =>
       if h : i < ms.length ∧ r < sortKeyLenAt ks i then (δ ⟨i, h.1⟩ ⟨r, h.2⟩).val else 0
 
-/-- Convert a list of offset words into typed `δ`. -/
-@[expose] def wordToOffsets (ms ks : List ℕ) (δs : List (List ℕ)) :
-    ∀ i : Fin ms.length, Fin (sortKeyLens ks i) → ZMod (sortModuli ms i) :=
-  fun i r => ((δs.getD i.val []).getD r.val 0 : ZMod (sortModuli ms i))
-
-theorem nzMod_cast_ne_zero {m r : ℕ} (hm : 2 ≤ m) (hr : r < m - 1) :
+private theorem nzMod_cast_ne_zero {m r : ℕ} (hm : 2 ≤ m) (hr : r < m - 1) :
     ((r + 1 : ℕ) : ZMod m) ≠ 0 := by
   have : NeZero m := ⟨by omega⟩
   intro h
@@ -2574,7 +2486,7 @@ theorem nzMod_cast_ne_zero {m r : ℕ} (hm : 2 ≤ m) (hr : r < m - 1) :
   omega
 
 /-- Convert typed garbled projection tables into word tables in evaluation order. -/
-@[expose] def tablesToWord {ms ks : List ℕ} :
+private def tablesToWord {ms ks : List ℕ} :
     {Γ Θ : List (Fin ms.length)} →
     {C : MixedModulusCircuit (sortModuli ms) (Projection (sortModuli ms)) Γ Θ} →
     Tables (sortKeyLens ks) C → List (List (List ℕ))
@@ -2621,7 +2533,7 @@ private theorem tablesToWord_proj {ms ks : List ℕ} {Γ Θ : List (Fin ms.lengt
   simp [tablesToWord]
 
 /-- Convert a typed `BMR16.View` into a `BMRView`. -/
-@[expose] def viewToWord (ms ks : List ℕ) {Γ Θ : List (Fin ms.length)}
+private def viewToWord (ms ks : List ℕ) {Γ Θ : List (Fin ms.length)}
     {C : MixedModulusCircuit (sortModuli ms) (Projection (sortModuli ms)) Γ Θ}
     (V : View (sortKeyLens ks) C) : BMRView :=
   ⟨tablesToWord V.tables, labelEnvToWord V.input, residueEnvToWord V.decoding⟩
@@ -2745,49 +2657,43 @@ private theorem labelToWord_zero {ms ks : List ℕ} (i : Fin ms.length) :
       simp only [zeroModVec, List.mem_replicate] at hx; rw [hx.2]; exact hm)
   simpa only [wordToLabel_zeroModVec ms ks i] using h
 
+private theorem labelToWord_modVec {ms ks : List ℕ} (i : Fin ms.length) (f : ℕ → ℕ)
+    {L : Label (sortModuli ms) (sortKeyLens ks) i}
+    (hw : wordToLabel ms ks i
+      ((List.range (sortKeyLens ks i + 1)).map (fun r => f r % sortModuli ms i)) = L) :
+    labelToWord i L =
+      (List.range (sortKeyLens ks i + 1)).map (fun r => f r % sortModuli ms i) := by
+  let w := (List.range (sortKeyLens ks i + 1)).map (fun r => f r % sortModuli ms i)
+  have hlt : ∀ x ∈ w, x < sortModuli ms i := fun x hx => by
+    simp only [w, List.mem_map] at hx; obtain ⟨_, _, rfl⟩ := hx
+    exact Nat.mod_lt _ (NeZero.pos _)
+  exact (congrArg (labelToWord i) hw).symm.trans (labelToWord_wordToLabel i w (by simp [w]) hlt)
+
 private theorem labelToWord_add {ms ks : List ℕ} (i : Fin ms.length)
     (a b : Label (sortModuli ms) (sortKeyLens ks) i) :
     labelToWord i (a + b) =
       addModVec (sortModuli ms i) (sortKeyLens ks i) (labelToWord i a) (labelToWord i b) := by
-  have hm := NeZero.pos (sortModuli ms i)
-  have hlen : (addModVec (sortModuli ms i) (sortKeyLens ks i)
-      (labelToWord i a) (labelToWord i b)).length = sortKeyLens ks i + 1 := by
-    simp [addModVec]
-  have hlt : ∀ x ∈ addModVec (sortModuli ms i) (sortKeyLens ks i)
-      (labelToWord i a) (labelToWord i b), x < sortModuli ms i := by
-    intro x hx; simp only [addModVec, List.mem_map] at hx; obtain ⟨_, _, rfl⟩ := hx
-    exact Nat.mod_lt _ hm
-  have h := labelToWord_wordToLabel i _ hlen hlt
-  rwa [wordToLabel_addModVec, wordToLabel_labelToWord, wordToLabel_labelToWord] at h
+  dsimp only [addModVec]
+  exact labelToWord_modVec i _ (by
+    change wordToLabel ms ks i (addModVec _ _ _ _) = a + b
+    simp only [wordToLabel_addModVec, wordToLabel_labelToWord])
 
 private theorem labelToWord_sub {ms ks : List ℕ} (i : Fin ms.length)
     (a b : Label (sortModuli ms) (sortKeyLens ks) i) :
     labelToWord i (a - b) =
       subModVec (sortModuli ms i) (sortKeyLens ks i) (labelToWord i a) (labelToWord i b) := by
-  have hm := NeZero.pos (sortModuli ms i)
-  have hlen : (subModVec (sortModuli ms i) (sortKeyLens ks i)
-      (labelToWord i a) (labelToWord i b)).length = sortKeyLens ks i + 1 := by
-    simp [subModVec]
-  have hlt : ∀ x ∈ subModVec (sortModuli ms i) (sortKeyLens ks i)
-      (labelToWord i a) (labelToWord i b), x < sortModuli ms i := by
-    intro x hx; simp only [subModVec, List.mem_map] at hx; obtain ⟨_, _, rfl⟩ := hx
-    exact Nat.mod_lt _ hm
-  have h := labelToWord_wordToLabel i _ hlen hlt
-  rwa [wordToLabel_subModVec, wordToLabel_labelToWord, wordToLabel_labelToWord] at h
+  dsimp only [subModVec]
+  exact labelToWord_modVec i _ (by
+    change wordToLabel ms ks i (subModVec _ _ _ _) = a - b
+    simp only [wordToLabel_subModVec, wordToLabel_labelToWord])
 
 private theorem labelToWord_neg {ms ks : List ℕ} (i : Fin ms.length)
     (a : Label (sortModuli ms) (sortKeyLens ks) i) :
     labelToWord i (-a) = negModVec (sortModuli ms i) (sortKeyLens ks i) (labelToWord i a) := by
-  have hm := NeZero.pos (sortModuli ms i)
-  have hlen : (negModVec (sortModuli ms i) (sortKeyLens ks i) (labelToWord i a)).length =
-      sortKeyLens ks i + 1 := by
-    simp [negModVec]
-  have hlt : ∀ x ∈ negModVec (sortModuli ms i) (sortKeyLens ks i) (labelToWord i a),
-      x < sortModuli ms i := by
-    intro x hx; simp only [negModVec, List.mem_map] at hx; obtain ⟨_, _, rfl⟩ := hx
-    exact Nat.mod_lt _ hm
-  have h := labelToWord_wordToLabel i _ hlen hlt
-  rwa [wordToLabel_negModVec, wordToLabel_labelToWord] at h
+  dsimp only [negModVec]
+  exact labelToWord_modVec i _ (by
+    change wordToLabel ms ks i (negModVec _ _ _) = -a
+    simp only [wordToLabel_negModVec, wordToLabel_labelToWord])
 
 private theorem labelToWord_smul {ms ks : List ℕ} (i : Fin ms.length)
     (c : ZMod (sortModuli ms i)) (a : Label (sortModuli ms) (sortKeyLens ks) i) :
@@ -2881,6 +2787,11 @@ private def castResidue {ms : List ℕ} {i j : Fin ms.length} (h : i = j)
     (x : ZMod (sortModuli ms i)) : ZMod (sortModuli ms j) :=
   match h with
   | rfl => x
+
+private theorem val_castResidue {ms : List ℕ} {i j : Fin ms.length} (h : i = j)
+    (x : ZMod (sortModuli ms i)) :
+    (castResidue h x).val = x.val := by
+  cases h; rfl
 
 private theorem eval_mkAddCircuit {ms : List ℕ} {Γ Θ : List (Fin ms.length)}
     {i j : Fin ms.length} (h : i = j) (args : List (Ref Γ j))
@@ -3000,7 +2911,8 @@ private theorem toTypedCircuitFrom_cons_kind1 {ms sorts : List ℕ}
     let hs' := stepGateSorts_mem_lt hs hga
     let hadm := admissibleGate_kind1 h0 h1 hga
     let outIdx : Fin ms.length := ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs hga⟩
-    let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.1 0)⟩
+    let j : Fin ms.length :=
+      ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.1 0)⟩
     let heq : outIdx = j := Fin.ext (by dsimp only [outIdx, j, gateOutSort]; simp [h1])
     toTypedCircuitFrom ms sorts hs (g :: gs) hg outs ho =
       mkMulCircuit heq (g.coeff : ZMod (sortModuli ms j))
@@ -3026,7 +2938,8 @@ private theorem toTypedCircuitFrom_cons_kind2 {ms sorts : List ℕ}
     let hs' := stepGateSorts_mem_lt hs hga
     let hadm := admissibleGate_kind2 h0 h1 hga
     let outIdx : Fin ms.length := ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs hga⟩
-    let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
+    let j : Fin ms.length :=
+      ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
     let i' : Fin ms.length := ⟨g.targetSort, hadm.2.2.1⟩
     let heq : outIdx = i' := Fin.ext (by dsimp only [outIdx, i', gateOutSort]; simp [h1])
     toTypedCircuitFrom ms sorts hs (g :: gs) hg outs ho =
@@ -3081,7 +2994,8 @@ private theorem eval_toTypedCircuitFrom_step {ms sorts : List ℕ}
       exact (eval_mkAddCircuit _ _ _ V).trans (eval_castCircuit _ _ _ _)
   · by_cases h1 : g.kind = 1
     · let hadm := admissibleGate_kind1 h0 h1 hga
-      let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.1 0)⟩
+      let j : Fin ms.length :=
+        ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.1 0)⟩
       have heq : outIdx = j := Fin.ext (by dsimp only [outIdx, j, gateOutSort]; simp [h1])
       let raw : ZMod (sortModuli ms j) :=
         (g.coeff : ZMod (sortModuli ms j)) * V.get (toTypedRefRaw ms sorts hs g.arg hadm.1)
@@ -3095,7 +3009,8 @@ private theorem eval_toTypedCircuitFrom_step {ms sorts : List ℕ}
       · rw [toTypedCircuitFrom_cons_kind1 h0 h1]
         exact (eval_mkMulCircuit _ _ _ _ V).trans (eval_castCircuit _ _ _ _)
     · let hadm := admissibleGate_kind2 h0 h1 hga
-      let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
+      let j : Fin ms.length :=
+        ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
       let i' : Fin ms.length := ⟨g.targetSort, hadm.2.2.1⟩
       have heq : outIdx = i' := Fin.ext (by dsimp only [outIdx, i', gateOutSort]; simp [h1])
       let argVal := V.get (toTypedRefRaw ms sorts hs g.arg hadm.2.1)
@@ -3130,7 +3045,7 @@ private theorem eval_toTypedCircuitFrom {ms : List ℕ} :
     rw [hev, evalCircuitState, List.foldl_cons, ← hvals]
     exact ih (stepGateSorts sorts g) _ _ outs (foldl_stepGateSorts_tail_lt ho) V' _ hV'
 
-theorem evalOutputsWord_eq {ms : List ℕ} (ch : BMRChallenge)
+private theorem evalOutputsWord_eq {ms : List ℕ} (ch : BMRChallenge)
     (hadm : (admissibleGates ms ch.circuit.inputSorts ch.circuit.gates).1 = true)
     (hinp : admissibleInput ms ch.circuit.inputSorts ch.input = true)
     (ho : ∀ r ∈ ch.circuit.outputs,
@@ -3348,8 +3263,9 @@ private theorem coloursWord_eq {ms ks : List ℕ} {sorts : List ℕ}
 private theorem natCast_sub_mod_eq {m n : ℕ} [NeZero m] (hm : m = n) (a b : ZMod m) :
     (a.val + (n - b.val % n)) % n = (a - b).val := by
   subst hm
-  have hv := congrArg ZMod.val (natCast_sub_mod (m := m) a.val b.val)
-  rw [ZMod.val_natCast, Nat.mod_mod, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val] at hv
+  have hv := congrArg ZMod.val (ZMod.natCast_add_sub_mod_eq_sub m a.val b.val)
+  rw [Nat.add_sub_assoc (Nat.mod_lt _ (NeZero.pos m)).le,
+    ZMod.val_natCast, Nat.mod_mod, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val] at hv
   exact hv
 
 private theorem decodeWord_eq {ms ks : List ℕ} {sorts : List ℕ}
@@ -3408,7 +3324,8 @@ private theorem garbleProjRow_eq {hash : List Bool → List Bool → List Bool} 
     {idx : ℕ} {g : WordBMRGate} (h0 : g.kind ≠ 0) (h1 : g.kind ≠ 1)
     (hg : admissibleGate ms sorts g = true) :
     let hadm := admissibleGate_kind2 h0 h1 hg
-    let i : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
+    let i : Fin ms.length :=
+      ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
     let j : Fin ms.length := ⟨g.targetSort, hadm.2.2.1⟩
     let a := toTypedRefRaw ms sorts hs g.arg hadm.2.1
     let φ := toTypedProj ms i j g.projTable
@@ -3473,7 +3390,8 @@ private theorem garbleProjRow_eq {hash : List Bool → List Bool → List Bool} 
 private theorem garbleStep_proj_col {ms ks : List ℕ} {sorts : List ℕ}
     {hs : ∀ s ∈ sorts, s < ms.length} (E : Env (Label (sortModuli ms) (sortKeyLens ks))
       (toTypedSorts ms sorts hs)) {g : WordBMRGate} (hr : g.arg < sorts.length) :
-    let i : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hr 0)⟩
+    let i : Fin ms.length :=
+      ⟨sorts.getD g.arg 0, hs _ ((List.getD_eq_getElem sorts 0 hr).symm ▸ List.getElem_mem hr)⟩
     ((labelEnvToWord E).getD g.arg []).getD (sortKeyLenAt ks i.val) 0 % sortModAt ms i.val =
       (E.get (toTypedRefRaw ms sorts hs g.arg hr)).2.val := by
   intro i
@@ -3499,7 +3417,8 @@ private theorem garbleStep_proj_eq {hash : List Bool → List Bool → List Bool
     {idx : ℕ} {g : WordBMRGate} (h0 : g.kind ≠ 0) (h1 : g.kind ≠ 1)
     (hg : admissibleGate ms sorts g = true) :
     let hadm := admissibleGate_kind2 h0 h1 hg
-    let i : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
+    let i : Fin ms.length :=
+      ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
     let j : Fin ms.length := ⟨g.targetSort, hadm.2.2.1⟩
     let a := toTypedRefRaw ms sorts hs g.arg hadm.2.1
     let φ := toTypedProj ms i j g.projTable
@@ -3521,9 +3440,9 @@ private theorem garbleStep_proj_eq {hash : List Bool → List Bool → List Bool
       (sortKeyLenAt ks i.val) 0 % sortModAt ms i.val) % sortModAt ms i.val : ℕ) :
       ZMod (sortModuli ms i)) = -(E.get a).2 := by
     rw [hcol]
-    have hlt := natCast_sub_mod (m := sortModuli ms i) 0 (E.get a).2.val
-    simpa only [Nat.cast_zero, zero_sub, ZMod.natCast_zmod_val, sortModuli_eq,
-      Nat.mod_eq_of_lt hlt_c, Nat.zero_add] using hlt
+    simpa only [ZMod.natCast_zmod_val, sortModuli_eq, Nat.mod_eq_of_lt hlt_c] using
+      (ZMod.natCast_mod _ (sortModuli ms i)).trans
+        (ZMod.natCast_sub_mod_eq_neg (sortModuli ms i) (E.get a).2.val)
   have hnegLt : (sortModAt ms i.val - ((labelEnvToWord E).getD g.arg []).getD
       (sortKeyLenAt ks i.val) 0 % sortModAt ms i.val) % sortModAt ms i.val < sortModAt ms i.val :=
     Nat.mod_lt _ (sortModAt_pos ms i.val)
@@ -3742,7 +3661,8 @@ private theorem foldl_garbleStep_kind1 {hash : List Bool → List Bool → List 
     nextC
   let outIdx : Fin ms.length := ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs hga⟩
   let hadm := admissibleGate_kind1 h0 h1 hga
-  let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.1 0)⟩
+  let j : Fin ms.length :=
+    ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.1 0)⟩
   have heq : outIdx = j := Fin.ext (by dsimp only [outIdx, j, gateOutSort]; simp [h1])
   let val₁ : Label (sortModuli ms) (sortKeyLens ks) j :=
     (g.coeff : ZMod (sortModuli ms j)) • E.get (toTypedRefRaw ms sorts hs g.arg hadm.1)
@@ -3800,7 +3720,8 @@ private theorem foldl_garbleStep_kind2 {hash : List Bool → List Bool → List 
     nextC
   let outIdx : Fin ms.length := ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs hga⟩
   let hadm := admissibleGate_kind2 h0 h1 hga
-  let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
+  let j : Fin ms.length :=
+    ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
   let i' : Fin ms.length := ⟨g.targetSort, hadm.2.2.1⟩
   have heq : outIdx = i' := Fin.ext (by dsimp only [outIdx, i', gateOutSort]; simp [h1])
   let G := BMR16.reduceRows (fun x => hashAt hash k ms ks (bmrTweak k idx) j
@@ -3898,7 +3819,7 @@ private theorem foldl_garbleStep_eq {hash : List Bool → List Bool → List Boo
     rw [hstep]
     exact ⟨ih'.1, ih'.2.1.trans htbl.symm, ih'.2.2.trans hlbl.symm⟩
 
-theorem garbleViewFromCoins_eq {hash : List Bool → List Bool → List Bool} {k : ℕ}
+private theorem garbleViewFromCoins_eq {hash : List Bool → List Bool → List Bool} {k : ℕ}
     {ms ks : List ℕ} (ch : BMRChallenge)
     (hadm : (admissibleGates ms ch.circuit.inputSorts ch.circuit.gates).1 = true)
     (hinp : admissibleInput ms ch.circuit.inputSorts ch.input = true)
@@ -4158,7 +4079,8 @@ private theorem foldl_evalShapeStep_kind1 {hash : List Bool → List Bool → Li
     nextC
   let outIdx : Fin ms.length := ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs hga⟩
   let hadm := admissibleGate_kind1 h0 h1 hga
-  let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.1 0)⟩
+  let j : Fin ms.length :=
+    ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.1 0)⟩
   have heq : outIdx = j := Fin.ext (by dsimp only [outIdx, j, gateOutSort]; simp [h1])
   let R₁ := castTables (toTypedCircuitFrom_cons_kind1 h0 h1) R
   let val₁ : Label (sortModuli ms) (sortKeyLens ks) j :=
@@ -4213,7 +4135,8 @@ private theorem foldl_evalShapeStep_kind2 {hash : List Bool → List Bool → Li
     nextC
   let outIdx : Fin ms.length := ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs hga⟩
   let hadm := admissibleGate_kind2 h0 h1 hga
-  let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
+  let j : Fin ms.length :=
+    ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
   let i' : Fin ms.length := ⟨g.targetSort, hadm.2.2.1⟩
   have heq : outIdx = i' := Fin.ext (by dsimp only [outIdx, i', gateOutSort]; simp [h1])
   let R₂ := castTables (toTypedCircuitFrom_cons_kind2 h0 h1) R
@@ -4320,7 +4243,7 @@ private theorem foldl_evalShapeStep_eq {hash : List Bool → List Bool → List 
     rw [hstep]
     exact ih'.2.trans hev.symm
 
-theorem simulateWithWord_eq {hash : List Bool → List Bool → List Bool} {k : ℕ}
+private theorem simulateWithWord_eq {hash : List Bool → List Bool → List Bool} {k : ℕ}
     {ms ks : List ℕ} (ch : BMRChallenge)
     (hadm : (admissibleGates ms ch.circuit.inputSorts ch.circuit.gates).1 = true)
     (hinp : admissibleInput ms ch.circuit.inputSorts ch.input = true)
@@ -4349,6 +4272,105 @@ theorem simulateWithWord_eq {hash : List Bool → List Bool → List Bool} {k : 
   have hev := evalOutputsWord_eq ch hadm hinp ho
   dsimp only [out, evalShapeState, WordBMRCircuit.shape, BMR16.simulateWith, viewToWord]
   rw [hev, hfold.1, hfold.2, decodeWord_eq]
+
+private theorem admissibleBMR_parts {k : ℕ} {ms : List ℕ} {ch : BMRChallenge}
+    (h : admissibleBMR k ms ch = true) :
+    (admissibleGates ms ch.circuit.inputSorts ch.circuit.gates).1 = true ∧
+      ch.circuit.gates.length < 2 ^ k ∧
+      (∀ r ∈ ch.circuit.outputs,
+        r < (ch.circuit.gates.foldl stepGateSorts ch.circuit.inputSorts).length) ∧
+      admissibleInput ms ch.circuit.inputSorts ch.input = true := by
+  dsimp only [admissibleBMR, admissibleCircuit] at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+  have hadm := h.1.1.1
+  refine ⟨hadm, h.1.1.2, ?_, h.2⟩
+  intro r hr
+  rw [← admissibleGates_snd hadm]
+  exact h.1.2 r hr
+
+private theorem exists_offsetsToWord {ms ks : List ℕ} {δs : List (List ℕ)}
+    (hδs : δs.length = ms.length ∧ ∀ i < ms.length,
+      (δs.getD i []).length = sortKeyLenAt ks i ∧ ∀ v ∈ δs.getD i [], v < sortModAt ms i) :
+    ∃ δ : ∀ i : Fin ms.length, Fin (sortKeyLens ks i) → ZMod (sortModuli ms i),
+      offsetsToWord ms ks δ = δs := by
+  refine ⟨fun i r => ((δs.getD i.val []).getD r.val 0 : ZMod (sortModuli ms i)), ?_⟩
+  apply List.ext_getElem (by rw [offsetsToWord, List.length_map, List.length_range, hδs.1])
+  intro i hi₁ hi₂
+  have hi : i < ms.length := by
+    simpa only [offsetsToWord, List.length_map, List.length_range] using hi₁
+  obtain ⟨hlen_i, hlt_i⟩ := hδs.2 i hi
+  have hget_i : δs.getD i [] = δs[i] := List.getD_eq_getElem δs [] hi₂
+  simp only [offsetsToWord, List.getElem_map, List.getElem_range]
+  apply List.ext_getElem (by rw [List.length_map, List.length_range, ← hget_i, hlen_i])
+  intro r hr₁ hr₂
+  have hr : r < sortKeyLenAt ks i := by
+    simpa only [List.length_map, List.length_range] using hr₁
+  simp only [List.getElem_map, List.getElem_range, hr, hi, and_self, ↓reduceDIte]
+  have hv_mem : δs[i][r] ∈ δs.getD i [] := by rw [hget_i]; exact List.getElem_mem hr₂
+  rw [ZMod.val_natCast]
+  refine (congrArg (· % _) (by rw [hget_i, List.getD_eq_getElem _ _ hr₂])).trans ?_
+  rw [sortModuli_eq]
+  exact Nat.mod_eq_of_lt (by simpa only [List.getElem_range] using hlt_i _ hv_mem)
+
+private theorem exists_labelEnvToWord {ms ks : List ℕ} :
+    ∀ (sorts : List ℕ) (hs : ∀ s ∈ sorts, s < ms.length) (E : List (List ℕ)),
+      E.length = sorts.length →
+      (∀ idx < sorts.length,
+        let s := sorts.getD idx 0
+        (E.getD idx []).length = sortKeyLenAt ks s + 1 ∧
+          ∀ v ∈ E.getD idx [], v < sortModAt ms s) →
+      ∃ E₀ : Env (Label (sortModuli ms) (sortKeyLens ks)) (toTypedSorts ms sorts hs),
+        labelEnvToWord E₀ = E
+  | [], _, [], _, _ => ⟨(), rfl⟩
+  | [], _, _ :: _, hlen, _ => by simp at hlen
+  | _ :: _, _, [], hlen, _ => by simp at hlen
+  | s :: ss, hs, w :: ws, hlen, hE => by
+    have hw := hE 0 (by simp)
+    simp only [List.getD_cons_zero] at hw
+    have hws : ∀ idx < ss.length,
+        let s' := ss.getD idx 0
+        (ws.getD idx []).length = sortKeyLenAt ks s' + 1 ∧
+          ∀ v ∈ ws.getD idx [], v < sortModAt ms s' := by
+      intro idx hidx
+      simpa [List.getD_cons_succ] using hE (idx + 1) (Nat.succ_lt_succ hidx)
+    obtain ⟨E_tail, htail⟩ := exists_labelEnvToWord ss (fun t ht => hs t (by simp [ht])) ws
+      (Nat.succ_inj.mp (by simpa only [List.length_cons] using hlen)) hws
+    let i : Fin ms.length := ⟨s, hs s (by simp)⟩
+    refine ⟨(wordToLabel ms ks i w, E_tail), ?_⟩
+    change labelToWord i (wordToLabel ms ks i w) :: labelEnvToWord E_tail = w :: ws
+    rw [labelToWord_wordToLabel i w hw.1 (fun v hv =>
+      (hw.2 v hv).trans_eq (sortModuli_eq ms i).symm), htail]
+
+/-- **Word-level correctness (deterministic coins)**: evaluating `garbleViewFromCoins` with
+`evalGarbledWord` recovers `evalOutputsWord` on every admissible challenge and coin pair of
+matching lengths and residue bounds. -/
+theorem evalGarbledWord_garbleViewFromCoins {hash : List Bool → List Bool → List Bool} {k : ℕ}
+    {ms ks : List ℕ} {ch : BMRChallenge} (hadm : admissibleBMR k ms ch = true)
+    {δs E : List (List ℕ)}
+    (hδs : δs.length = ms.length ∧ ∀ i < ms.length,
+      (δs.getD i []).length = sortKeyLenAt ks i ∧ ∀ v ∈ δs.getD i [], v < sortModAt ms i)
+    (hE : E.length = ch.circuit.inputSorts.length ∧ ∀ idx < ch.circuit.inputSorts.length,
+      let s := ch.circuit.inputSorts.getD idx 0
+      (E.getD idx []).length = sortKeyLenAt ks s + 1 ∧ ∀ v ∈ E.getD idx [], v < sortModAt ms s) :
+    evalGarbledWord hash k ms ks ch.circuit.shape (garbleViewFromCoins hash k ms ks ch δs E) =
+      evalOutputsWord ms ch := by
+  have parts := admissibleBMR_parts hadm
+  have hs := ((admissibleGates_spec ms ch.circuit.inputSorts ch.circuit.gates).mp parts.1).1
+  have hg := ((admissibleGates_spec ms ch.circuit.inputSorts ch.circuit.gates).mp parts.1).2
+  obtain ⟨δ, rfl⟩ := exists_offsetsToWord hδs
+  obtain ⟨E₀, rfl⟩ := exists_labelEnvToWord ch.circuit.inputSorts hs E hE.1 hE.2
+  let C := toTypedCircuitFrom ms ch.circuit.inputSorts hs ch.circuit.gates hg
+    ch.circuit.outputs parts.2.2.1
+  let x := wordToResidueEnv ms ch.circuit.inputSorts hs ch.input
+  let G := BMR16.Garbled.ofKeys (hashAt hash k ms ks) (bmrTweak k) δ C E₀
+  rw [garbleViewFromCoins_eq ch parts.1 parts.2.2.2 parts.2.2.1 δ E₀]
+  have hfold := foldl_evalShapeStep_eq (hash := hash) (k := k) ch.circuit.gates
+    ch.circuit.inputSorts hs hg ch.circuit.outputs parts.2.2.1 G.tables (G.encode x) 0
+  dsimp only [evalGarbledWord, evalShapeState, WordBMRCircuit.shape, viewToWord,
+    BMR16.Garbled.view]
+  rw [hfold.1, hfold.2, decodeWord_eq (hs := outSorts_lt hs hg parts.2.2.1)]
+  change residueEnvToWord (G.run (hashAt hash k ms ks) (bmrTweak k) x) = evalOutputsWord ms ch
+  rw [BMR16.Garbled.run_ofKeys, evalOutputsWord_eq ch parts.1 parts.2.2.2 parts.2.2.1]
 
 private def projPairsRec (sorts : List ℕ) : List WordBMRShapeGate → List (ℕ × ℕ)
   | [] => []
@@ -4444,6 +4466,102 @@ private theorem eval_mapM_eq {α β : Type} (f : α → ProbComp β) (l : List �
   | cons a as ih =>
     simp only [List.mapM_cons, ProbComp.eval_bind, ih, pmfMapM]
     rfl
+
+private theorem mem_support_eval_sampleRes {k m x : ℕ} (hm : 0 < m)
+    (hx : x ∈ (ProbComp.eval (sampleRes k m)).support) : x < m := by
+  rw [sampleRes, ProbComp.eval_map, ProbComp.eval_sampleModNat, PMF.map_comp,
+    PMF.mem_support_map_iff] at hx
+  rcases hx with ⟨y, -, hyx⟩
+  have hy : y.val % m < m := Nat.mod_lt _ hm
+  dsimp only [Function.comp_def] at hyx
+  rw [min_eq_left hy.le] at hyx
+  exact hyx ▸ hy
+
+private theorem mem_support_pmfReplicate {α : Type} {p : PMF α} {P : α → Prop}
+    (hp : ∀ x ∈ p.support, P x) :
+    ∀ {n : ℕ} {l : List α}, l ∈ (pmfReplicate n p).support → l.length = n ∧ ∀ x ∈ l, P x
+  | 0, l, hl => by
+    dsimp only [pmfReplicate] at hl
+    change l ∈ (PMF.pure []).support at hl
+    rw [PMF.mem_support_pure_iff] at hl
+    subst hl; simp
+  | n + 1, l, hl => by
+    simp only [pmfReplicate, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hl
+    rcases hl with ⟨a, ha, t, ht, rfl⟩
+    obtain ⟨hlen, htP⟩ := mem_support_pmfReplicate hp ht
+    exact ⟨by simp [hlen], fun z hz => (List.mem_cons.mp hz).elim (fun e => e ▸ hp a ha) (htP z)⟩
+
+private theorem mem_support_pmfMapM {α β : Type} {f : α → PMF β} {P : α → β → Prop}
+    (hf : ∀ a b, b ∈ (f a).support → P a b) :
+    ∀ {l : List α} {ys : List β}, ys ∈ (pmfMapM f l).support →
+      ys.length = l.length ∧ ∀ (i : ℕ) (hi₁ : i < l.length) (hi₂ : i < ys.length), P l[i] ys[i]
+  | [], ys, hy => by
+    dsimp only [pmfMapM] at hy
+    change ys ∈ (PMF.pure []).support at hy
+    rw [PMF.mem_support_pure_iff] at hy
+    subst hy; simp
+  | a :: as, ys, hy => by
+    simp only [pmfMapM, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hy
+    rcases hy with ⟨b, hb, rest, hrest, rfl⟩
+    obtain ⟨hlen, hP⟩ := mem_support_pmfMapM hf hrest
+    refine ⟨by simp [hlen], fun i hi₁ hi₂ => ?_⟩
+    cases i with
+    | zero => exact hf a b hb
+    | succ i => exact hP i (Nat.lt_of_succ_lt_succ hi₁) (Nat.lt_of_succ_lt_succ hi₂)
+
+private theorem mem_support_sampleOffsets {k : ℕ} {ms ks : List ℕ} {δs : List (List ℕ)}
+    (hδs : δs ∈ (ProbComp.eval (sampleOffsets k ms ks)).support) :
+    δs.length = ms.length ∧ ∀ i < ms.length,
+      (δs.getD i []).length = sortKeyLenAt ks i ∧ ∀ v ∈ δs.getD i [], v < sortModAt ms i := by
+  rw [sampleOffsets, eval_mapM_eq] at hδs
+  obtain ⟨hlen, hP⟩ := mem_support_pmfMapM (P := fun i l =>
+      l.length = sortKeyLenAt ks i ∧ ∀ v ∈ l, v < sortModAt ms i)
+    (fun i l hl => by
+      rw [eval_replicate_eq] at hl
+      exact mem_support_pmfReplicate
+        (fun _ hx => mem_support_eval_sampleRes (sortModAt_pos ms i) hx) hl)
+    hδs
+  refine ⟨by simpa using hlen, fun i hi => ?_⟩
+  have hget := hP i (by simpa using hi) (by simpa [hlen] using hi)
+  simp only [List.getElem_range] at hget
+  simpa only [List.getD_eq_getElem δs [] (by simpa [hlen] using hi)] using hget
+
+private theorem mem_support_sampleInputLabels {k : ℕ} {ms ks sorts : List ℕ} {E : List (List ℕ)}
+    (hE : E ∈ (ProbComp.eval (sampleInputLabels k ms ks sorts)).support) :
+    E.length = sorts.length ∧ ∀ idx < sorts.length,
+      let s := sorts.getD idx 0
+      (E.getD idx []).length = sortKeyLenAt ks s + 1 ∧ ∀ v ∈ E.getD idx [], v < sortModAt ms s := by
+  rw [sampleInputLabels, eval_mapM_eq] at hE
+  obtain ⟨hlen, hP⟩ := mem_support_pmfMapM (P := fun s w =>
+      w.length = sortKeyLenAt ks s + 1 ∧ ∀ v ∈ w, v < sortModAt ms s)
+    (fun s w hw => by
+      simp only [sampleLabelWord, ProbComp.eval_bind, ProbComp.eval_pure,
+        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, eval_replicate_eq] at hw
+      obtain ⟨key, hkey, col, hcol, rfl⟩ := hw
+      have hres : ∀ x ∈ (ProbComp.eval (sampleRes k (sortModAt ms s))).support,
+          x < sortModAt ms s :=
+        fun _ hx => mem_support_eval_sampleRes (sortModAt_pos ms s) hx
+      obtain ⟨hk_len, hk_lt⟩ := mem_support_pmfReplicate hres hkey
+      exact ⟨by simp [hk_len], fun v hv =>
+        (List.mem_append.mp hv).elim (hk_lt v)
+          (fun hc => (List.mem_singleton.mp hc) ▸ hres col hcol)⟩)
+    hE
+  refine ⟨hlen, fun idx hidx => ?_⟩
+  have hget := hP idx hidx (hlen ▸ hidx)
+  simpa only [List.getD_eq_getElem E [] (hlen ▸ hidx), List.getD_eq_getElem sorts 0 hidx] using hget
+
+/-- **Word-level correctness (randomized garbling)**: every garbled view in the support of
+`garbleWord` on an admissible challenge evaluates to `evalOutputsWord`. -/
+theorem evalGarbledWord_of_mem_support_garbleWord
+    {hash : List Bool → List Bool → List Bool} {k : ℕ} {ms ks : List ℕ} {ch : BMRChallenge}
+    (hadm : admissibleBMR k ms ch = true) {v : BMRView}
+    (hv : v ∈ (ProbComp.eval (garbleWord hash k ms ks ch)).support) :
+    evalGarbledWord hash k ms ks ch.circuit.shape v = evalOutputsWord ms ch := by
+  simp only [garbleWord, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hv
+  obtain ⟨δs, hδs, E, hE, rfl⟩ := hv
+  exact evalGarbledWord_garbleViewFromCoins hadm
+    (mem_support_sampleOffsets hδs) (mem_support_sampleInputLabels hE)
 
 private theorem closeTo_pmfMapM {α β : Type} {f g : α → PMF β} {d : α → ℝ≥0∞} (l : List α)
     (h : ∀ a ∈ l, CloseTo (f a) (g a) (d a)) :
@@ -4730,10 +4848,6 @@ private theorem map_fin_labelFun_uniform {ms ks : List ℕ} (j : Fin ms.length) 
     rw [← map_labelToWord_uniform j, PMF.bind_map]
     rfl
 
-private theorem zmod_natCast_val_lt {m x : ℕ} (h : x < m) : ((x : ZMod m)).val = x := by
-  have : NeZero m := ⟨by omega⟩
-  rw [ZMod.val_natCast, Nat.mod_eq_of_lt h]
-
 private theorem map_nzModTable_uniform {ms ks : List ℕ} (i j : Fin ms.length) :
     (PMF.uniformOfFintype ({c : ZMod (sortModuli ms i) // c ≠ 0} →
         Label (sortModuli ms) (sortKeyLens ks) j)).map
@@ -4758,7 +4872,7 @@ private theorem map_nzModTable_uniform {ms ks : List ℕ} (i j : Fin ms.length) 
       left_inv := fun f => funext fun r =>
         congrArg f (Fin.ext (by
           dsimp only [Fin.val_mk]
-          rw [zmod_natCast_val_lt (by rw [sortModuli_eq]; omega), Nat.add_sub_cancel]))
+          rw [ZMod.val_natCast_of_lt (by rw [sortModuli_eq]; omega), Nat.add_sub_cancel]))
       right_inv := fun R => funext fun c => by
         have hc0 : c.val.val ≠ 0 :=
           fun h => c.property (ZMod.val_injective _ (by simpa [ZMod.val_zero] using h))
@@ -4780,7 +4894,7 @@ private theorem map_nzModTable_uniform {ms ks : List ℕ} (i j : Fin ms.length) 
     have hlt : r + 1 < sortModAt ms i.val := by omega
     refine congrArg (labelToWord j) (congrArg f (Fin.ext ?_))
     dsimp only [Fin.val_mk]
-    rw [zmod_natCast_val_lt (hlt.trans_eq (sortModuli_eq ms i).symm), Nat.add_sub_cancel]
+    rw [ZMod.val_natCast_of_lt (hlt.trans_eq (sortModuli_eq ms i).symm), Nat.add_sub_cancel]
   dsimp only [Function.comp_def]
   rw [hf]
   exact map_fin_labelFun_uniform j (sortModAt ms i.val - 1)
@@ -4891,7 +5005,9 @@ private theorem map_tablesToWord_uniform {ms ks : List ℕ} :
         simp only [hkind, h2, ↓reduceIte, idealSimTables, pmfMapM, hshape, harg, hts]
         rw [← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind,
           ← map_nzModTable_uniform
-            ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts (admissibleGate_kind2 h0 h1 hga).2.1 0)⟩
+            ⟨sorts.getD g.arg 0,
+              hs _ ((List.getD_eq_getElem sorts 0 (admissibleGate_kind2 h0 h1 hga).2.1).symm ▸
+                List.getElem_mem (admissibleGate_kind2 h0 h1 hga).2.1)⟩
             ⟨g.targetSort, (admissibleGate_kind2 h0 h1 hga).2.2.1⟩,
           PMF.bind_map]
         simp only [PMF.map_comp, Function.comp_def]
@@ -4932,7 +5048,7 @@ private theorem map_tablesToWord_uniform {ms ks : List ℕ} :
     {σ : Type} (B : ℕ → BMRAdversary σ) (k : ℕ) : ℝ≥0 :=
   Game.advantage (bmr16RealGame hash moduli keyLens B k) (bmr16SimGame moduli S B k)
 
-theorem sum_keyLens_le (ks sorts : List ℕ) :
+private theorem sum_keyLens_le (ks sorts : List ℕ) :
     (sorts.map fun s => sortKeyLenAt ks s + 1).sum ≤
       sorts.length * ((encList encUnary ks).length + 1) := by
   induction sorts with
@@ -4942,7 +5058,7 @@ theorem sum_keyLens_le (ks sorts : List ℕ) :
     simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.succ_mul]
     omega
 
-theorem sum_range_keyLens_le (ms ks : List ℕ) :
+private theorem sum_range_keyLens_le (ms ks : List ℕ) :
     ((List.range ms.length).map fun i => sortKeyLenAt ks i).sum ≤
       ms.length * (encList encUnary ks).length := by
   have hgen : ∀ l : List ℕ, (l.map fun i => sortKeyLenAt ks i).sum ≤
@@ -4956,7 +5072,7 @@ theorem sum_range_keyLens_le (ms ks : List ℕ) :
       omega
   simpa using hgen (List.range ms.length)
 
-theorem sum_projTables_le (ms ks : List ℕ) (pairs : List (ℕ × ℕ)) :
+private theorem sum_projTables_le (ms ks : List ℕ) (pairs : List (ℕ × ℕ)) :
     (pairs.map fun p => (sortModAt ms p.1 - 1) * (sortKeyLenAt ks p.2 + 1)).sum ≤
       pairs.length * ((2 + (encList encUnary ms).length) * ((encList encUnary ks).length + 1)) := by
   induction pairs with
@@ -4970,7 +5086,7 @@ theorem sum_projTables_le (ms ks : List ℕ) (pairs : List (ℕ × ℕ)) :
     simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.succ_mul]
     omega
 
-theorem length_projSortPairs_le (sorts : List ℕ) (gates : List WordBMRShapeGate) :
+private theorem length_projSortPairs_le (sorts : List ℕ) (gates : List WordBMRShapeGate) :
     (projSortPairs sorts gates).length ≤ gates.length := by
   rw [projSortPairs_eq_rec]
   induction gates generalizing sorts with
@@ -4980,21 +5096,6 @@ theorem length_projSortPairs_le (sorts : List ℕ) (gates : List WordBMRShapeGat
     split_ifs
     · exact Nat.succ_le_succ (ih _)
     · exact (ih _).trans (Nat.le_succ _)
-
-private theorem admissibleBMR_parts {k : ℕ} {ms : List ℕ} {ch : BMRChallenge}
-    (h : admissibleBMR k ms ch = true) :
-    (admissibleGates ms ch.circuit.inputSorts ch.circuit.gates).1 = true ∧
-      ch.circuit.gates.length < 2 ^ k ∧
-      (∀ r ∈ ch.circuit.outputs,
-        r < (ch.circuit.gates.foldl stepGateSorts ch.circuit.inputSorts).length) ∧
-      admissibleInput ms ch.circuit.inputSorts ch.input = true := by
-  dsimp only [admissibleBMR, admissibleCircuit] at h
-  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  have hadm := h.1.1.1
-  refine ⟨hadm, h.1.1.2, ?_, h.2⟩
-  intro r hr
-  rw [← admissibleGates_snd hadm]
-  exact h.1.2 r hr
 
 /-- Noncomputable typed reference version of `bmr16RealGame` at parameter `k`. -/
 private noncomputable def bmr16RealGameTyped (hash : List Bool → List Bool → List Bool)
@@ -5230,6 +5331,38 @@ private theorem bmr16SimGame_pointwise_closeTo {hash : List Bool → List Bool �
       length_projSortPairs_le ch.circuit.inputSorts (ch.circuit.gates.map WordBMRGate.toShape)
   exact_mod_cast simGame_sum_bound ms ks ch pairs hp_le
 
+private theorem bmr16Game_closeTo_of_pointwise {moduli keyLens : ℕ → List ℕ}
+    (hmod : ComputableInPolyTime moduli encUnary (encList encUnary))
+    (hkl : ComputableInPolyTime keyLens encUnary (encList encUnary))
+    {σ : Type} {encσ : σ ↪ List Bool} {B : ℕ → BMRAdversary σ}
+    (hchoose : IsPPTOn (encProd encUnary encUnit) (encProd encBMRChallenge encσ)
+      fun x : ℕ × Unit => (B x.1).choose x.2)
+    {G₁ G₂ : ∀ k ch, admissibleBMR k (moduli k) ch = true → σ → Game}
+    (hpt : ∀ (k : ℕ) (st : σ) (ch : BMRChallenge) (h : admissibleBMR k (moduli k) ch = true),
+      CloseTo (G₁ k ch h st) (G₂ k ch h st)
+        ((((moduli k).length * (encList encUnary (keyLens k)).length +
+          (2 + (encList encUnary (moduli k)).length + ch.circuit.gates.length) *
+            ((encList encUnary (keyLens k)).length + 1) *
+            (ch.circuit.inputSorts.length + ch.circuit.gates.length + 1) : ℕ) : ℝ≥0∞) /
+          2 ^ k)) :
+    ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧ ∀ k,
+      CloseTo ((ProbComp.eval ((B k).choose ())).bind fun (ch, st) =>
+          if h : admissibleBMR k (moduli k) ch = true then G₁ k ch h st
+          else ProbComp.eval ((B k).guess st none))
+        ((ProbComp.eval ((B k).choose ())).bind fun (ch, st) =>
+          if h : admissibleBMR k (moduli k) ch = true then G₂ k ch h st
+          else ProbComp.eval ((B k).guess st none))
+        ((P k : ℝ≥0∞) / 2 ^ k) := by
+  obtain ⟨c, d, hcd⟩ := bmr16_choose_size_polyBounded hmod hkl hchoose
+  refine ⟨fun k => c * (k + 1) ^ d, by fun_prop, fun k => ?_⟩
+  refine CloseTo.bind_right (ε := ((c * (k + 1) ^ d : ℕ) : ℝ≥0∞) / 2 ^ k)
+    (ProbComp.eval ((B k).choose ())) fun ⟨ch, st⟩ hmem => ?_
+  by_cases hadm : admissibleBMR k (moduli k) ch
+  · simp only [hadm, ↓reduceDIte]
+    exact (hpt k st ch hadm).mono (ENNReal.div_le_div_right (by exact_mod_cast hcd k ch st hmem) _)
+  · simp only [hadm, Bool.false_eq_true, ↓reduceDIte]
+    exact (CloseTo.refl _).mono bot_le
+
 private theorem bmr16RealGame_closeTo {hash : List Bool → List Bool → List Bool}
     {moduli keyLens : ℕ → List ℕ}
     (hmod : ComputableInPolyTime moduli encUnary (encList encUnary))
@@ -5240,18 +5373,35 @@ private theorem bmr16RealGame_closeTo {hash : List Bool → List Bool → List B
     ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧ ∀ k,
       CloseTo (bmr16RealGameTyped hash moduli keyLens B k)
         (bmr16RealGame hash moduli keyLens B k) ((P k : ℝ≥0∞) / 2 ^ k) := by
-  obtain ⟨c, d, hcd⟩ := bmr16_choose_size_polyBounded hmod hkl hchoose
-  refine ⟨fun k => c * (k + 1) ^ d, by fun_prop, fun k => ?_⟩
-  simp only [bmr16RealGameTyped, bmr16RealGame, ProbComp.eval_bind]
-  refine CloseTo.bind_right (ε := ((c * (k + 1) ^ d : ℕ) : ℝ≥0∞) / 2 ^ k)
-    (ProbComp.eval ((B k).choose ())) fun ⟨ch, st⟩ hmem => ?_
-  dsimp only
-  by_cases hadm : admissibleBMR k (moduli k) ch
-  · simp only [hadm, ↓reduceDIte, ↓reduceIte]
-    exact (bmr16RealGame_pointwise_closeTo (moduli k) (keyLens k) k B st ch hadm).mono
-      (ENNReal.div_le_div_right (by exact_mod_cast hcd k ch st hmem) _)
-  · simp only [hadm, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte]
-    exact (CloseTo.refl _).mono bot_le
+  obtain ⟨P, hP, hcl⟩ := bmr16Game_closeTo_of_pointwise hmod hkl hchoose
+    (G₁ := fun k ch h st =>
+      let parts := admissibleBMR_parts h
+      let hs := ((admissibleGates_spec (moduli k) ch.circuit.inputSorts ch.circuit.gates).mp
+        parts.1).1
+      let hg := ((admissibleGates_spec (moduli k) ch.circuit.inputSorts ch.circuit.gates).mp
+        parts.1).2
+      let C := toTypedCircuitFrom (moduli k) ch.circuit.inputSorts hs ch.circuit.gates hg
+        ch.circuit.outputs parts.2.2.1
+      let x := wordToResidueEnv (moduli k) ch.circuit.inputSorts hs ch.input
+      BMR16.realGame (hashAt hash k (moduli k) (keyLens k)) (bmrTweak k) C x
+        (fun V => (B k).guess st (some (viewToWord (moduli k) (keyLens k) V))))
+    (G₂ := fun k ch _ st =>
+      ProbComp.eval do
+        let view ← garbleWord hash k (moduli k) (keyLens k) ch
+        (B k).guess st (some view))
+    (fun k st ch hadm => bmr16RealGame_pointwise_closeTo (moduli k) (keyLens k) k B st ch hadm)
+  refine ⟨P, hP, fun k => ?_⟩
+  have hr : bmr16RealGame hash moduli keyLens B k =
+      (ProbComp.eval ((B k).choose ())).bind fun (ch, st) =>
+        if _ : admissibleBMR k (moduli k) ch = true then
+          ProbComp.eval do
+            let view ← garbleWord hash k (moduli k) (keyLens k) ch
+            (B k).guess st (some view)
+        else ProbComp.eval ((B k).guess st none) := by
+    simp only [bmr16RealGame, ProbComp.eval_bind]
+    refine congrArg₂ PMF.bind rfl (funext fun ⟨ch, st⟩ => ?_)
+    split_ifs <;> simp only [ProbComp.eval_bind]
+  simpa only [bmr16RealGameTyped, hr] using hcl k
 
 private theorem bmr16SimGame_closeTo {hash : List Bool → List Bool → List Bool}
     {moduli keyLens : ℕ → List ℕ}
@@ -5264,18 +5414,43 @@ private theorem bmr16SimGame_closeTo {hash : List Bool → List Bool → List Bo
       CloseTo (bmr16SimGameTyped hash moduli keyLens B k)
         (bmr16SimGame moduli (simulateWord hash moduli keyLens) B k)
         ((P k : ℝ≥0∞) / 2 ^ k) := by
-  obtain ⟨c, d, hcd⟩ := bmr16_choose_size_polyBounded hmod hkl hchoose
-  refine ⟨fun k => c * (k + 1) ^ d, by fun_prop, fun k => ?_⟩
-  simp only [bmr16SimGameTyped, bmr16SimGame, ProbComp.eval_bind]
-  refine CloseTo.bind_right (ε := ((c * (k + 1) ^ d : ℕ) : ℝ≥0∞) / 2 ^ k)
-    (ProbComp.eval ((B k).choose ())) fun ⟨ch, st⟩ hmem => ?_
-  dsimp only
-  by_cases hadm : admissibleBMR k (moduli k) ch
-  · simp only [hadm, ↓reduceDIte, ↓reduceIte]
-    refine (bmr16SimGame_pointwise_closeTo (moduli k) (keyLens k) k B st ch hadm).mono
-      (ENNReal.div_le_div_right (by exact_mod_cast hcd k ch st hmem) _)
-  · simp only [hadm, Bool.false_eq_true, ↓reduceDIte, ↓reduceIte]
-    exact (CloseTo.refl _).mono bot_le
+  obtain ⟨P, hP, hcl⟩ := bmr16Game_closeTo_of_pointwise hmod hkl hchoose
+    (G₁ := fun k ch h st =>
+      let parts := admissibleBMR_parts h
+      let hs := ((admissibleGates_spec (moduli k) ch.circuit.inputSorts ch.circuit.gates).mp
+        parts.1).1
+      let hg := ((admissibleGates_spec (moduli k) ch.circuit.inputSorts ch.circuit.gates).mp
+        parts.1).2
+      let C := toTypedCircuitFrom (moduli k) ch.circuit.inputSorts hs ch.circuit.gates hg
+        ch.circuit.outputs parts.2.2.1
+      let x := wordToResidueEnv (moduli k) ch.circuit.inputSorts hs ch.input
+      BMR16.simGame (hashAt hash k (moduli k) (keyLens k)) (bmrTweak k) C x
+        (fun V => (B k).guess st (some (viewToWord (moduli k) (keyLens k) V))))
+    (G₂ := fun k ch _ st =>
+      ProbComp.eval do
+        let view ← simulateWord hash moduli keyLens (k, evalOutputsWord (moduli k) ch,
+          ch.circuit.shape)
+        (B k).guess st (some view))
+    (fun k st ch hadm => by
+      have hsim : simulateWord hash (fun _ => moduli k) (fun _ => keyLens k)
+            (k, evalOutputsWord (moduli k) ch, ch.circuit.shape) =
+          simulateWord hash moduli keyLens
+            (k, evalOutputsWord (moduli k) ch, ch.circuit.shape) := rfl
+      simpa only [← hsim] using
+        bmr16SimGame_pointwise_closeTo (moduli k) (keyLens k) k B st ch hadm)
+  refine ⟨P, hP, fun k => ?_⟩
+  have hs : bmr16SimGame moduli (simulateWord hash moduli keyLens) B k =
+      (ProbComp.eval ((B k).choose ())).bind fun (ch, st) =>
+        if _ : admissibleBMR k (moduli k) ch = true then
+          ProbComp.eval do
+            let view ← simulateWord hash moduli keyLens (k, evalOutputsWord (moduli k) ch,
+              ch.circuit.shape)
+            (B k).guess st (some view)
+        else ProbComp.eval ((B k).guess st none) := by
+    simp only [bmr16SimGame, ProbComp.eval_bind]
+    refine congrArg₂ PMF.bind rfl (funext fun ⟨ch, st⟩ => ?_)
+    split_ifs <;> simp only [ProbComp.eval_bind]
+  simpa only [bmr16SimGameTyped, hs] using hcl k
 
 end GamesAndCloseness
 
@@ -5283,112 +5458,9 @@ section ReductionAndSecurity
 
 open Turing.MultiTapeTM
 
-@[local fun_prop]
-private theorem sortModAt_funProp {γ : Type} {encIn : γ ↪ List Bool}
-    {ms : γ → List ℕ} {i : γ → ℕ}
-    (hms : ComputableInPolyTime ms encIn (encList encUnary))
-    (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => sortModAt (ms x) (i x)) encIn encUnary :=
-  sortModAt_polyTime hms hi
-
-@[local fun_prop]
-private theorem sortKeyLenAt_funProp {γ : Type} {encIn : γ ↪ List Bool}
-    {ks : γ → List ℕ} {i : γ → ℕ}
-    (hks : ComputableInPolyTime ks encIn (encList encUnary))
-    (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => sortKeyLenAt (ks x) (i x)) encIn encUnary :=
-  sortKeyLenAt_polyTime hks hi
-
-@[local fun_prop]
-private theorem evalCircuitState_funProp {γ : Type} {encIn : γ ↪ List Bool}
-    {ms inputSorts inp : γ → List ℕ} {gates : γ → List WordBMRGate}
-    (hms : ComputableInPolyTime ms encIn (encList encUnary))
-    (hin : ComputableInPolyTime inputSorts encIn (encList encUnary))
-    (hinp : ComputableInPolyTime inp encIn (encList encUnary))
-    (hgates : ComputableInPolyTime gates encIn (encList encWordBMRGate)) :
-    ComputableInPolyTime (fun x => evalCircuitState (ms x) (inputSorts x) (inp x) (gates x))
-      encIn (encProd (encList encUnary) (encList encUnary)) :=
-  evalCircuitState_polyTime hms hin hinp hgates
-
-@[local fun_prop]
-private theorem evalOutputsWord_funProp {γ : Type} {encIn : γ ↪ List Bool}
-    {ms : γ → List ℕ} {ch : γ → BMRChallenge}
-    (hms : ComputableInPolyTime ms encIn (encList encUnary))
-    (hch : ComputableInPolyTime ch encIn encBMRChallenge) :
-    ComputableInPolyTime (fun x => evalOutputsWord (ms x) (ch x)) encIn (encList encUnary) :=
-  evalOutputsWord_polyTime hms hch
-
-@[local fun_prop]
-private theorem zeroModVec_funProp {γ : Type} {encIn : γ ↪ List Bool} {len : γ → ℕ}
-    (hlen : ComputableInPolyTime len encIn encUnary) :
-    ComputableInPolyTime (fun x => zeroModVec (len x)) encIn (encList encUnary) :=
-  zeroModVec_polyTime hlen
-
-@[local fun_prop]
-private theorem negModVec_funProp {γ : Type} {encIn : γ ↪ List Bool}
-    {m len : γ → ℕ} {a : γ → List ℕ}
-    (hm : ComputableInPolyTime m encIn encUnary) (hlen : ComputableInPolyTime len encIn encUnary)
-    (ha : ComputableInPolyTime a encIn (encList encUnary)) :
-    ComputableInPolyTime (fun x => negModVec (m x) (len x) (a x)) encIn (encList encUnary) :=
-  negModVec_polyTime hm hlen ha
-
-@[local fun_prop]
-private theorem subModVec_funProp {γ : Type} {encIn : γ ↪ List Bool}
-    {m len : γ → ℕ} {a b : γ → List ℕ}
-    (hm : ComputableInPolyTime m encIn encUnary) (hlen : ComputableInPolyTime len encIn encUnary)
-    (ha : ComputableInPolyTime a encIn (encList encUnary))
-    (hb : ComputableInPolyTime b encIn (encList encUnary)) :
-    ComputableInPolyTime (fun x => subModVec (m x) (len x) (a x) (b x)) encIn
-      (encList encUnary) :=
-  subModVec_polyTime hm hlen ha hb
-
-@[local fun_prop]
-private theorem smulModVec_funProp {γ : Type} {encIn : γ ↪ List Bool}
-    {m len c : γ → ℕ} {a : γ → List ℕ}
-    (hm : ComputableInPolyTime m encIn encUnary) (hlen : ComputableInPolyTime len encIn encUnary)
-    (hc : ComputableInPolyTime c encIn encUnary)
-    (ha : ComputableInPolyTime a encIn (encList encUnary)) :
-    ComputableInPolyTime (fun x => smulModVec (m x) (len x) (c x) (a x)) encIn
-      (encList encUnary) :=
-  smulModVec_polyTime hm hlen hc ha
-
-@[local fun_prop]
-private theorem decodeWord_funProp {γ : Type} {encIn : γ ↪ List Bool}
-    {ms ks outSorts d : γ → List ℕ} {outLbls : γ → List (List ℕ)}
-    (hms : ComputableInPolyTime ms encIn (encList encUnary))
-    (hks : ComputableInPolyTime ks encIn (encList encUnary))
-    (hout : ComputableInPolyTime outSorts encIn (encList encUnary))
-    (hlbls : ComputableInPolyTime outLbls encIn (encList (encList encUnary)))
-    (hd : ComputableInPolyTime d encIn (encList encUnary)) :
-    ComputableInPolyTime (fun x => decodeWord (ms x) (ks x) (outSorts x) (outLbls x) (d x))
-      encIn (encList encUnary) :=
-  decodeWord_polyTime hms hks hout hlbls hd
-
-@[local fun_prop]
-private theorem bmrView_mk_funProp {γ : Type} {encIn : γ ↪ List Bool}
-    {tables : γ → List (List (List ℕ))} {inputLabels : γ → List (List ℕ)} {decoding : γ → List ℕ}
-    (ht : ComputableInPolyTime tables encIn (encList (encList (encList encUnary))))
-    (hi : ComputableInPolyTime inputLabels encIn (encList (encList encUnary)))
-    (hd : ComputableInPolyTime decoding encIn (encList encUnary)) :
-    ComputableInPolyTime (fun x => BMRView.mk (tables x) (inputLabels x) (decoding x))
-      encIn encBMRView :=
-  bmrView_mk_polyTime ht hi hd
-
-@[local fun_prop]
-private theorem admissibleBMR_funProp {γ : Type} {encIn : γ ↪ List Bool}
-    {k : γ → ℕ} {ms : γ → List ℕ} {ch : γ → BMRChallenge}
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (hms : ComputableInPolyTime ms encIn (encList encUnary))
-    (hch : ComputableInPolyTime ch encIn encBMRChallenge) :
-    ComputableInPolyTime (fun x => admissibleBMR (k x) (ms x) (ch x)) encIn encBool :=
-  admissibleBMR_polyTime hk hms hch
-
-@[local fun_prop]
-private theorem bitsLow_funProp {γ : Type} {encIn : γ ↪ List Bool} {k n : γ → ℕ}
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (hn : ComputableInPolyTime n encIn encUnary) :
-    ComputableInPolyTime (fun x => BitString.lowBits (k x) (n x)) encIn encBits :=
-  ComputableInPolyTime.bitsLow hk (ComputableInPolyTime.unary_to_binary.comp hn)
+attribute [local fun_prop] sortModAt_polyTime sortKeyLenAt_polyTime evalCircuitState_polyTime
+  evalOutputsWord_polyTime zeroModVec_polyTime negModVec_polyTime subModVec_polyTime
+  smulModVec_polyTime decodeWord_polyTime bmrView_mk_polyTime admissibleBMR_polyTime
 
 /-! ### Strict oracle-PPT CCR reduction (`bmr16Reduction`) -/
 
@@ -5647,7 +5719,8 @@ private theorem reduceProjStepWord_isOraclePPTOn {hash : List Bool → List Bool
       p.1.1.2.1 p.1.1.2.2.1 (BitString.lowBits p.1.1.1 p.1.1.2.2.2) p.1.2.1 p.1.2.2.2.1 p.1.2.2.1)
       (encProd projEnc (encList encBits)) (encList encUnary) :=
     hashWordAt_polyTime hhash (hk.comp hfst) (hms.comp hfst) (hks.comp hfst)
-      (bitsLow_funProp (hk.comp hfst) (hidx.comp hfst))
+      (ComputableInPolyTime.bitsLow (hk.comp hfst)
+        (ComputableInPolyTime.unary_to_binary.comp (hidx.comp hfst)))
       (hi.comp hfst) (hW.comp hfst) (hj.comp hfst)
   have hrows : ComputableInPolyTime (fun p : P × List (List Bool) =>
         p.2.map (Decoder.list Decoder.unary).decode)
@@ -5827,6 +5900,18 @@ private theorem reduceProjDecode_bounds {ms ks : List ℕ} {i j v : ℕ}
     rcases hrow with ⟨r, _, rfl⟩
     exact ⟨length_le_subModVec _ _ _ _, fun x hx => mem_subModVec_lt hm _ _ hx⟩
 
+private theorem length_encList_labelWord_le {ms ks : List ℕ} {s : ℕ} {vec : List ℕ}
+    (hlen : vec.length = sortKeyLenAt ks s + 1) (hlt : ∀ z ∈ vec, z < sortModAt ms s) :
+    (encList encUnary vec).length ≤
+      (2 * (2 + (encList encUnary ms).length) + 1) * ((encList encUnary ks).length + 1) :=
+  length_encList_encUnary_le
+    (hlen ▸ Nat.add_le_add_right (sortKeyLenAt_le_length_encList ks _) 1)
+    fun z hz => (lt_of_lt_of_le (hlt z hz) (sortModAt_le_length_encList ms _)).le
+
+private theorem length_encList_cons {α : Type} (e : α ↪ List Bool) (a : α) (l : List α) :
+    (encList e (a :: l)).length = 2 * (e a).length + 1 + (encList e l).length := by
+  simp only [Turing.MultiTapeTM.length_encList, List.map_cons, List.sum_cons]
+
 private theorem reduceStepWord_proj_growth (hash : List Bool → List Bool → List Bool)
     (a : ℕ × List ℕ × List ℕ × BMRChallenge × List (List ℕ))
     (st next : ℕ × List (List ℕ) × List (List (List ℕ)))
@@ -5850,15 +5935,6 @@ private theorem reduceStepWord_proj_growth (hash : List Bool → List Bool → L
     (stEnc next).length ≤
       (stEnc st).length + (2 + 2 * (2 * L + 1) + (2 * (M * (2 * L + 1)) + 1)) := by
   intro ms ks M K L stEnc
-  have hlabel_le : ∀ {s : ℕ} {vec : List ℕ},
-      vec.length = sortKeyLenAt ks s + 1 → (∀ z ∈ vec, z < sortModAt ms s) →
-      (encList encUnary vec).length ≤ L := fun hlen hlt =>
-    length_encList_encUnary_le (hlen ▸ Nat.add_le_add_right (sortKeyLenAt_le_length_encList ks _) 1)
-      fun z hz => (lt_of_lt_of_le (hlt z hz) (sortModAt_le_length_encList ms _)).le
-  have hcons : ∀ {α : Type} (e : α ↪ List Bool) (a : α) (l : List α),
-      (encList e (a :: l)).length = 2 * (e a).length + 1 + (encList e l).length := by
-    intro α e a l
-    simp only [Turing.MultiTapeTM.length_encList, List.map_cons, List.sum_cons]
   obtain ⟨p, hp, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
   dsimp only [reduceProjStepWord] at hp
   rw [OracleComp.mem_supportWith_bind_iff] at hp
@@ -5869,15 +5945,18 @@ private theorem reduceStepWord_proj_growth (hash : List Bool → List Bool → L
     (raw.map (Decoder.list Decoder.unary).decode)
   have hb := reduceProjDecode_bounds (ms := ms) (ks := ks) (i := i) (j := g.targetSort)
     (v := v) (W := W) (hW := hW) (oracleRows := raw.map (Decoder.list Decoder.unary).decode)
-  have hl := hlabel_le (s := g.targetSort) hb.1.1 hb.1.2
+  have hl := length_encList_labelWord_le (s := g.targetSort) hb.1.1 hb.1.2
   have htbl : (encList (encList encUnary) p.2).length ≤ M * (2 * L + 1) := by
     have hlen : p.2.length ≤ M :=
       (hb.2.1 ▸ Nat.sub_le _ _).trans (sortModAt_le_length_encList ms _)
     have hbd := length_encList_bounded (encList encUnary) hlen
-      fun row hrow => hlabel_le (s := g.targetSort) (hb.2.2 row hrow).1 (hb.2.2 row hrow).2
+      fun row hrow => length_encList_labelWord_le (s := g.targetSort)
+        (hb.2.2 row hrow).1 (hb.2.2 row hrow).2
+    dsimp only [L, K, M] at hbd ⊢
     nlinarith
   dsimp only [p, ms, ks, hW] at hl htbl
-  simp only [stEnc, length_encProd, hcons, encUnary_apply, List.length_replicate]
+  simp only [stEnc, length_encProd, length_encList_cons, encUnary_apply, List.length_replicate]
+  dsimp only [L, K, M, ms, ks] at hl htbl ⊢
   omega
 
 private theorem reduceStepWord_growth (hash : List Bool → List Bool → List Bool)
@@ -5893,15 +5972,6 @@ private theorem reduceStepWord_growth (hash : List Bool → List Bool → List B
     (stEnc next).length ≤
       (stEnc st).length + (2 + 2 * (2 * L + 1) + (2 * (M * (2 * L + 1)) + 1)) := by
   intro ms ks M K L stEnc
-  have hlabel_le : ∀ {s : ℕ} {vec : List ℕ},
-      vec.length = sortKeyLenAt ks s + 1 → (∀ z ∈ vec, z < sortModAt ms s) →
-      (encList encUnary vec).length ≤ L := fun hlen hlt =>
-    length_encList_encUnary_le (hlen ▸ Nat.add_le_add_right (sortKeyLenAt_le_length_encList ks _) 1)
-      fun z hz => (lt_of_lt_of_le (hlt z hz) (sortModAt_le_length_encList ms _)).le
-  have hcons : ∀ {α : Type} (e : α ↪ List Bool) (a : α) (l : List α),
-      (encList e (a :: l)).length = 2 * (e a).length + 1 + (encList e l).length := by
-    intro α e a l
-    simp only [Turing.MultiTapeTM.length_encList, List.map_cons, List.sum_cons]
   dsimp only [reduceStepWord, reduceStepKind0, reduceStepKind1] at hnext
   split_ifs at hnext
   · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hnext
@@ -5911,9 +5981,10 @@ private theorem reduceStepWord_growth (hash : List Bool → List Bool → List B
     have hmem : ∀ z ∈ sumModVec (sortModAt ms g.targetSort) (sortKeyLenAt ks g.targetSort)
         (g.args.map fun r => st.2.1.getD r []), z < sortModAt ms g.targetSort :=
       fun _ hz => mem_sumModVec_lt (sortModAt_pos _ _) _ hz
-    have hl := hlabel_le hlen hmem
+    have hl := length_encList_labelWord_le hlen hmem
     dsimp only [ms, ks, g] at hl
-    simp only [stEnc, length_encProd, hcons, encUnary_apply, List.length_replicate]
+    simp only [stEnc, length_encProd, length_encList_cons, encUnary_apply, List.length_replicate]
+    dsimp only [L, K, M, ms, ks] at hl ⊢
     omega
   · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hnext
     let cs := evalCircuitState a.2.1 a.2.2.2.1.circuit.inputSorts a.2.2.2.1.input
@@ -5926,9 +5997,10 @@ private theorem reduceStepWord_growth (hash : List Bool → List Bool → List B
         (sortKeyLenAt ks (cs.1.getD g.arg 0)) g.coeff (st.2.1.getD g.arg []),
         z < sortModAt ms (cs.1.getD g.arg 0) :=
       fun _ hz => mem_smulModVec_lt (sortModAt_pos _ _) _ hz
-    have hl := hlabel_le hlen hmem
+    have hl := length_encList_labelWord_le hlen hmem
     dsimp only [ms, ks, cs, g] at hl
-    simp only [stEnc, length_encProd, hcons, encUnary_apply, List.length_replicate]
+    simp only [stEnc, length_encProd, length_encList_cons, encUnary_apply, List.length_replicate]
+    dsimp only [L, K, M, ms, ks] at hl ⊢
     omega
   · exact reduceStepWord_proj_growth hash a st next _ rfl _ rfl _ rfl _ rfl _ rfl hnext
 
@@ -6357,7 +6429,7 @@ private theorem isRun_adapt_reduceStepWord {hash : List Bool → List Bool → L
     have hi : (evalCircuitState ms ch.circuit.inputSorts ch.input
         (ch.circuit.gates.take st.1)).1.getD ch.circuit.gates[st.1].arg 0 < ms.length := by
       rw [evalCircuitState_fst]
-      exact hsorts _ (list_getD_mem _ hadm2.2.1 0)
+      exact hsorts _ ((List.getD_eq_getElem _ 0 hadm2.2.1).symm ▸ List.getElem_mem hadm2.2.1)
     have htarget : ch.circuit.gates[st.1].targetSort < ms.length := hadm2.2.2.1
     rw [map_eq_pure_bind] at h
     obtain ⟨p, hp, rfl⟩ := isRun_adapt_bind_pure (bmrCodec k ms ks) _ _ h
@@ -6388,6 +6460,14 @@ private theorem isRun_adapt_iterate_reduceStepWord {hash : List Bool → List Bo
     have hstep := isRun_adapt_reduceStepWord hadm mid fin (by omega) h₂
     have parts := admissibleBMR_parts hadm
     have hinj := bmrTweak_injOn (k := k) (le_of_lt parts.2.1)
+    have hdisj : ∀ {q₁ q₂ : BitString k × CCRInput (sortModuli ms) (sortKeyLens ks)},
+        q₁ ∈ r₁.filterMap Sum.getRight? → q₂ ∈ r₂.filterMap Sum.getRight? → q₁.1 ≠ q₂.1 := by
+      intro q₁ q₂ hq₁ hq₂ hfst
+      obtain ⟨idx, _, hlt, ht₁⟩ := ih.2.2 q₁ hq₁
+      have heqi := hinj (show idx < ch.circuit.gates.length by omega)
+        (show mid.1 < ch.circuit.gates.length by omega)
+        (ht₁.symm.trans (hfst.trans (hstep.2.2 q₂ hq₂)))
+      omega
     rw [List.filterMap_append]
     refine ⟨by omega, ⟨fun q hq => ?_, fun q hq q' hq' hkey => ?_⟩, fun q hq => ?_⟩
     · simp only [List.mem_append] at hq
@@ -6395,22 +6475,8 @@ private theorem isRun_adapt_iterate_reduceStepWord {hash : List Bool → List Bo
     · simp only [List.mem_append] at hq hq'
       rcases hq with hq₁ | hq₂ <;> rcases hq' with hq₁' | hq₂'
       · exact ih.2.1.2 q hq₁ q' hq₁' hkey
-      · obtain ⟨idx, _, hlt, ht₁⟩ := ih.2.2 q hq₁
-        have ht₂ := hstep.2.2 q' hq₂'
-        have hfst : q.1 = q'.1 := (Prod.mk.inj hkey).1
-        have heq_tw : bmrTweak k idx = bmrTweak k mid.1 := by rw [← ht₁, ← ht₂, hfst]
-        have heqi := hinj (show idx < ch.circuit.gates.length by omega)
-          (show mid.1 < ch.circuit.gates.length by omega) heq_tw
-        rw [← ih.1] at hlt
-        omega
-      · obtain ⟨idx, _, hlt, ht₁⟩ := ih.2.2 q' hq₁'
-        have ht₂ := hstep.2.2 q hq₂
-        have hfst : q.1 = q'.1 := (Prod.mk.inj hkey).1
-        have heq_tw : bmrTweak k mid.1 = bmrTweak k idx := by rw [← ht₂, ← ht₁, hfst]
-        have heqi := hinj (show mid.1 < ch.circuit.gates.length by omega)
-          (show idx < ch.circuit.gates.length by omega) heq_tw
-        rw [← ih.1] at hlt
-        omega
+      · exact absurd (Prod.mk.inj hkey).1 (hdisj hq₁ hq₂')
+      · exact absurd (Prod.mk.inj hkey).1.symm (hdisj hq₁' hq₂)
       · exact hstep.2.1.2 q hq₂ q' hq₂' hkey
     · simp only [List.mem_append] at hq
       rcases hq with hq₁ | hq₂
@@ -6752,12 +6818,14 @@ private theorem evalGateVal_mul_eq {ms sorts : List ℕ} {hs : ∀ s ∈ sorts, 
     (V : Env (Residue (sortModuli ms)) (toTypedSorts ms sorts hs))
     {g : WordBMRGate} (h0 : g.kind ≠ 0) (h1 : g.kind = 1)
     (hadm : g.arg < sorts.length) :
-    let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm 0)⟩
+    let j : Fin ms.length :=
+      ⟨sorts.getD g.arg 0, hs _ ((List.getD_eq_getElem sorts 0 hadm).symm ▸ List.getElem_mem hadm)⟩
     evalGateVal ms sorts (residueEnvToWord V) g =
       ((g.coeff : ZMod (sortModuli ms j)) * V.get (toTypedRefRaw ms sorts hs g.arg hadm)).val := by
   dsimp only [evalGateVal]
   rw [ite_eq_right h0, ite_eq_left h1, getD_residueEnvToWord V g.arg hadm]
-  let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm 0)⟩
+  let j : Fin ms.length :=
+    ⟨sorts.getD g.arg 0, hs _ ((List.getD_eq_getElem sorts 0 hadm).symm ▸ List.getElem_mem hadm)⟩
   rw [show sortModAt ms (sorts.getD g.arg 0) = sortModuli ms j from (sortModuli_eq ms j).symm,
     ZMod.val_mul, ZMod.val_natCast, Nat.mod_mul_mod]
 
@@ -6765,7 +6833,8 @@ private theorem evalGateVal_proj_eq {ms sorts : List ℕ} {hs : ∀ s ∈ sorts,
     (V : Env (Residue (sortModuli ms)) (toTypedSorts ms sorts hs))
     {g : WordBMRGate} (h0 : g.kind ≠ 0) (h1 : g.kind ≠ 1)
     (hadm : g.arg < sorts.length) (ht : g.targetSort < ms.length) :
-    let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm 0)⟩
+    let j : Fin ms.length :=
+      ⟨sorts.getD g.arg 0, hs _ ((List.getD_eq_getElem sorts 0 hadm).symm ▸ List.getElem_mem hadm)⟩
     let i' : Fin ms.length := ⟨g.targetSort, ht⟩
     evalGateVal ms sorts (residueEnvToWord V) g =
       (toTypedProj ms j i' g.projTable (V.get (toTypedRefRaw ms sorts hs g.arg hadm))).val := by
@@ -6780,6 +6849,14 @@ private theorem smulModVec_mod_left {m len c : ℕ} (a : List ℕ) :
   simp only [smulModVec]
   refine List.map_congr_left fun r _ => ?_
   rw [Nat.mod_mul_mod]
+
+private theorem reduceStepWord_take_getD {ch : BMRChallenge} {consumed gs : List WordBMRGate}
+    {g : WordBMRGate} (hsplit : ch.circuit.gates = consumed ++ (g :: gs)) :
+    ch.circuit.gates.take consumed.length = consumed ∧
+      ch.circuit.gates.getD consumed.length ⟨0, 0, [], 0, 0, []⟩ = g := by
+  refine ⟨by rw [hsplit, List.take_left], ?_⟩
+  rw [hsplit, List.getD_eq_getElem?_getD, List.getElem?_append_right le_rfl,
+    Nat.sub_self, List.getElem?_cons_zero, Option.getD_some]
 
 private theorem interpret_adapt_reduceStepWord_kind0 {k : ℕ} {ms ks : List ℕ}
     (f : (q : BitString k × CCRInput (sortModuli ms) (sortKeyLens ks)) →
@@ -6806,10 +6883,7 @@ private theorem interpret_adapt_reduceStepWord_kind0 {k : ℕ} {ms ks : List ℕ
             A)),
         revTables) := by
   intro hga hadm outIdx j heq
-  have htake : ch.circuit.gates.take consumed.length = consumed := by rw [hsplit, List.take_left]
-  have hget : ch.circuit.gates.getD consumed.length ⟨0, 0, [], 0, 0, []⟩ = g := by
-    rw [hsplit, List.getD_eq_getElem?_getD, List.getElem?_append_right le_rfl,
-      Nat.sub_self, List.getElem?_cons_zero, Option.getD_some]
+  obtain ⟨htake, hget⟩ := reduceStepWord_take_getD hsplit
   dsimp only [reduceStepWord]
   rw [htake, hget, ite_eq_left h0]
   simp only [OracleCodec.adapt, ProbOracleComp.simulate_pure, OracleComp.interpret_pure,
@@ -6832,7 +6906,8 @@ private theorem interpret_adapt_reduceStepWord_kind1 {k : ℕ} {ms ks : List ℕ
     let hga := gatesOk_head hg
     let hadm := admissibleGate_kind1 h0 h1 hga
     let outIdx : Fin ms.length := ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs hga⟩
-    let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.1 0)⟩
+    let j : Fin ms.length :=
+      ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.1 0)⟩
     let heq : outIdx = j := Fin.ext (by dsimp only [outIdx, j, gateOutSort]; simp [h1])
     OracleComp.interpret
         (OracleComp.sumHandler ProbComp.unifFin fun q => (pure (f q) : ProbComp _))
@@ -6845,10 +6920,7 @@ private theorem interpret_adapt_reduceStepWord_kind1 {k : ℕ} {ms ks : List ℕ
             A)),
         revTables) := by
   intro hga hadm outIdx j heq
-  have htake : ch.circuit.gates.take consumed.length = consumed := by rw [hsplit, List.take_left]
-  have hget : ch.circuit.gates.getD consumed.length ⟨0, 0, [], 0, 0, []⟩ = g := by
-    rw [hsplit, List.getD_eq_getElem?_getD, List.getElem?_append_right le_rfl,
-      Nat.sub_self, List.getElem?_cons_zero, Option.getD_some]
+  obtain ⟨htake, hget⟩ := reduceStepWord_take_getD hsplit
   dsimp only [reduceStepWord]
   rw [htake, hget, ite_eq_right h0, ite_eq_left h1, hsorts]
   simp only [OracleCodec.adapt, ProbOracleComp.simulate_pure, OracleComp.interpret_pure,
@@ -6892,7 +6964,8 @@ private theorem interpret_adapt_reduceStepWord_kind2 {k : ℕ} {ms ks : List ℕ
     let hga := gatesOk_head hg
     let hadm := admissibleGate_kind2 h0 h1 hga
     let outIdx : Fin ms.length := ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs hga⟩
-    let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
+    let j : Fin ms.length :=
+      ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
     let i' : Fin ms.length := ⟨g.targetSort, hadm.2.2.1⟩
     let heq : outIdx = i' := Fin.ext (by dsimp only [outIdx, i', gateOutSort]; simp [h1])
     let ref := toTypedRefRaw ms sorts hs g.arg hadm.2.1
@@ -6911,10 +6984,7 @@ private theorem interpret_adapt_reduceStepWord_kind2 {k : ℕ} {ms ks : List ℕ
               nzMod_cast_ne_zero (two_le_sortModuli ms j) (by rwa [sortModuli_eq])⟩)
           else []) :: revTables) := by
   intro hga hadm outIdx j i' heq ref G
-  have htake : ch.circuit.gates.take consumed.length = consumed := by rw [hsplit, List.take_left]
-  have hget : ch.circuit.gates.getD consumed.length ⟨0, 0, [], 0, 0, []⟩ = g := by
-    rw [hsplit, List.getD_eq_getElem?_getD, List.getElem?_append_right le_rfl,
-      Nat.sub_self, List.getElem?_cons_zero, Option.getD_some]
+  obtain ⟨htake, hget⟩ := reduceStepWord_take_getD hsplit
   have hW : smulModVec (sortModAt ms (sorts.getD g.arg 0))
       (sortKeyLenAt ks (sorts.getD g.arg 0)) 1 ((labelEnvToWord A).getD g.arg []) =
       labelToWord j (A.get ref) := by
@@ -6944,266 +7014,237 @@ private def gatherIterState (outs : List ℕ) (p : ℕ × List (List ℕ) × Lis
     ℕ × List (List ℕ) × List (List (List ℕ)) :=
   (p.1, outs.map fun r => p.2.1.getD r [], p.2.2)
 
-private theorem interpret_adapt_iterate_kind0 {k : ℕ} {ms ks : List ℕ}
+private theorem interpret_adapt_reduceStepWord_finish {k : ℕ} {ms ks : List ℕ}
     (f : (q : BitString k × CCRInput (sortModuli ms) (sortKeyLens ks)) →
       Label (sortModuli ms) (sortKeyLens ks) q.2.target)
     (hash : List Bool → List Bool → List Bool) (ch : BMRChallenge)
     {consumed gs : List WordBMRGate} {g : WordBMRGate} {sorts : List ℕ}
-    (hsplit : ch.circuit.gates = consumed ++ (g :: gs))
-    (hsplit' : ch.circuit.gates = (consumed ++ [g]) ++ gs)
-    (hs : ∀ s ∈ sorts, s < ms.length) (hg : gatesOk ms sorts (g :: gs) = true)
-    (ho : ∀ r ∈ ch.circuit.outputs, r < ((g :: gs).foldl stepGateSorts sorts).length)
-    (h0 : g.kind = 0) (A : Env (Label (sortModuli ms) (sortKeyLens ks)) (toTypedSorts ms sorts hs))
-    (V : Env (Residue (sortModuli ms)) (toTypedSorts ms sorts hs))
-    (hvals : residueEnvToWord V = (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).2)
-    (hst' : evalCircuitState ms ch.circuit.inputSorts ch.input (consumed ++ [g]) =
-      (stepGateSorts sorts g, evalGateVal ms sorts (residueEnvToWord V) g ::
-        (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).2))
-    (revTables : List (List (List ℕ)))
-    (ih : ∀ (consumed' : List WordBMRGate) (sorts' : List ℕ),
-      ch.circuit.gates = consumed' ++ gs →
-      (evalCircuitState ms ch.circuit.inputSorts ch.input consumed').1 = sorts' →
-      ∀ (hs' : ∀ s ∈ sorts', s < ms.length) (hg' : gatesOk ms sorts' gs = true)
-        (ho' : ∀ r ∈ ch.circuit.outputs, r < (gs.foldl stepGateSorts sorts').length)
-        (A' : Env (Label (sortModuli ms) (sortKeyLens ks)) (toTypedSorts ms sorts' hs'))
-        (V' : Env (Residue (sortModuli ms)) (toTypedSorts ms sorts' hs')),
-        residueEnvToWord V' = (evalCircuitState ms ch.circuit.inputSorts ch.input consumed').2 →
-        ∀ revT',
-          let C' := toTypedCircuitFrom ms sorts' hs' gs hg' ch.circuit.outputs ho'
-          let N' := BMR16.reduceWith f (hashAt hash k ms ks) (bmrTweak k) consumed'.length C' A' V'
-          (gatherIterState ch.circuit.outputs <$> OracleComp.interpret
-            (OracleComp.sumHandler ProbComp.unifFin fun q => (pure (f q) : ProbComp _))
-            ((bmrCodec k ms ks).adapt (OracleComp.iterate gs.length
-              (reduceStepWord hash k ms ks ch) (consumed'.length, labelEnvToWord A', revT')))) =
-            pure (ch.circuit.gates.length, labelEnvToWord N'.2,
-              (tablesToWord N'.1).reverse ++ revT')) :
-    let C := toTypedCircuitFrom ms sorts hs (g :: gs) hg ch.circuit.outputs ho
-    let N := BMR16.reduceWith f (hashAt hash k ms ks) (bmrTweak k) consumed.length C A V
-    (gatherIterState ch.circuit.outputs <$> OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifFin fun q => (pure (f q) : ProbComp _))
-        (ProbOracleComp.simulate ((bmrCodec k ms ks).wordOracle ProbOracleComp.query)
-            (reduceStepWord hash k ms ks ch (consumed.length, labelEnvToWord A, revTables)) >>=
-          fun st => ProbOracleComp.simulate ((bmrCodec k ms ks).wordOracle ProbOracleComp.query)
-            (OracleComp.iterate gs.length (reduceStepWord hash k ms ks ch) st))) =
-      pure (ch.circuit.gates.length, labelEnvToWord N.2,
-        (tablesToWord N.1).reverse ++ revTables) := by
-  have hga := gatesOk_head hg; have hadm := admissibleGate_kind0 h0 hga
-  let j : Fin ms.length := ⟨g.targetSort, hadm.1⟩
-  let outIdx : Fin ms.length := ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs hga⟩
-  have heq : outIdx = j :=
-    Fin.ext (by dsimp only [outIdx, j, gateOutSort]; simp [show g.kind ≠ 1 by omega])
-  let A' := castLabelEnv (toTypedSorts_stepGateSorts hs hga).symm
-    (Env.cons (castLabel heq.symm ((toTypedArgs ms sorts hs j g.args hadm.2).map A.get).sum) A)
-  let V' := castResEnv (toTypedSorts_stepGateSorts hs hga).symm
-    (Env.cons (castResidue heq.symm ((toTypedArgs ms sorts hs j g.args hadm.2).map V.get).sum) V)
-  have hV' : residueEnvToWord V' =
-      (evalCircuitState ms ch.circuit.inputSorts ch.input (consumed ++ [g])).2 := by
-    dsimp only [V']
-    rw [hst', residueEnvToWord_castResEnv_cons, evalGateVal_add_eq V h0 hadm]
-    dsimp only; rw [hvals]
-  have hih := ih (consumed ++ [g]) (stepGateSorts sorts g) hsplit' (by rw [hst'])
-    (stepGateSorts_mem_lt hs hga) (gatesOk_tail hg) (foldl_stepGateSorts_tail_lt ho) A' V' hV'
-    revTables
-  have hstep := interpret_adapt_reduceStepWord_kind0 f hash ch hsplit hs hg h0 A revTables
-  dsimp only [OracleCodec.adapt] at hstep hih
-  rw [OracleComp.interpret_bind, map_eq_pure_bind, bind_assoc, hstep, pure_bind,
-    ← map_eq_pure_bind, hih]
-  let nextC := toTypedCircuitFrom ms (stepGateSorts sorts g) (stepGateSorts_mem_lt hs hga) gs
-    (gatesOk_tail hg) ch.circuit.outputs (foldl_stepGateSorts_tail_lt ho)
-  let nextC' := castCircuit (toTypedSorts_stepGateSorts hs hga)
-    (toTypedOutSorts_tail hs hg ho) nextC
-  have hlen : consumed.length + 1 = (consumed ++ [g]).length := by simp
-  have hr1 := reduceWith_mkAddCircuit f hash (bmrTweak k) heq
-    (toTypedArgs ms sorts hs j g.args hadm.2) nextC' consumed.length A V
-  have hr2 := reduceWith_castCircuit f hash (bmrTweak k) (toTypedSorts_stepGateSorts hs hga)
-    (toTypedOutSorts_tail hs hg ho) nextC (consumed.length + 1)
-    (Env.cons (castLabel heq.symm ((toTypedArgs ms sorts hs j g.args hadm.2).map A.get).sum) A)
-    (Env.cons (castResidue heq.symm ((toTypedArgs ms sorts hs j g.args hadm.2).map V.get).sum) V)
-  refine congrArg pure (Prod.ext rfl (Prod.ext ?_ ?_))
-  · dsimp only [A', V'] at *; rw [toTypedCircuitFrom_cons_kind0 (hg := hg) (ho := ho) h0]
-    simpa only [hlen] using (hr1.2.trans hr2.2).symm
-  · dsimp only [A', V'] at *; rw [toTypedCircuitFrom_cons_kind0 (hg := hg) (ho := ho) h0]
-    simpa only [hlen] using congrArg (·.reverse ++ revTables) (hr1.1.trans hr2.1).symm
-
-private theorem interpret_adapt_iterate_kind1 {k : ℕ} {ms ks : List ℕ}
-    (f : (q : BitString k × CCRInput (sortModuli ms) (sortKeyLens ks)) →
-      Label (sortModuli ms) (sortKeyLens ks) q.2.target)
-    (hash : List Bool → List Bool → List Bool) (ch : BMRChallenge)
-    {consumed gs : List WordBMRGate} {g : WordBMRGate} {sorts : List ℕ}
-    (hsplit : ch.circuit.gates = consumed ++ (g :: gs))
-    (hsplit' : ch.circuit.gates = (consumed ++ [g]) ++ gs)
     (hsorts : (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).1 = sorts)
     (hs : ∀ s ∈ sorts, s < ms.length) (hg : gatesOk ms sorts (g :: gs) = true)
     (ho : ∀ r ∈ ch.circuit.outputs, r < ((g :: gs).foldl stepGateSorts sorts).length)
-    (h0 : g.kind ≠ 0) (h1 : g.kind = 1)
     (A : Env (Label (sortModuli ms) (sortKeyLens ks)) (toTypedSorts ms sorts hs))
     (V : Env (Residue (sortModuli ms)) (toTypedSorts ms sorts hs))
     (hvals : residueEnvToWord V = (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).2)
-    (hst' : evalCircuitState ms ch.circuit.inputSorts ch.input (consumed ++ [g]) =
-      (stepGateSorts sorts g, evalGateVal ms sorts (residueEnvToWord V) g ::
-        (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).2))
     (revTables : List (List (List ℕ)))
-    (ih : ∀ (consumed' : List WordBMRGate) (sorts' : List ℕ),
-      ch.circuit.gates = consumed' ++ gs →
-      (evalCircuitState ms ch.circuit.inputSorts ch.input consumed').1 = sorts' →
-      ∀ (hs' : ∀ s ∈ sorts', s < ms.length) (hg' : gatesOk ms sorts' gs = true)
-        (ho' : ∀ r ∈ ch.circuit.outputs, r < (gs.foldl stepGateSorts sorts').length)
-        (A' : Env (Label (sortModuli ms) (sortKeyLens ks)) (toTypedSorts ms sorts' hs'))
-        (V' : Env (Residue (sortModuli ms)) (toTypedSorts ms sorts' hs')),
-        residueEnvToWord V' = (evalCircuitState ms ch.circuit.inputSorts ch.input consumed').2 →
-        ∀ revT',
-          let C' := toTypedCircuitFrom ms sorts' hs' gs hg' ch.circuit.outputs ho'
-          let N' := BMR16.reduceWith f (hashAt hash k ms ks) (bmrTweak k) consumed'.length C' A' V'
-          (gatherIterState ch.circuit.outputs <$> OracleComp.interpret
-            (OracleComp.sumHandler ProbComp.unifFin fun q => (pure (f q) : ProbComp _))
-            ((bmrCodec k ms ks).adapt (OracleComp.iterate gs.length
-              (reduceStepWord hash k ms ks ch) (consumed'.length, labelEnvToWord A', revT')))) =
-            pure (ch.circuit.gates.length, labelEnvToWord N'.2,
-              (tablesToWord N'.1).reverse ++ revT')) :
+    (lbl : Label (sortModuli ms) (sortKeyLens ks)
+      ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs (gatesOk_head hg)⟩)
+    (val : ZMod (sortModuli ms
+      ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs (gatesOk_head hg)⟩))
+    (revTables' : List (List (List ℕ)))
+    (hval : val.val = evalGateVal ms sorts (residueEnvToWord V) g)
+    (hstep : OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifFin fun q => (pure (f q) : ProbComp _))
+        ((bmrCodec k ms ks).adapt
+          (reduceStepWord hash k ms ks ch (consumed.length, labelEnvToWord A, revTables))) =
+      pure ((consumed ++ [g]).length, labelEnvToWord
+        (castLabelEnv (toTypedSorts_stepGateSorts hs (gatesOk_head hg)).symm (Env.cons lbl A)),
+        revTables'))
+    (hred : let hga := gatesOk_head hg
+      let hgs := gatesOk_tail hg
+      let hs' := stepGateSorts_mem_lt hs hga
+      let nextC := toTypedCircuitFrom ms (stepGateSorts sorts g) hs' gs hgs ch.circuit.outputs
+        (foldl_stepGateSorts_tail_lt ho)
+      let nextC' := castCircuit (toTypedSorts_stepGateSorts hs hga)
+        (toTypedOutSorts_tail hs hg ho) nextC
+      let N := BMR16.reduceWith f (hashAt hash k ms ks) (bmrTweak k) consumed.length
+        (toTypedCircuitFrom ms sorts hs (g :: gs) hg ch.circuit.outputs ho) A V
+      let Nmid := BMR16.reduceWith f (hashAt hash k ms ks) (bmrTweak k) (consumed.length + 1)
+        nextC' (Env.cons lbl A) (Env.cons val V)
+      labelEnvToWord N.2 = labelEnvToWord Nmid.2 ∧
+        (tablesToWord N.1).reverse ++ revTables = (tablesToWord Nmid.1).reverse ++ revTables') :
+    let hga := gatesOk_head hg
+    let hgs := gatesOk_tail hg
+    let hs' := stepGateSorts_mem_lt hs hga
+    let nextC := toTypedCircuitFrom ms (stepGateSorts sorts g) hs' gs hgs ch.circuit.outputs
+      (foldl_stepGateSorts_tail_lt ho)
     let C := toTypedCircuitFrom ms sorts hs (g :: gs) hg ch.circuit.outputs ho
     let N := BMR16.reduceWith f (hashAt hash k ms ks) (bmrTweak k) consumed.length C A V
-    (gatherIterState ch.circuit.outputs <$> OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifFin fun q => (pure (f q) : ProbComp _))
-        (ProbOracleComp.simulate ((bmrCodec k ms ks).wordOracle ProbOracleComp.query)
-            (reduceStepWord hash k ms ks ch (consumed.length, labelEnvToWord A, revTables)) >>=
-          fun st => ProbOracleComp.simulate ((bmrCodec k ms ks).wordOracle ProbOracleComp.query)
-            (OracleComp.iterate gs.length (reduceStepWord hash k ms ks ch) st))) =
-      pure (ch.circuit.gates.length, labelEnvToWord N.2,
-        (tablesToWord N.1).reverse ++ revTables) := by
-  have hga := gatesOk_head hg; have hadm := admissibleGate_kind1 h0 h1 hga
-  let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.1 0)⟩
-  let outIdx : Fin ms.length := ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs hga⟩
-  have heq : outIdx = j := Fin.ext (by dsimp only [outIdx, j, gateOutSort]; simp [h1])
-  let A' := castLabelEnv (toTypedSorts_stepGateSorts hs hga).symm
-    (Env.cons (castLabel heq.symm ((g.coeff : ZMod (sortModuli ms j)) •
-      A.get (toTypedRefRaw ms sorts hs g.arg hadm.1))) A)
-  let V' := castResEnv (toTypedSorts_stepGateSorts hs hga).symm
-    (Env.cons (castResidue heq.symm ((g.coeff : ZMod (sortModuli ms j)) *
-      V.get (toTypedRefRaw ms sorts hs g.arg hadm.1))) V)
-  have hV' : residueEnvToWord V' =
-      (evalCircuitState ms ch.circuit.inputSorts ch.input (consumed ++ [g])).2 := by
-    dsimp only [V']
-    rw [hst', residueEnvToWord_castResEnv_cons, evalGateVal_mul_eq V h0 h1 hadm.1]
-    dsimp only; rw [hvals]
-  have hih := ih (consumed ++ [g]) (stepGateSorts sorts g) hsplit' (by rw [hst'])
-    (stepGateSorts_mem_lt hs hga) (gatesOk_tail hg) (foldl_stepGateSorts_tail_lt ho) A' V' hV'
-    revTables
-  have hstep := interpret_adapt_reduceStepWord_kind1 f hash ch hsplit hsorts hs hg h0 h1 A revTables
-  dsimp only [OracleCodec.adapt] at hstep hih
-  rw [OracleComp.interpret_bind, map_eq_pure_bind, bind_assoc, hstep, pure_bind,
-    ← map_eq_pure_bind, hih]
-  let nextC := toTypedCircuitFrom ms (stepGateSorts sorts g) (stepGateSorts_mem_lt hs hga) gs
-    (gatesOk_tail hg) ch.circuit.outputs (foldl_stepGateSorts_tail_lt ho)
-  let nextC' := castCircuit (toTypedSorts_stepGateSorts hs hga)
-    (toTypedOutSorts_tail hs hg ho) nextC
+    ∃ (A' : Env (Label (sortModuli ms) (sortKeyLens ks))
+        (toTypedSorts ms (stepGateSorts sorts g) hs'))
+      (V' : Env (Residue (sortModuli ms)) (toTypedSorts ms (stepGateSorts sorts g) hs'))
+      (revTables' : List (List (List ℕ))),
+      residueEnvToWord V' =
+        (evalCircuitState ms ch.circuit.inputSorts ch.input (consumed ++ [g])).2 ∧
+      OracleComp.interpret
+          (OracleComp.sumHandler ProbComp.unifFin fun q => (pure (f q) : ProbComp _))
+          ((bmrCodec k ms ks).adapt
+            (reduceStepWord hash k ms ks ch (consumed.length, labelEnvToWord A, revTables))) =
+        pure ((consumed ++ [g]).length, labelEnvToWord A', revTables') ∧
+      let N' := BMR16.reduceWith f (hashAt hash k ms ks) (bmrTweak k) (consumed ++ [g]).length
+        nextC A' V'
+      labelEnvToWord N.2 = labelEnvToWord N'.2 ∧
+      (tablesToWord N.1).reverse ++ revTables = (tablesToWord N'.1).reverse ++ revTables' := by
+  have hga := gatesOk_head hg
+  have hgs := gatesOk_tail hg
+  have hs' := stepGateSorts_mem_lt hs hga
+  let nextC := toTypedCircuitFrom ms (stepGateSorts sorts g) hs' gs hgs ch.circuit.outputs
+    (foldl_stepGateSorts_tail_lt ho)
+  have hst' : (evalCircuitState ms ch.circuit.inputSorts ch.input (consumed ++ [g])).2 =
+      evalGateVal ms sorts (residueEnvToWord V) g ::
+        (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).2 := by
+    rw [evalCircuitState_append]
+    change evalGateVal ms (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).1
+        (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).2 g ::
+      (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).2 = _
+    rw [hsorts, hvals]
   have hlen : consumed.length + 1 = (consumed ++ [g]).length := by simp
-  have hr1 := reduceWith_mkMulCircuit f hash (bmrTweak k) heq
-    (g.coeff : ZMod (sortModuli ms j)) (toTypedRefRaw ms sorts hs g.arg hadm.1) nextC'
-    consumed.length A V
+  let A' := castLabelEnv (toTypedSorts_stepGateSorts hs hga).symm (Env.cons lbl A)
+  let V' := castResEnv (toTypedSorts_stepGateSorts hs hga).symm (Env.cons val V)
+  have hV'eq : residueEnvToWord V' = val.val :: residueEnvToWord V :=
+    calc residueEnvToWord V'
+        = residueEnvToWord (castResEnv (toTypedSorts_stepGateSorts hs hga).symm
+            (Env.cons (castResidue (rfl : _ = _) val) V)) := rfl
+      _ = val.val :: residueEnvToWord V := residueEnvToWord_castResEnv_cons _ rfl val V
   have hr2 := reduceWith_castCircuit f hash (bmrTweak k) (toTypedSorts_stepGateSorts hs hga)
-    (toTypedOutSorts_tail hs hg ho) nextC (consumed.length + 1)
-    (Env.cons (castLabel heq.symm ((g.coeff : ZMod (sortModuli ms j)) •
-      A.get (toTypedRefRaw ms sorts hs g.arg hadm.1))) A)
-    (Env.cons (castResidue heq.symm ((g.coeff : ZMod (sortModuli ms j)) *
-      V.get (toTypedRefRaw ms sorts hs g.arg hadm.1))) V)
-  refine congrArg pure (Prod.ext rfl (Prod.ext ?_ ?_))
-  · dsimp only [A', V'] at *; rw [toTypedCircuitFrom_cons_kind1 (hg := hg) (ho := ho) h0 h1]
-    simpa only [hlen] using (hr1.2.trans hr2.2).symm
-  · dsimp only [A', V'] at *; rw [toTypedCircuitFrom_cons_kind1 (hg := hg) (ho := ho) h0 h1]
-    simpa only [hlen] using congrArg (·.reverse ++ revTables) (hr1.1.trans hr2.1).symm
+    (toTypedOutSorts_tail hs hg ho) nextC (consumed.length + 1) (Env.cons lbl A) (Env.cons val V)
+  refine ⟨A', V', revTables', ?_, hstep, ?_, ?_⟩
+  · rw [hst', hV'eq, hval, hvals]
+  · dsimp only [A', V']; simpa only [hlen] using hred.1.trans hr2.2
+  · dsimp only [A', V']
+    simpa only [hlen] using hred.2.trans (congrArg (·.reverse ++ revTables') hr2.1)
 
-private theorem interpret_adapt_iterate_kind2 {k : ℕ} {ms ks : List ℕ}
+private theorem interpret_adapt_reduceStepWord_step_kind2 {k : ℕ} {ms ks : List ℕ}
     (f : (q : BitString k × CCRInput (sortModuli ms) (sortKeyLens ks)) →
       Label (sortModuli ms) (sortKeyLens ks) q.2.target)
     (hash : List Bool → List Bool → List Bool) (ch : BMRChallenge)
     {consumed gs : List WordBMRGate} {g : WordBMRGate} {sorts : List ℕ}
     (hsplit : ch.circuit.gates = consumed ++ (g :: gs))
-    (hsplit' : ch.circuit.gates = (consumed ++ [g]) ++ gs)
     (hsorts : (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).1 = sorts)
     (hs : ∀ s ∈ sorts, s < ms.length) (hg : gatesOk ms sorts (g :: gs) = true)
     (ho : ∀ r ∈ ch.circuit.outputs, r < ((g :: gs).foldl stepGateSorts sorts).length)
-    (h0 : g.kind ≠ 0) (h1 : g.kind ≠ 1)
     (A : Env (Label (sortModuli ms) (sortKeyLens ks)) (toTypedSorts ms sorts hs))
     (V : Env (Residue (sortModuli ms)) (toTypedSorts ms sorts hs))
     (hvals : residueEnvToWord V = (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).2)
-    (hst' : evalCircuitState ms ch.circuit.inputSorts ch.input (consumed ++ [g]) =
-      (stepGateSorts sorts g, evalGateVal ms sorts (residueEnvToWord V) g ::
-        (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).2))
-    (revTables : List (List (List ℕ)))
-    (ih : ∀ (consumed' : List WordBMRGate) (sorts' : List ℕ),
-      ch.circuit.gates = consumed' ++ gs →
-      (evalCircuitState ms ch.circuit.inputSorts ch.input consumed').1 = sorts' →
-      ∀ (hs' : ∀ s ∈ sorts', s < ms.length) (hg' : gatesOk ms sorts' gs = true)
-        (ho' : ∀ r ∈ ch.circuit.outputs, r < (gs.foldl stepGateSorts sorts').length)
-        (A' : Env (Label (sortModuli ms) (sortKeyLens ks)) (toTypedSorts ms sorts' hs'))
-        (V' : Env (Residue (sortModuli ms)) (toTypedSorts ms sorts' hs')),
-        residueEnvToWord V' = (evalCircuitState ms ch.circuit.inputSorts ch.input consumed').2 →
-        ∀ revT',
-          let C' := toTypedCircuitFrom ms sorts' hs' gs hg' ch.circuit.outputs ho'
-          let N' := BMR16.reduceWith f (hashAt hash k ms ks) (bmrTweak k) consumed'.length C' A' V'
-          (gatherIterState ch.circuit.outputs <$> OracleComp.interpret
-            (OracleComp.sumHandler ProbComp.unifFin fun q => (pure (f q) : ProbComp _))
-            ((bmrCodec k ms ks).adapt (OracleComp.iterate gs.length
-              (reduceStepWord hash k ms ks ch) (consumed'.length, labelEnvToWord A', revT')))) =
-            pure (ch.circuit.gates.length, labelEnvToWord N'.2,
-              (tablesToWord N'.1).reverse ++ revT')) :
+    (revTables : List (List (List ℕ))) (h0 : g.kind ≠ 0) (h1 : g.kind ≠ 1) :
+    let hga := gatesOk_head hg
+    let hgs := gatesOk_tail hg
+    let hs' := stepGateSorts_mem_lt hs hga
+    let nextC := toTypedCircuitFrom ms (stepGateSorts sorts g) hs' gs hgs ch.circuit.outputs
+      (foldl_stepGateSorts_tail_lt ho)
     let C := toTypedCircuitFrom ms sorts hs (g :: gs) hg ch.circuit.outputs ho
     let N := BMR16.reduceWith f (hashAt hash k ms ks) (bmrTweak k) consumed.length C A V
-    (gatherIterState ch.circuit.outputs <$> OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifFin fun q => (pure (f q) : ProbComp _))
-        (ProbOracleComp.simulate ((bmrCodec k ms ks).wordOracle ProbOracleComp.query)
-            (reduceStepWord hash k ms ks ch (consumed.length, labelEnvToWord A, revTables)) >>=
-          fun st => ProbOracleComp.simulate ((bmrCodec k ms ks).wordOracle ProbOracleComp.query)
-            (OracleComp.iterate gs.length (reduceStepWord hash k ms ks ch) st))) =
-      pure (ch.circuit.gates.length, labelEnvToWord N.2,
-        (tablesToWord N.1).reverse ++ revTables) := by
-  have hga := gatesOk_head hg; have hadm := admissibleGate_kind2 h0 h1 hga
+    ∃ (A' : Env (Label (sortModuli ms) (sortKeyLens ks))
+        (toTypedSorts ms (stepGateSorts sorts g) hs'))
+      (V' : Env (Residue (sortModuli ms)) (toTypedSorts ms (stepGateSorts sorts g) hs'))
+      (revTables' : List (List (List ℕ))),
+      residueEnvToWord V' =
+        (evalCircuitState ms ch.circuit.inputSorts ch.input (consumed ++ [g])).2 ∧
+      OracleComp.interpret
+          (OracleComp.sumHandler ProbComp.unifFin fun q => (pure (f q) : ProbComp _))
+          ((bmrCodec k ms ks).adapt
+            (reduceStepWord hash k ms ks ch (consumed.length, labelEnvToWord A, revTables))) =
+        pure ((consumed ++ [g]).length, labelEnvToWord A', revTables') ∧
+      let N' := BMR16.reduceWith f (hashAt hash k ms ks) (bmrTweak k) (consumed ++ [g]).length
+        nextC A' V'
+      labelEnvToWord N.2 = labelEnvToWord N'.2 ∧
+      (tablesToWord N.1).reverse ++ revTables = (tablesToWord N'.1).reverse ++ revTables' := by
+  have hga := gatesOk_head hg
+  have hgs := gatesOk_tail hg
+  have hs' := stepGateSorts_mem_lt hs hga
+  let nextC := toTypedCircuitFrom ms (stepGateSorts sorts g) hs' gs hgs ch.circuit.outputs
+    (foldl_stepGateSorts_tail_lt ho)
+  let nextC' := castCircuit (toTypedSorts_stepGateSorts hs hga)
+    (toTypedOutSorts_tail hs hg ho) nextC
+  let outIdx : Fin ms.length := ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs hga⟩
+  have hadm := admissibleGate_kind2 h0 h1 hga
   let j : Fin ms.length := ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.2.1 0)⟩
   let i' : Fin ms.length := ⟨g.targetSort, hadm.2.2.1⟩
-  let outIdx : Fin ms.length := ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs hga⟩
   have heq : outIdx = i' := Fin.ext (by simp only [outIdx, i', gateOutSort, ite_eq_right h1])
   let ref := toTypedRefRaw ms sorts hs g.arg hadm.2.1
   let G := BMR16.reduceRows (BMR16.rowsWith f (hashAt hash k ms ks) (bmrTweak k consumed.length)
     (A.get ref) (V.get ref) (toTypedProj ms j i' g.projTable)) ((A.get ref).2 - V.get ref)
-  let A' := castLabelEnv (toTypedSorts_stepGateSorts hs hga).symm
-    (Env.cons (castLabel heq.symm G.2) A)
-  let V' := castResEnv (toTypedSorts_stepGateSorts hs hga).symm
-    (Env.cons (castResidue heq.symm (toTypedProj ms j i' g.projTable (V.get ref))) V)
-  have hV' : residueEnvToWord V' =
-      (evalCircuitState ms ch.circuit.inputSorts ch.input (consumed ++ [g])).2 := by
-    dsimp only [V']
-    rw [hst', residueEnvToWord_castResEnv_cons, evalGateVal_proj_eq V h0 h1 hadm.2.1 hadm.2.2.1]
-    dsimp only; rw [hvals]
-  have hih := ih (consumed ++ [g]) (stepGateSorts sorts g) hsplit' (by rw [hst'])
-    (stepGateSorts_mem_lt hs hga) (gatesOk_tail hg) (foldl_stepGateSorts_tail_lt ho) A' V' hV'
-    (((List.range (sortModAt ms j.val - 1)).map fun r =>
-      if hr : r < sortModAt ms j.val - 1 then
-        labelToWord i' (G.1 ⟨((r + 1 : ℕ) : ZMod (sortModuli ms j)),
-          nzMod_cast_ne_zero (two_le_sortModuli ms j) (by rwa [sortModuli_eq])⟩)
-      else []) :: revTables)
-  have hstep := interpret_adapt_reduceStepWord_kind2 f hash ch hsplit hsorts hs hg h0 h1 A V hvals
-    revTables
-  dsimp only [OracleCodec.adapt] at hstep hih
-  rw [OracleComp.interpret_bind, map_eq_pure_bind, bind_assoc, hstep, pure_bind,
-    ← map_eq_pure_bind, hih]
-  let nextC := toTypedCircuitFrom ms (stepGateSorts sorts g) (stepGateSorts_mem_lt hs hga) gs
-    (gatesOk_tail hg) ch.circuit.outputs (foldl_stepGateSorts_tail_lt ho)
-  let nextC' := castCircuit (toTypedSorts_stepGateSorts hs hga)
-    (toTypedOutSorts_tail hs hg ho) nextC
-  have hlen : consumed.length + 1 = (consumed ++ [g]).length := by simp
+  let row := (List.range (sortModAt ms j.val - 1)).map fun r =>
+    if hr : r < sortModAt ms j.val - 1 then
+      labelToWord i' (G.1 ⟨((r + 1 : ℕ) : ZMod (sortModuli ms j)),
+        nzMod_cast_ne_zero (two_le_sortModuli ms j) (by rwa [sortModuli_eq])⟩)
+    else []
+  refine interpret_adapt_reduceStepWord_finish f hash ch hsorts hs hg ho A V hvals revTables
+    (castLabel heq.symm G.2) (castResidue heq.symm (toTypedProj ms j i' g.projTable (V.get ref)))
+    (row :: revTables)
+    ((val_castResidue heq.symm _).trans (evalGateVal_proj_eq V h0 h1 hadm.2.1 hadm.2.2.1).symm)
+    (interpret_adapt_reduceStepWord_kind2 f hash ch hsplit hsorts hs hg h0 h1 A V hvals revTables)
+    ?_
   have hr1 := reduceWith_mkProjCircuit f hash (bmrTweak k) heq ref
     (toTypedProj ms j i' g.projTable) nextC' consumed.length A V
-  have hr2 := reduceWith_castCircuit f hash (bmrTweak k) (toTypedSorts_stepGateSorts hs hga)
-    (toTypedOutSorts_tail hs hg ho) nextC (consumed.length + 1)
-    (Env.cons (castLabel heq.symm G.2) A)
-    (Env.cons (castResidue heq.symm (toTypedProj ms j i' g.projTable (V.get ref))) V)
-  refine congrArg pure (Prod.ext rfl (Prod.ext ?_ ?_))
-  · dsimp only [A', V'] at *; rw [toTypedCircuitFrom_cons_kind2 (hg := hg) (ho := ho) h0 h1]
-    simpa only [hlen] using (hr1.2.trans hr2.2).symm
-  · dsimp only [A', V'] at *; rw [toTypedCircuitFrom_cons_kind2 (hg := hg) (ho := ho) h0 h1]
-    rw [hr1.1, hr2.1, List.reverse_cons, List.append_assoc, List.cons_append, List.nil_append]
-    dsimp only [nextC, G, j]
-    simp only [hlen]
+  rw [toTypedCircuitFrom_cons_kind2 (hg := hg) (ho := ho) h0 h1]
+  refine ⟨hr1.2, ?_⟩
+  rw [hr1.1, List.reverse_cons, List.append_assoc, List.cons_append, List.nil_append]
+
+private theorem interpret_adapt_reduceStepWord_step {k : ℕ} {ms ks : List ℕ}
+    (f : (q : BitString k × CCRInput (sortModuli ms) (sortKeyLens ks)) →
+      Label (sortModuli ms) (sortKeyLens ks) q.2.target)
+    (hash : List Bool → List Bool → List Bool) (ch : BMRChallenge)
+    {consumed gs : List WordBMRGate} {g : WordBMRGate} {sorts : List ℕ}
+    (hsplit : ch.circuit.gates = consumed ++ (g :: gs))
+    (hsorts : (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).1 = sorts)
+    (hs : ∀ s ∈ sorts, s < ms.length) (hg : gatesOk ms sorts (g :: gs) = true)
+    (ho : ∀ r ∈ ch.circuit.outputs, r < ((g :: gs).foldl stepGateSorts sorts).length)
+    (A : Env (Label (sortModuli ms) (sortKeyLens ks)) (toTypedSorts ms sorts hs))
+    (V : Env (Residue (sortModuli ms)) (toTypedSorts ms sorts hs))
+    (hvals : residueEnvToWord V = (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).2)
+    (revTables : List (List (List ℕ))) :
+    let hga := gatesOk_head hg
+    let hgs := gatesOk_tail hg
+    let hs' := stepGateSorts_mem_lt hs hga
+    let nextC := toTypedCircuitFrom ms (stepGateSorts sorts g) hs' gs hgs ch.circuit.outputs
+      (foldl_stepGateSorts_tail_lt ho)
+    let C := toTypedCircuitFrom ms sorts hs (g :: gs) hg ch.circuit.outputs ho
+    let N := BMR16.reduceWith f (hashAt hash k ms ks) (bmrTweak k) consumed.length C A V
+    ∃ (A' : Env (Label (sortModuli ms) (sortKeyLens ks))
+        (toTypedSorts ms (stepGateSorts sorts g) hs'))
+      (V' : Env (Residue (sortModuli ms)) (toTypedSorts ms (stepGateSorts sorts g) hs'))
+      (revTables' : List (List (List ℕ))),
+      residueEnvToWord V' =
+        (evalCircuitState ms ch.circuit.inputSorts ch.input (consumed ++ [g])).2 ∧
+      OracleComp.interpret
+          (OracleComp.sumHandler ProbComp.unifFin fun q => (pure (f q) : ProbComp _))
+          ((bmrCodec k ms ks).adapt
+            (reduceStepWord hash k ms ks ch (consumed.length, labelEnvToWord A, revTables))) =
+        pure ((consumed ++ [g]).length, labelEnvToWord A', revTables') ∧
+      let N' := BMR16.reduceWith f (hashAt hash k ms ks) (bmrTweak k) (consumed ++ [g]).length
+        nextC A' V'
+      labelEnvToWord N.2 = labelEnvToWord N'.2 ∧
+      (tablesToWord N.1).reverse ++ revTables = (tablesToWord N'.1).reverse ++ revTables' := by
+  have hga := gatesOk_head hg; have hgs := gatesOk_tail hg; have hs' := stepGateSorts_mem_lt hs hga
+  let nextC := toTypedCircuitFrom ms (stepGateSorts sorts g) hs' gs hgs ch.circuit.outputs
+    (foldl_stepGateSorts_tail_lt ho)
+  let nextC' := castCircuit (toTypedSorts_stepGateSorts hs hga)
+    (toTypedOutSorts_tail hs hg ho) nextC
+  let outIdx : Fin ms.length := ⟨gateOutSort sorts g, admissibleGate_gateOutSort_lt hs hga⟩
+  have hfinish :=
+    interpret_adapt_reduceStepWord_finish f hash ch hsorts hs hg ho A V hvals revTables
+  by_cases h0 : g.kind = 0
+  · have hadm := admissibleGate_kind0 h0 hga
+    let j : Fin ms.length := ⟨g.targetSort, hadm.1⟩
+    have heq : outIdx = j :=
+      Fin.ext (by dsimp only [outIdx, j, gateOutSort]; simp [show g.kind ≠ 1 by omega])
+    refine hfinish (castLabel heq.symm ((toTypedArgs ms sorts hs j g.args hadm.2).map A.get).sum)
+      (castResidue heq.symm ((toTypedArgs ms sorts hs j g.args hadm.2).map V.get).sum) revTables
+      ((val_castResidue heq.symm _).trans (evalGateVal_add_eq V h0 hadm).symm) ?_ ?_
+    · exact interpret_adapt_reduceStepWord_kind0 f hash ch hsplit hs hg h0 A revTables
+    · have hr1 := reduceWith_mkAddCircuit f hash (bmrTweak k) heq
+        (toTypedArgs ms sorts hs j g.args hadm.2) nextC' consumed.length A V
+      rw [toTypedCircuitFrom_cons_kind0 (hg := hg) (ho := ho) h0]
+      exact ⟨hr1.2, congrArg (·.reverse ++ revTables) hr1.1⟩
+  · by_cases h1 : g.kind = 1
+    · have hadm := admissibleGate_kind1 h0 h1 hga
+      let j : Fin ms.length :=
+        ⟨sorts.getD g.arg 0, hs _ (list_getD_mem sorts hadm.1 0)⟩
+      have heq : outIdx = j := Fin.ext (by dsimp only [outIdx, j, gateOutSort]; simp [h1])
+      refine hfinish (castLabel heq.symm ((g.coeff : ZMod (sortModuli ms j)) •
+          A.get (toTypedRefRaw ms sorts hs g.arg hadm.1)))
+        (castResidue heq.symm ((g.coeff : ZMod (sortModuli ms j)) *
+          V.get (toTypedRefRaw ms sorts hs g.arg hadm.1))) revTables
+        ((val_castResidue heq.symm _).trans (evalGateVal_mul_eq V h0 h1 hadm.1).symm)
+        ?_ ?_
+      · exact interpret_adapt_reduceStepWord_kind1 f hash ch hsplit hsorts hs hg h0 h1 A revTables
+      · have hr1 := reduceWith_mkMulCircuit f hash (bmrTweak k) heq
+          (g.coeff : ZMod (sortModuli ms j)) (toTypedRefRaw ms sorts hs g.arg hadm.1) nextC'
+          consumed.length A V
+        rw [toTypedCircuitFrom_cons_kind1 (hg := hg) (ho := ho) h0 h1]
+        exact ⟨hr1.2, congrArg (·.reverse ++ revTables) hr1.1⟩
+    · exact interpret_adapt_reduceStepWord_step_kind2 f hash ch hsplit hsorts hs hg ho A V hvals
+        revTables h0 h1
 
 private theorem tablesToWord_reduceWith_nil {k : ℕ} {ms ks : List ℕ} {sorts : List ℕ}
     (hs : ∀ s ∈ sorts, s < ms.length) (hg : gatesOk ms sorts [] = true)
@@ -7249,23 +7290,21 @@ private theorem interpret_adapt_iterate_reduceStepWord {k : ℕ} {ms ks : List �
   | g :: gs, consumed, sorts, hsplit, hsorts, hs, hg, ho, A, V, hvals, revTables => by
     have hsplit' : ch.circuit.gates = (consumed ++ [g]) ++ gs := by
       simpa only [List.append_assoc, List.cons_append, List.nil_append] using hsplit
-    have hst' : evalCircuitState ms ch.circuit.inputSorts ch.input (consumed ++ [g]) =
-        (stepGateSorts sorts g, evalGateVal ms sorts (residueEnvToWord V) g ::
-          (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).2) := by
-      rw [evalCircuitState_append]; dsimp only; rw [hsorts, hvals]; rfl
-    rw [List.length_cons, OracleComp.iterate_succ_bind, OracleCodec.adapt,
-      ProbOracleComp.simulate_bind]
-    by_cases h0 : g.kind = 0
-    · exact interpret_adapt_iterate_kind0 f hash ch hsplit hsplit' hs hg ho h0 A V hvals hst'
-        revTables (fun c' s' hs' hso =>
-          interpret_adapt_iterate_reduceStepWord f hash ch gs c' s' hs' hso)
-    · by_cases h1 : g.kind = 1
-      · exact interpret_adapt_iterate_kind1 f hash ch hsplit hsplit' hsorts hs hg ho h0 h1 A V
-          hvals hst' revTables (fun c' s' hs' hso =>
-            interpret_adapt_iterate_reduceStepWord f hash ch gs c' s' hs' hso)
-      · exact interpret_adapt_iterate_kind2 f hash ch hsplit hsplit' hsorts hs hg ho h0 h1 A V
-          hvals hst' revTables (fun c' s' hs' hso =>
-            interpret_adapt_iterate_reduceStepWord f hash ch gs c' s' hs' hso)
+    have hst1 : (evalCircuitState ms ch.circuit.inputSorts ch.input (consumed ++ [g])).1 =
+        stepGateSorts sorts g := by
+      rw [evalCircuitState_append]
+      change stepGateSorts (evalCircuitState ms ch.circuit.inputSorts ch.input consumed).1 g = _
+      rw [hsorts]
+    obtain ⟨A', V', revTables', hV', hstep, hN_lbl, hN_tbl⟩ :=
+      interpret_adapt_reduceStepWord_step f hash ch hsplit hsorts hs hg ho A V hvals revTables
+    have hih := interpret_adapt_iterate_reduceStepWord f hash ch gs (consumed ++ [g])
+      (stepGateSorts sorts g) hsplit' hst1 (stepGateSorts_mem_lt hs (gatesOk_head hg))
+      (gatesOk_tail hg) (foldl_stepGateSorts_tail_lt ho) A' V' hV' revTables'
+    dsimp only [OracleCodec.adapt] at hstep hih ⊢
+    rw [List.length_cons, OracleComp.iterate_succ_bind, ProbOracleComp.simulate_bind,
+      OracleComp.interpret_bind, map_eq_pure_bind, bind_assoc, hstep, pure_bind,
+      ← map_eq_pure_bind, hih]
+    exact congrArg pure (Prod.ext rfl (Prod.ext hN_lbl.symm hN_tbl.symm))
 
 private theorem interpret_adapt_reduceMWord {k : ℕ} {ms ks : List ℕ} {ch : BMRChallenge}
     (hadm : admissibleBMR k ms ch = true)
@@ -7514,12 +7553,6 @@ private theorem bmr16SimGameTyped_closeTo_ccrIdealGame
     · rfl
   · simp only [MixedModulus.ccrIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform]
 
-private theorem negligible_mono {ε δ : ℕ → ℝ≥0} (hδ : Negligible δ) (hle : ∀ k, ε k ≤ δ k) :
-    Negligible ε := fun degree =>
-  tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds (hδ degree)
-    (Filter.Eventually.of_forall fun _ => by positivity)
-    (Filter.Eventually.of_forall fun k => by gcongr; exact hle k)
-
 private theorem bmr16Advantage_le_sum {hash : List Bool → List Bool → List Bool}
     {moduli keyLens : ℕ → List ℕ} {σ : Type} {B : ℕ → BMRAdversary σ}
     {P₁ P₂ P₃ P₄ : ℕ → ℕ}
@@ -7541,23 +7574,6 @@ private theorem bmr16Advantage_le_sum {hash : List Bool → List Bool → List B
         MixedModulus.ccrAdvantage (hashAt hash k (moduli k) (keyLens k))
           ((bmrCodec k (moduli k) (keyLens k)).adapt
             (bmr16Reduction hash moduli keyLens B k [])) := by
-  have ha₁ : (Game.advantage (bmr16RealGame hash moduli keyLens B k)
-      (bmr16RealGameTyped hash moduli keyLens B k) : ℝ≥0∞) ≤ (P₁ k : ℝ≥0∞) / 2 ^ k := by
-    rw [Game.advantage_comm]; exact Game.closeTo_iff_coe_advantage_le.mp (hc₁ k)
-  have ha₂ : (Game.advantage (bmr16RealGameTyped hash moduli keyLens B k)
-      (MixedModulus.ccrRealGame (hashAt hash k (moduli k) (keyLens k))
-        ((bmrCodec k (moduli k) (keyLens k)).adapt
-          (bmr16Reduction hash moduli keyLens B k []))) : ℝ≥0∞) ≤ (P₂ k : ℝ≥0∞) / 2 ^ k :=
-    Game.closeTo_iff_coe_advantage_le.mp (hc₂ k)
-  have ha₃ : (Game.advantage
-      (MixedModulus.ccrIdealGame ((bmrCodec k (moduli k) (keyLens k)).adapt
-        (bmr16Reduction hash moduli keyLens B k [])))
-      (bmr16SimGameTyped hash moduli keyLens B k) : ℝ≥0∞) ≤ (P₃ k : ℝ≥0∞) / 2 ^ k := by
-    rw [Game.advantage_comm]; exact Game.closeTo_iff_coe_advantage_le.mp (hc₃ k)
-  have ha₄ : (Game.advantage (bmr16SimGameTyped hash moduli keyLens B k)
-      (bmr16SimGame moduli (simulateWord hash moduli keyLens) B k) : ℝ≥0∞) ≤
-      (P₄ k : ℝ≥0∞) / 2 ^ k :=
-    Game.closeTo_iff_coe_advantage_le.mp (hc₄ k)
   let g₀ := bmr16RealGame hash moduli keyLens B k
   let g₁ := bmr16RealGameTyped hash moduli keyLens B k
   let g₂ := MixedModulus.ccrRealGame (hashAt hash k (moduli k) (keyLens k))
@@ -7566,43 +7582,47 @@ private theorem bmr16Advantage_le_sum {hash : List Bool → List Bool → List B
     (bmr16Reduction hash moduli keyLens B k []))
   let g₄ := bmr16SimGameTyped hash moduli keyLens B k
   let g₅ := bmr16SimGame moduli (simulateWord hash moduli keyLens) B k
-  have htri' : bmr16Advantage hash moduli keyLens (simulateWord hash moduli keyLens) B k ≤
-      Game.advantage g₀ g₁ + (Game.advantage g₁ g₂ +
-        (MixedModulus.ccrAdvantage (hashAt hash k (moduli k) (keyLens k))
-          ((bmrCodec k (moduli k) (keyLens k)).adapt (bmr16Reduction hash moduli keyLens B k [])) +
-          (Game.advantage g₃ g₄ + Game.advantage g₄ g₅))) := by
-    calc bmr16Advantage hash moduli keyLens (simulateWord hash moduli keyLens) B k
-        ≤ Game.advantage g₀ g₁ + Game.advantage g₁ g₅ := Game.advantage_triangle g₀ g₁ g₅
-      _ ≤ Game.advantage g₀ g₁ + (Game.advantage g₁ g₂ + Game.advantage g₂ g₅) := by
-          gcongr; exact Game.advantage_triangle g₁ g₂ g₅
-      _ ≤ Game.advantage g₀ g₁ + (Game.advantage g₁ g₂ +
-            (Game.advantage g₂ g₃ + Game.advantage g₃ g₅)) := by
-          gcongr; exact Game.advantage_triangle g₂ g₃ g₅
-      _ ≤ Game.advantage g₀ g₁ + (Game.advantage g₁ g₂ +
-            (Game.advantage g₂ g₃ + (Game.advantage g₃ g₄ + Game.advantage g₄ g₅))) := by
-          gcongr; exact Game.advantage_triangle g₃ g₄ g₅
+  have ha₁ : (Game.advantage g₀ g₁ : ℝ≥0∞) ≤ (P₁ k : ℝ≥0∞) / 2 ^ k :=
+    Game.advantage_comm g₀ g₁ ▸ Game.closeTo_iff_coe_advantage_le.mp (hc₁ k)
+  have ha₂ : (Game.advantage g₁ g₂ : ℝ≥0∞) ≤ (P₂ k : ℝ≥0∞) / 2 ^ k :=
+    Game.closeTo_iff_coe_advantage_le.mp (hc₂ k)
+  have ha₃ : (Game.advantage g₃ g₄ : ℝ≥0∞) ≤ (P₃ k : ℝ≥0∞) / 2 ^ k :=
+    Game.advantage_comm g₃ g₄ ▸ Game.closeTo_iff_coe_advantage_le.mp (hc₃ k)
+  have ha₄ : (Game.advantage g₄ g₅ : ℝ≥0∞) ≤ (P₄ k : ℝ≥0∞) / 2 ^ k :=
+    Game.closeTo_iff_coe_advantage_le.mp (hc₄ k)
+  have htri : Game.advantage g₀ g₅ ≤
+      Game.advantage g₀ g₁ + Game.advantage g₁ g₂ +
+        Game.advantage g₂ g₃ + Game.advantage g₃ g₄ + Game.advantage g₄ g₅ := by
+    have h4 : Game.advantage g₀ g₅ ≤
+        Game.advantage g₀ g₁ + (Game.advantage g₁ g₂ + (Game.advantage g₂ g₃ +
+          (Game.advantage g₃ g₄ + Game.advantage g₄ g₅))) :=
+      (Game.advantage_triangle g₀ g₁ g₅).trans <|
+        add_le_add le_rfl ((Game.advantage_triangle g₁ g₂ g₅).trans <|
+          add_le_add le_rfl ((Game.advantage_triangle g₂ g₃ g₅).trans <|
+            add_le_add le_rfl (Game.advantage_triangle g₃ g₄ g₅)))
+    simpa only [add_assoc] using h4
   rw [← ENNReal.coe_le_coe]
   calc (bmr16Advantage hash moduli keyLens (simulateWord hash moduli keyLens) B k : ℝ≥0∞)
-      ≤ ↑(Game.advantage (bmr16RealGame hash moduli keyLens B k)
-          (bmr16RealGameTyped hash moduli keyLens B k)) +
-        (↑(Game.advantage (bmr16RealGameTyped hash moduli keyLens B k) _) +
-        (↑(MixedModulus.ccrAdvantage _ _) +
-        (↑(Game.advantage _ (bmr16SimGameTyped hash moduli keyLens B k)) +
-         ↑(Game.advantage (bmr16SimGameTyped hash moduli keyLens B k)
-           (bmr16SimGame moduli (simulateWord hash moduli keyLens) B k))))) :=
-        by simpa only [bmr16Advantage, ENNReal.coe_add] using ENNReal.coe_le_coe.mpr htri'
-    _ ≤ (P₁ k : ℝ≥0∞) / 2 ^ k + ((P₂ k : ℝ≥0∞) / 2 ^ k + (↑(MixedModulus.ccrAdvantage _ _) +
-          ((P₃ k : ℝ≥0∞) / 2 ^ k + (P₄ k : ℝ≥0∞) / 2 ^ k))) := by gcongr
+      ≤ ↑(Game.advantage g₀ g₁) + ↑(Game.advantage g₁ g₂) + ↑(Game.advantage g₂ g₃) +
+          ↑(Game.advantage g₃ g₄) + ↑(Game.advantage g₄ g₅) := by
+        simpa only [bmr16Advantage, ENNReal.coe_add] using ENNReal.coe_le_coe.mpr htri
+    _ ≤ (P₁ k : ℝ≥0∞) / 2 ^ k + (P₂ k : ℝ≥0∞) / 2 ^ k + ↑(Game.advantage g₂ g₃) +
+          (P₃ k : ℝ≥0∞) / 2 ^ k + (P₄ k : ℝ≥0∞) / 2 ^ k := by gcongr
     _ = ↑(((P₁ k + P₂ k + P₃ k + P₄ k : ℕ) : ℝ≥0) * ((2 : ℝ≥0)⁻¹) ^ k +
-          MixedModulus.ccrAdvantage _ _) := by
+          MixedModulus.ccrAdvantage (hashAt hash k (moduli k) (keyLens k))
+            ((bmrCodec k (moduli k) (keyLens k)).adapt
+              (bmr16Reduction hash moduli keyLens B k []))) := by
         have hpow : ((2 : ℝ≥0∞) ^ k)⁻¹ = ↑(((2 : ℝ≥0)⁻¹) ^ k) := by
           rw [← ENNReal.coe_ofNat, ← ENNReal.coe_pow, ← ENNReal.coe_inv (by norm_num), inv_pow]
-        simp only [div_eq_mul_inv, hpow, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast,
-          Nat.cast_add]
+        simp only [div_eq_mul_inv, hpow, MixedModulus.ccrAdvantage, g₂, g₃,
+          ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast, Nat.cast_add]
         ring
 
-/-- Step toward [BallMalkinRosulek2016] Theorem 1: every two-stage PPT privacy adversary has
-negligible `bmr16Advantage` against `simulateWord` under `MixedModulusCCR`. -/
+/-- Intermediate step toward [BallMalkinRosulek2016] Theorem 1 (this is **not**
+[BallMalkinRosulek2016] Theorem 1 itself, which assumes Definition 1's single-query-per-tweak
+legality and also covers output-hash authenticity; part of #6068): every two-stage PPT privacy
+adversary has negligible `bmr16Advantage` against `simulateWord` under the novel
+`MixedModulusCCR` assumption. -/
 theorem MixedModulusCCR.negligible_bmr16Advantage {moduli keyLens : ℕ → List ℕ}
     {hash : List Bool → List Bool → List Bool} (h : MixedModulusCCR moduli keyLens hash)
     {σ : Type} {encσ : σ ↪ List Bool} {B : ℕ → BMRAdversary σ}
@@ -7622,10 +7642,13 @@ theorem MixedModulusCCR.negligible_bmr16Advantage {moduli keyLens : ℕ → List
     ((hP₁.add hP₂).add hP₃).add hP₄
   have hgeo := (negligible_geometric (ratio := (2 : ℝ≥0)⁻¹) (by norm_num)).polynomiallyBounded_mul
     hpoly
-  exact negligible_mono (hgeo.add hccr) (bmr16Advantage_le_sum hc₁ hc₂ hc₃ hc₄)
+  exact negligible_of_le (hgeo.add hccr) (bmr16Advantage_le_sum hc₁ hc₂ hc₃ hc₄)
 
-/-- Step toward [BallMalkinRosulek2016] Theorem 1: under `MixedModulusCCR`, word-level BMR16
-garbling is simulation-secure via `simulateWord`. -/
+/-- Intermediate word-level simulation-security step under the novel `MixedModulusCCR` assumption
+(this is **not** [BallMalkinRosulek2016] Theorem 1 itself, which assumes Definition 1's
+single-query-per-tweak legality and also covers output-hash authenticity; part of #6068):
+`simulateWord` is a strict-PPT simulator achieving negligible `bmr16Advantage` against every
+two-stage PPT privacy adversary. -/
 theorem MixedModulusCCR.bmr16Secure {moduli keyLens : ℕ → List ℕ}
     {hash : List Bool → List Bool → List Bool} (h : MixedModulusCCR moduli keyLens hash) :
     ∃ S : (ℕ × List ℕ × WordBMRShape) → ProbComp BMRView,
@@ -7853,7 +7876,7 @@ theorem not_mixedModulusCCR_constEmpty {moduli keyLens : ℕ → List ℕ}
   have hadv := h.negligible_advantage
     (isOraclePPT_constEmptyDistinguisher h.polyTime_moduli h.polyTime_keyLens)
     (isLegal_constEmptyDistinguisher h)
-  refine not_negligible_const (c := (2 : ℝ≥0)⁻¹) (by norm_num) (negligible_mono hadv fun k => ?_)
+  refine not_negligible_const (c := (2 : ℝ≥0)⁻¹) (by norm_num) (negligible_of_le hadv fun k => ?_)
   have hreal := constEmpty_ccrReal_one (moduli := moduli) (keyLens := keyLens) h.nonempty_sorts k
   have hideal := constEmpty_ccrIdeal_le (moduli := moduli) (keyLens := keyLens) h.nonempty_sorts k
   have hclose := Game.closeTo_iff_coe_advantage_le.mpr (le_refl
