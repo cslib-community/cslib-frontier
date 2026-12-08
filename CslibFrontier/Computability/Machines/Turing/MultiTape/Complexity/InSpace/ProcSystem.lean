@@ -232,11 +232,8 @@ private theorem ansProc_space (k : P.κ) : ComputableInSpace (P.ansProc k) P.enc
 private theorem length_req_le (q : Req) (z : Option (Σ k, (P.proc k).Z)) :
     (encReq q).length ≤ (P.encFrame (q, z)).length := by
   let _ := P.finite
-  have h : (encProd encReq (encSilentOption P.encZ) (q, z)).length =
-      2 * (encReq q).length + 1 + (encSilentOption P.encZ z).length :=
-    length_encProd _ _ _
   change _ ≤ (encProd encReq (encSilentOption P.encZ) (q, z)).length
-  omega
+  enc_len
 
 section Regs
 

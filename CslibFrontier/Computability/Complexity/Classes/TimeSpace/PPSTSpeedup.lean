@@ -1057,11 +1057,9 @@ private lemma scanPos_streamState_len_le (k : ℕ) (q : ScanPosState k × List (
   have hcard : Nat.card (MoveVec k) ≤ 2 * Nat.card (MoveVec k) * A :=
     (by omega : Nat.card (MoveVec k) ≤ 2 * Nat.card (MoveVec k)).trans
       (Nat.le_mul_of_pos_right _ (by dsimp only [A]; omega))
-  simp only [encScanPosState_apply, encScanPosStateFields, length_encProd]
   have hA_exp : (16 * (k + 1) + 2 * Nat.card (MoveVec k) + 16) * A =
       16 * ((k + 1) * A) + 2 * Nat.card (MoveVec k) * A + 16 * A := by ring
-  rw [hA_exp]
-  omega
+  enc_len [encScanPosState_apply, encScanPosStateFields, hA_exp]
 
 private lemma encBits_getElem_le_streamMax {S : Type} (eS : S ↪ List Bool) (tgt : S → ℕ)
     {C : ℕ} (hC : 1 ≤ C) (q : S × List (List Bool)) {j : ℕ} (hj : j < q.2.length) :
@@ -1357,10 +1355,8 @@ private lemma scanPrev_foldl_len_bound (k : ℕ) (ys : List (List Bool)) (s : Sc
         have hnew : (encPrevEntry (some (s.cur,
             portOfDiff (s.targetPos hd.1 + (hd.2.val : ℤ) - 1 - s.pos hd.1)))).length ≤
             2 * (s.cur + (ys.length + 1)).size + 8 := by
-          simp only [encPrevEntry, encOption_some, List.length_cons, length_encProd,
-            encNat_apply, Nat.size_eq_bits_len]
           have := Nat.size_le_size (by omega : s.cur ≤ s.cur + (ys.length + 1))
-          omega
+          enc_len [encPrevEntry, encOption_some, encNat_apply, Nat.size_eq_bits_len]
         exact h5'.trans (max_le (hnew.trans (le_max_right _ _)) (le_max_right _ _))
       · exact h5'
 
@@ -1430,10 +1426,8 @@ private lemma scanPrev_streamState_len_le (k : ℕ) (q : ScanPrevState k × List
       24 * ((k + 1) * A) := by
     calc _ ≤ (3 * (k + 1)) * (8 * A) := Nat.mul_le_mul (by omega) (by dsimp only [A]; omega)
       _ = 24 * ((k + 1) * A) := by ring
-  simp only [encScanPrevState_apply, encScanPrevStateFields, length_encProd, htp]
   have hA_exp : (64 * (k + 1) + 32) * A = 64 * ((k + 1) * A) + 32 * A := by ring
-  rw [hA_exp]
-  omega
+  enc_len [encScanPrevState_apply, encScanPrevStateFields, htp, hA_exp]
 
 private lemma scanPrevStep_polyTime (k : ℕ) :
     ComputableInPolyTime (scanPrevStep k)

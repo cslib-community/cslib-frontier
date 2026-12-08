@@ -733,8 +733,7 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
         ((rF (u, delimit (eP (P a)) ++ (delimit (eS (f^[k] s₀)) ++ undelimit u))).drop j).take 1 =
           ((delimit w' ++ [true]).drop j).take 1 := by
       intro j hj
-      simp only [List.length_append, length_delimit, List.length_singleton] at hj
-      have hfit : k + j + 2 ≤ u.length := by omega
+      have hfit : k + j + 2 ≤ u.length := by enc_len at hj ⊢
       have hR : cvRest (eS s₀) u (pick k j u.length) = eS (f^[k] s₀) :: w' :: r := by
         rwa [cvRest, pick, leadingTrues_pickCert]
       have h := hall (pick k j u.length) (length_pick hfit) (leadingTrues_pickCert _ _ _)

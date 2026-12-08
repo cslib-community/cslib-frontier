@@ -192,9 +192,7 @@ theorem polynomial_queries {answer : α × β → γ} {queries : α → List β}
   have hquery (x : α) (q : β) (h : q ∈ queries x) :
       (encProd ei eq (x, q)).length + 1 ≤ B x := by
     have := length_le_encList_of_mem eq h
-    simp only [length_encProd]
-    dsimp [B, L, Q]
-    omega
+    enc_len [B, L, Q]
   obtain ⟨c, hc⟩ := ha.length_le
   have hO : PolyBounded L O := by
     refine (by growth_poly : PolyBounded L
