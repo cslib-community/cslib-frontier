@@ -1750,6 +1750,7 @@ public import CslibFrontier.Foundations.Data.Nat.DescFactorial
 public import CslibFrontier.Foundations.Quantum.Pauli
 public import CslibFrontier.Algorithms.Lean.Karger.Contraction
 public import CslibFrontier.Foundations.Data.Nat.Clog
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndependentTransversal
 public import CslibFrontier.Foundations.Analysis.ODE.LyapunovInertia
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Progress
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandCopy
