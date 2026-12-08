@@ -102,6 +102,21 @@ private theorem alphabetMembershipTerms_selects_slot :
   rw [repr_fieldOfBits, repr_fieldOfBits] at hcoord
   exact (by decide : ¬ _) hcoord
 
+-- Both words decode to zero, so the compiled polynomial has two factors at zero.
+example :
+    polynomialOfTerms (modulusBasis [true, true])
+      (PCP.alphabetMembershipTerms [true, true] [[], [false, false, true]] 18) =
+      MvPolynomial.X 18 ^ 2 := by
+  rw [PCP.polynomialOfTerms_alphabetMembershipTerms, Lagrange.nodal_eq,
+    show ([[], [false, false, true]] : List (List Bool)).length = 1 + 1 from rfl,
+    Finset.prod_range_succ _ 1, Finset.prod_range_one]
+  change Polynomial.toMvPolynomial 18
+    ((Polynomial.X - Polynomial.C (fieldOfBits (modulusBasis [true, true]) [])) *
+      (Polynomial.X - Polynomial.C (fieldOfBits (modulusBasis [true, true])
+        [false, false, true]))) = _
+  rw [decode_overWidth_zero, fieldOfBits_nil, Polynomial.C_0, sub_zero, map_mul,
+    Polynomial.toMvPolynomial_X, pow_two]
+
 example :
     let p := polynomialOfTerms (modulusBasis [true, true])
       (PCP.alphabetMembershipTerms [true, true] [[false, false, true]] 18)

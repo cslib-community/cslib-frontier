@@ -189,12 +189,6 @@ def nodalWords (tail : List Bool) (nodes : List (List Bool)) : List (List Bool) 
   let v := nodes.map (List.map Bool.toNat)
   (GaloisRingArith.basisNum 1 (tail.map Bool.toNat) v v.length).map (List.map (·.testBit 0))
 
-/-- The nodal polynomial has one more coefficient than the number of nodes. -/
-theorem length_nodalWords (tail : List Bool) (nodes : List (List Bool)) :
-    (nodalWords tail nodes).length = nodes.length + 1 := by
-  simp only [nodalWords, List.length_map, GaloisRingArith.length_basisNum, lt_self_iff_false,
-    ↓reduceIte]
-
 /-- The decoded coefficient list is the product of one linear factor per node. -/
 theorem ofCoeffList_nodalWords (tail : List Bool) (nodes : List (List Bool)) :
     let decode := fieldOfBits (modulusBasis tail)

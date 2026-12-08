@@ -33,6 +33,8 @@ assembly with the address selectors remain open under #8457.
 
 ## Main results
 
+* `Cslib.PCP.polynomialOfTerms_alphabetMembershipTerms`: the compiled polynomial is the
+  indexed nodal polynomial and retains each symbol's multiplicity.
 * `Cslib.PCP.eval_polynomialOfTerms_alphabetMembershipTerms`: the compiled polynomial
   vanishes exactly on symbols in the decoded alphabet.
 * `Cslib.PCP.polynomialOfTerms_alphabetMembershipTerms_of_nodup`: for distinct decoded symbols,
@@ -55,6 +57,18 @@ def alphabetMembershipTerms (tail : List Bool) (alphabet : List (List Bool))
     (index : ℕ) : List PolynomialTerm :=
   PolynomialTerm.ofCoefficients index (nodalWords tail alphabet)
 
+/-- The compiled polynomial places one linear factor per alphabet entry in the chosen slot. -/
+theorem polynomialOfTerms_alphabetMembershipTerms (tail : List Bool)
+    [Fact (Irreducible (polyOfBits (tail ++ [true])))] (alphabet : List (List Bool))
+    (index : ℕ) :
+    let decode := fieldOfBits (modulusBasis tail)
+    polynomialOfTerms (modulusBasis tail) (alphabetMembershipTerms tail alphabet index) =
+      (Lagrange.nodal (Finset.range alphabet.length)
+        (fun j => decode (alphabet.getD j []))).toMvPolynomial index := by
+  intro decode
+  change _ = Polynomial.aeval (MvPolynomial.X index) _
+  rw [alphabetMembershipTerms, polynomialOfTerms_ofCoefficients, ofCoeffList_nodalWords]
+
 /-- The terms vanish exactly when the chosen variable belongs to the decoded alphabet. -/
 theorem eval_polynomialOfTerms_alphabetMembershipTerms (tail : List Bool)
     [Fact (Irreducible (polyOfBits (tail ++ [true])))] (alphabet : List (List Bool))
@@ -62,10 +76,9 @@ theorem eval_polynomialOfTerms_alphabetMembershipTerms (tail : List Bool)
     MvPolynomial.eval x (polynomialOfTerms (modulusBasis tail)
       (alphabetMembershipTerms tail alphabet index)) = 0 ↔
       x index ∈ alphabet.map (fieldOfBits (modulusBasis tail)) := by
-  rw [alphabetMembershipTerms, polynomialOfTerms_ofCoefficients]
-  change MvPolynomial.eval x (Polynomial.toMvPolynomial index _) = 0 ↔ _
-  simpa only [MvPolynomial.eval_toMvPolynomial] using
-    eval_nodalWords_eq_zero_iff tail alphabet (x index)
+  rw [polynomialOfTerms_alphabetMembershipTerms, MvPolynomial.eval_toMvPolynomial,
+    ← ofCoeffList_nodalWords tail alphabet]
+  exact eval_nodalWords_eq_zero_iff tail alphabet (x index)
 
 open Classical in
 /-- With distinct decoded symbols, the compiled polynomial is the monic nodal polynomial of
@@ -96,7 +109,7 @@ theorem polynomialOfTerms_alphabetMembershipTerms_of_nodup (tail : List Bool)
     rw [List.toFinset_map] at h
     change (Multiset.range decoded.length).toFinset.image node = decoded.toFinset at h
     simpa only [Multiset.toFinset_range] using h
-  rw [alphabetMembershipTerms, polynomialOfTerms_ofCoefficients, ofCoeffList_nodalWords]
+  rw [polynomialOfTerms_alphabetMembershipTerms]
   change (Lagrange.nodal (Finset.range alphabet.length)
     (fun j => decode (alphabet.getD j []))).toMvPolynomial index = _
   rw [← hlen, hnode, ← hset, Lagrange.nodal_eq, Lagrange.nodal_eq, Finset.prod_image hinj]
