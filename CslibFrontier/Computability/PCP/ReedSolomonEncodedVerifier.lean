@@ -975,8 +975,9 @@ private theorem le_paired_rejection (p q : PMF Bool) :
       exact add_le_add_left (mul_le_of_le_one_right' (PMF.coe_le_one _ _)) _
 
 /-- Low rejection by the paired check on a uniform tape gives proximity to the smaller
-Reed–Solomon cutoff. The rejection bound must fit both relative error budgets. Their sum
-must leave enough coordinates to identify the two approximating polynomials. -/
+Reed–Solomon cutoff. The scaled rejection probability must be strictly below the relative
+distance of one more error than either budget. The budgets themselves must leave enough
+coordinates to identify the two approximating polynomials. -/
 theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw : 2 ≤ w)
     {table : List (List (List Bool))}
     (htable : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) table)
@@ -993,8 +994,9 @@ theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw
       (coins.bind fun tape => ProbComp.eval ((check tape).run (fun q => pure (reply q)))) false
     let factor := (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5)
     factor * rejection (fun tape => reedSolomonEncodedOracleCheckOnTapePaired inputChannel
-      proofChannel shiftedProofChannel w table parent tape exponent) ≤
-      min ((errors : ℝ≥0∞) / Nat.card L) ((shiftedErrors : ℝ≥0∞) / Nat.card L) →
+      proofChannel shiftedProofChannel w table parent tape exponent) <
+      min (((errors + 1 : ℕ) : ℝ≥0∞) / Nat.card L)
+        (((shiftedErrors + 1 : ℕ) : ℝ≥0∞) / Nat.card L) →
     ∃ codeword ∈ Code.reedSolomon Subtype.val (Nat.card L / 8 - exponent),
       Nat.card {z : L | word z ≠ codeword z} ≤ errors := by
   intro B encode parent word coins rejection factor hpaired
@@ -1019,12 +1021,12 @@ theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw
         law shifted tape false ≤ law paired tape false := by
     rw [hpairEval]
     exact le_paired_rejection _ _
-  have horig : factor * rejection original ≤ (errors : ℝ≥0∞) / Nat.card L :=
+  have horig : factor * rejection original < ((errors + 1 : ℕ) : ℝ≥0∞) / Nat.card L :=
     (mul_le_mul_of_nonneg_left (Probability.PMF.bind_apply_mono_on_support coins false
-      (fun tape _ => (hpointwise tape).1)) zero_le).trans ((le_min_iff.mp hpaired).1)
-  have hshift : factor * rejection shifted ≤ (shiftedErrors : ℝ≥0∞) / Nat.card L :=
+      (fun tape _ => (hpointwise tape).1)) zero_le).trans_lt ((lt_min_iff.mp hpaired).1)
+  have hshift : factor * rejection shifted < ((shiftedErrors + 1 : ℕ) : ℝ≥0∞) / Nat.card L :=
     (mul_le_mul_of_nonneg_left (Probability.PMF.bind_apply_mono_on_support coins false
-      (fun tape _ => (hpointwise tape).2)) zero_le).trans ((le_min_iff.mp hpaired).2)
+      (fun tape _ => (hpointwise tape).2)) zero_le).trans_lt ((lt_min_iff.mp hpaired).2)
   let answer (q : Bool × List Bool) := reply (if q.1 then proofChannel else inputChannel, q.2)
   obtain ⟨u, hu, hdist⟩ := exists_reedSolomon_close_of_encoded_rejection hw htable basis answer
   change (Nat.card {z : L | word z ≠ u z} : ℝ≥0∞) / Nat.card L ≤
@@ -1032,20 +1034,22 @@ theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw
       (fun q => pure (answer q))) false at hdist
   have hlength : parent.length = k := List.length_ofFn
   rw [eval_run_reedSolomonEncodedOracleCheck_eq_onTape, hlength] at hdist
-  have huError : (Nat.card {z : L | word z ≠ u z} : ℝ≥0∞) / Nat.card L ≤ errors / Nat.card L := by
-    refine hdist.trans ?_
+  have huError : (Nat.card {z : L | word z ≠ u z} : ℝ≥0∞) / Nat.card L <
+      ((errors + 1 : ℕ) : ℝ≥0∞) / Nat.card L := by
+    refine hdist.trans_lt ?_
     simpa only [rejection, coins, original, run_reedSolomonEncodedOracleCheckOnTapeWithChannels,
       answer] using horig
   obtain ⟨v, hv, hshiftDist⟩ := exists_reedSolomon_close_of_shifted_rejection hw htable basis
     inputChannel shiftedProofChannel exponent reply
   let shiftedWord := fun z : L => z.val ^ exponent * word z
-  have hvError : (Nat.card {z : L | shiftedWord z ≠ v z} : ℝ≥0∞) / Nat.card L ≤
-      shiftedErrors / Nat.card L := hshiftDist.trans hshift
-  have le_of_relative {n e : ℕ} (h : (n : ℝ≥0∞) / Nat.card L ≤ e / Nat.card L) : n ≤ e := by
+  have hvError : (Nat.card {z : L | shiftedWord z ≠ v z} : ℝ≥0∞) / Nat.card L <
+      ((shiftedErrors + 1 : ℕ) : ℝ≥0∞) / Nat.card L := hshiftDist.trans_lt hshift
+  have le_of_relative {n e : ℕ}
+      (h : (n : ℝ≥0∞) / Nat.card L < ((e + 1 : ℕ) : ℝ≥0∞) / Nat.card L) : n ≤ e := by
     have hne : (Nat.card L : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Nat.card_pos.ne'
     have hfinite := ENNReal.natCast_ne_top (Nat.card L)
-    rw [ENNReal.div_le_iff hne hfinite, ENNReal.div_mul_cancel hne hfinite] at h
-    exact_mod_cast h
+    rw [ENNReal.div_lt_iff (Or.inl hne) (Or.inl hfinite), ENNReal.div_mul_cancel hne hfinite] at h
+    exact Nat.le_of_lt_succ (by exact_mod_cast h)
   refine ⟨u, ?_, le_of_relative huError⟩
   have hamming (x y : L → BinaryField w) :
       Nat.card {z : L | x z ≠ y z} = hammingDist x y := by
