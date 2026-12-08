@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSwapAuxCode
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Word-RAM code for Case 5a of the packed `4n - 9d` refuter
@@ -45,6 +46,8 @@ open Cslib.WordRAM
 open Cslib.Circuits.Boolean.AffineDisperser4n
 open Reg (dA dB dC d4 d5 d6 d7 d8 d9)
 
+attribute [local wram_arith] Layout.top Layout.eqnAddr Layout.phiAddr Layout.pairAddr Layout.rowAddr
+
 /-! ### Case 5a -/
 
 open Reg in
@@ -67,27 +70,24 @@ private theorem exec_aoSt {w Z i v : ℕ} (s : Fin 32) (z : Data 32) (hZ : z.reg
     (hs : z.regs s = v) (hsA : s ≠ dA) (hf : Fits w (Z + i)) :
     ∃ z', ExecWithin w (aoSt i s) z z' 3 ∧ z'.mem = Function.update z.mem (Z + i) v ∧
       ∀ j : Fin 32, j ≠ dA → z'.regs j = z.regs j := by
-  have hi : Fits w i := hf.of_le (by omega)
   refine WP.exists_execWithin ?_
-  wram_exec [aoSt, hZ, hs, hi, hf, hsA]
+  wram_exec * [aoSt, hZ, hs, hsA]
   exact ⟨by wram_simp, fun j h₁ => by wram_simp⟩
 
 private theorem exec_aoLd {w Z i v : ℕ} (d : Fin 32) (z : Data 32) (hZ : z.regs Reg.eqnIdx = Z)
     (hm : z.mem (Z + i) = v) (hf : Fits w (Z + i)) :
     ∃ z', ExecWithin w (aoLd i d) z z' 3 ∧ z'.mem = z.mem ∧ z'.regs d = v ∧
       ∀ j : Fin 32, j ≠ dA → j ≠ d → z'.regs j = z.regs j := by
-  have hi : Fits w i := hf.of_le (by omega)
   refine WP.exists_execWithin ?_
-  wram_exec [aoLd, hZ, hm, hi, hf]
+  wram_exec * [aoLd, hZ, hm]
   exact ⟨by wram_simp, by wram_simp, fun j h₁ h₂ => by wram_simp⟩
 
 /-- `Reg.argC ← #0`, in one instruction. -/
 private theorem exec_argC0 {w : ℕ} (z : Data 32) :
     ∃ y, ExecWithin w (ram[ Reg.argC ← #0 ] : Code .standard 32) z y 1 ∧ y.mem = z.mem ∧
       y.regs Reg.argC = 0 ∧ ∀ r : Fin 32, r ≠ Reg.argC → y.regs r = z.regs r := by
-  have h0 : Fits w 0 := fits_zero w
   refine WP.exists_execWithin ?_
-  wram_exec [h0]
+  wram_exec *
   exact ⟨rfl, by wram_simp, fun r h₁ => by wram_simp [h₁]⟩
 
 /-- The decoding of the candidate `q = Reg.tmp₂` of the pair search for `p = Reg.passVar`
@@ -223,9 +223,7 @@ private theorem exec_aoOther {w N p : ℕ} {r : GateRow} (z : Data 32)
     ∃ z', ExecWithin w aoOther z z' 8 ∧ z'.mem = z.mem ∧ z'.regs d5 = rowOtherArg r p ∧
       ∀ i : Fin 32, 14 ≤ i.val → z'.regs i = z.regs i := by
   obtain ⟨-, rl, rr⟩ := hrow
-  have hN2 : Fits w (N + 2) := (fits_self w).of_le hw
-  have f₁ : Fits w (p + 2) := hN2.of_le (by omega)
-  have f₂ : Fits w p := hN2.of_le (by omega)
+  have := fits_self w
   -- the copy `d5 ← d4` of the two first branches
   obtain ⟨z', e', m', d', r₀⟩ := exec_copyReg (w := w) d5 d4 z hp
   have r' : ∀ i : Fin 32, 14 ≤ i.val → z'.regs i = z.regs i := fun i hi =>
@@ -241,8 +239,6 @@ private theorem exec_aoOther {w N p : ℕ} {r : GateRow} (z : Data 32)
       r'⟩
     rw [d']; unfold rowOtherArg; split_ifs <;> omega
   have hc₂ : ¬ (Cond.lt Reg.tmp₂ dB).Holds z := by rw [Cond.holds_lt, hr, hB]; exact h₂
-  have f₃ : Fits w (r.left - 2) := hN2.of_le (by omega)
-  have f₄ : Fits w (r.right - 2) := hN2.of_le (by omega)
   have hl2 : 2 ≤ r.left := by omega
   have hr2 : 2 ≤ r.right := by omega
   obtain ⟨z', e', m', d', r'⟩ : ∃ y, ExecWithin w (ram[ d6 ← d4 + dB;
@@ -252,9 +248,10 @@ private theorem exec_aoOther {w N p : ℕ} {r : GateRow} (z : Data 32)
       ∀ i : Fin 32, 14 ≤ i.val → y.regs i = z.regs i := by
     refine WP.exists_execWithin ?_
     by_cases hlp : r.left = p + 2 <;>
-    · wram_exec [hp, hB, hl, hr, f₁, f₃, f₄, hlp, hl2, hr2]
-      exact ⟨rfl, by wram_simp; simp [hlp], fun i hi => by
-        repeat rw [Data.set_regs_of_ne (by rintro rfl; exact absurd hi (by decide))]⟩
+    · wram_exec * [hp, hB, hl, hr, hlp, hl2, hr2]
+      refine ⟨rfl, by wram_simp; simp [hlp], fun i hi => ?_⟩
+      have := not_mem_lowRegs hi
+      wram_simp
   refine ⟨z', (ExecWithin.branch_neg hc₁ (ExecWithin.branch_neg hc₂ e')).mono (by omega), m', ?_,
     r'⟩
   rw [d']; unfold rowOtherArg; split_ifs <;> omega
@@ -274,29 +271,12 @@ private theorem exec_aoFix {w N wv : ℕ} {r : GateRow} (z : Data 32)
     ∃ z', ExecWithin w aoFix z z' 15 ∧ z'.mem = z.mem ∧
       z'.regs d9 = (rowFixArg r wv).1.toNat ∧ z'.regs d6 = (rowFixArg r wv).2.toNat ∧
       z'.regs d5 = wv ∧ ∀ i : Fin 32, 14 ≤ i.val → z'.regs i = z.regs i := by
-  have hN2 : Fits w (N + 2) := (fits_self w).of_le hw
+  have := fits_self w
   have h15 : Fits w 15 := Fits.mono (by decide : 15 < 2 ^ 4) h4
-  have h1 : Fits w 1 := h15.of_le (by omega)
-  have h2 : Fits w 2 := h15.of_le (by omega)
-  have hft : Fits w r.tt := h15.of_le (by have := hrow.1; omega)
-  have hw2 : Fits w (wv + 2) := hN2.of_le (by omega)
-  have hsr : ∀ k, Fits w (r.tt >>> k) := fun k =>
-    hft.of_le (Nat.shiftRight_le _ _)
-  have hbt : ∀ k, Fits w (r.tt.testBit k).toNat := fun k => h1.of_le (Bool.toNat_le _)
+  have := hrow.1
+  have hbool (b : Bool) : Fits w b.toNat := by have := Bool.toNat_le b; fits
   have hq0 : r.tt &&& 1 = (r.tt.testBit 0).toNat := by simpa using Nat.shiftRight_and_one r.tt 0
-  have hfa : Fits w (rowFixArg r wv).1.toNat := h1.of_le (Bool.toNat_le _)
-  have hfc : Fits w (rowFixArg r wv).2.toNat := h1.of_le (Bool.toNat_le _)
-  have hf2a : Fits w ((rowFixArg r wv).1.toNat + (rowFixArg r wv).1.toNat) :=
-    h2.of_le (by have := Bool.toNat_le (rowFixArg r wv).1; omega)
-  have hs₁ := hsr 1
-  have hs₂ := hsr 2
-  have hsa := hsr (rowFixArg r wv).1.toNat
-  have hsa2 := hsr ((rowFixArg r wv).1.toNat + (rowFixArg r wv).1.toNat)
-  have hb0 := hbt 0
-  have hb1 := hbt 1
-  have hb2 := hbt 2
-  have hxor (k : ℕ) : Fits w ((r.tt.testBit 0).toNat ^^^ (r.tt.testBit k).toNat) :=
-    Nat.xor_lt_two_pow (hbt 0) (hbt k)
+  have hfa := Bool.toNat_le (rowFixArg r wv).1
   refine WP.exists_execWithin ?_
   unfold aoFix
   by_cases hrw : r.right = wv + 2
@@ -305,19 +285,18 @@ private theorem exec_aoFix {w N wv : ℕ} {r : GateRow} (z : Data 32)
       rw [rowFixArg, ite_eq_left hrw]; exact (not_decide_toNat _ _).symm
     have hcv : (r.tt.testBit (rowFixArg r wv).1.toNat).toNat = (rowFixArg r wv).2.toNat := by
       rw [rowFixArg, ite_eq_left hrw]; simp [idx]
-    wram_exec [htt, hr, hw', hw2, h1, h2, hq0, hb0, hb2, hs₂, hxor 2, hbf, hsa,
-      hbt (rowFixArg r wv).1.toNat, hcv, hfa, hfc, hrw, Nat.shiftRight_and_one]
+    wram_exec * [htt, hr, hw', hq0, hbf, hcv, hrw, Nat.shiftRight_and_one, hbool]
   case' neg =>
     have hbf : (r.tt.testBit 0).toNat ^^^ (r.tt.testBit 1).toNat = (rowFixArg r wv).1.toNat := by
       rw [rowFixArg, ite_eq_right hrw]; exact (not_decide_toNat _ _).symm
     have hcv : (r.tt.testBit ((rowFixArg r wv).1.toNat + (rowFixArg r wv).1.toNat)).toNat =
         (rowFixArg r wv).2.toNat := by
       rw [rowFixArg, ite_eq_right hrw]; simp only [idx, Bool.toNat_false, Nat.add_zero, two_mul]
-    wram_exec [htt, hr, hw', hw2, h1, h2, hq0, hb0, hb1, hb2, hs₁, hs₂, hxor 1, hbf, hsa2,
-      hbt ((rowFixArg r wv).1.toNat + (rowFixArg r wv).1.toNat), hcv, hfa, hfc, hf2a, hrw,
-      Nat.shiftRight_and_one]
-  all_goals exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp; exact hw', fun i hi => by
-    repeat rw [Data.set_regs_of_ne (by rintro rfl; exact absurd hi (by decide))]⟩
+    wram_exec * [htt, hr, hw', hq0, hbf, hcv, hrw, Nat.shiftRight_and_one, hbool]
+  all_goals
+    refine ⟨rfl, by wram_simp, by wram_simp, by wram_simp [hw'], fun i hi => ?_⟩
+    have := not_mem_lowRegs hi
+    wram_simp
 
 open Reg in
 /-- The reader `K = (pFindReader N G P).getD 0` from `Reg.wT`, into `d4`. -/
@@ -421,15 +400,15 @@ private theorem exec_aoFixDel {w b N E n Z G i j xv la wv bf c : ℕ} {P : Packe
       ∀ c', (c' < b ∨ Z ≤ c') → y.mem c' = z.mem c' := by
   have hk₁ := pairs_length_restrictAvoid N xv la 0 P
   obtain ⟨y₁, e₁, I₁, hP₁, K₁, hZ₁, hG₁, f₁⟩ := exec_aoRestrict (i := i) (j := j) (xv := xv)
-    (la := la) z hb hN hE hn hZ hG si sj hxv (by omega) h4 hw (haddr.of_le (by omega))
-    (haddr.of_le (by omega)) (haddr.of_le (by omega)) hI hP
+    (la := la) z hb hN hE hn hZ hG si sj hxv (by omega) h4 hw (by fits)
+    (by fits) (by fits) hI hP
   have hk₂ := pairs_length_restrictAvoid N wv bf 0 (P.restrictAvoid N xv la 0)
   obtain ⟨hb₁, hN₁, hE₁, hn₁⟩ := layoutRegs_of_frame K₁ hb hN hE hn
   obtain ⟨y₂, e₂, I₂, hP₂, k₂, hZ₂, hG₂, f₂⟩ := exec_aoRestrict (i := 4) (j := 5) (xv := wv)
     (la := bf) y₁ hb₁ hN₁ hE₁ hn₁ hZ₁ hG₁
     (by rw [f₁ (Z + 4) (.inr (by omega))]; exact s₄)
     (by rw [f₁ (Z + 5) (.inr (by omega))]; exact s₅) hwv
-    (by omega) h4 hw (haddr.of_le (by omega)) (haddr.of_le (by omega)) (haddr.of_le (by omega))
+    (by omega) h4 hw (by fits) (by fits) (by fits)
     I₁ hP₁
   have K₂ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → y₂.regs i = z.regs i :=
     fun i hi hL => (k₂ i hi hL).trans (K₁ i hi hL)
@@ -437,8 +416,8 @@ private theorem exec_aoFixDel {w b N E n Z G i j xv la wv bf c : ℕ} {P : Packe
     rw [f₂ c' (by omega), f₁ c' (by omega)]
   obtain ⟨hb₂, hN₂, hE₂, -⟩ := layoutRegs_of_frame K₂ hb hN hE hn
   obtain ⟨y₃, e₃, I₃, r₃, f₃⟩ := exec_aoDelGate (j := 6) (c := c) y₂ hb₂ hN₂ hE₂ hZ₂ hG₂
-    (by rw [hf₂ (Z + 6) (.inr (by omega))]; exact s₆) hGN hc h4 hw (haddr.of_le (by omega))
-    (haddr.of_le (by omega)) I₂ hP₂
+    (by rw [hf₂ (Z + 6) (.inr (by omega))]; exact s₆) hGN hc h4 hw (by fits)
+    (by fits) I₂ hP₂
   have hP₃ := hP₂.deleteGate hGN (by omega : c < N + 2) (by omega : 0 ≤ 1)
   have K₃ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → y₃.regs i = z.regs i := by
     intro i hi hL
@@ -474,7 +453,7 @@ private theorem exec_aoA {w b N E n Z G p₀ p₂ pb wv bf c : ℕ} {Hr : ℕ �
   obtain ⟨hb₃, hN₃, hE₃, -⟩ := layoutRegs_of_frame K₃ hb hN hE hn
   obtain ⟨y, ey, Iy, ry, my⟩ := exec_aoDelCon (i := 2) (K := childCode N Hr) y₃ hb₃ hN₃ hE₃ hZ₃
     (by rw [hf₃ (Z + 2) (.inr (by omega))]; exact s₂) (childCode_lt hmr) h4 hw
-    (haddr.of_le (by omega)) (haddr.of_le (by omega)) I₃ hP₃
+    (by fits) (by fits) I₃ hP₃
   rw [childOfCode_childCode hmr] at Iy
   refine ⟨y, (hex ey).mono (by omega), Iy, fun i hi hL => ?_, fun c' hc' => ?_⟩
   · exact ((ry.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))) ⟨hi, hL⟩).trans
@@ -507,8 +486,8 @@ private theorem exec_aoC {w b N E n Z G p₂ pb wv bf c qp qpb K sel : ℕ} {P :
       ∀ c', (c' < b ∨ Z ≤ c') → y.mem c' = z.mem c' := by
   have hk₁ := pairs_length_restrictAvoid N p₂ pb 0 P
   obtain ⟨y₁, e₁, I₁, hP₁, K₁, hZ₁, hG₁, f₁⟩ := exec_aoRestrict (i := 0) (j := 1) (xv := p₂)
-    (la := pb) z hb hN hE hn hZ hG s₀ s₁ hp₂ (by omega) h4 hw (haddr.of_le (by omega))
-    (haddr.of_le (by omega)) (haddr.of_le (by omega)) hI hP
+    (la := pb) z hb hN hE hn hZ hG s₀ s₁ hp₂ (by omega) h4 hw (by fits)
+    (by fits) (by fits) hI hP
   have hf₁ : ∀ c', (c' < b ∨ Z ≤ c') → y₁.mem c' = z.mem c' := fun c' hc' =>
     f₁ c' (by omega)
   -- the partner of `w`, then `w` and the gate
@@ -526,15 +505,15 @@ private theorem exec_aoC {w b N E n Z G p₂ pb wv bf c qp qpb K sel : ℕ} {P :
   have hf₄ : ∀ c', (c' < b ∨ Z ≤ c') → y₄.mem c' = z.mem c' := fun c' hc' =>
     (f₄ c' hc').trans (hf₁ c' hc')
   -- the selected child into `Reg.argQ`, then the reader
-  obtain ⟨y₅, e₅, m₅, q₅, r₅⟩ := exec_aoLd (v := sel) Reg.argQ y₄ hZ₄
-    (by rw [hf₄ (Z + 10) (.inr (by omega))]; exact s₁₀) (haddr.of_le (by omega))
+  obtain ⟨y₅, e₅, m₅, q₅, r₅⟩ := exec_aoLd (w := w) (v := sel) Reg.argQ y₄ hZ₄
+    (by rw [hf₄ (Z + 10) (.inr (by omega))]; exact s₁₀) (by fits)
   have K₅ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → y₅.regs i = z.regs i :=
     fun i hi hL => (r₅ i (fun h => by subst h; exact absurd hi (by decide))
       (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₄ i hi hL)
   obtain ⟨hb₅, hN₅, hE₅, -⟩ := layoutRegs_of_frame K₅ hb hN hE hn
   obtain ⟨y₆, e₆, I₆, r₆, f₆⟩ := exec_aoDelCon (i := 9) (K := K) y₅ hb₅ hN₅ hE₅ (by regs_frame)
     (by rw [m₅, hf₄ (Z + 9) (.inr (by omega))]; exact s₉) (by omega) h4 hw
-    (haddr.of_le (by omega)) (haddr.of_le (by omega)) (by rw [m₅]; exact I₄) hP₄
+    (by fits) (by fits) (by rw [m₅]; exact I₄) hP₄
   have hKd : childOfCode N K = .inl K := by simp [childOfCode, hK]
   rw [hKd] at I₆
   have hP₅ := hP₄.pDeleteConstraint (c := .inl K) (fun J hJ => by cases hJ; exact hK)
@@ -548,8 +527,7 @@ private theorem exec_aoC {w b N E n Z G p₂ pb wv bf c qp qpb K sel : ℕ} {P :
     fun i hi hL => (r₇ i (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₆ i hi hL)
   obtain ⟨hb₇, hN₇, hE₇, -⟩ := layoutRegs_of_frame K₇ hb hN hE hn
   obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteConstraintCode (L := ⟨b, N, E, n⟩) y₇
-    hb₇ hN₇ hE₇ t₇ hsel h4 hw
-    (haddr.of_le (by dsimp only [Layout.phiAddr]; omega))
+    hb₇ hN₇ hE₇ t₇ hsel h4 hw (by wram_omega)
     (by rw [m₇]; exact I₆) hP₅
   dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy ry my
   refine ⟨y, (e₁.seq (hex (e₅.seq (e₆.seq (e₇.seq ey))))).mono
@@ -561,23 +539,21 @@ private theorem exec_aoC {w b N E n Z G p₂ pb wv bf c qp qpb K sel : ℕ} {P :
 
 private theorem exec_aoK {w N : ℕ} {R : Option ℕ} (z : Data 32)
     (hs : z.regs Reg.wT = R.getD N) (hN : z.regs Reg.argN = N)
-    (hR : ∀ K, R = some K → K < N) (hfN : Fits w N) :
+    (hR : ∀ K, R = some K → K < N) :
     ∃ z', ExecWithin w aoK z z' 4 ∧ z'.mem = z.mem ∧ z'.regs d4 = R.getD 0 ∧
       ∀ i : Fin 32, i ≠ d4 → z'.regs i = z.regs i := by
-  have h0 : Fits w 0 := fits_zero w
   refine WP.exists_execWithin ?_
   unfold aoK
   cases R with
   | none =>
     have hs' : z.regs Reg.wT = N := hs
-    wram_exec [hs', hN, h0]
+    wram_exec * [hs', hN]
     exact ⟨rfl, by wram_simp; rfl, fun i h₁ => by wram_simp [h₁]⟩
   | some K =>
     have hK := hR K rfl
     have hs' : z.regs Reg.wT = K := hs
     have hKN : K ≠ N := by omega
-    have hfK : Fits w K := hfN.of_le (by omega)
-    wram_exec [hs', hN, h0, hKN, hfK]
+    wram_exec * [hs', hN, hKN]
     exact ⟨rfl, by wram_simp; rfl, fun i h₁ => by wram_simp [h₁]⟩
 
 private theorem exec_aoSel {w N E Z Hc K Hw : ℕ} (z : Data 32) (hZ : z.regs Reg.eqnIdx = Z)
@@ -602,14 +578,14 @@ private theorem exec_aoSel {w N E Z Hc K Hw : ℕ} (z : Data 32) (hZ : z.regs Re
     refine WP.exists_execWithin ?_
     by_cases h₁ : Hw = N + E <;> by_cases h₂ : Hc = K
     all_goals
-      wram_exec [hC₂, hN₂, hE₂, h6, v₂, hfNE, h₁, h₂]
-      exact ⟨rfl, by first | (wram_simp; done) | (wram_simp; simp [h₁, h₂]), fun i hi => by
-        repeat rw [Data.set_regs_of_ne (by rintro rfl; exact absurd hi (by decide))]⟩
+      wram_exec * [hC₂, hN₂, hE₂, h6, v₂, h₁, h₂]
+      refine ⟨rfl, ?_, fun i hi => ?_⟩
+      · simp only [h₁, h₂, ↓reduceIte]
+        wram_simp
+      · have := not_mem_lowRegs hi
+        wram_simp
   refine ⟨z₃, (e₁.seq (e₂.seq e₃)).mono (by omega), by rw [m₃, m₂, m₁], v₃, fun i hi => ?_⟩
-  rw [r₃ i hi, r₂ i (fun h => by subst h; exact absurd hi (by decide))
-      (fun h => by subst h; exact absurd hi (by decide)),
-    r₁ i (fun h => by subst h; exact absurd hi (by decide))
-      (fun h => by subst h; exact absurd hi (by decide))]
+  rw [r₃ i hi, r₂ i, r₁ i] <;> (rintro rfl; exact absurd hi (by decide))
 
 /-- The second child code selected in `aoC0` (`aoSel`): the code of the child `Hr`, unless it is
 the reader `K`, in which case the code of the first child of `qp` if it has one. -/
@@ -659,15 +635,16 @@ private theorem exec_aoSt₂Copy {w b N E n Z i v₁ v₂ v₃ : ℕ} {P : Packe
       (∀ r : Fin 32, r ≠ dA → r ≠ dst → y.regs r = z.regs r) ∧
       (∀ c, (c < Z ∨ Z + 11 ≤ c) → y.mem c = z.mem c) ∧
       Stored ⟨b, N, E, n⟩ P y.mem := by
-  obtain ⟨x₁, e₁, m₁, rx₁⟩ := exec_aoSt (i := i) r₁ z hZ h₁ hn₁ (haddr.of_le (by omega))
-  obtain ⟨x₂, e₂, m₂, rx₂⟩ := exec_aoSt (i := i + 1) (Z := Z) (v := v₂) r₂ x₁
-    (rx₁ Reg.eqnIdx (by decide) ▸ hZ) ((rx₁ _ hn₂).trans h₂) hn₂ (haddr.of_le (by omega))
+  obtain ⟨x₁, e₁, m₁, rx₁⟩ := exec_aoSt (w := w) (i := i) r₁ z hZ h₁ hn₁ (by fits)
+  obtain ⟨x₂, e₂, m₂, rx₂⟩ := exec_aoSt (w := w) (i := i + 1) (Z := Z) (v := v₂) r₂ x₁
+    (rx₁ Reg.eqnIdx (by decide) ▸ hZ) ((rx₁ _ hn₂).trans h₂) hn₂ (by fits)
   obtain ⟨x₃, e₃, m₃, v₃', rx₃⟩ := exec_copyReg (w := w) (v := v₃) dst src x₂
     ((rx₂ _ hn₃).trans ((rx₁ _ hn₃).trans h₃))
   have hM : x₃.mem = Function.update (Function.update z.mem (Z + i) v₁) (Z + (i + 1)) v₂ := by
     rw [m₃, m₂, m₁]
   have hm : ∀ c, (c < Z ∨ Z + 11 ≤ c) → x₃.mem c = z.mem c := fun c hc => by
-    rw [hM, Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+    rw [hM]
+    update_simp
   exact ⟨x₃, fun eC => (e₁.seq (e₂.seq (e₃.seq eC))).mono (by omega), hM, v₃',
     fun r hr₁ hr₂ => (rx₃ r hr₂).trans ((rx₂ r hr₁).trans (rx₁ r hr₁)), hm,
     hI.of_eq_below_of_codeOK hP hk fun c hc =>
@@ -701,39 +678,39 @@ private theorem exec_aoC0 {w b N E n Z G p₀ p₂ pb wv bf cv qp qpb : ℕ} {Hr
       ∀ c, (c < b ∨ Z + 11 ≤ c) → y.mem c = z.mem c := by
   have hgates : Fits w P.gates := Fits.mono hP.gates_lt (by omega)
   have heq := hP.fits_eqn hw
-  have hfNE : Fits w (N + E) := haddr.of_le (by omega)
   obtain ⟨x₂₉, e₂₉, m₂₉, b₂₉, r₂₉, hm₂₉, hI₂₉⟩ := exec_aoSt₂Copy (i := 7) Reg.pairFst Reg.argD
     Reg.argB Reg.argQ z hZ hZv hpf hD hG (by decide) (by decide) (by decide) (by decide) haddr hI
     hP hk
   obtain ⟨x₃₀, e₃₀, m₃₀, s₃₀, r₃₀⟩ := exec_readerCode x₂₉ (by regs_frame) (by regs_frame) b₂₉
-    hGN hw (haddr.of_le (by omega)) hI₂₉ hP.gateRows_length hgates
-  obtain ⟨x₃₁, e₃₁, m₃₁, k₃₁, r₃₁⟩ := exec_aoK x₃₀ s₃₀ (by regs_frame)
-    (fun _ hK => pFindReader_lt hK) (haddr.of_le (by omega))
+    hGN hw (by fits) hI₂₉ hP.gateRows_length hgates
+  obtain ⟨x₃₁, e₃₁, m₃₁, k₃₁, r₃₁⟩ := exec_aoK (w := w) x₃₀ s₃₀ (by regs_frame)
+    (fun _ hK => pFindReader_lt hK)
   have hKN : (pFindReader N G P).getD 0 < N := by
     cases h : pFindReader N G P <;> simp only [Option.getD_none, Option.getD_some]
     exacts [Nat.zero_lt_of_lt hGN, pFindReader_lt h]
   have hZ₃₁ : x₃₁.regs Reg.eqnIdx = Z := by regs_frame
-  obtain ⟨x₃₂, e₃₂, m₃₂, r₃₂⟩ := exec_aoSt (i := 9) d4 x₃₁ hZ₃₁ k₃₁ (by decide)
-    (haddr.of_le (by omega))
-  obtain ⟨x₃₃, e₃₃, m₃₃, b₃₃, r₃₃⟩ := exec_aoLd (i := 7) (v := qp) Reg.argB x₃₂ (by regs_frame)
-    (by simp [m₃₂, m₃₁, m₃₀, m₂₉]) (haddr.of_le (by omega))
+  obtain ⟨x₃₂, e₃₂, m₃₂, r₃₂⟩ := exec_aoSt (w := w) (i := 9) d4 x₃₁ hZ₃₁ k₃₁ (by decide) (by fits)
+  obtain ⟨x₃₃, e₃₃, m₃₃, b₃₃, r₃₃⟩ := exec_aoLd (w := w) (i := 7) (v := qp) Reg.argB x₃₂
+    (by regs_frame) (by simp [m₃₂, m₃₁, m₃₀, m₂₉]) (by fits)
   have hm₃₃ : ∀ c, (c < Z ∨ Z + 11 ≤ c) → x₃₃.mem c = z.mem c := fun c hc => by
-    rw [m₃₃, m₃₂, Function.update_of_ne (by omega), m₃₁, m₃₀, hm₂₉ c hc]
+    rw [m₃₃, m₃₂]
+    update_simp
+    rw [m₃₁, m₃₀, hm₂₉ c hc]
   have hI₃₃ : Stored ⟨b, N, E, n⟩ P x₃₃.mem := hI.of_eq_below_of_codeOK hP hk
     fun c hc => hm₃₃ c (.inl (by dsimp only [Layout.top] at hc; omega))
   obtain ⟨x₃₄, e₃₄, m₃₄, c₃₄, -, r₃₄⟩ := exec_childrenCode x₃₃ (by regs_frame) (by regs_frame)
-    (by regs_frame) b₃₃ hqp hw (haddr.of_le (by omega)) hI₃₃ hP.gateRows_length
+    (by regs_frame) b₃₃ hqp hw (by fits) hI₃₃ hP.gateRows_length
     hP.eqnRows_length hgates heq
   have r₃₄' : ∀ i : Fin 32, i ∈ keptRegs childrenChanged → x₃₄.regs i = x₃₃.regs i :=
     fun _ hi => r₃₄ hi
   have hZ₃₄ : x₃₄.regs Reg.eqnIdx = Z := (r₃₄ (by decide)).trans (by regs_frame)
-  obtain ⟨x₃₅, e₃₅, m₃₅, s₃₅, r₃₅⟩ := exec_aoSel (N := N) (E := E) (Hc := childCode N Hr)
+  obtain ⟨x₃₅, e₃₅, m₃₅, s₃₅, r₃₅⟩ := exec_aoSel (w := w) (N := N) (E := E) (Hc := childCode N Hr)
     (K := (pFindReader N G P).getD 0) x₃₄ hZ₃₄
     (by simp [m₃₄, m₃₃, m₃₂, m₃₁, m₃₀, m₂₉, t₂])
     (by rw [m₃₄, m₃₃, m₃₂, Function.update_self]) c₃₄ (by regs_frame) (by regs_frame)
-    hfNE (haddr.of_le (by omega)) (haddr.of_le (by omega))
-  obtain ⟨x₃₆, e₃₆, m₃₆, r₃₆⟩ := exec_aoSt (i := 10) d5 x₃₅ (by regs_frame) s₃₅ (by decide)
-    (haddr.of_le (by omega))
+    (by fits) (by fits) (by fits)
+  obtain ⟨x₃₆, e₃₆, m₃₆, r₃₆⟩ := exec_aoSt (w := w) (i := 10) d5 x₃₅ (by regs_frame) s₃₅ (by decide)
+    (by fits)
   -- the selected child decodes to the child of `pAndOnPairStep`
   obtain ⟨hsel_lt, hsel_dec⟩ := aoSelCode_spec (qp := qp) hmr hKN
   -- the second write sequence
@@ -746,16 +723,18 @@ private theorem exec_aoC0 {w b N E n Z G p₀ p₂ pb wv bf cv qp qpb : ℕ} {Hr
   have hM : x₃₆.mem = Function.update (Function.update (Function.update (Function.update z.mem
       (Z + 7) qp) (Z + 8) qpb) (Z + 9) ((pFindReader N G P).getD 0))
       (Z + 10) (aoSelCode N E ((pFindReader N G P).getD 0) qp Hr P) := by
-    rw [m₃₆, m₃₅, m₃₄, m₃₃, m₃₂, m₃₁, m₃₀, m₂₉]; rfl
+    rw [m₃₆, m₃₅, m₃₄, m₃₃, m₃₂, m₃₁, m₃₀, m₂₉]
+    rfl
   have hm₃₆ : ∀ c, (c < Z ∨ Z + 11 ≤ c) → x₃₆.mem c = z.mem c := fun c hc => by
-    rw [hM]; repeat rw [Function.update_of_ne (by omega)]
+    rw [hM]
+    update_simp
   obtain ⟨y, ey, Iy, ry, my⟩ := exec_aoC (p₂ := p₂) (pb := pb) (wv := wv) (bf := bf) (c := cv)
     (qp := qp) (qpb := qpb) (K := (pFindReader N G P).getD 0) x₃₆ (by regs_frame)
     (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hZv.symm (by regs_frame)
     (by simpa [hM, Function.update_apply] using t₀) (by simpa [hM, Function.update_apply] using t₁)
     (by simpa [hM, Function.update_apply] using t₄) (by simpa [hM, Function.update_apply] using t₅)
     (by simpa [hM, Function.update_apply] using t₆) (by simp [hM])
-    (by simp [hM]) (by simp [hM]) (by rw [hM]; simp)
+    (by simp [hM]) (by simp [hM]) (by simp [hM])
     hp₂ hpb hwv hbf hqp hqpb hGN hcv hKN hsel_lt h4 hw haddr
     (hI.of_eq_below_of_codeOK hP hk fun c hc =>
       hm₃₆ c (.inl (by dsimp only [Layout.top] at hc; omega))) hP hk
@@ -794,7 +773,6 @@ private theorem exec_aoPairW {w b N E n Z G p wv Q₂ : ℕ} {pr : ZeroPair} {bf
           | none => Hr) P) y.mem ∧
       (∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → y.regs i = z.regs i) ∧
       ∀ c, (c < b ∨ Z + 11 ≤ c) → y.mem c = z.mem c := by
-  have hfNE : Fits w (N + E) := haddr.of_le (by omega)
   have hbf1 := Bool.toNat_le bf
   have hc1 := Bool.toNat_le cf
   have hpb1 := Bool.toNat_le (pr.partnerBias p)
@@ -833,13 +811,13 @@ private theorem exec_aoPairW {w b N E n Z G p wv Q₂ : ℕ} {pr : ZeroPair} {bf
   obtain ⟨hpart₂, hpb₂, hbias₂⟩ := pairCand_partner wv Q₂
   have hQ₂N : Q₂ / 8 < N := by omega
   obtain ⟨_, x₂₅, e₂₄, e₂₅, m₂₅, f₂₅, D₂₅, A₂₅, kC⟩ :=
-    exec_aoCand z hq hN hE hv (h8.of_le (by omega)) hfNE h4
+    exec_aoCand (w := w) z hq hN hE hv (by fits) (by fits) h4
   have k₂₅ : ∀ i : Fin 32, i ∈ keptRegs pairCandArgsChanged → x₂₅.regs i = z.regs i :=
     fun _ hi => kC hi
   rw [← hpb₂] at D₂₅
   rw [← hbias₂] at A₂₅
-  obtain ⟨x₂₆, e₂₆, m₂₆, b₂₆, r₂₆⟩ := exec_aoLd (i := 5) (Z := Z) (v := bf.toNat) d4 x₂₅
-    (by regs_frame) (by rw [m₂₅]; exact t₅) (haddr.of_le (by omega))
+  obtain ⟨x₂₆, e₂₆, m₂₆, b₂₆, r₂₆⟩ := exec_aoLd (w := w) (i := 5) (Z := Z) (v := bf.toNat) d4 x₂₅
+    (by regs_frame) (by rw [m₂₅]; exact t₅) (by fits)
   have hZ₂₆ : x₂₆.regs Reg.eqnIdx = Z := by regs_frame
   have hG₂₆ : x₂₆.regs Reg.argQ = G := by regs_frame
   have k₂₆ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₂₆.regs i = z.regs i := by
@@ -915,7 +893,7 @@ private theorem exec_ao3 {w b N E n Z G p wv : ℕ} {pr : ZeroPair} {bf cf : Boo
     intro i _ hL
     rw [r₂₁ i, r₂₀ i] <;> rintro rfl <;> exact hL (by decide)
   obtain ⟨x₂₂, e₂₂, m₂₂, s₂₂, -, r₂₂⟩ := exec_pairSearchCode x₂₁ (by regs_frame) (by regs_frame)
-    (by regs_frame) (by regs_frame) b₂₁ hwv rfl h4 h8 (haddr.of_le (by omega))
+    (by regs_frame) (by regs_frame) b₂₁ hwv rfl h4 h8 (by fits)
     (by rw [m₂₁]; exact hI) hpar
   obtain ⟨Q₂, hQ₂⟩ : ∃ Q, ((List.range (8 * N)).find? fun q => P.params.testBit (q / 8) &&
       decide (pairCode (pairCand wv q) ∈ P.pairs)).getD (8 * N) = Q := ⟨_, rfl⟩
@@ -968,10 +946,10 @@ private theorem exec_ao2 {w b N E n Z G p : ℕ} {pr : ZeroPair} {row : GateRow}
     hP hk
   -- the row of `G`, `w` and `rowFixArg`
   obtain ⟨x₁₄, e₁₄, m₁₄, t₁₄, l₁₄, rr₁₄, d₁₄, k₁₄⟩ := exec_gateRowLoadCode (L := ⟨b, N, E, n⟩) x₁₃
-    (by regs_frame) v₁₃ hGN h4 hw (haddr.of_le (by dsimp only [Layout.eqnAddr]; omega)) hI₁₃
+    (by regs_frame) v₁₃ hGN h4 hw (by wram_omega) hI₁₃
     hP.gateRows_length hrow hrl
-  obtain ⟨x₁₅, e₁₅, m₁₅, p₁₅, r₁₅⟩ := exec_aoLd (i := 3) (Z := Z) (v := p) d4 x₁₄ (by regs_frame)
-    (by simp [m₁₄, m₁₃]) (haddr.of_le (by omega))
+  obtain ⟨x₁₅, e₁₅, m₁₅, p₁₅, r₁₅⟩ := exec_aoLd (w := w) (i := 3) (Z := Z) (v := p) d4 x₁₄
+    (by regs_frame) (by simp [m₁₄, m₁₃]) (by fits)
   obtain ⟨x₁₆, e₁₆, m₁₆, w₁₆, r₁₆⟩ := exec_aoOther (N := N) x₁₅
     ((r₁₅ _ (by decide) (by decide)).trans l₁₄) ((r₁₅ _ (by decide) (by decide)).trans rr₁₄)
     ((r₁₅ _ (by decide) (by decide)).trans d₁₄) p₁₅ hrl hpN hw
@@ -982,12 +960,12 @@ private theorem exec_ao2 {w b N E n Z G p : ℕ} {pr : ZeroPair} {row : GateRow}
   obtain ⟨x₁₇, e₁₇, m₁₇, bf₁₇, c₁₇, w₁₇, r₁₇⟩ := exec_aoFix x₁₆
     ((r₁₆ _ (by decide)).trans ((r₁₅ _ (by decide) (by decide)).trans t₁₄))
     ((r₁₆ _ (by decide)).trans ((r₁₅ _ (by decide) (by decide)).trans rr₁₄)) w₁₆ hwN hrl h4 hw
-  obtain ⟨x₁₈, e₁₈, m₁₈, r₁₈⟩ := exec_aoSt (i := 4) (Z := Z) d5 x₁₇ (by regs_frame) w₁₇
-    (by decide) (haddr.of_le (by omega))
-  obtain ⟨x₁₉, e₁₉, m₁₉, r₁₉⟩ := exec_aoSt (i := 5) (Z := Z) d9 x₁₈ (by regs_frame)
-    (by regs_frame) (by decide) (haddr.of_le (by omega))
-  obtain ⟨x₂₀, e₂₀, m₂₀, r₂₀⟩ := exec_aoSt (i := 6) (Z := Z) d6 x₁₉ (by regs_frame)
-    (by regs_frame) (by decide) (haddr.of_le (by omega))
+  obtain ⟨x₁₈, e₁₈, m₁₈, r₁₈⟩ := exec_aoSt (w := w) (i := 4) (Z := Z) d5 x₁₇ (by regs_frame) w₁₇
+    (by decide) (by fits)
+  obtain ⟨x₁₉, e₁₉, m₁₉, r₁₉⟩ := exec_aoSt (w := w) (i := 5) (Z := Z) d9 x₁₈ (by regs_frame)
+    (by regs_frame) (by decide) (by fits)
+  obtain ⟨x₂₀, e₂₀, m₂₀, r₂₀⟩ := exec_aoSt (w := w) (i := 6) (Z := Z) d6 x₁₉ (by regs_frame)
+    (by regs_frame) (by decide) (by fits)
   -- the spill cells at `x₂₀`
   have hM : x₂₀.mem = Function.update (Function.update (Function.update (Function.update
       (Function.update z.mem (Z + 2) (childCode N Hr)) (Z + 3) p) (Z + 4) (rowOtherArg row p))
@@ -995,7 +973,8 @@ private theorem exec_ao2 {w b N E n Z G p : ℕ} {pr : ZeroPair} {row : GateRow}
       (Z + 6) (rowFixArg row (rowOtherArg row p)).2.toNat := by
     rw [m₂₀, m₁₉, m₁₈, m₁₇, m₁₆, m₁₅, m₁₄, m₁₃]
   have hmem₂₀ : ∀ c, (c < Z ∨ Z + 11 ≤ c) → x₂₀.mem c = z.mem c := fun c hc => by
-    rw [hM]; repeat rw [Function.update_of_ne (by omega)]
+    rw [hM]
+    update_simp
   -- the registers kept from `z` at `x₂₀`
   have K₂₀ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₂₀.regs i = z.regs i := by
     intro i hi hL
@@ -1037,13 +1016,12 @@ private theorem exec_ao1 {w b N E n Z G p Q : ℕ} {P : PackedState} (z : Data 3
       ∀ c, (c < b ∨ Z + 11 ≤ c) → y.mem c = z.mem c := by
   have hgates : Fits w P.gates := Fits.mono hP.gates_lt (by omega)
   have heq := hP.fits_eqn hw
-  have hfNE : Fits w (N + E) := haddr.of_le (by omega)
   have hpf : pFindPair N p P = some (pairCand p Q) := by
     rw [pFindPair_eq_getD, hQ, ite_eq_left hQ8]
   obtain ⟨hpart, hpb, -⟩ := pairCand_partner p Q
   have hQN : Q / 8 < N := by omega
   obtain ⟨_, x₅, e₄, e₅, m₅, hf₅, D₅, -, kC⟩ :=
-    exec_aoCand z hq hN hE hv (h8.of_le (by omega)) hfNE h4
+    exec_aoCand (w := w) z hq hN hE hv (by fits) (by fits) h4
   have k₅ : ∀ i : Fin 32, i ∈ keptRegs pairCandArgsChanged → x₅.regs i = z.regs i :=
     fun _ hi => kC hi
   rw [← hpb] at D₅
@@ -1053,7 +1031,7 @@ private theorem exec_ao1 {w b N E n Z G p Q : ℕ} {P : PackedState} (z : Data 3
     haddr (m₅.symm ▸ hI) hP hk
   rw [m₅] at hM hmem₈
   obtain ⟨x₉, e₉, m₉, c₉, -, r₉⟩ := exec_childrenCode x₈ (by regs_frame) (by regs_frame)
-    (by regs_frame) b₈ hQN hw (haddr.of_le (by omega)) hI₈ hP.gateRows_length hP.eqnRows_length
+    (by regs_frame) b₈ hQN hw (by fits) hI₈ hP.gateRows_length hP.eqnRows_length
     hgates heq
   have r₉' : ∀ i : Fin 32, i ∈ keptRegs childrenChanged → x₉.regs i = x₈.regs i :=
     fun _ hi => r₉ hi
@@ -1063,7 +1041,7 @@ private theorem exec_ao1 {w b N E n Z G p Q : ℕ} {P : PackedState} (z : Data 3
     have hN' : x₉.regs Reg.argN = N := (r₉ (by decide)).trans (by regs_frame)
     have hE' : x₉.regs Reg.numE = E := (r₉ (by decide)).trans (by regs_frame)
     refine WP.exists_execWithin ?_
-    wram_exec [hN', hE', hfNE]
+    wram_exec * [hN', hE']
     exact ⟨rfl, by wram_simp, fun i h₁ => by wram_simp [h₁]⟩
   -- the registers kept from `z` up to `x₁₀`
   have K₁₀ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₁₀.regs i = z.regs i := by
@@ -1146,23 +1124,14 @@ theorem exec_andOnPairCode {w G p : ℕ} {L : Layout} {P : PackedState} (x : Dat
   obtain ⟨x₀, e₀, m₀, z₀, r₀⟩ : ∃ y, ExecWithin w aoZ x y 10 ∧ y.mem = x.mem ∧
       y.regs Reg.eqnIdx = Z ∧ ∀ i : Fin 32, i ≠ Reg.eqnIdx → i ≠ dA → i ≠ dC →
         y.regs i = x.regs i := by
-    have f₁ : Fits w (N + N) := haddr.of_le (by omega)
-    have f₂ : Fits w (N + N + N) := haddr.of_le (by omega)
-    have f₃ : Fits w (N + N + N + N) := haddr.of_le (by omega)
-    have f₄ : Fits w (N + N + N + N + N) := haddr.of_le (by omega)
-    have f₅ : Fits w (b + (N + N + N + N + N)) := haddr.of_le (by omega)
-    have f₆ : Fits w (b + (N + N + N + N + N) + 5) := haddr.of_le (by omega)
-    have f₇ : Fits w (b + (N + N + N + N + N) + 5 + E) := haddr.of_le (by omega)
-    have f₈ : Fits w (b + (N + N + N + N + N) + 5 + E + n) := haddr.of_le (by omega)
-    have f₉ : Fits w 5 := haddr.of_le (by omega)
     refine WP.exists_execWithin ?_
-    wram_exec [aoZ, hb, hN, hE, hn, f₁, f₂, f₃, f₄, f₅, f₆, f₇, f₈, f₉]
+    wram_exec * [aoZ, hb, hN, hE, hn]
     exact ⟨rfl, by wram_simp; omega, fun i h₁ h₂ h₃ => by wram_simp [h₁, h₂, h₃]⟩
   -- the pair of `p`
   obtain ⟨x₃, Q, hQ, hQle, hpfQ, m₃, -, q₃, -, r₃, hnone, hsome⟩ :=
     exec_pairLookupCode (b := b) (N := N) (E := E) (n := n) (k := P.pairs.length)
       ao1 x₀ (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hpN
-      rfl h4 h8 (haddr.of_le (by omega)) (by rw [m₀]; exact hI) hpar
+      rfl h4 h8 (by fits) (by rw [m₀]; exact hI) hpar
   have K₃ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₃.regs i = x.regs i := by
     intro i hi hL
     rw [(r₃.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))) ⟨hi, hL⟩, r₀ i] <;>
