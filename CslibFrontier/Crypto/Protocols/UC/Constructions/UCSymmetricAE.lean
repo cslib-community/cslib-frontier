@@ -252,9 +252,10 @@ theorem eval_exec_aeProtocol_of_nonempty {Q R : Type} (E : SymmetricCipher)
           else PMF.pure (RealAEState.partyStep E κ i inp s)).support :=
         Eq.mp (congrArg (fun μ => (y1, y2) ∈ μ.support)
           (closeEval_real_handle E C κ (.inl (i, inp)) s)) hy
-      supp_cases hy' with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
+      supp_cases hy' with ⟨_, _, rfl⟩ | ⟨_, hy'⟩
       · exact hs
-      · exact corruptInv_partyStep E κ i inp s hs
+      · supp_cases hy' [Prod.ext_iff]
+        exact corruptInv_partyStep E κ i inp s hs
     · have hy' : (y1, y2) ∈ (if i ∈ C then PMF.pure (.inl (RealAEState.partyStep E κ i inp s).1,
             (RealAEState.partyStep E κ i inp s).2)
           else PMF.pure (.inl none, s)).support :=
