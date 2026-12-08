@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.OrderingPrinciple
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -45,9 +46,9 @@ lines per element `j`, after which the exact same elimination runs unchanged.
 
 * `Cslib.Logic.PL.CNF.width_le_three_of_mem_orderingExt`: every clause of `EGT_n` has width at
   most `3`.
-* `Cslib.Logic.PL.CNF.refutableInSizeAndWidth_ordering`: `GT_n` has a DAG resolution refutation of
-  at most `n ^ 3` lines whose every clause has width at most
-  `if n = 1 then 0 else if n = 2 then 2 else max 3 (n - 1)` for `n ≥ 1`.
+* `Cslib.Logic.PL.CNF.refutableInSizeAndWidth_ordering`: simultaneous size-and-width refinement
+  of the elimination for `GT_n` (`≤ n ^ 3` lines and width
+  `≤ if n = 1 then 0 else if n = 2 then 2 else max 3 (n - 1)` for `n ≥ 1`).
 * `Cslib.Logic.PL.CNF.refutableInSize_ordering`: `GT_n` has a DAG resolution refutation of at most
   `n ^ 3` lines for `n ≥ 1`.
 * `Cslib.Logic.PL.CNF.refutableInSize_orderingExt_exact`,
@@ -128,9 +129,12 @@ private theorem width_le_of_isElimClause {rel : Fin n → Fin n → V} {m r : �
       have hnot : ¬ i.val < r := by omega
       exact Finset.mem_insert_of_mem
         (by simpa only [f, hnot, ↓reduceIte] using Finset.mem_image_of_mem f hiU)
-  exact ((Finset.card_le_card hsub).trans (Finset.card_insert_le _ _)).trans
-    ((Nat.add_le_add_right Finset.card_image_le 1).trans
-      ((card_filter_lt_erase_le j hjm).trans ((by omega : m ≤ n - 1).trans (le_max_right 3 _))))
+  have hcard : d.toFinset.card ≤ U.card + 1 := by
+    have h1 : d.toFinset.card ≤ (U.image f).card + 1 := by finset_card
+    have h2 : (U.image f).card ≤ U.card := Finset.card_image_le
+    omega
+  have hU : U.card + 1 ≤ m := card_filter_lt_erase_le j hjm
+  exact (hcard.trans hU).trans ((by omega : m ≤ n - 1).trans (le_max_right 3 _))
 
 /-- First step of eliminating `e = ⟨m, hm⟩` for `j < m`: resolves away `(rel j e, true)` with the
 asymmetry axiom `[(rel j e, false), (rel e j, false)]` first, keeping width `≤ max 3 (n - 1)`. -/
@@ -457,9 +461,10 @@ private theorem ordering_refute_two :
         · rw [List.mem_singleton.1 hc]
           exact (List.toFinset_card_le _).trans (by decide)
 
-/-- **Stålmarck's theorem for `GT_n` with exact width tracking** [Stålmarck][Stalmarck1996]: for
-every `n ≥ 1`, the wide ordering principle `ordering n` has a general (DAG-like) resolution
-refutation of at most `n ^ 3` lines whose every clause has width at most
+/-- **Simultaneous size-and-width refinement of the `GT_n` elimination** (an original width-tracked
+refinement of the elimination in `refutableInSize_ordering`, resolving asymmetry first): for every
+`n ≥ 1`, the wide ordering principle `ordering n` has a general (DAG-like) resolution refutation of
+at most `n ^ 3` lines whose every clause has width at most
 `if n = 1 then 0 else if n = 2 then 2 else max 3 (n - 1)`. -/
 theorem refutableInSizeAndWidth_ordering (hn : 1 ≤ n) :
     ∃ ls : List (Clause (Fin n × Fin n)),
@@ -524,76 +529,30 @@ private theorem unfold_chain_one (n : ℕ) (j : Fin n) :
     ∃ ls : List (Clause (OrdExtVar n)),
       (orderingExt n).IsProof ls ∧ ls.length ≤ 2 * n + 3 ∧
       ∃ c ∈ ls, IsPredClause (fun i j => .inl (i, j)) n j c := by
-  have hloop : ∀ r (hr : r ≤ n), ∃ ls : List (Clause (OrdExtVar n)),
-      (orderingExt n).IsProof ls ∧ ls.length ≤ 2 * r + 1 ∧
-      ∃ c ∈ ls, ∀ l ∈ c,
-        l = (.inr (j, ⟨r, Nat.lt_succ_of_le hr⟩), true) ∨
-        (∃ i : Fin n, i.val < r ∧ i ≠ j ∧ l = (.inl (i, j), true)) := by
-    intro r hr
-    induction r with
-    | zero =>
-      refine ⟨[ordExtStartClause n j],
-        IsProof.nil.mem (mem_orderingExt.2 (.inl ⟨j, rfl⟩)), by simp,
-        ordExtStartClause n j, List.mem_cons_self, fun l hl => ?_⟩
-      simp only [ordExtStartClause, List.mem_singleton] at hl
-      exact Or.inl hl
-    | succ r ih =>
-      obtain ⟨ls, hproof, hlen, c, hc_mem, hc⟩ := ih (by omega)
-      let k : Fin n := ⟨r, by omega⟩
-      have hcast : k.castSucc = ⟨r, by omega⟩ := Fin.ext rfl
-      have hsucc : k.succ = ⟨r + 1, by omega⟩ := Fin.ext rfl
-      by_cases hmem : (.inr (j, k.castSucc), true) ∈ c
-      · let ax := ordExtStepClause j k
-        have hax : ax ∈ orderingExt n := mem_orderingExt.2 (.inr (.inr (.inl ⟨j, k, rfl⟩)))
-        have hproof1 : (orderingExt n).IsProof (ax :: ls) := hproof.mem hax
-        have hv2 : (.inr (j, k.castSucc), false) ∈ ax := by
-          unfold ax ordExtStepClause
-          split_ifs <;> simp
-        let c' := c.resolvent ax (.inr (j, k.castSucc))
-        refine ⟨c' :: ax :: ls,
-          hproof1.resolvent (.inr (j, k.castSucc)) (List.mem_cons_of_mem _ hc_mem)
-            List.mem_cons_self hmem hv2,
-          by simp only [List.length_cons]; omega, c', List.mem_cons_self, fun l hl => ?_⟩
-        rcases Clause.mem_resolvent.1 hl with ⟨hlc, hne⟩ | ⟨hlax, hne⟩
-        · rcases hc l hlc with rfl | ⟨i, hir, hij, rfl⟩
-          · exact absurd (by simp [hcast]) hne
-          · exact Or.inr ⟨i, by omega, hij, rfl⟩
-        · unfold ax ordExtStepClause at hlax
-          split_ifs at hlax with hkj
-          · simp only [List.mem_cons, List.not_mem_nil, or_false] at hlax
-            rcases hlax with rfl | rfl
-            · exact absurd rfl hne
-            · exact Or.inl (by simp [hsucc])
-          · simp only [List.mem_cons, List.not_mem_nil, or_false] at hlax
-            rcases hlax with rfl | rfl | rfl
-            · exact absurd rfl hne
-            · exact Or.inr ⟨k, by dsimp [k]; omega, hkj, rfl⟩
-            · exact Or.inl (by simp [hsucc])
-      · refine ⟨ls, hproof, by omega, c, hc_mem, fun l hl => ?_⟩
-        rcases hc l hl with rfl | ⟨i, hir, hij, rfl⟩
-        · exact absurd (by simpa [hcast] using hl) hmem
-        · exact Or.inr ⟨i, by omega, hij, rfl⟩
-  obtain ⟨ls, hproof, hlen, c, hc_mem, hc⟩ := hloop n le_rfl
-  by_cases hlast : (.inr (j, Fin.last n), true) ∈ c
-  · let ax := ordExtStopClause n j
-    have hax : ax ∈ orderingExt n := mem_orderingExt.2 (.inr (.inl ⟨j, rfl⟩))
-    have hproof1 : (orderingExt n).IsProof (ax :: ls) := hproof.mem hax
-    have hv2 : (.inr (j, Fin.last n), false) ∈ ax := by simp [ax, ordExtStopClause]
-    let c' := c.resolvent ax (.inr (j, Fin.last n))
-    refine ⟨c' :: ax :: ls,
-      hproof1.resolvent (.inr (j, Fin.last n)) (List.mem_cons_of_mem _ hc_mem)
-        List.mem_cons_self hlast hv2,
-      by simp only [List.length_cons]; omega, c', List.mem_cons_self, fun l hl => ?_⟩
-    rcases Clause.mem_resolvent.1 hl with ⟨hlc, hne⟩ | ⟨hlax, hne⟩
-    · rcases hc l hlc with rfl | hpred
-      · exact absurd rfl hne
-      · exact hpred
-    · simp only [ax, ordExtStopClause, List.mem_singleton] at hlax
-      exact absurd hlax hne
-  · refine ⟨ls, hproof, by omega, c, hc_mem, fun l hl => ?_⟩
-    rcases hc l hl with rfl | hpred
-    · exact absurd hl hlast
-    · exact hpred
+  let item : Fin n → Option (Literal (OrdExtVar n)) :=
+    fun k => if k = j then none else some (.inl (k, j), true)
+  obtain ⟨ls, hp, hlen, -, hmem⟩ := IsProof.exists_chain (φ := orderingExt n)
+    (Fin.pos j) (fun k => .inr (j, k)) item
+    (fun k r l h => by
+      dsimp only [item] at h
+      split_ifs at h
+      cases h
+      simp)
+    (mem_orderingExt.2 (.inl ⟨j, rfl⟩))
+    (mem_orderingExt.2 (.inr (.inl ⟨j, rfl⟩)))
+    (fun k => by
+      have h := mem_orderingExt.2 (.inr (.inr (.inl ⟨j, k, rfl⟩)))
+      dsimp only [item]
+      split_ifs with hkj
+      · simpa only [ordExtStepClause, hkj, ↓reduceIte, Option.toList_none,
+          List.cons_append, List.nil_append] using h
+      · simpa only [ordExtStepClause, hkj, ↓reduceIte, Option.toList_some,
+          List.cons_append, List.nil_append] using h)
+  refine ⟨ls, hp, hlen, (List.finRange n).filterMap item, hmem, fun l hl => ?_⟩
+  obtain ⟨k, -, hk⟩ := List.mem_filterMap.1 hl
+  dsimp only [item] at hk
+  split_ifs at hk with hkj
+  exact ⟨k, k.isLt, hkj, (Option.some.inj hk).symm⟩
 
 /-- Unfolding all `n` chains derives predecessor clauses for every `j : Fin n` from `EGT_n` in at
 most `n * (2 * n + 3)` lines. -/

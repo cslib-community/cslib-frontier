@@ -23,6 +23,7 @@ import CslibFrontierResults.Entries.PointerChasing
 import CslibFrontierResults.Entries.MinimumSpanningTree
 import CslibFrontierResults.Entries.SergeevORComplement
 import CslibFrontierResults.Entries.QRACApplications
+import CslibFrontierResults.Entries.SymRes
 import CslibFrontierResults.Entries.LocallyDecodable
 import CslibFrontierResults.Entries.ListDecodingCertificateBound
 import CslibFrontierResults.Entries.ZPPNPCollapses
@@ -227,6 +228,7 @@ import CslibFrontierResults.Entries.DominanceSymmetric
 import CslibFrontierResults.Entries.MedianFive
 import CslibFrontierResults.Entries.ChengHozaLogSpace
 import CslibFrontierResults.Entries.VertexCoverLocality
+import CslibFrontierResults.Entries.ExactWidth
 import CslibFrontierResults.Entries.AGMIntegral
 import CslibFrontierResults.Entries.PredictionMarketNoTradeMatching
 import CslibFrontierResults.Entries.SelfReducibilityAmplification
@@ -349,7 +351,6 @@ import CslibFrontierResults.Entries.CuttingPlanesCliqueColoring
 import CslibFrontierResults.Entries.MillerRabin
 import CslibFrontierResults.Entries.VinodchandranPP
 import CslibFrontierResults.Entries.DDNNFNegation
-import CslibFrontierResults.Entries.CDCLSymmetryAndExactWidth
 import CslibFrontierResults.Entries.SetFamily
 import CslibFrontierResults.Entries.MatrixRigidity
 import CslibFrontierResults.Entries.OracleQMABarriersAndSeparations

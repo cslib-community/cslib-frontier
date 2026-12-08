@@ -9566,16 +9566,8 @@ The formalization marks two-code, asymmetric, arbitrary-alphabet, and finite-rin
 
 Albert Atserias and Víctor Dalmau.
 "A Combinatorial Characterization of Resolution Width."
-*Journal of Computer and System Sciences* 74(3):323–334, 2008 (bibliography key `AtseriasDalmau2008`). https://doi.org/10.1016/j.jcss.2007.06.025 ; UPC submitted preprint https://www.cs.upc.edu/~atserias/papers/width/submitted.pdf (SHA-256 `67608688`, inspected 2026-12-07 UTC: §3 Lemmas 2–3 and Theorem 2 pp. 5–6, §5 Lemma 6 p. 7).
-Cited in [CDCLSymmetryAndExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/CDCLSymmetryAndExactWidth.lean) for Boolean existential pebble games characterizing Resolution width and unified width lower bounds.
-
-<a id="atseriasfichtethurley2011"></a>
-## atseriasfichtethurley2011
-
-Albert Atserias, Johannes Klaus Fichte and Marc Thurley.
-"Clause-Learning Algorithms with Many Restarts and Bounded-Width Resolution."
-*Journal of Artificial Intelligence Research* 40:353–373, 2011 (bibliography key `AtseriasFichteThurley2011`). https://doi.org/10.1613/jair.3152 ; preprint arXiv:1401.3868 (JAIR 40 typeset PDF, SHA-256 `345a6a50`, inspected 2026-12-07 UTC: §3.5.1 Theorem 13 p. 368, §3.5.2 Theorem 17 p. 370, §4 Corollary 18 p. 371).
-Cited in [CDCLSymmetryAndExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/CDCLSymmetryAndExactWidth.lean) as background context contrasting its randomized decision-order CDCL simulation bounds with the nondeterministic asserting-clause CDCL simulation formalized there.
+*Journal of Computer and System Sciences* 74(3):323–334, 2008 (bibliography key `AtseriasDalmau2008`). https://doi.org/10.1016/j.jcss.2007.06.025 ; UPC submitted preprint https://www.cs.upc.edu/~atserias/papers/width/submitted.pdf (SHA-256 `67608688`, inspected 2026-12-07 UTC: §3 Definition 2 and Lemmas 2–3 and Theorem 2 pp. 5–6, §5 Lemma 6 pp. 7–8).
+Cited in [ExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/ExactWidth.lean) for the strategy-to-width implication (§3 Definition 2 and Lemma 3) and the `EPHP` pebble-game lower bound (§5 Lemma 6, with complemented extension bits relative to Lean's encoding).
 
 <a id="bonetgalesi2001"></a>
 ## bonetgalesi2001
@@ -9583,7 +9575,7 @@ Cited in [CDCLSymmetryAndExactWidth.lean](../CslibFrontier/Logics/Propositional/
 María Luisa Bonet and Nicola Galesi.
 "Optimality of Size-Width Tradeoffs for Resolution."
 *Computational Complexity* 10(4):261–276, 2001 (bibliography key `BonetGalesi2001`). https://doi.org/10.1007/s000370100000 ; UPC author copy https://www.cs.upc.edu/~bonet/revistas/computational_complexity.pdf (SHA-256 `95513169`, inspected 2026-12-07 UTC: §3 Theorem 3.1 pp. 6–8, Theorem 3.2 p. 9).
-Cited in [OrderingPrinciple.lean](../CslibFrontier/Logics/Propositional/Resolution/OrderingPrinciple.lean) and [CDCLSymmetryAndExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/CDCLSymmetryAndExactWidth.lean) for polynomial-size Resolution refutations and width context for the ordering principle `GT_n`.
+Cited in [OrderingPrinciple.lean](../CslibFrontier/Logics/Propositional/Resolution/OrderingPrinciple.lean) and [ExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/ExactWidth.lean) for polynomial-size Resolution refutations of `GT_n` (§3 Theorem 3.1; their width lower bound concerns `MGT_n`).
 
 <a id="diekertgastin2008"></a>
 ## diekertgastin2008
@@ -9602,14 +9594,6 @@ Manfred Kufleitner.
 *Descriptional Complexity of Formal Systems (DCFS 2014)*, Lecture Notes in Computer Science 8614, 23–28, Springer, 2014 (bibliography key `Kufleitner2014`). https://doi.org/10.1007/978-3-319-09704-6_3 ; preprint arXiv:1408.2842 (SHA-256 `3141ccb1`, inspected 2026-12-07 UTC: §2 Lemmas 1–3 pp. 2–3, §3 Proposition 1 pp. 3–4, Lemma 4 p. 5, Theorem 1 (Schützenberger) p. 5, decidability remark p. 6).
 Cited in [Schutzenberger.lean](../CslibFrontier/Logics/SecondOrder/WordMSO/Schutzenberger.lean) for the local-divisor proof that finite aperiodic monoids recognize only star-free languages.
 
-<a id="pipatsrisawatdarwiche2011"></a>
-## pipatsrisawatdarwiche2011
-
-Knot Pipatsrisawat and Adnan Darwiche.
-"On the Power of Clause-Learning SAT Solvers as Resolution Engines."
-*Artificial Intelligence* 175(2):512–525, 2011 (bibliography key `PipatsrisawatDarwiche2011`). https://doi.org/10.1016/j.artint.2010.09.002 . Bibliographic metadata checked via DOI/publisher records on 2026-12-07 UTC; the full PDF was not inspected locally, so citations remain paper-level without internal theorem locators.
-Cited in [CDCLSymmetryAndExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/CDCLSymmetryAndExactWidth.lean) for the polynomial simulation of general Resolution by asserting CDCL with restarts.
-
 <a id="schutzenberger1965"></a>
 ## schutzenberger1965
 
@@ -9617,3 +9601,11 @@ Marcel-Paul Schützenberger.
 "On finite monoids having only trivial subgroups."
 *Information and Control* 8(2):190–194, 1965 (bibliography key `Schutzenberger1965`). https://doi.org/10.1016/S0019-9958(65)90108-7 . Bibliographic metadata checked via DOI/catalogue records on 2026-12-07 UTC; the full journal PDF was not inspected locally, so citations remain paper-level.
 Cited in [Schutzenberger.lean](../CslibFrontier/Logics/SecondOrder/WordMSO/Schutzenberger.lean) for the characterization of star-free languages by finite aperiodic monoids.
+
+<a id="urquhart1999"></a>
+## urquhart1999
+
+Alasdair Urquhart.
+"The Symmetry Rule in Propositional Logic."
+*Discrete Applied Mathematics* 96–97:177–193, 1999 (bibliography key `Urquhart1999`). https://doi.org/10.1016/S0166-218X(99)00039-6 . Section 2 and Section 3 Theorem 3.2 (pp. 178–180) present the global variable-permutation symmetry rule and credit Krishnamurthy (`Krishnamurthy1985`) with the polynomial-size pigeonhole refutation, counting inferences on the bipartite perfect-matching CNF.
+Cited in [SymRes.lean](../CslibFrontier/Logics/Propositional/Resolution/SymRes.lean) for global symmetry-rule Resolution (`SymRes`) and polynomial-size pigeonhole refutations.
