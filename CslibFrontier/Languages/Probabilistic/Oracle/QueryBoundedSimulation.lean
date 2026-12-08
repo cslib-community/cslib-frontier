@@ -31,6 +31,8 @@ bounded cache for every query still to come. Private samples use none.
   external query on the remaining budget is kept by a query-bounded program.
 * `Cslib.ProbOracleComp.IsQueryBounded.run_interpret_invariant`: a budget-indexed invariant kept by
   every external query holds after a query-bounded program.
+* `Cslib.ProbOracleComp.runWith_of_isQueryBounded_zero`: a `0`-query program ignores the
+  external oracle and preserves state.
 -/
 
 public section
@@ -119,5 +121,25 @@ theorem IsQueryBounded.run_interpret_invariant {σ : Type}
   (hq.run_interpret_bind_comm_of_invariant h (fun _ => h) (fun _ => PMF.pure ()) id inv hweaken
     (fun rem q s hs => ⟨by simp only [PMF.pure_bind, PMF.pure_map]; rfl, hstep rem q s hs⟩)
     hinv).2
+
+/-- A `0`-query program evaluated against any two stateful oracles on the same initial state yields
+the same distribution of outputs and final states. -/
+theorem runWith_of_isQueryBounded_zero {State : Type}
+    (oracle₁ oracle₂ : (q : Query) → StateT State PMF (spec q))
+    {program : ProbOracleComp spec α} (h : program.IsQueryBounded 0) (s : State) :
+    ProbOracleComp.runWith oracle₁ program s = ProbOracleComp.runWith oracle₂ program s := by
+  induction program using OracleComp.induction generalizing s with
+  | pure => rfl
+  | query_bind q cont ih =>
+    have ⟨hq, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
+    cases q with
+    | inl m =>
+      rw [ProbOracleComp.runWith, OracleComp.runWith_freeMBind, OracleComp.runWith_query,
+        ProbOracleComp.runWith, OracleComp.runWith_freeMBind, OracleComp.runWith_query]
+      simp only [OracleComp.sumHandler]
+      exact congrArg (PMF.bind _) (funext fun x => ih x.1 (by simpa using hcont x.1) x.2)
+    | inr q =>
+      simp only [Sum.elim_inr] at hq
+      omega
 
 end Cslib.ProbOracleComp
