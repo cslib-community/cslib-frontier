@@ -143,14 +143,14 @@ private theorem card_le_add_add_of_subset_union {α : Type*} [DecidableEq α]
     ((Finset.card_union_le (A ∪ B) C).trans (Nat.add_le_add_right (Finset.card_union_le A B) _))
 
 theorem card_earlyEmptyParentRepresentatives_le {n s : ℕ}
-    {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G) (hlen : X.length = n)
+    {X : List (Fin n)} {G : History n} (hlen : X.length = n)
     (π : Equiv.Perm (Fin s)) (havoid : AvoidsPermutation π (initialGrid X))
     {D d : ℕ} [NeZero d] (hfactor : d ≤ X.length ⌈/⌉ D)
     {E : Finset (Point n)} (hE : IsCoarseRightwardFamily X D G E) :
     (earlyEmptyParentRepresentatives X G D d E).card ≤
       2 * (1 + permutationLinearConstant s) * (X.length ⌈/⌉ D) := by
   simpa only [earlyEmptyParentRepresentatives, hlen, max_self] using
-    card_representatives_in_parent_source_time_le_of_avoids (π := π) hG
+    card_representatives_in_parent_source_time_le_of_avoids (π := π)
       (hE.mono (Finset.filter_subset _ _)) havoid (by simpa only [hlen, max_self] using hfactor)
       (fun _ hp => (Finset.mem_filter.mp hp).2.1)
       (fun _ hp => (Finset.mem_filter.mp hp).2.2)

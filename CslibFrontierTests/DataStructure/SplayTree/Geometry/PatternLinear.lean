@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 import CslibFrontier.DataStructure.SplayTree.Geometry.Traversal
 import CslibFrontier.DataStructure.SplayTree.Geometry.PatternLinear
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 
 /-!

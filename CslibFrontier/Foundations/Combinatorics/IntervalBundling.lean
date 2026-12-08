@@ -54,15 +54,13 @@ structure IntervalBundling {ι α : Type*} [LinearOrder α]
   assign_mem : ∀ i ∈ S, assign i ∈ representatives
   /-- Every interval in `S` contains its assigned representative's right endpoint. -/
   contains_assigned : ∀ i ∈ S, left i < right (assign i) ∧ right (assign i) ≤ right i
-  /-- Every representative is assigned to itself. -/
-  representative_fixed : ∀ c ∈ representatives, assign c = c
   /-- Distinct representatives have disjoint half-open intervals. -/
   representatives_disjoint : ∀ c ∈ representatives, ∀ d ∈ representatives, c ≠ d →
     right c ≤ left d ∨ right d ≤ left c
 
 private theorem exists_intervalBundling_step {ι α : Type*} [LinearOrder α]
     {S : Finset ι} {left right : ι → α} {c : ι} (hc : c ∈ S)
-    (hcproper : left c < right c) (hmin : ∀ i ∈ S, right c ≤ right i)
+    (hmin : ∀ i ∈ S, right c ≤ right i)
     (B : IntervalBundling (S.filter fun i => right c ≤ left i) left right) :
     Nonempty (IntervalBundling S left right) := by
   classical
@@ -84,14 +82,6 @@ private theorem exists_intervalBundling_step {ι α : Type*} [LinearOrder α]
       · simpa only [ite_eq_left hiT] using B.contains_assigned i hiT
       · have hleft : left i < right c := lt_of_not_ge fun h => hiT (Finset.mem_filter.mpr ⟨hi, h⟩)
         simpa only [ite_eq_right hiT] using And.intro hleft (hmin i hi)
-    representative_fixed := fun i hi => by
-      rcases Finset.mem_insert.mp hi with hic | hi
-      · have hcT : c ∉ T := fun h =>
-          not_le_of_gt hcproper (Finset.mem_filter.mp h).2
-        rw [hic]
-        simp only [ite_eq_right hcT]
-      · have hiT : i ∈ T := B.representatives_subset hi
-        simpa only [ite_eq_left hiT] using B.representative_fixed i hi
     representatives_disjoint := fun i hi j hj hij => by
       rcases Finset.mem_insert.mp hi with rfl | hi <;>
         rcases Finset.mem_insert.mp hj with rfl | hj
@@ -119,7 +109,6 @@ theorem exists_intervalBundling {ι α : Type*} [LinearOrder α]
         assign := id
         assign_mem := fun _ h => (Finset.notMem_empty _ h).elim
         contains_assigned := fun _ h => (Finset.notMem_empty _ h).elim
-        representative_fixed := fun _ h => (Finset.notMem_empty _ h).elim
         representatives_disjoint := fun _ h => (Finset.notMem_empty _ h).elim }⟩
     · obtain ⟨c, hc, hmin⟩ := Finset.exists_min_image S right
         (Finset.ne_empty_iff_nonempty.mp hS)
@@ -130,7 +119,7 @@ theorem exists_intervalBundling {ι α : Type*} [LinearOrder α]
       have hTss : T ⊂ S := Finset.ssubset_iff_subset_ne.mpr
         ⟨hTsub, fun heq => hcT (heq ▸ hc)⟩
       obtain ⟨B⟩ := ih T hTss (fun i hi => hproper i (hTsub hi))
-      exact exists_intervalBundling_step hc (hproper c hc) hmin B
+      exact exists_intervalBundling_step hc hmin B
 
 namespace IntervalBundling
 

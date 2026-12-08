@@ -14,9 +14,10 @@ public import CslibFrontier.DataStructure.SplayTree.Geometry.Grid
 /-!
 # Snapshot point counting and unit-width families
 
-This module accounts for all points in a weakly visible history `G` over `X` by decomposing
-nonoriginal points into first positive contacts, tied marks, and strictly visible points
-(`card_grid_le_twice_length_add_representatives`), and bounds all strictly visible
+This module accounts for all points in a positive-row history `G` over `X` (assuming `n ≤ X.length`
+and that every nonoriginal point with a positive previous contact is strictly visible) by
+decomposing points into original accesses, first positive contacts per key, and strictly visible
+points (`card_grid_le_twice_length_add_representatives`), and bounds all strictly visible
 points by `X.length + twoDirectionProfile X 1 G`
 (`card_representatives_le_length_add_twoDirectionProfile_one`).
 
@@ -39,22 +40,14 @@ private def nonoriginalsWithoutSource {n : ℕ} (X : List (Fin n)) (G : History 
   G.filter fun p => p ∉ initialGrid X ∧ colHeightBelow G p.1 p.2 = 0
 
 private theorem card_nonoriginalsWithoutSource_le_keyCount {n : ℕ} {X : List (Fin n)}
-    {G : History n} (hG : WeaklyVisible X G) :
+    {G : History n} (hpos : ∀ p ∈ G, 0 < p.2) :
     (nonoriginalsWithoutSource X G).card ≤ n := by
-  have hbefore (p q : Point n) (hp : p ∈ nonoriginalsWithoutSource X G)
-      (hq : q ∈ nonoriginalsWithoutSource X G) (hkey : p.1 = q.1) (hrow : p.2 < q.2) : False := by
-    have hpG := (Finset.mem_filter.mp hp).1
-    have hq0 := (Finset.mem_filter.mp hq).2.2
-    have hpos := (hG.row_bounds hpG).1
-    have hmem : (q.1, p.2) ∈ G := by rw [← hkey]; exact hpG
-    have hle : p.2 ≤ colHeightBelow G q.1 q.2 := le_colHeightBelow_of_mem hmem hrow
-    omega
   have hinj : Set.InjOn Prod.fst (↑(nonoriginalsWithoutSource X G) : Set (Point n)) := by
     intro p hp q hq hkey
-    rcases lt_trichotomy p.2 q.2 with hlt | heq | hgt
-    · exact (hbefore p q hp hq hkey hlt).elim
-    · exact Prod.ext hkey heq
-    · exact (hbefore q p hq hp hkey.symm hgt).elim
+    obtain ⟨hpG, _, hp0⟩ := Finset.mem_filter.mp hp
+    obtain ⟨hqG, _, hq0⟩ := Finset.mem_filter.mp hq
+    exact colPred_injOn G ⟨hpG, hpos p hpG⟩ ⟨hqG, hpos q hqG⟩
+      (Prod.ext hkey (hp0.trans hq0.symm))
   calc
     _ = ((nonoriginalsWithoutSource X G).image Prod.fst).card :=
       (Finset.card_image_of_injOn hinj).symm
@@ -62,10 +55,11 @@ private theorem card_nonoriginalsWithoutSource_le_keyCount {n : ℕ} {X : List (
       simpa only [Fintype.card_fin] using
         Finset.card_le_univ ((nonoriginalsWithoutSource X G).image Prod.fst)
 
-/-- A weakly visible history in which every nonoriginal point with a positive previous contact
-is strictly visible has size at most `2 * X.length + (strictlyVisible X G).card`. -/
+/-- A positive-row history with `n ≤ X.length` in which every nonoriginal point with a positive
+previous contact is strictly visible has size at most
+`2 * X.length + (strictlyVisible X G).card`. -/
 theorem card_grid_le_twice_length_add_representatives {n : ℕ}
-    {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G) (hlen : X.length = n)
+    {X : List (Fin n)} {G : History n} (hpos : ∀ p ∈ G, 0 < p.2) (hlen : n ≤ X.length)
     (hstrict : ∀ p ∈ G, p ∉ initialGrid X → 0 < colHeightBelow G p.1 p.2 →
       IsStrictlyVisible X G p) :
     G.card ≤ 2 * X.length + (strictlyVisible X G).card := by
@@ -76,8 +70,8 @@ theorem card_grid_le_twice_length_add_representatives {n : ℕ}
     have hnonneg : 0 ≤ colHeightBelow G p.1 p.2 := colHeightBelow_nonneg _ _ _
     by_cases hi : p ∈ initialGrid X
     · exact Or.inl (Or.inl hi)
-    by_cases hpos : 0 < colHeightBelow G p.1 p.2
-    · exact Or.inr ⟨hp, hstrict p hp hi hpos⟩
+    by_cases hprev : 0 < colHeightBelow G p.1 p.2
+    · exact Or.inr ⟨hp, hstrict p hp hi hprev⟩
     · exact Or.inl (Or.inr ⟨hp, hi, by omega⟩)
   calc
     G.card ≤ (initialGrid X ∪ nonoriginalsWithoutSource X G ∪ strictlyVisible X G).card :=
@@ -89,8 +83,8 @@ theorem card_grid_le_twice_length_add_representatives {n : ℕ}
     _ ≤ X.length + n + (strictlyVisible X G).card := by
       rw [card_initialGrid]
       exact Nat.add_le_add_right
-        (Nat.add_le_add_left (card_nonoriginalsWithoutSource_le_keyCount hG) _) _
-    _ = 2 * X.length + (strictlyVisible X G).card := by rw [two_mul, hlen]
+        (Nat.add_le_add_left (card_nonoriginalsWithoutSource_le_keyCount hpos) _) _
+    _ ≤ 2 * X.length + (strictlyVisible X G).card := by omega
 
 /-! ### Initial unit-width representative families -/
 

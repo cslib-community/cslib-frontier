@@ -27,9 +27,9 @@ multiscale profile recurrence via `rightwardGridStep_of_avoidsPermutation`, and 
    ordinary Geometric Greedy on pattern-avoiding sequences of length `n` (allowing repeated keys),
    from any initial history represented below row `1` (generalizing empty and initial-BST states).
 
-Adapted from:
+Adapted from [Zhou2026DynamicallySuboptimal]:
 https://github.com/orbitingflea/dynamically-suboptimal/blob/cec89367d5137bf8334b522171bdb377db2ac8cf/DynamicallySuboptimal/Abstract.lean
-(definitions at lines 24–66 and 160–230, theorems at lines 357–383 and 406–411).
+(definitions at lines 24–66 and 160–230, theorems at lines 359–364 and 375–383).
 
 ## Main results
 
@@ -268,7 +268,10 @@ private theorem greedyPositiveGridFrom_card_le {n : ℕ} (initial : History n)
     (greedyPositiveGridFrom initial heights X).card ≤
       3 * X.length + twoDirectionProfile X 1 (greedyPositiveGridFrom initial heights X) := by
   have hgrid := card_grid_le_twice_length_add_representatives
-    (weaklyVisible_greedyPositiveGridFrom rep below X) hlen fun p hp hp0 hpos =>
+    (fun p hp => by
+      have := ((weaklyVisible_greedyPositiveGridFrom rep below X).row_bounds hp).1
+      omega)
+    hlen.ge fun p hp hp0 hpos =>
       isStrictlyVisible_of_mem_greedyPositiveGridFrom rep below hp hp0 hpos
   have hrep := card_representatives_le_length_add_twoDirectionProfile_one X
     (greedyPositiveGridFrom initial heights X)

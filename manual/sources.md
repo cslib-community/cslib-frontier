@@ -8983,6 +8983,14 @@ Zhen Zhang and Raymond W. Yeung.
 *IEEE Transactions on Information Theory* 44(4), 1440–1452, 1998. https://doi.org/10.1109/18.681320 ; open copy hosted at Cornell https://www.cs.cornell.edu/courses/cs783/2007fa/papers/ZYnonShannon.pdf . Checked firsthand on 2026-12-06 UTC against the Cornell PDF (13 pages, printed pp. 1440–1452, 623,000 bytes, SHA-256 `4f61aae8b12c149ba1fabebb4fe9b6bb8765e861033264ea57c0092ce934f38a`): Section I (p. 1442, citing [zhangyeung1997](#zhangyeung1997) that `closure (Γ*_n)` is a convex cone) and Section IV, Lemma 3 (p. 1448, restating closure of `closure (Γ*_n)` under addition and positive scaling), Section II, Theorem 3, eqs. (20)–(21) (p. 1442, matching `zhangYeungExpr_eq_classic`, `zhangYeung_ineq_entropic`, `zhangYeung_ineq_almostEntropic`, and `zhangYeung_ineq_pmf` under `(X, Y, Z, U) = (A, B, C, D)` for finite-alphabet `PMF`s, whereas the paper states "discrete" random variables), and Section II, Theorem 4, eq. (26) (p. 1443, proving `closure (Γ*_n) ≠ Γ_n` for all `n ≥ 4` via the 4-variable witness `vamos4Vec` with scale `a = 1`, lifted to `n ≥ 4` in `almostEntropicCone_ne_polymatroids`).
 Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) and [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCone.lean).
 
+<a id="zhou2026dynamicallysuboptimal"></a>
+## zhou2026dynamicallysuboptimal
+
+Renfei Zhou.
+"Dynamically Suboptimal: Lean 4 Proofs of Linear Upper Bounds for Splay and Greedy Binary Search Trees."
+GitHub repository `orbitingflea/dynamically-suboptimal`, commit `cec89367d5137bf8334b522171bdb377db2ac8cf` (2026-12-07 UTC, Apache 2.0, unrefereed AI-generated Lean 4 formalization, bibliography key `Zhou2026DynamicallySuboptimal`), https://github.com/orbitingflea/dynamically-suboptimal/tree/cec89367d5137bf8334b522171bdb377db2ac8cf . `DynamicallySuboptimal/Abstract.lean` (definitions at lines 24–66 and 160–230, results at lines 359–364, 375–383, and 406–411) was independently checked by `reviewer-codex-edemaine-12276-8e1c898a` on 2026-12-08 UTC in PR #12276 against `weaklyVisible_linear`, `exists_positiveRowCostFrom_le_mul_length_of_avoidsPermutation`, and `exists_greedy_traversal_linear`.
+Cited in [PatternLinear.lean](../CslibFrontier/DataStructure/SplayTree/Geometry/PatternLinear.lean) and [Traversal.lean](../CslibFrontier/DataStructure/SplayTree/Geometry/Traversal.lean).
+
 <a id="zimin1984"></a>
 ## zimin1984
 

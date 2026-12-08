@@ -101,13 +101,13 @@ private theorem sum_card_child_vertices_in_occupied_parent_cells_le {n D d : ℕ
       (uniformOccupied X D) E (fun p => uniformKeyBand D p.1) (sourceBand G D)
 
 private theorem sourceVertex_mem_uniformGapSlots {n D : ℕ}
-    {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G)
+    {X : List (Fin n)} {G : History n}
     {p : Point n} (hp : p ∈ strictlyVisible X G) (hD : 0 < D) :
     sourceVertex X D G p ∈ uniformGapSlots (uniformOccupied X D) (X.length ⌈/⌉ D) := by
   let u := sourceBand G D p
   let O := uniformOccupied X D
-  have hpos := (strictlyVisible_strictRecord hp).2.1
-  obtain ⟨_, hlen⟩ := hG.row_bounds (colHeightBelow_mem_of_pos hpos).1
+  obtain ⟨k, hk, hrow, hrec⟩ := (mem_strictlyVisible.mp hp).2
+  have hlt : colHeightBelow G p.1 p.2 < p.2 := (colHeightBelow_mem_of_pos hrec.2.1).2
   have hsource : (colHeightBelow G p.1 p.2 - 1).toNat < X.length := by omega
   have hu : u < X.length ⌈/⌉ D := by
     apply (Nat.div_lt_iff_lt_mul hD).mpr
@@ -159,7 +159,7 @@ private theorem eq_of_receipts_in_parent_source_time {n D d : ℕ} {X : List (Fi
       ⟨(min_le_right _ _).trans h, (hE.rightward p hp).le.trans (le_max_left _ _)⟩
 
 private theorem card_representatives_in_parent_source_time_le {n D d : ℕ} [NeZero d]
-    {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G)
+    {X : List (Fin n)} {G : History n}
     {E : Finset (Point n)} (hE : IsCoarseRightwardFamily X D G E)
     (hempty : ∀ p ∈ E, sourceCell G (D * d) p ∉ uniformOccupied X (D * d))
     (hsame : ∀ p ∈ E, uniformTimeBand (D * d) p.2 = sourceBand G (D * d) p) :
@@ -168,7 +168,7 @@ private theorem card_representatives_in_parent_source_time_le {n D d : ℕ} [NeZ
   let S := uniformGapSlots (uniformOccupied X (D * d)) (X.length ⌈/⌉ (D * d))
   have hmap : (↑E : Set (Point n)).MapsTo f ↑(Finset.range d ×ˢ S) := fun p hp =>
     Finset.mem_product.mpr ⟨Finset.mem_range.mpr (Nat.mod_lt _ (NeZero.pos d)),
-      sourceVertex_mem_uniformGapSlots hG (hE.subset_strictlyVisible hp)
+      sourceVertex_mem_uniformGapSlots (hE.subset_strictlyVisible hp)
         (Nat.mul_pos hE.width_pos (NeZero.pos d))⟩
   have hinj : (↑E : Set (Point n)).InjOn f := by
     intro p hp q hq hpq
@@ -185,17 +185,17 @@ private theorem card_representatives_in_parent_source_time_le {n D d : ℕ} [NeZ
     _ = d * S.card := by rw [Finset.card_product, Finset.card_range]
     _ ≤ _ := Nat.mul_le_mul_left d (card_uniformGapSlots_le _ _)
 
-/-- The number of parent source vertices is bounded by the number of time bands and occupied
-cells. -/
-theorem card_image_sourceVertex_le {n D : ℕ} {X : List (Fin n)} {G : History n}
-    (hG : WeaklyVisible X G) {E : Finset (Point n)} (hE : IsCoarseRightwardFamily X D G E)
+/-- The number of coarse source vertices of any subset `E ⊆ strictlyVisible X G` is bounded by
+the number of time bands and occupied cells. -/
+theorem card_image_sourceVertex_le {n : ℕ} {X : List (Fin n)} {G : History n}
+    {E : Finset (Point n)} (hE : E ⊆ strictlyVisible X G)
     {W : ℕ} (hW : 0 < W) :
     (E.image (sourceVertex X W G)).card ≤ X.length ⌈/⌉ W + (uniformOccupied X W).card := by
   apply le_trans _ (card_uniformGapSlots_le _ _)
   apply Finset.card_le_card
   intro u hu
   obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hu
-  exact sourceVertex_mem_uniformGapSlots hG (hE.subset_strictlyVisible hp) hW
+  exact sourceVertex_mem_uniformGapSlots (hE hp) hW
 
 /-- The total number of child vertices used in the occupied parent cell pieces is linear in the
 child grid width. -/
@@ -226,7 +226,7 @@ theorem sum_card_child_vertices_in_occupied_parent_cells_le_of_avoids
 /-- For originals avoiding a fixed pattern, the empty-source receipts discarded within their
 parent time band cost at most a constant times the number of child bands. -/
 theorem card_representatives_in_parent_source_time_le_of_avoids
-    {n D d r : ℕ} [NeZero d] {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G)
+    {n D d r : ℕ} [NeZero d] {X : List (Fin n)} {G : History n}
     {E : Finset (Point n)} (hE : IsCoarseRightwardFamily X D G E)
     {π : Equiv.Perm (Fin r)} (havoid : AvoidsPermutation π (initialGrid X))
     (hfactor : d ≤ max n X.length ⌈/⌉ D)
@@ -243,7 +243,7 @@ theorem card_representatives_in_parent_source_time_le_of_avoids
     (Nat.ceilDiv_le_iff hW).mpr ((le_max_right n X.length).trans (Nat.le_ceilDiv_mul hW))
   calc
     _ ≤ d * (X.length ⌈/⌉ (D * d) + (uniformOccupied X (D * d)).card) :=
-      card_representatives_in_parent_source_time_le hG hE hempty hsame
+      card_representatives_in_parent_source_time_le hE hempty hsame
     _ ≤ d * (B' + C * B') :=
       Nat.mul_le_mul_left d (Nat.add_le_add hlen hp)
     _ = (1 + C) * (d * B') := by ring

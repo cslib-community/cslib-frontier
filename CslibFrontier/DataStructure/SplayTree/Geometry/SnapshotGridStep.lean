@@ -150,7 +150,7 @@ private theorem exists_thin_lateEmpty_bound {n s : ℕ}
   let B := X.length ⌈/⌉ D
   let P := permutationLinearConstant s
   let M := (L.image (childVertexParentKey X G D d)).card
-  have hV := card_image_sourceVertex_le hG hF (Nat.mul_pos hE.width_pos hd)
+  have hV := card_image_sourceVertex_le hF.subset_strictlyVisible (Nat.mul_pos hE.width_pos hd)
   have hO := card_uniformOccupied_le (D := D * d) (Nat.mul_pos hE.width_pos hd) havoid
   have hO' : (uniformOccupied X (D * d)).card ≤ P * (X.length ⌈/⌉ (D * d)) := by
     simpa only [hlen, max_self] using hO
@@ -218,7 +218,7 @@ theorem rightwardGridStep_of_avoidsPermutation {n s : ℕ}
     have hk1 : 1 ≤ k := by omega
     exact_mod_cast Nat.mul_le_mul (Nat.mul_le_mul hk1 hk1) hJ
   have hsplit := card_le_occupied_add_early_add_late X G D d hE
-  have hearly := card_earlyEmptyParentRepresentatives_le hG hlen π havoid hfactor hE
+  have hearly := card_earlyEmptyParentRepresentatives_le hlen π havoid hfactor hE
   simpa only [gridStepConstant, Nat.cast_add, Nat.cast_mul, Nat.cast_one, Nat.cast_ofNat] using
     combine_grid_step_bounds (C : ℝ) (P : ℝ) (by positivity) (by positivity)
       (E.card : ℝ) (E'.card : ℝ) ((occupiedParentSourceRepresentatives X G D d E).card : ℝ)

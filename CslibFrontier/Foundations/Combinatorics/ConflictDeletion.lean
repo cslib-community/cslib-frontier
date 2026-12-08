@@ -160,8 +160,9 @@ private theorem card_le_of_colour_class_deletions {R M I : Type*}
     sum_card_markersInColour, sum_card_conflictsInColour] at hsum
   exact hsum
 
-/-- Deterministic marker estimate: when at most `q` conflicts occur per virtual row and every
-conflict-deleted colour class obeys a matrix bound, all markers obey the displayed bound. -/
+/-- Deterministic marker estimate: when on average at most `q` conflicts occur per virtual row
+(`Fintype.card I ≤ q * Fintype.card R`) and every conflict-deleted colour class obeys a matrix
+bound, all markers obey the displayed bound. -/
 theorem card_markers_le_of_conflict_bound {R M I : Type*}
     [Fintype R] [Fintype M] [Fintype I] [DecidableEq M]
     (row : M → R) (edge : I → R × R) (head : I → M)

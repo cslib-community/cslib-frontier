@@ -25,9 +25,9 @@ on the preorder traversal of any full `Ordered` BST `u : BinaryTree (Fin n)` (so
 more generally for any initial history below row `1` and arbitrary `X.length = n` access lists
 with repeated keys in `PatternLinear`).
 
-Adapted from:
+Adapted from [Zhou2026DynamicallySuboptimal]:
 https://github.com/orbitingflea/dynamically-suboptimal/blob/cec89367d5137bf8334b522171bdb377db2ac8cf/DynamicallySuboptimal/Abstract.lean
-(definitions at lines 24–66 and 160–230, theorems at lines 357–383 and 406–411).
+(definitions at lines 24–66 and 160–230, theorem at lines 406–411).
 
 ## Main results
 

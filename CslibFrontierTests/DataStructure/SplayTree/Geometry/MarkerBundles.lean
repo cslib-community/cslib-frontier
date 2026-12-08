@@ -45,7 +45,6 @@ private def sampleIntervalBundling :
   assign := ![0, 0, 2]
   assign_mem := by decide
   contains_assigned := by decide
-  representative_fixed := by decide
   representatives_disjoint := by decide
 
 example :
@@ -74,11 +73,12 @@ example :
     conflictSurvivors row edge head colour 1 = {2} := by
   decide
 
-/-- Concrete `columnPatternInflation` evaluation for `π = Equiv.swap 0 1` and `Q = ![0, 1]`
-across all four columns of `Fin (2 * 2)`. -/
+/-- Concrete `columnPatternInflation` evaluation for the non-self-inverse 3-cycle `π = pattern231`
+(`0 ↦ 1, 1 ↦ 2, 2 ↦ 0`, so `π.symm` is `0 ↦ 2, 1 ↦ 0, 2 ↦ 1`) and `Q = ![0, 1]`, distinguishing the
+inverse column-to-row-block convention `j ↦ π.symm j` from `j ↦ π j`. -/
 example :
-    let f := columnPatternInflation (Equiv.swap (0 : Fin 2) 1) (![0, 1] : Fin 2 → Fin 2)
-    f 0 = 2 ∧ f 1 = 3 ∧ f 2 = 0 ∧ f 3 = 1 := by
+    let f := columnPatternInflation pattern231 (![0, 1] : Fin 2 → Fin 2)
+    f 0 = 4 ∧ f 1 = 5 ∧ f 2 = 0 ∧ f 3 = 1 ∧ f 4 = 2 ∧ f 5 = 3 := by
   decide
 
 /-- Concrete `ColumnPatternSlabCaptureOrConflict` witness with an empty conflict graph

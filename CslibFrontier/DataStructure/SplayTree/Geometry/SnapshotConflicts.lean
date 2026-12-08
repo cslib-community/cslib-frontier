@@ -15,7 +15,6 @@ public import CslibFrontier.Foundations.Data.Finset.Rank
 public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.DataStructure.SplayTree.Geometry.SevenMarker
-import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotIntervalBundling
 import CslibFrontier.Foundations.Combinatorics.PermutationPattern.SlabCapture
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators

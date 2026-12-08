@@ -9,22 +9,21 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.Geometry.CoarseProfile
+public import CslibFrontier.DataStructure.SplayTree.Geometry.DatedBarrier
 public import CslibFrontier.Foundations.Combinatorics.IntervalBundling
 import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGridCounting
 
 /-!
-# Dated barriers, extended representative rays, and parent interval bundling
+# Extended representative rays and parent interval bundling
 
-This module provides dated-barrier capture for weakly visible histories, empty-slab predicates,
-doubled-integer extended rightward rays, the `IsParentFilteredFamily` predicate for parent-grid
-coarsening, greedy interval bundlings at each parent source vertex preserving
-`IsCoarseRightwardFamily` and child-time-band injectivity, and dated-barrier contact charging for
-interior shared bundles.
+This module provides doubled-integer extended rightward rays, the `IsParentFilteredFamily`
+predicate for parent-grid coarsening, greedy interval bundlings at each parent source vertex
+preserving `IsCoarseRightwardFamily` and child-time-band injectivity, and dated-barrier contact
+charging for interior shared bundles (using `NoOriginalInSlab` and `exists_touch_in_earlier_slab`
+from `DatedBarrier`).
 
 ## Main definitions
 
-* `Cslib.DataStructure.SplayTree.Geometry.NoOriginalInSlab`: absence of any point of
-  `initialGrid X` in `(lo, hi]` with key inside `keyBetween a e`.
 * `Cslib.DataStructure.SplayTree.Geometry.extendedRepresentativeLeft`,
   `Cslib.DataStructure.SplayTree.Geometry.extendedRepresentativeRight`: doubled integer endpoints
   of a point's extended rightward ray.
@@ -33,8 +32,6 @@ interior shared bundles.
 
 ## Main results
 
-* `Cslib.DataStructure.SplayTree.Geometry.exists_touch_in_earlier_slab`: dated-barrier capture for
-  weakly visible histories.
 * `Cslib.DataStructure.SplayTree.Geometry.child_vertex_eq_of_parent_vertex_eq`: parent vertex and
   child band determine child source vertex.
 * `Cslib.DataStructure.SplayTree.Geometry.exists_parent_intervalBundling`: greedy interval
@@ -49,104 +46,6 @@ public section
 namespace Cslib.DataStructure.SplayTree.Geometry
 
 open Cslib
-
-/-! ### Dated barriers -/
-
-private theorem raw_between_of_dated_barriers {n : ℕ} {G : History n}
-    {a e x raw : Fin n} {lo ta te t : ℤ}
-    (hlo : 0 < lo) (hax : a < x) (hxe : x < e)
-    (ha : (a, ta) ∈ G) (he : (e, te) ∈ G)
-    (hloa : lo ≤ ta) (hloe : lo ≤ te) (hat : ta < t) (het : te < t)
-    (habsent : ∀ v, lo ≤ v → v < t → (x, v) ∉ G)
-    (hvisible : WeakPreviousRecord G raw x t) :
-    a ≤ raw ∧ raw ≤ e := by
-  have hheight : colHeightBelow G x t < lo := by
-    by_contra h
-    obtain ⟨hmem, hlt⟩ := colHeightBelow_mem_of_pos (by omega : 0 < colHeightBelow G x t)
-    exact habsent _ (by omega) hlt hmem
-  constructor
-  · by_contra h
-    have hra : raw < a := lt_of_not_ge h
-    have hkey : keyBetween raw x a :=
-      (keyBetween_iff_of_le (le_of_lt (lt_trans hra hax))).mpr ⟨le_of_lt hra, le_of_lt hax⟩
-    have hle := (le_colHeightBelow_of_mem ha hat).trans (hvisible a hkey)
-    omega
-  · by_contra h
-    have her : e < raw := lt_of_not_ge h
-    have hkey : keyBetween raw x e :=
-      (keyBetween_comm raw x e).mpr
-        ((keyBetween_iff_of_le (le_of_lt (lt_trans hxe her))).mpr ⟨le_of_lt hxe, le_of_lt her⟩)
-    have hle := (le_colHeightBelow_of_mem he het).trans (hvisible e hkey)
-    omega
-
-private theorem not_mem_after_slab_of_dated_barriers {n : ℕ} {G : History n}
-    (raw : ℤ → Fin n)
-    (hvisible : ∀ p ∈ G, p.1 ≠ raw p.2 → WeakPreviousRecord G (raw p.2) p.1 p.2)
-    {a e x : Fin n} {lo hi ta te t : ℤ}
-    (hlo : 0 < lo) (hax : a < x) (hxe : x < e)
-    (ha : (a, ta) ∈ G) (he : (e, te) ∈ G)
-    (hloa : lo ≤ ta) (hloe : lo ≤ te) (hahi : ta ≤ hi) (hehi : te ≤ hi)
-    (habsent : ∀ v, lo ≤ v → v ≤ hi → (x, v) ∉ G)
-    (hraw : ∀ v, hi < v → v ≤ t → ¬ (a ≤ raw v ∧ raw v ≤ e))
-    (hht : hi < t) :
-    (x, t) ∉ G := by
-  classical
-  intro hxt
-  let V := (colRowsBelow G x (t + 1)).filter (lo ≤ ·)
-  have hV : V.Nonempty := ⟨t, Finset.mem_filter.mpr
-    ⟨mem_colRowsBelow.mpr ⟨hxt, by omega⟩, by omega⟩⟩
-  let v := V.min' hV
-  obtain ⟨hvrows, hlov⟩ := Finset.mem_filter.mp (Finset.min'_mem V hV)
-  obtain ⟨hxv, hvt⟩ := mem_colRowsBelow.mp hvrows
-  have hhiv : hi < v := by
-    by_contra h
-    exact habsent v hlov (by omega) hxv
-  have hfirst : ∀ u, lo ≤ u → u < v → (x, u) ∉ G := by
-    intro u hlou huv hxu
-    have huV : u ∈ V := Finset.mem_filter.mpr ⟨mem_colRowsBelow.mpr ⟨hxu, by omega⟩, hlou⟩
-    have := Finset.min'_le V _ huV
-    omega
-  have hxraw : x ≠ raw v := by
-    intro heq
-    apply hraw v hhiv (by omega)
-    rw [← heq]
-    exact ⟨le_of_lt hax, le_of_lt hxe⟩
-  apply hraw v hhiv (by omega)
-  exact raw_between_of_dated_barriers hlo hax hxe ha he hloa hloe
-    (by omega) (by omega) hfirst (hvisible (x, v) hxv hxraw)
-
-/-- Absence of any original access in the half-open time slab `(lo, hi]` and closed key bracket
-`keyBetween a e`. -/
-@[expose] def NoOriginalInSlab {n : ℕ} (X : List (Fin n)) (lo hi : ℤ) (a e : Fin n) : Prop :=
-  ∀ p ∈ initialGrid X, lo < p.2 → p.2 ≤ hi → ¬ keyBetween a e p.1
-
-/-- Dated-barrier capture specialized to any weakly visible history `G`. -/
-theorem exists_touch_in_earlier_slab {n : ℕ} {X : List (Fin n)} {G : History n}
-    (hG : WeaklyVisible X G) {a e x : Fin n} {lo hi ta te u : ℤ}
-    (hlo : 0 < lo) (hax : a < x) (hxe : x < e)
-    (ha : (a, ta) ∈ G) (he : (e, te) ∈ G)
-    (hloa : lo ≤ ta) (hloe : lo ≤ te) (hahi : ta ≤ hi) (hehi : te ≤ hi)
-    (hxu : (x, u) ∈ G) (hhiu : hi < u)
-    (hempty : NoOriginalInSlab X hi u a e) :
-    ∃ v, lo ≤ v ∧ v ≤ hi ∧ (x, v) ∈ G := by
-  by_contra hnot
-  have habsent : ∀ v, lo ≤ v → v ≤ hi → (x, v) ∉ G :=
-    fun v hvlo hvhi hv => hnot ⟨v, hvlo, hvhi, hv⟩
-  have hraw : ∀ v, hi < v → v ≤ u →
-      ¬ (a ≤ accessColAt X (x, v) ∧ accessColAt X (x, v) ≤ e) := by
-    intro v hhiv hvu hkey
-    have hmem := accessColAt_mem_initialGrid (X := X) (p := (x, v)) (by omega)
-      (by have := (hG.row_bounds hxu).2; omega)
-    exact hempty _ hmem hhiv hvu
-      ((keyBetween_iff_of_le (le_of_lt (lt_trans hax hxe))).mpr hkey)
-  have hvisible : ∀ p ∈ G, p.1 ≠ accessColAt X (x, p.2) →
-      WeakPreviousRecord G (accessColAt X (x, p.2)) p.1 p.2 := by
-    intro p hp hne
-    obtain ⟨k, hk, ht, hdom⟩ := hG p hp
-    rw [accessColAt_eq_getElem X hk (p := (x, p.2)) ht] at hne ⊢
-    exact hdom hne
-  exact not_mem_after_slab_of_dated_barriers (fun v => accessColAt X (x, v))
-    hvisible hlo hax hxe ha he hloa hloe hahi hehi habsent hraw hhiu hxu
 
 /-! ### Extended representative rays -/
 
