@@ -456,13 +456,7 @@ private theorem refinement_correct (hdr w C : ℕ) {s : State} (o : StackOp ℕ)
       · change (v :: abs hdr s, ()) = (abs hdr ((Memory.spec w).clientState s (push hdr v)), ())
         rw [abs_push hn (fun i hi' => by rw [hbase, hcopy i hi']) (by rw [hbase, hv'])]
       · rw [hfr]
-        have hroom_le :
-            s.frontier + 2 * count hdr s +
-                room hdr C ((Memory.spec w).clientState s (push hdr v)) ≤
-              s.frontier + room hdr C s := by
-          simp only [room]
-          omega
-        exact hs.fits_room.of_le hroom_le
+        exact hs.fits_room.of_le (by simp only [room]; omega)
       · rw [hbase]
         rcases Nat.lt_succ_iff_lt_or_eq.mp (hn ▸ hi') with hi' | rfl
         · rw [hcopy i hi']

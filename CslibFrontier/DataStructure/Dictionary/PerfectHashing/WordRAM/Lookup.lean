@@ -433,7 +433,7 @@ def decode : Query → (Fin rLookup → ℕ) → Option Bool
 
 private theorem impl_arguments_fit {w base space : ℕ} (hfit_end : Fits w (base + space))
     {s : Finset ℕ} (o : Query)
-    (hv : (staticMemberSpec w).valid s o) (i : Fin rLookup) (_ : subroutineCode.input i = true) :
+    (hv : (staticMemberSpec w).valid s o) (i : Fin rLookup) :
     Fits w (encode base o i) := by
   cases o with
   | member key =>
@@ -532,7 +532,7 @@ def impl {w₀ w base space : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
     (argMatch := argMatch base)
     (decode := decode)
     (bounded := fun hr => hr.1)
-    (arguments_fit := fun o hv i hi => by exact impl_arguments_fit hfit_end o hv i hi)
+    (arguments_fit := fun o hv i _ => by exact impl_arguments_fit hfit_end o hv i)
     (encode_matches := fun o _ => by
       cases o with
       | member key =>

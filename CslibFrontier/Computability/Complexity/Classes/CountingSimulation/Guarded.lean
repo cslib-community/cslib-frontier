@@ -69,17 +69,6 @@ private theorem absorb_le {n c₁ c₂ e₁ e₂ K x : ℕ} (hc : c₁ + c₂ �
     _ ≤ K * ((n + 1) ^ K * 2 ^ x) := Nat.mul_le_mul_right _ hc
     _ = K * (n + 1) ^ K * 2 ^ x := by ring
 
-private theorem space_absorb_le {n c₁ c₂ e₁ e₂ K : ℕ}
-    (hc : c₁ + c₂ ≤ K) (he₁ : e₁ ≤ K) (he₂ : e₂ ≤ K) :
-    c₁ * (n + 1) ^ e₁ + c₂ * (n + 1) ^ e₂ ≤ K * (n + 1) ^ K := by
-  have h1 : (n + 1) ^ e₁ ≤ (n + 1) ^ K := Nat.pow_le_pow_right (Nat.succ_pos _) he₁
-  have h2 : (n + 1) ^ e₂ ≤ (n + 1) ^ K := Nat.pow_le_pow_right (Nat.succ_pos _) he₂
-  calc c₁ * (n + 1) ^ e₁ + c₂ * (n + 1) ^ e₂
-      ≤ c₁ * (n + 1) ^ K + c₂ * (n + 1) ^ K :=
-        Nat.add_le_add (Nat.mul_le_mul_left _ h1) (Nat.mul_le_mul_left _ h2)
-    _ = (c₁ + c₂) * (n + 1) ^ K := by ring
-    _ ≤ K * (n + 1) ^ K := Nat.mul_le_mul_right _ hc
-
 private theorem ofGuarded_bound
     {Adm : ℕ → ℕ → ℕ × ExplicitTensorNetwork ℕ → Prop}
     {guard : ℕ × ExplicitTensorNetwork ℕ → Bool}
@@ -151,7 +140,8 @@ private theorem ofGuarded_bound
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) (Nat.zero_le _))
       omega
     · exact (Nat.add_le_add hcs' hds).trans
-        (space_absorb_le (by omega) (by omega) (by omega))
+        (by simpa only [pow_zero, Nat.mul_one] using
+          absorb_le (n := n) (x := 0) (by omega) (by omega) (by omega))
   · obtain ⟨hft, hfs⟩ := hfast hg
     simp only [ite_true]
     constructor
@@ -163,7 +153,8 @@ private theorem ofGuarded_bound
         (x := K * s / Nat.sqrt (Nat.log 2 s)) (by omega) (by omega) (by omega)
       omega
     · exact (Nat.add_le_add hcs' hfs).trans
-        (space_absorb_le (by omega) (by omega) (by omega))
+        (by simpa only [pow_zero, Nat.mul_one] using
+          absorb_le (n := n) (x := 0) (by omega) (by omega) (by omega))
 
 /-- **A contraction algorithm from a guarded fast algorithm.** Let `fast` compute the contraction
 modulo `2 ^ P` on the networks passing a polynomial-time `guard`, within the interface's bounds on
