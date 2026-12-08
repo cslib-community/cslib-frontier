@@ -1259,12 +1259,9 @@ theorem PseudorandomFunction.prfOn_lengthPrependedCbcMac
     negligible eventually hL.polynomiallyBounded.eventually_lt_two_pow.mono fun n hLn =>
       advantage_lengthPrependedCbcMac_le hF.length_eq L adversary hLn (hQ n)
 
-private def restrictLengthQuery (inLen : ℕ → ℕ) (n : ℕ) (request : Unit × List Bool) :
-    WordOracleComp Unit (List Bool) :=
-  if request.2.length == inLen n then
-    List.take n <$> ProbOracleComp.query request
-  else
-    pure []
+private abbrev restrictLengthQuery (inLen : ℕ → ℕ) (n : ℕ) :
+    Unit × List Bool → WordOracleComp Unit (List Bool) :=
+  guardWordOracleQuery (fun word => word.length == inLen n) (List.take n)
 
 /-- Restricting queries to a single input length `inLen n` drops non-matching queries cleanly. -/
 def restrictLengthDistinguisher (inLen : ℕ → ℕ) (adversary : OracleDistinguisher) :
@@ -1293,12 +1290,8 @@ theorem isOraclePPT_restrictLengthDistinguisher {inLen : ℕ → ℕ}
 private theorem queriesSatisfy_restrictLengthQuery (inLen : ℕ → ℕ) (n : ℕ)
     (request : Unit × List Bool) :
     (restrictLengthQuery inLen n request).QueriesSatisfy (fun q => q.2.length = inLen n) := by
-  unfold restrictLengthQuery
-  split
-  next hlen =>
-    exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
-      (ProbOracleComp.QueriesSatisfy.query (beq_iff_eq.mp hlen))
-  next => exact OracleComp.QueriesSatisfy.pure []
+  simpa only [beq_iff_eq] using
+    queriesSatisfy_guardWordOracleQuery (fun word => word.length == inLen n) (List.take n) request
 
 private theorem restrictLengthDistinguisher_eq_simulate (inLen : ℕ → ℕ)
     (adversary : OracleDistinguisher) (n : ℕ) (aux : List Bool) :
@@ -1333,7 +1326,7 @@ theorem eval_prfRealGameOn_restrictLengthDistinguisher
   eval_sampleKey_interpret_wordHandler (prfOracleOn (valid n) tagFamily)
     (prfOracle tagFamily (inLen n)) (restrictLengthQuery inLen n) (adversary n [])
     fun key hkey req => by
-      unfold restrictLengthQuery prfOracleOn prfOracle
+      unfold restrictLengthQuery guardWordOracleQuery prfOracleOn prfOracle
       by_cases hq : req.2.length = inLen n
       · have hv : valid n req.2 = true := hsub req.2 hq
         have htLen : (tagFamily key req.2).length = n :=
@@ -1382,7 +1375,7 @@ theorem eval_prfIdealGameOn_restrictLengthDistinguisher
             (fun r state => (cachedRandomFunctionOracle (valid n) n r.2 state).eval))
           (restrictLengthQuery inLen n req)) cache).map _ = _
       rw [← ProbOracleComp.runWith_eq_run_interpret]
-      unfold restrictLengthQuery cachedRandomFunctionOracle cachedSamplerOracle
+      unfold restrictLengthQuery guardWordOracleQuery cachedRandomFunctionOracle cachedSamplerOracle
       by_cases hq : req.2.length = inLen n
       · have hv : valid n req.2 = true := hsub req.2 hq
         simp only [hq, beq_self_eq_true, ↓reduceIte, hv, ProbOracleComp.runWith_map,
@@ -1845,7 +1838,7 @@ theorem isQueryBounded_restrictLengthDistinguisher (inLen : ℕ → ℕ)
     (restrictLengthDistinguisher inLen adversary n aux).IsQueryBounded Q := by
   rw [restrictLengthDistinguisher_eq_simulate]
   refine ProbOracleComp.IsQueryBounded.simulate (fun req => ?_) hQ
-  unfold restrictLengthQuery ProbOracleComp.IsQueryBounded
+  unfold restrictLengthQuery guardWordOracleQuery ProbOracleComp.IsQueryBounded
   split_ifs
   · rw [OracleComp.isCostBounded_map_iff]
     exact ProbOracleComp.isCostBounded_query _ _

@@ -28,6 +28,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Sum.Lift
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -272,15 +273,12 @@ theorem isPPTOn_runSeq_honest {α Caller : Type} {enc : α ↪ List Bool}
     (fun _ _ => True) (fun _ => trivial) (.const 0)
     (fun _ _ state _ result hresult => ?_)
   supp_cases hresult
-  have hbool_len (b : Bool) : (encBool b).length = 1 := by cases b <;> rfl
   rcases hlist : state.2 with _ | ⟨coins, rest⟩
   · simp [seqStep, hlist, encSeqState]
   · cases hround : state.1
     · simp [seqStep, hlist, hround, encSeqState]
     · have hsub := length_encList_sublist encProverCoins (List.sublist_cons_self coins rest)
-      simp only [seqStep, hlist, hround, ↓reduceIte, encSeqState, length_encProd, hbool_len,
-        Nat.add_zero]
-      exact ⟨trivial, by omega⟩
+      exact ⟨trivial, by enc_len [seqStep, hlist, hround, ↓reduceIte, encSeqState]⟩
 
 /-- `gmwSeqInteract` is uniform strict PPT whenever `k` is computable in polynomial time. -/
 theorem isPPTOn_gmwSeqInteract {α : Type} {enc : α ↪ List Bool}
@@ -616,21 +614,21 @@ theorem spaceBound_of_encFiniteConfig {k : ℕ} {Control : Type} [Finite Control
         (encL := encList (encSilentOption encBool)) t.toList
     have hL := hstack tape.left
     have hR := hstack tape.right
-    simp only [Cslib.Turing.BiTape.spaceUsed, encBiTape_apply, length_encProd]; omega
+    enc_len [Cslib.Turing.BiTape.spaceUsed, encBiTape_apply]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · simp only [encFiniteConfig_apply, encFiniteCfg_apply, length_encProd, encBits_apply]; omega
+  · enc_len [encFiniteConfig_apply, encFiniteCfg_apply]
   · intro tape
     have h1 := htape (cfg.tapes.workTapes tape)
     have h2 := length_le_encPi (encBiTape encBool) cfg.tapes.workTapes tape
-    simp only [encFiniteConfig_apply, encFiniteCfg_apply, length_encProd]; omega
-  · simp only [encFiniteConfig_apply, encFiniteCfg_apply, length_encProd, encBits_apply]; omega
+    enc_len [encFiniteConfig_apply, encFiniteCfg_apply]
+  · enc_len [encFiniteConfig_apply, encFiniteCfg_apply]
   · intro channel
     have h1 := length_le_encPi (encProd encBits (encBiTape encBool)) cfg.channels channel
-    simp only [encFiniteConfig_apply, length_encProd, encBits_apply] at h1 ⊢; omega
+    enc_len [encFiniteConfig_apply] at h1 ⊢
   · intro channel
     have h1 := htape (cfg.channels channel).2
     have h2 := length_le_encPi (encProd encBits (encBiTape encBool)) cfg.channels channel
-    simp only [encFiniteConfig_apply, length_encProd] at h2 ⊢; omega
+    enc_len [encFiniteConfig_apply] at h2 ⊢
 
 /-- One step of `oneSessionStep` preserves the countdown and `FiniteConfig.SpaceBound`. -/
 theorem mem_support_oneSessionStep {k : ℕ} {Control : Type}
@@ -724,13 +722,10 @@ theorem isOraclePPTOn_sessionStep {k : ℕ} {Control : Type} [Finite Control]
       intro a i st _ ⟨h1, h2, h3⟩
       have hcf' : (encFiniteConfig st.2.2).length ≤ cf * (2 * ((encIn a).length + 1)) :=
         (hcf (L₀ a) (T₀ a - st.1) a.1 st.2.2 h3).trans (Nat.mul_le_mul_left cf (by
-          simp only [encIn, encSt, L₀, T₀, length_encProd, encUnary_apply, List.length_replicate]
-          omega))
+          enc_len [encIn, encSt, L₀, T₀]))
       have hmul : (4 * cf + 6) * ((encIn a).length + 1) =
           2 * (cf * (2 * ((encIn a).length + 1))) + 6 * ((encIn a).length + 1) := by ring
-      simp only [encIn, encSt, encCfg, length_encProd, encUnary_apply,
-        List.length_replicate] at hcf' hmul ⊢
-      omega)).1
+      enc_len [encIn, encSt, encCfg] at hcf' hmul ⊢)).1
   exact hiter.map (output := encProd encUnary encCfg)
     ((ComputableInPolyTime.fst encUnary (encProd encUnary encCfg)).prod
       ((ComputableInPolyTime.snd encUnary (encProd encUnary encCfg)).snd'))

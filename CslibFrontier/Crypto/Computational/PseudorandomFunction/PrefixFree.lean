@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 
 /-!
 # Prefix-free word-oracle distinguishers
@@ -23,8 +24,13 @@ is nonempty and belongs to the PRF input domain.
 ## Main definitions
 
 * `Cslib.Crypto.wordQueryRunDist`: the law of the output and chronological query log.
+* `Cslib.Crypto.guardWordOracleQuery`: forward accepted requests and process their replies.
 * `Cslib.Crypto.IsPrefixFreeOraclePPT`: strict oracle-PPT distinguishers with prefix-free queries.
 * `Cslib.Crypto.PrefixFreePseudorandomFunctionOn`: security against that class of distinguishers.
+
+## Main results
+
+* `Cslib.Crypto.wordQueryRunDist_simulate_guard`: guarding calls filters the chronological trace.
 
 ## References
 
@@ -87,6 +93,49 @@ theorem wordQueryRunDist_query_bind {α : Type} (oracle : List Bool → List Boo
       (wordQueryRunDist oracle (next (oracle word))).map
         (fun (a, log) => (a, word :: log)) :=
   rfl
+
+/-- Forward an accepted word request and process the reply. Answer a rejected word with `[]`
+without querying the external oracle. -/
+@[expose] def guardWordOracleQuery (valid : List Bool → Bool) (read : List Bool → List Bool)
+    (req : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+  if valid req.2 then read <$> ProbOracleComp.query req else pure []
+
+/-- A guarded handler only forwards accepted requests. -/
+theorem queriesSatisfy_guardWordOracleQuery (valid : List Bool → Bool)
+    (read : List Bool → List Bool) (req : Unit × List Bool) :
+    (guardWordOracleQuery valid read req).QueriesSatisfy (fun q => valid q.2 = true) := by
+  unfold guardWordOracleQuery
+  split
+  next h =>
+    exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query h)
+  next => exact OracleComp.QueriesSatisfy.pure []
+
+/-- Guarding requests preserves the output law against the corresponding guarded oracle.
+The forwarded requests are exactly the accepted words of the original log, in order. -/
+theorem wordQueryRunDist_simulate_guard {α : Type} (valid : List Bool → Bool)
+    (read oracle : List Bool → List Bool) (program : WordOracleComp Unit α) :
+    wordQueryRunDist oracle (ProbOracleComp.simulate (guardWordOracleQuery valid read) program) =
+      (wordQueryRunDist (fun word => if valid word then read (oracle word) else []) program).map
+        (fun (output, log) => (output, log.filter valid)) := by
+  induction program with
+  | pure a => simp [ProbOracleComp.simulate_pure, wordQueryRunDist_pure]
+  | liftBind op cont ih =>
+    cases op with
+    | inl k =>
+      change wordQueryRunDist oracle (ProbOracleComp.simulate _
+        (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)) = _
+      simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+        wordQueryRunDist_sample_bind, ProbComp.eval_unifFin, wordQueryRunDist,
+        PMF.map_bind, ProbComp.unifOracle, ih]
+    | inr req =>
+      obtain ⟨⟨⟩, word⟩ := req
+      change wordQueryRunDist oracle (ProbOracleComp.simulate _
+        ((ProbOracleComp.query ((), word) : WordOracleComp Unit (List Bool)) >>= cont)) = _
+      rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, guardWordOracleQuery]
+      by_cases h : valid word = true
+      · simp only [h, ite_true, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def,
+          wordQueryRunDist_query_bind, wordQueryRunDist, ih, PMF.map_comp, List.filter_cons]
+      · simp [h, wordQueryRunDist, ih, PMF.map_comp, Function.comp_def]
 
 /-- Forgetting the query log gives the ordinary run against the deterministic oracle. -/
 theorem map_fst_wordQueryRunDist {α : Type} (oracle : List Bool → List Bool)

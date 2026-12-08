@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Structured
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # The hardness argument of Murray and Williams, Theorem 3.1
@@ -96,9 +97,7 @@ theorem Structured.exists_complexity_slice_succ_le {K : Language Bool} (hK : Str
       (single (L.slice ((delimit (evalPrefix D)).length + (ℓ + 1)))) ≤
       c * ((delimit (evalPrefix D)).length + (ℓ + 1) + 1) ^ c :=
     hc ((delimit (evalPrefix D)).length + (ℓ + 1))
-  have hulen : (delimit (evalPrefix D)).length ≤ 248 * (ℓ + S + 2) ^ 2 + 1 := by
-    rw [length_delimit]
-    omega
+  have hulen : (delimit (evalPrefix D)).length ≤ 248 * (ℓ + S + 2) ^ 2 + 1 := by enc_len
   have hQ : ℓ + S + 2 ≤ (ℓ + S + 2) ^ 2 := Nat.le_self_pow (by norm_num) _
   have hQ1 : 1 ≤ (ℓ + S + 2) ^ 2 := Nat.one_le_pow _ _ (by omega)
   have hm : (delimit (evalPrefix D)).length + (ℓ + 1) + 1 ≤ 250 * (ℓ + S + 2) ^ 2 := by omega

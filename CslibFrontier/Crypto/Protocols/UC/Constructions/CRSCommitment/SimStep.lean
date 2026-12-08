@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level steps of the simulator of the dual-mode DDH commitment
@@ -197,7 +194,7 @@ private theorem low_query_bind {α γ : Type} {enc : α ↪ List Bool} {lim : α
     IsOraclePPTOn.finite_cases (tagEncoding := fcomIdealNetPort.reply) (tag := Prod.snd)
       (branch := fun r (pair : α × IdealR) =>
         ProbOracleComp.lowerWith idealI (lim pair.1) (k pair.1 r))
-      (by polytime) (fun r => (hk r).lowered.preprocess (prepare := Prod.fst) (by polytime))
+      (by realize_ppt) (fun r => (hk r).lowered.preprocess (prepare := Prod.fst) (by realize_ppt))
   exact ⟨(IsOraclePPTOn.bind_with
     (second := fun a b => ProbOracleComp.lowerWith idealI (lim a) (k a b))
     (fcomIdealNetPort.isOraclePPTOn_netCall hq hlim) hsecond).congr fun _ _ _ _ => by
@@ -638,7 +635,7 @@ theorem crsCommitSim_handle_isOraclePPTOn (F : PrimeOrderGroupFamily) {d : ℕ �
         simFrame F d x.1 (crsCommitRealNetPort.queryDecoder.decode x.2.1.2)
           (crsSimStateDecoder.decode x.2.2))
       (encHandlerCall (encPPTParam 2) (encFinite Unit) encBits) (encSimFrame F) := by
-    polytime [simFrame, encHandlerCall]
+    realize_ppt [simFrame, encHandlerCall]
   refine (((isOraclePPTOn_simBranch_simTag F).map
     (f := fun y : RealR × CRSSimState => (realReplyEnc y.1, encCRSSimState y.2))
     (ComputableInPolyTime.of_eq (encOut := encProd encBits encBits) fun _ => rfl)).preprocess
@@ -654,20 +651,7 @@ theorem crsCommitSim_init_isPPTOn (F : PrimeOrderGroupFamily) {d : ℕ → F.Des
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     IsPPTOn (encPPTParam 2) encBits
       (fun p => crsSimWordCodec.enc <$> (crsCommitSim F d p.secParam p.corrupted).init) := by
-  have hinit : IsPPTOn (encPPTParam 2) encCRSSimState
-      (fun p => (crsCommitSim F d p.secParam p.corrupted).init) := by
-    simp only [crsCommitSim, crsCommitSimWith]
-    refine IsPPTOn.ite ?_ ?_ ?_
-    · exact (ComputableInPolyTime.of_finite
-        fun C : Finset (Fin 2) => decide ((0 : Fin 2) ∈ C)).comp (by fun_prop)
-    · refine IsPPTOn.bind_with (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_)
-        (IsPPTOn.bind_with (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_)
-          (IsPPTOn.bind_with (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_)
-            (ComputableInPolyTime.isPPTOn ?_))) <;> fun_prop
-    · refine IsPPTOn.bind_with (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_)
-        (IsPPTOn.bind_with (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_)
-          (ComputableInPolyTime.isPPTOn ?_)) <;> fun_prop
-  exact hinit.map (ComputableInPolyTime.of_eq fun _ => rfl)
+  realize_ppt [crsCommitSim, crsCommitSimWith, crsSimWordCodec]
 
 end
 

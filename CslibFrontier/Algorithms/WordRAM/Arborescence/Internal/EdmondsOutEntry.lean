@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Out-arborescence transpose loader and `edmondsOutProg` entry (internal)
@@ -33,6 +34,7 @@ attribute [local client_simps] StateTransitionSpec.clientState
   StateTransitionSpec.runClient_pure'
   runClient_read runClient_write runClient_allocDirty runClient_ite
   prog_clientState_ite
+attribute [local wram_arith] wsSize curAdjBase curCostBase
 
 private structure TransposeRowArgs where
   n : ℕ
@@ -132,7 +134,7 @@ private theorem fillTransposeRowProg_spec {w n ws : ℕ} (uFin : Fin n)
         sr'.mem (curAdjBase ws n + uFin.val * n + col.val) = (if adj col uFin then 1 else 0) ∧
         sr'.mem (curCostBase ws n + uFin.val * n + col.val) = Signed.encode (cost col uFin)) := by
   let ra : TransposeRowArgs := ⟨n, uFin.val, ws⟩
-  have h1 : Fits w 1 := hws.of_le (by dsimp only [wsSize]; omega)
+  have h1 : Fits w 1 := hws.of_le (by wram_omega)
   have hu_lt := uFin.isLt
   have hrow := iterate_spec transposeRowStep TransposeRowStepSafe w ra 4 n
     (fun col idxR sr =>
@@ -159,12 +161,12 @@ private theorem fillTransposeRowProg_spec {w n ws : ℕ} (uFin : Fin n)
       · unfold transposeRowStep
         dsimp only [ra]
         valid_prog
-        · simp only [wsSize] at hf hfr_r ⊢; omega
-        · simp only [wsSize] at hf hfr_r ⊢; omega
-        · simp only [wsSize, curAdjBase] at hf hfr_r ⊢; omega
+        · omega
+        · omega
+        · wram_omega
         · rw [ha_cu]
           split_ifs <;> first | exact h1 | exact fits_zero w
-        · simp only [wsSize, curCostBase] at hf hfr_r ⊢; omega
+        · wram_omega
         · exact hc_cu ▸ hfit_c colFin uFin
       · prog_cost [transposeRowStep, ra]
       · simp [transposeRowStep, ra, client_simps, hfr_r]
@@ -232,8 +234,7 @@ private theorem transposeProg_spec {w n ws : ℕ} (hpos : 0 < n)
           curCostBase ws n + m * n + n ≤ addr →
           ((Memory.spec 0).clientState s (fillTransposeRowProg ⟨n, m, ws⟩)).mem addr =
             s.mem addr :=
-        fun addr h => hrow.2.2.2.2.1 addr
-          (by dsimp only [uFin, curAdjBase, curCostBase] at h ⊢; omega)
+        fun addr h => hrow.2.2.2.2.1 addr (by wram_omega)
       refine ⟨by dsimp only [TransposeOuterStepSafe]; exact ⟨hws.of_le
           (by dsimp only [wsSize]; nlinarith), hrow.1⟩,
         ?_, ?_, ?_, ?_, ?_⟩
@@ -253,9 +254,8 @@ private theorem transposeProg_spec {w n ws : ℕ} (hpos : 0 < n)
         simp only [client_simps]
         exact hrow.2.2.2.2.1 addr
           (by have := Nat.mul_le_mul_right n (Nat.succ_le_of_lt hm)
-              dsimp only [uFin, curAdjBase, curCostBase] at haddr ⊢
               rw [Nat.succ_mul] at this
-              omega)
+              wram_omega)
       · unfold transposeOuterStep
         dsimp only
         have hrow_fr := hrow.2.2.2.1
@@ -264,11 +264,11 @@ private theorem transposeProg_spec {w n ws : ℕ} (hpos : 0 < n)
         refine ⟨trivial, hrow_fr.trans hfr, ?_, ?_, ?_⟩
         · intro x y
           have := List.mul_add_lt_sq x.isLt y.isLt
-          rw [hdisj _ (Or.inl (by dsimp only [curAdjBase]; omega))]
+          rw [hdisj _ (Or.inl (by wram_omega))]
           exact ha_s x y
         · intro x y
           have := List.mul_add_lt_sq x.isLt y.isLt
-          rw [hdisj _ (Or.inl (by dsimp only [curAdjBase]; omega))]
+          rw [hdisj _ (Or.inl (by wram_omega))]
           exact hc_s x y
         · intro u0 c0 hu0
           rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hu0) with hlt | heq
@@ -278,8 +278,7 @@ private theorem transposeProg_spec {w n ws : ℕ} (hpos : 0 < n)
               linarith [Nat.succ_mul u0.val n]
             have hm_mul : m * n + n ≤ n * n := by
               simpa [Nat.succ_mul] using Nat.mul_le_mul_right n hm
-            rw [hdisj _ (Or.inl (by dsimp only [curAdjBase]; omega)),
-              hdisj _ (Or.inr (Or.inl (by dsimp only [curAdjBase, curCostBase]; omega)))]
+            rw [hdisj _ (Or.inl (by wram_omega)), hdisj _ (Or.inr (Or.inl (by wram_omega)))]
             exact hdone_o u0 c0 hlt
           · have hu_eq : u0 = uFin := Fin.ext heq
             subst hu_eq

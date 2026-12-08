@@ -43,6 +43,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 import Mathlib.Data.Nat.Bits
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.Space
 import CslibFrontier.Tactic.WramOmega
@@ -1068,8 +1069,7 @@ private theorem natLtStep_inSpace :
       logspace
     exact (computableInLogSpace_bitsGetElem?.comp hlog).inSpace_context ⟨2, fun p => by
       have ho := length_encOption_encBool_le ((encNat (f p.snd))[p.fst.fst]?)
-      simp only [Function.comp_apply, length_encProd, encBool_apply, List.length_singleton]
-      omega⟩
+      enc_len [Function.comp_apply]⟩
   have hba := hbit (ComputableInLogSpace.fst encNat encNat)
   have hbb := hbit (ComputableInLogSpace.snd encNat encNat)
   space [natLtStep]
@@ -1113,16 +1113,9 @@ private theorem computableInLogSpace_natLt :
       have h2 : p.snd.bits[steps p]? = none := List.getElem?_eq_none (le_max_right _ _)
       simp [h1, h2])
     (fun p j hj => by
-      have hj_le : j ≤ (encProd encNat encNat p).length := by
-        have hlen := length_encProd (enc₁ := encNat) (enc₂ := encNat) p
-        dsimp only [steps] at hj
-        simp only [encNat_apply] at hlen
-        omega
+      have hj_le : j ≤ (encProd encNat encNat p).length := by enc_len [steps, encNat_apply] at hj ⊢
       have hnat := length_encNat_le_log2 hj_le
-      dsimp only [traj]
-      rw [length_encProd (enc₁ := encNat) (enc₂ := encBool)]
-      simp only [encBool_apply, List.length_singleton]
-      omega)
+      enc_len [traj] at hnat ⊢)
   have hres : ComputableInSpace (fun p : ℕ × ℕ => (traj p (steps p)).snd)
       (encProd encNat encNat) encBool (fun p => Nat.log2 (encProd encNat encNat p).length) :=
     (snd' hloop).weaken ⟨10, fun p => by dsimp only; omega⟩
@@ -1161,7 +1154,7 @@ private theorem computableInLogSpace_listGetElem?_nat {β : Type} (enc : β ↪ 
         induction p.fst with
         | nil => simp
         | cons a l ih =>
-          simp only [List.length_cons, encList_cons, List.length_append, length_delimit]; omega
+          enc_len
       have hp := length_le_encProd_left (encList enc) encNat p
       split_ifs
       · simp; omega
@@ -2148,10 +2141,7 @@ private theorem msfWeightLeStep_inSpace :
       ⟨2, fun p => by
         dsimp only
         have ho := length_encOption_encBool_le ((encNat p.snd.weightBound)[p.fst.fst.fst]?)
-        dsimp only [encMSFReg]
-        rw [length_encProd (enc₁ := encProd encNat encNat) (enc₂ := encBool)]
-        simp only [Function.comp_apply, encBool_apply, List.length_singleton]
-        omega⟩
+        enc_len [encMSFReg, Function.comp_apply]⟩
   have hbBit := budget_finite (encC := encBool) (fun o : Option Bool => o.getD false) hbOpt
   space [msfWeightLeStep]
 
@@ -2288,11 +2278,7 @@ private theorem computableInLogSpace_msfWeightLe :
         have h3 := encWeightedGraphWeightBound_edges_length_le inst
         omega
       have hsz_c := length_encNat_le_log2 hc_le
-      dsimp only [traj, encMSFReg]
-      rw [length_encProd (enc₁ := encProd encNat encNat) (enc₂ := encBool),
-        length_encProd (enc₁ := encNat) (enc₂ := encNat)]
-      simp only [encBool_apply, List.length_singleton]
-      omega)
+      enc_len [traj, encMSFReg])
   have hres : ComputableInSpace (fun inst => (traj inst (steps inst)).snd)
       encWeightedGraphWeightBound encBool
       (fun inst => Nat.log2 (encWeightedGraphWeightBound inst).length) :=
@@ -4913,9 +4899,7 @@ private theorem svStepIn_projs :
         WriterSpec.encStepIn encNat (fun p => wBudget p.fst) := by
   have hin : (fun p => (WriterSpec.encStepIn p).length) ≼ fun p => wBudget p.fst :=
     .of_le_linear 2 0 fun p => by
-      rw [length_encProd, encBool_apply, List.length_singleton]
-      dsimp only [wBudget]
-      omega
+      enc_len [wBudget]
   have hs := (ComputableInSpace.fst encNat3 encBool).weaken hin
   exact ⟨ComputableInSpace.fst' (ComputableInSpace.snd' hs),
     ComputableInSpace.snd' (ComputableInSpace.snd' hs)⟩

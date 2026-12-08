@@ -84,23 +84,6 @@ with respect to the `ℓ²` (C*-algebra) matrix operator norm. -/
 @[expose] noncomputable def bilinOpNorm (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ) : ℝ :=
   ⨆ (X : {X : Matrix m m ℂ // ‖X‖ ≤ 1}) (Y : {Y : Matrix n n ℂ // ‖Y‖ ≤ 1}), ‖B X.val Y.val‖
 
-private theorem norm_entry_le_l2_opNorm {p : Type*} [Fintype p] [DecidableEq p]
-    (X : Matrix p p ℂ) (i j : p) : ‖X i j‖ ≤ ‖X‖ := by
-  have h := norm_inner_le_norm (𝕜 := ℂ)
-    (EuclideanSpace.single i (1 : ℂ) : EuclideanSpace ℂ p)
-    (Matrix.toEuclideanCLM (𝕜 := ℂ) X (EuclideanSpace.single j (1 : ℂ)))
-  have h1 : ‖(EuclideanSpace.single i (1 : ℂ) : EuclideanSpace ℂ p)‖ = 1 := by
-    simp [PiLp.norm_single]
-  have h2 : ‖Matrix.toEuclideanCLM (𝕜 := ℂ) X (EuclideanSpace.single j (1 : ℂ))‖ ≤ ‖X‖ := by
-    have hop := (Matrix.toEuclideanCLM (𝕜 := ℂ) X).le_opNorm (EuclideanSpace.single j (1 : ℂ))
-    simpa [PiLp.norm_single, Matrix.l2_opNorm_toEuclideanCLM] using hop
-  have hinn : inner ℂ (EuclideanSpace.single i (1 : ℂ) : EuclideanSpace ℂ p)
-      (Matrix.toEuclideanCLM (𝕜 := ℂ) X (EuclideanSpace.single j (1 : ℂ))) = X i j := by
-    rw [EuclideanSpace.inner_single_left]
-    simp [Matrix.ofLp_toEuclideanCLM, Matrix.mulVec, dotProduct]
-  rw [hinn, h1, one_mul] at h
-  exact h.trans h2
-
 private theorem norm_bilin_le_sum_basis (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
     (X : Matrix m m ℂ) (Y : Matrix n n ℂ) :
     ‖B X Y‖ ≤ (∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
@@ -133,8 +116,8 @@ private theorem norm_bilin_le_sum_basis (B : Matrix m m ℂ →ₗ[ℂ] Matrix n
         refine sum_le_sum fun i _ => sum_le_sum fun j _ => sum_le_sum fun k _ =>
           sum_le_sum fun l _ => ?_
         gcongr
-        · exact norm_entry_le_l2_opNorm X i j
-        · exact norm_entry_le_l2_opNorm Y k l
+        · exact Matrix.norm_apply_le_l2_opNorm X i j
+        · exact Matrix.norm_apply_le_l2_opNorm Y k l
     _ = (∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
           ‖B (Matrix.single i j 1) (Matrix.single k l 1)‖) * ‖X‖ * ‖Y‖ := by
         simp only [sum_mul]
@@ -216,89 +199,26 @@ section SpectralClamp
 
 variable {m : Type*} [Fintype m] [DecidableEq m]
 
-private theorem cfc_eq_conj_diagonal {H : Matrix m m ℂ} (hH : H.IsHermitian) (f : ℝ → ℝ) :
-    cfc f H = (hH.eigenvectorUnitary : Matrix m m ℂ) *
-      Matrix.diagonal (fun i => (f (hH.eigenvalues i) : ℂ)) *
-      (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ := by
-  rw [hH.cfc_eq f]
-  simp only [Matrix.IsHermitian.cfc, Unitary.conjStarAlgAut_apply, Function.comp_def,
-    Matrix.star_eq_conjTranspose]
-  rfl
-
 private theorem cfc_le_cfc_of_eigenvalues_le {f g : ℝ → ℝ} {H : Matrix m m ℂ} (hH : H.IsHermitian)
     (hfg : ∀ i : m, f (hH.eigenvalues i) ≤ g (hH.eigenvalues i)) :
-    cfc f H ≤ cfc g H := by
-  rw [Matrix.le_iff, cfc_eq_conj_diagonal hH f, cfc_eq_conj_diagonal hH g, ← sub_mul, ← mul_sub]
-  have hdiag : (Matrix.diagonal (fun i => (g (hH.eigenvalues i) : ℂ)) -
-      Matrix.diagonal (fun i => (f (hH.eigenvalues i) : ℂ))).PosSemidef := by
-    rw [show Matrix.diagonal (fun i => (g (hH.eigenvalues i) : ℂ)) -
-        Matrix.diagonal (fun i => (f (hH.eigenvalues i) : ℂ)) =
-        Matrix.diagonal (fun i => ((g (hH.eigenvalues i) - f (hH.eigenvalues i) : ℝ) : ℂ)) by
-      ext i j
-      by_cases hij : i = j
-      · subst hij
-        simp
-      · simp [Matrix.diagonal_apply_ne _ hij]]
-    rw [Matrix.posSemidef_diagonal_iff]
-    intro i
-    exact Complex.zero_le_real.mpr (sub_nonneg.mpr (hfg i))
-  exact hdiag.mul_mul_conjTranspose_same _
-
-private theorem l2_opNorm_unitary_le_one {U : Matrix m m ℂ} (hU : U ∈ unitaryGroup m ℂ) :
-    ‖U‖ ≤ 1 := by
-  have hsq : ‖U‖ * ‖U‖ = ‖Uᴴ * U‖ := (Matrix.l2_opNorm_conjTranspose_mul_self U).symm
-  have h1 : Uᴴ * U = 1 := (Matrix.mem_unitaryGroup_iff').mp hU
-  rw [h1] at hsq
-  have hone : ‖(1 : Matrix m m ℂ)‖ ≤ 1 := by
-    by_cases hne : Nonempty m
-    · exact le_of_eq (norm_one (α := Matrix m m ℂ))
-    · have : IsEmpty m := not_nonempty_iff.mp hne
-      have h0 : (1 : Matrix m m ℂ) = 0 := Subsingleton.elim _ _
-      simp [h0]
-  nlinarith [norm_nonneg U]
+    cfc f H ≤ cfc g H :=
+  (cfc_le_iff f g H (ha := hH.isSelfAdjoint)
+    (hf := by rw [continuousOn_iff_continuous_domRestrict]; fun_prop)
+    (hg := by rw [continuousOn_iff_continuous_domRestrict]; fun_prop)).mpr fun x hx => by
+    obtain ⟨i, rfl⟩ := hH.spectrum_real_eq_range_eigenvalues ▸ hx
+    exact hfg i
 
 private theorem norm_cfc_le_of_eigenvalues {f : ℝ → ℝ} {C : ℝ} (hC : 0 ≤ C) {H : Matrix m m ℂ}
     (hH : H.IsHermitian) (hf : ∀ i : m, |f (hH.eigenvalues i)| ≤ C) :
-    ‖cfc f H‖ ≤ C := by
-  rw [cfc_eq_conj_diagonal hH f]
-  have hU1 : ‖(hH.eigenvectorUnitary : Matrix m m ℂ)‖ ≤ 1 :=
-    l2_opNorm_unitary_le_one hH.eigenvectorUnitary.property
-  have hU2 : ‖(hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ‖ ≤ 1 := by
-    rw [Matrix.l2_opNorm_conjTranspose]
-    exact hU1
-  have hD : ‖(diagonal (fun i => (f (hH.eigenvalues i) : ℂ)) : Matrix m m ℂ)‖ ≤ C := by
-    rw [Matrix.l2_opNorm_diagonal, pi_norm_le_iff_of_nonneg hC]
-    intro i
-    rw [Complex.norm_real, Real.norm_eq_abs]
-    exact hf i
-  calc ‖(hH.eigenvectorUnitary : Matrix m m ℂ) *
-          diagonal (fun i => (f (hH.eigenvalues i) : ℂ)) *
-          (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ‖
-      ≤ ‖(hH.eigenvectorUnitary : Matrix m m ℂ) *
-          diagonal (fun i => (f (hH.eigenvalues i) : ℂ))‖ *
-          ‖(hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ‖ := Matrix.l2_opNorm_mul _ _
-    _ ≤ (‖(hH.eigenvectorUnitary : Matrix m m ℂ)‖ *
-          ‖(diagonal (fun i => (f (hH.eigenvalues i) : ℂ)) : Matrix m m ℂ)‖) *
-          ‖(hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ‖ := by
-        gcongr
-        exact Matrix.l2_opNorm_mul _ _
-    _ ≤ (1 * C) * 1 := by gcongr
-    _ = C := by ring
+    ‖cfc f H‖ ≤ C :=
+  norm_cfc_le hC fun x hx => by
+    obtain ⟨i, rfl⟩ := hH.spectrum_real_eq_range_eigenvalues ▸ hx
+    simpa only [Real.norm_eq_abs] using hf i
 
 /-- Every eigenvalue of a Hermitian matrix has absolute value at most its `ℓ²` operator norm. -/
 theorem abs_eigenvalues_le_opNorm {H : Matrix m m ℂ} (hH : H.IsHermitian) (i : m) :
-    |hH.eigenvalues i| ≤ ‖H‖ := by
-  have hv : H *ᵥ (hH.eigenvectorBasis i).ofLp =
-      (hH.eigenvalues i : ℂ) • (hH.eigenvectorBasis i).ofLp := by
-    simpa using hH.mulVec_eigenvectorBasis i
-  have hnorm_v : ‖hH.eigenvectorBasis i‖ = 1 := hH.eigenvectorBasis.orthonormal.1 i
-  have hop := Matrix.l2_opNorm_mulVec H (hH.eigenvectorBasis i)
-  have hlhs : ‖(EuclideanSpace.equiv m ℂ).symm (H *ᵥ (hH.eigenvectorBasis i).ofLp)‖ =
-      |hH.eigenvalues i| := by
-    rw [hv]
-    change ‖(hH.eigenvalues i : ℂ) • hH.eigenvectorBasis i‖ = |hH.eigenvalues i|
-    rw [norm_smul, hnorm_v, mul_one, Complex.norm_real, Real.norm_eq_abs]
-  rwa [hlhs, hnorm_v, mul_one] at hop
+    |hH.eigenvalues i| ≤ ‖H‖ :=
+  Real.norm_eq_abs _ ▸ spectrum.norm_le_norm_of_mem (hH.eigenvalues_mem_spectrum_real i)
 
 /-- For a Hermitian matrix `H`, `‖H‖² ≤ Re Tr(H²)`. -/
 theorem norm_sq_le_trace_sq_herm {H : Matrix m m ℂ} (hH : H.IsHermitian) :
@@ -306,10 +226,10 @@ theorem norm_sq_le_trace_sq_herm {H : Matrix m m ℂ} (hH : H.IsHermitian) :
   have htr : (H * H).trace.re = ∑ j : m, hH.eigenvalues j ^ 2 := by
     have hsq : H * H = cfc (fun t : ℝ => t ^ 2) H := by
       rw [← sq, cfc_pow_id (R := ℝ) H 2 (ha := hH.isSelfAdjoint)]
-    rw [hsq, cfc_eq_conj_diagonal hH, Matrix.trace_mul_cycle, ← star_eq_conjTranspose,
-      Unitary.star_mul_self_of_mem hH.eigenvectorUnitary.property, Matrix.one_mul,
-      Matrix.trace_diagonal, Complex.re_sum]
-    simp only [Complex.ofReal_re]
+    rw [hsq, hH.cfc_eq, Matrix.IsHermitian.cfc, Unitary.conjStarAlgAut_apply,
+      Matrix.trace_mul_cycle, Unitary.star_mul_self_of_mem hH.eigenvectorUnitary.property,
+      Matrix.one_mul, Matrix.trace_diagonal, Complex.re_sum]
+    simp only [Function.comp_apply, RCLike.ofReal_eq_complex_ofReal, Complex.ofReal_re]
   have hnn : 0 ≤ (H * H).trace.re := by
     rw [htr]
     exact sum_nonneg fun _ _ => sq_nonneg _
@@ -327,75 +247,24 @@ theorem norm_sq_le_trace_sq_herm {H : Matrix m m ℂ} (hH : H.IsHermitian) :
 /-- For a Hermitian matrix `H` with `‖H‖ ≤ 1`, `H * H ≤ 1` in the Loewner order. -/
 theorem hermitian_sq_le_one_of_norm_le_one {H : Matrix m m ℂ} (hH : H.IsHermitian)
     (hnorm : ‖H‖ ≤ 1) : H * H ≤ 1 := by
-  rw [Matrix.le_iff, Matrix.posSemidef_iff_dotProduct_mulVec]
-  refine ⟨Matrix.isHermitian_one.sub (by
-    rw [Matrix.IsHermitian, conjTranspose_mul, hH.eq]), fun x => ?_⟩
-  let v : EuclideanSpace ℂ m := WithLp.toLp 2 x
-  have hop := Matrix.l2_opNorm_mulVec H v
-  have h1 : ‖(EuclideanSpace.equiv m ℂ).symm (H *ᵥ x)‖ ≤ ‖v‖ := by
-    calc ‖(EuclideanSpace.equiv m ℂ).symm (H *ᵥ x)‖ ≤ ‖H‖ * ‖v‖ := hop
-      _ ≤ 1 * ‖v‖ := mul_le_mul_of_nonneg_right hnorm (norm_nonneg v)
-      _ = ‖v‖ := one_mul _
-  have hsq : ‖(EuclideanSpace.equiv m ℂ).symm (H *ᵥ x)‖ ^ 2 ≤ ‖v‖ ^ 2 :=
-    pow_le_pow_left₀ (norm_nonneg _) h1 2
-  have hlhs : star x ⬝ᵥ ((1 - H * H) *ᵥ x) =
-      ((‖v‖ ^ 2 - ‖(EuclideanSpace.equiv m ℂ).symm (H *ᵥ x)‖ ^ 2 : ℝ) : ℂ) := by
-    rw [sub_mulVec, one_mulVec, dotProduct_sub]
-    have hx : star x ⬝ᵥ x = ((‖v‖ ^ 2 : ℝ) : ℂ) := by
-      have h := EuclideanSpace.inner_eq_star_dotProduct v v
-      rw [inner_self_eq_norm_sq_to_K, dotProduct_comm] at h
-      simpa [v] using h.symm
-    have hHx : star x ⬝ᵥ ((H * H) *ᵥ x) =
-        ((‖(EuclideanSpace.equiv m ℂ).symm (H *ᵥ x)‖ ^ 2 : ℝ) : ℂ) := by
-      have h := EuclideanSpace.inner_eq_star_dotProduct
-        ((EuclideanSpace.equiv m ℂ).symm (H *ᵥ x)) ((EuclideanSpace.equiv m ℂ).symm (H *ᵥ x))
-      rw [inner_self_eq_norm_sq_to_K, dotProduct_comm] at h
-      have h2 : star (H *ᵥ x) ⬝ᵥ (H *ᵥ x) = star x ⬝ᵥ ((H * H) *ᵥ x) := by
-        rw [star_mulVec, ← dotProduct_mulVec, mulVec_mulVec, hH.eq]
-      rw [← h2]
-      simpa using h.symm
-    rw [hx, hHx, Complex.ofReal_sub]
-  rw [hlhs]
-  exact Complex.zero_le_real.mpr (sub_nonneg.mpr hsq)
+  rw [← sq, ← cfc_pow_id (R := ℝ) H 2 (ha := hH.isSelfAdjoint)]
+  refine cfc_le_one _ H fun x hx => ?_
+  obtain ⟨i, rfl⟩ := hH.spectrum_real_eq_range_eigenvalues ▸ hx
+  have hi : |hH.eigenvalues i| ≤ 1 := (abs_eigenvalues_le_opNorm hH i).trans hnorm
+  nlinarith [sq_abs (hH.eigenvalues i), abs_nonneg (hH.eigenvalues i)]
 
 /-- For positive semidefinite `S ≤ 1`, `S * S ≤ S`. -/
 private theorem posSemidef_sq_le_self {S : Matrix m m ℂ} (hS0 : S.PosSemidef) (hS1 : S ≤ 1) :
     S * S ≤ S := by
   have hH : S.IsHermitian := hS0.isHermitian
-  have hle1 : ∀ i : m, hH.eigenvalues i ≤ 1 := by
-    intro i
-    have h1sub : (1 - S).PosSemidef := Matrix.le_iff.mp hS1
-    have hU := h1sub.mul_mul_conjTranspose_same (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ
-    have h1 : (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ *
-        (hH.eigenvectorUnitary : Matrix m m ℂ) = 1 :=
-      Unitary.star_mul_self_of_mem hH.eigenvectorUnitary.property
-    have hdiag : (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ * (1 - S) *
-        ((hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ)ᴴ =
-        diagonal (fun j => ((1 - hH.eigenvalues j : ℝ) : ℂ)) := by
-      rw [conjTranspose_conjTranspose, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, h1]
-      have hS : (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ * S *
-          (hH.eigenvectorUnitary : Matrix m m ℂ) =
-          diagonal (fun j => (hH.eigenvalues j : ℂ)) := by
-        have hS_spec : S = (hH.eigenvectorUnitary : Matrix m m ℂ) *
-            diagonal (fun j => (hH.eigenvalues j : ℂ)) *
-            (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ :=
-          (cfc_id ℝ S (ha := hH.isSelfAdjoint)).symm.trans (cfc_eq_conj_diagonal hH id)
-        conv_lhs => enter [1, 2]; rw [hS_spec]
-        simp only [← Matrix.mul_assoc, h1, Matrix.one_mul]
-        rw [Matrix.mul_assoc, h1, Matrix.mul_one]
-      rw [hS]
-      ext a b
-      by_cases hab : a = b
-      · subst hab
-        simp
-      · simp [Matrix.one_apply_ne hab, Matrix.diagonal_apply_ne _ hab]
-    rw [hdiag, Matrix.posSemidef_diagonal_iff] at hU
-    linarith [Complex.zero_le_real.mp (hU i)]
+  have hle1 : ∀ x ∈ spectrum ℝ S, x ≤ 1 :=
+    (le_algebraMap_iff_spectrum_le (a := S) (r := (1 : ℝ)) (ha := hH.isSelfAdjoint)).mp
+      (by simpa using hS1)
   rw [← sq, ← cfc_pow_id (R := ℝ) S 2 (ha := hH.isSelfAdjoint)]
   conv_rhs => rw [← cfc_id ℝ S (ha := hH.isSelfAdjoint)]
   exact cfc_le_cfc_of_eigenvalues_le hH fun i => by
     have h0 : 0 ≤ hH.eigenvalues i := hS0.eigenvalues_nonneg i
-    have h1 : hH.eigenvalues i ≤ 1 := hle1 i
+    have h1 : hH.eigenvalues i ≤ 1 := hle1 _ (hH.eigenvalues_mem_spectrum_real i)
     dsimp only [id]
     nlinarith
 

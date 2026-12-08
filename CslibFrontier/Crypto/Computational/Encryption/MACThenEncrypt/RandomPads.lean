@@ -17,7 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -470,12 +470,6 @@ theorem eval_ciGame_macThenEncrypt_prfCipher_le_freshPads
 
 /-! ## Efficiency of `B_prf` -/
 
-private theorem computableInPolyTime_mtePlaintextValid (M : MACScheme) :
-    ComputableInPolyTime
-      (fun a : ℕ × List Bool × List Bool => mtePlaintextValid M a.1 a.2.1 a.2.2)
-      (encProd encUnary (encProd encBits encBits)) encBool := by
-  polytime [mtePlaintextValid]
-
 private theorem isOraclePPTOn_mteCIToPrfHandler (M : MACScheme) (ptLen : ℕ → ℕ)
     (hptLenPoly : ComputableInPolyTime ptLen encUnary encUnary) :
     IsOraclePPTOn
@@ -487,22 +481,6 @@ private theorem isOraclePPTOn_mteCIToPrfHandler (M : MACScheme) (ptLen : ℕ →
           p.2.2) := by
   have hparam := GeneratorReindex.isPolyTime_parameter hptLenPoly .id'
   ppt [mteCIToPrfHandler]
-
-private theorem isOraclePPTOn_mteCIToPrfPost (M : MACScheme) (ptLen : ℕ → ℕ)
-    (hptLenPoly : ComputableInPolyTime ptLen encUnary encUnary) :
-    IsOraclePPTOn (Operation := Unit)
-      (encProd (encProd (encProd encUnary encBits) encBits) (encProd encBits (encList encBits)))
-      encBool
-      (fun q : ((ℕ × List Bool) × List Bool) × (List Bool × List (List Bool)) =>
-        if !q.2.2.contains q.2.1 && q.2.1.length == 2 * q.1.1.1 then do
-          let pad ← List.take q.1.1.1 <$> ProbOracleComp.query ((), q.2.1.take q.1.1.1)
-          pure (mtePlaintextValid M (GeneratorReindex.parameter ptLen q.1.1.1) q.1.2
-            (List.zipWith xor pad (q.2.1.drop q.1.1.1)))
-        else
-          pure false) := by
-  have hparam := GeneratorReindex.isPolyTime_parameter hptLenPoly .id'
-  have hvalid := computableInPolyTime_mtePlaintextValid M
-  ppt
 
 /-- An efficiency certificate for the reduction of step (9.13) of the proof of [BonehShoup2023],
 Theorem 9.3 (one PRF block, messages of exactly `n` bits; #640), not a security statement:
@@ -538,12 +516,9 @@ theorem isOraclePPT_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ
           List.length_zipWith, List.length_take, hrLen]
         lia
     · exact ⟨trivial, by simp, Nat.le_add_right _ _⟩
-  unfold mteCIToPrfDistinguisher
-  exact (IsOraclePPTOn.cond (by polytime)
-    ((M.keyGen_ppt.preprocess
-        (hparam.comp (ComputableInPolyTime.fst encUnary encBits))).isOraclePPTOn.bind_with
-      (hrun.bind_with (isOraclePPTOn_mteCIToPrfPost M ptLen hptLenPoly)))
-    (ComputableInPolyTime.const false).isOraclePPTOn).isOraclePPT
+  have hprod : ComputableInPolyTime (fun p : List Bool × List Bool => encProd encBits encBits p)
+      (encProd encBits encBits) encBits := ComputableInPolyTime.id'.encoding_comp
+  realize_ppt [mteCIToPrfDistinguisher, mtePlaintextValid]
 
 /-- **`mteCIToPrfDistinguisher` shifts query budgets by at most `1` (`q → q + 1`):** each oracle
 query inside `adv` triggers at most one PRF query via `mteCIToPrfHandler`, plus at most one

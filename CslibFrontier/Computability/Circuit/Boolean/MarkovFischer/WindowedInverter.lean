@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Circuit.ReplicationDepth
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -2169,9 +2170,7 @@ private theorem bundle_inv_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂
       have hi1 : (⟨1 + ℓ * 2 ^ p + (b * 2 ^ ℓ + k.val), by omega⟩ :
           Fin (1 + p * 2 ^ p + 2 ^ p)) =
           Fin.castAdd (2 ^ p) (Fin.natAdd 1 ⟨ℓ * 2 ^ p + (b * 2 ^ ℓ + k.val), hltp⟩) := by
-        apply Fin.ext
-        simp only [Fin.val_castAdd, Fin.val_natAdd]
-        omega
+        fin_index
       have h2 : (⟨2 + (ℓ * 2 ^ p + (b * 2 ^ ℓ + k.val)), by rw [Nat.succ_mul]; omega⟩ :
           Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
           Fin.castAdd (1 + (w - 1)) (Fin.natAdd 2 ⟨ℓ * 2 ^ p + (b * 2 ^ ℓ + k.val), by
@@ -2337,9 +2336,7 @@ theorem windowedInverterBundle_spec {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (h
     have h3 : (⟨2 + p * 2 ^ p + i.val, by omega⟩ :
         Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
         Fin.castAdd (1 + (w - 1)) (Fin.natAdd 2 ⟨p * 2 ^ p + i.val, hi2⟩) := by
-      apply Fin.ext
-      simp only [Fin.val_castAdd, Fin.val_natAdd]
-      omega
+      fin_index
     rw [h1, Function.comp_apply, Fin.addCases_right, Fin.append_right, Function.comp_apply,
       Fin.addCases_right, h3, Fin.append_left, Function.comp_id, Fin.append_right]
     exact hsRoot i

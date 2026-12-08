@@ -4108,6 +4108,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotM
 public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Select
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandMeaning
+public import CslibFrontier.Foundations.Analysis.ODE.CommonDrive
 public import CslibFrontier.Crypto.Computational.OneWay.Repeated
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Random
 public import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
@@ -6767,6 +6768,7 @@ public import CslibFrontier.Crypto.Protocols.ThresholdPRF
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import CslibFrontier.GameTheory.Strategic.PricingGame
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedPermutation
+public import CslibFrontier.Probability.DitherMixture
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeUnaryPrimitives
 public import CslibFrontier.Crypto.Protocols.BlindSchnorr
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.FactorPigeonhole
@@ -10980,6 +10982,7 @@ public import CslibFrontier.Probability.MarkovChain.Mixing
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Cells
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 public import CslibFrontier.Foundations.Probability.EfronStein
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
 public import CslibFrontier.Crypto.Computational.AuxiliaryInput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearitySoundness
@@ -11636,6 +11639,7 @@ public import CslibFrontier.Algorithms.WordRAM.Hungarian.Instance
 public import CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessFlattening
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.SheraliAdams
 public import CslibFrontier.Computability.CostedIR.Widths
+public import CslibFrontier.Probability.Divergence.HellingerDensity
 public import CslibFrontier.Logics.SecondOrder.Horn.BoundedTreewidth
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Evaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween

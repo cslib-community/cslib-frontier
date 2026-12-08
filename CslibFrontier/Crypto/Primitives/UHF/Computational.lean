@@ -13,11 +13,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Computational universal hashing
@@ -303,20 +303,14 @@ theorem IsComputationalUHF.isMultiQueryUHF {encD : D ↪ List Bool} {encM : M �
   obtain ⟨cs, ds, hs⟩ := hsetup.length_le
   obtain ⟨ca, da, ha⟩ := hA.length_le
   let Q (n : ℕ) := ca * (2 * n + 2 + cs * (n + 1) ^ ds) ^ da
-  have hQ : PolynomiallyBounded (fun n => Q n ^ 2) := by
-    dsimp only [Q]; fun_prop
-  refine negligible_of_le ((hH.negligible_succProbability _
-    (isPPTOn_collisionPairReduction hA fallback)).polynomiallyBounded_mul hQ) fun n => ?_
-  have hlen (d : D) (hd : d ∈ (ProbComp.eval (setup n)).support)
-      (ms : List M) (hms : ms ∈ (ProbComp.eval (A (n, d))).support) : ms.length ≤ Q n := by
-    have hsetupLen := hs n d hd
-    have houtputLen := ha (n, d) ms hms
-    simp only [length_encProd, encUnary_apply, List.length_replicate] at hsetupLen houtputLen
-    exact (length_le_length_encList _ _).trans (houtputLen.trans
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)))
-  refine (succProbability_multiQueryGame_le_collisionPairReduction setup valid H
-    fallback A n hlen).trans (mul_le_mul_left ?_ _)
-  rw [Nat.cast_pow]
-  exact div_le_self zero_le (by norm_num)
+  have _ := hH.negligible_succProbability _ (isPPTOn_collisionPairReduction hA fallback)
+  negligible using fun n =>
+    succProbability_multiQueryGame_le_collisionPairReduction setup valid H fallback A n (Q := Q n)
+      fun d hd ms hms => by
+        have hsetupLen := hs n d hd
+        have houtputLen := ha (n, d) ms hms
+        simp only [length_encProd, encUnary_apply, List.length_replicate] at hsetupLen houtputLen
+        exact (length_le_length_encList _ _).trans (houtputLen.trans
+          (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)))
 
 end Cslib.Crypto.UHF

@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.OuterReduction
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.RealGame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerBound
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerSwitch
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.OuterGames
@@ -158,29 +158,27 @@ theorem pmac0Word_indistinguishable
     (valid := fun n => pmac0TaggedWordValid (p n) (ℓ n) (width n)) hp hℓ hwidth hdigest
     (computableInPolyTime_pmac0TaggedWordValid hp hℓ hwidth) hDigestTest
   have hOuterTest := isOraclePPT_pmac0OuterReduction hp hℓ hwidth hdigest hout hA
-  have hInnerError := Negligible.polynomiallyBounded_div
-    (hQpoly.mul hℓ.polynomiallyBounded).choose_two hPrimeSize
-  have hOuterError := Negligible.polynomiallyBounded_div hQpoly.choose_two hDigestSize
-  have hReductionAdv := (hInnerPRF.secure _ hInnerTest).add (hOuterPRF.secure _ hOuterTest)
-  have hAdv := ((hReductionAdv.add hInnerError).add negligible_inv_two_pow).add hOuterError
-  apply negligible_of_le hAdv
-  intro n
-  have : Fact (p n).Prime := ⟨hprime n⟩
-  have hpNe : (p n : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (hprime n).ne_zero
-  have hdNe : (Fintype.card (BitString (digestWidth n)) : ℝ≥0) ≠ 0 :=
-    Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hBound := advantage_pmac0RealWordGame_le (p := p) (ℓ := ℓ) (width := width)
-    (digestWidth := digestWidth) (outWidth := outWidth) inner outer A n (Q n)
-    (fun key query hk hlen hres => by
-      simpa only [hk] using (hInnerPRF.length_eq key query
-        (by simp [pmac0ResidueWordValid, hk, hlen, hres])).ge) (hfit n) (hQ n []).1
-  have hInnerQueries := queriesSatisfy_pmac0MaskReduction_residue
-    (p := p) (ℓ := ℓ) (width := width) (digestWidth := digestWidth)
-    (pmac0DigestReduction p ℓ width digestWidth outWidth outer A) n [] (hfit n)
-  dsimp only at hBound
-  rw [advantage_prfGames_eq_on_pmac0Residues p width digestWidth inner _ n hInnerQueries] at hBound
-  apply ENNReal.coe_le_coe.mp
-  simpa [Pi.add_apply, ENNReal.coe_div hpNe, ENNReal.coe_div hdNe, one_div,
-    ENNReal.coe_inv (pow_ne_zero n (by norm_num : (2 : ℝ≥0) ≠ 0))] using hBound
+  have _ := hInnerPRF.secure _ hInnerTest
+  have _ := hOuterPRF.secure _ hOuterTest
+  have hle (n : ℕ) := by
+    have : Fact (p n).Prime := ⟨hprime n⟩
+    have hpNe : (p n : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (hprime n).ne_zero
+    have hdNe : (Fintype.card (BitString (digestWidth n)) : ℝ≥0) ≠ 0 :=
+      Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+    have hBound := advantage_pmac0RealWordGame_le (p := p) (ℓ := ℓ) (width := width)
+      (digestWidth := digestWidth) (outWidth := outWidth) inner outer A n (Q n)
+      (fun key query hk hlen hres => by
+        simpa only [hk] using (hInnerPRF.length_eq key query
+          (by simp [pmac0ResidueWordValid, hk, hlen, hres])).ge) (hfit n) (hQ n []).1
+    have hInnerQueries := queriesSatisfy_pmac0MaskReduction_residue
+      (p := p) (ℓ := ℓ) (width := width) (digestWidth := digestWidth)
+      (pmac0DigestReduction p ℓ width digestWidth outWidth outer A) n [] (hfit n)
+    simp only [advantage_prfGames_eq_on_pmac0Residues p width digestWidth inner _ n hInnerQueries,
+      one_div, ← ENNReal.coe_natCast, ← ENNReal.coe_ofNat, ← ENNReal.coe_pow,
+      ← ENNReal.coe_div hpNe, ← ENNReal.coe_div hdNe,
+      ← ENNReal.coe_inv (pow_ne_zero n (by norm_num : (2 : ℝ≥0) ≠ 0)),
+      ← ENNReal.coe_add, ENNReal.coe_le_coe] at hBound
+    exact hBound
+  negligible using hle
 
 end Cslib.Crypto.PRF

@@ -334,6 +334,33 @@ payoff `v(o) - p i` when the groups agree on `some (o, p)`, and `-P` on disagree
   | some (o, p) => v.val o - p i
   | none => -P
 
+private theorem replicatedGroupResult_of_none {M : Mechanism ι Ω} {V : ι → Set (Ω → ℝ)}
+    {group : ι → Bool} {g : Bool} {σ : ∀ i, ReplicatedAction V i}
+    (hno : ∀ j, group j = g → (σ j).tamper = none) :
+    replicatedGroupResult M V group g σ =
+      (M.outcome (fun j => (σ j).report.val), M.payment (fun j => (σ j).report.val)) := by
+  classical
+  unfold replicatedGroupResult
+  have h : ¬ ∃ j, group j = g ∧ (σ j).tamper.isSome := by
+    rintro ⟨j, hjg, hjt⟩
+    simp [hno j hjg] at hjt
+  simp only [h, ↓reduceDIte]
+
+open Classical in
+private theorem replicatedMechanism_outcome_eq {M : Mechanism ι Ω} {V : ι → Set (Ω → ℝ)}
+    {group : ι → Bool} (g : Bool) {σ : ∀ i, ReplicatedAction V i} {r₁ r₂ : Ω × (ι → ℝ)}
+    (h₁ : replicatedGroupResult M V group g σ = r₁)
+    (h₂ : replicatedGroupResult M V group (!g) σ = r₂) :
+    (replicatedMechanism M V group).outcome σ = if r₁ = r₂ then some r₁ else none := by
+  cases g
+  · simp only [replicatedMechanism, Bool.not_false] at h₁ h₂ ⊢
+    rw [h₁, h₂]
+  · simp only [replicatedMechanism, Bool.not_true] at h₁ h₂ ⊢
+    rw [h₁, h₂]
+    by_cases h : r₁ = r₂
+    · rw [ite_eq_left h.symm, ite_eq_left h, h]
+    · rw [ite_eq_right (Ne.symm h), ite_eq_right h]
+
 /-- **Ex-post Nash truthfulness of two-group replicated distributed mechanisms**
 ([FeigenbaumSchapiraShenker2007], §14.2.1, pp. 366–367): if `M` is DSIC and individually rational
 on valuation domains `V`, and `0 ≤ P` (so disagreement penalty `-P ≤ 0`), then faithful execution
@@ -348,57 +375,35 @@ theorem replicatedMechanism_isExPostNash [DecidableEq ι]
   let d := replicatedMechanism M V group
   let honest : ∀ j, ReplicatedAction V j := fun j => d.prescribed j (θ j)
   let σ := Function.update honest i σi'
-  have hgroup_honest : ∀ g : Bool, replicatedGroupResult M V group g honest =
-      (M.outcome (fun j => (θ j).val), M.payment (fun j => (θ j).val)) := by
-    intro g
-    unfold replicatedGroupResult
-    have hno : ¬ ∃ j, group j = g ∧ (honest j).tamper.isSome := by
-      rintro ⟨j, _, hj⟩
-      simp [honest, d, replicatedMechanism] at hj
-    simp only [hno, ↓reduceDIte]
-    rfl
-  have hout_honest : d.outcome honest =
-      some (M.outcome (fun j => (θ j).val), M.payment (fun j => (θ j).val)) := by
-    change (if replicatedGroupResult M V group false honest =
-        replicatedGroupResult M V group true honest
-      then some (replicatedGroupResult M V group false honest) else none) = _
-    rw [hgroup_honest false, hgroup_honest true, ite_eq_left rfl]
-  have hutil_honest : (d.toIncompleteInfoGame (enforcerUtility V P)).utility i (θ i) honest =
-      M.utility i (θ i).val (fun j => (θ j).val) := by
-    simp [DistributedMechanism.toIncompleteInfoGame, hout_honest, enforcerUtility,
-      Mechanism.utility]
-  have hother_no : ¬ ∃ j, group j = !group i ∧ (σ j).tamper.isSome := by
-    rintro ⟨j, hjg, hjt⟩
-    have hji : j ≠ i := fun h => by subst h; simp at hjg
-    simp [σ, Function.update_of_ne hji, honest, d, replicatedMechanism] at hjt
+  let b : ι → Ω → ℝ := fun j => (θ j).val
   let b' : ι → Ω → ℝ := fun j => (σ j).report.val
-  have hother_res : replicatedGroupResult M V group (!group i) σ =
-      (M.outcome b', M.payment b') := by
-    unfold replicatedGroupResult
-    simp only [hother_no, ↓reduceDIte]
-    rfl
-  rw [hutil_honest]
-  simp only [DistributedMechanism.toIncompleteInfoGame]
-  change enforcerUtility V P i (if replicatedGroupResult M V group false σ =
-      replicatedGroupResult M V group true σ
-    then some (replicatedGroupResult M V group false σ) else none) (θ i) ≤ _
-  split_ifs with heq
-  · have hpair : replicatedGroupResult M V group false σ = (M.outcome b', M.payment b') := by
-      cases hgi : group i
-      · rw [heq]
-        simpa [hgi] using hother_res
-      · simpa [hgi] using hother_res
-    rw [hpair]
-    simp only [enforcerUtility]
-    have hb'_mem : ∀ j, b' j ∈ V j := fun j => (σ j).report.property
-    have hupd : Function.update b' i (θ i).val = fun j => (θ j).val := by
+  have hgroup_honest (g : Bool) : replicatedGroupResult M V group g honest =
+      (M.outcome b, M.payment b) :=
+    replicatedGroupResult_of_none fun _ _ => rfl
+  have hout_honest : d.outcome honest = some (M.outcome b, M.payment b) := by
+    rw [replicatedMechanism_outcome_eq false (hgroup_honest false) (hgroup_honest true),
+      ite_eq_left rfl]
+  have hother_res : replicatedGroupResult M V group (!group i) σ = (M.outcome b', M.payment b') :=
+    replicatedGroupResult_of_none fun j hjg => by
+      have hji : j ≠ i := fun h => Bool.not_ne_self (group i) (h ▸ hjg).symm
+      simp [σ, Function.update_of_ne hji, honest, d, replicatedMechanism]
+  have hout_σ : d.outcome σ =
+      if (M.outcome b', M.payment b') = replicatedGroupResult M V group (group i) σ
+      then some (M.outcome b', M.payment b') else none := by
+    simpa [Bool.not_not] using replicatedMechanism_outcome_eq (!group i) hother_res rfl
+  change enforcerUtility V P i (d.outcome σ) (θ i) ≤
+    enforcerUtility V P i (d.outcome honest) (θ i)
+  rw [hout_honest, hout_σ]
+  split_ifs
+  · have hupd : Function.update b' i (θ i).val = b := by
       funext j
       rcases eq_or_ne j i with rfl | hji
-      · simp
-      · simp [b', σ, Function.update_of_ne hji, honest, d, replicatedMechanism]
-    simpa only [hupd, Mechanism.utility] using hDSIC i b' (θ i).val hb'_mem (θ i).property
-  · simp only [enforcerUtility]
-    have hir := hIR i (fun j => (θ j).val) (fun j => (θ j).property)
+      · simp [b]
+      · simp [b', b, σ, Function.update_of_ne hji, honest, d, replicatedMechanism]
+    simpa only [enforcerUtility, hupd, Mechanism.utility] using
+      hDSIC i b' (θ i).val (fun j => (σ j).report.property) (θ i).property
+  · have hir := hIR i b (fun j => (θ j).property)
+    simp only [enforcerUtility, Mechanism.utility] at hir ⊢
     linarith
 
 /-- **Distributed VCG via two-group replication** ([FeigenbaumSchapiraShenker2007], §14.2.1,
@@ -430,100 +435,64 @@ theorem not_replicatedMechanism_isDominantStrategy [DecidableEq ι]
     ¬ ((replicatedMechanism M V group).toIncompleteInfoGame
         (enforcerUtility V P)).IsDominantStrategy
         i₀ ((replicatedMechanism M V group).prescribed i₀) := by
-  classical
   intro hdom
-  have hne : j₀ ≠ i₀ := fun h => by subst h; simp at hgrp
+  have hne : j₀ ≠ i₀ := fun h => Bool.not_ne_self (group i₀) (h ▸ hgrp).symm
   let b : ι → Ω → ℝ := fun j => (θ j).val
   let p_bad : ι → ℝ := Function.update (fun _ => (0 : ℝ)) j₀ (M.payment b j₀ + 1)
-  have hpair_ne : (o₀, p_bad) ≠ (M.outcome b, M.payment b) := by
-    intro h
+  have hpair_ne : (o₀, p_bad) ≠ (M.outcome b, M.payment b) := fun h => by
     have hp := congrFun (Prod.mk.inj h).2 j₀
     simp [p_bad] at hp
   let σ_dev : ∀ j, ReplicatedAction V j := fun j =>
     if group j = group i₀ then
       if j = i₀ then ⟨θ j, some (o₀, p_bad)⟩ else ⟨θ j, none⟩
     else ⟨θ j, some (o₀, p_bad)⟩
-  have hdom_i := hdom (θ i₀) σ_dev
-  have hupd_eq : Function.update σ_dev i₀ ((replicatedMechanism M V group).prescribed i₀ (θ i₀)) =
-      fun j => if group j = group i₀ then ⟨θ j, none⟩ else ⟨θ j, some (o₀, p_bad)⟩ := by
-    funext j
+  let σ_hon : ∀ j, ReplicatedAction V j :=
+    Function.update σ_dev i₀ ((replicatedMechanism M V group).prescribed i₀ (θ i₀))
+  have hσ_hon (j : ι) : σ_hon j =
+      if group j = group i₀ then ⟨θ j, none⟩ else ⟨θ j, some (o₀, p_bad)⟩ := by
     rcases eq_or_ne j i₀ with rfl | hji
-    · simp [replicatedMechanism]
-    · simp [σ_dev, hji]
-  have hgroup_other : ∀ σ' : ∀ j, ReplicatedAction V j,
-      (∀ j, group j = !group i₀ → (σ' j).tamper = some (o₀, p_bad)) →
-      replicatedGroupResult M V group (!group i₀) σ' = (o₀, p_bad) := by
-    intro σ' hσ'
+    · simp [σ_hon, replicatedMechanism]
+    · simp [σ_hon, σ_dev, hji]
+  have htamper {g : Bool} {σ' : ∀ j, ReplicatedAction V j}
+      (hex : ∃ j, group j = g ∧ (σ' j).tamper = some (o₀, p_bad))
+      (hall : ∀ j, group j = g → (σ' j).tamper.isSome → (σ' j).tamper = some (o₀, p_bad)) :
+      replicatedGroupResult M V group g σ' = (o₀, p_bad) := by
     unfold replicatedGroupResult
-    have hex : ∃ j, group j = !group i₀ ∧ (σ' j).tamper.isSome :=
-      ⟨j₀, hgrp, by rw [hσ' j₀ hgrp]; rfl⟩
-    simp only [hex, ↓reduceDIte]
-    have hspec := hσ' hex.choose hex.choose_spec.1
-    generalize_proofs hp
+    have h : ∃ j, group j = g ∧ (σ' j).tamper.isSome := by
+      rcases hex with ⟨j, hjg, hjr⟩
+      exact ⟨j, hjg, by simp [hjr]⟩
+    simp only [h, ↓reduceDIte]
+    have hspec := hall h.choose h.choose_spec.1 h.choose_spec.2
+    generalize_proofs
     simp [hspec]
-  have hgroup_own_dev : replicatedGroupResult M V group (group i₀) σ_dev = (o₀, p_bad) := by
-    unfold replicatedGroupResult
-    have hex : ∃ j, group j = group i₀ ∧ (σ_dev j).tamper.isSome :=
-      ⟨i₀, rfl, by simp [σ_dev]⟩
-    simp only [hex, ↓reduceDIte]
-    have hch_eq : hex.choose = i₀ := by
-      by_contra hne_c
-      have ht := hex.choose_spec.2
-      simp [σ_dev, hex.choose_spec.1, hne_c] at ht
-    generalize_proofs hp
-    simp [σ_dev, hch_eq]
-  have hgroup_own_honest :
-      replicatedGroupResult M V group (group i₀)
-        (Function.update σ_dev i₀ ((replicatedMechanism M V group).prescribed i₀ (θ i₀))) =
-      (M.outcome b, M.payment b) := by
-    rw [hupd_eq]
-    unfold replicatedGroupResult
-    have hno : ¬ ∃ j, group j = group i₀ ∧
-        ((if group j = group i₀ then (⟨θ j, none⟩ : ReplicatedAction V j)
-          else ⟨θ j, some (o₀, p_bad)⟩)).tamper.isSome := by
-      rintro ⟨j, hjg, hjt⟩
-      simp [hjg] at hjt
-    simp only [hno, ↓reduceDIte]
-    have hrep : (fun j => ((if group j = group i₀ then (⟨θ j, none⟩ : ReplicatedAction V j)
-        else ⟨θ j, some (o₀, p_bad)⟩)).report.val) = b := by
-      funext j; dsimp [b]; split_ifs <;> rfl
-    rw [hrep]
+  have hother {σ' : ∀ j, ReplicatedAction V j}
+      (hσ' : ∀ j, group j = !group i₀ → (σ' j).tamper = some (o₀, p_bad)) :
+      replicatedGroupResult M V group (!group i₀) σ' = (o₀, p_bad) :=
+    htamper ⟨j₀, hgrp, hσ' j₀ hgrp⟩ fun j hj _ => hσ' j hj
+  have hown_dev : replicatedGroupResult M V group (group i₀) σ_dev = (o₀, p_bad) :=
+    htamper ⟨i₀, rfl, by simp [σ_dev]⟩ fun j hj ht => by
+      by_cases hji : j = i₀
+      · simp [σ_dev, hji]
+      · simp [σ_dev, hj, hji] at ht
+  have hown_hon :
+      replicatedGroupResult M V group (group i₀) σ_hon = (M.outcome b, M.payment b) := by
+    have hrep : (fun j => (σ_hon j).report.val) = b := funext fun j => by
+      rw [hσ_hon j]
+      dsimp [b]
+      split_ifs <;> rfl
+    rw [← hrep]
+    exact replicatedGroupResult_of_none fun j hj => by simp [hσ_hon j, hj]
   have hout_dev : (replicatedMechanism M V group).outcome σ_dev = some (o₀, p_bad) := by
-    have hother := hgroup_other σ_dev fun j hj => by
-      have hne_g : group j ≠ group i₀ := by rw [hj]; cases group i₀ <;> decide
-      simp [σ_dev, hne_g]
-    change (if replicatedGroupResult M V group false σ_dev =
-        replicatedGroupResult M V group true σ_dev
-      then some (replicatedGroupResult M V group false σ_dev) else none) = _
-    cases hgi : group i₀
-    · rw [hgi] at hgroup_own_dev hother
-      simp only [Bool.not_false] at hother
-      rw [hgroup_own_dev, hother, ite_eq_left rfl]
-    · rw [hgi] at hgroup_own_dev hother
-      simp only [Bool.not_true] at hother
-      rw [hgroup_own_dev, hother, ite_eq_left rfl]
-  have hout_hon :
-      (replicatedMechanism M V group).outcome
-        (Function.update σ_dev i₀ ((replicatedMechanism M V group).prescribed i₀ (θ i₀))) =
-      none := by
-    have hother := hgroup_other
-      (Function.update σ_dev i₀ ((replicatedMechanism M V group).prescribed i₀ (θ i₀)))
-      fun j hj => by
-        rw [hupd_eq]
-        have hne_g : group j ≠ group i₀ := by rw [hj]; cases group i₀ <;> decide
-        simp [hne_g]
-    change (if replicatedGroupResult M V group false _ =
-        replicatedGroupResult M V group true _
-      then some _ else none) = none
-    cases hgi : group i₀
-    · rw [hgi] at hgroup_own_honest hother
-      simp only [Bool.not_false] at hother
-      rw [hgroup_own_honest, hother, ite_eq_right hpair_ne.symm]
-    · rw [hgi] at hgroup_own_honest hother
-      simp only [Bool.not_true] at hother
-      rw [hgroup_own_honest, hother, ite_eq_right hpair_ne]
-  simp only [DistributedMechanism.toIncompleteInfoGame_utility, hout_dev, hout_hon,
-    enforcerUtility, p_bad, Function.update_of_ne hne.symm, sub_zero] at hdom_i
+    rw [replicatedMechanism_outcome_eq (group i₀) hown_dev (hother fun j hj => by
+        simp [σ_dev, hj]), ite_eq_left rfl]
+  have hout_hon : (replicatedMechanism M V group).outcome σ_hon = none := by
+    rw [replicatedMechanism_outcome_eq (group i₀) hown_hon (hother fun j hj => by
+        simp [hσ_hon j, hj]), ite_eq_right hpair_ne.symm]
+  have hdom_i := hdom (θ i₀) σ_dev
+  change enforcerUtility V P i₀ ((replicatedMechanism M V group).outcome σ_dev) (θ i₀) ≤
+    enforcerUtility V P i₀ ((replicatedMechanism M V group).outcome σ_hon) (θ i₀) at hdom_i
+  simp only [hout_dev, hout_hon, enforcerUtility, p_bad, Function.update_of_ne hne.symm,
+    sub_zero] at hdom_i
   linarith
 
 end ReplicatedVCG

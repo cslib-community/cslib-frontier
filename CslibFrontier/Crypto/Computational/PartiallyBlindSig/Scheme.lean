@@ -26,7 +26,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -190,21 +190,6 @@ def decoderPbsSignatureWord : Decoder encPbsSignatureWord :=
     (fun _ => rfl)
     (fun ⟨_, _, _, _⟩ => (encPbsSignatureWord_apply _).symm)
 
-/-- Modular subtraction `(a + (q - b % q)) % q` preserves polynomial-time computability. -/
-private theorem computableInPolyTime_subMod {α : Type} {encIn : α ↪ List Bool}
-    {q a b : α → ℕ} (hq : ComputableInPolyTime q encIn encNat)
-    (ha : ComputableInPolyTime a encIn encNat)
-    (hb : ComputableInPolyTime b encIn encNat) :
-    ComputableInPolyTime (fun p => (a p + (q p - b p % q p)) % q p) encIn encNat :=
-  .binary_mod' (.binary_add' ha (.binary_sub' hq (.binary_mod' hb hq))) hq
-
-private theorem computableInPolyTime_addMod {α : Type} {encIn : α ↪ List Bool}
-    {q a b : α → ℕ} (hq : ComputableInPolyTime q encIn encNat)
-    (ha : ComputableInPolyTime a encIn encNat)
-    (hb : ComputableInPolyTime b encIn encNat) :
-    ComputableInPolyTime (fun p => (a p + b p) % q p) encIn encNat :=
-  .binary_mod' (.binary_add' ha hb) hq
-
 variable (F : PrimeOrderGroupFamily)
 
 /-! ### Typed-to-word conversions -/
@@ -305,14 +290,7 @@ private theorem toPbsCommitPairWord_injective (d : F.Desc) :
     (hsc : ComputableInPolyTime sc encIn encPbsSignerCoinsWord) :
     ComputableInPolyTime (fun p => F.pbsSignerCommitWord (d p) (z p) (sc p))
       encIn encPbsCommitPairWord := by
-  unfold pbsSignerCommitWord
-  have hu : ComputableInPolyTime (fun p => ofBits (sc p).u) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hs : ComputableInPolyTime (fun p => ofBits (sc p).s) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hdv : ComputableInPolyTime (fun p => ofBits (sc p).d) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  fun_prop
+  realize_ppt [pbsSignerCommitWord]
 
 /-- Word-level user blinded commitment `(a + t₁•g + t₂•pk, b + t₃•g + t₄•z)`. -/
 @[expose] def pbsBlindCommitWord (d : F.Desc) (pk z : List Bool) (cm : PbsCommitPairWord)
@@ -340,16 +318,7 @@ private theorem toPbsCommitPairWord_injective (d : F.Desc) :
     (hbc : ComputableInPolyTime bc encIn encPbsBlindingCoinsWord) :
     ComputableInPolyTime (fun p => F.pbsBlindCommitWord (d p) (pk p) (z p) (cm p) (bc p))
       encIn encPbsCommitPairWord := by
-  unfold pbsBlindCommitWord
-  have h1 : ComputableInPolyTime (fun p => ofBits (bc p).t₁) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have h2 : ComputableInPolyTime (fun p => ofBits (bc p).t₂) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have h3 : ComputableInPolyTime (fun p => ofBits (bc p).t₃) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have h4 : ComputableInPolyTime (fun p => ofBits (bc p).t₄) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  fun_prop
+  realize_ppt [pbsBlindCommitWord]
 
 /-- Word-level blinded challenge `((eps - t₂ - t₄) mod q).bits`. -/
 @[expose] def pbsBlindChallengeWord (d : F.Desc) (eps : List Bool)
@@ -371,20 +340,7 @@ private theorem toPbsCommitPairWord_injective (d : F.Desc) :
     (hd : ComputableInPolyTime d encIn F.encDesc) (heps : ComputableInPolyTime eps encIn encBits)
     (hbc : ComputableInPolyTime bc encIn encPbsBlindingCoinsWord) :
     ComputableInPolyTime (fun p => F.pbsBlindChallengeWord (d p) (eps p) (bc p)) encIn encBits := by
-  unfold pbsBlindChallengeWord
-  have hq : ComputableInPolyTime (fun p => F.order (d p)) encIn encNat := by fun_prop
-  have he : ComputableInPolyTime (fun p => ofBits (eps p)) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp heps
-  have h2 : ComputableInPolyTime (fun p => ofBits (bc p).t₂) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have h4 : ComputableInPolyTime (fun p => ofBits (bc p).t₄) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hsub : ComputableInPolyTime
-      (fun p => (ofBits (eps p) + (F.order (d p) - ofBits (bc p).t₂ % F.order (d p)) +
-        (F.order (d p) - ofBits (bc p).t₄ % F.order (d p))) % F.order (d p)) encIn encNat :=
-    .binary_mod' (.binary_add' (.binary_add' he (.binary_sub' hq (.binary_mod' h2 hq)))
-      (.binary_sub' hq (.binary_mod' h4 hq))) hq
-  exact ComputableInPolyTime.natBits.comp hsub
+  realize_ppt [pbsBlindChallengeWord]
 
 /-- Word-level signer third-move response `(u - (e - d)*sk, e - d, s, d) mod q`. -/
 @[expose] def pbsSignerRespondWord (d : F.Desc) (sk e : List Bool) (sc : PbsSignerCoinsWord) :
@@ -411,33 +367,7 @@ private theorem toPbsCommitPairWord_injective (d : F.Desc) :
     (hsc : ComputableInPolyTime sc encIn encPbsSignerCoinsWord) :
     ComputableInPolyTime (fun p => F.pbsSignerRespondWord (d p) (sk p) (e p) (sc p))
       encIn encPbsSignerRespWord := by
-  unfold pbsSignerRespondWord
-  have hq : ComputableInPolyTime (fun p => F.order (d p)) encIn encNat := by fun_prop
-  have hs_d : ComputableInPolyTime (fun p => ofBits (sc p).d) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hs_u : ComputableInPolyTime (fun p => ofBits (sc p).u) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hs_s : ComputableInPolyTime (fun p => ofBits (sc p).s) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have he' : ComputableInPolyTime (fun p => ofBits (e p)) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp he
-  have hsk' : ComputableInPolyTime (fun p => ofBits (sk p)) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp hsk
-  have hc : ComputableInPolyTime (fun p =>
-      (ofBits (e p) + (F.order (d p) - ofBits (sc p).d % F.order (d p))) % F.order (d p))
-      encIn encNat :=
-    computableInPolyTime_subMod hq he' hs_d
-  have hr : ComputableInPolyTime (fun p =>
-      (ofBits (sc p).u + (F.order (d p) -
-        ((ofBits (e p) + (F.order (d p) - ofBits (sc p).d % F.order (d p))) % F.order (d p) *
-          ofBits (sk p)) % F.order (d p))) % F.order (d p)) encIn encNat :=
-    computableInPolyTime_subMod hq hs_u (ComputableInPolyTime.binary_mul.comp (hc.prod hsk'))
-  have hb1 := ComputableInPolyTime.natBits.comp hr
-  have hb2 := ComputableInPolyTime.natBits.comp hc
-  have hb3 := ComputableInPolyTime.natBits.comp (.binary_mod' hs_s hq)
-  have hb4 := ComputableInPolyTime.natBits.comp (.binary_mod' hs_d hq)
-  dsimp only
-  exact encPbsSignerRespWord_mk_polyTime hb1 hb2 hb3 hb4
+  realize_ppt [pbsSignerRespondWord]
 
 /-- Word-level signer transcript check (`a = r•g + c•pk`, `b = s•g + d•z`, `c + d ≡ e mod q`). -/
 @[expose] def pbsViewValidWord (d : F.Desc) (pk z : List Bool) (cm : PbsCommitPairWord)
@@ -474,36 +404,7 @@ theorem pbsViewValidWord_eq_true_iff (d : F.Desc) (u zv : F.Carrier d)
     (hresp : ComputableInPolyTime resp encIn encPbsSignerRespWord) :
     ComputableInPolyTime (fun p => F.pbsViewValidWord (d p) (pk p) (z p) (cm p) (e p) (resp p))
       encIn encBool := by
-  unfold pbsViewValidWord
-  dsimp only
-  have hq : ComputableInPolyTime (fun p => F.order (d p)) encIn encNat := by fun_prop
-  have hr : ComputableInPolyTime (fun p => ofBits (resp p).r) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hc : ComputableInPolyTime (fun p => ofBits (resp p).c) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hs : ComputableInPolyTime (fun p => ofBits (resp p).s) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hd_r : ComputableInPolyTime (fun p => ofBits (resp p).d) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have he' : ComputableInPolyTime (fun p => ofBits (e p)) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp he
-  have hadd := computableInPolyTime_addMod hq hc hd_r
-  have heq_m := ComputableInPolyTime.binary_mod' he' hq
-  have ha_eq : ComputableInPolyTime (fun p => (cm p).a ==
-      F.add (d p, F.smul (d p, ofBits (resp p).r, F.encode (d p) (F.generator (d p))),
-        F.smul (d p, ofBits (resp p).c, pk p))) encIn encBool := by fun_prop
-  have hb_eq : ComputableInPolyTime (fun p => (cm p).b ==
-      F.add (d p, F.smul (d p, ofBits (resp p).s, F.encode (d p) (F.generator (d p))),
-        F.smul (d p, ofBits (resp p).d, z p))) encIn encBool := by fun_prop
-  have boolAnd : ∀ {f g : α → Bool}, ComputableInPolyTime f encIn encBool →
-      ComputableInPolyTime g encIn encBool →
-      ComputableInPolyTime (fun p => f p && g p) encIn encBool := by
-    intro f g hf hg
-    have hite : (fun p => f p && g p) = fun p => if f p then g p else false :=
-      funext fun p => by cases f p <;> rfl
-    rw [hite]
-    exact ComputableInPolyTime.ite' hf hg (ComputableInPolyTime.const false)
-  exact boolAnd (boolAnd ha_eq hb_eq) (hadd.beq heq_m)
+  realize_ppt [pbsViewValidWord]
 
 /-- Word-level unblinding `(r + t₁, c + t₂, s + t₃, d + t₄) mod q`. -/
 @[expose] def pbsUnblindWord (d : F.Desc) (resp : PbsSignerRespWord)
@@ -531,30 +432,7 @@ theorem pbsViewValidWord_eq_true_iff (d : F.Desc) (u zv : F.Carrier d)
     (hbc : ComputableInPolyTime bc encIn encPbsBlindingCoinsWord) :
     ComputableInPolyTime (fun p => F.pbsUnblindWord (d p) (resp p) (bc p))
       encIn encPbsSignatureWord := by
-  unfold pbsUnblindWord
-  have hq : ComputableInPolyTime (fun p => F.order (d p)) encIn encNat := by fun_prop
-  have hr : ComputableInPolyTime (fun p => ofBits (resp p).r) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hc : ComputableInPolyTime (fun p => ofBits (resp p).c) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hs : ComputableInPolyTime (fun p => ofBits (resp p).s) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hdv : ComputableInPolyTime (fun p => ofBits (resp p).d) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have ht1 : ComputableInPolyTime (fun p => ofBits (bc p).t₁) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have ht2 : ComputableInPolyTime (fun p => ofBits (bc p).t₂) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have ht3 : ComputableInPolyTime (fun p => ofBits (bc p).t₃) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have ht4 : ComputableInPolyTime (fun p => ofBits (bc p).t₄) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have h1 := ComputableInPolyTime.natBits.comp (computableInPolyTime_addMod hq hr ht1)
-  have h2 := ComputableInPolyTime.natBits.comp (computableInPolyTime_addMod hq hc ht2)
-  have h3 := ComputableInPolyTime.natBits.comp (computableInPolyTime_addMod hq hs ht3)
-  have h4 := ComputableInPolyTime.natBits.comp (computableInPolyTime_addMod hq hdv ht4)
-  dsimp only
-  exact encPbsSignatureWord_mk_polyTime h1 h2 h3 h4
+  realize_ppt [pbsUnblindWord]
 
 /-- Word-level verifier commitment reconstruction `(ρ•g + ω•pk, σ•g + δ•z)`. -/
 @[expose] def pbsReconCommitWord (d : F.Desc) (pk z : List Bool) (sig : PbsSignatureWord) :
@@ -579,16 +457,7 @@ theorem pbsViewValidWord_eq_true_iff (d : F.Desc) (u zv : F.Carrier d)
     (hsig : ComputableInPolyTime sig encIn encPbsSignatureWord) :
     ComputableInPolyTime (fun p => F.pbsReconCommitWord (d p) (pk p) (z p) (sig p))
       encIn encPbsCommitPairWord := by
-  unfold pbsReconCommitWord
-  have hrho : ComputableInPolyTime (fun p => ofBits (sig p).rho) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hom : ComputableInPolyTime (fun p => ofBits (sig p).omega) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hsi : ComputableInPolyTime (fun p => ofBits (sig p).sigma) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hde : ComputableInPolyTime (fun p => ofBits (sig p).delta) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  fun_prop
+  realize_ppt [pbsReconCommitWord]
 
 /-- Word-level signature scalar check `(ω + δ) ≡ eps (mod q)` for the digest `eps`. -/
 @[expose] def pbsVerifyWord (d : F.Desc) (sig : PbsSignatureWord) (eps : List Bool) : Bool :=
@@ -610,17 +479,7 @@ theorem pbsVerifyWord_eq_true_iff (d : F.Desc) (sig : PbsSignatureWord) (eps : L
     (hsig : ComputableInPolyTime sig encIn encPbsSignatureWord)
     (heps : ComputableInPolyTime eps encIn encBits) :
     ComputableInPolyTime (fun p => F.pbsVerifyWord (d p) (sig p) (eps p)) encIn encBool := by
-  unfold pbsVerifyWord
-  have hq : ComputableInPolyTime (fun p => F.order (d p)) encIn encNat := by fun_prop
-  have hom : ComputableInPolyTime (fun p => ofBits (sig p).omega) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hde : ComputableInPolyTime (fun p => ofBits (sig p).delta) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hep : ComputableInPolyTime (fun p => ofBits (eps p)) encIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp heps
-  have hlhs := computableInPolyTime_addMod hq hom hde
-  have hrhs := ComputableInPolyTime.binary_mod' hep hq
-  exact hlhs.beq hrhs
+  realize_ppt [pbsVerifyWord]
 
 /-! ### Deterministic completeness -/
 
@@ -732,45 +591,8 @@ noncomputable def pbsSampleBlindingCoins (n : ℕ) (d : F.Desc) :
 theorem isPPTOn_pbsSampleBlindingCoins :
     IsPPTOn (encProd encUnary F.encDesc) encPbsBlindingCoinsWord
       (fun input => F.pbsSampleBlindingCoins input.1 input.2) := by
-  let E0 := encProd encUnary F.encDesc
-  let E1 := encProd E0 encNat
-  let E2 := encProd E1 encPbsSignerCoinsWord
-  have p0 : ComputableInPolyTime (fun p : ((ℕ × F.Desc) × ℕ) × PbsSignerCoinsWord => p.1.1)
-      E2 E0 :=
-    (ComputableInPolyTime.fst E0 encNat).comp (ComputableInPolyTime.fst E1 encPbsSignerCoinsWord)
-  have hd : ComputableInPolyTime (fun p : ((ℕ × F.Desc) × ℕ) × PbsSignerCoinsWord => p.1.1.2)
-      E2 F.encDesc :=
-    (ComputableInPolyTime.snd encUnary F.encDesc).comp p0
-  have ht1 : ComputableInPolyTime (fun p : ((ℕ × F.Desc) × ℕ) × PbsSignerCoinsWord => p.1.2)
-      E2 encNat :=
-    (ComputableInPolyTime.snd E0 encNat).comp (ComputableInPolyTime.fst E1 encPbsSignerCoinsWord)
-  have hq := F.computableInPolyTime_order.comp hd
-  have hscProj : ComputableInPolyTime
-      (fun p : ((ℕ × F.Desc) × ℕ) × PbsSignerCoinsWord => p.2) E2 encPbsSignerCoinsWord :=
-    ComputableInPolyTime.snd E1 encPbsSignerCoinsWord
-  have bu : ComputableInPolyTime (fun p : ((ℕ × F.Desc) × ℕ) × PbsSignerCoinsWord => p.2.u)
-      E2 encBits :=
-    (by fun_prop : ComputableInPolyTime PbsSignerCoinsWord.u encPbsSignerCoinsWord encBits).comp
-      hscProj
-  have bs : ComputableInPolyTime (fun p : ((ℕ × F.Desc) × ℕ) × PbsSignerCoinsWord => p.2.s)
-      E2 encBits :=
-    (by fun_prop : ComputableInPolyTime PbsSignerCoinsWord.s encPbsSignerCoinsWord encBits).comp
-      hscProj
-  have bd : ComputableInPolyTime (fun p : ((ℕ × F.Desc) × ℕ) × PbsSignerCoinsWord => p.2.d)
-      E2 encBits :=
-    (by fun_prop : ComputableInPolyTime PbsSignerCoinsWord.d encPbsSignerCoinsWord encBits).comp
-      hscProj
-  have b1 := ComputableInPolyTime.natBits.comp (.binary_mod' ht1 hq)
-  have hret : ComputableInPolyTime
-      (fun p : ((ℕ × F.Desc) × ℕ) × PbsSignerCoinsWord =>
-        (⟨(p.1.2 % F.order p.1.1.2).bits, p.2.u, p.2.s, p.2.d⟩ : PbsBlindingCoinsWord))
-      E2 encPbsBlindingCoinsWord :=
-    encPbsBlindingCoinsWord_mk_polyTime b1 bu bs bd
-  have h1 : IsPPTOn E0 encNat (fun p => F.sampleExp p.1 p.2) :=
-    F.isPPTOn_sampleExp (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.snd _ _)
-  have hsc : IsPPTOn E1 encPbsSignerCoinsWord (fun p => F.pbsSampleSignerCoins p.1.1 p.1.2) :=
-    F.isPPTOn_pbsSampleSignerCoins.preprocess (ComputableInPolyTime.fst E0 encNat)
-  exact h1.bind_with (hsc.bind_with hret.isPPTOn)
+  have hsc := F.isPPTOn_pbsSampleSignerCoins
+  realize_ppt [pbsSampleBlindingCoins]
 
 private theorem eval_pbsSampleBlindingCoins (n : ℕ) (d : F.Desc) :
     ProbComp.eval (F.pbsSampleBlindingCoins n d) =
@@ -828,25 +650,8 @@ theorem closeTo_pbsSampleBlindingCoins (n : ℕ) (d : F.Desc) :
 theorem isPPTOn_pbsStaticInfoKeyGen :
     IsPPTOn (encProd encUnary F.encDesc) encPbsKeyPairWord
       (fun input => F.pbsStaticInfoKeyGen input.1 input.2) := by
-  let E0 := encProd encUnary F.encDesc
-  let E1 := encProd E0 encPbsKeyPairWord
-  let E2 := encProd E1 encPbsKeyPairWord
-  have h1 : IsPPTOn E0 encPbsKeyPairWord (fun p => F.schnorrSigKeyGen p.1 p.2) :=
-    F.isPPTOn_schnorrSigKeyGen
-  have h2 : IsPPTOn E1 encPbsKeyPairWord (fun p => F.schnorrSigKeyGen p.1.1 p.1.2) :=
-    F.isPPTOn_schnorrSigKeyGen.preprocess (ComputableInPolyTime.fst E0 encPbsKeyPairWord)
-  have hpksk : ComputableInPolyTime
-      (fun p : ((ℕ × F.Desc) × (List Bool × List Bool)) × (List Bool × List Bool) => p.1.2)
-      E2 encPbsKeyPairWord :=
-    (ComputableInPolyTime.snd E0 encPbsKeyPairWord).comp
-      (ComputableInPolyTime.fst E1 encPbsKeyPairWord)
-  have hpk := (ComputableInPolyTime.fst encBits encBits).comp hpksk
-  have hsk := (ComputableInPolyTime.snd encBits encBits).comp hpksk
-  have hz := (ComputableInPolyTime.fst encBits encBits).comp
-    (ComputableInPolyTime.snd E1 encPbsKeyPairWord)
-  have ha := ComputableInPolyTime.encoding_comp (output := encPbsKeyPairWord) (hpk.prod hz)
-  have hb := ComputableInPolyTime.encoding_comp (output := encPbsKeyPairWord) (hsk.prod hz)
-  exact h1.bind_with (h2.bind_with (ha.prod hb).isPPTOn)
+  have hkg := F.isPPTOn_schnorrSigKeyGen
+  realize_ppt [pbsStaticInfoKeyGen]
 
 /-- Ideal uniform static-info key generation. -/
 private noncomputable def pbsStaticInfoIdealKeyGen (d : F.Desc) :
@@ -938,53 +743,9 @@ noncomputable def pbsSignSessionHonest (n : ℕ) (d : F.Desc) (m : ℕ)
 theorem isOraclePPTOn_pbsSignSessionHonest :
     IsOraclePPTOn (encPbsSessionInput F) (encSilentOption encPbsSignatureWord)
       (fun p => F.pbsSignSessionHonest p.secParam p.desc p.width p.pk p.sk p.tag p.msg) := by
-  let S0 := encPbsSessionInput F
-  let S1 := encProd S0 encPbsSignerCoinsWord
-  let S2 := encProd S1 encPbsBlindingCoinsWord
-  have pn0 : ComputableInPolyTime (fun p : PbsSessionInput F => p.secParam) S0 encUnary := by
-    fun_prop
-  have pd0 : ComputableInPolyTime (fun p : PbsSessionInput F => p.desc) S0 F.encDesc := by fun_prop
-  have pm0 : ComputableInPolyTime (fun p : PbsSessionInput F => p.width) S0 encUnary := by fun_prop
-  have ppk0 : ComputableInPolyTime (fun p : PbsSessionInput F => p.pk) S0 encBits := by fun_prop
-  have psk0 : ComputableInPolyTime (fun p : PbsSessionInput F => p.sk) S0 encBits := by fun_prop
-  have pz0 : ComputableInPolyTime (fun p : PbsSessionInput F => p.tag) S0 encBits := by fun_prop
-  have pmsg0 : ComputableInPolyTime (fun p : PbsSessionInput F => p.msg) S0 encBits := by fun_prop
-  have hs1 : IsOraclePPTOn S0 encPbsSignerCoinsWord
-      (fun p : PbsSessionInput F =>
-        ProbOracleComp.sample (F.pbsSampleSignerCoins p.secParam p.desc)) :=
-    (F.isPPTOn_pbsSampleSignerCoins.preprocess (pn0.prod pd0)).isOraclePPTOn (Operation := Unit)
-  have hs2 : IsOraclePPTOn S1 encPbsBlindingCoinsWord
-      (fun p : PbsSessionInput F × PbsSignerCoinsWord =>
-        ProbOracleComp.sample (F.pbsSampleBlindingCoins p.1.secParam p.1.desc)) :=
-    (F.isPPTOn_pbsSampleBlindingCoins.preprocess
-      ((pn0.comp (ComputableInPolyTime.fst S0 _)).prod
-        (pd0.comp (ComputableInPolyTime.fst S0 _)))).isOraclePPTOn (Operation := Unit)
-  have p0_2 := (ComputableInPolyTime.fst S0 encPbsSignerCoinsWord).comp
-    (ComputableInPolyTime.fst S1 encPbsBlindingCoinsWord)
-  have psc2 := (ComputableInPolyTime.snd S0 encPbsSignerCoinsWord).comp
-    (ComputableInPolyTime.fst S1 encPbsBlindingCoinsWord)
-  have pbc2 := ComputableInPolyTime.snd S1 encPbsBlindingCoinsWord
-  have hcm2 := F.computableInPolyTime_pbsSignerCommitWord (pd0.comp p0_2) (pz0.comp p0_2) psc2
-  have hcm'2 := F.computableInPolyTime_pbsBlindCommitWord (pd0.comp p0_2) (ppk0.comp p0_2)
-    (pz0.comp p0_2) hcm2 pbc2
-  have hreq : ComputableInPolyTime _ S2 encBits :=
-    ComputableInPolyTime.encoding_comp (output := encPbsHashInput)
-      (hcm'2.prod ((pz0.comp p0_2).prod (pmsg0.comp p0_2)))
-  have hq := IsOraclePPTOn.query_take (() : Unit) hreq (pm0.comp p0_2)
-  have p2_3 := ComputableInPolyTime.fst S2 encBits
-  have p0_3 := p0_2.comp p2_3
-  have hcm3 := hcm2.comp p2_3
-  have he3 := F.computableInPolyTime_pbsBlindChallengeWord (pd0.comp p0_3)
-    (ComputableInPolyTime.snd S2 encBits) (pbc2.comp p2_3)
-  have hresp3 := F.computableInPolyTime_pbsSignerRespondWord (pd0.comp p0_3)
-    (psk0.comp p0_3) he3 (psc2.comp p2_3)
-  have hc := F.computableInPolyTime_pbsViewValidWord (pd0.comp p0_3) (ppk0.comp p0_3)
-    (pz0.comp p0_3) hcm3 he3 hresp3
-  have hs := (ComputableInPolyTime.optionSome encPbsSignatureWord).comp
-    (F.computableInPolyTime_pbsUnblindWord (pd0.comp p0_3) hresp3 (pbc2.comp p2_3))
-  exact hs1.bind_with (hs2.bind_with (hq.bind_with
-    (IsOraclePPTOn.cond hc hs.isOraclePPTOn
-      (ComputableInPolyTime.const (none : Option PbsSignatureWord)).isOraclePPTOn)))
+  have hs1 := F.isPPTOn_pbsSampleSignerCoins
+  have hs2 := F.isPPTOn_pbsSampleBlindingCoins
+  realize_ppt [pbsSignSessionHonest]
 
 /-- Native word-ROM verification of a `PbsSignatureWord` against public key `pk`, tag `z`,
 message `msg`, and `m`-bit hash oracle. -/
@@ -998,22 +759,7 @@ def pbsROMVerify (d : F.Desc) (m : ℕ) (pk z msg : List Bool) (sig : PbsSignatu
 theorem isOraclePPTOn_pbsROMVerify :
     IsOraclePPTOn (encPbsVerifyInput F) encBool
       (fun p => F.pbsROMVerify p.desc p.width p.pk p.tag p.msg p.sig) := by
-  let V0 := encPbsVerifyInput F
-  have pd : ComputableInPolyTime (fun p : PbsVerifyInput F => p.desc) V0 F.encDesc := by fun_prop
-  have pm : ComputableInPolyTime (fun p : PbsVerifyInput F => p.width) V0 encUnary := by fun_prop
-  have ppk : ComputableInPolyTime (fun p : PbsVerifyInput F => p.pk) V0 encBits := by fun_prop
-  have pz : ComputableInPolyTime (fun p : PbsVerifyInput F => p.tag) V0 encBits := by fun_prop
-  have pmsg : ComputableInPolyTime (fun p : PbsVerifyInput F => p.msg) V0 encBits := by fun_prop
-  have psig : ComputableInPolyTime (fun p : PbsVerifyInput F => p.sig)
-      V0 encPbsSignatureWord := by fun_prop
-  have hcm' := F.computableInPolyTime_pbsReconCommitWord pd ppk pz psig
-  have hreq : ComputableInPolyTime _ V0 encBits :=
-    ComputableInPolyTime.encoding_comp (output := encPbsHashInput) (hcm'.prod (pz.prod pmsg))
-  have hq := IsOraclePPTOn.query_take (() : Unit) hreq pm
-  have pV0 := ComputableInPolyTime.fst V0 encBits
-  have hpost := F.computableInPolyTime_pbsVerifyWord (pd.comp pV0) (psig.comp pV0)
-    (ComputableInPolyTime.snd V0 encBits)
-  exact hq.bind_with hpost.isOraclePPTOn
+  realize_ppt [pbsROMVerify]
 
 private theorem pbsSignSessionHonest_step (d : F.Desc) (m : ℕ) (sk : List Bool)
     (u zv : F.Carrier d) (hsk : (ofBits sk : ZMod (F.order d)) • F.generator d = u)

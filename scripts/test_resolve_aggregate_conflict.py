@@ -80,6 +80,53 @@ class MergeAggregateTests(unittest.TestCase):
         with self.assertRaisesRegex(rac.Refusal, "newline"):
             rac.merge_aggregate(aggregate("A"), aggregate("A", "B")[:-1], aggregate("A", "C"))
 
+    def test_duplicate_module_within_one_side_is_refused(self) -> None:
+        base = aggregate("A")
+        for dup in (
+            PREAMBLE + "public import CslibFrontier.A\nimport CslibFrontier.A\n",
+            PREAMBLE + "public import CslibFrontier.A\npublic import CslibFrontier.A\n",
+        ):
+            with self.subTest(dup=dup), self.assertRaisesRegex(rac.Refusal, "more than once"):
+                rac.merge_aggregate(base, dup, aggregate("A", "B"))
+            with self.subTest(side="base", dup=dup), self.assertRaisesRegex(rac.Refusal, "more than once"):
+                rac.merge_aggregate(dup, aggregate("A", "B"), aggregate("A", "C"))
+
+    def test_conflicting_modifier_additions_are_refused(self) -> None:
+        base = aggregate("A")
+        ours = PREAMBLE + "public import CslibFrontier.A\nimport CslibFrontier.B\n"
+        theirs = PREAMBLE + "public import CslibFrontier.A\npublic import CslibFrontier.B\n"
+        with self.assertRaisesRegex(rac.Refusal, "added.*differently"):
+            rac.merge_aggregate(base, ours, theirs)
+        with self.assertRaisesRegex(rac.Refusal, "added.*differently"):
+            rac.merge_aggregate(base, theirs, ours)
+
+    def test_modifier_edit_vs_delete_conflict_is_refused(self) -> None:
+        base = PREAMBLE + "public import CslibFrontier.A\nimport CslibFrontier.B\n"
+        edited = PREAMBLE + "public import CslibFrontier.A\npublic import CslibFrontier.B\n"
+        deleted = PREAMBLE + "public import CslibFrontier.A\n"
+        with self.assertRaisesRegex(rac.Refusal, "deleted.*changed"):
+            rac.merge_aggregate(base, edited, deleted)
+        with self.assertRaisesRegex(rac.Refusal, "deleted.*changed"):
+            rac.merge_aggregate(base, deleted, edited)
+
+    def test_one_sided_modifier_change_without_conflict_keeps_single_import(self) -> None:
+        base = PREAMBLE + "public import CslibFrontier.A\nimport CslibFrontier.B\n"
+        edited = PREAMBLE + "public import CslibFrontier.A\npublic import CslibFrontier.B\n"
+        added = PREAMBLE + "public import CslibFrontier.A\nimport CslibFrontier.B\npublic import CslibFrontier.C\n"
+        expected = ordered("A", "B", "C")
+        self.assertEqual(rac.merge_aggregate(base, edited, added), expected)
+        self.assertEqual(rac.merge_aggregate(base, added, edited), expected)
+
+    def test_package_import_works_without_scripts_on_sys_path(self) -> None:
+        repo_root = SCRIPT.parents[1]
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        proc = subprocess.run(
+            [sys.executable, "-B", "-c",
+             "import scripts.resolve_aggregate_conflict as m; assert callable(m.merge_aggregate)"],
+            cwd=repo_root, env=env, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
 
 @unittest.skipUnless(shutil.which("git"), "git is required")
 class DriverTests(unittest.TestCase):
@@ -154,6 +201,27 @@ class DriverTests(unittest.TestCase):
         merged = self.merge(aggregate("A", "B", "C", "E"), aggregate("A", "Bb", "C", "E"))
         self.assertNotEqual(merged.returncode, 0)
         self.assertIn("<<<<<<< HEAD", self.result())
+
+    def test_dash_prefixed_paths_on_refusal_do_not_inject_merge_file_flags(self) -> None:
+        names = ("-base", "-ours", "-theirs")
+        texts = (
+            aggregate("A", "B"),
+            aggregate("A", "B", preamble="module -- ours\n\n"),
+            aggregate("A", "C", preamble="module -- theirs\n\n"),
+        )
+        for name, text in zip(names, texts):
+            (self.root / name).write_text(text, encoding="utf-8")
+        old_cwd = os.getcwd()
+        os.chdir(self.root)
+        try:
+            with patch("sys.stderr", new_callable=io.StringIO):
+                status = rac.main(["--", *names])
+        finally:
+            os.chdir(old_cwd)
+        self.assertEqual(status, 1)
+        merged_ours = (self.root / "-ours").read_text(encoding="utf-8")
+        self.assertIn("<<<<<<< ours", merged_ours)
+        self.assertIn(">>>>>>> theirs", merged_ours)
 
 
 if __name__ == "__main__":

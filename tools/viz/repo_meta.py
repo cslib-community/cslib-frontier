@@ -134,6 +134,7 @@ _SUB_CMD_RE = re.compile(r"\\textsubscript\s*\{([^{}]*)\}")
 _SUP_CMD_RE = re.compile(r"\\textsuperscript\s*\{([^{}]*)\}")
 _CTRL_WORD_RE = re.compile(r"\\([A-Za-z]+)(?![A-Za-z])")
 _BIB_ENTRY_RE = re.compile(r"^@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,", re.MULTILINE)
+_BIB_FIELD_HEAD_RE = re.compile(r"([A-Za-z_][\w-]*)\s*=\s*")
 _URL_IN_TEXT_RE = re.compile(r"https?://[^\s,}<>\"')]+")
 _ARXIV_IN_TEXT_RE = re.compile(
     r"\barXiv:(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+/\d{7}(?:v\d+)?)\b", re.IGNORECASE
@@ -162,8 +163,8 @@ def clean_tex(raw: str) -> str:
     """Convert BibTeX accents, formatting commands, and inline math into clean readable Unicode."""
     if not raw:
         return ""
-    s = re.sub(r"\\url\{([^}]*)\}", r"\1", raw)
-    s = re.sub(r"\\href\{[^}]*\}\{([^}]*)\}", r"\1", s)
+    s = re.sub(r"\\url\{([^{}]*)\}", r"\1", raw)
+    s = re.sub(r"\\href\{[^{}]*\}\{([^{}]*)\}", r"\1", s)
     # Protect literal URLs so `~`, `--`, `_`, and `#` inside links stay intact.
     urls: list[str] = []
 
@@ -264,20 +265,25 @@ def _split_bibtex_authors(raw: str) -> list[str]:
         elif ch == "}":
             depth = max(0, depth - 1)
             i += 1
-        elif (
-            depth == 0
-            and ch in " \t\r\n"
-            and i + 4 < n
-        ):
-            m = re.match(r"\s+and\s+", raw[i:], flags=re.IGNORECASE)
-            if m:
+        elif depth == 0 and ch in " \t\r\n":
+            j = i
+            while j < n and raw[j].isspace():
+                j += 1
+            if (
+                j + 3 < n
+                and raw[j : j + 3].lower() == "and"
+                and raw[j + 3].isspace()
+            ):
+                k = j + 3
+                while k < n and raw[k].isspace():
+                    k += 1
                 seg = raw[start:i].strip()
                 if seg:
                     parts.append(seg)
-                i += m.end()
+                i = k
                 start = i
                 continue
-            i += 1
+            i = j
         else:
             i += 1
     tail = raw[start:].strip()
@@ -325,7 +331,7 @@ def _parse_bib_fields(body: str) -> dict[str, str]:
             i += 1
         if i >= n or body[i] == "}":
             break
-        m = re.match(r"([A-Za-z_][\w-]*)\s*=\s*", body[i:])
+        m = _BIB_FIELD_HEAD_RE.match(body, i)
         if not m:
             nl = body.find("\n", i)
             if nl < 0:
@@ -333,7 +339,7 @@ def _parse_bib_fields(body: str) -> dict[str, str]:
             i = nl + 1
             continue
         fname = m.group(1).lower()
-        i += m.end()
+        i = m.end()
         if i >= n:
             break
         if body[i] == "{":
@@ -350,12 +356,19 @@ def _parse_bib_fields(body: str) -> dict[str, str]:
         elif body[i] == '"':
             i += 1
             start = i
+            escaped = False
             while i < n:
-                if body[i] == '"' and body[i - 1] != "\\":
+                ch = body[i]
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
                     break
                 i += 1
             val = body[start:i]
-            i += 1
+            if i < n:
+                i += 1
         else:
             start = i
             while i < n and body[i] not in ",}\r\n":
@@ -603,10 +616,31 @@ def _parse_bracket_body(block: str, field: str) -> str:
     return block[start:i]
 
 
+def _strip_block_comments(text: str) -> str:
+    """Strip non-nested `/- ... -/` spans in O(n) time without quadratic regex backtracking."""
+    if "/-" not in text:
+        return text
+    out: list[str] = []
+    pos = 0
+    n = len(text)
+    while pos < n:
+        start = text.find("/-", pos)
+        if start < 0:
+            out.append(text[pos:])
+            break
+        end = text.find("-/", start + 2)
+        if end < 0:
+            out.append(text[pos:])
+            break
+        out.append(text[pos:start])
+        pos = end + 2
+    return "".join(out)
+
+
 def _parse_ident_list(body: str) -> list[str]:
     # Strip line/block comments first, then split on commas/whitespace.
     cleaned = re.sub(r"--[^\n]*", "", body)
-    cleaned = re.sub(r"/-.*?-/", "", cleaned, flags=re.S)
+    cleaned = _strip_block_comments(cleaned)
     out = []
     for tok in re.split(r"[\s,]+", cleaned.strip()):
         tok = tok.strip().lstrip("`")
@@ -727,8 +761,72 @@ def scan_registry_sources(repo: Path) -> dict[str, dict]:
 # Cryptographic assumptions parser (`manual/programs-crypto-and-probability/assumptions.md`)
 
 _CODE_SPAN_RE = re.compile(r"`([^`]+)`")
-_BRACKET_KEY_RE = re.compile(r"\[([A-Za-z][A-Za-z0-9_:-]*\d{2,4}[A-Za-z0-9_:-]*)\]")
-_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
+_BRACKET_CAND_RE = re.compile(r"\[([A-Za-z][A-Za-z0-9_:-]*)\]")
+_TWO_DIGITS_RE = re.compile(r"\d{2}")
+_WS_RE = re.compile(r"\s")
+
+
+def _find_bracket_keys(text: str) -> list[str]:
+    """Return citation keys `[Key2026]` in O(n) time without quantifier overlap."""
+    return [k for k in _BRACKET_CAND_RE.findall(text) if _TWO_DIGITS_RE.search(k)]
+
+
+def _iter_md_links(text: str):
+    """Yield `(start, end, label, target)` for `[label](target)` with no whitespace in `target`, in O(n) time."""
+    n = len(text)
+    i = 0
+    cached_rparen = -1
+    cached_ws = -1
+    while i < n:
+        open_b = text.find("[", i)
+        if open_b < 0:
+            return
+        close_b = text.find("]", open_b + 1)
+        if close_b < 0:
+            return
+        if close_b == open_b + 1 or close_b + 1 >= n or text[close_b + 1] != "(":
+            i = close_b + 1
+            continue
+        url_start = close_b + 2
+        if cached_rparen < url_start:
+            cached_rparen = text.find(")", url_start)
+            if cached_rparen < 0:
+                return
+        close_p = cached_rparen
+        if close_p == url_start:
+            i = close_p + 1
+            continue
+        if cached_ws < url_start:
+            wm = _WS_RE.search(text, url_start)
+            cached_ws = wm.start() if wm else n
+        if cached_ws < close_p:
+            i = url_start
+            continue
+        yield open_b, close_p + 1, text[open_b + 1 : close_b], text[url_start:close_p]
+        i = close_p + 1
+
+
+def _strip_md_links(text: str) -> str:
+    """Replace every `[label](target)` link (no whitespace in `target`) with `label` in O(n) time."""
+    if "[" not in text:
+        return text
+    out: list[str] = []
+    pos = 0
+    for start, end, label, _ in _iter_md_links(text):
+        out.append(text[pos:start])
+        out.append(label)
+        pos = end
+    if pos == 0:
+        return text
+    out.append(text[pos:])
+    return "".join(out)
+
+
+def _search_md_link(text: str) -> tuple[str, str] | None:
+    """Return `(label, target)` for the first `[label](target)` link in `text`, or `None`."""
+    for _, _, label, target in _iter_md_links(text):
+        return label, target
+    return None
 
 
 def _md_cells(line: str) -> list[str]:
@@ -746,7 +844,7 @@ def _md_cells(line: str) -> list[str]:
 
 
 def _clean_md_inline(text: str) -> str:
-    s = _MD_LINK_RE.sub(r"\1", text)
+    s = _strip_md_links(text)
     s = s.replace("`", "").replace("**", "").replace("*", "")
     return re.sub(r"\s+", " ", s).strip()
 
@@ -794,13 +892,13 @@ def parse_assumptions(repo: Path) -> list[dict]:
             "locator not verified" not in src_raw.lower()
             and "status pending" not in status_raw
         )
-        bib_keys = list(dict.fromkeys(_BRACKET_KEY_RE.findall(src_raw)))
+        bib_keys = list(dict.fromkeys(_find_bracket_keys(src_raw)))
         nonvac_raw = cols[4]
         nonvac_file = ""
         nonvac_decl = ""
-        lm = _MD_LINK_RE.search(nonvac_raw)
+        lm = _search_md_link(nonvac_raw)
         if lm:
-            href = lm.group(2).split("#", 1)[0]
+            href = lm[1].split("#", 1)[0]
             while href.startswith("../"):
                 href = href[3:]
             if href.startswith("CslibFrontierTests/"):
@@ -1458,6 +1556,13 @@ def _extract_preceding_docstring(lines: list[str], decl_idx: int) -> str:
     return ""
 
 
+_SIG_KW_RE = re.compile(r"(theorem|lemma|def|abbrev|opaque|structure|inductive|class)\b")
+_SIG_NEXT_DECL_RE = re.compile(
+    r"(?:/--|@\[|private\b|protected\b|public\b|noncomputable\b|"
+    r"theorem\b|lemma\b|def\b|abbrev\b|end\b|namespace\b|section\b)"
+)
+
+
 def _extract_signature_at(lines: list[str], decl_idx: int, max_chars: int = 1100) -> str:
     """Extract the Lean declaration header starting at 0-based `decl_idx` up to its proof/body."""
     chunk = "\n".join(lines[decl_idx:min(len(lines), decl_idx + 45)])
@@ -1517,9 +1622,7 @@ def _extract_signature_at(lines: list[str], decl_idx: int, max_chars: int = 1100
         elif ch == "⟩":
             angle = max(0, angle - 1)
         elif paren == 0 and brack == 0 and brace == 0 and angle == 0:
-            if not saw_header_kw and re.match(
-                r"(theorem|lemma|def|abbrev|opaque|structure|inductive|class)\b", chunk[i:]
-            ):
+            if not saw_header_kw and _SIG_KW_RE.match(chunk, i):
                 saw_header_kw = True
             elif saw_header_kw:
                 if chunk.startswith(":=", i) and (i == 0 or chunk[i - 1] in " \t\r\n)]}⟩"):
@@ -1534,11 +1637,7 @@ def _extract_signature_at(lines: list[str], decl_idx: int, max_chars: int = 1100
                     break
                 if ch == "\n" and i + 1 < n and chunk[i + 1] not in (" ", "\t", "\r", "\n", "|"):
                     # Blank line or unindented next declaration stops a signature without `:=`.
-                    if re.match(
-                        r"(?:/--|@\[|private\b|protected\b|public\b|noncomputable\b|"
-                        r"theorem\b|lemma\b|def\b|abbrev\b|end\b|namespace\b|section\b)",
-                        chunk[i + 1:],
-                    ):
+                    if _SIG_NEXT_DECL_RE.match(chunk, i + 1):
                         end = i
                         break
         i += 1

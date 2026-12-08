@@ -1144,74 +1144,94 @@ theorem width_le_of_mem_restrictBy_xorLiftCNF {V : Type*} [DecidableEq V] {k w :
     _ = c.length := List.length_map _
     _ ≤ w := hw c hc
 
+private abbrev liftDuplicatorMem {V : Type*} [DecidableEq V] {k W : ℕ} {φ : CNF V}
+    (S : CNF.DuplicatorStrategy φ W) (ω : V → BlockSample k)
+    (τ : V × Fin (k + 1) → Bool) (d : Finset (V × Fin (k + 1))) : Prop :=
+  d.card ≤ W ∧
+    S.Mem (fun v =>
+      xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits) (τ (v, (ω v).freeCoord)))
+      (d.image Prod.fst)
+
+private theorem liftDuplicatorStrategy_nonempty {V : Type*} [DecidableEq V] {k W : ℕ} {φ : CNF V}
+    (S : CNF.DuplicatorStrategy φ W) (ω : V → BlockSample k) :
+    ∃ τ d, liftDuplicatorMem S ω τ d := by
+  obtain ⟨σ, d, hSd⟩ := S.nonempty
+  refine ⟨fun p => xor (parityOn (Finset.univ.erase (ω p.1).freeCoord) (ω p.1).bits) (σ p.1),
+    d.image (fun v => (v, (ω v).freeCoord)), ?_, ?_⟩
+  · exact Finset.card_image_le.trans (S.card_le hSd)
+  · have himg : (d.image (fun v => (v, (ω v).freeCoord))).image Prod.fst = d := by
+      ext v
+      simp
+    have heq : (fun v => xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits)
+        (xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits) (σ v))) = σ :=
+      funext fun v => Bool.bne_self_left _ _
+    rw [himg, heq]
+    exact hSd
+
+private theorem liftDuplicatorStrategy_extend {V : Type*} [DecidableEq V] {k W : ℕ} {φ : CNF V}
+    (S : CNF.DuplicatorStrategy φ W) (ω : V → BlockSample k)
+    {τ : V × Fin (k + 1) → Bool} {d : Finset (V × Fin (k + 1))}
+    (h : liftDuplicatorMem S ω τ d) (hlt : d.card < W) (p : V × Fin (k + 1)) :
+    ∃ τ', (∀ x ∈ d, τ' x = τ x) ∧ liftDuplicatorMem S ω τ' (insert p d) := by
+  rcases h with ⟨_, hSd⟩
+  rcases p with ⟨v, r⟩
+  have himg_lt : (d.image Prod.fst).card < W := Finset.card_image_le.trans_lt hlt
+  obtain ⟨σ', hσ'_agree, hS'⟩ := S.extend hSd himg_lt v
+  let τ' : V × Fin (k + 1) → Bool := fun p =>
+    if p ∈ d then τ p
+    else xor (parityOn (Finset.univ.erase (ω p.1).freeCoord) (ω p.1).bits) (σ' p.1)
+  have hτ'_agree : ∀ x ∈ d, τ' x = τ x := fun x hx => by simp [τ', hx]
+  have hS'_τ' :
+      S.Mem (fun u => xor (parityOn (Finset.univ.erase (ω u).freeCoord) (ω u).bits)
+          (τ' (u, (ω u).freeCoord)))
+        ((insert (v, r) d).image Prod.fst) := by
+    rw [Finset.image_insert]
+    have hfun_eq :
+        (fun u => xor (parityOn (Finset.univ.erase (ω u).freeCoord) (ω u).bits)
+          (τ' (u, (ω u).freeCoord))) = σ' := by
+      funext u
+      by_cases hmem : (u, (ω u).freeCoord) ∈ d
+      · have hu_img : u ∈ d.image Prod.fst :=
+          Finset.mem_image.2 ⟨(u, (ω u).freeCoord), hmem, rfl⟩
+        simp only [τ', hmem, ↓reduceIte]
+        exact (hσ'_agree u hu_img).symm
+      · simp only [τ', hmem, ↓reduceIte]
+        exact Bool.bne_self_left _ _
+    rw [hfun_eq]
+    exact hS'
+  exact ⟨τ', hτ'_agree, (Finset.card_insert_le _ _).trans hlt, hS'_τ'⟩
+
+private theorem liftDuplicatorStrategy_not_falsifies {V : Type*} [DecidableEq V] {k W : ℕ}
+    {φ : CNF V} (S : CNF.DuplicatorStrategy φ W) (ω : V → BlockSample k)
+    {τ : V × Fin (k + 1) → Bool} {d : Finset (V × Fin (k + 1))}
+    (h : liftDuplicatorMem S ω τ d)
+    (c' : Clause (V × Fin (k + 1))) (hc' : c' ∈ (xorLiftCNF k φ).restrictBy (blockRestrict ω))
+    (hf : ∀ l ∈ c', l.1 ∈ d ∧ τ l.1 ≠ l.2) : False := by
+  rcases h with ⟨-, hSd⟩
+  obtain ⟨c, hc, rfl⟩ := mem_restrictBy_xorLiftCNF ω hc'
+  refine S.not_falsifies hSd c hc fun l hl => ?_
+  have hfl := hf (projectedLiteral ω l) (List.mem_map.2 ⟨l, hl, rfl⟩)
+  refine ⟨Finset.mem_image.2 ⟨(l.1, (ω l.1).freeCoord), hfl.1, rfl⟩, ?_⟩
+  intro heq
+  apply hfl.2
+  simp only [projectedLiteral]
+  dsimp only at heq
+  rw [← heq]
+  exact (Bool.bne_self_left _ _).symm
+
 /-- **Deterministic `DuplicatorStrategy` preservation**: for every outcome `ω : V → BlockSample k`,
 any `W`-pebble `DuplicatorStrategy` for `φ` lifts directly to a `W`-pebble `DuplicatorStrategy`
 for `(xorLiftCNF k φ).restrictBy (blockRestrict ω)`. -/
 private def liftDuplicatorStrategy {V : Type*} [DecidableEq V] {k W : ℕ} {φ : CNF V}
     (S : CNF.DuplicatorStrategy φ W) (ω : V → BlockSample k) :
     CNF.DuplicatorStrategy ((xorLiftCNF k φ).restrictBy (blockRestrict ω)) W where
-  Mem τ d :=
-    d.card ≤ W ∧
-      S.Mem (fun v =>
-        xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits) (τ (v, (ω v).freeCoord)))
-        (d.image Prod.fst)
-  nonempty := by
-    obtain ⟨σ, d, hSd⟩ := S.nonempty
-    refine ⟨fun p => xor (parityOn (Finset.univ.erase (ω p.1).freeCoord) (ω p.1).bits) (σ p.1),
-      d.image (fun v => (v, (ω v).freeCoord)), ?_, ?_⟩
-    · exact Finset.card_image_le.trans (S.card_le hSd)
-    · have himg : (d.image (fun v => (v, (ω v).freeCoord))).image Prod.fst = d := by
-        ext v
-        simp
-      have heq : (fun v => xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits)
-          (xor (parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits) (σ v))) = σ := by
-        funext v
-        cases parityOn (Finset.univ.erase (ω v).freeCoord) (ω v).bits <;> cases σ v <;> rfl
-      rw [himg, heq]
-      exact hSd
+  Mem := liftDuplicatorMem S ω
+  nonempty := liftDuplicatorStrategy_nonempty S ω
   card_le h := h.1
   restrict h hed :=
     ⟨(Finset.card_le_card hed).trans h.1, S.restrict h.2 (Finset.image_subset_image hed)⟩
-  extend := by
-    rintro τ d ⟨hdW, hSd⟩ hlt ⟨v, r⟩
-    have himg_lt : (d.image Prod.fst).card < W := Finset.card_image_le.trans_lt hlt
-    obtain ⟨σ', hσ'_agree, hS'⟩ := S.extend hSd himg_lt v
-    let τ' : V × Fin (k + 1) → Bool := fun p =>
-      if p ∈ d then τ p
-      else xor (parityOn (Finset.univ.erase (ω p.1).freeCoord) (ω p.1).bits) (σ' p.1)
-    have hτ'_agree : ∀ x ∈ d, τ' x = τ x := fun x hx => by simp [τ', hx]
-    have hS'_τ' :
-        S.Mem (fun u => xor (parityOn (Finset.univ.erase (ω u).freeCoord) (ω u).bits)
-            (τ' (u, (ω u).freeCoord)))
-          ((insert (v, r) d).image Prod.fst) := by
-      rw [Finset.image_insert]
-      have hfun_eq :
-          (fun u => xor (parityOn (Finset.univ.erase (ω u).freeCoord) (ω u).bits)
-            (τ' (u, (ω u).freeCoord))) = σ' := by
-        funext u
-        by_cases hmem : (u, (ω u).freeCoord) ∈ d
-        · have hu_img : u ∈ d.image Prod.fst :=
-            Finset.mem_image.2 ⟨(u, (ω u).freeCoord), hmem, rfl⟩
-          simp only [τ', hmem, ↓reduceIte]
-          exact (hσ'_agree u hu_img).symm
-        · simp only [τ', hmem, ↓reduceIte]
-          cases parityOn (Finset.univ.erase (ω u).freeCoord) (ω u).bits <;> cases σ' u <;> rfl
-      rw [hfun_eq]
-      exact hS'
-    exact ⟨τ', hτ'_agree, (Finset.card_insert_le _ _).trans hlt, hS'_τ'⟩
-  not_falsifies := by
-    rintro τ d ⟨-, hSd⟩ c' hc' hf
-    obtain ⟨c, hc, rfl⟩ := mem_restrictBy_xorLiftCNF ω hc'
-    refine S.not_falsifies hSd c hc fun l hl => ?_
-    have hfl := hf (projectedLiteral ω l) (List.mem_map.2 ⟨l, hl, rfl⟩)
-    refine ⟨Finset.mem_image.2 ⟨(l.1, (ω l.1).freeCoord), hfl.1, rfl⟩, ?_⟩
-    intro heq
-    apply hfl.2
-    simp only [projectedLiteral]
-    dsimp only at heq
-    rw [← heq]
-    cases parityOn (Finset.univ.erase (ω l.1).freeCoord) (ω l.1).bits <;>
-      cases τ (l.1, (ω l.1).freeCoord) <;> rfl
+  extend h hlt p := liftDuplicatorStrategy_extend S ω h hlt p
+  not_falsifies h c' hc' hf := liftDuplicatorStrategy_not_falsifies S ω h c' hc' hf
 
 /-- Resolution width lower bound for every block-projecting restriction of `xorLiftCNF k φ`. -/
 theorem le_of_refutableInWidth_restrictBy_xorLiftCNF {V : Type*} [DecidableEq V] {k W w : ℕ}

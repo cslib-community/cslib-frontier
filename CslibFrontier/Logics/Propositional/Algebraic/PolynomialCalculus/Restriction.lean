@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.TotalDegree
@@ -242,8 +241,7 @@ private theorem refutableInDegree_of_cases {x : σ} (hx : boolAxiom x ∈ F)
         have eq : L * (X v * q) = X v * (L * q) := mul_left_comm _ _ _
         simp only [Submodule.mem_comap, LinearMap.mulLeft_apply] at hq ⊢
         rw [eq]
-        refine X_mul_mem_derivable hq (eq ▸ (totalDegree_mul _ _).trans ?_)
-        omega) 1 h1
+        refine X_mul_mem_derivable hq (eq ▸ by total_degree)) 1 h1
     simpa using this
   -- with `L`, every input of the restriction to `x := a'` is derivable
   obtain ⟨ls, hls, h1, hd⟩ := h₁
@@ -427,7 +425,7 @@ theorem sub_mem_derivable_of_forall_eval_bitPoint (hbool : ∀ v, boolAxiom v �
     {p q : MvPolynomial σ R} (hp : p.totalDegree ≤ d) (hq : q.totalDegree ≤ d)
     (h : ∀ x : σ → Bool, eval (BitString.bitPoint x) p = eval (BitString.bitPoint x) q) :
     p - q ∈ derivable F d := by
-  have hrd : (p - q).totalDegree ≤ d := (totalDegree_sub _ _).trans (max_le hp hq)
+  have hrd : (p - q).totalDegree ≤ d := by total_degree
   have h0 (x : σ → Bool) : eval (BitString.bitPoint x) (p - q) = 0 := by
     rw [map_sub, h x, sub_self]
   generalize p - q = r at hrd h0 ⊢

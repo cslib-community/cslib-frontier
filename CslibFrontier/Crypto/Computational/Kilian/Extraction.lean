@@ -10,21 +10,14 @@ module
 public import CslibFrontier.Crypto.Computational.Kilian.NP
 public import CslibFrontier.Crypto.Computational.MerkleTree.Extract
 import CslibFrontier.Computability.PCP.Completeness
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.List.GetD
@@ -370,48 +363,28 @@ private theorem computableInPolyTime_kilianRunsToOpenings {H : List Bool → Lis
     ComputableInPolyTime
       (fun a => kilianRunsToOpenings H V (k a) (x a) (root a) (runs a))
       encIn (encList encMerkleIndexedOpening) := by
-  have htable := (PCPVerifier.isPolyTime_queryTable hV hcoins).comp hx
-  have hlenVec := (ComputableInPolyTime.length_list encNat).comp htable
-  have hd := (ComputableInPolyTime.unary_clog_const 2).comp hlenVec
-  have ha := ComputableInPolyTime.fst encIn encKilianChallengeRun
-  have hb := ComputableInPolyTime.snd encIn encKilianChallengeRun
-  have hview : ComputableInPolyTime
-      (fun p : γ × KilianChallengeRun =>
-        ({ key := k p.1, stmt := x p.1, root := root p.1,
-           challenges := p.2.challenges, response := p.2.response } : KilianView α))
-      (encProd encIn encKilianChallengeRun) (encKilianView enc) := by fun_prop
-  have hverRuns : ComputableInPolyTime
+  have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
+  have _ : ComputableInPolyTime
       (fun p : γ × KilianChallengeRun =>
         kilianVerify H V (k p.1) (x p.1) (root p.1) p.2.challenges p.2.response)
       (encProd encIn encKilianChallengeRun) encBool :=
-    (computableInPolyTime_kilianVerify hH hlen hV hcoins).comp hview
-  have hfiltered := ComputableInPolyTime.filterWithInput
-    (test := fun a run => kilianVerify H V (k a) (x a) (root a) run.challenges run.response)
-    hruns hverRuns
-  have hko := (computableInPolyTime_kilianOpenings hV).comp
-    ((hx.comp ha).prod ((encKilianChallengeRun_challenges_polyTime hb).prod
-      (encKilianChallengeRun_response_polyTime hb)))
-  have hq₁ := ComputableInPolyTime.fst (encProd encIn encKilianChallengeRun)
-    (encProd encNat encKilianOpening)
-  have hq₂ := ComputableInPolyTime.snd (encProd encIn encKilianChallengeRun)
-    (encProd encNat encKilianOpening)
-  have hop := (ComputableInPolyTime.snd encNat encKilianOpening).comp hq₂
-  have hopenRuns : ComputableInPolyTime
-      (fun p : γ × KilianChallengeRun =>
-        (kilianOpenings V (x p.1) p.2.challenges p.2.response).map fun pair =>
+    (computableInPolyTime_kilianVerify hH hlen hV hcoins).comp
+      (g := fun p : γ × KilianChallengeRun =>
+        ({ key := k p.1, stmt := x p.1, root := root p.1,
+           challenges := p.2.challenges, response := p.2.response } : KilianView α))
+      (by realize_ppt)
+  have _ := computableInPolyTime_kilianOpenings hV
+  have hopen : ComputableInPolyTime
+      (fun a => ((runs a).filter fun run =>
+          kilianVerify H V (k a) (x a) (root a) run.challenges run.response).flatMap fun run =>
+        (kilianOpenings V (x a) run.challenges run.response).map fun pair =>
           let (addr, opening) := pair
-          ({ position := kilianPosition V (x p.1) addr,
+          ({ position := kilianPosition V (x a) addr,
              opening := ⟨[opening.leaf], opening.path⟩ } : MerkleIndexedOpening))
-      (encProd encIn encKilianChallengeRun) (encList encMerkleIndexedOpening) :=
-    ComputableInPolyTime.mapWithInput hko
-      (encMerkleIndexedOpening_mk_polyTime
-        (ComputableInPolyTime.idxOfWithInput (htable.comp (ha.comp hq₁))
-          ((ComputableInPolyTime.fst encNat encKilianOpening).comp hq₂))
-        (encMerkleOpening_mk_polyTime
-          (ComputableInPolyTime.bitsCons (encKilianOpening_leaf_polyTime hop) (.const []))
-          (encKilianOpening_path_polyTime hop)))
-  exact computableInPolyTime_merkleVerifiedOpenings hH hlen hk hd hlenVec hroot
-    (ComputableInPolyTime.flatMapWithInput hfiltered hopenRuns)
+      encIn (encList encMerkleIndexedOpening) := by
+    realize_ppt [kilianPosition]
+  exact computableInPolyTime_merkleVerifiedOpenings hH hlen hk
+    (by realize_ppt [kilianDepth]) (by realize_ppt) hroot hopen
 
 private theorem computableInPolyTime_kilianExtractTableFromRuns
     {H : List Bool → List Bool → List Bool} {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
@@ -429,9 +402,9 @@ private theorem computableInPolyTime_kilianExtractTableFromRuns
     ComputableInPolyTime
       (fun a => kilianExtractTableFromRuns H V (k a) (x a) (root a) (runs a))
       encIn encBits := by
-  have hlenVec : ComputableInPolyTime (fun a => (V.queryTable (x a)).length) encIn encUnary :=
-    (ComputableInPolyTime.length_list encNat).comp
-      ((PCPVerifier.isPolyTime_queryTable hV hcoins).comp hx)
+  have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
+  have hlenVec : ComputableInPolyTime (fun a => (V.queryTable (x a)).length) encIn encUnary := by
+    realize_ppt
   have hopen := computableInPolyTime_kilianRunsToOpenings hH hlen hV hcoins hk hx hroot hruns
   have hvec := computableInPolyTime_merkleExtractVector hlenVec
     (ComputableInPolyTime.const [false]) hopen
@@ -453,27 +426,6 @@ private abbrev encKilianStage1 (enc : α ↪ List Bool) : KilianStage1 α ↪ Li
 private abbrev encKilianStage2 (enc : α ↪ List Bool) : KilianStage2 α ↪ List Bool :=
   encProd (encKilianStage1 enc) encUnary
 
-private theorem cpt_kilianStage0_n {enc : α ↪ List Bool} :
-    ComputableInPolyTime (fun p : KilianStage0 α => p.1.1) (encKilianStage0 enc) encUnary :=
-  (ComputableInPolyTime.fst encUnary encBits).comp
-    (ComputableInPolyTime.fst (encProd encUnary encBits) (encKilianCommitment enc))
-
-private theorem cpt_kilianStage0_cm {enc : α ↪ List Bool} :
-    ComputableInPolyTime (fun p : KilianStage0 α => p.2) (encKilianStage0 enc)
-      (encKilianCommitment enc) :=
-  ComputableInPolyTime.snd (encProd encUnary encBits) (encKilianCommitment enc)
-
-private theorem cpt_kilianStage0_stmt {enc : α ↪ List Bool} :
-    ComputableInPolyTime (fun p : KilianStage0 α => p.2.stmt) (encKilianStage0 enc) enc :=
-  encKilianMessage_stmt_polyTime enc
-    (encKilianCommitment_toKilianMessage_polyTime enc cpt_kilianStage0_cm)
-
-private theorem cpt_kilianStage2_n {enc : α ↪ List Bool} :
-    ComputableInPolyTime (fun q : KilianStage2 α => q.1.1.1.1) (encKilianStage2 enc) encUnary :=
-  cpt_kilianStage0_n.comp
-    ((ComputableInPolyTime.fst (encKilianStage0 enc) encBits).comp
-      (ComputableInPolyTime.fst (encKilianStage1 enc) encUnary))
-
 attribute [local irreducible] IsPPTOn in
 private theorem isPPTOn_kilianPlantedRun {V : PCPVerifier α} {enc : α ↪ List Bool}
     {P : KilianProver α}
@@ -481,37 +433,12 @@ private theorem isPPTOn_kilianPlantedRun {V : PCPVerifier α} {enc : α ↪ List
     (hP : P.IsPPT enc) :
     IsPPTOn (encKilianStage2 enc) encKilianChallengeRun
       (fun q => kilianPlantedRun V P q.1.1.1.1 q.1.1.2 q.1.2 q.2) := by
-  have hs₁_s0 := ComputableInPolyTime.fst (encKilianStage0 enc) encBits
-  have hs₂_s₁ := ComputableInPolyTime.fst (encKilianStage1 enc) encUnary
-  have hstmt₂ := cpt_kilianStage0_stmt.comp (hs₁_s0.comp hs₂_s₁)
-  have hcm₂ := cpt_kilianStage0_cm.comp (hs₁_s0.comp hs₂_s₁)
-  have hchal : IsPPTOn (encKilianStage2 enc) (encList encBits)
-      (fun q => kilianChallenges V q.1.1.1.1 q.1.1.2.stmt) :=
-    (isPPTOn_kilianChallenges hV).preprocess
-      (prepare := fun q : KilianStage2 α => (q.1.1.1.1, q.1.1.2.stmt))
-      (cpt_kilianStage2_n.prod hstmt₂)
-  refine IsPPTOn.bind_with hchal ?_
-  have hp1 := ComputableInPolyTime.fst (encKilianStage2 enc) (encList encBits)
-  have hl := ComputableInPolyTime.snd (encKilianStage2 enc) (encList encBits)
-  have hi := (ComputableInPolyTime.snd (encKilianStage1 enc) encUnary).comp hp1
-  have hv := (ComputableInPolyTime.snd (encKilianStage0 enc) encBits).comp (hs₂_s₁.comp hp1)
-  have hset : ComputableInPolyTime
+  have _ := isPPTOn_kilianChallenges hV
+  have _ : ComputableInPolyTime
       (fun p : KilianStage2 α × List (List Bool) => p.2.set p.1.2 p.1.1.2)
       (encProd (encKilianStage2 enc) (encList encBits)) (encList encBits) :=
-    computableInPolyTime_listSet hl hi hv
-  have hans : IsPPTOn (encProd (encKilianStage2 enc) (encList encBits)) encKilianResponse
-      (fun p => P.answer p.1.1.1.1.1 p.1.1.1.2.state (p.2.set p.1.2 p.1.1.2)) :=
-    hP.answer.preprocess
-      (prepare := fun p : KilianStage2 α × List (List Bool) =>
-        (p.1.1.1.1.1, p.1.1.1.2.state, p.2.set p.1.2 p.1.1.2))
-      ((cpt_kilianStage2_n.comp hp1).prod
-        ((encKilianCommitment_state_polyTime enc (hcm₂.comp hp1)).prod hset))
-  refine IsPPTOn.bind_with hans (ComputableInPolyTime.isPPTOn ?_)
-  have hq1 := ComputableInPolyTime.fst (encProd (encKilianStage2 enc) (encList encBits))
-    encKilianResponse
-  have hq2 := ComputableInPolyTime.snd (encProd (encKilianStage2 enc) (encList encBits))
-    encKilianResponse
-  exact encKilianChallengeRun_mk_polyTime (hset.comp hq1) hq2
+    computableInPolyTime_listSet (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [kilianPlantedRun]
 
 attribute [local irreducible] IsPPTOn in
 private theorem isPPTOn_kilianCollectRuns {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
@@ -522,34 +449,18 @@ private theorem isPPTOn_kilianCollectRuns {V : PCPVerifier α} {enc : α ↪ Lis
     (hT : ComputableInPolyTime T encUnary encUnary) :
     IsPPTOn (encKilianStage0 enc) (encList encKilianChallengeRun)
       (fun p => kilianCollectRuns V P T p.1.1 p.2) := by
-  have hs₁_s0 := ComputableInPolyTime.fst (encKilianStage0 enc) encBits
+  have _ := PCPVerifier.isPolyTime_enumCoins hV hcoins
   have hrep : IsPPTOn (encKilianStage2 enc) (encList encKilianChallengeRun)
       (fun q => OracleComp.replicate (T q.1.1.1.1)
         (kilianPlantedRun V P q.1.1.1.1 q.1.1.2 q.1.2 q.2)) :=
-    IsPPTOn.replicate (isPPTOn_kilianPlantedRun hV hP) (hT.comp cpt_kilianStage2_n)
+    IsPPTOn.replicate (isPPTOn_kilianPlantedRun hV hP) (by realize_ppt)
   have hinner : IsPPTOn (encKilianStage1 enc) (encList (encList encKilianChallengeRun))
       (fun p => (List.range p.1.1.1).mapM fun i =>
         OracleComp.replicate (T p.1.1.1) (kilianPlantedRun V P p.1.1.1 p.1.2 p.2 i)) :=
-    IsPPTOn.mapMWith (element := encUnary) (program := fun p i =>
+    IsPPTOn.mapMWith (element := encUnary) (program := fun (p : KilianStage1 α) (i : ℕ) =>
       OracleComp.replicate (T p.1.1.1) (kilianPlantedRun V P p.1.1.1 p.1.2 p.2 i))
-      hrep (ComputableInPolyTime.range.comp (cpt_kilianStage0_n.comp hs₁_s0))
-  have henumCoins : ComputableInPolyTime
-      (fun a : KilianStage0 α => BitString.enumList (V.coins a.2.stmt))
-      (encKilianStage0 enc) (encList encBits) :=
-    (PCPVerifier.isPolyTime_enumCoins hV hcoins).comp cpt_kilianStage0_stmt
-  have houter : IsPPTOn (encKilianStage0 enc) (encList (encList (encList encKilianChallengeRun)))
-      (fun a => (BitString.enumList (V.coins a.2.stmt)).mapM fun ρ₀ =>
-        (List.range a.1.1).mapM fun i =>
-          OracleComp.replicate (T a.1.1) (kilianPlantedRun V P a.1.1 a.2 ρ₀ i)) :=
-    IsPPTOn.mapMWith (element := encBits) (program := fun a ρ₀ =>
-      (List.range a.1.1).mapM fun i =>
-        OracleComp.replicate (T a.1.1) (kilianPlantedRun V P a.1.1 a.2 ρ₀ i))
-      hinner henumCoins
-  refine IsPPTOn.bind_with houter (ComputableInPolyTime.isPPTOn ?_)
-  exact ((ComputableInPolyTime.flatten encKilianChallengeRun).comp
-    (ComputableInPolyTime.flatten (encList encKilianChallengeRun))).comp
-      (ComputableInPolyTime.snd (encKilianStage0 enc)
-        (encList (encList (encList encKilianChallengeRun))))
+      hrep (by realize_ppt)
+  realize_ppt [kilianCollectRuns]
 
 private theorem isPPT_kilianCollectPost {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
     {P : KilianProver α} {T : ℕ → ℕ} {β : Type} {encOut : β ↪ List Bool}
@@ -572,24 +483,12 @@ private theorem isPPT_kilianCollectPost {V : PCPVerifier α} {enc : α ↪ List 
       let cm ← P.commit n k
       let runs ← kilianCollectRuns V P T n cm
       return post k cm.stmt cm.root runs) := by
-  change IsPPTOn (encProd encUnary encBits) encOut (fun p => do
-    let cm ← P.commit p.1 p.2
-    let runs ← kilianCollectRuns V P T p.1 cm
-    return post p.2 cm.stmt cm.root runs)
-  refine IsPPTOn.bind_with hP.commit.on ?_
-  refine IsPPTOn.bind_with (isPPTOn_kilianCollectRuns hV hcoins hP hT) ?_
-  refine ComputableInPolyTime.isPPTOn ?_
-  let encE := encProd (encKilianStage0 enc) (encList encKilianChallengeRun)
-  have h1 := ComputableInPolyTime.fst (encKilianStage0 enc) (encList encKilianChallengeRun)
-  have hk : ComputableInPolyTime (fun q : KilianStage0 α × List KilianChallengeRun => q.1.1.2)
-      encE encBits :=
-    (ComputableInPolyTime.snd encUnary encBits).comp
-      ((ComputableInPolyTime.fst (encProd encUnary encBits) (encKilianCommitment enc)).comp h1)
-  have hmsg := encKilianCommitment_toKilianMessage_polyTime enc (cpt_kilianStage0_cm.comp h1)
-  have hx := encKilianMessage_stmt_polyTime enc hmsg
-  have hroot := encKilianMessage_root_polyTime enc hmsg
-  have hruns := ComputableInPolyTime.snd (encKilianStage0 enc) (encList encKilianChallengeRun)
-  exact hpost hk hx hroot hruns
+  have _ := isPPTOn_kilianCollectRuns hV hcoins hP hT
+  have _ : ComputableInPolyTime
+      (fun q : KilianStage0 α × List KilianChallengeRun => post q.1.1.2 q.1.2.stmt q.1.2.root q.2)
+      (encProd (encKilianStage0 enc) (encList encKilianChallengeRun)) encOut :=
+    hpost (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt
 
 /-- **Uniform strict-PPT efficiency of `kilianTableExtractor`**: when `H`, `V`, `P`, and the
 rewind count `T` are polynomial-time / strict PPT (and `V` uses `O(log |enc x|)` coins),

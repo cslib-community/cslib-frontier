@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 public import Mathlib.Algebra.MvPolynomial.CommRing
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.Ring
 
 /-!
@@ -120,10 +120,8 @@ theorem criticalLower_degree (ell : ℕ) (hell : 1 ≤ ell) (a : Fin n → S) (u
 theorem totalDegree_potentialPolynomial_le (ell : ℕ) (a : Fin n → S) :
     (potentialPolynomial ell a).totalDegree ≤ ell + 1 := by
   classical
-  refine totalDegree_finsetSum_le fun i _ => totalDegree_add_le
-    (totalDegree_sub_le (totalDegree_X_pow_le i _)
-      ((totalDegree_C_mul_le ..).trans ((totalDegree_X_le i).trans (by omega))))
-    ((totalDegree_C _).trans_le (Nat.zero_le _))
+  rw [potentialPolynomial]
+  total_degree
 
 /-- The scalar deformation preserves the larger of the potential and input degree bounds. -/
 theorem totalDegree_deformedPolynomial_le (ell : ℕ) (a : Fin n → S) (u : S)

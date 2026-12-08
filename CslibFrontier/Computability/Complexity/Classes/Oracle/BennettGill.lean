@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
@@ -149,11 +150,8 @@ theorem bennettGillQuery_injective :
 
 private theorem length_bennettGillQuery_le {y : List Bool} {n i : ℕ} (hy : y.length = n)
     (hi : i < 3 * n) : (bennettGillQuery y i).length ≤ 5 * n + 2 := by
-  have hisz : (encNat i).length ≤ 3 * n := by
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    exact (Nat.size_le.mpr Nat.lt_two_pow_self).trans hi.le
-  simp only [bennettGillQuery, List.length_cons, List.length_append, length_delimit, hy]
-  omega
+  have hisz : (encNat i).length ≤ i := Nat.size_eq_bits_len i ▸ Nat.size_le_self i
+  enc_len [bennettGillQuery, hy]
 
 open Classical in
 /-- **Bennett–Gill length-tripling range language** [BennettGill1981]: `z ∈ bennettGillLanguage A`

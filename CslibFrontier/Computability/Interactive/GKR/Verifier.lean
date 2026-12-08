@@ -42,6 +42,7 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.RealizePPT
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import Mathlib.Algebra.Polynomial.CoeffList
 import CslibFrontier.Probability.PMF.Bind
@@ -738,12 +739,6 @@ private lemma uniform_width_polyBounded {I : Type} {encI : I ↪ List Bool}
   obtain ⟨cW, dW, hle⟩ := hsub.exists_le
   exact ⟨cW, dW, fun ι i hi => hle ⟨(ι, i), hi⟩⟩
 
-/-- Send the encoded second component of a pair to the prover with an empty reply. -/
-private lemma sendSnd_ppt {α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
-    IsOraclePPTOn (encProd encA encB) encBits
-      (fun q => List.take 0 <$> ProbOracleComp.query ((), encB q.2)) :=
-  IsOraclePPTOn.query_take () (snd encA encB).encoding_comp (const 0)
-
 /-- Shared PPT wrapper for a GKR polynomial-challenge round: query the prover for a
 degree-`deg u` polynomial modulo `p u`, sample a field challenge with `cw u` coins, send it,
 and run `post`. -/
@@ -759,15 +754,10 @@ private lemma polyChallengeRound_ppt {α β : Type} {encIn : α ↪ List Bool} {
       let r ← ProbOracleComp.sample (sampleModNat (cw u) (p u))
       let ack ← List.take 0 <$> ProbOracleComp.query ((), encNat r)
       post (((u, raw), r), ack)) := by
-  have hAsk : IsOraclePPTOn encIn encBits
-      (fun u => List.take (polyLimit (p u) (deg u)) <$> ProbOracleComp.query ((), [])) :=
-    IsOraclePPTOn.query_take () (const []) (polyLimit_pt hp hdeg)
-  have hSample : IsOraclePPTOn (encProd encIn encBits) encNat
-      (fun q => ProbOracleComp.sample (sampleModNat (cw q.1) (p q.1))) :=
-    (isPPTOn_sampleModNat (hcw.comp (fst _ _)) (hp.comp (fst _ _))).isOraclePPTOn
-      (Operation := Unit)
-  exact hAsk.bind_with (hSample.bind_with
-    ((sendSnd_ppt (encProd encIn encBits) encNat).bind_with hpost))
+  have hlim := polyLimit_pt hp hdeg
+  have hmod : IsPPTOn (encProd encUnary encNat) encNat (fun q => sampleModNat q.1 q.2) :=
+    isPPTOn_sampleModNat (by fun_prop) (by fun_prop)
+  realize_ppt
 
 private lemma sumcheckStep_ppt :
     IsOraclePPTOn (encProd (encProd encNat encUnary) encWordState) encWordState
@@ -1145,35 +1135,15 @@ private theorem binaryPrefix_ppt {I : Type} {encI : I ↪ List Bool} {C : I → 
     IsOraclePPTOn (encInstance I encI)
       (encProd (encProd (encInstance I encI) encUnary) (encLayerState encNat))
       (binaryPrefix C) := by
-  let input := encInstance I encI
-  have hi := encInstance_index_polyTime I encI (id' (encIn := input))
-  have hm := encInstance_modulus_polyTime I encI (id' (encIn := input))
-  have ho := encInstance_claimedOutput_polyTime I encI (id' (encIn := input))
-  have hdepth := hd.comp hi
-  have width := hw.comp (hi.prod hdepth)
-  have cw := coinBits_pt hm (hcount.comp hi)
-  have hcond := binary_le' (hmin.comp hi) hm
-  have prepare := (id' (encIn := input)).prod cw
-  let words := encProd input encNatList
-  have sample := ((isPPTOn_sampleModNat cw hm).replicate width).isOraclePPTOn (Operation := Unit)
-  have send := sendSnd_ppt input encNatList
-  let pair := encProd words encBits
-  have inst := (fst input encNatList).comp (fst words encBits)
-  have point := (snd input encNatList).comp (fst words encBits)
-  have val := evalTableMLEMod_pt (hm.comp inst) (width.comp inst) (ho.comp inst) point
-  have state := encLayerState_mk_polyTime encNat (hdepth.comp inst) point val (const true)
-  let update (a : Instance I) (r : List ℕ) (_ : List Bool) : (Instance I × ℕ) × LayerState :=
-    ((a, coinBits a.modulus (challengeCount (C a.index))), ⟨(C a.index).depth, r,
-      evalTableMLEMod a.modulus ((C a.index).width (C a.index).depth) a.claimedOutput r, true⟩)
-  have yes := sample.bind_with (second := fun a r => update a r <$>
-      (List.take 0 <$> ProbOracleComp.query ((), encNatList r))) (send.map_with
-    (f := fun p => update p.1 p.2) ((prepare.comp inst).prod state))
-  have no := (prepare.prod (const (⟨0, [], 0, false⟩ : LayerState)
-      (encOut := encLayerState encNat)))
-    |>.isOraclePPTOn (Operation := Unit)
-  apply IsOraclePPTOn.cond hcond _ no
-  simpa only [update, outputPrefix, Function.comp_apply, map_eq_pure_bind, bind_assoc, pure_bind]
-    using yes
+  have hcw : ComputableInPolyTime (fun q : ℕ × ℕ => coinBits q.1 q.2)
+      (encProd encNat encNat) encUnary := coinBits_pt (by fun_prop) (by fun_prop)
+  have hval : ComputableInPolyTime
+      (fun q : ℕ × ℕ × List ℕ × List ℕ => evalTableMLEMod q.1 q.2.1 q.2.2.1 q.2.2.2)
+      (encProd encNat (encProd encUnary (encProd encNatList encNatList))) encNat :=
+    evalTableMLEMod_pt (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  have hmod : IsPPTOn (encProd encUnary encNat) encNat (fun q => sampleModNat q.1 q.2) :=
+    isPPTOn_sampleModNat (by fun_prop) (by fun_prop)
+  realize_ppt [binaryPrefix, outputPrefix]
 
 private def binaryFinish {I : Type} (C : I → LayeredCircuit)
     (z : (Instance I × ℕ) × LayerState) : InputTableClaim :=
@@ -1468,47 +1438,19 @@ private theorem finalInputClaim_ppt {I : Type} {encI : I ↪ List Bool}
     {check : LineEquation I → WordOracleComp Unit Bool}
     (hcheck : LineCheckPPT encI encUnary check) :
     IsOraclePPTOn (encInstance I encI) encInputTableClaim (finalInputClaim C check) := by
+  have hM := challengeCount_pt uniform
+  have hMin := minModulus_pt uniform
+  have hd := uniform.depth_polyTime
+  have hw := uniform.width_polyTime
+  have hcw : ComputableInPolyTime (fun q : ℕ × ℕ => coinBits q.1 q.2)
+      (encProd encNat encUnary) encUnary :=
+    coinBits_pt (by fun_prop) (unary_to_binary.comp (by fun_prop))
+  have hmod : IsPPTOn (encProd encUnary encNat) encNat (fun q => sampleModNat q.1 q.2) :=
+    isPPTOn_sampleModNat (by fun_prop) (by fun_prop)
+  have hloop := verifier_layerLoop_ppt uniform hcheck
   unfold finalInputClaim runLayers
   simp only [outputPrefix, bind_assoc, pure_bind]
-  have hIdx : ComputableInPolyTime (fun inst : Instance I => inst.index)
-      (encInstance I encI) encI := encInstance_index_polyTime I encI id'
-  have hP : ComputableInPolyTime (fun inst : Instance I => inst.modulus)
-      (encInstance I encI) encNat := encInstance_modulus_polyTime I encI id'
-  have hM := (challengeCount_pt uniform).comp hIdx
-  have hMin := (minModulus_pt uniform).comp hIdx
-  have hcw := coinBits_pt hP (unary_to_binary.comp hM)
-  have hkOut := uniform.width_polyTime.comp (hIdx.prod (uniform.depth_polyTime.comp hIdx))
-  have hkIn := uniform.width_polyTime.comp (hIdx.prod (const 0))
-  have hCond : ComputableInPolyTime
-      (fun inst : Instance I => decide (minModulus (C inst.index) ≤ inst.modulus))
-      (encInstance I encI) encBool :=
-    binary_le' (unary_to_binary.comp hMin) hP
-  have hSampleVec : IsOraclePPTOn (encInstance I encI) encNatList
-      (fun inst => ProbOracleComp.sample
-        (OracleComp.replicate ((C inst.index).width (C inst.index).depth)
-          (sampleModNat (coinBits inst.modulus (challengeCount (C inst.index)))
-            inst.modulus))) :=
-    ((isPPTOn_sampleModNat hcw hP).replicate hkOut).isOraclePPTOn (Operation := Unit)
-  have hSend := sendSnd_ppt (encInstance I encI) encNatList
-  let encA := encProd (encProd (encInstance I encI) encNatList) encBits
-  have hInst := (fst (encInstance I encI) encNatList).comp (fst (encProd (encInstance I encI)
-    encNatList) encBits)
-  have hpost : ComputableInPolyTime (fun p : (((Instance I × List ℕ) × List Bool) × LayerState) =>
-      (⟨⟨p.1.1.1.modulus, (C p.1.1.1.index).width 0, p.2.point⟩, p.2.ok,
-        p.2.value % p.1.1.1.modulus⟩ : InputTableClaim))
-      (encProd encA (encLayerState encUnary)) encInputTableClaim := by
-    let pair := hInst.comp (fst encA (encLayerState encUnary))
-    have hm := hP.comp pair
-    have hstate := snd encA (encLayerState encUnary)
-    exact encInputTableClaim_mk_polyTime
-      (encTablePoint_mk_polyTime hm (hkIn.comp pair) (encLayerState_point_polyTime encUnary hstate))
-      (encLayerState_ok_polyTime encUnary hstate)
-      (binary_mod' (encLayerState_value_polyTime encUnary hstate) hm)
-  exact IsOraclePPTOn.cond hCond (hSampleVec.bind_with (hSend.bind_with
-    ((verifier_layerLoop_ppt uniform hcheck).map_with (f := fun pair final =>
-      (⟨⟨pair.1.1.modulus, (C pair.1.1.index).width 0, final.point⟩, final.ok,
-        final.value % pair.1.1.modulus⟩ : InputTableClaim)) hpost)))
-    ((const (⟨⟨0, 0, []⟩, false, 0⟩ : InputTableClaim)).isOraclePPTOn)
+  realize_ppt
 
 private theorem verifierWithLineCheck_ppt {I : Type} {encI : I ↪ List Bool}
     {C : I → LayeredCircuit} (uniform : LayeredCircuit.IsLogSpaceUniform encI C)
@@ -3637,12 +3579,8 @@ theorem exists_isInteractiveProof_uniform_primeInstance {I : Type} {encI : I ↪
     if decide (4 * layerCost (C a.index) ≤ a.modulus) then verifierWithLineCheck C check a
     else pure false
   have hV : IsOraclePPTOn (encInstance I encI) encBool V := by
-    open ComputableInPolyTime in
-    exact IsOraclePPTOn.cond
-      (binary_le' (unary_to_binary.comp ((const 4).unary_mul'
-        ((layerCost_pt hu).comp (encInstance_index_polyTime I encI id'))))
-        (encInstance_modulus_polyTime I encI id'))
-      hclock ((const false).isOraclePPTOn)
+    have hcost := layerCost_pt hu
+    realize_ppt [V]
   refine ⟨fun a => V a.val, hV.preprocess (ComputableInPolyTime.of_eq
     (f := Subtype.val) (encIn := encPrimeInstance I encI) (encOut := encInstance I encI)
     fun _ => rfl), fun ⟨inst, hp⟩ ⟨hm, hgood⟩ => ?_, fun ⟨inst, hp⟩ hbad P => ?_⟩

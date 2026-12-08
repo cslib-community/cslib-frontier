@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # FewP is in SPP
@@ -312,13 +313,6 @@ followed by `prev` as raw bits. -/
 enc_structure encState : State where
   ok : encBool, parity : encBool, ended : encBool, started : encBool, prev : encBits
 
-/-- A slot grows the encoded state by at most its length. -/
-private theorem length_encState_step (acc : List Bool → Bool) (s : State) (slot : List Bool) :
-    (encState (step acc s slot)).length ≤ (encState s).length + slot.length := by
-  unfold step
-  split <;> simp only [encState_apply, length_encProd, encBool_apply, List.length_singleton,
-    encBits_apply, List.length_tail] <;> omega
-
 /-- **The verifiers are polynomial-time.** -/
 theorem computableInPolyTime_verifier {enc : α ↪ List Bool} {V : α × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (p q : Polynomial ℕ)
@@ -344,9 +338,9 @@ theorem computableInPolyTime_verifier {enc : α ↪ List Bool} {V : α × List B
     (ComputableInPolyTime.fst enc encBits) (by fun_prop)
     (ComputableInPolyTime.const init) hstep hP.polyBounded
     (fun x s slot hslot => by
-      have := length_encState_step (fun c => V (x.1, c)) s slot
-      rw [length_of_mem_listRows hslot] at this
-      exact this)
+      have := length_of_mem_listRows hslot
+      unfold step
+      split <;> enc_len [encState_apply, List.length_tail])
   have hacc : ComputableInPolyTime (accepts b) encState encBool := by
     unfold accepts
     fun_prop

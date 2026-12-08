@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Bool
 
@@ -285,9 +286,7 @@ theorem learn_length_le (candidates : ProbComp (List Bool)) (test : List Bool �
       (learn candidates test confidence inverseGap)).support) : code.length ≤ bound + 1 := by
   rcases ProbComp.sampleBest_support _ _ _ _ _ hcode with hdefault | hsample
   · simp [hdefault]
-  · simp only [randomSign, ProbComp.eval_bind, ProbComp.eval_map, PMF.mem_support_bind_iff,
-      PMF.mem_support_map_iff] at hsample
-    obtain ⟨sign, _, original, horiginal, rfl⟩ := hsample
+  · supp_cases hsample [randomSign] with ⟨sign, original, horiginal, rfl⟩
     simpa only [List.length_cons] using Nat.add_le_add_right (hbound original horiginal) 1
 
 /-- The concrete learner meets the boosting loop's contract for the truncated description.

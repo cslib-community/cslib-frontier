@@ -383,6 +383,58 @@ same machine and resource maps are retained. -/
     workspace := fun _ => 0
     computes := fun a => MultiTapeMachine.computesTidily_tidyCopy (enc a) }
 
+private abbrev constTable (wOut : List Bool) :
+    MultiTapeMachine 0 Bool (Fin (wOut.length + 1)) Empty Id :=
+  MultiTapeMachine.ofTr ⟨0, by omega⟩ fun state _ _ =>
+    if h : state.val < wOut.length then
+      { inputTape := 0
+        workTapes := Fin.elim0
+        output := some wOut[state.val]
+        state := some ⟨state.val + 1, by omega⟩ }
+    else
+      { inputTape := 0, workTapes := Fin.elim0, output := none, state := none }
+
+private theorem const_computes (wIn wOut : List Bool) :
+    (constTable wOut).toTM.ComputesTidilyInTimeAndSpace wIn wOut (wOut.length + 1) 0 := by
+  let cfg (n : ℕ) (hn : n ≤ wOut.length) : Cfg 0 Bool (Fin (wOut.length + 1)) wIn :=
+    { state := some ⟨n, by omega⟩
+      inputPos := 1
+      workTapes := fun i => Fin.elim0 i
+      workTapePos := fun i => Fin.elim0 i
+      output := wOut.take n }
+  have step_cfg (n : ℕ) (hn : n < wOut.length) :
+      (constTable wOut).toTM.step (cfg n hn.le) = cfg (n + 1) hn := by
+    rw [MultiTapeTM.step_of_state rfl]
+    simp only [constTable, MultiTapeMachine.toTM_ofTr, MultiTapeTM.tr_ofTr, dite_eq_left hn]
+    apply Cfg.ext_zero_tapes
+    · rfl
+    · rfl
+    · simp only [cfg, Action.apply_output, Option.toList_some]
+      rw [List.take_add_one, List.getElem?_eq_getElem hn]
+      rfl
+  have step_cfg_halt :
+      (constTable wOut).toTM.step (cfg wOut.length le_rfl) =
+        wordsCfg wIn none (fun _ => []) wOut := by
+    rw [MultiTapeTM.step_of_state rfl]
+    simp only [constTable, MultiTapeMachine.toTM_ofTr, MultiTapeTM.tr_ofTr,
+      dite_eq_right (Nat.not_lt.mpr le_rfl)]
+    apply Cfg.ext_zero_tapes
+    · rfl
+    · rfl
+    · simp [cfg, Action.apply_output]
+  have runFrom_cfg (n : ℕ) (hn : n ≤ wOut.length) :
+      (constTable wOut).toTM.runFrom ((constTable wOut).toTM.initCfg wIn) n = cfg n hn := by
+    induction n with
+    | zero => exact Cfg.ext_zero_tapes rfl rfl rfl
+    | succ n ih =>
+        rw [MultiTapeTM.runFrom_succ, ih (by omega), step_cfg n (by omega)]
+  rw [computesTidily_iff_runFrom]
+  constructor
+  · rw [show wordsCfg wIn (some (constTable wOut).toTM.q₀) (fun _ => []) [] =
+        (constTable wOut).toTM.initCfg wIn from Cfg.ext_zero_tapes rfl rfl rfl,
+      MultiTapeTM.runFrom_succ, runFrom_cfg wOut.length le_rfl, step_cfg_halt]
+  · simp [MultiTapeNTM.RunPath.space]
+
 /-- A named constant-output machine with its exact output-length clock and zero workspace. -/
 @[expose] def const {α β : Type*} (encIn : α ↪ List Bool)
     (encOut : β ↪ List Bool) (b : β) :
@@ -402,48 +454,7 @@ same machine and resource maps are retained. -/
     stateEncoding := Fin.valEmbedding
     time := fun _ => (encOut b).length + 1
     workspace := fun _ => 0
-    computes := fun a => by
-      let cfg (n : ℕ) (hn : n ≤ (encOut b).length) :
-          Cfg 0 Bool (Fin ((encOut b).length + 1)) (encIn a) :=
-        { state := some ⟨n, by omega⟩
-          inputPos := 1
-          workTapes := fun i => Fin.elim0 i
-          workTapePos := fun i => Fin.elim0 i
-          output := (encOut b).take n }
-      have step_cfg (n : ℕ) (hn : n < (encOut b).length) :
-          table.toTM.step (cfg n hn.le) = cfg (n + 1) hn := by
-        rw [MultiTapeTM.step_of_state rfl]
-        simp only [table, MultiTapeMachine.toTM_ofTr, MultiTapeTM.tr_ofTr, dite_eq_left hn]
-        apply Cfg.ext_zero_tapes
-        · rfl
-        · rfl
-        · simp only [cfg, Action.apply_output, Option.toList_some]
-          rw [List.take_add_one, List.getElem?_eq_getElem hn]
-          rfl
-      have step_cfg_halt :
-          table.toTM.step (cfg (encOut b).length le_rfl) =
-            wordsCfg (encIn a) none (fun _ => []) (encOut b) := by
-        rw [MultiTapeTM.step_of_state rfl]
-        simp only [table, MultiTapeMachine.toTM_ofTr, MultiTapeTM.tr_ofTr,
-          dite_eq_right (Nat.not_lt.mpr le_rfl)]
-        apply Cfg.ext_zero_tapes
-        · rfl
-        · rfl
-        · simp [cfg, Action.apply_output]
-      have runFrom_cfg (n : ℕ) (hn : n ≤ (encOut b).length) :
-          table.toTM.runFrom (table.toTM.initCfg (encIn a)) n = cfg n hn := by
-        induction n with
-        | zero => exact Cfg.ext_zero_tapes rfl rfl rfl
-        | succ n ih =>
-            rw [MultiTapeTM.runFrom_succ, ih (by omega), step_cfg n (by omega)]
-      rw [computesTidily_iff_runFrom]
-      constructor
-      · rw [show wordsCfg (encIn a) (some table.toTM.q₀) (fun _ => []) [] =
-            table.toTM.initCfg (encIn a) from Cfg.ext_zero_tapes rfl rfl rfl,
-          MultiTapeTM.runFrom_succ, runFrom_cfg (encOut b).length le_rfl,
-          step_cfg_halt]
-        rfl
-      · simp [MultiTapeNTM.RunPath.space] }
+    computes := fun a => by exact const_computes (encIn a) (encOut b) }
 
 /-- Direct composition of two named machines. The result contains the choice-free
 `MultiTapeMachine.comp` table and retains every constant from its exact time and workspace

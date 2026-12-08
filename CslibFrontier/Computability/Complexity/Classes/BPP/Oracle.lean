@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -262,12 +263,10 @@ private theorem computableInPolyTime_simVerifier {k m : ℕ} (enc : α ↪ List 
       have hsb := machine.spaceBound_iterate_answerStep
         (fun q => simOracle Tpoly pA VA ((enc x.1).length, x.2.drop (p.eval (enc x.1).length)) q)
         (inputWord x) i
-      have hlen_le : (enc x.1).length ≤ (encProd enc encBits x).length := by
-        simp only [length_encProd]; omega
+      have hlen_le : (enc x.1).length ≤ (encProd enc encBits x).length := by enc_len
       have hword_le : (inputWord x).length ≤
           2 * (enc x.1).length + 1 + p.eval (enc x.1).length := by
-        simp only [inputWord, length_encProd, encBits_apply, List.length_take]
-        exact Nat.add_le_add_left (Nat.min_le_left _ _) _
+        enc_len [inputWord, List.length_take]
       have hp_le : p.eval (enc x.1).length ≤ p.eval (encProd enc encBits x).length :=
         Polynomial.monotone_eval p hlen_le
       have hT_le : Tpoly.eval (enc x.1).length ≤ Tpoly.eval (encProd enc encBits x).length :=

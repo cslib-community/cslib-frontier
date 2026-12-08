@@ -1895,6 +1895,171 @@ class ProofLengthsTests(unittest.TestCase):
             with self.subTest(case=label):
                 self.assertEqual(pl.count_packed_semicolons(body), expected)
 
+    def test_signature_end_pattern_matching_let_and_have(self) -> None:
+        cases = (
+            (
+                "multiline let equation clauses (ByzantineQuorum.lean:147 pattern)",
+                "theorem fin4_unauthenticated_read_fails_threshold :\n"
+                "    let resp : Fin 4 → Nat\n"
+                "      | 0 => 0\n"
+                "      | 1 => 99\n"
+                "      | 2 => 42\n"
+                "      | 3 => 42\n"
+                "    resp 2 = 42 ∧ resp 3 = 42 := by\n"
+                "  decide\n",
+                ("fin4_unauthenticated_read_fails_threshold", 7, 1),
+            ),
+            (
+                "consecutive inline-multi-arm and multiline let clauses (ConcurrentObjects.lean pattern)",
+                "theorem treiber_witness :\n"
+                "    let s₀ : Nat := 0\n"
+                "    let states : Nat → Nat\n"
+                "      | 0 => s₀ | 1 => 1 | 2 => 2 | _ => 3\n"
+                "    let labels : Nat → Bool\n"
+                "      | 0 => true\n"
+                "      | _ => false\n"
+                "    states 0 = 0 ∧ labels 0 = true := by\n"
+                "  intro s₀ states labels\n"
+                "  decide\n",
+                ("treiber_witness", 8, 2),
+            ),
+            (
+                "multiline multi-argument pattern let (UCDynamicMultiSession.lean pattern)",
+                "theorem dyn_witness :\n"
+                "    let oracle : Sum Nat Bool → Unit → Nat\n"
+                "      | .inl k, () => k\n"
+                "      | .inr true, () => 1\n"
+                "      | .inr false, () => 0\n"
+                "    oracle (.inl 3) () = 3 := by\n"
+                "  intro oracle\n"
+                "  rfl\n",
+                ("dyn_witness", 6, 2),
+            ),
+            (
+                "consecutive inline single-line let clauses (FregeCounting.lean pattern)",
+                "theorem inline_lets :\n"
+                "    let σ₁ : Fin 2 → Bool | 0 => true | 1 => false\n"
+                "    let σ₂ : Fin 2 → Bool | 0 => true | 1 => true\n"
+                "    σ₁ 0 = σ₂ 0 := by\n"
+                "  rfl\n",
+                ("inline_lets", 4, 1),
+            ),
+            (
+                "inline let clause with wrapped continuation line before theorem equations",
+                "theorem inline_then_wrapped :\n"
+                "    let f : Nat → Nat | 0 => 0\n"
+                "      | _ => 1\n"
+                "    ∀ n, f n ≤ 1\n"
+                "  | 0 => Nat.zero_le 1\n"
+                "  | _ => Nat.le_refl 1\n",
+                ("inline_then_wrapped", 5, 2),
+            ),
+            (
+                "pattern-matching have, letI, and haveI with or-patterns",
+                "theorem have_and_inst_clauses :\n"
+                "    have h : ∀ n : Nat, n = n\n"
+                "      | 0 | 1 => rfl\n"
+                "      | _ => rfl\n"
+                "    letI f : Nat → Nat\n"
+                "      | 0 => 0\n"
+                "      | n + 1 => n\n"
+                "    haveI g : ∀ n : Nat, f n ≤ n\n"
+                "      | 0 => Nat.le_refl 0\n"
+                "      | _ => Nat.le_succ _\n"
+                "    f 0 = 0 := by\n"
+                "  rfl\n",
+                ("have_and_inst_clauses", 11, 1),
+            ),
+            (
+                "nested match inside let clause arm and let clause inside match arm",
+                "theorem nested_let_and_match (b : Bool) :\n"
+                "    let f : Nat → Bool\n"
+                "      | 0 => match b with\n"
+                "        | true =>\n"
+                "          let g : Nat → Bool\n"
+                "            | 0 => true\n"
+                "            | _ => false\n"
+                "          g 0\n"
+                "        | false => false\n"
+                "      | _ =>\n"
+                "        let y := false\n"
+                "        y\n"
+                "    f 0 = b := by\n"
+                "  cases b <;> rfl\n",
+                ("nested_let_and_match", 13, 1),
+            ),
+            (
+                "match inside pending let type closed by dedented let clause or :=",
+                "theorem match_in_let_type (o : Option Nat) :\n"
+                "    let x : match o with\n"
+                "      | some _ => Nat\n"
+                "      | none => Nat := 0\n"
+                "    let f : Nat → match o with\n"
+                "        | some _ => Nat\n"
+                "        | none => Nat\n"
+                "      | 0 => x\n"
+                "      | _ => 1\n"
+                "    f 0 = 0 := by\n"
+                "  cases o <;> rfl\n",
+                ("match_in_let_type", 10, 1),
+            ),
+            (
+                "let clause followed by theorem equation clauses",
+                "theorem let_clauses_then_thm_clauses :\n"
+                "    let f : Nat → Nat\n"
+                "      | 0 => 0\n"
+                "      | n + 1 => n\n"
+                "    ∀ n, f n ≤ n\n"
+                "  | 0 => Nat.le_refl 0\n"
+                "  | n + 1 => Nat.le_succ n\n",
+                ("let_clauses_then_thm_clauses", 6, 2),
+            ),
+            (
+                "negative control: abs |x|, ||, <|, and unparenthesized fun inside pending have/let",
+                "theorem abs_and_ops_in_pending_binders (x : Int) (a b : Bool) (o : Option Nat) :\n"
+                "    have h1 : |x| = |x| := rfl\n"
+                "    have h2 : |x| = id fun y => y := rfl\n"
+                "    have h3 : |x| = 0 ∧ match o with | some _ => True | none => False := by trivial\n"
+                "    have h4 : (a || b) = (a || b) := rfl\n"
+                "    let c : Bool := id <| a || b\n"
+                "    c = (a || b) := by\n"
+                "  rfl\n",
+                ("abs_and_ops_in_pending_binders", 7, 1),
+            ),
+            (
+                "negative control: do-notation let <- | fallback containing match",
+                "theorem do_let_fallback (b : Bool) : some 0 = do\n"
+                "    let some x ← some (some 0)\n"
+                "      | match b with\n"
+                "        | true => return 0\n"
+                "        | false => return 0\n"
+                "    return x := by\n"
+                "  cases b <;> rfl\n",
+                ("do_let_fallback", 6, 1),
+            ),
+        )
+        for label, src, expected in cases:
+            with self.subTest(case=label):
+                rows = pl.scan(src, "CslibFrontier/T.lean")
+                self.assertEqual(
+                    [(r["name"], r["statement_lines"], r["body_lines"]) for r in rows],
+                    [expected],
+                )
+
+        # Inline `let ... |` inside unnamed `example` (FregeCounting.lean pattern).
+        ex_src = (
+            "example :\n"
+            "    let σ : Fin 3 → Bool | 0 => true | 1 => false | 2 => true\n"
+            "    σ 0 = true := by\n"
+            "  rfl\n"
+        )
+        ex_rows = [r for r, _ in pl.scan_example_bodies(ex_src, "CslibFrontierTests/T.lean")]
+        self.assertEqual([(r["statement_lines"], r["body_lines"]) for r in ex_rows], [(3, 1)])
+
+        # Ambiguous non-spaced `|x| =>` starting a theorem line is still rejected.
+        with self.assertRaisesRegex(ValueError, "Ambiguous `\\|` starting a statement line"):
+            pl.scan("theorem ambig (x : Int) : Eq\n  |x| => rfl\n", "CslibFrontier/T.lean")
+
     def test_adversarial_linear_time_inputs(self) -> None:
         import time
 
@@ -1909,6 +2074,12 @@ class ProofLengthsTests(unittest.TestCase):
             ("1000x chained set_option in + def", lambda: pl.scan("set_option a b in " * 1000 + "def f := 1\n", "T.lean"), []),
             ("4000x flat simp + ; omega", lambda: pl.count_packed_semicolons("  " + "simp " * 4000 + "; omega\n"), 0),
             ("2000x nested simp (", lambda: pl.count_packed_semicolons("  simp (" * 2000 + ")" * 2000 + "; omega\n"), 0),
+            ("4000x single-line let | clauses", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("theorem t : let f : Nat → Nat " + "| 0 => 0 " * 4000 + "\n  f 0 = 0 := by\n  rfl\n", "T.lean")], [("t", 1)]),
+            ("4000x multiline let | clauses", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("theorem t :\n  let f : Nat → Nat\n" + "    | 0 => 0\n" * 4000 + "  f 0 = 0 := by\n  rfl\n", "T.lean")], [("t", 1)]),
+            ("2000x consecutive inline let |", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("theorem t :\n" + "  let f : Nat → Nat | 0 => 0 | _ => 1\n" * 2000 + "  True := by\n  trivial\n", "T.lean")], [("t", 1)]),
+            ("2000x nested parens let | pattern", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("theorem t :\n  let f : Nat → Nat\n    | " + "(" * 2000 + "0" + ")" * 2000 + " => 0\n  f 0 = 0 := by\n  rfl\n", "T.lean")], [("t", 1)]),
+            ("4000x have with |x| before :=", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("theorem t (x : Int) :\n  have h : " + "|x| + " * 4000 + "0 = 0 := by trivial\n  True := by\n  trivial\n", "T.lean")], [("t", 1)]),
+            ("2000x deep match + stray bind/with", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("theorem t : " + "match 0 with | 0 => " * 2000 + "0" + " ←" * 2000 + " with" * 2000 + " := by\n  rfl\n", "T.lean")], [("t", 1)]),
         )
         for label, fn, expected in cases:
             with self.subTest(case=label):

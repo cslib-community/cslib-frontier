@@ -18,7 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Almost uniform samplers give FPRAS for one-bit self-reducible families
@@ -115,26 +115,13 @@ private theorem isPPTOn_step
     IsPPTOn (encProd (encInput enc) (encState enc)) (encState enc)
       (fun r : (α × ℕ × ℕ) × State α =>
         R.step S (R.len r.1.1) r.1.2.1 r.1.2.2 r.2) := by
-  have _ := R.computableInPolyTime_sampleCount
-  let StepIn := (((α × ℕ × ℕ) × State α) × ℕ) × ℕ
-  let encStep : StepIn ↪ List Bool :=
-    encProd (encProd (encProd (encInput enc) (encState enc)) encUnary) encUnary
+  have hsc := R.computableInPolyTime_sampleCount
   have hN : ComputableInPolyTime
       (fun r : (α × ℕ × ℕ) × State α => sampleCount (R.len r.1.1) r.1.2.1 r.1.2.2)
-      (encProd (encInput enc) (encState enc)) encUnary := by polytime
-  have hN'' : ComputableInPolyTime (fun u : StepIn =>
-      sampleCount (R.len u.1.1.1.1) u.1.1.1.2.1 u.1.1.1.2.2) encStep encUnary := by polytime
-  have hchild : ComputableInPolyTime (fun u : StepIn =>
-      R.child u.1.1.2.1 (decide (u.1.2 < u.2))) encStep enc :=
-    R.child_polytime.comp (g := fun u : StepIn => (u.1.1.2.1, decide (u.1.2 < u.2))) (by polytime)
-  have hnext : ComputableInPolyTime (fun u : StepIn =>
-      R.next (sampleCount (R.len u.1.1.1.1) u.1.1.1.2.1 u.1.1.1.2.2) u.1.1.2 u.1.2 u.2)
-      encStep (encState enc) := by
-    unfold next
-    fun_prop
+      (encProd (encInput enc) (encState enc)) encUnary := by realize_ppt
   exact IsPPTOn.bind_with (IsPPTOn.countTrue (R.isPPTOn_sample hS false) hN)
-    (IsPPTOn.map_with
-      ((IsPPTOn.countTrue (R.isPPTOn_sample hS true) hN).preprocess (.fst _ _)) hnext)
+    (IsPPTOn.map_with ((IsPPTOn.countTrue (R.isPPTOn_sample hS true) hN).preprocess (.fst _ _))
+      (by realize_ppt [next]))
 
 /-- **The sampling-to-counting estimator is strict PPT** on the instance and the unary parameters
 `p` and `t`, with the estimate written in binary. The state invariant: after `i` levels the

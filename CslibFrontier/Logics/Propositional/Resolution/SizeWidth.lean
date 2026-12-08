@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
@@ -233,9 +234,7 @@ private theorem refutableInWidth_of_countP_wide (N d k : ℕ) :
       simp only [hb, pow_zero, mul_one, Nat.lt_one_iff] at hcount
       omega
     have hvars (γ : Bool) : (φ.restrict v γ).vars.toFinset.card ≤ n := by
-      have := (Finset.card_le_card (vars_restrict_subset (b := γ))).trans_eq
-        (Finset.card_erase_of_mem hv)
-      omega
+      finset_card [vars_restrict_subset (φ := φ) (v := v) (b := γ)]
     have hk' (γ : Bool) : ∀ c ∈ φ.restrict v γ, c.width ≤ k := fun c hc =>
       width_le_of_mem_restrict hk hc
     -- the restrictions of the refutation
