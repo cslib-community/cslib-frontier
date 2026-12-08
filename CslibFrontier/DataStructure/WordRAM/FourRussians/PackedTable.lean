@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.FourRussians.Table
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
-import CslibFrontier.Tactic.Realize
 
 /-!
 # Bit-Packed Storage Backend for Four-Russians Lookup Tables
@@ -86,31 +85,15 @@ def _root_.Cslib.WordRAM.FourRussians.StorageBackend.bitPacked : StorageBackend 
     change 1 ≤ memoryCost (writePackedProg L.base 0 L.entryBits L.wordWidth i v) s
     rw [memoryCost_writePackedProg]
     decide
-  read_congr {L m₁ m₂ i} hw hi hmem := by
-    dsimp only [bitPackedOps, StorageOps.region] at hmem ⊢
-    exact readPacked_congr hw (fun _ ha => hmem _ ha) hi
+  read_congr {L _ _ _} hw hi hmem := readPacked_congr hw (fun _ ha => hmem _ ha) hi
   read_write_self {_ _ _ _} _ _ _ hv := readPacked_writePacked_self _ _ _ _ _ hv
   read_write_of_ne {_ _ _ _ _} hw _ _ _ hne := readPacked_writePacked_of_ne hw _ hne.symm _
   realizes_lookup := bitPacked_realizes_lookup
-  triple_lookup {L i s} hok hi := by
-    have hfr : L.base + 0 + packedWords L.numEntries L.entryBits L.wordWidth ≤ s.frontier := by
-      simpa [bitPackedOps, Nat.add_zero] using hok.2.2
-    refine (framedTriple_readPackedGen hok.1 hi hfr).mono le_rfl ?_
-    rintro _ _ ⟨hr, rfl⟩
-    exact ⟨by simpa [bitPackedOps, Nat.add_zero] using hr, rfl⟩
+  triple_lookup hok hi := framedTriple_readPacked0 hok.1 hi hok.2.2
   realizes_write := bitPacked_realizes_write
-  triple_write {L i v s} hok hi hv hwf := by
-    have hfr : L.base + 0 + packedWords L.numEntries L.entryBits L.wordWidth ≤ s.frontier := by
-      simpa [bitPackedOps, Nat.add_zero] using hok.2.2
-    have hsub : Set.Ico (L.base + 0)
-        (L.base + 0 + packedWords L.numEntries L.entryBits L.wordWidth) ⊆
-        bitPackedOps.region L := by
-      intro a ha
-      simpa [bitPackedOps, StorageOps.region, Nat.add_zero] using ha
-    refine (framedTriple_writePackedGen hok.1 hok.2.1 hi hwf hfr hsub).mono le_rfl ?_
-    rintro _ _ ⟨_, rfl⟩
-    refine ⟨rfl, wellFormed_writePacked hok.2.1 hwf, ?_⟩
-    simp
+  triple_write {L _ _ _} hok hi _hv hwf :=
+    (framedTriple_writePacked0 hok.1 hok.2.1 hi hwf hok.2.2 subset_rfl).mono le_rfl
+      fun _ _ ⟨_, ht⟩ => ht ▸ ⟨rfl, wellFormed_writePacked hok.2.1 hwf, rfl⟩
 
 /-- `StorageBackend.bitPacked` allocates `packedWords numEntries entryBits wordWidth` machine
 words. -/
@@ -167,4 +150,3 @@ words. -/
 end
 
 end Cslib.DataStructure.WordRAM.FourRussians
-

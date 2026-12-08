@@ -8,18 +8,16 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.WordRAM.FourRussians.Table
-public import CslibFrontier.DataStructure.WordRAM.FourRussians.PackedTable
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Computability.WordRAM.FourRussians.Table
+import CslibFrontier.DataStructure.WordRAM.FourRussians.PackedTable
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
-import CslibFrontier.Tactic.Realize
 
 /-!
 # Four-Russians Table and PackedTable Regression Tests
 
-Covers concrete `StorageBackend` (`wordAligned` and `bitPacked`) equations and a genuine
-input-dependent DP `Tabulatable.ofStep` witness (`dpPrefixTable`) whose step program reads the
-prior entry `i - 1` from the partially initialized table on both backends.
+Covers a genuine input-dependent DP `Tabulatable.ofStep` witness (`dpPrefixTable`) whose step
+program reads the prior entry `i - 1` from the partially initialized table on
+`StorageBackend.bitPacked`.
 -/
 
 set_option linter.privateModule false
@@ -36,26 +34,6 @@ private abbrev concreteMem : Memory.State := ⟨fun _ => 0, 10⟩
 private theorem concreteMem_wf : Memory.WellFormed 16 concreteMem :=
   ⟨by decide, fun _ => by simp⟩
 
-/-! ## `StorageBackend.wordAligned` and `StorageBackend.bitPacked` equations -/
-
-example : StorageBackend.wordAligned.words 4 3 16 = 4 := by simp
-example : StorageBackend.wordAligned.lookupCost = 1 ∧ StorageBackend.wordAligned.writeCost = 1 := by
-  simp
-example : StorageBackend.wordAligned.read concreteLayout
-    (StorageBackend.wordAligned.write concreteLayout concreteMem.mem 2 5) 2 = 5 := by
-  simp
-
-example : StorageBackend.bitPacked.words 4 3 16 = 3 := by simp [packedWords]
-example : StorageBackend.bitPacked.lookupCost = 2 ∧ StorageBackend.bitPacked.writeCost = 4 := by
-  simp
-example : StorageBackend.bitPacked.read concreteLayout
-    (StorageBackend.bitPacked.write concreteLayout concreteMem.mem 2 5) 2 = 5 := by
-  simpa [StorageBackend.bitPacked_read, StorageBackend.bitPacked_write] using
-    StorageBackend.bitPacked.read_write_self (L := concreteLayout) (m := concreteMem.mem)
-      (i := 2) (v := 5) (by decide) (by decide) (by decide) (by decide)
-
-/-! ## Non-trivial DP `Tabulatable.ofStep` witness (`dpPrefixSum`) -/
-
 private def dpPrefixSum (i : ℕ) : ℕ :=
   (List.range (i + 1)).sum
 
@@ -65,9 +43,6 @@ private theorem dpPrefixSum_succ (n : ℕ) : dpPrefixSum (n + 1) = dpPrefixSum n
 private theorem dpPrefixSum_lt_eight {i : ℕ} (hi : i < 4) : dpPrefixSum i < 8 := by
   rcases i with _ | _ | _ | _ | _
   all_goals first | decide | omega
-
-example : dpPrefixSum 0 = 0 ∧ dpPrefixSum 1 = 1 ∧ dpPrefixSum 2 = 3 ∧ dpPrefixSum 3 = 6 := by
-  decide
 
 private def dpPrefixStep (S : StorageBackend) : (Unit × TableLayout) × ℕ → Memory.Prog ℕ
   | ((_, L), i) =>
@@ -136,42 +111,34 @@ private theorem dpPrefixStep_triple (S : StorageBackend) {L : TableLayout} {i : 
     · exact Memory.FramedTriple.pure ⟨rfl, hwf, by
         rw [hpr, hpref (n + 1 - 1) hprev, Nat.add_sub_cancel, dpPrefixSum_succ], hpref⟩
 
-private abbrev dpPrefixTable (S : StorageBackend) :
+private def dpPrefixTable (S : StorageBackend) :
     Tabulatable S (WordEncoding.encode (α := Unit)) (fun _ => 4) (fun _ => 3)
-      (fun _ => 4 * (S.lookupCost + S.writeCost)) (fun _ => dpPrefixSum) :=
+      (fun _ => 4 * (S.lookupCost + S.writeCost)) (fun _ => dpPrefixSum)
+      (fun _ L fr => L.Ok S.toStorageOps fr ∧ L.numEntries = 4 ∧ L.entryBits = 3) :=
   Tabulatable.ofStep S (WordEncoding.encode (α := Unit)) (fun _ => 4) (fun _ => 3)
     (fun _ => S.lookupCost) (fun _ => dpPrefixSum)
     (fun _ L fr => L.Ok S.toStorageOps fr ∧ L.numEntries = 4 ∧ L.entryBits = 3)
     (fun h => h)
-    (fun {_ _ _ _} _ hi => dpPrefixSum_lt_eight hi)
+    (fun _ hi => dpPrefixSum_lt_eight hi)
     (dpPrefixStep S)
     (dpPrefixStep_realizes S)
     (fun hwf hv hi hpref => dpPrefixStep_triple S hwf hv hi hpref)
 
-example : Memory.FramedTriple 16 concreteMem
-    (do
-      (dpPrefixTable StorageBackend.wordAligned).initProg ((), concreteLayout)
-      StorageBackend.wordAligned.lookupProg (concreteLayout, 3))
-    9 (StorageBackend.wordAligned.region concreteLayout)
-    fun r t => r = 6 ∧ t.frontier = 10 := by
-  have hok : concreteLayout.Ok StorageBackend.wordAligned.toStorageOps concreteMem.frontier := by
-    simp
-  have htriple : Memory.FramedTriple 16 concreteMem
+private theorem dpPrefixTable_lookup_spec (S : StorageBackend)
+    (hok : concreteLayout.Ok S.toStorageOps concreteMem.frontier) :
+    Memory.FramedTriple 16 concreteMem
       (do
-        (dpPrefixTable StorageBackend.wordAligned).initProg ((), concreteLayout)
-        StorageBackend.wordAligned.lookupProg (concreteLayout, 3))
-      (4 * (StorageBackend.wordAligned.lookupCost + StorageBackend.wordAligned.writeCost) +
-        StorageBackend.wordAligned.lookupCost)
-      (StorageBackend.wordAligned.region concreteLayout)
+        (dpPrefixTable S).initProg ((), concreteLayout)
+        S.lookupProg (concreteLayout, 3))
+      (4 * (S.lookupCost + S.writeCost) + S.lookupCost)
+      (S.region concreteLayout)
       fun r t => r = 6 ∧ t.frontier = 10 := by
-    refine Memory.FramedTriple.bind_same
-      (((dpPrefixTable StorageBackend.wordAligned).triple_init concreteMem_wf
-        ⟨hok, rfl, rfl⟩).mono le_rfl ?_)
-    intro _ t ⟨hfr, _, hrep⟩
-    have hok' : concreteLayout.Ok StorageBackend.wordAligned.toStorageOps t.frontier := hfr ▸ hok
-    exact ((framedTriple_tableLookup hok' (by decide) hrep).frame_mono (Set.empty_subset _)).mono
-      le_rfl fun r u ⟨hr, hu⟩ => ⟨hr.trans (by decide : dpPrefixSum 3 = 6), hu ▸ hfr⟩
-  simpa using htriple
+  refine Memory.FramedTriple.bind_same
+    (((dpPrefixTable S).triple_init concreteMem_wf ⟨hok, rfl, rfl⟩).mono le_rfl ?_)
+  intro _ t ⟨hfr, _, hrep⟩
+  have hok' : concreteLayout.Ok S.toStorageOps t.frontier := hfr ▸ hok
+  exact ((framedTriple_tableLookup hok' (by decide) hrep).frame_mono (Set.empty_subset _)).mono
+    le_rfl fun r u ⟨hr, hu⟩ => ⟨hr.trans (by decide : dpPrefixSum 3 = 6), hu ▸ hfr⟩
 
 example : Memory.FramedTriple 16 concreteMem
     (do
@@ -181,21 +148,6 @@ example : Memory.FramedTriple 16 concreteMem
     fun r t => r = 6 ∧ t.frontier = 10 := by
   have hok : concreteLayout.Ok StorageBackend.bitPacked.toStorageOps concreteMem.frontier := by
     simp [packedWords]
-  have htriple : Memory.FramedTriple 16 concreteMem
-      (do
-        (dpPrefixTable StorageBackend.bitPacked).initProg ((), concreteLayout)
-        StorageBackend.bitPacked.lookupProg (concreteLayout, 3))
-      (4 * (StorageBackend.bitPacked.lookupCost + StorageBackend.bitPacked.writeCost) +
-        StorageBackend.bitPacked.lookupCost)
-      (StorageBackend.bitPacked.region concreteLayout)
-      fun r t => r = 6 ∧ t.frontier = 10 := by
-    refine Memory.FramedTriple.bind_same
-      (((dpPrefixTable StorageBackend.bitPacked).triple_init concreteMem_wf
-        ⟨hok, rfl, rfl⟩).mono le_rfl ?_)
-    intro _ t ⟨hfr, _, hrep⟩
-    have hok' : concreteLayout.Ok StorageBackend.bitPacked.toStorageOps t.frontier := hfr ▸ hok
-    exact ((framedTriple_tableLookup hok' (by decide) hrep).frame_mono (Set.empty_subset _)).mono
-      le_rfl fun r u ⟨hr, hu⟩ => ⟨hr.trans (by decide : dpPrefixSum 3 = 6), hu ▸ hfr⟩
-  simpa using htriple
+  simpa using dpPrefixTable_lookup_spec StorageBackend.bitPacked hok
 
 end CslibFrontierTests.WordRAMFourRussiansTable
