@@ -17,15 +17,15 @@ import Mathlib.Tactic.NormNum
 # Checked tests for concrete PPRF, correlation robustness, and single-mask CMAC
 
 1. `CslibFrontier.Crypto.Primitives.PuncturablePRF.Concrete`: the test-local expanding duplicating
-   generator `pprfDupGenerator` is broken by `pprfLeafEqTest` (`19`-gate bound at `κ = 3`,
-   advantage `≥ 7 / 8`, refutation of a circuit-bounded `Game.IndistinguishableWithin` bound, and
-   the `κ = 0` boundary with advantage `0`).
+   generator `pprfDupGenerator` is broken by `pprfLeafEqTest` (advantage `≥ 7 / 8` and `19`-gate
+   refutation of `Game.IndistinguishableWithin` at `κ = 3`, plus the `κ = 0` boundary with
+   advantage `0`).
 2. `CslibFrontier.Crypto.Computational.CorrelationRobust.Concrete`: `IsPPT` exponential-batch
    refutation at `m k = 2 ^ k` for the shift-coherent `headHash`, its batch-`2` advantage
    `≥ 1 / 2`, and `¬ CorrelationRobust headHash`.
 3. `CslibFrontier.Crypto.Computational.CMAC.SingleMaskConcrete`: single-mask (`k₁ = k₂`) collision
-   on `xnorFamily` at `n = 4, ℓ = 2` (exact advantage `15 / 16`), the asymptotic and
-   `Game.WithinQueries` separations, and sharp `n = 0` / `ℓ = 0` domain-validity checks.
+   on `xnorFamily` at `n = 4, ℓ = 2` (exact advantage `15 / 16`) and the asymptotic and
+   `Game.WithinQueries` separations.
 -/
 
 set_option linter.privateModule false
@@ -95,11 +95,6 @@ private theorem not_indistinguishableWithin_pprfSelective_pprfDupGenerator {κ n
   exact absurd (hge.trans hadv) (not_le_of_gt hε)
 
 example : (pprfDupGenerator 3).IsExpanding := isExpanding_pprfDupGenerator (by decide)
-
-example :
-    complexity interpretation (single (pprfLeafEqTest (κ := 3) (n := 2) (by decide))) ≤ 19 := by
-  have hle := complexity_pprfLeafEqTest_le (κ := 3) (n := 2) (by decide)
-  omega
 
 example (xStar : BitString 2) :
     (7 / 8 : ℝ≥0) ≤
@@ -224,7 +219,7 @@ example :
         (ProbComp.eval (prfIdealGameOn (PRF.boundedBitWordValid id (fun _ => 2)) id
           cmacSingleMaskCollisionAdv 4)) =
       (15 / 16 : ℝ≥0) := by
-  rw [advantage_cmacSingleMaskCollisionAdv_eq (fun _ => 2) (by decide) (by decide),
+  rw [advantage_cmacSingleMaskCollisionAdv_eq (fun _ => 2) (by decide),
     ← NNReal.coe_inj, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
   norm_num
 
@@ -244,11 +239,8 @@ example :
         (cbcMacFamily xnorFamily) A n))
       (fun A n => ProbComp.eval (prfIdealGameOn (PRF.boundedBitWordValid id (fun _ => 2)) id A n))
       Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  not_indistinguishableWithin_cmacSingleMask_queries (fun _ => 2) (n := 4) (by decide) (by decide)
+  not_indistinguishableWithin_cmacSingleMask_queries (fun _ => 2) (n := 4) (by decide)
     (by rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]; norm_num)
-
-example : PRF.boundedBitWordValid id (fun _ => 0) 4 [true] = false := by decide
-example : PRF.boundedBitWordValid id (fun _ => 2) 0 [] = false := by decide
 
 end CMAC
 

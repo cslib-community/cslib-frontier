@@ -33,9 +33,10 @@ impossibility results:
   polynomial-time hash.
 * `shiftCoherentDistinguisher`, `isPPT_shiftCoherentDistinguisher`,
   `sub_le_advantage_shiftCoherentDistinguisher`, and `not_correlationRobust_of_shiftCoherent`:
-  polynomial-time `IsPPT` attack breaking `𝔽₂`-affine / shift-coherent hashes (and length-invariant
-  hashes as a special case) with advantage at least `1 - 2 / 2 ^ (m k)` at every level `k` where
-  `hash` is shift-coherent; shift coherence at infinitely many levels refutes `CorrelationRobust`.
+  polynomial-time `IsPPT` attack breaking `𝔽₂`-affine / shift-coherent hashes (and hashes depending
+  only on input length as a special case) with advantage at least `1 - 2 / 2 ^ (m k)` at every level
+  `k` where `hash` is shift-coherent; shift coherence at infinitely many levels refutes
+  `CorrelationRobust`.
 -/
 
 public section

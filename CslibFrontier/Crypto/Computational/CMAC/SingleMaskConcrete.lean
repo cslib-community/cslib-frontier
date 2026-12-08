@@ -32,7 +32,7 @@ distinct dependent masks from `E(k, 0^n)`):
 * `cmacSingleMaskCollisionAdv`, `isOraclePPT_cmacSingleMaskCollisionAdv`,
   `isQueryBounded_cmacSingleMaskCollisionAdv`, `advantage_cmacSingleMaskCollisionAdv_eq`: an
   explicit 2-query uniform strict oracle-PPT distinguisher breaking single-mask CMAC against every
-  block family `F` with exact advantage `1 - 2 ^ (-n)` whenever `n > 0` and `1 ≤ ℓ n`.
+  block family `F` with exact advantage `1 - 2 ^ (-n)` whenever `1 ≤ ℓ n`.
 * `not_indistinguishable_cmacSingleMask` and `not_indistinguishableWithin_cmacSingleMask_queries`:
   single-mask CMAC fails the asymptotic `Game.Indistinguishable` property against
   `IsOraclePPT` distinguishers (the property `cmacIndependentMasks_word_indistinguishable` proves
@@ -180,9 +180,10 @@ private theorem eval_prfIdealGameOn_cmacSingleMaskCollisionAdv_true (ℓ : ℕ �
     PMF.uniformOfFintype_bind_decide_eq_apply_true x
 
 /-- Exact distinguishing advantage `1 - 2 ^ (-n)` of the 2-query PPT distinguisher
-`cmacSingleMaskCollisionAdv` against single-mask CMAC, for every block family `F`. -/
+`cmacSingleMaskCollisionAdv` against single-mask CMAC whenever `1 ≤ ℓ n`, for every block
+family `F` (at `n = 0`, all queries are rejected and both games return `true`, giving `0`). -/
 theorem advantage_cmacSingleMaskCollisionAdv_eq
-    {F : List Bool → List Bool → List Bool} (ℓ : ℕ → ℕ) {n : ℕ} (hn : 0 < n) (hℓ : 1 ≤ ℓ n) :
+    {F : List Bool → List Bool → List Bool} (ℓ : ℕ → ℕ) {n : ℕ} (hℓ : 1 ≤ ℓ n) :
     Game.advantage
         (ProbComp.eval (PRF.randomizedPrecompositionRealGame BitString.sampleList
           (PRF.boundedBitWordValid id ℓ) PRF.cmacSingleMaskWord (cbcMacFamily F)
@@ -190,11 +191,41 @@ theorem advantage_cmacSingleMaskCollisionAdv_eq
         (ProbComp.eval (prfIdealGameOn (PRF.boundedBitWordValid id ℓ) id
           cmacSingleMaskCollisionAdv n)) =
       1 - ((2 : ℝ≥0) ^ n)⁻¹ := by
-  have hnn : ((2 : ℝ≥0) ^ n)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two)
-  rw [eval_cmacSingleMaskRealGame_collisionAdv ℓ hn hℓ, ← NNReal.coe_inj,
-    Game.coe_advantage_pure_true_left, eval_prfIdealGameOn_cmacSingleMaskCollisionAdv_true ℓ hn hℓ,
-    NNReal.coe_sub hnn]
-  simp
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · have hreal :
+        ProbComp.eval (PRF.randomizedPrecompositionRealGame BitString.sampleList
+          (PRF.boundedBitWordValid id ℓ) PRF.cmacSingleMaskWord (cbcMacFamily F)
+          cmacSingleMaskCollisionAdv 0) = PMF.pure true := by
+      simp only [PRF.randomizedPrecompositionRealGame, ProbComp.eval_bind,
+        BitString.eval_sampleList, cmacSingleMaskCollisionAdv]
+      refine (PMF.bind_congr_on_support (BitString.uniformList 0) _ _ fun _ _ => ?_).trans
+        (PMF.bind_const _ _)
+      refine (PMF.bind_congr_on_support (BitString.uniformList 0) _ _ fun _ _ => ?_).trans
+        (PMF.bind_const _ _)
+      simp [ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbComp.eval_pure]
+    have hideal :
+        ProbComp.eval (prfIdealGameOn (PRF.boundedBitWordValid id ℓ) id
+          cmacSingleMaskCollisionAdv 0) = PMF.pure true := by
+      unfold prfIdealGameOn
+      rw [ProbComp.eval_map]
+      change PMF.map Prod.fst (ProbComp.eval
+        (((cmacSingleMaskCollisionAdv 0 []).runState fun req =>
+          cachedRandomFunctionOracle (PRF.boundedBitWordValid id ℓ 0) 0 req.2).run [])) = _
+      rw [ProbOracleComp.eval_runState]
+      have horacle (q : List Bool) (cache : List (List Bool × List Bool)) :
+          ProbComp.eval (cachedRandomFunctionOracle (PRF.boundedBitWordValid id ℓ 0) 0 q cache) =
+            PMF.pure ([], cache) := by
+        rw [cachedRandomFunctionOracle, eval_cachedSamplerOracle]
+        simp [cachedDistOracle, PRF.boundedBitWordValid]
+      simp [cmacSingleMaskCollisionAdv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, horacle, pmf_norm]
+    rw [hreal, hideal, Game.advantage_self]
+    norm_num
+  · have hnn : ((2 : ℝ≥0) ^ n)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two)
+    rw [eval_cmacSingleMaskRealGame_collisionAdv ℓ hn hℓ, ← NNReal.coe_inj,
+      Game.coe_advantage_pure_true_left,
+      eval_prfIdealGameOn_cmacSingleMaskCollisionAdv_true ℓ hn hℓ, NNReal.coe_sub hnn]
+    simp
 
 /-- **Insecurity of single-mask CMAC (`k₁ = k₂`)** (original separation; see `[BonehShoup2023]`,
 §6.10, for background on CMAC's two-mask encoding): for every block family `F`, single-mask CMAC
@@ -214,15 +245,15 @@ theorem not_indistinguishable_cmacSingleMask {F : List Bool → List Bool → Li
     (hind _ isOraclePPT_cmacSingleMaskCollisionAdv)
   refine (hℓ.and_eventually (Filter.eventually_gt_atTop 0)).mono fun n ⟨h1, hn⟩ => ?_
   have h2 : ((2 : ℝ≥0) ^ n)⁻¹ ≤ 2⁻¹ := inv_anti₀ (by norm_num) (le_self_pow₀ one_le_two hn.ne')
-  rw [advantage_cmacSingleMaskCollisionAdv_eq ℓ hn h1, le_tsub_iff_right (h2.trans (by norm_num))]
+  rw [advantage_cmacSingleMaskCollisionAdv_eq ℓ h1, le_tsub_iff_right (h2.trans (by norm_num))]
   calc (2⁻¹ : ℝ≥0) + ((2 : ℝ≥0) ^ n)⁻¹ ≤ 2⁻¹ + 2⁻¹ := add_le_add le_rfl h2
     _ = 1 := by norm_num
 
 /-- Concrete query-bounded form of the separation: single-mask CMAC fails every
-`Game.WithinQueries` bound with `ε n 2 < 1 - 2 ^ (-n)` at some `n > 0` with `1 ≤ ℓ n`, witnessed by
+`Game.WithinQueries` bound with `ε n 2 < 1 - 2 ^ (-n)` at some `n` with `1 ≤ ℓ n`, witnessed by
 the 2-query `cmacSingleMaskCollisionAdv`. -/
 theorem not_indistinguishableWithin_cmacSingleMask_queries
-    {F : List Bool → List Bool → List Bool} (ℓ : ℕ → ℕ) {ε : ℕ → ℕ → ℝ≥0} {n : ℕ} (hn : 0 < n)
+    {F : List Bool → List Bool → List Bool} (ℓ : ℕ → ℕ) {ε : ℕ → ℕ → ℝ≥0} {n : ℕ}
     (hℓ : 1 ≤ ℓ n) (hε : ε n 2 < 1 - ((2 : ℝ≥0) ^ n)⁻¹) :
     ¬ Game.IndistinguishableWithin
       (fun A n => ProbComp.eval (PRF.randomizedPrecompositionRealGame BitString.sampleList
@@ -231,6 +262,6 @@ theorem not_indistinguishableWithin_cmacSingleMask_queries
       Game.WithinQueries ε :=
   Game.IndistinguishableWithin.not_of_lt n 2 cmacSingleMaskCollisionAdv
     (isQueryBounded_cmacSingleMaskCollisionAdv n)
-    (hε.trans_eq (advantage_cmacSingleMaskCollisionAdv_eq ℓ hn hℓ).symm)
+    (hε.trans_eq (advantage_cmacSingleMaskCollisionAdv_eq ℓ hℓ).symm)
 
 end Cslib.Crypto
