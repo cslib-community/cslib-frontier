@@ -140,8 +140,10 @@ def request_unanswered(pr: dict, events: list[dict], items: list[gr.Post],
             date = (event.get("committer") or {}).get("date")
             if date and gr.parse_time(date) > after:
                 return False
-        elif event.get("event") in PUSH_EVENTS and gr.parse_time(event["created_at"]) > after:
-            return False
+        elif event.get("event") in PUSH_EVENTS:
+            created_at = event.get("created_at")
+            if created_at and gr.parse_time(created_at) > after:
+                return False
     return not any(p.seq > request.post.seq and p.author == author and not is_notice(p, marker)
                    and not is_record(p) for p in items)
 
@@ -262,8 +264,8 @@ def scan(gh: gr.GitHub, kinds: set[str], now: datetime, args) -> list[dict]:
                     continue
                 activity = author_activity(pr, events, items, marker)
                 if now - activity >= timedelta(days=args.draft_days):
-                    found.append(item("drafts", pr, now, activity,
-                                      f"author `{pr['user']['login']}`", notice))
+                    detail = f"author `{author}`" if author else "author unknown"
+                    found.append(item("drafts", pr, now, activity, detail, notice))
             elif request := change_request(pr, events, items, marker):
                 if now - request.post.when >= timedelta(hours=args.changes_hours):
                     found.append(item("changes", pr, now, request.post.when,
@@ -385,6 +387,11 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--draft-stalled needs --apply")
     if not re.fullmatch(r"[\w.:-]+", args.marker):
         parser.error("--marker takes letters, digits, '.', ':', '_' and '-'")
+    for flag, val in (("--draft-days", args.draft_days),
+                      ("--claim-days", args.claim_days),
+                      ("--changes-hours", args.changes_hours)):
+        if val < 0:
+            parser.error(f"{flag} must be non-negative")
     args.jobs = max(1, args.jobs)
     gh = gr.GitHub(args.repo)
     ok = True

@@ -22,50 +22,78 @@ import style as s
 
 def squarify(values, x, y, w, hgt):
     """Lay out positive `values` (any order) in the rectangle; returns rects in input order."""
-    idx = sorted(range(len(values)), key=lambda i: -values[i])
-    total = sum(values)
-    if total <= 0:
-        return [(x, y, 0, 0)] * len(values)
+    x0, y0 = x, y
+    pos_idx = [i for i, v in enumerate(values) if v > 0]
+    if not pos_idx or w <= 0 or hgt <= 0:
+        return [(x0, y0, 0.0, 0.0)] * len(values)
+    idx = sorted(pos_idx, key=lambda i: -values[i])
+    total = sum(values[i] for i in idx)
     scale = w * hgt / total
     areas = [(i, values[i] * scale) for i in idx]
-    rects = {}
+    rects: dict[int, tuple[float, float, float, float]] = {
+        i: (x0, y0, 0.0, 0.0) for i, v in enumerate(values) if v <= 0
+    }
 
-    def worst(row, side):
-        s_ = sum(a for _, a in row)
-        mx = max(a for _, a in row)
-        mn = min(a for _, a in row)
-        return max(side * side * mx / (s_ * s_), (s_ * s_) / (side * side * mn))
+    def _worst(s_: float, mx: float, mn: float, side: float) -> float:
+        if side <= 0 or s_ <= 0 or mn <= 0:
+            return float("inf")
+        side2 = side * side
+        s2 = s_ * s_
+        return max(side2 * mx / s2, s2 / (side2 * mn))
 
-    row: list = []
-    while areas:
+    row: list[tuple[int, float]] = []
+    row_sum = 0.0
+    row_max = 0.0
+    row_min = float("inf")
+    cur = 0
+    n_areas = len(areas)
+    while cur < n_areas:
         side = min(w, hgt)
-        item = areas[0]
-        if not row or worst(row + [item], side) <= worst(row, side):
+        item = areas[cur]
+        a = item[1]
+        if not row:
             row.append(item)
-            areas.pop(0)
-            if areas:
+            row_sum = a
+            row_max = a
+            row_min = a
+            cur += 1
+            if cur < n_areas:
+                continue
+        elif _worst(row_sum + a, max(row_max, a), min(row_min, a), side) <= _worst(
+            row_sum, row_max, row_min, side
+        ):
+            row.append(item)
+            row_sum += a
+            if a > row_max:
+                row_max = a
+            if a < row_min:
+                row_min = a
+            cur += 1
+            if cur < n_areas:
                 continue
         # lay out the row along the shorter side
-        rs = sum(a for _, a in row)
         if w >= hgt:
-            cw = rs / hgt if hgt else 0
+            cw = min(w, row_sum / hgt) if hgt > 0 else 0.0
             cy = y
-            for i, a in row:
-                ch = a / cw if cw else 0
+            for i, ra in row:
+                ch = ra / cw if cw > 0 else 0.0
                 rects[i] = (x, cy, cw, ch)
                 cy += ch
             x += cw
-            w -= cw
+            w = max(0.0, w - cw)
         else:
-            ch = rs / w if w else 0
+            ch = min(hgt, row_sum / w) if w > 0 else 0.0
             cx = x
-            for i, a in row:
-                cw = a / ch if ch else 0
+            for i, ra in row:
+                cw = ra / ch if ch > 0 else 0.0
                 rects[i] = (cx, y, cw, ch)
                 cx += cw
             y += ch
-            hgt -= ch
+            hgt = max(0.0, hgt - ch)
         row = []
+        row_sum = 0.0
+        row_max = 0.0
+        row_min = float("inf")
     return [rects[i] for i in range(len(values))]
 
 
@@ -103,16 +131,22 @@ def treemap(H: h.History, out):
     ax.set_ylim(Hh, 0)
     ax.axis("off")
     cmap = s.sequential_cmap(T)
-    vmax = max(touches[p] for p in files)
-    norm = LogNorm(vmin=1, vmax=vmax)
+    vmax = max((touches[p] for p in files), default=1)
+    norm_max = max(vmax, 2)
+    norm = LogNorm(vmin=1, vmax=norm_max)
     areas = sorted(by_area, key=lambda a: -sum(files[p].code for sub in by_area[a].values() for p in sub))
     a_vals = [sum(files[p].code for sub in by_area[a].values() for p in sub) for a in areas]
     for a, (ax0, ay0, aw, ah) in zip(areas, squarify(a_vals, 0, 0, W, Hh)):
         subs = sorted(by_area[a])
         s_vals = [sum(files[p].code for p in by_area[a][sb]) for sb in subs]
         pad_top = 0.22 if ah > 0.6 and aw > 0.9 else 0.0
-        for sb, (sx, sy, sw, sh) in zip(subs, squarify(s_vals, ax0 + 0.03, ay0 + pad_top + 0.03,
-                                                       aw - 0.06, ah - pad_top - 0.06)):
+        avail_h = max(0.0, ah - pad_top)
+        pad_x = 0.03 if aw > 0.12 else 0.0
+        pad_y = 0.03 if avail_h > 0.12 else 0.0
+        inner_w = max(0.0, aw - 2 * pad_x)
+        inner_h = max(0.0, avail_h - 2 * pad_y)
+        for sb, (sx, sy, sw, sh) in zip(subs, squarify(s_vals, ax0 + pad_x, ay0 + pad_top + pad_y,
+                                                       inner_w, inner_h)):
             ps = by_area[a][sb]
             for p, (fx, fy, fw, fh) in zip(ps, squarify([files[p].code for p in ps], sx, sy, sw, sh)):
                 ax.add_patch(Rectangle((fx, fy), fw, fh, facecolor=cmap(norm(max(touches[p], 1))),
@@ -135,7 +169,7 @@ def treemap(H: h.History, out):
     cax = fig.add_axes([0.62, 0.025, 0.2, 0.014])
     cb = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=cmap), cax=cax, orientation="horizontal")
     cb.outline.set_visible(False)
-    _log_ticks(cb.ax.xaxis, vmax)
+    _log_ticks(cb.ax.xaxis, norm_max)
     cb.ax.tick_params(labelsize=9, colors=T.ink2)
     fig.text(0.61, 0.032, "Commits that changed the module", ha="right", va="center",
              fontsize=9.5, color=T.ink2)
@@ -169,8 +203,14 @@ def hotspots(H: h.History, out):
                 fontweight="bold", zorder=5)
     ax.set_xscale("log")
     ax.set_yscale("log")
-    _log_ticks(ax.yaxis, y.max())
-    xt = [v for v in (1, 10, 100, 1000, 10000) if v <= x.max() * 2]
+    if len(paths):
+        _log_ticks(ax.yaxis, max(float(y.max()), 1.0))
+        xt = [v for v in (1, 10, 100, 1000, 10000) if v <= max(float(x.max()), 1.0) * 2] or [1, 10]
+    else:
+        ax.set_xlim(1, 10)
+        ax.set_ylim(1, 10)
+        _log_ticks(ax.yaxis, 10)
+        xt = [1, 10]
     ax.set_xticks(xt, [s.human(v) for v in xt])
     ax.xaxis.set_minor_locator(plt.NullLocator())
     ax.set_xlabel("Lines of code in the module (log)")
@@ -214,11 +254,26 @@ def _matrix_plot(M, labels, title, subtitle, cbar_label, name, out, diag_note, f
     n = len(labels)
     fig, ax = plt.subplots(figsize=(13, 13))
     fig.subplots_adjust(left=0.25, right=0.88, top=0.79, bottom=0.1)
+    if n == 0:
+        ax.axis("off")
+        fig.text(0.012, 0.985, title, fontsize=16, fontweight="bold", va="top")
+        fig.text(0.012, 0.955, subtitle + "\n" + diag_note, fontsize=10.5, color=T.ink2, va="top")
+        csv = s.write_csv(out, name, ["from", "to", "value"], [])
+        return s.save(fig, out, name) + [csv]
     cmap = s.sequential_cmap(T)
     cmap.set_bad(T.surface)
     data = np.where(M > 0, M, np.nan)
     pos = data[~np.isnan(data)]
-    norm = LogNorm(vmin=max(pos.min(), 1e-3), vmax=pos.max())
+    if len(pos):
+        vmax = float(pos.max())
+        vmin = float(pos.min())
+        if vmax > 1e-3:
+            vmin = max(vmin, 1e-3)
+        if vmax <= vmin:
+            vmax = vmin * 2.0
+    else:
+        vmin, vmax = 1e-3, 1.0
+    norm = LogNorm(vmin=vmin, vmax=vmax)
     im = ax.imshow(data, cmap=cmap, norm=norm, interpolation="nearest")
     for k in range(n):
         ax.add_patch(Rectangle((k - 0.5, k - 0.5), 1, 1, fill=False, edgecolor=T.ink2, lw=0.8,
@@ -340,7 +395,8 @@ def hubs(H: h.History, out):
         ax.text(v + 0.005, y, f"{v:.0%}  ·  {s.human(reach[m])}", va="center", fontsize=9,
                 color=T.ink2)
     ax.set_yticks(ys, [m.removeprefix("CslibFrontier.") for m in top], fontsize=9)
-    ax.set_xlim(0, max(vals) * 1.18)
+    xmax = max(vals, default=0.0)
+    ax.set_xlim(0, xmax * 1.18 if xmax > 0 else 1.0)
     ax.xaxis.set_major_formatter(s.FuncFormatter(lambda v, _: f"{v:.0%}"))
     ax.set_xlabel("Share of library modules that import it, directly or transitively")
     s.clean_axes(ax, grid_axis="x")
@@ -357,15 +413,26 @@ def hubs(H: h.History, out):
 def cadence(H: h.History, out):
     """When does work land on main? (UTC.)"""
     days = sorted({c.date for c in H.commits})
+    T = s.theme()
+    fig, (ax, axb) = plt.subplots(2, 1, figsize=(13, 7.5), height_ratios=[3, 1], sharex=True)
+    fig.subplots_adjust(left=0.07, right=0.9, top=0.86, bottom=0.08, hspace=0.06)
+    if not days:
+        ax.set_yticks([0, 6, 12, 18, 23], ["00:00", "06:00", "12:00", "18:00", "23:00"])
+        ax.set_ylabel("Hour (UTC)")
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+        axb.set_ylabel("Per day")
+        s.clean_axes(axb)
+        s.titles(fig, ax, "When work lands",
+                 "Commits on main that change Lean files, by UTC day and hour · 0 commits")
+        csv = s.write_csv(out, "cadence", ["date", "hour_utc", "commits"], [])
+        return s.save(fig, out, "cadence") + [csv]
     d0 = days[0]
     nd = (days[-1] - d0).days + 1
     M = np.zeros((24, nd))
     for c in H.commits:
         t = dt.datetime.fromtimestamp(c.time, dt.timezone.utc)
         M[t.hour, (t.date() - d0).days] += 1
-    T = s.theme()
-    fig, (ax, axb) = plt.subplots(2, 1, figsize=(13, 7.5), height_ratios=[3, 1], sharex=True)
-    fig.subplots_adjust(left=0.07, right=0.9, top=0.86, bottom=0.08, hspace=0.06)
     cmap = s.sequential_cmap(T)
     cmap.set_bad(T.surface)
     data = np.where(M > 0, M, np.nan)
