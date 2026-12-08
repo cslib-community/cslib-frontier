@@ -224,6 +224,80 @@ class RuleTests(unittest.TestCase):
                 self.assertIsNotNone(definition)
                 self.assertEqual(definition[1].count("("), arity)
 
+    def test_named_implicit_and_explicit_at_combinators(self) -> None:
+        # Named implicit arguments `(Index := ...)` / `(α := ...)` must not consume positional
+        # combinator arguments, and `@enc…` heads must be recognized as compound arguments/heads.
+        for term in (
+            "encPi (Index := Fin k) (encOption encBool)",
+            "encProd (α := Nat) encNat (encOption encBool)",
+            "encProd encNat (β := Option Bool) (encOption encBool)",
+            "encProd (α := Nat) (β := Option Bool) encNat (encOption encBool)",
+            "encProd encNat (@encOption Bool encBool)",
+            "encProd encNat (@Turing.MultiTapeTM.encOption _ encBool)",
+            "encList (encPi (Index := Fin 3) encBool)",
+            "@encOption (Option Bool) (encOption encBool)",
+            "@encProd Nat (Option Bool) encNat (@encOption Bool encBool)",
+        ):
+            with self.subTest(term=term):
+                self.assertEqual(violations("".join(theorem(n, term) for n in "abc")),
+                                 {term: ["a", "b", "c"]})
+
+        # Non-compound `encPi (Index := Fin 3) encBool` must parse its full span without flagging.
+        sig = " : P (encPi (Index := Fin 3) encBool)"
+        terms = [(sig[s:e], count, comp) for s, e, count, comp in c.encoding_terms(sig)]
+        self.assertEqual(terms, [("encPi (Index := Fin 3) encBool", 1, False)])
+        self.assertEqual(violations("".join(theorem(n, "encPi (Index := Fin 3) encBool") for n in "abc")),
+                         {})
+        # Indirect `@encCSP` wrapping a combinator remains non-compound.
+        self.assertEqual(
+            violations("".join(theorem(n, "encProd encNat (@encCSP _ (encOption encBool))") for n in "abc")),
+            {},
+        )
+
+    def test_untyped_binders_and_defaults_in_binder_names(self) -> None:
+        self.assertEqual(c.binder_names("variable {e}", True), {"e"})
+        self.assertEqual(c.binder_names("{a b} (c) ⦃d⦄ {{f}} [g] : True", True),
+                         {"a", "b", "c", "d", "f", "g"})
+        # Default values `(x := v)` bind `x` without swallowing `v`.
+        self.assertEqual(c.binder_names("(e := encBool) (a b := 0) : True", True), {"e", "a", "b"})
+        # Multi-token anonymous typeclass instances and `@[...]` attributes are not variable binders.
+        self.assertEqual(c.binder_names("[DecidableEq α] [Fintype ι] @[expose] : True", True), set())
+        # `extends` ends the structure parameter list.
+        self.assertEqual(
+            c.binder_names("(α : Type) extends Bar (encProd encNat encBool)", True),
+            {"α"},
+        )
+        # Untyped `variable {e}` normalizes `e` to `?1` in signatures.
+        src = ("variable {e}\n\n"
+               + "".join(theorem(n, "encProd e (encOption encBool)") for n in "abc"))
+        self.assertEqual(violations(src), {"encProd ?1 (encOption encBool)": ["a", "b", "c"]})
+        # Untyped declaration binder `{e}` also normalizes to `?1`.
+        decl_src = "".join(
+            f"theorem {n} {{e}} : P (encProd e (encOption encBool)) := sorry\n\n" for n in "abc"
+        )
+        self.assertEqual(violations(decl_src), {"encProd ?1 (encOption encBool)": ["a", "b", "c"]})
+        # Custom `enc_structure` following `variable` must not leak its parameters into `scope.variables`.
+        enc_struct_src = (
+            "variable {E : Type}\n\n"
+            "enc_structure encPort (encE : E ↪ List Bool) : Port E where\n"
+            "  edge : encE, dir : encBool\n\n"
+            + "".join(theorem(n, "encProd encPort (encOption encBool)") for n in "abc")
+        )
+        self.assertEqual(violations(enc_struct_src),
+                         {"encProd encPort (encOption encBool)": ["a", "b", "c"]})
+
+    def test_real_witness_encpi_named_implicit_parses_full_term(self) -> None:
+        path = pathlib.Path(c.ROOT, "CslibFrontier/Computability/PCP/Encoded/Witness.lean")
+        if not path.is_file():
+            self.skipTest(f"{path} not present")
+        decls = c.public_declarations(path.read_text(encoding="utf-8"))
+        by_name = {d.name: d for d in decls}
+        self.assertIn("isPolyTime_ofCompactCNFLabels", by_name)
+        sig = by_name["isPolyTime_ofCompactCNFLabels"].signature
+        frags = [sig[s:e].strip() for s, e, _, _ in c.encoding_terms(sig)]
+        self.assertIn("encPi (Index := Fin 3) encBool", frags)
+        self.assertIn("encList (encPi (Index := Fin 3) encBool)", frags)
+
 
 class RatchetTests(unittest.TestCase):
     def setUp(self) -> None:

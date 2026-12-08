@@ -57,7 +57,8 @@ import re
 import statistics
 import subprocess
 import tarfile
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 
 
@@ -80,44 +81,209 @@ SEMICOLON_NEW_HEAVY_MIN = 8
 # Apostrophes inside identifiers are primes, not the start of character literals.
 CHAR_LITERAL = re.compile(r"(?<![\w'!?])'(?:\\(?:[\\\"'rnt]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|[^\\'])'")
 MODIFIERS = r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)\s+)*"
-OPEN_IN_PREFIX = (
-    r"(?:open(?:[ \t]+scoped)?[ \t]+"
-    r"(?:(?!(?<![\w'!?«.`])in(?![\w'!?»]))[^\n])+"
-    r"[ \t]+in[ \t]+)+"
+_OPEN_TO_CLOSE = {"(": ")", "[": "]", "{": "}", "⟨": "⟩", "⦃": "⦄"}
+_INLINE_PREFIX_START = re.compile(
+    r"(?:open|set_option|attribute|include|omit|variable|universe|unseal|seal)(?=[ \t\[({⦃])"
 )
-DECL = re.compile(
-    r"^(?:@\[[^\]\n]*\]\s*)*(?:" + OPEN_IN_PREFIX + r"(?:@\[[^\]\n]*\]\s*)*)?"
-    + MODIFIERS + r"(theorem|lemma)\s+((?:(?!\.\{)\S)+)",
-    re.M,  # without `.{u}`
-)
-EXAMPLE_DECL = re.compile(
-    r"^(?:@\[[^\]\n]*\]\s*)*(?:" + OPEN_IN_PREFIX + r"(?:@\[[^\]\n]*\]\s*)*)?"
-    + MODIFIERS + r"(example)(?![\w'!?]|\.(?!\{))",
-    re.M,
-)
+_IN_WORD_BEFORE = re.compile(r"[\w'!?«.`]")
+
+
+def _find_matching_bracket(
+    text: str,
+    open_pos: int,
+    open_ch: str,
+    close_ch: str,
+    cache: dict[tuple[str, str], dict[int, int]],
+) -> int:
+    """Index of the matching `close_ch` for `text[open_pos] == open_ch`, or `-1` if unclosed.
+
+    On valid balanced input this scans only to the matching closer; if an unclosed opener ever
+    reaches EOF, it builds one linear-time stack table for `(open_ch, close_ch)` so repeated
+    unclosed openers stay O(n) overall.
+    """
+    key = (open_ch, close_ch)
+    table = cache.get(key)
+    if table is not None:
+        return table.get(open_pos, -1)
+    size = len(text)
+    depth = 1
+    i = open_pos + 1
+    while i < size:
+        ch = text[i]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    table = {}
+    stack: list[int] = []
+    for k in range(open_pos, size):
+        ch = text[k]
+        if ch == open_ch:
+            stack.append(k)
+        elif ch == close_ch and stack:
+            table[stack.pop()] = k
+    cache[key] = table
+    return table.get(open_pos, -1)
+
+
+def _skip_inline_prefix(
+    text: str, pos: int, cache: dict[tuple[str, str], dict[int, int]]
+) -> int | None:
+    """If an inline `open`/`set_option`/`attribute`/`include`/`omit`/`variable`/`universe`/
+    `unseal`/`seal … in <rest>` prefix starts at `pos`, return the offset of `<rest>` on the same
+    logical line (allowing newlines inside balanced brackets), else `None`."""
+    head = _INLINE_PREFIX_START.match(text, pos)
+    if not head:
+        return None
+    size = len(text)
+    i = head.end()
+    while i < size:
+        ch = text[i]
+        if ch == "\n":
+            return None
+        close_ch = _OPEN_TO_CLOSE.get(ch)
+        if close_ch is not None:
+            close = _find_matching_bracket(text, i, ch, close_ch, cache)
+            if close < 0:
+                return None
+            i = close + 1
+            continue
+        if (
+            ch == "i"
+            and i + 1 < size
+            and text[i + 1] == "n"
+            and (i == pos or not _IN_WORD_BEFORE.match(text[i - 1]))
+            and i + 2 < size
+            and text[i + 2] in " \t"
+        ):
+            nxt = i + 2
+            while nxt < size and text[nxt] in " \t":
+                nxt += 1
+            if nxt < size and text[nxt] not in "\r\n":
+                return nxt
+            return None
+        i += 1
+    return None
+
+
+class _DeclMatch:
+    """Regex-compatible match object returned by `_DeclMatcher`."""
+
+    __slots__ = ("_start", "_end", "_groups")
+
+    def __init__(self, start: int, end: int, groups: tuple[str | None, ...]) -> None:
+        self._start = start
+        self._end = end
+        self._groups = groups
+
+    def start(self) -> int:
+        return self._start
+
+    def end(self) -> int:
+        return self._end
+
+    def span(self) -> tuple[int, int]:
+        return self._start, self._end
+
+    def group(self, index: int = 0) -> str | None:
+        return self._groups[index]
+
+    def groups(self) -> tuple[str | None, ...]:
+        return self._groups[1:]
+
+    def __getitem__(self, index: int) -> str | None:
+        return self._groups[index]
+
+
+class _DeclMatcher:
+    """Linear-time matcher for top-level Lean declarations prefixed by multiline/nested `@[...]`
+    attributes and/or chained inline `… in` command prefixes."""
+
+    def __init__(self, tail: re.Pattern[str], *, allow_inline_prefix: bool = True) -> None:
+        self._tail = tail
+        self._allow_inline_prefix = allow_inline_prefix
+
+    def _match_at(
+        self, text: str, pos: int, cache: dict[tuple[str, str], dict[int, int]]
+    ) -> tuple[_DeclMatch | None, int]:
+        size = len(text)
+        cur = pos
+        while cur < size:
+            if text.startswith("@[", cur):
+                close = _find_matching_bracket(text, cur + 1, "[", "]", cache)
+                if close < 0:
+                    return None, cur
+                cur = close + 1
+                while cur < size and text[cur].isspace():
+                    cur += 1
+                continue
+            if self._allow_inline_prefix:
+                nxt = _skip_inline_prefix(text, cur, cache)
+                if nxt is not None:
+                    cur = nxt
+                    continue
+            break
+        tail = self._tail.match(text, cur)
+        if tail is None:
+            return None, cur
+        end = tail.end()
+        return _DeclMatch(pos, end, (text[pos:end], *tail.groups())), end
+
+    def match(self, text: str, pos: int = 0) -> _DeclMatch | None:
+        matched, _ = self._match_at(text, pos, {})
+        return matched
+
+    def finditer(self, text: str) -> Iterator[_DeclMatch]:
+        size = len(text)
+        pos = 0
+        cache: dict[tuple[str, str], dict[int, int]] = {}
+        while pos < size:
+            matched, reached = self._match_at(text, pos, cache)
+            if matched is not None:
+                yield matched
+                nl = text.find("\n", matched.end())
+                if nl < 0:
+                    break
+                pos = nl + 1
+                continue
+            if reached > pos and text[reached - 1] == "\n":
+                pos = reached
+            else:
+                nl = text.find("\n", max(pos, reached))
+                if nl < 0:
+                    break
+                pos = nl + 1
+
+
+DECL = _DeclMatcher(re.compile(MODIFIERS + r"(theorem|lemma)\s+((?:(?!\.\{)\S)+)"))
+EXAMPLE_DECL = _DeclMatcher(re.compile(MODIFIERS + r"(example)(?![\w'!?]|\.(?!\{))"))
 EXAMPLE_ROOTS = ("CslibFrontier/", "CslibFrontierTests/", "CslibFrontierKiCadTests/")
 COMMAND = re.compile(
     r"^(?:@\[|#|" + MODIFIERS
     + r"(?:theorem|lemma|def|abbrev|opaque|axiom|constant|instance|structure|class|inductive|"
     r"example|namespace|section|end|open|universe|variable|include|omit|attribute|set_option|"
-    r"syntax|macro|macro_rules|elab|elab_rules|notation|infixl|infixr|infix|prefix|postfix|"
-    r"initialize|builtin_initialize|mutual|export|alias|irreducible_def|add_decl_doc|run_cmd|"
-    r"deriving\s+instance)\b)", re.M
+    r"unseal|seal|syntax|macro|macro_rules|elab|elab_rules|notation|infixl|infixr|infix|prefix|"
+    r"postfix|initialize|builtin_initialize|mutual|export|alias|irreducible_def|add_decl_doc|"
+    r"run_cmd|deriving\s+instance)\b)", re.M
 )
 # `open Foo in`, `set_option … in` and `#guard_msgs in` prefix the command that follows.
 COMMAND_PREFIX = re.compile(r"(?<![\w'.!?])in\Z")
 # Tokens that decide where a theorem statement ends: brackets, `:=`, binders in the statement
-# that take their own `:=`, `match … with`/`fun` alternatives, a `where` body and equation clauses.
+# that take their own `:=`, `←` (`do`-bind) or `from` (`have … from`), `match … with`/`fun`
+# alternatives, a `where` body and equation clauses.
 STATEMENT_TOKEN = re.compile(
-    r"(?P<open>[([{⟨⦃])|(?P<close>[)\]}⟩⦄])|(?P<assign>:=)|(?P<bar>\|(?![|>]))"
-    r"|(?<![\w'.!?])(?:(?P<binder>let|letI|have|haveI)|(?P<alternatives>match|fun(?=\s*\|))"
-    r"|(?P<where>where)|(?P<with>with))(?![\w'!?])"
+    r"(?P<open>[([{⟨⦃])|(?P<close>[)\]}⟩⦄])|(?P<assign>:=)|(?P<bind_arrow>←)|(?P<bar>\|(?![|>]))"
+    r"|(?<![\w'.!?])(?:(?P<binder>let|letI|have|haveI)|(?P<from_kw>from)"
+    r"|(?P<alternatives>match|fun(?=\s*\|))|(?P<where>where)|(?P<with>with))(?![\w'!?])"
 )
 # The commands that open or close a scope, with the scope's name.
-SCOPE = re.compile(r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS
-                   + r"(namespace|section|mutual|end)\b(?:[ \t]+([^\s«]+))?", re.M)
-# `let x ← e` in `do` notation binds without a `:=` of its own.
-DO_BIND = re.compile(r"[^=←\n]*←")
+SCOPE = _DeclMatcher(
+    re.compile(MODIFIERS + r"(namespace|section|mutual|end)\b(?:[ \t]+([^\s«]+))?"),
+    allow_inline_prefix=False,
+)
 # The last character of a complete term, after which a line starting with `|` may begin
 # equation clauses rather than continue the statement (as in `:\n    |x| ≤ 1`).
 TERM_END = "_'!?)]}⟩⦄|⊤⊥∅"
@@ -315,7 +481,7 @@ def signature_end(statement: str) -> tuple[int, int]:
     """
     # One entry per open `match`/`fun`, innermost last: "with" until a `match` reaches its
     # `with`, then `None` until its first alternative, then that alternative's column.
-    depth, pending, columns = 0, 0, []
+    depth, pending, columns = 0, [], []
     for token in STATEMENT_TOKEN.finditer(statement):
         kind, start = token.lastgroup, token.start()
         if kind == "open":
@@ -325,11 +491,17 @@ def signature_end(statement: str) -> tuple[int, int]:
         elif depth:
             continue
         elif kind == "binder":
-            pending += not DO_BIND.match(statement, token.end())
+            pending.append("let" if token[0].startswith("let") else "have")
+        elif kind == "bind_arrow":
+            if pending and pending[-1] == "let":
+                pending.pop()
+        elif kind == "from_kw":
+            if pending and pending[-1] == "have":
+                pending.pop()
         elif kind == "assign":
             if not pending:
                 return start, token.end()
-            pending -= 1
+            pending.pop()
         elif kind == "alternatives":
             columns.append("with" if token[0] == "match" else None)
         elif kind == "with":
@@ -462,24 +634,75 @@ def _followed_by_semicolon(text: str, pos: int, end: int) -> bool:
     return False
 
 
+_SIMP_AT_KW = re.compile(r"at(?![\w'!?])")
+_SIMP_PRE_BRACKET_CONT = re.compile(r"(?:only(?![\w'!?])|\[|\((?:config|disch)[ \t]*:=|[+-][A-Za-z_])")
+_SIMP_AT_ITEM = re.compile(r"(?:[^\W\d][\w'!?]*|⊢|\*)(?:[ \t]+(?:[^\W\d][\w'!?]*|⊢|\*))*[ \t]*(?=;|\n|$)")
+
+
 def _terminal_simp_semicolon_offsets(text: str) -> set[int]:
     """Offsets of `;` in idiomatic single- or multi-line `simp`/`dsimp`/`simp_all`/`wram_simp ...; <closer>` pairs."""
     excluded: set[int] = set()
     size = len(text)
-    for match in SIMP_HEAD.finditer(text):
+    matches = list(SIMP_HEAD.finditer(text))
+    head_starts = {m.start() for m in matches}
+    covered: set[int] = set()
+    for match in matches:
+        if match.start() in covered:
+            continue
+        simp_line = text.rfind("\n", 0, match.start()) + 1
+        simp_col = match.start() - simp_line
         i = match.end()
         depth = 0
+        seen_brackets = False
+        seen_at = False
         while i < size:
             ch = text[i]
             if ch in _OPEN_DELIMS:
+                if depth == 0 and ch == "[":
+                    seen_brackets = True
                 depth += 1
             elif ch in _CLOSE_DELIMS:
                 depth -= 1
                 if depth < 0:
                     break
             elif depth == 0:
-                if ch in "\n,":
+                if i in head_starts:
+                    covered.add(i)
+                if ch == ",":
                     break
+                if ch == "\n":
+                    j = i + 1
+                    line_start = j
+                    while j < size and text[j] in " \t\n":
+                        if text[j] == "\n":
+                            line_start = j + 1
+                        j += 1
+                    if j >= size:
+                        break
+                    next_col = j - line_start
+                    if text[j] == ";":
+                        i = j
+                        continue
+                    if not seen_at and _SIMP_AT_KW.match(text, j):
+                        seen_at = True
+                        i = j + 2
+                        continue
+                    if not seen_at and not seen_brackets and _SIMP_PRE_BRACKET_CONT.match(text, j):
+                        i = j
+                        continue
+                    if seen_at and next_col > simp_col and _SIMP_AT_ITEM.match(text, j):
+                        i = j
+                        continue
+                    break
+                if (
+                    not seen_at
+                    and ch == "a"
+                    and _SIMP_AT_KW.match(text, i)
+                    and (i == 0 or not _IN_WORD_BEFORE.match(text[i - 1]))
+                ):
+                    seen_at = True
+                    i += 2
+                    continue
                 if ch == ";":
                     if not (i > 0 and text[i - 1] == "<" and i + 1 < size and text[i + 1] == ">"):
                         closer = TERMINAL_CLOSER.match(text, i + 1)
@@ -596,16 +819,28 @@ def scan_example_bodies(text: str, path: str) -> list[tuple[dict, str]]:
 
 
 def _example_deltas(old: dict[str, str], new: dict[str, str]) -> list[tuple[dict, dict | None]]:
-    """Changed or added unnamed `example` proofs (excluding verbatim unchanged bodies) with old row."""
+    """Changed or added unnamed `example` proofs (excluding verbatim unchanged bodies, counting
+    multiplicities) with old row."""
     old_by_file = {path: scan_example_bodies(text, path) for path, text in old.items()}
     new_by_file = {path: scan_example_bodies(text, path) for path, text in new.items()}
-    before_bodies = {body for entries in old_by_file.values() for _, body in entries}
+    available = Counter(body for entries in old_by_file.values() for _, body in entries)
+    unchanged: set[tuple[str, int]] = set()
+    for path, new_entries in new_by_file.items():
+        old_entries = old_by_file.get(path)
+        if old_entries is not None and len(old_entries) == len(new_entries):
+            for idx, (_, body) in enumerate(new_entries):
+                if old_entries[idx][1] == body and available[body] > 0:
+                    available[body] -= 1
+                    unchanged.add((path, idx))
     deltas: list[tuple[dict, dict | None]] = []
     for path, new_entries in new_by_file.items():
         old_entries = old_by_file.get(path)
         paired = old_entries is not None and len(old_entries) == len(new_entries)
         for idx, (row, body) in enumerate(new_entries):
-            if body in before_bodies:
+            if (path, idx) in unchanged:
+                continue
+            if available[body] > 0:
+                available[body] -= 1
                 continue
             prev = old_entries[idx][0] if paired else None
             deltas.append((row, prev))
@@ -613,13 +848,14 @@ def _example_deltas(old: dict[str, str], new: dict[str, str]) -> list[tuple[dict
 
 
 def _proof_deltas(old: dict[str, str], new: dict[str, str]) -> list[tuple[dict, dict | None]]:
-    """Changed or added proofs (excluding verbatim moved/renamed bodies) with their old row."""
+    """Changed or added proofs (excluding verbatim unchanged/moved/renamed bodies, counting
+    multiplicities so verbatim duplicates are not skipped) with their old row."""
     def declarations(sources: dict[str, str]) -> dict[tuple[str, str], tuple[dict, str]]:
         return {(path, row["full_name"]): (row, body) for path, text in sources.items()
                 for row, body in scan_bodies(text, path)}
 
     before, after = declarations(old), declarations(new)
-    bodies = {body for _, body in before.values()}
+    available = Counter(body for _, body in before.values())
     removed, added = defaultdict(list), defaultdict(list)
     for key, entry in before.items():
         if key not in after:
@@ -634,7 +870,28 @@ def _proof_deltas(old: dict[str, str], new: dict[str, str]) -> list[tuple[dict, 
         moved = removed[key[1]]
         return moved[0][0] if len(moved) == len(added[key[1]]) == 1 else None
 
-    return [(row, old_row(key)) for key, (row, body) in after.items() if body not in bodies]
+    # Consume available `before` bodies at most once: unchanged same-key declarations first,
+    # then verbatim same-name moves, then any remaining verbatim renames/moves.
+    unchanged: set[tuple[str, str]] = set()
+    for key, (_, body) in after.items():
+        if key in before and before[key][1] == body and available[body] > 0:
+            available[body] -= 1
+            unchanged.add(key)
+    for key, (_, body) in after.items():
+        if key in unchanged or key in before or available[body] <= 0:
+            continue
+        if any(prev_body == body for _, prev_body in removed[key[1]]):
+            available[body] -= 1
+            unchanged.add(key)
+    deltas: list[tuple[dict, dict | None]] = []
+    for key, (row, body) in after.items():
+        if key in unchanged:
+            continue
+        if available[body] > 0:
+            available[body] -= 1
+            continue
+        deltas.append((row, old_row(key)))
+    return deltas
 
 
 def _select_long_proofs(

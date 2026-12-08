@@ -48,10 +48,11 @@ class ProofLengthsTests(unittest.TestCase):
         def proof(name: str, lines: int) -> str:
             return f"theorem {name} : True := by\n" + f"  {name}_step\n" * lines + "\n"
 
-        old = {"A.lean": proof("grown", 61) + proof("touched", 61) + proof("moved", 80)}
+        old = {"A.lean": proof("grown", 61) + proof("touched", 61)
+               + proof("moved", 80) + proof("orig_rename", 80)}
         new = {"A.lean": proof("grown", 72) + proof("touched", 71) + proof("short", 60),
                "B.lean": proof("moved", 80) + proof("new", 61)
-               + proof("moved", 80).replace("theorem moved", "theorem renamed")}
+               + proof("orig_rename", 80).replace("theorem orig_rename", "theorem renamed")}
         self.assertEqual([row["name"] for row in pl.long_proofs(old, new)], ["grown", "new"])
         # Only the same declaration supplies an old length, also when it moves with a changed body.
         shared = "public section\nnamespace {0}\n" + proof("shared", 90) + "end {0}\nend\n"
@@ -1636,6 +1637,239 @@ class ProofLengthsTests(unittest.TestCase):
                     os.environ.pop("GITHUB_STEP_SUMMARY", None)
                 else:
                     os.environ["GITHUB_STEP_SUMMARY"] = old_summary
+
+    def test_inline_command_prefixes_and_multiline_or_nested_attributes(self) -> None:
+        body70 = "  have h := True.intro\n" * 70 + "  exact trivial\n"
+        source = (
+            "module\n"
+            "-- upstream: candidate\n\n"
+            "namespace Demo\n"
+            f"set_option maxHeartbeats 200000 in theorem t_inline_set_opt : True := by\n{body70}\n"
+            f"attribute [local simp] Nat.add_zero in theorem t_inline_attr : True := by\n{body70}\n"
+            "include h in theorem t_inline_include : True := by\n  exact trivial\n\n"
+            "omit [DecidableEq α] in lemma t_inline_omit : True := by\n  exact trivial\n\n"
+            "variable (x : Nat) in theorem t_inline_var : True := by\n  exact trivial\n\n"
+            "unseal f in theorem t_inline_unseal : True := by\n  exact trivial\n\n"
+            "set_option pp.all true in attribute [local simp] Nat.add_zero in "
+            "open Classical in @[\n  simp,\n  ext] private theorem t_chained : True := by\n"
+            "  exact trivial\n\n"
+            f"@[simp,\n  ext] theorem t_ml_attr_same : True := by\n{body70}\n"
+            "@[to_additive /-- doc line 1\n  doc line 2 -/]\n"
+            "theorem t_to_add : True := by\n  exact trivial\n\n"
+            "@[aesop safe [constructors]] theorem t_nested_attr : True := by\n  exact trivial\n\n"
+            "@[fun_prop, aesop safe -30 apply (rule_sets := [PolyTime])]\n"
+            "theorem t_nested_attr_nl : True := by\n  exact trivial\n\n"
+            "set_option maxHeartbeats 200000 in\n"
+            f"theorem t_two_line_set_opt : True := by\n{body70}\n"
+            "@[simp]\ndef non_thm_attr : Nat := 1\n\n"
+            "open Classical in def non_thm_open : Nat := 2\n\n"
+            "attribute [local simp,\n  ext] Nat.add_zero\n\n"
+            "theorem t_after_non_thm : True := by\n  exact trivial\n\n"
+            "set_option maxHeartbeats 200000 in example : True := by\n  exact trivial\n\n"
+            "attribute [local simp] Nat.add_zero in example : True := by\n  exact trivial\n\n"
+            "@[simp,\n  ext] example : True := by\n  exact trivial\n"
+            "end Demo\n"
+        )
+        rows = pl.scan(source, "CslibFrontier/Crypto/Demo.lean")
+        self.assertEqual(
+            [(r["name"], r["body_lines"]) for r in rows],
+            [
+                ("t_inline_set_opt", 71),
+                ("t_inline_attr", 71),
+                ("t_inline_include", 1),
+                ("t_inline_omit", 1),
+                ("t_inline_var", 1),
+                ("t_inline_unseal", 1),
+                ("t_chained", 1),
+                ("t_ml_attr_same", 71),
+                ("t_to_add", 1),
+                ("t_nested_attr", 1),
+                ("t_nested_attr_nl", 1),
+                ("t_two_line_set_opt", 71),
+                ("t_after_non_thm", 1),
+            ],
+        )
+        by_name = {r["name"]: r for r in rows}
+        lines = source.splitlines()
+        self.assertIn("theorem t_two_line_set_opt", lines[by_name["t_two_line_set_opt"]["line"] - 1])
+        # Direct `DECL.match(...)` compatibility (used by `check_tactic_adoption.py`).
+        cmd = "@[fun_prop, aesop safe -30 apply (rule_sets := [PolyTime])]\ntheorem foo : True := trivial\n"
+        matched = pl.DECL.match(cmd)
+        self.assertIsNotNone(matched)
+        self.assertEqual(matched[1], "theorem")
+        self.assertEqual(matched[2], "foo")
+        ex_rows = [r for r, _ in pl.scan_example_bodies(source, "CslibFrontier/Crypto/Demo.lean")]
+        self.assertEqual([r["body_lines"] for r in ex_rows], [1, 1, 1])
+
+    def test_verbatim_copy_paste_of_long_proof_is_flagged(self) -> None:
+        body65 = "\n".join(f"  have h{i} : {i} = {i} := rfl" for i in range(65)) + "\n  exact trivial\n"
+        orig = f"theorem orig : True := by\n{body65}"
+        copy_pasted = f"theorem copy_pasted : True := by\n{body65}"
+
+        # Pasting verbatim copy below OR above `orig` flags `copy_pasted`.
+        for after_text in (orig + "\n" + copy_pasted, copy_pasted + "\n" + orig):
+            with self.subTest(order="below" if after_text.startswith("theorem orig") else "above"):
+                self.assertEqual(
+                    [(r["name"], r["body_lines"]) for r in pl.long_proofs({"T.lean": orig}, {"T.lean": after_text})],
+                    [("copy_pasted", 66)],
+                )
+
+        # Moving `orig` to another file AND pasting a duplicate above it flags the duplicate only.
+        self.assertEqual(
+            [r["name"] for r in pl.long_proofs({"A.lean": orig}, {"B.lean": copy_pasted + "\n" + orig})],
+            ["copy_pasted"],
+        )
+
+        # Keeping `orig` unchanged and replacing a short theorem with `orig`'s 66L body flags `short`.
+        short = "theorem short : True := by\n  exact trivial\n"
+        self.assertEqual(
+            [r["name"] for r in pl.long_proofs(
+                {"T.lean": orig + "\n" + short},
+                {"T.lean": orig + f"\ntheorem short : True := by\n{body65}"},
+            )],
+            ["short"],
+        )
+
+        # Pure rename is skipped; renaming into two copies flags the extra copy.
+        renamed1 = f"theorem renamed1 : True := by\n{body65}"
+        renamed2 = f"theorem renamed2 : True := by\n{body65}"
+        self.assertEqual(pl.long_proofs({"T.lean": orig}, {"T.lean": renamed1}), [])
+        self.assertEqual(
+            [r["name"] for r in pl.long_proofs({"T.lean": orig}, {"T.lean": renamed1 + "\n" + renamed2})],
+            ["renamed2"],
+        )
+
+        # Two pre-existing copies allow keeping both, while adding a 3rd flags the 3rd.
+        orig2 = f"theorem orig2 : True := by\n{body65}"
+        self.assertEqual(
+            [r["name"] for r in pl.long_proofs(
+                {"T.lean": orig + "\n" + orig2},
+                {"T.lean": orig + "\n" + orig2 + "\n" + copy_pasted},
+            )],
+            ["copy_pasted"],
+        )
+
+        # Unnamed `example` copy-paste is also flagged (multiplicity respected).
+        ex65 = f"example : True := by\n{body65}"
+        self.assertEqual(len(pl.long_examples({"T.lean": ex65}, {"T.lean": ex65 + "\n" + ex65})), 1)
+
+        # Semicolon-packed proof copy-paste is also flagged (59 raw lines, 6 packed `;` -> crosses >60).
+        packed = "theorem p : True := by\n" + "  have h := trivial\n" * 53 + "  rw [h]; exact h\n" * 6
+        packed_dup = packed.replace("theorem p ", "theorem p_copy ")
+        self.assertEqual(
+            [r["name"] for r in pl.semicolon_packed_proofs({"T.lean": packed}, {"T.lean": packed + "\n" + packed_dup})],
+            ["p_copy"],
+        )
+
+    def test_signature_end_have_from_and_multiline_or_eq_typed_do_let(self) -> None:
+        cases = (
+            (
+                "depth-0 have from",
+                "theorem t_have_from : have h : True from trivial; True := by\n"
+                + "  have h1 : 1 = 1 := rfl\n" * 70
+                + "  exact trivial\n",
+                ("t_have_from", 1, 71),
+            ),
+            (
+                "depth-0 haveI from",
+                "theorem t_haveI_from : haveI : True from trivial; True := by\n"
+                "  exact trivial\n",
+                ("t_haveI_from", 1, 1),
+            ),
+            (
+                "have from does not truncate body at later have :=",
+                "theorem t_have_from_trunc : have h : True from trivial; True := by\n"
+                + "  exact trivial\n" * 65
+                + "  have k := trivial\n"
+                + "  exact k\n",
+                ("t_have_from_trunc", 1, 67),
+            ),
+            (
+                "multiline let <- in do statement",
+                "theorem t_do_ml : Id.run do\n"
+                "  let x : Nat\n"
+                "    ← pure 1\n"
+                "  pure (x = 1) := by\n"
+                + "  have h1 : 1 = 1 := rfl\n" * 70
+                + "  rfl\n",
+                ("t_do_ml", 4, 71),
+            ),
+            (
+                "let with = inside subtype annotation before <-",
+                "theorem t_do_eq : Id.run do\n"
+                "  let x : {k : Nat // k = 1} ← pure ⟨1, rfl⟩\n"
+                "  pure (x.1 = 1) := by\n"
+                + "  have h1 : 1 = 1 := rfl\n" * 70
+                + "  rfl\n",
+                ("t_do_eq", 3, 71),
+            ),
+            (
+                "nested do let <- inside have type",
+                "theorem t_nested_have_do :\n"
+                "    have h : Id.run do\n"
+                "      let x ← pure 1\n"
+                "      pure (x = 1) := rfl\n"
+                "    True := by\n"
+                "  exact trivial\n",
+                ("t_nested_have_do", 5, 1),
+            ),
+            (
+                "let with have from in type before :=",
+                "theorem t_let_have_from :\n"
+                "    let x : have h : True from trivial; Nat := 1\n"
+                "    x = 1 := by\n"
+                "  rfl\n",
+                ("t_let_have_from", 3, 1),
+            ),
+        )
+        for label, src, expected in cases:
+            with self.subTest(case=label):
+                rows = pl.scan(src, "CslibFrontier/T.lean")
+                self.assertEqual(
+                    [(r["name"], r["statement_lines"], r["body_lines"]) for r in rows],
+                    [expected],
+                )
+
+    def test_multiline_terminal_simp_continuations(self) -> None:
+        cases = (
+            ("multiline simp only then at h; omega",
+             "  simp only [Nat.add_zero]\n    at h; omega\n", 0),
+            ("multiline simp list then at h turnstile; nlinarith",
+             "  simp only [a,\n    b]\n    at h ⊢; nlinarith\n", 0),
+            ("multiline simp at wrapping location list",
+             "  simp only [a] at h1\n    h2 ⊢; omega\n", 0),
+            ("multiline simp only then bracket list",
+             "  simp only\n    [a, b]; omega\n", 0),
+            ("multiline simp disch then only list",
+             "  simp (disch := omega)\n    only [a]; omega\n", 0),
+            ("multiline simp then line-leading ; closer",
+             "  simp only [a]\n    ; omega\n", 0),
+            # Negative controls: separate tactics after `simp` must still count!
+            ("separate rw line after simp",
+             "  simp only [a]\n  rw [b]; omega\n", 1),
+            ("parenthesized tactic block after simp (live repo pattern)",
+             "  simp only [a, b]\n    (cases bs[j] <;> simp); omega\n", 1),
+            ("separate rw at same column after simp at",
+             "  simp only [a] at h1\n  rw [b]; omega\n", 1),
+            ("separate rw indented after simp at",
+             "  simp only [a] at h1\n    rw [b]; omega\n", 1),
+            ("multiline simp at with non-terminal chain",
+             "  simp only [a]\n    at h; norm_num; omega\n", 2),
+            ("multiline simp at with non-closer tactic",
+             "  simp only [a]\n    at h; rw [b]\n", 1),
+        )
+        for label, body, expected in cases:
+            with self.subTest(case=label):
+                self.assertEqual(pl.count_packed_semicolons(body), expected)
+
+    def test_adversarial_linear_time_inputs(self) -> None:
+        self.assertEqual(pl.scan("@[simp]\n" * 4000 + "def f := 1\n", "T.lean"), [])
+        rows = pl.scan("@[\n" * 4000 + "]\ntheorem t : True := trivial\n", "T.lean")
+        self.assertEqual([(r["name"], r["body_lines"]) for r in rows], [("t", 1)])
+        rows_chained = pl.scan("open A in " * 1000 + "theorem t : True := trivial\n", "T.lean")
+        self.assertEqual([(r["name"], r["body_lines"]) for r in rows_chained], [("t", 1)])
+        self.assertEqual(pl.scan("set_option a b in " * 1000 + "def f := 1\n", "T.lean"), [])
+        self.assertEqual(pl.count_packed_semicolons("  " + "simp " * 4000 + "; omega\n"), 0)
 
 
 if __name__ == "__main__":
