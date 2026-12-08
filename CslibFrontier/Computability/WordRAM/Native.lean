@@ -96,8 +96,7 @@ def Basis.encoding (B : Basis) : B.genericModel.Encoding :=
 noncomputable abbrev encWidthOperands {k : ℕ} : ℕ × (Fin k → ℕ) ↪ List Bool :=
   encProd encUnary (encPi encNat)
 
-attribute [local fun_prop] binary_lt' binary_le' binary_div' binary_mod' binary_and' binary_or'
-  binary_xor' binary_shiftRight'
+attribute [local fun_prop] binary_mod'
 
 /-- Check whether a computed natural result fits a runtime unary width `w`, returning `none` on
 overflow. -/

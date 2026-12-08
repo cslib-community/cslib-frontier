@@ -17,10 +17,7 @@ public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.Time
 public import CslibFrontier.Computability.WordRAM.Turing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 import CslibFrontier.Tactic.PolyTime
@@ -4658,7 +4655,7 @@ section PolyTimeLowering
 
 open _root_.Turing.MultiTapeTM.ComputableInPolyTime
 
-attribute [local fun_prop] binary_mod' binary_lt' decide_nodup
+attribute [local fun_prop] binary_mod' decide_nodup
 
 @[local fun_prop]
 private theorem idxOf_bin {α β : Type} [DecidableEq β] {encIn : α ↪ List Bool}
@@ -4689,7 +4686,6 @@ private theorem layerActiveExps_polyTime :
   unfold layerActiveExps
   exact eraseDupsByWithInput (by polytime) (by polytime)
 
-@[local fun_prop]
 private theorem encodeGroupedLayer_polyTime :
     ComputableInPolyTime
       (fun q : (ℕ × List ℕ) × List SparseNatCellTerm =>
@@ -4725,7 +4721,6 @@ private theorem decideIntWellFormed_polyTime :
     ComputableInPolyTime decideIntWellFormed encIntSparseROABP encBool := by
   polytime [decideIntWellFormed]
 
-@[local fun_prop]
 private theorem reduceMod_unary_polyTime :
     ComputableInPolyTime (fun q : IntSparseROABP × ℕ => q.fst.reduceMod q.snd)
       (encProd encIntSparseROABP encUnary) encModSparseROABP := by
@@ -4899,7 +4894,6 @@ private theorem safeModTime_polyBounded :
 private def safeModDecideNat (q : IntSparseROABP × ℕ) : ℕ :=
   if sparseRazShpilkaDecide (safeReduceMod q) then 1 else 0
 
-@[local fun_prop]
 private theorem safeModDecideNat_polyTime :
     ComputableInPolyTime safeModDecideNat (encProd encIntSparseROABP encUnary) encNat := by
   have hcomp : sparseRazShpilkaProgram.ComputesInTime

@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
@@ -2105,15 +2102,6 @@ section PolyTime
 
 open ComputableInPolyTime
 
-attribute [local fun_prop] listGetElem?_binary_with
-
-@[local fun_prop]
-private theorem bool_xor_pt {α : Type} {enc : α ↪ List Bool} {f g : α → Bool}
-    (hf : ComputableInPolyTime f enc encBool) (hg : ComputableInPolyTime g enc encBool) :
-    ComputableInPolyTime (fun a => xor (f a) (g a)) enc encBool :=
-  (of_finite (encIn := encProd encBool encBool) (encOut := encBool)
-    fun p => xor p.1 p.2).comp (hf.prod hg)
-
 @[local fun_prop]
 private theorem nat_eq_unary_binary {γ : Type} {encIn : γ ↪ List Bool} {f g : γ → ℕ}
     (hf : ComputableInPolyTime f encIn encUnary) (hg : ComputableInPolyTime g encIn encNat) :
@@ -2239,7 +2227,6 @@ private theorem computableInPolyTime_coneStep :
   simp only [encList_nil, List.length_nil, zero_add] at hres
   nlinarith
 
-@[local fun_prop]
 private theorem computableInPolyTime_coneInputs :
     ComputableInPolyTime (fun d : RangeAvoidanceData => coneInputs d.inputLen d.code.1)
       encRangeAvoidanceData (encList (encList encNat)) := by
@@ -2292,7 +2279,6 @@ private theorem computableInPolyTime_extractQuadEq {α : Type} {enc : α ↪ Lis
     (ho : ComputableInPolyTime outWire enc encNat) :
     ComputableInPolyTime
       (fun a => extractQuadEq (n a) (gates a) (cone a) (outWire a)) enc encQuadEq := by
-  have := @computableInPolyTime_evalOutput
   polytime [extractQuadEq]
 
 @[local fun_prop]
@@ -2303,23 +2289,6 @@ private theorem computableInPolyTime_quadSubst {α : Type} {enc : α ↪ List Bo
     (hq : ComputableInPolyTime q enc encQuadEq) :
     ComputableInPolyTime (fun a => (q a).substVar (idx a) (val a)) enc encQuadEq := by
   polytime [QuadEq.substVar]
-
-@[local fun_prop]
-private theorem computableInPolyTime_bitsSet {α : Type} {enc : α ↪ List Bool}
-    {l : α → List Bool} {idx : α → ℕ} {val : α → Bool}
-    (hl : ComputableInPolyTime l enc encBits)
-    (hidx : ComputableInPolyTime idx enc encNat)
-    (hval : ComputableInPolyTime val enc encBool) :
-    ComputableInPolyTime (fun a => (l a).set (idx a) (val a)) enc encBits := by
-  have hmin : ComputableInPolyTime (fun a => min (l a).length (idx a)) enc encUnary :=
-    (binary_min_unary' (length_bits.comp hl) hidx).of_enc_eq fun a => by simp [min_comm]
-  refine (listToBits.comp (listSetWithInput encBool (bitsToList.comp hl) hmin hval)).of_enc_eq
-    fun a => congrArg encBits ?_
-  dsimp only [Function.comp_def]
-  by_cases hlt : idx a < (l a).length
-  · rw [Nat.min_eq_right hlt.le]
-  · have hle : (l a).length ≤ idx a := Nat.le_of_not_lt hlt
-    rw [Nat.min_eq_left hle, List.set_eq_of_length_le hle, List.set_eq_of_length_le le_rfl]
 
 @[local fun_prop]
 private theorem computableInPolyTime_findQuadOut :
@@ -2372,7 +2341,6 @@ private theorem computableInPolyTime_xorDot {α : Type} {enc : α ↪ List Bool}
       | cons b bs =>
         simp only [xorDot, List.zipWith_cons_cons, List.foldl_cons, Bool.false_xor]
         rw [hfold _ (a && b), ← ih bs]
-  have _ := listToBits.comp hv
   have hzip : ComputableInPolyTime (fun a => (u a).zipWith (· && ·) (v a)) enc encBits := by
     polytime
   exact (bitsFoldlWithInput xor hzip (const false)).of_enc_eq fun a =>

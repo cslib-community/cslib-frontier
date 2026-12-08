@@ -12,10 +12,6 @@ public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncide
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -161,8 +157,6 @@ enc_structure encSubsetStepCtx : SubsetStepCtx where
   toNodeGroupTables : encNodeGroupTables,
   groupEqLists : (encList (encList encGroupEqEntry))
 
-attribute [local fun_prop] binary_lt' binary_le'
-
 @[local fun_prop]
 private theorem bi_listGetElem?_nat_dyn {α : Type} {encIn : α ↪ List Bool}
     {xs : α → List ℕ} {idx fallback : α → ℕ}
@@ -175,7 +169,6 @@ private theorem bi_listGetElem?_nat_dyn {α : Type} {encIn : α ↪ List Bool}
 /-- `validBranchEvalParams` is computable in polynomial time on `encBranchEvalInput`. -/
 theorem computableInPolyTime_validBranchEvalParams :
     ComputableInPolyTime validBranchEvalParams encBranchEvalInput encBool := by
-  have _ := computableInPolyTime_checkVarsLt
   unfold validBranchEvalParams
   repeat apply bool_and'
   all_goals first
@@ -295,7 +288,6 @@ theorem computableInPolyTime_buildEqRowTables {α : Type} {encIn : α ↪ List B
     (hdata : ComputableInPolyTime data encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => buildEqRowTables (n' x) (eqs' x) (data x))
       encIn (encList (encList (encList (encList encIntBin)))) := by
-  have _ := @computableInPolyTime_lookupReplacementRow
   polytime [buildEqRowTables]
 
 /-- `groupEquationsAt` is computable in polynomial time when `(t, g)` are encoded in unary and
@@ -330,10 +322,6 @@ theorem computableInPolyTime_evalGroupFactorJet :
       (snd (encList (encList encIntBin)) (encList encIntBin))).comp
       (g := fun p : GroupEvalCtx × (ℕ × List Bool) => ((p.1.measMatrix, p.1.targetMeas), p.2.2))
       (by fun_prop)
-  have _ := @computableInPolyTime_evalEquationParityFactorJet
-  have _ := @computableInPolyTime_evalAffineInputZJetTable
-  have _ := @CommonCountingAccum.computableInPolyTime_prodJet
-  have _ := @computableInPolyTime_zeroJet
   polytime [evalGroupFactorJet]
 
 end StageHelpers

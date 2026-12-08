@@ -60,8 +60,6 @@ private theorem taggedSlot_eq (w : ℕ) (v : Option ℕ) :
 
 @[local fun_prop]
 private theorem taggedSlot_polyTime : ComputableInPolyTime taggedSlot eSlotRequest encBits := by
-  have _ : ComputableInPolyTime (fun v => eSym v) eSym encBits := of_eq fun _ => rfl
-  have _ : ComputableInPolyTime peekWord (encSilentOption encBool) encBits := of_finite _
   unfold taggedSlot
   exact flatMapToBitsWithInput (by polytime) (by polytime)
 
@@ -82,7 +80,6 @@ private theorem taggedEntry_eq (w : ℕ) (v : Option ℕ) (a : TapeAct) :
 private theorem taggedEntry_polyTime :
     ComputableInPolyTime (fun r : ℕ × (Option ℕ × TapeAct) => taggedEntry r.1 r.2)
       eEntryRequest encBits := by
-  have _ : ComputableInPolyTime (fun b => peekWord (some b)) encBool encBits := of_finite _
   have _ : ComputableInPolyTime (fun d => peekWord ((encSign d).head?)) encSign encBits :=
     of_finite _
   polytime [taggedEntry]
@@ -95,7 +92,6 @@ public def taggedRowWord (r : RowRequest) : List Bool :=
 /-- The encoder is polynomial in the local request size, independent of the number of earlier
 rows or the length of the simulated input. -/
 public theorem taggedRowWord_polyTime : ComputableInPolyTime taggedRowWord eRowRequest encBits := by
-  have _ := eAct_workTapes_deg.computableInPolyTime
   have hentries : ComputableInPolyTime
       (fun r : RowRequest => r.reads.zip (r.response.elim [] Act.workTapes))
       eRowRequest (encList eEntryArgs) := by polytime
@@ -109,8 +105,6 @@ public theorem taggedRowWord_polyTime : ComputableInPolyTime taggedRowWord eRowR
 /-- The flag is computed from the current row request. It distinguishes a valid action on
 zero tapes from a missing response. -/
 public theorem rowActionFlag_polyTime : ComputableInPolyTime rowActionFlag eRowRequest encBits := by
-  have _ := eAct_workTapes_deg.computableInPolyTime
-  have _ := linear_flagWord.computableInPolyTime
   polytime [rowActionFlag]
 
 /-- For a row of the expected arity, the word routine produces exactly the writer's

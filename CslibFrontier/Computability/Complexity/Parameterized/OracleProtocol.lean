@@ -370,16 +370,6 @@ theorem computableInPolyTime_verifyTranscript {β : Type} {encB : β ↪ List Bo
     ComputableInPolyTime
       (fun p : β × (List Bool × List (List Bool)) => verifyTranscript step p.1 p.2.1 p.2.2 v)
       (encProd encB (encProd encBits (encList encBits))) encBool := by
-  let encP := encProd encB (encProd encBits (encList encBits))
-  have _ : ComputableInPolyTime
-      (fun q : (β × (List Bool × List (List Bool))) × ℕ => step (q.1.1, q.1.2.2.take q.2))
-      (encProd encP encUnary) (encSum encBool encBool) :=
-    hstep.comp' (g := fun q : (β × (List Bool × List (List Bool))) × ℕ =>
-      (q.1.1, q.1.2.2.take q.2)) (by polytime)
-  have _ : ComputableInPolyTime
-      (fun p : β × (List Bool × List (List Bool)) => step (p.1, p.2.2))
-      encP (encSum encBool encBool) :=
-    hstep.comp' (g := fun p : β × (List Bool × List (List Bool)) => (p.1, p.2.2)) (by polytime)
   polytime [verifyTranscript]
 
 end OracleProtocol
@@ -949,17 +939,6 @@ private theorem adviceCheck_mem_NP (D : Decoder enc) {r : α × α → Bool}
       NP (encProd encBits enc) := by
   let encIn := encProd (encProd encBits enc) (encList enc)
   have hvt := OracleProtocol.computableInPolyTime_verifyTranscript hstep false
-  have _ : ComputableInPolyTime
-      (fun q : ((List Bool × α) × List α) × (List Bool × List (List Bool)) =>
-        OracleProtocol.verifyTranscript step (P q.1.2) q.2.1 q.2.2 false)
-      (encProd encIn (encProd encBits (encList encBits))) encBool :=
-    hvt.comp' (g := fun q : ((List Bool × α) × List α) × (List Bool × List (List Bool)) =>
-      (P q.1.2, q.2)) (by polytime)
-  have _ : ComputableInPolyTime
-      (fun q : ((List Bool × α) × List α) × α => r (q.1.1.2, q.2))
-      (encProd encIn enc) encBool :=
-    hr.polyTime.comp' (g := fun q : ((List Bool × α) × List α) × α => (q.1.1.2, q.2)) (by polytime)
-  have _ := D'.computableInPolyTime
   have hcheck : ComputableInPolyTime
       (fun p : (List Bool × α) × List α =>
         decide (p.1.2 ∈ p.2) && p.2.all (fun b => r (p.1.2, b)) &&

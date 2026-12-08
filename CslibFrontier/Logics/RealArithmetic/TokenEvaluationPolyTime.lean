@@ -11,7 +11,6 @@ public import CslibFrontier.Logics.RealArithmetic.ModularEvaluation
 public import CslibFrontier.Logics.RealArithmetic.TermTokenDecoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Tactic.OptionMatch
@@ -38,7 +37,7 @@ namespace Cslib.Logic.RealArithmetic.Term
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
-attribute [local fun_prop] binary_mod' intBin_emodNat'
+attribute [local fun_prop] binary_mod'
 
 private def combineResidues (op : ℕ × ℕ → ℕ) (p : ℕ) (stack : List ℕ) : Option (List ℕ) :=
   if stack.tail.isEmpty then none

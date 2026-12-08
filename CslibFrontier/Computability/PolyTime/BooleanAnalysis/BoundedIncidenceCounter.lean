@@ -17,11 +17,6 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Complexity.FineGrained.SparseBranchAsymptotics
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Fold
@@ -264,7 +259,7 @@ private theorem poly_apply_le {α : Type} {f Lfn : α → ℕ} {c d L : ℕ}
     f a ≤ c * (L + 1) ^ d :=
   (hf a).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hla 1) d))
 
-attribute [local fun_prop] computableInPolyTime_groupEquationsAt intBin_pow'
+attribute [local fun_prop] computableInPolyTime_groupEquationsAt
 
 private theorem computableInPolyTime_ctxAddJet
     {α Ctx : Type} {eα : α ↪ List Bool} {eCtx : Ctx ↪ List Bool}
@@ -943,21 +938,6 @@ private theorem computableInPolyTime_mkNodeSubIn :
         (encList (encList (encList (encList encIntBin))))) encUnary)
       (encProd encUnary encSubsetStepCtx) := by
   obtain ⟨_, _, _, _, _, hru, _, hDcap, hq, _⟩ := computableInPolyTime_branchClamped
-  let eCtx := encProd (encProd encBranchEvalInput encReplacementDesignData)
-    (encList (encList (encList (encList encIntBin))))
-  let eIn := encProd eCtx encUnary
-  have _ : PolyT (fun x : ((BranchEvalInput × ReplacementDesignData) ×
-      List (List (List (List ℤ)))) × ℕ => branchr_u x.1.1.1) eIn encUnary :=
-    hru.comp (fst _ _).fst'.fst'
-  have _ : PolyT (fun x : ((BranchEvalInput × ReplacementDesignData) ×
-      List (List (List (List ℤ)))) × ℕ => branchTruncQ x.1.1.1) eIn encUnary :=
-    hq.comp (fst _ _).fst'.fst'
-  have _ : PolyT (fun x : ((BranchEvalInput × ReplacementDesignData) ×
-      List (List (List (List ℤ)))) × ℕ => branchD_cap x.1.1.1) eIn encNat :=
-    unary_to_binary.comp (hDcap.comp (fst _ _).fst'.fst')
-  have _ : PolyT (fun x : ((BranchEvalInput × ReplacementDesignData) ×
-      List (List (List (List ℤ)))) × ℕ => (x.2 : ℤ)) eIn encIntBin :=
-    intBin_natCast.comp' (unary_to_binary.comp (snd eCtx encUnary))
   polytime [mkNodeSubIn]
 
 private theorem computableInPolyTime_finalizeDesignStage :
@@ -968,8 +948,6 @@ private theorem computableInPolyTime_finalizeDesignStage :
   let eID := encProd encBranchEvalInput encReplacementDesignData
   let eF := encProd eID (encList encIntTable)
   have hQu' := hQu.comp (fst eID (encList encIntTable)).fst'
-  have _ : PolyT (fun p : (BranchEvalInput × ReplacementDesignData) × List JetRows =>
-      branchTruncQ p.1.1) eF encUnary := hq.comp (fst eID (encList encIntTable)).fst'
   have hnodes := mapWithInput (f := fun _ (t : ℕ) => (t : ℤ) + 1) (range.comp hQu')
     (intBin_add' (intBin_natCast.comp (unary_to_binary.comp (snd eF encUnary))) (const 1))
   have hrec : PolyT (fun p : (BranchEvalInput × ReplacementDesignData) × List JetRows =>

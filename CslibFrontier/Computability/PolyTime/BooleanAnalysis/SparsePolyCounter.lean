@@ -529,7 +529,7 @@ theorem computableInPolyTime_checkVarsLt :
       (encProd encUnary encSparseSystem) encBool := by
   realize_ppt [checkVarsLt]
 
-attribute [local fun_prop] binary_lt' binary_le' binary_max'
+attribute [local fun_prop] binary_max'
   ParameterCheck.computableInPolyTime_computeScheduleParams_apply
   ParameterCheck.computableInPolyTime_checkScheduleFeasible_apply
 
@@ -583,16 +583,12 @@ theorem computableInPolyTime_branchAugmentedIncidence :
 theorem computableInPolyTime_prepareBranchEvalInput :
     ComputableInPolyTime prepareBranchEvalInput
       (encProd encUnary encSparseSystem) encBranchEvalInput := by
-  have _ : ComputableInPolyTime (fun p : ℕ × List (List (List ℕ)) => p.1)
-      (encProd encUnary encSparseSystem) encNat := unary_to_binary.comp' (by polytime)
   polytime [prepareBranchEvalInput]
 
 @[fun_prop]
 theorem computableInPolyTime_checkBranchFeasible (N₀_branch : ℕ) :
     ComputableInPolyTime (checkBranchFeasible N₀_branch)
       (encProd encUnary encSparseSystem) encBool := by
-  have _ : ComputableInPolyTime (fun p : ℕ × List (List (List ℕ)) => p.1)
-      (encProd encUnary encSparseSystem) encNat := unary_to_binary.comp' (by polytime)
   polytime [checkBranchFeasible]
 
 @[fun_prop]
@@ -610,10 +606,6 @@ theorem computableInPolyTime_mkPaperSparseInput :
     ComputableInPolyTime (fun (((n, k_deg), eqs) : (ℕ × ℕ) × List (List (List ℕ))) =>
         mkPaperSparseInput n k_deg eqs)
       (encProd (encProd encUnary encUnary) encSparseSystem) encSparseSystemInput := by
-  have _ : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List (List (List ℕ)) => p.1.1)
-      (encProd (encProd encUnary encUnary) encSparseSystem) encNat :=
-    unary_to_binary.comp' (by polytime)
   polytime [mkPaperSparseInput]
 
 end PolyTimeHelpers

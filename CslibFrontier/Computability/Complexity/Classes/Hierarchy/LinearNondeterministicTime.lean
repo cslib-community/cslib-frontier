@@ -2404,7 +2404,7 @@ private lemma computableInPolyTime_ctrlMatchFirst :
     apply Bool.eq_iff_iff.mpr
     simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
 
-attribute [local fun_prop] ComputableInPolyTime.listGetElem?_binary_with
+attribute [local fun_prop]
   computableInPolyTime_isBitSym computableInPolyTime_isBitTapeAct
   computableInPolyTime_optNatToBit computableInPolyTime_optOptNatToBit
   encCtrlState_desc_polyTime encCtrlState_state_polyTime encCtrlState_track_polyTime
@@ -2423,7 +2423,6 @@ private lemma computableInPolyTime_ctrlOkStep :
 
 private lemma computableInPolyTime_ctrlStep :
     ComputableInPolyTime ctrlStep (encProd encCtrlState encBits) encCtrlState := by
-  have _ : ComputableInPolyTime ofBits encBits encNat := Decoder.nat.computableInPolyTime
   have _ : ComputableInPolyTime (fun q : OutputSummary × Option Bool => q.1.append q.2)
       (encProd (encFinite OutputSummary) (encOption encBool)) (encFinite OutputSummary) :=
     ComputableInPolyTime.of_finite _
@@ -2625,10 +2624,6 @@ private lemma checkInTape_inO :
   have hemit : ComputableInPolyTime
       (fun q : Desc × List Bool => [inOpOfFrame q.1 q.2])
       (encProd eDesc encBits) (encList encInOp) := by
-    have _ : ComputableInPolyTime ofBits encBits encNat := Decoder.nat.computableInPolyTime
-    have _ := computableInPolyTime_optNatToBit
-    have _ : ComputableInPolyTime (fun r : Option Bool × SignType => (⟨r.1, r.2⟩ : InOp))
-        (encProd (encOption encBool) encSign) encInOp := ComputableInPolyTime.of_finite _
     polytime [inOpOfFrame]
   let lMax (q : Desc × List (List Bool)) : ℕ := (eDesc q.1).length + listMax List.length q.2 + 9
   obtain ⟨d, hextr⟩ := ComputableInO.streamFold
@@ -2675,7 +2670,6 @@ private lemma computableInPolyTime_workSymAct :
         ((q.1.1.table.getD (ofBits q.2) default).1.work.getD q.1.2 none,
          (q.1.1.table.getD (ofBits q.2) default).2.workTapes.getD q.1.2 (none, (0 : SignType))))
       (encProd (encProd eDesc encUnary) encBits) (encProd eSym eTA) := by
-  have _ : ComputableInPolyTime ofBits encBits encNat := Decoder.nat.computableInPolyTime
   polytime
 
 private lemma computableInPolyTime_encWorkOp :
@@ -2683,14 +2677,6 @@ private lemma computableInPolyTime_encWorkOp :
       (fun r : Option ℕ × (Option (Option ℕ) × SignType) =>
         [(⟨optNatToBit r.1, optOptNatToBit r.2.1, r.2.2⟩ : WorkOp)])
       (encProd eSym eTA) (encList encWorkOp) := by
-  have _ := computableInPolyTime_optNatToBit
-  have _ := computableInPolyTime_optOptNatToBit
-  have _ : ComputableInPolyTime encOptBool (encOption encBool) encBits :=
-    ComputableInPolyTime.of_finite encOptBool
-  have _ : ComputableInPolyTime encOptOptBool (encOption (encOption encBool)) encBits :=
-    ComputableInPolyTime.of_finite encOptOptBool
-  have _ : ComputableInPolyTime encSign2 encSign encBits :=
-    ComputableInPolyTime.of_finite encSign2
   have hop : ComputableInPolyTime
       (fun r : Option ℕ × (Option (Option ℕ) × SignType) =>
         (⟨optNatToBit r.1, optOptNatToBit r.2.1, r.2.2⟩ : WorkOp))
@@ -3571,9 +3557,6 @@ private lemma linHorizonAny_inO {g : ℕ → ℕ}
         !Diagonal.verdict (universal (decodeDesc (undelimit q.1),
           (delimit (delimit q.1) ++ q.2).map eBit, linBudget g (2 * q.1.length + 1))))
       (encProd encBits encBits) encBool := by
-    have _ := computableInPolyTime_decodeDesc
-    have _ := computableInPolyTime_map_eBit
-    have _ := computableInPolyTime_universal
     have hfP : ComputableInPolyTime (fun q : List Bool × List Bool => scaleF g (2 * q.1.length + 1))
         (encProd encBits encBits) encUnary :=
       hf_pt.comp (ComputableInPolyTime.unary_to_binary.comp' (by polytime))
@@ -3593,9 +3576,6 @@ private lemma linHorizonAny_inO {g : ℕ → ℕ}
     exact hverd.comp' (by polytime)
   have hℓ_bf : ComputableInPolyTime
       (fun w : List Bool => linCertLen g (2 * w.length + 1)) encBits encUnary := by
-    have _ : ComputableInPolyTime (fun w : List Bool => scaleF g (2 * w.length + 1))
-        encBits encUnary :=
-      hf_pt.comp (ComputableInPolyTime.unary_to_binary.comp' (by polytime))
     polytime [linCertLen]
   obtain ⟨Tbf, Sbf, hTbf, hSbf, hbfO⟩ := hbf_test.exists_computableInO
   exact exists_computableInO_any_enumList hbfO hTbf hSbf hℓ_bf
