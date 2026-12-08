@@ -31,6 +31,35 @@ class FreshnessTests(unittest.TestCase):
                 self.assertEqual(p.outputs_current(), current)
                 probe.assert_called_once_with(("CslibFrontier",))
 
+    def test_outputs_current_uses_non_default_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            other = pathlib.Path(tmp)
+            (other / "CslibFrontier").mkdir()
+            (other / "CslibFrontier/Mod.lean").write_text("def x := 1\n")
+            expected_build = other / ".lake/build/lib/lean"
+            with mock.patch.object(p.lo, "lake_outputs_current") as default_probe, \
+                    mock.patch.object(p.lo, "module_outputs_present", return_value=False) as present, \
+                    mock.patch.object(p.subprocess, "run") as run:
+                self.assertFalse(p.outputs_current(other))
+                default_probe.assert_not_called()
+                present.assert_called_once_with(expected_build, "CslibFrontier")
+                run.assert_not_called()
+            done = subprocess.CompletedProcess([], 0)
+            with mock.patch.object(p.lo, "lake_outputs_current") as default_probe, \
+                    mock.patch.object(p.lo, "module_outputs_present", return_value=True) as present, \
+                    mock.patch.object(p.subprocess, "run", return_value=done) as run:
+                self.assertTrue(p.outputs_current(other))
+                default_probe.assert_not_called()
+                self.assertEqual(
+                    present.call_args_list,
+                    [mock.call(expected_build, "CslibFrontier"),
+                     mock.call(expected_build, "CslibFrontier.Mod")],
+                )
+                run.assert_called_once_with(
+                    ["lake", "build", "--no-build", "CslibFrontier"],
+                    cwd=other, capture_output=True,
+                )
+
 
 def pair(a: str, b: str, size: int, sizes: tuple[int, int], am: str = "CslibFrontier.New",
          bm: str = "CslibFrontier.Old", private: bool = False, constants: tuple[str, ...] = ()
@@ -116,6 +145,18 @@ class ChangedLinesTests(unittest.TestCase):
         with mock.patch.object(p.subprocess, "run", return_value=done):
             self.assertEqual(p.run_reader(pathlib.Path("build"), "env A\n", 120, 4),
                              [{"examined": 0, "modules": 1, "missing": []}])
+
+    def test_reader_output_ignores_non_json_lines_starting_with_brace(self) -> None:
+        stdout = ("ParallelDefs.lean:10:0: warning: unused variable\n"
+                  "{α : Type} (x : α)\n"
+                  "{not valid json}\n"
+                  '{"examined": 0, "modules": 1, "missing": []}\n')
+        done = subprocess.CompletedProcess([], 0, stdout=stdout, stderr="")
+        other = pathlib.Path("/tmp/non-default-root")
+        with mock.patch.object(p.subprocess, "run", return_value=done) as proc:
+            self.assertEqual(p.run_reader(pathlib.Path("build"), "env A\n", 120, 4, root=other),
+                             [{"examined": 0, "modules": 1, "missing": []}])
+        self.assertEqual(proc.call_args.kwargs["cwd"], other)
 
 
 class SelectionTests(unittest.TestCase):
@@ -427,6 +468,39 @@ class DriverTests(unittest.TestCase):
         self.assertIn("**Incomplete comparison:**", out)
         self.assertIn("**Incomplete comparison:**", self.summary.read_text())
         self.assertIn("`CslibFrontier.Unbuilt`", self.summary.read_text())
+
+    def test_driver_threads_root_to_outputs_current_and_run_reader(self) -> None:
+        (self.build / "CslibFrontier").mkdir(parents=True)
+        (self.build / "CslibFrontier/New.olean").write_text("")
+        rows = [{"examined": 1, "modules": 1, "missing": []}]
+        out = io.StringIO()
+        with mock.patch.object(p, "outputs_current", return_value=True) as current, \
+                mock.patch.object(p, "run_reader", return_value=rows) as reader, \
+                contextlib.redirect_stdout(out):
+            code = p.main([], root=self.root, build_dir=self.build)
+        self.assertEqual(code, 0)
+        current.assert_called_once_with(self.root)
+        self.assertEqual(reader.call_args.kwargs["root"], self.root)
+
+    def test_extra_dot_in_filename_checks_exact_olean_path(self) -> None:
+        (self.root / "CslibFrontier/Foo.Bar.lean").write_text("def y := 2\n")
+        (self.build / "CslibFrontier").mkdir(parents=True)
+        # Creating `Foo.olean` must not satisfy `Foo.Bar.lean` (`.with_suffix` bug).
+        (self.build / "CslibFrontier/Foo.olean").write_text("")
+        rows = [{"examined": 1, "modules": 1, "missing": []}]
+        with mock.patch.object(p, "changed_ranges",
+                               lambda root, ref: {"CslibFrontier/Foo.Bar.lean": None}):
+            code, out = self.run_main()
+            self.assertEqual(code, 0)
+            self.assertIn(
+                "skipped: 1 changed module(s) are not built, e.g. CslibFrontier/Foo.Bar.lean",
+                out,
+            )
+            (self.build / "CslibFrontier/Foo.Bar.olean").write_text("")
+            with mock.patch.object(p, "run_reader", return_value=rows) as reader:
+                code, out = self.run_main()
+            self.assertEqual(code, 0)
+            reader.assert_called_once()
 
 
 # A compiled module for `CompiledFixtureTests`. Declarations from `-- new` on are examined.

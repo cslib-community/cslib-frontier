@@ -21,11 +21,11 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -1223,10 +1223,9 @@ The grid is `⌈192 d ^ 2 log (100 T)⌉`; this drops the logarithm, which is at
 whose margin does not depend on `T`. -/
 theorem Params.figure1_grid_ge_sq (K : ℝ≥0) {T : ℕ} (hT : 1 ≤ T) :
     192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 ≤ (Params.figure1 K T).grid := by
-  have hT' : (1 : ℝ) ≤ T := by exact_mod_cast hT
   have hlog : (1 : ℝ) ≤ Real.log (100 * T) := by
-    rw [Real.le_log_iff_exp_le (by positivity)]
-    nlinarith [Real.exp_one_lt_d9]
+    rw [Real.le_log_iff_exp_le (by cast_linarith)]
+    cast_linarith [Real.exp_one_lt_d9]
   exact (le_mul_of_one_le_right (by positivity) hlog).trans (figure1_grid_ge K T)
 
 /-- The verifier's sample count at `Params.figure1 K T` is at least `192 d ^ 2`, where
@@ -1245,8 +1244,7 @@ private theorem figure1_pos_of_ge {n : ℕ} {x : ℝ} (hx : 0 < x) (h : x ≤ n)
 private theorem figure1_grid_pos (hK : 0 < K) {T : ℕ} (hT : 1 ≤ T) :
     0 < (Params.figure1 K T).grid := by
   have hd := (figure1_d hK).1
-  have hT' : (1 : ℝ) ≤ T := by exact_mod_cast hT
-  have hlog : 0 < Real.log (100 * T) := Real.log_pos (by linarith)
+  have hlog : 0 < Real.log (100 * T) := Real.log_pos (by cast_linarith)
   exact figure1_pos_of_ge (by positivity) (figure1_grid_ge K T)
 
 /-- The challenger's sample count is the grid. -/
@@ -1266,8 +1264,7 @@ private theorem figure1_exp_le (hK : 0 < K) {T : ℕ} (hT : 1 ≤ T) {n e : ℝ}
     (hn : 192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 * Real.log (100 * T) ≤ n)
     (he : 1 / (10 * (⌈150 * (K : ℝ)⌉₊ : ℝ)) ≤ e) :
     ENNReal.ofReal (2 * Real.exp (-2 * n * e ^ 2)) ≤ ENNReal.ofReal (1 / (50 * T)) := by
-  have hT' : (1 : ℝ) ≤ T := by exact_mod_cast hT
-  refine ENNReal.ofReal_le_ofReal ((two_mul_exp_le_of_count (figure1_d hK).1 (by linarith) hn
+  refine ENNReal.ofReal_le_ofReal ((two_mul_exp_le_of_count (figure1_d hK).1 (by cast_linarith) hn
     he).trans (le_of_eq ?_))
   field_simp
   ring
@@ -1405,8 +1402,7 @@ private theorem reject_run_toReal (law : List Bool → PMF Bool) (P : Params) [N
   have hbern : 1 - ((n : ℝ) + 1) * qc ≤ (1 - qc) ^ (n + 1) := by
     have h := one_add_mul_le_pow (a := -qc) (by linarith) (n + 1)
     rw [show (1 : ℝ) + -qc = 1 - qc by ring] at h
-    push_cast at h
-    linarith
+    cast_linarith
   have hU0 : 0 ≤ (rejectValue law b (n + 1) []).toReal := ENNReal.toReal_nonneg
   calc (1 - vc) * (1 - ((n : ℝ) + 1) * qc) * ((ev law (output (n + 1)) false).toReal - K * b)
       ≤ (1 - vc) * (1 - ((n : ℝ) + 1) * qc) * (rejectValue law b (n + 1) []).toReal :=
@@ -1751,16 +1747,14 @@ private theorem log_hundred_lt : Real.log 100 < 4.86 := by
   have h : Real.log 100 ≤ Real.log (2 ^ 7) := Real.log_le_log (by norm_num) (by norm_num)
   rw [Real.log_pow] at h
   have := Real.log_two_lt_d9
-  push_cast at h
-  linarith
+  cast_linarith
 
 /-- `log 200 < 5.5452`, from `200 < 2 ^ 8` and `log 2 < 0.6931471808`. -/
 private theorem log_two_hundred_lt : Real.log 200 < 5.5452 := by
   have h : Real.log 200 ≤ Real.log (2 ^ 8) := Real.log_le_log (by norm_num) (by norm_num)
   rw [Real.log_pow] at h
   have := Real.log_two_lt_d9
-  push_cast at h
-  linarith
+  cast_linarith
 
 /-- The verifier's sample count at `Params.figure1` is `O(K ^ 2)`: at most `42000000 K ^ 2 + 1868`.
 It does not depend on `T`. -/

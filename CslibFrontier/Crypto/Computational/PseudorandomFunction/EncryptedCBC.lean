@@ -32,14 +32,15 @@ public section
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
+open Cslib.Crypto.PRF (boundedBlockWordValid computableInPolyTime_boundedBlockWordValid)
 open scoped NNReal
 
 private theorem multiQueryGame_ecbcDigest {F : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length → (F key query).length = key.length)
     (ℓ : ℕ → ℕ) (guess : ℕ × ℕ → ProbComp (List (List Bool))) (n : ℕ) :
-    UHF.multiQueryGame pure (fun k _ => lpBlockValid ℓ k)
+    UHF.multiQueryGame pure (fun k _ => boundedBlockWordValid id ℓ k)
       (PRF.hashThenPRFWordHash id id (fun _ => cbcMacFamily F)) guess n =
-    UHF.multiQueryGame pure (fun _ d => lpBlockValid ℓ d)
+    UHF.multiQueryGame pure (fun _ d => boundedBlockWordValid id ℓ d)
       (fun _ d (key : BitString d) => cbcMacFamily F (List.ofFn key)) guess n := by
   refine UHF.multiQueryGame_congr ?_ ?_
   · intro d hd
@@ -69,19 +70,21 @@ theorem PseudorandomFunction.ecbc_indistinguishable
     {ℓ : ℕ → ℕ} (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
     Game.Indistinguishable
       (fun A n => ProbComp.eval
-        (PRF.hashThenPRFWordRealGame id (lpBlockValid ℓ) (fun _ => cbcMacFamily F) F A n))
-      (fun A n => (ProbComp.eval (PRF.hashThenPRFWordIdealRun id (lpBlockValid ℓ) A (n, []))).map
-        Prod.fst)
+        (PRF.hashThenPRFWordRealGame id (boundedBlockWordValid id ℓ) (fun _ => cbcMacFamily F)
+          F A n))
+      (fun A n => (ProbComp.eval
+        (PRF.hashThenPRFWordIdealRun id (boundedBlockWordValid id ℓ) A (n, []))).map Prod.fst)
       (IsOraclePPT encBool) := by
   intro A hA
-  have hvalid := computableInPolyTime_lpBlockValid hℓ
+  have hvalid := computableInPolyTime_boundedBlockWordValid ComputableInPolyTime.id' hℓ
   have hDigest := (computableInPolyTime_cbcMacFamily hF.polyTime).comp
     (ComputableInPolyTime.snd encUnary (encProd encBits encBits))
   have hOuter := hF.secure _ (PRF.isOraclePPT_hashThenPRFWordReduction
-    (keyLen := id) (outLen := id) (valid := lpBlockValid ℓ) (H := fun _ => cbcMacFamily F)
-    ComputableInPolyTime.id' ComputableInPolyTime.id'
+    (keyLen := id) (outLen := id) (valid := boundedBlockWordValid id ℓ)
+    (H := fun _ => cbcMacFamily F) ComputableInPolyTime.id' ComputableInPolyTime.id'
     hvalid hDigest hA)
-  have hCollect := (PRF.isPPTOn_hashThenPRFWordIdealQueries (valid := lpBlockValid ℓ) (outLen := id)
+  have hCollect := (PRF.isPPTOn_hashThenPRFWordIdealQueries (valid := boundedBlockWordValid id ℓ)
+    (outLen := id)
     ComputableInPolyTime.id' hvalid hA).preprocess
     ((ComputableInPolyTime.fst encUnary encUnary).prod (ComputableInPolyTime.const []))
   have hCBC := (hF.isMultiQueryUHF_cbcMac hℓ).negligible_succProbability _ hCollect
@@ -90,7 +93,7 @@ theorem PseudorandomFunction.ecbc_indistinguishable
     (length_cbcMacFamily hF.length_eq key msg).trans hk
   simpa only [Pi.add_apply, multiQueryGame_ecbcDigest hF.length_eq] using
     PRF.advantage_hashThenPRFWord_le_add_multiQuery (keyLen := id) (inLen := id) (outLen := id)
-      (lpBlockValid ℓ)
+      (boundedBlockWordValid id ℓ)
       (fun _ => cbcMacFamily F) F n
       (fun key msg hk _ => hDigestWidth key msg hk)
       (fun key hashKey msg hk hh _ =>
@@ -105,13 +108,16 @@ theorem PRF.advantage_ecbc_le
     {F : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length → (F key query).length = key.length)
     (ℓ Q : ℕ → ℕ) (A : OracleDistinguisher) (n : ℕ) (hQ : (A n []).IsQueryBounded (Q n)) :
-    let Bouter := PRF.hashThenPRFWordReduction id id (lpBlockValid ℓ) (fun _ => cbcMacFamily F) A
+    let Bouter := PRF.hashThenPRFWordReduction id id (boundedBlockWordValid id ℓ)
+      (fun _ => cbcMacFamily F) A
     let Binner := UHF.cbcMacMultiQueryReduction ℓ Q
-      (fun p => PRF.hashThenPRFWordIdealQueries id (lpBlockValid ℓ) A (p.1, []))
+      (fun p => PRF.hashThenPRFWordIdealQueries id (boundedBlockWordValid id ℓ) A (p.1, []))
     Game.advantage
         (ProbComp.eval
-          (PRF.hashThenPRFWordRealGame id (lpBlockValid ℓ) (fun _ => cbcMacFamily F) F A n))
-        ((ProbComp.eval (PRF.hashThenPRFWordIdealRun id (lpBlockValid ℓ) A (n, []))).map Prod.fst) ≤
+          (PRF.hashThenPRFWordRealGame id (boundedBlockWordValid id ℓ) (fun _ => cbcMacFamily F)
+            F A n))
+        ((ProbComp.eval
+          (PRF.hashThenPRFWordIdealRun id (boundedBlockWordValid id ℓ) A (n, []))).map Prod.fst) ≤
       Game.advantage (ProbComp.eval (prfRealGame id F Bouter n))
           (ProbComp.eval (prfIdealGame id id Bouter n)) +
         (Game.advantage (ProbComp.eval (prfRealGame id F Binner n))
@@ -122,7 +128,7 @@ theorem PRF.advantage_ecbc_le
   have hDigestWidth (key msg : List Bool) (hk : key.length = n) :=
     (length_cbcMacFamily hlen key msg).trans hk
   refine (PRF.advantage_hashThenPRFWord_le_add_multiQuery (keyLen := id) (inLen := id)
-    (outLen := id) (lpBlockValid ℓ)
+    (outLen := id) (boundedBlockWordValid id ℓ)
     (fun _ => cbcMacFamily F) F n
     (fun key msg hk _ => hDigestWidth key msg hk)
     (fun key hashKey msg hk hh _ =>

@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Complexity.Classes.MIP.Challenges
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifier.Tableau
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # A bounded-coin word verifier for the arithmetized succinct tableau
@@ -58,15 +58,14 @@ private theorem isOraclePPTOn_verifyChallenges {α : Type} {e : α ↪ List Bool
     (hz : ComputableInPolyTime z e (encList encUnary)) :
     IsOraclePPTOn e encBool (fun a => verifyChallenges (x a) (p a) (precision a) (r a) (z a)) := by
   have pb := ComputableInPolyTime.unary_to_binary.comp hp
-  have hfst := ComputableInPolyTime.fst e encWordState
   have hsnd := ComputableInPolyTime.snd e encWordState
   unfold verifyChallenges
   apply (SumcheckProof.isOraclePPTOn_verifyRounds pb (hr.reencodeList .unary_to_binary)
     (Succinct3CNFInstance.computableInPolyTime_sumcheckDegree.comp hx)
     (ComputableInPolyTime.binary_size.comp pb) (hz.reencodeList .unary_to_binary)).bind_with
   apply IsOraclePPTOn.cond (encWordState_ok_polyTime hsnd)
-  · exact isOraclePPTOn_checkTerminal (hx.comp hfst) (hp.comp hfst) (hprec.comp hfst)
-      (hr.comp hfst) (hz.comp hfst) (encWordState_claim_polyTime hsnd)
+  · exact isOraclePPTOn_checkTerminal (by polytime) (by polytime) (by polytime)
+      (by polytime) (by polytime) (encWordState_claim_polyTime hsnd)
   · exact (ComputableInPolyTime.const false).isOraclePPTOn
 
 /-- The arithmetic phase samples both vectors before running the static prefix-indexed
@@ -86,9 +85,8 @@ theorem isOraclePPTOn_arithmeticRound {α : Type} {e : α ↪ List Bool}
   have hs := isPPTOn_sampleTableauChallenges
     (Succinct3CNFInstance.computableInPolyTime_sumcheckVars.comp hx) hp hprec
   apply hs.isOraclePPTOn.bind_with
-  apply isOraclePPTOn_verifyChallenges (hx.comp (.fst _ _)) (hp.comp (.fst _ _))
-    (hprec.comp (.fst _ _)) ((ComputableInPolyTime.snd _ _).fst')
-    ((ComputableInPolyTime.snd _ _).snd')
+  apply isOraclePPTOn_verifyChallenges (by polytime) (by polytime) (by polytime)
+    (by polytime) (by polytime)
 
 private theorem sumcheckVars_eq {x : Succinct3CNFInstance}
     (c : Circuit signature x.clauseBits (3 * (x.labelBits + 1))) (hc : c.code = x.code) :

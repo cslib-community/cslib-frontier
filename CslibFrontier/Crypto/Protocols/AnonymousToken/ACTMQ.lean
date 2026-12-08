@@ -18,6 +18,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Data.List.Dedup
 
 /-!
@@ -747,11 +748,6 @@ theorem extractedExperiment_succProbability_le_claw_add_binding_add_invalid
     bindingReduction, invalidReplyExperiment, ProbComp.eval_map,
     eval_runClaw_clawReduction_eq S J embed target htarget, PMF.map_comp, Function.comp_def,
     Game.succProbability]
-  rw [← ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    ← ENNReal.toNNReal_add (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)
-      (PMF.apply_ne_top _ _)]
-  apply ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr
-    ⟨ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩, PMF.apply_ne_top _ _⟩)
   let μ := ProbComp.eval (runExtracted S target B)
   have hsplit1 :
       (μ.map (extractedAccept S target)) true ≤
@@ -771,7 +767,8 @@ theorem extractedExperiment_succProbability_le_claw_add_binding_add_invalid
             (checkBindingWitness target)) true +
           (μ.map (anyInvalidReply S target)) true :=
     Cslib.Probability.PMF.map_true_le_add μ fun _ _ h => Bool.or_eq_true_iff.mp h
-  exact (hsplit1.trans (add_le_add le_rfl hsplit2)).trans_eq (add_assoc _ _ _).symm
+  ennreal_to_nnreal using
+    (hsplit1.trans (add_le_add le_rfl hsplit2)).trans_eq (add_assoc _ _ _).symm
 
 /-- When every supported execution of `B` keeps its output message and all logged messages in
 `{m | P m}`, and `embed` is `Set.InjOn` on `{m | P m}`, target binding collisions against

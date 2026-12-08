@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.SPDZ.Concrete
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Security and Attacks for Multi-Gate SPDZ Online Evaluation
@@ -223,10 +224,7 @@ theorem succWithin_spdzMacCheckSoundGame {q m inCount outCount : ℕ}
   intro _ _ deltaShift _
   have h := eval_macCheckSoundness_circuit_le C inputs triples mulShifts outShifts htriples hne
     deltaShift
-  refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top (h.trans_eq ?_)).trans_eq
-    (ENNReal.toNNReal_coe _)
-  rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime q).ne_zero)]
-  simp
+  ennreal_to_nnreal [Game.succProbability, spdzMacCheckSoundGame] using h
 
 end MacCheckSoundness
 
@@ -255,13 +253,8 @@ theorem succProbability_spdzMacCheckSoundGame_zeroShift {q m inCount outCount : 
       ((2 * q - 1 : ℕ) : ℝ≥0) / (q * q) := by
   have herr := circuitBatchError_ne_zero_of_output_ne C inputs triples mulShifts outShifts
     htriples hne
-  have hnn := congrArg ENNReal.toNNReal
-    (eval_macCheckSoundnessGame_zeroShift_eq (T := circuitBatchLen C) herr)
-  change Game.succProbability (ProbComp.eval (macCheckSoundnessGame q (circuitBatchLen C)
-      (circuitBatchError (evalAuthCircuitWith C inputs triples mulShifts outShifts))
-      (fun _ => 0))) = ((2 * q - 1 : ℕ) : ℝ≥0) / (q * q)
-  simpa only [Game.succProbability, ENNReal.toNNReal_div, ENNReal.toNNReal_mul,
-    ENNReal.toNNReal_natCast, Nat.cast_mul] using hnn
+  ennreal_to_nnreal [Game.succProbability, spdzMacCheckSoundGame, Nat.cast_mul] using
+    eval_macCheckSoundnessGame_zeroShift_eq (T := circuitBatchLen C) herr
 
 /-- **Concrete `zeroShiftMacAdversary` refutation**: over any `Within` admitting
 `zeroShiftMacAdversary`, `spdzMacCheckSoundGame` fails every concrete bound strictly below

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Sacrifice
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Security for Beaver Triple Sacrificing
@@ -105,10 +106,7 @@ theorem sacrificeCheck_succWithin {Resource : Type*}
     apply Cslib.Probability.PMF.bind_apply_le_on_support
     intro ⟨f, g, h⟩ _
     exact (eval_sacrificeCheckGame_true_eq_inv_of_invalid (habc n) f g h).le
-  have htop : (q n : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime (q n)).ne_zero)
-  simpa only [Game.succProbability, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] using
-    ENNReal.toNNReal_mono htop hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Corrupted-triple adversary picking `(0, 0, 0)` independently of the challenge. -/
 @[expose] def sacrificeConstCheatAdv (q : ℕ → ℕ) :
@@ -153,11 +151,7 @@ theorem sacrificeBatchCheck_succWithin {Resource : Type*}
     apply Cslib.Probability.PMF.bind_apply_le_on_support
     intro ⟨f, g, h⟩ _
     exact (eval_sacrificeBatchCheckGame_true_eq_inv_pow_of_invalid (habc n) f g h).le
-  have htop : ((q n : ℝ≥0∞)⁻¹) ^ k n ≠ ⊤ :=
-    ENNReal.pow_ne_top (ENNReal.inv_ne_top.mpr
-      (Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime (q n)).ne_zero))
-  simpa only [Game.succProbability, ENNReal.toNNReal_pow, ENNReal.toNNReal_inv,
-    ENNReal.toNNReal_natCast] using ENNReal.toNNReal_mono htop hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Corrupted-triple adversary choosing `(0, 0, 0)` across all `k n` parallel sacrifices. -/
 @[expose] def sacrificeBatchConstCheatAdv (q k : ℕ → ℕ) :
@@ -178,8 +172,7 @@ theorem succProbability_sacrificeBatchCheckAdvGame_const (q k : ℕ → ℕ)
     simp only [sacrificeBatchCheckAdvGame, sacrificeBatchConstCheatAdv, ProbComp.eval_bind,
       ProbComp.eval_pure, PMF.pure_bind]
     exact eval_sacrificeBatchCheckGame_true_eq_inv_pow_of_invalid habc 0 0 0
-  rw [Game.succProbability, heval, ENNReal.toNNReal_pow, ENNReal.toNNReal_inv,
-    ENNReal.toNNReal_natCast]
+  ennreal_to_nnreal [Game.succProbability] using heval
 
 /-- Counterexample baseline where adversary `A` sees challenge `t` BEFORE choosing `(f, g, h)`. -/
 noncomputable def sacrificeAdaptiveTripleGame (q : ℕ → ℕ) [∀ n, NeZero (q n)]
@@ -344,10 +337,7 @@ theorem authSacrificeTamper_succWithin {Resource : Type*}
           ((and_iff_right h0).trans (AuthShare.valid_tamperParty_iff htau _ δ.1 δ.2))
       simp_rw [heq]
       exact (eval_macKey_guess_eq h0 δ.2).le
-  have htop : (q n : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime (q n)).ne_zero)
-  simpa only [Game.succProbability, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] using
-    ENNReal.toNNReal_mono htop hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Constant MAC-tampering adversary setting `(δ_τ, δ_t) = (1, 0)`. -/
 @[expose] def authSacrificeConstTamperAdv (q : ℕ → ℕ) :

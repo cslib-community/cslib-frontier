@@ -22,6 +22,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.UniformNat
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -517,17 +518,7 @@ theorem succProbability_indexedEufCmaGame_le
       ← Fin.sum_univ_eq_sum_range (fun i => ProbComp.eval
         (S.eufOneTimeGame (oneTimeForgerAt S H depth bound adversary i) n) true)]
   rw [← havg] at hsplit
-  have hfin : ProbComp.eval (collisionGame H (fun _ _ => true)
-        (collisionFinder S H depth hH hlen hcap adversary) n) true +
-      ((2 ^ depth n : ℕ) : ℝ≥0∞) *
-        ProbComp.eval (S.eufOneTimeGame (oneTimeForger S H depth bound adversary) n) true ≠ ⊤ :=
-    ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
-      ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _)⟩
-  have h := ENNReal.toNNReal_mono hfin hsplit
-  rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _)
-    (ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _)), ENNReal.toNNReal_mul,
-    ENNReal.toNNReal_natCast] at h
-  simpa only [Game.succProbability, Nat.cast_pow, Nat.cast_ofNat, add_comm] using h
+  ennreal_to_nnreal [Game.succProbability, Nat.cast_pow, Nat.cast_ofNat, add_comm] using hsplit
 
 /-! ### Efficiency of the reductions -/
 

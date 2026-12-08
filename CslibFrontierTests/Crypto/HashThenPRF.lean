@@ -261,7 +261,7 @@ private def ecbcKeyCheck : OracleDistinguisher := fun _ _ => do
 to `[true]` is the XOR of both keys and `[true]`. The observed pair has probability `1/4` with
 independent one-bit keys and would be impossible with a reused key. -/
 example :
-    ProbComp.eval (hashThenPRFWordRealGame id (lpBlockValid (fun _ => 1))
+    ProbComp.eval (hashThenPRFWordRealGame id (boundedBlockWordValid id (fun _ => 1))
       (fun _ => cbcMacFamily (List.zipWith xor)) (List.zipWith xor) ecbcKeyCheck 1) true =
       1 / 4 := by
   simp only [hashThenPRFWordRealGame, ecbcKeyCheck, ProbOracleComp.run_bind,
@@ -269,7 +269,7 @@ example :
     ProbComp.eval_pure, id_eq, BitString.eval_sampleList, BitString.uniformList_succ,
     BitString.uniformList_zero, PMF.bind_bind, PMF.bind_map, PMF.pure_bind, Function.comp_def]
   norm_num [PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, tsum_fintype,
-    Fintype.sum_bool, hashThenPRF, lpBlockValid, cbcMacFamily, cbcMacWord,
+    Fintype.sum_bool, hashThenPRF, boundedBlockWordValid, id_eq, cbcMacFamily, cbcMacWord,
     BitString.listRows, BitString.listRow, BitString.ofFn_ofList_eq_take, ← ENNReal.mul_inv]
 
 end Cslib.Crypto.PRF.Tests

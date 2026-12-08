@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabMove
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -419,9 +420,7 @@ theorem demoteArrInv_step {α : Type*} {n_max b k : ℕ} {gm₀ gm : ℕ → ℕ
     unfold tailCapPerBucket; rw [ite_eq_right hb0, hr_b]; omega
   have ht_cap : gm 1 < maxTailItems n_max := ntails_lt_maxTailItems_of_r_lt hb hr_cap htail
   obtain ⟨hptr_val, _⟩ := gmAppendTail_tail gm hb hr_cap ht_cap
-  have hle_mul : gm (gmSlabTopIdx b) * slabSize n_max ≤ (gm 0 - 1) * slabSize n_max :=
-    Nat.mul_le_mul_right _ (by omega)
-  have hg_del_le_last : g_del ≤ g_last := by dsimp only [g_del, g_last]; omega
+  have hg_del_le_last : g_del ≤ g_last := by dsimp only [g_del, g_last]; stride_omega
   have hg_last_le_tail : g_last ≤ g_tail := by omega
   have harr_del : arr g_del = arr₀ (gm₀ (gmSlabTopIdx b) * slabSize n_max + u_k) := by
     dsimp only [g_del]; rw [htop_b]; exact harr.rem_del u_k hu_k_lt
@@ -431,16 +430,10 @@ theorem demoteArrInv_step {α : Type*} {n_max b k : ℕ} {gm₀ gm : ℕ → ℕ
     dsimp only [arr']; rw [Function.update_of_ne h1, Function.update_of_ne h2]
   have haddr_inj {p₁ p₂ u₁ u₂ : ℕ} (hu₁ : u₁ < slabSize n_max) (hu₂ : u₂ < slabSize n_max)
       (heq : p₁ * slabSize n_max + u₁ = p₂ * slabSize n_max + u₂) : p₁ = p₂ ∧ u₁ = u₂ := by
-    refine ⟨?_, ?_⟩
-    · have h1 := congrArg (· / slabSize n_max) heq
-      rwa [Nat.mul_comm p₁, Nat.mul_add_div hK_pos, Nat.div_eq_of_lt hu₁, Nat.add_zero,
-        Nat.mul_comm p₂, Nat.mul_add_div hK_pos, Nat.div_eq_of_lt hu₂, Nat.add_zero] at h1
-    · have h2 := congrArg (· % slabSize n_max) heq
-      rwa [Nat.mul_comm p₁, Nat.mul_add_mod, Nat.mod_eq_of_lt hu₁,
-        Nat.mul_comm p₂, Nat.mul_add_mod, Nat.mod_eq_of_lt hu₂] at h2
+    clear * - hu₁ hu₂ heq
+    stride_omega
   have hlt_last {p u : ℕ} (hp : p < gm 0 - 1) (hu : u < slabSize n_max) :
-      p * slabSize n_max + u < g_last := by
-    have := Nat.mul_le_mul_right (slabSize n_max) hp; rw [Nat.add_one_mul] at this; omega
+      p * slabSize n_max + u < g_last := by stride_omega
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro p hp hp_ne u hu
     have := hlt_last (h0 ▸ hp) hu
@@ -768,12 +761,9 @@ theorem slotOf_gmPopSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ �
   by_cases hj_slab : j < gmPopSlab n_max gm b (gmQIdx b') * slabSize n_max <;>
     by_cases hj_slab0 : j < gm₀ (gmQIdx b') * slabSize n_max <;>
     simp only [hj_slab, hj_slab0, ↓reduceIte]
-  · have hs_lt : j / slabSize n_max < gmPopSlab n_max gm b (gmQIdx b') :=
-      Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-    have hs_lt0 : j / slabSize n_max < gm₀ (gmQIdx b') :=
-      Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-    have hu_lt : slabSize n_max - 1 - j % slabSize n_max < slabSize n_max := by
-      have := Nat.mod_lt j hK_pos; omega
+  · have hs_lt : j / slabSize n_max < gmPopSlab n_max gm b (gmQIdx b') := by stride_omega
+    have hs_lt0 : j / slabSize n_max < gm₀ (gmQIdx b') := by stride_omega
+    have hu_lt : slabSize n_max - 1 - j % slabSize n_max < slabSize n_max := by stride_omega
     have hne_top : ¬(b' = b ∧ j / slabSize n_max = gm₀ (gmQIdx b) - 1) := by
       rintro ⟨rfl, _⟩
       rw [hfq b' hb', ite_eq_left rfl, hq b' hb'] at hs_lt
@@ -793,9 +783,8 @@ theorem slotOf_gmPopSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ �
     · have := hslab₀.ptr_lt b' hb' (j / slabSize n_max) hs_lt0
       exact harr.other_slabs _ (by omega) hp_ne_del _ hu_lt
   · rw [hfq b' hb'] at hj_slab
-    have hle := Nat.mul_le_mul_right (slabSize n_max)
-      (show gm₀ (gmQIdx b') - 1 ≤ gm₀ (gmQIdx b') by omega)
-    split_ifs at hj_slab with hbeq <;> [subst hbeq; skip] <;> rw [hq b' hb'] at hj_slab <;> omega
+    split_ifs at hj_slab with hbeq <;> [subst hbeq; skip] <;>
+      rw [hq b' hb'] at hj_slab <;> stride_omega
   · by_cases hbeq : b' = b
     · subst hbeq
       rw [hfq b' hb', ite_eq_left rfl, hq b' hb'] at hj_slab hj ⊢
@@ -807,11 +796,9 @@ theorem slotOf_gmPopSlab_preserve {α : Type*} {n_max b : ℕ} {gm₀ gm : ℕ �
       have hd_lt := mul_tailCapPerBucket_add_lt_maxTailItems hb' hr_cap
       rw [hftail _ (by wram_omega) (by wram_omega), harr.demoted_tail r hr_lt, htop_eq0,
         show j / slabSize n_max = gm₀ (gmQIdx b') - 1 by
-          rw [show j = (gm₀ (gmQIdx b') - 1) * slabSize n_max + r by omega, Nat.mul_comm,
-            Nat.mul_add_div hK_pos, Nat.div_eq_of_lt hr_lt, Nat.add_zero],
+          stride_omega [Nat.mul_comm (slabSize n_max) (j / slabSize n_max)],
         show j % slabSize n_max = r by
-          rw [show j = (gm₀ (gmQIdx b') - 1) * slabSize n_max + r by omega, Nat.mul_comm,
-            Nat.mul_add_mod, Nat.mod_eq_of_lt hr_lt]]
+          stride_omega [Nat.mul_comm (slabSize n_max) (j / slabSize n_max)]]
     · exfalso
       rw [hfq b' hb', ite_eq_right hbeq, hq b' hb'] at hj_slab
       exact hj_slab hj_slab0

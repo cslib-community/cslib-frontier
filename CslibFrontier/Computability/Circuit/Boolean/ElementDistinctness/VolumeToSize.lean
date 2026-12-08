@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
 import CslibFrontier.Computability.Circuit.InnerSize
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Fin.Embedding
 
@@ -173,8 +174,7 @@ private theorem input_length_window {m w : ℕ} (hw : 0 < w) (ht : Nat.clog 2 m 
         Real.logb_le_logb_of_le (by norm_num) (by exact_mod_cast hnpos) (by exact_mod_cast hn)
       _ ≤ 4 * (w : ℝ) := by
         rw [Real.logb_pow, Real.logb_self_eq_one (by norm_num)]
-        push_cast
-        linarith [show (1 : ℝ) ≤ w by exact_mod_cast hw]
+        cast_linarith
 
 /-- Assuming a log-power volume lower bound for one dyadic list, the same exponent gives a gate
 lower bound at every sufficiently large record count. The gate basis contains every binary
@@ -218,7 +218,6 @@ public theorem eventual_complexity_of_single_copy_volume (R : Type*) [CommSemiri
     rw [hs] at hv
     exact_mod_cast hv
   have hlen' : (N : ℝ) ≤ 4 * D := by exact_mod_cast hlen
-  have hD1 : (1 : ℝ) ≤ D := by exact_mod_cast hDpos
   have hgain : 20 * (D : ℝ) < a * D * (w : ℝ) ^ ε := by
     have h : 20 < a * (w : ℝ) ^ ε := by simpa [mul_comm] using (div_lt_iff₀ ha).1 hscale
     calc _ < (a * (w : ℝ) ^ ε) * D := mul_lt_mul_of_pos_right h (by exact_mod_cast hDpos)
@@ -229,7 +228,7 @@ public theorem eventual_complexity_of_single_copy_volume (R : Type*) [CommSemiri
       rw [← Real.mul_rpow (by norm_num : (0 : ℝ) ≤ 4) (Nat.cast_nonneg w)]
       gcongr
     _ = a * D * (w : ℝ) ^ ε / 16 := by field_simp; ring
-    _ < s := by linarith
+    _ < s := by cast_linarith
 
 /-- An eventual log-power gate lower bound at the specified record widths dominates every
 fixed real multiple of the input length. -/

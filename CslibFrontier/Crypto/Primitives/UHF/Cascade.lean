@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
 public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -65,8 +65,8 @@ private theorem prefixFree_cascade_extended
       (cascadeFamily width family) :=
   hF.prefixFree_cascade
     (PRF.computableInPolyTime_boundedBlockWordValid hIn (hHops.unary_add' (.const 1))) hIn
-    (hHops.unary_add' (.const 1)) hWidth (fun _ _ h => (PRF.boundedBlockWordValid_spec h).1)
-    (fun _ _ h => (PRF.boundedBlockWordValid_spec h).2)
+    (hHops.unary_add' (.const 1)) hWidth (fun _ _ h => (PRF.boundedBlockWordValid_spec.mp h).1)
+    (fun _ _ h => (PRF.boundedBlockWordValid_spec.mp h).2)
 
 /-- The collision reductions require positive width on every admitted word. -/
 private def positiveBlockDomain (width : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
@@ -239,8 +239,8 @@ theorem succProbability_multiQueryGame_cascade_le_pointwise
   obtain ⟨reduction, hppt, hqueries, hCascade⟩ := advantage_cascade_le_pointwise
     (valid := cascadeOracleValid width (fun _ => ℓ)) (adversary := batch) n (ℓ + 1) Q
     (PRF.computableInPolyTime_boundedBlockWordValid hIn (.const (ℓ + 1))) hIn hWidth
-    (fun _ h => (PRF.boundedBlockWordValid_spec h).1)
-    (fun _ h => (PRF.boundedBlockWordValid_spec h).2) hLen hEval
+    (fun _ h => (PRF.boundedBlockWordValid_spec.mp h).1)
+    (fun _ h => (PRF.boundedBlockWordValid_spec.mp h).2) hLen hEval
     (isOraclePPT_prefixFreeBatchReduction hIn .id' (.const Q) hValid hGuess)
     (isPrefixFreeOn_prefixFreeBatchReduction guessBatch n n
       (fun word hw => ⟨hWidth, hAligned word hw⟩))

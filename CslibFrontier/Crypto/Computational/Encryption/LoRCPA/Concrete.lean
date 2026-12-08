@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA.FromSingle
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -297,12 +298,7 @@ theorem leakyBitEncrypt_singleChallenge_indistinguishableWithin (k : ℕ)
             fun ct => ProbComp.eval (adv.guess n (ChoiceOut.state c) ct)) ≤
           ((2 : ℝ≥0) ^ k)⁻¹ + Game.succProbability ((ProbComp.eval (leakyBitEncrypt k n [] b₂)).bind
             fun ct => ProbComp.eval (adv.guess n (ChoiceOut.state c) ct)) := by
-      have hfin : (eps : ℝ≥0∞) + ((ProbComp.eval (leakyBitEncrypt k n [] b₂)).bind
-          fun ct => ProbComp.eval (adv.guess n (ChoiceOut.state c) ct)) true ≠ ⊤ :=
-        ENNReal.add_ne_top.mpr ⟨ENNReal.coe_ne_top, PMF.apply_ne_top _ _⟩
-      simpa only [Game.succProbability, ENNReal.toNNReal_add ENNReal.coe_ne_top
-        (PMF.apply_ne_top _ _), ENNReal.toNNReal_coe] using
-        ENNReal.toNNReal_mono hfin (hle_dir b₁ b₂)
+      ennreal_to_nnreal [Game.succProbability] using hle_dir b₁ b₂
     rw [← NNReal.coe_le_coe, Game.coe_advantage, abs_sub_le_iff]
     exact
       ⟨sub_le_iff_le_add.mpr (by

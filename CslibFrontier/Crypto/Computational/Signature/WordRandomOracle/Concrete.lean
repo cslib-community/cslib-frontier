@@ -115,14 +115,7 @@ theorem isOraclePPT_tweakForger {replyBound : ℕ → ℕ}
     (htweak : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => tweak p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encBits encBits)) encBits) :
     IsOraclePPT (encProd encBits encBits) (tweakForger replyBound msg tweak) := by
-  unfold tweakForger
-  change IsOraclePPTOn (encProd encUnary encBits) (encProd encBits encBits)
-    fun p : ℕ × List Bool => do
-      let sig ← List.take (replyBound p.1) <$> ProbOracleComp.query (false, msg p.1)
-      return (msg p.1, tweak p.1 p.2 sig)
-  apply IsOraclePPTOn.bind_with (middle := encBits)
-  · fun_prop
-  · exact ComputableInPolyTime.isOraclePPTOn (by fun_prop)
+  realize_ppt [tweakForger]
 
 private theorem run_logSigning_inl_nil {Digest : Type} (msg : List Bool) :
     (logSigning (M := List Bool) (Query := List Bool) (Sig := List Bool) (Digest := Digest)

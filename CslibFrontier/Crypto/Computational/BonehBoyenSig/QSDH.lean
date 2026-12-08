@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.PolyTime
@@ -263,21 +264,6 @@ private theorem computableInPolyTime_polyDivLinear_aux :
       (by fun_prop) ((by fun_prop : ComputableInPolyTime
         (fun x : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ => x.1.2.2 :: x.1.2.1)
         encStep (encList encNat)).prod hrem)
-  have hqPoly : PolyBounded (fun p : (ℕ × ℕ) × List ℕ => (encModPolyArg p).length)
-      fun p => (encNat p.1.1).length :=
-    (by fun_prop : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1.1)
-      encModPolyArg encNat).polyBounded_length
-  have hcsPoly : PolyBounded (fun p : (ℕ × ℕ) × List ℕ => (encModPolyArg p).length)
-      fun p => p.2.length :=
-    (by fun_prop : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.2)
-      encModPolyArg (encList encNat)).polyBounded_length.mono fun p =>
-        length_le_length_encList encNat p.2
-  have hSize : PolyBounded (fun p : (ℕ × ℕ) × List ℕ => (encModPolyArg p).length)
-      fun p => 2 * (p.2.length * (2 * (encNat p.1.1).length + 1)) + 1 +
-        (encNat p.1.1).length :=
-    ((PolyBounded.const 2).mul
-      (hcsPoly.mul (((PolyBounded.const 2).mul hqPoly).add (.const 1))) |>.add
-      (.const 1)).add hqPoly
   exact (ComputableInPolyTime.foldlWith_spec
     (par := fun p : (ℕ × ℕ) × List ℕ => p.1) (list := fun p => p.2.reverse)
     (init := fun _ => ([], 0)) (step := polyDivLinearStep)
@@ -295,7 +281,9 @@ private theorem computableInPolyTime_polyDivLinear_aux :
         rcases hx with rfl | hx
         · exact hinv.2.1
         · exact hinv.1 x hx)
-    hSize
+    (size := fun p => 2 * (p.2.length * (2 * (encNat p.1.1).length + 1)) + 1 +
+      (encNat p.1.1).length)
+    (by growth_poly)
     fun p pre acc hpre hinv => by
       split_ifs at hinv with hq0
       · simp [hinv, hq0]

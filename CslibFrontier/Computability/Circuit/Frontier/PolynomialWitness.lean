@@ -15,12 +15,12 @@ import CslibFrontier.Computability.Circuit.Frontier.Witness
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Combinatorics.SetFamily.ShadowDegeneracy
-import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Tactic.LRATTauto
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Low-degree polynomial witnesses for worst-case and average-case frontier bounds
@@ -974,10 +974,9 @@ theorem exists_quartic_rectangleFree (n : ℕ) :
 
 private theorem abs_inter_sub_half_le {α : Type*} [Finite α] (R S : Set α) :
     |((R ∩ S).ncard : ℝ) - R.ncard / 2| ≤ R.ncard / 2 := by
-  have h1 : ((R ∩ S).ncard : ℝ) ≤ R.ncard := by
-    exact_mod_cast Set.ncard_le_ncard Set.inter_subset_left (Set.toFinite R)
   rw [abs_le]
-  constructor <;> linarith [Nat.cast_nonneg (α := ℝ) (R ∩ S).ncard]
+  constructor <;>
+    cast_linarith [Set.ncard_le_ncard (Set.inter_subset_left (t := S)) (Set.toFinite R)]
 
 /-- The bias of `S` on a disjoint union is at most the sum of the biases on the two parts. -/
 private theorem abs_inter_union_sub_half_le {α : Type*} [Finite α] {R₁ R₂ : Set α}
@@ -1109,17 +1108,9 @@ private theorem rectangleBias_of_pivot_blocks {n p s K₀ K : ℕ} {b₀ : ℝ}
     hK₀_le.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hA) hb₀.le)
   have hK₀B : (K₀ : ℝ) ≤ b₀ * B.ncard :=
     hK₀_le.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hB) hb₀.le)
-  have hrem₁ : ((A.ncard * K₀ : ℕ) : ℝ) ≤ b₀ * (A.ncard * B.ncard : ℕ) := by
-    push_cast
-    have := mul_le_mul_of_nonneg_left hK₀B (Nat.cast_nonneg (α := ℝ) A.ncard)
-    linarith
-  have hrem₂ : ((K₀ * B.ncard : ℕ) : ℝ) ≤ b₀ * (A.ncard * B.ncard : ℕ) := by
-    push_cast
-    have := mul_le_mul_of_nonneg_right hK₀A (Nat.cast_nonneg (α := ℝ) B.ncard)
-    linarith
   have hmain := bias_any A B
   rw [ncard_rectangle] at hmain ⊢
-  linarith
+  cast_nlinarith
 
 /-- **Quantitative `RectangleBias` for low-degree polynomials.** For every `p ≥ 1`, `n : ℕ`, and
 `b > 0`, let `s = ⌈(n + 2) / (b ^ 2 / 2)⌉₊ + 2` and
@@ -1214,13 +1205,10 @@ theorem exists_lowDegree_rectangleBias {p : ℕ} (hp : 1 ≤ p) (n : ℕ) {b : �
           refine mul_lt_of_lt_one_left (by positivity) ?_
           refine (mul_le_mul_of_nonneg_right (Real.two_pow_le_exp _) (exp_pos _).le).trans_lt ?_
           rw [← exp_add, exp_lt_one_iff]
-          have hns : (n : ℝ) + 2 ≤ s := by exact_mod_cast hs_gt_n
           have hmul_s : ((n : ℝ) + 2) * s ≤ 2 * b₀ ^ 2 * (s * s : ℕ) := by
-            push_cast
             have := mul_le_mul_of_nonneg_right hsb₀ (Nat.cast_nonneg (α := ℝ) s)
-            nlinarith
-          push_cast
-          nlinarith
+            cast_nlinarith
+          cast_nlinarith
   have hbad_nat : #bad < #(Finset.univ : Finset (PolyIdx n (2 * p) → ZMod 2)) := by
     rw [card_univ, Fintype.card_fun, ZMod.card]
     exact_mod_cast hbad_lt
@@ -1379,9 +1367,7 @@ theorem exists_lowDegree_denseRectangleFree_family {p : ℕ} (hp : 2 ≤ p) :
   filter_upwards [eventually_ge_atTop 1] with n hn
   rw [Real.rpow_one, Real.norm_of_nonneg (Nat.cast_nonneg _),
     Real.norm_of_nonneg (Nat.cast_nonneg _)]
-  have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
-  push_cast
-  linarith
+  cast_linarith
 
 /-- **Quartic polynomial families (`deg ≤ 4`) satisfy `DenseRectangleFree`.** -/
 theorem exists_quartic_denseRectangleFree_family :
@@ -1546,7 +1532,7 @@ theorem exists_quartic_agreement_le_switched {β : ℝ} (hβ0 : 0 < β) (hβ_hal
           (c.innerSize : ℝ) ≤ (1 + 2 * π / (3 * arccos (5 / 6)) - ε) * n →
             agreement {x | f n x = 1} {x | c.eval I x 0 ∈ Acc} ≤
               1 / 2 + ((n : ℝ) + 1) ^ (-β) + Real.exp (-(γ * n)) := by
-  have hβ2 : β < (((2 : ℕ) : ℝ) - 1) / 2 := by push_cast; linarith
+  have hβ2 : β < (((2 : ℕ) : ℝ) - 1) / 2 := by cast_linarith
   obtain ⟨f, K, hf_deg, hbias, hlogK⟩ :=
     exists_lowDegree_rectangleBias_family (p := 2) le_rfl hβ0 hβ2
   refine ⟨f, by simpa using hf_deg, fun {ε} hε => ?_⟩

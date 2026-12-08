@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctLayout
 public import CslibFrontier.Tactic.WramOmega.Init
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -389,9 +390,7 @@ theorem slotStoreInv_of_zero (n_max : ℕ) {gm : ℕ → ℕ} (hzero : ∀ i, gm
 /-- Quotients agree when `a * K + r₁ = b * K + r₂` with both remainders below `K`. -/
 private theorem eq_of_mul_add_eq {K a b r₁ r₂ : ℕ} (h₁ : r₁ < K) (h₂ : r₂ < K)
     (h : a * K + r₁ = b * K + r₂) : a = b := by
-  by_contra hne
-  rcases Nat.lt_or_gt_of_ne hne with hab | hab <;>
-  · have := Nat.mul_le_mul_right K hab; rw [Nat.add_one_mul] at this; omega
+  stride_omega
 
 /-- Key slot-store theorem: under `SlotStoreInv n_max gm`, every logical slot `(b, j)` with
 `b < numBuckets n_max` and `j < bCount n_max gm b` maps to a valid physical slot
@@ -427,15 +426,11 @@ theorem slotOf_lt_and_injective {n_max : ℕ} {gm : ℕ → ℕ} (hinv : SlotSto
       simp only [hb_ne, ↓reduceIte]
       split_ifs with hj_slab
       · left
-        have hs_lt : j / slabSize n_max < gm (gmQIdx b) :=
-          Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
+        have hs_lt : j / slabSize n_max < gm (gmQIdx b) := by stride_omega
         have hp_lt : slabPtrOf n_max gm b (j / slabSize n_max) < gm 0 := by
           rw [hslab.nslabs_eq]
           exact hslab.ptr_lt b hb _ hs_lt
-        have hmod_lt : j % slabSize n_max < slabSize n_max := Nat.mod_lt j hK
-        have h1 := Nat.mul_le_mul_right (slabSize n_max) hp_lt
-        rw [Nat.add_one_mul] at h1
-        exact ⟨hj_slab, by omega⟩
+        exact ⟨hj_slab, by stride_omega⟩
       · right
         have hj_ge : gm (gmQIdx b) * slabSize n_max ≤ j := by omega
         have hr_lt : j - gm (gmQIdx b) * slabSize n_max < gm (gmRIdx b) := by omega
@@ -458,10 +453,8 @@ theorem slotOf_lt_and_injective {n_max : ℕ} {gm : ℕ → ℕ} (hinv : SlotSto
         have hrem_eq : j₁ % slabSize n_max = j₂ % slabSize n_max := by
           rw [hp_eq] at heq
           omega
-        have hs1_q : j₁ / slabSize n_max < gm (gmQIdx b₁) :=
-          Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-        have hs2_q : j₂ / slabSize n_max < gm (gmQIdx b₂) :=
-          Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
+        have hs1_q : j₁ / slabSize n_max < gm (gmQIdx b₁) := by stride_omega
+        have hs2_q : j₂ / slabSize n_max < gm (gmQIdx b₂) := by stride_omega
         have hb_eq : b₁ = b₂ := by
           rw [← hslab.ownerB_ptr b₁ hb₁ _ hs1_q, hp_eq, hslab.ownerB_ptr b₂ hb₂ _ hs2_q]
         have hs_eq : j₁ / slabSize n_max = j₂ / slabSize n_max := by
@@ -626,9 +619,7 @@ theorem bCount_le_n_max {n_max : ℕ} {gm : ℕ → ℕ} (hinv : SlotStoreInv n_
     have hq := q_le_nslabs_of_slabBijection (hinv.multi_slab hb_pos) hb_lt
     have hr := r_le_ntails_of_tailBijection (hinv.multi_tail hb_pos) hb_lt
     have htot := hinv.multi_total_le hb_pos
-    have hqK : gm (gmQIdx b) * slabSize n_max ≤ gm 0 * slabSize n_max :=
-      Nat.mul_le_mul_right _ hq
-    omega
+    stride_omega
   · exact Nat.zero_le _
 
 /-- The physical slab holding an active logical slab is below the slab-pool capacity. -/

@@ -15,12 +15,9 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Almost uniform samplers give FPRAS for one-bit self-reducible families
@@ -74,27 +71,21 @@ private abbrev encState (enc : α ↪ List Bool) : State α ↪ List Bool :=
 
 /-! ### Deterministic parts -/
 
-private theorem computableInPolyTime_len_fst {β : Type} {encB : β ↪ List Bool} :
-    ComputableInPolyTime (fun a : α × β => R.len a.1) (encProd enc encB) encUnary :=
-  R.len_polytime.comp (ComputableInPolyTime.fst _ _)
-
 private theorem computableInPolyTime_tolerance :
     ComputableInPolyTime (fun a : α × ℕ × ℕ => tolerance (R.len a.1) a.2.1) (encInput enc)
       encUnary := by
-  have := R.computableInPolyTime_len_fst (encB := encProd encUnary encUnary)
-  unfold tolerance
-  fun_prop
+  have _ := R.len_polytime
+  polytime [tolerance]
 
 private theorem computableInPolyTime_sampleCount :
     ComputableInPolyTime (fun a : α × ℕ × ℕ => sampleCount (R.len a.1) a.2.1 a.2.2)
       (encInput enc) encUnary := by
-  have := R.computableInPolyTime_len_fst (encB := encProd encUnary encUnary)
-  unfold sampleCount tolerance
-  fun_prop
+  have _ := R.len_polytime
+  polytime [sampleCount, tolerance]
 
 private theorem computableInPolyTime_startsWith (b : Bool) :
     ComputableInPolyTime (startsWith b) (encSilentOption encBits) encBool := by
-  cases b <;> unfold startsWith <;> fun_prop
+  cases b <;> polytime [startsWith]
 
 private theorem sampleCount_pos (ℓ p t : ℕ) : 0 < sampleCount ℓ p t := by
   unfold sampleCount tolerance
@@ -111,11 +102,8 @@ private theorem isPPTOn_sample
     IsPPTOn (encProd (encInput enc) (encState enc)) encBool
       (fun r : (α × ℕ × ℕ) × State α =>
         startsWith b <$> S r.2.1 (tolerance (R.len r.1.1) r.1.2.1)) := by
-  have htol := R.computableInPolyTime_tolerance.comp
-    (ComputableInPolyTime.fst (encInput enc) (encState enc))
-  simp only [Function.comp_def] at htol
-  exact (hS.preprocess (by
-    fun_prop : ComputableInPolyTime
+  have _ := R.computableInPolyTime_tolerance
+  exact (hS.preprocess (by polytime : ComputableInPolyTime
       (fun r : (α × ℕ × ℕ) × State α => (r.2.1, tolerance (R.len r.1.1) r.1.2.1))
       (encProd (encInput enc) (encState enc)) (encProd enc encUnary))).map
     (computableInPolyTime_startsWith b)
@@ -126,23 +114,21 @@ private theorem isPPTOn_step
     IsPPTOn (encProd (encInput enc) (encState enc)) (encState enc)
       (fun r : (α × ℕ × ℕ) × State α =>
         R.step S (R.len r.1.1) r.1.2.1 r.1.2.2 r.2) := by
-  have hN := R.computableInPolyTime_sampleCount.comp
-    (ComputableInPolyTime.fst (encInput enc) (encState enc))
-  simp only [Function.comp_def] at hN
-  have hN'' := (hN.comp (ComputableInPolyTime.fst (encProd (encInput enc) (encState enc))
-    encUnary)).comp (ComputableInPolyTime.fst _ encUnary)
-  simp only [Function.comp_def] at hN''
-  have hchild : ComputableInPolyTime
-      (fun u : (((α × ℕ × ℕ) × State α) × ℕ) × ℕ => R.child u.1.1.2.1 (decide (u.1.2 < u.2)))
-      (encProd (encProd (encProd (encInput enc) (encState enc)) encUnary) encUnary) enc :=
-    R.child_polytime.comp
-      ((by fun_prop : ComputableInPolyTime _ _ enc).prod
-        (by fun_prop))
-  have hnext : ComputableInPolyTime
-      (fun u : (((α × ℕ × ℕ) × State α) × ℕ) × ℕ =>
-        R.next (sampleCount (R.len u.1.1.1.1) u.1.1.1.2.1 u.1.1.1.2.2) u.1.1.2 u.1.2 u.2)
-      (encProd (encProd (encProd (encInput enc) (encState enc)) encUnary) encUnary)
-      (encState enc) := by
+  have _ := R.computableInPolyTime_sampleCount
+  let StepIn := (((α × ℕ × ℕ) × State α) × ℕ) × ℕ
+  let encStep : StepIn ↪ List Bool :=
+    encProd (encProd (encProd (encInput enc) (encState enc)) encUnary) encUnary
+  have hN : ComputableInPolyTime
+      (fun r : (α × ℕ × ℕ) × State α => sampleCount (R.len r.1.1) r.1.2.1 r.1.2.2)
+      (encProd (encInput enc) (encState enc)) encUnary := by polytime
+  have hN'' : ComputableInPolyTime (fun u : StepIn =>
+      sampleCount (R.len u.1.1.1.1) u.1.1.1.2.1 u.1.1.1.2.2) encStep encUnary := by polytime
+  have hchild : ComputableInPolyTime (fun u : StepIn =>
+      R.child u.1.1.2.1 (decide (u.1.2 < u.2))) encStep enc :=
+    R.child_polytime.comp (g := fun u : StepIn => (u.1.1.2.1, decide (u.1.2 < u.2))) (by polytime)
+  have hnext : ComputableInPolyTime (fun u : StepIn =>
+      R.next (sampleCount (R.len u.1.1.1.1) u.1.1.1.2.1 u.1.1.1.2.2) u.1.1.2 u.1.2 u.2)
+      encStep (encState enc) := by
     unfold next
     fun_prop
   exact IsPPTOn.bind_with (IsPPTOn.countTrue (R.isPPTOn_sample hS false) hN)
@@ -157,14 +143,14 @@ theorem isPPTOn_estimate
     IsPPTOn (encProd enc (encProd encUnary encUnary)) (encProd encNat encNat)
       (Function.uncurry fun x => Function.uncurry (R.estimate S x)) := by
   set N : α × ℕ × ℕ → ℕ := fun a => sampleCount (R.len a.1) a.2.1 a.2.2 with hN_def
-  have hNc := R.computableInPolyTime_sampleCount
+  have _ := R.len_polytime
+  have _ := R.computableInPolyTime_sampleCount
   have hpowc : ComputableInPolyTime (fun a : α × ℕ × ℕ => N a ^ R.len a.1) (encInput enc)
-      encNat := by
-    have := R.computableInPolyTime_len_fst (encB := encProd encUnary encUnary)
-    simp only [hN_def]; fun_prop
+      encNat := by polytime [N]
   have hloop := IsPPTOn.iterateWith_spec (input := encInput enc) (stateEncoding := encState enc)
-    (step := fun a => R.step S (R.len a.1) a.2.1 a.2.2) R.computableInPolyTime_len_fst
-    (by fun_prop : ComputableInPolyTime (fun a : α × ℕ × ℕ => ((a.1, 1, 1) : State α)) _ _)
+    (step := fun a => R.step S (R.len a.1) a.2.1 a.2.2)
+    (by polytime : ComputableInPolyTime (fun a : α × ℕ × ℕ => R.len a.1) (encInput enc) encUnary)
+    (by polytime : ComputableInPolyTime (fun a : α × ℕ × ℕ => ((a.1, 1, 1) : State α)) _ _)
     (R.isPPTOn_step hS)
     (fun a i s => R.len s.1 + i = R.len a.1 ∧ (enc s.1).length ≤ (enc a.1).length ∧
       s.2.1 ≤ N a ^ i ∧ s.2.2 ≤ N a ^ i)
@@ -185,11 +171,10 @@ theorem isPPTOn_estimate
       have hx : (enc a.1).length ≤ (encInput enc a).length := by rw [length_encProd]; omega
       rw [length_encProd, length_encProd]; omega)
   refine hloop.1.map ?_
-  have hnil := R.nil_mem_polytime.comp (ComputableInPolyTime.fst enc (encProd encNat encNat))
-  simp only [Function.comp_def] at hnil
+  have _ := R.nil_mem_polytime
   rw [show (fun s : State α => (if [] ∈ W s.1 then s.2.1 else 0, s.2.2)) =
     fun s => (if decide ([] ∈ W s.1) = true then s.2.1 else 0, s.2.2) by simp]
-  fun_prop
+  polytime
 
 /-- **An almost uniform sampler gives an approximate counter**: for a one-bit self-reducible
 witness family, a fully polynomial almost uniform sampler `S` yields a fully polynomial randomized

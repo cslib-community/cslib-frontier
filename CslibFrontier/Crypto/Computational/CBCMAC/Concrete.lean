@@ -43,7 +43,8 @@ For uniform `IsOraclePPT` PRF and MAC security, see
 * `Cslib.Crypto.isQueryBounded_cbcExtensionForger`,
   `Cslib.Crypto.not_succWithin_cbcMacFamily_of_within`,
   `Cslib.Crypto.not_succWithin_cbcMacFamily_queries`: concrete `1`-query length-extension
-  non-vacuity separation against unmodified zero-IV CBC-MAC over `lpBlockValid (fun _ => 2)`.
+  non-vacuity separation against unmodified zero-IV CBC-MAC over
+  `boundedBlockWordValid id (fun _ => 2)`.
 
 ## References
 
@@ -56,14 +57,11 @@ public section
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
+open Cslib.Crypto.PRF (boundedBlockWordValid nonemptyBlockWordValid
+  nonemptyBlockWordValid_of_length_eq)
 open scoped NNReal
 
 /-! ### Finite concrete fixed-block CBC-MAC inequality -/
-
-private theorem fixedBlock_sub_cbcBlockValid {ℓ : ℕ → ℕ} {n : ℕ} (hn : 0 < n)
-    (hpos : 0 < ℓ n) (w : List Bool) (hw : w.length = ℓ n * n) :
-    cbcBlockValid ℓ n w = true := by
-  simp [cbcBlockValid, hw, hn, hpos, Nat.mul_mod_left]
 
 /-- **Finite concrete fixed-block basic CBC-MAC PRF bound** (assuming `0 < n → 0 < ℓ n`): the
 advantage of `adversary` on `ℓ n * n`-bit inputs is at most the length-preserving PRF advantage of
@@ -109,7 +107,7 @@ theorem advantage_cbcMac_fixedBlock_le {family : List Bool → List Bool → Lis
       simp [prfIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform, horacle]
     rw [hreal0, hideal0, Game.advantage_self]
     exact zero_le
-  · have hsub := fixedBlock_sub_cbcBlockValid hn (hpos hn)
+  · have hsub := nonemptyBlockWordValid_of_length_eq (width := id) hn (hpos hn)
     rw [← eval_prfRealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m)
         (fun key _ _ => length_cbcMacFamily hlen key _) hsub adversary,
       ← eval_prfIdealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m) hsub adversary]
@@ -142,13 +140,15 @@ theorem cbcMac_prefixFree_indistinguishableWithin_of_reduction_within
     (q : ℕ → TargetResource → ℕ)
     (hq : ∀ n r adversary, TargetWithin n r adversary → (adversary n []).IsQueryBounded (q n r))
     (hpf : ∀ n r adversary, TargetWithin n r adversary →
-      IsPrefixFreeOn (cbcBlockValid ℓ n) n (adversary n []))
+      IsPrefixFreeOn (nonemptyBlockWordValid id ℓ n) n (adversary n []))
     (hwithin : ∀ n r adversary, TargetWithin n r adversary →
       PRFWithin n (mapRes n r) (cbcMacToPrfDistinguisher ℓ adversary)) :
     Game.IndistinguishableWithin
       (fun adversary n =>
-        ProbComp.eval (prfRealGameOn (cbcBlockValid ℓ) (cbcMacFamily family) adversary n))
-      (fun adversary n => ProbComp.eval (prfIdealGameOn (cbcBlockValid ℓ) id adversary n))
+        ProbComp.eval (prfRealGameOn (nonemptyBlockWordValid id ℓ) (cbcMacFamily family)
+          adversary n))
+      (fun adversary n => ProbComp.eval (prfIdealGameOn (nonemptyBlockWordValid id ℓ)
+        id adversary n))
       TargetWithin
       (fun n r => ε_prf n (mapRes n r) + (q n r : ℝ≥0) ^ 2 * (ℓ n : ℝ≥0) ^ 2 / (2 * 2 ^ n)) :=
   fun n r adversary hw =>
@@ -213,8 +213,10 @@ theorem lengthPrependedCbcMac_indistinguishableWithin_of_reduction_within
     Game.IndistinguishableWithin
       (fun adversary n =>
         ProbComp.eval
-          (prfRealGameOn (lpBlockValid L) (lengthPrependedCbcMacFamily family) adversary n))
-      (fun adversary n => ProbComp.eval (prfIdealGameOn (lpBlockValid L) id adversary n))
+          (prfRealGameOn (boundedBlockWordValid id L) (lengthPrependedCbcMacFamily family)
+            adversary n))
+      (fun adversary n => ProbComp.eval (prfIdealGameOn (boundedBlockWordValid id L)
+        id adversary n))
       TargetWithin
       (fun n r =>
         ε_prf n (mapRes n r) + (q n r : ℝ≥0) ^ 2 * ((L n : ℝ≥0) + 1) ^ 2 / (2 * 2 ^ n)) := by
@@ -226,19 +228,21 @@ theorem lengthPrependedCbcMac_indistinguishableWithin_of_reduction_within
     · have hQ : (adversary n []).IsQueryBounded 0 := hq0 ▸ hq n r adversary hw
       have hreal0 :
           ProbComp.eval
-              (prfRealGameOn (lpBlockValid L) (lengthPrependedCbcMacFamily family) adversary n) =
+              (prfRealGameOn (boundedBlockWordValid id L) (lengthPrependedCbcMacFamily family)
+                adversary n) =
             ProbComp.eval ((adversary n []).run fun _ => pure []) := by
         simp only [prfRealGameOn, ProbComp.eval_bind]
         refine (congrArg (PMF.bind _) (funext fun _ =>
           hQ.eval_run_eq_of_zero _ _)).trans (PMF.bind_const _ _)
       have hideal0 :
-          ProbComp.eval (prfIdealGameOn (lpBlockValid L) id adversary n) =
+          ProbComp.eval (prfIdealGameOn (boundedBlockWordValid id L) id adversary n) =
             ProbComp.eval ((adversary n []).run fun _ => pure []) := by
         rw [prfIdealGameOn]
         have hinterp :
             OracleComp.interpret
                 (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-                  (fun req => cachedRandomFunctionOracle (lpBlockValid L n) (id n) req.2))
+                  (fun req => cachedRandomFunctionOracle (boundedBlockWordValid id L n) (id n)
+                    req.2))
                 (adversary n []) =
               OracleComp.interpret
                 (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
@@ -325,7 +329,7 @@ private theorem succProbability_cbcExtensionForger_eq_one
     {n : ℕ} (hn : 0 < n) :
     Game.succProbability
         (ProbComp.eval
-          (macSufCmaGameOn (lpBlockValid (fun _ => 2)) (cbcMacFamily family)
+          (macSufCmaGameOn (boundedBlockWordValid id (fun _ => 2)) (cbcMacFamily family)
             cbcExtensionForger n)) = 1 := by
   rw [eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger hlen hn]
   simp [Game.succProbability]
@@ -342,7 +346,8 @@ theorem not_succWithin_cbcMacFamily_of_within
     ¬ Game.SuccWithin
       (fun adversary n =>
         ProbComp.eval
-          (macSufCmaGameOn (lpBlockValid (fun _ => 2)) (cbcMacFamily family) adversary n))
+          (macSufCmaGameOn (boundedBlockWordValid id (fun _ => 2)) (cbcMacFamily family)
+            adversary n))
       Within ε := by
   intro hsec
   obtain ⟨n, hn, r, hwr, hlt⟩ := hw
@@ -360,7 +365,8 @@ theorem not_succWithin_cbcMacFamily_queries
     ¬ Game.SuccWithin
       (fun adversary n =>
         ProbComp.eval
-          (macSufCmaGameOn (lpBlockValid (fun _ => 2)) (cbcMacFamily family) adversary n))
+          (macSufCmaGameOn (boundedBlockWordValid id (fun _ => 2)) (cbcMacFamily family)
+            adversary n))
       Game.WithinQueries ε :=
   let ⟨n, hn1, q, hq1, hlt⟩ := hq
   not_succWithin_cbcMacFamily_of_within hlen

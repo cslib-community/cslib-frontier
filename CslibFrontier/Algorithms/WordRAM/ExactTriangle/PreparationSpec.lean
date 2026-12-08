@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Instances
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Exact finite meaning of prepared native instances
@@ -145,10 +146,7 @@ theorem instance_readback {n D g p : ℕ} (values : ℕ → ℤ) (wAB : Fin n �
   have hchunk : idx.chunk < C idx.residue.val ⌈/⌉ queryCap n D := by
     simpa only [numChunks, hCount] using hk
   have hord : ord < K := ChunkCatalogue.before_add_lt C (queryCap n D) idx.residue.isLt hchunk
-  have hi : i < K * H := by
-    dsimp only [i]
-    rw [Nat.mul_comm ord H]
-    exact Nat.mul_add_lt_mul_of_lt_of_lt hord hj
+  have hi : i < K * H := by dsimp only [i]; stride_omega
   have hdiv : i / H = ord := by dsimp only [i]; exact Nat.mul_add_div_of_lt ord hj
   have hmod : i % H = idx.piece := by dsimp only [i]; exact Nat.mul_add_mod_of_lt hj
   obtain ⟨-, -, -, -, -, hheap, -, -, -, hdesc, hblocks, -⟩ := h
@@ -164,13 +162,9 @@ theorem instance_readback {n D g p : ℕ} (values : ℕ → ℤ) (wAB : Fin n �
   rw [hdiv, hmod, hresidue, hquery, hcount] at hr
   rw [hdiv, hmod, hresidue] at hL hR
   refine ⟨hr, hL, hR, ?_⟩
-  let out := desc + 3 * K
-  let stride := 6 + 2 * (n * D)
-  have hend := Nat.mul_le_mul_right stride (Nat.succ_le_of_lt hi)
-  rw [Nat.succ_mul] at hend
   rw [hheap]
-  change out + i * stride + 6 + 2 * (n * D) ≤ out + K * H * stride
-  rw [Nat.add_assoc (out + i * stride) 6, Nat.add_assoc out (i * stride)]
-  exact Nat.add_le_add_left hend out
+  change desc + 3 * K + i * (6 + 2 * (n * D)) + 6 + 2 * (n * D) ≤
+    desc + 3 * K + K * H * (6 + 2 * (n * D))
+  stride_omega
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.PreparationSpec

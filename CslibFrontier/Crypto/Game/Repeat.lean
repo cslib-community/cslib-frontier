@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Tactic.Ring
 
 /-!
@@ -120,10 +121,8 @@ theorem succProbability_seqMultiRun_le {σ : Type}
           have hih := ENNReal.coe_le_coe.mpr (ih st')
           rw [succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_pow] at hih
           exact mul_le_mul_of_nonneg_left hih zero_le
-      have hres := (ENNReal.toNNReal_mono (ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-        (ENNReal.pow_ne_top ENNReal.coe_ne_top)) htrue_le).trans_eq
-        (by rw [ENNReal.toNNReal_mul, ENNReal.toNNReal_pow, ENNReal.toNNReal_coe])
-      exact hres.trans (by
+      ennreal_to_nnreal at htrue_le
+      exact htrue_le.trans (by
         rw [pow_succ']
         exact mul_le_mul_of_nonneg_right (hstep st) (pow_nonneg p.coe_nonneg _))
 

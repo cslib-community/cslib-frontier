@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Event
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete query-bounded and parameter-indexed subset-resilience security for HORS signatures
@@ -78,12 +79,6 @@ namespace Cslib.Crypto.HORS
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
-private theorem succProbability_le_of_bind {α : Type*} (p : PMF α) (k : α → PMF Bool)
-    {bound : ℝ≥0∞} (hfin : bound ≠ ⊤) (hk : ∀ a ∈ p.support, (k a) true ≤ bound) :
-    Game.succProbability (p.bind k) ≤ bound.toNNReal := by
-  rw [Game.succProbability]
-  exact ENNReal.toNNReal_mono hfin (Cslib.Probability.PMF.bind_apply_le_on_support p hk)
-
 section SubsetGames
 
 /-- Single-challenge with-replacement HORS subset-resilience `Game`: an adversary distribution `A n`
@@ -138,16 +133,14 @@ theorem succWithin_horsTupleSubsetGame {M : ℕ → Type} {Resource : Type*}
       (fun n _ => (((r n * k n : ℕ) : ℝ≥0) / (t n : ℝ≥0)) ^ (k n)) := by
   intro n _ A _
   dsimp only [horsTupleSubsetGame]
-  have hfin : ((((r n * k n : ℕ) : ℝ≥0∞) / (t n : ℝ≥0∞)) ^ (k n)) ≠ ⊤ :=
-    ENNReal.pow_ne_top (ENNReal.div_ne_top (ENNReal.natCast_ne_top _)
-      (Nat.cast_ne_zero.mpr (NeZero.ne (t n))))
-  have hle := succProbability_le_of_bind (A n) (fun msgs =>
+  have hle : ((A n).bind fun msgs =>
       (PMF.uniformOfFintype (Fin (k n) → Fin (t n))).map fun h =>
-        decide (∀ i : Fin (k n), h i ∈ revealedIndices (H n) msgs))
-      hfin fun msgs _ => by
-    rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true]
-    simpa only [decide_eq_true_eq] using uniformTuple_subset_revealedIndices_le (H n) msgs
-  simpa only [ENNReal.toNNReal_pow, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast] using hle
+        decide (∀ i : Fin (k n), h i ∈ revealedIndices (H n) msgs)) true ≤
+      (((r n * k n : ℕ) : ℝ≥0∞) / (t n : ℝ≥0∞)) ^ (k n) :=
+    Cslib.Probability.PMF.bind_apply_le_on_support (A n) fun msgs _ => by
+      rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true]
+      simpa only [decide_eq_true_eq] using uniformTuple_subset_revealedIndices_le (H n) msgs
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Concrete `q n`-attempt union bound `q n * ((r n * k n) / t n) ^ (k n)` in `Game.SuccWithin`
 for `horsTupleMultiQueryGame` over arbitrary `(Resource, Within)`. -/
@@ -158,14 +151,10 @@ theorem succWithin_horsTupleMultiQueryGame {M : ℕ → Type} {Resource : Type*}
       (fun n _ => (q n : ℝ≥0) * (((r n * k n : ℕ) : ℝ≥0) / (t n : ℝ≥0)) ^ (k n)) := by
   intro n _ A _
   dsimp only [horsTupleMultiQueryGame]
-  have hfin : (q n : ℝ≥0∞) * ((((r n * k n : ℕ) : ℝ≥0∞) / (t n : ℝ≥0∞)) ^ (k n)) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.pow_ne_top (ENNReal.div_ne_top (ENNReal.natCast_ne_top _)
-        (Nat.cast_ne_zero.mpr (NeZero.ne (t n)))))
-  have hle := succProbability_le_of_bind (A n) (fun msgs =>
+  have hle := Cslib.Probability.PMF.bind_apply_le_on_support (A n) (f := fun msgs =>
       (PMF.uniformOfFintype (Fin (q n) → Fin (k n) → Fin (t n))).map fun hs =>
         decide (∃ u : Fin (q n), ∀ i : Fin (k n), hs u i ∈ revealedIndices (H n) msgs))
-      hfin fun msgs _ => by
+      (c := (q n : ℝ≥0∞) * ((((r n * k n : ℕ) : ℝ≥0∞) / (t n : ℝ≥0∞)) ^ (k n))) fun msgs _ => by
     rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true,
       ← Cslib.Probability.PMF.pi_uniformOfFintype]
     refine (Cslib.Probability.PMF.toOuterMeasure_pi_exists_le
@@ -179,8 +168,7 @@ theorem succWithin_horsTupleMultiQueryGame {M : ℕ → Type} {Resource : Type*}
           Finset.sum_le_sum fun _ _ => uniformTuple_subset_revealedIndices_le (H n) msgs
       _ = (q n : ℝ≥0∞) * ((((r n * k n : ℕ) : ℝ≥0∞) / (t n : ℝ≥0∞)) ^ (k n)) := by
           simp
-  simpa only [ENNReal.toNNReal_mul, ENNReal.toNNReal_pow, ENNReal.toNNReal_div,
-    ENNReal.toNNReal_natCast] using hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Concrete `Game.SuccWithin` bound `Nat.choose (r n * k n) (k n) / Nat.choose (t n) (k n)`
 for without-replacement `horsPowersetSubsetGame` over arbitrary `(Resource, Within)`. -/
@@ -191,20 +179,18 @@ theorem succWithin_horsPowersetSubsetGame {M : ℕ → Type} {Resource : Type*}
       (fun n _ => (Nat.choose (r n * k n) (k n) : ℝ≥0) / (Nat.choose (t n) (k n) : ℝ≥0)) := by
   intro n _ A _
   dsimp only [horsPowersetSubsetGame]
-  have hcho_ne : (Nat.choose (t n) (k n) : ℝ≥0∞) ≠ 0 :=
-    Nat.cast_ne_zero.mpr (Nat.choose_pos (hk n)).ne'
-  have hfin : (Nat.choose (r n * k n) (k n) : ℝ≥0∞) / (Nat.choose (t n) (k n) : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.div_ne_top (ENNReal.natCast_ne_top _) hcho_ne
-  have hle := succProbability_le_of_bind (A n) (fun msgs =>
+  have hcho_ne : Nat.choose (t n) (k n) ≠ 0 := (Nat.choose_pos (hk n)).ne'
+  have hle := Cslib.Probability.PMF.bind_apply_le_on_support (A n) (f := fun msgs =>
       (PMF.uniformOfFinset ((Finset.univ : Finset (Fin (t n))).powersetCard (k n))
         (Finset.powersetCard_nonempty.mpr
           ((hk n).trans_eq ((Finset.card_univ (α := Fin (t n))).trans
             (Fintype.card_fin (t n))).symm))).map
         fun S => decide (S ⊆ revealedIndices (H n) msgs))
-      hfin fun msgs _ => by
+      (c := (Nat.choose (r n * k n) (k n) : ℝ≥0∞) / (Nat.choose (t n) (k n) : ℝ≥0∞))
+      fun msgs _ => by
     rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true]
     simpa only [decide_eq_true_eq] using uniformPowerset_subset_revealedIndices_le (hk n) (H n) msgs
-  simpa only [ENNReal.toNNReal_div, ENNReal.toNNReal_natCast] using hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Concrete `q n`-attempt without-replacement union bound
 `q n * (Nat.choose (r n * k n) (k n) / Nat.choose (t n) (k n))` in `Game.SuccWithin` over
@@ -217,20 +203,17 @@ theorem succWithin_horsPowersetMultiQueryGame {M : ℕ → Type} {Resource : Typ
         (q n : ℝ≥0) * ((Nat.choose (r n * k n) (k n) : ℝ≥0) / (Nat.choose (t n) (k n) : ℝ≥0))) := by
   intro n _ A _
   dsimp only [horsPowersetMultiQueryGame]
-  have hcho_ne : (Nat.choose (t n) (k n) : ℝ≥0∞) ≠ 0 :=
-    Nat.cast_ne_zero.mpr (Nat.choose_pos (hk n)).ne'
-  have hfin : (q n : ℝ≥0∞) *
-      ((Nat.choose (r n * k n) (k n) : ℝ≥0∞) / (Nat.choose (t n) (k n) : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) hcho_ne)
-  have hle := succProbability_le_of_bind (A n) (fun msgs =>
+  have hcho_ne : Nat.choose (t n) (k n) ≠ 0 := (Nat.choose_pos (hk n)).ne'
+  have hle := Cslib.Probability.PMF.bind_apply_le_on_support (A n) (f := fun msgs =>
       (Cslib.Probability.PMF.pi (fun _ : Fin (q n) =>
         PMF.uniformOfFinset ((Finset.univ : Finset (Fin (t n))).powersetCard (k n))
           (Finset.powersetCard_nonempty.mpr
             ((hk n).trans_eq ((Finset.card_univ (α := Fin (t n))).trans
               (Fintype.card_fin (t n))).symm)))).map
         fun Ss => decide (∃ u : Fin (q n), Ss u ⊆ revealedIndices (H n) msgs))
-      hfin fun msgs _ => by
+      (c := (q n : ℝ≥0∞) *
+        ((Nat.choose (r n * k n) (k n) : ℝ≥0∞) / (Nat.choose (t n) (k n) : ℝ≥0∞)))
+      fun msgs _ => by
     rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true]
     let draw := PMF.uniformOfFinset ((Finset.univ : Finset (Fin (t n))).powersetCard (k n))
       (Finset.powersetCard_nonempty.mpr
@@ -247,7 +230,7 @@ theorem succWithin_horsPowersetMultiQueryGame {M : ℕ → Type} {Resource : Typ
       _ = (q n : ℝ≥0∞) *
             ((Nat.choose (r n * k n) (k n) : ℝ≥0∞) / (Nat.choose (t n) (k n) : ℝ≥0∞)) := by
           simp
-  simpa only [ENNReal.toNNReal_mul, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast] using hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 end SubsetGames
 
@@ -293,16 +276,13 @@ theorem succWithin_horsSubsetForgeryGame {M SK PK : ℕ → Type} {Resource : Ty
       (fun n _ => (((r n * k n : ℕ) : ℝ≥0) / (t n : ℝ≥0)) ^ (k n)) := by
   intro n _ A _
   dsimp only [horsSubsetForgeryGame]
-  have hfin : ((((r n * k n : ℕ) : ℝ≥0∞) / (t n : ℝ≥0∞)) ^ (k n)) ≠ ⊤ :=
-    ENNReal.pow_ne_top (ENNReal.div_ne_top (ENNReal.natCast_ne_top _)
-      (Nat.cast_ne_zero.mpr (NeZero.ne (t n))))
-  have hle := succProbability_le_of_bind (A.chooseMsgs n) (fun msgs =>
+  have hle := Cslib.Probability.PMF.bind_apply_le_on_support (A.chooseMsgs n) (f := fun msgs =>
       (PMF.uniformOfFintype (Fin (k n) → Fin (t n))).bind fun hStar =>
         (A.forgeSig n msgs hStar).map fun σ =>
           decide (verify (f n) (pkGen (f n) (sk n)) (Function.update (H n) (mStar n) hStar)
               (mStar n) σ ∧
             ∀ i : Fin (k n), ∃ idx ∈ revealedIndices (H n) msgs, σ i = sk n idx))
-      hfin fun msgs _ => by
+      (c := (((r n * k n : ℕ) : ℝ≥0∞) / (t n : ℝ≥0∞)) ^ (k n)) fun msgs _ => by
     refine (Cslib.Probability.PMF.bind_apply_mono_on_support
       (PMF.uniformOfFintype (Fin (k n) → Fin (t n)))
       (g := fun hStar => PMF.pure (decide (∀ i : Fin (k n), hStar i ∈ revealedIndices (H n) msgs)))
@@ -325,7 +305,7 @@ theorem succWithin_horsSubsetForgeryGame {M SK PK : ℕ → Type} {Resource : Ty
           simp
     · rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
       exact uniformTuple_subset_revealedIndices_le (H n) msgs
-  simpa only [ENNReal.toNNReal_pow, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast] using hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 end ForgeryGames
 

@@ -35,6 +35,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -1467,13 +1468,7 @@ theorem succProbability_targetCollisionGame_shoupCompose_le
   have : Nonempty (Fin D) := ⟨⟨0, dyadicSize_pos (t n)⟩⟩
   have hpos : (D : ℝ≥0) ≠ 0 := by exact_mod_cast (dyadicSize_pos (t n)).ne'
   rw [hcomp_eq, hred_eq, Game.succProbability_uniform, Fintype.card_fin, mul_div_cancel₀ _ hpos]
-  calc Game.succProbability (μ.map winComp)
-      ≤ (∑ r : Fin D, (shoupSlotTrial baseKeyLen outLen s t h adversary n r.val) true).toNNReal :=
-        ENNReal.toNNReal_mono (ENNReal.sum_lt_top.mpr fun r _ =>
-          (PMF.apply_ne_top _ _).lt_top).ne hsum
-    _ = ∑ r : Fin D,
-          Game.succProbability (shoupSlotTrial baseKeyLen outLen s t h adversary n r.val) :=
-        ENNReal.toNNReal_sum fun r _ => PMF.apply_ne_top _ _
+  ennreal_to_nnreal [Game.succProbability] using hsum
 
 /-- **Asymptotic `[Shoup2000]` / `[HHRVW2020]` Lemma 5.7**: if `h` is target collision
 resistant on `(outLen n + s n)`-bit inputs with `1 ≤ s n` and `outLen n ≤ L n ≤

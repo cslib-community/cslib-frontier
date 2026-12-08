@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.ForestCircuits
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Reachability and first-hitting-time circuits
@@ -101,9 +101,6 @@ theorem reachability_hitting_time (c : Circuit signature n n) :
   · intro z hz
     rw [hout z] at hz ⊢
     exact navigationBits_time _ _ _ ((navigationBits_flag _ _ _).mp hz)
-  · have hs' : (out.size : ℝ) ≤
-        4500000 * (powerBudget n c.size (2 ^ n) L : ℝ) := by
-      exact_mod_cast hs.trans (navigationBudget_le n c.size L)
-    linarith
+  · cast_linarith [hs.trans (navigationBudget_le n c.size L)]
 
 end Cslib.Circuits.Boolean.Iteration

@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Semi-Honest Correlated-Source OT Bounds and Sharpness
@@ -165,10 +166,8 @@ private theorem pmf_eq_of_advantage_eqViewDistinguisher_zero {α : Type}
     simp only [eqViewDistinguisher, ProbComp.eval_pure]
     exact bind_pure_decide_eq_apply_true' r v₀
   have hadv := hzero v₀
-  rw [Game.advantage, nnDist_eq_zero, Game.succProbability, Game.succProbability] at hadv
-  have hnn := (ENNReal.toNNReal_eq_toNNReal_iff' (PMF.apply_ne_top _ _)
-    (PMF.apply_ne_top _ _)).mp hadv
-  simpa only [hev] using hnn
+  rw [Game.advantage, nnDist_eq_zero] at hadv
+  ennreal_to_nnreal [Game.succProbability, ← hev] using hadv
 
 private theorem eq_of_indistinguishable_zero_eqView {X In Coins Out : ℕ → Fin 2 → Type}
     {sc : ℕ → Schedule 2 noOracleSpec} {Resource : Type*}

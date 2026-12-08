@@ -33,7 +33,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -1689,20 +1688,12 @@ private theorem negligible_romExtractedConservationWord_of_eufCma
   have hforgeNeg := romTargetForgerWord_eufCma_negligible hEuf hsigBound hdigestBound
     hcom hvq hvc hA
   have hbindNeg := negligible_wordNoteComBinding_of_isPPT H hCR red hredPPT
-  refine negligible_of_le (hforgeNeg.add hbindNeg) fun n => ?_
-  have hle := romExtractedConservationWordGame_succProbability_le digestEncoding scheme H n
-    (hverify n) (hsigLen n) (hdigestLen n) A (sigBound := sigBound) (digestBound := digestBound)
-    (verifyQuery := verifyQuery) (verifyCheck := verifyCheck)
-  have hbindEq :
-      ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
-        romBindingExperiment (AnonymousToken.Conservation.wordNoteCom H n ck)
-          (wordNoteComScheme H n ck)
-          (pairROMScheme (scheme n) AnonymousToken.Conservation.wordTag)
-          (A.toTyped (digestEncoding n) n ck)) =
-      ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
-        ProbComp.eval ((wordNoteComScheme H n ck).bindingExperiment (fun _ => red n ck))) :=
-    PMF.bind_congr_on_support _ _ _ (hbind n)
-  simpa only [Pi.add_apply, hbindEq] using hle
+  negligible using fun n => by
+    have hle := romExtractedConservationWordGame_succProbability_le digestEncoding scheme H n
+      (hverify n) (hsigLen n) (hdigestLen n) A (sigBound := sigBound) (digestBound := digestBound)
+      (verifyQuery := verifyQuery) (verifyCheck := verifyCheck)
+    rewrite [PMF.bind_congr_on_support _ _ _ (hbind n)] at hle
+    exact hle
 
 /-- Extracted + ROM credit conservation step for deterministic unsalted hash-and-sign trapdoor
 signatures (`wordDetScheme`): combines `wordDetScheme_eufCma_of_wordPreimageSimulatable` with
