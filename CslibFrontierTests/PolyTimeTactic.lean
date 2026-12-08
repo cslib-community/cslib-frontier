@@ -608,6 +608,22 @@ example (m : ℕ) : Fin m → Unit := by
   have h := consumeFinIndex (fun _ => by polytime)
   exact h
 
+-- Option eliminators, maps, defaults, `List.find?`, `List.isEmpty` guards, and unary `getElem?` on
+-- both framed lists (`encList`) and raw bit strings (`encBits`) compose with local certificates,
+-- `Option.isSome`, and conditional branches directly inside `polytime`.
+example (p : List Bool × ℕ → Bool)
+    (hp : ComputableInPolyTime p (encProd encBits encUnary) encBool)
+    (f : ℕ → ℕ) (hf : ComputableInPolyTime f encUnary encUnary) :
+    ComputableInPolyTime
+      (fun x : (List Bool × List ℕ) × ℕ =>
+        if x.1.2.isEmpty then 0
+        else
+          ((x.1.2.find? fun n => p (x.1.1, n)).map fun n => f n).elim
+            (if (x.1.1[x.2]?).getD false then (x.1.2[x.2]?).getD 0 else 1)
+            (fun n => if (x.1.2[n]?).isSome then f n else n))
+      (encProd (encProd encBits (encList encUnary)) encUnary) encUnary := by
+  polytime
+
 end
 
 end CslibFrontierTests.PolyTimeTactic

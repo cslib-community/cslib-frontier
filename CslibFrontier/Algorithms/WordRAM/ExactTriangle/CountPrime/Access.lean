@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Spread
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Charged native modular-counter matrix accesses
@@ -57,7 +56,6 @@ theorem exec_readResidue {w : ℕ} (transpose : Bool) (x : Data 128)
   cases transpose <;>
     (simp only [readResidue, Bool.false_eq_true, ↓reduceIte]
      wram_exec
-     · exact ⟨rfl, by wram_simp, fun i ha ht hr => by wram_simp [ha, ht, hr]⟩
-     all_goals stride_omega)
+     exact ⟨rfl, by wram_simp, fun i ha ht hr => by wram_simp [ha, ht, hr]⟩)
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.CountPrime

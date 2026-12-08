@@ -37,38 +37,6 @@ open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
-private def checkLeafHitBody
-    (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) : Memory.Prog ℕ := do
-  let z0 ← pure 0
-  let z1 ← pure 1
-  if d.1.2.1 < d.1.2.2 then do
-    let k_r ← laneGetGenProg ((d.1.1.1, d.1.1.2), d.1.2.1)
-    if k_r = d.2 then pure z1 else pure z0
-  else pure z0
-
-private theorem realizes_checkLeafHitBody :
-    Realizes .exact checkLeafHitBody
-      (WordEncoding.encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w d _ => 1 < w ∧ d.1.1.1 < w ∧ Fits w (d.1.2.1 * d.1.1.1))
-      (fun _ _ => 0) := by
-  have hlg := realizes_laneGetGen
-  realize
-  exacts [Nat.one_lt_two_pow (by linarith [h.1]), h.2.1, h.2.2]
-
-/-- Opaque helper checking `r < cnt ∧ laneGet wKey keysWord r = q` (`d = (((wKey, keysWord), (r,
-  cnt)), q)`),
-returning `1` on a hit and `0` on a miss without putting an `if` on the LHS of `>>=`. -/
-@[irreducible] private def checkLeafHitGenProg
-    (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) : Memory.Prog ℕ :=
-  checkLeafHitBody d
-
-private theorem checkLeafHitGenProg_eq_pure (W kw r cnt q : ℕ) :
-    checkLeafHitGenProg (((W, kw), (r, cnt)), q) =
-      pure (if r < cnt ∧ laneGet W kw r = q then 1 else 0) := by
-  by_cases hrc : r < cnt <;> by_cases hk : laneGet W kw r = q <;>
-    simp [checkLeafHitGenProg, checkLeafHitBody, hrc, hk, laneGetGenProg_eq_pure]
-
 private theorem checkLeafHit_eq_one_imp_lt
     (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State)
     (h : (Memory.spec 0).clientResult s (checkLeafHitGenProg d) = 1) :
@@ -78,14 +46,6 @@ private theorem checkLeafHit_eq_one_imp_lt
   split at h
   · exact ‹_ ∧ _›.1
   · contradiction
-
-private theorem realizes_checkLeafHitGen :
-    Realizes .exact checkLeafHitGenProg
-      (WordEncoding.encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w d _ => 1 < w ∧ d.1.1.1 < w ∧ Fits w (d.1.2.1 * d.1.1.1))
-      (fun _ _ => 0) := by
-  unfold checkLeafHitGenProg; exact realizes_checkLeafHitBody
 
 
 /-- Precondition for `finishLeafInsertGenProg`
@@ -125,18 +85,6 @@ def finishLeafInsertGenProg :
       let v' ← wordInsertOpProg (((wpWVal cp, r), val), vW)
       writeNodeOpProg ((((cp, base), sIdx), leafIdx), (m', (k', v')))
 
-private theorem swarRank_le_cntL {c n_max cntL q kw : ℕ}
-    (hth : whpThreshold c ≤ n_max)
-    (hcntL : cntL < 2 * tMinWhp n_max - 1)
-    (hq : q < 2 ^ fpBitsWhp n_max)
-    (hkw : kw < 2 ^ (cntL * keyLaneBitsWhp n_max))
-    (hlanes : ∀ j < cntL, laneGet (keyLaneBitsWhp n_max) kw j < 2 ^ fpBitsWhp n_max) :
-    swarRank (fpBitsWhp n_max) (2 * tMinWhp n_max) cntL q kw ≤ cntL := by
-  have ht8 := eight_le_tMinWhp hth
-  have hkey_lt := (btree_slice_param_bounds hth).1.2.2.1
-  rw [swarRank_eq_count_lt (by omega) hkey_lt hq hkw hlanes]
-  exact (card_filter_le _ _).trans_eq (card_range _)
-
 theorem finishLeafInsertGenProg_spec {isR : Bool}
     {c U V w n_max base sIdx leafIdx cntL loL hiL q val : ℕ}
     {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {s : Memory.State}
@@ -164,9 +112,9 @@ theorem finishLeafInsertGenProg_spec {isR : Bool}
       s'.mem a = s.mem a) := by
   have hth := henv.2.2.2.1
   have hw := henv.2.1
-  obtain ⟨ht3, hmeta_cap, hkey_lt, _⟩ := (btree_slice_param_bounds hth).1
-  obtain ⟨hleaf_lt, _, hm_lt, hkw_cnt, hk_lt, _, hlanes⟩ := validSubtree_root_bounds hth hhi hv_leaf
-  dsimp only [BTreeTree.rootIdx] at hleaf_lt hm_lt hkw_cnt hk_lt hlanes
+  obtain ⟨ht3, hmeta_cap, _, _⟩ := (btree_slice_param_bounds hth).1
+  obtain ⟨hleaf_lt, _, hm_lt, hkw_cnt, hk_lt, _, _⟩ := validSubtree_root_bounds hth hhi hv_leaf
+  dsimp only [BTreeTree.rootIdx] at hleaf_lt hm_lt hkw_cnt hk_lt
   obtain ⟨hnd_st, hnd_res, hnd_mc, hnd_vp⟩ :=
     readBTreeNodeGenProg_spec hth hw hsIdx hleaf_lt hrep (s := s)
   dsimp only at hnd_st hnd_res hnd_mc hnd_vp
@@ -176,8 +124,7 @@ theorem finishLeafInsertGenProg_spec {isR : Bool}
   set r := swarRank (fpBitsWhp n_max) (2 * tMinWhp n_max) cnt q (sl.nodes leafIdx).keysWord
     with ← hrank
   have hcnt_lt : cnt < 2 * tMinWhp n_max - 1 := by dsimp only [cnt]; omega
-  have hr_le : r ≤ cnt :=
-    swarRank_le_cntL hth hcnt_lt (hqhi.trans_lt hhi) (hcnt_eq_L ▸ hkw_cnt) (hcnt_eq_L ▸ hlanes)
+  have hr_le : r ≤ cnt := swarRank_le_cnt _ _ _ _ _
   have hcount : (sl.nodes leafIdx).metaWord / 2 = cnt := rfl
   have hread := bind_of_readOnly hnd_st hnd_res hnd_vp Unit
   simp only [finishLeafInsertGenProg, (hread _).1, (hread _).2.2.1,
@@ -227,8 +174,9 @@ theorem realizes_finishLeafInsertGen :
       FinishLeafGenPre
       (fun _ _ => 0) := by
   unfold finishLeafInsertGenProg
-  realize [realizes_readBTreeNodeGen, realizes_swarRankGen, realizes_checkLeafHitGen,
-    realizes_wordUpdateAtGen, realizes_wordInsertOp, realizes_writeNodeOp]
+  realize [realizes_readBTreeNodeGen, realizes_swarRankGen,
+    realizesBounded_checkLeafHitGen.toRealizes, realizes_wordUpdateAtGen,
+    realizes_wordInsertOp, realizes_writeNodeOp]
   all_goals
     rcases d with ⟨⟨⟨⟨⟨cp, base⟩, sIdx⟩, leafIdx⟩, q⟩, val⟩
     dsimp only [FinishLeafGenPre] at h
@@ -253,8 +201,8 @@ theorem realizes_finishLeafInsertGen :
     have hcnt_eq_L : metaCount (sl.nodes leafIdx).metaWord = cntL := by
       rw [hv_leaf.2.1, metaCount_mkNodeMeta]
     have hcnt_div : (sl.nodes leafIdx).metaWord / 2 = cntL := hcnt_eq_L
-    have hr_le := swarRank_le_cntL hth hcntL (hqhi.trans_lt hhi)
-      (hcnt_eq_L ▸ hkw_cnt) (hcnt_eq_L ▸ hlanes)
+    have hr_le := swarRank_le_cnt (fpBitsWhp n_max) (2 * tMinWhp n_max) cntL q
+      (sl.nodes leafIdx).keysWord
     have hmul_kl : 2 * tMinWhp n_max * 2 ≤ 2 * tMinWhp n_max * keyLaneBitsWhp n_max :=
       Nat.mul_le_mul_left _ (Nat.le_add_left 2 _)
     have hkw_lt : 2 * tMinWhp n_max * keyLaneBitsWhp n_max < w := henv.keysWordBits_lt_w
@@ -266,10 +214,10 @@ theorem realizes_finishLeafInsertGen :
     · simp only [wp_large_powFp hth]; exact hqhi.trans_lt hhi
     · simp only [wp_large_wKey hth, ← hcnt_eq_L]; exact hkw_cnt
     · simp only [wp_large_wKey hth, wp_large_powFp hth, ← hcnt_eq_L]; exact hlanes
-  · omega
-  · exact (Nat.le_mul_of_pos_left _ (by omega)).trans_lt hkw_lt
-  · exact ((Nat.mul_le_mul_right _ (hr_le.trans (by omega))).trans_lt hkw_lt).trans
-      Nat.lt_two_pow_self
+  · exact fun _ =>
+      ⟨(Nat.le_mul_of_pos_left _ (by omega)).trans_lt hkw_lt,
+        ((Nat.mul_le_mul_right _ (hr_le.trans (by omega))).trans_lt hkw_lt).trans
+          Nat.lt_two_pow_self⟩
   · have hrc := checkLeafHit_eq_one_imp_lt _ _ hc
     refine ⟨cntL, by unfold valLaneBitsWhp; positivity, hrc,
       (Nat.mul_le_mul_right _ (by omega)).trans_lt hvw_lt, hval, hv_leaf.2.2.2.2.1⟩

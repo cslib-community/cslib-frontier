@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Shared Word-RAM B-Tree Scratch Registers, Inner Loops, and Node-Header Scanner
@@ -69,35 +70,25 @@ abbrev rTmp1 : Fin 20 := 18
 /-- Temporary arithmetic/address scratch register 2. -/
 abbrev rTmp2 : Fin 20 := 19
 
+attribute [local wram_arith] arenaWords nodeStride nodeAddr
+
 /-- One node stride `6 * t` fits inside any non-empty arena capacity `1 ≤ capNodes`. -/
 theorem stride_le_arena {base capNodes t : ℕ} (hcap : 1 ≤ capNodes) :
-    6 * t ≤ base + arenaWords t capNodes := by
-  have hmul : 1 * nodeStride t ≤ capNodes * nodeStride t := Nat.mul_le_mul_right _ hcap
-  simp only [arenaWords, nodeStride, Nat.one_mul] at hmul ⊢
-  omega
+    6 * t ≤ base + arenaWords t capNodes := by stride_omega
 
 /-- Every offset `o ≤ 6 * t` within node `u < capNodes` lies within `base + arenaWords t capNodes`.
 -/
 theorem nodeAddr_add_le_arena {base capNodes t u o : ℕ}
     (hu : u < capNodes) (ho : o ≤ 6 * t) :
-    nodeAddr base t u + o ≤ base + arenaWords t capNodes := by
-  have hmul : (u + 1) * nodeStride t ≤ capNodes * nodeStride t :=
-    Nat.mul_le_mul_right _ (by omega)
-  simp only [nodeAddr, arenaWords, nodeStride, Nat.add_mul, Nat.one_mul] at hmul ⊢
-  omega
+    nodeAddr base t u + o ≤ base + arenaWords t capNodes := by stride_omega
 
 /-- Expanding `base + u * (6 * t) + 1 + 1` to `nodeAddr base t u` for Word-RAM arithmetic. -/
 theorem nodeAddr_eq_add (base t u : ℕ) :
-    base + u * (6 * t) + 1 + 1 = nodeAddr base t u := by
-  simp only [nodeAddr, nodeStride]
-  omega
+    base + u * (6 * t) + 1 + 1 = nodeAddr base t u := by stride_omega
 
 /-- Strictly smaller node indices occupy disjoint prefixes (`nodeAddr u + 6 * t ≤ nodeAddr v`). -/
 theorem nodeAddr_add_le_of_lt {base t u v : ℕ} (huv : u < v) :
-    nodeAddr base t u + 6 * t ≤ nodeAddr base t v := by
-  have hmul : (u + 1) * nodeStride t ≤ v * nodeStride t := Nat.mul_le_mul_right _ huv
-  simp only [nodeAddr, nodeStride, Nat.add_mul, Nat.one_mul] at hmul ⊢
-  omega
+    nodeAddr base t u + 6 * t ≤ nodeAddr base t v := by stride_omega
 
 /-- Any address outside the arena footprint lies outside node `u < capNodes`. -/
 theorem outside_node_of_not_mem_arena {base capNodes t u a : ℕ} (hu : u < capNodes)
@@ -106,8 +97,7 @@ theorem outside_node_of_not_mem_arena {base capNodes t u a : ℕ} (hu : u < capN
   have hlo := base_lt_nodeAddr base t u 0
   have hhi := nodeAddr_add_le_arena (base := base) hu (o := 6 * t) le_rfl
   simp only [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
-  simp only [nodeStride]
-  omega
+  stride_omega
 
 /-- Transport a `Modifies` proof across a memory equality `m₁ = f` inside a postcondition. -/
 theorem mem_and_modifies {s : Finset ℕ} {m₀ m₁ f : ℕ → ℕ} {P : Prop}

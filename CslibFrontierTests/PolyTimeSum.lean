@@ -69,4 +69,13 @@ example (f : ℕ → ℕ) (_hf : ComputableInPolyTime f encUnary encNat) : True 
     exact (by fun_prop : ComputableInPolyTime (Sum.elim f id) (encSum encNat encNat) encNat)
   trivial
 
+-- Nested `Sum.elim` with local branch certificates and conditionals closes under `polytime`.
+example (h : ℕ × Bool → ℕ) (hh : ComputableInPolyTime h (encProd encUnary encBool) encUnary) :
+    ComputableInPolyTime
+      (fun p : ℕ × (ℕ ⊕ (Bool ⊕ ℕ)) =>
+        p.2.elim (fun n => if n == 0 then p.1 else n)
+          (fun rest => rest.elim (fun b => h (p.1, b)) (fun m => p.1 + m)))
+      (encProd encUnary (encSum encUnary (encSum encBool encUnary))) encUnary := by
+  polytime
+
 end CslibFrontierTests.PolyTimeSum

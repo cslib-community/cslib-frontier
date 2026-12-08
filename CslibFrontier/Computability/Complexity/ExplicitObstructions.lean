@@ -39,6 +39,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Data.BitString.Binary
@@ -595,19 +596,10 @@ private theorem computableInPolyTime_polyHashMod :
       (encProd (encProd encBits encBits) encBits) (encProd encBits encBits) := by
     refine ComputableInPolyTime.foldlWith_of_bounded_growth
       (encA := encBool) (encL := encBits) hpar hlist hinit hstep
-      (growth := fun p => 2 * p.1.1.length + 4) ?_ ?_
-    · have hp11 : ComputableInPolyTime
-          (fun p : (List Bool × List Bool) × List Bool => p.1.1)
-          (encProd (encProd encBits encBits) encBits) encBits := by fun_prop
-      have hlen : PolyBounded (fun p : (List Bool × List Bool) × List Bool =>
-          ((encProd (encProd encBits encBits) encBits) p).length) (fun p => p.1.1.length) := by
-        simpa only [encUnary_apply, List.length_replicate] using
-          (ComputableInPolyTime.length_bits_comp hp11).polyBounded_length
-      exact ((PolyBounded.const 2).mul hlen).add (PolyBounded.const 4)
-    · intro p state b _
-      simp only [encProd_apply, encBits_apply, List.length_append, length_delimit, stepFn,
-        polyHashStep, BinaryField.length_fieldMulMod]
-      cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, List.length_zipWith] <;> omega
+      (growth := fun p => 2 * p.1.1.length + 4) (by growth_poly) fun p state b _ => ?_
+    simp only [encProd_apply, encBits_apply, List.length_append, length_delimit, stepFn,
+      polyHashStep, BinaryField.length_fieldMulMod]
+    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, List.length_zipWith] <;> omega
   exact ((ComputableInPolyTime.snd encBits encBits).comp hfold).of_enc_eq fun _ => rfl
 
 /-! ### Formula and circuit composition with `𝔽₂`-linear maps -/
@@ -1581,16 +1573,7 @@ private theorem computableInPolyTime_truthTableObstruction {L : Language Bool}
         (ComputableInPolyTime.unary_log_two.comp (ComputableInPolyTime.unary_pow D)))
   have h2m_poly : PolyBounded (fun n : ℕ => (encUnary n).length)
       (fun n => 2 ^ min n (Nat.log 2 (n ^ D))) := by
-    refine PolyBounded.of_forall_le 1 D fun n => ?_
-    simp only [encUnary_apply, List.length_replicate, one_mul]
-    rcases eq_or_ne n 0 with rfl | hn
-    · simp
-    · have hpow : 0 < n ^ D := Nat.pow_pos (Nat.pos_of_ne_zero hn)
-      calc
-        2 ^ min n (Nat.log 2 (n ^ D)) ≤ 2 ^ Nat.log 2 (n ^ D) :=
-          Nat.pow_le_pow_right (by decide) (Nat.min_le_right _ _)
-        _ ≤ n ^ D := Nat.pow_log_le_self 2 hpow.ne'
-        _ ≤ (n + 1) ^ D := Nat.pow_le_pow_left (Nat.le_succ n) D
+    growth_poly
   have henum : ComputableInPolyTime
       (fun n : ℕ => enumList (min n (Nat.log 2 (n ^ D)))) encUnary (encList encBits) :=
     ComputableInPolyTime.bitsEnumList_of_polyBounded hm_poly h2m_poly
@@ -1604,32 +1587,11 @@ private theorem computableInPolyTime_truthTableObstruction {L : Language Bool}
       (encProd encUnary encBits) encBool := by
     obtain ⟨T₁, S₁, hT₁, hS₁, htakeO⟩ := htake_poly.exists_computableInO
     have hcompO := ComputableInO.comp' hindO htakeO
-    have h2c : PolyBounded (fun p : ℕ × List Bool => (encProd encUnary encBits p).length)
-        (fun p => 2 ^ (c * (p.2.take (min p.1 (Nat.log 2 (p.1 ^ D)))).length)) := by
-      refine PolyBounded.of_forall_le 1 (c * D) fun p => ?_
-      simp only [one_mul]
-      have hlen1 : p.1 ≤ (encProd encUnary encBits p).length := by
-        simp only [encProd_apply, encUnary_apply, List.length_append, length_delimit,
-          List.length_replicate]
-        omega
-      have htake_le : (p.2.take (min p.1 (Nat.log 2 (p.1 ^ D)))).length ≤
-          min p.1 (Nat.log 2 (p.1 ^ D)) := List.length_take_le _ _
-      have h2le : 2 ^ min p.1 (Nat.log 2 (p.1 ^ D)) ≤ (p.1 + 1) ^ D := by
-        rcases eq_or_ne p.1 0 with h0 | hne
-        · simp [h0]
-        · have hpow : 0 < p.1 ^ D := Nat.pow_pos (Nat.pos_of_ne_zero hne)
-          exact (Nat.pow_le_pow_right (by decide) (Nat.min_le_right _ _)).trans
-            ((Nat.pow_log_le_self 2 hpow.ne').trans (Nat.pow_le_pow_left (Nat.le_succ _) D))
-      calc
-        2 ^ (c * (p.2.take (min p.1 (Nat.log 2 (p.1 ^ D)))).length)
-            ≤ 2 ^ (c * min p.1 (Nat.log 2 (p.1 ^ D))) :=
-              Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left c htake_le)
-        _ = (2 ^ min p.1 (Nat.log 2 (p.1 ^ D))) ^ c := by rw [mul_comm, pow_mul]
-        _ ≤ ((p.1 + 1) ^ D) ^ c := Nat.pow_le_pow_left h2le c
-        _ = (p.1 + 1) ^ (c * D) := by rw [← pow_mul, mul_comm]
-        _ ≤ ((encProd encUnary encBits p).length + 1) ^ (c * D) :=
-          Nat.pow_le_pow_left (by omega) _
-    exact hcompO.computableInPolyTime (hT₁.add h2c) (hS₁.add h2c)
+    refine hcompO.computableInPolyTime ?_ ?_
+    · simp only [encBits_apply]
+      growth_poly [List.length_take_le]
+    · simp only [encBits_apply]
+      growth_poly [List.length_take_le]
   have hpad_poly : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
         p.2 ++ List.replicate (p.1 - min p.1 (Nat.log 2 (p.1 ^ D))) false)

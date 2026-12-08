@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.CharPoly
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.SegmentDecomposition
 import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.TreeBound
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Minimal depth of optimal fanout-bounded prefix circuits
@@ -198,11 +199,7 @@ private theorem alphaRoot_pow_le_maxCircuitWidthUpper {k : ℕ} (hk : 2 ≤ k) :
       have hsum_le : (∑ j ∈ Finset.Ico 2 k, (α ^ k)⁻¹ * α ^ (D - j)) ≤
           ∑ j ∈ Finset.Ico 2 k, (maxCircuitWidthUpper k (D - j) : ℝ) :=
         Finset.sum_le_sum fun j hj => ih (D - j) (by simp only [Finset.mem_Ico] at hj; omega)
-      have hrec_W_real : (maxCircuitWidthUpper k D : ℝ) =
-          (∑ j ∈ Finset.Ico 2 k, (maxCircuitWidthUpper k (D - j) : ℝ)) +
-            2 * (maxCircuitWidthUpper k (D - k) : ℝ) + (k : ℝ) := by
-        exact_mod_cast maxCircuitWidthUpper_recurrence hk hkD
-      linarith [ih (D - k) (by omega), (Nat.cast_nonneg k : (0 : ℝ) ≤ k)]
+      cast_linarith [maxCircuitWidthUpper_recurrence hk hkD, ih (D - k) (by omega)]
 
 private theorem maxCircuitWidthUpper_zero {k : ℕ} (hk : 2 ≤ k) :
     maxCircuitWidthUpper k 0 = 1 := by
@@ -233,14 +230,12 @@ theorem width_le_mul_alphaRoot_pow {k : ℕ} (hk : 2 ≤ k) :
         rw [maxCircuitWidthUpper, Finset.sum_range_succ, Finset.sum_range_one, Nat.sub_zero,
           Nat.sub_self, maxConsistentWidth_zero_left le_rfl,
           maxConsistentWidth_zero_right le_rfl, pow_one]
-        push_cast
-        linarith only [hα1]
+        cast_linarith [hα1]
       | more m ih _ =>
         have hrec := maxCircuitWidthUpper_recurrence (k := 2) le_rfl (by lia : 2 ≤ m + 2)
         simp only [Finset.Ico_self, Finset.sum_empty, zero_add, Nat.add_sub_cancel] at hrec
         rw [hrec, pow_add, hα_sq]
-        push_cast
-        linarith only [ih]
+        cast_linarith [ih]
     have hN_r : (N : ℝ) ≤ maxCircuitWidthUpper 2 c.depth :=
       mod_cast width_le_maxCircuitWidthUpper_two hN hopt hfan
     linarith only [hN_r, hu_bound c.depth]
@@ -374,9 +369,8 @@ theorem abs_optimalPrefixDepth_sub_logb_le {k : ℕ} (hk : 2 ≤ k) :
     linarith [(Nat.cast_nonneg k : (0 : ℝ) ≤ k)]
   have hhigh : (D : ℝ) - Real.logb α N ≤ C := by
     by_cases hsmall : D ≤ k + 1
-    · have hD_le : (D : ℝ) ≤ (k : ℝ) + 1 := by exact_mod_cast hsmall
-      dsimp only [C]
-      linarith
+    · dsimp only [C]
+      cast_linarith
     · have hk2_le : k + 2 ≤ D := by omega
       have hnot_prev : 1 + maxCircuitWidthUpper k (D - 2) < N := by
         by_contra hge

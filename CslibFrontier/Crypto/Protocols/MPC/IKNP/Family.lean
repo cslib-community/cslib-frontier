@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # IKNP oblivious-transfer extension as a protocol family
@@ -306,16 +306,12 @@ theorem isPPT_iknpSenderSim :
         (E.input.rep x.secParam x.desc 0 (x.inputs sender)).1.length)
       pure (singletonWord 0 encIKNPSenderViewWords
         ⟨(E.input.rep x.secParam x.desc 0 (x.inputs sender)).1,
-          (E.input.rep x.secParam x.desc 0 (x.inputs sender)).2, s, Q⟩)) :=
-    IsPPTOn.bind_with (left := encBits) (by ppt) <|
-      IsPPTOn.bind_with (left := encList encBits)
-        (IsPPTOn.replicate
-          (ComputableInPolyTime.length_bits.comp (hpair.fst'.comp (.fst _ _))).sampleList
-          (by polytime))
-        (ComputableInPolyTime.isPPTOn (by
-          have := hpair.comp
-            ((ComputableInPolyTime.fst (encSimInput E) encBits).comp (.fst _ (encList encBits)))
-          polytime))
+          (E.input.rep x.secParam x.desc 0 (x.inputs sender)).2, s, Q⟩)) := by
+    have _ : IsPPTOn (encProd (encSimInput E) encBits) (encList encBits) (fun p =>
+        OracleComp.replicate p.1.secParam (BitString.sampleList
+          (E.input.rep p.1.secParam p.1.desc 0 (p.1.inputs sender)).1.length)) :=
+      IsPPTOn.replicate (by realize_ppt) (by realize_ppt)
+    realize_ppt
   refine isPPTOn_iff_encoded.mpr (hprog.congr fun ⟨n, d, xs, ys⟩ => ?_)
   have hlen : (E.input.rep n d 0 (xs sender)).1.length = m n := List.length_ofFn
   simp only [hlen, iknpSenderSim, ProbComp.eval_uniform, BitString.eval_sampleList,
@@ -344,14 +340,10 @@ private theorem bitsZipWith4_polyTime (g : Bool → Bool → Bool → Bool → B
     (ha : ComputableInPolyTime a enc encBits) (hb : ComputableInPolyTime b enc encBits)
     (hc : ComputableInPolyTime c enc encBits) (he : ComputableInPolyTime e enc encBits) :
     ComputableInPolyTime (fun x => bitsZipWith4 g (a x) (b x) (c x) (e x)) enc encBits := by
-  have hzip {u v : γ → List Bool} (hu : ComputableInPolyTime u enc encBits)
-      (hv : ComputableInPolyTime v enc encBits) :
-      ComputableInPolyTime (fun x => (u x).zip (v x)) enc (encList (encProd encBool encBool)) :=
-    (ComputableInPolyTime.zip encBool encBool).comp
-      ((ComputableInPolyTime.bitsToList.comp hu).prod (ComputableInPolyTime.bitsToList.comp hv))
-  have hpairs := (ComputableInPolyTime.zip _ _).comp ((hzip ha hb).prod (hzip hc he))
-  exact ComputableInPolyTime.listToBits.comp
-    (ComputableInPolyTime.mapWithInput hpairs (by polytime))
+  have _ : ComputableInPolyTime (fun p : (Bool × Bool) × (Bool × Bool) => g p.1.1 p.1.2 p.2.1 p.2.2)
+      (encProd (encProd encBool encBool) (encProd encBool encBool)) encBool :=
+    ComputableInPolyTime.of_finite _
+  realize_ppt [bitsZipWith4]
 
 /-- The masked bit `b` that the receiver's simulator writes for a pair with choice bit `rj`,
 output bit `zj`, uniform bit `uj` and hash `hj` of its row: `zj + hj` when `b = rj`, else
@@ -385,15 +377,12 @@ theorem isPPT_iknpReceiverSim (hh : ComputableInPolyTime hash encBits encBool) :
       let z := E.output.rep x.secParam x.desc 1 (x.outputs receiver)
       pure (singletonWord 1 encIKNPReceiverViewWords
         ⟨r, T, bitsZipWith4 (simMask false) r z u (T.map hash),
-          bitsZipWith4 (simMask true) r z u (T.map hash)⟩)) :=
-    IsPPTOn.bind_with (left := encList encBits) (IsPPTOn.replicate (by ppt) hcount) <|
-      IsPPTOn.bind_with (left := encBits) (hcount.comp (.fst _ _)).sampleList
-        (ComputableInPolyTime.isPPTOn (by
-          have h11 := (ComputableInPolyTime.fst (encSimInput (I := {1}) E) (encList encBits)).comp
-            (.fst _ encBits)
-          have := hr.comp h11
-          have := hz.comp h11
-          polytime))
+          bitsZipWith4 (simMask true) r z u (T.map hash)⟩)) := by
+    have _ : IsPPTOn (encSimInput E) (encList encBits) (fun x =>
+        OracleComp.replicate (E.input.rep x.secParam x.desc 1 (x.inputs receiver)).length
+          (BitString.sampleList x.secParam)) :=
+      IsPPTOn.replicate (by realize_ppt) hcount
+    realize_ppt
   refine isPPTOn_iff_encoded.mpr (hprog.congr fun ⟨n, d, xs, ys⟩ => ?_)
   have hlen : (E.input.rep n d 1 (xs receiver)).length = m n := List.length_ofFn
   simp only [hlen, iknpReceiverSim, ProbComp.eval_uniform, BitString.eval_sampleList,
@@ -476,12 +465,12 @@ private theorem reductionGuessWords_polyTime (hh : ComputableInPolyTime hash enc
     ComputableInPolyTime
       (fun c => reductionGuessWords hash (k c) (t c) (w c) (p c) (r c) (state c)) enc
       (encGuessInputFields (iknpEncoding hash m)) :=
-  hk.prod ((ComputableInPolyTime.const ()).prod (hs.prod ((by polytime : ComputableInPolyTime
+  hk.prod ((ComputableInPolyTime.const ()).prod (hs.prod ((by realize_ppt : ComputableInPolyTime
     (fun c => singletonWord 1 encIKNPReceiverViewWords
       ⟨r c, t c, bitsZipWith4 (redMask false) (r c) (p c).1 (w c) ((t c).map hash),
         bitsZipWith4 (redMask true) (r c) (p c).2 (w c) ((t c).map hash)⟩) enc encBits).prod
     (ComputableInPolyTime.pi fun i => Fin.cases (ComputableInPolyTime.const [])
-      (fun _ => by polytime) i).encoding_comp)))
+      (fun _ => bitsZipWith4_polyTime chosenBit hr hp.fst' hp.snd' hr) i).encoding_comp)))
 
 /-- `iknpReceiverToCR Z` is uniform strict PPT whenever `Z` is and the hash is computed in
 polynomial time. -/
@@ -502,7 +491,7 @@ theorem isPPT_iknpReceiverToCR (hh : ComputableInPolyTime hash encBits encBool)
       (CorrelationRobust.encInput_level_polyTime m (.fst _ _))
       ((CorrelationRobust.encInput_inputs_polyTime m (.fst _ _)).of_enc_eq fun _ => rfl)
       (CorrelationRobust.encInput_outputs_polyTime m (.fst _ _))
-      (by polytime) (by polytime) (by polytime))
+      (by realize_ppt) (by realize_ppt) (by realize_ppt))
   refine hprog.congr fun x => ?_
   simp only [iknpReceiverToCR, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun ⟨xs, state⟩ => ?_)

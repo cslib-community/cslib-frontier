@@ -42,10 +42,6 @@ private theorem roots_nodup : (input.roots.map (AdjoinRoot.mk modulus ∘ polyOf
 private theorem oneResidue : AdjoinRoot.mk modulus (polyOfBits [true]) = 1 := by
   simp
 
-private theorem oneCoordinate : fieldOfBits (modulusBasis input.modulusTail) [true] = 1 := by
-  rw [fieldOfBits_modulusBasis]
-  exact oneResidue
-
 private theorem nodalAt (x : AdjoinRoot modulus) :
     (Lagrange.nodal (input.roots.map (AdjoinRoot.mk modulus ∘ polyOfBits)).toFinset id).eval x =
       x * (x - 1) := by
@@ -59,7 +55,7 @@ private theorem affineAt (x : AdjoinRoot modulus) :
   change MvPolynomial.eval (fun i => [x].getD i 0)
     ([(MvPolynomial.C (fieldOfBits (modulusBasis input.modulusTail) [true])) *
       ([(MvPolynomial.X (0 : ℕ))].prod)].sum) = x
-  simp [oneCoordinate]
+  simp [fieldOfBits_modulusBasis_one]
 
 private def reply (_ : Bool × List Bool) : List Bool := [false, true]
 
@@ -97,7 +93,7 @@ private noncomputable def typedConstraint : MvPolynomial (Fin 2) (AdjoinRoot mod
 private theorem shiftedTerms : polynomialOfTerms (modulusBasis input.modulusTail)
     shiftedInput.terms = MvPolynomial.rename Fin.val typedConstraint := by
   rw [polynomialOfTerms_eq_sum]
-  simp [typedConstraint, oneCoordinate]
+  simp [typedConstraint, fieldOfBits_modulusBasis_one]
 
 private def shiftedReply (q : Fin 3 × List Bool) : List Bool :=
   if q.1 = 0 then q.2 else if q.1 = 1 then [] else [true]
@@ -126,7 +122,7 @@ private theorem shiftedLaw : shiftedRun = (BitString.uniformList 2).map (fun tap
   have h20 : (2 : Fin 3) ≠ 0 := by decide
   have h21 : (2 : Fin 3) ≠ 1 := by decide
   simp only [shiftedReply, h10, h20, h21, ite_false, ite_true, fieldOfBits_fieldBits,
-    fieldOfBits_nil, List.getElem_singleton, oneResidue, oneCoordinate, hroot]
+    fieldOfBits_nil, List.getElem_singleton, oneResidue, fieldOfBits_modulusBasis_one, hroot]
   congr 1
   funext tape
   let x : AdjoinRoot modulus := decodeBinaryEvaluationPoint modulus 2 tape
@@ -186,7 +182,7 @@ example :
   have hterms : polynomialOfTerms (modulusBasis input.modulusTail) rejectionInput.terms =
       MvPolynomial.rename Fin.val constraint := by
     rw [polynomialOfTerms_eq_sum]
-    simp [constraint, oneCoordinate]
+    simp [constraint, fieldOfBits_modulusBasis_one]
   have hroots : (rejectionInput.roots.map (AdjoinRoot.mk modulus ∘ polyOfBits)).Nodup := by
     change [AdjoinRoot.mk modulus (polyOfBits [true])].Nodup
     exact List.nodup_singleton _

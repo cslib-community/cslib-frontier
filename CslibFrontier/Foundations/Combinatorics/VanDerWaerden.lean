@@ -24,6 +24,7 @@ import Mathlib.Analysis.Complex.AbsMax
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Topology.Algebra.Monoid
 
 /-!
@@ -359,12 +360,7 @@ private theorem rayPoly_natDegree_le {n : ℕ} (q : MvPolynomial (Fin n) ℝ) (w
   have h1 : ∀ j ∈ m.support,
       ((Polynomial.C ((w j).re : ℂ) + Polynomial.C ((w j).im : ℂ) * Polynomial.X) ^
         (m j)).natDegree ≤ m j := fun j _ => by
-    refine Polynomial.natDegree_pow_le.trans ?_
-    have hlin : (Polynomial.C ((w j).re : ℂ) +
-        Polynomial.C ((w j).im : ℂ) * Polynomial.X).natDegree ≤ 1 :=
-      (Polynomial.natDegree_add_le _ _).trans
-        (max_le (by simp) ((Polynomial.natDegree_C_mul_le _ _).trans Polynomial.natDegree_X_le))
-    simpa using Nat.mul_le_mul_left (m j) hlin
+    compute_degree!
   exact (Finset.sum_le_sum h1).trans
     (Finset.le_sup (f := fun d : Fin n →₀ ℕ => d.sum fun _ e => e) hm)
 

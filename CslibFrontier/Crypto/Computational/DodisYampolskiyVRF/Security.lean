@@ -1016,12 +1016,8 @@ private lemma dyVrfInner_core_advantage_le (P : PairingGroupFamily) (B : ℕ →
           dyVrfCoreGame P B A n d isReal δ₀ s) ≤
       2 / 2 ^ n + (B n : ℝ≥0) / P.G₀.order d := by
   rw [eval_dyVrfExperimentAt_eq_sampleExp_mid]
-  game_trans
-    [((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun δ₀ =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s =>
-        dyVrfCoreMid P B A n d isReal δ₀ s)]
-    using [P.G₀.advantage_bind_sampleExp_pair_le n d (dyVrfCoreMid P B A n d isReal),
-      dyVrfMid_core_advantage_le P B A n d isReal]
+  game_trans using [P.G₀.advantage_bind_sampleExp_pair_le n d (dyVrfCoreMid P B A n d isReal),
+    dyVrfMid_core_advantage_le P B A n d isReal]
 
 private lemma shiftedLinearPoly_const_ne_zero {q : ℕ} [Fact q.Prime] {bound xGuess : ℕ}
     (hbound : bound ≤ q) (hx : xGuess < bound) :
@@ -1700,8 +1696,7 @@ private lemma dyVrfGuessDesc_qDbdhiAtDesc_advantage_le (P : PairingGroupFamily) 
     · have hcf : (0 < B n && B n ≤ P.G₀.order d) = false := by
         rw [Bool.and_eq_false_iff]; simpa [decide_eq_false_iff_not] using not_and_or.mp hcond
       simp [hcf]
-  game_trans [qDbdhiAtDescUnifR P degree B A n d isReal]
-    using [h1, qDbdhiAtDesc_sampleExp_advantage_le P degree B A n d isReal]
+  game_trans using [h1, qDbdhiAtDesc_sampleExp_advantage_le P degree B A n d isReal]
 
 private noncomputable def dyVrfCoreUnifDesc (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (isReal : Bool) : Game :=
@@ -1902,11 +1897,8 @@ private lemma dyVrfInner_coreUnif_per_desc (P : PairingGroupFamily) (B : ℕ →
       2 / 2 ^ n + 2 * (B n : ℝ≥0) * (P.G₀.order d : ℝ≥0)⁻¹ := by
   unfold dyVrfCoreUnifDesc
   rw [← div_eq_mul_inv]
-  game_trans [(PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun δ₀ =>
-    (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s =>
-      dyVrfCoreGame P B A n d isReal δ₀ s] using
-    [dyVrfInner_core_advantage_le P B A n d isReal,
-      dyVrfCore_unif_advantage_le P B A n d isReal hpos]
+  game_trans using [dyVrfInner_core_advantage_le P B A n d isReal,
+    dyVrfCore_unif_advantage_le P B A n d isReal hpos]
 
 private lemma advantage_bind_le_add_mul_expected_inv_order (P : PairingGroupFamily)
     (setup : PMF P.G₀.Desc) (f g : P.G₀.Desc → Game) (a b : ℝ≥0)
@@ -1981,10 +1973,7 @@ private lemma dyVrfGuess_advantage_le (P : PairingGroupFamily) {B degree : ℕ �
   have hI := qDbdhiGame_eq_bind_qDbdhiAtDesc P degree B setup A n false
   simp only [↓reduceIte, Bool.false_eq_true] at hR hI
   rw [hR, hI]
-  game_trans
-    [((setup n).bind fun d => qDbdhiAtDesc P degree B A n d true),
-     ((setup n).bind fun d => qDbdhiAtDesc P degree B A n d false)]
-    using [hG true, le_rfl, hG false]
+  game_trans using [hG true, le_rfl, hG false]
 
 /-- Explicit single-parameter security bound reducing the distinguishing advantage between
 `dyVrfRealGame` and `dyVrfIdealGame` (no post-challenge oracle queries) to the `q`-DBDHI
@@ -2031,10 +2020,7 @@ theorem dyVrf_advantage_le (P : PairingGroupFamily) {B degree : ℕ → ℕ}
               (P.qDbdhiRandomGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n)) := by
       rw [dyVrfCoreUnif_advantage_le_scaled]
       exact mul_le_mul_of_nonneg_left (dyVrfGuess_advantage_le P setup A n hdeg) zero_le
-    game_trans
-      [((setup n).bind fun d => dyVrfCoreUnifDesc P B A n d true),
-       ((setup n).bind fun d => dyVrfCoreUnifDesc P B A n d false)]
-      using [hRle, hMid, hIle]
+    game_trans using [hRle, hMid, hIle]
 
 end Cslib.Crypto.DodisYampolskiyVRF
 

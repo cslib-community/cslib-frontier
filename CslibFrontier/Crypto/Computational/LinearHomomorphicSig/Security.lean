@@ -14,13 +14,11 @@ public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.UntilBad
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -31,6 +29,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -630,9 +629,6 @@ private theorem isPPTOn_lhsSimSample (tagDim idLen : ℕ → ℕ)
   have hExp : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat
       (fun p => P.G₀.sampleExp p.1 p.2) :=
     P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)
-  have hRep : IsPPTOn (encLHSSimCaller P) (encList encNat)
-      (fun c => OracleComp.replicate (tagDim c.secParam) (P.G₀.sampleExp c.secParam c.desc)) :=
-    IsPPTOn.replicate (P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)) (by realize_ppt)
   have hFid : IsPPTOn (encLHSSimCaller P) encBits
       (fun c => encBitString (idLen c.secParam) <$>
         ProbComp.uniform (BitString (idLen c.secParam))) :=
@@ -1233,10 +1229,8 @@ private theorem isPPTOn_lhsSimCaller (P : DecodablePairingGroupFamily) (dataDim 
           P.G₀.add (x.groupParameters, P.G₀.smul (x.groupParameters, a, v₀Word),
             P.G₀.smul (x.groupParameters, b, g₀Word))
         return ⟨x.secParam, x.groupParameters, u₀Word, u₁Word, v₀Word, aList, bList, gensEnc⟩) := by
-  have hRep : IsPPTOn (P.G₀.encCoCDHInput P.G₁) (encList encNat)
-      (fun x : P.G₀.CoCDHInput P.G₁ =>
-        OracleComp.replicate (dataDim x.secParam) (P.G₀.sampleExp x.secParam x.groupParameters)) :=
-    IsPPTOn.replicate (P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)) (by realize_ppt)
+  have : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat (fun p => P.G₀.sampleExp p.1 p.2) :=
+    P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)
   have := P.G₀.computableInPolyTime_add
   have := P.G₀.computableInPolyTime_smul
   have := P.G₀.computableInPolyTime_encode_generator
@@ -1283,9 +1277,8 @@ private theorem isPPTOn_lhsSimCallerRun (P : DecodablePairingGroupFamily)
     (isPPTOn_lhsSimOracle tagDim idLen hm hidLen P)
     (.const (⟨[], [], [], false⟩ : LHSSimState)) inv (fun _ _ h => by cases h)
     (computableInPolyTime_lhsSimRes tagDim idLen hm hidLen P c₀ k₀) hpres
-  have hRep : IsPPTOn (encLHSSimCaller P) (encList encNat)
-      (fun c => OracleComp.replicate (tagDim c.secParam) (P.G₀.sampleExp c.secParam c.desc)) :=
-    IsPPTOn.replicate (P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)) (by realize_ppt)
+  have : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat (fun p => P.G₀.sampleExp p.1 p.2) :=
+    P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)
   realize_ppt
 
 /-- **Uniform strict-PPT certificate for `lhsToCoCDHAdversary`**. -/
@@ -5898,30 +5891,11 @@ theorem CoCDH.lhsSecure (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P
     (hidNeg : Negligible fun n => (1 / 2 ^ idLen n : ℝ≥0)) :
     LHSSecure P setup dataDim tagDim idLen := by
   intro adversary hadv
-  have hdPoly := ComputableInPolyTime.polynomiallyBounded hd
-  have hmPoly := ComputableInPolyTime.polynomiallyBounded hm
-  obtain ⟨Q, hQPoly, hQ⟩ := exists_queryBound_lhsPK P setup dataDim adversary hadv hsetup hdPoly
-  have hredPPT := isPPT_lhsToCoCDHAdversary P hd hm hidLen hadv
-  have hco := hcoCDH _ hredPPT
-  have hnumPoly : PolynomiallyBounded fun n =>
-      1 + 5 * dataDim n + 2 * Q n * (2 + tagDim n) + 4 * tagDim n := by fun_prop
-  have herr1 : Negligible fun n =>
-      ((1 + 5 * dataDim n + 2 * Q n * (2 + tagDim n) + 4 * tagDim n : ℕ) : ℝ≥0) / 2 ^ n :=
-    hnumPoly.negligible_div_two_pow
-  have herr2 : Negligible fun n => 2 * ((Q n).choose 2 : ℝ≥0) / 2 ^ idLen n := by
-    have hmul := (hidNeg.mul_polynomiallyBounded hQPoly.choose_two).const_mul 2
-    refine negligible_of_le hmul fun n => ?_
-    exact le_of_eq (by ring)
-  have htot : Negligible fun n =>
-      2 * Game.succProbability (P.G₀.coCdhGame P.G₁ setup
-        (lhsToCoCDHAdversary P dataDim tagDim idLen adversary) n) +
-      ((1 + 5 * dataDim n + 2 * Q n * (2 + tagDim n) + 4 * tagDim n : ℕ) : ℝ≥0) / 2 ^ n +
-      2 * ((Q n).choose 2 : ℝ≥0) / 2 ^ idLen n :=
-    ((hco.const_mul 2).add herr1).add herr2
-  refine negligible_of_le htot fun n => ?_
-  have hle := succProbability_lhsUnforgeabilityGame_le P setup dataDim tagDim idLen adversary
-    n (Q n) (hQ n)
-  exact_mod_cast hle
+  obtain ⟨Q, hQPoly, hQ⟩ := exists_queryBound_lhsPK P setup dataDim adversary hadv hsetup
+    hd.polynomiallyBounded
+  have hco := hcoCDH _ (isPPT_lhsToCoCDHAdversary P hd hm hidLen hadv)
+  negligible using fun n =>
+    succProbability_lhsUnforgeabilityGame_le P setup dataDim tagDim idLen adversary n (Q n) (hQ n)
 
 /-- Step toward registering adaptive ROM unforgeability (`LHSSecure`) of the word-level BFKW09
 `NCS_1` scheme (`PKC 2009`, Section 4.1, Theorem 1; [BonehShoup2023]), with BFKW09 bibliography

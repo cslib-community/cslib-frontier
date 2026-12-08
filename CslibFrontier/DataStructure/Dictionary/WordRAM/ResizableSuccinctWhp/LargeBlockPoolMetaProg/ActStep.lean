@@ -16,6 +16,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Append
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.PopBack
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Active-Job Step Metadata Program for `BlockPoolState`
@@ -91,9 +92,7 @@ private theorem promotes_bkt4_hd_lt {w hd_b : ℕ} {L : BlockPoolLayout} (hval :
     hd_b + L.K < 2 ^ w := by
   have := hval.bounds_for_omega
   have := hval.hM
-  have : 7 ≤ 16 * L.M := by omega
-  have h7 : 7 * L.K ≤ 16 * L.M * L.K := Nat.mul_le_mul_right L.K this
-  omega
+  stride_omega
 
 private theorem realizesBounded_promoteCommitBkt4 :
     RealizesBounded .exact promoteCommitBkt4Prog
@@ -969,9 +968,7 @@ private theorem demoteStep_setup_facts {w b : ℕ} {L : BlockPoolLayout} {bp : B
     rw [BlockPoolState.actCur_of_val rfl, ite_eq_right hc0, ite_eq_right (hK ▸ hc_gt).not_ge, hK]
   have hlt_8MK : bp.blkMeta2 (bp.actBlk b) * L.K + (bp.actCode b - L.K - 1) < 8 * L.M * L.K := by
     have hKpos := hval.K_pos
-    have hmul := Nat.mul_le_mul_right L.K (Nat.succ_le_of_lt htb_8M)
-    rw [Nat.succ_mul] at hmul
-    omega
+    stride_omega
   exact ⟨hP_lt.trans hbf_lt, htb_8M, by omega, hK ▸ hr_lt, hK ▸ hhd_lt, hlt_8MK,
     demoteStep_unres_lt hK hns hcv hb_bp hc0, hP_tag, hcur_eq, hc_le'⟩
 

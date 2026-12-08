@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.Azuma
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -157,22 +158,12 @@ theorem DifferentiallyPrivate.tsum_toReal_mul_le
         _ = 1 := by simp [(M z).tsum_coe]
     have hne_top_y : (∑' r, M y r * g r) ≠ ⊤ :=
       ne_top_of_le_ne_top ENNReal.one_ne_top (hsum_le_one y)
-    have hrhs_ne_top : ENNReal.ofReal (Real.exp ε) * (∑' r, M y r * g r) + δ ≠ ⊤ :=
-      ENNReal.add_ne_top.mpr ⟨ENNReal.mul_ne_top ENNReal.ofReal_ne_top hne_top_y, hδ⟩
-    have hreal := ENNReal.toReal_mono hrhs_ne_top hdp
-    rw [ENNReal.toReal_add (ENNReal.mul_ne_top ENNReal.ofReal_ne_top hne_top_y) hδ,
-      ENNReal.toReal_mul, ENNReal.toReal_ofReal (Real.exp_pos ε).le] at hreal
-    have htoReal (z : D) :
-        (∑' r, M z r * g r).toReal = (∑' r, (M z r).toReal * f r) / B := by
-      rw [ENNReal.tsum_toReal_eq (fun r => ENNReal.mul_ne_top ((M z).apply_ne_top r)
-        ENNReal.ofReal_ne_top)]
-      rw [← tsum_div_const]
-      refine tsum_congr fun r => ?_
-      rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal (div_nonneg (hf0 r) hB_pos.le),
-        mul_div_assoc]
-    rw [htoReal x, htoReal y] at hreal
-    have hmul := mul_le_mul_of_nonneg_right hreal hB_pos.le
-    rw [div_mul_cancel₀ _ hB_pos.ne', add_mul, mul_assoc, div_mul_cancel₀ _ hB_pos.ne'] at hmul
+    have hg_toReal (r : R) : (g r).toReal = f r / B :=
+      ENNReal.toReal_ofReal (div_nonneg (hf0 r) hB_pos.le)
+    ennreal_to_real at hdp
+    simp only [hg_toReal, ← mul_div_assoc, tsum_div_const] at hdp
+    have hmul := mul_le_mul_of_nonneg_right hdp hB_pos.le
+    rw [div_mul_cancel₀ _ hB_pos.ne', add_mul, div_mul_cancel₀ _ hB_pos.ne'] at hmul
     exact hmul
 
 /-- Signed bounded real expectation shift under `(ε, δ)`-differential privacy for symmetric
@@ -381,14 +372,8 @@ private theorem fingerprintingColPMF_snoc_sum (m : ℕ) (u : BitString m) :
     fingerprintingColPMF (m + 1) (Fin.snoc (α := fun _ => Bool) u false) +
         fingerprintingColPMF (m + 1) (Fin.snoc (α := fun _ => Bool) u true) =
       fingerprintingColPMF m u := by
-  have hne_f : fingerprintingColPMF (m + 1) (Fin.snoc (α := fun _ => Bool) u false) ≠ ⊤ :=
-    (fingerprintingColPMF (m + 1)).apply_ne_top _
-  have hne_t : fingerprintingColPMF (m + 1) (Fin.snoc (α := fun _ => Bool) u true) ≠ ⊤ :=
-    (fingerprintingColPMF (m + 1)).apply_ne_top _
-  have hne_u : fingerprintingColPMF m u ≠ ⊤ := (fingerprintingColPMF m).apply_ne_top u
-  rw [← ENNReal.toReal_eq_toReal_iff' (ENNReal.add_ne_top.mpr ⟨hne_f, hne_t⟩) hne_u,
-    ENNReal.toReal_add hne_f hne_t, fingerprintingColPMF_snoc_toReal_false,
-    fingerprintingColPMF_snoc_toReal_true]
+  ennreal_to_real
+  rw [fingerprintingColPMF_snoc_toReal_false, fingerprintingColPMF_snoc_toReal_true]
   have h2 : (m : ℝ) + 2 ≠ 0 := by positivity
   field_simp [h2]
   ring

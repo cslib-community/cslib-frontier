@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.Linking
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Relating two machines through a state kernel
@@ -65,13 +66,8 @@ private theorem handler_kernel (M₁ M₂ : Machine OracleSpec.empty E) (Inv : M
       ∀ y ∈ (closeEval ((M₂.handler q).run s)).support, Inv y.2 := by
   rcases q with k | e
   · refine ⟨?_, fun y hy => ?_⟩
-    · refine (congrArg (PMF.bind (μ s))
-        (funext fun s₁ => closeEval_handler_coin M₁ k s₁)).trans ?_
-      rw [closeEval_handler_coin, PMF.bind_bind]
-      refine (PMF.bind_comm _ _ _).trans ?_
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun a _ => ?_
-      rw [PMF.pure_bind]
-      rfl
+    · simp only [closeEval_handler_coin M₁, closeEval_handler_coin M₂, pmf_norm]
+      pmf_swap
     · rw [closeEval_handler_coin] at hy
       obtain ⟨a, -, ha⟩ := (PMF.mem_support_bind_iff _ _ _).mp hy
       rw [(PMF.mem_support_pure_iff _ _).mp ha]

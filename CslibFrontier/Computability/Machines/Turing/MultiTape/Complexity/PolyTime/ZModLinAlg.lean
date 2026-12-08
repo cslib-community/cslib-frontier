@@ -14,6 +14,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import Mathlib.LinearAlgebra.Span.Basic
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Zip
@@ -675,8 +677,7 @@ theorem IsPivotBasis.enc_length_le {p N : ℕ} {B : PivotBasis} (hB : IsPivotBas
       have h1 := length_encList_le encNat pr.row (b := (encNat p).length) (fun x hx => by
         simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size (hlt x hx).le)
       simpa [hlen] using h1
-    simp only [encPivotRow_apply, length_encProd, encUnary_apply, List.length_replicate]
-    omega
+    enc_len [encPivotRow_apply]
   exact (length_encList_le encPivotRow B helem).trans
     (Nat.mul_le_mul_right _ hB.length_le)
 
@@ -853,7 +854,7 @@ theorem computableInPolyTime_reduceVec :
     (computableInPolyTime_modVec.comp ((fst _ _).fst'.prod (snd _ _)))
     hstep
     (B := fun x => (encPivotBasisVec x).length * (2 * (encPivotBasisVec x).length + 1))
-    (PolyBounded.self.mul (((PolyBounded.const 2).mul .self).add (.const 1))) ?_
+    (by growth_poly) ?_
   intro x i _
   rcases x with ⟨⟨p, B⟩, v⟩
   set cur := ((B.take i).foldl (fun c pr => subScaledMod p (c.getD pr.index 0) c pr.row)
@@ -1020,14 +1021,11 @@ theorem enc_length_insertBasis_le (p : ℕ) (B : PivotBasis) (v : List ℕ) :
       (length_encList_le encNat row hrow_elem).trans (Nat.mul_le_mul_right _ hrow_len)
     have hpair_enc : (encPivotRow ⟨piv, row⟩).length ≤
         2 * v.length + 1 + v.length * (2 * (encNat p).length + 1) := by
-      simp only [encPivotRow_apply, length_encProd, encUnary_apply, List.length_replicate]
-      omega
+      enc_len [encPivotRow_apply]
     change (encList encPivotRow (B ++ [⟨piv, row⟩])).length ≤
       (encList encPivotRow B).length +
         (2 * (2 * v.length + 1 + v.length * (2 * (encNat p).length + 1)) + 1)
-    simp only [encList_append, List.length_append, encList_cons, encList_nil,
-      List.append_nil, length_delimit]
-    omega
+    enc_len [encList_append, List.append_nil]
 
 /-- Inserting a list of candidate vectors sequentially into a pivot basis is polynomial-time. -/
 @[fun_prop]
@@ -1044,9 +1042,7 @@ theorem computableInPolyTime_vecListInsert :
     computableInPolyTime_insertBasis
     (growth := fun x => 2 * (2 * (encIn x).length + 1 +
       (encIn x).length * (2 * (encIn x).length + 1)) + 1)
-    (((PolyBounded.const 2).mul
-      ((((PolyBounded.const 2).mul .self).add (.const 1)).add
-        (PolyBounded.self.mul (((PolyBounded.const 2).mul .self).add (.const 1))))).add (.const 1))
+    (by growth_poly)
     ?_
   intro x B v hv
   rcases x with ⟨⟨p, B₀⟩, vs⟩

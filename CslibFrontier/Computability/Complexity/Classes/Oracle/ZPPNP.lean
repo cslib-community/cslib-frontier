@@ -35,6 +35,7 @@ import CslibFrontier.Foundations.Combinatorics.MajorityVote
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -471,8 +472,7 @@ theorem BPP_subset_RPWithOracle_image_SAT (enc : α ↪ List Bool) :
     refine ⟨SipserLautemann.seedPoly p, W, hW, fun x => ?_⟩
     have hle : (SipserLautemann.seedPoly p).eval (enc x.1).length ≤
         (SipserLautemann.seedPoly p).eval (encProd enc encBits x).length :=
-      Polynomial.monotone_eval (SipserLautemann.seedPoly p)
-        (by simp only [length_encProd]; omega)
+      Polynomial.monotone_eval (SipserLautemann.seedPoly p) (by enc_len)
     have htake := (List.exists_length_eq_take_iff
       (P := fun w => SipserLautemann.verifier enc p V (x.1, x.2 ++ w) = false) hle).symm
     exact htake.trans (exists_congr fun w => and_congr_right fun _ => by
@@ -901,12 +901,10 @@ private theorem computableInPolyTime_zppSimVerifier {k m : ℕ} (enc : α ↪ Li
     hstep hB fun x i hi => by
       have hsb := spaceBound_iterate_zppSimStep machine Tpoly pO VO
         ((enc x.1).length, x.2.drop (p.eval (enc x.1).length)) (inputWord x) i
-      have hlen_le : (enc x.1).length ≤ (encProd enc encBits x).length := by
-        simp only [length_encProd]; omega
+      have hlen_le : (enc x.1).length ≤ (encProd enc encBits x).length := by enc_len
       have hword_le : (inputWord x).length ≤
           2 * (enc x.1).length + 1 + p.eval (enc x.1).length := by
-        simp only [inputWord, length_encProd, encBits_apply, List.length_take]
-        exact Nat.add_le_add_left (Nat.min_le_left _ _) _
+        enc_len [inputWord, List.length_take]
       have hp_le : p.eval (enc x.1).length ≤ p.eval (encProd enc encBits x).length :=
         Polynomial.monotone_eval p hlen_le
       have hT_le : Tpoly.eval (enc x.1).length ≤ Tpoly.eval (encProd enc encBits x).length :=
@@ -919,14 +917,9 @@ private theorem computableInPolyTime_zppSimVerifier {k m : ℕ} (enc : α ↪ Li
               ((zppSimStep machine Tpoly pO VO
                   ((enc x.1).length, x.2.drop (p.eval (enc x.1).length)))^[i]
                 (FiniteConfig.init machine.initial (inputWord x), true))).length
-          = 2 * (encFiniteConfig
-              (((zppSimStep machine Tpoly pO VO
-                  ((enc x.1).length, x.2.drop (p.eval (enc x.1).length)))^[i]
-                (FiniteConfig.init machine.initial (inputWord x), true)).1)).length + 2 := by
-            simp only [length_encProd, encBool_apply, List.length_singleton]
-        _ ≤ 2 * (cf * (2 * (encProd enc encBits x).length + 1 +
+          ≤ 2 * (cf * (2 * (encProd enc encBits x).length + 1 +
               p.eval (encProd enc encBits x).length +
-              Tpoly.eval (encProd enc encBits x).length + 2)) + 2 := by omega
+              Tpoly.eval (encProd enc encBits x).length + 2)) + 2 := by enc_len at hmul ⊢
         _ = Bpoly.eval (encProd enc encBits x).length := by
             simp only [Bpoly, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_C,
               Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]

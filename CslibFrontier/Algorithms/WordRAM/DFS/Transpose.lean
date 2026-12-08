@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.CSR
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Word-RAM CSR graph transposition (`O(N + M)`)
@@ -141,52 +141,46 @@ private theorem forEachArcInner_spec {N w : ℕ} (adj : Fin N → List (Fin N))
     exact ⟨x, ExecWithin.loop_exit hend, hinv, fun _ _ => rfl, fun _ _ => rfl⟩
   | v :: es, k, rev, x, hk, hget, hroom_all, hinv, hcsr, hc1, hfwd, hconst, huR, hj, hof => by
     simp only [List.length_cons] at hk
+    have hlt : (Cond.lt jReg oldFinReg).Holds x := by
+      change x.regs jReg < x.regs oldFinReg; omega
     have hk_lt : k < (adj u).length := by omega
     have hv_eq : (adj u)[k] = v := by
       simpa only [Nat.add_zero, List.getElem_cons_zero] using hget 0 (Nat.zero_lt_succ _)
     have hmem_e : x.mem (kEdgeAddr wb N + (csrOffset adj u.val + k)) = v.val := by
       rw [← Nat.add_assoc, hcsr.2 u k hk_lt, hv_eq]
     have hj_lt_M := csrOffset_add_lt adj u hk_lt
-    have hf_eaddr : Fits w (kEdgeAddr wb N + (csrOffset adj u.val + k)) :=
-      hfit.of_le (by simp only [kEdgeAddr, kTopAddr]; omega)
-    have hf_j1 : Fits w (csrOffset adj u.val + k + 1) :=
-      hfit.of_le (by simp only [kTopAddr]; omega)
+    have htop_le : kEdgeAddr wb N + Mc ≤ kTopAddr wb N Mc + Mc + 4 := by
+      simp only [kEdgeAddr, kTopAddr]; omega
     have hroom_v : (rev v).length + 1 ≤ bound v := by
       simpa using (length_foldl_rev_le u es (Function.update rev v (u :: rev v)) v).trans
         (hroom_all v)
-    let st_v := (x.set addr (kEdgeAddr wb N + (csrOffset adj u.val + k))).set vReg v.val
-    have hp1 : ExecWithin w (ram[ addr ← fwdEdgeReg + jReg; vReg ← *addr ]) x st_v 2 := by
-      wram_exec [hfwd, hj, hmem_e]
-    obtain ⟨y₁, hy₁_ex, hy₁_inv, hy₁_out, hy₁_fr⟩ :=
-      hstep u v rev st_v hroom_v hinv (by wram_simp [st_v, hc1]) (by wram_simp [st_v, huR])
-        (by wram_simp [st_v]) (hconst_regs _ _ (fun r hr => by wram_simp [st_v]) hconst)
+    refine WP.exists_execWithin (WP.loop_iter hlt ?_)
+    wram_exec * [forEachArcInner]
+    wram_call (hstep u v rev _ hroom_v hinv (by wram_simp [hc1]) (by wram_simp [huR])
+      (by wram_simp) (hconst_regs _ _ (fun r hr => by wram_simp) hconst))
+      with y₁ ⟨hy₁_inv, hy₁_out, hy₁_fr⟩
     have hy₁_lt : ∀ r : Fin 28, r.val < 24 → y₁.regs r = x.regs r := fun r hr => by
       rw [hy₁_fr r (Fin.ne_of_val_ne (by change r.val ≠ 27; omega))
         (Fin.ne_of_val_ne (by change r.val ≠ 26; omega))]
-      wram_simp [st_v]
+      wram_simp
     have hy₁_j : y₁.regs jReg = csrOffset adj u.val + k :=
-      (hy₁_fr jReg (by decide) (by decide)).trans (by wram_simp [st_v, hj])
-    let x₂ := y₁.set jReg (csrOffset adj u.val + k + 1)
-    have hp2 : ExecWithin w (ram[ jReg ← jReg + cOne ]) y₁ x₂ 1 := by
-      wram_exec [hy₁_j, hy₁_lt cOne (by decide), hc1, hf_j1]
-    have hx₂_lt : ∀ r : Fin 28, r.val < 24 → x₂.regs r = x.regs r := fun r hr => by
-      rw [← hy₁_lt r hr]; wram_simp [x₂]
-    obtain ⟨y, hy_ex, hy_inv, hy_out, hy_fr⟩ :=
-      forEachArcInner_spec adj wb Mc hmc hfit fwdEdgeReg uIdxReg stepBody stepTime bound Inv
-        MemWrite ConstRegs hu_lo hu_hi hfwd_hi hfwd_ne hdisj hconst_regs hstep u es (k + 1)
-        (Function.update rev v (u :: rev v)) x₂ (by omega)
-        (fun q hq => by
-          simpa [Nat.add_assoc, Nat.add_comm 1 q] using hget (q + 1) (Nat.succ_lt_succ hq))
-        (fun z => by simpa [List.foldl_cons] using hroom_all z)
-        hy₁_inv (hcsr.of_unwritten hdisj hy₁_out) ((hx₂_lt cOne (by decide)).trans hc1)
-        ((hx₂_lt _ hfwd_hi).trans hfwd)
-        (hconst_regs _ _ (fun r hr => (hx₂_lt r (by omega)).symm) hconst)
-        ((hx₂_lt _ hu_hi).trans huR) (by wram_simp [x₂]; omega)
-        ((hx₂_lt oldFinReg (by decide)).trans hof)
-    have hlt : (Cond.lt jReg oldFinReg).Holds x := by
-      change x.regs jReg < x.regs oldFinReg; omega
-    refine ⟨y, ((hp1.seq (hy₁_ex.seq hp2)).loop_iter hlt hy_ex).mono ?_, hy_inv,
-      fun a ha => (hy_out a ha).trans (hy₁_out a ha), fun r hr => (hy_fr r hr).trans (hx₂_lt r hr)⟩
+      (hy₁_fr jReg (by decide) (by decide)).trans (by wram_simp [hj])
+    have hy₁_1 : y₁.regs cOne = 1 := (hy₁_lt cOne (by decide)).trans hc1
+    wram_exec *
+    wram_call (forEachArcInner_spec adj wb Mc hmc hfit fwdEdgeReg uIdxReg stepBody stepTime bound
+      Inv MemWrite ConstRegs hu_lo hu_hi hfwd_hi hfwd_ne hdisj hconst_regs hstep u es (k + 1)
+      (Function.update rev v (u :: rev v)) _ (by omega)
+      (fun q hq => by
+        simpa [Nat.add_assoc, Nat.add_comm 1 q] using hget (q + 1) (Nat.succ_lt_succ hq))
+      (fun z => by simpa [List.foldl_cons] using hroom_all z)
+      hy₁_inv (hcsr.of_unwritten hdisj hy₁_out) (by wram_simp [hy₁_1])
+      (by wram_simp [hy₁_lt _ hfwd_hi, hfwd])
+      (hconst_regs _ _ (fun r hr => by wram_simp [hy₁_lt r (by omega)]) hconst)
+      (by wram_simp [hy₁_lt _ hu_hi, huR]) (by wram_simp; omega)
+      (by wram_simp [hy₁_lt oldFinReg (by decide), hof]))
+      with y ⟨hy_inv, hy_out, hy_fr⟩
+    refine ⟨?_, hy_inv, fun a ha => (hy_out a ha).trans (hy₁_out a ha),
+      fun r hr => (hy_fr r hr).trans (by wram_simp [hy₁_lt r hr])⟩
     simp only [List.length_cons, Nat.mul_add, Nat.mul_one]
     omega
 
@@ -234,6 +228,8 @@ private theorem forEachArc_spec {N w : ℕ} (adj : Fin N → List (Fin N))
   | u :: us, idx, rev, x, hidx, hus, hroom_all, hinv, hcsr, hc1, hNv, hoff, hfwd, hconst,
       huIdx => by
     simp only [List.length_cons] at hidx
+    have hlt : (Cond.lt uIdxReg nVerts).Holds x := by
+      change x.regs uIdxReg < x.regs nVerts; omega
     have hu_val : u.val = idx := by
       simpa only [List.getElem_cons_zero, Nat.add_zero] using hus 0 (Nat.zero_lt_succ _)
     have hoff_u : x.mem (kOffAddr wb + idx) = csrOffset adj u.val := by
@@ -241,51 +237,36 @@ private theorem forEachArc_spec {N w : ℕ} (adj : Fin N → List (Fin N))
     have hoff_u1 : x.mem (kOffAddr wb + idx + 1) = csrOffset adj u.val + (adj u).length := by
       simpa [← hu_val, Nat.add_assoc, csrOffset_succ adj u.isLt] using
         hcsr.1 (u.val + 1) (by omega)
-    have hf_oa1 : Fits w (kOffAddr wb + idx + 1) :=
-      hfit.of_le (by simp only [kOffAddr, kTopAddr]; omega)
-    have hf_i1 : Fits w (idx + 1) := hfit.of_le (by simp only [kTopAddr]; omega)
-    let x₁ := (((x.set addr (kOffAddr wb + idx)).set jReg (csrOffset adj u.val)).set
-      addr (kOffAddr wb + idx + 1)).set oldFinReg (csrOffset adj u.val + (adj u).length)
-    have hp1 : ExecWithin w
-        (ram[ addr ← offB + uIdxReg; jReg ← *addr; addr ← addr + cOne; oldFinReg ← *addr ])
-        x x₁ 4 := by
-      wram_exec [hoff, huIdx, hoff_u, hoff_u1, hc1]
-    have hx₁_fr : ∀ r : Fin 28, r.val < 18 → x₁.regs r = x.regs r := fun r hr => by
-      wram_simp [x₁]
+    have htop_le : kOffAddr wb + N + 1 ≤ kTopAddr wb N Mc + Mc + 4 := by
+      simp only [kOffAddr, kTopAddr]; omega
     have hroom_u : ∀ z : Fin N,
         ((adj u).foldl (fun r v => Function.update r v (u :: r v)) rev z).length ≤ bound z :=
       fun z => (length_foldl_vs_rev_le adj us _ z).trans
         (by simpa [List.foldl_cons] using hroom_all z)
-    obtain ⟨y₁, hy₁_ex, hy₁_inv, hy₁_out, hy₁_fr⟩ :=
-      forEachArcInner_spec adj wb Mc hmc hfit fwdEdgeReg uIdxReg stepBody stepTime bound Inv
-        MemWrite ConstRegs hu_lo hu_hi hfwd_hi hfwd_ne hdisj hconst_regs hstep u (adj u) 0 rev x₁
-        (by simp) (fun q _ => by simp) hroom_u hinv hcsr (by wram_simp [x₁, hc1])
-        (by wram_simp [x₁, hfwd]) (hconst_regs _ _ (fun r hr => (hx₁_fr r hr).symm) hconst)
-        (by wram_simp [x₁, huIdx, hu_val]) (by wram_simp [x₁]) (by wram_simp [x₁])
-    have hy₁_u : y₁.regs uIdxReg = idx := (hy₁_fr _ hu_hi).trans (by wram_simp [x₁, huIdx])
-    have hy₁_1 : y₁.regs cOne = 1 := (hy₁_fr cOne (by decide)).trans (by wram_simp [x₁, hc1])
-    let x₂ := y₁.set uIdxReg (idx + 1)
-    have hp2 : ExecWithin w (ram[ uIdxReg ← uIdxReg + cOne ]) y₁ x₂ 1 := by
-      wram_exec [hy₁_u, hy₁_1, hf_i1]
-    have hx₂_fr0 : ∀ r : Fin 28, r.val < 18 → x₂.regs r = x.regs r := fun r hr => by
-      rw [← hx₁_fr r hr, ← hy₁_fr r (by omega)]; wram_simp [x₂]
-    obtain ⟨y, hy_ex, hy_inv, hy_out, hy_fr⟩ :=
-      forEachArc_spec adj wb Mc hmc hfit fwdEdgeReg uIdxReg stepBody stepTime bound Inv MemWrite
-        ConstRegs hu_lo hu_hi hu_ne_of hfwd_hi hfwd_ne_of hfwd_ne hdisj hconst_regs hstep
-        us (idx + 1) ((adj u).foldl (fun r v => Function.update r v (u :: r v)) rev) x₂ (by omega)
-        (fun q hq => by
-          simpa [Nat.add_assoc, Nat.add_comm 1 q] using hus (q + 1) (Nat.succ_lt_succ hq))
-        (fun z => by simpa [List.foldl_cons] using hroom_all z)
-        hy₁_inv (hcsr.of_unwritten hdisj hy₁_out) ((hx₂_fr0 cOne (by decide)).trans hc1)
-        ((hx₂_fr0 nVerts (by decide)).trans hNv) ((hx₂_fr0 offB (by decide)).trans hoff)
-        (by rw [show x₂.regs fwdEdgeReg = y₁.regs fwdEdgeReg by wram_simp [x₂],
-          hy₁_fr _ hfwd_hi]; wram_simp [x₁, hfwd])
-        (hconst_regs _ _ (fun r hr => (hx₂_fr0 r hr).symm) hconst) (by wram_simp [x₂])
-    have hlt : (Cond.lt uIdxReg nVerts).Holds x := by
-      change x.regs uIdxReg < x.regs nVerts; omega
-    refine ⟨y, ((hp1.seq (hy₁_ex.seq hp2)).loop_iter hlt hy_ex).mono ?_, hy_inv,
-      fun a ha => (hy_out a ha).trans (hy₁_out a ha),
-      fun r hr => (hy_fr r hr).trans (hx₂_fr0 r hr)⟩
+    refine WP.exists_execWithin (WP.loop_iter hlt ?_)
+    wram_exec * [forEachArc]
+    wram_call (forEachArcInner_spec adj wb Mc hmc hfit fwdEdgeReg uIdxReg stepBody stepTime bound
+      Inv MemWrite ConstRegs hu_lo hu_hi hfwd_hi hfwd_ne hdisj hconst_regs hstep u (adj u) 0 rev _
+      (by simp) (fun q _ => by simp) hroom_u hinv hcsr (by wram_simp [hc1])
+      (by wram_simp [hfwd]) (hconst_regs _ _ (fun r hr => by wram_simp) hconst)
+      (by wram_simp [huIdx, hu_val]) (by wram_simp) (by wram_simp))
+      with y₁ ⟨hy₁_inv, hy₁_out, hy₁_fr⟩
+    have hy₁_u : y₁.regs uIdxReg = idx := (hy₁_fr _ hu_hi).trans (by wram_simp [huIdx])
+    have hy₁_1 : y₁.regs cOne = 1 := (hy₁_fr cOne (by decide)).trans (by wram_simp [hc1])
+    wram_exec *
+    wram_call (forEachArc_spec adj wb Mc hmc hfit fwdEdgeReg uIdxReg stepBody stepTime bound Inv
+      MemWrite ConstRegs hu_lo hu_hi hu_ne_of hfwd_hi hfwd_ne_of hfwd_ne hdisj hconst_regs hstep
+      us (idx + 1) ((adj u).foldl (fun r v => Function.update r v (u :: r v)) rev) _ (by omega)
+      (fun q hq => by
+        simpa [Nat.add_assoc, Nat.add_comm 1 q] using hus (q + 1) (Nat.succ_lt_succ hq))
+      (fun z => by simpa [List.foldl_cons] using hroom_all z)
+      hy₁_inv (hcsr.of_unwritten hdisj hy₁_out) (by wram_simp [hy₁_1])
+      (by wram_simp [hy₁_fr nVerts (by decide), hNv]) (by wram_simp [hy₁_fr offB (by decide), hoff])
+      (by wram_simp [hy₁_fr _ hfwd_hi, hfwd])
+      (hconst_regs _ _ (fun r hr => by wram_simp [hy₁_fr r (by omega)]) hconst) (by wram_simp))
+      with y ⟨hy_inv, hy_out, hy_fr⟩
+    refine ⟨?_, hy_inv, fun a ha => (hy_out a ha).trans (hy₁_out a ha),
+      fun r hr => (hy_fr r hr).trans (by wram_simp [hy₁_fr r (by omega)])⟩
     simp only [List.length_cons, outDegreeSum, List.map_cons, List.sum_cons,
       Nat.mul_add, Nat.mul_one]
     omega
@@ -310,24 +291,23 @@ theorem transposeCSRCode_spec {N w : ℕ} (adj : Fin N → List (Fin N))
       (∀ r : Fin 28, r.val < 18 → r ≠ offB → r ≠ edgeB → y.regs r = x.regs r) := by
   set revAdj := transposeAdj adj (List.finRange N)
   have hmc_rev : csrOffset revAdj N ≤ Mc := csrOffset_transposeAdj_eq adj ▸ hmc
-  have hfit_ps : Fits w (kCurAddr wb N Mc + N + Mc + 2) :=
-    hfit.of_le (by simp only [kCurAddr, kTopAddr]; omega)
-  obtain ⟨x₁, hx₁_ex, hx₁_zero, hx₁_out, hx₁_fr⟩ :=
-    zeroBlockCode_spec curB (by decide) (kCurAddr wb N Mc) N (hfit_ps.of_le (by omega)) hc0 hc1
-      hcur hNv
+  have hfit_ps : Fits w (kCurAddr wb N Mc + N + Mc + 2) := by
+    have : kCurAddr wb N Mc + N + Mc + 2 ≤ kTopAddr wb N Mc + Mc + 4 := by
+      simp only [kCurAddr, kTopAddr]; omega
+    fits
+  have hroom_rev : ∀ z : Fin N, (revAdj z).length ≤ Mc := fun z =>
+    (Nat.le_add_left _ _).trans
+      ((csrOffset_succ revAdj z.isLt ▸ csrOffset_mono revAdj z.isLt).trans hmc_rev)
+  refine WP.exists_execWithin ?_
+  unfold transposeCSRCode
+  wram_call (zeroBlockCode_spec curB (by decide) (kCurAddr wb N Mc) N (by fits) hc0 hc1 hcur hNv)
+    with x₁ ⟨hx₁_zero, hx₁_out, hx₁_fr⟩
   have hx₁_csr : CSRAt adj (kOffAddr wb) (kEdgeAddr wb N) x₁.mem :=
     hcsr.of_eqOn
       (fun _ _ => hx₁_out _ (by dsimp only [kOffAddr, kCurAddr]; omega))
       (fun _ _ => hx₁_out _ (by dsimp only [kEdgeAddr, kCurAddr]; omega))
-  let x₂ := x₁.set iReg 0
-  have hp1 : ExecWithin (B := .standard) w (ram[ iReg ← cZero ]) x₁ x₂ 1 := by
-    wram_exec [hx₁_fr cZero (by decide), hc0]
-  have hroom_rev : ∀ z : Fin N, (revAdj z).length ≤ Mc := fun z =>
-    (Nat.le_add_left _ _).trans
-      ((csrOffset_succ revAdj z.isLt ▸ csrOffset_mono revAdj z.isLt).trans hmc_rev)
-  have hf_cur : Fits w (kCurAddr wb N Mc + N + Mc + 1) := hfit_ps.of_le (by omega)
-  obtain ⟨x₃, hx₃_ex, hx₃_deg, hx₃_out, hx₃_fr⟩ :=
-    forEachArc_spec adj wb Mc hmc hfit edgeB iReg incCurCode 4 (fun _ => Mc)
+  wram_exec * [hx₁_fr cZero (by decide), hc0]
+  wram_call (forEachArc_spec adj wb Mc hmc hfit edgeB iReg incCurCode 4 (fun _ => Mc)
       (fun rev mem => ∀ z : Fin N, mem (kCurAddr wb N Mc + z.val) = (rev z).length)
       (fun a => kCurAddr wb N Mc ≤ a ∧ a < kCurAddr wb N Mc + N)
       (fun d => d.regs curB = kCurAddr wb N Mc)
@@ -336,43 +316,36 @@ theorem transposeCSRCode_spec {N w : ℕ} (adj : Fin N → List (Fin N))
       (fun d₁ d₂ hd h => by rw [← hd curB (by decide)]; exact h)
       (fun u v rev s hroom hinv hc1' _ hv hcur' => by
         obtain ⟨y, hy_ex, hy_deg, hy_out, hy_fr⟩ :=
-          incCurCode_spec (kCurAddr wb N Mc) Mc hf_cur (fun z => (rev z).length) v hroom
+          incCurCode_spec (w := w) (kCurAddr wb N Mc) Mc (by fits) (fun z => (rev z).length) v hroom
             hc1' hcur' hv hinv
         refine ⟨y, hy_ex, fun z => ?_, hy_out, hy_fr⟩
         by_cases hz : z = v <;> simp [hy_deg, hz])
-      (List.finRange N) 0 (fun _ => []) x₂ (by simp) (fun q _ => by simp)
+      (List.finRange N) 0 (fun _ => []) _ (by simp) (fun q _ => by simp)
       (fun z => hroom_rev z) (fun z => hx₁_zero z.val z.isLt)
-      hx₁_csr (by wram_simp [x₂, hx₁_fr, hc1]) (by wram_simp [x₂, hx₁_fr, hNv])
-      (by wram_simp [x₂, hx₁_fr, hoff]) (by wram_simp [x₂, hx₁_fr, hedge])
-      (by wram_simp [x₂, hx₁_fr, hcur]) (by wram_simp [x₂])
+      hx₁_csr (by wram_simp [hx₁_fr, hc1]) (by wram_simp [hx₁_fr, hNv])
+      (by wram_simp [hx₁_fr, hoff]) (by wram_simp [hx₁_fr, hedge])
+      (by wram_simp [hx₁_fr, hcur]) (by wram_simp))
+    with x₃ ⟨hx₃_deg, hx₃_out, hx₃_fr⟩
   have hx₃_fr0 : ∀ r : Fin 28, r.val < 18 → x₃.regs r = x.regs r := fun r hr =>
-    (hx₃_fr r hr).trans (by wram_simp [x₂, hx₁_fr r hr])
-  let x₄ := (x₃.set compIdxReg (kOffAddr wb)).set offB (kRevOffAddr wb N Mc)
-  have hp2 : ExecWithin (B := .standard) w (ram[ compIdxReg ← offB; offB ← revOffB ]) x₃ x₄ 2 := by
-    wram_exec [hx₃_fr0, hoff, hroff]
-  obtain ⟨x₅, hx₅_ex, hx₅_roff, hx₅_cur, hx₅_out, hx₅_fr⟩ :=
-    prefixSumCode_spec revAdj (kCurAddr wb N Mc) (kRevOffAddr wb N Mc) Mc
-      (by simp only [kRevOffAddr, kCurAddr]; omega) hmc_rev hfit_ps (x := x₄)
-      (by wram_simp [x₄, hx₃_fr0, hc0]) (by wram_simp [x₄, hx₃_fr0, hc1])
-      (by wram_simp [x₄, hx₃_fr0, hcur]) (by wram_simp [x₄])
-      (by wram_simp [x₄, hx₃_fr0, hNv]) hx₃_deg
-  have hx₅_comp : x₅.regs compIdxReg = kOffAddr wb :=
-    (hx₅_ex.regs_eq (preserves_prefixSumCode compIdxReg (by decide))).trans (by wram_simp [x₄])
+    (hx₃_fr r hr).trans (by wram_simp [hx₁_fr r hr])
+  wram_exec * [hx₃_fr0, hoff, hroff]
+  wram_call (prefixSumCode_spec revAdj (kCurAddr wb N Mc) (kRevOffAddr wb N Mc) Mc
+      (by simp only [kRevOffAddr, kCurAddr]; omega) hmc_rev hfit_ps ..)
+    [hx₃_fr0, hc0, hc1, hcur, hNv, hx₃_deg]
+    with x₅ ⟨hx₅_roff, hx₅_cur, hx₅_out, hx₅_fr⟩
+  have hx₅_comp : x₅.regs compIdxReg = kOffAddr wb := by
+    have := preserves_prefixSumCode compIdxReg (by decide); regs_frame
   have hx₅_fr0 : ∀ r : Fin 28, r.val < 18 → r ≠ offB → x₅.regs r = x.regs r := fun r hr hno =>
-    (hx₅_fr r hr).trans (by wram_simp [x₄, hx₃_fr0 r hr])
-  let x₆ := (((x₅.set offB (kOffAddr wb)).set finCnt (kEdgeAddr wb N)).set
-    edgeB (kRevEdgeAddr wb N Mc)).set uReg 0
-  have hp3 : ExecWithin (B := .standard) w
-      (ram[ offB ← compIdxReg; finCnt ← edgeB; edgeB ← revEdgeB; uReg ← cZero ]) x₅ x₆ 4 := by
-    wram_exec [hx₅_comp, hx₅_fr0, hedge, hredge, hc0]
+    (hx₅_fr r hr).trans (by wram_simp [hx₃_fr0 r hr])
+  wram_exec * [hx₅_fr0, hedge, hredge, hc0]
   have hx₅_csr : CSRAt adj (kOffAddr wb) (kEdgeAddr wb N) x₅.mem :=
     hx₁_csr.of_eqOn
       (fun _ _ => (hx₅_out _ (by dsimp only [kOffAddr, kRevOffAddr, kCurAddr]; omega)).trans
         (hx₃_out _ (by dsimp only [kOffAddr, kCurAddr]; omega)))
       (fun _ _ => (hx₅_out _ (by dsimp only [kEdgeAddr, kRevOffAddr, kCurAddr]; omega)).trans
         (hx₃_out _ (by dsimp only [kEdgeAddr, kCurAddr]; omega)))
-  obtain ⟨x₇, hx₇_ex, hx₇_pcsr, hx₇_out, hx₇_fr⟩ :=
-    forEachArc_spec adj wb Mc hmc hfit finCnt uReg backfillStepCode 6 (fun z => (revAdj z).length)
+  wram_call (forEachArc_spec adj wb Mc hmc hfit finCnt uReg backfillStepCode 6
+      (fun z => (revAdj z).length)
       (fun rev mem => PartialCSRAt revAdj rev (kCurAddr wb N Mc) (kRevEdgeAddr wb N Mc) mem)
       (fun a => (kCurAddr wb N Mc ≤ a ∧ a < kCurAddr wb N Mc + N) ∨
         (kRevEdgeAddr wb N Mc ≤ a ∧ a < kRevEdgeAddr wb N Mc + csrOffset revAdj N))
@@ -383,31 +356,28 @@ theorem transposeCSRCode_spec {N w : ℕ} (adj : Fin N → List (Fin N))
         omega)
       (fun d₁ d₂ hd h => ⟨(hd curB (by decide)).symm ▸ h.1, (hd edgeB (by decide)).symm ▸ h.2⟩)
       (fun u v rev s hroom hinv hc1' hu hv ⟨hcur', hedge'⟩ =>
-        backfillStepCode_spec revAdj rev (kCurAddr wb N Mc) (kRevEdgeAddr wb N Mc) Mc
-          (by simp only [kRevEdgeAddr, kCurAddr]; omega) hmc_rev hf_cur v u hroom
+        backfillStepCode_spec (w := w) revAdj rev (kCurAddr wb N Mc) (kRevEdgeAddr wb N Mc) Mc
+          (by simp only [kRevEdgeAddr, kCurAddr]; omega) hmc_rev (by fits) v u hroom
           hc1' hcur' hedge' hv hu hinv)
-      (List.finRange N) 0 (fun _ => []) x₆ (by simp) (fun q _ => by simp) (fun _ => le_rfl)
+      (List.finRange N) 0 (fun _ => []) _ (by simp) (fun q _ => by simp) (fun _ => le_rfl)
       (partialCSRAt_init revAdj (kCurAddr wb N Mc) (kRevEdgeAddr wb N Mc) x₅.mem hx₅_cur)
-      hx₅_csr (by wram_simp [x₆, hx₅_fr0, hc1]) (by wram_simp [x₆, hx₅_fr0, hNv])
-      (by wram_simp [x₆]) (by wram_simp [x₆])
-      ⟨by wram_simp [x₆, hx₅_fr0, hcur], by wram_simp [x₆]⟩ (by wram_simp [x₆])
+      hx₅_csr (by wram_simp [hx₅_fr0, hc1]) (by wram_simp [hx₅_fr0, hNv])
+      (by wram_simp) (by wram_simp)
+      ⟨by wram_simp [hx₅_fr0, hcur], by wram_simp⟩ (by wram_simp))
+    with x₇ ⟨hx₇_pcsr, hx₇_out, hx₇_fr⟩
   have hx₇_rcsr : CSRAt revAdj (kRevOffAddr wb N Mc) (kRevEdgeAddr wb N Mc) x₇.mem :=
     csrAt_of_partialCSRAt revAdj (kRevOffAddr wb N Mc) (kCurAddr wb N Mc) (kRevEdgeAddr wb N Mc)
       x₇.mem (fun u hu => by
         rw [hx₇_out _ (by simp only [kRevOffAddr, kCurAddr, kRevEdgeAddr]; omega)]
         exact hx₅_roff u hu) hx₇_pcsr
-  let y := x₇.set offB (kRevOffAddr wb N Mc)
-  have hp4 : ExecWithin (B := .standard) w (ram[ offB ← revOffB ]) x₇ y 1 := by
-    wram_exec [hx₇_fr revOffB (by decide), x₆, hx₅_fr0, hroff]
-  rw [List.length_finRange, ← csrOffset_eq_outDegreeSum] at hx₃_ex hx₇_ex
-  refine ⟨y,
-    (hx₁_ex.seq (hp1.seq (hx₃_ex.seq (hp2.seq (hx₅_ex.seq (hp3.seq (hx₇_ex.seq hp4))))))).mono
-      (by omega),
-    hx₇_rcsr, by wram_simp [y], by wram_simp [y, hx₇_fr edgeB (by decide), x₆],
-    fun a ha => ?_, fun r hr hno hne => ?_⟩
-  · refine (hx₇_out a (by omega)).trans ((hx₅_out a ?_).trans
-      ((hx₃_out a fun h => ha (.inr (.inr h))).trans (hx₁_out a fun h => ha (.inr (.inr h)))))
-    omega
-  · wram_simp [y, hx₇_fr r hr, x₆, hx₅_fr0 r hr hno]
+  wram_exec * [hx₇_fr revOffB (by decide), hx₅_fr0, hroff]
+  have hlen_fr : (List.finRange N).length = N := List.length_finRange
+  have hsum_fr : outDegreeSum adj (List.finRange N) = csrOffset adj N :=
+    (csrOffset_eq_outDegreeSum adj).symm
+  refine ⟨by omega, hx₇_rcsr, by wram_simp, by wram_simp [hx₇_fr edgeB (by decide)],
+    fun a ha => ?_, fun r hr hno hne => by wram_simp [hx₇_fr r hr, hx₅_fr0 r hr hno]⟩
+  refine (hx₇_out a (by omega)).trans ((hx₅_out a ?_).trans
+    ((hx₃_out a fun h => ha (.inr (.inr h))).trans (hx₁_out a fun h => ha (.inr (.inr h)))))
+  omega
 
 end Cslib.Algorithms.WordRAM.DFS

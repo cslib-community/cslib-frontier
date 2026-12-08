@@ -25,11 +25,13 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Prime.Basic
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Direct CNF arithmetization and sum-check over small primes
@@ -357,11 +359,7 @@ private theorem natDegree_cnfPoly_ptPoly_le (vs : List ℕ) (j : ℕ) (pt : ℕ 
     (cnfPoly vs (ptPoly j pt) φ).natDegree ≤ φ.vars.length := by
   have hlit (l : Literal ℕ) : (falsLitPoly vs (ptPoly j pt) l).natDegree ≤ 1 := by
     unfold falsLitPoly ptPoly
-    split_ifs
-    · exact (Polynomial.natDegree_sub_le _ _).trans (by simp [Polynomial.natDegree_X_le])
-    · exact (Polynomial.natDegree_sub_le _ _).trans (by simp)
-    · exact Polynomial.natDegree_X_le
-    · simp
+    split_ifs <;> compute_degree!
   rw [cnfPoly, CNF.length_vars]
   refine (Polynomial.natDegree_list_prod_le _).trans ?_
   rw [List.map_map]
@@ -696,10 +694,9 @@ private lemma foldlMod_pt {γ : Type} {encIn : γ ↪ List Bool} {p init : γ �
   refine foldlWithInput_of_bounded_growth (encA := encUnary) (encL := encList encUnary)
     hinit ⟨hls, hstep, inferInstance, inferInstance⟩
     (growth := fun x => p x + 1) ⟨(polyBounded hp).add (.const 1), fun x acc a _ => ?_⟩
-  simp only [encUnary_apply, List.length_replicate]
   have hlt := Nat.mod_lt (op acc a) (posMod_pos (p x))
   have hle := posMod_le (p x)
-  omega
+  enc_len
 
 private lemma listProdMod_pt {γ : Type} {encIn : γ ↪ List Bool} {p : γ → ℕ} {ls : γ → List ℕ}
     (hp : ComputableInPolyTime p encIn encUnary)
@@ -862,13 +859,8 @@ private lemma sumCheckVerify_foldl_pt {γ : Type} {encIn : γ ↪ List Bool}
         ((List.range ((φ x).vars.length + 1)).map fun u =>
           oracle x st.prefixVals u % posMod (p x)) < posMod (p x) := listSumMod_lt _ _
     have hple := posMod_le (p x)
-    simp only [encSumCheckState_apply, encSumCheckStateFields, length_encProd, encUnary_apply,
-      encBool_apply, List.length_replicate, List.length_singleton, encList_append, encList_cons,
-      encList_nil, List.length_append, List.length_nil, length_delimit]
-    omega
-  · simp only [encSumCheckState_apply, encSumCheckStateFields, length_encProd, encUnary_apply,
-      encBool_apply, List.length_replicate, List.length_singleton]
-    omega
+    enc_len [encSumCheckState_apply, encSumCheckStateFields, encList_append]
+  · enc_len [encSumCheckState_apply, encSumCheckStateFields]
 
 /-- Compositional polynomial-time certificate for `sumCheckVerify`. -/
 theorem computableInPolyTime_sumCheckVerify {γ : Type} {encIn : γ ↪ List Bool}

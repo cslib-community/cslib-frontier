@@ -17,6 +17,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.MultiPass
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -231,13 +232,11 @@ public theorem prepareRowRequest_run (r : RowRequest) (x : List Bool) (p : ℕ) 
   · change (4 * width.length + 2 * ([] : List Bool).length + p₀.length + 15) +
       ((4 * reads.length + 2 * p₀.length + (delimit reads).length + 15) +
         (4 * action.length + 2 * p₁.length + action.length + 15)) ≤ _
-    simp only [p₀, p₁, List.length_nil, List.length_append, length_delimit]
-    omega
+    enc_len [p₀, p₁]
   · change (2 * width.length + 3 * ([] : List Bool).length + 2 * p₀.length + 24) +
       ((2 * reads.length + 3 * p₀.length + 2 * (delimit reads).length + 24) +
         (2 * action.length + 3 * p₁.length + 2 * action.length + 24)) ≤ _
-    simp only [p₀, p₁, List.length_nil, List.length_append, length_delimit]
-    omega
+    enc_len [p₀, p₁]
 
 /-- Interpret a lookup response as a transcript row only when it supplies an action for
 exactly the tapes in the read vector. -/

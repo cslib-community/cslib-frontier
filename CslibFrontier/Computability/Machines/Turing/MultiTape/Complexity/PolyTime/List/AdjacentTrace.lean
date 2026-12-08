@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Plain native cost of stable adjacent trace generation
@@ -125,15 +126,13 @@ theorem computableInPolyTime_compute :
   have hr : ComputableInPolyTime (fun keys : List ℕ => keys.reverse)
       (encList encNat) (encList encNat) :=
     ComputableInPolyTime.listReverseWithInput ComputableInPolyTime.id'
-  have hb : PolyBounded (fun keys : List ℕ => (encList encNat keys).length) budget :=
-    (PolyBounded.const 16).mul ((PolyBounded.self.add (.const 1)).pow 3)
   exact (ComputableInPolyTime.foldl_spec hr (ComputableInPolyTime.const (⟨[], []⟩ : Result))
     insert_polyTime
     (fun _ consumed state => state=consumed.foldl (fun r a => insert a r) ⟨[], []⟩)
     (fun _ => rfl)
     (fun _ consumed state value _ hs => by
       simp only [hs, List.foldl_append, List.foldl_cons, List.foldl_nil])
-    hb (fun keys consumed state hp hs => by
+    (size := budget) (by growth_poly) (fun keys consumed state hp hs => by
       rw [hs]
       simpa only [compute, List.reverse_reverse] using prefix_size keys consumed hp)).1
 

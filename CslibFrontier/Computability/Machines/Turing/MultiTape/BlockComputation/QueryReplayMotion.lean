@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 
 /-!
@@ -46,33 +47,46 @@ Physical position zero has native head coordinate `-1`, whose positive-width blo
   decide (relative / b = code label)
 
 /-- Signed input origin, fixed tape-direction family and the returned explicit replay state. -/
-abbrev Args (k : ℕ) (Q : Type) := ℕ × ℕ × (Option (Fin k) → SignType) × Config k Q
+structure Args (k : ℕ) (Q : Type) where
+  /-- Positive part of the signed input-block origin. -/
+  positive : ℕ
+  /-- Negative part of the signed input-block origin. -/
+  negative : ℕ
+  /-- Expected schedule direction for the input head and each work head. -/
+  expected : Option (Fin k) → SignType
+  /-- Returned explicit replay configuration. -/
+  config : Config k Q
 
 /-- Check the input direction and every work-tape direction at a positive runtime width. -/
 @[expose] def valid : Args k Q → Bool :=
-  fun (positive, negative, expected, q) =>
+  fun { positive, negative, expected, config := q } =>
     (decide (0 < q.width) && inputMatches q.width positive negative q.inputPos (expected none)) &&
       decide (∀ h : Fin k, workMatches q.width (q.heads h) (expected (some h)) = true)
 
+noncomputable section
+
 variable [Finite Q]
 
-/-- Binary origin registers, a fixed finite direction family and all actual replay storage. -/
-@[expose] noncomputable def encArgs : Args k Q ↪ List Bool :=
-  encProd encNat (encProd encNat
-    (encProd (encPi (Index := Option (Fin k)) (encFinite SignType)) encConfig))
+/-- Binary positive and negative origin parts, fixed finite direction family and replay
+configuration, in that order; the first three fields are framed. -/
+enc_structure encArgs : Args k Q where
+  positive : encNat, negative : encNat,
+  expected : (encPi (Index := Option (Fin k)) (encFinite SignType)),
+  config : (encConfig (k := k) (Q := Q))
+
+end
+
+variable [Finite Q]
 
 /-- Uniform native motion verification. Constants depend only on the fixed tape/control types;
 widths, origins, positions and windows are runtime data charged by their actual encodings. -/
 theorem valid_inSpace : ComputableInSpace (valid (k := k) (Q := Q)) encArgs encBool
     (fun a => (encArgs a).length) := by
   classical
-  have hp := fst encNat (encProd encNat
-    (encProd (encPi (Index := Option (Fin k)) (encFinite SignType)) (encConfig (k := k) (Q := Q))))
-  have hrest := snd encNat (encProd encNat
-    (encProd (encPi (Index := Option (Fin k)) (encFinite SignType)) (encConfig (k := k) (Q := Q))))
-  have hn := hrest.fst'
-  have hexpected := hrest.snd'.fst'
-  have hstate := hrest.snd'.snd'
+  have hp := of_inO (encArgs_positive_inO (k := k) (Q := Q))
+  have hn := of_inO (encArgs_negative_inO (k := k) (Q := Q))
+  have hexpected := of_inO (encArgs_expected_inO (k := k) (Q := Q))
+  have hstate := of_inO (encArgs_config_inO (k := k) (Q := Q))
   have hb := budget_comp_linear width_inSpace hstate
   have hposition := budget_comp_linear inputPos_inSpace hstate
   have hheads := budget_comp_linear
@@ -84,8 +98,8 @@ theorem valid_inSpace : ComputableInSpace (valid (k := k) (Q := Q)) encArgs encB
   have hleft := budget_natSucc (budget_natAdd
     (budget_natDiv (budget_natPred hposition) hb) hn)
   have hinput : ComputableInSpace
-      (fun a : Args k Q => inputMatches a.2.2.2.width a.1 a.2.1 a.2.2.2.inputPos
-        (a.2.2.1 none)) encArgs encBool (fun a => (encArgs a).length) := by
+      (fun a : Args k Q => inputMatches a.config.width a.positive a.negative a.config.inputPos
+        (a.expected none)) encArgs encBool (fun a => (encArgs a).length) := by
     refine (budget_ite (budget_natIsZero hposition) (budget_natEq hright hn)
       (budget_natEq hleft hright)).of_enc_eq ?_
     intro a

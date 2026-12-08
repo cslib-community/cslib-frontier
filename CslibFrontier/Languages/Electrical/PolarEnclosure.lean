@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 public import CslibFrontier.Foundations.Data.Rat.Rounding
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Bounds
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 
@@ -165,24 +166,9 @@ private theorem norm_sub_roundGauss_le {d : ℕ} (hd : 0 < d) (z : ℚi) :
   have h4 := sub_roundDown_le hd z.im
   simp only [toComplex_apply, roundGauss, sub_re, sub_im, add_re, add_im, mul_re, mul_im,
     ofReal_re, ofReal_im, I_re, I_im, mul_zero, mul_one, sub_zero, add_zero, zero_add]
-  have h1' : (0 : ℝ) ≤ (z.re : ℝ) - (Rat.roundDown d z.re : ℝ) := by
-    have := (Rat.cast_le (K := ℝ)).2 h1
-    linarith
-  have h3' : (0 : ℝ) ≤ (z.im : ℝ) - (Rat.roundDown d z.im : ℝ) := by
-    have := (Rat.cast_le (K := ℝ)).2 h3
-    linarith
-  have h2' : (z.re : ℝ) - (Rat.roundDown d z.re : ℝ) ≤ 1 / d := by
-    have := (Rat.cast_le (K := ℝ)).2 h2
-    push_cast at this
-    exact this
-  have h4' : (z.im : ℝ) - (Rat.roundDown d z.im : ℝ) ≤ 1 / d := by
-    have := (Rat.cast_le (K := ℝ)).2 h4
-    push_cast at this
-    exact this
-  rw [abs_of_nonneg h1', abs_of_nonneg h3']
+  rw [abs_of_nonneg (by cast_linarith only [h1]), abs_of_nonneg (by cast_linarith only [h3])]
   have e : ((2 / d : ℚ) : ℝ) = 1 / d + 1 / d := by push_cast; ring
-  rw [e]
-  linarith
+  cast_linarith only [h2, h4, e]
 
 /-! ### Exponential partial sums -/
 
@@ -285,13 +271,9 @@ private theorem abs_angleArg_le_one (p : Precision) (b : ℚ) :
   rw [abs_le] at hq ⊢
   refine ⟨?_, (Rat.roundDown_le hd _).trans hq.2⟩
   have hf : ((-(p.scale : ℤ) : ℤ) : ℚ) ≤ r * piLo / 180 * p.scale := by
-    have := mul_le_mul_of_nonneg_right hq.1 hd.le
-    push_cast
-    linarith
-  have := (Int.cast_le (R := ℚ)).2 (Int.le_floor.2 hf)
+    cast_linarith only [mul_le_mul_of_nonneg_right hq.1 hd.le]
   rw [Rat.roundDown, le_div_iff₀ hd]
-  push_cast at this
-  linarith
+  cast_linarith only [Int.le_floor.2 hf]
 
 /-- The Taylor remainder of `e^{it}` for `|t| ≤ 1` (Mathlib's `Complex.exp_bound`). -/
 private theorem norm_exp_sub_sum_le {t : ℝ} (ht : |t| ≤ 1) {N : ℕ} (hN : 0 < N) :
@@ -312,9 +294,7 @@ private theorem abs_angle_sub_le {d : ℕ} (hd : 0 < d) (r : ℚ) :
   have h1 : (t : ℝ) ≤ (r : ℝ) * piLo / 180 := by
     exact_mod_cast Rat.roundDown_le (Nat.cast_pos.mpr hd) _
   have h2 : (r : ℝ) * piLo / 180 - t ≤ 1 / d := by
-    have := (Rat.cast_le (K := ℝ)).2 (sub_roundDown_le hd (r * piLo / 180))
-    push_cast at this
-    linarith
+    cast_linarith only [sub_roundDown_le hd (r * piLo / 180)]
   have e : (r : ℝ) * Real.pi / 180 - t =
       (r : ℝ) * (Real.pi - piLo) / 180 + ((r : ℝ) * piLo / 180 - t) := by ring
   rw [e]
@@ -357,14 +337,11 @@ theorem angleDisk_contains (p : Precision) (b : ℚ) :
     field_simp
     ring
   have hround := norm_sub_roundGauss_le hd c
-  have hup : (angleRadius p r t : ℝ) ≤ (Rat.roundUp p.scale (angleRadius p r t) : ℝ) := by
-    exact_mod_cast Rat.le_roundUp (scale_pos' p) _
   calc ‖cexp ((θ : ℂ) * I) * I ^ q - toComplex (roundGauss p.scale c)‖
       ≤ ‖cexp ((θ : ℂ) * I) * I ^ q - toComplex c‖ +
         ‖toComplex c - toComplex (roundGauss p.scale c)‖ := norm_sub_le_norm_sub_add_norm_sub _ _ _
     _ ≤ ((Rat.roundUp p.scale (angleRadius p r t) + 2 / p.scale : ℚ) : ℝ) := by
-      push_cast at hround ⊢
-      linarith
+      cast_linarith only [hmain, hround, Rat.le_roundUp (scale_pos' p) (angleRadius p r t)]
 
 /-- **Cosine of `b` degrees**: within the radius of the real part of the angle disk's center. -/
 theorem abs_cos_sub_le (p : Precision) (b : ℚ) :
@@ -485,17 +462,10 @@ private theorem log_ten_quarter_mem {d N : ℕ} (hd : 0 < d) {f : ℚ} (hf0 : 0 
   constructor
   · push_cast
     refine max_le (by positivity) ?_
-    have h1 : (Rat.roundDown d (f * (log10Mid N - log10Err N) / 4) : ℝ) ≤
-        f * ((log10Mid N : ℝ) - log10Err N) / 4 := by exact_mod_cast Rat.roundDown_le hd' _
-    have : (f : ℝ) * ((log10Mid N : ℝ) - log10Err N) ≤ f * Real.log 10 :=
-      mul_le_mul_of_nonneg_left (by linarith) hf0'
-    linarith
-  · have h1 : (f : ℝ) * ((log10Mid N : ℝ) + log10Err N) / 4 ≤
-        (Rat.roundUp d (f * (log10Mid N + log10Err N) / 4) : ℝ) := by
-      exact_mod_cast Rat.le_roundUp hd' _
-    have : (f : ℝ) * Real.log 10 ≤ f * ((log10Mid N : ℝ) + log10Err N) :=
-      mul_le_mul_of_nonneg_left (by linarith) hf0'
-    linarith
+    cast_linarith only [Rat.roundDown_le hd' (f * (log10Mid N - log10Err N) / 4),
+      mul_le_mul_of_nonneg_left (show (log10Mid N : ℝ) - log10Err N ≤ Real.log 10 by linarith) hf0']
+  · cast_linarith only [Rat.le_roundUp hd' (f * (log10Mid N + log10Err N) / 4),
+      mul_le_mul_of_nonneg_left (show Real.log 10 ≤ (log10Mid N : ℝ) + log10Err N by linarith) hf0']
 
 /-- The lower end of `dbMagnitude`: the Taylor sum at `ul ≤ u` is below `e^u`, and rounding
 down, the fourth power and the factor `10^n` keep the order. -/
@@ -642,12 +612,10 @@ theorem dbDisk_contains (p : Precision) (a b : ℚ) :
   rw [norm_mul, norm_mul, he, mul_one, Complex.norm_real, Real.norm_eq_abs, Complex.norm_ratCast]
   have h1 : |M - ((lo + hi) / 2 : ℚ)| ≤ (((hi - lo) / 2 : ℚ) : ℝ) := by
     rw [abs_le]
-    push_cast
-    constructor <;> linarith [hm.1, hm.2]
+    constructor <;> cast_linarith only [hm.1, hm.2]
   have h2 : (|((lo + hi) / 2 : ℚ)| : ℝ) * ‖e - c‖ ≤
       (|((lo + hi) / 2 : ℚ)| : ℝ) * (angleDisk p b).radius :=
     mul_le_mul_of_nonneg_left h (abs_nonneg _)
-  push_cast at h1 h2 ⊢
-  linarith
+  cast_linarith only [h1, h2]
 
 end Cslib.Electrical

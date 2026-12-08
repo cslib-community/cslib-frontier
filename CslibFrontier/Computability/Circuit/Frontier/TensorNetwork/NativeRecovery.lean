@@ -668,30 +668,6 @@ theorem gamma_mul_two_pow_eq_zero (ρ : ℤ₍₂₎ →+* Ring N fl) {a u h Δ 
 
 /-! ### The interpolation bridge -/
 
-/-- The coefficients of a polynomial over `A_N` given by a list of coefficient lists. -/
-theorem coeff_pval (P : List (List ℕ)) (l : ℕ) :
-    (pval N fl P).coeff l = val N fl (P.getD l []) := by
-  rw [pval, finsetSum_coeff]
-  simp only [coeff_C_mul, coeff_X_pow, mul_ite, mul_one, mul_zero, sum_ite_eq, mem_range]
-  split_ifs with h
-  · rfl
-  · rw [List.getD_eq_default _ _ (by omega), val_nil]
-
-/-- Interpolation at `n` nodes has degree below `n`. -/
-theorem degree_pval_interp_lt (ζl w : List (List ℕ)) :
-    (pval N fl (interp N fl ζl w)).degree < ζl.length := by
-  rw [← mem_degreeLT, pval_interp]
-  refine Submodule.sum_mem _ fun i hi => ?_
-  rw [← smul_eq_C_mul]
-  refine Submodule.smul_mem _ _ (mem_degreeLT.mpr ((degree_le_natDegree).trans_lt ?_))
-  have hle : (∏ j ∈ (range ζl.length).erase i, (X - C (val N fl (ζl.getD j [])))).natDegree ≤
-      #((range ζl.length).erase i) :=
-    (natDegree_prod_le _ _).trans ((sum_le_sum fun j _ => natDegree_X_sub_C_le _).trans_eq
-      (card_eq_sum_ones _).symm)
-  rw [card_erase_of_mem hi, card_range] at hle
-  have := mem_range.mp hi
-  exact_mod_cast (show _ < ζl.length by omega)
-
 /-- **The interpolation bridge.** Let `π : B → A_N` be a ring homomorphism, and let the native
 nodes `ζl` represent the images of nodes `ζ i ∈ B` with unit differences. If the native values
 `w` agree with the images of `r i ∈ B` modulo `2 ^ e`, then the native interpolant agrees with the
@@ -712,13 +688,10 @@ theorem exists_pval_interp_eq_add (hirr : Irreducible ((monicOf fl).map (Int.cas
   -- The native interpolant is the interpolant of the native values at the images of the nodes.
   have hinv : ∀ i < ζl.length, val N fl (basisDen N fl ζl i) *
       val N fl (inv N fl (basisDen N fl ζl i)) = 1 := fun i hi => by
-    refine val_mul_inv_of_isUnit hirr ?_
-    rw [val_basisDen, IsUnit.prod_iff]
-    intro j hj
-    have hj' := mem_range.mp (mem_of_mem_erase hj)
-    rw [show i = ((⟨i, hi⟩ : Fin ζl.length) : ℕ) from rfl, hζl,
-      show j = ((⟨j, hj'⟩ : Fin ζl.length) : ℕ) from rfl, hζl]
-    exact hvs (mem_univ _) (mem_univ _) fun h => ne_of_mem_erase hj (congrArg Fin.val h).symm
+    refine val_mul_inv_of_isUnit hirr (isUnit_val_basisDen (v := ζl) ?_ ⟨i, hi⟩)
+    intro j k hjk
+    rw [hζl, hζl]
+    exact hvs (mem_univ _) (mem_univ _) hjk
   have hnat : pval N fl (interp N fl ζl w) =
       Lagrange.ringInterpolate univ (fun i => π (ζ i)) fun i => val N fl (w.getD i []) := by
     conv_lhs => rw [Lagrange.eq_ringInterpolate (f := pval N fl (interp N fl ζl w)) hvs (by

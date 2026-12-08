@@ -16,6 +16,7 @@ import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
 import Mathlib.Analysis.Complex.ExponentialBounds
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # One random bias per site
@@ -270,9 +271,7 @@ private theorem sub_le_of_min_le' {ρ : Measure ℝ} [IsProbabilityMeasure ρ]
 /-- The range `M = 100 log (2 d)` of the biases is positive. -/
 private theorem biasRange_pos {d : ℕ} (hd0 : 0 < d) : 0 < biasRange d := by
   unfold biasRange
-  have : (1 : ℝ) < 2 * d := by
-    have : (1 : ℝ) ≤ d := by exact_mod_cast hd0
-    linarith
+  have : (1 : ℝ) < 2 * d := by cast_linarith [hd0]
   have := Real.log_pos this
   positivity
 
@@ -494,14 +493,12 @@ private theorem card_filter_comp_symm {d n : ℕ} (P : (Fin d → Fin n) → Pro
 private theorem one_le_log_two_mul {d : ℕ} (hd : 2 ≤ d) : 1 ≤ Real.log (2 * d) := by
   rw [Real.le_log_iff_exp_le (by positivity)]
   have := Real.exp_one_lt_d9
-  have : (2 : ℝ) ≤ d := by exact_mod_cast hd
-  linarith
+  cast_linarith [hd]
 
 /-- The centering error is at most `1/d` for `d ≥ 432`. -/
 private theorem centeringError_le {d : ℕ} (hd : 432 ≤ d) :
     FlagSources.centeringError d ≤ 1 / d := by
-  have hd' : (432 : ℝ) ≤ d := by exact_mod_cast hd
-  have hdpos : (0 : ℝ) < d := by linarith
+  have hdpos : (0 : ℝ) < d := by cast_linarith [hd]
   have hm := one_le_log_two_mul (d := d) (by omega)
   set m := Real.log (2 * d)
   have hM : biasRange d = 100 * m := rfl
@@ -523,11 +520,11 @@ private theorem centeringError_le {d : ℕ} (hd : 432 ≤ d) :
     have h1c : 864 * (1 / (8 * (d : ℝ) ^ 3)) = 108 / (d : ℝ) ^ 3 := by field_simp; norm_num
     linarith
   have h2 : 108 / (d : ℝ) ^ 3 ≤ 1 / (2 * (d : ℝ) ^ 2) := by
-    rw [div_le_div_iff₀ (by positivity) (by positivity)]; nlinarith
+    rw [div_le_div_iff₀ (by positivity) (by positivity)]; cast_nlinarith [hd]
   have h3 : 1 / (((d ^ 2 : ℕ) : ℝ)) ^ 2 ≤ 1 / (2 * (d : ℝ) ^ 2) := by
     push_cast
     rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    have h4 : (2 : ℝ) ≤ (d : ℝ) ^ 2 := by nlinarith
+    have h4 : (2 : ℝ) ≤ (d : ℝ) ^ 2 := by cast_nlinarith [hd]
     nlinarith [mul_nonneg (sq_nonneg (d : ℝ)) (by linarith : (0 : ℝ) ≤ (d : ℝ) ^ 2 - 2)]
   have hsum : 1 / (((d ^ 2 : ℕ) : ℝ)) ^ 2 + 864 * Real.exp (-biasRange d / 8) /
       biasRange d ^ 2 ≤ (1 / (d : ℝ)) ^ 2 := by
@@ -541,14 +538,13 @@ private theorem centeringError_le {d : ℕ} (hd : 432 ≤ d) :
 private theorem deficit_const_le {d : ℕ} (hd : 4 ≤ d) :
     4 * (2 * (biasRange d * (3 + 6 * (Nat.clog 2 d + 2))) + 2 * d * Real.exp (-biasRange d)) ≤
       300 * biasRange d * Real.log d := by
-  have hd' : (4 : ℝ) ≤ d := by exact_mod_cast hd
-  have hdpos : (0 : ℝ) < d := by linarith
+  have hdpos : (0 : ℝ) < d := by cast_linarith [hd]
   have hm := one_le_log_two_mul (d := d) (by omega)
   have hM : biasRange d = 100 * Real.log (2 * d) := rfl
   have hM0 : 100 ≤ biasRange d := by rw [hM]; linarith
   have hlog2 := Real.log_two_gt_d9
   have hlogd : 1.38 ≤ Real.log d := by
-    have h4 : Real.log 4 ≤ Real.log d := Real.log_le_log (by norm_num) hd'
+    have h4 : Real.log 4 ≤ Real.log d := Real.log_le_log (by norm_num) (by exact_mod_cast hd)
     have : Real.log 4 = 2 * Real.log 2 := by
       rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.log_pow]; norm_num
     linarith
@@ -734,17 +730,13 @@ theorem biasBound_of_flagSources {K : Type*} [Field K] {d : ℕ} (hd : 432 ≤ d
     rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ] at h1
     have h2 : ((Fintype.card Ω - bad.card : ℕ) : ℝ) = N - bad.card := by
       rw [Nat.cast_sub (by exact_mod_cast (Finset.card_le_univ bad))]
-    have h3 : ((Fintype.card Ω - bad.card : ℕ) : ℝ) ≤
-        (#{ω : Equiv.Perm (Fin d) × (Fin d → Fin (d ^ 2)) | P (ω.2 ∘ ω.1.symm)} : ℝ) := by
-      exact_mod_cast h1
-    linarith
+    cast_linarith [h1]
   rw [card_filter_comp_symm P] at hcount
   have hNprod : N = Fintype.card (Equiv.Perm (Fin d)) * Fintype.card (Fin d → Fin (d ^ 2)) := by
     rw [hN, Fintype.card_prod]; push_cast; ring
   rw [hNprod] at hcount
-  have hperm : (0 : ℝ) < Fintype.card (Equiv.Perm (Fin d)) := by exact_mod_cast Fintype.card_pos
   change (3 / 4 : ℝ) * Fintype.card (Fin d → Fin (d ^ 2)) ≤ #{θ' : Fin d → Fin (d ^ 2) | P θ'}
-  nlinarith
+  cast_nlinarith [Fintype.card_pos (α := Equiv.Perm (Fin d))]
 
 /-! ### The lower bound from the flag sources -/
 

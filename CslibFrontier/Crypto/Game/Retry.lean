@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Repeated attempts that succeed through an independent coin
@@ -99,16 +100,11 @@ theorem eval_firstSuccess_replicate_succ {β : Type} (d : β) {attempt : ProbCom
     ProbComp.eval (firstSuccess d <$> OracleComp.replicate (k + 1) attempt) =
       mixWith ch μ (ProbComp.eval (firstSuccess d <$> OracleComp.replicate k attempt)) := by
   simp only [OracleComp.replicate_succ, map_bind, Functor.map_map, firstSuccess_cons,
-    ProbComp.eval_bind, ProbComp.eval_map, hattempt, tagWith, PMF.bind_bind, PMF.bind_map,
-    mixWith]
-  rw [PMF.bind_comm]
-  congr 1 with b : 1
+    hattempt, tagWith, mixWith, pmf_norm]
+  pmf_swap with b
   cases b
-  · simp only [Function.comp_apply, Bool.false_eq_true, ↓reduceIte, Option.getD_none,
-      PMF.bind_const]
-  · have hconst (b : β) : PMF.map (fun _ => b)
-        (ProbComp.eval (OracleComp.replicate k attempt)) = PMF.pure b := PMF.map_const _ b
-    simp only [Function.comp_apply, ↓reduceIte, Option.getD_some, hconst, PMF.bind_pure]
+  · simp only [Bool.false_eq_true, ↓reduceIte, Option.getD_none, PMF.bind_const]
+  · simp only [↓reduceIte, Option.getD_some, PMF.map, Function.comp_def, PMF.bind_const, pmf_norm]
 
 namespace Game
 

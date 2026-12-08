@@ -144,7 +144,7 @@ theorem level_lt_levels_of_lt {j : ℕ} (hj : j < (nodes x).length) :
 
 /-- The level of the node of a child of an active call is below `u`. -/
 theorem level_lt_levels {c : State} (hc : c ∈ children x) :
-    level x ((nodes x).getD c.1 0) < levels x :=
+    level x ((nodes x).getD c.node 0) < levels x :=
   level_lt_levels_of_lt (lt_of_mem_children hc).1
 
 /-- **The invariant passes to the native children** of an active call, once the schedule's
@@ -164,7 +164,7 @@ theorem child (hB : ∀ d M p, Active C m d M p → ActiveBounds C m d M p) (h :
   have hslots : slots x = slotBits m x.depth := by rw [slots, h.scale_eq]
   have hlevels : levels x = taper m x.depth := by rw [levels, h.scale_eq]
   -- The child's edges.
-  have h16 : 16 * (FastContraction.child x nativeMk (j, i, β, g)).edges ≤ x.edges := by
+  have h16 : 16 * (FastContraction.child x nativeMk ⟨j, i, β, g⟩).edges ≤ x.edges := by
     have := sixteen_mul_numEdges_nativeChild_le h.wf.2 hK hia h.degree_le
       (Δ := degreeBound m) (by rw [hslots]; exact hb.degree_mul_pairs_sq_le) x.fl
       (nodePrec x j) (node (slots x) ((nodes x).getD j 0)) ((points x).getD i [])
@@ -178,7 +178,7 @@ theorem child (hB : ∀ d M p, Active C m d M p → ActiveBounds C m d M p) (h :
     simpa only [FastContraction.child, nativeMk_eq h.wf ha hc] using hv
   · change _ < x.edges
     omega
-  · by_cases hs : (FastContraction.child x nativeMk (j, i, β, g)).edges ≤ leafSize m
+  · by_cases hs : (FastContraction.child x nativeMk ⟨j, i, β, g⟩).edges ≤ leafSize m
     · exact Or.inl hs
     · refine Or.inr (hA.child h16 (by omega) ?_)
       change nodePrec x j ≤ _

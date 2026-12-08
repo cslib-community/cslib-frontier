@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Cslib.Foundations.Data.Polynomial.Monotone
 
@@ -401,9 +402,7 @@ theorem mem_NP_inter_coNP (red : AdaptiveSearchReduction encA encB A R) (hR : R 
             simp only [Function.comp_apply, encUnary_apply, List.length_replicate] at hpb
             exact ((PolyBounded.const 2).mul hpb).add (.const 2))
           fun x acc hacc => by
-            simp only [length_encProd, encBits, Function.Embedding.refl_apply, encBool_apply,
-              List.length_singleton]
-            omega
+            enc_len
       exact bool_and'
         (bool_and'
           (decide_eq' ((length_list encBits).comp (snd encA (encList encBits)))
@@ -422,9 +421,7 @@ theorem mem_NP_inter_coNP (red : AdaptiveSearchReduction encA encB A R) (hR : R 
       (hQ (a, s)).trans <| by
         rw [Polynomial.eval_comp]
         refine Polynomial.eval_mono Q ?_
-        simp only [length_encProd, encBits, Function.Embedding.refl_apply,
-          Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
-        omega
+        enc_len [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
     let Pwit : Polynomial ℕ := red.steps * (Polynomial.C 2 * M + Polynomial.C 1)
     refine mem_NP_of_check (D := Decoder.list Decoder.bits) (p := Pwit) hcheck_pt
       (fun a ws hchk => ?_) (fun a ha => ?_)

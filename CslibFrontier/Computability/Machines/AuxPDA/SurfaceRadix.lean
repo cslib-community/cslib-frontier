@@ -18,7 +18,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Tape
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.Nat.Log
 import Mathlib.Data.Nat.Size
 
@@ -471,9 +470,9 @@ private abbrev AuxInstruction (k : ℕ) (StackSym State' : Type) :=
     AuxPDA.Action k Bool StackSym State'
 
 private noncomputable def auxInstructions (M : AuxPDA k Bool StackSym State') :
-    List (AuxInstruction k StackSym State') := by
-  classical
-  exact (Finset.univ.filter fun t : AuxInstruction k StackSym State' =>
+    List (AuxInstruction k StackSym State') :=
+  open scoped Classical in
+  (Finset.univ.filter fun t : AuxInstruction k StackSym State' =>
     M.Tr t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2).toList
 
 private theorem mem_auxInstructions (M : AuxPDA k Bool StackSym State')
@@ -619,49 +618,49 @@ private theorem applyBoundedTapes?_eq_some_iff_regs {input : List Bool} {s : ℕ
 /-- Boolean predicate testing whether radix surface `u` transitions to `v` via a stack-stay step
 (or halting self-loop) when reading input bit `bIn`. -/
 noncomputable def staySurfBool (M : AuxPDA k Bool StackSym State') (n s u v : ℕ)
-    (bIn : Bool) : Bool := by
-  classical
-  exact
-    let B := surfRadix (Fintype.card State') (Fintype.card StackSym) n s
-    let r := readSurfReg (k := k) B u
-    validSurface (k := k) (StackSym := StackSym) (State' := State') n s u &&
-      validSurface (k := k) (StackSym := StackSym) (State' := State') n s v &&
-      ((decide (r .state = optStateCode (none : Option State')) && decide (v = u)) ||
-        (auxInstructions M).any fun t =>
-          decide (t.2.2.2.2.stackOp = .stay) &&
-          surfMatches n s r bIn t &&
-          actionFitsWindow s r t.2.2.2.2.tape &&
-          decide (v = Cslib.Radix.pack B (nextSurfRegs n s r t.2.2.2.2.tape (r .topSym))))
+    (bIn : Bool) : Bool :=
+  open scoped Classical in
+  let B := surfRadix (Fintype.card State') (Fintype.card StackSym) n s
+  let r := readSurfReg (k := k) B u
+  validSurface (k := k) (StackSym := StackSym) (State' := State') n s u &&
+    validSurface (k := k) (StackSym := StackSym) (State' := State') n s v &&
+    ((decide (r .state = optStateCode (none : Option State')) && decide (v = u)) ||
+      (auxInstructions M).any fun t =>
+        let (_, _, _, _, act) := t
+        decide (act.stackOp = .stay) &&
+        surfMatches n s r bIn t &&
+        actionFitsWindow s r act.tape &&
+        decide (v = Cslib.Radix.pack B (nextSurfRegs n s r act.tape (r .topSym))))
 
 private noncomputable def pushSurfBool (M : AuxPDA k Bool StackSym State') (n s u u' : ℕ)
-    (γ : StackSym) (bIn : Bool) : Bool := by
-  classical
-  exact
-    let B := surfRadix (Fintype.card State') (Fintype.card StackSym) n s
-    let r := readSurfReg (k := k) B u
-    validSurface (k := k) (StackSym := StackSym) (State' := State') n s u &&
-      validSurface (k := k) (StackSym := StackSym) (State' := State') n s u' &&
-      (auxInstructions M).any fun t =>
-        decide (t.2.2.2.2.stackOp = .push γ) &&
-        surfMatches n s r bIn t &&
-        actionFitsWindow s r t.2.2.2.2.tape &&
-        decide (u' = Cslib.Radix.pack B
-          (nextSurfRegs n s r t.2.2.2.2.tape (optStackCode (some γ))))
+    (γ : StackSym) (bIn : Bool) : Bool :=
+  open scoped Classical in
+  let B := surfRadix (Fintype.card State') (Fintype.card StackSym) n s
+  let r := readSurfReg (k := k) B u
+  validSurface (k := k) (StackSym := StackSym) (State' := State') n s u &&
+    validSurface (k := k) (StackSym := StackSym) (State' := State') n s u' &&
+    (auxInstructions M).any fun t =>
+      let (_, _, _, _, act) := t
+      decide (act.stackOp = .push γ) &&
+      surfMatches n s r bIn t &&
+      actionFitsWindow s r act.tape &&
+      decide (u' = Cslib.Radix.pack B
+        (nextSurfRegs n s r act.tape (optStackCode (some γ))))
 
 private noncomputable def popSurfBool (M : AuxPDA k Bool StackSym State') (n s v' v : ℕ)
-    (γ : StackSym) (baseTopCode : ℕ) (bIn : Bool) : Bool := by
-  classical
-  exact
-    let B := surfRadix (Fintype.card State') (Fintype.card StackSym) n s
-    let r := readSurfReg (k := k) B v'
-    validSurface (k := k) (StackSym := StackSym) (State' := State') n s v' &&
-      validSurface (k := k) (StackSym := StackSym) (State' := State') n s v &&
-      decide (r .topSym = optStackCode (some γ)) &&
-      (auxInstructions M).any fun t =>
-        decide (t.2.2.2.2.stackOp = .pop) &&
-        surfMatches n s r bIn t &&
-        actionFitsWindow s r t.2.2.2.2.tape &&
-        decide (v = Cslib.Radix.pack B (nextSurfRegs n s r t.2.2.2.2.tape baseTopCode))
+    (γ : StackSym) (baseTopCode : ℕ) (bIn : Bool) : Bool :=
+  open scoped Classical in
+  let B := surfRadix (Fintype.card State') (Fintype.card StackSym) n s
+  let r := readSurfReg (k := k) B v'
+  validSurface (k := k) (StackSym := StackSym) (State' := State') n s v' &&
+    validSurface (k := k) (StackSym := StackSym) (State' := State') n s v &&
+    decide (r .topSym = optStackCode (some γ)) &&
+    (auxInstructions M).any fun t =>
+      let (_, _, _, _, act) := t
+      decide (act.stackOp = .pop) &&
+      surfMatches n s r bIn t &&
+      actionFitsWindow s r act.tape &&
+      decide (v = Cslib.Radix.pack B (nextSurfRegs n s r act.tape baseTopCode))
 
 /-- Boolean predicate testing whether `(u, u', v', v)` forms a matched push–pop surface transition
 under input bits `b1` (at `u`) and `b2` (at `v'`). -/

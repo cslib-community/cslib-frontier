@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParametersPolyTime
 import CslibFrontier.Logics.Propositional.CNF.ModelCount.DenseRelabel
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -665,8 +666,7 @@ private theorem seededSearch_powerBudget {γ : Type} {encOut : γ ↪ List Bool}
       apply Real.rpow_le_rpow_of_exponent_le one_le_two
       have h₁ := Real.rpow_le_rpow_of_exponent_le hX (le_max_left (1 - (d : ℝ)⁻¹) p)
       have h₂ := Real.rpow_le_rpow_of_exponent_le hX hpq
-      push_cast
-      nlinarith [mul_le_mul_of_nonneg_left h₂ (Nat.cast_nonneg A)]
+      cast_nlinarith [mul_le_mul_of_nonneg_left h₂ (Nat.cast_nonneg A)]
     calc
       _ ≤ 6 * Y * (c * L x ^ f + R x) := hT x
       _ ≤ 6 * Y * (c * (Z * L x ^ E) + (Z * L x ^ E + Z * L x ^ E)) :=
@@ -975,8 +975,7 @@ private theorem computableInPowerExpTime_declaredSearch_of_size {k : ℕ} (hk : 
     have hceil := (Nat.ceil_lt_add_one (show 0 ≤ E x by dsimp [E]; positivity)).le
     refine hceil.trans ?_
     dsimp only [E, P]
-    push_cast
-    nlinarith [mul_le_mul_of_nonneg_right (hZ x) (show 0 ≤ (a : ℝ) + 1 by positivity)]
+    cast_nlinarith [mul_le_mul_of_nonneg_right (hZ x) (show 0 ≤ (a : ℝ) + 1 by positivity)]
   have hB : PolyBounded L B := by
     have hnode := polyBounded_nodeBound_powerBudget encUnit hk d
     dsimp only [B, L, encInput]
@@ -1188,8 +1187,7 @@ private theorem exists_declaredPowerBudgetLeafResources {k : ℕ} (hk : 2 ≤ k)
           ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
         apply Real.rpow_le_rpow_of_exponent_le one_le_two
         dsimp only [A]
-        push_cast
-        nlinarith [mul_le_mul_of_nonneg_left hpow
+        cast_nlinarith [mul_le_mul_of_nonneg_left hpow
           (show 0 ≤ (M : ℝ) * 2 ^ f by positivity)]
   have hcharge (a : DeclaredCNF) (ψ : CNF ℕ) (seed : List Bool)
       (hsupport : ψ.vars.toFinset ⊆ Finset.range a.numVars)
@@ -1229,11 +1227,8 @@ private theorem exists_declaredPowerBudgetLeafResources {k : ℕ} (hk : 2 ≤ k)
       (htv (leaf, seed.take (width leaf))).trans (add_le_add_left (mul_le_mul_of_nonneg_left
         (mul_le_mul (hrate Cv (le_max_right _ _)) (hpoly _ _ hlenQuery (le_max_right _ _))
           (by positivity) (zero_le_one.trans (hX a))) (Nat.cast_nonneg cv)) _)
-    have hseedReal : ((encSeeded (leaf, seed)).length : ℝ) ≤ B (a, seed) :=
-      Nat.cast_le.mpr hlenSeed
     dsimp only [P]
-    push_cast
-    nlinarith [mul_le_mul_of_nonneg_right (hX a)
+    cast_nlinarith [mul_le_mul_of_nonneg_right (hX a)
       (show 0 ≤ 20 * (B (a, seed) : ℝ) + cw + cv + 1 by positivity)]
   have hmajor (a : DeclaredCNF) (seed : List Bool) :
       ((2 * cl + 1) * P (a, seed) : ℝ) ≤ M * (L (a, seed) + 1 : ℝ) ^ f := by
@@ -1260,9 +1255,7 @@ private theorem exists_declaredPowerBudgetLeafResources {k : ℕ} (hk : 2 ≤ k)
     have hwork := hcharge a ψ [] ha.1 ha.2.1 ha.2.2
     have ht : (Tw leaf : ℝ) ≤ X a * P (a, []) := by
       dsimp only at hwork
-      push_cast at hwork
-      linarith [Nat.cast_nonneg (α := ℝ) (Tv (leaf, [].take (width leaf))),
-        Nat.cast_nonneg (α := ℝ) ((encSeeded (leaf, [])).length)]
+      cast_linarith
     have hP₁ : 1 ≤ P (a, []) := by dsimp only [P]; omega
     have hU : 1 ≤ X a * P (a, []) := one_le_mul_of_one_le_of_one_le (hX a) (by exact_mod_cast hP₁)
     have hwidth' : (width leaf : ℝ) ≤ cl * ((Tw leaf : ℝ) + 1) := by

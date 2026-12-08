@@ -28,6 +28,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Transcript
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Oracle-model `IP[k]` and polynomial-round equivalence
@@ -520,8 +521,8 @@ private noncomputable def simMsg (enc : α ↪ List Bool) {k : ℕ} {Control : T
   let n := (enc x.1).length
   let h := extractHistory (t n) x.2.2.2
   let s := Interaction.aliveRun (fun _ _ => true) id MUnit (enc x.1) x.2.1 h
-  if s.2.2 then List.replicate (t n + 2) false
-  else [true] ++ Interaction.encodeWord (t n) (s.1.channels ()).1
+  if s.live then List.replicate (t n + 2) false
+  else [true] ++ Interaction.encodeWord (t n) (s.config.channels ()).1
 
 private noncomputable def simDec (enc : α ↪ List Bool) {k : ℕ} {Control : Type}
     (MUnit : Turing.MultiTapePTM k Bool Control Unit) (t : ℕ → ℕ)
@@ -530,29 +531,20 @@ private noncomputable def simDec (enc : α ↪ List Bool) {k : ℕ} {Control : T
   Interaction.accepts (fun _ _ => true) id MUnit (enc x.1) x.2.1
     (extractHistory (t n) x.2.2)
 
+open scoped Interaction in
 private theorem computableInPolyTime_simMsg {enc : α ↪ List Bool} {k : ℕ} {Control : Type}
     [Finite Control] (MUnit : Turing.MultiTapePTM k Bool Control Unit) {t : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary) :
     ComputableInPolyTime (simMsg enc MUnit t) (IPGame.encMsgInput enc) encBits := by
-  have ha : ComputableInPolyTime (fun x : α × List Bool × ℕ × List Bool => x.1)
-      (IPGame.encMsgInput enc) enc := .fst _ _
-  have hxa := ha.encoding_comp
-  have htn := ht.comp ((ComputableInPolyTime.encoding_length enc).comp ha)
-  have hc : ComputableInPolyTime (fun x : α × List Bool × ℕ × List Bool => x.2.1)
-      (IPGame.encMsgInput enc) encBits := (ComputableInPolyTime.snd _ _).fst'
-  have hp : ComputableInPolyTime (fun x : α × List Bool × ℕ × List Bool => x.2.2.2)
-      (IPGame.encMsgInput enc) encBits := (ComputableInPolyTime.snd _ _).snd'.snd'
-  have halive := (Interaction.computableInPolyTime_aliveRun (fun _ _ => true) id MUnit
-      (encEntry := encProd encBits encBits) (fun _ => .const true) .id').comp
-    (hxa.prod (hc.prod (computableInPolyTime_extractHistory htn hp)))
-  have hchannels := (ComputableInPolyTime.finiteConfig_channels (k := k) (State := Control)
-    (Oracle := Unit)).comp halive.fst'
-  have hchan := ((ComputableInPolyTime.pi_apply (encProd encBits (encBiTape encBool)) ()).comp
-    hchannels).fst'
-  have hpad := (ComputableInPolyTime.bitsReplicate false).comp (htn.unary_add' (.const 2))
-  have hmsg := (ComputableInPolyTime.const [true]).bitsAppend
-    (computableInPolyTime_encodeWord.comp (htn.prod hchan))
-  exact (halive.snd'.snd'.ite hpad hmsg).of_enc_eq fun _ => rfl
+  have hhist : ComputableInPolyTime
+      (fun x : α × List Bool × ℕ × List Bool => extractHistory (t (enc x.1).length) x.2.2.2)
+      (IPGame.encMsgInput enc) Interaction.encHistory :=
+    computableInPolyTime_extractHistory (by polytime [IPGame.encMsgInput])
+      (by polytime [IPGame.encMsgInput])
+  have halive := Interaction.computableInPolyTime_aliveRun (fun _ _ => true) id MUnit
+    (encEntry := encProd encBits encBits) (fun _ => .const true) .id'
+  have henc := computableInPolyTime_encodeWord
+  polytime [simMsg, IPGame.encMsgInput]
 
 private theorem computableInPolyTime_simDec {enc : α ↪ List Bool} {k : ℕ} {Control : Type}
     [Finite Control] (MUnit : Turing.MultiTapePTM k Bool Control Unit) {t : ℕ → ℕ}

@@ -317,13 +317,11 @@ private theorem midLoop_inSpace [Inhabited π] {edge : π → List Bool → List
       hw (budget_unaryToNat hi) (hfit h₁) (hfit h₂) hctx
       (fun s x y hx hy => by
         have := le_edgeMax Se s.1.1 hx hy
-        simp only [encQ, length_encProd, encBits_apply, hx, hy]
-        omega)
+        enc_len [encQ, hx, hy])
       fun _ => ⟨List.takeD_length .., List.takeD_length ..⟩
     refine h.weaken (.of_le_linear 12 3 fun s => ?_)
     have h₁ : s.1.2.1 + (encP s.1.1).length ≤ (encArgs encP s.1).length := by
-      simp only [encArgs, length_encProd, encUnary_apply, List.length_replicate]
-      omega
+      enc_len [encArgs]
     have h₂ : (encArgs encP s.1).length ≤ (encLoop encP s).length := length_le_encProd_left _ _ _
     have h₃ := Nat.mul_le_mul_left (s.1.2.2.1 + 1)
       (show s.1.2.1 + Nat.log2 s.1.2.2.1 + 1 ≤ s.1.2.2.1 + s.1.2.1 + 1 by
@@ -512,10 +510,7 @@ theorem computableInSpace_roundStep {edge : π → List Bool → List Bool → B
     have := Nat.mul_le_mul (show topLevel q.2 - 1 + 1 ≤ topLevel q.2 + 1 by omega)
       (show topLevel q.2 - 1 + q.1.2 + 1 ≤ topLevel q.2 + q.1.2 + 1 by omega)
     omega
-  · have : (encP q.1.1).length ≤ (encRound encP q).length :=
-      (length_le_encProd_left _ _ _).trans (length_le_encProd_left _ _ _)
-    simp only [Br, roundSpace]
-    omega
+  · enc_len [Br, roundSpace]
   · simp only [Br, roundSpace]
     omega
   have hsplit := budget_prod hcur (budget_cons (budget_prod hmid hl')
@@ -535,8 +530,7 @@ theorem length_encState_le {w d : ℕ} {s : State} (hw : Width w s) (hd : Levels
   have hlist : (encList encEntry stack).length ≤ stack.length * (2 * (2 * w + 1 + d) + 1) :=
     length_encList_le encEntry stack fun e he => by
       have := hd.le_of_mem e he
-      rw [length_encProd, encBits_apply, encUnary_apply, List.length_replicate, hst e he]
-      omega
+      enc_len [hst e he]
   have hlen := Nat.mul_le_mul_right (2 * (2 * w + 1 + d) + 1) hd.length_le
   rw [length_encProd, encBits_apply, hc]
   nlinarith
@@ -600,10 +594,7 @@ theorem computableInSpace_run {γ : Type} {encIn : γ ↪ List Bool}
       (levelsLE_singleton (depth x) (dst x)) k
     refine ⟨?_, topLevel_le hd⟩
     have := length_encState_le hw hd
-    have h₁ := length_le_encProd_right (encProd encP encUnary) encState
-      ((par x, width x), (step (edge (par x)) (width x))^[k] (src x, [(dst x, depth x)]))
-    simp only [length_encProd, encUnary_apply, List.length_replicate, B] at this h₁ ⊢
-    omega
+    enc_len [B] at this ⊢
   have hiter := iterate hn hinit (computableInSpace_roundStep (edge := edge) hedge)
     (Q := fun x => B x + (depth x + 1) * (depth x + width x + 1) + edgeMax Se (par x) (width x))
     (B := B)

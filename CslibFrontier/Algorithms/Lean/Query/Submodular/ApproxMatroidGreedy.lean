@@ -14,6 +14,7 @@ public import CslibFrontier.Algorithms.Lean.Submodular.ApproxMatroidGreedy
 public import Cslib.Algorithms.Lean.Query.Bounds
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.List.EraseDups
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -226,8 +227,7 @@ private theorem countInr_approxLoopM
       dsimp only
       rw [ih (Finset.insert_subset (List.mem_toFinset.mpr hcu) hS) (by omega), hcard]
       have hlt : S.card < (approxMatroidGreedyLoop choose indep u k (insert c S)).card + 1 := by
-        have := Finset.card_le_card (subset_approxMatroidGreedyLoop hmem indep u k (insert c S))
-        omega
+        finset_card [subset_approxMatroidGreedyLoop hmem indep u k (insert c S)]
       rw [Finset.sum_eq_sum_Ico_succ_bot hlt]
       omega
 

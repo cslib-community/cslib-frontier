@@ -16,7 +16,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.InputProgEquiv
 import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
 import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Runner
 import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.InputProgEquiv
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -860,8 +859,8 @@ private theorem eval_sampleTwoPiBits_of_first {m N : ℕ} {α : Type}
               ((Cslib.BitString.blocksEquiv (α := Bool) (m := N) (k := m - 1)).symm (c₁ i))) := by
     rw [ProbComp.eval_pi_congr (fun _ => eval_sampleList_eq_map_uniform_blocks N (m - 1)),
       ProbComp.eval_pi_map]
-  simp [sampleTwoPiBits, ProbComp.eval_bind, ProbComp.eval_map, hr, hc,
-    PMF.bind_map, PMF.map_comp, Function.comp_def]
+  simp only [sampleTwoPiBits, hr, hc, pmf_norm]
+  rfl
 
 private theorem eval_sampleTwoPiBits_real (m coins N : ℕ) :
     ProbComp.eval (sampleTwoPiBits m (fun _ => coins) (fun _ => N * (m - 1))) =
@@ -1266,11 +1265,10 @@ private theorem eval_simSharedMulSteps_gmwCircuitSim {m coins n k : ℕ} [NeZero
     (eval_simSharedMulSteps_progSteps I (Cslib.BitString.blocksEquiv.symm xr) D.program st hst_sum)
   simp only [pmf_norm, hst_in, simOutStepProj_projStep2Acc,
     packSimOutputFromCoalition, dite_eq_ite] at hprog
-  simp only [pmf_norm, bind_pure_comp]
+  simp only [pmf_norm, bind_pure_comp, I.restrict_def] at hprog ⊢
   refine Eq.trans ?_ hprog
-  refine congrArg (PMF.bind _) (funext fun r_prog => ?_)
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun sub₁ => ?_)
+  pmf_swap with r_prog
+  pmf_swap with sub₁
   have hout := congrArg
     (PMF.map (packSimOutputFromCoalition I x_bits r_bits c1_bits in_shares))
     (eval_simSharedMulSteps_outputSteps_proj I D

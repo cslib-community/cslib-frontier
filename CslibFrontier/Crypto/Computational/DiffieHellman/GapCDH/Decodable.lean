@@ -666,11 +666,9 @@ theorem advantage_dhKEMCCAWordGame_le (setup : ℕ → PMF F.Desc) (keyLen : ℕ
       Game.succProbability
         (F.gapCDHWordGame setup (F.dhKEMToGapCDHWord keyLen adversary) n) +
       4 / 2 ^ n := by
-  game_trans [F.dhKEMCCAWordIdealGame setup keyLen adversary true n,
-    F.dhKEMCCAWordIdealGame setup keyLen adversary false n] using
-    [F.advantage_dhKEMCCAWordGame_ideal_le setup keyLen adversary true n,
-      F.advantage_dhKEMCCAWordIdealGame_le setup keyLen hA n,
-      F.advantage_dhKEMCCAWordGame_ideal_le setup keyLen adversary false n]
+  game_trans using [F.advantage_dhKEMCCAWordGame_ideal_le setup keyLen adversary true n,
+    F.advantage_dhKEMCCAWordIdealGame_le setup keyLen hA n,
+    F.advantage_dhKEMCCAWordGame_ideal_le setup keyLen adversary false n]
 
 /-- **[KatzLindell2020], Theorem 12.22 (p. 435).**
 If Gap-CDH is hard relative to `(F, setup)` and `keyLen` is computable in polynomial time in unary,

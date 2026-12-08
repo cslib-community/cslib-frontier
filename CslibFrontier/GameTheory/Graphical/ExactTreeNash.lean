@@ -57,7 +57,6 @@ is proved equal to a finite union of nonempty axis-aligned closed rectangles
 
 ## Main definitions
 
-* `Cslib.GameTheory.boolMixed`: binary mixed strategy with `false ↦ p`, `true ↦ 1 - p`.
 * `Cslib.GameTheory.UnitClosedInterval`, `Cslib.GameTheory.UnitClosedRect`: nonempty closed
   subintervals of `[0, 1]` and axis-aligned closed rectangles in `[0, 1]²`.
 * `Cslib.GameTheory.GraphicalGame.exactTreeNashTable`,
@@ -91,41 +90,6 @@ public section
 open Finset Function Set
 
 namespace Cslib.GameTheory
-
-/-! ### Binary mixed strategy parameterization -/
-
-/-- Parameterization of a binary mixed strategy by `p ∈ [0, 1]`: plays `false` (action `0` in
-[Kearns2007], §7.2, p. 162) with probability `p` and `true` (action `1`) with probability
-`1 - p`. -/
-@[expose] def boolMixed (p : ℝ) : Bool → ℝ :=
-  fun b => if b then 1 - p else p
-
-@[simp] theorem boolMixed_false (p : ℝ) : boolMixed p false = p := rfl
-
-@[simp] theorem boolMixed_true (p : ℝ) : boolMixed p true = 1 - p := rfl
-
-theorem isMixedStrategy_boolMixed_iff {p : ℝ} :
-    IsMixedStrategy (boolMixed p) ↔ 0 ≤ p ∧ p ≤ 1 := by
-  rw [isMixedStrategy_iff]
-  constructor
-  · rintro ⟨hnn, -⟩
-    have ht : 0 ≤ 1 - p := hnn true
-    exact ⟨hnn false, by linarith⟩
-  · rintro ⟨hp0, hp1⟩
-    refine ⟨fun b => by cases b <;> simp [boolMixed] <;> linarith, ?_⟩
-    simp only [Fintype.sum_bool, boolMixed_true, boolMixed_false]
-    ring
-
-theorem eq_boolMixed_of_isMixedStrategy {x : Bool → ℝ} (hx : IsMixedStrategy x) :
-    x = boolMixed (x false) := by
-  funext b
-  have hsum : x true + x false = 1 := by simpa only [Fintype.sum_bool] using hx.sum_eq_one
-  cases b
-  · rfl
-  · simp only [boolMixed_true]; linarith
-
-theorem boolMixed_injective : Function.Injective boolMixed := fun _ _ h => by
-  simpa using congrFun h false
 
 /-! ### Closed intervals and axis-aligned rectangles in `[0, 1]` -/
 

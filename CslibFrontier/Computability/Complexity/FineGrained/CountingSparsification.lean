@@ -671,10 +671,7 @@ theorem nodeBound_polyBounded {α : Type*} {size depth : α → ℕ} {φ : α �
     (hdepth : PolyBounded size depth) :
     PolyBounded size (fun x => nodeBound K (depth x) (φ x)) := by
   have hm := hφ.mono fun x => length_le_length_encList _ (φ x)
-  have hn := hφ.mono fun x => (φ x).numVars_le_length_vars.trans (SAT.length_vars_le (φ x))
-  exact ((hm.add (.const 1)).add ((PolyBounded.const K).mul (hdepth.mul hn))).mul
-    (((PolyBounded.const 2).mul ((PolyBounded.const K).mul
-      (((PolyBounded.const 2).mul hφ).add (.const 1)))).add (.const 1))
+  growth_poly [polyBounded_numVars]
 
 /-- `nodeBound` is polynomial in the encoded length of the formula at fixed depth coefficient. -/
 theorem polyBounded_nodeBound (K L_coeff : ℕ) :
@@ -692,11 +689,7 @@ theorem polyBounded_stateBound (K L_coeff : ℕ) :
 /-- The binary round counter has `φ.numVars / B + 3` digits, so its length is polynomial. -/
 private theorem polyBounded_length_encNat_rounds (B : ℕ) :
     PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) fun φ => (encNat (rounds B φ)).length := by
-  refine (PolyBounded.self.add (PolyBounded.const 3)).mono fun φ => ?_
-  rw [length_encNat_rounds]
-  have hn := φ.numVars_le_length_vars.trans (SAT.length_vars_le φ)
-  have hdiv := Nat.div_le_self φ.numVars B
-  omega
+  growth_poly [length_encNat_rounds, polyBounded_numVars]
 
 private theorem length_encLiteral_le_of_mem_vars {φ : CNF ℕ} {l : Literal ℕ}
     (hl : l.1 ∈ φ.vars.toFinset) : (encProd encNat encBool l).length ≤ (encCNF φ).length := by

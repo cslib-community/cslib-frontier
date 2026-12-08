@@ -87,9 +87,7 @@ theorem input_fits {w L m N : ℕ} (hw : 0 < w) (hm : m ≤ L)
     (A : ℤ) (hA : 0 ≤ A) (hX : ∀ i k, |X i k| ≤ A) (hY : ∀ k j, |Y k j| ≤ A)
     (hmag : (7 ^ L : ℕ) * A < (2 : ℤ) ^ (w - 1))
     (hfit : Fits (w + 2) (wordBudget L m N)) : InputFits (w + 2) (input L m N X Y) := by
-  have hscalar : Fits (w + 2) (L + N) := (local_fits hfit).of_le (by
-    nlinarith only [Nat.zero_le L, Nat.zero_le N, Nat.zero_le (N * D m),
-      Nat.zero_le (2 ^ L), Nat.zero_le (10 ^ L)])
+  have hscalar : Fits (w + 2) (L + N) := by fits [local_fits hfit]
   have hpow : (1 : ℤ) ≤ (7 ^ L : ℕ) := by
     exact_mod_cast Nat.one_le_pow L 7 (by decide)
   have hAfit : A < (2 : ℤ) ^ (w - 1) := by nlinarith only [hpow, hA, hmag]

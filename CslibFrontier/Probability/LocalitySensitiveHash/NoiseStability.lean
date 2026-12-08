@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Foundations.BooleanAnalysis.SmallSetExpansion
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Tactic.FieldSimp
@@ -278,11 +279,9 @@ theorem avgCorrelatedCollisionProb_eq_tsum {κ ι Y : Type*} [Fintype ι] [Decid
   have hcol (x y : ι → Bool) :
       collisionProb seed hash x y =
         ∑' k, (seed k).toReal * (if hash k x = hash k y then (1 : ℝ) else 0) := by
-    rw [collisionProb, PMF.toOuterMeasure_apply,
-      ENNReal.tsum_toReal_eq fun k => by
-        by_cases hxy : hash k x = hash k y <;> simp [Set.indicator, hxy, PMF.apply_ne_top]]
-    refine tsum_congr fun k => ?_
-    by_cases hxy : hash k x = hash k y <;> simp [Set.indicator, hxy]
+    rw [collisionProb, PMF.toOuterMeasure_apply]
+    ennreal_to_real
+    exact tsum_congr fun k => by by_cases hxy : hash k x = hash k y <;> simp [Set.indicator, hxy]
   have hsum_ind (x y : ι → Bool) :
       Summable fun k => (seed k).toReal * (if hash k x = hash k y then (1 : ℝ) else 0) :=
     hsum_seed.of_nonneg_of_le

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.Realization.RecordOps
 import CslibFrontier.Foundations.Data.List.Subperm
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -469,8 +470,7 @@ private theorem dedupPrep_write_ft {w normBase m idx a b : ℕ}
   refine Memory.FramedTriple.pure ⟨rfl, rfl, HoldsRecords.append_iff.2
     ⟨hrows.congr fun x _ hx => ?_, HoldsRecords.singleton fun j => ?_⟩⟩
   · dsimp only [k]
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega)]
+    update_simp
   · dsimp only [k]
     rcases j with ⟨_ | _ | _ | j, hj⟩ <;>
       first
@@ -1097,7 +1097,7 @@ private theorem dedupSortedProg_framed {w n edgeBase sortedBase : ℕ} {es : Lis
   obtain ⟨ha0, hb0, hi0⟩ := holdsRecords_zero_mem hrows hk_pos
   obtain ⟨_, _, hw0, _⟩ := hin _ hidx0_lt
   obtain ⟨hsafe_it, hft_scan⟩ := dedupScan_framed h16 hwf₀ hrows hin hk_pos
-    (by dsimp only [outBase]; omega) (by dsimp only [outBase]; omega) (le_refl fEnd)
+    (by omega) (by omega) (le_refl fEnd)
     hfit_k1 hperm hsorted hcorr
   have hsafe_prog : dedupSortedProgSafe w ⟨n, edgeBase, sortedBase, k⟩ s := by
     obtain ⟨_, _, _, htfr_s, _, _, idPref, bestIdx, hst_s, hlen_s, _⟩ :=
@@ -1107,12 +1107,12 @@ private theorem dedupSortedProg_framed {w n edgeBase sortedBase : ℕ} {es : Lis
         s.mem (edgeBase + 4 * s.mem (sortedBase + 2) + 2), 0⟩ : DedupScanState) =
         ⟨1, rows[0] 0, rows[0] 1, rows[0] 2, es[rows[0] 2].weight, 0⟩ := by
       simp only [ha0, hb0, hi0, hw0]
-    refine ⟨h16, hfit_k1, hfit_4k, hfit, by dsimp only [k]; omega,
-      by dsimp only [k]; rw [hi0]; omega,
+    refine ⟨h16, hfit_k1, hfit_4k, hfit, by omega,
+      by rw [hi0]; omega,
       by rw [hst0_eq, hst_s]; exact hfit_k1.of_le (by dsimp only; omega), ?_, ?_,
       hst0_eq ▸ hsafe_it, Nat.succ_le_of_lt hk_pos⟩
-    · have := bestIdx.isLt; rw [hst0_eq, hst_s, htfr_s]; dsimp only [k]; omega
-    · rw [hst0_eq, hst_s, htfr_s]; dsimp only [k]; omega
+    · rw [hst0_eq, hst_s, htfr_s]; wram_omega [bestIdx.isLt]
+    · rw [hst0_eq, hst_s, htfr_s]; wram_omega
   refine ⟨hsafe_prog, ?_⟩
   dsimp only [dedupSortedProg]
   refine ((Memory.FramedTriple.allocBlockDirty_bind hfit
@@ -1120,23 +1120,23 @@ private theorem dedupSortedProg_framed {w n edgeBase sortedBase : ℕ} {es : Lis
       (Set.Ico outBase (outBase + 4 * k)) (dedupSortedOutPost w n k outBase es))
     ).frame_empty_of_ge_frontier
     (fun a ha => by simp only [Set.mem_Ico] at ha; exact ha.1)).mono
-    (by dsimp only [k] at hk_pos ⊢; omega) fun _ _ h => h
-  refine Memory.FramedTriple.read_bind (by dsimp only [s₀, fEnd, outBase]; omega) ?_; rw [ha0]
-  refine Memory.FramedTriple.read_bind (by dsimp only [s₀, fEnd, outBase]; omega) ?_; rw [hb0]
-  refine Memory.FramedTriple.read_bind (by dsimp only [s₀, fEnd, outBase]; omega) ?_; rw [hi0]
-  refine Memory.FramedTriple.read_bind (by dsimp only [s₀, fEnd, outBase]; omega) ?_; rw [hw0]
+    (by omega) fun _ _ h => h
+  refine Memory.FramedTriple.read_bind (by wram_omega) ?_; rw [ha0]
+  refine Memory.FramedTriple.read_bind (by wram_omega) ?_; rw [hb0]
+  refine Memory.FramedTriple.read_bind (by wram_omega) ?_; rw [hi0]
+  refine Memory.FramedTriple.read_bind (by wram_omega) ?_; rw [hw0]
   refine Memory.FramedTriple.bind_same (c₁ := 12 * (k - 1)) (c₂ := 8 + 0) ?_
   refine hft_scan.mono le_rfl fun _ tScan ⟨htfr_s, hwf_s, hin_s, idPref, bestIdx, hst_s,
       hlen_s, hpref_mem, hpw_lt, hall_lt, hpref_min, hbi_min, hbi_cp, hcov_all⟩ => ?_
   rw [hst_s]
   have hcp := copy_append_pref_framed (bestIdx := bestIdx) hwf_s hpref_mem hin_s
-    (by dsimp only [outBase]; omega) (by rw [htfr_s]) (by dsimp only [k] at hk_pos hlen_s ⊢; omega)
+    (by omega) (by rw [htfr_s]) (by omega)
   refine Memory.FramedTriple.bind_same (c₁ := 8) (c₂ := 0) ?_
   refine hcp.mono le_rfl fun _ _ ⟨htfr_f, hwf_f, hholds_f⟩ => ?_
   obtain ⟨hsub_es, hded_eq, hwit⟩ :=
     dedup_out_spec_of_scan hpw_lt hall_lt hpref_min hbi_min hbi_cp hcov_all
   exact Memory.FramedTriple.pure ⟨rfl, rfl, htfr_f.trans htfr_s, hwf_f,
-    by dsimp only [k] at hk_pos hlen_s ⊢; omega, _, by simp, hsub_es, hholds_f, hded_eq, hwit⟩
+    by wram_omega, _, by simp, hsub_es, hholds_f, hded_eq, hwit⟩
 
 /-! ## Main program, realization, and specification -/
 
@@ -1325,7 +1325,7 @@ private theorem dedupSimpleEdgesProg_word_spec {w n edgeBase : ℕ} {es : List (
     · exact hfit.of_le (by omega)
   have hfit_3m : Fits w (s.frontier + 3 * m) := hfit.of_le (by omega)
   have hwf₀ : Memory.WellFormed w s₀ := ⟨hfit_3m, fun a => hwf.mem_fits a⟩
-  obtain ⟨hsafe_p, hft_p⟩ := dedupPrep_framed h16 hwf₀ hin (by dsimp only [s₀]; omega)
+  obtain ⟨hsafe_p, hft_p⟩ := dedupPrep_framed h16 hwf₀ hin (by wram_omega)
     (le_refl (normBase + 3 * m)) hin_lt hfit_m1
   let itPrep := iterate dedupPrepStep ⟨edgeBase, normBase⟩ m ⟨0, 0⟩
   obtain ⟨_, _, hmod_p, hres_p, hfr_p, hwf_p, hrows_p⟩ := framedTriple_iff_realization.mp hft_p
@@ -1333,7 +1333,7 @@ private theorem dedupSimpleEdgesProg_word_spec {w n edgeBase : ℕ} {es : List (
   set s₁ := (Memory.spec 0).clientState s₀ itPrep
   have hst_count : stPrep.outCount = k := by rw [hres_p]
   have hin_s1 : HoldsIndexedEdges edgeBase es s₁.mem :=
-    hin.congr fun x _ hx => hmod_p.mem_eq_of_not_mem (by dsimp only [s₀]; omega)
+    hin.congr fun x _ hx => hmod_p.mem_eq_of_not_mem (by wram_omega)
       (by simp only [Set.mem_Ico]; omega)
   have hwrap : ∀ c, c + 1 ≤ 41 * m + 6 * n + 6 →
       Memory.FramedTriple w s₀
@@ -1352,15 +1352,15 @@ private theorem dedupSimpleEdgesProg_word_spec {w n edgeBase : ℕ} {es : List (
         s(e'.u, e'.v) = s(e.u, e.v) ∧ e'.weight ≤ e.weight := fun e he hne => by
       rw [List.mem_iff_getElem] at he; obtain ⟨i, hi, rfl⟩ := he
       have := List.length_pos_of_mem (mem_prepRows_of_ne ⟨i, hi⟩ hne)
-      dsimp only [k, rows₀, m] at hk0; omega
+      wram_omega
     refine ⟨⟨h16, hfit.of_le (by dsimp only; omega), hfit_3m, hsafe_p,
       fun hc => absurd (hst_count.trans hk0) hc⟩, hwrap (5 * m) (by omega) ?_⟩
     refine (Memory.FramedTriple.bind_same (c₁ := 5 * m) (c₂ := 0) ?_).mono le_rfl fun _ _ h => h
     refine hft_p.mono le_rfl fun st t ⟨hst, htfr, htwf, _⟩ => ?_
     have hcnt0 : st.outCount = 0 := by rw [hst]; exact hk0
     simp only [hcnt0, ↓reduceIte]
-    exact Memory.FramedTriple.pure ⟨rfl, by rw [htfr]; dsimp only [s₀, normBase]; omega,
-      by rw [htfr]; dsimp only [s₀, normBase]; omega, htwf, [], rfl, List.nil_subperm,
+    exact Memory.FramedTriple.pure ⟨rfl, by wram_omega [htfr],
+      by wram_omega [htfr], htwf, [], rfl, List.nil_subperm,
       fun _ h => absurd h (Nat.not_lt_zero _), hded_nil,
       hded_nil ▸ dedupSimpleEdges_isSimple _, hnowit⟩
   · have hk_pos : 0 < k := Nat.pos_of_ne_zero hk0
@@ -1372,8 +1372,7 @@ private theorem dedupSimpleEdgesProg_word_spec {w n edgeBase : ℕ} {es : List (
     refine Memory.FramedTriple.bind_same (c₁ := 5 * m)
       (c₂ := (12 * k + 3 * n + 2) + ((12 * k + 3 * n + 2) + (12 * k + 1))) ?_
     refine (holdsIndexedEdges_frame_mem hft_p hin (Set.disjoint_left.mpr fun a ha hb => by
-      simp only [Set.mem_Ico] at ha hb; dsimp only [normBase, m] at ha hb; omega)
-      (by dsimp only [s₀, normBase, m]; omega)).mono le_rfl
+      simp only [Set.mem_Ico] at ha hb; omega) (by omega)).mono le_rfl
       fun st t ⟨⟨hst, htfr, htwf, htrows⟩, htin⟩ => ?_
     have hst_eq : st = ⟨m, k⟩ := hst; rw [hst_eq]; dsimp only; simp only [hk0, ↓reduceIte]
     exact (dedupTail_framed h16 htwf htfr htrows htin hin_lt hfit hk_pos).2.2.2.frame_mono

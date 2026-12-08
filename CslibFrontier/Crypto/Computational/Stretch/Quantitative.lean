@@ -362,15 +362,13 @@ private theorem iterate_of_forwardIterate {γ : Type} {encIn : γ ↪ List Bool}
     (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace hrev).mono (fun x => ?_) (fun x => ?_)⟩
   · have ht := hT x
     have ha := Nat.mul_le_mul_left a (show 1 ≤ T x by omega)
-    simp only [encBits_apply, length_forwardIterate_of_forall (hlen x),
-      Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.mul_assoc] at ha ⊢
-    omega
+    enc_len [length_forwardIterate_of_forall (hlen x), Nat.add_mul, Nat.mul_add, Nat.mul_one,
+      Nat.mul_assoc] at ha ⊢
   · have hs := hS x
     have ha := Nat.mul_le_mul_left a (show 1 ≤ S x by omega)
     have hb := Nat.mul_le_mul_left b (show 1 ≤ S x by omega)
-    simp only [encBits_apply, length_forwardIterate_of_forall (hlen x),
-      Nat.succ_mul, Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.mul_assoc] at ha hb ⊢
-    omega
+    enc_len [length_forwardIterate_of_forall (hlen x), Nat.succ_mul, Nat.add_mul, Nat.mul_add,
+      Nat.mul_one, Nat.mul_assoc] at ha hb ⊢
 
 /-- **Quantitative streaming certificate for `forwardIterate`.** On input `(seed, count)` encoded
 with `encProd encBits encUnary`, `forwardIterate` streams `count` rounds directly from the unary
@@ -404,14 +402,12 @@ theorem computableInTimeAndSpace_forwardIterate
       (R := fun p i => (2 * a + 80) * (tGen (seedAt generator p.1 i) + p.1.length + 1))
       (Q := fun p => (4 * a + c₁ + c₂ + 10) * (Q p + p.1.length + 1)) (B := fun p => p.1.length)
       (fun p i _ => by
-        simp only [iterate_seedStep, encBits_apply, hlen, length_seedAt_of_forall hlen,
-          Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.mul_assoc]
-        omega)
+        enc_len [iterate_seedStep, hlen, length_seedAt_of_forall hlen,
+          Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.mul_assoc])
       (fun p i hi => by
         have hs := Nat.mul_le_mul_left a (hspace p i hi)
-        simp only [iterate_seedStep, encBits_apply, hlen, length_seedAt_of_forall hlen,
-          Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.mul_assoc]
-        omega)
+        enc_len [iterate_seedStep, hlen, length_seedAt_of_forall hlen,
+          Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.mul_assoc])
       (fun p i _ => by
         simp only [iterate_seedStep, encBits_apply, length_seedAt_of_forall hlen]
         rfl)
@@ -666,9 +662,8 @@ theorem computableInTimeAndSpace_forwardIterate_captured {α : Type}
   have hSd (x : (α × List Bool) × ℕ) (i : ℕ) :
       (encS (x.1.1, (generator x.1.1 (seedAt (generator x.1.1) x.1.2 i)).dropLast)).length =
         2 * (encParam x.1.1).length + x.1.2.length + 1 := by
-    simp only [encS, length_encProd, encBits_apply, List.length_dropLast, hlen,
-      Nat.add_sub_cancel, length_seedAt_of_forall (hlen x.1.1)]
-    omega
+    enc_len [encS, List.length_dropLast, hlen, Nat.add_sub_cancel,
+      length_seedAt_of_forall (hlen x.1.1)]
   let KT := cpair * a + 2 * (cpair * cpar) + 50 * cpair + a + 50
   let KS := cpair * (2 * a) + 2 * (cpair * cpar) + cpair * c₁ + 10 * cpair + 2 * a + c₂ + 10
   obtain ⟨c, h⟩ := (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace hnext₀)
@@ -680,17 +675,14 @@ theorem computableInTimeAndSpace_forwardIterate_captured {α : Type}
       (Q := fun x => KS * (Q x + (encParam x.1.1).length + x.1.2.length + 1))
       (B := fun x => 2 * (encParam x.1.1).length + x.1.2.length + 1)
       (fun x i _ => by
-        simp only [KT, iterate_seedStep_captured, hS, encBits_apply,
-          hlen, length_seedAt_of_forall (hlen x.1.1), Nat.two_mul, four_mul,
-          Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.mul_assoc]
-        omega)
+        enc_len [KT, iterate_seedStep_captured, hS, hlen, length_seedAt_of_forall (hlen x.1.1),
+          Nat.two_mul, four_mul, Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.mul_assoc])
       (fun x i hi => by
         have hs₁ := Nat.mul_le_mul_left (cpair * a) (hspace x.1.1 x.1.2 x.2 i hi)
         have hs₂ := Nat.mul_le_mul_left a (hspace x.1.1 x.1.2 x.2 i hi)
-        simp only [KS, Function.comp_apply, iterate_seedStep_captured, hS, hSd, encBits_apply,
-          hlen, length_seedAt_of_forall (hlen x.1.1), Prod.mk.eta, Nat.two_mul, five_mul,
-          Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.mul_assoc] at hs₁ hs₂ ⊢
-        omega)
+        enc_len [KS, Function.comp_apply, iterate_seedStep_captured, hS, hSd, hlen,
+          length_seedAt_of_forall (hlen x.1.1), Prod.mk.eta, Nat.two_mul, five_mul,
+          Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.mul_assoc] at hs₁ hs₂ ⊢)
       (fun x i _ => by simp only [iterate_seedStep_captured, hS]; rfl)
   simp only [iterate_seedStep_captured, hS] at h
   refine ⟨c * (KT + KS + 2 * csnd + c₃ + 30), ?_⟩
@@ -700,12 +692,10 @@ theorem computableInTimeAndSpace_forwardIterate_captured {α : Type}
     simp only [← Finset.mul_sum, Nat.mul_assoc] <;> refine Nat.mul_le_mul_left c ?_
   · generalize ∑ i ∈ Finset.range x.2, (tGen (x.1.1, seedAt (generator x.1.1) x.1.2 i) +
       (encParam x.1.1).length + x.1.2.length + 1) = S
-    simp only [encBits_apply, length_seedAt_of_forall (hlen x.1.1),
+    enc_len [length_seedAt_of_forall (hlen x.1.1),
       Nat.two_mul, four_mul, Nat.add_mul, Nat.mul_add, Nat.mul_one]
-    omega
-  · simp only [encBits_apply, length_seedAt_of_forall (hlen x.1.1),
+  · enc_len [length_seedAt_of_forall (hlen x.1.1),
       Nat.two_mul, five_mul, Nat.add_mul, Nat.mul_add, Nat.mul_one]
-    omega
 
 /-- **Quantitative cumulative-time and workspace certificate for `PRGStretch.iterate` with a
 captured parameter.** On input `((a, seed), count)` encoded with

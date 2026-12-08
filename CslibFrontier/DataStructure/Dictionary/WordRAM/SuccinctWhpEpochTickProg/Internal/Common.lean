@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Shared Helpers for Global Epoch Ticks
@@ -122,11 +123,10 @@ private theorem readBufAllocsProg_pair_spec {w F base offNa offIa na ia : ℕ}
   obtain ⟨hi_st, hi_res, hi_mc, hi_vp⟩ :=
     readHdrProg_spec (w := w) (F := F) (base := base) (hdrOff := offIa) hIa (s := s)
   refine ⟨by rw [clientState_bind, hn_st, clientState_bind, hi_st]; rfl, ?_,
-    ?_, validProg_bind hn_vp (hn_st.symm ▸ validProg_bind hi_vp (hi_st.symm ▸ validProg_pure _))⟩
-  · rw [clientResult_bind, hn_st, hn_res, hmNa, clientResult_bind, hi_st, hi_res, hmIa]
-    rfl
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pure]
-    rw [hn_st, hn_mc, hi_mc]
+    by prog_cost [hn_st, hn_mc, hi_mc],
+    by valid_prog [validProg_pure, validProg_bind, hn_vp, hi_vp] with [hn_st, hi_st]⟩
+  rw [clientResult_bind, hn_st, hn_res, hmNa, clientResult_bind, hi_st, hi_res, hmIa]
+  rfl
 
 /-- Cost and result specification for `readBufAllocsProg`. -/
 theorem readBufAllocsProg_spec {c U V w n_max base ep : ℕ}
@@ -197,9 +197,9 @@ theorem seqUnitProg_fastStep {c U V w n_max base c₁ c₂ : ℕ}
     ValidProg w (base + largeSpaceWhp c U V w n_max) s (p₁ >>= fun _ => p₂) ∧
     FastStateStep base c U V w n_max θ fs₂ s
       ((Memory.spec 0).clientState s (p₁ >>= fun _ => p₂)) := by
-  refine ⟨?_, validProg_bind h₁.2.1 h₂.2.1, ?_⟩
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]; omega
-  · rw [clientState_bind]; exact h₁.2.2.trans h₂.2.2
+  refine ⟨by prog_cost [h₁.1, h₂.1], validProg_bind h₁.2.1 h₂.2.1, ?_⟩
+  rw [clientState_bind]
+  exact h₁.2.2.trans h₂.2.2
 
 /-- Write `mem[base + hdrOff] := val` as a single `FastStateStep` with cost `≤ 1`. -/
 theorem writeHdrStep {c U V w n_max base hdrOff val : ℕ}
@@ -322,18 +322,17 @@ private theorem stageCursorPrefix_ite_fastStep {c U V w n_max base tailCost : �
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ fsOut s ((Memory.spec 0).clientState s prog) := by
   refine ⟨?_, ?_, ?_⟩
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [hr.ro_st, hr.ro_res, hr.ra_st, hr.ra_res, hr.sc_st, hr.sc_res]; dsimp only
-    rw [hIte]
-    have hro_mc := hr.ro_mc; have hra_mc := hr.ra_mc; have hsc_mc := hr.sc_mc
-    omega
-  · refine validProg_bind hr.ro_vp ?_; rw [hr.ro_st, hr.ro_res]
-    refine validProg_bind hr.ra_vp ?_; rw [hr.ra_st, hr.ra_res]
-    refine validProg_bind hr.sc_vp ?_; rw [hr.sc_st, hr.sc_res]; dsimp only
-    rw [hIte]; exact hBr_vp
+  · have hro_mc := hr.ro_mc
+    have hra_mc := hr.ra_mc
+    have hsc_mc := hr.sc_mc
+    prog_cost [hr.ro_st, hr.ro_res, hr.ra_st, hr.ra_res, hr.sc_st, hr.sc_res, hIte]
+  · valid_prog [validProg_bind, hr.ro_vp, hr.ra_vp, hr.sc_vp, hBr_vp]
+      with [hr.ro_st, hr.ro_res, hr.ra_st, hr.ra_res, hr.sc_st, hr.sc_res, hIte]
   · rw [clientState_bind, hr.ro_st, hr.ro_res, clientState_bind, hr.ra_st, hr.ra_res,
-      clientState_bind, hr.sc_st, hr.sc_res]; dsimp only
-    rw [hIte]; exact hBr_step
+      clientState_bind, hr.sc_st, hr.sc_res]
+    dsimp only
+    rw [hIte]
+    exact hBr_step
 
 /-- Lift a verified `< itemAlloc` branch across the shared 3-read prefix of Stages 0, 1, 3. -/
 private theorem stageCursorPrefix_lt_fastStep {c U V w n_max base tailCost : ℕ}
@@ -428,8 +427,7 @@ theorem stageSlotCheckSeq_fastStep {c U V w n_max base midCost tailCost maxCost 
     ⟨hMid_mc, hMid_vp, hMid_step⟩ ⟨hTail_mc, hTail_vp, hTail_step⟩
   have hpref := stageCursorPrefix_lt_fastStep (kLt := kLt) (kGe := kGe) hr hlt hkLt
     (tailCost := midCost + tailCost + 12)
-    (by simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-        rw [hcs_st, hcs_res, hSlot_eq]; omega)
+    (by prog_cost [hcs_st, hcs_res, hSlot_eq])
     (validProg_bind hcs_vp (by rwa [hcs_st, hcs_res, hSlot_eq]))
     (by rwa [clientState_bind, hcs_st, hcs_res, hSlot_eq])
   exact ⟨by have := hpref.1; omega, hpref.2.1, hpref.2.2⟩

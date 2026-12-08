@@ -14,6 +14,7 @@ public import Mathlib.Data.Finset.Powerset
 import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.Powerset
 
@@ -349,12 +350,7 @@ private theorem exists_perm_fixing_image_eq {α : Type*} [Finite α] [DecidableE
     ∃ π : Equiv.Perm α, (∀ a ∈ A, π a = a) ∧ B₁.image π = B₂ := by
   let S₁ : Finset {x : α // x ∉ A} := B₁.subtype (· ∉ A)
   let S₂ : Finset {x : α // x ∉ A} := B₂.subtype (· ∉ A)
-  have hsdiff : (B₁ \ A).card = (B₂ \ A).card := by
-    have h₁ := Finset.card_sdiff_add_card_inter B₁ A
-    have h₂ := Finset.card_sdiff_add_card_inter B₂ A
-    rw [Finset.inter_comm B₁ A, hinter] at h₁
-    rw [Finset.inter_comm B₂ A, ← hcard] at h₂
-    omega
+  have hsdiff : (B₁ \ A).card = (B₂ \ A).card := by finset_card
   obtain ⟨π', hπ'⟩ := exists_perm_image_eq
     ((card_subtype_notMem_eq_card_sdiff A B₁).trans
       (hsdiff.trans (card_subtype_notMem_eq_card_sdiff A B₂).symm))

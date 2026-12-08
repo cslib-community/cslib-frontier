@@ -20,6 +20,7 @@ import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Interior Ehlich–Zeller bound at linear grid density
@@ -529,14 +530,10 @@ theorem abs_eval_le_two_mul_of_forall_nat_interior {d N : ℕ} {p : ℝ[X]} (hp 
   set Q : ℝ[X] := p.comp L * W
   have hP_deg : (p.comp L).natDegree ≤ d :=
     (natDegree_comp_le.trans (Nat.mul_le_mul_left _ natDegree_linear_le)).trans (by omega)
-  have hW_deg : W.natDegree ≤ 52 * d := by
-    have h1 : (X - C t₀ : ℝ[X]).natDegree ≤ 1 := (natDegree_sub_le _ _).trans (by simp)
-    have h2 : (C (4 / 9 : ℝ) * (X - C t₀) ^ 2).natDegree ≤ 2 :=
-      (natDegree_C_mul_le _ _).trans (natDegree_pow_le.trans (by omega))
-    have h3 : (1 - C (4 / 9 : ℝ) * (X - C t₀) ^ 2).natDegree ≤ 2 :=
-      (natDegree_sub_le _ _).trans (by simp [h2])
-    exact natDegree_pow_le.trans (by nlinarith)
-  have hQ_deg : Q.natDegree ≤ 53 * d := natDegree_mul_le.trans (by omega)
+  have hQ_deg : Q.natDegree ≤ 53 * d := by
+    dsimp only [Q, W]
+    compute_degree
+    omega
   obtain ⟨tstar, htstar, hmax⟩ := exists_max_abs_eval_Icc Q (by norm_num : (-1 : ℝ) ≤ 1)
   have hQ_grid : ∀ k ≤ N, |Q.eval ((2 * (k : ℝ) - N) / N)| ≤ B := fun k hkN => by
     set tk : ℝ := (2 * (k : ℝ) - N) / N

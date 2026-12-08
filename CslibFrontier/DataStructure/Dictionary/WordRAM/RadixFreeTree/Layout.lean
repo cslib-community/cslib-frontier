@@ -16,6 +16,7 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -140,9 +141,8 @@ structure FreeTreeParams.Valid (p : FreeTreeParams) (frontier : ℕ) : Prop wher
 theorem level_bound_of_valid {p : FreeTreeParams} {frontier lvl : ℕ}
     (hv : p.Valid frontier) (hlvl : lvl < 6) :
     p.frp.base + p.offTree + (lvl + 1) * p.regWords ≤ frontier := by
-  have h1 : (lvl + 1) * p.regWords ≤ 6 * p.regWords := Nat.mul_le_mul_right _ hlvl
   have h2 := hv.tree_in_bounds
-  omega
+  stride_omega
 
 /-- Strict upper bound `nodeIdx * p.B + off < (p.maxNodeIdx + 1) * p.B`. -/
 theorem node_bit_lt_total {p : FreeTreeParams} {nodeIdx off : ℕ}
@@ -176,8 +176,7 @@ theorem mem_level_of_in_bounds {p : FreeTreeParams} {frontier h nodeIdx off : �
 private theorem levelRegion_subset_treeRegion (p : FreeTreeParams) {lvl : ℕ} (hlvl : lvl < 6) :
     p.levelRegion lvl ⊆ p.treeRegion := fun addr ha => by
   simp only [FreeTreeParams.levelRegion, FreeTreeParams.treeRegion, Set.mem_Ico] at ha ⊢
-  have hmul : (lvl + 1) * p.regWords ≤ 6 * p.regWords := Nat.mul_le_mul_right _ hlvl
-  exact ⟨by omega, by omega⟩
+  exact ⟨by omega, by stride_omega⟩
 
 /-- Child subtree node index bound inherited from a parent node bound. -/
 theorem child_bd_le {p : FreeTreeParams} {h nd : ℕ} (i : Fin p.B)
@@ -496,8 +495,7 @@ private theorem realizesBounded_nodeFirstZeroStep :
     | (have hc : c < p.nodeChunks := by assumption
        exact (Nat.mul_le_mul_right _ hc.le).trans_lt hv.chunks_fit)
     | (have h1 := hv.tree_in_bounds
-       have h6 : lvl * p.regWords ≤ 6 * p.regWords := Nat.mul_le_mul_right _ (by omega)
-       omega)
+       stride_omega)
     | (have hbo : c * p.frp.b < p.B := by assumption
        exact (node_bit_lt_total (Nat.mul_le_mul_right p.B
          (show nodeIdx + 1 ≤ p.maxNodeIdx + 1 by omega)) hbo).trans hv.maxNode_fit)
@@ -505,9 +503,7 @@ private theorem realizesBounded_nodeFirstZeroStep :
         (by split_ifs <;> omega)
     | (have hc : c < p.nodeChunks := by assumption
        rw [clientState_readBitSliceGenProg]
-       have hmul : c * p.frp.b + p.frp.b ≤ p.nodeChunks * p.frp.b := by
-         rw [← Nat.succ_mul]
-         exact Nat.mul_le_mul_right _ hc
+       have hmul : c * p.frp.b + p.frp.b ≤ p.nodeChunks * p.frp.b := by stride_omega
        have hle_b := clientResult_lookupFirstZero_le hv.frp_valid hrep
          (x := (Memory.spec 0).clientResult s (readBitSliceGenProg
            ((p.frp.base + p.offTree + lvl * p.regWords,

@@ -421,28 +421,12 @@ private theorem computableInPolyTime_validThreeDMCheck :
 @[fun_prop]
 theorem computableInPolyTime_toThreePartition_unary :
     ComputableInPolyTime toThreePartition encThreeDM encThreePartitionUnary := by
-  have hq := encThreeDM_size_polyTime (id' (encIn := encThreeDM))
-  have htr := encThreeDM_triples_polyTime (id' (encIn := encThreeDM))
-  have hk := (length_list encThreeDMTriple).comp htr
-  have hNums : ComputableInPolyTime gadgetNumbers encThreeDM (encList encUnary) := by
-    unfold gadgetNumbers
-    exact listAppend' (listAppend' (listAppend' (listAppend' computableInPolyTime_coreNumbers
-      computableInPolyTime_linkNumbers) (computableInPolyTime_vertexNumbers 0))
-      (computableInPolyTime_vertexNumbers 1)) (computableInPolyTime_vertexNumbers 2)
-  have hTgt : ComputableInPolyTime
-      (fun inst : ThreeDMInstance => gadgetTarget inst.size inst.triples.length)
-      encThreeDM encUnary := by
-    unfold gadgetTarget gadgetBase1 gadgetBase2 gadgetBase3
-    exact unary_add' (unary_add' (unary_add'
-      (unary_mul' (const 315) (unary_mul' (unary_mul' (const 288) hq) hk))
-      (unary_mul' (unary_sub' hk (const 1)) (unary_mul' (const 96) hq)))
-      (unary_mul' (unary_sub' (unary_mul' (const 3) hq) (const 1)) (const 16))) (const 10)
-  unfold toThreePartition
-  exact (bool_and' (unary_beq hq (const 0)) ((listIsEmpty' encThreeDMTriple).comp htr)).ite
-    (const yesInstance)
-    (computableInPolyTime_validThreeDMCheck.ite
-      (encThreePartitionUnary_mk_polyTime hNums (unary_mul' (const 3) hk) hTgt)
-      (const noInstance))
+  have _ := computableInPolyTime_coreNumbers
+  have _ := computableInPolyTime_linkNumbers
+  have _ := computableInPolyTime_vertexNumbers 0
+  have _ := computableInPolyTime_vertexNumbers 1
+  have _ := computableInPolyTime_vertexNumbers 2
+  polytime [toThreePartition, gadgetNumbers, gadgetTarget, gadgetBase1, gadgetBase2, gadgetBase3]
 
 /-! ### Tagged items, unified coordinates, and zero-carry digit extraction -/
 

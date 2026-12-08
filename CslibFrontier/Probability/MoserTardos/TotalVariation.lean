@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.MoserTardos.Coupling
 import CslibFrontier.Foundations.Probability.InfinitePi
 import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # The output law of the Moser–Tardos algorithm is stable under perturbation
@@ -282,18 +283,11 @@ theorem dist_outputLaw_le_two_mul [Finite ι] (P Q : ∀ v, PMF (α v)) (A : ι 
     rw [PMF.toMeasure_map (p := ω v) (hf := measurable_snd), hω₂]
   have hP' : ∀ i, (Measure.pi fun v => (ω v).toMeasure.map Prod.fst).real (A i) ≤ p :=
     fun i => by simpa only [hκP] using hP i
-  have hdis : ∀ v, (ω v).toMeasure {x | x.1 ≠ x.2} = ENNReal.ofReal (dist (P v) (Q v)) :=
-    fun v => by
-      rw [← hω₃, ← PMF.toMeasure_apply_eq_toOuterMeasure, ENNReal.ofReal_toReal
-        (measure_ne_top _ _)]
   refine (dist_outputLaw_le vbl r P Q _ hκP hκQ).trans ?_
   have h := coupledTable_diverge_le_two_mul _ vbl r A (fun i => measurableSet_of_dependsOn (hA i))
     hA Γ hΓ hΓd hP' hp hr
-  simp only [hdis] at h
-  rw [← ENNReal.ofReal_sum_of_nonneg fun v _ => dist_nonneg, ← ENNReal.ofReal_ofNat 2,
-    ← ENNReal.ofReal_mul (by norm_num)] at h
-  exact ENNReal.toReal_le_of_le_ofReal
-    (mul_nonneg zero_le_two (sum_nonneg fun v _ => dist_nonneg)) h
+  ennreal_to_real at h
+  simpa only [PMF.toMeasure_apply_eq_toOuterMeasure, hω₃] using h
 
 end TotalVariation
 

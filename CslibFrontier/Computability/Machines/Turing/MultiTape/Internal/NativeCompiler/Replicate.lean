@@ -106,14 +106,14 @@ theorem unaryFrameExpand_seed (count : ℕ) :
 
 /-- Retained conversion from unary count to a standard framed list of true tokens. -/
 @[expose] def unaryTrueListCompiler :
-    NativeCompiler (fun count => List.replicate count true) encUnary (encList encBool) := by
+    NativeCompiler (fun count => List.replicate count true) encUnary (encList encBool) :=
   let seedCompiler : NativeCompiler unaryFrameSeed encUnary encBits :=
     ofTransducer unaryFrameSeedT unitStateEncoding fun count => by
       simpa only [encBits_apply] using unaryFrameSeedT_run count
   let expandCompiler : NativeCompiler unaryFrameExpand encBits encBits :=
     ofTransducer unaryFrameExpandT unitStateEncoding fun word => by
       simpa only [encBits_apply] using unaryFrameExpandT_run word
-  exact (expandCompiler.comp seedCompiler).ofOutputEq fun count => by
+  (expandCompiler.comp seedCompiler).ofOutputEq fun count => by
     simpa only [encBits_apply] using (unaryFrameExpand_seed count).symm
 
 universe u
@@ -162,57 +162,24 @@ variable {Value : Type u}
 /-- The retained replication stream before unary-token marshalling. -/
 @[expose] def replicateStreamCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (fun input : Value × List Bool => List.replicate input.2.length input.1)
-      (encProd encValue (encList encBool)) (encList encValue) := by
+      (encProd encValue (encList encBool)) (encList encValue) :=
   let nextCompiler := replicateNextCompiler encValue
   let emitCompiler := replicateEmitCompiler encValue
   let finishCompiler := replicateFinishCompiler encValue
-  apply streamFoldPair nextCompiler emitCompiler finishCompiler
+  streamFoldPair nextCompiler emitCompiler finishCompiler
     (sMax := replicateSMax encValue) (lMax := replicateLMax encValue)
-  · rintro ⟨value, bits⟩
-    induction bits generalizing value with
-    | nil => rfl
-    | cons bit bits ih =>
-        simpa [List.replicate_succ, streamEmit, encDelimited_apply, encList_cons] using ih value
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        let pair := (streamState input.1 Prod.fst input.2 j, input.2[j])
-        inputFromWordWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            emitCompiler pair +
-          onWordsWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            (streamFramedNext nextCompiler) pair
-        else 0)
-      (Finset.mem_range.mpr hj)
-    simpa only [replicateSMax, nextCompiler, emitCompiler, finishCompiler, hj, dite_true]
-      using hsup
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range (input.2.length + 1))
-      (f := fun j => if hj : j ≤ input.2.length then
-        (encValue (streamState input.1 Prod.fst input.2 j)).length else 0)
-      (Finset.mem_range.mpr (by omega : j < input.2.length + 1))
-    have hbound :
-        (encValue (streamState input.1 Prod.fst input.2 j)).length ≤
-          (Finset.range (input.2.length + 1)).sup fun j =>
-            if hj : j ≤ input.2.length then
-              (encValue (streamState input.1 Prod.fst input.2 j)).length else 0 := by
-      simpa only [hj, dite_true] using hsup
-    exact hbound.trans (Nat.le_max_left _ _)
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        (encBool input.2[j]).length else 0)
-      (Finset.mem_range.mpr hj)
-    have hbound :
-        (encBool input.2[j]).length ≤
-          (Finset.range input.2.length).sup fun j =>
-            if hj : j < input.2.length then (encBool input.2[j]).length else 0 := by
-      simpa only [hj, dite_true] using hsup
-    exact hbound.trans (Nat.le_max_right _ _)
+    (fun ⟨value, bits⟩ => by
+      induction bits generalizing value with
+      | nil => rfl
+      | cons bit bits ih =>
+        simpa [List.replicate_succ, streamEmit, encDelimited_apply, encList_cons] using ih value)
+    (fun input j hj =>
+      Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl))
+    (fun input j hj =>
+      le_max_of_le_left <|
+        Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj]))
+    (fun input j hj =>
+      le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj])))
 
 /-- Retained marshalling from a unary count to the stream's standard framed-token list. -/
 @[expose] def replicateMarshalCompiler (encValue : Value ↪ List Bool) :

@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Free-XOR garbling
@@ -738,11 +739,9 @@ the simulated experiment, when distinct slots have distinct tweaks. -/
 theorem idealGame_reduction [DecidableEq K] [Fintype T] [DecidableEq T]
     (htw : Function.Injective tw) :
     ProbComp.eval (PRF.idealExperiment (reduction C I H tw x D)) = simGame C I H tw x D := by
-  simp only [PRF.idealExperiment, simGame, simulate, ProbComp.eval_bind, ProbComp.eval_uniform,
-    eval_run_reduction, bind_assoc, pure_bind,
-    PMF.bind_comm (PMF.uniformOfFintype (CCR.Query K T → K × Bool))
-      (PMF.uniformOfFintype (Wire n C.size → K × Bool))]
-  congr 1 with base : 1
+  simp only [PRF.idealExperiment, simGame, simulate, ProbComp.eval_uniform,
+    eval_run_reduction, bind_assoc, pure_bind, pmf_norm]
+  pmf_swap with base
   let A := propagate C.topology free base
   let Ω := (CCR.Query K T → K × Bool) × (GarbledRow C.topology free → K × Bool)
   let G (R : GarbledRow C.topology free → K × Bool) :=
@@ -752,8 +751,7 @@ theorem idealGame_reduction [DecidableEq K] [Fintype T] [DecidableEq T]
         fun p => f (reductionQuery C I tw x A p)))) =
       ((PMF.uniformOfFintype Ω).map (mixTable C I H tw x A)).bind G := by
     rw [PMF.bind_map, ← Cslib.Probability.PMF.uniformOfFintype_prod]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, G, simulateWith_mixTable,
-      PMF.bind_const]
+    simp only [pmf_norm, G, simulateWith_mixTable, PMF.bind_const]
   rw [hL, Cslib.Probability.PMF.uniformOfFintype_map_of_shift fun c =>
     ⟨Equiv.addRight (shiftOracle C I tw x A c, c), fun ω => funext fun r => ?_⟩]
   by_cases h : r.2 = fun k => (A (C.topology.wires r.gate k)).2

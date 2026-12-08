@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -452,17 +453,14 @@ private theorem advantage_weakCmaCommit_ideal_le (P : DecodablePairingGroupFamil
   have h1 := P.G₀.advantage_bind_sampleNonzeroExp_units_le n d kα
   have h2 := Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ) _ _
     fun α => P.G₀.advantage_bind_sampleExp_le n d (weakCmaIdealInner P A n d msgs st α)
-  calc _ ≤ _ := Game.advantage_triangle _ _ _
-    _ ≤ (1 : ℝ≥0) / 2 ^ n + 1 / 2 ^ n := add_le_add h1 h2
-    _ = 2 / 2 ^ n := by rw [← add_div, one_add_one_eq_two]
+  game_trans using [h1, h2]
 
 private theorem advantage_weakCmaGame_weakCmaIdealGame_le (P : DecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (A : WeakForger P.toPairingGroupFamily) (n : ℕ) :
     Game.advantage (weakCmaGame P setup A n) (weakCmaIdealExperiment P setup A n) ≤ 2 / 2 ^ n := by
   unfold weakCmaGame weakCmaIdealExperiment
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  refine Game.advantage_bind_le_nnreal (ProbComp.eval (A.commit n d)) _ _ fun ⟨msgs, st⟩ => ?_
-  exact advantage_weakCmaCommit_ideal_le P A n d msgs st
+  peel_binds d res
+  exact advantage_weakCmaCommit_ideal_le P A n d res.1 res.2
 
 private theorem qsdhFindZero_some_iff (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
     (x : ZMod (P.G₀.order d)) (msgs : List ℕ) (hle : msgs.length ≤ deg) :
@@ -754,13 +752,8 @@ private theorem advantage_qsdhIdealGame_qsdhGame_le (P : PairingGroupFamily) (de
     Game.advantage (qsdhIdealExperiment P deg setup A n)
       (qsdhGame P deg setup (qsdhAdversary P deg A) n) ≤ 1 / 2 ^ n := by
   unfold qsdhIdealExperiment qsdhGame qsdhAdversary
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  simp only [ProbComp.eval_bind, pmf_norm]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d)))]
-  refine Game.advantage_bind_le_nnreal (ProbComp.eval (A.commit n d)) _ _ fun ⟨msgs, st⟩ => ?_
-  refine Game.advantage_bind_le_nnreal _ _ _ fun x => ?_
-  dsimp only
-  exact advantage_qsdhIdealInner_le P deg A n d msgs st x
+  peel_binds d res x
+  exact advantage_qsdhIdealInner_le P deg A n d res.1 res.2 x
 
 /-- Concrete security reduction: any Weak-CMA forger whose first stage outputs at most `deg n`
 messages wins `weakCmaGame` with probability at most the success probability of `qsdhAdversary`

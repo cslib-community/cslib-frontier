@@ -85,9 +85,9 @@ ready for downstream Word-RAM compilation.
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cubbySize_eq_slabScale_pow`,
   `log_ge_of_kickThreshold`, `log_ge_big_of_kickThreshold`, `numFac_mul_scale_pow12_le`,
-  `cubbiesPerFac_bounds`, `cubbiesPerFac_lt`, `quot_lt_fullQuotBits`, `evalFacSeed_lt`,
-  `cubbyKickDepth_add_one_le`, `cubbyCapBits_le_cubbyExp`, `preferredSlot_cubbyKickHash`,
-  `capHash_cubbyKickHash`:
+  `slabScale_pow12_le_nMax`, `cubbiesPerFac_bounds`, `cubbiesPerFac_lt`, `quot_lt_fullQuotBits`,
+  `evalFacSeed_lt`, `encodeKey_congr_seeds24`, `cubbyKickDepth_add_one_le`,
+  `cubbyCapBits_le_cubbyExp`, `preferredSlot_cubbyKickHash`, `capHash_cubbyKickHash`:
   large-regime scale, threshold, cubby-count bounds, quotient bounds, `evalFacSeed` range bounds,
   and intra-cubby kick-hash projections shared with downstream modules.
 
@@ -201,6 +201,11 @@ theorem numFac_mul_scale_pow12_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_m
     SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 ≤ n_max :=
   (numFac_mul_scale_pow12_eq hth).le.trans
     (Nat.pow_log_le_self 2 (lt_of_lt_of_le (Nat.two_pow_pos _) hth).ne')
+
+/-- Above `kickThreshold c`, `(slabScale n_max) ^ 12 ≤ n_max`. -/
+theorem slabScale_pow12_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+    (slabScale n_max) ^ 12 ≤ n_max :=
+  (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)).trans (numFac_mul_scale_pow12_le hth)
 
 private theorem n_max_lt_two_mul_numFac_pow12 {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     n_max < 2 * SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 := by
@@ -316,12 +321,10 @@ theorem cubbiesPerFac_lt (n_max : ℕ) : cubbiesPerFac n_max < 2 ^ (cubbyExp n_m
     Fin 7 → NRBlockFuncs (cubbyExp n_max) := fun r =>
   let h := 3 * Dynamic.logLogFactor n_max
   let sh := SuccinctWhp.bWhp n_max + cubbyExp n_max + 1
-  have hlow : nrHalfLow (cubbyExp n_max) = h := by
-    unfold nrHalfLow cubbyExp
-    omega
-  have hhigh : nrHalfHigh (cubbyExp n_max) = h := by
-    unfold nrHalfHigh cubbyExp
-    omega
+  have hlow : nrHalfLow (cubbyExp n_max) = 3 * Dynamic.logLogFactor n_max :=
+    nrHalfLow_six_mul (Dynamic.logLogFactor n_max)
+  have hhigh : nrHalfHigh (cubbyExp n_max) = 3 * Dynamic.logLogFactor n_max :=
+    nrHalfHigh_six_mul (Dynamic.logLogFactor n_max)
   { f₀ := fun lo =>
       ⟨evalSingleSeed c U n_max ⟨3 + 3 * r.val, by omega⟩ θ 0 (pfx ||| (lo.val <<< sh)) h,
         by
@@ -396,6 +399,41 @@ theorem evalFacSeed_lt (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) (xWo
   split_ifs with hs
   · exact (MultiLimbDoubleTabulation.evalMultiLimb _ _ _ _ _ _ 0 5 _ _ _ _).isLt
   · exact Nat.two_pow_pos _
+
+/-- `encodeKey` depends only on seed coordinates `0 .. 23`. -/
+theorem encodeKey_congr_seeds24 {c U n_max : ℕ}
+    (θ₁ θ₂ : KickSeedPrefix c U n_max 32)
+    (h24 : ∀ idx : Fin 32, idx.val < 24 → θ₁ idx = θ₂ idx) (u : Fin U) :
+    encodeKey c U n_max θ₁ u = encodeKey c U n_max θ₂ u := by
+  have hsingle (i : Fin 32) (hi : i.val < 24) (salt xWord sOut : ℕ) :
+      evalSingleSeed c U n_max i θ₁ salt xWord sOut =
+        evalSingleSeed c U n_max i θ₂ salt xWord sOut := by
+    unfold evalSingleSeed
+    dsimp only
+    rw [h24 i hi]
+  have hfac (x : ℕ) : evalFacSeed c U n_max θ₁ x = evalFacSeed c U n_max θ₂ x := by
+    unfold evalFacSeed
+    dsimp only
+    rw [h24 0 (by decide)]
+  have hnr (pfx : ℕ) : intraNREquiv c U n_max θ₁ pfx = intraNREquiv c U n_max θ₂ pfx := by
+    unfold intraNREquiv
+    refine congrArg (nrComposedEquiv (cubbyExp n_max) 7) (funext fun r => ?_)
+    have hr := r.isLt
+    unfold intraNRBlocks
+    dsimp only
+    have h0 := hsingle ⟨3 + 3 * r.val, by omega⟩ (by
+      change 3 + 3 * r.val < 24
+      omega)
+    have h1 := hsingle ⟨3 + 3 * r.val + 1, by omega⟩ (by
+      change 3 + 3 * r.val + 1 < 24
+      omega)
+    have h2 := hsingle ⟨3 + 3 * r.val + 2, by omega⟩ (by
+      change 3 + 3 * r.val + 2 < 24
+      omega)
+    simp only [h0, h1, h2]
+  unfold encodeKey
+  dsimp only
+  simp only [hfac, hsingle 1 (by decide), hsingle 2 (by decide), hnr]
 
 private theorem or_shiftLeft_two_reconstruct (x b : ℕ) :
     ((x &&& (2 ^ b - 1)) ||| (((x >>> b) &&& (2 ^ b - 1)) <<< b)) |||

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.ExternalMemory.WordRAM
 public import CslibFrontier.Computability.WordRAM.Notation
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Certified Word-RAM linear array scan in the external-memory and ideal-cache models
@@ -145,18 +146,12 @@ private theorem scanBody_traceExec {w : ℕ} {y : Data 7}
       traceExec_load (w := w) (d := val) (a := addr) (x := y₁)
   have h3s : TraceExec w (.op (Op.bin .add acc acc val)) y₂ y₃ 1 [] := by
     refine traceExec_add ?_
-    simpa only [y₂, y₁, Data.set_regs, Data.set_mem, Function.update_self,
-      Function.update_of_ne (by decide : acc ≠ val),
-      Function.update_of_ne (by decide : acc ≠ addr)] using hsum
+    update_simp
+    exact hsum
   have h4s : TraceExec w (.op (Op.bin .add idx idx one)) y₃ y₄ 1 [] := by
     refine traceExec_add ?_
-    simpa only [y₃, y₂, y₁, Data.set_regs,
-      Function.update_of_ne (by decide : idx ≠ acc),
-      Function.update_of_ne (by decide : idx ≠ val),
-      Function.update_of_ne (by decide : idx ≠ addr),
-      Function.update_of_ne (by decide : one ≠ acc),
-      Function.update_of_ne (by decide : one ≠ val),
-      Function.update_of_ne (by decide : one ≠ addr), h1] using hinc
+    update_simp
+    rwa [h1]
   refine ⟨y₄, ?_, rfl, rfl, rfl, h1, ?_, rfl⟩
   · simpa only [scanBody, List.nil_append, List.append_nil] using
       TraceExec.seq h1s (TraceExec.seq h2s (TraceExec.seq h3s h4s))

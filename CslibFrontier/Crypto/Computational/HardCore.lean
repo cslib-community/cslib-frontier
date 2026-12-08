@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.Prediction
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -219,10 +220,9 @@ theorem HardCore.indistinguishable {f : List Bool → List Bool} {predicate : Li
     ComputationallyIndistinguishable (generatorEnsemble (fun seed => f seed ++ [predicate seed]))
       (hardCoreIdeal f) := by
   intro adversary ha
-  refine negligible_of_le ((h.unpredictable _ (isPPT_hardCorePredictor ha false)).add_fun
-    (h.unpredictable _ (isPPT_hardCorePredictor ha true))) fun n => ?_
-  simpa only [eval_prgRealGame] using (hardCore_advantage_le f predicate adversary n).trans
-    (div_le_self (by positivity) (by norm_num))
+  have _ (b : Bool) := h.unpredictable _ (isPPT_hardCorePredictor ha b)
+  negligible using fun n => by
+    simpa only [eval_prgRealGame] using hardCore_advantage_le f predicate adversary n
 
 /-- If the image function preserves uniform seeds, the ideal hybrid is uniform at length n+1. -/
 theorem HardCore.indistinguishable_of_uniform {f : List Bool → List Bool}

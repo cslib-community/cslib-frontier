@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Probability.MutualInformation
 public import Mathlib.Algebra.Group.Subgroup.Defs
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
@@ -141,8 +141,7 @@ theorem entropy_le_entropy_sub_left (p q : PMF G) :
     ((p.bind fun a => q.map (a, ·)).map fun xy => (xy.2, xy.1 - xy.2))
   have hfst :
       ((p.bind fun a => q.map (a, ·)).map fun xy => (xy.2, xy.1 - xy.2)).map Prod.fst = q := by
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    exact (congrArg p.bind (funext fun _ => PMF.map_id q)).trans (PMF.bind_const p q)
+    pmf_swap
   simp only [hfst, PMF.map_comp, Function.comp_def] at h3
   linarith
 
@@ -173,8 +172,7 @@ theorem abs_entropy_sub_le_two_mul_ruzsaDist (p q : PMF G) :
     ruzsaDist (PMF.pure g) q = entropy q / 2 := by
   have hmap : ((PMF.pure g).bind fun a => q.map (a, ·)).map (fun xy => xy.1 - xy.2) =
       q.map (g - ·) := by
-    simp only [PMF.pure_bind, PMF.map_comp]
-    rfl
+    pmf_swap
   rw [ruzsaDist, hmap, entropy_pure, zero_add,
     entropy_map_of_injective q (fun y₁ y₂ h => sub_right_inj.mp h)]
   ring
@@ -301,17 +299,8 @@ private theorem bind_pair_assoc_marginals (p q r : PMF G) :
       (p.bind fun a => (q.bind fun b => r.map (b, ·)).map (a, ·)).map (fun t => (t.1, t.2.1)) =
         (p.bind fun a => q.map (a, ·)) ∧
       (p.bind fun a => (q.bind fun b => r.map (b, ·)).map (a, ·)).map (fun t => (t.2.1, t.2.2)) =
-        (q.bind fun b => r.map (b, ·)) := by
-  refine ⟨?_, ?_, ?_⟩
-  · simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    exact congrArg p.bind (funext fun a => PMF.bind_const q (r.map (a, ·)))
-  · simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    refine congrArg p.bind (funext fun a => ?_)
-    change (q.bind fun b => r.map (Function.const G (a, b))) = q.map (a, ·)
-    simp only [PMF.map_const]
-    rfl
-  · simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    exact PMF.bind_const p _
+        (q.bind fun b => r.map (b, ·)) :=
+  ⟨by pmf_swap, by pmf_swap, by pmf_swap⟩
 
 /-- Submodularity entropy inequality for independent random variables `X ~ p, Y ~ q, Z ~ r`
 over any finite additive group: `H(X - Z) + H(Y) ≤ H(X - Y) + H(Y - Z)`. -/
@@ -391,10 +380,7 @@ private theorem condRuzsaDist_map_eq_bind [Sub G]
         (((conditionalSnd j₁ uv.1).bind fun a => (conditionalSnd j₂ uv.2).map (a, ·)).map
           fun xy => xy.1 - xy.2).map (uv, ·) := by
   conv_lhs => rw [← bind_conditionalSnd j₁, ← bind_conditionalSnd j₂]
-  simp only [pmf_norm]
-  refine congrArg j₁.bind (funext fun a => ?_)
-  exact PMF.bind_comm (conditionalSnd j₁ a.1) j₂
-    (fun x b => (conditionalSnd j₂ b.1).map fun y => ((a.1, b.1), x - y))
+  pmf_swap
 
 /-- Conditional Ruzsa distance equals the expectation over `(u, v)` of the pairwise Ruzsa
 distances of the conditional fibers `(X | U = u)` and `(Y | V = v)`. -/

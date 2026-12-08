@@ -199,11 +199,11 @@ and renumbered ports, then one packet vertex per packet. -/
         (D.vertices.getD v defaultVertex).2)) ++
     (List.range (packingNumPackets pk)).map fun q =>
       (childPorts cedges (groups.count g + q),
-        .inr (packetCtx fl a i pt t ζ g q,
+        .inr ⟨packetCtx fl a i pt t ζ g q,
           (childPorts cedges (groups.count g + q)).map fun j =>
             (decide (j < (portEdges groups g D.edgeEnds Prod.fst).length),
               ((packingPlacements pk).getD (parentEdge groups g D.edgeEnds j) (0, 0)).2),
-          betaSlice i pt β q))⟩
+          betaSlice i pt β q⟩)⟩
 
 /-- **The number of rows of the native child**: the number of vertices of group `g`. -/
 @[expose] def childRows (r i : ℕ) (D : DescribedNetwork (VertexDesc T))
@@ -587,10 +587,10 @@ vertex, and the packet descriptor of a packet. -/
 @[expose] def numberedDesc (fl : List ℕ) (a i pt : ℕ) (t : ℤ) (ζ β : List ℕ) :
     ChildVertex group g P → VertexDesc T :=
   Sum.elim (fun v => (D.vertices[(v.val : ℕ)]'v.val.isLt).2) fun q =>
-    .inr (packetCtx fl a i pt t ζ g q,
+    .inr ⟨packetCtx fl a i pt t ζ g q,
       (packetPorts hD group packet g q).map fun c =>
         (c.isLeft, slot (Sum.elim Subtype.val Subtype.val c)),
-      betaSlice i pt β q)
+      betaSlice i pt β q⟩
 
 /-- Mapping over the retained ports of `v` reads each parent port through `retainedPort`. -/
 theorem map_filterMap_retainedPort {γ : Type*} (v : {v // group v = g})
@@ -747,7 +747,6 @@ theorem nativeChild_eq (fl : List ℕ) (a i pt : ℕ) (t : ℤ) (ζ β : List �
     refine Prod.ext hcpq ?_
     simp only [numberedDesc, Sum.elim_inr]
     congr 2
-    refine Prod.ext ?_ rfl
     rw [hcpq, List.map_map]
     refine List.map_congr_left fun c _ => ?_
     refine Prod.ext ?_ ?_
@@ -1030,7 +1029,7 @@ theorem desc_of_mem_nativeChild (hD : D.IsRowsFirstBipartite r) {fl : List ℕ} 
     {v : List ℕ × VertexDesc T}
     (hv : v ∈ (nativeChild fl a i pt t ζ r D (nativeParentPacking r a D) β g).vertices) :
     (∃ w ∈ D.vertices, v.2 = w.2) ∨
-      ∃ q tags, v.2 = .inr (packetCtx fl a i pt t ζ g q, tags, betaSlice i pt β q) ∧
+      ∃ q tags, v.2 = .inr ⟨packetCtx fl a i pt t ζ g q, tags, betaSlice i pt β q⟩ ∧
         (∀ y ∈ tags, y.2 < 2 ^ a) ∧ ((tags.filter (·.1)).map (·.2)).Nodup := by
   rw [nativeChild_nativeParentPacking_eq hD hK hia pt t ζ β g rfl rfl] at hv
   simp only [List.mem_ofFn] at hv

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadSearch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadWindow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Native space for streamed predecessor search
@@ -25,66 +26,63 @@ namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace
 
-/-- Binary schedule, target interval and target port. -/
-@[expose] noncomputable def encSearchArgs : SearchArgs ↪ List Bool :=
-  encProd encNat (encProd encNat encNat)
+/-- Binary encoding of `(schedule, (target, port))` as framed binary naturals (`encNat`). -/
+enc_structure encSearchArgs : SearchArgs where
+  schedule : encNat, target : encNat, port : encNat
 
-/-- Immutable search arguments, binary cursor and optional last matching interval. -/
-@[expose] noncomputable def encSearchState : SearchState ↪ List Bool :=
-  encProd encSearchArgs (encProd encNat (encSilentOption encNat))
+/-- Binary encoding of `(args, (cursor, latest))`: search arguments (`encSearchArgs`), binary
+cursor (`encNat`), and silent-optional last matching interval (`encSilentOption encNat`). -/
+enc_structure encSearchState : SearchState where
+  args : encSearchArgs, cursor : encNat, latest : (encSilentOption encNat)
 
 /-- A search step uses native space linear in its actual encoded state. -/
 theorem searchStep_inSpace (k c : ℕ) :
     ComputableInSpace (searchStep k c) encSearchState encSearchState
       (fun a => (encSearchState a).length) := by
-  have ha := fst encSearchArgs (encProd encNat (encSilentOption encNat))
-  have hr := snd encSearchArgs (encProd encNat (encSilentOption encNat))
-  have hj := hr.fst'
-  have hlast := hr.snd'
-  have hwargs := budget_prod ha.fst'
-    (budget_prod ha.snd'.fst' (budget_prod ha.snd'.snd' hj))
+  have hid := budget_id (enc := encSearchState) (.refl _)
+  have ha := encSearchState_args_budget hid
+  have hj := encSearchState_cursor_budget hid
+  have hlast := encSearchState_latest_budget hid
+  have hwargs := encWindowArgs_mk_budget
+    (encSearchArgs_schedule_budget ha) (encSearchArgs_target_budget ha)
+    (encSearchArgs_port_budget ha) hj
   have htest := budget_comp_linear (inWindow_inSpace k c) hwargs
   have hfound := budget_ite htest (budget_optionSome hj) hlast
-  exact (budget_prod ha (budget_prod (budget_natSucc hj) hfound)).of_enc_eq
+  exact (encSearchState_mk_budget ha (budget_natSucc hj) hfound).of_enc_eq
     fun ⟨⟨σ, i, δ⟩, j, latest⟩ => by
-      simp only [searchStep, encSearchState, encSearchArgs]
+      simp only [searchStep]
 
 /-- A predecessor search stores only binary counters and the latest witness, with native
 space linear in the actual schedule/target/port encoding. -/
 theorem search_inSpace (k c : ℕ) :
     ComputableInSpace (search k c) encSearchArgs (encSilentOption encNat)
       (fun a => (encSearchArgs a).length) := by
-  have ha : ComputableInSpace (fun a : SearchArgs => a) encSearchArgs encSearchArgs
-      (fun a => (encSearchArgs a).length) := of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
-  have hn := ha.snd'.fst'
-  have hinit := budget_prod ha (budget_prod
+  have ha := budget_id (enc := encSearchArgs) (.refl _)
+  have hn := encSearchArgs_target_budget ha
+  have hinit := encSearchState_mk_budget ha
     (budget_const (encB := encNat) 0)
-    (budget_const (encB := encSilentOption encNat) none))
-  have hstates (a : SearchArgs) (j : ℕ) (hj : j ≤ a.2.1) :
-      (encSearchState ((searchStep k c)^[j] (a, 0, none))).length ≤
+    (budget_const (encB := encSilentOption encNat) none)
+  have hstates (a : SearchArgs) (j : ℕ) (hj : j ≤ a.target) :
+      (encSearchState ((searchStep k c)^[j] ⟨a, 0, none⟩)).length ≤
         8 * (encSearchArgs a).length + 8 := by
     rcases a with ⟨σ, i, δ⟩
     dsimp only at hj
-    have hcursor := searchIterate_cursor k c (σ, i, δ) j
-    have hcontext := searchIterate_context k c (σ, i, δ) j
-    have hc := length_encNat_mono hj
+    have hcursor := searchIterate_cursor k c ⟨σ, i, δ⟩ j
+    have hcontext := searchIterate_context k c ⟨σ, i, δ⟩ j
+    have hc : (encNat j).length ≤ (encNat i).length := length_encNat_mono hj
     have hlatest :
-        (encSilentOption encNat ((searchStep k c)^[j] ((σ, i, δ), 0, none)).latest).length ≤
+        (encSilentOption encNat ((searchStep k c)^[j] ⟨⟨σ, i, δ⟩, 0, none⟩).latest).length ≤
           (encNat i).length + 1 := by
-      cases hl : ((searchStep k c)^[j] ((σ, i, δ), 0, none)).latest with
+      cases hl : ((searchStep k c)^[j] ⟨⟨σ, i, δ⟩, 0, none⟩).latest with
       | none => simp
       | some v =>
-        have hv := searchIterate_latest_bound k c (σ, i, δ) j v hl
+        have hv := searchIterate_latest_bound k c ⟨σ, i, δ⟩ j v hl
         have hb := length_encNat_mono (hv.le.trans hj)
         simpa only [encSilentOption_some, List.length_cons] using Nat.add_le_add_right hb 1
-    simp only [SearchState.args, SearchState.cursor, SearchState.latest] at hcontext hcursor hlatest
-    simp only [encSearchState, length_encProd, hcontext, hcursor]
-    have harg : 2 * (encNat i).length ≤ (encSearchArgs (σ, i, δ)).length := by
-      simp only [encSearchArgs, length_encProd]
-      omega
-    omega
+    enc_len [encSearchState_apply, encSearchStateFields, encSearchArgs_apply,
+      encSearchArgsFields, hcontext, hcursor]
   have hrun := budget_iterate hn hinit (searchStep_inSpace k c) hstates
     (.of_le_linear 8 8 fun _ => le_rfl)
-  exact hrun.snd'.snd' |>.of_enc_eq fun _ => rfl
+  exact (encSearchState_latest_budget hrun).of_enc_eq fun _ => rfl
 
 end Turing.MultiTapePTM.BlockComputation.ScheduleRead

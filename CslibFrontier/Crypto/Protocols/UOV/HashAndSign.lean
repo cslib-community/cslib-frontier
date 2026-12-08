@@ -22,6 +22,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.SampledParameter
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
@@ -352,10 +353,11 @@ theorem detScheme_correct [DecidableEq M] [DecidableEq Target] [Fintype Target] 
   intro keys hkeys m _ _ cache signed hsigned verified hverified
   supp_cases hkeys [detScheme] with ⟨⟨pk, sk⟩, hks, invTable, htable, rfl⟩
   rw [PMF.mem_support_pi_iff] at htable
-  supp_cases hsigned [detScheme, interp_norm] with ⟨⟨y, cache₁⟩, hy, rfl⟩
+  supp_cases hsigned [detScheme, interp_norm, ROMSignature.oracle] with ⟨⟨y, cache₁⟩, hy, rfl⟩
   supp_cases hverified [detScheme, interp_norm] with ⟨⟨y', cache₂⟩, hy', rfl⟩
   change (y', cache₂) ∈ ((ROMSignature.oracle Target m).run cache₁).support at hy'
-  rw [ROMSignature.run_oracle_of_lookup_eq_some (ROMSignature.lookup_of_mem_support_oracle hy),
+  rw [ROMSignature.run_oracle_of_lookup_eq_some
+      (RandomOracle.mem_support_memoize_lookup _ _ hy).1,
     PMF.mem_support_pure_iff, Prod.mk.injEq] at hy'
   obtain ⟨rfl, rfl⟩ := hy'
   obtain ⟨s, hs, heval⟩ := hcorr (pk, sk) hks y' (invTable y') (htable y')
@@ -372,10 +374,11 @@ theorem saltedScheme_correct [DecidableEq M] [DecidableEq Target] [Fintype Targe
   replace hcoins := (PMF.mem_support_iff _ coins).mpr hcoins
   supp_cases hcoins with ⟨r, f, hf, rfl⟩
   rw [PMF.mem_support_pi_iff] at hf
-  supp_cases hsigned [saltedScheme, interp_norm] with ⟨⟨y, cache₁⟩, hy, rfl⟩
+  supp_cases hsigned [saltedScheme, interp_norm, ROMSignature.oracle] with ⟨⟨y, cache₁⟩, hy, rfl⟩
   supp_cases hverified [saltedScheme, interp_norm] with ⟨⟨y', cache₂⟩, hy', rfl⟩
   change (y', cache₂) ∈ ((ROMSignature.oracle Target (m, r)).run cache₁).support at hy'
-  rw [ROMSignature.run_oracle_of_lookup_eq_some (ROMSignature.lookup_of_mem_support_oracle hy),
+  rw [ROMSignature.run_oracle_of_lookup_eq_some
+      (RandomOracle.mem_support_memoize_lookup _ _ hy).1,
     PMF.mem_support_pure_iff, Prod.mk.injEq] at hy'
   obtain ⟨rfl, rfl⟩ := hy'
   obtain ⟨s, hs, heval⟩ := hcorr keys hkeys y' (f y') (hf y')
@@ -2978,7 +2981,7 @@ private theorem romAcceptedInv_replay
           sr.signature)).run c).support := by
       rw [hrep]
       simp
-    exact (ROMSignature.interpret_oracle_mono_and_replay _ hsupp).2 c' hext
+    exact (RandomOracle.mem_support_run_memoize_lookup _ _ hsupp).2.2.2 c' hext
 
 private theorem spends_append
     (xs ys : List (AnonymousToken.Conservation.Request Nullifier Context Opening Commitment Sig)) :
@@ -3018,7 +3021,7 @@ private theorem romExtractedIssuerHandler_invariant
   · supp_cases hstep [romExtractedIssuerHandler] with
       ⟨hcom, coins, -, ⟨sig, c₁⟩, hsign, rfl, rfl, rfl⟩ | ⟨-, -, rfl, rfl⟩
     · have hprev := romAcceptedInv_replay hinv
-        (ROMSignature.interpret_oracle_mono_and_replay _ hsign).1
+        (RandomOracle.mem_support_run_memoize_lookup _ _ hsign).1
       refine ⟨fun r hr => ?_, ?_⟩
       · rcases List.mem_append.mp hr with hr | hr
         · exact hprev.1 r hr
@@ -3027,9 +3030,9 @@ private theorem romExtractedIssuerHandler_invariant
     · exact hinv
   · supp_cases hstep [romExtractedIssuerHandler] with
       ⟨hpre, ⟨ok, c₁⟩, hver, hcont⟩ | ⟨-, -, rfl, rfl⟩
-    · have hext₁ := (ROMSignature.interpret_oracle_mono_and_replay _ hver).1
+    · have hext₁ := (RandomOracle.mem_support_run_memoize_lookup _ _ hver).1
       rcases hcont with ⟨rfl, coins, -, ⟨sig, c₂⟩, hsign, rfl, rfl, rfl⟩ | ⟨-, -, rfl, rfl⟩
-      · have hext₂ := (ROMSignature.interpret_oracle_mono_and_replay _ hsign).1
+      · have hext₂ := (RandomOracle.mem_support_run_memoize_lookup _ _ hsign).1
         have hprev := romAcceptedInv_replay hinv fun q' d' hq' => hext₂ q' d' (hext₁ q' d' hq')
         simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hpre
         obtain ⟨⟨hcom, hbal⟩, hfresh⟩ := hpre
@@ -3037,7 +3040,8 @@ private theorem romExtractedIssuerHandler_invariant
         · rcases List.mem_append.mp hr with hr | hr
           · exact hprev.1 r hr
           · obtain rfl := List.mem_singleton.mp hr
-            exact ⟨hcom, hbal, (ROMSignature.interpret_oracle_mono_and_replay _ hver).2 c' hext₂⟩
+            exact ⟨hcom, hbal,
+              (RandomOracle.mem_support_run_memoize_lookup _ _ hver).2.2.2 c' hext₂⟩
         · rw [spends_append, List.map_append]
           change ((AnonymousToken.Conservation.spends acc).map (fun s => (s.ctx, s.nullifier)) ++
             [(sr.ctx, sr.nullifier)]).Nodup
@@ -3052,8 +3056,9 @@ private theorem romExtractedIssuerHandler_invariant
           rw [hhas] at hfresh; cases hfresh
       · exact romAcceptedInv_replay hinv hext₁
     · exact hinv
-  · supp_cases hstep [romExtractedIssuerHandler] with ⟨⟨d, c₁⟩, h₁, rfl, rfl, rfl⟩
-    exact romAcceptedInv_replay hinv (ROMSignature.lookup_mono_of_mem_support_oracle h₁).1
+  · supp_cases hstep [romExtractedIssuerHandler, ROMSignature.oracle] with
+      ⟨⟨d, c₁⟩, h₁, rfl, rfl, rfl⟩
+    exact romAcceptedInv_replay hinv (RandomOracle.mem_support_memoize_lookup _ _ h₁).2.1
 
 private theorem rom_worldGame_targetForger_eq
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]

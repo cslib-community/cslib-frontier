@@ -24,6 +24,7 @@ import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.UnitSum
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.MvPolynomial.Basic
@@ -724,12 +725,7 @@ private lemma affineSub_X {n : ℕ} (v : Fin n) :
 
 private lemma totalDegree_affineSub_le {n : ℕ} (p : MvPolynomial (Fin n) R) :
     (affineSub n R p).totalDegree ≤ p.totalDegree :=
-  MvPolynomial.totalDegree_aeval_le
-    (fun v => (totalDegree_C_mul_le _ _).trans (totalDegree_one_sub_X_le v)) p
-
-private lemma totalDegree_X_sq_sub_one_le {n : ℕ} (v : Fin n) :
-    (X v ^ 2 - 1 : MvPolynomial (Fin n) R).totalDegree ≤ 2 :=
-  totalDegree_sub_le (totalDegree_X_pow_le v 2) (by rw [totalDegree_one]; omega)
+  MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) p
 
 private lemma totalDegree_eq_one_of_mem_cnfIneqs {m n : ℕ} {H : Fin m → Finset (Fin n)}
     (hk : ∀ e, #(H e) = 3) (b : Fin m → Bool) :
@@ -862,15 +858,13 @@ private lemma exists_sq_mod_ideal_box {m n : ℕ} {H : Fin m → Finset (Fin n)}
       (∀ p ∈ errs, p.2 ∈ (xorParitySystem H b).toPolys R ∧ (p.1 * p.2).totalDegree ≤ 4) ∧
       C (1 / 2 : R) * (1 + C σ * X v) = C c * u ^ 2 + (errs.map fun p => p.1 * p.2).sum := by
   refine ⟨1, C (1 / 2 : R) * (1 + C σ * X v), [(C (-1 / 4 : R), X v ^ 2 - 1)], by norm_num,
-    ?_, ?_, ?_⟩
-  · refine (totalDegree_C_mul_le _ _).trans
-      (totalDegree_add_le (by rw [totalDegree_one]; omega) ?_)
-    exact (totalDegree_C_mul_le _ _).trans (totalDegree_X_le v)
+    by total_degree, ?_, ?_⟩
   · intro p hp
     simp only [List.mem_singleton] at hp
     subst hp
-    exact ⟨ParitySystem.X_sq_sub_one_mem_toPolys (xorParitySystem H b) v,
-      (totalDegree_C_mul_le _ _).trans ((totalDegree_X_sq_sub_one_le v).trans (by decide))⟩
+    refine ⟨ParitySystem.X_sq_sub_one_mem_toPolys (xorParitySystem H b) v, ?_⟩
+    dsimp only
+    total_degree
   · simp only [List.map_singleton, List.sum_singleton, map_one, one_mul]
     have h14 : (C (1 / 2 : R) : MvPolynomial (Fin n) R) ^ 2 = C (1 / 4 : R) := by
       rw [← map_pow]
@@ -894,8 +888,6 @@ private lemma exists_sq_mod_ideal_xorClause {m n : ℕ} {H : Fin m → Finset (F
   obtain ⟨v₁, v₂, v₃, h12, h13, h23, hHe⟩ := Finset.card_eq_three.1 (hk e)
   let σ (v : Fin n) : R := if v ∈ A then 1 else -1
   let Z (v : Fin n) : MvPolynomial (Fin n) R := C (σ v) * X v
-  have hZ_deg (v : Fin n) : (Z v).totalDegree ≤ 1 :=
-    (totalDegree_C_mul_le _ _).trans (totalDegree_X_le v)
   have hZ_sq (v : Fin n) : Z v ^ 2 - 1 = X v ^ 2 - 1 := by
     have hσ : σ v ^ 2 = 1 := by
       dsimp only [σ]
@@ -912,30 +904,24 @@ private lemma exists_sq_mod_ideal_xorClause {m n : ℕ} {H : Fin m → Finset (F
     (C (-1 / 8 : R) + C (1 / 4 : R) * (Z v₁ * Z v₂), X v₃ ^ 2 - 1),
     (C (-1 / 4 : R) * C ((-1 : R) ^ (b e).toNat) * (Z v₁ + Z v₂ + Z v₃), pPar)
   ]
+  have hZ_err (a b c : Fin n) :
+      ((C (-1 / 8 : R) + C (1 / 4 : R) * (Z a * Z b)) * (X c ^ 2 - 1)).totalDegree ≤ 4 := by
+    dsimp only [Z]
+    total_degree
   refine ⟨(1 / 8 : R), 1 + Z v₁ + Z v₂ + Z v₃, errs, by norm_num, ?_, ?_, ?_⟩
-  · exact totalDegree_add_le
-      (totalDegree_add_le (totalDegree_add_le (totalDegree_one.le.trans (Nat.zero_le 1))
-        (hZ_deg v₁)) (hZ_deg v₂))
-      (hZ_deg v₃)
+  · dsimp only [Z]
+    total_degree
   · intro p hp
-    have hdeg_q2 (a c : Fin n) :
-        (C (-1 / 8 : R) + C (1 / 4 : R) * (Z a * Z c)).totalDegree ≤ 2 :=
-      totalDegree_add_le ((totalDegree_C (-1 / 8 : R)).le.trans (Nat.zero_le 2))
-        ((totalDegree_C_mul_le _ _).trans (totalDegree_mul_le (hZ_deg a) (hZ_deg c)))
     simp only [errs, List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl | rfl | rfl
-    · exact ⟨ParitySystem.X_sq_sub_one_mem_toPolys P v₁,
-        totalDegree_mul_le (hdeg_q2 v₂ v₃) (totalDegree_X_sq_sub_one_le v₁)⟩
-    · exact ⟨ParitySystem.X_sq_sub_one_mem_toPolys P v₂,
-        totalDegree_mul_le (hdeg_q2 v₁ v₃) (totalDegree_X_sq_sub_one_le v₂)⟩
-    · exact ⟨ParitySystem.X_sq_sub_one_mem_toPolys P v₃,
-        totalDegree_mul_le (hdeg_q2 v₁ v₂) (totalDegree_X_sq_sub_one_le v₃)⟩
-    · refine ⟨ParitySystem.parityPoly_mem_toPolys (List.mem_ofFn.2 ⟨e, rfl⟩),
-        totalDegree_mul_le ?_ ((ParitySystem.totalDegree_parityPoly_le (H e) (b e)).trans
-          (by rw [hk e]))⟩
-      rw [← map_mul]
-      exact (totalDegree_C_mul_le _ _).trans
-        (totalDegree_add_le (totalDegree_add_le (hZ_deg v₁) (hZ_deg v₂)) (hZ_deg v₃))
+    · exact ⟨ParitySystem.X_sq_sub_one_mem_toPolys P v₁, hZ_err v₂ v₃ v₁⟩
+    · exact ⟨ParitySystem.X_sq_sub_one_mem_toPolys P v₂, hZ_err v₁ v₃ v₂⟩
+    · exact ⟨ParitySystem.X_sq_sub_one_mem_toPolys P v₃, hZ_err v₁ v₂ v₃⟩
+    · refine ⟨ParitySystem.parityPoly_mem_toPolys (List.mem_ofFn.2 ⟨e, rfl⟩), ?_⟩
+      have hpar_deg : pPar.totalDegree ≤ 3 :=
+        (ParitySystem.totalDegree_parityPoly_le (H e) (b e)).trans (by rw [hk e])
+      dsimp only [Z]
+      total_degree
   · rw [hHe, affineSub_xorClause_eq h12 h13 h23 A]
     simp only [errs, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
     have h18 : (C (1 / 8 : R) : MvPolynomial (Fin n) R) * 4 = C (1 / 2 : R) :=
@@ -1079,12 +1065,7 @@ private noncomputable def psatzPseudoExpectationOfSOS {m n d : ℕ} {H : Fin m �
               t ^ 2 * (∏ g ∈ T, affineSub n R g) * (p.1 * p.2) := by ring
           rw [hassoc]
           have hd_all : (t ^ 2 * (∏ g ∈ T, affineSub n R g) * (p.1 * p.2)).totalDegree ≤
-              2 * t.totalDegree + #T + 4 := by
-            refine (totalDegree_mul _ _).trans ?_
-            have ht2 : (t ^ 2).totalDegree ≤ 2 * t.totalDegree := totalDegree_pow t 2
-            have h12 : (t ^ 2 * ∏ g ∈ T, affineSub n R g).totalDegree ≤
-                2 * t.totalDegree + #T := (totalDegree_mul _ _).trans (by omega)
-            omega
+              2 * t.totalDegree + #T + 4 := by total_degree
           rw [card_insert_of_notMem hfT] at ht
           omega
         linarith

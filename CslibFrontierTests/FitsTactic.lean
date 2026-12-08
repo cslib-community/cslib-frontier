@@ -189,6 +189,25 @@ example {s : ℕ} (x : Data (s + 2)) (hx : x.regs ⟨0, by omega⟩ = n) (hfit :
     ExecWithin w ram[ z1 ← #1; z1 ← z0 + z1 ] x ((x.set z1 1).set z1 (n + 1)) 2 := by
   ram_eval [hx]
 
+/-! Nonlinear `ℕ` product-monotonicity, positive-factor projection, power expansion, and semiring
+associativity/distributivity bounds (Stage 3). -/
+
+example (h : Fits w (a * b)) (hc : c ≤ a) : Fits w (c * b) := by fits
+example {p : ℕ} (hmod : Fits w (p * p + p + 4)) (ha : a < p) (hb : b < p) :
+    Fits w (a * b) ∧ Fits w (a * a) := ⟨by fits, by fits⟩
+example {ku kv : ℕ} (hw : Fits w (16 * (n + 1) ^ 2 + 32)) (hu : ku < n) (hv : kv < n) :
+    Fits w (2 + (ku * n + kv)) ∧ Fits w (ku * (n + 1) + kv) := ⟨by fits, by fits⟩
+example {P s d p r : ℕ} (hP : 0 < P) (hn : 0 < n) (hp : p < P) (hr : r < n)
+    (haddr : Fits (w + 2) (s + d + 64 + 64 * P * n)) :
+    Fits (w + 2) (10 * n) ∧ Fits (w + 2) p ∧ Fits (w + 2) (s + (p * 7 * n + r) + 7 * n) :=
+  ⟨by fits, by fits, by fits⟩
+example (hw : Fits w (6 * n * n + 10 * n + 16)) : Fits w (4 * (n * n) + 10 * n + 16) := by fits
+example {k x : ℕ} (hfit : Fits w (4 * x + 4)) (hk : k * k ≤ x) :
+    Fits w ((k + 1) * (k + 1)) := by fits
+example (hw : Fits w (n * n + 1)) (hn : 2 ≤ n) : Fits w (2 + n) := by fits
+example {m M : ℕ} (hfit : Fits w (8 * (n + m + 2) * (M + 2))) :
+    Fits w (n * M) ∧ Fits w (n + 3) := ⟨by fits, by fits⟩
+
 /-! Failures. -/
 
 /-- error: fits: the goal is not a word-size bound `Fits w v` or `v < 2 ^ w`; use `omega` -/
@@ -204,6 +223,11 @@ example (_h : Fits w n) : Fits w (n + 1) := by
 /-- error: fits: `omega` could not prove the bound. There is no hypothesis `Fits w v` in context. -/
 #guard_msgs (substring := true) in
 example : Fits w (n + 1) := by
+  fits
+
+/-- error: fits: `omega` could not prove the bound. Hypotheses that mention `Fits`: 1. -/
+#guard_msgs (substring := true) in
+example (_h : Fits w (n * n)) : Fits w ((n + 1) * (n + 1)) := by
   fits
 
 end

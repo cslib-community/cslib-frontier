@@ -22,7 +22,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.List.Basic
@@ -516,11 +516,8 @@ theorem isPPTOn_sampleKeyInputsSerialized
     (hη : ComputableInPolyTime η input encUnary) :
     IsPPTOn input encSerializedKeyInputs
       (fun a => sampleKeyInputsSerialized (n a) (m a) (w a) (η a)) := by
-  have hsecret := hw.sampleBinaryNat.replicate hn
-  have hpublicPart := hsecret.replicate hm
-  have herror := (isPPTOn_sampleCenteredBinomial.preprocess hη).replicate hm
-  unfold sampleKeyInputsSerialized
-  ppt
+  have := isPPTOn_sampleCenteredBinomial
+  realize_ppt [sampleKeyInputsSerialized]
 
 /-- Compute a public row's leading residue from arbitrary binary inputs and signed errors. -/
 @[fun_prop]
@@ -632,9 +629,8 @@ theorem isPPTOn_keyGenSerialized
     (hη : ComputableInPolyTime η input encUnary) :
     IsPPTOn input (encProd encBits encBits)
       (fun a => keyGenSerialized (n a) (m a) (w a) (η a)) := by
-  have hsample := isPPTOn_sampleKeyInputsSerialized hn hm hw hη
-  unfold keyGenSerialized
-  ppt
+  have := isPPTOn_sampleKeyInputsSerialized hn hm hw hη
+  realize_ppt [keyGenSerialized]
 
 end PolyTime
 

@@ -8,6 +8,7 @@ import CslibFrontier.Crypto.Computational.Homomorphic.GSW.DecryptionCircuit.Para
 import CslibFrontier.Crypto.Computational.Homomorphic.GSW.DecryptionCircuit.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.Correctness
 import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.Size
+import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct.PolyTime
 
 /-! Total raw-input decryption, decoder ties, modular wraparound and uniform native generators. -/
 

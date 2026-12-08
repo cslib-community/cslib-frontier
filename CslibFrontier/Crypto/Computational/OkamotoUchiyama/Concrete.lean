@@ -14,21 +14,15 @@ public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 public import CslibFrontier.Crypto.Computational.OkamotoUchiyama
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level Okamoto–Uchiyama Encryption and 1-Query CCA Malleability and Factoring Attacks
@@ -342,110 +336,44 @@ which adds `1 mod p` to the encrypted plaintext. -/
 /-- `keyGen gen` is uniformly strict PPT whenever `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp Desc} (hgen : IsPPTOn encUnary encDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
+  have _ : ComputableInPolyTime (fun d : Desc => d.val) encDesc encRawDesc :=
+    ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
+  have _ : ComputableInPolyTime (fun b : BalancedModulus.Desc => b.val)
+      BalancedModulus.encDesc (encProd encNat encNat) :=
+    ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => powMod p.1 p.2.1 p.2.2)
+      (encProd encNat (encProd encNat encNat)) encNat :=
+    computableInPolyTime_powMod (.fst _ _) (.fst' (.snd _ _)) (.snd' (.snd _ _))
   unfold keyGen
-  have hr : ComputableInPolyTime (fun x : ℕ × Desc => x.2.val)
-      (encProd encUnary encDesc) encRawDesc :=
-    (ComputableInPolyTime.snd encUnary encDesc).of_enc_eq fun _ => rfl
-  have hbp := encRawDesc_bp_polyTime hr
-  have hpq : ComputableInPolyTime (fun x : ℕ × Desc => x.2.bp.val)
-      (encProd encUnary encDesc) (encProd encNat encNat) :=
-    hbp.of_enc_eq fun _ => rfl
-  have hp := hpq.fst'
-  have hq := hpq.snd'
-  have hg := encRawDesc_gVal_polyTime hr
-  have hp2 : ComputableInPolyTime (fun x : ℕ × Desc => x.2.p ^ 2)
-      (encProd encUnary encDesc) encNat :=
-    (ComputableInPolyTime.binary_mul' hp hp).of_enc_eq fun _ => by rw [sq]
-  have hN : ComputableInPolyTime (fun x : ℕ × Desc => x.2.modulus)
-      (encProd encUnary encDesc) encNat :=
-    ComputableInPolyTime.binary_mul' hp2 hq
-  have hh : ComputableInPolyTime (fun x : ℕ × Desc => x.2.publicH)
-      (encProd encUnary encDesc) encNat :=
-    computableInPolyTime_powMod hN hg hN
-  have hpk := (hN.prod (hg.prod hh)).encoding_comp
-  have hsk := (hp.prod hg).encoding_comp
-  exact hgen.bind_with (hpk.prod hsk).isPPTOn
-
-private theorem computableInPolyTime_ciphertext {α : Type} {input : α ↪ List Bool}
-    {N gVal hVal m r : α → ℕ}
-    (hN : ComputableInPolyTime N input encNat)
-    (hg : ComputableInPolyTime gVal input encNat)
-    (hh : ComputableInPolyTime hVal input encNat)
-    (hm : ComputableInPolyTime m input encNat)
-    (hr : ComputableInPolyTime r input encNat) :
-    ComputableInPolyTime (fun a => powMod (N a) (gVal a) (m a) * powMod (N a) (hVal a) (r a) % N a)
-      input encNat :=
-  ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul'
-      (computableInPolyTime_powMod hN hg hm)
-      (computableInPolyTime_powMod hN hh hr))
-    hN
+  simp only [Desc.publicH, Desc.modulus, OkamotoUchiyama.modulus, sq]
+  realize_ppt
 
 /-- `encrypt` is uniformly strict PPT. -/
 theorem isPPTOn_encrypt :
     IsPPTOn (encKeyedInput encNat) encBits (fun (n, pk, m) => encrypt n pk m) := by
-  unfold encrypt
-  let E := encKeyedInput encNat
-  have hpk := (ComputableInPolyTime.snd encUnary (encProd encBits encNat)).fst'
-  have hN : ComputableInPolyTime (fun x : ℕ × List Bool × ℕ => ofBits (undelimit x.2.1)) E encNat :=
-    ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.undelimit.comp hpk)
-  have hwidth : ComputableInPolyTime (fun x : ℕ × List Bool × ℕ =>
-      x.1 + (encNat (ofBits (undelimit x.2.1))).length) E encUnary :=
-    (ComputableInPolyTime.fst encUnary (encProd encBits encNat)).unary_add'
-      ((ComputableInPolyTime.encoding_length encNat).comp hN)
-  have hbase := ComputableInPolyTime.fst E encNat
-  have hpk' := hpk.comp hbase
-  have hN' := hN.comp hbase
-  have hgh := ComputableInPolyTime.dropDelimited.comp hpk'
-  have hg := ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.undelimit.comp hgh)
-  have hh := ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.dropDelimited.comp hgh)
-  have hm := ((ComputableInPolyTime.snd encUnary (encProd encBits encNat)).snd').comp hbase
-  have hr := ComputableInPolyTime.snd E encNat
-  exact (isPPTOn_sampleModNat hwidth hN).bind_with
-    (computableInPolyTime_ciphertext hN' hg hh hm hr).encoding_comp.isPPTOn
-
-private theorem computableInPolyTime_decryptNat {α : Type} {input : α ↪ List Bool}
-    {p gVal c : α → ℕ}
-    (hp : ComputableInPolyTime p input encNat)
-    (hg : ComputableInPolyTime gVal input encNat)
-    (hc : ComputableInPolyTime c input encNat) :
-    ComputableInPolyTime (fun a => decryptNat (p a) (gVal a) (c a)) input encNat := by
-  unfold decryptNat
-  have hp2 : ComputableInPolyTime (fun a => p a ^ 2) input encNat :=
-    (ComputableInPolyTime.binary_mul' hp hp).of_enc_eq fun _ => by rw [sq]
-  have hp1 := ComputableInPolyTime.binary_sub' hp (.const 1)
-  have hp2sub := ComputableInPolyTime.binary_sub' hp (.const 2)
-  have hlg := ComputableInPolyTime.binary_div'
-    (ComputableInPolyTime.binary_sub' (computableInPolyTime_powMod hp2 hg hp1) (.const 1)) hp
-  have hlc := ComputableInPolyTime.binary_div'
-    (ComputableInPolyTime.binary_sub' (computableInPolyTime_powMod hp2 hc hp1) (.const 1)) hp
-  exact ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul' hlc (computableInPolyTime_powMod hp hlg hp2sub)) hp
+  have _ : IsPPTOn (encProd encUnary encNat) encNat
+      (fun p : ℕ × ℕ => ProbComp.sampleModNat p.1 p.2) :=
+    isPPTOn_sampleModNat (.fst _ _) (.snd _ _)
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => powMod p.1 p.2.1 p.2.2)
+      (encProd encNat (encProd encNat encNat)) encNat :=
+    computableInPolyTime_powMod (.fst _ _) (.fst' (.snd _ _)) (.snd' (.snd _ _))
+  realize_ppt [encrypt]
 
 /-- `decrypt` is computable in polynomial time. -/
 theorem computableInPolyTime_decrypt :
     ComputableInPolyTime (fun x : List Bool × List Bool => decrypt x.1 x.2)
       (encProd encBits encBits) encBits := by
-  have hsk := ComputableInPolyTime.fst encBits encBits
-  have hct := ComputableInPolyTime.snd encBits encBits
-  unfold decrypt
-  exact (computableInPolyTime_decryptNat
-    (ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.undelimit.comp hsk))
-    (ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.dropDelimited.comp hsk))
-    (ComputableInPolyTime.bitsToNat.comp hct)).encoding_comp
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => powMod p.1 p.2.1 p.2.2)
+      (encProd encNat (encProd encNat encNat)) encNat :=
+    computableInPolyTime_powMod (.fst _ _) (.fst' (.snd _ _)) (.snd' (.snd _ _))
+  simp only [decrypt, decryptNat, sq]
+  realize_ppt
 
 /-- `maulCiphertext` is computable in polynomial time. -/
 theorem computableInPolyTime_maulCiphertext :
     ComputableInPolyTime (fun (pk, ct) => maulCiphertext pk ct)
       (encProd encBits encBits) encBits := by
-  have hpk := ComputableInPolyTime.fst encBits encBits
-  have hct := ComputableInPolyTime.snd encBits encBits
-  have hN := ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.undelimit.comp hpk)
-  have hg := ComputableInPolyTime.bitsToNat.comp
-    (ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.dropDelimited.comp hpk))
-  have hc := ComputableInPolyTime.bitsToNat.comp hct
-  unfold maulCiphertext
-  exact (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hc hg) hN).encoding_comp
+  realize_ppt [maulCiphertext]
 
 /-- `incrementAdversary` is strict oracle PPT. -/
 theorem isPPT_incrementAdversary : incrementAdversary.IsPPT encNat :=
@@ -697,41 +625,17 @@ choose `k = (n.size + 2) / 3` and `m = 2 ^ k`, query `cca2Phase1Oracle` once on 
 /-- `ccaFactorAdversary` is uniformly strict oracle PPT. -/
 theorem isOraclePPT_ccaFactorAdversary :
     IsOraclePPT (Operation := Unit) (encProd encNat encNat) ccaFactorAdversary := by
-  have hpk := ComputableInPolyTime.snd encUnary encBits
-  have hN : ComputableInPolyTime (fun x : ℕ × List Bool => ofBits (undelimit x.2))
-      (encProd encUnary encBits) encNat :=
-    ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.undelimit.comp hpk)
-  have hg : ComputableInPolyTime
-      (fun x : ℕ × List Bool => ofBits (undelimit (dropDelimited x.2)))
-      (encProd encUnary encBits) encNat :=
-    ComputableInPolyTime.bitsToNat.comp
-      (ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.dropDelimited.comp hpk))
-  have hk : ComputableInPolyTime
-      (fun x : ℕ × List Bool => ((ofBits (undelimit x.2)).size + 2) / 3)
-      (encProd encUnary encBits) encUnary :=
-    (ComputableInPolyTime.unary_div_const 3).comp
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.binary_size.comp hN) (.const 2))
-  have hm : ComputableInPolyTime
-      (fun x : ℕ × List Bool => 2 ^ (((ofBits (undelimit x.2)).size + 2) / 3))
-      (encProd encUnary encBits) encNat :=
-    ComputableInPolyTime.binary_two_pow.comp hk
-  have hreq := (computableInPolyTime_powMod hN hg hm).encoding_comp
-  have hlim : ComputableInPolyTime (fun x : ℕ × List Bool => x.2.length + 1)
-      (encProd encUnary encBits) encUnary :=
-    ComputableInPolyTime.unary_add' ((ComputableInPolyTime.encoding_length encBits).comp hpk)
-      (.const 1)
-  have hquery := IsOraclePPTOn.query_take () hreq hlim
-  have htail : ComputableInPolyTime (List.tail : List Bool → List Bool) encBits encBits :=
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => powMod p.1 p.2.1 p.2.2)
+      (encProd encNat (encProd encNat encNat)) encNat :=
+    computableInPolyTime_powMod (.fst _ _) (.fst' (.snd _ _)) (.snd' (.snd _ _))
+  have _ : ComputableInPolyTime (List.tail : List Bool → List Bool) encBits encBits :=
     ComputableInPolyTime.listToBits.comp
       ((ComputableInPolyTime.tail (encA := encBool)).comp ComputableInPolyTime.bitsToList)
-  have hbase := ComputableInPolyTime.fst (encProd encUnary encBits) encBits
-  have hreply := ComputableInPolyTime.snd (encProd encUnary encBits) encBits
-  have hm' := ComputableInPolyTime.bitsToNat.comp (htail.comp hreply)
-  have hN' := hN.comp hbase
-  have hp := ComputableInPolyTime.binary_gcd'
-    (ComputableInPolyTime.binary_sub' (hm.comp hbase) hm') hN'
-  have hq := ComputableInPolyTime.binary_div' hN' hp
-  exact (hquery.bind_with (hp.prod hq).isOraclePPTOn).isOraclePPT
+  have _ := ComputableInPolyTime.unary_div_const 3
+  have _ := ComputableInPolyTime.binary_two_pow
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.gcd p.1 p.2) (encProd encNat encNat) encNat :=
+    ComputableInPolyTime.binary_gcd' (.fst _ _) (.snd _ _)
+  realize_ppt [ccaFactorAdversary]
 
 /-- `ccaFactorAdversary` makes at most `1` decryption-oracle query. -/
 theorem isQueryBounded_ccaFactorAdversary (n : ℕ) (pk : List Bool) :

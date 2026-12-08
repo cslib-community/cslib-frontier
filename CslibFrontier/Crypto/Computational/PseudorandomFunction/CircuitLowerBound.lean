@@ -18,7 +18,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
@@ -1146,20 +1145,12 @@ theorem BooleanPRF.negligible_complexity_lt_two_mul_sub_two {D : ∀ n, PMF (Boo
       ((D n).map (fun f =>
         decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))
         true).toNNReal) := by
-  have hbound : Negligible (fun n =>
-      Game.advantage (booleanPRFRealGame D isolatedVarDistinguisher n)
-          (booleanPRFIdealGame isolatedVarDistinguisher n) +
-        Game.advantage (booleanPRFRealGame D criticalPathDistinguisher n)
-          (booleanPRFIdealGame criticalPathDistinguisher n) +
-        (Game.succProbability (booleanPRFIdealGame isolatedVarDistinguisher n) +
-          Game.succProbability (booleanPRFIdealGame criticalPathDistinguisher n))) :=
-    ((hD isolatedVarDistinguisher isOraclePPT_isolatedVarDistinguisher).add
-      (hD criticalPathDistinguisher isOraclePPT_criticalPathDistinguisher)).add
-      (negligible_booleanPRFIdealGame_isolatedVarDistinguisher.add
-        negligible_booleanPRFIdealGame_criticalPathDistinguisher)
-  refine negligible_of_eventually_le hbound ?_
-  filter_upwards [Filter.eventually_ge_atTop 2] with n hn
-  exact prob_complexity_lt_two_mul_sub_two_le_advantage_ideal D hn
+  have _ := hD isolatedVarDistinguisher isOraclePPT_isolatedVarDistinguisher
+  have _ := hD criticalPathDistinguisher isOraclePPT_criticalPathDistinguisher
+  have _ := negligible_booleanPRFIdealGame_isolatedVarDistinguisher
+  have _ := negligible_booleanPRFIdealGame_criticalPathDistinguisher
+  negligible eventually (Filter.eventually_ge_atTop 2).mono fun _ hn =>
+    prob_complexity_lt_two_mul_sub_two_le_advantage_ideal D hn
 
 /-- If the probability that `D n` draws a function of `B₂`-complexity strictly below `2 * n - 2` is
 strictly less than `1`, then `(D n).support` contains a function needing at least `2 * n - 2`

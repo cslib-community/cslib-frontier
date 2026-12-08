@@ -11,7 +11,6 @@ public import CslibFrontier.GameTheory.Strategic.Nash
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Order.RelClasses
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -374,14 +373,9 @@ theorem isStrictlyDominated_iff_exists_isEpsStrictlyDominated [Finite ι] [∀ j
 
 /-- No mixed Nash equilibrium assigns positive probability to a strictly dominated strategy. -/
 theorem IsMixedNash.eq_zero_of_isStrictlyDominated {p : ∀ i, S i → ℝ} (hp : G.IsMixedNash p)
-    {i : ι} {a : S i} (ha : G.IsStrictlyDominated i a) : p i a = 0 := by
-  obtain ⟨b, hab⟩ := ha
-  rcases ((hp.1 i).nonneg a).eq_or_lt with h0 | hpos
-  · exact h0.symm
-  · have heq := hp.deviationCost_eq_of_pos i hpos
-    have hle := hp.2 i b
-    have hlt := hab.deviationCost_lt hp.1
-    linarith
+    {i : ι} {a : S i} (ha : G.IsStrictlyDominated i a) : p i a = 0 :=
+  let ⟨_, hab⟩ := ha
+  hp.eq_zero_of_lt_deviationCost (hab.deviationCost_lt hp.1)
 
 /-- Extending the pure-Nash uniqueness of [TardosVazirani2007], Section 1.3.3, p. 12 to mixed
 strategies: every mixed Nash equilibrium puts weight `1` on each player's strictly dominant
