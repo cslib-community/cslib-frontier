@@ -248,7 +248,7 @@ theorem advantage_bind_pedersenKeyDistProb_le (setup : ℕ → PMF F.Desc) (n : 
 
 /-- Chosen-message hiding at a fixed Pedersen key `key` when the challenger samples the challenge
 commitment using `F.pedersenCommitProb n key msg` instead of the ideal `commitDist`. -/
-noncomputable def pedersenHidingProbForKey (key : F.PedersenKey)
+@[expose] noncomputable def pedersenHidingProbForKey (key : F.PedersenKey)
     (adversary : Encryption.WordAdversary) (bit : Bool) (n : ℕ) : Game := do
   let ⟨⟨m₀, m₁⟩, state⟩ ← ProbComp.eval (adversary.choose n (F.pedersenScheme.encodeKey key))
   let msg :=
@@ -305,7 +305,7 @@ theorem advantage_pedersenHidingProbForKey_le_of_ne_zero (d : F.Desc) {h : F.Car
 
 /-- Chosen-message hiding game where both key generation (`pedersenKeyDistProb setup n`) and
 challenge commitment sampling (`pedersenCommitProb`) use bounded fair-coin exponent sampling. -/
-noncomputable def pedersenHidingProbGame (setup : ℕ → PMF F.Desc)
+@[expose] noncomputable def pedersenHidingProbGame (setup : ℕ → PMF F.Desc)
     (adversary : Encryption.WordAdversary) (bit : Bool) (n : ℕ) : Game := do
   let key ← F.pedersenKeyDistProb setup n
   F.pedersenHidingProbForKey key adversary bit n

@@ -10,21 +10,29 @@ module
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Computational.PedersenCommitment.Concrete
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Checked tests for concrete Pedersen hiding bounds and binding transfer steps
+# Checked tests for concrete Pedersen hiding bounds, sharpness, and converse binding reduction
 
 Standalone private regression tests (`0` `public import`s, `0` exported user declarations)
-exercising unconditional statistical hiding bounds
-(`indistinguishableWithin_pedersenHidingProbForKey`,
-`indistinguishableWithin_pedersenHidingProbGame`, and ideal-sampling
-`indistinguishableWithin_pedersenHidingForKey`), a concrete `< 1` regime check
-(`1 / 11 + 4 / 2 ^ 128 < 1`), an `h = 0` hiding attack (`advantage = 1`), a binding collision
-witness on `d23` (`succProbability = 1`), and discharged instantiations of
-`succWithin_pedersenBindingGame_of_reduction` and
-`succWithin_pedersenBindingGame_pedersenKeyDistProb_of_reduction` using local private
-`TestBindingOut`.
+exercising:
+
+* generalized `(Resource, Within)` concrete hiding bounds
+  (`indistinguishableWithin_pedersenHidingProbForKey` and
+  `indistinguishableWithin_pedersenHidingProbGame`, including a `< 1` regime check
+  `1 / 11 + 4 / 2 ^ 128 < 1`),
+* uniform strict-PPT zero-key hiding attacks breaking `pedersenHidingProbForKey ⟨d23, 0⟩` with
+  exact advantage `1` (`advantage_pedersenHidingProbForKey_zero_eq_one`, refuting
+  `Game.IndistinguishableWithin` at error `< 1` via `Game.not_of_lt`) and achieving the matching
+  `(11 : ℝ≥0)⁻¹ - 4 / 2 ^ 128` advantage lower bound in `pedersenHidingProbGame`
+  (`inv_sub_le_advantage_pedersenHidingProbGame`),
+* an explicit `d23` binding collision witness (`succProbability = 1`), and
+* uniform strict-PPT converse binding reduction (`pedersenEquivocatorOfDL`) on an explicit `d23`
+  discrete-logarithm solver `d23TwoGuesser` winning on `{1, 2}` (`2 / 11`), yielding a strictly
+  positive `1 / 11 - 1 / 2 ^ 128 ≤ bindingGame` lower bound via
+  `succProbability_discreteLogGame_le_bindingGame_pedersenKeyDistProb_add`.
 -/
 
 set_option linter.privateModule false
@@ -44,64 +52,64 @@ private def d23Key : schnorrGroups.Carrier d23 :=
 private theorem d23Key_ne_zero : d23Key ≠ 0 := by
   decide
 
-example (adversary : Encryption.WordAdversary) (n : ℕ) :
-    Game.advantage
-      (schnorrGroups.pedersenScheme.hidingForKey ⟨d23, d23Key⟩ adversary false n)
-      (schnorrGroups.pedersenScheme.hidingForKey ⟨d23, d23Key⟩ adversary true n) ≤ 0 :=
-  schnorrGroups.indistinguishableWithin_pedersenHidingForKey d23 d23Key_ne_zero n () adversary
-    trivial
+/-- Generalized `Within` hiding bound at fixed non-identity key `d23Key`, and concrete `< 1` regime
+bound under `pedersenHidingProbGame` with a nontrivial resource predicate. -/
+example {Resource : Type*} (Within : ℕ → Resource → Encryption.WordAdversary → Prop) :
+    Game.IndistinguishableWithin
+      (fun adversary n => schnorrGroups.pedersenHidingProbForKey ⟨d23, d23Key⟩ adversary false n)
+      (fun adversary n => schnorrGroups.pedersenHidingProbForKey ⟨d23, d23Key⟩ adversary true n)
+      Within (fun n _ => 2 / 2 ^ n) :=
+  schnorrGroups.indistinguishableWithin_pedersenHidingProbForKey Within d23 d23Key_ne_zero
 
-example (adversary : Encryption.WordAdversary) :
-    Game.advantage
-      (schnorrGroups.pedersenHidingProbForKey ⟨d23, d23Key⟩ adversary false 128)
-      (schnorrGroups.pedersenHidingProbForKey ⟨d23, d23Key⟩ adversary true 128) ≤ 2 / 2 ^ 128 :=
-  schnorrGroups.indistinguishableWithin_pedersenHidingProbForKey d23 d23Key_ne_zero 128 ()
-    adversary trivial
-
-example (adversary : Encryption.WordAdversary) :
-    Game.advantage
-      (schnorrGroups.pedersenHidingProbGame (fun _ => PMF.pure d23) adversary false 128)
-      (schnorrGroups.pedersenHidingProbGame (fun _ => PMF.pure d23) adversary true 128) ≤
-      1 / 11 + 4 / 2 ^ 128 :=
-  schnorrGroups.indistinguishableWithin_pedersenHidingProbGame (fun _ => PMF.pure d23)
-    (m := fun _ => 11) (fun _ => by decide)
+example :
+    Game.IndistinguishableWithin
+      (fun adversary n =>
+        schnorrGroups.pedersenHidingProbGame (fun _ => PMF.pure d23) adversary false n)
+      (fun adversary n =>
+        schnorrGroups.pedersenHidingProbGame (fun _ => PMF.pure d23) adversary true n)
+      (fun n (budget : ℕ) _ => 128 ≤ n ∧ budget ≤ 128) (fun n _ => 1 / 11 + 4 / 2 ^ n) :=
+  schnorrGroups.indistinguishableWithin_pedersenHidingProbGame
+    (fun n (budget : ℕ) _ => 128 ≤ n ∧ budget ≤ 128)
+    (fun _ => PMF.pure d23) (m := fun _ => 11) (fun _ => by decide)
     (fun _ d hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; decide)
-    128 () adversary trivial
 
 example : (1 : ℝ≥0) / 11 + 4 / 2 ^ 128 < 1 := by
   norm_num
 
-private def d23ZeroKeyBreaker : Encryption.WordAdversary where
-  choose _ _ := pure ((Nat.bits 0, Nat.bits 1), [])
-  guess _ _ c := pure (decide (c = Nat.bits 2))
+/-- At identity key `h = 0`, fair-coin `pedersenHidingProbForKey` is broken with exact advantage
+`1` by the uniform strict-PPT adversary `pedersenZeroKeyHidingAdversary`, refuting any concrete
+`< 1` hiding bound against PPT adversaries. -/
+example (n : ℕ) :
+    pedersenZeroKeyHidingAdversary.IsPPT ∧
+      Game.advantage
+        (schnorrGroups.pedersenHidingProbForKey ⟨d23, 0⟩ pedersenZeroKeyHidingAdversary false n)
+        (schnorrGroups.pedersenHidingProbForKey ⟨d23, 0⟩ pedersenZeroKeyHidingAdversary true n) =
+        1 :=
+  ⟨isPPT_pedersenZeroKeyHidingAdversary,
+    schnorrGroups.advantage_pedersenHidingProbForKey_zero_eq_one d23 n⟩
 
-private theorem d23_zeroKey_breaks_hiding (n : ℕ) :
-    Game.advantage
-      (schnorrGroups.pedersenScheme.hidingForKey ⟨d23, 0⟩ d23ZeroKeyBreaker false n)
-      (schnorrGroups.pedersenScheme.hidingForKey ⟨d23, 0⟩ d23ZeroKeyBreaker true n) = 1 := by
-  have h0 : schnorrGroups.pedersenScheme.hidingForKey ⟨d23, 0⟩ d23ZeroKeyBreaker false n =
-      PMF.pure false := by
-    have hval : decide (schnorrGroups.encode d23 0 = Nat.bits 2) = false := by decide
-    simp only [CommitmentScheme.hidingForKey, d23ZeroKeyBreaker, pedersenScheme, ProbComp.eval_pure,
-      Bool.false_eq_true, false_and, ↓reduceIte, PMF.monad_bind_eq_bind, PMF.pure_bind,
-      pedersenCommitPairLaw, PMF.bind_map, Function.comp_def, pedersenCommit, smul_zero, add_zero]
-    have hzero : ((ofBits (Nat.bits 0) : ℕ) : ZMod (schnorrGroups.order d23)) = 0 := by decide
-    simp only [hzero, zero_smul, hval, PMF.bind_const]
-  have h1 : schnorrGroups.pedersenScheme.hidingForKey ⟨d23, 0⟩ d23ZeroKeyBreaker true n =
-      PMF.pure true := by
-    have hv0 : ValidPedersenMessage schnorrGroups d23 (Nat.bits 0) :=
-      (schnorrGroups.validPedersenMessageBool_eq_true_iff d23 _).mp (by decide)
-    have hv1 : ValidPedersenMessage schnorrGroups d23 (Nat.bits 1) :=
-      (schnorrGroups.validPedersenMessageBool_eq_true_iff d23 _).mp (by decide)
-    have hval : decide (schnorrGroups.encode d23 (schnorrGroups.generator d23) = Nat.bits 2) =
-        true := by decide
-    have hone : ((ofBits (Nat.bits 1) : ℕ) : ZMod (schnorrGroups.order d23)) = 1 := by decide
-    simp only [CommitmentScheme.hidingForKey, d23ZeroKeyBreaker, pedersenScheme, ProbComp.eval_pure,
-      true_and, hv0, hv1, ↓reduceIte, PMF.monad_bind_eq_bind, PMF.pure_bind,
-      pedersenCommitPairLaw, PMF.bind_map, Function.comp_def, pedersenCommit, smul_zero, add_zero,
-      hone, one_smul, hval, PMF.bind_const]
-  rw [h0, h1]
-  simp [Game.advantage, Game.succProbability]
+example {ε : ℕ → Unit → ℝ≥0} (hε : ε 128 () < 1) :
+    ¬ Game.IndistinguishableWithin
+      (fun adversary n => schnorrGroups.pedersenHidingProbForKey ⟨d23, 0⟩ adversary false n)
+      (fun adversary n => schnorrGroups.pedersenHidingProbForKey ⟨d23, 0⟩ adversary true n)
+      (fun _ _ adversary => adversary.IsPPT) ε := by
+  refine Game.IndistinguishableWithin.not_of_lt 128 () pedersenZeroKeyHidingAdversary
+    isPPT_pedersenZeroKeyHidingAdversary ?_
+  simpa only [schnorrGroups.advantage_pedersenHidingProbForKey_zero_eq_one d23 128] using hε
+
+/-- On `d23`, `pedersenZeroKeyHidingAdversary` attains the matching `(11 : ℝ≥0)⁻¹ - 4 / 2 ^ 128`
+strictly positive advantage lower bound in fair-coin `pedersenHidingProbGame`. -/
+example :
+    (0 : ℝ≥0) < (11 : ℝ≥0)⁻¹ - 4 / 2 ^ 128 ∧
+      (11 : ℝ≥0)⁻¹ - 4 / 2 ^ 128 ≤
+        Game.advantage
+          (schnorrGroups.pedersenHidingProbGame (fun _ => PMF.pure d23)
+            pedersenZeroKeyHidingAdversary false 128)
+          (schnorrGroups.pedersenHidingProbGame (fun _ => PMF.pure d23)
+            pedersenZeroKeyHidingAdversary true 128) := by
+  refine ⟨by norm_num, ?_⟩
+  exact schnorrGroups.inv_sub_le_advantage_pedersenHidingProbGame (fun _ => PMF.pure d23)
+    fun d hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; decide
 
 private abbrev TestBindingOut : Type :=
   List Bool × (List Bool × List Bool) × (List Bool × List Bool)
@@ -118,46 +126,76 @@ private theorem d23_binding_nonvacuous (n : ℕ) :
     decide
   simp [CommitmentScheme.bindingGame, d23BindingBreaker, hcoll, Game.succProbability]
 
-/-- Discharged instantiation of both conditional binding transfer steps on the singleton class of
-a constant-invalid binding adversary (whose induced DL extractor outputs `[]`, winning with
-probability `1 / 11` when the uniform exponent happens to be `0` on `d23`). -/
-private def emptyBindingAdv : ℕ → List Bool → ProbComp TestBindingOut :=
-  fun _ _ => pure ([], ([], []), ([], []))
+/-- Explicit PPT discrete-logarithm solver on `d23` guessing `1` when the challenge equals `g` and
+`2` otherwise, winning with probability `2 / 11`. -/
+private def d23TwoGuesser (_ : ℕ) (input : schnorrGroups.Desc × List Bool) :
+    ProbComp (List Bool) :=
+  pure (if input.2 == schnorrGroups.encode d23 (schnorrGroups.generator d23) then [true]
+    else [false, true])
 
+private theorem isPPTOn_d23TwoGuesser :
+    IsPPTOn (encProd encUnary (encProd schnorrGroups.encDesc encBits)) encBits
+      (fun input => d23TwoGuesser input.1 input.2) := by
+  unfold d23TwoGuesser
+  ppt
+
+private theorem d23TwoGuesser_succProb (n : ℕ) :
+    Game.succProbability
+      (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23) d23TwoGuesser n) = 2 / 11 := by
+  have hprob : schnorrGroups.discreteLogGame (fun _ => PMF.pure d23) d23TwoGuesser n =
+      (PMF.uniformOfFintype (ZMod (schnorrGroups.order d23))).map fun α =>
+        decide (α = 1 ∨ α = 2) := by
+    simp only [discreteLogGame, d23TwoGuesser, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      ProbComp.eval_pure, PMF.pure_bind, pmf_norm, PMF.map]
+    congr 1 with α : 1
+    by_cases hα : α = 1
+    · subst hα; simp [show ofBits [true] = 1 from rfl]
+    · have hne : schnorrGroups.encode d23 (α • schnorrGroups.generator d23) ≠
+          schnorrGroups.encode d23 (schnorrGroups.generator d23) := by
+        simpa using (schnorrGroups.encode_injective d23).ne
+          (by simpa only [one_smul] using (schnorrGroups.smul_generator_injective d23).ne hα)
+      have h2_eq : ∀ α : ZMod (schnorrGroups.order d23),
+          ((ofBits [false, true] : ℕ) : ZMod (schnorrGroups.order d23)) = α ↔ α = 2 := by
+        decide
+      simp [hα, hne, h2_eq]
+  rw [hprob]
+  apply NNReal.coe_injective
+  have hcard : schnorrGroups.order d23 = 11 := rfl
+  have hfilt : (Finset.filter (fun α : ZMod (schnorrGroups.order d23) =>
+      true = decide (α = 1 ∨ α = 2)) Finset.univ).card = 2 := by
+    decide
+  simp only [Game.coe_succProbability, PMF.map_apply, tsum_fintype,
+    PMF.uniformOfFintype_apply, ZMod.card, hcard, Finset.sum_ite, Finset.sum_const, nsmul_eq_mul,
+    hfilt]
+  norm_num
+
+/-- Converse word-level binding reduction applied to `d23TwoGuesser`: PPT preservation plus the
+strictly positive binding lower bound `(11 : ℝ≥0)⁻¹ - 1 / 2 ^ 128 ≤ bindingGame` under
+`pedersenKeyDistProb`. -/
 example :
-    Game.SuccWithin
-      (schnorrGroups.pedersenScheme.bindingGame
-        (schnorrGroups.pedersenKeyDist fun _ => PMF.pure d23))
-      (fun (_ : ℕ) (_ : Unit) A => A = emptyBindingAdv) (fun _ _ => 1 / 11) ∧
-    Game.SuccWithin
-      (schnorrGroups.pedersenScheme.bindingGame
-        (schnorrGroups.pedersenKeyDistProb fun _ => PMF.pure d23))
-      (fun (_ : ℕ) (_ : Unit) A => A = emptyBindingAdv) (fun n _ => 1 / 11 + 1 / 2 ^ n) := by
-  let WithinDL : ℕ → Unit → (ℕ → schnorrGroups.Desc × List Bool → ProbComp (List Bool)) → Prop :=
-    fun _ _ D => D = schnorrGroups.pedersenToDLAdversary emptyBindingAdv
-  have hDL : Game.SuccWithin (schnorrGroups.discreteLogGame fun _ => PMF.pure d23)
-      WithinDL (fun _ _ => 1 / 11) := by
-    intro n _ D hD
-    subst hD
-    have hprob : schnorrGroups.discreteLogGame (fun _ => PMF.pure d23)
-        (schnorrGroups.pedersenToDLAdversary emptyBindingAdv) n =
-        (PMF.uniformOfFintype (ZMod (schnorrGroups.order d23))).map fun α =>
-          decide (((ofBits ([] : List Bool) : ℕ) : ZMod (schnorrGroups.order d23)) = α) := by
-      simp [discreteLogGame, pedersenToDLAdversary, emptyBindingAdv, pmf_norm, PMF.map]
-    rw [hprob]
-    apply NNReal.coe_le_coe.mp
-    simp only [Game.coe_succProbability, PMF.map_apply, tsum_fintype,
-      PMF.uniformOfFintype_apply, ZMod.card]
-    have hcard : schnorrGroups.order d23 = 11 := rfl
-    have h0 : ∀ α : ZMod (schnorrGroups.order d23),
-        (true = decide (((ofBits ([] : List Bool) : ℕ) : ZMod (schnorrGroups.order d23)) = α)) ↔
-          α = 0 := by
-      decide
-    simp [h0, hcard]
-  exact
-    ⟨schnorrGroups.succWithin_pedersenBindingGame_of_reduction (mapRes := fun _ _ => ())
-        hDL (fun _ _ _ hA => hA ▸ rfl),
-     schnorrGroups.succWithin_pedersenBindingGame_pedersenKeyDistProb_of_reduction
-        (mapRes := fun _ _ => ()) hDL (fun _ _ _ hA => hA ▸ rfl)⟩
+    IsPPTOn (encProd encUnary encBits)
+        (encProd encBits (encProd (encProd encBits encBits) (encProd encBits encBits)))
+        (fun input =>
+          schnorrGroups.pedersenEquivocatorOfDL (fun _ => d23) d23TwoGuesser input.1 input.2) ∧
+      (0 : ℝ≥0) < (11 : ℝ≥0)⁻¹ - 1 / 2 ^ 128 ∧
+      (11 : ℝ≥0)⁻¹ - 1 / 2 ^ 128 ≤
+        Game.succProbability
+          (schnorrGroups.pedersenScheme.bindingGame
+            (schnorrGroups.pedersenKeyDistProb fun _ => PMF.pure d23)
+            (schnorrGroups.pedersenEquivocatorOfDL (fun _ => d23) d23TwoGuesser) 128) := by
+  have hppt :=
+    schnorrGroups.isPPTOn_pedersenEquivocatorOfDL (ComputableInPolyTime.const d23)
+      isPPTOn_d23TwoGuesser
+  have hbound :=
+    schnorrGroups.succProbability_discreteLogGame_le_bindingGame_pedersenKeyDistProb_add
+      (fun _ => d23) (fun _ => PMF.pure d23) d23TwoGuesser (n := 128) (m := 11)
+      (by decide) (fun d hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; decide)
+      (fun d hd => by rw [PMF.mem_support_pure_iff] at hd; exact hd.symm)
+  rw [d23TwoGuesser_succProb] at hbound
+  refine ⟨hppt, by norm_num, ?_⟩
+  rw [tsub_le_iff_right]
+  have h2 : (11 : ℝ≥0)⁻¹ + (11 : ℝ≥0)⁻¹ = (2 : ℝ≥0) / 11 := by ring
+  rw [← h2, add_assoc] at hbound
+  exact le_of_add_le_add_right (hbound.trans_eq (by ring))
 
 end CslibFrontierTests.Crypto.ConcretePedersenCommitment
