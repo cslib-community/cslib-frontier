@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Dominating sets
@@ -388,16 +389,11 @@ private theorem exists_cover_of_mem_DominatingSet {G : Graph} {k : ℕ}
     exacts [hedge _ (mem_properEdges.2 ⟨he, hu, hv, hne⟩),
       (hedge _ (mem_properEdges.2 ⟨he, hv, hu, hne.symm⟩)).symm]
   · -- The pendant `3` is dominated by itself or by the hub, so `D` loses a vertex.
-    have hD' : ((D.erase 1).erase 3).card + 1 ≤ D.card := by
-      rcases hD 3 (mem_dominationGraph_fst.2 (Or.inr (Or.inl rfl))) with h3D | ⟨s, hs, hadj⟩
-      · have := Finset.card_erase_add_one (Finset.mem_erase.2 ⟨(by decide : (3 : ℕ) ≠ 1), h3D⟩)
-        have := Finset.card_erase_le (s := D) (a := 1)
-        omega
-      · obtain rfl := eq_one_of_adj_three hadj
-        have := Finset.card_erase_add_one hs
-        have := Finset.card_erase_le (s := D.erase 1) (a := 3)
-        omega
-    exact (Finset.card_filter_le _ _).trans (Finset.card_image_le.trans (by omega))
+    have hS : S.card ≤ ((D.erase 1).erase 3).card :=
+      (Finset.card_filter_le _ _).trans Finset.card_image_le
+    rcases hD 3 (mem_dominationGraph_fst.2 (Or.inr (Or.inl rfl))) with h3D | ⟨s, hs, hadj⟩
+    · finset_card
+    · obtain rfl := eq_one_of_adj_three hadj; finset_card
 
 /-- **Vertex covers of `G` are dominating sets of `dominationGraph G` with the hub.** -/
 theorem toDominatingSet_mem_iff (x : VertexCoverInstance) :

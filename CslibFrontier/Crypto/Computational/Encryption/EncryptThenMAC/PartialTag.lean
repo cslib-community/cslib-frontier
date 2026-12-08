@@ -81,12 +81,6 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 open scoped NNReal
 
-private theorem length_flipHeadBit {xs : List Bool} (hne : xs ≠ []) :
-    (flipHeadBit xs).length = xs.length := by
-  cases xs with
-  | nil => exact (hne rfl).elim
-  | cons _ _ => rfl
-
 private theorem drop_flipHeadBit {n : ℕ} (hn : 1 ≤ n) (xs : List Bool) (hxs : n ≤ xs.length) :
     (flipHeadBit xs).drop n = xs.drop n := by
   cases xs with
@@ -218,7 +212,7 @@ private theorem malleate_prfCipherPartialTag_ciphertext
     rw [undelimit_encProd_encBits, undelimit_encProd_encBits] at hUndelimit
     exact flipHeadBit_ne_self cFull hUndelimit
   · have hLenFlip : (flipHeadBit cFull).length = 2 * n := by
-      rw [length_flipHeadBit (List.ne_nil_of_length_pos (by omega)), hcFullLen]
+      rw [length_flipHeadBit_of_ne_nil (List.ne_nil_of_length_pos (by omega)), hcFullLen]
     simp [prfCipherPartialTag, encryptThenMAC, partialTagMAC, prfCipher, hLenFlip,
       drop_flipHeadBit hn cFull (by omega), hver]
 

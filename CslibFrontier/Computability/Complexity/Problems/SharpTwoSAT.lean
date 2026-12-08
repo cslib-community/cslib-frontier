@@ -30,6 +30,7 @@ import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Polynomial.FiniteDifference
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.UnsatVal
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Data.Nat.Choose.Basic
@@ -263,8 +264,6 @@ theorem numVars_clauseWeightTwoSAT_le (φ : CNF ℕ) (r : ℕ) :
     · refine Or.inr (Finset.mem_biUnion.mpr ⟨i, Finset.mem_range.mpr hi, Finset.mem_insert_self ..⟩)
     · refine Or.inr (Finset.mem_biUnion.mpr ⟨i, Finset.mem_range.mpr hi,
         Finset.mem_insert_of_mem (Finset.mem_image.mpr ⟨j, Finset.mem_range.mpr hj, rfl⟩)⟩)
-  have hImg : (φ.vars.toFinset.image (2 * ·)).card ≤ φ.vars.toFinset.card :=
-    Finset.card_image_le
   have hVarsLen : φ.vars.toFinset.card ≤ φ.vars.length := List.toFinset_card_le φ.vars
   have hBi : ((Finset.range φ.length).biUnion fun i =>
       insert (zVar r i) ((Finset.range (r - 1)).image (uVar r i))).card ≤
@@ -273,20 +272,11 @@ theorem numVars_clauseWeightTwoSAT_le (φ : CNF ℕ) (r : ℕ) :
     Finset.card_biUnion_le
   have hSum : ∑ i ∈ Finset.range φ.length,
       (insert (zVar r i) ((Finset.range (r - 1)).image (uVar r i))).card ≤
-      ∑ _ ∈ Finset.range φ.length, (r + 1) := by
-    refine Finset.sum_le_sum fun i _ => ?_
-    have h1 := Finset.card_insert_le (zVar r i) ((Finset.range (r - 1)).image (uVar r i))
-    have h2 : ((Finset.range (r - 1)).image (uVar r i)).card ≤ r - 1 :=
-      Finset.card_image_le.trans (by simp)
-    omega
-  have hUnion : (clauseWeightTwoSAT φ r).numVars ≤
-      (φ.vars.toFinset.image (2 * ·)).card +
-        ((Finset.range φ.length).biUnion fun i =>
-          insert (zVar r i) ((Finset.range (r - 1)).image (uVar r i))).card :=
-    (Finset.card_le_card hsub).trans (Finset.card_union_le ..)
+      ∑ _ ∈ Finset.range φ.length, (r + 1) :=
+    Finset.sum_le_sum fun i _ => by finset_card [Finset.card_range (r - 1)]
   have hConstSum : ∑ _ ∈ Finset.range φ.length, (r + 1) = φ.length * (r + 1) := by
     simp [Finset.sum_const, Finset.card_range]
-  omega
+  finset_card [CNF.numVars]
 
 /-- Binary size bound for `SharpTwoSAT (clauseWeightTwoSAT φ r)` whenever `r ≤ φ.length`. -/
 theorem size_SharpTwoSAT_clauseWeightTwoSAT_le {φ : CNF ℕ} {r : ℕ} (hr : r ≤ φ.length) :

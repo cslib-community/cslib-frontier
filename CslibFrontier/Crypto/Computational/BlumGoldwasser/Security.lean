@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -161,8 +162,7 @@ private theorem eval_gameOn_blumGoldwasser (k : ℕ) (gen : ℕ → ProbComp Blu
   rw [eval_gameOn]
   simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
     PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map, PMF.bind_bind, PMF.pure_bind]
-  congr 1 with d : 1
-  congr 1 with choice : 1
+  peel_binds d choice
   by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
       (ChoiceOut.msg₁ choice) = true
   · simp only [hval, ↓reduceIte, encrypt, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -177,9 +177,8 @@ private theorem advantage_gameOn_hybridZero_le (k : ℕ) (gen : ℕ → ProbComp
     Game.advantage (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary bit n))
       (hybridGame k 0 gen adversary bit n) ≤ 5 / 2 ^ n := by
   rw [eval_gameOn_blumGoldwasser, hybridGame]
-  refine Game.advantage_bind_le_of_support _ _ _ fun d hd => ?_
+  peel_binds d choice
   have : NeZero (d.p * d.q) := ⟨d.modulus_pos.ne'⟩
-  refine Game.advantage_bind_le_of_support _ _ _ fun choice _ => ?_
   by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
       (ChoiceOut.msg₁ choice) = true
   · simp only [hval, ↓reduceIte, BitString.uniformList_zero, PMF.pure_bind, List.drop_zero,
@@ -207,7 +206,8 @@ private theorem advantage_gameOn_hybridZero_le (k : ℕ) (gen : ℕ → ProbComp
         fun r => cont (powMod d.modulus (unitOrOne d.modulus r) 2))
       ((uniformQR d).bind fun s => cont (s : ZMod d.modulus).val) ≤ 5 / 2 ^ n
     rw [hqr]
-    exact Game.advantage_sampleModNat_units_le d.hp d.hq d.hpq (hsize n d hd).1 (hsize n d hd).2
+    exact Game.advantage_sampleModNat_units_le d.hp d.hq d.hpq
+      (hsize n d d_mem).1 (hsize n d d_mem).2
       fun r => cont (powMod d.modulus (unitOrOne d.modulus r) 2)
   · simp only [hval, Bool.false_eq_true, ↓reduceIte, Game.advantage_self, zero_le]
 
@@ -217,8 +217,7 @@ private theorem hybridGame_top_false_eq_true (k : ℕ) (gen : ℕ → ProbComp B
     (adversary : WordAdversary) (n : ℕ) :
     hybridGame k k gen adversary false n = hybridGame k k gen adversary true n := by
   unfold hybridGame
-  congr 1 with d : 1
-  congr 1 with choice : 1
+  peel_binds d choice
   by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
       (ChoiceOut.msg₁ choice) = true
   · simp only [hval, ↓reduceIte, Bool.false_eq_true]
@@ -267,21 +266,18 @@ private theorem bind_choose_comm_qr_mask {α : Type*} (μ : PMF α) (d : BlumDes
         if cond a then K a s mask else PMF.pure false := fun a => by
     cases cond a <;> simp [PMF.bind_const]
   simp_rw [hsplit]
-  rw [PMF.bind_comm μ]
-  congr 1 with s : 1
-  exact PMF.bind_comm _ _ _
+  peel_binds s mask
+  rfl
 
 /-- `hybridGame k i` coincides with `stepMaskGame k i ... false` whenever `i < k`. -/
 private theorem hybridGame_eq_stepMaskGame_false {k i : ℕ} (hi : i < k)
     (gen : ℕ → ProbComp BlumDesc) (adversary : WordAdversary) (bit : Bool) (n : ℕ) :
     hybridGame k i gen adversary bit n = stepMaskGame k i gen adversary bit false n := by
   unfold hybridGame stepMaskGame
-  congr 1 with d : 1
+  peel_binds d
   have : NeZero d.modulus := ⟨d.modulus_pos.ne'⟩
   rw [bind_choose_comm_qr_mask]
-  congr 1 with s : 1
-  congr 1 with mask : 1
-  congr 1 with choice : 1
+  peel_binds s mask choice
   by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
       (ChoiceOut.msg₁ choice) = true
   · simp only [hval, ↓reduceIte, Bool.false_eq_true]
@@ -310,17 +306,12 @@ private theorem hybridGame_succ_eq_uniform_stepMaskGame (k i : ℕ)
       (PMF.uniformOfFintype Bool).bind fun flipped =>
         stepMaskGame k i gen adversary bit flipped n := by
   unfold hybridGame stepMaskGame
-  rw [PMF.bind_comm (PMF.uniformOfFintype Bool)]
-  congr 1 with d : 1
+  peel_binds d
   rw [bind_choose_comm_qr_mask]
   conv_lhs => rw [← uniformQR_map_sq d, PMF.bind_map]
-  rw [PMF.bind_comm (PMF.uniformOfFintype Bool)]
-  congr 1 with s : 1
+  peel_binds s
   dsimp only [Function.comp_def]
-  rw [PMF.bind_comm (PMF.uniformOfFintype Bool)]
-  congr 1 with mask : 1
-  rw [PMF.bind_comm (PMF.uniformOfFintype Bool)]
-  congr 1 with choice : 1
+  peel_binds mask choice
   by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
       (ChoiceOut.msg₁ choice) = true
   · simp only [hval, ↓reduceIte]
@@ -348,14 +339,7 @@ private theorem rabinParityGame_bgStepPredictor_eq (k i : ℕ)
         (stepMaskGame k i gen adversary bit (!eq) n).map fun guess => guess == eq := by
   unfold rabinParityGame bgStepPredictor stepMaskGame
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, PMF.map_bind]
-  rw [PMF.bind_comm (PMF.uniformOfFintype Bool)]
-  congr 1 with d : 1
-  rw [PMF.bind_comm (PMF.uniformOfFintype Bool)]
-  congr 1 with s : 1
-  rw [PMF.bind_comm (PMF.uniformOfFintype Bool)]
-  congr 1 with mask : 1
-  rw [PMF.bind_comm (PMF.uniformOfFintype Bool)]
-  congr 1 with choice : 1
+  peel_binds d s mask choice
   let p := listDot mask (s : ZMod d.modulus).val.bits
   let e : Bool ≃ Bool :=
     { toFun := fun eq => if !eq then !p else p
@@ -369,8 +353,7 @@ private theorem rabinParityGame_bgStepPredictor_eq (k i : ℕ)
       (ChoiceOut.msg₁ choice) = true
   · simp only [hval, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
       PMF.map_bind, PMF.pure_map]
-    congr 1 with prefixBits : 1
-    congr 1 with guess : 1
+    peel_binds prefixBits guess
     change PMF.pure ((if guess = true then if (!eq) = true then !p else p else
         !(if (!eq) = true then !p else p)) == p) = PMF.pure (guess == eq)
     congr 1
@@ -451,48 +434,20 @@ theorem RabinOneWay.indcpaOn_blumGoldwasser (k : ℕ) {gen : ℕ → ProbComp Bl
     (hRabin : RabinOneWay fun n => ProbComp.eval (gen n)) :
     INDCPAOn (validMessages k) encBits (keyGen gen) encrypt := by
   intro adversary hA
-  have hfalse : Negligible fun n =>
-      Game.advantage
-        (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary false n))
-        (hybridGame k k gen adversary false n) := by
-    refine negligible_of_le
-      ((negligible_const_div_two_pow 5).add
-        (negligible_hybrid_zero_to_top k gen hsize hRabin hA false)) fun n => ?_
-    exact (Game.advantage_triangle _ (hybridGame k 0 gen adversary false n) _).trans
-      (add_le_add (advantage_gameOn_hybridZero_le k gen hsize adversary false n) le_rfl)
-  have htrue : Negligible fun n =>
-      Game.advantage (hybridGame k k gen adversary true n)
-        (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary true n)) := by
-    refine negligible_of_le
+  refine negligible_of_le
+    (((negligible_const_div_two_pow 5).add
+        (negligible_hybrid_zero_to_top k gen hsize hRabin hA false)).add
       ((negligible_hybrid_zero_to_top k gen hsize hRabin hA true).add
-        (negligible_const_div_two_pow 5)) fun n => ?_
-    have h1 : Game.advantage (hybridGame k k gen adversary true n)
-        (hybridGame k 0 gen adversary true n) =
-        Game.advantage (hybridGame k 0 gen adversary true n)
-          (hybridGame k k gen adversary true n) := Game.advantage_comm _ _
-    have h2 : Game.advantage (hybridGame k 0 gen adversary true n)
-        (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary true n)) ≤
-        5 / 2 ^ n := by
-      rw [Game.advantage_comm]
-      exact advantage_gameOn_hybridZero_le k gen hsize adversary true n
-    exact (Game.advantage_triangle _ (hybridGame k 0 gen adversary true n) _).trans
-      (h1 ▸ add_le_add le_rfl h2)
-  refine negligible_of_le (hfalse.add htrue) fun n => ?_
-  calc Game.advantage
-        (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary false n))
-        (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary true n))
-      ≤ Game.advantage
-          (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary false n))
-          (hybridGame k k gen adversary false n) +
-        Game.advantage (hybridGame k k gen adversary false n)
-          (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary true n)) :=
-        Game.advantage_triangle _ _ _
-    _ = Game.advantage
-          (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary false n))
-          (hybridGame k k gen adversary false n) +
-        Game.advantage (hybridGame k k gen adversary true n)
-          (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary true n)) := by
-        rw [hybridGame_top_false_eq_true]
+        (negligible_const_div_two_pow 5))) fun n => ?_
+  simp only [Pi.add_apply, Nat.cast_ofNat]
+  game_trans
+    [hybridGame k 0 gen adversary false n,
+      hybridGame k k gen adversary false n,
+      hybridGame k k gen adversary true n,
+      hybridGame k 0 gen adversary true n]
+    using [advantage_gameOn_hybridZero_le k gen hsize adversary false n, le_rfl,
+      hybridGame_top_false_eq_true k gen adversary n, le_rfl,
+      advantage_gameOn_hybridZero_le k gen hsize adversary true n]
 
 /-- Fixed-length (`k`-bit) IND-CPA security for the **Goldreich–Levin inner-product mask
 variant** of Blum–Goldwasser encryption under `FactoringHard` (a step toward #5293, not the

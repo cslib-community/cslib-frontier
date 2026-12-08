@@ -634,7 +634,8 @@ theorem eval_exec_dolevStrong_eq_ideal (sender : Fin n) (t : ℕ) (C : Finset (F
             · exact ideal_step_other sender t κ C hi s hs h0 hF
     · exact ideal_step_syncSig sender t κ C subQ s hs
 
-private theorem card_le_pred_or_eq_univ (C : Finset (Fin n)) :
+/-- Every subset of `Fin n` either has cardinality at most `n - 1` or equals `Finset.univ`. -/
+theorem card_le_pred_or_eq_univ (C : Finset (Fin n)) :
     C.card ≤ n - 1 ∨ C = Finset.univ := by
   by_cases hu : C = Finset.univ
   · exact Or.inr hu

@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approximation
 public import Mathlib.Order.Filter.AtTopBot.Basic
-import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
@@ -28,7 +28,7 @@ This module proves a strengthening of Rossman's constant-depth circuit lower bou
 `k ≥ 3` [Rossman2008, Theorem 1.2, p. 722]. It assembles the multi-layer `SignedPairDNF`
 approximation from `Approximation.lean` with:
 
-1. **Elementary asymptotic helpers** (`exists_rpow_neg_le`, `exists_rpow_exp_neg_le`) and
+1. **Elementary asymptotic helpers** (`eventually_mul_rpow_le`, `eventually_rpow_exp_neg_le`) and
    asymptotic parameter instantiation (`exists_paramsLayerBudget`) showing that every condition in
    `ParamsLayerBudget` holds uniformly for all sufficiently large `n` and all circuits of size at
    most `n ^ ((k + 1) / 4 - η)`.
@@ -88,110 +88,18 @@ open Finset Filter Cslib.BitString.Graph Cslib.Combinatorics.BernoulliSubset Csl
 
 /-! ### Section 1: Elementary asymptotic and binomial helpers -/
 
-/-- For any `C`, `a > 0`, `t > 0`, `C * n ^ (-a) ≤ t` for all sufficiently large `n`. -/
-private theorem exists_rpow_neg_le {C a t : ℝ} (ha : 0 < a) (ht : 0 < t) :
-    ∃ N : ℕ, ∀ n : ℕ, N ≤ n → C * (n : ℝ) ^ (-a) ≤ t := by
-  set M : ℝ := max C 1
-  have hM : 0 < M := lt_of_lt_of_le zero_lt_one (le_max_right C 1)
-  refine ⟨Nat.ceil ((M / t) ^ (1 / a)) + 1, fun n hn => ?_⟩
-  have hn1 : 1 ≤ n := by omega
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn1
-  have hceil : (M / t) ^ (1 / a) ≤ (n : ℝ) :=
-    (Nat.le_ceil _).trans (by exact_mod_cast (by omega : Nat.ceil ((M / t) ^ (1 / a)) ≤ n))
-  have hpow : M / t ≤ (n : ℝ) ^ a := by
-    have h1 := Real.rpow_le_rpow (by positivity) hceil ha.le
-    rw [← Real.rpow_mul (by positivity), one_div_mul_cancel ha.ne', Real.rpow_one] at h1
-    exact h1
-  have hmul : M ≤ t * (n : ℝ) ^ a := by rw [mul_comm]; exact (div_le_iff₀ ht).mp hpow
-  have hinv : (n : ℝ) ^ a * (n : ℝ) ^ (-a) = 1 := by
-    rw [← Real.rpow_add hn_pos, add_neg_cancel, Real.rpow_zero]
-  calc C * (n : ℝ) ^ (-a) ≤ M * (n : ℝ) ^ (-a) :=
-        mul_le_mul_of_nonneg_right (le_max_left C 1) (Real.rpow_nonneg hn_pos.le _)
-    _ ≤ (t * (n : ℝ) ^ a) * (n : ℝ) ^ (-a) :=
-        mul_le_mul_of_nonneg_right hmul (Real.rpow_nonneg hn_pos.le _)
-    _ = t * ((n : ℝ) ^ a * (n : ℝ) ^ (-a)) := by ring
-    _ = t := by rw [hinv, mul_one]
-
-/-- For any `M` and `a > 0`, `M ≤ n ^ a` for all sufficiently large `n`. -/
-private theorem exists_rpow_pos_ge (M : ℝ) {a : ℝ} (ha : 0 < a) :
-    ∃ N : ℕ, ∀ n : ℕ, N ≤ n → M ≤ (n : ℝ) ^ a := by
-  obtain ⟨N, hN⟩ := exists_rpow_neg_le (C := max M 1) ha zero_lt_one
-  refine ⟨max N 1, fun n hn => ?_⟩
-  have hn1 : 1 ≤ n := le_of_max_le_right hn
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn1
-  have h1 := hN n (le_of_max_le_left hn)
-  have hinv : (n : ℝ) ^ (-a) * (n : ℝ) ^ a = 1 := by
-    rw [← Real.rpow_add hn_pos, neg_add_cancel, Real.rpow_zero]
-  calc M ≤ max M 1 := le_max_left M 1
-    _ = max M 1 * ((n : ℝ) ^ (-a) * (n : ℝ) ^ a) := by rw [hinv, mul_one]
-    _ = (max M 1 * (n : ℝ) ^ (-a)) * (n : ℝ) ^ a := by ring
-    _ ≤ 1 * (n : ℝ) ^ a := mul_le_mul_of_nonneg_right h1 (Real.rpow_nonneg hn_pos.le _)
-    _ = (n : ℝ) ^ a := one_mul _
-
-/-- For `y > 0` and any `K : ℕ`, `exp (-y) ≤ K! / y ^ K`. -/
-private theorem exp_neg_le_factorial_div_pow {y : ℝ} (hy : 0 < y) (K : ℕ) :
-    Real.exp (-y) ≤ (K.factorial : ℝ) / y ^ K := by
-  have hsum : y ^ K / (K.factorial : ℝ) ≤ Real.exp y := by
-    calc y ^ K / (K.factorial : ℝ)
-        ≤ ∑ i ∈ range (K + 1), y ^ i / (i.factorial : ℝ) :=
-          single_le_sum (f := fun i => y ^ i / (i.factorial : ℝ)) (fun _ _ => by positivity)
-            (mem_range.mpr (Nat.lt_succ_self K))
-      _ ≤ Real.exp y := Real.sum_le_exp_of_nonneg hy.le (K + 1)
-  rw [Real.exp_neg, le_div_iff₀ (pow_pos hy K)]
-  have h1 := mul_le_mul_of_nonneg_left hsum (inv_pos.mpr (Real.exp_pos y)).le
-  rw [inv_mul_cancel₀ (Real.exp_ne_zero y)] at h1
-  have h2 := mul_le_mul_of_nonneg_right h1 (Nat.cast_pos.mpr (Nat.factorial_pos K)).le
-  have hfac : (K.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero K)
-  have hrew : (Real.exp y)⁻¹ * (y ^ K / (K.factorial : ℝ)) * (K.factorial : ℝ) =
-      (Real.exp y)⁻¹ * y ^ K := by field_simp [hfac]
-  linarith
-
-/-- For `C ≥ 0`, `c₁ > 0`, `a > 0`, `t > 0`, `C * n ^ b * exp (-c₁ * n ^ a) ≤ t` eventually. -/
-private theorem exists_rpow_exp_neg_le {C b c₁ a t : ℝ} (hC : 0 ≤ C) (hc₁ : 0 < c₁)
-    (ha : 0 < a) (ht : 0 < t) :
-    ∃ N : ℕ, ∀ n : ℕ, N ≤ n → C * (n : ℝ) ^ b * Real.exp (-c₁ * (n : ℝ) ^ a) ≤ t := by
-  set K : ℕ := Nat.ceil ((max b 0 + 1) / a) + 1
-  have hKa : 1 ≤ (K : ℝ) * a - b := by
-    have h1 : (max b 0 + 1) / a ≤ (K : ℝ) :=
-      (Nat.le_ceil _).trans (by exact_mod_cast Nat.le_succ _)
-    have h2 : max b 0 + 1 ≤ (K : ℝ) * a := (div_le_iff₀ ha).mp h1
-    have h3 : b ≤ max b 0 := le_max_left b 0
-    linarith
-  set C' : ℝ := C * (K.factorial : ℝ) / c₁ ^ K
-  obtain ⟨N, hN⟩ := exists_rpow_neg_le (C := C') (a := (K : ℝ) * a - b) (t := t)
-    (by linarith) ht
-  refine ⟨max N 1, fun n hn => ?_⟩
-  have hn1 : 1 ≤ n := le_of_max_le_right hn
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn1
-  have hy_pos : 0 < c₁ * (n : ℝ) ^ a := mul_pos hc₁ (Real.rpow_pos_of_pos hn_pos a)
-  have hexp := exp_neg_le_factorial_div_pow hy_pos K
-  rw [neg_mul]
-  have hpow : (c₁ * (n : ℝ) ^ a) ^ K = c₁ ^ K * (n : ℝ) ^ ((K : ℝ) * a) := by
-    rw [mul_pow, ← Real.rpow_natCast ((n : ℝ) ^ a), ← Real.rpow_mul hn_pos.le, mul_comm a]
-  calc C * (n : ℝ) ^ b * Real.exp (-(c₁ * (n : ℝ) ^ a))
-      ≤ C * (n : ℝ) ^ b * ((K.factorial : ℝ) / (c₁ * (n : ℝ) ^ a) ^ K) :=
-        mul_le_mul_of_nonneg_left hexp (by positivity)
-    _ = C' * (n : ℝ) ^ (-((K : ℝ) * a - b)) := by
-        rw [hpow, show -((K : ℝ) * a - b) = b - (K : ℝ) * a by ring, Real.rpow_sub hn_pos]
-        dsimp only [C']; ring
-    _ ≤ t := hN n (le_of_max_le_left hn)
-
 /-- Lower bound on `(m.choose k : ℝ)` via `m.descFactorial k ≥ (m - k) ^ k`. -/
 private theorem choose_ge_sub_pow_div_factorial {m k : ℕ} (hkm : k ≤ m) :
     ((m - k : ℕ) : ℝ) ^ k / (k.factorial : ℝ) ≤ (m.choose k : ℝ) := by
-  have hfac : (0 : ℝ) < (k.factorial : ℝ) := Nat.cast_pos.mpr (Nat.factorial_pos k)
-  rw [div_le_iff₀ hfac]
+  rw [div_le_iff₀ (Nat.cast_pos.mpr (Nat.factorial_pos k))]
   have hnat : (m - k) ^ k ≤ m.choose k * k.factorial := by
     rw [mul_comm, ← Nat.descFactorial_eq_factorial_mul_choose]
-    clear hfac
     induction k generalizing m with
     | zero => simp
     | succ k ih =>
       rw [pow_succ', Nat.descFactorial_succ]
       have h1 : m - (k + 1) ≤ m - k := by omega
-      have h2 : (m - (k + 1)) ^ k ≤ (m - k) ^ k := Nat.pow_le_pow_left h1 k
-      have h3 : (m - k) ^ k ≤ m.descFactorial k := ih (by omega)
-      exact Nat.mul_le_mul h1 (h2.trans h3)
+      exact Nat.mul_le_mul h1 ((Nat.pow_le_pow_left h1 k).trans (ih (by omega)))
   exact_mod_cast hnat
 
 /-- Monotonicity of `rRaw s (widthAt s ℓ)` in the layer index `ℓ ≤ d`. -/
@@ -207,31 +115,52 @@ private theorem rRaw_widthAt_le {s ℓ d : ℕ} (hs : 1 ≤ s) (hℓ : ℓ ≤ d
 /-- Helper: `(n ^ 2 + 1) ^ t ≤ 2 ^ u * n ^ (2 * u)` for `n ≥ 1` and `t ≤ u`. -/
 private theorem sq_add_one_pow_le {n t u : ℕ} (hn : 1 ≤ n) (htu : t ≤ u) :
     ((n ^ 2 + 1 : ℝ) ^ t) ≤ (2 : ℝ) ^ u * (n : ℝ) ^ (2 * (u : ℝ)) := by
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-  have hsq1 : (1 : ℝ) ≤ (n : ℝ) ^ 2 := one_le_pow₀ hn_one
+  have hsq1 : (1 : ℝ) ≤ (n : ℝ) ^ 2 := one_le_pow₀ (Nat.one_le_cast.mpr hn)
   calc (n ^ 2 + 1 : ℝ) ^ t ≤ (2 * (n : ℝ) ^ 2) ^ t :=
-        pow_le_pow_left₀ (by positivity) (by linarith) _
-    _ ≤ (2 * (n : ℝ) ^ 2) ^ u := pow_le_pow_right₀ (by linarith) htu
+        pow_le_pow_left₀ (by positivity) (by linarith only [hsq1]) _
+    _ ≤ (2 * (n : ℝ) ^ 2) ^ u := pow_le_pow_right₀ (by linarith only [hsq1]) htu
     _ = (2 : ℝ) ^ u * (n : ℝ) ^ (2 * (u : ℝ)) := by
-        rw [mul_pow, ← Real.rpow_natCast ((n : ℝ) ^ 2), ← Real.rpow_natCast (n : ℝ),
-          ← Real.rpow_mul hn_pos.le]; push_cast; ring
+        rw [mul_pow, ← Real.rpow_natCast (n : ℝ), ← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
+        push_cast
+        ring
 
-/-- Eventual form of `exists_rpow_neg_le`. -/
-private theorem eventually_rpow_neg_le {C a t : ℝ} (ha : 0 < a) (ht : 0 < t) :
-    ∀ᶠ n : ℕ in atTop, C * (n : ℝ) ^ (-a) ≤ t :=
-  eventually_atTop.mpr (exists_rpow_neg_le ha ht)
+/-- For any `C`, `e < 0`, `t > 0`, eventually `C * n ^ e ≤ t`. -/
+private theorem eventually_mul_rpow_le {C e t : ℝ} (he : e < 0) (ht : 0 < t) :
+    ∀ᶠ n : ℕ in atTop, C * (n : ℝ) ^ e ≤ t := by
+  filter_upwards [Cslib.eventually_mul_rpow_le_rpow he (C / t)] with n h
+  rwa [Real.rpow_zero, div_mul_eq_mul_div, div_le_one ht] at h
 
-/-- Eventual form of `exists_rpow_pos_ge`. -/
-private theorem eventually_rpow_pos_ge (M : ℝ) {a : ℝ} (ha : 0 < a) :
-    ∀ᶠ n : ℕ in atTop, M ≤ (n : ℝ) ^ a :=
-  eventually_atTop.mpr (exists_rpow_pos_ge M ha)
-
-/-- Eventual form of `exists_rpow_exp_neg_le`. -/
-private theorem eventually_rpow_exp_neg_le {C b c₁ a t : ℝ} (hC : 0 ≤ C) (hc₁ : 0 < c₁)
+/-- For `c₁ > 0`, `a > 0`, `t > 0`, eventually `C * n ^ b * exp (-c₁ * n ^ a) ≤ t`. -/
+private theorem eventually_rpow_exp_neg_le {C b c₁ a t : ℝ} (hc₁ : 0 < c₁)
     (ha : 0 < a) (ht : 0 < t) :
-    ∀ᶠ n : ℕ in atTop, C * (n : ℝ) ^ b * Real.exp (-c₁ * (n : ℝ) ^ a) ≤ t :=
-  eventually_atTop.mpr (exists_rpow_exp_neg_le hC hc₁ ha ht)
+    ∀ᶠ n : ℕ in atTop, C * (n : ℝ) ^ b * Real.exp (-c₁ * (n : ℝ) ^ a) ≤ t := by
+  have hM : 0 < max C 1 := lt_of_lt_of_le zero_lt_one (le_max_right C 1)
+  have ho := ((tendsto_rpow_atTop ha).comp tendsto_natCast_atTop_atTop).eventually
+    ((isLittleO_rpow_exp_pos_mul_atTop (b / a) hc₁).bound (div_pos ht hM))
+  filter_upwards [eventually_ge_atTop 1, ho] with n hn1 h
+  have hn0 : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
+  simp only [Function.comp_apply, ← Real.rpow_mul hn0.le, mul_div_cancel₀ _ ha.ne',
+    Real.norm_of_nonneg (Real.rpow_nonneg hn0.le _),
+    Real.norm_of_nonneg (Real.exp_pos _).le] at h
+  calc C * (n : ℝ) ^ b * Real.exp (-c₁ * (n : ℝ) ^ a)
+      ≤ max C 1 * (t / max C 1 * Real.exp (c₁ * (n : ℝ) ^ a)) *
+          Real.exp (-(c₁ * (n : ℝ) ^ a)) := by
+        rw [neg_mul]
+        exact mul_le_mul_of_nonneg_right
+          (mul_le_mul (le_max_left C 1) h (Real.rpow_nonneg hn0.le _) hM.le)
+          (Real.exp_pos _).le
+    _ = t := by
+        rw [mul_assoc, mul_assoc (t / max C 1), ← Real.exp_add, add_neg_cancel,
+          Real.exp_zero, mul_one, mul_div_cancel₀ _ hM.ne']
+
+/-- Parameter-minimum helper: `a ≤ b` and `x ≤ c / (d * b)` imply `a * x ≤ c / d`. -/
+private theorem mul_le_div_of_le_div_mul {a b c d x : ℝ} (hab : a ≤ b) (hb : 0 < b) (hd : 0 < d)
+    (hx : 0 ≤ x) (h : x ≤ c / (d * b)) : a * x ≤ c / d := by
+  rw [le_div_iff₀ hd]
+  have h1 : x * (d * b) ≤ c := (le_div_iff₀ (mul_pos hd hb)).mp h
+  have h2 : a * x * d ≤ b * x * d :=
+    mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hab hx) hd.le
+  linarith only [h1, h2]
 
 /-! ### Section 2: Asymptotic parameter instantiation (`exists_paramsLayerBudget`) -/
 
@@ -333,80 +262,101 @@ private theorem ParamSetup.hδl_pos {k d : ℕ} {η ε : ℝ} (S : ParamSetup k 
   have := S.hε
   positivity
 
+/-- Uniform layer-width and `n ≥ 1` monotonicity bundle for layer `ℓ < d`. -/
+private structure ParamSetup.LayerBounds {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
+    (n ℓ : ℕ) : Prop where
+  hn_pos : (0 : ℝ) < (n : ℝ)
+  hn_one : (1 : ℝ) ≤ (n : ℝ)
+  hr_le : widthAt S.s ℓ ≤ S.rD
+  hrp_le : (S.s + 1) * widthAt S.s ℓ ≤ S.rPos
+  hrraw_le : rRaw S.s (widthAt S.s ℓ) ≤ S.rRawMax
+  hrnext_le : widthAt S.s (ℓ + 1) ≤ S.rNext
+
+private theorem ParamSetup.layerBounds {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
+    {n ℓ : ℕ} (hn1 : 1 ≤ n) (hℓ : ℓ < d) : S.LayerBounds n ℓ :=
+  let hr := widthAt_mono S.hs1 hℓ.le
+  ⟨Nat.cast_pos.mpr hn1, Nat.one_le_cast.mpr hn1, hr, Nat.mul_le_mul_left (S.s + 1) hr,
+    rRaw_widthAt_le S.hs1 hℓ.le, widthAt_mono S.hs1 (Nat.succ_le_succ hℓ.le)⟩
+
+private theorem ParamSetup.rPos_sq_mul_δ_le_s {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε) :
+    ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ ≤ ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ :=
+  mul_le_mul_of_nonneg_right
+    (by exact_mod_cast Nat.le_mul_of_pos_left (S.rPos ^ 2) S.hs1) S.hδ_pos.le
+
 private theorem ParamSetup.rPos_mul_δ_half_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε) :
     (S.rPos : ℝ) * (S.δ / 2) ≤ S.ε_γ / 8 := by
   have h1 : (S.rPos : ℝ) * S.δ ≤ ((S.s * S.rPos ^ 2 + S.rPos : ℕ) : ℝ) * S.δ :=
     mul_le_mul_of_nonneg_right
       (by exact_mod_cast Nat.le_add_left S.rPos (S.s * S.rPos ^ 2)) S.hδ_pos.le
-  have h2 : (S.rPos : ℝ) * (S.δ / 2) = ((S.rPos : ℝ) * S.δ) / 2 := by ring
-  linarith only [h1, h2, S.hδ_γ]
+  linarith only [h1, S.hδ_γ]
 
 /-- Uniform bound on `P.τ⁻¹ ^ ((s + 1) * widthAt s ℓ)` for `ℓ < d`. -/
 private theorem ParamSetup.τ_inv_pow_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
     {n ℓ : ℕ} (hn1 : 1 ≤ n) (hℓ : ℓ < d) :
     (S.mkP n).τ⁻¹ ^ ((S.s + 1) * widthAt S.s ℓ) ≤
       (n : ℝ) ^ ((S.rPos : ℝ) * (S.δ / 2)) := by
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
-  have hrp_le : (S.s + 1) * widthAt S.s ℓ ≤ S.rPos :=
-    Nat.mul_le_mul_left (S.s + 1) (widthAt_mono S.hs1 hℓ.le)
-  have hτ_inv : (S.mkP n).τ⁻¹ = (n : ℝ) ^ (S.δ / 2) := by
-    simp only [ParamSetup.mkP, mkApproxParams, ← Real.rpow_neg hn_pos.le, neg_neg]
-  rw [hτ_inv, ← Real.rpow_natCast ((n : ℝ) ^ (S.δ / 2)), ← Real.rpow_mul hn_pos.le]
-  refine Real.rpow_le_rpow_of_exponent_le hn_one ?_
-  rw [mul_comm (S.δ / 2)]
-  exact mul_le_mul_of_nonneg_right (by exact_mod_cast hrp_le) (by linarith [S.hδ_pos])
+  have lb := S.layerBounds hn1 hℓ
+  dsimp only [ParamSetup.mkP, mkApproxParams]
+  rw [← Real.rpow_neg (Nat.cast_nonneg n), neg_neg, ← Real.rpow_mul_natCast (Nat.cast_nonneg n),
+    mul_comm]
+  exact Real.rpow_le_rpow_of_exponent_le lb.hn_one
+    (mul_le_mul_of_nonneg_right (by exact_mod_cast lb.hrp_le) (by linarith only [S.hδ_pos]))
 
 /-- Deterministic upper bound on `cleanSpreadBound` for any `n ≥ 1` and layer `ℓ < d`. -/
 private theorem ParamSetup.cleanSpreadBound_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
     {n ℓ : ℕ} (hn1 : 1 ≤ n) (hℓ : ℓ < d) :
     cleanSpreadBound ((S.s + 1) * widthAt S.s ℓ) ((S.mkP n).thresh 0 + 1) ≤
       S.C_M * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
-  set P := S.mkP n
-  have hrp_le : (S.s + 1) * widthAt S.s ℓ ≤ S.rPos :=
-    Nat.mul_le_mul_left (S.s + 1) (widthAt_mono S.hs1 hℓ.le)
-  have hth0 : P.thresh 0 = (n : ℝ) ^ ((S.rPos : ℝ) * S.δ) := by
-    simp only [ApproxParams.thresh, P, ParamSetup.mkP, mkApproxParams, ParamSetup.rPos,
-      Nat.sub_zero, ← Real.rpow_natCast ((n : ℝ) ^ S.δ), ← Real.rpow_mul hn_pos.le, mul_comm S.δ]
-  have hth1 : P.thresh 0 + 1 ≤ 2 * (n : ℝ) ^ ((S.rPos : ℝ) * S.δ) := by
+  have lb := S.layerBounds hn1 hℓ
+  have hth0 : (S.mkP n).thresh 0 = (n : ℝ) ^ ((S.rPos : ℝ) * S.δ) := by
+    simp only [ApproxParams.thresh, ParamSetup.mkP, mkApproxParams, ParamSetup.rPos,
+      Nat.sub_zero, ← Real.rpow_mul_natCast (Nat.cast_nonneg n), mul_comm]
+  have h1n : (1 : ℝ) ≤ (n : ℝ) ^ ((S.rPos : ℝ) * S.δ) :=
+    Real.one_le_rpow lb.hn_one (mul_nonneg (Nat.cast_nonneg _) S.hδ_pos.le)
+  have hth1 : (S.mkP n).thresh 0 + 1 ≤ 2 * (n : ℝ) ^ ((S.rPos : ℝ) * S.δ) := by
     rw [hth0]
-    have : (1 : ℝ) ≤ (n : ℝ) ^ ((S.rPos : ℝ) * S.δ) :=
-      Real.one_le_rpow hn_one (mul_nonneg (Nat.cast_nonneg _) S.hδ_pos.le)
-    linarith
-  have hth0_nn : 0 ≤ P.thresh 0 + 1 := by
-    linarith [P.thresh_nonneg (Real.one_le_rpow hn_one S.hδ_pos.le) 0]
-  have hbase_le : (2 : ℝ) ^ ((S.s + 1) * widthAt S.s ℓ + 3) * (P.thresh 0 + 1) ≤
-      (2 : ℝ) ^ (S.rPos + 3) * (2 * (n : ℝ) ^ ((S.rPos : ℝ) * S.δ)) :=
-    mul_le_mul (pow_le_pow_right₀ (by norm_num) (by omega)) hth1 hth0_nn (by positivity)
-  have hbase1 : 1 ≤ (2 : ℝ) ^ (S.rPos + 3) * (2 * (n : ℝ) ^ ((S.rPos : ℝ) * S.δ)) := by
-    have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ (S.rPos + 3) := one_le_pow₀ (by norm_num)
-    have h2 : (1 : ℝ) ≤ (n : ℝ) ^ ((S.rPos : ℝ) * S.δ) :=
-      Real.one_le_rpow hn_one (mul_nonneg (Nat.cast_nonneg _) S.hδ_pos.le)
-    nlinarith
+    linarith only [h1n]
+  have hth1_nn : 0 ≤ (S.mkP n).thresh 0 + 1 := by linarith only [hth0, h1n]
+  have hbase_le : (2 : ℝ) ^ ((S.s + 1) * widthAt S.s ℓ + 3) * ((S.mkP n).thresh 0 + 1) ≤
+      (2 : ℝ) ^ (S.rPos + 4) * (n : ℝ) ^ ((S.rPos : ℝ) * S.δ) := by
+    rw [show (2 : ℝ) ^ (S.rPos + 4) * (n : ℝ) ^ ((S.rPos : ℝ) * S.δ) =
+      (2 : ℝ) ^ (S.rPos + 3) * (2 * (n : ℝ) ^ ((S.rPos : ℝ) * S.δ)) by
+        rw [pow_succ]
+        ring]
+    exact mul_le_mul (pow_le_pow_right₀ (by norm_num) (Nat.add_le_add_right lb.hrp_le 3)) hth1
+      hth1_nn (by positivity)
+  have hbase1 : 1 ≤ (2 : ℝ) ^ (S.rPos + 4) * (n : ℝ) ^ ((S.rPos : ℝ) * S.δ) :=
+    one_le_mul_of_one_le_of_one_le (one_le_pow₀ (by norm_num)) h1n
   unfold cleanSpreadBound
   calc (((S.s + 1) * widthAt S.s ℓ : ℕ) : ℝ) *
-          ((2 : ℝ) ^ ((S.s + 1) * widthAt S.s ℓ + 3) * (P.thresh 0 + 1)) ^
+          ((2 : ℝ) ^ ((S.s + 1) * widthAt S.s ℓ + 3) * ((S.mkP n).thresh 0 + 1)) ^
             ((S.s + 1) * widthAt S.s ℓ)
-      ≤ (S.rPos : ℝ) *
-          ((2 : ℝ) ^ (S.rPos + 3) * (2 * (n : ℝ) ^ ((S.rPos : ℝ) * S.δ))) ^ S.rPos := by
-          refine mul_le_mul (by exact_mod_cast hrp_le) ?_ (by positivity) (by positivity)
-          exact (pow_le_pow_left₀ (by positivity) hbase_le _).trans
-            (pow_le_pow_right₀ hbase1 hrp_le)
+      ≤ (S.rPos : ℝ) * ((2 : ℝ) ^ (S.rPos + 4) * (n : ℝ) ^ ((S.rPos : ℝ) * S.δ)) ^ S.rPos :=
+        mul_le_mul (by exact_mod_cast lb.hrp_le)
+          ((pow_le_pow_left₀ (by positivity) hbase_le _).trans
+            (pow_le_pow_right₀ hbase1 lb.hrp_le))
+          (by positivity) (by positivity)
     _ = S.C_M * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-          have h2eq : (2 : ℝ) ^ (S.rPos + 3) * (2 * (n : ℝ) ^ ((S.rPos : ℝ) * S.δ)) =
-              (2 : ℝ) ^ (S.rPos + 4) * (n : ℝ) ^ ((S.rPos : ℝ) * S.δ) := by
-            rw [show S.rPos + 4 = (S.rPos + 3) + 1 by omega, pow_succ]
-            ring
-          rw [h2eq, mul_pow, ← Real.rpow_natCast ((n : ℝ) ^ ((S.rPos : ℝ) * S.δ)),
-            ← Real.rpow_mul hn_pos.le]
-          dsimp only [ParamSetup.C_M]
-          have hexp : (S.rPos : ℝ) * S.δ * (S.rPos : ℝ) = ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ := by
-            push_cast
-            ring
-          rw [hexp]
-          ring
+        rw [mul_pow, ← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
+        dsimp only [ParamSetup.C_M]
+        rw [show (S.rPos : ℝ) * S.δ * (S.rPos : ℝ) = ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ by
+          push_cast
+          ring]
+        ring
+
+private theorem ParamSetup.one_add_cleanSpreadBound_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
+    {n ℓ : ℕ} (hn1 : 1 ≤ n) (hℓ : ℓ < d) :
+    1 + cleanSpreadBound ((S.s + 1) * widthAt S.s ℓ) ((S.mkP n).thresh 0 + 1) ≤
+      (1 + S.C_M) * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
+  have h1n : (1 : ℝ) ≤ (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) :=
+    Real.one_le_rpow (Nat.one_le_cast.mpr hn1) (mul_nonneg (Nat.cast_nonneg _) S.hδ_pos.le)
+  linarith only [S.cleanSpreadBound_le hn1 hℓ, h1n]
+
+private theorem ParamSetup.sh1_pow_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
+    {rOut : ℕ} (hrraw_le : rOut ≤ S.rRawMax) :
+    ((2 : ℝ) ^ (2 * S.s * rOut + 1)) ^ S.s ≤ S.C_sh1 :=
+  pow_le_pow_left₀ (by positivity)
+    (pow_le_pow_right₀ (by norm_num) (by have := Nat.mul_le_mul_left (2 * S.s) hrraw_le; omega)) S.s
 
 /-- Uniform upper bound on `(2 : ℝ) ^ rNext * γ₁` for `ℓ < d`. -/
 private theorem ParamSetup.two_pow_mul_γ₁_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
@@ -415,23 +365,13 @@ private theorem ParamSetup.two_pow_mul_γ₁_le {k d : ℕ} {η ε : ℝ} (S : P
     (2 : ℝ) ^ widthAt S.s (ℓ + 1) * ((S.mkP n).γShrunk * ((2 : ℝ) ^ (2 * S.s * rOut + 1)) ^ S.s) ≤
       ((2 : ℝ) ^ S.rNext * S.C_sh1) * (n : ℝ) ^ (-S.ε_sh) := by
   intro rOut
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  have hrraw_le : rOut ≤ S.rRawMax := rRaw_widthAt_le S.hs1 hℓ.le
-  have hrnext_le : widthAt S.s (ℓ + 1) ≤ S.rNext := widthAt_mono S.hs1 (Nat.succ_le_succ hℓ.le)
-  have h1 : ((2 : ℝ) ^ (2 * S.s * rOut + 1)) ^ S.s ≤ S.C_sh1 :=
-    pow_le_pow_left₀ (by positivity) (pow_le_pow_right₀ (by norm_num) (by
-      have := Nat.mul_le_mul_left (2 * S.s) hrraw_le
-      omega)) S.s
-  have h2 : (2 : ℝ) ^ widthAt S.s (ℓ + 1) ≤ (2 : ℝ) ^ S.rNext :=
-    pow_le_pow_right₀ (by norm_num) hrnext_le
+  have lb := S.layerBounds hn1 hℓ
   dsimp only [ParamSetup.mkP, mkApproxParams]
-  have hrew : (2 : ℝ) ^ widthAt S.s (ℓ + 1) *
-        ((n : ℝ) ^ (-S.ε_sh) * ((2 : ℝ) ^ (2 * S.s * rOut + 1)) ^ S.s) =
-      ((2 : ℝ) ^ widthAt S.s (ℓ + 1) * ((2 : ℝ) ^ (2 * S.s * rOut + 1)) ^ S.s) *
-        (n : ℝ) ^ (-S.ε_sh) := by ring
-  rw [hrew]
-  exact mul_le_mul_of_nonneg_right (mul_le_mul h2 h1 (by positivity) (by positivity))
-    (Real.rpow_nonneg hn_pos.le _)
+  rw [mul_left_comm, mul_comm ((n : ℝ) ^ (-S.ε_sh))]
+  exact mul_le_mul_of_nonneg_right
+    (mul_le_mul (pow_le_pow_right₀ (by norm_num) lb.hrnext_le) (S.sh1_pow_le lb.hrraw_le)
+      (by positivity) (by positivity))
+    (Real.rpow_nonneg lb.hn_pos.le _)
 
 /-- Comparison `(2 : ℝ) ^ (s * rOut) * γShrunk ≤ (2 : ℝ) ^ rNext * γ₁`. -/
 private theorem ParamSetup.two_pow_mul_γShrunk_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
@@ -441,232 +381,198 @@ private theorem ParamSetup.two_pow_mul_γShrunk_le {k d : ℕ} {η ε : ℝ} (S 
       (2 : ℝ) ^ widthAt S.s (ℓ + 1) *
         ((S.mkP n).γShrunk * ((2 : ℝ) ^ (2 * S.s * rOut + 1)) ^ S.s) := by
   intro rOut
-  have h1 : (2 : ℝ) ^ (S.s * rOut) ≤ (2 : ℝ) ^ widthAt S.s (ℓ + 1) :=
-    pow_le_pow_right₀ (by norm_num) (Nat.le_mul_of_pos_left _ (Nat.succ_pos S.s))
-  have h2 : (S.mkP n).γShrunk ≤ (S.mkP n).γShrunk * ((2 : ℝ) ^ (2 * S.s * rOut + 1)) ^ S.s := by
-    have : (1 : ℝ) ≤ ((2 : ℝ) ^ (2 * S.s * rOut + 1)) ^ S.s :=
-      one_le_pow₀ (one_le_pow₀ (by norm_num))
-    nlinarith
-  exact mul_le_mul h1 h2 hγsh0.le (by positivity)
+  exact mul_le_mul (pow_le_pow_right₀ (by norm_num) (Nat.le_mul_of_pos_left _ (Nat.succ_pos S.s)))
+    (le_mul_of_one_le_right hγsh0.le (one_le_pow₀ (one_le_pow₀ (by norm_num))))
+    hγsh0.le (by positivity)
 
-/-- Shared truncation-weight combination bound used in both raw and restricted eval errors. -/
-private theorem ParamSetup.trW_combine_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
-    {n g r R : ℕ} {c trW : ℝ} (hn1 : 1 ≤ n) (hrR : r ≤ R) (hc : 0 ≤ c) (htr0 : 0 ≤ trW)
+/-- Shared truncation/node-weight combination bound used in all four raw/restricted eval and small
+error budgets. -/
+private theorem ParamSetup.eval_budget_combine_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
+    {n g r R : ℕ} {a b c target term : ℝ} (hn1 : 1 ≤ n) (hrR : r ≤ R) (hc : 0 ≤ c)
     (hg : (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η))
-    (htr : trW ≤ c * (n : ℝ) ^ (-((k : ℝ) + 4))) :
-    (g : ℝ) * (2 : ℝ) ^ r * (2 * (k : ℝ)) ^ k *
-        (n : ℝ) ^ ((((d + 1 : ℕ) : ℝ) * S.βStep) * (k : ℝ)) * trW ≤
-      ((2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k * c) * (n : ℝ) ^ (-1 : ℝ) := by
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
+    (hterm : term ≤ c * (n : ℝ) ^ b)
+    (hexp : ((k : ℝ) + 1) / 4 - S.η₀ + a + b ≤ target) :
+    (g : ℝ) * (2 : ℝ) ^ r * (2 * (k : ℝ)) ^ k * (n : ℝ) ^ a * term ≤
+      ((2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k * c) * (n : ℝ) ^ target := by
   have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
-  have hg1 : (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4) :=
-    hg.trans (Real.rpow_le_rpow_of_exponent_le hn_one (by linarith [S.hη₀_pos, S.hη₀_le]))
+  have hg_η₀ : (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - S.η₀) :=
+    hg.trans (Real.rpow_le_rpow_of_exponent_le hn_one (by linarith only [S.hη₀_le]))
   have h2r : (2 : ℝ) ^ r ≤ (2 : ℝ) ^ R := pow_le_pow_right₀ (by norm_num) hrR
-  have hexp : ((k : ℝ) + 1) / 4 + (((d + 1 : ℕ) : ℝ) * S.βStep) * (k : ℝ) - ((k : ℝ) + 4) ≤ -1 := by
-    cast_linarith [S.hk, S.hβ_eta, S.hη₀_half]
-  calc _ ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4) * (2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k *
-          (n : ℝ) ^ ((((d + 1 : ℕ) : ℝ) * S.βStep) * (k : ℝ)) *
-          (c * (n : ℝ) ^ (-((k : ℝ) + 4))) := by gcongr
+  calc _ ≤ (g : ℝ) * (2 : ℝ) ^ r * (2 * (k : ℝ)) ^ k * (n : ℝ) ^ a * (c * (n : ℝ) ^ b) :=
+          mul_le_mul_of_nonneg_left hterm (by positivity)
+    _ ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - S.η₀) * (2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k *
+          (n : ℝ) ^ a * (c * (n : ℝ) ^ b) := by gcongr
     _ = ((2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k * c) *
-          (n : ℝ) ^ (((k : ℝ) + 1) / 4 + (((d + 1 : ℕ) : ℝ) * S.βStep) * (k : ℝ) -
-            ((k : ℝ) + 4)) := by
-          rw [show ((k : ℝ) + 1) / 4 + (((d + 1 : ℕ) : ℝ) * S.βStep) * (k : ℝ) - ((k : ℝ) + 4) =
-              (((k : ℝ) + 1) / 4 + (((d + 1 : ℕ) : ℝ) * S.βStep) * (k : ℝ)) +
-                (-((k : ℝ) + 4)) by ring,
-            Real.rpow_add hn_pos, Real.rpow_add hn_pos]
-          ring
-    _ ≤ ((2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k * c) * (n : ℝ) ^ (-1 : ℝ) :=
-          mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le hn_one hexp) (by positivity)
+          ((n : ℝ) ^ (((k : ℝ) + 1) / 4 - S.η₀) * (n : ℝ) ^ a * (n : ℝ) ^ b) := by ring
+    _ ≤ ((2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k * c) * (n : ℝ) ^ target := by
+          have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
+          rw [← Real.rpow_add hn_pos, ← Real.rpow_add hn_pos]
+          exact mul_le_mul_of_nonneg_left
+            (Real.rpow_le_rpow_of_exponent_le hn_one hexp) (by positivity)
 
-/-- Split `C * n ^ (-(a) + -(b)) ≤ n ^ (-b)` when `C * n ^ (-a) ≤ 1`. -/
-private theorem mul_rpow_neg_add_le {n : ℕ} {C a b : ℝ} (hn1 : 1 ≤ n)
-    (hN : C * (n : ℝ) ^ (-a) ≤ 1) :
-    C * (n : ℝ) ^ (-a + -b) ≤ (n : ℝ) ^ (-b) := by
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  calc C * (n : ℝ) ^ (-a + -b)
-      = (C * (n : ℝ) ^ (-a)) * (n : ℝ) ^ (-b) := by
-          rw [Real.rpow_add hn_pos]
-          ring
-    _ ≤ 1 * (n : ℝ) ^ (-b) := mul_le_mul_of_nonneg_right hN (Real.rpow_nonneg hn_pos.le _)
-    _ = (n : ℝ) ^ (-b) := one_mul _
+private theorem ParamSetup.pow_s_le_neg_k_add_4 {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
+    {n : ℕ} {e : ℝ} (hn1 : 1 ≤ n) (he : S.ε_γ / 2 ≤ e) :
+    ((n : ℝ) ^ (-e)) ^ S.s ≤ (n : ℝ) ^ (-((k : ℝ) + 4)) := by
+  rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
+  refine Real.rpow_le_rpow_of_exponent_le (Nat.one_le_cast.mpr hn1) ?_
+  have h1 := mul_le_mul_of_nonneg_left he (Nat.cast_nonneg S.s)
+  linarith only [S.hs_γ, h1]
 
-/-- Intermediate bounds on `cleanSpreadBound`, `D0W`, and `W` across all layers `ℓ < d`. -/
-private theorem ParamSetup.eventually_M_D0W_W {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε) :
-    ∀ᶠ n : ℕ in atTop,
-      let P := S.mkP n
-      (∀ ℓ < d, cleanSpreadBound ((S.s + 1) * widthAt S.s ℓ) (P.thresh 0 + 1) ≤
-        S.C_M * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) ∧
-      (∀ ℓ < d, 1 + P.γ * ((2 : ℝ) ^ (2 * S.s * widthAt S.s ℓ + 1)) ^ S.s ≤ 2) ∧
-      (∀ ℓ < d, let r := widthAt S.s ℓ; let rPos := (S.s + 1) * r
-        let M := cleanSpreadBound rPos (P.thresh 0 + 1)
-        (1 + M) * (2 : ℝ) ^ (S.s * r + S.s * (rPos + r) + rPos) * P.γ * P.τ⁻¹ ^ rPos ≤
-          (n : ℝ) ^ (-(S.ε_γ / 2))) := by
-  set C_W : ℝ := (1 + S.C_M) * (2 : ℝ) ^ (S.rRawMax + S.rPos)
-  filter_upwards [eventually_ge_atTop 1,
-    eventually_rpow_neg_le (C := C_W) (a := S.ε_γ / 4) (t := 1)
-      (by linarith [S.hεγ_pos]) zero_lt_one,
-    eventually_rpow_neg_le (C := ((2 : ℝ) ^ (2 * S.s * S.rD + 1)) ^ S.s)
-      (a := S.ε_γ) (t := 1) S.hεγ_pos zero_lt_one] with n hn1 hN₈ hN₉
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
-  refine ⟨fun ℓ hℓ => S.cleanSpreadBound_le hn1 hℓ, ?_, ?_⟩
-  · intro ℓ hℓ
-    have h2 : (S.mkP n).γ * ((2 : ℝ) ^ (2 * S.s * widthAt S.s ℓ + 1)) ^ S.s ≤
-        ((2 : ℝ) ^ (2 * S.s * S.rD + 1)) ^ S.s * (n : ℝ) ^ (-S.ε_γ) := by
-      rw [mul_comm]
-      exact mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity)
-        (pow_le_pow_right₀ (by norm_num)
-          (Nat.add_le_add_right (Nat.mul_le_mul_left (2 * S.s) (widthAt_mono S.hs1 hℓ.le)) 1)) S.s)
-        (Real.rpow_nonneg hn_pos.le _)
-    linarith
-  · intro ℓ hℓ r rPos M
-    have hrp_le : rPos ≤ S.rPos := Nat.mul_le_mul_left (S.s + 1) (widthAt_mono S.hs1 hℓ.le)
-    have hrraw_le : S.s * r + S.s * (rPos + r) ≤ S.rRawMax := rRaw_widthAt_le S.hs1 hℓ.le
-    have h1M : 1 + M ≤ (1 + S.C_M) * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-      have hM := S.cleanSpreadBound_le hn1 hℓ
-      have h1n : (1 : ℝ) ≤ (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) :=
-        Real.one_le_rpow hn_one (mul_nonneg (Nat.cast_nonneg _) S.hδ_pos.le)
-      linarith
-    have hτp := S.τ_inv_pow_le hn1 hℓ
-    have hexp_le : ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ + (-S.ε_γ) + (S.rPos : ℝ) * (S.δ / 2) ≤
-        -(S.ε_γ / 4) - S.ε_γ / 2 := by
-      have h1 : ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ ≤ ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ :=
-        mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.le_mul_of_pos_left (S.rPos ^ 2) S.hs1)
-          S.hδ_pos.le
-      have h2 : ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ + (S.rPos : ℝ) * S.δ =
-          ((S.s * S.rPos ^ 2 + S.rPos : ℕ) : ℝ) * S.δ := by
-        push_cast
-        ring
-      have h3 : 0 ≤ (S.rPos : ℝ) * S.δ := mul_nonneg (Nat.cast_nonneg _) S.hδ_pos.le
-      linarith [S.hδ_γ]
-    calc (1 + M) * (2 : ℝ) ^ (S.s * r + S.s * (rPos + r) + rPos) * (S.mkP n).γ *
-            (S.mkP n).τ⁻¹ ^ rPos
-        ≤ ((1 + S.C_M) * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) *
-            (2 : ℝ) ^ (S.rRawMax + S.rPos) * (n : ℝ) ^ (-S.ε_γ) *
-            (n : ℝ) ^ ((S.rPos : ℝ) * (S.δ / 2)) := by
-            have h2p : (2 : ℝ) ^ (S.s * r + S.s * (rPos + r) + rPos) ≤
-                (2 : ℝ) ^ (S.rRawMax + S.rPos) := pow_le_pow_right₀ (by norm_num) (by omega)
-            have hM0 : 0 ≤ M := cleanSpreadBound_nonneg rPos
-              (by linarith [(S.mkP n).thresh_nonneg (Real.one_le_rpow hn_one S.hδ_pos.le) 0])
-            have hCM0 : 0 ≤ S.C_M := S.C_M_nonneg
-            have hτi0 : 0 ≤ (S.mkP n).τ⁻¹ := inv_nonneg.mpr (Real.rpow_nonneg hn_pos.le _)
-            change (1 + M) * (2 : ℝ) ^ _ * (n : ℝ) ^ (-S.ε_γ) * (S.mkP n).τ⁻¹ ^ rPos ≤ _
-            gcongr
-      _ = C_W * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ + (-S.ε_γ) +
-            (S.rPos : ℝ) * (S.δ / 2)) := by
-            dsimp only [C_W]
-            rw [Real.rpow_add hn_pos, Real.rpow_add hn_pos]
-            ring
-      _ ≤ C_W * (n : ℝ) ^ (-(S.ε_γ / 4) + -(S.ε_γ / 2)) := by
-            refine mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le hn_one (by linarith))
-              (by dsimp only [C_W, ParamSetup.C_M]; positivity)
-      _ = (C_W * (n : ℝ) ^ (-(S.ε_γ / 4))) * (n : ℝ) ^ (-(S.ε_γ / 2)) := by
-            rw [Real.rpow_add hn_pos]
-            ring
-      _ ≤ 1 * (n : ℝ) ^ (-(S.ε_γ / 2)) :=
-            mul_le_mul_of_nonneg_right hN₈ (Real.rpow_nonneg hn_pos.le _)
-      _ = (n : ℝ) ^ (-(S.ε_γ / 2)) := one_mul _
+/-- Core layer-uniform asymptotic facts holding for all sufficiently large `n` independently of
+circuit size `g`. -/
+private structure ParamSetup.AsympCore {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
+    (n : ℕ) : Prop where
+  h2k : 2 * k ≤ n
+  hStepOK : ParamsStepOK n (S.mkP n)
+  hD0W : ∀ ℓ < d, 1 + (S.mkP n).γ * ((2 : ℝ) ^ (2 * S.s * widthAt S.s ℓ + 1)) ^ S.s ≤ 2
+  hW : ∀ ℓ < d, let r := widthAt S.s ℓ; let rPos := (S.s + 1) * r
+    let M := cleanSpreadBound rPos ((S.mkP n).thresh 0 + 1)
+    (1 + M) * (2 : ℝ) ^ (S.s * r + S.s * (rPos + r) + rPos) * (S.mkP n).γ *
+      (S.mkP n).τ⁻¹ ^ rPos ≤ (n : ℝ) ^ (-(S.ε_γ / 2))
+  h2γ_pos : ∀ ℓ < d, (2 : ℝ) ^ ((S.s + 1) * widthAt S.s ℓ) * (S.mkP n).γ ≤
+    (n : ℝ) ^ (-(S.ε_γ / 2))
+  h2γ₁ : ∀ ℓ < d, let rOut := rRaw S.s (widthAt S.s ℓ)
+    (2 : ℝ) ^ widthAt S.s (ℓ + 1) *
+      ((S.mkP n).γShrunk * ((2 : ℝ) ^ (2 * S.s * rOut + 1)) ^ S.s) ≤
+      (n : ℝ) ^ (-(S.ε_sh / 4))
 
-/-- Asymptotic instantiation of `ParamsStepOK n (S.mkP n)` for all sufficiently large `n`. -/
-private theorem ParamSetup.eventually_paramsStepOK {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε) :
-    ∀ᶠ n : ℕ in atTop, ParamsStepOK n (S.mkP n) := by
+private theorem ParamSetup.AsympCore.hn1 {k d : ℕ} {η ε : ℝ} {S : ParamSetup k d η ε} {n : ℕ}
+    (h : S.AsympCore n) : 1 ≤ n := by
+  have := S.hk; have := h.h2k; omega
+
+/-- Deterministic derivation of `ParamsStepOK` from the three asymptotic layer bounds. -/
+private theorem ParamSetup.paramsStepOK_of_layer_bounds {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
+    {n : ℕ} (h2k : 2 * k ≤ n)
+    (hW_clean : ∀ ℓ < d, let r := widthAt S.s ℓ; let rPos := (S.s + 1) * r
+      (2 : ℝ) ^ (S.s * r + S.s * (rPos + r) + rPos) * (S.mkP n).γ *
+        (S.mkP n).τ⁻¹ ^ rPos ≤ (n : ℝ) ^ (-(S.ε_γ / 2)))
+    (h2γ₁ : ∀ ℓ < d, let rOut := rRaw S.s (widthAt S.s ℓ)
+      (2 : ℝ) ^ widthAt S.s (ℓ + 1) *
+        ((S.mkP n).γShrunk * ((2 : ℝ) ^ (2 * S.s * rOut + 1)) ^ S.s) ≤
+        (n : ℝ) ^ (-(S.ε_sh / 4)))
+    (hN_sh2 : S.C_sh1 * ((2 : ℝ) ^ (2 * S.rNext + 2)) ^ (S.s + 1) * (n : ℝ) ^ (-S.ε_sh) ≤
+      (n : ℝ) ^ (-S.ε_γ)) :
+    ParamsStepOK n (S.mkP n) := by
   have hα_pos : 0 < cliqueAlpha k := cliqueAlpha_pos (by have := S.hk; omega)
-  set C_clean : ℝ := (2 : ℝ) ^ (S.rRawMax + S.rPos)
-  set C_sh2 : ℝ := S.C_sh1 * ((2 : ℝ) ^ (2 * S.rNext + 2)) ^ (S.s + 1)
-  filter_upwards [eventually_ge_atTop (2 * k),
-    eventually_rpow_neg_le (C := C_clean) (a := S.ε_γ / 2) (t := 1)
-      (by linarith [S.hεγ_pos]) zero_lt_one,
-    eventually_rpow_neg_le (C := C_sh2) (a := S.ε_sh - S.ε_γ) (t := 1)
-      (by rw [S.hεsh_eq, S.hεγ_eq]; linarith [S.hβ_pos]) zero_lt_one,
-    eventually_rpow_neg_le (C := S.C_sh1) (a := S.ε_sh / 2) (t := 1)
-      (by linarith [S.hεsh_pos]) zero_lt_one] with
-    n h2k hN₄ hN₅ hN₁₁
   have hn1 : 1 ≤ n := by
     have := S.hk
     omega
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
   have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
-  have hrpow_le_one : ∀ {x : ℝ}, x ≤ 0 → (n : ℝ) ^ x ≤ 1 := fun hx =>
-    Real.rpow_le_one_of_one_le_of_nonpos hn_one hx
+  have hrpow_le1 : ∀ {x : ℝ}, x ≤ 0 → (n : ℝ) ^ x ≤ 1 := Real.rpow_le_one_of_one_le_of_nonpos hn_one
   refine ⟨S.hk, S.hs1, by change k ≤ n; omega, Real.rpow_nonneg hn_pos.le _,
-    hrpow_le_one (by linarith),
-    Real.rpow_nonneg hn_pos.le _, hrpow_le_one (by linarith [S.hβ_pos]),
-    Real.rpow_nonneg hn_pos.le _, hrpow_le_one (by linarith [S.hεγ_pos]),
+    hrpow_le1 (by linarith only [hα_pos]),
+    Real.rpow_nonneg hn_pos.le _, hrpow_le1 (by linarith only [S.hβ_pos]),
+    Real.rpow_nonneg hn_pos.le _, hrpow_le1 (by linarith only [S.hεγ_pos]),
     Real.rpow_le_rpow_of_exponent_le hn_one (by linarith only [S.hεγ_eq, S.hβ_alpha, S.hβ_pos]),
     Real.rpow_pos_of_pos hn_pos _, Real.rpow_pos_of_pos hn_pos _,
-    hrpow_le_one (by linarith [S.hδ_pos]), Real.one_le_rpow hn_one S.hδ_pos.le, S.hβ_pos.le,
-    ?_, ?_, ?_⟩
-  · intro ℓ hℓ
-    calc _ ≤ C_clean * (n : ℝ) ^ (-S.ε_γ) * (n : ℝ) ^ ((S.rPos : ℝ) * (S.δ / 2)) := by
-            have hrp_le : (S.s + 1) * widthAt S.s ℓ ≤ S.rPos :=
-              Nat.mul_le_mul_left (S.s + 1) (widthAt_mono S.hs1 hℓ.le)
-            have hrraw_le : rRaw S.s (widthAt S.s ℓ) ≤ S.rRawMax := rRaw_widthAt_le S.hs1 hℓ.le
-            have h2p : (2 : ℝ) ^ (S.s * widthAt S.s ℓ +
-                S.s * ((S.s + 1) * widthAt S.s ℓ + widthAt S.s ℓ) +
-                (S.s + 1) * widthAt S.s ℓ) ≤ C_clean :=
-              pow_le_pow_right₀ (by norm_num) (by
-                have : S.s * widthAt S.s ℓ +
-                    S.s * ((S.s + 1) * widthAt S.s ℓ + widthAt S.s ℓ) ≤ S.rRawMax := hrraw_le
-                omega)
-            have hτi0 : 0 ≤ (S.mkP n).τ⁻¹ := inv_nonneg.mpr (Real.rpow_nonneg hn_pos.le _)
-            have hτp := S.τ_inv_pow_le hn1 hℓ
-            exact mul_le_mul (mul_le_mul_of_nonneg_right h2p (Real.rpow_nonneg hn_pos.le _))
-              hτp (by positivity) (by positivity)
-      _ = C_clean * (n : ℝ) ^ (-S.ε_γ + (S.rPos : ℝ) * (S.δ / 2)) := by
-            rw [Real.rpow_add hn_pos]
-            ring
-      _ ≤ C_clean * (n : ℝ) ^ (-(S.ε_γ / 2)) :=
-            mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le hn_one
-              (by linarith [S.rPos_mul_δ_half_le, S.hεγ_pos]))
-              (by dsimp only [C_clean]; positivity)
-      _ ≤ 1 := hN₄
-  · intro ℓ hℓ
-    have hrraw_le : rRaw S.s (widthAt S.s ℓ) ≤ S.rRawMax := rRaw_widthAt_le S.hs1 hℓ.le
-    calc (S.mkP n).γShrunk * ((2 : ℝ) ^ (2 * S.s * rRaw S.s (widthAt S.s ℓ) + 1)) ^ S.s
-        ≤ S.C_sh1 * (n : ℝ) ^ (-S.ε_sh) := by
-            rw [mul_comm]
-            refine mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity)
-              (pow_le_pow_right₀ (by norm_num) (by
-                have := Nat.mul_le_mul_left (2 * S.s) hrraw_le
-                omega)) S.s) (Real.rpow_nonneg hn_pos.le _)
-      _ ≤ S.C_sh1 * (n : ℝ) ^ (-(S.ε_sh / 2)) :=
-            mul_le_mul_of_nonneg_left
-              (Real.rpow_le_rpow_of_exponent_le hn_one (by linarith [S.hεsh_pos]))
-              (by dsimp only [ParamSetup.C_sh1]; positivity)
-      _ ≤ 1 := hN₁₁
-  · intro ℓ hℓ
-    have hrraw_le : rRaw S.s (widthAt S.s ℓ) ≤ S.rRawMax := rRaw_widthAt_le S.hs1 hℓ.le
-    have hrnext_le : (S.s + 1) * (S.s * rRaw S.s (widthAt S.s ℓ)) ≤ S.rNext :=
-      Nat.mul_le_mul_left (S.s + 1) (Nat.mul_le_mul_left S.s hrraw_le)
-    calc (S.mkP n).γShrunk * ((2 : ℝ) ^ (2 * S.s * rRaw S.s (widthAt S.s ℓ) + 1)) ^ S.s *
-            ((2 : ℝ) ^ (2 * ((S.s + 1) * (S.s * rRaw S.s (widthAt S.s ℓ))) + 2)) ^ (S.s + 1)
-        ≤ C_sh2 * (n : ℝ) ^ (-S.ε_sh) := by
-            dsimp only [C_sh2, ParamSetup.C_sh1, ParamSetup.mkP, mkApproxParams]
-            have h1 : ((2 : ℝ) ^ (2 * S.s * rRaw S.s (widthAt S.s ℓ) + 1)) ^ S.s ≤
-                ((2 : ℝ) ^ (2 * S.s * S.rRawMax + 1)) ^ S.s :=
-              pow_le_pow_left₀ (by positivity) (pow_le_pow_right₀ (by norm_num) (by
-                have := Nat.mul_le_mul_left (2 * S.s) hrraw_le
-                omega)) S.s
-            have h2 : ((2 : ℝ) ^ (2 * ((S.s + 1) * (S.s * rRaw S.s (widthAt S.s ℓ))) + 2)) ^
-                (S.s + 1) ≤ ((2 : ℝ) ^ (2 * S.rNext + 2)) ^ (S.s + 1) :=
-              pow_le_pow_left₀ (by positivity) (pow_le_pow_right₀ (by norm_num) (by omega)) _
-            rw [mul_assoc, mul_comm ((n : ℝ) ^ (-S.ε_sh))]
-            exact mul_le_mul_of_nonneg_right (mul_le_mul h1 h2 (by positivity) (by positivity))
-              (Real.rpow_nonneg hn_pos.le _)
-      _ = (C_sh2 * (n : ℝ) ^ (-(S.ε_sh - S.ε_γ))) * (S.mkP n).γ := by
-            dsimp only [ParamSetup.mkP, mkApproxParams, C_sh2]
-            rw [mul_assoc (S.C_sh1 * _), ← Real.rpow_add hn_pos,
-              show -(S.ε_sh - S.ε_γ) + -S.ε_γ = -S.ε_sh by ring]
-      _ ≤ 1 * (S.mkP n).γ :=
-            mul_le_mul_of_nonneg_right hN₅ (Real.rpow_nonneg hn_pos.le _)
-      _ = (S.mkP n).γ := one_mul _
+    hrpow_le1 (by linarith only [S.hδ_pos]), Real.one_le_rpow hn_one S.hδ_pos.le, S.hβ_pos.le,
+    fun ℓ hℓ => (hW_clean ℓ hℓ).trans (hrpow_le1 (by linarith only [S.hεγ_pos])),
+    fun ℓ hℓ => (le_mul_of_one_le_left (mul_nonneg (Real.rpow_nonneg hn_pos.le _) (by positivity))
+      (one_le_pow₀ (by norm_num))).trans
+      ((h2γ₁ ℓ hℓ).trans (hrpow_le1 (by linarith only [S.hεsh_pos]))), fun ℓ hℓ => ?_⟩
+  have lb := S.layerBounds hn1 hℓ
+  have h2 : ((2 : ℝ) ^ (2 * ((S.s + 1) * (S.s * rRaw S.s (widthAt S.s ℓ))) + 2)) ^ (S.s + 1) ≤
+      ((2 : ℝ) ^ (2 * S.rNext + 2)) ^ (S.s + 1) :=
+    pow_le_pow_left₀ (by positivity)
+      (pow_le_pow_right₀ (by norm_num) (by
+        have h := lb.hrnext_le
+        dsimp only [widthAt] at h
+        omega)) _
+  refine le_trans ?_ hN_sh2
+  dsimp only [ParamSetup.mkP, mkApproxParams]
+  rw [mul_assoc, mul_comm ((n : ℝ) ^ (-S.ε_sh))]
+  exact mul_le_mul_of_nonneg_right
+    (mul_le_mul (S.sh1_pow_le lb.hrraw_le) h2 (by positivity) S.C_sh1_nonneg)
+    (Real.rpow_nonneg hn_pos.le _)
 
-/-- Core asymptotic bounds: `ParamsStepOK`, vertex-size bounds, batch-parameter bounds, and final
+/-- Asymptotic instantiation of `ParamSetup.AsympCore` (including `ParamsStepOK`, `D0W`, `W`, and
+layer spread bounds). -/
+private theorem ParamSetup.eventually_asympCore {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε) :
+    ∀ᶠ n : ℕ in atTop, S.AsympCore n := by
+  have hexp_W : ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ + (-S.ε_γ) + (S.rPos : ℝ) * (S.δ / 2) <
+      -(S.ε_γ / 2) := by
+    have h2 : ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ + (S.rPos : ℝ) * S.δ =
+        ((S.s * S.rPos ^ 2 + S.rPos : ℕ) : ℝ) * S.δ := by
+      push_cast
+      ring
+    have h3 : 0 ≤ (S.rPos : ℝ) * S.δ := mul_nonneg (Nat.cast_nonneg _) S.hδ_pos.le
+    linarith only [S.rPos_sq_mul_δ_le_s, h2, h3, S.hδ_γ, S.hεγ_pos]
+  set C_W : ℝ := (1 + S.C_M) * (2 : ℝ) ^ (S.rRawMax + S.rPos)
+  set C_sh2 : ℝ := S.C_sh1 * ((2 : ℝ) ^ (2 * S.rNext + 2)) ^ (S.s + 1)
+  filter_upwards [eventually_ge_atTop (2 * k),
+    eventually_mul_rpow_le (C := ((2 : ℝ) ^ (2 * S.s * S.rD + 1)) ^ S.s)
+      (e := -S.ε_γ) (t := 1) (by linarith only [S.hεγ_pos]) zero_lt_one,
+    Cslib.eventually_mul_rpow_le_rpow hexp_W C_W,
+    Cslib.eventually_mul_rpow_le_rpow (a := -S.ε_sh) (b := -(S.ε_sh / 4))
+      (by linarith only [S.hεsh_pos]) ((2 : ℝ) ^ S.rNext * S.C_sh1),
+    Cslib.eventually_mul_rpow_le_rpow (a := -S.ε_sh) (b := -S.ε_γ)
+      (by
+        rw [S.hεsh_eq, S.hεγ_eq]
+        linarith only [S.hβ_pos]) C_sh2] with
+    n h2k hN_D0 hN_W hN_γ₁ hN_sh2
+  have hn1 : 1 ≤ n := by
+    have := S.hk
+    omega
+  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
+  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
+  have hM0 : ∀ ℓ, 0 ≤ cleanSpreadBound ((S.s + 1) * widthAt S.s ℓ) ((S.mkP n).thresh 0 + 1) :=
+    fun ℓ => cleanSpreadBound_nonneg _
+      (by linarith only [(S.mkP n).thresh_nonneg (Real.one_le_rpow hn_one S.hδ_pos.le) 0])
+  have hγ0 : 0 ≤ (S.mkP n).γ := Real.rpow_nonneg hn_pos.le _
+  have hτi0 : 0 ≤ (S.mkP n).τ⁻¹ := inv_nonneg.mpr (Real.rpow_nonneg hn_pos.le _)
+  have hW : ∀ ℓ < d, let r := widthAt S.s ℓ; let rPos := (S.s + 1) * r
+      let M := cleanSpreadBound rPos ((S.mkP n).thresh 0 + 1)
+      (1 + M) * (2 : ℝ) ^ (S.s * r + S.s * (rPos + r) + rPos) * (S.mkP n).γ *
+        (S.mkP n).τ⁻¹ ^ rPos ≤ (n : ℝ) ^ (-(S.ε_γ / 2)) := fun ℓ hℓ => by
+    have lb := S.layerBounds hn1 hℓ
+    have h1M := S.one_add_cleanSpreadBound_le hn1 hℓ
+    have hτp := S.τ_inv_pow_le hn1 hℓ
+    have h2p : (2 : ℝ) ^ (S.s * widthAt S.s ℓ + S.s * ((S.s + 1) * widthAt S.s ℓ + widthAt S.s ℓ) +
+        (S.s + 1) * widthAt S.s ℓ) ≤ (2 : ℝ) ^ (S.rRawMax + S.rPos) :=
+      pow_le_pow_right₀ (by norm_num) (Nat.add_le_add lb.hrraw_le lb.hrp_le)
+    have hM0ℓ := hM0 ℓ
+    have hCM0 := S.C_M_nonneg
+    calc _ ≤ ((1 + S.C_M) * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) *
+            (2 : ℝ) ^ (S.rRawMax + S.rPos) * (n : ℝ) ^ (-S.ε_γ) *
+            (n : ℝ) ^ ((S.rPos : ℝ) * (S.δ / 2)) := by
+          change (1 + _) * (2 : ℝ) ^ _ * (n : ℝ) ^ (-S.ε_γ) * (S.mkP n).τ⁻¹ ^ _ ≤ _
+          gcongr
+      _ = C_W * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ + (-S.ε_γ) + (S.rPos : ℝ) * (S.δ / 2)) := by
+          dsimp only [C_W]
+          rw [Real.rpow_add hn_pos, Real.rpow_add hn_pos]
+          ring
+      _ ≤ (n : ℝ) ^ (-(S.ε_γ / 2)) := hN_W
+  have hW_clean : ∀ ℓ < d, let r := widthAt S.s ℓ; let rPos := (S.s + 1) * r
+      (2 : ℝ) ^ (S.s * r + S.s * (rPos + r) + rPos) * (S.mkP n).γ *
+        (S.mkP n).τ⁻¹ ^ rPos ≤ (n : ℝ) ^ (-(S.ε_γ / 2)) := fun ℓ hℓ =>
+    (le_mul_of_one_le_left (by positivity) (le_add_of_nonneg_right (hM0 ℓ))).trans
+      (by simpa only [mul_assoc] using hW ℓ hℓ)
+  have h2γ₁ : ∀ ℓ < d, let rOut := rRaw S.s (widthAt S.s ℓ)
+      (2 : ℝ) ^ widthAt S.s (ℓ + 1) *
+        ((S.mkP n).γShrunk * ((2 : ℝ) ^ (2 * S.s * rOut + 1)) ^ S.s) ≤
+        (n : ℝ) ^ (-(S.ε_sh / 4)) := fun ℓ hℓ => (S.two_pow_mul_γ₁_le hn1 hℓ).trans hN_γ₁
+  have hStepOK := S.paramsStepOK_of_layer_bounds h2k hW_clean h2γ₁ hN_sh2
+  refine ⟨h2k, hStepOK, fun ℓ hℓ => ?_, hW, fun ℓ hℓ => ?_, h2γ₁⟩
+  · have h2 : (S.mkP n).γ * ((2 : ℝ) ^ (2 * S.s * widthAt S.s ℓ + 1)) ^ S.s ≤
+        ((2 : ℝ) ^ (2 * S.s * S.rD + 1)) ^ S.s * (n : ℝ) ^ (-S.ε_γ) := by
+      rw [mul_comm]
+      exact mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity)
+        (pow_le_pow_right₀ (by norm_num)
+          (Nat.add_le_add_right (Nat.mul_le_mul_left (2 * S.s) (widthAt_mono S.hs1 hℓ.le)) 1)) S.s)
+        hγ0
+    linarith only [h2, hN_D0]
+  · exact (le_mul_of_one_le_right (mul_nonneg (by positivity) hγ0)
+        (one_le_pow₀ ((one_le_inv₀ hStepOK.hτ0).mpr hStepOK.hτ1))).trans
+      ((mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+        (pow_le_pow_right₀ (by norm_num) (by omega)) hγ0) (by positivity)).trans (hW_clean ℓ hℓ))
+
+/-- Core asymptotic bounds: `AsympCore`, vertex-size bounds, batch-parameter bounds, and final
 output-DNF error bounds. -/
 private theorem ParamSetup.eventually_stepOK_core {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε) :
     ∀ᶠ n : ℕ in atTop,
       let P := S.mkP n
-      ParamsStepOK n P ∧
+      S.AsympCore n ∧
       (2 : ℝ) * (4 : ℝ) ^ d ≤ (n : ℝ) ^ S.βStep ∧
       4 * (k : ℝ) ≤ sizeThresh n S.βStep d ∧
       8 / (sizeThresh n S.βStep d * P.q) ≤ δLayer d ε / 12 ∧
@@ -679,51 +585,52 @@ private theorem ParamSetup.eventually_stepOK_core {k d : ℕ} {η ε : ℝ} (S :
   have hδ_half_le_γ : S.δ / 2 ≤ S.ε_γ / 4 := by
     have h1 : (1 : ℝ) ≤ ((S.s * S.rPos ^ 2 + S.rPos : ℕ) : ℝ) := by
       exact_mod_cast (by omega : 1 ≤ S.s * S.rPos ^ 2 + S.rPos)
-    nlinarith [S.hδ_pos, S.hδ_γ]
+    have h2 : S.δ ≤ ((S.s * S.rPos ^ 2 + S.rPos : ℕ) : ℝ) * S.δ :=
+      le_mul_of_one_le_left S.hδ_pos.le h1
+    linarith only [h2, S.hδ_γ, S.hδ_pos]
+  have hdβ : (d : ℝ) * S.βStep ≤ ((d + 1 : ℕ) : ℝ) * S.βStep :=
+    mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.le_succ d) S.hβ_pos.le
   set C_fin1 : ℝ := (2 : ℝ) ^ S.rD * (2 * (k : ℝ)) ^ k
-  filter_upwards [eventually_ge_atTop 1, S.eventually_paramsStepOK,
-    eventually_rpow_pos_ge ((2 : ℝ) * (4 : ℝ) ^ d) S.hβ_pos,
-    eventually_rpow_pos_ge (4 * (k : ℝ) * (4 : ℝ) ^ d) (show 0 < 1 - (d : ℝ) * S.βStep by
-      have : (d : ℝ) * S.βStep ≤ ((d + 1 : ℕ) : ℝ) * S.βStep := by
-        cast_nlinarith [S.hβ_pos]
-      linarith [S.hβ_quarter]),
-    eventually_rpow_neg_le (C := 8 * (4 : ℝ) ^ d)
-      (a := 1 - ((d + 1 : ℕ) : ℝ) * S.βStep) (t := δLayer d ε / 12)
-      (by linarith [S.hβ_quarter]) (by linarith [S.hδl_pos]),
-    eventually_rpow_pos_ge (S.rPos : ℝ) (show 0 < S.δ / 2 by linarith [S.hδ_pos]),
-    eventually_rpow_neg_le (C := (2 : ℝ) ^ (S.rRawMax + S.rPos)) (a := S.ε_γ / 2)
-      (t := 1) (by linarith [S.hεγ_pos]) zero_lt_one,
-    eventually_rpow_neg_le (C := 1) (a := S.ε_γ) (t := ε / 16)
-      S.hεγ_pos (by linarith [S.hε]),
-    eventually_rpow_neg_le (C := C_fin1) (a := 1 / 2) (t := ε / 16)
-      (by norm_num) (by linarith [S.hε])] with
-    n hn1 hStepOK hN₁ hN₂ hN₃ hN₆ hN₇ hN₂₂ hN₂₃
+  filter_upwards [S.eventually_asympCore,
+    ((tendsto_rpow_atTop S.hβ_pos).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop
+      ((2 : ℝ) * (4 : ℝ) ^ d),
+    ((tendsto_rpow_atTop (show 0 < 1 - (d : ℝ) * S.βStep by linarith only [hdβ, S.hβ_quarter])).comp
+      tendsto_natCast_atTop_atTop).eventually_ge_atTop (4 * (k : ℝ) * (4 : ℝ) ^ d),
+    eventually_mul_rpow_le (C := 8 * (4 : ℝ) ^ d)
+      (e := -(1 - ((d + 1 : ℕ) : ℝ) * S.βStep)) (t := δLayer d ε / 12)
+      (by linarith only [S.hβ_quarter]) (by linarith only [S.hδl_pos]),
+    ((tendsto_rpow_atTop (show 0 < S.δ / 2 by linarith only [S.hδ_pos])).comp
+      tendsto_natCast_atTop_atTop).eventually_ge_atTop (S.rPos : ℝ),
+    Cslib.eventually_mul_rpow_le_rpow (a := -S.ε_γ + (S.rPos : ℝ) * (S.δ / 2)) (b := -(S.δ / 2))
+      (by linarith only [S.rPos_mul_δ_half_le, hδ_half_le_γ, S.hεγ_pos])
+      ((2 : ℝ) ^ (S.rRawMax + S.rPos)),
+    eventually_mul_rpow_le (C := 1) (e := -S.ε_γ) (t := ε / 16)
+      (by linarith only [S.hεγ_pos]) (by linarith only [S.hε]),
+    eventually_mul_rpow_le (C := C_fin1) (e := (((d + 1 : ℕ) : ℝ) * S.βStep) * (k : ℝ) - 1)
+      (t := ε / 16) (by linarith only [S.hβ_eta, S.hη₀_half]) (by linarith only [S.hε])] with
+    n hCore hN₁ hN₂ hN₃ hN₆ hN₇ hN₂₂ hN₂₃
+  have hn1 := hCore.hn1
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
-  refine ⟨hStepOK, hN₁, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hCore, hN₁, ?_, ?_, ?_, by simpa [ParamSetup.mkP, mkApproxParams] using hN₂₂, ?_⟩
   · unfold sizeThresh
     rw [one_div_pow, one_div_mul_eq_div, le_div_iff₀ (by positivity)]
     exact hN₂
   · unfold sizeThresh
-    have hrew : 8 / ((1 / 4 : ℝ) ^ d * (n : ℝ) ^ (1 - (d : ℝ) * S.βStep) *
-          (n : ℝ) ^ (-S.βStep)) =
-        (8 * (4 : ℝ) ^ d) * (n : ℝ) ^ (-(1 - ((d + 1 : ℕ) : ℝ) * S.βStep)) := by
-      rw [one_div_pow, mul_assoc, ← Real.rpow_add hn_pos,
-        show (1 - (d : ℝ) * S.βStep) + (-S.βStep) = 1 - ((d + 1 : ℕ) : ℝ) * S.βStep by
-          push_cast
-          ring,
-        Real.rpow_neg hn_pos.le]
-      field_simp [ne_of_gt (Real.rpow_pos_of_pos hn_pos _),
-        ne_of_gt (pow_pos (by norm_num : (0 : ℝ) < 4) d)]
     dsimp only [ParamSetup.mkP, mkApproxParams]
-    rw [hrew]
+    rw [one_div_pow, mul_assoc, ← Real.rpow_add hn_pos,
+      show (1 - (d : ℝ) * S.βStep) + (-S.βStep) = 1 - ((d + 1 : ℕ) : ℝ) * S.βStep by
+        push_cast
+        ring,
+      show 8 / (1 / (4 : ℝ) ^ d * (n : ℝ) ^ (1 - ((d + 1 : ℕ) : ℝ) * S.βStep)) =
+        (8 * (4 : ℝ) ^ d) * (n : ℝ) ^ (-(1 - ((d + 1 : ℕ) : ℝ) * S.βStep)) by
+          rw [Real.rpow_neg hn_pos.le]
+          field_simp [ne_of_gt (Real.rpow_pos_of_pos hn_pos _),
+            ne_of_gt (pow_pos (by norm_num : (0 : ℝ) < 4) d)]]
     exact hN₃
   · intro ℓ hℓ
-    have hrp_le : (S.s + 1) * widthAt S.s ℓ ≤ S.rPos :=
-      Nat.mul_le_mul_left (S.s + 1) (widthAt_mono S.hs1 hℓ.le)
-    have hrraw_le : rRaw S.s (widthAt S.s ℓ) ≤ S.rRawMax := rRaw_widthAt_le S.hs1 hℓ.le
+    have lb := S.layerBounds hn1 hℓ
     constructor
-    · calc (((S.s + 1) * widthAt S.s ℓ : ℕ) : ℝ) ≤ (S.rPos : ℝ) := by exact_mod_cast hrp_le
+    · calc (((S.s + 1) * widthAt S.s ℓ : ℕ) : ℝ) ≤ (S.rPos : ℝ) := by exact_mod_cast lb.hrp_le
         _ ≤ (n : ℝ) ^ (S.δ / 2) := hN₆
         _ = (S.mkP n).τ * (S.mkP n).L := by
             dsimp only [ParamSetup.mkP, mkApproxParams]
@@ -731,41 +638,21 @@ private theorem ParamSetup.eventually_stepOK_core {k d : ℕ} {η ε : ℝ} (S :
             congr 1
             ring
     · have hτp := S.τ_inv_pow_le hn1 hℓ
+      have h2p : (2 : ℝ) ^ (rRaw S.s (widthAt S.s ℓ) + (S.s + 1) * widthAt S.s ℓ) ≤
+          (2 : ℝ) ^ (S.rRawMax + S.rPos) :=
+        pow_le_pow_right₀ (by norm_num) (Nat.add_le_add lb.hrraw_le lb.hrp_le)
+      have hτi0 : 0 ≤ (S.mkP n).τ⁻¹ := inv_nonneg.mpr (Real.rpow_nonneg hn_pos.le _)
       calc (2 : ℝ) ^ (rRaw S.s (widthAt S.s ℓ) + (S.s + 1) * widthAt S.s ℓ) * (S.mkP n).γ *
               (S.mkP n).τ⁻¹ ^ ((S.s + 1) * widthAt S.s ℓ)
           ≤ (2 : ℝ) ^ (S.rRawMax + S.rPos) * (n : ℝ) ^ (-S.ε_γ) *
               (n : ℝ) ^ ((S.rPos : ℝ) * (S.δ / 2)) := by
-              have h2p : (2 : ℝ) ^ (rRaw S.s (widthAt S.s ℓ) + (S.s + 1) * widthAt S.s ℓ) ≤
-                  (2 : ℝ) ^ (S.rRawMax + S.rPos) := pow_le_pow_right₀ (by norm_num) (by omega)
-              have hτi0 : 0 ≤ (S.mkP n).τ⁻¹ := inv_nonneg.mpr (Real.rpow_nonneg hn_pos.le _)
-              change (2 : ℝ) ^ _ * (n : ℝ) ^ (-S.ε_γ) * (S.mkP n).τ⁻¹ ^ _ ≤ _
-              gcongr
+            change (2 : ℝ) ^ _ * (n : ℝ) ^ (-S.ε_γ) * (S.mkP n).τ⁻¹ ^ _ ≤ _
+            gcongr
         _ = (2 : ℝ) ^ (S.rRawMax + S.rPos) * (n : ℝ) ^ (-S.ε_γ + (S.rPos : ℝ) * (S.δ / 2)) := by
-              rw [Real.rpow_add hn_pos]
-              ring
-        _ ≤ (2 : ℝ) ^ (S.rRawMax + S.rPos) * (n : ℝ) ^ (-(S.ε_γ / 2) + -(S.δ / 2)) :=
-              mul_le_mul_of_nonneg_left
-                (Real.rpow_le_rpow_of_exponent_le hn_one
-                  (by linarith [S.rPos_mul_δ_half_le, hδ_half_le_γ, S.hεγ_pos]))
-                (by positivity)
-        _ = ((2 : ℝ) ^ (S.rRawMax + S.rPos) * (n : ℝ) ^ (-(S.ε_γ / 2))) * (S.mkP n).τ := by
-              dsimp only [ParamSetup.mkP, mkApproxParams]
-              rw [Real.rpow_add hn_pos]
-              ring
-        _ ≤ 1 * (S.mkP n).τ :=
-              mul_le_mul_of_nonneg_right hN₇ (Real.rpow_nonneg hn_pos.le _)
-        _ = (S.mkP n).τ := one_mul _
-  · simpa [ParamSetup.mkP, mkApproxParams] using hN₂₂
-  · have hexp : (((d + 1 : ℕ) : ℝ) * S.βStep) * (k : ℝ) - 1 ≤ -(1 / 2 : ℝ) := by
-      linarith [S.hβ_eta, S.hη₀_half]
-    calc (2 : ℝ) ^ S.rD * (2 * (k : ℝ)) ^ k *
-            (n : ℝ) ^ ((((d + 1 : ℕ) : ℝ) * S.βStep) * (k : ℝ) - 1) * (S.mkP n).γ
-        ≤ C_fin1 * (n : ℝ) ^ (-(1 / 2 : ℝ)) * 1 :=
-            mul_le_mul (mul_le_mul_of_nonneg_left
-              (Real.rpow_le_rpow_of_exponent_le hn_one hexp) (by positivity))
-              hStepOK.hγ1 (Real.rpow_nonneg hn_pos.le _) (by positivity)
-      _ = C_fin1 * (n : ℝ) ^ (-(1 / 2 : ℝ)) := mul_one _
-      _ ≤ ε / 16 := hN₂₃
+            rw [Real.rpow_add hn_pos]
+            ring
+        _ ≤ (S.mkP n).τ := hN₇
+  · exact (mul_le_of_le_one_right (by positivity) hCore.hStepOK.hγ1).trans hN₂₃
 
 private noncomputable def ParamSetup.C_Mboth {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε) : ℝ :=
   let C_Mraw := ((2 : ℝ) ^ (2 * (2 * S.rRawMax) + 2) * (1 + S.C_M)) ^ S.s *
@@ -774,11 +661,7 @@ private noncomputable def ParamSetup.C_Mboth {k d : ℕ} {η ε : ℝ} (S : Para
 
 /-- Deterministic spread-parameter bound on `M_both` inside `eventually_shrink_err`. -/
 private theorem ParamSetup.shrink_M_both_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
-    {n ℓ : ℕ} (hn1 : 1 ≤ n) (hℓ : ℓ < d)
-    (hStepOK : ParamsStepOK n (S.mkP n))
-    (hM_bound : ∀ ℓ < d, cleanSpreadBound ((S.s + 1) * widthAt S.s ℓ) ((S.mkP n).thresh 0 + 1) ≤
-      S.C_M * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ))
-    (hD0W_le2 : ∀ ℓ < d, 1 + (S.mkP n).γ * ((2 : ℝ) ^ (2 * S.s * widthAt S.s ℓ + 1)) ^ S.s ≤ 2) :
+    {n ℓ : ℕ} (hCore : S.AsympCore n) (hℓ : ℓ < d) :
     let P := S.mkP n
     let r := widthAt S.s ℓ
     let rPos := (S.s + 1) * r
@@ -788,58 +671,50 @@ private theorem ParamSetup.shrink_M_both_le {k d : ℕ} {η ε : ℝ} (S : Param
     max (max P.γ (((2 : ℝ) ^ (2 * (2 * rOut) + 2) * (1 + M)) ^ S.s * ((2 : ℝ) ^ rOut * D0W)))
       (max P.γ M) ≤ S.C_Mboth * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
   intro P r rPos rOut M D0W
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
+  have lb := S.layerBounds hCore.hn1 hℓ
   set C_Mraw : ℝ :=
     ((2 : ℝ) ^ (2 * (2 * S.rRawMax) + 2) * (1 + S.C_M)) ^ S.s * ((2 : ℝ) ^ S.rRawMax * 2)
-  have hrraw_le : rOut ≤ S.rRawMax := rRaw_widthAt_le S.hs1 hℓ.le
-  have hM_le := hM_bound ℓ hℓ
-  have h1n : (1 : ℝ) ≤ (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) :=
-    Real.one_le_rpow hn_one (mul_nonneg (Nat.cast_nonneg _) S.hδ_pos.le)
   have hsn : (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) ≤
       (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) :=
-    Real.rpow_le_rpow_of_exponent_le hn_one (mul_le_mul_of_nonneg_right
-      (by exact_mod_cast Nat.le_mul_of_pos_left (S.rPos ^ 2) S.hs1) S.hδ_pos.le)
-  have h1n_s : (1 : ℝ) ≤ (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := h1n.trans hsn
-  have hγ_le : P.γ ≤ 1 * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) :=
-    hStepOK.hγ1.trans (by linarith)
-  have hCM0 : 0 ≤ S.C_M := by
-    dsimp only [ParamSetup.C_M]
-    positivity
+    Real.rpow_le_rpow_of_exponent_le lb.hn_one S.rPos_sq_mul_δ_le_s
+  have h1n_s : (1 : ℝ) ≤ (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) :=
+    Real.one_le_rpow lb.hn_one (mul_nonneg (Nat.cast_nonneg _) S.hδ_pos.le)
+  have hγ_le : P.γ ≤ 1 * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
+    rw [one_mul]
+    exact hCore.hStepOK.hγ1.trans h1n_s
   have hdom_le : ((2 : ℝ) ^ (2 * (2 * rOut) + 2) * (1 + M)) ^ S.s * ((2 : ℝ) ^ rOut * D0W) ≤
       C_Mraw * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
     have hM0 : 0 ≤ M := cleanSpreadBound_nonneg rPos
-      (by linarith [P.thresh_nonneg hStepOK.hL1 0])
-    have hγ0 : 0 ≤ P.γ := hStepOK.hγ0
+      (by linarith only [P.thresh_nonneg hCore.hStepOK.hL1 0])
+    have hγ0 := hCore.hStepOK.hγ0
     have hD0_nn : 0 ≤ D0W := by
       dsimp only [D0W]
       positivity
-    have h1M : 1 + M ≤ (1 + S.C_M) * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by linarith
-    have hD0 : D0W ≤ 2 := hD0W_le2 ℓ hℓ
+    have h1M := S.one_add_cleanSpreadBound_le hCore.hn1 hℓ
+    have hD0 := hCore.hD0W ℓ hℓ
+    have hCM0 := S.C_M_nonneg
     have h2a : (2 : ℝ) ^ (2 * (2 * rOut) + 2) ≤ (2 : ℝ) ^ (2 * (2 * S.rRawMax) + 2) :=
-      pow_le_pow_right₀ (by norm_num) (by omega)
-    have h2b : (2 : ℝ) ^ rOut ≤ (2 : ℝ) ^ S.rRawMax := pow_le_pow_right₀ (by norm_num) hrraw_le
+      pow_le_pow_right₀ (by norm_num) (by
+        have := lb.hrraw_le
+        dsimp only [rOut, r]
+        omega)
+    have h2b : (2 : ℝ) ^ rOut ≤ (2 : ℝ) ^ S.rRawMax := pow_le_pow_right₀ (by norm_num) lb.hrraw_le
     calc _ ≤ ((2 : ℝ) ^ (2 * (2 * S.rRawMax) + 2) *
             ((1 + S.C_M) * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ))) ^ S.s *
             ((2 : ℝ) ^ S.rRawMax * 2) := by gcongr
       _ = C_Mraw * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-            rw [show (2 : ℝ) ^ (2 * (2 * S.rRawMax) + 2) *
-                ((1 + S.C_M) * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) =
-                ((2 : ℝ) ^ (2 * (2 * S.rRawMax) + 2) * (1 + S.C_M)) *
-                (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) by ring,
-              mul_pow, ← Real.rpow_natCast ((n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ)),
-              ← Real.rpow_mul hn_pos.le]
+            rw [mul_pow, mul_pow, ← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
             dsimp only [C_Mraw]
-            have hexp : ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ * (S.s : ℝ) =
-                ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ := by
-              push_cast
-              ring
-            rw [hexp]
+            rw [mul_pow, show ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ * (S.s : ℝ) =
+              ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ by
+                push_cast
+                ring]
             ring
   dsimp only [ParamSetup.C_Mboth]
   refine max_le (max_le (hγ_le.trans ?_) (hdom_le.trans ?_))
     (max_le (hγ_le.trans ?_)
-      ((hM_le.trans (mul_le_mul_of_nonneg_left hsn hCM0)).trans ?_))
+      (((S.cleanSpreadBound_le hCore.hn1 hℓ).trans
+        (mul_le_mul_of_nonneg_left hsn S.C_M_nonneg)).trans ?_))
   · exact mul_le_mul_of_nonneg_right ((le_max_left _ _).trans (le_max_left _ _)) (by positivity)
   · exact mul_le_mul_of_nonneg_right ((le_max_right _ _).trans (le_max_left _ _)) (by positivity)
   · exact mul_le_mul_of_nonneg_right ((le_max_left _ _).trans (le_max_right _ _)) (by positivity)
@@ -847,11 +722,12 @@ private theorem ParamSetup.shrink_M_both_le {k d : ℕ} {η ε : ℝ} (S : Param
 
 /-- Per-factor shrinkage moment base bound given `hMb_le` and the asymptotic threshold `hN`. -/
 private theorem ParamSetup.shrink_inner_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
-    {n rOut : ℕ} {M_both : ℝ} (hn1 : 1 ≤ n)
-    (hrraw_le : rOut ≤ S.rRawMax)
+    {n rOut : ℕ} {M_both : ℝ} (hn1 : 1 ≤ n) (hrraw_le : rOut ≤ S.rRawMax)
     (hMb0 : 0 ≤ M_both)
     (hMb_le : M_both ≤ S.C_Mboth * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ))
-    (hN : shrinkConst S.m S.rRawMax * (3 * S.C_Mboth) * (n : ℝ) ^ (-(S.βStep / 8)) ≤ 1) :
+    (hN : shrinkConst S.m S.rRawMax * (3 * S.C_Mboth) *
+      (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ + S.ε_sh) ≤
+        (n : ℝ) ^ (-(S.βStep / 4))) :
     shrinkConst S.m rOut * ((S.mkP n).q * M_both + (S.mkP n).p * (1 + M_both)) /
       (S.mkP n).γShrunk ≤ (n : ℝ) ^ (-(S.βStep / 4)) := by
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
@@ -861,83 +737,44 @@ private theorem ParamSetup.shrink_inner_le {k d : ℕ} {η ε : ℝ} (S : ParamS
   have hsc : shrinkConst S.m rOut ≤ shrinkConst S.m S.rRawMax := by
     unfold shrinkConst
     have h1 : (2 : ℝ) ^ (S.m * rOut + rOut) ≤ (2 : ℝ) ^ (S.m * S.rRawMax + S.rRawMax) :=
-      pow_le_pow_right₀ (by norm_num) (by
-        have := Nat.mul_le_mul_left S.m hrraw_le
-        omega)
+      pow_le_pow_right₀ (by norm_num) (by have := Nat.mul_le_mul_left S.m hrraw_le; omega)
     have h2 : ((2 * (S.m + 1) * rOut).choose 2 : ℝ) ≤
         ((2 * (S.m + 1) * S.rRawMax).choose 2 : ℝ) := by
       exact_mod_cast Nat.choose_le_choose 2 (Nat.mul_le_mul_left (2 * (S.m + 1)) hrraw_le)
     gcongr
-  have h1n : (1 : ℝ) ≤ S.C_Mboth * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-    have h1 := Real.one_le_rpow hn_one
-      (mul_nonneg (Nat.cast_nonneg _) S.hδ_pos.le : 0 ≤ ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ)
-    nlinarith
+  have h1n : (1 : ℝ) ≤ S.C_Mboth * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) :=
+    one_le_mul_of_one_le_of_one_le hCMb_ge1
+      (Real.one_le_rpow hn_one (mul_nonneg (Nat.cast_nonneg _) S.hδ_pos.le))
   have hp_le_q : P.p ≤ P.q :=
-    Real.rpow_le_rpow_of_exponent_le hn_one (by linarith [S.hβ_alpha, S.hβ_pos])
+    Real.rpow_le_rpow_of_exponent_le hn_one (by linarith only [S.hβ_alpha, S.hβ_pos])
   have hsum_le : P.q * M_both + P.p * (1 + M_both) ≤
       3 * S.C_Mboth * (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-    have h1 : P.q * M_both ≤
-        S.C_Mboth * (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-      calc P.q * M_both
-          ≤ (n : ℝ) ^ (-S.βStep) *
-              (S.C_Mboth * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) :=
-            mul_le_mul_of_nonneg_left hMb_le (Real.rpow_nonneg hn_pos.le _)
-        _ = S.C_Mboth * (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-            rw [Real.rpow_add hn_pos]
-            ring
-    have h2 : P.p * (1 + M_both) ≤
-        2 * S.C_Mboth * (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-      have h1M : 1 + M_both ≤ 2 * S.C_Mboth * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-        linarith
-      calc P.p * (1 + M_both) ≤ P.q * (1 + M_both) :=
-            mul_le_mul_of_nonneg_right hp_le_q (by linarith)
-        _ ≤ (n : ℝ) ^ (-S.βStep) *
-              (2 * S.C_Mboth * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) :=
-            mul_le_mul_of_nonneg_left h1M (Real.rpow_nonneg hn_pos.le _)
-        _ = 2 * S.C_Mboth * (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-            rw [Real.rpow_add hn_pos]
-            ring
-    linarith
-  have hdiv : shrinkConst S.m rOut * (P.q * M_both + P.p * (1 + M_both)) / P.γShrunk ≤
-      shrinkConst S.m S.rRawMax * (3 * S.C_Mboth) *
-        (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ + S.ε_sh) := by
-    have hsc0 : 0 ≤ shrinkConst S.m rOut := by
-      unfold shrinkConst
-      positivity
-    have hscR0 : 0 ≤ shrinkConst S.m S.rRawMax := by
-      unfold shrinkConst
-      positivity
-    have hpq0 : 0 ≤ P.q * M_both + P.p * (1 + M_both) :=
-      add_nonneg (mul_nonneg (Real.rpow_nonneg hn_pos.le _) hMb0)
-        (mul_nonneg (Real.rpow_nonneg hn_pos.le _) (by linarith))
-    have hγsh_inv : P.γShrunk⁻¹ = (n : ℝ) ^ S.ε_sh := by
-      simp only [P, ParamSetup.mkP, mkApproxParams, ← Real.rpow_neg hn_pos.le, neg_neg]
-    rw [div_eq_mul_inv, hγsh_inv]
-    calc shrinkConst S.m rOut * (P.q * M_both + P.p * (1 + M_both)) * (n : ℝ) ^ S.ε_sh
-        ≤ shrinkConst S.m S.rRawMax *
-            (3 * S.C_Mboth * (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) *
-            (n : ℝ) ^ S.ε_sh := by gcongr
-      _ = _ := by
-            rw [Real.rpow_add hn_pos (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) S.ε_sh]
-            ring
-  have hexp : -S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ + S.ε_sh ≤
-      -(S.βStep / 8) - S.βStep / 4 := by
-    rw [S.hεsh_eq]
-    dsimp only [ParamSetup.rPos]
-    linarith [S.hδ_β, S.hβ_pos]
-  calc _ ≤ shrinkConst S.m S.rRawMax * (3 * S.C_Mboth) *
-          (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ + S.ε_sh) := hdiv
-    _ ≤ shrinkConst S.m S.rRawMax * (3 * S.C_Mboth) *
-          (n : ℝ) ^ (-(S.βStep / 8) + -(S.βStep / 4)) :=
-        mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le hn_one (by linarith))
-          (by unfold shrinkConst; positivity)
-    _ = (shrinkConst S.m S.rRawMax * (3 * S.C_Mboth) * (n : ℝ) ^ (-(S.βStep / 8))) *
-          (n : ℝ) ^ (-(S.βStep / 4)) := by
-        rw [Real.rpow_add hn_pos]
-        ring
-    _ ≤ 1 * (n : ℝ) ^ (-(S.βStep / 4)) :=
-        mul_le_mul_of_nonneg_right hN (Real.rpow_nonneg hn_pos.le _)
-    _ = (n : ℝ) ^ (-(S.βStep / 4)) := one_mul _
+    calc P.q * M_both + P.p * (1 + M_both)
+        ≤ P.q * M_both + P.q * (1 + M_both) :=
+          add_le_add le_rfl (mul_le_mul_of_nonneg_right hp_le_q (by linarith only [hMb0]))
+      _ = (n : ℝ) ^ (-S.βStep) * (1 + 2 * M_both) := by
+          dsimp only [P, ParamSetup.mkP, mkApproxParams]; ring
+      _ ≤ (n : ℝ) ^ (-S.βStep) *
+            (3 * S.C_Mboth * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) :=
+          mul_le_mul_of_nonneg_left (by linarith only [hMb_le, h1n]) (Real.rpow_nonneg hn_pos.le _)
+      _ = 3 * S.C_Mboth * (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
+          rw [Real.rpow_add hn_pos]; ring
+  have hsc0 := shrinkConst_nonneg S.m rOut
+  have hscR0 := shrinkConst_nonneg S.m S.rRawMax
+  have hpq0 : 0 ≤ P.q * M_both + P.p * (1 + M_both) :=
+    add_nonneg (mul_nonneg (Real.rpow_nonneg hn_pos.le _) hMb0)
+      (mul_nonneg (Real.rpow_nonneg hn_pos.le _) (by linarith only [hMb0]))
+  rw [div_eq_mul_inv, show P.γShrunk⁻¹ = (n : ℝ) ^ S.ε_sh by
+    dsimp only [P, ParamSetup.mkP, mkApproxParams]
+    rw [← Real.rpow_neg (Nat.cast_nonneg n), neg_neg]]
+  calc shrinkConst S.m rOut * (P.q * M_both + P.p * (1 + M_both)) * (n : ℝ) ^ S.ε_sh
+      ≤ shrinkConst S.m S.rRawMax *
+          (3 * S.C_Mboth * (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) *
+          (n : ℝ) ^ S.ε_sh := by gcongr
+    _ = shrinkConst S.m S.rRawMax * (3 * S.C_Mboth) *
+          (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ + S.ε_sh) := by
+        rw [Real.rpow_add hn_pos (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) S.ε_sh]; ring
+    _ ≤ (n : ℝ) ^ (-(S.βStep / 4)) := hN
 
 /-- Convert a raw shrinkage-probability power bound into both the unplanted and planted layer-budget
 inequalities. -/
@@ -957,16 +794,16 @@ private theorem ParamSetup.shrink_planted_of_raw_le {k d : ℕ} {η ε : ℝ} (S
   set P := S.mkP n
   have hch_lo : (n : ℝ) ^ k / ((2 : ℝ) ^ k * (k.factorial : ℝ)) ≤ (n.choose k : ℝ) := by
     have hsub : (n : ℝ) / 2 ≤ ((n - k : ℕ) : ℝ) := by
+      have h2k' : (2 : ℝ) * (k : ℝ) ≤ (n : ℝ) := by exact_mod_cast h2k
       rw [Nat.cast_sub (by omega : k ≤ n)]
-      cast_linarith [h2k]
+      linarith only [h2k']
     calc (n : ℝ) ^ k / ((2 : ℝ) ^ k * (k.factorial : ℝ))
         = ((n : ℝ) / 2) ^ k / (k.factorial : ℝ) := by rw [div_pow, div_div]
       _ ≤ ((n - k : ℕ) : ℝ) ^ k / (k.factorial : ℝ) := by gcongr
       _ ≤ (n.choose k : ℝ) := choose_ge_sub_pow_div_factorial (by omega)
   have hqkd : (P.q ^ k) ^ d = (n : ℝ) ^ (-((d : ℝ) * S.βStep * (k : ℝ))) := by
     dsimp only [P, ParamSetup.mkP, mkApproxParams]
-    rw [← Real.rpow_natCast ((n : ℝ) ^ (-S.βStep)), ← Real.rpow_mul hn_pos.le,
-      ← Real.rpow_natCast ((n : ℝ) ^ _), ← Real.rpow_mul hn_pos.le]
+    rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n), ← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
     congr 1
     ring
   have hexp_sh : ((d : ℝ) * S.βStep * (k : ℝ)) + (((k : ℝ) + 1) / 4 + 4 * (S.rRawMax : ℝ) -
@@ -978,7 +815,7 @@ private theorem ParamSetup.shrink_planted_of_raw_le {k d : ℕ} {η ε : ℝ} (S
       (mul_le_mul_of_nonneg_right
         (mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.le_succ d) S.hβ_pos.le)
         (Nat.cast_nonneg k)).trans S.hβ_eta
-    linarith only [hm1, hd1, S.hη₀_pos, S.hβ_pos, S.hη₀_half, S.hk]
+    linarith only [hm1, hd1, S.hη₀_pos, S.hβ_pos, S.hη₀_half]
   set C_shFin : ℝ := ((2 : ℝ) ^ k * (k.factorial : ℝ)) *
     (2 * ((2 : ℝ) ^ S.rRawMax) * ((2 : ℝ) ^ S.rRawMax))
   have hplanted :
@@ -988,8 +825,7 @@ private theorem ParamSetup.shrink_planted_of_raw_le {k d : ℕ} {η ε : ℝ} (S
         (n : ℝ) ^ k * ((2 * (2 : ℝ) ^ S.rRawMax * (2 : ℝ) ^ S.rRawMax) *
           (n : ℝ) ^ (-1 - (d : ℝ) * S.βStep * (k : ℝ))) := by
       dsimp only [C_shFin]
-      rw [show (-1 : ℝ) - (d : ℝ) * S.βStep * (k : ℝ) =
-            (-1 : ℝ) + -((d : ℝ) * S.βStep * (k : ℝ)) by ring, Real.rpow_add hn_pos]
+      rw [sub_eq_add_neg, Real.rpow_add hn_pos]
       have hfac : (2 : ℝ) ^ k * (k.factorial : ℝ) ≠ 0 := by positivity
       field_simp [hfac]
     have hq0 := hStepOK.hq0
@@ -999,34 +835,28 @@ private theorem ParamSetup.shrink_planted_of_raw_le {k d : ℕ} {η ε : ℝ} (S
       _ ≤ (C_shFin * (n : ℝ) ^ (-1 : ℝ)) * ((P.q ^ k) ^ d * ((n : ℝ) ^ k /
             ((2 : ℝ) ^ k * (k.factorial : ℝ)))) := by
           rw [hqkd, hrew]
-          refine mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
-            (Real.rpow_le_rpow_of_exponent_le hn_one (by linarith)) (by positivity))
-            (by positivity)
+          exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
+            (Real.rpow_le_rpow_of_exponent_le hn_one (by linarith only [hexp_sh]))
+            (by positivity)) (by positivity)
       _ ≤ (δLayer d ε / 12) * ((P.q ^ k) ^ d * (n.choose k : ℝ)) :=
           mul_le_mul hN₁₄ (mul_le_mul_of_nonneg_left hch_lo (by positivity))
-            (by positivity) (by linarith [S.hδl_pos])
+            (by positivity) (by linarith only [S.hδl_pos])
   refine ⟨?_, hplanted⟩
-  have hqle : (P.q ^ k) ^ d * (n.choose k : ℝ) ≤ (n : ℝ) ^ k := by
-    have h1 : (P.q ^ k) ^ d ≤ 1 := pow_le_one₀ (pow_nonneg hStepOK.hq0 _)
-      (pow_le_one₀ hStepOK.hq0 hStepOK.hq1)
-    have h2 : (n.choose k : ℝ) ≤ (n : ℝ) ^ k :=
-      (Nat.choose_le_pow_div (α := ℝ) k n).trans
-        (div_le_self (by positivity) (by exact_mod_cast Nat.factorial_pos k))
-    exact (mul_le_mul h1 h2 (Nat.cast_nonneg _) zero_le_one).trans (one_mul _).le
-  have hmul_le : (n : ℝ) ^ k * shProb ≤ (n : ℝ) ^ k * (δLayer d ε / 12) :=
-    hplanted.trans (by
-      rw [mul_comm ((n : ℝ) ^ k)]
-      exact mul_le_mul_of_nonneg_left hqle (by linarith [S.hδl_pos]))
-  exact le_of_mul_le_mul_left hmul_le (pow_pos hn_pos k)
+  have hqle : (P.q ^ k) ^ d * (n.choose k : ℝ) ≤ (n : ℝ) ^ k :=
+    (mul_le_mul (pow_le_one₀ (pow_nonneg hStepOK.hq0 _) (pow_le_one₀ hStepOK.hq0 hStepOK.hq1))
+      ((Nat.choose_le_pow_div (α := ℝ) k n).trans
+        (div_le_self (by positivity) (by exact_mod_cast Nat.factorial_pos k)))
+      (Nat.cast_nonneg _) zero_le_one).trans (one_mul _).le
+  exact le_of_mul_le_mul_left
+    (hplanted.trans (by rw [mul_comm ((n : ℝ) ^ k)]
+                        exact mul_le_mul_of_nonneg_left hqle (by linarith only [S.hδl_pos])))
+    (pow_pos hn_pos k)
 
 /-- Asymptotic shrinkage-failure error bound (`hshrink_err`). -/
 private theorem ParamSetup.eventually_shrink_err {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε) :
     ∀ᶠ n : ℕ in atTop, ∀ g : ℕ, (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) →
       let P := S.mkP n
-      ParamsStepOK n P →
-      (∀ ℓ < d, cleanSpreadBound ((S.s + 1) * widthAt S.s ℓ) (P.thresh 0 + 1) ≤
-        S.C_M * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) →
-      (∀ ℓ < d, 1 + P.γ * ((2 : ℝ) ^ (2 * S.s * widthAt S.s ℓ + 1)) ^ S.s ≤ 2) →
+      S.AsympCore n →
       ∀ ℓ < d,
         let r := widthAt S.s ℓ; let rPos := (S.s + 1) * r; let rOut := rRaw S.s r
         let M := cleanSpreadBound rPos (P.thresh 0 + 1)
@@ -1037,66 +867,54 @@ private theorem ParamSetup.eventually_shrink_err {k d : ℕ} {η ε : ℝ} (S : 
           (shrinkConst S.m rOut * (P.q * M_both + P.p * (1 + M_both)) / P.γShrunk) ^ S.m
         shProb ≤ δLayer d ε / 12 ∧
           (n : ℝ) ^ k * shProb ≤ (δLayer d ε / 12) * ((P.q ^ k) ^ d * (n.choose k : ℝ)) := by
-  have hCMb_nn : 0 ≤ S.C_Mboth :=
-    le_trans zero_le_one (le_trans (le_max_left 1 _) (le_max_left _ _))
-  set C_shIn : ℝ := shrinkConst S.m S.rRawMax * (3 * S.C_Mboth)
   set C_shFin : ℝ := ((2 : ℝ) ^ k * (k.factorial : ℝ)) *
     (2 * ((2 : ℝ) ^ S.rRawMax) * ((2 : ℝ) ^ S.rRawMax))
-  filter_upwards [eventually_ge_atTop (2 * k),
-    eventually_rpow_neg_le (C := C_shIn) (a := S.βStep / 8) (t := 1)
-      (by linarith [S.hβ_pos]) zero_lt_one,
-    eventually_rpow_neg_le (C := C_shFin) (a := 1) (t := δLayer d ε / 12)
-      zero_lt_one (by linarith [S.hδl_pos])] with n h2k hN₁₃ hN₁₄
-  intro g hg P hStepOK hM_bound hD0W_le2 ℓ hℓ r rPos rOut M D0W M_both shProb
-  have hn1 : 1 ≤ n := by
-    have := S.hk
-    omega
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
-  have hrraw_le : rOut ≤ S.rRawMax := rRaw_widthAt_le S.hs1 hℓ.le
-  have hMb0 : 0 ≤ M_both := hStepOK.hγ0.trans ((le_max_left P.γ M).trans (le_max_right _ _))
-  have hinner := S.shrink_inner_le hn1 hrraw_le hMb0
-    (S.shrink_M_both_le hn1 hℓ hStepOK hM_bound hD0W_le2) hN₁₃
-  have hsq_le : ((n ^ 2 + 1 : ℝ) ^ rOut) ≤ (2 : ℝ) ^ S.rRawMax * (n : ℝ) ^ (2 * (S.rRawMax : ℝ)) :=
-    sq_add_one_pow_le hn1 hrraw_le
+  filter_upwards [Cslib.eventually_mul_rpow_le_rpow
+      (a := -S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ + S.ε_sh) (b := -(S.βStep / 4))
+      (by
+        rw [S.hεsh_eq]
+        linarith only [S.hδ_β, S.hβ_pos]) (shrinkConst S.m S.rRawMax * (3 * S.C_Mboth)),
+    eventually_mul_rpow_le (C := C_shFin) (e := -1) (t := δLayer d ε / 12)
+      (by norm_num) (by linarith only [S.hδl_pos])] with n hN₁₃ hN₁₄
+  intro g hg P hCore ℓ hℓ r rPos rOut M D0W M_both shProb
+  have lb := S.layerBounds hCore.hn1 hℓ
+  have hMb0 : 0 ≤ M_both := hCore.hStepOK.hγ0.trans ((le_max_left P.γ M).trans (le_max_right _ _))
+  have hinner := S.shrink_inner_le hCore.hn1 lb.hrraw_le hMb0 (S.shrink_M_both_le hCore hℓ) hN₁₃
+  have hsq_le := sq_add_one_pow_le hCore.hn1 lb.hrraw_le
   have h1p : 1 + ((n ^ 2 + 1 : ℝ) ^ rOut) ≤
       2 * ((2 : ℝ) ^ S.rRawMax * (n : ℝ) ^ (2 * (S.rRawMax : ℝ))) := by
-    have : (1 : ℝ) ≤ (2 : ℝ) ^ S.rRawMax * (n : ℝ) ^ (2 * (S.rRawMax : ℝ)) :=
-      one_le_mul_of_one_le_of_one_le (one_le_pow₀ (by norm_num))
-        (Real.one_le_rpow hn_one (by positivity))
-    linarith
-  have hq0 := hStepOK.hq0
-  have hp0 := hStepOK.hp0
-  have hγsh0 := hStepOK.hγsh0
+    have h1 := one_le_mul_of_one_le_of_one_le
+      (one_le_pow₀ (n := S.rRawMax) (by norm_num : (1 : ℝ) ≤ 2))
+      (Real.one_le_rpow lb.hn_one (by positivity : (0 : ℝ) ≤ 2 * (S.rRawMax : ℝ)))
+    linarith only [hsq_le, h1]
+  have hq0 := hCore.hStepOK.hq0
+  have hp0 := hCore.hStepOK.hp0
+  have hγsh0 := hCore.hStepOK.hγsh0
+  have hsc0 := shrinkConst_nonneg S.m rOut
   have hpow_m : (shrinkConst S.m rOut * (P.q * M_both + P.p * (1 + M_both)) / P.γShrunk) ^ S.m ≤
       (n : ℝ) ^ (-((S.m : ℝ) * (S.βStep / 4))) := by
-    have hsc0 := shrinkConst_nonneg S.m rOut
     refine (pow_le_pow_left₀ (by positivity) hinner S.m).trans_eq ?_
-    rw [← Real.rpow_natCast ((n : ℝ) ^ (-(S.βStep / 4))), ← Real.rpow_mul hn_pos.le]
+    rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
     congr 1
     ring
   have hg1 : (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4) :=
-    hg.trans (Real.rpow_le_rpow_of_exponent_le hn_one (by linarith [S.hη₀_pos, S.hη₀_le]))
-  have hsh_raw : (g : ℝ) * (1 + ((n ^ 2 + 1 : ℝ) ^ rOut)) * ((n ^ 2 + 1 : ℝ) ^ rOut) *
-      (shrinkConst S.m rOut * (P.q * M_both + P.p * (1 + M_both)) / P.γShrunk) ^ S.m ≤
-      (2 * (2 : ℝ) ^ S.rRawMax * (2 : ℝ) ^ S.rRawMax) *
-        (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 4 * (S.rRawMax : ℝ) - (S.m : ℝ) * (S.βStep / 4)) := by
-    calc _ ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4) *
+    hg.trans (Real.rpow_le_rpow_of_exponent_le lb.hn_one (by linarith only [S.hη₀_pos, S.hη₀_le]))
+  have hsh_raw : shProb ≤ (2 * (2 : ℝ) ^ S.rRawMax * (2 : ℝ) ^ S.rRawMax) *
+      (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 4 * (S.rRawMax : ℝ) - (S.m : ℝ) * (S.βStep / 4)) := by
+    calc shProb ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4) *
             (2 * ((2 : ℝ) ^ S.rRawMax * (n : ℝ) ^ (2 * (S.rRawMax : ℝ)))) *
             ((2 : ℝ) ^ S.rRawMax * (n : ℝ) ^ (2 * (S.rRawMax : ℝ))) *
             (n : ℝ) ^ (-((S.m : ℝ) * (S.βStep / 4))) := by
-            have : 0 ≤ shrinkConst S.m rOut * (P.q * M_both + P.p * (1 + M_both)) / P.γShrunk := by
-              unfold shrinkConst
-              positivity
-            gcongr
+          dsimp only [shProb]
+          gcongr
       _ = (2 * (2 : ℝ) ^ S.rRawMax * (2 : ℝ) ^ S.rRawMax) *
             (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 4 * (S.rRawMax : ℝ) - (S.m : ℝ) * (S.βStep / 4)) := by
-            rw [show ((k : ℝ) + 1) / 4 + 4 * (S.rRawMax : ℝ) - (S.m : ℝ) * (S.βStep / 4) =
-                (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rRawMax : ℝ)) +
-                  (-((S.m : ℝ) * (S.βStep / 4))) by ring,
-              Real.rpow_add hn_pos, Real.rpow_add hn_pos, Real.rpow_add hn_pos]
-            ring
-  exact S.shrink_planted_of_raw_le h2k hStepOK hsh_raw hN₁₄
+          rw [show ((k : ℝ) + 1) / 4 + 4 * (S.rRawMax : ℝ) - (S.m : ℝ) * (S.βStep / 4) =
+              (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rRawMax : ℝ)) +
+                (-((S.m : ℝ) * (S.βStep / 4))) by ring,
+            Real.rpow_add lb.hn_pos, Real.rpow_add lb.hn_pos, Real.rpow_add lb.hn_pos]
+          ring
+  exact S.shrink_planted_of_raw_le hCore.h2k hCore.hStepOK hsh_raw hN₁₄
 
 /-- Nonnegativity of the layer-`ℓ` raw-gate weight `W` under `ParamsStepOK`. -/
 private theorem ParamSetup.raw_W_nonneg {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
@@ -1108,19 +926,15 @@ private theorem ParamSetup.raw_W_nonneg {k d : ℕ} {η ε : ℝ} (S : ParamSetu
   intro P r rPos M
   have hγ0 : 0 ≤ P.γ := hStepOK.hγ0
   have hτ0 : 0 < P.τ := hStepOK.hτ0
-  have hM0 : 0 ≤ M := cleanSpreadBound_nonneg rPos (by linarith [P.thresh_nonneg hStepOK.hL1 0])
+  have hM0 : 0 ≤ M := cleanSpreadBound_nonneg rPos
+    (by linarith only [P.thresh_nonneg hStepOK.hL1 0])
   positivity
 
 /-- Asymptotic raw-gate truncation-weight error bound (first part of `hraw_eval_err`). -/
 private theorem ParamSetup.eventually_raw_trW_err {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε) :
     ∀ᶠ n : ℕ in atTop, ∀ g : ℕ, (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) →
       let P := S.mkP n
-      ParamsStepOK n P →
-      (∀ ℓ < d, 1 + P.γ * ((2 : ℝ) ^ (2 * S.s * widthAt S.s ℓ + 1)) ^ S.s ≤ 2) →
-      (∀ ℓ < d, let r := widthAt S.s ℓ; let rPos := (S.s + 1) * r
-        let M := cleanSpreadBound rPos (P.thresh 0 + 1)
-        (1 + M) * (2 : ℝ) ^ (S.s * r + S.s * (rPos + r) + rPos) * P.γ * P.τ⁻¹ ^ rPos ≤
-          (n : ℝ) ^ (-(S.ε_γ / 2))) →
+      S.AsympCore n →
       ∀ ℓ < d,
         let r := widthAt S.s ℓ; let rPos := (S.s + 1) * r; let rOut := rRaw S.s r
         let M := cleanSpreadBound rPos (P.thresh 0 + 1)
@@ -1131,51 +945,32 @@ private theorem ParamSetup.eventually_raw_trW_err {k d : ℕ} {η ε : ℝ} (S :
           ((2 : ℝ) ^ (S.s * r) * P.γ) ^ S.s + D0W * W ^ S.s
         (g : ℝ) * (2 : ℝ) ^ rOut * (2 * (k : ℝ)) ^ k * (n : ℝ) ^ (β_max * (k : ℝ)) * trW ≤
           δLayer d ε / 24 := by
-  set C_clean : ℝ := (2 : ℝ) ^ (S.rRawMax + S.rPos)
-  set C_rawTr : ℝ := (2 : ℝ) ^ S.rRawMax * (2 * (k : ℝ)) ^ k * 4
-  filter_upwards [eventually_ge_atTop 1,
-    eventually_rpow_neg_le (C := C_clean) (a := S.ε_γ / 2) (t := 1)
-      (by linarith [S.hεγ_pos]) zero_lt_one,
-    eventually_rpow_neg_le (C := C_rawTr) (a := 1) (t := δLayer d ε / 24)
-      zero_lt_one (by linarith [S.hδl_pos])] with n hn1 hN₄ hN₁₅
-  intro g hg P hStepOK hD0W_le2 hW_bound ℓ hℓ r rPos rOut M D0W W β_max trW
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
-  have hγ0 : 0 ≤ P.γ := hStepOK.hγ0
-  have hW0 : 0 ≤ W := S.raw_W_nonneg hStepOK
-  have h2p1 : (2 : ℝ) ^ ((S.s + 1) * r) * P.γ ≤ (n : ℝ) ^ (-(S.ε_γ / 2)) := by
-    have hrp_le : rPos ≤ S.rPos := Nat.mul_le_mul_left (S.s + 1) (widthAt_mono S.hs1 hℓ.le)
-    have h1 : (2 : ℝ) ^ ((S.s + 1) * r) ≤ C_clean :=
-      pow_le_pow_right₀ (by norm_num) (by omega)
-    calc (2 : ℝ) ^ ((S.s + 1) * r) * P.γ
-        ≤ C_clean * (n : ℝ) ^ (-(S.ε_γ / 2) + -(S.ε_γ / 2)) := by
-          rw [show -(S.ε_γ / 2) + -(S.ε_γ / 2) = -S.ε_γ by ring]
-          exact mul_le_mul_of_nonneg_right h1 (Real.rpow_nonneg hn_pos.le _)
-      _ ≤ (n : ℝ) ^ (-(S.ε_γ / 2)) := mul_rpow_neg_add_le hn1 hN₄
+  filter_upwards [eventually_mul_rpow_le (C := (2 : ℝ) ^ S.rRawMax * (2 * (k : ℝ)) ^ k * 4)
+      (e := -1) (t := δLayer d ε / 24) (by norm_num) (by linarith only [S.hδl_pos])] with n hN₁₅
+  intro g hg P hCore ℓ hℓ r rPos rOut M D0W W β_max trW
+  have hγ0 := hCore.hStepOK.hγ0
+  have hW0 : 0 ≤ W := S.raw_W_nonneg hCore.hStepOK
+  have h2p1 := hCore.h2γ_pos ℓ hℓ
   have h2p2 : (2 : ℝ) ^ (S.s * r) * P.γ ≤ (n : ℝ) ^ (-(S.ε_γ / 2)) :=
-    le_trans (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num)
-      (Nat.mul_le_mul_right r (Nat.le_succ S.s))) (Real.rpow_nonneg hn_pos.le _)) h2p1
-  have hpow_s : ((n : ℝ) ^ (-(S.ε_γ / 2))) ^ S.s ≤ (n : ℝ) ^ (-((k : ℝ) + 4)) := by
-    rw [← Real.rpow_natCast ((n : ℝ) ^ (-(S.ε_γ / 2))), ← Real.rpow_mul hn_pos.le]
-    exact Real.rpow_le_rpow_of_exponent_le hn_one (by linarith [S.hs_γ])
-  have htrW_le : P.γ * ((2 : ℝ) ^ ((S.s + 1) * r) * P.γ) ^ S.s +
-      ((2 : ℝ) ^ (S.s * r) * P.γ) ^ S.s + D0W * W ^ S.s ≤ 4 * (n : ℝ) ^ (-((k : ℝ) + 4)) := by
+    (mul_le_mul_of_nonneg_right
+      (pow_le_pow_right₀ (by norm_num) (Nat.mul_le_mul_right r (Nat.le_succ S.s))) hγ0).trans h2p1
+  have hpow_s := S.pow_s_le_neg_k_add_4 hCore.hn1 le_rfl
+  have htrW : trW ≤ 4 * (n : ℝ) ^ (-((k : ℝ) + 4)) := by
     have ht1 : P.γ * ((2 : ℝ) ^ ((S.s + 1) * r) * P.γ) ^ S.s ≤ (n : ℝ) ^ (-((k : ℝ) + 4)) :=
-      (mul_le_mul hStepOK.hγ1 (pow_le_pow_left₀ (by positivity) h2p1 S.s)
-        (by positivity) zero_le_one).trans (by rw [one_mul]; exact hpow_s)
+      (mul_le_of_le_one_left (by positivity) hCore.hStepOK.hγ1).trans
+        ((pow_le_pow_left₀ (by positivity) h2p1 S.s).trans hpow_s)
     have ht2 : ((2 : ℝ) ^ (S.s * r) * P.γ) ^ S.s ≤ (n : ℝ) ^ (-((k : ℝ) + 4)) :=
       (pow_le_pow_left₀ (by positivity) h2p2 S.s).trans hpow_s
     have ht3 : D0W * W ^ S.s ≤ 2 * (n : ℝ) ^ (-((k : ℝ) + 4)) :=
-      mul_le_mul (hD0W_le2 ℓ hℓ)
-        ((pow_le_pow_left₀ hW0 (hW_bound ℓ hℓ) S.s).trans hpow_s) (by positivity) (by norm_num)
-    linarith
-  exact (S.trW_combine_le hn1 (rRaw_widthAt_le S.hs1 hℓ.le) (by norm_num)
-    (by dsimp only [D0W]; positivity) hg htrW_le).trans hN₁₅
+      mul_le_mul (hCore.hD0W ℓ hℓ)
+        ((pow_le_pow_left₀ hW0 (hCore.hW ℓ hℓ) S.s).trans hpow_s) (by positivity) (by norm_num)
+    dsimp only [trW]; linarith only [ht1, ht2, ht3]
+  exact (S.eval_budget_combine_le hCore.hn1 (rRaw_widthAt_le S.hs1 hℓ.le) (by norm_num) hg htrW
+    (by dsimp only [β_max]; linarith only [S.hβ_eta, S.hη₀_pos, S.hη₀_half])).trans hN₁₅
 
 /-- Moment-term bound inside `eventually_raw_batch_err`. -/
 private theorem ParamSetup.raw_batch_moment_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
-    {n g ℓ : ℕ} (hn1 : 1 ≤ n) (hr_le : widthAt S.s ℓ ≤ S.rD)
-    (hrp_le : (S.s + 1) * widthAt S.s ℓ ≤ S.rPos) (hτ0 : 0 < (S.mkP n).τ)
+    {n g ℓ : ℕ} (lb : S.LayerBounds n ℓ) (hτ0 : 0 < (S.mkP n).τ)
     (hgbCnt : (g : ℝ) * (((n ^ 2 + 1 : ℝ) ^ rRaw S.s (widthAt S.s ℓ)) *
         ((n ^ 2 + 1 : ℝ) ^ ((S.s + 1) * widthAt S.s ℓ))) ≤
       (2 : ℝ) ^ (S.rRawMax + S.rPos) *
@@ -1188,8 +983,6 @@ private theorem ParamSetup.raw_batch_moment_le {k d : ℕ} {η ε : ℝ} (S : Pa
       ((2 : ℝ) ^ (2 * (S.m * (rPos + r) + k.choose 2) + 4) * (S.mkP n).τ) ^ S.m ≤
       δLayer d ε / 72 := by
   intro r rPos rOut
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
   set C_bCnt : ℝ := (2 : ℝ) ^ (S.rRawMax + S.rPos)
   set C_bMom : ℝ := C_bCnt * ((2 : ℝ) ^ (2 * (S.m * (S.rPos + S.rD) + k.choose 2) + 4)) ^ S.m
   have hpow_le : ((2 : ℝ) ^ (2 * (S.m * (rPos + r) + k.choose 2) + 4) * (S.mkP n).τ) ^ S.m ≤
@@ -1197,33 +990,27 @@ private theorem ParamSetup.raw_batch_moment_le {k d : ℕ} {η ε : ℝ} (S : Pa
         (n : ℝ) ^ (-((S.m : ℝ) * (S.δ / 2))) := by
     rw [mul_pow]
     refine mul_le_mul (pow_le_pow_left₀ (by positivity) (pow_le_pow_right₀ (by norm_num) (by
-      have : S.m * (rPos + r) ≤ S.m * (S.rPos + S.rD) :=
-        Nat.mul_le_mul_left S.m (Nat.add_le_add hrp_le hr_le)
-      omega)) S.m) ?_ (by positivity) (by positivity)
-    dsimp only [ParamSetup.mkP, mkApproxParams]
-    rw [← Real.rpow_natCast ((n : ℝ) ^ (-(S.δ / 2))), ← Real.rpow_mul hn_pos.le]
-    exact le_of_eq (by congr 1; ring)
-  have hexp : ((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ) -
-      (S.m : ℝ) * (S.δ / 2) ≤ -1 := by
-    have hm1 : 3 * (k : ℝ) + 4 * (S.rRawMax : ℝ) + 4 * (S.rPos : ℝ) + 10 ≤
-        (S.m : ℝ) * (S.δ / 2) :=
-      S.hm_gap.trans (mul_le_mul_of_nonneg_left (min_le_left _ _) (Nat.cast_nonneg S.m))
-    linarith
+      have := Nat.mul_le_mul_left S.m (Nat.add_le_add lb.hrp_le lb.hr_le)
+      dsimp only [rPos, r]; omega)) S.m)
+      (le_of_eq (by
+        dsimp only [ParamSetup.mkP, mkApproxParams]
+        rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
+        congr 1
+        ring))
+      (by positivity) (by positivity)
+  have hexp : ((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ) +
+      (-((S.m : ℝ) * (S.δ / 2))) ≤ -1 := by
+    have hm1 := S.hm_gap.trans (mul_le_mul_of_nonneg_left (min_le_left _ _) (Nat.cast_nonneg S.m))
+    linarith only [hm1]
   calc _ ≤ (C_bCnt * (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ))) *
           (((2 : ℝ) ^ (2 * (S.m * (S.rPos + S.rD) + k.choose 2) + 4)) ^ S.m *
             (n : ℝ) ^ (-((S.m : ℝ) * (S.δ / 2)))) :=
         mul_le_mul hgbCnt hpow_le (by positivity) (by positivity)
-    _ = C_bMom * (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ) -
-          (S.m : ℝ) * (S.δ / 2)) := by
-        dsimp only [C_bMom]
-        rw [show ((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ) -
-              (S.m : ℝ) * (S.δ / 2) =
-            (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ)) +
-              (-((S.m : ℝ) * (S.δ / 2))) by ring,
-          Real.rpow_add hn_pos (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ))]
-        ring
-    _ ≤ C_bMom * (n : ℝ) ^ (-1 : ℝ) :=
-        mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le hn_one hexp)
+    _ = C_bMom * ((n : ℝ) ^ (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ)) *
+          (n : ℝ) ^ (-((S.m : ℝ) * (S.δ / 2)))) := by dsimp only [C_bMom]; ring
+    _ ≤ C_bMom * (n : ℝ) ^ (-1 : ℝ) := by
+        rw [← Real.rpow_add lb.hn_pos]
+        exact mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le lb.hn_one hexp)
           (by dsimp only [C_bMom]; positivity)
     _ ≤ δLayer d ε / 72 := hN₁₈
 
@@ -1231,7 +1018,7 @@ private theorem ParamSetup.raw_batch_moment_le {k d : ℕ} {η ε : ℝ} (S : Pa
 private theorem ParamSetup.eventually_raw_batch_err {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε) :
     ∀ᶠ n : ℕ in atTop, ∀ g : ℕ, (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) →
       let P := S.mkP n
-      ParamsStepOK n P →
+      S.AsympCore n →
       ∀ ℓ < d,
         let r := widthAt S.s ℓ; let rPos := (S.s + 1) * r; let rOut := rRaw S.s r
         let bCnt := ((n ^ 2 + 1 : ℝ) ^ rOut) * ((n ^ 2 + 1 : ℝ) ^ rPos)
@@ -1244,40 +1031,35 @@ private theorem ParamSetup.eventually_raw_batch_err {k d : ℕ} {η ε : ℝ} (S
   set C_bCnt : ℝ := (2 : ℝ) ^ (S.rRawMax + S.rPos)
   set c_exp : ℝ := 1 / (8 * (S.rPos : ℝ) * (1 + (2 : ℝ) ^ S.rPos))
   set C_bMom : ℝ := C_bCnt * ((2 : ℝ) ^ (2 * (S.m * (S.rPos + S.rD) + k.choose 2) + 4)) ^ S.m
-  filter_upwards [eventually_ge_atTop 1,
-    eventually_rpow_exp_neg_le (C := 2 * C_bCnt)
+  filter_upwards [eventually_rpow_exp_neg_le (C := 2 * C_bCnt)
       (b := ((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ)) (c₁ := c_exp) (a := S.δ)
-      (t := δLayer d ε / 72) (by positivity) (by positivity) S.hδ_pos (by linarith [S.hδl_pos]),
+      (t := δLayer d ε / 72) (by positivity) S.hδ_pos (by linarith only [S.hδl_pos]),
     eventually_rpow_exp_neg_le (C := C_bCnt * (2 : ℝ) ^ S.rD)
       (b := ((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ) + 2 * (S.rD : ℝ))
-      (c₁ := c_exp) (a := S.δ / 2) (t := δLayer d ε / 72) (by positivity) (by positivity)
-      (by linarith [S.hδ_pos]) (by linarith [S.hδl_pos]),
-    eventually_rpow_neg_le (C := C_bMom) (a := 1) (t := δLayer d ε / 72)
-      zero_lt_one (by linarith [S.hδl_pos])] with n hn1 hN₁₆ hN₁₇ hN₁₈
-  intro g hg P hStepOK ℓ hℓ r rPos rOut bCnt bErr
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
-  have hr_le : r ≤ S.rD := widthAt_mono S.hs1 hℓ.le
-  have hrp_le : rPos ≤ S.rPos := Nat.mul_le_mul_left (S.s + 1) hr_le
-  have hrraw_le : rOut ≤ S.rRawMax := rRaw_widthAt_le S.hs1 hℓ.le
+      (c₁ := c_exp) (a := S.δ / 2) (t := δLayer d ε / 72) (by positivity)
+      (by linarith only [S.hδ_pos]) (by linarith only [S.hδl_pos]),
+    eventually_mul_rpow_le (C := C_bMom) (e := -1) (t := δLayer d ε / 72)
+      (by norm_num) (by linarith only [S.hδl_pos])] with n hN₁₆ hN₁₇ hN₁₈
+  intro g hg P hCore ℓ hℓ r rPos rOut bCnt bErr
+  have lb := S.layerBounds hCore.hn1 hℓ
   have hg1 : (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4) :=
-    hg.trans (Real.rpow_le_rpow_of_exponent_le hn_one (by linarith [S.hη₀_pos, S.hη₀_le]))
+    hg.trans (Real.rpow_le_rpow_of_exponent_le lb.hn_one (by linarith only [S.hη₀_pos, S.hη₀_le]))
   have hgbCnt : (g : ℝ) * (((n ^ 2 + 1 : ℝ) ^ rOut) * ((n ^ 2 + 1 : ℝ) ^ rPos)) ≤
       C_bCnt * (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ)) := by
     calc _ ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4) *
             (((2 : ℝ) ^ S.rRawMax * (n : ℝ) ^ (2 * (S.rRawMax : ℝ))) *
              ((2 : ℝ) ^ S.rPos * (n : ℝ) ^ (2 * (S.rPos : ℝ)))) := by
-            have h1 := sq_add_one_pow_le hn1 hrraw_le
-            have h2 := sq_add_one_pow_le hn1 hrp_le
-            gcongr
+          have := sq_add_one_pow_le hCore.hn1 lb.hrraw_le
+          have := sq_add_one_pow_le hCore.hn1 lb.hrp_le
+          gcongr
       _ = C_bCnt * (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ)) := by
-            dsimp only [C_bCnt]
-            rw [pow_add, Real.rpow_add hn_pos, Real.rpow_add hn_pos]
-            ring
+          dsimp only [C_bCnt]
+          rw [pow_add, Real.rpow_add lb.hn_pos, Real.rpow_add lb.hn_pos]
+          ring
   have hden_le : 8 * (rPos : ℝ) * (1 + (2 : ℝ) ^ rPos) ≤
       8 * (S.rPos : ℝ) * (1 + (2 : ℝ) ^ S.rPos) := by
-    have h1 : (rPos : ℝ) ≤ (S.rPos : ℝ) := by exact_mod_cast hrp_le
-    have h2 : (2 : ℝ) ^ rPos ≤ (2 : ℝ) ^ S.rPos := pow_le_pow_right₀ (by norm_num) hrp_le
+    have : (rPos : ℝ) ≤ (S.rPos : ℝ) := by exact_mod_cast lb.hrp_le
+    have : (2 : ℝ) ^ rPos ≤ (2 : ℝ) ^ S.rPos := pow_le_pow_right₀ (by norm_num) lb.hrp_le
     gcongr
   have hrp_pos : 0 < (rPos : ℝ) :=
     Nat.cast_pos.mpr (Nat.mul_pos (Nat.succ_pos S.s) (widthAt_pos S.hs1 ℓ))
@@ -1288,9 +1070,9 @@ private theorem ParamSetup.eventually_raw_batch_err {k d : ℕ} {η ε : ℝ} (S
         dsimp only [c_exp]
         ring]
       exact neg_le_neg (div_le_div_of_nonneg_left hx (by positivity) hden_le))
-  have hb1 : (g : ℝ) * (((n ^ 2 + 1 : ℝ) ^ rOut) * ((n ^ 2 + 1 : ℝ) ^ rPos)) *
+  have hb1 : (g : ℝ) * bCnt *
       (2 * Real.exp (-P.L / (8 * (rPos : ℝ) * (1 + (2 : ℝ) ^ rPos)))) ≤ δLayer d ε / 72 := by
-    have hexp := hexp_mono P.L (Real.rpow_nonneg hn_pos.le _)
+    have hexp := hexp_mono P.L (Real.rpow_nonneg lb.hn_pos.le _)
     calc _ ≤ (C_bCnt * (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ))) *
             (2 * Real.exp (-c_exp * (n : ℝ) ^ S.δ)) :=
           mul_le_mul hgbCnt (mul_le_mul_of_nonneg_left hexp (by norm_num))
@@ -1298,39 +1080,39 @@ private theorem ParamSetup.eventually_raw_batch_err {k d : ℕ} {η ε : ℝ} (S
       _ = (2 * C_bCnt) * (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ)) *
             Real.exp (-c_exp * (n : ℝ) ^ S.δ) := by ring
       _ ≤ δLayer d ε / 72 := hN₁₆
-  have hb2 := S.raw_batch_moment_le hn1 hr_le hrp_le hStepOK.hτ0 hgbCnt hN₁₈
-  have hb3 : (g : ℝ) * (((n ^ 2 + 1 : ℝ) ^ rOut) * ((n ^ 2 + 1 : ℝ) ^ rPos)) *
-      (((n ^ 2 + 1 : ℝ) ^ r) *
-        Real.exp (-(P.τ * P.L) / (8 * (rPos : ℝ) * (1 + (2 : ℝ) ^ rPos)))) ≤ δLayer d ε / 72 := by
+  have hb2 := S.raw_batch_moment_le lb hCore.hStepOK.hτ0 hgbCnt hN₁₈
+  have hb3 : (g : ℝ) * bCnt * (((n ^ 2 + 1 : ℝ) ^ r) *
+      Real.exp (-(P.τ * P.L) / (8 * (rPos : ℝ) * (1 + (2 : ℝ) ^ rPos)))) ≤ δLayer d ε / 72 := by
     have hτL : P.τ * P.L = (n : ℝ) ^ (S.δ / 2) := by
       dsimp only [P, ParamSetup.mkP, mkApproxParams]
-      rw [← Real.rpow_add hn_pos]
+      rw [← Real.rpow_add lb.hn_pos]
       congr 1
       ring
     have hexp : Real.exp (-(P.τ * P.L) / (8 * (rPos : ℝ) * (1 + (2 : ℝ) ^ rPos))) ≤
         Real.exp (-c_exp * (n : ℝ) ^ (S.δ / 2)) := by
       rw [hτL]
-      exact hexp_mono _ (Real.rpow_nonneg hn_pos.le _)
+      exact hexp_mono _ (Real.rpow_nonneg lb.hn_pos.le _)
     calc _ ≤ (C_bCnt * (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ))) *
             (((2 : ℝ) ^ S.rD * (n : ℝ) ^ (2 * (S.rD : ℝ))) *
               Real.exp (-c_exp * (n : ℝ) ^ (S.δ / 2))) :=
-          mul_le_mul hgbCnt (mul_le_mul (sq_add_one_pow_le hn1 hr_le) hexp (Real.exp_pos _).le
-            (by positivity)) (by positivity) (by positivity)
+          mul_le_mul hgbCnt (mul_le_mul (sq_add_one_pow_le hCore.hn1 lb.hr_le) hexp
+            (Real.exp_pos _).le (by positivity)) (by positivity) (by positivity)
       _ = (C_bCnt * (2 : ℝ) ^ S.rD) *
             (n : ℝ) ^ (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ) +
               2 * (S.rD : ℝ)) * Real.exp (-c_exp * (n : ℝ) ^ (S.δ / 2)) := by
-          rw [Real.rpow_add hn_pos (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ))
+          rw [Real.rpow_add lb.hn_pos (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ))
             (2 * (S.rD : ℝ))]
           ring
       _ ≤ δLayer d ε / 72 := hN₁₇
-  linarith
+  dsimp only [bErr]
+  linarith only [hb1, hb2, hb3]
 
 /-- Asymptotic restriction-eval error bound (`hrestr_eval_err`). -/
 private theorem ParamSetup.eventually_restr_eval_err {k d : ℕ} {η ε : ℝ}
     (S : ParamSetup k d η ε) :
     ∀ᶠ n : ℕ in atTop, ∀ g : ℕ, (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) →
       let P := S.mkP n
-      ParamsStepOK n P →
+      S.AsympCore n →
       ∀ ℓ < d,
         let rOut := rRaw S.s (widthAt S.s ℓ); let rNext := widthAt S.s (ℓ + 1)
         let γ₁ := P.γShrunk * ((2 : ℝ) ^ (2 * S.s * rOut + 1)) ^ S.s
@@ -1339,64 +1121,39 @@ private theorem ParamSetup.eventually_restr_eval_err {k d : ℕ} {η ε : ℝ}
           ((2 : ℝ) ^ (S.s * rOut) * P.γShrunk) ^ S.s + γ₁ * ((2 : ℝ) ^ rNext * γ₁) ^ S.s
         (g : ℝ) * (2 : ℝ) ^ rNext * (2 * (k : ℝ)) ^ k * (n : ℝ) ^ (β_max * (k : ℝ)) * trW ≤
           δLayer d ε / 12 := by
-  set C_restrTr : ℝ := (2 : ℝ) ^ S.rNext * (2 * (k : ℝ)) ^ k * 3
-  filter_upwards [eventually_ge_atTop 1,
-    eventually_rpow_neg_le (C := (2 : ℝ) ^ S.rNext * S.C_sh1) (a := S.ε_sh / 4) (t := 1)
-      (by linarith [S.hεsh_pos]) zero_lt_one,
-    eventually_rpow_neg_le (C := C_restrTr) (a := 1) (t := δLayer d ε / 12)
-      zero_lt_one (by linarith [S.hδl_pos])] with n hn1 hN₁₂ hN₁₉
-  intro g hg P hStepOK ℓ hℓ rOut rNext γ₁ β_max trW
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
-  have hγsh0 : 0 < P.γShrunk := hStepOK.hγsh0
+  filter_upwards [eventually_mul_rpow_le (C := (2 : ℝ) ^ S.rNext * (2 * (k : ℝ)) ^ k * 3)
+      (e := -1) (t := δLayer d ε / 12) (by norm_num) (by linarith only [S.hδl_pos])] with n hN₁₉
+  intro g hg P hCore ℓ hℓ rOut rNext γ₁ β_max trW
+  have hγsh0 := hCore.hStepOK.hγsh0
   have hγsh1 : P.γShrunk ≤ 1 :=
-    Real.rpow_le_one_of_one_le_of_nonpos hn_one (by linarith [S.hεsh_pos])
-  have h2γ₁ : (2 : ℝ) ^ rNext * γ₁ ≤ (n : ℝ) ^ (-(S.ε_sh / 4)) := by
-    calc (2 : ℝ) ^ rNext * γ₁
-        ≤ ((2 : ℝ) ^ S.rNext * S.C_sh1) * (n : ℝ) ^ (-S.ε_sh) := S.two_pow_mul_γ₁_le hn1 hℓ
-      _ ≤ ((2 : ℝ) ^ S.rNext * S.C_sh1) * (n : ℝ) ^ (-(S.ε_sh / 4) + -(S.ε_sh / 4)) :=
-          mul_le_mul_of_nonneg_left
-            (Real.rpow_le_rpow_of_exponent_le hn_one (by linarith [S.hεsh_pos]))
-            (by dsimp only [ParamSetup.C_sh1]; positivity)
-      _ ≤ (n : ℝ) ^ (-(S.ε_sh / 4)) := mul_rpow_neg_add_le hn1 hN₁₂
+    Real.rpow_le_one_of_one_le_of_nonpos (Nat.one_le_cast.mpr hCore.hn1)
+      (by linarith only [S.hεsh_pos])
+  have h2γ₁ := hCore.h2γ₁ ℓ hℓ
   have h2γsh : (2 : ℝ) ^ (S.s * rOut) * P.γShrunk ≤ (n : ℝ) ^ (-(S.ε_sh / 4)) :=
     (S.two_pow_mul_γShrunk_le hγsh0).trans h2γ₁
-  have hpow_s : ((n : ℝ) ^ (-(S.ε_sh / 4))) ^ S.s ≤ (n : ℝ) ^ (-((k : ℝ) + 4)) := by
-    rw [← Real.rpow_natCast ((n : ℝ) ^ (-(S.ε_sh / 4))), ← Real.rpow_mul hn_pos.le]
-    refine Real.rpow_le_rpow_of_exponent_le hn_one ?_
-    have : S.ε_γ / 2 ≤ S.ε_sh / 4 := by
-      rw [S.hεγ_eq, S.hεsh_eq]
-      linarith [S.hβ_pos]
-    nlinarith [S.hs_γ]
-  have htrW : P.γShrunk * ((2 : ℝ) ^ (S.s * rOut) * P.γShrunk) ^ S.s +
-      ((2 : ℝ) ^ (S.s * rOut) * P.γShrunk) ^ S.s + γ₁ * ((2 : ℝ) ^ rNext * γ₁) ^ S.s ≤
-      3 * (n : ℝ) ^ (-((k : ℝ) + 4)) := by
+  have hpow_s := S.pow_s_le_neg_k_add_4 hCore.hn1 (e := S.ε_sh / 4)
+    (by rw [S.hεγ_eq, S.hεsh_eq]; linarith only [S.hβ_pos])
+  have hγ₁0 : 0 ≤ γ₁ := by dsimp only [γ₁]; positivity
+  have htrW : trW ≤ 3 * (n : ℝ) ^ (-((k : ℝ) + 4)) := by
     have ht1 : P.γShrunk * ((2 : ℝ) ^ (S.s * rOut) * P.γShrunk) ^ S.s ≤
         (n : ℝ) ^ (-((k : ℝ) + 4)) :=
-      (mul_le_mul hγsh1 (pow_le_pow_left₀ (by positivity) h2γsh S.s)
-        (by positivity) zero_le_one).trans (by rw [one_mul]; exact hpow_s)
+      (mul_le_of_le_one_left (by positivity) hγsh1).trans
+        ((pow_le_pow_left₀ (by positivity) h2γsh S.s).trans hpow_s)
     have ht2 : ((2 : ℝ) ^ (S.s * rOut) * P.γShrunk) ^ S.s ≤ (n : ℝ) ^ (-((k : ℝ) + 4)) :=
       (pow_le_pow_left₀ (by positivity) h2γsh S.s).trans hpow_s
     have ht3 : γ₁ * ((2 : ℝ) ^ rNext * γ₁) ^ S.s ≤ (n : ℝ) ^ (-((k : ℝ) + 4)) :=
-      (mul_le_mul (hStepOK.hγ_sh_sm ℓ hℓ) (pow_le_pow_left₀ (by dsimp only [γ₁]; positivity)
-        h2γ₁ S.s) (by dsimp only [γ₁]; positivity) zero_le_one).trans
-        (by rw [one_mul]; exact hpow_s)
-    linarith
-  exact (S.trW_combine_le hn1 (widthAt_mono S.hs1 (Nat.succ_le_succ hℓ.le)) (by norm_num)
-    (by dsimp only [γ₁]; positivity) hg htrW).trans hN₁₉
+      (mul_le_of_le_one_left (by positivity) (hCore.hStepOK.hγ_sh_sm ℓ hℓ)).trans
+        ((pow_le_pow_left₀ (by positivity) h2γ₁ S.s).trans hpow_s)
+    dsimp only [trW]; linarith only [ht1, ht2, ht3]
+  exact (S.eval_budget_combine_le hCore.hn1 (widthAt_mono S.hs1 (Nat.succ_le_succ hℓ.le))
+    (by norm_num) hg htrW
+    (by dsimp only [β_max]; linarith only [S.hβ_eta, S.hη₀_pos, S.hη₀_half])).trans hN₁₉
 
 /-- Asymptotic raw smallness error bound (`hraw_small_err`). -/
 private theorem ParamSetup.eventually_raw_small_err {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε) :
     ∀ᶠ n : ℕ in atTop, ∀ g : ℕ, (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) →
       let P := S.mkP n
-      ParamsStepOK n P →
-      (∀ ℓ < d, cleanSpreadBound ((S.s + 1) * widthAt S.s ℓ) (P.thresh 0 + 1) ≤
-        S.C_M * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) →
-      (∀ ℓ < d, 1 + P.γ * ((2 : ℝ) ^ (2 * S.s * widthAt S.s ℓ + 1)) ^ S.s ≤ 2) →
-      (∀ ℓ < d, let r := widthAt S.s ℓ; let rPos := (S.s + 1) * r
-        let M := cleanSpreadBound rPos (P.thresh 0 + 1)
-        (1 + M) * (2 : ℝ) ^ (S.s * r + S.s * (rPos + r) + rPos) * P.γ * P.τ⁻¹ ^ rPos ≤
-          (n : ℝ) ^ (-(S.ε_γ / 2))) →
+      S.AsympCore n →
       ∀ ℓ < d,
         let r := widthAt S.s ℓ; let rPos := (S.s + 1) * r; let rOut := rRaw S.s r
         let M := cleanSpreadBound rPos (P.thresh 0 + 1)
@@ -1407,96 +1164,60 @@ private theorem ParamSetup.eventually_raw_small_err {k d : ℕ} {η ε : ℝ} (S
           (1 + (2 : ℝ) ^ (S.s * r) * P.γ) ^ S.s + D0W * ((1 + M) * (1 + W) ^ S.s)
         (g : ℝ) * (2 : ℝ) ^ rOut * (2 * (k : ℝ)) ^ k *
           (n : ℝ) ^ (β_max * (k : ℝ) - ((k : ℝ) + 1) / 4) * ndW ≤ δLayer d ε / 12 := by
-  set C_rawNd : ℝ := (2 : ℝ) ^ S.rRawMax * (2 * (k : ℝ)) ^ k *
-    ((2 : ℝ) ^ S.s + (2 : ℝ) ^ S.s + 2 * (1 + S.C_M) * (2 : ℝ) ^ S.s)
-  filter_upwards [eventually_ge_atTop 1,
-    eventually_rpow_neg_le (C := (2 : ℝ) ^ S.rPos) (a := S.ε_γ) (t := 1)
-      S.hεγ_pos zero_lt_one,
-    eventually_rpow_neg_le (C := C_rawNd) (a := S.η₀ / 2) (t := δLayer d ε / 12)
-      (by linarith [S.hη₀_pos]) (by linarith [S.hδl_pos])] with n hn1 hN₁₀ hN₂₀
-  intro g hg P hStepOK hM_bound hD0W_le2 hW_bound ℓ hℓ r rPos rOut M D0W W β_max ndW
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
-  have hrp_le : rPos ≤ S.rPos := Nat.mul_le_mul_left (S.s + 1) (widthAt_mono S.hs1 hℓ.le)
-  have hγ0 : 0 ≤ P.γ := hStepOK.hγ0
-  have hM0 : 0 ≤ M := cleanSpreadBound_nonneg rPos (by linarith [P.thresh_nonneg hStepOK.hL1 0])
-  have hW0 : 0 ≤ W := S.raw_W_nonneg hStepOK
-  have hW1 : W ≤ 1 := (hW_bound ℓ hℓ).trans
-    (Real.rpow_le_one_of_one_le_of_nonpos hn_one (by linarith [S.hεγ_pos]))
-  have h2γ1 : (2 : ℝ) ^ ((S.s + 1) * r) * P.γ ≤ 1 :=
-    (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) hrp_le)
-      (Real.rpow_nonneg hn_pos.le _)).trans hN₁₀
+  set cNd : ℝ := (2 : ℝ) ^ S.s + (2 : ℝ) ^ S.s + 2 * (1 + S.C_M) * (2 : ℝ) ^ S.s
+  filter_upwards [eventually_mul_rpow_le (C := (2 : ℝ) ^ S.rRawMax * (2 * (k : ℝ)) ^ k * cNd)
+      (e := -(S.η₀ / 2)) (t := δLayer d ε / 12) (by linarith only [S.hη₀_pos])
+      (by linarith only [S.hδl_pos])] with n hN₂₀
+  intro g hg P hCore ℓ hℓ r rPos rOut M D0W W β_max ndW
+  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hCore.hn1
+  have hγ0 := hCore.hStepOK.hγ0
+  have hM0 : 0 ≤ M := cleanSpreadBound_nonneg rPos
+    (by linarith only [P.thresh_nonneg hCore.hStepOK.hL1 0])
+  have hW0 : 0 ≤ W := S.raw_W_nonneg hCore.hStepOK
+  have hε_le1 : (n : ℝ) ^ (-(S.ε_γ / 2)) ≤ 1 :=
+    Real.rpow_le_one_of_one_le_of_nonpos hn_one (by linarith only [S.hεγ_pos])
+  have hW1 : W ≤ 1 := (hCore.hW ℓ hℓ).trans hε_le1
+  have h2γ1 : (2 : ℝ) ^ ((S.s + 1) * r) * P.γ ≤ 1 := (hCore.h2γ_pos ℓ hℓ).trans hε_le1
   have h2γ2 : (2 : ℝ) ^ (S.s * r) * P.γ ≤ 1 :=
-    (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num)
-      (Nat.mul_le_mul_right r (Nat.le_succ S.s))) (Real.rpow_nonneg hn_pos.le _)).trans h2γ1
+    (mul_le_mul_of_nonneg_right
+      (pow_le_pow_right₀ (by norm_num) (Nat.mul_le_mul_right r (Nat.le_succ S.s))) hγ0).trans h2γ1
   have h1n : (1 : ℝ) ≤ (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) :=
     Real.one_le_rpow hn_one (mul_nonneg (Nat.cast_nonneg _) S.hδ_pos.le)
-  have hndW : P.γ * (1 + (2 : ℝ) ^ ((S.s + 1) * r) * P.γ) ^ S.s +
-      (1 + (2 : ℝ) ^ (S.s * r) * P.γ) ^ S.s + D0W * ((1 + M) * (1 + W) ^ S.s) ≤
-      ((2 : ℝ) ^ S.s + (2 : ℝ) ^ S.s + 2 * (1 + S.C_M) * (2 : ℝ) ^ S.s) *
-        (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
+  have hndW : ndW ≤ cNd * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
     have ht1 : P.γ * (1 + (2 : ℝ) ^ ((S.s + 1) * r) * P.γ) ^ S.s ≤
         (2 : ℝ) ^ S.s * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) :=
-      (mul_le_mul hStepOK.hγ1
-        (pow_le_pow_left₀ (by positivity) (show 1 + (2 : ℝ) ^ ((S.s + 1) * r) * P.γ ≤ 2 by linarith)
-          S.s)
-        (by positivity) zero_le_one).trans
-        (by rw [one_mul]; exact le_mul_of_one_le_right (by positivity) h1n)
+      (mul_le_of_le_one_left (by positivity) hCore.hStepOK.hγ1).trans
+        ((pow_le_pow_left₀ (by positivity) (by linarith only [h2γ1]) S.s).trans
+          (le_mul_of_one_le_right (by positivity) h1n))
     have ht2 : (1 + (2 : ℝ) ^ (S.s * r) * P.γ) ^ S.s ≤
         (2 : ℝ) ^ S.s * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) :=
-      (pow_le_pow_left₀ (by positivity) (show 1 + (2 : ℝ) ^ (S.s * r) * P.γ ≤ 2 by linarith)
-        S.s).trans (le_mul_of_one_le_right (by positivity) h1n)
-    have h1M : 1 + M ≤ (1 + S.C_M) * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-      have hM := hM_bound ℓ hℓ
-      have hCM0 : 0 ≤ S.C_M := by
-        dsimp only [ParamSetup.C_M]
-        positivity
-      linarith only [hM, h1n, hCM0]
+      (pow_le_pow_left₀ (by positivity) (by linarith only [h2γ2]) S.s).trans
+        (le_mul_of_one_le_right (by positivity) h1n)
+    have h1M := S.one_add_cleanSpreadBound_le hCore.hn1 hℓ
+    have hD0 := hCore.hD0W ℓ hℓ
     have h1W : (1 + W) ^ S.s ≤ (2 : ℝ) ^ S.s :=
       pow_le_pow_left₀ (by positivity) (by linarith only [hW1]) S.s
     have ht3 : D0W * ((1 + M) * (1 + W) ^ S.s) ≤
         2 * (1 + S.C_M) * (2 : ℝ) ^ S.s * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-      have hCM0 : 0 ≤ S.C_M := by
-        dsimp only [ParamSetup.C_M]
-        positivity
+      have hD0_nn : 0 ≤ D0W := by dsimp only [D0W]; positivity
+      have hCM0 := S.C_M_nonneg
       calc D0W * ((1 + M) * (1 + W) ^ S.s)
           ≤ 2 * (((1 + S.C_M) * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) * (2 : ℝ) ^ S.s) := by
-            have := hD0W_le2 ℓ hℓ
             gcongr
         _ = 2 * (1 + S.C_M) * (2 : ℝ) ^ S.s * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by ring
-    linarith only [ht1, ht2, ht3]
-  have hg_η₀ : (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - S.η₀) :=
-    hg.trans (Real.rpow_le_rpow_of_exponent_le hn_one (by linarith [S.hη₀_le]))
-  have hexp : (((k : ℝ) + 1) / 4 - S.η₀) + (β_max * (k : ℝ) - ((k : ℝ) + 1) / 4) +
-      ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ ≤ -(S.η₀ / 2) := by
-    have h2 : ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ ≤ S.η₀ / 16 :=
-      (mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.le_mul_of_pos_left (S.rPos ^ 2) S.hs1)
-        S.hδ_pos.le).trans S.hδ_η
-    dsimp only [β_max]
-    linarith only [h2, S.hβ_eta, S.hη₀_pos]
-  calc _ ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - S.η₀) * (2 : ℝ) ^ S.rRawMax * (2 * (k : ℝ)) ^ k *
-          (n : ℝ) ^ (β_max * (k : ℝ) - ((k : ℝ) + 1) / 4) *
-          (((2 : ℝ) ^ S.s + (2 : ℝ) ^ S.s + 2 * (1 + S.C_M) * (2 : ℝ) ^ S.s) *
-            (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) := by
-          have h2r : (2 : ℝ) ^ rRaw S.s r ≤ (2 : ℝ) ^ S.rRawMax :=
-            pow_le_pow_right₀ (by norm_num) (rRaw_widthAt_le S.hs1 hℓ.le)
-          gcongr
-    _ = C_rawNd * (n : ℝ) ^ ((((k : ℝ) + 1) / 4 - S.η₀) +
-          (β_max * (k : ℝ) - ((k : ℝ) + 1) / 4) + ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-          dsimp only [C_rawNd]
-          rw [Real.rpow_add hn_pos, Real.rpow_add hn_pos]
-          ring
-    _ ≤ C_rawNd * (n : ℝ) ^ (-(S.η₀ / 2)) :=
-          mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le hn_one hexp)
-            (by dsimp only [C_rawNd, ParamSetup.C_M]; positivity)
-    _ ≤ δLayer d ε / 12 := hN₂₀
+    dsimp only [ndW, cNd]; linarith only [ht1, ht2, ht3]
+  have hCM0 := S.C_M_nonneg
+  exact (S.eval_budget_combine_le hCore.hn1 (rRaw_widthAt_le S.hs1 hℓ.le)
+    (by dsimp only [cNd]; positivity) hg hndW
+    (by dsimp only [β_max]
+        linarith only [S.rPos_sq_mul_δ_le_s, S.hδ_η, S.hβ_eta, S.hη₀_pos])).trans hN₂₀
 
 /-- Asymptotic restricted smallness error bound (`hrestr_small_err`). -/
 private theorem ParamSetup.eventually_restr_small_err {k d : ℕ} {η ε : ℝ}
     (S : ParamSetup k d η ε) :
     ∀ᶠ n : ℕ in atTop, ∀ g : ℕ, (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) →
       let P := S.mkP n
-      ParamsStepOK n P →
+      S.AsympCore n →
       ∀ ℓ < d,
         let rOut := rRaw S.s (widthAt S.s ℓ); let rNext := widthAt S.s (ℓ + 1)
         let γ₁ := P.γShrunk * ((2 : ℝ) ^ (2 * S.s * rOut + 1)) ^ S.s
@@ -1506,61 +1227,34 @@ private theorem ParamSetup.eventually_restr_small_err {k d : ℕ} {η ε : ℝ}
           γ₁ * (1 + (2 : ℝ) ^ rNext * γ₁) ^ S.s
         (g : ℝ) * (2 : ℝ) ^ rNext * (2 * (k : ℝ)) ^ k *
           (n : ℝ) ^ (β_max * (k : ℝ) - ((k : ℝ) + 1) / 4) * ndW ≤ δLayer d ε / 12 := by
-  set C_restrNd : ℝ := (2 : ℝ) ^ S.rNext * (2 * (k : ℝ)) ^ k * (3 * (2 : ℝ) ^ S.s)
-  filter_upwards [eventually_ge_atTop 1,
-    eventually_rpow_neg_le (C := (2 : ℝ) ^ S.rNext * S.C_sh1) (a := S.ε_sh / 4) (t := 1)
-      (by linarith [S.hεsh_pos]) zero_lt_one,
-    eventually_rpow_neg_le (C := C_restrNd) (a := S.η₀ / 2) (t := δLayer d ε / 12)
-      (by linarith [S.hη₀_pos]) (by linarith [S.hδl_pos])] with n hn1 hN₁₂ hN₂₁
-  intro g hg P hStepOK ℓ hℓ rOut rNext γ₁ β_max ndW
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
-  have hrnext_le : rNext ≤ S.rNext := widthAt_mono S.hs1 (Nat.succ_le_succ hℓ.le)
-  have hγsh0 : 0 < P.γShrunk := hStepOK.hγsh0
-  have hγ₁0 : 0 ≤ γ₁ := mul_nonneg hγsh0.le (by positivity)
+  filter_upwards [eventually_mul_rpow_le
+      (C := (2 : ℝ) ^ S.rNext * (2 * (k : ℝ)) ^ k * (3 * (2 : ℝ) ^ S.s))
+      (e := -(S.η₀ / 2)) (t := δLayer d ε / 12) (by linarith only [S.hη₀_pos])
+      (by linarith only [S.hδl_pos])] with n hN₂₁
+  intro g hg P hCore ℓ hℓ rOut rNext γ₁ β_max ndW
+  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hCore.hn1
+  have hγsh0 := hCore.hStepOK.hγsh0
   have hγsh1 : P.γShrunk ≤ 1 :=
-    Real.rpow_le_one_of_one_le_of_nonpos hn_one (by linarith [S.hεsh_pos])
-  have h2γ₁ : (2 : ℝ) ^ rNext * γ₁ ≤ 1 := by
-    calc (2 : ℝ) ^ rNext * γ₁
-        ≤ ((2 : ℝ) ^ S.rNext * S.C_sh1) * (n : ℝ) ^ (-S.ε_sh) := S.two_pow_mul_γ₁_le hn1 hℓ
-      _ ≤ ((2 : ℝ) ^ S.rNext * S.C_sh1) * (n : ℝ) ^ (-(S.ε_sh / 4)) :=
-          mul_le_mul_of_nonneg_left
-            (Real.rpow_le_rpow_of_exponent_le hn_one (by linarith [S.hεsh_pos]))
-            (mul_nonneg (by positivity) S.C_sh1_nonneg)
-      _ ≤ 1 := hN₁₂
+    Real.rpow_le_one_of_one_le_of_nonpos hn_one (by linarith only [S.hεsh_pos])
+  have h2γ₁ : (2 : ℝ) ^ rNext * γ₁ ≤ 1 :=
+    (hCore.h2γ₁ ℓ hℓ).trans
+      (Real.rpow_le_one_of_one_le_of_nonpos hn_one (by linarith only [S.hεsh_pos]))
   have h2γsh : (2 : ℝ) ^ (S.s * rOut) * P.γShrunk ≤ 1 :=
     (S.two_pow_mul_γShrunk_le hγsh0).trans h2γ₁
-  have hndW : P.γShrunk * (1 + (2 : ℝ) ^ (S.s * rOut) * P.γShrunk) ^ S.s +
-      (1 + (2 : ℝ) ^ (S.s * rOut) * P.γShrunk) ^ S.s + γ₁ * (1 + (2 : ℝ) ^ rNext * γ₁) ^ S.s ≤
-      3 * (2 : ℝ) ^ S.s := by
+  have hndW : ndW ≤ (3 * (2 : ℝ) ^ S.s) * (n : ℝ) ^ (0 : ℝ) := by
+    rw [Real.rpow_zero, mul_one]
     have ht1 : P.γShrunk * (1 + (2 : ℝ) ^ (S.s * rOut) * P.γShrunk) ^ S.s ≤ (2 : ℝ) ^ S.s :=
-      (mul_le_mul hγsh1 (pow_le_pow_left₀ (by positivity) (by linarith) S.s)
-        (by positivity) zero_le_one).trans (one_mul _).le
+      (mul_le_of_le_one_left (by positivity) hγsh1).trans
+        (pow_le_pow_left₀ (by positivity) (by linarith only [h2γsh]) S.s)
     have ht2 : (1 + (2 : ℝ) ^ (S.s * rOut) * P.γShrunk) ^ S.s ≤ (2 : ℝ) ^ S.s :=
-      pow_le_pow_left₀ (by positivity) (by linarith) S.s
+      pow_le_pow_left₀ (by positivity) (by linarith only [h2γsh]) S.s
     have ht3 : γ₁ * (1 + (2 : ℝ) ^ rNext * γ₁) ^ S.s ≤ (2 : ℝ) ^ S.s :=
-      (mul_le_mul (hStepOK.hγ_sh_sm ℓ hℓ)
-        (pow_le_pow_left₀ (by positivity) (by linarith) S.s)
-        (by positivity) zero_le_one).trans (one_mul _).le
-    linarith
-  have hg_η₀ : (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - S.η₀) :=
-    hg.trans (Real.rpow_le_rpow_of_exponent_le hn_one (by linarith [S.hη₀_le]))
-  have hexp : (((k : ℝ) + 1) / 4 - S.η₀) + (β_max * (k : ℝ) - ((k : ℝ) + 1) / 4) ≤ -(S.η₀ / 2) := by
-    dsimp only [β_max]
-    linarith [S.hβ_eta, S.hη₀_pos]
-  calc _ ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - S.η₀) * (2 : ℝ) ^ S.rNext * (2 * (k : ℝ)) ^ k *
-          (n : ℝ) ^ (β_max * (k : ℝ) - ((k : ℝ) + 1) / 4) * (3 * (2 : ℝ) ^ S.s) := by
-          have h2r : (2 : ℝ) ^ rNext ≤ (2 : ℝ) ^ S.rNext :=
-            pow_le_pow_right₀ (by norm_num) hrnext_le
-          gcongr
-    _ = C_restrNd * (n : ℝ) ^ ((((k : ℝ) + 1) / 4 - S.η₀) +
-          (β_max * (k : ℝ) - ((k : ℝ) + 1) / 4)) := by
-          dsimp only [C_restrNd]
-          rw [Real.rpow_add hn_pos]
-          ring
-    _ ≤ C_restrNd * (n : ℝ) ^ (-(S.η₀ / 2)) :=
-          mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le hn_one hexp) (by positivity)
-    _ ≤ δLayer d ε / 12 := hN₂₁
+      (mul_le_of_le_one_left (by positivity) (hCore.hStepOK.hγ_sh_sm ℓ hℓ)).trans
+        (pow_le_pow_left₀ (by dsimp only [γ₁]; positivity) (by linarith only [h2γ₁]) S.s)
+    dsimp only [ndW]; linarith only [ht1, ht2, ht3]
+  exact (S.eval_budget_combine_le hCore.hn1 (widthAt_mono S.hs1 (Nat.succ_le_succ hℓ.le))
+    (by positivity) hg hndW
+    (by dsimp only [β_max]; linarith only [S.hβ_eta, S.hη₀_pos])).trans hN₂₁
 
 /-- Asymptotic instantiation of `ParamsLayerBudget` together with the final output-DNF error
 bounds for all sufficiently large `n` and all gate counts `g ≤ n ^ ((k + 1) / 4 - η)`. -/
@@ -1577,20 +1271,16 @@ private theorem exists_paramsLayerBudget {k d : ℕ} {η ε : ℝ}
   have hα_pos : 0 < cliqueAlpha k := cliqueAlpha_pos (by omega)
   set η₀ : ℝ := min η (1 / 2)
   have hη₀_pos : 0 < η₀ := lt_min hη (by norm_num)
-  set βStep : ℝ := min (η₀ / (16 * ((d + 1 : ℕ) : ℝ) * (k : ℝ)))
+  set βStep : ℝ := min (η₀ / (16 * (((d + 1 : ℕ) : ℝ) * (k : ℝ))))
     (min (cliqueAlpha k / 16) (1 / (8 * ((d + 1 : ℕ) : ℝ))))
-  have hβ_pos : 0 < βStep := by
-    have hk_pos : (0 : ℝ) < (k : ℝ) := by positivity
-    exact lt_min (by positivity) (lt_min (by positivity) (by positivity))
+  have hk_pos : (0 : ℝ) < (k : ℝ) := by positivity
+  have hβ_pos : 0 < βStep := lt_min (by positivity) (lt_min (by positivity) (by positivity))
   have hβ_eta : ((d + 1 : ℕ) : ℝ) * βStep * (k : ℝ) ≤ η₀ / 16 := by
-    have h1 : βStep ≤ η₀ / (16 * ((d + 1 : ℕ) : ℝ) * (k : ℝ)) := min_le_left _ _
-    have h2 := (le_div_iff₀ (by positivity : (0 : ℝ) < 16 * ((d + 1 : ℕ) : ℝ) * (k : ℝ))).mp h1
-    linarith
-  have hβ_quarter : ((d + 1 : ℕ) : ℝ) * βStep ≤ 1 / 8 := by
-    have h1 : βStep ≤ 1 / (8 * ((d + 1 : ℕ) : ℝ)) :=
-      (min_le_right _ _).trans (min_le_right _ _)
-    have h2 := (le_div_iff₀ (by positivity : (0 : ℝ) < 8 * ((d + 1 : ℕ) : ℝ))).mp h1
-    linarith
+    rw [mul_right_comm]
+    exact mul_le_div_of_le_div_mul le_rfl (by positivity) (by norm_num) hβ_pos.le (min_le_left _ _)
+  have hβ_quarter : ((d + 1 : ℕ) : ℝ) * βStep ≤ 1 / 8 :=
+    mul_le_div_of_le_div_mul le_rfl (by positivity) (by norm_num) hβ_pos.le
+      ((min_le_right _ _).trans (min_le_right _ _))
   set ε_γ : ℝ := βStep / 8
   set ε_sh : ℝ := βStep / 2
   set s : ℕ := Nat.ceil (((k : ℝ) + 4) / (ε_γ / 2)) + 1
@@ -1603,30 +1293,21 @@ private theorem exists_paramsLayerBudget {k d : ℕ} {η ε : ℝ}
   set denom1 : ℝ := ((s * R_pos ^ 2 + R_pos + 1 : ℕ) : ℝ)
   set δ : ℝ := min (min (ε_γ / (4 * denom1)) (βStep / (16 * denom1))) (η₀ / (16 * denom1))
   have hδ_pos : 0 < δ := lt_min (lt_min (by positivity) (by positivity)) (by positivity)
-  have hδ_γ : ((s * R_pos ^ 2 + R_pos : ℕ) : ℝ) * δ ≤ ε_γ / 4 := by
-    have h1 : δ ≤ ε_γ / (4 * denom1) := (min_le_left _ _).trans (min_le_left _ _)
-    have h2 := (le_div_iff₀ (by positivity : (0 : ℝ) < 4 * denom1)).mp h1
-    have h3 : ((s * R_pos ^ 2 + R_pos : ℕ) : ℝ) ≤ denom1 := by
-      dsimp only [denom1]; exact_mod_cast Nat.le_succ _
-    nlinarith
-  have hδ_β : ((s * R_pos ^ 2 : ℕ) : ℝ) * δ ≤ βStep / 16 := by
-    have h1 : δ ≤ βStep / (16 * denom1) := (min_le_left _ _).trans (min_le_right _ _)
-    have h2 := (le_div_iff₀ (by positivity : (0 : ℝ) < 16 * denom1)).mp h1
-    have h3 : ((s * R_pos ^ 2 : ℕ) : ℝ) ≤ denom1 := by
-      dsimp only [denom1]; exact_mod_cast (by omega : s * R_pos ^ 2 ≤ s * R_pos ^ 2 + R_pos + 1)
-    nlinarith
-  have hδ_η : ((s * R_pos ^ 2 : ℕ) : ℝ) * δ ≤ η₀ / 16 := by
-    have h1 : δ ≤ η₀ / (16 * denom1) := min_le_right _ _
-    have h2 := (le_div_iff₀ (by positivity : (0 : ℝ) < 16 * denom1)).mp h1
-    have h3 : ((s * R_pos ^ 2 : ℕ) : ℝ) ≤ denom1 := by
-      dsimp only [denom1]; exact_mod_cast (by omega : s * R_pos ^ 2 ≤ s * R_pos ^ 2 + R_pos + 1)
-    nlinarith
+  have hδ_γ : ((s * R_pos ^ 2 + R_pos : ℕ) : ℝ) * δ ≤ ε_γ / 4 :=
+    mul_le_div_of_le_div_mul (by dsimp only [denom1]; exact_mod_cast Nat.le_succ _)
+      (by positivity) (by norm_num) hδ_pos.le ((min_le_left _ _).trans (min_le_left _ _))
+  have hle_den : ((s * R_pos ^ 2 : ℕ) : ℝ) ≤ denom1 := by
+    dsimp only [denom1]; exact_mod_cast (by omega : s * R_pos ^ 2 ≤ s * R_pos ^ 2 + R_pos + 1)
+  have hδ_β : ((s * R_pos ^ 2 : ℕ) : ℝ) * δ ≤ βStep / 16 :=
+    mul_le_div_of_le_div_mul hle_den (by positivity) (by norm_num) hδ_pos.le
+      ((min_le_left _ _).trans (min_le_right _ _))
+  have hδ_η : ((s * R_pos ^ 2 : ℕ) : ℝ) * δ ≤ η₀ / 16 :=
+    mul_le_div_of_le_div_mul hle_den (by positivity) (by norm_num) hδ_pos.le (min_le_right _ _)
   set m : ℕ := Nat.ceil ((3 * (k : ℝ) + 4 * (R_raw : ℝ) + 4 * (R_pos : ℝ) + 10) /
     min (δ / 2) (βStep / 4)) + 1
   have hm_gap : 3 * (k : ℝ) + 4 * (R_raw : ℝ) + 4 * (R_pos : ℝ) + 10 ≤
-      (m : ℝ) * min (δ / 2) (βStep / 4) := by
-    have hmin_pos : 0 < min (δ / 2) (βStep / 4) := lt_min (by positivity) (by positivity)
-    exact (div_le_iff₀ hmin_pos).mp
+      (m : ℝ) * min (δ / 2) (βStep / 4) :=
+    (div_le_iff₀ (lt_min (by positivity) (by positivity))).mp
       ((Nat.le_ceil _).trans (by dsimp only [m]; exact_mod_cast Nat.le_succ _))
   let S : ParamSetup k d η ε :=
     ⟨s, m, η₀, βStep, ε_γ, ε_sh, δ, hk, hε, hη₀_pos, min_le_left _ _, min_le_right _ _,
@@ -1639,19 +1320,18 @@ private theorem exists_paramsLayerBudget {k d : ℕ} {η ε : ℝ}
         P.γ ≤ ε / 16 ∧
         (2 : ℝ) ^ widthAt s d * (2 * (k : ℝ)) ^ k *
           (n : ℝ) ^ ((((d + 1 : ℕ) : ℝ) * βStep) * (k : ℝ) - 1) * P.γ ≤ ε / 16 := by
-    filter_upwards [S.eventually_M_D0W_W, S.eventually_stepOK_core, S.eventually_shrink_err,
+    filter_upwards [S.eventually_stepOK_core, S.eventually_shrink_err,
       S.eventually_raw_trW_err, S.eventually_raw_batch_err, S.eventually_restr_eval_err,
       S.eventually_raw_small_err, S.eventually_restr_small_err] with
-      n h0 hA hB hC1 hC2 hD hE1 hE2 g hg
-    obtain ⟨hM, hD0, hW⟩ := h0
-    obtain ⟨hStepOK, hsz, hk_sm, htail, hbat, hγ_eps, hfin⟩ := hA
-    exact ⟨⟨hStepOK, rfl, rfl, by positivity, hsz, hk_sm, htail, hbat,
-      hB g hg hStepOK hM hD0,
-      fun ℓ hℓ => (add_le_add (hC1 g hg hStepOK hD0 hW ℓ hℓ) (hC2 g hg hStepOK ℓ hℓ)).trans
-        (by linarith),
-      hD g hg hStepOK, hE1 g hg hStepOK hM hD0 hW, hE2 g hg hStepOK⟩, hγ_eps, hfin⟩
+      n hA hB hC1 hC2 hD hE1 hE2 g hg
+    obtain ⟨hCore, hsz, hk_sm, htail, hbat, hγ_eps, hfin⟩ := hA
+    exact ⟨⟨hCore.hStepOK, rfl, rfl, by positivity, hsz, hk_sm, htail, hbat,
+      hB g hg hCore,
+      fun ℓ hℓ => (add_le_add (hC1 g hg hCore ℓ hℓ) (hC2 g hg hCore ℓ hℓ)).trans
+        (by linarith only),
+      hD g hg hCore, hE1 g hg hCore, hE2 g hg hCore⟩, hγ_eps, hfin⟩
   obtain ⟨N, hN⟩ := eventually_atTop.mp hall
-  exact ⟨s, m, βStep, ε_γ, ε_sh, δ, N, hβ_pos, by linarith, hN⟩
+  exact ⟨s, m, βStep, ε_γ, ε_sh, δ, N, hβ_pos, by linarith only [hβ_quarter], hN⟩
 
 /-! ### Section 3: Vertex-subsample weight concentration (`weight_concentrates`) -/
 
@@ -1666,20 +1346,25 @@ private theorem abs_one_sub_choose_ratio_le {n m k : ℕ} {Q δ ε : ℝ}
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
   have hch_pos : (0 : ℝ) < (n.choose k : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hkn)
   have hfac_pos : (0 : ℝ) < (k.factorial : ℝ) := Nat.cast_pos.mpr (Nat.factorial_pos k)
-  have h1d_pos : 0 < 1 - δ := by linarith
-  have h12d_pos : 0 < 1 - 2 * δ := by linarith
+  have h1d_pos : 0 < 1 - δ := by linarith only [hδ_half]
+  have h12d_pos : 0 < 1 - 2 * δ := by linarith only [hδ_half]
   have habs := abs_lt.mp habs_lt
-  have hlo : (1 - δ) * ((n : ℝ) * Q) ≤ (m : ℝ) := by linarith
-  have hhi : (m : ℝ) ≤ (1 + δ) * ((n : ℝ) * Q) := by linarith
+  have hlo : (1 - δ) * ((n : ℝ) * Q) ≤ (m : ℝ) := by linarith only [habs.1]
+  have hhi : (m : ℝ) ≤ (1 + δ) * ((n : ℝ) * Q) := by linarith only [habs.2]
+  have hnQ_pos : 0 < (n : ℝ) * Q := mul_pos hn_pos hQ0
   have hkm : k ≤ m := by
-    have h1 : (k : ℝ) ≤ (1 - δ) * ((n : ℝ) * Q) := by nlinarith [mul_pos hn_pos hQ0]
+    have h1 : (k : ℝ) ≤ (1 - δ) * ((n : ℝ) * Q) :=
+      hk_le_half.trans (mul_le_mul_of_nonneg_right (by linarith only [hδ_half]) hnQ_pos.le)
     exact_mod_cast h1.trans hlo
-  have hmsub : (1 - 2 * δ) * ((n : ℝ) * Q) ≤ ((m - k : ℕ) : ℝ) := by rw [Nat.cast_sub hkm]; linarith
-  have hnsub : (1 - δ) * (n : ℝ) ≤ ((n - k : ℕ) : ℝ) := by rw [Nat.cast_sub hkn]; linarith
+  have hmsub : (1 - 2 * δ) * ((n : ℝ) * Q) ≤ ((m - k : ℕ) : ℝ) := by
+    rw [Nat.cast_sub hkm]; linarith only [hlo, hk_le_half, mul_pos hδ0 hnQ_pos]
+  have hnsub : (1 - δ) * (n : ℝ) ≤ ((n - k : ℕ) : ℝ) := by
+    rw [Nat.cast_sub hkn]; linarith only [hk_le_n]
   set w : ℝ := (m.choose k : ℝ) / ((n.choose k : ℝ) * Q ^ k)
   have hw_lo : (1 - 2 * δ) ^ k ≤ w := by
     have hnum : ((1 - 2 * δ) * ((n : ℝ) * Q)) ^ k / (k.factorial : ℝ) ≤ (m.choose k : ℝ) :=
-      (div_le_div_of_nonneg_right (pow_le_pow_left₀ (by nlinarith [mul_pos hn_pos hQ0]) hmsub k)
+      (div_le_div_of_nonneg_right
+        (pow_le_pow_left₀ (mul_nonneg h12d_pos.le hnQ_pos.le) hmsub k)
         hfac_pos.le).trans (choose_ge_sub_pow_div_factorial hkm)
     have hden : (n.choose k : ℝ) * Q ^ k ≤ ((n : ℝ) ^ k / (k.factorial : ℝ)) * Q ^ k :=
       mul_le_mul_of_nonneg_right (Nat.choose_le_pow_div (α := ℝ) k n) (pow_nonneg hQ0.le k)
@@ -1696,7 +1381,8 @@ private theorem abs_one_sub_choose_ratio_le {n m k : ℕ} {Q δ ε : ℝ}
     have hden : (((1 - δ) * (n : ℝ)) ^ k / (k.factorial : ℝ)) * Q ^ k ≤
         (n.choose k : ℝ) * Q ^ k :=
       mul_le_mul_of_nonneg_right
-        ((div_le_div_of_nonneg_right (pow_le_pow_left₀ (by nlinarith) hnsub k) hfac_pos.le).trans
+        ((div_le_div_of_nonneg_right
+          (pow_le_pow_left₀ (mul_nonneg h1d_pos.le hn_pos.le) hnsub k) hfac_pos.le).trans
           (choose_ge_sub_pow_div_factorial hkn)) (pow_nonneg hQ0.le k)
     rw [div_le_iff₀ (mul_pos hch_pos (pow_pos hQ0 k))]
     calc (m.choose k : ℝ)
@@ -1706,33 +1392,37 @@ private theorem abs_one_sub_choose_ratio_le {n m k : ℕ} {Q δ ε : ℝ}
           have h1d : (1 - δ) ^ k ≠ 0 := pow_ne_zero k h1d_pos.ne'
           field_simp [h1d]
       _ ≤ ((1 + δ) / (1 - δ)) ^ k * ((n.choose k : ℝ) * Q ^ k) :=
-          mul_le_mul_of_nonneg_left hden (pow_nonneg (div_nonneg (by linarith) h1d_pos.le) k)
+          mul_le_mul_of_nonneg_left hden
+            (pow_nonneg (div_nonneg (by linarith only [hδ0]) h1d_pos.le) k)
+  have hkδ0 : 0 ≤ (k : ℝ) * δ := mul_nonneg (Nat.cast_nonneg k) hδ0.le
   have hlow_eps : 1 - ε / 8 ≤ w := by
     have hb : 1 - (k : ℝ) * (2 * δ) ≤ (1 - 2 * δ) ^ k := by
-      simpa [sub_eq_add_neg, mul_neg] using one_add_mul_le_pow (a := -(2 * δ)) (by linarith) k
-    have hkδ : 0 ≤ (k : ℝ) * δ := mul_nonneg (Nat.cast_nonneg k) hδ0.le
-    linarith [show (k : ℝ) * (2 * δ) = 2 * (k : ℝ) * δ by ring]
+      simpa [sub_eq_add_neg, mul_neg] using
+        one_add_mul_le_pow (a := -(2 * δ)) (by linarith only [hδ_half]) k
+    linarith only [hw_lo, hb, hδ_eps, hkδ0, show (k : ℝ) * (2 * δ) = 2 * (k : ℝ) * δ by ring]
   have hhi_eps : w ≤ 1 + ε / 8 := by
     have hrat : (1 + δ) / (1 - δ) ≤ (1 - 3 * δ)⁻¹ := by
-      rw [div_le_iff₀ h1d_pos, le_inv_mul_iff₀ (by linarith)]
-      nlinarith [sq_nonneg δ]
+      rw [div_le_iff₀ h1d_pos, le_inv_mul_iff₀ (by linarith only [hδ_half])]
+      nlinarith only [hδ0, sq_nonneg δ]
     have hpow_hi : ((1 + δ) / (1 - δ)) ^ k ≤ ((1 - 3 * δ) ^ k)⁻¹ := by
       rw [← inv_pow]
-      exact pow_le_pow_left₀ (div_nonneg (by linarith) h1d_pos.le) hrat k
+      exact pow_le_pow_left₀ (div_nonneg (by linarith only [hδ0]) h1d_pos.le) hrat k
     have hb : 1 - (k : ℝ) * (3 * δ) ≤ (1 - 3 * δ) ^ k := by
-      simpa [sub_eq_add_neg, mul_neg] using one_add_mul_le_pow (a := -(3 * δ)) (by linarith) k
+      simpa [sub_eq_add_neg, mul_neg] using
+        one_add_mul_le_pow (a := -(3 * δ)) (by linarith only [hδ_half]) k
     have hinv_le : ((1 - 3 * δ) ^ k)⁻¹ ≤ 1 + 6 * (k : ℝ) * δ := by
       have hpos1 : (1 / 2 : ℝ) ≤ 1 - (k : ℝ) * (3 * δ) := by
-        linarith [show (k : ℝ) * (3 * δ) = 3 * (k : ℝ) * δ by ring]
+        linarith only [hδ_8k, show (k : ℝ) * (3 * δ) = 3 * (k : ℝ) * δ by ring]
       have hpos2 : 0 < (1 - 3 * δ) ^ k := lt_of_lt_of_le (by norm_num) (hpos1.trans hb)
       rw [inv_le_iff_one_le_mul₀ hpos2, mul_comm]
-      have hprod : 0 ≤ (k : ℝ) * δ * (1 - 6 * (k : ℝ) * δ) :=
-        mul_nonneg (mul_nonneg (Nat.cast_nonneg k) hδ0.le) (by linarith)
-      calc (1 : ℝ) ≤ (1 - (k : ℝ) * (3 * δ)) * (1 + 6 * (k : ℝ) * δ) := by linarith
-        _ ≤ (1 - 3 * δ) ^ k * (1 + 6 * (k : ℝ) * δ) :=
-            mul_le_mul_of_nonneg_right hb (by positivity)
-    linarith
-  rw [abs_le]; constructor <;> linarith
+      have h1 : 1 ≤ (1 - (k : ℝ) * (3 * δ)) * (1 + 6 * (k : ℝ) * δ) := by
+        have h3 : (k : ℝ) * (3 * δ) = 3 * ((k : ℝ) * δ) := by ring
+        have h6 : 6 * (k : ℝ) * δ = 6 * ((k : ℝ) * δ) := by ring
+        have h8 : 8 * ((k : ℝ) * δ) ≤ 1 := by linarith only [hδ_8k]
+        rw [h3, h6]; nlinarith only [hkδ0, h8]
+      exact h1.trans (mul_le_mul_of_nonneg_right hb (by linarith only [hkδ0]))
+    linarith only [hw_hi, hpow_hi, hinv_le, hδ_eps, hkδ0]
+  rw [abs_le]; constructor <;> linarith only [hlow_eps, hhi_eps]
 
 /-- Chebyshev bound on the bad-event expectation `E[w(U') * 1_{¬Good(U')}]` inside
 `weight_concentrates`. -/
@@ -1753,13 +1443,8 @@ private theorem bernExpect_weight_bad_le {n k : ℕ} {Q δ : ℝ}
         ∑ X ∈ (univ : Finset (Fin n)).powersetCard k,
           if X ⊆ U' then (if ¬Good U' then (1 : ℝ) else 0) else 0 := by
     intro U'
-    rw [← sum_filter]
-    have hflt : ((univ : Finset (Fin n)).powersetCard k).filter (· ⊆ U') =
-        U'.powersetCard k := by
-      ext X
-      simp only [mem_filter, mem_powersetCard, subset_univ, true_and]
-      exact and_comm
-    rw [hflt, sum_const, card_powersetCard, nsmul_eq_mul]
+    rw [← sum_filter, powersetCard_filter_subset_eq_powersetCard (subset_univ U'), sum_const,
+      card_powersetCard, nsmul_eq_mul]
     dsimp only [w]
     split_ifs <;> ring
   rw [bernExpect_congr fun U' _ => hrew U', bernExpect_mul_const, bernExpect_sum]
@@ -1791,21 +1476,18 @@ private theorem bernExpect_weight_bad_le {n k : ℕ} {Q δ : ℝ}
             have hdiff : ((k : ℝ) + (V'.card : ℝ)) - (n : ℝ) * Q =
                 ((V'.card : ℝ) - ((n : ℝ) - (k : ℝ)) * Q) + (k : ℝ) * (1 - Q) := by ring
             have hkQ : |(k : ℝ) * (1 - Q)| ≤ (δ / 2) * ((n : ℝ) * Q) := by
-              rw [abs_of_nonneg (mul_nonneg (Nat.cast_nonneg k) (by linarith))]
-              nlinarith
+              rw [abs_of_nonneg (mul_nonneg (Nat.cast_nonneg k) (by linarith only [hQ1]))]
+              exact (mul_le_of_le_one_right (Nat.cast_nonneg k) (by linarith only [hQ0])).trans
+                hk_le_half
             have htri := abs_add_le ((V'.card : ℝ) - ((n : ℝ) - (k : ℝ)) * Q) ((k : ℝ) * (1 - Q))
             rw [← hdiff] at htri
-            linarith
-          have hcongr : bernExpect ((univ : Finset (Fin n)) \ X) Q
-              (fun V' => if ¬Good (X ∪ V') then (1 : ℝ) else 0) =
-              bernProb ((univ : Finset (Fin n)) \ X) Q (fun V' => ¬Good (X ∪ V')) := by
-            rw [bernProb]
-            exact bernExpect_congr fun _ _ => by split_ifs <;> rfl
-          rw [hcongr]
+            linarith only [hng, hkQ, htri]
+          refine (show _ = bernProb ((univ : Finset (Fin n)) \ X) Q (fun V' => ¬Good (X ∪ V')) from
+            bernExpect_congr fun V' _ => by by_cases h : Good (X ∪ V') <;> simp [h]).trans_le ?_
           refine hmono.trans ((bernProb_card_dev_ge _ hQ0.le hQ1 (by positivity)).trans ?_)
           rw [hcard_c]
-          have hnum : ((n : ℝ) - (k : ℝ)) * Q ≤ (n : ℝ) * Q := by
-            nlinarith [Nat.cast_nonneg (α := ℝ) k]
+          have hnum : ((n : ℝ) - (k : ℝ)) * Q ≤ (n : ℝ) * Q :=
+            mul_le_mul_of_nonneg_right (by linarith only [Nat.cast_nonneg (α := ℝ) k]) hQ0.le
           calc ((n : ℝ) - (k : ℝ)) * Q / ((δ / 2) * ((n : ℝ) * Q)) ^ 2
               ≤ ((n : ℝ) * Q) / ((δ / 2) * ((n : ℝ) * Q)) ^ 2 :=
                 div_le_div_of_nonneg_right hnum (by positivity)
@@ -1832,65 +1514,65 @@ private theorem weight_concentrates {k : ℕ} {β_tot ε : ℝ} (hk : 2 ≤ k) (
   have hk_pos : (0 : ℝ) < (k : ℝ) := by positivity
   have hδ_pos : 0 < δ := lt_min (by positivity) (by positivity)
   have hδ_8k : 8 * (k : ℝ) * δ ≤ 1 := by
-    have h1 : δ ≤ 1 / (8 * (k : ℝ)) := min_le_left _ _
-    have h2 := (le_div_iff₀ (by positivity : (0 : ℝ) < 8 * (k : ℝ))).mp h1
-    linarith
+    have h1 := (le_div_iff₀ (by positivity : (0 : ℝ) < 8 * (k : ℝ))).mp
+      (show δ ≤ 1 / (8 * (k : ℝ)) from min_le_left _ _)
+    linarith only [h1]
   have hδ_eps : 128 * (k : ℝ) * δ ≤ ε := by
-    have h1 : δ ≤ ε / (128 * (k : ℝ)) := min_le_right _ _
-    have h2 := (le_div_iff₀ (by positivity : (0 : ℝ) < 128 * (k : ℝ))).mp h1
-    linarith
-  have hδ_half : δ ≤ 1 / 8 := by cast_nlinarith [hk]
-  obtain ⟨N₁, hN₁⟩ := exists_rpow_pos_ge (2 * (k : ℝ) / δ) (show 0 < 1 - β_tot by linarith)
-  obtain ⟨N₂, hN₂⟩ := exists_rpow_neg_le (C := 5 / δ ^ 2) (a := 1 - β_tot) (t := ε / 8)
-    (by linarith) (by positivity)
-  refine ⟨max (max (2 * k) N₁) N₂, fun n hn => ?_⟩
-  have h2k : 2 * k ≤ n := by omega
+    have h1 := (le_div_iff₀ (by positivity : (0 : ℝ) < 128 * (k : ℝ))).mp
+      (show δ ≤ ε / (128 * (k : ℝ)) from min_le_right _ _)
+    linarith only [h1]
+  have hδ_half : δ ≤ 1 / 8 :=
+    (min_le_left _ _).trans (div_le_div_of_nonneg_left zero_le_one (by norm_num)
+      (by exact_mod_cast (by omega : 8 ≤ 8 * k)))
+  refine eventually_atTop.mp ?_
+  filter_upwards [eventually_ge_atTop (2 * k),
+    ((tendsto_rpow_atTop (show 0 < 1 - β_tot by linarith only [hβ1])).comp
+      tendsto_natCast_atTop_atTop).eventually_ge_atTop (2 * (k : ℝ) / δ),
+    eventually_mul_rpow_le (C := 5 / δ ^ 2) (e := -(1 - β_tot)) (t := ε / 8)
+      (by linarith only [hβ1]) (by positivity)] with n h2k hN₁ hN₂
   have hn1 : 1 ≤ n := by omega
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn1
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn1
+  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
+  have hn_one : (1 : ℝ) ≤ (n : ℝ) := Nat.one_le_cast.mpr hn1
   set Q : ℝ := (n : ℝ) ^ (-β_tot)
   have hQ0 : 0 < Q := Real.rpow_pos_of_pos hn_pos _
-  have hQ1 : Q ≤ 1 := Real.rpow_le_one_of_one_le_of_nonpos hn_one (by linarith)
+  have hQ1 : Q ≤ 1 := Real.rpow_le_one_of_one_le_of_nonpos hn_one (by linarith only [hβ0])
   have hnQ_eq : (n : ℝ) * Q = (n : ℝ) ^ (1 - β_tot) := by
     dsimp only [Q]
     rw [sub_eq_add_neg, Real.rpow_add hn_pos, Real.rpow_one]
-  have hnQ_ge : 2 * (k : ℝ) / δ ≤ (n : ℝ) * Q := hnQ_eq ▸ hN₁ n (by omega)
+  have hnQ_ge : 2 * (k : ℝ) / δ ≤ (n : ℝ) * Q := hnQ_eq ▸ hN₁
   have hk_le_half : (k : ℝ) ≤ (δ / 2) * ((n : ℝ) * Q) := by
     have h1 : 2 * (k : ℝ) ≤ ((n : ℝ) * Q) * δ := (div_le_iff₀ hδ_pos).mp hnQ_ge
-    linarith
-  have hk_le_n : (k : ℝ) ≤ δ * (n : ℝ) := by
-    have h1 : (n : ℝ) * Q ≤ (n : ℝ) := by nlinarith
-    nlinarith
+    linarith only [h1]
+  have hk_le_n : (k : ℝ) ≤ δ * (n : ℝ) :=
+    hk_le_half.trans ((mul_le_mul_of_nonneg_left (mul_le_of_le_one_right hn_pos.le hQ1)
+      (by linarith only [hδ_pos])).trans
+      (mul_le_mul_of_nonneg_right (by linarith only [hδ_pos]) hn_pos.le))
   let Good : Finset (Fin n) → Prop := fun U' =>
     |(U'.card : ℝ) - (n : ℝ) * Q| < δ * ((n : ℝ) * Q)
   let w : Finset (Fin n) → ℝ := fun U' =>
     (U'.card.choose k : ℝ) / ((n.choose k : ℝ) * Q ^ k)
-  have hw_nn : ∀ U', 0 ≤ w U' := fun U' => by
-    dsimp only [w]
-    positivity
-  have hgood_bound : ∀ U', Good U' → |1 - w U'| ≤ ε / 8 := fun U' hG =>
-    abs_one_sub_choose_ratio_le hn1 (by omega) hQ0 hδ_pos hδ_8k hδ_eps hδ_half hk_le_half
-      hk_le_n hG
   have hpt : ∀ U', |1 - w U'| ≤ (ε / 8) + (if ¬Good U' then (1 : ℝ) else 0) +
       (if ¬Good U' then w U' else 0) := by
     intro U'
     by_cases hG : Good U'
     · simp only [hG, not_true_eq_false, ↓reduceIte, add_zero]
-      exact hgood_bound U' hG
+      exact abs_one_sub_choose_ratio_le hn1 (by omega) hQ0 hδ_pos hδ_8k hδ_eps hδ_half hk_le_half
+        hk_le_n hG
     · simp only [hG, not_false_eq_true, ↓reduceIte]
+      have hw0 : 0 ≤ w U' := by
+        dsimp only [w]
+        positivity
       have h1 : |1 - w U'| ≤ 1 + w U' := by
         rw [abs_le]
-        constructor <;> linarith [hw_nn U']
-      linarith
+        constructor <;> linarith only [hw0]
+      linarith only [h1, hε]
   have h1 : bernExpect (univ : Finset (Fin n)) Q (fun U' => |1 - w U'|) ≤
       ε / 8 + bernProb (univ : Finset (Fin n)) Q (fun U' => ¬Good U') +
         bernExpect (univ : Finset (Fin n)) Q (fun U' => if ¬Good U' then w U' else 0) := by
-    refine (bernExpect_le_bernExpect hQ0.le hQ1 fun U' _ => hpt U').trans (le_of_eq ?_)
-    rw [bernExpect_add, bernExpect_add, bernExpect_const,
-      show bernExpect (univ : Finset (Fin n)) Q (fun U' => if ¬Good U' then (1 : ℝ) else 0) =
-        bernProb (univ : Finset (Fin n)) Q (fun U' => ¬Good U') by
-        rw [bernProb]
-        exact bernExpect_congr fun _ _ => by split_ifs <;> rfl]
+    refine (bernExpect_le_bernExpect hQ0.le hQ1 fun U' _ => hpt U').trans_eq ?_
+    rw [bernExpect_add, bernExpect_add, bernExpect_const]
+    congr 2
+    exact bernExpect_congr fun U' _ => by by_cases h : Good U' <;> simp [h]
   have hBad1 : bernProb (univ : Finset (Fin n)) Q (fun U' => ¬Good U') ≤
       1 / (δ ^ 2 * ((n : ℝ) * Q)) := by
     have hmono : bernProb (univ : Finset (Fin n)) Q (fun U' => ¬Good U') ≤
@@ -1909,9 +1591,8 @@ private theorem weight_concentrates {k : ℕ} {β_tot ε : ℝ} (hk : 2 ≤ k) (
         (5 / δ ^ 2) * (n : ℝ) ^ (-(1 - β_tot)) := by
       rw [hnQ_eq, Real.rpow_neg hn_pos.le]
       ring
-    rw [hrew]
-    exact hN₂ n (by omega)
-  linarith
+    exact hrew.trans_le hN₂
+  linarith only [h1, hBad1, hBad2, htail]
 
 /-! ### Section 4: Main theorems (`rossman_avg_distinguish_le`, `clique_size_lower_bound`) -/
 
@@ -1944,12 +1625,27 @@ private theorem layerExpect_le_of_stateValid {n g : ℕ}
 /-- Elementary layer-budget sum bound: `d * (ε / (8 * (d + 1)) / c) ≤ ε / 8` for `c ≥ 1`. -/
 private theorem mul_layerBudget_div_le {d : ℕ} {ε c : ℝ} (hε : 0 < ε) (hc : 1 ≤ c) :
     (d : ℝ) * (ε / (8 * ((d + 1 : ℕ) : ℝ)) / c) ≤ ε / 8 := by
-  have hd_le : (d : ℝ) ≤ ((d + 1 : ℕ) : ℝ) := by cast_linarith
+  have hd_le : (d : ℝ) ≤ ((d + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.le_succ d
   have hd1_pos : (0 : ℝ) < ((d + 1 : ℕ) : ℝ) := by positivity
   calc (d : ℝ) * (ε / (8 * ((d + 1 : ℕ) : ℝ)) / c)
       ≤ ((d + 1 : ℕ) : ℝ) * (ε / (8 * ((d + 1 : ℕ) : ℝ)) / 1) := by gcongr
-    _ = ε / 8 := by
-        field_simp [hd1_pos.ne']
+    _ = ε / 8 := by field_simp [hd1_pos.ne']
+
+/-- Under `AllAgree`, disagreement between circuit evaluation and the output polarity forces
+the output approximator body to evaluate to true. -/
+private theorem output_body_eval_of_allAgree_ne_pol {n : ℕ}
+    (C : Circuit Unbounded.signature (edgeCount n) 1)
+    {G_ext G_in E_X : Finset (Edge n)} {st_d : ApproxState n C.size}
+    (hout_dep : C.program.wireDepthsWith Unbounded.andOrCost (C.outputs 0) ≤ st_d.level)
+    (ha : AllAgree C.program G_ext G_in E_X st_d)
+    (hne : C.eval Unbounded.interpretation (toBitString (G_ext ∪ G_in ∪ E_X)) 0 ≠
+      (st_d.wireApprox (C.outputs 0)).pol) :
+    (st_d.wireApprox (C.outputs 0)).body.eval (G_in ∪ E_X) := by
+  have hce : C.eval Unbounded.interpretation (toBitString (G_ext ∪ G_in ∪ E_X)) 0 =
+      (st_d.wireApprox (C.outputs 0)).eval (G_in ∪ E_X) := (ha (C.outputs 0) hout_dep).symm
+  rw [hce] at hne
+  by_contra hnb
+  exact hne (by simp [SignedPairDNF.eval, hnb])
 
 /-- Rewriting the unplanted acceptance probability via `layerExpect`. -/
 private theorem rossman_unplanted_eq {n : ℕ} (C : Circuit Unbounded.signature (edgeCount n) 1)
@@ -2076,21 +1772,11 @@ private theorem rossman_unplanted_pt_le {n : ℕ}
       hOK.hp0 hOK.hp1
       (fun G_in _ => C.eval Unbounded.interpretation (toBitString (G_ext ∪ G_in)) 0) pol
     simp only [sum_singleton, card_singleton, Nat.cast_one, one_mul] at h
-    have hb1 : bernProb (cliqueEdges U_d) P.p (fun G_in =>
-        C.eval Unbounded.interpretation (toBitString (G_ext ∪ G_in)) 0 = true) =
-        bernExpect (cliqueEdges U_d) P.p (fun G_in =>
-          if C.eval Unbounded.interpretation (toBitString (G_ext ∪ G_in)) 0 = true
-          then (1 : ℝ) else 0) := by
-      rw [bernProb]
-      exact bernExpect_congr fun _ _ => by split_ifs <;> rfl
-    have hb2 : bernProb (cliqueEdges U_d) P.p (fun G_in =>
-        C.eval Unbounded.interpretation (toBitString (G_ext ∪ G_in)) 0 ≠ pol) =
-        bernExpect (cliqueEdges U_d) P.p (fun G_in =>
-          if C.eval Unbounded.interpretation (toBitString (G_ext ∪ G_in)) 0 ≠ pol
-          then (1 : ℝ) else 0) := by
-      rw [bernProb]
-      exact bernExpect_congr fun _ _ => by split_ifs <;> rfl
-    rwa [hb1, hb2]
+    have hb : ∀ (Q : Finset (Edge n) → Prop) [DecidablePred Q],
+        bernExpect (cliqueEdges U_d) P.p (fun G => if Q G then (1 : ℝ) else 0) =
+          bernProb (cliqueEdges U_d) P.p Q := fun _ _ =>
+      bernExpect_congr fun _ _ => by split_ifs <;> rfl
+    rwa [hb, hb] at h
   refine htri.trans ?_
   by_cases hgood : st_d.allGood = true
   · set F := st_d.wireApprox (C.outputs 0)
@@ -2101,18 +1787,9 @@ private theorem rossman_unplanted_pt_le {n : ℕ}
       intro G_in _ hne
       by_cases ha : AllAgree C.program G_ext G_in ∅ st_d
       · right
-        have hag := ha (C.outputs 0) (hlev.symm ▸ hout_dep)
-        simp only [union_empty] at hag
-        have hce : C.eval Unbounded.interpretation (toBitString (G_ext ∪ G_in)) 0 =
-            F.eval G_in := by
-          change C.program.trace Unbounded.interpretation (toBitString (G_ext ∪ G_in))
-            (C.outputs 0) = _
-          exact hag.symm
-        rw [hce] at hne
-        have hbody : F.body.eval G_in := by
-          by_contra hnb
-          apply hne
-          simp [pol, F, SignedPairDNF.eval, hnb]
+        have hbody := output_body_eval_of_allAgree_ne_pol C (hlev.symm ▸ hout_dep) ha
+          (by simpa only [union_empty] using hne)
+        simp only [union_empty] at hbody
         obtain ⟨A, hA, hAG, _⟩ := hbody
         exact ⟨A, hA, hAG⟩
       · exact Or.inl (Or.inr ha)
@@ -2121,15 +1798,13 @@ private theorem rossman_unplanted_pt_le {n : ℕ}
       (fun G_in => BadUnplanted C.program G_ext G_in st_d) (fun G_in => F.body.dom.eval G_in)
     have h3 := (bernProb_posDNF_eval_le hOK.hp0 hOK.hp1 fun A hA => (hwf.1 A hA).2.2).trans
       ((weightSum_le_of_isSpread (fun A hA => (hwf.1 A hA).1) hwf.2.1).trans hγ_eps)
-    linarith
+    linarith only [h1, h2, h3]
   · have hgoodf : st_d.allGood = false := Bool.eq_false_iff.mpr hgood
     have h1 : bernProb (cliqueEdges U_d) P.p
-        (fun G_in => BadUnplanted C.program G_ext G_in st_d) = 1 := by
-      unfold bernProb
-      rw [bernExpect_congr (g := fun _ => 1) fun _ _ => by simp [BadUnplanted, hgoodf],
-        bernExpect_const]
+        (fun G_in => BadUnplanted C.program G_ext G_in st_d) = 1 :=
+      (bernProb_congr fun _ _ => by simp [BadUnplanted, hgoodf]).trans (bernProb_true _ _)
     rw [h1]
-    linarith [bernProb_le_one (cliqueEdges U_d) hOK.hp0 hOK.hp1
+    linarith only [hε, bernProb_le_one (cliqueEdges U_d) hOK.hp0 hOK.hp1
       (fun G_in => C.eval Unbounded.interpretation (toBitString (G_ext ∪ G_in)) 0 ≠ pol)]
 
 /-- Unplanted vs. polarity-midpoint bound: `|Unplanted - Mid₁| ≤ ε / 4`. -/
@@ -2158,13 +1833,9 @@ private theorem rossman_unplanted_diff_le {n d : ℕ} {ε : ℝ}
   rw [layerExpect_add, layerExpect_const] at hle
   have hms := multiStep_unplanted_le C.program hB d (hbase ∅ ∅).1 (by simp [hPd])
   have hbase0 : bernProb (cliqueEdges (univ : Finset (Fin n))) P.p
-      (fun G_in => BadUnplanted C.program ∅ G_in a₀) = 0 := by
-    unfold bernProb
-    rw [bernExpect_congr (g := fun _ => 0) fun G_in _ => by
-      rw [ite_eq_right_iff]
-      rintro (h | h)
-      · simp [a₀] at h
-      · exact absurd (hbase G_in ∅).2.1 h, bernExpect_const]
+      (fun G_in => BadUnplanted C.program ∅ G_in a₀) = 0 :=
+    (bernProb_congr fun G_in _ => iff_false_intro fun h =>
+      h.elim (by simp [a₀]) (fun ha => ha (hbase G_in ∅).2.1)).trans (bernProb_false _ _)
   rw [hbase0, zero_add] at hms
   have hd_le := mul_layerBudget_div_le (d := d) hε (show (1 : ℝ) ≤ 3 by norm_num)
   linarith
@@ -2279,17 +1950,17 @@ private theorem rossman_final_F_planted_le {n k d : ℕ} {ε : ℝ}
       by_cases hse : RossmanClique.Small k ({e} : Finset (Edge n))
       · exact potential_ge_one_of_nonempty_small hk (singleton_nonempty e) hse
       · have hge := potential_singleton_ge_of_not_small hk e hse
-        cast_linarith [hk]
+        have hk3 : (3 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
+        linarith only [hge, hk3]
   refine (bernExpect_le_bernExpect hB.hp0 hB.hp1 fun G_in _ =>
     rossman_final_F_cov C hkUd (hlev.symm ▸ hout_dep) G_in).trans ?_
   rw [bernExpect_add, bernExpect_mul_const, bernExpect_mul_const, bernExpect_sum]
-  have hT1 : bernProb (cliqueEdges U_d) P.p (fun G_in => F.body.dom.eval G_in) ≤ ε / 16 :=
-    (bernProb_posDNF_eval_le hB.hp0 hB.hp1 fun A hA => (hwf.1 A hA).2.2).trans
-      ((weightSum_le_of_isSpread (fun A hA => (hwf.1 A hA).1) hwf.2.1).trans hγ_eps)
-  have hT1' : bernExpect (cliqueEdges U_d) P.p
-      (fun G_in => if F.body.dom.eval G_in then (1 : ℝ) else 0) ≤ ε / 16 := by
-    rw [bernProb] at hT1
-    exact (bernExpect_congr fun _ _ => by split_ifs <;> rfl).trans_le hT1
+  have hT1 : bernExpect (cliqueEdges U_d) P.p
+      (fun G_in => if F.body.dom.eval G_in then (1 : ℝ) else 0) ≤ ε / 16 :=
+    (show _ = bernProb (cliqueEdges U_d) P.p (fun G_in => F.body.dom.eval G_in) from
+      bernExpect_congr fun _ _ => by split_ifs <;> rfl).trans_le
+      ((bernProb_posDNF_eval_le hB.hp0 hB.hp1 fun A hA => (hwf.1 A hA).2.2).trans
+        ((weightSum_le_of_isSpread (fun A hA => (hwf.1 A hA).1) hwf.2.1).trans hγ_eps))
   have hT2 : ∑ A ∈ F.body.dom, bernExpect (cliqueEdges U_d) P.p (fun G_in =>
       sliceProb U_d k fun X => A ⊆ G_in ∪ cliqueEdges X ∧ cond A (A ∩ cliqueEdges X)) ≤ ε / 16 := by
     calc _ ≤ ∑ A ∈ F.body.dom, (2 : ℝ) ^ widthAt P.s d * (2 * (k : ℝ)) ^ k *
@@ -2367,22 +2038,12 @@ private theorem rossman_planted_pt_le {n k d : ℕ} {ε : ℝ}
           split_ifs
           norm_num
         · have ha : AllAgree C.program G_ext G_in (cliqueEdges X) st_d := by
-            by_contra hc
-            exact h2 (Or.inr (Or.inl hc))
-          have hag := ha (C.outputs 0) (hlev.symm ▸ hout_dep)
-          have hce : C.eval Unbounded.interpretation
-              (toBitString (G_ext ∪ G_in ∪ cliqueEdges X)) 0 =
-              F.eval (G_in ∪ cliqueEdges X) := by
-            change C.program.trace Unbounded.interpretation
-              (toBitString (G_ext ∪ G_in ∪ cliqueEdges X)) (C.outputs 0) = _
-            exact hag.symm
-          rw [hce] at h1
-          have hbody : F.body.eval (G_in ∪ cliqueEdges X) := by
-            by_contra hnb
-            apply h1
-            simp [pol, F, SignedPairDNF.eval, hnb]
+            by_contra hc; exact h2 (Or.inr (Or.inl hc))
+          have hbody : F.body.eval (G_in ∪ cliqueEdges X) :=
+            output_body_eval_of_allAgree_ne_pol C (hlev.symm ▸ hout_dep) ha h1
           simp only [h2, not_false_eq_true, hbody, and_self, ↓reduceIte, zero_add]
-          split_ifs <;> norm_num
+          split_ifs
+          norm_num
       · simp only [h1, ↓reduceIte]
         split_ifs <;> norm_num
     linarith
@@ -2536,8 +2197,9 @@ theorem rossman_avg_distinguish_le {k d : ℕ} {η ε : ℝ}
     exists_paramsLayerBudget (d := d) hk hη hε
   have hβtot0 : 0 ≤ (d : ℝ) * βStep := mul_nonneg (Nat.cast_nonneg d) hβ_pos.le
   have hβtot1 : (d : ℝ) * βStep < 1 := by
-    have : (d : ℝ) * βStep ≤ ((d + 1 : ℕ) : ℝ) * βStep := by cast_nlinarith [hβ_pos]
-    linarith
+    have h1 : (d : ℝ) * βStep ≤ ((d + 1 : ℕ) : ℝ) * βStep :=
+      mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.le_succ d) hβ_pos.le
+    linarith only [h1, hβ_le]
   obtain ⟨N₂, hWeight⟩ := weight_concentrates (k := k) (β_tot := (d : ℝ) * βStep) (ε := ε)
     (by omega) hβtot0 hβtot1 hε
   rw [Filter.eventually_atTop]
@@ -2547,52 +2209,31 @@ theorem rossman_avg_distinguish_le {k d : ℕ} {η ε : ℝ}
   have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn1
   set P := mkApproxParams k d s m βStep ε_γ ε_sh δ n
   obtain ⟨hB, hγ_eps, hfin_plant⟩ := hParams n (by omega) C.size hCs
-  have hout_dep : C.program.wireDepthsWith Unbounded.andOrCost (C.outputs 0) ≤ d :=
-    (C.wireDepthsWith_outputs_le_depthWith Unbounded.andOrCost 0).trans hCd
+  have hout_dep : C.program.wireDepthsWith Unbounded.andOrCost (C.outputs 0) ≤ d := by
+    rw [Circuit.depthWith_le_iff] at hCd
+    exact hCd 0
   have hQ_eq : P.q ^ d = (n : ℝ) ^ (-((d : ℝ) * βStep)) := by
     dsimp only [P, mkApproxParams]
-    rw [← Real.rpow_natCast ((n : ℝ) ^ (-βStep)), ← Real.rpow_mul hn_pos.le]
+    rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
     congr 1
     ring
-  have hQ_pos : 0 < P.q ^ d := by
-    rw [hQ_eq]
-    exact Real.rpow_pos_of_pos hn_pos _
+  have hQ_pos : 0 < P.q ^ d := hQ_eq.symm ▸ Real.rpow_pos_of_pos hn_pos _
   have hch_pos : (0 : ℝ) < (n.choose k : ℝ) := by exact_mod_cast Nat.choose_pos hkn
   have hden_pos : 0 < (P.q ^ k) ^ d * (n.choose k : ℝ) := by
-    have : (P.q ^ k) ^ d = (P.q ^ d) ^ k := by rw [← pow_mul, ← pow_mul, mul_comm]
-    rw [this]
+    rw [show (P.q ^ k) ^ d = (P.q ^ d) ^ k by rw [← pow_mul, ← pow_mul, mul_comm]]
     exact mul_pos (pow_pos hQ_pos k) hch_pos
   have hDiff1 := rossman_unplanted_diff_le (P := P) (d := d) C rfl hε hB hγ_eps hout_dep
   have hDiff2 := rossman_planted_diff_le (P := P) (k := k) (d := d) C hn1 hk hkn hε rfl rfl rfl
     hden_pos hB hγ_eps hfin_plant hout_dep
   have hDiff3 := rossman_mid_diff_le (P := P) (k := k) (d := d) C hB.toParamsStepOK
     (hQ_eq.symm ▸ hWeight n (by omega))
-  set Mid₁ : ℝ := layerExpect (stepApproxState C.program P) d P.p P.q univ ∅
-    (baseApproxState C.program)
-    (fun _ _ st_d => if (st_d.wireApprox (C.outputs 0)).pol then 1 else 0)
-  set Mid₂ : ℝ := ((P.q ^ k) ^ d * (n.choose k : ℝ))⁻¹ *
-    layerExpect (stepApproxState C.program P) d P.p P.q univ ∅ (baseApproxState C.program)
-      (fun U_d _ st_d => (U_d.card.choose k : ℝ) *
-        if (st_d.wireApprox (C.outputs 0)).pol then 1 else 0)
-  change |bernProb (univ : Finset (Edge n)) P.p
-      (fun G => C.eval Unbounded.interpretation (toBitString G) 0 = true) - Mid₁| ≤ ε / 4 at hDiff1
-  change |bernExpect (univ : Finset (Edge n)) P.p (fun G => sliceProb (univ : Finset (Fin n)) k
-      (fun X => C.eval Unbounded.interpretation (toBitString (plantClique G X)) 0 = true)) -
-    Mid₂| ≤ ε / 4 at hDiff2
-  change |Mid₁ - Mid₂| ≤ ε / 4 at hDiff3
-  have htri1 := abs_sub_le
-    (bernProb (univ : Finset (Edge n)) P.p
-      (fun G => C.eval Unbounded.interpretation (toBitString G) 0 = true))
-    Mid₁
-    (bernExpect (univ : Finset (Edge n)) P.p (fun G => sliceProb (univ : Finset (Fin n)) k
-      (fun X => C.eval Unbounded.interpretation (toBitString (plantClique G X)) 0 = true)))
-  have htri2 := abs_sub_le Mid₁ Mid₂
-    (bernExpect (univ : Finset (Edge n)) P.p (fun G => sliceProb (univ : Finset (Fin n)) k
-      (fun X => C.eval Unbounded.interpretation (toBitString (plantClique G X)) 0 = true)))
-  rw [abs_sub_comm Mid₂] at htri2
-  change |bernProb (univ : Finset (Edge n)) P.p _ -
-    bernExpect (univ : Finset (Edge n)) P.p _| ≤ ε
-  linarith
+  dsimp only at hDiff1 hDiff2 hDiff3
+  have h1 := abs_le.mp hDiff1
+  have h2 := abs_le.mp hDiff2
+  have h3 := abs_le.mp hDiff3
+  change |bernProb (univ : Finset (Edge n)) P.p _ - bernExpect (univ : Finset (Edge n)) P.p _| ≤ ε
+  rw [abs_le]
+  constructor <;> linarith only [h1.1, h1.2, h2.1, h2.2, h3.1, h3.2, hε]
 
 /-- Strengthening of [Rossman2008, Theorem 1.2, p. 722] for fixed `k ≥ 3`. For each depth bound `d`
 and `η > 0`, at every sufficiently large `n`, an `Unbounded.signature` circuit computing
@@ -2673,22 +2314,12 @@ theorem clique_two_depth_one_size_one (n : ℕ) :
       (cliqueTwoCircuit n).depthWith Unbounded.andOrCost = 1 ∧
       (cliqueTwoCircuit n).Computes Unbounded.interpretation (single (clique n 2)) := by
   refine ⟨rfl, ?_, ?_⟩
-  · rw [Circuit.depthWith_eq_sup]
-    have h0 : (cliqueTwoCircuit n).program.wireDepthsWith Unbounded.andOrCost
-        ((cliqueTwoCircuit n).outputs 0) = 1 := by
-      change ((Program.empty (σ := Unbounded.signature)).gate
-        ⟨.or (edgeCount n), fun j => .input j⟩).depthsWith
-        Unbounded.andOrCost (Fin.last 0) = 1
-      rw [Program.depthsWith_gate_last, Line.depthWith_eq_cost _ _ fun _ => rfl]
-      rfl
-    have hsup : Finset.univ.sup (fun j : Fin 1 =>
-        (cliqueTwoCircuit n).program.wireDepthsWith Unbounded.andOrCost
-          ((cliqueTwoCircuit n).outputs j)) = 1 := by
-      refine le_antisymm (Finset.sup_le fun j _ => by rw [Fin.eq_zero j]; exact h0.le) ?_
-      exact h0.symm.trans_le (Finset.le_sup (f := fun j : Fin 1 =>
-        (cliqueTwoCircuit n).program.wireDepthsWith Unbounded.andOrCost
-          ((cliqueTwoCircuit n).outputs j)) (mem_univ 0))
-    exact hsup
+  · rw [Circuit.depthWith_eq_sup, Finset.univ_unique, Finset.sup_singleton]
+    change ((Program.empty (σ := Unbounded.signature)).gate
+      ⟨.or (edgeCount n), fun j => .input j⟩).depthsWith
+      Unbounded.andOrCost (Fin.last 0) = 1
+    rw [Program.depthsWith_gate_last, Line.depthWith_eq_cost _ _ fun _ => rfl]
+    rfl
   · intro x
     funext i
     rw [Fin.eq_zero i, single_apply]

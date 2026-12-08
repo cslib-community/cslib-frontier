@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
+public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import Mathlib.LinearAlgebra.Lagrange
@@ -22,7 +23,6 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.PolyTime.BinaryField
 import Mathlib.Algebra.CharP.Two
-import Mathlib.Data.List.GetD
 
 /-!
 # Encoded binary vanishing-code product check
@@ -103,6 +103,23 @@ theorem mk_polyOfBits_address (p : BinaryEvaluationInput) :
       (decodeBinaryEvaluationPoint g p.width p.tape : AdjoinRoot g) :=
   mk_polyOfBits_modBits _ _
 
+/-- The fixed-width request address decodes to the point selected by the tape prefix. -/
+theorem fieldOfBits_address (p : BinaryEvaluationInput) :
+    let g := polyOfBits (p.modulusTail ++ [true])
+    BinaryField.fieldOfBits (BinaryField.modulusBasis p.modulusTail) p.address =
+      (decodeBinaryEvaluationPoint g p.width p.tape : AdjoinRoot g) :=
+  (BinaryField.fieldOfBits_modulusBasis_of_length_le _ _ p.length_address.le).trans
+    p.mk_polyOfBits_address
+
+/-- Encoding the decoded point in the modulus basis gives the fixed-width address. -/
+theorem fieldBits_decodePoint (p : BinaryEvaluationInput) :
+    let g := polyOfBits (p.modulusTail ++ [true])
+    BinaryField.fieldBits (BinaryField.modulusBasis p.modulusTail)
+      (decodeBinaryEvaluationPoint g p.width p.tape : AdjoinRoot g) = p.address := by
+  dsimp only
+  rw [← p.fieldOfBits_address]
+  exact BinaryField.fieldBits_fieldOfBits_of_length _ p.length_address
+
 /-- Read the input and quotient symbols at the field address selected by the tape prefix.
 The first call uses `wordChannel` and the second uses `quotientChannel`. Each reply is
 read up to the degree of the supplied monic modulus. -/
@@ -178,25 +195,6 @@ theorem isOraclePPTOn_productCheck {Op : Type} [DecidableEq Op] [Finite Op]
     fun_prop
   exact (isOraclePPTOn_readSymbols wordChannel quotientChannel).map_with hcompare
 
-private theorem bits_eq_of_residue_eq {l a b : List Bool}
-    (ha : a.length = l.length) (hb : b.length = l.length)
-    (h : AdjoinRoot.mk (polyOfBits (l ++ [true])) (polyOfBits a) =
-      AdjoinRoot.mk (polyOfBits (l ++ [true])) (polyOfBits b)) : a = b := by
-  let g := polyOfBits (l ++ [true])
-  have hg : g ≠ 0 := polyOfBits_ne_zero_of_mem (by simp)
-  have hdegree : g.degree = (l.length : WithBot ℕ) := by
-    rw [degree_eq_natDegree hg, natDegree_polyOfBits_append_true]
-  have hpoly : polyOfBits a = polyOfBits b := by
-    apply sub_eq_zero.mp (eq_zero_of_dvd_of_degree_lt (AdjoinRoot.mk_eq_mk.mp h) ?_)
-    rw [hdegree]
-    exact (degree_sub_le _ _).trans_lt (max_lt (ha ▸ degree_polyOfBits_lt a)
-      (hb ▸ degree_polyOfBits_lt b))
-  apply List.ext_getElem (ha.trans hb.symm)
-  intro i hi hj
-  have he := congrArg (fun f : (ZMod 2)[X] => f.coeff i) hpoly
-  simpa only [coeff_polyOfBits, List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj,
-    BitString.bitEquiv.symm.injective.eq_iff] using he
-
 /-- With fixed replies, the encoded check tests the nodal-product equation in the quotient
 by the supplied monic modulus. For an irreducible modulus this is the field equation of the
 vanishing-code verifier. The roots must be distinct in the quotient, and the request address
@@ -264,7 +262,12 @@ theorem run_productCheck {Op : Type} (wordChannel quotientChannel : Op)
   apply Bool.eq_iff_iff.mpr
   simp only [beq_iff_eq, decide_eq_true_eq]
   rw [hnodal, ← hresidue quot, ← hprod, ← hresidue word]
-  exact ⟨congrArg value, bits_eq_of_residue_eq (length_modBits _ _) hlen⟩
+  have hword : (p.residue word).length = n := length_modBits _ _
+  simpa only [product, value, Function.comp_apply, g,
+    BinaryField.fieldOfBits_modulusBasis_of_length_le _ _ hword.le,
+    BinaryField.fieldOfBits_modulusBasis_of_length_le _ _ hlen.le] using
+    (BinaryField.fieldOfBits_eq_iff_of_length (BinaryField.modulusBasis p.modulusTail)
+      hword hlen).symm
 
 end BinaryEvaluationInput
 

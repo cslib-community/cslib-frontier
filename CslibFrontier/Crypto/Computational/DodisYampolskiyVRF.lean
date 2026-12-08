@@ -47,10 +47,11 @@ Given `P : Params q G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, 
   `P.target ≠ 0`, and `GT \ {0}` when `Fintype.card GT = q`) under uniform valid `x` or uniform
   valid `s` (`map_eval_validInputs`, `map_eval_validSecrets`).
 * **Companion modules:** The asymmetric `q`-DBDHI assumption (`PairingGroupFamily.QDBDHI`) is
-  defined in `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI`, shifted polynomial
-  exponent arithmetic (`shiftedLinearPoly`, `evalPowers₀`) lives in
-  `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly`, and the word-level
-  algorithms (`dyWordKeyGen`, `dyWordEvalWithProof`, `dyWordVerify`) together with the security
+  defined in `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI`, shifted linear
+  polynomial arithmetic (`shiftedLinearPoly`) lives in
+  `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly` (using
+  `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`), and the word-level algorithms
+  (`dyWordKeyGen`, `dyWordEvalWithProof`, `dyWordVerify`) together with the security
   reduction without post-challenge oracle queries
   (`PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure`) are
   formalized in `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security`.

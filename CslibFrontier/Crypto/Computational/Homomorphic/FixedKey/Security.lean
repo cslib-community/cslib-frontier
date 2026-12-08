@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Basic
 public import CslibFrontier.Crypto.Encoding
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Security from a single self-encrypted key
@@ -112,37 +113,16 @@ theorem advantage_keyGen_le {E : Scheme} (adversary : Encryption.Adversary) (n w
           publicKeyGame E adversary true n))
         (ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt false n >>=
           publicKeyGame E adversary true n)) := by
-  let gF := ProbComp.eval (Encryption.game (keyGen E) (encrypt E) adversary false n)
-  let gT := ProbComp.eval (Encryption.game (keyGen E) (encrypt E) adversary true n)
-  let zF := ProbComp.eval
-    (Encryption.circularPublicKey E.keyGen E.encrypt false n >>= publicKeyGame E adversary false n)
-  let zT := ProbComp.eval
-    (Encryption.circularPublicKey E.keyGen E.encrypt false n >>= publicKeyGame E adversary true n)
-  have hL : Game.advantage gF zF =
-      Game.advantage
-        (ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n >>=
-          publicKeyGame E adversary false n))
-        zF := by
-    rw [show gF = ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n >>=
-      publicKeyGame E adversary false n) from eval_game_keyGen E adversary false n]
-  have hM : Game.advantage zF zT =
-      Encryption.advantage (Encryption.game E.keyGen E.encrypt (zeroAdversary E adversary)) n := by
-    simp only [zF, zT, ← eval_zeroAdversary E adversary _ n width hwidth, Encryption.advantage]
-  have hR : Game.advantage zT gT =
-      Game.advantage
-        (ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n >>=
-          publicKeyGame E adversary true n))
-        zT := by
-    rw [show gT = ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n >>=
-      publicKeyGame E adversary true n) from eval_game_keyGen E adversary true n,
-      Game.advantage_comm]
-  calc
-    Encryption.advantage (Encryption.game (keyGen E) (encrypt E) adversary) n
-      = Game.advantage gF gT := rfl
-    _ ≤ Game.advantage gF zT + Game.advantage zT gT := Game.advantage_triangle gF zT gT
-    _ ≤ (Game.advantage gF zF + Game.advantage zF zT) + Game.advantage zT gT :=
-        add_le_add (Game.advantage_triangle gF zF zT) le_rfl
-    _ = _ := by rw [hL, hM, hR]
+  unfold Encryption.advantage
+  rw [eval_game_keyGen, eval_game_keyGen,
+    eval_zeroAdversary E adversary false n width hwidth,
+    eval_zeroAdversary E adversary true n width hwidth]
+  game_trans [
+      ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt false n >>=
+        publicKeyGame E adversary false n),
+      ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt false n >>=
+        publicKeyGame E adversary true n)]
+    using [le_rfl, le_rfl, le_rfl]
 
 /-- Self-encrypted evaluation keys preserve adaptive IND-CPA under ordinary base IND-CPA and
 the separate joint circular premise. Fixed supported secret length is semantic; the reduction

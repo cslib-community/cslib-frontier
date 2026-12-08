@@ -56,8 +56,10 @@ the enumeration `Cslib.BitString.enumList` (`Cslib.BitString.enumList_eq_ofFn`).
 ## Main results
 
 * `Cslib.Crypto.KabanetsCai.isOraclePPTOn_queryTable`,
-  `Cslib.Crypto.KabanetsCai.interpret_queryTable`: asking for a table is strict oracle PPT, and
-  against a deterministic oracle returns the first reply bits.
+  `Cslib.Crypto.KabanetsCai.isQueryBounded_queryTable`,
+  `Cslib.Crypto.KabanetsCai.interpret_queryTable`: asking for a table is strict oracle PPT, makes
+  at most `words.length` external queries, and against a deterministic oracle returns the first
+  reply bits.
 * `Cslib.Crypto.KabanetsCai.map_tableQueries`: the first reply bits form the truth table of the
   restriction.
 * `Cslib.Crypto.KabanetsCai.exists_complexity_restriction_le`: restrictions of a polynomial-time
@@ -113,6 +115,27 @@ theorem isOraclePPTOn_queryTable : IsOraclePPTOn (encList encBits) encBits query
       simp only [queryTableStep, List.isEmpty_cons, Bool.false_eq_true, ite_false] at hnext
       obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       enc_len [List.tail_cons]
+
+/-- `queryTable words` makes at most `words.length` external oracle queries on every run. -/
+theorem isQueryBounded_queryTable (words : List (List Bool)) :
+    (queryTable words).IsQueryBounded words.length := by
+  have hstep : ∀ s, (queryTableStep s).IsQueryBounded 1 := fun s => by
+    unfold queryTableStep
+    split_ifs
+    · exact (OracleComp.IsCostBounded.pure s 0).mono (Nat.zero_le 1)
+    · rw [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff,
+        OracleComp.isCostBounded_map_iff]
+      exact ProbOracleComp.IsQueryBounded.query _
+  have hiter : ∀ k s, ProbOracleComp.IsQueryBounded (OracleComp.iterate k queryTableStep s) k := by
+    intro k
+    induction k with
+    | zero => intro s; exact .pure s 0
+    | succ k ih =>
+      intro s
+      rw [OracleComp.iterate_succ]
+      exact (ih s).bind fun s' => hstep s'
+  rw [queryTable, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+  exact hiter words.length (words, [])
 
 /-- Against a deterministic oracle, `queryTable` returns the first bits of the replies. -/
 theorem interpret_queryTable {m : Type → Type*} [Monad m] [LawfulMonad m]
