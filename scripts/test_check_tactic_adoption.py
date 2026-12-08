@@ -1749,13 +1749,27 @@ class RuleTests(unittest.TestCase):
                     ["enc-len-bypass"],
                 )
 
+        # Deduplicate multiple matches on the same physical line (`WorkTranscript/Control.lean:178`).
+        same_line_two = (
+            "theorem t : True := by\n"
+            "  exact ⟨by simp only [length_encProd]; omega, by simp only [length_delimit]; omega⟩\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Crypto/A.lean", HEADER + same_line_two),
+            ["enc-len-bypass"],
+        )
+
         # Negative controls: plain `simp` (not `simp only`/`rw`), non-`enc_len` `List.length_reverse`,
-        # intervening tactic before `omega`, mismatched indentation, closure/Tactic exemptions.
+        # intervening tactic before `omega`, mismatched indentation, sibling bullet / `all_goals`
+        # bullet (`LocalLookup.lean:191-192`), closure/Tactic exemptions.
         for clean in (
             "theorem t : True := by\n  simp [length_encProd]; omega\n",
             "theorem t : True := by\n  simp only [encBits_apply, List.length_reverse]; omega\n",
             "theorem t : True := by\n  simp only [length_encProd]\n  ring_nf\n  omega\n",
             "theorem t : True := by\n  · simp only [length_encProd]\n  omega\n",
+            "theorem t : True := by\n  · simp only [length_encProd]\n  · omega\n",
+            "theorem t : True := by\n  all_goals\n    simp only [length_delimit] at hlen ⊢\n  · omega\n",
+            "theorem t : True := by\n    simp only [length_encProd]\n  · omega\n",
         ):
             with self.subTest(clean=clean.splitlines()[1]):
                 self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + clean), [])
@@ -1787,7 +1801,8 @@ class RuleTests(unittest.TestCase):
         )
         self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + rw_at), ["supp-cases-bypass"])
 
-        # Case B: >= 2 forward `.mp`/`.1` inversions within 10 lines in the same proof scope.
+        # Case B: >= 2 forward `.mp`/`.1` inversions within 10 lines in the same proof scope
+        # (including nested parentheses in arguments).
         chain_mp = (
             "theorem t : True := by\n"
             "  obtain ⟨a, ha, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h1\n"
@@ -1796,8 +1811,33 @@ class RuleTests(unittest.TestCase):
         )
         self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + chain_mp), ["supp-cases-bypass"])
 
+        nested_paren_mp = (
+            "theorem t : True := by\n"
+            "  obtain ⟨a, ha, rfl⟩ := (PMF.mem_support_bind_iff (f x) g y).mp h1\n"
+            "  obtain ⟨rfl⟩ := (PMF.mem_support_pure_iff (a := b) (a' := a)).mp ha\n"
+            "  trivial\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Crypto/A.lean", HEADER + nested_paren_mp), ["supp-cases-bypass"]
+        )
+
+        # 3 matches on one line inside a nested `have ... := by` must still clear on dedent so
+        # an unrelated `.mp` in the outer scope does NOT emit a second false finding.
+        three_on_one_then_dedent = (
+            "theorem t : True := by\n"
+            "  have hinner : True := by\n"
+            "    have _ := (OracleComp.mem_supportWith_map_iff.mp h1, OracleComp.mem_supportWith_map_iff.mp h2, OracleComp.mem_supportWith_map_iff.mp h3)\n"
+            "    trivial\n"
+            "  obtain ⟨a, ha, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp houter\n"
+            "  trivial\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Crypto/A.lean", HEADER + three_on_one_then_dedent),
+            ["supp-cases-bypass"],
+        )
+
         # Negative controls:
-        # 1. `.mpr` with `z.1` inside parentheses must NOT match `.mp`/`.1` (`OfWordRAM.lean:1946`).
+        # 1. `.mpr` with `z.1` or parenthesized `(g z).1` inside parentheses must NOT match `.mp`/`.1`.
         # 2. Multi-target `at *`, `at h ⊢`, `at h1 h2` are not single-hypothesis `supp_cases h`.
         # 3. Single `supp_norm` lemma in `simp only` or single `.mp` per lambda/branch (`Converse.lean`).
         for clean in (
@@ -1805,6 +1845,12 @@ class RuleTests(unittest.TestCase):
                 "theorem t : True := by\n"
                 "  have h1 := (PMF.mem_support_map_iff Prod.fst _ z.1).mpr ⟨z, hz, rfl⟩\n"
                 "  have h2 := (PMF.mem_support_map_iff Prod.snd _ z.1).mpr ⟨z, hz, rfl⟩\n"
+                "  trivial\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  have h1 := (PMF.mem_support_map_iff Prod.fst _ (g z).1).mpr ⟨z, hz, rfl⟩\n"
+                "  have h2 := (PMF.mem_support_map_iff Prod.snd _ (g z).1).mpr ⟨z, hz, rfl⟩\n"
                 "  trivial\n"
             ),
             (
@@ -1883,18 +1929,21 @@ class RuleTests(unittest.TestCase):
             ["wram-omega-bypass", "wram-omega-bypass", "wram-omega-bypass"],
         )
 
-        # 3. >= 2 non-stdlib definitions unfolded in a `WordRAM/` file immediately before `omega`.
+        # 3. >= 2 non-stdlib definitions unfolded in a `WordRAM/` file immediately before `omega`
+        #    (including `<;> omega`).
         multi_unfold = (
             "theorem t1 : True := by\n  unfold baseA baseB at *; omega\n"
             "theorem t2 : True := by\n  dsimp only [off1, off2]\n  omega\n"
+            "theorem t3 : True := by\n  unfold baseA baseB <;> omega\n"
         )
         self.assertEqual(
             rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + multi_unfold),
-            ["wram-omega-bypass", "wram-omega-bypass"],
+            ["wram-omega-bypass", "wram-omega-bypass", "wram-omega-bypass"],
         )
 
-        # Negative controls: `try dsimp only [Fits]`, intervening tactic before `omega`, single def
-        # with `at hj` (must not count `at`/`hj`), stdlib lemma paired with 1 def (`Nat.sub_zero`),
+        # Negative controls: `try dsimp only [Fits]`, intervening tactic before `omega`, sibling
+        # bullet `· omega`, braced `{ unfold Fits }; omega`, attribute erasure `[-wram_arith]`,
+        # single def with `at hj`, stdlib lemma paired with 1 def (`Nat.sub_zero`),
         # `simp only [local_wa, Nat.log_one_right]; omega` (`BinaryHeap/Memory.lean:616`), and
         # multi-def unfold in a non-WordRAM file without `@[wram_arith]`.
         for clean_path, clean in (
@@ -1905,6 +1954,23 @@ class RuleTests(unittest.TestCase):
             (
                 "CslibFrontier/Algorithms/WordRAM/A.lean",
                 "theorem t : True := by\n  unfold Fits; wram_simp; omega\n",
+            ),
+            (
+                "CslibFrontier/Algorithms/WordRAM/A.lean",
+                "theorem t : True := by\n  · unfold Fits\n  · omega\n",
+            ),
+            (
+                "CslibFrontier/Algorithms/WordRAM/A.lean",
+                "theorem t : True := by\n  all_goals\n    unfold Fits\n  · omega\n",
+            ),
+            (
+                "CslibFrontier/Algorithms/WordRAM/A.lean",
+                "theorem t : True := by\n  { unfold Fits }; omega\n",
+            ),
+            (
+                "CslibFrontier/DataStructure/Heap.lean",
+                "attribute [-wram_arith] space\n"
+                "theorem t : True := by\n  unfold space; omega\n",
             ),
             (
                 "CslibFrontier/Algorithms/WordRAM/A.lean",
@@ -2282,6 +2348,7 @@ class GitAndCLITests(unittest.TestCase):
                 "EncLen.lean": "CslibFrontier.Internal.EncHelper",
                 "SuppCases.lean": "CslibFrontier.Internal.SuppHelper",
                 "WramOmega.lean": "CslibFrontier.Internal.WramHelper",
+                "Fits.lean": "CslibFrontier.Internal.FitsHelper",
                 "RealizePPT.lean": "CslibFrontier.Internal.PptHelper",
             }
             for fname, dep_mod in tactic_stubs.items():
@@ -2307,6 +2374,12 @@ class GitAndCLITests(unittest.TestCase):
                     "@[wram_arith] def b (n : Nat) : Nat := n\n"
                     "theorem t : True := by\n"
                     "  unfold b; omega\n"
+                ),
+                "FitsHelper.lean": (
+                    "-- WordRAM helper inside Fits closure (not WramOmega closure)\n"
+                    "def _wramTag := WordRAM\n"
+                    "theorem t : True := by\n"
+                    "  unfold Fits; omega\n"
                 ),
                 "PptHelper.lean": (
                     "theorem t : IsOraclePPTOn e1 e2 f := by\n"
@@ -2336,10 +2409,14 @@ class GitAndCLITests(unittest.TestCase):
                     "update-simp-bypass",
                     "enc-len-bypass",
                     "supp-cases-bypass",
-                    "wram-omega-bypass",
                     "realize-ppt-bypass",
                 ):
                     self.assertNotIn(rule, out)
+                # WramHelper is exempted from `wram-omega-bypass`, while FitsHelper (inside Fits
+                # closure only) still gets `wram-omega-bypass` recommending `wram_omega` without `fits`.
+                self.assertNotIn("WramHelper.lean", out)
+                self.assertIn("FitsHelper.lean", out)
+                self.assertNotIn("consider `fits`", out)
 
     def test_incomplete_coverage_on_unparsed_hunks_and_masks_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

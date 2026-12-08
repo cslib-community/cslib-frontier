@@ -175,15 +175,23 @@ _POLYTIME_IMPORT_RE = re.compile(
     r"CslibFrontier\.Tactic\.(?:PolyTime|PPT|RealizePPT)\b",
     re.M,
 )
-_POLYTIME_TACTIC_CALL_RE = re.compile(
+_TACTIC_CALL_PREFIX = (
     r"(?:(?:^[ \t]*(?:·[ \t]*)*"
     r"|^[ \t]*(?:·[ \t]*)*(?:\||case\b|next\b)[^\n]*=>[ \t]*"
     r"|(?<![A-Za-z0-9_'.])by[ \t]+|;[ \t]*|<;>[ \t]*|\{[ \t]*|\[[ \t]*"
     r"|(?<![A-Za-z0-9_'.])first(?:\s*\|[^\n|]*)*\s*\|[ \t]*))"
     r"(?:(?:try|all_goals|any_goals|repeat|focus)[ \t]+)*"
-    r"(?:polytime|ppt|realize_ppt)(?![A-Za-z0-9_']|[ \t]*(?::|=>))",
-    re.M,
 )
+
+
+def _tactic_call_re(names_pattern: str) -> re.Pattern[str]:
+    return re.compile(
+        rf"{_TACTIC_CALL_PREFIX}(?:{names_pattern})(?![A-Za-z0-9_']|[ \t]*(?::|=>))",
+        re.M,
+    )
+
+
+_POLYTIME_TACTIC_CALL_RE = _tactic_call_re(r"polytime|ppt|realize_ppt")
 
 _EXACT_MOD_CAST_RE = re.compile(r"(?<![A-Za-z0-9_'])exact_mod_cast(?![A-Za-z0-9_'])")
 _PUSH_CAST_RE = re.compile(r"(?<![A-Za-z0-9_'])push_cast(?![A-Za-z0-9_'])")
@@ -493,7 +501,7 @@ _SAME_LINE_OMEGA_AT_RE = re.compile(
 )
 _SAME_LINE_OMEGA_RE = re.compile(r"^\s*(?:;|<;>)\s*(?:·\s*)?omega(?![A-Za-z0-9_'])")
 _END_OF_SIMP_LINE_AT_RE = re.compile(r"^(?:\s+at\b[^;<]*)?\s*$")
-_STANDALONE_OMEGA_RE = re.compile(r"^\s*(?:·\s*)?omega(?![A-Za-z0-9_'])\s*$")
+_STANDALONE_OMEGA_RE = re.compile(r"^\s*omega(?![A-Za-z0-9_'])\s*$")
 
 # Rule 15: supp-cases-bypass
 _SUPP_LEMMA_RE = re.compile(
@@ -507,26 +515,26 @@ _SUPP_IFF_NAME = (
     r"(?:(?:PMF|Probability\.PMF)\.mem_support_(?:bind|map|pure|ite|dite)_iff|"
     r"(?:OracleComp\.)?mem_supportWith_(?:bind|freeMBind|map|freeMMap|ite)_iff)"
 )
-_SUPP_MP_RE = re.compile(
-    rf"(?:\b{_SUPP_IFF_NAME}\.(?:mp|1)(?![A-Za-z0-9_'])"
-    rf"|\(\s*{_SUPP_IFF_NAME}\b[^)\n]*\)\.(?:mp|1)(?![A-Za-z0-9_']))"
-)
+_SUPP_MP_DIRECT_RE = re.compile(rf"\b{_SUPP_IFF_NAME}\.(?:mp|1)(?![A-Za-z0-9_'])")
+_SUPP_MP_PAREN_OPEN_RE = re.compile(rf"\(\s*{_SUPP_IFF_NAME}(?=\s|\))")
+_SUPP_MP_DOT_SUFFIX_RE = re.compile(r"\.(?:mp|1)(?![A-Za-z0-9_'])")
 _AT_SINGLE_HYP_RE = re.compile(
     r"^\s+at\s+([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)(?:\s*$|\s*(?:;|<;>|\)|,|\]|⟩))"
 )
 
 # Rule 16: wram-omega-bypass
 _WRAM_ARITH_ATTR_DECL_RE = re.compile(
-    r"@\[[^\]]*\bwram_arith\b[^\]]*\](?:\s*@\[[^\]]*\])*\s+"
+    r"@\[[^\]]*(?<![A-Za-z0-9_-])wram_arith(?![A-Za-z0-9_'])[^\]]*\](?:\s*@\[[^\]]*\])*\s+"
     r"(?:(?:public|private|protected|noncomputable|local|scoped)\s+)*"
     r"(?:abbrev|def)\s+([A-Za-z_α-ωΑ-Ω][\w'.α-ωΑ-Ω]*)"
 )
 _WRAM_ARITH_ATTR_CMD_RE = re.compile(
-    r"^[ \t]*(?:local\s+)?attribute\s+\[[^\]]*\bwram_arith\b[^\]]*\]([^\n]+)",
+    r"^[ \t]*(?:local\s+)?attribute\s+\[[^\]]*(?<![A-Za-z0-9_-])wram_arith(?![A-Za-z0-9_'])"
+    r"[^\]]*\]([^\n]+)",
     re.M,
 )
 _WRAM_UNFOLD_CMD_RE = re.compile(
-    r"(?<![A-Za-z0-9_'])(?:(unfold)\s+([^\n;\]\)]+)|(dsimp\s+only|simp\s+only)\s*\[)"
+    r"(?<![A-Za-z0-9_'])(?:(unfold)\s+([^\n;<\]\)\}]+)|(dsimp\s+only|simp\s+only)\s*\[)"
 )
 _WRAM_FITS_TOK_RE = re.compile(
     r"(?<![A-Za-z0-9_'.])(?:(?:Cslib\.)?(?:WordRAM\.)?Fits)(?![A-Za-z0-9_'])"
@@ -547,15 +555,7 @@ _REALIZE_PPT_IMPORT_RE = re.compile(
     r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?CslibFrontier\.Tactic\.RealizePPT\b",
     re.M,
 )
-_REALIZE_PPT_TACTIC_CALL_RE = re.compile(
-    r"(?:(?:^[ \t]*(?:·[ \t]*)*"
-    r"|^[ \t]*(?:·[ \t]*)*(?:\||case\b|next\b)[^\n]*=>[ \t]*"
-    r"|(?<![A-Za-z0-9_'.])by[ \t]+|;[ \t]*|<;>[ \t]*|\{[ \t]*|\[[ \t]*"
-    r"|(?<![A-Za-z0-9_'.])first(?:\s*\|[^\n|]*)*\s*\|[ \t]*))"
-    r"(?:(?:try|all_goals|any_goals|repeat|focus)[ \t]+)*"
-    r"realize_ppt(?![A-Za-z0-9_']|[ \t]*(?::|=>))",
-    re.M,
-)
+_REALIZE_PPT_TACTIC_CALL_RE = _tactic_call_re(r"realize_ppt")
 _PPT_QUAL_RE = re.compile(
     r"\b(?:IsPPTOn|IsOraclePPTOn)\.(?:bind_with|map_with|preprocess|query_take|query_take_with|"
     r"cond|ite|optionElim|sumElim|sumElimSnd|isOraclePPTOn)(?![A-Za-z0-9_'])"
@@ -1124,6 +1124,30 @@ def _immediately_followed_by_omega(
         ):
             return body_first_line + nxt
     return None
+
+
+def _count_supp_mp_inversions(line: str) -> int:
+    """Count forward `.mp`/`.1` support-membership inversions on `line` with balanced parens."""
+    count = len(_SUPP_MP_DIRECT_RE.findall(line))
+    n = len(line)
+    for m in _SUPP_MP_PAREN_OPEN_RE.finditer(line):
+        depth = 0
+        i = m.start()
+        while i < n:
+            ch = line[i]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    i += 1
+                    break
+            i += 1
+        else:
+            continue
+        if _SUPP_MP_DOT_SUFFIX_RE.match(line, i):
+            count += 1
+    return count
 
 
 def _local_wram_arith_names(syntax: str) -> frozenset[str]:
@@ -2471,6 +2495,7 @@ def scan_file(
 
                     # 14. enc-len-bypass
                     if check_enc_len and "omega" in tb_body:
+                        seen_enc: set[int] = set()
                         for em in _SIMP_ONLY_OR_RW_RE.finditer(tb_body):
                             close_idx = _matching_bracket(tb_body, em.end() - 1)
                             if close_idx is None:
@@ -2488,6 +2513,8 @@ def scan_file(
                             nl_pos = after.find("\n")
                             after_line = after if nl_pos < 0 else after[:nl_pos]
                             s_ln = _line_of(starts, body_abs + em.start())
+                            if s_ln in seen_enc:
+                                continue
                             e_ln = _line_of(starts, body_abs + close_idx)
                             om_ln = _immediately_followed_by_omega(
                                 body_lines, body_first_line, s_ln, e_ln, after_line, allow_at=True
@@ -2503,6 +2530,7 @@ def scan_file(
                                         "`CslibFrontier.Tactic.EncLen`."
                                     ),
                                 ))
+                                seen_enc.add(s_ln)
 
                     # 15. supp-cases-bypass
                     if check_supp_cases and (
@@ -2551,14 +2579,16 @@ def scan_file(
                             ):
                                 branch_mps = []
                                 branch_mp_indent = None
-                            mp_matches = list(_SUPP_MP_RE.finditer(ln_txt))
-                            if not mp_matches:
+                            mp_count = _count_supp_mp_inversions(ln_txt)
+                            if not mp_count:
                                 continue
                             cur_pi = _proof_indent_of(ln_txt)
                             if branch_mp_indent is not None and cur_pi != branch_mp_indent:
                                 branch_mps = []
-                            branch_mp_indent = cur_pi
-                            for _ in mp_matches:
+                                branch_mp_indent = None
+                            for _ in range(mp_count):
+                                if branch_mp_indent is None:
+                                    branch_mp_indent = cur_pi
                                 branch_mps = [ln for ln in branch_mps if ln_no - ln <= 10]
                                 branch_mps.append(ln_no)
                                 if (
