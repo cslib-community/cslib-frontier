@@ -143,8 +143,7 @@ theorem clock_le_dhKEMCoinBudget (keyLen : ℕ → ℕ) (c deg n : ℕ) (d : F.D
       F.dhKEMCoinBudget keyLen c deg n d := by
   apply Nat.mul_le_mul_left c
   apply Nat.pow_le_pow_left
-  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-  omega
+  enc_len
 
 /-- Fixed-coin typed KEM adversary obtained by replaying `machine` on the encoded challenge word
 and routing its queries through `routeToTypedQuery`. -/

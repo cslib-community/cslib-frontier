@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedAffineRepCode
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedApply
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Ring
@@ -234,9 +234,6 @@ theorem Stored.of_eq_below_of_codeOK {L : Layout} {P : PackedState} {mem mem' : 
 
 /-! ### Deleting an equation -/
 
-private theorem ne_of_fourteen_le {i j : Fin 32} (hi : 14 ≤ i.val) (hj : j.val < 14) : i ≠ j :=
-  fun h => by subst h; omega
-
 namespace Reg
 
 /-- Scratch register `1` of the step programs (a register of the callee bank), usually an
@@ -296,24 +293,18 @@ private theorem exec_deArgs {w N W s : ℕ} (z : Data 32) (hW : z.regs Reg.argA 
       z'.regs Reg.argC = (if s = N then 0 else (W.testBit N).toNat) ∧
       ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argB → i ≠ Reg.argC → i ≠ Reg.tmp₂ →
         z'.regs i = z.regs i := by
-  have hNw : Fits w (N + 2) := (fits_self w).of_le hw
-  have h1 : Fits w 1 := hNw.of_le (by omega)
-  have h2 : Fits w 2 := hNw.of_le (by omega)
-  have hs2 : Fits w (s + 2) := hNw.of_le (by omega)
-  obtain ⟨hsr, hbit, hbt⟩ := bitRead (i := N) hfW h1
+  have hNw : Fits w (N + 2) := by fits
+  obtain ⟨hsr, hbit, hbt⟩ := bitRead (i := N) hfW (by fits)
   refine WP.exists_execWithin ?_
   unfold deArgs
   by_cases hsN' : s = N
   · subst hsN'
-    wram_exec [hW, hN, hs, hsr, hbit, hbt, h1]
-    refine ⟨rfl, by wram_simp, by wram_simp, fun i hi h₁ h₂ h₃ => ?_⟩
-    fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
-      exact absurd rfl h₂ | exact absurd rfl h₃ | wram_simp
-  · wram_exec [hW, hN, hs, hsr, hbit, hbt, h1, h2, hs2, hsN']
-    refine ⟨rfl, by first | (wram_simp; done) | (wram_simp; simp [hsN']),
-      by first | (wram_simp; done) | (wram_simp; simp [hsN']), fun i hi h₁ h₂ h₃ => ?_⟩
-    fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
-      exact absurd rfl h₂ | exact absurd rfl h₃ | wram_simp
+    wram_exec * [hW, hN, hs, hbit]
+    exact ⟨rfl, by wram_simp, by wram_simp, fun i hi h₁ h₂ h₃ => by
+      have := not_mem_lowRegs hi; wram_simp⟩
+  · wram_exec * [hW, hN, hs, hbit, hsN']
+    exact ⟨rfl, by wram_simp [hsN'], by wram_simp [hsN'], fun i hi h₁ h₂ h₃ => by
+      have := not_mem_lowRegs hi; wram_simp⟩
 
 /-- **`pDeleteEqn` on the memory image.** With the base address `L.base`, the name bound `L.N`, the
 number `L.E` of equation words and an equation name `e < L.E` in `Reg.base`, `Reg.argN`, `Reg.numE`
@@ -338,7 +329,7 @@ theorem exec_pDeleteEqnCode {w e : ℕ} {L : Layout} {P : PackedState} (x : Data
   obtain ⟨W, hWdef⟩ : ∃ W, P.eqnRows.getD e 0 = W := ⟨_, rfl⟩
   have hfW : Fits w W := hWdef ▸ hP.fits_eqn hw e heE
   have hfaux : Fits w P.aux := Fits.mono hP.aux_lt (by omega)
-  have hN1 : Fits w (N + 1) := haddr.of_le (by omega)
+  have hN1 : Fits w (N + 1) := by fits
   have hrow : x.mem (b + (N + N + N) + 5 + e) = W := by
     rw [show b + (N + N + N) + 5 + e = b + 5 + 3 * N + e by omega, ← hWdef]
     exact hI.eqnRow (by rw [hP.eqnRows_length]; exact heE)
@@ -349,8 +340,7 @@ theorem exec_pDeleteEqnCode {w e : ℕ} {L : Layout} {P : PackedState} (x : Data
     with x₁ ⟨m₁, r₁, s₁⟩
   have hkeep (i : Fin 32) (hi : 14 ≤ i.val) (hA : i ≠ Reg.argA) (hD : i ≠ Reg.argD)
       (hlen : i ≠ Reg.passLen) : x₁.regs i = x.regs i := by
-    have : i ≠ dA := ne_of_fourteen_le hi (by decide)
-    have : i ≠ dB := ne_of_fourteen_le hi (by decide)
+    have := not_mem_lowRegs hi
     regs_frame
   rcases hv : (List.range N).find? (fun i => W.testBit i && P.aux.testBit i) with _ | v
   · wram_exec * [s₁, hv, Option.getD_none]
@@ -435,7 +425,7 @@ theorem exec_deleteConstraintCode {w K : ℕ} {L : Layout} {P : PackedState} (x 
     obtain ⟨hla, hln⟩ := rowLit_lt hrow
     wram_exec * [deleteConstraintCode, hKN]
     wram_call (exec_rowLitCode (N := N) (J := K))
-        [show Fits w (b + 5 + 3 * N) from haddr.of_le (by omega), hI, hP.gateRows_length, hrow]
+        [show Fits w (b + 5 + 3 * N) by fits, hI, hP.gateRows_length, hrow]
       with x₁ ⟨m₁, b₁, c₁, r₁⟩
     wram_call (exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩) (J := K))
       [hla, hln, haddr, hI, hP] with y ⟨Iy, ry, my⟩
@@ -531,8 +521,7 @@ theorem exec_moveAffineStepCode {w J : ℕ} {L : Layout} {P : PackedState} (x : 
     [haddr, hI, hP.eqnRows_length, hP.fits_eqn hw] with x₁ ⟨m₁, s₁, r₁⟩
   wram_exec *
   wram_call (exec_moveAffineCode (L := ⟨b, N, E, n⟩) (J := J) (e := pFreshEqn N E P))
-      [show Fits w (Layout.phiAddr ⟨b, N, E, n⟩ 0) from
-        haddr.of_le (by dsimp only [Layout.phiAddr]; omega),
+      [show Fits w (Layout.phiAddr ⟨b, N, E, n⟩ 0) by dsimp only [Layout.phiAddr]; fits,
         hI, hP.gateRows_length, hP.rowLt_getD J, Fits.mono (w' := w) hP.gates_lt (by omega),
         Fits.mono (w' := w) hP.aux_lt (by omega)]
     with y ⟨Iy, ry, my⟩
@@ -615,12 +604,12 @@ private theorem exec_udAux {w b j A : ℕ} (z : Data 32) (hb : z.regs Reg.base =
     (hj : z.regs Reg.argQ = j) (hA : z.mem (b + 1) = A) (hfA : Fits w A) (hf1 : Fits w (b + 1)) :
     ∃ z', ExecWithin w udAux z z' 5 ∧ z'.mem = z.mem ∧ z'.regs dA = (A.testBit j).toNat ∧
       z'.regs dB = 1 ∧ ∀ i : Fin 32, 14 ≤ i.val → z'.regs i = z.regs i := by
-  have h1 : Fits w 1 := hf1.of_le (by omega)
-  obtain ⟨hsr, hbit, hbt⟩ := bitRead (i := j) hfA h1
+  obtain ⟨hsr, hbit, hbt⟩ := bitRead (i := j) hfA (by fits)
   refine WP.exists_execWithin ?_
-  wram_exec [udAux, hb, hj, hA, hfA, hsr, hbit, hbt, h1, hf1]
-  exact ⟨rfl, by wram_simp, by wram_simp, fun i hi => by
-    fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+  wram_exec * [udAux, hb, hj, hA, hbit]
+  refine ⟨rfl, by wram_simp, by wram_simp, fun i hi => ?_⟩
+  have := not_mem_lowRegs hi
+  wram_simp
 
 private theorem exec_udBit {w x m : ℕ} (z : Data 32) (hm : z.regs Reg.tmp₂ = m)
     (hx : z.regs Reg.passVar = x) (hfm : Fits w m) (h1 : Fits w 1) :
@@ -628,9 +617,10 @@ private theorem exec_udBit {w x m : ℕ} (z : Data 32) (hm : z.regs Reg.tmp₂ =
       z'.regs dB = 1 ∧ ∀ i : Fin 32, 14 ≤ i.val → z'.regs i = z.regs i := by
   obtain ⟨hsr, hbit, hbt⟩ := bitRead (i := x) hfm h1
   refine WP.exists_execWithin ?_
-  wram_exec [udBit, hm, hx, hsr, hbit, hbt, h1]
-  exact ⟨rfl, by wram_simp, by wram_simp, fun i hi => by
-    fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
+  wram_exec * [udBit, hm, hx, hbit]
+  refine ⟨rfl, by wram_simp, by wram_simp, fun i hi => ?_⟩
+  have := not_mem_lowRegs hi
+  wram_simp
 
 /-- With the parameter `x < N` in `Reg.passVar`, the auxiliary variable `Q < N` in `Reg.argQ`, `N`
 in `Reg.argN`, and the constant and the mask `rep.2 < 2 ^ N` of `rep` in `Reg.tmp₁` and `Reg.tmp₂`,
@@ -648,18 +638,10 @@ theorem exec_swapWordCode {w N x Q : ℕ} {rep : Bool × ℕ} (z : Data 32)
   have hW : 2 ^ (N + 1) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
   have hN1 : 2 ^ N < 2 ^ (N + 1) := Nat.pow_lt_pow_right (by decide) (by omega)
   have hfN : Fits w (2 ^ N) := hN1.trans_le hW
-  have h1 : Fits w 1 := hfN.of_le Nat.one_le_two_pow
-  have h0 : Fits w 0 := fits_zero w
   have hx2 : (2 : ℕ) ^ x < 2 ^ N := Nat.pow_lt_pow_right (by decide) hxN
   have hQ2 : (2 : ℕ) ^ Q < 2 ^ N := Nat.pow_lt_pow_right (by decide) hQN
-  have hfx : Fits w (2 ^ x) := hx2.trans hfN
-  have hfQ : Fits w (2 ^ Q) := hQ2.trans hfN
-  have hfm : Fits w m := hmN.trans hfN
-  have hfa : Fits w (m &&& 2 ^ x) := hfm.of_le Nat.and_le_left
   have hcl : m ^^^ (m &&& 2 ^ x) < 2 ^ N := clearBit_lt hmN
-  have hfcl : Fits w (m ^^^ (m &&& 2 ^ x)) := hcl.trans hfN
   have hxq : m ^^^ (m &&& 2 ^ x) ^^^ 2 ^ Q < 2 ^ N := Nat.xor_lt_two_pow hcl hQ2
-  have hfxq : Fits w (m ^^^ (m &&& 2 ^ x) ^^^ 2 ^ Q) := hxq.trans hfN
   have hor1 : Fits w ((m ^^^ (m &&& 2 ^ x) ^^^ 2 ^ Q) ||| 2 ^ N) :=
     (Nat.or_lt_two_pow (hxq.trans hN1) hN1).trans_le hW
   have hor0 : (m ^^^ (m &&& 2 ^ x) ^^^ 2 ^ Q) ||| 0 = m ^^^ (m &&& 2 ^ x) ^^^ 2 ^ Q :=
@@ -673,20 +655,14 @@ theorem exec_swapWordCode {w N x Q : ℕ} {rep : Bool × ℕ} (z : Data 32)
       simp [swapWord, clearBit]
     rw [hsw]
     refine WP.exists_execWithin ?_
-    wram_exec [swapWordCode, hx, hQ, hN, hc, hm, h1, h0, hsx, hsQ, h0N, hfx, hfQ, hfa, hfcl, hfxq,
-        hor0,
-      Bool.toNat_false]
-    exact ⟨rfl, by wram_simp, fun i hi h₁ => by
-      fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ | wram_simp⟩
+    wram_exec * [swapWordCode, hx, hQ, hN, hc, hm, hsx, hsQ, h0N, hor0, Bool.toNat_false]
+    exact ⟨rfl, by wram_simp, fun i hi h₁ => by have := not_mem_lowRegs hi; wram_simp⟩
   · have hsw : swapWord N x Q (true, m) = (m ^^^ (m &&& 2 ^ x) ^^^ 2 ^ Q) ||| 2 ^ N := by
       simp [swapWord, clearBit]
     rw [hsw]
     refine WP.exists_execWithin ?_
-    wram_exec [swapWordCode, hx, hQ, hN, hc, hm, h1, hsx, hsQ, hsN, hfx, hfQ, hfa, hfcl, hfxq, hfN,
-        hor1,
-      Bool.toNat_true]
-    exact ⟨rfl, by wram_simp, fun i hi h₁ => by
-      fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ | wram_simp⟩
+    wram_exec * [swapWordCode, hx, hQ, hN, hc, hm, hsx, hsQ, hsN, Bool.toNat_true]
+    exact ⟨rfl, by wram_simp, fun i hi h₁ => by have := not_mem_lowRegs hi; wram_simp⟩
 
 /-- **The step `.deleteUnitParam x e` on the memory image.** With the base address `L.base`, the
 name bound `L.N`, the numbers `L.E` and `L.n` of equation words and parameter rows, a parameter
@@ -719,49 +695,43 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
   have hpar : Fits w P.params := Fits.mono hP.params_lt (by omega)
   have hfaux : Fits w P.aux := Fits.mono hP.aux_lt (by omega)
   have heq := hP.fits_eqn hw
-  have hfN : Fits w (N + 1) := haddr.of_le (by omega)
-  have hf1 : Fits w (b + 1) := haddr.of_le (by omega)
   have htime : N * (findAffineRepTime N E + 15 + 2) = N * findAffineRepTime N E + 17 * N := by
     ring
   have htime' : (N + 1) * (findAffineRepTime N E + 17) =
       N * findAffineRepTime N E + 17 * N + findAffineRepTime N E + 17 := by ring
-  -- the start of the search
-  obtain ⟨x₁, e₁, m₁, q₁, d₁, r₁⟩ : ∃ y, ExecWithin w udInit y₀ y 2 ∧ y.mem = y₀.mem ∧
-      y.regs Reg.argQ = 0 ∧ y.regs Reg.argD = N ∧
-      ∀ i : Fin 32, i ≠ Reg.argQ → i ≠ Reg.argD → y.regs i = y₀.regs i := by
-    have h0 : Fits w 0 := fits_zero w
-    refine WP.exists_execWithin ?_
-    wram_exec [udInit, hN, h0]
-    exact ⟨rfl, by wram_simp, by wram_simp, by regs_frame⟩
   -- the image of `P` stays while no cell outside the scratch window changes
   have hIfr (z : Data 32) (hz : ∀ c, (c < b + 5 + 3 * N + E + n + 2 * N ∨
       b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ c) → z.mem c = y₀.mem c) :
       Stored ⟨b, N, E, n⟩ P z.mem :=
     hI.of_eq_below_of_codeOK hP hk fun c hc =>
       hz c (.inl (by dsimp only [Layout.top] at hc; omega))
-  -- the search
-  let Inv (j : ℕ) (z : Data 32) : Prop :=
-    z.regs Reg.argD = ((List.range j).find? p).getD N ∧
+  let Inv (z : Data 32) : Prop :=
+    z.regs Reg.argQ ≤ N ∧ z.regs Reg.argD = ((List.range (z.regs Reg.argQ)).find? p).getD N ∧
       (∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argQ → i ≠ Reg.argD → i ≠ Reg.argC → i ≠ Reg.tmp₁ →
         i ≠ Reg.tmp₂ → z.regs i = y₀.regs i) ∧
       ∀ c, (c < b + 5 + 3 * N + E + n + 2 * N ∨
         b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ c) → z.mem c = y₀.mem c
-  have hbody (z : Data 32) (hz : Inv (z.regs Reg.argQ) z) (hlt : z.regs Reg.argQ < N) :
-      ∃ z', ExecWithin w udBody z z' (findAffineRepTime N E + 15) ∧
-        Inv (z.regs Reg.argQ + 1) z' ∧ z'.regs Reg.argQ = z.regs Reg.argQ + 1 := by
-    obtain ⟨hF, hr, hm⟩ := hz
-    generalize hj : z.regs Reg.argQ = j at hF hlt ⊢
-    have hIz : Stored ⟨b, N, E, n⟩ P z.mem := hIfr z hm
+  refine WP.exists_execWithin ?_
+  wram_exec * [pUnitDeleteCode, udInit, hN]
+  refine WP.loop_invariant (T := findAffineRepTime N E + 15) Inv (fun z => N - z.regs Reg.argQ)
+    ⟨by wram_simp [Nat.zero_le], by wram_simp; rfl,
+      fun i hi hQ hD _ _ _ => by wram_simp, fun _ _ => rfl⟩ ?_ ?_
+  · intro v mem ⟨hle, hF, hr, hm⟩ hlt
+    set z := Data.havoc udBody ((y₀.set Reg.argQ 0).set Reg.argD N) v mem
     have kN : z.regs Reg.argN = N := by regs_frame
-    -- the test, while there is no hit
-    obtain ⟨z₁, f₁, m₁', D₁, r₁'⟩ : ∃ z₁, ExecWithin w
-        (.branch (.eq Reg.argD Reg.argN) udTest keepCode) z z₁ (findAffineRepTime N E + 13) ∧
+    have hQlt : z.regs Reg.argQ < N := by
+      rw [Cond.holds_lt, kN] at hlt
+      exact hlt
+    set j := z.regs Reg.argQ with hj
+    have hIz : Stored ⟨b, N, E, n⟩ P z.mem := hIfr z hm
+    have hbr : ∃ z₁, ExecWithin w (.branch (.eq Reg.argD Reg.argN) udTest keepCode)
+        z z₁ (findAffineRepTime N E + 13) ∧
         (∀ c, (c < b + 5 + 3 * N + E + n + 2 * N ∨
           b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ c) → z₁.mem c = z.mem c) ∧
         z₁.regs Reg.argD = ((List.range (j + 1)).find? p).getD N ∧
         ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argD → i ≠ Reg.argC → i ≠ Reg.tmp₁ →
           i ≠ Reg.tmp₂ → z₁.regs i = z.regs i := by
-      rw [List.find?_range_succ_getD p hlt]
+      rw [List.find?_range_succ_getD p hQlt]
       refine WP.exists_execWithin ?_
       by_cases hFN : ((List.range j).find? p).getD N = N
       · wram_exec * [hF, kN, hFN, udTest]
@@ -770,18 +740,18 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
         by_cases ha : P.aux.testBit j = true
         · wram_exec * [a₂, b₂, ha, Bool.toNat_true]
           wram_call (exec_findAffineRepCode (b := b) (N := N) (E := E) (n := n) (a := j) (P := P))
-              [show Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1) from
-                haddr.of_le (by dsimp only [Layout.top]; omega),
-                hIz, hP.gateRows_length.le, hP.eqnRows_length, hP.phiRows_length.le, hk, hpar, heq]
+              [htop ▸ haddr, hIz, hP.gateRows_length.le, hP.eqnRows_length, hP.phiRows_length.le,
+                hk, hpar, heq]
             with z₃ ⟨_, hm₃, _, r₃, _, m₃⟩
           dsimp only [Layout.top] at m₃
           wram_call (exec_udBit (x := x) (m := (pFindAffineRep N E j P).2))
-              [Fits.mono (w' := w) (pFindAffineRep_snd_lt N E j P) (by omega),
-                show Fits w 1 from hfN.of_le (by omega)]
+              [Fits.mono (w' := w) (pFindAffineRep_snd_lt N E j P) (by omega)]
             with z₄ ⟨m₄, a₄, b₄, r₄⟩
           by_cases hbit : (pFindAffineRep N E j P).2.testBit x = true
           · wram_exec * [a₄, b₄, hbit]
-            exact ⟨by mem_frame, by simp [Data.set, p, ha, hbit, hFN], by regs_frame⟩
+            exact ⟨by mem_frame,
+              by wram_simp [show z₄.regs Reg.argQ = j by regs_frame]; simp [p, ha, hbit, hFN, z, j],
+              by regs_frame⟩
           · wram_exec * [a₄, b₄, hbit]
             wram_call (exec_keepCode (w := w) _)
             have hkeep : z₄.regs Reg.argD = ((List.range j).find? p).getD N := by regs_frame
@@ -792,65 +762,58 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
       · wram_exec * [hF, kN, hFN]
         wram_call (exec_keepCode (w := w) _)
         exact ⟨by omega, by simp, by simp [hFN, hF], by simp⟩
-    -- Increment the search cursor and carry the two frames through the test.
-    have hq : z₁.regs Reg.argQ = j := by regs_frame
-    refine WP.exists_execWithin ?_
     unfold udBody
-    refine WP.seq (WP.of_execWithin f₁ ?_)
+    wram_call hbr with z₁ ⟨m₁', D₁, r₁'⟩
+    have hq : z₁.regs Reg.argQ = j := by regs_frame
     wram_exec * [hq]
-    refine ⟨⟨by regs_frame, fun i hi hQ hD hC ht₁ ht₂ => ?_, by mem_frame⟩,
-      by wram_simp⟩
-    have : i ≠ dB := ne_of_fourteen_le hi (by decide)
+    refine ⟨⟨by wram_simp; omega, by wram_simp [D₁], fun i hi hQ hD hC ht₁ ht₂ => ?_,
+      by mem_frame⟩, by wram_simp; omega⟩
+    have := not_mem_lowRegs hi
     regs_frame
-  obtain ⟨x₂, e₂, ⟨D₂, k₂, m₂⟩, -⟩ := ExecWithin.loop_count (index := Reg.argQ)
-    (limit := Reg.argN) (body := udBody) Inv
-    (fun z hz => by obtain ⟨_, hr, _⟩ := hz; regs_frame) hbody (by rw [q₁]; omega)
-    ⟨by rw [q₁, d₁]; rfl, fun i _ h₁ h₂ _ _ _ => r₁ i h₁ h₂, fun c _ => by rw [m₁]⟩
-  have hI₂ : Stored ⟨b, N, E, n⟩ P x₂.mem := hIfr x₂ m₂
-  have kN₂ : x₂.regs Reg.argN = N := by regs_frame
-  refine WP.exists_execWithin ?_
-  unfold pUnitDeleteCode
-  refine WP.seq (WP.of_execWithin e₁ (WP.seq (WP.of_execWithin e₂ ?_)))
-  rw [q₁, Nat.sub_zero]
-  rcases hfind : (List.range N).find? p with _ | Q
-  · have hD : x₂.regs Reg.argD = N := by rw [D₂, hfind, Option.getD_none]
-    wram_exec * [hD, kN₂]
-    wram_call (exec_keepCode (w := w) _)
-    refine ⟨by dsimp only [pUnitDeleteTime]; omega, ?_, by regs_frame, ?_⟩
-    · dsimp only [p] at hfind
+  · intro v mem ⟨hle, D₂, k₂, m₂⟩ hstop
+    set x₂ := Data.havoc udBody ((y₀.set Reg.argQ 0).set Reg.argD N) v mem
+    have kN₂ : x₂.regs Reg.argN = N := by regs_frame
+    have hQend : x₂.regs Reg.argQ = N := by
+      rw [Cond.holds_lt, kN₂] at hstop
+      omega
+    rw [hQend] at D₂
+    have hI₂ : Stored ⟨b, N, E, n⟩ P x₂.mem := hIfr x₂ m₂
+    rcases hfind : (List.range N).find? p with _ | Q
+    · have hD : x₂.regs Reg.argD = N := by rw [D₂, hfind, Option.getD_none]
+      wram_exec * [hD, kN₂]
+      wram_call (exec_keepCode (w := w) _)
+      refine ⟨by wram_simp [pUnitDeleteTime]; omega, ?_, by regs_frame,
+        fun c hc => m₂ c (by omega)⟩
+      dsimp only [p] at hfind
       simpa only [pApplyStep, pUnitDelete, hfind] using hI₂
-    · intro c hc
-      exact m₂ c (by omega)
-  · have hQN : Q < N := List.mem_range.1 (List.mem_of_find?_eq_some hfind)
-    have hD : x₂.regs Reg.argD = Q := by rw [D₂, hfind, Option.getD_some]
-    wram_exec * [hD, kN₂, hQN.ne]
-    wram_call (exec_findAffineRepCode (b := b) (N := N) (E := E) (n := n) (a := Q) (P := P))
-        [show Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1) from
-          haddr.of_le (by dsimp only [Layout.top]; omega),
-          hI₂, hP.gateRows_length.le, hP.eqnRows_length, hP.phiRows_length.le, hk, hpar, heq]
-      with y₁ ⟨hconst, hmask, -, r₁, I₁, f₁⟩
-    dsimp only [Layout.top] at f₁
-    have hmask_lt := pFindAffineRep_snd_lt N E Q P
-    wram_call (exec_swapWordCode (N := N) (x := x) (Q := Q) (rep := pFindAffineRep N E Q P))
-        [hmask_lt] with y₂ ⟨m₂', hword, r₂⟩
-    have hu := swapWord_lt (x := x) hmask_lt hQN
-    wram_call (exec_swapCode (L := ⟨b, N, E, n⟩) (x := x) (Q := Q))
-        [hu, show Fits w (Layout.phiAddr ⟨b, N, E, n⟩ n) from
-          haddr.of_le (by dsimp only [Layout.phiAddr]; omega),
-          I₁, hP.gateRows_length, hP.eqnRows_length, hP.phiRows_length, hpar, hfaux, hP.phiRow_lt]
-      with y₃ ⟨I₃, r₃, f₃⟩
-    dsimp only [Layout.phiAddr, Nat.add_zero] at f₃
-    wram_exec *
-    have hPs := hP.swap hxN hQN hu
-    wram_call (exec_dropEqnCode (L := ⟨b, N, E, n⟩) (e := e) (v := x))
-        [hPs.gateRows_length.le, show Fits w (Layout.phiAddr ⟨b, N, E, n⟩ 0) from
-          haddr.of_le (by dsimp only [Layout.phiAddr]; omega),
-          show Fits w (2 ^ x) from Nat.pow_lt_pow_right (by decide) (by omega),
-          Fits.mono (w' := w) hPs.aux_lt (by omega), I₃]
-      with y ⟨Iy, ry, fy⟩
-    dsimp only [Layout.phiAddr, Nat.add_zero] at fy
-    refine ⟨by dsimp only [pUnitDeleteTime]; omega, ?_, by regs_frame, by mem_frame⟩
-    dsimp only [p] at hfind
-    simpa only [pApplyStep, pUnitDelete, hfind] using Iy
+    · have hQN : Q < N := List.mem_range.1 (List.mem_of_find?_eq_some hfind)
+      have hD : x₂.regs Reg.argD = Q := by rw [D₂, hfind, Option.getD_some]
+      wram_exec * [hD, kN₂, hQN.ne]
+      wram_call (exec_findAffineRepCode (b := b) (N := N) (E := E) (n := n) (a := Q) (P := P))
+          [htop ▸ haddr, hI₂, hP.gateRows_length.le, hP.eqnRows_length, hP.phiRows_length.le,
+            hk, hpar, heq]
+        with y₁ ⟨hconst, hmask, -, r₁, I₁, f₁⟩
+      dsimp only [Layout.top] at f₁
+      have hmask_lt := pFindAffineRep_snd_lt N E Q P
+      wram_call (exec_swapWordCode (N := N) (x := x) (Q := Q) (rep := pFindAffineRep N E Q P))
+          [hmask_lt] with y₂ ⟨m₂', hword, r₂⟩
+      have hu := swapWord_lt (x := x) hmask_lt hQN
+      wram_call (exec_swapCode (L := ⟨b, N, E, n⟩) (x := x) (Q := Q))
+          [hu, show Fits w (Layout.phiAddr ⟨b, N, E, n⟩ n) by dsimp only [Layout.phiAddr]; fits,
+            I₁, hP.gateRows_length, hP.eqnRows_length, hP.phiRows_length, hpar, hfaux, hP.phiRow_lt]
+        with y₃ ⟨I₃, r₃, f₃⟩
+      dsimp only [Layout.phiAddr, Nat.add_zero] at f₃
+      wram_exec *
+      have hPs := hP.swap hxN hQN hu
+      wram_call (exec_dropEqnCode (L := ⟨b, N, E, n⟩) (e := e) (v := x))
+          [hPs.gateRows_length.le,
+            show Fits w (Layout.phiAddr ⟨b, N, E, n⟩ 0) by dsimp only [Layout.phiAddr]; fits,
+            show Fits w (2 ^ x) from Nat.pow_lt_pow_right (by decide) (by omega),
+            Fits.mono (w' := w) hPs.aux_lt (by omega), I₃]
+        with y ⟨Iy, ry, fy⟩
+      dsimp only [Layout.phiAddr, Nat.add_zero] at fy
+      refine ⟨by wram_simp [pUnitDeleteTime]; omega, ?_, by regs_frame, by mem_frame⟩
+      dsimp only [p] at hfind
+      simpa only [pApplyStep, pUnitDelete, hfind] using Iy
 
 end Cslib.Algorithms.WordRAM.Refuter4n

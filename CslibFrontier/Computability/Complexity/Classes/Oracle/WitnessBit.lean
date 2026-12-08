@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.PH.Kannan
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.SuccPow
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 
@@ -77,16 +78,10 @@ open Classical in
 asking the oracle, and read the bit of the variable. -/
 theorem computableInPolyTimeWithOracle_witnessBit :
     ComputableInPolyTimeWithOracle (encCNF '' SAT) witnessBit (encProd encCNF encNat) encBool := by
-  have hsearch := (computableInPolyTimeWithOracle_search (encCNF '' SAT)).preprocess
-    (ComputableInPolyTime.fst encCNF encNat)
-  have hread : ComputableInPolyTime
-      (fun q : (CNF ℕ × ℕ) × List Bool => assignment q.1.1 q.2 q.1.2)
-      (encProd (encProd encCNF encNat) encBits) encBool :=
-    computableInPolyTime_assignment.comp
-      (((ComputableInPolyTime.fst (encProd encCNF encNat) encBits).fst').prod
-        (ComputableInPolyTime.snd (encProd encCNF encNat) encBits) |>.prod
-        ((ComputableInPolyTime.fst (encProd encCNF encNat) encBits).snd'))
-  exact hsearch.map_with (g := fun p w => assignment p.1 w p.2) hread
+  have _ := computableInPolyTime_assignment
+  exact ((computableInPolyTimeWithOracle_search (encCNF '' SAT)).preprocess
+    (ComputableInPolyTime.fst encCNF encNat)).map_with
+      (g := fun p w => assignment p.1 w p.2) (by polytime)
 
 end SAT
 

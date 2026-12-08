@@ -60,11 +60,8 @@ theorem length_move_pending_to_table (table : List (List Bool × List Bool))
       (4 * c.length + 1) := by
   unfold insertTableIfAbsent
   split_ifs
-  · simp only [encAETable, encSilentOption_none, encSilentOption_some, encBits_apply,
-      length_delimit, List.length_nil, List.length_cons]; omega
-  · simp only [encAETable, encSilentOption_none, encSilentOption_some, encBits_apply, encList_cons,
-      List.length_append, length_delimit, length_encProd, List.length_nil, List.length_cons]
-    omega
+  · enc_len [encAETable]
+  · enc_len [encAETable]
 
 /-- Decoded `.send m` payload length on `aePartyPort` is at most the raw request length. -/
 theorem length_aePartyPort_send (req m : List Bool)
@@ -552,8 +549,7 @@ theorem aeProtocol_isPPT (E : SymmetricCipher) :
           WordInterface.protocol, WordInterface.sum, WordInterface.net, StateT.run]; rfl
     normalize := WordCodec.computable_normalize_ofDecoder realAEStateDecoder
     growth := fun _ req => 4 * req.length + 12
-    growth_poly := PolyBounded.of_forall_le 16 1 fun pair => by
-      simp only [length_encProd, encBits_apply, pow_one]; omega
+    growth_poly := PolyBounded.of_forall_le 16 1 fun pair => by enc_len [pow_one]
     preserve := aeProtocol_preserve E }⟩
 
 end Cslib.Crypto.Protocols.UC

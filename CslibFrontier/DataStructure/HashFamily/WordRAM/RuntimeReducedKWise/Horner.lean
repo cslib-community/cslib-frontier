@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.QueryPaid
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -884,10 +885,9 @@ theorem realizes_innerClmulStepProg (ops : HornerOps)
     have hpowc := haux.2.1; have hfit4 := B.hfit4)
   all_goals first
     | exact haux.2.2.1 | exact haux.2.2.2.2.1
-    | exact hfit4.of_le (by omega)
-    | exact haux.2.2.2.2.2.1 | exact haux.2.2.2.2.2.2.1 | exact haux.2.2.2.2.2.2.2.1
-    | exact haux.2.2.2.2.2.2.2.2.1 | exact haux.2.2.2.2.2.2.2.2.2.1
-    | exact haux.2.2.2.2.2.2.2.2.2.2
+    | fits
+    | exact haux.2.2.2.2.2.1 | exact haux.2.2.2.2.2.2.2.1
+    | exact haux.2.2.2.2.2.2.2.2.1 | exact haux.2.2.2.2.2.2.2.2.2.2
 
 /-- Parameterized `RealizesBounded .exact` certificate for `innerClmulStepProg`. -/
 theorem realizesBounded_innerClmulStepProg (ops : HornerOps)
@@ -914,10 +914,9 @@ theorem realizesBounded_innerClmulStepProg (ops : HornerOps)
     have hpowc := haux.2.1; have hfit4 := B.hfit4)
   all_goals first
     | exact haux.2.2.1 | exact haux.2.2.2.2.1
-    | exact hfit4.of_le (by omega)
-    | exact haux.2.2.2.2.2.1 | exact haux.2.2.2.2.2.2.1 | exact haux.2.2.2.2.2.2.2.1
-    | exact haux.2.2.2.2.2.2.2.2.1 | exact haux.2.2.2.2.2.2.2.2.2.1
-    | exact haux.2.2.2.2.2.2.2.2.2.2
+    | fits
+    | exact haux.2.2.2.2.2.1 | exact haux.2.2.2.2.2.2.2.1
+    | exact haux.2.2.2.2.2.2.2.2.1 | exact haux.2.2.2.2.2.2.2.2.2.2
 
 private theorem sharedOuterStep_aux {ops : HornerOps} {w tStep : ℕ} {S : Set ℕ}
     {env : HornerEnv} (C : HornerContract ops w tStep S env)
@@ -971,7 +970,7 @@ theorem realizes_outerClmulStepProg (ops : HornerOps)
     dsimp only at *
     have haux := sharedOuterStep_aux C B hs hi hacc hprod)
   all_goals first
-    | exact haux.1 | exact B.hfit4.of_le (by omega)
+    | exact haux.1 | fits [B.hfit4]
     | exact iterationSafe_imp haux.2 (fun _ => rfl) (fun _ _ hs => hs)
 
 /-- Parameterized `RealizesBounded .exact` certificate for `outerClmulStepProg`. -/
@@ -1002,7 +1001,7 @@ theorem realizesBounded_outerClmulStepProg (ops : HornerOps)
     dsimp only at *
     have haux := sharedOuterStep_aux C B hs hi hacc hprod)
   all_goals first
-    | exact haux.1 | exact B.hfit4.of_le (by omega)
+    | exact haux.1 | fits [B.hfit4]
     | exact iterationSafe_imp haux.2 (fun _ => rfl) (fun _ _ hs => hs)
 
 private theorem sharedReduceAdd_low_aux {ops : HornerOps} {w tStep : ℕ} {S : Set ℕ}
@@ -1113,8 +1112,8 @@ theorem realizes_reduceAddStepProg (ops : HornerOps)
     have hhi := sharedReduceAdd_high_aux C B hs hcoeff hm hprod
     have hfit4 := B.hfit4)
   all_goals first
-    | exact hhi.1 | exact hhi.2.1 | exact hfit4.of_le (by omega)
-    | exact hhi.2.2.1 | exact hhi.2.2.2.1 | exact hhi.2.2.2.2.1 | exact hhi.2.2.2.2.2
+    | exact hhi.1 | exact hhi.2.1 | fits
+    | exact hhi.2.2.1 | exact hhi.2.2.2.2.1
     | (have hm_low : m < env.L0 := by assumption
        exact (sharedReduceAdd_low_aux C B hs hcoeff hm_low hprod).1)
     | (have hm_low : m < env.L0 := by assumption
@@ -1152,8 +1151,8 @@ theorem realizesBounded_reduceAddStepProg (ops : HornerOps)
     have hhi := sharedReduceAdd_high_aux C B hs hcoeff hm hprod
     have hfit4 := B.hfit4)
   all_goals first
-    | exact hhi.1 | exact hhi.2.1 | exact hfit4.of_le (by omega)
-    | exact hhi.2.2.1 | exact hhi.2.2.2.1 | exact hhi.2.2.2.2.1 | exact hhi.2.2.2.2.2
+    | exact hhi.1 | exact hhi.2.1 | fits
+    | exact hhi.2.2.1 | exact hhi.2.2.2.2.1
     | (have hm_low : m < env.L0 := by assumption
        exact (sharedReduceAdd_low_aux C B hs hcoeff hm_low hprod).1)
     | (have hm_low : m < env.L0 := by assumption
@@ -1550,11 +1549,11 @@ private theorem rwkReadClmul_ft {w w₀ b b' k hashBase scratchBase rVal u v : �
   refine hR.call_eq (c₂ := 0) (Set.empty_subset _) ?_
   refine Memory.FramedTriple.pure ⟨?_, rfl⟩
   have hidx_u : ((u <<< rChunk w₀ b b') + v) >>> rChunk w₀ b b' = u := by
-    rw [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq, mul_comm u,
-      Nat.mul_add_div (Nat.two_pow_pos _), Nat.div_eq_of_lt hv, Nat.add_zero]
+    rw [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
+    stride_omega
   have hidx_v : ((u <<< rChunk w₀ b b') + v) &&& (2 ^ rChunk w₀ b b' - 1) = v := by
-    rw [Nat.and_two_pow_sub_one_eq_mod, Nat.shiftLeft_eq, Nat.add_comm,
-      Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hv]
+    rw [Nat.and_two_pow_sub_one_eq_mod, Nat.shiftLeft_eq]
+    stride_omega
   change getLimb (2 * rChunk w₀ b b')
     (t.mem (ReducedKWise.tabBase hashBase w₀ b b' k +
       (((u <<< rChunk w₀ b b') + v) >>> rPack w w₀ b b')))
@@ -1651,10 +1650,9 @@ private def rwkContract {w w₀ b b' k hashBase scratchBase rVal : ℕ}
     have h2L0 : 2 * rHalf w₀ b b' = rLimbs w₀ b b' := rfl
     dsimp only [rwkHornerEnv, hpL0_mk, hpK_mk] at hm ⊢
     have hmul_lt : 2 * rHalf w₀ b b' * coeffIdx.val + m < k * rLimbs w₀ b b' := by
-      calc rLimbs w₀ b b' * coeffIdx.val + m
-          < rLimbs w₀ b b' * coeffIdx.val + rLimbs w₀ b b' := Nat.add_lt_add_left hm _
-        _ = (coeffIdx.val + 1) * rLimbs w₀ b b' := by ring
-        _ ≤ k * rLimbs w₀ b b' := Nat.mul_le_mul_right _ coeffIdx.isLt
+      have hci : coeffIdx.val < k := by simpa only [rwkHornerEnv, hpK_mk] using coeffIdx.isLt
+      rw [h2L0, Nat.mul_comm _ coeffIdx.val]
+      stride_omega [show m < rLimbs w₀ b b' from hm]
     unfold rwkHornerOps rwkReadSeedLimb; dsimp only [rwkHornerEnv, hpL0_mk]
     have hR := Memory.FramedTriple.read (w := w) (S := ∅) (s := t)
       (a := hashBase + (1 + 2 * rHalf w₀ b b' * coeffIdx.val) + m)
@@ -1695,10 +1693,7 @@ private theorem rwkSafe_rs {w w₀ b b' k hashBase scratchBase rVal cIdx m : ℕ
   have h2L0 : 2 * rHalf w₀ b b' = rLimbs w₀ b b' := rfl
   dsimp only [rwkSrs, rwkHornerEnv, hpL0_mk, hpK_mk]
   have hmul_lt : 2 * rHalf w₀ b b' * cIdx + m < k * rLimbs w₀ b b' := by
-    calc rLimbs w₀ b b' * cIdx + m
-        < rLimbs w₀ b b' * cIdx + rLimbs w₀ b b' := Nat.add_lt_add_left hm _
-      _ = (cIdx + 1) * rLimbs w₀ b b' := by ring
-      _ ≤ k * rLimbs w₀ b b' := Nat.mul_le_mul_right _ hc
+    rw [h2L0, Nat.mul_comm _ cIdx]; stride_omega
   dsimp only [ReducedKWise.space, ReducedKWise.seedWords] at hfr_h
   exact ⟨by wram_omega, by wram_omega [hmul_lt]⟩
 

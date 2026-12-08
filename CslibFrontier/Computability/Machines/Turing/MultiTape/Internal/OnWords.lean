@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Ext
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Data.Fin.Tuple.Embedding
 import Mathlib.Tactic.FinCases
 
@@ -232,16 +233,8 @@ public theorem ComputableInO.exists_loadWorkWords {α : Type} {tapes : ℕ}
   let ports (i : Fin tapes) : Fin (k i + 1) ↪ Fin K := ⟨place i, by
       intro l r e
       dsimp only [place] at e
-      induction l using Fin.lastCases <;> induction r using Fin.lastCases
-      · rfl
-      · simp only [Fin.lastCases_last, Fin.lastCases_castSucc, Fin.ext_iff, Fin.val_castAdd,
-          Fin.val_natAdd, Fin.val_castLE] at e
-        omega
-      · simp only [Fin.lastCases_last, Fin.lastCases_castSucc, Fin.ext_iff, Fin.val_castAdd,
-          Fin.val_natAdd, Fin.val_castLE] at e
-        omega
-      · simpa only [Fin.lastCases_castSucc, Fin.ext_iff, Fin.val_natAdd, Fin.val_castLE,
-          Fin.val_castSucc, Nat.add_right_inj] using e⟩
+      induction l using Fin.lastCases <;> induction r using Fin.lastCases <;>
+        fin_index [Fin.lastCases_last, Fin.lastCases_castSucc]⟩
   let words (s : Finset (Fin tapes)) (a : α) : Fin K → List Bool :=
     Fin.append (fun i => if i ∈ s then word i a else []) (fun _ => [])
   have prep (s : Finset (Fin tapes)) : ∃ (C : ℕ) (S : Type) (_ : Finite S)
@@ -283,15 +276,10 @@ public theorem ComputableInO.exists_loadWorkWords {α : Type} {tapes : ℕ}
           by_cases h : j = i
           · subst j
             simp [words]
-          · have he : j.castAdd scratch ≠ i.castAdd scratch := fun e =>
-              h (Fin.ext (congrArg (fun z : Fin K => z.val) e))
+          · have he : j.castAdd scratch ≠ i.castAdd scratch := (Fin.castAdd_injective _ _).ne h
             simp [words, Function.update_of_ne he, Finset.mem_insert, h]
         | right j =>
-          have h : Fin.natAdd tapes j ≠ i.castAdd scratch := by
-            intro e
-            have := congrArg Fin.val e
-            simp only [Fin.val_natAdd, Fin.val_castAdd] at this
-            omega
+          have h : Fin.natAdd tapes j ≠ i.castAdd scratch := by fin_index
           simp [words, Function.update_of_ne h]
       have ho : (word i a).length ≤ c i * (B a + 1) := by simpa only [encBits_apply] using hsize i a
       have hd : D * (B a + 1) = 3 * (c i * (B a + 1)) + (K + 4) * (B a + 1) := by

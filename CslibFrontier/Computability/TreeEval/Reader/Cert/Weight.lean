@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import Mathlib.Data.Nat.Bitwise
 public import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # The weights of table entries within linear work space
@@ -115,24 +116,9 @@ private abbrev encHalf : ((ℕ × ℕ × ℕ) × List ℕ) × ℕ × ℕ ↪ Lis
 
 private theorem halfStep_inSpace :
     ComputableInSpace halfStep encHalf encHalf fun s => (encHalf s).length + 1 := by
-  have hl : (fun s => (encHalf s).length) ≼ fun s => (encHalf s).length + 1 :=
+  have : (fun s => (encHalf s).length) ≼ fun s => (encHalf s).length + 1 :=
     .of_le fun _ => by omega
-  have hpar := (fst (encProd encNat3 (encList encNat)) (encProd encNat encNat)).weaken hl
-  have hja := (snd (encProd encNat3 (encList encNat)) (encProd encNat encNat)).weaken hl
-  have hpko := fst' hpar
-  have hx := snd' hpar
-  have hp := fst' hpko
-  have hk := fst' (snd' hpko)
-  have ho := snd' (snd' hpko)
-  have hj := fst' hja
-  have ha := snd' hja
-  have hsucc := budget_comp_lin natSucc linear_succ hj
-  have hoj := budget_comp_lin natAdd linear_succ (budget_prod ho hj)
-  have hbit := budget_natTestBit hk hoj
-  have hxj := budget_getD hx hj
-  have hc := budget_comp_linear chi_inSpace (budget_prod (budget_prod hp hxj) hbit)
-  have hm := budget_comp_linear mulMod_inSpace (budget_prod hp (budget_prod ha hc))
-  exact budget_prod hpar (budget_prod hsucc hm)
+  space [halfStep, mulMod, chi, addMod, negMod]
 
 /-- The encoding of the arguments of half of a weight. -/
 private abbrev encHalfIn : ((ℕ × ℕ × ℕ) × List ℕ) × ℕ ↪ List Bool :=
@@ -143,14 +129,10 @@ private theorem half_inSpace :
     ComputableInSpace
       (fun h : ((ℕ × ℕ × ℕ) × List ℕ) × ℕ => (halfStep^[h.2] (h.1, 0, 1 % h.1.1.1)).2.2)
       encHalfIn encNat fun h => 256 * ((encHalfIn h).length + h.2 + 1) := by
-  have hl : (fun h => (encHalfIn h).length) ≼ fun h => 64 * ((encHalfIn h).length + h.2 + 1) :=
+  have : (fun h => (encHalfIn h).length) ≼ fun h => 64 * ((encHalfIn h).length + h.2 + 1) :=
     .of_le fun _ => by omega
-  have hpar := (fst (encProd encNat3 (encList encNat)) encNat).weaken hl
-  have hn := (snd (encProd encNat3 (encList encNat)) encNat).weaken hl
-  have hp := fst' (fst' hpar)
-  have hone := budget_comp_lin natMod (linear_mul _)
-    (budget_prod (budget_const (encB := encNat) 1) hp)
-  have hinit := budget_prod hpar (budget_prod (budget_const (encB := encNat) 0) hone)
+  have hinit : ComputableInSpace (fun h : ((ℕ × ℕ × ℕ) × List ℕ) × ℕ => (h.1, 0, 1 % h.1.1.1))
+      encHalfIn encHalf fun h => 64 * ((encHalfIn h).length + h.2 + 1) := by space
   have hlen (h : ((ℕ × ℕ × ℕ) × List ℕ) × ℕ) (j : ℕ) (hj : j ≤ h.2) :
       (encHalf (halfStep^[j] (h.1, 0, 1 % h.1.1.1))).length ≤
         4 * ((encHalfIn h).length + h.2 + 1) := by
@@ -159,10 +141,10 @@ private theorem half_inSpace :
     have h₂ : (encNat j).length ≤ n := (length_encNat_le_self j).trans hj
     rw [iterate_halfStep] at h₁ ⊢
     enc_len at h₁ h₂ ⊢
-  have h := iterate (n := fun h : ((ℕ × ℕ × ℕ) × List ℕ) × ℕ => h.2) hn hinit halfStep_inSpace
-    (Q := fun h => 4 * ((encHalfIn h).length + h.2 + 1) + 1)
+  have h := iterate (n := fun h : ((ℕ × ℕ × ℕ) × List ℕ) × ℕ => h.2) (by space) hinit
+    halfStep_inSpace (Q := fun h => 4 * ((encHalfIn h).length + h.2 + 1) + 1)
     (B := fun h => 4 * ((encHalfIn h).length + h.2 + 1))
-    (fun h j hj => by have := hlen h j hj; dsimp only; omega) (fun h j hj => hlen h j hj)
+    (fun h j hj => by have := hlen h j hj; omega) (fun h j hj => hlen h j hj)
   refine (snd' (snd' h)).mono_le fun h => ?_
   enc_len at *
 
@@ -175,25 +157,25 @@ theorem weight_inSpace :
     ComputableInSpace (fun w : (ℕ × ℕ × ℕ) × List ℕ × List ℕ =>
         weight w.1.1 w.1.2.1 w.1.2.2 w.2.1 w.2.2)
       encWeightIn encNat fun w => 64 * ((encWeightIn w).length + w.1.2.1 + 1) := by
-  have hl : (fun w => (encWeightIn w).length) ≼ fun w => 64 *
+  have : (fun w => (encWeightIn w).length) ≼ fun w => 64 *
       ((encWeightIn w).length + w.1.2.1 + 1) :=
     .of_le fun _ => by omega
   have hℓle : (fun w : (ℕ × ℕ × ℕ) × List ℕ × List ℕ => w.1.2.1) ≼
       fun w => 64 * ((encWeightIn w).length + w.1.2.1 + 1) := .of_le fun _ => by omega
-  have hpkl := (fst encNat3 (encProd (encList encNat) (encList encNat))).weaken hl
-  have hxy := (snd encNat3 (encProd (encList encNat) (encList encNat))).weaken hl
-  have hp := fst' hpkl
-  have hℓ := fst' (snd' hpkl)
-  have hk := snd' (snd' hpkl)
-  have hlo₀ := budget_prod (budget_prod (budget_prod hp
-    (budget_prod hk (budget_const (encB := encNat) 0))) (fst' hxy)) hℓ
-  have hhi₀ := budget_prod (budget_prod (budget_prod hp (budget_prod hk hℓ)) (snd' hxy)) hℓ
-  have hlo := budget_comp half_inSpace hlo₀
+  have hlo₀ : ComputableInSpace
+      (fun w : (ℕ × ℕ × ℕ) × List ℕ × List ℕ => (((w.1.1, w.1.2.2, 0), w.2.1), w.1.2.1))
+      encWeightIn encHalfIn fun w => 64 * ((encWeightIn w).length + w.1.2.1 + 1) := by space
+  have hhi₀ : ComputableInSpace
+      (fun w : (ℕ × ℕ × ℕ) × List ℕ × List ℕ => (((w.1.1, w.1.2.2, w.1.2.1), w.2.2), w.1.2.1))
+      encWeightIn encHalfIn fun w => 64 * ((encWeightIn w).length + w.1.2.1 + 1) := by space
+  have := budget_comp half_inSpace hlo₀
     (.const_mul 256 (((length_le hlo₀).add hℓle).add (.const 1 _)))
-  have hhi := budget_comp half_inSpace hhi₀
+  have := budget_comp half_inSpace hhi₀
     (.const_mul 256 (((length_le hhi₀).add hℓle).add (.const 1 _)))
-  exact (budget_comp_linear mulMod_inSpace (budget_prod hp (budget_prod hlo hhi))).of_enc_eq
-    fun w => by simp only [weight, iterate_halfStep, zero_add]
+  exact (by space [mulMod] : ComputableInSpace (fun w : (ℕ × ℕ × ℕ) × List ℕ × List ℕ =>
+      mulMod w.1.1 (halfStep^[w.1.2.1] (((w.1.1, w.1.2.2, 0), w.2.1), 0, 1 % w.1.1)).2.2
+        (halfStep^[w.1.2.1] (((w.1.1, w.1.2.2, w.1.2.1), w.2.2), 0, 1 % w.1.1)).2.2)
+      encWeightIn encNat _).of_enc_eq fun w => by simp only [weight, iterate_halfStep, zero_add]
 
 end Reader
 

@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Polynomial.Eval.Coeff
 import Mathlib.Algebra.Polynomial.Roots
@@ -113,11 +114,8 @@ private theorem le_natDegree_of_alt_sign {r : ℕ} {q : ℝ[X]} {pts : Fin (r + 
   have hex : ∀ i : Fin r, ∃ z ∈ Set.Ioo (pts i.castSucc) (pts i.succ), q.eval z = 0 :=
     fun i => exists_root_Ioo_of_mul_neg (hmono Fin.castSucc_lt_succ) (halt i)
   choose z hzIoo hzroot using hex
-  have hzmono : StrictMono z := fun i j hij => by
-    have hle_fin : i.succ ≤ j.castSucc := by
-      simp only [Fin.le_def, Fin.val_succ, Fin.val_castSucc]
-      omega
-    exact ((hzIoo i).2.trans_le (hmono.monotone hle_fin)).trans (hzIoo j).1
+  have hzmono : StrictMono z := fun i j hij =>
+    ((hzIoo i).2.trans_le (hmono.monotone (by fin_index))).trans (hzIoo j).1
   have hsub : univ.image z ⊆ q.roots.toFinset := fun x hx => by
     obtain ⟨i, -, rfl⟩ := mem_image.1 hx
     rw [Multiset.mem_toFinset, mem_roots hq0]

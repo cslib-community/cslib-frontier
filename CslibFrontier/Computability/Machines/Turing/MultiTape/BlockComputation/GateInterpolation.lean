@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.LinearSpace
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.QueryGateSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native interpolation with checked block-table calls
@@ -92,39 +92,21 @@ variable [Finite Q]
 @[expose] noncomputable def encState : State k Q ↪ List Bool :=
   QueryGate.encMachineState encContext (SupplierChunk.encState (k := k) (Q := Q))
 
+open scoped QueryGate Supplier in
 /-- Actual interpolation parameters initialize their caller state in native linear space. -/
 theorem initial_inSpace : ComputableInSpace (initial (k := k) (Q := Q))
     (QueryGate.encParams encContext) encState
       (fun a => (QueryGate.encParams encContext a).length) := by
-  have hid := budget_id (enc := QueryGate.encParams encContext) (.refl _)
-  have hcaller := QueryGate.encState_mk_budget encContext hid
-    (budget_const (encB := encNat) 0)
-    (budget_const (encB := encNat) 0)
-  exact (budget_comp_linear
-    (of_inO (ComputableInO.inl (QueryGate.encState encContext)
-      (encProd (QueryGate.encState encContext) (SupplierChunk.encState (k := k) (Q := Q)))))
-    hcaller).of_enc_eq fun _ => rfl
+  unfold encState QueryGate.encMachineState
+  space [initial, QueryGate.initial]
 
+open scoped QueryGate Supplier in
 /-- Preparing each table request uses native space linear in the actual caller storage. -/
 theorem start_inSpace (e : Q ≃ Fin s) :
     ComputableInSpace (start (k := k) e) (QueryGate.encState encContext)
       SupplierChunk.encState (fun a => (QueryGate.encState encContext a).length) := by
-  have hid := budget_id (enc := QueryGate.encState encContext) (.refl _)
-  have hpar := QueryGate.encState_params_budget encContext hid
-  have hctx := QueryGate.encParams_context_budget encContext hpar
-  have hN := encContext_inputLength_budget hctx
-  have hb := encContext_blockWidth_budget hctx
-  have hσ := encContext_schedule_budget hctx
-  have hi := encContext_interval_budget hctx
-  have hm := encContext_chunkWidth_budget hctx
-  have hchunk := encContext_chunk_budget hctx
-  have hstride := encContext_stride_budget hctx
-  have hlimit := QueryGate.encParams_limit_budget encContext hpar
-  have hcounter := QueryGate.encState_counter_budget encContext hid
-  exact (budget_comp_linear (SupplierChunk.prepare_inSpace (k := k) e)
-    (budget_prod (budget_prod hm hchunk)
-      (Supplier.encArgs_mk_budget hN hb hσ hi hlimit hcounter hstride))).of_enc_eq
-        fun _ => rfl
+  have := SupplierChunk.prepare_inSpace (k := k) e
+  space [start]
 
 /-- Native linear-space certificates for all five components of `machine`, charging supplier
 initialization, table steps and answer extraction. -/

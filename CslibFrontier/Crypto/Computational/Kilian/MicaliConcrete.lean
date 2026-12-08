@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete query-bounded ROM soundness and tradeoffs for Micali's CS proofs
@@ -100,13 +101,6 @@ Merkle digests and `m n` Fiat–Shamir repetitions. -/
     ∀ x rawProof, (x, rawProof) ∈ (P n).support →
       m n * d * (kilianDepth V x + 1) ≤ r.mtVerifier
 
-private theorem micaliErr_cast (σ m : ℕ → ℕ) (n : ℕ) (r : MicaliBudget) :
-    ((r.fsProver + 1 : ℕ) : ℝ≥0∞) * (1 / 2 : ℝ≥0∞) ^ m n +
-        ((r.mtProver + r.mtVerifier : ℕ) : ℝ≥0∞) *
-          (((3 * (r.mtProver + r.mtVerifier) + (r.fsProver + 1) : ℕ) : ℝ≥0∞) *
-            ((1 : ℝ≥0∞) / 2 ^ σ n)) = (micaliSoundnessErr σ m n r : ℝ≥0∞) := by
-  simp [micaliSoundnessErr, one_div, ENNReal.inv_pow]
-
 /-- Unregistered `Game.SuccWithin` packaging of `micaliSoundness_bound_of_prover_verifier` (the
 unsalted two-channel ROM soundness bound for structured Micali proofs). -/
 theorem succWithin_micaliSoundnessGame {α : Type} [DecidableEq α] (V : PCPVerifier α)
@@ -116,9 +110,8 @@ theorem succWithin_micaliSoundnessGame {α : Type} [DecidableEq α] (V : PCPVeri
     Game.SuccWithin (fun P n => micaliSoundnessGame V L (P n) (σ n) (m n))
       (WithinMicali V) (micaliSoundnessErr σ m) := by
   intro n r P ⟨hMT, hFS, hV⟩
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top
-    ((micaliSoundness_bound_of_prover_verifier V L (σ n) (m n) hsound hMT hFS hV).trans_eq
-      (micaliErr_cast σ m n r))).trans_eq (ENNReal.toNNReal_coe _)
+  ennreal_to_nnreal [Game.succProbability, micaliSoundnessErr, one_div, inv_pow] using
+    micaliSoundness_bound_of_prover_verifier V L (σ n) (m n) hsound hMT hFS hV
 
 /-- Unregistered `Game.SuccWithin` packaging of `micaliRawSoundness_bound` (the unsalted
 two-channel ROM soundness bound for bounded-prefix raw Micali proofs). -/
@@ -130,9 +123,8 @@ theorem succWithin_micaliRawSoundnessGame {α : Type} [DecidableEq α] (V : PCPV
     Game.SuccWithin (fun P n => micaliRawSoundnessGame V L (P n) (σ n) (m n))
       (WithinMicaliRaw V m d) (micaliSoundnessErr σ m) := by
   intro n r P ⟨hMT, hFS, hdepth⟩
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top
-    ((micaliRawSoundness_bound V L (σ n) (m n) d hsound hq hMT hFS hdepth).trans_eq
-      (micaliErr_cast σ m n r))).trans_eq (ENNReal.toNNReal_coe _)
+  ennreal_to_nnreal [Game.succProbability, micaliSoundnessErr, one_div, inv_pow] using
+    micaliRawSoundness_bound V L (σ n) (m n) d hsound hq hMT hFS hdepth
 
 /-! ### Concrete `(m, σ)` calibration -/
 

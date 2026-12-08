@@ -1625,8 +1625,7 @@ private theorem wordShareOracle_output_bound [FinEnum Party] {F : WordSchemeFami
         simp only [encShareDecryptInput]
         enc_len
       have hpow := Nat.mul_le_mul_left c (Nat.pow_le_pow_left hsize d)
-      simp only [encOption_some, List.length_cons, encBits_apply] at hbound ⊢
-      omega
+      enc_len [encOption_some, -length_encProd] at hbound ⊢
 
 private def consistencyExplProgram [FinEnum Party] (F : WordSchemeFamily Party)
     (adversary : WordRobustnessAdversary Party) (caller : RobustnessCaller Party) :

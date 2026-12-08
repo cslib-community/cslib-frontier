@@ -42,6 +42,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
@@ -956,17 +957,8 @@ theorem romUnextractedTokenWordGame_succProbability_le_negligible_add_of_soundne
               hUnext.trans (add_le_add (add_le_add le_rfl hbindLe) le_rfl)
           · rw [(PMF.apply_eq_zero_iff _ _).mpr hckMem, zero_mul, zero_mul]
       _ = _ := by simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  have hle' :
-      (romUnextractedTokenWordGame d sdLen comLen rowLen chalLen expand chalToIdx checkRel
-          S H A n).eval true ≤
-        ((S.eufCmaGame (sampledTargetForger sigBound H F) n).eval true +
-          (collisionGame H (fun _ _ => true) (targetCollisionFinder S H F) n).eval true) +
-          ((comSlack n + ((Q_FS n + m n : ℕ) : ℝ≥0) * ε_rel n : ℝ≥0) : ENNReal) := by
-    simpa only [hksEq, ENNReal.coe_add, add_assoc] using hle
-  have hnn := succProbability_le_add_of_ennreal
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) hle'
-  rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] at hnn
-  simpa only [Game.succProbability] using hnn
+  rw [hksEq] at hle
+  ennreal_to_nnreal [Game.succProbability, add_assoc] using hle
 
 
 end

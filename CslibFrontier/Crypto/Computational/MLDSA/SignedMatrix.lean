@@ -11,10 +11,10 @@ public import CslibFrontier.Crypto.Computational.MLDSA.ExpandAProgramming
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204Signing
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The uniform Module-SIS matrix in a seeded ML-DSA signing experiment
@@ -180,9 +180,7 @@ theorem keyGen_of_mem_programmedMatrixSetup {H G : Xofs} {s : Level} {A B : Publ
     {keys : KeyPair} (h : (G, some (B, keys)) ∈ (programmedMatrixSetup H s A).eval.support) :
     G.h256 = H.h256 ∧ B = A ∧ (∃ seed, G.keyGen s seed = some keys) ∧
       G.expandA s (keys.publicKey.take 32) = some A := by
-  simp only [programmedMatrixSetup, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-  rcases h with ⟨seed, _, t, _, rfl, hk⟩
+  supp_cases h [programmedMatrixSetup] with ⟨seed, _, t, _, rfl, hk⟩
   let G := H.withMatrixPrefixes s ((H.expandKeySeed s seed).take 32) (programMatrixPrefixes s t A)
   cases hg : G.keyGen s seed with
   | none => simp [G, hg] at hk
@@ -254,13 +252,10 @@ private theorem verified_programmedTrial {H : Xofs} {s : Level} {adv : Classical
     (hu : some u ∈ (programmedSigningTrial H s adv A).eval.support) :
     u.matrix = A ∧ u.xofs.expandA s (u.publicKey.take 32) = some A ∧
       ∀ f ∈ u.log, u.xofs.verify s u.publicKey f.message f.context f.signature = some true := by
-  simp only [programmedSigningTrial, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hu
-  rcases hu with ⟨⟨G, _ | ⟨B, keys⟩⟩, hs, h⟩
-  · simp [runAtSetup] at h
+  supp_cases hu [programmedSigningTrial] with ⟨⟨G, _ | ⟨B, keys⟩⟩, hs, h⟩
+  · supp_cases h [runAtSetup]
   · obtain ⟨_, rfl, ⟨seed, hg⟩, hm⟩ := keyGen_of_mem_programmedMatrixSetup hs
-    simp only [runAtSetup, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff, Option.some.injEq] at h
-    rcases h with ⟨⟨f, log⟩, hr, rfl⟩
+    supp_cases h [runAtSetup, Option.some.injEq] with ⟨⟨f, log⟩, hr, rfl⟩
     rw [eval_runSigningForger] at hr
     exact ⟨rfl, hm, fun _ hf => verify_of_mem_signingTranscript hg hr hf⟩
 

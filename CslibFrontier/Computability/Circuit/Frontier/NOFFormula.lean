@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.PMF
 import CslibFrontier.Computability.Communication.NOF.GeneralizedInnerProduct
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -20,7 +21,6 @@ import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Combinatorics.Hall.Finite
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -1475,9 +1475,8 @@ theorem exists_balanced_nof_discrepancy (n : ℕ) :
     have h4 : 4 ≤ 2 ^ (r + 1) := Nat.pow_le_pow_right two_pos (by omega : 2 ≤ r + 1)
     have hexp_q : q ≤ m * 2 ^ (r + 1) := (show q ≤ m * 4 by omega).trans (Nat.mul_le_mul_left m h4)
     have hhalf_le : (1 / 2 : ℝ) ≤ 1 - 2 / (2 : ℝ) ^ (r + 1) := by
-      have h4R : (4 : ℝ) ≤ 2 ^ (r + 1) := by exact_mod_cast h4
       rw [le_sub_comm, div_le_iff₀ (by positivity)]
-      linarith
+      cast_linarith
     calc NOF.discrepancy (PMF.uniformOfFintype (∀ j : Fin (r + 1), X j → Bool))
           (fun y => f (embedBlocks X z₀ y)) ^ (2 ^ (r + 1))
         ≤ tOf r ^ (2 ^ (r + 1)) :=

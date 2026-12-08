@@ -43,6 +43,7 @@ import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Fin
@@ -1342,9 +1343,7 @@ private lemma digitStep_growth {p : ℕ} (hp : 0 < p) (st : ℕ × List ℕ) :
       (encProd encUnary (encList encUnary) st).length + (2 * p + 1) := by
   have hdiv : st.1 / p ≤ st.1 := Nat.div_le_self _ _
   have hmod : st.1 % p < p := Nat.mod_lt _ hp
-  simp only [length_encProd, encUnary_apply, List.length_replicate, encList_append, encList_cons,
-    encList_nil, List.length_append, List.length_nil, length_delimit]
-  omega
+  enc_len [encList_append]
 
 private lemma basePDigits_pt {γ : Type} {encIn : γ ↪ List Bool} (p : ℕ) (hp : 0 < p)
     {w c : γ → ℕ} (hw : ComputableInPolyTime w encIn encUnary)
@@ -1846,18 +1845,13 @@ private theorem extSumCheckVerify_pt {γ : Type} {encIn : γ ↪ List Bool} (p :
         ((List.range ((φ x).vars.length + 1)).map fun u =>
           extNorm p (g x).length (oracle x st.prefixVals u))
       have hlag_le := (length_encList_unary_le_of_lt hl_lt).trans_eq (by rw [hl_len])
-      simp only [encExtSumCheckState_apply, encExtSumCheckStateFields, length_encProd,
-        encBool_apply, List.length_singleton, encList_append, encList_cons, encList_nil,
-        List.length_append, List.length_nil, length_delimit]
-      omega
+      enc_len [encExtSumCheckState_apply, encExtSumCheckStateFields, encList_append]
     · have hrep_le : (encList encUnary (List.replicate (g x).length 0)).length ≤
           (g x).length * (2 * p + 1) := by
         refine (length_encList_unary_le_of_lt (B := p) fun y hy => ?_).trans_eq (by simp)
         rw [List.mem_replicate] at hy
         exact hy.2 ▸ hp
-      simp only [encExtSumCheckState_apply, encExtSumCheckStateFields, length_encProd,
-        encBool_apply, List.length_singleton]
-      omega
+      enc_len [encExtSumCheckState_apply, encExtSumCheckStateFields]
   unfold extSumCheckVerify
   exact bool_and' (encExtSumCheckState_passed_polyTime hfold)
     (decide_eq' (extNorm_pt p hglen (encExtSumCheckState_claim_polyTime hfold))

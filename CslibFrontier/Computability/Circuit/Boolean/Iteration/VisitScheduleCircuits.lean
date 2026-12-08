@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.NavigationCircuits
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Permutation
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Circuits returning complete visit schedules
@@ -207,8 +206,6 @@ theorem visit_schedule_optimized (c : Circuit signature n n) :
   refine ⟨out, ho, fun z T => ?_, ?_⟩
   · rw [← visitScheduleCount_spec]
     exact congrArg Set.ncard (Set.ext fun t => and_congr_right fun _ => ho z t)
-  · have hs' : (out.size : ℝ) ≤
-      5000000 * (powerBudget n c.size (2 ^ n) L : ℝ) := by exact_mod_cast hs
-    linarith
+  · cast_linarith
 
 end Cslib.Circuits.Boolean.Iteration

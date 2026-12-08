@@ -15,9 +15,7 @@ import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Convex.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -74,17 +72,15 @@ private theorem sourceSamples_ordered (p : Route) (S : Finset ℝ) (c : ℂ →�
       intro i j hij x hx y hy
       obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hx
       obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hy
-      have hstep : (i.val : ℝ) + 1 ≤ j.val := by exact_mod_cast hij
       dsimp [sourcePosition]
-      linarith [segmentCuts_dropLast_bounds hs, segmentCuts_dropLast_bounds ht]
+      cast_linarith [Fin.lt_def.1 hij,
+        segmentCuts_dropLast_bounds hs, segmentCuts_dropLast_bounds ht]
   · rintro x hx _ hy
     obtain ⟨i, _, ht⟩ := List.mem_flatMap.mp hx
     obtain ⟨t, hcut, rfl⟩ := List.mem_map.mp ht
     obtain rfl := List.mem_singleton.mp hy
-    have hi : i.val ≤ p.bends := by have := i.isLt; dsimp [Route.segments] at *; omega
-    have ht' := segmentCuts_dropLast_bounds hcut
     dsimp [sourcePosition]
-    cast_linarith [hi]
+    cast_linarith [show i.val < p.bends + 1 from i.isLt, segmentCuts_dropLast_bounds hcut]
 
 private theorem sourceBlock_length (p : Route) (S : Finset ℝ) (c : ℂ →ᵃ[ℝ] ℝ) (i : Fin p.segments) :
     1 ≤ (sourceBlock p S c i).length ∧ (sourceBlock p S c i).length ≤ S.card + 1 := by

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Rectangle
 public import CslibFrontier.Computability.Complexity.Problems.MinCC.EdgeGadget
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.List.GetD
 import Mathlib.Logic.Equiv.Fin.Basic
@@ -277,11 +278,6 @@ private theorem card_filter_leafOutput_true {X Y : Type*} (p : Protocol X Y Bool
       (Fin.append p₀.leafOutput p₁.leafOutput) i = true
     let S₀ := Finset.univ.filter fun i : Fin p₀.leafCount => p₀.leafOutput i = true
     let S₁ := Finset.univ.filter fun i : Fin p₁.leafCount => p₁.leafOutput i = true
-    have hne_cast_nat : ∀ (a : Fin p₀.leafCount) (b : Fin p₁.leafCount),
-        Fin.castAdd p₁.leafCount a ≠ Fin.natAdd p₀.leafCount b := fun a b h => by
-      have hv := congrArg Fin.val h
-      simp only [Fin.val_castAdd, Fin.val_natAdd] at hv
-      omega
     have hcard : S.card = S₀.card + S₁.card := by
       have hdisj : Disjoint (S₀.image (Fin.castAdd p₁.leafCount))
           (S₁.image (Fin.natAdd p₀.leafCount)) := by
@@ -289,7 +285,7 @@ private theorem card_filter_leafOutput_true {X Y : Type*} (p : Protocol X Y Bool
         intro x hx₀ hx₁
         obtain ⟨i, _, rfl⟩ := Finset.mem_image.1 hx₀
         obtain ⟨j, _, hj⟩ := Finset.mem_image.1 hx₁
-        exact hne_cast_nat i j hj.symm
+        fin_index
       have hunion : S = S₀.image (Fin.castAdd p₁.leafCount) ∪
           S₁.image (Fin.natAdd p₀.leafCount) := by
         ext i
@@ -301,14 +297,14 @@ private theorem card_filter_leafOutput_true {X Y : Type*} (p : Protocol X Y Bool
             exact Or.inl ⟨a, ha, rfl⟩
           · rintro (⟨a', ha', heq⟩ | ⟨b', _, heq⟩)
             · exact Fin.castAdd_injective _ _ heq ▸ ha'
-            · exact (hne_cast_nat a b' heq.symm).elim
+            · fin_index
         · simp only [S, S₀, S₁, Finset.mem_union, Finset.mem_image, Finset.mem_filter,
             Finset.mem_univ, true_and, Fin.append_right]
           constructor
           · intro hb
             exact Or.inr ⟨b, hb, rfl⟩
           · rintro (⟨a', _, heq⟩ | ⟨b', hb', heq⟩)
-            · exact (hne_cast_nat a' b heq).elim
+            · fin_index
             · exact Fin.natAdd_injective _ _ heq ▸ hb'
       rw [hunion, Finset.card_union_of_disjoint hdisj,
         Finset.card_image_of_injective _ (Fin.castAdd_injective _ _),

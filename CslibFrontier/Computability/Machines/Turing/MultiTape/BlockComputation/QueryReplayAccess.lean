@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -106,13 +105,11 @@ theorem rawResult_inSpace : ComputableInSpace (rawResult (k := k) (Q := Q)) encC
   have hres (h : Option (Fin k)) : ComputableInSpace
       (fun s : Config k Q => (rawResult s).2.1 h) encConfig encNat
       (fun s => (encConfig s).length) := by
+    have : ComputableInSpace (Config.heads (k := k) (Q := Q)) encConfig (encPi encNat)
+        (fun s => (encConfig s).length) := htail.snd'.fst'
     cases h with
     | none => space [rawResult, inputResidue]
-    | some i =>
-      have : ComputableInSpace (fun s : Config k Q => s.heads i) encConfig encNat
-          (fun s => (encConfig s).length) :=
-        budget_comp_linear (of_inO (ComputableInO.pi_apply encNat i)) htail.snd'.fst'
-      space [rawResult, workResidue]
+    | some _ => space [rawResult, workResidue]
   exact (budget_prod htail.fst' (budget_prod (pi_linear hres)
     (budget_prod htail.snd'.snd'.snd' htail.snd'.snd'.fst'))).of_enc_eq fun _ => rfl
 

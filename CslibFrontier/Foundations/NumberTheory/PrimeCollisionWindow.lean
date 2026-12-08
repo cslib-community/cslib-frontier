@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.NumberTheory.PrimeCollision
 public import CslibFrontier.Foundations.NumberTheory.PrimeWindow
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Collisions in closed prime windows
@@ -60,16 +61,15 @@ private theorem exists_sqrt_card_closedPrimes :
       c * Real.sqrt L / 2 ≤ ((closedPrimes L (2 * L)).card : ℝ) := by
   obtain ⟨c, hc, hcount⟩ := exists_forall_mul_div_log_le_card_primes
   refine ⟨c, hc, fun L hL => ?_⟩
-  have hLr : (6 : ℝ) ≤ L := by exact_mod_cast hL
   constructor
-  · refine sqrt_card hc (by linarith) (hcount _ (by linarith) _ fun p hp hlo hhi =>
-      Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨by exact_mod_cast (by linarith : (3 : ℝ) ≤ p),
+  · refine sqrt_card hc (by cast_linarith) (hcount _ (by cast_linarith) _ fun p hp hlo hhi =>
+      Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨by exact_mod_cast (by cast_linarith : (3 : ℝ) ≤ p),
         by exact_mod_cast hhi.le⟩, hp⟩)
-  · have h := sqrt_card hc (show (4 : ℝ) ≤ 2 * L by linarith)
-      (hcount (2 * L) (by linarith) (closedPrimes L (2 * L)) fun p hp hlo hhi =>
+  · have h := sqrt_card hc (show (4 : ℝ) ≤ 2 * L by cast_linarith)
+      (hcount (2 * L) (by cast_linarith) (closedPrimes L (2 * L)) fun p hp hlo hhi =>
         Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨by exact_mod_cast (by linarith : (L : ℝ) ≤ p),
           by exact_mod_cast hhi.le⟩, hp⟩)
-    have hs : Real.sqrt (L : ℝ) ≤ Real.sqrt (2 * L) := Real.sqrt_le_sqrt (by linarith)
+    have hs : Real.sqrt (L : ℝ) ≤ Real.sqrt (2 * L) := Real.sqrt_le_sqrt (by cast_linarith)
     exact (by gcongr : c * Real.sqrt L / 2 ≤ c * Real.sqrt (2 * L) / 2).trans h
 
 /-- Quantified interpretation of Exercise 9.7 for both closed prime windows.

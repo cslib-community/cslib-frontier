@@ -13,8 +13,7 @@ public import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeChecked
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
+import CslibFrontier.Tactic.Space
 
 /-!
 # Checked labels for native provider-window assembly
@@ -87,34 +86,23 @@ theorem combine_inSpace (e : Q ≃ Fin s) :
       (encSilentOption (encRawResult (k := k) (Q := Q))) (fun a => (encArgs a).length) := by
   classical
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
-  have hb := of_inO (encArgs_width_inO (k := k))
-  have hports := of_inO (encArgs_ports_inO (k := k))
-  have hpreviousWord := of_inO (encArgs_previousWord_inO (k := k))
-  have hproviderWords := of_inO (encArgs_providerWords_inO (k := k))
-  have hprevious := budget_comp_linear (Encoding.NativeChecked.parse_inSpace (k := k) e)
-    (budget_prod hb hpreviousWord)
-  have hprovider (h : Fin k) (d : Fin 3) :=
-    budget_comp_linear (Encoding.NativeChecked.parse_inSpace (k := k) e)
-      (budget_prod hb (budget_comp_linear
-        (of_inO (ComputableInO.pi_apply encBits d))
-        (budget_comp_linear (of_inO (ComputableInO.pi_apply (encPi encBits) h)) hproviderWords)))
-  have hpreviousRaw := budget_optionGetD empty hprevious
+  have := Encoding.NativeChecked.parse_inSpace (k := k) e
+  have hprevious : ComputableInSpace (fun a : Args k =>
+      Encoding.NativeChecked.parse e (a.width, a.previousWord)) encArgs
+      (encSilentOption (encRawResult (k := k) (Q := Q))) fun a => (encArgs a).length := by space
+  have hprovider (h : Fin k) (d : Fin 3) : ComputableInSpace (fun a : Args k =>
+      Encoding.NativeChecked.parse e (a.width, a.providerWords h d)) encArgs
+      (encSilentOption (encRawResult (k := k) (Q := Q))) fun a => (encArgs a).length := by space
   have hproviderRaw := pi_linear (Index := Fin k) fun h =>
     pi_linear (Index := Fin 3) fun d => budget_optionGetD empty (hprovider h d)
   have hflags := pi_linear (Index := Fin k) fun h =>
     pi_linear (Index := Fin 3) fun d => budget_optionIsSome (hprovider h d)
   have hall := budget_finite (encC := encBool)
     (fun flags : Fin k → Fin 3 → Bool => decide (∀ h d, flags h d = true)) hflags
-  have hguard := budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && p.2)
-    (budget_prod (budget_optionIsSome hprevious) hall)
-  have hargs := Providers.encArgs_mk_budget hb hports hpreviousRaw hproviderRaw
-  have hcombined := budget_comp_linear (Providers.combine_inSpace (k := k) (Q := Q)) hargs
-  have hsome := budget_comp_linear
-    (of_inO (ComputableInDegree.optionSome (enc₁ := encRawResult (k := k) (Q := Q))
-      (enc := encSilentOption (encRawResult (k := k) (Q := Q)))).inO_one) hcombined
-  refine (budget_ite hguard hsome
-    (budget_const (encB := encSilentOption (encRawResult (k := k) (Q := Q))) none)).of_enc_eq ?_
-  rintro ⟨b, ports, previousWord, providerWords⟩
-  simp only [combine, empty]
+  have hcombined := budget_comp_linear (Providers.combine_inSpace (k := k) (Q := Q))
+    (Providers.encArgs_mk_budget (of_inO (encArgs_width_inO (k := k)))
+      (of_inO (encArgs_ports_inO (k := k))) (budget_optionGetD empty hprevious) hproviderRaw)
+  exact (budget_ite (budget_boolAnd (budget_optionIsSome hprevious) hall)
+    (budget_optionSome hcombined) (budget_const none)).of_enc_eq fun _ => rfl
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay.Providers.Labels

@@ -1549,7 +1549,7 @@ theorem rcOfSC_extractChoice (c : Fin 1 → Bool) :
   intro y hy
   rw [← PMF.map_comp, rcOfSCProtocol, realJoint_unleak_compose_eq, PMF.map_comp,
     ← hsingle {0} (rcOfSCInput c)] at hy
-  obtain ⟨res, hres, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+  supp_cases hy with ⟨res, hres, rfl⟩
   have hsub0 : (0 : Fin 2) ∈
       Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0} := by
     simp [Composition.mem_subCoalition]
@@ -1567,8 +1567,7 @@ theorem rcOfSC_extractChoice (c : Fin 1 → Bool) :
     receiverOTCombiner, receiverOTSteps, senderOTCombinerSim_rcOfSC _ hsub00 hsub01,
     hsub0, hsub1, ↓reduceDIte, OTLeakage.receiverPrivate, Bool.false_eq_true, ↓reduceIte,
     pmf_norm, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.pure_bind] at hres
-  simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-  rcases hres with ⟨_, -, b₀, -, _, -, _, -, _, -, rfl⟩
+  supp_cases hres with ⟨_, b₀, _, _, _, rfl⟩
   change some (xor (b₀ 0) (xor (c 0) (b₀ 0))) = some (c 0)
   cases c 0 <;> cases b₀ 0 <;> rfl
 
@@ -1659,9 +1658,8 @@ private theorem realJoint_step_of_mem_support {spec : MultiOracleSpec} {sc : Sch
   supp_cases hy with ⟨res, hres, rfl⟩
   rw [Protocol.realJoint] at hres
   supp_cases hres with ⟨out, hout, rfl⟩
-  rw [Protocol.evalWith_eq, PMF.mem_support_bind_iff] at hout
-  obtain ⟨coins, -, hrecv⟩ := hout
-  supp_cases hrecv with ⟨recv, hrecv, rfl⟩
+  rw [Protocol.evalWith_eq] at hout
+  supp_cases hout with ⟨coins, _, recv, hrecv, rfl⟩
   exact ⟨coins, recv, hrecv, rfl⟩
 
 private theorem not_perfectSemiHonestPrivate_of_unchosen_extract
@@ -1714,9 +1712,9 @@ theorem senderBatchOTCombiner_extractUnchosen (mode : Bool → OTLeakage)
   simp only [senderBatchOTCombiner, Protocol.compose, unleakOTProtocol, senderOTCombiner,
     senderOTSteps, Composition.Steps.compose, Composition.Steps.embed, Steps.evalWith_append,
     Steps.evalWith_mapState, Steps.evalWith_oracle, Steps.evalWith_done, otBehaviorWorld,
-    ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, PMF.mem_support_pure_iff] at hrecv
+    ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map] at hrecv
+  supp_cases hrecv
   dsimp only [Function.comp_def, Prod.map, Finset.restrict_def, senderBatchExtractUnchosen]
-  rw [hrecv]
   simp only [Schedule.Received.append, Round.deliverOracle, candidateOTAnswer, hsp0, hsp1,
     Bool.false_eq_true, ↓reduceIte]
   let r : Fin 1 → Bool → ZMod 2 := (coins 0).snd.fst 0 rfl
@@ -1769,9 +1767,8 @@ private theorem realJoint_receiverOTCombiner_senderLeaky_extractUnchosen
   obtain ⟨rfl, rfl⟩ := hres
   simp only [receiverOTCombiner, receiverOTSteps, receiverOTQuery0, receiverOTQuery1,
     receiverOTQuery2, otBehaviorWorld, Steps.evalWith_oracle, Steps.evalWith_message,
-    Steps.evalWith_done, pmf_norm, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map,
-    PMF.mem_support_pure_iff] at hrecv
-  subst hrecv
+    Steps.evalWith_done, pmf_norm, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map] at hrecv
+  supp_cases hrecv
   dsimp only [Finset.restrict_def, receiverViewUnchosen, receiverUnchosenAt, Round.deliverOracle,
     Round.deliverMessage, Function.Embedding.refl, Function.Embedding.coeFn_mk, id_eq]
   simp only [candidateOTAnswer_1, OTLeakage.senderPrivate, Bool.false_eq_true, ↓reduceIte,
@@ -1813,17 +1810,14 @@ theorem scOfRC_extractUnchosen (m : Fin 1 → Bool → ZMod 2) (y : Option (ZMod
   supp_cases hy with ⟨⟨vTop, yTop⟩, hTop, rfl⟩
   rw [scOfRCProtocol, Protocol.realJoint_compose_eq_kernelRun] at hTop
   simp only [unleakOTProtocol, ProbComp.eval_pi_pure, PMF.pure_bind, Composition.kernelRun,
-    pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hTop
-  rcases hTop with ⟨⟨vMid, ansMid⟩, hMid, hEqTop⟩
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hEqTop
+    pmf_norm] at hTop
+  supp_cases hTop with ⟨⟨vMid, ansMid⟩, hMid, rfl, rfl⟩
   rw [show (fun s => singleOTQuery 1 (ZMod 2) s
       (scOfRCInput m ((Function.Embedding.refl (Fin 2)) s), ())) = scOfRCInput m from
     funext fun s => by fin_cases s <;> rfl] at hMid
   rw [Protocol.realJoint_compose_eq_kernelRun, eval_pi_senderOTCoins, PMF.bind_map] at hMid
-  simp only [senderOTCombiner, senderOTSteps, Composition.kernelRun, pmf_norm,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hMid
-  rcases hMid with ⟨r, -, ⟨vA, ansA⟩, hA, ⟨vB, ansB⟩, hB, hEqMid⟩
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hEqMid
+  simp only [senderOTCombiner, senderOTSteps, Composition.kernelRun, pmf_norm] at hMid
+  supp_cases hMid with ⟨r, ⟨vA, ansA⟩, hA, ⟨vB, ansB⟩, hB, rfl, rfl⟩
   have hqA : (fun s => senderOTQuery0 1 (ZMod 2) s
       (scOfRCInput m ((Function.Embedding.refl (Fin 2)) s),
         (fun i : Fin 2 => match i with | ⟨0, _⟩ => r | ⟨1, _⟩ => ())

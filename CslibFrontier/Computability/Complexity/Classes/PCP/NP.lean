@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PCP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -86,10 +86,9 @@ theorem isPolyTime_enumCoins (hV : V.PolyTime enc)
 theorem isPolyTime_queryTable (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime V.queryTable enc (encList encNat) := by
-  have he := isPolyTime_enumCoins hV hcoins
-  have hq := hV.queries
-  unfold queryTable
-  fun_prop
+  have _ := isPolyTime_enumCoins hV hcoins
+  have _ := hV.queries
+  polytime [queryTable]
 
 /-- Extracting the compact table `answers proof (V.queryTable a)` from `(a, proof)` is
 polynomial-time under a logarithmic coin bound, using capped binary lookup on `proof`. -/
@@ -97,12 +96,10 @@ theorem isPolyTime_answers (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime (fun p : α × List Bool => answers p.2 (V.queryTable p.1))
       (encProd enc encBits) encBits := by
-  simpa only [answers, Function.comp_def] using
-    ComputableInPolyTime.mapToBitsWithInput (f := fun p q => p.2.getD q false)
-      ((isPolyTime_queryTable hV hcoins).comp (ComputableInPolyTime.fst enc encBits))
-      (ComputableInPolyTime.listGetD_binary (encA := encBool) (encL := encBits) false
-        (ComputableInPolyTime.fst (encProd enc encBits) encNat).snd'
-        (ComputableInPolyTime.snd (encProd enc encBits) encNat))
+  exact ComputableInPolyTime.mapToBitsWithInput (f := fun (p : α × List Bool) q => p.2.getD q false)
+    ((isPolyTime_queryTable hV hcoins).comp (.fst _ _))
+    (ComputableInPolyTime.listGetD_binary (encA := encBool) (encL := encBits) false
+      (by polytime) (by polytime))
 
 /-- Evaluating `V.verdict` on a candidate table `(a, table)` and a random word `word` using
 first-occurrence lookup in `V.queryTable a` is polynomial-time under a logarithmic coin bound. -/
@@ -113,18 +110,10 @@ theorem isPolyTime_tableWordVerdict (hV : V.PolyTime enc)
         V.verdict ((x.1.1, x.2), (V.queries (x.1.1, x.2)).map fun address =>
           x.1.2.getD ((V.queryTable x.1.1).idxOf address) false))
       (encProd (encProd enc encBits) encBits) encBool := by
-  have hinput := ComputableInPolyTime.fst (encProd enc encBits) encBits
-  have hword := ComputableInPolyTime.snd (encProd enc encBits) encBits
-  have houter := ComputableInPolyTime.fst (encProd (encProd enc encBits) encBits) encNat
-  have hlookup := (ComputableInPolyTime.bitsGetD false).comp
-    ((hinput.snd'.comp houter).prod ((ComputableInPolyTime.idxOf encNat).comp
-      ((((isPolyTime_queryTable hV hcoins).comp hinput.fst').comp houter).prod
-        (ComputableInPolyTime.snd (encProd (encProd enc encBits) encBits) encNat))))
-  exact hV.verdict.comp ((hinput.fst'.prod hword).prod (ComputableInPolyTime.listToBits.comp
-    (ComputableInPolyTime.mapWithInput
-      (f := fun input address => input.1.2.getD (List.idxOf address (V.queryTable input.1.1)) false)
-      (hV.queries.comp (hinput.fst'.prod hword))
-      (by simpa only [Function.comp_def] using hlookup))))
+  have _ := isPolyTime_queryTable hV hcoins
+  have _ := hV.verdict
+  have _ := hV.queries
+  polytime
 
 /-- Exhaustive verification is polynomial time for every table, including short inputs. -/
 theorem isPolyTime_tableVerifier (hV : V.PolyTime enc)

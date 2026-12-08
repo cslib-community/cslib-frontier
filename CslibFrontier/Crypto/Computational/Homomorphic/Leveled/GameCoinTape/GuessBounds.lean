@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.GuessTime
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Supported resource bounds for modular guessing
@@ -34,10 +35,8 @@ private theorem length_raw_le (p : ModLeveledGameParameters) (state challenge ta
     (encModLeveledGuessReplay ⟨p, state, challenge, tape⟩).length ≤
       16 * ((encModLeveledPrimitiveParameters p.primitive).length + p.chooseCoins + p.guessCoins +
         p.choiceBudget + state.length + challenge.length + tape.length + 1) := by
-  simp only [encModLeveledGuessReplay_apply, encModLeveledGuessReplayFields, length_encProd,
-    encModLeveledGameParameters_apply, encModLeveledGameParametersFields, encBits_apply,
-    encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encModLeveledGuessReplay_apply, encModLeveledGuessReplayFields,
+    encModLeveledGameParameters_apply, encModLeveledGameParametersFields]
 
 private theorem length_core_le (x : ModLeveledGuessInput) (pkBound ctBound : ℕ)
     (hstate : x.state.tail.tail.length ≤ Scheme.rejectLinkState.length +
@@ -47,8 +46,7 @@ private theorem length_core_le (x : ModLeveledGuessInput) (pkBound ctBound : ℕ
       primitiveSize x.parameters.primitive pkBound ctBound := by
   obtain ⟨p, state, ct, tape⟩ := x
   dsimp only at hstate
-  simp only [core, length_encProd, encBits_apply, primitiveSize]
-  omega
+  enc_len [core, primitiveSize]
 
 private theorem length_job_le (x : ModLeveledGuessInput) (pkBound ctBound : ℕ)
     (hstate : x.state.tail.tail.length ≤ Scheme.linkStateLengthBound x.parameters.primitive.depth
@@ -69,9 +67,7 @@ private theorem length_test_le (p : ModLeveledGuessTestInput) (bound : ℕ)
     (hp : (encPublicKey p.instanceArg.2).length ≤ bound) :
     (encModLeveledGuessTestInput p).length ≤
       8 * (p.instanceArg.1 + bound + p.chooseCoins + p.encCoins + p.tape.length + 1) := by
-  simp only [encModLeveledGuessTestInput_apply, encModLeveledGuessTestInputFields, length_encProd,
-    encUnary_apply, List.length_replicate, encBits_apply]
-  omega
+  enc_len [encModLeveledGuessTestInput_apply, encModLeveledGuessTestInputFields]
 
 /-- The adaptive test's callback clocks only see inputs that obey the actual allocation and
 size hypotheses. Its raw encoding and the three scalar callback bounds suffice. -/
@@ -467,9 +463,7 @@ theorem exists_primitiveSize_majorant :
   · intro m K L
     let s := m.n + m.depth + m.capacity + m.indexCoins + m.keyCoins + m.encCoins + K + L + 1
     have hm : (encModLeveledPrimitiveParameters m).length ≤ 3 * s + 5 := by
-      simp only [encModLeveledPrimitiveParameters_apply, encModLeveledPrimitiveParametersFields,
-        length_encProd, encUnary_apply, List.length_replicate, s]
-      omega
+      enc_len [encModLeveledPrimitiveParameters_apply, encModLeveledPrimitiveParametersFields, s]
     have hn : m.n ≤ s := by dsimp [s]; omega
     have hd : m.depth ≤ s := by dsimp [s]; omega
     have hc : m.capacity ≤ s := by dsimp [s]; omega

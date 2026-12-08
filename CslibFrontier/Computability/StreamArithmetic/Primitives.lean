@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.StreamArithmetic.Interface
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Reciprocal
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -1100,9 +1100,8 @@ private theorem eval_recipHalfVirtualSchedule {Struct : Type v} {x : ℕ → ℤ
       show cAvg 1 = recipProdStream x s from rfl,
       streamVal_ratStream hα, streamVal_recipProdStream hx hx_mem s, abs_div,
       abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-    have hαR : |(recipAlpha x s : ℝ)| ≤ 1 := by exact_mod_cast hα
     have hpR := abs_recipProd_val_le hx hx_mem s
-    linarith [abs_add_le (recipAlpha x s : ℝ)
+    cast_linarith [abs_add_le (recipAlpha x s : ℝ)
       ((recipBeta x s : ℝ) * (streamVal x - (recipPrefixRat x s : ℝ)))]
   exact eval_diffDigitProg pairAvgResProg _ hbavg
     (pairAvgApprox_isScaledApprox (ratStream_isSignedStream hα)
