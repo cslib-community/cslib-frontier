@@ -21,6 +21,10 @@ Exercises Layer (a) layout primitives and slice framing:
    (`two_slice_node_header_rw_framedTriple`) preserving a sibling slice via `other_slice_memRep`.
 2. Two-slice `resetBTreeSliceLayoutProg` (`Memory.RWConfined` + `Memory.FramedTriple`) resetting
    slice `0` to `zeroBTreeSlice` while preserving sibling slice `1` via `other_slice_memRep`.
+3. Two-slice `btreeUpdateLayoutProg`, `btreeDeleteLayoutProg`, and `btreeInsertLayoutProg`
+   (`two_slice_update_framedTriple`, `two_slice_delete_framedTriple`,
+   `two_slice_insert_framedTriple`, plus concrete witness `two_slice_insert_concrete`)
+   preserving a sibling slice via `other_slice_memRep`.
 -/
 
 public section

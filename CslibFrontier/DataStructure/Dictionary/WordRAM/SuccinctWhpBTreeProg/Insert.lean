@@ -49,7 +49,7 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.WordEncoding (encode)
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
+open Cslib.DataStructure.StateTransitionSpec (clientState_bind)
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
@@ -143,14 +143,14 @@ theorem btreeInsertLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w 
   set s1 := (Memory.spec 0).clientState s (ensureAndSplitRootLayoutProg r)
   set sl1 := splitRootIfFull r.fpBits r.wValLane r.tMin (ensureRootSlice sl)
   have hhi : 2 ^ r.fpBits - 1 < 2 ^ r.fpBits := Nat.sub_lt (Nat.two_pow_pos _) one_pos
-  obtain ⟨hfr2, hres2, hmc2, hrw2, _, hrep2, ⟨_, _, _, _, _, _, _, _, hvlf⟩,
+  obtain ⟨hfr2, hres2, hmc2, hrw2, _, hrep2, ⟨_, cntL, _, _, hcntL, _, _, _, hvlf⟩,
     hnf_2, hhef_2, _⟩ := descendSplitLoopLayoutProg_spec hv hrep1 (by omega) hrt1 hnf1 hht1
       (Nat.zero_le q) (by omega) hhi hv1 (s := s1) (fuel := hMaxBTree)
   set s2 := (Memory.spec 0).clientState s1
     (descendSplitLoopLayoutProg (((r, q), (sl1.alloc, sl1.root)), hMaxBTree))
   set p := descendSplitToLeaf r.fpBits r.wValLane r.tMin hMaxBTree sl1 sl1.root q
   obtain ⟨hfr3, hmc3, hrw3, hrep3, hnf_3, hout3⟩ :=
-    finishLeafInsertLayoutProg_spec hv hrep2 (by assumption)
+    finishLeafInsertLayoutProg_spec hv hrep2 hcntL
       (hq.trans (Nat.pow_lt_pow_right Nat.one_lt_two (by omega))) hval hvlf (s := s2)
   have hp_le : sl1.alloc ≤ p.1.alloc :=
     descendSplitToLeaf_alloc_le r.fpBits r.wValLane r.tMin sl1 hMaxBTree sl1.root q
