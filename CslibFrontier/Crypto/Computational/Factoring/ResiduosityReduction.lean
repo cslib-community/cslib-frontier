@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Probability.Uniform
 public import Mathlib.Data.ZMod.Units
 import CslibFrontier.Probability.PMF
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Shared lemmas for residuosity-to-factoring reductions
@@ -135,7 +135,6 @@ theorem Game.succProbability_le_two_mul_advantage {game₁ game₂ : Game}
     (by simpa using mul_le_mul_of_nonneg_right (by norm_num : (1 : ℝ≥0) ≤ 2) zero_le) h
   refine (NNReal.coe_le_coe.mp ?_).trans (mul_le_mul_of_nonneg_left (le_max_left _ _) zero_le)
   rw [NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_sub hle]
-  rw [← NNReal.coe_le_coe, NNReal.coe_mul, NNReal.coe_ofNat] at h
-  linarith
+  cast_linarith
 
 end Cslib.Crypto

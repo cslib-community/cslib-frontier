@@ -14,10 +14,10 @@ public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Finset.SymmDiff
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.GroupTheory.Perm.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -911,13 +911,10 @@ private theorem expect_card_balls_stateAt_le {U' n' : ℕ} {A : Finset (Fin U')}
     {B : Finset (Fin n')} (hle : A.card ≤ B.card) {k : ℕ} (hk : k ≤ U') :
     (∑ h : Scheme U' n', ((schemePMF U' n' h).toReal * ((stateAt h A B k).1.card : ℝ))) ≤
       (A.card : ℝ) / (2 : ℝ) ^ k := by
-  have hnat : (2 : ℝ) ^ k * ∑ h : Scheme U' n', ((stateAt h A B k).1.card : ℝ) ≤
-      (A.card : ℝ) * Fintype.card (Scheme U' n') := by
-    exact_mod_cast two_pow_mul_sum_card_stateAt_le (U' := U') hle hk
   simp_rw [schemePMF, Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
     ENNReal.toReal_natCast, ← mul_sum]
   rw [inv_mul_le_iff₀ (by positivity), ← mul_div_assoc, le_div_iff₀ (by positivity)]
-  linarith
+  cast_linarith [two_pow_mul_sum_card_stateAt_le (U' := U') hle hk]
 
 /-- **Claim 3.3** ([LiLiangYuZhou2024, Section 3.1]): for any `A ⊆ Fin U'`
 and `B ⊆ Fin n'` with `A.card ≤ B.card`, the expected number of rounds `T = roundsOn h A B` under
@@ -974,12 +971,9 @@ theorem expect_rounds_le {U' n' : ℕ} {A : Finset (Fin U')} (hA : A.card ≤ n'
       3 * (Nat.clog 2 (max A.card 2) : ℝ) := by
   have h1 := expect_roundsOn_le (U' := U') (B := (Finset.univ : Finset (Fin n')))
     (by simpa using hA)
-  have hpos1 : (1 : ℝ) ≤ Nat.clog 2 (max A.card 2) := by
-    exact_mod_cast Nat.clog_pos Nat.one_lt_two (by omega : 1 < max A.card 2)
-  have hmonoR : (Nat.clog 2 A.card : ℝ) ≤ Nat.clog 2 (max A.card 2) := by
-    exact_mod_cast Nat.clog_mono_right 2 (le_max_left _ _)
   dsimp only [rounds]
-  linarith
+  cast_linarith [Nat.clog_pos Nat.one_lt_two (by omega : 1 < max A.card 2),
+    Nat.clog_mono_right 2 (le_max_left A.card 2)]
 
 /-! ### Single-operation relocation bounds (`Claim 3.4` and `Lemma 3.2`) -/
 
@@ -1395,12 +1389,8 @@ theorem expect_le_of_le_add_mul_rounds {U' n' : ℕ} {A : Finset (Fin U')}
     exact_mod_cast hcost h
   have h1 := Cslib.Probability.PMF.sum_le_affine (schemePMF U' n') hpt
   have h2 := expect_rounds_le (U' := U') hA
-  have hclog1 : (1 : ℝ) ≤ Nat.clog 2 (max A.card 2) := by
-    exact_mod_cast Nat.clog_pos Nat.one_lt_two (by omega : 1 < max A.card 2)
   have hb := mul_le_mul_of_nonneg_left h2 (Nat.cast_nonneg (α := ℝ) b)
-  have ha := mul_le_mul_of_nonneg_left hclog1 (Nat.cast_nonneg (α := ℝ) a)
-  push_cast
-  linarith
+  cast_nlinarith [Nat.clog_pos Nat.one_lt_two (by omega : 1 < max A.card 2)]
 
 /-- **Lemma 3.2** ([LiLiangYuZhou2024, Section 3.1]) for ball insertion:
 expected relocation cost is `O(log (max |A| 2))`. -/
