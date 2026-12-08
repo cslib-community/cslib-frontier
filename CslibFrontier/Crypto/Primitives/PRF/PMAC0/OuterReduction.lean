@@ -201,6 +201,7 @@ private theorem pmac0OuterHandler_growth {p ℓ width digestWidth outWidth : ℕ
   simp only [pmac0OuterHandler, StateT.run] at hresult
   split at hresult
   · supp_cases hresult with ⟨⟨digest, cache'⟩, hsample, _, _, rfl⟩
+    rw [← OracleComp.support, ProbOracleComp.support_sample] at hsample
     simpa only using pmac0SampledDigest_growth hsample
   · supp_cases hresult
     exact Nat.le_add_right _ _
