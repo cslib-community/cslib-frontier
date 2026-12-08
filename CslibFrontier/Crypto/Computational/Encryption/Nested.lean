@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Probabilistic.Finite
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -324,15 +325,14 @@ theorem eval_oneTimeExperiment_nestedToSingleAdversary {σ : Type} (E : Cipher K
         (E.oneTimeExperiment sampleKey valid (nestedToSingleAdversary E sampleKey valid n A) b) =
       ProbComp.eval (E.nestedExperiment sampleKey valid n A b) := by
   simp only [Cipher.oneTimeExperiment, Cipher.nestedExperiment, Cipher.nested, eval_lrExperiment,
-    nestedToSingleAdversary, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  rw [PMF.bind_comm, PMF.bind_comm (ProbComp.eval (OracleComp.replicateFin n sampleKey))]
+    nestedToSingleAdversary, pmf_norm]
+  pmf_hoist (ProbComp.eval (A.choose ()))
   refine congrArg _ (funext fun ⟨req, aState⟩ => ?_)
   by_cases hadm : valid req.pair.msg₀ req.pair.msg₁ = true
   · have hresample := (ProbComp.eval_bind_pi_update (fun _ : Fin n => sampleKey) req.withheld).symm
     simp only [hadm, ↓reduceIte, ProbComp.eval_bind]
     conv_rhs => rw [OracleComp.replicateFin_eq_pi, hresample]
-    simp only [← OracleComp.replicateFin_eq_pi, PMF.bind_bind, PMF.bind_map, Function.comp_def,
-      nestedEncrypt_update, revealKeys_update, ProbComp.eval_bind]
+    simp only [← OracleComp.replicateFin_eq_pi, pmf_norm, nestedEncrypt_update, revealKeys_update]
     refine congrArg _ (funext fun kd => ?_)
     refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
     have hk := (ProbComp.mem_support_replicateFin_iff n sampleKey keys).1 hkeys

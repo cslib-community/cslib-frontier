@@ -24,10 +24,10 @@ import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Iteration.Chain
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Multi-session zero-knowledge simulator and PRG reduction for sequentially amplified GMW
@@ -252,9 +252,7 @@ theorem eval_replicate_iterate_attemptWithPadsStep {tapes : ℕ} {Control : Type
           (acc.or res, pads'))]
     simp only [OracleComp.replicate_succ, bind_assoc, bind_map_left, List.foldl_cons,
       ProbComp.eval_bind]
-    refine congrArg (PMF.bind _) (funext fun p => ?_)
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun res => ?_)
+    pmf_swap with p res
     simpa only [ProbComp.eval_bind] using ih (acc.or res)
 
 theorem eval_replicate_sessionWithPadsStep {tapes : ℕ} {Control : Type}

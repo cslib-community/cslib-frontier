@@ -1002,7 +1002,7 @@ private theorem detGame_eq (W : (ι → ZMod q) → γ → (κ → ZMod q) → B
           (OracleComp.interpret (fun query => PMF.pure (answer σ query))
             (D (σ 1) fun i => σ (x i))).map fun out => (out.1, fun k => σ.symm (out.2 k))).bind
             fun r => PMF.pure (W x r.1 r.2) := by
-        simp only [PMF.bind_bind, PMF.bind_map]; rfl
+        simp only [pmf_norm]
     _ = _ := by
         rw [uniform_interpret_eq_real, PMF.bind_map]; rfl
 

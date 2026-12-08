@@ -25,7 +25,6 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Concentration
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF
@@ -33,6 +32,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime.Init
 import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Probability.PMF.EventBind
@@ -544,8 +544,7 @@ theorem ddhRerandomizeLaw_real (d : F.Desc) (α β : ZMod (F.order d)) :
 theorem ddhRerandomizeLaw_random (d : F.Desc) {α β γ : ZMod (F.order d)} (hγ : γ ≠ α * β) :
     F.ddhRerandomizeLaw d (α • F.generator d) (β • F.generator d) (γ • F.generator d) =
       F.ddhRandomTupleLaw d := by
-  simp only [ddhRerandomizeLaw, ddhRandomTupleLaw, ddhRerandomize_smul_generator,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  simp only [ddhRerandomizeLaw, ddhRandomTupleLaw, ddhRerandomize_smul_generator, pmf_norm]
   have hs₂ (r α' : ZMod (F.order d)) := PMF.uniformOfFintype_bind_add_left β
     (fun β' => PMF.pure (α' • F.generator d, β' • F.generator d,
       (α' * β' + r * (γ - α * β)) • F.generator d))
@@ -554,13 +553,12 @@ theorem ddhRerandomizeLaw_random (d : F.Desc) {α β γ : ZMod (F.order d)} (hγ
       PMF.pure (α' • F.generator d, β' • F.generator d,
         (α' * β' + r * (γ - α * β)) • F.generator d))
   simp_rw [hs₂, hs₁]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun α' => ?_)
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun β' => ?_)
-  exact PMF.uniformOfFintype_bind_equiv
-    ((Equiv.mulRight₀ (γ - α * β) (sub_ne_zero.mpr hγ)).trans (Equiv.addLeft (α' * β')))
-    (fun γ' => PMF.pure (α' • F.generator d, β' • F.generator d, γ' • F.generator d))
+  conv_rhs =>
+    enter [2, α', 2, β']
+    rw [← PMF.uniformOfFintype_bind_equiv
+      ((Equiv.mulRight₀ (γ - α * β) (sub_ne_zero.mpr hγ)).trans (Equiv.addLeft (α' * β')))]
+    simp only [Equiv.trans_apply, Equiv.mulRight₀_apply, Equiv.coe_addLeft]
+  pmf_swap
 
 /-! ### Approximately uniform exponents -/
 
