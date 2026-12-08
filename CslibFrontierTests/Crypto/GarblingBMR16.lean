@@ -7,7 +7,7 @@ Authors: Karn Seth
 module
 
 import CslibFrontier.Crypto.Primitives.Garbling.BMR16
-import CslibFrontier.Crypto.Primitives.Garbling.BMR16.Asymptotic
+import CslibFrontier.Crypto.Primitives.Garbling.BMR16.Word
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.PolyTime
@@ -208,9 +208,9 @@ theorem isLegal_colourTest_and_ccrAdvantage_zeroH :
     Game.advantage_pure_true_left]
   simp [Game.failProbability, Probability.PMF.uniformOfFintype_apply, ENNReal.toNNReal_ofNat]
 
-/-! ### Asymptotic word-level BMR16 garbling and `MixedModulusCCR` tests -/
+/-! ### Word-level BMR16 garbling tests -/
 
-section Asymptotic
+section Word
 
 open Probability Turing.MultiTapeTM
 
@@ -251,78 +251,146 @@ theorem wordCrossMulC_negative_boundaries :
       (admissibleGates [2, 3] [0, 1]
         [⟨2, 1, [], 0, 0, [0, 1]⟩, ⟨0, 1, [1, 2], 0, 0, []⟩]).1 = false ∧
       admissibleGate [2, 3] [1, 1, 0, 1] ⟨1, 0, [], 3, 0, []⟩ = false ∧
-      admissibleGate [2, 3] [0, 1] ⟨2, 1, [], 0, 0, [0]⟩ = false ∧
-      validBMRQueryWord 2 [2, 3] [1, 1] ⟨[true, true], 0, 1, [0, 1], 2, 0⟩ = false := by
+      admissibleGate [2, 3] [0, 1] ⟨2, 1, [], 0, 0, [0]⟩ = false := by
   decide
 
-private def testModuli : ℕ → List ℕ := fun _ => [2, 3]
-
-private def testKeyLens : ℕ → List ℕ := fun k => [k + 1, k + 1]
-
 private def testWordHash : List Bool → List Bool → List Bool := fun a _ => a
-
-private theorem computableInPolyTime_testModuli :
-    ComputableInPolyTime testModuli encUnary (encList encUnary) :=
-  ComputableInPolyTime.const [2, 3]
-
-private theorem computableInPolyTime_testKeyLens :
-    ComputableInPolyTime testKeyLens encUnary (encList encUnary) := by
-  polytime [testKeyLens]
 
 private theorem computableInPolyTime_testWordHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => testWordHash p.1 p.2)
       (encProd encBits encBits) encBits := by
   simpa [testWordHash] using ComputableInPolyTime.fst encBits encBits
 
-/-- Concrete strict-PPT instantiation of `simulateWord` on schedule `(testModuli, testKeyLens)`. -/
-theorem test_isPPTOn_simulateWord :
-    IsPPTOn encBMRSimInput encBMRView (simulateWord testWordHash testModuli testKeyLens) :=
-  isPPTOn_simulateWord computableInPolyTime_testModuli computableInPolyTime_testKeyLens
-    computableInPolyTime_testWordHash
+/-- Concrete 1-gate mixed-modulus word circuit projecting `ℤ₃ → ℤ₂` via `[0, 1, 1]`. -/
+def wordProj3To2C : WordBMRCircuit where
+  inputSorts := [1]
+  gates := [⟨2, 0, [], 0, 0, [0, 1, 1]⟩]
+  outputs := [0]
 
-/-- A concrete two-stage adversary returning a valid mixed-modulus challenge and `false`. -/
-private noncomputable def noopBMRAdversary : ℕ → BMRAdversary Unit := fun _ =>
-  ⟨fun _ => pure (⟨wordCrossMulC, [1, 2]⟩, ()), fun _ _ => pure false⟩
+/-- At source residue `0` (and across `[0, 1, 1]`), garbling `wordProj3To2C` produces `2` nonzero
+ciphertext rows and `evalGarbledWord` recovers `[0, 1, 1]`. -/
+theorem wordProj3To2C_rows_and_eval :
+    let h := fun (a _ : List Bool) =>
+      let n := a.zipIdx.foldl (fun acc p => acc + if p.1 then p.2 + 1 else 0) 0
+      List.replicate 4 (n % 2 == 1) ++ List.replicate 4 ((n / 2) % 2 == 1)
+    let ms := [2, 3]
+    let ks := [1, 1]
+    let δs := [[1], [2]]
+    let E := [[2, 1]]
+    let v0 := garbleViewFromCoins h 2 ms ks ⟨wordProj3To2C, [0]⟩ δs E
+    admissibleBMR 2 ms ⟨wordProj3To2C, [0]⟩ = true ∧
+      evalOutputsWord ms ⟨wordProj3To2C, [0]⟩ = [0] ∧
+      v0.tables.length = 1 ∧
+      (v0.tables.headD []).length = 2 ∧
+      (v0.tables.headD []).all (fun row => row != [0, 0]) = true ∧
+      evalGarbledWord h 2 ms ks wordProj3To2C.shape v0 = [0] ∧
+      evalGarbledWord h 2 ms ks wordProj3To2C.shape
+        (garbleViewFromCoins h 2 ms ks ⟨wordProj3To2C, [1]⟩ δs E) = [1] ∧
+      evalGarbledWord h 2 ms ks wordProj3To2C.shape
+        (garbleViewFromCoins h 2 ms ks ⟨wordProj3To2C, [2]⟩ δs E) = [1] := by
+  decide
 
-private theorem isPPT_noopBMRAdversary :
-    TwoStage.IsPPT encUnit encBMRChallenge (encOption encBMRView) encBool encUnit
-      noopBMRAdversary := by
-  refine ⟨?_, ?_⟩
-  · exact (ComputableInPolyTime.const (⟨wordCrossMulC, [1, 2]⟩, ())).isPPTOn.congr fun _ => rfl
-  · exact (ComputableInPolyTime.const false).isPPTOn.congr fun _ => rfl
+/-- Single-gate typed circuit projecting `ℤ₃ → ℤ₂` via `[0, 1, 1]`. -/
+def proj3To2C : MixedModulusCircuit μ (Projection μ) [1] [0] :=
+  .proj (i := 1) (j := 0) .here (fun x : ZMod 3 => if x = 0 then (0 : ZMod 2) else 1) <|
+    .output (Env.cons .here PUnit.unit)
 
-/-- Concrete strict oracle-PPT and CCR-legality certificate for `bmr16Reduction` on
-`noopBMRAdversary`. -/
-theorem test_reduction_ppt_and_legal (k : ℕ) :
-    IsOraclePPT encBool (bmr16Reduction testWordHash testModuli testKeyLens noopBMRAdversary) ∧
-      CCRAdversary.IsLegal
-        ((bmrCodec k (testModuli k) (testKeyLens k)).adapt
-          (bmr16Reduction testWordHash testModuli testKeyLens noopBMRAdversary k [])) :=
-  ⟨isOraclePPT_bmr16Reduction computableInPolyTime_testModuli computableInPolyTime_testKeyLens
-      computableInPolyTime_testWordHash isPPT_noopBMRAdversary,
-    isLegal_bmr16Reduction testWordHash testModuli testKeyLens noopBMRAdversary k⟩
+private theorem isRun_pure {Q : Type} {spec : OracleSpec Q} {α : Type} (x : α) :
+    IsRun (pure x : OracleComp spec α) [] x :=
+  ⟨rfl, rfl⟩
 
-/-- Unconditional concrete advantage computation: `noopBMRAdversary` always guesses `false`, so
-its BMR16 simulation-privacy advantage against every simulator is `0`. -/
-theorem test_noopBMRAdversary_bmr16Advantage_zero
-    (S : (ℕ × List ℕ × WordBMRShape) → ProbComp BMRView) (k : ℕ) :
-    bmr16Advantage testWordHash testModuli testKeyLens S noopBMRAdversary k = 0 := by
-  have hreal : bmr16RealGame testWordHash testModuli testKeyLens noopBMRAdversary k =
-      PMF.pure false := by
-    simp only [bmr16RealGame, noopBMRAdversary, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.pure_bind]
-    split_ifs <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
-  have hsim : bmr16SimGame testModuli S noopBMRAdversary k = PMF.pure false := by
-    simp only [bmr16SimGame, noopBMRAdversary, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.pure_bind]
-    split_ifs <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
-  rw [bmr16Advantage, hreal, hsim, Game.advantage_self]
+private theorem isRun_bind {Q : Type} {spec : OracleSpec Q} {α β : Type}
+    {p : OracleComp spec α} {k : α → OracleComp spec β}
+    {r₁ r₂ : List Q} {a : α} {b : β}
+    (hp : IsRun p r₁ a) (hk : IsRun (k a) r₂ b) :
+    IsRun (p >>= k) (r₁ ++ r₂) b := by
+  induction p using PFunctor.FreeM.induction generalizing r₁ with
+  | pure x =>
+    obtain ⟨rfl, rfl⟩ := hp
+    exact hk
+  | lift_bind q cont ih =>
+    obtain ⟨r, rest, rfl, h'⟩ := hp
+    exact ⟨r, rest ++ r₂, rfl, ih r h'⟩
 
-/-- Non-vacuity instantiation on concrete schedule `(testModuli, testKeyLens)`: the constant
-empty word hash cannot satisfy `MixedModulusCCR`. -/
-theorem test_not_mixedModulusCCR_constEmpty :
-    ¬ MixedModulusCCR testModuli testKeyLens (fun _ _ => []) :=
-  not_mixedModulusCCR_constEmpty
+private theorem isRun_bind_pure {Q : Type} {spec : OracleSpec Q} {α β : Type}
+    {p : OracleComp spec α} {f : α → β} {r : List Q} {a : α} (hp : IsRun p r a) :
+    IsRun (p >>= fun x => pure (f x)) r (f a) := by
+  simpa only [List.append_nil] using isRun_bind (k := fun x => pure (f x)) hp (isRun_pure (f a))
+
+private theorem exists_isRun_sample {T : Type} {α : Type} (p : ProbComp α) :
+    ∃ requests a, IsRun (ProbOracleComp.sample (spec := ccrSpec T μ ℓ) p) requests a := by
+  induction p using PFunctor.FreeM.induction with
+  | pure x => exact ⟨[], x, rfl, rfl⟩
+  | lift_bind q cont ih =>
+    obtain ⟨rest, a, h⟩ := ih 0
+    exact ⟨Sum.inl q :: rest, a, 0, rest, rfl, h⟩
+
+private theorem exists_isRun_queryRows {T : Type} (H : MixedModulusHash T μ ℓ) (t : T)
+    {i j : Fin 2} (W : Label μ ℓ i) (v : ZMod (μ i)) (φ : Projection μ i j)
+    (xs : List (ZMod (μ i))) :
+    ∃ requests u, IsRun (queryRows H t W v φ xs) requests u ∧
+      ∀ x ∈ xs, x ≠ v → Sum.inr (t, ⟨i, j, W, x - v, φ x - φ v⟩) ∈ requests := by
+  induction xs with
+  | nil => exact ⟨[], 0, ⟨rfl, rfl⟩, fun _ hx => absurd hx (by simp)⟩
+  | cons x xs ih =>
+    obtain ⟨r_tail, u, hu, hmem⟩ := ih
+    by_cases hxv : x = v
+    · subst hxv
+      refine ⟨r_tail, Function.update u x (H t i W j), ?_, fun y hy hyne => ?_⟩
+      · simp only [queryRows, ↓reduceIte, pure_bind]
+        exact isRun_bind_pure hu
+      · rcases List.mem_cons.mp hy with rfl | hy
+        · exact absurd rfl hyne
+        · exact hmem y hy hyne
+    · let q : T × CCRInput μ ℓ := (t, ⟨i, j, W, x - v, φ x - φ v⟩)
+      refine ⟨Sum.inr q :: r_tail, Function.update u x 0, ?_, fun y hy hyne => ?_⟩
+      · simp only [queryRows, hxv, ↓reduceIte]
+        refine ⟨(0 : Label μ ℓ j), r_tail, rfl, ?_⟩
+        change IsRun (queryRows H t W v φ xs >>= fun u => pure (Function.update u x 0)) r_tail _
+        exact isRun_bind_pure hu
+      · rcases List.mem_cons.mp hy with rfl | hy
+        · exact List.mem_cons_self
+        · exact List.mem_cons_of_mem _ (hmem y hy hyne)
+
+/-- At source residue `0`, a typed `BMR16.reduction` run on `proj3To2C` issues both nonzero shifts
+`a = 1` and `a = 2` under the same tweak `tw 0` and active label `W`. -/
+theorem proj3To2C_reduction_isRun_same_tweak :
+    ∃ (requests : List (ℕ ⊕ (Fin 2 × CCRInput μ ℓ))) (b : Bool) (W : Label μ ℓ 1),
+      IsRun (reduction toyH tw proj3To2C (Env.cons (0 : ZMod (μ 1)) PUnit.unit) fun _ => pure false)
+        requests b ∧
+      (tw 0, ⟨1, 0, W, (1 : ZMod (μ 1)), (1 : ZMod (μ 0))⟩) ∈ requests.filterMap Sum.getRight? ∧
+      (tw 0, ⟨1, 0, W, (2 : ZMod (μ 1)), (1 : ZMod (μ 0))⟩) ∈ requests.filterMap Sum.getRight? := by
+  let x₀ : Env (Residue μ) [1] := Env.cons (0 : ZMod (μ 1)) PUnit.unit
+  let φ : Projection μ 1 0 := fun x : ZMod 3 => if x = 0 then (0 : ZMod 2) else 1
+  obtain ⟨r₁, A, h₁⟩ := exists_isRun_sample (T := Fin 2) (ProbComp.uniform (Env (Label μ ℓ) [1]))
+  obtain ⟨r_q, u, h_q, hmem⟩ := exists_isRun_queryRows toyH (tw 0) (A.get .here) (x₀.get .here)
+    φ (Finset.univ : Finset (ZMod (μ 1))).toList
+  have hredM : ∃ N, IsRun (reduceM toyH tw 0 proj3To2C A x₀) r_q N := by
+    simp only [proj3To2C, reduceM, pure_bind]
+    exact ⟨_, isRun_bind_pure h_q⟩
+  obtain ⟨N, hN⟩ := hredM
+  have h_red : IsRun (reduction toyH tw proj3To2C x₀ fun _ => pure false) (r₁ ++ r_q) false := by
+    refine isRun_bind h₁ (a := A) ?_
+    simpa only [List.append_nil] using
+      isRun_bind (k := fun _ => ProbOracleComp.sample (pure false : ProbComp Bool))
+        hN (isRun_pure false)
+  have hq1 : (1 - x₀.get .here, φ 1 - φ (x₀.get .here)) = ((1 : ZMod (μ 1)), (1 : ZMod (μ 0))) :=
+    by decide
+  have hq2 : (2 - x₀.get .here, φ 2 - φ (x₀.get .here)) = ((2 : ZMod (μ 1)), (1 : ZMod (μ 0))) :=
+    by decide
+  have h1 : (tw 0, ⟨1, 0, A.get .here, (1 : ZMod (μ 1)), (1 : ZMod (μ 0))⟩) ∈
+      (r₁ ++ r_q).filterMap Sum.getRight? := by
+    refine List.mem_filterMap.mpr ⟨Sum.inr _, List.mem_append_right r₁ ?_, rfl⟩
+    have hm1 := hmem 1 (Finset.mem_toList.mpr (Finset.mem_univ 1)) (by decide)
+    rw [hq1] at hm1
+    exact hm1
+  have h2 : (tw 0, ⟨1, 0, A.get .here, (2 : ZMod (μ 1)), (1 : ZMod (μ 0))⟩) ∈
+      (r₁ ++ r_q).filterMap Sum.getRight? := by
+    refine List.mem_filterMap.mpr ⟨Sum.inr _, List.mem_append_right r₁ ?_, rfl⟩
+    have hm2 := hmem 2 (Finset.mem_toList.mpr (Finset.mem_univ 2)) (by decide)
+    rw [hq2] at hm2
+    exact hm2
+  exact ⟨r₁ ++ r_q, false, A.get .here, h_red, h1, h2⟩
 
 /-- Instantiation of `evalGarbledWord_garbleViewFromCoins` and
 `computableInPolyTime_evalGarbledWord` on `wordCrossMulC`. -/
@@ -369,6 +437,6 @@ theorem wordCrossMulC_garble_correct_and_polyTime :
   · exact computableInPolyTime_evalGarbledWord computableInPolyTime_testWordHash
       (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
 
-end Asymptotic
+end Word
 
 end CslibFrontierTests.GarblingBMR16
