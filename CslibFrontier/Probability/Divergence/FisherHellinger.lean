@@ -8,9 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.Divergence.HellingerDensity
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.AbsolutelyContinuousFun
+public import Mathlib.Probability.Distributions.Gaussian.Real
+import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
+import CslibFrontier.Probability.Divergence.HellingerDensity
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.MeasureTheory.Integral.Prod
 
@@ -149,6 +152,17 @@ differentiable this integrand is `f′² / f` ([Tsybakov2009], Theorem 2.13 (iii
 noncomputable def fisherInformation (f : ℝ → ℝ) : ℝ :=
   4 * ∫ x, deriv (fun y => √(f y)) x ^ 2
 
+/-- The defining equation of `Cslib.Probability.fisherInformation`, for clients that compute or
+bound it for a particular density. -/
+theorem fisherInformation_def (f : ℝ → ℝ) :
+    fisherInformation f = 4 * ∫ x, deriv (fun y => √(f y)) x ^ 2 := by
+  unfold fisherInformation; rfl
+
+/-- The Fisher information is nonnegative. -/
+theorem fisherInformation_nonneg (f : ℝ → ℝ) : 0 ≤ fisherInformation f := by
+  rw [fisherInformation_def]
+  exact mul_nonneg (by norm_num) (integral_nonneg fun x => sq_nonneg _)
+
 /-- **The Hellinger shift bound.** If `√f` is absolutely continuous on every interval and
 `((√f)′)²` is integrable, then `∫ (√f(x) - √f(x - d))² ≤ d² J / 4` ([Tsybakov2009],
 Exercise 2.7 (1), pp. 134–135, has this condition with `p* = J / 4`). -/
@@ -157,7 +171,7 @@ theorem integral_sqrt_sub_sqrt_comp_sub_sq_le {f : ℝ → ℝ}
     (hJ : Integrable fun x => deriv (fun y => √(f y)) x ^ 2) (d : ℝ) :
     ∫ x, (√(f x) - √(f (x - d))) ^ 2 ≤ d ^ 2 * fisherInformation f / 4 := by
   have := integral_sub_comp_sub_sq_le hac hJ d
-  rw [fisherInformation]
+  rw [fisherInformation_def]
   linarith
 
 /-- **The Hellinger affinity of two shifts.** For a probability density `f` as in
@@ -190,25 +204,15 @@ theorem one_sub_sq_mul_fisherInformation_le_integral_sqrt_mul_sqrt {f : ℝ → 
   rw [this] at hs
   linarith
 
-/-- `1 - ∏ bᵢ ≤ ∑ (1 - bᵢ)` for `bᵢ ∈ [0, 1]`. -/
-private theorem one_sub_prod_le_sum {ι : Type*} (t : Finset ι) {b : ι → ℝ} (h0 : ∀ i, 0 ≤ b i)
-    (h1 : ∀ i, b i ≤ 1) : 1 - ∏ i ∈ t, b i ≤ ∑ i ∈ t, (1 - b i) := by
-  classical
-  induction t using Finset.induction_on with
-  | empty => simp
-  | insert a t ha ih =>
-    rw [Finset.prod_insert ha, Finset.sum_insert ha]
-    have hp : ∏ i ∈ t, b i ≤ 1 := Finset.prod_le_one₀ (fun i _ => h0 i) fun i _ => h1 i
-    nlinarith [h0 a, h1 a]
-
 /-- The affinity `∫ √f √g` of two probability densities is at most `1`. -/
 private theorem integral_sqrt_mul_sqrt_le_one {f g : ℝ → ℝ} (hf0 : 0 ≤ f) (hg0 : 0 ≤ g)
     (hf : Integrable f) (hg : Integrable g) (hf1 : ∫ x, f x = 1) (hg1 : ∫ x, g x = 1) :
     ∫ x, √(f x) * √(g x) ≤ 1 := by
   calc ∫ x, √(f x) * √(g x) ≤ ∫ x, (f x + g x) / 2 :=
         integral_mono (integrable_sqrt_mul_sqrt hf0 hg0 hf hg) ((hf.add hg).div_const 2)
-          fun x => by nlinarith [sq_nonneg (√(f x) - √(g x)), Real.sq_sqrt (hf0 x),
-            Real.sq_sqrt (hg0 x)]
+          fun x => by
+            rw [← Real.sqrt_mul (hf0 x)]
+            exact Real.sqrt_mul_le_add_div_two (hf0 x) (hg0 x)
     _ = 1 := by rw [integral_div, integral_add hf hg, hf1, hg1]; norm_num
 
 /-- **Trace bound from Fisher information.** Samples `xᵢ = mᵢ + zᵢ` (`i : ι`, finite) with
@@ -247,7 +251,7 @@ theorem abs_measureReal_withDensity_prod_sub_le {ι : Type*} [Fintype ι] {f : �
     integral_nonneg fun x => mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
   have hb1 (i : ι) : b i ≤ 1 := integral_sqrt_mul_sqrt_le_one (fun x => hf0 i (x - m₀ i))
     (fun x => hf0 i (x - m₁ i)) (hi m₀ i) (hi m₁ i) (hi1 m₀ i) (hi1 m₁ i)
-  have hsum := one_sub_prod_le_sum Finset.univ hb0 hb1
+  have hsum := Finset.univ.one_sub_prod_le_sum_one_sub (fun i _ => hb0 i) fun i _ => hb1 i
   have hlo (i : ι) : 1 - b i ≤ fisherInformation (f i) * (m₀ i - m₁ i) ^ 2 / 8 := by
     have := one_sub_sq_mul_fisherInformation_le_integral_sqrt_mul_sqrt (hf0 i) (hf i) (hf1 i)
       (hac i) (hJ i) (m₀ i) (m₁ i)
@@ -315,7 +319,7 @@ theorem integrable_deriv_sqrt_gaussianPDFReal_sq (m : ℝ) {v : ℝ≥0} (hv : v
 theorem fisherInformation_gaussianPDFReal (m : ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
     fisherInformation (gaussianPDFReal m v) = (v : ℝ)⁻¹ := by
   have hv' : (v : ℝ) ≠ 0 := by exact_mod_cast hv
-  rw [fisherInformation]
+  rw [fisherInformation_def]
   simp only [deriv_sqrt_gaussianPDFReal_sq m hv, integral_div,
     integral_gaussianPDFReal_mul_sq m hv]
   field_simp

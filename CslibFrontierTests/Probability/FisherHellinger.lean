@@ -62,4 +62,10 @@ example {m₀ m₁ : Fin 4 → ℝ} (hs : ∀ i, (m₀ i - m₁ i) ^ 2 ≤ (1 / 
   rw [show ((4 : ℕ) : ℝ) * (1 / 2) ^ 2 / (4 * ((1 : ℝ≥0) : ℝ)) = (1 / 2) ^ 2 by norm_num,
     Real.sqrt_sq (by norm_num)]
 
+/-- A `module` client with an ordinary import can bound and unfold `fisherInformation` for a
+density of its own: the constant zero function has Fisher information `0`. -/
+example : 0 ≤ fisherInformation (fun _ => 0) ∧ fisherInformation (fun _ => 0) = 0 := by
+  refine ⟨fisherInformation_nonneg _, ?_⟩
+  simp [fisherInformation_def]
+
 end Cslib.Probability.FisherHellingerTests
