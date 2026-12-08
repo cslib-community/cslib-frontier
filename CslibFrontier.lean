@@ -126,6 +126,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Initialize
 public import CslibFrontier.Computability.WordRAM.Multiword.Transfer
 public import CslibFrontier.Crypto.Computational.MLDSA.KeySeedSearch
+public import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 public import CslibFrontier.Computability.PolyTime.CSP.MetadataRuns
 public import CslibFrontier.Algorithms.WordRAM.EditDistance.SubquadraticEditDistance
 public import CslibFrontier.Algorithms.Lean.DFS.Basic
@@ -2611,6 +2612,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.CondorcetElection
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Argmin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Oracle
 public import CslibFrontier.Languages.Digital.DualRailLeakage
+public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Message
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Composition
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.FiberCount
 public import CslibFrontier.Foundations.Quantum.Algebra.SequentialMeasurement

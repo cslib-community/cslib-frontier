@@ -18,6 +18,7 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.UntilBad.PlantedQuery
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
@@ -686,16 +687,12 @@ theorem encrypt_eq_of_ciphertext_length_eq (E : SymmetricCipher) {n : ℕ} {ke :
   have hchooseDec (v : BitString n) : E.decrypt n ke (chooseCt v) = some (List.ofFn v) :=
     E.decrypt_encrypt n ke hke (List.ofFn v) List.length_ofFn (chooseCt v) (hchooseMem v)
   have hgInj : Function.Injective (fun v => BitString.ofList n (chooseCt v)) := fun v₁ v₂ hgv => by
-    have hctEq : chooseCt v₁ = chooseCt v₂ := by
-      rw [← BitString.ofFn_ofList (hchooseLen v₁), ← BitString.ofFn_ofList (hchooseLen v₂)]
-      exact congrArg List.ofFn hgv
+    have hctEq := BitString.ofList_injOn _ (hchooseLen v₁) (hchooseLen v₂) hgv
     exact List.ofFn_injective (Option.some.inj ((hchooseDec v₁).symm.trans (hctEq ▸ hchooseDec v₂)))
   have huniq (c : List Bool) (hc : c ∈ (ProbComp.eval (E.encrypt n ke msg)).support) :
       c = chooseCt (BitString.ofList n msg) := by
     obtain ⟨v, hv⟩ := Finite.injective_iff_surjective.mp hgInj (BitString.ofList n c)
-    have hcv : chooseCt v = c := by
-      rw [← BitString.ofFn_ofList (hchooseLen v), ← BitString.ofFn_ofList (hctLen msg hmsg c hc)]
-      exact congrArg List.ofFn hv
+    have hcv := BitString.ofList_injOn _ (hchooseLen v) (hctLen msg hmsg c hc) hv
     have hmsgEq : List.ofFn v = msg :=
       Option.some.inj ((hchooseDec v).symm.trans (hcv ▸ E.decrypt_encrypt n ke hke msg hmsg c hc))
     rw [← hmsgEq, BitString.ofList_ofFn, hcv]

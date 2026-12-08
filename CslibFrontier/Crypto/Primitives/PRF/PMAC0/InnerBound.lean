@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.TaggedDomain
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Probability.BitString
 
 /-!
@@ -104,13 +105,12 @@ theorem pmac0Mask_multiQueryGame_le (p ℓ width : ℕ → ℕ) (n Q : ℕ) [Fac
 /-- The inner hash-then-PRF switch for the encoded PMAC0 mask. The real game samples
 independent mask and PRF keys. Both games reject noncanonical queries, and the
 ideal game memoizes random replies to canonical requests. The modulus must fit the
-declared width at the tested level. The explicit wrapper is certified by
-`isOraclePPT_pmac0MaskReduction`. -/
+declared width and PRF replies must fit the cap at the tested level. The explicit wrapper
+is certified by `isOraclePPT_pmac0MaskReduction`. -/
 theorem advantage_pmac0MaskInner_le {p ℓ width outLen : ℕ → ℕ}
     (F : List Bool → List Bool → List Bool)
-    (hF : ∀ key query, query.length = width key.length →
-      (F key query).length = outLen key.length)
     (A : OracleDistinguisher) (n Q : ℕ) [Fact (p n).Prime]
+    (hF : ∀ key query, key.length = n → query.length = width n → (F key query).length ≤ outLen n)
     (hcap : ℓ n ≤ p n) (hfit : p n ≤ 2 ^ width n)
     (hQ : (A n []).IsQueryBounded Q) :
     let valid := fun k => pmac0TaggedWordValid (p k) (ℓ k) (width k)

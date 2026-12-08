@@ -26,7 +26,6 @@ row extraction is ordinary dropping, padding and taking, including on short or e
 ## Main results
 
 * `Cslib.BitString.ofList_ofFn`, `Cslib.BitString.ofFn_ofList`: representation round trips.
-* `Cslib.BitString.ofList_injOn`: injectivity on lists of the declared width.
 * `Cslib.BitString.ofList_append_of_le`, `Cslib.BitString.ofList_ofFn_append`: fixed-width views
   ignore bits beyond their width.
 * `Cslib.BitString.exists_take_ofFn_iff`, `Cslib.BitString.forall_take_ofFn_iff`: quantifying over
@@ -71,11 +70,6 @@ theorem ofFn_ofList {n : ℕ} {word : List Bool} (hlen : word.length = n) :
   apply List.ext_getElem (by simp)
   intro i hi hi'
   simp [ofList, List.getD, List.getElem?_eq_getElem hi']
-
-/-- Viewing lists of the declared width as bit strings is injective. -/
-theorem ofList_injOn (n : ℕ) : Set.InjOn (ofList n) {word | word.length = n} := by
-  intro x hx y hy h
-  rw [← ofFn_ofList hx, ← ofFn_ofList hy, h]
 
 /-- Concatenating words of the declared widths agrees with concatenating their bit strings. -/
 theorem ofList_append {n m : ℕ} {u v : List Bool} (hu : u.length = n) (hv : v.length = m) :
