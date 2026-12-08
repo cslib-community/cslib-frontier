@@ -62,7 +62,9 @@ collision-pair reduction.
 * `Cslib.Crypto.PRF.isOraclePPT_hashThenPRFWordReduction`: uniform strict oracle PPT.
 * `Cslib.Crypto.PRF.isQueryBounded_hashThenPRFWordReduction`: at most one call per input query.
 * `Cslib.Crypto.PRF.eval_prfRealGame_hashThenPRFWordReduction`: its real PRF run has the law
-  of Game 0 of the proof of Theorem 7.7.
+  of the word version of Game 0 in the proof of Theorem 7.7. At the tested level, the
+  wrapper preserves real replies shorter than the fixed ideal reply width. If the real
+  replies all have that width, the reply convention specializes to the source's codomain.
 * `Cslib.Crypto.PRF.isPPTOn_hashThenPRFWordIdealQueries`: a uniform strict PPT collector.
 * `Cslib.Crypto.PRF.nodup_valid_of_mem_support_hashThenPRFWordIdealQueries`: collected queries
   are distinct and valid.
@@ -427,8 +429,12 @@ theorem advantage_prfIdealGame_hashThenPRFWordReduction_le {keyLen inLen outLen 
 /-! ### Concrete and asymptotic security -/
 
 /-- Equation (7.20) of [BonehShoup2023], v0.6, §7.3, printed p. 263, in the product-key word
-model. The advantage of the hash-then-PRF test is bounded by the PRF wrapper's advantage plus
-the certified collector's multi-query collision success. -/
+model with a reply-length cap. The advantage of the hash-then-PRF test is bounded by the PRF
+wrapper's advantage plus the certified collector's multi-query collision success. The real game
+preserves any shorter reply at level `n`, and the ideal game replies with exactly `outLen n` bits
+on valid queries. The PRF wrapper's advantage includes any distinction based on reply length.
+If every valid real reply at this level has length `outLen n`, the reply convention specializes
+to the source's fixed codomain. -/
 theorem advantage_hashThenPRFWord_le_add_multiQuery {keyLen inLen outLen : ℕ → ℕ}
     (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
     (F : List Bool → List Bool → List Bool)
@@ -453,7 +459,11 @@ theorem advantage_hashThenPRFWord_le_add_multiQuery {keyLen inLen outLen : ℕ �
     (add_le_add le_rfl (ENNReal.coe_le_coe.mp hcollision))
 
 /-- Equation (7.19) of [BonehShoup2023], v0.6, §7.3, printed p. 262, in the product-key word
-model. The single-pair wrapper uses the strict fair-bit sampler of Lemma 7.1. -/
+model with a reply-length cap. The single-pair wrapper uses the strict fair-bit sampler of
+Lemma 7.1. At level `n` the real game can return replies shorter than `outLen n`, while the ideal
+game replies with exactly `outLen n` bits on valid queries. The PRF wrapper's advantage includes
+any distinction based on reply length. Taking every valid real reply at this level to have
+length `outLen n` recovers the source's fixed reply codomain. -/
 theorem advantage_hashThenPRFWord_le_add_collision {keyLen inLen outLen : ℕ → ℕ}
     (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
     (F : List Bool → List Bool → List Bool)
