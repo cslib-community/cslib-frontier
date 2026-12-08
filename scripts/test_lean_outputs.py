@@ -34,6 +34,31 @@ class ReferenceFormatTests(unittest.TestCase):
             self.assertEqual(list(lo.constant_references(ilean)), [("M.f", "M", info)])
 
 
+class ParseJsonLinesTests(unittest.TestCase):
+    def test_parse_json_lines_and_load_constants_ignore_lean_warnings(self) -> None:
+        const_row = {"n": "Cslib.A.f", "m": "CslibFrontier.A", "k": "def", "e": "def",
+                     "tidy": False, "r": [1, 0, 1, 5], "tb": []}
+        dup_row = {"dup": ["Cslib.A.f", "Cslib.B.g"], "k": "def"}
+        stdout = "\n".join([
+            "LeanOutputs.lean:12:0: warning: unused variable",
+            "{α : Type} (x : α)",
+            "{not valid json",
+            "[1, 2, 3]",
+            '"a bare string"',
+            json.dumps(const_row),
+            "",
+            json.dumps(dup_row),
+            json.dumps({"unrelated": True}),
+        ])
+        self.assertEqual(lo.parse_json_lines(stdout), [const_row, dup_row, {"unrelated": True}])
+        self.assertEqual(lo.parse_constants_output(stdout), ({"Cslib.A.f": const_row}, [dup_row]))
+        done = subprocess.CompletedProcess([], 0, stdout=stdout, stderr="")
+        with mock.patch.object(lo, "run", return_value=done):
+            constants, duplicates = lo.load_constants(pathlib.Path("build"), ["CslibFrontier.A"])
+        self.assertEqual(constants, {"Cslib.A.f": const_row})
+        self.assertEqual(duplicates, [dup_row])
+
+
 class OutputCheckTests(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()

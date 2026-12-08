@@ -11,9 +11,9 @@ budget is below a floor, so that one report cannot spend what other fleets need.
 A pull request's or issue's timeline (`issues/N/timeline`) supplies, in one paginated listing, its
 comments, submitted reviews with their bodies and commits, pushes, base changes and merge-queue
 events. `posts` turns it into `Post` records, and the parsers below read the machine-readable lines
-that reviewers and coordinators write. Each line stands alone outside fenced code blocks in a PR
-body, comment or review body; matching is case-sensitive and tolerates leading whitespace and a
-leading `**`:
+that reviewers and coordinators write. Each line stands alone outside code blocks (fenced or
+4-space indented) in a PR body, comment or review body; matching is case-sensitive and tolerates up
+to 3 leading spaces and a leading `**`:
 
     HOLD owner=<id> until=<YYYY-MM-DDTHH:MMZ> reason=<free text to end of line>
     HOLD-RELEASED by=<id> reason=<text>
@@ -65,6 +65,16 @@ MIN_REMAINING = 500
 # `gh` reports both the primary and the secondary (abuse) limits with these words.
 RATE_LIMITED = re.compile(r"rate limit|HTTP 429|abuse detection", re.IGNORECASE)
 HTTP_STATUS = re.compile(r"\(HTTP (\d{3})\)")
+TRANSIENT_STATUSES = frozenset({502, 503, 504})
+TRANSIENT_ERROR = re.compile(
+    r"\bHTTP 50[234]\b|connection reset|unexpected EOF|TLS handshake timeout|"
+    r"i/o timeout|broken pipe",
+    re.IGNORECASE,
+)
+_HTTP_STATUS_LINE = re.compile(r"^HTTP/\d+(?:\.\d+)? \d{3}(?:[ \t].*)?$")
+_RATELIMIT_REMAINING = re.compile(r"^x-ratelimit-remaining:\s*(\d+)", re.I | re.M)
+_LINK_HEADER = re.compile(r"^link:(.*)$", re.I | re.M)
+_NEXT_LINK = re.compile(r'<([^>]+)>;\s*rel="next"')
 # GitHub's base roles for an account on a repository (it reports `maintain` as `write` and
 # `triage` as `read`), and those that can push.
 PERMISSIONS = frozenset({"admin", "write", "read", "none"})
@@ -79,22 +89,47 @@ class GitHubError(RuntimeError):
         self.status = status
 
 
+def _split_http_response(raw: str) -> tuple[str, str]:
+    """Split `gh api --include` output into `(final_headers, body)`, skipping any leading
+    interim/proxy/redirect `HTTP/...` header blocks."""
+    lines = raw.split("\n")
+    n = len(lines)
+    start = 0
+    while True:
+        end = start + 1
+        while end < n and lines[end].strip("\r"):
+            end += 1
+        next_start = end + 1
+        if next_start < n and _HTTP_STATUS_LINE.match(lines[next_start].rstrip("\r")):
+            start = next_start
+            continue
+        headers = "\n".join(line.rstrip("\r") for line in lines[start + 1:end])
+        body = "\n".join(lines[next_start:])
+        return headers, body
+
+
 class GitHub:
-    """REST calls through `gh api`, one per page, with call counting and rate-limit backoff."""
+    """REST calls through `gh api`, one per page, with call counting and rate-limit/transient
+    retry backoff."""
 
     def __init__(self, repo: str = REPO, *, run: Callable = subprocess.run,
                  sleep: Callable[[float], None] = time.sleep, retries: int = 4,
-                 backoff: float = 45.0):
+                 backoff: float = 45.0, transient_retries: int = 2,
+                 transient_backoff: float = 1.0):
         self.repo = repo
         self.calls = 0
         self.remaining_seen: int | None = None
         self._run, self._sleep = run, sleep
-        self._retries, self._backoff = retries, backoff
+        self._retries, self._backoff = max(0, retries), backoff
+        self._transient_retries = max(0, transient_retries)
+        self._transient_backoff = transient_backoff
         self._lock = threading.Lock()
         self._writers: dict[str, bool] = {}
 
     def _gh(self, args: list[str], stdin: str | None = None) -> str:
-        for attempt in range(self._retries + 1):
+        rate_attempts = 0
+        transient_attempts = 0
+        while True:
             with self._lock:
                 self.calls += 1
             try:
@@ -102,24 +137,29 @@ class GitHub:
                                  text=True, timeout=120, input=stdin).stdout
             except subprocess.CalledProcessError as error:
                 stderr = (error.stderr or "").strip()
-                if attempt < self._retries and RATE_LIMITED.search(stderr):
+                if rate_attempts < self._retries and RATE_LIMITED.search(stderr):
+                    rate_attempts += 1
                     self._sleep(self._backoff)
                     continue
-                status = HTTP_STATUS.search(stderr)
-                raise GitHubError(f"gh api {' '.join(args)}: {stderr}",
-                                  int(status.group(1)) if status else None) from error
-        raise AssertionError("unreachable")
+                status_match = HTTP_STATUS.search(stderr)
+                status_code = int(status_match.group(1)) if status_match else None
+                is_transient = (status_code in TRANSIENT_STATUSES) or (
+                    status_code is None and bool(TRANSIENT_ERROR.search(stderr))
+                )
+                if transient_attempts < self._transient_retries and is_transient:
+                    delay = self._transient_backoff * (2 ** transient_attempts)
+                    transient_attempts += 1
+                    self._sleep(delay)
+                    continue
+                raise GitHubError(f"gh api {' '.join(args)}: {stderr}", status_code) from error
 
     def _page(self, url: str) -> tuple[object, str | None]:
         """One GET with its headers: the decoded body and the next page's URL."""
-        lines = self._gh(["-H", ACCEPT, "--include", url]).split("\n")
-        end = next((i for i, line in enumerate(lines) if i and not line.strip("\r")), len(lines))
-        headers = "\n".join(line.rstrip("\r") for line in lines[1:end])
-        body = "\n".join(lines[end + 1:])
-        if left := re.search(r"^x-ratelimit-remaining:\s*(\d+)", headers, re.I | re.M):
+        headers, body = _split_http_response(self._gh(["-H", ACCEPT, "--include", url]))
+        if left := _RATELIMIT_REMAINING.search(headers):
             self.remaining_seen = int(left.group(1))
-        link = re.search(r"^link:(.*)$", headers, re.I | re.M)
-        after = re.search(r'<([^>]+)>;\s*rel="next"', link.group(1)) if link else None
+        link = _LINK_HEADER.search(headers)
+        after = _NEXT_LINK.search(link.group(1)) if link else None
         return (json.loads(body) if body.strip() else None), (after.group(1) if after else None)
 
     def get(self, endpoint: str):
@@ -246,6 +286,7 @@ def excerpt(line: str, limit: int = 160) -> str:
 
 
 _LIST_MARKER = re.compile(r"([-*+]|[0-9]{1,9}[.)])([ \t]+|$)")
+_ATX_HEADING = re.compile(r"#{1,6}(?:[ \t]|$)")
 
 
 def _visual_indent(line: str, pos: int = 0, start_col: int = 0) -> tuple[int, int]:
@@ -311,11 +352,12 @@ def _thematic_break_suffix(line: str) -> tuple[int, int]:
 
 
 def unfenced_lines(body: str) -> list[tuple[int, str]]:
-    """`(line_number, line)` pairs of `body` outside CommonMark fenced code blocks (including
-    fenced blocks nested inside list items)."""
+    """`(line_number, line)` pairs of `body` outside CommonMark fenced (§4.5) and 4-space
+    indented (§4.4) code blocks (including blocks nested inside list items)."""
     out: list[tuple[int, str]] = []
     fence: tuple[str, int, int] | None = None
     list_indents: list[int] = []
+    in_paragraph = False
     for index, raw in enumerate(body.splitlines()):
         length = len(raw)
         indent, pos = _visual_indent(raw)
@@ -328,12 +370,15 @@ def unfenced_lines(body: str) -> list[tuple[int, str]]:
                 if (parsed is not None and parsed[0] == fence_ch
                         and parsed[1] >= fence_len and _visual_indent(raw, parsed[2])[1] == length):
                     fence = None
+                    in_paragraph = False
                 continue
             # Dedented past the enclosing list item's content column: the list item (and its
             # fenced block) ended, so reprocess this line outside the fence.
             fence = None
+            in_paragraph = False
 
         if pos == length:
+            in_paragraph = False
             out.append((index, raw))
             continue
 
@@ -353,6 +398,7 @@ def unfenced_lines(body: str) -> list[tuple[int, str]]:
                 tb_bounds = _thematic_break_suffix(raw)
             if tb_bounds[0] <= cur_pos <= tb_bounds[1]:
                 break
+            in_paragraph = False
             marker_len = len(match.group(1))
             marker_end = cur_col + marker_len
             ws_col, body_pos = _visual_indent(raw, cur_pos + marker_len, marker_end)
@@ -364,12 +410,39 @@ def unfenced_lines(body: str) -> list[tuple[int, str]]:
             list_indents.append(ws_col)
             cur_col, cur_pos = ws_col, body_pos
 
+        if cur_pos == length:
+            in_paragraph = False
+            out.append((index, raw))
+            continue
+
         base_col = list_indents[-1] if list_indents else 0
-        if cur_col - base_col <= 3:
-            parsed = _parse_fence(raw, cur_pos)
-            if parsed is not None and (parsed[0] == "~" or raw.find("`", parsed[2]) == -1):
-                fence = (parsed[0], parsed[1], base_col)
+        if cur_col - base_col >= 4:
+            if not in_paragraph:
+                # CommonMark §4.4 indented code block (cannot interrupt a paragraph).
                 continue
+            out.append((index, raw))
+            continue
+
+        parsed = _parse_fence(raw, cur_pos)
+        if parsed is not None and (parsed[0] == "~" or raw.find("`", parsed[2]) == -1):
+            fence = (parsed[0], parsed[1], base_col)
+            in_paragraph = False
+            continue
+
+        if raw[cur_pos] in ("-", "*", "_"):
+            if tb_bounds is None:
+                tb_bounds = _thematic_break_suffix(raw)
+            if tb_bounds[0] <= cur_pos <= tb_bounds[1]:
+                in_paragraph = False
+                out.append((index, raw))
+                continue
+
+        if _ATX_HEADING.match(raw, cur_pos):
+            in_paragraph = False
+            out.append((index, raw))
+            continue
+
+        in_paragraph = True
         out.append((index, raw))
     return out
 
@@ -447,8 +520,9 @@ def posts(item: dict, events: list[dict],
             for i, (p, is_bot) in enumerate(found)]
 
 
-# The line formats. `PREFIX` tolerates leading whitespace and a leading `**`.
-PREFIX = r"^[ \t]*(?:\*\*)?"
+# The line formats. `PREFIX` tolerates 0–3 leading ASCII spaces (CommonMark §4.4 treats 4+ spaces
+# or a leading tab as an indented code block) and a leading `**`.
+PREFIX = r"^ {0,3}(?:\*\*)?"
 STAMP = r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z)"
 HOLD = re.compile(PREFIX + r"HOLD owner=(\S+) until=" + STAMP + r" reason=(.*)$")
 RELEASE = re.compile(PREFIX + r"HOLD-RELEASED by=(\S+) reason=(.*)$")
@@ -457,7 +531,7 @@ CLAIM = re.compile(PREFIX + r"CLAIM review head=([0-9a-f]{40}) by=(\S+) until=" 
 CLAIM_RELEASE = re.compile(PREFIX + r"CLAIM-RELEASED head=([0-9a-f]{40}) by=(\S+) reason=(.*)$")
 PR_RELEASE = re.compile(PREFIX + r"RELEASED by=(\S+) reason=(.*)$")
 TAKEOVER = re.compile(PREFIX + r"TAKEOVER by=(\S+?)(?:\*\*)?[ \t]*$")
-VERDICT = re.compile(r"[ \t]*\*\*(APPROVE|REQUEST_CHANGES)\*\* at `?([0-9a-f]{7,40})(?![0-9a-f])`?"
+VERDICT = re.compile(r" {0,3}\*\*(APPROVE|REQUEST_CHANGES)\*\* at `?([0-9a-f]{7,40})(?![0-9a-f])`?"
                      r"(?: by `?([^\s`]+)`?)?")
 CLAIM_LEASE = timedelta(minutes=45)
 
@@ -715,14 +789,25 @@ def claims(items: list[Post]) -> list[Claim]:
                 claim = latest.get((by, head))
                 if claim is not None and claim.ended_by is None:
                     claim.ended_by = post
+    mentions: dict[str, re.Pattern[str]] = {}
     for verdict in verdicts(items):
+        unfenced_body: str | None = None
         for claim in latest.values():
             if (claim.ended_by is not None or verdict.post.seq <= claim.post.seq
                     or not sha_matches(verdict.sha, claim.head)):
                 continue
-            mention = re.compile(rf"(?<![\w.-]){re.escape(claim.by)}(?![\w.-])")
-            same = (verdict.reviewer == claim.by if (verdict.reviewer and not verdict.formal)
-                    else (verdict.reviewer == claim.by or bool(mention.search(verdict.post.body))))
+            if verdict.reviewer and not verdict.formal:
+                same = verdict.reviewer == claim.by
+            elif verdict.reviewer == claim.by:
+                same = True
+            else:
+                pattern = mentions.get(claim.by)
+                if pattern is None:
+                    pattern = re.compile(rf"(?<![\w.-]){re.escape(claim.by)}(?![\w.-])")
+                    mentions[claim.by] = pattern
+                if unfenced_body is None:
+                    unfenced_body = "\n".join(line for _, line in verdict.post.unfenced_lines())
+                same = bool(pattern.search(unfenced_body))
             if same:
                 claim.ended_by = verdict.post
     return sorted(latest.values(), key=lambda claim: claim.post.seq)
