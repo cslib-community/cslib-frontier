@@ -340,6 +340,19 @@ example :
     decide +kernel
   · decide +kernel
 
+-- Over GF(8) the terminal code has cutoff one. The data channel gives a constant word with
+-- an excess reply bit. Multiplication by the address yields X, which fails the same check.
+example :
+    let table := BinaryField.powerMulTable [true, true, false, true]
+    let basis := [[true, false, false], [false, true, false], [false, false, true]]
+    let oracle := OracleComp.sumHandler (m := Id) (spec₁ := unifSpec)
+      (spec₂ := fun _ : Bool × List Bool => List Bool) (fun n => ⟨0, Nat.zero_lt_succ n⟩)
+      (fun q : Bool × List Bool => if q.1 then [true, false, false, true] else [])
+    let run : ℕ → Bool := fun exponent => OracleComp.interpret (m := Id) oracle
+      (reedSolomonEncodedOracleCheckOnTapeShifted true false 3 table basis [] exponent)
+    run 0 = true ∧ run 1 = false := by
+  decide +kernel
+
 -- With a three-vector basis, the router uses only the first vector for the vertical map.
 -- At the second basis vector, the vertical coordinate is nonzero.
 example :
