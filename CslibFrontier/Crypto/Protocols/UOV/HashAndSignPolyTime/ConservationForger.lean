@@ -163,32 +163,6 @@ private theorem computableInPolyTime_reqToSpendDefault :
     (fun _ _ => defaultWordSpendReq) (fun _ s => s)
     ComputableInPolyTime.id' (by fun_prop) (by fun_prop) fun r => by cases r <;> rfl
 
-@[local fun_prop]
-private theorem computableInPolyTime_wordIssueReq :
-    ComputableInPolyTime
-      (fun i : WordIssueReq => (AnonymousToken.Conservation.Request.issue i :
-        WordConservationRequest))
-      AnonymousToken.Conservation.encIssueRequest AnonymousToken.Conservation.encWordRequest :=
-  (ComputableInPolyTime.of_eq (f := AnonymousToken.Conservation.requestEquiv.symm)
-    (encIn := AnonymousToken.Conservation.encRequestSum)
-    (encOut := AnonymousToken.Conservation.encWordRequest)
-    fun r => by cases r <;> rfl).comp
-    (ComputableInPolyTime.sumInl AnonymousToken.Conservation.encIssueRequest
-      AnonymousToken.Conservation.encSpendRequest)
-
-@[local fun_prop]
-private theorem computableInPolyTime_wordSpendReq :
-    ComputableInPolyTime
-      (fun s : WordSpendReq => (AnonymousToken.Conservation.Request.spend s :
-        WordConservationRequest))
-      AnonymousToken.Conservation.encSpendRequest AnonymousToken.Conservation.encWordRequest :=
-  (ComputableInPolyTime.of_eq (f := AnonymousToken.Conservation.requestEquiv.symm)
-    (encIn := AnonymousToken.Conservation.encRequestSum)
-    (encOut := AnonymousToken.Conservation.encWordRequest)
-    fun r => by cases r <;> rfl).comp
-    (ComputableInPolyTime.sumInr AnonymousToken.Conservation.encIssueRequest
-      AnonymousToken.Conservation.encSpendRequest)
-
 private theorem computableInPolyTime_com_prod
     {com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool}
     (hcom : ComputableInPolyTime

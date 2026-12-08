@@ -1070,6 +1070,26 @@ theorem computableInPolyTime_hasSpentNullifier :
     (ComputableInPolyTime.fst _ _) htest).of_enc_eq
     fun ⟨reqs, _⟩ => congrArg (fun f => encBool (reqs.any f)) (funext fun r => by cases r <;> rfl)
 
+/-- Wrapping an issue request in `Conservation.Request.issue` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_requestIssue :
+    ComputableInPolyTime
+      (Request.issue (Nullifier := List Bool) (Context := List Bool) (Opening := List Bool)
+        (Commitment := List Bool) (Sig := List Bool))
+      encIssueRequest encWordRequest :=
+  (ComputableInPolyTime.of_eq (f := requestEquiv.symm) (encOut := encWordRequest)
+    fun s => by cases s <;> rfl).comp (.sumInl _ _)
+
+/-- Wrapping a spend request in `Conservation.Request.spend` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_requestSpend :
+    ComputableInPolyTime
+      (Request.spend (Nullifier := List Bool) (Context := List Bool) (Opening := List Bool)
+        (Commitment := List Bool) (Sig := List Bool))
+      encSpendRequest encWordRequest :=
+  (ComputableInPolyTime.of_eq (f := requestEquiv.symm) (encOut := encWordRequest)
+    fun s => by cases s <;> rfl).comp (.sumInr _ _)
+
 /-- `Conservation.acceptRequest` over bit-string parameters, request log, and decoded request
 is computable in plain polynomial time. -/
 theorem computableInPolyTime_acceptRequest
@@ -1089,19 +1109,6 @@ theorem computableInPolyTime_acceptRequest
       (encProd (encProd encParamInput encBits) (encProd encRequestLog encWordRequest)) encBool := by
   have _ := computableInPolyTime_acceptLocal com hcom tag htag S
   have _ := computableInPolyTime_hasSpentNullifier
-  have hsymm : ComputableInPolyTime requestEquiv.symm encRequestSum encWordRequest :=
-    ComputableInPolyTime.of_eq (f := requestEquiv.symm) (encOut := encWordRequest)
-      fun s => by cases s <;> rfl
-  have _ : ComputableInPolyTime
-      (Request.issue (Nullifier := List Bool) (Context := List Bool) (Opening := List Bool)
-        (Commitment := List Bool) (Sig := List Bool))
-      encIssueRequest encWordRequest :=
-    hsymm.comp (ComputableInPolyTime.sumInl encIssueRequest encSpendRequest)
-  have _ : ComputableInPolyTime
-      (Request.spend (Nullifier := List Bool) (Context := List Bool) (Opening := List Bool)
-        (Commitment := List Bool) (Sig := List Bool))
-      encSpendRequest encWordRequest :=
-    hsymm.comp (ComputableInPolyTime.sumInr encIssueRequest encSpendRequest)
   exact computableInPolyTime_requestElim
     (fun q i => acceptLocal (com q.1.1.1 q.1.1.2) Prod.mk (pairScheme S tag q.1.1.1) q.1.2
       (.issue i))

@@ -21,6 +21,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ListOption
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
@@ -236,7 +237,8 @@ structure WordIssuerPolicy (PolicyState : Type) (encP : PolicyState ↪ List Boo
   policy : ℕ → List Bool →
     IssuerPolicy PolicyState (List Bool) (List Bool) (List Bool) (List Bool)
 
-/-- Combined encoding of a policy reply (`Option ℕ`) paired with the updated `PolicyState`. -/
+/-- Combined encoding of a policy reply (`Option ℕ`) paired with the updated `PolicyState`,
+framed as `encProd (encSilentOption encNat) encP`. -/
 abbrev encPolicyReply {PolicyState : Type} (encP : PolicyState ↪ List Bool) :
     Option ℕ × PolicyState ↪ List Bool :=
   encProd (encSilentOption encNat) encP
@@ -413,8 +415,7 @@ def bridgeAdversaryWord {PolicyState : Type} {encP : PolicyState ↪ List Bool}
 
 /-! ### Polynomial-time and oracle-PPT certificates -/
 
-/-- Caller arguments `((n, keys), pst₀)` for draft-issuer bridge reductions. -/
-abbrev BridgeCaller (PolicyState : Type) := (ℕ × List Bool) × PolicyState
+private abbrev BridgeCaller (PolicyState : Type) := (ℕ × List Bool) × PolicyState
 
 private abbrev IssueCall (PolicyState : Type) :=
   ((ℕ × List Bool) × BridgeState PolicyState) ×
@@ -428,31 +429,13 @@ private abbrev HandlerCall (PolicyState : Type) :=
   (ℕ × List Bool) × (Unit × List Bool) × BridgeState PolicyState
 
 /-- `DraftSpendRequest.toSpendRequest` is computable in polynomial time. -/
+@[fun_prop]
 theorem computableInPolyTime_toSpendRequest :
     ComputableInPolyTime
       (fun p : DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) × ℕ =>
         p.1.toSpendRequest p.2)
       (encProd encDraftSpendRequest encNat) Conservation.encSpendRequest := by
   realize_ppt [DraftSpendRequest.toSpendRequest]
-
-/-- Wrapping an issue request in `Conservation.Request.issue` is computable in polynomial time. -/
-theorem computableInPolyTime_requestIssue :
-    ComputableInPolyTime (Conservation.Request.issue (Nullifier := List Bool)
-      (Context := List Bool) (Opening := List Bool) (Commitment := List Bool) (Sig := List Bool))
-      Conservation.encIssueRequest Conservation.encWordRequest :=
-  (ComputableInPolyTime.of_eq (f := Conservation.requestEquiv.symm)
-    (encOut := Conservation.encWordRequest) fun s => by cases s <;> rfl).comp (.sumInl _ _)
-
-/-- Wrapping a spend request in `Conservation.Request.spend` is computable in polynomial time. -/
-theorem computableInPolyTime_requestSpend :
-    ComputableInPolyTime (Conservation.Request.spend (Nullifier := List Bool)
-      (Context := List Bool) (Opening := List Bool) (Commitment := List Bool) (Sig := List Bool))
-      Conservation.encSpendRequest Conservation.encWordRequest :=
-  (ComputableInPolyTime.of_eq (f := Conservation.requestEquiv.symm)
-    (encOut := Conservation.encWordRequest) fun s => by cases s <;> rfl).comp (.sumInr _ _)
-
-attribute [local fun_prop] computableInPolyTime_toSpendRequest computableInPolyTime_requestIssue
-  computableInPolyTime_requestSpend
 
 /-- Dispatch a uniform strict oracle PPT program on the three constructors of `DraftQuery` over any
 oracle operation type `Operation`. -/

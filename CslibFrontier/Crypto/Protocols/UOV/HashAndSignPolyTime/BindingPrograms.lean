@@ -18,8 +18,7 @@ import all CslibFrontier.Crypto.Protocols.UOV.HashAndSign
 -- `computableInPolyTime_wordCheck_comp` helpers.
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 -- Reads private `ConservationForger.lean` `WordIssueReq` alias and local polytime bridges
--- (`computableInPolyTime_reqToSpendDefault`, `computableInPolyTime_wordIssueReq`,
--- `computableInPolyTime_wordSpendReq`, `computableInPolyTime_com_prod`,
+-- (`computableInPolyTime_reqToSpendDefault`, `computableInPolyTime_com_prod`,
 -- `computableInPolyTime_wordTag_app`, `computableInPolyTime_hasSpentNullifier_app`,
 -- `computableInPolyTime_decide_eq_nat`).
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.ConservationForger
@@ -58,8 +57,6 @@ attribute [local fun_prop]
   AnonymousToken.Conservation.computableInPolyTime_findNoteForgery
   AnonymousToken.Conservation.computableInPolyTime_requestOutputPayload
   computableInPolyTime_wordCheck_comp
-  computableInPolyTime_wordIssueReq
-  computableInPolyTime_wordSpendReq
   computableInPolyTime_wordTag_app
   computableInPolyTime_hasSpentNullifier_app
 

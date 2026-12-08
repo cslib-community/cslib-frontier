@@ -17,7 +17,6 @@ import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime
 import CslibFrontier.Crypto.Protocols.FAEST.Conversion
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontierTests.Crypto.AnonymousTokenTestSupport
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -46,8 +45,7 @@ conditional single-repetition transfer bounds via a `module` client with ordinar
   `romUnextractedConservationWordGame_succProbability_le_negligible_add_of_soundnessError` with
   shared `AnonymousTokenTestSupport` (`wordMACCheckRel` at `ε_rel = 1 / 4`, yielding explicit
   `< 1` bounds `neg n + 1 / 2` and `neg n + 3 / 4`, plus honest completeness), the
-  `ε_rel = 0` boundary (`rejectAllCheckRel`), and `ProbOracleComp.runWith_if_ext` /
-  `runWith_map_state_of_budget`.
+  `ε_rel = 0` boundary (`rejectAllCheckRel`), and `ProbOracleComp.runWith_map_state_of_budget`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -889,14 +887,6 @@ example (S : WordSignatureScheme) (hS : S.EUFCMA) :
       (fun n pk ck => by simpa using isCostBounded_toyROMConsWordAdv .leaf n (encWordPair (pk, ck)))
       (fun n pk ck => by simpa using isCostBounded_toyROMConsWordAdv .fs n (encWordPair (pk, ck)))
   simpa using hMain
-
-example (b : Bool) :
-    ProbOracleComp.runWith (fun (_ : Unit) (s : ℕ) => PMF.pure ((), s + 1))
-        (if b then (ProbOracleComp.query () : ProbOracleComp (fun _ : Unit => Unit) Unit)
-          else pure ()) 0 =
-      if b then PMF.pure ((), 1) else PMF.pure ((), 0) := by
-  rw [ProbOracleComp.runWith_if_ext]
-  cases b <;> simp
 
 example :
     (ProbOracleComp.runWith

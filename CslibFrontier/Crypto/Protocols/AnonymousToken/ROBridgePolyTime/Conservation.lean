@@ -24,6 +24,7 @@ import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Core
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ListOption
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
@@ -860,17 +861,6 @@ end
 
 @[expose] public section
 
-private theorem list_take_succ_encOption {cap : ℕ} {opt : Option (List Bool)}
-    (hopt : ∀ sig, opt = some sig → sig.length ≤ cap) :
-    List.take (cap + 1) (encSilentOption encBits opt) = encSilentOption encBits opt := by
-  refine List.take_of_length_le ?_
-  cases opt with
-  | none => simp [encSilentOption]
-  | some sig =>
-      have hlen := hopt sig rfl
-      simp [encSilentOption, encBits_apply]
-      omega
-
 private theorem wordExtractedReqTargetCom_wordConsReqToExtracted
     (q : ROMConservationQuery (List Bool) (List Bool) (List Bool))
     (w : ROMConservationWitness (List Bool) (List Bool) (List Bool)) :
@@ -1222,7 +1212,7 @@ private theorem eval_runWith_romConsToExtracted_eq {State : Type}
           have htake : List.take (sigBound n (Conservation.wordTag (wordConsTargetCom r.query)
               (wordConsTargetRefund r.query)).length + 1) (encSilentOption encBits p.1) =
               encSilentOption encBits p.1 := by
-            refine list_take_succ_encOption fun sig hsig => ?_
+            refine list_take_succ_encSilentOption fun sig hsig => ?_
             rw [show p = (some sig, p.2) from Prod.ext hsig rfl] at hp
             have hle := horacle _ st sig p.2 hp
             rwa [← hreqEq, wordExtractedReqTargetCom_wordConsReqToExtracted,

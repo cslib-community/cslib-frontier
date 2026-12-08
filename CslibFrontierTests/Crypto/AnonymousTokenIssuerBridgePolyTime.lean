@@ -8,6 +8,7 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ListOption
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridgePolyTime
 import CslibFrontier.Probability.PMF.Bind
@@ -138,9 +139,9 @@ example :
   spendReplyDecoder.decode_enc _
 
 example :
-    list_take_succ_encSilentOption (cap := 2) (enc := encBits) (opt := none)
-      (fun _ h => by cases h) = rfl :=
-  rfl
+    List.take (2 + 1) (encSilentOption encBits (none : Option (List Bool))) =
+      encSilentOption encBits (none : Option (List Bool)) :=
+  list_take_succ_encSilentOption fun _ h => by cases h
 
 example :
     List.take (2 + 1) (encSilentOption encBits (some [true, false])) =
