@@ -760,6 +760,16 @@ noncomputable def sampleCircuitTriples (q m : ℕ) [NeZero q]
     ProbComp (ProgramMulGate C.program → AuthTriple q m) :=
   sampleProgramTriples q m C.program alpha
 
+theorem mem_support_sampleCircuitTriples_valid {q m inCount outCount : ℕ} [NeZero q] [NeZero m]
+    (C : Circuit (arithSignature (ZMod q)) inCount outCount) (alpha : ZMod q)
+    {triples : ProgramMulGate C.program → AuthTriple q m}
+    (htriples : triples ∈ (ProbComp.eval (sampleCircuitTriples q m C alpha)).support)
+    (g : ProgramMulGate C.program) :
+    (triples g).Valid alpha := by
+  simp only [sampleCircuitTriples, sampleProgramTriples, ProbComp.eval_sampleEach,
+    PMF.mem_support_pi_iff] at htriples
+  exact mem_support_sampleAuthTriple_valid alpha (htriples g)
+
 /-- Coalition `I`'s local slice of an `AuthShare`. -/
 @[ext] structure CorruptAuthShare {m : ℕ} (I : Finset (Fin m)) (q : ℕ) where
   /-- Public modifier `δ`. -/
@@ -905,6 +915,22 @@ noncomputable def spdzOnlineReal {q m inCount outCount : ℕ} [NeZero q]
     mulMsgs := fun g j => ((res.dShares g).valShares j, (res.eShares g).valShares j)
     corruptOutputs := fun j => CorruptAuthShare.ofAuthShare I (res.outputShares j)
     publicOutputs := res.openedOutputs })
+
+/-- Characterization of `ProbComp.eval (spdzOnlineReal C I alpha inputs)` as a `PMF.map` over
+`sampleCircuitTriples q m C alpha`. -/
+theorem eval_spdzOnlineReal {q m inCount outCount : ℕ} [NeZero q]
+    (C : Circuit (arithSignature (ZMod q)) inCount outCount)
+    (I : Finset (Fin m)) (alpha : ZMod q)
+    (inputs : Fin inCount → AuthShare q m) :
+    ProbComp.eval (spdzOnlineReal C I alpha inputs) =
+      (ProbComp.eval (sampleCircuitTriples q m C alpha)).map fun triples =>
+        let res := evalAuthCircuit C inputs triples
+        ({ corruptTriples := fun g => (triples g).restrict I
+           mulMsgs := fun g j => ((res.dShares g).valShares j, (res.eShares g).valShares j)
+           corruptOutputs := fun j => CorruptAuthShare.ofAuthShare I (res.outputShares j)
+           publicOutputs := res.openedOutputs } : AuthCircuitOnlineView C I) := by
+  simp only [spdzOnlineReal, ProbComp.eval_bind, ProbComp.eval_pure]
+  rfl
 
 private def simGate {q m : ℕ} {I : Finset (Fin m)}
     (op : ArithOp (ZMod q))

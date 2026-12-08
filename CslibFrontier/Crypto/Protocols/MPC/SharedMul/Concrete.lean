@@ -8,11 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
-public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -20,26 +17,22 @@ import Mathlib.Tactic.FinCases
 
 Resource-indexed concrete semi-honest privacy (`Game.IndistinguishableWithin`), output-sum
 correctness (`Game.SuccWithin`), and sharpness/counterexample breaks for
-`CslibFrontier/Crypto/Protocols/MPC/SharedMul.lean`:
+`CslibFrontier/Crypto/Protocols/MPC/SharedMul.lean` in the **ideal-oracle hybrid model**
+(`sharedMulWorld 2`):
 
 1. **Concrete `0`-error semi-honest coalition privacy (`multiPartyMulRealGame`,
-   `multiPartyMulIdealGame`):** lifts `perfectSemiHonestPrivate_multiPartyMul` via
-   `MPC.PerfectSemiHonestPrivate.semiHonestAdvantage_eq_zero` to exact `0`-error
-   `Game.IndistinguishableWithin` for any coalition `I` (specifically proper coalitions
+   `multiPartyMulIdealGame`):** lifts `perfectSemiHonestPrivate_multiPartyMul` to exact `0`-error
+   `Game.IndistinguishableWithin` for any coalition `I` (including proper coalitions
    `I ≠ Finset.univ`) over arbitrary `{Within}` (`indistinguishableWithin_multiPartyMul`,
-   `indistinguishableWithin_multiPartyMul_of_proper`,
-   `indistinguishableWithin_multiPartyMul_same_product`).
+   `indistinguishableWithin_multiPartyMul_same_product`). The simulator `multiPartyMulSim` is an
+   unrestricted `noncomputable` `ProbComp` program without a PPT efficiency certificate (`#5293`).
 2. **Concrete `0`-error product-sum correctness:** `multiPartyMulIncorrectGame` proves exact
    `0`-error `Game.SuccWithin` for the output sum equation
    `(∑ i, y i) = (∑ i, a_i) * (∑ i, b_i)` (`succWithin_multiPartyMulIncorrectGame_zero`).
-3. **Concrete `= 1` leakage breaks (full coalition & deterministic zero-coin world):**
-   - `fullCoalitionMulInputDistinguisher` recovers honest party `j`'s input from
-     `I = Finset.univ` views with exact advantage `1` even when two input vectors produce the exact
-     same product (`not_indistinguishableWithin_multiPartyMul_fullCoalition`);
-   - `detZeroSharedMulWorld` replaces uniform 2-party oracle coins with deterministic `0` coins,
-     leaking `pairTarget x i₀ j₀` through `pairTargetDistinguisher` even for singleton proper
-     coalitions (`I = {i₀}`) with exact advantage `1` across same-product inputs
-     (`not_indistinguishableWithin_detZeroMul_pairTarget`).
+3. **Concrete `= 1` deterministic zero-coin leakage break:** `detZeroSharedMulWorld` replaces
+   uniform 2-party oracle coins with deterministic `0` coins, leaking `pairTarget x i₀ j₀` through
+   `pairTargetDistinguisher` even for singleton proper coalitions (`I = {i₀}`) with exact
+   advantage `1` across same-product inputs (`not_indistinguishableWithin_detZeroMul_pairTarget`).
 
 ## Main definitions
 
@@ -48,24 +41,21 @@ correctness (`Game.SuccWithin`), and sharpness/counterexample breaks for
   distinguishing games for `multiPartyMulProtocol m`.
 * `Cslib.Crypto.Protocols.MPC.multiPartyMulIncorrectGame`: concrete `0`-error product correctness
   game.
-* `Cslib.Crypto.Protocols.MPC.fullCoalitionMulInputDistinguisher`,
-  `Cslib.Crypto.Protocols.MPC.detZeroSharedMulWorld`,
+* `Cslib.Crypto.Protocols.MPC.detZeroSharedMulWorld`,
   `Cslib.Crypto.Protocols.MPC.detZeroMulRealGame`,
-  `Cslib.Crypto.Protocols.MPC.extractPairReceivedAt`,
-  `Cslib.Crypto.Protocols.MPC.pairTargetDistinguisher`: full-coalition and deterministic-zero-coin
-  break constructions.
+  `Cslib.Crypto.Protocols.MPC.pairTargetDistinguisher`: deterministic-zero-coin break
+  constructions.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.indistinguishableWithin_multiPartyMul`,
-  `Cslib.Crypto.Protocols.MPC.indistinguishableWithin_multiPartyMul_of_proper`,
   `Cslib.Crypto.Protocols.MPC.indistinguishableWithin_multiPartyMul_same_product`: concrete
-  `0`-error semi-honest privacy and proper-coalition input hiding over arbitrary `{Within}`.
+  `0`-error semi-honest privacy and equal-product input hiding over arbitrary `{Within}` in the
+  `sharedMulWorld 2` hybrid model (with uncertified `noncomputable` `ProbComp` simulator, `#5293`).
 * `Cslib.Crypto.Protocols.MPC.succWithin_multiPartyMulIncorrectGame_zero`: exact `0`-error
   product-sum correctness.
-* `Cslib.Crypto.Protocols.MPC.not_indistinguishableWithin_multiPartyMul_fullCoalition`,
-  `Cslib.Crypto.Protocols.MPC.not_indistinguishableWithin_detZeroMul_pairTarget`: exact `= 1`
-  leakage refutations over arbitrary `{Within}`.
+* `Cslib.Crypto.Protocols.MPC.not_indistinguishableWithin_detZeroMul_pairTarget`: exact `= 1`
+  deterministic-zero-coin leakage refutation over arbitrary `{Within}`.
 -/
 
 public section
@@ -96,9 +86,10 @@ simulator `multiPartyMulSim m I` on input tuple `x`. -/
     (_n : ℕ) : Game :=
   ProbComp.eval (idealJoint (sharedMulFunctionality m) I (multiPartyMulSim m I) x >>= D)
 
-/-- **Concrete `0`-error semi-honest privacy of `multiPartyMulProtocol`**: over arbitrary
-`{Within}`, `multiPartyMulRealGame` and `multiPartyMulIdealGame` have distinguishing advantage
-`0`. -/
+/-- **Concrete `0`-error semi-honest privacy of `multiPartyMulProtocol`**: in the ideal-oracle
+hybrid model (`sharedMulWorld 2`), over arbitrary `{Within}`, `multiPartyMulRealGame` and
+`multiPartyMulIdealGame` have distinguishing advantage `0` (`multiPartyMulSim` is an unrestricted
+`noncomputable` `ProbComp` simulator without a PPT efficiency certificate, `#5293`). -/
 theorem indistinguishableWithin_multiPartyMul (m : ℕ) [NeZero m] (I : Finset (Fin m))
     (x : Fin m → Bool × Bool) {Resource : Type*}
     (Within : ℕ → Resource →
@@ -107,25 +98,16 @@ theorem indistinguishableWithin_multiPartyMul (m : ℕ) [NeZero m] (I : Finset (
     Game.IndistinguishableWithin (multiPartyMulRealGame m I x) (multiPartyMulIdealGame m I x)
       Within (fun _ _ => 0) := by
   intro _ _ D _
-  have hzero := (perfectSemiHonestPrivate_multiPartyMul m).semiHonestAdvantage_eq_zero I x D
-  rw [semiHonestAdvantage, Game.advantage_comm] at hzero
-  exact hzero.le
-
-/-- **Concrete `0`-error proper-coalition privacy**: specialization to proper coalitions
-`I ≠ Finset.univ`. -/
-theorem indistinguishableWithin_multiPartyMul_of_proper (m : ℕ) [NeZero m]
-    {I : Finset (Fin m)} (_hI : I ≠ Finset.univ) (x : Fin m → Bool × Bool) {Resource : Type*}
-    (Within : ℕ → Resource →
-      (((i : I) → PartyView (fun _ => Bool × Bool) (fun _ => Unit)
-        (multiPartyMulSchedule m) i.val) × (Fin m → Bool) → ProbComp Bool) → Prop) :
-    Game.IndistinguishableWithin (multiPartyMulRealGame m I x) (multiPartyMulIdealGame m I x)
-      Within (fun _ _ => 0) :=
-  indistinguishableWithin_multiPartyMul m I x Within
+  have hpriv := perfectSemiHonestPrivate_multiPartyMul m I x
+  rw [Protocol.realJoint] at hpriv
+  simp only [multiPartyMulRealGame, multiPartyMulIdealGame, hpriv, ProbComp.eval_bind]
+  exact (Game.advantage_self _).le
 
 /-- **Concrete `0`-error input privacy across equal-product inputs**: any two input tuples agreeing
 on `I` and yielding the same product `(∑ i, a_i) * (∑ i, b_i)` are `0`-indistinguishable under
-`multiPartyMulRealGame` over arbitrary `{Within}` (including proper `I ≠ Finset.univ`). -/
-theorem indistinguishableWithin_multiPartyMul_same_product (m : ℕ) [NeZero m]
+`multiPartyMulRealGame` over arbitrary `{Within}` in the `sharedMulWorld 2` hybrid model (with
+uncertified `noncomputable` `ProbComp` simulator `multiPartyMulSim`, `#5293`). -/
+theorem indistinguishableWithin_multiPartyMul_same_product (m : ℕ)
     {I : Finset (Fin m)} {x x' : Fin m → Bool × Bool}
     (hI_in : ∀ i : I, x i.val = x' i.val)
     (hprod : (∑ i : Fin m, (x i).1) * (∑ i : Fin m, (x i).2) =
@@ -136,17 +118,24 @@ theorem indistinguishableWithin_multiPartyMul_same_product (m : ℕ) [NeZero m]
         (multiPartyMulSchedule m) i.val) × (Fin m → Bool) → ProbComp Bool) → Prop) :
     Game.IndistinguishableWithin (multiPartyMulRealGame m I x) (multiPartyMulRealGame m I x')
       Within (fun _ _ => 0) := by
-  have hideal :
-      multiPartyMulIdealGame m I x = multiPartyMulIdealGame m I x' := by
-    funext D _
-    have hrest : I.restrict x = I.restrict x' := funext fun i => hI_in i
-    have hfun : sharedMulFunctionality m x = sharedMulFunctionality m x' := by
-      simp only [sharedMulFunctionality, hprod]
-    simp only [multiPartyMulIdealGame, idealJoint, hrest, hfun]
-  have h1 := indistinguishableWithin_multiPartyMul m I x Within
-  have h2 := (indistinguishableWithin_multiPartyMul m I x' Within).symm
-  rw [hideal] at h1
-  simpa using h1.trans h2
+  by_cases hm : m = 0
+  · subst hm
+    have hx : x = x' := funext fun i => i.elim0
+    subst hx
+    intro _ _ _ _
+    exact (Game.advantage_self _).le
+  · have hm' : NeZero m := ⟨hm⟩
+    have hideal :
+        multiPartyMulIdealGame m I x = multiPartyMulIdealGame m I x' := by
+      funext D _
+      have hrest : I.restrict x = I.restrict x' := funext fun i => hI_in i
+      have hfun : sharedMulFunctionality m x = sharedMulFunctionality m x' := by
+        simp only [sharedMulFunctionality, hprod]
+      simp only [multiPartyMulIdealGame, idealJoint, hrest, hfun]
+    have h1 := indistinguishableWithin_multiPartyMul m I x Within
+    have h2 := (indistinguishableWithin_multiPartyMul m I x' Within).symm
+    rw [hideal] at h1
+    simpa using h1.trans h2
 
 /-- Concrete product-sum correctness game checking whether `multiPartyMulProtocol m`'s outputs
 fail to sum to `(∑ i, (x i).1) * (∑ i, (x i).2)`. -/
@@ -174,49 +163,6 @@ theorem succWithin_multiPartyMulIncorrectGame_zero (m : ℕ) (x : Fin m → Bool
 end PrivacyAndCorrectness
 
 section Attacks
-
-/-- Full-coalition (`I = Finset.univ`) distinguisher checking party `j`'s recorded input in
-`PartyView.input`. -/
-@[expose] def fullCoalitionMulInputDistinguisher (m : ℕ) (j : Fin m) (target : Bool × Bool)
-    (res : ((i : (Finset.univ : Finset (Fin m))) →
-      PartyView (fun _ => Bool × Bool) (fun _ => Unit) (multiPartyMulSchedule m) i.val) ×
-      (Fin m → Bool)) : ProbComp Bool :=
-  pure (decide ((res.1 ⟨j, Finset.mem_univ j⟩).input = target))
-
-/-- **Exact `= 1` full-coalition input leakage**: when `I = Finset.univ`,
-`fullCoalitionMulInputDistinguisher` separates any `x, x'` differing at `x j ≠ x' j` (even when
-their total products match!) with advantage `1` over arbitrary `{Within}`. -/
-theorem not_indistinguishableWithin_multiPartyMul_fullCoalition (m : ℕ)
-    (j : Fin m) {x x' : Fin m → Bool × Bool} (hne : x j ≠ x' j) {Resource : Type*}
-    {Within : ℕ → Resource →
-      (((i : (Finset.univ : Finset (Fin m))) →
-        PartyView (fun _ => Bool × Bool) (fun _ => Unit) (multiPartyMulSchedule m) i.val) ×
-        (Fin m → Bool) → ProbComp Bool) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {res : Resource}
-    (hD : Within n res (fullCoalitionMulInputDistinguisher m j (x j)))
-    (hε : ε n res < 1) :
-    ¬ Game.IndistinguishableWithin (multiPartyMulRealGame m Finset.univ x)
-      (multiPartyMulRealGame m Finset.univ x') Within ε := by
-  intro hind
-  have heval : ∀ y : Fin m → Bool × Bool,
-      multiPartyMulRealGame m Finset.univ y (fullCoalitionMulInputDistinguisher m j (x j)) n =
-        PMF.pure (decide (y j = x j)) := by
-    intro y
-    simp only [multiPartyMulRealGame, Protocol.realJoint, evalWith_multiPartyMulProtocol, pmf_norm]
-    refine (congrArg ((PMF.uniformOfFintype (OrderedPair m → Bool)).bind ·)
-      (funext fun r => ?_)).trans (PMF.bind_const _ _)
-    simp only [fullCoalitionMulInputDistinguisher, ProbComp.eval_pure, viewOfRow, Prod.map_apply,
-      Finset.restrict_def]
-    rfl
-  have hg1 := heval x
-  have hg2 := heval x'
-  simp only [decide_true] at hg1
-  simp only [hne.symm, decide_false] at hg2
-  have hadv := hind n res (fullCoalitionMulInputDistinguisher m j (x j)) hD
-  have h1 : (1 : ℝ≥0) ≤ ε n res := by
-    rw [hg1, hg2, Game.advantage_pure_true_left] at hadv
-    simpa [Game.failProbability] using hadv
-  exact not_lt_of_ge h1 hε
 
 /-- Deterministic zero-coin 2-party shared-multiplication world returning `0` to party `0` and
 `(a₀ + a₁) * (b₀ + b₁)` to party `1`. -/
@@ -284,7 +230,7 @@ world `detZeroSharedMulWorld`. -/
 
 /-- Extract party `i`'s received oracle share for ordered pair `p` from a `pairsSchedule L`
 transcript. -/
-@[expose] def extractPairReceivedAt {m : ℕ} :
+private def extractPairReceivedAt {m : ℕ} :
     (L : List (OrderedPair m)) → OrderedPair m → (i : Fin m) → (pairsSchedule L).Received i → Bool
   | [], _, _, _ => false
   | q :: L, p, i, r =>
@@ -310,7 +256,7 @@ private theorem mem_orderedPairs {m : ℕ} (p : OrderedPair m) : p ∈ orderedPa
 
 /-- Distinguisher reading corrupted party `i₀`'s share from pair `⟨(j₀, i₀), hj⟩` in
 `orderedPairs m` and testing equality with `target`. -/
-@[expose] def pairTargetDistinguisher {m : ℕ} (I : Finset (Fin m)) {j₀ i₀ : Fin m}
+def pairTargetDistinguisher {m : ℕ} (I : Finset (Fin m)) {j₀ i₀ : Fin m}
     (hj : j₀ < i₀) (hi₀ : i₀ ∈ I) (target : Bool)
     (res : ((i : I) → PartyView (fun _ => Bool × Bool) (fun _ => Unit)
       (multiPartyMulSchedule m) i.val) × (Fin m → Bool)) : ProbComp Bool :=
@@ -333,7 +279,6 @@ theorem not_indistinguishableWithin_detZeroMul_pairTarget {m : ℕ} {I : Finset 
     (hε : ε n res < 1) :
     ¬ Game.IndistinguishableWithin (detZeroMulRealGame m I x) (detZeroMulRealGame m I x')
       Within ε := by
-  intro hind
   have heval : ∀ y : Fin m → Bool × Bool,
       detZeroMulRealGame m I y (pairTargetDistinguisher I hj hi₀ (pairTarget x i₀ j₀)) n =
         PMF.pure (decide (pairTarget y i₀ j₀ = pairTarget x i₀ j₀)) := by
@@ -349,15 +294,15 @@ theorem not_indistinguishableWithin_detZeroMul_pairTarget {m : ℕ} {I : Finset 
     change PMF.pure (decide ((0 : Bool) + ((0 : Bool) + pairTarget y i₀ j₀) =
       pairTarget x i₀ j₀)) = _
     rw [zero_add, zero_add]
-  have hg1 := heval x
-  have hg2 := heval x'
-  simp only [decide_true] at hg1
-  simp only [hne.symm, decide_false] at hg2
-  have hadv := hind n res (pairTargetDistinguisher I hj hi₀ (pairTarget x i₀ j₀)) hD
-  have h1 : (1 : ℝ≥0) ≤ ε n res := by
-    rw [hg1, hg2, Game.advantage_pure_true_left] at hadv
-    simpa [Game.failProbability] using hadv
-  exact not_lt_of_ge h1 hε
+  have hg1 : detZeroMulRealGame m I x (pairTargetDistinguisher I hj hi₀ (pairTarget x i₀ j₀)) n =
+      PMF.pure true := by
+    simpa using heval x
+  have hg2 : detZeroMulRealGame m I x' (pairTargetDistinguisher I hj hi₀ (pairTarget x i₀ j₀)) n =
+      PMF.pure false := by
+    simpa [hne.symm] using heval x'
+  exact Game.IndistinguishableWithin.not_of_lt n res _ hD (by
+    rw [hg1, hg2, Game.advantage_pure_true_left]
+    simpa [Game.failProbability] using hε)
 
 end Attacks
 
