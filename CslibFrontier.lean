@@ -6910,6 +6910,7 @@ public import CslibFrontier.DataStructure.Dictionary.CuckooHashing.HashFamily
 public import CslibFrontier.Computability.Complexity.FineGrained.LocalMapCounting
 public import CslibFrontier.Computability.WordRAM.BoundedWordScan
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
+public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEXPEqEXP
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeEndpoint
 public import CslibFrontier.Computability.Complexity.ExplicitRamsey.FranklWilson
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot
