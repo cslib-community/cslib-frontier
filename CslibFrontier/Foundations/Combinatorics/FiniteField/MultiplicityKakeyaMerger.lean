@@ -196,8 +196,7 @@ private theorem curveMergerDist_sum_finset {F : Type*} [Field F] [Fintype F] [De
       ∑ x : Fin Λ → Fin n → F, (μ x).toReal *
         ((#{t : F | lagrangeCurveMerger nodes x t = y} : ℝ) / Fintype.card F) := fun y => by
     dsimp only [curveMergerDist]
-    rw [PMF.bind_apply, tsum_fintype]
-    ennreal_to_real
+    rw [bind_apply_toReal]
     refine sum_congr rfl fun x _ => ?_
     congr 1
     rw [PMF.map_apply, tsum_fintype]
@@ -374,8 +373,7 @@ private theorem curveMergerExtractor_expect_bool
         ((#{p : F × Seed | ext (lagrangeCurveMerger nodes x p.1) p.2 = y} : ℝ) /
           Fintype.card (F × Seed)) := fun y => by
     dsimp only [D, curveMergerDist]
-    rw [PMF.bind_bind, PMF.bind_apply, tsum_fintype]
-    ennreal_to_real
+    rw [PMF.bind_bind, bind_apply_toReal]
     refine sum_congr rfl fun x _ => ?_
     congr 1
     rw [PMF.bind_map, PMF.bind_apply, tsum_fintype]

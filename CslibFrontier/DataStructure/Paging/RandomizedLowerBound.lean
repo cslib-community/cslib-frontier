@@ -1098,10 +1098,7 @@ theorem markingStrategy_not_isCompetitive_lt_two_fin_four {c b : ℝ≥0∞}
     ¬ (markingStrategy (α := Fin 4) 2 (by omega)).IsCompetitiveFrom ({0, 1} : Finset (Fin 4))
         c b := by
   have hc_ne_top : c ≠ ⊤ := ne_top_of_lt hc
-  have hc_real : c.toReal < 2 := by
-    have h2 : (2 : ℝ≥0∞) = ENNReal.ofReal 2 := by norm_num
-    rw [h2] at hc
-    exact (ENNReal.lt_ofReal_iff_toReal_lt hc_ne_top).mp hc
+  have hc_real : c.toReal < 2 := by ennreal_to_real using hc
   set gap : ℝ := 8 - 4 * c.toReal
   have hgap_pos : 0 < gap := by simp only [gap]; linarith
   obtain ⟨m, hm⟩ := exists_nat_gt ((5 * c.toReal + b.toReal) / gap)

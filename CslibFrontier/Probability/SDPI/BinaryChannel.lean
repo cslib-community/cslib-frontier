@@ -16,7 +16,6 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import Mathlib.Tactic.Linarith
@@ -180,9 +179,8 @@ lemma noisyBitChannel_apply_toReal (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1)
 private lemma bind_noisyBitChannel_true_toReal (p : PMF Bool)
     (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) :
     (p.bind (noisyBitChannel ρ hρ) true).toReal = (1 - ρ) / 2 + ρ * (p true).toReal := by
-  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-  ennreal_to_real
-  rw [noisyBitChannel_apply_toReal, noisyBitChannel_apply_toReal, toReal_false_eq_one_sub]
+  rw [bind_apply_toReal, Fintype.sum_bool, noisyBitChannel_apply_toReal,
+    noisyBitChannel_apply_toReal, toReal_false_eq_one_sub]
   simp only [↓reduceIte, Bool.true_eq_false]
   ring
 
@@ -212,8 +210,7 @@ private lemma map_snd_true_toReal_eq_sum [Fintype υ] (ν : PMF (υ × Bool)) :
       ∑ u : υ, (ν.map Prod.fst u).toReal * (conditionalSnd ν u true).toReal := by
   conv_lhs => rw [← bind_conditionalSnd ν, PMF.map_bind]
   simp only [PMF.map_comp, Function.comp_def, show (fun x : Bool => x) = id from rfl, PMF.map_id,
-    PMF.bind_apply, tsum_fintype]
-  ennreal_to_real
+    bind_apply_toReal]
 
 /-- When the `Bool` marginal takes value `0` or `1`, every supported conditional equals it. -/
 private lemma conditionalSnd_true_eq_of_boundary [Finite υ] (ν : PMF (υ × Bool))

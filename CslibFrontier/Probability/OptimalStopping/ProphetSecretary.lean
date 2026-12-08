@@ -510,9 +510,8 @@ private theorem exists_prod_rejectProb_eq_exp_neg_one {n : ℕ} (hn : 0 < n) (μ
   have hIic_eq (i : Fin n) :
       1 - ((μ i).toOuterMeasure (Set.Ioi τ)).toReal =
         ((μ i).toOuterMeasure (Set.Iic τ)).toReal := by
-    have hadd := toOuterMeasure_add_compl_ennreal (μ i) (Set.Ioi τ)
+    have hadd := toOuterMeasure_toReal_add_compl (μ i) (Set.Ioi τ)
     rw [Set.compl_Ioi] at hadd
-    ennreal_to_real at hadd
     linarith
   have hIio_eq (i : Fin n) :
       1 - (((μ i).toOuterMeasure (Set.Ioi τ)).toReal + (μ i τ).toReal) =

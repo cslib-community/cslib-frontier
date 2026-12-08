@@ -211,15 +211,10 @@ theorem dist_mixture_of_dist_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
     have h2 : (Q.toOuterMeasure (E_i i)).toReal ≤ 1 := toOuterMeasure_toReal_le_one Q _
     linarith
   let E : Set α := ⋂ i ∈ I₁, E_i i
-  have hQ_Ec : (Q.toOuterMeasure Eᶜ).toReal ≤ (Fintype.card ι : ℝ) * η₁ := by
-    have hcompl : Eᶜ = ⋃ i ∈ I₁, (E_i i)ᶜ := by simp [E]
-    rw [hcompl]
-    calc (Q.toOuterMeasure (⋃ i ∈ I₁, (E_i i)ᶜ)).toReal
-        ≤ ∑ i ∈ I₁, (Q.toOuterMeasure (E_i i)ᶜ).toReal :=
-          toOuterMeasure_toReal_biUnion_finset_le Q I₁ (fun i ↦ (E_i i)ᶜ)
-      _ ≤ ∑ _i ∈ I₁, η₁ := Finset.sum_le_sum fun i hi ↦ hEi_Q i hi
-      _ = (I₁.card : ℝ) * η₁ := by rw [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ (Fintype.card ι : ℝ) * η₁ := by gcongr; exact_mod_cast I₁.card_le_univ
+  have hQ_Ec : (Q.toOuterMeasure Eᶜ).toReal ≤ (Fintype.card ι : ℝ) * η₁ :=
+    (toOuterMeasure_toReal_le_card_mul Q I₁ (fun i ↦ (E_i i)ᶜ)
+      (fun x hx ↦ by simpa [E] using hx) hEi_Q).trans <|
+      mul_le_mul_of_nonneg_right (by exact_mod_cast I₁.card_le_univ) hη₁
   have hP_E (i : ι) (hi : i ∈ I₁) : ((P i).toOuterMeasure E).toReal ≤ η₁ :=
     (toOuterMeasure_toReal_mono (P i) (Set.biInter_subset_of_mem hi)).trans (hEi_P i hi)
   by_cases hI₂ : ∃ i : ι, i ∉ I₁
