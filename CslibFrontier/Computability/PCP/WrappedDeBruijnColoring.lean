@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.PCP.AffineConstraintComposition
 public import CslibFrontier.Computability.PCP.AffineLabelReads
 public import CslibFrontier.Computability.PCP.WrappedDeBruijn
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 import CslibFrontier.Computability.PCP.ColoringPolynomial
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -139,18 +137,17 @@ theorem computableInPolyTime_wrappedDeBruijnConstraint {I A : Type}
       (fun x => wrappedDeBruijnConstraint? (table x) (modulusTail x) (order x) (packed x))
       enc (encSilentOption encA) := by
   have hlayer := computableInPolyTime_wrappedDeBruijnLayerIndex hmod horder hpacked
-  have hrow := ComputableInPolyTime.getElem? (encA := encList encA)
-    (htable.comp (fst enc encUnary)) (snd enc encUnary)
-  have hp := bitsDropWithInput hpacked (length_bits_comp hmod)
+  have hrow : ComputableInPolyTime (fun p : I × ℕ => (table p.1)[p.2]?)
+      (encProd enc encUnary) (encSilentOption (encList encA)) := by polytime
   let payloadIndex (x : I) := BitString.lsbValue ((packed x).drop (modulusTail x).length)
   have hindex : ComputableInPolyTime payloadIndex enc encNat :=
-    (ComputableInDegree.binaryValue.computableInPolyTime.comp (bitsReverse.comp hp)).of_enc_eq
+    (ComputableInDegree.binaryValue.computableInPolyTime.comp
+      (by polytime : ComputableInPolyTime
+        (fun x => ((packed x).drop (modulusTail x).length).reverse) enc encBits)).of_enc_eq
       fun x => by simp [payloadIndex, BitString.lsbValue_eq_binaryValue_reverse]
-  let encLayer := encProd enc encUnary
-  have hentry := listGetElem?_binary_with (snd encLayer (encList encA))
-    (hindex.comp (fst encLayer (encList encA)).fst')
   have hread := hrow.optionElimWithInput (const (none : Option A))
-    (body := fun p row => row[payloadIndex p.1]?) hentry
+    (body := fun p row => row[payloadIndex p.1]?)
+    (listGetElem?_binary_with (by polytime) (by polytime))
   refine (hlayer.optionElimWithInput (const (none : Option A))
     (body := fun x i => (table x)[i]?.elim none fun row => row[payloadIndex x]?) hread).of_enc_eq
     fun x => ?_
@@ -264,13 +261,12 @@ theorem computableInPolyTime_wrappedDeBruijnAffineSlots {I : Type}
   apply ofFn
   intro i
   unfold wrappedDeBruijnAffineSlot
-  rcases wrappedDeBruijnQueryIndex.symm i with u | (u | c)
-  · cases u
-    exact const _
-  · cases u
-    have hlen := unary_add' (unary_add' (length_bits_comp hclock) hk) (const 1)
-    exact AffineLabelSlot.enc_mk_polyTime (const [true])
-      (bitsAppend ((bitsReplicate false).comp hlen) (const [true]))
+  rcases wrappedDeBruijnQueryIndex.symm i with ⟨⟩ | ⟨⟩ | c
+  · exact const _
+  · exact AffineLabelSlot.enc_mk_polyTime (const [true])
+      (bitsAppend ((bitsReplicate false).comp (by polytime :
+        ComputableInPolyTime (fun a => (clockTail a).length + k a + 1) enc encUnary))
+        (const [true]))
   · exact AffineLabelSlot.enc_mk_polyTime (const [false, true])
       (computableInPolyTime_wrappedDeBruijnShiftWord hclock hk
         (const (List.ofFn fun j => BitString.bitEquiv (c j))))

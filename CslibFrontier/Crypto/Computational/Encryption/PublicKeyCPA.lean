@@ -14,12 +14,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -301,15 +300,15 @@ theorem isPPTOn_runWithEncryption {Caller α β : Type} {input : Caller ↪ List
   let Call := Caller × ((Unit × List Bool) × Unit)
   let encCall : Call ↪ List Bool := encHandlerCall input (encFinEnum Unit) (encFinEnum Unit)
   have hhandler : IsPPTOn encCall (encProd encBits (encFinEnum Unit))
-      (fun call : Call => encryptionOracle encrypt (param call.1) (pk call.1) call.2.1 call.2.2) :=
-    (hencrypt.preprocess (prepare := fun call : Call => (param call.1, pk call.1, call.2.1.2))
-      (by polytime)).map_pair (second := fun q => (q.2, q.1.2.2)) (by polytime)
+      (fun call : Call =>
+        encryptionOracle encrypt (param call.1) (pk call.1) call.2.1 call.2.2) := by
+    realize_ppt [encryptionOracle, encCall, encHandlerCall]
   have hresources : PolyBounded (fun pair => (encProd input encBits pair).length)
       (fun pair : Caller × List Bool =>
         c * (2 * param pair.1 + 2 * (pk pair.1).length + pair.2.length + 5) ^ d) := by
     have hpb : ComputableInPolyTime (fun pair : Caller × List Bool =>
         c * (2 * param pair.1 + 2 * (pk pair.1).length + pair.2.length + 5) ^ d)
-        (encProd input encBits) encUnary := by polytime
+        (encProd input encBits) encUnary := by realize_ppt
     simpa only [encUnary_apply, List.length_replicate] using hpb.polyBounded_length
   have hrun : IsPPTOn input (encProd output (encFinEnum Unit)) (fun a =>
       (OracleComp.interpret
@@ -331,8 +330,7 @@ theorem isPPTOn_runWithEncryption {Caller α β : Type} {input : Caller ↪ List
       change (encProd encUnary (encProd encBits encBits) (param a, pk a, request.2)).length + 1 ≤ _
       enc_len
     · rw [ProbOracleComp.sample_run_interpret]
-  exact hrun.bind_with (second := fun _ out => pure out.1)
-    (ComputableInPolyTime.isPPTOn (by polytime))
+  realize_ppt [runWithEncryption]
 
 /-- The eavesdropper `adversary.toAdversary encrypt` is uniform strict PPT, including its saved
 public key, when the adversary and the honest encryption algorithm are. -/
@@ -344,14 +342,12 @@ theorem WordCPAAdversary.isPPT_toAdversary
     (adversary.toAdversary encrypt).IsPPT := by
   have hrun := isPPTOn_runWithEncryption (input := encProd encUnary encBits)
     (param := Prod.fst) (pk := Prod.snd) (prepare := fun p => (p.1, p.2))
-    hencrypt (by polytime) (by polytime) (by polytime) hadversary.choose.on
-  refine ⟨(hrun.bind_with (second := fun p choice => pure (choice.1,
-    encProd encBits encBits (p.2, choice.2)))
-    (by polytime : ComputableInPolyTime _ _ _).isPPTOn).isPPT, ?_⟩
-  exact isPPTOn_runWithEncryption (input := encGuessInput)
+    hencrypt (by realize_ppt) (by realize_ppt) (by realize_ppt) hadversary.choose.on
+  refine ⟨?_, isPPTOn_runWithEncryption (input := encGuessInput)
     (param := Prod.fst) (pk := fun p => undelimit p.2.1)
     (prepare := fun p => (p.1, dropDelimited p.2.1, p.2.2))
-    hencrypt (by polytime) (by polytime) (by polytime) hadversary.guess
+    hencrypt (by realize_ppt) (by realize_ppt) (by realize_ppt) hadversary.guess⟩
+  realize_ppt [toAdversary]
 
 /-- The eavesdropping experiment of `adversary.toAdversary encrypt` is the chosen-plaintext
 experiment of `adversary`. -/

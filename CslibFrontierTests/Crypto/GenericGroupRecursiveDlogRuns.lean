@@ -13,11 +13,11 @@ import all CslibFrontier.Crypto.Computational.GenericGroup.BabyStepGiantStep
 import all CslibFrontier.Crypto.Computational.GenericGroup.Power
 import all CslibFrontier.Crypto.Computational.GenericGroup.RecursiveDlog
 
-public meta import Mathlib.Data.ZMod.Defs
-public meta import CslibFrontier.Crypto.Computational.GenericGroup.Basic
-public meta import CslibFrontier.Crypto.Computational.GenericGroup.BabyStepGiantStep
-public meta import CslibFrontier.Crypto.Computational.GenericGroup.Power
-public meta import CslibFrontier.Crypto.Computational.GenericGroup.RecursiveDlog
+meta import Mathlib.Data.ZMod.Defs
+meta import CslibFrontier.Crypto.Computational.GenericGroup.Basic
+meta import CslibFrontier.Crypto.Computational.GenericGroup.BabyStepGiantStep
+meta import CslibFrontier.Crypto.Computational.GenericGroup.Power
+meta import CslibFrontier.Crypto.Computational.GenericGroup.RecursiveDlog
 
 /-!
 # Recursive discrete logarithm: concrete runs and failing cases

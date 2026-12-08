@@ -25,11 +25,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.List.GetD
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Affine representation of wrapped de Bruijn neighbors
@@ -392,8 +392,7 @@ private theorem layerPolynomial_step {p : (ZMod 2)[X]} [Fact (Irreducible p)]
     split <;> simp
   have had : a.natDegree ≤ p.natDegree := by
     rw [show a = X * r + C (layerToggle (orderOf g) i.val) from rfl]
-    compute_degree
-    omega
+    nat_degree
   have hq : (a /ₘ p).natDegree ≤ 0 := by
     rw [natDegree_divByMonic a hp]
     omega
@@ -959,8 +958,9 @@ theorem wrappedDeBruijnEmbedding_evaluationDomain {p q : (ZMod 2)[X]}
   have hqdegree : (n : WithBot ℕ) < q.degree := by
     rwa [degree_eq_natDegree hq.ne_zero, Nat.cast_lt]
   have hhigh (v) : (wrappedDeBruijnPolynomial (k := k) g v + X ^ n).degree < q.degree := by
-    compute_degree!
-    exact ⟨(hlow v).trans hqdegree, hqdegree⟩
+    rw [degree_eq_natDegree hq.ne_zero]
+    have _ := hlow v
+    nat_degree
   have htranslate (v) : e v + AdjoinRoot.root q ^ n =
       AdjoinRoot.mk q (wrappedDeBruijnPolynomial g v + X ^ n) := by
     simp only [e, wrappedDeBruijnEmbedding, map_add, map_pow, AdjoinRoot.mk_X]
@@ -982,9 +982,8 @@ theorem wrappedDeBruijnEmbedding_evaluationDomain {p q : (ZMod 2)[X]}
     · rintro (⟨v, rfl⟩ | ⟨v, rfl⟩)
       · exact ⟨_, mem_degreeLT.mpr ((hlow v).trans (by exact_mod_cast Nat.lt_succ_self n)), rfl⟩
       · refine ⟨_, mem_degreeLT.mpr ?_, (htranslate v).symm⟩
-        compute_degree!
-        exact ⟨(hlow v).trans (Nat.cast_lt.mpr (Nat.lt_succ_self n)),
-          Nat.cast_lt.mpr (Nat.lt_succ_self n)⟩
+        have _ := hlow v
+        nat_degree
     · rintro ⟨r, hr, rfl⟩
       let a := r.coeff n
       have hr' : r - C a * X ^ n ∈ degreeLT (ZMod 2) n := by

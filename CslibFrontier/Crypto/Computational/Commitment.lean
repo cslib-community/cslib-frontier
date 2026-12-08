@@ -17,6 +17,7 @@ public import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -717,9 +718,7 @@ theorem naorBindingProb_le_of_three_mul_add_one {generator : List Bool → List 
 theorem naorBindingError_le_of_three_mul {generator : List Bool → List Bool} {length : ℕ → ℕ}
     (hlen : ∀ s, (generator s).length = length s.length) (n : ℕ) (hstretch : 3 * n ≤ length n) :
     naorBindingError generator length n ≤ (1 / 2 : ℝ≥0) ^ n := by
-  simpa only [naorBindingError, one_div, ENNReal.toNNReal_pow, ENNReal.toNNReal_inv,
-    ENNReal.toNNReal_ofNat] using
-    ENNReal.toNNReal_mono (by simp) (naorBindingProb_le_of_three_mul hlen n hstretch)
+  ennreal_to_nnreal [naorBindingError] using naorBindingProb_le_of_three_mul hlen n hstretch
 
 /-- **Statistical binding of Naor bit commitment.** When `3 * n ≤ length n` for all `n`, the
 binding failure probability is negligible. -/

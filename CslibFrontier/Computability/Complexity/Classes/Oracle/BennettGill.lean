@@ -11,7 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.CoNP
 public import Mathlib.Probability.ProductMeasure
-import CslibFrontier.Computability.Complexity.Classes.Oracle.BakerGillSolovay
+import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -19,8 +20,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List
+import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.MonoidAlgebra.Cardinal
@@ -159,11 +162,8 @@ theorem bennettGillQuery_injective :
 
 private theorem length_bennettGillQuery_le {y : List Bool} {n i : ℕ} (hy : y.length = n)
     (hi : i < 3 * n) : (bennettGillQuery y i).length ≤ 5 * n + 2 := by
-  have hisz : (encNat i).length ≤ 3 * n := by
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    exact (Nat.size_le.mpr Nat.lt_two_pow_self).trans hi.le
-  simp only [bennettGillQuery, List.length_cons, List.length_append, length_delimit, hy]
-  omega
+  have hisz : (encNat i).length ≤ i := Nat.size_eq_bits_len i ▸ Nat.size_le_self i
+  enc_len [bennettGillQuery, hy]
 
 open Classical in
 /-- **Length-tripling range language**, a variant of the range language of
@@ -298,8 +298,6 @@ private theorem randomOracleMeasure_preimage_restrict (I : Finset (List Bool))
     rw [MeasureTheory.Measure.pi_singleton]
     simp only [hμBool, prod_const, card_univ, Fintype.card_coe, ENNReal.inv_pow]
   simp only [hμI_single, sum_const, nsmul_eq_mul]
-
-open BakerGillSolovay (Candidate)
 
 /-- Finite partial oracle induced by `f : I → Bool` on a finite set of words `I`. -/
 private def oracleFin {I : Finset (List Bool)} (f : I → Bool) : Set (List Bool) :=
@@ -684,14 +682,14 @@ private theorem mem_bennettGillLanguage_oracleFin_restrict_iff {n M : ℕ} (hM :
 /-! ### Verifier candidates -/
 
 /-- Some certificate of length `p |z|` makes `cand` accept the pair of `z` and the certificate. -/
-private def Accepts (cand : Candidate) (p : Polynomial ℕ) (O : Set (List Bool)) (z : List Bool) :
-    Prop :=
+private def Accepts (cand : ClockedOracleMachine) (p : Polynomial ℕ) (O : Set (List Bool))
+    (z : List Bool) : Prop :=
   ∃ w : List Bool, w.length = p.eval z.length ∧
     OracleComp.interpret (m := Id) (languageOracle O)
-      (cand.acceptOn (encProd encBits encBits (z, w))) = true
+      (cand.accept (encProd encBits encBits (z, w))) = true
 
 /-- The number of requests allowed to a verifier candidate on a `3 * n`-bit instance. -/
-private def verifierClock (cand : Candidate) (p : Polynomial ℕ) (n : ℕ) : ℕ :=
+private def verifierClock (cand : ClockedOracleMachine) (p : Polynomial ℕ) (n : ℕ) : ℕ :=
   cand.clock (6 * n + 1 + p.eval (3 * n))
 
 private theorem length_encProd_ofFn {n : ℕ} (u : BitString (3 * n)) (w : List Bool) :
@@ -702,7 +700,7 @@ private theorem length_encProd_ofFn {n : ℕ} (u : BitString (3 * n)) (w : List 
 open Classical in
 /-- Partial oracles on which `cand`, with certificates of length `p`, verifies the complement of
 `bennettGillLanguage` on all `3 * n`-bit inputs. -/
-private noncomputable def coFin (cand : Candidate) (p : Polynomial ℕ) (n : ℕ) :
+private noncomputable def coFin (cand : ClockedOracleMachine) (p : Polynomial ℕ) (n : ℕ) :
     Finset ((BitString.shortWords (max (5 * n + 2) (verifierClock cand p n))) → Bool) :=
   univ.filter fun f =>
     ∀ u : BitString (3 * n),
@@ -712,7 +710,7 @@ private noncomputable def coFin (cand : Candidate) (p : Polynomial ℕ) (n : ℕ
 /-- The block resampling bound for `coFin cand p n`: for `f` in it, overwriting block `y` with `z`
 stays in it only if `z` is already a value of `f` or a fixed accepting run on `z` requests a word
 of block `y`. -/
-private theorem card_coFin_bound (cand : Candidate) (p : Polynomial ℕ) (n : ℕ) :
+private theorem card_coFin_bound (cand : ClockedOracleMachine) (p : Polynomial ℕ) (n : ℕ) :
     (coFin cand p n).card * 2 ^ (4 * n) ≤
       2 ^ (BitString.shortWords (max (5 * n + 2) (verifierClock cand p n))).card *
         (2 ^ (2 * n) + 2 ^ (3 * n) * verifierClock cand p n) := by
@@ -720,7 +718,7 @@ private theorem card_coFin_bound (cand : Candidate) (p : Polynomial ℕ) (n : �
   have hM : 5 * n + 2 ≤ max (5 * n + 2) (verifierClock cand p n) := le_max_left _ _
   refine card_mul_two_pow_le hM _ fun f hf => ?_
   let run (z : BitString (3 * n)) (w : List Bool) :=
-    cand.acceptOn (encProd encBits encBits (List.ofFn z, w))
+    cand.accept (encProd encBits encBits (List.ofFn z, w))
   -- one certificate for each `z`: an accepted one if there is any
   have hcert (z : BitString (3 * n)) : ∃ w : List Bool, w.length = p.eval (3 * n) ∧
       (Accepts cand p (oracleFin f) (List.ofFn z) →
@@ -733,8 +731,8 @@ private theorem card_coFin_bound (cand : Candidate) (p : Polynomial ℕ) (n : �
   refine sum_card_setBlock_le hM f _ (fun z => (OracleComp.queriesWith
     (languageOracle (oracleFin f)) (run z (cert z))).map Prod.snd)
     (fun z => by
-      rw [List.length_map]
-      refine (cand.length_queriesWith_acceptOn_le _ _).trans_eq ?_
+      simp only [run, List.length_map, ClockedOracleMachine.queriesWith_accept]
+      refine (cand.length_queriesWith_run_le _ _).trans_eq ?_
       rw [length_encProd_ofFn, hlen, verifierClock]) fun y z hyz => ?_
   by_cases hz : ∃ y', bgValOf hM f y' = z
   · exact .inl hz
@@ -749,7 +747,7 @@ private theorem card_coFin_bound (cand : Candidate) (p : Polynomial ℕ) (n : �
 
 /-- Correct verification of the complement on all lengths `3 * n` (`n ≥ 1`) implies membership in
 the finite cylinder event `coFin cand p n`. -/
-private theorem coAgreeAll_subset_coFin (cand : Candidate) (p : Polynomial ℕ) {n : ℕ}
+private theorem coAgreeAll_subset_coFin (cand : ClockedOracleMachine) (p : Polynomial ℕ) {n : ℕ}
     (hn1 : 1 ≤ n) :
     {ω : OracleSpace | ∀ m ≥ 1, ∀ u : BitString (3 * m),
       Accepts cand p (oracleOf ω) (List.ofFn u) ↔
@@ -763,22 +761,23 @@ private theorem coAgreeAll_subset_coFin (cand : Candidate) (p : Polynomial ℕ) 
   refine exists_congr fun w => and_congr_right fun hw => ?_
   rw [interpret_oracleFin_restrict ω _ fun q hq => ?_]
   refine le_trans ?_ (le_max_right _ _)
-  refine (cand.length_le_of_mem_queriesWith_acceptOn _ _ q hq).trans_eq ?_
+  refine (cand.length_le_of_mem_queriesWith_run _ _ q
+    (by simpa only [ClockedOracleMachine.queriesWith_accept] using hq)).trans_eq ?_
   rw [length_encProd_ofFn, hw, List.length_ofFn, verifierClock]
 
 /-- Each verifier candidate verifies the complement of `bennettGillLanguage (oracleOf ω)` on all
 lengths `3 * n` for at most a null set of random oracles `ω`. -/
-private theorem measure_coAgreeAll_eq_zero (i : Candidate × Polynomial ℕ) :
+private theorem measure_coAgreeAll_eq_zero (i : ClockedOracleMachine × Polynomial ℕ) :
     randomOracleMeasure {ω : OracleSpace | ∀ n ≥ 1, ∀ u : BitString (3 * n),
       Accepts i.1 i.2 (oracleOf ω) (List.ofFn u) ↔
         List.ofFn u ∉ bennettGillLanguage (oracleOf ω)} = 0 :=
   measure_eq_zero_of_forall_card_le (T := verifierClock i.1 i.2)
-    (by unfold verifierClock BakerGillSolovay.Candidate.clock; fun_prop) fun n hn =>
+    (by unfold verifierClock; fun_prop) fun n hn =>
     ⟨_, coFin i.1 i.2 n, coAgreeAll_subset_coFin i.1 i.2 hn, card_coFin_bound i.1 i.2 n⟩
 
 end BennettGillBound
 
-open BennettGillBound BakerGillSolovay in
+open BennettGillBound in
 /-- **Bennett–Gill `coNP` lower bound** [BennettGill1981]: almost surely under
 `randomOracleMeasure`, `bennettGillLanguage (oracleOf ω)` does not belong to `coNP` relative to
 `oracleOf ω`. -/
@@ -790,7 +789,7 @@ theorem ae_bennettGillLanguage_notMem_coNPWithOracle :
     (MeasureTheory.measure_iUnion_null measure_coAgreeAll_eq_zero)
   simp only [Set.mem_ofPred_eq, not_not, mem_coNPWithOracle] at hω
   obtain ⟨p, V, hVc, hV⟩ := hω
-  obtain ⟨cand, hcand⟩ := Candidate.exists_interpret_acceptOn_eq hVc
+  obtain ⟨cand, hcand⟩ := ClockedOracleMachine.exists_interpret_accept_eq hVc
   refine Set.mem_iUnion.mpr ⟨(cand, p), fun n _ u => ?_⟩
   have hspec := hV (List.ofFn u)
   simp only [Set.mem_compl_iff, encBits, Function.Embedding.refl_apply] at hspec

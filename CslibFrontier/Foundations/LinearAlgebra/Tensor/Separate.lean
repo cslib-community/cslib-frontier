@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Degeneration
-import Mathlib.Algebra.Polynomial.Expand
 import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
+import CslibFrontier.Tactic.NatDegree
+import Mathlib.Algebra.Polynomial.Expand
 
 /-!
 # From shared-left packings to packings with independent left inputs
@@ -41,7 +42,7 @@ target now with `w` column blocks and its own left input.
 * [R. Pass, *Matrix Multiplication from Polynomial Packings*][Pass2026], Lemma 3.4
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Tensor
 
@@ -153,11 +154,8 @@ private noncomputable def rightPoly {w : ℕ} (i j : Fin w) : K[X][X] :=
 
 private theorem rightPoly_natDegree_le {w : ℕ} (i j : Fin w) :
     (rightPoly (K := K) i j).natDegree ≤ w - 1 := by
-  refine (natDegree_prod_le _ _).trans
-    ((sum_le_sum (g := fun _ => 1) fun j' _ => ?_).trans ?_)
-  · exact (natDegree_mul_C_le _ _).trans (natDegree_X_sub_C_le _)
-  · rw [sum_const, card_erase_of_mem (mem_univ j), card_univ, Fintype.card_fin, smul_eq_mul,
-      mul_one]
+  rw [rightPoly]
+  nat_degree
 
 private theorem rightPoly_eval {w : ℕ} (i j j' : Fin w) :
     (rightPoly (K := K) i j).eval (C (nodes K i) + Polynomial.X * C (nodes K j')) =
@@ -257,11 +255,9 @@ private theorem exists_restrict_dsum_slSum [Fintype X] [Fintype Y] [Fintype Z] {
     set θ : K[X] := C (nodes K i') + Polynomial.X * C (nodes K j') with hθ
     have hp : ((lag (K := K) (w' + 1) i).map C * rightPoly (K := K) i' j).natDegree <
         2 * (w' + 1) - 1 := by
-      refine lt_of_le_of_lt natDegree_mul_le ?_
-      have h1 : ((lag (K := K) (w' + 1) i).map C).natDegree ≤ w' + 1 - 1 :=
-        natDegree_map_le.trans (lag_natDegree i).le
-      have h2 := rightPoly_natDegree_le (K := K) i' j
-      omega
+      have := lag_natDegree (K := K) i
+      have := rightPoly_natDegree_le (K := K) i' j
+      nat_degree
     have hsum : ∑ k : Fin (2 * (w' + 1) - 1), C ((lag (K := K) (w' + 1) i).eval (nodes K k)) *
         (rightPoly (K := K) i' j).eval (C (nodes K k)) *
         ((lag (K := K) (2 * (w' + 1) - 1) k).map C).eval θ =

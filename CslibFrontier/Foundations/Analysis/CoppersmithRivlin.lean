@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -29,7 +30,6 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.RingTheory.Polynomial.Chebyshev
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Coppersmith–Rivlin and generalized interior Ehlich–Zeller bounds
@@ -962,9 +962,7 @@ theorem abs_eval_le_exp_coppersmith_rivlin {q d n : ℕ} {p : ℝ[X]} (hp : p.na
     · exact coppersmith_rivlin_Icc_small hp hq hdq hdn hd2 hB hx₀.left hlo
     · by_cases hhi : (n : ℝ) - 16 * (q : ℝ) ≤ x₀
       · set pRev : ℝ[X] := p.comp (C (n : ℝ) - X)
-        have hlin : (C (n : ℝ) - X).natDegree ≤ 1 := by compute_degree!
-        have hpRev_deg : pRev.natDegree ≤ d := by
-          simpa only [mul_one] using le_trans natDegree_comp_le (Nat.mul_le_mul hp hlin)
+        have hpRev_deg : pRev.natDegree ≤ d := by nat_degree
         have hpRev_B : ∀ j ≤ n, |pRev.eval (j : ℝ)| ≤ B := fun j hj => by
           rw [eval_comp, eval_sub, eval_C, eval_X, ← Nat.cast_sub hj]
           exact hB (n - j) (Nat.sub_le n j)
@@ -1206,21 +1204,18 @@ private theorem eval_fejerSinPoly_cos_mul_sin (r : ℕ) (θ₀ θ : ℝ) :
 theorem natDegree_fejerCosPoly_le (r : ℕ) (θ₀ : ℝ) :
     (fejerCosPoly r θ₀).natDegree ≤ r - 1 := by
   unfold fejerCosPoly
-  compute_degree!
-  refine natDegree_sum_le_of_forall_le _ _ fun m hm => ?_
-  compute_degree!
-  have := (mem_Ico.mp hm).right
+  nat_degree
+  rw [Chebyshev.natDegree_T, Int.natAbs_natCast]
+  have := (mem_Ico.mp ‹_›).right
   omega
 
 private theorem natDegree_fejerSinPoly_le {r : ℕ} (hr : 2 ≤ r) (θ₀ : ℝ) :
     (fejerSinPoly r θ₀).natDegree + 1 ≤ r - 1 := by
   have hle : (fejerSinPoly r θ₀).natDegree ≤ r - 2 := by
     unfold fejerSinPoly
-    compute_degree!
-    refine natDegree_sum_le_of_forall_le _ _ fun m hm => ?_
-    compute_degree!
-    rw [Chebyshev.natDegree_U, Int.subNatNat_eq_coe]
-    have := mem_Ico.mp hm
+    nat_degree
+    rw [Chebyshev.natDegree_U, sub_add_cancel, Int.natAbs_natCast]
+    have := mem_Ico.mp ‹_›
     omega
   omega
 
@@ -1300,18 +1295,12 @@ private theorem natDegree_fejerPowPair_le {r : ℕ} (hr : 1 ≤ r) (θ₀ : ℝ)
       simp only [fejerPowPair]
       rcases ih2 with h0 | hle
       · simp only [h0, mul_zero, zero_mul, add_zero]
-        refine ⟨?_, Or.inr ?_⟩
-        · compute_degree
-          omega
-        · rw [Nat.add_one_le_iff]
-          compute_degree
-          omega
-      · refine ⟨?_, Or.inr ?_⟩
-        · compute_degree
-          omega
-        · rw [Nat.add_one_le_iff]
-          compute_degree
-          omega
+        refine ⟨by nat_degree, Or.inr ?_⟩
+        rw [Nat.add_one_le_iff]
+        nat_degree
+      · refine ⟨by nat_degree, Or.inr ?_⟩
+        rw [Nat.add_one_le_iff]
+        nat_degree
 
 private theorem natDegree_fejerPowPoly_le {r : ℕ} (hr : 1 ≤ r) (p : ℕ) (θ₀ : ℝ) :
     (fejerPowPoly r p θ₀).natDegree ≤ p * (r - 1) :=
@@ -1570,13 +1559,8 @@ private theorem fejer_damped_deg_and_bound {n d r pPow : ℕ} {p : ℝ[X]} {B θ
     simp only [aff, eval_sub, eval_mul, eval_C, eval_X]
     ring
   constructor
-  · have haff_deg : aff.natDegree ≤ 1 := by
-      dsimp only [aff]
-      compute_degree!
-    have hP_deg : P.natDegree ≤ d := le_trans natDegree_comp_le
-      (le_trans (Nat.mul_le_mul (natDegree_fejerPowPoly_le hr pPow θ₀) haff_deg)
-        (by linarith [Nat.mul_one (pPow * (r - 1))]))
-    exact le_trans natDegree_mul_le (by omega)
+  · have _ := natDegree_fejerPowPoly_le hr pPow θ₀
+    nat_degree
   · intro j hj
     have ht := affine_mem_Icc_neg_one_one hn ⟨Nat.cast_nonneg j, by exact_mod_cast hj⟩
     rw [eval_mul, eval_comp, haff_ev, abs_mul,

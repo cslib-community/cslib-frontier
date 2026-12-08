@@ -943,10 +943,8 @@ private theorem shiftRight_step_bounds {w q b rem v sh bound : ℕ}
     (v >>> b) * 2 ^ (sh + b) < 2 ^ q ∧
     Fits w (v >>> b) ∧
     Fits w rem := by
-  have hv_lt_q : v < 2 ^ q := (Nat.le_mul_of_pos_right _ (by positivity)).trans_lt hv_bound
-  have hrem_mul : rem * 1 ≤ (rem + 1) * b := Nat.mul_le_mul (by omega) hb
-  refine ⟨?_, ?_, Fits.mono ((Nat.shiftRight_le v b).trans_lt hv_lt_q) (by omega),
-    hfit_bound.of_le (by omega)⟩
+  refine ⟨?_, ?_, by fits [Nat.le_mul_of_pos_right v (Nat.two_pow_pos sh)],
+    by fits [Nat.mul_le_mul (by omega : rem ≤ rem + 1) hb]⟩
   · rw [Nat.shiftRight_eq_div_pow]
     exact Nat.div_lt_of_lt_mul (by rwa [← pow_add, show b + rem * b = (rem + 1) * b by ring])
   · rw [Nat.shiftRight_eq_div_pow, pow_add, ← mul_assoc, mul_comm (v / 2 ^ b), mul_assoc]
@@ -1018,9 +1016,8 @@ theorem innerClmulLoop_exec {w tabBase b q x_rem sh_x : ℕ}
     have hacc'_lt := Nat.xor_lt_two_pow hacc_lt hval_sh_lt
     obtain ⟨hy_shr_lt, hy_shr_bound, hfit_y_shr, hfit_rem⟩ :=
       shiftRight_step_bounds hb hw hy_lt hy_bound (by omega) hfit_sh
-    have hfit_sh_next : Fits w (sh_x + sh_y + b) := hfit_sh.of_le (by rw [Nat.succ_mul]; omega)
     refine WP.Exact.exists_exec (WP.Exact.loop_iter (by simp [Cond.Holds, h9, h14]) ?_)
-    wram_exec (disch := first | fits | omega)
+    wram_exec (disch := first | fits [Nat.add_one_mul rem_j b] | omega)
       [innerClmulBody, h2, h4, h5, h7, h8, h13, h14, h15, h16, ← hxc, ← hyc, ← hidx,
         show s.mem (tabBase + idx) = clmul xc yc by rw [htab idx hidx_lt, hidx_u, hidx_v]]
     wram_call (ih (y_rem >>> b) (sh_y + b) (acc ^^^ (clmul xc yc <<< (sh_x + sh_y))) _ hy_shr_lt

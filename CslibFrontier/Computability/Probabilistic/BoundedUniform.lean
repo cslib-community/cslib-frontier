@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Retry
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -87,24 +86,18 @@ theorem isPPTOn_sampleUniformIntervalRetry {α : Type} {input : α ↪ List Bool
       (fun a => sampleUniformIntervalRetry (bound a) (attempts a)) := by
   have hattempt : IsPPTOn input (encSilentOption encNat)
       (fun a => sampleUniformIntervalAttempt (bound a)) := by
-    have hdraw := ComputableInPolyTime.sampleBinaryNat (binary_size.comp hbound)
+    have hdraw := ComputableInPolyTime.sampleBinaryNat
+      (by polytime : ComputableInPolyTime (fun a => (bound a).size) input encUnary)
     have hcheck : ComputableInPolyTime
         (fun p : α × ℕ => if p.2 < bound p.1 then some p.2 else none)
-        (encProd input encNat) (encSilentOption encNat) := by
-      have hcond := binary_lt' (snd input encNat) (hbound.comp (fst input encNat))
-      have hyes : ComputableInPolyTime (fun p : α × ℕ => (some p.2 : Option ℕ))
-          (encProd input encNat) (encSilentOption encNat) := by fun_prop
-      exact (ComputableInPolyTime.ite' hcond hyes (const none)).of_enc_eq fun p => by
-        by_cases h : p.2 < bound p.1 <;> simp [h]
+        (encProd input encNat) (encSilentOption encNat) := by polytime
     exact hdraw.map_with hcheck
-  have hgood : ComputableInPolyTime (fun o : Option ℕ => o.isSome) (encSilentOption encNat)
-    encBool := by
-    fun_prop
   have hjoin : ComputableInPolyTime (Option.join (α := ℕ))
       (encSilentOption (encSilentOption encNat)) (encSilentOption encNat) :=
-    ((ComputableInPolyTime.optionGetD (encSilentOption encNat)).comp
-        (id'.prod (const none))).of_enc_eq fun oo => by cases oo <;> rfl
-  exact (IsPPTOn.retry hattempt hgood hattempts).map hjoin
+    (by polytime : ComputableInPolyTime (fun oo : Option (Option ℕ) => oo.getD none)
+      (encSilentOption (encSilentOption encNat)) (encSilentOption encNat)).of_enc_eq fun oo => by
+        cases oo <;> rfl
+  exact (IsPPTOn.retry hattempt (by polytime) hattempts).map hjoin
 
 /-- A runtime-varying integer box is sampled in uniform strict PPT when the numerical radius,
 dimension and per-coordinate attempt budget are efficiently supplied in unary. The full

@@ -62,6 +62,7 @@ open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
+open Cslib.BitString (swarOnes swarOnes_eq_sum)
 
 /-! ## Section 1: `Succinct.ValidProg` Primitive Lemmas and Runtime Envelopes -/
 

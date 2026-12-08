@@ -647,75 +647,84 @@ private theorem tsum_universalPrefixBits_ennreal_le_one :
   exact ENNReal.ofReal_le_one.mpr
     DescriptionMethod.isPrefixFree_universalPrefixBits.tsum_two_inv_pow_length_le_one
 
+private abbrev compressTestCover (m : ℕ) : Set (List Bool) :=
+  {w | ∃ q : List Bool,
+    DescriptionMethod.universalPrefixBits.Produces q w ∧ q.length + m ≤ w.length}
+
+private theorem compressTest_re :
+    REPred fun mw : ℕ × List Bool => mw.2 ∈ compressTestCover mw.1 := by
+  have hpred : ComputablePred (Function.uncurry fun (mw : ℕ × List Bool) (k : ℕ) =>
+      compressCand (mw, k) = true) :=
+    primrec_compressCand.to_comp.computablePred
+  refine (ComputablePred.rePred_exists hpred).of_eq fun ⟨m, w⟩ => ?_
+  constructor
+  · rintro ⟨k, hk⟩
+    cases hc : DescriptionMethod.universalPrefixCand k with
+    | none => simp [compressCand, hc] at hk
+    | some qn =>
+      simp only [compressCand, hc, decide_eq_true_eq] at hk
+      obtain ⟨hdec, hlen⟩ := hk
+      have htab : qn ∈ DescriptionMethod.universalPrefixTable (k + 1) :=
+        Nat.mem_distinctValues.mpr ⟨k, Nat.lt_succ_self k, hc⟩
+      have hprod' := DescriptionMethod.mem_universalPrefixTable_produces htab
+      exact ⟨qn.1, DescriptionMethod.map_produces_iff.mpr ⟨qn.2, hprod', hdec⟩, hlen⟩
+  · rintro ⟨q, hprod, hlen⟩
+    obtain ⟨n, hprod', hw⟩ := DescriptionMethod.map_produces_iff.mp hprod
+    obtain ⟨t, ht⟩ := DescriptionMethod.produces_iff_exists_mem_universalPrefixTable.mp hprod'
+    obtain ⟨k, -, hk⟩ := Nat.mem_distinctValues.mp ht
+    refine ⟨k, ?_⟩
+    simp [compressCand, Option.mem_def.mp hk, hw, hlen]
+
+private theorem compressTest_measure_le (m : ℕ) :
+    Cslib.BitString.coinFlips (⋃ w ∈ compressTestCover m, prefixCylinderList w) ≤
+      (2 : ℝ≥0∞)⁻¹ ^ m := by
+  let H := {q : List Bool | ∃ w : List Bool,
+    DescriptionMethod.universalPrefixBits.Produces q w ∧ q.length + m ≤ w.length}
+  have hout : ∀ q : H, ∃ w : List Bool,
+      DescriptionMethod.universalPrefixBits.Produces q.val w ∧ q.val.length + m ≤ w.length :=
+    fun q => q.property
+  choose out hout_prod hout_len using hout
+  let S : Set (ℕ → Bool) := ⋃ w ∈ compressTestCover m, prefixCylinderList w
+  have hsub : S ⊆ ⋃ q : H, prefixCylinderList (out q) := by
+    refine Set.iUnion₂_subset fun w ⟨q, hqw, hlen⟩ => ?_
+    have heq : out (⟨q, w, hqw, hlen⟩ : H) = w :=
+      DescriptionMethod.Produces.unique (hout_prod (⟨q, w, hqw, hlen⟩ : H)) hqw
+    rw [← heq]
+    exact Set.subset_iUnion (fun q : H => prefixCylinderList (out q)) ⟨q, w, hqw, hlen⟩
+  have htsum_H : (∑' q : H, (2 : ℝ≥0∞)⁻¹ ^ (q : List Bool).length) ≤ 1 := by
+    have hsubH : H ⊆ DescriptionMethod.universalPrefixBits.haltingSet :=
+      fun q ⟨w, hqw, _⟩ => ⟨w, hqw⟩
+    let emb : H ↪ DescriptionMethod.universalPrefixBits.haltingSet :=
+      ⟨fun q => ⟨q.val, hsubH q.property⟩, fun _ _ h => Subtype.ext
+        (congrArg (fun z : DescriptionMethod.universalPrefixBits.haltingSet =>
+          (z : List Bool)) h)⟩
+    have hcomp :
+        (∑' q : H, (2 : ℝ≥0∞)⁻¹ ^ (q : List Bool).length) ≤
+          ∑' q : DescriptionMethod.universalPrefixBits.haltingSet,
+            (2 : ℝ≥0∞)⁻¹ ^ (q : List Bool).length :=
+      CompleteLattice.summable.tsum_le_tsum_of_inj emb emb.injective (fun _ _ => bot_le)
+        (fun _ => le_rfl) CompleteLattice.summable
+    exact hcomp.trans tsum_universalPrefixBits_ennreal_le_one
+  calc Cslib.BitString.coinFlips S
+    _ ≤ Cslib.BitString.coinFlips (⋃ q : H, prefixCylinderList (out q)) := measure_mono hsub
+    _ ≤ ∑' q : H, Cslib.BitString.coinFlips (prefixCylinderList (out q)) := measure_iUnion_le _
+    _ = ∑' q : H, (2 : ℝ≥0∞)⁻¹ ^ (out q).length := by
+        congr 1
+        funext q
+        rw [coinFlips_prefixCylinderList, ENNReal.inv_pow]
+    _ ≤ ∑' q : H, (2 : ℝ≥0∞)⁻¹ ^ (q.val.length + m) :=
+        tsum_le_tsum fun q => pow_le_pow_right_of_le_one' (by norm_num) (hout_len q)
+    _ = (2 : ℝ≥0∞)⁻¹ ^ m * ∑' q : H, (2 : ℝ≥0∞)⁻¹ ^ q.val.length := by
+        simp_rw [pow_add, mul_comm _ ((2 : ℝ≥0∞)⁻¹ ^ m), ENNReal.tsum_mul_left]
+    _ ≤ (2 : ℝ≥0∞)⁻¹ ^ m * 1 := by gcongr
+    _ = (2 : ℝ≥0∞)⁻¹ ^ m := mul_one _
+
 /-- Compressibility Martin-Löf test at redundancy threshold `m`: words `w` compressed by at least
 `m` bits under `universalPrefixBits`. -/
 private def compressTest : MartinLofTest where
-  cover m := {w | ∃ q : List Bool,
-    DescriptionMethod.universalPrefixBits.Produces q w ∧ q.length + m ≤ w.length}
-  re := by
-    have hpred : ComputablePred (Function.uncurry fun (mw : ℕ × List Bool) (k : ℕ) =>
-        compressCand (mw, k) = true) :=
-      primrec_compressCand.to_comp.computablePred
-    refine (ComputablePred.rePred_exists hpred).of_eq fun ⟨m, w⟩ => ?_
-    constructor
-    · rintro ⟨k, hk⟩
-      cases hc : DescriptionMethod.universalPrefixCand k with
-      | none => simp [compressCand, hc] at hk
-      | some qn =>
-        simp only [compressCand, hc, decide_eq_true_eq] at hk
-        obtain ⟨hdec, hlen⟩ := hk
-        have htab : qn ∈ DescriptionMethod.universalPrefixTable (k + 1) :=
-          Nat.mem_distinctValues.mpr ⟨k, Nat.lt_succ_self k, hc⟩
-        have hprod' := DescriptionMethod.mem_universalPrefixTable_produces htab
-        exact ⟨qn.1, DescriptionMethod.map_produces_iff.mpr ⟨qn.2, hprod', hdec⟩, hlen⟩
-    · rintro ⟨q, hprod, hlen⟩
-      obtain ⟨n, hprod', hw⟩ := DescriptionMethod.map_produces_iff.mp hprod
-      obtain ⟨t, ht⟩ := DescriptionMethod.produces_iff_exists_mem_universalPrefixTable.mp hprod'
-      obtain ⟨k, -, hk⟩ := Nat.mem_distinctValues.mp ht
-      refine ⟨k, ?_⟩
-      simp [compressCand, Option.mem_def.mp hk, hw, hlen]
-  measure_le m := by
-    let H := {q : List Bool | ∃ w : List Bool,
-      DescriptionMethod.universalPrefixBits.Produces q w ∧ q.length + m ≤ w.length}
-    have hout : ∀ q : H, ∃ w : List Bool,
-        DescriptionMethod.universalPrefixBits.Produces q.val w ∧ q.val.length + m ≤ w.length :=
-      fun q => q.property
-    choose out hout_prod hout_len using hout
-    let S : Set (ℕ → Bool) := ⋃ w ∈ {w | ∃ q : List Bool,
-      DescriptionMethod.universalPrefixBits.Produces q w ∧ q.length + m ≤ w.length},
-      prefixCylinderList w
-    have hsub : S ⊆ ⋃ q : H, prefixCylinderList (out q) := by
-      refine Set.iUnion₂_subset fun w ⟨q, hqw, hlen⟩ => ?_
-      have heq : out (⟨q, w, hqw, hlen⟩ : H) = w :=
-        DescriptionMethod.Produces.unique (hout_prod (⟨q, w, hqw, hlen⟩ : H)) hqw
-      rw [← heq]
-      exact Set.subset_iUnion (fun q : H => prefixCylinderList (out q)) ⟨q, w, hqw, hlen⟩
-    have htsum_H : (∑' q : H, (2 : ℝ≥0∞)⁻¹ ^ (q : List Bool).length) ≤ 1 := by
-      have hsubH : H ⊆ DescriptionMethod.universalPrefixBits.haltingSet :=
-        fun q ⟨w, hqw, _⟩ => ⟨w, hqw⟩
-      let emb : H ↪ DescriptionMethod.universalPrefixBits.haltingSet :=
-        ⟨fun q => ⟨q.val, hsubH q.property⟩, fun _ _ h => Subtype.ext
-          (congrArg (fun z : DescriptionMethod.universalPrefixBits.haltingSet =>
-            (z : List Bool)) h)⟩
-      have hcomp :
-          (∑' q : H, (2 : ℝ≥0∞)⁻¹ ^ (q : List Bool).length) ≤
-            ∑' q : DescriptionMethod.universalPrefixBits.haltingSet,
-              (2 : ℝ≥0∞)⁻¹ ^ (q : List Bool).length :=
-        CompleteLattice.summable.tsum_le_tsum_of_inj emb emb.injective (fun _ _ => bot_le)
-          (fun _ => le_rfl) CompleteLattice.summable
-      exact hcomp.trans tsum_universalPrefixBits_ennreal_le_one
-    calc Cslib.BitString.coinFlips S
-      _ ≤ Cslib.BitString.coinFlips (⋃ q : H, prefixCylinderList (out q)) := measure_mono hsub
-      _ ≤ ∑' q : H, Cslib.BitString.coinFlips (prefixCylinderList (out q)) := measure_iUnion_le _
-      _ = ∑' q : H, (2 : ℝ≥0∞)⁻¹ ^ (out q).length := by
-          congr 1; funext q
-          rw [coinFlips_prefixCylinderList, ENNReal.inv_pow]
-      _ ≤ ∑' q : H, (2 : ℝ≥0∞)⁻¹ ^ (q.val.length + m) :=
-          tsum_le_tsum fun q => pow_le_pow_right_of_le_one' (by norm_num) (hout_len q)
-      _ = (2 : ℝ≥0∞)⁻¹ ^ m * ∑' q : H, (2 : ℝ≥0∞)⁻¹ ^ q.val.length := by
-          simp_rw [pow_add, mul_comm _ ((2 : ℝ≥0∞)⁻¹ ^ m), ENNReal.tsum_mul_left]
-      _ ≤ (2 : ℝ≥0∞)⁻¹ ^ m * 1 := by gcongr
-      _ = (2 : ℝ≥0∞)⁻¹ ^ m := mul_one _
+  cover := compressTestCover
+  re := compressTest_re
+  measure_le := compressTest_measure_le
 
 /-- **Levin–Schnorr randomness theorem (converse direction)** [LiVitanyi2019],
 [ShenUspenskyVereshchagin2017]: every Martin-Löf random infinite bit sequence `x` has prefix-free
@@ -903,129 +912,141 @@ private theorem primrec_solovayMLCand (e : Code) (K : ℕ) :
         (primrec_two_pow.comp (Primrec.fst.comp Primrec.fst)))
       (primrec₂_prefixCoverCount.comp hL (Primrec.snd.comp Primrec.fst)))).of_eq fun _ => rfl
 
+private abbrev solovayToMLCover (e : Code) (K m : ℕ) : Set (List Bool) :=
+  {v | ∃ n : ℕ,
+    v ∈ Cslib.BitString.enumList (prefixUnionMaxLen (reWords e n)) ∧
+      K * 2 ^ m ≤ prefixCoverCount (reWords e n) v}
+
+private abbrev solovayToMLLevel (e : Code) (K m n : ℕ) : Set (ℕ → Bool) :=
+  ⋃ v ∈ {v | v ∈ Cslib.BitString.enumList (prefixUnionMaxLen (reWords e n)) ∧
+      K * 2 ^ m ≤ prefixCoverCount (reWords e n) v}, prefixCylinderList v
+
+private theorem solovayToMLTest_re (e : Code) (K : ℕ) :
+    REPred fun mv : ℕ × List Bool => mv.2 ∈ solovayToMLCover e K mv.1 := by
+  have hpred : ComputablePred (Function.uncurry fun (mv : ℕ × List Bool) (n : ℕ) =>
+      solovayMLCand e K (mv, n) = true) :=
+    ((primrec_solovayMLCand e K).to_comp.comp
+      (Computable.pair Computable.fst Computable.snd)).computablePred
+  refine (ComputablePred.rePred_exists hpred).of_eq fun ⟨m, v⟩ => ?_
+  simp [solovayMLCand, Cslib.BitString.mem_enumList]
+
+open scoped Classical in
+private theorem solovayToMLLevel_card_le (e : Code) (K m n : ℕ) {x : ℕ → Bool}
+    (hx : x ∈ solovayToMLLevel e K m n) :
+    K * 2 ^ m ≤ ((reWords e n).toFinset.filter fun w => x ∈ prefixCylinderList w).card := by
+  obtain ⟨v, ⟨hv_enum, hv_cnt⟩, hxv⟩ := Set.mem_iUnion₂.mp hx
+  have hv_len := Cslib.BitString.length_of_mem_enumList hv_enum
+  have hle : ∀ w ∈ reWords e n, w.length ≤ v.length := fun w hw => by
+    rw [hv_len]
+    exact length_le_prefixUnionMaxLen hw
+  rw [← prefixCoverCount_eq_card_filter (nodup_reWords e n) hle hxv]
+  exact hv_cnt
+
+private theorem solovayToMLLevel_mono (e : Code) (K m : ℕ) :
+    Monotone (solovayToMLLevel e K m) := by
+  classical
+  intro a b hab x hx
+  have hcnt := solovayToMLLevel_card_le e K m a hx
+  have hsub_fin : (reWords e a).toFinset.filter (fun w => x ∈ prefixCylinderList w) ⊆
+      (reWords e b).toFinset.filter (fun w => x ∈ prefixCylinderList w) :=
+    Finset.filter_subset_filter _ fun w hw => List.mem_toFinset.mpr
+      ((Nat.distinctValues_prefix (reCand e) hab).subset (List.mem_toFinset.mp hw))
+  have hcnt_b : K * 2 ^ m ≤
+      ((reWords e b).toFinset.filter fun w => x ∈ prefixCylinderList w).card :=
+    hcnt.trans (Finset.card_le_card hsub_fin)
+  let Mb := prefixUnionMaxLen (reWords e b)
+  let v : List Bool := List.ofFn fun i : Fin Mb => x i
+  refine Set.mem_iUnion₂.mpr ⟨v, ⟨Cslib.BitString.mem_enumList.mpr (by simp [v, Mb]), ?_⟩,
+    mem_prefixCylinderList.mpr fun i => by simp [v]⟩
+  have hxv : x ∈ prefixCylinderList v := mem_prefixCylinderList.mpr fun i => by simp [v]
+  have hle : ∀ w ∈ reWords e b, w.length ≤ v.length := fun w hw => by
+    simp only [v, List.length_ofFn, Mb]
+    exact length_le_prefixUnionMaxLen hw
+  rw [prefixCoverCount_eq_card_filter (nodup_reWords e b) hle hxv]
+  exact hcnt_b
+
+private theorem solovayToMLLevel_measure_le (S : SolovayTest) (e : Code)
+    (he : ∀ w, w ∈ S.cover ↔ (e.eval (encode w)).Dom) (K : ℕ) (hK_pos : 1 ≤ K)
+    (hK_sum : (∑' w : S.cover, (2 : ℝ≥0∞)⁻¹ ^ (w : List Bool).length) ≤ K) (m n : ℕ) :
+    Cslib.BitString.coinFlips (solovayToMLLevel e K m n) ≤ (2 : ℝ≥0∞)⁻¹ ^ m := by
+  classical
+  let Lfin := (reWords e n).toFinset
+  let g : (ℕ → Bool) → ℝ≥0∞ :=
+    fun x => ∑ w ∈ Lfin, (prefixCylinderList w).indicator (fun _ => (1 : ℝ≥0∞)) x
+  have hg_meas : Measurable g :=
+    Finset.measurable_sum Lfin fun w _ =>
+      measurable_const.indicator (measurableSet_prefixCylinderList w)
+  have hg_ge : ∀ x ∈ solovayToMLLevel e K m n, ((K * 2 ^ m : ℕ) : ℝ≥0∞) ≤ g x := by
+    intro x hx
+    have hg_card : g x = ((Lfin.filter fun w => x ∈ prefixCylinderList w).card : ℝ≥0∞) := by
+      simp only [g, Set.indicator_apply, Finset.sum_boole]
+    rw [hg_card]
+    exact_mod_cast solovayToMLLevel_card_le e K m n hx
+  have hint_U : ((K * 2 ^ m : ℕ) : ℝ≥0∞) * Cslib.BitString.coinFlips (solovayToMLLevel e K m n) ≤
+      ∫⁻ x, g x ∂Cslib.BitString.coinFlips :=
+    calc ((K * 2 ^ m : ℕ) : ℝ≥0∞) * Cslib.BitString.coinFlips (solovayToMLLevel e K m n)
+      _ = ∫⁻ _ in solovayToMLLevel e K m n, ((K * 2 ^ m : ℕ) : ℝ≥0∞)
+            ∂Cslib.BitString.coinFlips := (setLIntegral_const _ _).symm
+      _ ≤ ∫⁻ x in solovayToMLLevel e K m n, g x ∂Cslib.BitString.coinFlips :=
+          setLIntegral_mono hg_meas hg_ge
+      _ ≤ ∫⁻ x, g x ∂Cslib.BitString.coinFlips := lintegral_mono' Measure.restrict_le_self le_rfl
+  have hsub_cov : (Lfin : Set (List Bool)) ⊆ S.cover := fun w hw =>
+    (he w).mpr (exists_mem_reWords_iff_dom.mp ⟨n, List.mem_toFinset.mp hw⟩)
+  let emb : Lfin ↪ S.cover :=
+    ⟨fun w => ⟨w.val, hsub_cov w.property⟩, fun _ _ h => Subtype.ext
+      (congrArg (fun z : S.cover => (z : List Bool)) h)⟩
+  have hint_g : ∫⁻ x, g x ∂Cslib.BitString.coinFlips ≤ (K : ℝ≥0∞) := by
+    calc ∫⁻ x, g x ∂Cslib.BitString.coinFlips
+      _ = ∑ w ∈ Lfin, ∫⁻ x, (prefixCylinderList w).indicator (fun _ => (1 : ℝ≥0∞)) x
+            ∂Cslib.BitString.coinFlips :=
+          lintegral_finsetSum Lfin fun w _ =>
+            measurable_const.indicator (measurableSet_prefixCylinderList w)
+      _ = ∑ w ∈ Lfin, Cslib.BitString.coinFlips (prefixCylinderList w) :=
+          Finset.sum_congr rfl fun w _ => by
+            rw [lintegral_indicator (measurableSet_prefixCylinderList w), setLIntegral_one]
+      _ = ∑ w ∈ Lfin, (2 : ℝ≥0∞)⁻¹ ^ w.length :=
+          Finset.sum_congr rfl fun w _ => by rw [coinFlips_prefixCylinderList, ENNReal.inv_pow]
+      _ = ∑ w ∈ (Finset.univ.map emb : Finset S.cover), (2 : ℝ≥0∞)⁻¹ ^ (w : List Bool).length := by
+          rw [Finset.sum_map, ← Finset.sum_coe_sort Lfin _]
+          rfl
+      _ ≤ ∑' w : S.cover, (2 : ℝ≥0∞)⁻¹ ^ (w : List Bool).length := sum_le_tsum _
+      _ ≤ K := hK_sum
+  have hint_mul : ((K * 2 ^ m : ℕ) : ℝ≥0∞) * Cslib.BitString.coinFlips (solovayToMLLevel e K m n) ≤
+      K := hint_U.trans hint_g
+  have hinvK : (K : ℝ≥0∞)⁻¹ * K = 1 :=
+    ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr (by omega)) (ENNReal.natCast_ne_top K)
+  have hinv2 : (2 : ℝ≥0∞)⁻¹ ^ m * (2 : ℝ≥0∞) ^ m = 1 := by
+    rw [← mul_pow, ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_pow]
+  calc Cslib.BitString.coinFlips (solovayToMLLevel e K m n)
+    _ = (2 : ℝ≥0∞)⁻¹ ^ m * (K : ℝ≥0∞)⁻¹ *
+          (((K * 2 ^ m : ℕ) : ℝ≥0∞) * Cslib.BitString.coinFlips (solovayToMLLevel e K m n)) := by
+        rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_assoc ((2 : ℝ≥0∞)⁻¹ ^ m) _ _,
+          ← mul_assoc (K : ℝ≥0∞)⁻¹ _ _, ← mul_assoc (K : ℝ≥0∞)⁻¹ (K : ℝ≥0∞) _, hinvK,
+          one_mul, ← mul_assoc _ ((2 : ℝ≥0∞) ^ m) _, hinv2, one_mul]
+    _ ≤ (2 : ℝ≥0∞)⁻¹ ^ m * (K : ℝ≥0∞)⁻¹ * K := by gcongr
+    _ = (2 : ℝ≥0∞)⁻¹ ^ m := by rw [mul_assoc, hinvK, mul_one]
+
+private theorem solovayToMLTest_measure_le (S : SolovayTest) (e : Code)
+    (he : ∀ w, w ∈ S.cover ↔ (e.eval (encode w)).Dom) (K : ℕ) (hK_pos : 1 ≤ K)
+    (hK_sum : (∑' w : S.cover, (2 : ℝ≥0∞)⁻¹ ^ (w : List Bool).length) ≤ K) (m : ℕ) :
+    Cslib.BitString.coinFlips (⋃ v ∈ solovayToMLCover e K m, prefixCylinderList v) ≤
+      (2 : ℝ≥0∞)⁻¹ ^ m := by
+  have hU_eq : (⋃ v ∈ solovayToMLCover e K m, prefixCylinderList v) =
+      ⋃ n : ℕ, solovayToMLLevel e K m n := by
+    ext x
+    simp only [solovayToMLCover, solovayToMLLevel, Set.mem_iUnion, Set.mem_ofPred_eq, exists_prop]
+    exact ⟨fun ⟨v, ⟨n, hn⟩, hx⟩ => ⟨n, v, hn, hx⟩, fun ⟨n, v, hn, hx⟩ => ⟨v, ⟨n, hn⟩, hx⟩⟩
+  rw [hU_eq]
+  exact le_of_tendsto (MeasureTheory.tendsto_measure_iUnion_atTop (solovayToMLLevel_mono e K m))
+    (Eventually.of_forall (solovayToMLLevel_measure_le S e he K hK_pos hK_sum m))
+
 private def solovayToMLTest (S : SolovayTest) (e : Code)
     (he : ∀ w, w ∈ S.cover ↔ (e.eval (encode w)).Dom) (K : ℕ) (hK_pos : 1 ≤ K)
     (hK_sum : (∑' w : S.cover, (2 : ℝ≥0∞)⁻¹ ^ (w : List Bool).length) ≤ K) :
     MartinLofTest where
-  cover m := {v | ∃ n : ℕ,
-    v ∈ Cslib.BitString.enumList (prefixUnionMaxLen (reWords e n)) ∧
-      K * 2 ^ m ≤ prefixCoverCount (reWords e n) v}
-  re := by
-    have hpred : ComputablePred (Function.uncurry fun (mv : ℕ × List Bool) (n : ℕ) =>
-        solovayMLCand e K (mv, n) = true) :=
-      ((primrec_solovayMLCand e K).to_comp.comp
-        (Computable.pair Computable.fst Computable.snd)).computablePred
-    refine (ComputablePred.rePred_exists hpred).of_eq fun ⟨m, v⟩ => ?_
-    simp [solovayMLCand, Cslib.BitString.mem_enumList]
-  measure_le m := by
-    classical
-    let U : ℕ → Set (ℕ → Bool) := fun n =>
-      ⋃ v ∈ {v | v ∈ Cslib.BitString.enumList (prefixUnionMaxLen (reWords e n)) ∧
-          K * 2 ^ m ≤ prefixCoverCount (reWords e n) v}, prefixCylinderList v
-    have hU_eq : (⋃ v ∈ {v | ∃ n : ℕ,
-        v ∈ Cslib.BitString.enumList (prefixUnionMaxLen (reWords e n)) ∧
-          K * 2 ^ m ≤ prefixCoverCount (reWords e n) v}, prefixCylinderList v) =
-        ⋃ n : ℕ, U n := by
-      ext x
-      simp only [U, Set.mem_iUnion, Set.mem_ofPred_eq, exists_prop]
-      exact ⟨fun ⟨v, ⟨n, hn⟩, hx⟩ => ⟨n, v, hn, hx⟩, fun ⟨n, v, hn, hx⟩ => ⟨v, ⟨n, hn⟩, hx⟩⟩
-    have hcard_char : ∀ n x, x ∈ U n →
-        K * 2 ^ m ≤ ((reWords e n).toFinset.filter fun w => x ∈ prefixCylinderList w).card := by
-      intro n x hx
-      obtain ⟨v, ⟨hv_enum, hv_cnt⟩, hxv⟩ := Set.mem_iUnion₂.mp hx
-      have hv_len := Cslib.BitString.length_of_mem_enumList hv_enum
-      have hle : ∀ w ∈ reWords e n, w.length ≤ v.length := fun w hw => by
-        rw [hv_len]
-        exact length_le_prefixUnionMaxLen hw
-      rw [← prefixCoverCount_eq_card_filter (nodup_reWords e n) hle hxv]
-      exact hv_cnt
-    have hU_mono : Monotone U := by
-      intro a b hab x hx
-      have hcnt : K * 2 ^ m ≤
-          ((reWords e a).toFinset.filter fun w => x ∈ prefixCylinderList w).card :=
-        hcard_char a x hx
-      have hsub_fin : (reWords e a).toFinset.filter (fun w => x ∈ prefixCylinderList w) ⊆
-          (reWords e b).toFinset.filter (fun w => x ∈ prefixCylinderList w) :=
-        Finset.filter_subset_filter _ fun w hw => List.mem_toFinset.mpr
-          ((Nat.distinctValues_prefix (reCand e) hab).subset (List.mem_toFinset.mp hw))
-      have hcnt_b : K * 2 ^ m ≤
-          ((reWords e b).toFinset.filter fun w => x ∈ prefixCylinderList w).card :=
-        hcnt.trans (Finset.card_le_card hsub_fin)
-      let Mb := prefixUnionMaxLen (reWords e b)
-      let v : List Bool := List.ofFn fun i : Fin Mb => x i
-      refine Set.mem_iUnion₂.mpr ⟨v, ⟨Cslib.BitString.mem_enumList.mpr (by simp [v, Mb]), ?_⟩,
-        mem_prefixCylinderList.mpr fun i => by simp [v]⟩
-      have hxv : x ∈ prefixCylinderList v := mem_prefixCylinderList.mpr fun i => by simp [v]
-      have hle : ∀ w ∈ reWords e b, w.length ≤ v.length := fun w hw => by
-        simp only [v, List.length_ofFn, Mb]
-        exact length_le_prefixUnionMaxLen hw
-      rw [prefixCoverCount_eq_card_filter (nodup_reWords e b) hle hxv]
-      exact hcnt_b
-    have hU_le : ∀ n : ℕ, Cslib.BitString.coinFlips (U n) ≤ (2 : ℝ≥0∞)⁻¹ ^ m := by
-      intro n
-      let Lfin := (reWords e n).toFinset
-      let g : (ℕ → Bool) → ℝ≥0∞ :=
-        fun x => ∑ w ∈ Lfin, (prefixCylinderList w).indicator (fun _ => (1 : ℝ≥0∞)) x
-      have hg_meas : Measurable g :=
-        Finset.measurable_sum Lfin fun w _ =>
-          (measurable_const).indicator (measurableSet_prefixCylinderList w)
-      have hg_ge : ∀ x ∈ U n, ((K * 2 ^ m : ℕ) : ℝ≥0∞) ≤ g x := by
-        intro x hx
-        have hg_card : g x = ((Lfin.filter fun w => x ∈ prefixCylinderList w).card : ℝ≥0∞) := by
-          simp only [g, Set.indicator_apply, Finset.sum_boole]
-        rw [hg_card]
-        exact_mod_cast hcard_char n x hx
-      have hint_U : ((K * 2 ^ m : ℕ) : ℝ≥0∞) * Cslib.BitString.coinFlips (U n) ≤
-          ∫⁻ x, g x ∂Cslib.BitString.coinFlips := by
-        calc ((K * 2 ^ m : ℕ) : ℝ≥0∞) * Cslib.BitString.coinFlips (U n)
-          _ = ∫⁻ _ in U n, ((K * 2 ^ m : ℕ) : ℝ≥0∞) ∂Cslib.BitString.coinFlips := by
-              rw [setLIntegral_const]
-          _ ≤ ∫⁻ x in U n, g x ∂Cslib.BitString.coinFlips :=
-              setLIntegral_mono hg_meas fun x hx => hg_ge x hx
-          _ ≤ ∫⁻ x, g x ∂Cslib.BitString.coinFlips :=
-              lintegral_mono' Measure.restrict_le_self le_rfl
-      have hsub_cov : (Lfin : Set (List Bool)) ⊆ S.cover := fun w hw =>
-        (he w).mpr (exists_mem_reWords_iff_dom.mp ⟨n, List.mem_toFinset.mp hw⟩)
-      let emb : Lfin ↪ S.cover :=
-        ⟨fun w => ⟨w.val, hsub_cov w.property⟩, fun _ _ h => Subtype.ext
-          (congrArg (fun z : S.cover => (z : List Bool)) h)⟩
-      have hint_g : ∫⁻ x, g x ∂Cslib.BitString.coinFlips ≤ (K : ℝ≥0∞) := by
-        calc ∫⁻ x, g x ∂Cslib.BitString.coinFlips
-          _ = ∑ w ∈ Lfin, ∫⁻ x, (prefixCylinderList w).indicator (fun _ => (1 : ℝ≥0∞)) x
-                ∂Cslib.BitString.coinFlips := by
-              simp only [g]
-              exact lintegral_finsetSum Lfin fun w _ =>
-                measurable_const.indicator (measurableSet_prefixCylinderList w)
-          _ = ∑ w ∈ Lfin, Cslib.BitString.coinFlips (prefixCylinderList w) := by
-              refine Finset.sum_congr rfl fun w _ => ?_
-              rw [lintegral_indicator (measurableSet_prefixCylinderList w), setLIntegral_one]
-          _ = ∑ w ∈ Lfin, (2 : ℝ≥0∞)⁻¹ ^ w.length := by
-              refine Finset.sum_congr rfl fun w _ => ?_
-              rw [coinFlips_prefixCylinderList, ENNReal.inv_pow]
-          _ = ∑ w ∈ (Finset.univ.map emb : Finset S.cover),
-                (2 : ℝ≥0∞)⁻¹ ^ (w : List Bool).length := by
-              rw [Finset.sum_map, ← Finset.sum_coe_sort Lfin _]
-              rfl
-          _ ≤ ∑' w : S.cover, (2 : ℝ≥0∞)⁻¹ ^ (w : List Bool).length := sum_le_tsum _
-          _ ≤ K := hK_sum
-      have hint_mul : ((K * 2 ^ m : ℕ) : ℝ≥0∞) * Cslib.BitString.coinFlips (U n) ≤ K :=
-        hint_U.trans hint_g
-      have hK_ne0 : (K : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-      have hK_netop : (K : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top K
-      have hinvK : (K : ℝ≥0∞)⁻¹ * K = 1 := ENNReal.inv_mul_cancel hK_ne0 hK_netop
-      have hinv2 : (2 : ℝ≥0∞)⁻¹ ^ m * (2 : ℝ≥0∞) ^ m = 1 := by
-        rw [← mul_pow, ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_pow]
-      calc Cslib.BitString.coinFlips (U n)
-        _ = (2 : ℝ≥0∞)⁻¹ ^ m * (K : ℝ≥0∞)⁻¹ *
-              (((K * 2 ^ m : ℕ) : ℝ≥0∞) * Cslib.BitString.coinFlips (U n)) := by
-            rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_assoc ((2 : ℝ≥0∞)⁻¹ ^ m) _ _,
-              ← mul_assoc (K : ℝ≥0∞)⁻¹ _ _, ← mul_assoc (K : ℝ≥0∞)⁻¹ (K : ℝ≥0∞) _, hinvK,
-              one_mul, ← mul_assoc _ ((2 : ℝ≥0∞) ^ m) _, hinv2, one_mul]
-        _ ≤ (2 : ℝ≥0∞)⁻¹ ^ m * (K : ℝ≥0∞)⁻¹ * K := by gcongr
-        _ = (2 : ℝ≥0∞)⁻¹ ^ m := by rw [mul_assoc, hinvK, mul_one]
-    rw [hU_eq]
-    exact le_of_tendsto (MeasureTheory.tendsto_measure_iUnion_atTop hU_mono)
-      (Eventually.of_forall hU_le)
+  cover := solovayToMLCover e K
+  re := solovayToMLTest_re e K
+  measure_le := solovayToMLTest_measure_le S e he K hK_pos hK_sum
 
 /-- Every Martin-Löf random sequence passes every Solovay test. -/
 theorem passesSolovayTest_of_isMartinLofRandom (S : SolovayTest) {x : ℕ → Bool}
@@ -1371,103 +1392,103 @@ private theorem mlDisjList_covers (e : Code) (k : ℕ) {w : List Bool}
     obtain ⟨v, hv, hxv⟩ := Set.mem_iUnion₂.mp hdiff
     exact ⟨v, Or.inr hv, hxv⟩
 
+private abbrev martinLofToSolovayCover (e : Code) : Set (List Bool) :=
+  {v | ∃ kj : ℕ × ℕ, v ∈ mlDisjList e kj.1 kj.2}
+
+private theorem martinLofToSolovayTest_re (e : Code) :
+    REPred fun v : List Bool => v ∈ martinLofToSolovayCover e := by
+  have hmem : ComputablePred fun arg : List Bool × (ℕ × ℕ) =>
+      arg.1 ∈ mlDisjList e arg.2.1 arg.2.2 := by
+    have hlist : Primrec fun arg : List Bool × (ℕ × ℕ) =>
+        mlDisjList e arg.2.1 arg.2.2 :=
+      (primrec₂_mlDisjList e).comp (Primrec.fst.comp Primrec.snd) (Primrec.snd.comp Primrec.snd)
+    have heq : ComputablePred (Function.uncurry fun (arg : List Bool × (ℕ × ℕ)) (u : List Bool) =>
+        u = arg.1) :=
+      (Primrec.eq.decide.to_comp.comp Computable.snd
+        (Computable.fst.comp Computable.fst)).computablePred
+    exact (ComputablePred.exists_mem_list heq hlist.to_comp).of_eq fun arg => by simp
+  exact ComputablePred.rePred_exists hmem
+
+private theorem martinLofToSolovayTest_level_sum_le (T : MartinLofTest) (e : Code)
+    (he : ∀ p : ℕ × List Bool, p.2 ∈ T.cover p.1 ↔ (e.eval (encode p)).Dom) (k : ℕ) :
+    (∑' v : {v | ∃ j : ℕ, v ∈ mlDisjList e k j}, (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length) ≤
+      (2 : ℝ≥0∞)⁻¹ ^ (k + 1) := by
+  classical
+  refine hasSum_le_of_sum_le CompleteLattice.summable.hasSum fun F => ?_
+  have hex_j : ∀ v : {v | ∃ j : ℕ, v ∈ mlDisjList e k j}, ∃ j : ℕ, v.val ∈ mlDisjList e k j :=
+    fun v => v.property
+  choose fj hfj using hex_j
+  let J := F.sup fj
+  have hF_in : ∀ v ∈ F, (v : List Bool) ∈ mlDisjList e k J := fun v hv =>
+    mlDisjList_mono e k (Finset.le_sup hv) (hfj v)
+  have hdisj : (F : Set {v | ∃ j : ℕ, v ∈ mlDisjList e k j}).PairwiseDisjoint
+      fun v => prefixCylinderList v.val := by
+    intro a ha b hb hne
+    have hpa := (mlDisjList_spec e k J).1
+    have hne' : a.val ≠ b.val := fun h => hne (Subtype.ext h)
+    have : Std.Symm PrefixDisjoint := ⟨fun _ _ h => h.symm⟩
+    exact disjoint_prefixCylinderList_of_prefixDisjoint
+      (hpa.forall (hF_in a ha) (hF_in b hb) hne')
+  have hsub : (⋃ v ∈ F, prefixCylinderList v.val) ⊆
+      ⋃ w ∈ T.cover (k + 1), prefixCylinderList w := by
+    refine Set.iUnion₂_subset fun v hv => ?_
+    obtain ⟨w, hw_dom, hwv⟩ := (mlDisjList_spec e k J).2 v.val (hF_in v hv)
+    exact (prefixCylinderList_subset_of_isPrefix hwv).trans fun _ hx =>
+      Set.mem_iUnion₂.mpr ⟨w, (he (k + 1, w)).mpr hw_dom, hx⟩
+  calc ∑ v ∈ F, (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length
+    _ = ∑ v ∈ F, Cslib.BitString.coinFlips (prefixCylinderList v.val) :=
+        Finset.sum_congr rfl fun v _ => by rw [coinFlips_prefixCylinderList, ENNReal.inv_pow]
+    _ = Cslib.BitString.coinFlips (⋃ v ∈ F, prefixCylinderList v.val) :=
+        (measure_biUnion_finset hdisj fun v _ => measurableSet_prefixCylinderList v.val).symm
+    _ ≤ Cslib.BitString.coinFlips (⋃ w ∈ T.cover (k + 1), prefixCylinderList w) :=
+        measure_mono hsub
+    _ ≤ (2 : ℝ≥0∞)⁻¹ ^ (k + 1) := T.measure_le (k + 1)
+
+private theorem martinLofToSolovayTest_tsum_lt_top (T : MartinLofTest) (e : Code)
+    (he : ∀ p : ℕ × List Bool, p.2 ∈ T.cover p.1 ↔ (e.eval (encode p)).Dom) :
+    (∑' v : martinLofToSolovayCover e, (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length) < ⊤ := by
+  classical
+  let D : ℕ → Set (List Bool) := fun k => {v | ∃ j : ℕ, v ∈ mlDisjList e k j}
+  have hsum_union :
+      (∑' v : martinLofToSolovayCover e, (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length) ≤ 1 := by
+    have hex_k : ∀ v : martinLofToSolovayCover e, ∃ k : ℕ, (v : List Bool) ∈ D k := fun v => by
+      obtain ⟨⟨k, j⟩, hj⟩ := v.property
+      exact ⟨k, j, hj⟩
+    choose fk hfk using hex_k
+    refine hasSum_le_of_sum_le CompleteLattice.summable.hasSum fun F => ?_
+    let K : ℕ := F.sup fk + 1
+    have hmap : ∀ v ∈ F, fk v ∈ Finset.range K := fun v hv =>
+      Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.le_sup hv))
+    have hfib : ∀ k ∈ Finset.range K,
+        ∑ v ∈ F.filter (fun v => fk v = k), (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length ≤
+          (2 : ℝ≥0∞)⁻¹ ^ (k + 1) := by
+      intro k _
+      let Fk := F.filter (fun v => fk v = k)
+      let emb : Fk ↪ D k :=
+        ⟨fun v => ⟨v.val.val, v.property |> Finset.mem_filter.mp |>.2 ▸ hfk v.val⟩,
+          fun a b h => Subtype.ext (Subtype.ext (congrArg (fun z : D k => (z : List Bool)) h))⟩
+      calc ∑ v ∈ Fk, (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length
+        _ = ∑ v ∈ (Finset.univ.map emb : Finset (D k)),
+              (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length := by
+            rw [Finset.sum_map, ← Finset.sum_coe_sort Fk _]
+            rfl
+        _ ≤ ∑' v : D k, (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length := sum_le_tsum _
+        _ ≤ (2 : ℝ≥0∞)⁻¹ ^ (k + 1) := martinLofToSolovayTest_level_sum_le T e he k
+    calc ∑ v ∈ F, (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length
+      _ = ∑ k ∈ Finset.range K,
+            ∑ v ∈ F.filter (fun v => fk v = k), (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length :=
+          (Finset.sum_fiberwise_of_maps_to hmap _).symm
+      _ ≤ ∑ k ∈ Finset.range K, (2 : ℝ≥0∞)⁻¹ ^ (k + 1) := Finset.sum_le_sum hfib
+      _ ≤ ∑' k : ℕ, (2 : ℝ≥0∞)⁻¹ ^ (k + 1) := sum_le_tsum (Finset.range K)
+      _ = 1 := by simpa using tsum_two_inv_pow_shift 0
+  exact lt_of_le_of_lt hsum_union ENNReal.one_lt_top
+
 private def martinLofToSolovayTest (T : MartinLofTest) (e : Code)
     (he : ∀ p : ℕ × List Bool, p.2 ∈ T.cover p.1 ↔ (e.eval (encode p)).Dom) :
     SolovayTest where
-  cover := {v | ∃ kj : ℕ × ℕ, v ∈ mlDisjList e kj.1 kj.2}
-  re := by
-    have hmem : ComputablePred fun arg : List Bool × (ℕ × ℕ) =>
-        arg.1 ∈ mlDisjList e arg.2.1 arg.2.2 := by
-      have hlist : Primrec fun arg : List Bool × (ℕ × ℕ) =>
-          mlDisjList e arg.2.1 arg.2.2 :=
-        (primrec₂_mlDisjList e).comp (Primrec.fst.comp Primrec.snd) (Primrec.snd.comp Primrec.snd)
-      have heq : ComputablePred (Function.uncurry fun (arg : List Bool × (ℕ × ℕ)) (u : List Bool) =>
-          u = arg.1) :=
-        (Primrec.eq.decide.to_comp.comp Computable.snd
-          (Computable.fst.comp Computable.fst)).computablePred
-      exact (ComputablePred.exists_mem_list heq hlist.to_comp).of_eq fun arg => by simp
-    exact ComputablePred.rePred_exists hmem
-  tsum_lt_top := by
-    classical
-    have hdisj_rel : ∀ {L : List (List Bool)}, L.Pairwise PrefixDisjoint →
-        ∀ {a b}, a ∈ L → b ∈ L → a ≠ b → PrefixDisjoint a b := by
-      intro L hL a b ha hb hne
-      induction L with
-      | nil => simp at ha
-      | cons x xs ih =>
-        rcases List.pairwise_cons.mp hL with ⟨hx, hxs⟩
-        rcases List.mem_cons.mp ha with rfl | ha' <;> rcases List.mem_cons.mp hb with rfl | hb'
-        · exact absurd rfl hne
-        · exact hx _ hb'
-        · exact (hx _ ha').symm
-        · exact ih hxs ha' hb'
-    let D : ℕ → Set (List Bool) := fun k => {v | ∃ j : ℕ, v ∈ mlDisjList e k j}
-    have hD_sum : ∀ k : ℕ, (∑' v : D k, (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length) ≤
-        (2 : ℝ≥0∞)⁻¹ ^ (k + 1) := by
-      intro k
-      refine hasSum_le_of_sum_le CompleteLattice.summable.hasSum fun F => ?_
-      have hex_j : ∀ v : D k, ∃ j : ℕ, v.val ∈ mlDisjList e k j := fun v => v.property
-      choose fj hfj using hex_j
-      let J := F.sup fj
-      have hF_in : ∀ v ∈ F, (v : List Bool) ∈ mlDisjList e k J := fun v hv =>
-        mlDisjList_mono e k (Finset.le_sup hv) (hfj v)
-      have hdisj : (F : Set (D k)).PairwiseDisjoint fun v => prefixCylinderList v.val := by
-        intro a ha b hb hne
-        have hpa := (mlDisjList_spec e k J).1
-        have ha' : a.val ∈ mlDisjList e k J := hF_in a ha
-        have hb' : b.val ∈ mlDisjList e k J := hF_in b hb
-        have hne' : a.val ≠ b.val := fun h => hne (Subtype.ext h)
-        exact disjoint_prefixCylinderList_of_prefixDisjoint (hdisj_rel hpa ha' hb' hne')
-      have hsub : (⋃ v ∈ F, prefixCylinderList v.val) ⊆
-          ⋃ w ∈ T.cover (k + 1), prefixCylinderList w := by
-        refine Set.iUnion₂_subset fun v hv => ?_
-        obtain ⟨w, hw_dom, hwv⟩ := (mlDisjList_spec e k J).2 v.val (hF_in v hv)
-        exact (prefixCylinderList_subset_of_isPrefix hwv).trans fun _ hx =>
-          Set.mem_iUnion₂.mpr ⟨w, (he (k + 1, w)).mpr hw_dom, hx⟩
-      calc ∑ v ∈ F, (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length
-        _ = ∑ v ∈ F, Cslib.BitString.coinFlips (prefixCylinderList v.val) := by
-            refine Finset.sum_congr rfl fun v _ => ?_
-            rw [coinFlips_prefixCylinderList, ENNReal.inv_pow]
-        _ = Cslib.BitString.coinFlips (⋃ v ∈ F, prefixCylinderList v.val) :=
-            (measure_biUnion_finset hdisj fun v _ => measurableSet_prefixCylinderList v.val).symm
-        _ ≤ Cslib.BitString.coinFlips (⋃ w ∈ T.cover (k + 1), prefixCylinderList w) :=
-            measure_mono hsub
-        _ ≤ (2 : ℝ≥0∞)⁻¹ ^ (k + 1) := T.measure_le (k + 1)
-    have hsum_union :
-        (∑' v : {v | ∃ kj : ℕ × ℕ, v ∈ mlDisjList e kj.1 kj.2},
-          (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length) ≤ 1 := by
-      have hex_k : ∀ v : {v | ∃ kj : ℕ × ℕ, v ∈ mlDisjList e kj.1 kj.2},
-          ∃ k : ℕ, (v : List Bool) ∈ D k := fun v => by
-        obtain ⟨⟨k, j⟩, hj⟩ := v.property
-        exact ⟨k, j, hj⟩
-      choose fk hfk using hex_k
-      refine hasSum_le_of_sum_le CompleteLattice.summable.hasSum fun F => ?_
-      let K : ℕ := F.sup fk + 1
-      have hmap : ∀ v ∈ F, fk v ∈ Finset.range K := fun v hv =>
-        Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.le_sup hv))
-      have hfib : ∀ k ∈ Finset.range K,
-          ∑ v ∈ F.filter (fun v => fk v = k), (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length ≤
-            (2 : ℝ≥0∞)⁻¹ ^ (k + 1) := by
-        intro k _
-        let Fk := F.filter (fun v => fk v = k)
-        let emb : Fk ↪ D k :=
-          ⟨fun v => ⟨v.val.val, v.property |> Finset.mem_filter.mp |>.2 ▸ hfk v.val⟩,
-            fun a b h => Subtype.ext (Subtype.ext (congrArg (fun z : D k => (z : List Bool)) h))⟩
-        calc ∑ v ∈ Fk, (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length
-          _ = ∑ v ∈ (Finset.univ.map emb : Finset (D k)),
-                (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length := by
-              rw [Finset.sum_map, ← Finset.sum_coe_sort Fk _]
-              rfl
-          _ ≤ ∑' v : D k, (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length := sum_le_tsum _
-          _ ≤ (2 : ℝ≥0∞)⁻¹ ^ (k + 1) := hD_sum k
-      calc ∑ v ∈ F, (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length
-        _ = ∑ k ∈ Finset.range K,
-              ∑ v ∈ F.filter (fun v => fk v = k), (2 : ℝ≥0∞)⁻¹ ^ (v : List Bool).length :=
-            (Finset.sum_fiberwise_of_maps_to hmap _).symm
-        _ ≤ ∑ k ∈ Finset.range K, (2 : ℝ≥0∞)⁻¹ ^ (k + 1) := Finset.sum_le_sum hfib
-        _ ≤ ∑' k : ℕ, (2 : ℝ≥0∞)⁻¹ ^ (k + 1) := sum_le_tsum (Finset.range K)
-        _ = 1 := by simpa using tsum_two_inv_pow_shift 0
-    exact lt_of_le_of_lt hsum_union ENNReal.one_lt_top
+  cover := martinLofToSolovayCover e
+  re := martinLofToSolovayTest_re e
+  tsum_lt_top := martinLofToSolovayTest_tsum_lt_top T e he
 
 /-- **Solovay completeness**: any sequence `x : ℕ → Bool` passing every `SolovayTest` is
 Martin-Löf random [LiVitanyi2019, ShenUspenskyVereshchagin2017]. -/
@@ -1689,92 +1710,104 @@ private theorem mem_deviation_filter {k n : ℕ} (hk : 0 < k) {w : List Bool}
   rw [one_div, mul_comm (2 * (k : ℝ))⁻¹ _, ← div_eq_mul_inv]
   exact (div_le_iff₀ (by positivity)).mpr (by linarith)
 
+private theorem deviationSolovayTest_re (k : ℕ) :
+    REPred fun w : List Bool => devTestMem k w := by
+  have hbool : ComputablePred fun w : List Bool => devTestBool k w = true :=
+    (primrec_devTestBool k).to_comp.computablePred
+  refine hbool.to_re.of_eq fun w => ?_
+  simp [devTestBool, devTestMem]
+
+private theorem deviationSolovayTest_fiber_sum_le {k : ℕ} (hk : 0 < k)
+    (F : Finset {w : List Bool // devTestMem k w}) (n : ℕ) :
+    ∑ w ∈ F.filter (fun w => w.val.length = n), (2 : ℝ)⁻¹ ^ w.val.length ≤
+      2 * Real.exp (-2 * (1 / (2 * (k : ℝ))) ^ 2) ^ n := by
+  classical
+  let δ : ℝ := 1 / (2 * (k : ℝ))
+  have hδ : 0 < δ := by positivity
+  let r : ℝ := Real.exp (-2 * δ ^ 2)
+  let Fn := F.filter (fun w => w.val.length = n)
+  let Gn := Finset.univ.filter fun y : Fin n → Bool =>
+    δ * n ≤ |(trueCount y : ℝ) - (n : ℝ) / 2|
+  let f : Fn → Gn := fun w =>
+    ⟨fun i =>
+      w.val.val[i.val]'(Nat.lt_of_lt_of_eq i.isLt (Finset.mem_filter.mp w.property).2.symm),
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+        mem_deviation_filter hk (Finset.mem_filter.mp w.property).2 w.val.property⟩⟩
+  have hf_inj : Function.Injective f := by
+    intro a b hab
+    have ha_len : a.val.val.length = n := (Finset.mem_filter.mp a.property).2
+    have hb_len : b.val.val.length = n := (Finset.mem_filter.mp b.property).2
+    have hsub := congrArg (fun z : Gn => z.val) hab
+    refine Subtype.ext (Subtype.ext (List.ext_getElem (ha_len.trans hb_len.symm)
+      fun i hi1 _ => congrFun hsub ⟨i, Nat.lt_of_lt_of_eq hi1 ha_len⟩))
+  have hcard_le : Fn.card ≤ Gn.card := by
+    simpa only [Fintype.card_coe] using Fintype.card_le_of_injective f hf_inj
+  have hsum_fn : ∑ w ∈ Fn, (2 : ℝ)⁻¹ ^ w.val.length = (Fn.card : ℝ) * (2 : ℝ)⁻¹ ^ n := by
+    calc ∑ w ∈ Fn, (2 : ℝ)⁻¹ ^ w.val.length
+      _ = ∑ _ ∈ Fn, (2 : ℝ)⁻¹ ^ n :=
+          Finset.sum_congr rfl fun w hw => by rw [(Finset.mem_filter.mp hw).2]
+      _ = (Fn.card : ℝ) * (2 : ℝ)⁻¹ ^ n := by rw [Finset.sum_const, nsmul_eq_mul]
+  rw [hsum_fn]
+  have hr_pow : r ^ n = Real.exp (-2 * δ ^ 2 * n) := by
+    dsimp only [r]
+    rw [← Real.exp_natCast_mul]
+    congr 1
+    ring
+  calc (Fn.card : ℝ) * (2 : ℝ)⁻¹ ^ n
+    _ ≤ (Gn.card : ℝ) * (2 : ℝ)⁻¹ ^ n := by gcongr
+    _ ≤ (2 * (2 ^ n : ℝ) * Real.exp (-2 * δ ^ 2 * n)) * (2 : ℝ)⁻¹ ^ n :=
+        mul_le_mul_of_nonneg_right (card_filter_trueCount_le n hδ.le) (by positivity)
+    _ = 2 * Real.exp (-2 * δ ^ 2 * n) := by
+        rw [inv_pow]
+        have hpow : (2 ^ n : ℝ) ≠ 0 := by positivity
+        field_simp
+    _ = 2 * r ^ n := by rw [hr_pow]
+
+private theorem deviationSolovayTest_tsum_lt_top {k : ℕ} (hk : 0 < k) :
+    (∑' w : {w : List Bool // devTestMem k w}, (2 : ℝ≥0∞)⁻¹ ^ (w : List Bool).length) < ⊤ := by
+  classical
+  let δ : ℝ := 1 / (2 * (k : ℝ))
+  have hδ : 0 < δ := by positivity
+  let r : ℝ := Real.exp (-2 * δ ^ 2)
+  have hr0 : 0 ≤ r := (Real.exp_pos _).le
+  have hr1 : r < 1 := Real.exp_lt_one_iff.mpr (by nlinarith)
+  have hbound_real : ∀ F : Finset {w : List Bool // devTestMem k w},
+      ∑ w ∈ F, (2 : ℝ)⁻¹ ^ w.val.length ≤ 2 / (1 - r) := by
+    intro F
+    let N : ℕ := F.sup (fun w => w.val.length) + 1
+    have hmap : ∀ w ∈ F, w.val.length ∈ Finset.range N := fun w hw =>
+      Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.le_sup (f := fun w : _ => w.val.length) hw))
+    calc ∑ w ∈ F, (2 : ℝ)⁻¹ ^ w.val.length
+      _ = ∑ n ∈ Finset.range N,
+            ∑ w ∈ F.filter (fun w => w.val.length = n), (2 : ℝ)⁻¹ ^ w.val.length :=
+          (Finset.sum_fiberwise_of_maps_to hmap _).symm
+      _ ≤ ∑ n ∈ Finset.range N, 2 * r ^ n :=
+          Finset.sum_le_sum fun n _ => deviationSolovayTest_fiber_sum_le hk F n
+      _ = 2 * ∑ n ∈ Finset.range N, r ^ n := (Finset.mul_sum _ _ _).symm
+      _ ≤ 2 * (1 / (1 - r)) := by
+          gcongr
+          rw [one_div]
+          exact sum_le_hasSum (Finset.range N) (fun _ _ => pow_nonneg hr0 _)
+            (hasSum_geometric_of_lt_one hr0 hr1)
+      _ = 2 / (1 - r) := by ring
+  have hsum_enn :
+      (∑' w : {w : List Bool // devTestMem k w}, (2 : ℝ≥0∞)⁻¹ ^ (w : List Bool).length) ≤
+        ENNReal.ofReal (2 / (1 - r)) := by
+    refine hasSum_le_of_sum_le CompleteLattice.summable.hasSum fun F => ?_
+    have hF : ∑ w ∈ F, (2 : ℝ≥0∞)⁻¹ ^ (w : List Bool).length =
+        ENNReal.ofReal (∑ w ∈ F, (2 : ℝ)⁻¹ ^ (w : List Bool).length) := by
+      rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => by positivity]
+      refine Finset.sum_congr rfl fun w _ => ?_
+      rw [ENNReal.ofReal_pow (by positivity), ENNReal.ofReal_inv_of_pos (by positivity)]
+      norm_num
+    rw [hF]
+    exact ENNReal.ofReal_le_ofReal (hbound_real F)
+  exact lt_of_le_of_lt hsum_enn ENNReal.ofReal_lt_top
+
 private def deviationSolovayTest (k : ℕ) (hk : 0 < k) : SolovayTest where
   cover := {w | devTestMem k w}
-  re := by
-    have hbool : ComputablePred fun w : List Bool => devTestBool k w = true :=
-      (primrec_devTestBool k).to_comp.computablePred
-    refine hbool.to_re.of_eq fun w => ?_
-    simp [devTestBool, devTestMem]
-  tsum_lt_top := by
-    classical
-    let δ : ℝ := 1 / (2 * (k : ℝ))
-    have hδ : 0 < δ := by positivity
-    let r : ℝ := Real.exp (-2 * δ ^ 2)
-    have hr0 : 0 ≤ r := (Real.exp_pos _).le
-    have hr1 : r < 1 := Real.exp_lt_one_iff.mpr (by nlinarith)
-    have hbound_real : ∀ F : Finset {w : List Bool // devTestMem k w},
-        ∑ w ∈ F, (2 : ℝ)⁻¹ ^ w.val.length ≤ 2 / (1 - r) := by
-      intro F
-      let N : ℕ := F.sup (fun w => w.val.length) + 1
-      have hmap : ∀ w ∈ F, w.val.length ∈ Finset.range N := fun w hw =>
-        Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.le_sup (f := fun w : _ => w.val.length) hw))
-      have hfib : ∀ n ∈ Finset.range N,
-          ∑ w ∈ F.filter (fun w => w.val.length = n), (2 : ℝ)⁻¹ ^ w.val.length ≤
-            2 * r ^ n := by
-        intro n _
-        let Fn := F.filter (fun w => w.val.length = n)
-        let Gn := Finset.univ.filter fun y : Fin n → Bool =>
-          δ * n ≤ |(trueCount y : ℝ) - (n : ℝ) / 2|
-        let f : Fn → Gn := fun w =>
-          ⟨fun i =>
-            w.val.val[i.val]'(Nat.lt_of_lt_of_eq i.isLt (Finset.mem_filter.mp w.property).2.symm),
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-              mem_deviation_filter hk (Finset.mem_filter.mp w.property).2 w.val.property⟩⟩
-        have hf_inj : Function.Injective f := by
-          intro a b hab
-          have ha_len : a.val.val.length = n := (Finset.mem_filter.mp a.property).2
-          have hb_len : b.val.val.length = n := (Finset.mem_filter.mp b.property).2
-          have hsub := congrArg (fun z : Gn => z.val) hab
-          refine Subtype.ext (Subtype.ext (List.ext_getElem (ha_len.trans hb_len.symm)
-            fun i hi1 _ => congrFun hsub ⟨i, Nat.lt_of_lt_of_eq hi1 ha_len⟩))
-        have hcard_le : Fn.card ≤ Gn.card := by
-          simpa only [Fintype.card_coe] using Fintype.card_le_of_injective f hf_inj
-        have hsum_fn : ∑ w ∈ Fn, (2 : ℝ)⁻¹ ^ w.val.length = (Fn.card : ℝ) * (2 : ℝ)⁻¹ ^ n := by
-          calc ∑ w ∈ Fn, (2 : ℝ)⁻¹ ^ w.val.length
-            _ = ∑ _ ∈ Fn, (2 : ℝ)⁻¹ ^ n :=
-                Finset.sum_congr rfl fun w hw => by rw [(Finset.mem_filter.mp hw).2]
-            _ = (Fn.card : ℝ) * (2 : ℝ)⁻¹ ^ n := by rw [Finset.sum_const, nsmul_eq_mul]
-        rw [hsum_fn]
-        have hr_pow : r ^ n = Real.exp (-2 * δ ^ 2 * n) := by
-          dsimp only [r]
-          rw [← Real.exp_natCast_mul]
-          congr 1
-          ring
-        calc (Fn.card : ℝ) * (2 : ℝ)⁻¹ ^ n
-          _ ≤ (Gn.card : ℝ) * (2 : ℝ)⁻¹ ^ n := by gcongr
-          _ ≤ (2 * (2 ^ n : ℝ) * Real.exp (-2 * δ ^ 2 * n)) * (2 : ℝ)⁻¹ ^ n :=
-              mul_le_mul_of_nonneg_right (card_filter_trueCount_le n hδ.le) (by positivity)
-          _ = 2 * Real.exp (-2 * δ ^ 2 * n) := by
-              rw [inv_pow]
-              have hpow : (2 ^ n : ℝ) ≠ 0 := by positivity
-              field_simp
-          _ = 2 * r ^ n := by rw [hr_pow]
-      calc ∑ w ∈ F, (2 : ℝ)⁻¹ ^ w.val.length
-        _ = ∑ n ∈ Finset.range N,
-              ∑ w ∈ F.filter (fun w => w.val.length = n), (2 : ℝ)⁻¹ ^ w.val.length :=
-            (Finset.sum_fiberwise_of_maps_to hmap _).symm
-        _ ≤ ∑ n ∈ Finset.range N, 2 * r ^ n := Finset.sum_le_sum hfib
-        _ = 2 * ∑ n ∈ Finset.range N, r ^ n := (Finset.mul_sum _ _ _).symm
-        _ ≤ 2 * (1 / (1 - r)) := by
-            gcongr
-            rw [one_div]
-            exact sum_le_hasSum (Finset.range N) (fun _ _ => pow_nonneg hr0 _)
-              (hasSum_geometric_of_lt_one hr0 hr1)
-        _ = 2 / (1 - r) := by ring
-    have hsum_enn :
-        (∑' w : {w : List Bool // devTestMem k w}, (2 : ℝ≥0∞)⁻¹ ^ (w : List Bool).length) ≤
-          ENNReal.ofReal (2 / (1 - r)) := by
-      refine hasSum_le_of_sum_le CompleteLattice.summable.hasSum fun F => ?_
-      have hF : ∑ w ∈ F, (2 : ℝ≥0∞)⁻¹ ^ (w : List Bool).length =
-          ENNReal.ofReal (∑ w ∈ F, (2 : ℝ)⁻¹ ^ (w : List Bool).length) := by
-        rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => by positivity]
-        refine Finset.sum_congr rfl fun w _ => ?_
-        rw [ENNReal.ofReal_pow (by positivity), ENNReal.ofReal_inv_of_pos (by positivity)]
-        norm_num
-      rw [hF]
-      exact ENNReal.ofReal_le_ofReal (hbound_real F)
-    exact lt_of_le_of_lt hsum_enn ENNReal.ofReal_lt_top
+  re := deviationSolovayTest_re k
+  tsum_lt_top := deviationSolovayTest_tsum_lt_top hk
 
 /-- **Borel's strong law of large numbers for Martin-Löf randomness**
 [LiVitanyi2019, ShenUspenskyVereshchagin2017]: every Martin-Löf random infinite binary sequence `x`

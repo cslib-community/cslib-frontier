@@ -22,6 +22,7 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Loop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -313,8 +314,7 @@ private theorem realizes_clearScratchLimbStep :
       by simpa only [Nat.add_zero] using hfit_sc)
   all_goals first
     | exact ⟨6 * tp.halfLimbs, rfl, hw_pos, hc_le, hlt, hfit_sc0⟩
-    | exact hfit6.of_le (by omega)
-    | exact hfit6.of_le hlt.le
+    | (dsimp only; fits)
 
 private def clearScratchLoopProg : ((TrinomialEvalParams × ℕ) × ℕ) × ℕ → Memory.Prog ℕ :=
   fun ((env, st₀), fuel) => iterate clearScratchLimbStepProg env fuel st₀
@@ -331,11 +331,6 @@ private theorem realizes_clearScratchLoop :
       dsimp only [clearScratchLimbStepProg]
       rw [memoryCost_bind', memoryCost_writePackedGen]
       omega
-
-private theorem triScratchPackedPre_simp {w sc c L idx : ℕ} (hw : 0 < w) (hc : c ≤ w)
-    (hidx : idx < 6 * L) (hfit : Fits w (sc + packedWords (6 * L) c w)) :
-    ∃ N, w = w ∧ 0 < w ∧ c ≤ w ∧ idx < N ∧ Fits w (sc + packedWords N c w) :=
-  ⟨6 * L, rfl, hw, hc, hidx, hfit⟩
 
 private theorem clearScratchRange_core {w off cnt : ℕ} {tp : TrinomialEvalParams}
     {s₀ : Memory.State} (safe : ℕ → (TrinomialEvalParams × ℕ) × ℕ → Memory.State → Prop)
@@ -917,26 +912,10 @@ private theorem realizes_triPackOutStep :
   all_goals (
     rcases d with ⟨tp, ⟨m, accOut⟩⟩
     obtain ⟨hw_eq, hw_pos, hc_lt, hs_lt, hm_lt, hfit6, hfit_deg, hacc_lt, hfr_sc, hfit_sc⟩ := h
-    subst hw_eq; dsimp only at *
-    have hpows : 2 ^ tp.sOut < 2 ^ tp.w := Nat.pow_lt_pow_right Nat.one_lt_two hs_lt
-    have hmc_le : m * tp.cEff ≤ 2 * tp.halfLimbs * tp.cEff := Nat.mul_le_mul_right _ hm_lt.le
-    have hsh_lt : ∀ {x k : ℕ}, k + m * tp.cEff ≤ tp.sOut →
-        (x &&& (2 ^ k - 1)) * 2 ^ (m * tp.cEff) < 2 ^ tp.sOut := by
-      intro x k hk
-      refine (Nat.mul_lt_mul_of_pos_right
-        (Nat.and_lt_two_pow x (Nat.sub_lt (Nat.two_pow_pos k) Nat.one_pos))
-        (Nat.two_pow_pos _)).trans_le ?_
-      rw [← pow_add]; exact Nat.pow_le_pow_right two_pos hk)
+    subst hw_eq; dsimp only at *)
   all_goals first
-    | exact hfit6.of_le (by omega) | exact hfit_deg.of_le hmc_le
-    | (rw [Nat.shiftLeft_eq, one_mul]
-       exact (Nat.pow_le_pow_right two_pos (by omega)).trans_lt hpows)
+    | fits [Nat.mul_le_mul_right tp.cEff hm_lt.le]
     | (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
-    | (dsimp only [Fits]; simp only [Nat.shiftLeft_eq, one_mul]
-       first
-         | exact (hsh_lt (by omega)).trans hpows
-         | exact (Nat.xor_lt_two_pow hacc_lt (hsh_lt (by omega))).trans hpows)
-    | (refine triScratchPackedPre_simp hw_pos hc_lt.le ?_ hfit_sc; omega)
     | omega
 
 private def triPackOutLoopProg : (TrinomialEvalParams × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ) :=
@@ -1097,12 +1076,11 @@ theorem realizes_evalTrinomialGen :
       hvp.fits_scratch_end fun _ _ _ hpre => hpre
     obtain ⟨_, _, hmod₁, ⟨_, hfr₁, hwf₁, hz₁, _⟩⟩ := framedTriple_iff_realization.mp hclr.2
     have hvp₁ := hvp.with_frontier hfr₁.symm.le
-    have htab₁ := hvp.clmulTabRep_of_modifies htab hmod₁ (triScratch_disjoint_clmul hvp)
-    have hpowc : Fits w (2 ^ tp.cEff) := Nat.pow_lt_pow_right Nat.one_lt_two hc_lt)
+    have htab₁ := hvp.clmulTabRep_of_modifies htab hmod₁ (triScratch_disjoint_clmul hvp))
   all_goals try rw [Nat.shiftLeft_eq, one_mul]
   all_goals first
-    | exact hpowc | exact Nat.one_le_two_pow
-    | exact hvp.fits_six_halfLimbs.of_le (Nat.mul_le_mul_right tp.halfLimbs (show 2 ≤ 6 by decide))
+    | (dsimp only; fits [hvp.fits_six_halfLimbs])
+    | exact Nat.one_le_two_pow
     | exact hclr.1
     | exact (triHornerLoop_core (z := (⟨zVal, Nat.lt_succ_self zVal⟩ : Fin (zVal + 1)))
         hvp₁ hwf₁ htab₁ hz_fit hz_deg

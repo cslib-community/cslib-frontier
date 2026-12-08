@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations
 public import CslibFrontier.Foundations.Data.Polynomial.ParityAmplifierDegree
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Data.Finset.Sum
 import Mathlib.Data.Fintype.Pi
 
@@ -158,12 +159,9 @@ theorem eval_zero_univariateMonomialSumPoly [CommRing R] {q : ι → Polynomial 
 theorem natDegree_univariateMonomialPoly_le [CommSemiring R] {q : ι → Polynomial R}
     {M : Finset ι} {k d₀ : ℕ} (hk : #M ≤ k) (hd : ∀ v ∈ M, (q v).natDegree ≤ d₀) :
     (univariateMonomialPoly R q M).natDegree ≤ k * d₀ := by
-  calc
-    (∏ v ∈ M, q v).natDegree
-      ≤ ∑ v ∈ M, (q v).natDegree := Polynomial.natDegree_prod_le M q
-    _ ≤ ∑ _v ∈ M, d₀ := sum_le_sum hd
-    _ = #M * d₀ := by rw [sum_const, smul_eq_mul]
-    _ ≤ k * d₀ := Nat.mul_le_mul_right d₀ hk
+  rw [univariateMonomialPoly]
+  nat_degree
+  exact Nat.mul_le_mul_right d₀ hk
 
 /-- If every monomial `M ∈ 𝓜` has `#M ≤ k` and every `q v` has `natDegree ≤ d₀`, then
 `univariateMonomialSumPoly R q 𝓜` has `natDegree ≤ k * d₀`. -/
@@ -171,9 +169,9 @@ theorem natDegree_univariateMonomialSumPoly_le [CommSemiring R] {q : ι → Poly
     {𝓜 : Finset (Finset ι)} {k d₀ : ℕ} (hk : ∀ M ∈ 𝓜, #M ≤ k)
     (hd : ∀ M ∈ 𝓜, ∀ v ∈ M, (q v).natDegree ≤ d₀) :
     (univariateMonomialSumPoly R q 𝓜).natDegree ≤ k * d₀ := by
-  refine (Polynomial.natDegree_sum_le 𝓜 (univariateMonomialPoly R q)).trans ?_
-  rw [Finset.fold_max_le]
-  exact ⟨Nat.zero_le _, fun M hM => natDegree_univariateMonomialPoly_le (hk M hM) (hd M hM)⟩
+  rw [univariateMonomialSumPoly]
+  nat_degree
+  exact natDegree_univariateMonomialPoly_le (hk _ ‹_›) (hd _ ‹_›)
 
 end UnivariateReplacement
 
@@ -247,10 +245,9 @@ theorem natDegree_univariateParityCoord_le [Fintype ι] [DecidableEq ι] [CommRi
     {s : ℕ} (hs : s < ℓ) :
     (univariateParityCoord I P ℓ q s).natDegree ≤ (k * R_deg) * (#I + 2 * (ℓ - 1)) := by
   rw [univariateParityCoord_eq_sum]
-  refine (Polynomial.natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  exact ⟨Nat.zero_le _, fun x _ => Polynomial.natDegree_coeff_prod_parityFactor_le_of_lt I ℓ _
-    (fun i hi => natDegree_univariateMonomialSumPoly_le (hk i hi) (hq x i hi)) hs⟩
+  nat_degree
+  exact Polynomial.natDegree_coeff_prod_parityFactor_le_of_lt I ℓ _
+    (fun i hi => natDegree_univariateMonomialSumPoly_le (hk i hi) (hq _ i hi)) hs
 
 /-- **§5.3, eq. (5.5a) ($\deg_T S_\ell(H(T)) \le k R_{\mathrm{deg}} (\#I + 2(\ell - 1))$)**: if
 every equation has degree at most `k` and every replacement polynomial `q x i v` has
@@ -263,10 +260,8 @@ theorem natDegree_univariateParityTruncatedSum_le [Fintype ι] [DecidableEq ι] 
     (hq : ∀ x : ι → Bool, ∀ i ∈ I, ∀ M ∈ P i, ∀ v ∈ M, (q x i v).natDegree ≤ R_deg) :
     (univariateParityTruncatedSum I P ℓ q).natDegree ≤ (k * R_deg) * (#I + 2 * (ℓ - 1)) := by
   rw [univariateParityTruncatedSum_eq_sum_coord]
-  refine (Polynomial.natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  exact ⟨Nat.zero_le _, fun _ hs =>
-    natDegree_univariateParityCoord_le I P ℓ q hk hq (mem_range.mp hs)⟩
+  nat_degree
+  exact natDegree_univariateParityCoord_le I P ℓ q hk hq (mem_range.mp ‹_›)
 
 /-- **§5.3, eq. (5.5b) (evaluation restoration at `T = 0`)**: when every replacement polynomial
 `q x i v` restores `bitVal R (x v)` at `T = 0`, evaluating `univariateParityTruncatedSum` at `0`

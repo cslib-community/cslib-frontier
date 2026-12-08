@@ -1846,46 +1846,54 @@ private def embedSuccInv {k n : ℕ} (f : Fin k ↪ Fin n) (j : Fin n)
       have h2' : t₂.val = k := by omega
       exact h1'.trans h2'.symm⟩
 
+private abbrev embedSuccRestrict {k n : ℕ} (g : Fin (k + 1) ↪ Fin n) : Fin k ↪ Fin n :=
+  ⟨fun i => g i.castSucc, g.injective.comp (Fin.castSucc_injective k)⟩
+
+private theorem embedSuccToFun_last_notMem {k n : ℕ} (g : Fin (k + 1) ↪ Fin n) :
+    g (Fin.last k) ∉ Finset.univ.image (embedSuccRestrict g) := by
+  intro h
+  rw [mem_image] at h
+  obtain ⟨i, _, hi⟩ := h
+  exact Fin.castSucc_ne_last i ((EmbeddingLike.apply_eq_iff_eq g).1 hi)
+
+private abbrev embedSuccToFun (k n : ℕ) (g : Fin (k + 1) ↪ Fin n) :
+    Σ f : Fin k ↪ Fin n, {j : Fin n // j ∉ Finset.univ.image f} :=
+  ⟨embedSuccRestrict g, ⟨g (Fin.last k), embedSuccToFun_last_notMem g⟩⟩
+
+private theorem embedSuccEquiv_left_inv (k n : ℕ) (g : Fin (k + 1) ↪ Fin n) :
+    embedSuccInv (embedSuccToFun k n g).1 (embedSuccToFun k n g).2.val
+      (embedSuccToFun k n g).2.property = g := by
+  refine Function.Embedding.ext fun t => ?_
+  change (if h : t.val < k then g ((⟨t.val, h⟩ : Fin k).castSucc) else g (Fin.last k)) = g t
+  split_ifs with ht
+  · rfl
+  · have htk : t.val = k := by omega
+    have hlast : t = Fin.last k := Fin.ext htk
+    rw [hlast]
+
+private theorem embedSuccEquiv_right_inv (k n : ℕ)
+    (p : Σ f : Fin k ↪ Fin n, {j : Fin n // j ∉ Finset.univ.image f}) :
+    embedSuccToFun k n (embedSuccInv p.1 p.2.val p.2.property) = p := by
+  rcases p with ⟨f, ⟨j, hj⟩⟩
+  have hfst : embedSuccRestrict (embedSuccInv f j hj) = f :=
+    Function.Embedding.ext fun x => by
+      change (if h : (x.castSucc : Fin (k + 1)).val < k then f ⟨_, h⟩ else j) = f x
+      simp
+  have hsnd : (embedSuccInv f j hj) (Fin.last k) = j := by
+    change (if h : (Fin.last k : Fin (k + 1)).val < k then f ⟨_, h⟩ else j) = j
+    simp
+  refine Sigma.ext hfst ?_
+  refine (Subtype.heq_iff_coe_eq (fun a => ?_)).2 hsnd
+  dsimp only
+  rw [hfst]
+
 private def embedSuccEquiv (k n : ℕ) :
     (Fin (k + 1) ↪ Fin n) ≃
       Σ f : Fin k ↪ Fin n, {j : Fin n // j ∉ Finset.univ.image f} where
-  toFun g :=
-    ⟨⟨fun i => g i.castSucc, fun _ _ h =>
-        Fin.ext (congrArg (Fin.val : Fin (k + 1) → ℕ) ((EmbeddingLike.apply_eq_iff_eq g).1 h))⟩,
-      ⟨g (Fin.last k), fun h => by
-        rw [mem_image] at h
-        obtain ⟨i, _, hi⟩ := h
-        have hlt : i.val < k := i.isLt
-        change g i.castSucc = g (Fin.last k) at hi
-        have hEq := congrArg Fin.val ((EmbeddingLike.apply_eq_iff_eq g).1 hi)
-        simp only [Fin.val_castSucc, Fin.val_last] at hEq
-        omega⟩⟩
+  toFun := embedSuccToFun k n
   invFun p := embedSuccInv p.1 p.2.val p.2.property
-  left_inv g := by
-    refine Function.Embedding.ext fun t => ?_
-    change (if h : t.val < k then g ((⟨t.val, h⟩ : Fin k).castSucc) else g (Fin.last k)) = g t
-    split_ifs with ht
-    · rfl
-    · have htk : t.val = k := by omega
-      have hlast : t = Fin.last k := Fin.ext htk
-      rw [hlast]
-  right_inv p := by
-    rcases p with ⟨f, ⟨j, hj⟩⟩
-    have hfst :
-        (⟨fun i : Fin k => (embedSuccInv f j hj) i.castSucc, fun _ _ h =>
-          Fin.ext (congrArg (Fin.val : Fin (k + 1) → ℕ)
-            ((EmbeddingLike.apply_eq_iff_eq (embedSuccInv f j hj)).1 h))⟩ :
-          Fin k ↪ Fin n) = f :=
-      Function.Embedding.ext fun x => by
-        change (if h : (x.castSucc : Fin (k + 1)).val < k then f ⟨_, h⟩ else j) = f x
-        simp
-    have hsnd : (embedSuccInv f j hj) (Fin.last k) = j := by
-      change (if h : (Fin.last k : Fin (k + 1)).val < k then f ⟨_, h⟩ else j) = j
-      simp
-    refine Sigma.ext hfst ?_
-    refine (Subtype.heq_iff_coe_eq (fun a => ?_)).2 hsnd
-    dsimp only
-    rw [hfst]
+  left_inv := embedSuccEquiv_left_inv k n
+  right_inv := embedSuccEquiv_right_inv k n
 
 private def phpPair {m n k : ℕ} (hm : n < m) (hk : k ≤ n) (i : Fin k) (f : Fin k ↪ Fin n) :
     Fin m × Fin n :=

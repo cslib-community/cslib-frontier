@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Collapse
+import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.Space.Closure
@@ -31,7 +32,7 @@ Relative to any `PSPACE`-complete oracle `A` (such as `encQBF '' TQBF`), `NP^A =
 For the separation (`Cslib.Complexity.exists_NPWithOracle_ne_coNPWithOracle`), we construct an
 oracle `B` in stages so that `unaryLengthLanguage B ∉ coNPWithOracle B encBits` while
 `unaryLengthLanguage B ∈ NPWithOracle B encBits` holds for every `B`. The verifiers are the clocked
-machines `Cslib.Complexity.BakerGillSolovay.Candidate` with a certificate polynomial `p`, and the
+machines `Cslib.Complexity.ClockedOracleMachine` with a certificate polynomial `p`, and the
 stages are those of `Cslib.Complexity.exists_forall_of_blocks`. At a stage, a candidate verifier
 `V` for `(unaryLengthLanguage B)ᶜ` is tested at a length `n` where its clock is below `2 ^ n`,
 against the current oracle `S` (which has no words of length `n`):
@@ -148,36 +149,35 @@ theorem exists_NPWithOracle_eq_coNPWithOracle :
 
 /-! ### Stage diagonalization separating `NP` from `coNP` -/
 
-open BakerGillSolovay
-
 /-- **One stage** against a candidate verifier with a certificate polynomial. The oracle keeps from
 block `n` the words of length `n`. Blocks that are empty above `m` can be changed above `m`, and
 decided up to a new length `m'`, so that at some `n` accepting a certificate for `1ⁿ` is not
 equivalent to the oracle having no word of length `n`. -/
-private theorem exists_coNP_stage (i : Candidate × Polynomial ℕ) (b : ℕ → Set (List Bool)) (m : ℕ)
-    (hb : ∀ n, m < n → b n = ∅) :
+private theorem exists_coNP_stage (i : ClockedOracleMachine × Polynomial ℕ)
+    (b : ℕ → Set (List Bool)) (m : ℕ) (hb : ∀ n, m < n → b n = ∅) :
     ∃ (m' : ℕ) (b' : ℕ → Set (List Bool)), (∀ n, m' < n → b' n = ∅) ∧ (∀ n ≤ m, b' n = b n) ∧
       ∀ c : ℕ → Set (List Bool), (∀ k ≤ m', c k = b' k) → ∃ n,
         ¬((∃ w : List Bool, w.length = i.2.eval n ∧
             OracleComp.interpret (m := Id) (languageOracle {v | v ∈ c v.length})
-              (i.1.acceptOn (encProd encBits encBits (List.replicate n true, w))) = true) ↔
+              (i.1.accept (encProd encBits encBits (List.replicate n true, w))) = true) ↔
           ¬∃ v ∈ {v : List Bool | v ∈ c v.length}, v.length = n) := by
   classical
   obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp
     (PolynomiallyBounded.eventually_lt_two_pow
-      (f := fun n => i.1.clock (2 * n + 1 + i.2.eval n)) (by unfold Candidate.clock; fun_prop))
+      (f := fun n => i.1.clock (2 * n + 1 + i.2.eval n)) (by fun_prop))
   set n := max N (m + 1) with hn
   set T := i.1.clock (2 * n + 1 + i.2.eval n) with hT
   have hclock : T < 2 ^ n := hN n (le_max_left _ _)
   set S : Set (List Bool) := {v | v ∈ b v.length}
-  set run := fun w : List Bool => i.1.acceptOn (encProd encBits encBits (List.replicate n true, w))
+  set run := fun w : List Bool => i.1.accept (encProd encBits encBits (List.replicate n true, w))
   have hlength {w : List Bool} (hw : w.length = i.2.eval n) :
       (encProd encBits encBits (List.replicate n true, w)).length = 2 * n + 1 + i.2.eval n := by
     simp [encBits, hw]
   have hrequest {w : List Bool} (hw : w.length = i.2.eval n) :
       ∀ q ∈ OracleComp.queriesWith (languageOracle S) (run w), q.2.length ≤ max n T :=
     fun q hq => by
-      have h := i.1.length_le_of_mem_queriesWith_acceptOn _ _ q hq
+      have h := i.1.length_le_of_mem_queriesWith_run _ _ q
+        (by simpa only [run, ClockedOracleMachine.queriesWith_accept] using hq)
       rw [hlength hw] at h
       exact h.trans (le_max_right _ _)
   by_cases hex : ∃ w : List Bool, w.length = i.2.eval n ∧
@@ -186,10 +186,10 @@ private theorem exists_coNP_stage (i : Candidate × Polynomial ℕ) (b : ℕ →
     obtain ⟨w, hw, hacc⟩ := hex
     set Q := (OracleComp.queriesWith (languageOracle S) (run w)).map Prod.snd with hQ
     obtain ⟨v, hvn, hvQ⟩ := BitString.exists_length_eq_notMem Q n <| by
-      have h := i.1.length_queriesWith_acceptOn_le
-        (encProd encBits encBits (List.replicate n true, w)) S
+      have h := i.1.length_queriesWith_run_le
+        (encProd encBits encBits (List.replicate n true, w)) (languageOracle S)
       rw [hlength hw] at h
-      rw [hQ, List.length_map]
+      rw [hQ, List.length_map, ClockedOracleMachine.queriesWith_accept]
       exact h.trans_lt hclock
     refine ⟨max n T, Function.update b n {v}, fun k hk => ?_,
       fun k hk => Function.update_of_ne (by omega) _ _, fun c hc => ⟨n, fun hiff => ?_⟩⟩
@@ -231,7 +231,7 @@ theorem exists_unaryLengthLanguage_notMem_coNPWithOracle :
   obtain ⟨b, hb⟩ := exists_forall_of_blocks (Block := fun _ => Set (List Bool)) (fun _ => ∅) _
     exists_coNP_stage
   refine ⟨{v | v ∈ b v.length}, fun ⟨p, V, hVc, hV⟩ => ?_⟩
-  obtain ⟨candidate, hcandidate⟩ := Candidate.exists_interpret_acceptOn_eq hVc
+  obtain ⟨candidate, hcandidate⟩ := ClockedOracleMachine.exists_interpret_accept_eq hVc
   obtain ⟨n, hn⟩ := hb (candidate, p)
   apply hn
   have hspec := hV (List.replicate n true)

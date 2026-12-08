@@ -11,13 +11,12 @@ public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Guarded association-list sampler caches for word-oracle simulations
@@ -191,21 +190,18 @@ theorem isPPTOn_runState_cachedSamplerOracle {Caller α β : Type}
   let maxVal (a : Caller) : ℕ := cS * ((input a).length + 1) ^ dS
   have hraw : ComputableInPolyTime (fun a : Caller => input a) input encBits :=
     ComputableInPolyTime.of_enc_eq (ComputableInPolyTime.id' (encIn := input)) fun _ => rfl
-  have hmaxVal : ComputableInPolyTime maxVal input encUnary := by
-    dsimp only [maxVal]
-    fun_prop
+  have hmaxVal : ComputableInPolyTime maxVal input encUnary := by polytime [maxVal]
   refine hprogram.isPPTOn_runState (operationEncoding := encFinEnum Unit)
     (resources := fun a query => 4 * query.length + 2 * maxVal a + 3)
     hprepare ?_ (.const [])
-    (fun a cache => ∀ entry ∈ cache, entry.2.length ≤ maxVal a) (by simp) (by fun_prop) ?_
-  · let encRC := encProd (encProd (encFinEnum Unit) encBits) (encMemoCache encBits encBits)
-    let hcaller := ComputableInPolyTime.fst input encRC
-    let hrest := ComputableInPolyTime.snd input encRC
-    exact isPPTOn_cachedSamplerOracle
+    (fun a cache => ∀ entry ∈ cache, entry.2.length ≤ maxVal a) (by simp) (by polytime) ?_
+  · exact isPPTOn_cachedSamplerOracle
       (valid := fun p : Caller × (Unit × List Bool) × List (List Bool × List Bool) => valid p.1)
       (sampleReply := fun p => sampleReply p.1)
-      (hvalid.comp (hcaller.prod hrest.fst'.snd'))
-      (hsample.preprocess hcaller) hrest.fst'.snd' hrest.snd'
+      (hvalid.comp (by polytime : ComputableInPolyTime
+        (fun p : Caller × (Unit × List Bool) × List (List Bool × List Bool) => (p.1, p.2.1.2))
+        _ _))
+      (hsample.preprocess (prepare := Prod.fst) (by polytime)) (by polytime) (by polytime)
   · intro a request cache hcache result hresult
     by_cases hquery : valid a request.2 = true
     · simp only [cachedSamplerOracle, ite_eq_left hquery, ProbComp.eval_memoize] at hresult

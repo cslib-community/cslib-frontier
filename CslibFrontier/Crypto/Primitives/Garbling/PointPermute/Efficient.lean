@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute
 public import CslibFrontier.Crypto.Primitives.Garbling.Efficient
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -119,11 +120,25 @@ theorem decodeWord_polyTime :
       (encSilentOption encBits) := by
   polytime [decodeWord]
 
+/-- Fixed gate-evaluation parameters `(secParam, width, body)` carried across the `evalGate` fold.
+-/
+private structure EvalGatePar where
+  /-- Security parameter `k` (unary). -/
+  secParam : ℕ
+  /-- Wire-number bit width `wireWidth n q` (unary). -/
+  width : ℕ
+  /-- Encoded garbled-function body. -/
+  body : List Bool
+
+/-- Encoding of `EvalGatePar` matching `encProd encUnary (encProd encUnary encBits)`. -/
+private enc_structure encEvalGatePar : EvalGatePar where
+  secParam : encUnary, width : encUnary, body : encBits
+
 include hf in
 private theorem evalGate_step :
-    ComputableInPolyTime (fun p : ((ℕ × ℕ × List Bool) × List (List Bool)) × ℕ =>
-        evalGate family p.1.1.1 p.1.1.2.1 p.1.1.2.2 p.1.2 p.2)
-      (encProd (encProd (encProd encUnary (encProd encUnary encBits)) (encList encBits)) encUnary)
+    ComputableInPolyTime (fun p : (EvalGatePar × List (List Bool)) × ℕ =>
+        evalGate family p.1.1.secParam p.1.1.width p.1.1.body p.1.2 p.2)
+      (encProd (encProd encEvalGatePar (encList encBits)) encUnary)
       (encList encBits) := by
   polytime [evalGate]
 
@@ -149,12 +164,14 @@ private theorem evalWord_polyTime :
         (BitString.listRows (fnDecoder.decode p.1).1.2.1 ((fnDecoder.decode p.1).1.1 + 2) p.2))
       (encProd encBits encBits) (encList encBits) :=
     ComputableInPolyTime.foldlWith_of_bounded_growth
-      (encP := encProd encUnary (encProd encUnary encBits)) (encL := encList encUnary)
+      (encP := encEvalGatePar) (encL := encList encUnary)
       (encB := encList encBits) (encA := encUnary) (encIn := encProd encBits encBits)
-      (step := fun par labels g => evalGate family par.1 par.2.1 par.2.2 labels g)
-      (par := fun p : List Bool × List Bool => ((fnDecoder.decode p.1).1.1,
-        wireWidth (fnDecoder.decode p.1).1.2.1 (fnDecoder.decode p.1).1.2.2.2,
-        (fnDecoder.decode p.1).2))
+      (step := fun (par : EvalGatePar) labels g =>
+        evalGate family par.secParam par.width par.body labels g)
+      (par := fun p : List Bool × List Bool =>
+        (⟨(fnDecoder.decode p.1).1.1,
+          wireWidth (fnDecoder.decode p.1).1.2.1 (fnDecoder.decode p.1).1.2.2.2,
+          (fnDecoder.decode p.1).2⟩ : EvalGatePar))
       (by polytime) (by polytime) (by polytime [BitString.listRows, BitString.listRow])
       (evalGate_step hf) (growth := fun p => 2 * ((fnDecoder.decode p.1).1.1 + 2) + 1)
       (by growth_poly) (fun _ _ _ _ => length_evalGate_le _ _ _ _ _)
@@ -261,39 +278,87 @@ private theorem fnWord_eq (k : ℕ) (f : ConventionalCircuit) (coins : List Bool
     (fun g i => by simp only [hgate, rowCapped, rowWord, hcap, permOf_min, keyOf_min, getD_table])]
   rfl
 
+/-- Internal garbler input `(secParam, circ, coins)` for `fnWord_polyTime` and `gb_polyTime`. -/
+private structure GarbleInput where
+  /-- Security parameter `k` (unary). -/
+  secParam : ℕ
+  /-- Valid circuit `f` to garble. -/
+  circ : ValidCircuit
+  /-- Garbler randomness word. -/
+  coins : List Bool
+
+/-- Encoding of `GarbleInput` matching `encProd encUnary (encProd encValidCircuit encBits)`. -/
+private enc_structure encGarbleInput : GarbleInput where
+  secParam : encUnary, circ : encValidCircuit, coins : encBits
+
+/-- Per-row unary indices `(gate, wireA, wireB, rowIdx)` for `rowCapped`. -/
+private structure RowArgs where
+  /-- Gate index `g` (unary). -/
+  gate : ℕ
+  /-- Capped left input wire `a` (unary). -/
+  wireA : ℕ
+  /-- Capped right input wire `b` (unary). -/
+  wireB : ℕ
+  /-- Garbled table row index `i` (unary). -/
+  rowIdx : ℕ
+
+/-- Encoding of `RowArgs` matching
+`encProd encUnary (encProd encUnary (encProd encUnary encUnary))`. -/
+private enc_structure encRowArgs : RowArgs where
+  gate : encUnary, wireA : encUnary, wireB : encUnary, rowIdx : encUnary
+
+/-- Internal input `(gb, args)` for computing one garbled-gate row in `fnWord_polyTime`. -/
+private structure RowInput where
+  /-- Garbler input `(k, f, coins)`. -/
+  gb : GarbleInput
+  /-- Per-row unary indices `(g, a, b, i)`. -/
+  args : RowArgs
+
+/-- Encoding of `RowInput` matching `encProd encGarbleInput encRowArgs`. -/
+private enc_structure encRowInput : RowInput where
+  gb : encGarbleInput, args : encRowArgs
+
 include hf in
 private theorem fnWord_polyTime :
-    ComputableInPolyTime (fun x : ℕ × ValidCircuit × List Bool => fnWord family x.1 x.2.1.val x.2.2)
-      (encProd encUnary (encProd encValidCircuit encBits)) encBits := by
+    ComputableInPolyTime (fun x : GarbleInput => fnWord family x.secParam x.circ.val x.coins)
+      encGarbleInput encBits := by
   simp only [fnWord_eq]
   have hgate : ComputableInPolyTime
-      (fun p : (ℕ × ValidCircuit × List Bool) × ℕ => p.1.2.1.val.gateList.getD p.2 (0, 0, []))
-      (encProd (encProd encUnary (encProd encValidCircuit encBits)) encUnary)
+      (fun p : GarbleInput × ℕ => p.1.circ.val.gateList.getD p.2 (0, 0, []))
+      (encProd encGarbleInput encUnary)
       (encProd encNat (encProd encNat encBits)) :=
     ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) _
-  have hrow : ComputableInPolyTime
-      (fun p : (ℕ × ValidCircuit × List Bool) × ℕ × ℕ × ℕ × ℕ =>
-        rowCapped (family := family) p.1.1 p.1.2.1.val.n p.1.2.1.val.gateList.length p.1.2.2
-          p.2.2.1 p.2.2.2.1 (p.1.2.1.val.gateList.getD p.2.1 (0, 0, [])).2.2 p.2.1 p.2.2.2.2)
-      (encProd (encProd encUnary (encProd encValidCircuit encBits))
-        (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))) encBits := by
+  have hrowStruct : ComputableInPolyTime
+      (fun p : RowInput =>
+        rowCapped (family := family) p.gb.secParam p.gb.circ.val.n p.gb.circ.val.gateList.length
+          p.gb.coins p.args.wireA p.args.wireB
+          (p.gb.circ.val.gateList.getD p.args.gate (0, 0, [])).2.2 p.args.gate p.args.rowIdx)
+      encRowInput encBits := by
     have ht : ComputableInPolyTime
-        (fun p : (ℕ × ValidCircuit × List Bool) × ℕ × ℕ × ℕ × ℕ =>
-          (p.1.2.1.val.gateList.getD p.2.1 (0, 0, [])).2.2)
-        (encProd (encProd encUnary (encProd encValidCircuit encBits))
-          (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))) encBits :=
+        (fun p : RowInput => (p.gb.circ.val.gateList.getD p.args.gate (0, 0, [])).2.2)
+        encRowInput encBits :=
       (ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) (0, 0, [])).snd'.snd'
     unfold rowCapped
     fun_prop
+  have hrow : ComputableInPolyTime
+      (fun p : GarbleInput × ℕ × ℕ × ℕ × ℕ =>
+        rowCapped (family := family) p.1.secParam p.1.circ.val.n p.1.circ.val.gateList.length
+          p.1.coins p.2.2.1 p.2.2.2.1
+          (p.1.circ.val.gateList.getD p.2.1 (0, 0, [])).2.2 p.2.1 p.2.2.2.2)
+      (encProd encGarbleInput (encProd encUnary (encProd encUnary (encProd encUnary encUnary))))
+      encBits :=
+    hrowStruct.comp (ComputableInPolyTime.of_eq
+      (f := fun p : GarbleInput × ℕ × ℕ × ℕ × ℕ =>
+        (⟨p.1, ⟨p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2⟩⟩ : RowInput)) fun _ => rfl)
   have hbody := bodyWith_polyTime
-    (encIn := encProd encUnary (encProd encValidCircuit encBits))
-    (n := fun x : ℕ × ValidCircuit × List Bool => x.2.1.val.n)
-    (q := fun x => x.2.1.val.gateList.length)
-    (cap := fun x => x.2.2.length + 1)
-    (A := fun x g => (x.2.1.val.gateList.getD g (0, 0, [])).1)
-    (B := fun x g => (x.2.1.val.gateList.getD g (0, 0, [])).2.1)
-    (row := fun x g a b i => rowCapped (family := family) x.1 x.2.1.val.n
-      x.2.1.val.gateList.length x.2.2 a b (x.2.1.val.gateList.getD g (0, 0, [])).2.2 g i)
+    (encIn := encGarbleInput)
+    (n := fun x : GarbleInput => x.circ.val.n)
+    (q := fun x => x.circ.val.gateList.length)
+    (cap := fun x => x.coins.length + 1)
+    (A := fun x g => (x.circ.val.gateList.getD g (0, 0, [])).1)
+    (B := fun x g => (x.circ.val.gateList.getD g (0, 0, [])).2.1)
+    (row := fun x g a b i => rowCapped (family := family) x.secParam x.circ.val.n
+      x.circ.val.gateList.length x.coins a b (x.circ.val.gateList.getD g (0, 0, [])).2.2 g i)
     (by fun_prop) (by fun_prop) (by fun_prop) hgate.fst' hgate.snd'.fst' hrow
   polytime
 
@@ -320,13 +385,21 @@ include hf in
 private theorem gb_polyTime :
     ComputableInPolyTime (fun (k, f, coins) => (scheme family).gb k f coins)
       (encProd encUnary (encProd encValidCircuit encBits)) Scheme.encGarbled := by
-  have he : ComputableInPolyTime (fun x : ℕ × ValidCircuit × List Bool =>
-      encInfoWord x.1 x.2.1.val x.2.2)
-      (encProd encUnary (encProd encValidCircuit encBits)) encBits := by
+  have he : ComputableInPolyTime (fun x : GarbleInput =>
+      encInfoWord x.secParam x.circ.val x.coins) encGarbleInput encBits := by
     simp only [encInfoWord_eq]
     polytime
-  exact Scheme.encGarbled_mk_polyTime (fnWord_polyTime hf) he
-    (decInfoWord_polyTime.comp (ComputableInPolyTime.snd _ _))
+  have hde : ComputableInPolyTime (fun x : GarbleInput => decInfoWord x.circ.val x.coins)
+      encGarbleInput encBits :=
+    decInfoWord_polyTime.comp (by polytime : ComputableInPolyTime
+      (fun x : GarbleInput => (x.circ, x.coins)) encGarbleInput (encProd encValidCircuit encBits))
+  exact (Scheme.encGarbled_mk_polyTime (fnWord_polyTime hf) he hde :
+      ComputableInPolyTime (fun x : GarbleInput => (scheme family).gb x.secParam x.circ x.coins)
+        encGarbleInput Scheme.encGarbled).comp
+    (ComputableInPolyTime.of_eq
+      (encIn := encProd encUnary (encProd encValidCircuit encBits))
+      (f := fun p : ℕ × ValidCircuit × List Bool => (⟨p.1, p.2.1, p.2.2⟩ : GarbleInput))
+      fun _ => rfl)
 
 /-! ### Coins and semantics -/
 

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Basic
 public import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
 public import CslibFrontier.Foundations.Data.MvPolynomial.SparseShift
 public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Roots
 
 /-!
@@ -90,9 +91,9 @@ theorem card_sparseOrbitHittingSet_le (s d : ℕ) :
 
 private theorem natDegree_sparseOrbitCurve_le (B : ℕ) (β : F) (i : Fin n) :
     (sparseOrbitCurve F n B β i).natDegree ≤ 2 * B := by
-  have hB := natDegree_logCurve_le (F := F) B i
-  refine (Polynomial.natDegree_add_le _ _).trans (max_le (by simp) ?_)
-  exact Polynomial.natDegree_mul_le.trans (by rw [Polynomial.natDegree_X_pow]; omega)
+  rw [sparseOrbitCurve]
+  have := natDegree_logCurve_le (F := F) B i
+  nat_degree
 
 /-- **Lemma 1.6 of the source**, the choice of the parameter. For an invertible matrix `A`, one
 of the values `β = 0, …, n ^ 2` makes all coordinates of `A (β, β ^ 2, …, β ^ n) + b` nonzero. -/
@@ -108,11 +109,7 @@ private theorem exists_forall_sum_mul_pow_add_ne_zero {A : Matrix (Fin n) (Fin n
     hA.ne_zero (Matrix.det_eq_zero_of_row_eq_zero i fun j => by
       have h := congrArg (fun p : F[X] => p.coeff ((j : ℕ) + 1)) h0
       simpa [hq, Polynomial.coeff_C, Polynomial.coeff_X_pow, Fin.val_inj] using h)
-  have hdeg (i : Fin n) : (q i).natDegree ≤ n :=
-    (Polynomial.natDegree_add_le _ _).trans (max_le
-      (Polynomial.natDegree_sum_le_of_forall_le _ _ fun j _ =>
-        (Polynomial.natDegree_C_mul_X_pow_le _ _).trans j.isLt)
-      ((Polynomial.natDegree_C _).trans_le (Nat.zero_le _)))
+  have hdeg (i : Fin n) : (q i).natDegree ≤ n := by nat_degree
   by_contra hall
   refine prod_ne_zero_iff.2 (fun i _ => hne i)
     (Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero' (∏ i, q i)
@@ -123,10 +120,8 @@ private theorem exists_forall_sum_mul_pow_add_ne_zero {A : Matrix (Fin n) (Fin n
       not_forall_not.1 fun h => hall ⟨k, hk, h⟩
     rw [Polynomial.eval_prod]
     exact prod_eq_zero (mem_univ i) (by rw [heval, hi])
-  · rw [card_image_of_injective _ Nat.cast_injective, card_range]
-    refine Nat.lt_succ_of_le ((Polynomial.natDegree_prod_le _ _).trans ?_)
-    calc ∑ i, (q i).natDegree ≤ ∑ _i : Fin n, n := sum_le_sum fun i _ => hdeg i
-      _ = n ^ 2 := by simp [sq]
+  · rw [card_image_of_injective _ Nat.cast_injective, card_range, sq]
+    nat_degree
 
 /-- For a nonzero polynomial `p` with at most `s` monomials, an invertible matrix `A` and a
 parameter `β` at which all coordinates of `A (β, β ^ 2, …, β ^ n) + b` are nonzero, the

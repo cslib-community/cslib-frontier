@@ -15,8 +15,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -25,7 +23,7 @@ import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -234,14 +232,7 @@ private theorem isOraclePPTOn_guardedOracleStep {Input : Type} {input : Input �
     IsOraclePPTOn input (encProd encBits (encMemoCache encBits encBits))
       (fun a => guardedOracleStep (valid a) (encode a) (outLen a) (query a) (cache a)) := by
   have _ := computableInPolyTime_prefixConflict
-  have hreply : IsOraclePPTOn input encBits
-      (fun a => guardedOracleReply (encode a) (outLen a) (cache a) (query a)) := by
-    unfold guardedOracleReply
-    exact IsOraclePPTOn.ite (by polytime) (houtLen.sampleList.isOraclePPTOn (Operation := Unit))
-      (IsOraclePPTOn.query_take () (by polytime) houtLen)
-  unfold guardedOracleStep
-  exact IsOraclePPTOn.ite hvalid (IsOraclePPTOn.memoize hreply hquery hcache)
-    (ComputableInPolyTime.isPPTOn (by polytime)).isOraclePPTOn
+  realize_ppt [guardedOracleStep, guardedOracleReply]
 
 /-- Guarded calls keep replies within the declared width, even for arbitrarily long external
 replies, and charge the full encoding of any added cache entry. -/
@@ -345,8 +336,7 @@ private theorem isOraclePPT_guardedReductionWith {seed : ℕ → ProbComp (List 
     intro p request cache hc result hresult
     obtain ⟨hentries, hreply, hsize⟩ := guardedOracleStep_size_le hc hresult
     exact ⟨hentries, by omega, hsize⟩
-  have hSample := hseed.preprocess (input := input) (prepare := Prod.fst) (by polytime)
-  exact (hSample.isOraclePPTOn.bind_with (hRun.map_with hfinish)).isOraclePPT
+  exact IsOraclePPTOn.isOraclePPT (by realize_ppt [guardedReductionWith])
 
 /-- The randomized reduction is admissible against a prefix-free secure PRF. The initial
 encoding-key sample contributes no query, and every possible key gives a prefix-free guarded run. -/

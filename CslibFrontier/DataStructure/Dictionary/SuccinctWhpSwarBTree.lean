@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.PackedLane
+public import CslibFrontier.Foundations.Data.Nat.Bitwise.SwarOnes
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -48,9 +48,10 @@ standard arithmetic and bitwise word operations (`+`, `-`, `*`, `/`, `%`, `&&&`,
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.wordTakeLow`, `wordDropLow`, `wordInsertAt`,
-  `wordDeleteAt`, `wordUpdateAt`, `swarOnes`, `ltMask`, `swarRank`: pure SWAR lane update and
-  parallel-rank operations (built on `Cslib.DataStructure.laneGet` in
-  `CslibFrontier/DataStructure/PackedLane.lean`).
+  `wordDeleteAt`, `wordUpdateAt`, `ltMask`, `swarRank`: pure SWAR lane update and parallel-rank
+  operations (built on `Cslib.DataStructure.laneGet` in
+  `CslibFrontier/DataStructure/PackedLane.lean` and `Cslib.BitString.swarOnes` in
+  `CslibFrontier/Foundations/Data/Nat/Bitwise/SwarOnes.lean`).
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.BTreeNode`, `NodeSplit`, `BTreeSlice`,
   `splitFullNode`, `finishLeafInsert`, `btreeLookup`, `btreeInsert`, `btreeDelete`, `btreeUpdate`,
   `hMaxBTree`: pure bounded-depth top-down split-only SWAR B+-tree operations.
@@ -80,6 +81,7 @@ namespace Cslib.DataStructure.Dictionary.SuccinctWhp
 
 open Finset
 open scoped BigOperators
+open Cslib.BitString (swarOnes swarOnes_eq_sum swarOnes_lt)
 
 /-! ## Section 1: Pure SWAR word-lane operations and parallel rank -/
 
@@ -102,10 +104,6 @@ open scoped BigOperators
 /-- Overwrite lane `j` with `W`-bit value `v`. -/
 @[expose] def wordUpdateAt (W j v word : ℕ) : ℕ :=
   wordTakeLow W j word + ((v + ((word >>> ((j + 1) * W)) <<< W)) <<< (j * W))
-
-/-- Closed-form mask `∑_{j < n} 2 ^ (j * W) = (2 ^ (n * W) - 1) / (2 ^ W - 1)`. -/
-@[expose] def swarOnes (W n : ℕ) : ℕ :=
-  (2 ^ (n * W) - 1) / (2 ^ W - 1)
 
 /-- Borrow-free parallel `< q` lane indicator mask across `m` lanes of width `fpBits + 2`. -/
 @[expose] def ltMask (fpBits m q keysWord : ℕ) : ℕ :=
@@ -269,17 +267,7 @@ theorem wordUpdateAt_lt {W j m v word : ℕ} (hj : j < m) (hv : v < 2 ^ W)
   obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
   rw [wordUpdateAt_eq_wordInsertAt_wordDeleteAt]
   exact wordInsertAt_lt (by omega) hv (wordDeleteAt_lt (by omega) hw)
-/-! ### `swarOnes`, `ltMask`, and `swarRank_eq_count_lt` -/
-
-theorem swarOnes_eq_sum {W : ℕ} (hW : 1 ≤ W) (n : ℕ) :
-    swarOnes W n = ∑ j ∈ range n, 2 ^ (j * W) := by
-  unfold swarOnes
-  simp_rw [pow_mul']
-  exact (Nat.geomSum_eq (Nat.one_lt_two_pow (by omega : W ≠ 0)) n).symm
-
-/-- `swarOnes W n` fits in `n * W` bits (`swarOnes W n < 2 ^ (n * W)`). -/
-theorem swarOnes_lt (W n : ℕ) : swarOnes W n < 2 ^ (n * W) :=
-  (Nat.div_le_self _ _).trans_lt (Nat.sub_lt (Nat.two_pow_pos _) Nat.one_pos)
+/-! ### `ltMask` and `swarRank_eq_count_lt` -/
 
 /-- `ltMask fpBits m q keysWord` fits in `m * (fpBits + 2)` bits. -/
 theorem ltMask_lt (fpBits m q keysWord : ℕ) :

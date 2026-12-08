@@ -13,18 +13,11 @@ public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Computability.Circuit.Replication
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Mathlib.Data.List.TakeDrop
@@ -595,29 +588,9 @@ theorem computableInPolyTime_appendCodes {n : α → ℕ}
     (hn : ComputableInPolyTime n enc encNat)
     (hcodes : ComputableInPolyTime codes enc (encList (encCode encOp))) :
     ComputableInPolyTime (fun a => appendCodes (n a) (codes a)) enc (encCode encOp) := by
-  let encBlock := encProd (encCode encOp) encUnary
-  have hblocks : ComputableInPolyTime (fun a => (codes a).zipIdx) enc (encList encBlock) := by
-    fun_prop
-  have hpar := fst enc encBlock
-  have hentry := snd enc encBlock
-  have hprefix : ComputableInPolyTime
-      (fun q : α × ((List (Op × List ℕ) × List ℕ) × ℕ) => (codes q.1).take q.2.2)
-      (encProd enc encBlock) (encList (encCode encOp)) := by
-    fun_prop
-  have hprefixGates := flatMapWithInput (encB := encGate encOp)
-    (f := fun (_ : α × ((List (Op × List ℕ) × List ℕ) × ℕ)) c => c.1)
-    hprefix ((snd _ (encCode encOp)).fst')
-  have hoffset := (length_list_binary (encGate encOp)).comp hprefixGates
-  have hshift := computableInPolyTime_shiftCode (hn.comp hpar) hoffset hentry.fst'
-  have hgates := flatMapWithInput (encB := encGate encOp)
-    (f := fun a (q : (List (Op × List ℕ) × List ℕ) × ℕ) =>
-      (shiftCode (n a) (((codes a).take q.2).flatMap Prod.fst).length q.1).1)
-    hblocks hshift.fst'
-  have houtputs := flatMapWithInput (encB := encNat)
-    (f := fun a (q : (List (Op × List ℕ) × List ℕ) × ℕ) =>
-      (shiftCode (n a) (((codes a).take q.2).flatMap Prod.fst).length q.1).2)
-    hblocks hshift.snd'
-  exact funext (fun a => appendCodesDirect_eq_appendCodes (n a) (codes a)) ▸ hgates.prod houtputs
+  rw [show (fun a => appendCodes (n a) (codes a)) = fun a => appendCodesDirect (n a) (codes a) from
+    funext fun a => (appendCodesDirect_eq_appendCodes (n a) (codes a)).symm]
+  polytime [appendCodesDirect]
 
 /-- Bundling raw blocks is polynomial-time in their encodings and binary layout parameters. -/
 @[fun_prop]
@@ -955,16 +928,17 @@ private theorem length_encoding_of_bounds {Op : Type} {encOp : Op ↪ List Bool}
   rw [encCode, length_encProd]
   nlinarith
 
+@[local fun_prop]
 private theorem computedGetD {α β : Type} {encIn : α ↪ List Bool} {enc : β ↪ List Bool}
     {values : α → List β} {index : α → ℕ} {fallback : α → β}
     (hv : ComputableInPolyTime values encIn (encList enc))
     (hi : ComputableInPolyTime index encIn encUnary)
     (hf : ComputableInPolyTime fallback encIn enc) :
     ComputableInPolyTime (fun a => (values a).getD (index a) (fallback a)) encIn enc := by
-  have hhead := (head? enc).comp ((dropUnary (encA := enc)).comp (hv.prod hi))
-  simpa only [Function.comp_def, List.head?_drop, List.getD_eq_getElem?_getD] using
-    optionGetDWithInput hhead hf
+  simp only [List.getD_eq_getElem?_getD]
+  polytime
 
+@[local fun_prop]
 private theorem computable_intervalRow {Op α : Type} {encOp : Op ↪ List Bool}
     {enc : α ↪ List Bool} {n : α → ℕ}
     {op unit : α → List (Op × List ℕ) × List ℕ}
@@ -977,32 +951,8 @@ private theorem computable_intervalRow {Op α : Type} {encOp : Op ↪ List Bool}
     (hr : ComputableInPolyTime rows enc (encList (encList (encCode encOp)))) :
     ComputableInPolyTime (fun a => intervalRow (n a) (op a) (unit a) (leaves a) (rows a))
       enc (encList (encCode encOp)) := by
-  have hlen := (length_list (encList (encCode encOp))).comp hr
-  have hhalf := (unary_div_const 2).comp hlen
-  have hrest : ComputableInPolyTime (fun a => (rows a).length - (rows a).length / 2)
-      enc encUnary := by fun_prop
-  have hleft := (listGetD (encA := encList (encCode encOp)) []).comp (hr.prod hhalf)
-  have hright := (listGetD (encA := encList (encCode encOp)) []).comp (hr.prod hrest)
-  have hbody : ComputableInPolyTime
-      (fun p : α × ℕ =>
-        if (rows p.1).length = 1 then (leaves p.1).getD p.2 (unit p.1)
-        else if p.2 + (rows p.1).length ≤ (leaves p.1).length then
-          compCode (n p.1) (op p.1) (appendCode (n p.1)
-            (((rows p.1).getD ((rows p.1).length / 2) []).getD p.2 (unit p.1))
-            (((rows p.1).getD ((rows p.1).length - (rows p.1).length / 2) []).getD
-              (p.2 + (rows p.1).length / 2) (unit p.1)))
-        else unit p.1) (encProd enc encUnary) (encCode encOp) := by
-    have hfst := fst enc encUnary
-    have hs := snd enc encUnary
-    have hleaf := computedGetD (hl.comp hfst) hs (hu.comp hfst)
-    have hlc := computedGetD (hleft.comp hfst) hs (hu.comp hfst)
-    have hidx : ComputableInPolyTime (fun p : α × ℕ => p.2 + (rows p.1).length / 2)
-        (encProd enc encUnary) encUnary := by fun_prop
-    have hrc := computedGetD (hright.comp hfst) hidx (hu.comp hfst)
-    fun_prop
-  have hrange : ComputableInPolyTime (fun a => List.range ((leaves a).length + 1))
-      enc (encList encUnary) := by fun_prop
-  exact mapWithInput hrange hbody
+  unfold intervalRow
+  exact mapWithInput (by polytime) (by fun_prop)
 
 private theorem intervalRow_getD {Op : Type*} (n : ℕ)
     (op unit : List (Op × List ℕ) × List ℕ)
@@ -1224,29 +1174,17 @@ theorem computableInPolyTime_balancedCode {Op α : Type} {encOp : Op ↪ List Bo
   let init (a : α) := [List.replicate ((leaves a).length + 1) (unit a)]
   let step (a : α) (rows : List (List (List (Op × List ℕ) × List ℕ))) :=
     rows ++ [intervalRow (n a) (op a) (unit a) (leaves a) rows]
-  have hcount := (length_list (encCode encOp)).comp hl
-  have hi : ComputableInPolyTime init enc rowsEnc := by
-    dsimp only [init, rowsEnc]
-    fun_prop
-  have hs : ComputableInPolyTime
-      (fun p : α × List (List (List (Op × List ℕ) × List ℕ)) => step p.1 p.2)
-      (encProd enc rowsEnc) rowsEnc := by
-    have hf := fst enc rowsEnc
-    have hr := snd enc rowsEnc
-    have hrow := computable_intervalRow (hn.comp hf) (hop.comp hf) (hu.comp hf) (hl.comp hf) hr
-    dsimp only [step, rowsEnc]
-    fun_prop
   have hb : PolyBounded (fun a => (enc a).length)
       (fun a => tableBound encOp (n a) (op a) (unit a) (leaves a)) := by
     growth_poly
-  have ht := iterateWith (par := _root_.id) (count := fun a => (leaves a).length)
-    (init := init) (step := step) id' hcount hi hs hb (fun a count hcount =>
-      intervalTables_bound encOp (n a) (op a) (unit a) (leaves a) count hcount)
-  have hrow := (listGetD (encA := encList (encCode encOp)) []).comp (ht.prod hcount)
+  have ht := iterateWith (encState := rowsEnc) (par := _root_.id)
+    (count := fun a => (leaves a).length)
+    (init := init) (step := step) id' (by polytime) (by polytime [init]) (by polytime [step]) hb
+    (fun a count hcount => intervalTables_bound encOp (n a) (op a) (unit a) (leaves a) count hcount)
   change ComputableInPolyTime (fun a =>
     ((intervalTables (n a) (op a) (unit a) (leaves a) (leaves a).length).getD
       (leaves a).length []).getD 0 (unit a)) enc (encCode encOp)
-  exact computedGetD hrow (const 0) hu
+  polytime
 
 end Balanced
 
