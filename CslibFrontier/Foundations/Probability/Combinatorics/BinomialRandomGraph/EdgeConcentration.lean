@@ -709,8 +709,7 @@ theorem binomialRandom_real_exists_large_nonNeighborhood_le [Fintype V]
             linarith
           linarith
         have hterm1 : (u : ℝ) * Real.log n ≤ (u : ℝ) * (t : ℝ) * (p : ℝ) / 3 := by
-          have := mul_le_mul_of_nonneg_left hpt (Nat.cast_nonneg u)
-          linarith
+          cast_nlinarith
         have hterm2 : (t : ℝ) * Real.log (Real.exp 1 / δ) ≤ (u : ℝ) * (t : ℝ) * (p : ℝ) / 3 := by
           have := mul_le_mul_of_nonneg_left (hClog.trans hCu) ht_pos.le
           linarith

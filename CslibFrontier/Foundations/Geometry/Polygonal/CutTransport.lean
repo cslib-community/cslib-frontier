@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Convex.Basic
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

@@ -106,8 +106,8 @@ theorem mem_support_iff (z : ℂ) : z ∈ p.support ↔
 /-- The chain parameter stays in its closed global interval. -/
 theorem position_mem (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
     p.position i t ∈ Set.Icc 0 (p.segments : ℝ) := by
-  dsimp only [position]
-  exact ⟨by cast_linarith [ht.1], by cast_linarith [i.isLt, ht.2]⟩
+  have hi : (i.val : ℝ) + 1 ≤ p.segments := by exact_mod_cast i.isLt
+  exact ⟨add_nonneg (Nat.cast_nonneg _) ht.1, (add_le_add_right ht.2 _).trans hi⟩
 
 /-- Closed segment parameters at the same chain position evaluate to the same point. -/
 theorem eval_eq_of_position_eq (i j : Fin p.segments) {s t : ℝ}

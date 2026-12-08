@@ -12,7 +12,6 @@ import Aesop
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.SplitIfs
 

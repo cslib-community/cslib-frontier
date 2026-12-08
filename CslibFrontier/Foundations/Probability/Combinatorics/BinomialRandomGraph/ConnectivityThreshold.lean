@@ -207,15 +207,12 @@ theorem tendsto_mul_one_sub_pow_sub_one {p : ℕ → I} {c : ℝ}
       have hlog := Real.one_sub_inv_le_log_of_pos hq0
       have hsub : 1 - (1 - (p n : ℝ))⁻¹ + (p n : ℝ) = -((p n : ℝ) ^ 2 / (1 - (p n : ℝ))) := by
         field_simp [hq0.ne']; ring
-      have hmul := mul_le_mul_of_nonneg_left (show -((p n : ℝ) ^ 2 / (1 - (p n : ℝ))) ≤
-        Real.log (1 - (p n : ℝ)) + (p n : ℝ) by linarith) (Nat.cast_nonneg n)
       dsimp only [Pi.div_apply]
-      linarith [show -((n : ℝ) * (p n : ℝ) ^ 2 / (1 - (p n : ℝ))) =
+      cast_nlinarith [show -((n : ℝ) * (p n : ℝ) ^ 2 / (1 - (p n : ℝ))) =
         (n : ℝ) * -((p n : ℝ) ^ 2 / (1 - (p n : ℝ))) by ring]
     · filter_upwards [hq_ev] with n hq
       have hlog_ub := Real.log_le_sub_one_of_pos (by linarith : 0 < 1 - (p n : ℝ))
-      linarith [mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg n)
-        (show Real.log (1 - (p n : ℝ)) + (p n : ℝ) ≤ 0 by linarith)]
+      cast_nlinarith
   have hpow_n : Tendsto (fun n : ℕ => (n : ℝ) * (1 - (p n : ℝ)) ^ n)
       atTop (𝓝 (Real.exp (-c))) := by
     refine ((Real.continuous_exp.tendsto (-c)).comp (by simpa using hlog_err.sub hp)).congr' ?_

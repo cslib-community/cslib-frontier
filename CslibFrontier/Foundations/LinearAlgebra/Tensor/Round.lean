@@ -680,11 +680,7 @@ theorem exists_rank_mm_lt_rpow {τ : ℝ} (hτ : 9 / 4 < τ) :
   have hL : ∀ j, 1 ≤ roundLength c j := one_le_roundLength c
   have hr'V : (r' : ℝ) < (V : ℝ) ^ τ := by
     have hLk : ((2 * roundLength c k - 1 : ℕ) : ℝ) ≤ 2 * ((c : ℝ) + 2) / 3 * rho c ^ k := by
-      have h1 : ((2 * roundLength c k - 1 : ℕ) : ℝ) ≤ 2 * (roundLength c k : ℝ) := by
-        exact_mod_cast Nat.sub_le _ _
-      have h2 := roundLength_le hc k
-      have h3 : (0 : ℝ) ≤ ((c : ℝ) - 1) / 3 := div_nonneg (one_lt_sub_one hc).le (by norm_num)
-      nlinarith
+      cast_linarith [Nat.sub_le (2 * roundLength c k) 1, roundLength_le hc k]
     have hVR : (V : ℝ) ^ τ = (w : ℝ) ^ (2 * τ) * ((Λ : ℝ) ^ τ) ^ k := by
       rw [hV]
       push_cast

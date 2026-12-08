@@ -345,9 +345,8 @@ private theorem exists_pos_lt_dualMass [Nontrivial E] (ε : ℝ) :
   -- The multiples `k • w₀`, `k < N`, each have weight at least `1 / 2` at width `1 / δ`.
   let N : ℕ := ⌊2 * ε⌋₊ + 3
   have hN : 2 * ε + 2 < N := by
-    have := Nat.lt_floor_add_one (2 * ε)
-    push_cast [N]
-    linarith
+    dsimp only [N]
+    cast_linarith [Nat.lt_floor_add_one (2 * ε)]
   let δ := 1 / (3 * N * ‖(w₀ : E)‖)
   have hδ : 0 < δ := by positivity
   have hδN : δ * (3 * N * ‖(w₀ : E)‖) = 1 := one_div_mul_cancel (by positivity)
