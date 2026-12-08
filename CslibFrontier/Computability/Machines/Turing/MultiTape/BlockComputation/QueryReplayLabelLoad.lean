@@ -12,7 +12,6 @@ public import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeChecked
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 
 /-!
 # Native loading from a checked block label

@@ -247,7 +247,8 @@ theorem aliveRun_of_simulate_error_some {x r : List Bool} {h : History} {m : Lis
     ∃ cfg rem, aliveRun (fun _ _ => true) id MUnit x r h = ⟨cfg, rem, false⟩ ∧
       (cfg.channels ()).1 = m := by
   have hrun := aliveRun_spec MUnit x r h
-  rw [hsim] at hrun; cases hr : aliveRun (fun _ _ => true) id MUnit x r h; simp_all
+  rcases hst : aliveRun (fun _ _ => true) id MUnit x r h with ⟨cfg, rem, live⟩
+  simp_all
 
 /-- **The live replay decides acceptance**: `accepts` holds exactly when the program of the coins
 accepts after the history. -/

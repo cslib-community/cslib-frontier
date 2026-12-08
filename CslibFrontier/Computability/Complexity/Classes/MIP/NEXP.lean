@@ -346,20 +346,14 @@ theorem foldl_aliveStep_sound (t : ℕ) (D : Fin p → DetProver) (l : List Bool
     exact ⟨s, hvalid, by simp [Probability.PMF.monad_pure_eq_pure]⟩
   | cons b l ih =>
     simp only [List.foldl_cons] at hlive ⊢
-    have hstep_live : (aliveStep M t ⟨cfg, th, true⟩ b).live = true := by
-      rcases hst : aliveStep M t ⟨cfg, th, true⟩ b with ⟨cfg₁, th₁, _ | _⟩
-      · rw [hst, foldl_aliveStep_false] at hlive
-        cases hlive
-      · rfl
-    obtain ⟨s₁, hvalid₁, hrun₁⟩ := aliveStep_sound M t D cfg th s b hvalid hstep_live
-    have hst_eq : aliveStep M t ⟨cfg, th, true⟩ b =
-        ⟨(aliveStep M t ⟨cfg, th, true⟩ b).config, (aliveStep M t ⟨cfg, th, true⟩ b).rest, true⟩ :=
-      by cases h : aliveStep M t ⟨cfg, th, true⟩ b; simp_all
-    rw [hst_eq] at hlive ⊢
-    obtain ⟨s₂, hvalid₂, hrun₂⟩ := ih (aliveStep M t ⟨cfg, th, true⟩ b).config
-      (aliveStep M t ⟨cfg, th, true⟩ b).rest s₁ hvalid₁ hlive
-    refine ⟨s₂, hvalid₂, ?_⟩
-    simp only [List.foldlM_cons, interp_norm, pmf_norm, hrun₁, hrun₂]
+    rcases hst : aliveStep M t ⟨cfg, th, true⟩ b with ⟨cfg₁, th₁, _ | _⟩
+    · rw [hst, foldl_aliveStep_false] at hlive
+      cases hlive
+    · obtain ⟨s₁, hvalid₁, hrun₁⟩ := aliveStep_sound M t D cfg th s b hvalid (by simp [hst])
+      rw [hst] at hvalid₁ hrun₁ hlive
+      obtain ⟨s₂, hvalid₂, hrun₂⟩ := ih cfg₁ th₁ s₁ hvalid₁ hlive
+      refine ⟨s₂, hvalid₂, ?_⟩
+      simp only [List.foldlM_cons, interp_norm, pmf_norm, hrun₁, hrun₂]
 
 /-- **Soundness of `accepts`**: if `r.length = t`, `accepts M x r th = true`, and every prover's
 projection of `th` is valid for `D i` from `s i`, then `coinProgram M t x r` accepts with
