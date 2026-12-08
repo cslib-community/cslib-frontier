@@ -311,11 +311,9 @@ theorem isOraclePPT_rangeBoundedAdversaryWord
         pure (encSilentOption encBits none))
     (prepare := id) (resources := fun p w => replyBound p.1 (p.2.length + w.length) + 1)
     ComputableInPolyTime.id' (by realize_ppt) (by realize_ppt) fun p req reply hreply => by
-      split_ifs at hreply
-      · obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-        exact List.length_take_le _ _
-      · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hreply
-        have hlen0 : (encSilentOption encBits none).length ≤ 1 := by simp [encSilentOption]
+      supp_cases hreply
+      · exact List.length_take_le _ _
+      · have hlen0 : (encSilentOption encBits none).length ≤ 1 := by simp [encSilentOption]
         exact hlen0.trans (Nat.le_add_left _ _)).congr
     fun _ _ _ _ => by
       simp only [rangeBoundedAdversaryWord, ProbOracleComp.simulate,

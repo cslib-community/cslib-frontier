@@ -455,12 +455,9 @@ private theorem challenger_twoQueryInv_step (P : Protocol) (n : ℕ) (idl : Idea
     rcases q with ⟨op, req⟩
     cases op with
     | registerHonest | registerCorrupt | deliverTTP =>
-      simp only [challenger_registerHonest, challenger_registerCorrupt, challenger_deliverTTP] at hm
-      split_ifs at hm
-      · supp_cases hm
-        exact h.2.2 (by omega)
-      · supp_cases hm
-        exact h.2.2 (by omega)
+      supp_cases hm [challenger_registerHonest, challenger_registerCorrupt, challenger_deliverTTP,
+        apply_ite ProbComp.eval]
+      all_goals exact h.2.2 (by omega)
     | init role =>
       supp_cases hm [challenger_init, Challenger.findHonest, h2.1, List.find?_nil]
       exact h.2.2 (by omega)

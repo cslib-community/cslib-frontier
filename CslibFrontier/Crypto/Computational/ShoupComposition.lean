@@ -1458,8 +1458,7 @@ theorem succProbability_targetCollisionGame_shoupCompose_le
     · rw [shoupSlotTrial_eq_map adversary hraw h_len]
     · have hWi : (μ.map (shoupSlotWin baseKeyLen outLen s t h n r)) true = 0 :=
         (PMF.apply_eq_zero_iff _ _).mpr fun hm => by
-          obtain ⟨_, -, h⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
-          simp only [shoupSlotWin, hraw, ↓reduceIte, Bool.false_eq_true] at h
+          supp_cases hm [shoupSlotWin, hraw]
       rw [hWi]; exact zero_le
   have : Nonempty (Fin D) := ⟨⟨0, dyadicSize_pos (t n)⟩⟩
   have hpos : (D : ℝ≥0) ≠ 0 := by exact_mod_cast (dyadicSize_pos (t n)).ne'
