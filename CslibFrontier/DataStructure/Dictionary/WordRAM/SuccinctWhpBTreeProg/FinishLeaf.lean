@@ -112,7 +112,7 @@ theorem finishLeafInsertGenProg_spec {isR : Bool}
       s'.mem a = s.mem a) := by
   have hth := henv.2.2.2.1
   have hw := henv.2.1
-  obtain ⟨ht3, hmeta_cap, hkey_lt, _⟩ := (btree_slice_param_bounds hth).1
+  obtain ⟨ht3, hmeta_cap, _, _⟩ := (btree_slice_param_bounds hth).1
   obtain ⟨hleaf_lt, _, hm_lt, hkw_cnt, hk_lt, _, hlanes⟩ := validSubtree_root_bounds hth hhi hv_leaf
   dsimp only [BTreeTree.rootIdx] at hleaf_lt hm_lt hkw_cnt hk_lt hlanes
   obtain ⟨hnd_st, hnd_res, hnd_mc, hnd_vp⟩ :=
@@ -124,9 +124,7 @@ theorem finishLeafInsertGenProg_spec {isR : Bool}
   set r := swarRank (fpBitsWhp n_max) (2 * tMinWhp n_max) cnt q (sl.nodes leafIdx).keysWord
     with ← hrank
   have hcnt_lt : cnt < 2 * tMinWhp n_max - 1 := by dsimp only [cnt]; omega
-  have hr_le : r ≤ cnt :=
-    swarRank_le_cnt (by omega) hkey_lt (hqhi.trans_lt hhi) (hcnt_eq_L ▸ hkw_cnt)
-      (hcnt_eq_L ▸ hlanes)
+  have hr_le : r ≤ cnt := swarRank_le_cnt _ _ _ _ _
   have hcount : (sl.nodes leafIdx).metaWord / 2 = cnt := rfl
   have hread := bind_of_readOnly hnd_st hnd_res hnd_vp Unit
   simp only [finishLeafInsertGenProg, (hread _).1, (hread _).2.2.1,
@@ -195,7 +193,6 @@ theorem realizes_finishLeafInsertGen :
       | exact hsIdx
   all_goals
     have ht8 := eight_le_tMinWhp hth
-    have hkey_lt := (btree_slice_param_bounds hth).1.2.2.1
     obtain ⟨hleaf_lt, _, _, hkw_cnt, _, _, hlanes⟩ := validSubtree_root_bounds hth hhi hv_leaf
     dsimp only [BTreeTree.rootIdx] at hleaf_lt hkw_cnt hlanes
     obtain ⟨hnd_st, hnd_res, _, _⟩ := readBTreeNodeGenProg_spec hth henv.2.1 hsIdx hleaf_lt hrep
@@ -204,8 +201,8 @@ theorem realizes_finishLeafInsertGen :
     have hcnt_eq_L : metaCount (sl.nodes leafIdx).metaWord = cntL := by
       rw [hv_leaf.2.1, metaCount_mkNodeMeta]
     have hcnt_div : (sl.nodes leafIdx).metaWord / 2 = cntL := hcnt_eq_L
-    have hr_le := swarRank_le_cnt (by omega) hkey_lt (hqhi.trans_lt hhi)
-      (hcnt_eq_L ▸ hkw_cnt) (hcnt_eq_L ▸ hlanes)
+    have hr_le := swarRank_le_cnt (fpBitsWhp n_max) (2 * tMinWhp n_max) cntL q
+      (sl.nodes leafIdx).keysWord
     have hmul_kl : 2 * tMinWhp n_max * 2 ≤ 2 * tMinWhp n_max * keyLaneBitsWhp n_max :=
       Nat.mul_le_mul_left _ (Nat.le_add_left 2 _)
     have hkw_lt : 2 * tMinWhp n_max * keyLaneBitsWhp n_max < w := henv.keysWordBits_lt_w
@@ -217,9 +214,10 @@ theorem realizes_finishLeafInsertGen :
     · simp only [wp_large_powFp hth]; exact hqhi.trans_lt hhi
     · simp only [wp_large_wKey hth, ← hcnt_eq_L]; exact hkw_cnt
     · simp only [wp_large_wKey hth, wp_large_powFp hth, ← hcnt_eq_L]; exact hlanes
-  · exact (Nat.le_mul_of_pos_left _ (by omega)).trans_lt hkw_lt
-  · exact ((Nat.mul_le_mul_right _ (hr_le.trans (by omega))).trans_lt hkw_lt).trans
-      Nat.lt_two_pow_self
+  · exact fun _ =>
+      ⟨(Nat.le_mul_of_pos_left _ (by omega)).trans_lt hkw_lt,
+        ((Nat.mul_le_mul_right _ (hr_le.trans (by omega))).trans_lt hkw_lt).trans
+          Nat.lt_two_pow_self⟩
   · have hrc := checkLeafHit_eq_one_imp_lt _ _ hc
     refine ⟨cntL, by unfold valLaneBitsWhp; positivity, hrc,
       (Nat.mul_le_mul_right _ (by omega)).trans_lt hvw_lt, hval, hv_leaf.2.2.2.2.1⟩

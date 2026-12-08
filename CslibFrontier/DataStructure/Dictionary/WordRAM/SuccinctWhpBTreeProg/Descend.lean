@@ -120,7 +120,7 @@ private theorem realizesBounded_descendStepLayout :
     | (rw [swarRankScalarProg_eq_pure, StateTransitionSpec.clientResult_pure]
        have hrank_le : swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes cur).metaWord) q
            (sl.nodes cur).keysWord ≤ metaCount (sl.nodes cur).metaWord :=
-         swarRank_le_cnt (by omega) hk_cap (hqhi.trans_lt hhi) hkw_cnt hlanes
+         swarRank_le_cnt _ _ _ _ _
        have hprod : swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes cur).metaWord) q
            (sl.nodes cur).keysWord * r.wValLane < r.w := by
          have hle : swarRank r.fpBits (2 * r.tMin) (metaCount (sl.nodes cur).metaWord) q

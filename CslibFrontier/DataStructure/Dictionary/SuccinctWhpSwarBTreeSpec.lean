@@ -24,8 +24,6 @@ for the top-down split-only SWAR B+-tree defined in
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.swarRank_le_cnt`:
-  upper bound `swarRank ≤ cnt` under valid key-lane bounds.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.btreeLookup_eq_of_subtree`:
   exact lookup agreement `btreeLookup ... sl q = mapFn q`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.btreeDelete_subtree_spec`,
@@ -57,15 +55,6 @@ private theorem lanes_le {f : ℕ → ℕ} {cnt : ℕ} (hmono : ∀ i j, i < j �
     ∀ i j, i ≤ j → j < cnt → f i ≤ f j :=
   fun i j hij hj => hij.eq_or_lt.elim (· ▸ le_rfl) fun h => (hmono i j h hj).le
 
-/-- `swarRank` never exceeds the active lane count `cnt`. -/
-theorem swarRank_le_cnt {fpBits capLanes cnt q keysWord : ℕ}
-    (hcnt : cnt < capLanes) (hcap : capLanes < 2 ^ (fpBits + 2))
-    (hq : q < 2 ^ fpBits) (hkw : keysWord < 2 ^ (cnt * (fpBits + 2)))
-    (hlanes : ∀ j < cnt, laneGet (fpBits + 2) keysWord j < 2 ^ fpBits) :
-    swarRank fpBits capLanes cnt q keysWord ≤ cnt := by
-  rw [swarRank_eq_count_lt hcnt hcap hq hkw hlanes]
-  exact (card_filter_le _ _).trans_eq (card_range cnt)
-
 /-- Partition property of `swarRank` on a strictly increasing lane array:
 `r ≤ cnt`, lanes `< r` are `< q`, and lanes `r .. cnt - 1` are `≥ q`. -/
 theorem swarRank_sorted_spec {fpBits capLanes cnt q keysWord : ℕ}
@@ -78,7 +67,7 @@ theorem swarRank_sorted_spec {fpBits capLanes cnt q keysWord : ℕ}
     r ≤ cnt ∧
       (∀ j < r, laneGet (fpBits + 2) keysWord j < q) ∧
       (∀ j, r ≤ j → j < cnt → q ≤ laneGet (fpBits + 2) keysWord j) := by
-  refine ⟨swarRank_le_cnt hcnt hcap hq hkw hlanes, ?_⟩
+  refine ⟨swarRank_le_cnt fpBits capLanes cnt q keysWord, ?_⟩
   rw [swarRank_eq_count_lt hcnt hcap hq hkw hlanes]
   refine ⟨fun j hj => ?_, fun j hrj hjc => ?_⟩
   · by_contra hnq

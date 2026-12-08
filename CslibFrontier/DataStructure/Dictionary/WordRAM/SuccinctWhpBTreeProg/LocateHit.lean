@@ -358,20 +358,16 @@ theorem framedTriple_btreeLocateHitLayout {r : BTreeSliceRef} {B : BTreePoolBoun
 
 private theorem locateHit_swarRank_mul_lt {r : BTreeSliceRef} {B : BTreePoolBounds}
     {w q : ℕ} {nd : BTreeNode} (hval : r.Valid B w) (hw : w = r.w)
-    (hcnt_le : metaCount nd.metaWord ≤ 2 * r.tMin - 1) (hq : q < 2 ^ r.fpBits)
-    (hkw : nd.keysWord < 2 ^ (metaCount nd.metaWord * (r.fpBits + 2)))
-    (hlanes : ∀ j < metaCount nd.metaWord, laneGet (r.fpBits + 2) nd.keysWord j < 2 ^ r.fpBits) :
-    Fits w (swarRank r.fpBits (2 * r.tMin) (metaCount nd.metaWord) q nd.keysWord *
-      (r.fpBits + 2)) := by
+    (hcnt_le : metaCount nd.metaWord ≤ 2 * r.tMin - 1)
+    (hrc : swarRank r.fpBits (2 * r.tMin) (nd.metaWord / 2) q nd.keysWord < nd.metaWord / 2) :
+    Fits w (swarRank r.fpBits (2 * r.tMin) (nd.metaWord / 2) q nd.keysWord * (r.fpBits + 2)) := by
   subst hw
-  have h2t_lt : metaCount nd.metaWord < 2 * r.tMin := by
-    have := hval.htMin
+  have hk_lt : nd.metaWord / 2 ≤ 2 * r.tMin := by
+    change metaCount nd.metaWord ≤ 2 * r.tMin
     omega
-  have hr_le := swarRank_le_cnt h2t_lt hval.hkeyCap hq hkw hlanes
-  have hk_lt : metaCount nd.metaWord ≤ 2 * r.tMin := by omega
-  have hprod : swarRank r.fpBits (2 * r.tMin) (metaCount nd.metaWord) q nd.keysWord *
-      (r.fpBits + 2) < r.w :=
-    (Nat.mul_le_mul_right (r.fpBits + 2) (hr_le.trans hk_lt)).trans_lt
+  have hprod : swarRank r.fpBits (2 * r.tMin) (nd.metaWord / 2) q nd.keysWord * (r.fpBits + 2) <
+      r.w :=
+    (Nat.mul_le_mul_right (r.fpBits + 2) (hrc.le.trans hk_lt)).trans_lt
       (by nlinarith [hval.h4key, hval.htMin] : 2 * r.tMin * (r.fpBits + 2) < r.w)
   exact hprod.trans Nat.lt_two_pow_self
 
@@ -424,10 +420,10 @@ theorem realizesBounded_btreeLocateHitLayout :
     | exact hq
     | exact hkw_cnt
     | exact hlanes
-    | exact (by nlinarith [hval.h4key, hval.htMin] : r.fpBits + 2 < r.w)
-    | (rw [swarRankScalarProg_eq_pure,
-        StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
-       exact locateHit_swarRank_mul_lt hval rfl hcnt_le hq hkw_cnt hlanes)
+    | intro hc
+      rw [swarRankScalarProg_eq_pure,
+        StateTransitionSpec.clientResult_pure (D := Memory.spec 0)] at hc ⊢
+      exact ⟨by nlinarith [hval.h4key, hval.htMin], locateHit_swarRank_mul_lt hval rfl hcnt_le hc⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
