@@ -10,6 +10,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Planarized
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Extract
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Bouquet
+public import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Word
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.Workspace
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.PolyTime
