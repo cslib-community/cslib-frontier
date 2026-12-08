@@ -182,6 +182,12 @@ class MergeTest(unittest.TestCase):
                 BASE, "Beta one.", 'Beta ``<a id="x"></a>` one.'),
             "escaped backtick": edit(
                 BASE, "Beta one.", r'Beta \`<a id="x"></a>` one.'),
+            "escaped double backtick unmatched": edit(
+                BASE, "Beta one.", r'Beta \``<a id="x"></a>`` one.'),
+            "escaped double backtick closes early": edit(
+                BASE, "Beta one.", r'Beta \``a` <a id="x"></a> `` one.'),
+            "escaped triple backtick unmatched": edit(
+                BASE, "Beta one.", r'Beta \```<a id="x"></a>``` one.'),
             "indented anchor": edit(
                 BASE, "Beta one.", '  <a id="x"></a>'),
         }
@@ -189,6 +195,36 @@ class MergeTest(unittest.TestCase):
             reason = "duplicate entries" if label == "duplicate entries" else "not on a line of its own"
             with self.subTest(label), self.assertRaisesRegex(rsc.Refusal, reason):
                 rsc.merge_sources(BASE, edit(BASE, "Alpha one.", "Alpha 1."), theirs)
+
+    def test_escaped_multi_backtick_commonmark_code_spans(self) -> None:
+        # Unquoted anchors under CommonMark §2.4 / §6.1 must be flagged.
+        for bad in (
+            r'Beta \``<a id="x"></a>`` one.',
+            r'Beta \``a` <a id="x"></a> `` one.',
+            r'Beta \```<a id="x"></a>``` one.',
+            r'Beta \`<a id="x"></a>` one.',
+        ):
+            with self.subTest(bad=bad):
+                self.assertTrue(rsc._has_unquoted_anchor(bad))
+
+        # Properly quoted anchors (including escaped openers with matching m-1 closers,
+        # even-backslash unescaped runs, and backslashes before closers) must be accepted.
+        for good in (
+            r'Beta \``<a id="x"></a>` one.',
+            r'Beta \\``<a id="x"></a>`` one.',
+            r'Beta `<a id="x"></a>\` one.',
+            r'Beta ``<a id="x"></a>\`` one.',
+            r'Beta \```<a id="x"></a>`` one.',
+        ):
+            with self.subTest(good=good):
+                self.assertFalse(rsc._has_unquoted_anchor(good))
+                doc = edit(BASE, "Beta one.", good)
+                ours = edit(doc, "Alpha one.", "Alpha one, revised.")
+                theirs = edit(doc, "Beta two.", "Beta two, revised.")
+                self.assertEqual(
+                    self.merged(doc, ours, theirs),
+                    edit(ours, "Beta two.", "Beta two, revised."),
+                )
 
     def test_backticked_and_fenced_anchors_in_prose_merge_cleanly(self) -> None:
         base = page(

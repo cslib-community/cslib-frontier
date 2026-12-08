@@ -174,8 +174,9 @@ class RunnerDiskTests(unittest.TestCase):
         )
 
     def test_main_reads_sys_argv_and_rejects_invalid_modes(self) -> None:
-        env = {"RUNNER_TEMP": str(self.runner_temp)}
-        with mock.patch.dict(os.environ, env, clear=False):
+        # Invalid CLI arguments raise ValueError even when RUNNER_TEMP is unset.
+        clean_env = {k: v for k, v in os.environ.items() if k != "RUNNER_TEMP"}
+        with mock.patch.dict(os.environ, clean_env, clear=True):
             with mock.patch.object(sys, "argv", ["runner_disk.py", "bogus"]):
                 with self.assertRaisesRegex(ValueError, "Unknown measurement mode: bogus"):
                     runner_disk.main()

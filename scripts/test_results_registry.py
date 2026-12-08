@@ -836,6 +836,79 @@ register_result "mod-imports" where
             },
         )
 
+    def test_raw_strings_char_literals_primes_and_indented_commands(self):
+        entries_dir = self.root / "CslibFrontierResults/Entries"
+        entries_dir.mkdir(parents=True)
+        reg_file = entries_dir / "RawAndChar.lean"
+        reg_file.write_text(
+            '''import CslibFrontierResults.Registry
+import CslibFrontier.Example
+
+def dummy := r#"a " b
+register_result "fake-raw" where
+  title := "Fake"
+"#
+
+def q : Char := '"'
+
+register_result "real-raw-scope" where
+  title := "Real with raw scope"
+  topic := "counting classes"
+  sources := [{ paper := Example2026, theorem := r#"Theorem "1""#, locator := r#"p. 3"# }]
+  theorems := [Cslib.example]
+  scope := r#"has a single " quote inside"#
+
+def x'sources := 0
+
+namespace Nested
+  register_result "indented-entry" where
+    title := "Indented inside namespace"
+    topic := "counting classes"
+    sources := [{ paper := Example2026, theorem := "Theorem 2", locator := "p. 4" }]
+    theorems := [Cslib.example]
+    scope := "Inside namespace."
+end Nested
+''',
+            encoding="utf-8",
+        )
+        locations = registry.resolve_registry_locations(self.root)
+        self.assertNotIn("fake-raw", locations)
+        self.assertEqual(
+            locations["real-raw-scope"], ("CslibFrontierResults/Entries/RawAndChar.lean", 11)
+        )
+        self.assertEqual(
+            locations["indented-entry"], ("CslibFrontierResults/Entries/RawAndChar.lean", 21)
+        )
+
+        entries = registry.collect_from_source(self.root)
+        self.assertEqual([e["id"] for e in entries], ["real-raw-scope", "indented-entry"])
+        self.assertEqual(entries[0]["scope"], 'has a single " quote inside')
+        self.assertEqual(entries[0]["sources"][0]["source_theorem"], 'Theorem "1"')
+        self.assertEqual(entries[0]["sources"][0]["locator"], "p. 3")
+        self.assertTrue(entries[0]["locators_verified"])
+        self.assertTrue(entries[1]["locators_verified"])
+
+        # An indented reviewed entry with an unverified locator must still be rejected.
+        reg_file.write_text(
+            """import CslibFrontierResults.Registry
+import CslibFrontier.Example
+
+namespace Nested
+  register_result "indented-unverified" where
+    title := "Indented unverified"
+    topic := "counting classes"
+    sources := [{ paper := Example2026, theorem := unverified, locator := unverified }]
+    theorems := [Cslib.example]
+    review := .agentReviewed
+    reviewNote := "Non-author agent reviewer-jetski on PR #10."
+    scope := "Must fail closed even when indented."
+end Nested
+""",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "indented-unverified"):
+            registry.collect_from_source(self.root)
+
 
 if __name__ == "__main__":
     unittest.main()

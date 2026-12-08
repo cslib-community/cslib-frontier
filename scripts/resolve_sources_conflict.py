@@ -213,28 +213,37 @@ def combine_keys(ours: list[str], theirs: list[str]) -> list[str]:
 
 
 def _strip_code_spans(line: str) -> str:
-    """Replace CommonMark inline code spans (matching backtick runs) with NUL separators."""
+    """Replace CommonMark inline code spans (matching backtick runs) with NUL separators.
+
+    Follows CommonMark §2.4 and §6.1 in O(n) time: a backslash before a run of `m` backticks
+    escapes only the first backtick (leaving an opener of length `m - 1` when `m >= 2`), whereas
+    inside an open code span backslashes do not escape closers, so closing runs always match by
+    their full length `m`.
+    """
     if "`" not in line:
         return line
     runs = list(re.finditer(r"`+", line))
-    following: list[int | None] = [None] * len(runs)
+    close_for: list[int | None] = [None] * len(runs)
+    open_start: list[int] = [0] * len(runs)
     latest: dict[int, int] = {}
     for k in range(len(runs) - 1, -1, -1):
-        length = runs[k].end() - runs[k].start()
-        following[k] = latest.get(length)
-        latest[length] = k
+        run = runs[k]
+        start, end = run.start(), run.end()
+        full_len = end - start
+        escaped = sources_format._escaped(line, start)
+        open_len = full_len - 1 if escaped else full_len
+        if open_len > 0:
+            close_for[k] = latest.get(open_len)
+            open_start[k] = start + 1 if escaped else start
+        latest[full_len] = k
     parts: list[str] = []
     pos, k = 0, 0
     while k < len(runs):
-        run = runs[k]
-        if run.end() - run.start() == 1 and sources_format._escaped(line, run.start()):
-            k += 1
-            continue
-        close = following[k]
+        close = close_for[k]
         if close is None:
             k += 1
             continue
-        parts.append(line[pos:run.start()])
+        parts.append(line[pos:open_start[k]])
         pos = runs[close].end()
         k = close + 1
     parts.append(line[pos:])
