@@ -142,10 +142,6 @@ theorem computableInPolyTime_kilianTablePassesFrac {V : PCPVerifier α} {enc : �
       (encKilianExtractedTable enc) encBool := by
   have _ := PCPVerifier.isPolyTime_enumCoins hV hcoins
   have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
-  have _ := hV.queries
-  have _ := hV.verdict
-  have _ : ComputableInPolyTime (fun l : List Bool => l) (encList encBool) encBits :=
-    ComputableInPolyTime.listToBits
   realize_ppt [kilianTablePassesFrac, kilianPosition]
 
 /-! ### Amplified strict-PPT knowledge extractor -/
@@ -214,12 +210,6 @@ theorem isPPT_kilianAmplifiedExtractor {H : List Bool → List Bool → List Boo
     IsPPT (encSilentOption (encKilianExtractedTable enc))
       (fun n _ => kilianAmplifiedExtractor H V P T R num den n) := by
   have _ := (isPPT_kilianTableExtractor hH hlen hV hcoins hP hT).on
-  have _ : ComputableInPolyTime
-      (fun cands : List (KilianExtractedTable α) =>
-        cands.find? (kilianTablePassesFrac V num den))
-      (encList (encKilianExtractedTable enc)) (encSilentOption (encKilianExtractedTable enc)) :=
-    ComputableInPolyTime.findWithInput .id'
-      ((computableInPolyTime_kilianTablePassesFrac hV hcoins num den).comp (by realize_ppt))
   realize_ppt [kilianAmplifiedExtractor]
 
 /-- **Exact failure amplification identity**: running `R n` independent extractor trials shrinks

@@ -353,9 +353,7 @@ private theorem isOraclePPTOn_certifyPlanted (S : IndexedSignatureScheme) {depth
     (step := fun (a : CertLoopIn) state =>
       certifyStepPlanted S a.keys a.target a.sigCap a.leaf state)
     (by realize_ppt) (by realize_ppt)
-    (by
-      have _ : ComputableInPolyTime Bool.toNat encBool encUnary := .of_finite _
-      realize_ppt [certifyStepPlanted])
+    (by realize_ppt [certifyStepPlanted])
     (fun a i state => PlantedLoopInv (encCertLoopIn a).length (encCertLoopIn a).length a i state)
     (fun a => ⟨rfl, Nat.zero_le _, rfl, List.forall_mem_nil _,
       fun e he => by
@@ -414,7 +412,6 @@ private theorem isOraclePPTOn_plantedTreeHandler (S : IndexedSignatureScheme)
         ⟨p.1.1.keys, p.1.1.ctx.target, sigCap p.1.1.ctx.input.parameter,
           p.1.1.ctx.input.parameter, p.2, ⟨p.1.2.2.inner.visited, p.1.2.2.inner.edges⟩⟩)
       (by realize_ppt)
-  have _ : ComputableInPolyTime Bool.toNat encBool encUnary := .of_finite _
   realize_ppt [plantedTreeHandler]
 
 private def plantedStateGrowth (depth sigCap : ℕ → ℕ) (c : ForgerCaller)
@@ -541,9 +538,6 @@ theorem isOraclePPT_indexedForger (S : IndexedSignatureScheme) {depth slotBound 
     hrun.preprocess
       (prepare := fun p : ((ℕ × List Bool) × ℕ) × List (List Bool × List Bool) =>
         ⟨⟨⟨p.1.1.1, p.1.1.2⟩, p.1.2⟩, p.2⟩) (by realize_ppt)
-  have _ : ComputableInPolyTime Bool.toNat encBool encUnary := .of_finite _
-  have _ := isPPTOn_sampleDyadicIndex (by realize_ppt : ComputableInPolyTime
-    (fun p : ℕ × List Bool => slotBound p.1) (encProd encUnary encBits) encUnary)
   realize_ppt [indexedForger, indexedForgerAt, extractForgery]
 
 end TreeSignature

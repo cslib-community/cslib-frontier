@@ -364,7 +364,6 @@ private theorem computableInPolyTime_kilianRunsToOpenings {H : List Bool → Lis
       (fun a => kilianRunsToOpenings H V (k a) (x a) (root a) (runs a))
       encIn (encList encMerkleIndexedOpening) := by
   have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
-  have _ := ComputableInPolyTime.unary_clog_const 2
   have _ : ComputableInPolyTime
       (fun p : γ × KilianChallengeRun =>
         kilianVerify H V (k p.1) (x p.1) (root p.1) p.2.challenges p.2.response)
@@ -435,7 +434,6 @@ private theorem isPPTOn_kilianPlantedRun {V : PCPVerifier α} {enc : α ↪ List
     IsPPTOn (encKilianStage2 enc) encKilianChallengeRun
       (fun q => kilianPlantedRun V P q.1.1.1.1 q.1.1.2 q.1.2 q.2) := by
   have _ := isPPTOn_kilianChallenges hV
-  have _ := hP.answer
   have _ : ComputableInPolyTime
       (fun p : KilianStage2 α × List (List Bool) => p.2.set p.1.2 p.1.1.2)
       (encProd (encKilianStage2 enc) (encList encBits)) (encList encBits) :=
@@ -462,14 +460,6 @@ private theorem isPPTOn_kilianCollectRuns {V : PCPVerifier α} {enc : α ↪ Lis
     IsPPTOn.mapMWith (element := encUnary) (program := fun (p : KilianStage1 α) (i : ℕ) =>
       OracleComp.replicate (T p.1.1.1) (kilianPlantedRun V P p.1.1.1 p.1.2 p.2 i))
       hrep (by realize_ppt)
-  have _ : IsPPTOn (encKilianStage0 enc) (encList (encList (encList encKilianChallengeRun)))
-      (fun a => (BitString.enumList (V.coins a.2.stmt)).mapM fun ρ₀ =>
-        (List.range a.1.1).mapM fun i =>
-          OracleComp.replicate (T a.1.1) (kilianPlantedRun V P a.1.1 a.2 ρ₀ i)) :=
-    IsPPTOn.mapMWith (element := encBits) (program := fun (a : KilianStage0 α) (ρ₀ : List Bool) =>
-      (List.range a.1.1).mapM fun i =>
-        OracleComp.replicate (T a.1.1) (kilianPlantedRun V P a.1.1 a.2 ρ₀ i))
-      hinner (by realize_ppt)
   realize_ppt [kilianCollectRuns]
 
 private theorem isPPT_kilianCollectPost {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
@@ -493,7 +483,6 @@ private theorem isPPT_kilianCollectPost {V : PCPVerifier α} {enc : α ↪ List 
       let cm ← P.commit n k
       let runs ← kilianCollectRuns V P T n cm
       return post k cm.stmt cm.root runs) := by
-  have _ := hP.commit.on
   have _ := isPPTOn_kilianCollectRuns hV hcoins hP hT
   have _ : ComputableInPolyTime
       (fun q : KilianStage0 α × List KilianChallengeRun => post q.1.1.2 q.1.2.stmt q.1.2.root q.2)

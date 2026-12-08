@@ -451,7 +451,6 @@ theorem isPPTOn_sampleKeyInputsSerialized
     (hw : ComputableInPolyTime w input encUnary) :
     IsPPTOn input encSerializedKeyInputs
       (fun a => sampleKeyInputsSerialized (n a) (m a) (w a)) := by
-  have _ := hw.sampleBinaryNat
   realize_ppt [sampleKeyInputsSerialized]
 
 /-- Compute one coordinate of the binary syndrome `eᵀ A` modulo `2 ^ w` in polynomial time. -/
@@ -462,7 +461,6 @@ theorem computableInPolyTime_syndromeEntry {inputs : α → SerializedKeyInputs}
     (hinputs : ComputableInPolyTime inputs input encSerializedKeyInputs)
     (hj : ComputableInPolyTime j input encUnary) :
     ComputableInPolyTime (fun a => syndromeEntry (m a) (w a) (inputs a) (j a)) input encNat := by
-  have _ := ComputableInPolyTime.binary_sum
   realize_ppt [syndromeEntry]
 
 /-- Construct the serialized dual-Regev public-key word `[u; A]` in polynomial time. -/
@@ -503,8 +501,6 @@ theorem isPPTOn_sampleEncCoinsSerialized
     (hη : ComputableInPolyTime η input encUnary) :
     IsPPTOn input encSerializedEncCoins
       (fun a => sampleEncCoinsSerialized (n a) (m a) (w a) (η a)) := by
-  have _ := hw.sampleBinaryNat
-  have _ := isPPTOn_sampleCenteredBinomial
   realize_ppt [sampleEncCoinsSerialized]
 
 /-- Compute one coordinate of the serialized dual-Regev ciphertext in polynomial time. -/
@@ -520,11 +516,7 @@ theorem computableInPolyTime_encryptEntry
     ComputableInPolyTime
       (fun a => encryptEntry (n a) (w a) (publicWord a) (message a) (coins a) (idx a))
       input encNat := by
-  have _ := ComputableInPolyTime.binary_sum
   have _ := ComputableInPolyTime.intBin_natCast
-  have _ := ComputableInPolyTime.intBin_natCast_unary
-  have _ := ComputableInPolyTime.intBin_emodNat
-  have _ : ComputableInPolyTime Bool.toNat encBool encUnary := .of_finite _
   unfold encryptEntry
   simp only [show ∀ k : ℕ, (2 : ℤ) ^ k = ((2 ^ k : ℕ) : ℤ) from fun k => by norm_cast]
   realize_ppt
@@ -676,7 +668,6 @@ theorem computableInPolyTime_lweExtractChallenge {lweWord : α → List Bool} {m
     (hmessage : ComputableInPolyTime message input encBool) :
     ComputableInPolyTime (fun a => lweExtractChallenge (m a) (n a) (w a) (lweWord a) (message a))
       input encBits := by
-  have _ : ComputableInPolyTime Bool.toNat encBool encNat := .of_finite _
   realize_ppt [lweExtractChallenge]
 
 end DistinguisherPolyTime
@@ -687,8 +678,6 @@ theorem isPPT_lweDistinguisher {n m w : ℕ → ℕ} {adversary : Encryption.Adv
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
     (hadversary : adversary.IsPPT) : IsPPT encBool (lweDistinguisher n m w adversary) := by
-  have _ := hadversary.choose
-  have _ := hadversary.guess
   realize_ppt [lweDistinguisher]
 
 /-! ### Exact game identities and hybrid security proof -/

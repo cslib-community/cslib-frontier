@@ -299,7 +299,7 @@ def decrypt (sk ct : List Bool) : Bool :=
 def mulCiphertexts (pk ct₁ ct₂ : List Bool) : List Bool :=
   encNat (mulCiphertextsNat (ofBits (undelimit pk)) (ofBits ct₁) (ofBits ct₂))
 
-attribute [local fun_prop] computableInPolyTime_powMod ComputableInPolyTime.bitsToNat
+attribute [local fun_prop] computableInPolyTime_powMod
   isPPTOn_sampleModNat computableInPolyTime_unitOrOne
 
 /-- `ciphertext` is computable in polynomial time. -/
@@ -334,17 +334,12 @@ theorem isPPTOn_keyGen {gen : ℕ → ProbComp KeyDesc} (hgen : IsPPTOn encUnary
   have _ : ComputableInPolyTime (fun k : KeyDesc => k.p) encKeyDesc encNat := hk.fst'.fst'
   have _ : ComputableInPolyTime (fun k : KeyDesc => k.q) encKeyDesc encNat := hk.fst'.snd'
   have _ : ComputableInPolyTime (fun k : KeyDesc => k.z) encKeyDesc encNat := hk.snd'
-  have _ : ComputableInPolyTime (encProd encNat encNat) _ encBits :=
-    ComputableInPolyTime.id'.encoding_comp
   realize_ppt [keyGen, KeyDesc.modulus]
 
 /-- `encrypt` is uniformly strict PPT. -/
 @[program_certificate]
 theorem isPPTOn_encrypt :
     IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, pk, m⟩ => encrypt n pk m) := by
-  have _ : ComputableInPolyTime (fun x : ℕ => (encNat x).length) encNat encUnary :=
-    ComputableInPolyTime.encoding_length encNat
-  have _ : ComputableInPolyTime encNat encNat encBits := ComputableInPolyTime.id'.encoding_comp
   realize_ppt [encrypt]
 
 /-- `decrypt` is computable in polynomial time. -/
@@ -357,7 +352,6 @@ theorem computableInPolyTime_decrypt :
 theorem computableInPolyTime_mulCiphertexts :
     ComputableInPolyTime (fun ⟨pk, ct₁, ct₂⟩ => mulCiphertexts pk ct₁ ct₂)
       (encProd encBits (encProd encBits encBits)) encBits := by
-  have _ : ComputableInPolyTime encNat encNat encBits := ComputableInPolyTime.id'.encoding_comp
   realize_ppt [mulCiphertexts, mulCiphertextsNat]
 
 /-! ### Support-level correctness and XOR homomorphism -/
@@ -694,8 +688,6 @@ theorem isPPTOn_blumKeyGen {gen : ℕ → ProbComp ModulusDesc}
     ComputableInPolyTime.of_eq fun _ => rfl
   have _ : ComputableInPolyTime ModulusDesc.p encModulusDesc encNat := hd.fst'
   have _ : ComputableInPolyTime ModulusDesc.q encModulusDesc encNat := hd.snd'
-  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => encProd encNat encNat p)
-      (encProd encNat encNat) encBits := ComputableInPolyTime.id'.encoding_comp
   have _ := computableInPolyTime_blumPublicKey
   realize_ppt [blumKeyGen]
 
@@ -731,12 +723,8 @@ noncomputable def blumQRDistinguisher (adversary : Encryption.Adversary) (n : �
 theorem isPPTOn_blumQRDistinguisher {adversary : Encryption.Adversary} (hA : adversary.IsPPT) :
     IsPPTOn encQRInput encBool
       (fun input => blumQRDistinguisher adversary input.1 input.2) := by
-  have _ := hA.choose
-  have _ := hA.guess
   have _ := computableInPolyTime_blumPublicKey
-  have _ := isPPTOn_encrypt
   have _ := computableInPolyTime_mulCiphertexts
-  have _ : ComputableInPolyTime encNat encNat encBits := ComputableInPolyTime.id'.encoding_comp
   realize_ppt [blumQRDistinguisher]
 
 /-- **Quantitative IND-CPA bound for Blum-modulus Goldwasser–Micali.** When `gen n` draws Blum
@@ -1142,9 +1130,7 @@ def jacobiAttackAdversary : Encryption.Adversary where
 /-- `jacobiAttackAdversary` is a certified uniform strict-PPT `Encryption.Adversary`. -/
 theorem jacobiAttackAdversary_isPPT : jacobiAttackAdversary.IsPPT where
   choose := by realize_ppt [jacobiAttackAdversary]
-  guess := by
-    have _ := ComputableInPolyTime.binary_jacobiSym
-    realize_ppt [jacobiAttackAdversary]
+  guess := by realize_ppt [jacobiAttackAdversary]
 
 /-- **Necessity of `z ∈ QNR_N^{+1}`** ([KatzLindell2020], Section 15.4.4): if `z ∈ jacobiNegSet p q`
 (`J_N(z) = -1`), `jacobiAttackAdversary` distinguishes `encrypt` of `false` from `true` with exact

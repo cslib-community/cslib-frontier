@@ -242,7 +242,6 @@ noncomputable def reduceSearchToDecisionWord (κ n m q N width : ℕ)
 private theorem poly_decodeZModRows :
     ComputableInPolyTime (fun p : ℕ × List Bool => decodeZModRows p.fst p.snd)
       (encProd encUnary encBits) (encList (encList encNat)) := by
-  have _ := ComputableInPolyTime.intBin_emodNat
   realize_ppt [decodeZModRows]
 
 @[local fun_prop]

@@ -80,10 +80,9 @@ theorem isPPTOn_finish {α : Type} {input : α ↪ List Bool} {bound observation
     (hobservation : ComputableInPolyTime observationBits input encUnary)
     (hmiddle : ComputableInPolyTime middle input encWordExtractionOutput) :
     IsPPTOn input encBits (fun a => finish (bound a) (observationBits a) (middle a)) := by
-  have _ := isPPTOn_extractWordObservations hbound hobservation hmiddle.fst'
   realize_ppt [finish, extractedSeed, extractedDigest]
 
-attribute [program_certificate, local fun_prop] isPPTOn_finish
+attribute [program_certificate] isPPTOn_finish
 
 /-- Sample once and hash all three components, retaining every independent matrix seed. -/
 noncomputable def extract (count seedBits bound observationBits labelBits remainingBits : ℕ)
@@ -108,8 +107,6 @@ theorem isPPTOn_extract {α : Type} {input : α ↪ List Bool}
     (hremaining : ComputableInPolyTime remainingBits input encUnary) :
     IsPPTOn input encBits (fun a => extract (count a) (seedBits a) (bound a)
       (observationBits a) (labelBits a) (remainingBits a) (source a)) := by
-  have _ := @isPPTOn_extractWordSeeds
-  have _ := @isPPTOn_extractWordLabels
   realize_ppt [extract, extractedSeed, extractedDigest]
 
 attribute [program_certificate] isPPTOn_extract

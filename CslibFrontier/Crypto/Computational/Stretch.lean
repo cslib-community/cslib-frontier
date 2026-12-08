@@ -144,15 +144,6 @@ theorem isPPT_test {α : Type} {input : α ↪ List Bool}
     (hchallenge : ComputableInPolyTime challenge input encBits) :
     IsPPTOn input encBool
       (fun a => test (generator a) (seedBits a) (count a) (adversary a) (challenge a)) := by
-  have _ : ComputableInPolyTime (fun p : (α × ℕ) × List Bool =>
-      iterate (generator p.1.1) (seedBits p.1.1) (count p.1.1 - (p.1.2 + 1))
-        (challenge p.1.1 ++ p.2))
-      (encProd (encProd input encUnary) encBits) encBits :=
-    polyTime_iterate
-      (hgenerator.comp (g := fun p : ((α × ℕ) × List Bool) × List Bool => (p.1.1.1, p.2))
-        (by realize_ppt))
-      (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have _ := isPPTOn_sampleBoundedIndex hcount
   realize_ppt [test, reduction, hop]
 
 /-- Capping a sampled index only merges rejecting branches. -/

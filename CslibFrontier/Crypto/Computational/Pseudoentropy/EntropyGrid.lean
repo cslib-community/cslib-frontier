@@ -86,9 +86,6 @@ def remainingBits (n sourceBits bound index : ℕ) : ℕ :=
 /-- The soft-mask density numerator, four grid steps above the label guess. -/
 def numerator (bound index : ℕ) : ℕ := index % dyadicSize bound + 4
 
-attribute [local fun_prop]
-  ComputableInPolyTime.unary_dyadicSize ExtractionSchedule.isPolyTime_slack
-
 /-- The grid has polynomially many entries. -/
 theorem isPolyTime_size {α : Type} {input : α ↪ List Bool} {sourceBits bound : α → ℕ}
     (hsource : ComputableInPolyTime sourceBits input encUnary)
@@ -105,7 +102,6 @@ theorem isPolyTime_scale {α : Type} {input : α ↪ List Bool} {n sourceBits bo
   realize_ppt [scale]
 
 attribute [program_certificate] isPolyTime_size isPolyTime_scale
-attribute [local fun_prop] isPolyTime_scale
 
 /-- The observation digest length is uniformly efficient in the candidate index. -/
 theorem isPolyTime_observationBits {α : Type} {input : α ↪ List Bool}

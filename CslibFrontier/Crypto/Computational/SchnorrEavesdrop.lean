@@ -467,13 +467,7 @@ theorem isPPTOn_schnorrRealTranscript {γ : Type} {encIn : γ ↪ List Bool}
       (fun a => F.schnorrRealTranscript (n a) (d a) (α a) (m a)) := by
   have hα_val (a : γ) : ((α a : ZMod (F.order (d a)))).val = α a % F.order (d a) :=
     ZMod.val_natCast (F.order (d a)) (α a)
-  have _ := F.isPPTOn_sampleExp hn hd
-  have _ := F.computableInPolyTime_order
   have _ := F.computableInPolyTime_generator
-  have _ := F.computableInPolyTime_smul
-  have _ := ComputableInPolyTime.bitsToNat
-  have _ : ComputableInPolyTime Nat.bits encNat encBits :=
-    ComputableInPolyTime.of_eq fun _ => rfl
   unfold schnorrRealTranscript
   simp only [hα_val]
   realize_ppt
@@ -654,7 +648,6 @@ theorem isPPTOn_schnorrEavesdropProbExperiment {k Q : ℕ → ℕ}
   have _ := F.isPPTOn_schnorrSigKeyGen
   have _ := hA.1
   have _ := hA.2
-  have _ := ComputableInPolyTime.bitsToNat
   realize_ppt [schnorrEavesdropProbExperiment]
 
 /-- Replacing `schnorrSigKeyGen` with ideal uniform key generation in `schnorrEavesdropProbGame`

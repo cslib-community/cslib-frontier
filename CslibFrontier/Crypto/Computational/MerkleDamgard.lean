@@ -331,9 +331,6 @@ private theorem computableInPolyTime_extractChainCollision_comp
     ComputableInPolyTime
       (fun a => extractChainCollision h (k a) (iv a) (bs₁ a) (bs₂ a))
       encIn (encProd encBits encBits) := by
-  have _ := computableInPolyTime_chainTrace_comp hh hlen hk hiv hbs₁
-  have _ := computableInPolyTime_chainTrace_comp hh hlen hk hiv hbs₂
-  have _ := ComputableInPolyTime.zip encBits encBits
   realize_ppt [extractChainCollision]
 
 /-- Extracting a compression collision from two block chains is computable in plain polynomial
@@ -583,40 +580,13 @@ private theorem not_suffix_mdBlocks {n : ℕ} (hn : 2 ≤ n) {m₁ m₂ : List B
     ¬ (mdBlocks n m₁ <:+ mdBlocks n m₂) :=
   mt (mdBlocks_suffix_iff hn).mp hne
 
-private theorem computableInPolyTime_mdEndBlock
-    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encUnary) :
-    ComputableInPolyTime (fun a => mdEndBlock (n a)) encIn encBits :=
-  (ComputableInPolyTime.bitsReplicate false).comp hn
-
-private theorem computableInPolyTime_mdDataBlock
-    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {b : γ → Bool}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hb : ComputableInPolyTime b encIn encBool) :
-    ComputableInPolyTime (fun a => mdDataBlock (n a) (b a)) encIn encBits :=
-  ((ComputableInPolyTime.const true).bitsCons
-    (hb.bitsCons ((ComputableInPolyTime.bitsReplicate false).comp
-      (hn.unary_sub' (.const 2))))).bitsTakeWithInput hn
-
-private theorem computableInPolyTime_mdBlocks_comp
-    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {msg : γ → List Bool}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hmsg : ComputableInPolyTime msg encIn encBits) :
-    ComputableInPolyTime (fun a => mdBlocks (n a) (msg a)) encIn (encList encBits) :=
-  (computableInPolyTime_mdEndBlock hn).cons'
-    (ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.bitsToList.comp hmsg)
-      (computableInPolyTime_mdDataBlock
-        (hn.comp (ComputableInPolyTime.fst _ _))
-        (ComputableInPolyTime.snd _ _)))
-
 /-- Encoding a bit string into `n`-bit Merkle–Damgård blocks is computable in plain polynomial
 time. -/
 @[program_certificate]
 theorem computableInPolyTime_mdBlocks :
     ComputableInPolyTime (fun p : ℕ × List Bool => mdBlocks p.1 p.2)
-      (encProd encUnary encBits) (encList encBits) :=
-  computableInPolyTime_mdBlocks_comp (.fst _ _) (.snd _ _)
+      (encProd encUnary encBits) (encList encBits) := by
+  realize_ppt [mdBlocks, mdEndBlock, mdDataBlock]
 
 /-- **A Merkle–Damgård hash family with one message bit per block (`merkleDamgard`)**: hash an
 arbitrary-length bit string `msg : List Bool` under key `k : List Bool` by iterating the `2n → n`
@@ -667,9 +637,8 @@ theorem computableInPolyTime_extractMerkleDamgardCollision
       (fun p : List Bool × List Bool × List Bool =>
         extractMerkleDamgardCollision h p.1 p.2.1 p.2.2)
       (encProd encBits (encProd encBits encBits))
-      (encProd encBits encBits) := by
-  have _ := computableInPolyTime_mdBlocks
-  exact computableInPolyTime_extractChainCollision_comp hh hlen
+      (encProd encBits encBits) :=
+  computableInPolyTime_extractChainCollision_comp hh hlen
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-- Deterministic collision extraction for the one-bit-per-block encoding `mdBlocks`, by the

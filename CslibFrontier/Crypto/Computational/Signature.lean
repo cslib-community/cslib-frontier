@@ -197,7 +197,6 @@ private theorem computableInPolyTime_eufPost (S : SignatureScheme) :
         (pair.2.1.1.length == pair.1.1) && !pair.2.2.contains pair.2.1.1 &&
           S.verify pair.1.2.1 pair.2.1.1 pair.2.1.2)
       (encProd encKeyPairInput encForgeryLog) encBool := by
-  have _ := S.verify_polyTime
   realize_ppt
 
 /-! ### Full adaptive chosen-message security (`EUFCMA`) -/

@@ -80,7 +80,7 @@ uniform strict PPT whenever `Q` is polynomial-time computable (`isPPT_lorDisting
 
 namespace Cslib.Crypto.Regev
 
-open Probability BitString Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
+open Probability BitString Turing.MultiTapeTM
 open scoped BigOperators NNReal
 
 /-- Canonical ciphertext words: `n + 1` residues, `w` low-order-first bits each. -/
@@ -244,8 +244,6 @@ theorem computableInPolyTime_encryptEntry
     ComputableInPolyTime
       (fun a => encryptEntry (n a) (m a) (w a) (publicWord a) (message a) (coins a) (j a))
       input encNat := by
-  have _ := ComputableInPolyTime.binary_sum
-  have _ : ComputableInPolyTime Bool.toNat encBool encNat := .of_finite _
   realize_ppt [encryptEntry]
 
 /-- The word encryption is polynomial-time on arbitrary public words and coins, charging the

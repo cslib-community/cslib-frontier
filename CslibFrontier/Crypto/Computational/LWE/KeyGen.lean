@@ -521,9 +521,7 @@ theorem computableInPolyTime_publicRowHead {inputs : α → SerializedKeyInputs}
     (hi : ComputableInPolyTime i input encUnary) :
     ComputableInPolyTime (fun a => publicRowHead (n a) (w a) (inputs a) (i a))
       input encNat := by
-  have _ := ComputableInPolyTime.binary_sum
   have _ := ComputableInPolyTime.intBin_natCast
-  have _ := ComputableInPolyTime.intBin_emodNat
   unfold publicRowHead
   simp only [show ∀ k : ℕ, (2 : ℤ) ^ k = ((2 ^ k : ℕ) : ℤ) from fun k => by norm_cast]
   realize_ppt
@@ -560,9 +558,6 @@ theorem computableInPolyTime_secretProductResidue {secretWord ciphertextWord : �
     ComputableInPolyTime
       (fun a => secretProductResidue (n a) (w a) (i a) (secretWord a) (ciphertextWord a))
       input encNat := by
-  have _ := ComputableInPolyTime.binary_sum
-  have _ := ComputableInPolyTime.intBin_natCast
-  have _ := ComputableInPolyTime.intBin_emodNat
   unfold secretProductResidue
   simp only [show ∀ k : ℕ, (2 : ℤ) ^ k = ((2 ^ k : ℕ) : ℤ) from fun k => by norm_cast]
   realize_ppt

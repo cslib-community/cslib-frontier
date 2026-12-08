@@ -149,12 +149,8 @@ theorem computableInPolyTime_mr07GIVPSchedules {P : SISParams} (hP : MR07ParamPo
     ComputableInPolyTime prec GIVPInput.enc encUnary ∧
     ComputableInPolyTime maxTrials GIVPInput.enc encUnary ∧
     ComputableInPolyTime Tamp GIVPInput.enc encUnary := by
-  have _ := hP.hn
-  have _ := hP.hm
-  have _ := hP.hβ
   have _ := computableInPolyTime_intTableMaxColSqNorm
   have _ := computableInPolyTime_shortenRoundBound
-  have _ := ComputableInPolyTime.unary_clog_const 2
   refine ⟨by realize_ppt, by realize_ppt [mr07ErrBits], by realize_ppt [mr07Prec, mr07ErrBits],
     by realize_ppt [mr07MaxTrials, mr07ErrBits], by realize_ppt [mr07AmpTrials]⟩
 
@@ -443,15 +439,11 @@ private theorem isPPTOn_mr07GIVPShortenStep {P : SISParams} (hP : MR07ParamPolyT
     IsPPTOn (encProd GIVPInput.enc IntTable.enc) IntTable.enc
       (fun p => mr07GIVPShortenStep P c F p.1 p.2) := by
   obtain ⟨_, _, _, _, _⟩ := computableInPolyTime_mr07GIVPSchedules hP c
-  have _ := hP.hn
   have _ := computableInPolyTime_intTableMaxSqNormIdx
   have _ := computableInPolyTime_ratOrthoTargetIntTable
   have _ := computableInPolyTime_intTableColSqNorm
   have _ := computableInPolyTime_guardedUpdateIntTable
   have _ := isPPTOn_mr07IncGDDReduction hP hF
-  have _ : ComputableInPolyTime (fun x : ℕ => (x : ℚ)) encNat encRat :=
-    (ComputableInPolyTime.rat_intCast.comp ComputableInPolyTime.intBin_natCast).of_enc_eq
-      fun _ => by simp
   realize_ppt [mr07GIVPShortenStep]
 
 /-- Unconditional strict-PPT certificate for `mr07GIVPReduction` via `IsPPTOn.iterateWith_spec`,

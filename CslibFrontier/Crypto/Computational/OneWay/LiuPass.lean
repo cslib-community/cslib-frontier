@@ -199,7 +199,6 @@ private def thresholdValue (γ d c n : ℕ) : ℕ :=
 
 private theorem computableInPolyTime_thresholdValue (γ d c : ℕ) :
     ComputableInPolyTime (thresholdValue γ d c) encUnary encUnary := by
-  have _ := ComputableInPolyTime.unary_log_two
   realize_ppt [thresholdValue]
 
 private theorem computableInPolyTime_mul_log_two_succ (d : ℕ) :
@@ -214,7 +213,6 @@ private noncomputable def thresholdDistinguisher (γ d c : ℕ) (H : List Bool �
 private theorem isPPT_thresholdDistinguisher (γ d c : ℕ) {H : List Bool → ProbComp ℕ}
     (hH : IsPPTOn encBits encNat H) :
     IsPPT encBool (thresholdDistinguisher γ d c H) := by
-  have _ := ComputableInPolyTime.unary_log_two
   have hthr : ComputableInPolyTime
       (fun pair : (ℕ × List Bool) × ℕ => thresholdValue γ d c pair.1.1)
       (encProd (encProd encUnary encBits) encNat) encUnary :=
