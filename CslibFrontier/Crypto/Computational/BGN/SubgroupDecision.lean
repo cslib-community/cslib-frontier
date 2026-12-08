@@ -16,10 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
-import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Composite-order pairing groups and the Subgroup Decision assumption
@@ -51,8 +48,6 @@ element of the `q₁`-order subgroup `⟨q₂ • g⟩` from a uniform element o
 
 ## Main results
 
-* `Cslib.Crypto.BGN.GroupFamily.smul_generator_surjective`: the generator of `F.G.Carrier d`
-  generates the whole group.
 * `Cslib.Crypto.BGN.eval_sdSubgroupExperiment_eq_zmod_order`: sampling `a ← ZMod q₁` and scaling
   `q₂ • g` agrees in distribution with sampling `a ← ZMod (q₁ * q₂)` and taking `(a * q₂) • g`.
 -/
@@ -134,44 +129,6 @@ instance (d : F.G.Desc) : NeZero (F.G.order d) := ⟨F.G.order_ne_zero d⟩
 instance (d : F.G.Desc) : DecidableEq (F.CarrierT d) := fun x y =>
   decidable_of_iff (F.encodeT d x = F.encodeT d y) (F.encodeT_injective d).eq_iff
 
-/-- Every element of `F.G.Carrier d` is a scalar multiple of the generator. -/
-theorem smul_generator_surjective (d : F.G.Desc) :
-    Function.Surjective fun α : ZMod (F.G.order d) => α • F.G.generator d := by
-  have : Finite (F.G.Carrier d) :=
-    Nat.finite_of_card_ne_zero (by rw [F.G.card_carrier d]; exact F.G.order_ne_zero d)
-  exact ((F.G.smul_generator_injective d).bijective_of_nat_card_le
-    (by rw [F.G.card_carrier, Nat.card_zmod])).2
-
-/-- `α ↦ α • F.G.generator d` is a bijection `ZMod (F.G.order d) → F.G.Carrier d`. -/
-theorem smul_generator_bijective (d : F.G.Desc) :
-    Function.Bijective fun α : ZMod (F.G.order d) => α • F.G.generator d :=
-  ⟨F.G.smul_generator_injective d, F.smul_generator_surjective d⟩
-
-variable {F} in
-/-- Word-level source addition of computed elements is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_add_comp {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.G.Desc} {x y : α → List Bool} (hd : ComputableInPolyTime d enc F.G.encDesc)
-    (hx : ComputableInPolyTime x enc encBits) (hy : ComputableInPolyTime y enc encBits) :
-    ComputableInPolyTime (fun a => F.G.add (d a, x a, y a)) enc encBits :=
-  F.G.computableInPolyTime_add.comp (hd.prod (hx.prod hy))
-
-variable {F} in
-/-- Word-level source scalar multiplication of computed elements is computable in polynomial time.
--/
-@[fun_prop] theorem computableInPolyTime_smul_comp {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.G.Desc} {k : α → ℕ} {x : α → List Bool}
-    (hd : ComputableInPolyTime d enc F.G.encDesc) (hk : ComputableInPolyTime k enc encNat)
-    (hx : ComputableInPolyTime x enc encBits) :
-    ComputableInPolyTime (fun a => F.G.smul (d a, k a, x a)) enc encBits :=
-  F.G.computableInPolyTime_smul.comp (hd.prod (hk.prod hx))
-
-variable {F} in
-/-- The encoded target generator is computable in polynomial time on computed group parameters. -/
-@[fun_prop] theorem computableInPolyTime_encodeT_generator {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.G.Desc} (hd : ComputableInPolyTime d enc F.G.encDesc) :
-    ComputableInPolyTime (fun a => F.encodeT (d a) (F.generatorT (d a))) enc encBits :=
-  F.computableInPolyTime_generatorT.comp hd
-
 variable {F} in
 /-- Word-level target addition of computed elements is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_addT_comp {α : Type} {enc : α ↪ List Bool}
@@ -231,25 +188,8 @@ variable {F : GroupFamily}
 instance (kd : KeyDesc F) : NeZero kd.q₁ := ⟨kd.prime_q₁.ne_zero⟩
 instance (kd : KeyDesc F) : NeZero kd.q₂ := ⟨kd.prime_q₂.ne_zero⟩
 
-/-- `1 < kd.q₁` since `kd.q₁` is prime. -/
-theorem one_lt_q₁ (kd : KeyDesc F) : 1 < kd.q₁ := kd.prime_q₁.one_lt
-
-/-- `1 < kd.q₂` since `kd.q₂` is prime. -/
-theorem one_lt_q₂ (kd : KeyDesc F) : 1 < kd.q₂ := kd.prime_q₂.one_lt
-
-/-- `1 < F.G.order kd.pub` since `q₁` and `q₂` are primes. -/
-theorem one_lt_order (kd : KeyDesc F) : 1 < F.G.order kd.pub := by
-  rw [← kd.mul_eq]
-  nlinarith [kd.one_lt_q₁, kd.one_lt_q₂]
-
-/-- Project a key descriptor to the raw triple `(pub, q₁, q₂)`. -/
-@[expose] def toTriple (kd : KeyDesc F) : F.G.Desc × ℕ × ℕ :=
+private def toTriple (kd : KeyDesc F) : F.G.Desc × ℕ × ℕ :=
   (kd.pub, kd.q₁, kd.q₂)
-
-theorem toTriple_injective : Function.Injective (toTriple (F := F)) := by
-  intro kd₁ kd₂ h
-  simp only [toTriple, Prod.mk.injEq] at h
-  exact KeyDesc.ext h.1 h.2.1 h.2.2
 
 /-- Convert a key descriptor and blinding exponent `a` to `Cslib.Crypto.BGN.Params`. -/
 @[expose] def toParams (kd : KeyDesc F) (a : ZMod (F.G.order kd.pub)) :
@@ -263,17 +203,17 @@ theorem toTriple_injective : Function.Injective (toTriple (F := F)) := by
 
 end KeyDesc
 
-/-- Encoding of raw key-descriptor triples `(pub, q₁, q₂)`. -/
-abbrev encKeyDescTriple (F : GroupFamily) : (F.G.Desc × ℕ × ℕ) ↪ List Bool :=
+private abbrev encKeyDescTriple (F : GroupFamily) : (F.G.Desc × ℕ × ℕ) ↪ List Bool :=
   encProd F.G.encDesc (encProd encNat encNat)
 
 /-- Encoding of `KeyDesc F` as `(pub, q₁, q₂)`. -/
 @[expose] def encKeyDesc (F : GroupFamily) : KeyDesc F ↪ List Bool :=
-  ⟨fun kd => encKeyDescTriple F kd.toTriple,
-    (encKeyDescTriple F).injective.comp KeyDesc.toTriple_injective⟩
+  ⟨fun kd => encProd F.G.encDesc (encProd encNat encNat) (kd.pub, kd.q₁, kd.q₂),
+    (encProd F.G.encDesc (encProd encNat encNat)).injective.comp fun kd₁ kd₂ h => by
+      simp only [Prod.mk.injEq] at h
+      exact KeyDesc.ext h.1 h.2.1 h.2.2⟩
 
-/-- `KeyDesc.toTriple` is computable in polynomial time on `encKeyDesc F`. -/
-@[fun_prop] theorem computableInPolyTime_toTriple (F : GroupFamily) :
+private theorem computableInPolyTime_toTriple (F : GroupFamily) :
     ComputableInPolyTime (KeyDesc.toTriple (F := F)) (encKeyDesc F) (encKeyDescTriple F) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
@@ -305,24 +245,11 @@ default triple on malformed words). -/
   (pub, ofBits (undelimit rest), ofBits (dropDelimited rest))
 
 theorem decodeKeyTriple_encKeyDesc (F : GroupFamily) (kd : KeyDesc F) :
-    decodeKeyTriple F (encKeyDesc F kd) = kd.toTriple := by
+    decodeKeyTriple F (encKeyDesc F kd) = (kd.pub, kd.q₁, kd.q₂) := by
   change decodeKeyTriple F (encKeyDescTriple F kd.toTriple) = kd.toTriple
-  simp only [decodeKeyTriple, encKeyDescTriple, encProd_apply,
+  simp only [decodeKeyTriple, encKeyDescTriple, KeyDesc.toTriple, encProd_apply,
     undelimit_delimit_append, dropDelimited_delimit_append,
     F.decodeDesc_enc, ofBits_encNat]
-
-theorem computableInPolyTime_decodeKeyTriple (F : GroupFamily) :
-    ComputableInPolyTime (decodeKeyTriple F) encBits (encKeyDescTriple F) := by
-  unfold decodeKeyTriple
-  have hpub : ComputableInPolyTime (fun w => F.decodeDesc (undelimit w)) encBits F.G.encDesc :=
-    F.computableInPolyTime_decodeDesc.comp .undelimit
-  have hrest : ComputableInPolyTime dropDelimited encBits encBits := .dropDelimited
-  have hq₁ : ComputableInPolyTime (fun w => ofBits (undelimit (dropDelimited w))) encBits encNat :=
-    ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.undelimit.comp hrest)
-  have hq₂ :
-      ComputableInPolyTime (fun w => ofBits (dropDelimited (dropDelimited w))) encBits encNat :=
-    ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.dropDelimited.comp hrest)
-  exact hpub.prod (hq₁.prod hq₂)
 
 /-! ### Subgroup Decision games and assumption -/
 
@@ -417,7 +344,12 @@ group `F.G.Carrier d` given only the public parameters `d`.
 This assumption is novel to this library: Boneh–Goh–Nissim (TCC 2005) define subgroup decision
 over an efficient composite-order bilinear group generator, whereas `setup` here is an arbitrary
 `ℕ → PMF (KeyDesc F)` producing distinct prime factors `(q₁, q₂)` with `q₁ * q₂ = F.G.order pub`,
-and distinguishers are uniform strict PPT machines on `encSubgroupDecisionInput F`. -/
+and distinguishers are uniform strict PPT machines on `encSubgroupDecisionInput F`. For efficient
+group-parameter generators `setup`, it matches Boneh–Goh–Nissim's Subgroup Decision assumption;
+the arbitrary `setup` lets degenerate or factor-leaking setups fail (see the `BGNSecurity`
+nonvacuity tests), and recovering a nontrivial factor `q₁` breaks the assumption by testing
+`q₁ • x = 0`. It is plausible for suitable generators because deciding subgroup membership of
+random elements reduces to factoring the composite order `q₁ * q₂`. -/
 @[expose] def SubgroupDecisionHard (F : GroupFamily) (setup : ℕ → PMF (KeyDesc F)) : Prop :=
   Game.Indistinguishable (sdSubgroupGame F setup) (sdFullGame F setup)
     SubgroupDecisionDistinguisher.IsPPT

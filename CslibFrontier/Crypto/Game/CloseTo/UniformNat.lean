@@ -24,6 +24,12 @@ program; no exact uniform sampler for arbitrary moduli is asserted.
 * `Cslib.Crypto.Game.advantage_bind_sampleModNat_fin_le`: replacing a uniform draw on `Fin M` by
   `ProbComp.sampleModNat width M` changes the advantage of any continuation by at most
   `M / 2 ^ width`.
+* `Cslib.Crypto.Game.advantage_bind_sampleModNat_zmod_le`,
+  `Cslib.Crypto.Game.advantage_bind_sampleModNat_natCast_le`,
+  `Cslib.Crypto.Game.advantage_bind_sampleModNat_zmod_le_of_le`,
+  `Cslib.Crypto.Game.advantage_bind_sampleModNat_natCast_le_of_le`: the same over `ZMod q`
+  (directly on `x.val` or via `(r : ZMod q)`, and specialization to `1 / 2 ^ n` when
+  `q ≤ 2 ^ m`).
 * `Cslib.Crypto.Game.advantage_bind_sampleModNat_fin_fin_le`: the same for two successive draws,
   with bound `(M + N) / 2 ^ width`.
 -/
@@ -93,5 +99,49 @@ theorem Game.advantage_bind_sampleModNat_fin_fin_le (width M N : ℕ) [NeZero M]
       (ProbComp.eval (sampleModNat width N)).bind fun j => k i j)
     (Game.advantage_bind_le_nnreal _ _ _ fun i =>
       advantage_bind_sampleModNat_fin_le width N fun j => k i.val j)
+
+/-- Replacing a uniform draw on `ZMod q` (read as `ℕ`) by `sampleModNat width q` changes the
+advantage of any continuation by at most `q / 2 ^ width`. -/
+theorem Game.advantage_bind_sampleModNat_zmod_le (width q : ℕ) [NeZero q] (k : ℕ → Game) :
+    Game.advantage
+      ((ProbComp.eval (sampleModNat width q)).bind k)
+      ((PMF.uniformOfFintype (ZMod q)).bind fun x => k x.val) ≤
+      (q : ℝ≥0) / 2 ^ width := by
+  simpa only [Probability.PMF.uniformOfFintype_fin_bind] using
+    Game.advantage_bind_sampleModNat_fin_le width q k
+
+/-- Replacing a uniform draw on `ZMod q` (via `Nat.cast : ℕ → ZMod q`) by `sampleModNat width q`
+changes the advantage of any continuation by at most `q / 2 ^ width`. -/
+theorem Game.advantage_bind_sampleModNat_natCast_le (width q : ℕ) [NeZero q] (k : ZMod q → Game) :
+    Game.advantage
+      ((ProbComp.eval (sampleModNat width q)).bind fun r => k (r : ZMod q))
+      ((PMF.uniformOfFintype (ZMod q)).bind k) ≤
+      (q : ℝ≥0) / 2 ^ width := by
+  simpa only [ZMod.natCast_zmod_val] using
+    Game.advantage_bind_sampleModNat_zmod_le width q (fun r => k (r : ZMod q))
+
+/-- When `q ≤ 2 ^ m`, drawing `n + m` fair bits modulo `q` is within `1 / 2 ^ n` of a uniform
+residue modulo `q` (read as `ℕ`). -/
+theorem Game.advantage_bind_sampleModNat_zmod_le_of_le (n m q : ℕ) [NeZero q] (hq : q ≤ 2 ^ m)
+    (k : ℕ → Game) :
+    Game.advantage
+      ((ProbComp.eval (sampleModNat (n + m) q)).bind k)
+      ((PMF.uniformOfFintype (ZMod q)).bind fun x => k x.val) ≤ 1 / 2 ^ n := by
+  have hw : (q : ℝ≥0) / 2 ^ (n + m) ≤ 1 / 2 ^ n := by
+    rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, pow_add,
+      mul_comm ((2 : ℝ≥0) ^ n)]
+    gcongr
+    exact_mod_cast hq
+  exact (Game.advantage_bind_sampleModNat_zmod_le (n + m) q k).trans hw
+
+/-- When `q ≤ 2 ^ m`, drawing `n + m` fair bits modulo `q` is within `1 / 2 ^ n` of a uniform
+residue modulo `q` (via `Nat.cast : ℕ → ZMod q`). -/
+theorem Game.advantage_bind_sampleModNat_natCast_le_of_le (n m q : ℕ) [NeZero q] (hq : q ≤ 2 ^ m)
+    (k : ZMod q → Game) :
+    Game.advantage
+      ((ProbComp.eval (sampleModNat (n + m) q)).bind fun r => k (r : ZMod q))
+      ((PMF.uniformOfFintype (ZMod q)).bind k) ≤ 1 / 2 ^ n := by
+  simpa only [ZMod.natCast_zmod_val] using
+    Game.advantage_bind_sampleModNat_zmod_le_of_le n m q hq (fun r => k (r : ZMod q))
 
 end Cslib.Crypto
