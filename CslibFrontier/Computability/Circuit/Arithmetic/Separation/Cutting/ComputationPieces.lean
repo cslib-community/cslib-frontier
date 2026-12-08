@@ -178,23 +178,20 @@ attribute [instance] ComputationPieces.decidableGood
 private theorem mul_le_of_le_rpow {M N Λ q w X : ℕ} (hq : 0 < q) (hM : 0 < M) (hw : w ^ q ≤ M)
     (hX : (X : ℝ) ≤ (Λ : ℕ) * (M : ℝ) ^ (1 - 1 / Real.logb 2 ((2 ^ q : ℕ) : ℝ)) *
       (N + (M : ℝ) ^ 2)) : X * w ≤ Λ * M * (N + M ^ 2) := by
-  have e : Real.logb 2 ((2 ^ q : ℕ) : ℝ) = q := by
-    push_cast
-    rw [Real.logb_pow, Real.logb_self_eq_one (by norm_num), mul_one]
-  rw [e] at hX
-  have hM0 : (0 : ℝ) < M := by exact_mod_cast hM
+  simp only [Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow, Real.logb_self_eq_one one_lt_two,
+    mul_one] at hX
+  have hM0 : (0 : ℝ) < M := Nat.cast_pos.2 hM
   have h1 : (w : ℝ) ≤ (M : ℝ) ^ (1 / (q : ℝ)) := by
     have := Real.rpow_le_rpow (by positivity) (show (w : ℝ) ^ q ≤ M by exact_mod_cast hw)
-      (show (0 : ℝ) ≤ (q : ℝ)⁻¹ by positivity)
+      (inv_nonneg.2 (Nat.cast_nonneg q))
     rwa [Real.pow_rpow_inv_natCast (Nat.cast_nonneg w) hq.ne', ← one_div] at this
-  have : ((X * w : ℕ) : ℝ) ≤ ((Λ * M * (N + M ^ 2) : ℕ) : ℝ) := by
-    push_cast
-    calc (X : ℝ) * w ≤ Λ * (M : ℝ) ^ (1 - 1 / (q : ℝ)) * (N + (M : ℝ) ^ 2) *
-          (M : ℝ) ^ (1 / (q : ℝ)) := mul_le_mul hX h1 (by positivity) (by positivity)
-      _ = Λ * M * (N + (M : ℝ) ^ 2) := by
-          rw [mul_right_comm, mul_assoc (Λ : ℝ), ← Real.rpow_add hM0, sub_add_cancel,
-            Real.rpow_one]
-  exact_mod_cast this
+  have hprod : ((X * w : ℕ) : ℝ) ≤
+      (Λ : ℕ) * (M : ℝ) ^ (1 - 1 / (q : ℝ)) * (N + (M : ℝ) ^ 2) * (M : ℝ) ^ (1 / (q : ℝ)) := by
+    rw [Nat.cast_mul]
+    exact mul_le_mul hX h1 (Nat.cast_nonneg w) (by positivity)
+  rw [mul_right_comm, mul_assoc (Λ : ℝ), ← Real.rpow_add hM0, sub_add_cancel,
+    Real.rpow_one] at hprod
+  exact_mod_cast hprod
 
 /-- **The pieces of a computation** (Proposition J.2 of [AnthropicVPVNP2026], p. 52, and its
 proof, p. 53). For laws at the vertices of the tower of `U_h` (Theorem G.2) whose contraction
@@ -218,222 +215,207 @@ theorem exists_computationPieces {A₀ : Type*} [CommSemiring A₀] {h : ℕ} [N
           cb (2 ^ SLTower.ee h) FL.lengthBound v K T k C) := by
   obtain ⟨C₀, htree⟩ := exists_thinTrees h3 FL hgain
   set q := SLTower.ee h
-  have hq : 0 < q := by
-    simp only [q, SLTower.ee]
-    have : 3 * 2 ≤ h * (h - 1) := Nat.mul_le_mul h3 (by omega)
-    omega
+  have hq : 0 < q :=
+    Nat.div_pos ((by decide : 2 ≤ 3 * 2).trans (Nat.mul_le_mul h3 (by omega))) two_pos
   generalize he : 300 * q + 64 = e
   generalize ha' : 2 * (e + 1) + (e + 1) * C₀ + 300 = a'
   generalize hbY : (e + a' + 2) * C₀ + 2 * (e + 1) + (a' + 1) + 64 = bY
-  refine ⟨a' + e + 3, e, by omega, fun R _ _ Γ S Q _ _ _ _ _ _ mu c cb hcb hc => ?_⟩
+  have ⟨h300e, h64bY, ha'bY⟩ : 300 ≤ e ∧ 64 ≤ bY ∧ a' + 1 ≤ bY := ⟨by omega, by omega, by omega⟩
+  refine ⟨a' + e + 3, e, h300e, fun R _ _ Γ S Q _ _ _ _ _ _ mu c cb hcb hc => ?_⟩
   generalize hσ : Fintype.card S + 1 = σ
   generalize hEe' : (e + 1) ^ C₀ = Ee
   have h2q : 1 ≤ 2 ^ q := Nat.one_le_two_pow
   -- Each summand bounds a coefficient in the load, piece, boundary or evaluator estimates.
-  generalize hW : (4 * c + 4) + (1 + C₀ + 2 ^ q * Ee) + (2 * ((4 * c + 5) * Ee) + 1) +
-    (8 * (C₀ * ((4 * c + 5) * Ee)) + 8 * ((4 * c + 4) * Ee) + 2 * C₀) = W
+  obtain ⟨W, hw1, hw2, hw3, hw4⟩ : ∃ W,
+      4 * c + 4 ≤ W ∧ 1 + C₀ + 2 ^ q * Ee ≤ W ∧ 2 * ((4 * c + 5) * Ee) + 1 ≤ W ∧
+      8 * (C₀ * ((4 * c + 5) * Ee)) + 8 * ((4 * c + 4) * Ee) + 2 * C₀ ≤ W :=
+    ⟨(_ + _) + (_ + _), (Nat.le_add_right _ _).trans (Nat.le_add_right _ _),
+      (Nat.le_add_left _ _).trans (Nat.le_add_right _ _),
+      (Nat.le_add_right _ _).trans (Nat.le_add_left _ _),
+      (Nat.le_add_left _ _).trans (Nat.le_add_left _ _)⟩
+  have h8C : 8 ≤ W + C₀ + 15 * bY := by omega
   refine ⟨W + C₀ + 15 * bY, 8 * c + σ + C₀ + 2 ^ q + 16, fun v hv => ⟨v ^ e, le_rfl,
-    Nat.le_mul_of_pos_left _ (by omega), fun T k hT hk hkv => ?_⟩⟩
+    Nat.le_mul_of_pos_left _ (Nat.zero_lt_of_lt h8C), fun T k hT hk hkv => ?_⟩⟩
+  have ⟨hv6, hv2, h8cv, hσv, h1Cv, h2qv⟩ :
+      6 ≤ v ∧ 2 ≤ v ∧ 8 * c + 8 ≤ v ∧ σ ≤ v ∧ 1 + C₀ ≤ v ∧ 2 ^ q ≤ v :=
+    ⟨by omega, by omega, by omega, by omega, by omega, by omega⟩
+  have hv0 : 0 < v := Nat.zero_lt_of_lt hv2
   generalize hKe : v ^ e = K
-  have vp {x y : ℕ} (hxy : x ≤ y) : v ^ x ≤ v ^ y := Nat.pow_le_pow_right (by omega) hxy
-  have hK : 0 < K := hKe ▸ Nat.pow_pos (by omega)
-  have hMv : K + K ≤ v ^ (e + 1) := by
-    rw [pow_succ, hKe, ← Nat.mul_two]
-    exact Nat.mul_le_mul_left K (by omega)
-  have hkv' : k ≤ v ^ 300 := hkv.trans (vp (by omega))
-  have hkK : k ≤ K := hkv'.trans (hKe ▸ vp (by omega))
+  have vp {x y : ℕ} (hxy : x ≤ y) : v ^ x ≤ v ^ y := Nat.pow_le_pow_right hv0 hxy
+  have hadd_vp {x y d : ℕ} (hx : x ≤ v ^ d) (hy : y ≤ v ^ d) : x + y ≤ v ^ (d + 1) :=
+    (Nat.add_le_add hx hy).trans <|
+      (two_mul _).symm.trans_le ((Nat.mul_le_mul_right _ hv2).trans_eq (pow_succ' v d).symm)
+  have hK : 0 < K := hKe ▸ Nat.pow_pos hv0
+  have hM0 : 0 < K + K := Nat.add_pos_left hK K
+  have hMv : K + K ≤ v ^ (e + 1) := hadd_vp hKe.symm.le hKe.symm.le
+  have hkv' : k ≤ v ^ 300 := hkv.trans (vp (by decide))
+  have hk4K : k ≤ 4 * (K + K) :=
+    ((hkv'.trans (hKe ▸ vp h300e)).trans (Nat.le_add_right K K)).trans
+      (Nat.le_mul_of_pos_left _ (by decide))
   -- the units: `ub` bits, at most `load` at a base party
   generalize hubd : T / v ^ a' = ub
   generalize hloadd : 2 * ((T + (K + K) * σ) * c / ub + (K + K)) = load
-  have hva : 0 < v ^ a' := Nat.pow_pos (by omega)
+  have hva : 0 < v ^ a' := Nat.pow_pos hv0
   have hub : 0 < ub := hubd ▸ Nat.div_pos ((vp (by omega)).trans hT) hva
   have hubT : ub * v ^ a' ≤ T := hubd ▸ Nat.div_mul_le_self _ _
-  have hTub : T < (ub + 1) * v ^ a' := by
-    rw [← hubd, add_mul, one_mul]
-    exact Nat.lt_div_mul_add hva
   have hmul {d : ℕ} (hd : d ≤ a') : v ^ d * ub ≤ T :=
     (Nat.mul_comm _ _).le.trans ((Nat.mul_le_mul_left ub (vp hd)).trans hubT)
   have hM2 : (K + K) ^ 2 * ub ≤ T := (Nat.mul_le_mul_right ub ((Nat.pow_le_pow_left hMv 2).trans_eq
-    (pow_mul v (e + 1) 2).symm)).trans (hmul (by omega))
+    (pow_mul ..).symm)).trans (hmul (by omega))
   have hMub : (K + K) * ub ≤ T :=
-    (Nat.mul_le_mul_right ub (Nat.le_self_pow (by norm_num) _)).trans hM2
-  have hdead : (K + K) ^ C₀ * v ^ 300 * ub ≤ T := by
-    refine (Nat.mul_le_mul_right ub (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hMv C₀))).trans ?_
-    rw [← pow_mul, ← pow_add]
-    exact hmul (by omega)
-  have hσT : (K + K) * σ ≤ T := (Nat.mul_le_mul hMv (show σ ≤ v by omega)).trans
+    (Nat.mul_le_mul_right ub (Nat.le_self_pow (by decide) _)).trans hM2
+  have hdead : (K + K) ^ C₀ * v ^ 300 * ub ≤ T :=
+    (Nat.mul_le_mul_right ub (Nat.mul_le_mul_right _
+      ((Nat.pow_le_pow_left hMv C₀).trans_eq (pow_mul ..).symm))).trans
+      ((congrArg (· * ub) (pow_add ..).symm).trans_le (hmul (by omega)))
+  have hσT : (K + K) * σ ≤ T := (Nat.mul_le_mul hMv hσv).trans
     ((pow_succ v (e + 1)).symm.le.trans ((vp (by omega)).trans hT))
-  have hload : load * ub ≤ (4 * c + 4) * T := by
-    have h1 := Nat.div_mul_le_self ((T + (K + K) * σ) * c) ub
-    have h2 : (T + (K + K) * σ) * c ≤ 2 * T * c := Nat.mul_le_mul_right c (by omega)
-    rw [← hloadd]
-    linarith only [h1.trans h2, hMub]
-  have hloadv : load ≤ v ^ (a' + 1) := by
-    have h1 : (T + (K + K) * σ) * c / ub ≤ 4 * c * v ^ a' := by
-      refine Nat.div_le_of_le_mul ((Nat.mul_le_mul_right c (show T + (K + K) * σ ≤ 2 * T by
-        omega)).trans ?_)
-      calc 2 * T * c ≤ 2 * ((ub + ub) * v ^ a') * c := Nat.mul_le_mul_right c
-            (Nat.mul_le_mul_left 2 (hTub.le.trans (Nat.mul_le_mul_right _ (by omega))))
-        _ = ub * (4 * c * v ^ a') := by ring
-    have h2 := hMv.trans (vp (show e + 1 ≤ a' by omega))
-    calc load ≤ 2 * (4 * c * v ^ a' + v ^ a') := by rw [← hloadd]; omega
-      _ = (8 * c + 2) * v ^ a' := by ring
-      _ ≤ v * v ^ a' := Nat.mul_le_mul_right _ (by omega)
-      _ = v ^ (a' + 1) := (pow_succ' v a').symm
-  have hload1 : 1 ≤ load :=
-    hloadd ▸ Nat.mul_pos two_pos (Nat.add_pos_right _ (Nat.add_pos_left hK K))
+  have hload : load * ub ≤ (4 * c + 4) * T :=
+    calc load * ub = 2 * ((T + (K + K) * σ) * c / ub * ub + (K + K) * ub) := by
+          rw [← hloadd, mul_assoc, add_mul]
+      _ ≤ 2 * (2 * T * c + T) := Nat.mul_le_mul_left 2 (Nat.add_le_add ((Nat.div_mul_le_self _
+          ub).trans (Nat.mul_le_mul_right c ((Nat.add_le_add_left hσT T).trans_eq
+            (two_mul T).symm))) hMub)
+      _ = (4 * c + 2) * T := by ring
+      _ ≤ (4 * c + 4) * T := Nat.mul_le_mul_right T (Nat.add_le_add_left (by decide) _)
+  have hloadv : load ≤ v ^ (a' + 1) := Nat.le_of_mul_le_mul_right (c := ub) (by
+    have hTub : T ≤ (2 * v ^ a') * ub :=
+      (((hubd ▸ Nat.lt_div_mul_add hva).le.trans_eq (add_one_mul ub _).symm).trans
+        (Nat.mul_le_mul_right _ (Nat.add_le_add_left hub ub))).trans_eq (by ring)
+    exact (hload.trans (Nat.mul_le_mul_left _ hTub)).trans <|
+      (by ring : _ = (8 * c + 8) * v ^ a' * ub).trans_le (Nat.mul_le_mul_right ub
+        ((Nat.mul_le_mul_right _ h8cv).trans_eq (pow_succ' v a').symm))) hub
+  have hload1 : 1 ≤ load := hloadd ▸ Nat.mul_pos two_pos (Nat.add_pos_right _ hM0)
   -- the thin trees and their program
-  obtain ⟨TT⟩ := htree R (K + K) (K + K) load ub (by omega) le_rfl hload1 hub
-  have hMN : ((K + K) * load) ^ C₀ ≤ v ^ ((e + a' + 2) * C₀) := by
-    rw [pow_mul]
-    exact Nat.pow_le_pow_left ((Nat.mul_le_mul hMv hloadv).trans (by
-      rw [← pow_add]; exact vp (by omega))) C₀
+  obtain ⟨TT⟩ := htree R (K + K) (K + K) load ub (Nat.add_le_add hK hK) le_rfl hload1 hub
+  have hMN : ((K + K) * load) ^ C₀ ≤ v ^ ((e + a' + 2) * C₀) :=
+    (Nat.pow_le_pow_left ((Nat.mul_le_mul hMv hloadv).trans
+      ((pow_add ..).symm.trans_le (vp (Nat.add_add_add_comm e 1 a' 1).le))) C₀).trans_eq
+      (pow_mul ..).symm
   have hMNY : ((K + K) * load) ^ C₀ ≤ v ^ bY := hMN.trans (vp (by omega))
   have hdepth : TT.depth ≤ v ^ bY := TT.depth_le.trans ((Nat.pow_le_pow_left
-    ((Nat.succ_le_of_lt (Nat.log_lt_self 2 (by omega))).trans (Nat.le_mul_of_pos_right _
-      hload1)) C₀).trans hMNY)
+    ((Nat.succ_le_of_lt (Nat.log_lt_self 2 (Nat.ne_of_gt hM0))).trans
+      (Nat.le_mul_of_pos_right _ hload1)) C₀).trans hMNY)
   have hchan : Fintype.card TT.moves.Channel ≤ ((K + K) * load) ^ C₀ :=
     (Fintype.card_le_of_injective (fun ν => (.new ν ⟨0, TT.U1_pos⟩ : UnitId (K + K) load
       TT.moves.Channel TT.U1)) fun _ _ h => by cases h; rfl).trans TT.card_unit_le
-  have hin : (K + K) * (K + K) + Fintype.card TT.moves.Channel ≤ v ^ bY := by
-    set Z := (e + a' + 2) * C₀ + 2 * (e + 1)
-    have h1 : (K + K) * (K + K) ≤ v ^ Z :=
-      (Nat.mul_le_mul hMv hMv).trans (by rw [← pow_add]; exact vp (by omega))
-    have h2 := hchan.trans (hMN.trans (vp (show _ ≤ Z by omega)))
-    calc _ ≤ v ^ Z * v := by
-          have := Nat.mul_le_mul_left (v ^ Z) (show 2 ≤ v by omega)
-          omega
-      _ = v ^ (Z + 1) := (pow_succ _ _).symm
-      _ ≤ v ^ bY := vp (by omega)
-  have hk0 : 0 < k := by omega
+  have hin : (K + K) * (K + K) + Fintype.card TT.moves.Channel ≤ v ^ bY :=
+    (hadd_vp (d := (e + a' + 2) * C₀ + 2 * (e + 1))
+      ((Nat.mul_le_mul hMv hMv).trans ((pow_add ..).symm.trans_le (vp (by omega))))
+      (hchan.trans (hMN.trans (vp (Nat.le_add_right _ _))))).trans
+      (vp (hbY ▸ Nat.add_le_add (Nat.le_add_right _ _) (by decide : 1 ≤ 64)))
+  have hk0 : 0 < k := Nat.zero_lt_of_lt hk
+  have hvY : v ≤ v ^ bY := Nat.le_self_pow (Nat.ne_of_gt (Nat.zero_lt_of_lt h64bY)) v
   obtain ⟨nI, pS, tab, hpS, hvalid⟩ := TT.exists_slpTab hk0 (Y := v ^ bY)
-    ((by omega : 6 ≤ v).trans (Nat.le_self_pow (by omega) v)) hMNY (hloadv.trans (vp (by omega)))
-    hdepth hin
+    (hv6.trans hvY) hMNY (hloadv.trans (vp ha'bY)) hdepth hin
   -- the bounds of the pieces, with `Λ = lg v ^ (W + C₀ + 15 * bY)`
-  have hL2 : 2 ≤ lg v := lg_ge_two (by omega)
-  have hlgK : lg (K + K) ^ C₀ ≤ Ee * lg v ^ C₀ := by
-    rw [← hEe', ← mul_pow]
-    exact Nat.pow_le_pow_left ((lg_mono hMv).trans (lg_pow_le (by omega))) C₀
+  have hL2 : 2 ≤ lg v := lg_ge_two ((by decide : 4 ≤ 6).trans hv6)
+  have hlgK : lg (K + K) ^ C₀ ≤ Ee * lg v ^ C₀ :=
+    (Nat.pow_le_pow_left ((lg_mono hMv).trans (lg_pow_le (Nat.succ_pos e))) C₀).trans_eq
+      (hEe' ▸ mul_pow ..)
   have hLC {x : ℕ} (hx : x ≤ W) : x * lg v ^ C₀ ≤ lg v ^ (W + C₀ + 15 * bY) :=
-    Nat.mul_pow_le_pow_of_add_le hL2 (by omega)
-  have hL1 : 1 ≤ lg v ^ C₀ := Nat.one_le_pow _ _ (by omega)
+    Nat.mul_pow_le_pow_of_add_le hL2 ((Nat.add_le_add_right hx C₀).trans (Nat.le_add_right _ _))
+  have hKT {x : ℕ} (hx : x ≤ W) :
+      x * lg v ^ C₀ * (K * T) ≤ K * T * lg v ^ (W + C₀ + 15 * bY) :=
+    (Nat.mul_le_mul_right (K * T) (hLC hx)).trans_eq (Nat.mul_comm _ _)
+  have hL1 : 1 ≤ lg v ^ C₀ := Nat.one_le_pow _ _ (Nat.zero_lt_of_lt hL2)
   have hYh : lg (K + K) ^ C₀ * (K + K) * (load + (K + K) ^ 2) * ub ≤
       2 * (4 * c + 5) * Ee * lg v ^ C₀ * (K * T) :=
-    calc _ = lg (K + K) ^ C₀ * (K + K) * (load * ub + (K + K) ^ 2 * ub) := by ring
-      _ ≤ Ee * lg v ^ C₀ * (K + K) * ((4 * c + 4) * T + T) := by gcongr
-      _ = _ := by ring
+    ((mul_assoc ..).trans (congrArg _ (add_mul ..))).trans_le <|
+      (Nat.mul_le_mul (Nat.mul_le_mul_right _ hlgK) (Nat.add_le_add hload hM2)).trans_eq (by ring)
   have hw (X : ℕ) (hX : (X : ℝ) ≤ (lg (K + K) ^ C₀ : ℕ) * ((K + K : ℕ) : ℝ) ^
       (1 - 1 / Real.logb 2 ((2 ^ q : ℕ) : ℝ)) * (load + ((K + K : ℕ) : ℝ) ^ 2)) :
       X * v ^ 300 ≤ lg (K + K) ^ C₀ * (K + K) * (load + (K + K) ^ 2) :=
-    have : (v ^ 300) ^ q ≤ K + K := by
-      rw [← pow_mul, ← hKe]
-      exact (vp (by omega)).trans (Nat.le_add_right _ _)
-    mul_le_of_le_rpow hq (by omega) this hX
-  have hvY : v ≤ v ^ bY := Nat.le_self_pow (by omega) v
+    mul_le_of_le_rpow hq hM0 ((pow_mul ..).symm.trans_le <|
+      (vp (he ▸ Nat.le_add_right _ 64)).trans (hKe ▸ Nat.le_add_right _ _)) hX
   have hY4 : v ^ bY < (v ^ bY) ^ 4 :=
-    lt_of_eq_of_lt (pow_one _).symm (Nat.pow_lt_pow_right (by omega) (by norm_num))
+    lt_of_eq_of_lt (pow_one _).symm (Nat.pow_lt_pow_right (hv2.trans hvY) (by decide))
   have hT1 : T ≤ lg v ^ C₀ * (K * T) :=
     (Nat.le_mul_of_pos_left T hK).trans (Nat.le_mul_of_pos_left _ hL1)
-  have hC (x : ℕ) (hx : x ≤ 15 * bY) : v ^ x ≤ v ^ (W + C₀ + 15 * bY) := vp (by omega)
+  have hYb {n : ℕ} (hn : n ≤ 15) : (v ^ bY) ^ n ≤ v ^ (W + C₀ + 15 * bY) :=
+    (pow_mul v bY n).symm.le.trans <|
+      vp ((Nat.mul_le_mul_left bY hn).trans ((Nat.mul_comm bY 15).le.trans (Nat.le_add_left _ _)))
+  have hYC : v ^ bY ≤ v ^ (W + C₀ + 15 * bY) := (pow_one _).symm.le.trans (hYb (by decide))
+  have hMNC : ((K + K) * load) ^ C₀ ≤ v ^ (W + C₀ + 15 * bY) := hMNY.trans hYC
   refine ⟨{
-    ub := ub, ub_pos := hub, ub_le := (Nat.le_mul_of_pos_right ub hva).trans hubT, load := load,
-    load_mul_ub_le := ?_, A' := TT.A', E := TT.E, U1 := TT.U1, moves := TT.moves, plan := TT.plan,
-    cap := TT.cap, ok := TT.ok, isLaw := TT.isLaw, law_mem := TT.law_mem,
-    law_eq_relay := TT.law_eq_relay, good_iff := TT.good_iff,
-    good_of_possible := TT.good_of_possible, num := TT.pieceCount k,
-    piece := fun x => TT.piece hk0 x.counts x.outcomes, D := (v ^ bY) ^ 4, nI := nI, steps := pS,
-    program := tab, valid_iff := hvalid, value := ?_, num_le := ?_, card_base_le := ?_,
-    card_oneIn_le := ?_, count_le := ?_, load_lt_D := ?_, U1_le_D := ?_, num_le_D := ?_,
-    one_lt_D := ?_, D_le := ?_, steps_le := ?_, parties_le := ?_, moves_le := ?_, load_le := ?_,
-    U1_le := ?_, card_channel_le := ?_ }⟩
-  · rw [Nat.mul_comm T]
-    exact hload.trans (Nat.mul_le_mul_right T ((Nat.le_mul_of_pos_right _ hL1).trans
-      (hLC (by omega))))
+    ub := ub, ub_pos := hub, ub_le := (Nat.le_mul_of_pos_right ub hva).trans hubT, load := load
+    load_mul_ub_le := (hload.trans (Nat.mul_le_mul_right T ((Nat.le_mul_of_pos_right _ hL1).trans
+      (hLC hw1)))).trans_eq (Nat.mul_comm _ T)
+    A' := TT.A', E := TT.E, U1 := TT.U1, moves := TT.moves, plan := TT.plan
+    cap := TT.cap, ok := TT.ok, isLaw := TT.isLaw, law_mem := TT.law_mem
+    law_eq_relay := TT.law_eq_relay, good_iff := TT.good_iff
+    good_of_possible := TT.good_of_possible, num := TT.pieceCount k
+    piece := fun x => TT.piece hk0 x.counts x.outcomes, D := (v ^ bY) ^ 4, nI := nI, steps := pS
+    program := tab, valid_iff := hvalid, value := ?_, num_le := ?_, card_base_le := ?_
+    card_oneIn_le := ?_, count_le := ?_
+    load_lt_D := (hloadv.trans (vp ha'bY)).trans_lt hY4
+    U1_le_D := (TT.U1_le.trans hMNY).trans hY4.le, num_le_D := ?_
+    one_lt_D := (Nat.lt_of_succ_le (hv2.trans hvY)).trans hY4
+    D_le := hYb (by decide), steps_le := hpS.trans (hYb le_rfl)
+    parties_le := TT.parties_le.trans hMNC, moves_le := TT.moves_le.trans hMNC
+    load_le := (hloadv.trans (vp ha'bY)).trans hYC
+    U1_le := TT.U1_le.trans hMNC, card_channel_le := hchan.trans hMNC }⟩
   · -- Lemma I.2, then Theorem H.2 and the pieces as groups; too many units give nothing
     intro i e u ℓ hℓ hu
-    have hU : (T + (Fintype.card S + 1)) * c / ub + 1 ≤ load := by
-      have := Nat.div_le_div_right (c := ub) (Nat.mul_le_mul_right c (Nat.add_le_add_left
-        (Nat.le_mul_of_pos_left σ (by omega : 0 < K + K)) T))
-      rw [← hloadd, hσ]
-      omega
+    have hU : (T + (Fintype.card S + 1)) * c / ub + 1 ≤ load :=
+      (Nat.add_le_add (Nat.div_le_div_right (Nat.mul_le_mul_right c (Nat.add_le_add_left
+        (le_of_eq_of_le hσ (Nat.le_mul_of_pos_left σ hM0)) T))) (Nat.le_add_right_of_le hK)).trans
+        (hloadd ▸ Nat.le_mul_of_pos_left _ two_pos)
     rw [runVal_eq_sum_value_initial (U1 := TT.U1) hcb hc hub hU TT.moves.channelParty i e u hℓ hu]
     refine sum_congr rfl fun q _ => ite_congr rfl (fun _ => sum_congr rfl fun ρ _ =>
       ite_congr rfl (fun _ => sum_congr rfl fun n _ => ?_) fun _ => rfl) fun _ => rfl
-    split_ifs with hn
-    · rw [show (fun y : Fin (K + K + TT.A') → _ => ∏ p : Fin (K + K),
+    by_cases hn : ∀ p, ∑ a, ((n p a : ℕ) + n a p) ≤ load
+    · rw [ite_eq_left hn, show (fun y : Fin (K + K + TT.A') → _ => ∏ p : Fin (K + K),
           initialTable mu T cb q (parts ℓ (u ())) (fun s => ρ s p) (fun a b => n a b) p
             (y (Fin.castAdd TT.A' p))) =
           fun y => ∏ a, initialTables mu T cb TT.A' q (parts ℓ (u ())) ρ n a (y a) from
-        funext fun y => by simp [initialTables, Fin.prod_univ_add],
-        TT.value n _ (fun a y y' h => ?_) fun a y h => initialTables_ne_none h]
-      · exact sum_congr rfl fun o _ =>
-          ite_congr rfl (fun _ => Play.value_groups _ _ _ _ _ _) fun _ => rfl
-      · induction a using Fin.addCases with
-        | left p =>
-          simp only [initialTables, Fin.addCases_left]
-          exact initialTable_congr h
-        | right p => simp only [initialTables, Fin.addCases_right]
-    · push Not at hn
-      obtain ⟨p, hp⟩ := hn
-      rw [Play.value_eq_sum_filter]
-      refine sum_eq_zero fun y _ => prod_eq_zero (mem_univ p) (of_not_not fun h0 => hp.not_ge ?_)
-      exact (sum_count_le_of_initialTable_ne_zero (fun κ => (length_parts_le _ _ _).trans hℓ)
-        h0).trans (by rw [← hloadd, ← hσ])
+        funext fun y => by
+          simp only [initialTables, Fin.prod_univ_add, Fin.addCases_left, Fin.addCases_right,
+            prod_const_one, mul_one],
+        TT.value n _ (fun a y y' h => Fin.addCases
+          (fun p => by simpa only [initialTables, Fin.addCases_left] using initialTable_congr h)
+          (fun _ => by simp only [initialTables, Fin.addCases_right]) a)
+          fun a y h => initialTables_ne_none h]
+      exact sum_congr rfl fun o _ =>
+        ite_congr rfl (fun _ => Play.value_groups _ _ _ _ _ _) fun _ => rfl
+    · rw [ite_eq_right hn, Play.value_eq_sum_filter]
+      obtain ⟨p, hp⟩ := not_forall.mp hn
+      refine sum_eq_zero fun y _ => prod_eq_zero (mem_univ p) (of_not_not fun h0 => hp ?_)
+      exact (sum_count_le_of_initialTable_ne_zero
+        (fun κ => (length_parts_le _ _ _).trans hℓ) h0).trans (by rw [← hloadd, ← hσ])
   · calc TT.pieceCount k = 1 + C₀ + 2 ^ q * (TT.depth * k) := rfl
       _ ≤ (1 + C₀) * (k * lg v ^ C₀) + 2 ^ q * (Ee * lg v ^ C₀ * k) :=
           Nat.add_le_add (Nat.le_mul_of_pos_right _ (Nat.mul_pos hk0 hL1))
             (Nat.mul_le_mul_left _ (Nat.mul_le_mul_right k (TT.depth_le.trans hlgK)))
       _ = k * ((1 + C₀ + 2 ^ q * Ee) * lg v ^ C₀) := by ring
-      _ ≤ _ := Nat.mul_le_mul_left k (hLC (by omega))
-  · refine fun n o hn hg g => (TT.card_base_piece_le hk0 (by omega) (by omega) g).trans ?_
-    rw [show 4 * (K + K) = 8 * K by ring]
-    exact Nat.mul_le_mul_right K (by omega)
+      _ ≤ _ := Nat.mul_le_mul_left k (hLC hw2)
+  · exact fun n o _ _ g => (TT.card_base_piece_le hk0 hk4K hM0 g).trans <|
+      (by ring : 4 * (K + K) = 8 * K).trans_le (Nat.mul_le_mul_right K h8C)
   · intro n o hn hg g
-    rw [Nat.mul_right_comm]
-    refine (Nat.mul_le_mul_right ub (TT.card_oneIn_piece_le hk0 ((hvalid n).1 hn) hg hw g)).trans ?_
-    rw [add_mul]
-    refine (Nat.add_le_add hYh (hdead.trans hT1)).trans ?_
-    have hc' : 2 * ((4 * c + 5) * Ee) + 1 ≤ W := by omega
-    calc _ = (2 * ((4 * c + 5) * Ee) + 1) * lg v ^ C₀ * (K * T) := by ring
-      _ ≤ lg v ^ (W + C₀ + 15 * bY) * (K * T) := Nat.mul_le_mul_right _ (hLC hc')
-      _ = _ := by ring
+    refine (Nat.mul_right_comm .. ▸ Nat.mul_le_mul_right ub
+      (TT.card_oneIn_piece_le hk0 ((hvalid n).1 hn) hg hw g)).trans ?_
+    exact ((add_mul ..).trans_le (Nat.add_le_add hYh (hdead.trans hT1))).trans <|
+      (by ring : _ = (2 * ((4 * c + 5) * Ee) + 1) * lg v ^ C₀ * (K * T)).trans_le (hKT hw3)
   · intro n o hn hg g
-    have h2 : (K + K) ^ C₀ * k * ub ≤ T :=
-      (Nat.mul_le_mul_right ub (Nat.mul_le_mul_left _ hkv')).trans hdead
-    rw [Nat.mul_right_comm]
-    refine (Nat.mul_le_mul_right ub (TT.cellCount_add_roleUnitCount_le hk0 (by omega) (by omega)
-      ((hvalid n).1 hn) hg hkv' hw g)).trans ?_
-    have hc' : 8 * (C₀ * ((4 * c + 5) * Ee)) + 8 * ((4 * c + 4) * Ee) + 2 * C₀ ≤ W := by omega
-    calc _ = 4 * C₀ * (lg (K + K) ^ C₀ * (K + K) * (load + (K + K) ^ 2) * ub) +
-          8 * K * lg (K + K) ^ C₀ * (load * ub) + 2 * C₀ * ((K + K) ^ C₀ * k * ub) := by ring
-      _ ≤ 4 * C₀ * (2 * (4 * c + 5) * Ee * lg v ^ C₀ * (K * T)) +
-          8 * K * (Ee * lg v ^ C₀) * ((4 * c + 4) * T) + 2 * C₀ * (lg v ^ C₀ * (K * T)) :=
-        Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_left _ hYh)
-          (Nat.mul_le_mul (Nat.mul_le_mul_left _ hlgK) hload))
-          (Nat.mul_le_mul_left _ (h2.trans hT1))
-      _ = (8 * (C₀ * ((4 * c + 5) * Ee)) + 8 * ((4 * c + 4) * Ee) + 2 * C₀) * lg v ^ C₀ *
-          (K * T) := by ring
-      _ ≤ lg v ^ (W + C₀ + 15 * bY) * (K * T) := Nat.mul_le_mul_right _ (hLC hc')
-      _ = _ := by ring
-  -- the numbers and the program
-  · exact (hloadv.trans (vp (by omega))).trans_lt hY4
-  · exact (TT.U1_le.trans hMNY).trans hY4.le
-  · have hk' : k ≤ v ^ bY := hkv.trans (vp (by omega))
-    generalize v ^ bY = Y at hvY hY4 hdepth hk'
-    calc 1 + C₀ + 2 ^ q * (TT.depth * k) ≤ Y + Y * (Y * Y) :=
-          Nat.add_le_add (by omega) (Nat.mul_le_mul (by omega) (Nat.mul_le_mul hdepth hk'))
-      _ ≤ 2 * (Y * (Y * Y)) := by
-          have : Y ≤ Y * (Y * Y) := Nat.le_mul_of_pos_right Y (Nat.mul_pos (by omega) (by omega))
-          omega
-      _ ≤ Y * (Y * (Y * Y)) := Nat.mul_le_mul_right _ (by omega)
-      _ = Y ^ 4 := by ring
-  · exact (by omega : 1 < v ^ bY).trans hY4
-  · exact (pow_mul v bY 4).symm.le.trans (hC _ (by omega))
-  · exact hpS.trans ((pow_mul v bY 15).symm.le.trans (hC _ (by omega)))
-  · exact TT.parties_le.trans (hMN.trans (hC _ (by omega)))
-  · exact TT.moves_le.trans (hMN.trans (hC _ (by omega)))
-  · exact hloadv.trans (hC _ (by omega))
-  · exact TT.U1_le.trans (hMN.trans (hC _ (by omega)))
-  · exact hchan.trans (hMN.trans (hC _ (by omega)))
+    refine (Nat.mul_right_comm .. ▸ Nat.mul_le_mul_right ub (TT.cellCount_add_roleUnitCount_le
+      hk0 hk4K hM0 ((hvalid n).1 hn) hg hkv' hw g)).trans ?_
+    refine (by ring : _ = 4 * C₀ * (lg (K + K) ^ C₀ * (K + K) * (load + (K + K) ^ 2) * ub) +
+        8 * K * lg (K + K) ^ C₀ * (load * ub) +
+        2 * C₀ * ((K + K) ^ C₀ * k * ub)).trans_le ?_
+    exact (Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_left _ hYh)
+      (Nat.mul_le_mul (Nat.mul_le_mul_left _ hlgK) hload))
+      (Nat.mul_le_mul_left _ (((Nat.mul_le_mul_right ub
+        (Nat.mul_le_mul_left _ hkv')).trans hdead).trans hT1))).trans <|
+      (by ring : _ = (8 * (C₀ * ((4 * c + 5) * Ee)) + 8 * ((4 * c + 4) * Ee) + 2 * C₀) *
+        lg v ^ C₀ * (K * T)).trans_le (hKT hw4)
+  · have hk' : k ≤ v ^ bY := hkv.trans (vp h64bY)
+    generalize v ^ bY = Y at hvY hdepth hk'
+    calc TT.pieceCount k ≤ Y + Y * (Y * Y) :=
+          Nat.add_le_add (h1Cv.trans hvY)
+            (Nat.mul_le_mul (h2qv.trans hvY) (Nat.mul_le_mul hdepth hk'))
+      _ ≤ Y ^ 3 + Y ^ 3 :=
+          Nat.add_le_add (Nat.le_self_pow (by decide) Y) (by rw [pow_succ', pow_two])
+      _ = 2 * Y ^ 3 := (two_mul _).symm
+      _ ≤ Y ^ 4 := (Nat.mul_le_mul_right _ (hv2.trans hvY)).trans_eq (pow_succ' Y 3).symm
 
 end Cslib.Circuits.Arithmetic.Separation.Cutting

@@ -938,7 +938,9 @@ def deleteFinishWithHashGenProg
   let m ← pure (d.2.hashVal >>> b_bits)
   let m_last ← pure (d.2.lastHashVal >>> b_bits)
   deleteFinishGenProg
-    (d.1, (((((d.2.base, b), (d.2.found, d.2.delIdx)), d.2.delPhys), m), m_last))
+    (d.1,
+      { base := d.2.base, bucket := b, found := d.2.found, idx := d.2.delIdx,
+        phys := d.2.delPhys, micro := m, microLast := m_last })
 
 /-- Phase 2 of Feistel-dispatched `delete` in `Memory.Prog`: computes `(b, m)` from
 `(d.key, d.hashVal)` and `m_last = d.lastHashVal >>> bucketBits n_max`, then runs
@@ -966,7 +968,8 @@ def DeleteFinishWithHashPre (U V w₀ n_max w : ℕ)
   d.hashVal < 2 ^ totalMicroBits n_max ∧
   d.lastHashVal < 2 ^ totalMicroBits n_max ∧
   DeleteFinishPre U V w₀ n_max (hashSpace U w₀ n_max) w
-    (((((d.base, b), (d.found, d.delIdx)), d.delPhys), m), m_last) s
+    { base := d.base, bucket := b, found := d.found, idx := d.delIdx,
+      phys := d.delPhys, micro := m, microLast := m_last } s
 
 /-- Parameter-free precondition for `deleteFinishWithHashGenProg` in `Realizes`. -/
 @[expose]
@@ -979,7 +982,9 @@ def DeleteFinishWithHashGenPre (w : ℕ)
   d.2.hashVal < 2 ^ totalMicroBits (dpNMax d.1) ∧
   d.2.lastHashVal < 2 ^ totalMicroBits (dpNMax d.1) ∧
   DeleteFinishGenPre w
-    (d.1, (((((d.2.base, b), (d.2.found, d.2.delIdx)), d.2.delPhys), m), m_last)) s
+    (d.1,
+      { base := d.2.base, bucket := b, found := d.2.found, idx := d.2.delIdx,
+        phys := d.2.delPhys, micro := m, microLast := m_last }) s
 
 @[simp]
 theorem deleteFinishWithHashGenPre_mk (U V w₀ n_max w : ℕ)
@@ -1015,7 +1020,7 @@ theorem validProg_deleteFinishWithHash {U V w n_max : ℕ}
       (deleteFinishWithHashProg U V w n_max d) := by
   simp only [deleteFinishWithHashProg, deleteFinishWithHashGenProg, succinct_param_simps,
     pure_bind, deleteFinishGenProg_mk]
-  exact validProg_deleteFinish hpre.1.1 hpre.1.2.1 hpre.1.2.2.1 hpre.1.2.2.2 hpre.2.2.2
+  exact validProg_deleteFinish hpre.2.2.2
 
 end
 
@@ -1191,24 +1196,20 @@ theorem deleteWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
     dsimp only [prog_prep, d_prep, deletePrepWithHashProg, deletePrepWithHashGenProg]
     simp only [succinct_param_simps, pure_bind, deletePrepGenProg_mk]
     rw [hb_eq, hq_eq, hm_eq]
-  have hprep_spec := deletePrepProg_bucket_spec hb_inv henv hb_lt (q_target := q) (m := m) rfl hm_lt
-  have hfin_spec := deleteFinishProg_bucket_spec hwf.1 hb_inv henv hb_lt (q_target := q) (m := m)
-    rfl hm_lt (fun q' _ => mOfSeed_lt U n_max θ q')
-  rcases hprep_val : (Memory.spec 0).clientResult s
-      (deletePrepProg U V w₀ n_max (hashSpace U w₀ n_max) (((base, b), q), m)) with
-    ⟨⟨⟨found, j_del⟩, phys_del⟩, q_last⟩
-  dsimp only at hprep_spec hfin_spec
-  rw [hprep_val] at hprep_spec hfin_spec
-  dsimp only [deletePrepFound, deletePrepIdx, deletePrepPhys, deletePrepHdr] at hprep_spec hfin_spec
+  obtain ⟨found, j_del, phys_del, q_last, hprep_val, hprep_st, hcost_prep, hq_last_lt, _⟩ :=
+    deletePrepProg_bucket_spec hb_inv henv hb_lt (q_target := q) (m := m) rfl hm_lt
+  obtain ⟨hpre_fin_inner, hf, hout, ⟨L', hinv'⟩, htot', hcost_fin⟩ :=
+    deleteFinishProg_bucket_spec hb_inv henv hb_lt (q_target := q) (m := m)
+      rfl hm_lt (fun q' _ => mOfSeed_lt U n_max θ q') hprep_val
   refine ⟨found, j_del, phys_del, q_last, ?_⟩
   intro prep h_q_last d_fin prog_fin s' gm₀ gm'
   have hfin_eq : prog_fin =
       deleteFinishProg U V w₀ n_max (hashSpace U w₀ n_max)
-        (((((base, b), (found, j_del)), phys_del), m), mOfSeed U n_max θ q_last) := by
+        { base := base, bucket := b, found := found, idx := j_del, phys := phys_del,
+          micro := m, microLast := mOfSeed U n_max θ q_last } := by
     dsimp only [prog_fin, d_fin, deleteFinishWithHashProg, deleteFinishWithHashGenProg]
     simp only [succinct_param_simps, pure_bind, deleteFinishGenProg_mk]
     rw [hb_eq, hm_eq]; rfl
-  obtain ⟨hpre_fin_inner, hf, hout, ⟨L', hinv'⟩, htot', hcost_fin⟩ := hfin_spec
   rw [bucketMapOfState_update hwf.2.1 h1 s_abs u none] at hinv'
   have hpre_fin : DeleteFinishWithHashPre U V w₀ n_max w d_fin s :=
     ⟨hwf, hValOfSeed_lt U n_max θ q, hValOfSeed_lt U n_max θ q_last, by
@@ -1217,10 +1218,9 @@ theorem deleteWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
   have hB_eq : bucketMapOfState U n_max h1 s_abs b q = s_abs u :=
     bucketMapOfState_feistelBucket hwf.2.1 h1 s_abs u
   have hprobe := (chain_and_overflow_le_probeExcess θ hb_inv u).2.2
-  have hcost_prep := hprep_spec.2.1
   dsimp only [gm', s']
   rw [hprep_eq, hfin_eq]
-  refine ⟨hprep_val, hpre_prep, hprep_spec.1, hprep_spec.2.2.1, hpre_fin, hf, hout,
+  refine ⟨hprep_val, hpre_prep, hprep_st, hq_last_lt, hpre_fin, hf, hout,
     ⟨⟨L', hinv'⟩, ?_⟩, ?_⟩
   · rw [htot', hB_eq, hinv.htot]
     split_ifs with his

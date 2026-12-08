@@ -274,8 +274,9 @@ theorem isPolyTime_reduce (pairs : List (α × α)) (a b : α) (encA : α ↪ Li
       (encProd (Edge.encoding encConstraintTable) encUnary)
       (encList (Edge.encoding (encPi encA))) := by
     unfold block encConstraintTable
-    exact (Edge.isPolyTime_mk (by polytime) (by polytime) (hproj₁.comp (by polytime))).cons'
-      ((Edge.isPolyTime_mk (by polytime) (by polytime) (hproj₂.comp (by polytime))).cons'
+    exact (Edge.encoding_mk_polyTime _ (by polytime) (by polytime)
+        (hproj₁.comp (by polytime))).cons'
+      ((Edge.encoding_mk_polyTime _ (by polytime) (by polytime) (hproj₂.comp (by polytime))).cons'
         (.const []))
   polytime [reduce, incidence, encConstraintTable]
 

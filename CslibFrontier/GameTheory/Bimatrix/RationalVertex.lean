@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.IntegerKernel
 public import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
 public import CslibFrontier.GameTheory.Bimatrix.ShapleyOrientation
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.LinearAlgebra.Matrix.AbsoluteValue
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -727,8 +728,7 @@ theorem unperturbed_feasible_of_pert {k H p : ℕ} {M_int : Matrix κ (Fin k) �
   have hpert_div_le (r : κ) :
       (b_pert r : ℚ) / (K_B : ℚ) ^ p ≤ (b_unpert r : ℚ) + (K_B : ℚ)⁻¹ := by
     have hbd : (b_pert r : ℚ) ≤ (K_B : ℚ) ^ p * b_unpert r + (K_B : ℚ) ^ (p - 1) := by
-      linarith [show (b_pert r : ℚ) - (K_B : ℚ) ^ p * b_unpert r ≤ (K_B : ℚ) ^ (p - 1) from
-        by exact_mod_cast (hb_pert_diff r).2]
+      cast_linarith only [(hb_pert_diff r).2]
     refine (div_le_div_of_nonneg_right hbd hKp_pos.le).trans_eq ?_
     rw [show (K_B : ℚ) ^ p = (K_B : ℚ) * (K_B : ℚ) ^ (p - 1) by
           rw [← pow_succ', Nat.sub_add_cancel hp]]
@@ -753,9 +753,9 @@ theorem unperturbed_feasible_of_pert {k H p : ℕ} {M_int : Matrix κ (Fin k) �
       rw [mulVec_smul, Pi.smul_apply, smul_eq_mul, inv_mul_eq_div]
       simpa only [Rat.cast_id] using congr_arg₂ (fun a b => a / (K_B : ℚ) ^ p - b)
         (ratBasisSol_tight hdet hri (K := ℚ)) (ratBasisSol_tight hdet hri (K := ℚ))
-    have hlo : (0 : ℚ) ≤ (b_pert ri : ℚ) - (K_B : ℚ) ^ p * b_unpert ri := by
-      exact_mod_cast (hb_pert_diff ri).1
-    rw [hδ, abs_of_nonneg (sub_nonneg.2 <| (le_div_iff₀ hKp_pos).2 (by linarith)),
+    rw [hδ,
+      abs_of_nonneg (sub_nonneg.2 <|
+        (le_div_iff₀ hKp_pos).2 (by cast_linarith only [(hb_pert_diff ri).1])),
       sub_le_iff_le_add']
     exact hpert_div_le ri
   have hdiff_bd := cramer_pert_le hH hK_pos hdet (fun _ c => hM _ c) hres

@@ -99,19 +99,13 @@ variable {G : L × R → Bool} {M : Finset (L × R)}
 
 omit [DecidableEq R] in
 theorem IsMatching.sum_fst_eq (hM : IsMatching G M) (f : L → α) :
-    ∑ e ∈ M, f e.1 = ∑ u ∈ matchedLeft M, f u := by
-  rw [matchedLeft, sum_image]
-  rintro ⟨a, b⟩ ha ⟨a', b'⟩ hb (h : a = a')
-  subst h
-  rw [hM.2.1 a b b' ha hb]
+    ∑ e ∈ M, f e.1 = ∑ u ∈ matchedLeft M, f u :=
+  (sum_image hM.injOn_fst).symm
 
 omit [DecidableEq L] in
 theorem IsMatching.sum_snd_eq (hM : IsMatching G M) (f : R → α) :
-    ∑ e ∈ M, f e.2 = ∑ v ∈ matchedRight M, f v := by
-  rw [matchedRight, sum_image]
-  rintro ⟨a, b⟩ ha ⟨a', b'⟩ hb (h : b = b')
-  subst h
-  rw [hM.2.2 a a' b ha hb]
+    ∑ e ∈ M, f e.2 = ∑ v ∈ matchedRight M, f v :=
+  (sum_image hM.injOn_snd).symm
 
 /-- The potential of a matching splits over its matched left and right vertices. -/
 theorem IsMatching.sum_potential_eq (hM : IsMatching G M) (y : L → α) (z : R → α) :

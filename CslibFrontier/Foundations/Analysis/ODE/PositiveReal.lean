@@ -305,7 +305,7 @@ private theorem integral_steady_le {ω : ℝ} (hω : ω ≠ 0) (ρ α β T : ℝ
   linarith
 
 /-- `∫₀ᵀ e^{-α t} dt ≤ 1 / α` for `α > 0`. -/
-private theorem integral_exp_neg_mul_le {α : ℝ} (hα : 0 < α) (T : ℝ) :
+theorem integral_exp_neg_mul_le {α : ℝ} (hα : 0 < α) (T : ℝ) :
     ∫ t in 0..T, Real.exp (-(α * t)) ≤ 1 / α := by
   simp_rw [← neg_mul]
   rw [intervalIntegral.integral_comp_mul_left (fun t => Real.exp t) (neg_ne_zero.2 hα.ne'),

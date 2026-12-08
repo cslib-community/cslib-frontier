@@ -113,7 +113,7 @@ theorem exists_presents_equiv (α : Type u) [RelationAlgebra α] [Finite α] :
   refine ⟨⟨n, List.ofFn fun a => (A.conv a).val, A.id.toFinite.toFinset.toList.map Fin.val,
     A.cycles.toFinite.toFinset.toList.map fun c => (c.1.val, c.2.1.val, c.2.2.val)⟩, A,
     ⟨fun a => by simp, fun a => ?_, fun a b c => ?_⟩, inferInstance,
-    ⟨complexAlgebraEquiv.trans (ComplexAlgebra.mapEquiv _ e)⟩⟩
+    ⟨complexAlgebraEquiv.trans (ComplexAlgebra.congr e fun _ _ _ => by simp [A])⟩⟩
   · simpa using ⟨fun h => ⟨a, h, rfl⟩, fun ⟨b, hb, h⟩ => Fin.ext h ▸ hb⟩
   · simp only [List.mem_map, Finset.mem_toList, Set.Finite.mem_toFinset, Prod.exists,
       Prod.mk.injEq, Fin.val_inj]

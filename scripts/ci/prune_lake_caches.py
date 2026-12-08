@@ -1,19 +1,47 @@
 #!/usr/bin/env python3
-"""Delete the `lake-` entries of `main` in the Actions cache, except PACKAGES_KEY and SNAPSHOT_KEY.
+"""Delete superseded Actions cache entries of `main`.
+
+Deletes the `lake-` entries of `main` except PACKAGES_KEY and SNAPSHOT_KEY, and prunes strictly
+older entries of `main` for each rolling per-run prefix in ROLLING_PREFIXES (keeping the newest
+entry per prefix by `created_at`, breaking ties by `id` descending).
 
 A push to `main` runs this after it has saved its build snapshot (scripts/cache/README.md).
-Nothing is deleted unless that snapshot is listed. A failed deletion is reported, the rest are
-still tried, and the exit status is then 1. Needs `gh` with `actions: write`.
+No `lake-` entry is deleted unless SNAPSHOT_KEY is listed on `main`. A failed deletion or
+unorderable rolling timestamp is reported, the rest are still tried, and the exit status is then 1.
+Needs `gh` with `actions: write`.
 """
 import os
 
 try:
-    from scripts.ci.cancel_stale_merge_groups import Error, gh, reason
+    from scripts.ci.cancel_stale_merge_groups import Error, gh, reason, timestamp
 except ModuleNotFoundError:
-    from cancel_stale_merge_groups import Error, gh, reason
+    from cancel_stale_merge_groups import Error, gh, reason, timestamp
 
 REF = "refs/heads/main"
 PREFIX = "lake-"
+ROLLING_PREFIXES = ("docgen-db-v1-", "codebase-viz-v1-", "lean-stats-v1-")
+
+
+def _rolling_sort_key(entry: dict):
+    return timestamp(entry["created_at"]), int(entry["id"])
+
+
+def select_superseded_rolling(entries: list[dict]) -> tuple[list[dict], list[str]]:
+    """Return strictly older `main` entries for each rolling prefix, keeping the newest."""
+    stale: list[dict] = []
+    warnings: list[str] = []
+    for prefix in ROLLING_PREFIXES:
+        matches = [entry for entry in entries
+                   if entry.get("ref") == REF and entry.get("key", "").startswith(prefix)]
+        if len(matches) <= 1:
+            continue
+        try:
+            ordered = sorted(matches, key=_rolling_sort_key, reverse=True)
+        except Error as error:
+            warnings.append(f"could not order {prefix} entries: {reason(error)}")
+            continue
+        stale.extend(ordered[1:])
+    return stale, warnings
 
 
 def main() -> int:
@@ -23,23 +51,34 @@ def main() -> int:
         if not keep[variable].startswith(f"{PREFIX}{kind}-"):
             raise SystemExit(f"error: {variable} is not a {kind} key: {keep[variable]!r}")
     caches = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/caches"
-    # The query selects by ref and prefix already; a deletion checks again.
-    entries = [entry
-               for entry in gh(f"{caches}?ref={REF}&key={PREFIX}&per_page=100",
-                               items=".actions_caches[]")
-               if entry["ref"] == REF and entry["key"].startswith(PREFIX)]
-    snapshot = keep["SNAPSHOT_KEY"]
-    if all(entry["key"] != snapshot for entry in entries):
-        print(f"::warning::{snapshot} is not in the Actions cache; nothing deleted")
-        return 1
+    # List `main`'s cache entries once, deduplicating by id across pages; filter by ref again.
+    seen: dict[int, dict] = {}
+    for entry in gh(f"{caches}?ref={REF}&per_page=100", items=".actions_caches[]"):
+        if entry.get("ref") == REF:
+            seen[entry["id"]] = entry
+    entries = list(seen.values())
+
     status = 0
-    for entry in entries:
+    to_delete: list[dict] = []
+    lake_entries = [entry for entry in entries if entry["key"].startswith(PREFIX)]
+    snapshot = keep["SNAPSHOT_KEY"]
+    if all(entry["key"] != snapshot for entry in lake_entries):
+        print(f"::warning::{snapshot} is not in the Actions cache; no {PREFIX} entries deleted")
+        status = 1
+    else:
+        to_delete.extend(entry for entry in lake_entries if entry["key"] not in keep.values())
+
+    rolling_stale, warnings = select_superseded_rolling(entries)
+    for message in warnings:
+        status = 1
+        print(f"::warning::{message}")
+    to_delete.extend(rolling_stale)
+
+    for entry in to_delete:
         key = entry["key"]
-        if key in keep.values():
-            continue
         try:
             gh(f"{caches}/{entry['id']}", method="DELETE")
-            print(f"Deleted {key} ({entry['size_in_bytes'] / 2 ** 20:.0f} MiB)")
+            print(f"Deleted {key} ({entry.get('size_in_bytes', 0) / 2 ** 20:.0f} MiB)")
         except Error as error:
             status = 1
             print(f"::warning::could not delete {key}: {reason(error)}")
