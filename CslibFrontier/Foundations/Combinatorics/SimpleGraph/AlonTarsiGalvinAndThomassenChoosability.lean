@@ -18,6 +18,7 @@ public import Mathlib.Data.Nat.Choose.Basic
 
 import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.DeferredAcceptance
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.Data.Fintype.EquivFin
@@ -448,17 +449,7 @@ theorem coeff_arcOutdeg_orientationPoly (R : Type*) [CommRing R] {V : Type u} [F
 private lemma totalDegree_prod_sub_X_le {V : Type u} (S : Finset (V × V)) :
     (∏ e ∈ S, (MvPolynomial.X e.fst - MvPolynomial.X e.snd : MvPolynomial V ℤ)).totalDegree ≤
       S.card := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => simp [MvPolynomial.totalDegree_one]
-  | insert e S he ih =>
-    rw [Finset.prod_insert he, Finset.card_insert_of_notMem he]
-    refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-    have hlin :
-        (MvPolynomial.X e.fst - MvPolynomial.X e.snd : MvPolynomial V ℤ).totalDegree ≤ 1 :=
-      (MvPolynomial.totalDegree_sub _ _).trans
-        (max_le (MvPolynomial.totalDegree_X e.fst).le (MvPolynomial.totalDegree_X e.snd).le)
-    omega
+  total_degree
 
 /-- Alon–Tarsi orientation list-coloring theorem (`[AlonTarsi1992]`): if an orientation `D` of `G`
 has `evenEulerianCount D ≠ oddEulerianCount D`, then `G` is `(D.arcOutdeg + 1)`-choosable. -/

@@ -1418,9 +1418,8 @@ private lemma exists_normalized_descPochhammer_certificate [Fintype ι]
     exists_boolAxiom_linComb_descPochhammer_sub (ι := ι) (F := F) hp m
   refine ⟨c, C c * q, fun i => C c * b i, hc, ?_, ?_, ?_⟩
   · rw [mul_assoc]
-    exact (totalDegree_mul _ _).trans (by
-      rw [totalDegree_C, zero_add]
-      exact hqdeg.trans (Nat.le_mul_of_pos_left m (by omega)))
+    have : _ ≤ p * m := hqdeg.trans (Nat.le_mul_of_pos_left m (by omega))
+    total_degree
   · intro i
     rw [mul_assoc]
     exact (totalDegree_mul _ _).trans (by rw [totalDegree_C, zero_add]; exact hbdeg i)

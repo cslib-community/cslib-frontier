@@ -19,6 +19,7 @@ import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 import CslibFrontier.Logics.Propositional.CNF.Parity
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MonoidAlgebra.Basic
 import Mathlib.Algebra.MonoidAlgebra.Support
 import Mathlib.Data.ZMod.Basic
@@ -1323,22 +1324,12 @@ private theorem nodup_vars_of_mem_tseitinFormula {V E : Type*} [Fintype V] [Deci
 private theorem totalDegree_aeval_const_or_X_le {α β R : Type*} [CommSemiring R]
     (g : α → MvPolynomial β R) (hg : ∀ a, (g a).totalDegree ≤ 1) (p : MvPolynomial α R) :
     (MvPolynomial.aeval g p).totalDegree ≤ p.totalDegree := by
-  have heq : MvPolynomial.aeval g p =
-      ∑ m ∈ p.support, MvPolynomial.aeval g (monomial m (p.coeff m)) := by
-    conv_lhs => rw [p.as_sum, map_sum]
-  rw [heq]
-  refine (totalDegree_finsetSum _ _).trans (Finset.sup_le fun m hm => ?_)
-  rw [aeval_monomial, algebraMap_eq]
-  refine (totalDegree_mul _ _).trans ?_
-  rw [totalDegree_C, zero_add]
-  refine ((totalDegree_finsetProd _ _).trans ?_).trans (le_totalDegree hm)
-  calc
-    ∑ a ∈ m.support, (g a ^ m a).totalDegree
-        ≤ ∑ a ∈ m.support, m a * (g a).totalDegree :=
-          sum_le_sum fun a _ => totalDegree_pow _ _
-    _ ≤ ∑ a ∈ m.support, m a := sum_le_sum fun a _ => by
-          simpa only [mul_one] using Nat.mul_le_mul_left (m a) (hg a)
-    _ = m.degree := rfl
+  conv_lhs => rw [p.as_sum, map_sum]
+  total_degree
+  rw [aeval_monomial, algebraMap_eq, Finsupp.prod]
+  total_degree
+  exact (sum_le_sum fun a _ => (Nat.mul_le_mul_left _ (hg a)).trans_eq (mul_one _)).trans
+    (le_totalDegree ‹_›)
 
 private theorem card_le_two_mul_card_edges_of_connected {V E : Type*} [Fintype V]
     [Fintype E] {ends : E → Sym2 V}
