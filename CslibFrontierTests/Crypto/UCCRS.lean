@@ -174,16 +174,16 @@ private noncomputable def idealSimBase23 : CRSSimState :=
 
 private theorem sanitize_idealSimBase23 (rS : CRSSimRec) (ext : Option Bool)
     (hrS : ∀ c, rS = .committed (some c) →
-      c.c₁.length ≤ elemLenBound schnorrGroups d23 ∧
-        c.c₂.length ≤ elemLenBound schnorrGroups d23) :
-    sanitizeSimState (elemLenBound schnorrGroups d23) (schnorrGroups.order d23)
+      c.c₁.length ≤ schnorrGroups.elemLenBound d23 ∧
+        c.c₂.length ≤ schnorrGroups.elemLenBound d23) :
+    sanitizeSimState (schnorrGroups.elemLenBound d23) (schnorrGroups.order d23)
         { idealSimBase23 with recState := rS, extracted := ext } =
       { idealSimBase23 with recState := rS, extracted := ext } := by
   have h3 : (3 : ℕ) % schnorrGroups.order d23 = 3 := by decide
   have h5 : (5 : ℕ) % schnorrGroups.order d23 = 5 := by decide
-  have hcEnc : ∀ g, clampWord (elemLenBound schnorrGroups d23) (schnorrGroups.encode d23 g) =
+  have hcEnc : ∀ g, clampWord (schnorrGroups.elemLenBound d23) (schnorrGroups.encode d23 g) =
       schnorrGroups.encode d23 g :=
-    fun g => clampWord_of_le (length_encode_le_elemLenBound schnorrGroups d23 g)
+    fun g => clampWord_of_le (schnorrGroups.length_encode_le_elemLenBound d23 g)
   cases rS with
   | waiting | opened =>
     simp only [sanitizeSimState, idealSimBase23, bindingCRS23, crsOfExponents, h3, h5, hcEnc,
@@ -212,7 +212,7 @@ private theorem idealStep23_query1 (stS : CRSSimState) (fSt : CommitmentState) :
   rfl
 
 private theorem idealStep23_deliverCommit_waiting (c : CRSCommitMsg) :
-    let B := elemLenBound schnorrGroups d23
+    let B := schnorrGroups.elemLenBound d23
     let valid := decide (c.c₁.length ≤ B ∧ c.c₂.length ≤ B)
     let ext := if valid then dualModeExtract schnorrGroups d23 3 idealSimBase23.wDelta c else none
     idealHandler23 (.inr (.inr (.inl (.deliverCommit c)))) (idealSimBase23, .idle) =
@@ -245,7 +245,7 @@ private theorem idealStep23_deliverCommit_waiting (c : CRSCommitMsg) :
     (.inr (.inr (.inl (.deliverCommit c)))) idealSimBase23 .idle]
   dsimp only [liftAdversary, Machine.liftRight, crsCommitSim, crsCommitSimWith, constD23,
     StateT.run]
-  rw [show sanitizeSimState (elemLenBound schnorrGroups d23) (schnorrGroups.order d23)
+  rw [show sanitizeSimState (schnorrGroups.elemLenBound d23) (schnorrGroups.order d23)
       idealSimBase23 = idealSimBase23 from hsan0]
   have hx : idealSimBase23.x = 3 := rfl
   simp only [h0, h1, ↓reduceIte, hx]
@@ -292,8 +292,8 @@ private theorem corruptCommitter23_canonical_flow (b : Bool) :
   intro c c' prog
   have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  have hlen : c.c₁.length ≤ elemLenBound schnorrGroups d23 ∧
-      c.c₂.length ≤ elemLenBound schnorrGroups d23 :=
+  have hlen : c.c₁.length ≤ schnorrGroups.elemLenBound d23 ∧
+      c.c₂.length ≤ schnorrGroups.elemLenBound d23 :=
     length_dualModeCommit_le schnorrGroups d23 3 5 7 b 0
   have hver0 : dualModeVerify schnorrGroups d23 bindingCRS23 c { bit := b, rand := 0 } = true :=
     dualModeVerify_dualModeCommit schnorrGroups d23 bindingCRS23 b (by decide)
@@ -305,16 +305,16 @@ private theorem corruptCommitter23_canonical_flow (b : Bool) :
       { bit := b, rand := 0 } hver0
     have h3 : (3 : ZMod (schnorrGroups.order d23)).val = 3 := by decide
     simpa only [idealSimBase23, h3] using h
-  have hsan0 : sanitizeSimState (elemLenBound schnorrGroups d23) (schnorrGroups.order d23)
+  have hsan0 : sanitizeSimState (schnorrGroups.elemLenBound d23) (schnorrGroups.order d23)
       idealSimBase23 = idealSimBase23 :=
     sanitize_idealSimBase23 .waiting none (by intro _ h; cases h)
   let stC : CRSSimState :=
     { idealSimBase23 with recState := .committed (some c), extracted := some b }
-  have hsanC : sanitizeSimState (elemLenBound schnorrGroups d23) (schnorrGroups.order d23)
+  have hsanC : sanitizeSimState (schnorrGroups.elemLenBound d23) (schnorrGroups.order d23)
       stC = stC :=
     sanitize_idealSimBase23 _ _ (fun _ h => by cases h; exact hlen)
   let stO : CRSSimState := { idealSimBase23 with recState := .opened, extracted := some b }
-  have hsanO : sanitizeSimState (elemLenBound schnorrGroups d23) (schnorrGroups.order d23)
+  have hsanO : sanitizeSimState (schnorrGroups.elemLenBound d23) (schnorrGroups.order d23)
       stO = stO :=
     sanitize_idealSimBase23 .opened (some b) (by intro _ h; cases h)
   have hpre : idealHandler23 (.inr (.inr (.inl (.deliverOpen { bit := b, rand := 0 }))))
@@ -420,10 +420,10 @@ private theorem corruptCommitter23_noMatch_cannot_open_false (r : ℕ) :
   intro g cNoMatch prog
   have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  have hlen : cNoMatch.c₁.length ≤ elemLenBound schnorrGroups d23 ∧
-      cNoMatch.c₂.length ≤ elemLenBound schnorrGroups d23 :=
-    ⟨length_encode_le_elemLenBound schnorrGroups d23 ((0 : ZMod (schnorrGroups.order d23)) • g),
-     length_encode_le_elemLenBound schnorrGroups d23 ((1 : ZMod (schnorrGroups.order d23)) • g)⟩
+  have hlen : cNoMatch.c₁.length ≤ schnorrGroups.elemLenBound d23 ∧
+      cNoMatch.c₂.length ≤ schnorrGroups.elemLenBound d23 :=
+    ⟨schnorrGroups.length_encode_le_elemLenBound d23 ((0 : ZMod (schnorrGroups.order d23)) • g),
+     schnorrGroups.length_encode_le_elemLenBound d23 ((1 : ZMod (schnorrGroups.order d23)) • g)⟩
   have hext : dualModeExtract schnorrGroups d23 3 idealSimBase23.wDelta cNoMatch = none := by
     simp only [dualModeExtract, cNoMatch, idealSimBase23, g, schnorrGroups.smul_encode,
       schnorrGroups.add_encode, smul_smul, ← add_smul]
@@ -443,7 +443,7 @@ private theorem corruptCommitter23_noMatch_cannot_open_false (r : ℕ) :
       ↓reduceIte]
   let stC : CRSSimState :=
     { idealSimBase23 with recState := .committed (some cNoMatch), extracted := none }
-  have hsanC : sanitizeSimState (elemLenBound schnorrGroups d23) (schnorrGroups.order d23)
+  have hsanC : sanitizeSimState (schnorrGroups.elemLenBound d23) (schnorrGroups.order d23)
       stC = stC :=
     sanitize_idealSimBase23 _ _ (fun _ h => by cases h; exact hlen)
   have hdel := idealStep23_deliverCommit_waiting cNoMatch
@@ -476,7 +476,7 @@ private theorem corruptCommitter23_noMatch_cannot_open_false (r : ℕ) :
 opening `o : CRSOpenMsg`. -/
 private theorem corruptCommitter23_overlength_cannot_open (o : CRSOpenMsg) :
     let cOver : CRSCommitMsg :=
-      { c₁ := List.replicate (elemLenBound schnorrGroups d23 + 1) false, c₂ := [] }
+      { c₁ := List.replicate (schnorrGroups.elemLenBound d23 + 1) false, c₂ := [] }
     let prog : ProbOracleComp
         (execSpec 2 CommitmentInput CommitmentOutput
           (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
@@ -491,11 +491,11 @@ private theorem corruptCommitter23_overlength_cannot_open (o : CRSOpenMsg) :
   intro cOver prog
   have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  have hnotlen : ¬ (cOver.c₁.length ≤ elemLenBound schnorrGroups d23 ∧
-      cOver.c₂.length ≤ elemLenBound schnorrGroups d23) := by
+  have hnotlen : ¬ (cOver.c₁.length ≤ schnorrGroups.elemLenBound d23 ∧
+      cOver.c₂.length ≤ schnorrGroups.elemLenBound d23) := by
     simp [cOver]
   let stN : CRSSimState := { idealSimBase23 with recState := .committed none, extracted := none }
-  have hsanN : sanitizeSimState (elemLenBound schnorrGroups d23) (schnorrGroups.order d23)
+  have hsanN : sanitizeSimState (schnorrGroups.elemLenBound d23) (schnorrGroups.order d23)
       stN = stN :=
     sanitize_idealSimBase23 (.committed none) none (by intro _ h; cases h)
   have hdel := idealStep23_deliverCommit_waiting cOver

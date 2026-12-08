@@ -610,16 +610,7 @@ private theorem realizes_optimalMSFBranchB : Realizes .exact
       have h2 := h.2.2.1; have h3 := h.2.2.2.1; have h4 := h.2.2.2.2.1
       have h5 := h.2.2.2.2.2.1; have h6 := h.2.2.2.2.2.2.2.1
       fits
-    · intro _
-      have hws := h.2.2.2.2.2.2.2.2.1
-      let env : PR02LoopEnv :=
-        ⟨d.r0, (Memory.spec 0).clientResult s (precomputeDTProg d.r0),
-          ((Memory.spec 0).clientState s (precomputeDTProg d.r0)).frontier⟩
-      exact whileSafe_imp (fun (_ : PR02LoopEnv) (st : PR02LoopState) => 0 < st.cont)
-        (fun (_ : PR02LoopEnv) (st : PR02LoopState) => 0 < st.cont)
-        (safe := pr02LoopBodyProgSafe)
-        (safe' := fun w x s' => pr02LoopBodyProgSafe w (env, x.2) s')
-        (fun _ => Iff.rfl) (fun _ => rfl) (fun _ _ _ hs => hs) hws
+    · exact fun _ => h.2.2.2.2.2.2.2.2.1
     · exact h.2.2.2.2.2.2.2.2.2
   refine hraw.consequence (fun _ _ _ _ _ h => h) fun a s => ?_
   simpa only [Nat.zero_add, Nat.mul_one] using
