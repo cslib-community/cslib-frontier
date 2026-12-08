@@ -97,12 +97,9 @@ example (p : PMF α) (a : α) (r : ℝ) (h : (p a).toReal < r) : p a < ENNReal.o
 example (x : ℝ≥0∞) (r : ℝ) (h : x < ENNReal.ofReal r) : x.toReal < r := by
   ennreal_to_real using h
 
--- Both-sided strict `ENNReal.ofReal x < ENNReal.ofReal y`: hyp needs no sign condition; goal
--- falls back safely to `(ENNReal.ofReal x).toReal < y` when `0 ≤ x` is missing.
-example (x y : ℝ) (h : ENNReal.ofReal x < ENNReal.ofReal y) : x < y := by
-  ennreal_to_real using h
-
-example (x y : ℝ) (h : (ENNReal.ofReal x).toReal < y) : ENNReal.ofReal x < ENNReal.ofReal y := by
+-- Without `0 ≤ x`, both hypothesis and goal preserve `(ENNReal.ofReal x).toReal < y` losslessly.
+example (x y : ℝ) (h : ENNReal.ofReal x < ENNReal.ofReal y) :
+    ENNReal.ofReal x < ENNReal.ofReal y := by
   ennreal_to_real using h
 
 -- A strict hypothesis, with a bound `δ : ℝ≥0`.

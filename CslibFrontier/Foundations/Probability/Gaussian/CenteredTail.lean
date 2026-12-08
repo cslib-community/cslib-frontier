@@ -152,7 +152,7 @@ theorem gaussianMass_dual_sub_one_le_of_gap (s : ℝ) (hs : 0 < s) (a : ℝ) (ha
       -3 * Real.pi * s ^ 2 * a ^ 2 / 4 := by
     field_simp
   rw [hexp] at htail
-  have hsubset : {w : D | w ≠ 0} ⊆ {w : D | a ≤ ‖(w : E)‖} := fun w hw => hgap w hw
+  have hsubset : {w : D | w ≠ 0} ⊆ {w : D | a ≤ ‖(w : E)‖} := fun w hw ↦ hgap w hw
   have hreal := ((discreteGaussian D (1 / s) hs' 0).toOuterMeasure.mono hsubset).trans
     (htail.trans (ENNReal.ofReal_le_ofReal hwidth))
   ennreal_to_real at hreal

@@ -29,10 +29,9 @@ facts again.
 
 `ennreal_to_real` does the three steps. For a goal or hypothesis `a R b` in `ℝ≥0∞`, with `R` one
 of `≤`, `<`, `=`, `≠`, it proves the needed sides finite with `finiteness`, replaces the statement
-by `a.toReal R b.toReal` (`ENNReal.ofReal r ≤ b`, `a < ENNReal.ofReal r`, and a hypothesis
-`ENNReal.ofReal x < ENNReal.ofReal y` drop `ofReal` directly without requiring sign conditions),
-and pushes `toReal` to the leaves with the simp set `ennreal_toReal`. On a statement that
-is already real it only pushes `toReal`.
+by `a.toReal R b.toReal` (`ENNReal.ofReal r ≤ b` and `a < ENNReal.ofReal r` drop `ofReal`
+directly without requiring `0 ≤ r`), and pushes `toReal` to the leaves with the simp set
+`ennreal_toReal`. On a statement that is already real it only pushes `toReal`.
 
 ## Main definitions
 
@@ -208,13 +207,10 @@ private def transferHyp (fvarId : FVarId) : TacticM Bool := withMainContext do
       | none =>
         pure (← mkAppM ``ENNReal.toReal_mono #[← proveNeTop b, h], none)
     | .lt =>
-      match ofRealArg? a, ofRealArg? b with
-      | some x, some y =>
-        let iff ← mkAppOptM ``ENNReal.ofReal_lt_ofReal_iff' #[some x, some y]
-        pure (← mkAppM ``And.left #[← mkAppM ``Iff.mp #[iff, h]], none)
-      | none, some y =>
+      match ofRealArg? b with
+      | some y =>
         pure (← mkAppOptM ``ENNReal.toReal_lt_of_lt_ofReal #[some a, some y, some h], none)
-      | _, none =>
+      | none =>
         pure (← mkAppM ``ENNReal.toReal_strict_mono #[← proveNeTop b, h], none)
     | .eq => pure (← mkCongrArg (mkConst ``ENNReal.toReal) h, none)
     | .ne =>
@@ -268,9 +264,8 @@ natural and real `^`, `⁻¹`, `/`, `if … then … else …`, numerals, casts 
 that is already real only has its `toReal`s pushed.
 
 * `ennreal_to_real at h₁ h₂ ⊢` does the same at hypotheses. A hypothesis `a ≤ b` or `a < b` needs
-  only `b` finite (and nothing at all for `a < ENNReal.ofReal y` or
-  `ENNReal.ofReal x < ENNReal.ofReal y`), `a = b` needs nothing, and `a ≠ b` needs both `a` and
-  `b` finite.
+  only `b` finite (and nothing at all for `a < ENNReal.ofReal y`), `a = b` needs nothing, and
+  `a ≠ b` needs both `a` and `b` finite.
 * `ennreal_to_real using e` transfers the goal and the fact `e`, then closes the goal with `e`.
   The term `e` is elaborated on its own, without the goal as expected type.
 
