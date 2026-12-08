@@ -8,9 +8,16 @@ from __future__ import annotations
 import dataclasses
 import re
 import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 from typing import Iterable
+
+_TOOLS_DIR = str(Path(__file__).resolve().parent.parent)
+if _TOOLS_DIR not in sys.path:
+    sys.path.append(_TOOLS_DIR)
+
+from _md_links import strip_md_links as _strip_md_links  # noqa: E402
 
 
 @dataclasses.dataclass(frozen=True)
@@ -268,40 +275,6 @@ _SKIP_PREFIX_RE = re.compile(
     r"beyond|from|see|of|in|as|audit|row|to|§)$",
     re.IGNORECASE,
 )
-
-
-def _strip_md_links(text: str) -> str:
-    """Replace every `[label](target)` Markdown link with `label` in O(n) time."""
-    if "[" not in text:
-        return text
-    n = len(text)
-    out: list[str] = []
-    pos = 0
-    i = 0
-    while i < n:
-        open_b = text.find("[", i)
-        if open_b < 0:
-            break
-        close_b = text.find("]", open_b + 1)
-        if close_b < 0:
-            break
-        if close_b == open_b + 1 or close_b + 1 >= n or text[close_b + 1] != "(":
-            i = close_b + 1
-            continue
-        close_p = text.find(")", close_b + 2)
-        if close_p < 0:
-            break
-        if close_p == close_b + 2:
-            i = close_p + 1
-            continue
-        out.append(text[pos:open_b])
-        out.append(text[open_b + 1 : close_b])
-        pos = close_p + 1
-        i = pos
-    if pos == 0:
-        return text
-    out.append(text[pos:])
-    return "".join(out)
 
 
 def _strip_trailing_list_sep(seg: str) -> str:
@@ -1167,7 +1140,7 @@ def covered_history(repo: Path, book: Book, *, ref: str = "HEAD") -> list[tuple[
     """
     head_proc = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", ref],
-        capture_output=True, text=True,
+        capture_output=True, text=True, timeout=30,
     )
     head_sha = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
     cache_key = (str(repo.resolve()), head_sha, book.key)
@@ -1181,7 +1154,7 @@ def covered_history(repo: Path, book: Book, *, ref: str = "HEAD") -> list[tuple[
         ["git", "-C", str(repo), "log", "--first-parent", "--diff-merges=first-parent",
          "--no-renames", "--reverse", "--format=COMMIT %H %ct", "--raw", "--no-abbrev",
          ref, "--", *paths],
-        capture_output=True, text=True,
+        capture_output=True, text=True, timeout=120,
     )
     if log_proc.returncode != 0:
         return []
@@ -1212,7 +1185,7 @@ def covered_history(repo: Path, book: Book, *, ref: str = "HEAD") -> list[tuple[
             return cached
         p = subprocess.run(
             ["git", "-C", str(repo), "cat-file", "blob", blob_sha],
-            capture_output=True, text=True,
+            capture_output=True, text=True, timeout=30,
         )
         parsed = {
             r.id: r for r in parse(p.stdout, book=book.key, source_path=source_path)
