@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nond
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.RunsWords
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sequential.CoinTape
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sequential.CoinTape
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
@@ -26,18 +26,26 @@ summarized in the control state by `Turing.OutputSummary`. If `first` halts with
 output `[true]`, the machine outputs `true` and halts. Otherwise it moves the input head back to
 the first input symbol and runs `second` on a separate, blank block of work tapes, with fresh coins.
 One more work tape holds a flag recording that `first` accepted; the two phases are joined by
-`Turing.MultiTapePTM.seq`. Both machines use the Boolean alphabet and no oracle channels.
+`Turing.MultiTapePTM.seq`. Both machines use the Boolean alphabet over an arbitrary oracle
+operation signature `Operation : Type` (`Empty` for closed machines, leaving no external query
+channels; for open-oracle executions, query channels need only be clean on `[false]` fallback
+outcomes where `second` is invoked, while `[true]` outcomes return immediately without requiring
+clean channels or invoking `second`).
 
-If `first` and `second` halt on every branch within `t₁` and `t₂` steps on an input of length `n`,
-then `first.orElse second` halts on every branch within `t₁ + (n + 2 + t₂)` steps: rewinding the
-input head takes at most `n + 2` steps. Its output distribution is that of the program "run
-`first`; if it outputs `[true]`, output `[true]`, and otherwise run `second`". Since both phases
-halt, this is exact, not a bound. Every work-tape head stays within the cells that `first` or
-`second` alone would use, so a space bound for both machines gives one for the combination.
+If `first` halts within `t₁` steps and (on `[false]` fallback) `second` halts within `t₂` steps on
+an input of length `n`, then `first.orElse second` halts on every branch within `t₁ + (n + 2 + t₂)`
+steps: rewinding the input head takes at most `n + 2` steps. Its output distribution is that of
+the program "run `first`; if it outputs `[true]`, output `[true]`, and otherwise run `second`".
+Since each invoked phase halts, this is exact, not a bound. Every work-tape head stays within the
+cells that `first` or `second` alone would use, so a space bound for both machines gives one for
+the combination.
 
-The phases are analysed through two general rules for fair-coin machines without oracle
-channels: a map of configurations commuting with each coin's step maps the configuration
-distribution, and a step that ignores its coin is taken with certainty.
+The halting and output-distribution theorems are proved in the general open-oracle setting
+(`orElse_runOracle_halted`, `eval_runOracle_orElse`), and the closed `runClosed` theorems
+(`orElse_halted`, `eval_runClosed_orElse`) follow by specializing `Operation := Empty` via
+`runOracleConfigFrom_empty` and `runOracle_eq_sample_runClosed`. Closed replay simulation
+(`runClosedConfigFromCoins_map`, `eval_runClosedConfigFrom_map`,
+`eval_runClosedConfigFrom_succ_of_step`) supports invariant and work-tape space reasoning.
 
 ## Main definitions
 
@@ -360,107 +368,6 @@ private theorem step_cont_rewind (second : MultiTapePTM k₂ Bool S₂) (bit : B
 private theorem moveInputPos_zero_one {n : ℕ} : moveInputPos (0 : Fin (n + 2)) 1 = 1 :=
   Fin.ext (by simp [moveInputPos])
 
-/-- Rewinding from input position `q` takes `q + 1` steps and starts the second machine on the
-first input symbol. -/
-private theorem eval_cont_rewind (second : MultiTapePTM k₂ Bool S₂) (out : List Bool) (m : ℕ) :
-    ∀ (q : ℕ) (pos : Fin (input.length + 2)), pos.val = q → q ≤ input.length →
-      ProbComp.eval ((cont second k₁).runClosedConfigFrom (m + (q + 1))
-        { tapes := ctrl W P F (some true) pos out }) =
-      ProbComp.eval ((cont second k₁).runClosedConfigFrom m
-        { tapes := embed₂ W P F (Cfg.mk (some second.initial) 1 (fun _ _ => none) (fun _ => 0)
-          out) })
-  | 0, pos, hpos, _ => by
-    obtain rfl : pos = 0 := Fin.ext hpos
-    rw [eval_runClosedConfigFrom_succ_of_step _ fun bit => step_cont_rewind W P F second bit 0 out]
-    simp [Cfg.inputSymbol, ctrl, moveInputPos_zero_one]
-  | q + 1, pos, hpos, hq => by
-    have hsym : (ctrl (k₂ := k₂) (S₂ := S₂) W P F (some true) pos out).inputSymbol =
-        some input[q] :=
-      inputSymbolInner q (by simp only [ctrl, hpos]; omega) hq
-    have hne : pos ≠ 0 := fun h => by simp [h] at hpos
-    rw [← Nat.add_assoc m (q + 1) 1, eval_runClosedConfigFrom_succ_of_step _
-      (fun bit => step_cont_rewind W P F second bit pos out), hsym]
-    refine eval_cont_rewind second out m q _ ?_ (by omega)
-    change (moveInputPos pos .neg).val = q
-    simp only [moveInputPos_neg_of_ne_left pos hne]; omega
-
-/-- If the flag is set, the second phase accepts in one step. -/
-private theorem eval_cont_of_flag (second : MultiTapePTM k₂ Bool S₂) (hF : F 0 = some true)
-    (pos : Fin (input.length + 2)) (out : List Bool) (m : ℕ) :
-    ProbComp.eval ((cont second k₁).runClosedConfigFrom (m + 1)
-        { tapes := ctrl W P F (some false) pos out }) =
-      PMF.pure { tapes := ctrl W P F none pos (out ++ [true]) } := by
-  rw [eval_runClosedConfigFrom_succ_of_step _ fun bit => step_cont_check W P F second bit pos out,
-    ite_eq_left hF, runClosedConfigFrom, MultiTapePTM.runConfigFrom,
-    MultiTapeMachine.runConfigFrom_halted _ _ _ _ _ rfl]
-  rfl
-
-/-- If the flag is not set, the second phase rewinds the input head and then runs `second`. -/
-private theorem eval_cont_of_not_flag (second : MultiTapePTM k₂ Bool S₂) (hF : F 0 ≠ some true)
-    (pos : Fin (input.length + 2)) (t : ℕ)
-    (ht : ∀ final ∈ (ProbComp.eval
-      (second.runClosedConfigFrom t (second.initialConfig input))).support,
-      final.tapes.state = none) :
-    ProbComp.eval ((cont second k₁).runClosedConfigFrom (input.length + 2 + t)
-        { tapes := ctrl W P F (some false) pos [] }) =
-      (ProbComp.eval (second.runClosedConfigFrom t (second.initialConfig input))).map
-        (liftCfg (embed₂ W P F)) := by
-  set q := (moveInputPos pos (-1)).val with hq
-  have hqle : q ≤ input.length := by
-    have hmv := val_moveInputPos_eq pos (-1)
-    simp only [SignType.cast] at hmv; omega
-  have hfuel : input.length + 2 + t = t + (input.length - q) + (q + 1) + 1 := by omega
-  rw [hfuel, eval_runClosedConfigFrom_succ_of_step _
-    (fun bit => step_cont_check W P F second bit pos []), ite_eq_right hF,
-    eval_cont_rewind W P F second [] _ q _ hq.symm hqle]
-  change ProbComp.eval ((cont second k₁).runClosedConfigFrom _
-    (liftCfg (embed₂ W P F) (second.initialConfig input))) = _
-  rw [eval_runClosedConfigFrom_map second (cont second k₁) _ (step_cont_embed₂ W P F second),
-    eval_runClosedConfigFrom_eq_of_halted second _ (Nat.le_add_right _ _) ht]
-
-/-- What the second phase does after the first machine halted in `c`: accept if `c` accepted,
-and otherwise run `second`. -/
-private noncomputable def contResult (second : MultiTapePTM k₂ Bool S₂) (t : ℕ)
-    (c : Config k₁ Bool S₁ Empty input) : PMF (Config (k₁ + k₂ + 1) Bool (Bool ⊕ S₂) Empty input) :=
-  if c.tapes.output = [true] then
-    PMF.pure
-      { tapes :=
-          ctrl c.tapes.workTapes c.tapes.workTapePos (flagOf c.tapes) none c.tapes.inputPos
-            [true] }
-  else
-    (ProbComp.eval (second.runClosedConfigFrom t (second.initialConfig input))).map
-      (liftCfg (embed₂ c.tapes.workTapes c.tapes.workTapePos (flagOf c.tapes)))
-
-private theorem eval_cont_start (second : MultiTapePTM k₂ Bool S₂) (t : ℕ)
-    (ht : ∀ final ∈ (ProbComp.eval
-      (second.runClosedConfigFrom t (second.initialConfig input))).support,
-      final.tapes.state = none)
-    (c : Config k₁ Bool S₁ Empty input) (hc : c.tapes.state = none) :
-    ProbComp.eval ((cont second k₁).runClosedConfigFrom (input.length + 2 + t)
-      (Sequential.start (cont second k₁) (liftCfg (embed₁ k₂) c))) = contResult second t c := by
-  have hst : Sequential.start (cont second k₁) (liftCfg (embed₁ k₂) c) =
-      { tapes := ctrl c.tapes.workTapes c.tapes.workTapePos (flagOf c.tapes) (some false)
-          c.tapes.inputPos [] } :=
-    Config.eq_iff_tapes_eq.mpr rfl
-  rw [hst]
-  unfold contResult
-  split_ifs with hacc
-  · rw [Nat.add_right_comm (input.length + 1) 1 t]
-    exact eval_cont_of_flag _ _ _ second (by simp [flagOf, hc, hacc, flagWord]) _ _ _
-  · exact eval_cont_of_not_flag _ _ _ second (by simp [flagOf, hacc]) _ t ht
-
-private theorem halted_of_mem_support_contResult (second : MultiTapePTM k₂ Bool S₂) (t : ℕ)
-    (ht : ∀ final ∈ (ProbComp.eval
-      (second.runClosedConfigFrom t (second.initialConfig input))).support,
-      final.tapes.state = none)
-    (c : Config k₁ Bool S₁ Empty input) {final} (hfinal : final ∈ (contResult second t c).support) :
-    final.tapes.state = none := by
-  unfold contResult at hfinal
-  split_ifs at hfinal
-  · simp_all [ctrl]
-  · obtain ⟨c₂, hc₂, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal
-    simp [liftCfg, embed₂, ht c₂ hc₂]
-
 end OrElse
 
 variable {k₁ k₂ : ℕ} {S₁ S₂ Operation : Type}
@@ -476,6 +383,15 @@ noncomputable def orElse (first : MultiTapePTM k₁ Bool S₁ Operation)
   (OrElse.track first k₂).seq (OrElse.cont second k₁)
 
 namespace OrElse
+
+private theorem initialConfig_orElse (first : MultiTapePTM k₁ Bool S₁ Operation)
+    (second : MultiTapePTM k₂ Bool S₂ Operation) (input : List Bool) :
+    (first.orElse second).initialConfig input = Sequential.left (cont second k₁)
+      (liftCfg (embed₁ k₂) (first.initialConfig input)) := by
+  refine Config.ext (Cfg.ext rfl rfl ?_ ?_ rfl) rfl
+  · apply funext_layout <;> simp [liftCfg, embed₁, flagOf, initialConfig, Sequential.left,
+      Cfg.mapState]
+  · apply funext_layout <;> simp [liftCfg, embed₁, initialConfig, Sequential.left, Cfg.mapState]
 
 section Oracle
 
@@ -680,10 +596,28 @@ private noncomputable def contOracleResult (second : MultiTapePTM k₂ Bool S₂
       { tapes := (second.initialConfig input).tapes, channels := r.1.channels }) r.2).map
       (Prod.map (liftCfg (embed₂ r.1.tapes.workTapes r.1.tapes.workTapePos (flagOf r.1.tapes))) id)
 
+private theorem second_halted_of_fallback (second : MultiTapePTM k₂ Bool S₂ Operation)
+    (oracle : Operation × List Bool → StateT OracleState PMF (List Bool))
+    (t₂ : ℕ) (r : Config k₁ Bool S₁ Operation input × OracleState)
+    (hnot : r.1.tapes.output ≠ [true])
+    (hch : r.1.tapes.output ≠ [true] → r.1.channels = (second.initialConfig input).channels)
+    (h₂ : r.1.tapes.output ≠ [true] → ∀ final ∈ (ProbOracleComp.runWith oracle
+        (second.runOracleConfigFrom t₂ (second.initialConfig input)) r.2).support,
+      final.1.tapes.state = none) :
+    ∀ final ∈ (ProbOracleComp.runWith oracle (second.runOracleConfigFrom t₂
+        { tapes := (second.initialConfig input).tapes, channels := r.1.channels }) r.2).support,
+      final.1.tapes.state = none := by
+  have hEq : ({ tapes := (second.initialConfig input).tapes, channels := r.1.channels } :
+      Config k₂ Bool S₂ Operation input) = second.initialConfig input :=
+    Config.ext rfl (hch hnot)
+  rw [hEq]
+  exact h₂ hnot
+
 private theorem eval_runOracle_cont_start (second : MultiTapePTM k₂ Bool S₂ Operation)
     (oracle : Operation × List Bool → StateT OracleState PMF (List Bool)) (t : ℕ)
     (r : Config k₁ Bool S₁ Operation input × OracleState) (hc : r.1.tapes.state = none)
-    (ht : ∀ final ∈ (ProbOracleComp.runWith oracle (second.runOracleConfigFrom t
+    (ht : r.1.tapes.output ≠ [true] →
+      ∀ final ∈ (ProbOracleComp.runWith oracle (second.runOracleConfigFrom t
         { tapes := (second.initialConfig input).tapes, channels := r.1.channels }) r.2).support,
       final.1.tapes.state = none) :
     ProbOracleComp.runWith oracle ((cont second k₁).runOracleConfigFrom (input.length + 2 + t)
@@ -698,31 +632,22 @@ private theorem eval_runOracle_cont_start (second : MultiTapePTM k₂ Bool S₂ 
     exact eval_runOracle_cont_of_flag _ _ _ second oracle r.1.channels
       (by simp [flagOf, hc, hacc, flagWord]) _ _ _ r.2
   · exact eval_runOracle_cont_of_not_flag _ _ _ second oracle r.1.channels
-      (by simp [flagOf, hacc]) _ t r.2 ht
+      (by simp [flagOf, hacc]) _ t r.2 (ht hacc)
 
 private theorem halted_of_mem_support_contOracleResult (second : MultiTapePTM k₂ Bool S₂ Operation)
     (oracle : Operation × List Bool → StateT OracleState PMF (List Bool)) (t : ℕ)
     (r : Config k₁ Bool S₁ Operation input × OracleState)
-    (ht : ∀ final ∈ (ProbOracleComp.runWith oracle (second.runOracleConfigFrom t
+    (ht : r.1.tapes.output ≠ [true] →
+      ∀ final ∈ (ProbOracleComp.runWith oracle (second.runOracleConfigFrom t
         { tapes := (second.initialConfig input).tapes, channels := r.1.channels }) r.2).support,
       final.1.tapes.state = none)
     {final} (hfinal : final ∈ (contOracleResult second oracle t r).support) :
     final.1.tapes.state = none := by
   unfold contOracleResult at hfinal
-  split_ifs at hfinal
+  split_ifs at hfinal with hacc
   · simp_all [ctrl]
   · obtain ⟨c₂, hc₂, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal
-    simp [liftCfg, embed₂, ht c₂ hc₂]
-
-omit [DecidableEq Operation] in
-private theorem initialConfig_orElse_oracle (first : MultiTapePTM k₁ Bool S₁ Operation)
-    (second : MultiTapePTM k₂ Bool S₂ Operation) (input : List Bool) :
-    (first.orElse second).initialConfig input = Sequential.left (cont second k₁)
-      (liftCfg (embed₁ k₂) (first.initialConfig input)) := by
-  refine Config.ext (Cfg.ext rfl rfl ?_ ?_ rfl) rfl
-  · apply funext_layout <;> simp [liftCfg, embed₁, flagOf, initialConfig, Sequential.left,
-      Cfg.mapState]
-  · apply funext_layout <;> simp [liftCfg, embed₁, initialConfig, Sequential.left, Cfg.mapState]
+    simp [liftCfg, embed₂, ht hacc c₂ hc₂]
 
 private theorem eval_runOracleConfigFrom_orElse (first : MultiTapePTM k₁ Bool S₁ Operation)
     (second : MultiTapePTM k₂ Bool S₂ Operation)
@@ -733,9 +658,10 @@ private theorem eval_runOracleConfigFrom_orElse (first : MultiTapePTM k₁ Bool 
       r.1.tapes.state = none)
     (hch : ∀ r ∈ (ProbOracleComp.runWith oracle
         (first.runOracleConfigFrom t₁ (first.initialConfig input)) s).support,
-      r.1.channels = (second.initialConfig input).channels)
+      r.1.tapes.output ≠ [true] → r.1.channels = (second.initialConfig input).channels)
     (h₂ : ∀ r ∈ (ProbOracleComp.runWith oracle
         (first.runOracleConfigFrom t₁ (first.initialConfig input)) s).support,
+      r.1.tapes.output ≠ [true] →
       ∀ final ∈ (ProbOracleComp.runWith oracle
           (second.runOracleConfigFrom t₂ (second.initialConfig input)) r.2).support,
         final.1.tapes.state = none) :
@@ -752,15 +678,12 @@ private theorem eval_runOracleConfigFrom_orElse (first : MultiTapePTM k₁ Bool 
     rw [runOracleConfigFrom_track, ProbOracleComp.runWith_map]
   have ht₂ : ∀ r ∈ (ProbOracleComp.runWith oracle
       (first.runOracleConfigFrom t₁ (first.initialConfig input)) s).support,
+      r.1.tapes.output ≠ [true] →
       ∀ final ∈ (ProbOracleComp.runWith oracle (second.runOracleConfigFrom t₂
         { tapes := (second.initialConfig input).tapes, channels := r.1.channels }) r.2).support,
-        final.1.tapes.state = none := fun r hr => by
-    have hEq : ({ tapes := (second.initialConfig input).tapes, channels := r.1.channels } :
-        Config k₂ Bool S₂ Operation input) = second.initialConfig input := by
-      exact Config.ext rfl (hch r hr)
-    rw [hEq]
-    exact h₂ r hr
-  rw [initialConfig_orElse_oracle, orElse,
+        final.1.tapes.state = none := fun r hr hnot =>
+    second_halted_of_fallback second oracle t₂ r hnot (hch r hr) (h₂ r hr)
+  rw [initialConfig_orElse, orElse,
     run_interpret_runOracleConfigFrom_seq _ _ _ _ t₁ _ s ?hfirst ?hsecond, hP1, PMF.bind_map]
   case hfirst =>
     intro r hr
@@ -777,47 +700,12 @@ private theorem eval_runOracleConfigFrom_orElse (first : MultiTapePTM k₁ Bool 
 
 end Oracle
 
+/-! ### Space -/
+
+section Space
+
 variable (first : MultiTapePTM k₁ Bool S₁) (second : MultiTapePTM k₂ Bool S₂)
   (input : List Bool)
-
-private theorem initialConfig_orElse :
-    (first.orElse second).initialConfig input = Sequential.left (cont second k₁)
-      (liftCfg (embed₁ k₂) (first.initialConfig input)) := by
-  rw [Config.eq_iff_tapes_eq]
-  refine Cfg.ext rfl rfl ?_ ?_ rfl
-  · apply funext_layout <;> simp [liftCfg, embed₁, flagOf, initialConfig, Sequential.left,
-      Cfg.mapState]
-  · apply funext_layout <;> simp [liftCfg, embed₁, initialConfig, Sequential.left, Cfg.mapState]
-
-/-- The configuration distribution of `first.orElse second`. -/
-private theorem eval_runClosedConfigFrom_orElse (t₁ t₂ : ℕ)
-    (h₁ : ∀ final ∈ (ProbComp.eval
-      (first.runClosedConfigFrom t₁ (first.initialConfig input))).support,
-      final.tapes.state = none)
-    (h₂ : ∀ final ∈ (ProbComp.eval
-      (second.runClosedConfigFrom t₂ (second.initialConfig input))).support,
-      final.tapes.state = none) :
-    ProbComp.eval ((first.orElse second).runClosedConfigFrom (t₁ + (input.length + 2 + t₂))
-      ((first.orElse second).initialConfig input)) =
-      (ProbComp.eval (first.runClosedConfigFrom t₁ (first.initialConfig input))).bind
-        fun c => (contResult second t₂ c).map Sequential.right := by
-  have hP1 := eval_runClosedConfigFrom_map first (track first k₂) _ (step_track first) t₁
-    (first.initialConfig input)
-  rw [initialConfig_orElse, orElse, eval_runClosedConfigFrom_seq _ _ _ t₁ _ ?hfirst ?hsecond,
-    hP1, Probability.PMF.monad_bind_eq_bind, PMF.bind_map]
-  case hfirst =>
-    intro r hr
-    obtain ⟨c, hc, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp (hP1 ▸ hr)
-    simp [liftCfg, embed₁, h₁ c hc]
-  case hsecond =>
-    intro r hr final hfinal
-    obtain ⟨c, hc, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp (hP1 ▸ hr)
-    exact halted_of_mem_support_contResult second t₂ h₂ c
-      (eval_cont_start second t₂ h₂ c (h₁ c hc) ▸ hfinal)
-  exact Probability.PMF.bind_congr_on_support _ _ _ fun c hc =>
-    congrArg (PMF.map Sequential.right) (eval_cont_start second t₂ h₂ c (h₁ c hc))
-
-/-! ### Space -/
 
 /-- The configuration of a machine after replaying `coins` from its initial configuration. -/
 private abbrev reach {k : ℕ} {S : Type} (M : MultiTapePTM k Bool S) (input : List Bool)
@@ -925,6 +813,20 @@ private theorem workTapePos_mem_window_of_reachable {s₁ s₂ : ℕ}
     simp [Sequential.left, Sequential.right, Cfg.mapState, liftCfg, embed₁, embed₂, ctrl,
       h₁, h₂, mem_window]
 
+end Space
+
+private theorem runClosed_oracle_halted {k : ℕ} {S : Type} (M : MultiTapePTM k Bool S)
+    {input : List Bool} {t : ℕ}
+    (hM : ∀ final ∈ (ProbComp.eval (M.runClosedConfigFrom t (M.initialConfig input))).support,
+      final.tapes.state = none) :
+    ∀ r ∈ (ProbOracleComp.runWith (fun q : Empty × List Bool => q.1.elim)
+        (M.runOracleConfigFrom t (M.initialConfig input)) ()).support,
+      r.1.tapes.state = none := by
+  intro r hr
+  rw [runOracleConfigFrom_empty, ProbOracleComp.runWith_sample, PMF.mem_support_map_iff] at hr
+  obtain ⟨c, hc, rfl⟩ := hr
+  exact hM c hc
+
 end OrElse
 
 /-- **Space of `first.orElse second`.** If every computation path of `first` and of `second`
@@ -946,6 +848,72 @@ theorem runsInSpace_toNTM_orElse {k₁ k₂ : ℕ} {S₁ S₂ : Type} (first : M
     (OrElse.reachable_runClosedConfigFromCoins first second input coins _
       (OrElse.reachable_initialConfig first second input)) i
 
+section MainOracle
+
+variable {k₁ k₂ : ℕ} {S₁ S₂ Operation OracleState : Type} [DecidableEq Operation]
+  (first : MultiTapePTM k₁ Bool S₁ Operation) (second : MultiTapePTM k₂ Bool S₂ Operation)
+  (oracle : Operation × List Bool → StateT OracleState PMF (List Bool)) (input : List Bool)
+  (t₁ t₂ : ℕ) (s : OracleState)
+  (h₁ : ∀ r ∈ (ProbOracleComp.runWith oracle
+      (first.runOracleConfigFrom t₁ (first.initialConfig input)) s).support,
+    r.1.tapes.state = none)
+  (hch : ∀ r ∈ (ProbOracleComp.runWith oracle
+      (first.runOracleConfigFrom t₁ (first.initialConfig input)) s).support,
+    r.1.tapes.output ≠ [true] → r.1.channels = (second.initialConfig input).channels)
+  (h₂ : ∀ r ∈ (ProbOracleComp.runWith oracle
+      (first.runOracleConfigFrom t₁ (first.initialConfig input)) s).support,
+    r.1.tapes.output ≠ [true] →
+    ∀ final ∈ (ProbOracleComp.runWith oracle
+        (second.runOracleConfigFrom t₂ (second.initialConfig input)) r.2).support,
+      final.1.tapes.state = none)
+
+include h₁ hch h₂
+
+/-- `first.orElse second` halts on every oracle-execution branch within `t₁ + (n + 2 + t₂)`
+steps when `first` halts within `t₁` and on `[false]` fallback outcomes leaves clean channels and
+`second` halts within `t₂`. -/
+theorem orElse_runOracle_halted :
+    ∀ final ∈ (ProbOracleComp.runWith oracle ((first.orElse second).runOracleConfigFrom
+      (t₁ + (input.length + 2 + t₂)) ((first.orElse second).initialConfig input)) s).support,
+      final.1.tapes.state = none := by
+  intro final hfinal
+  rw [OrElse.eval_runOracleConfigFrom_orElse first second oracle input t₁ t₂ s h₁ hch h₂]
+    at hfinal
+  supp_cases hfinal with ⟨r, hr, d, hd, rfl⟩
+  have ht₂ : r.1.tapes.output ≠ [true] → ∀ fin ∈ (ProbOracleComp.runWith oracle
+      (second.runOracleConfigFrom t₂
+        { tapes := (second.initialConfig input).tapes, channels := r.1.channels }) r.2).support,
+      fin.1.tapes.state = none :=
+    fun hnot => OrElse.second_halted_of_fallback second oracle t₂ r hnot (hch r hr) (h₂ r hr)
+  simp [Sequential.right, Cfg.mapState,
+    OrElse.halted_of_mem_support_contOracleResult second oracle t₂ r ht₂ hd]
+
+/-- **The oracle-execution output distribution of `first.orElse second`**: run `first`; if it
+outputs `[true]`, output `[true]` preserving the oracle state, and otherwise run `second` from
+that oracle state. Clean channels and halting for `second` are required only on `[false]` fallback
+outcomes. -/
+theorem eval_runOracle_orElse :
+    ProbOracleComp.runWith oracle ((first.orElse second).runOracle
+      (t₁ + (input.length + 2 + t₂)) input) s =
+      (ProbOracleComp.runWith oracle (first.runOracle t₁ input) s).bind fun (word, s') =>
+        if word = [true] then PMF.pure ([true], s')
+        else ProbOracleComp.runWith oracle (second.runOracle t₂ input) s' := by
+  rw [runOracle_eq_map, ProbOracleComp.runWith_map,
+    OrElse.eval_runOracleConfigFrom_orElse first second oracle input t₁ t₂ s h₁ hch h₂,
+    runOracle_eq_map, ProbOracleComp.runWith_map, PMF.bind_map, PMF.map_bind]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
+  rcases r with ⟨c₁, s₁⟩
+  simp only [Function.comp_apply, Prod.map_apply, OrElse.contOracleResult, PMF.map_comp]
+  split_ifs with hacc
+  · rw [PMF.pure_map]; rfl
+  · have hEq : ({ tapes := (second.initialConfig input).tapes, channels := c₁.channels } :
+        Config k₂ Bool S₂ Operation input) = second.initialConfig input :=
+      Config.ext rfl (hch (c₁, s₁) hr hacc)
+    rw [hEq, runOracle_eq_map, ProbOracleComp.runWith_map, PMF.map_comp]
+    rfl
+
+end MainOracle
+
 section Main
 
 variable {k₁ k₂ : ℕ} {S₁ S₂ : Type} (first : MultiTapePTM k₁ Bool S₁)
@@ -966,10 +934,16 @@ theorem orElse_halted :
       (t₁ + (input.length + 2 + t₂)) ((first.orElse second).initialConfig input))).support,
       final.tapes.state = none := by
   intro final hfinal
-  rw [OrElse.eval_runClosedConfigFrom_orElse first second input t₁ t₂ h₁ h₂] at hfinal
-  obtain ⟨c, -, hc⟩ := (PMF.mem_support_bind_iff _ _ _).mp hfinal
-  obtain ⟨d, hd, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hc
-  simp [Sequential.right, Cfg.mapState, OrElse.halted_of_mem_support_contResult second t₂ h₂ c hd]
+  have hmem : (final, ()) ∈ (ProbOracleComp.runWith (fun q : Empty × List Bool => q.1.elim)
+      ((first.orElse second).runOracleConfigFrom (t₁ + (input.length + 2 + t₂))
+        ((first.orElse second).initialConfig input)) ()).support := by
+    rw [runOracleConfigFrom_empty, ProbOracleComp.runWith_sample, PMF.mem_support_map_iff]
+    exact ⟨final, hfinal, rfl⟩
+  exact orElse_runOracle_halted first second (fun q => q.1.elim) input t₁ t₂ ()
+    (OrElse.runClosed_oracle_halted first h₁)
+    (fun _ _ _ => funext fun op => op.elim)
+    (fun r _ _ => OrElse.runClosed_oracle_halted second h₂)
+    (final, ()) hmem
 
 /-- **The output distribution of `first.orElse second`**: run `first`; if it outputs `[true]`,
 output `[true]`, and otherwise run `second` with fresh coins. Both machines must halt on every
@@ -979,81 +953,18 @@ theorem eval_runClosed_orElse :
       (do
         let word ← ProbComp.eval (first.runClosed t₁ input)
         if word = [true] then pure [true] else ProbComp.eval (second.runClosed t₂ input)) := by
-  rw [runClosed_eq_map, ProbComp.eval_map,
-    OrElse.eval_runClosedConfigFrom_orElse first second input t₁ t₂ h₁ h₂, runClosed_eq_map,
-    ProbComp.eval_map, Probability.PMF.monad_bind_eq_bind, PMF.bind_map, PMF.map_bind]
-  congr 1 with c : 1
-  simp only [Function.comp_apply, OrElse.contResult, PMF.map_comp]
-  split_ifs with hacc
-  · exact PMF.pure_map _ _
-  · rw [runClosed_eq_map, ProbComp.eval_map, PMF.map_comp]; rfl
+  have hor := congrArg (PMF.map Prod.fst)
+    (eval_runOracle_orElse first second (fun q : Empty × List Bool => q.1.elim) input t₁ t₂ ()
+      (OrElse.runClosed_oracle_halted first h₁)
+      (fun _ _ _ => funext fun op => op.elim)
+      (fun r _ _ => OrElse.runClosed_oracle_halted second h₂))
+  simp only [runOracle_eq_sample_runClosed, ProbOracleComp.runWith_sample, PMF.map_comp,
+    Function.comp_def, PMF.map_bind, PMF.bind_map, apply_ite (PMF.map Prod.fst),
+    PMF.pure_map] at hor
+  have hid : (fun x : List Bool => x) = id := rfl
+  simp_rw [hid, PMF.map_id] at hor
+  simpa only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure] using hor
 
 end Main
-
-section MainOracle
-
-variable {k₁ k₂ : ℕ} {S₁ S₂ Operation OracleState : Type} [DecidableEq Operation]
-  (first : MultiTapePTM k₁ Bool S₁ Operation) (second : MultiTapePTM k₂ Bool S₂ Operation)
-  (oracle : Operation × List Bool → StateT OracleState PMF (List Bool)) (input : List Bool)
-  (t₁ t₂ : ℕ) (s : OracleState)
-  (h₁ : ∀ r ∈ (ProbOracleComp.runWith oracle
-      (first.runOracleConfigFrom t₁ (first.initialConfig input)) s).support,
-    r.1.tapes.state = none)
-  (hch : ∀ r ∈ (ProbOracleComp.runWith oracle
-      (first.runOracleConfigFrom t₁ (first.initialConfig input)) s).support,
-    r.1.channels = (second.initialConfig input).channels)
-  (h₂ : ∀ r ∈ (ProbOracleComp.runWith oracle
-      (first.runOracleConfigFrom t₁ (first.initialConfig input)) s).support,
-    ∀ final ∈ (ProbOracleComp.runWith oracle
-        (second.runOracleConfigFrom t₂ (second.initialConfig input)) r.2).support,
-      final.1.tapes.state = none)
-
-include h₁ hch h₂
-
-/-- `first.orElse second` halts on every oracle-execution branch within `t₁ + (n + 2 + t₂)`
-steps when `first` halts within `t₁` leaving clean channels and `second` halts within `t₂`. -/
-theorem orElse_runOracle_halted :
-    ∀ final ∈ (ProbOracleComp.runWith oracle ((first.orElse second).runOracleConfigFrom
-      (t₁ + (input.length + 2 + t₂)) ((first.orElse second).initialConfig input)) s).support,
-      final.1.tapes.state = none := by
-  intro final hfinal
-  rw [OrElse.eval_runOracleConfigFrom_orElse first second oracle input t₁ t₂ s h₁ hch h₂]
-    at hfinal
-  supp_cases hfinal with ⟨r, hr, d, hd, rfl⟩
-  have ht₂ : ∀ fin ∈ (ProbOracleComp.runWith oracle (second.runOracleConfigFrom t₂
-      { tapes := (second.initialConfig input).tapes, channels := r.1.channels }) r.2).support,
-      fin.1.tapes.state = none := by
-    have hEq : ({ tapes := (second.initialConfig input).tapes, channels := r.1.channels } :
-        Config k₂ Bool S₂ Operation input) = second.initialConfig input :=
-      Config.ext rfl (hch r hr)
-    rw [hEq]
-    exact h₂ r hr
-  simp [Sequential.right, Cfg.mapState, OrElse.halted_of_mem_support_contOracleResult second oracle
-    t₂ r ht₂ hd]
-
-/-- **The oracle-execution output distribution of `first.orElse second`**: run `first`; if it
-outputs `[true]`, output `[true]` preserving the oracle state, and otherwise run `second` from
-that oracle state. -/
-theorem eval_runOracle_orElse :
-    ProbOracleComp.runWith oracle ((first.orElse second).runOracle
-      (t₁ + (input.length + 2 + t₂)) input) s =
-      (ProbOracleComp.runWith oracle (first.runOracle t₁ input) s).bind fun (word, s') =>
-        if word = [true] then PMF.pure ([true], s')
-        else ProbOracleComp.runWith oracle (second.runOracle t₂ input) s' := by
-  rw [runOracle_eq_map, ProbOracleComp.runWith_map,
-    OrElse.eval_runOracleConfigFrom_orElse first second oracle input t₁ t₂ s h₁ hch h₂,
-    runOracle_eq_map, ProbOracleComp.runWith_map, PMF.bind_map, PMF.map_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-  rcases r with ⟨c₁, s₁⟩
-  simp only [Function.comp_apply, Prod.map_apply, OrElse.contOracleResult, PMF.map_comp]
-  split_ifs with hacc
-  · rw [PMF.pure_map]; rfl
-  · have hEq : ({ tapes := (second.initialConfig input).tapes, channels := c₁.channels } :
-        Config k₂ Bool S₂ Operation input) = second.initialConfig input :=
-      Config.ext rfl (hch (c₁, s₁) hr)
-    rw [hEq, runOracle_eq_map, ProbOracleComp.runWith_map, PMF.map_comp]
-    rfl
-
-end MainOracle
 
 end Turing.MultiTapePTM

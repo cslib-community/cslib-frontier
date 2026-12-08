@@ -15,7 +15,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
--- The tidy-to-halting conversion is an internal machine-construction lemma.
+-- Accesses internal tidy-to-halting conversion, `ofClosed_spec`, and
+-- `runWith_runOracleConfigFrom_ofClosed` lemmas for `ComputesOracleInTimeOn.condFalse`.
 import all CslibFrontier.Computability.Probabilistic.Internal.Oracle.Time
 
 /-!
@@ -163,8 +164,8 @@ theorem ComputesOracleInTimeOn.condFalse {Operation α : Type} [DecidableEq Oper
     obtain ⟨h1_out, h1_halt⟩ := ofClosed_spec m₁ hm₁ a State oracle s
     have hch : ∀ r ∈ (ProbOracleComp.runWith oracle
         (first.runOracleConfigFrom (2 * tc a + 5) (first.initialConfig (input a))) s).support,
-        r.1.channels = (m₂.initialConfig (input a)).channels := by
-      intro r hr
+        r.1.tapes.output ≠ [true] → r.1.channels = (m₂.initialConfig (input a)).channels := by
+      intro r hr _
       change r ∈ (ProbOracleComp.runWith oracle
         (first.runOracleConfigFrom (2 * tc a + 5)
           { tapes := (m₁.initialConfig (input a)).tapes, channels := fun _ => {} }) s).support
@@ -174,10 +175,11 @@ theorem ComputesOracleInTimeOn.condFalse {Operation α : Type} [DecidableEq Oper
       rfl
     have h2_halt : ∀ r ∈ (ProbOracleComp.runWith oracle
         (first.runOracleConfigFrom (2 * tc a + 5) (first.initialConfig (input a))) s).support,
+        r.1.tapes.output ≠ [true] →
         ∀ final ∈ (ProbOracleComp.runWith oracle
           (m₂.runOracleConfigFrom (2 * ty a + 5) (m₂.initialConfig (input a))) r.2).support,
           final.1.tapes.state = none :=
-      fun r _ => (hm₂ a State oracle r.2).2
+      fun r _ _ => (hm₂ a State oracle r.2).2
     refine ⟨?_, orElse_runOracle_halted first m₂ oracle (input a) _ _ s h1_halt hch h2_halt⟩
     rw [eval_runOracle_orElse first m₂ oracle (input a) _ _ s h1_halt hch h2_halt, ← h1_out]
     dsimp only [notCond]

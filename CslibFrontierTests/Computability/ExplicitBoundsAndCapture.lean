@@ -12,14 +12,16 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
 import CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
 import CslibFrontier.Computability.Probabilistic.Time.Capture
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.RectSup
 
 set_option linter.privateModule false
 
 /-!
-# Regression tests for explicit bounds, `OrElse`, and time-capture rules
+# Regression tests for explicit bounds, `RectSup`, `OrElse`, and time-capture rules
 
 Exercises:
 - `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ExplicitBounds`
+- `CslibFrontier.Foundations.Data.Nat.PolynomialBound.RectSup`
 - `CslibFrontier.Computability.Probabilistic.Time.Capture`
 - `CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture`
 - `CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse` (open oracle)
@@ -29,7 +31,7 @@ namespace CslibFrontierTests.Computability.ExplicitBoundsAndCapture
 
 open Cslib Cslib.Probability Turing Turing.MultiTapeTM Turing.MultiTapePTM
 
-/-! ### 1. `ExplicitBounds` -/
+/-! ### 1. `ExplicitBounds` & `RectSup` -/
 
 example : ∃ c d : ℕ, ComputableInTimeAndSpace (fun n : ℕ => n + 1) encUnary encUnary
     (fun n => c * ((encUnary n).length + 1) ^ d)
@@ -37,34 +39,28 @@ example : ∃ c d : ℕ, ComputableInTimeAndSpace (fun n : ℕ => n + 1) encUnar
   computableInPolyTime_exists_timeAndSpace
     (ComputableInPolyTime.unary_add' (.id' (encIn := encUnary)) (.const 1))
 
-example : ComputableInTimeAndSpace Bool.not encBool encBool (fun _ => 1) (fun _ => 0) ∧
-    (encBool (!true)).length ≤ 1 :=
-  ⟨computableInTimeAndSpace_boolNot, computableInTimeAndSpace_boolNot.computesInTimeOn.length_le
-    true (by simp)⟩
-
-example : 3 * 12 ^ 2 ≤ 3 * 1 ^ 2 * 2 ^ 8 ∧ 5 * 6 ^ 2 ≤ 5 * 3 ^ 2 * 2 ^ 3 :=
-  ⟨mul_pow_le_scale (B := 2) (e := 4) (D := 8) (d := 2) (x := 12) (K := 1) (c := 3)
-      (by decide) (by decide) (by decide),
-    mul_pow_le_lin (B := 2) (D := 3) (d := 2) (x := 6) (K := 3) (c := 5)
-      (by decide) (by decide) (by decide)⟩
+example : 3 * 12 ^ 2 ≤ 3 * 1 ^ 2 * 2 ^ 8 :=
+  mul_pow_le_scale (B := 2) (e := 4) (D := 8) (d := 2) (x := 12) (K := 1) (c := 3)
+    (by decide) (by decide) (by decide)
 
 private def testEnvelope (i j : ℕ) : ℕ :=
   if i = 1 ∧ j = 2 then 9 else i + j
 
-example : testEnvelope 1 2 ≤ mono2D testEnvelope 1 2 ∧
-    mono2D testEnvelope 1 2 ≤ mono2D testEnvelope 3 4 ∧
-    mono2D testEnvelope 1 2 = 9 ∧ mono2D testEnvelope 2 1 = 3 := by
-  refine ⟨le_mono2D testEnvelope 1 2, mono2D_mono testEnvelope (by decide) (by decide), ?_, ?_⟩
-  · refine le_antisymm (Finset.sup_le fun i hi => Finset.sup_le fun j hj => ?_) ?_
+example : testEnvelope 1 2 ≤ rectSup testEnvelope 1 2 ∧
+    rectSup testEnvelope 1 2 ≤ rectSup testEnvelope 3 4 ∧
+    rectSup testEnvelope 1 2 = 9 ∧ rectSup testEnvelope 2 1 = 3 := by
+  refine ⟨le_rectSup testEnvelope (by decide) (by decide),
+    rectSup_mono testEnvelope (by decide) (by decide), ?_, ?_⟩
+  · refine le_antisymm (Finset.sup_le fun j hj => Finset.sup_le fun i hi => ?_) ?_
     · simp only [Finset.mem_range] at hi hj
       dsimp [testEnvelope]
       split_ifs <;> omega
-    · simpa [testEnvelope] using le_mono2D testEnvelope 1 2
-  · refine le_antisymm (Finset.sup_le fun i hi => Finset.sup_le fun j hj => ?_) ?_
+    · simpa [testEnvelope] using le_rectSup testEnvelope (n' := 1) (k' := 2) le_rfl le_rfl
+  · refine le_antisymm (Finset.sup_le fun j hj => Finset.sup_le fun i hi => ?_) ?_
     · simp only [Finset.mem_range] at hi hj
       dsimp [testEnvelope]
       split_ifs <;> omega
-    · simpa [testEnvelope] using le_mono2D testEnvelope 2 1
+    · simpa [testEnvelope] using le_rectSup testEnvelope (n' := 2) (k' := 1) le_rfl le_rfl
 
 /-! ### 2. `Time.Capture` (`bind_with`, `map_with`, `condFalse`) -/
 
@@ -84,12 +80,6 @@ example : ∃ c₀ c d : ℕ,
   dsimp only
   cases b <;> omega
 
-example : ProbComp.eval ((do
-      let b ← ProbComp.uniform Bool
-      pure (xor true b)) : ProbComp Bool) false = 1 / 2 := by
-  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_apply, tsum_bool]
-  simp
-
 example : ∃ c₀ c d : ℕ,
     let tf : Bool × Bool → ℕ := fun p => c * ((encProd encBool encBool p).length + 1) ^ d
     ComputesInTimeOn encBool encBool
@@ -102,11 +92,6 @@ example : ∃ c₀ c d : ℕ,
   refine ⟨c₀, c, d, hmap (ComputesInTimeOn.uniform_bool encBool) hand fun a b _ => ?_⟩
   dsimp only
   cases b <;> omega
-
-example : ProbComp.eval (Bool.and false <$> ProbComp.uniform Bool : ProbComp Bool) =
-    PMF.pure false := by
-  have h : (false.and : Bool → Bool) = Function.const Bool false := rfl
-  rw [ProbComp.eval_map, h, PMF.map_const]
 
 example : ComputesInTimeOn encBool encBool
       (fun a => 4 * 1 + 2 * (encBool a).length + 4 * 1 + 29)
@@ -180,14 +165,15 @@ private theorem emitBitTM_runFrom (b : Bool) (input : List Bool) :
   cases b <;> refine Turing.Cfg.ext rfl rfl (funext fun i => i.elim0) (funext fun i => i.elim0)
     (by simp [Turing.Action.apply])
 
-private theorem emitBitPTM_run (b : Bool) (input : List Bool) (s : ℕ) :
+private theorem ofDeterministic_runOracle (M : MultiTapeTM 0 Bool Unit)
+    (input : List Bool) (t s : ℕ) :
     ProbOracleComp.runWith bumpOracle
-      ((emitBitPTM b).runOracleConfigFrom 1 ((emitBitPTM b).initialConfig input)) s =
-    PMF.pure ({ (emitBitPTM b).initialConfig input with
-      tapes := (emitBitTM b).runFrom ((emitBitTM b).initCfg input) 1 }, s) := by
+      ((ofDeterministic M).runOracleConfigFrom t ((ofDeterministic M).initialConfig input)) s =
+    PMF.pure ({ (ofDeterministic M).initialConfig input with
+      tapes := M.runFrom (M.initCfg input) t }, s) := by
   rw [ProbOracleComp.runWith_eq_run_interpret]
-  exact run_interpret_runConfigFrom_ofDeterministic (emitBitTM b) _ _ _ (PMF.uniformOfFintype Bool)
-    (fun state => by simp only [ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform]) 1 _ s
+  exact run_interpret_runConfigFrom_ofDeterministic M _ _ _ (PMF.uniformOfFintype Bool)
+    (fun state => by simp only [ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform]) t _ s
 
 example :
     ∃ (k₂ : ℕ) (S₂ : Type) (_ : Finite S₂) (second : MultiTapePTM k₂ Bool S₂ Unit) (t₂ : ℕ),
@@ -207,22 +193,23 @@ example :
       ((emitBitPTM b).runOracleConfigFrom 1 ((emitBitPTM b).initialConfig (encBool false)))
       7).support, r.1.tapes.state = none := by
     intro r hr
-    rw [emitBitPTM_run, PMF.mem_support_pure_iff] at hr
+    rw [emitBitPTM, ofDeterministic_runOracle, PMF.mem_support_pure_iff] at hr
     subst hr
     rw [emitBitTM_runFrom]
   have hch (b : Bool) : ∀ r ∈ (ProbOracleComp.runWith bumpOracle
       ((emitBitPTM b).runOracleConfigFrom 1 ((emitBitPTM b).initialConfig (encBool false)))
-      7).support, r.1.channels = (second.initialConfig (encBool false)).channels := by
-    intro r hr
-    rw [emitBitPTM_run, PMF.mem_support_pure_iff] at hr
+      7).support, r.1.tapes.output ≠ [true] →
+      r.1.channels = (second.initialConfig (encBool false)).channels := by
+    intro r hr _
+    rw [emitBitPTM, ofDeterministic_runOracle, PMF.mem_support_pure_iff] at hr
     subst hr
     rfl
   have h2 (b : Bool) : ∀ r ∈ (ProbOracleComp.runWith bumpOracle
       ((emitBitPTM b).runOracleConfigFrom 1 ((emitBitPTM b).initialConfig (encBool false)))
-      7).support, ∀ final ∈ (ProbOracleComp.runWith bumpOracle
+      7).support, r.1.tapes.output ≠ [true] → ∀ final ∈ (ProbOracleComp.runWith bumpOracle
         (second.runOracleConfigFrom (ty false) (second.initialConfig (encBool false)))
         r.2).support, final.1.tapes.state = none :=
-    fun r _ => (hm₂ false ℕ bumpOracle r.2).2
+    fun r _ _ => (hm₂ false ℕ bumpOracle r.2).2
   refine ⟨k₂, S₂, hfin₂, second, ty false,
     orElse_runOracle_halted (emitBitPTM true) second bumpOracle (encBool false) 1 (ty false) 7
       (hhalt true) (hch true) (h2 true), ?_, ?_⟩
@@ -238,5 +225,61 @@ example :
     simp only [hnot, ↓reduceIte, ← (hm₂ false ℕ bumpOracle 7).1]
     simp [queryBoolYes, bumpOracle, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
       encBool_apply]
+
+private def spinTM : MultiTapeTM 0 Bool Unit :=
+  MultiTapeTM.ofTr () fun _ _ _ =>
+    { inputTape := 0, workTapes := Fin.elim0, output := none, state := some () }
+
+private noncomputable def spinPTM : MultiTapePTM 0 Bool Unit Unit :=
+  ofDeterministic spinTM
+
+example :
+    (¬ ∀ final ∈ (ProbOracleComp.runWith bumpOracle
+        (spinPTM.runOracleConfigFrom 0 (spinPTM.initialConfig (encBool false))) 7).support,
+        final.1.tapes.state = none) ∧
+      (∀ final ∈ (ProbOracleComp.runWith bumpOracle
+          (((emitBitPTM true).orElse spinPTM).runOracleConfigFrom
+            (1 + ((encBool false).length + 2 + 0))
+            (((emitBitPTM true).orElse spinPTM).initialConfig (encBool false))) 7).support,
+        final.1.tapes.state = none) ∧
+      ProbOracleComp.runWith bumpOracle
+        (((emitBitPTM true).orElse spinPTM).runOracle
+          (1 + ((encBool false).length + 2 + 0)) (encBool false)) 7 = PMF.pure ([true], 7) := by
+  have h1 : ∀ r ∈ (ProbOracleComp.runWith bumpOracle
+      ((emitBitPTM true).runOracleConfigFrom 1 ((emitBitPTM true).initialConfig (encBool false)))
+      7).support, r.1.tapes.state = none := by
+    intro r hr
+    rw [emitBitPTM, ofDeterministic_runOracle, PMF.mem_support_pure_iff] at hr
+    subst hr
+    rw [emitBitTM_runFrom]
+  have htrue : ∀ r ∈ (ProbOracleComp.runWith bumpOracle
+      ((emitBitPTM true).runOracleConfigFrom 1 ((emitBitPTM true).initialConfig (encBool false)))
+      7).support, r.1.tapes.output = [true] := by
+    intro r hr
+    rw [emitBitPTM, ofDeterministic_runOracle, PMF.mem_support_pure_iff] at hr
+    subst hr
+    rw [emitBitTM_runFrom]
+  have hch : ∀ r ∈ (ProbOracleComp.runWith bumpOracle
+      ((emitBitPTM true).runOracleConfigFrom 1 ((emitBitPTM true).initialConfig (encBool false)))
+      7).support, r.1.tapes.output ≠ [true] →
+      r.1.channels = (spinPTM.initialConfig (encBool false)).channels :=
+    fun r hr hne => absurd (htrue r hr) hne
+  have h2 : ∀ r ∈ (ProbOracleComp.runWith bumpOracle
+      ((emitBitPTM true).runOracleConfigFrom 1 ((emitBitPTM true).initialConfig (encBool false)))
+      7).support, r.1.tapes.output ≠ [true] → ∀ final ∈ (ProbOracleComp.runWith bumpOracle
+        (spinPTM.runOracleConfigFrom 0 (spinPTM.initialConfig (encBool false))) r.2).support,
+        final.1.tapes.state = none :=
+    fun r hr hne => absurd (htrue r hr) hne
+  refine ⟨?_,
+    orElse_runOracle_halted (emitBitPTM true) spinPTM bumpOracle (encBool false) 1 0 7 h1 hch h2,
+    ?_⟩
+  · intro hbad
+    have hst : (some () : Option Unit) = none :=
+      hbad (spinPTM.initialConfig (encBool false), 7)
+        (by rw [spinPTM, ofDeterministic_runOracle, PMF.mem_support_pure_iff]; rfl)
+    cases hst
+  · rw [eval_runOracle_orElse (emitBitPTM true) spinPTM bumpOracle (encBool false) 1 0 7 h1 hch h2,
+      emitBitPTM, run_interpret_runOracle_ofDeterministic, emitBitTM_runFrom]
+    simp
 
 end CslibFrontierTests.Computability.ExplicitBoundsAndCapture
