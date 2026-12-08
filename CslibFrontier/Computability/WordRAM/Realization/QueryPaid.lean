@@ -20,7 +20,7 @@ local `1 ≤ memoryCost` facts for certified sub-calls.
 
 ## Main results
 
-* `one_le_memoryCost_lift`, `one_le_memoryCost_bind_left`, `one_le_memoryCost_bind_right`,
+* `one_le_memoryCost_bind_left`, `one_le_memoryCost_bind_right`,
   `one_le_memoryCost_ite`, `one_le_memoryCost_map`: the structural rules.
 
 The rules are original infrastructure over `memoryCost`.
@@ -33,11 +33,6 @@ namespace Cslib.WordRAM.Realization
 open Cslib.DataStructure
 
 variable {α β : Type}
-
-/-- A query costs at least one unit. -/
-theorem one_le_memoryCost_lift (o : Memory.Op) (s : Memory.State) :
-    1 ≤ memoryCost (PFunctor.FreeM.lift (P := ⟨Memory.Op, Memory.Op.Result⟩) o) s :=
-  one_le_memoryCost_liftBind o _ s
 
 /-- A sequence whose first part queries. -/
 theorem one_le_memoryCost_bind_left {p : Memory.Prog α} {q : α → Memory.Prog β}

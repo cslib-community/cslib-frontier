@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.ParamsInit
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Computability.WordRAM.Realization.QueryPaid
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.WramOmega
 
@@ -937,6 +938,11 @@ private theorem sharedOuterStep_aux {ops : HornerOps} {w tStep : ℕ} {S : Set �
     (hacc i hi) hprod fun m hm t ht _ hprod' =>
       ⟨tStep, S, C, B, ht, hi, hm, hacc i hi, C.hr_fit.of_le (Nat.shiftRight_le _ _), hprod'⟩).1
 
+private theorem innerClmulStep_cost (ops : HornerOps) (x : (HornerEnv × ℕ × ℕ) × ℕ × ℕ)
+    (s : Memory.State) : 1 ≤ memoryCost (innerClmulStepProg ops x) s := by
+  unfold innerClmulStepProg
+  exact one_le_memoryCost_bind_left (ops.readClmul_cost _ s)
+
 /-- Parameterized `Realizes .exact` certificate for `outerClmulStepProg`. -/
 theorem realizes_outerClmulStepProg (ops : HornerOps)
     {sra swa srp swp src srs sz}
@@ -957,9 +963,7 @@ theorem realizes_outerClmulStepProg (ops : HornerOps)
       (SharedOuterPre ops sra swa srp swp src srs sz) (fun _ _ => 0) := by
   have hinner := realizes_innerClmulStepProg (sra := sra) (swa := swa) (srs := srs) (sz := sz)
     ops hrc hrp hwp
-  have hin_cost : ∀ x s, 1 ≤ memoryCost (innerClmulStepProg ops x) s := fun x s => by
-    unfold innerClmulStepProg; rw [memoryCost_bind']
-    exact Nat.le_trans (ops.readClmul_cost _ s) (Nat.le_add_right _ _)
+  have hin_cost := innerClmulStep_cost ops
   realize [hra, hinner]
   all_goals (
     rcases d with ⟨env, i⟩
@@ -990,9 +994,7 @@ theorem realizesBounded_outerClmulStepProg (ops : HornerOps)
       (SharedOuterPre ops sra swa srp swp src srs sz) (fun _ _ => 0) := by
   have hinner := realizesBounded_innerClmulStepProg (sra := sra) (swa := swa) (srs := srs)
     (sz := sz) ops hrc hrp hwp
-  have hin_cost : ∀ x s, 1 ≤ memoryCost (innerClmulStepProg ops x) s := fun x s => by
-    unfold innerClmulStepProg; rw [memoryCost_bind']
-    exact Nat.le_trans (ops.readClmul_cost _ s) (Nat.le_add_right _ _)
+  have hin_cost := innerClmulStep_cost ops
   realize [hra, hinner]
   all_goals (
     rcases d with ⟨env, i⟩
@@ -1201,12 +1203,23 @@ private theorem hornerStep_loop_cost (ops : HornerOps) :
   constructor
   · intro x s
     unfold outerClmulStepProg
-    rw [memoryCost_bind']
-    exact Nat.le_trans (ops.readAcc_cost _ s) (Nat.le_add_right _ _)
+    exact one_le_memoryCost_bind_left (ops.readAcc_cost _ s)
   · intro x s
     unfold reduceAddStepProg
-    rw [memoryCost_bind']
-    exact Nat.le_trans (ops.readSeedLimb_cost _ s) (Nat.le_add_right _ _)
+    exact one_le_memoryCost_bind_left (ops.readSeedLimb_cost _ s)
+
+/-- Close the shared domain obligations of the bounded and unbounded Horner step certificates. -/
+local macro (name := hornerStepSide) "hornerStepSide " d:ident h:ident : tactic => `(tactic| (
+    rcases $d:ident with ⟨env, j⟩
+    obtain ⟨tStep, S, C, B, accVal, hacc_deg, hs, hj, hacc⟩ := $h:ident
+    dsimp only at *
+    have haux := sharedHornerStep_aux C B hs hj hacc_deg hacc
+    first
+    | exact B.hfit4.of_le (by omega) | exact B.hfitK.of_le (by omega)
+    | exact haux.1
+    | exact haux.2.1
+    | exact haux.2.2
+    | omega))
 
 /-- Parameterized `Realizes .exact` certificate for `hornerStepProg`. -/
 theorem realizes_hornerStepProg (ops : HornerOps)
@@ -1239,17 +1252,7 @@ theorem realizes_hornerStepProg (ops : HornerOps)
     ops hrs hrp hwa
   have ⟨hout_cost, hred_cost⟩ := hornerStep_loop_cost ops
   set_option realize.stageLoopEnv true in realize [hz, hout, hred]
-  all_goals (
-    rcases d with ⟨env, j⟩
-    obtain ⟨tStep, S, C, B, accVal, hacc_deg, hs, hj, hacc⟩ := h
-    dsimp only at *
-    have haux := sharedHornerStep_aux C B hs hj hacc_deg hacc)
-  all_goals first
-    | exact B.hfit4.of_le (by omega) | exact B.hfitK.of_le (by omega)
-    | exact haux.1
-    | exact haux.2.1
-    | exact haux.2.2
-    | omega
+  all_goals hornerStepSide d h
 
 /-- Parameterized `Realizes .exact` certificate for the bounded Horner iteration loop. -/
 theorem realizes_hornerLoopProg (ops : HornerOps)
@@ -1283,8 +1286,7 @@ theorem realizes_hornerLoopProg (ops : HornerOps)
   Realizes.iterate₀ (WordEncoding.encode (α := HornerEnv)) (WordEncoding.encode (α := ℕ))
     (realizes_hornerStepProg ops hz hra hwa hrp hwp hrc hrs) fun _ s => by
       unfold hornerStepProg
-      rw [memoryCost_bind']
-      exact Nat.le_trans (ops.zeroProd_cost _ s) (Nat.le_add_right _ _)
+      exact one_le_memoryCost_bind_left (ops.zeroProd_cost _ s)
 
 /-- Parameterized `RealizesBounded .exact` certificate for `hornerStepProg`. -/
 theorem realizesBounded_hornerStepProg (ops : HornerOps)
@@ -1318,17 +1320,7 @@ theorem realizesBounded_hornerStepProg (ops : HornerOps)
     ops hrs hrp hwa
   have ⟨hout_cost, hred_cost⟩ := hornerStep_loop_cost ops
   set_option realize.stageLoopEnv true in realize [hz, hout, hred]
-  all_goals (
-    rcases d with ⟨env, j⟩
-    obtain ⟨tStep, S, C, B, accVal, hacc_deg, hs, hj, hacc⟩ := h
-    dsimp only at *
-    have haux := sharedHornerStep_aux C B hs hj hacc_deg hacc)
-  all_goals first
-    | exact B.hfit4.of_le (by omega) | exact B.hfitK.of_le (by omega)
-    | exact haux.1
-    | exact haux.2.1
-    | exact haux.2.2
-    | omega
+  all_goals hornerStepSide d h
 
 /-! ## Section 5: `RuntimeReducedKWise` instantiation -/
 
@@ -1370,10 +1362,13 @@ private def rwkHornerOps : HornerOps where
   readSeedLimb := rwkReadSeedLimb
   zeroProd := rwkZeroProd
   readAcc_cost := fun _ _ => le_rfl
-  readClmul_cost := fun _ _ => by unfold rwkReadClmul; rw [memoryCost_bind']; exact le_rfl
+  readClmul_cost := fun _ _ => by
+    unfold rwkReadClmul
+    exact one_le_memoryCost_bind_left (show 1 ≤ memoryCost (Memory.read _) _ from le_rfl)
   readSeedLimb_cost := fun _ _ => le_rfl
   zeroProd_cost := fun _ _ => by
-    unfold rwkZeroProd; rw [memoryCost_bind']; change 1 ≤ 1 + _; omega
+    unfold rwkZeroProd
+    exact one_le_memoryCost_bind_left (show 1 ≤ memoryCost (Memory.write _ _) _ from le_rfl)
 
 private def rwkSra (_w : ℕ) : HornerEnv × ℕ → Memory.State → Prop
   | (env, m), s => env.aux2 + m < s.frontier
