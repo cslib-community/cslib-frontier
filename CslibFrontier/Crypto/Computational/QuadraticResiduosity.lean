@@ -399,6 +399,35 @@ noncomputable instance (d : ModulusDesc) : Nonempty (positiveNonresidues d.p d.q
   obtain ⟨x, hx⟩ := Finset.card_pos.mp hcard
   exact ⟨⟨x, hx⟩⟩
 
+/-- Every valid `ModulusDesc` has `1 ∈ jacobiPosSet d.p d.q`. -/
+noncomputable instance (d : ModulusDesc) : Nonempty (jacobiPosSet d.p d.q) :=
+  ⟨⟨1, Finset.mem_filter.mpr
+    ⟨Finset.mem_univ _, jacobiSymbol_eq_one_of_isSquare d.p d.q (by simp)⟩⟩⟩
+
+/-- Every valid `ModulusDesc` has an element in `jacobiNegSet d.p d.q`. -/
+noncomputable instance (d : ModulusDesc) : Nonempty (jacobiNegSet d.p d.q) := by
+  have hcop : Nat.Coprime d.p d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
+  have hp2 : d.p ≠ 2 := by have := d.two_lt_p; omega
+  obtain ⟨g, hg⟩ :=
+    quadraticChar_exists_neg_one (F := ZMod d.p) (by rw [ZMod.ringChar_zmod_n]; exact hp2)
+  have hg0 : g ≠ 0 := by
+    rintro rfl
+    simp at hg
+  let u : (ZMod d.p)ˣ := Units.mk0 g hg0
+  let x : (ZMod (d.p * d.q))ˣ := (ZMod.unitsChineseRemainder hcop).symm (u, 1)
+  have hx := (ZMod.unitsChineseRemainder hcop).apply_symm_apply (u, 1)
+  have hp_leg : legendreSym d.p ((x : ZMod (d.p * d.q)).val : ℤ) = -1 := by
+    rw [legendreSym_crt_fst d.p d.q hcop x, congrArg Prod.fst hx]
+    simpa [u, legendreSym, ZMod.natCast_zmod_val] using hg
+  have hq_leg : legendreSym d.q ((x : ZMod (d.p * d.q)).val : ℤ) = 1 := by
+    rw [legendreSym_crt_snd d.p d.q hcop x, congrArg Prod.snd hx]
+    have h1q : Fact (1 < d.q) := ⟨by have := d.two_lt_q; omega⟩
+    rw [Units.val_one, ZMod.val_one, Nat.cast_one, legendreSym.at_one]
+  refine ⟨⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩⟩⟩
+  unfold jacobiSymbol
+  rw [hp_leg, hq_leg]
+  norm_num
+
 /-- Input `(1ⁿ, (N, y))` of a quadratic residuosity distinguisher: the security parameter `n` in
 unary, then the modulus `N` and the challenge residue `y` in binary. The parameter and `N` are
 framed. -/

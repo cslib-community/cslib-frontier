@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Subbotovskaya
 public import CslibFrontier.Probability.KWiseIndependent
 public import Mathlib.Algebra.BigOperators.Expect
+import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -485,6 +486,109 @@ theorem BlockTree.expect_restrictedCost_comp_hash_eq
   | binary _ t₁ t₂ ih₁ ih₂ =>
     simp only [BlockTree.restrictedCost, Nat.cast_add, Finset.expect_add_distrib]
     rw [ih₁ hT.1, ih₂ hT.2]
+
+/-- Express the expectation of `cost (draw y)` as a fiber sum over all values in `α`. -/
+theorem expect_comp_eq_sum_fiber {α Y R : Type*} [Fintype α] [DecidableEq α] [Fintype Y]
+    [Semifield R] [CharZero R] (draw : Y → α) (cost : α → R) :
+    (𝔼 y, cost (draw y)) = ∑ ρ, (𝔼 y, if draw y = ρ then (1 : R) else 0) * cost ρ := by
+  classical
+  have h (y : Y) : cost (draw y) = ∑ ρ, (if draw y = ρ then (1 : R) else 0) * cost ρ := by
+    simp [ite_mul]
+  simp_rw [h]
+  rw [Finset.expect_sum_comm]
+  simp_rw [Finset.expect_mul]
+
+/-- Factor the fiber probability of a product-independent decoding map into a coordinate product. -/
+theorem expect_decode_fiber_eq_prod {n : ℕ} {Y R : Type*} [Fintype Y] [Nonempty Y]
+    [Semifield R] [CharZero R] (decode : Y → Option Bool) (ρ : PartialAssignment (Fin n)) :
+    (𝔼 y : Fin n → Y, if (fun j => decode (y j)) = ρ then (1 : R) else 0) =
+      ∏ j, (𝔼 y, if decode y = ρ j then (1 : R) else 0) := by
+  classical
+  have hpoint (y : Fin n → Y) :
+      (if (fun j => decode (y j)) = ρ then (1 : R) else 0) =
+        ∏ j, if decode (y j) = ρ j then (1 : R) else 0 := by
+    by_cases h : (fun j => decode (y j)) = ρ
+    · simp [congrFun h]
+    · simp only [h, ite_false]
+      obtain ⟨j, hj⟩ := not_forall.mp fun hall => h (funext hall)
+      exact (Finset.prod_eq_zero (Finset.mem_univ j) (by simp [hj])).symm
+  simp_rw [hpoint]
+  exact (Probability.isKWiseIndependentHash_id (X := Fin n) (Y := Y) n).expect_prod
+    (T := Finset.univ) (by simp) (fun j y => if decode y = ρ j then (1 : R) else 0)
+
+private theorem BlockTree.expect_restrictedCost_le_of_independent {n : ℕ} {Y : Type*}
+    [Fintype Y] (decode : Y → Option Bool) {c : ℝ} (hc : 0 ≤ c)
+    (hind : ∀ G : Formula signature n,
+      (𝔼 y : Fin n → Y, (formulaSize (G.eval interpretation ∘
+        PartialAssignment.fill (fun j => decode (y j))) : ℝ)) ≤
+        c * (G.leafSize : ℝ) + 1)
+    (T : BlockTree n) :
+    (𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℝ)) ≤
+      2 * c * (T.origLeaves : ℝ) + 2 * (T.numBlocks : ℝ) := by
+  induction T with
+  | leaf F =>
+    simp only [BlockTree.restrictedCost, BlockTree.origLeaves, BlockTree.numBlocks,
+      Nat.cast_one, mul_one]
+    refine (hind F).trans ?_
+    nlinarith [Nat.cast_nonneg (α := ℝ) F.leafSize]
+  | unary F t ih =>
+    simp only [BlockTree.restrictedCost, BlockTree.origLeaves, BlockTree.numBlocks,
+      Nat.cast_add, Nat.cast_one, Finset.expect_add_distrib]
+    have hF (b : Bool) := hind (F.substLast (Formula.const b))
+    simp only [Formula.leafSize_substLast_const] at hF
+    linarith [hF false, hF true, ih]
+  | binary _ t₁ t₂ ih₁ ih₂ =>
+    simp only [BlockTree.restrictedCost, BlockTree.origLeaves, BlockTree.numBlocks,
+      Nat.cast_add, Finset.expect_add_distrib]
+    linarith [ih₁, ih₂]
+
+/-- Transfer any independent-sampling block shrinkage bound `c * G.leafSize + 1` through
+`BlockTree.exists_blockTree_decomp` to a `d`-wise independent restriction (`1 ≤ d`). -/
+theorem expect_formulaSize_comp_hashFill_le_of_independent {n : ℕ} {ι Y : Type*}
+    [Fintype ι] [Fintype Y] [DecidableEq Y] [Nonempty Y]
+    {h : ι → Fin n → Y} {d : ℕ} (hd : 1 ≤ d)
+    (hh : Probability.IsKWiseIndependentHash d h) (decode : Y → Option Bool) {c : ℝ} (hc : 0 ≤ c)
+    (hind : ∀ G : Formula signature n,
+      (𝔼 y : Fin n → Y, (formulaSize (G.eval interpretation ∘
+        PartialAssignment.fill (fun j => decode (y j))) : ℝ)) ≤
+        c * (G.leafSize : ℝ) + 1)
+    (f : BooleanFunction n) :
+    ((𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0) : ℚ≥0) :
+        ℝ) ≤
+      (2 * c + 8 / (d : ℝ)) * (formulaSize f : ℝ) + 2 := by
+  obtain ⟨F, hF, hsize⟩ := exists_computes_leafSize_eq f
+  obtain ⟨T, ht, he, hl, hblocks⟩ := BlockTree.exists_blockTree_decomp hd F
+  have heval : T.eval = f := funext fun x => (he x).trans (hF x)
+  have htreeQ :
+      (𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0)) ≤
+        (𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℚ≥0)) := by
+    rw [← heval, ← T.expect_restrictedCost_comp_hash_eq hh decode ht]
+    refine Finset.expect_le_expect fun i _ => ?_
+    exact_mod_cast T.formulaSize_restrict_le_sum ht _
+  have hcast :
+      ((𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℚ≥0) : ℚ≥0) : ℝ) =
+        𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℝ) := by
+    simp only [Fintype.expect_eq_sum_div_card, ← Nat.cast_sum, NNRat.cast_div, NNRat.cast_natCast]
+  have htreeR :
+      ((𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0) : ℚ≥0) :
+          ℝ) ≤
+        2 * c * (formulaSize f : ℝ) + 2 * (T.numBlocks : ℝ) := by
+    have h1 :
+        ((𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0) : ℚ≥0) :
+            ℝ) ≤
+          (𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℝ)) := by
+      rw [← hcast]
+      exact_mod_cast htreeQ
+    simpa [hl, hsize] using h1.trans (T.expect_restrictedCost_le_of_independent decode hc hind)
+  have hcount : (d : ℝ) * (T.numBlocks : ℝ) ≤ 4 * (formulaSize f : ℝ) + (d : ℝ) := by
+    rw [hsize] at hblocks
+    exact_mod_cast hblocks
+  have hdR : (0 : ℝ) < (d : ℝ) := by exact_mod_cast hd
+  have hB : (T.numBlocks : ℝ) ≤ 4 * (formulaSize f : ℝ) / (d : ℝ) + 1 := by
+    rw [← div_self hdR.ne', ← add_div]
+    exact (le_div_iff₀ hdR).mpr (by linarith)
+  linarith [htreeR, hB, show (2 * c + 8 / (d : ℝ)) * (formulaSize f : ℝ) + 2 =
+    2 * c * (formulaSize f : ℝ) + 2 * (4 * (formulaSize f : ℝ) / (d : ℝ) + 1) by ring]
 
 end LimitedIndependence
 

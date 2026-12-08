@@ -7,7 +7,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCanonicalTargets
-public import CslibFrontier.Foundations.Probability.CoordinateFactorization
+import CslibFrontier.Foundations.Probability.CoordinateFactorization
+import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
 
 /-!
 # Genuine dense children on the shared hierarchy environment

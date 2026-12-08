@@ -11,12 +11,15 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 public import Mathlib.Algebra.Group.Defs
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Three-Party Helper-Assisted UC 1-out-of-2 Oblivious Transfer
@@ -346,17 +349,16 @@ theorem helperOTProtocol_polyBounded (M : Type) [AddCommGroup M] [Fintype M] :
   dsimp only [helperOTProtocol]
   split_ifs
   · exact OracleComp.IsCostBounded.pure _ 3
-  · exact ((ProbComp.isQueryBounded_uniform M).bind fun _ =>
+  · exact (ProbComp.isQueryBounded_uniform M).bind fun _ =>
       (ProbComp.isQueryBounded_uniform M).bind fun _ =>
         (ProbComp.isQueryBounded_uniform Bool).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+          OracleComp.IsCostBounded.pure _ 0
 
 /-! ### Universal dummy-adversary simulator `helperOTSim` (`2 ∉ C`) -/
 
 /-- State of the dummy-adversary simulator `helperOTSim` when helper `2` is honest (`2 ∉ C`). -/
 private structure HelperOTSimState (M : Type) : Type where
-  /-- Simulated helper pair `(r₀, r₁)` (populated for `0 ∈ C`; duplicated `(r_τ, r_τ)` via
-  `⟨rTau, rTau⟩` for `0 ∉ C, 1 ∈ C`; placeholder `⟨0, 0⟩` for `0 ∉ C, 1 ∉ C`). -/
+  /-- Simulated helper pair `(r₀, r₁)`. -/
   pair : OTMessages M
   /-- Simulated helper bit `τ` (used when `1 ∈ C`). -/
   tau : Bool := false
@@ -364,15 +366,11 @@ private structure HelperOTSimState (M : Type) : Type where
   h2sDelivered : Bool := false
   /-- Whether `2 → 1` has been delivered. -/
   h2rDelivered : Bool := false
-  /-- Whether `1 → 0` has been delivered. -/
-  r2sDelivered : Bool := false
-  /-- Whether `0 → 1` has been delivered. -/
-  s2rDelivered : Bool := false
-  /-- Whether the transfer was aborted before `s2rDelivered`. -/
+  /-- Whether the transfer was aborted before `0 → 1` delivery. -/
   aborted : Bool := false
-  /-- Bit `d` announced or injected on `1 → 0`. -/
+  /-- Bit `d` announced or injected on `1 → 0` (`some _` iff `1 → 0` has been delivered). -/
   sentD : Option Bool := none
-  /-- Ciphertext pair announced or injected on `0 → 1`. -/
+  /-- Ciphertext pair announced or injected on `0 → 1` (`some _` iff `0 → 1` has been delivered). -/
   sentCipher : Option (OTMessages M) := none
 
 /-- Ciphertext built by the simulator in `C = {1}` from the extracted selected message `mSel` and
@@ -401,89 +399,77 @@ private noncomputable def helperOTSimHandle {M : Type} [AddCommGroup M] [Fintype
       (.inr (.helperToken (if (1 : Fin 3) ∈ C then some ⟨s.tau, s.pair.select s.tau⟩ else none)),
         { s with h2rDelivered := true })
   | .inr .deliverR2S =>
-    if (1 : Fin 3) ∈ C || s.r2sDelivered || !s.h2rDelivered then
+    if (1 : Fin 3) ∈ C || s.sentD.isSome || !s.h2rDelivered then
       pure (.inr (.bitMsg none), s)
     else do
       match ← queryNet (.inr .query) with
       | .inr (.status st) =>
         if st.receiverReady then
           let d ← ProbOracleComp.sample (ProbComp.uniform Bool)
-          return (.inr (.bitMsg (some d)), { s with r2sDelivered := true, sentD := some d })
+          return (.inr (.bitMsg (some d)), { s with sentD := some d })
         else
           return (.inr (.bitMsg none), s)
       | _ => pure (.inr (.bitMsg none), s)
   | .inr .deliverS2R =>
-    if (0 : Fin 3) ∈ C || s.s2rDelivered || !s.h2sDelivered || !s.r2sDelivered || s.aborted then
-      pure (.inr (.pairMsg none), s)
-    else do
-      match ← queryNet (.inr .query) with
-      | .inr (.status st) =>
-        if st.senderReady && !st.aborted then
-          let _ ← queryNet (.inr .deliver)
-          if (1 : Fin 3) ∈ C then
-            match ← queryNet (.inl (1, .query)), s.sentD with
-            | .inl (some (.delivered mSel)), some d =>
-              let dummy ← ProbOracleComp.sample (ProbComp.uniform M)
-              return (.inr (.pairMsg (some (helperOTSimCipher s.tau d s.pair mSel dummy))),
-                { s with
-                  s2rDelivered := true
-                  sentCipher := some (helperOTSimCipher s.tau d s.pair mSel dummy) })
-            | _, _ => return (.inr (.pairMsg none), s)
+    match s.sentD with
+    | none => pure (.inr (.pairMsg none), s)
+    | some d =>
+      if (0 : Fin 3) ∈ C || s.sentCipher.isSome || !s.h2sDelivered || s.aborted then
+        pure (.inr (.pairMsg none), s)
+      else do
+        match ← queryNet (.inr .query) with
+        | .inr (.status st) =>
+          if st.senderReady && !st.aborted then
+            let _ ← queryNet (.inr .deliver)
+            if (1 : Fin 3) ∈ C then
+              match ← queryNet (.inl (1, .query)) with
+              | .inl (some (.delivered mSel)) =>
+                let dummy ← ProbOracleComp.sample (ProbComp.uniform M)
+                let c := helperOTSimCipher s.tau d s.pair mSel dummy
+                return (.inr (.pairMsg (some c)), { s with sentCipher := some c })
+              | _ => return (.inr (.pairMsg none), s)
+            else
+              let c0 ← ProbOracleComp.sample (ProbComp.uniform M)
+              let c1 ← ProbOracleComp.sample (ProbComp.uniform M)
+              return (.inr (.pairMsg (some ⟨c0, c1⟩)), { s with sentCipher := some ⟨c0, c1⟩ })
           else
-            let c0 ← ProbOracleComp.sample (ProbComp.uniform M)
-            let c1 ← ProbOracleComp.sample (ProbComp.uniform M)
-            return (.inr (.pairMsg (some ⟨c0, c1⟩)),
-              { s with s2rDelivered := true, sentCipher := some ⟨c0, c1⟩ })
-        else
-          return (.inr (.pairMsg none), s)
-      | _ => pure (.inr (.pairMsg none), s)
+            return (.inr (.pairMsg none), s)
+        | _ => pure (.inr (.pairMsg none), s)
   | .inr (.corruptH2S _) => pure (.inr .ack, s)
   | .inr (.corruptH2R _) => pure (.inr .ack, s)
   | .inr (.corruptR2S d) =>
-    if (1 : Fin 3) ∈ C && !s.r2sDelivered then
+    if (1 : Fin 3) ∈ C && s.sentD.isNone then
       if (0 : Fin 3) ∉ C then do
         let _ ← queryNet (.inl (1, .choose (xor d s.tau)))
-        return (.inr .ack, { s with r2sDelivered := true, sentD := some d })
+        return (.inr .ack, { s with sentD := some d })
       else
-        pure (.inr .ack, { s with r2sDelivered := true, sentD := some d })
+        pure (.inr .ack, { s with sentD := some d })
     else pure (.inr .ack, s)
   | .inr (.corruptS2R cipher) =>
-    if (0 : Fin 3) ∈ C && !s.s2rDelivered && s.r2sDelivered && !s.aborted then
-      if (1 : Fin 3) ∉ C then
-        match s.sentD with
-        | some d => do
+    match s.sentD with
+    | none => pure (.inr .ack, s)
+    | some d =>
+      if (0 : Fin 3) ∈ C && s.sentCipher.isNone && !s.aborted then
+        if (1 : Fin 3) ∉ C then do
           let _ ← queryNet (.inl (0, .send ⟨cipher.m₀ - s.pair.select d,
             cipher.m₁ - s.pair.select (!d)⟩))
           let _ ← queryNet (.inr .deliver)
-          return (.inr .ack, { s with s2rDelivered := true, sentCipher := some cipher })
-        | none => pure (.inr .ack, s)
-      else pure (.inr .ack, { s with s2rDelivered := true, sentCipher := some cipher })
-    else pure (.inr .ack, s)
+          return (.inr .ack, { s with sentCipher := some cipher })
+        else pure (.inr .ack, { s with sentCipher := some cipher })
+      else pure (.inr .ack, s)
   | .inr .abort =>
-    if !s.s2rDelivered then do
+    if s.sentCipher.isNone then do
       let _ ← queryNet (.inr .abort)
       return (.inr .ack, { s with aborted := true })
     else pure (.inr .ack, s)
 
 /-- Initial state sampler of `helperOTSim` when helper `2 ∉ C`. -/
-private noncomputable def helperOTSimInit (M : Type) [AddCommGroup M] [Fintype M]
-    (C : Finset (Fin 3)) : ProbComp (HelperOTSimState M) :=
-  if (0 : Fin 3) ∈ C then
-    if (1 : Fin 3) ∈ C then do
-      let r0 ← ProbComp.uniform M
-      let r1 ← ProbComp.uniform M
-      let tau ← ProbComp.uniform Bool
-      return { pair := ⟨r0, r1⟩, tau := tau }
-    else do
-      let r0 ← ProbComp.uniform M
-      let r1 ← ProbComp.uniform M
-      return { pair := ⟨r0, r1⟩, tau := false }
-  else if (1 : Fin 3) ∈ C then do
-    let tau ← ProbComp.uniform Bool
-    let rTau ← ProbComp.uniform M
-    return { pair := ⟨rTau, rTau⟩, tau := tau }
-  else
-    pure { pair := ⟨0, 0⟩, tau := false }
+private noncomputable def helperOTSimInit (M : Type) [AddCommGroup M] [Fintype M] :
+    ProbComp (HelperOTSimState M) := do
+  let r0 ← ProbComp.uniform M
+  let r1 ← ProbComp.uniform M
+  let tau ← ProbComp.uniform Bool
+  return { pair := ⟨r0, r1⟩, tau := tau }
 
 /-- Universal dummy-adversary simulator for `helperOTProtocol M` realizing `HelperOT.fot M`
 for every corruption set `C` with `(2 : Fin 3) ∉ C`. -/
@@ -493,14 +479,8 @@ noncomputable def helperOTSim (M : Type) [AddCommGroup M] [Fintype M] :
       (RoutedNetQ 3 (OTInput M) OTBackdoor) (RoutedNetR (OTOutput M) OTBackdoorReply) :=
   fun _ C => {
     State := HelperOTSimState M
-    init := helperOTSimInit M C
+    init := helperOTSimInit M
     handle q s := helperOTSimHandle C q s }
-
-private theorem isQB_bind {ι : Type} {spec : ι → Type} {α β : Type}
-    {p : OracleComp spec α} {f : α → OracleComp spec β} {m n k : ℕ}
-    (hp : p.IsQueryBounded m) (hf : ∀ a, (f a).IsQueryBounded n) (hle : m + n ≤ k) :
-    (p >>= f).IsQueryBounded k :=
-  (hp.bind hf).mono hle
 
 private theorem helperOTSimHandle_isQB (M : Type) [AddCommGroup M] [Fintype M]
     (C : Finset (Fin 3)) (q : HelperOTNetQ M) (s : HelperOTSimState M) :
@@ -509,55 +489,39 @@ private theorem helperOTSimHandle_isQB (M : Type) [AddCommGroup M] [Fintype M]
       (ProbOracleComp.sample (spec := netSpec (RoutedNetQ 3 (OTInput M) OTBackdoor)
         (RoutedNetR (OTOutput M) OTBackdoorReply)) (ProbComp.uniform α)).IsQueryBounded 1 :=
     Machine.isQueryBounded_sample (ProbComp.isQueryBounded_uniform α)
-  have hq (n k : ℕ) (q' : RoutedNetQ 3 (OTInput M) OTBackdoor) {β}
-      {f : RoutedNetR (OTOutput M) OTBackdoorReply → ProbOracleComp _ β}
-      (hf : ∀ r, (f r).IsQueryBounded n) (hle : 1 + n ≤ k := by decide) :
-      (queryNet q' >>= f).IsQueryBounded k :=
-    isQB_bind (OracleComp.IsCostBounded.query _) hf hle
-  cases q <;> dsimp only [helperOTSimHandle] <;> try split_ifs
-  all_goals first
-    | exact OracleComp.IsCostBounded.pure _ _
-    | exact hq 0 4 _ fun _ => OracleComp.IsCostBounded.pure _ 0
-    | (refine hq 1 4 _ fun r => ?_
-       rcases r with _ | (_ | _ | _) <;> try exact OracleComp.IsCostBounded.pure _ 1
-       dsimp only; split_ifs
-       · exact (hsample Bool).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-       · exact OracleComp.IsCostBounded.pure _ 1)
-    | (cases s.sentD with
-       | none => exact OracleComp.IsCostBounded.pure _ 4
-       | some _ => exact hq 1 4 _ fun _ => hq 0 1 _ fun _ => OracleComp.IsCostBounded.pure _ 0)
-    | (refine hq 3 4 _ fun r => ?_
-       rcases r with _ | (_ | _ | _) <;> try exact OracleComp.IsCostBounded.pure _ 3
-       dsimp only; split_ifs
-       · refine hq 2 3 _ fun _ => ?_
-         first
-         | exact (hsample M).bind fun _ => (hsample M).bind fun _ =>
-             OracleComp.IsCostBounded.pure _ 0
-         | (refine hq 1 2 _ fun r1 => ?_
-            rcases r1 with (⟨_ | (_ | _)⟩ | _) <;> try exact OracleComp.IsCostBounded.pure _ 1
-            cases s.sentD with
-            | none => exact OracleComp.IsCostBounded.pure _ 1
-            | some _ => exact (hsample M).bind fun _ => OracleComp.IsCostBounded.pure _ 0)
-       · exact OracleComp.IsCostBounded.pure _ 3)
+  cases q <;> dsimp only [helperOTSimHandle] <;> try split
+  all_goals
+    try split_ifs
+    all_goals first
+      | exact .pure _ 4
+      | exact .liftBind _ _ 3 fun _ => .pure _ 3
+      | exact .liftBind _ _ 3 fun _ => .liftBind _ _ 2 fun _ => .pure _ 2
+      | (refine .liftBind _ _ 3 fun r => ?_
+         rcases r with _ | (_ | _ | _) <;> try exact .pure _ 3
+         dsimp only; split_ifs
+         · exact (hsample Bool).bind fun _ => .pure _ 2
+         · exact .pure _ 3)
+      | (refine .liftBind _ _ 3 fun r => ?_
+         rcases r with _ | (_ | _ | _) <;> try exact .pure _ 3
+         dsimp only; split_ifs
+         · refine .liftBind _ _ 2 fun _ => ?_
+           first
+           | exact (hsample M).bind fun _ => (hsample M).bind fun _ => .pure _ 0
+           | (refine .liftBind _ _ 1 fun r1 => ?_
+              rcases r1 with (⟨_ | (_ | _)⟩ | _) <;> try exact .pure _ 1
+              exact (hsample M).bind fun _ => .pure _ 0)
+         · exact .pure _ 3)
 
 /-- `helperOTSim M` makes at most 4 calls per activation across `init` and `handle`. -/
 theorem helperOTSim_polyBounded (M : Type) [AddCommGroup M] [Fintype M] :
     (helperOTSim M).PolyBounded 4 := fun _ C => by
   rw [Polynomial.eval_ofNat]
-  refine ⟨?_, fun q s => ?_⟩
-  · dsimp only [helperOTSim, helperOTSimInit]
-    have hu (α : Type) [Fintype α] [Nonempty α] := ProbComp.isQueryBounded_uniform α
-    split_ifs
-    · exact ((hu M).bind fun _ => (hu M).bind fun _ =>
-        (hu Bool).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    · exact ((hu M).bind fun _ => (hu M).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    · exact ((hu Bool).bind fun _ => (hu M).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    · exact OracleComp.IsCostBounded.pure _ 4
-  · rcases q with _ | q
-    · exact OracleComp.IsCostBounded.pure _ 4
-    · exact helperOTSimHandle_isQB M C q s
+  refine ⟨((ProbComp.isQueryBounded_uniform M).bind fun _ =>
+    (ProbComp.isQueryBounded_uniform M).bind fun _ =>
+      (ProbComp.isQueryBounded_uniform Bool).bind fun _ => .pure _ 1), fun q s => ?_⟩
+  rcases q with _ | q
+  · exact .pure _ 4
+  · exact helperOTSimHandle_isQB M C q s
 
 /-! ### Single-step semantics of the real and ideal executions -/
 
@@ -575,46 +539,30 @@ private def fotBack (q : OTBackdoor) (s : OTState M) : OTBackdoorReply × OTStat
     else (.ack, s)
   | .abort => if !s.delivered then (.ack, { s with aborted := true }) else (.ack, s)
 
-private theorem closeEval_fot (C : Finset (Fin 3)) (κ : ℕ)
+private theorem fot_corruptRouter_inr (C : Finset (Fin 3)) (κ : ℕ)
     (q : RoutedNetQ 3 (OTInput M) OTBackdoor) (t : OTState M) :
-    Machine.closeEval (((corruptRouter C ((fot M).toProtocol κ C)).handle (.inr q)).run t) =
-      PMF.pure (routedPure C fotInput fotBack q t) := by
-  rcases q with ⟨i, x⟩ | q
-  · rw [routedPure_inl]
-    by_cases hi : i ∈ C
-    · rw [closeEval_corruptRouter_inr_inl_mem C ((fot M).toProtocol κ C) hi x t]
-      simp only [hi, ↓reduceIte, IdealFunctionality.toProtocol, fot, StateT.run,
-        Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map]
-      rfl
-    · rw [closeEval_corruptRouter_inr_inl_notMem C ((fot M).toProtocol κ C) hi x t]
-      simp only [hi, ↓reduceIte]
-      rfl
-  · rw [closeEval_corruptRouter_inr_inr C ((fot M).toProtocol κ C) q t, routedPure_inr]
-    cases q <;> simp only [IdealFunctionality.toProtocol, fot, UC.fot, fotBack,
-      StateT.run, Machine.closeEval_sample] <;> (try split_ifs) <;>
-      simp only [ProbComp.eval_pure, PMF.pure_map] <;> rfl
+    ((corruptRouter C ((fot M).toProtocol κ C)).handle (.inr q)).run t =
+      pure (routedPure C fotInput fotBack q t) :=
+  (fot M).corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl)
+    (fun bq s => by cases bq <;> rcases s with ⟨_ | _, _ | _, _ | _, _ | _⟩ <;> rfl) q t
 
 variable [AddCommGroup M] [Fintype M]
 
-/-- One activation of the real execution `corruptRouter C (helperOTProtocol M κ C)`. -/
-private noncomputable def realStep (C : Finset (Fin 3)) :
+/-- Deterministic single-step transition of `corruptRouter C (helperOTProtocol M κ C)`. -/
+private def realStep (C : Finset (Fin 3)) :
     (q : (Fin 3 × OTInput M) ⊕ RoutedNetQ 3 (OTInput M) (HelperOTNetQ M)) → HelperOTState M →
-      PMF (execSpec 3 (OTInput M) (OTOutput M) (RoutedNetQ 3 (OTInput M) (HelperOTNetQ M))
-        (RoutedNetR (OTOutput M) (HelperOTNetR M)) q × HelperOTState M)
-  | .inl (i, x), s => PMF.pure (if i ∈ C then (none, s) else helperOTPartyStep C i x s)
-  | .inr (.inl _), s => PMF.pure (.inl none, s)
-  | .inr (.inr q), s => PMF.pure (.inr (helperOTNetStep C q s).fst, (helperOTNetStep C q s).snd)
+      execSpec 3 (OTInput M) (OTOutput M) (RoutedNetQ 3 (OTInput M) (HelperOTNetQ M))
+        (RoutedNetR (OTOutput M) (HelperOTNetR M)) q × HelperOTState M
+  | .inl (i, x), s => if i ∈ C then (none, s) else helperOTPartyStep C i x s
+  | .inr (.inl _), s => (.inl none, s)
+  | .inr (.inr q), s => (.inr (helperOTNetStep C q s).fst, (helperOTNetStep C q s).snd)
 
 private theorem closeEval_real (C : Finset (Fin 3)) (κ : ℕ)
     (q : (Fin 3 × OTInput M) ⊕ RoutedNetQ 3 (OTInput M) (HelperOTNetQ M)) (s : HelperOTState M) :
     Machine.closeEval (((corruptRouter C (helperOTProtocol M κ C)).handle q).run s) =
-      realStep C q s := by
+      PMF.pure (realStep C q s) := by
   rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q
-  · by_cases hi : i ∈ C
-    · simp only [corruptRouter_handle_inl_of_mem C _ hi, realStep, hi, ↓reduceIte]
-      rfl
-    · simp only [corruptRouter_handle_inl_of_notMem C _ hi, realStep, hi, ↓reduceIte]
-      rfl
+  · by_cases hi : i ∈ C <;> simp only [corruptRouter, realStep, hi, ↓reduceIte] <;> rfl
   · by_cases hi : i ∈ C
     · rw [closeEval_corruptRouter_inr_inl_mem C (helperOTProtocol M κ C) hi x s]
       have hstep : helperOTPartyStep C i x s = (none, s) := by
@@ -648,20 +596,14 @@ private theorem closeEval_ideal (C : Finset (Fin 3)) (κ : ℕ)
           ((sS, sF) : HelperOTSimState M × OTState M)) =
       idealStep C q (sS, sF) := by
   rcases q with ⟨i, x⟩ | q
-  · by_cases hi : i ∈ C
-    · simp only [execMachine_handle_inl_of_mem _ _ κ C hi x, idealStep, hi, ↓reduceIte]
-      rfl
-    · refine (congrArg Machine.closeEval (execMachine_handle_inl_of_notMem (fot M).toProtocol
-        (helperOTSim M) κ C hi x (sS, sF))).trans ?_
-      simp only [idealStep, hi, ↓reduceIte, IdealFunctionality.toProtocol, fot, StateT.run,
-        Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map]
-      rfl
+  · erw [closeEval_execMachine_ideal_inl (fot M) (helperOTSim M) κ C i x (sS, sF)]
+    by_cases hi : i ∈ C <;> simp only [idealStep, fot, StateT.run, hi, ↓reduceIte, pmf_norm] <;> rfl
   · refine (congrArg Machine.closeEval
       (execMachine_handle_inr (fot M).toProtocol (helperOTSim M) κ C q (sS, sF))).trans ?_
     have horacle : (fun q t => Machine.closeEval
         (((corruptRouter C ((fot M).toProtocol κ C)).handle (.inr q)).run t)) =
         fun q t => PMF.pure (routedPure C fotInput fotBack q t) :=
-      funext fun q => funext fun t => closeEval_fot C κ q t
+      funext fun q => funext fun t => congrArg Machine.closeEval (fot_corruptRouter_inr C κ q t)
     rw [Machine.closeEval_map, closeEval_runFrom_liftNet, horacle]
     rfl
 
@@ -673,66 +615,67 @@ section Coupling
 
 variable {M : Type} [AddCommGroup M]
 
+/-- Mask pair `(r₀, r₁)` recovered from sender messages `msgs`, ciphertext pair `c`, and masked
+choice bit `d`. -/
+private def unmaskPair (msgs c : OTMessages M) (d : Bool) : OTMessages M :=
+  ⟨c.select d - msgs.select d, c.select (!d) - msgs.select (!d)⟩
+
+private theorem unmaskPair_select (msgs c : OTMessages M) (d t : Bool) :
+    (unmaskPair msgs c d).select t = c.select (xor d t) - msgs.select (xor d t) := by
+  cases d <;> cases t <;> rfl
+
+private theorem unmaskPair_mask (msgs p : OTMessages M) (d : Bool) :
+    unmaskPair msgs ⟨msgs.m₀ + p.select d, msgs.m₁ + p.select (!d)⟩ d = p := by
+  rcases p with ⟨p₀, p₁⟩
+  cases d <;> simp [unmaskPair, OTMessages.select]
+
 /-- Invariant of the reachable states of the ideal execution relating the simulator's state to
 `fot`'s state. -/
 private structure SimInv (C : Finset (Fin 3)) (sS : HelperOTSimState M) (sF : OTState M) :
     Prop where
   aborted_eq : sS.aborted = sF.aborted
   delivered_eq :
-    sF.delivered = if (0 : Fin 3) ∈ C ∧ (1 : Fin 3) ∈ C then false else sS.s2rDelivered
-  r2s_spec : sS.r2sDelivered = true → ∃ d, sS.sentD = some d ∧
-    ((1 : Fin 3) ∈ C → (0 : Fin 3) ∉ C → sF.receiverChoice = some (xor d sS.tau)) ∧
-    ((1 : Fin 3) ∉ C → sF.receiverChoice.isSome)
-  s2r_spec : sS.s2rDelivered = true → ∃ d c, sS.sentD = some d ∧
-    sS.sentCipher = some c ∧
-    ((0 : Fin 3) ∈ C → (1 : Fin 3) ∉ C →
-      sF.senderMsgs = some ⟨c.m₀ - sS.pair.select d, c.m₁ - sS.pair.select (!d)⟩) ∧
-    ((0 : Fin 3) ∉ C → sF.senderMsgs.isSome)
-  pre_r2s_choice : (1 : Fin 3) ∈ C → sS.r2sDelivered = false → sF.receiverChoice = none
-  pre_s2r_msgs : (0 : Fin 3) ∈ C → sS.s2rDelivered = false → sF.senderMsgs = none
-  s2r_implies_r2s : sS.s2rDelivered = true → sS.r2sDelivered = true
+    sF.delivered = if (0 : Fin 3) ∈ C ∧ (1 : Fin 3) ∈ C then false else sS.sentCipher.isSome
+  corrupt_choice : (1 : Fin 3) ∈ C → (0 : Fin 3) ∉ C →
+    sF.receiverChoice = sS.sentD.map (xor · sS.tau)
+  honest_choice : (1 : Fin 3) ∉ C → sS.sentD.isSome = true → sF.receiverChoice.isSome = true
+  cipher_has_d : sS.sentCipher.isSome = true → sS.sentD.isSome = true
+  corrupt_msgs : (0 : Fin 3) ∈ C → (1 : Fin 3) ∉ C →
+    sF.senderMsgs = sS.sentCipher.bind fun c => sS.sentD.map fun d =>
+      ⟨c.m₀ - sS.pair.select d, c.m₁ - sS.pair.select (!d)⟩
+  honest_msgs : (0 : Fin 3) ∉ C → ∀ c, sS.sentCipher = some c →
+    ∃ d msgs, sS.sentD = some d ∧ sF.senderMsgs = some msgs ∧
+      ((1 : Fin 3) ∈ C →
+        c.select (xor d sS.tau) = msgs.select (xor d sS.tau) + sS.pair.select sS.tau)
 
-private theorem SimInv.s2r_false_of_r2s_false {C : Finset (Fin 3)} {sS : HelperOTSimState M}
-    {sF : OTState M} (hs : SimInv C sS sF) (hr2s : sS.r2sDelivered = false) :
-    sS.s2rDelivered = false :=
-  Bool.eq_false_iff.mpr fun h => by simpa [hr2s] using hs.s2r_implies_r2s h
+private theorem SimInv.sentCipher_eq_none_of_sentD_eq_none {C : Finset (Fin 3)}
+    {sS : HelperOTSimState M} {sF : OTState M} (hs : SimInv C sS sF) (hd : sS.sentD = none) :
+    sS.sentCipher = none := by
+  cases hc : sS.sentCipher with
+  | none => rfl
+  | some c => exact absurd (hs.cipher_has_d (by simp [hc])) (by simp [hd])
 
 /-- Law of the real helper's selector bit `τ` given the ideal state. -/
 private noncomputable def kernelTauPMF (C : Finset (Fin 3))
     (s : HelperOTSimState M × OTState M) : PMF Bool :=
   if (1 : Fin 3) ∈ C then PMF.pure s.fst.tau
-  else if s.fst.r2sDelivered then
-    match s.snd.receiverChoice, s.fst.sentD with
+  else match s.snd.receiverChoice, s.fst.sentD with
     | some b, some d => PMF.pure (xor b d)
     | _, _ => PMF.uniformOfFintype Bool
-  else PMF.uniformOfFintype Bool
 
 /-- Law of the real helper's mask pair `(r₀, r₁)` given the ideal state. -/
 private noncomputable def kernelPairPMF [Fintype M] (C : Finset (Fin 3))
     (s : HelperOTSimState M × OTState M) : PMF (OTMessages M) :=
   if (0 : Fin 3) ∈ C then PMF.pure s.fst.pair
-  else if (1 : Fin 3) ∈ C then
-    if s.fst.s2rDelivered then
-      match s.snd.senderMsgs, s.fst.sentCipher, s.fst.sentD with
-      | some msgs, some c, some d =>
-        PMF.pure (if s.fst.tau then
-          ⟨c.select (!(xor d s.fst.tau)) - msgs.select (!(xor d s.fst.tau)), s.fst.pair.m₁⟩
-        else
-          ⟨s.fst.pair.m₀, c.select (!(xor d s.fst.tau)) - msgs.select (!(xor d s.fst.tau))⟩)
-      | _, _, _ => PMF.pure ⟨0, 0⟩
-    else
-      (PMF.uniformOfFintype M).map fun other =>
-        if s.fst.tau then ⟨other, s.fst.pair.m₁⟩ else ⟨s.fst.pair.m₀, other⟩
-  else
-    if s.fst.s2rDelivered then
-      match s.snd.senderMsgs, s.fst.sentCipher, s.fst.sentD with
-      | some msgs, some c, some d =>
-        PMF.pure ⟨if d then c.m₁ - msgs.m₁ else c.m₀ - msgs.m₀,
-          if d then c.m₀ - msgs.m₀ else c.m₁ - msgs.m₁⟩
-      | _, _, _ => PMF.pure ⟨0, 0⟩
-    else
-      (PMF.uniformOfFintype M).bind fun r0 =>
-        (PMF.uniformOfFintype M).map fun r1 => ⟨r0, r1⟩
+  else match s.snd.senderMsgs, s.fst.sentCipher, s.fst.sentD with
+    | some msgs, some c, some d => PMF.pure (unmaskPair msgs c d)
+    | _, _, _ =>
+      if (1 : Fin 3) ∈ C then
+        (PMF.uniformOfFintype M).map fun other =>
+          if s.fst.tau then ⟨other, s.fst.pair.m₁⟩ else ⟨s.fst.pair.m₀, other⟩
+      else
+        (PMF.uniformOfFintype M).bind fun r0 =>
+          (PMF.uniformOfFintype M).map fun r1 => ⟨r0, r1⟩
 
 /-- The real state assigned to the ideal state `s` once the helper's selector bit `tau` and mask
 pair `p` are drawn. -/
@@ -744,8 +687,8 @@ private def kernelState (C : Finset (Fin 3)) (s : HelperOTSimState M × OTState 
   receiverChoice := if (1 : Fin 3) ∈ C then none else s.snd.receiverChoice
   h2sDelivered := s.fst.h2sDelivered
   h2rDelivered := s.fst.h2rDelivered
-  r2sDelivered := s.fst.r2sDelivered
-  s2rDelivered := s.fst.s2rDelivered
+  r2sDelivered := s.fst.sentD.isSome
+  s2rDelivered := s.fst.sentCipher.isSome
   aborted := s.fst.aborted
   sentD := s.fst.sentD
   sentCipher := s.fst.sentCipher
@@ -756,53 +699,81 @@ private noncomputable def helperKernel [Fintype M] (C : Finset (Fin 3))
     (s : HelperOTSimState M × OTState M) : PMF (HelperOTState M) :=
   (kernelTauPMF C s).bind fun tau => (kernelPairPMF C s).map (kernelState C s tau)
 
-/-- Kernel equation and invariant preservation for an activation answered deterministically on
-both sides: the kernel's draws keep their laws, and the real step sends each drawn real state to
-the one drawn from the new ideal state, with the same reply. -/
-private theorem kernel_step_pure [Fintype M] {β : Type} (C : Finset (Fin 3))
-    {s s' : HelperOTSimState M × OTState M} (r : β) (g : HelperOTState M → β × HelperOTState M)
-    (htau : kernelTauPMF C s' = kernelTauPMF C s) (hpair : kernelPairPMF C s' = kernelPairPMF C s)
-    (hg : ∀ tau ∈ (kernelTauPMF C s).support, ∀ p ∈ (kernelPairPMF C s).support,
-      g (kernelState C s tau p) = (r, kernelState C s' tau p))
+/-- Kernel intertwining and invariant preservation for an activation whose ideal step is
+deterministic (`idealStep C q s = PMF.pure (r, s')`). -/
+private theorem kernel_step_det [Fintype M] {C : Finset (Fin 3)}
+    {q : (Fin 3 × OTInput M) ⊕ RoutedNetQ 3 (OTInput M) (HelperOTNetQ M)}
+    (r : execSpec 3 (OTInput M) (OTOutput M)
+      (RoutedNetQ 3 (OTInput M) (HelperOTNetQ M))
+      (RoutedNetR (OTOutput M) (HelperOTNetR M)) q)
+    {s : HelperOTSimState M × OTState M} (s' : HelperOTSimState M × OTState M)
+    (hideal : idealStep C q s = PMF.pure (r, s'))
+    (htau : kernelTauPMF C s' = kernelTauPMF C s)
+    (hpair : kernelPairPMF C s' = kernelPairPMF C s)
+    (hreal : ∀ tau ∈ (kernelTauPMF C s).support, ∀ p ∈ (kernelPairPMF C s).support,
+      realStep C q (kernelState C s tau p) = (r, kernelState C s' tau p))
     (hinv : SimInv C s'.fst s'.snd) :
-    ((helperKernel C s).bind (fun s₁ => PMF.pure (g s₁)) =
-      (helperKernel C s').map fun s₁ => (r, s₁)) ∧
-    ∀ y ∈ (PMF.pure (r, s')).support, SimInv C y.snd.fst y.snd.snd := by
+    ((helperKernel C s).map (realStep C q) =
+      (idealStep C q s).bind fun y => (helperKernel C y.snd).map fun s₁ => (y.fst, s₁)) ∧
+    ∀ y ∈ (idealStep C q s).support, SimInv C y.snd.fst y.snd.snd := by
+  rw [hideal]
   refine ⟨?_, fun y hy => (PMF.mem_support_pure_iff _ _).mp hy ▸ hinv⟩
-  simp only [helperKernel, htau, hpair, PMF.bind_bind, PMF.pure_bind, ← PMF.bind_pure_comp,
-    Function.comp_def]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun tau ht => ?_
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun p hp => ?_
-  rw [hg tau ht p hp]
+  simp only [helperKernel, htau, hpair, pmf_norm, ← PMF.bind_pure_comp, Function.comp_def]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun tau ht =>
+    Probability.PMF.bind_congr_on_support _ _ _ fun p hp => ?_
+  rw [hreal tau ht p hp]
 
-/-- `kernel_step_pure` for an activation that changes neither the ideal state nor the kernel. -/
-private theorem kernel_step_same [Fintype M] {β : Type} (C : Finset (Fin 3))
-    {s : HelperOTSimState M × OTState M} (r : β) (g : HelperOTState M → β × HelperOTState M)
-    (hg : ∀ tau ∈ (kernelTauPMF C s).support, ∀ p ∈ (kernelPairPMF C s).support,
-      g (kernelState C s tau p) = (r, kernelState C s tau p))
-    (hinv : SimInv C s.fst s.snd) :
-    ((helperKernel C s).bind (fun s₁ => PMF.pure (g s₁)) =
-      (helperKernel C s).map fun s₁ => (r, s₁)) ∧
-    ∀ y ∈ (PMF.pure (r, s)).support, SimInv C y.snd.fst y.snd.snd :=
-  kernel_step_pure C r g rfl rfl hg hinv
+/-- Specialization of `kernel_step_det` for an activation that leaves the ideal state unchanged. -/
+private theorem kernel_step_idle [Fintype M] {C : Finset (Fin 3)}
+    {q : (Fin 3 × OTInput M) ⊕ RoutedNetQ 3 (OTInput M) (HelperOTNetQ M)}
+    (r : execSpec 3 (OTInput M) (OTOutput M)
+      (RoutedNetQ 3 (OTInput M) (HelperOTNetQ M))
+      (RoutedNetR (OTOutput M) (HelperOTNetR M)) q)
+    {s : HelperOTSimState M × OTState M} (hs : SimInv C s.fst s.snd)
+    (hideal : idealStep C q s = PMF.pure (r, s))
+    (hreal : ∀ tau ∈ (kernelTauPMF C s).support, ∀ p ∈ (kernelPairPMF C s).support,
+      realStep C q (kernelState C s tau p) = (r, kernelState C s tau p)) :
+    ((helperKernel C s).map (realStep C q) =
+      (idealStep C q s).bind fun y => (helperKernel C y.snd).map fun s₁ => (y.fst, s₁)) ∧
+    ∀ y ∈ (idealStep C q s).support, SimInv C y.snd.fst y.snd.snd :=
+  kernel_step_det r s hideal rfl rfl hreal hs
 
-/-- `kernel_step_pure` specialized to a network query whose simulator activation makes no oracle
-or random calls (`helperOTSimHandle C (.inr q) sS = pure (.inr r, sS')`). -/
-private theorem kernel_step_netPure [Fintype M] (C : Finset (Fin 3)) (q : HelperOTNetQ M)
-    {sS : HelperOTSimState M} (sS' : HelperOTSimState M) {sF : OTState M} (r : HelperOTNetR M)
-    (hsim : helperOTSimHandle C (.inr q) sS = pure (.inr r, sS'))
-    (htau : kernelTauPMF C (sS', sF) = kernelTauPMF C (sS, sF))
-    (hpair : kernelPairPMF C (sS', sF) = kernelPairPMF C (sS, sF))
-    (hg : ∀ tau ∈ (kernelTauPMF C (sS, sF)).support, ∀ p ∈ (kernelPairPMF C (sS, sF)).support,
-      helperOTNetStep C q (kernelState C (sS, sF) tau p) = (r, kernelState C (sS', sF) tau p))
-    (hinv : SimInv C sS' sF) :
-    ((helperKernel C (sS, sF)).bind (fun s₁ => realStep C (.inr (.inr q)) s₁) =
+/-- Specialization of `kernel_step_idle` for a network query on which the simulator returns
+`pure (.inr r, sS)` without calling `fot`. -/
+private theorem kernel_step_netIdle [Fintype M] {C : Finset (Fin 3)}
+    {q : HelperOTNetQ M} (r : HelperOTNetR M)
+    {sS : HelperOTSimState M} {sF : OTState M} (hs : SimInv C sS sF)
+    (hS : helperOTSimHandle C (.inr q) sS = pure (.inr r, sS))
+    (hR : ∀ tau p, helperOTNetStep C q (kernelState C (sS, sF) tau p) =
+      (r, kernelState C (sS, sF) tau p)) :
+    ((helperKernel C (sS, sF)).map (realStep C (.inr (.inr q))) =
       (idealStep C (.inr (.inr q)) (sS, sF)).bind fun y =>
         (helperKernel C y.snd).map fun s₁ => (y.fst, s₁)) ∧
-    ∀ y ∈ (idealStep C (.inr (.inr q)) (sS, sF)).support, SimInv C y.snd.fst y.snd.snd := by
-  simp only [realStep, idealStep, hsim, ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind]
-  refine kernel_step_pure C (Sum.inr r) _ htau hpair (fun tau ht p hp => ?_) hinv
-  simp only [hg tau ht p hp]
+    ∀ y ∈ (idealStep C (.inr (.inr q)) (sS, sF)).support, SimInv C y.snd.fst y.snd.snd :=
+  kernel_step_idle (Sum.inr r) hs
+    (by simp only [idealStep, hS, runWith_norm, pmf_norm])
+    fun tau _ p _ => by simp only [realStep, hR tau p]
+
+/-- Kernel intertwining and invariant preservation for an activation whose ideal step samples a
+transcript value `a` from `μ` and transitions deterministically to `(r a, next a)`. -/
+private theorem kernel_step_draw [Fintype M] {α : Type} {C : Finset (Fin 3)}
+    {q : (Fin 3 × OTInput M) ⊕ RoutedNetQ 3 (OTInput M) (HelperOTNetQ M)}
+    {s : HelperOTSimState M × OTState M} (μ : PMF α)
+    (r : α → execSpec 3 (OTInput M) (OTOutput M)
+      (RoutedNetQ 3 (OTInput M) (HelperOTNetQ M))
+      (RoutedNetR (OTOutput M) (HelperOTNetR M)) q)
+    (next : α → HelperOTSimState M × OTState M)
+    (hideal : idealStep C q s = μ.map fun a => (r a, next a))
+    (hdraw : (helperKernel C s).map (realStep C q) =
+      μ.bind fun a => (helperKernel C (next a)).map fun s₁ => (r a, s₁))
+    (hinv : ∀ a ∈ μ.support, SimInv C (next a).fst (next a).snd) :
+    ((helperKernel C s).map (realStep C q) =
+      (idealStep C q s).bind fun y => (helperKernel C y.snd).map fun s₁ => (y.fst, s₁)) ∧
+    ∀ y ∈ (idealStep C q s).support, SimInv C y.snd.fst y.snd.snd := by
+  rw [hideal, PMF.bind_map]
+  refine ⟨hdraw, fun y hy => ?_⟩
+  obtain ⟨a, ha, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+  exact hinv a ha
 
 /-- On the support of `kernelPairPMF` with corrupted receiver `1 ∈ C`, the sampled mask pair
 agrees with the simulator's pair at `sS.tau`. -/
@@ -812,16 +783,15 @@ private theorem select_tau_of_mem_kernelPairPMF [Fintype M] {C : Finset (Fin 3)}
     p.select sS.tau = sS.pair.select sS.tau := by
   by_cases h0 : (0 : Fin 3) ∈ C
   · rw [show p = sS.pair by simpa [kernelPairPMF, h0] using hp]
-  · by_cases hs2r : sS.s2rDelivered = true
-    · obtain ⟨d, c, hd, hc, -, h0'⟩ := hs.s2r_spec hs2r
-      obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp (h0' h0)
-      simp only [kernelPairPMF, h0, h1, hs2r, hm, hc, hd, ↓reduceIte,
-        PMF.mem_support_pure_iff] at hp
-      rw [hp]; cases sS.tau <;> rfl
-    · simp only [kernelPairPMF, h0, h1, hs2r, Bool.false_eq_true, ↓reduceIte,
-        PMF.mem_support_map_iff] at hp
-      obtain ⟨other, -, rfl⟩ := hp
-      cases sS.tau <;> rfl
+  · cases hsc : sS.sentCipher with
+    | some c =>
+      obtain ⟨d, msgs, hsd, hm, hsel⟩ := hs.honest_msgs h0 c hsc
+      rw [show p = unmaskPair msgs c d by simpa [kernelPairPMF, h0, hm, hsc, hsd] using hp,
+        unmaskPair_select, hsel h1, add_sub_cancel_left]
+    | none =>
+      simp only [kernelPairPMF, h0, h1, hsc, ↓reduceIte] at hp
+      cases hsF : sF.senderMsgs <;> simp only [hsF, PMF.mem_support_map_iff] at hp <;>
+        obtain ⟨_, -, rfl⟩ := hp <;> cases sS.tau <;> rfl
 
 end Coupling
 
@@ -838,26 +808,26 @@ private theorem receiverOut_kernelState {C : Finset (Fin 3)} (h2 : (2 : Fin 3) �
     {tau : Bool} {p : OTMessages M} (htau : tau ∈ (kernelTauPMF C (sS, sF)).support)
     (hp : p ∈ (kernelPairPMF C (sS, sF)).support) :
     (kernelState C (sS, sF) tau p).receiverOut C = sF.receiverOutput := by
-  have hdel : sS.s2rDelivered = sF.delivered := by simpa [h1] using hs.delivered_eq.symm
+  have hdel : sS.sentCipher.isSome = sF.delivered := by simpa [h1] using hs.delivered_eq.symm
   simp only [HelperOTState.receiverOut, HelperOTState.effectiveToken, OTState.receiverOutput,
     kernelState, h1, h2, ↓reduceIte, Option.map_some, hs.aborted_eq, hdel]
-  by_cases hd : sF.delivered = true
-  · have hs2r : sS.s2rDelivered = true := hdel.trans hd
-    have hr2s := hs.s2r_implies_r2s hs2r
-    obtain ⟨d, c, hsd, hsc, h01, h0'⟩ := hs.s2r_spec hs2r
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp ((hs.r2s_spec hr2s).choose_spec.right.right h1)
-    have htau' : tau = xor b d := by simpa [kernelTauPMF, h1, hr2s, hb, hsd] using htau
+  cases hsc : sS.sentCipher with
+  | none => simp [← hdel, hsc]
+  | some c =>
+    have hd : sF.delivered = true := by simpa [hsc] using hdel.symm
+    obtain ⟨d, hsd⟩ := Option.isSome_iff_exists.mp (hs.cipher_has_d (by simp [hsc]))
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hs.honest_choice h1 (by simp [hsd]))
+    have htau' : tau = xor b d := by simpa [kernelTauPMF, h1, hb, hsd] using htau
     by_cases h0 : (0 : Fin 3) ∈ C
     · have hp' : p = sS.pair := by simpa [kernelPairPMF, h0] using hp
-      simp only [hd, hb, hsc, h01 h0 h1, htau', hp', ↓reduceIte]
+      have hm := hs.corrupt_msgs h0 h1
+      simp only [hd, hb, hsc, hsd, hm, htau', hp', ↓reduceIte, Option.bind_some, Option.map_some]
       cases b <;> cases d <;> simp [OTMessages.select]
-    · obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp (h0' h0)
-      have hp' : p = ⟨if d then c.m₁ - msgs.m₁ else c.m₀ - msgs.m₀,
-          if d then c.m₀ - msgs.m₀ else c.m₁ - msgs.m₁⟩ := by
-        simpa [kernelPairPMF, h0, h1, hs2r, hm, hsc, hsd] using hp
-      simp only [hd, hb, hsc, hm, htau', hp', ↓reduceIte]
+    · obtain ⟨d', msgs, hsd', hm, -⟩ := hs.honest_msgs h0 c hsc
+      cases hsd.symm.trans hsd'
+      have hp' : p = unmaskPair msgs c d := by simpa [kernelPairPMF, h0, hm, hsc, hsd] using hp
+      simp only [hd, hb, hm, htau', hp', ↓reduceIte, unmaskPair_select]
       cases b <;> cases d <;> simp [OTMessages.select, sub_sub_cancel]
-  · simp [hd]
 
 /-- On the support of the kernel, party inputs to an honest party `i ∉ C` act on `kernelState` in
 lockstep with `fotInput` acting on `sF`. -/
@@ -871,7 +841,7 @@ private theorem helperOTPartyStep_kernelState {C : Finset (Fin 3)} (h2 : (2 : Fi
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> cases x <;>
     simp only [helperOTPartyStep, fotInput, hi, ↓reduceIte, Fin.reduceEq, eq_self] <;>
     first
-    | (simp [receiverOut_kernelState h2 hi hs ht hp]; done)
+    | exact Prod.ext (receiverOut_kernelState h2 hi hs ht hp) rfl
     | (simp [kernelState, hi]; split_ifs <;> simp_all)
 
 /-- **Coupling step.** On every ideal state satisfying `SimInv`, `helperKernel` commutes with each
@@ -879,271 +849,259 @@ activation of the real and the ideal execution, and the activation preserves `Si
 private theorem helperKernel_step (C : Finset (Fin 3)) (h2 : (2 : Fin 3) ∉ C)
     (q : (Fin 3 × OTInput M) ⊕ RoutedNetQ 3 (OTInput M) (HelperOTNetQ M))
     (sS : HelperOTSimState M) (sF : OTState M) (hs : SimInv C sS sF) :
-    ((helperKernel C (sS, sF)).bind (fun s₁ => realStep C q s₁) =
+    ((helperKernel C (sS, sF)).map (realStep C q) =
       (idealStep C q (sS, sF)).bind fun y => (helperKernel C y.snd).map fun s₁ => (y.fst, s₁)) ∧
     ∀ y ∈ (idealStep C q (sS, sF)).support, SimInv C y.snd.fst y.snd.snd := by
   rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q
-  · simp only [realStep, idealStep, PMF.pure_bind]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      exact kernel_step_same (s := (sS, sF)) C none (fun s₁ => (none, s₁)) (fun _ _ _ _ => rfl) hs
-    simp only [hi, ↓reduceIte]
-    have hk {i : Fin 3} (hi : i ∉ C) (x : OTInput M)
-        (ht : kernelTauPMF C (sS, (fotInput i x sF).snd) = kernelTauPMF C (sS, sF))
-        (hp : kernelPairPMF C (sS, (fotInput i x sF).snd) = kernelPairPMF C (sS, sF))
-        (hinv : SimInv C sS (fotInput i x sF).snd) :=
-      kernel_step_pure C _ _ ht hp
-        (fun _ h1 _ h2' => helperOTPartyStep_kernelState h2 hi x hs h1 h2') hinv
-    rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl
-    · cases x with
-      | send msgs =>
-        cases hsm : sF.senderMsgs
-        · have hs2r : sS.s2rDelivered = false := Bool.eq_false_iff.mpr fun h => by
-            obtain ⟨-, -, -, -, -, h0'⟩ := hs.s2r_spec h; exact absurd (h0' hi) (by simp [hsm])
-          refine hk hi _ (by simp [fotInput, hsm, kernelTauPMF])
-            (by simp [kernelPairPMF, hs2r]) ?_
-          simpa [fotInput, hsm] using { hs with
-            s2r_spec := fun h => absurd h (by simp [hs2r]), pre_s2r_msgs := fun h => absurd h hi }
-        · exact hk hi _ (by simp [fotInput, hsm]) (by simp [fotInput, hsm])
-            (by simpa [fotInput, hsm] using hs)
-      | _ => exact hk hi _ rfl rfl hs
-    · cases x with
-      | choose b =>
-        cases hrc : sF.receiverChoice
-        · have hr2s : sS.r2sDelivered = false := Bool.eq_false_iff.mpr fun h => by
-            obtain ⟨-, -, -, h1'⟩ := hs.r2s_spec h; exact absurd (h1' hi) (by simp [hrc])
-          have hs2r := hs.s2r_false_of_r2s_false hr2s
-          refine hk hi _ (by simp [kernelTauPMF, hi, hr2s]) (by simp [kernelPairPMF, hs2r]) ?_
-          simpa [fotInput, hrc] using { hs with
-            r2s_spec := fun h => absurd h (by simp [hr2s])
-            s2r_spec := fun h => absurd h (by simp [hs2r]), pre_r2s_choice := fun h => absurd h hi }
-        · exact hk hi _ (by simp [fotInput, hrc]) (by simp [fotInput, hrc])
-            (by simpa [fotInput, hrc] using hs)
-      | _ => exact hk hi _ rfl rfl hs
-    · exact hk hi _ rfl rfl hs
-  · simp only [realStep, idealStep, helperOTSimHandle, ProbOracleComp.runWith_pure, PMF.pure_map,
-      PMF.pure_bind]
-    exact kernel_step_same (s := (sS, sF)) C _ _ (fun _ _ _ _ => rfl) hs
-  · have hidle (q' : HelperOTNetQ M) (r : HelperOTNetR M)
-        (hsim : helperOTSimHandle C (.inr q') sS = pure (.inr r, sS))
-        (hnet : ∀ tau p, helperOTNetStep C q' (kernelState C (sS, sF) tau p) =
-          (r, kernelState C (sS, sF) tau p)) :=
-      kernel_step_netPure C q' sS r hsim rfl rfl (fun tau _ p _ => hnet tau p) hs
-    cases q with
+  · by_cases hi : i ∈ C
+    · exact kernel_step_idle none hs (by simp [idealStep, hi]) fun _ _ _ _ => by simp [realStep, hi]
+    suffices kernelTauPMF C (sS, (fotInput i x sF).snd) = kernelTauPMF C (sS, sF) ∧
+        kernelPairPMF C (sS, (fotInput i x sF).snd) = kernelPairPMF C (sS, sF) ∧
+        SimInv C sS (fotInput i x sF).snd from
+      kernel_step_det (fotInput i x sF).fst (sS, (fotInput i x sF).snd)
+        (by simp [idealStep, hi]) this.1 this.2.1
+        (fun _ ht _ hp => by simp [realStep, hi, helperOTPartyStep_kernelState h2 hi x hs ht hp])
+        this.2.2
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> cases x <;>
+      dsimp only [fotInput] <;> simp only [Fin.reduceEq, ↓reduceIte] <;>
+      try exact ⟨trivial, trivial, hs⟩
+    · cases hsm : sF.senderMsgs <;> simp only [Option.isNone_none, Option.isNone_some,
+        Bool.false_eq_true, ↓reduceIte]
+      · have hsc : sS.sentCipher = none := Option.eq_none_iff_forall_not_mem.mpr fun c hc => by
+          obtain ⟨_, _, _, hm, -⟩ := hs.honest_msgs hi c hc
+          exact Option.some_ne_none _ (hsm ▸ hm).symm
+        exact ⟨rfl, by simp [kernelPairPMF, hi, hsc], { hs with
+          corrupt_msgs := fun h => absurd h hi
+          honest_msgs := fun _ _ hc => by simp [hsc] at hc }⟩
+      · exact ⟨trivial, trivial, hs⟩
+    · cases hrc : sF.receiverChoice <;> simp only [Option.isNone_none, Option.isNone_some,
+        Bool.false_eq_true, ↓reduceIte]
+      · have hsd : sS.sentD = none :=
+          Option.not_isSome_iff_eq_none.mp fun h => by simpa [hrc] using hs.honest_choice hi h
+        exact ⟨by simp [kernelTauPMF, hi, hsd], rfl,
+          { hs with corrupt_choice := fun h => absurd h hi, honest_choice := fun _ _ => rfl }⟩
+      · exact ⟨trivial, trivial, hs⟩
+  · exact kernel_step_idle (Sum.inl none) hs
+      (by simp only [idealStep, helperOTSimHandle, runWith_norm, pmf_norm]) fun _ _ _ _ => rfl
+  · cases q with
+    | corruptH2S _ | corruptH2R _ =>
+      exact kernel_step_netIdle .ack hs rfl fun _ _ => by simp [helperOTNetStep, h2]
     | deliverH2S =>
       cases hh : sS.h2sDelivered
-      · refine kernel_step_netPure C .deliverH2S { sS with h2sDelivered := true }
-          (.helperPair (if (0 : Fin 3) ∈ C then some sS.pair else none))
-          (by simp [helperOTSimHandle, hh]) rfl rfl (fun _ _ p hp => ?_) { hs with }
+      · refine kernel_step_det
+          (Sum.inr (.helperPair (if (0 : Fin 3) ∈ C then some sS.pair else none)))
+          ({ sS with h2sDelivered := true }, sF)
+          (by simp only [idealStep, helperOTSimHandle, hh, Bool.false_eq_true, ↓reduceIte,
+            runWith_norm, pmf_norm]) rfl rfl (fun _ _ p hp => ?_) { hs with }
         by_cases h0 : (0 : Fin 3) ∈ C
         · rw [show p = sS.pair by simpa [kernelPairPMF, h0] using hp]
-          simp [helperOTNetStep, kernelState, h0, h2, hh]
-        · simp [helperOTNetStep, kernelState, h0, h2, hh]
-      · exact hidle _ (.helperPair none) (by simp [helperOTSimHandle, hh]) fun _ _ =>
-          by simp [helperOTNetStep, kernelState, hh]
+          simp [realStep, helperOTNetStep, kernelState, h0, h2, hh]
+        · simp [realStep, helperOTNetStep, kernelState, h0, h2, hh]
+      · exact kernel_step_netIdle (.helperPair none) hs (by simp [helperOTSimHandle, hh])
+          fun _ _ => by simp [helperOTNetStep, kernelState, hh]
     | deliverH2R =>
-      by_cases hh : sS.h2rDelivered = true
-      · exact hidle _ (.helperToken none) (by simp [helperOTSimHandle, hh]) fun _ _ =>
-          by simp [helperOTNetStep, kernelState, hh]
-      refine kernel_step_netPure C .deliverH2R { sS with h2rDelivered := true }
-        (.helperToken (if (1 : Fin 3) ∈ C then some ⟨sS.tau, sS.pair.select sS.tau⟩ else none))
-        (by simp [helperOTSimHandle, hh]) rfl rfl (fun tau ht p hp => ?_) { hs with }
-      by_cases h1 : (1 : Fin 3) ∈ C <;> simp only [helperOTNetStep, HelperOTState.effectiveToken,
-        kernelState, h1, h2, hh, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
-        Option.map_some]
-      rw [show tau = sS.tau by simpa [kernelTauPMF, h1] using ht,
-        select_tau_of_mem_kernelPairPMF h1 hs hp]
-    | deliverR2S =>
-      by_cases hblk : ((1 : Fin 3) ∈ C || sS.r2sDelivered || !sS.h2rDelivered) = true
-      · exact hidle _ (.bitMsg none) (by simp [helperOTSimHandle, hblk]) fun _ _ =>
-          by simp only [helperOTNetStep, kernelState, hblk, ↓reduceIte]
-      simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true', not_or, Bool.not_eq_true,
-        Bool.not_eq_false] at hblk
-      obtain ⟨⟨h1, hr2s⟩, hh2r⟩ := hblk
-      have hs2r := hs.s2r_false_of_r2s_false hr2s
-      simp only [realStep, idealStep, helperOTSimHandle, h1, hr2s, hh2r, decide_false,
-        Bool.false_or, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, routedPure_inr, fotBack, OTState.status, PMF.pure_bind]
-      cases hrc : sF.receiverChoice
-      · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-          PMF.pure_map, PMF.pure_bind]
-        exact kernel_step_same (s := (sS, sF)) C _ _ (fun _ _ _ _ => by
-          simp [helperOTNetStep, kernelState, h1, hr2s, hh2r, hrc]) hs
-      · rename_i b
-        simp only [Option.isSome_some, ↓reduceIte, ProbOracleComp.runWith_bind, PMF.pure_map,
-          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, ProbComp.eval_uniform,
-          PMF.bind_map, PMF.map_bind, Function.comp_def]
-        have hxb (t : Bool) : xor b (xor b t) = t := by cases b <;> cases t <;> rfl
-        refine ⟨?_, fun y hy => ?_⟩
-        · simp only [helperKernel, kernelTauPMF, kernelPairPMF, helperOTNetStep, h1, h2, hr2s,
-            HelperOTState.effectiveToken, kernelState, hh2r, hrc, hs2r, decide_false, Bool.false_or,
-            Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.map_some, PMF.bind_bind,
-            PMF.pure_bind, ← PMF.bind_pure_comp, Function.comp_def]
-          rw [← Probability.PMF.uniformOfFintype_bind_equiv ⟨(xor b ·), (xor b ·), hxb, hxb⟩]
-          simp only [Equiv.coe_fn_mk, hxb]
-        · simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-            PMF.mem_support_uniformOfFintype, true_and] at hy
-          obtain ⟨d, rfl⟩ := hy
-          exact { hs with
-            r2s_spec := fun _ => ⟨d, rfl, fun h => absurd h h1, fun _ => by simp [hrc]⟩
-            s2r_spec := fun h => absurd h (by simp [hs2r]), pre_r2s_choice := fun h => absurd h h1
-            s2r_implies_r2s := fun _ => rfl }
-    | deliverS2R =>
-      by_cases hblk : ((0 : Fin 3) ∈ C || sS.s2rDelivered || !sS.h2sDelivered ||
-          !sS.r2sDelivered || sS.aborted) = true
-      · exact hidle _ (.pairMsg none) (by simp [helperOTSimHandle, hblk]) fun _ _ =>
-          by simp only [helperOTNetStep, kernelState, hblk, ↓reduceIte]
-      simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true', not_or, Bool.not_eq_true,
-        Bool.not_eq_false] at hblk
-      obtain ⟨⟨⟨⟨h0, hs2r⟩, hh2s⟩, hr2s⟩, hab⟩ := hblk
-      obtain ⟨d, hd, h10, h11⟩ := hs.r2s_spec hr2s
-      have habF : sF.aborted = false := hs.aborted_eq ▸ hab
-      simp only [realStep, idealStep, helperOTSimHandle, h0, hs2r, hh2s, hr2s, hab, decide_false,
-        Bool.not_true, Bool.or_false, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, routedPure_inr, fotBack, OTState.status, habF, Bool.not_false,
-        Bool.and_true, PMF.pure_bind]
-      cases hsm : sF.senderMsgs
-      · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-          PMF.pure_map, PMF.pure_bind]
-        exact kernel_step_same (s := (sS, sF)) C _ _ (fun _ _ _ _ => by
-          simp [helperOTNetStep, HelperOTState.effectivePair, kernelState, h0, h2, hs2r, hh2s,
-            hr2s, hab, hsm]) hs
-      · rename_i msgs
-        have hstep {b} (hb : sF.receiverChoice = some b) tau p :
-            helperOTNetStep C .deliverS2R (kernelState C (sS, sF) tau p) =
-              (.pairMsg (some ⟨msgs.m₀ + p.select d, msgs.m₁ + p.select (!d)⟩), kernelState C
-                ({ sS with s2rDelivered := true
-                           sentCipher := some ⟨msgs.m₀ + p.select d, msgs.m₁ + p.select (!d)⟩ },
-                  { senderMsgs := some msgs, receiverChoice := some b, delivered := true })
-                tau p) := by
-          simp [helperOTNetStep, HelperOTState.effectivePair, kernelState, h0, h2, hs2r, hh2s,
-            hr2s, hab, hsm, hd, hb]
-        have hinv b c (hb1 : (1 : Fin 3) ∈ C → b = xor d sS.tau) :
-            SimInv C { sS with h2sDelivered := true, r2sDelivered := true, s2rDelivered := true
-                               aborted := false, sentD := some d, sentCipher := some c }
-              { senderMsgs := some msgs, receiverChoice := some b, delivered := true } :=
-          { aborted_eq := rfl, delivered_eq := by by_cases h1 : (1 : Fin 3) ∈ C <;> simp [h0, h1]
-            r2s_spec := fun _ => ⟨d, rfl, fun h1 _ => by simp [hb1 h1], fun _ => by simp⟩
-            s2r_spec := fun _ => ⟨d, c, rfl, rfl, fun h => absurd h h0, fun _ => by simp⟩
-            pre_r2s_choice := fun _ h => absurd h (by simp), pre_s2r_msgs := fun h => absurd h h0
-            s2r_implies_r2s := fun _ => rfl }
+      cases hh : sS.h2rDelivered
+      · refine kernel_step_det
+          (Sum.inr (.helperToken
+            (if (1 : Fin 3) ∈ C then some ⟨sS.tau, sS.pair.select sS.tau⟩ else none)))
+          ({ sS with h2rDelivered := true }, sF)
+          (by simp only [idealStep, helperOTSimHandle, hh, Bool.false_eq_true, ↓reduceIte,
+            runWith_norm, pmf_norm]) rfl rfl (fun tau ht p hp => ?_) { hs with }
+        by_cases h1 : (1 : Fin 3) ∈ C <;> simp only [realStep, helperOTNetStep,
+          HelperOTState.effectiveToken, kernelState, h1, h2, hh, decide_false, Bool.false_or,
+          Bool.false_eq_true, ↓reduceIte, Option.map_some]
+        rw [show tau = sS.tau by simpa [kernelTauPMF, h1] using ht,
+          select_tau_of_mem_kernelPairPMF h1 hs hp]
+      · exact kernel_step_netIdle (.helperToken none) hs (by simp [helperOTSimHandle, hh])
+          fun _ _ => by simp [helperOTNetStep, kernelState, hh]
+    | abort =>
+      cases hsc : sS.sentCipher
+      · have hdel : sF.delivered = false := by rw [hs.delivered_eq]; split_ifs <;> simp [hsc]
+        exact kernel_step_det (Sum.inr .ack)
+          ({ sS with aborted := true }, { sF with aborted := true })
+          (by simp only [idealStep, helperOTSimHandle, hsc, Option.isNone_none, ↓reduceIte,
+            runWith_norm, pmf_norm, routedPure_inr, fotBack, hdel, Bool.not_false])
+          rfl (by by_cases h0 : (0 : Fin 3) ∈ C <;> simp [kernelPairPMF, h0, hsc])
+          (fun _ _ _ _ => by simp [realStep, helperOTNetStep, kernelState, hsc])
+          { hs with aborted_eq := rfl }
+      · exact kernel_step_netIdle .ack hs (by simp [helperOTSimHandle, hsc])
+          fun _ _ => by simp [helperOTNetStep, kernelState, hsc]
+    | corruptR2S d =>
+      by_cases hc : ((1 : Fin 3) ∈ C && sS.sentD.isNone) = true
+      · simp only [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] at hc
+        obtain ⟨h1, hsd⟩ := hc
+        have hsc := hs.sentCipher_eq_none_of_sentD_eq_none hsd
+        let sS' : HelperOTSimState M := { sS with sentD := some d }
+        let sF' : OTState M :=
+          { sF with
+            receiverChoice := if (0 : Fin 3) ∈ C then sF.receiverChoice else some (xor d sS.tau) }
+        refine kernel_step_det (Sum.inr .ack) (sS', sF') ?_ (by simp [kernelTauPMF, h1, sS'])
+          (by by_cases h0 : (0 : Fin 3) ∈ C <;> simp [kernelPairPMF, h0, hsc, sS', sF'])
+          (fun _ _ _ _ => by simp [realStep, helperOTNetStep, kernelState, h1, hsd, sS', sF'])
+          { hs with
+            corrupt_choice := fun _ h0 => by simp [h0, sS', sF']
+            honest_choice := fun h => absurd h1 h, corrupt_msgs := fun _ h => absurd h1 h
+            cipher_has_d := by simp [sS'], honest_msgs := fun _ _ h => by simp [hsc, sS'] at h }
+        by_cases h0 : (0 : Fin 3) ∈ C
+        · simp only [idealStep, helperOTSimHandle, h1, h0, hsd, decide_true, Option.isNone_none,
+            Bool.and_self, not_true_eq_false, ↓reduceIte, runWith_norm, pmf_norm, sS', sF']
+        · have hrc : sF.receiverChoice = none := by simpa [hsd] using hs.corrupt_choice h1 h0
+          simp only [idealStep, helperOTSimHandle, h1, h0, hsd, hrc, decide_true,
+            Option.isNone_none, Bool.and_self, not_false_eq_true, ↓reduceIte, Fin.reduceEq,
+            runWith_norm, pmf_norm, routedPure_inl, fotInput, sS', sF']
+      · exact kernel_step_netIdle .ack hs (by simp [helperOTSimHandle, hc])
+          fun _ _ => by simp [helperOTNetStep, kernelState, Option.not_isSome, hc]
+    | corruptS2R c =>
+      by_cases hc :
+          ((0 : Fin 3) ∈ C && sS.sentCipher.isNone && sS.sentD.isSome && !sS.aborted) = true
+      · simp only [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none,
+          Option.isSome_iff_exists, Bool.not_eq_true'] at hc
+        obtain ⟨⟨⟨h0, hsc⟩, d, hsd⟩, hab⟩ := hc
+        let sS' : HelperOTSimState M := { sS with sentCipher := some c }
+        let sF' : OTState M :=
+          { sF with
+            senderMsgs := if (1 : Fin 3) ∈ C then sF.senderMsgs
+              else some ⟨c.m₀ - sS.pair.select d, c.m₁ - sS.pair.select (!d)⟩
+            delivered := if (1 : Fin 3) ∈ C then sF.delivered else true }
+        refine kernel_step_det (Sum.inr .ack) (sS', sF') ?_ rfl
+          (by simp [kernelPairPMF, h0, sS'])
+          (fun _ _ _ _ => by
+            simp [realStep, helperOTNetStep, kernelState, h0, hsd, hsc, hab, sS', sF'])
+          { hs with
+            delivered_eq := by
+              by_cases h1 : (1 : Fin 3) ∈ C <;> simp [hs.delivered_eq, h0, h1, sS', sF']
+            cipher_has_d := by simp [hsd, sS'], honest_msgs := fun h => absurd h0 h
+            corrupt_msgs := fun _ h1 => by simp [h1, hsd, sS', sF'] }
         by_cases h1 : (1 : Fin 3) ∈ C
-        · have hb : sF.receiverChoice = some (xor d sS.tau) := h10 h1 h0
-          simp only [Option.isSome_some, ↓reduceIte, ProbOracleComp.runWith_bind, routedPure_inr,
-            ProbOracleComp.runWith_query, routedPure_inl, fotBack, fotInput, hsm, hb, habF, h1,
-            Fin.reduceEq, OTState.receiverOutput, hd, Bool.not_false, Bool.and_self,
-            Bool.false_eq_true, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
-            ProbComp.eval_uniform, PMF.pure_bind, PMF.bind_map, PMF.map_bind, PMF.pure_map,
-            Function.comp_def]
-          refine ⟨?_, fun y hy => ?_⟩
-          · simp only [helperKernel, kernelTauPMF, kernelPairPMF, h0, h1, hs2r, hh2s, hr2s, hab,
-              hd, hstep hb, ↓reduceIte, Bool.false_eq_true, PMF.pure_bind, PMF.bind_bind,
-              ← PMF.bind_pure_comp, Function.comp_def]
-            conv_rhs => rw [← Probability.PMF.uniformOfFintype_bind_add_left
-              (msgs.select (!(xor d sS.tau)))]
-            cases sS.tau <;> cases d <;>
-              simp [OTMessages.select, helperOTSimCipher, add_sub_cancel_left]
-          · simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-              PMF.mem_support_uniformOfFintype, true_and] at hy
-            obtain ⟨_, rfl⟩ := hy
-            simpa [hh2s, hr2s, hd] using hinv _ _ fun _ => rfl
-        · obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (h11 h1)
-          simp only [Option.isSome_some, ↓reduceIte, ProbOracleComp.runWith_bind, routedPure_inr,
-            ProbOracleComp.runWith_query, fotBack, hsm, hb, habF, h1, Bool.not_false, Bool.and_self,
-            ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, ProbComp.eval_uniform,
-            PMF.pure_bind, PMF.bind_map, PMF.map_bind, PMF.pure_map, Function.comp_def]
-          refine ⟨?_, fun y hy => ?_⟩
-          · simp only [helperKernel, kernelTauPMF, kernelPairPMF, h0, h1, hs2r, hh2s, hr2s, hab,
-              hd, hb, hstep hb, ↓reduceIte, Bool.false_eq_true, PMF.pure_bind, PMF.bind_bind,
-              ← PMF.bind_pure_comp, Function.comp_def]
-            conv_rhs =>
+        · simp only [idealStep, helperOTSimHandle, h0, h1, hsd, hsc, hab, decide_true,
+            Option.isNone_none, Bool.not_false, Bool.and_self, not_true_eq_false, ↓reduceIte,
+            runWith_norm, pmf_norm, sS', sF']
+        · have hsm : sF.senderMsgs = none := by simpa [hsc] using hs.corrupt_msgs h0 h1
+          have hrc : sF.receiverChoice.isSome = true := hs.honest_choice h1 (by simp [hsd])
+          have habF : sF.aborted = false := hs.aborted_eq ▸ hab
+          simp only [idealStep, helperOTSimHandle, h0, h1, hsd, hsc, hab, hsm, hrc, habF,
+            decide_true, Option.isNone_none, Option.isSome_some, Bool.not_false, Bool.and_self,
+            not_false_eq_true, ↓reduceIte, runWith_norm, pmf_norm, routedPure_inl,
+            routedPure_inr, fotInput, fotBack, sS', sF']
+      · exact kernel_step_netIdle .ack hs
+          (by
+            cases hsd : sS.sentD
+            · simp only [helperOTSimHandle, hsd]
+            · simp only [hsd, Option.isSome_some, Bool.and_true] at hc
+              simp only [helperOTSimHandle, hsd, hc, Bool.false_eq_true, ↓reduceIte])
+          fun _ _ => by simp [helperOTNetStep, kernelState, Option.not_isSome, hc]
+    | deliverR2S =>
+      by_cases hblk : ((1 : Fin 3) ∈ C || sS.sentD.isSome || !sS.h2rDelivered) = true
+      · exact kernel_step_netIdle (.bitMsg none) hs (by simp [helperOTSimHandle, hblk])
+          fun _ _ => by simp only [helperOTNetStep, kernelState, hblk, ↓reduceIte]
+      simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true', not_or, Bool.not_eq_true,
+        Bool.not_eq_false, Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at hblk
+      obtain ⟨⟨h1, hsd⟩, hh2r⟩ := hblk
+      have hsc := hs.sentCipher_eq_none_of_sentD_eq_none hsd
+      cases hrc : sF.receiverChoice with
+      | none =>
+        exact kernel_step_idle (Sum.inr (.bitMsg none)) hs
+          (by simp only [idealStep, helperOTSimHandle, h1, hsd, hh2r, hrc, decide_false,
+            Option.isSome_none, Bool.not_true, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
+            runWith_norm, pmf_norm, routedPure_inr, fotBack, OTState.status])
+          fun _ _ _ _ => by simp [realStep, helperOTNetStep, kernelState, h1, hsd, hh2r, hrc]
+      | some b =>
+        have hxb (t : Bool) : xor b (xor b t) = t := by cases b <;> cases t <;> rfl
+        have hpair (d : Bool) :
+            kernelPairPMF C ({ sS with sentD := some d }, sF) = kernelPairPMF C (sS, sF) := by
+          by_cases h0 : (0 : Fin 3) ∈ C <;> simp [kernelPairPMF, h0, hsc]
+        refine kernel_step_draw (PMF.uniformOfFintype Bool)
+          (fun d => .inr (.bitMsg (some d))) (fun d => ({ sS with sentD := some d }, sF))
+          (by simp only [idealStep, helperOTSimHandle, h1, hsd, hh2r, hrc, decide_false,
+            Option.isSome_none, Option.isSome_some, Bool.not_true, Bool.or_self,
+            Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm, ← PMF.bind_pure_comp,
+            Function.comp_def, routedPure_inr, fotBack, OTState.status, ProbComp.eval_uniform])
+          ?_ fun d _ =>
+          { hs with
+            corrupt_choice := fun h => absurd h h1, honest_choice := fun _ _ => by simp [hrc]
+            cipher_has_d := by simp [hsc], honest_msgs := fun _ _ h => by simp [hsc] at h
+            corrupt_msgs := fun h0 _ => by simpa [hsc] using hs.corrupt_msgs h0 h1 }
+        simp only [helperKernel, hpair]
+        simp only [kernelTauPMF, realStep, helperOTNetStep, HelperOTState.effectiveToken,
+          kernelState, h1, h2, hsd, hh2r, hrc, decide_false, Bool.false_or, Bool.not_true,
+          Bool.false_eq_true, Option.isSome_none, Option.isSome_some, ↓reduceIte,
+          Option.map_some, pmf_norm, ← PMF.bind_pure_comp, Function.comp_def]
+        rw [← Probability.PMF.uniformOfFintype_bind_equiv ⟨(xor b ·), (xor b ·), hxb, hxb⟩]
+        simp only [Equiv.coe_fn_mk, hxb]
+    | deliverS2R =>
+      by_cases hblk : ((0 : Fin 3) ∈ C || sS.sentCipher.isSome || !sS.h2sDelivered ||
+          !sS.sentD.isSome || sS.aborted) = true
+      · exact kernel_step_netIdle (.pairMsg none) hs
+          (by
+            cases hsd : sS.sentD
+            · simp only [helperOTSimHandle, hsd]
+            · simp only [hsd, Option.isSome_some, Bool.not_true, Bool.or_false] at hblk
+              simp only [helperOTSimHandle, hsd, hblk, ↓reduceIte])
+          fun _ _ => by simp only [helperOTNetStep, kernelState, hblk, ↓reduceIte]
+      simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true', not_or, Bool.not_eq_true,
+        Bool.not_eq_false, Option.isSome_eq_false_iff, Option.isNone_iff_eq_none,
+        ← ne_eq, Option.ne_none_iff_exists'] at hblk
+      obtain ⟨⟨⟨⟨h0, hsc⟩, hh2s⟩, d, hsd⟩, hab⟩ := hblk
+      have habF : sF.aborted = false := hs.aborted_eq ▸ hab
+      cases hsm : sF.senderMsgs with
+      | none =>
+        exact kernel_step_idle (Sum.inr (.pairMsg none)) hs
+          (by simp only [idealStep, helperOTSimHandle, hsd, h0, hsc, hh2s, hab, habF, hsm,
+            decide_false, Option.isSome_none, Bool.not_true, Bool.not_false,
+            Bool.false_and, Bool.or_self, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm,
+            routedPure_inr, fotBack, OTState.status])
+          fun _ _ _ _ => by simp [realStep, helperOTNetStep, HelperOTState.effectivePair,
+            kernelState, h0, h2, hsd, hsc, hh2s, hab, hsm]
+      | some msgs =>
+        let enc (p : OTMessages M) : OTMessages M := ⟨msgs.m₀ + p.select d, msgs.m₁ + p.select (!d)⟩
+        let sS' (c : OTMessages M) : HelperOTSimState M := { sS with sentCipher := some c }
+        let sF' : OTState M := { sF with delivered := true }
+        refine kernel_step_draw ((kernelPairPMF C (sS, sF)).map enc)
+          (fun c => .inr (.pairMsg (some c))) (fun c => (sS' c, sF')) ?_ ?_ fun c hc => ?_
+        · have hrc : sF.receiverChoice.isSome = true := by
+            by_cases h1 : (1 : Fin 3) ∈ C
+            · simp [hs.corrupt_choice h1 h0, hsd]
+            · exact hs.honest_choice h1 (by simp [hsd])
+          simp only [idealStep, helperOTSimHandle, kernelPairPMF, hsd, h0, hsc, hh2s, hab, habF,
+            hsm, hrc, OTState.status, Option.isSome_some, Option.isSome_none, decide_false,
+            Bool.not_true, Bool.not_false, Bool.and_self, Bool.or_false, Bool.false_eq_true,
+            ↓reduceIte, runWith_norm, pmf_norm, ← PMF.bind_pure_comp, Function.comp_def,
+            routedPure_inr, fotBack, sS', sF']
+          by_cases h1 : (1 : Fin 3) ∈ C
+          · simp only [h1, hs.corrupt_choice h1 h0, hsd, Option.map_some, Fin.reduceEq, ↓reduceIte,
+              routedPure_inl, fotInput, OTState.receiverOutput, Bool.false_eq_true,
+              runWith_norm, pmf_norm, ProbComp.eval_uniform]
+            conv_lhs =>
+              rw [← Probability.PMF.uniformOfFintype_bind_add_left
+                (msgs.select (!(xor d sS.tau)))]
+            refine congrArg (PMF.bind (PMF.uniformOfFintype M)) (funext fun _ => ?_)
+            cases sS.tau <;> cases d <;> rfl
+          · simp only [h1, ↓reduceIte, runWith_norm, pmf_norm, ProbComp.eval_uniform]
+            conv_lhs =>
               rw [← Probability.PMF.uniformOfFintype_bind_add_left msgs.m₀]
               enter [2, c0]
               rw [← Probability.PMF.uniformOfFintype_bind_add_left msgs.m₁]
-            cases d <;> simp only [OTMessages.select, Bool.false_eq_true, ↓reduceIte,
-              Bool.not_false, Bool.not_true, add_sub_cancel_left]
+            cases d <;> simp only [enc, OTMessages.select, Bool.false_eq_true, ↓reduceIte,
+              Bool.not_false, Bool.not_true]
             pmf_swap
-          · simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-              PMF.mem_support_uniformOfFintype, true_and, hd] at hy
-            obtain ⟨_, _, rfl⟩ := hy
-            simpa [hh2s, hr2s, hd] using hinv _ _ fun h => absurd h h1
-    | corruptH2S _ | corruptH2R _ =>
-      exact hidle _ .ack (by simp [helperOTSimHandle]) fun _ _ => by simp [helperOTNetStep, h2]
-    | corruptR2S d =>
-      by_cases hc : ((1 : Fin 3) ∈ C && !sS.r2sDelivered) = true
-      · simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hc
-        obtain ⟨h1, hr2s⟩ := hc
-        have hs2r := hs.s2r_false_of_r2s_false hr2s
-        by_cases h0 : (0 : Fin 3) ∈ C
-        · exact kernel_step_netPure C (.corruptR2S d)
-            { sS with r2sDelivered := true, sentD := some d } .ack
-            (by simp [helperOTSimHandle, h1, hr2s, h0]) (by simp [kernelTauPMF, h1])
-            (by simp [kernelPairPMF, h0])
-            (fun _ _ _ _ => by simp [helperOTNetStep, kernelState, h1, hr2s])
-            { hs with
-              r2s_spec := fun _ => ⟨d, rfl, fun _ h => absurd h0 h, fun h => absurd h1 h⟩
-              s2r_spec := fun h => absurd h (by simp [hs2r])
-              pre_r2s_choice := fun _ h => absurd h (by simp), s2r_implies_r2s := fun _ => rfl }
-        · have hnone : sF.receiverChoice = none := hs.pre_r2s_choice h1 hr2s
-          simp only [realStep, idealStep, helperOTSimHandle, h1, hr2s, h0, decide_true,
-            Bool.not_false, Bool.and_self, not_false_eq_true, ↓reduceIte, routedPure_inl, fotInput,
-            ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, Fin.reduceEq, hnone,
-            Option.isNone_none, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
-          refine kernel_step_pure C _ _ (by simp [kernelTauPMF, h1])
-            (by simp [kernelPairPMF, h0, h1, hs2r])
-            (fun _ _ _ _ => by simp [helperOTNetStep, kernelState, h1, hr2s]) ?_
-          dsimp only
+        · have hkp (p : OTMessages M) : kernelPairPMF C (sS' (enc p), sF') = PMF.pure p := by
+            simp [kernelPairPMF, h0, hsm, hsd, unmaskPair_mask, enc, sS', sF']
+          simp only [helperKernel, show ∀ c, kernelTauPMF C (sS' c, sF') = kernelTauPMF C (sS, sF)
+            from fun _ => rfl, hkp, pmf_norm]
+          simp only [realStep, helperOTNetStep, HelperOTState.effectivePair, kernelState,
+            h0, h2, hsd, hsc, hh2s, hab, hsm, Option.isSome_some, Option.isSome_none,
+            Bool.not_true, Bool.or_false, Bool.false_eq_true, decide_false, ↓reduceIte, pmf_norm,
+            ← PMF.bind_pure_comp, Function.comp_def, enc, sS', sF']
+          pmf_swap
+        · obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hc
           exact { hs with
-            r2s_spec := fun _ => ⟨d, rfl, fun _ _ => rfl, fun h => absurd h1 h⟩
-            s2r_spec := fun h => absurd h (by simp [hs2r])
-            pre_r2s_choice := fun _ h => absurd h (by simp), s2r_implies_r2s := fun _ => rfl }
-      · exact hidle _ .ack (by simp [helperOTSimHandle, hc]) fun _ _ =>
-          by simp [helperOTNetStep, kernelState, hc]
-    | corruptS2R c =>
-      by_cases hc : ((0 : Fin 3) ∈ C && !sS.s2rDelivered && sS.r2sDelivered && !sS.aborted) = true
-      · simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hc
-        obtain ⟨⟨⟨h0, hs2r⟩, hr2s⟩, hab⟩ := hc
-        obtain ⟨d, hd, -, h11⟩ := hs.r2s_spec hr2s
-        by_cases h1 : (1 : Fin 3) ∈ C
-        · exact kernel_step_netPure C (.corruptS2R c)
-            { sS with s2rDelivered := true, sentCipher := some c } .ack
-            (by simp [helperOTSimHandle, h0, hs2r, hr2s, hab, h1]) rfl (by simp [kernelPairPMF, h0])
-            (fun _ _ _ _ => by simp [helperOTNetStep, kernelState, h0, hs2r, hr2s, hab])
-            { hs with
-              delivered_eq := by simpa [h0, h1] using hs.delivered_eq
-              s2r_spec := fun _ => ⟨d, c, hd, rfl, fun _ h => absurd h1 h, fun h => absurd h0 h⟩
-              pre_s2r_msgs := fun _ h => absurd h (by simp), s2r_implies_r2s := fun _ => hr2s }
-        · have hnone : sF.senderMsgs = none := hs.pre_s2r_msgs h0 hs2r
-          have hrc : sF.receiverChoice.isSome = true := h11 h1
-          have habF : sF.aborted = false := hs.aborted_eq ▸ hab
-          simp only [realStep, idealStep, helperOTSimHandle, h0, hs2r, hr2s, hab, h1, decide_true,
-            Bool.not_false, Bool.and_self, not_false_eq_true, hd, ↓reduceIte, routedPure_inl,
-            ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, fotInput, hnone,
-            Option.isNone_none, PMF.pure_bind, routedPure_inr, fotBack, Option.isSome_some, hrc,
-            habF, ProbOracleComp.runWith_pure, PMF.pure_map]
-          refine kernel_step_pure C _ _ (by simp [kernelTauPMF, hd, hr2s])
-            (by simp [kernelPairPMF, h0]) (fun _ _ _ _ => by
-              simp [helperOTNetStep, kernelState, h0, hs2r, hr2s, hab, hd])
-            { aborted_eq := rfl, delivered_eq := by simp [h0, h1]
-              r2s_spec := fun _ => ⟨d, rfl, fun h => absurd h h1, fun _ => hrc⟩
-              s2r_spec := fun _ => ⟨d, c, rfl, rfl, fun _ _ => rfl, fun h => absurd h0 h⟩
-              pre_r2s_choice := fun h => absurd h h1
-              pre_s2r_msgs := fun _ h => absurd h (by simp), s2r_implies_r2s := fun _ => rfl }
-      · exact hidle _ .ack (by simp [helperOTSimHandle, hc]) fun _ _ =>
-          by simp [helperOTNetStep, kernelState, hc]
-    | abort =>
-      by_cases hs2r : sS.s2rDelivered = true
-      · exact hidle _ .ack (by simp [helperOTSimHandle, hs2r]) fun _ _ =>
-          by simp [helperOTNetStep, kernelState, hs2r]
-      have hs2r' : sS.s2rDelivered = false := by simpa using hs2r
-      have hdel : sF.delivered = false := by rw [hs.delivered_eq]; split_ifs <;> simp [hs2r']
-      simp only [realStep, idealStep, helperOTSimHandle, hs2r', Bool.not_false, ↓reduceIte,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, routedPure_inr, fotBack, hdel,
-        PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
-      refine kernel_step_pure C _ _ rfl (by simp [kernelPairPMF, hs2r'])
-        (fun _ _ _ _ => by simp [helperOTNetStep, kernelState, hs2r'])
-        { hs with aborted_eq := rfl, delivered_eq := by simp, s2r_spec := nofun
-                  pre_s2r_msgs := fun h _ => hs.pre_s2r_msgs h hs2r', s2r_implies_r2s := nofun }
+            delivered_eq := by simp [h0, sS', sF']
+            cipher_has_d := by simp [hsd, sS']
+            corrupt_msgs := fun h => absurd h h0
+            honest_msgs := fun _ _ hc' => ⟨d, msgs, hsd, hsm, fun h1 => by
+              cases hc'
+              rw [← select_tau_of_mem_kernelPairPMF h1 hs hp]
+              cases d <;> cases sS.tau <;> rfl⟩ }
 
 end Step
 
@@ -1156,8 +1114,7 @@ private theorem eval_init_ideal {M AdvQ AdvR : Type}
       (ProbComp.eval (S κ C).init).map fun a => (a, ({ } : OTState M)) := by
   dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
     IdealFunctionality.toProtocol, fot]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, ← PMF.bind_pure_comp,
-    Function.comp_def]
+  simp only [pmf_norm, ← PMF.bind_pure_comp]
 
 section Positive
 
@@ -1165,35 +1122,25 @@ variable {M : Type} [AddCommGroup M] [Fintype M]
 
 /-- Initial states of the ideal execution satisfy `SimInv`: no channel has been delivered. -/
 private theorem simInv_init (C : Finset (Fin 3)) (sS : HelperOTSimState M)
-    (hsS : sS ∈ (ProbComp.eval (helperOTSimInit M C)).support) : SimInv C sS { } := by
-  obtain ⟨p, t, rfl⟩ : ∃ p t, sS = ({ pair := p, tau := t } : HelperOTSimState M) := by
-    unfold helperOTSimInit at hsS
-    split_ifs at hsS <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsS
-    · obtain ⟨_, _, _, _, t, _, rfl⟩ := hsS
-      exact ⟨_, t, rfl⟩
-    · obtain ⟨_, _, _, _, rfl⟩ := hsS
-      exact ⟨_, _, rfl⟩
-    · obtain ⟨t, _, _, _, rfl⟩ := hsS
-      exact ⟨_, t, rfl⟩
-    · exact ⟨_, _, hsS⟩
+    (hsS : sS ∈ (ProbComp.eval (helperOTSimInit M)).support) : SimInv C sS { } := by
+  supp_cases hsS [helperOTSimInit]
   exact { aborted_eq := rfl, delivered_eq := by split_ifs <;> rfl
-          r2s_spec := nofun, s2r_spec := nofun, pre_r2s_choice := fun _ _ => rfl
-          pre_s2r_msgs := fun _ _ => rfl, s2r_implies_r2s := nofun }
+          corrupt_choice := fun _ _ => rfl, honest_choice := nofun, cipher_has_d := nofun
+          corrupt_msgs := fun _ _ => rfl, honest_msgs := fun _ _ => nofun }
 
 /-- The kernel carries the initial law of the simulator to that of the real execution. -/
 private theorem helperKernel_init_eq (C : Finset (Fin 3)) (h2 : (2 : Fin 3) ∉ C) (κ : ℕ) :
     ProbComp.eval (corruptRouter C (helperOTProtocol M κ C)).init =
-      (ProbComp.eval (helperOTSimInit M C)).bind fun sS => helperKernel C (sS, { }) := by
+      (ProbComp.eval (helperOTSimInit M)).bind fun sS => helperKernel C (sS, { }) := by
   dsimp only [corruptRouter, helperOTProtocol, helperOTSimInit]
   by_cases h0 : (0 : Fin 3) ∈ C <;> by_cases h1 : (1 : Fin 3) ∈ C <;>
-    simp only [h0, h1, h2, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, helperKernel, kernelTauPMF,
-      kernelPairPMF, kernelState, ite_self, Bool.false_eq_true, ← PMF.bind_pure_comp,
-      Function.comp_def]
+    simp only [h0, h1, h2, ↓reduceIte, ProbComp.eval_uniform, helperKernel, kernelTauPMF,
+      kernelPairPMF, kernelState, Option.isSome_none, pmf_norm, PMF.bind_const,
+      ← PMF.bind_pure_comp, Function.comp_def]
   · pmf_hoist (PMF.uniformOfFintype Bool)
     refine congrArg (PMF.bind (PMF.uniformOfFintype Bool)) (funext fun tau => ?_)
-    cases tau <;> simp only [Bool.false_eq_true, ↓reduceIte]; pmf_swap
+    cases tau <;> simp only [Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
+    pmf_swap
   · pmf_swap
 
 end Positive
@@ -1216,7 +1163,8 @@ theorem eval_exec_helperOT_dummy_eq (M : Type) [AddCommGroup M] [Fintype M]
     (fun q s hs => ?_) (fun q s hs y hy => ?_) ?_ ?_ (Z κ z)
   · exact (congrArg (PMF.bind (helperKernel C s))
         (funext fun s₁ => closeEval_real C κ q s₁)).trans
-      ((closeEval_ideal C κ q s.fst s.snd).symm ▸ (helperKernel_step C h2 q s.fst s.snd hs).left)
+      ((PMF.bind_pure_comp (realStep C q) (helperKernel C (s.fst, s.snd))).trans
+        ((closeEval_ideal C κ q s.fst s.snd).symm ▸ (helperKernel_step C h2 q s.fst s.snd hs).left))
   · exact (helperKernel_step C h2 q s.fst s.snd hs).right y
       (closeEval_ideal C κ q s.fst s.snd ▸ hy)
   · rw [helperKernel_init_eq C h2 κ, eval_init_ideal (helperOTSim M)]
@@ -1292,32 +1240,26 @@ receiver `1` chooses `b : Bool`, and the corrupted helper then runs `corruptHelp
 private theorem corruptHelperEnv_polyBounded (M : Type) [AddCommGroup M] (b : Bool) :
     (corruptHelperEnv M b).PolyBounded 5 := fun _ _ => by
   rw [Polynomial.eval_ofNat]
-  dsimp only [corruptHelperEnv, corruptHelperTail, queryParty, queryNet, ProbOracleComp.query]
-  refine isQB_bind (n := 4) (OracleComp.IsCostBounded.query _) (fun _ => ?_) (by decide)
-  refine isQB_bind (n := 3) (OracleComp.IsCostBounded.query _) (fun _ => ?_) (by decide)
-  refine Machine.isQueryBounded_liftRightProgram _ ?_
-  refine isQB_bind (n := 2) (OracleComp.IsCostBounded.query _) (fun _ => ?_) (by decide)
-  refine isQB_bind (n := 1) (OracleComp.IsCostBounded.query _) (fun _ => ?_) (by decide)
-  refine isQB_bind (n := 0) (OracleComp.IsCostBounded.query _) (fun r => ?_) (by decide)
-  rcases r with _ | (_ | _ | _ | ⟨_ | _⟩ | _) <;> exact OracleComp.IsCostBounded.pure _ 0
+  exact .liftBind _ _ 4 fun _ => .liftBind _ _ 3 fun _ =>
+    Machine.isQueryBounded_liftRightProgram _ (.liftBind _ _ 2 fun _ =>
+      .liftBind _ _ 1 fun _ => .liftBind _ _ 0 fun r => by
+        rcases r with _ | (_ | _ | _ | ⟨_ | _⟩ | _) <;> exact .pure _ 0)
 
 private theorem eval_exec_real_corruptHelperEnv (M : Type) [AddCommGroup M] [Fintype M]
     (b : Bool) (κ : ℕ) (z : List Bool) :
     (exec (helperOTProtocol M) (dummyAdversary 3 _ _) {2}
       (corruptHelperEnv M b) κ z).eval = PMF.pure b := by
-  rw [exec_dummyAdversary]
-  simp only [Machine.run, Machine.link, corruptHelperEnv, corruptHelperTail, queryParty, queryNet,
-    liftNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_query, Machine.runFrom_bind,
-    Machine.runFrom_query, Machine.closeProgram_bind, Machine.closeProgram_sample,
-    Machine.closeProgram_map, ProbComp.eval_bind, ProbComp.eval_map]
+  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
+  dsimp only [corruptHelperEnv, corruptHelperTail, queryParty, queryNet, liftNet]
+  simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
+    Machine.runFrom_bind, Machine.runFrom_query]
   dsimp only [corruptRouter, routeNet, helperOTProtocol]
-  simp only [Finset.mem_singleton, Fin.reduceEq, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind,
-    StateT.run_map]
+  simp only [Finset.mem_singleton, Fin.reduceEq, ↓reduceIte, pmf_norm, StateT.run_map]
   dsimp only [helperOTPartyStep, helperOTNetStep, HelperOTState.effectiveToken, StateT.run]
   simp only [Finset.mem_singleton, Fin.reduceEq, Option.isNone_none, decide_true, decide_false,
     ↓reduceIte, Bool.true_and, Bool.false_or, Bool.not_false, Bool.not_true, Bool.false_eq_true,
-    Bool.xor_false, map_pure, Machine.liftRightProgram_pure, Machine.runFrom_pure,
-    Machine.closeProgram_pure, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map]
+    Bool.xor_false, map_pure, pure_bind]
+  erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
 
 /-- The routed network port of `fot` seen by a corrupted helper (`C = {2}`) once receiver `1` has
 chosen: it never depends on the choice bit. -/
@@ -1368,32 +1310,34 @@ private theorem eval_exec_ideal_corruptHelperEnv_eq (M : Type) [AddCommGroup M]
     (κ : ℕ) (z : List Bool) :
     (exec (fot M).toProtocol S {2} (corruptHelperEnv M false) κ z).eval =
       (exec (fot M).toProtocol S {2} (corruptHelperEnv M true) κ z).eval := by
-  have hrun b (sS : (S κ {2}).State) :
-      (execMachine (fot M).toProtocol S κ {2}).runFrom (corruptHelperEnv M b κ z) (sS, { }) =
-        (fun x => (x.fst.fst, (x.fst.snd, fotHelperEmbed b x.snd))) <$> (fotHelperView M).runFrom
-          ((S κ {2}).runFrom (corruptHelperTail M) sS) ⟨some ⟨0, 0⟩, false, false⟩ := by
-    refine (Machine.runFrom_comp (liftAdversary (S κ {2}))
-      (corruptRouter {2} ((fot M).toProtocol κ {2})) (liftNet (corruptHelperTail M)) sS
-      (fotHelperEmbed b ⟨some ⟨0, 0⟩, false, false⟩)).trans ?_
-    rw [Machine.runFrom_liftRight_liftRightProgram]
-    erw [runFrom_fot_corruptHelper, Functor.map_map]
-    rfl
-  have heval b : (exec (fot M).toProtocol S {2} (corruptHelperEnv M b) κ z).eval =
+  have h0 : (0 : Fin 3) ∉ ({2} : Finset (Fin 3)) := by decide
+  have h1 : (1 : Fin 3) ∉ ({2} : Finset (Fin 3)) := by decide
+  suffices ∀ b, (exec (fot M).toProtocol S {2} (corruptHelperEnv M b) κ z).eval =
       (ProbComp.eval (S κ {2}).init).bind fun sS =>
-        (ProbComp.eval (Machine.closeProgram ((fotHelperView M).runFrom
-          ((S κ {2}).runFrom (corruptHelperTail M) sS) ⟨some ⟨0, 0⟩, false, false⟩))).map
-          fun x => x.fst.fst := by
-    simp only [exec, Machine.run, Machine.link, Machine.closeProgram_bind,
-      Machine.closeProgram_sample, ProbComp.eval_bind, Machine.closeProgram_map, ProbComp.eval_map,
-      eval_init_ideal S]
-    erw [PMF.bind_map]
-    refine congrArg _ (_root_.funext fun sS => ?_)
-    change PMF.map Prod.fst (ProbComp.eval (Machine.closeProgram
-      ((execMachine (fot M).toProtocol S κ {2}).runFrom (corruptHelperEnv M b κ z) (sS, { })))) = _
-    rw [hrun]
-    erw [Machine.closeProgram_map, ProbComp.eval_map, PMF.map_comp]
-    rfl
-  rw [heval, heval]
+        (Machine.closeEval ((fotHelperView M).runFrom
+          ((S κ {2}).runFrom (corruptHelperTail M) sS) ⟨some ⟨0, 0⟩, false, false⟩)).map
+          fun ((r, _), _) => r by
+    rw [this false, this true]
+  intro b
+  rw [exec, Machine.eval_run_eq_bind_closeEval, eval_init_ideal S]
+  erw [PMF.bind_map]
+  refine congrArg _ (funext fun sS => ?_)
+  erw [Function.comp_apply, corruptHelperEnv, Machine.runFrom_bind, Machine.runFrom_query,
+    execMachine_handle_inl_of_notMem _ _ _ _ h0,
+    show (((fot M).toProtocol κ {2}).handle (.inl (0, .send ⟨0, 0⟩))).run {} =
+      pure (none, { senderMsgs := some ⟨0, 0⟩ }) from rfl,
+    map_pure, pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
+    execMachine_handle_inl_of_notMem _ _ _ _ h1,
+    show (((fot M).toProtocol κ {2}).handle (.inl (1, .choose b))).run
+      { senderMsgs := some ⟨0, 0⟩ } =
+      pure (none, fotHelperEmbed b ⟨some ⟨0, 0⟩, false, false⟩) from rfl,
+    map_pure, pure_bind]
+  dsimp only
+  erw [Machine.runFrom_comp (liftAdversary (S κ {2}))
+    (corruptRouter {2} ((fot M).toProtocol κ {2})),
+    Machine.runFrom_liftRight_liftRightProgram, runFrom_fot_corruptHelper, Functor.map_map,
+    Machine.closeEval_map, PMF.map_comp]
+  rfl
 
 /-- **Corrupted-helper impossibility (`C = {2}`):** against `C = {2}`, no simulator achieves
 distinguishing advantage `< 1 / 2` on `corruptHelperEnv`, because `HelperOT.fot M` hides `σ`

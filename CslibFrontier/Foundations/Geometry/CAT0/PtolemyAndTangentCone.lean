@@ -657,7 +657,7 @@ theorem tangentDistSq_eq_sInf (p a b : Y) :
 
 /-- Bridge lemma identifying `tangentDistSq p a b` with the squared distance between the
 tangent-cone logarithms `Tangent.log p a` and `Tangent.log p b` (`Cslib.CAT0.TangentCone`). -/
-theorem tangentDistSq_eq_dist_log_sq {Y : Type} [MetricSpace Y] [CompleteCAT0Space Y]
+theorem tangentDistSq_eq_dist_log_sq {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y]
     (p a b : Y) :
     tangentDistSq p a b = dist (Tangent.log p a) (Tangent.log p b) ^ 2 := by
   rw [Tangent.log, Tangent.log, Tangent.dist_pt_sq p a b dist_nonneg dist_nonneg, tangentDistSq]

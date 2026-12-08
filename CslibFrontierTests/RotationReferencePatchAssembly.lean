@@ -12,6 +12,7 @@ import CslibFrontierTests.RotationReferenceStar
 import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.FinCases
+import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
 
 /-!
 The raw all-free loop fixture has three actual indexed reference routes meeting at a

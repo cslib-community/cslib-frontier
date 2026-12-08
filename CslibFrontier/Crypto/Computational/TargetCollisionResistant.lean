@@ -103,6 +103,8 @@ singleton and `lowBits M` records `msg.length` injectively.
 
 * `Cslib.Crypto.TargetCollisionFinder`, `Cslib.Crypto.TargetCollisionFinder.IsPPT`: two-stage
   target-collision adversaries and uniform strict PPT admissibility.
+* `Cslib.Crypto.tcrToCollisionFinder`: collapse a two-stage `TargetCollisionFinder` into a
+  single-stage `CollisionFinder`.
 * `Cslib.Crypto.targetCollisionGame`, `Cslib.Crypto.TargetCollisionResistantOn`,
   `Cslib.Crypto.TargetCollisionResistant`: two-stage target-collision game and security predicates.
 * `Cslib.Crypto.KeyedCompressionFamily`, `Cslib.Crypto.KeyedHashFamily`: keyed compression and
@@ -117,6 +119,9 @@ singleton and `lowBits M` records `msg.length` injectively.
 
 * `Cslib.Crypto.isPPTOn_targetCollisionGame`, `Cslib.Crypto.isPPT_targetCollisionGame`: strict PPT
   certificates for `targetCollisionGame`.
+* `Cslib.Crypto.isPPT_tcrToCollisionFinder`,
+  `Cslib.Crypto.eval_targetCollisionGame_eq_collisionGame_tcrToCollisionFinder`: strict PPT
+  certificate and exact `PMF` identity for `tcrToCollisionFinder`.
 * `Cslib.Crypto.CollisionResistantOn.targetCollisionResistantOn`: full collision resistance implies
   target collision resistance with identical game success probability.
 * `Cslib.Crypto.computableInPolyTime_uowhfTreeHash`: plain polynomial-time evaluation of
@@ -292,44 +297,45 @@ theorem not_targetCollisionResistantOn_of_le_succProbability
     ¬ TargetCollisionResistantOn keyLen H valid :=
   fun hTCR => not_negligible_const hc (negligible_of_le (hTCR.negligible adversary hPPT) h)
 
-/-- Package a two-stage `TargetCollisionFinder` into a single-stage `CollisionFinder` by running
-`choose n` before seeing `k` and then passing `(choice.2, k)` to `find`. -/
-noncomputable def TargetCollisionFinder.toCollisionFinder
-    (adversary : TargetCollisionFinder) : CollisionFinder :=
+/-- Collapse a two-stage `TargetCollisionFinder` into a single-stage `CollisionFinder` by running
+`adversary.choose n` and `adversary.find n state key` sequentially. -/
+@[expose]
+noncomputable def tcrToCollisionFinder (adversary : TargetCollisionFinder) : CollisionFinder :=
   fun n k => do
     let choice ← adversary.choose n
     let m₁ ← adversary.find n choice.2 k
     return (choice.1, m₁)
 
-/-- `TargetCollisionFinder.toCollisionFinder` is uniformly strict PPT whenever both stages of
-`adversary` are strict PPT. -/
-theorem TargetCollisionFinder.IsPPT.toCollisionFinder
-    {adversary : TargetCollisionFinder} (ha : adversary.IsPPT) :
-    Probability.IsPPT (encProd encBits encBits) adversary.toCollisionFinder := by
+/-- `tcrToCollisionFinder adversary` is uniform strict PPT whenever `adversary` is PPT. -/
+@[program_certificate]
+theorem isPPT_tcrToCollisionFinder {adversary : TargetCollisionFinder}
+    (ha : adversary.IsPPT) :
+    IsPPT (encProd encBits encBits) (tcrToCollisionFinder adversary) := by
   have ⟨hchoose, hfind⟩ := ha
-  ppt [TargetCollisionFinder.toCollisionFinder]
+  ppt [tcrToCollisionFinder]
 
-/-- Running `adversary.toCollisionFinder` in `collisionGame` produces the exact same Boolean
-distribution as running `adversary` in `targetCollisionGame` with `keyLen = id`. -/
-theorem eval_targetCollisionGame_toCollisionFinder_eq
+/-- Exact `PMF` identity between `targetCollisionGame` on `adversary` and `collisionGame` on
+`tcrToCollisionFinder adversary`, since `adversary.choose n` is independent of
+`BitString.sampleList (keyLen n)` (`PMF.bind_comm`). -/
+theorem eval_targetCollisionGame_eq_collisionGame_tcrToCollisionFinder
     (H : List Bool → List Bool → List Bool) (valid : ℕ → List Bool → Bool)
     (adversary : TargetCollisionFinder) (n : ℕ) :
     ProbComp.eval (targetCollisionGame id (fun _ k msg => H k msg) valid adversary n) =
-      ProbComp.eval (collisionGame H valid adversary.toCollisionFinder n) := by
-  simp only [targetCollisionGame, collisionGame, TargetCollisionFinder.toCollisionFinder, id_eq,
-    pmf_norm]
+      ProbComp.eval (collisionGame H valid (tcrToCollisionFinder adversary) n) := by
+  simp only [targetCollisionGame, collisionGame, tcrToCollisionFinder, id_eq, pmf_norm]
   exact PMF.bind_comm _ _ _
 
 /-- **Full collision resistance implies target collision resistance**: running both stages of a
-`TargetCollisionFinder` inside a single-stage `CollisionFinder` produces the exact same game
+`TargetCollisionFinder` inside `tcrToCollisionFinder adversary` produces the exact same game
 distribution, since `adversary.choose n` is independent of `BitString.sampleList n`. -/
 theorem CollisionResistantOn.targetCollisionResistantOn
     {H : List Bool → List Bool → List Bool} {valid : ℕ → List Bool → Bool}
     (hCR : CollisionResistantOn H valid) :
-    TargetCollisionResistantOn id (fun _ k msg => H k msg) valid :=
-  TargetCollisionResistantOn.of_negligible fun adversary hadversary => by
-    simpa only [eval_targetCollisionGame_toCollisionFinder_eq] using
-      hCR.negligible adversary.toCollisionFinder hadversary.toCollisionFinder
+    TargetCollisionResistantOn id (fun _ k msg => H k msg) valid := by
+  apply TargetCollisionResistantOn.of_negligible
+  intro adversary hadversary
+  simpa only [eval_targetCollisionGame_eq_collisionGame_tcrToCollisionFinder] using
+    hCR.negligible (tcrToCollisionFinder adversary) (isPPT_tcrToCollisionFinder hadversary)
 
 /-! ### Bundled keyed compression and hash families -/
 

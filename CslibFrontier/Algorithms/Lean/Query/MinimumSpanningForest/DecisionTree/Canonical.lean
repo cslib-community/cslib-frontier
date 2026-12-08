@@ -64,13 +64,8 @@ theorem joins_reindex {E₁ E₂ V₁ V₂ : Type*} (ends₁ : E₁ → Sym2 V�
     exact Cslib.Multigraph.Joins.of_mem (Finset.mem_coe.mpr (Finset.mem_map.mpr ⟨e, he, rfl⟩))
       (by simpa [hab] using (hEnds e).symm)
   · intro hc
-    classical
-    let pull : V₂ → V₁ := fun x => if hx : ∃ a, φ a = x then hx.choose else u
-    have hpull : ∀ a : V₁, pull (φ a) = a := fun a => by
-      dsimp only [pull]
-      have hx : ∃ a', φ a' = φ a := ⟨a, rfl⟩
-      rw [dite_eq_left_of_eq_true (eq_true hx)]
-      exact φ.injective hx.choose_spec
+    let pull : V₂ → V₁ := Function.extend φ id (fun _ => u)
+    have hpull : ∀ a : V₁, pull (φ a) = a := fun a => φ.injective.extend_apply id _ a
     have hmap : Cslib.Multigraph.Joins ends₁ (S : Set E₁) (pull (φ u)) (pull (φ v)) := by
       refine Cslib.Multigraph.Joins.lift pull (fun g hg a b hab => ?_) hc
       rw [Finset.mem_coe, Finset.mem_map] at hg
@@ -81,13 +76,9 @@ theorem joins_reindex {E₁ E₂ V₁ V₂ : Type*} (ends₁ : E₁ → Sym2 V�
           rw [← Sym2.map_mk (f := φ), ← he, hEnds e]
           simpa using hab
         rcases Sym2.eq_iff.mp hsym with ⟨h1, h2⟩ | ⟨h1, h2⟩
-        · have hp1 : pull a = a₁ := by rw [← h1, hpull]
-          have hp2 : pull b = b₁ := by rw [← h2, hpull]
-          rw [hp1, hp2]
+        · rw [← h1, ← h2, hpull, hpull]
           exact Cslib.Multigraph.Joins.of_mem heS he
-        · have hp1 : pull a = b₁ := by rw [← h2, hpull]
-          have hp2 : pull b = a₁ := by rw [← h1, hpull]
-          rw [hp1, hp2]
+        · rw [← h2, ← h1, hpull, hpull]
           exact (Cslib.Multigraph.Joins.of_mem heS he).symm
     rwa [hpull u, hpull v] at hmap
 

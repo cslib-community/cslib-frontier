@@ -58,8 +58,9 @@ This module provides:
 * `Cslib.Crypto.Game.IndistinguishableWithin.hybrid`, `.hybrid_const`: concrete multi-hop triangle
   inequalities.
 * `Cslib.Crypto.Game.IndistinguishableWithin.not_of_lt`,
-  `Cslib.Crypto.Game.SuccWithin.not_of_lt`: refute concrete indistinguishability or one-sided
-  security from a single explicit adversary exceeding the budget at some `(n, r)`.
+  `Cslib.Crypto.Game.SuccWithin.not_of_lt`: refute concrete indistinguishability or
+  success-probability bounds from a single explicit adversary exceeding the budget at some
+  `(n, r)`.
 * `Cslib.Crypto.Game.IndistinguishableWithin.indistinguishable`: general concrete-to-asymptotic
   bridge along polynomial resource schedules.
 * `Cslib.Crypto.Game.Indistinguishable.of_queryBounded`, `.of_queryBounded_real`,
@@ -288,6 +289,26 @@ theorem not_of_lt {Adversary Resource : Type*}
     (hw : Within n r adversary) (hε : ε n r < advantage (game1 adversary n) (game2 adversary n)) :
     ¬ IndistinguishableWithin game1 game2 Within ε :=
   fun hind => not_le_of_gt hε (hind n r adversary hw)
+
+/-- If an adversary `adversary` admissible at `(n, r)` separates two real games `real₀`, `real₁`
+with distinguishing advantage strictly greater than `2 * ε n r`, while the corresponding ideal
+games `ideal₀`, `ideal₁` agree at `(adversary, n)`, then no resource-bounded simulator/ideal pair
+can achieve `ε`-indistinguishability for both simultaneously. -/
+theorem not_of_agreeing_ideal_lt {Adversary Resource : Type*}
+    {ideal₀ real₀ ideal₁ real₁ : Adversary → ℕ → Game}
+    {Within : ℕ → Resource → Adversary → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (n : ℕ) (r : Resource) (adversary : Adversary) (hw : Within n r adversary)
+    (hid : ideal₀ adversary n = ideal₁ adversary n)
+    (hε : ε n r + ε n r < advantage (real₀ adversary n) (real₁ adversary n)) :
+    ¬ (IndistinguishableWithin ideal₀ real₀ Within ε ∧
+        IndistinguishableWithin ideal₁ real₁ Within ε) := by
+  rintro ⟨h0, h1⟩
+  have htri : advantage (real₀ adversary n) (real₁ adversary n) ≤ ε n r + ε n r := by
+    refine (advantage_triangle _ (ideal₀ adversary n) _).trans (add_le_add ?_ ?_)
+    · exact (advantage_comm _ _).trans_le (h0 n r adversary hw)
+    · rw [hid]
+      exact h1 n r adversary hw
+  exact not_le_of_gt hε htri
 
 end IndistinguishableWithin
 

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanTail
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FourthMoment
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FourthMoment
 
 /-!
 # Full-rank first means and narrow-usage second means

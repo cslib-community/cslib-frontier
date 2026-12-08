@@ -728,35 +728,6 @@ theorem norm_sub_prod_sqrt_mulVec_sq_add_half_le (Λs : List (Matrix ι ι ℂ))
     simp only [List.map_cons, List.sum_cons]
     linarith
 
-private theorem hermitian_eq_sum_pureState {H : Matrix ι ι ℂ} (hH : H.IsHermitian) :
-    H = ∑ i : ι, ((hH.eigenvalues i : ℝ) : ℂ) • pureState (hH.eigenvectorBasis i) := by
-  let U : Matrix ι ι ℂ := hH.eigenvectorUnitary
-  have hspec : H = U * diagonal (fun i => (hH.eigenvalues i : ℂ)) * Uᴴ := hH.spectral_theorem
-  ext a b
-  have hab := congrFun (congrFun hspec a) b
-  rw [hab]
-  simp only [Matrix.mul_apply, diagonal_apply, mul_ite, mul_zero, Finset.sum_ite_eq',
-    Finset.mem_univ, ↓reduceIte, conjTranspose_apply, Matrix.sum_apply, Matrix.smul_apply,
-    smul_eq_mul, pureState_apply]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  have hva : U a i = (hH.eigenvectorBasis i).ofLp a := hH.eigenvectorUnitary_apply a i
-  have hvb : U b i = (hH.eigenvectorBasis i).ofLp b := hH.eigenvectorUnitary_apply b i
-  rw [hva, hvb]
-  ring
-
-omit [DecidableEq ι] in
-private theorem mul_pureState_mul_conjTranspose (M : Matrix ι ι ℂ) (ψ : EuclideanSpace ℂ ι) :
-    M * pureState ψ * Mᴴ = pureState (WithLp.toLp 2 (M.mulVec ψ.ofLp)) := by
-  ext a b
-  simp only [Matrix.mul_apply, pureState_apply, conjTranspose_apply, mulVec, dotProduct]
-  rw [Finset.sum_mul]
-  conv_lhs => arg 2; ext j; rw [Finset.sum_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [star_sum, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [star_mul]; ring
-
 /-- **Quadratically sharp General-POVM Quantum Union Bound (square-root form)**: generalizing the
 projective bound [Gao2015] to arbitrary POVM effects `0 ≤ Λ ≤ 1` via `CFC.sqrt`, for any density
 matrix `ρ` and any list `Λs` of POVM effects, setting `M = (Λs.map CFC.sqrt).prod` (right-to-left

@@ -36,7 +36,7 @@ finite-parameter counterexamples over
 * **Negated refutations:** Rather than bundling per-attack negated wrappers, combine the exact
   success-probability equalities below with the generic `Game.SuccWithin.not_of_lt` lemma in
   `CslibFrontier/Crypto/Game/Concrete.lean`.
-* **Shared helpers:** `TargetCollisionFinder.toCollisionFinder` and its exact game equality live in
+* **Shared helpers:** `tcrToCollisionFinder` and its exact game equality live in
   `CslibFrontier/Crypto/Computational/TargetCollisionResistant.lean`; `length_flipHeadBit_of_ne_nil`
   and `flipHeadBit_involutive` live in `CslibFrontier/Crypto/Computational/FlipHeadBit.lean`; the
   XOR-masked hash separating TCR from eTCR reuses `xorTargetHash id` from
@@ -106,8 +106,9 @@ open scoped NNReal ENNReal
 /-- **Conditional concrete transfer step (not a self-contained concrete reduction; `#4088`,
 `#5285`)**: transfers a `Game.SuccWithin` bound on `collisionGame` to `targetCollisionGame` with
 loss `1` and error `0`, assuming the caller-supplied resource map `mapRes` and admissibility premise
-`hwithin` for `A.toCollisionFinder`. Computational callers must use `Within` predicates that bound
-encoded machine descriptions rather than unbounded-control step predicates or asymptotic `IsPPT`. -/
+`hwithin` for `tcrToCollisionFinder A`. Computational callers must use `Within` predicates that
+bound encoded machine descriptions rather than unbounded-control step predicates or asymptotic
+`IsPPT`. -/
 theorem succWithin_targetCollisionGame_of_collision_of_reduction
     {SourceResource TargetResource : Type*}
     {H : List Bool → List Bool → List Bool} {valid : ℕ → List Bool → Bool}
@@ -118,14 +119,14 @@ theorem succWithin_targetCollisionGame_of_collision_of_reduction
       SourceWithin ε)
     (mapRes : ℕ → TargetResource → SourceResource)
     (hwithin : ∀ n r A, TargetWithin n r A →
-      SourceWithin n (mapRes n r) A.toCollisionFinder) :
+      SourceWithin n (mapRes n r) (tcrToCollisionFinder A)) :
     Game.SuccWithin
       (fun A n => ProbComp.eval (targetCollisionGame id (fun _ k msg => H k msg) valid A n))
       TargetWithin (fun n r => ε n (mapRes n r)) := by
   intro n r A hw
   dsimp only
-  rw [eval_targetCollisionGame_toCollisionFinder_eq]
-  exact hCR n (mapRes n r) A.toCollisionFinder (hwithin n r A hw)
+  rw [eval_targetCollisionGame_eq_collisionGame_tcrToCollisionFinder]
+  exact hCR n (mapRes n r) (tcrToCollisionFinder A) (hwithin n r A hw)
 
 /-- **Conditional concrete transfer step (not a self-contained concrete reduction; `#4088`,
 `#5285`)**: transfers a `Game.SuccWithin` bound on `enhancedTargetCollisionGame` to

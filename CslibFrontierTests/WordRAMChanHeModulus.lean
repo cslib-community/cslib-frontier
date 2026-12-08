@@ -23,11 +23,11 @@ private def input (n digits : ℕ) (values : ℕ → ℤ) : Data 64 :=
       else if 10 ≤ a ∧ a ≤ 12 then (if a = 12 then 1 else 0) else 79⟩
 
 -- Each execution includes two complete prime scans and three baseline counting calls.
-set_option maxRecDepth 8192 in
+attribute [local irreducible] Cslib.Program.Code.eval in
 /-- Empty sets still compute the exact minimum/default specification, returning `2*2`. -/
 example : (Code.eval 8 6 Modulus.program (input 0 1 (fun i => i))).map
     (fun yn => [yn.1.regs Modulus.first, yn.1.regs Modulus.output,
-      yn.1.regs Modulus.digits, yn.1.mem 12]) = some [2, 4, 1, 1] := by decide
+      yn.1.regs Modulus.digits, yn.1.mem 12]) = some [2, 4, 1, 1] := by decide +kernel
 
 /-- A target word too small for the very first scalar setup is rejected. -/
 example : (Code.eval 1 1 Modulus.program (input 0 1 (fun i => i))).map

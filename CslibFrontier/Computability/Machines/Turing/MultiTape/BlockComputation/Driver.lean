@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.InputLength
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.OuterSearch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
 
 /-!
 # Fixed block-simulation driver
@@ -60,42 +58,13 @@ theorem resume_inSpace : ComputableInSpace (resume E)
   (budget_comp_linear (g := OuterSearch.initial E)
     (OuterSearch.initial_inSpace E) (fst encNat encBool)).of_enc_eq fun _ => rfl
 
-/-- Original-input queries are preserved in both phases. -/
-theorem machine_query_inSpace (k : ℕ) (P : OuterSearch.Parameters) : ComputableInSpace
-    (machine E k P).query (encState E) encNat (fun a => (encState E a).length) :=
-  sumElim QueryMachine.InputLength.query_inSpace (OuterSearch.machine_query_inSpace E k P)
-
-/-- Native scanning, handoff and search transitions. -/
-theorem machine_next_inSpace (k : ℕ) (P : OuterSearch.Parameters) : ComputableInSpace
-    (machine E k P).next (encProd (encState E) (encSilentOption encBool)) (encState E)
-      (fun a => (encProd (encState E) (encSilentOption encBool) a).length) := by
-  have hs := fst QueryMachine.InputLength.encState (encSilentOption encBool)
-  have hinl := of_inO (ComputableInO.inl QueryMachine.InputLength.encState
-    (OuterSearch.encState E))
-  have hinr := of_inO (ComputableInO.inr QueryMachine.InputLength.encState
-    (OuterSearch.encState E))
-  have hrun := budget_comp_linear hinl QueryMachine.InputLength.next_inSpace
-  have hresume := budget_comp_linear hinr (budget_comp_linear (resume_inSpace E) hs)
-  have hhalt := budget_comp_linear QueryMachine.InputLength.halted_inSpace hs
-  have hleft := budget_ite hhalt hresume hrun
-  have hright := budget_comp_linear hinr (OuterSearch.machine_next_inSpace E k P)
-  exact sumElimFst hleft hright
-
-/-- All intermediate phases are silent. -/
-theorem machine_emit_inSpace (k : ℕ) (P : OuterSearch.Parameters) : ComputableInSpace
-    (machine E k P).emit (encProd (encState E) (encSilentOption encBool)) encBits
-      (fun a => (encProd (encState E) (encSilentOption encBool) a).length) := budget_const []
-
-/-- The driver stops precisely when its outer search stops. -/
-theorem machine_halted_inSpace (k : ℕ) (P : OuterSearch.Parameters) : ComputableInSpace
-    (machine E k P).halted (encState E) encBool (fun a => (encState E a).length) :=
-  sumElim (budget_const (encIn := QueryMachine.InputLength.encState) false)
-    (OuterSearch.machine_halted_inSpace E k P)
-
-/-- The final returned Boolean is the driver output. -/
-theorem machine_finish_inSpace (k : ℕ) (P : OuterSearch.Parameters) : ComputableInSpace
-    (machine E k P).finish (encState E) encBits (fun a => (encState E a).length) :=
-  sumElim (budget_const (encIn := QueryMachine.InputLength.encState) [])
-    (OuterSearch.machine_finish_inSpace E k P)
+/-- Native linear-space certificates for scanning, handoff and outer search. -/
+theorem machine_linearSpace (k : ℕ) (P : OuterSearch.Parameters) :
+    (machine E k P).LinearSpace (encState E) :=
+  have houter := OuterSearch.machine_linearSpace E k P
+  .sumHandoff _ QueryMachine.InputLength.query_inSpace QueryMachine.InputLength.next_inSpace
+    QueryMachine.InputLength.halted_inSpace houter.query houter.next houter.halted
+    (resume_inSpace E)
+    (sumElim (budget_const (encIn := QueryMachine.InputLength.encState) []) houter.finish)
 
 end Turing.MultiTapePTM.BlockComputation.Driver
