@@ -9,17 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Foundations.Control.Monad.MapM
 import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -283,50 +277,38 @@ theorem computableInPolyTime_lsbRecover {α : Type} {enc : α ↪ List Bool}
     (hN : ComputableInPolyTime N enc encNat) (hm : ComputableInPolyTime m enc encUnary)
     (hbits : ComputableInPolyTime bits enc (encList encBool)) :
     ComputableInPolyTime (fun a => lsbRecover (N a) (m a) (bits a)) enc encNat := by
-  have hval : ComputableInPolyTime (fun a => BitString.binaryValue (bits a)) enc encNat :=
-    ComputableInPolyTime.bitsBinaryValue.comp (ComputableInPolyTime.listToBits.comp hbits)
-  have hpow : ComputableInPolyTime (fun a => 2 ^ m a) enc encNat :=
-    ComputableInPolyTime.binary_two_pow.comp hm
-  exact .binary_div' (.binary_sub' (.binary_add' (.binary_mul' hval hN) hpow) (.const 1)) hpow
+  have _ : ComputableInPolyTime bits enc encBits := ComputableInPolyTime.listToBits.comp hbits
+  have _ := ComputableInPolyTime.binary_two_pow
+  realize_ppt [lsbRecover]
 
 /-- `lsbInverter P` runs in uniform strict polynomial time whenever the predictor `P` is PPT. -/
 theorem isPPT_lsbInverter {P : RSAPredictor} (hP : P.IsPPT) : (lsbInverter P).IsPPT := by
   have hqueries : ComputableInPolyTime
       (fun x : RSAInput => lsbQueries x.publicKey.N x.publicKey.e x.challenge x.publicKey.N.size)
       encRSAInput (encList encNat) :=
-    computableInPolyTime_lsbQueries (by fun_prop) (by fun_prop)
-      (RSAInput.computableInPolyTime_challenge_val (by fun_prop))
-      (ComputableInPolyTime.binary_size.comp (by fun_prop))
-      (fun x => x.challenge.pos)
+    computableInPolyTime_lsbQueries (by realize_ppt) (by realize_ppt)
+      (RSAInput.computableInPolyTime_challenge_val (by realize_ppt))
+      (by realize_ppt) (fun x => x.challenge.pos)
   have hprepare : ComputableInPolyTime
       (fun p : RSAInput × ℕ =>
         ({ secParam := p.1.secParam, publicKey := p.1.publicKey,
            challenge := ⟨p.2 % p.1.publicKey.N, Nat.mod_lt _ p.1.challenge.pos⟩ } : RSAInput))
       (encProd encRSAInput encNat) encRSAInput :=
-    (ComputableInPolyTime.prod (by fun_prop)
-      (ComputableInPolyTime.prod (by fun_prop)
-        (ComputableInPolyTime.binary_mod' (by fun_prop)
-          (by fun_prop)))).of_enc_eq fun _ => rfl
-  have hmapM : IsPPTOn encRSAInput (encList encBool)
+    (by realize_ppt : ComputableInPolyTime
+      (fun p : RSAInput × ℕ => (p.1.secParam, p.1.publicKey, p.2 % p.1.publicKey.N))
+      (encProd encRSAInput encNat) (encProd encUnary (encProd encRSAPublicKey encNat))).of_enc_eq
+      fun _ => rfl
+  have _ : IsPPTOn encRSAInput (encList encBool)
       (fun x : RSAInput =>
         (lsbQueries x.publicKey.N x.publicKey.e x.challenge x.publicKey.N.size).mapM
           fun query => P x.secParam x.publicKey
             ⟨query % x.publicKey.N, Nat.mod_lt _ x.challenge.pos⟩) :=
     IsPPTOn.mapMWith (hP.preprocess hprepare) hqueries
-  have hpost : ComputableInPolyTime
-      (fun p : RSAInput × List Bool =>
-        lsbRecover p.1.publicKey.N p.1.publicKey.N.size p.2 % p.1.publicKey.N)
-      (encProd encRSAInput (encList encBool)) encNat :=
-    ComputableInPolyTime.binary_mod'
-      (computableInPolyTime_lsbRecover (by fun_prop)
-        (ComputableInPolyTime.binary_size.comp (by fun_prop)) (by fun_prop))
-      (by fun_prop)
-  refine (hmapM.map_with (f := fun x bits =>
-      lsbRecover x.publicKey.N x.publicKey.N.size bits % x.publicKey.N)
-    hpost).congr fun x => ?_
-  simp only [lsbInverter, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.map_bind, PMF.pure_map]
-  rfl
+  have _ := computableInPolyTime_lsbRecover (enc := encProd encRSAInput (encList encBool))
+    (N := fun p => p.1.publicKey.N) (m := fun p => p.1.publicKey.N.size) (bits := fun p => p.2)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  simp only [RSAInverter.IsPPT, lsbInverter, map_bind, map_pure]
+  realize_ppt
 
 /-- Under `RSAOneWay gen` and eventually odd moduli, no uniform strict-PPT predictor can predict
 `x.testBit 0` with certainty on every residue modulo `N` for infinitely many security parameters

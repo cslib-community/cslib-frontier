@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
 public import CslibFrontier.Crypto.Computational.TrapdoorFunction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The RSA trapdoor permutation scheme and RSA key exchange
@@ -86,14 +85,12 @@ private theorem isPPT_rsaInverter_iff (inverter : RSAInverter) :
     TrapdoorFunction.Inverter.IsPPT encRSAPublicKey RSAPublicKey.encResidue
       RSAPublicKey.encResidue inverter ↔ inverter.IsPPT := by
   open scoped TrapdoorFunction in
-  refine ⟨fun h => isPPTOn_iff_encoded.mpr ((h.preprocess (prepare := fun x : RSAInput =>
-      (x.secParam, (⟨x.publicKey, x.challenge⟩ :
-        TrapdoorFunction.Transcript RSAPublicKey fun pk => Fin pk.N))) (by fun_prop)).congr
-      fun _ => by simp only [Functor.map_map]; rfl),
+  refine ⟨fun h => isPPTOn_iff_encoded.mpr ((h.preprocess
+      (prepare := fun x : RSAInput => (x.secParam, ⟨x.publicKey, x.challenge⟩))
+      (by realize_ppt)).congr fun _ => congrArg _ (Functor.map_map Fin.val encNat _).symm),
     fun h => ((isPPTOn_iff_encoded.mp h).preprocess
-      (prepare := fun input : ℕ × TrapdoorFunction.Transcript RSAPublicKey (fun pk => Fin pk.N) =>
-        (⟨input.1, input.2.publicKey, input.2.ciphertext⟩ : RSAInput)) (by fun_prop)).congr
-      fun _ => by simp only [Functor.map_map]; rfl⟩
+      (prepare := fun p => ⟨p.1, p.2.publicKey, p.2.ciphertext⟩)
+      (by realize_ppt)).congr fun _ => congrArg ProbComp.eval (Functor.map_map _ _ _)⟩
 
 private theorem owGame_rsaTrapdoor (gen : RSAGen) (inverter : RSAInverter) (n : ℕ) :
     (rsaTrapdoor (gen n)).owGame (inverter n) = rsaInversionGame gen inverter n :=
