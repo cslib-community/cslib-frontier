@@ -1222,24 +1222,6 @@ private theorem baseHRowAddr_add_Qt_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
   have := memEndAddr_add_one_le hσ m n
   wram_omega
 
-private theorem baseBufHAddr_le_baseTHAddr (σ m n : ℕ) : baseBufHAddr m n ≤ baseTHAddr σ m n :=
-  Nat.le_add_right _ _
-
-private theorem baseTHAddr_le_baseTVAddr (σ m n : ℕ) : baseTHAddr σ m n ≤ baseTVAddr σ m n :=
-  Nat.le_add_right _ _
-
-private theorem baseTVAddr_le_baseUAddr (σ m n : ℕ) : baseTVAddr σ m n ≤ baseUAddr σ m n :=
-  Nat.le_add_right _ _
-
-private theorem baseUAddr_le_baseVAddr (σ m n : ℕ) : baseUAddr σ m n ≤ baseVAddr σ m n :=
-  Nat.le_add_right _ _
-
-private theorem baseVAddr_le_baseHAddr (σ m n : ℕ) : baseVAddr σ m n ≤ baseHAddr σ m n :=
-  Nat.le_add_right _ _
-
-private theorem baseHAddr_le_baseHRowAddr (σ m n : ℕ) : baseHAddr σ m n ≤ baseHRowAddr σ m n :=
-  Nat.le_add_right _ _
-
 private theorem flatBlockIdx_prefix_le (σ t uC vC hInC vInC : ℕ) :
     uC * σ ^ t ≤ flatBlockIdx σ t uC vC hInC vInC ∧
     uC * σ ^ t + vC ≤ flatBlockIdx σ t uC vC hInC vInC ∧
@@ -2510,9 +2492,6 @@ private theorem exec_packVCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsW
   have hfitT : Fits w t := fits_blockSize hw
   have hfitQt : Fits w (Q * t) := fits_colBlocks_mul hw
   have : baseVAddr I.sigma m n + Q ≤ workspaceBound I.sigma m n := baseVAddr_add_Q_le hσ m n
-  have hbuf_le_V : baseBufHAddr m n ≤ baseVAddr I.sigma m n :=
-    (baseBufHAddr_le_baseTHAddr I.sigma m n).trans ((baseTHAddr_le_baseTVAddr I.sigma m n).trans
-      ((baseTVAddr_le_baseUAddr I.sigma m n).trans (baseUAddr_le_baseVAddr I.sigma m n)))
   let blockFn (q c : ℕ) : ℕ := if h : q * t + c < n then (I.tgt[q * t + c]'h).val else 0
   obtain ⟨y, he, hylay, hylow, hyv⟩ :=
     exec_packBlocksCode (σ := I.sigma) (m := m) (n := n) (limReg := rQ) (baseReg := rBaseV)
@@ -2529,7 +2508,7 @@ private theorem exec_packVCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsW
           · exact hσ) hk
         by_cases hlt_n : q * t + k < n
         · have hread : st'.mem (4 + m + (q * t + k)) = blockFn q k := by
-            rw [hqmem, hslow _ (by wram_omega), hymem (q * t + k) hlt_n]
+            rw [hqmem, hslow _ (by wram_omega [Nat.zero_le (m / t)]), hymem (q * t + k) hlt_n]
             dsimp only [blockFn]
             rw [dite_eq_left hlt_n]
           wram_exec * [packVInnerBody, hqlay.one, hqlay.rn, hqlay.rsig, hqlay.baseY, hqrow, hqpow,
@@ -2731,10 +2710,6 @@ private theorem exec_tileInnerBody {w p q : ℕ} (I : FinAlphabetInstance) (hw :
   have := baseTVAddr_add_S_le I.sigma_pos m n
   have := baseVAddr_add_Q_le I.sigma_pos m n
   have := baseHAddr_add_Q_le I.sigma_pos m n
-  have hTV_le_H : baseTVAddr I.sigma m n + S ≤ baseHAddr I.sigma m n :=
-    (baseUAddr_le_baseVAddr I.sigma m n).trans (baseVAddr_le_baseHAddr I.sigma m n)
-  have hTH_le_H : baseTHAddr I.sigma m n + S ≤ baseHAddr I.sigma m n :=
-    (baseTVAddr_le_baseUAddr I.sigma m n).trans hTV_le_H
   have hhCode_lt : tileHCode I p q < 3 ^ t :=
     packRadix_lt _ fun c hc => by
       rw [ite_eq_left hc]
@@ -2759,10 +2734,10 @@ private theorem exec_tileInnerBody {w p q : ℕ} (I : FinAlphabetInstance) (hw :
   have hreadTab := htab (srcBlockCode I p) (tgtBlockCode I q) (tileHCode I p q) (tileVCode I p q)
     (srcBlockCode_lt I p) (tgtBlockCode_lt I q) hhCode_lt hvCode_lt
   have hreadTH : st'.mem (baseTHAddr I.sigma m n + fidx) = tileHCode I (p + 1) q := by
-    rw [hqlow _ (by omega), hreadTab.1]
+    rw [hqlow _ (by wram_omega), hreadTab.1]
     exact (encodedBlock_eq_rowDiffs I hp hq).1
   have hreadTV : st'.mem (baseTVAddr I.sigma m n + fidx) = tileVCode I p (q + 1) := by
-    rw [hqlow _ (by omega), hreadTab.2]
+    rw [hqlow _ (by wram_omega), hreadTab.2]
     exact (encodedBlock_eq_rowDiffs I hp hq).2
   obtain ⟨hp1, hp2, hp3, hp4, hp5⟩ := flatBlockIdx_prefix_le I.sigma t (srcBlockCode I p)
     (tgtBlockCode I q) (tileHCode I p q) (tileVCode I p q)
@@ -2827,12 +2802,8 @@ private theorem exec_tileInnerLoop {w p : ℕ} (I : FinAlphabetInstance) (hw : I
   have hws := hw
   dsimp only [FinAlphabetInstance.FitsWidth] at hws
   have := baseUAddr_add_P_le I.sigma_pos m n
-  have hU_le_H : baseUAddr I.sigma m n + P ≤ baseHAddr I.sigma m n := by
-    have := baseVAddr_le_baseHAddr I.sigma m n
-    dsimp only [baseVAddr] at this
-    exact this
   have hreadU : st.mem (baseUAddr I.sigma m n + p) = srcBlockCode I p := by
-    rw [hslow _ (by omega)]
+    rw [hslow _ (by wram_omega)]
     exact hu p hp
   have hv0_eq : 3 ^ t - 1 = tileVCode I p 0 := by
     dsimp only [tileVCode]
@@ -3267,16 +3238,13 @@ private theorem exec_fourRussiansEditDistCode {w : ℕ} (I : FinAlphabetInstance
   have hx₂_tgt : ∀ j (hj : j < n), x₂.mem (4 + m + j) = (I.tgt[j]'hj).val := fun j hj => by
     rw [hm₂_in _ (by wram_omega), hm₁]
     exact init_mem_tgt I hj
-  have hBuf_U : baseBufHAddr m n ≤ baseUAddr σ m n := by wram_omega
-  have hU_V := baseUAddr_le_baseVAddr σ m n
-  have hV_H := baseVAddr_le_baseHAddr σ m n
-  have hH_HR := baseHAddr_le_baseHRowAddr σ m n
   obtain ⟨x₃, he₃, hl₃, hm₃_low, hm₃_u⟩ := exec_packUCode I hw hl₂ hx₂_src
   have hx₃_tgt : ∀ j (hj : j < n), x₃.mem (4 + m + j) = (I.tgt[j]'hj).val := fun j hj => by
     rw [hm₃_low _ (by wram_omega)]
     exact hx₂_tgt j hj
   obtain ⟨x₄, he₄, hl₄, hm₄_low, hm₄_v⟩ := exec_packVCode I hw hl₃ hx₃_tgt
   obtain ⟨x₅, he₅, hl₅, hm₅_low, hm₅_h0⟩ := exec_initHCode hσ hw hl₄
+  have _ : 0 ≤ m / t := Nat.zero_le _
   have hx₅_tab : ∀ uC vC hInC vInC,
       uC < σ ^ t → vC < σ ^ t → hInC < 3 ^ t → vInC < 3 ^ t →
       x₅.mem (baseTHAddr σ m n + flatBlockIdx σ t uC vC hInC vInC) =

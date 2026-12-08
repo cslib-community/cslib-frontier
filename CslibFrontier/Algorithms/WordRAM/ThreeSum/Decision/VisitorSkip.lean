@@ -86,9 +86,6 @@ theorem skip_transition {r w κ n : ℕ} {a : Arena} {target : List Node}
     exactOutput := by rw [hremaining]; exact h.exactOutput
     protectedMemory := fun p hp => (hmem p (Or.inl hp)).trans (h.protectedMemory p hp) }
   rw [hheap]
-  have hb := h.heapBudget
-  have hd := Nat.mul_le_mul_right (ChanHe.Traversal.allocationSize a.n a.m a.N)
-    (show (Cursor.mk es ns).work ≤ (Cursor.mk (e :: es) ns).work by omega)
-  omega
+  stride_omega [h.heapBudget]
 
 end Cslib.Algorithms.WordRAM.ThreeSum.Decision.Visitor

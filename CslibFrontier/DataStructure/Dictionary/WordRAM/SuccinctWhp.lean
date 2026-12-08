@@ -167,7 +167,8 @@ private noncomputable def scratchWhp : ℕ :=
 noncomputable def rWhp : ℕ :=
   132 + scratchWhp
 
-attribute [local wram_arith] offQuotWhp offHashFp offHashBkt bktHashWords fpHashWords
+attribute [local wram_arith] smallSpaceWhp offSmallPres offSmallKeys offSmallVals
+  offQuotWhp offHashFp offHashBkt bktHashWords fpHashWords
 
 private theorem le_rWhp : 132 ≤ rWhp :=
   Nat.le_add_right 132 _
@@ -626,7 +627,7 @@ private theorem input_sReg_eq_false {c U V w n_max : ℕ} {i : Fin 132}
 private theorem thirtyTwo_le_whpSpace (c U V w n_max : ℕ) :
     32 ≤ whpSpace c U V w n_max := by
   unfold whpSpace
-  split_ifs <;> [dsimp only [smallSpaceWhp]; dsimp only [largeSpaceWhp]] <;> omega
+  split_ifs <;> wram_omega
 
 /-! ## Section 4: Execution of `loadVecUpTo`, `allocSpan`, `initSetupCode`, and `opCode` -/
 
@@ -900,19 +901,14 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
       exact (congrArg (· θ) (PMF.map_id _)).le
     refine ⟨m₀, ν₀, hex, hqb, htime, hsnd, hfst, fun p hp => ?_⟩
     obtain ⟨θ, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp
-    have hend := smallOffsets_eq U V w n_max
-    have hs1 : offSmallPres = 32 := rfl
-    have hs2 : offSmallKeys U w n_max = offSmallPres + packedWords n_max 1 w := rfl
-    have hs3 : offSmallVals U w n_max = offSmallKeys U w n_max + packedWords n_max (keyBits U) w :=
-      rfl
     have hz_in (a : ℕ) (ha1 : base ≤ a) (ha2 : a < base + smallSpaceWhp U V w n_max) :
         x₁'.mem a = 0 :=
       hz a (by simp [Block.mem_footprint, Block.Owns, hsp, ha1, ha2])
     have hsm_rep : SmallMemRep base U V w n_max emptySmallState x₁'.mem :=
-      ⟨hz_in base le_rfl (by omega), fun i hi =>
-        ⟨readPacked_eq_zero_of_zero_range hw hi fun a _ _ => hz_in a (by omega) (by omega),
-         readPacked_eq_zero_of_zero_range hw hi fun a _ _ => hz_in a (by omega) (by omega),
-         readPacked_eq_zero_of_zero_range hw hi fun a _ _ => hz_in a (by omega) (by omega)⟩⟩
+      ⟨hz_in base le_rfl (by wram_omega), fun i hi =>
+        ⟨readPacked_eq_zero_of_zero_range hw hi fun a _ _ => hz_in a (by omega) (by wram_omega),
+         readPacked_eq_zero_of_zero_range hw hi fun a _ _ => hz_in a (by omega) (by wram_omega),
+         readPacked_eq_zero_of_zero_range hw hi fun a _ _ => hz_in a (by omega) (by wram_omega)⟩⟩
     have hinit_eq : whpRunPure c U n_max θ [] = .small emptySmallState := ite_eq_left hsm
     have hx₁'_bdd : x₁'.Bounded w := hx₁.set (Nat.two_pow_pos w)
     have hx₁'_fr : x₁'.regs frontierReg = base + whpSpace c U V w n_max :=
@@ -929,15 +925,15 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
     have hell := Dynamic.one_le_logLogFactor n_max
     have hbc_le : bCharWhp n_max ≤ w := ((Nat.div_le_self _ 4).trans_lt hlog_w).le
     have hb_le : bWhp n_max ≤ w := ((Nat.sub_le _ _).trans_lt hlog_w).le
-    have hfp_le : fpBitsWhp n_max ≤ w := by dsimp only [fpBitsWhp]; omega
+    have hfp_le : fpBitsWhp n_max ≤ w := by wram_omega
     have hfit_bkt_end : Fits w ((base + offHashBkt) +
         BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp n_max)
-          (bWhp n_max)) :=
-      hfit.of_le (by simp only [hsp, largeSpaceWhp, offHashBkt]; omega)
+          (bWhp n_max)) := by
+      wram_omega
     have hfit_fp_end : Fits w ((base + offHashFp c w n_max) +
         BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp n_max)
-          (fpBitsWhp n_max)) :=
-      hfit.of_le (by simp only [hsp, largeSpaceWhp, offHashFp, offHashBkt, bktHashWords]; omega)
+          (fpBitsWhp n_max)) := by
+      wram_omega
     let m₁ := resampleStage w (w0Whp U) base offHashBkt (cTabWhp c) (dTabWhp c) (bCharWhp n_max)
       (bWhp n_max) x₁
     let m₂_of := resampleStage w (w0Whp U) base (offHashFp c w n_max) (cTabWhp c) (dTabWhp c)
@@ -985,27 +981,18 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
         mem_support_resampleStage hw hw0_le hfit_bkt_end hx₁ hz₁
       obtain ⟨hb₂, hbase₂, hfr₂, hsr₂, hmem₂, hst₂⟩ :=
         mem_support_resampleStage hw hw0_le hfit_fp_end hb₁ hz₂
-      have hl_hb : offHashBkt = 32 := rfl
-      have hl_hf : offHashFp c w n_max =
-          offHashBkt + BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c)
-            (bCharWhp n_max) (bWhp n_max) := rfl
-      have hl_q : offQuotWhp c w n_max =
-          offHashFp c w n_max + BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c)
-            (bCharWhp n_max) (fpBitsWhp n_max) := rfl
-      have hq_le_sp : offQuotWhp c w n_max ≤ largeSpaceWhp c U V w n_max := by
-        wram_omega
       have hsr₁₂ := BitPackedDoubleTabulation.seedRep_congr_mem hw hsr₁
-        (fun a _ ha2 => hmem₂ a (Or.inl (by omega)))
+        (fun a _ ha2 => hmem₂ a (Or.inl (by wram_omega)))
       have hext₁ := BitPackedDoubleTabulation.extractSeed_eq_of_seedRep hsr₁₂
       rw [← hext₁] at hsr₁₂
       refine ⟨Prod.ext hext₁ rfl, ⟨hb₂, hbase₂.trans (hbase₁.trans hbase),
         hfr₂.trans (hfr₁.trans hfr), ⟨hsr₁₂, hsr₂⟩, fun a ha1 ha2 => ?_, fun a ha1 ha2 => ?_⟩,
         fun a ha => ?_, by omega⟩
-      · rw [hmem₂ a (Or.inl (by omega)), hmem₁ a (Or.inl (by omega))]
-        exact hz_in a ha1 (by omega)
-      · rw [hmem₂ a (Or.inr (by omega)), hmem₁ a (Or.inr (by omega))]
+      · rw [hmem₂ a (Or.inl (by wram_omega)), hmem₁ a (Or.inl (by wram_omega))]
+        exact hz_in a ha1 (by wram_omega)
+      · rw [hmem₂ a (Or.inr (by wram_omega)), hmem₁ a (Or.inr (by wram_omega))]
         exact hz_in a (by omega) ha2
-      · rw [hmem₂ a (by omega), hmem₁ a (by omega)]
+      · rw [hmem₂ a (by wram_omega), hmem₁ a (by wram_omega)]
     have hm₁₂_supp : ∀ z₁₂ ∈ m₁₂.support,
         hasInv z₁₂.1 ∧
         (∀ a, (a < base ∨ base + largeSpaceWhp c U V w n_max ≤ a) → z₁₂.1.mem a = x₁.mem a) ∧
