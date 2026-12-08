@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Kernel
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Program
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Decode
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Header
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Copy

@@ -7,6 +7,7 @@ Authors: Erik Demaine
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.SourceBounds
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
 
 /-!
 # Actual candidate-consumer executions at valid thin geometry

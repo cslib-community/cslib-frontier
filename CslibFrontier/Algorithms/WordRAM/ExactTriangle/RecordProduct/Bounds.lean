@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Producer
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.NumericBounds
 
 /-!
 # Charged adapter overhead and per-record thin bounds
