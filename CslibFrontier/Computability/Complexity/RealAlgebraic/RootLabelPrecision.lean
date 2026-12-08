@@ -10,6 +10,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.AlgebraicValueBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Tactic.PolyTime
 
 /-! # Binary computation of dyadic root-label precision bounds -/
 
@@ -27,20 +28,16 @@ theorem iterateDerivativeNormExponent_polyTime {α : Type} {enc : α ↪ List Bo
       enc encNat :=
   binary_add' hb (binary_mul' (unary_to_binary.comp (binary_size.comp hD)) hD)
 
+attribute [local fun_prop] binary_mul' binary_max' iterateDerivativeNormExponent_polyTime
+
 /-- The common root-label precision is computable in polynomial time from binary bounds. -/
 @[fun_prop] theorem derivativeRootLabelPrecision_polyTime {α : Type} {enc : α ↪ List Bool}
     {D b : α → ℕ} (hD : ComputableInPolyTime D enc encNat)
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun w => Polynomial.derivativeRootLabelPrecision (D w) (b w))
       enc encNat := by
-  have hdegree := binary_add' hD hD
-  have hdegreeSize := unary_to_binary.comp (binary_size.comp hdegree)
-  have hnorm := iterateDerivativeNormExponent_polyTime hD hb
-  have hlower := binary_add'
-    (binary_mul' (binary_add' hdegreeSize (binary_max' hb (binary_add' hnorm (.const 1))))
-      hdegree) (.const 1)
-  have hupper := binary_add' hnorm (binary_mul' hD (binary_add' hb (.const 1)))
-  simpa only [Polynomial.derivativeRootLabelPrecision, Polynomial.algebraicValuePrecision,
-    Function.comp_apply] using binary_max' hlower hupper
+  have _ : ComputableInPolyTime (fun w => (D w + D w).size) enc encNat :=
+    unary_to_binary.comp (binary_size.comp (by polytime))
+  polytime [Polynomial.derivativeRootLabelPrecision, Polynomial.algebraicValuePrecision]
 
 end Cslib.Complexity.RealAlgebraic
