@@ -66,7 +66,7 @@ open scoped NNReal
 
 /-- The tensor over the parties `J` with legs `X q` whose entry at `b` is the value at `z` of the
 polynomial `P b`. -/
-@[expose] def evalFamily {K : Type} [CommSemiring K] {J : Type} (X : J → Type)
+@[expose] def evalFamily {K : Type*} [CommSemiring K] {J : Type} (X : J → Type)
     [∀ q, Fintype (X q)] [∀ q, DecidableEq (X q)] (P : (∀ q, X q) → Polynomial K) (z : K) :
     PartyTensor K J where
   Index := X
@@ -79,7 +79,7 @@ polynomial families of tensors over `I ⊕ Unit` with bounds `p i`. If for every
 bounds pass the product tests of `Cslib.PartyTensor.AdditiveSpectralPoint.exists_extension_iff` (so
 that some extension of `F` attains them at `z`), then a single extension `G` of `F` has
 `G (evalFamily (X i) (P i) z) ≤ p i` for every `i` and every `z ∉ B`. -/
-@[expose] def SharedPrice (K : Type) [Field K] : Prop :=
+@[expose] def SharedPrice (K : Type*) [Field K] : Prop :=
   ∀ (I ι : Type) [Fintype I] [DecidableEq I] [Nonempty I] (F : AdditiveSpectralPoint K I)
     (B : Finset K) (X : ι → I ⊕ Unit → Type) [∀ i q, Fintype (X i q)]
     [∀ i q, DecidableEq (X i q)] (P : ∀ i, (∀ q, X i q) → Polynomial K) (p : ι → ℝ≥0),
@@ -91,7 +91,7 @@ that some extension of `F` attains them at `z`), then a single extension `G` of 
 
 /-- Shared prices: whenever every parameter `z ∉ B` separately has an extension of `F` attaining
 the bounds, one extension attains them at all parameters `z ∉ B`. -/
-theorem sharedPrice_iff {K : Type} [Field K] :
+theorem sharedPrice_iff {K : Type*} [Field K] :
     SharedPrice K ↔
       ∀ (I ι : Type) [Fintype I] [DecidableEq I] [Nonempty I] (F : AdditiveSpectralPoint K I)
         (B : Finset K) (X : ι → I ⊕ Unit → Type) [∀ i q, Fintype (X i q)]
@@ -114,7 +114,7 @@ point over parties `I`, let `B` be a finite set of exceptional parameters, and l
 polynomial families of tensors over `I ⊕ Unit`. If the assisted cost of a product
 `∏ k, evalFamily (X (w k)) (P (w k)) y` is at most `r` for every common parameter `y ∉ B`, then so
 is the assisted cost of the product with independent parameters `z k ∉ B`. -/
-@[expose] def Synchronization (K : Type) [Field K] : Prop :=
+@[expose] def Synchronization (K : Type*) [Field K] : Prop :=
   ∀ (I ι : Type) [Fintype I] [DecidableEq I] [Nonempty I] (F : AdditiveSpectralPoint K I)
     (B : Finset K) (X : ι → I ⊕ Unit → Type) [∀ i q, Fintype (X i q)]
     [∀ i q, DecidableEq (X i q)] (P : ∀ i, (∀ q, X i q) → Polynomial K) (n : ℕ) (w : Fin n → ι)
@@ -125,7 +125,7 @@ is the assisted cost of the product with independent parameters `z k ∉ B`. -/
 /-- Synchronization gives shared prices: the bounds at each parameter separately bound the
 assisted costs at independent parameters, which is the assisted test for one extension at all
 parameters. -/
-theorem Synchronization.sharedPrice {K : Type} [Field K] (h : Synchronization K) :
+theorem Synchronization.sharedPrice {K : Type*} [Field K] (h : Synchronization K) :
     SharedPrice K := by
   intro I ι _ _ _ F B X _ _ P p ht
   have hz (y : K) (hy : y ∉ B) (n : ℕ) (w : Fin n → ι) :

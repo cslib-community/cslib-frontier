@@ -66,7 +66,7 @@ namespace Cslib.PartyTensor
 
 open Finset
 
-variable {K : Type} [CommSemiring K] {I : Type}
+variable {K : Type*} [CommSemiring K] {I : Type}
 
 /-- The zero tensor: every leg is zero-dimensional. -/
 instance instZero : Zero (PartyTensor K I) := ⟨{ Index := fun _ => Empty, entry := fun _ => 0 }⟩
@@ -387,7 +387,7 @@ theorem exists_antisymmetrization_le_natCast (x : Antisymmetrization (PartyTenso
 
 /-- Over a field, every nonzero class is at least `1`: a tensor with a nonzero entry restricts
 to `1`. -/
-theorem one_le_antisymmetrization {K : Type} [Field K]
+theorem one_le_antisymmetrization {K : Type*} [Field K]
     {x : Antisymmetrization (PartyTensor K I) (· ≤ ·)} (hx : x ≠ 0) : 1 ≤ x := by
   induction x using Antisymmetrization.ind with | _ t
   obtain ⟨y, hy⟩ := not_forall.1 (mt toAntisymmetrization_eq_zero.2 hx)
