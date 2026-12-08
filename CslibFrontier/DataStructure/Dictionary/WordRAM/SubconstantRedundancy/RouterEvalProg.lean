@@ -40,12 +40,12 @@ double-tabulation evaluator (`DoubleTabEvalProg`), and the trinomial polynomial 
    `FeistelPerm.idCompressorRound`; full coordinate-step compilation
    (`FeistelPerm.idCompressorPerm`) follows downstream.
 
-3. **Shared two-call composition and level-generic layout bridge (`LevelCoordWord`,
-   `TrinomialLevelLayout`, `RouterLevelLayout`, `IdLevelLayout`)**: packages the 3-word level-`ℓ`
-   coordinate record, sequential router/ID composition (`routerThenId_framedTriple`,
-   `idThenRouter_framedTriple`), and `TreeSchedule` layout bridges (`TrinomialLevelLayout.half_eq`,
-   `routerLevelLayout_valid`, `idLevelLayout_fit_deg`, `routerRound_eq_extractRouterSeed`,
-   `idCompressor_eq_extractIdSeed`).
+3. **Shared two-call composition and level-generic layout bridge (`TrinomialLevelAgree`,
+   `RouterLevelAgree`, `IdLevelAgree`, `TrinomialLevelLayout`, `RouterLevelLayout`,
+   `IdLevelLayout`)**: packages sequential router/ID composition (`routerThenId_framedTriple`,
+   `idThenRouter_framedTriple`), pure `TreeSchedule` field agreement, and full state layout bridges
+   (`TrinomialLevelAgree.half_eq`, `TrinomialLevelLayout.half_eq`, `routerLevelLayout_valid`,
+   `idLevelLayout_fit_deg`, `routerRound_eq_extractRouterSeed`, `idCompressor_eq_extractIdSeed`).
 
 ## Main definitions
 
@@ -59,8 +59,9 @@ double-tabulation evaluator (`DoubleTabEvalProg`), and the trinomial polynomial 
   evaluation, and named validity contract.
 * `idCompressorGenProg`, `IdCompressorPre`: XOR-hash step `(xL, xR) ↦ (xL ^^^ f xR, xR)` and
   safety domain.
-* `LevelCoordWord`, `encLevelCoordWord`, `TrinomialLevelLayout`, `RouterLevelLayout`,
-  `IdLevelLayout`: shared 3-word coordinate record and level-generic Word-RAM layout contracts.
+* `TrinomialLevelAgree`, `RouterLevelAgree`, `IdLevelAgree`, `TrinomialLevelLayout`,
+  `RouterLevelLayout`, `IdLevelLayout`: pure parameter-agreement and full Word-RAM layout
+  contracts for level steps.
 
 ## Main results
 
@@ -77,9 +78,9 @@ double-tabulation evaluator (`DoubleTabEvalProg`), and the trinomial polynomial 
   and parameter-free `Realizes .exact` certificates for `idCompressorGenProg`.
 * `routerThenId_framedTriple`, `idThenRouter_framedTriple`: sequential two-call composition across
   disjoint seed-stream and lookup-table footprints.
-* `TrinomialLevelLayout.half_eq`, `idLevelLayout_fit_deg`, `routerLevelLayout_valid`,
-  `routerRound_eq_extractRouterSeed`, `idCompressor_eq_extractIdSeed`: derived half-limb
-  equality, level-generic layout validity, and evaluation bridges.
+* `TrinomialLevelAgree.half_eq`, `TrinomialLevelLayout.half_eq`, `idLevelLayout_fit_deg`,
+  `routerLevelLayout_valid`, `routerRound_eq_extractRouterSeed`, `idCompressor_eq_extractIdSeed`:
+  derived half-limb equalities, level-generic layout validity, and pure evaluation bridges.
 
 ## References
 
@@ -530,7 +531,7 @@ theorem of_modifies {w totalBits t_step : ℕ} {rp : RouterEvalParams}
 `routerStreamSet`. -/
 theorem eval_eq_of_modifies {w totalBits t_step U : ℕ} {rp : RouterEvalParams}
     {s s' : Memory.State} {S : Set ℕ} (hr : RouterRoundValid w totalBits t_step rp s)
-    (hwf : Memory.WellFormed w s) (hmod : Memory.Modifies S s s')
+    (hw : 0 < w) (hmod : Memory.Modifies S s s')
     (hdisj : Disjoint S (routerStreamSet w totalBits rp)) (z : Fin U) :
     routerRoundEval w t_step U rp s'.mem hr.deg_eq z =
       routerRoundEval w t_step U rp s.mem hr.deg_eq z := by
@@ -539,9 +540,10 @@ theorem eval_eq_of_modifies {w totalBits t_step U : ℕ} {rp : RouterEvalParams}
   · have hd : Disjoint S
         (Set.Ico rp.dt.streamBase (rp.dt.streamBase + packedWords totalBits 1 w)) := by
       simpa only [routerStreamSet, ite_eq_left h1] using hdisj
-    have hdt_eq := extractDoubleTabSeed_congr (hr.w_pos hwf) (hr.dt_seed_end_le h1)
+    have hdt_eq := extractDoubleTabSeed_congr hw (hr.dt_seed_end_le h1)
       fun a hlo hhi =>
-        hmod.mem_eq_of_disjoint hd (lt_of_lt_of_le hhi (hr.dt_stream_le_frontier h1)) ⟨hlo, hhi⟩
+        Block.mem_eq_of_modifies_disjoint (b := ⟨rp.dt.streamBase, packedWords totalBits 1 w⟩)
+          (hr.dt_stream_le_frontier h1) hmod hd a ⟨hlo, hhi⟩
     rw [hdt_eq]
   · have htri_eq := extractTrinomialSeed_of_modifies (hr.tri_vp h1) (hr.deg_eq h1) hmod
       (by simpa only [routerStreamSet, ite_eq_right h1] using hdisj)
@@ -676,23 +678,7 @@ theorem realizes_idCompressorGen :
        exact Nat.xor_lt_two_pow hxL ((trinomialPolyHash _ _ _ _ _ _).isLt.trans
          (Nat.pow_lt_pow_right Nat.one_lt_two hvp.sOut_lt_w)))
 
-/-! ## Section 3: Shared coordinate record, two-call composition, and level-generic layout bridge -/
-
-/-- 3-word register representation of a level-`ℓ` coordinate matching `TreeSchedule.LevelCoord`. -/
-structure LevelCoordWord where
-  /-- Node index at level `ℓ`. -/
-  node : ℕ
-  /-- Compressed ID at level `ℓ`. -/
-  id : ℕ
-  /-- Quotient at level `ℓ`. -/
-  quot : ℕ
-  deriving DecidableEq
-
-/-- Faithful 3-word register encoding of `LevelCoordWord`. -/
-word_enc_structure encLevelCoordWord : LevelCoordWord where
-  node : wordWords, id : wordWords, quot : wordWords
-
-instance : WordEncoding LevelCoordWord := ⟨3, encLevelCoordWord⟩
+/-! ## Section 3: Two-call composition, pure level agreement, and Word-RAM layout bridges -/
 
 /-- Sequential router-then-ID `Memory.FramedTriple` composition across both router regimes. -/
 theorem routerThenId_framedTriple {w totalBitsR t_stepR U_R totalBitsI t_stepI U_I : ℕ}
@@ -773,19 +759,16 @@ theorem idThenRouter_framedTriple {w totalBitsI t_stepI U_I totalBitsR t_stepR U
   rw [hr₁, hcont _ rfl]
   have hr₁' := hr.of_modifies hmod₁ hdisj_clmul
   have hR := routerRoundGenProg_framedTriple hr₁' hzR_fit hzR_deg hwf₁
-  have heval := hr.eval_eq_of_modifies hwf₀ hmod₁ hdisj_stream zR
+  have heval := hr.eval_eq_of_modifies (hr.w_pos hwf₀) hmod₁ hdisj_stream zR
   rw [bind_pure_comp]
   exact ((hR.frame_mono Set.subset_union_right).mono le_rfl fun r₂ t₂ ⟨hr₂, hfr₂, hwf₂⟩ =>
     ⟨by rw [hr₂, heval], hfr₂.trans hfr₁, hwf₂⟩).map (out primL)
 
-/-- Shared Word-RAM trinomial layout contract for a level step with output universe `U`,
-output bit width `sOut`, and polynomial degree bound `kDeg`. -/
-structure TrinomialLevelLayout (streamBase bitOff n_clmul w totalBits U sOut kDeg : ℕ)
-    (tp : TrinomialEvalParams) (s : Memory.State) : Prop where
-  /-- Trinomial parameter validity against `s`. -/
-  vp : TrinomialParamsValid w totalBits (trinomialStep U sOut) tp s
-  /-- Four-Russians `clmul` table representation against `s.mem`. -/
-  tab : ClmulTabRep tp.clmulBase tp.bTri w s.mem
+/-- Pure parameter-agreement contract matching `tp : TrinomialEvalParams` to level trinomial
+parameters `(streamBase, bitOff, n_clmul, U, sOut, kDeg)` without state, allocation, or
+`clmul` table hypotheses. -/
+structure TrinomialLevelAgree (streamBase bitOff n_clmul U sOut kDeg : ℕ)
+    (tp : TrinomialEvalParams) : Prop where
   /-- Seed-stream base word address equality. -/
   stream_eq : tp.streamBase = streamBase
   /-- Bitstream start offset equality. -/
@@ -797,64 +780,104 @@ structure TrinomialLevelLayout (streamBase bitOff n_clmul w totalBits U sOut kDe
   /-- Output bit width equality. -/
   sOut_eq : tp.sOut = sOut
 
-/-- Derived half-limb count equality from `TrinomialParamsValid.halfLimbs_mul_cEff` and
-`TrinomialLevelLayout.cEff_eq`. -/
-theorem TrinomialLevelLayout.half_eq {streamBase bitOff n_clmul w totalBits U sOut kDeg : ℕ}
-    {tp : TrinomialEvalParams} {s : Memory.State}
-    (hlay : TrinomialLevelLayout streamBase bitOff n_clmul w totalBits U sOut kDeg tp s) :
+/-- Derived half-limb count equality from `TrinomialLevelAgree.cEff_eq` and the limb-degree
+product identity `2 * tp.halfLimbs * tp.cEff = 2 * 3 ^ trinomialStep U sOut`. -/
+theorem TrinomialLevelAgree.half_eq {streamBase bitOff n_clmul U sOut kDeg : ℕ}
+    {tp : TrinomialEvalParams}
+    (hagree : TrinomialLevelAgree streamBase bitOff n_clmul U sOut kDeg tp)
+    (hdeg : 2 * tp.halfLimbs * tp.cEff = 2 * 3 ^ trinomialStep U sOut) :
     tp.halfLimbs = effHalfLimbs n_clmul (trinomialStep U sOut) := by
   refine Nat.eq_of_mul_eq_mul_right (effChunkBits_pos n_clmul (trinomialStep U sOut)) ?_
+  refine Nat.eq_of_mul_eq_mul_left Nat.two_pos ?_
   calc
-    tp.halfLimbs * effChunkBits n_clmul (trinomialStep U sOut)
-        = tp.halfLimbs * tp.cEff := by rw [← hlay.cEff_eq]
-    _ = 3 ^ trinomialStep U sOut := hlay.vp.halfLimbs_mul_cEff
-    _ = effHalfLimbs n_clmul (trinomialStep U sOut) *
-          effChunkBits n_clmul (trinomialStep U sOut) :=
-        (effHalfLimbs_mul_effChunkBits n_clmul (trinomialStep U sOut)).symm
+    2 * (tp.halfLimbs * effChunkBits n_clmul (trinomialStep U sOut))
+        = 2 * tp.halfLimbs * tp.cEff := by rw [← hagree.cEff_eq, Nat.mul_assoc]
+    _ = 2 * 3 ^ trinomialStep U sOut := hdeg
+    _ = 2 * (effHalfLimbs n_clmul (trinomialStep U sOut) *
+          effChunkBits n_clmul (trinomialStep U sOut)) := by
+        rw [effHalfLimbs_mul_effChunkBits n_clmul (trinomialStep U sOut)]
 
-private theorem trinomialLevelLayout_hash_eq
-    {streamBase bitOff n_clmul w totalBits U sOut kDeg : ℕ}
-    {tp : TrinomialEvalParams} {s : Memory.State}
-    (hlay : TrinomialLevelLayout streamBase bitOff n_clmul w totalBits U sOut kDeg tp s)
+private theorem trinomialLevelAgree_hash_eq
+    {streamBase bitOff n_clmul w U sOut kDeg : ℕ}
+    {tp : TrinomialEvalParams} {mem : ℕ → ℕ}
+    (hagree : TrinomialLevelAgree streamBase bitOff n_clmul U sOut kDeg tp)
     (hdeg : 2 * tp.halfLimbs * tp.cEff = 2 * 3 ^ trinomialStep U sOut)
     (z : Fin U) :
     (trinomialPolyHash (trinomialStep U sOut) kDeg U sOut
       (extractTrinomialSeed streamBase bitOff
         (ClmulTabProg.effChunkBits n_clmul (trinomialStep U sOut))
         (effHalfLimbs n_clmul (trinomialStep U sOut)) kDeg (trinomialStep U sOut) w
-        (two_mul_effHalfLimbs_mul_effChunkBits n_clmul (trinomialStep U sOut)) s.mem) z).val =
+        (two_mul_effHalfLimbs_mul_effChunkBits n_clmul (trinomialStep U sOut)) mem) z).val =
     (trinomialPolyHash (trinomialStep U sOut) tp.kDeg U tp.sOut
       (extractTrinomialSeed tp.streamBase tp.seedBitOff tp.cEff tp.halfLimbs tp.kDeg
-        (trinomialStep U sOut) w hdeg s.mem) z).val := by
-  have hs := hlay.stream_eq
-  have ho := hlay.off_eq
-  have hc := hlay.cEff_eq
-  have hh := hlay.half_eq
-  have hk := hlay.kDeg_eq
-  have hsOut := hlay.sOut_eq
+        (trinomialStep U sOut) w hdeg mem) z).val := by
+  have hs := hagree.stream_eq
+  have ho := hagree.off_eq
+  have hc := hagree.cEff_eq
+  have hh := hagree.half_eq hdeg
+  have hk := hagree.kDeg_eq
+  have hsOut := hagree.sOut_eq
   rcases tp with ⟨w', sb, sbo, cb, bt, scb, ce, hl, kd, so⟩
   dsimp only at hs ho hc hh hk hsOut
   subst hs ho hc hh hk hsOut
   rfl
 
-/-- Concrete Word-RAM layout realizing `P.routerRound ℓ (extractRouterSeed ...)` at `rp`. -/
-structure RouterLevelLayout (P : TreeSchedule) (ℓ streamBase bitOff n_clmul w totalBits : ℕ)
-    (rp : RouterEvalParams) (s : Memory.State) : Prop where
+/-- Shared Word-RAM trinomial layout contract extending `TrinomialLevelAgree` with state validity
+and `clmul` table representation. -/
+structure TrinomialLevelLayout (streamBase bitOff n_clmul w totalBits U sOut kDeg : ℕ)
+    (tp : TrinomialEvalParams) (s : Memory.State) : Prop extends
+    TrinomialLevelAgree streamBase bitOff n_clmul U sOut kDeg tp where
+  /-- Trinomial parameter validity against `s`. -/
+  vp : TrinomialParamsValid w totalBits (trinomialStep U sOut) tp s
+  /-- Four-Russians `clmul` table representation against `s.mem`. -/
+  tab : ClmulTabRep tp.clmulBase tp.bTri w s.mem
+
+/-- Derived half-limb count equality on `TrinomialLevelLayout`. -/
+theorem TrinomialLevelLayout.half_eq {streamBase bitOff n_clmul w totalBits U sOut kDeg : ℕ}
+    {tp : TrinomialEvalParams} {s : Memory.State}
+    (hlay : TrinomialLevelLayout streamBase bitOff n_clmul w totalBits U sOut kDeg tp s) :
+    tp.halfLimbs = effHalfLimbs n_clmul (trinomialStep U sOut) :=
+  hlay.toTrinomialLevelAgree.half_eq hlay.vp.two_mul_halfLimbs_mul_cEff
+
+/-- Pure parameter-agreement contract matching `rp : RouterEvalParams` to `P.routerRound ℓ`
+without `Memory.State`, allocation bounds, or `clmul` table hypotheses. -/
+structure RouterLevelAgree (P : TreeSchedule) (ℓ streamBase bitOff n_clmul w : ℕ)
+    (rp : RouterEvalParams) : Prop where
   /-- Regime flag agreement with `P.usesDoubleTabRouter ℓ`. -/
   uses_iff : rp.usesDoubleTab = 1 ↔ P.usesDoubleTabRouter ℓ
-  /-- Double-tabulation bundle equality and bitstream bounds. -/
-  dt_spec : P.usesDoubleTabRouter ℓ →
+  /-- Double-tabulation bundle field equality. -/
+  dt_eq : P.usesDoubleTabRouter ℓ →
     rp.dt = ⟨w, streamBase, bitOff, FeistelPerm.childRouterChars P.epsInv,
       2 * FeistelPerm.childRouterRep P.epsInv P.alphaInv * FeistelPerm.childRouterChars P.epsInv,
       FeistelPerm.childRouterCharBits (FeistelPerm.childRouterChars P.epsInv)
-        (P.routerRightUniv ℓ), P.branchBits ℓ⟩ ∧
+        (P.routerRightUniv ℓ), P.branchBits ℓ⟩
+  /-- Pure trinomial parameter agreement at router output universe, branch width, and degree. -/
+  tri_agree : ¬P.usesDoubleTabRouter ℓ →
+    TrinomialLevelAgree streamBase bitOff n_clmul
+      (P.routerRightUniv ℓ) (P.branchBits ℓ)
+      (2 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) rp.tri
+
+/-- Concrete Word-RAM layout extending `RouterLevelAgree` with allocation bounds, trinomial
+parameter validity, and `clmul` table representation. -/
+structure RouterLevelLayout (P : TreeSchedule) (ℓ streamBase bitOff n_clmul w totalBits : ℕ)
+    (rp : RouterEvalParams) (s : Memory.State) : Prop extends
+    RouterLevelAgree P ℓ streamBase bitOff n_clmul w rp where
+  /-- Double-tabulation bitstream and frontier bounds. -/
+  dt_bounds : P.usesDoubleTabRouter ℓ →
     bitOff + P.routerSeedBits ℓ ≤ totalBits ∧
     streamBase + packedWords totalBits 1 w ≤ s.frontier
-  /-- Trinomial layout specialization at the router output universe, branch width, and degree. -/
-  tri_spec : ¬P.usesDoubleTabRouter ℓ →
-    TrinomialLevelLayout streamBase bitOff n_clmul w totalBits
-      (P.routerRightUniv ℓ) (P.branchBits ℓ)
-      (2 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ)) rp.tri s
+  /-- Trinomial parameter validity against `s`. -/
+  tri_vp : ¬P.usesDoubleTabRouter ℓ →
+    TrinomialParamsValid w totalBits (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ))
+      rp.tri s
+  /-- Four-Russians `clmul` table representation against `s.mem`. -/
+  tri_tab : ¬P.usesDoubleTabRouter ℓ → ClmulTabRep rp.tri.clmulBase rp.tri.bTri w s.mem
+
+/-- Pure parameter-agreement contract matching `FeistelPerm.idCompressorRound` on `extractIdSeed`
+at `tp`. -/
+abbrev IdLevelAgree (P : TreeSchedule) (ℓ streamBase bitOff n_clmul : ℕ)
+    (tp : TrinomialEvalParams) : Prop :=
+  TrinomialLevelAgree streamBase bitOff n_clmul (P.idCompRightUniv ℓ) (P.idBits ℓ) 2 tp
 
 /-- Concrete Word-RAM layout realizing `FeistelPerm.idCompressorRound` on `extractIdSeed` at
 `tp`. -/
@@ -883,40 +906,43 @@ theorem routerLevelLayout_valid {P : TreeSchedule} {ℓ streamBase bitOff n_clmu
     {totalBits : ℕ} {rp : RouterEvalParams} {s : Memory.State}
     (hlay : RouterLevelLayout P ℓ streamBase bitOff n_clmul w totalBits rp s) :
     RouterRoundValid w totalBits (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ)) rp s where
-  dt_w_eq h1 := by rw [(hlay.dt_spec (hlay.uses_iff.mp h1)).1]
+  dt_w_eq h1 := by rw [hlay.dt_eq (hlay.uses_iff.mp h1)]
   dt_seed_end_le h1 := by
-    obtain ⟨hdt_eq, hbd, -⟩ := hlay.dt_spec (hlay.uses_iff.mp h1)
+    have hbd := (hlay.dt_bounds (hlay.uses_iff.mp h1)).1
     rw [routerSeedBitsEquiv_dt_eq P (hlay.uses_iff.mp h1)] at hbd
-    rw [hdt_eq]
+    rw [hlay.dt_eq (hlay.uses_iff.mp h1)]
     dsimp only
     omega
   dt_stream_le_frontier h1 := by
-    obtain ⟨hdt_eq, -, hfr⟩ := hlay.dt_spec (hlay.uses_iff.mp h1)
-    rw [hdt_eq]
-    exact hfr
-  tri_vp h0 := (hlay.tri_spec fun h => h0 (hlay.uses_iff.mpr h)).vp
-  tri_tab h0 := (hlay.tri_spec fun h => h0 (hlay.uses_iff.mpr h)).tab
+    rw [hlay.dt_eq (hlay.uses_iff.mp h1)]
+    exact (hlay.dt_bounds (hlay.uses_iff.mp h1)).2
+  tri_vp h0 := hlay.tri_vp fun h => h0 (hlay.uses_iff.mpr h)
+  tri_tab h0 := hlay.tri_tab fun h => h0 (hlay.uses_iff.mpr h)
   tri_fit_deg h0 := by
-    have htri := hlay.tri_spec fun h => h0 (hlay.uses_iff.mpr h)
+    have hsmall : ¬P.usesDoubleTabRouter ℓ := fun h => h0 (hlay.uses_iff.mpr h)
     have hk_pos : 1 ≤ rp.tri.kDeg := by
-      rw [htri.kDeg_eq, FeistelPerm.childRouterHalfInd_eq]
+      rw [(hlay.tri_agree hsmall).kDeg_eq, FeistelPerm.childRouterHalfInd_eq]
       omega
-    exact fits_deg_of_trinomial htri.vp hk_pos
+    exact fits_deg_of_trinomial (hlay.tri_vp hsmall) hk_pos
 
-/-- Equivalence between `TreeSchedule.routerRound` on `extractRouterSeed` and `routerRoundEval`. -/
+/-- Equivalence between `TreeSchedule.routerRound` on `extractRouterSeed` and `routerRoundEval`
+under pure `RouterLevelAgree` and trinomial limb-degree agreement. -/
 theorem routerRound_eq_extractRouterSeed {P : TreeSchedule}
-    {ℓ streamBase bitOff n_clmul w totalBits : ℕ} {rp : RouterEvalParams} {s : Memory.State}
-    (hlay : RouterLevelLayout P ℓ streamBase bitOff n_clmul w totalBits rp s)
+    {ℓ streamBase bitOff n_clmul w : ℕ} {rp : RouterEvalParams} {mem : ℕ → ℕ}
+    (hagree : RouterLevelAgree P ℓ streamBase bitOff n_clmul w rp)
+    (hdeg : rp.usesDoubleTab ≠ 1 →
+      2 * rp.tri.halfLimbs * rp.tri.cEff =
+        2 * 3 ^ trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ))
     (z : Fin (P.routerRightUniv ℓ)) :
-    (P.routerRound ℓ (extractRouterSeed P ℓ streamBase bitOff n_clmul w s.mem) z).val =
+    (P.routerRound ℓ (extractRouterSeed P ℓ streamBase bitOff n_clmul w mem) z).val =
       routerRoundEval w (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ))
-        (P.routerRightUniv ℓ) rp s.mem (routerLevelLayout_valid hlay).deg_eq z := by
+        (P.routerRightUniv ℓ) rp mem hdeg z := by
   unfold extractRouterSeed routerRoundEval
   split_ifs with h1 h2 h3
   · rw [TreeSchedule.routerRound_doubleTab, FeistelPerm.childRouterRound_apply,
-      (hlay.dt_spec h1).1]
-  · exact absurd (hlay.uses_iff.mpr h1) h2
-  · exact absurd (hlay.uses_iff.mp h3) h1
+      hagree.dt_eq h1]
+  · exact absurd (hagree.uses_iff.mpr h1) h2
+  · exact absurd (hagree.uses_iff.mp h3) h1
   · have hrt : ∀ seed : P.SmallRouterSeed ℓ, (P.routerRound ℓ (.trinomial h1 seed) z).val =
         (trinomialPolyHash (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ))
           (2 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ))
@@ -924,23 +950,23 @@ theorem routerRound_eq_extractRouterSeed {P : TreeSchedule}
       congrArg Fin.val (TreeSchedule.routerRound_trinomial P ℓ h1 seed z)
     dsimp only [TreeSchedule.SmallRouterSeed, trinomialDeg] at hrt
     rw [hrt]
-    exact trinomialLevelLayout_hash_eq (hlay.tri_spec h1)
-      ((routerLevelLayout_valid hlay).deg_eq h3) z
+    exact trinomialLevelAgree_hash_eq (hagree.tri_agree h1) (hdeg h3) z
 
-/-- Equivalence between `FeistelPerm.idCompressorRound` on `extractIdSeed` and
-`trinomialPolyHash`. -/
+/-- Equivalence between `FeistelPerm.idCompressorRound` on `extractIdSeed` and `trinomialPolyHash`
+under pure `IdLevelAgree` and trinomial limb-degree agreement. -/
 theorem idCompressor_eq_extractIdSeed {P : TreeSchedule} {ℓ streamBase bitOff n_clmul w : ℕ}
-    {totalBits : ℕ} {tp : TrinomialEvalParams} {s : Memory.State}
-    (hlay : IdLevelLayout P ℓ streamBase bitOff n_clmul w totalBits tp s)
+    {tp : TrinomialEvalParams} {mem : ℕ → ℕ}
+    (hagree : IdLevelAgree P ℓ streamBase bitOff n_clmul tp)
+    (hdeg : 2 * tp.halfLimbs * tp.cEff =
+      2 * 3 ^ trinomialStep (P.idCompRightUniv ℓ) (P.idBits ℓ))
     (z : Fin (P.idCompRightUniv ℓ)) :
     (FeistelPerm.idCompressorRound (P.idBits ℓ) (P.idCompRightUniv ℓ)
-        (extractIdSeed P ℓ streamBase bitOff n_clmul w s.mem) z).val =
+        (extractIdSeed P ℓ streamBase bitOff n_clmul w mem) z).val =
       (trinomialPolyHash (trinomialStep (P.idCompRightUniv ℓ) (P.idBits ℓ)) tp.kDeg
         (P.idCompRightUniv ℓ) tp.sOut
         (extractTrinomialSeed tp.streamBase tp.seedBitOff tp.cEff tp.halfLimbs tp.kDeg
-          (trinomialStep (P.idCompRightUniv ℓ) (P.idBits ℓ)) w hlay.vp.two_mul_halfLimbs_mul_cEff
-          s.mem) z).val := by
+          (trinomialStep (P.idCompRightUniv ℓ) (P.idBits ℓ)) w hdeg mem) z).val := by
   rw [FeistelPerm.idCompressorRound_apply]
-  exact trinomialLevelLayout_hash_eq hlay hlay.vp.two_mul_halfLimbs_mul_cEff z
+  exact trinomialLevelAgree_hash_eq hagree hdeg z
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RouterEvalProg

@@ -196,8 +196,10 @@ theorem clmulTabRep_of_modifies {w totalBits t_step : ℕ} {tp : TrinomialEvalPa
     (htab : ClmulTabRep tp.clmulBase tp.bTri w s.mem)
     (hmod : Memory.Modifies S s s') (hdisj : Disjoint S (triClmulSet w tp)) :
     ClmulTabRep tp.clmulBase tp.bTri w s'.mem :=
-  htab.congr h.w_pos fun _ hlo hhi =>
-    hmod.mem_eq_of_disjoint hdisj (lt_of_lt_of_le hhi h.clmul_le_frontier) ⟨hlo, hhi⟩
+  htab.congr h.w_pos fun a hlo hhi =>
+    Block.mem_eq_of_modifies_disjoint
+      (b := ⟨tp.clmulBase, packedWords (2 ^ (2 * tp.bTri)) (2 * tp.bTri) w⟩)
+      h.clmul_le_frontier hmod hdisj a ⟨hlo, hhi⟩
 
 end TrinomialParamsValid
 
@@ -278,8 +280,9 @@ theorem extractTrinomialSeed_of_modifies {w totalBits t_step : ℕ} {tp : Trinom
         s'.mem =
       extractTrinomialSeed tp.streamBase tp.seedBitOff tp.cEff tp.halfLimbs tp.kDeg t_step w hdeg
         s.mem :=
-  extractTrinomialSeed_congr h.w_pos h.seed_end_le fun _ hlo hhi =>
-    hmod.mem_eq_of_disjoint hdisj (lt_of_lt_of_le hhi h.stream_le_frontier) ⟨hlo, hhi⟩
+  extractTrinomialSeed_congr h.w_pos h.seed_end_le fun a hlo hhi =>
+    Block.mem_eq_of_modifies_disjoint (b := ⟨tp.streamBase, packedWords totalBits 1 w⟩)
+      h.stream_le_frontier hmod hdisj a ⟨hlo, hhi⟩
 
 /-! ## Section 3: Scratch clearing, shared Horner instantiation, and `evalTrinomialGenProg` -/
 
@@ -544,6 +547,41 @@ private def triHornerInv (w totalBits t_step : ℕ) (tp : TrinomialEvalParams)
   t.frontier = s₀.frontier ∧ ClmulTabRep tp.clmulBase tp.bTri w t.mem ∧
   Memory.Modifies (triScratchSet w tp) s₀ t
 
+private theorem triHornerInv_step {w totalBits t_step : ℕ} {tp : TrinomialEvalParams}
+    {s₀ t t' : Memory.State} (ht : triHornerInv w totalBits t_step tp s₀ t)
+    (hfr' : t'.frontier = t.frontier) (hwf' : Memory.WellFormed w t')
+    (hmod' : Memory.Modifies (triScratchSet w tp) t t') :
+    triHornerInv w totalBits t_step tp s₀ t' :=
+  ⟨ht.1.with_frontier hfr'.symm.le, hwf', hfr'.trans ht.2.2.1,
+    ht.1.clmulTabRep_of_modifies ht.2.2.2.1 hmod' (triScratch_disjoint_clmul ht.1),
+    ht.2.2.2.2.trans hmod'⟩
+
+private theorem triWriteScratch_ft {w totalBits t_step idx val : ℕ} {tp : TrinomialEvalParams}
+    {s₀ t : Memory.State} (ht : triHornerInv w totalBits t_step tp s₀ t)
+    (hidx : idx < 6 * tp.halfLimbs) (hv : val < 2 ^ tp.cEff) :
+    Memory.FramedTriple w t (writePackedGenProg ((((tp.scratchBase, 0), tp.cEff, w), idx), val))
+      4 (triScratchSet w tp) fun _ t' =>
+      triHornerInv w totalBits t_step tp s₀ t' ∧ t'.frontier = t.frontier ∧
+      ∀ k, readPacked tp.scratchBase tp.cEff w t'.mem k =
+        if k = idx then val else readPacked tp.scratchBase tp.cEff w t.mem k := by
+  have hW := framedTriple_writePackedGen (N := 6 * tp.halfLimbs) (base := tp.scratchBase)
+    (offset := 0) (k := tp.cEff) (idx := idx) (val := val) (S := triScratchSet w tp)
+    ht.1.w_pos ht.1.cEff_lt_w.le hidx ht.2.1
+    (by simpa only [Nat.add_zero] using ht.1.scratch_le_frontier)
+    (by simpa only [Nat.add_zero] using Set.Subset.rfl)
+  rw [← bind_pure (writePackedGenProg ((((tp.scratchBase, 0), tp.cEff, w), idx), val))]
+  refine hW.call (c₂ := 0) subset_rfl fun _ t' ⟨_, ht'⟩ hmod' => ?_
+  simp only [Nat.add_zero] at ht'
+  have hwf' : Memory.WellFormed w t' := by
+    rw [ht']
+    exact ⟨ht.2.1.frontier_fits, writePacked_lt_two_pow ht.1.cEff_lt_w.le ht.2.1.mem_fits idx val⟩
+  have hfr' : t'.frontier = t.frontier := by rw [ht']
+  refine Memory.FramedTriple.pure ⟨triHornerInv_step ht hfr' hwf' hmod', hfr', fun k => ?_⟩
+  rw [ht']
+  rcases eq_or_ne k idx with rfl | hne
+  · simp only [↓reduceIte, readPacked_writePacked_self _ _ _ _ _ hv]
+  · simp only [hne, ↓reduceIte, readPacked_writePacked_of_ne ht.1.w_pos t.mem hne val]
+
 private theorem triWriteAcc_ft {w totalBits t_step zVal m val : ℕ} {tp : TrinomialEvalParams}
     {s₀ t : Memory.State} (ht : triHornerInv w totalBits t_step tp s₀ t)
     (hm : m < 2 * tp.halfLimbs) (hv : val < 2 ^ tp.cEff) :
@@ -556,30 +594,12 @@ private theorem triWriteAcc_ft {w totalBits t_step zVal m val : ℕ} {tp : Trino
           (2 * tp.halfLimbs + d)) ∧
         ∀ i < 2 * tp.halfLimbs, readPacked tp.scratchBase tp.cEff w t'.mem i =
           if i = m then val else readPacked tp.scratchBase tp.cEff w t.mem i := by
-  obtain ⟨hvp, hwf, hfr, htab, hmod⟩ := ht
-  have hW := framedTriple_writePackedGen (N := 6 * tp.halfLimbs) (base := tp.scratchBase)
-    (offset := 0) (k := tp.cEff) (idx := m) (val := val) (S := triScratchSet w tp)
-    hvp.w_pos hvp.cEff_lt_w.le (by omega) hwf
-    (by simpa only [Nat.add_zero] using hvp.scratch_le_frontier)
-    (by simpa only [Nat.add_zero] using Set.Subset.rfl)
-  unfold triHornerOps triWriteAcc; dsimp only [triHornerEnv]; rw [hvp.w_eq]
-  rw [← bind_pure (writePackedGenProg ((((tp.scratchBase, 0), tp.cEff, w), m), val))]
-  refine hW.call (c₂ := 0) subset_rfl fun _ t' ⟨_, ht'⟩ hmod' => ?_
-  simp only [Nat.add_zero] at ht'
-  rw [ht']
-  have hmod_all : Memory.Modifies (triScratchSet w tp) s₀
-      ⟨writePacked tp.scratchBase tp.cEff w t.mem m val, t.frontier⟩ :=
-    hmod.trans (ht' ▸ hmod')
-  refine Memory.FramedTriple.pure ⟨⟨hvp.with_frontier le_rfl,
-      ⟨hwf.frontier_fits, writePacked_lt_two_pow hvp.cEff_lt_w.le hwf.mem_fits m val⟩,
-      hfr, hvp.clmulTabRep_of_modifies htab (ht' ▸ hmod') (triScratch_disjoint_clmul hvp),
-      hmod_all⟩,
-    rfl, fun d hd => ?_, fun i hi => ?_⟩
-  · exact readPacked_writePacked_of_ne hvp.w_pos t.mem (by omega) val
-  · rcases eq_or_ne i m with rfl | hne
-    · simp only [↓reduceIte, readPacked_writePacked_self _ _ _ _ _ hv]
-    · simp only [hne, ↓reduceIte]
-      exact readPacked_writePacked_of_ne hvp.w_pos t.mem hne val
+  unfold triHornerOps triWriteAcc
+  dsimp only [triHornerEnv]
+  rw [ht.1.w_eq]
+  refine (triWriteScratch_ft ht (by omega) hv).mono le_rfl fun _ t' ⟨ht', hfr', hk⟩ =>
+    ⟨ht', hfr', fun d hd => ?_, fun i _ => hk i⟩
+  simpa only [show 2 * tp.halfLimbs + d ≠ m by omega, ↓reduceIte] using hk (2 * tp.halfLimbs + d)
 
 private theorem triWriteProd_ft {w totalBits t_step zVal d val : ℕ} {tp : TrinomialEvalParams}
     {s₀ t : Memory.State} (ht : triHornerInv w totalBits t_step tp s₀ t)
@@ -593,32 +613,13 @@ private theorem triWriteProd_ft {w totalBits t_step zVal d val : ℕ} {tp : Trin
         ∀ j < 4 * tp.halfLimbs, readPacked tp.scratchBase tp.cEff w t'.mem
           (2 * tp.halfLimbs + j) = if j = d then val else
             readPacked tp.scratchBase tp.cEff w t.mem (2 * tp.halfLimbs + j) := by
-  obtain ⟨hvp, hwf, hfr, htab, hmod⟩ := ht
-  have hW := framedTriple_writePackedGen (N := 6 * tp.halfLimbs) (base := tp.scratchBase)
-    (offset := 0) (k := tp.cEff) (idx := 2 * tp.halfLimbs + d) (val := val)
-    (S := triScratchSet w tp)
-    hvp.w_pos hvp.cEff_lt_w.le (by omega) hwf
-    (by simpa only [Nat.add_zero] using hvp.scratch_le_frontier)
-    (by simpa only [Nat.add_zero] using Set.Subset.rfl)
-  unfold triHornerOps triWriteProd; dsimp only [triHornerEnv]; rw [hvp.w_eq]
-  rw [← bind_pure
-    (writePackedGenProg ((((tp.scratchBase, 0), tp.cEff, w), 2 * tp.halfLimbs + d), val))]
-  refine hW.call (c₂ := 0) subset_rfl fun _ t' ⟨_, ht'⟩ hmod' => ?_
-  simp only [Nat.add_zero] at ht'
-  rw [ht']
-  have hmod_all : Memory.Modifies (triScratchSet w tp) s₀
-      ⟨writePacked tp.scratchBase tp.cEff w t.mem (2 * tp.halfLimbs + d) val, t.frontier⟩ :=
-    hmod.trans (ht' ▸ hmod')
-  refine Memory.FramedTriple.pure ⟨⟨hvp.with_frontier le_rfl,
-      ⟨hwf.frontier_fits, writePacked_lt_two_pow hvp.cEff_lt_w.le hwf.mem_fits _ val⟩,
-      hfr, hvp.clmulTabRep_of_modifies htab (ht' ▸ hmod') (triScratch_disjoint_clmul hvp),
-      hmod_all⟩,
-    rfl, fun i hi => ?_, fun j hj => ?_⟩
-  · exact readPacked_writePacked_of_ne hvp.w_pos t.mem (by omega) val
-  · rcases eq_or_ne j d with rfl | hne
-    · simp only [↓reduceIte, readPacked_writePacked_self _ _ _ _ _ hv]
-    · simp only [hne, ↓reduceIte]
-      exact readPacked_writePacked_of_ne hvp.w_pos t.mem (by omega) val
+  unfold triHornerOps triWriteProd
+  dsimp only [triHornerEnv]
+  rw [ht.1.w_eq]
+  refine (triWriteScratch_ft ht (by omega) hv).mono le_rfl fun _ t' ⟨ht', hfr', hk⟩ =>
+    ⟨ht', hfr', fun i hi => ?_, fun j _ => ?_⟩
+  · simpa only [show i ≠ 2 * tp.halfLimbs + d by omega, ↓reduceIte] using hk i
+  · simpa only [Nat.add_left_cancel_iff] using hk (2 * tp.halfLimbs + j)
 
 private theorem triZeroProd_ft {w totalBits t_step zVal : ℕ} {tp : TrinomialEvalParams}
     {s₀ t : Memory.State} (ht : triHornerInv w totalBits t_step tp s₀ t) :
@@ -629,26 +630,30 @@ private theorem triZeroProd_ft {w totalBits t_step zVal : ℕ} {tp : TrinomialEv
         readPacked tp.scratchBase tp.cEff w t.mem i) ∧
       ∀ d < 4 * tp.halfLimbs,
         readPacked tp.scratchBase tp.cEff w t'.mem (2 * tp.halfLimbs + d) = 0 := by
-  obtain ⟨hvp, hwf, hfr, htab, hmod⟩ := ht
   have hR0 := framedTriple_readPackedGen (N := 6 * tp.halfLimbs) (base := tp.scratchBase)
-    (offset := 0) (k := tp.cEff) (idx := 0) hvp.w_pos (by have := hvp.halfLimbs_pos; omega)
-    (by simpa only [Nat.add_zero] using hvp.scratch_le_frontier)
-  unfold triHornerOps triZeroProd; dsimp only [triHornerEnv, triTpOfHorner]; rw [hvp.w_eq]
+    (offset := 0) (k := tp.cEff) (idx := 0) ht.1.w_pos
+    (by
+      have := ht.1.halfLimbs_pos
+      omega)
+    (by simpa only [Nat.add_zero] using ht.1.scratch_le_frontier)
+  unfold triHornerOps triZeroProd
+  dsimp only [triHornerEnv, triTpOfHorner]
+  rw [ht.1.w_eq]
   refine hR0.call_eq (c₂ := 4 * (4 * tp.halfLimbs)) (Set.empty_subset _) ?_
   have hClr' := (clearScratchRange_core (tp := { tp with w := w, sOut := 0 })
-    (off := 2 * tp.halfLimbs) (cnt := 4 * tp.halfLimbs) (fun _ _ _ => True) rfl hvp.w_pos
-    hvp.cEff_lt_w.le hwf (by dsimp only; omega) hvp.fits_six_halfLimbs hvp.scratch_le_frontier
-    hvp.fits_scratch_end fun _ _ _ _ => trivial).2
+    (off := 2 * tp.halfLimbs) (cnt := 4 * tp.halfLimbs) (fun _ _ _ => True) rfl ht.1.w_pos
+    ht.1.cEff_lt_w.le ht.2.1 (by
+      dsimp only
+      omega)
+    ht.1.fits_six_halfLimbs ht.1.scratch_le_frontier ht.1.fits_scratch_end
+    fun _ _ _ _ => trivial).2
   change Memory.FramedTriple w t (do
     let _ ← clearScratchLoopProg
       ((({ tp with w := w, sOut := 0 }, 2 * tp.halfLimbs), 0), 4 * tp.halfLimbs)
     pure ()) (4 * (4 * tp.halfLimbs)) (triScratchSet w tp) _
   dsimp only [clearScratchLoopProg] at hClr' ⊢
   refine hClr'.call (c₂ := 0) subset_rfl fun _ t' ⟨_, hfr', hwf', hz', hkeep'⟩ hmod' => ?_
-  exact Memory.FramedTriple.pure ⟨⟨hvp.with_frontier hfr'.symm.le, hwf', hfr'.trans hfr,
-    hvp.clmulTabRep_of_modifies htab hmod' (triScratch_disjoint_clmul (tp := tp) hvp),
-    hmod.trans hmod'⟩,
-    hfr', hkeep', hz'⟩
+  exact Memory.FramedTriple.pure ⟨triHornerInv_step ht hfr' hwf' hmod', hfr', hkeep', hz'⟩
 
 private theorem triSeedBitPos_lt {w totalBits t_step coeffIdx m : ℕ} {tp : TrinomialEvalParams}
     {s : Memory.State} (hvp : TrinomialParamsValid w totalBits t_step tp s)
