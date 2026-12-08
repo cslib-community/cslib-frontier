@@ -126,9 +126,7 @@ theorem size_boolConst_le (b : Bool) : (boolConst b : Formula V).size ≤ 3 := b
   rw [size_boolConst]
   cases b <;> decide
 
-/-- Symbol size of a substituted formula: if every substituted atom has size at most `M`, then
-`(φ.subst f).size ≤ φ.size * (M + 1)`. -/
-theorem size_subst_le {α β : Type*} {f : α → Formula β} {M : ℕ}
+private theorem size_subst_le {α β : Type*} {f : α → Formula β} {M : ℕ}
     (hf : ∀ a, (f a).size ≤ M) (φ : Formula α) :
     (φ.subst f).size ≤ φ.size * (M + 1) := by
   induction φ with
@@ -435,13 +433,15 @@ theorem size_maskedXor_le (p : E → Bool) (es : List E) :
         omega
 
 /-- Number of nodes in a full binary tree with `n` leaves (with `1` for the empty leaf). -/
-def treeNodes (n : ℕ) : ℕ := if n = 0 then 1 else 2 * n - 1
+@[expose] def treeNodes (n : ℕ) : ℕ := if n = 0 then 1 else 2 * n - 1
 
 theorem treeNodes_le (n : ℕ) : treeNodes n ≤ 2 * n + 1 := by
   unfold treeNodes
   split_ifs <;> omega
 
-private theorem treeNodes_split {L R n : ℕ} (hL : 1 ≤ L) (hR : 1 ≤ R) (hsum : L + R = n) :
+/-- Node-count recurrence for splitting a full binary tree with `n = L + R` leaves
+(`1 ≤ L`, `1 ≤ R`). -/
+theorem treeNodes_split {L R n : ℕ} (hL : 1 ≤ L) (hR : 1 ≤ R) (hsum : L + R = n) :
     treeNodes L + treeNodes R + 1 = treeNodes n := by
   unfold treeNodes
   rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]

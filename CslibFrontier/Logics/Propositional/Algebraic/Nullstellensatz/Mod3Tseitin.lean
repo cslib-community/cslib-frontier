@@ -11,13 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Multigraph
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.ModQIncidence
-public import CslibFrontier.Logics.Propositional.CNF.Parity
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
+import CslibFrontier.Logics.Propositional.CNF.Parity
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.MonoidAlgebra.Basic
 import Mathlib.Algebra.MonoidAlgebra.Support

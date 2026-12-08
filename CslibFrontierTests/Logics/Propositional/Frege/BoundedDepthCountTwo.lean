@@ -15,8 +15,8 @@ import CslibFrontier.Logics.Propositional.Frege.BoundedDepthCountTwo
 Exercises the public interface of `CslibFrontier.Logics.Propositional.Frege.BoundedDepthCountTwo`
 from a strict `module` client (ordinary `import`, no `import all`):
 
-* Concrete `PartialGraphMatching` insertion, erasure, extension, and exact extension-counting
-  identity on `Fin 3` (`n = 1`).
+* Concrete `PartialGraphMatching` insertion, erasure, extension, and `extensions` membership on
+  `Fin 3` (`n = 1`).
 * Concrete `GraphMatchingTree` height, negation involution, and leaf evaluation on `Fin 3`.
 * Concrete 1-line `DMFrege` refutation of `Count₂(1)` via `DMFrege.countTwoHypotheses 0`.
 * Concrete instantiation of the `d = 0` stretched-exponential lower bounds at `n = 256 ^ 2`
@@ -44,11 +44,15 @@ example :
   · exact PartialGraphMatching.eraseEdge_insertEdge _ (by decide) rfl rfl
 
 example :
-    ((PartialGraphMatching.empty : PartialGraphMatching (2 * 1 + 1)).extensions 0).card * 1 =
-      ((PartialGraphMatching.empty : PartialGraphMatching (2 * 1 + 1)).extensions 1).card * 3 := by
-  simpa using PartialGraphMatching.card_extensions_sub_one_mul
-    (ρ := (PartialGraphMatching.empty : PartialGraphMatching (2 * 1 + 1)))
-    (ℓ := 1) (by decide) (by simp)
+    let ρ₀ : PartialGraphMatching (2 * 1 + 1) := .empty
+    let ρ₁ := ρ₀.insertEdge 0 1 (by decide) rfl rfl
+    ρ₁ ∈ ρ₀.extensions 0 ∧ ρ₀ ∈ ρ₀.extensions 1 := by
+  refine ⟨PartialGraphMatching.mem_extensions_iff.mpr ⟨?_, ?_⟩,
+    PartialGraphMatching.mem_extensions_iff.mpr ⟨.refl _, PartialGraphMatching.freePairs_empty⟩⟩
+  · exact PartialGraphMatching.extends_insertEdge (by decide) rfl rfl
+  · simpa using PartialGraphMatching.freePairs_insertEdge
+      (PartialGraphMatching.empty : PartialGraphMatching (2 * 1 + 1))
+      (u := 0) (v := 1) (by decide) rfl rfl
 
 example :
     let T : GraphMatchingTree 3 := .queryVertex 0 fun u => .leaf (decide (u = 1))

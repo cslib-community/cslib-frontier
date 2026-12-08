@@ -28,24 +28,29 @@ import Mathlib.Tactic.Ring
 This module develops two-party communication extraction and unconditional depth lower bounds for
 full multi-clause-leaf Stabbing Planes (`StabbingPlanes.Tree`), combining:
 
-1. **Communication extraction ([BeameEtAl2018StabbingPlanes], ITCS 2018 §5.1, Defs. 15–16 &
-   Lemma 17 p. 10:13; arXiv:1710.03219 §6):**
+1. **Real communication extraction ([BeameEtAl2018StabbingPlanes], ITCS 2018 §5.1 Defs. 15–16,
+   Lemma 17 real-protocol half p. 10:13, and §5.2 Corollary 23 p. 10:17; arXiv:1710.03219 §6):**
    - `RealProtocol`: deterministic real communication protocols (Alice evaluates `f : X → ℝ`,
      Bob evaluates `g : Y → ℝ`, and the players branch on `f x < g y`, with strictly local access).
    - `exists_realProtocol_of_tree`: every `StabbingPlanes.Tree φ []` over bipartition `X ⊕ Y`
      compiles—via binary search over each leaf's multi-clause Farkas multipliers—to a
      `RealProtocol` solving `SearchCNF φ` of depth `≤ T.depth + Nat.clog 2 φ.length` and leaf count
-     `≤ T.size * φ.length` (with no bound on internal coefficient magnitudes or leaf multipliers).
-   - `exists_protocol_of_tree` / `ecomplexity_searchCNF_le`: every `StabbingPlanes.Tree φ []` with
-     bounded internal slab coefficients (`T.maxCoeff ≤ W`) and bounded leaf clause multipliers
+     `≤ T.size * φ.length` (with no bound on internal coefficient magnitudes or leaf multipliers;
+     using `Nat.clog 2 φ.length` leaf search rather than Carathéodory `O(log n)`).
+   - `exists_realProtocol_exceedsAt_of_stabbingPlanes`: mixed-assignment monotone-interpolation
+     `RealProtocol` extraction solving `ExceedsAt` on split CNFs.
+2. **Original bounded-weight deterministic protocol extraction and inner-product gadget lifting
+   (`Communication.Lifting.BitStringLifting` and `Resolution.Tseitin`):**
+   - `exists_protocol_of_tree` / `ecomplexity_searchCNF_le`: library-original bounded-weight
+     deterministic extraction (not the unrestricted real-communication bound of
+     [BeameEtAl2018StabbingPlanes] Lemma 17). Every `StabbingPlanes.Tree φ []` with bounded
+     internal slab coefficients (`T.maxCoeff ≤ W`) and bounded leaf clause multipliers
      (`T.maxLeafMul ≤ M`) compiles to a canonical deterministic `Cslib.Communication.Protocol`
      solving `SearchCNF φ` of depth at most
      `T.depth * (Nat.clog 2 (2 * Fintype.card X * W + 1) + 1) +`
      `Nat.clog 2 φ.length * (Nat.clog 2 (2 * Fintype.card X * φ.length * M + 1) + 1)`.
      The leaf-multiplier bound `M` is explicit because unrestricted LP Farkas multipliers can grow
      exponentially by Cramer/Hadamard even when internal hyperplane coefficients are small.
-2. **Inner-product gadget lifting (`Communication.Lifting.BitStringLifting` and
-   `Resolution.Tseitin`):**
    - `minBalancedCut_le_decisionTree_depth_tseitin`: any `DecisionTree` solving the clause-search
      problem of `CNF.tseitinFormula ends χ` on a connected multigraph has depth at least
      `Multigraph.minBalancedCut ends` (proved via `Tseitin.Implies` and
@@ -57,11 +62,13 @@ full multi-clause-leaf Stabbing Planes (`StabbingPlanes.Tree`), combining:
    - `boundedCoeff_spDepth_lowerBound_of_decisionTree_search`: generic lifting lower bound from any
      base search-query lower bound `q` via `Communication.Lifting.exists_decisionTree_bitString`
      and `Communication.discrepancy_dotProduct_sq_mul_two_pow_le`.
-   - `exists_liftedTseitin_boundedCoeff_spDepth_lb`: unconditional depth lower bound for full
-     multi-clause Stabbing Planes with bounded internal coefficients `W` and leaf clause
-     multipliers `M` on lifted expander Tseitin CNFs (`n - 1 ≤ m ≤ 120 * n`, `b = Θ(log n)`,
-     `φ.length = poly(n)`), yielding `T.depth = Ω(n)` whenever `W = poly(n)` and `M = poly(n)`
-     (indeed even for `M = 2 ^ o(n / log n)`).
+   - `exists_liftedTseitin_boundedCoeff_spDepth_lb`: library-original bounded-weight depth lower
+     bound for full multi-clause Stabbing Planes with bounded internal coefficients `W` and leaf
+     clause multipliers `M` on `O(log n)`-width IP-lifted expander Tseitin CNFs
+     (`n - 1 ≤ m ≤ 120 * n`, `b = Θ(log n)`, `φ.length = poly(n)`), yielding `T.depth = Ω(n)`
+     whenever `W = poly(n)` and `M = 2 ^ o(n / log n)`. This does not formalize
+     [BeameEtAl2018StabbingPlanes] ITCS 2018 §5.2 Theorem 21 (which proves an unrestricted SP rank
+     lower bound without `W`/`M` bounds on constant-width `Tseitin ∘ VER^n`).
 
 ## Scope and Open Problems
 
@@ -702,11 +709,12 @@ private theorem exists_realProtocol_of_tree_prefix {V X Y Z : Type*} [DecidableE
         _ = (1 + max l.depth r.depth) * (k + 1) + leafBits := by ring
 
 /-- **Real communication protocol extraction** ([BeameEtAl2018StabbingPlanes], ITCS 2018 §5.1
-Lemma 17 p. 10:13; arXiv:1710.03219 §6): every
+Lemma 17 real-protocol half p. 10:13 and §5.2 Corollary 23 p. 10:17; arXiv:1710.03219 §6): every
 Stabbing Planes refutation `T : Tree φ []` (with general multi-clause LP-emptiness leaves) over
 bipartition `X ⊕ Y` yields a strictly local `RealProtocol` solving `SearchCNF φ` of depth at most
 `T.depth + Nat.clog 2 φ.length` and leaf count at most `T.size * φ.length`, with no restriction on
-internal coefficient magnitudes or leaf Farkas multipliers. -/
+internal coefficient magnitudes or leaf Farkas multipliers (using binary search over `φ` rather
+than Carathéodory `O(log n)`). -/
 theorem exists_realProtocol_of_tree {X Y : Type*} [DecidableEq X] [DecidableEq Y]
     {φ : CNF (X ⊕ Y)} (T : Tree φ []) :
     ∃ P : RealProtocol (X → Bool) (Y → Bool) (Clause (X ⊕ Y)),
@@ -723,12 +731,12 @@ theorem exists_realProtocol_of_tree {X Y : Type*} [DecidableEq X] [DecidableEq Y
     (fun idx hge => absurd idx.isLt (not_lt_of_ge hge))
   exact ⟨hrun ▸ List.getElem_mem idx.isLt, hrun ▸ hfalse⟩
 
-/-- **Bounded-weight deterministic communication protocol extraction**
-([BeameEtAl2018StabbingPlanes], ITCS 2018 §5.1 Lemma 17 p. 10:13; arXiv:1710.03219 §6): every full
-multi-clause Stabbing Planes refutation
-`T : Tree φ []` over bipartition `X ⊕ Y` with internal coefficients bounded by `W`
-(`T.maxCoeff ≤ W`) and leaf clause multipliers bounded by `M` (`T.maxLeafMul ≤ M`) yields a
-canonical deterministic `Cslib.Communication.Protocol` solving `SearchCNF φ` of depth at most
+/-- **Library-original bounded-weight deterministic communication protocol extraction** (not the
+unrestricted real-communication result of [BeameEtAl2018StabbingPlanes] ITCS 2018 Lemma 17): every
+full multi-clause Stabbing Planes refutation `T : Tree φ []` over bipartition `X ⊕ Y` with internal
+coefficients bounded by `W` (`T.maxCoeff ≤ W`) and leaf clause multipliers bounded by `M`
+(`T.maxLeafMul ≤ M`) yields a canonical deterministic `Cslib.Communication.Protocol` solving
+`SearchCNF φ` of depth at most
 `T.depth * (Nat.clog 2 (2 * Fintype.card X * W + 1) + 1) +`
 `Nat.clog 2 φ.length * (Nat.clog 2 (2 * Fintype.card X * φ.length * M + 1) + 1)`.
 Setting `M = W` handles uniformly `W`-bounded internal and leaf weights. -/
@@ -1412,8 +1420,10 @@ theorem exists_liftedTseitin_protocol_depth_lb (n : ℕ) (hn : 18000 ≤ n) :
       _ ≤ 18000 * (768 * P.depth) := Nat.mul_le_mul_left 18000 hlb
       _ = 18000 * 768 * P.depth := by ring
 
-/-- **Unconditional bounded-weight Stabbing Planes depth lower bound on lifted expander Tseitin
-CNFs**: for every `n ≥ 18000`, there exists an unsatisfiable CNF `φ` over `2 * m * b` variables
+/-- **Library-original bounded-weight Stabbing Planes depth lower bound on IP-lifted expander
+Tseitin CNFs** (does not formalize [BeameEtAl2018StabbingPlanes] ITCS 2018 §5.2 Theorem 21, which
+proves an unrestricted SP rank lower bound on constant-width `Tseitin ∘ VER^n` without `W`/`M`
+bounds): for every `n ≥ 18000`, there exists an unsatisfiable CNF `φ` over `2 * m * b` variables
 with `n - 1 ≤ m ≤ 120 * n`, `b = 2048 * Nat.clog 2 m = Θ(log n)`, clause width
 `≤ 240 * b = O(log n)`, and polynomial clause count `φ.length ≤ 2 ^ 120 * n * 2 ^ (240 * b)` such
 that every full multi-clause `StabbingPlanes.Tree` refutation `T` of `φ` with internal coefficients
@@ -1425,7 +1435,7 @@ Because `n - 1 ≤ m ≤ 120 * n`, we have `b = Θ(log n)` and `φ.length = poly
 binary-search term is `O(log n * (log n + log M))`. In particular, for polynomial internal
 coefficients `W = poly(n)` and polynomial leaf multipliers `M = poly(n)` (even
 `M = 2 ^ o(n / log n)`), the leaf term is `o(n * b)` and `T.depth = Ω(n)`. Unrestricted-depth,
-unrestricted-coefficient Stabbing Planes size lower bounds remain open. -/
+unrestricted-coefficient Stabbing Planes rank and size lower bounds remain open. -/
 theorem exists_liftedTseitin_boundedCoeff_spDepth_lb (n : ℕ) (hn : 18000 ≤ n) :
     ∃ m, n - 1 ≤ m ∧ m ≤ 120 * n ∧
       let b := 2048 * Nat.clog 2 m

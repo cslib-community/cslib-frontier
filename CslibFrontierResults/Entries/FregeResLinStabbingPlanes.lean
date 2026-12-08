@@ -21,26 +21,22 @@ register_result "mod3-tseitin-nullstellensatz-degree" where
   title := "Mod₃-Tseitin static Nullstellensatz degree lower bound and field-independent hard \
     constant-width CNFs"
   topic := "proof complexity"
-  sources := [
-    { paper := BussGrigorievImpagliazzoPitassi2001,
-      theorem := "Theorem 10, Corollary 21, and Lemmas 1–2",
-      locator := "Author JCSS final manuscript (journalfinal.pdf), §2 pp. 5–6, §3 p. 7, \
-        §6 p. 14, §7 p. 19" },
-    { paper := Grigoriev1998, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     Cslib.Logic.PL.Tseitin.minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree,
     Cslib.Logic.PL.CNF.exists_forall_univ_ns_refutableInDegree_le
   ]
   review := .recorded
-  scope := "2-bit Mod₃-Tseitin CNFs (CNF.mod3TseitinFormula) on connected finite multigraphs with \
-    |V| ≥ 2: over every field K with (3 : K) ≠ 0 (including 𝔽₂), every static Nullstellensatz \
-    refutation (NS.RefutableInDegree) with Boolean axioms has degree at least \
-    Multigraph.minBalancedCut ends. Formalizes the static Nullstellensatz lower bound for mod-3 \
-    Tseitin (whereas BGIP 2001 proves dynamic Polynomial Calculus for mod-p Tseitin and Grigoriev \
-    1998 proves mod-2 Nullstellensatz; no char-3 upper bound is formalized here). Combining mod-2 \
-    and mod-3 Tseitin on a 120-regular expander via a selector bit yields linear-size CNFs of \
-    width ≤ 241 requiring static Nullstellensatz degree Ω(m) simultaneously over every field K."
+  scope := "Library-original static Nullstellensatz formalization for 2-bit Mod₃-Tseitin CNFs \
+    (CNF.mod3TseitinFormula) on connected finite multigraphs with |V| ≥ 2: over every field K \
+    with (3 : K) ≠ 0 (including 𝔽₂), every static Nullstellensatz refutation \
+    (NS.RefutableInDegree) with Boolean axioms has degree at least Multigraph.minBalancedCut \
+    ends. Related to Buss–Grigoriev–Impagliazzo–Pitassi (2001, dynamic Polynomial Calculus \
+    for mod-p Tseitin with a char-p upper bound, not proved here) and Grigoriev (1998, mod-2 \
+    static Nullstellensatz). Combining mod-2 and mod-3 Tseitin on a 120-regular expander via a \
+    selector bit yields linear-size CNFs of width ≤ 241 requiring static Nullstellensatz degree \
+    Ω(m) simultaneously over every field K."
 
 register_result "bounded-depth-frege-count-two" where
   title := "Ajtai / BIKPP exponential AC⁰-Frege lower bound and Frege separation on Count₂"
@@ -92,31 +88,36 @@ register_result "bounded-depth-frege-grid-tseitin" where
 
 register_result "res-lin-tseitin-and-separations" where
   title := "Res(lin_R) simulation of Resolution, polynomial Res(⊕) Tseitin refutations, and \
-    separations"
+    bit-size separations"
   topic := "proof complexity"
   sources := [
     { paper := RazTzameret2008,
-      theorem := "Definition 3.1, Proposition 1, and Theorem 19",
+      theorem := "Definition 3.1, Proposition 1 (soundness and Resolution simulation), and \
+        Theorem 19 (p = 2)",
       locator := "arXiv:0708.1529, §3 pp. 9–10, §6.2 p. 22" },
     { paper := PartTzameret2020,
-      theorem := "Definition 5, Proposition 6, and Theorem 16",
+      theorem := "Definition 5, Proposition 6 (soundness), and Theorem 16 (DAG-like p = 2 \
+        specialization)",
       locator := "LIPIcs ITCS 2020 vol. 151, §3 pp. 19:13–19:14, 19:19" },
     { paper := ItsyksonSokolov2020, theorem := unverified, locator := unverified }
   ]
   theorems := [
     Cslib.Logic.PL.ResLin.toResLin_of_resolution,
-    Cslib.Logic.PL.ResLin.refutableInSize_resXor_tseitin,
+    Cslib.Logic.PL.ResLin.refutableInBitSize_resXor_tseitin,
     Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_resolution_simulates_resXor,
     Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf
   ]
   review := .recorded
   scope := "Full contraction-enabled DAG-like Res(lin_R) with syntactic weakening over an \
-    arbitrary commutative ring R (and Res(⊕) at R = ZMod 2), measured by clause line count on \
-    the upper-bound side: simulates Resolution linearly, refutes odd-charge Tseitin CNFs of max \
-    degree Δ in |V| * (7 * 2^Δ + 2) + 2 lines (every constructed clause has bounded width and \
-    polynomial bit-size over ZMod 2, so polynomial line count implies polynomial bit-size), and \
-    unconditionally separates Res(⊕) from both Resolution (on expanders) and bounded-depth \
-    Hilbert AC⁰-Frege (on 3-CNF grid3TseitinCNF)."
+    arbitrary commutative ring R (and Res(⊕) at R = ZMod 2), measured in Cook–Reckhow bit-size \
+    ResXorRefutableInBitSize (summing 1 + ∑ e ∈ C, (1 + e.coeff.support.card) across clauses C, \
+    matching Part–Tzameret ITCS 2020 p. 19:14): linearly simulates Resolution, refutes \
+    odd-charge Tseitin CNFs of max degree Δ in bit-size ≤ (|V| * (7 * 2^Δ + 2) + 2) * \
+    ((|V| + 2) * Δ + 5) (and 3-CNF grid3TseitinCNF in polynomial bit-size), and unconditionally \
+    separates Res(⊕) in Cook–Reckhow bit-size from both Resolution (on expanders) and \
+    bounded-depth Hilbert AC⁰-Frege (on 3-CNF grid3TseitinCNF). Note: Part–Tzameret Proposition 6 \
+    also includes implicational completeness (only soundness is proved here), and Theorem 16 is \
+    stated for tree-like mod-p proofs (specialized here to DAG-like p = 2)."
 
 register_result "res-lin-subset-sum-bit-size" where
   title := "Exponential DAG Res(lin_ℚ) Cook–Reckhow bit-size lower bound for Binary Value \
@@ -124,9 +125,8 @@ register_result "res-lin-subset-sum-bit-size" where
   topic := "proof complexity"
   sources := [
     { paper := PartTzameret2020,
-      theorem := "Theorem 21 (cf. Theorem 18, Lemmas 19–20)",
-      locator := "LIPIcs ITCS 2020 vol. 151, §4 pp. 19:20–19:22 \
-        (arXiv:1806.09383 Theorem 23 p. 23)" }
+      theorem := "Theorem 21",
+      locator := "LIPIcs ITCS 2020 vol. 151, §4 p. 19:22 (arXiv:1806.09383 Theorem 23 p. 23)" }
   ]
   theorems := [
     Cslib.Logic.PL.ResLin.two_pow_le_bitSize_sq_bvp,
@@ -167,27 +167,45 @@ register_result "stabbing-planes-tseitin-quasipoly" where
     degree and exponential Resolution size on expanders."
 
 register_result "stabbing-planes-communication-depth-lb" where
-  title := "Stabbing Planes communication extraction and lifted Tseitin bounded-coefficient depth \
-    lower bounds"
+  title := "Stabbing Planes real communication protocol extraction and monotone-interpolation \
+    reduction"
   topic := "proof complexity"
   sources := [
     { paper := BeameEtAl2018StabbingPlanes,
-      theorem := "Definitions 15–16, Lemma 17, and Theorem 21",
-      locator := "LIPIcs ITCS 2018 vol. 94, §5.1 p. 10:13, §5.2 p. 10:16 \
+      theorem := "Definitions 15–16, Lemma 17 (real-protocol half), and Corollary 23",
+      locator := "LIPIcs ITCS 2018 vol. 94, §5.1 p. 10:13, §5.2 p. 10:17 \
         (arXiv:1710.03219 §6 pp. 20–22)" }
   ]
   theorems := [
     Cslib.Logic.PL.StabbingPlanes.exists_realProtocol_of_tree,
+    Cslib.Logic.PL.StabbingPlanes.exists_realProtocol_exceedsAt_of_stabbingPlanes
+  ]
+  review := .recorded
+  scope := "Unrestricted two-party real communication protocol extraction for multi-clause-leaf \
+    Stabbing Planes trees: compiles any tree T refuting φ into a RealProtocol solving SearchCNF φ \
+    of depth ≤ T.depth + ⌈log₂ |φ|⌉ and ≤ T.size * |φ| leaves (faithful to the real-protocol half \
+    of ITCS 2018 Lemma 17 and Corollary 23, with binary search over φ replacing Carathéodory \
+    O(log n) leaf search), together with monotone-interpolation RealProtocol extraction for split \
+    CNFs (exists_realProtocol_exceedsAt_of_stabbingPlanes)."
+
+register_result "stabbing-planes-bounded-weight-depth-lb" where
+  title := "Stabbing Planes deterministic communication extraction and bounded-weight IP-lifted \
+    Tseitin depth lower bound"
+  topic := "proof complexity"
+  original := true
+  sources := []
+  theorems := [
     Cslib.Logic.PL.StabbingPlanes.exists_protocol_of_tree,
     Cslib.Logic.PL.StabbingPlanes.ecomplexity_searchCNF_le,
     Cslib.Logic.PL.StabbingPlanes.boundedCoeff_spDepth_lowerBound_of_decisionTree_search,
     Cslib.Logic.PL.StabbingPlanes.exists_liftedTseitin_boundedCoeff_spDepth_lb
   ]
   review := .recorded
-  scope := "Two-party communication extraction for multi-clause-leaf Stabbing Planes trees: \
-    compiles any tree to a RealProtocol of depth ≤ T.depth + ⌈log₂ |φ|⌉ (unrestricted, matching \
-    ITCS 2018 Lemma 17) and compiles trees with internal maxCoeff ≤ W and leaf maxLeafMul ≤ M \
-    to deterministic Protocols solving SearchCNF φ. Inner-product gadget lifting of expander \
-    Tseitin CNFs (liftCNF, poly(n) clauses of width O(log n) rather than constant-width \
-    Tseitin ∘ VER^n) yields Ω(n) SP depth lower bounds when W = poly(n) and M = 2^o(n / log n); \
-    unrestricted SP rank/size lower bounds remain open."
+  scope := "Library-original bounded-weight deterministic communication extraction and depth \
+    lower bound for Stabbing Planes (not ITCS 2018 Theorem 21, which proves an unrestricted SP \
+    rank lower bound on constant-width Tseitin ∘ VER^n): compiles trees with bounded internal \
+    slab coefficients T.maxCoeff ≤ W and bounded leaf Farkas multipliers T.maxLeafMul ≤ M into \
+    deterministic Protocols solving SearchCNF φ, and combines with inner-product gadget lifting \
+    of expander Tseitin CNFs (liftCNF, poly(n) clauses of width O(log n)) to obtain Ω(n) SP \
+    depth lower bounds when W = poly(n) and M = 2^o(n / log n). Unrestricted SP rank and size \
+    lower bounds remain open."

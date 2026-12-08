@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Cslib.Foundations.Data.Nat.PolynomialBound
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthCountTwo
+public import CslibFrontier.Logics.Propositional.Frege.TreeKEval
 public import CslibFrontier.Logics.Propositional.Tseitin
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Logics.Propositional.Frege.BoundedDepthCountTwo
 import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fin.VecNotation
@@ -1926,7 +1928,7 @@ private theorem dm_tseitin_lb_of_routing {E V : ℕ → Type}
   -- Choose `n₀` so `256 ^ (2 * 4 ^ (d + 2)) ≤ n` and polynomial overhead `< 2 ^ (s / 2)`
   let degP : ℕ := k + 5
   let coeffP : ℕ := C_V * 16 ^ k * 1000 * (k + 1) + 100
-  obtain ⟨n₁, hn₁, hdom⟩ := CountTwo.exists_forall_pow_lt_two_pow_floor_div (C := 512) (by omega)
+  obtain ⟨n₁, hn₁, hdom⟩ := Frege.exists_forall_pow_lt_two_pow_floor_div (C := 512) (by omega)
     (d + 2) (degP + 2)
   refine ⟨max n₁ (max (256 ^ (2 * 4 ^ (d + 2))) (max coeffP 8)), fun n hn L hL hbot hdep => ?_⟩
   obtain ⟨hn1, hn_256, hn_c, hn8⟩ :
@@ -4058,7 +4060,7 @@ private theorem frege_tseitin_lb_of_derives {E : ℕ → Type} [∀ n, Decidable
   obtain ⟨D, S, hD, hS, hT⟩ := exists_derivesInDepth_taut3 80
   refine ⟨D + 3, fun d => ?_⟩
   let coeffP : ℕ := C_cnf * 9 * 27 * (90 * S + 600) + 100
-  obtain ⟨n₁, hn₁, hdom⟩ := CountTwo.exists_forall_pow_lt_two_pow_floor_div (C := 512) (by omega)
+  obtain ⟨n₁, hn₁, hdom⟩ := Frege.exists_forall_pow_lt_two_pow_floor_div (C := 512) (by omega)
     (d + (D + 3)) 7
   refine ⟨max n₁ (max (256 ^ (2 * 4 ^ (d + (D + 3)))) (max coeffP 8)),
     fun n hn L hL hbot hdep => ?_⟩
@@ -4259,7 +4261,7 @@ private theorem not_simulates_of_stretched_lb_and_poly_ub {E : ℕ → Type} [�
   obtain ⟨K₀, hK₀⟩ := hlb
   obtain ⟨n_lb, hn_lb⟩ := hK₀ d
   obtain ⟨c, k, hck⟩ := polynomiallyBounded_iff_le.mp (hf.comp hp)
-  obtain ⟨n_dom, _, hdom⟩ := CountTwo.exists_forall_pow_lt_two_pow_floor_div (C := 512) (by omega)
+  obtain ⟨n_dom, _, hdom⟩ := Frege.exists_forall_pow_lt_two_pow_floor_div (C := 512) (by omega)
     (d + K₀) (2 * k + 1)
   let N := max n_lb (max n_dom (max c 2))
   have hN_lb : n_lb ≤ N := le_max_left ..

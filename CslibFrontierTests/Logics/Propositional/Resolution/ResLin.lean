@@ -46,21 +46,23 @@ theorem witness_sound_satisfiable :
   intro href
   exact href.not_satisfiable ⟨fun _ => true, by decide⟩
 
-/-- Concrete `Res(⊕)` refutation of a 2-vertex, 1-edge odd-charge Tseitin multigraph. -/
+/-- Concrete `Res(⊕)` Cook–Reckhow bit-size refutation of a 2-vertex, 1-edge odd-charge Tseitin
+multigraph. -/
 theorem witness_resXor_two_vertex_tseitin :
     let ends : Fin 1 → Sym2 (Fin 2) := fun _ => s((0 : Fin 2), (1 : Fin 2))
     let χ : Fin 2 → Bool := fun v => decide (v = 0)
-    ResLin.ResXorRefutableInSize (CNF.tseitinFormula ends χ) 34 := by
+    ResLin.ResXorRefutableInBitSize (CNF.tseitinFormula ends χ) 306 := by
   intro ends χ
   have hdeg : ∀ v : Fin 2, (Multigraph.incidence ends v).card ≤ 1 := fun v =>
     (Finset.card_le_univ _).trans (by rw [Fintype.card_fin])
   have hodd : parityOn (Finset.univ : Finset (Fin 2)) χ = true := by decide
-  simpa using ResLin.refutableInSize_resXor_tseitin ends χ (Δ := 1) hdeg hodd
+  simpa using ResLin.refutableInBitSize_resXor_tseitin ends χ (Δ := 1) hdeg hodd
 
-/-- Concrete `Res(⊕)` refutation of `grid3TseitinCNF 0` in at most `118` lines. -/
+/-- Concrete `Res(⊕)` Cook–Reckhow bit-size refutation of `grid3TseitinCNF 0` in at most
+`2006` bits. -/
 theorem witness_resXor_grid3Tseitin_zero :
-    ResLin.ResXorRefutableInSize (Tseitin.grid3TseitinCNF 0) 118 := by
-  simpa using ResLin.refutableInSize_resXor_grid3Tseitin 0
+    ResLin.ResXorRefutableInBitSize (Tseitin.grid3TseitinCNF 0) 2006 := by
+  simpa using ResLin.refutableInBitSize_resXor_grid3Tseitin 0
 
 /-- Concrete `BVP_0(4)` Part–Tzameret bit-size lower bound (`8 ≤ 24 * (proofBitSize ls) ^ 2`),
 paired with the `84`-bit Cutting Planes refutation of `bvpIneqs 2` and `ratBitLen 0 = 2`. -/

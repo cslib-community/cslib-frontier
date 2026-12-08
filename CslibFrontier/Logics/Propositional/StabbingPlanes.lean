@@ -330,49 +330,91 @@ private structure Derives {V : Type*} [DecidableEq V] (ctx : List (Ineq V)) (I :
       leOneMul.sum (fun v m => m • Ineq.leOne v)
     tot.coeff = I.coeff ∧ I.bound ≤ tot.bound
 
+private theorem exists_fin_getElem_of_mem {α : Type*} {l : List α} {a : α} (h : a ∈ l) :
+    ∃ i : Fin l.length, l[i] = a := by
+  obtain ⟨k, hk, hget⟩ := List.mem_iff_getElem.1 h
+  exact ⟨⟨k, hk⟩, hget⟩
+
+private theorem Derives.sound_zero {V : Type*} (ctx : List (Ineq V)) :
+    let tot : Ineq V :=
+      (∑ i : Fin ctx.length, (0 : ℕ) • ctx[i]) +
+      (0 : V →₀ ℕ).sum (fun v m => m • Ineq.nonneg v) +
+      (0 : V →₀ ℕ).sum (fun v m => m • Ineq.leOne v)
+    tot.coeff = (0 : Ineq V).coeff ∧ (0 : Ineq V).bound ≤ tot.bound := by
+  simp
+
 private def Derives.zero {V : Type*} [DecidableEq V] (ctx : List (Ineq V)) :
     Derives ctx (0 : Ineq V) where
   ctxMul := fun _ => 0
   nonnegMul := 0
   leOneMul := 0
-  sound := by simp
+  sound := Derives.sound_zero ctx
+
+private theorem Derives.sound_ofIdx {V : Type*} {ctx : List (Ineq V)}
+    (i : Fin ctx.length) :
+    let tot : Ineq V :=
+      (∑ j : Fin ctx.length, (if j = i then 1 else 0) • ctx[j]) +
+      (0 : V →₀ ℕ).sum (fun v m => m • Ineq.nonneg v) +
+      (0 : V →₀ ℕ).sum (fun v m => m • Ineq.leOne v)
+    tot.coeff = ctx[i].coeff ∧ ctx[i].bound ≤ tot.bound := by
+  constructor <;> simp
 
 private def Derives.ofIdx {V : Type*} [DecidableEq V] {ctx : List (Ineq V)}
     (i : Fin ctx.length) : Derives ctx ctx[i] where
   ctxMul := fun j => if j = i then 1 else 0
   nonnegMul := 0
   leOneMul := 0
-  sound := by
-    constructor <;> simp
+  sound := Derives.sound_ofIdx i
+
+private theorem Derives.sound_ofMem {V : Type*} {ctx : List (Ineq V)} {I : Ineq V}
+    (hI : I ∈ ctx) :
+    let idx : Fin ctx.length := Classical.choose (exists_fin_getElem_of_mem hI)
+    let tot : Ineq V :=
+      (∑ j : Fin ctx.length, (if j = idx then 1 else 0) • ctx[j]) +
+      (0 : V →₀ ℕ).sum (fun v m => m • Ineq.nonneg v) +
+      (0 : V →₀ ℕ).sum (fun v m => m • Ineq.leOne v)
+    tot.coeff = I.coeff ∧ I.bound ≤ tot.bound := by
+  intro idx
+  have hget : ctx[idx.val] = I := Classical.choose_spec (exists_fin_getElem_of_mem hI)
+  constructor <;> simp [hget]
 
 private def Derives.ofMem {V : Type*} [DecidableEq V] {ctx : List (Ineq V)} {I : Ineq V}
     (hI : I ∈ ctx) : Derives ctx I :=
-  have hex : ∃ i : Fin ctx.length, ctx[i] = I := by
-    obtain ⟨k, hk, hget⟩ := List.mem_iff_getElem.1 hI
-    exact ⟨⟨k, hk⟩, hget⟩
-  let idx : Fin ctx.length := Classical.choose hex
+  let idx : Fin ctx.length := Classical.choose (exists_fin_getElem_of_mem hI)
   { ctxMul := fun j => if j = idx then 1 else 0
     nonnegMul := 0
     leOneMul := 0
-    sound := by
-      have hget : ctx[idx.val] = I := Classical.choose_spec hex
-      constructor <;> simp [hget] }
+    sound := Derives.sound_ofMem hI }
+
+private theorem Derives.sound_nonneg {V : Type*} (ctx : List (Ineq V)) (v : V) :
+    let tot : Ineq V :=
+      (∑ i : Fin ctx.length, (0 : ℕ) • ctx[i]) +
+      (Finsupp.single v (1 : ℕ)).sum (fun w m => m • Ineq.nonneg w) +
+      (0 : V →₀ ℕ).sum (fun w m => m • Ineq.leOne w)
+    tot.coeff = (Ineq.nonneg v).coeff ∧ (Ineq.nonneg v).bound ≤ tot.bound := by
+  simp [Finsupp.sum_single_index]
 
 private def Derives.nonneg {V : Type*} [DecidableEq V] (ctx : List (Ineq V)) (v : V) :
     Derives ctx (Ineq.nonneg v) where
   ctxMul := fun _ => 0
   nonnegMul := Finsupp.single v 1
   leOneMul := 0
-  sound := by
-    simp [Finsupp.sum_single_index]
+  sound := Derives.sound_nonneg ctx v
+
+private theorem Derives.sound_leOne {V : Type*} (ctx : List (Ineq V)) (v : V) :
+    let tot : Ineq V :=
+      (∑ i : Fin ctx.length, (0 : ℕ) • ctx[i]) +
+      (0 : V →₀ ℕ).sum (fun w m => m • Ineq.nonneg w) +
+      (Finsupp.single v (1 : ℕ)).sum (fun w m => m • Ineq.leOne w)
+    tot.coeff = (Ineq.leOne v).coeff ∧ (Ineq.leOne v).bound ≤ tot.bound := by
+  simp [Finsupp.sum_single_index]
 
 private def Derives.leOne {V : Type*} [DecidableEq V] (ctx : List (Ineq V)) (v : V) :
     Derives ctx (Ineq.leOne v) where
   ctxMul := fun _ => 0
   nonnegMul := 0
   leOneMul := Finsupp.single v 1
-  sound := by
-    simp [Finsupp.sum_single_index]
+  sound := Derives.sound_leOne ctx v
 
 private theorem finsupp_sum_add_nsmul {V : Type*} (f g : V →₀ ℕ) (h : V → Ineq V) :
     (f + g).sum (fun v m => m • h v) =
@@ -391,93 +433,118 @@ private theorem finsupp_sum_smul_nsmul {V : Type*} (c : ℕ) (f : V →₀ ℕ) 
     refine Finset.sum_congr rfl fun v _ => ?_
     simp [smul_smul]
 
+private theorem Derives.sound_add {V : Type*} [DecidableEq V] {ctx : List (Ineq V)} {I J : Ineq V}
+    (dI : Derives ctx I) (dJ : Derives ctx J) :
+    let tot : Ineq V :=
+      (∑ i : Fin ctx.length, (dI.ctxMul i + dJ.ctxMul i) • ctx[i]) +
+      (dI.nonnegMul + dJ.nonnegMul).sum (fun v m => m • Ineq.nonneg v) +
+      (dI.leOneMul + dJ.leOneMul).sum (fun v m => m • Ineq.leOne v)
+    tot.coeff = (I + J).coeff ∧ (I + J).bound ≤ tot.bound := by
+  have hsum : (∑ i : Fin ctx.length, (dI.ctxMul i + dJ.ctxMul i) • ctx[i]) =
+      (∑ i : Fin ctx.length, dI.ctxMul i • ctx[i]) +
+      (∑ i : Fin ctx.length, dJ.ctxMul i • ctx[i]) := by
+    simp_rw [add_nsmul, Finset.sum_add_distrib]
+  have hnn := finsupp_sum_add_nsmul dI.nonnegMul dJ.nonnegMul Ineq.nonneg
+  have hlo := finsupp_sum_add_nsmul dI.leOneMul dJ.leOneMul Ineq.leOne
+  have hI := dI.sound
+  have hJ := dJ.sound
+  constructor
+  · simp only [Ineq.coeff_add, hsum, hnn, hlo]
+    have hcI := hI.1
+    have hcJ := hJ.1
+    simp only [Ineq.coeff_add] at hcI hcJ
+    rw [← hcI, ← hcJ]
+    abel
+  · simp only [Ineq.bound_add, hsum, hnn, hlo]
+    have hbI := hI.2
+    have hbJ := hJ.2
+    simp only [Ineq.bound_add] at hbI hbJ
+    linarith
+
 private def Derives.add {V : Type*} [DecidableEq V] {ctx : List (Ineq V)} {I J : Ineq V}
     (dI : Derives ctx I) (dJ : Derives ctx J) : Derives ctx (I + J) where
   ctxMul := fun i => dI.ctxMul i + dJ.ctxMul i
   nonnegMul := dI.nonnegMul + dJ.nonnegMul
   leOneMul := dI.leOneMul + dJ.leOneMul
-  sound := by
-    have hsum : (∑ i : Fin ctx.length, (dI.ctxMul i + dJ.ctxMul i) • ctx[i]) =
-        (∑ i : Fin ctx.length, dI.ctxMul i • ctx[i]) +
-        (∑ i : Fin ctx.length, dJ.ctxMul i • ctx[i]) := by
-      simp_rw [add_nsmul, Finset.sum_add_distrib]
-    have hnn := finsupp_sum_add_nsmul dI.nonnegMul dJ.nonnegMul Ineq.nonneg
-    have hlo := finsupp_sum_add_nsmul dI.leOneMul dJ.leOneMul Ineq.leOne
-    have hI := dI.sound
-    have hJ := dJ.sound
-    constructor
-    · simp only [Ineq.coeff_add, hsum, hnn, hlo]
-      have hcI := hI.1
-      have hcJ := hJ.1
-      simp only [Ineq.coeff_add] at hcI hcJ
-      rw [← hcI, ← hcJ]
-      abel
-    · simp only [Ineq.bound_add, hsum, hnn, hlo]
-      have hbI := hI.2
-      have hbJ := hJ.2
-      simp only [Ineq.bound_add] at hbI hbJ
-      linarith
+  sound := Derives.sound_add dI dJ
+
+private theorem Derives.sound_nsmul {V : Type*} [DecidableEq V] {ctx : List (Ineq V)} {I : Ineq V}
+    (c : ℕ) (dI : Derives ctx I) :
+    let tot : Ineq V :=
+      (∑ i : Fin ctx.length, (c * dI.ctxMul i) • ctx[i]) +
+      (c • dI.nonnegMul).sum (fun v m => m • Ineq.nonneg v) +
+      (c • dI.leOneMul).sum (fun v m => m • Ineq.leOne v)
+    tot.coeff = (c • I).coeff ∧ (c • I).bound ≤ tot.bound := by
+  have hsum : (∑ i : Fin ctx.length, (c * dI.ctxMul i) • ctx[i]) =
+      c • (∑ i : Fin ctx.length, dI.ctxMul i • ctx[i]) := by
+    rw [Finset.smul_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [mul_comm, mul_nsmul]
+  have hnn := finsupp_sum_smul_nsmul c dI.nonnegMul Ineq.nonneg
+  have hlo := finsupp_sum_smul_nsmul c dI.leOneMul Ineq.leOne
+  have hI := dI.sound
+  have htot :
+      (∑ i : Fin ctx.length, (c * dI.ctxMul i) • ctx[i]) +
+        (c • dI.nonnegMul).sum (fun v m => m • Ineq.nonneg v) +
+        (c • dI.leOneMul).sum (fun v m => m • Ineq.leOne v) =
+      c • ((∑ i : Fin ctx.length, dI.ctxMul i • ctx[i]) +
+        dI.nonnegMul.sum (fun v m => m • Ineq.nonneg v) +
+        dI.leOneMul.sum (fun v m => m • Ineq.leOne v)) := by
+    rw [hsum, hnn, hlo, smul_add, smul_add]
+  dsimp only
+  rw [htot]
+  constructor
+  · simp only [Ineq.coeff_nsmul, hI.1]
+  · simp only [Ineq.bound_nsmul, nsmul_eq_mul]
+    exact mul_le_mul_of_nonneg_left hI.2 (Int.natCast_nonneg c)
 
 private def Derives.nsmul {V : Type*} [DecidableEq V] {ctx : List (Ineq V)} {I : Ineq V}
     (c : ℕ) (dI : Derives ctx I) : Derives ctx (c • I) where
   ctxMul := fun i => c * dI.ctxMul i
   nonnegMul := c • dI.nonnegMul
   leOneMul := c • dI.leOneMul
-  sound := by
-    have hsum : (∑ i : Fin ctx.length, (c * dI.ctxMul i) • ctx[i]) =
-        c • (∑ i : Fin ctx.length, dI.ctxMul i • ctx[i]) := by
-      rw [Finset.smul_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [mul_comm, mul_nsmul]
-    have hnn := finsupp_sum_smul_nsmul c dI.nonnegMul Ineq.nonneg
-    have hlo := finsupp_sum_smul_nsmul c dI.leOneMul Ineq.leOne
-    have hI := dI.sound
-    have htot :
-        (∑ i : Fin ctx.length, (c * dI.ctxMul i) • ctx[i]) +
-          (c • dI.nonnegMul).sum (fun v m => m • Ineq.nonneg v) +
-          (c • dI.leOneMul).sum (fun v m => m • Ineq.leOne v) =
-        c • ((∑ i : Fin ctx.length, dI.ctxMul i • ctx[i]) +
-          dI.nonnegMul.sum (fun v m => m • Ineq.nonneg v) +
-          dI.leOneMul.sum (fun v m => m • Ineq.leOne v)) := by
-      rw [hsum, hnn, hlo, smul_add, smul_add]
-    rw [htot]
-    constructor
-    · simp only [Ineq.coeff_nsmul, hI.1]
-    · simp only [Ineq.bound_nsmul, nsmul_eq_mul]
-      exact mul_le_mul_of_nonneg_left hI.2 (Int.natCast_nonneg c)
+  sound := Derives.sound_nsmul c dI
+
+private theorem Derives.sound_weaken {V : Type*} [DecidableEq V] {ctx ctx' : List (Ineq V)}
+    {I : Ineq V} (d : Derives ctx I) (hsub : ∀ J ∈ ctx, J ∈ ctx') :
+    let mapIdx (i : Fin ctx.length) : Fin ctx'.length :=
+      Classical.choose (exists_fin_getElem_of_mem (hsub ctx[i] (List.getElem_mem i.isLt)))
+    let tot : Ineq V :=
+      (∑ j : Fin ctx'.length,
+        (∑ i : Fin ctx.length, if mapIdx i = j then d.ctxMul i else 0) • ctx'[j]) +
+      d.nonnegMul.sum (fun v m => m • Ineq.nonneg v) +
+      d.leOneMul.sum (fun v m => m • Ineq.leOne v)
+    tot.coeff = I.coeff ∧ I.bound ≤ tot.bound := by
+  intro mapIdx
+  have hsum : (∑ j : Fin ctx'.length,
+      (∑ i : Fin ctx.length, if mapIdx i = j then d.ctxMul i else 0) • ctx'[j]) =
+      ∑ i : Fin ctx.length, d.ctxMul i • ctx[i] := by
+    have h1 : ∀ j : Fin ctx'.length,
+        (∑ i : Fin ctx.length, if mapIdx i = j then d.ctxMul i else 0) • ctx'[j] =
+        ∑ i : Fin ctx.length, (if mapIdx i = j then d.ctxMul i else 0) • ctx'[j] :=
+      fun j => Finset.sum_smul ..
+    simp_rw [h1]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [Finset.sum_eq_single (mapIdx i)]
+    · have hget : ctx'[mapIdx i] = ctx[i] :=
+        Classical.choose_spec (exists_fin_getElem_of_mem (hsub ctx[i] (List.getElem_mem i.isLt)))
+      simp [hget]
+    · intro j _ hj
+      simp [Ne.symm hj]
+    · intro h; exact absurd (Finset.mem_univ (mapIdx i)) h
+  dsimp only
+  rw [hsum]
+  exact d.sound
 
 private def Derives.weaken {V : Type*} [DecidableEq V] {ctx ctx' : List (Ineq V)} {I : Ineq V}
     (d : Derives ctx I) (hsub : ∀ J ∈ ctx, J ∈ ctx') : Derives ctx' I :=
   let mapIdx (i : Fin ctx.length) : Fin ctx'.length :=
-    Classical.choose (show ∃ j : Fin ctx'.length, ctx'[j] = ctx[i] from by
-      obtain ⟨k, hk, hget⟩ := List.mem_iff_getElem.1 (hsub ctx[i] (List.getElem_mem i.isLt))
-      exact ⟨⟨k, hk⟩, hget⟩)
+    Classical.choose (exists_fin_getElem_of_mem (hsub ctx[i] (List.getElem_mem i.isLt)))
   { ctxMul := fun j => ∑ i : Fin ctx.length, if mapIdx i = j then d.ctxMul i else 0
     nonnegMul := d.nonnegMul
     leOneMul := d.leOneMul
-    sound := by
-      have hsum : (∑ j : Fin ctx'.length,
-          (∑ i : Fin ctx.length, if mapIdx i = j then d.ctxMul i else 0) • ctx'[j]) =
-          ∑ i : Fin ctx.length, d.ctxMul i • ctx[i] := by
-        have h1 : ∀ j : Fin ctx'.length,
-            (∑ i : Fin ctx.length, if mapIdx i = j then d.ctxMul i else 0) • ctx'[j] =
-            ∑ i : Fin ctx.length, (if mapIdx i = j then d.ctxMul i else 0) • ctx'[j] :=
-          fun j => Finset.sum_smul ..
-        simp_rw [h1]
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [Finset.sum_eq_single (mapIdx i)]
-        · have hget : ctx'[mapIdx i] = ctx[i] := Classical.choose_spec
-            (show ∃ j : Fin ctx'.length, ctx'[j] = ctx[i] from by
-              obtain ⟨k, hk, hget⟩ :=
-                List.mem_iff_getElem.1 (hsub ctx[i] (List.getElem_mem i.isLt))
-              exact ⟨⟨k, hk⟩, hget⟩)
-          simp [hget]
-        · intro j _ hj
-          simp [Ne.symm hj]
-        · intro h; exact absurd (Finset.mem_univ (mapIdx i)) h
-      rw [hsum]
-      exact d.sound }
+    sound := Derives.sound_weaken d hsub }
 
 private def Derives.castIneq {V : Type*} [DecidableEq V] {ctx : List (Ineq V)} {I J : Ineq V}
     (d : Derives ctx I) (hcoeff : I.coeff = J.coeff) (hbound : J.bound ≤ I.bound) :
@@ -487,6 +554,19 @@ private def Derives.castIneq {V : Type*} [DecidableEq V] {ctx : List (Ineq V)} {
   leOneMul := d.leOneMul
   sound := ⟨d.sound.1.trans hcoeff, hbound.trans d.sound.2⟩
 
+private theorem Derives.cert_sound_toFarkasCertNone {V : Type*} [DecidableEq V] {φ : CNF V}
+    {ctx : List (Ineq V)} {I : Ineq V} (d : Derives ctx I)
+    (hcoeff : I.coeff = 0) (hbound : 1 ≤ I.bound) :
+    let tot : Ineq V :=
+      (∑ i : Fin φ.length, (0 : ℕ) • φ[i].toIneq) +
+      (∑ i : Fin ctx.length, d.ctxMul i • ctx[i]) +
+      d.nonnegMul.sum (fun v m => m • Ineq.nonneg v) +
+      d.leOneMul.sum (fun v m => m • Ineq.leOne v)
+    tot.coeff = 0 ∧ 1 ≤ tot.bound := by
+  dsimp only
+  simp only [zero_nsmul, Finset.sum_const_zero, zero_add]
+  exact ⟨d.sound.1.trans hcoeff, hbound.trans d.sound.2⟩
+
 private def Derives.toFarkasCertNone {V : Type*} [DecidableEq V] {φ : CNF V}
     {ctx : List (Ineq V)} {I : Ineq V} (d : Derives ctx I)
     (hcoeff : I.coeff = 0) (hbound : 1 ≤ I.bound) : FarkasCert V φ ctx where
@@ -494,9 +574,7 @@ private def Derives.toFarkasCertNone {V : Type*} [DecidableEq V] {φ : CNF V}
   ctxMul := d.ctxMul
   nonnegMul := d.nonnegMul
   leOneMul := d.leOneMul
-  cert_sound := by
-    simp only [zero_nsmul, Finset.sum_const_zero, zero_add]
-    exact ⟨d.sound.1.trans hcoeff, hbound.trans d.sound.2⟩
+  cert_sound := Derives.cert_sound_toFarkasCertNone d hcoeff hbound
 
 private theorem Derives.maxClauseMul_toFarkasCertNone {V : Type*} [DecidableEq V] {φ : CNF V}
     {ctx : List (Ineq V)} {I : Ineq V} (d : Derives ctx I)
@@ -504,38 +582,48 @@ private theorem Derives.maxClauseMul_toFarkasCertNone {V : Type*} [DecidableEq V
     (d.toFarkasCertNone (φ := φ) hcoeff hbound).maxClauseMul = 0 := by
   simp [FarkasCert.maxClauseMul, Derives.toFarkasCertNone]
 
+private theorem Derives.cert_sound_toFarkasCertClause {V : Type*} [DecidableEq V] {φ : CNF V}
+    {ctx : List (Ineq V)} {c : Clause V} (hc : c ∈ φ) (k : ℕ) {I : Ineq V} (d : Derives ctx I)
+    (hcoeff : (k • c.toIneq + I).coeff = 0) (hbound : 1 ≤ (k • c.toIneq + I).bound) :
+    let idx : Fin φ.length := Classical.choose (exists_fin_getElem_of_mem hc)
+    let tot : Ineq V :=
+      (∑ i : Fin φ.length, (if i = idx then k else 0) • φ[i].toIneq) +
+      (∑ i : Fin ctx.length, d.ctxMul i • ctx[i]) +
+      d.nonnegMul.sum (fun v m => m • Ineq.nonneg v) +
+      d.leOneMul.sum (fun v m => m • Ineq.leOne v)
+    tot.coeff = 0 ∧ 1 ≤ tot.bound := by
+  intro idx
+  have hget : φ[idx] = c := Classical.choose_spec (exists_fin_getElem_of_mem hc)
+  have hsum : (∑ i : Fin φ.length, (if i = idx then k else 0) • φ[i].toIneq) =
+      k • c.toIneq := by
+    rw [Finset.sum_eq_single idx]
+    · simp [hget]
+    · intro i _ hi; simp [hi]
+    · intro h; exact absurd (Finset.mem_univ idx) h
+  dsimp only
+  rw [hsum]
+  have hd := d.sound
+  constructor
+  · simp only [Ineq.coeff_add] at hcoeff ⊢
+    have hc' := hd.1
+    simp only [Ineq.coeff_add] at hc'
+    rw [← hcoeff, ← hc']
+    abel
+  · simp only [Ineq.bound_add] at hbound ⊢
+    have hb := hd.2
+    simp only [Ineq.bound_add] at hb
+    linarith
+
 private def Derives.toFarkasCertClause {V : Type*} [DecidableEq V] {φ : CNF V}
     {ctx : List (Ineq V)} {c : Clause V} (hc : c ∈ φ) (k : ℕ) {I : Ineq V} (d : Derives ctx I)
     (hcoeff : (k • c.toIneq + I).coeff = 0) (hbound : 1 ≤ (k • c.toIneq + I).bound) :
     FarkasCert V φ ctx :=
-  have hex : ∃ i : Fin φ.length, φ[i] = c := by
-    obtain ⟨n, hn, hget⟩ := List.mem_iff_getElem.1 hc
-    exact ⟨⟨n, hn⟩, hget⟩
-  let idx : Fin φ.length := Classical.choose hex
+  let idx : Fin φ.length := Classical.choose (exists_fin_getElem_of_mem hc)
   { clauseMul := fun i => if i = idx then k else 0
     ctxMul := d.ctxMul
     nonnegMul := d.nonnegMul
     leOneMul := d.leOneMul
-    cert_sound := by
-      have hget : φ[idx] = c := Classical.choose_spec hex
-      have hsum : (∑ i : Fin φ.length, (if i = idx then k else 0) • φ[i].toIneq) =
-          k • c.toIneq := by
-        rw [Finset.sum_eq_single idx]
-        · simp [hget]
-        · intro i _ hi; simp [hi]
-        · intro h; exact absurd (Finset.mem_univ idx) h
-      rw [hsum]
-      have hd := d.sound
-      constructor
-      · simp only [Ineq.coeff_add] at hcoeff ⊢
-        have hc := hd.1
-        simp only [Ineq.coeff_add] at hc
-        rw [← hcoeff, ← hc]
-        abel
-      · simp only [Ineq.bound_add] at hbound ⊢
-        have hb := hd.2
-        simp only [Ineq.bound_add] at hb
-        linarith }
+    cert_sound := Derives.cert_sound_toFarkasCertClause hc k d hcoeff hbound }
 
 private theorem Derives.maxClauseMul_toFarkasCertClause_le {V : Type*} [DecidableEq V] {φ : CNF V}
     {ctx : List (Ineq V)} {c : Clause V} (hc : c ∈ φ) (k : ℕ) {I : Ineq V} (d : Derives ctx I)
@@ -553,18 +641,16 @@ private def Derives.listSum {V ι : Type*} [DecidableEq V] {ctx : List (Ineq V)}
     (hf a (List.mem_cons_self ..)).add
       (Derives.listSum l f fun i hi => hf i (List.mem_cons_of_mem a hi))
 
+private theorem listSum_toList_eq_sum {V ι : Type*} (s : Finset ι) (f : ι → Ineq V) :
+    (s.toList.map f).sum = ∑ i ∈ s, f i := by
+  rw [← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]; rfl
+
 private def Derives.sum {V ι : Type*} [DecidableEq V] {ctx : List (Ineq V)}
     (s : Finset ι) (f : ι → Ineq V) (hf : ∀ i ∈ s, Derives ctx (f i)) :
     Derives ctx (∑ i ∈ s, f i) :=
   (Derives.listSum s.toList f fun i hi => hf i (Finset.mem_toList.1 hi)).castIneq
-    (by
-      have heq : (s.toList.map f).sum = ∑ i ∈ s, f i := by
-        rw [← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]; rfl
-      rw [heq])
-    (by
-      have heq : (s.toList.map f).sum = ∑ i ∈ s, f i := by
-        rw [← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]; rfl
-      rw [heq])
+    (congrArg Ineq.coeff (listSum_toList_eq_sum s f))
+    (congrArg Ineq.bound (listSum_toList_eq_sum s f)).ge
 
 /-! ### Part 4: Linear simulation `CuttingPlanes ≤_p Tree-SP` (`BeameEtAl2018StabbingPlanes`) -/
 
@@ -744,20 +830,34 @@ private theorem indVec_empty {E : Type*} :
     indVec (∅ : Finset E) = 0 := by
   simp [indVec]
 
+private theorem sum_nonneg_coeff_eq_indVec {E : Type*} (A : Finset E) :
+    (∑ e ∈ A, Ineq.nonneg e).coeff = indVec A := by
+  simp [indVec, Ineq.nonneg]
+
+private theorem sum_nonneg_bound_eq_zero {E : Type*} (A : Finset E) :
+    (∑ e ∈ A, Ineq.nonneg e).bound = 0 := by
+  simp [Ineq.nonneg]
+
 private def derives_indVec_ge_zero {E : Type*} [DecidableEq E] (ctx : List (Ineq E))
     (A : Finset E) : Derives ctx (Ineq.mk (indVec A) 0) :=
   (Derives.sum A (fun e => Ineq.nonneg e) (fun e _ => Derives.nonneg ctx e)).castIneq
-    (by simp [indVec, Ineq.nonneg])
-    (by simp [Ineq.nonneg])
+    (sum_nonneg_coeff_eq_indVec A) (sum_nonneg_bound_eq_zero A).ge
+
+private theorem sum_leOne_coeff_eq_neg_indVec {E : Type*} (A : Finset E) :
+    (∑ e ∈ A, Ineq.leOne e).coeff = -indVec A := by
+  classical
+  simp only [Ineq.coeff_sum, Ineq.coeff_leOne, indVec, ← Finset.sum_neg_distrib]
+  refine Finset.sum_congr rfl fun e _ => ?_
+  ext x; simp [Finsupp.single_apply]
+
+private theorem sum_leOne_bound_eq_neg_card {E : Type*} (A : Finset E) :
+    (∑ e ∈ A, Ineq.leOne e).bound = -(#A : ℤ) := by
+  simp [Ineq.leOne]
 
 private def derives_neg_indVec_ge_neg_card {E : Type*} [DecidableEq E] (ctx : List (Ineq E))
     (A : Finset E) : Derives ctx (Ineq.mk (-indVec A) (-(#A : ℤ))) :=
   (Derives.sum A (fun e => Ineq.leOne e) (fun e _ => Derives.leOne ctx e)).castIneq
-    (by
-      simp only [Ineq.coeff_sum, Ineq.coeff_leOne, indVec, ← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun e _ => ?_
-      ext x; simp [Finsupp.single_apply])
-    (by simp [Ineq.leOne])
+    (sum_leOne_coeff_eq_neg_indVec A) (sum_leOne_bound_eq_neg_card A).ge
 
 /-- Binary-search slab branching over `[lo, hi]` for the sum `∑_{e ∈ A} x_e`, using exclusively
 `{0, 1}` hyperplane coefficients (`maxCoeff ≤ 1`). Produces total node count satisfying
