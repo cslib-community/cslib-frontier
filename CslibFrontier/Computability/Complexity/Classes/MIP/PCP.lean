@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.MIP.ArithmeticRound
 import CslibFrontier.Computability.Complexity.Classes.MIP.AxisSoundness
 import CslibFrontier.Computability.Complexity.Classes.MIP.HonestProof
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -109,14 +110,10 @@ theorem positiveLabelSuccinct3SAT_mem_PCPPoly :
       apply axisAnd_accept_le π hq
       intro A hA hnear
       have hprime : 0 < prime x := hp.pos
-      have hreal := ENNReal.ofReal_le_ofReal (arithmeticError_le_half hfield hnear)
-      simp (disch := positivity) only [ENNReal.ofReal_add, ENNReal.ofReal_mul,
-        ENNReal.ofReal_div_of_pos, ENNReal.ofReal_pow, ENNReal.ofReal_natCast,
-        ENNReal.ofReal_one, ENNReal.ofReal_ofNat] at hreal
-      have h := (acceptProb_arithmeticRound_le π c hc hunsat hA hsmall (precision x)).trans hreal
+      have h := acceptProb_arithmeticRound_le π c hc hunsat hA hsmall (precision x)
       unfold acceptProb at h
-      simpa only [ENNReal.toReal_div, ENNReal.toReal_one, ENNReal.toReal_ofNat] using
-        ENNReal.toReal_mono (by norm_num) h
+      ennreal_to_real at h
+      exact h.trans (arithmeticError_le_half hfield hnear)
     · change (((Prover.ofProof π).run (decoderRound x) ()).map Prod.fst) true ≤ _
       simp [decoderRound, hvalid, Prover.run_pure]
 
