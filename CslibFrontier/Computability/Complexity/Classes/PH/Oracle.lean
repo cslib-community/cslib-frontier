@@ -93,8 +93,6 @@ theorem oracleTranscriptNo_mem_PiP {t : ℕ} {Control Operation : Type}
   let G : Set ((α × List Bool) × ℕ) := {y | y.1.2.getD y.2 false = true ∨
     (machine.pendingQuery (machine.replayPrefix (enc y.1.1) y.1.2 y.2)).isSome = false}
   have hG : G ∈ P (encProd (encProd enc encBits) encUnary) := by
-    have hbit : ComputableInPolyTime (fun y : (α × List Bool) × ℕ => y.1.2.getD y.2 false)
-        (encProd (encProd enc encBits) encUnary) encBool := by fun_prop
     have hq : ComputableInPolyTime
         (fun y : (α × List Bool) × ℕ =>
           (machine.pendingQuery (machine.replayPrefix (enc y.1.1) y.1.2 y.2)).isSome)

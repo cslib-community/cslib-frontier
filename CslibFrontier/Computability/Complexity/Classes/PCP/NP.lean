@@ -118,10 +118,10 @@ theorem isPolyTime_tableWordVerdict (hV : V.PolyTime enc)
 /-- Exhaustive verification is polynomial time for every table, including short inputs. -/
 theorem isPolyTime_tableVerifier (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
-    ComputableInPolyTime V.tableVerifier (encProd enc encBits) encBool := by
-  have _ := isPolyTime_enumCoins hV hcoins
-  have _ := isPolyTime_tableWordVerdict hV hcoins
-  polytime [tableVerifier]
+    ComputableInPolyTime V.tableVerifier (encProd enc encBits) encBool :=
+  ComputableInPolyTime.allWithInput
+    ((isPolyTime_enumCoins hV hcoins).comp (ComputableInPolyTime.fst enc encBits))
+    (isPolyTime_tableWordVerdict hV hcoins)
 
 /-- Every address queried on a random word of the right length occurs in the address table. -/
 theorem mem_queryTable {a : α} {word : List Bool} {address : ℕ}

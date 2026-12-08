@@ -574,7 +574,6 @@ private theorem computableInPolyTime_cnfToOrderedEntry (b : Bool) :
 
 private theorem computableInPolyTime_cnfToOrderedTable (b : Bool) :
     ComputableInPolyTime (cnfToOrderedTable b) encCNF encBits := by
-  have _ := computableInPolyTime_cnfToOrderedEntry b
   have hrow : ComputableInPolyTime
       (fun fv : PL.CNF ℕ × ℕ =>
         (List.range (cnfToOrderedSize fv.fst)).map fun c =>

@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Ring
 
 /-!
 # One-sided-error amplification via independent repetition
