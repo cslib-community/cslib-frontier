@@ -7,9 +7,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySignedMean
-public import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRawMoment
-public import CslibFrontier.Computability.LogSpaceDerandomization.RoutedBinAgreement
+import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
 
 /-!
 # Absolute errors of actual shared-environment request samples

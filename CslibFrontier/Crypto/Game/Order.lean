@@ -8,8 +8,10 @@ module
 -- upstream: candidate (addition to Cslib/Crypto/Game.lean)
 
 public import CslibFrontier.Crypto.Game
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -34,6 +36,10 @@ the distinguishing advantage of two experiments bounds one success probability b
   equality from a cross-added `ℝ≥0∞` probability identity on games.
 * `Cslib.Crypto.Game.sq_sub_mul_le_bind`: pointwise quadratic bounds
   `ε(a) ^ 2 - κ * ε(a) ≤ ε'(a)` survive averaging over `a ← ν` by Jensen's inequality.
+* `Cslib.Crypto.Game.succProbability_bind_le_of_imp`,
+  `Cslib.Crypto.Game.succProbability_bind_eq_one_of_forall`,
+  `Cslib.Crypto.Game.succProbability_bind_ite_pure_true_le`: pointwise implication, exact
+  probability-`1` lifting, and two-branch hit-or-tail union bounds across `PMF.bind`.
 -/
 
 public section
@@ -135,5 +141,56 @@ theorem sq_sub_mul_le_bind {α : Type*} (ν : PMF α) (G H : α → Game) {κ : 
         rw [hsumg2.tsum_sub (hsumg.mul_left κ), tsum_mul_left]
     _ ≤ ∑' a, (ν a).toReal * f a :=
         (hsumg2.sub (hsumg.mul_left κ)).tsum_le_tsum hpoint hsumf
+
+/-- Pointwise implication on supported sample-and-output pairs lifts `Game.succProbability` across
+dependent `PMF.bind` experiments. -/
+theorem succProbability_bind_le_of_imp {α : Type*} {β : α → Type*}
+    (μ : PMF α) (f : ∀ a, PMF (β a)) (p q : ∀ a, β a → Prop)
+    (hpq : ∀ a ∈ μ.support, ∀ b ∈ (f a).support, p a b → q a b) :
+    succProbability (μ.bind fun a => (f a).map fun b =>
+        @decide (p a b) (Classical.propDecidable _)) ≤
+      succProbability (μ.bind fun a => (f a).map fun b =>
+        @decide (q a b) (Classical.propDecidable _)) :=
+  succProbability_mono <|
+    Probability.PMF.bind_apply_mono_on_support μ true fun a ha =>
+      Probability.PMF.map_true_mono (f a) fun b hb hp => by
+        classical
+        simpa using hpq a ha b hb (by simpa using hp)
+
+/-- If every supported sample-and-output pair satisfies `p a b`, then testing `p` in `μ.bind f`
+succeeds with probability `1`. -/
+theorem succProbability_bind_eq_one_of_forall {α : Type*} {β : α → Type*}
+    (μ : PMF α) (f : ∀ a, PMF (β a)) (p : ∀ a, β a → Prop)
+    (hp : ∀ a ∈ μ.support, ∀ b ∈ (f a).support, p a b) :
+    succProbability (μ.bind fun a => (f a).map fun b =>
+        @decide (p a b) (Classical.propDecidable _)) = 1 := by
+  have h1 : (μ.bind fun a => (f a).map fun b =>
+      @decide (p a b) (Classical.propDecidable _)) = PMF.pure true :=
+    Probability.PMF.bind_eq_pure_of_forall_mem_support fun a ha =>
+      Probability.PMF.map_eq_pure_iff.mpr fun b hb =>
+        @decide_eq_true _ (Classical.propDecidable _) (hp a ha b hb)
+  simp [h1, succProbability]
+
+/-- **Two-branch union bound**: if a first-stage check `hit` causes immediate acceptance and
+otherwise execution falls back to `tail`, the combined success probability is at most the hitting
+probability plus the uniform support tail bound `c₂` over missed samples. -/
+theorem succProbability_bind_ite_pure_true_le {α : Type*} (p : PMF α) (hit : α → Bool)
+    (tail : α → Game) {c₂ : ℝ≥0}
+    (h2 : ∀ x ∈ p.support, hit x = false → succProbability (tail x) ≤ c₂) :
+    succProbability (p.bind fun x => if hit x then PMF.pure true else tail x) ≤
+      succProbability (p.bind fun x => PMF.pure (hit x)) + c₂ := by
+  have hle :
+      (p.bind fun x => if hit x then PMF.pure true else tail x) true ≤
+        (p.bind fun x => PMF.pure (hit x)) true + (c₂ : ℝ≥0∞) := by
+    refine Probability.PMF.bind_apply_le_add_const_on_support p true fun x hx => ?_
+    cases hhit : hit x
+    · have ht : (tail x) true ≤ (c₂ : ℝ≥0∞) := by
+        simpa only [succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] using
+          (ENNReal.coe_le_coe.mpr (h2 x hx hhit))
+      simp [PMF.pure_apply, ht]
+    · simp
+  exact ENNReal.coe_le_coe.mp <| by
+    simpa only [succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true), ENNReal.coe_add]
+      using hle
 
 end Cslib.Crypto.Game

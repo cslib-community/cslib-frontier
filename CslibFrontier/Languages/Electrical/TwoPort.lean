@@ -66,6 +66,8 @@ for them.
 
 * `satisfiesAdmittance_inv_iff`, `impedance_ext`, `admittance_ext`, `TwoPort.abcd_ext`.
 * `seriesConn_satisfiesImpedance_iff`, `parallelConn_satisfiesAdmittance_iff`.
+* `impedance_eq_add_of_le`, `admittance_eq_add_of_le`: a behaviour with a matrix that is
+  contained in the series (parallel) connection of behaviours with matrices has their sum.
 * `TwoPort.satisfiesABCD_abcdOfImpedance_iff`, `TwoPort.satisfiesImpedance_impedanceOfABCD_iff`,
   `TwoPort.satisfiesABCD_abcdOfAdmittance_iff`,
   `TwoPort.satisfiesAdmittance_admittanceOfABCD_iff`,
@@ -128,8 +130,8 @@ omit [DecidableEq n] in
 theorem impedance_ext {Z Z' : Matrix n n K}
     (h : ∀ V I, SatisfiesImpedance Z V I ↔ SatisfiesImpedance Z' V I) : Z = Z' := by
   classical
-  refine Matrix.toLin'.injective (LinearMap.ext fun I => ?_)
-  simp only [Matrix.toLin'_apply]
+  refine Matrix.mulVecLin_injective (LinearMap.ext fun I => ?_)
+  simp only [Matrix.mulVecLin_apply]
   exact (h (Z *ᵥ I) I).1 rfl
 
 omit [DecidableEq n] in
@@ -173,6 +175,35 @@ theorem parallelConn_satisfiesAdmittance_iff (Y₁ Y₂ : Matrix n n K) (V I : n
     rw [add_mulVec]
   · rintro rfl
     exact ⟨_, _, rfl, rfl, add_mulVec _ _ _⟩
+
+omit [DecidableEq n] in
+/-- **Impedances add when the behaviour is contained in the series connection.** If a behaviour
+with impedance matrix `Z` is contained in the series connection of behaviours with impedance
+matrices `ZA` and `ZB`, then `Z = ZA + ZB`. -/
+theorem impedance_eq_add_of_le {Z ZA ZB : Matrix n n K} {R P Q : (n → K) → (n → K) → Prop}
+    (hR : ∀ V I, R V I ↔ SatisfiesImpedance Z V I) (hP : ∀ V I, P V I ↔ SatisfiesImpedance ZA V I)
+    (hQ : ∀ V I, Q V I ↔ SatisfiesImpedance ZB V I) (hle : ∀ V I, R V I → seriesConn P Q V I) :
+    Z = ZA + ZB := by
+  classical
+  have hP' : P = SatisfiesImpedance ZA := funext fun V => funext fun I => propext (hP V I)
+  have hQ' : Q = SatisfiesImpedance ZB := funext fun V => funext fun I => propext (hQ V I)
+  refine Matrix.mulVecLin_injective (LinearMap.ext fun I => ?_)
+  simp only [Matrix.mulVecLin_apply]
+  have := hle (Z *ᵥ I) I ((hR _ _).2 rfl)
+  rw [hP', hQ', seriesConn_satisfiesImpedance_iff] at this
+  exact this
+
+omit [DecidableEq n] in
+/-- **Admittances add when the behaviour is contained in the parallel connection.** If a
+behaviour with admittance matrix `Y` is contained in the parallel connection of behaviours with
+admittance matrices `YA` and `YB`, then `Y = YA + YB`. -/
+theorem admittance_eq_add_of_le {Y YA YB : Matrix n n K} {R P Q : (n → K) → (n → K) → Prop}
+    (hR : ∀ V I, R V I ↔ SatisfiesAdmittance Y V I)
+    (hP : ∀ V I, P V I ↔ SatisfiesAdmittance YA V I)
+    (hQ : ∀ V I, Q V I ↔ SatisfiesAdmittance YB V I) (hle : ∀ V I, R V I → parallelConn P Q V I) :
+    Y = YA + YB :=
+  impedance_eq_add_of_le (R := fun I V => R V I) (P := fun I V => P V I) (Q := fun I V => Q V I)
+    (fun I V => hR V I) (fun I V => hP V I) (fun I V => hQ V I) (fun I V => hle V I)
 
 end NPort
 
@@ -253,8 +284,8 @@ theorem satisfiesABCD_iff {V I : Fin 2 → K} :
 
 /-- A two-port behaviour has at most one transmission matrix. -/
 theorem abcd_ext (h : ∀ V I, SatisfiesABCD M V I ↔ SatisfiesABCD N V I) : M = N := by
-  refine Matrix.toLin'.injective (LinearMap.ext fun x => ?_)
-  simp only [Matrix.toLin'_apply]
+  refine Matrix.mulVecLin_injective (LinearMap.ext fun x => ?_)
+  simp only [Matrix.mulVecLin_apply]
   have hx : ![x 0, -(-x 1)] = x := by ext i; fin_cases i <;> simp
   have hM := (h ![(M *ᵥ x) 0, x 0] ![(M *ᵥ x) 1, -x 1]).1 (by
     simp only [SatisfiesABCD, Matrix.cons_val_zero, Matrix.cons_val_one, hx]

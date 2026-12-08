@@ -112,7 +112,7 @@ theorem Clause.nodup_eraseDupLits (c : Clause V) : c.eraseDupLits.Nodup :=
 
 /-- Removing repeated literals does not lengthen a clause. -/
 theorem Clause.length_eraseDupLits_le (c : Clause V) : c.eraseDupLits.length ≤ c.length :=
-  (List.eraseDupsBy_sublist c).length_le
+  (List.eraseDupsBy_sublist (l := c)).length_le
 
 /-- After removing repeated literals, the length of a clause is its number of distinct
 literals. -/

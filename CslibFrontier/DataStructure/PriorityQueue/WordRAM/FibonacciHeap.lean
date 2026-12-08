@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Cu
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Consolidate
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.Decode
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Static-array Word-RAM Fibonacci heap
@@ -251,14 +250,14 @@ theorem run_client_amortized {n K_max w base : ℕ} (hS : Fits w (base + space n
     (hK : Fits w K_max) {α : Type*} (p : (indexedMinPQSpec n K_max).Client α)
     {s : IndexedMinPQ.State n} {x : Data rFib} (hr : FibInv n K_max w base s x)
     (hv : (indexedMinPQSpec n K_max).ValidHistory s
-      ((indexedMinPQSpec n K_max).runClient s p).2.2) :
+      ((indexedMinPQSpec n K_max).clientHistory s p)) :
     ∃ y traces,
       Executes ((dynamicProgram hS hK).ExecOp w) p x
-        ((indexedMinPQSpec n K_max).runClient s p).1 y traces ∧
-      FibInv n K_max w base ((indexedMinPQSpec n K_max).runClient s p).2.1 y ∧
+        ((indexedMinPQSpec n K_max).clientResult s p) y traces ∧
+      FibInv n K_max w base ((indexedMinPQSpec n K_max).clientState s p) y ∧
       DataStructure.total DynamicProgram.OperationTrace.instructions traces + potential y ≤
         (indexedMinPQSpec n K_max).totalCost (fun s o => charge n s o + 9) s
-          ((indexedMinPQSpec n K_max).runClient s p).2.2 + potential x :=
+          ((indexedMinPQSpec n K_max).clientHistory s p) + potential x :=
   (impl hS hK).toStandard.run_client_amortized
     (resultRecoding hS hK) (resultRecoding_ready hS hK) p hr hv
 

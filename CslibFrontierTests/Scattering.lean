@@ -19,15 +19,15 @@ with every value an exact Gaussian rational (Mathlib's `QuadraticAlgebra` over t
 
 ## The data
 
-The two tables `padA` and `padB` are constructed for this test; they are not measurements and
-are not copied from any file. Each is a resistive T attenuator (series arms `R₁`, shunt arm `R₂`)
-with a small series reactance `X` in its arms and a small shunt susceptance `B`, evaluated by an
-untrusted script in exact rational arithmetic and then rounded to six decimals, as an `RI`
-Touchstone file would list them. `padA` has `R₁ = 8.55 ohm`, `R₂ = 141.9 ohm` (about 3 dB) and
-reactance `X` in both arms; `padB` has `R₁ = 16.61 ohm`, `R₂ = 66.93 ohm` (about 6 dB),
-reactance `X` in its first arm and `3 X` in its second, so it is not symmetric. At the listed
-frequency `f`, `X` is about `2 pi f (0.1 nH)` and `B` about `2 pi f (0.05 pF)`, rounded; the
-frequencies are labels, and only the listed values are used.
+The two tables `padA` and `padB` are constructed for this test; they are not measurements and are
+not copied from any file. Each is a resistive T attenuator (series arms `R₁`, shunt arm `R₂`) with a
+small series reactance `X` in its arms and a small shunt susceptance `B`, evaluated by an untrusted
+script in exact rational arithmetic and then rounded to six decimals (the Touchstone specification
+sets no precision), as an `RI` Touchstone file lists decimals. `padA` has `R₁ = 8.55 ohm`,
+`R₂ = 141.9 ohm` (about 3 dB) and reactance `X` in both arms; `padB` has `R₁ = 16.61 ohm`,
+`R₂ = 66.93 ohm` (about 6 dB), reactance `X` in its first arm and `3 X` in its second, so it is not
+symmetric. At the listed frequency `f`, `X` is about `2 pi f (0.1 nH)` and `B` about
+`2 pi f (0.05 pF)`, rounded; the frequencies are labels, and only the listed values are used.
 
 ## The checks
 

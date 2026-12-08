@@ -394,7 +394,7 @@ are not cutting-planes steps, and the translation of
   Combinatorial Optimisation*][BogaertsGochtMcCreeshNordstrom2023]
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.Logic.PL
 
@@ -421,11 +421,9 @@ abbrev Witness := List (ℕ × WVal)
 namespace Witness
 
 /-- The value the witness gives `v`, if any. -/
-@[expose]
 def find (ω : Witness) (v : ℕ) : Option WVal := (ω.find? (·.1 == v)).map (·.2)
 
 /-- The assignment `σ ∘ ω`: the value of `v` under `ω`, evaluated in `σ`. -/
-@[expose]
 def apply (σ : ℕ → Bool) (ω : Witness) (v : ℕ) : Bool :=
   match ω.find v with
   | none => σ v
@@ -434,7 +432,6 @@ def apply (σ : ℕ → Bool) (ω : Witness) (v : ℕ) : Bool :=
   | some (.lit l) => Literal.eval σ l
 
 /-- A term under the witness: the terms it becomes and the constant it contributes. -/
-@[expose]
 def substTerm (ω : Witness) (t : ℕ × Literal ℕ) : List (ℕ × Literal ℕ) × ℕ :=
   match ω.find (termVar t) with
   | none => ([t], 0)
@@ -443,7 +440,6 @@ def substTerm (ω : Witness) (t : ℕ × Literal ℕ) : List (ℕ × Literal ℕ
   | some (.lit l) => ([(t.1, if termPos t then l else Std.Sat.Literal.negate l)], 0)
 
 /-- **The constraint `D|ω`**: every term under the witness, constants moved into the degree. -/
-@[expose]
 def substC (ω : Witness) (c : PBConstr) : PBConstr :=
   ⟨c.terms.flatMap fun t => (substTerm ω t).1,
     c.degree - (c.terms.map fun t => (substTerm ω t).2).sum⟩
@@ -520,7 +516,6 @@ end Witness
 /-! ### Orders -/
 
 /-- The value of a witness entry under `σ`. -/
-@[expose]
 def WVal.eval (σ : ℕ → Bool) : WVal → Bool
   | .zero => false
   | .one => true
@@ -528,7 +523,6 @@ def WVal.eval (σ : ℕ → Bool) : WVal → Bool
 
 /-- The assignment `d` with the variables `ks` given the values `bs`, the first occurrence of a
 variable counting; variables past the end of `bs` keep their value under `d`. -/
-@[expose]
 def assignOn : List ℕ → List Bool → (ℕ → Bool) → ℕ → Bool
   | k :: ks, b :: bs, d, j => if j = k then b else assignOn ks bs d j
   | _, _, d, j => d j
@@ -554,11 +548,11 @@ private theorem assignOn_congr {ks : List ℕ} {bs : List Bool} {j : ℕ} (h : j
       · rename_i hjk
         exact ih (by simpa [hjk] using h) (by simpa using hl)
 
-private theorem map_assignOn_of_disjoint {ks js : List ℕ} (h : ∀ j ∈ js, j ∉ ks) (bs : List Bool)
+theorem map_assignOn_of_disjoint {ks js : List ℕ} (h : ∀ j ∈ js, j ∉ ks) (bs : List Bool)
     (d : ℕ → Bool) : js.map (assignOn ks bs d) = js.map d :=
   List.map_congr_left fun j hj => assignOn_of_not_mem (h j hj) bs d
 
-private theorem map_assignOn {ks : List ℕ} {bs : List Bool} (hn : ks.Nodup)
+theorem map_assignOn {ks : List ℕ} {bs : List Bool} (hn : ks.Nodup)
     (hl : ks.length = bs.length) (d : ℕ → Bool) : ks.map (assignOn ks bs d) = bs := by
   induction ks generalizing bs with
   | nil => cases bs with
@@ -587,7 +581,7 @@ theorem apply_nil (σ : ℕ → Bool) : apply σ [] = σ := by
 
 /-- A witness that starts with the pairs of `ks` and `vs` gives the variables `ks` the values of
 `vs`. -/
-private theorem apply_zip_append (σ : ℕ → Bool) (ks : List ℕ) (vs : List WVal) (ω : Witness) :
+theorem apply_zip_append (σ : ℕ → Bool) (ks : List ℕ) (vs : List WVal) (ω : Witness) :
     apply σ (ks.zip vs ++ ω) = assignOn ks (vs.map (WVal.eval σ)) (apply σ ω) := by
   funext j
   induction ks generalizing vs with
@@ -620,9 +614,9 @@ theorem eval_litVal (σ : ℕ → Bool) (ω : Witness) (l : Literal ℕ) :
 end Witness
 
 /-- The positive literals of the variables `xs`, as witness values. -/
-private def posVals (xs : List ℕ) : List WVal := xs.map fun x => .lit (x, true)
+def posVals (xs : List ℕ) : List WVal := xs.map fun x => .lit (x, true)
 
-private theorem map_eval_posVals (σ : ℕ → Bool) (xs : List ℕ) :
+theorem map_eval_posVals (σ : ℕ → Bool) (xs : List ℕ) :
     (posVals xs).map (WVal.eval σ) = xs.map σ := by
   simp [posVals, Function.comp_def, WVal.eval, Literal.eval]
 
@@ -638,7 +632,6 @@ private theorem assignOn_map_self {ks : List ℕ} {j : ℕ} (h : j ∈ ks) (f d 
     · next hjk => exact ih (by simpa [hjk] using h)
 
 /-- **Deciding `∃ ρ, |ρ| = n ∧ p ρ`** over lists of booleans, by trying the lists of length `n`. -/
-@[expose]
 def decExistsBools (p : List Bool → Prop) [DecidablePred p] :
     (n : ℕ) → Decidable (∃ ρ : List Bool, ρ.length = n ∧ p ρ)
   | 0 => decidable_of_iff (p [])
@@ -674,12 +667,10 @@ structure Order where
 namespace Order
 
 /-- The variables `u`, `v` and `a`. -/
-@[expose]
 def vars (O : Order) : List ℕ := O.left ++ O.right ++ O.aux
 
 /-- The assignment giving `u` the values `x`, `v` the values `y`, `a` the values `ρ`, and every
 other variable `false`. -/
-@[expose]
 def inst (O : Order) (x y ρ : List Bool) : ℕ → Bool :=
   assignOn O.left x (assignOn O.right y (assignOn O.aux ρ fun _ => false))
 
@@ -687,7 +678,6 @@ def inst (O : Order) (x y ρ : List Bool) : ℕ → Bool :=
 auxiliary variables satisfy `S⪯(x, y, ρ) ∧ O⪯(x, y, ρ)`, that is, every constraint of the
 specification and of the definition holds with `u` taking the values `x`, `v` the values `y` and
 `a` the values `ρ`. -/
-@[expose]
 def Le (O : Order) (x y : List Bool) : Prop :=
   ∃ ρ : List Bool, ρ.length = O.aux.length ∧ ∀ D ∈ O.spec ++ O.defn, D.Holds (O.inst x y ρ)
 
@@ -697,7 +687,6 @@ instance (O : Order) (x y : List Bool) : Decidable (O.Le x y) :=
 /-- The syntactic conditions of CakePB's `check_good_aord`: `u` and `v` have the same length,
 `u`, `v` and `a` are distinct variables, and the specification and the definition use no
 others. -/
-@[expose]
 def wellFormed (O : Order) : Bool :=
   O.left.length == O.right.length && decide O.vars.Nodup &&
     (O.spec ++ O.defn).all fun D => D.terms.all fun t => O.vars.contains (termVar t)
@@ -798,11 +787,9 @@ structure LoadedOrder where
 namespace LoadedOrder
 
 /-- The values `z↾σ` of the literals. -/
-@[expose]
 def vals (L : LoadedOrder) (σ : ℕ → Bool) : List Bool := L.lits.map (Literal.eval σ)
 
 /-- **The relation of a loaded order on assignments**: `σ ⪯ τ` when `z↾σ ⪯ z↾τ`. -/
-@[expose]
 def Le (L : LoadedOrder) (σ τ : ℕ → Bool) : Prop := L.order.Le (L.vals σ) (L.vals τ)
 
 /-- A good order loaded over as many literals as it has left variables, none of them on an
@@ -845,11 +832,11 @@ theorem isPreorder {L : LoadedOrder} (hL : L.Good) : IsPreorder (ℕ → Bool) L
   refl := hL.le_refl
   trans _ _ _ := hL.le_trans
 
-private theorem map_eval_lit (σ : ℕ → Bool) (ls : List (Literal ℕ)) :
+theorem map_eval_lit (σ : ℕ → Bool) (ls : List (Literal ℕ)) :
     (ls.map WVal.lit).map (WVal.eval σ) = ls.map (Literal.eval σ) := by
   simp [Function.comp_def, WVal.eval]
 
-private theorem map_eval_litVal (σ : ℕ → Bool) (ω : Witness) (ls : List (Literal ℕ)) :
+theorem map_eval_litVal (σ : ℕ → Bool) (ω : Witness) (ls : List (Literal ℕ)) :
     (ls.map (Witness.litVal ω)).map (WVal.eval σ) = ls.map (Literal.eval (Witness.apply σ ω)) := by
   simp [Function.comp_def, Witness.eval_litVal]
 
@@ -1012,11 +999,9 @@ structure Objective where
 namespace Objective
 
 /-- The value of the objective. -/
-@[expose]
 def eval (f : Objective) (σ : ℕ → Bool) : ℤ := linVal σ f.lin + f.const
 
 /-- The constraint `f ≥ b`. -/
-@[expose]
 def atLeast (f : Objective) (b : ℤ) : PBConstr := fromLinear f.lin (b - f.const)
 
 theorem holds_atLeast (σ : ℕ → Bool) (f : Objective) (b : ℤ) :
@@ -1025,7 +1010,6 @@ theorem holds_atLeast (σ : ℕ → Bool) (f : Objective) (b : ℤ) :
   omega
 
 /-- **The objective-improving constraint** `f ≤ u - 1` (equation (3.6) of the documentation). -/
-@[expose]
 def improving (f : Objective) (u : ℤ) : PBConstr :=
   fromLinear (f.lin.map fun e => (e.1, -e.2)) (f.const - u + 1)
 
@@ -1038,7 +1022,6 @@ end Objective
 
 /-- The value of an optional objective: a decision problem has the trivial objective `0` (§5 of
 the documentation). -/
-@[expose]
 def objValue : Option Objective → (ℕ → Bool) → ℤ
   | some f, σ => f.eval σ
   | none, _ => 0
@@ -1228,7 +1211,7 @@ def objGoal (f : Objective) (ω : Witness) : PBConstr :=
   fromLinear (subLinear f.lin (Witness.substLin ω f.lin).1) (Witness.substLin ω f.lin).2
 
 /-- The entry `#k` of a list of goals, numbered from `1`. -/
-private def hashAt {α : Type} (l : List α) : ℕ → Option α
+def hashAt {α : Type} (l : List α) : ℕ → Option α
   | 0 => none
   | k + 1 => l[k]?
 
@@ -1243,26 +1226,26 @@ def negGoal (G : PBConstr) : List PBConstr := [G.negate]
 
 /-- The premises of the `proofgoal` blocks of `red C : ω`: the negations of `#k` and of `D|ω`,
 with `D` looked up in the database `db₀` of the step. -/
-private def goalOf (obj : Option Objective) (ord : Option LoadedOrder) (db₀ : List (ℕ × PBConstr))
+def goalOf (obj : Option Objective) (ord : Option LoadedOrder) (db₀ : List (ℕ × PBConstr))
     (ω : Witness) (c : PBConstr) : GoalId → Option (List PBConstr)
   | .hash k => (hashAt (redHashGoals obj ord ω c) k).map negGoal
   | .db n => (lookup db₀ n).map fun D => negGoal (Witness.substC ω D)
 
 /-- Add the constraints `ps` to the database, numbered from `n`. -/
-private def pushAll : List (ℕ × PBConstr) → ℕ → List PBConstr → List (ℕ × PBConstr) × ℕ
+def pushAll : List (ℕ × PBConstr) → ℕ → List PBConstr → List (ℕ × PBConstr) × ℕ
   | db, n, [] => (db, n)
   | db, n, p :: ps => pushAll ((n, p) :: db) (n + 1) ps
 
 /-- A refuted premise list of a subproof, tagged with the scope it was refuted in: `none` outside
 the scopes, `some false` in `scope leq` and `some true` in `scope geq`. -/
-private abbrev Tagged := Option Bool × List PBConstr
+abbrev Tagged := Option Bool × List PBConstr
 
 mutual
 
 /-- Run one item of a subproof (`Cslib.Logic.PL.VeriPB.runGoals`) in the scope `cur`: a step, a
 `proofgoal` block, whose premise list is recorded with the tag `cur` once it is refuted, or a
 scope, allowed only outside the scopes. -/
-private def runItem (goal : GoalId → Option (List PBConstr)) :
+def runItem (goal : GoalId → Option (List PBConstr)) :
     (Bool → Option (List PBConstr)) → Option Bool → List (ℕ × PBConstr) → ℕ → RedItem →
       List Tagged → Option (List (ℕ × PBConstr) × ℕ × List Tagged)
   | _, _, db, n, .step s, proved => (runStep db n s).map fun (db', n') => (db', n', proved)
@@ -1289,7 +1272,7 @@ tagged with their scope, as CakePB's `extract_scoped_pids` keeps the scope of ea
 block's constraints are dropped after it; only the numbering advances. A scope `scope leq`
 (`false`) or `scope geq` (`true`) adds the premises `scope b`, if it is allowed; its constraints
 are dropped after it, and scopes do not nest. -/
-private def runGoals (goal : GoalId → Option (List PBConstr)) :
+def runGoals (goal : GoalId → Option (List PBConstr)) :
     (Bool → Option (List PBConstr)) → Option Bool → List (ℕ × PBConstr) → ℕ → List RedItem →
       List Tagged → Option (List (ℕ × PBConstr) × ℕ × List Tagged)
   | _, _, db, n, [], proved => some (db, n, proved)
@@ -1302,11 +1285,11 @@ end
 
 /-- The premise lists refuted outside the scopes or in the scope `b`: those that count for a goal
 proved there (CakePB's `extract_scoped_pids` and `find_scope_1`). -/
-private def visible (b : Bool) (proved : List Tagged) : List (List PBConstr) :=
+def visible (b : Bool) (proved : List Tagged) : List (List PBConstr) :=
   (proved.filter fun e => e.1.all (· == b)).map (·.2)
 
 /-- No scopes: `scope` allows none. -/
-private def noScope : Bool → Option (List PBConstr) := fun _ => none
+def noScope : Bool → Option (List PBConstr) := fun _ => none
 
 /-- The sum of the positive coefficients of a linear form. -/
 def posMass (L : List (ℕ × ℤ)) : ℕ := (L.map fun e => e.2.toNat).sum
@@ -1324,7 +1307,7 @@ def sameUpToOrder (C D : PBConstr) : Bool := C.degree == D.degree && C.terms.isP
 
 /-- A goal `G` of `obju` needs no subproof: it is trivially true after normalization, it is a
 constraint of `core` up to the order of terms, or a `proofgoal` block refuted its negation. -/
-private def objuCovered (core : List (ℕ × PBConstr)) (proved : List (List PBConstr))
+def objuCovered (core : List (ℕ × PBConstr)) (proved : List (List PBConstr))
     (G : PBConstr) : Bool :=
   G.normalize.degree == 0 || core.any (fun e => sameUpToOrder e.2 G.normalize) ||
     proved.contains (negGoal G)
@@ -1332,7 +1315,7 @@ private def objuCovered (core : List (ℕ × PBConstr)) (proved : List (List PBC
 /-- A goal constraint `G` needs no subproof, given the negation `negC` of the constraint being
 added: it is covered as a goal of `obju` with the database `db₀`
 (`Cslib.Logic.PL.VeriPB.objuCovered`), or `negC` weakly syntactically implies it. -/
-private def goalCovered (db₀ : List (ℕ × PBConstr)) (proved : List (List PBConstr))
+def goalCovered (db₀ : List (ℕ × PBConstr)) (proved : List (List PBConstr))
     (negC G : PBConstr) : Bool :=
   objuCovered db₀ proved G || weakImplies negC G
 
@@ -1340,7 +1323,7 @@ private def goalCovered (db₀ : List (ℕ × PBConstr)) (proved : List (List PB
 `proved`: the objective goal `f|ω ≤ f` is covered, and so is `D|ω` for every constraint `D` of
 `gs`, also when `ω` sets every literal of `D` it touches true or `D` weakly syntactically implies
 `D|ω` (§5.5.1, items 2a–2f). -/
-private def substCovered (obj : Option Objective) (db₀ gs : List (ℕ × PBConstr)) (ω : Witness)
+def substCovered (obj : Option Objective) (db₀ gs : List (ℕ × PBConstr)) (ω : Witness)
     (c : PBConstr) (proved : List (List PBConstr)) : Bool :=
   obj.all (fun f => goalCovered db₀ proved c.negate (objGoal f ω)) &&
     gs.all fun e => Witness.touchedTrue ω e.2 || weakImplies e.2 (Witness.substC ω e.2) ||
@@ -1366,7 +1349,7 @@ closing constraint is a contradiction, or every goal is covered. The order goals
 when the witness leaves the variables of the order alone (§5.5.1, item 1c). A goal proved in the
 scope `scope leq` counts. If a scope is used (`hs`) or the witness touches the order, the
 auxiliary variables must be fresh, as in CakePB's `check_red`. -/
-private def redOk (obj : Option Objective) (ord : Option LoadedOrder) (db₀ gs : List (ℕ × PBConstr))
+def redOk (obj : Option Objective) (ord : Option LoadedOrder) (db₀ gs : List (ℕ × PBConstr))
     (ω : Witness) (c : PBConstr) (hs : Bool) (db' : List (ℕ × PBConstr))
     (proved : List Tagged) : Option ℕ → Bool
   | some q => namesContra db' q
@@ -1405,7 +1388,6 @@ def redCheck (obj : Option Objective) (db₀ : List (ℕ × PBConstr)) (n : ℕ)
 
 /-- The objective `f + g`, with the weights of each variable merged and zero weights dropped, as
 CakePB's `add_obj` (§5.9 of the documentation). -/
-@[expose]
 def Objective.add (f g : Objective) : Objective :=
   ⟨((f.lin ++ g.lin).foldr (fun e L => insertCoeff e.1 e.2 L) []).filter (·.2 != 0),
     f.const + g.const⟩
@@ -1456,40 +1438,34 @@ def objuCheck (core : List (ℕ × PBConstr)) (n : ℕ) (f f' : Objective) (item
 
 /-- The assignment of a list of literals: a variable is true when it is listed positively, and
 false otherwise. -/
-@[expose]
 def assignOf (ρ : List (Literal ℕ)) (v : ℕ) : Bool := ρ.contains (v, true)
 
 /-- **A logged solution** `ρ` solves the constraints `cs` (§5.8.1 of the documentation, without
 propagation as in the kernel format, §6.1): no literal is listed with its negation, and the
 coefficients of the terms of each constraint whose literals are listed reach its degree. -/
-@[expose]
 def solves (ρ : List (Literal ℕ)) (cs : List PBConstr) : Bool :=
   ρ.all (fun l => !ρ.contains (Std.Sat.Literal.negate l)) &&
     cs.all fun c => decide (c.degree ≤ coeffSum (c.terms.filter fun t => ρ.contains t.2))
 
 /-- `ρ` assigns every variable of `P`, as `solx` requires in the kernel format (§6.1). -/
-@[expose]
 def assignsAll (ρ : List (Literal ℕ)) (P : List ℕ) : Bool :=
   P.all fun x => ρ.contains (x, true) || ρ.contains (x, false)
 
 /-- `ρ` assigns every variable of the objective, as `soli` requires (§5.8.2). -/
-@[expose]
 def assigns (ρ : List (Literal ℕ)) (f : Objective) : Bool := assignsAll ρ (f.lin.map (·.1))
 
 /-- Lower the bound `d`, if any, to `v`. -/
-private def lowerTo (d : Option ℤ) (v : ℤ) : Option ℤ := some (d.elim v (min · v))
+def lowerTo (d : Option ℤ) (v : ℤ) : Option ℤ := some (d.elim v (min · v))
 
 /-! ### Preserved sets -/
 
 /-- The values of the preserved variables `P` under `σ`: the projection of `σ` to `P`. -/
-@[expose]
 def proj (P : List ℕ) (σ : ℕ → Bool) : List Bool := P.map σ
 
 /-- **The solution-excluding constraint** of `ρ` over `P` (§5.8.3): `∑ x` over the variables of
 `P` false in `ρ`, plus `∑ ¬x` over those true, at least `1`. It holds exactly at the assignments
 whose projection to `P` differs from that of `ρ`. A variable listed twice in `P` gives one term, so
 the constraint is normalized: `preserved:` is a set (VeriPB and CakePB). -/
-@[expose]
 def exclusion (P : List ℕ) (ρ : List (Literal ℕ)) : PBConstr :=
   ⟨P.dedup.map fun x => (1, (x, !assignOf ρ x)), 1⟩
 
@@ -1502,40 +1478,33 @@ and its solution-excluding constraint is the clause over those variables only. -
 
 /-- The preserved variables `P` outside the shrunk set `S`: those that a `solx` with shrunk
 variables `S` must assign, and over which its solution-excluding constraint is taken. -/
-@[expose]
 def unshrunk (P S : List ℕ) : List ℕ := P.filter fun x => !S.contains x
 
 /-- **The shrunk variables `S` are admissible** for `ρ` and the preserved set `P`: each is
 preserved, and `ρ` assigns none of them (VeriPB's `SolutionShrunkVarNotPreserved` and
 `SolutionShrunkVarAssigned`). -/
-@[expose]
 def shrunkOk (ρ : List (Literal ℕ)) (P S : List ℕ) : Bool :=
   S.all fun x => P.contains x && !ρ.contains (x, true) && !ρ.contains (x, false)
 
 /-- **The subcube logged** by `solx ρ` with the shrunk variables `S` over the preserved set `P`:
 one entry per distinct preserved variable, the value of `ρ`, or a hole (`none`) for a shrunk
 variable. -/
-@[expose]
 def cube (P S : List ℕ) (ρ : List (Literal ℕ)) : List (Option Bool) :=
   P.dedup.map fun x => if S.contains x then none else some (assignOf ρ x)
 
 /-- **The number of projections of a subcube**: `2 ^ k` for `k` holes. -/
-@[expose]
 def cubeSize (c : List (Option Bool)) : ℕ := 2 ^ c.countP (·.isNone)
 
 /-- **The count of a log of subcubes**: the sum of their sizes, which `ENUMERATION` compares with
 its claim. Each `solx` without shrunk variables counts `1`. -/
-@[expose]
 def logCount (L : List (List (Option Bool))) : ℕ := (L.map cubeSize).sum
 
 /-- The witness `ω` leaves the preserved variables, if any, alone (CakePB's `check_pres`). -/
-@[expose]
 def presFree (pres : Option (List ℕ)) (ω : Witness) : Bool :=
   pres.all fun P => ω.all fun e => !P.contains e.1
 
 /-- The lists `P` and `Q` name the same set of variables: each contains the other, whatever the
 order and the duplicates (`epreserved`, §5.11.4, and the preserved sets of `EQUIENUMERABLE`). -/
-@[expose]
 def sameVars (P Q : List ℕ) : Bool := P.all Q.contains && Q.all P.contains
 
 theorem sameVars_iff {P Q : List ℕ} : sameVars P Q = true ↔ ∀ x, x ∈ P ↔ x ∈ Q := by
@@ -1543,7 +1512,7 @@ theorem sameVars_iff {P Q : List ℕ} : sameVars P Q = true ↔ ∀ x, x ∈ P �
   exact ⟨fun h x => ⟨h.1 x, h.2 x⟩, fun h => ⟨fun x => (h x).1, fun x => (h x).2⟩⟩
 
 /-- The redundance check, with a witness that leaves the preserved variables alone. -/
-private def redCheckP (pres : Option (List ℕ)) (obj : Option Objective) (ord : Option LoadedOrder)
+def redCheckP (pres : Option (List ℕ)) (obj : Option Objective) (ord : Option LoadedOrder)
     (db₀ gs : List (ℕ × PBConstr)) (n : ℕ) (c : PBConstr) (ω : Witness) (items : List RedItem)
     (qed : Option ℕ) : Option ℕ :=
   if presFree pres ω then redCheckOn obj ord db₀ gs n c ω items qed else none
@@ -1552,14 +1521,14 @@ private def redCheckP (pres : Option (List ℕ)) (obj : Option Objective) (ord :
 
 /-- The end of a proof of the goals `gs`: the closing constraint is a contradiction, or every
 goal is trivially true or proved by a `proofgoal` block. -/
-private def hashGoalsOk (gs : List PBConstr) (db' : List (ℕ × PBConstr))
+def hashGoalsOk (gs : List PBConstr) (db' : List (ℕ × PBConstr))
     (proved : List (List PBConstr)) : Option ℕ → Bool
   | some q => namesContra db' q
   | none => gs.all fun G => G.normalize.degree == 0 || proved.contains (negGoal G)
 
 /-- **The check of the goals `#1` … `#N`**, the constraints `gs`, from the premises `db` whose next
 number is `n` (`Cslib.Logic.PL.VeriPB.hashGoalsOk`). Returns the next number after the proof. -/
-private def hashGoalsCheck (db : List (ℕ × PBConstr)) (n : ℕ) (gs : List PBConstr)
+def hashGoalsCheck (db : List (ℕ × PBConstr)) (n : ℕ) (gs : List PBConstr)
     (p : OrderProof) : Option ℕ :=
   match runGoals (fun | .hash k => (hashAt gs k).map negGoal | .db _ => none) noScope none db n
       p.items [] with
@@ -1572,7 +1541,7 @@ namespace Order
 /-- **The check of a specification** (§5.3; CakePB's `check_spec`): each constraint `C` follows
 by `red C : ω` from the constraints before it, numbered from `n`, with a witness that sets only
 auxiliary variables (CakePB's `check_support`). -/
-private def specCheckFrom (O : Order) :
+def specCheckFrom (O : Order) :
     List (ℕ × PBConstr) → ℕ → List PBConstr → List SpecStep → Bool
   | _, _, [], [] => true
   | db, n, c :: cs, p :: ps =>
@@ -1590,7 +1559,7 @@ are distinct variables. The premises `S⪯(u, v, a)`, `S⪯(v, w, b)`, `S⪯(u, 
 and `O⪯(v, w, b)` are numbered from `1`, and the goals are the constraints of `O⪯(u, w, c)`.
 Returns the next number, from which the reflexivity proof is numbered, as in VeriPB and
 CakePB. -/
-private def transCheck (O : Order) (w : TransVars) (p : OrderProof) : Option ℕ :=
+def transCheck (O : Order) (w : TransVars) (p : OrderProof) : Option ℕ :=
   if w.right.length == O.left.length && w.aux₁.length == O.aux.length &&
       w.aux₂.length == O.aux.length && decide (O.vars ++ w.right ++ w.aux₁ ++ w.aux₂).Nodup then
     let u := posVals O.left
@@ -1604,7 +1573,7 @@ private def transCheck (O : Order) (w : TransVars) (p : OrderProof) : Option ℕ
 
 /-- **The reflexivity check** (§5.3), numbered from `n`: the premises `S⪯(u, u, a)`, normalized,
 take the numbers from `n`, and the goals are the constraints of `O⪯(u, u, a)`. -/
-private def reflCheck (O : Order) (n : ℕ) (p : OrderProof) : Bool :=
+def reflCheck (O : Order) (n : ℕ) (p : OrderProof) : Bool :=
   let prem := (O.specC (posVals O.left) (posVals O.left) (posVals O.aux)).map normalize
   (hashGoalsCheck (pushAll [] n prem).1 (pushAll [] n prem).2
     (O.instC (posVals O.left) (posVals O.left) (posVals O.aux)) p).isSome
@@ -1641,7 +1610,7 @@ def domScope (L : LoadedOrder) (ω : Witness) : Bool → Option (List PBConstr)
 /-- The end of a `dom` subproof (`Cslib.Logic.PL.VeriPB.domCheck`). Goal `#N + 1` counts when
 proved outside the scopes or in `scope geq`; the others when proved outside the scopes or in
 `scope leq`. -/
-private def domOk (obj : Option Objective) (L : LoadedOrder) (db core : List (ℕ × PBConstr))
+def domOk (obj : Option Objective) (L : LoadedOrder) (db core : List (ℕ × PBConstr))
     (ω : Witness) (c : PBConstr) (db' : List (ℕ × PBConstr)) (proved : List Tagged) :
     Option ℕ → Bool
   | some q => namesContra db' q
@@ -1679,7 +1648,7 @@ def domCheck (pres : Option (List ℕ)) (obj : Option Objective) (L : LoadedOrde
 /-! ### Changing the preserved set -/
 
 /-- The constraint `ℓ ∨ C`: the literal `ℓ` with the degree of `C` as coefficient, added to `C`. -/
-private def orLit (l : Literal ℕ) (c : PBConstr) : PBConstr := ⟨(c.degree, l) :: c.terms, c.degree⟩
+def orLit (l : Literal ℕ) (c : PBConstr) : PBConstr := ⟨(c.degree, l) :: c.terms, c.degree⟩
 
 /-- **The goals of `preserved_add x : C` and `preserved_rm x : C`** (§5.10): `#1` is `x ⇒ C`, that
 is `¬x ∨ C`, and `#2` is `x ⇐ C`, that is `x ∨ ¬C`, as CakePB's `change_pres_subgoals`; together
@@ -1740,7 +1709,6 @@ structure State where
 
 /-- The initial state for the formula `F`, the objective `obj` and the preserved set `pres`: the
 constraints, numbered from `1`, form the database and the core set. -/
-@[expose]
 def State.init (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ)) : State :=
   ⟨initDb F, F.length + 1, none, none, initDb F, true, false, obj, pres, [], [], none, none,
     false⟩
@@ -1759,32 +1727,31 @@ def State.log (F : List PBConstr) (obj : Option Objective) (s : State) (ρ : Lis
 
 /-- Add the constraint `c` to the database and the core set at the next number, as `soli`, `obji`
 and `solx` do (§5.8). -/
-private def State.addCore (s : State) (c : PBConstr) : State :=
+def State.addCore (s : State) (c : PBConstr) : State :=
   { s with db := (s.next, c) :: s.db, core := (s.next, c) :: s.core, next := s.next + 1 }
 
 /-- Assert the value `v` of the objective `f` in the state `s`, the effect shared by `soli` and
 `obji` (§5.8.2): the objective-improving constraint `f ≤ v - 1` joins the database and the core set
 at the next number, and the bound `dbound` is lowered to `v`. -/
-private def State.improve (f : Objective) (s : State) (v : ℤ) : State :=
+def State.improve (f : Objective) (s : State) (v : ℤ) : State :=
   { s.addCore (f.improving v).normalize with dbound := lowerTo s.dbound v }
 
 /-- Add the constraint `c`, derived by `red` or `dom`, to the state `s` under the number `m`: it is
 a derived constraint, or a core constraint in strengthening-to-core mode (§5.6). -/
-@[expose]
 def State.addStrengthened (s : State) (m : ℕ) (c : PBConstr) : State :=
   { s with
     db := (m, c.normalize) :: s.db, next := m + 1,
     core := if s.tcb then (m, c.normalize) :: s.core else s.core }
 
 /-- The constraint numbers that a step deletes. -/
-private def Step.delIds : Step → List ℕ
+def Step.delIds : Step → List ℕ
   | .del ids => ids
   | _ => []
 
 /-- The orders `O` and `O'` have the same variables, in order, and the same constraints in their
 specifications and definitions, in order, up to normalization and the order of terms
 (`eord_def`, §5.11.3). -/
-private def sameOrder (O O' : Order) : Bool :=
+def sameOrder (O O' : Order) : Bool :=
   O.left == O'.left && O.right == O'.right && O.aux == O'.aux &&
     O.spec.isEqv O'.spec (fun c d => sameUpToOrder c.normalize d.normalize) &&
     O.defn.isEqv O'.defn (fun c d => sameUpToOrder c.normalize d.normalize)
@@ -1973,7 +1940,6 @@ bound, unless `INF`: the assignment `ρ`, if given, solves `F`, assigns every va
 has value `ub` under `f₀`; otherwise `bound` is `ub`. The bound need not be the value of a solution
 of `F`; it guarantees that some solution of `F` has value at most `ub` under `f₀`. As in VeriPB,
 an assignment after `INF` is not checked. -/
-@[expose]
 def boundsOk (F : List PBConstr) (f₀ f : Objective) (s : State) (lb : Option ℤ) (q : ℕ)
     (ub : Option ℤ) (asg : Option (List (Literal ℕ))) : Bool :=
   (match lb with
@@ -1998,7 +1964,6 @@ state `s` (§4.3).
 
 `UNSAT` and `SAT` are also accepted under an objective, an extension of this checker: §4.3 of the
 documentation gives `BOUNDS` for optimization problems. -/
-@[expose]
 def checkConclusion (F : List PBConstr) (obj : Option Objective) (s : State) : Conclusion → Bool
   | .unsat q => s.dbound.isNone && namesContra s.db q
   | .sat none => s.bound.isSome
@@ -2014,7 +1979,6 @@ def checkConclusion (F : List PBConstr) (obj : Option Objective) (s : State) : C
 
 /-- **The checker** for the formula `F`, the objective `obj` and the preserved set `pres`, if
 any: run the steps from the formula, numbered from `1`, and check the conclusion. -/
-@[expose]
 def checkRed (F : List PBConstr) (obj : Option Objective) (P : RedProof)
     (pres : Option (List ℕ) := none) : Bool :=
   match runTop F obj (State.init F obj pres) P.steps with
@@ -2113,7 +2077,7 @@ theorem linVal_subLinear (σ : ℕ → Bool) (L L' : List (ℕ × ℤ)) :
 
 /-- **The objective goal**: `σ` satisfies `f|ω ≤ f` exactly when `σ ∘ ω` has objective value at
 most that of `σ`. -/
-private theorem holds_objGoal (σ : ℕ → Bool) (f : Objective) (ω : Witness) :
+theorem holds_objGoal (σ : ℕ → Bool) (f : Objective) (ω : Witness) :
     (objGoal f ω).Holds σ ↔ f.eval (Witness.apply σ ω) ≤ f.eval σ := by
   rw [objGoal, holds_fromLinear_iff, linVal_subLinear, Objective.eval, Objective.eval,
     Witness.linVal_apply]
@@ -2963,7 +2927,6 @@ theorem domCheck_sound {σ : ℕ → Bool} {pres : Option (List ℕ)} {obj : Opt
 /-- **CakePB's `sat_obj_po`** for the preserved set `pres`, the loaded order `L` and the
 objective `obj`: every solution `τ` of `C` gives a solution of `D` below `τ` in the order, of no
 larger objective value, and with the same projection to the preserved set. -/
-@[expose]
 def SatObjPo (pres : Option (List ℕ)) (L : LoadedOrder) (obj : Option Objective)
     (C D : List (ℕ × PBConstr)) : Prop :=
   ∀ τ, AllHold τ C → ∃ τ', AllHold τ' D ∧ L.Le τ' τ ∧ objValue obj τ' ≤ objValue obj τ ∧
@@ -3078,7 +3041,7 @@ private theorem allHold_filter {σ : ℕ → Bool} {db : List (ℕ × PBConstr)}
 private theorem allHold_mono {σ : ℕ → Bool} {db db' : List (ℕ × PBConstr)}
     (hsub : ∀ e ∈ db', e ∈ db) (h : AllHold σ db) : AllHold σ db' := fun e he => h e (hsub e he)
 
-private theorem holds_of_allHold_initDb {σ : ℕ → Bool} {F : List PBConstr}
+theorem holds_of_allHold_initDb {σ : ℕ → Bool} {F : List PBConstr}
     (h : AllHold σ (initDb F)) : ∀ c ∈ F, c.Holds σ := by
   intro c hc
   obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.1 hc
@@ -3752,7 +3715,6 @@ theorem stepTop_ordInv {F : List PBConstr} {obj : Option Objective} {s s' : Stat
 /-- **The lower-bound invariant** for a value `w`: some solution of the database has objective at
 most `w`, or the bound `dbound` is at most `w`. It is CakePB's `bimp_obj`, the existence half of
 the forward counting injection (`Cslib.Logic.PL.VeriPB.InjInv.reaches`). -/
-@[expose]
 def Reaches (w : ℤ) (s : State) : Prop :=
   (∃ τ, AllHold τ s.db ∧ objValue s.obj τ ≤ w) ∨ ∃ d ∈ s.dbound, d ≤ w
 
@@ -3893,7 +3855,6 @@ private theorem stepTop_frame {F : List PBConstr} {obj : Option Objective} {s s'
 
 /-- **The count of a step**: `2 ^ k` for a `solx` with `k` distinct shrunk variables (so `1`
 without shrunk variables), and `0` for every other step. -/
-@[expose]
 def TopStep.count : TopStep → ℕ
   | .solx _ S => 2 ^ S.dedup.length
   | _ => 0
@@ -3937,7 +3898,6 @@ theorem runTop_induct {F : List PBConstr} {obj : Option Objective} {P : State �
 /-! ### The counting injections -/
 
 /-- The solutions of the formula `F` of value at most `v` under the objective `obj`. -/
-@[expose]
 def solsLE (F : List PBConstr) (obj : Option Objective) (v : ℤ) : Set (ℕ → Bool) :=
   {σ | (∀ c ∈ F, c.Holds σ) ∧ objValue obj σ ≤ v}
 
@@ -3945,7 +3905,6 @@ def solsLE (F : List PBConstr) (obj : Option Objective) (v : ℤ) : Set (ℕ →
 set of the solutions of the database of value at most `v`, and the indices of the logged
 projections, below the count of the log (`Cslib.Logic.PL.VeriPB.logCount`), once `dbound` is at
 most `v`. -/
-@[expose]
 def State.fwdTarget (s : State) (v : ℤ) : Set (List Bool ⊕ ℕ) :=
   Sum.inl '' (proj (s.pres.getD []) '' {τ | AllHold τ s.db ∧ objValue s.obj τ ≤ v}) ∪
     Sum.inr '' {k | k < logCount s.logged ∧ ∃ d ∈ s.dbound, d ≤ v}
@@ -3954,7 +3913,6 @@ def State.fwdTarget (s : State) (v : ℤ) : Set (List Bool ⊕ ℕ) :=
 happened, the projections to the preserved set of the solutions of the core set of value at most
 `v`; and the indices of the logged projections, below the count of the log, of value `0` (they
 are logged without an objective), if `0 ≤ v`. -/
-@[expose]
 def State.bwdSource (s : State) (v : ℤ) : Set (List Bool ⊕ ℕ) :=
   Sum.inl '' (proj (s.pres.getD []) ''
       {τ | s.chk = true ∧ AllHold τ s.core ∧ objValue s.obj τ ≤ v}) ∪
@@ -4523,7 +4481,6 @@ theorem exists_eval_le_of_checkRed {F : List PBConstr} {f : Objective} {P : RedP
 
 /-- The projections to `P` of the solutions of `F`: the solutions counted by a projected
 enumeration (§4.3). -/
-@[expose]
 def projections (F : List PBConstr) (P : List ℕ) : Set (List Bool) :=
   {l | ∃ σ, (∀ c ∈ F, c.Holds σ) ∧ proj P σ = l}
 
