@@ -1746,11 +1746,11 @@ theorem alon_list_snevily {K : Type*} [Field K] {k : ℕ} (hk : (k.factorial : K
       exact mul_ne_zero (pow_ne_zero _ (by norm_num)) hk
     have hP_deg_le : P.totalDegree ≤ t.degree := by
       rw [hP_split, ht_deg]
-      by_cases hR0 : R = 0
-      · simp only [hR0, mul_zero, add_zero]
-        total_degree
-      · have := hrem_deg hR0
-        total_degree
+      refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
+      · exact (MvPolynomial.totalDegree_pow P₁ 2).trans (by omega)
+      · by_cases hR0 : R = 0
+        · simp [hR0]
+        · exact (hrem_deg hR0).le
     have hP_deg : P.totalDegree = t.degree :=
       le_antisymm hP_deg_le
         (MvPolynomial.le_totalDegree (MvPolynomial.mem_support_iff.mpr hP_coeff))

@@ -15,6 +15,7 @@ public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.RingTheory.Ideal.Quotient.Operations
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Nilpotent
@@ -454,20 +455,11 @@ private theorem substLinear_isHomogDeg_one {K : Type*} [Field K] {n : Nat}
 private theorem totalDegree_substLinear_le {K : Type*} [Field K] {n : Nat}
     {a : Fin n} {A : MvPolynomial (Fin n) K} (hA : A.totalDegree ≤ 1)
     (p : MvPolynomial (Fin n) K) :
-    (substLinear a A p).totalDegree ≤ p.totalDegree := by
-  classical
-  conv_lhs => rw [p.as_sum]
-  rw [map_sum]
-  refine MvPolynomial.totalDegree_finsetSum_le fun m hm => ?_
-  rw [substLinear, MvPolynomial.aeval_monomial, MvPolynomial.algebraMap_eq]
-  refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-  rw [MvPolynomial.totalDegree_C, zero_add]
-  refine (MvPolynomial.totalDegree_finsetProd _ _).trans ?_
-  refine le_trans (Finset.sum_le_sum fun x _ => (MvPolynomial.totalDegree_pow _ _).trans ?_)
-    (monoDeg_le_totalDegree hm)
-  by_cases hxa : x = a
-  · simpa [hxa] using Nat.mul_le_mul_left (m x) hA
-  · simp [hxa, MvPolynomial.totalDegree_X]
+    (substLinear a A p).totalDegree ≤ p.totalDegree :=
+  MvPolynomial.totalDegree_aeval_le (fun j => by
+    split_ifs
+    · exact hA
+    · total_degree) p
 
 /-- Extracting the coefficient of `X i * X j` in `X u * X v`. -/
 theorem coeff_pair_X_mul_X {K : Type*} [CommSemiring K] {n : Nat}

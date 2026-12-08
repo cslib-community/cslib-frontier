@@ -446,11 +446,6 @@ theorem coeff_arcOutdeg_orientationPoly (R : Type*) [CommRing R] {V : Type u} [F
   rw [hfilt_eq, sum_neg_one_pow_card_eq_sub R (eulerianSubdigraphs D),
     evenEulerianCount, oddEulerianCount]
 
-private lemma totalDegree_prod_sub_X_le {V : Type u} (S : Finset (V × V)) :
-    (∏ e ∈ S, (MvPolynomial.X e.fst - MvPolynomial.X e.snd : MvPolynomial V ℤ)).totalDegree ≤
-      S.card := by
-  total_degree
-
 /-- Alon–Tarsi orientation list-coloring theorem (`[AlonTarsi1992]`): if an orientation `D` of `G`
 has `evenEulerianCount D ≠ oddEulerianCount D`, then `G` is `(D.arcOutdeg + 1)`-choosable. -/
 theorem alon_tarsi_isSizeChoosable {V : Type u} [Fintype V] [DecidableEq V] {G : SimpleGraph V}
@@ -462,7 +457,9 @@ theorem alon_tarsi_isSizeChoosable {V : Type u} [Fintype V] [DecidableEq V] {G :
   have ht : P.coeff t ≠ 0 := by
     rw [coeff_arcOutdeg_orientationPoly ℤ D]
     exact sub_ne_zero.2 (Nat.cast_injective.ne hne)
-  have hdeg_le : P.totalDegree ≤ D.arcFinset.card := totalDegree_prod_sub_X_le D.arcFinset
+  have hdeg_le : P.totalDegree ≤ D.arcFinset.card := by
+    dsimp only [P, orientationPoly]
+    total_degree
   have ht_deg : t.degree = D.arcFinset.card := by
     have hfib := Finset.card_eq_sum_card_fiberwise (s := D.arcFinset)
       (t := (Finset.univ : Finset V)) (f := Prod.fst) (fun _ _ => Finset.mem_univ _)
