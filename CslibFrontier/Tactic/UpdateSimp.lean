@@ -423,13 +423,22 @@ private def unfoldHeadMap? (cfg : Config) (fn : Expr) : MetaM (Option Simp.Resul
     return (← rewriteExpr? cfg e).isSome
   unwrapHead? cfg fn allowMap
 
-/-- Compose two `Simp.Result` proofs `lhs = mid` and `mid = rhs` (`none` means `rfl`). -/
-private def composeRes (_lhs : Expr) (r₁ r₂ : Simp.Result) : MetaM Simp.Result := do
-  match r₁.proof?, r₂.proof? with
-  | none, none => return { expr := r₂.expr, proof? := none }
-  | some p₁, none => return { expr := r₂.expr, proof? := some p₁ }
-  | none, some p₂ => return { expr := r₂.expr, proof? := some p₂ }
-  | some p₁, some p₂ => return { expr := r₂.expr, proof? := some (← mkEqTrans p₁ p₂) }
+/-- Reduce a plain `ite` when both branches match syntactically or the condition is provably
+true/false, preserving `it.dec`. -/
+private def reduceIte? (cfg : Config) (it : IteApp) : MetaM (Option Simp.Result) := do
+  if it.tBranch == it.eBranch then
+    let pf ← mkAppOptM ``ite_self #[some it.γ, some it.p, some it.dec, some it.tBranch]
+    return some { expr := it.tBranch, proof? := some pf }
+  if let some hp ← proveProp? cfg it.p then
+    let pf ← mkAppOptM ``ite_eq_left
+      #[some it.p, some it.dec, some hp, some it.γ, some it.tBranch, some it.eBranch]
+    return some { expr := it.tBranch, proof? := some pf }
+  let notP := mkApp (mkConst ``Not) it.p
+  if let some hnp ← proveProp? cfg notP then
+    let pf ← mkAppOptM ``ite_eq_right
+      #[some it.p, some it.dec, some hnp, some it.γ, some it.tBranch, some it.eBranch]
+    return some { expr := it.eBranch, proof? := some pf }
+  return none
 
 /-- Try proving `k ≠ a` via exact/reducible-defeq lookup, `decide`, or `StrideOmega.prove?`
 (for arithmetic types). -/
@@ -505,11 +514,9 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
     return some { expr := reduced, proof? := none }
   -- 3. `Data.mem`/`Data.regs` and general structure projections (constructors, `ite`, `let`s).
   if let some (pr, isDataProj) ← reduceProj? cfg fn then
-    let nextExpr := mkApp pr.expr k
-    let stepPf? ← pr.proof?.mapM fun p => mkCongrFun p k
-    let stepRes : Simp.Result := { expr := nextExpr, proof? := stepPf? }
+    let stepRes ← pr.addExtraArgs #[k]
     match ← peelApplied cfg pr.expr k (fuel - 1) with
-    | some r₂ => return some (← composeRes (mkApp fn k) stepRes r₂)
+    | some r₂ => return some (← stepRes.mkEqTrans r₂)
     | none => if isDataProj then return some stepRes else return none
   -- 4. Direct `Function.update f a v k`.
   if let some u := matchNondepUpdate? fn then
@@ -522,7 +529,7 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
       let next := mkApp u.f k
       let step : Simp.Result := { expr := next, proof? := some pf }
       match ← peelApplied cfg u.f k (fuel - 1) with
-      | some r₂ => return some (← composeRes (mkApp fn k) step r₂)
+      | some r₂ => return some (← step.mkEqTrans r₂)
       | none => return some step
     if let some heq ← proveEq? cfg u.α k u.a then
       let pf ← mkUpdateEqProof fn u k heq
@@ -530,32 +537,10 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
     return none
   -- 5. Conditional `(if p then t else e) k`.
   if let some it := matchIte? fn then
-    if it.tBranch == it.eBranch then
-      let pIte ← mkAppOptM ``ite_self #[some it.γ, some it.p, some it.dec, some it.tBranch]
-      let pf ← mkCongrFun pIte k
-      let next := mkApp it.tBranch k
-      let step : Simp.Result := { expr := next, proof? := some pf }
-      match ← peelApplied cfg it.tBranch k (fuel - 1) with
-      | some r₂ => return some (← composeRes (mkApp fn k) step r₂)
-      | none => return some step
-    if let some hp ← proveProp? cfg it.p then
-      let pIte ← mkAppOptM ``ite_eq_left
-        #[some it.p, some it.dec, some hp, some it.γ, some it.tBranch, some it.eBranch]
-      let pf ← mkCongrFun pIte k
-      let next := mkApp it.tBranch k
-      let step : Simp.Result := { expr := next, proof? := some pf }
-      match ← peelApplied cfg it.tBranch k (fuel - 1) with
-      | some r₂ => return some (← composeRes (mkApp fn k) step r₂)
-      | none => return some step
-    let notP := mkApp (mkConst ``Not) it.p
-    if let some hnp ← proveProp? cfg notP then
-      let pIte ← mkAppOptM ``ite_eq_right
-        #[some it.p, some it.dec, some hnp, some it.γ, some it.tBranch, some it.eBranch]
-      let pf ← mkCongrFun pIte k
-      let next := mkApp it.eBranch k
-      let step : Simp.Result := { expr := next, proof? := some pf }
-      match ← peelApplied cfg it.eBranch k (fuel - 1) with
-      | some r₂ => return some (← composeRes (mkApp fn k) step r₂)
+    if let some r ← reduceIte? cfg it then
+      let step ← r.addExtraArgs #[k]
+      match ← peelApplied cfg r.expr k (fuel - 1) with
+      | some r₂ => return some (← step.mkEqTrans r₂)
       | none => return some step
     -- Reduce `Data.mem`/`Data.regs` and structure projections inside `then`/`else` branches.
     let tryBranchProj (inThen : Bool) : MetaM (Option Simp.Result) := do
@@ -571,7 +556,7 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
       let fn' := mkIte pr.expr
       let step : Simp.Result := { expr := mkApp fn' k, proof? := pf? }
       match ← peelApplied cfg fn' k (fuel - 1) with
-      | some r₂ => return some (← composeRes (mkApp fn k) step r₂)
+      | some r₂ => return some (← step.mkEqTrans r₂)
       | none => return if isDataProj then some step else none
     if let some r ← tryBranchProj true then return some r
     if let some r ← tryBranchProj false then return some r
@@ -585,7 +570,7 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
           let next := mkApp u.f k
           let step : Simp.Result := { expr := next, proof? := some pf }
           match ← peelApplied cfg u.f k (fuel - 1) with
-          | some r₂ => return some (← composeRes (mkApp fn k) step r₂)
+          | some r₂ => return some (← step.mkEqTrans r₂)
           | none => return some step
         else
           let pf ← mkAppOptM ``UpdateSimp.ite_update_then_of_ne
@@ -595,7 +580,7 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
           let next := mkApp fn' k
           let step : Simp.Result := { expr := next, proof? := some pf }
           match ← peelApplied cfg fn' k (fuel - 1) with
-          | some r₂ => return some (← composeRes (mkApp fn k) step r₂)
+          | some r₂ => return some (← step.mkEqTrans r₂)
           | none => return some step
       if let some hfun ← proveUnderHyp? it.p (proveEq? cfg u.α k u.a) then
         let pf ← mkAppOptM ``UpdateSimp.ite_update_then_of_eq
@@ -605,6 +590,7 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
         let some (_, _, rhs) := rhsEqTy.eq? | return none
         return some { expr := rhs, proof? := some pf }
     -- `else` branch is `Function.update g a v`! Collapse under `hnp : ¬p` WITHOUT splitting!
+    let notP := mkApp (mkConst ``Not) it.p
     if let some u := matchNondepUpdate? it.eBranch then
       if let some hfun ← proveUnderHyp? notP (proveNe? cfg u.α k u.a) then
         if u.f == it.tBranch then
@@ -614,7 +600,7 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
           let next := mkApp u.f k
           let step : Simp.Result := { expr := next, proof? := some pf }
           match ← peelApplied cfg u.f k (fuel - 1) with
-          | some r₂ => return some (← composeRes (mkApp fn k) step r₂)
+          | some r₂ => return some (← step.mkEqTrans r₂)
           | none => return some step
         else
           let pf ← mkAppOptM ``UpdateSimp.ite_update_else_of_ne
@@ -624,7 +610,7 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
           let next := mkApp fn' k
           let step : Simp.Result := { expr := next, proof? := some pf }
           match ← peelApplied cfg fn' k (fuel - 1) with
-          | some r₂ => return some (← composeRes (mkApp fn k) step r₂)
+          | some r₂ => return some (← step.mkEqTrans r₂)
           | none => return some step
       if let some hfun ← proveUnderHyp? notP (proveEq? cfg u.α k u.a) then
         let pf ← mkAppOptM ``UpdateSimp.ite_update_else_of_eq
@@ -636,10 +622,9 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
     return none
   -- 6. Single-step unfold of a `let`-bound `fvar` / user-named `def`, or `eqRewrites` rewrite.
   if let some pr ← unfoldHeadMap? cfg fn then
-    let stepPf? ← pr.proof?.mapM fun p => mkCongrFun p k
-    let stepRes : Simp.Result := { expr := mkApp pr.expr k, proof? := stepPf? }
+    let stepRes ← pr.addExtraArgs #[k]
     match ← peelApplied cfg pr.expr k (fuel - 1) with
-    | some r => return some (← composeRes (mkApp fn k) stepRes r)
+    | some r => return some (← stepRes.mkEqTrans r)
     | none => return none
   return none
 
@@ -662,22 +647,12 @@ private def simpPreStep (cfg : Config) (e : Expr) : SimpM Simp.Step := do
               #[some α, some β', some k, some kr.expr, some fn, some pfk]
             let step₁ : Simp.Result := { expr := mkApp fn kr.expr, proof? := some pf₁ }
             match ← peelApplied cfg fn kr.expr maxPeelSteps with
-            | some r₂ => return .visit (← composeRes e step₁ r₂)
+            | some r₂ => return .visit (← step₁.mkEqTrans r₂)
             | none => return .visit step₁
   if cfg.reduceIteVals then
     if let some it := matchIte? e then
-      if it.tBranch == it.eBranch then
-        let pf ← mkAppOptM ``ite_self #[some it.γ, some it.p, some it.dec, some it.tBranch]
-        return .visit { expr := it.tBranch, proof? := some pf }
-      if let some hp ← proveProp? cfg it.p then
-        let pf ← mkAppOptM ``ite_eq_left
-          #[some it.p, some it.dec, some hp, some it.γ, some it.tBranch, some it.eBranch]
-        return .visit { expr := it.tBranch, proof? := some pf }
-      let notP := mkApp (mkConst ``Not) it.p
-      if let some hnp ← proveProp? cfg notP then
-        let pf ← mkAppOptM ``ite_eq_right
-          #[some it.p, some it.dec, some hnp, some it.γ, some it.tBranch, some it.eBranch]
-        return .visit { expr := it.eBranch, proof? := some pf }
+      if let some r ← reduceIte? cfg it then
+        return .visit r
   return .continue
 
 /-- Reduce a single `Function.update f a v k` expression as a `simp` procedure. -/
