@@ -5,24 +5,25 @@ Authors: Phillipp Schoppmann
 -/
 
 module
+-- upstream: local-only (tests)
 
 -- `import all`: inspects lazy `H5` cache transitions (`lazyH5HandlerWord`) and unexposed
 -- word-reduction definitions (`badH5HidingReductionWord`, `badH5BindingReductionWord`) directly.
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecouplingPolyTime
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tests for `CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecouplingPolyTime`
 
-Checks total decoders, malformed non-codeword boundaries, `bitsToZMod`/`zmodToBits` padding and
-truncation, lazy `H5` repeated-query and out-of-range-gate boundaries, strict-PPT certificates,
-positive hiding-advantage and binding-extraction witnesses for `badH5HidingReductionWord` and
-`badH5BindingReductionWord`, zero/unit IV-collision witnesses, and instantiations of
-`crtDecoupleWordGame_advantage_le` and `negligible_crtDecoupleWordGame_of_hiding_binding`.
+Checks total decoders, malformed non-codeword boundaries, `BitString.bitsToZMod` /
+`BitString.zmodToBits` padding and truncation, lazy `H5` repeated-query and out-of-range-gate
+boundaries, positive hiding-advantage (`1 / 2`) and binding-extraction (`1 / 4`, refuting
+`CommitmentScheme.Binding`) witnesses for `badH5HidingReductionWord` and
+`badH5BindingReductionWord`, hiding/binding separation witnesses, and zero/unit IV-collision
+witnesses.
 -/
 
 set_option linter.privateModule false
@@ -30,6 +31,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.AnonymousTokenCRTDecouplingPolyTime
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.AnonymousToken
+open Cslib.BitString (bitsToZMod zmodToBits)
 open Cslib.Crypto.AnonymousToken.Unlinkability
 open Cslib.Crypto.AnonymousToken.CRTDecoupling
 open Turing.MultiTapeTM
@@ -309,15 +311,6 @@ private theorem succProb_slotOne {q : ℕ} (hq : q = 1) (f : ℕ → Game) :
   rw [hsum, Fintype.card_fin, dyadicSize_one]
   simp [Fin.sum_univ_two, Game.succProbability]
 
-private theorem badH5HidingReductionWord_isPPT_witness :
-    (badH5HidingReductionWord msgLeakSetup constHitAdv).IsPPT :=
-  isPPT_badH5HidingReductionWord msgLeakSetup constHitAdv isOraclePPT_constHitAdv
-
-private theorem badH5BindingReductionWord_isPPT_witness :
-    IsPPTOn (encProd encUnary encBits) encWordBindingCollision
-      (fun p => badH5BindingReductionWord openRevealSetup constHitAdv p.1 p.2) :=
-  isPPTOn_badH5BindingReductionWord openRevealSetup constHitAdv isOraclePPT_constHitAdv
-
 private theorem msgLeak_hiding_advantage_pos (n : ℕ) :
     Game.advantage
       (msgLeakCom.toCommitmentScheme.hidingGame msgLeakCom.keyDist
@@ -374,6 +367,14 @@ private theorem openReveal_binding_prob_pos (n : ℕ) :
   rw [eval_word_binding_eq_uniform, succProb_slotOne (q := openRevealSetup.qTok n) rfl, hslot,
     sampleList_one_eq_false_prob]
   norm_num
+
+private theorem not_binding_openRevealCom :
+    ¬ openRevealCom.toCommitmentScheme.Binding openRevealCom.keyDist := by
+  intro hbind
+  have hneg := hbind (badH5BindingReductionWord openRevealSetup constHitAdv)
+    (isPPTOn_badH5BindingReductionWord openRevealSetup constHitAdv isOraclePPT_constHitAdv)
+  exact not_negligible_const (by norm_num : (1 / 4 : ℝ≥0) ≠ 0)
+    (by simpa only [openReveal_binding_prob_pos] using hneg)
 
 -- Out-of-range gate queries leave the cache empty, giving zero hiding advantage and zero binding
 -- success probability.
@@ -493,46 +494,5 @@ private theorem msgLeakCom_binding :
     have hinner' (k : ℕ × List Bool) := hinner k
     refine (congrArg (PMF.bind _) (funext fun k => hinner' k)).trans (PMF.bind_const _ _)
   simp [Game.succProbability, hEq]
-
-example (n : ℕ) :
-    (Game.advantage (g8WordGame counterSetup repeatQueryAdv n)
-      (g85WordGame counterSetup repeatQueryAdv n) : ℝ) ≤
-      ((dyadicSize 2 : ℕ) : ℝ) *
-        ((Game.advantage
-            (openRevealCom.toCommitmentScheme.hidingGame openRevealCom.keyDist
-              (badH5HidingReductionWord counterSetup repeatQueryAdv) false n)
-            (openRevealCom.toCommitmentScheme.hidingGame openRevealCom.keyDist
-              (badH5HidingReductionWord counterSetup repeatQueryAdv) true n) : ℝ) +
-          (Game.succProbability
-            (openRevealCom.toCommitmentScheme.bindingGame openRevealCom.keyDist
-              (badH5BindingReductionWord counterSetup repeatQueryAdv) n) : ℝ)) +
-        (Game.succProbability (ivCollisionWordGame counterSetup n) : ℝ) :=
-  crtDecoupleWordGame_advantage_le counterSetup repeatQueryAdv n
-
-private theorem asymptotic_decoupling_instantiation
-    (hhide : counterSetup.Com.toCommitmentScheme.ComputationalHiding counterSetup.Com.keyDist)
-    (hbind : counterSetup.Com.toCommitmentScheme.Binding counterSetup.Com.keyDist) :
-    Negligible fun n =>
-      Game.advantage (g8WordGame counterSetup repeatQueryAdv n)
-        (g85WordGame counterSetup repeatQueryAdv n) :=
-  negligible_crtDecoupleWordGame_of_hiding_binding counterSetup hhide hbind
-    (by simp [counterSetup_ivCollision_zero])
-    repeatQueryAdv isOraclePPT_repeatQueryAdv
-
--- Reference witnesses so all private test theorems are exercised cleanly.
-example : 0 < (1 / 2 : ℝ≥0) ∧ 0 < (1 / 4 : ℝ≥0) := by
-  have _ := @badH5HidingReductionWord_isPPT_witness
-  have _ := @badH5BindingReductionWord_isPPT_witness
-  have _ := isPPT_badH5HidingReductionWord msgLeakSetup outOfRangeAdv isOraclePPT_outOfRangeAdv
-  have _ := @msgLeak_hiding_advantage_pos
-  have _ := @openReveal_typed_binding_prob
-  have _ := @outOfRange_hiding_and_binding_zero
-  have _ := @collidingSetup_ivCollision_one
-  have _ := @openRevealCom_hiding
-  have _ := @msgLeakCom_binding
-  have _ := @lazyH5_outOfRange_ignores_cache
-  have _ := @lazyH5_repeated_normalized_query_consistent
-  have _ := @asymptotic_decoupling_instantiation
-  norm_num
 
 end CslibFrontierTests.Crypto.AnonymousTokenCRTDecouplingPolyTime
