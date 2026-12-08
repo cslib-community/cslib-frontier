@@ -11,8 +11,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Probability.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Negligible.Basic
@@ -482,10 +481,7 @@ theorem isPPTOn_dhExecutionProb {γ : Type} {encIn : γ ↪ List Bool}
     (hd : ComputableInPolyTime d encIn F.encDesc) :
     IsPPTOn encIn (KeyExchange.encOutcome F.encDHTranscript F.encDHKey)
       (fun a => F.dhExecutionProb (n a) (d a)) := by
-  have hfst : ComputableInPolyTime Prod.fst (encProd encIn encNat) encIn := .fst _ _
-  exact (F.isPPTOn_sampleExp hn hd).bind_with
-    ((F.isPPTOn_sampleExp (hn.comp hfst) (hd.comp hfst)).bind_with
-      (ComputableInPolyTime.isPPTOn (by fun_prop)))
+  realize_ppt [dhExecutionProb]
 
 /-- In every honest fair-coin Diffie–Hellman execution, Alice and Bob output the same key
 `((x : ZMod q) * y) • g`. -/
@@ -746,11 +742,11 @@ theorem half_le_advantage_xorEavesdropper {n : ℕ} (hn : n ≠ 0) :
 
 /-- The XOR eavesdropper is uniform strict PPT. -/
 theorem isPPT_xorEavesdropper : xorEavesdropper.IsPPT encXorTranscript fun _ => encBits := by
-  refine ((encView_key_polyTime encXorTranscript (fun _ => encBits) (.snd _ _)).decide_eq'
-    (right := fun input : ℕ × View XorTranscript (fun _ => List Bool) =>
-      input.2.transcript.xorAll) ?_).isPPTOn
-  unfold XorTranscript.xorAll
-  fun_prop
+  have hkey : ComputableInPolyTime
+      (fun x : ℕ × View XorTranscript (fun _ => List Bool) => x.2.key)
+      (encEavInput encXorTranscript fun _ => encBits) encBits :=
+    encView_key_polyTime encXorTranscript (fun _ => encBits) (.snd encUnary _)
+  exact (hkey.decide_eq' (by realize_ppt [XorTranscript.xorAll])).isPPTOn
 
 /-- **The XOR protocol is not secure against eavesdroppers** ([KatzLindell2020], Exercise 11.4,
 p. 400): the XOR of the three transcript words is the key, so the eavesdropper

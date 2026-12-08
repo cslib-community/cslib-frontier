@@ -17,9 +17,7 @@ public import CslibFrontier.Crypto.Protocols.UndeniableSig
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Order
@@ -28,7 +26,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level undeniable signatures: interactive soundness and no-oracle batch invisibility
@@ -243,7 +241,7 @@ variable (F : DecodablePrimeOrderGroupFamily)
 theorem isPPTOn_undeniableSampleElem :
     IsPPTOn (encProd encUnary F.encDesc) encBits
       (fun x : ℕ × F.Desc => F.undeniableSampleElem x.1 x.2) := by
-  ppt [undeniableSampleElem]
+  realize_ppt [undeniableSampleElem]
 
 /-- Word-level undeniable signing: validates canonical group-element encoding on `mW` and
 returns `some (x • m)` (`none` on malformed message words, avoiding collision with `encode d 0`). -/
@@ -280,7 +278,7 @@ using `sampleExp n d`. -/
 theorem isPPTOn_undeniableConfirmChallenge :
     IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encWordChallenge
       (fun p : ℕ × F.Desc × List Bool => F.undeniableConfirmChallenge p.1 p.2.1 p.2.2) := by
-  ppt [undeniableConfirmChallenge]
+  realize_ppt [undeniableConfirmChallenge]
 
 /-- Word-level confirmation check: validates canonical encodings for `pk`, `z`, and `resp`, and
 checks `resp = a • z + b • pk` (so non-canonical `sigWord` cannot be confirmed). -/
@@ -588,13 +586,9 @@ structure WordConfirmNoOracleForger (F : DecodablePrimeOrderGroupFamily) where
 theorem WordConfirmNoOracleForger.isPPT_toWordCDH {F : DecodablePrimeOrderGroupFamily}
     {A : WordConfirmNoOracleForger F} (hA : A.IsPPT) :
     IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits
-      (fun x => A.toWordCDH x.1 x.2) :=
-  (hA.1.preprocess
-    ((ComputableInPolyTime.id'
-      (encIn := F.toPrimeOrderGroupFamily.encWordCDHInput)).of_enc_eq
-      (g := fun x : ℕ × F.Desc × List Bool × List Bool =>
-        (x.1, (⟨x.2.1, x.2.2.1, x.2.2.2⟩ : WordCDHInstance F)))
-      fun ⟨_, _, _, _⟩ => rfl)).map (encWordForgeOutput_sigWord_polyTime .id')
+      (fun x => A.toWordCDH x.1 x.2) := by
+  have _ := hA.1
+  realize_ppt [WordConfirmNoOracleForger.toWordCDH]
 
 /-- No-oracle, random-message, single-key interactive confirmation unforgeability game: `A` gets
 `(pkW, mW)` sampled from `schnorrSigKeyGen` and `undeniableSampleElem` with no signing,
