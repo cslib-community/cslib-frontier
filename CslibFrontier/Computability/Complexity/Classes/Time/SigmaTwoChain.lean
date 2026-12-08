@@ -46,9 +46,9 @@ encoded value (`Turing.MultiTapeTM.ComputesInTimeAndSpace.output_runFrom_prefix`
 with a framed word at every position forces equality, by induction along the chain. Both the
 replay and the single-position comparison are linear, so the verifier is linear in its input. The
 clock of the replays of the step and of the goal test is the existential block `u` itself; that of
-the refuting verifier is a fixed number of copies of `u` followed by the code of the parameter. So
-an honest replay finishes once the blocks are long enough, and a dishonest block cannot make a
-replay more than a constant factor longer than the input.
+the refuting verifier is a fixed number of copies of `u ++ pb`, where `pb` is the code of the
+parameter. So an honest replay finishes once the blocks are long enough, and a dishonest block
+cannot make a replay more than a constant factor longer than the input.
 
 This is the configuration-guessing step of the time–space speedup of [Kannan][Kannan1984] and of
 [Fortnow, Lipton, van Melkebeek and Viglas, Lemma 3.1][FortnowLiptonVanMelkebeekViglas2005], stated
