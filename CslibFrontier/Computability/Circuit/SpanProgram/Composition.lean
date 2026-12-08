@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.SpanProgram.Basic
 public import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.Group.Fin.Tuple
 
 /-!
 # Monotone Span Program Composition
@@ -338,8 +339,6 @@ private theorem fin_tail_target (P : MonotoneSpanProgram F Party) : Fin.tail P.t
   ext j
   simp [target, Fin.tail]
 
-private theorem fin_tail_zero (m : ℕ) : Fin.tail (0 : Fin (m + 1) → F) = 0 := rfl
-
 private theorem sum_vecMul_block_split {m₁ m₂ : Party → ℕ} {n' : ℕ} {s : Finset Party}
     (M : (i : Party) → Matrix (Fin (m₁ i + m₂ i)) (Fin n') F)
     (w : (i : s) → Fin (m₁ i.val + m₂ i.val) → F)
@@ -395,7 +394,8 @@ theorem sum_vecMul_recombWeightsOrLeft (P₁ P₂ : MonotoneSpanProgram F Party)
   have h := sum_vecMul_or_combine P₁ P₂ (recombWeightsOrLeft P₁ P₂ w₁) w₁ (fun _ => 0)
     (fun _ _ => by simp [recombWeightsOrLeft]) (fun _ _ => by simp [recombWeightsOrLeft])
   rw [hw₁, show ∑ i : s, Matrix.vecMul (0 : Fin (P₂.rowDim i.val) → F) (P₂.matrix i.val) = 0
-      from by simp, fin_tail_target, fin_tail_zero] at h
+      from by simp, fin_tail_target,
+    show Fin.tail (0 : Fin (P₂.tailDim + 1) → F) = 0 from Matrix.tail_zero] at h
   refine h.trans ?_
   simp only [target, Pi.single_eq_same, Pi.zero_apply, add_zero]
   exact cons_append_zero_eq_single (F := F) P₁.tailDim P₂.tailDim
@@ -409,7 +409,8 @@ theorem sum_vecMul_recombWeightsOrRight (P₁ P₂ : MonotoneSpanProgram F Party
   have h := sum_vecMul_or_combine P₁ P₂ (recombWeightsOrRight P₁ P₂ w₂) (fun _ => 0) w₂
     (fun _ _ => by simp [recombWeightsOrRight]) (fun _ _ => by simp [recombWeightsOrRight])
   rw [show ∑ i : s, Matrix.vecMul (0 : Fin (P₁.rowDim i.val) → F) (P₁.matrix i.val) = 0
-      from by simp, hw₂, fin_tail_target, fin_tail_zero] at h
+      from by simp, hw₂, fin_tail_target,
+    show Fin.tail (0 : Fin (P₁.tailDim + 1) → F) = 0 from Matrix.tail_zero] at h
   refine h.trans ?_
   simp only [target, Pi.single_eq_same, Pi.zero_apply, zero_add]
   exact cons_append_zero_eq_single (F := F) P₁.tailDim P₂.tailDim
@@ -574,7 +575,7 @@ theorem and_accepts_iff [Field F] (P₁ P₂ : MonotoneSpanProgram F Party) (s :
         exact congrFun (hv1_null i hi) r₁
       · rw [and_mulVec_inr,
           show (Fin.cons (α := fun _ => F) (0 : F) (0 : Fin P₂.tailDim → F)) = 0 from
-            funext (Fin.cases rfl fun _ => rfl),
+            Matrix.cons_zero_zero,
           Matrix.mulVec_zero, Pi.zero_apply]
     · by_contra hs₂
       obtain ⟨v₂, hv20, hv2_null⟩ := P₂.exists_nullVector_of_not_accepts hs₂
@@ -587,7 +588,7 @@ theorem and_accepts_iff [Field F] (P₁ P₂ : MonotoneSpanProgram F Party) (s :
       refine eq_zero_of_inl_inr_eq_zero _ (fun r₁ => ?_) (fun r₂ => ?_)
       · rw [and_mulVec_inl, sub_self,
           show (Fin.cons (α := fun _ => F) (0 : F) (0 : Fin P₁.tailDim → F)) = 0 from
-            funext (Fin.cases rfl fun _ => rfl),
+            Matrix.cons_zero_zero,
           Matrix.mulVec_zero, Pi.zero_apply]
       · rw [and_mulVec_inr, hv2]
         exact congrFun (hv2_null i hi) r₂

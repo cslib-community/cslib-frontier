@@ -705,6 +705,20 @@ vector `u` uniformly from `{u | (u ᵥ* G) 0 = secret}` and output the party sha
       (masseySecretVectorFinset_nonempty G htarget secret)).map
     fun u i => (u ᵥ* G) i.succ
 
+/-- Reparameterize `masseyCodewordDist G htarget secret` as the pushforward of uniform keys
+`LinearKey (masseyMSP G htarget)` via `equivLinearKeySecretVectors`. -/
+private theorem masseyCodewordDist_eq_map_linearKey (G : Matrix (Fin k) (Fin (n + 1)) F)
+    (htarget : masseyTargetCol G ≠ 0) [Fintype F] [DecidableEq F] (secret : F) :
+    masseyCodewordDist G htarget secret =
+      (uniformOfFintype (LinearKey (masseyMSP G htarget))).map fun ρ i =>
+        (((masseyAdjointEquiv G htarget).symm (Fin.cons secret ρ)) ᵥ* G) i.succ := by
+  let _ := (masseySecretVectorFinset_nonempty G htarget secret).coe_sort
+  rw [masseyCodewordDist, ← Cslib.Probability.PMF.uniformOfFintype_finset_map_val, PMF.map_comp,
+    ← Cslib.Probability.PMF.uniformOfFintype_map_equiv
+      (equivLinearKeySecretVectors G htarget secret),
+    PMF.map_comp]
+  rfl
+
 /-- Sharing `secret` with a uniform key under the span program `masseyMSP G htarget` has the
 codeword share distribution `masseyCodewordDist G htarget secret`. -/
 theorem shareDist_masseyMSP_eq_masseyCodewordDist (G : Matrix (Fin k) (Fin (n + 1)) F)
@@ -713,19 +727,15 @@ theorem shareDist_masseyMSP_eq_masseyCodewordDist (G : Matrix (Fin k) (Fin (n + 
         (uniformOfFintype (LinearKey (masseyMSP G htarget))) secret).map
       (fun sh i => sh i ⟨0, Nat.zero_lt_one⟩) =
       masseyCodewordDist G htarget secret := by
-  let := masseySecretVectorFinset_nonempty G htarget secret |>.coe_sort
-  let e := equivLinearKeySecretVectors G htarget secret
-  rw [masseyCodewordDist, ← Cslib.Probability.PMF.uniformOfFintype_finset_map_val, PMF.map_comp,
-    ← Cslib.Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp, AccessScheme.shareDist,
-    PMF.map_comp]
+  rw [masseyCodewordDist_eq_map_linearKey, AccessScheme.shareDist, PMF.map_comp]
   congr 1
   funext ρ i
+  let u := (masseyAdjointEquiv G htarget).symm (Fin.cons secret ρ)
   change Matrix.mulVec ((masseyMSP G htarget).matrix i) (Fin.cons secret ρ)
-      ⟨0, Nat.zero_lt_one⟩ = ((e ρ).val ᵥ* G) i.succ
-  rw [Matrix.mulVec_apply, ← masseyAdjointEquiv_party G htarget (e ρ).val i]
+      ⟨0, Nat.zero_lt_one⟩ = (u ᵥ* G) i.succ
+  rw [Matrix.mulVec_apply, ← masseyAdjointEquiv_party G htarget u i]
   change dotProduct _ (Fin.cons secret ρ) =
-    dotProduct _ (masseyAdjointEquiv G htarget ((masseyAdjointEquiv G htarget).symm
-      (Fin.cons secret ρ)))
+    dotProduct _ (masseyAdjointEquiv G htarget u)
   rw [LinearEquiv.apply_symm_apply]
   rfl
 
@@ -758,18 +768,12 @@ theorem joint_masseyShareDist_eq_uniform (G : Matrix (Fin k) (Fin (n + 1)) F)
         (uniformOfFintype (LinearKey (masseyMSP G htarget))).map fun ρ =>
           ((eFull (secret, ρ) ᵥ* G) 0, fun i : Fin n => (eFull (secret, ρ) ᵥ* G) i.succ) := by
     intro secret
-    let _ := (masseySecretVectorFinset_nonempty G htarget secret).coe_sort
-    rw [masseyCodewordDist, ← Cslib.Probability.PMF.uniformOfFintype_finset_map_val,
-      PMF.map_comp,
-      ← Cslib.Probability.PMF.uniformOfFintype_map_equiv
-        (equivLinearKeySecretVectors G htarget secret),
-      PMF.map_comp, PMF.map_comp]
+    rw [masseyCodewordDist_eq_map_linearKey, PMF.map_comp]
     congr 1
     funext ρ
     have h0 : (eFull (secret, ρ) ᵥ* G) 0 = secret := by
-      change ((equivLinearKeySecretVectors G htarget secret ρ).val ᵥ* G) 0 = secret
-      exact (mem_masseySecretVectorFinset G _ secret).mp
-        (equivLinearKeySecretVectors G htarget secret ρ).property
+      change (((masseyAdjointEquiv G htarget).symm (Fin.cons secret ρ)) ᵥ* G) 0 = secret
+      rw [← masseyAdjointEquiv_apply_zero G htarget, LinearEquiv.apply_symm_apply, Fin.cons_zero]
     exact Prod.ext h0.symm rfl
   simp_rw [hstep]
   rw [Cslib.Probability.PMF.uniformOfFintype_bind_map,

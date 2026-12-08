@@ -95,29 +95,11 @@ private theorem map_viewDist_linearUniform_and {ShareB : Party → Type*}
     ((linearUniformAccessScheme (P₁.and P₂)).viewDist
         (uniformOfFintype (LinearKey (P₁.and P₂))) s secret).map proj =
       (uniformOfFintype F).bind target := by
-  calc
-    ((linearUniformAccessScheme (P₁.and P₂)).viewDist
-        (uniformOfFintype (LinearKey (P₁.and P₂))) s secret).map proj
-      = ((uniformOfFintype F).bind fun rSplit =>
-          ((linearUniformAccessScheme P₁).shareDist
-              (uniformOfFintype (LinearKey P₁)) (secret - rSplit)).bind fun sh₁ =>
-            ((linearUniformAccessScheme P₂).shareDist
-                (uniformOfFintype (LinearKey P₂)) rSplit).map
-              fun sh₂ => (fun i => Fin.append (sh₁ i) (sh₂ i) :
-                (i : Party) → LinearShare (P₁.and P₂) i)).map (proj ∘ s.restrict) := by
-          rw [AccessScheme.viewDist_eq_map_shareDist, PMF.map_comp,
-            shareDist_linearUniformAccessScheme_and P₁ P₂ secret]
-    _ = (uniformOfFintype F).bind fun rSplit =>
-          (((linearUniformAccessScheme P₁).shareDist
-              (uniformOfFintype (LinearKey P₁)) (secret - rSplit)).bind fun sh₁ =>
-            ((linearUniformAccessScheme P₂).shareDist
-                (uniformOfFintype (LinearKey P₂)) rSplit).map
-              fun sh₂ => (fun i => Fin.append (sh₁ i) (sh₂ i) :
-                (i : Party) → LinearShare (P₁.and P₂) i)).map (proj ∘ s.restrict) :=
-          PMF.map_bind _ _ _
-    _ = (uniformOfFintype F).bind target := by
-          congr 1
-          exact funext hstep
+  rw [AccessScheme.viewDist_eq_map_shareDist, PMF.map_comp,
+    shareDist_linearUniformAccessScheme_and P₁ P₂ secret]
+  refine (PMF.map_bind _ _ _).trans ?_
+  congr 1
+  exact funext hstep
 
 /-- **Left-block marginal secrecy of AND-composition:** for *every* coalition `s` (even one
 authorized in `P₁`), the `P₁`-block marginal of `P₁.and P₂` equals `P₁`'s view of a uniformly

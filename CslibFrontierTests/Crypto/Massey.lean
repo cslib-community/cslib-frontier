@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Priva
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Massey
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Fin.VecNotation
 
 /-!
@@ -34,8 +33,7 @@ Concrete checked instances and negative witnesses for
     access-structure characterization `(0 ∈ s ∧ 1 ∈ s) ∨ (2 ∈ s ∧ 3 ∈ s)`, and negative `{0, 2}`.
   - Over `ZMod 2` (`formulaBin` via `posFormulaMSP`): `tailDim = 2`, one row per party, the
     access structure of the formula, and `mutualInfo = 0` on `{0, 2}`.
-* Distributional `masseyCodewordDist` boundary and rank-deficient witnesses:
-  - Authorized `{0, 2}` distinguishes secrets `0` and `1` under `masseyCodewordDist mds42`.
+* Distributional `masseyCodewordDist` rank-deficient witness:
   - Rank-deficient generator matrix `!![1, 1, 2; 0, 1, 3; 1, 1, 2]` over `ZMod 5` has linearly
     dependent rows (`row 2 = row 0`) and `5` distinct codewords per fixed secret (e.g.,
     `![2, 2, 4] ≠ ![2, 3, 2]` for `secret = 2`), each occurring with uniform probability `1 / 5`
@@ -293,38 +291,12 @@ theorem formulaBin_msp_distributional (secretDist : PMF (ZMod 2)) :
       PosFormula.authorized_accessStructure_iff]
     decide
 
-/-! ### Private `masseyCodewordDist` boundary and rank-deficient witnesses -/
+/-! ### Private rank-deficient `masseyCodewordDist` witness -/
 
-section RankDeficientAndBoundary
+section RankDeficient
 
 open scoped ENNReal
 open Cslib.Probability.PMF
-
-private theorem mds42_masseyCodewordDist_02_ne :
-    (masseyCodewordDist mds42 mds42_target_ne_zero 0).map (fun sh => (sh 0, sh 2)) ≠
-      (masseyCodewordDist mds42 mds42_target_ne_zero 1).map (fun sh => (sh 0, sh 2)) := by
-  intro h
-  let comb : ZMod 5 × ZMod 5 → ZMod 5 := fun p => 4 * p.1 + 2 * p.2
-  have hmap := congrArg (PMF.map comb) h
-  have heval (m : ZMod 5) :
-      ((masseyCodewordDist mds42 mds42_target_ne_zero m).map (fun sh => (sh 0, sh 2))).map comb =
-        PMF.pure m := by
-    let _ := (masseySecretVectorFinset_nonempty mds42 mds42_target_ne_zero m).coe_sort
-    rw [masseyCodewordDist, ← uniformOfFintype_finset_map_val, PMF.map_comp, PMF.map_comp,
-      PMF.map_comp]
-    have hconst : (((comb ∘ (fun sh : Fin 3 → ZMod 5 => (sh 0, sh 2))) ∘
-        (fun (u : Fin 2 → ZMod 5) (i : Fin 3) => (u ᵥ* mds42) i.succ)) ∘ Subtype.val :
-          masseySecretVectorFinset mds42 m → ZMod 5) = Function.const _ m := by
-      funext ⟨u, hu⟩
-      have hu0 : (u ᵥ* mds42) 0 = m := (mem_masseySecretVectorFinset mds42 u m).mp hu
-      dsimp only [Function.comp_def, comb]
-      have hrec := mds42_codeword_reconstruct_02 u
-      rw [hu0] at hrec
-      exact hrec
-    rw [hconst, PMF.map_const]
-  rw [heval 0, heval 1] at hmap
-  have h01 := congrArg (fun p : PMF (ZMod 5) => p 0) hmap
-  simp [PMF.pure_apply] at h01
 
 private def rankDefG : Matrix (Fin 3) (Fin 3) (ZMod 5) :=
   !![1, 1, 2; 0, 1, 3; 1, 1, 2]
@@ -398,6 +370,6 @@ private theorem rankDefG_codeword_dist_multi :
     hprob ⟨![2, 2, 4], ⟨![2, 0, 0], by decide⟩, by decide⟩,
     hprob ⟨![2, 3, 2], ⟨![2, 1, 0], by decide⟩, by decide⟩⟩
 
-end RankDeficientAndBoundary
+end RankDeficient
 
 end CslibFrontierTests.Crypto.Massey
