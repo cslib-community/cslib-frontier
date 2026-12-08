@@ -1525,17 +1525,9 @@ private noncomputable def bttInitState (p : List Bool × ℕ) : BTTState :=
 
 private theorem computableInPolyTime_bttInitState :
     ComputableInPolyTime bttInitState (encProd encBits encUnary) encBTTState := by
-  have hbucket : ComputableInPolyTime
-      (fun p : List Bool × ℕ => (List.range (bttWords p).length).map (bttInitEntry p))
-      (encProd encBits encUnary) (encList encBTTEntry) :=
-    ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp
-        ((ComputableInPolyTime.length encBits).comp computableInPolyTime_bttWords))
-      computableInPolyTime_bttInitEntry
-  have hsing := (ComputableInPolyTime.cons (encList encBTTEntry)).comp (hbucket.prod (.const []))
-  have hbuckets :=
-    ((ComputableInPolyTime.listIsEmpty (encA := encBTTEntry)).comp hbucket).ite (.const []) hsing
-  exact encBTTState_mk_polyTime hbuckets (.const [])
+  have := computableInPolyTime_bttWords
+  have := computableInPolyTime_bttInitEntry
+  polytime [bttInitState]
 
 /-- Run `diagStep` for `k + 1` rounds on the `enumList L_eff` block decoded from `(w, N)`. -/
 private noncomputable def bttDiagRun (p : List Bool × ℕ) : List (ℕ × Bool) :=

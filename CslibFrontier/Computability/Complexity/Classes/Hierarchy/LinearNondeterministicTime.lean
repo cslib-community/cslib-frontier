@@ -2391,51 +2391,15 @@ private lemma length_encProd_eSym_le_eDesc (d : Desc) (st : Option ℕ)
 private lemma computableInPolyTime_ctrlMatchFirst :
     ComputableInPolyTime (fun q : Desc × (Key × Act) => ctrlMatchFirst q.1 q.2)
       (encProd eDesc (encProd eKey eAct)) encBool := by
-  let eQ := encProd eDesc (encProd eKey eAct)
-  have htbl : ComputableInPolyTime (fun q : Desc × (Key × Act) => q.1.table)
-      eQ (encList (encProd eKey eAct)) := by
-    have : ComputableInPolyTime Desc.table eDesc (encList (encProd eKey eAct)) := by fun_prop
-    exact this.comp (ComputableInPolyTime.fst eDesc (encProd eKey eAct))
-  have hkey : ComputableInPolyTime (fun q : Desc × (Key × Act) => q.2.1) eQ eKey :=
-    (ComputableInPolyTime.snd eDesc (encProd eKey eAct)).fst'
-  have hact : ComputableInPolyTime (fun q : Desc × (Key × Act) => q.2.2) eQ eAct :=
-    (ComputableInPolyTime.snd eDesc (encProd eKey eAct)).snd'
-  have hfind : ComputableInPolyTime
-      (fun q : Desc × (Key × Act) => q.1.table.find? fun e => decide (e.1 = q.2.1))
-      eQ (encOption (encProd eKey eAct)) :=
-    ComputableInPolyTime.findWithInput htbl (by
-      have h1 : ComputableInPolyTime (fun p : (Desc × (Key × Act)) × (Key × Act) => p.2.1)
-          (encProd eQ (encProd eKey eAct)) eKey := by fun_prop
-      have h2 := hkey.comp (ComputableInPolyTime.fst eQ (encProd eKey eAct))
-      exact ComputableInPolyTime.decide_eq' h1 h2)
-  have hbody : ComputableInPolyTime
-      (fun r : (Desc × (Key × Act)) × (Key × Act) =>
-        decide (r.2.1 = r.1.2.1) &&
-        decide (r.2.2.inputTape = r.1.2.2.inputTape) &&
-        decide (r.2.2.workTapes = r.1.2.2.workTapes) &&
-        decide (r.2.2.output = r.1.2.2.output) &&
-        decide (r.2.2.state = r.1.2.2.state))
-      (encProd eQ (encProd eKey eAct)) encBool := by
-    have hq1 := ComputableInPolyTime.fst eQ (encProd eKey eAct)
-    have hq2 := ComputableInPolyTime.snd eQ (encProd eKey eAct)
-    have hai : ComputableInPolyTime Act.inputTape eAct encSign := by fun_prop
-    have haw : ComputableInPolyTime Act.workTapes eAct (encList eTA) := by fun_prop
-    have hao : ComputableInPolyTime Act.output eAct eSym := by fun_prop
-    have has : ComputableInPolyTime Act.state eAct eSym := by fun_prop
-    have h1 := ComputableInPolyTime.decide_eq' hq2.fst' (hkey.comp hq1)
-    have h2 := ComputableInPolyTime.decide_eq' (hai.comp hq2.snd') (hai.comp (hact.comp hq1))
-    have h3 := ComputableInPolyTime.decide_eq' (haw.comp hq2.snd') (haw.comp (hact.comp hq1))
-    have h4 := ComputableInPolyTime.decide_eq' (hao.comp hq2.snd') (hao.comp (hact.comp hq1))
-    have h5 := ComputableInPolyTime.decide_eq' (has.comp hq2.snd') (has.comp (hact.comp hq1))
-    exact (((h1.bool_and' h2).bool_and' h3).bool_and' h4).bool_and' h5
-  refine (ComputableInPolyTime.optionElimWithInput
-    (body := fun (q : Desc × (Key × Act)) (e : Key × Act) =>
-      decide (e.1 = q.2.1) &&
-      decide (e.2.inputTape = q.2.2.inputTape) &&
-      decide (e.2.workTapes = q.2.2.workTapes) &&
-      decide (e.2.output = q.2.2.output) &&
-      decide (e.2.state = q.2.2.state))
-    hfind (ComputableInPolyTime.const false) hbody).of_enc_eq fun q => ?_
+  refine (by polytime : ComputableInPolyTime
+      (fun q : Desc × (Key × Act) =>
+        (q.1.table.find? fun e => decide (e.1 = q.2.1)).elim false fun e =>
+          decide (e.1 = q.2.1) &&
+          decide (e.2.inputTape = q.2.2.inputTape) &&
+          decide (e.2.workTapes = q.2.2.workTapes) &&
+          decide (e.2.output = q.2.2.output) &&
+          decide (e.2.state = q.2.2.state))
+      (encProd eDesc (encProd eKey eAct)) encBool).of_enc_eq fun q => ?_
   dsimp only [ctrlMatchFirst]
   cases q.1.table.find? (fun e => decide (e.1 = q.2.1)) with
   | none => rfl

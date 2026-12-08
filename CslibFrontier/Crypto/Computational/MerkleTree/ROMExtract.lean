@@ -903,32 +903,19 @@ theorem computableInPolyTime_extractTraceCollision
     (hpath : ComputableInPolyTime path encIn (encList encBits)) :
     ComputableInPolyTime (fun a => extractTraceCollision H (k a) (tr a) (i a) (leaf a) (path a))
       encIn (encProd encBits encBits) := by
-  have hinputs := computableInPolyTime_merkleInputs hH hlen hk hleaf hi hpath
-  have hfst := ComputableInPolyTime.fst encIn encBits
-  have hq := ComputableInPolyTime.snd encIn encBits
-  have hhash := hH.comp ((hk.comp hfst).prod hq)
-  have hlookup := computableInPolyTime_findQueryInTrace (htr.comp hfst) hhash
-  have htest : ComputableInPolyTime
-      (fun p : γ × List Bool => findQueryInTrace (tr p.1) (H (k p.1) p.2) != some p.2)
-      (encProd encIn encBits) encBool := by
-    convert hlookup.optionElimWithInput (body := fun (p : γ × List Bool) q' => !(q' == p.2))
-      (ComputableInPolyTime.const true)
-      (ComputableInPolyTime.bool_not.comp
-        (ComputableInPolyTime.beq (ComputableInPolyTime.snd (encProd encIn encBits) encBits)
-          (hq.comp (ComputableInPolyTime.fst (encProd encIn encBits) encBits)))) using 1
-    funext p
-    dsimp only [Function.comp_def]
-    cases findQueryInTrace (tr p.1) (H (k p.1) p.2) <;> rfl
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun a q => findQueryInTrace (tr a) (H (k a) q) != some q) hinputs htest
-  have hbody := hq.prod (hlookup.optionGetDWithInput (ComputableInPolyTime.const []))
-  convert hfind.optionElimWithInput
-    (body := fun a q => (q, (findQueryInTrace (tr a) (H (k a) q)).getD []))
-    (ComputableInPolyTime.const ([], [])) hbody using 1
-  funext a
+  have := computableInPolyTime_merkleInputs hH hlen hk hleaf hi hpath
+  refine (by polytime : ComputableInPolyTime
+      (fun a => ((merkleInputs H (k a) (leaf a) (i a) (path a)).find? fun q =>
+          (findQueryInTrace (tr a) (H (k a) q)).elim true fun q' => !(q' == q)).elim
+        ([], []) fun q => (q, (findQueryInTrace (tr a) (H (k a) q)).getD []))
+      encIn (encProd encBits encBits)).of_enc_eq fun a => ?_
   unfold extractTraceCollision
-  cases (merkleInputs H (k a) (leaf a) (i a) (path a)).find?
-    (fun q => findQueryInTrace (tr a) (H (k a) q) != some q) <;> rfl
+  have hpred : (fun q => findQueryInTrace (tr a) (H (k a) q) != some q) =
+      (fun q => (findQueryInTrace (tr a) (H (k a) q)).elim true fun q' => !(q' == q)) := by
+    funext q
+    cases findQueryInTrace (tr a) (H (k a) q) <;> rfl
+  rw [hpred]
+  cases (merkleInputs H (k a) (leaf a) (i a) (path a)).find? _ <;> rfl
 
 /-- Checking `TraceConsistentWith (H (k a)) (tr a)` takes polynomial time. -/
 @[program_certificate]
