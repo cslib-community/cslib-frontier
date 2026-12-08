@@ -10,7 +10,6 @@ module
 public import CslibFrontier.DataStructure.VanEmdeBoas.Predecessor
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Model
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Program
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 
@@ -80,11 +79,10 @@ private theorem predecessorUnwindBody_cluster_spec {w stackBase₀ sp₀ pay chi
     (hsp : Fits w (sp₀ + 4)) (hout : Fits w (pay + childAns)) :
     ∃ s', ExecWithin w predecessorUnwindBody s s' 21 ∧
       PredUnwindState stackBase₀ sp₀ (some (pay + childAns)) mem s' := by
-  have ⟨hz, ho, htwo, hfive, _, hsp_eq, hfound, hout_eq, hmem⟩ := hs
-  dsimp only [Option.isSome_some, ↓reduceIte] at hfound
+  have hfound : s.regs found = 1 := hs.found_eq
   apply WP.exists_execWithin
-  wram_exec [predecessorUnwindBody, popFrame,
-    hz, ho, htwo, hfive, hsp_eq, hfound, hout_eq, hmem, hk, hpay, Nat.add_sub_assoc, Nat.add_zero]
+  wram_exec * [predecessorUnwindBody, popFrame,
+    hfound, hs.out_eq, hs.mem_eq, hk, hpay, Nat.add_sub_assoc, Nat.add_zero]
   struct_frame hs
 
 /-- One summary-return unwind step when the summary returned absence (`kind = 1`, `found = 0`):
@@ -96,12 +94,10 @@ private theorem predecessorUnwindBody_summary_none_spec {w stackBase₀ sp₀ ba
     (hbase1 : Fits w (base + 1)) (hsp : Fits w (sp₀ + 4)) :
     ∃ s', ExecWithin w predecessorUnwindBody s s' 21 ∧
       PredUnwindState stackBase₀ sp₀ (some m) mem s' := by
-  have ⟨hz, ho, htwo, hfive, _, hsp_eq, hfound, hout_eq, hmem⟩ := hs
-  dsimp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at hfound
+  have hfound : s.regs found = 0 := hs.found_eq
   apply WP.exists_execWithin
-  wram_exec [predecessorUnwindBody, popFrame, readAt,
-    hz, ho, htwo, hfive, hsp_eq, hfound, hout_eq, hmem, hk, hpay, hm,
-    Nat.add_sub_assoc, Nat.add_zero]
+  wram_exec * [predecessorUnwindBody, popFrame, readAt,
+    hfound, hs.out_eq, hs.mem_eq, hk, hpay, hm, Nat.add_sub_assoc, Nat.add_zero]
   struct_frame hs
 
 /-- One summary-return unwind step when the summary returned cluster `j` (`kind = 1`, `found = 1`):
@@ -117,17 +113,15 @@ private theorem predecessorUnwindBody_summary_some_spec {d w stackBase₀ sp₀ 
     (ha : Fits w (base + span (d + 1))) (hsp : Fits w (sp₀ + 4)) :
     ∃ s', ExecWithin w predecessorUnwindBody s s' 21 ∧
       PredUnwindState stackBase₀ sp₀ (some (j * universeSize d + cM)) mem s' := by
-  have ⟨hz, ho, htwo, hfive, _, hsp_eq, hfound, hout_eq, hmem⟩ := hs
-  dsimp only [Option.isSome_some, ↓reduceIte] at hfound
+  have hfound : s.regs found = 1 := hs.found_eq
   have hend := cluster_end_le_span d hj
   dsimp only [clusterOffset] at hend
   have := (universeSize_le_span d).trans (span_le_succ d)
   have := five_le_span d
   have := index_lt_span hj hcM_lt
   apply WP.exists_execWithin
-  wram_exec [predecessorUnwindBody, popFrame, readAt,
-    hz, ho, htwo, hfive, hsp_eq, hfound, hout_eq, hmem, hk, hpay, hqv, htv, hcM,
-    Nat.add_sub_assoc, Nat.add_zero]
+  wram_exec * [predecessorUnwindBody, popFrame, readAt,
+    hfound, hs.out_eq, hs.mem_eq, hk, hpay, hqv, htv, hcM, Nat.add_sub_assoc, Nat.add_zero]
   struct_frame hs
 
 /-- Unwind a summary-return frame (`kind = 1`) for `Tree.predecessor` on an internal node: handles
@@ -187,8 +181,8 @@ private theorem predecessor_cluster_unwind {d w stackBase₀ sp₀ base lo cm cM
         (((cluster i).predecessor lo).map (i.val * universeSize d + ·)) s₁mem s₃ := by
   obtain ⟨y, hy_lt, hy_pred⟩ := Tree.predecessor_isSome_of_gt_min hci hcb hcm_lo
   rw [hy_pred] at hs₂ ⊢
-  exact predecessorUnwindBody_cluster_spec hs₂ hk hpay (hfit.of_le (by omega))
-    (hfit.of_le (by have := index_lt_span i.isLt hy_lt; omega))
+  exact predecessorUnwindBody_cluster_spec hs₂ hk hpay (by fits)
+    (by fits [index_lt_span i.isLt hy_lt])
 
 /-- Summary-recursion step on an internal node when `cluster i` has no element strictly below
 `query % universeSize d`. -/

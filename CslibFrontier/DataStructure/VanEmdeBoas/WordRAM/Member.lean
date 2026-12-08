@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Model
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Program
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
 # Native van Emde Boas membership descent
@@ -92,7 +92,7 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
       z.regs found = (if tree.member query then 1 else 0) ∧
       z.mem = s.mem := by
   have ⟨hz, ho, htwo, hthree, hfour, hfive, hp, hx, hout0, hfound0, hrun⟩ := hs
-  have hbase4 : Fits w (base + 4) := ha.of_le (by have := five_le_span d; omega)
+  have := five_le_span d
   have hheader := hr.header
   rcases hb : tree.bounds with _ | ⟨m, M⟩ <;> rw [hb] at hheader
   · have he : s.mem base = 0 := hheader.1
@@ -100,7 +100,7 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
       cases tree <;> simp_all [Tree.bounds, Tree.member]
     apply memberLoop_finish hs
     apply WP.exists_execWithin
-    wram_exec [memberBody, hp, hz, he]
+    wram_exec * [memberBody, hp, hz, he]
     exact ⟨by wram_simp [hz], by wram_simp,
       by wram_simp [hout0, hmem_f, Bool.false_eq_true, ↓reduceIte],
       by wram_simp [hfound0, hmem_f, Bool.false_eq_true, ↓reduceIte], by wram_simp⟩
@@ -111,7 +111,7 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
       cases tree <;> simp_all [Tree.bounds, Tree.member]
     apply memberLoop_finish hs
     apply WP.exists_execWithin
-    wram_exec [memberBody, readAt, hp, hx, hz, ho, he, hm, heq]
+    wram_exec * [memberBody, readAt, hp, hx, hz, ho, he, hm, heq]
     exact ⟨by wram_simp [hz], by wram_simp, by wram_simp [hmem_t, ↓reduceIte],
       by wram_simp [hmem_t, ↓reduceIte], by wram_simp⟩
   by_cases heq' : query = M
@@ -119,7 +119,7 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
     have hmem_t : tree.member query = true := heq' ▸ member_maximum ht hb
     apply memberLoop_finish hs
     apply WP.exists_execWithin
-    wram_exec [memberBody, readAt, hp, hx, hz, ho, htwo, he, hm, hM, heq, heq', hneM]
+    wram_exec * [memberBody, readAt, hp, hx, hz, ho, htwo, he, hm, hM, heq, heq', hneM]
     exact ⟨by wram_simp [hz], by wram_simp, by wram_simp [hmem_t, ↓reduceIte],
       by wram_simp [hmem_t, ↓reduceIte], by wram_simp⟩
   by_cases hlt : query < M
@@ -130,7 +130,7 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
         simp [Tree.member, heq, heq']
       apply memberLoop_finish hs
       apply WP.exists_execWithin
-      wram_exec [memberBody, readAt,
+      wram_exec * [memberBody, readAt,
         hp, hx, hz, ho, htwo, hthree, he, hm, hM, hq, splitSize, heq, heq', hlt]
       exact ⟨by wram_simp [hz], by wram_simp,
         by wram_simp [hout0, hmem_f, Bool.false_eq_true, ↓reduceIte],
@@ -141,19 +141,14 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
       have hi := hsafe.1
       have hu := universeSize_le_span d
       have hu' := span_le_succ d
-      have hlo : Fits w (query % universeSize d) := ha.of_le (by omega)
-      have hnext : Fits w (query / universeSize d + 1) := ha.of_le (by omega)
-      have hchild : Fits w (base + 5 + (query / universeSize d + 1) * span d) := by
-        apply ha.of_le
-        dsimp only [clusterOffset] at hsafe
-        omega
+      dsimp only [clusterOffset] at hsafe
       have hqne : universeSize d ≠ 0 := Nat.ne_of_gt (universeSize_pos d)
       let i : Fin (universeSize d) := ⟨query / universeSize d, hi⟩
       obtain ⟨s₁, he_step, hentry, hs₁_mem⟩ : ∃ s₁, ExecWithin w memberBody s s₁ 26 ∧
           MemberEntry (base + clusterOffset d i.val) (query % universeSize d) s₁ ∧
           s₁.mem = s.mem := by
         apply WP.exists_execWithin
-        wram_exec [memberBody, readAt, coordinates,
+        wram_exec * [memberBody, readAt, coordinates,
           hp, hx, hz, ho, htwo, hthree, hfour, hfive, he, hm, hM, hq, hspan,
           splitSize, childSpan, heq, heq', hlt, hqne]
         exact ⟨⟨by wram_simp [hz], by wram_simp [ho], by wram_simp [htwo],
@@ -162,9 +157,9 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
           by wram_simp [hout0], by wram_simp [hfound0], by wram_simp [hrun]⟩, by wram_simp⟩
       have hrep : Rep (cluster i) (base + clusterOffset d i.val) s₁.mem :=
         hs₁_mem ▸ hr.2.2 i
-      have hfit : Fits w (base + clusterOffset d i.val + span d) :=
-        ha.of_le (by have := cluster_end_le_span d hi; dsimp only [i]; omega)
-      obtain ⟨z, hz_loop, ho_z, hf_z, hmem_z⟩ := memberLoop_spec hentry (ht.2.2.1 i) hrep hfit
+      have hce := cluster_end_le_span d hi
+      obtain ⟨z, hz_loop, ho_z, hf_z, hmem_z⟩ :=
+        memberLoop_spec (w := w) hentry (ht.2.2.1 i) hrep (by dsimp only [i]; fits [hce])
       refine ⟨z, (he_step.loop_iter (cond := .lt zero runFlag) ?_ hz_loop).mono (by omega),
         ?_, ?_, hmem_z.trans hs₁_mem⟩
       · simp only [Cond.holds_lt, hz, hrun]
@@ -174,7 +169,7 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
   · have hmem_f := member_eq_false_of_max_lt (query := query) ht hb (by omega)
     apply memberLoop_finish hs
     apply WP.exists_execWithin
-    wram_exec [memberBody, readAt, hp, hx, hz, ho, htwo, he, hm, hM, heq, heq', hlt]
+    wram_exec * [memberBody, readAt, hp, hx, hz, ho, htwo, he, hm, hM, heq, heq', hlt]
     exact ⟨by wram_simp [hz], by wram_simp,
       by wram_simp [hout0, hmem_f, Bool.false_eq_true, ↓reduceIte],
       by wram_simp [hfound0, hmem_f, Bool.false_eq_true, ↓reduceIte], by wram_simp⟩
