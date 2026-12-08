@@ -2780,6 +2780,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.ReducedMonomial
 public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKernel
 public import CslibFrontier.Probability.LocalitySensitiveHash.Measure
 public import CslibFrontier.Foundations.Analysis.Calculus.Taylor
+public import CslibFrontier.Languages.Digital.DelayLaw
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeDelete
 public import CslibFrontier.Foundations.Data.BitString.LocalBoundary
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteEquivalence
@@ -8786,6 +8787,7 @@ public import CslibFrontier.Computability.Complexity.Problems.StatisticalDiffere
 public import CslibFrontier.Probability.Split
 public import CslibFrontier.Computability.WordRAM.Signed.Input
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurStable
+public import CslibFrontier.Languages.Digital.Cone
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.PointDeclarations
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Window
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Positions
