@@ -17,7 +17,9 @@ import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Probability.PMF.BindCompare
+import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete hiding bounds, hiding sharpness, and converse binding reduction for Pedersen commitments
@@ -144,9 +146,8 @@ private theorem pedersenHidingForKey_zeroKeyAdversary_zero (d : F.Desc) (bit : B
   have h1b : ofBits [true] = 1 := rfl
   have hne : F.encode d (F.generator d) ≠ F.encode d 0 :=
     (F.encode_injective d).ne (F.generator_ne_zero d)
-  simp only [CommitmentScheme.hidingForKey, pedersenZeroKeyHidingAdversary, ProbComp.eval_pure,
-    PMF.monad_bind_eq_bind, PMF.pure_bind, pedersenScheme, pedersenCommitPairLaw, PMF.bind_map,
-    Function.comp_def]
+  simp only [CommitmentScheme.hidingForKey, pedersenZeroKeyHidingAdversary, pedersenScheme,
+    pedersenCommitPairLaw, pmf_norm]
   cases bit
   · simp [pedersenCommit, h0b, PMF.bind_const]
   · simp [hv0, hv1, pedersenCommit, h1b, hne, PMF.bind_const]
@@ -168,50 +169,13 @@ theorem advantage_pedersenHidingProbForKey_zero_eq_one (d : F.Desc) (n : ℕ) :
   have h1 : (ofBits [true] : ZMod (F.order d)) = 1 := by simp [show ofBits [true] = 1 from rfl]
   have hrun (bit : Bool) :
       F.pedersenHidingProbForKey ⟨d, 0⟩ pedersenZeroKeyHidingAdversary bit n = PMF.pure bit := by
-    simp only [pedersenHidingProbForKey, pedersenZeroKeyHidingAdversary, ProbComp.eval_pure,
-      PMF.monad_bind_eq_bind, PMF.pure_bind, hv0, hv1, pedersenScheme_encodeKey, encProd_apply,
-      encBits_apply, dropDelimited_delimit_append, eval_pedersenCommitProb, PMF.bind_map,
-      Function.comp_def]
+    simp only [pedersenHidingProbForKey, pedersenZeroKeyHidingAdversary, hv0, hv1,
+      pedersenScheme_encodeKey, encProd_apply, encBits_apply, dropDelimited_delimit_append,
+      eval_pedersenCommitProb, pmf_norm]
     cases bit <;>
       simp [pedersenCommit, h0, h1, hne, PMF.bind_const]
   rw [hrun false, hrun true]
   simp [Game.advantage, Game.succProbability]
-
-private theorem advantage_pedersenHidingProbGame_zeroKey_le (setup : ℕ → PMF F.Desc)
-    (bit : Bool) (n : ℕ) :
-    Game.advantage (F.pedersenHidingProbGame setup pedersenZeroKeyHidingAdversary bit n)
-      (F.pedersenScheme.hidingGame (F.pedersenKeyDist setup)
-        pedersenZeroKeyHidingAdversary bit n) ≤ 2 / 2 ^ n := by
-  have hkey :
-      Game.advantage (F.pedersenHidingProbGame setup pedersenZeroKeyHidingAdversary bit n)
-        ((F.pedersenKeyDist setup n).bind fun key =>
-          F.pedersenHidingProbForKey key pedersenZeroKeyHidingAdversary bit n) ≤ 1 / 2 ^ n := by
-    unfold pedersenHidingProbGame
-    simp only [PMF.monad_bind_eq_bind]
-    exact F.advantage_bind_pedersenKeyDistProb_le setup n _
-  have hcom :
-      Game.advantage
-        ((F.pedersenKeyDist setup n).bind fun key =>
-          F.pedersenHidingProbForKey key pedersenZeroKeyHidingAdversary bit n)
-        (F.pedersenScheme.hidingGame (F.pedersenKeyDist setup)
-          pedersenZeroKeyHidingAdversary bit n) ≤ 1 / 2 ^ n := by
-    refine Game.advantage_bind_le_nnreal _ _ _ fun key => ?_
-    have hv0 : F.validPedersenMessageBool key.desc [] = true :=
-      (F.validPedersenMessageBool_eq_true_iff key.desc _).mpr
-        ⟨(F.prime_order key.desc).pos, rfl⟩
-    have hv1 : F.validPedersenMessageBool key.desc [true] = true :=
-      (F.validPedersenMessageBool_eq_true_iff key.desc _).mpr
-        ⟨(F.prime_order key.desc).one_lt, rfl⟩
-    have hv0' : F.pedersenScheme.ValidMessage key [] := ⟨(F.prime_order key.desc).pos, rfl⟩
-    have hv1' : F.pedersenScheme.ValidMessage key [true] :=
-      ⟨(F.prime_order key.desc).one_lt, rfl⟩
-    simp only [pedersenHidingProbForKey, CommitmentScheme.hidingForKey,
-      pedersenZeroKeyHidingAdversary, ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.pure_bind,
-      hv0, hv1, hv0', hv1', Bool.and_true, and_true]
-    exact F.advantage_bind_pedersenCommitProb_le n key (if bit = true then [true] else [])
-      fun ⟨c, _⟩ =>
-        ProbComp.eval (pure (decide (c ≠ dropDelimited (F.pedersenScheme.encodeKey key))))
-  exact ((Game.advantage_triangle _ _ _).trans (add_le_add hkey hcom)).trans_eq (by ring)
 
 private theorem advantage_hidingGame_zeroKey_ge_inv (setup : ℕ → PMF F.Desc) {n M : ℕ}
     (hM : ∀ d ∈ (setup n).support, F.order d ≤ M) :
@@ -232,29 +196,35 @@ private theorem advantage_hidingGame_zeroKey_ge_inv (setup : ℕ → PMF F.Desc)
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
         PMF.pure (decide (α = 0))) true := by
     refine Probability.PMF.le_bind_apply_on_support _ fun d hd => ?_
-    simp only [PMF.bind_apply]
-    rw [tsum_eq_single (0 : ZMod (F.order d)) fun α hα => by simp [hα]]
-    simpa [PMF.uniformOfFintype_apply, ZMod.card] using
-      ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hM d hd))
-  have hadd_tsum : ∀ {α : Type} (μ : PMF α) (f g h : α → ℝ≥0∞),
-      (∀ a, f a + g a ≤ h a) → (∑' a, μ a * f a) + (∑' a, μ a * g a) ≤ ∑' a, μ a * h a := by
-    intro α μ f g h ha
-    rw [← tsum_add]
-    exact tsum_le_tsum fun a => by
-      rw [← mul_add (μ a) (f a) (g a)]
-      gcongr
-      exact ha a
+    rw [Probability.PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply, ZMod.card]
+    exact ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hM d hd))
+  have hsum :
+      ((setup n).bind fun d => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+        PMF.pure (decide (α = 0))) true + H0 true =
+        H1 true + (setup n).bind (fun _ => PMF.pure false) true := by
+    simp only [H0, H1, CommitmentScheme.hidingGame, pedersenKeyDist, pmf_norm]
+    refine Probability.PMF.bind_apply_add_eq_on_support fun d _ => ?_
+    simpa only [pmf_norm, PMF.bind_const] using
+      Probability.PMF.bind_apply_add_eq_on_support (b := true)
+        (p := PMF.uniformOfFintype (ZMod (F.order d)))
+        (f₁ := fun α => PMF.pure (decide (α = 0)))
+        (g₂ := fun α => F.pedersenScheme.hidingForKey ⟨d, α • F.generator d⟩
+          pedersenZeroKeyHidingAdversary false n)
+        (f₂ := fun α => F.pedersenScheme.hidingForKey ⟨d, α • F.generator d⟩
+          pedersenZeroKeyHidingAdversary true n)
+        (g₁ := fun _ => PMF.pure false)
+        fun α _ => by
+          by_cases hα : α = 0
+          · simp [hα, F.pedersenHidingForKey_zeroKeyAdversary_zero]
+          · have hh : α • F.generator d ≠ 0 := by
+              simpa only [zero_smul] using (F.smul_generator_injective d).ne hα
+            simp [hα, F.pedersenHidingForKey_eq_of_ne_zero d hh _ false true n, add_comm]
   have hdiff : (M : ℝ≥0∞)⁻¹ + H0 true ≤ H1 true := by
-    refine (add_le_add hinv le_rfl).trans ?_
-    simp only [H0, H1, CommitmentScheme.hidingGame, pedersenKeyDist, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_apply]
-    refine hadd_tsum (setup n) _ _ _ fun d =>
-      hadd_tsum (PMF.uniformOfFintype (ZMod (F.order d))) _ _ _ fun α => ?_
-    by_cases hα : α = 0
-    · simp [hα, F.pedersenHidingForKey_zeroKeyAdversary_zero]
-    · have hh : α • F.generator d ≠ 0 := by
-        simpa only [zero_smul] using (F.smul_generator_injective d).ne hα
-      simp [hα, F.pedersenHidingForKey_eq_of_ne_zero d hh _ false true n]
+    have hz : (setup n).bind (fun _ => PMF.pure false) true = 0 := by simp
+    calc (M : ℝ≥0∞)⁻¹ + H0 true
+        ≤ ((setup n).bind fun d => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+            PMF.pure (decide (α = 0))) true + H0 true := add_le_add hinv le_rfl
+      _ = H1 true := by rw [hsum, hz, add_zero]
   have hcoeff : (M : ℝ≥0)⁻¹ + H0.succProbability ≤ H1.succProbability := by
     have he := ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hdiff
     rw [ENNReal.toNNReal_add (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hM0.ne'))
@@ -291,9 +261,11 @@ theorem inv_sub_le_advantage_pedersenHidingProbGame (setup : ℕ → PMF F.Desc)
           2 / 2 ^ n :=
         Game.advantage_four_hop_le
           ((Game.advantage_comm _ _).trans_le
-            (F.advantage_pedersenHidingProbGame_zeroKey_le setup false n))
+            (F.advantage_pedersenHidingProbGame_hidingGame_le setup pedersenZeroKeyHidingAdversary
+              false n))
           ((Game.advantage_comm _ _).trans_le
-            (F.advantage_pedersenHidingProbGame_zeroKey_le setup true n))
+            (F.advantage_pedersenHidingProbGame_hidingGame_le setup pedersenZeroKeyHidingAdversary
+              true n))
     _ = Game.advantage
           (F.pedersenHidingProbGame setup pedersenZeroKeyHidingAdversary false n)
           (F.pedersenHidingProbGame setup pedersenZeroKeyHidingAdversary true n) + 4 / 2 ^ n := by
@@ -322,48 +294,13 @@ theorem isPPTOn_pedersenEquivocatorOfDL
     {decodeDesc : List Bool → F.Desc}
     (hdec : ComputableInPolyTime decodeDesc encBits F.encDesc)
     {dlSolver : ℕ → F.Desc × List Bool → ProbComp (List Bool)}
-    (hDL : IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
-      (fun input => dlSolver input.1 input.2)) :
+    (hDL : IsPPTOn F.encDiscreteLogInput encBits (fun input => dlSolver input.1 input.2)) :
     IsPPTOn (encProd encUnary encBits)
       (encProd encBits (encProd (encProd encBits encBits) (encProd encBits encBits)))
       (fun input => F.pedersenEquivocatorOfDL decodeDesc dlSolver input.1 input.2) := by
-  have hund : ComputableInPolyTime undelimit encBits encBits := ComputableInPolyTime.undelimit
-  have hdrop : ComputableInPolyTime dropDelimited encBits encBits :=
-    ComputableInPolyTime.dropDelimited
   have horder := F.computableInPolyTime_order
-  have hprep : ComputableInPolyTime
-      (fun input : ℕ × List Bool =>
-        (input.1, decodeDesc (undelimit input.2), dropDelimited input.2))
-      (encProd encUnary encBits) (encProd encUnary (encProd F.encDesc encBits)) := by
-    polytime
-  have hpost1 : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool => dropDelimited p.1.2)
-      (encProd (encProd encUnary encBits) encBits) encBits := by
-    have hsub : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => p.1.2)
-        (encProd (encProd encUnary encBits) encBits) encBits := by polytime
-    exact hdrop.comp hsub
-  have hpost2 : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool =>
-        (ofBits p.2 % F.order (decodeDesc (undelimit p.1.2))).bits)
-      (encProd (encProd encUnary encBits) encBits) encBits := by
-    have hsub1 : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => undelimit p.1.2)
-        (encProd (encProd encUnary encBits) encBits) encBits :=
-      hund.comp (by polytime)
-    have hord : ComputableInPolyTime
-        (fun p : (ℕ × List Bool) × List Bool => F.order (decodeDesc (undelimit p.1.2)))
-        (encProd (encProd encUnary encBits) encBits) encNat :=
-      horder.comp (hdec.comp hsub1)
-    simpa only [encNat_apply] using
-      (ComputableInPolyTime.binary_mod' (by polytime) hord).encoding_comp
-  have hpost : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool =>
-        (dropDelimited p.1.2, (([], [true]),
-          ((ofBits p.2 % F.order (decodeDesc (undelimit p.1.2))).bits, []))))
-      (encProd (encProd encUnary encBits) encBits)
-      (encProd encBits (encProd (encProd encBits encBits) (encProd encBits encBits))) := by
-    polytime
   unfold pedersenEquivocatorOfDL
-  exact (hDL.preprocess hprep).bind_with hpost.isPPTOn
+  realize_ppt
 
 private theorem isBindingCollision_pedersenEquivocatorOfDL (d : F.Desc)
     {α : ZMod (F.order d)} (hα : α ≠ 0) {αWord : List Bool}
@@ -423,17 +360,14 @@ theorem succProbability_discreteLogGame_le_bindingGame_pedersenKeyDistProb_add
       ((setup n).bind fun d => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
         PMF.pure (decide (α = 0))) true ≤ (m : ℝ≥0∞)⁻¹ := by
     refine Probability.PMF.bind_apply_le_on_support _ fun d hd => ?_
-    simp only [PMF.bind_apply]
-    rw [tsum_eq_single (0 : ZMod (F.order d)) fun α hα => by simp [hα]]
-    simpa [PMF.uniformOfFintype_apply, ZMod.card] using
-      ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hm d hd))
+    rw [Probability.PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply, ZMod.card]
+    exact ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hm d hd))
   have hdl : (F.discreteLogGame setup dlSolver n) true ≤
       Gideal true + ((setup n).bind fun d => (PMF.uniformOfFintype (ZMod (F.order d))).bind
         fun α => PMF.pure (decide (α = 0))) true := by
     simp only [discreteLogGame, Gideal, CommitmentScheme.bindingGame, pedersenKeyDist,
-      pedersenEquivocatorOfDL, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, pedersenScheme_encodeKey, encProd_apply,
-      encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append]
+      pedersenEquivocatorOfDL, pedersenScheme_encodeKey, encProd_apply, encBits_apply,
+      undelimit_delimit_append, dropDelimited_delimit_append, pmf_norm]
     refine Probability.PMF.bind_apply_le_add_on_support (setup n) true fun d hd => ?_
     simp only [hdec d hd]
     refine Probability.PMF.bind_apply_le_add_on_support _ true fun α _ => ?_
