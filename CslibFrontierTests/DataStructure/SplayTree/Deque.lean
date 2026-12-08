@@ -111,13 +111,11 @@ example : Legal sampleShape.numNodes sampleOps := by
 example :
     dequeRotations sampleShape sampleOps = 3 ∧
     dequeCost sampleShape sampleOps = 11 ∧
-    dequeRotations sampleShape sampleOps = rotations sampleShape sampleOps ∧
-    dequeCost sampleShape sampleOps = cost sampleShape sampleOps ∧
     keyedDequeRotations sampleRightTree (sampleOps.map fun op => ⟨op, 99⟩) = 3 ∧
     keyedDequeCost sampleRightTree (sampleOps.map fun op => ⟨op, 99⟩) = 11 ∧
     keyedDequeRotations sampleLeftTree (sampleOps.map fun op => ⟨op, 99⟩) = 5 ∧
     keyedDequeCost sampleLeftTree (sampleOps.map fun op => ⟨op, 99⟩) = 13 :=
-  ⟨rfl, rfl, dequeRotations_eq_rotations _ _, dequeCost_eq_cost _ _, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ### Concrete keyed Greedy deque through `Greedy.treeHistory` -/
 

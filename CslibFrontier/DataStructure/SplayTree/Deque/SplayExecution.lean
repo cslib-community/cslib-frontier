@@ -14,15 +14,15 @@ public import CslibFrontier.DataStructure.SplayTree.Deque.StampedSplay
 /-!
 # Splay deque execution, local invariants, and rotation equivalence
 
-This module defines physical and stamped splay deque executions (`Visit`, `step`,
-`stampedStep`, `cost`, `rotations`, `stampedRun`), proves initial labeling, validity/potential
-preservation, and the local execution invariant `LocalStep` (`stampedStep_local`), and bridges
-the path-based execution directly to `SplayTree.splayMin`/`SplayTree.splayMax` via `dequeStep`,
-`dequeRotations`, and `dequeCost`.
+This module defines physical and stamped splay deque executions (`Visit`, `stampedStep`, `cost`,
+`rotations`, `stampedRun`), proves initial labeling, validity/potential preservation, and the local
+execution invariant `LocalStep` (`stampedStep_local`), and bridges the path-based execution
+directly to `SplayTree.splayMin`/`SplayTree.splayMax` via `dequeStep`, `dequeRotations`, and
+`dequeCost`.
 
 ## Main definitions
 
-* `Cslib.DataStructure.SplayTree.Deque.Visit`, `step`, `stampedStep`:
+* `Cslib.DataStructure.SplayTree.Deque.Visit`, `stampedStep`:
   endpoint-oriented push and pop steps.
 * `Cslib.DataStructure.SplayTree.Deque.cost`, `rotations`, `shape`, `stampedRun`: shape-only
   search-path cost, rotation count, and stamped execution trace.
@@ -104,7 +104,7 @@ private def stepWith (p g : α → α) (op : DequeOp) (fresh : α) (t : BinaryTr
     | some s => ⟨s.path, orient op.isMin (rebuild p g s.right s.frames)⟩
 
 /-- Unstamped splay deque step. -/
-def step (op : DequeOp) (fresh : α) (t : BinaryTree α) : Visit α :=
+private def step (op : DequeOp) (fresh : α) (t : BinaryTree α) : Visit α :=
   stepWith id id op fresh t
 
 /-- Date- and eligibility-stamped splay deque step at timestamp `now`. -/
