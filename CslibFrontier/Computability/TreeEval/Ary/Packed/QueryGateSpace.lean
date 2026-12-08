@@ -127,6 +127,8 @@ theorem request_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
       (fun q => (encState encG q).length) := by
   space [request]
 
+attribute [local fun_prop] mulMod_inSpace addMod_inSpace
+
 /-- Resumption computes the complete existing coordinate weight and one modular sum update.
 The cost of extracting the returned table value is explicitly required. -/
 theorem resume_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
@@ -135,22 +137,15 @@ theorem resume_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     ComputableInSpace (fun q : State γ × τ => resume answer q.1 q.2)
       (encProd (encState encG) encT) (encState encG)
       (fun q => (encProd (encState encG) encT q).length) := by
-  let E := encProd (encState encG) encT
-  let w (q : State γ × τ) := gridWeight q.1.params.grid.modulus q.1.params.grid.alphabet
-    q.1.params.grid.coords q.1.counter q.1.params.point
-  let m (q : State γ × τ) := mulMod q.1.params.grid.modulus (answer q.2) (w q)
-  have : ComputableInSpace w E encNat (fun q => (E q).length) :=
+  have : ComputableInSpace
+      (fun q : State γ × τ => gridWeight q.1.params.grid.modulus q.1.params.grid.alphabet
+        q.1.params.grid.coords q.1.counter q.1.params.point)
+      (encProd (encState encG) encT) encNat (fun q => (encProd (encState encG) encT q).length) :=
     budget_comp_linear (f := fun q : State γ × τ =>
       ((q.1.params.grid.modulus, q.1.params.grid.alphabet, q.1.params.grid.coords, q.1.counter),
         q.1.params.point)) gridWeight_inSpace (by space)
-  have : ComputableInSpace m E encNat (fun q => (E q).length) :=
-    budget_comp_linear (f := fun q : State γ × τ =>
-      (q.1.params.grid.modulus, answer q.2, w q)) mulMod_inSpace (by space)
-  have : ComputableInSpace (fun q : State γ × τ => addMod q.1.params.grid.modulus q.1.acc (m q))
-      E encNat (fun q => (E q).length) :=
-    budget_comp_linear (f := fun q : State γ × τ =>
-      (q.1.params.grid.modulus, q.1.acc, m q)) addMod_inSpace (by space)
-  space [resume, gridSumStep]
+  dsimp only [resume, gridSumStep]
+  space
 
 /-- Testing the limit uses only binary comparison of the counter and the supplied limit. -/
 theorem controller_halted_inSpace (encG : γ ↪ List Bool) (q : Params γ) :

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplay
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
@@ -139,17 +138,11 @@ theorem length_encConfig_le (s : Config k Q)
   simp only [length_encProd, Config.equivProd, Equiv.coe_fn_mk]
   nlinarith
 
-private theorem piApplyLinear {Index Value : Type} [Fintype Index]
-    (enc : Value ↪ List Bool) (i : Index) :
-    ComputableInSpace (fun q : Index → Value => q i) (encPi enc) enc
-      (fun q => (encPi enc q).length) :=
-  of_inO (ComputableInO.pi_apply enc i)
-
 private theorem piApply_budget {α ι β : Type} [Fintype ι] {encA : α ↪ List Bool}
     {encB : β ↪ List Bool} {S : α → ℕ} {f : α → ι → β} (i : ι)
     (hf : ComputableInSpace f encA (encPi encB) S) :
     ComputableInSpace (fun a => f a i) encA encB S :=
-  budget_comp_linear (piApplyLinear encB i) hf
+  budget_comp_linear (of_inO (ComputableInO.pi_apply encB i)) hf
 
 private theorem control_inSpace : ComputableInSpace (Config.control (k := k) (Q := Q))
     encConfig (encFinite (Option Q)) (fun s => (encConfig s).length) :=

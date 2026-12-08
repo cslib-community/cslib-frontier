@@ -111,25 +111,7 @@ private theorem length_bankMap (q : BankPar) (l : List ℕ) (j : ℕ) :
       length_delimit, List.length_cons, Nat.add_zero]
     nlinarith
 
-@[local fun_prop]
-private theorem mulMod_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {p a b : α → ℕ}
-    (hp : ComputableInSpace p enc encNat S) (ha : ComputableInSpace a enc encNat S)
-    (hb : ComputableInSpace b enc encNat S) :
-    ComputableInSpace (fun x => mulMod (p x) (a x) (b x)) enc encNat S :=
-  budget_comp_linear mulMod_inSpace (budget_prod hp (budget_prod ha hb))
-
-@[local fun_prop]
-private theorem addMod_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {p a b : α → ℕ}
-    (hp : ComputableInSpace p enc encNat S) (ha : ComputableInSpace a enc encNat S)
-    (hb : ComputableInSpace b enc encNat S) :
-    ComputableInSpace (fun x => addMod (p x) (a x) (b x)) enc encNat S :=
-  budget_comp_linear addMod_inSpace (budget_prod hp (budget_prod ha hb))
-
-@[local fun_prop]
-private theorem negMod_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {p a : α → ℕ}
-    (hp : ComputableInSpace p enc encNat S) (ha : ComputableInSpace a enc encNat S) :
-    ComputableInSpace (fun x => negMod (p x) (a x)) enc encNat S :=
-  budget_comp_linear negMod_inSpace (budget_prod hp ha)
+attribute [local fun_prop] addMod_inSpace mulMod_inSpace negMod_inSpace
 
 private theorem bankFoldStep_inSpace :
     ComputableInSpace (fun a : (BankPar × (ℕ × List ℕ)) × ℕ =>
