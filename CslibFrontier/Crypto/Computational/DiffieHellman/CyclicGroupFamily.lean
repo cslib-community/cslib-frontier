@@ -10,13 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EvenOrder
 public import CslibFrontier.Crypto.Computational.DiscreteLog.CyclicGroupFamily
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Decisional Diffie–Hellman over cyclic group families, and small prime factors of the order
@@ -334,16 +332,10 @@ private theorem findGreatest_polyTime (C D : ℕ) :
       (fun p : ℕ × F.Desc =>
         Nat.findGreatest (fun i => i.Prime ∧ F.order p.2 % i = 0) (C * (p.1 + 1) ^ D))
       (encProd encUnary F.encDesc) encNat := by
-  have hmod : ComputableInPolyTime (fun p : (ℕ × F.Desc) × ℕ => F.order p.1.2 % p.2)
-      (encProd (encProd encUnary F.encDesc) encUnary) encNat :=
-    .binary_mod' (F.computableInPolyTime_order_comp
-      ((ComputableInPolyTime.snd _ _).comp (.fst _ _)))
-      (ComputableInPolyTime.unary_to_binary.comp (.snd _ _))
-  exact ComputableInPolyTime.unary_to_binary.comp <| ComputableInPolyTime.findGreatest
-    ((show ComputableInPolyTime (fun n => C * (n + 1) ^ D) encUnary encUnary by fun_prop).comp
-      (.fst _ _))
-    ((ComputableInPolyTime.unary_decide_prime.comp (.snd _ _)).decide_and
-      (.decide_eq' hmod (.const 0)))
+  have _ := F.computableInPolyTime_order
+  have _ := ComputableInPolyTime.unary_decide_prime
+  exact ComputableInPolyTime.unary_to_binary.comp <|
+    ComputableInPolyTime.findGreatest (by realize_ppt) (by realize_ppt)
 
 /-- **DDH fails when a small prime factor is polynomially bounded** ([BonehShoup2023], Exercise
 16.2(a), p. 707): if for infinitely many security parameters `n`, every group `d` in the support

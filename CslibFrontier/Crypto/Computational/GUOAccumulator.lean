@@ -11,14 +11,13 @@ public import CslibFrontier.Crypto.Computational.RSACommonRoot
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Nat.Prime.Defs
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Nat.GCD.BigOperators
 import Mathlib.Data.Nat.Prime.Basic
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # The accumulator from a group of unknown order: correctness and aggregation
@@ -355,13 +354,15 @@ theorem powMod_guoForgeryRoot {N g c h a b : ℕ} {γ : ℤ}
 
 variable {α : Type} {enc : α ↪ List Bool}
 
+attribute [local fun_prop] computableInPolyTime_powMod ComputableInPolyTime.binary_modInv'
+
 /-- Bob's membership and subset check is computable in polynomial time whenever `N`, `c`, `e` and
 `b` are, as natural numbers on `encNat`. -/
 theorem computableInPolyTime_guoVerifySubset {N c e b : α → ℕ}
     (hN : ComputableInPolyTime N enc encNat) (hc : ComputableInPolyTime c enc encNat)
     (he : ComputableInPolyTime e enc encNat) (hb : ComputableInPolyTime b enc encNat) :
-    ComputableInPolyTime (fun a => guoVerifySubset (N a) (c a) (e a) (b a)) enc encBool :=
-  ComputableInPolyTime.beq (computableInPolyTime_powMod hN hb he) hc
+    ComputableInPolyTime (fun a => guoVerifySubset (N a) (c a) (e a) (b a)) enc encBool := by
+  realize_ppt [guoVerifySubset]
 
 /-- Bob's non-membership check is computable in polynomial time whenever `N`, `g`, `c`, `h` and
 `b` are, as natural numbers on `encNat`, and `γ` is, as an integer on `encIntBin`. -/
@@ -371,14 +372,7 @@ theorem computableInPolyTime_guoVerifyNonMem {N g c h b : α → ℕ} {γ : α �
     (hb : ComputableInPolyTime b enc encNat) (hγ : ComputableInPolyTime γ enc encIntBin) :
     ComputableInPolyTime (fun a => guoVerifyNonMem (N a) (g a) (c a) (h a) (b a) (γ a))
       enc encBool := by
-  have hbh := computableInPolyTime_powMod hN hb hh
-  have hcγ := computableInPolyTime_powMod hN hc (e := fun a => (γ a).natAbs) (by fun_prop)
-  have hm1 := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hg hcγ) hN
-  have hm2 := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hbh hcγ) hN
-  have hm3 := ComputableInPolyTime.binary_mod' hg hN
-  have hcop : ComputableInPolyTime (fun a => decide (Nat.Coprime (c a) (N a))) enc encBool := by
-    fun_prop [Nat.Coprime]
-  fun_prop [guoVerifyNonMem]
+  realize_ppt [guoVerifyNonMem, Nat.Coprime]
 
 /-- Alice's exponent `E` for the set of elements of a list is computable in polynomial time whenever
 the list is, on `encList encX`, and `H` is, with binary values. The machine erases the list's
@@ -391,18 +385,16 @@ theorem computableInPolyTime_guoExponent_toFinset {β : Type} [DecidableEq β]
     ComputableInPolyTime (fun a => guoExponent H (l a).toFinset) enc encNat := by
   have he : ComputableInPolyTime (fun a => (l a).eraseDupsBy fun x y => decide (x = y)) enc
       (encList encX) :=
-    ComputableInPolyTime.eraseDupsByWithInput hl
-      (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.fst _ _).snd'
-        (ComputableInPolyTime.snd _ _))
-  have hset (a : α) : ((l a).eraseDupsBy fun x y => decide (x = y)).toFinset = (l a).toFinset :=
-    Finset.ext fun _ => by simp only [List.mem_toFinset, List.mem_eraseDupsBy_eq]
+    ComputableInPolyTime.eraseDupsByWithInput hl (by realize_ppt)
   have hfn : (fun a => guoExponent H (l a).toFinset) =
       fun a => (((l a).eraseDupsBy fun x y => decide (x = y)).map H).prod :=
     funext fun a => by
-      rw [← hset a]
+      have hset : ((l a).eraseDupsBy fun x y => decide (x = y)).toFinset = (l a).toFinset :=
+        Finset.ext fun _ => by simp only [List.mem_toFinset, List.mem_eraseDupsBy_eq]
+      rw [← hset]
       exact List.prod_toFinset H (List.nodup_eraseDupsBy_eq _)
   rw [hfn]
-  exact ComputableInPolyTime.binary_prod.comp ((ComputableInPolyTime.map hH).comp he)
+  exact ComputableInPolyTime.binary_prod.comp (by realize_ppt)
 
 /-- Alice's commitment to the set of elements of a list is computable in polynomial time whenever
 `N` and `g` are, as natural numbers on `encNat`, the list is, on `encList encX`, and `H` is, with
@@ -420,9 +412,8 @@ is computable in polynomial time whenever `h` and `E` are, as natural numbers on
 @[local fun_prop]
 theorem computableInPolyTime_guoNonMemCoeff {h E : α → ℕ}
     (hh : ComputableInPolyTime h enc encNat) (hE : ComputableInPolyTime E enc encNat) :
-    ComputableInPolyTime (fun a => guoNonMemCoeff (h a) (E a)) enc encNat :=
-  ComputableInPolyTime.binary_modInv'
-    (ComputableInPolyTime.binary_sub' hh (ComputableInPolyTime.binary_mod' hE hh)) hh
+    ComputableInPolyTime (fun a => guoNonMemCoeff (h a) (E a)) enc encNat := by
+  realize_ppt [guoNonMemCoeff]
 
 /-- Alice's coefficient `γ = -guoNonMemCoeff h E`, as an integer on `encIntBin`, is computable in
 polynomial time whenever `h` and `E` are, as natural numbers on `encNat`. This is the form of `γ`
@@ -430,27 +421,22 @@ in `guoVerifyNonMem_witness` and `computableInPolyTime_guoVerifyNonMem`. -/
 theorem computableInPolyTime_neg_guoNonMemCoeff {h E : α → ℕ}
     (hh : ComputableInPolyTime h enc encNat) (hE : ComputableInPolyTime E enc encNat) :
     ComputableInPolyTime (fun a => -(guoNonMemCoeff (h a) (E a) : ℤ)) enc encIntBin := by
-  fun_prop
+  realize_ppt
 
 /-- Alice's non-membership group element is computable in polynomial time whenever `N`, `g`, `h`
 and `E` are, as natural numbers on `encNat`. -/
 theorem computableInPolyTime_guoNonMemWitness {N g h E : α → ℕ}
     (hN : ComputableInPolyTime N enc encNat) (hg : ComputableInPolyTime g enc encNat)
     (hh : ComputableInPolyTime h enc encNat) (hE : ComputableInPolyTime E enc encNat) :
-    ComputableInPolyTime (fun a => guoNonMemWitness (N a) (g a) (h a) (E a)) enc encNat :=
-  computableInPolyTime_powMod hN hg
-    (e := fun a => (guoNonMemCoeff (h a) (E a) * E a + 1) / h a) (by fun_prop)
+    ComputableInPolyTime (fun a => guoNonMemWitness (N a) (g a) (h a) (E a)) enc encNat := by
+  realize_ppt [guoNonMemWitness]
 
 /-- The root `guoForgeryRoot` is computable in polynomial time whenever `N`, `a` and `b` are, as
 natural numbers on `encNat`, and `γ` is, as an integer on `encIntBin`. -/
 theorem computableInPolyTime_guoForgeryRoot {N a b : α → ℕ} {γ : α → ℤ}
     (hN : ComputableInPolyTime N enc encNat) (ha : ComputableInPolyTime a enc encNat)
     (hb : ComputableInPolyTime b enc encNat) (hγ : ComputableInPolyTime γ enc encIntBin) :
-    ComputableInPolyTime (fun x => guoForgeryRoot (N x) (a x) (b x) (γ x)) enc encNat :=
-  ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul' hb
-      (computableInPolyTime_powMod hN
-        (x := fun x => if γ x < 0 then BinaryGcd.modInv (a x) (N x) else a x)
-        (e := fun x => (γ x).natAbs) (by fun_prop) (by fun_prop))) hN
+    ComputableInPolyTime (fun x => guoForgeryRoot (N x) (a x) (b x) (γ x)) enc encNat := by
+  realize_ppt [guoForgeryRoot]
 
 end Cslib.Crypto
