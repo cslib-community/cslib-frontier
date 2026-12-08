@@ -16,6 +16,7 @@ public import Mathlib.Data.Multiset.Sort
 
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
 import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.Polynomial.Derivative
 import Mathlib.Algebra.Polynomial.FieldDivision
 import Mathlib.Analysis.Polynomial.CauchyBound
@@ -772,9 +773,7 @@ private theorem isRealRooted_and_interlaces_of_sign_alternation {P q : Polynomia
     intro j
     have hs1 := hpts_sign j.castSucc
     have hs2 := hpts_sign j.succ
-    have hexp : n - j.castSucc.val = (n - j.succ.val) + 1 := by
-      simp only [Fin.val_castSucc, Fin.val_succ]
-      omega
+    have hexp : n - j.castSucc.val = (n - j.succ.val) + 1 := by fin_index
     rw [hexp, pow_succ, mul_assoc] at hs1
     have hprod_neg : P.eval (pts j.castSucc) * P.eval (pts j.succ) < 0 := by
       have hmul := mul_pos hs1 hs2

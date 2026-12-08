@@ -16,6 +16,7 @@ public import CslibFrontier.Logics.FirstOrder.Operator.TransitiveClosure
 public import CslibFrontier.Logics.FirstOrder.QuantifierRank
 import Cslib.Foundations.Data.Fin.Tuple
 import Cslib.Foundations.Relation.RelatesInSteps
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Embeddings of `FO(DTC)`, `FO(TC)`, `FO(LFP)`, and `FO(PFP)` into `L^k_{∞ω}`
@@ -539,9 +540,7 @@ private theorem realize_compileFO {L : Language.{u, v}} [L.IsRelational] {α : T
       refine Fin.lastCases ?_ (fun i => ?_) j
       · simp only [Fin.val_last, Function.update_self, Fin.snoc_last]
       · simp only [Fin.val_castSucc, Fin.snoc_castSucc]
-        have hne : (⟨base + i.val, by omega⟩ : Fin k) ≠ ⟨base + n, hbn⟩ := fun h => by
-          have := Fin.mk.inj h
-          omega
+        have hne : (⟨base + i.val, by omega⟩ : Fin k) ≠ ⟨base + n, hbn⟩ := by fin_index
         exact Function.update_of_ne hne c a
     rw [hfv_eq, hxs_eq]
 
@@ -1230,10 +1229,8 @@ private theorem bodyFv_lt {α : Type w'} {k : ℕ} (base r : ℕ) (h3 : base + 3
   · exact Nat.lt_of_lt_of_le (hfv x) (Nat.le_add_right _ _)
   · simp only [bodyFv, Sum.elim_inr, TC.pair]
     refine Fin.addCases (fun a => ?_) (fun b => ?_) (Fin.cast (Nat.two_mul r) j)
-    · simp only [Fin.append_left, Fin.val_mk]
-      omega
-    · simp only [Fin.append_right, Fin.val_mk]
-      omega
+    · fin_index
+    · fin_index
 
 private def compile [L.IsRelational] {k : ℕ} :
     {Γ : List ℕ} → {α : Type w'} → (φ : Operator.Formula L TC.shape Γ α) → Γ = [] →
@@ -1344,18 +1341,13 @@ private theorem updateBlock_tc_left_right [L.IsRelational] {M : Type z} [L.Struc
         (fun j : Fin r => (TC.right ts j).realize (fun x => a (fv x))) := by
   intro a₁
   refine ⟨funext fun j => ?_, funext fun j => ?_⟩
-  · have hltj : base + (Fin.cast (Nat.two_mul r).symm (Fin.castAdd r j)).val < k := by
-      simp only [Fin.val_cast, Fin.val_castAdd]
-      omega
+  · have hltj : base + (Fin.cast (Nat.two_mul r).symm (Fin.castAdd r j)).val < k := by fin_index
     rw [realize_termVar]
     exact updateBlock_in a base (fun q : Fin (2 * r) => a (fv (termVar (ts q))))
       (Fin.cast (Nat.two_mul r).symm (Fin.castAdd r j)) hltj
-  · have hltj : base + (Fin.cast (Nat.two_mul r).symm (Fin.natAdd r j)).val < k := by
-      simp only [Fin.val_cast, Fin.val_natAdd]
-      omega
+  · have hltj : base + (Fin.cast (Nat.two_mul r).symm (Fin.natAdd r j)).val < k := by fin_index
     have hfin : (⟨base + r + j.val, by omega⟩ : Fin k) =
-        ⟨base + (Fin.cast (Nat.two_mul r).symm (Fin.natAdd r j)).val, hltj⟩ :=
-      Fin.ext (by simp only [Fin.val_cast, Fin.val_natAdd]; omega)
+        ⟨base + (Fin.cast (Nat.two_mul r).symm (Fin.natAdd r j)).val, hltj⟩ := by fin_index
     rw [hfin, realize_termVar]
     exact updateBlock_in a base (fun q : Fin (2 * r) => a (fv (termVar (ts q))))
       (Fin.cast (Nat.two_mul r).symm (Fin.natAdd r j)) hltj

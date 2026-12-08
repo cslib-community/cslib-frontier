@@ -22,6 +22,7 @@ public import Mathlib.Data.Nat.Prime.Basic
 public import Mathlib.Data.Rat.Defs
 public import Mathlib.LinearAlgebra.Span.Defs
 
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Basic
@@ -204,11 +205,7 @@ private def shelahStepEmbL {p n p1 : ℕ} (h : p1 = p + n) : Fin p ↪ Fin p1 :=
     fun _ _ heq => Fin.ext (by simpa using congrArg Fin.val heq)⟩
 
 private def shelahStepEmbR {p n p1 : ℕ} (h : p1 = p + n) : Fin n ↪ Fin p1 :=
-  ⟨fun j => Fin.cast h.symm (Fin.natAdd p j),
-    fun _ _ heq => Fin.ext <| by
-      have hv := congrArg Fin.val heq
-      simp only [Fin.val_cast, Fin.val_natAdd] at hv
-      omega⟩
+  ⟨fun j => Fin.cast h.symm (Fin.natAdd p j), by fin_index⟩
 
 private theorem shelahStepEmbL_val {p n p1 : ℕ} (h : p1 = p + n) (i : Fin p) :
     (shelahStepEmbL h i).val = i.val := rfl
@@ -348,34 +345,23 @@ private theorem shelah_cube_step_line_right {k' m p n p1 : ℕ} (hpref : p1 = p 
   intro g_m Wlast G' W'
   have hi_lt : i.val < p1 := i.isLt
   let j₀ : Fin n := ⟨i.val - p, by omega⟩
-  have hi_eq : i = shelahStepEmbR hpref j₀ := Fin.ext <| by
-    rw [shelahStepEmbR_val]
-    dsimp only [j₀]
-    omega
+  have hi_eq : i = shelahStepEmbR hpref j₀ := by fin_index [shelahStepEmbR_val, j₀]
   have hG'_val : ∀ γ, G' γ i = g_m (γ (Fin.last m)) j₀ := fun γ => by
     dsimp only [G']
-    have hcast : Fin.cast hpref i = Fin.natAdd p j₀ := Fin.ext <| by
-      simp only [Fin.val_cast, Fin.val_natAdd, j₀]
-      omega
+    have hcast : Fin.cast hpref i = Fin.natAdd p j₀ := by fin_index [j₀]
     rw [hcast, appendFin_natAdd]
   refine ⟨fun t ht γ => ?_, fun hnot => ?_⟩
   · dsimp only [W'] at ht
     by_cases htm : t.val < m
     · simp only [htm, ↓reduceDIte] at ht
       rcases Finset.mem_map.mp ht with ⟨i₁, _, heq⟩
-      have hv : i₁.val = i.val := by
-        simpa only [shelahStepEmbL_val] using congrArg Fin.val heq
-      have hi₁lt := i₁.isLt
-      omega
+      fin_index [shelahStepEmbL_val]
     · simp only [htm, ↓reduceDIte] at ht
       rcases Finset.mem_map.mp ht with ⟨j₁, hj₁, heq⟩
       have hj_eq : j₁ = j₀ := (shelahStepEmbR hpref).injective (heq.trans hi_eq)
       subst hj_eq
       have hfilt := (Finset.mem_filter.mp hj₁).right
-      have ht_last : t = Fin.last m := Fin.ext <| by
-        have := t.isLt
-        simp only [Fin.val_last]
-        omega
+      have ht_last : t = Fin.last m := by fin_index
       rw [hG'_val γ, ht_last]
       dsimp only [g_m]
       rw [ite_eq_right (by omega), ite_eq_left hfilt.right]
@@ -443,10 +429,7 @@ private theorem shelah_cube_step_ins {k' r m p n p1 s s0 N : ℕ} (hk' : 1 ≤ k
   rw [appendFin_ext_cast hpref hps_m1, appendFin_ext_cast hpref hps_m1]
   by_cases htm : t.val < m
   · let t₀ : Fin m := ⟨t.val, htm⟩
-    have hlast_ne : Fin.last m ≠ t := fun h => by
-      have hv := congrArg Fin.val h
-      simp only [Fin.val_last] at hv
-      omega
+    have hlast_ne : Fin.last m ≠ t := by fin_index
     have hpref_upd : ∀ sym : Fin (k' + 1),
         (fun v : Fin m => Function.update γ t sym v.castSucc) =
           Function.update (fun v : Fin m => γ v.castSucc) t₀ sym := fun sym => by
@@ -475,10 +458,7 @@ private theorem shelah_cube_step_ins {k' r m p n p1 s s0 N : ℕ} (hk' : 1 ≤ k
       · simp only [Fin.val_cast, h1, ↓reduceDIte]
     rw [hassoc, hassoc]
     exact hGins t₀ (fun v => γ v.castSucc) u'
-  · have ht_last : t = Fin.last m := Fin.ext <| by
-      have := t.isLt
-      simp only [Fin.val_last]
-      omega
+  · have ht_last : t = Fin.last m := by fin_index
     subst ht_last
     have hpref_eq : ∀ sym : Fin (k' + 1),
         (fun v : Fin m => Function.update γ (Fin.last m) sym v.castSucc) =
@@ -605,9 +585,7 @@ private theorem hales_jewett_lift_cube {k' r M : ℕ} (hk' : 1 ≤ k')
         (fun idx : Fin N => appendFin (G₀ γ') s0 (Fin.cast h.symm idx)) = G γ' := fun γ' h => by
       funext idx
       dsimp only [appendFin, G]
-      have hlt : (Fin.cast h.symm idx).val < N - shelahSuffixSum k' r M (M - M) := by
-        simp only [Fin.val_cast]
-        omega
+      have hlt : (Fin.cast h.symm idx).val < N - shelahSuffixSum k' r M (M - M) := by fin_index
       rw [dite_eq_left hlt]
       rfl
     rw [heq_app _ (Nat.sub_add_cancel (shelahSuffixSum_mono k' r M (Nat.sub_le M M))),

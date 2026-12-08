@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Canonical
 import Cslib.Foundations.Data.Fin.Tuple
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
@@ -260,8 +261,7 @@ private theorem blockPerm_val_lt {e₁ e₂ : ℕ} (p₁ : Equiv.Perm (Fin e₁)
   have hie : Fin.castAdd e₂ ⟨i.val, hi⟩ = i := Fin.ext rfl
   have hje : Fin.natAdd e₁ ⟨j.val - e₁, by omega⟩ = j := Fin.ext (by simp; omega)
   rw [← hie, ← hje, blockPerm_castAdd, blockPerm_natAdd]
-  simp only [Fin.val_castAdd, Fin.val_natAdd]
-  exact Nat.lt_of_lt_of_le (p₁ _).isLt (Nat.le_add_right _ _)
+  fin_index
 
 private theorem MSFTree.restrictBlock_eval {e₁ e₂ : ℕ} {α : Type} (T : MSFTree (e₁ + e₂) α)
     (p₁ : Equiv.Perm (Fin e₁)) (p₂ : Equiv.Perm (Fin e₂)) :
@@ -366,14 +366,10 @@ private theorem adversary_pair {e₁ e₂ : ℕ} {α₁ α₂ : Type}
       | left j₁ =>
         exact adversary_branch hP₁ i₁ j₁ (fun p₁ p₂ => by simp [blockPerm_castAdd]) hAg
           (fun _ hP' => ihl hl hP' hP₂) (fun _ hP' => ihr hr hP' hP₂)
-      | right j₂ =>
-        simp only [Fin.val_castAdd, Fin.val_natAdd] at hblk
-        omega
+      | right j₂ => fin_index
     | right i₂ =>
       induction j using Fin.addCases with
-      | left j₁ =>
-        simp only [Fin.val_castAdd, Fin.val_natAdd] at hblk
-        omega
+      | left j₁ => fin_index
       | right j₂ =>
         rw [Nat.add_comm]
         exact adversary_branch (combine := fun p₂ p₁ => blockPerm p₁ p₂) hP₂ i₂ j₂

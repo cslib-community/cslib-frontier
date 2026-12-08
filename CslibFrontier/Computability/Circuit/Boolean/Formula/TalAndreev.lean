@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -1495,23 +1496,13 @@ private theorem macroTree_branch_isReadOnce {K₁ K₂ : ℕ} (isOr : Bool)
   have hsupp1 (x : Fin K) (hx : x ∈ T1'.leafSupport) : 2 ≤ x.val ∧ x.val < 2 + K₁ := by
     rw [leafSupport_posFormulaMap, mem_image] at hx
     obtain ⟨i, -, rfl⟩ := hx
-    simp only [Fin.val_natAdd, Fin.val_castAdd]
-    omega
+    fin_index
   have hsupp2 (x : Fin K) (hx : x ∈ T2'.leafSupport) : 2 + K₁ ≤ x.val := by
     rw [leafSupport_posFormulaMap, mem_image] at hx
     obtain ⟨i, -, rfl⟩ := hx
-    simp only [Fin.val_natAdd]
-    omega
-  have hf₁ : Injective (fun i : Fin K₁ => Fin.natAdd 2 (Fin.castAdd K₂ i)) := fun i j h => by
-    apply Fin.ext
-    have hv := congrArg Fin.val h
-    simp only [Fin.val_natAdd, Fin.val_castAdd] at hv
-    omega
-  have hf₂ : Injective (fun i : Fin K₂ => Fin.natAdd 2 (Fin.natAdd K₁ i)) := fun i j h => by
-    apply Fin.ext
-    have hv := congrArg Fin.val h
-    simp only [Fin.val_natAdd] at hv
-    omega
+    fin_index
+  have hf₁ : Injective (fun i : Fin K₁ => Fin.natAdd 2 (Fin.castAdd K₂ i)) := by fin_index
+  have hf₂ : Injective (fun i : Fin K₂ => Fin.natAdd 2 (Fin.natAdd K₁ i)) := by fin_index
   have hdisj12 : Disjoint T1'.leafSupport T2'.leafSupport :=
     Finset.disjoint_left.2 fun x hx1 hx2 => by
       have := hsupp1 x hx1

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.CSSCode
 import CslibFrontier.Foundations.Data.BitString.Hamming
 import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
@@ -508,15 +509,13 @@ private lemma soundnessSeparationCSSCode_hz_mulVec {k : ℕ} (z : Fin (2 * k) �
         z (Fin.cast (by omega) (Fin.natAdd k q))) = 0 := by
     refine Finset.sum_eq_zero fun q _ => ?_
     have hnot : ¬ ((Fin.cast (show k + k = 2 * k by omega) (Fin.natAdd k q)).val < k) := by
-      simp only [Fin.val_cast, Fin.val_natAdd]
-      omega
+      fin_index
     change (if h : (Fin.cast (by omega) (Fin.natAdd k q)).val < k then _ else false) * _ = 0
     simp only [hnot, ↓reduceDIte, Bool.mul_eq_and, Bool.false_and, Bool.zero_eq_false]
   rw [hR, add_zero]
   refine Finset.sum_congr rfl fun q _ => ?_
   have hlt : (Fin.cast (show k + k = 2 * k by omega) (Fin.castAdd k q)).val < k := by
-    simp only [Fin.val_cast, Fin.val_castAdd]
-    exact q.isLt
+    fin_index
   change (if h : (Fin.cast (by omega) (Fin.castAdd k q)).val < k then
       soundnessSeparationMatrix k i ⟨(Fin.cast (by omega) (Fin.castAdd k q)).val, h⟩
     else false) * z (Fin.cast (by omega) (Fin.castAdd k q)) =

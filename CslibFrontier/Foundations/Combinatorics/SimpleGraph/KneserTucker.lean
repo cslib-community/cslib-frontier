@@ -12,6 +12,7 @@ public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Data.Finset.Max
@@ -460,9 +461,7 @@ private theorem kyFan_odd_alternating_flags_aux :
           · congr 1
             have hne_i : i ≠ π (Fin.last m) := fun heq => by
               rw [heq, Equiv.symm_apply_apply, hr_last, Fin.succAbove_last] at hi
-              have hj := j.isLt
-              simp only [Fin.val_last, Fin.val_castSucc] at hi
-              omega
+              fin_index
             exact Function.update_of_ne hne_i _ _
           · rfl
         simp only [w, hfv, Function.update_of_ne hπ_ne.symm]
