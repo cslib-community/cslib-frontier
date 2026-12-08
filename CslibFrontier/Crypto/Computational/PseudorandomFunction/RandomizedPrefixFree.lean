@@ -35,8 +35,8 @@ program's query budget. An independent encoding key therefore makes a pair of ca
 prefix-compatible with probability at most `choose(Q, 2) * ε`. This is the ideal-game
 bound toward [BonehShoup2023], v0.6, Theorem 6.9, printed p. 238, equation (6.26).
 The asymptotic word-model composition theorem applies this bound and two certified prefix-free
-reductions. The comparison with the textbook domains and the CMAC instance are tracked in
-#5801.
+reductions. `randomizedBlockPrecomposition_indistinguishable` specializes it to encodings into
+nonempty bounded lists of bit blocks, as used in the independent-key CMAC construction.
 
 ## Main definitions
 
@@ -920,8 +920,7 @@ private theorem ideal_guardedConflictDistinguisher_le (seed : ℕ → ProbComp (
 in the word model, with `Q.choose 2 * ε n` counting unordered pairs of queries. The guarded
 output and conflict distinguishers are strict oracle-PPT and prefix-free. The same programs
 work at every level and query cap, and each preserves the source's external query budget.
-The seed and the uniform PRF key are sampled independently. This bound accompanies the
-bounded-block asymptotic theorem in the `randomized-prefix-free-prf-composition` result entry. -/
+The seed and the uniform PRF key are sampled independently. -/
 theorem exists_prefixFreeReductions_randomizedPrecomposition
     {seed : ℕ → ProbComp (List Bool)} {valid targetValid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool → List Bool} {outLen : ℕ → ℕ}
@@ -980,8 +979,8 @@ predicates describe the source and target word domains, with malformed queries g
 replies. Valid encodings must lie in the target query domain, and randomized prefix-freeness
 is required only on the source domain. The two certified reductions give the concrete pair
 factor `Q.choose 2 * ε` in place of the coarser factor in (6.22).
-See `randomizedBlockPrecomposition_indistinguishable` for the
-bounded-block source specialization. -/
+See `randomizedBlockPrecomposition_indistinguishable` for the bounded-block target
+specialization. -/
 theorem randomizedPrecomposition_indistinguishable
     {seed : ℕ → ProbComp (List Bool)} {valid targetValid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool → List Bool} {outLen : ℕ → ℕ}
@@ -1014,8 +1013,7 @@ theorem randomizedPrecomposition_indistinguishable
 bounded-block word model. The evaluator concatenates at most
 `maxBlocks n` bit blocks on valid source queries, and randomized prefix-freeness ensures
 the output is nonempty. The target PRF accepts nonempty aligned words within the cap.
-Width zero is allowed at levels where the source domain is empty. The independently checked
-scope is recorded in the `randomized-prefix-free-prf-composition` result entry. -/
+Width zero is allowed at levels where the source domain is empty. -/
 theorem randomizedBlockPrecomposition_indistinguishable
     {seed : ℕ → ProbComp (List Bool)} {valid : ℕ → List Bool → Bool}
     {blockWidth maxBlocks outLen : ℕ → ℕ}
