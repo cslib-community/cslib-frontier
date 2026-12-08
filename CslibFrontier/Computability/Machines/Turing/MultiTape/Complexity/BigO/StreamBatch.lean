@@ -21,8 +21,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Foundations.Data.List.KeyedFlatMap
 import CslibFrontier.Foundations.Data.Nat.Doubling
@@ -1161,10 +1159,8 @@ private theorem computableInO_zipScan {α β γ : Type}
     polytime [zEmit]
   have hzState_le := streamState_length_le (encOption encA) encItem (next := zNext) fun _ p => by
     rcases p with ⟨k, a | b⟩
-    · simp only [zNext, Sum.elim_inl]
-      enc_len [encItem, encVal, encOption_some]
-    · simp only [zNext, Sum.elim_inr, encOption_none, List.length_nil]
-      omega
+    · enc_len [zNext, Sum.elim_inl, encItem, encVal, encOption_some]
+    · enc_len [zNext, Sum.elim_inr, encOption_none]
   obtain ⟨df_out, _, hdeg_f⟩ := hf.exists_degree
   obtain ⟨cf_out, hcf_out⟩ := hdeg_f.inO.length_le
   let lMaxZ : Option α × List (List Bool × (α ⊕ β)) → ℕ :=
