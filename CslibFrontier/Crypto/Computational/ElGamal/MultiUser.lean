@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Game.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -107,6 +108,8 @@ hybrid-argument loss):
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.advantage_multiUserAdaptiveProbGame_le_ddh`:
   unconditional tight concrete advantage bounds from the executable `ProbComp` batch and adaptive
   games to single-instance `DDH`.
+* On adversaries making at most `challenges n` queries, the uncapped game equals the capped one:
+  `multiUserAdaptiveUncappedProbGame_eq_multiUserAdaptiveProbGame_of_isQueryBounded`.
 
 ## Ideal-sampling steps
 
@@ -258,12 +261,6 @@ private theorem elemGuard_eq_encode (F : DecodablePrimeOrderGroupFamily) (d : F.
   obtain ⟨y, _, hy⟩ := F.exists_decode_eq_some_of_isElem hm
   obtain ⟨x, rfl⟩ := F.smul_generator_surjective d y
   exact ⟨x, hy.symm⟩
-
-private theorem add_encode_smul (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (w : F.Carrier d) (x : ZMod (F.order d)) :
-    F.add (d, F.encode d w, F.encode d (x • F.generator d)) =
-      F.encode d (w + x • F.generator d) :=
-  F.add_encode d w (x • F.generator d)
 
 private theorem piFin_prod_uniformOfFintype (G : Type*) [Fintype G] [Nonempty G] (u q : ℕ) :
     (PMF.iid (PMF.iid (PMF.uniformOfFintype G) q) u).map
@@ -845,7 +842,7 @@ private theorem batchBlockCts_real_eq (F : DecodablePrimeOrderGroupFamily)
     hi, hu, hk, Option.getD_some, List.getElem_ofFn, smul_smul]
   simp only [mul_comm (α ⟨out.queries[i].userIdx, hu⟩)]
 
-theorem multiDDHRealGame_batchToMultiDDH (setup : ℕ → PMF F.Desc)
+private theorem multiDDHRealGame_batchToMultiDDH (setup : ℕ → PMF F.Desc)
     (users challenges : ℕ → ℕ)
     (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (bit : Bool) (n : ℕ) :
     F.multiDDHRealGame setup users challenges (F.batchToMultiDDH users challenges A bit) n =
@@ -953,7 +950,7 @@ private theorem multiDDHRandomGame_batchToMultiDDH_valid_eq (u q : ℕ) (d : F.D
   have hk : i < q := Nat.lt_of_lt_of_le hi (decide_eq_true_eq.mp hval.1)
   simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem, List.length_ofFn,
     hu, hk, Option.getD_some, List.getElem_ofFn]
-  rw [hx0_eq ⟨i, hi⟩, hx1_eq ⟨i, hi⟩, add_encode_smul, add_encode_smul]
+  rw [hx0_eq ⟨i, hi⟩, hx1_eq ⟨i, hi⟩, F.add_encode, F.add_encode]
   have hshift : σ γ (⟨out.queries[i].userIdx, hu⟩, ⟨i, hk⟩) =
       γ (⟨out.queries[i].userIdx, hu⟩, ⟨i, hk⟩) + (x0 ⟨i, hi⟩ - x1 ⟨i, hi⟩) := by
     simp [σ, shift, hi]
@@ -962,7 +959,7 @@ private theorem multiDDHRandomGame_batchToMultiDDH_valid_eq (u q : ℕ) (d : F.D
   rw [← add_smul, ← add_smul]
   exact congrArg (· • F.generator d) (by ring)
 
-theorem multiDDHRandomGame_batchToMultiDDH_false_eq_true (setup : ℕ → PMF F.Desc)
+private theorem multiDDHRandomGame_batchToMultiDDH_false_eq_true (setup : ℕ → PMF F.Desc)
     (users challenges : ℕ → ℕ)
     (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (n : ℕ) :
     F.multiDDHRandomGame setup users challenges
@@ -994,7 +991,7 @@ theorem multiDDHRandomGame_batchToMultiDDH_false_eq_true (setup : ℕ → PMF F.
       Bool.eq_false_iff.mpr hvalid
     simp [hfalse]
 
-theorem advantage_multiUserBatchGame_le_multiDDH (setup : ℕ → PMF F.Desc)
+private theorem advantage_multiUserBatchGame_le_multiDDH (setup : ℕ → PMF F.Desc)
     (users challenges : ℕ → ℕ)
     (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (n : ℕ) :
     Game.advantage
@@ -1186,7 +1183,7 @@ private theorem advantage_multiUserBatchProbGame_rep_le (d : ℕ → F.Desc)
       ProbComp.eval_pure]
   simpa [hrep_eq] using hmap
 
-theorem advantage_multiUserBatchProbGame_multiUserBatchGame_le (d : ℕ → F.Desc)
+private theorem advantage_multiUserBatchProbGame_multiUserBatchGame_le (d : ℕ → F.Desc)
     (users challenges : ℕ → ℕ)
     (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (bit : Bool) (n : ℕ) :
     Game.advantage
@@ -1241,15 +1238,10 @@ private theorem advantage_multiUserBatchProbGame_le_ideal (F : DecodablePrimeOrd
         (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A false n)
         (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A true n) +
       2 * ((users n + challenges n : ℝ≥0) / 2 ^ n) := by
-  have hp0 :=
-    F.advantage_multiUserBatchProbGame_multiUserBatchGame_le d users challenges A false n
-  have hp1 := F.advantage_multiUserBatchProbGame_multiUserBatchGame_le d users challenges A true n
-  refine (Game.advantage_triangle _
-    (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A false n) _).trans ?_
-  refine (add_le_add hp0 (Game.advantage_triangle _
-    (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A true n) _)).trans ?_
-  rw [Game.advantage_comm (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A true n)]
-  exact (add_le_add le_rfl (add_le_add le_rfl hp1)).trans_eq (by ring)
+  exact (Game.advantage_four_hop_le
+    (F.advantage_multiUserBatchProbGame_multiUserBatchGame_le d users challenges A false n)
+    (F.advantage_multiUserBatchProbGame_multiUserBatchGame_le d users challenges A true n)).trans_eq
+    (by ring)
 
 /-- Unconditional tight concrete reduction from executable `ProbComp` batch multi-user ElGamal
 (`multiUserBatchProbGame`, using `F.sampleExp` and `F.elGamalEncryptProb`) to single-instance
@@ -2092,7 +2084,7 @@ private theorem runWith_adaptiveMultiDDH_real_eq (users challenges : ℕ → ℕ
 
 /-- Exact distributional identity between `multiDDHRealGame` on `adaptiveToMultiDDH` and
 `multiUserAdaptiveGame`. -/
-theorem multiDDHRealGame_adaptiveToMultiDDH (setup : ℕ → PMF F.Desc)
+private theorem multiDDHRealGame_adaptiveToMultiDDH (setup : ℕ → PMF F.Desc)
     (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool)
     (bit : Bool) (n : ℕ) :
     F.toPrimeOrderGroupFamily.multiDDHRealGame setup users challenges
@@ -2451,7 +2443,7 @@ private theorem runWith_adaptiveMultiDDH_random_eq (users challenges : ℕ → �
 
 /-- Exact bit-independence of `multiDDHRandomGame` on `adaptiveToMultiDDH`: challenge
 ciphertexts mask the bit unconditionally when tuples come from `multiDDHRandomBlockLaw`. -/
-theorem multiDDHRandomGame_adaptiveToMultiDDH_false_eq_true (setup : ℕ → PMF F.Desc)
+private theorem multiDDHRandomGame_adaptiveToMultiDDH_false_eq_true (setup : ℕ → PMF F.Desc)
     (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
     F.toPrimeOrderGroupFamily.multiDDHRandomGame setup users challenges
       (F.adaptiveToMultiDDH users challenges A false) n =
@@ -2524,7 +2516,7 @@ private theorem runWith_capped_eq_uncapped_of_isQueryBounded
 /-- Ideal-sampling step (not an executable-scheme endpoint): tight concrete adaptive
 multi-user ElGamal reduction to `MultiDDH`, tight factor-`2` bound on
 left-vs-right `advantage` with zero `users n * challenges n` hybrid loss. -/
-theorem advantage_multiUserAdaptiveGame_le_multiDDH (setup : ℕ → PMF F.Desc)
+private theorem advantage_multiUserAdaptiveGame_le_multiDDH (setup : ℕ → PMF F.Desc)
     (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
     Game.advantage (F.multiUserAdaptiveGame setup users challenges A false n)
         (F.multiUserAdaptiveGame setup users challenges A true n) ≤
@@ -2765,7 +2757,7 @@ private theorem advantage_runWith_adaptiveProb_le (u q : ℕ) (d : ℕ → F.Des
 
 /-- Explicit sampling-error distance between executable `ProbComp` `multiUserAdaptiveProbGame`
 (using `F.sampleExp` and `F.elGamalEncryptProb`) and ideal `multiUserAdaptiveGame`. -/
-theorem advantage_multiUserAdaptiveProbGame_multiUserAdaptiveGame_le (d : ℕ → F.Desc)
+private theorem advantage_multiUserAdaptiveProbGame_multiUserAdaptiveGame_le (d : ℕ → F.Desc)
     (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool)
     (bit : Bool) (n : ℕ) :
     Game.advantage (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A bit n))
@@ -2835,12 +2827,7 @@ private theorem advantage_multiUserAdaptiveProbGame_le_ideal (F : DecodablePrime
     F.advantage_multiUserAdaptiveProbGame_multiUserAdaptiveGame_le d users challenges A false n
   have hp1 :=
     F.advantage_multiUserAdaptiveProbGame_multiUserAdaptiveGame_le d users challenges A true n
-  refine (Game.advantage_triangle _
-    (F.multiUserAdaptiveGame (PMF.pure ∘ d) users challenges A false n) _).trans ?_
-  refine (add_le_add hp0 (Game.advantage_triangle _
-    (F.multiUserAdaptiveGame (PMF.pure ∘ d) users challenges A true n) _)).trans ?_
-  rw [Game.advantage_comm (F.multiUserAdaptiveGame (PMF.pure ∘ d) users challenges A true n)]
-  exact (add_le_add le_rfl (add_le_add le_rfl hp1)).trans_eq (by ring)
+  exact (Game.advantage_four_hop_le hp0 hp1).trans_eq (by ring)
 
 /-- Unconditional tight concrete reduction from executable `ProbComp` adaptive LR-oracle
 multi-user ElGamal (`multiUserAdaptiveProbGame`, using `F.sampleExp` and `F.elGamalEncryptProb`)
@@ -2870,20 +2857,6 @@ theorem advantage_multiUserAdaptiveProbGame_le_ddh (d : ℕ → F.Desc) (users c
   exact (F.advantage_multiUserAdaptiveProbGame_le_ideal d users challenges A n).trans
     (add_le_add hid le_rfl)
 
-private theorem length_of_eval_replicate_ne_zero {α : Type} (prog : ProbComp α) :
-    ∀ (m : ℕ) (xs : List α), (ProbComp.eval (OracleComp.replicate m prog)) xs ≠ 0 →
-      xs.length = m
-  | 0, xs, h => by
-    simp only [OracleComp.replicate_zero, ProbComp.eval_pure, PMF.pure_apply, ne_eq,
-      ite_eq_right_iff, one_ne_zero, imp_false, Classical.not_not] at h
-    simp [h]
-  | m + 1, xs, h => by
-    have hmem : xs ∈ (ProbComp.eval (OracleComp.replicate (m + 1) prog)).support := h
-    simp only [OracleComp.replicate_succ, pmf_norm, PMF.mem_support_bind_iff,
-      PMF.mem_support_map_iff] at hmem
-    obtain ⟨_, _, _, ht, rfl⟩ := hmem
-    simp [length_of_eval_replicate_ne_zero prog m _ ht]
-
 /-- On any adversary making at most `challenges n` oracle queries, the uncapped executable
 `ProbComp` adaptive LR game agrees identically with `multiUserAdaptiveProbGame`. -/
 theorem multiUserAdaptiveUncappedProbGame_eq_multiUserAdaptiveProbGame_of_isQueryBounded
@@ -2906,7 +2879,7 @@ theorem multiUserAdaptiveUncappedProbGame_eq_multiUserAdaptiveProbGame_of_isQuer
     let reply : List Bool → PMF (List Bool) :=
       fun w => ProbComp.eval (F.adaptiveElGamalProbReply (users n) d n pks bit w)
     have hpks_len : pks.length = users n := by
-      simp [pks, length_of_eval_replicate_ne_zero _ (users n) α hα]
+      simp [pks, ((ProbComp.mem_support_replicate_iff _ _ _).mp hα).1]
     have hor : (fun req st =>
         ProbComp.eval (F.adaptiveElGamalProbOracle (users n) (challenges n) d n pks bit req st)) =
         fun req cnt => if cnt < challenges n then (reply req.2).map (·, cnt + 1)
