@@ -204,8 +204,9 @@ private theorem isPPT_toyBatchAdversary : toyBatchAdversary.IsPPT := by
     have hraw : ComputableInPolyTime toRaw
         (encMultiUserPKInput schnorrDecodableGroups.toPrimeOrderGroupFamily) encRaw :=
       ComputableInPolyTime.of_eq fun x => by
-        simp [toRaw, encRaw, encMultiUserPKInput_apply, encProd_apply, encList, List.flatMap_map,
-          Function.comp_def]
+        simp only [toRaw, encRaw, encMultiUserPKInput_apply, encProd_apply]
+        conv_rhs => rw [encList_eq_encList_bits_map]
+        rfl
     have hne : ComputableInPolyTime
         (fun x : MultiUserPKInput schnorrDecodableGroups.toPrimeOrderGroupFamily =>
           !x.publicKeys.isEmpty)
