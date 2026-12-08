@@ -378,4 +378,26 @@ run_meta do
   if divCount != 1 then
     throwError "expected 1 ComputableInPolyTime.unary_div' occurrence, found {divCount}"
 
+/-- `OracleComp.replicate` lowers via `IsPPTOn.replicate`, including nested and inside `bind`. -/
+example (step : ℕ → ProbComp (List Bool)) (hstep : IsPPTOn encUnary encBits step) :
+    IsPPTOn (encProd encUnary encUnary) (encList encBits) (fun p => do
+      let xs ← OracleComp.replicate p.1 (step p.2)
+      return xs.reverse) := by
+  realize_ppt
+
+example :
+    IsPPTOn (encProd encUnary encUnary) (encList (encList encBool))
+      (fun p => OracleComp.replicate p.1 (OracleComp.replicate p.2 (ProbComp.uniform Bool))) := by
+  realize_ppt
+
+/-- `Unit`-domain and `Prod _ Unit`-domain local certificates auto-lift via `fun _ => ()`. -/
+example (sample : ProbComp Bool) (hs : IsPPTOn encUnit encBool (fun _ => sample))
+    (choose : ℕ → Unit → ProbComp (List Bool))
+    (hchoose : IsPPTOn (encProd encUnary encUnit) encBits (fun p => choose p.1 p.2)) :
+    IsPPTOn (encProd encUnary encBits) (encProd encBool encBits) (fun p => do
+      let b ← sample
+      let w ← choose p.1 ()
+      return (b, w)) := by
+  realize_ppt
+
 end CslibFrontierTests.Tactic.RealizePPT

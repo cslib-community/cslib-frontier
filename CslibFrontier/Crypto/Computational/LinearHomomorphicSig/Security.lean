@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
@@ -630,9 +629,6 @@ private theorem isPPTOn_lhsSimSample (tagDim idLen : ℕ → ℕ)
   have hExp : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat
       (fun p => P.G₀.sampleExp p.1 p.2) :=
     P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)
-  have hRep : IsPPTOn (encLHSSimCaller P) (encList encNat)
-      (fun c => OracleComp.replicate (tagDim c.secParam) (P.G₀.sampleExp c.secParam c.desc)) :=
-    IsPPTOn.replicate (P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)) (by realize_ppt)
   have hFid : IsPPTOn (encLHSSimCaller P) encBits
       (fun c => encBitString (idLen c.secParam) <$>
         ProbComp.uniform (BitString (idLen c.secParam))) :=
@@ -1233,10 +1229,8 @@ private theorem isPPTOn_lhsSimCaller (P : DecodablePairingGroupFamily) (dataDim 
           P.G₀.add (x.groupParameters, P.G₀.smul (x.groupParameters, a, v₀Word),
             P.G₀.smul (x.groupParameters, b, g₀Word))
         return ⟨x.secParam, x.groupParameters, u₀Word, u₁Word, v₀Word, aList, bList, gensEnc⟩) := by
-  have hRep : IsPPTOn (P.G₀.encCoCDHInput P.G₁) (encList encNat)
-      (fun x : P.G₀.CoCDHInput P.G₁ =>
-        OracleComp.replicate (dataDim x.secParam) (P.G₀.sampleExp x.secParam x.groupParameters)) :=
-    IsPPTOn.replicate (P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)) (by realize_ppt)
+  have : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat (fun p => P.G₀.sampleExp p.1 p.2) :=
+    P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)
   have := P.G₀.computableInPolyTime_add
   have := P.G₀.computableInPolyTime_smul
   have := P.G₀.computableInPolyTime_encode_generator
@@ -1283,9 +1277,8 @@ private theorem isPPTOn_lhsSimCallerRun (P : DecodablePairingGroupFamily)
     (isPPTOn_lhsSimOracle tagDim idLen hm hidLen P)
     (.const (⟨[], [], [], false⟩ : LHSSimState)) inv (fun _ _ h => by cases h)
     (computableInPolyTime_lhsSimRes tagDim idLen hm hidLen P c₀ k₀) hpres
-  have hRep : IsPPTOn (encLHSSimCaller P) (encList encNat)
-      (fun c => OracleComp.replicate (tagDim c.secParam) (P.G₀.sampleExp c.secParam c.desc)) :=
-    IsPPTOn.replicate (P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)) (by realize_ppt)
+  have : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat (fun p => P.G₀.sampleExp p.1 p.2) :=
+    P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)
   realize_ppt
 
 /-- **Uniform strict-PPT certificate for `lhsToCoCDHAdversary`**. -/

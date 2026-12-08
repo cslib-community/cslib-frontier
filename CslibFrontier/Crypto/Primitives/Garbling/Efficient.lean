@@ -22,7 +22,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Foundations.Data.List.GetD
 
@@ -411,7 +411,9 @@ theorem isOraclePPT_prvSimReduction_of_guard
       let (query, state) ← ProbOracleComp.sample ((B k).choose ())
       if guard k query then cont k query state
       else ProbOracleComp.sample ((B k).guess state none)) := by
-  ppt
+  have := hB.choose
+  have := hB.guess
+  realize_ppt
 
 /-- Library infrastructure (no cited result): uniform strict PPT combinator for a two-stage
 `prv.sim` reduction that checks `query.input.length = n query.fn ∧ mult * q query.fn ≤ 2 ^ k`,
@@ -434,15 +436,9 @@ theorem isOraclePPT_prvSimReduction_of_bounded
         let coins ← ProbOracleComp.sample (BitString.sampleList (coinLen (k, query.fn)))
         cont k query state coins
       else ProbOracleComp.sample ((B k).guess state none)) := by
-  exact isOraclePPT_prvSimReduction_of_guard hB
-    (fun k query => query.input.length = n query.fn ∧ mult * q query.fn ≤ 2 ^ k)
-    (ComputableInPolyTime.decide_and
-      (ComputableInPolyTime.decide_eq' (encB := encUnary) (by polytime) (by polytime))
-      (ComputableInPolyTime.binary_le' (ComputableInPolyTime.unary_to_binary.comp (by polytime))
-        (by polytime)))
-    (fun k query state => do
-      let coins ← ProbOracleComp.sample (BitString.sampleList (coinLen (k, query.fn)))
-      cont k query state coins) (by ppt)
+  have := hB.choose
+  have := hB.guess
+  realize_ppt
 
 /-- Library construction (no cited definition): one word-oracle step querying `req` and appending
 the reply truncated to `len` bits. -/
@@ -459,7 +455,7 @@ theorem isOraclePPTOn_replyStepWord {γ : Type} {encIn : γ ↪ List Bool}
     (hreq : ComputableInPolyTime req (encProd encIn (encList encBits)) encBits) :
     Probability.IsOraclePPTOn (encProd encIn (encList encBits)) (encList encBits)
       (fun p : γ × List (List Bool) => replyStepWord (len p.1) (req p) p.2) := by
-  ppt [replyStepWord]
+  realize_ppt [replyStepWord]
 
 /-- Library infrastructure (no cited result): a `replyStepWord len` step increases the encoded
 reply-list length by at most `2 * len + 2`. -/
