@@ -127,7 +127,8 @@ theorem advantage_pmac0MaskInner_le {p ℓ width outLen : ℕ → ℕ}
       (hv : valid n word = true) : (H n key word).length = width n := by
     simp only [valid, pmac0TaggedWordValid, Bool.and_eq_true, decide_eq_true_eq] at hv
     exact length_pmac0MaskedWord _ (Nat.zero_lt_of_lt hv.1.2) hfit
-  have h := advantage_hashThenPRFWord_le_add_multiQuery valid H F n hH hF A
+  have h := advantage_hashThenPRFWord_le_add_multiQuery valid H F n hH
+    (fun key hashKey msg hk hh hv => hF key _ hk (hH hashKey msg hh hv)) A
   have hc := pmac0Mask_multiQueryGame_le p ℓ width n Q hcap hfit
     (hashThenPRFWordIdealQueries outLen valid A (n, []))
     (fun _ => length_le_of_mem_support_hashThenPRFWordIdealQueries hQ)

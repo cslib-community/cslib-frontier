@@ -78,8 +78,8 @@ theorem of_modifies_disjoint {stride base : ℕ} {rows : List (Fin stride → �
     (hh : HoldsRecords stride base rows s.mem) (hmod : Memory.Modifies S s s')
     (hdisj : Disjoint S (Set.Ico base (base + stride * rows.length))) :
     HoldsRecords stride base rows s'.mem :=
-  hh.congr fun _ hlo hhi =>
-    hmod.mem_eq_of_disjoint hdisj (lt_of_lt_of_le hhi hb) ⟨hlo, hhi⟩
+  hh.congr fun a hlo hhi =>
+    Block.mem_eq_of_modifies_disjoint hb hmod hdisj a ⟨hlo, hhi⟩
 
 /-- A single record `r` is stored at `base` when its words are. -/
 theorem singleton {stride base : ℕ} {r : Fin stride → ℕ} {mem : ℕ → ℕ}

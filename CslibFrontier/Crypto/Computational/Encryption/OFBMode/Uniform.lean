@@ -331,9 +331,7 @@ private theorem iterate_randomFunction_ofFn {n : ℕ} (f : BitString n → BitSt
   | zero => simp [ofbChain]
   | succ b ih =>
     rw [Function.iterate_succ_apply]
-    have hstep : (randomFunctionOracle n f (List.ofFn x)).take n = List.ofFn (f x) := by
-      simp [randomFunctionOracle]
-    simp only [hstep]
+    simp only [take_randomFunctionOracle_ofFn]
     rw [ih, ofbChain, List.flatMap_cons, List.append_assoc]
 
 /-- Answered by the oracle of a fixed function `f`, the keystream queries from the bits of `iv`

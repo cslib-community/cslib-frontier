@@ -140,8 +140,7 @@ private theorem lazyChild_repr {count width n : ℕ}
         change (⟨request.1, hg.1⟩ : Fin count) = selected at heq
         simp only [challengeTable, ite_eq_right hlt, ite_eq_left heq, ite_eq_left heq',
           OracleComp.evalWith_bind, ProbOracleComp.evalWith_sumHandler_query,
-          randomFunctionOracle, List.length_ofFn, ↓reduceIte, BitString.ofList_ofFn,
-          PMF.pure_bind, OracleComp.evalWith_pure, List.take_of_length_le List.length_ofFn.le]
+          PMF.pure_bind, OracleComp.evalWith_pure, take_randomFunctionOracle_ofFn]
         rfl
       · have heq' : request.1 ≠ selected.val := fun h => heq (Fin.ext h)
         change (⟨request.1, hg.1⟩ : Fin count) ≠ selected at heq

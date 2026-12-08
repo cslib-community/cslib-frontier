@@ -208,7 +208,7 @@ abbrev TargetVertex := (v : Vert U C R) × (cell N A v).diagram.Vtx Prim.interp
   ConstraintGraph.Replacement.graph (localGraph N A)
 
 private def localRealizes (v : Vert U C R) :
-    Realizes (ConstraintGraph.Replacement.component (localGraph N A v)) (N.graph v) := by
+    Realizes (ConstraintGraph.Replacement.component (localGraph N A v)) (N.graph v) :=
   let mask := polarity N A v
   have hm (s : Edge C R → Bool) : mask + (mask + s) = s := by
     funext e
@@ -223,11 +223,10 @@ private def localRealizes (v : Vert U C R) :
   have hsat (s : Edge C R → Bool) :
       (((N.graph v).reorient mask).reorient mask).Sat s ↔ (N.graph v).Sat s := by
     rw [Vertex.sat_reorient, Vertex.sat_reorient, hm]
-  exact
-    { canon := impl.canon
-      sound := fun hs => (hsat _).mp (impl.sound hs)
-      legal_canon := fun hs => impl.legal_canon ((hsat _).mpr hs)
-      move := fun e hs ht => impl.move e ((hsat _).mpr hs) ((hsat _).mpr ht) }
+  { canon := impl.canon
+    sound := fun hs => (hsat _).mp (impl.sound hs)
+    legal_canon := fun hs => impl.legal_canon ((hsat _).mpr hs)
+    move := fun e hs ht => impl.move e ((hsat _).mpr hs) ((hsat _).mpr ht) }
 
 /-- The complete standard graph preserves and reflects the weighted network's dynamics. -/
 def simulation [Fintype U] [Fintype C] [Fintype R] :

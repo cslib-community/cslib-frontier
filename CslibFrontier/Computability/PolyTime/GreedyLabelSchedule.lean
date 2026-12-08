@@ -10,18 +10,14 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.GreedySlotScore
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.OfFn
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Runtime construction of balanced label schedules
@@ -770,24 +766,23 @@ theorem length_encOuterState_run_le (p : ScheduleParams) {s : ℕ}
     ComputableInPolyTime (fun ((n, m), s) => slotOfIndex n m s)
       (encProd (encProd encUnary encUnary) encNat)
         (encSilentOption (encProd encBool encUnary)) := by
-  have h1 := ComputableInPolyTime.fst (encProd encUnary encUnary) encNat
-  have hsBin := ComputableInPolyTime.snd (encProd encUnary encUnary) encNat
-  have hn := h1.fst'; have hnm := ComputableInPolyTime.unary_add' hn h1.snd'
-  have hsCap := ComputableInPolyTime.binary_min_unary' hnm hsBin
-  have hlt1 := ComputableInPolyTime.binary_lt' hsBin (ComputableInPolyTime.unary_to_binary.comp' hn)
-  have hlt2 :=
-    ComputableInPolyTime.binary_lt' hsBin (ComputableInPolyTime.unary_to_binary.comp' hnm)
-  have hb1 := (ComputableInPolyTime.optionSome (encProd encBool encUnary)).comp'
-    ((ComputableInPolyTime.const (encOut := encBool) false).prod hsCap)
-  have hb2 := (ComputableInPolyTime.optionSome (encProd encBool encUnary)).comp'
-    ((ComputableInPolyTime.const (encOut := encBool) true).prod
-      (ComputableInPolyTime.unary_sub.comp' (hsCap.prod hn)))
-  refine (hlt1.ite' hb1 (hlt2.ite' hb2 (.const none))).of_enc_eq fun p => ?_
+  let encIn := encProd (encProd encUnary encUnary) encNat
+  let encOut := encSilentOption (encProd encBool encUnary)
+  have _ := ComputableInPolyTime.binary_min_unary'
+    (by polytime : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.1 + p.1.2) encIn encUnary)
+    (.snd _ _)
+  have hlt {f : (ℕ × ℕ) × ℕ → ℕ} (hf : ComputableInPolyTime f encIn encUnary) :=
+    ComputableInPolyTime.binary_lt' (.snd _ _) (ComputableInPolyTime.unary_to_binary.comp' hf)
+  refine ((hlt (f := fun p => p.1.1) (by polytime)).ite'
+    (by polytime : ComputableInPolyTime (fun p => some (false, min (p.1.1 + p.1.2) p.2)) _ encOut)
+    ((hlt (f := fun p => p.1.1 + p.1.2) (by polytime)).ite' (by polytime : ComputableInPolyTime
+      (fun p => some (true, min (p.1.1 + p.1.2) p.2 - p.1.1)) _ encOut)
+      (.const none))).of_enc_eq fun p => ?_
   unfold slotOfIndex
   by_cases h1 : p.2 < p.1.1
-  · simp only [h1, decide_true, ↓reduceIte]
+  · simp only [h1, decide_true, ↓reduceIte, encOut]
   · by_cases h2 : p.2 < p.1.1 + p.1.2 <;>
-      simp only [h1, h2, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte]
+      simp only [h1, h2, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte, encOut]
 
 private abbrev OuterAcc : Type :=
   ScheduleParams × (List (Option (List ℕ)) × List (Option (List ℕ)))
@@ -802,16 +797,15 @@ private abbrev encFinIn : ((OuterSt × (Bool × ℕ)) × List ℕ) ↪ List Bool
 
 private theorem computableInPolyTime_pendingSlotOfState :
     ComputableInPolyTime pendingSlotOfState encOuterSt encSlotOpt := by
-  have hst := ComputableInPolyTime.fst encNat encOuterAcc
-  have hacc := ComputableInPolyTime.snd encNat encOuterAcc; have hp := hacc.fst'.fst'
-  have hsl := computableInPolyTime_slotOfIndex.comp' ((hp.fst'.prod hp.snd'.fst').prod hst)
-  have hq1 := ComputableInPolyTime.fst encOuterSt (encProd encBool encUnary)
-  have hq2 := ComputableInPolyTime.snd encOuterSt (encProd encBool encUnary)
-  have his :=
-    (computableInPolyTime_readSlotSchedule.comp' (hq2.prod (hacc.snd'.comp' hq1))).optionIsSome
-  exact ComputableInPolyTime.optionElimWithInput hsl (.const none)
-    (his.ite' (.const none)
-      ((ComputableInPolyTime.optionSome (encProd encBool encUnary)).comp' hq2))
+  unfold pendingSlotOfState slotStateParams slotStateSchedules ScheduleParams.numVars
+    ScheduleParams.numFactors
+  have hsl := computableInPolyTime_slotOfIndex.comp' (by polytime [encOuterSt, encOuterAcc,
+    encScheduleParams] : ComputableInPolyTime
+    (fun s : OuterSt => ((s.2.1.1.1, s.2.1.1.2.1), s.1)) encOuterSt _)
+  have _ := (computableInPolyTime_readSlotSchedule.comp' (by polytime [encOuterSt, encOuterAcc] :
+    ComputableInPolyTime (fun q : OuterSt × (Bool × ℕ) => (q.2, q.1.2.2))
+      (encProd encOuterSt (encProd encBool encUnary)) _)).optionIsSome
+  exact ComputableInPolyTime.optionElimWithInput hsl (.const none) (by polytime [encSlotOpt])
 
 private def streamSlotInOfOuter (q : OuterSt × (Bool × ℕ)) : StreamSlotIn :=
   (((q.1.2.1.1.1, q.1.2.1.1.2.2), q.1.2.1.2), (q.2, q.1.2.2))
@@ -821,20 +815,15 @@ private def finishGreedySlotStep (q : (OuterSt × (Bool × ℕ)) × List ℕ) : 
 
 private theorem computableInPolyTime_streamSlotInOfOuter :
     ComputableInPolyTime streamSlotInOfOuter encOuterSlot encStreamSlotIn := by
-  have hq1 := ComputableInPolyTime.fst encOuterSt (encProd encBool encUnary)
-  have hq2 := ComputableInPolyTime.snd encOuterSt (encProd encBool encUnary)
-  have hacc := hq1.snd'
-  have hp := hacc.fst'
-  exact ((hp.fst'.fst'.prod hp.fst'.snd'.snd').prod hp.snd').prod (hq2.prod hacc.snd')
+  polytime [streamSlotInOfOuter, encOuterSlot, encOuterSt, encOuterAcc, encScheduleParams,
+    encStreamSlotIn, encScoreParams]
 
 private theorem computableInPolyTime_finishGreedySlotStep :
     ComputableInPolyTime finishGreedySlotStep encFinIn encOuterAcc := by
-  have hq1 := ComputableInPolyTime.fst encOuterSlot (encList encNat)
-  have hq2 := ComputableInPolyTime.snd encOuterSlot (encList encNat)
-  have hacc := hq1.fst'.snd'
-  have hupd := computableInPolyTime_updateSlotSchedules.comp'
-    ((hq1.snd'.prod ((ComputableInPolyTime.optionSome (encList encNat)).comp' hq2)).prod hacc.snd')
-  exact hacc.fst'.prod hupd
+  have _ := computableInPolyTime_updateSlotSchedules.comp'
+    (by polytime [encFinIn, encOuterSlot, encOuterSt, encOuterAcc] : ComputableInPolyTime
+      (fun q : (OuterSt × (Bool × ℕ)) × List ℕ => ((q.1.2, some q.2), q.1.1.2.2)) encFinIn _)
+  polytime [finishGreedySlotStep, encFinIn, encOuterSlot, encOuterSt, encOuterAcc]
 
 private noncomputable def greedySlotStepBodyCertificate :
     NativeCertificate greedySlotStepBody encOuterSt encOuterAcc :=
@@ -860,50 +849,32 @@ private def finalizeBalancedSchedules (q : OuterAcc) : List (List ℕ) × List (
 
 private theorem computableInPolyTime_outerCount :
     ComputableInPolyTime outerCount encScheduleParams encNat := by
-  have hp := (ComputableInPolyTime.fst _ _ : ComputableInPolyTime Prod.fst encScheduleParams _)
-  exact ComputableInPolyTime.unary_to_binary.comp'
-    (ComputableInPolyTime.unary_add' hp.fst' hp.snd'.fst')
+  unfold outerCount
+  exact ComputableInPolyTime.unary_to_binary.comp (by polytime [encScheduleParams])
 
 private theorem computableInPolyTime_outerInit :
     ComputableInPolyTime outerInit encScheduleParams encOuterAcc := by
-  have hp := (ComputableInPolyTime.fst _ _ : ComputableInPolyTime Prod.fst encScheduleParams _)
-  exact ComputableInPolyTime.id'.prod
-    ((ComputableInPolyTime.replicate hp.fst' (.const none)).prod
-      (ComputableInPolyTime.replicate hp.snd'.fst' (.const none)))
+  polytime [outerInit, encOuterAcc, encScheduleParams, encPartialSchedules]
 
 private theorem computableInPolyTime_finalizeBalancedSchedules :
     ComputableInPolyTime finalizeBalancedSchedules encOuterAcc encCompleteSchedules := by
-  let eEdges := encList (encProd encNat encNat)
-  let ePar := encProd (encProd encUnary (encProd encUnary encUnary))
-    (encProd (encProd encNat encNat) eEdges)
-  let eOpt := encSilentOption (encList encNat)
-  let eIn := encProd ePar (encProd (encList eOpt) (encList eOpt))
-  have h1 := ComputableInPolyTime.fst ePar (encProd (encList eOpt) (encList eOpt))
-  have h2 := ComputableInPolyTime.snd ePar (encProd (encList eOpt) (encList eOpt))
-  have hdef := ComputableInPolyTime.replicate h1.fst'.snd'.snd' (.const (encOut := encNat) 0)
   have hmap {l : OuterAcc → List (Option (List ℕ))}
-      (hl : ComputableInPolyTime l eIn (encList eOpt)) :
-      ComputableInPolyTime
-        (fun q : OuterAcc => (l q).map fun o => o.getD (List.replicate q.1.1.2.2 0))
-        eIn (encList (encList encNat)) :=
-    ComputableInPolyTime.mapWithInput hl
-      (ComputableInPolyTime.optionGetDWithInput (ComputableInPolyTime.snd eIn eOpt)
-        (hdef.comp' (ComputableInPolyTime.fst eIn eOpt)))
-  have hvar := hmap h2.fst'; have hraw2 := hmap h2.snd'
-  have hp1 := ComputableInPolyTime.fst eIn encUnary
-  have hf := ComputableInPolyTime.snd eIn encUnary
+      (hl : ComputableInPolyTime l encOuterAcc (encList (encSilentOption (encList encNat)))) :
+      ComputableInPolyTime (fun q => (l q).map fun o => o.getD (List.replicate q.1.1.2.2 0))
+        encOuterAcc (encList (encList encNat)) := by
+    polytime [encOuterAcc, encScheduleParams, encPartialSchedules]
+  have hvar := hmap (l := fun q => q.2.1) (by polytime [encOuterAcc, encPartialSchedules])
+  have hraw2 := hmap (l := fun q => q.2.2) (by polytime [encOuterAcc, encPartialSchedules])
+  unfold finalizeBalancedSchedules normalizeEmptyFactorSchedules encCompleteSchedules
+  refine hvar.prod (ComputableInPolyTime.mapWithInput (by polytime) ?_)
   have hany : ComputableInPolyTime
       (fun q : OuterAcc × ℕ => q.1.1.2.2.any fun e => decide (e.1 = q.2))
-      (encProd eIn encUnary) encBool :=
-    ComputableInPolyTime.anyWithInput (h1.snd'.snd'.comp' hp1)
-      (ComputableInPolyTime.decide_eq'
-        (ComputableInPolyTime.snd (encProd eIn encUnary) (encProd encNat encNat)).fst'
-        (ComputableInPolyTime.unary_to_binary.comp'
-          (hf.comp' (ComputableInPolyTime.fst (encProd eIn encUnary) (encProd encNat encNat)))))
-  exact hvar.prod (ComputableInPolyTime.mapWithInput
-    (ComputableInPolyTime.range.comp'
-      ((ComputableInPolyTime.length_list (encList encNat)).comp' hraw2))
-    (hany.ite' (ComputableInPolyTime.listGetDWithInput (hraw2.comp' hp1) hf []) (hdef.comp' hp1)))
+      (encProd encOuterAcc encUnary) encBool :=
+    ComputableInPolyTime.anyWithInput (by polytime [encOuterAcc, encScheduleParams])
+      (ComputableInPolyTime.decide_eq' (by polytime)
+        (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
+  exact hany.ite' (ComputableInPolyTime.listGetDWithInput (hraw2.comp' (.fst _ _)) (.snd _ _) [])
+    (by polytime [encOuterAcc, encScheduleParams])
 
 private noncomputable def outerAccCertificate :
     NativeCertificate

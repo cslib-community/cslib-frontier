@@ -309,10 +309,7 @@ private theorem computableInPolyTime_pyramidInitLevel :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List Bool => (0, pyramidInitLevel p.1.1 p.1.2 p.2))
       encEvalArgs encLayerState := by
-  refine (ComputableInPolyTime.const 0).prod ?_
-  unfold pyramidInitLevel
-  refine ComputableInPolyTime.mapToBitsWithInput (by polytime) ?_
-  exact ComputableInPolyTime.optionGetDWithInput (by polytime) (.const false)
+  polytime [pyramidInitLevel]
 
 private theorem computableInPolyTime_pyramidNextEntry :
     ComputableInPolyTime
@@ -334,11 +331,7 @@ private theorem computableInPolyTime_pyramidNextEntry :
           (w[(base + j) * M3 + q * M + a]?).getD false)
       (encProd (encProd (encProd encEvalArgs encLayerState) encUnary) encUnary)
       encBool := by
-  refine ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.optionGetDWithInput (by polytime) (.const false))
-      (ComputableInPolyTime.optionGetDWithInput (by polytime) (.const false)))
-    (ComputableInPolyTime.optionGetDWithInput (by polytime) (.const false))
+  polytime
 
 private theorem computableInPolyTime_pyramidNextLevel :
     ComputableInPolyTime
@@ -391,9 +384,7 @@ private theorem computableInPolyTime_pyramidListEval :
         ((pyramidNextLevel q.1.1.1 q.1.1.2 q.1.2)^[q.1.1.1]
           (0, pyramidInitLevel q.1.1.1 q.1.1.2 q.1.2)).2)
       (encProd encEvalArgs encUnary) encBits := by polytime
-  exact ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.optionGetDWithInput (by polytime) (.const false))
-    (ComputableInPolyTime.optionGetDWithInput (by polytime) (.const false))
+  polytime
 
 private theorem computableInPolyTime_pyramidInputSize_binary {α : Type} {input : α ↪ List Bool}
     {hFn bFn : α → ℕ}

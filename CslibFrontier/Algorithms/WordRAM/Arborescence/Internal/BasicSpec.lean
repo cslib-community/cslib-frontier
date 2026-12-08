@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.Arborescence.Table
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Correctness and memory-cost specifications for basic subroutines (internal)
@@ -278,13 +279,11 @@ public theorem fillCandidateRow_spec {δ : Type} {body : δ × ℕ → Memory.Pr
   subst r
   subst t'
   refine ⟨rfl, hfr, fun z hz => ?_⟩
-  dsimp only
   by_cases heq : z.val = k
   · obtain rfl : z = ⟨k, hk⟩ := Fin.ext heq
-    rw [Function.update_of_ne (by region_omega), Function.update_self, Function.update_self]
+    update_simp
     exact ⟨rfl, rfl⟩
-  · rw [Function.update_of_ne (by region_omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), Function.update_of_ne (by region_omega)]
+  · update_simp
     exact hprev z (by omega)
 
 private theorem fillSelectRowProg_spec {w n ws : ℕ} (vFin : Fin n)
@@ -440,21 +439,16 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
       · rw [foldl_take_finRange_succ hm]
         unfold selectOuterStep
         dsimp only [sa]
-        have hne_adj (u col : Fin n) :
-            curAdjBase ws n + u.val * n + col.val ≠ frameParentBase ws n k + m := by
-          have := List.mul_add_lt_sq u.isLt col.isLt
-          dsimp only [curAdjBase, frameParentBase, frameBase]; omega
-        have hne_cost (u col : Fin n) :
-            curCostBase ws n + u.val * n + col.val ≠ frameParentBase ws n k + m := by
-          have := List.mul_add_lt_sq u.isLt col.isLt
-          dsimp only [curCostBase, frameParentBase, frameBase]; omega
         by_cases hmr : m = r.val
         · have hopt_r : optFn r = some r := by simp [optFn]
           simp only [hmr, ↓reduceIte, client_simps]
-          rw [hmr] at hne_adj hne_cost
           refine ⟨trivial, ?_, hfr,
-            fun u col => (Function.update_of_ne (hne_adj u col) _ _).trans (ha_s u col),
-            fun u col => (Function.update_of_ne (hne_cost u col) _ _).trans (hc_s u col),
+            fun u col => by
+              update_simp
+              exact ha_s u col,
+            fun u col => by
+              update_simp
+              exact hc_s u col,
             fun j hj => ?_⟩
           · rw [show (⟨r.val, _⟩ : Fin n) = r from Fin.ext rfl, hopt_r]
             simp [hfeas, hmr]
@@ -477,14 +471,19 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
             simp only [optFinIdx, Fin.is_lt, lt_irrefl, ↓reduceIte, client_simps,
               Option.isSome_some, Option.isSome_none, Bool.and_true, Bool.and_false] <;>
             refine ⟨trivial, by first | exact hfeas | rfl, hrow_fr.trans hfr,
-              fun u col => (Function.update_of_ne (hne_adj u col) _ _).trans (hrow_a u col),
-              fun u col => (Function.update_of_ne (hne_cost u col) _ _).trans (hrow_c u col),
+              fun u col => by
+                update_simp
+                exact hrow_a u col,
+              fun u col => by
+                update_simp
+                exact hrow_c u col,
               fun j hj => ?_⟩ <;>
             by_cases hjm : j.val = m
           all_goals first
             | (obtain rfl : j = vFin := Fin.ext hjm
                simp [hopt_case, vFin])
-            | (rw [Function.update_of_ne (by omega), hrow_mod _ (by region_omega)]
+            | (update_simp
+               rw [hrow_mod _ (by region_omega)]
                exact hpar j (by omega)))
     ⟨0, 1⟩ s₀ ⟨rfl, rfl, rfl, ha, hc, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   have htake : (List.finRange n).take n = List.finRange n := List.take_of_length_le (by simp)

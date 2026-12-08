@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct.Pa
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.InputSpec
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Prepare
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Record decoding without low-payload staging
@@ -71,20 +72,16 @@ theorem exec_prepare {W b m n i out rho piece s t q : ℕ}
     by regs_frame, by regs_frame, by regs_frame, ?_, ?_, ?_,
     fun j hj => (yr j hj).trans (hregs j hj)⟩
   · rintro (_ | _ | a) ha
-    · rw [ym]
-      simp only [Nat.add_zero]
-      rw [Function.update_of_ne (by omega), Function.update_self]
+    · update_simp [ym]
       exact (BoxProduct.input_length true (21 * m) (m / 9) X Y qs).symm
-    · rw [ym, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_self]
-      rfl
-    · rw [ym, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega), header_readback X Y qs h.mem hhead ha]
+    · update_simp [ym]
+    · update_simp [ym]
+      rw [header_readback X Y qs h.mem hhead ha]
       exact (QueriedProduct.input_change_level true (19 * m) (21 * m) X Y qs (a + 2)
         (by omega)).trans (BoxProduct.input_prefix true X Y qs (a + 2) (by omega) (by omega)).symm
-  · rw [ym, Function.update_self]
+  · update_simp [ym]
   · intro a ha
-    rw [ym, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), hframe a (by omega)]
+    update_simp [ym]
+    exact hframe a (by omega)
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct

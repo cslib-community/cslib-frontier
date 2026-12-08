@@ -714,12 +714,6 @@ private theorem pairCodec_wordOracle (n : ℕ)
       blockEquiv, BitString.ofFn_ofList, length_joinBlock, PMF.monad_map_eq_map]
   · simp [pairCodec, OracleCodec.wordOracle, OracleCodec.comap, OracleCodec.bitString, hblock]
 
-/-- Table replies, cut at `n` bits, represent the table. -/
-private theorem represents_randomFunctionOracle_take {n : ℕ} (f : BitString n → BitString n) :
-    Represents (fun query => (randomFunctionOracle n f query).take n) f := fun x => by
-  simp only [randomFunctionOracle, List.length_ofFn, ↓reduceIte, BitString.ofList_ofFn]
-  exact List.take_of_length_le List.length_ofFn.le
-
 /-- Word Feistel rounds that read the tables `f` on `n`-bit channels compute the three-round
 network of the tables on `2 * n`-bit blocks. -/
 private theorem feistel3Word_randomFunctionOracle {n : ℕ} (f : Fin 3 → BitString n → BitString n)
@@ -730,7 +724,7 @@ private theorem feistel3Word_randomFunctionOracle {n : ℕ} (f : Fin 3 → BitSt
       else []) = blockOracle n (LubyRackoff.feistel3 (f 0) (f 1) (f 2)) block := by
   unfold blockOracle; split_ifs with hblock
   · conv_lhs => rw [← joinBlock_splitBlock hblock]
-    have hT (i : Fin 3) := represents_randomFunctionOracle_take (f i)
+    have hT (i : Fin 3) := take_randomFunctionOracle_ofFn (f i)
     exact feistelNetworkWord_joinBlock (.cons (hT 0) (.cons (hT 1) (.cons (hT 2) .nil))) _
   · rfl
 
@@ -1145,7 +1139,9 @@ private theorem feistel4Word_randomFunctionOracle {n : ℕ} (f : Fin 4 → BitSt
             request.2)
       else []) = strongBlockOracle n (LubyRackoff.feistel4 (f 0) (f 1) (f 2) (f 3)) request := by
   obtain ⟨inverse, block⟩ := request
-  have hT (i : Fin 4) := represents_randomFunctionOracle_take (f i)
+  have hT (i : Fin 4) :
+      Represents (fun query => (randomFunctionOracle n (f i) query).take n) (f i) :=
+    take_randomFunctionOracle_ofFn (f i)
   have hrounds := List.Forall₂.cons (hT 0) (.cons (hT 1) (.cons (hT 2) (.cons (hT 3) .nil)))
   unfold strongBlockOracle; dsimp only
   by_cases hblock : block.length = 2 * n

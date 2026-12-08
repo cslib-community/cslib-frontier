@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.LocalPure
 public import CslibFrontier.Computability.Complexity.Problems.BalancedFormula
-import CslibFrontier.Computability.Circuit.CompositionDepth
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation
 
 /-!
@@ -94,9 +94,7 @@ private theorem exists_block {r δ : ℕ} (B : Circuit oracleSignature ((2 ^ (r 
     · simp only [G, Sum.elim_inr]
       split_ifs
       exacts [(hchild _).trans (le_max_right _ _), (hSd _).trans (le_max_left _ _)]
-  refine ⟨B.comp (Circuit.pi H), fun x op hlabel => ?_,
-    (Circuit.depth_comp_le _ _).trans (Nat.add_le_add_left (Circuit.depth_pi_le _ fun _ => hGd _ _)
-      _), fun f hf κ hκ => ?_⟩
+  refine ⟨B.comp (Circuit.pi H), fun x op hlabel => ?_, by circuit_bound, fun f hf κ hκ => ?_⟩
   · have hword : List.ofFn ((Circuit.pi H).eval (oracleInterpretation O) x) =
         word r op fun u => (child u).eval (oracleInterpretation O) x 0 := by
       refine (ofFn_eq_word_iff _).2 fun k => funext fun j => ?_
@@ -339,10 +337,7 @@ theorem exists_pureReduction_balancedFormulaEvaluation :
       mem_balancedFormulaEvaluation_iff List.length_ofFn]
     exact ⟨fun ⟨hv, op, leaf, hx⟩ => ⟨op, leaf, hx, (hV x op leaf hx).symm.trans hv⟩,
       fun ⟨op, leaf, hx, hv⟩ => ⟨(hV x op leaf hx).trans hv, op, leaf, hx⟩⟩
-  · refine (Circuit.depth_comp_le _ _).trans ?_
-    have := (Circuit.depth_append_le V W).trans
-      (max_le (show V.depth ≤ G.depth + 1 + (t + 1) * (D + 1) by omega) hWd)
-    omega
+  · circuit_bound
   · have h₀ := Nat.two_pow_pos h
     have h₁ : 2 ^ h ≤ (t + 1) * 2 ^ h := Nat.le_mul_of_pos_left _ t.succ_pos
     refine le_trans ?_ (Nat.mul_le_mul_right _ (Nat.le_add_left 4 _))

@@ -214,17 +214,10 @@ theorem succProbability_multiQueryGame_cascade_le_pointwise
         (ProbComp.eval (prfRealGame width family reduction n))
         (ProbComp.eval (prfIdealGame width id reduction n)) + Q.choose 2 / (2 : ℝ≥0) ^ n := by
   rcases Nat.eq_zero_or_pos (width n) with hw | hWidth
-  · have hEmpty {word} (h : valid n word = true) : word = [] := by
-      simpa only [hw, Nat.zero_dvd, List.length_eq_zero_iff] using hAligned word h
-    have hNoCollision (guesses : List (List Bool)) (key : BitString n) :
-        ¬ ∃ u ∈ guesses, ∃ v ∈ guesses, u ≠ v ∧ valid n u = true ∧ valid n v = true ∧
-          cascadeFamily width family (List.ofFn key) u =
-            cascadeFamily width family (List.ofFn key) v :=
-      fun ⟨_, _, _, _, hne, hu, hv, _⟩ => hne ((hEmpty hu).trans (hEmpty hv).symm)
-    refine ⟨fun _ _ => pure false, (ComputableInPolyTime.const false).isPPTOn.isOraclePPTOn,
+  · refine ⟨fun _ _ => pure false, (ComputableInPolyTime.const false).isPPTOn.isOraclePPTOn,
       .pure _ _, ?_⟩
-    simp only [multiQueryGame, Game.withSetup_pure, ProbComp.eval_pure, ProbComp.eval_bind,
-      hNoCollision, decide_false, PMF.bind_const]
+    rw [multiQueryGame_eq_pure_false_of_zero_width
+      (fun word h => hw ▸ hAligned word h)]
     simp [Game.succProbability]
   have hExtend {key left right block : List Bool} (hk : key.length = n)
       (hl : valid n left = true) (hr : valid n right = true) (hb : block.length = width n)

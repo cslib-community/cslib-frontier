@@ -85,20 +85,20 @@ noncomputable def renameByAddress {α : Type} {n m : α → ℕ}
     (f : (w : α) → Fin (n w) → Fin (m w)) (address : α × ℕ → ℕ)
     (haddress : ComputableInPolyTime address (encProd enc encUnary) encNat)
     (hcoordinate : ∀ w (i : Fin (n w)), address (w, i.val) = (f w i).val) :
-    Controlled (fun w => MvPolynomial.rename (f w) (P w)) enc a := by
+    Controlled (fun w => MvPolynomial.rename (f w) (P w)) enc a :=
   let input := encProd enc (encList encNat)
   have hw := fst enc (encList encNat)
   have hz := snd enc (encList encNat)
   have hinput := fst input encUnary
   have hquery := (hw.comp hinput).prod (snd input encUnary)
-  apply C.rename hm f
+  C.rename hm f
     (fun (w, z) => (List.range (n w)).map (fun i => z.getD (address (w, i)) 0))
     (mapWithInput (range.comp (C.arity_computable.comp hw))
       (listGetD_binary 0 (hz.comp hinput) (haddress.comp hquery)))
-  intro w z i
-  rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range i.isLt]
-  change z.getD (address (w, i.val)) 0 = _
-  rw [hcoordinate]
+    (fun w z i => by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range i.isLt]
+      change z.getD (address (w, i.val)) 0 = _
+      rw [hcoordinate])
 
 /-- Append a block of unused variables, preserving the controlled evaluator and its bounds.
 The block size is computed in unary, as is the original arity. -/

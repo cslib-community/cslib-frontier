@@ -15,11 +15,7 @@ public import CslibFrontier.Crypto.Primitives.UHF.XorHash.PRF
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.BitString.Basic
@@ -29,6 +25,7 @@ import CslibFrontier.Probability.HashFamily.Collisions
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
@@ -169,21 +166,6 @@ theorem isQueryBounded_xorHashWordMultiQueryReduction (ℓ blockWidth width Q : 
   simpa only [Nat.add_zero] using
     Nat.mul_le_mul_right (ℓ n) ((List.length_filter_le _ _).trans (List.length_take_le _ _))
 
-private theorem polyTime_xorHashWordValid {α : Type} {input : α ↪ List Bool}
-    {ℓ blockWidth : α → ℕ} {m : α → List (List Bool)}
-    (hℓ : ComputableInPolyTime ℓ input encUnary)
-    (hb : ComputableInPolyTime blockWidth input encUnary)
-    (hm : ComputableInPolyTime m input (encList encBits)) :
-    ComputableInPolyTime (fun p => xorHashWordValid (ℓ p) (blockWidth p) (m p)) input encBool := by
-  unfold xorHashWordValid
-  have hlen := (ComputableInPolyTime.length_list encBits).comp hm
-  have hcap : ComputableInPolyTime (fun p => decide ((m p).length ≤ ℓ p)) input encBool := by
-    fun_prop
-  exact ComputableInPolyTime.bool_and.comp (hcap.prod (hm.allWithInput
-    (ComputableInPolyTime.decide_eq'
-      (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd input encBits))
-      (hb.comp (ComputableInPolyTime.fst input encBits)))))
-
 /-- The multi-query wrapper is strict oracle PPT whenever its adversary is strict PPT and
 its dimensions and list cap are polynomial-time computable in unary. -/
 theorem isOraclePPT_xorHashWordMultiQueryReduction {ℓ blockWidth width Q : ℕ → ℕ}
@@ -195,44 +177,17 @@ theorem isOraclePPT_xorHashWordMultiQueryReduction {ℓ blockWidth width Q : ℕ
     (hA : IsPPTOn (encProd encUnary encUnary) (encList (encList encBits)) A) :
     IsOraclePPT encBool (xorHashWordMultiQueryReduction ℓ blockWidth width Q A) := by
   let encM := encList encBits
-  let encInput := encProd encUnary encBits
-  let encStage := encProd encInput (encList encM)
-  let encDigests := encList encBits
-  have hn := ComputableInPolyTime.fst encUnary encBits
-  have hrun := hA.preprocess (hn.prod hn)
-  have hn' := hn.comp (ComputableInPolyTime.fst encInput (encList encM))
-  have hguesses := ComputableInPolyTime.snd encInput (encList encM)
-  have htake := ComputableInPolyTime.listTakeWithInput hguesses (hQ.comp hn')
-  have hparam := hn'.comp (ComputableInPolyTime.fst encStage encM)
-  have hvalid := polyTime_xorHashWordValid (hℓ.comp hparam) (hb.comp hparam)
-    (ComputableInPolyTime.snd encStage encM)
-  have hmessages := ComputableInPolyTime.filterWithInput
-    (test := fun p : (ℕ × List Bool) × List (List (List Bool)) =>
-      xorHashWordValid (ℓ p.1.1) (blockWidth p.1.1)) htake hvalid
-  have hargs := ((hℓ.comp hparam).prod (hw.comp hparam)).prod
-    (ComputableInPolyTime.snd encStage encM)
-  have hhash := isOraclePPTOn_xorHashWordQueries.preprocess hargs
-  have htraverse := IsOraclePPTOn.mapM_with_of_bounded_output []
-    (program := fun p : (ℕ × List Bool) × List (List (List Bool)) =>
-      xorHashWordQueries (ℓ p.1.1) (width p.1.1))
-    hmessages hhash (hw.comp hn')
-    (fun _ _ _ hout => length_le_of_mem_support_xorHashWordQueries hout)
-  have hzip := (ComputableInPolyTime.zip encBits encM).comp
-    ((ComputableInPolyTime.snd encStage encDigests).prod
-      (hmessages.comp (ComputableInPolyTime.fst encStage encDigests)))
-  have htest := (polyTime_hasDistinctCollision encBits encM).comp hzip
-  have htail : IsOraclePPTOn encStage encBool
-      (fun p : (ℕ × List Bool) × List (List (List Bool)) => do
-        let n := p.1.1
-        let ms := (p.2.take (Q n)).filter (xorHashWordValid (ℓ n) (blockWidth n))
-        let ds ← ms.mapM (xorHashWordQueries (ℓ n) (width n))
-        return hasDistinctCollision (ds.zip ms)) := by
-    simpa only [map_eq_bind_pure_comp, Function.comp_def] using htraverse.map_with
-      (f := fun (p : (ℕ × List Bool) × List (List (List Bool))) (ds : List (List Bool)) =>
-        hasDistinctCollision
-        (ds.zip ((p.2.take (Q p.1.1)).filter (xorHashWordValid (ℓ p.1.1) (blockWidth p.1.1)))))
-      htest
-  exact hrun.isOraclePPTOn.bind_with htail
+  have _ := polyTime_hasDistinctCollision encBits encM
+  have _ := isOraclePPTOn_xorHashWordQueries
+  have _ : IsOraclePPTOn (encProd (encProd encUnary encUnary) (encList encM)) (encList encBits)
+      (fun p : (ℕ × ℕ) × List (List (List Bool)) =>
+        p.2.mapM (xorHashWordQueries p.1.1 p.1.2)) :=
+    IsOraclePPTOn.mapM_with_of_bounded_output []
+      (program := fun p : (ℕ × ℕ) × List (List (List Bool)) =>
+        xorHashWordQueries p.1.1 p.1.2)
+      (by realize_ppt) (by realize_ppt [Function.uncurry]) (by realize_ppt)
+      (fun _ _ _ hout => length_le_of_mem_support_xorHashWordQueries hout)
+  realize_ppt [xorHashWordMultiQueryReduction, xorHashWordValid]
 
 /-- A strict PPT collision adversary gives a uniform strict PPT word-oracle
 distinguisher. The cap and both widths are computed from the unary parameter. -/
@@ -243,44 +198,8 @@ theorem isOraclePPT_xorHashWordCollisionReduction {ℓ blockWidth width : ℕ �
     (hw : ComputableInPolyTime width encUnary encUnary)
     (hA : IsPPTOn (encProd encUnary encUnary) (encCollisionGuess (encList encBits)) A) :
     IsOraclePPT encBool (xorHashWordCollisionReduction ℓ blockWidth width A) := by
-  let encGuess := encCollisionGuess (encList encBits)
-  let encInput := encProd encUnary encBits
-  let encStage := encProd encInput encGuess
-  have hn := ComputableInPolyTime.fst encUnary encBits
-  have hrun := hA.preprocess (hn.prod hn)
-  have hn' := hn.comp (ComputableInPolyTime.fst encInput encGuess)
-  have hfirst := encCollisionGuess_first_polyTime (encList encBits)
-    (ComputableInPolyTime.snd encInput encGuess)
-  have hsecond := encCollisionGuess_second_polyTime (encList encBits)
-    (ComputableInPolyTime.snd encInput encGuess)
-  have hvalid := ComputableInPolyTime.bool_and.comp
-    ((polyTime_xorHashWordValid (hℓ.comp hn') (hb.comp hn') hfirst).prod
-      (polyTime_xorHashWordValid (hℓ.comp hn') (hb.comp hn') hsecond))
-  have hdimensions := (hℓ.comp hn').prod (hw.comp hn')
-  have hfirstRun := isOraclePPTOn_xorHashWordQueries.preprocess (hdimensions.prod hfirst)
-  have hsecondRun := isOraclePPTOn_xorHashWordQueries.preprocess (hdimensions.prod hsecond)
-  have hfst := ComputableInPolyTime.fst encStage encBits
-  have hsnd := ComputableInPolyTime.snd encStage encBits
-  have hcompare : ComputableInPolyTime
-      (fun p : (((ℕ × List Bool) × CollisionGuess (List (List Bool))) × List Bool) × List Bool =>
-        decide (p.1.1.2.first ≠ p.1.1.2.second ∧ p.1.2 = p.2))
-      (encProd (encProd encStage encBits) encBits) encBool := by
-    have hout := ComputableInPolyTime.fst (encProd encStage encBits) encBits
-    exact ComputableInPolyTime.decide_and
-      ((ComputableInPolyTime.decide_ne hfirst hsecond).comp (hfst.comp hout))
-      (ComputableInPolyTime.decide_eq' (hsnd.comp hout)
-        (ComputableInPolyTime.snd _ _))
-  have hboth : IsOraclePPTOn encStage encBool
-      (fun p : (ℕ × List Bool) × CollisionGuess (List (List Bool)) => do
-        let first ← xorHashWordQueries (ℓ p.1.1) (width p.1.1) p.2.first
-        let second ← xorHashWordQueries (ℓ p.1.1) (width p.1.1) p.2.second
-        return decide (p.2.first ≠ p.2.second ∧ first = second)) := by
-    apply hfirstRun.bind_with
-    simpa only [map_eq_bind_pure_comp, Function.comp_def] using
-      (hsecondRun.preprocess hfst).map_with
-        (f := fun p second => decide (p.1.2.first ≠ p.1.2.second ∧ p.2 = second)) hcompare
-  exact hrun.isOraclePPTOn.bind_with (IsOraclePPTOn.cond hvalid hboth
-    (ComputableInPolyTime.const false).isOraclePPTOn)
+  have _ := isOraclePPTOn_xorHashWordQueries
+  realize_ppt [xorHashWordCollisionReduction, xorHashWordValid]
 
 private theorem xorHashWordValid_spec {ℓ blockWidth : ℕ}
     {m : List (List Bool)} (hm : xorHashWordValid ℓ blockWidth m = true) :

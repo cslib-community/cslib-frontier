@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -130,6 +131,38 @@ Repeated messages and invalid entries do not contribute a collision. -/
     let k ← ProbComp.uniform (K d)
     return decide (∃ m ∈ ms, ∃ m' ∈ ms,
       m ≠ m' ∧ valid n d m = true ∧ valid n d m' = true ∧ H n d k m = H n d k m')
+
+/-- If the valid domain contains at most one message on every supported setup value, the batch
+collision game always loses. -/
+theorem multiQueryGame_eq_pure_false_of_subsingleton_valid
+    (setup : ℕ → ProbComp D) (valid : ℕ → D → M → Bool)
+    (H : ℕ → (d : D) → K d → M → Y d) (A : ℕ × D → ProbComp (List M)) (n : ℕ)
+    (hEq : ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ u v,
+      valid n d u = true → valid n d v = true → u = v) :
+    multiQueryGame setup valid H A n = PMF.pure false := by
+  simp only [multiQueryGame, Game.withSetup, ProbComp.eval_bind, ProbComp.eval_pure]
+  refine PMF.bind_eq_pure_of_forall_mem_support fun d hd => ?_
+  have hNoCollision (guesses : List M) (key : K d) :
+      ¬ ∃ u ∈ guesses, ∃ v ∈ guesses, u ≠ v ∧ valid n d u = true ∧ valid n d v = true ∧
+        H n d key u = H n d key v :=
+    fun ⟨u, _, v, _, hne, hu, hv, _⟩ => hne (hEq d hd u v hu hv)
+  simp only [hNoCollision, decide_false, PMF.bind_const]
+
+/-- When public setup is the security parameter and valid words align at width zero,
+a batch cannot contain two distinct valid words. -/
+theorem multiQueryGame_eq_pure_false_of_zero_width {Symbol : Type} [DecidableEq Symbol]
+    {K Y : ℕ → Type} [∀ d, Fintype (K d)] [∀ d, Nonempty (K d)] [∀ d, DecidableEq (Y d)]
+    {valid : ℕ → ℕ → List Symbol → Bool} {H : ℕ → (d : ℕ) → K d → List Symbol → Y d}
+    {A : ℕ × ℕ → ProbComp (List (List Symbol))} {n : ℕ}
+    (hAligned : ∀ word, valid n n word = true → 0 ∣ word.length) :
+    multiQueryGame pure valid H A n = PMF.pure false := by
+  apply multiQueryGame_eq_pure_false_of_subsingleton_valid
+  intro d hd u v hu hv
+  have hd' : d = n := by simpa only [ProbComp.eval_pure, PMF.mem_support_pure_iff] using hd
+  subst d
+  have empty (word : List Symbol) (h : valid n n word = true) : word = [] :=
+    List.length_eq_zero_iff.mp (Nat.zero_dvd.mp (hAligned word h))
+  exact (empty u hu).trans (empty v hv).symm
 
 /-- The batch collision game depends on the validity test and equality of hash outputs
 for valid messages at the supported setups. The hash outputs may have different types. -/
@@ -264,8 +297,10 @@ theorem IsComputationalUHF.isMultiQueryUHF {encD : D ↪ List Bool} {encM : M �
     IsMultiQueryUHF encD encM setup valid H := by
   refine Game.Indistinguishable.of_negligible_succProbability fun A hA => ?_
   rcases isEmpty_or_nonempty M with hM | ⟨⟨fallback⟩⟩
-  · have hnil (ms : List M) : ms = [] := ms.eq_nil_iff_forall_not_mem.mpr fun m _ => hM.false m
-    simp [multiQueryGame, Game.withSetup, hnil, Game.succProbability]
+  · have hgame (n : ℕ) :=
+      multiQueryGame_eq_pure_false_of_subsingleton_valid setup valid H A n
+        (fun _ _ m _ _ _ => (hM.false m).elim)
+    simp [hgame, Game.succProbability]
   obtain ⟨cs, ds, hs⟩ := hsetup.length_le
   obtain ⟨ca, da, ha⟩ := hA.length_le
   let Q (n : ℕ) := ca * (2 * n + 2 + cs * (n + 1) ^ ds) ^ da

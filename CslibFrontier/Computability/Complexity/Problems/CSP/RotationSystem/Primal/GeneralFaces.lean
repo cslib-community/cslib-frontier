@@ -147,15 +147,14 @@ theorem ScopeFaceWalks.exists_ordered_incidence_rotation {F : CSP Rel V} {G : Gr
 
 private def ScopeFaceWalks.ofPolygon {F : CSP Rel V} {r : Graph.RotationSystem (polygonGraph F)}
     (horder : ∀ o : F.Occurrence, r.faceNext (polygonDart o false) =
-      polygonDart (argumentPermutation F o) false) : ScopeFaceWalks F r := by
-  have hinj : Function.Injective (fun o : F.Occurrence => polygonDart o false) := by
-    intro o p h
-    have hp : (o, false) = (p, false) := polygonDart_injective h
-    exact congrArg Prod.fst hp
-  refine ⟨⟨fun o => polygonDart o false, hinj⟩, ?_, horder⟩
-  intro o p
-  simp only [Function.Embedding.coeFn_mk, vertex_polygonDart, Bool.false_eq_true, ite_false]
-  exact List.idxOf_inj (CSP.mem_distinctVars.mpr o.var_mem)
+      polygonDart (argumentPermutation F o) false) : ScopeFaceWalks F r :=
+  have hinj : Function.Injective (fun o : F.Occurrence => polygonDart o false) := fun o p h =>
+    congrArg Prod.fst (show (o, false) = (p, false) from polygonDart_injective h)
+  ⟨⟨fun o => polygonDart o false, hinj⟩,
+    fun o p => by
+      simp only [Function.Embedding.coeFn_mk, vertex_polygonDart, Bool.false_eq_true, ite_false]
+      exact List.idxOf_inj (CSP.mem_distinctVars.mpr o.var_mem),
+    horder⟩
 
 open Graph.RotationCertificate in
 omit [DecidableEq V] in

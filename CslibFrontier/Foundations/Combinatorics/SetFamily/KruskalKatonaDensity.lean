@@ -13,9 +13,9 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Finset.Card
 
 import CslibFrontier.Foundations.Data.Fin.Counting
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -481,10 +481,8 @@ private theorem lowerShadow_pow_le :
           _ ≤ (((n + 1 : ℕ) : ℝ) * sliceMeasure (n + 1) (k - 1) B) ^ k := halg
           _ = ((n + 1 : ℕ) : ℝ) ^ k * sliceMeasure (n + 1) (k - 1) B ^ k := mul_pow _ _ _
 
-private theorem one_sub_inv_pos {m : ℕ} (hm : 2 ≤ m) : 0 < 1 - (m : ℝ)⁻¹ := by
-  have hm2 : (2 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
-  have : (m : ℝ)⁻¹ ≤ 1 / 2 := by rw [inv_eq_one_div]; gcongr
-  linarith
+private theorem one_sub_inv_pos {m : ℕ} (hm : 2 ≤ m) : 0 < 1 - (m : ℝ)⁻¹ :=
+  sub_pos.2 (inv_lt_one_of_one_lt₀ (by cast_linarith))
 
 /-- Sharp lower-shadow Kruskal–Katona density corollary ([ODonnellWimmer2013], §1.2, p. 3,
 footnote 5; strictly weaker consequence of [Kruskal1963; Katona1968]): for `2 ≤ k ≤ n` and any
