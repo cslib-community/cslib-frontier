@@ -258,12 +258,9 @@ private theorem extLoop_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (xs.length +
     11 * extend xs.toArray (st.regs regl) (st.regs regr) + 10 * st.regs go
   refine WP.exists_execWithin ?_
   wram_exec * [extLoop]
-  refine WP.loop_potential I Φ ?_ ?_ ?_
-  · refine ⟨by wram_simp [l₀], by wram_simp [l₀, r₀, e],
-      fun h => by wram_simp at h, by wram_simp, rfl⟩
+  wram_loop_potential I potential Φ [hz]
+  · exact ⟨by wram_simp [l₀], by wram_simp [l₀, r₀, e]⟩
   · intro v m ⟨hext_sum, hr_sum, _, hgo_le, hmem⟩ hc_go
-    wram_simp [Cond.holds_lt, hz] at hc_go
-    wram_simp at hext_sum hr_sum hgo_le hmem
     have hgo_eq : v go = 1 := by omega
     have hstop_branch {z : Data 16} {t : ℕ} (ht : t ≤ 8)
         (h0 : extend xs.toArray (v regl) (v regr) = 0)
@@ -300,7 +297,6 @@ private theorem extLoop_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (xs.length +
         wram_exec * [extBody, hv, hmem, hrr]
         exact hstop_branch (by omega) h0 (by wram_simp [hv, hmem])
   · intro v m ⟨_, hr_sum, hdone, _, hmem⟩ hstop
-    wram_simp [Cond.holds_lt, hz] at hstop
     wram_simp [l₀, r₀, e] at hr_sum hdone hmem ⊢
     have h0 := hdone (by omega)
     exact ⟨by wram_simp [Φ, l₀, r₀, e, le_rfl], by omega, hmem⟩
@@ -483,14 +479,12 @@ private theorem extractLongestCode_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (
     s.mem = y₁.mem ∧ (List.range j).argmax f = some (s.regs go) ∧ s.regs ext = f (s.regs go)
   refine WP.exists_execWithin ?_
   wram_exec * [extractLongestCode]
-  refine WP.loop_count (N := 2 * xs.length + 1) (T := 9) P (by decide) (by wram_simp [hlim])
-    (by wram_simp) ?_ ?_ ?_
-  · refine ⟨rfl, by wram_simp [List.range_one, List.argmax_singleton], ?_⟩
+  wram_loop_count P limit (2 * xs.length + 1) cost 9 [hlim]
+  · refine ⟨by wram_simp [List.range_one, List.argmax_singleton], ?_⟩
     have := radius_le_half xs 0
     wram_simp [f]
     omega
   · intro j hj v m hidx ⟨hmem, harg, hext_eq⟩
-    wram_simp at hidx hmem harg hext_eq
     have hhalf_j := radius_le_half xs j
     wram_exec * [argmaxBody, readAt, hidx, hmem, hrad j hj]
     all_goals
@@ -498,7 +492,6 @@ private theorem extractLongestCode_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (
       wram_simp [P, hmem]
       simp [List.range_succ, List.argmax_concat, harg, hc, hext_eq, f]
   · intro v m _ ⟨hy₃_mem, hy₃_arg, _⟩
-    wram_simp at hy₃_mem hy₃_arg
     have hbest_eq : v go = bestCenter xs := by rw [bestCenter, hy₃_arg, Option.getD_some]
     let bc := bestCenter xs
     let bk := radius xs bc

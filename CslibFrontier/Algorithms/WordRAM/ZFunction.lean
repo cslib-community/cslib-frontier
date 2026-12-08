@@ -269,15 +269,8 @@ private theorem extCode_spec {w : ℕ} (s : List ℕ) (sb zb : ℕ) (x : Data 16
   let Φ (st : Data 16) : ℕ := 10 * (L - st.regs regk) + 11 * st.regs go
   refine WP.exists_execWithin ?_
   wram_exec * [extCode]
-  refine WP.loop_potential I Φ ?_ ?_ ?_
-  · refine ⟨?_, ?_, by wram_simp, rfl⟩
-    · wram_simp
-      exact hk_lcp
-    · wram_simp
-      exact False.elim
+  wram_loop_potential I potential Φ [hr.zero_eq]
   · intro v m ⟨hk_le, _, hgo_le, hmem⟩ hc_go
-    wram_simp [Cond.holds_lt, hr.zero_eq] at hc_go
-    wram_simp at hk_le hgo_le hmem
     have hgo_eq : v go = 1 := by omega
     have hsplit : L = v regk + List.lcpLen (s.drop (v regk)) (s.drop (x.regs regi + v regk)) := by
       dsimp only [L]
@@ -310,8 +303,6 @@ private theorem extCode_spec {w : ℕ} (s : List ℕ) (sb zb : ℕ) (x : Data 16
       dsimp only [Φ]
       wram_simp [hgo_eq, hsplit]
   · intro v m ⟨_, hdone, _, hmem⟩ hstop
-    wram_simp [Cond.holds_lt, hr.zero_eq] at hstop
-    wram_simp at hdone hmem ⊢
     refine ⟨?_, hdone (by omega), hmem⟩
     dsimp only [Φ, L]
     wram_simp
@@ -352,7 +343,6 @@ private theorem zExtendTail_spec {w : ℕ} (s : List ℕ) (sb zb : ℕ) (m₀ : 
     omega
   refine WP.exists_execWithin ?_
   unfold zExtendTail
-  refine WP.seq ?_
   wram_call (extCode_spec s sb zb s₁ hr₁ hi_ge (Nat.le_of_lt hi_lt) hk_lcp hf_sb hs_holds)
     framed with v m ⟨hk_eq, hm_eq⟩
   wram_exec * [hk_eq]
@@ -562,12 +552,9 @@ private theorem emptyMatchCode_spec {w : ℕ} (txt : List ℕ)
       Block.HoldsList 3 txt s.mem
   refine WP.exists_execWithin ?_
   wram_exec * [emptyMatchCode]
-  refine WP.loop_count (N := txt.length + 1) (T := 4) P (by decide) (by wram_simp)
-    (by wram_simp) ?_ ?_ ?_
-  · wram_simp [P, Data.set_mem, Data.write_mem, outAddr]
-    exact ⟨Function.update_self _ _ _, fun _ => False.elim, by ram_keep htxt⟩
+  wram_loop_count P limit (txt.length + 1) cost 4 [hout]
+  · ram_keep htxt
   · intro j hj v m hidx ⟨shdr, svals, stxt⟩
-    wram_simp [Data.havoc_mem] at hidx shdr svals stxt
     wram_exec * [emptyMatchBody, hidx]
     wram_simp [P, Data.set_mem, Data.write_mem, outAddr]
     refine ⟨?_, ?_, by ram_keep stxt⟩
@@ -583,7 +570,6 @@ private theorem emptyMatchCode_spec {w : ℕ} (txt : List ℕ)
     have hzmatches_nil : zMatches ([] : List ℕ) txt = List.range (txt.length + 1) := by
       rw [zMatches_eq_filter_range]
       simp only [List.nil_prefix, decide_true, List.filter_true]
-    wram_simp [Data.havoc_mem, hout] at hy_hdr hy_vals hy_txt ⊢
     refine ⟨by omega, ?_, by rw [hzmatches_nil, List.length_range], hy_txt⟩
     rw [hzmatches_nil, outputList_eq_iff]
     refine ⟨by rw [hy_hdr, List.length_range], fun ⟨i, hi⟩ => ?_⟩
@@ -678,22 +664,20 @@ private theorem nonemptyMatchCode_spec {w : ℕ} (I : PatternTextInput) (hp : 0 
     omega
   refine WP.exists_execWithin ?_
   unfold nonemptyMatchCode
-  refine WP.seq ?_
   wram_call (buildZNonempty_spec (I.pat ++ I.txt) hs_pos x
     ⟨hrx.zero_eq, hrx.one_eq, rfl, rfl, by rw [hrx.sl_eq, List.length_append]⟩ ..) framed
     [hrx.sb_eq, hrx.zb_eq, List.length_append, hall] with v₁ m₁ ⟨hy₁_z, hy₁_mfr⟩
   have hpat₁ : Block.HoldsList 3 I.pat m₁ := by ram_keep hpat using hy₁_mfr
   have htxt₁ : Block.HoldsList (3 + I.pat.length) I.txt m₁ := by ram_keep htxt using hy₁_mfr
   wram_exec *
-  refine WP.loop_count (N := I.txt.length) (T := 9) (FilterInv I) (by decide)
-    (by wram_simp [hrx.tl_eq]) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
+  wram_loop_count (FilterInv I) limit I.txt.length cost 9 [hrx.tl_eq]
   · refine ⟨by wram_simp, by wram_simp [Data.set_mem, Data.havoc_mem, hpat₁],
       by wram_simp [Data.set_mem, Data.havoc_mem, htxt₁],
       by wram_simp [Data.set_mem, Data.havoc_mem, hy₁_z],
       [], by wram_simp [List.length_nil], Block.holdsList_nil _ _, List.Pairwise.nil,
       fun sh => by simp⟩
   · intro k hk v m hidx hinv
-    exact filterBody_spec I hw k hk _ (by regs_frame) hidx hinv
+    exact filterBody_spec I hw k hk _ (by regs_frame) (by wram_simp [hidx]) hinv
   · intro v m _ ⟨hy₃_oc_le, hy₃_pat, hy₃_txt, _, ms, hy₃_oc, hy₃_ms_holds, hy₃_ms_pw, hy₃_ms_mem⟩
     have hms_eq : ms = zMatches I.pat I.txt := by
       refine hy₃_ms_pw.eq_of_mem_iff (pairwise_lt_zMatches I.pat I.txt) fun sh => ?_
