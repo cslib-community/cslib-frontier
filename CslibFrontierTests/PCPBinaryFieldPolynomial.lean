@@ -10,13 +10,14 @@ module
 -- The executable example unfolds the evaluator and its term fold.
 import all CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 import CslibFrontier.Computability.PCP.BinaryAlphabetConstraint
+import CslibFrontier.Computability.PCP.BinaryTernaryConstraint
 import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
 import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.FinCases
 
-/-! A checked binary-field constraint evaluation with repeated and absent variables, and
-interpolation with a missing value and an over-width evaluation point. The alphabet
-membership constraint is also checked at two different answer slots. -/
+/-! Checked binary-field constraint evaluation with repeated and absent variables, and
+interpolation with a missing value and an over-width evaluation point. The fixtures also
+cover term products, alphabet membership and ternary predicates with repeated slots. -/
 
 -- This module only supplies regression tests.
 set_option linter.privateModule false
@@ -31,6 +32,12 @@ example :
     evalPolynomialWords (powerMulTable [true, true, true])
       [⟨[true], [0, 0]⟩, ⟨[true], [1]⟩, ⟨[true], []⟩, ⟨[true], [300]⟩]
       [[false, true], [true]] = [true, true] := rfl
+
+-- In GF(4), multiplying (X x₀ + 1) by X x₁ replaces X² with X + 1.
+example :
+    mulTerms (powerMulTable [true, true, true])
+      [⟨[false, true], [0]⟩, ⟨[true], []⟩] [⟨[false, true], [1]⟩] =
+      [⟨[true, true], [0, 1]⟩, ⟨[false, true], [1]⟩] := rfl
 
 -- The constant word represents one modulo X² and modulo 1.
 example : fieldOfBits (modulusBasis [false, false]) [true] = 1 ∧
@@ -51,6 +58,14 @@ private theorem decode_overWidth_zero :
   rw [repr_fieldOfBits, repr_fieldOfBits]
   fin_cases i <;> rfl
 
+private theorem distinct_gf4_nodes : Function.Injective (fun i : Fin 2 =>
+    fieldOfBits (modulusBasis [true, true]) ([[], [false, true]].getD i [])) := by
+  intro i j hij
+  have hcoord := congrArg (fun x => (modulusBasis [true, true]).repr x (1 : Fin 2)) hij
+  rw [repr_fieldOfBits, repr_fieldOfBits] at hcoord
+  fin_cases i <;> fin_cases j
+  all_goals first | rfl | exact ((by decide : ¬ _) hcoord).elim
+
 -- Interpolate at zero and the generator of GF(4). Horner returns zero at the node with a
 -- missing value and one at the over-width alias of zero.
 example :
@@ -60,14 +75,7 @@ example :
     fieldOfBits (modulusBasis [true, true])
       (evalCoefficientWords [true, true] coefficients [false, false, true]) = 1 := by
   intro coefficients
-  have hnodes : Function.Injective (fun i : Fin 2 =>
-      fieldOfBits (modulusBasis [true, true]) ([[], [false, true]].getD i [])) := by
-    intro i j hij
-    have hcoord := congrArg (fun x => (modulusBasis [true, true]).repr x (1 : Fin 2)) hij
-    rw [repr_fieldOfBits, repr_fieldOfBits] at hcoord
-    fin_cases i <;> fin_cases j
-    all_goals first | rfl | exact ((by decide : ¬ _) hcoord).elim
-  have heval := eval_interpolateWords [true, true] [[], [false, true]] [[true]] hnodes
+  have heval := eval_interpolateWords [true, true] [[], [false, true]] [[true]] distinct_gf4_nodes
   refine ⟨?_, ?_⟩
   · have hmissing := heval 1
     change _ = fieldOfBits (modulusBasis [true, true]) [] at hmissing
@@ -129,5 +137,39 @@ example :
     simp only [List.map_cons, List.map_nil] at hchosen
     exact hchosen.trans (@List.toFinset_card_le _ _ _)
   · simpa [p] using h 17
+
+-- Slots 5 and 7 carry zero and the generator, respectively. The third argument reuses slot 5.
+private theorem ternary_predicate_repeated_slot :
+    let B := modulusBasis [true, true]
+    let x := fun i : ℕ => fieldOfBits B (if i = 7 then [false, true] else [])
+    let terms := fun row => PCP.ternaryPredicateTerms [true, true] [[], [false, true]]
+      ![5, 7, 5] [![1, 0, 0], row]
+    MvPolynomial.eval x (polynomialOfTerms B (terms ![0, 1, 0])) = 1 ∧
+      MvPolynomial.eval x (polynomialOfTerms B (terms ![0, 1, 1])) = 0 := by
+  intro B x terms
+  let sample : Fin 3 → Fin 2 := ![0, 1, 0]
+  have heval (row : Fin 3 → ℕ) (hnodup : [![1, 0, 0], row].Nodup) :=
+    PCP.eval_polynomialOfTerms_ternaryPredicateTerms
+    [true, true] [[], [false, true]] ![5, 7, 5] [![1, 0, 0], row] hnodup sample x
+    distinct_gf4_nodes (by
+      intro i
+      fin_cases i <;> rfl)
+  exact ⟨(heval ![0, 1, 0] (by decide)).trans (ite_eq_left (by decide)),
+    (heval ![0, 1, 1] (by decide)).trans (ite_eq_right (by decide))⟩
+
+-- With two symbols, the slot used twice gets degree at most two. Distinct slots get at most one.
+example :
+    let p := fun slots => polynomialOfTerms (modulusBasis [true, true])
+      (PCP.ternaryPredicateTerms [true, true] [[], [false, true]] slots [![0, 1, 0]])
+    (p ![5, 7, 5]).degreeOf 5 ≤ 2 ∧ (p Fin.val).degreeOf 1 ≤ 1 := by
+  intro p
+  have hcount : (Finset.univ.filter fun i : Fin 3 => 5 = (![5, 7, 5] : Fin 3 → ℕ) i).card = 2 := by
+    decide
+  refine ⟨?_, PCP.degreeOf_ternaryPredicateTerms_le_of_injective [true, true]
+    [[], [false, true]] Fin.val Fin.val_injective [![0, 1, 0]] 1⟩
+  have h := PCP.degreeOf_ternaryPredicateTerms_le [true, true]
+    [[], [false, true]] ![5, 7, 5] [![0, 1, 0]] 5
+  rw [hcount] at h
+  exact h
 
 end CslibFrontierTests.PCPBinaryFieldPolynomial
